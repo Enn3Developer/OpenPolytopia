@@ -77,13 +77,8 @@ jobs:
       - name: 🌋 Run Tests in Godot
         run: |
           cd OpenPolytopia
-          xvfb-run godot --audio-driver Dummy --rendering-driver ${{ matrix.render-driver }} --run-tests --quit-on-finish --coverage
-
-          # The --coverage flag is used by GoDotTest to control the exit code
-          # of Godot by force-exiting through C#.
-          #
-          # Since Godot tends to exit with non-zero exit codes (even on success)
-          # this flag allows GoDotTest to ensure that this step will only fail
-          # when the tests fail.
+          log=$(mktemp)
+          xvfb-run godot --audio-driver Dummy --rendering-driver ${{ matrix.render-driver }} --run-tests --quit-on-finish 2>&1 | tee "$log" || true
+          grep -Eq "Test results: Passed: [1-9][0-9]* \| Failed: 0 \|" "$log"
 
           echo "Finished running tests in Godot with emulated ${{ matrix.render-driver }} graphics."
