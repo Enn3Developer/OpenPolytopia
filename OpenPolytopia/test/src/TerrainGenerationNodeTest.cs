@@ -1,5 +1,7 @@
 namespace OpenPolytopia;
 
+using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
@@ -7,88 +9,40 @@ using Godot;
 using Shouldly;
 
 public class TerrainGenerationNodeTest(Node testScene) : TestClass(testScene) {
-  [Test]
-  public async Task TestGenerateMap() {
-    var node = new TerrainGenerationNode {
-      GenerateOnReady = false,
-      GridSize = 16,
-      Seed = 42,
-      PlayerTribes = [(int)TribeType.Imperius, (int)TribeType.Bardur]
-    };
+  private static async Task WithNodeAsync(Func<TerrainGenerationNode, Task> body, params int[] tribes) {
+    var node = new TerrainGenerationNode { GenerateOnReady = false, GridSize = 16, Seed = 42, PlayerTribes = tribes };
+    try { await body(node); }
+    finally { node.Free(); }
+  }
 
+  [Test] public Task TestGenerateMap() => WithNodeAsync(async node => {
     var emitted = false;
     node.MapGenerated += () => emitted = true;
-
     await node.GenerateMapAsync();
-
     emitted.ShouldBeTrue();
     node.Grid.ShouldNotBeNull();
     node.CityManager.ShouldNotBeNull();
-    node.Players.ShouldNotBeNull();
-    node.Players.Length.ShouldBe(2);
-
-    // the tribes from the embedded tribes.json are registered automatically
+    node.Players.ShouldNotBeNull().Length.ShouldBe(2);
     node.TribeManager[TribeType.Imperius].ShouldNotBeNull();
+    node.CityManager.Cities.Count(i => node.Grid[i].GetCustomData<CityData>().Capital).ShouldBe(2);
+  }, (int)TribeType.Imperius, (int)TribeType.Bardur);
 
-    var capitals = 0;
-    foreach (var index in node.CityManager.Cities) {
-      if (node.Grid[index].GetCustomData<CityData>().Capital) {
-        capitals++;
-      }
-    }
-
-    capitals.ShouldBe(2);
-    node.Free();
-  }
-
-  [Test]
-  public async Task TestRegenerate() {
-    var node = new TerrainGenerationNode {
-      GenerateOnReady = false, GridSize = 16, Seed = 42, PlayerTribes = [(int)TribeType.Imperius]
-    };
-
+  [Test] public Task TestRegenerate() => WithNodeAsync(async node => {
     await node.GenerateMapAsync();
     var firstGrid = node.Grid;
-
-    // every generation creates a fresh grid
     await node.GenerateMapAsync();
     node.Grid.ShouldNotBeSameAs(firstGrid);
-    node.Free();
-  }
+  }, (int)TribeType.Imperius);
 
-  [Test]
-  public async Task TestQueuedGeneration() {
-    var node = new TerrainGenerationNode {
-      GenerateOnReady = false, GridSize = 16, Seed = 42, PlayerTribes = [(int)TribeType.Imperius]
-    };
-
+  [Test] public Task TestQueuedGeneration() => WithNodeAsync(async node => {
     var generated = 0;
     node.MapGenerated += () => generated++;
-
-    // a call made while a generation is running must generate its own map
-    var first = node.GenerateMapAsync();
-    var second = node.GenerateMapAsync();
-    await first;
-    await second;
-
+    await Task.WhenAll(node.GenerateMapAsync(), node.GenerateMapAsync());
     generated.ShouldBe(2);
-    node.Free();
-  }
+  }, (int)TribeType.Imperius);
 
-  [Test]
-  public async Task TestInvalidPlayers() {
-    var node = new TerrainGenerationNode { GenerateOnReady = false, PlayerTribes = [] };
-
-    await Should.ThrowAsync<System.InvalidOperationException>(node.GenerateMapAsync);
-    node.Free();
-  }
-
-  [Test]
-  public async Task TestInvalidTribe() {
-    // an out-of-range tribe would overflow the 5-bit biome field
-    var node = new TerrainGenerationNode { GenerateOnReady = false, PlayerTribes = [40] };
-
-    await Should.ThrowAsync<System.InvalidOperationException>(node.GenerateMapAsync);
-    node.Free();
-  }
+  [Test] public Task TestInvalidPlayers() => WithNodeAsync(
+    node => Should.ThrowAsync<InvalidOperationException>(node.GenerateMapAsync));
+  [Test] public Task TestInvalidTribe() => WithNodeAsync(
+    node => Should.ThrowAsync<InvalidOperationException>(node.GenerateMapAsync), 40);
 }

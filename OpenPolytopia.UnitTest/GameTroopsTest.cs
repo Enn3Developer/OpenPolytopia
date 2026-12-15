@@ -5,320 +5,136 @@ using Common;
 using Common.Gameplay;
 using Godot;
 using Shouldly;
+using static GameTestFixture;
 
 public class GameTroopsTest {
-  [Fact]
-  public void TestReachableTilesEmptyForNonOwner() {
-    var game = GameTestFixture.NewStartedGame();
-    var enemyCapital = game.Grid.IndexToGridPosition(game.Cities.GetIndex(game.CityIdsOf(2).First()));
+  private static (Game Game, Vector2I A, Vector2I D) SetupDuel(
+    TroopType attacker, TroopType defender, int dist = 1, uint? defHp = null, TileKind? defTile = null) {
+    var game = NewStartedGame();
+    var (a, d) = (P(2, 2), P(2 + dist, 2));
+    if (defTile is { } kind) {
+      game.Grid.ModifyTile(d, (ref Tile t) => t.Kind = kind);
+    }
+    game.Troops.SpawnTroop(a, 1, 0, attacker);
+    game.Troops.SpawnTroop(d, 2, 0, defender);
+    if (defHp is { } hp) {
+      game.Troops.ModifyTroop(d, (ref TroopData t) => t.Hp = hp);
+    }
+    return (game, a, d);
+  }
 
-    game.ReachableTiles(1, enemyCapital).ShouldBeEmpty();
+  private static AttackResult Duel(TroopType atk, TroopType def, int dist = 1) {
+    var (g, a, d) = SetupDuel(atk, def, dist);
+    return g.Attack(1, a, d);
+  }
+
+  private static (Game Game, Vector2I Cap) SetupVacantCapital() {
+    var game = NewStartedGame();
+    var cap = CapitalPos(game, 1);
+    game.MoveTroop(1, cap, cap + P(1, 0)).ShouldBe(GameActionResult.Ok);
+    return (game, cap);
+  }
+
+  [Theory]
+  [InlineData(TroopType.Rider, GameActionResult.Ok)]
+  [InlineData(TroopType.Warrior, GameActionResult.TroopAlreadyAttacked)]
+  public void TestMoveAfterAttackRespectsEscape(TroopType attacker, GameActionResult expected) {
+    var (game, a, d) = SetupDuel(attacker, TroopType.Warrior);
+    game.Attack(1, a, d).Result.ShouldBe(GameActionResult.Ok);
+    game.MoveTroop(1, a, a + P(-1, 0)).ShouldBe(expected);
+  }
+
+  [Theory]
+  [InlineData(TroopType.Warrior, GameActionResult.Ok)]
+  [InlineData(TroopType.Defender, GameActionResult.TroopAlreadyMoved)]
+  public void TestAttackAfterMoveRespectsDash(TroopType attacker, GameActionResult expected) {
+    var (game, a, d) = SetupDuel(attacker, TroopType.Warrior);
+    game.Troops.ModifyTroop(a, (ref TroopData t) => t.Moved = true);
+    game.Attack(1, a, d).Result.ShouldBe(expected);
   }
 
   [Fact]
-  public void TestEscapeAllowsMovingAfterAttacking() {
-    var game = GameTestFixture.NewStartedGame();
-    var riderPos = GameTestFixture.P(2, 2);
-    var enemyPos = GameTestFixture.P(3, 2);
-    game.Troops.SpawnTroop(riderPos, 1, 0, TroopType.Rider); // has Escape
-    game.Troops.SpawnTroop(enemyPos, 2, 0, TroopType.Warrior);
+  public void TestCombatDamageRetaliationAndKillAdvance() {
+    var g0 = NewStartedGame();
+    g0.ReachableTiles(1, CapitalPos(g0, 2)).ShouldBeEmpty();
+    var melee = Duel(TroopType.Warrior, TroopType.Warrior);
+    (melee.Result, melee.DefenderHp, melee.AttackerHp).ShouldBe((GameActionResult.Ok, 5u, 5u));
+    var ranged = Duel(TroopType.Archer, TroopType.Warrior, dist: 2);
+    (ranged.Result, ranged.AttackerHp).ShouldBe((GameActionResult.Ok, 10u));
+    var close = Duel(TroopType.Archer, TroopType.Warrior, dist: 1);
+    close.Result.ShouldBe(GameActionResult.Ok);
+    close.AttackerHp.ShouldBeLessThan(10u);
+    var vsCat = Duel(TroopType.Warrior, TroopType.Catapult);
+    (vsCat.Result, vsCat.DefenderKilled, vsCat.AttackerHp).ShouldBe((GameActionResult.Ok, false, 10u));
 
-    game.Attack(1, riderPos, enemyPos).Result.ShouldBe(GameActionResult.Ok);
-    game.MoveTroop(1, riderPos, riderPos + new Vector2I(-1, 0)).ShouldBe(GameActionResult.Ok);
+    var (g1, a1, d1) = SetupDuel(TroopType.Warrior, TroopType.Warrior, defHp: 1);
+    var r1 = g1.Attack(1, a1, d1);
+    (r1.DefenderKilled, r1.AttackerPosition, g1.Troops[a1].IsValid(), g1.Troops[d1].IsValid(), g1.Troops[d1].Moved)
+      .ShouldBe((true, d1, false, true, false));
+    var (g2, a2, d2) = SetupDuel(TroopType.Warrior, TroopType.Scout, defHp: 1, defTile: TileKind.Water);
+    var r2 = g2.Attack(1, a2, d2);
+    (r2.DefenderKilled, r2.AttackerPosition, g2.Troops[a2].Attacked, g2.Troops[d2].IsValid()).ShouldBe((true, a2, true, false));
+    var (g3, a3, d3) = SetupDuel(TroopType.Archer, TroopType.Warrior, dist: 2, defHp: 1);
+    var r3 = g3.Attack(1, a3, d3);
+    (r3.DefenderKilled, r3.AttackerPosition, g3.Troops[a3].IsValid(), g3.Troops[d3].IsValid()).ShouldBe((true, a3, true, false));
   }
 
   [Fact]
-  public void TestNoEscapeCannotMoveAfterAttacking() {
-    var game = GameTestFixture.NewStartedGame();
-    var warriorPos = GameTestFixture.P(2, 2);
-    var enemyPos = GameTestFixture.P(3, 2);
-    game.Troops.SpawnTroop(warriorPos, 1, 0, TroopType.Warrior); // no Escape
-    game.Troops.SpawnTroop(enemyPos, 2, 0, TroopType.Warrior);
+  public void TestFortifyWallPersistAndKillScore() {
+    var openHp = Duel(TroopType.Warrior, TroopType.Warrior).DefenderHp;
 
-    game.Attack(1, warriorPos, enemyPos).Result.ShouldBe(GameActionResult.Ok);
-    game.MoveTroop(1, warriorPos, warriorPos + new Vector2I(-1, 0)).ShouldBe(GameActionResult.TroopAlreadyAttacked);
+    uint AttackCapital(bool wall) {
+      var g = NewStartedGame();
+      if (wall) {
+        g.Cities.ModifyCity(g.CityIdsOf(2).First(), (ref CityData c) => c.Wall = true);
+      }
+      var capPos = CapitalPos(g, 2);
+      g.Troops.SpawnTroop(capPos + P(1, 0), 1, 0, TroopType.Warrior);
+      return g.Attack(1, capPos + P(1, 0), capPos).DefenderHp;
+    }
+
+    var fortHp = AttackCapital(wall: false);
+    fortHp.ShouldBeGreaterThan(openHp);
+    AttackCapital(wall: true).ShouldBeGreaterThan(fortHp);
+
+    var (pg, knight, first) = SetupDuel(TroopType.Knight, TroopType.Warrior, defHp: 1);
+    pg.Troops.SpawnTroop(P(3, 3), 2, 0, TroopType.Warrior);
+    pg.Troops.ModifyTroop(P(3, 3), (ref TroopData t) => t.Hp = 1);
+    var r1 = pg.Attack(1, knight, first);
+    (r1.DefenderKilled, r1.AttackerPosition).ShouldBe((true, first));
+    var r2 = pg.Attack(1, r1.AttackerPosition, P(3, 3));
+    (r2.Result, r2.DefenderKilled).ShouldBe((GameActionResult.Ok, true));
+
+    var kg = NewStartedGame();
+    var cityId = kg.CityIdsOf(2).First();
+    var defPos = CapitalPos(kg, 2);
+    kg.Troops.ModifyTroop(defPos, (ref TroopData t) => t.Hp = 1);
+    kg.Cities[cityId].Troops.ShouldBe(1);
+    kg.Troops.SpawnTroop(defPos + P(1, 0), 1, 0, TroopType.Warrior);
+    kg[2]!.Score.AddScore(ScoreType.VillageConquered);
+    var before = kg[2]!.Score.ScoreValue;
+    kg.Attack(1, defPos + P(1, 0), defPos).DefenderKilled.ShouldBeTrue();
+    kg.Cities[cityId].Troops.ShouldBe(0);
+    kg[2]!.Score.ScoreValue.ShouldBeLessThan(before);
   }
 
   [Fact]
-  public void TestWarriorVsWarriorDamageMatchesFormula() {
-    var game = GameTestFixture.NewStartedGame();
-    var attackerPos = GameTestFixture.P(2, 2);
-    var defenderPos = GameTestFixture.P(3, 2);
-    game.Troops.SpawnTroop(attackerPos, 1, 0, TroopType.Warrior);
-    game.Troops.SpawnTroop(defenderPos, 2, 0, TroopType.Warrior);
+  public void TestTrainTroopRulesAndEffects() {
+    var (game, cap) = SetupVacantCapital();
+    var scoreBefore = game.Players[0].Score.ScoreValue;
 
-    var result = game.Attack(1, attackerPos, defenderPos);
-
-    // two full hp warriors: DamageCalculator gives 5 damage each way (see DamageCalculatorTest.TestEvenMatch)
-    result.Result.ShouldBe(GameActionResult.Ok);
-    result.DefenderHp.ShouldBe(5u);
-    result.AttackerHp.ShouldBe(5u);
-  }
-
-  [Fact]
-  public void TestRangedAttackAtMaxRangeTakesNoRetaliation() {
-    var game = GameTestFixture.NewStartedGame();
-    var archerPos = GameTestFixture.P(2, 2);
-    var warriorPos = GameTestFixture.P(4, 2); // distance 2, out of the warrior's range 1
-
-    game.Troops.SpawnTroop(archerPos, 1, 0, TroopType.Archer);
-    game.Troops.SpawnTroop(warriorPos, 2, 0, TroopType.Warrior);
-
-    var result = game.Attack(1, archerPos, warriorPos);
-
-    result.Result.ShouldBe(GameActionResult.Ok);
-    result.AttackerHp.ShouldBe(10u);
-  }
-
-  [Fact]
-  public void TestMeleeRangeRetaliationAtDistance1() {
-    var game = GameTestFixture.NewStartedGame();
-    var archerPos = GameTestFixture.P(2, 2);
-    var warriorPos = GameTestFixture.P(3, 2); // distance 1, within the warrior's range 1
-
-    game.Troops.SpawnTroop(archerPos, 1, 0, TroopType.Archer);
-    game.Troops.SpawnTroop(warriorPos, 2, 0, TroopType.Warrior);
-
-    var result = game.Attack(1, archerPos, warriorPos);
-
-    result.Result.ShouldBe(GameActionResult.Ok);
-    result.AttackerHp.ShouldBeLessThan(10u);
-  }
-
-  [Fact]
-  public void TestMeleeKillMovesAttackerIn() {
-    var game = GameTestFixture.NewStartedGame();
-    var attackerPos = GameTestFixture.P(2, 2);
-    var defenderPos = GameTestFixture.P(3, 2);
-    game.Troops.SpawnTroop(attackerPos, 1, 0, TroopType.Warrior);
-    game.Troops.SpawnTroop(defenderPos, 2, 0, TroopType.Warrior);
-    game.Troops.ModifyTroop(defenderPos, (ref TroopData data) => data.Hp = 1);
-
-    var result = game.Attack(1, attackerPos, defenderPos);
-
-    result.DefenderKilled.ShouldBeTrue();
-    result.AttackerPosition.ShouldBe(defenderPos);
-    game.Troops[attackerPos].IsValid().ShouldBeFalse();
-    game.Troops[defenderPos].IsValid().ShouldBeTrue();
-    game.Troops[defenderPos].Moved.ShouldBeFalse(); // moving into the vacated tile isn't a move
-  }
-
-  [Fact]
-  public void TestMeleeKillDoesNotMoveAttackerOntoTerrainItCannotEnter() {
-    var game = GameTestFixture.NewStartedGame();
-    var attackerPos = GameTestFixture.P(2, 2);
-    var defenderPos = GameTestFixture.P(3, 2);
-    game.Grid.ModifyTile(defenderPos, (ref Tile tile) => tile.Kind = TileKind.Water);
-    game.Troops.SpawnTroop(attackerPos, 1, 0, TroopType.Warrior);
-    game.Troops.SpawnTroop(defenderPos, 2, 0, TroopType.Scout);
-    game.Troops.ModifyTroop(defenderPos, (ref TroopData data) => data.Hp = 1);
-
-    var result = game.Attack(1, attackerPos, defenderPos);
-
-    result.DefenderKilled.ShouldBeTrue();
-    result.AttackerPosition.ShouldBe(attackerPos); // a warrior can't stand on water, so it stays ashore
-    game.Troops[attackerPos].Attacked.ShouldBeTrue();
-    game.Troops[defenderPos].IsValid().ShouldBeFalse();
-  }
-
-  [Fact]
-  public void TestRangedKillDoesNotMoveAttackerIn() {
-    var game = GameTestFixture.NewStartedGame();
-    var attackerPos = GameTestFixture.P(2, 2);
-    var defenderPos = GameTestFixture.P(4, 2); // distance 2, within the archer's range 2
-    game.Troops.SpawnTroop(attackerPos, 1, 0, TroopType.Archer);
-    game.Troops.SpawnTroop(defenderPos, 2, 0, TroopType.Warrior);
-    game.Troops.ModifyTroop(defenderPos, (ref TroopData data) => data.Hp = 1);
-
-    var result = game.Attack(1, attackerPos, defenderPos);
-
-    result.DefenderKilled.ShouldBeTrue();
-    result.AttackerPosition.ShouldBe(attackerPos);
-    game.Troops[attackerPos].IsValid().ShouldBeTrue();
-    game.Troops[defenderPos].IsValid().ShouldBeFalse();
-  }
-
-  [Fact]
-  public void TestZeroDefenseCatapultTakesNoRetaliationDamage() {
-    var game = GameTestFixture.NewStartedGame();
-    var attackerPos = GameTestFixture.P(2, 2);
-    var catapultPos = GameTestFixture.P(3, 2); // distance 1, within the catapult's range 3
-
-    game.Troops.SpawnTroop(attackerPos, 1, 0, TroopType.Warrior);
-    game.Troops.SpawnTroop(catapultPos, 2, 0, TroopType.Catapult);
-
-    var result = game.Attack(1, attackerPos, catapultPos);
-
-    // catapult's defense is 0, so the retaliation formula degenerates to 0 damage, not a crash
-    result.Result.ShouldBe(GameActionResult.Ok);
-    result.DefenderKilled.ShouldBeFalse();
-    result.AttackerHp.ShouldBe(10u);
-  }
-
-  [Fact]
-  public void TestDashAllowsAttackingAfterMoving() {
-    var game = GameTestFixture.NewStartedGame();
-    var attackerPos = GameTestFixture.P(2, 2);
-    var defenderPos = GameTestFixture.P(3, 2);
-    game.Troops.SpawnTroop(attackerPos, 1, 0, TroopType.Warrior); // warrior has Dash
-    game.Troops.SpawnTroop(defenderPos, 2, 0, TroopType.Warrior);
-    game.Troops.ModifyTroop(attackerPos, (ref TroopData data) => data.Moved = true);
-
-    game.Attack(1, attackerPos, defenderPos).Result.ShouldBe(GameActionResult.Ok);
-  }
-
-  [Fact]
-  public void TestNoDashCannotAttackAfterMoving() {
-    var game = GameTestFixture.NewStartedGame();
-    var attackerPos = GameTestFixture.P(2, 2);
-    var defenderPos = GameTestFixture.P(3, 2);
-    game.Troops.SpawnTroop(attackerPos, 1, 0, TroopType.Defender); // no Dash
-    game.Troops.SpawnTroop(defenderPos, 2, 0, TroopType.Warrior);
-    game.Troops.ModifyTroop(attackerPos, (ref TroopData data) => data.Moved = true);
-
-    game.Attack(1, attackerPos, defenderPos).Result.ShouldBe(GameActionResult.TroopAlreadyMoved);
-  }
-
-  [Fact]
-  public void TestFortifyAndWallReduceDamageTaken() {
-    // baseline: warrior vs warrior in the open, no bonus
-    var openGame = GameTestFixture.NewStartedGame();
-    var openAttacker = GameTestFixture.P(2, 2);
-    var openDefender = GameTestFixture.P(3, 2);
-    openGame.Troops.SpawnTroop(openAttacker, 1, 0, TroopType.Warrior);
-    openGame.Troops.SpawnTroop(openDefender, 2, 0, TroopType.Warrior);
-    var openResult = openGame.Attack(1, openAttacker, openDefender);
-
-    // the capital already holds player 2's starting warrior, fortified on its own city (1.5x)
-    var fortGame = GameTestFixture.NewStartedGame();
-    var fortCapitalId = fortGame.CityIdsOf(2).First();
-    var fortCapitalPos = fortGame.Grid.IndexToGridPosition(fortGame.Cities.GetIndex(fortCapitalId));
-    var fortAttacker = fortCapitalPos + new Vector2I(1, 0);
-    fortGame.Troops.SpawnTroop(fortAttacker, 1, 0, TroopType.Warrior);
-    var fortResult = fortGame.Attack(1, fortAttacker, fortCapitalPos);
-
-    fortResult.DefenderHp.ShouldBeGreaterThan(openResult.DefenderHp);
-
-    // same setup, but the city also has a wall (4.0x)
-    var wallGame = GameTestFixture.NewStartedGame();
-    var wallCapitalId = wallGame.CityIdsOf(2).First();
-    var wallCapitalPos = wallGame.Grid.IndexToGridPosition(wallGame.Cities.GetIndex(wallCapitalId));
-    wallGame.Cities.ModifyCity(wallCapitalId, (ref CityData city) => city.Wall = true);
-    var wallAttacker = wallCapitalPos + new Vector2I(1, 0);
-    wallGame.Troops.SpawnTroop(wallAttacker, 1, 0, TroopType.Warrior);
-    var wallResult = wallGame.Attack(1, wallAttacker, wallCapitalPos);
-
-    wallResult.DefenderHp.ShouldBeGreaterThan(fortResult.DefenderHp);
-  }
-
-  [Fact]
-  public void TestPersistAllowsAttackingAgainAfterKill() {
-    var game = GameTestFixture.NewStartedGame();
-    var knightPos = GameTestFixture.P(2, 2);
-    var firstTargetPos = GameTestFixture.P(3, 2); // distance 1 from the knight
-    var secondTargetPos = GameTestFixture.P(3, 3); // distance 1 from the knight's post-kill position
-
-    game.Troops.SpawnTroop(knightPos, 1, 0, TroopType.Knight);
-    game.Troops.SpawnTroop(firstTargetPos, 2, 0, TroopType.Warrior);
-    game.Troops.ModifyTroop(firstTargetPos, (ref TroopData data) => data.Hp = 1);
-    game.Troops.SpawnTroop(secondTargetPos, 2, 0, TroopType.Warrior);
-    game.Troops.ModifyTroop(secondTargetPos, (ref TroopData data) => data.Hp = 1);
-
-    var firstResult = game.Attack(1, knightPos, firstTargetPos);
-    firstResult.DefenderKilled.ShouldBeTrue();
-    firstResult.AttackerPosition.ShouldBe(firstTargetPos);
-
-    var secondResult = game.Attack(1, firstResult.AttackerPosition, secondTargetPos);
-    secondResult.Result.ShouldBe(GameActionResult.Ok);
-    secondResult.DefenderKilled.ShouldBeTrue();
-  }
-
-  [Fact]
-  public void TestKilledTroopDecrementsCityTroopsAndScoresLoss() {
-    var game = GameTestFixture.NewStartedGame();
-    var defenderCityId = game.CityIdsOf(2).First();
-    var defenderPos = game.Grid.IndexToGridPosition(game.Cities.GetIndex(defenderCityId));
-    var attackerPos = defenderPos + new Vector2I(1, 0);
-
-    game.Troops.ModifyTroop(defenderPos, (ref TroopData data) => data.Hp = 1);
-    game.Cities[defenderCityId].Troops.ShouldBe(1); // the starting warrior
-    game.Troops.SpawnTroop(attackerPos, 1, 0, TroopType.Warrior);
-
-    // give the loser a positive score first: Score.ScoreValue never goes negative, LoseTroop alone would be invisible
-    game[2]!.Score.AddScore(ScoreType.VillageConquered);
-    var before = game[2]!.Score.ScoreValue;
-
-    var result = game.Attack(1, attackerPos, defenderPos);
-
-    result.DefenderKilled.ShouldBeTrue();
-    game.Cities[defenderCityId].Troops.ShouldBe(0);
-    game[2]!.Score.ScoreValue.ShouldBeLessThan(before);
-  }
-
-  [Fact]
-  public void TestTrainTroopCapsAtCityLevelPlusOne() {
-    var game = GameTestFixture.NewStartedGame();
-    var capitalId = game.CityIdsOf(1).First();
-    var capitalPos = game.Grid.IndexToGridPosition(game.Cities.GetIndex(capitalId));
-
-    game.MoveTroop(1, capitalPos, capitalPos + new Vector2I(1, 0)).ShouldBe(GameActionResult.Ok);
-    // the starting warrior already counts as 1 troop of this city; level 1 -> cap is 2
-    game.TrainTroop(1, capitalPos, TroopType.Warrior).ShouldBe(GameActionResult.Ok);
+    game.TrainTroop(1, cap, TroopType.Archer).ShouldBe(GameActionResult.TechLocked);
+    game.TrainTroop(1, cap, TroopType.Warrior).ShouldBe(GameActionResult.Ok);
+    (game.Troops[cap].Moved, game.Troops[cap].Attacked).ShouldBe((true, true));
+    game.Players[0].Score.ScoreValue.ShouldBe(scoreBefore + ScoreType.TroopSpawned(1, 2).ToInt());
 
     game.EndTurn(1);
     game.EndTurn(2);
+    game.MoveTroop(1, cap, cap + P(0, 1)).ShouldBe(GameActionResult.Ok);
+    game.TrainTroop(1, cap, TroopType.Warrior).ShouldBe(GameActionResult.CityFull);
 
-    // vacate the tile again so the next training attempt fails on the cap, not on TileOccupied
-    game.MoveTroop(1, capitalPos, capitalPos + new Vector2I(0, 1)).ShouldBe(GameActionResult.Ok);
-    game.TrainTroop(1, capitalPos, TroopType.Warrior).ShouldBe(GameActionResult.CityFull);
-  }
-
-  [Fact]
-  public void TestTrainTroopNotEnoughStars() {
-    var game = GameTestFixture.NewStartedGame();
-    var capitalId = game.CityIdsOf(1).First();
-    var capitalPos = game.Grid.IndexToGridPosition(game.Cities.GetIndex(capitalId));
-    game.MoveTroop(1, capitalPos, capitalPos + new Vector2I(1, 0));
-    game.Players[0].Stars = 0;
-
-    game.TrainTroop(1, capitalPos, TroopType.Warrior).ShouldBe(GameActionResult.NotEnoughStars);
-  }
-
-  [Fact]
-  public void TestTrainTroopRequiresTech() {
-    var game = GameTestFixture.NewStartedGame();
-    var capitalId = game.CityIdsOf(1).First();
-    var capitalPos = game.Grid.IndexToGridPosition(game.Cities.GetIndex(capitalId));
-    game.MoveTroop(1, capitalPos, capitalPos + new Vector2I(1, 0));
-
-    // Imperius starts with "organization" researched, not "archery"
-    game.TrainTroop(1, capitalPos, TroopType.Archer).ShouldBe(GameActionResult.TechLocked);
-  }
-
-  [Fact]
-  public void TestTrainedTroopCannotActThisTurn() {
-    var game = GameTestFixture.NewStartedGame();
-    var capitalId = game.CityIdsOf(1).First();
-    var capitalPos = game.Grid.IndexToGridPosition(game.Cities.GetIndex(capitalId));
-    game.MoveTroop(1, capitalPos, capitalPos + new Vector2I(1, 0));
-
-    game.TrainTroop(1, capitalPos, TroopType.Warrior).ShouldBe(GameActionResult.Ok);
-
-    var spawned = game.Troops[capitalPos];
-    spawned.Moved.ShouldBeTrue();
-    spawned.Attacked.ShouldBeTrue();
-  }
-
-  [Fact]
-  public void TestTrainTroopScoresTroopSpawned() {
-    var game = GameTestFixture.NewStartedGame();
-    var capitalId = game.CityIdsOf(1).First();
-    var capitalPos = game.Grid.IndexToGridPosition(game.Cities.GetIndex(capitalId));
-    game.MoveTroop(1, capitalPos, capitalPos + new Vector2I(1, 0));
-    var before = game.Players[0].Score.ScoreValue;
-
-    game.TrainTroop(1, capitalPos, TroopType.Warrior).ShouldBe(GameActionResult.Ok);
-
-    game.Players[0].Score.ScoreValue.ShouldBe(before + ScoreType.TroopSpawned(1, 2).ToInt());
+    var (brokeGame, brokeCap) = SetupVacantCapital();
+    brokeGame.Players[0].Stars = 0;
+    brokeGame.TrainTroop(1, brokeCap, TroopType.Warrior).ShouldBe(GameActionResult.NotEnoughStars);
   }
 }

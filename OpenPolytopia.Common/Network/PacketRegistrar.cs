@@ -3,48 +3,24 @@ namespace OpenPolytopia.Common.Network;
 using Packets;
 
 public static class PacketRegistrar {
-  private static readonly Dictionary<uint, Func<IPacket>> _packetFactories = new(32);
-  private static readonly Dictionary<Type, uint> _packetIds = new(32);
+  private static readonly Dictionary<uint, Func<IPacket>> _packetFactories = new(64);
+  private static readonly Dictionary<Type, uint> _packetIds = new(64);
   private static readonly object _lock = new();
   private static bool _registered;
 
-  /// <summary>
-  /// Register a new packet with the given ID
-  /// </summary>
-  /// <param name="id">the id of the packet</param>
-  /// <typeparam name="T">the type of the packet</typeparam>
   public static void RegisterPacket<T>(uint id) where T : IPacket, new() {
     _packetFactories.Add(id, () => new T());
     _packetIds.Add(typeof(T), id);
   }
 
-  /// <summary>
-  /// Creates a new empty packet instance given the ID
-  /// </summary>
-  /// <param name="id">the id of the packet</param>
-  /// <returns>a new packet instance or null if the id isn't registered</returns>
   public static IPacket? CreatePacket(uint id) =>
     _packetFactories.TryGetValue(id, out var factory) ? factory() : null;
 
-  /// <summary>
-  /// Returns a packet ID given its type
-  /// </summary>
-  /// <param name="packet">the packet</param>
-  /// <returns>the packet ID</returns>
   public static uint GetPacketId(IPacket packet) => _packetIds[packet.GetType()];
 
-  /// <summary>
-  /// Registers all the packets of the protocol
-  /// </summary>
-  /// <remarks>
-  /// Calling this multiple times is safe
-  /// </remarks>
   public static void RegisterAllPackets() {
     lock (_lock) {
-      if (_registered) {
-        return;
-      }
-
+      if (_registered) return;
       RegisterPacket<KeepAlivePacket>(0);
       RegisterPacket<HandshakePacket>(1);
       RegisterPacket<HandshakeResponsePacket>(2);
@@ -102,7 +78,6 @@ public static class PacketRegistrar {
       RegisterPacket<GameClockPacket>(54);
       RegisterPacket<ResolveOverdueTurnPacket>(55);
       _registered = true;
-
     }
   }
 }

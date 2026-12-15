@@ -1,53 +1,41 @@
 namespace OpenPolytopia;
 
-using System.Threading.Tasks;
 using Common.Network.Packets;
 using Server;
 using Shouldly;
 
 public class AuthenticationFlowTest {
   [Fact]
-  public async Task DuplicateLoginKeepsTheExistingSession() {
-    using var database = new TempDatabase();
-    await using var server = await TestServer.StartAsync(database.Path);
-    using var client = await TestClient.ConnectAsync(server);
-    var registered = await client.RegisterAsync("duplicate_login", TestGames.PASSWORD);
-    var repeated = await client.LoginAsync("duplicate_login", TestGames.PASSWORD);
-    repeated.Ok.ShouldBeTrue();
-    repeated.PlayerId.ShouldBe(registered.PlayerId);
-    repeated.Token.ShouldBe(registered.Token);
-    await client.SendAsync(new GetLobbiesPacket());
-    (await client.ExpectAsync<GetLobbiesResponsePacket>()).Lobbies.ShouldBeEmpty();
-  }
+  public async Task DuplicateLoginKeepsSessionAndLogoutRevokesToken() {
+    await using var server = await TestServer.StartTempAsync();
+    using var client = await server.RegisterAsync("duplicate_login", unique: false);
+    var (playerId, token) = (client.AccountId, client.Token);
 
-  [Fact]
-  public async Task LogoutRevokesTheTokenAndAllowsAnotherLogin() {
-    using var database = new TempDatabase();
-    await using var server = await TestServer.StartAsync(database.Path);
-    using var client = await TestClient.ConnectAsync(server);
-    var registered = await client.RegisterAsync("logout_player", TestGames.PASSWORD);
-    await client.SendAsync(new LogoutPacket());
-    (await client.ExpectAsync<AuthenticationPacket>()).Ok.ShouldBeFalse();
-    (await client.ResumeAsync(registered.Token)).Ok.ShouldBeFalse();
-    (await client.LoginAsync("logout_player", TestGames.PASSWORD)).Ok.ShouldBeTrue();
+    var repeated = await client.LoginAsync("duplicate_login");
+    (repeated.Ok, repeated.PlayerId, repeated.Token).ShouldBe((true, playerId, token));
+    (await client.GetLobbiesAsync()).Lobbies.ShouldBeEmpty();
+
+    (await client.RequestAsync<AuthenticationPacket>(new LogoutPacket())).Ok.ShouldBeFalse();
+    (await client.ResumeAsync(token)).Ok.ShouldBeFalse();
+    (await client.LoginAsync("duplicate_login")).Ok.ShouldBeTrue();
   }
 
   [Fact]
   public async Task RateLimitedResumeIsRetryableAndDoesNotRevokeTheToken() {
-    using var database = new TempDatabase();
+    using var db = new TempDatabase();
     AuthResult registered;
-    using (var store = new ServerStore(database.Path)) registered = store.Register("retry_player", TestGames.PASSWORD);
-    await using var server = await TestServer.StartAsync(database.Path);
-    using var client = await TestClient.ConnectAsync(server);
-    for (var attempt = 0; attempt < 60; attempt++) {
+    using (var store = new ServerStore(db.Path)) registered = store.Register("retry_player", TestGames.PASSWORD);
+
+    await using var server = await TestServer.StartAsync(db.Path);
+    using var client = await server.ConnectAsync();
+    for (var i = 0; i < 60; i++) {
       var invalid = await client.ResumeAsync("invalid");
-      invalid.Ok.ShouldBeFalse();
-      invalid.Retryable.ShouldBeFalse();
+      (invalid.Ok, invalid.Retryable).ShouldBe((false, false));
     }
+
     var limited = await client.ResumeAsync(registered.Token);
-    limited.Ok.ShouldBeFalse();
-    limited.Retryable.ShouldBeTrue();
-    using var check = new ServerStore(database.Path);
+    (limited.Ok, limited.Retryable).ShouldBe((false, true));
+    using var check = new ServerStore(db.Path);
     check.Resume(registered.Token)!.Id.ShouldBe(registered.Account.Id);
   }
 }

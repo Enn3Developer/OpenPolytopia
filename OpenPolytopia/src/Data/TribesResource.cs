@@ -6,37 +6,18 @@ using Common;
 using Godot;
 using Godot.Collections;
 
-/// <summary>
-/// The content of <c>tribes.json</c>, editable from the inspector
-/// </summary>
-[Tool]
-[GlobalClass]
+/// <summary>Inspector-editable representation of <c>tribes.json</c>.</summary>
+[Tool, GlobalClass]
 public partial class TribesResource : Resource {
-  /// <summary>
-  /// Every tribe of the game
-  /// </summary>
-  [Export]
-  public Array<TribeResource> Tribes { get; set; } = new();
+  [Export] public Array<TribeResource> Tribes { get; set; } = [];
 
-  /// <summary>
-  /// Builds the resource from the deserialized json
-  /// </summary>
-  /// <param name="data">the tribes data</param>
   public static TribesResource FromData(TribesSerializedData data) {
     ArgumentNullException.ThrowIfNull(data);
     ArgumentNullException.ThrowIfNull(data.Tribes);
-
-    return new TribesResource {
-      Tribes = [.. data.Tribes.Select(tribe => TribeResource.FromData(tribe.TribeType, tribe.Tribe))]
-    };
+    return new() { Tribes = [.. data.Tribes.Select(t => TribeResource.FromData(t.TribeType, t.Tribe))] };
   }
 
-  /// <summary>
-  /// Converts the resource back to the json data
-  /// </summary>
-  /// <exception cref="InvalidOperationException">threw when an element of <see cref="Tribes"/> is empty</exception>
   public TribesSerializedData ToData() => new() {
-    Tribes = Tribes.Select((tribe, i) =>
-      (tribe ?? throw new InvalidOperationException($"tribe {i} is empty")).ToData()).ToList()
+    Tribes = Tribes.Select((t, i) => (t ?? throw new InvalidOperationException($"tribe {i} is empty")).ToData()).ToList()
   };
 }
