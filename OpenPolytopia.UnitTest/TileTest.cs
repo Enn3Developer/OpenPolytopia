@@ -1,85 +1,28 @@
 namespace OpenPolytopia;
 
-using System.Threading.Tasks;
 using Common;
-using Godot;
 using Shouldly;
 
 public class TileTest {
   [Fact]
-  public void TestTileCreation() {
-    const TileKind kind = TileKind.Mountain;
-    var tile = new Tile(kind);
-    tile.Kind.ShouldBe(kind);
-  }
+  public void TestTileProperties() {
+    new Tile(TileKind.Mountain).Kind.ShouldBe(TileKind.Mountain);
 
-  [Fact]
-  public void TestRoad() {
-    var tile = new Tile(TileKind.Field);
-    tile.Roads.ShouldBe(false);
-    tile.Roads = true;
-    tile.Roads.ShouldBe(true);
-  }
+    var t = new Tile(TileKind.Field);
+    (t.Roads, t.Ruin, t.Modifier, t.Building, t.Owner, t.Biome, t.City, t.Wonder)
+      .ShouldBe((false, false, 0, 0, 0, TribeType.Imperius, 0, Wonder.None));
 
-  [Fact]
-  public void TestRuin() {
-    var tile = new Tile(TileKind.Field);
-    tile.Ruin.ShouldBe(false);
-    tile.Ruin = true;
-    tile.Ruin.ShouldBe(true);
-  }
+    t.Roads = true;
+    t.Ruin = true;
+    t.SetTileModifier(FieldTileModifier.Fruit);
+    t.SetTileBuilding(FieldTileBuilding.Market);
+    t.Owner = 2;
+    t.Biome = TribeType.Elyrion;
+    t.City = 20;
+    t.Wonder = Wonder.EmperorsTomb;
 
-  [Fact]
-  public void TestModifier() {
-    const FieldTileModifier modifier = FieldTileModifier.Fruit;
-    var tile = new Tile(TileKind.Field);
-    tile.Modifier.ShouldBe(0);
-    tile.SetTileModifier(modifier);
-    tile.GetTileModifier<FieldTileModifier>().ShouldBe(modifier);
-  }
-
-  [Fact]
-  public void TestBuilding() {
-    const FieldTileBuilding building = FieldTileBuilding.Market;
-    var tile = new Tile(TileKind.Field);
-    tile.Building.ShouldBe(0);
-    tile.SetTileBuilding(building);
-    tile.GetTileBuilding<FieldTileBuilding>().ShouldBe(building);
-  }
-
-  [Fact]
-  public void TestOwner() {
-    const int owner = 2;
-    var tile = new Tile(TileKind.Field);
-    tile.Owner.ShouldBe(0);
-    tile.Owner = owner;
-    tile.Owner.ShouldBe(owner);
-  }
-
-  [Fact]
-  public void TestBiome() {
-    const TribeType biome = TribeType.Elyrion;
-    var tile = new Tile(TileKind.Field);
-    tile.Biome.ShouldBe(TribeType.Imperius);
-    tile.Biome = biome;
-    tile.Biome.ShouldBe(biome);
-  }
-
-  [Fact]
-  public void TestCity() {
-    const int city = 20;
-    var tile = new Tile(TileKind.Field);
-    tile.City.ShouldBe(0);
-    tile.City = city;
-    tile.City.ShouldBe(city);
-  }
-
-  [Fact]
-  public void TestWonder() {
-    const Wonder wonder = Wonder.EmperorsTomb;
-    var tile = new Tile(TileKind.Field);
-    tile.Wonder.ShouldBe(Wonder.None);
-    tile.Wonder = wonder;
-    tile.Wonder.ShouldBe(wonder);
+    (t.Roads, t.Ruin, t.GetTileModifier<FieldTileModifier>(), t.GetTileBuilding<FieldTileBuilding>(),
+      t.Owner, t.Biome, t.City, t.Wonder)
+      .ShouldBe((true, true, FieldTileModifier.Fruit, FieldTileBuilding.Market, 2, TribeType.Elyrion, 20, Wonder.EmperorsTomb));
   }
 }

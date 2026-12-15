@@ -17,47 +17,21 @@ public class LobbyRulesTest {
     LobbyRules.MaxPlayersFor(worldSize).ShouldBe(expected);
 
   [Fact]
-  public void TestMaxPlayersNeverShrinks() {
-    // a bigger world can always host at least as many players as a smaller one
-    for (var worldSize = LobbyRules.MIN_WORLD_SIZE; worldSize < LobbyRules.MAX_WORLD_SIZE; worldSize++) {
-      LobbyRules.MaxPlayersFor(worldSize + 1).ShouldBeGreaterThanOrEqualTo(LobbyRules.MaxPlayersFor(worldSize));
-    }
-  }
+  public void TestMaxPlayersWorldSizeAndLobbyValidation() {
+    for (var s = LobbyRules.MIN_WORLD_SIZE; s < LobbyRules.MAX_WORLD_SIZE; s++)
+      LobbyRules.MaxPlayersFor(s + 1).ShouldBeGreaterThanOrEqualTo(LobbyRules.MaxPlayersFor(s));
 
-  [Fact]
-  public void TestValidWorldSize() {
-    LobbyRules.IsValidWorldSize(LobbyRules.MIN_WORLD_SIZE).ShouldBeTrue();
-    LobbyRules.IsValidWorldSize(LobbyRules.MAX_WORLD_SIZE).ShouldBeTrue();
-    LobbyRules.IsValidWorldSize(LobbyRules.MIN_WORLD_SIZE - 1).ShouldBeFalse();
-    LobbyRules.IsValidWorldSize(LobbyRules.MAX_WORLD_SIZE + 1).ShouldBeFalse();
-    LobbyRules.IsValidWorldSize(0).ShouldBeFalse();
-  }
+    (uint Size, bool Valid)[] sizes = [
+      (LobbyRules.MIN_WORLD_SIZE, true), (LobbyRules.MAX_WORLD_SIZE, true),
+      (LobbyRules.MIN_WORLD_SIZE - 1, false), (LobbyRules.MAX_WORLD_SIZE + 1, false), (0, false)
+    ];
+    foreach (var (s, valid) in sizes) LobbyRules.IsValidWorldSize(s).ShouldBe(valid);
 
-  [Fact]
-  public void TestValidLobby() {
-    LobbyRules.IsValidLobby(2, 11).ShouldBeTrue();
-    LobbyRules.IsValidLobby(9, 11).ShouldBeTrue();
-    LobbyRules.IsValidLobby(16, 14).ShouldBeTrue();
-  }
-
-  [Fact]
-  public void TestSoloLobbyIsInvalid() {
-    LobbyRules.IsValidLobby(0, 16).ShouldBeFalse();
-    LobbyRules.IsValidLobby(1, 16).ShouldBeFalse();
-    LobbyRules.IsValidLobby(LobbyRules.MIN_PLAYERS, 16).ShouldBeTrue();
-  }
-
-  [Fact]
-  public void TestCrowdedSmallWorldIsInvalid() {
-    // a world smaller than 14x14 can't host more than 9 players
-    LobbyRules.IsValidLobby(10, 13).ShouldBeFalse();
-    LobbyRules.IsValidLobby(10, 14).ShouldBeTrue();
-    LobbyRules.IsValidLobby(17, 30).ShouldBeFalse();
-  }
-
-  [Fact]
-  public void TestLobbyOnInvalidWorldIsInvalid() {
-    LobbyRules.IsValidLobby(2, LobbyRules.MIN_WORLD_SIZE - 1).ShouldBeFalse();
-    LobbyRules.IsValidLobby(2, LobbyRules.MAX_WORLD_SIZE + 1).ShouldBeFalse();
+    (uint Players, uint Size, bool Valid)[] lobbies = [
+      (2, 11, true), (9, 11, true), (16, 14, true), (0, 16, false), (1, 16, false),
+      (LobbyRules.MIN_PLAYERS, 16, true), (10, 13, false), (10, 14, true), (17, 30, false),
+      (2, LobbyRules.MIN_WORLD_SIZE - 1, false), (2, LobbyRules.MAX_WORLD_SIZE + 1, false)
+    ];
+    foreach (var (p, s, valid) in lobbies) LobbyRules.IsValidLobby(p, s).ShouldBe(valid);
   }
 }

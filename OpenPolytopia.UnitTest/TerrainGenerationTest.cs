@@ -1,194 +1,96 @@
 namespace OpenPolytopia;
 
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Common;
-using Godot;
 using Shouldly;
 
 public class TerrainGenerationTest {
   private const uint SIZE = 16;
-  private const int SEED = 42;
 
-  private static async Task<(Grid, CityManager, Player[])> GenerateMapAsync() {
+  private static async Task<(Grid Grid, CityManager Cities, Player[] Players)> GenerateMapAsync() {
     var grid = new Grid(SIZE);
-    var cityManager = new CityManager(grid);
-    var tribeManager = new TribeManager();
-    tribeManager.RegisterTribe(TribeType.Imperius,
-      new Tribe {
-        StartingBranch = BranchType.Organization,
-        SpawnRate = new SpawnRate {
-          FruitRate = 2.0f, CropRate = 1.0f, AnimalRate = 0.5f, MineralRate = 1.0f, FishRate = 1.0f
-        },
-        TerrainRate = new TerrainRate { ForestRate = 1.0f, MountainRate = 1.0f, WaterRate = 1.0f },
-        StartingStars = 7
-      });
-    var players = new[] { new Player(TribeType.Imperius, 1), new Player(TribeType.Imperius, 2) };
+    var cities = new CityManager(grid);
+    var tribes = new TribeManager();
+    tribes.RegisterTribe(TribeType.Imperius, new Tribe {
+      StartingBranch = BranchType.Organization, StartingStars = 7,
+      SpawnRate = new() { FruitRate = 2f, CropRate = 1f, AnimalRate = 0.5f, MineralRate = 1f, FishRate = 1f },
+      TerrainRate = new() { ForestRate = 1f, MountainRate = 1f, WaterRate = 1f }
+    });
+    Player[] players = [new(TribeType.Imperius, 1), new(TribeType.Imperius, 2)];
+    await new TerrainGeneration(grid, cities, tribes, players, 42).GenerateMapAsync();
+    return (grid, cities, players);
+  }
 
-    var terrainGeneration = new TerrainGeneration(grid, cityManager, tribeManager, players, SEED);
-    await terrainGeneration.GenerateMapAsync();
-    return (grid, cityManager, players);
+  private static int Chebyshev(Grid grid, uint a, uint b) {
+    grid.IndexToGridPosition(a, out var x1, out var y1);
+    grid.IndexToGridPosition(b, out var x2, out var y2);
+    return Math.Max(Math.Abs((int)x1 - (int)x2), Math.Abs((int)y1 - (int)y2));
   }
 
   [Fact]
-  public async Task TestCapitals() {
-    var (grid, cityManager, players) = await GenerateMapAsync();
+  public async Task TestGeneratedMapInvariants() {
+    var (grid, cities, players) = await GenerateMapAsync();
+    var (capitals, villages, land, water, ruins, waterRuins) = (0, 0, 0, 0, 0, 0);
 
-    var capitals = 0;
-    foreach (var index in cityManager.Cities) {
+    foreach (var index in cities.Cities) {
       var tile = grid[index];
       tile.Kind.ShouldBe(TileKind.Village);
-
-      var cityData = tile.GetCustomData<CityData>();
-      if (!cityData.Capital) {
-        continue;
-      }
-
-      capitals++;
-      cityData.Level.ShouldBe(1);
-      cityData.Owner.ShouldBeGreaterThan(0);
-      tile.GetTileModifier<VillageTileModifier>().ShouldBe(VillageTileModifier.City);
-
-      // capitals can't spawn on the map border
-      grid.IndexToGridPosition(index, out var x, out var y);
-      x.ShouldBeInRange(2u, SIZE - 3);
-      y.ShouldBeInRange(2u, SIZE - 3);
-    }
-
-    capitals.ShouldBe(players.Length);
-  }
-
-  [Fact]
-  public async Task TestTerrain() {
-    var (grid, _, _) = await GenerateMapAsync();
-
-    // a default map should have both land and water
-    var land = 0;
-    var water = 0;
-    for (var i = 0u; i < SIZE * SIZE; i++) {
-      if (grid[i].Kind is TileKind.Water or TileKind.Ocean) {
-        water++;
+      var city = tile.GetCustomData<CityData>();
+      if (city.Capital) {
+        capitals++;
+        (city.Level, tile.GetTileModifier<VillageTileModifier>()).ShouldBe((1, VillageTileModifier.City));
+        city.Owner.ShouldBeGreaterThan(0);
+        grid.IndexToGridPosition(index, out var x, out var y);
+        x.ShouldBeInRange(2u, SIZE - 3);
+        y.ShouldBeInRange(2u, SIZE - 3);
       }
       else {
-        land++;
+        villages++;
+        (city.Owner, city.Level).ShouldBe((0, 0));
+        cities.Cities.Where(o => o != index).ShouldAllBe(o => Chebyshev(grid, index, o) >= 2);
       }
     }
-
-    land.ShouldBeGreaterThan(0);
-    water.ShouldBeGreaterThan(0);
-  }
-
-  [Fact]
-  public async Task TestVillages() {
-    var (grid, cityManager, players) = await GenerateMapAsync();
-
-    var villages = 0;
-    foreach (var index in cityManager.Cities) {
-      if (grid[index].GetCustomData<CityData>().Capital) {
-        continue;
-      }
-
-      villages++;
-
-      // villages have no owner until captured
-      grid[index].GetCustomData<CityData>().Owner.ShouldBe(0);
-      grid[index].GetCustomData<CityData>().Level.ShouldBe(0);
-
-      // villages can't spawn next to another city or village
-      foreach (var other in cityManager.Cities) {
-        if (other == index) {
-          continue;
-        }
-
-        grid.IndexToGridPosition(index, out var x, out var y);
-        grid.IndexToGridPosition(other, out var otherX, out var otherY);
-        var distance = Math.Max(Math.Abs((int)x - (int)otherX), Math.Abs((int)y - (int)otherY));
-        distance.ShouldBeGreaterThanOrEqualTo(2);
-      }
-    }
-
-    villages.ShouldBeGreaterThan(0);
-  }
-
-  [Fact]
-  public async Task TestResourcesNearCities() {
-    var (grid, cityManager, _) = await GenerateMapAsync();
 
     for (var i = 0u; i < SIZE * SIZE; i++) {
       var tile = grid[i];
-      if (tile.Kind == TileKind.Village || tile.Modifier == 0) {
-        continue;
+      var isWater = tile.Kind is TileKind.Water or TileKind.Ocean;
+      water += isWater ? 1 : 0;
+      land += isWater ? 0 : 1;
+      if (tile.Kind != TileKind.Village && tile.Modifier != 0) {
+        cities.Cities.Any(c => Chebyshev(grid, i, c) <= 2).ShouldBeTrue($"resource at index {i} too far from cities");
       }
-
-      // resources only spawn within 2 tiles of a city or village
-      grid.IndexToGridPosition(i, out var x, out var y);
-      var nearCity = false;
-      foreach (var index in cityManager.Cities) {
-        grid.IndexToGridPosition(index, out var cityX, out var cityY);
-        var distance = Math.Max(Math.Abs((int)x - (int)cityX), Math.Abs((int)y - (int)cityY));
-        if (distance <= 2) {
-          nearCity = true;
-          break;
-        }
-      }
-
-      nearCity.ShouldBeTrue($"resource at ({x}, {y}) is more than 2 tiles away from any city");
-    }
-  }
-
-  [Fact]
-  public async Task TestRuins() {
-    var (grid, _, _) = await GenerateMapAsync();
-
-    var ruins = 0;
-    var waterRuins = 0;
-    for (var i = 0u; i < SIZE * SIZE; i++) {
-      if (grid[i].Ruin) {
+      if (tile.Ruin) {
         ruins++;
-        if (grid[i].Kind is TileKind.Water or TileKind.Ocean) {
-          waterRuins++;
-        }
-
-        // ruins never spawn on a tile with a resource
-        grid[i].Modifier.ShouldBe(0);
+        waterRuins += isWater ? 1 : 0;
+        tile.Modifier.ShouldBe(0);
       }
     }
 
-    // one ruin every 40 tiles, at most a third of them on water; at least the land ruins
-    // must always be placed
+    capitals.ShouldBe(players.Length);
+    villages.ShouldBeGreaterThan(0);
+    land.ShouldBeGreaterThan(0);
+    water.ShouldBeGreaterThan(0);
     var total = (int)(SIZE * SIZE / 40);
     ruins.ShouldBeInRange(total - (total / 3), total);
     waterRuins.ShouldBeLessThanOrEqualTo(total / 3);
   }
 
   [Fact]
-  public async Task TestInvalidPlayers() {
-    var grid = new Grid(SIZE);
-    var terrainGeneration = new TerrainGeneration(grid, new CityManager(grid), new TribeManager(), []);
+  public async Task TestValidationAndDeterminism() {
+    var g1 = new Grid(SIZE);
+    await Should.ThrowAsync<InvalidOperationException>(new TerrainGeneration(g1, new CityManager(g1), new TribeManager(), []).GenerateMapAsync);
 
-    await Should.ThrowAsync<InvalidOperationException>(terrainGeneration.GenerateMapAsync);
-  }
+    var g2 = new Grid(SIZE);
+    var single = new TerrainGeneration(g2, new CityManager(g2), new TribeManager(), [new Player(TribeType.Imperius, 1)]);
+    await single.GenerateMapAsync();
+    await Should.ThrowAsync<InvalidOperationException>(single.GenerateMapAsync);
 
-  [Fact]
-  public async Task TestSingleUse() {
-    var grid = new Grid(SIZE);
-    var players = new[] { new Player(TribeType.Imperius, 1) };
-    var terrainGeneration = new TerrainGeneration(grid, new CityManager(grid), new TribeManager(), players);
-    await terrainGeneration.GenerateMapAsync();
-
-    // an instance can only generate one map
-    await Should.ThrowAsync<InvalidOperationException>(terrainGeneration.GenerateMapAsync);
-  }
-
-  [Fact]
-  public async Task TestDeterministicSeed() {
     var (first, _, _) = await GenerateMapAsync();
     var (second, _, _) = await GenerateMapAsync();
-
     for (var i = 0u; i < SIZE * SIZE; i++) {
-      first[i].Kind.ShouldBe(second[i].Kind);
-      first[i].Modifier.ShouldBe(second[i].Modifier);
-      first[i].Ruin.ShouldBe(second[i].Ruin);
+      (first[i].Kind, first[i].Modifier, first[i].Ruin).ShouldBe((second[i].Kind, second[i].Modifier, second[i].Ruin));
     }
   }
 }

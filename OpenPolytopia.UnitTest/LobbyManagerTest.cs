@@ -7,57 +7,33 @@ using Shouldly;
 
 public class LobbyManagerTest {
   private const uint WORLD_SIZE = 16;
+  private readonly LobbyManager _lobbies = new();
 
-  private readonly LobbyManager _lobbyManager = new();
+  private static LobbyPlayerData Player(uint id, string name = "Tester", uint tribe = 0) =>
+    new() { PlayerId = id, Name = name, Tribe = tribe };
 
-  private static LobbyPlayerData Player(uint playerId, string name = "Tester", uint tribe = 0) =>
-    new() { PlayerId = playerId, Name = name, Tribe = tribe };
-
-  /// <summary>
-  /// Creates a lobby, failing the test if the parameters aren't valid
-  /// </summary>
   private LobbyData NewLobby(uint maxPlayers, LobbyPlayerData creator, uint worldSize = WORLD_SIZE) {
-    _lobbyManager.CreateLobby(maxPlayers, worldSize, creator, out var lobby).ShouldBe(LobbyActionResult.Ok);
+    _lobbies.CreateLobby(maxPlayers, worldSize, creator, out var lobby).ShouldBe(LobbyActionResult.Ok);
     return lobby.ShouldNotBeNull();
   }
 
-  /// <summary>
-  /// Creates a full lobby whose players are all ready but the last one
-  /// </summary>
   private LobbyData ReadyLobby(uint maxPlayers) {
     var lobby = NewLobby(maxPlayers, Player(1));
-    for (var playerId = 2u; playerId <= maxPlayers; playerId++) {
-      _lobbyManager.JoinLobby(lobby.Id, Player(playerId)).ShouldBe(LobbyActionResult.Ok);
-    }
-
-    for (var playerId = 1u; playerId < maxPlayers; playerId++) {
-      _lobbyManager.SetReady(lobby.Id, playerId, true).ShouldBe(LobbyActionResult.Ok);
-    }
-
+    for (var id = 2u; id <= maxPlayers; id++) _lobbies.JoinLobby(lobby.Id, Player(id)).ShouldBe(LobbyActionResult.Ok);
+    for (var id = 1u; id < maxPlayers; id++) _lobbies.SetReady(lobby.Id, id, true).ShouldBe(LobbyActionResult.Ok);
     return lobby;
   }
 
   [Fact]
-  public void TestCreateLobby() {
-    var lobby = NewLobby(4, Player(1, "Creator"));
-
-    lobby.MaxPlayers.ShouldBe(4u);
-    lobby.WorldSize.ShouldBe(WORLD_SIZE);
-    lobby.PlayersCount.ShouldBe(1u);
-    lobby.Players[0].Name.ShouldBe("Creator");
-    lobby.Starting.ShouldBeFalse();
-    lobby.Started.ShouldBeFalse();
-
-    _lobbyManager.LobbiesCount.ShouldBe(1);
-    _lobbyManager[lobby.Id].ShouldBe(lobby);
-  }
-
-  [Fact]
-  public void TestLobbyIdsAreUnique() {
-    // ids start at 1, so 0 can be used as "no lobby"
-    NewLobby(2, Player(1)).Id.ShouldBe(1u);
-    NewLobby(2, Player(2)).Id.ShouldBe(2u);
-    _lobbyManager.LobbiesCount.ShouldBe(2);
+  public void TestCreateLobbyIdsAndUnknownLobby() {
+    _lobbies.CreateLobby(99, WORLD_SIZE, Player(1), out _).ShouldBe(LobbyActionResult.InvalidParameters);
+    var first = NewLobby(4, Player(1, "Creator"));
+    (first.Id, first.MaxPlayers, first.WorldSize, first.PlayersCount, first.Players[0].Name, first.Starting, first.Started)
+      .ShouldBe((1u, 4u, WORLD_SIZE, 1u, "Creator", false, false));
+    (_lobbies[first.Id], NewLobby(2, Player(2)).Id, _lobbies.LobbiesCount).ShouldBe((first, 2u, 2));
+    _lobbies[42].ShouldBeNull();
+    (_lobbies.JoinLobby(42, Player(1)), _lobbies.LeaveLobby(42, 1), _lobbies.SetReady(42, 1, true))
+      .ShouldBe((LobbyActionResult.LobbyNotFound, LobbyActionResult.LobbyNotFound, LobbyActionResult.LobbyNotFound));
   }
 
   [Theory]
@@ -67,286 +43,94 @@ public class LobbyManagerTest {
   [InlineData(2u, 10u)]
   [InlineData(2u, 31u)]
   public void TestCreateInvalidLobby(uint maxPlayers, uint worldSize) {
-    _lobbyManager.CreateLobby(maxPlayers, worldSize, Player(1), out var lobby)
-      .ShouldBe(LobbyActionResult.InvalidParameters);
-
-    // an invalid lobby is never created, not even a half-built one
-    lobby.ShouldBeNull();
-    _lobbyManager.LobbiesCount.ShouldBe(0);
+    _lobbies.CreateLobby(maxPlayers, worldSize, Player(1), out var lobby).ShouldBe(LobbyActionResult.InvalidParameters);
+    (lobby == null, _lobbies.LobbiesCount).ShouldBe((true, 0));
   }
 
   [Fact]
-  public void TestInvalidLobbyDoesNotConsumeId() {
-    _lobbyManager.CreateLobby(99, WORLD_SIZE, Player(1), out _).ShouldBe(LobbyActionResult.InvalidParameters);
-
-    NewLobby(2, Player(1)).Id.ShouldBe(1u);
-  }
-
-  [Fact]
-  public void TestUnknownLobby() {
-    _lobbyManager[42].ShouldBeNull();
-    _lobbyManager.JoinLobby(42, Player(1)).ShouldBe(LobbyActionResult.LobbyNotFound);
-    _lobbyManager.LeaveLobby(42, 1).ShouldBe(LobbyActionResult.LobbyNotFound);
-    _lobbyManager.SetReady(42, 1, true).ShouldBe(LobbyActionResult.LobbyNotFound);
-  }
-
-  [Fact]
-  public void TestJoinLobby() {
+  public void TestJoinLeaveReadyStartingAndLocking() {
     var lobby = NewLobby(2, Player(1));
+    (_lobbies.JoinLobby(lobby.Id, Player(1)), _lobbies.LeaveLobby(lobby.Id, 2), lobby.PlayersCount)
+      .ShouldBe((LobbyActionResult.AlreadyJoinedLobby, LobbyActionResult.NotInLobby, 1u));
+    _lobbies.JoinLobby(lobby.Id, Player(2, "Joiner")).ShouldBe(LobbyActionResult.Ok);
+    (lobby.PlayersCount, lobby[2]!.Name, _lobbies.JoinLobby(lobby.Id, Player(3)), lobby.PlayersCount)
+      .ShouldBe((2u, "Joiner", LobbyActionResult.LobbyFull, 2u));
+    _lobbies.LeaveLobby(lobby.Id, 2).ShouldBe(LobbyActionResult.Ok);
+    (lobby.PlayersCount, lobby[2] == null).ShouldBe((1u, true));
+    _lobbies[lobby.Id].ShouldNotBeNull();
 
-    _lobbyManager.JoinLobby(lobby.Id, Player(2, "Joiner")).ShouldBe(LobbyActionResult.Ok);
-    lobby.PlayersCount.ShouldBe(2u);
-    lobby[2].ShouldNotBeNull().Name.ShouldBe("Joiner");
-  }
-
-  [Fact]
-  public void TestJoinTwice() {
-    var lobby = NewLobby(4, Player(1));
-
-    _lobbyManager.JoinLobby(lobby.Id, Player(1)).ShouldBe(LobbyActionResult.AlreadyJoinedLobby);
-    lobby.PlayersCount.ShouldBe(1u);
-  }
-
-  [Fact]
-  public void TestJoinFullLobby() {
-    var lobby = NewLobby(2, Player(1));
-    _lobbyManager.JoinLobby(lobby.Id, Player(2)).ShouldBe(LobbyActionResult.Ok);
-
-    _lobbyManager.JoinLobby(lobby.Id, Player(3)).ShouldBe(LobbyActionResult.LobbyFull);
-    lobby.PlayersCount.ShouldBe(2u);
-  }
-
-  [Fact]
-  public void TestLeaveLobby() {
-    var lobby = NewLobby(4, Player(1));
-    _lobbyManager.JoinLobby(lobby.Id, Player(2));
-
-    _lobbyManager.LeaveLobby(lobby.Id, 2).ShouldBe(LobbyActionResult.Ok);
-    lobby.PlayersCount.ShouldBe(1u);
-    lobby[2].ShouldBeNull();
-    _lobbyManager[lobby.Id].ShouldNotBeNull();
-  }
-
-  [Fact]
-  public void TestLeaveLobbyNotJoined() {
-    var lobby = NewLobby(4, Player(1));
-
-    _lobbyManager.LeaveLobby(lobby.Id, 2).ShouldBe(LobbyActionResult.NotInLobby);
-    lobby.PlayersCount.ShouldBe(1u);
-  }
-
-  [Fact]
-  public void TestLeaveLobbyRemovesEmptyLobby() {
-    var lobby = NewLobby(4, Player(1));
-
-    // the last player leaving takes the lobby with him
-    _lobbyManager.LeaveLobby(lobby.Id, 1).ShouldBe(LobbyActionResult.Ok);
-    _lobbyManager.LobbiesCount.ShouldBe(0);
-    _lobbyManager[lobby.Id].ShouldBeNull();
-  }
-
-  [Fact]
-  public void TestLeaveLobbyKeepsOtherLobbies() {
-    var emptied = NewLobby(4, Player(1));
     var other = NewLobby(4, Player(2));
+    _lobbies.LeaveLobby(lobby.Id, 1).ShouldBe(LobbyActionResult.Ok);
+    (_lobbies[lobby.Id] == null, _lobbies[other.Id], _lobbies.LobbiesCount).ShouldBe((true, other, 1));
+    _lobbies.LeaveLobby(other.Id, 2).ShouldBe(LobbyActionResult.Ok);
+    _lobbies.LobbiesCount.ShouldBe(0);
 
-    _lobbyManager.LeaveLobby(emptied.Id, 1).ShouldBe(LobbyActionResult.Ok);
+    var partial = NewLobby(3, Player(1));
+    (_lobbies.SetReady(partial.Id, 2, true), partial.ReadyCount).ShouldBe((LobbyActionResult.NotInLobby, 0u));
+    (_lobbies.SetReady(partial.Id, 1, true), partial[1]!.Ready, partial.ReadyCount).ShouldBe((LobbyActionResult.Ok, true, 1u));
+    (_lobbies.SetReady(partial.Id, 1, false), partial[1]!.Ready, partial.ReadyCount).ShouldBe((LobbyActionResult.Ok, false, 0u));
+    _lobbies.JoinLobby(partial.Id, Player(2));
+    _lobbies.SetReady(partial.Id, 1, true);
+    _lobbies.SetReady(partial.Id, 2, true);
+    (partial.ReadyCount, partial.Starting).ShouldBe((partial.PlayersCount, false));
 
-    _lobbyManager[emptied.Id].ShouldBeNull();
-    _lobbyManager[other.Id].ShouldNotBeNull();
-    _lobbyManager.LobbiesCount.ShouldBe(1);
-  }
-
-  [Fact]
-  public void TestSetReady() {
-    var lobby = NewLobby(4, Player(1));
-
-    _lobbyManager.SetReady(lobby.Id, 1, true).ShouldBe(LobbyActionResult.Ok);
-    lobby[1].ShouldNotBeNull().Ready.ShouldBeTrue();
-    lobby.ReadyCount.ShouldBe(1u);
-
-    _lobbyManager.SetReady(lobby.Id, 1, false).ShouldBe(LobbyActionResult.Ok);
-    lobby[1].ShouldNotBeNull().Ready.ShouldBeFalse();
-    lobby.ReadyCount.ShouldBe(0u);
-  }
-
-  [Fact]
-  public void TestSetReadyNotJoined() {
-    var lobby = NewLobby(4, Player(1));
-
-    _lobbyManager.SetReady(lobby.Id, 2, true).ShouldBe(LobbyActionResult.NotInLobby);
-    lobby.ReadyCount.ShouldBe(0u);
-  }
-
-  [Fact]
-  public void TestLobbyStartsWhenFullAndReady() {
-    var lobby = ReadyLobby(3);
-    lobby.Starting.ShouldBeFalse();
-
-    _lobbyManager.SetReady(lobby.Id, 3, true).ShouldBe(LobbyActionResult.Ok);
-    lobby.Starting.ShouldBeTrue();
-  }
-
-  [Fact]
-  public void TestLobbyDoesNotStartWhenNotFull() {
-    var lobby = NewLobby(3, Player(1));
-    _lobbyManager.JoinLobby(lobby.Id, Player(2));
-
-    _lobbyManager.SetReady(lobby.Id, 1, true);
-    _lobbyManager.SetReady(lobby.Id, 2, true);
-
-    // everyone is ready, but the lobby still has a free slot
-    lobby.ReadyCount.ShouldBe(lobby.PlayersCount);
-    lobby.Starting.ShouldBeFalse();
-  }
-
-  [Fact]
-  public void TestJoiningDoesNotStartLobby() {
-    var lobby = NewLobby(2, Player(1));
-    _lobbyManager.SetReady(lobby.Id, 1, true);
-
-    // only SetReady can start a lobby, even if the joining player says he's ready
+    var joinReady = NewLobby(2, Player(1));
+    _lobbies.SetReady(joinReady.Id, 1, true);
     var joiner = Player(2);
     joiner.Ready = true;
-    _lobbyManager.JoinLobby(lobby.Id, joiner).ShouldBe(LobbyActionResult.Ok);
+    _lobbies.JoinLobby(joinReady.Id, joiner).ShouldBe(LobbyActionResult.Ok);
+    (joinReady.PlayersCount, joinReady.ReadyCount, joinReady.Starting).ShouldBe((joinReady.MaxPlayers, joinReady.PlayersCount, false));
 
-    lobby.PlayersCount.ShouldBe(lobby.MaxPlayers);
-    lobby.ReadyCount.ShouldBe(lobby.PlayersCount);
-    lobby.Starting.ShouldBeFalse();
+    var full = ReadyLobby(3);
+    full.Starting.ShouldBeFalse();
+    (_lobbies.SetReady(full.Id, 3, true), full.Starting).ShouldBe((LobbyActionResult.Ok, true));
+    (_lobbies.JoinLobby(full.Id, Player(4)), _lobbies.LeaveLobby(full.Id, 1), _lobbies.SetReady(full.Id, 1, false), full.PlayersCount)
+      .ShouldBe((LobbyActionResult.LobbyAlreadyStarted, LobbyActionResult.LobbyAlreadyStarted, LobbyActionResult.LobbyAlreadyStarted, 3u));
   }
 
   [Fact]
-  public void TestStartingLobbyIsLocked() {
-    var lobby = ReadyLobby(2);
-    _lobbyManager.SetReady(lobby.Id, 2, true);
-    lobby.Starting.ShouldBeTrue();
-
-    _lobbyManager.JoinLobby(lobby.Id, Player(3)).ShouldBe(LobbyActionResult.LobbyAlreadyStarted);
-    _lobbyManager.LeaveLobby(lobby.Id, 1).ShouldBe(LobbyActionResult.LobbyAlreadyStarted);
-    _lobbyManager.SetReady(lobby.Id, 1, false).ShouldBe(LobbyActionResult.LobbyAlreadyStarted);
-    lobby.PlayersCount.ShouldBe(2u);
-  }
-
-  [Fact]
-  public void TestIsPlayerInAnyLobby() {
-    var lobby = NewLobby(4, Player(1));
-    NewLobby(4, Player(2));
-
-    _lobbyManager.IsPlayerInAnyLobby(1).ShouldBeTrue();
-    _lobbyManager.IsPlayerInAnyLobby(2).ShouldBeTrue();
-    _lobbyManager.IsPlayerInAnyLobby(3).ShouldBeFalse();
-
-    _lobbyManager.LeaveLobby(lobby.Id, 1);
-    _lobbyManager.IsPlayerInAnyLobby(1).ShouldBeFalse();
-  }
-
-  [Fact]
-  public void TestRenamePlayerInLobbies() {
-    var first = NewLobby(4, Player(1, "Old"));
+  public void TestMembershipQueriesRenameRemovalAndTakeStarting() {
+    var shared = NewLobby(4, Player(1, "Old"));
     var second = NewLobby(4, Player(2));
-    _lobbyManager.JoinLobby(second.Id, Player(1, "Old"));
+    _lobbies.JoinLobby(second.Id, Player(1, "Old"));
+    (_lobbies.IsPlayerInAnyLobby(1), _lobbies.IsPlayerInAnyLobby(2), _lobbies.IsPlayerInAnyLobby(3)).ShouldBe((true, true, false));
 
     List<LobbyData> updated = [];
-    _lobbyManager.RenamePlayerInLobbies(1, "New", updated);
-
-    updated.Count.ShouldBe(2);
-    first[1].ShouldNotBeNull().Name.ShouldBe("New");
-    second[1].ShouldNotBeNull().Name.ShouldBe("New");
-    second[2].ShouldNotBeNull().Name.ShouldBe("Tester");
-  }
-
-  [Fact]
-  public void TestRenameUnknownPlayer() {
-    NewLobby(4, Player(1));
-
-    List<LobbyData> updated = [];
-    _lobbyManager.RenamePlayerInLobbies(2, "New", updated);
-
+    _lobbies.RenamePlayerInLobbies(1, "New", updated);
+    (updated.Count, shared[1]!.Name, second[1]!.Name, second[2]!.Name).ShouldBe((2, "New", "New", "Tester"));
+    updated.Clear();
+    _lobbies.RenamePlayerInLobbies(99, "Nobody", updated);
     updated.ShouldBeEmpty();
-  }
 
-  [Fact]
-  public void TestRemoveLobby() {
-    var lobby = NewLobby(4, Player(1));
-
-    _lobbyManager.RemoveLobby(lobby.Id);
-    _lobbyManager.LobbiesCount.ShouldBe(0);
-    _lobbyManager[lobby.Id].ShouldBeNull();
-
-    // removing an unknown lobby is a no-op
-    _lobbyManager.RemoveLobby(lobby.Id);
-    _lobbyManager.LobbiesCount.ShouldBe(0);
-  }
-
-  [Fact]
-  public void TestRemovePlayerFromAllLobbies() {
-    var shared = NewLobby(4, Player(1));
-    _lobbyManager.JoinLobby(shared.Id, Player(2));
     var owned = NewLobby(4, Player(3));
     var untouched = NewLobby(4, Player(4));
-
-    List<LobbyData> updated = [];
     List<ulong> deleted = [];
-    _lobbyManager.RemovePlayerFromAllLobbies(1, updated, deleted);
-    _lobbyManager.RemovePlayerFromAllLobbies(3, updated, deleted);
+    _lobbies.RemovePlayerFromAllLobbies(1, updated, deleted);
+    _lobbies.RemovePlayerFromAllLobbies(3, updated, deleted);
+    (_lobbies.IsPlayerInAnyLobby(1), second.PlayersCount, _lobbies[owned.Id] == null, _lobbies[untouched.Id]).ShouldBe((false, 1u, true, untouched));
+    updated.ShouldBe([second]);
+    deleted.ShouldBe([shared.Id, owned.Id]);
 
-    // the shared lobby survives with one player left, the one-player lobby is removed
-    updated.ShouldBe([shared]);
-    deleted.ShouldBe([owned.Id]);
-    shared.PlayersCount.ShouldBe(1u);
-    _lobbyManager[owned.Id].ShouldBeNull();
-    _lobbyManager[untouched.Id].ShouldNotBeNull();
-  }
+    _lobbies.RemoveLobby(untouched.Id);
+    _lobbies.RemoveLobby(untouched.Id);
+    (_lobbies[untouched.Id] == null, _lobbies.LobbiesCount).ShouldBe((true, 1));
 
-  [Fact]
-  public void TestRemovePlayerStopsStartingLobby() {
-    var lobby = ReadyLobby(2);
-    _lobbyManager.SetReady(lobby.Id, 2, true);
-    lobby.Starting.ShouldBeTrue();
-
-    List<LobbyData> updated = [];
-    List<ulong> deleted = [];
-    _lobbyManager.RemovePlayerFromAllLobbies(2, updated, deleted);
-
-    // the lobby isn't full anymore, so its game must not start
-    lobby.Starting.ShouldBeFalse();
-    updated.ShouldBe([lobby]);
-    deleted.ShouldBeEmpty();
-  }
-
-  [Fact]
-  public void TestTakeStartingLobbies() {
     var starting = ReadyLobby(2);
-    _lobbyManager.SetReady(starting.Id, 2, true);
-    var waiting = NewLobby(2, Player(3));
+    _lobbies.SetReady(starting.Id, 2, true);
+    starting.Starting.ShouldBeTrue();
+    updated.Clear();
+    deleted.Clear();
+    _lobbies.RemovePlayerFromAllLobbies(2, updated, deleted);
+    starting.Starting.ShouldBeFalse();
+    updated.ShouldContain(starting);
+    deleted.ShouldContain(second.Id);
 
-    var taken = _lobbyManager.TakeStartingLobbies();
-
-    taken.ShouldBe([starting]);
-    starting.Started.ShouldBeTrue();
-
-    // a started lobby leaves the manager, the waiting one stays
-    _lobbyManager[starting.Id].ShouldBeNull();
-    _lobbyManager.LobbiesCount.ShouldBe(1);
-    _lobbyManager[waiting.Id].ShouldNotBeNull();
-  }
-
-  [Fact]
-  public void TestTakeStartingLobbiesWithNoneStarting() {
-    NewLobby(2, Player(1));
-
-    _lobbyManager.TakeStartingLobbies().ShouldBeEmpty();
-    _lobbyManager.LobbiesCount.ShouldBe(1);
-  }
-
-  [Fact]
-  public void TestTakeStartingLobbiesIsIdempotent() {
-    var lobby = ReadyLobby(2);
-    _lobbyManager.SetReady(lobby.Id, 2, true);
-
-    _lobbyManager.TakeStartingLobbies().Count.ShouldBe(1);
-
-    // the lobby already left the manager, so it can't be started twice
-    _lobbyManager.TakeStartingLobbies().ShouldBeEmpty();
+    _lobbies.TakeStartingLobbies().ShouldBeEmpty();
+    var ready = ReadyLobby(2);
+    _lobbies.SetReady(ready.Id, 2, true);
+    _lobbies.TakeStartingLobbies().ShouldBe([ready]);
+    (ready.Started, _lobbies[ready.Id] == null, _lobbies.LobbiesCount).ShouldBe((true, true, 1));
+    _lobbies[starting.Id].ShouldNotBeNull();
+    _lobbies.TakeStartingLobbies().ShouldBeEmpty();
   }
 }
