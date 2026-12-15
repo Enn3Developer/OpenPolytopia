@@ -118,16 +118,16 @@ public sealed class PacketGenerator : IIncrementalGenerator {
     _ => false,
   };
 
-  private static Strategy? GetStrategy(ITypeSymbol type, INamedTypeSymbol serializableIface, out bool needsCtor) {
+  private static Strategy? GetStrategy(ITypeSymbol type, INamedTypeSymbol serializableInterface, out bool needsCtor) {
     needsCtor = false;
     var isNullableValue = type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T };
     if (!isNullableValue && !(type.IsReferenceType && type.NullableAnnotation == NullableAnnotation.Annotated))
-      return GetNonNullableStrategy(type, serializableIface);
+      return GetNonNullableStrategy(type, serializableInterface);
 
     var underlyingType = isNullableValue
       ? ((INamedTypeSymbol)type).TypeArguments[0]
       : type.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
-    var underlying = GetNonNullableStrategy(underlyingType, serializableIface);
+    var underlying = GetNonNullableStrategy(underlyingType, serializableInterface);
     if (underlying is null) return null;
     if (underlying.RequiresConstruction && !HasUsableParameterlessConstructor(underlyingType)) {
       needsCtor = true;
@@ -136,7 +136,7 @@ public sealed class PacketGenerator : IIncrementalGenerator {
     return new Strategy(Kind.Nullable, underlying: underlying, underlyingType: FullName(underlyingType), isValueType: isNullableValue);
   }
 
-  private static Strategy? GetNonNullableStrategy(ITypeSymbol type, INamedTypeSymbol serializableIface) {
+  private static Strategy? GetNonNullableStrategy(ITypeSymbol type, INamedTypeSymbol serializableInterface) {
     if (type is INamedTypeSymbol { TypeKind: TypeKind.Enum, EnumUnderlyingType: { } u })
       return IntegralHelper(u.SpecialType) is { } h ? new Strategy(Kind.Enum, h, FullName(u), FullName(type)) : null;
     if (IntegralHelper(type.SpecialType) is { } intHelper) return new Strategy(Kind.Read, intHelper);
@@ -150,9 +150,9 @@ public sealed class PacketGenerator : IIncrementalGenerator {
       "global::System.Collections.Generic.List<string>" => new Strategy(Kind.Mutate, "StringListSerialization"),
       _ when type is INamedTypeSymbol { IsGenericType: true } n &&
              FullName(n.ConstructedFrom) == "global::System.Collections.Generic.List<T>" &&
-             Implements(n.TypeArguments[0], serializableIface) &&
+             Implements(n.TypeArguments[0], serializableInterface) &&
              HasUsableParameterlessConstructor(n.TypeArguments[0]) => new Strategy(Kind.Mutate, "ListSerialization"),
-      _ when Implements(type, serializableIface) => Strategy.Serializable,
+      _ when Implements(type, serializableInterface) => Strategy.Serializable,
       _ => null,
     };
   }
