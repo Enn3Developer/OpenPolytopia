@@ -35,9 +35,9 @@ public sealed class PacketGenerator : IIncrementalGenerator {
     SourceProductionContext context) {
     if (generatedPackets.IsDefaultOrEmpty && attributedMembers.IsDefaultOrEmpty) return;
 
-    var packetIface = compilation.GetTypeByMetadataName(PacketsNs + "IPacket");
-    var serializableIface = compilation.GetTypeByMetadataName("OpenPolytopia.Common.Network.INetworkSerializable");
-    if (packetIface is null || serializableIface is null) return;
+    var packetInterface = compilation.GetTypeByMetadataName(PacketsNs + "IPacket");
+    var serializableInterface = compilation.GetTypeByMetadataName("OpenPolytopia.Common.Network.INetworkSerializable");
+    if (packetInterface is null || serializableInterface is null) return;
 
     void Report(DiagnosticDescriptor d, Location? loc, params object?[] args) =>
       context.ReportDiagnostic(Diagnostic.Create(d, loc, args));
@@ -57,7 +57,7 @@ public sealed class PacketGenerator : IIncrementalGenerator {
         .ThenBy(static m => m.Locations.FirstOrDefault()?.SourceSpan.Start ?? 0)
         .ToArray();
 
-      if (!Implements(packet, packetIface)) {
+      if (!Implements(packet, packetInterface)) {
         Report(Diagnostics.PacketOnly, SyntaxLocation(packet), packet.ToDisplayString());
         continue;
       }
@@ -88,7 +88,7 @@ public sealed class PacketGenerator : IIncrementalGenerator {
         }
 
         var type = member is IFieldSymbol f ? f.Type : ((IPropertySymbol)member).Type;
-        var strategy = GetStrategy(type, serializableIface, out var needsCtor);
+        var strategy = GetStrategy(type, serializableInterface, out var needsCtor);
         if (strategy is null) {
           Report(needsCtor ? Diagnostics.NullableConstructionRequired : Diagnostics.UnsupportedType,
             MemberLocation(member), member.Name, type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
@@ -105,8 +105,8 @@ public sealed class PacketGenerator : IIncrementalGenerator {
     }
   }
 
-  private static bool Implements(ITypeSymbol type, INamedTypeSymbol iface) =>
-    Eq.Equals(type, iface) || type.AllInterfaces.Any(c => Eq.Equals(c, iface));
+  private static bool Implements(ITypeSymbol type, INamedTypeSymbol targetInterface) =>
+    Eq.Equals(type, targetInterface) || type.AllInterfaces.Any(c => Eq.Equals(c, targetInterface));
 
   private static bool IsPartial(INamedTypeSymbol type) => type.DeclaringSyntaxReferences
     .Select(r => r.GetSyntax()).OfType<ClassDeclarationSyntax>()

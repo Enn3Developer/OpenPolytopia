@@ -13,7 +13,7 @@ public partial class Lobby : Control {
   private const uint DEFAULT_MAX_PLAYERS = 4;
   private const int TIMER_LIVE = 0, TIMER_DAILY = 1;
 
-  private readonly List<Action> _unsubs = [];
+  private readonly List<Action> _cleanups = [];
   private ItemList _lobbyList = null!, _gameList = null!;
   private OptionButton _tribeButton = null!, _timerButton = null!;
   private Button _createButton = null!, _joinButton = null!, _leaveButton = null!;
@@ -55,8 +55,8 @@ public partial class Lobby : Control {
 
   public override void _ExitTree() {
     base._ExitTree();
-    foreach (var unsub in _unsubs) unsub();
-    _unsubs.Clear();
+    foreach (var cleanup in _cleanups) cleanup();
+    _cleanups.Clear();
   }
 
   public override void _Process(double delta) {
@@ -69,7 +69,7 @@ public partial class Lobby : Control {
 
   private void Sub(Action subscribe, Action unsubscribe) {
     subscribe();
-    _unsubs.Add(unsubscribe);
+    _cleanups.Add(unsubscribe);
   }
 
   private void BuildUi() {

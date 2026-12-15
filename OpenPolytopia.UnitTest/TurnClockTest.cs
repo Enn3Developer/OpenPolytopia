@@ -109,10 +109,10 @@ public class TurnClockTest {
     }
     clock.Players[1].Eliminated.ShouldBeFalse();
 
-    var kickable = StartedClock(TurnTimerMode.Daily);
-    Should.Throw<InvalidOperationException>(() => kickable.Kick(_start.AddHours(23)));
-    kickable.Players[1].Eliminated.ShouldBeFalse();
-    (kickable.Kick(_start.AddHours(30)), kickable.Players[1].Eliminated, kickable.Players[1].Timeouts, kickable.Running)
+    var dailyClock = StartedClock(TurnTimerMode.Daily);
+    Should.Throw<InvalidOperationException>(() => dailyClock.Kick(_start.AddHours(23)));
+    dailyClock.Players[1].Eliminated.ShouldBeFalse();
+    (dailyClock.Kick(_start.AddHours(30)), dailyClock.Players[1].Eliminated, dailyClock.Players[1].Timeouts, dailyClock.Running)
       .ShouldBe((TurnClockDecision.Eliminated, true, TurnClock.TIMEOUTS_BEFORE_ELIMINATION, false));
   }
 

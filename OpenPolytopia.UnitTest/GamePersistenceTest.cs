@@ -52,11 +52,11 @@ public class GamePersistenceTest {
   }
 
   [Fact]
-  public void TestRoundtripPreservesUnstartedStartedBoardAndPlayers() {
-    var unstarted = NewGame();
-    var rUnstarted = Roundtrip(unstarted);
-    (rUnstarted.Started, rUnstarted.Turn, rUnstarted.CurrentPlayer).ShouldBe((false, 0u, 0));
-    ShouldMatch(rUnstarted.ToSnapshot(), unstarted.ToSnapshot());
+  public void TestRoundtripPreservesNotStartedStartedBoardAndPlayers() {
+    var notStarted = NewGame();
+    var restoredNotStarted = Roundtrip(notStarted);
+    (restoredNotStarted.Started, restoredNotStarted.Turn, restoredNotStarted.CurrentPlayer).ShouldBe((false, 0u, 0));
+    ShouldMatch(restoredNotStarted.ToSnapshot(), notStarted.ToSnapshot());
 
     var game = PlayedGame();
     var snapshot = game.ToSnapshot();
