@@ -113,6 +113,9 @@
     "stylebox",
     "tonemap",
     "unacted",
-    "WASD"
+    "WASD",
+    "trackpad",
+    "fsph",
+    "greatsword"
   ]
 }
