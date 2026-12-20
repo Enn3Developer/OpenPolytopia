@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Common;
+using Common.Gameplay;
 using Common.Network;
 using Common.Network.Packets;
 using Godot;
@@ -26,6 +27,11 @@ public partial class NetworkNode : Node {
   private static ClientConnection? _connection;
   private static readonly List<LobbyData> _lobbies = [];
   private static readonly List<ulong> _myGames = [];
+  private static readonly HashSet<ulong> _closingGameIds = [];
+  private static GameStatePacket? _activeGameState;
+  private static GameClockPacket? _activeGameClock;
+  private static string? _overrideHost;
+  private static int? _overridePort;
   private static int _disconnectedFlag;
   private static DateTime _reconnectAt = DateTime.MaxValue;
   private static ulong _resumeAt = ulong.MaxValue;
@@ -46,6 +52,16 @@ public partial class NetworkNode : Node {
   public string AccountName => _accountName;
   public bool Connected => _handshakeDone;
   public bool Authenticated => _authenticated;
+  public (string Host, int Port) CurrentServerAddress => ResolveServerAddress();
+  public GameStatePacket? ActiveGameState {
+    get => _activeGameState;
+    private set => _activeGameState = value;
+  }
+  public GameClockPacket? ActiveGameClock {
+    get => _activeGameClock;
+    private set => _activeGameClock = value;
+  }
+  public ulong ActiveGameId => ActiveGameState?.GameId ?? 0;
   public IReadOnlyList<LobbyData> Lobbies => _lobbies;
   public IReadOnlyList<ulong> MyGames => _myGames;
 
@@ -55,12 +71,25 @@ public partial class NetworkNode : Node {
   public event Action<MembershipResultPacket>? OnMembershipResult;
   public event Action<GameClockPacket>? OnGameClock;
   public event Action<ulong>? OnGameChanged;
+  public event Action<string, GameActionResult>? OnActionResult;
+  public event Action<TroopMovedPacket>? OnTroopMoved;
+  public event Action<CombatPacket>? OnCombat;
+  public event Action<TroopTrainedPacket>? OnTroopTrained;
+  public event Action<TechResearchedPacket>? OnTechResearched;
+  public event Action<BuildingBuiltPacket>? OnBuildingBuilt;
+  public event Action<CityCapturedPacket>? OnCityCaptured;
+  public event Action<TurnStartedPacket>? OnTurnStarted;
+  public event Action<PlayerEliminatedPacket>? OnPlayerEliminated;
+  public event Action<GameOverPacket>? OnGameOver;
   public event Action<LobbyActionResult, ulong>? OnLobbyCreated, OnLobbyJoined, OnLobbyLeft, OnReadySet;
   public event Action<GameStartedPacket>? OnGameStarted;
 
   public NetworkNode() {
     void On<T>(Action<T> handler) where T : IPacket => _dispatcher.Register<T>((_, p) => handler(p));
-    void OnGame<T>(Func<T, ulong> id) where T : IPacket => On<T>(p => OnGameChanged?.Invoke(id(p)));
+    void OnGame<T>(Func<T, ulong> id, Action<T> notify) where T : IPacket => On<T>(p => {
+      notify(p);
+      OnGameChanged?.Invoke(id(p));
+    });
 
     On<HandshakeResponsePacket>(ManageHandshakeResponse);
     On<SetNameResponsePacket>(p => {
@@ -80,21 +109,38 @@ public partial class NetworkNode : Node {
     });
     On<AuthenticationPacket>(ManageAuthentication);
     On<MyGamesPacket>(p => ReplaceList(_myGames, p.GameIds, OnMyGamesChanged));
-    On<GameStatePacket>(p => OnGameState?.Invoke(p));
+    On<GameStatePacket>(p => {
+      if (p.Result == GameActionResult.Ok) {
+        if (_activeGameClock != null && _activeGameClock.GameId != p.GameId) _activeGameClock = null;
+        ActiveGameState = p;
+      }
+      OnGameState?.Invoke(p);
+    });
     On<MembershipResultPacket>(p => {
+      if (_closingGameIds.Remove(p.GameId) && p.Result == GameActionResult.Ok && p.GameId == ActiveGameId) ClearActiveGame();
       OnMembershipResult?.Invoke(p);
       RefreshMyGames();
     });
-    On<GameClockPacket>(p => OnGameClock?.Invoke(p));
-    OnGame<TroopMovedPacket>(p => p.GameId);
-    OnGame<CombatPacket>(p => p.GameId);
-    OnGame<TroopTrainedPacket>(p => p.GameId);
-    OnGame<TechResearchedPacket>(p => p.GameId);
-    OnGame<BuildingBuiltPacket>(p => p.GameId);
-    OnGame<CityCapturedPacket>(p => p.GameId);
-    OnGame<TurnStartedPacket>(p => p.GameId);
-    OnGame<PlayerEliminatedPacket>(p => p.GameId);
-    OnGame<GameOverPacket>(p => p.GameId);
+    On<GameClockPacket>(p => {
+      if (ActiveGameId == 0 || p.GameId == ActiveGameId) ActiveGameClock = p;
+      OnGameClock?.Invoke(p);
+    });
+    On<MoveTroopResponsePacket>(p => OnActionResult?.Invoke("Move", p.Result));
+    On<AttackResponsePacket>(p => OnActionResult?.Invoke("Attack", p.Result));
+    On<TrainTroopResponsePacket>(p => OnActionResult?.Invoke("Train", p.Result));
+    On<ResearchTechResponsePacket>(p => OnActionResult?.Invoke("Research", p.Result));
+    On<BuildResponsePacket>(p => OnActionResult?.Invoke("Build", p.Result));
+    On<CaptureResponsePacket>(p => OnActionResult?.Invoke("Capture", p.Result));
+    On<EndTurnResponsePacket>(p => OnActionResult?.Invoke("EndTurn", p.Result));
+    OnGame<TroopMovedPacket>(p => p.GameId, p => OnTroopMoved?.Invoke(p));
+    OnGame<CombatPacket>(p => p.GameId, p => OnCombat?.Invoke(p));
+    OnGame<TroopTrainedPacket>(p => p.GameId, p => OnTroopTrained?.Invoke(p));
+    OnGame<TechResearchedPacket>(p => p.GameId, p => OnTechResearched?.Invoke(p));
+    OnGame<BuildingBuiltPacket>(p => p.GameId, p => OnBuildingBuilt?.Invoke(p));
+    OnGame<CityCapturedPacket>(p => p.GameId, p => OnCityCaptured?.Invoke(p));
+    OnGame<TurnStartedPacket>(p => p.GameId, p => OnTurnStarted?.Invoke(p));
+    OnGame<PlayerEliminatedPacket>(p => p.GameId, p => OnPlayerEliminated?.Invoke(p));
+    OnGame<GameOverPacket>(p => p.GameId, p => OnGameOver?.Invoke(p));
   }
 
   public override void _EnterTree() {
@@ -144,9 +190,22 @@ public partial class NetworkNode : Node {
     }
     _ = ConnectToServerAsync(host, port);
   }
+  public void ConnectTo(string host, int port) {
+    Host = host;
+    Port = port;
+    _overrideHost = host;
+    _overridePort = port;
+    DropConnection(DateTime.MaxValue);
+    Interlocked.Exchange(ref _disconnectedFlag, 0);
+    ConnectToServer();
+  }
   public void Disconnect() {
     DropConnection(DateTime.MaxValue);
     Interlocked.Exchange(ref _disconnectedFlag, 0);
+  }
+  public void ClearActiveGame() {
+    ActiveGameState = null;
+    ActiveGameClock = null;
   }
 
   public static bool IsValidUsername(string username) =>
@@ -174,13 +233,30 @@ public partial class NetworkNode : Node {
   public void RefreshLobbies() => Send(new GetLobbiesPacket());
   public void RefreshMyGames() => Send(new GetMyGamesPacket());
   public void OpenGame(ulong gameId) => Send(new JoinGamePacket { GameId = gameId });
-  public void CloseGame(ulong gameId) => Send(new LeaveGamePacket { GameId = gameId });
+  public void CloseGame(ulong gameId) {
+    _closingGameIds.Add(gameId);
+    Send(new LeaveGamePacket { GameId = gameId });
+  }
   public void ResignGame(ulong gameId) => Send(new ResignGamePacket { GameId = gameId });
   public void RequestGameState(ulong gameId) => Send(new GetGameStatePacket { GameId = gameId });
+  public void MoveTroop(ulong gameId, uint expectedTurn, Vector2I from, Vector2I to) =>
+    Send(new MoveTroopPacket { GameId = gameId, ExpectedTurn = expectedTurn, From = from, To = to });
+  public void Attack(ulong gameId, uint expectedTurn, Vector2I from, Vector2I target) =>
+    Send(new AttackPacket { GameId = gameId, ExpectedTurn = expectedTurn, From = from, Target = target });
+  public void TrainTroop(ulong gameId, uint expectedTurn, Vector2I city, TroopType troopType) =>
+    Send(new TrainTroopPacket { GameId = gameId, ExpectedTurn = expectedTurn, City = city, TroopType = (uint)troopType });
+  public void ResearchTech(ulong gameId, uint expectedTurn, string techId) =>
+    Send(new ResearchTechPacket { GameId = gameId, ExpectedTurn = expectedTurn, TechId = techId });
+  public void Build(ulong gameId, uint expectedTurn, Vector2I position, BuildingType building) =>
+    Send(new BuildPacket { GameId = gameId, ExpectedTurn = expectedTurn, Position = position, Building = (uint)building });
+  public void Capture(ulong gameId, uint expectedTurn, Vector2I position) =>
+    Send(new CapturePacket { GameId = gameId, ExpectedTurn = expectedTurn, Position = position });
+  public void EndTurn(ulong gameId, uint expectedTurn) =>
+    Send(new EndTurnPacket { GameId = gameId, ExpectedTurn = expectedTurn });
   public void ResolveOverdueTurn(ulong gameId, uint turn, uint playerId, bool kick) =>
     Send(new ResolveOverdueTurnPacket { GameId = gameId, ExpectedTurn = turn, ExpectedPlayer = playerId, Kick = kick });
-  public void CreateLobby(uint maxPlayers, uint tribe, uint timerMode) =>
-    Send(new CreateLobbyPacket { MaxPlayers = maxPlayers, WorldSize = 14, Tribe = tribe, TimerMode = timerMode });
+  public void CreateLobby(uint maxPlayers, uint worldSize, uint tribe, uint timerMode) =>
+    Send(new CreateLobbyPacket { MaxPlayers = maxPlayers, WorldSize = worldSize, Tribe = tribe, TimerMode = timerMode });
   public void JoinLobby(ulong lobbyId, uint tribe) => Send(new JoinLobbyPacket { LobbyId = lobbyId, Tribe = tribe });
   public void LeaveLobby(ulong lobbyId) => Send(new LeaveLobbyPacket { LobbyId = lobbyId });
   public void SetReady(ulong lobbyId, bool ready) => Send(new SetReadyPacket { LobbyId = lobbyId, Ready = ready });
@@ -206,10 +282,10 @@ public partial class NetworkNode : Node {
     Send(packet);
   }
 
-  private (string, int) ResolveServerAddress() {
-    var host = GetSetting(HOST_ARG, HOST_ENV) ?? Host;
-    var port = Port;
-    if (GetSetting(PORT_ARG, PORT_ENV) is { } portValue) {
+  private (string Host, int Port) ResolveServerAddress() {
+    var host = _overrideHost ?? GetSetting(HOST_ARG, HOST_ENV) ?? Host;
+    var port = _overridePort ?? Port;
+    if (_overridePort == null && GetSetting(PORT_ARG, PORT_ENV) is { } portValue) {
       if (int.TryParse(portValue, out var parsed) && parsed is > 0 and <= ushort.MaxValue) port = parsed;
       else GD.PushError($"Invalid server port: {portValue}, using {port}");
     }
@@ -317,6 +393,9 @@ public partial class NetworkNode : Node {
     _accountName = "";
     _lobbies.Clear();
     _myGames.Clear();
+    _closingGameIds.Clear();
+    _activeGameState = null;
+    _activeGameClock = null;
   }
   private static void ResetSessionState() {
     _authInFlight = _loggingOut = _handshakeDone = _authenticated = _resuming = false;
@@ -324,6 +403,9 @@ public partial class NetworkNode : Node {
     _pendingAuth = null;
     _lobbies.Clear();
     _myGames.Clear();
+    _closingGameIds.Clear();
+    _activeGameState = null;
+    _activeGameClock = null;
   }
 
   private static ConfigFile? LoadConfig() {

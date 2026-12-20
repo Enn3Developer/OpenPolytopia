@@ -1,0 +1,482 @@
+namespace OpenPolytopia;
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using OpenPolytopia.Common;
+using OpenPolytopia.Common.Gameplay;
+using OpenPolytopia.Common.Network.Packets;
+
+public readonly record struct AttackTargetInfo(
+  Vector2I Position,
+  uint ExpectedDamage,
+  uint RetaliationDamage,
+  bool KillsTarget,
+  bool KillsAttacker);
+
+public readonly record struct BuildOption(
+  BuildingType Type,
+  string Name,
+  uint Cost,
+  uint PopulationGain,
+  bool Available,
+  string? DisabledReason);
+
+public readonly record struct TrainOption(
+  TroopType Type,
+  string Name,
+  Troop Stats,
+  bool Available,
+  string? DisabledReason);
+
+public readonly record struct TechNodeInfo(
+  BranchType Branch,
+  int SlotIndex,
+  uint Tier,
+  string Id,
+  string Name,
+  string Description,
+  uint Cost,
+  bool Researched,
+  bool CanResearch,
+  bool CanAfford);
+
+/// <summary>Client-side mirror of a running match with rule-accurate queries for rendering and HUD.</summary>
+public class ClientGameState {
+  private readonly TroopsSerializedData _troopsData;
+  private readonly TribeManager _tribes;
+  private readonly List<GamePlayerData> _players = [];
+  private readonly Dictionary<uint, Vector2I> _cityPositions = [];
+
+  public ulong GameId { get; private set; }
+  public uint WorldSize { get; private set; }
+  public uint Turn { get; private set; }
+  public uint CurrentPlayerId { get; private set; }
+  public uint MaxTurns { get; private set; }
+  public bool Over { get; private set; }
+  public uint Winner { get; private set; }
+  public uint MyAccountId { get; private set; }
+  public uint MyPlayerId { get; private set; }
+
+  public Grid Grid { get; private set; }
+  public TroopManager Troops { get; private set; }
+  public BuildingManager Buildings { get; }
+  public TechTreeDefinition TechTreeDefinition { get; }
+
+  public IReadOnlyList<GamePlayerData> Players => _players;
+  public GamePlayerData? MyPlayer => GetPlayer(MyPlayerId);
+  public GamePlayerData? CurrentPlayer => GetPlayer(CurrentPlayerId);
+  public bool IsMyTurn => !Over && MyPlayerId != 0 && CurrentPlayerId == MyPlayerId && (MyPlayer?.Alive ?? false);
+
+  public ClientGameState() {
+    _troopsData = EmbeddedResources.LoadTroops()
+      ?? throw new InvalidOperationException("Failed to load embedded troops data.");
+
+    var buildingsData = EmbeddedResources.LoadBuildings()
+      ?? throw new InvalidOperationException("Failed to load embedded buildings data.");
+    Buildings = new BuildingManager();
+    Buildings.RegisterBuildings(buildingsData);
+
+    var techTreeData = EmbeddedResources.LoadTechTree()
+      ?? throw new InvalidOperationException("Failed to load embedded tech tree data.");
+    TechTreeDefinition = TechTreeDefinition.FromSerializedData(techTreeData);
+
+    var tribesData = EmbeddedResources.LoadTribes()
+      ?? throw new InvalidOperationException("Failed to load embedded tribes data.");
+    _tribes = new TribeManager();
+    _tribes.RegisterTribes(tribesData);
+
+    Grid = new Grid(0);
+    Troops = CreateTroopManager(0);
+  }
+
+  public void LoadState(GameStatePacket packet, uint myAccountId) {
+    ArgumentNullException.ThrowIfNull(packet);
+
+    GameId = packet.GameId;
+    WorldSize = packet.WorldSize;
+    Turn = packet.Turn;
+    CurrentPlayerId = packet.CurrentPlayer;
+    MaxTurns = packet.MaxTurns;
+    Over = packet.Over;
+    Winner = packet.Winner;
+    MyAccountId = myAccountId;
+
+    Grid = new Grid(WorldSize);
+    Troops = CreateTroopManager(WorldSize);
+    _cityPositions.Clear();
+
+    var cells = WorldSize * WorldSize;
+    var tileCount = Math.Min(cells, (uint)packet.Tiles.Length);
+    for (var i = 0u; i < tileCount; i++) {
+      var tile = new Tile { Raw = packet.Tiles[i] };
+      Grid[i] = tile;
+      if (tile.Kind == TileKind.Village && tile.City != 0)
+        _cityPositions[(uint)tile.City] = Grid.IndexToGridPosition(i);
+    }
+
+    var troopCount = Math.Min(cells, (uint)packet.Troops.Length);
+    for (var i = 0u; i < troopCount; i++)
+      Troops.SetRaw(i, packet.Troops[i]);
+
+    _players.Clear();
+    _players.AddRange(packet.Players);
+    MyPlayerId = _players.FirstOrDefault(p => p.AccountId == myAccountId)?.PlayerId ?? 0;
+  }
+
+  public void ApplyUpdate(GameUpdate update) {
+    ArgumentNullException.ThrowIfNull(update);
+
+    var cells = Grid.Size * Grid.Size;
+    foreach (var tileUpdate in update.Tiles) {
+      if (tileUpdate.Index >= cells) continue;
+
+      var oldTile = Grid[tileUpdate.Index];
+      var newTile = new Tile { Raw = tileUpdate.Tile };
+      var position = Grid.IndexToGridPosition(tileUpdate.Index);
+
+      if (oldTile.Kind == TileKind.Village && oldTile.City != 0 &&
+          (newTile.Kind != TileKind.Village || newTile.City != oldTile.City))
+        _cityPositions.Remove((uint)oldTile.City);
+
+      Grid[tileUpdate.Index] = newTile;
+      Troops.SetRaw(tileUpdate.Index, tileUpdate.Troop);
+
+      if (newTile.Kind == TileKind.Village && newTile.City != 0)
+        _cityPositions[(uint)newTile.City] = position;
+    }
+
+    UpdatePlayers(update.Players);
+  }
+
+  public void ApplyTurnStarted(TurnStartedPacket packet) {
+    ArgumentNullException.ThrowIfNull(packet);
+
+    Turn = packet.Turn;
+    CurrentPlayerId = packet.PlayerId;
+    ApplyUpdate(packet.Update);
+  }
+
+  public void ApplyGameOver(GameOverPacket packet) {
+    ArgumentNullException.ThrowIfNull(packet);
+
+    Over = true;
+    Winner = packet.Winner;
+    UpdatePlayers(packet.Players);
+  }
+
+  public GamePlayerData? GetPlayer(uint playerId) {
+    if (playerId == 0) return null;
+    for (var i = 0; i < _players.Count; i++) {
+      if (_players[i].PlayerId == playerId) return _players[i];
+    }
+    return null;
+  }
+
+  public bool IsInside(Vector2I pos) =>
+    pos.X >= 0 && pos.X < (int)WorldSize && pos.Y >= 0 && pos.Y < (int)WorldSize;
+
+  public CityData? GetCityAt(Vector2I pos) {
+    if (!IsInside(pos)) return null;
+    var tile = Grid[pos];
+    return tile.Kind == TileKind.Village && tile.City != 0 ? tile.GetCustomData<CityData>() : null;
+  }
+
+  public CityData? GetCityById(uint cityId) =>
+    _cityPositions.TryGetValue(cityId, out var pos) ? GetCityAt(pos) : null;
+
+  public Vector2I? FindMyCapital() {
+    if (MyPlayerId == 0) return null;
+
+    Vector2I? fallbackCity = null;
+    foreach (var pos in _cityPositions.Values) {
+      var city = GetCityAt(pos);
+      if (city is not { } c || c.Owner != (int)MyPlayerId) continue;
+      if (c.Capital) return pos;
+      fallbackCity ??= pos;
+    }
+
+    if (fallbackCity != null) return fallbackCity;
+
+    var cells = Grid.Size * Grid.Size;
+    for (var i = 0u; i < cells; i++) {
+      if (Grid[i].Owner == (int)MyPlayerId) return Grid.IndexToGridPosition(i);
+    }
+
+    return null;
+  }
+
+  public uint OwnedCities(uint playerId) {
+    var count = 0u;
+    foreach (var pos in _cityPositions.Values) {
+      if (GetCityAt(pos) is { } city && city.Owner == (int)playerId) count++;
+    }
+    return count;
+  }
+
+  public int Income(uint playerId) {
+    var income = 0;
+    foreach (var pos in _cityPositions.Values) {
+      if (GetCityAt(pos) is { } city && city.Owner == (int)playerId) income += city.Stars;
+    }
+    return income;
+  }
+
+  public bool HasTech(uint playerId, string techId) =>
+    GetPlayer(playerId)?.ResearchedTechs.Contains(techId) ?? false;
+
+  public uint MaxHpOf(TroopData troop) => Troops[troop.Type].MaxHp + (troop.Veteran ? 5u : 0u);
+
+  public bool HasUnactedUnits() {
+    if (!IsMyTurn) return false;
+    foreach (var (index, troop) in Troops.Troops()) {
+      if (troop.Player != MyPlayerId) continue;
+      if (!troop.Moved) return true;
+      if (!troop.Attacked && GetAttackableTargets(Grid.IndexToGridPosition(index)).Count > 0) return true;
+    }
+    return false;
+  }
+
+  public HashSet<Vector2I> GetReachableTiles(Vector2I from) {
+    if (!IsMyTurn || !IsInside(from)) return [];
+    var troop = Troops[from];
+    if (!troop.IsValid() || troop.Player != MyPlayerId || troop.Moved) return [];
+    if (troop.Attacked && !Troops[troop.Type].Skills.HasSkill(Skill.Escape)) return [];
+
+    var canClimb = HasTech(MyPlayerId, TechIds.CLIMBING);
+    return new TroopMovement(Troops, Grid).ReachableTiles(from, canClimb);
+  }
+
+  public List<AttackTargetInfo> GetAttackableTargets(Vector2I from) {
+    var targets = new List<AttackTargetInfo>();
+    if (!IsMyTurn || !IsInside(from)) return targets;
+
+    var attacker = Troops[from];
+    if (!attacker.IsValid() || attacker.Player != MyPlayerId || attacker.Attacked) return targets;
+
+    var attackerDef = Troops[attacker.Type];
+    if ((attacker.Moved && !attackerDef.Skills.HasSkill(Skill.Dash)) || attackerDef.Attack == 0) return targets;
+
+    var attackerMaxHp = MaxHpOf(attacker);
+    var range = (int)attackerDef.Range;
+    var minY = Math.Max(0, from.Y - range);
+    var maxY = Math.Min((int)WorldSize - 1, from.Y + range);
+    var minX = Math.Max(0, from.X - range);
+    var maxX = Math.Min((int)WorldSize - 1, from.X + range);
+
+    for (var y = minY; y <= maxY; y++) {
+      for (var x = minX; x <= maxX; x++) {
+        var pos = new Vector2I(x, y);
+        if (pos == from) continue;
+
+        var defender = Troops[pos];
+        if (!defender.IsValid() || defender.Player == attacker.Player) continue;
+
+        var defenderDef = Troops[defender.Type];
+        var defenderMaxHp = MaxHpOf(defender);
+        var defenderBonus = DefenseBonus(pos, defender, defenderDef);
+
+        DamageCalculator.ComputeMeleeDamage(attackerDef.Attack, attacker.Hp, attackerMaxHp,
+          defenderDef.Defense, defender.Hp, defenderMaxHp,
+          out var attackDamage, out var defenseDamage, defenderBonus);
+
+        var killsTarget = attackDamage >= defender.Hp;
+        var distance = Math.Max(Math.Abs(from.X - pos.X), Math.Abs(from.Y - pos.Y));
+        var retaliation = !killsTarget && distance <= defenderDef.Range && defenderDef.Attack > 0
+          ? defenseDamage
+          : 0u;
+        var killsAttacker = !killsTarget && retaliation >= attacker.Hp;
+
+        targets.Add(new AttackTargetInfo(pos, attackDamage, retaliation, killsTarget, killsAttacker));
+      }
+    }
+
+    return targets;
+  }
+
+  public bool CanCaptureAt(Vector2I pos) {
+    if (!IsMyTurn || !IsInside(pos)) return false;
+
+    var troop = Troops[pos];
+    if (!troop.IsValid() || troop.Player != MyPlayerId || troop.Moved || troop.Attacked) return false;
+
+    var city = GetCityAt(pos);
+    return city is { } c && c.Owner != (int)MyPlayerId;
+  }
+
+  public List<BuildOption> GetBuildOptions(Vector2I pos) {
+    var options = new List<BuildOption>();
+    if (!IsInside(pos)) return options;
+
+    var tile = Grid[pos];
+    var myStars = MyPlayer?.Stars ?? 0;
+
+    foreach (var type in Enum.GetValues<BuildingType>()) {
+      if (Buildings[type] is not { } building) continue;
+
+      if (type == BuildingType.Road) {
+        if ((tile.Kind != TileKind.Field && tile.Kind != TileKind.Forest) || tile.Roads) continue;
+        var reason = RoadDisabledReason(tile, building, myStars);
+        options.Add(new BuildOption(type, TechCatalog.BuildingDisplayName(type), building.Cost, 0,
+          reason == null, reason));
+        continue;
+      }
+
+      var kindMatches = tile.Kind == building.Kind ||
+        (building.Kind == TileKind.Water && tile.Kind == TileKind.Ocean);
+      if (!kindMatches) continue;
+
+      if (building.RequiresResource != ResourceType.None &&
+          (!BuildingManager.TryGetResourceTile(building.RequiresResource, out _, out var resourceModifier) ||
+           tile.Modifier != resourceModifier))
+        continue;
+
+      var disabledReason = StructureDisabledReason(tile, building, myStars);
+      var populationGain = building.Population +
+        (building.AdjacentPopulation * (uint)CountAdjacentMatching(pos, building.AdjacentTo));
+      options.Add(new BuildOption(type, TechCatalog.BuildingDisplayName(type), building.Cost, populationGain,
+        disabledReason == null, disabledReason));
+    }
+
+    return options;
+  }
+
+  public List<TrainOption> GetTrainOptions(Vector2I cityPos) {
+    var options = new List<TrainOption>();
+    if (!IsInside(cityPos) || GetCityAt(cityPos) is not { } city || city.Owner != (int)MyPlayerId) return options;
+
+    var occupied = Troops[cityPos].IsValid();
+    var full = city.Troops >= city.Level + 1;
+    var myStars = MyPlayer?.Stars ?? 0;
+
+    foreach (var type in Enum.GetValues<TroopType>()) {
+      if (!Troops.IsRegistered(type)) continue;
+      var stats = Troops[type];
+      if (stats.Cost == 0) continue;
+
+      string? reason = null;
+      if (!IsMyTurn)
+        reason = "Not your turn";
+      else if (occupied)
+        reason = "City tile occupied";
+      else if (stats.RequiredTech != null && !HasTech(MyPlayerId, stats.RequiredTech))
+        reason = $"Requires {TechCatalog.TechDisplayName(stats.RequiredTech)}";
+      else if (full)
+        reason = "City is full";
+      else if (myStars < (int)stats.Cost)
+        reason = $"Need {stats.Cost} stars";
+
+      options.Add(new TrainOption(type, TechCatalog.TroopDisplayName(type), stats, reason == null, reason));
+    }
+
+    return options;
+  }
+
+  public List<TechNodeInfo> GetTechTreeForMe() {
+    var me = MyPlayer;
+    var definition = TechTreeDefinition;
+    if (me != null && _tribes[(TribeType)me.Tribe] is { TechOverrides: { Count: > 0 } overrides })
+      definition = TechTreeDefinition.Override(overrides);
+
+    var techTree = new TechTree(definition);
+    if (me != null) {
+      foreach (var techId in me.ResearchedTechs)
+        techTree.Research(techId);
+    }
+
+    var cities = OwnedCities(MyPlayerId);
+    var stars = me?.Stars ?? 0;
+    var nodes = new List<TechNodeInfo>(Enum.GetValues<BranchType>().Length * SubTreeTech.MAX_NODES);
+
+    foreach (var branch in Enum.GetValues<BranchType>()) {
+      var subTree = techTree[branch];
+      for (var slot = 0; slot < subTree.Nodes.Count; slot++) {
+        var node = subTree.Nodes[slot];
+        var cost = subTree.ComputeCost(node.Id, cities) ?? 0u;
+        nodes.Add(new TechNodeInfo(
+          branch,
+          slot,
+          node.Tier,
+          node.Id,
+          TechCatalog.TechDisplayName(node.Id),
+          TechCatalog.TechDescription(node.Id, Buildings, Troops),
+          cost,
+          node.Researched,
+          subTree.CanResearch(node.Id),
+          stars >= (int)cost));
+      }
+    }
+
+    return nodes;
+  }
+
+  private TroopManager CreateTroopManager(uint size) {
+    var manager = new TroopManager(size);
+    manager.RegisterTroops(_troopsData);
+    return manager;
+  }
+
+  private void UpdatePlayers(List<GamePlayerData> updated) {
+    foreach (var player in updated) {
+      var index = _players.FindIndex(p => p.PlayerId == player.PlayerId);
+      if (index >= 0) _players[index] = player;
+      else _players.Add(player);
+
+      if (MyPlayerId == 0 && player.AccountId == MyAccountId)
+        MyPlayerId = player.PlayerId;
+    }
+  }
+
+  private float DefenseBonus(Vector2I position, TroopData defender, Troop defenderDef) {
+    if (!defenderDef.Skills.HasSkill(Skill.Fortify)) return 1.0f;
+    var city = GetCityAt(position);
+    return city is { } c && c.Owner == (int)defender.Player ? (c.Wall ? 4.0f : 1.5f) : 1.0f;
+  }
+
+  private string? RoadDisabledReason(Tile tile, Building road, int myStars) {
+    if (!IsMyTurn) return "Not your turn";
+    if (tile.Owner != (int)MyPlayerId && tile.Owner != 0) return "Tile not owned";
+    if (road.RequiredTech != null && !HasTech(MyPlayerId, road.RequiredTech))
+      return $"Requires {TechCatalog.TechDisplayName(road.RequiredTech)}";
+    if (myStars < (int)road.Cost) return $"Need {road.Cost} stars";
+    return null;
+  }
+
+  private string? StructureDisabledReason(Tile tile, Building building, int myStars) {
+    if (!IsMyTurn) return "Not your turn";
+    if (tile.Owner != (int)MyPlayerId) return "Tile not owned";
+    if (tile.City == 0 || GetCityById((uint)tile.City)?.Owner != (int)MyPlayerId) return "Not in your city";
+    if (tile.Building != 0) return "Tile occupied";
+    if (building.RequiredTech != null && !HasTech(MyPlayerId, building.RequiredTech))
+      return $"Requires {TechCatalog.TechDisplayName(building.RequiredTech)}";
+    if (building.UniquePerCity && CityHasBuilding((uint)tile.City, tile.Kind, building.TileBuilding))
+      return "Already built in city";
+    if (myStars < (int)building.Cost) return $"Need {building.Cost} stars";
+    return null;
+  }
+
+  private int CountAdjacentMatching(Vector2I position, BuildingType? adjacentTo) {
+    if (adjacentTo == null || Buildings[adjacentTo.Value] is not { } adjacentBuilding) return 0;
+    var count = 0;
+    for (var dy = -1; dy <= 1; dy++) {
+      for (var dx = -1; dx <= 1; dx++) {
+        if (dx == 0 && dy == 0) continue;
+        var neighbor = position + new Vector2I(dx, dy);
+        if (!IsInside(neighbor)) continue;
+        var t = Grid[neighbor];
+        if (t.Kind == adjacentBuilding.Kind && t.Building == adjacentBuilding.TileBuilding) count++;
+      }
+    }
+    return count;
+  }
+
+  private bool CityHasBuilding(uint cityId, TileKind kind, int tileBuilding) {
+    var cells = Grid.Size * Grid.Size;
+    for (var index = 0u; index < cells; index++) {
+      var t = Grid[index];
+      if (t.City == (int)cityId && t.Kind == kind && t.Building == tileBuilding) return true;
+    }
+    return false;
+  }
+}

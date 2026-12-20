@@ -1,0 +1,286 @@
+namespace OpenPolytopia;
+
+using System;
+using Godot;
+
+/// <summary>Smooth Polytopia-style orthographic isometric camera rig with pan, zoom, and tile picking.</summary>
+public partial class IsometricCamera : Node3D {
+  private const float CAMERA_DISTANCE = 30f;
+  private const float PICK_PLANE_Y = 0.25f;
+  private const float MIN_ZOOM = 5f;
+  private const float DEFAULT_ZOOM = 12f;
+  private const float ZOOM_STEP_FACTOR = 1.12f;
+  private const float KEY_ZOOM_SPEED = 1.4f;
+  private const float ZOOM_LERP_SPEED = 12f;
+  private const float PAN_LERP_SPEED = 14f;
+  private const float KEY_PAN_SPEED_FACTOR = 1.05f;
+  private const float DRAG_THRESHOLD_PX = 8f;
+
+  private uint _worldSize;
+  private float _tileSize = BoardRenderer.TILE_SIZE;
+  private float _minZoom = MIN_ZOOM;
+  private float _maxZoom = 18f;
+  private float _targetSize = DEFAULT_ZOOM;
+  private Vector3 _targetPosition;
+  private Vector2 _minBound;
+  private Vector2 _maxBound;
+
+  private bool _leftPressed;
+  private bool _rightPressed;
+  private bool _middlePressed;
+  private bool _isDragging;
+  private Vector2 _leftDownPos;
+  private Vector2 _lastPointerPos;
+  private Vector2I? _hoveredTile;
+  private bool _initialized;
+
+  public Camera3D Camera { get; private set; } = null!;
+
+  public event Action<Vector2I>? OnTileClicked;
+  public event Action<Vector2I?>? OnTileHovered;
+
+  public override void _Ready() {
+    EnsureInitialized();
+  }
+
+  public void ConfigureBounds(uint worldSize, float tileSize) {
+    _worldSize = worldSize;
+    _tileSize = tileSize > 0f ? tileSize : BoardRenderer.TILE_SIZE;
+    _minZoom = MIN_ZOOM;
+    _maxZoom = Mathf.Max(18f, _worldSize * _tileSize * 1.15f);
+    _targetSize = Mathf.Clamp(_targetSize, _minZoom, _maxZoom);
+
+    if (_worldSize == 0) {
+      _minBound = Vector2.Zero;
+      _maxBound = Vector2.Zero;
+    } else {
+      var margin = _tileSize * 0.5f;
+      _minBound = new Vector2(-margin, -margin);
+      _maxBound = new Vector2((_worldSize - 0.5f) * _tileSize, (_worldSize - 0.5f) * _tileSize);
+    }
+
+    _targetPosition = ClampPosition(_targetPosition);
+    Position = ClampPosition(Position);
+
+    if (_initialized) {
+      Camera.Size = Mathf.Clamp(Camera.Size, _minZoom, _maxZoom);
+    }
+  }
+
+  public void FocusOnTile(Vector2I tilePos, bool instant = false) {
+    _targetPosition = ClampPosition(new Vector3(tilePos.X * _tileSize, 0f, tilePos.Y * _tileSize));
+    if (instant) {
+      Position = _targetPosition;
+    }
+  }
+
+  public override void _Process(double delta) {
+    EnsureInitialized();
+    var dt = (float)delta;
+    if (dt <= 0f) return;
+
+    HandleKeyboardControls(dt);
+
+    _targetSize = Mathf.Clamp(_targetSize, _minZoom, _maxZoom);
+    var zoomAlpha = 1f - Mathf.Exp(-ZOOM_LERP_SPEED * dt);
+    Camera.Size = Mathf.Lerp(Camera.Size, _targetSize, zoomAlpha);
+
+    _targetPosition = ClampPosition(_targetPosition);
+    if (_isDragging || _rightPressed || _middlePressed) {
+      Position = _targetPosition;
+    } else {
+      var panAlpha = 1f - Mathf.Exp(-PAN_LERP_SPEED * dt);
+      Position = Position.Lerp(_targetPosition, panAlpha);
+    }
+  }
+
+  public override void _UnhandledInput(InputEvent @event) {
+    EnsureInitialized();
+
+    switch (@event) {
+      case InputEventMouseButton button:
+        HandleMouseButton(button);
+        break;
+      case InputEventMouseMotion motion:
+        HandleMouseMotion(motion);
+        break;
+      case InputEventMagnifyGesture magnify:
+        if (magnify.Factor > 0.01f) {
+          _targetSize = Mathf.Clamp(_targetSize / magnify.Factor, _minZoom, _maxZoom);
+          GetViewport().SetInputAsHandled();
+        }
+        break;
+      case InputEventPanGesture pan:
+        PanByScreenVector(pan.Delta * 18f);
+        GetViewport().SetInputAsHandled();
+        break;
+    }
+  }
+
+  private void EnsureInitialized() {
+    if (_initialized) return;
+
+    Camera = GetNodeOrNull<Camera3D>("Camera") ?? new Camera3D { Name = "Camera" };
+    if (Camera.GetParent() != this) {
+      AddChild(Camera);
+    }
+
+    Camera.Projection = Camera3D.ProjectionType.Orthogonal;
+    Camera.Near = 0.1f;
+    Camera.Far = 200f;
+    Camera.Size = _targetSize;
+    Camera.RotationDegrees = new Vector3(-45f, 45f, 0f);
+    Camera.Position = new Vector3(0f, PICK_PLANE_Y, 0f) + (Camera.Basis.Z * CAMERA_DISTANCE);
+    Camera.Current = true;
+
+    _targetPosition = ClampPosition(Position);
+    Position = _targetPosition;
+    _initialized = true;
+  }
+
+  private void HandleKeyboardControls(float dt) {
+    if (IsTextInputFocused()) return;
+
+    var input = Vector2.Zero;
+    if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) input.Y += 1f;
+    if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) input.Y -= 1f;
+    if (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) input.X += 1f;
+    if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) input.X -= 1f;
+
+    if (input != Vector2.Zero) {
+      input = input.Normalized();
+      var basis = Camera.GlobalTransform.Basis;
+      var right = new Vector3(basis.X.X, 0f, basis.X.Z).Normalized();
+      var up = new Vector3(basis.Y.X, 0f, basis.Y.Z).Normalized();
+      var speed = Camera.Size * KEY_PAN_SPEED_FACTOR;
+      _targetPosition = ClampPosition(_targetPosition + (((right * input.X) + (up * input.Y)) * speed * dt));
+    }
+
+    if (Input.IsKeyPressed(Key.Equal) || Input.IsKeyPressed(Key.KpAdd)) {
+      _targetSize = Mathf.Clamp(_targetSize / Mathf.Exp(KEY_ZOOM_SPEED * dt), _minZoom, _maxZoom);
+    } else if (Input.IsKeyPressed(Key.Minus) || Input.IsKeyPressed(Key.KpSubtract)) {
+      _targetSize = Mathf.Clamp(_targetSize * Mathf.Exp(KEY_ZOOM_SPEED * dt), _minZoom, _maxZoom);
+    }
+  }
+
+  private void HandleMouseButton(InputEventMouseButton button) {
+    if (button.Pressed) {
+      switch (button.ButtonIndex) {
+        case MouseButton.WheelUp:
+          _targetSize = Mathf.Clamp(_targetSize / ZOOM_STEP_FACTOR, _minZoom, _maxZoom);
+          GetViewport().SetInputAsHandled();
+          break;
+        case MouseButton.WheelDown:
+          _targetSize = Mathf.Clamp(_targetSize * ZOOM_STEP_FACTOR, _minZoom, _maxZoom);
+          GetViewport().SetInputAsHandled();
+          break;
+        case MouseButton.Left:
+          if (!GetViewport().GuiIsDragging()) {
+            _leftPressed = true;
+            _isDragging = false;
+            _leftDownPos = button.Position;
+            _lastPointerPos = button.Position;
+          }
+          break;
+        case MouseButton.Right:
+          _rightPressed = true;
+          _lastPointerPos = button.Position;
+          break;
+        case MouseButton.Middle:
+          _middlePressed = true;
+          _lastPointerPos = button.Position;
+          break;
+      }
+      return;
+    }
+
+    switch (button.ButtonIndex) {
+      case MouseButton.Left: {
+        var wasClick = _leftPressed && !_isDragging && !GetViewport().GuiIsDragging();
+        _leftPressed = false;
+        _isDragging = false;
+        if (wasClick) {
+          var tile = PickTile(button.Position);
+          if (tile is { } tilePos) {
+            OnTileClicked?.Invoke(tilePos);
+            GetViewport().SetInputAsHandled();
+          }
+        }
+        break;
+      }
+      case MouseButton.Right:
+        _rightPressed = false;
+        break;
+      case MouseButton.Middle:
+        _middlePressed = false;
+        break;
+    }
+  }
+
+  private void HandleMouseMotion(InputEventMouseMotion motion) {
+    if (_leftPressed && !_isDragging && (motion.Position - _leftDownPos).Length() > DRAG_THRESHOLD_PX) {
+      _isDragging = true;
+    }
+
+    var shouldPan = _rightPressed || _middlePressed || (_leftPressed && _isDragging);
+    if (shouldPan) {
+      PanBetweenScreenPositions(_lastPointerPos, motion.Position);
+      _lastPointerPos = motion.Position;
+      GetViewport().SetInputAsHandled();
+      return;
+    }
+
+    _lastPointerPos = motion.Position;
+    var hovered = PickTile(motion.Position);
+    if (hovered != _hoveredTile) {
+      _hoveredTile = hovered;
+      OnTileHovered?.Invoke(_hoveredTile);
+    }
+  }
+
+  private void PanBetweenScreenPositions(Vector2 fromScreen, Vector2 toScreen) {
+    var fromWorld = ProjectToPickPlane(fromScreen);
+    var toWorld = ProjectToPickPlane(toScreen);
+    if (fromWorld is not { } start || toWorld is not { } end) return;
+
+    var delta = start - end;
+    _targetPosition = ClampPosition(_targetPosition + new Vector3(delta.X, 0f, delta.Z));
+  }
+
+  private void PanByScreenVector(Vector2 deltaPx) {
+    var center = GetViewport().GetVisibleRect().Size * 0.5f;
+    PanBetweenScreenPositions(center, center - deltaPx);
+  }
+
+  private Vector2I? PickTile(Vector2 screenPos) {
+    if (_worldSize == 0) return null;
+    var hit = ProjectToPickPlane(screenPos);
+    if (hit is not { } worldPos) return null;
+
+    var x = Mathf.RoundToInt(worldPos.X / _tileSize);
+    var y = Mathf.RoundToInt(worldPos.Z / _tileSize);
+    if (x < 0 || x >= (int)_worldSize || y < 0 || y >= (int)_worldSize) return null;
+    return new Vector2I(x, y);
+  }
+
+  private Vector3? ProjectToPickPlane(Vector2 screenPos) {
+    var origin = Camera.ProjectRayOrigin(screenPos);
+    var normal = Camera.ProjectRayNormal(screenPos);
+    if (Mathf.Abs(normal.Y) < 0.0001f) return null;
+
+    var t = (PICK_PLANE_Y - origin.Y) / normal.Y;
+    if (t < 0f) return null;
+    return origin + (normal * t);
+  }
+
+  private Vector3 ClampPosition(Vector3 pos) =>
+    new(
+      Mathf.Clamp(pos.X, _minBound.X, _maxBound.X),
+      0f,
+      Mathf.Clamp(pos.Z, _minBound.Y, _maxBound.Y));
+
+  private bool IsTextInputFocused() {
+    var focus = GetViewport().GuiGetFocusOwner();
+    return focus is LineEdit or TextEdit;
+  }
+}

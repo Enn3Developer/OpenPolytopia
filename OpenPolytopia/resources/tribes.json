@@ -18,6 +18,101 @@
         },
         "starting_stars": 7
       }
+    },
+    {
+      "tribe_type": "bardur",
+      "tribe": {
+        "starting_branch": "hunting",
+        "spawn_rate": {
+          "fruit_rate": 0.5,
+          "crop_rate": 0.5,
+          "animal_rate": 2.0,
+          "mineral_rate": 1.0,
+          "fish_rate": 1.0
+        },
+        "terrain_rate": {
+          "forest_rate": 1.5,
+          "mountain_rate": 1.0,
+          "water_rate": 1.0
+        },
+        "starting_stars": 5
+      }
+    },
+    {
+      "tribe_type": "oumaji",
+      "tribe": {
+        "starting_branch": "riding",
+        "spawn_rate": {
+          "fruit_rate": 0.5,
+          "crop_rate": 1.5,
+          "animal_rate": 0.5,
+          "mineral_rate": 1.0,
+          "fish_rate": 0.5
+        },
+        "terrain_rate": {
+          "forest_rate": 0.3,
+          "mountain_rate": 0.8,
+          "water_rate": 0.5
+        },
+        "starting_stars": 5
+      }
+    },
+    {
+      "tribe_type": "kickoo",
+      "tribe": {
+        "starting_branch": "fishing",
+        "spawn_rate": {
+          "fruit_rate": 1.5,
+          "crop_rate": 0.5,
+          "animal_rate": 0.5,
+          "mineral_rate": 0.8,
+          "fish_rate": 2.0
+        },
+        "terrain_rate": {
+          "forest_rate": 1.0,
+          "mountain_rate": 0.5,
+          "water_rate": 2.0
+        },
+        "starting_stars": 5
+      }
+    },
+    {
+      "tribe_type": "vengir",
+      "tribe": {
+        "starting_branch": "climbing",
+        "spawn_rate": {
+          "fruit_rate": 0.5,
+          "crop_rate": 0.5,
+          "animal_rate": 0.5,
+          "mineral_rate": 2.0,
+          "fish_rate": 0.5
+        },
+        "terrain_rate": {
+          "forest_rate": 0.8,
+          "mountain_rate": 1.5,
+          "water_rate": 0.8
+        },
+        "starting_stars": 5
+      }
+    },
+    {
+      "tribe_type": "elyrion",
+      "tribe": {
+        "starting_branch": "organization",
+        "spawn_rate": {
+          "fruit_rate": 1.2,
+          "crop_rate": 0.8,
+          "animal_rate": 1.5,
+          "mineral_rate": 1.0,
+          "fish_rate": 1.0
+        },
+        "terrain_rate": {
+          "forest_rate": 1.5,
+          "mountain_rate": 1.0,
+          "water_rate": 1.0
+        },
+        "starting_stars": 5
+      }
     }
   ]
 }

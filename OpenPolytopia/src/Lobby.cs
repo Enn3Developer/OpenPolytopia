@@ -10,12 +10,22 @@ using Godot;
 
 /// <summary>Lists server lobbies and the games this account participates in.</summary>
 public partial class Lobby : Control {
-  private const uint DEFAULT_MAX_PLAYERS = 4;
+  private const string POLY_GAME_SCENE = "res://src/PolyGame.tscn";
+  private const uint DEFAULT_MAX_PLAYERS = LobbyRules.MIN_PLAYERS;
+  private const uint DEFAULT_WORLD_SIZE = 11;
   private const int TIMER_LIVE = 0, TIMER_DAILY = 1;
+  private static readonly (string Label, uint Size)[] WORLD_SIZES = [
+    ("Tiny (11×11)", 11),
+    ("Normal (14×14)", 14),
+    ("Large (18×18)", 18),
+    ("Huge (24×24)", 24),
+    ("Massive (30×30)", 30),
+  ];
 
   private readonly List<Action> _cleanups = [];
   private ItemList _lobbyList = null!, _gameList = null!;
-  private OptionButton _tribeButton = null!, _timerButton = null!;
+  private OptionButton _tribeButton = null!, _worldSizeButton = null!, _timerButton = null!;
+  private SpinBox _maxPlayersBox = null!;
   private Button _createButton = null!, _joinButton = null!, _leaveButton = null!;
   private Button _openButton = null!, _closeButton = null!, _resignButton = null!, _skipButton = null!, _kickButton = null!;
   private CheckButton _readyButton = null!;
@@ -28,7 +38,7 @@ public partial class Lobby : Control {
   private ulong _openGameId, _requestedGameId, _resignGameId, _pendingOverdueGameId, _clockReceivedAt;
   private uint _clockMode, _clockPlayerId, _myGamePlayerId;
   private long _clockRemainingMs;
-  private bool _hasClock;
+  private bool _hasClock, _awaitingStartedGame, _switching;
 
   public override void _Ready() {
     BuildUi();
@@ -73,34 +83,67 @@ public partial class Lobby : Control {
   }
 
   private void BuildUi() {
-    var root = Add(this, new VBoxContainer());
-    root.SetAnchorsPreset(LayoutPreset.FullRect);
-    root.AddThemeConstantOverride("separation", 8);
-    AddHeading(root, "Lobbies", 32);
+    var margin = Add(this, new MarginContainer());
+    margin.SetAnchorsPreset(LayoutPreset.FullRect);
+    margin.AddThemeConstantOverride("margin_left", 20);
+    margin.AddThemeConstantOverride("margin_top", 16);
+    margin.AddThemeConstantOverride("margin_right", 20);
+    margin.AddThemeConstantOverride("margin_bottom", 16);
 
-    var topBar = Add(root, new HBoxContainer());
-    _tribeButton = Add(topBar, new OptionButton());
-    foreach (var tribe in Enum.GetValues<TribeType>()) _tribeButton.AddItem(tribe.ToString(), (int)tribe);
-    _tribeButton.Select(0);
+    var root = Add(margin, new VBoxContainer());
+    root.AddThemeConstantOverride("separation", 10);
 
-    _timerButton = Add(topBar, new OptionButton());
-    _timerButton.AddItem("Live", TIMER_LIVE);
-    _timerButton.AddItem("24h", TIMER_DAILY);
-    _timerButton.Select(_timerButton.GetItemIndex(TIMER_DAILY));
-
-    _createButton = AddButton(topBar, "Create lobby", () =>
-      _network.CreateLobby(DEFAULT_MAX_PLAYERS, (uint)_tribeButton.GetSelectedId(), (uint)_timerButton.GetSelectedId()));
-    AddButton(topBar, "Refresh", () => {
+    var headerBar = Add(root, new HBoxContainer());
+    headerBar.AddThemeConstantOverride("separation", 8);
+    var title = Add(headerBar, new Label { Text = "Lobbies", SizeFlagsHorizontal = SizeFlags.ExpandFill });
+    title.AddThemeFontSizeOverride("font_size", 32);
+    AddButton(headerBar, "Refresh", () => {
       _network.RefreshLobbies();
       _network.RefreshMyGames();
     });
-    AddButton(topBar, "Logout", () => {
+    AddButton(headerBar, "Logout", () => {
       _network.Logout();
       GetTree().ChangeSceneToFile("res://src/Game.tscn");
     });
 
+    var createBar = Add(root, new HBoxContainer());
+    createBar.AddThemeConstantOverride("separation", 8);
+    Add(createBar, new Label { Text = "Tribe:" });
+    _tribeButton = Add(createBar, new OptionButton());
+    var tribes = EmbeddedResources.LoadTribes()?.Tribes ?? [];
+    foreach (var entry in tribes) _tribeButton.AddItem(entry.TribeType.ToString(), (int)entry.TribeType);
+    if (_tribeButton.ItemCount > 0) _tribeButton.Select(0);
+
+    Add(createBar, new Label { Text = "Map:" });
+    _worldSizeButton = Add(createBar, new OptionButton());
+    foreach (var (label, size) in WORLD_SIZES) _worldSizeButton.AddItem(label, (int)size);
+    _worldSizeButton.Select(_worldSizeButton.GetItemIndex((int)DEFAULT_WORLD_SIZE));
+
+    Add(createBar, new Label { Text = "Players:" });
+    _maxPlayersBox = Add(createBar, new SpinBox {
+      MinValue = LobbyRules.MIN_PLAYERS,
+      MaxValue = LobbyRules.MaxPlayersFor(DEFAULT_WORLD_SIZE),
+      Step = 1,
+      Rounded = true,
+      Value = DEFAULT_MAX_PLAYERS,
+    });
+    _worldSizeButton.ItemSelected += _ => ClampMaxPlayers();
+
+    Add(createBar, new Label { Text = "Timer:" });
+    _timerButton = Add(createBar, new OptionButton());
+    _timerButton.AddItem("Live", TIMER_LIVE);
+    _timerButton.AddItem("24h", TIMER_DAILY);
+    _timerButton.Select(_timerButton.GetItemIndex(TIMER_LIVE));
+
+    _createButton = AddButton(createBar, "Create lobby", () => {
+      var worldSize = SelectedWorldSize();
+      var maxPlayers = (uint)Math.Clamp((int)_maxPlayersBox.Value, (int)LobbyRules.MIN_PLAYERS, (int)LobbyRules.MaxPlayersFor(worldSize));
+      _network.CreateLobby(maxPlayers, worldSize, (uint)_tribeButton.GetSelectedId(), (uint)_timerButton.GetSelectedId());
+    });
+
     _lobbyList = AddList(root);
     var bottomBar = Add(root, new HBoxContainer());
+    bottomBar.AddThemeConstantOverride("separation", 8);
     _joinButton = AddButton(bottomBar, "Join", () =>
       WithSelectedLobby(l => _network.JoinLobby(l.Id, (uint)_tribeButton.GetSelectedId())));
     _leaveButton = AddButton(bottomBar, "Leave", () => WithSelectedLobby(l => _network.LeaveLobby(l.Id)));
@@ -108,17 +151,22 @@ public partial class Lobby : Control {
     _readyButton.Toggled += ready => WithSelectedLobby(l => {
       if (l[_network.PlayerId] != null) _network.SetReady(l.Id, ready);
     });
-    _statusLabel = Add(bottomBar, new Label());
+    _statusLabel = Add(bottomBar, new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill });
 
     AddHeading(root, "My games", 24);
     _gameList = AddList(root);
+    _gameList.ItemActivated += index => {
+      var id = _gameList.GetItemMetadata((int)index).AsUInt64();
+      if (id != 0) OpenGame(id);
+    };
     var gamesBar = Add(root, new HBoxContainer());
+    gamesBar.AddThemeConstantOverride("separation", 8);
     _openButton = AddButton(gamesBar, "Open", () => WithSelectedGame(OpenGame));
     _closeButton = AddButton(gamesBar, "Close", () => { if (_openGameId != 0) _network.CloseGame(_openGameId); });
     _resignButton = AddButton(gamesBar, "Resign", () => WithSelectedGame(PromptResign));
     _skipButton = AddButton(gamesBar, "Skip overdue turn", SkipOverdue, disabled: true);
     _kickButton = AddButton(gamesBar, "Kick overdue player", OnKickPressed, disabled: true);
-    _gameStatusLabel = Add(gamesBar, new Label());
+    _gameStatusLabel = Add(gamesBar, new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill });
     _clockLabel = Add(gamesBar, new Label());
 
     _kickDialog = AddDialog("Kick overdue player", "Kick", OnKickConfirmed, "Eliminate the player whose turn is overdue?");
@@ -130,7 +178,7 @@ public partial class Lobby : Control {
     return node;
   }
   private static void AddHeading(Node parent, string text, int fontSize) =>
-    Add(parent, new Label { Text = text, HorizontalAlignment = HorizontalAlignment.Center })
+    Add(parent, new Label { Text = text, HorizontalAlignment = HorizontalAlignment.Left })
       .AddThemeFontSizeOverride("font_size", fontSize);
   private static Button AddButton(Node parent, string text, Action onPressed, bool disabled = false) {
     var button = Add(parent, new Button { Text = text, Disabled = disabled });
@@ -147,6 +195,14 @@ public partial class Lobby : Control {
     if (text != null) dialog.DialogText = text;
     dialog.Confirmed += onConfirmed;
     return dialog;
+  }
+
+  private uint SelectedWorldSize() =>
+    _worldSizeButton.ItemCount > 0 ? (uint)_worldSizeButton.GetSelectedId() : DEFAULT_WORLD_SIZE;
+  private void ClampMaxPlayers() {
+    var limit = LobbyRules.MaxPlayersFor(SelectedWorldSize());
+    _maxPlayersBox.MaxValue = limit;
+    if (_maxPlayersBox.Value > limit) _maxPlayersBox.Value = limit;
   }
 
   private void OnLobbiesChanged() {
@@ -167,6 +223,8 @@ public partial class Lobby : Control {
   }
   private void ResetGameView(string status) {
     _openGameId = 0;
+    _requestedGameId = 0;
+    _awaitingStartedGame = false;
     ClearClock();
     _statusLabel.Text = status;
     _gameStatusLabel.Text = "";
@@ -187,10 +245,18 @@ public partial class Lobby : Control {
       if (id == selectedId) list.Select(index);
     }
   }
+  private static string TribeName(uint tribe) =>
+    Enum.IsDefined((TribeType)tribe) ? ((TribeType)tribe).ToString() : $"Tribe {tribe}";
+  private string FormatLobby(LobbyData l) {
+    var mode = l.TimerMode == TIMER_LIVE ? "live" : "24h";
+    var players = l.Players.Count == 0
+      ? ""
+      : $" — [{string.Join(", ", l.Players.Select(p => $"{p.Name} ({TribeName(p.Tribe)})"))}]";
+    var flags = (l.Starting ? " (starting)" : "") + (l[_network.PlayerId] != null ? " (joined)" : "");
+    return $"Lobby {l.Id} — {l.PlayersCount}/{l.MaxPlayers} players ({l.ReadyCount} ready), {l.WorldSize}×{l.WorldSize}, {mode}{players}{flags}";
+  }
   private void RefreshList() => PopulateList(
-    _lobbyList, _network.Lobbies.OrderBy(l => l.Id), SelectedLobby()?.Id ?? 0, l => l.Id,
-    l => $"Lobby {l.Id} — {l.PlayersCount}/{l.MaxPlayers} players, {l.ReadyCount} ready, {(l.TimerMode == TIMER_LIVE ? "live" : "24h")}" +
-         (l.Starting ? " (starting)" : "") + (l[_network.PlayerId] != null ? " (joined)" : ""));
+    _lobbyList, _network.Lobbies.OrderBy(l => l.Id), SelectedLobby()?.Id ?? 0, l => l.Id, FormatLobby);
   private void RefreshGameList() => PopulateList(
     _gameList, _network.MyGames.OrderBy(id => id), SelectedId(_gameList), id => id,
     id => id == _openGameId ? $"Game {id} (open)" : $"Game {id}");
@@ -205,7 +271,7 @@ public partial class Lobby : Control {
   private void UpdateButtons() {
     var lobby = SelectedLobby();
     var member = lobby?[_network.PlayerId];
-    _createButton.Disabled = !_network.Authenticated;
+    _createButton.Disabled = !_network.Authenticated || _tribeButton.ItemCount == 0;
     _joinButton.Disabled = lobby == null || member != null;
     _leaveButton.Disabled = _readyButton.Disabled = member == null;
     _readyButton.SetPressedNoSignal(member?.Ready ?? false);
@@ -219,6 +285,11 @@ public partial class Lobby : Control {
     _requestedGameId = gameId;
     _gameStatusLabel.Text = $"Opening game {gameId}...";
     _network.OpenGame(gameId);
+  }
+  private void EnterPolyGame() {
+    if (_switching) return;
+    _switching = true;
+    GetTree().ChangeSceneToFile(POLY_GAME_SCENE);
   }
   private void PromptResign(ulong gameId) {
     _resignGameId = gameId;
@@ -254,15 +325,24 @@ public partial class Lobby : Control {
   private void OnReadySet(LobbyActionResult result, ulong id) => OnLobbyAction(result, null, id);
 
   private void OnGameStarted(GameStartedPacket packet) {
-    if (_network.Lobbies.FirstOrDefault(l => l.Id == packet.LobbyId) is { } lobby && lobby[_network.PlayerId] == null) return;
-    _statusLabel.Text = $"Game {packet.LobbyId} started!";
+    if (!packet.Players.Any(p => p.PlayerId == _network.PlayerId)) return;
+    _awaitingStartedGame = true;
+    _statusLabel.Text = $"Game {packet.LobbyId} started! Opening...";
     GD.Print($"Game started for lobby {packet.LobbyId} with {packet.Players.Count} players");
   }
   private void OnGameState(GameStatePacket packet) {
-    if (packet.GameId != _openGameId && packet.GameId != _requestedGameId) return;
-    if (packet.GameId == _requestedGameId) _requestedGameId = 0;
+    var isRequested = packet.GameId == _requestedGameId;
+    var isStarting = _awaitingStartedGame;
+    if (packet.GameId != _openGameId && !isRequested && !isStarting) return;
+    if (isRequested) _requestedGameId = 0;
     if (packet.Result != GameActionResult.Ok) {
       _gameStatusLabel.Text = $"Game {packet.GameId}: {packet.Result}";
+      return;
+    }
+    if (isRequested || isStarting) {
+      _awaitingStartedGame = false;
+      _openGameId = packet.GameId;
+      EnterPolyGame();
       return;
     }
     if (_openGameId != packet.GameId || packet.Over) ClearClock();
