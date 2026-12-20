@@ -20,6 +20,31 @@ public partial class BoardRenderer : Node3D {
   private const float BORDER_THICKNESS = 0.056f;
   private const float BORDER_EDGE = 0.46f;
 
+  private const int LABEL_FONT_SIZE = 28;
+  private const int LABEL_OUTLINE_SIZE = 8;
+  private const int MAX_LABEL_POOL_SIZE = 256;
+
+  private enum MeshKind : byte {
+    Box, Cylinder, Torus, Pyramid, Frustum, FacetedSphere, BoatHull, CurvedSail
+  }
+
+  private enum BatchMaterialKind : byte {
+    OpaqueMatte,
+    OpaqueSatin,
+    WaterSurface,
+    TransparentUnshaded,
+    CloudMatte,
+    BorderUnshaded,
+  }
+
+  private readonly record struct MeshKey(MeshKind Kind, int P1, int P2, int P3, int P4);
+
+  private readonly record struct BatchKey(MeshKey Mesh, BatchMaterialKind Material, bool CastShadow);
+
+  private readonly record struct BatchInstance(Transform3D Transform, Color Color);
+
+  private readonly record struct TroopVisualKey(uint RawTroop, bool Exhausted, Vector3 WorldPos);
+
   private readonly record struct MaterialKey(
     uint AlbedoRgba,
     int RoughnessQ,
@@ -29,25 +54,38 @@ public partial class BoardRenderer : Node3D {
     bool Transparent,
     bool Unshaded);
 
-  private readonly record struct CloudAnchor(Node3D Node, float BaseY, float Phase, float Speed);
+  private readonly record struct CloudPuffAnchor(
+    MultiMesh MultiMesh,
+    int InstanceIndex,
+    Transform3D BaseTransform,
+    float Phase,
+    float Speed);
 
   private readonly Dictionary<MaterialKey, StandardMaterial3D> _materials = [];
-  private readonly Dictionary<string, Mesh> _meshes = [];
+  private readonly Dictionary<BatchMaterialKind, StandardMaterial3D> _batchMaterials = [];
+  private readonly Dictionary<MeshKey, Mesh> _meshes = [];
+  private readonly Dictionary<BatchKey, MultiMeshInstance3D> _batchNodes = [];
+  private readonly Dictionary<BatchKey, List<BatchInstance>> _batchLists = [];
   private readonly Dictionary<uint, Node3D> _tileNodes = [];
-  private readonly Dictionary<uint, Node3D> _borderNodes = [];
+  private readonly Dictionary<uint, Label3D> _cityLabels = [];
   private readonly Dictionary<Vector2I, Node3D> _troopNodes = [];
+  private readonly Dictionary<Vector2I, Label3D> _troopLabels = [];
+  private readonly Dictionary<Vector2I, TroopVisualKey> _troopVisualKeys = [];
+  private readonly Stack<Label3D> _labelPool = [];
   private readonly List<Node3D> _pulsingAttackMarkers = [];
-  private readonly List<CloudAnchor> _clouds = [];
+  private readonly List<CloudPuffAnchor> _cloudPuffs = [];
   private readonly HashSet<uint> _refreshScratch = [];
   private readonly HashSet<uint> _tilesBuiltWithTroop = [];
+  private readonly List<Vector2I> _troopRemoveScratch = [];
 
   private Node3D _boardBaseRoot = null!;
+  private Node3D _staticBatchesRoot = null!;
   private Node3D _tilesRoot = null!;
-  private Node3D _bordersRoot = null!;
   private Node3D _troopsRoot = null!;
   private Node3D _highlightsRoot = null!;
   private Node3D _hoverRoot = null!;
   private Node3D _effectsRoot = null!;
+  private Node3D? _hoverFrame;
 
   private uint _renderedWorldSize;
   private float _animTime;
@@ -67,6 +105,20 @@ public partial class BoardRenderer : Node3D {
     new(-1, 0),              new(1, 0),
     new(-1, 1),  new(0, 1),  new(1, 1),
   ];
+
+  private static readonly Vector3[] _forestSlotsWithBuilding = [
+    new(0.32f, 0f, -0.32f),
+    new(-0.34f, 0f, 0.26f),
+  ];
+
+  private static readonly Vector3[] _forestSlotsOpen = [
+    new(-0.32f, 0f, -0.30f),
+    new(0.30f, 0f, -0.28f),
+    new(-0.32f, 0f, 0.28f),
+  ];
+
+  private static readonly Color _labelOutlineColor = new(0.05f, 0.08f, 0.14f, 0.96f);
+  private static readonly Color _oceanWaveCrestColor = new(0.32f, 0.56f, 0.96f, 0.55f);
 
   // Vibrant Polytopia diorama palette
   private static readonly Color _waterColor = new(0.220f, 0.741f, 0.973f);      // #38BDF8
@@ -112,8 +164,34 @@ public partial class BoardRenderer : Node3D {
     EnsureInitialized();
   }
 
+  public override void _ExitTree() {
+    while (_labelPool.Count > 0) {
+      var label = _labelPool.Pop();
+      if (IsInstanceValid(label)) label.QueueFree();
+    }
+
+    _materials.Clear();
+    _batchMaterials.Clear();
+    _meshes.Clear();
+    _batchNodes.Clear();
+    _batchLists.Clear();
+    _tileNodes.Clear();
+    _cityLabels.Clear();
+    _troopNodes.Clear();
+    _troopLabels.Clear();
+    _troopVisualKeys.Clear();
+    _tilesBuiltWithTroop.Clear();
+    _pulsingAttackMarkers.Clear();
+    _cloudPuffs.Clear();
+    _refreshScratch.Clear();
+    _troopRemoveScratch.Clear();
+    _lastState = null;
+    _hoverFrame = null;
+    _initialized = false;
+  }
+
   public override void _Process(double delta) {
-    if (_pulsingAttackMarkers.Count == 0 && _clouds.Count == 0) return;
+    if (_pulsingAttackMarkers.Count == 0 && _cloudPuffs.Count == 0) return;
     _animTime += (float)delta;
 
     if (_pulsingAttackMarkers.Count > 0) {
@@ -126,12 +204,12 @@ public partial class BoardRenderer : Node3D {
       }
     }
 
-    for (var i = 0; i < _clouds.Count; i++) {
-      var cloud = _clouds[i];
-      if (!IsInstanceValid(cloud.Node)) continue;
-      var pos = cloud.Node.Position;
-      pos.Y = cloud.BaseY + (Mathf.Sin((_animTime * cloud.Speed) + cloud.Phase) * 0.09f);
-      cloud.Node.Position = pos;
+    for (var i = 0; i < _cloudPuffs.Count; i++) {
+      var puff = _cloudPuffs[i];
+      if (!IsInstanceValid(puff.MultiMesh)) continue;
+      var transform = puff.BaseTransform;
+      transform.Origin.Y = puff.BaseTransform.Origin.Y + (Mathf.Sin((_animTime * puff.Speed) + puff.Phase) * 0.09f);
+      puff.MultiMesh.SetInstanceTransform(puff.InstanceIndex, transform);
     }
   }
 
@@ -141,33 +219,41 @@ public partial class BoardRenderer : Node3D {
     _lastState = state;
     _renderedWorldSize = state.WorldSize;
 
+    ReleaseAllCityLabels();
+    ReleaseAllTroopLabels();
+
     ClearChildren(_boardBaseRoot);
     ClearChildren(_tilesRoot);
-    ClearChildren(_bordersRoot);
     ClearChildren(_troopsRoot);
     ClearChildren(_highlightsRoot);
-    ClearChildren(_hoverRoot);
     _tileNodes.Clear();
-    _borderNodes.Clear();
     _troopNodes.Clear();
+    _troopVisualKeys.Clear();
     _pulsingAttackMarkers.Clear();
-    _clouds.Clear();
+    _cloudPuffs.Clear();
     _tilesBuiltWithTroop.Clear();
 
-    if (state.WorldSize == 0) return;
+    if (state.WorldSize == 0) {
+      ClearStaticBatches();
+      SetHoveredTile(_hoveredTile);
+      return;
+    }
 
-    BuildBoardSlab(state.WorldSize);
+    BuildClouds(state.WorldSize);
+    RebuildStaticBatches(state);
 
     var cells = state.WorldSize * state.WorldSize;
     for (var i = 0u; i < cells; i++) {
       var pos = state.Grid.IndexToGridPosition(i);
-      BuildTileNode(state, i, pos);
-      BuildBorderNode(state, i, pos);
+      BuildTilePropNode(state, i, pos);
     }
 
     foreach (var (index, troop) in state.Troops.Troops()) {
       var pos = state.Grid.IndexToGridPosition(index);
-      BuildTroopNode(state, pos, troop);
+      var exhausted = IsTroopExhausted(state, pos, troop);
+      var worldPos = TroopWorldPosition(state, pos);
+      var key = new TroopVisualKey(troop.Raw, exhausted, worldPos);
+      BuildTroopNode(state, pos, troop, exhausted, worldPos, key);
     }
 
     SetHoveredTile(_hoveredTile);
@@ -209,17 +295,38 @@ public partial class BoardRenderer : Node3D {
 
     foreach (var idx in _refreshScratch) {
       var pos = state.Grid.IndexToGridPosition(idx);
+      ReleaseCityLabel(idx);
       ReplaceNode(_tileNodes, idx);
-      ReplaceNode(_borderNodes, idx);
-      BuildTileNode(state, idx, pos);
-      BuildBorderNode(state, idx, pos);
+      BuildTilePropNode(state, idx, pos);
     }
 
-    ClearChildren(_troopsRoot);
-    _troopNodes.Clear();
+    RebuildStaticBatches(state);
+
+    // Diff-based troop refresh: remove gone troops and rebuild only changed ones
+    _troopRemoveScratch.Clear();
+    foreach (var pos in _troopNodes.Keys) {
+      if (!state.IsInside(pos) || !state.Troops[pos].IsValid()) {
+        _troopRemoveScratch.Add(pos);
+      }
+    }
+    for (var i = 0; i < _troopRemoveScratch.Count; i++) {
+      RemoveTroopNode(_troopRemoveScratch[i]);
+    }
+
     foreach (var (index, troop) in state.Troops.Troops()) {
       var pos = state.Grid.IndexToGridPosition(index);
-      BuildTroopNode(state, pos, troop);
+      var exhausted = IsTroopExhausted(state, pos, troop);
+      var worldPos = TroopWorldPosition(state, pos);
+      var key = new TroopVisualKey(troop.Raw, exhausted, worldPos);
+      if (_troopVisualKeys.TryGetValue(pos, out var prev) &&
+          prev == key &&
+          _troopNodes.TryGetValue(pos, out var existing) &&
+          IsInstanceValid(existing)) {
+        continue;
+      }
+
+      RemoveTroopNode(pos);
+      BuildTroopNode(state, pos, troop, exhausted, worldPos, key);
     }
 
     SetHoveredTile(_hoveredTile);
@@ -399,20 +506,16 @@ public partial class BoardRenderer : Node3D {
   public void SetHoveredTile(Vector2I? tile) {
     EnsureInitialized();
     _hoveredTile = tile;
-    ClearChildren(_hoverRoot);
 
-    if (tile is not { } pos || _lastState == null || !_lastState.IsInside(pos)) return;
+    if (_hoverFrame == null || !IsInstanceValid(_hoverFrame)) return;
+    if (tile is not { } pos || _lastState == null || !_lastState.IsInside(pos)) {
+      _hoverFrame.Visible = false;
+      return;
+    }
+
     var topY = TileTopY(_lastState.Grid[pos].Kind);
-    var frame = CreateBorderFrame(
-      new Color(1f, 1f, 1f, 0.72f),
-      0.036f,
-      0.022f,
-      0.96f,
-      Colors.White,
-      0.38f,
-      transparent: true);
-    frame.Position = new Vector3(pos.X * TILE_SIZE, topY + 0.036f, pos.Y * TILE_SIZE);
-    _hoverRoot.AddChild(frame);
+    _hoverFrame.Position = new Vector3(pos.X * TILE_SIZE, topY + 0.036f, pos.Y * TILE_SIZE);
+    _hoverFrame.Visible = true;
   }
 
   public void AnimateTroopMove(Vector2I from, Vector2I to) {
@@ -496,18 +599,8 @@ public partial class BoardRenderer : Node3D {
       if (troop.IsValid()) unitOffset = GetUnitTopY(troop.Type) + 0.36f;
     }
     var startPos = TroopWorldPosition(_lastState, tile) + new Vector3(0f, unitOffset, 0f);
-    var label = new Label3D {
-      Text = text,
-      Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
-      NoDepthTest = true,
-      FixedSize = false,
-      FontSize = 38,
-      PixelSize = 0.0080f,
-      OutlineSize = 10,
-      Modulate = color,
-      OutlineModulate = new Color(0.05f, 0.07f, 0.12f, 0.96f),
-      Position = startPos,
-    };
+    var label = AcquireLabel(text, color, pixelSize: 0.0072f, noDepthTest: true, renderPriority: 20);
+    label.Position = startPos;
     _effectsRoot.AddChild(label);
 
     var tween = CreateTween();
@@ -521,9 +614,7 @@ public partial class BoardRenderer : Node3D {
     tween.TweenProperty(label, "outline_modulate:a", 0f, 0.88f)
       .SetTrans(Tween.TransitionType.Quad)
       .SetEase(Tween.EaseType.In);
-    tween.Chain().TweenCallback(Callable.From(() => {
-      if (IsInstanceValid(label)) label.QueueFree();
-    }));
+    tween.Chain().TweenCallback(Callable.From(() => ReleaseLabel(label)));
   }
 
   private void EnsureInitialized() {
@@ -533,12 +624,24 @@ public partial class BoardRenderer : Node3D {
     SetupLighting();
 
     _boardBaseRoot = GetOrCreateGroup("BoardBase");
+    _staticBatchesRoot = GetOrCreateGroup("StaticBatches");
     _tilesRoot = GetOrCreateGroup("Tiles");
-    _bordersRoot = GetOrCreateGroup("Borders");
     _troopsRoot = GetOrCreateGroup("Troops");
     _highlightsRoot = GetOrCreateGroup("Highlights");
     _hoverRoot = GetOrCreateGroup("Hover");
     _effectsRoot = GetOrCreateGroup("Effects");
+
+    ClearChildren(_hoverRoot);
+    _hoverFrame = CreateBorderFrame(
+      new Color(1f, 1f, 1f, 0.72f),
+      0.036f,
+      0.022f,
+      0.96f,
+      Colors.White,
+      0.38f,
+      transparent: true);
+    _hoverFrame.Visible = false;
+    _hoverRoot.AddChild(_hoverFrame);
 
     _initialized = true;
   }
@@ -549,18 +652,23 @@ public partial class BoardRenderer : Node3D {
     var skyMat = new ProceduralSkyMaterial {
       SkyTopColor = new Color(0.376f, 0.647f, 0.980f),       // #60A5FA
       SkyHorizonColor = new Color(0.729f, 0.902f, 0.992f),   // #BAE6FD
-      GroundHorizonColor = new Color(0.620f, 0.820f, 0.985f),
-      GroundBottomColor = new Color(0.260f, 0.630f, 0.910f),
+      GroundHorizonColor = new Color(0.729f, 0.902f, 0.992f),
+      GroundBottomColor = new Color(0.376f, 0.647f, 0.980f),
       SkyCurve = 0.14f,
-      GroundCurve = 0.08f,
+      GroundCurve = 0.14f,
+      SunAngleMax = 0f,
+      UseDebanding = true,
+    };
+    var sky = new Sky {
+      SkyMaterial = skyMat,
+      RadianceSize = Sky.RadianceSizeEnum.Size32,
     };
     var env = new Godot.Environment {
       BackgroundMode = Godot.Environment.BGMode.Sky,
-      Sky = new Sky { SkyMaterial = skyMat },
-      AmbientLightSource = Godot.Environment.AmbientSource.Sky,
-      AmbientLightSkyContribution = 0.70f,
+      Sky = sky,
+      AmbientLightSource = Godot.Environment.AmbientSource.Color,
       AmbientLightColor = new Color(0.86f, 0.94f, 1.0f),
-      AmbientLightEnergy = 0.56f,
+      AmbientLightEnergy = 0.62f,
       TonemapMode = Godot.Environment.ToneMapper.Filmic,
       TonemapExposure = 1.04f,
     };
@@ -605,31 +713,22 @@ public partial class BoardRenderer : Node3D {
     return node;
   }
 
-  private void BuildBoardSlab(uint worldSize) {
+  private void BuildClouds(uint worldSize) {
     var mapSpan = worldSize * TILE_SIZE;
     var center = (worldSize - 1) * TILE_SIZE * 0.5f;
-
-    // Upper ocean frame rim
-    var rimMesh = GetBoxMesh(mapSpan + 0.24f, 0.14f, mapSpan + 0.24f);
-    var rimMat = GetMaterial(_slabRimColor, roughness: 0.32f, metallic: 0.08f);
-    _boardBaseRoot.AddChild(CreateMesh(rimMesh, rimMat, new Vector3(center, -0.07f, center), castShadow: false));
-
-    // Mid ocean slab skirt
-    var upperSlab = GetBoxMesh(mapSpan + 0.20f, 0.44f, mapSpan + 0.20f);
-    var upperMat = GetMaterial(_slabOceanColor, roughness: 0.55f, metallic: 0.08f);
-    _boardBaseRoot.AddChild(CreateMesh(upperSlab, upperMat, new Vector3(center, -0.34f, center), castShadow: false));
-
-    // Deep floating-island underside block
-    var lowerSlab = GetBoxMesh(mapSpan - 0.16f, 0.58f, mapSpan - 0.16f);
-    var lowerMat = GetMaterial(_slabDeepColor, roughness: 0.78f);
-    _boardBaseRoot.AddChild(CreateMesh(lowerSlab, lowerMat, new Vector3(center, -0.82f, center), castShadow: false));
-
-    // Drifting low-poly clouds framing the floating world
-    var cloudMat = GetMaterial(_cloudColor, roughness: 0.90f, transparent: true);
     var halfSpan = (mapSpan * 0.5f) + 1.05f;
     var cloudCountPerSide = Mathf.Clamp((int)worldSize / 3, 2, 4);
-    var idx = 0;
+    var totalClusters = 4 * cloudCountPerSide;
 
+    var mainMm = CreateCloudMultiMesh(GetFacetedSphereMesh(0.42f, 7, 4), totalClusters);
+    var sideMm = CreateCloudMultiMesh(GetFacetedSphereMesh(0.30f, 6, 4), totalClusters);
+    var smallMm = CreateCloudMultiMesh(GetFacetedSphereMesh(0.24f, 6, 3), totalClusters);
+
+    var mainLocal = new Transform3D(Basis.Identity.ScaledLocal(new Vector3(1.45f, 0.56f, 0.96f)), Vector3.Zero);
+    var sideLocal = new Transform3D(Basis.Identity.ScaledLocal(new Vector3(1.25f, 0.55f, 0.92f)), new Vector3(0.46f, -0.05f, 0.08f));
+    var smallLocal = new Transform3D(Basis.Identity.ScaledLocal(new Vector3(1.20f, 0.52f, 0.90f)), new Vector3(-0.44f, -0.07f, -0.06f));
+
+    var idx = 0;
     for (var side = 0; side < 4; side++) {
       for (var i = 0; i < cloudCountPerSide; i++) {
         var h = HashTile(side * 19 + i, (int)worldSize);
@@ -645,42 +744,266 @@ public partial class BoardRenderer : Node3D {
           _ => new Vector3(outDist, y, along),
         };
 
-        var cloud = CreateCloudCluster(cloudMat, h);
-        cloud.Position = new Vector3(center, 0f, center) + offset;
-        _boardBaseRoot.AddChild(cloud);
-        _clouds.Add(new CloudAnchor(cloud, y, idx * 1.15f, 0.65f + ((h & 3) * 0.12f)));
+        var rotYRad = Mathf.DegToRad((h % 8) * 45f);
+        var clusterScale = 0.85f + (((h >> 10) & 3) * 0.16f);
+        var clusterTransform = ComposeTransform(
+          new Vector3(center, 0f, center) + offset,
+          new Vector3(0f, rotYRad, 0f),
+          Vector3.One * clusterScale);
+        var phase = idx * 1.15f;
+        var speed = 0.65f + ((h & 3) * 0.12f);
+
+        var tMain = clusterTransform * mainLocal;
+        mainMm.SetInstanceTransform(idx, tMain);
+        mainMm.SetInstanceColor(idx, _cloudColor);
+        _cloudPuffs.Add(new CloudPuffAnchor(mainMm, idx, tMain, phase, speed));
+
+        var tSide = clusterTransform * sideLocal;
+        sideMm.SetInstanceTransform(idx, tSide);
+        sideMm.SetInstanceColor(idx, _cloudColor);
+        _cloudPuffs.Add(new CloudPuffAnchor(sideMm, idx, tSide, phase, speed));
+
+        var tSmall = clusterTransform * smallLocal;
+        smallMm.SetInstanceTransform(idx, tSmall);
+        smallMm.SetInstanceColor(idx, _cloudColor);
+        _cloudPuffs.Add(new CloudPuffAnchor(smallMm, idx, tSmall, phase, speed));
+
         idx++;
       }
     }
   }
 
-  private Node3D CreateCloudCluster(StandardMaterial3D mat, uint hash) {
-    var group = new Node3D {
-      RotationDegrees = new Vector3(0f, (hash % 8) * 45f, 0f),
+  private MultiMesh CreateCloudMultiMesh(Mesh mesh, int count) {
+    var mm = new MultiMesh {
+      Mesh = mesh,
+      TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+      UseColors = true,
     };
-    var scale = 0.85f + (((hash >> 10) & 3) * 0.16f);
-    group.Scale = Vector3.One * scale;
+    mm.InstanceCount = count;
+    mm.VisibleInstanceCount = count;
 
-    var main = GetFacetedSphereMesh(0.42f, 7, 4);
-    var side = GetFacetedSphereMesh(0.30f, 6, 4);
-    var small = GetFacetedSphereMesh(0.24f, 6, 3);
-
-    var m = CreateMesh(main, mat, Vector3.Zero, castShadow: false);
-    m.Scale = new Vector3(1.45f, 0.56f, 0.96f);
-    group.AddChild(m);
-
-    var s1 = CreateMesh(side, mat, new Vector3(0.46f, -0.05f, 0.08f), castShadow: false);
-    s1.Scale = new Vector3(1.25f, 0.55f, 0.92f);
-    group.AddChild(s1);
-
-    var s2 = CreateMesh(small, mat, new Vector3(-0.44f, -0.07f, -0.06f), castShadow: false);
-    s2.Scale = new Vector3(1.20f, 0.52f, 0.90f);
-    group.AddChild(s2);
-
-    return group;
+    var mmi = new MultiMeshInstance3D {
+      Multimesh = mm,
+      MaterialOverride = GetBatchMaterial(BatchMaterialKind.CloudMatte),
+      CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+    };
+    _boardBaseRoot.AddChild(mmi);
+    return mm;
   }
 
-  private void BuildTileNode(ClientGameState state, uint index, Vector2I pos) {
+  private void ClearStaticBatches() {
+    foreach (var list in _batchLists.Values) {
+      list.Clear();
+    }
+    foreach (var mmi in _batchNodes.Values) {
+      if (!IsInstanceValid(mmi)) continue;
+      mmi.Multimesh.VisibleInstanceCount = 0;
+      mmi.Visible = false;
+    }
+  }
+
+  private void RebuildStaticBatches(ClientGameState state) {
+    foreach (var list in _batchLists.Values) {
+      list.Clear();
+    }
+
+    var worldSize = state.WorldSize;
+    if (worldSize == 0) {
+      SyncBatchNodes();
+      return;
+    }
+
+    AppendBoardSlab(worldSize);
+
+    var cells = worldSize * worldSize;
+    for (var i = 0u; i < cells; i++) {
+      var pos = state.Grid.IndexToGridPosition(i);
+      var tile = state.Grid[i];
+      var hasTroop = state.Troops[pos].IsValid();
+      var tileOrigin = new Vector3(pos.X * TILE_SIZE, 0f, pos.Y * TILE_SIZE);
+      var hash = HashTile(pos.X, pos.Y);
+      var checker = ((pos.X + pos.Y) & 1) == 0 ? 0.034f : -0.032f;
+
+      switch (tile.Kind) {
+        case TileKind.Water:
+          AppendWaterBase(tileOrigin, WATER_TOP_Y, 0.992f, AdjustBrightness(_waterColor, checker * 0.7f));
+          AppendWaterFoam(state, pos, tileOrigin, WATER_TOP_Y);
+          if (tile.Roads) AppendRoad(state, pos, tileOrigin, WATER_TOP_Y, isBridge: true);
+          break;
+
+        case TileKind.Ocean:
+          AppendWaterBase(tileOrigin, OCEAN_TOP_Y, 0.996f, AdjustBrightness(_oceanColor, checker * 0.5f));
+          AppendOceanWaveCrest(tileOrigin, hash, OCEAN_TOP_Y);
+          break;
+
+        case TileKind.Field:
+          AppendLandBase(state, pos, tileOrigin, tile.Biome, checker);
+          if (tile.Roads) AppendRoad(state, pos, tileOrigin, LAND_TOP_Y, isBridge: false);
+          if (tile.GetTileBuilding<FieldTileBuilding>() == FieldTileBuilding.None &&
+              tile.GetTileModifier<FieldTileModifier>() == FieldTileModifier.Normal &&
+              !hasTroop &&
+              !tile.Roads) {
+            AppendAmbientTufts(tileOrigin, tile.Biome, LAND_TOP_Y, hash);
+          }
+          break;
+
+        case TileKind.Forest:
+          AppendLandBase(state, pos, tileOrigin, tile.Biome, checker);
+          if (tile.Roads) AppendRoad(state, pos, tileOrigin, LAND_TOP_Y, isBridge: false);
+          AppendForestTrees(tile, tileOrigin, hash, LAND_TOP_Y, hasTroop);
+          break;
+
+        case TileKind.Mountain:
+          AppendLandBase(state, pos, tileOrigin, tile.Biome, checker);
+          AppendMountainPeak(tileOrigin, hash, LAND_TOP_Y, hasTroop);
+          break;
+
+        case TileKind.Village:
+          AppendLandBase(state, pos, tileOrigin, tile.Biome, checker);
+          if (TroopMovement.IsRoad(tile)) {
+            AppendCityRoadStubs(state, pos, tileOrigin, LAND_TOP_Y);
+          }
+          break;
+      }
+
+      if (tile.Owner > 0) {
+        AppendBorder(state, pos, tileOrigin, tile);
+      }
+    }
+
+    SyncBatchNodes();
+  }
+
+  private void SyncBatchNodes() {
+    foreach (var (key, list) in _batchLists) {
+      var count = list.Count;
+      if (!_batchNodes.TryGetValue(key, out var mmi) || !IsInstanceValid(mmi)) {
+        if (count == 0) continue;
+        var mm = new MultiMesh {
+          Mesh = _meshes[key.Mesh],
+          TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+          UseColors = true,
+        };
+        mm.InstanceCount = count;
+        mm.VisibleInstanceCount = count;
+
+        mmi = new MultiMeshInstance3D {
+          Multimesh = mm,
+          MaterialOverride = GetBatchMaterial(key.Material),
+          CastShadow = key.CastShadow
+            ? GeometryInstance3D.ShadowCastingSetting.On
+            : GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        _staticBatchesRoot.AddChild(mmi);
+        _batchNodes[key] = mmi;
+      }
+
+      var multimesh = mmi.Multimesh;
+      if (count == 0) {
+        multimesh.VisibleInstanceCount = 0;
+        mmi.Visible = false;
+        continue;
+      }
+
+      if (multimesh.InstanceCount != count) {
+        multimesh.InstanceCount = count;
+      }
+      multimesh.VisibleInstanceCount = count;
+      for (var i = 0; i < count; i++) {
+        var inst = list[i];
+        multimesh.SetInstanceTransform(i, inst.Transform);
+        multimesh.SetInstanceColor(i, inst.Color);
+      }
+      mmi.Visible = true;
+    }
+  }
+
+  private void AddBatchInstance(
+    MeshKey meshKey,
+    BatchMaterialKind material,
+    bool castShadow,
+    Transform3D transform,
+    Color color) {
+    var key = new BatchKey(meshKey, material, castShadow);
+    if (!_batchLists.TryGetValue(key, out var list)) {
+      list = [];
+      _batchLists[key] = list;
+    }
+    list.Add(new BatchInstance(transform, color));
+  }
+
+  private void AddBatchBox(
+    float x,
+    float y,
+    float z,
+    BatchMaterialKind material,
+    bool castShadow,
+    Transform3D transform,
+    Color color) =>
+    AddBatchInstance(EnsureBoxMesh(x, y, z), material, castShadow, transform, color);
+
+  private void AppendBoardSlab(uint worldSize) {
+    var mapSpan = worldSize * TILE_SIZE;
+    var center = (worldSize - 1) * TILE_SIZE * 0.5f;
+    var unitBox = EnsureBoxMesh(1f, 1f, 1f);
+
+    // Upper ocean frame rim (uses unit box scaled per worldSize so changing map sizes creates zero stale batches)
+    AddBatchInstance(
+      unitBox,
+      BatchMaterialKind.OpaqueSatin,
+      castShadow: false,
+      ComposeTransform(new Vector3(center, -0.07f, center), Vector3.Zero, new Vector3(mapSpan + 0.24f, 0.14f, mapSpan + 0.24f)),
+      _slabRimColor);
+
+    // Mid ocean slab skirt
+    AddBatchInstance(
+      unitBox,
+      BatchMaterialKind.OpaqueSatin,
+      castShadow: false,
+      ComposeTransform(new Vector3(center, -0.34f, center), Vector3.Zero, new Vector3(mapSpan + 0.20f, 0.44f, mapSpan + 0.20f)),
+      _slabOceanColor);
+
+    // Deep floating-island underside block
+    AddBatchInstance(
+      unitBox,
+      BatchMaterialKind.OpaqueMatte,
+      castShadow: false,
+      ComposeTransform(new Vector3(center, -0.82f, center), Vector3.Zero, new Vector3(mapSpan - 0.16f, 0.58f, mapSpan - 0.16f)),
+      _slabDeepColor);
+  }
+
+  private static bool IsOceanTemple(Tile tile) =>
+    (OceanTileBuilding)tile.Building == OceanTileBuilding.Temple;
+
+  private static bool IsForestSanctuary(Tile tile) =>
+    tile.GetTileBuilding<ForestTileBuilding>() == ForestTileBuilding.Sanctuary;
+
+  private static bool TileHasUniqueProp(Tile tile) {
+    if (tile.Ruin && tile.Kind != TileKind.Village) return true;
+    return tile.Kind switch {
+      TileKind.Water =>
+        tile.GetTileBuilding<WaterTileBuilding>() is WaterTileBuilding.Port or WaterTileBuilding.Temple ||
+        (tile.GetTileBuilding<WaterTileBuilding>() == WaterTileBuilding.None &&
+         tile.GetTileModifier<WaterTileModifier>() == WaterTileModifier.Fish),
+      TileKind.Ocean =>
+        IsOceanTemple(tile) ||
+        tile.GetTileModifier<OceanTileModifier>() == OceanTileModifier.Fish,
+      TileKind.Field =>
+        tile.GetTileBuilding<FieldTileBuilding>() != FieldTileBuilding.None ||
+        tile.GetTileModifier<FieldTileModifier>() is FieldTileModifier.Fruit or FieldTileModifier.Crop,
+      TileKind.Forest =>
+        tile.GetTileBuilding<ForestTileBuilding>() != ForestTileBuilding.None ||
+        IsForestSanctuary(tile) ||
+        tile.GetTileModifier<ForestTileModifier>() == ForestTileModifier.Animal,
+      TileKind.Mountain =>
+        tile.GetTileBuilding<MountainTileBuilding>() != MountainTileBuilding.None ||
+        tile.GetTileModifier<MountainTileModifier>() == MountainTileModifier.Ore,
+      TileKind.Village => true,
+      _ => false,
+    };
+  }
+
+  private void BuildTilePropNode(ClientGameState state, uint index, Vector2I pos) {
     var tile = state.Grid[index];
     var hasTroop = state.Troops[pos].IsValid();
     if (hasTroop) {
@@ -689,48 +1012,38 @@ public partial class BoardRenderer : Node3D {
       _tilesBuiltWithTroop.Remove(index);
     }
 
+    if (!TileHasUniqueProp(tile)) return;
+
     var node = new Node3D {
       Name = $"T_{pos.X}_{pos.Y}",
       Position = new Vector3(pos.X * TILE_SIZE, 0f, pos.Y * TILE_SIZE),
     };
 
     var hash = HashTile(pos.X, pos.Y);
-    var checker = ((pos.X + pos.Y) & 1) == 0 ? 0.034f : -0.032f;
 
     switch (tile.Kind) {
       case TileKind.Water:
-        AddWaterBase(node, WATER_TOP_Y, 0.992f, AdjustBrightness(_waterColor, checker * 0.7f), 0.18f, 0.06f);
-        AddWaterFoam(node, state, pos, WATER_TOP_Y);
-        if (tile.Roads) AddRoad(node, state, pos, WATER_TOP_Y, isBridge: true);
         AddWaterContent(node, state, pos, tile, hash, WATER_TOP_Y, hasTroop);
         break;
 
       case TileKind.Ocean:
-        AddWaterBase(node, OCEAN_TOP_Y, 0.996f, AdjustBrightness(_oceanColor, checker * 0.5f), 0.18f, 0.10f);
-        AddOceanWaveCrest(node, hash, OCEAN_TOP_Y);
         AddOceanContent(node, tile, hash, OCEAN_TOP_Y, hasTroop);
         break;
 
       case TileKind.Field:
-        AddLandBase(node, state, pos, tile.Biome, checker);
-        if (tile.Roads) AddRoad(node, state, pos, LAND_TOP_Y, isBridge: false);
         AddFieldContent(node, tile, hash, LAND_TOP_Y, hasTroop);
         break;
 
       case TileKind.Forest:
-        AddLandBase(node, state, pos, tile.Biome, checker);
-        if (tile.Roads) AddRoad(node, state, pos, LAND_TOP_Y, isBridge: false);
         AddForestContent(node, tile, hash, LAND_TOP_Y, hasTroop);
         break;
 
       case TileKind.Mountain:
-        AddLandBase(node, state, pos, tile.Biome, checker);
         AddMountainContent(node, tile, hash, LAND_TOP_Y, hasTroop);
         break;
 
       case TileKind.Village:
-        AddLandBase(node, state, pos, tile.Biome, checker);
-        AddVillageOrCity(node, state, tile, pos, LAND_TOP_Y);
+        AddVillageOrCity(node, index, tile, LAND_TOP_Y);
         break;
     }
 
@@ -742,31 +1055,45 @@ public partial class BoardRenderer : Node3D {
     _tileNodes[index] = node;
   }
 
-  private void AddLandBase(Node3D parent, ClientGameState state, Vector2I pos, TribeType biome, float checker) {
+  private void AppendLandBase(ClientGameState state, Vector2I pos, Vector3 tileOrigin, TribeType biome, float checker) {
     var topColor = AdjustBrightness(TechCatalog.BiomeGroundColor(biome), checker);
     var bevelColor = topColor.Darkened(0.22f).Lerp(_earthColor, 0.48f);
     var earthColor = topColor.Darkened(0.42f).Lerp(_darkEarthColor, 0.58f);
 
     // Lower earth cliff slab
-    var earthMesh = GetBoxMesh(0.985f, 0.36f, 0.985f);
-    var earthMat = GetMaterial(earthColor, roughness: 0.92f);
-    parent.AddChild(CreateMesh(earthMesh, earthMat, new Vector3(0f, -0.04f, 0f)));
+    AddBatchBox(
+      0.985f,
+      0.36f,
+      0.985f,
+      BatchMaterialKind.OpaqueMatte,
+      castShadow: false,
+      new Transform3D(Basis.Identity, tileOrigin + new Vector3(0f, -0.04f, 0f)),
+      earthColor);
 
     // Thin bevel soil band between cliff and turf cap
-    var bevelMesh = GetBoxMesh(0.982f, 0.035f, 0.982f);
-    var bevelMat = GetMaterial(bevelColor, roughness: 0.86f);
-    parent.AddChild(CreateMesh(bevelMesh, bevelMat, new Vector3(0f, 0.145f, 0f)));
+    AddBatchBox(
+      0.982f,
+      0.035f,
+      0.982f,
+      BatchMaterialKind.OpaqueMatte,
+      castShadow: false,
+      new Transform3D(Basis.Identity, tileOrigin + new Vector3(0f, 0.145f, 0f)),
+      bevelColor);
 
     // Crisp grass top cap
-    var capMesh = GetBoxMesh(0.985f, 0.09f, 0.985f);
-    var capMat = GetMaterial(topColor, roughness: 0.78f);
-    parent.AddChild(CreateMesh(capMesh, capMat, new Vector3(0f, LAND_TOP_Y - 0.045f, 0f)));
+    AddBatchBox(
+      0.985f,
+      0.09f,
+      0.985f,
+      BatchMaterialKind.OpaqueMatte,
+      castShadow: false,
+      new Transform3D(Basis.Identity, tileOrigin + new Vector3(0f, LAND_TOP_Y - 0.045f, 0f)),
+      topColor);
 
     // Warm sandy shoreline bevel where land meets water or ocean
-    var sandMat = GetMaterial(_sandColor, roughness: 0.86f);
-    var shoreH = 0.068f;
-    var horizShore = GetBoxMesh(0.985f, shoreH, 0.075f);
-    var vertShore = GetBoxMesh(0.075f, shoreH, 0.985f);
+    const float shoreH = 0.068f;
+    var horizShoreKey = EnsureBoxMesh(0.985f, shoreH, 0.075f);
+    var vertShoreKey = EnsureBoxMesh(0.075f, shoreH, 0.985f);
     foreach (var dir in _cardinalDirs) {
       var n = pos + dir;
       if (!state.IsInside(n)) continue;
@@ -774,24 +1101,38 @@ public partial class BoardRenderer : Node3D {
       if (nk != TileKind.Water && nk != TileKind.Ocean) continue;
 
       if (dir.X != 0) {
-        parent.AddChild(CreateMesh(vertShore, sandMat, new Vector3(dir.X * 0.478f, WATER_TOP_Y + 0.024f, 0f), castShadow: false));
+        AddBatchInstance(
+          vertShoreKey,
+          BatchMaterialKind.OpaqueMatte,
+          castShadow: false,
+          new Transform3D(Basis.Identity, tileOrigin + new Vector3(dir.X * 0.478f, WATER_TOP_Y + 0.024f, 0f)),
+          _sandColor);
       } else {
-        parent.AddChild(CreateMesh(horizShore, sandMat, new Vector3(0f, WATER_TOP_Y + 0.024f, dir.Y * 0.478f), castShadow: false));
+        AddBatchInstance(
+          horizShoreKey,
+          BatchMaterialKind.OpaqueMatte,
+          castShadow: false,
+          new Transform3D(Basis.Identity, tileOrigin + new Vector3(0f, WATER_TOP_Y + 0.024f, dir.Y * 0.478f)),
+          _sandColor);
       }
     }
   }
 
-  private void AddWaterBase(Node3D parent, float topY, float width, Color color, float roughness, float metallic) {
+  private void AppendWaterBase(Vector3 tileOrigin, float topY, float width, Color color) {
     var height = topY + 0.16f;
-    var mesh = GetBoxMesh(width, height, width);
-    var mat = GetMaterial(color, roughness: roughness, metallic: metallic);
-    parent.AddChild(CreateMesh(mesh, mat, new Vector3(0f, topY - (height * 0.5f), 0f), castShadow: false));
+    AddBatchBox(
+      width,
+      height,
+      width,
+      BatchMaterialKind.WaterSurface,
+      castShadow: false,
+      new Transform3D(Basis.Identity, tileOrigin + new Vector3(0f, topY - (height * 0.5f), 0f)),
+      color);
   }
 
-  private void AddWaterFoam(Node3D parent, ClientGameState state, Vector2I pos, float topY) {
-    var foamMat = GetMaterial(_foamColor, roughness: 0.35f, transparent: true, unshaded: true);
-    var horizFoam = GetBoxMesh(0.96f, 0.012f, 0.055f);
-    var vertFoam = GetBoxMesh(0.055f, 0.012f, 0.96f);
+  private void AppendWaterFoam(ClientGameState state, Vector2I pos, Vector3 tileOrigin, float topY) {
+    var horizFoamKey = EnsureBoxMesh(0.96f, 0.012f, 0.055f);
+    var vertFoamKey = EnsureBoxMesh(0.055f, 0.012f, 0.96f);
 
     foreach (var dir in _cardinalDirs) {
       var n = pos + dir;
@@ -799,21 +1140,38 @@ public partial class BoardRenderer : Node3D {
       if (!TroopMovement.IsGround(state.Grid[n])) continue;
 
       if (dir.X != 0) {
-        parent.AddChild(CreateMesh(vertFoam, foamMat, new Vector3(dir.X * 0.455f, topY + 0.006f, 0f), castShadow: false));
+        AddBatchInstance(
+          vertFoamKey,
+          BatchMaterialKind.TransparentUnshaded,
+          castShadow: false,
+          new Transform3D(Basis.Identity, tileOrigin + new Vector3(dir.X * 0.455f, topY + 0.006f, 0f)),
+          _foamColor);
       } else {
-        parent.AddChild(CreateMesh(horizFoam, foamMat, new Vector3(0f, topY + 0.006f, dir.Y * 0.455f), castShadow: false));
+        AddBatchInstance(
+          horizFoamKey,
+          BatchMaterialKind.TransparentUnshaded,
+          castShadow: false,
+          new Transform3D(Basis.Identity, tileOrigin + new Vector3(0f, topY + 0.006f, dir.Y * 0.455f)),
+          _foamColor);
       }
     }
   }
 
-  private void AddOceanWaveCrest(Node3D parent, uint hash, float topY) {
+  private void AppendOceanWaveCrest(Vector3 tileOrigin, uint hash, float topY) {
     if ((hash % 3) != 0) return;
-    var crestMat = GetMaterial(new Color(0.32f, 0.56f, 0.96f, 0.55f), roughness: 0.25f, transparent: true, unshaded: true);
     var ox = (((hash >> 2) & 7) - 3.5f) * 0.08f;
     var oz = (((hash >> 6) & 7) - 3.5f) * 0.08f;
-    var crest = CreateMesh(GetBoxMesh(0.24f, 0.008f, 0.04f), crestMat, new Vector3(ox, topY + 0.004f, oz), castShadow: false);
-    crest.RotationDegrees = new Vector3(0f, 45f, 0f);
-    parent.AddChild(crest);
+    AddBatchBox(
+      0.24f,
+      0.008f,
+      0.04f,
+      BatchMaterialKind.TransparentUnshaded,
+      castShadow: false,
+      ComposeTransform(
+        tileOrigin + new Vector3(ox, topY + 0.004f, oz),
+        new Vector3(0f, Mathf.DegToRad(45f), 0f),
+        Vector3.One),
+      _oceanWaveCrestColor);
   }
 
   private void AddFieldContent(Node3D parent, Tile tile, uint hash, float topY, bool hasTroop) {
@@ -830,19 +1188,13 @@ public partial class BoardRenderer : Node3D {
       case FieldTileModifier.Crop:
         AddCropPatch(parent, topY, hash, hasTroop);
         break;
-      default:
-        if (!hasTroop && !tile.Roads) {
-          AddAmbientTufts(parent, tile.Biome, topY, hash);
-        }
-        break;
     }
   }
 
-  private void AddForestContent(Node3D parent, Tile tile, uint hash, float topY, bool hasTroop) {
-    var isSanctuary = tile.Building == 3;
+  private void AppendForestTrees(Tile tile, Vector3 tileOrigin, uint hash, float topY, bool hasTroop) {
+    var isSanctuary = IsForestSanctuary(tile);
     var building = tile.GetTileBuilding<ForestTileBuilding>();
     var hasBuilding = building != ForestTileBuilding.None || isSanctuary;
-    var hasAnimal = !hasBuilding && tile.GetTileModifier<ForestTileModifier>() == ForestTileModifier.Animal;
 
     var baseForest = TechCatalog.BiomeForestColor(tile.Biome);
     var darkForest = baseForest.Darkened(0.12f);
@@ -850,39 +1202,93 @@ public partial class BoardRenderer : Node3D {
     var snowyTips = tile.Biome == TribeType.Bardur;
 
     // Strict perimeter/corner ring leaving center clearing and occupied zones completely clear
-    var slots = hasBuilding
-      ? new[] {
-        new Vector3(0.32f, 0f, -0.32f),
-        new Vector3(-0.34f, 0f, 0.26f),
-      }
-      : new[] {
-        new Vector3(-0.32f, 0f, -0.30f),
-        new Vector3(0.30f, 0f, -0.28f),
-        new Vector3(-0.32f, 0f, 0.28f),
-      };
-
+    var slots = hasBuilding ? _forestSlotsWithBuilding : _forestSlotsOpen;
     var troopScaleFactor = hasTroop ? 0.74f : 1.0f;
+
+    var canopyTrunkKey = EnsureFrustumMesh(5, 0.036f, 0.052f, 0.22f);
+    var canopyMainKey = EnsureFacetedSphereMesh(0.155f, 6, 4);
+    var canopyLightKey = EnsureFacetedSphereMesh(0.105f, 6, 3);
+    var canopyDarkKey = EnsureFacetedSphereMesh(0.095f, 6, 3);
+    var canopyMainLocal = new Transform3D(Basis.Identity.ScaledLocal(new Vector3(1.12f, 0.90f, 1.08f)), new Vector3(0f, 0.30f, 0f));
+
+    var pineTrunkKey = EnsureFrustumMesh(5, 0.032f, 0.048f, 0.16f);
+    var pineBotKey = EnsurePyramidMesh(6, 0.18f, 0.23f);
+    var pineMidKey = EnsurePyramidMesh(6, 0.145f, 0.20f);
+    var pineTopKey = EnsurePyramidMesh(6, 0.105f, 0.17f);
+
     for (var i = 0; i < slots.Length; i++) {
       var slot = slots[i];
       var jitterX = (((hash >> (i * 3)) & 7) - 3.5f) * 0.006f;
       var jitterZ = (((hash >> (i * 3 + 5)) & 7) - 3.5f) * 0.006f;
       var scale = (0.76f + (((hash >> (i * 2 + 1)) & 3) * 0.08f)) * troopScaleFactor;
-      var rotY = ((hash >> (i * 4)) & 15) * 24f;
-      var tilt = (((hash >> (i * 2 + 7)) & 3) - 1.5f) * 1.8f;
+      var rotYRad = Mathf.DegToRad(((hash >> (i * 4)) & 15) * 24f);
+      var tiltRad = Mathf.DegToRad((((hash >> (i * 2 + 7)) & 3) - 1.5f) * 1.8f);
       var useCanopy = tile.Biome == TribeType.Kickoo || (tile.Biome == TribeType.Elyrion && (i & 1) == 0);
 
-      AddStylizedTree(
-        parent,
-        new Vector3(slot.X + jitterX, topY, slot.Z + jitterZ),
-        scale,
-        rotY,
-        tilt,
-        darkForest,
-        baseForest,
-        lightForest,
-        snowyTips,
-        useCanopy);
+      var treeTransform = ComposeTransform(
+        tileOrigin + new Vector3(slot.X + jitterX, topY, slot.Z + jitterZ),
+        new Vector3(tiltRad, rotYRad, tiltRad * 0.5f),
+        Vector3.One * scale);
+
+      if (useCanopy) {
+        AddBatchInstance(
+          canopyTrunkKey,
+          BatchMaterialKind.OpaqueMatte,
+          castShadow: true,
+          treeTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.11f, 0f)),
+          _woodColor);
+        AddBatchInstance(
+          canopyMainKey,
+          BatchMaterialKind.OpaqueMatte,
+          castShadow: true,
+          treeTransform * canopyMainLocal,
+          baseForest);
+        AddBatchInstance(
+          canopyLightKey,
+          BatchMaterialKind.OpaqueMatte,
+          castShadow: true,
+          treeTransform * new Transform3D(Basis.Identity, new Vector3(0.08f, 0.35f, 0.05f)),
+          lightForest);
+        AddBatchInstance(
+          canopyDarkKey,
+          BatchMaterialKind.OpaqueMatte,
+          castShadow: true,
+          treeTransform * new Transform3D(Basis.Identity, new Vector3(-0.08f, 0.27f, -0.04f)),
+          darkForest);
+      } else {
+        AddBatchInstance(
+          pineTrunkKey,
+          BatchMaterialKind.OpaqueMatte,
+          castShadow: true,
+          treeTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.08f, 0f)),
+          _woodColor);
+        AddBatchInstance(
+          pineBotKey,
+          BatchMaterialKind.OpaqueMatte,
+          castShadow: true,
+          treeTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.22f, 0f)),
+          darkForest);
+        AddBatchInstance(
+          pineMidKey,
+          BatchMaterialKind.OpaqueMatte,
+          castShadow: true,
+          treeTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.33f, 0f)),
+          baseForest);
+        AddBatchInstance(
+          pineTopKey,
+          BatchMaterialKind.OpaqueMatte,
+          castShadow: true,
+          treeTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.43f, 0f)),
+          snowyTips ? _snowColor : lightForest);
+      }
     }
+  }
+
+  private void AddForestContent(Node3D parent, Tile tile, uint hash, float topY, bool hasTroop) {
+    var isSanctuary = IsForestSanctuary(tile);
+    var building = tile.GetTileBuilding<ForestTileBuilding>();
+    var hasBuilding = building != ForestTileBuilding.None || isSanctuary;
+    var hasAnimal = !hasBuilding && tile.GetTileModifier<ForestTileModifier>() == ForestTileModifier.Animal;
 
     if (hasBuilding) {
       var buildingHolder = CreatePropHolder(parent, topY, hasTroop, -0.16f, -0.16f, 0.75f);
@@ -898,64 +1304,87 @@ public partial class BoardRenderer : Node3D {
     }
   }
 
+  private void AppendMountainPeak(Vector3 tileOrigin, uint hash, float topY, bool hasTroop) {
+    var rotYRad = Mathf.DegToRad((hash % 6) * 60f);
+
+    if (hasTroop) {
+      // Shift bold single peak back-left so climbing unit sits cleanly on flat front rocky ledge
+      var backPeakTransform = ComposeTransform(
+        tileOrigin + new Vector3(-0.15f, topY, -0.20f),
+        new Vector3(0f, rotYRad, 0f),
+        Vector3.One);
+      const float backRadius = 0.22f;
+      const float backHeight = 0.54f;
+
+      AddBatchInstance(
+        EnsureFrustumMesh(6, 0.22f, 0.28f, 0.08f),
+        BatchMaterialKind.OpaqueMatte,
+        castShadow: true,
+        backPeakTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.04f, 0f)),
+        _darkStoneColor);
+      AddBatchInstance(
+        EnsurePyramidMesh(6, backRadius, backHeight),
+        BatchMaterialKind.OpaqueMatte,
+        castShadow: true,
+        backPeakTransform * new Transform3D(Basis.Identity, new Vector3(0f, backHeight * 0.5f, 0f)),
+        _stoneColor);
+
+      const float capHeight = backHeight * 0.42f;
+      const float capRadius = (backRadius * 0.42f) + 0.006f;
+      AddBatchInstance(
+        EnsurePyramidMesh(6, capRadius, capHeight),
+        BatchMaterialKind.OpaqueMatte,
+        castShadow: true,
+        backPeakTransform * new Transform3D(Basis.Identity, new Vector3(0f, backHeight - (capHeight * 0.5f) + 0.004f, 0f)),
+        _snowColor);
+
+      // Flat-topped rocky front ledge whose top sits exactly at Y = topY + 0.34f
+      AddBatchInstance(
+        EnsureFrustumMesh(6, 0.24f, 0.36f, MOUNTAIN_LEDGE_HEIGHT),
+        BatchMaterialKind.OpaqueMatte,
+        castShadow: true,
+        ComposeTransform(
+          tileOrigin + new Vector3(0f, topY + (MOUNTAIN_LEDGE_HEIGHT * 0.5f), 0.10f),
+          new Vector3(0f, Mathf.DegToRad(30f), 0f),
+          Vector3.One),
+        _slateColor);
+    } else {
+      // One bold iconic Polytopia mountain peak
+      var mainPeakTransform = ComposeTransform(
+        tileOrigin + new Vector3(0f, topY, -0.02f),
+        new Vector3(0f, rotYRad, 0f),
+        Vector3.One);
+      const float peakRadius = 0.36f;
+      const float peakHeight = 0.60f;
+
+      AddBatchInstance(
+        EnsureFrustumMesh(6, 0.34f, 0.43f, 0.10f),
+        BatchMaterialKind.OpaqueMatte,
+        castShadow: true,
+        mainPeakTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.05f, 0f)),
+        _darkStoneColor);
+      AddBatchInstance(
+        EnsurePyramidMesh(6, peakRadius, peakHeight),
+        BatchMaterialKind.OpaqueMatte,
+        castShadow: true,
+        mainPeakTransform * new Transform3D(Basis.Identity, new Vector3(0f, peakHeight * 0.5f, 0f)),
+        _stoneColor);
+
+      const float capHeight = peakHeight * 0.42f;
+      const float capRadius = (peakRadius * 0.42f) + 0.006f;
+      AddBatchInstance(
+        EnsurePyramidMesh(6, capRadius, capHeight),
+        BatchMaterialKind.OpaqueMatte,
+        castShadow: true,
+        mainPeakTransform * new Transform3D(Basis.Identity, new Vector3(0f, peakHeight - (capHeight * 0.5f) + 0.004f, 0f)),
+        _snowColor);
+    }
+  }
+
   private void AddMountainContent(Node3D parent, Tile tile, uint hash, float topY, bool hasTroop) {
     var building = tile.GetTileBuilding<MountainTileBuilding>();
     var hasOre = building == MountainTileBuilding.None &&
       tile.GetTileModifier<MountainTileModifier>() == MountainTileModifier.Ore;
-
-    var peakMat = GetMaterial(_stoneColor, roughness: 0.82f);
-    var baseMat = GetMaterial(_darkStoneColor, roughness: 0.90f);
-    var ledgeMat = GetMaterial(_slateColor, roughness: 0.88f);
-    var snowMat = GetMaterial(_snowColor, roughness: 0.58f);
-
-    var peakGroup = new Node3D { Position = new Vector3(0f, topY, 0f) };
-    var rotY = (hash % 6) * 60f;
-
-    if (hasTroop) {
-      // Shift bold single peak back-left so climbing unit sits cleanly on flat front rocky ledge
-      var backPeak = new Node3D {
-        Position = new Vector3(-0.15f, 0f, -0.20f),
-        RotationDegrees = new Vector3(0f, rotY, 0f),
-      };
-      const float backRadius = 0.22f;
-      const float backHeight = 0.54f;
-      backPeak.AddChild(CreateMesh(GetFrustumMesh(6, 0.22f, 0.28f, 0.08f), baseMat, new Vector3(0f, 0.04f, 0f)));
-      backPeak.AddChild(CreateMesh(GetPyramidMesh(6, backRadius, backHeight), peakMat, new Vector3(0f, backHeight * 0.5f, 0f)));
-
-      var capHeight = backHeight * 0.42f;
-      var capRadius = (backRadius * 0.42f) + 0.006f;
-      backPeak.AddChild(CreateMesh(
-        GetPyramidMesh(6, capRadius, capHeight),
-        snowMat,
-        new Vector3(0f, backHeight - (capHeight * 0.5f) + 0.004f, 0f)));
-      peakGroup.AddChild(backPeak);
-
-      // Flat-topped rocky front ledge whose top sits exactly at Y = topY + 0.34f
-      var ledge = GetFrustumMesh(6, 0.24f, 0.36f, MOUNTAIN_LEDGE_HEIGHT);
-      var ledgeMesh = CreateMesh(ledge, ledgeMat, new Vector3(0f, MOUNTAIN_LEDGE_HEIGHT * 0.5f, 0.10f));
-      ledgeMesh.RotationDegrees = new Vector3(0f, 30f, 0f);
-      peakGroup.AddChild(ledgeMesh);
-    } else {
-      // One bold iconic Polytopia mountain peak
-      var mainPeakNode = new Node3D {
-        Position = new Vector3(0f, 0f, -0.02f),
-        RotationDegrees = new Vector3(0f, rotY, 0f),
-      };
-      const float peakRadius = 0.36f;
-      const float peakHeight = 0.60f;
-      mainPeakNode.AddChild(CreateMesh(GetFrustumMesh(6, 0.34f, 0.43f, 0.10f), baseMat, new Vector3(0f, 0.05f, 0f)));
-      mainPeakNode.AddChild(CreateMesh(GetPyramidMesh(6, peakRadius, peakHeight), peakMat, new Vector3(0f, peakHeight * 0.5f, 0f)));
-
-      var capHeight = peakHeight * 0.42f;
-      var capRadius = (peakRadius * 0.42f) + 0.006f;
-      mainPeakNode.AddChild(CreateMesh(
-        GetPyramidMesh(6, capRadius, capHeight),
-        snowMat,
-        new Vector3(0f, peakHeight - (capHeight * 0.5f) + 0.004f, 0f)));
-      peakGroup.AddChild(mainPeakNode);
-    }
-
-    parent.AddChild(peakGroup);
 
     if (hasOre) {
       AddOreCrystals(parent, topY, hasTroop);
@@ -986,7 +1415,7 @@ public partial class BoardRenderer : Node3D {
   }
 
   private void AddOceanContent(Node3D parent, Tile tile, uint hash, float topY, bool hasTroop) {
-    if (tile.GetTileBuilding<OceanTileBuilding>() == OceanTileBuilding.Temple) {
+    if (IsOceanTemple(tile)) {
       var holder = CreatePropHolder(parent, topY, hasTroop, -0.18f, -0.18f, 0.68f);
       AddTemple(holder, 0f, new Color(0.84f, 0.93f, 1.0f));
       return;
@@ -996,7 +1425,7 @@ public partial class BoardRenderer : Node3D {
     }
   }
 
-  private void AddVillageOrCity(Node3D parent, ClientGameState state, Tile tile, Vector2I pos, float topY) {
+  private void AddVillageOrCity(Node3D parent, uint index, Tile tile, float topY) {
     var surfaceY = topY + PLAZA_SURFACE_OFFSET;
 
     // Base courtyard plaza with subtle rim (top sits exactly at topY + 0.022f)
@@ -1007,11 +1436,6 @@ public partial class BoardRenderer : Node3D {
 
     var city = tile.City != 0 ? tile.GetCustomData<CityData>() : (CityData?)null;
 
-    // Draw road stubs plugging directly into cities from all 8 adjacent road/city/port tiles
-    if (TroopMovement.IsRoad(tile)) {
-      AddCityRoadStubs(parent, state, pos, topY);
-    }
-
     if (city is not { } c || c.Level == 0) {
       // Neutral cozy huts strictly in back/sides leaving front courtyard wide open for capturing units
       var thatchColor = new Color(0.74f, 0.44f, 0.25f);
@@ -1021,9 +1445,10 @@ public partial class BoardRenderer : Node3D {
       AddHouse(parent, new Vector3(0.28f, surfaceY, -0.06f), 0.13f, 0.10f, _creamColor, thatchColor, 6f, hasDoor: false);
       AddCampfire(parent, new Vector3(-0.24f, surfaceY, -0.02f));
 
-      var villageLabel = CreateCityBadge("Village", new Color(1.0f, 0.96f, 0.84f));
+      var villageLabel = AcquireCityBadge("Village", new Color(1.0f, 0.96f, 0.84f));
       villageLabel.Position = new Vector3(0.04f, topY + 0.15f, 0.50f);
       parent.AddChild(villageLabel);
+      _cityLabels[index] = villageLabel;
       return;
     }
 
@@ -1083,9 +1508,10 @@ public partial class BoardRenderer : Node3D {
     var labelText = c.Connected
       ? $"Lv.{c.Level} ★{c.Stars} ({c.Population}/{c.MaxPopulation}) ✦"
       : $"Lv.{c.Level} ★{c.Stars} ({c.Population}/{c.MaxPopulation})";
-    var cityLabel = CreateCityBadge(labelText, labelColor);
+    var cityLabel = AcquireCityBadge(labelText, labelColor);
     cityLabel.Position = new Vector3(0.04f, topY + 0.15f, 0.50f);
     parent.AddChild(cityLabel);
+    _cityLabels[index] = cityLabel;
   }
 
   private void AddCampfire(Node3D parent, Vector3 pos) {
@@ -1183,19 +1609,25 @@ public partial class BoardRenderer : Node3D {
     }
   }
 
-  private void AddRoad(Node3D parent, ClientGameState state, Vector2I pos, float topY, bool isBridge) {
+  private void AppendRoad(ClientGameState state, Vector2I pos, Vector3 tileOrigin, float topY, bool isBridge) {
     var surfaceColor = isBridge ? _plankColor : _roadColor;
     var curbColor = isBridge ? _darkWoodColor : _roadCurbColor;
-    var roadMat = GetMaterial(surfaceColor, roughness: 0.82f);
-    var curbMat = GetMaterial(curbColor, roughness: 0.90f);
     var y = topY + (isBridge ? 0.018f : 0.006f);
     var yCurb = topY + (isBridge ? 0.015f : 0.004f);
 
     // Thin flush cobbled hub disc with darker stone curb (zero z-fighting)
-    var hubCurb = GetFacetedCylinderMesh(12, 0.168f, 0.168f, 0.004f);
-    var hubDisc = GetFacetedCylinderMesh(12, 0.142f, 0.142f, 0.006f);
-    parent.AddChild(CreateMesh(hubCurb, curbMat, new Vector3(0f, yCurb, 0f), castShadow: false));
-    parent.AddChild(CreateMesh(hubDisc, roadMat, new Vector3(0f, y, 0f), castShadow: false));
+    AddBatchInstance(
+      EnsureFrustumMesh(12, 0.168f, 0.168f, 0.004f),
+      BatchMaterialKind.OpaqueMatte,
+      castShadow: false,
+      new Transform3D(Basis.Identity, tileOrigin + new Vector3(0f, yCurb, 0f)),
+      curbColor);
+    AddBatchInstance(
+      EnsureFrustumMesh(12, 0.142f, 0.142f, 0.006f),
+      BatchMaterialKind.OpaqueMatte,
+      castShadow: false,
+      new Transform3D(Basis.Identity, tileOrigin + new Vector3(0f, y, 0f)),
+      surfaceColor);
 
     var connected = false;
     foreach (var dir in _allDirs) {
@@ -1204,23 +1636,49 @@ public partial class BoardRenderer : Node3D {
       if (!IsRoadEndpoint(state.Grid[n])) continue;
 
       connected = true;
-      AddRoadArm(parent, dir, y, yCurb, roadMat, curbMat);
+      AppendRoadArm(tileOrigin, dir, y, yCurb, surfaceColor, curbColor);
     }
 
     if (!connected) {
-      parent.AddChild(CreateMesh(GetBoxMesh(0.46f, 0.006f, 0.14f), roadMat, new Vector3(0f, y, 0f), castShadow: false));
-      parent.AddChild(CreateMesh(GetBoxMesh(0.14f, 0.006f, 0.46f), roadMat, new Vector3(0f, y, 0f), castShadow: false));
+      AddBatchBox(
+        0.46f,
+        0.006f,
+        0.14f,
+        BatchMaterialKind.OpaqueMatte,
+        castShadow: false,
+        new Transform3D(Basis.Identity, tileOrigin + new Vector3(0f, y, 0f)),
+        surfaceColor);
+      AddBatchBox(
+        0.14f,
+        0.006f,
+        0.46f,
+        BatchMaterialKind.OpaqueMatte,
+        castShadow: false,
+        new Transform3D(Basis.Identity, tileOrigin + new Vector3(0f, y, 0f)),
+        surfaceColor);
     }
 
     // Subtle cobble accent stones slightly raised above road surface
-    var stoneMat = GetMaterial(surfaceColor.Lightened(0.08f), roughness: 0.78f);
-    parent.AddChild(CreateMesh(GetBoxMesh(0.052f, 0.004f, 0.042f), stoneMat, new Vector3(-0.04f, y + 0.004f, -0.03f), castShadow: false));
-    parent.AddChild(CreateMesh(GetBoxMesh(0.042f, 0.004f, 0.048f), stoneMat, new Vector3(0.045f, y + 0.004f, 0.035f), castShadow: false));
+    var stoneColor = surfaceColor.Lightened(0.08f);
+    AddBatchBox(
+      0.052f,
+      0.004f,
+      0.042f,
+      BatchMaterialKind.OpaqueMatte,
+      castShadow: false,
+      new Transform3D(Basis.Identity, tileOrigin + new Vector3(-0.04f, y + 0.004f, -0.03f)),
+      stoneColor);
+    AddBatchBox(
+      0.042f,
+      0.004f,
+      0.048f,
+      BatchMaterialKind.OpaqueMatte,
+      castShadow: false,
+      new Transform3D(Basis.Identity, tileOrigin + new Vector3(0.045f, y + 0.004f, 0.035f)),
+      stoneColor);
   }
 
-  private void AddCityRoadStubs(Node3D parent, ClientGameState state, Vector2I pos, float topY) {
-    var roadMat = GetMaterial(_roadColor, roughness: 0.82f);
-    var curbMat = GetMaterial(_roadCurbColor, roughness: 0.90f);
+  private void AppendCityRoadStubs(ClientGameState state, Vector2I pos, Vector3 tileOrigin, float topY) {
     var y = topY + 0.006f;
     var yCurb = topY + 0.004f;
 
@@ -1229,40 +1687,78 @@ public partial class BoardRenderer : Node3D {
       if (!state.IsInside(n)) continue;
       if (!IsRoadEndpoint(state.Grid[n])) continue;
 
-      AddRoadArm(parent, dir, y, yCurb, roadMat, curbMat);
+      AppendRoadArm(tileOrigin, dir, y, yCurb, _roadColor, _roadCurbColor);
     }
   }
 
-  private void AddRoadArm(
-    Node3D parent,
+  private void AppendRoadArm(
+    Vector3 tileOrigin,
     Vector2I dir,
     float y,
     float yCurb,
-    StandardMaterial3D roadMat,
-    StandardMaterial3D curbMat) {
+    Color surfaceColor,
+    Color curbColor) {
     var isDiagonal = dir.X != 0 && dir.Y != 0;
     if (isDiagonal) {
       // Corner-to-corner diagonal road rotated 45 degrees (reaches past 0.5,0.5 so zero gaps)
       var angle = -Mathf.Atan2(dir.Y, dir.X);
       var midX = dir.X * 0.25f;
       var midZ = dir.Y * 0.25f;
+      var rot = new Vector3(0f, angle, 0f);
 
-      var curb = CreateMesh(GetBoxMesh(0.75f, 0.004f, 0.192f), curbMat, new Vector3(midX, yCurb, midZ), castShadow: false);
-      curb.Rotation = new Vector3(0f, angle, 0f);
-      parent.AddChild(curb);
-
-      var arm = CreateMesh(GetBoxMesh(0.73f, 0.006f, 0.148f), roadMat, new Vector3(midX, y, midZ), castShadow: false);
-      arm.Rotation = new Vector3(0f, angle, 0f);
-      parent.AddChild(arm);
+      AddBatchBox(
+        0.75f,
+        0.004f,
+        0.192f,
+        BatchMaterialKind.OpaqueMatte,
+        castShadow: false,
+        ComposeTransform(tileOrigin + new Vector3(midX, yCurb, midZ), rot, Vector3.One),
+        curbColor);
+      AddBatchBox(
+        0.73f,
+        0.006f,
+        0.148f,
+        BatchMaterialKind.OpaqueMatte,
+        castShadow: false,
+        ComposeTransform(tileOrigin + new Vector3(midX, y, midZ), rot, Vector3.One),
+        surfaceColor);
       return;
     }
 
     if (dir.X != 0) {
-      parent.AddChild(CreateMesh(GetBoxMesh(0.54f, 0.004f, 0.200f), curbMat, new Vector3(dir.X * 0.26f, yCurb, 0f), castShadow: false));
-      parent.AddChild(CreateMesh(GetBoxMesh(0.52f, 0.006f, 0.156f), roadMat, new Vector3(dir.X * 0.26f, y, 0f), castShadow: false));
+      AddBatchBox(
+        0.54f,
+        0.004f,
+        0.200f,
+        BatchMaterialKind.OpaqueMatte,
+        castShadow: false,
+        new Transform3D(Basis.Identity, tileOrigin + new Vector3(dir.X * 0.26f, yCurb, 0f)),
+        curbColor);
+      AddBatchBox(
+        0.52f,
+        0.006f,
+        0.156f,
+        BatchMaterialKind.OpaqueMatte,
+        castShadow: false,
+        new Transform3D(Basis.Identity, tileOrigin + new Vector3(dir.X * 0.26f, y, 0f)),
+        surfaceColor);
     } else {
-      parent.AddChild(CreateMesh(GetBoxMesh(0.200f, 0.004f, 0.54f), curbMat, new Vector3(0f, yCurb, dir.Y * 0.26f), castShadow: false));
-      parent.AddChild(CreateMesh(GetBoxMesh(0.156f, 0.006f, 0.52f), roadMat, new Vector3(0f, y, dir.Y * 0.26f), castShadow: false));
+      AddBatchBox(
+        0.200f,
+        0.004f,
+        0.54f,
+        BatchMaterialKind.OpaqueMatte,
+        castShadow: false,
+        new Transform3D(Basis.Identity, tileOrigin + new Vector3(0f, yCurb, dir.Y * 0.26f)),
+        curbColor);
+      AddBatchBox(
+        0.156f,
+        0.006f,
+        0.52f,
+        BatchMaterialKind.OpaqueMatte,
+        castShadow: false,
+        new Transform3D(Basis.Identity, tileOrigin + new Vector3(0f, y, dir.Y * 0.26f)),
+        surfaceColor);
     }
   }
 
@@ -1312,43 +1808,24 @@ public partial class BoardRenderer : Node3D {
     }
   }
 
-  private void AddStylizedTree(
-    Node3D parent,
-    Vector3 basePos,
-    float scale,
-    float rotY,
-    float tiltDeg,
-    Color darkColor,
-    Color midColor,
-    Color lightColor,
-    bool snowyTips,
-    bool useCanopy) {
-    var tree = new Node3D {
-      Position = basePos,
-      Scale = Vector3.One * scale,
-      RotationDegrees = new Vector3(tiltDeg, rotY, tiltDeg * 0.5f),
-    };
-
-    var trunkMat = GetMaterial(_woodColor, roughness: 0.90f);
-    var darkMat = GetMaterial(darkColor, roughness: 0.78f);
-    var midMat = GetMaterial(midColor, roughness: 0.75f);
-    var lightMat = GetMaterial(lightColor, roughness: 0.72f);
-
-    if (useCanopy) {
-      tree.AddChild(CreateMesh(GetFacetedCylinderMesh(5, 0.036f, 0.052f, 0.22f), trunkMat, new Vector3(0f, 0.11f, 0f)));
-      var main = CreateMesh(GetFacetedSphereMesh(0.155f, 6, 4), midMat, new Vector3(0f, 0.30f, 0f));
-      main.Scale = new Vector3(1.12f, 0.90f, 1.08f);
-      tree.AddChild(main);
-      tree.AddChild(CreateMesh(GetFacetedSphereMesh(0.105f, 6, 3), lightMat, new Vector3(0.08f, 0.35f, 0.05f)));
-      tree.AddChild(CreateMesh(GetFacetedSphereMesh(0.095f, 6, 3), darkMat, new Vector3(-0.08f, 0.27f, -0.04f)));
-    } else {
-      tree.AddChild(CreateMesh(GetFacetedCylinderMesh(5, 0.032f, 0.048f, 0.16f), trunkMat, new Vector3(0f, 0.08f, 0f)));
-      tree.AddChild(CreateMesh(GetPyramidMesh(6, 0.18f, 0.23f), darkMat, new Vector3(0f, 0.22f, 0f)));
-      tree.AddChild(CreateMesh(GetPyramidMesh(6, 0.145f, 0.20f), midMat, new Vector3(0f, 0.33f, 0f)));
-      tree.AddChild(CreateMesh(GetPyramidMesh(6, 0.105f, 0.17f), snowyTips ? GetMaterial(_snowColor, roughness: 0.65f) : lightMat, new Vector3(0f, 0.43f, 0f)));
-    }
-
-    parent.AddChild(tree);
+  private void AppendAmbientTufts(Vector3 tileOrigin, TribeType biome, float topY, uint hash) {
+    if ((hash % 3) != 0) return;
+    var tuftColor = TechCatalog.BiomeGroundColor(biome).Darkened(0.16f);
+    var ox = (((hash >> 3) & 7) - 3.5f) * 0.065f;
+    var oz = (((hash >> 7) & 7) - 3.5f) * 0.065f;
+    var tuftKey = EnsurePyramidMesh(4, 0.042f, 0.085f);
+    AddBatchInstance(
+      tuftKey,
+      BatchMaterialKind.OpaqueMatte,
+      castShadow: false,
+      new Transform3D(Basis.Identity, tileOrigin + new Vector3(ox, topY + 0.04f, oz)),
+      tuftColor);
+    AddBatchInstance(
+      tuftKey,
+      BatchMaterialKind.OpaqueMatte,
+      castShadow: false,
+      new Transform3D(Basis.Identity, tileOrigin + new Vector3(ox + 0.06f, topY + 0.032f, oz + 0.04f)),
+      tuftColor);
   }
 
   private void AddFruitBush(Node3D parent, float topY, uint hash, bool hasTroop) {
@@ -1386,28 +1863,17 @@ public partial class BoardRenderer : Node3D {
 
     var rowMesh = GetBoxMesh(0.46f, 0.075f, 0.072f);
     for (var i = -1; i <= 1; i++) {
-      var row = CreateMesh(rowMesh, stalkMat, new Vector3(0f, 0.055f, i * 0.15f));
+      var row = CreateMesh(rowMesh, stalkMat, new Vector3(0f, 0.055f, i * 0.15f), castShadow: false);
       group.AddChild(row);
     }
 
     var tuftMesh = GetPyramidMesh(4, 0.042f, 0.14f);
     foreach (var tx in new[] { -0.16f, 0f, 0.16f }) {
-      var tuft = CreateMesh(tuftMesh, stalkMat, new Vector3(tx, 0.11f, -0.15f));
+      var tuft = CreateMesh(tuftMesh, stalkMat, new Vector3(tx, 0.11f, -0.15f), castShadow: false);
       tuft.RotationDegrees = new Vector3(8f, 20f, 6f);
       group.AddChild(tuft);
     }
     parent.AddChild(group);
-  }
-
-  private void AddAmbientTufts(Node3D parent, TribeType biome, float topY, uint hash) {
-    if ((hash % 3) != 0) return;
-    var tuftColor = TechCatalog.BiomeGroundColor(biome).Darkened(0.16f);
-    var tuftMat = GetMaterial(tuftColor, roughness: 0.84f);
-    var ox = (((hash >> 3) & 7) - 3.5f) * 0.065f;
-    var oz = (((hash >> 7) & 7) - 3.5f) * 0.065f;
-    var tuft = GetPyramidMesh(4, 0.042f, 0.085f);
-    parent.AddChild(CreateMesh(tuft, tuftMat, new Vector3(ox, topY + 0.04f, oz), castShadow: false));
-    parent.AddChild(CreateMesh(tuft, tuftMat, new Vector3(ox + 0.06f, topY + 0.032f, oz + 0.04f), castShadow: false));
   }
 
   private void AddForestAnimal(Node3D parent, float topY, uint hash, bool hasTroop) {
@@ -1544,7 +2010,7 @@ public partial class BoardRenderer : Node3D {
     var post = GetBoxMesh(0.030f, 0.072f, 0.030f);
     foreach (var sx in new[] { -0.34f, 0.34f }) {
       foreach (var sz in new[] { -0.34f, 0.34f }) {
-        parent.AddChild(CreateMesh(post, postMat, new Vector3(sx, topY + 0.036f, sz)));
+        parent.AddChild(CreateMesh(post, postMat, new Vector3(sx, topY + 0.036f, sz), castShadow: false));
       }
     }
   }
@@ -1802,17 +2268,7 @@ public partial class BoardRenderer : Node3D {
     parent.AddChild(group);
   }
 
-  private void BuildBorderNode(ClientGameState state, uint index, Vector2I pos) {
-    var tile = state.Grid[index];
-    if (tile.Owner <= 0) return;
-
-    var color = TechCatalog.PlayerColor((uint)tile.Owner);
-    var borderMat = GetMaterial(color, roughness: 0.34f, emission: color, emissionEnergy: 0.44f);
-    var y = TileTopY(tile.Kind) + 0.016f;
-    var horizStrip = GetBoxMesh(BORDER_EDGE * 2f, BORDER_HEIGHT, BORDER_THICKNESS);
-    var vertStrip = GetBoxMesh(BORDER_THICKNESS, BORDER_HEIGHT, BORDER_EDGE * 2f);
-    var cornerPost = GetFacetedCylinderMesh(8, BORDER_THICKNESS * 0.56f, BORDER_THICKNESS * 0.56f, BORDER_HEIGHT + 0.004f);
-
+  private void AppendBorder(ClientGameState state, Vector2I pos, Vector3 tileOrigin, Tile tile) {
     var edgeLeft = !state.IsInside(pos + new Vector2I(-1, 0)) || state.Grid[pos + new Vector2I(-1, 0)].Owner != tile.Owner;
     var edgeRight = !state.IsInside(pos + new Vector2I(1, 0)) || state.Grid[pos + new Vector2I(1, 0)].Owner != tile.Owner;
     var edgeBack = !state.IsInside(pos + new Vector2I(0, -1)) || state.Grid[pos + new Vector2I(0, -1)].Owner != tile.Owner;
@@ -1820,33 +2276,90 @@ public partial class BoardRenderer : Node3D {
 
     if (!edgeLeft && !edgeRight && !edgeBack && !edgeFront) return;
 
-    var holder = new Node3D {
-      Name = $"B_{pos.X}_{pos.Y}",
-      Position = new Vector3(pos.X * TILE_SIZE, y, pos.Y * TILE_SIZE),
-    };
+    var color = TechCatalog.PlayerColor((uint)tile.Owner);
+    var basePos = tileOrigin + new Vector3(0f, TileTopY(tile.Kind) + 0.016f, 0f);
+    var horizKey = EnsureBoxMesh(BORDER_EDGE * 2f, BORDER_HEIGHT, BORDER_THICKNESS);
+    var vertKey = EnsureBoxMesh(BORDER_THICKNESS, BORDER_HEIGHT, BORDER_EDGE * 2f);
+    var cornerKey = EnsureFrustumMesh(8, BORDER_THICKNESS * 0.56f, BORDER_THICKNESS * 0.56f, BORDER_HEIGHT + 0.004f);
 
-    if (edgeRight) holder.AddChild(CreateMesh(vertStrip, borderMat, new Vector3(BORDER_EDGE, 0f, 0f), castShadow: false));
-    if (edgeLeft) holder.AddChild(CreateMesh(vertStrip, borderMat, new Vector3(-BORDER_EDGE, 0f, 0f), castShadow: false));
-    if (edgeFront) holder.AddChild(CreateMesh(horizStrip, borderMat, new Vector3(0f, 0f, BORDER_EDGE), castShadow: false));
-    if (edgeBack) holder.AddChild(CreateMesh(horizStrip, borderMat, new Vector3(0f, 0f, -BORDER_EDGE), castShadow: false));
+    if (edgeRight) {
+      AddBatchInstance(
+        vertKey,
+        BatchMaterialKind.BorderUnshaded,
+        castShadow: false,
+        new Transform3D(Basis.Identity, basePos + new Vector3(BORDER_EDGE, 0f, 0f)),
+        color);
+    }
+    if (edgeLeft) {
+      AddBatchInstance(
+        vertKey,
+        BatchMaterialKind.BorderUnshaded,
+        castShadow: false,
+        new Transform3D(Basis.Identity, basePos + new Vector3(-BORDER_EDGE, 0f, 0f)),
+        color);
+    }
+    if (edgeFront) {
+      AddBatchInstance(
+        horizKey,
+        BatchMaterialKind.BorderUnshaded,
+        castShadow: false,
+        new Transform3D(Basis.Identity, basePos + new Vector3(0f, 0f, BORDER_EDGE)),
+        color);
+    }
+    if (edgeBack) {
+      AddBatchInstance(
+        horizKey,
+        BatchMaterialKind.BorderUnshaded,
+        castShadow: false,
+        new Transform3D(Basis.Identity, basePos + new Vector3(0f, 0f, -BORDER_EDGE)),
+        color);
+    }
 
     // Rounded corner posts at every corner adjacent to a drawn border edge
-    if (edgeLeft || edgeBack) holder.AddChild(CreateMesh(cornerPost, borderMat, new Vector3(-BORDER_EDGE, 0f, -BORDER_EDGE), castShadow: false));
-    if (edgeRight || edgeBack) holder.AddChild(CreateMesh(cornerPost, borderMat, new Vector3(BORDER_EDGE, 0f, -BORDER_EDGE), castShadow: false));
-    if (edgeLeft || edgeFront) holder.AddChild(CreateMesh(cornerPost, borderMat, new Vector3(-BORDER_EDGE, 0f, BORDER_EDGE), castShadow: false));
-    if (edgeRight || edgeFront) holder.AddChild(CreateMesh(cornerPost, borderMat, new Vector3(BORDER_EDGE, 0f, BORDER_EDGE), castShadow: false));
-
-    _bordersRoot.AddChild(holder);
-    _borderNodes[index] = holder;
+    if (edgeLeft || edgeBack) {
+      AddBatchInstance(
+        cornerKey,
+        BatchMaterialKind.BorderUnshaded,
+        castShadow: false,
+        new Transform3D(Basis.Identity, basePos + new Vector3(-BORDER_EDGE, 0f, -BORDER_EDGE)),
+        color);
+    }
+    if (edgeRight || edgeBack) {
+      AddBatchInstance(
+        cornerKey,
+        BatchMaterialKind.BorderUnshaded,
+        castShadow: false,
+        new Transform3D(Basis.Identity, basePos + new Vector3(BORDER_EDGE, 0f, -BORDER_EDGE)),
+        color);
+    }
+    if (edgeLeft || edgeFront) {
+      AddBatchInstance(
+        cornerKey,
+        BatchMaterialKind.BorderUnshaded,
+        castShadow: false,
+        new Transform3D(Basis.Identity, basePos + new Vector3(-BORDER_EDGE, 0f, BORDER_EDGE)),
+        color);
+    }
+    if (edgeRight || edgeFront) {
+      AddBatchInstance(
+        cornerKey,
+        BatchMaterialKind.BorderUnshaded,
+        castShadow: false,
+        new Transform3D(Basis.Identity, basePos + new Vector3(BORDER_EDGE, 0f, BORDER_EDGE)),
+        color);
+    }
   }
 
-  private void BuildTroopNode(ClientGameState state, Vector2I pos, TroopData troop) {
-    var def = state.Troops[troop.Type];
-    var canMove = !troop.Moved && (!troop.Attacked || def.Skills.HasSkill(Skill.Escape));
-    var canAttack = !troop.Attacked && def.Attack > 0 && (!troop.Moved || def.Skills.HasSkill(Skill.Dash));
-    var exhausted = troop.Player == state.MyPlayerId && state.IsMyTurn &&
-      !canMove && (!canAttack || (troop.Moved && state.GetAttackableTargets(pos).Count == 0));
+  private static bool IsTroopExhausted(ClientGameState state, Vector2I pos, TroopData troop) =>
+    troop.Player == state.MyPlayerId && state.IsMyTurn && !state.CanUnitAct(pos);
 
+  private void BuildTroopNode(
+    ClientGameState state,
+    Vector2I pos,
+    TroopData troop,
+    bool exhausted,
+    Vector3 worldPos,
+    TroopVisualKey visualKey) {
     var baseColor = TechCatalog.PlayerColor(troop.Player);
     var teamColor = exhausted
       ? baseColor.Lerp(new Color(0.38f, 0.41f, 0.46f), 0.48f).Darkened(0.22f)
@@ -1857,7 +2370,7 @@ public partial class BoardRenderer : Node3D {
 
     var node = new Node3D {
       Name = $"U_{pos.X}_{pos.Y}",
-      Position = TroopWorldPosition(state, pos),
+      Position = worldPos,
     };
 
     var model = new Node3D {
@@ -1868,11 +2381,13 @@ public partial class BoardRenderer : Node3D {
     model.AddChild(CreateMesh(
       GetFacetedCylinderMesh(16, 0.195f, 0.195f, 0.020f),
       GetMaterial(_outlineColor, roughness: 0.55f),
-      new Vector3(0f, 0.010f, 0f)));
+      new Vector3(0f, 0.010f, 0f),
+      castShadow: false));
     model.AddChild(CreateMesh(
       GetFacetedCylinderMesh(16, 0.168f, 0.168f, 0.028f),
       GetMaterial(teamColor, roughness: 0.42f, metallic: 0.12f),
-      new Vector3(0f, 0.014f, 0f)));
+      new Vector3(0f, 0.014f, 0f),
+      castShadow: false));
 
     if (!exhausted) {
       var highlightColor = teamColor.Lightened(0.42f);
@@ -1893,12 +2408,14 @@ public partial class BoardRenderer : Node3D {
         ? new Color(1.0f, 0.92f, 0.42f)
         : Colors.White;
     var unitTopY = GetUnitTopY(troop.Type);
-    var hpLabel = CreateUnitBadge(hpText, hpColor);
+    var hpLabel = AcquireUnitBadge(hpText, hpColor);
     hpLabel.Position = new Vector3(0.03f, unitTopY + 0.18f, 0.03f);
     node.AddChild(hpLabel);
 
     _troopsRoot.AddChild(node);
     _troopNodes[pos] = node;
+    _troopLabels[pos] = hpLabel;
+    _troopVisualKeys[pos] = visualKey;
   }
 
   private void BuildTroopSilhouette(
@@ -2191,31 +2708,92 @@ public partial class BoardRenderer : Node3D {
     return frame;
   }
 
-  private static Label3D CreateCityBadge(string text, Color color) => new() {
-    Text = text,
-    Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
-    NoDepthTest = false,
-    FixedSize = false,
-    FontSize = 26,
-    PixelSize = 0.0034f,
-    OutlineSize = 6,
-    Modulate = color,
-    OutlineModulate = new Color(0.05f, 0.07f, 0.12f, 0.96f),
-    RenderPriority = 4,
-  };
+  private Label3D AcquireLabel(
+    string text,
+    Color color,
+    float pixelSize,
+    bool noDepthTest,
+    int renderPriority) {
+    Label3D? label = null;
+    while (_labelPool.Count > 0) {
+      var candidate = _labelPool.Pop();
+      if (IsInstanceValid(candidate)) {
+        label = candidate;
+        break;
+      }
+    }
 
-  private static Label3D CreateUnitBadge(string text, Color color) => new() {
-    Text = text,
-    Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
-    NoDepthTest = false,
-    FixedSize = false,
-    FontSize = 28,
-    PixelSize = 0.0038f,
-    OutlineSize = 7,
-    Modulate = color,
-    OutlineModulate = new Color(0.05f, 0.07f, 0.12f, 0.96f),
-    RenderPriority = 8,
-  };
+    label ??= new Label3D {
+      Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+      FixedSize = false,
+      FontSize = LABEL_FONT_SIZE,
+      OutlineSize = LABEL_OUTLINE_SIZE,
+    };
+
+    label.Text = text;
+    label.PixelSize = pixelSize;
+    label.NoDepthTest = noDepthTest;
+    label.RenderPriority = renderPriority;
+    label.Modulate = color;
+    label.OutlineModulate = _labelOutlineColor;
+    label.Position = Vector3.Zero;
+    label.Rotation = Vector3.Zero;
+    label.Scale = Vector3.One;
+    label.Visible = true;
+    return label;
+  }
+
+  private void ReleaseLabel(Label3D label) {
+    if (!IsInstanceValid(label)) return;
+    label.GetParent()?.RemoveChild(label);
+    label.Visible = false;
+    if (_initialized && _labelPool.Count < MAX_LABEL_POOL_SIZE) {
+      _labelPool.Push(label);
+    } else {
+      label.QueueFree();
+    }
+  }
+
+  private void ReleaseCityLabel(uint index) {
+    if (_cityLabels.Remove(index, out var label)) {
+      ReleaseLabel(label);
+    }
+  }
+
+  private void ReleaseAllCityLabels() {
+    foreach (var label in _cityLabels.Values) {
+      ReleaseLabel(label);
+    }
+    _cityLabels.Clear();
+  }
+
+  private void ReleaseTroopLabel(Vector2I pos) {
+    if (_troopLabels.Remove(pos, out var label)) {
+      ReleaseLabel(label);
+    }
+  }
+
+  private void ReleaseAllTroopLabels() {
+    foreach (var label in _troopLabels.Values) {
+      ReleaseLabel(label);
+    }
+    _troopLabels.Clear();
+  }
+
+  private void RemoveTroopNode(Vector2I pos) {
+    ReleaseTroopLabel(pos);
+    _troopVisualKeys.Remove(pos);
+    if (_troopNodes.Remove(pos, out var existing) && IsInstanceValid(existing)) {
+      existing.GetParent()?.RemoveChild(existing);
+      existing.QueueFree();
+    }
+  }
+
+  private Label3D AcquireCityBadge(string text, Color color) =>
+    AcquireLabel(text, color, pixelSize: 0.0032f, noDepthTest: false, renderPriority: 4);
+
+  private Label3D AcquireUnitBadge(string text, Color color) =>
+    AcquireLabel(text, color, pixelSize: 0.0038f, noDepthTest: false, renderPriority: 8);
 
   private static float GetUnitTopY(TroopType type) => type switch {
     TroopType.Warrior or TroopType.Archer or TroopType.Cloak or TroopType.Dagger => 0.56f,
@@ -2224,8 +2802,8 @@ public partial class BoardRenderer : Node3D {
     TroopType.Rider => 0.64f,
     TroopType.Knight => 0.70f,
     TroopType.MindBender => 0.74f,
-    TroopType.Catapult => 0.49f,
-    TroopType.Giant => 0.78f,
+    TroopType.Catapult => 0.59f,
+    TroopType.Giant => 0.90f,
     TroopType.Raft => 0.38f,
     TroopType.Scout or TroopType.Dinghy or TroopType.Rammer or TroopType.Pirate => 0.64f,
     TroopType.Bomber => 0.70f,
@@ -2279,7 +2857,7 @@ public partial class BoardRenderer : Node3D {
       }
 
       case TileKind.Ocean:
-        if (tile.GetTileBuilding<OceanTileBuilding>() == OceanTileBuilding.Temple || tile.Ruin) {
+        if (IsOceanTemple(tile) || tile.Ruin) {
           return new Vector3(x + 0.12f, topY, z + 0.14f);
         }
         return new Vector3(x, topY, z);
@@ -2399,9 +2977,68 @@ public partial class BoardRenderer : Node3D {
     st.AddVertex(c);
   }
 
-  private Mesh GetPyramidMesh(int sides, float bottomRadius, float height) {
-    var key = $"pyr:{sides}:{bottomRadius:F3}:{height:F3}";
-    if (_meshes.TryGetValue(key, out var cached)) return cached;
+  private static int Quantize(float v) => Mathf.RoundToInt(v * 1000f);
+
+  private static Transform3D ComposeTransform(Vector3 origin, Vector3 eulerRad, Vector3 scale) =>
+    new(Basis.FromEuler(eulerRad).ScaledLocal(scale), origin);
+
+  private StandardMaterial3D GetBatchMaterial(BatchMaterialKind kind) {
+    if (_batchMaterials.TryGetValue(kind, out var cached)) return cached;
+
+    var mat = kind switch {
+      BatchMaterialKind.OpaqueMatte => new StandardMaterial3D {
+        VertexColorUseAsAlbedo = true,
+        VertexColorIsSrgb = true,
+        AlbedoColor = Colors.White,
+        Roughness = 0.86f,
+        Metallic = 0f,
+      },
+      BatchMaterialKind.OpaqueSatin => new StandardMaterial3D {
+        VertexColorUseAsAlbedo = true,
+        VertexColorIsSrgb = true,
+        AlbedoColor = Colors.White,
+        Roughness = 0.56f,
+        Metallic = 0.08f,
+      },
+      BatchMaterialKind.WaterSurface => new StandardMaterial3D {
+        VertexColorUseAsAlbedo = true,
+        VertexColorIsSrgb = true,
+        AlbedoColor = Colors.White,
+        Roughness = 0.18f,
+        Metallic = 0.08f,
+      },
+      BatchMaterialKind.TransparentUnshaded => new StandardMaterial3D {
+        VertexColorUseAsAlbedo = true,
+        VertexColorIsSrgb = true,
+        AlbedoColor = Colors.White,
+        Roughness = 0.30f,
+        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+      },
+      BatchMaterialKind.CloudMatte => new StandardMaterial3D {
+        VertexColorUseAsAlbedo = true,
+        VertexColorIsSrgb = true,
+        AlbedoColor = Colors.White,
+        Roughness = 0.90f,
+        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+      },
+      BatchMaterialKind.BorderUnshaded => new StandardMaterial3D {
+        VertexColorUseAsAlbedo = true,
+        VertexColorIsSrgb = true,
+        AlbedoColor = Colors.White,
+        Roughness = 0.34f,
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+      },
+      _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Invalid batch material kind."),
+    };
+
+    _batchMaterials[kind] = mat;
+    return mat;
+  }
+
+  private MeshKey EnsurePyramidMesh(int sides, float bottomRadius, float height) {
+    var key = new MeshKey(MeshKind.Pyramid, sides, Quantize(bottomRadius), Quantize(height), 0);
+    if (_meshes.ContainsKey(key)) return key;
 
     var st = new SurfaceTool();
     st.Begin(Mesh.PrimitiveType.Triangles);
@@ -2419,14 +3056,16 @@ public partial class BoardRenderer : Node3D {
       AddFlatTri(st, baseCenter, p1, p0, Vector3.Down);
     }
 
-    var mesh = st.Commit();
-    _meshes[key] = mesh;
-    return mesh;
+    _meshes[key] = st.Commit();
+    return key;
   }
 
-  private Mesh GetFrustumMesh(int sides, float topRadius, float bottomRadius, float height) {
-    var key = $"fru:{sides}:{topRadius:F3}:{bottomRadius:F3}:{height:F3}";
-    if (_meshes.TryGetValue(key, out var cached)) return cached;
+  private Mesh GetPyramidMesh(int sides, float bottomRadius, float height) =>
+    _meshes[EnsurePyramidMesh(sides, bottomRadius, height)];
+
+  private MeshKey EnsureFrustumMesh(int sides, float topRadius, float bottomRadius, float height) {
+    var key = new MeshKey(MeshKind.Frustum, sides, Quantize(topRadius), Quantize(bottomRadius), Quantize(height));
+    if (_meshes.ContainsKey(key)) return key;
 
     var st = new SurfaceTool();
     st.Begin(Mesh.PrimitiveType.Triangles);
@@ -2450,17 +3089,19 @@ public partial class BoardRenderer : Node3D {
       AddFlatTri(st, botCenter, b1, b0, Vector3.Down);
     }
 
-    var mesh = st.Commit();
-    _meshes[key] = mesh;
-    return mesh;
+    _meshes[key] = st.Commit();
+    return key;
   }
+
+  private Mesh GetFrustumMesh(int sides, float topRadius, float bottomRadius, float height) =>
+    _meshes[EnsureFrustumMesh(sides, topRadius, bottomRadius, height)];
 
   private Mesh GetFacetedCylinderMesh(int sides, float topRadius, float bottomRadius, float height) =>
     GetFrustumMesh(sides, topRadius, bottomRadius, height);
 
-  private Mesh GetFacetedSphereMesh(float radius, int segments, int rings) {
-    var key = $"fsph:{radius:F3}:{segments}:{rings}";
-    if (_meshes.TryGetValue(key, out var cached)) return cached;
+  private MeshKey EnsureFacetedSphereMesh(float radius, int segments, int rings) {
+    var key = new MeshKey(MeshKind.FacetedSphere, Quantize(radius), segments, rings, 0);
+    if (_meshes.ContainsKey(key)) return key;
 
     var st = new SurfaceTool();
     st.Begin(Mesh.PrimitiveType.Triangles);
@@ -2477,21 +3118,23 @@ public partial class BoardRenderer : Node3D {
         var p10 = SpherePoint(radius, phi1, theta0);
         var p11 = SpherePoint(radius, phi1, theta1);
 
-        if (r > 0) {
+        if (r < rings - 1) {
           var outA = (p00 + p10 + p11) / 3f;
           AddFlatTri(st, p00, p10, p11, outA);
         }
-        if (r < rings - 1) {
+        if (r > 0) {
           var outB = (p00 + p11 + p01) / 3f;
           AddFlatTri(st, p00, p11, p01, outB);
         }
       }
     }
 
-    var mesh = st.Commit();
-    _meshes[key] = mesh;
-    return mesh;
+    _meshes[key] = st.Commit();
+    return key;
   }
+
+  private Mesh GetFacetedSphereMesh(float radius, int segments, int rings) =>
+    _meshes[EnsureFacetedSphereMesh(radius, segments, rings)];
 
   private static Vector3 SpherePoint(float r, float phi, float theta) => new(
     r * Mathf.Sin(phi) * Mathf.Cos(theta),
@@ -2499,7 +3142,7 @@ public partial class BoardRenderer : Node3D {
     r * Mathf.Sin(phi) * Mathf.Sin(theta));
 
   private Mesh GetBoatHullMesh(float width, float height, float length) {
-    var key = $"hull:{width:F3}:{height:F3}:{length:F3}";
+    var key = new MeshKey(MeshKind.BoatHull, Quantize(width), Quantize(height), Quantize(length), 0);
     if (_meshes.TryGetValue(key, out var cached)) return cached;
 
     var hw = width * 0.5f;
@@ -2562,7 +3205,7 @@ public partial class BoardRenderer : Node3D {
   }
 
   private Mesh GetCurvedSailMesh(float width, float height, float billow) {
-    var key = $"sail:{width:F3}:{height:F3}:{billow:F3}";
+    var key = new MeshKey(MeshKind.CurvedSail, Quantize(width), Quantize(height), Quantize(billow), 0);
     if (_meshes.TryGetValue(key, out var cached)) return cached;
 
     var hw = width * 0.5f;
@@ -2602,16 +3245,18 @@ public partial class BoardRenderer : Node3D {
     return mesh;
   }
 
-  private Mesh GetBoxMesh(float x, float y, float z) {
-    var key = $"box:{x:F3}:{y:F3}:{z:F3}";
-    if (_meshes.TryGetValue(key, out var cached)) return cached;
-    var mesh = new BoxMesh { Size = new Vector3(x, y, z) };
-    _meshes[key] = mesh;
-    return mesh;
+  private MeshKey EnsureBoxMesh(float x, float y, float z) {
+    var key = new MeshKey(MeshKind.Box, Quantize(x), Quantize(y), Quantize(z), 0);
+    if (_meshes.ContainsKey(key)) return key;
+    _meshes[key] = new BoxMesh { Size = new Vector3(x, y, z) };
+    return key;
   }
 
+  private Mesh GetBoxMesh(float x, float y, float z) =>
+    _meshes[EnsureBoxMesh(x, y, z)];
+
   private Mesh GetCylinderMesh(float topRadius, float bottomRadius, float height, int radialSegments) {
-    var key = $"cyl:{topRadius:F3}:{bottomRadius:F3}:{height:F3}:{radialSegments}";
+    var key = new MeshKey(MeshKind.Cylinder, Quantize(topRadius), Quantize(bottomRadius), Quantize(height), radialSegments);
     if (_meshes.TryGetValue(key, out var cached)) return cached;
     var mesh = new CylinderMesh {
       TopRadius = topRadius,
@@ -2624,7 +3269,7 @@ public partial class BoardRenderer : Node3D {
   }
 
   private Mesh GetTorusMesh(float innerRadius, float outerRadius, int ringSegments, int rings) {
-    var key = $"tor:{innerRadius:F3}:{outerRadius:F3}:{ringSegments}:{rings}";
+    var key = new MeshKey(MeshKind.Torus, Quantize(innerRadius), Quantize(outerRadius), ringSegments, rings);
     if (_meshes.TryGetValue(key, out var cached)) return cached;
     var mesh = new TorusMesh {
       InnerRadius = innerRadius,

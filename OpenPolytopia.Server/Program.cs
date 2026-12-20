@@ -1,5 +1,6 @@
 namespace OpenPolytopia.Server;
 
+using System.Runtime.InteropServices;
 using OpenPolytopia.Common.Network;
 
 internal static class Program {
@@ -19,10 +20,38 @@ internal static class Program {
     if (string.IsNullOrWhiteSpace(bindAddress)) bindAddress = null;
 
     using var gameServer = new GameServer(port, bindAddress);
+    using var runDone = new ManualResetEventSlim(false);
+    var shutdownRequested = 0;
+
+    void RequestShutdown(string signal) {
+      if (Interlocked.Exchange(ref shutdownRequested, 1) == 0)
+        Console.WriteLine($"Received {signal}; shutting down gracefully...");
+      gameServer.Stop();
+    }
+
     Console.CancelKeyPress += (_, e) => {
       e.Cancel = true;
-      gameServer.Stop();
+      RequestShutdown("SIGINT");
     };
-    await gameServer.RunAsync();
+
+    using var sigTerm = !OperatingSystem.IsWindows()
+      ? PosixSignalRegistration.Create(PosixSignal.SIGTERM, context => {
+        context.Cancel = true;
+        RequestShutdown("SIGTERM");
+      })
+      : null;
+
+    EventHandler onProcessExit = (_, _) => {
+      RequestShutdown("ProcessExit");
+      runDone.Wait(TimeSpan.FromSeconds(5));
+    };
+    AppDomain.CurrentDomain.ProcessExit += onProcessExit;
+    try {
+      await gameServer.RunAsync();
+    }
+    finally {
+      AppDomain.CurrentDomain.ProcessExit -= onProcessExit;
+      runDone.Set();
+    }
   }
 }

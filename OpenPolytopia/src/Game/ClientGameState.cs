@@ -44,10 +44,17 @@ public readonly record struct TechNodeInfo(
 
 /// <summary>Client-side mirror of a running match with rule-accurate queries for rendering and HUD.</summary>
 public class ClientGameState {
+  private static readonly BuildingType[] _buildingTypes = Enum.GetValues<BuildingType>();
+  private static readonly TroopType[] _troopTypes = Enum.GetValues<TroopType>();
+  private static readonly BranchType[] _branchTypes = Enum.GetValues<BranchType>();
+
   private readonly TroopsSerializedData _troopsData;
   private readonly TribeManager _tribes;
   private readonly List<GamePlayerData> _players = [];
   private readonly Dictionary<uint, Vector2I> _cityPositions = [];
+  private readonly HashSet<string> _myTechTreeIds = new(StringComparer.Ordinal);
+  private TribeType? _cachedTechTribe;
+  private TechTreeDefinition _myTechTreeDefinition;
 
   public ulong GameId { get; private set; }
   public uint WorldSize { get; private set; }
@@ -58,6 +65,7 @@ public class ClientGameState {
   public uint Winner { get; private set; }
   public uint MyAccountId { get; private set; }
   public uint MyPlayerId { get; private set; }
+  public int UnactedUnitCount { get; private set; }
 
   public Grid Grid { get; private set; }
   public TroopManager Troops { get; private set; }
@@ -89,6 +97,8 @@ public class ClientGameState {
 
     Grid = new Grid(0);
     Troops = CreateTroopManager(0);
+    _myTechTreeDefinition = TechTreeDefinition;
+    RefreshCachedState();
   }
 
   public void LoadState(GameStatePacket packet, uint myAccountId) {
@@ -123,6 +133,7 @@ public class ClientGameState {
     _players.Clear();
     _players.AddRange(packet.Players);
     MyPlayerId = _players.FirstOrDefault(p => p.AccountId == myAccountId)?.PlayerId ?? 0;
+    RefreshCachedState();
   }
 
   public void ApplyUpdate(GameUpdate update) {
@@ -148,6 +159,7 @@ public class ClientGameState {
     }
 
     UpdatePlayers(update.Players);
+    RefreshCachedState();
   }
 
   public void ApplyTurnStarted(TurnStartedPacket packet) {
@@ -164,6 +176,7 @@ public class ClientGameState {
     Over = true;
     Winner = packet.Winner;
     UpdatePlayers(packet.Players);
+    RefreshCachedState();
   }
 
   public GamePlayerData? GetPlayer(uint playerId) {
@@ -234,7 +247,15 @@ public class ClientGameState {
 
   public uint MaxHpOf(TroopData troop) => Troops[troop.Type].MaxHp + (troop.Veteran ? 5u : 0u);
 
-  public bool HasUnactedUnits() => FindNextUnactedUnit(null).HasValue;
+  public bool HasUnactedUnits() => UnactedUnitCount > 0;
+
+  public bool CanUnitAct(Vector2I pos) {
+    if (!IsMyTurn || !IsInside(pos)) return false;
+
+    var troop = Troops[pos];
+    if (!troop.IsValid() || troop.Player != MyPlayerId) return false;
+    return CanUnitAct(pos, troop);
+  }
 
   public Vector2I? FindNextUnactedUnit(Vector2I? afterPos) {
     if (!IsMyTurn) return null;
@@ -339,7 +360,7 @@ public class ClientGameState {
     var tile = Grid[pos];
     var myStars = MyPlayer?.Stars ?? 0;
 
-    foreach (var type in Enum.GetValues<BuildingType>()) {
+    foreach (var type in _buildingTypes) {
       if (Buildings[type] is not { } building) continue;
 
       if (type == BuildingType.Road) {
@@ -350,8 +371,11 @@ public class ClientGameState {
         continue;
       }
 
+      if (type == BuildingType.Sanctuary && !_myTechTreeIds.Contains(building.RequiredTech ?? "sanctuary"))
+        continue;
+
       var kindMatches = tile.Kind == building.Kind ||
-        (building.Kind == TileKind.Water && tile.Kind == TileKind.Ocean);
+        (type == BuildingType.WaterTemple && tile.Kind == TileKind.Ocean);
       if (!kindMatches) continue;
 
       if (building.RequiresResource != ResourceType.None &&
@@ -377,7 +401,7 @@ public class ClientGameState {
     var full = city.Troops >= city.Level + 1;
     var myStars = MyPlayer?.Stars ?? 0;
 
-    foreach (var type in Enum.GetValues<TroopType>()) {
+    foreach (var type in _troopTypes) {
       if (!Troops.IsRegistered(type)) continue;
       var stats = Troops[type];
       if (stats.Cost == 0) continue;
@@ -402,11 +426,7 @@ public class ClientGameState {
 
   public List<TechNodeInfo> GetTechTreeForMe() {
     var me = MyPlayer;
-    var definition = TechTreeDefinition;
-    if (me != null && _tribes[(TribeType)me.Tribe] is { TechOverrides: { Count: > 0 } overrides })
-      definition = TechTreeDefinition.Override(overrides);
-
-    var techTree = new TechTree(definition);
+    var techTree = new TechTree(_myTechTreeDefinition);
     if (me?.ResearchedTechs != null) {
       foreach (var techId in me.ResearchedTechs)
         techTree.Research(techId);
@@ -414,9 +434,9 @@ public class ClientGameState {
 
     var cities = OwnedCities(MyPlayerId);
     var stars = me?.Stars ?? 0;
-    var nodes = new List<TechNodeInfo>(Enum.GetValues<BranchType>().Length * SubTreeTech.MAX_NODES);
+    var nodes = new List<TechNodeInfo>(_branchTypes.Length * SubTreeTech.MAX_NODES);
 
-    foreach (var branch in Enum.GetValues<BranchType>()) {
+    foreach (var branch in _branchTypes) {
       var subTree = techTree[branch];
       for (var slot = 0; slot < subTree.Nodes.Count; slot++) {
         var node = subTree.Nodes[slot];
@@ -455,11 +475,104 @@ public class ClientGameState {
     }
   }
 
+  private void RefreshCachedState() {
+    var me = MyPlayer;
+    var tribe = me != null ? (TribeType)me.Tribe : (TribeType?)null;
+    if (_myTechTreeIds.Count == 0 || tribe != _cachedTechTribe) {
+      _cachedTechTribe = tribe;
+      _myTechTreeDefinition = me != null && _tribes[(TribeType)me.Tribe] is { TechOverrides: { Count: > 0 } overrides }
+        ? TechTreeDefinition.Override(overrides)
+        : TechTreeDefinition;
+
+      _myTechTreeIds.Clear();
+      foreach (var branch in _branchTypes) {
+        foreach (var id in _myTechTreeDefinition[branch])
+          _myTechTreeIds.Add(id);
+      }
+    }
+
+    if (!IsMyTurn) {
+      UnactedUnitCount = 0;
+      return;
+    }
+
+    var count = 0;
+    foreach (var (index, troop) in Troops.Troops()) {
+      if (troop.Player != MyPlayerId) continue;
+      if (CanUnitAct(Grid.IndexToGridPosition(index), troop)) count++;
+    }
+    UnactedUnitCount = count;
+  }
+
   private bool CanUnitAct(Vector2I pos, TroopData troop) {
     if (CanCaptureAt(pos)) return true;
-    if (!troop.Moved && GetReachableTiles(pos).Count > 0) return true;
-    if (!troop.Attacked && GetAttackableTargets(pos).Count > 0) return true;
+    if (HasAnyReachableAdjacentTile(pos, troop)) return true;
+    if (HasAnyAttackableTarget(pos, troop)) return true;
     return false;
+  }
+
+  private bool HasAnyReachableAdjacentTile(Vector2I pos, TroopData troop) {
+    if (troop.Moved) return false;
+
+    var troopDef = Troops[troop.Type];
+    if (troop.Attacked && !troopDef.Skills.HasSkill(Skill.Escape)) return false;
+    if (troopDef.Movement == 0) return false;
+
+    var canClimb = HasEffectiveTech(MyPlayerId, TechIds.CLIMBING);
+    var canNavigate = HasEffectiveTech(MyPlayerId, TroopMovement.NAVIGATION);
+    var isNaval = troopDef.Skills.HasSkill(Skill.Water);
+    var isFlying = troopDef.Skills.HasSkill(Skill.Fly);
+    var canCarry = isNaval && troopDef.Skills.HasSkill(Skill.Carry);
+
+    foreach (var direction in WrapperDirection.Directions) {
+      var next = pos + direction;
+      if (!IsInside(next) || Troops[next].IsValid()) continue;
+
+      var nextTile = Grid[next];
+      var isEmbarkTile = !isNaval && !isFlying && TroopMovement.IsFriendlyPort(nextTile, troop.Player);
+      var isDisembarkTile = canCarry && TroopMovement.IsLandTile(nextTile, canClimb);
+      var canStep = isEmbarkTile || isDisembarkTile ||
+        (troopDef.Skills.CanEnter(nextTile, canClimb, canNavigate) && CanCrossBridgeInto(nextTile, direction));
+      if (canStep) return true;
+    }
+
+    return false;
+  }
+
+  private bool HasAnyAttackableTarget(Vector2I pos, TroopData troop) {
+    if (troop.Attacked) return false;
+
+    var troopDef = Troops[troop.Type];
+    var canConvert = troopDef.Skills.HasSkill(Skill.Convert);
+    if ((troop.Moved && !troopDef.Skills.HasSkill(Skill.Dash)) || (troopDef.Attack == 0 && !canConvert))
+      return false;
+
+    var range = (int)troopDef.Range;
+    var minY = Math.Max(0, pos.Y - range);
+    var maxY = Math.Min((int)WorldSize - 1, pos.Y + range);
+    var minX = Math.Max(0, pos.X - range);
+    var maxX = Math.Min((int)WorldSize - 1, pos.X + range);
+
+    for (var y = minY; y <= maxY; y++) {
+      for (var x = minX; x <= maxX; x++) {
+        var target = new Vector2I(x, y);
+        if (target == pos) continue;
+
+        var defender = Troops[target];
+        if (defender.IsValid() && defender.Player != troop.Player) return true;
+      }
+    }
+
+    return false;
+  }
+
+  private static bool CanCrossBridgeInto(Tile tile, Vector2I direction) {
+    if (!tile.Roads || tile.Kind != TileKind.Water) return true;
+    return tile.GetCustomData<BridgeData>().Direction switch {
+      BridgeDirection.Vertical when direction.X != 0 && direction.Y == 0 => false,
+      BridgeDirection.Horizontal when direction.X == 0 && direction.Y != 0 => false,
+      _ => true,
+    };
   }
 
   private float DefenseBonus(Vector2I position, TroopData defender, Troop defenderDef) {

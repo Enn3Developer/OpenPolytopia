@@ -60,6 +60,9 @@ public partial class Lobby : Control {
   private uint _clockMode, _clockPlayerId, _myGamePlayerId;
   private long _clockRemainingMs;
   private bool _hasClock, _awaitingStartedGame, _switching;
+  private long _lastClockSecond = long.MinValue;
+  private bool _lastClockOverdue;
+  private uint _lastClockPlayerId;
 
   public override void _Ready() {
     BuildUi();
@@ -93,7 +96,13 @@ public partial class Lobby : Control {
   public override void _Process(double delta) {
     if (!_hasClock) return;
     var left = _clockRemainingMs - (long)(Time.GetTicksMsec() - _clockReceivedAt);
-    _skipButton.Disabled = _kickButton.Disabled = !CanResolveOverdue();
+    var second = left <= 0 ? 0L : (left + 999) / 1000;
+    var overdue = CanResolveOverdue(left);
+    if (second == _lastClockSecond && overdue == _lastClockOverdue && _clockPlayerId == _lastClockPlayerId) return;
+    _lastClockSecond = second;
+    _lastClockOverdue = overdue;
+    _lastClockPlayerId = _clockPlayerId;
+    _skipButton.Disabled = _kickButton.Disabled = !overdue;
     var who = _clockPlayerId == _myGamePlayerId ? "You have" : $"Player {_clockPlayerId} has";
     _clockLabel.Text = left <= 0 ? "Turn overdue" : $"{who} {TimeSpan.FromMilliseconds(left):hh\\:mm\\:ss} left";
   }
@@ -108,7 +117,7 @@ public partial class Lobby : Control {
       Color = BG_DARK,
       MouseFilter = MouseFilterEnum.Ignore,
     });
-    bg.SetAnchorsPreset(LayoutPreset.FullRect);
+    bg.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
     var margin = Add(this, new MarginContainer());
     margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -485,6 +494,9 @@ public partial class Lobby : Control {
   }
   private void ClearClock() {
     _hasClock = false;
+    _lastClockSecond = long.MinValue;
+    _lastClockOverdue = false;
+    _lastClockPlayerId = 0;
     _skipButton.Disabled = _kickButton.Disabled = true;
     _clockLabel.Text = "";
   }
@@ -617,13 +629,24 @@ public partial class Lobby : Control {
     _clockRemainingMs = packet.DeadlineUnixMilliseconds - packet.ServerUnixMilliseconds;
     _clockReceivedAt = Time.GetTicksMsec();
     _clockPlayerId = packet.PlayerId;
+    _lastClockSecond = long.MinValue;
+    _lastClockOverdue = false;
+    _lastClockPlayerId = 0;
     _hasClock = true;
   }
   private void OnGameChanged(ulong gameId) { if (gameId == _openGameId) _network.RequestGameState(gameId); }
-  private bool CanResolveOverdue() => _hasClock && _clockMode == TIMER_DAILY &&
+  private bool IsMyPlayerAlive(GameStatePacket state) {
+    for (var i = 0; i < state.Players.Count; i++) {
+      var player = state.Players[i];
+      if (player.PlayerId == _myGamePlayerId && player.Alive) return true;
+    }
+    return false;
+  }
+  private bool CanResolveOverdue() => CanResolveOverdue(_clockRemainingMs - (long)(Time.GetTicksMsec() - _clockReceivedAt));
+  private bool CanResolveOverdue(long remainingMs) => _hasClock && _clockMode == TIMER_DAILY &&
     _viewState is { Over: false } state && state.GameId == _openGameId &&
-    state.CurrentPlayer != _myGamePlayerId && state.Players.Any(p => p.PlayerId == _myGamePlayerId && p.Alive) &&
-    _clockRemainingMs <= (long)(Time.GetTicksMsec() - _clockReceivedAt);
+    state.CurrentPlayer != _myGamePlayerId && IsMyPlayerAlive(state) &&
+    remainingMs <= 0;
 
   private void OnMembershipResult(MembershipResultPacket packet) {
     if (packet.GameId == _pendingOverdueGameId) {

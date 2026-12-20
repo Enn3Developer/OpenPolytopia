@@ -33,7 +33,11 @@ public partial class Game {
     var isNaval = troopDef.Skills.HasSkill(Skill.Water);
     var isFlying = troopDef.Skills.HasSkill(Skill.Fly);
     if (!isNaval && !isFlying && TroopMovement.IsFriendlyPort(targetTile, (uint)playerId)) {
-      var shipType = player.TechTree.HasResearched(TroopMovement.RAMMING) ? TroopType.Rammer : TroopType.Scout;
+      var shipType = troopDef.MaxHp >= 40
+        ? TroopType.Juggernaut
+        : player.TechTree.HasResearched(TroopMovement.RAMMING)
+          ? TroopType.Rammer
+          : TroopType.Scout;
       TransformTroop(to, shipType, oldHp);
     }
     else if (isNaval && troopDef.Skills.HasSkill(Skill.Carry) && TroopMovement.IsLandTile(targetTile, canClimb)) {

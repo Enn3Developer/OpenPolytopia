@@ -18,6 +18,7 @@ public partial class PolyGame : Node3D {
   private NetworkNode _network = null!;
   private BoardRenderer _board = null!;
   private IsometricCamera _camera = null!;
+  private SoundManager _sound = null!;
   private GameHud _hud = null!;
 
   private Vector2I? _selectedTile;
@@ -31,6 +32,8 @@ public partial class PolyGame : Node3D {
   private uint _clockPlayerId;
   private long _clockRemainingMs;
   private ulong _clockReceivedAt;
+  private long _lastClockSecond = long.MinValue;
+  private bool _lastClockOverdue;
 
   public override void _Ready() {
     _network = NetworkNode.Instance!;
@@ -40,6 +43,9 @@ public partial class PolyGame : Node3D {
 
     _camera = new IsometricCamera { Name = "IsometricCamera" };
     AddChild(_camera);
+
+    _sound = new SoundManager { Name = "SoundManager" };
+    AddChild(_sound);
 
     _hud = new GameHud { Name = "GameHud" };
     AddChild(_hud);
@@ -65,7 +71,12 @@ public partial class PolyGame : Node3D {
     if (!_hasClock || _state.Over) return;
     var elapsed = (long)(Time.GetTicksMsec() - _clockReceivedAt);
     var left = _clockRemainingMs - elapsed;
-    _hud.UpdateClock(_clockMode, _clockPlayerId, left, true, CanResolveOverdue(left));
+    var second = left <= 0 ? 0L : (left + 999) / 1000;
+    var overdue = CanResolveOverdue(left);
+    if (second == _lastClockSecond && overdue == _lastClockOverdue) return;
+    _lastClockSecond = second;
+    _lastClockOverdue = overdue;
+    _hud.UpdateClock(_clockMode, _clockPlayerId, left, true, overdue);
   }
 
   public override void _UnhandledKeyInput(InputEvent @event) {
@@ -165,6 +176,8 @@ public partial class PolyGame : Node3D {
 
     if (_state.Over) {
       _hasClock = false;
+      _lastClockSecond = long.MinValue;
+      _lastClockOverdue = false;
       _hud.UpdateClock(0, 0, 0, false, false);
       _hud.ShowGameOver(_state);
     }
@@ -176,7 +189,11 @@ public partial class PolyGame : Node3D {
     _clockRemainingMs = packet.DeadlineUnixMilliseconds - packet.ServerUnixMilliseconds;
     _clockReceivedAt = Time.GetTicksMsec();
     _hasClock = true;
-    _hud.UpdateClock(_clockMode, _clockPlayerId, _clockRemainingMs, true, CanResolveOverdue(_clockRemainingMs));
+    var sec = _clockRemainingMs <= 0 ? 0L : (_clockRemainingMs + 999) / 1000;
+    var overdue = CanResolveOverdue(_clockRemainingMs);
+    _lastClockSecond = sec;
+    _lastClockOverdue = overdue;
+    _hud.UpdateClock(_clockMode, _clockPlayerId, _clockRemainingMs, true, overdue);
   }
 
   private bool CanResolveOverdue(long remainingMs) =>
@@ -215,10 +232,11 @@ public partial class PolyGame : Node3D {
     if (validTile == _hoveredTile) return;
     _hoveredTile = validTile;
     _board.SetHoveredTile(_hoveredTile);
-    RefreshHud();
+    RefreshHover();
   }
 
   private void SelectTile(Vector2I? tile) {
+    if (tile != null && tile != _selectedTile) SoundManager.Instance?.PlaySelect();
     _selectedTile = tile;
     RecomputeSelectionAndRefresh();
   }
@@ -237,18 +255,20 @@ public partial class PolyGame : Node3D {
     RefreshHud();
   }
 
-  private void RefreshHud() {
-    AttackTargetInfo? hoveredAttack = null;
+  private AttackTargetInfo? FindHoveredAttack() {
     if (_hoveredTile is { } hov) {
       foreach (var target in _attackTargets) {
-        if (target.Position == hov) {
-          hoveredAttack = target;
-          break;
-        }
+        if (target.Position == hov) return target;
       }
     }
-    _hud.RefreshState(_state, _selectedTile, _hoveredTile, hoveredAttack, _reachableTiles);
+    return null;
   }
+
+  private void RefreshHud() =>
+    _hud.RefreshState(_state, _selectedTile, _hoveredTile, FindHoveredAttack(), _reachableTiles);
+
+  private void RefreshHover() =>
+    _hud.RefreshHover(_state, _selectedTile, _hoveredTile, FindHoveredAttack(), _reachableTiles);
 
   private void FocusCapital() {
     if (_state.FindMyCapital() is { } cap) _camera.FocusOnTile(cap, instant: false);
@@ -312,6 +332,7 @@ public partial class PolyGame : Node3D {
 
       if (snap.OldTile.Ruin && !newTile.Ruin) {
         var gold = new Color(0.99f, 0.84f, 0.28f);
+        SoundManager.Instance?.PlayRuin();
         _board.SpawnFloatingText(snap.Pos, "✦ Ruin Explored!", gold);
         _hud.ShowToast("Ancient Ruin explored!", gold);
         _hud.AddActivity("Ancient Ruin explored!", gold);
@@ -319,6 +340,7 @@ public partial class PolyGame : Node3D {
 
       if (snap.OldCity is { Level: > 0 } oldCity && newCity is { } updatedCity && updatedCity.Level > oldCity.Level) {
         var gold = new Color(0.99f, 0.86f, 0.32f);
+        SoundManager.Instance?.PlayLevelUp();
         _board.SpawnFloatingText(snap.Pos, $"★ Level {updatedCity.Level}!", gold);
         var who = updatedCity.Owner == (int)_state.MyPlayerId ? "Your city" : $"{PlayerName((uint)updatedCity.Owner)}'s city";
         _hud.ShowToast($"{who} reached Level {updatedCity.Level}!", gold);
@@ -490,6 +512,8 @@ public partial class PolyGame : Node3D {
     if (packet.GameId != _state.GameId) return;
     _state.ApplyGameOver(packet);
     _hasClock = false;
+    _lastClockSecond = long.MinValue;
+    _lastClockOverdue = false;
     _hud.UpdateClock(0, 0, 0, false, false);
     RecomputeSelectionAndRefresh();
     _hud.ShowGameOver(_state);
@@ -509,6 +533,8 @@ public partial class PolyGame : Node3D {
 
   private void OnDisconnected() {
     _hasClock = false;
+    _lastClockSecond = long.MinValue;
+    _lastClockOverdue = false;
     _hud.UpdateClock(0, 0, 0, false, false);
     _hud.ShowToast("Disconnected from server — reconnecting...", new Color(0.95f, 0.55f, 0.25f));
   }

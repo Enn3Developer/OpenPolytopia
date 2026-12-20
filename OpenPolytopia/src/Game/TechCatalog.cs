@@ -9,6 +9,9 @@ using OpenPolytopia.Common.Gameplay;
 
 /// <summary>Static catalog of colors, display names, descriptions, and error messages for the client UI.</summary>
 public static class TechCatalog {
+  private static readonly BuildingType[] _buildingTypes = Enum.GetValues<BuildingType>();
+  private static readonly TroopType[] _troopTypes = Enum.GetValues<TroopType>();
+
   private static readonly Color[] _playerColors = [
     new(0.55f, 0.58f, 0.62f), // 0: Neutral
     new(0.20f, 0.45f, 0.92f), // 1: Royal Blue
@@ -98,12 +101,12 @@ public static class TechCatalog {
 
     var unlocks = new List<string>();
 
-    foreach (var buildingType in Enum.GetValues<BuildingType>()) {
+    foreach (var buildingType in _buildingTypes) {
       if (buildings[buildingType] is { } building && building.RequiredTech == techId)
         unlocks.Add(BuildingDisplayName(buildingType));
     }
 
-    foreach (var troopType in Enum.GetValues<TroopType>()) {
+    foreach (var troopType in _troopTypes) {
       if (!troops.IsRegistered(troopType)) continue;
       var troop = troops[troopType];
       if (troop.Cost > 0 && troop.RequiredTech == techId)

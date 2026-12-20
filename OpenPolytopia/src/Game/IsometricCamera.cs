@@ -19,6 +19,8 @@ public partial class IsometricCamera : Node3D {
   private const float KEY_PAN_SPEED_FACTOR = 1.05f;
   private const float TRACKPAD_PAN_SCALE = 20f;
   private const float DRAG_THRESHOLD_PX = 7f;
+  private const float CONVERGENCE_EPSILON = 0.0005f;
+  private const float CONVERGENCE_EPSILON_SQ = CONVERGENCE_EPSILON * CONVERGENCE_EPSILON;
 
   private uint _worldSize;
   private float _tileSize = BoardRenderer.TILE_SIZE;
@@ -87,13 +89,23 @@ public partial class IsometricCamera : Node3D {
     HandleKeyboardControls(dt);
 
     _targetSize = Mathf.Clamp(_targetSize, _minZoom, _maxZoom);
-    var zoomAlpha = 1f - Mathf.Exp(-ZOOM_LERP_SPEED * dt);
-    Camera.Size = Mathf.Lerp(Camera.Size, _targetSize, zoomAlpha);
+    var currentSize = Camera.Size;
+    if (Mathf.Abs(currentSize - _targetSize) > CONVERGENCE_EPSILON) {
+      var zoomAlpha = 1f - Mathf.Exp(-ZOOM_LERP_SPEED * dt);
+      Camera.Size = Mathf.Lerp(currentSize, _targetSize, zoomAlpha);
+    } else if (currentSize != _targetSize) {
+      Camera.Size = _targetSize;
+    }
 
     _targetPosition = ClampPosition(_targetPosition);
-    var panLerpSpeed = (_isDragging || _rightPressed || _middlePressed) ? DRAG_PAN_LERP_SPEED : PAN_LERP_SPEED;
-    var panAlpha = 1f - Mathf.Exp(-panLerpSpeed * dt);
-    Position = Position.Lerp(_targetPosition, panAlpha);
+    var currentPosition = Position;
+    if (currentPosition.DistanceSquaredTo(_targetPosition) > CONVERGENCE_EPSILON_SQ) {
+      var panLerpSpeed = (_isDragging || _rightPressed || _middlePressed) ? DRAG_PAN_LERP_SPEED : PAN_LERP_SPEED;
+      var panAlpha = 1f - Mathf.Exp(-panLerpSpeed * dt);
+      Position = currentPosition.Lerp(_targetPosition, panAlpha);
+    } else if (currentPosition != _targetPosition) {
+      Position = _targetPosition;
+    }
   }
 
   public override void _UnhandledInput(InputEvent @event) {

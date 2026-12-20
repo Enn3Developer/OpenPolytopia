@@ -14,13 +14,12 @@ config/name="OpenPolytopia"
 config/version="0.1.0"
 run/main_scene="res://src/Main.tscn"
 config/features=PackedStringArray("4.7", "C#", "Mobile")
-config/icon="res://icon.png"
 
 [debug]
 
-settings/stdout/print_fps=true
-settings/stdout/print_gpu_profile=true
-file_logging/enable_file_logging=true
+settings/stdout/print_fps=false
+settings/stdout/print_gpu_profile=false
+file_logging/enable_file_logging=false
 shader_language/warnings/treat_warnings_as_errors=true
 
 [display]
@@ -40,4 +39,13 @@ enabled=PackedStringArray("res://addons/polytopia_data/plugin.cfg")
 
 [rendering]
 
+renderer/rendering_method="mobile"
+lights_and_shadows/directional_shadow/size=2048
+lights_and_shadows/directional_shadow/16_bits=true
+lights_and_shadows/positional_shadow/atlas_size=512
+lights_and_shadows/positional_shadow/atlas_16_bits=true
+reflections/sky_reflections/ggx_samples=32
+reflections/reflection_atlas/reflection_size=64
+reflections/reflection_atlas/reflection_count=4
+anti_aliasing/quality/msaa_3d=0
 textures/vram_compression/import_etc2_astc=true

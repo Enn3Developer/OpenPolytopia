@@ -421,4 +421,44 @@ public class GameTroopsTest {
     game.TrainTroop(1, cap, TroopType.Knight).ShouldBe(GameActionResult.Ok);
     game.Troops[cap].Type.ShouldBe(TroopType.Knight);
   }
+
+  [Fact]
+  public void TestGiantEmbarksAsJuggernautAndDisembarksAsGiant() {
+    var game = NewStartedGame();
+    var p1City = game.CityIdsOf(1).First();
+    var land = P(3, 3);
+    var port = P(4, 3);
+    var shore = P(5, 3);
+
+    game.Grid.ModifyTile(land, (ref Tile t) => t.Kind = TileKind.Field);
+    game.Grid.ModifyTile(port, (ref Tile t) => {
+      t.Kind = TileKind.Water;
+      t.Building = (int)WaterTileBuilding.Port;
+      t.Owner = 1;
+    });
+    game.Grid.ModifyTile(shore, (ref Tile t) => t.Kind = TileKind.Field);
+
+    game.Players[0].TechTree.Research(TroopMovement.RAMMING).ShouldBeTrue();
+    game.Players[0].TechTree.Research(TroopMovement.SMITHERY).ShouldBeTrue();
+
+    game.Troops.SpawnTroop(land, 1, p1City, TroopType.Giant);
+    game.MoveTroop(1, land, port).ShouldBe(GameActionResult.Ok);
+    var embarked = game.Troops[port];
+    (embarked.Type, embarked.Hp, embarked.Moved, embarked.Attacked)
+      .ShouldBe((TroopType.Juggernaut, 40u, true, true));
+
+    game.EndTurn(1);
+    game.EndTurn(2);
+    game.MoveTroop(1, port, shore).ShouldBe(GameActionResult.Ok);
+    var disembarked = game.Troops[shore];
+    (disembarked.Type, disembarked.Hp, disembarked.Moved, disembarked.Attacked)
+      .ShouldBe((TroopType.Giant, 40u, true, true));
+
+    game.Troops.SpawnTroop(land, 1, p1City, TroopType.Giant);
+    game.Troops.ModifyTroop(land, (ref TroopData t) => t.Hp = 32);
+    game.MoveTroop(1, land, port).ShouldBe(GameActionResult.Ok);
+    var damagedEmbarked = game.Troops[port];
+    (damagedEmbarked.Type, damagedEmbarked.Hp, damagedEmbarked.Moved, damagedEmbarked.Attacked)
+      .ShouldBe((TroopType.Juggernaut, 32u, true, true));
+  }
 }

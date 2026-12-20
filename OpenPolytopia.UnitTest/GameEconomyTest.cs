@@ -250,8 +250,112 @@ public class GameEconomyTest {
     game.Build(1, P(0, 0), BuildingType.Market).Result.ShouldBe(GameActionResult.Ok);
     (game.Cities[capId].Parks, game.Income(1)).ShouldBe((parksBefore + 1, incomeBefore + 1));
 
-    game.Build(1, P(0, 1), BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.Ok);
-    (game.Cities[capId].Parks, game.Income(1)).ShouldBe((parksBefore + 2, incomeBefore + 2));
+    game.Build(1, P(0, 1), BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.TechLocked);
+    (game.Cities[capId].Parks, game.Income(1)).ShouldBe((parksBefore + 1, incomeBefore + 1));
+
+    var pieces = BuildPieces();
+    var players = new Player[] { new(TribeType.Elyrion, 1), new(TribeType.Imperius, 2) };
+    var elyrionGame = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree, players);
+    elyrionGame.Start();
+    var elyrionCapId = elyrionGame.CityIdsOf(1).First();
+    var forestPos = CapitalPos(elyrionGame, 1) + P(0, 1);
+    elyrionGame.Grid.ModifyTile(forestPos, (ref Tile t) => t.Kind = TileKind.Forest);
+    elyrionGame.Players[0].Stars = 100;
+    elyrionGame[1]!.TechTree.Research(TroopMovement.SANCTUARY).ShouldBeTrue();
+    var elyrionParksBefore = elyrionGame.Cities[elyrionCapId].Parks;
+    var elyrionIncomeBefore = elyrionGame.Income(1);
+    elyrionGame.Build(1, forestPos, BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.Ok);
+    (elyrionGame.Cities[elyrionCapId].Parks, elyrionGame.Income(1), elyrionGame.Grid[forestPos].Building)
+      .ShouldBe((elyrionParksBefore + 1, elyrionIncomeBefore + 1, (int)ForestTileBuilding.Sanctuary));
+  }
+
+  [Fact]
+  public void TestOceanBuildingRulesAndTempleAlignment() {
+    var game = NewStartedGame();
+    game.Players[0].Stars = 100;
+    game[1]!.TechTree.Research(TroopMovement.SAILING);
+    game[1]!.TechTree.Research("fishing");
+    game[1]!.TechTree.Research("aquatism");
+
+    game.Grid.ModifyTile(P(0, 0), (ref Tile t) => t.Kind = TileKind.Ocean);
+    game.Grid.ModifyTile(P(1, 0), (ref Tile t) => {
+      t.Kind = TileKind.Ocean;
+      t.Modifier = (int)OceanTileModifier.Fish;
+    });
+    game.Grid.ModifyTile(P(2, 0), (ref Tile t) => t.Kind = TileKind.Ocean);
+
+    game.Build(1, P(0, 0), BuildingType.Port).Result.ShouldBe(GameActionResult.WrongTile);
+    game.Build(1, P(1, 0), BuildingType.Fishing).Result.ShouldBe(GameActionResult.WrongTile);
+
+    game.Build(1, P(2, 0), BuildingType.WaterTemple).Result.ShouldBe(GameActionResult.Ok);
+    game.Grid[P(2, 0)].Building.ShouldBe((int)OceanTileBuilding.Temple);
+    ((int)OceanTileBuilding.Temple).ShouldBe((int)WaterTileBuilding.Temple);
+    ((int)OceanTileBuilding.Temple).ShouldBe(2);
+  }
+
+  [Fact]
+  public void TestCapturedEnemyCapitalClearsCapitalFlag() {
+    var pieces = BuildPieces();
+    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree, pieces.Players);
+    game.Start();
+
+    var p1CapId = pieces.CapitalIds[0];
+    var p2CapId = pieces.CapitalIds[1];
+    var p1CapPos = CapitalPos(game, 1);
+    var p2CapPos = CapitalPos(game, 2);
+
+    var p1ExtraPos = P(1, 6);
+    var p1ExtraId = game.Cities.RegisterCity(p1ExtraPos);
+    game.Grid.ModifyTile(p1ExtraPos, (ref Tile t) => {
+      t.Kind = TileKind.Village;
+      t.Modifier = (int)VillageTileModifier.City;
+      t.Owner = 1;
+    });
+    game.Cities.ModifyCity(p1ExtraId, (ref CityData c) => {
+      c.Owner = 1;
+      c.Level = 1;
+    });
+
+    game.EndTurn(1);
+    game.Troops.DeleteTroop(p1CapPos);
+    game.Troops.SpawnTroop(p1CapPos, 2, 0, TroopType.Warrior);
+    game.Capture(2, p1CapPos).Result.ShouldBe(GameActionResult.Ok);
+    game.Over.ShouldBeFalse();
+    game.Cities[p1CapId].Owner.ShouldBe(2);
+    game.Cities[p1CapId].Capital.ShouldBeFalse();
+    game.Cities[p2CapId].Capital.ShouldBeTrue();
+
+    var p2NearConqueredPos = P(3, 1);
+    var p2NearConqueredId = game.Cities.RegisterCity(p2NearConqueredPos);
+    var p2ExtraPos = P(6, 3);
+    var p2ExtraId = game.Cities.RegisterCity(p2ExtraPos);
+    foreach (var (pos, id) in new[] { (p2NearConqueredPos, p2NearConqueredId), (p2ExtraPos, p2ExtraId) }) {
+      game.Grid.ModifyTile(pos, (ref Tile t) => {
+        t.Kind = TileKind.Village;
+        t.Modifier = (int)VillageTileModifier.City;
+        t.Owner = 2;
+      });
+      game.Cities.ModifyCity(id, (ref CityData c) => {
+        c.Owner = 2;
+        c.Level = 1;
+      });
+    }
+
+    // Reconstruct a new Game over the same Grid/Cities (simulating save/restore with empty _capitalIdByPlayer).
+    var freshTroops = new TroopManager(SIZE);
+    freshTroops.RegisterTroops(EmbeddedResources.LoadTroops().ShouldNotBeNull());
+    var restoredPlayers = new Player[] { new(TribeType.Imperius, 2), new(TribeType.Imperius, 1) };
+    var restored = new Game(pieces.Grid, pieces.Cities, freshTroops, pieces.Tribes, pieces.Buildings, pieces.TechTree, restoredPlayers);
+    restored.Start();
+
+    restored[2]!.Stars = 100;
+    restored[2]!.TechTree.Research("roads");
+    restored.Build(2, P(2, 1), BuildingType.Road).Result.ShouldBe(GameActionResult.Ok);
+    restored.Cities[p2NearConqueredId].Connected.ShouldBeFalse();
+
+    restored.Build(2, p2CapPos + P(0, 1), BuildingType.Road).Result.ShouldBe(GameActionResult.Ok);
+    restored.Cities[p2ExtraId].Connected.ShouldBeTrue();
+    restored.Cities[p2NearConqueredId].Connected.ShouldBeFalse();
   }
 
   [Fact]

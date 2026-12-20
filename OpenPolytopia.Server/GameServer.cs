@@ -8,33 +8,53 @@ using OpenPolytopia.Common.Network;
 using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>Manages players, lobbies, and running games on top of a <see cref="ServerConnection"/>.</summary>
-public partial class GameServer(int port, string? bindAddress = null, string? databasePath = null,
-  TimeProvider? timeProvider = null) : IDisposable {
+public partial class GameServer : IDisposable {
+  public static readonly TimeSpan UnauthenticatedTimeout = TimeSpan.FromSeconds(30);
   private static readonly TimeSpan START_LOBBY_INTERVAL = TimeSpan.FromSeconds(1);
   private const int MAX_LOBBIES = 100;
+  private const int MAX_LOBBIES_PER_ACCOUNT = 10;
 
-  private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
-  private readonly X509Certificate2? _certificate = ServerTls.LoadAndValidate(bindAddress);
-  private ServerConnection _server = null!;
+  private readonly int _port;
+  private readonly string? _bindAddress;
+  private readonly TimeProvider _timeProvider;
+  private readonly TimeSpan _unauthenticatedTimeout;
+  private readonly X509Certificate2? _certificate;
+  private volatile ServerConnection _server = null!;
   private LobbyManager _lobbyManager = new();
   private GameManager _gameManager = new();
   private readonly Dictionary<uint, string> _playerNames = new();
+  private readonly Dictionary<uint, DateTimeOffset> _unauthenticatedSince = new();
   private readonly GameData _gameData = GameData.LoadEmbedded();
   private readonly SemaphoreSlim _stateLock = new(1, 1);
   private readonly PacketDispatcher<NetworkConnection> _dispatcher = new();
   private readonly CancellationTokenSource _cts = new();
   private int _activeRequests;
+  private int _stopped;
+
+  public GameServer(int port, string? bindAddress = null, string? databasePath = null,
+    TimeProvider? timeProvider = null, TimeSpan? unauthenticatedTimeout = null) {
+    if (unauthenticatedTimeout is { } timeout && timeout <= TimeSpan.Zero)
+      throw new ArgumentOutOfRangeException(nameof(unauthenticatedTimeout), "Timeout must be positive");
+    _port = port;
+    _bindAddress = bindAddress;
+    _timeProvider = timeProvider ?? TimeProvider.System;
+    _unauthenticatedTimeout = unauthenticatedTimeout ?? UnauthenticatedTimeout;
+    _certificate = ServerTls.LoadAndValidate(bindAddress);
+    _store = new(databasePath ?? Environment.GetEnvironmentVariable("OPENPOLYTOPIA_DATABASE") ?? "openpolytopia.db");
+  }
 
   public async Task RunAsync() {
-    _server = new ServerConnection(port, bindAddress, _certificate);
+    if (_cts.IsCancellationRequested) return;
+    _server = new ServerConnection(_port, _bindAddress, _certificate);
     var storedState = _store.LoadState();
     RestoreState(storedState);
     if (_savedState != storedState) _store.SaveState(_savedState!);
+    if (_cts.IsCancellationRequested) return;
     RegisterHandlers();
     _server.OnPacketReceived += ManagePacketAsync;
     _server.OnClientDisconnected += c => _ = ClientDisconnectedAsync(c);
     var lobbyLoop = StartLobbiesLoopAsync(_cts.Token);
-    Console.WriteLine($"Server listening on {bindAddress ?? "*"}:{port}");
+    Console.WriteLine($"Server listening on {_bindAddress ?? "*"}:{_port}");
     try { await _server.RunAsync(); }
     finally {
       _cts.Cancel();
@@ -46,6 +66,7 @@ public partial class GameServer(int port, string? bindAddress = null, string? da
   }
 
   public void Stop() {
+    if (Interlocked.Exchange(ref _stopped, 1) == 1) return;
     _cts.Cancel();
     _server?.Stop();
   }
@@ -63,8 +84,9 @@ public partial class GameServer(int port, string? bindAddress = null, string? da
         }, false);
         return;
       }
-      var mutates = packet is not HandshakePacket and not GetLobbiesPacket and not GetMyGamesPacket and
-        not GetGameStatePacket and not JoinGamePacket and not LeaveGamePacket and not LogoutPacket;
+      var mutates = packet is SetNamePacket or CreateLobbyPacket or JoinLobbyPacket or LeaveLobbyPacket
+        or SetReadyPacket or ResolveOverdueTurnPacket or ResignGamePacket or MoveTroopPacket or AttackPacket
+        or TrainTroopPacket or ResearchTechPacket or BuildPacket or CapturePacket or EndTurnPacket;
       await WithStateAsync(() => DispatchPacketAsync(connection, packet), mutates);
     }
     catch (Exception e) {
@@ -77,15 +99,21 @@ public partial class GameServer(int port, string? bindAddress = null, string? da
   private async Task DispatchPacketAsync(NetworkConnection connection, IPacket packet) {
     if (packet is HandshakePacket handshake) {
       var ok = handshake.Version == NetworkConstants.VERSION;
-      if (ok) _server.CompleteHandshake(connection.Id);
+      if (ok) {
+        _server.CompleteHandshake(connection.Id);
+        if (!_authenticated.ContainsKey(connection.Id))
+          _unauthenticatedSince.TryAdd(connection.Id, _timeProvider.GetUtcNow());
+      }
       SendTo(connection.Id, new HandshakeResponsePacket { Ok = ok, PlayerId = 0 });
       if (!ok) Kick(connection.Id);
     }
     else if (!_server.IsHandshakeDone(connection.Id)) connection.Close();
     else if (packet is not RegisterAccountPacket and not LoginPacket and not ResumeSessionPacket &&
              !_authenticated.ContainsKey(connection.Id)) Kick(connection.Id);
-    else if (!await _dispatcher.DispatchAsync(connection, packet))
-      Console.Error.WriteLine($"Unhandled {packet.GetType().Name} from client {connection.Id}");
+    else if (!await _dispatcher.DispatchAsync(connection, packet)) {
+      Console.Error.WriteLine($"Unhandled {packet.GetType().Name} from client {connection.Id}; closing connection");
+      _outbox.Add(() => _server.CloseConnection(connection.Id));
+    }
   }
 
   private void RegisterHandlers() {
@@ -117,7 +145,7 @@ public partial class GameServer(int port, string? bindAddress = null, string? da
       (s, pid, p) => s.Game.TrainTroop(pid, p.City, (TroopType)p.TroopType),
       (s, pid, p) => new TroopTrainedPacket { GameId = p.GameId, PlayerId = (uint)pid, Position = p.City, TroopType = p.TroopType, Update = s.TakeUpdate() });
     OnSimpleAction<ResearchTechPacket>(p => p.GameId, p => p.ExpectedTurn, r => new ResearchTechResponsePacket { Result = r },
-      (s, pid, p) => s.Game.ResearchTech(pid, p.TechId),
+      (s, pid, p) => p.TechId.Length > 128 ? GameActionResult.TechNotFound : s.Game.ResearchTech(pid, p.TechId),
       (s, pid, p) => new TechResearchedPacket { GameId = p.GameId, PlayerId = (uint)pid, TechId = p.TechId, Update = s.TakeUpdate() });
     OnSimpleAction<BuildPacket>(p => p.GameId, p => p.ExpectedTurn, r => new BuildResponsePacket { Result = r },
       (s, pid, p) => s.Game.Build(pid, p.Position, (BuildingType)p.Building).Result,
@@ -164,8 +192,9 @@ public partial class GameServer(int port, string? bindAddress = null, string? da
     });
 
   private void ManageSetName(NetworkConnection connection, SetNamePacket packet) {
-    var name = packet.Name.Trim();
-    var ok = name.Length is > 0 and <= 32 && !name.Any(char.IsControl);
+    var ok = packet.Name.Length <= 256;
+    var name = ok ? packet.Name.Trim() : "";
+    ok = ok && name.Length is > 0 and <= 32 && !name.Any(char.IsControl);
     if (ok) {
       var accountId = AccountId(connection);
       _pendingRenames[accountId] = name;
@@ -189,8 +218,11 @@ public partial class GameServer(int port, string? bindAddress = null, string? da
 
   private void ManageCreateLobby(NetworkConnection c, CreateLobbyPacket p) {
     LobbyData? lobby = null;
+    var accountId = AccountId(c);
+    var accountLobbies = _lobbyManager.Lobbies.Count(l => l.Players.Count > 0 && l.Players[0].PlayerId == accountId);
     var result = !TryBuildLobbyPlayer(c, p.Tribe, out var player, out var error) ? error
-      : _lobbyManager.LobbiesCount >= MAX_LOBBIES ? LobbyActionResult.TooManyLobbies
+      : _lobbyManager.LobbiesCount >= MAX_LOBBIES || accountLobbies >= MAX_LOBBIES_PER_ACCOUNT
+        ? LobbyActionResult.TooManyLobbies
       : _lobbyManager.CreateLobby(p.MaxPlayers, p.WorldSize, player, out lobby, p.TimerMode);
     SendTo(c.Id, new CreateLobbyResponsePacket { Result = result, LobbyId = lobby?.Id ?? 0 });
     if (lobby != null) Broadcast(new LobbyUpdatedPacket { Lobby = lobby });
@@ -257,11 +289,29 @@ public partial class GameServer(int port, string? bindAddress = null, string? da
 
   private bool TryResolveSession(NetworkConnection connection, ulong gameId,
     [NotNullWhen(true)] out GameSession? session, out int playerId, out GameActionResult result, uint? expectedTurn = null) {
-    session = FindSession(gameId, AccountId(connection));
-    if (session?.Game.Over == true) session.Join(AccountId(connection), connection.Id);
-    playerId = session?.PlayerIdOf(connection.Id) ?? 0;
-    result = session == null ? GameActionResult.GameNotFound
-      : playerId == 0 ? GameActionResult.NotInGame
+    var accountId = AccountId(connection);
+    session = FindSession(gameId, accountId);
+    if (session == null) {
+      playerId = 0;
+      result = GameActionResult.GameNotFound;
+      return false;
+    }
+    var memberPlayerId = session.PlayerIdOfAccount(accountId);
+    if (memberPlayerId == 0) {
+      playerId = 0;
+      result = GameActionResult.NotInGame;
+      return false;
+    }
+    if (session.Game.Over) {
+      if (expectedTurn.HasValue) {
+        playerId = memberPlayerId;
+        result = GameActionResult.GameOver;
+        return false;
+      }
+      session.Join(accountId, connection.Id);
+    }
+    playerId = session.PlayerIdOf(connection.Id);
+    result = playerId == 0 ? GameActionResult.NotInGame
       : expectedTurn.HasValue && expectedTurn.Value != session.Game.Turn &&
         (session.Clock?.Mode == TurnTimerMode.Live || expectedTurn.Value != 0) ? GameActionResult.InvalidParameters
       : GameActionResult.Ok;
@@ -292,6 +342,14 @@ public partial class GameServer(int port, string? bindAddress = null, string? da
       ServerUnixMilliseconds = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds()
     });
   }
+  private void EvictUnauthenticated(DateTimeOffset now) {
+    foreach (var (id, since) in _unauthenticatedSince.ToArray()) {
+      if (now - since < _unauthenticatedTimeout) continue;
+      _unauthenticatedSince.Remove(id);
+      _outbox.Add(() => _server.CloseConnection(id));
+    }
+  }
+
   private void ProcessTimers(DateTimeOffset now) {
     foreach (var session in _gameManager.Sessions)
       while (!session.Game.Over && session.Clock is { Mode: TurnTimerMode.Live } clock && clock.IsExpired(now))

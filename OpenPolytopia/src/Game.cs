@@ -171,9 +171,9 @@ public partial class Game : Control {
       Color = BG_DARK,
       MouseFilter = MouseFilterEnum.Ignore,
     };
-    bg.SetAnchorsPreset(LayoutPreset.FullRect);
     AddChild(bg);
     MoveChild(bg, 0);
+    bg.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
     // Crisp bright title with subtle dark drop shadow.
     titleLabel.AddThemeColorOverride("font_color", TEXT_LIGHT);

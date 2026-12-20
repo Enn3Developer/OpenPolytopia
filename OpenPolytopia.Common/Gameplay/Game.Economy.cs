@@ -74,7 +74,7 @@ public partial class Game {
 
   private BuildResult BuildStructure(PlayerState player, Vector2I position, BuildingType type, Building building) {
     var tile = Grid[position];
-    var kindMatches = tile.Kind == building.Kind || (building.Kind == TileKind.Water && tile.Kind == TileKind.Ocean);
+    var kindMatches = tile.Kind == building.Kind || (type == BuildingType.WaterTemple && tile.Kind == TileKind.Ocean);
     if (!kindMatches) return RejectedBuild(GameActionResult.WrongTile);
     if (tile.Owner != player.Id) return RejectedBuild(GameActionResult.TileNotOwned);
     if (tile.City == 0 || Cities[(uint)tile.City].Owner != player.Id)
@@ -86,7 +86,8 @@ public partial class Game {
          tile.Modifier != resourceModifier))
       return RejectedBuild(GameActionResult.MissingResource);
 
-    if (building.RequiredTech != null && !HasRequiredTech(player, building.RequiredTech))
+    var requiredTech = type == BuildingType.Sanctuary ? TroopMovement.SANCTUARY : building.RequiredTech;
+    if (requiredTech != null && !HasRequiredTech(player, requiredTech))
       return RejectedBuild(GameActionResult.TechLocked);
 
     var cityId = (uint)tile.City;
@@ -118,6 +119,7 @@ public partial class Game {
 
     Cities.ModifyCity(cityId, (ref CityData city) => {
       city.Owner = player.Id;
+      city.Capital = false;
       if (wasVillage) city.Level = 1;
       city.Troops = 0;
       city.Connected = false;

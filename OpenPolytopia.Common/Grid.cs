@@ -75,9 +75,9 @@ public class Grid(uint size) {
 
   public void ModifyMultipleTiles(Vector<int> xPositions, Vector<int> yPositions, ActionRef<Tile> callback) {
     var indexes = (yPositions * (int)size) + xPositions;
-    var indexesArray = new int[Vector<int>.Count];
-    indexes.CopyTo(indexesArray);
-    foreach (var i in indexesArray) callback(ref _grid[i]);
+    Span<int> indexesBuffer = stackalloc int[Vector<int>.Count];
+    indexes.CopyTo(indexesBuffer);
+    foreach (var i in indexesBuffer) callback(ref _grid[i]);
   }
 }
 
@@ -165,22 +165,40 @@ public struct Tile {
   public Tile(TileKind kind) => _inner = (ulong)kind << TILEKIND_POSITION;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public T GetTileModifier<T>() => (T)(object)Modifier;
+  public T GetTileModifier<T>() where T : struct, Enum {
+    if (Unsafe.SizeOf<T>() != sizeof(int))
+      throw new ArgumentException($"enum {typeof(T).Name} must be 32-bit");
+    var value = Modifier;
+    return Unsafe.As<int, T>(ref value);
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void SetTileModifier(object tileModifier) => Modifier = (int)tileModifier;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void SetTileModifier<T>(T tileModifier) => Modifier = (int)(object)tileModifier!;
+  public void SetTileModifier<T>(T tileModifier) where T : struct, Enum {
+    if (Unsafe.SizeOf<T>() != sizeof(int))
+      throw new ArgumentException($"enum {typeof(T).Name} must be 32-bit", nameof(tileModifier));
+    Modifier = Unsafe.As<T, int>(ref tileModifier);
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public T GetTileBuilding<T>() => (T)(object)Building;
+  public T GetTileBuilding<T>() where T : struct, Enum {
+    if (Unsafe.SizeOf<T>() != sizeof(int))
+      throw new ArgumentException($"enum {typeof(T).Name} must be 32-bit");
+    var value = Building;
+    return Unsafe.As<int, T>(ref value);
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void SetTileBuilding(object tileBuilding) => Building = (int)tileBuilding;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void SetTileBuilding<T>(T tileBuilding) => Building = (int)(object)tileBuilding!;
+  public void SetTileBuilding<T>(T tileBuilding) where T : struct, Enum {
+    if (Unsafe.SizeOf<T>() != sizeof(int))
+      throw new ArgumentException($"enum {typeof(T).Name} must be 32-bit", nameof(tileBuilding));
+    Building = Unsafe.As<T, int>(ref tileBuilding);
+  }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public T GetCustomData<T>() where T : ITileCustomData, new() {
@@ -219,10 +237,10 @@ public enum VillageTileModifier { Village = 0, City = 1 }
 public enum FieldTileBuilding {
   None = 0, Sawmill = 1, Windmill = 2, Market = 3, Temple = 4, Forge = 5, Altar = 6, Farm = 7,
 }
-public enum ForestTileBuilding { None = 0, LumberHut = 1, Temple = 2 }
+public enum ForestTileBuilding { None = 0, LumberHut = 1, Temple = 2, Sanctuary = 3 }
 public enum MountainTileBuilding { None = 0, Mine = 1, Temple = 2 }
 public enum WaterTileBuilding { None = 0, Port = 1, Temple = 2 }
-public enum OceanTileBuilding { None = 0, Temple = 1 }
+public enum OceanTileBuilding { None = 0, Temple = 2 }
 public enum VillageTileBuilding { None = 0 }
 
 public interface ITileCustomData {

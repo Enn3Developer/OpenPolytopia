@@ -192,7 +192,7 @@
         "kind": "forest",
         "tile_building": 3,
         "cost": 5,
-        "required_tech": "forestry",
+        "required_tech": "sanctuary",
         "population": 1,
         "unique_per_city": true
       }

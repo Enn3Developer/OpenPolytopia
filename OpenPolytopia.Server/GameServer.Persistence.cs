@@ -7,8 +7,7 @@ using OpenPolytopia.Common.Network;
 using OpenPolytopia.Common.Network.Packets;
 
 public partial class GameServer {
-  private readonly ServerStore _store = new(databasePath ??
-    Environment.GetEnvironmentVariable("OPENPOLYTOPIA_DATABASE") ?? "openpolytopia.db");
+  private readonly ServerStore _store;
   private static readonly JsonSerializerOptions _json = new() { IncludeFields = true };
   private readonly List<Action> _outbox = [];
   private string? _savedState;
@@ -69,6 +68,7 @@ public partial class GameServer {
     var names = new Dictionary<uint, string>(_playerNames);
     var accounts = new Dictionary<uint, uint>(_authenticated);
     var tokens = new Dictionary<uint, string>(_sessionTokens);
+    var unauthenticated = new Dictionary<uint, DateTimeOffset>(_unauthenticatedSince);
     var attachments = _gameManager.Sessions.Where(s => s.Connections.Count != 0)
       .ToDictionary(s => s.Id, s => s.Connections.ToArray());
     try {
@@ -76,6 +76,7 @@ public partial class GameServer {
       var now = _timeProvider.GetUtcNow();
       var changes = stateMayChange || _lobbyManager.Lobbies.Any(l => l.Starting) ||
         _gameManager.Sessions.Any(s => !s.Game.Over && s.Clock?.Mode == TurnTimerMode.Live && s.Clock.IsExpired(now));
+      EvictUnauthenticated(now);
       ProcessTimers(now);
       await action();
       SynchronizeClocks(_timeProvider.GetUtcNow());
@@ -96,6 +97,7 @@ public partial class GameServer {
       RestoreDict(_authenticated, accounts);
       RestoreDict(_sessionTokens, tokens);
       RestoreDict(_playerNames, names);
+      RestoreDict(_unauthenticatedSince, unauthenticated);
       foreach (var (id, connections) in attachments)
         foreach (var (playerId, connectionId) in connections)
           _gameManager[id]!.Join(_gameManager[id]!.Accounts[playerId], connectionId);
