@@ -103,6 +103,16 @@
     "smithery",
     "aquatism",
     "openpolytopia",
-    "XDEV"
+    "XDEV",
+    "attackable",
+    "autowrap",
+    "horiz",
+    "lerp",
+    "Mathf",
+    "seafoam",
+    "stylebox",
+    "tonemap",
+    "unacted",
+    "WASD"
   ]
 }
