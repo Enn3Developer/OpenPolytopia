@@ -81,6 +81,11 @@ public partial class PolyGame : Node3D {
         FocusCapital();
         GetViewport().SetInputAsHandled();
         break;
+      case Key.Tab:
+      case Key.N:
+        FocusNextUnactedUnit();
+        GetViewport().SetInputAsHandled();
+        break;
       case Key.Escape:
         if (_selectedTile != null) {
           SelectTile(null);
@@ -141,6 +146,7 @@ public partial class PolyGame : Node3D {
       if (_state.IsMyTurn) _network.ResearchTech(_state.GameId, _state.Turn, techId);
     };
     _hud.OnFocusCapitalPressed += FocusCapital;
+    _hud.OnNextUnitPressed += FocusNextUnactedUnit;
   }
 
   private void ApplyFullState(GameStatePacket packet) {
@@ -187,7 +193,7 @@ public partial class PolyGame : Node3D {
         _network.MoveTroop(_state.GameId, _state.Turn, from, tile);
         return;
       }
-      if (_attackTargets.Any(t => t.Position == tile)) {
+      if (_attackTargets.Any(t => t.Position == tile) || CanConvertTarget(from, tile)) {
         _network.Attack(_state.GameId, _state.Turn, from, tile);
         return;
       }
@@ -241,11 +247,35 @@ public partial class PolyGame : Node3D {
         }
       }
     }
-    _hud.RefreshState(_state, _selectedTile, _hoveredTile, hoveredAttack);
+    _hud.RefreshState(_state, _selectedTile, _hoveredTile, hoveredAttack, _reachableTiles);
   }
 
   private void FocusCapital() {
     if (_state.FindMyCapital() is { } cap) _camera.FocusOnTile(cap, instant: false);
+  }
+
+  private void FocusNextUnactedUnit() {
+    if (!_state.IsMyTurn) return;
+    if (_state.FindNextUnactedUnit(_selectedTile) is { } next) {
+      SelectTile(next);
+      _camera.FocusOnTile(next, instant: false);
+    }
+    else {
+      _hud.ShowToast("All units have acted this turn!", new Color(0.32f, 0.84f, 0.54f));
+    }
+  }
+
+  private bool CanConvertTarget(Vector2I from, Vector2I target) {
+    if (!_state.IsInside(from) || !_state.IsInside(target) || from == target) return false;
+    var attacker = _state.Troops[from];
+    if (!attacker.IsValid() || attacker.Player != _state.MyPlayerId || attacker.Attacked) return false;
+    var stats = _state.Troops[attacker.Type];
+    if (!stats.Skills.HasSkill(Skill.Convert)) return false;
+    if (attacker.Moved && !stats.Skills.HasSkill(Skill.Dash)) return false;
+    var defender = _state.Troops[target];
+    if (!defender.IsValid() || defender.Player == attacker.Player) return false;
+    var distance = Math.Max(Math.Abs(from.X - target.X), Math.Abs(from.Y - target.Y));
+    return distance <= (int)stats.Range;
   }
 
   private void ReturnToLobby() {
@@ -254,10 +284,64 @@ public partial class PolyGame : Node3D {
     GetTree().ChangeSceneToFile("res://src/Lobby.tscn");
   }
 
-  private void ApplyIncrementalUpdate(GameUpdate update) {
-    var changed = update.Tiles.Select(t => t.Index).ToArray();
+  private readonly record struct TileSnapshot(Vector2I Pos, Tile OldTile, CityData? OldCity, TroopData OldTroop);
+
+  private void ApplyIncrementalUpdate(GameUpdate update) => ApplyUpdateWithFeedback(update);
+
+  private void ApplyUpdateWithFeedback(GameUpdate update, Vector2I? suppressVeteranAt = null) {
+    var cells = _state.Grid.Size * _state.Grid.Size;
+    var snapshots = new List<TileSnapshot>(update.Tiles.Count);
+    var seenIndices = new HashSet<uint>(update.Tiles.Count);
+    var changed = new uint[update.Tiles.Count];
+
+    for (var i = 0; i < update.Tiles.Count; i++) {
+      var index = update.Tiles[i].Index;
+      changed[i] = index;
+      if (index >= cells || !seenIndices.Add(index)) continue;
+      var pos = _state.Grid.IndexToGridPosition(index);
+      snapshots.Add(new TileSnapshot(pos, _state.Grid[index], _state.GetCityAt(pos), _state.Troops[pos]));
+    }
+
     _state.ApplyUpdate(update);
     _board.RefreshTiles(_state, changed);
+
+    foreach (var snap in snapshots) {
+      var newTile = _state.Grid[snap.Pos];
+      var newCity = _state.GetCityAt(snap.Pos);
+      var newTroop = _state.Troops[snap.Pos];
+
+      if (snap.OldTile.Ruin && !newTile.Ruin) {
+        var gold = new Color(0.99f, 0.84f, 0.28f);
+        _board.SpawnFloatingText(snap.Pos, "✦ Ruin Explored!", gold);
+        _hud.ShowToast("Ancient Ruin explored!", gold);
+        _hud.AddActivity("Ancient Ruin explored!", gold);
+      }
+
+      if (snap.OldCity is { Level: > 0 } oldCity && newCity is { } updatedCity && updatedCity.Level > oldCity.Level) {
+        var gold = new Color(0.99f, 0.86f, 0.32f);
+        _board.SpawnFloatingText(snap.Pos, $"★ Level {updatedCity.Level}!", gold);
+        var who = updatedCity.Owner == (int)_state.MyPlayerId ? "Your city" : $"{PlayerName((uint)updatedCity.Owner)}'s city";
+        _hud.ShowToast($"{who} reached Level {updatedCity.Level}!", gold);
+        _hud.AddActivity($"{who} reached Level {updatedCity.Level}!", gold);
+      }
+
+      if (suppressVeteranAt != snap.Pos &&
+          snap.OldTroop.IsValid() && !snap.OldTroop.Veteran &&
+          newTroop.IsValid() && newTroop.Veteran &&
+          newTroop.Player == snap.OldTroop.Player) {
+        CelebrateVeteran(snap.Pos, newTroop);
+      }
+    }
+  }
+
+  private void CelebrateVeteran(Vector2I pos, TroopData troop) {
+    var gold = new Color(0.99f, 0.78f, 0.26f);
+    var unitName = TechCatalog.TroopDisplayName(troop.Type);
+    _board.SpawnFloatingText(pos, "★ Veteran! (+5 HP)", gold);
+    if (troop.Player == _state.MyPlayerId) {
+      _hud.ShowToast($"{unitName} promoted to Veteran! (+5 HP)", gold);
+    }
+    _hud.AddActivity($"{PlayerName(troop.Player)}'s {unitName} became a Veteran!", gold);
   }
 
   private string PlayerName(uint playerId) =>
@@ -289,13 +373,43 @@ public partial class PolyGame : Node3D {
 
   private void OnCombat(CombatPacket packet) {
     if (packet.GameId != _state.GameId) return;
-    var oldAttackerHp = _state.IsInside(packet.From) ? _state.Troops[packet.From].Hp : 0u;
-    var oldDefenderHp = _state.IsInside(packet.Target) ? _state.Troops[packet.Target].Hp : 0u;
+    var oldAttacker = _state.IsInside(packet.From) ? _state.Troops[packet.From] : default;
+    var oldDefender = _state.IsInside(packet.Target) ? _state.Troops[packet.Target] : default;
+    var oldAttackerHp = oldAttacker.IsValid() ? oldAttacker.Hp : 0u;
+    var oldDefenderHp = oldDefender.IsValid() ? oldDefender.Hp : 0u;
     var dmgToDefender = oldDefenderHp > packet.DefenderHp ? oldDefenderHp - packet.DefenderHp : 0u;
     var dmgToAttacker = oldAttackerHp > packet.AttackerHp ? oldAttackerHp - packet.AttackerHp : 0u;
 
-    ApplyIncrementalUpdate(packet.Update);
+    ApplyUpdateWithFeedback(packet.Update, suppressVeteranAt: packet.AttackerKilled ? null : packet.AttackerPosition);
     _board.AnimateCombat(packet.From, packet.Target, dmgToDefender, dmgToAttacker, packet.DefenderKilled);
+
+    if (!packet.DefenderKilled && oldDefender.IsValid() && _state.IsInside(packet.Target)) {
+      var newDefender = _state.Troops[packet.Target];
+      if (newDefender.IsValid() && oldDefender.Player != newDefender.Player) {
+        var violet = Color.FromHtml("#E879F9");
+        var unitName = TechCatalog.TroopDisplayName(newDefender.Type);
+        _board.SpawnFloatingText(packet.Target, "✨ Converted!", violet);
+        _hud.ShowToast($"{PlayerName(newDefender.Player)} converted a {unitName}!", violet);
+        _hud.AddActivity($"{PlayerName(newDefender.Player)} converted {PlayerName(oldDefender.Player)}'s {unitName}!", violet);
+      }
+    }
+
+    if (packet.DefenderKilled && oldDefender.IsValid()) {
+      var color = TechCatalog.PlayerColor(packet.PlayerId);
+      _hud.AddActivity($"{PlayerName(packet.PlayerId)} defeated {PlayerName(oldDefender.Player)}'s {TechCatalog.TroopDisplayName(oldDefender.Type)}", color);
+    }
+
+    if (packet.AttackerKilled && oldAttacker.IsValid() && oldDefender.IsValid()) {
+      var color = TechCatalog.PlayerColor(oldDefender.Player);
+      _hud.AddActivity($"{PlayerName(oldDefender.Player)} defeated {PlayerName(packet.PlayerId)}'s {TechCatalog.TroopDisplayName(oldAttacker.Type)}", color);
+    }
+
+    if (!packet.AttackerKilled && _state.IsInside(packet.AttackerPosition)) {
+      var newAttacker = _state.Troops[packet.AttackerPosition];
+      if (oldAttacker.IsValid() && !oldAttacker.Veteran && newAttacker.IsValid() && newAttacker.Veteran) {
+        CelebrateVeteran(packet.AttackerPosition, newAttacker);
+      }
+    }
 
     if (_selectedTile == packet.From) {
       _selectedTile = packet.AttackerKilled ? null : packet.AttackerPosition;
@@ -316,7 +430,9 @@ public partial class PolyGame : Node3D {
     ApplyIncrementalUpdate(packet.Update);
     var techName = TechCatalog.TechDisplayName(packet.TechId);
     var who = packet.PlayerId == _state.MyPlayerId ? "You" : PlayerName(packet.PlayerId);
-    _hud.ShowToast($"{who} researched {techName}", TechCatalog.PlayerColor(packet.PlayerId));
+    var color = TechCatalog.PlayerColor(packet.PlayerId);
+    _hud.ShowToast($"{who} researched {techName}", color);
+    _hud.AddActivity($"{who} researched {techName}", color);
     RecomputeSelectionAndRefresh();
   }
 
@@ -336,6 +452,7 @@ public partial class PolyGame : Node3D {
     var msg = $"{PlayerName(packet.PlayerId)} captured a city!";
     if (packet.EliminatedPlayer != 0) msg += $" {PlayerName(packet.EliminatedPlayer)} eliminated!";
     _hud.ShowToast(msg, color);
+    _hud.AddActivity(msg, color);
     RecomputeSelectionAndRefresh();
   }
 
@@ -348,17 +465,24 @@ public partial class PolyGame : Node3D {
     RecomputeSelectionAndRefresh();
 
     if (packet.PlayerId == _state.MyPlayerId) {
-      _hud.ShowToast($"Turn {packet.Turn} — Your turn!", new Color(0.22f, 0.82f, 0.48f));
+      var green = new Color(0.22f, 0.82f, 0.48f);
+      _hud.ShowToast($"Turn {packet.Turn} — Your turn!", green);
+      _hud.AddActivity($"Turn {packet.Turn} — Your turn!", green);
     }
     else {
-      _hud.ShowToast($"Turn {packet.Turn} — {PlayerName(packet.PlayerId)}'s turn", TechCatalog.PlayerColor(packet.PlayerId));
+      var color = TechCatalog.PlayerColor(packet.PlayerId);
+      _hud.ShowToast($"Turn {packet.Turn} — {PlayerName(packet.PlayerId)}'s turn", color);
+      _hud.AddActivity($"Turn {packet.Turn} — {PlayerName(packet.PlayerId)}'s turn", color);
     }
   }
 
   private void OnPlayerEliminated(PlayerEliminatedPacket packet) {
     if (packet.GameId != _state.GameId) return;
     ApplyIncrementalUpdate(packet.Update);
-    _hud.ShowToast($"{PlayerName(packet.PlayerId)} has been eliminated!", new Color(0.92f, 0.32f, 0.32f));
+    var red = new Color(0.92f, 0.32f, 0.32f);
+    var msg = $"{PlayerName(packet.PlayerId)} has been eliminated!";
+    _hud.ShowToast(msg, red);
+    _hud.AddActivity(msg, red);
     RecomputeSelectionAndRefresh();
   }
 

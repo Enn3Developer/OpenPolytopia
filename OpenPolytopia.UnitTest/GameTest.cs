@@ -83,4 +83,46 @@ public class GameTest {
     (end.Result, end.GameOver, end.Winner, timed.Over, timed.Winner, timed.CurrentPlayer)
       .ShouldBe((GameActionResult.Ok, true, 2, true, 2, 2));
   }
+
+  [Fact]
+  public void TestMindBenderHealsAdjacentAlliesOnBeginTurn() {
+    var game = NewStartedGame(2);
+    var (healer, ally, cappedAlly, distantAlly, enemy) = (P(4, 4), P(5, 4), P(4, 5), P(7, 4), P(3, 4));
+    game.Troops.SpawnTroop(healer, 1, 0, TroopType.MindBender);
+    game.Troops.SpawnTroop(ally, 1, 0, TroopType.Warrior);
+    game.Troops.SpawnTroop(cappedAlly, 1, 0, TroopType.Warrior);
+    game.Troops.SpawnTroop(distantAlly, 1, 0, TroopType.Warrior);
+    game.Troops.SpawnTroop(enemy, 2, 0, TroopType.Warrior);
+
+    game.Troops.ModifyTroop(ally, (ref TroopData t) => {
+      t.Hp = 3;
+      t.Moved = true;
+    });
+    game.Troops.ModifyTroop(cappedAlly, (ref TroopData t) => {
+      t.Hp = 8;
+      t.Moved = true;
+    });
+    game.Troops.ModifyTroop(distantAlly, (ref TroopData t) => {
+      t.Hp = 3;
+      t.Moved = true;
+    });
+    game.Troops.ModifyTroop(enemy, (ref TroopData t) => {
+      t.Hp = 3;
+      t.Moved = true;
+    });
+
+    NextRound(game);
+    game.Troops[ally].Hp.ShouldBe(7u);
+    game.Troops[cappedAlly].Hp.ShouldBe(10u);
+    game.Troops[distantAlly].Hp.ShouldBe(3u);
+    game.Troops[enemy].Hp.ShouldBe(3u);
+
+    game.Troops.SetVeteran(ally);
+    game.Troops.ModifyTroop(ally, (ref TroopData t) => {
+      t.Hp = 13;
+      t.Moved = true;
+    });
+    NextRound(game);
+    game.Troops[ally].Hp.ShouldBe(15u);
+  }
 }

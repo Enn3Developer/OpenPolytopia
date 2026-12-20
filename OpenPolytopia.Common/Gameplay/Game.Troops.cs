@@ -45,6 +45,8 @@ public partial class Game {
       TransformTroop(to, landType, oldHp);
     }
 
+    if (Grid[to].Ruin) ExploreRuin(player, to);
+
     return GameActionResult.Ok;
   }
 
@@ -61,7 +63,8 @@ public partial class Game {
     var attackerDef = Troops[attacker.Type];
     if (attacker.Moved && !attackerDef.Skills.HasSkill(Skill.Dash))
       return RejectedAttack(GameActionResult.TroopAlreadyMoved);
-    if (attackerDef.Attack == 0) return RejectedAttack(GameActionResult.CannotAttack);
+    if (attackerDef.Attack == 0 && !attackerDef.Skills.HasSkill(Skill.Convert))
+      return RejectedAttack(GameActionResult.CannotAttack);
 
     var defender = Troops[target];
     if (!defender.IsValid()) return RejectedAttack(GameActionResult.NoTarget);
@@ -72,7 +75,7 @@ public partial class Game {
 
     var canClimb = player.TechTree.HasResearched(TechIds.CLIMBING);
     var canNavigate = player.TechTree.HasResearched(TroopMovement.NAVIGATION);
-    return ResolveAttack(from, target, attacker, attackerDef, defender, distance, canClimb, canNavigate);
+    return ResolveAttack(player, from, target, attacker, attackerDef, defender, distance, canClimb, canNavigate);
   }
 
   public GameActionResult TrainTroop(int playerId, Vector2I city, TroopType type) {
@@ -91,7 +94,7 @@ public partial class Game {
 
     var troopDef = Troops[type];
     if (troopDef.Cost == 0) return GameActionResult.TroopNotTrainable;
-    if (troopDef.RequiredTech != null && !player.TechTree.HasResearched(troopDef.RequiredTech))
+    if (troopDef.RequiredTech != null && !HasRequiredTech(player, troopDef.RequiredTech))
       return GameActionResult.TechLocked;
     if (cityData.Troops >= cityData.Level + 1) return GameActionResult.CityFull;
     if (player.Stars < (int)troopDef.Cost) return GameActionResult.NotEnoughStars;
@@ -102,7 +105,7 @@ public partial class Game {
       data.Moved = true;
       data.Attacked = true;
     });
-    Cities.ModifyCity(cityId, (ref CityData c) => c.Troops++);
+    Cities.ModifyCity(cityId, (ref CityData c) => c.Troops = Math.Min(c.Troops + 1, 31));
     player.Score.AddScore(ScoreType.TroopSpawned(1, troopDef.Cost));
     return GameActionResult.Ok;
   }
@@ -118,8 +121,25 @@ public partial class Game {
 
   public uint MaxHpOf(TroopData troop) => Troops[troop.Type].MaxHp + (troop.Veteran ? 5u : 0u);
 
-  private AttackResult ResolveAttack(Vector2I from, Vector2I target, TroopData attacker, Troop attackerDef,
-    TroopData defender, int distance, bool canClimb, bool canNavigate) {
+  private AttackResult ResolveAttack(PlayerState player, Vector2I from, Vector2I target, TroopData attacker,
+    Troop attackerDef, TroopData defender, int distance, bool canClimb, bool canNavigate) {
+    if (attackerDef.Skills.HasSkill(Skill.Convert)) {
+      var convertedCost = Troops[defender.Type].Cost;
+      if (defender.City != 0)
+        Cities.ModifyCity(defender.City, (ref CityData city) => city.Troops = Math.Max(city.Troops - 1, 0));
+      if (this[(int)defender.Player] is { } previousOwner)
+        previousOwner.Score.AddScore(ScoreType.LoseTroop(convertedCost));
+      player.Score.AddScore(ScoreType.TroopSpawned(1, convertedCost));
+      Troops.ModifyTroop(target, (ref TroopData data) => {
+        data.Player = attacker.Player;
+        data.City = 0;
+        data.Moved = true;
+        data.Attacked = true;
+      });
+      Troops.ModifyTroop(from, (ref TroopData data) => data.Attacked = true);
+      return new AttackResult(GameActionResult.Ok, attacker.Hp, defender.Hp, false, false, from);
+    }
+
     var defenderDef = Troops[defender.Type];
     var defenderBonus = DefenseBonus(target, defender, defenderDef);
 
@@ -136,11 +156,27 @@ public partial class Game {
     }
     else {
       Troops.ModifyTroop(target, (ref TroopData data) => data.Hp = defenderHp);
-      if (distance <= defenderDef.Range && defenderDef.Attack > 0) {
+      if (!attackerDef.Skills.HasSkill(Skill.Surprise) && distance <= defenderDef.Range && defenderDef.Attack > 0) {
         attackerHp = defenseDamage >= attacker.Hp ? 0u : attacker.Hp - defenseDamage;
         attackerKilled = attackerHp == 0;
         if (attackerKilled) KillTroop(Grid.GridPositionToIndex(from));
         else Troops.ModifyTroop(from, (ref TroopData data) => data.Hp = attackerHp);
+      }
+    }
+
+    var splashKilled = false;
+    if (attackerDef.Skills.HasSkill(Skill.Splash)) {
+      var splashDamage = Math.Max(1u, attackDamage / 2);
+      foreach (var neighbor in Neighbors(target)) {
+        var other = Troops[neighbor];
+        if (!other.IsValid() || other.Player == attacker.Player) continue;
+        if (splashDamage >= other.Hp) {
+          KillTroop(Grid.GridPositionToIndex(neighbor));
+          splashKilled = true;
+        }
+        else {
+          Troops.ModifyTroop(neighbor, (ref TroopData data) => data.Hp -= splashDamage);
+        }
       }
     }
 
@@ -152,6 +188,11 @@ public partial class Game {
         var wasMoved = attacker.Moved;
         Troops.ModifyTroop(target, (ref TroopData data) => data.Moved = wasMoved);
         attackerPosition = target;
+        if (Grid[target].Ruin) ExploreRuin(player, target);
+      }
+      if ((defenderKilled || splashKilled) && !Troops[attackerPosition].Veteran) {
+        Troops.SetVeteran(attackerPosition);
+        attackerHp = Troops[attackerPosition].Hp;
       }
       if (!(defenderKilled && attackerDef.Skills.HasSkill(Skill.Persist)))
         Troops.ModifyTroop(attackerPosition, (ref TroopData data) => data.Attacked = true);
@@ -161,12 +202,70 @@ public partial class Game {
       defenderKilled, attackerPosition);
   }
 
+  private void ExploreRuin(PlayerState player, Vector2I position) {
+    Grid.ModifyTile(position, (ref Tile t) => t.Ruin = false);
+    var roll = (Turn + (uint)(position.X * 7) + (uint)(position.Y * 13)) % 3u;
+    switch (roll) {
+      case 0:
+        player.Stars += 10;
+        break;
+      case 1: {
+        string? bestTechId = null;
+        var bestCost = uint.MaxValue;
+        var cityCount = OwnedCities(player.Id);
+        foreach (var branch in Enum.GetValues<BranchType>()) {
+          foreach (var node in player.TechTree[branch].Nodes) {
+            if (node.Researched || !player.TechTree.CanResearch(node.Id)) continue;
+            var cost = player.TechTree.ComputeCost(node.Id, cityCount);
+            if (cost is { } c && c < bestCost) {
+              bestCost = c;
+              bestTechId = node.Id;
+            }
+          }
+        }
+        if (bestTechId != null) {
+          player.TechTree.Research(bestTechId);
+          player.Score.AddScore(ScoreType.DiscoveredNewTech);
+          if (bestTechId == TroopMovement.SAILING) UpdateCityConnections(player);
+        }
+        else {
+          player.Stars += 10;
+        }
+        break;
+      }
+      case 2: {
+        uint nearestCityId = 0;
+        var nearestDistanceSquared = int.MaxValue;
+        foreach (var cityId in CityIdsOf(player.Id)) {
+          var cityPosition = Grid.IndexToGridPosition(Cities.GetIndex(cityId));
+          var distanceSquared = (cityPosition - position).LengthSquared();
+          if (distanceSquared < nearestDistanceSquared) {
+            nearestDistanceSquared = distanceSquared;
+            nearestCityId = cityId;
+          }
+        }
+        if (nearestCityId != 0) AddPopulation(nearestCityId, 3, player);
+        else player.Stars += 10;
+        break;
+      }
+    }
+    player.Score.AddScore(ScoreType.ClaimedTile);
+  }
+
   private float DefenseBonus(Vector2I position, TroopData defender, Troop defenderDef) {
-    if (!defenderDef.Skills.HasSkill(Skill.Fortify)) return 1.0f;
     var tile = Grid[position];
-    if (tile.Kind != TileKind.Village || tile.City == 0) return 1.0f;
-    var city = Cities[(uint)tile.City];
-    return city.Owner == (int)defender.Player ? (city.Wall ? 4.0f : 1.5f) : 1.0f;
+    if (defenderDef.Skills.HasSkill(Skill.Fortify) && tile.Kind == TileKind.Village && tile.City != 0) {
+      var city = Cities[(uint)tile.City];
+      if (city.Owner == (int)defender.Player) return city.Wall ? 4.0f : 1.5f;
+    }
+
+    if (this[(int)defender.Player] is not { } owner) return 1.0f;
+    return tile.Kind switch {
+      TileKind.Forest when owner.TechTree.HasResearched("archery") => 1.5f,
+      TileKind.Mountain when owner.TechTree.HasResearched(TechIds.CLIMBING) => 1.5f,
+      TileKind.Water or TileKind.Ocean when owner.TechTree.HasResearched("aquatism") => 1.5f,
+      _ => 1.0f,
+    };
   }
 
   private void TransformTroop(Vector2I pos, TroopType newType, uint oldHp) {

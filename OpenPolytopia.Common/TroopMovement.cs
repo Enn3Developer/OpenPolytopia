@@ -12,6 +12,10 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
   public const string RAMMING = "ramming";
   public const string FOREST_MAGIC = "forest_magic";
   public const string HUNTING = "hunting";
+  public const string FORESTRY = "forestry";
+  public const string SANCTUARY = "sanctuary";
+  public const string CHIVALRY = "chivalry";
+  public const string DRAGON_TAMING = "dragon_taming";
   public const string SMITHERY = "smithery";
 
   public HashSet<Vector2I> ReachableTiles(Vector2I troopPosition, bool canClimb = false, bool canNavigate = true,
@@ -39,7 +43,7 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
         if (IsTerminal(current, troop, mover, isNaval, isFlying, canClimb)) continue;
       }
 
-      var leavingRoad = IsRoad(gameGrid[current]);
+      var leavingRoad = !isNaval && !isFlying && CanUseRoad(gameGrid[current], mover);
       foreach (var direction in WrapperDirection.Directions) {
         var next = current + direction;
         if (!IsInsideGrid(next) || troopManager[next].IsValid()) continue;
@@ -52,7 +56,7 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
             (!troop.Skills.CanEnter(nextTile, canClimb, canNavigate) || !CanCrossInto(nextTile, direction)))
           continue;
 
-        var newCost = cost + (leavingRoad && IsRoad(nextTile) ? 1u : 2u);
+        var newCost = cost + (leavingRoad && CanUseRoad(nextTile, mover) ? 1u : 2u);
         if (newCost > budget || (bestCost.TryGetValue(next, out var known) && known <= newCost)) continue;
 
         bestCost[next] = newCost;
@@ -83,12 +87,15 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
   public static bool IsRoad(Tile tile) =>
     tile.Roads || (tile.Kind == TileKind.Village && tile.Modifier == (int)VillageTileModifier.City);
 
+  public static bool CanUseRoad(Tile tile, uint mover) =>
+    IsRoad(tile) && (tile.Owner == 0 || tile.Owner == (int)mover);
+
   private bool IsTerminal(Vector2I position, Troop troop, uint mover, bool isNaval, bool isFlying, bool canClimb) {
     var tile = gameGrid[position];
     if (!isNaval && !isFlying && IsFriendlyPort(tile, mover)) return true;
     if (isNaval && IsLandTile(tile, canClimb)) return true;
-    if (tile.Kind == TileKind.Forest) return true;
-    if (tile.Kind == TileKind.Mountain && !troop.Skills.HasSkill(Skill.Fly)) return true;
+    if (tile.Kind == TileKind.Forest && !isFlying && !CanUseRoad(tile, mover)) return true;
+    if (tile.Kind == TileKind.Mountain && !isFlying) return true;
     return IsAdjacentToEnemy(position, mover);
   }
 

@@ -30,19 +30,14 @@ public static class TechCatalog {
   ];
 
   private static readonly Dictionary<string, string> _techExtras = new(StringComparer.Ordinal) {
-    ["climbing"] = "Move onto mountains",
     ["sailing"] = "Embark via Ports onto water",
     ["ramming"] = "Embark as Rammer ships",
     ["navigation"] = "Ocean sailing",
-    ["trade"] = "Unlock markets",
     ["chivalry"] = "Burn forests",
-    ["philosophy"] = "Cheaper techs",
     ["diplomacy"] = "Embassies & peace",
-    ["aquatism"] = "Ocean defense bonus",
     ["free_spirit"] = "Disband units",
     ["spiritualism"] = "Grow forests",
     ["construction"] = "Destroy buildings",
-    ["meditation"] = "Defense bonus on mountains",
   };
 
   public static Color PlayerColor(uint playerId) =>
@@ -73,6 +68,8 @@ public static class TechCatalog {
   public static string TechDisplayName(string techId) {
     if (string.IsNullOrWhiteSpace(techId)) return "";
     if (techId == TroopMovement.FOREST_MAGIC) return "Forest Magic";
+    if (techId == "sanctuary") return "Sanctuary";
+    if (techId == "dragon_taming") return "Dragon Taming";
     var parts = techId.Split(['_', '-', ' '], StringSplitOptions.RemoveEmptyEntries);
     for (var i = 0; i < parts.Length; i++) {
       var part = parts[i].ToLowerInvariant();
@@ -85,7 +82,19 @@ public static class TechCatalog {
     ArgumentNullException.ThrowIfNull(buildings);
     ArgumentNullException.ThrowIfNull(troops);
 
-    if (techId == TroopMovement.FOREST_MAGIC) return "Enchant forest animals (+1 Pop)";
+    var curated = techId switch {
+      TroopMovement.FOREST_MAGIC => "Enchant forest animals (+1 Pop)",
+      "sanctuary" => "Build Sanctuary (+1 Pop, +1★/turn) & Lumber Hut in forests",
+      "dragon_taming" => "Train Knights & master ancient forest beasts",
+      "trade" => "Build Markets (+2 Pop per Sawmill, +1★/turn)",
+      "roads" => "Build Roads (2× movement even in forests; +1 Pop to capital & connected cities)",
+      "archery" => "Train Archers, Forest defense bonus (1.5×)",
+      "climbing" => "Climb Mountains, Mountain defense bonus (1.5×)",
+      "aquatism" => "Build Water Temples, Water/Ocean defense bonus (1.5×)",
+      "philosophy" => "Train Mind Benders (Convert enemies & Heal allies)",
+      _ => null,
+    };
+    if (curated != null) return curated;
 
     var unlocks = new List<string>();
 
@@ -123,7 +132,19 @@ public static class TechCatalog {
     BuildingType.MountainTemple => "Mountain Temple",
     BuildingType.WaterTemple => "Water Temple",
     BuildingType.Road => "Road",
+    BuildingType.Market => "Market",
+    BuildingType.Sanctuary => "Sanctuary",
     _ => type.ToString(),
+  };
+
+  public static string TribeSummary(TribeType tribe) => tribe switch {
+    TribeType.Imperius => "Imperius: Starts with Organization (Fruit & 7★)",
+    TribeType.Bardur => "Bardur: Starts with Hunting (Dense Forests & Animals)",
+    TribeType.Oumaji => "Oumaji: Starts with Riding (Open Plains & Crops)",
+    TribeType.Kickoo => "Kickoo: Starts with Fishing (Islands, Fish & Fruit)",
+    TribeType.Vengir => "Vengir: Starts with Climbing (Mountains & Rich Ore)",
+    TribeType.Elyrion => "Elyrion: Starts with Forest Magic & Sanctuaries",
+    _ => tribe.ToString(),
   };
 
   public static string TroopDisplayName(TroopType type) => type switch {

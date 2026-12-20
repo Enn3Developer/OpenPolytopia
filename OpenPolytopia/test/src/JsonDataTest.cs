@@ -70,9 +70,19 @@ public class JsonDataTest(Node testScene) : TestClass(testScene) {
     parsedTribes.Single(t => t.TribeType == TribeType.Imperius).Tribe.TechOverrides.ShouldBeNull();
     var elyrion = parsedTribes.Single(t => t.TribeType == TribeType.Elyrion).Tribe;
     elyrion.StartingBranch.ShouldBe(BranchType.Hunting);
-    var elyrionOverride = elyrion.TechOverrides.ShouldNotBeNull().Single();
-    elyrionOverride.Replaces.ShouldBe("hunting");
-    elyrionOverride.Id.ShouldBe("forest_magic");
+    var elyrionOverrides = elyrion.TechOverrides.ShouldNotBeNull();
+    elyrionOverrides.Select(o => (o.Replaces, o.Id)).ShouldBe([
+      ("hunting", "forest_magic"),
+      ("forestry", "sanctuary"),
+      ("chivalry", "dragon_taming")
+    ]);
+    var elyrionTree = TechTreeDefinition.FromSerializedData(EmbeddedResources.LoadTechTree()!).CreateTechTree(elyrion);
+    elyrionTree.HasResearched("forest_magic").ShouldBeTrue();
+    elyrionTree.CanResearch("sanctuary").ShouldBeTrue();
+    elyrionTree.Find("dragon_taming").ShouldNotBeNull();
+    elyrionTree.Find("hunting").ShouldBeNull();
+    elyrionTree.Find("forestry").ShouldBeNull();
+    elyrionTree.Find("chivalry").ShouldBeNull();
   }
   [Test] public void TestTechOverridesAreWritten() {
     var data = new TribeResource {

@@ -226,16 +226,34 @@ public class ClientGameState {
   public bool HasTech(uint playerId, string techId) =>
     GetPlayer(playerId)?.ResearchedTechs.Contains(techId) ?? false;
 
+  public bool HasEffectiveTech(uint playerId, string techId) =>
+    HasTech(playerId, techId) ||
+    (techId == TroopMovement.HUNTING && HasTech(playerId, TroopMovement.FOREST_MAGIC)) ||
+    (techId == "forestry" && HasTech(playerId, "sanctuary")) ||
+    (techId == "chivalry" && HasTech(playerId, "dragon_taming"));
+
   public uint MaxHpOf(TroopData troop) => Troops[troop.Type].MaxHp + (troop.Veteran ? 5u : 0u);
 
-  public bool HasUnactedUnits() {
-    if (!IsMyTurn) return false;
+  public bool HasUnactedUnits() => FindNextUnactedUnit(null).HasValue;
+
+  public Vector2I? FindNextUnactedUnit(Vector2I? afterPos) {
+    if (!IsMyTurn) return null;
+
+    var hasAfter = afterPos is { } p && IsInside(p);
+    var afterIndex = hasAfter ? Grid.GridPositionToIndex(afterPos!.Value) : 0u;
+    Vector2I? firstMatch = null;
+
     foreach (var (index, troop) in Troops.Troops()) {
       if (troop.Player != MyPlayerId) continue;
-      if (!troop.Moved) return true;
-      if (!troop.Attacked && GetAttackableTargets(Grid.IndexToGridPosition(index)).Count > 0) return true;
+
+      var pos = Grid.IndexToGridPosition(index);
+      if (!CanUnitAct(pos, troop)) continue;
+
+      if (!hasAfter || index > afterIndex) return pos;
+      firstMatch ??= pos;
     }
-    return false;
+
+    return firstMatch;
   }
 
   public HashSet<Vector2I> GetReachableTiles(Vector2I from) {
@@ -244,8 +262,8 @@ public class ClientGameState {
     if (!troop.IsValid() || troop.Player != MyPlayerId || troop.Moved) return [];
     if (troop.Attacked && !Troops[troop.Type].Skills.HasSkill(Skill.Escape)) return [];
 
-    var canClimb = HasTech(MyPlayerId, TechIds.CLIMBING);
-    var canNavigate = HasTech(MyPlayerId, TroopMovement.NAVIGATION);
+    var canClimb = HasEffectiveTech(MyPlayerId, TechIds.CLIMBING);
+    var canNavigate = HasEffectiveTech(MyPlayerId, TroopMovement.NAVIGATION);
     return new TroopMovement(Troops, Grid).ReachableTiles(from, canClimb, canNavigate, canEmbark: true, canDisembark: true);
   }
 
@@ -257,7 +275,9 @@ public class ClientGameState {
     if (!attacker.IsValid() || attacker.Player != MyPlayerId || attacker.Attacked) return targets;
 
     var attackerDef = Troops[attacker.Type];
-    if ((attacker.Moved && !attackerDef.Skills.HasSkill(Skill.Dash)) || attackerDef.Attack == 0) return targets;
+    var canConvert = attackerDef.Skills.HasSkill(Skill.Convert);
+    if ((attacker.Moved && !attackerDef.Skills.HasSkill(Skill.Dash)) || (attackerDef.Attack == 0 && !canConvert))
+      return targets;
 
     var attackerMaxHp = MaxHpOf(attacker);
     var range = (int)attackerDef.Range;
@@ -274,6 +294,11 @@ public class ClientGameState {
         var defender = Troops[pos];
         if (!defender.IsValid() || defender.Player == attacker.Player) continue;
 
+        if (canConvert) {
+          targets.Add(new AttackTargetInfo(pos, 0u, 0u, false, false));
+          continue;
+        }
+
         var defenderDef = Troops[defender.Type];
         var defenderMaxHp = MaxHpOf(defender);
         var defenderBonus = DefenseBonus(pos, defender, defenderDef);
@@ -284,7 +309,8 @@ public class ClientGameState {
 
         var killsTarget = attackDamage >= defender.Hp;
         var distance = Math.Max(Math.Abs(from.X - pos.X), Math.Abs(from.Y - pos.Y));
-        var retaliation = !killsTarget && distance <= defenderDef.Range && defenderDef.Attack > 0
+        var retaliation = !killsTarget && !attackerDef.Skills.HasSkill(Skill.Surprise) &&
+          distance <= defenderDef.Range && defenderDef.Attack > 0
           ? defenseDamage
           : 0u;
         var killsAttacker = !killsTarget && retaliation >= attacker.Hp;
@@ -361,8 +387,8 @@ public class ClientGameState {
         reason = "Not your turn";
       else if (occupied)
         reason = "City tile occupied";
-      else if (stats.RequiredTech != null && !HasTech(MyPlayerId, stats.RequiredTech))
-        reason = $"Requires {TechCatalog.TechDisplayName(stats.RequiredTech)}";
+      else if (stats.RequiredTech != null && !HasEffectiveTech(MyPlayerId, stats.RequiredTech))
+        reason = $"Requires {DisplayRequiredTechName(MyPlayerId, stats.RequiredTech)}";
       else if (full)
         reason = "City is full";
       else if (myStars < (int)stats.Cost)
@@ -381,7 +407,7 @@ public class ClientGameState {
       definition = TechTreeDefinition.Override(overrides);
 
     var techTree = new TechTree(definition);
-    if (me != null) {
+    if (me?.ResearchedTechs != null) {
       foreach (var techId in me.ResearchedTechs)
         techTree.Research(techId);
     }
@@ -429,17 +455,32 @@ public class ClientGameState {
     }
   }
 
+  private bool CanUnitAct(Vector2I pos, TroopData troop) {
+    if (CanCaptureAt(pos)) return true;
+    if (!troop.Moved && GetReachableTiles(pos).Count > 0) return true;
+    if (!troop.Attacked && GetAttackableTargets(pos).Count > 0) return true;
+    return false;
+  }
+
   private float DefenseBonus(Vector2I position, TroopData defender, Troop defenderDef) {
-    if (!defenderDef.Skills.HasSkill(Skill.Fortify)) return 1.0f;
-    var city = GetCityAt(position);
-    return city is { } c && c.Owner == (int)defender.Player ? (c.Wall ? 4.0f : 1.5f) : 1.0f;
+    if (defenderDef.Skills.HasSkill(Skill.Fortify)) {
+      var city = GetCityAt(position);
+      if (city is { } c && c.Owner == (int)defender.Player)
+        return c.Wall ? 4.0f : 1.5f;
+    }
+
+    var tile = Grid[position];
+    if (tile.Kind == TileKind.Forest && HasEffectiveTech(defender.Player, "archery")) return 1.5f;
+    if (tile.Kind == TileKind.Mountain && HasEffectiveTech(defender.Player, TechIds.CLIMBING)) return 1.5f;
+    if (tile.Kind is TileKind.Water or TileKind.Ocean && HasEffectiveTech(defender.Player, "aquatism")) return 1.5f;
+    return 1.0f;
   }
 
   private string? RoadDisabledReason(Tile tile, Building road, int myStars) {
     if (!IsMyTurn) return "Not your turn";
     if (tile.Owner != (int)MyPlayerId && tile.Owner != 0) return "Tile not owned";
-    if (road.RequiredTech != null && !HasTech(MyPlayerId, road.RequiredTech))
-      return $"Requires {TechCatalog.TechDisplayName(road.RequiredTech)}";
+    if (road.RequiredTech != null && !HasEffectiveTech(MyPlayerId, road.RequiredTech))
+      return $"Requires {DisplayRequiredTechName(MyPlayerId, road.RequiredTech)}";
     if (myStars < (int)road.Cost) return $"Need {road.Cost} stars";
     return null;
   }
@@ -449,17 +490,26 @@ public class ClientGameState {
     if (tile.Owner != (int)MyPlayerId) return "Tile not owned";
     if (tile.City == 0 || GetCityById((uint)tile.City)?.Owner != (int)MyPlayerId) return "Not in your city";
     if (tile.Building != 0) return "Tile occupied";
-    if (building.RequiredTech != null && !HasRequiredTech(MyPlayerId, building.RequiredTech))
-      return $"Requires {TechCatalog.TechDisplayName(building.RequiredTech)}";
+    if (building.RequiredTech != null && !HasEffectiveTech(MyPlayerId, building.RequiredTech))
+      return $"Requires {DisplayRequiredTechName(MyPlayerId, building.RequiredTech)}";
     if (building.UniquePerCity && CityHasBuilding((uint)tile.City, tile.Kind, building.TileBuilding))
       return "Already built in city";
     if (myStars < (int)building.Cost) return $"Need {building.Cost} stars";
     return null;
   }
 
-  private bool HasRequiredTech(uint playerId, string requiredTech) =>
-    HasTech(playerId, requiredTech) ||
-    (requiredTech == TroopMovement.HUNTING && HasTech(playerId, TroopMovement.FOREST_MAGIC));
+  private string DisplayRequiredTechName(uint playerId, string requiredTech) {
+    var displayTechId = requiredTech;
+    if (GetPlayer(playerId) is { } player && (TribeType)player.Tribe == TribeType.Elyrion) {
+      displayTechId = requiredTech switch {
+        TroopMovement.HUNTING => TroopMovement.FOREST_MAGIC,
+        "forestry" => "sanctuary",
+        "chivalry" => "dragon_taming",
+        _ => requiredTech,
+      };
+    }
+    return TechCatalog.TechDisplayName(displayTechId);
+  }
 
   private int CountAdjacentMatching(Vector2I position, BuildingType? adjacentTo) {
     if (adjacentTo == null || Buildings[adjacentTo.Value] is not { } adjacentBuilding) return 0;

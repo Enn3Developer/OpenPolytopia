@@ -6,15 +6,16 @@ using Godot;
 /// <summary>Smooth Polytopia-style orthographic isometric camera rig with pan, zoom, and tile picking.</summary>
 public partial class IsometricCamera : Node3D {
   private const float CAMERA_DISTANCE = 36f;
-  private const float CAMERA_PITCH_DEGREES = -36f;
+  private const float CAMERA_PITCH_DEGREES = -40f;
   private const float CAMERA_YAW_DEGREES = 45f;
   private const float PICK_PLANE_Y = 0.25f;
-  private const float MIN_ZOOM = 4.5f;
-  private const float DEFAULT_ZOOM = 11.5f;
+  private const float MIN_ZOOM = 4.0f;
+  private const float DEFAULT_ZOOM = 9.5f;
   private const float ZOOM_STEP_FACTOR = 1.12f;
   private const float KEY_ZOOM_SPEED = 1.45f;
-  private const float ZOOM_LERP_SPEED = 13f;
-  private const float PAN_LERP_SPEED = 15f;
+  private const float ZOOM_LERP_SPEED = 11f;
+  private const float PAN_LERP_SPEED = 12f;
+  private const float DRAG_PAN_LERP_SPEED = 26f;
   private const float KEY_PAN_SPEED_FACTOR = 1.05f;
   private const float TRACKPAD_PAN_SCALE = 20f;
   private const float DRAG_THRESHOLD_PX = 7f;
@@ -35,6 +36,7 @@ public partial class IsometricCamera : Node3D {
   private Vector2 _leftDownPos;
   private Vector2 _lastPointerPos;
   private Vector2I? _hoveredTile;
+  private BoardRenderer? _boardRenderer;
   private bool _initialized;
 
   public Camera3D Camera { get; private set; } = null!;
@@ -89,12 +91,9 @@ public partial class IsometricCamera : Node3D {
     Camera.Size = Mathf.Lerp(Camera.Size, _targetSize, zoomAlpha);
 
     _targetPosition = ClampPosition(_targetPosition);
-    if (_isDragging || _rightPressed || _middlePressed) {
-      Position = _targetPosition;
-    } else {
-      var panAlpha = 1f - Mathf.Exp(-PAN_LERP_SPEED * dt);
-      Position = Position.Lerp(_targetPosition, panAlpha);
-    }
+    var panLerpSpeed = (_isDragging || _rightPressed || _middlePressed) ? DRAG_PAN_LERP_SPEED : PAN_LERP_SPEED;
+    var panAlpha = 1f - Mathf.Exp(-panLerpSpeed * dt);
+    Position = Position.Lerp(_targetPosition, panAlpha);
   }
 
   public override void _UnhandledInput(InputEvent @event) {
@@ -247,12 +246,17 @@ public partial class IsometricCamera : Node3D {
   }
 
   private void PanBetweenScreenPositions(Vector2 fromScreen, Vector2 toScreen) {
-    var fromWorld = ProjectToPickPlane(fromScreen);
-    var toWorld = ProjectToPickPlane(toScreen);
-    if (fromWorld is not { } start || toWorld is not { } end) return;
+    var viewportRect = GetViewport().GetVisibleRect();
+    if (viewportRect.Size.Y < 1f) return;
 
-    var delta = start - end;
-    _targetPosition = ClampPosition(_targetPosition + new Vector3(delta.X, 0f, delta.Z));
+    var deltaPx = toScreen - fromScreen;
+    var unitsPerPixel = Camera.Size / viewportRect.Size.Y;
+    var pitchSin = Mathf.Max(0.0001f, Mathf.Sin(Mathf.DegToRad(Mathf.Abs(CAMERA_PITCH_DEGREES))));
+    var basis = Camera.GlobalTransform.Basis;
+    var right = new Vector3(basis.X.X, 0f, basis.X.Z).Normalized();
+    var up = new Vector3(basis.Y.X, 0f, basis.Y.Z).Normalized();
+    var delta = (right * (-deltaPx.X * unitsPerPixel)) + (up * (deltaPx.Y * unitsPerPixel / pitchSin));
+    _targetPosition = ClampPosition(_targetPosition + delta);
   }
 
   private void PanByScreenVector(Vector2 deltaPx) {
@@ -264,7 +268,50 @@ public partial class IsometricCamera : Node3D {
 
   private Vector2I? PickTile(Vector2 screenPos) {
     if (_worldSize == 0) return null;
-    var hit = ProjectToPickPlane(screenPos);
+
+    var board = ResolveBoardRenderer();
+    if (board != null) {
+      var landHit = PickTileOnPlane(screenPos, BoardRenderer.LAND_TOP_Y);
+      if (landHit is { } landTile &&
+          board.TryGetTileSurfaceY(landTile, out var landY) &&
+          Mathf.IsEqualApprox(landY, BoardRenderer.LAND_TOP_Y)) {
+        return landTile;
+      }
+
+      var waterHit = PickTileOnPlane(screenPos, BoardRenderer.WATER_TOP_Y);
+      if (waterHit is { } waterTile &&
+          board.TryGetTileSurfaceY(waterTile, out var waterY) &&
+          Mathf.IsEqualApprox(waterY, BoardRenderer.WATER_TOP_Y)) {
+        return waterTile;
+      }
+
+      var oceanHit = PickTileOnPlane(screenPos, BoardRenderer.OCEAN_TOP_Y);
+      if (oceanHit is { } oceanTile &&
+          board.TryGetTileSurfaceY(oceanTile, out var oceanY) &&
+          Mathf.IsEqualApprox(oceanY, BoardRenderer.OCEAN_TOP_Y)) {
+        return oceanTile;
+      }
+
+      // Clicking a coastal land cliff face: pick the land tile whose vertical edge was hit
+      if (waterHit is { } cliffTile &&
+          board.TryGetTileSurfaceY(cliffTile, out var cliffY) &&
+          cliffY > BoardRenderer.WATER_TOP_Y) {
+        return cliffTile;
+      }
+      if (oceanHit is { } deepCliffTile &&
+          board.TryGetTileSurfaceY(deepCliffTile, out var deepCliffY) &&
+          deepCliffY > BoardRenderer.OCEAN_TOP_Y) {
+        return deepCliffTile;
+      }
+
+      return landHit ?? waterHit ?? oceanHit;
+    }
+
+    return PickTileOnPlane(screenPos, PICK_PLANE_Y);
+  }
+
+  private Vector2I? PickTileOnPlane(Vector2 screenPos, float planeY) {
+    var hit = ProjectToPickPlane(screenPos, planeY);
     if (hit is not { } worldPos) return null;
 
     var x = Mathf.RoundToInt(worldPos.X / _tileSize);
@@ -273,12 +320,33 @@ public partial class IsometricCamera : Node3D {
     return new Vector2I(x, y);
   }
 
-  private Vector3? ProjectToPickPlane(Vector2 screenPos) {
+  private BoardRenderer? ResolveBoardRenderer() {
+    if (_boardRenderer != null && IsInstanceValid(_boardRenderer)) return _boardRenderer;
+    _boardRenderer = null;
+
+    var parent = GetParent();
+    if (parent == null) return null;
+    var named = parent.GetNodeOrNull<BoardRenderer>("BoardRenderer");
+    if (named != null) {
+      _boardRenderer = named;
+      return _boardRenderer;
+    }
+
+    foreach (var child in parent.GetChildren()) {
+      if (child is BoardRenderer found) {
+        _boardRenderer = found;
+        return _boardRenderer;
+      }
+    }
+    return null;
+  }
+
+  private Vector3? ProjectToPickPlane(Vector2 screenPos, float planeY = PICK_PLANE_Y) {
     var origin = Camera.ProjectRayOrigin(screenPos);
     var normal = Camera.ProjectRayNormal(screenPos);
     if (Mathf.Abs(normal.Y) < 0.0001f) return null;
 
-    var t = (PICK_PLANE_Y - origin.Y) / normal.Y;
+    var t = (planeY - origin.Y) / normal.Y;
     if (t < 0f) return null;
     return origin + (normal * t);
   }

@@ -116,4 +116,272 @@ public class GameEconomyTest {
     eg[2]!.Score.ScoreValue.ShouldBeLessThan(scoreBefore);
     eg.Troops.Troops().Any(e => e.Troop.Player == 2).ShouldBeFalse();
   }
+
+  [Fact]
+  public void TestCityRoadAndPortNetworkConnections() {
+    var game = NewStartedGame();
+    var capId = game.CityIdsOf(1).First();
+    var city2Pos = P(4, 1);
+    var city2Id = game.Cities.RegisterCity(city2Pos);
+    game.Grid.ModifyTile(city2Pos, (ref Tile t) => {
+      t.Kind = TileKind.Village;
+      t.Modifier = (int)VillageTileModifier.City;
+      t.Owner = 1;
+    });
+    game.Cities.ModifyCity(city2Id, (ref CityData c) => {
+      c.Owner = 1;
+      c.Level = 1;
+    });
+    game.Players[0].Stars = 100;
+    game[1]!.TechTree.Research("roads");
+
+    game.Build(1, P(2, 1), BuildingType.Road).Result.ShouldBe(GameActionResult.Ok);
+    (game.Cities[city2Id].Connected, game.Cities[capId].Population, game.Cities[city2Id].Population)
+      .ShouldBe((false, 0, 0));
+
+    game.Build(1, P(3, 1), BuildingType.Road).Result.ShouldBe(GameActionResult.Ok);
+    (game.Cities[city2Id].Connected, game.Cities[capId].Population, game.Cities[city2Id].Population)
+      .ShouldBe((true, 1, 1));
+
+    game.Build(1, P(4, 2), BuildingType.Road).Result.ShouldBe(GameActionResult.Ok);
+    (game.Cities[capId].Population, game.Cities[city2Id].Population).ShouldBe((1, 1));
+
+    var pg = NewStartedGame();
+    var pCapId = pg.CityIdsOf(1).First();
+    var pCity2Pos = P(1, 5);
+    var pCity2Id = pg.Cities.RegisterCity(pCity2Pos);
+    pg.Grid.ModifyTile(pCity2Pos, (ref Tile t) => {
+      t.Kind = TileKind.Village;
+      t.Modifier = (int)VillageTileModifier.City;
+      t.Owner = 1;
+    });
+    pg.Cities.ModifyCity(pCapId, (ref CityData c) => c.Level = 5);
+    pg.Cities.ModifyCity(pCity2Id, (ref CityData c) => {
+      c.Owner = 1;
+      c.Level = 5;
+    });
+    pg.Grid.ModifyTile(P(1, 2), (ref Tile t) => t.Kind = TileKind.Water);
+    pg.Grid.ModifyTile(P(1, 3), (ref Tile t) => t.Kind = TileKind.Ocean);
+    pg.Grid.ModifyTile(P(1, 4), (ref Tile t) => {
+      t.Kind = TileKind.Water;
+      t.Owner = 1;
+      t.City = (int)pCity2Id;
+    });
+    pg.Players[0].Stars = 100;
+    pg[1]!.TechTree.Research(TroopMovement.SAILING);
+
+    pg.Build(1, P(1, 2), BuildingType.Port).Result.ShouldBe(GameActionResult.Ok);
+    (pg.Cities[pCity2Id].Connected, pg.Cities[pCapId].Population, pg.Cities[pCity2Id].Population)
+      .ShouldBe((false, 1, 0));
+
+    pg.Build(1, P(1, 4), BuildingType.Port).Result.ShouldBe(GameActionResult.Ok);
+    (pg.Cities[pCity2Id].Connected, pg.Cities[pCapId].Population, pg.Cities[pCity2Id].Population)
+      .ShouldBe((true, 2, 2));
+  }
+
+  [Fact]
+  public void TestCityLevelUpRewards() {
+    var game = NewStartedGame();
+    var capId = game.CityIdsOf(1).First();
+    var capPos = CapitalPos(game, 1);
+    game.Players[0].Stars = 200;
+    game[1]!.TechTree.Research("farming");
+
+    var baseStars = game.Cities[capId].Stars;
+    SetMod(game, P(0, 0), FieldTileModifier.Crop);
+    game.Build(1, P(0, 0), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
+    (game.Cities[capId].Level, game.Cities[capId].Forge, game.Cities[capId].Stars)
+      .ShouldBe((2, true, baseStars + 2));
+
+    SetMod(game, P(2, 0), FieldTileModifier.Crop);
+    SetMod(game, P(0, 1), FieldTileModifier.Fruit);
+    game.Build(1, P(2, 0), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
+    game.Build(1, P(0, 1), BuildingType.Fruit).Result.ShouldBe(GameActionResult.Ok);
+    (game.Cities[capId].Level, game.Cities[capId].Wall).ShouldBe((3, true));
+
+    SetMod(game, P(2, 1), FieldTileModifier.Crop);
+    SetMod(game, P(0, 2), FieldTileModifier.Crop);
+    game.Grid[P(3, 3)].Owner.ShouldBe(0);
+    game.Build(1, P(2, 1), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
+    game.Build(1, P(0, 2), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
+    (game.Cities[capId].Level, game.Grid[P(3, 3)].Owner, game.Grid[P(3, 3)].City)
+      .ShouldBe((4, 1, (int)capId));
+
+    SetMod(game, P(1, 2), FieldTileModifier.Crop);
+    SetMod(game, P(2, 2), FieldTileModifier.Crop);
+    SetMod(game, P(3, 0), FieldTileModifier.Fruit);
+    game.Troops[capPos].Type.ShouldBe(TroopType.Warrior);
+    game.Troops[capPos].Moved.ShouldBeFalse();
+    game.Build(1, P(1, 2), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
+    game.Build(1, P(2, 2), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
+    game.Build(1, P(3, 0), BuildingType.Fruit).Result.ShouldBe(GameActionResult.Ok);
+    (game.Cities[capId].Level, game.Troops[capPos].Type).ShouldBe((5, TroopType.Giant));
+    var pushed = game.Troops.Troops().First(e => e.Troop.Type == TroopType.Warrior && e.Troop.Player == 1);
+    pushed.Troop.Moved.ShouldBeFalse();
+    var pushedPos = game.Grid.IndexToGridPosition(pushed.Index);
+    (System.Math.Abs(pushedPos.X - capPos.X) <= 1 && System.Math.Abs(pushedPos.Y - capPos.Y) <= 1).ShouldBeTrue();
+
+    for (var dy = -1; dy <= 1; dy++) {
+      for (var dx = -1; dx <= 1; dx++) {
+        var pos = capPos + P(dx, dy);
+        if (!game.Troops[pos].IsValid()) game.Troops.SpawnTroop(pos, 1, capId, TroopType.Warrior);
+      }
+    }
+    game.Cities.ModifyCity(capId, (ref CityData c) => c.Population = 5);
+    var parksBefore = game.Cities[capId].Parks;
+    var starsBefore = game.Players[0].Stars;
+    SetMod(game, P(3, 1), FieldTileModifier.Fruit);
+    game.Build(1, P(3, 1), BuildingType.Fruit).Result.ShouldBe(GameActionResult.Ok);
+    (game.Cities[capId].Level, game.Cities[capId].Parks, game.Players[0].Stars)
+      .ShouldBe((6, parksBefore + 1, starsBefore - 2 + 5));
+  }
+
+  [Fact]
+  public void TestMarketAndSanctuaryGrantParksIncome() {
+    var game = NewStartedGame();
+    var capId = game.CityIdsOf(1).First();
+    game.Players[0].Stars = 100;
+    game[1]!.TechTree.Research("trade");
+    game[1]!.TechTree.Research("forestry");
+    game.Grid.ModifyTile(P(0, 1), (ref Tile t) => t.Kind = TileKind.Forest);
+
+    var parksBefore = game.Cities[capId].Parks;
+    var incomeBefore = game.Income(1);
+    game.Build(1, P(0, 0), BuildingType.Market).Result.ShouldBe(GameActionResult.Ok);
+    (game.Cities[capId].Parks, game.Income(1)).ShouldBe((parksBefore + 1, incomeBefore + 1));
+
+    game.Build(1, P(0, 1), BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.Ok);
+    (game.Cities[capId].Parks, game.Income(1)).ShouldBe((parksBefore + 2, incomeBefore + 2));
+  }
+
+  [Fact]
+  public void TestElyrionSanctuaryTechOverrideAllowsSanctuaryAndLumberHut() {
+    var pieces = BuildPieces();
+    var players = new Player[] { new(TribeType.Elyrion, 1), new(TribeType.Imperius, 2) };
+    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree, players);
+    game.Start();
+
+    var cap = CapitalPos(game, 1);
+    var forestA = cap + P(1, 0);
+    var forestB = cap + P(0, 1);
+    game.Grid.ModifyTile(forestA, (ref Tile t) => t.Kind = TileKind.Forest);
+    game.Grid.ModifyTile(forestB, (ref Tile t) => t.Kind = TileKind.Forest);
+    game.Players[0].Stars = 100;
+
+    game.Build(1, forestA, BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.TechLocked);
+    game.Build(1, forestB, BuildingType.LumberHut).Result.ShouldBe(GameActionResult.TechLocked);
+
+    game.Players[0].TechTree.Research(TroopMovement.SANCTUARY).ShouldBeTrue();
+    game.Build(1, forestA, BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.Ok);
+    game.Build(1, forestB, BuildingType.LumberHut).Result.ShouldBe(GameActionResult.Ok);
+  }
+
+  [Fact]
+  public void TestCityConnectionEdgeCasesAndOverflowSafety() {
+    // Road must not connect through an enemy city, nor sea route through enemy water.
+    var game = NewStartedGame();
+    var cap1Id = game.CityIdsOf(1).First();
+    var enemyMidPos = P(3, 1);
+    var enemyMidId = game.Cities.RegisterCity(enemyMidPos);
+    game.Grid.ModifyTile(enemyMidPos, (ref Tile t) => {
+      t.Kind = TileKind.Village;
+      t.Modifier = (int)VillageTileModifier.City;
+      t.Owner = 2;
+    });
+    game.Cities.ModifyCity(enemyMidId, (ref CityData c) => {
+      c.Owner = 2;
+      c.Level = 1;
+    });
+
+    var farCityPos = P(5, 1);
+    var farCityId = game.Cities.RegisterCity(farCityPos);
+    game.Grid.ModifyTile(farCityPos, (ref Tile t) => {
+      t.Kind = TileKind.Village;
+      t.Modifier = (int)VillageTileModifier.City;
+      t.Owner = 1;
+    });
+    game.Cities.ModifyCity(farCityId, (ref CityData c) => {
+      c.Owner = 1;
+      c.Level = 1;
+    });
+
+    game.Players[0].Stars = 100;
+    game[1]!.TechTree.Research("roads");
+    game.Build(1, P(2, 1), BuildingType.Road).Result.ShouldBe(GameActionResult.Ok);
+    game.Build(1, P(4, 1), BuildingType.Road).Result.ShouldBe(GameActionResult.Ok);
+    game.Cities[farCityId].Connected.ShouldBeFalse();
+
+    // Giant spawn must not push a land unit onto water or a water bridge.
+    var wg = NewStartedGame();
+    var wCapId = wg.CityIdsOf(1).First();
+    var wCapPos = CapitalPos(wg, 1);
+    wg.Players[0].Stars = 100;
+    wg.Cities.ModifyCity(wCapId, (ref CityData c) => {
+      c.Level = 4;
+      c.Population = 4;
+      c.Parks = 31;
+    });
+    for (var dy = -1; dy <= 1; dy++) {
+      for (var dx = -1; dx <= 1; dx++) {
+        if (dx == 0 && dy == 0) continue;
+        var pos = wCapPos + P(dx, dy);
+        wg.Grid.ModifyTile(pos, (ref Tile t) => {
+          t.Kind = TileKind.Water;
+          t.Roads = pos == wCapPos + P(1, 0);
+        });
+      }
+    }
+    wg.Grid.ModifyTile(P(3, 3), (ref Tile t) => {
+      t.Owner = 1;
+      t.City = (int)wCapId;
+      t.Modifier = (int)FieldTileModifier.Fruit;
+    });
+    var starsBefore = wg.Players[0].Stars;
+    wg.Build(1, P(3, 3), BuildingType.Fruit).Result.ShouldBe(GameActionResult.Ok);
+    (wg.Troops[wCapPos].Type, wg.Cities[wCapId].Parks, wg.Players[0].Stars)
+      .ShouldBe((TroopType.Warrior, 31, starsBefore - 2 + 5));
+    wg.Troops[wCapPos + P(1, 0)].IsValid().ShouldBeFalse();
+
+    // High-level city population addition near 5-bit boundary (31) must not wrap.
+    var og = NewStartedGame();
+    var oCapId = og.CityIdsOf(1).First();
+    og.Players[0].Stars = 100;
+    og[1]!.TechTree.Research("farming");
+    og.Cities.ModifyCity(oCapId, (ref CityData c) => {
+      c.Level = 30;
+      c.Population = 30;
+    });
+    SetMod(og, P(0, 0), FieldTileModifier.Crop);
+    var res = og.Build(1, P(0, 0), BuildingType.Farm);
+    (res.Result, res.LevelsGained, og.Cities[oCapId].Level, og.Cities[oCapId].Population)
+      .ShouldBe((GameActionResult.Ok, 1u, 31, 1));
+
+    // Capturing a player's capital prevents that player from forming new connections.
+    var cg = NewStartedGame();
+    var p1CapPos = CapitalPos(cg, 1);
+    var p1ExtraA = P(1, 5);
+    var p1ExtraB = P(3, 5);
+    var extraAId = cg.Cities.RegisterCity(p1ExtraA);
+    var extraBId = cg.Cities.RegisterCity(p1ExtraB);
+    foreach (var (pos, id) in new[] { (p1ExtraA, extraAId), (p1ExtraB, extraBId) }) {
+      cg.Grid.ModifyTile(pos, (ref Tile t) => {
+        t.Kind = TileKind.Village;
+        t.Modifier = (int)VillageTileModifier.City;
+        t.Owner = 1;
+      });
+      cg.Cities.ModifyCity(id, (ref CityData c) => {
+        c.Owner = 1;
+        c.Level = 1;
+      });
+    }
+    cg.EndTurn(1);
+    cg.Troops.DeleteTroop(p1CapPos);
+    cg.Troops.SpawnTroop(p1CapPos, 2, 0, TroopType.Warrior);
+    cg.Capture(2, p1CapPos).Result.ShouldBe(GameActionResult.Ok);
+    cg.EndTurn(2);
+    cg.Players[0].Stars = 100;
+    cg[1]!.TechTree.Research("roads");
+    cg.Build(1, P(2, 5), BuildingType.Road).Result.ShouldBe(GameActionResult.Ok);
+    (cg.Cities[extraAId].Connected, cg.Cities[extraBId].Connected).ShouldBe((false, false));
+  }
 }

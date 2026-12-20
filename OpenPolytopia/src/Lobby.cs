@@ -22,9 +22,30 @@ public partial class Lobby : Control {
     ("Massive (30×30)", 30),
   ];
 
+  private static readonly Color BG_DARK = new(15f / 255f, 23f / 255f, 42f / 255f); // #0F172A
+  private static readonly Color CARD_BG = new(17f / 255f, 24f / 255f, 39f / 255f, 0.96f); // #111827
+  private static readonly Color INPUT_BG = new(11f / 255f, 18f / 255f, 32f / 255f); // #0B1220
+  private static readonly Color BORDER_SLATE = new(51f / 255f, 65f / 255f, 85f / 255f); // #334155
+  private static readonly Color SKY_BG = new(2f / 255f, 132f / 255f, 199f / 255f); // #0284C7
+  private static readonly Color SKY_BORDER = new(56f / 255f, 189f / 255f, 248f / 255f); // #38BDF8
+  private static readonly Color EMERALD_BG = new(5f / 255f, 150f / 255f, 105f / 255f); // #059669
+  private static readonly Color EMERALD_BORDER = new(52f / 255f, 211f / 255f, 153f / 255f); // #34D399
+  private static readonly Color CRIMSON_BG = new(153f / 255f, 27f / 255f, 27f / 255f); // #991B1B
+  private static readonly Color CRIMSON_BORDER = new(248f / 255f, 113f / 255f, 113f / 255f); // #F87171
+  private static readonly Color AMBER_BG = new(180f / 255f, 83f / 255f, 9f / 255f); // #B45309
+  private static readonly Color AMBER_BORDER = new(251f / 255f, 191f / 255f, 36f / 255f); // #FBBF24
+  private static readonly Color SLATE_BG = new(30f / 255f, 41f / 255f, 59f / 255f); // #1E293B
+  private static readonly Color SLATE_BORDER = new(71f / 255f, 85f / 255f, 105f / 255f); // #475569
+  private static readonly Color TEXT_LIGHT = new(241f / 255f, 245f / 255f, 249f / 255f);
+  private static readonly Color TEXT_SLATE = new(203f / 255f, 213f / 255f, 225f / 255f);
+  private static readonly Color TEXT_MUTED = new(100f / 255f, 116f / 255f, 139f / 255f);
+
   private readonly List<Action> _cleanups = [];
   private ItemList _lobbyList = null!, _gameList = null!;
   private OptionButton _tribeButton = null!, _worldSizeButton = null!, _timerButton = null!;
+  private PanelContainer _tribePreviewPanel = null!;
+  private ColorRect _tribePreviewDot = null!;
+  private Label _tribePreviewLabel = null!;
   private SpinBox _maxPlayersBox = null!;
   private Button _createButton = null!, _joinButton = null!, _leaveButton = null!;
   private Button _openButton = null!, _closeButton = null!, _resignButton = null!, _skipButton = null!, _kickButton = null!;
@@ -83,12 +104,18 @@ public partial class Lobby : Control {
   }
 
   private void BuildUi() {
+    var bg = Add(this, new ColorRect {
+      Color = BG_DARK,
+      MouseFilter = MouseFilterEnum.Ignore,
+    });
+    bg.SetAnchorsPreset(LayoutPreset.FullRect);
+
     var margin = Add(this, new MarginContainer());
     margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     margin.AddThemeConstantOverride("margin_left", 24);
-    margin.AddThemeConstantOverride("margin_top", 20);
+    margin.AddThemeConstantOverride("margin_top", 14);
     margin.AddThemeConstantOverride("margin_right", 24);
-    margin.AddThemeConstantOverride("margin_bottom", 20);
+    margin.AddThemeConstantOverride("margin_bottom", 14);
 
     var root = Add(margin, new VBoxContainer {
       SizeFlagsHorizontal = SizeFlags.ExpandFill,
@@ -96,33 +123,59 @@ public partial class Lobby : Control {
     });
     root.AddThemeConstantOverride("separation", 10);
 
+    // Header bar
     var headerBar = Add(root, new HBoxContainer());
-    headerBar.AddThemeConstantOverride("separation", 8);
-    var title = Add(headerBar, new Label { Text = "Lobbies", SizeFlagsHorizontal = SizeFlags.ExpandFill });
-    title.AddThemeFontSizeOverride("font_size", 32);
-    AddButton(headerBar, "Refresh", () => {
+    headerBar.AddThemeConstantOverride("separation", 10);
+    var title = Add(headerBar, new Label {
+      Text = "OpenPolytopia  •  Lobbies",
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      VerticalAlignment = VerticalAlignment.Center,
+    });
+    title.AddThemeFontSizeOverride("font_size", 28);
+    title.AddThemeColorOverride("font_color", TEXT_LIGHT);
+    title.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.55f));
+    title.AddThemeConstantOverride("shadow_offset_x", 0);
+    title.AddThemeConstantOverride("shadow_offset_y", 2);
+
+    var refreshButton = AddButton(headerBar, "Refresh", () => {
       _network.RefreshLobbies();
       _network.RefreshMyGames();
     });
-    AddButton(headerBar, "Logout", () => {
+    StyleButton(refreshButton, SLATE_BG, SLATE_BORDER);
+    var logoutButton = AddButton(headerBar, "Logout", () => {
       _network.Logout();
       GetTree().ChangeSceneToFile("res://src/Game.tscn");
     });
+    StyleButton(logoutButton, SLATE_BG, SLATE_BORDER);
 
-    var createBar = Add(root, new HBoxContainer());
+    // Lobbies card
+    var lobbiesCard = AddCard(root, out var lobbiesBox);
+    lobbiesCard.SizeFlagsVertical = SizeFlags.ExpandFill;
+
+    var lobbiesHeadingRow = Add(lobbiesBox, new HBoxContainer());
+    var lobbiesHeading = Add(lobbiesHeadingRow, new Label {
+      Text = "Available Lobbies",
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+    });
+    lobbiesHeading.AddThemeFontSizeOverride("font_size", 19);
+    lobbiesHeading.AddThemeColorOverride("font_color", TEXT_LIGHT);
+
+    var createBar = Add(lobbiesBox, new HBoxContainer());
     createBar.AddThemeConstantOverride("separation", 8);
-    Add(createBar, new Label { Text = "Tribe:" });
+    AddFieldLabel(createBar, "Tribe:");
     _tribeButton = Add(createBar, new OptionButton());
     var tribes = EmbeddedResources.LoadTribes()?.Tribes ?? [];
     foreach (var entry in tribes) _tribeButton.AddItem(entry.TribeType.ToString(), (int)entry.TribeType);
     if (_tribeButton.ItemCount > 0) _tribeButton.Select(0);
+    StyleOptionButton(_tribeButton);
 
-    Add(createBar, new Label { Text = "Map:" });
+    AddFieldLabel(createBar, "Map:");
     _worldSizeButton = Add(createBar, new OptionButton());
     foreach (var (label, size) in WORLD_SIZES) _worldSizeButton.AddItem(label, (int)size);
     _worldSizeButton.Select(_worldSizeButton.GetItemIndex((int)DEFAULT_WORLD_SIZE));
+    StyleOptionButton(_worldSizeButton);
 
-    Add(createBar, new Label { Text = "Players:" });
+    AddFieldLabel(createBar, "Players:");
     _maxPlayersBox = Add(createBar, new SpinBox {
       MinValue = LobbyRules.MIN_PLAYERS,
       MaxValue = LobbyRules.MaxPlayersFor(DEFAULT_WORLD_SIZE),
@@ -130,47 +183,112 @@ public partial class Lobby : Control {
       Rounded = true,
       Value = DEFAULT_MAX_PLAYERS,
     });
+    StyleSpinBox(_maxPlayersBox);
     _worldSizeButton.ItemSelected += _ => ClampMaxPlayers();
 
-    Add(createBar, new Label { Text = "Timer:" });
+    AddFieldLabel(createBar, "Timer:");
     _timerButton = Add(createBar, new OptionButton());
     _timerButton.AddItem("Live", TIMER_LIVE);
     _timerButton.AddItem("24h", TIMER_DAILY);
     _timerButton.Select(_timerButton.GetItemIndex(TIMER_LIVE));
+    StyleOptionButton(_timerButton);
 
-    _createButton = AddButton(createBar, "Create lobby", () => {
+    var createSpacer = Add(createBar, new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+    createSpacer.MouseFilter = MouseFilterEnum.Ignore;
+
+    _createButton = AddButton(createBar, "Create Lobby", () => {
       var worldSize = SelectedWorldSize();
       var maxPlayers = (uint)Math.Clamp((int)_maxPlayersBox.Value, (int)LobbyRules.MIN_PLAYERS, (int)LobbyRules.MaxPlayersFor(worldSize));
       _network.CreateLobby(maxPlayers, worldSize, (uint)_tribeButton.GetSelectedId(), (uint)_timerButton.GetSelectedId());
     });
+    StyleButton(_createButton, EMERALD_BG, EMERALD_BORDER);
 
-    _lobbyList = AddList(root);
-    var bottomBar = Add(root, new HBoxContainer());
+    // 1-line Tribe Preview pill
+    _tribePreviewPanel = Add(lobbiesBox, new PanelContainer());
+    var previewRow = Add(_tribePreviewPanel, new HBoxContainer());
+    previewRow.AddThemeConstantOverride("separation", 8);
+    var dotFrame = Add(previewRow, new PanelContainer {
+      CustomMinimumSize = new Vector2(14, 14),
+      SizeFlagsVertical = SizeFlags.ShrinkCenter,
+      MouseFilter = MouseFilterEnum.Ignore,
+    });
+    dotFrame.AddThemeStyleboxOverride("panel", MakeBox(Colors.Transparent, new Color(1f, 1f, 1f, 0.35f), cornerRadius: 4, borderWidth: 1, padX: 0, padY: 0));
+    _tribePreviewDot = Add(dotFrame, new ColorRect {
+      CustomMinimumSize = new Vector2(12, 12),
+      MouseFilter = MouseFilterEnum.Ignore,
+    });
+    _tribePreviewLabel = Add(previewRow, new Label {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      ClipText = true,
+    });
+    _tribePreviewLabel.AddThemeFontSizeOverride("font_size", 13);
+    _tribePreviewLabel.AddThemeColorOverride("font_color", TEXT_SLATE);
+    _tribeButton.ItemSelected += _ => UpdateTribePreview();
+    UpdateTribePreview();
+
+    _lobbyList = AddList(lobbiesBox);
+    var bottomBar = Add(lobbiesBox, new HBoxContainer());
     bottomBar.AddThemeConstantOverride("separation", 8);
     _joinButton = AddButton(bottomBar, "Join", () =>
       WithSelectedLobby(l => _network.JoinLobby(l.Id, (uint)_tribeButton.GetSelectedId())));
+    StyleButton(_joinButton, SKY_BG, SKY_BORDER);
     _leaveButton = AddButton(bottomBar, "Leave", () => WithSelectedLobby(l => _network.LeaveLobby(l.Id)));
-    _readyButton = Add(bottomBar, new CheckButton { Text = "Ready" });
+    StyleButton(_leaveButton, CRIMSON_BG, CRIMSON_BORDER);
+    _readyButton = Add(bottomBar, new CheckButton {
+      Text = "Ready",
+      FocusMode = FocusModeEnum.None,
+      MouseDefaultCursorShape = CursorShape.PointingHand,
+    });
+    StyleCheckButton(_readyButton);
     _readyButton.Toggled += ready => WithSelectedLobby(l => {
       if (l[_network.PlayerId] != null) _network.SetReady(l.Id, ready);
     });
-    _statusLabel = Add(bottomBar, new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+    _statusLabel = Add(bottomBar, new Label {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      VerticalAlignment = VerticalAlignment.Center,
+    });
+    _statusLabel.AddThemeFontSizeOverride("font_size", 13);
+    _statusLabel.AddThemeColorOverride("font_color", TEXT_SLATE);
 
-    AddHeading(root, "My games", 24);
-    _gameList = AddList(root);
+    // My Games card
+    var gamesCard = AddCard(root, out var gamesBox);
+    gamesCard.SizeFlagsVertical = SizeFlags.ExpandFill;
+
+    var gamesHeading = Add(gamesBox, new Label {
+      Text = "My Games",
+      HorizontalAlignment = HorizontalAlignment.Left,
+    });
+    gamesHeading.AddThemeFontSizeOverride("font_size", 19);
+    gamesHeading.AddThemeColorOverride("font_color", TEXT_LIGHT);
+
+    _gameList = AddList(gamesBox);
     _gameList.ItemActivated += index => {
       var id = _gameList.GetItemMetadata((int)index).AsUInt64();
       if (id != 0) OpenGame(id);
     };
-    var gamesBar = Add(root, new HBoxContainer());
+    var gamesBar = Add(gamesBox, new HBoxContainer());
     gamesBar.AddThemeConstantOverride("separation", 8);
     _openButton = AddButton(gamesBar, "Open", () => WithSelectedGame(OpenGame));
+    StyleButton(_openButton, SKY_BG, SKY_BORDER);
     _closeButton = AddButton(gamesBar, "Close", () => { if (_openGameId != 0) _network.CloseGame(_openGameId); });
+    StyleButton(_closeButton, SLATE_BG, SLATE_BORDER);
     _resignButton = AddButton(gamesBar, "Resign", () => WithSelectedGame(PromptResign));
+    StyleButton(_resignButton, CRIMSON_BG, CRIMSON_BORDER);
     _skipButton = AddButton(gamesBar, "Skip overdue turn", SkipOverdue, disabled: true);
+    StyleButton(_skipButton, AMBER_BG, AMBER_BORDER);
     _kickButton = AddButton(gamesBar, "Kick overdue player", OnKickPressed, disabled: true);
-    _gameStatusLabel = Add(gamesBar, new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-    _clockLabel = Add(gamesBar, new Label());
+    StyleButton(_kickButton, CRIMSON_BG, CRIMSON_BORDER);
+    _gameStatusLabel = Add(gamesBar, new Label {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      VerticalAlignment = VerticalAlignment.Center,
+    });
+    _gameStatusLabel.AddThemeFontSizeOverride("font_size", 13);
+    _gameStatusLabel.AddThemeColorOverride("font_color", TEXT_SLATE);
+    _clockLabel = Add(gamesBar, new Label {
+      VerticalAlignment = VerticalAlignment.Center,
+    });
+    _clockLabel.AddThemeFontSizeOverride("font_size", 13);
+    _clockLabel.AddThemeColorOverride("font_color", AMBER_BORDER);
 
     _kickDialog = AddDialog("Kick overdue player", "Kick", OnKickConfirmed, "Eliminate the player whose turn is overdue?");
     _resignDialog = AddDialog("Resign", "Resign", () => { if (_resignGameId != 0) _network.ResignGame(_resignGameId); });
@@ -180,11 +298,36 @@ public partial class Lobby : Control {
     parent.AddChild(node);
     return node;
   }
-  private static void AddHeading(Node parent, string text, int fontSize) =>
-    Add(parent, new Label { Text = text, HorizontalAlignment = HorizontalAlignment.Left })
-      .AddThemeFontSizeOverride("font_size", fontSize);
+  private static PanelContainer AddCard(Node parent, out VBoxContainer content) {
+    var card = Add(parent, new PanelContainer {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+    });
+    var style = MakeBox(CARD_BG, BORDER_SLATE, cornerRadius: 14, borderWidth: 1, padX: 18, padY: 12);
+    style.ShadowColor = new Color(0f, 0f, 0f, 0.42f);
+    style.ShadowSize = 16;
+    card.AddThemeStyleboxOverride("panel", style);
+    content = Add(card, new VBoxContainer {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      SizeFlagsVertical = SizeFlags.ExpandFill,
+    });
+    content.AddThemeConstantOverride("separation", 8);
+    return card;
+  }
+  private static void AddFieldLabel(Node parent, string text) {
+    var label = Add(parent, new Label {
+      Text = text,
+      VerticalAlignment = VerticalAlignment.Center,
+    });
+    label.AddThemeFontSizeOverride("font_size", 13);
+    label.AddThemeColorOverride("font_color", TEXT_SLATE);
+  }
   private static Button AddButton(Node parent, string text, Action onPressed, bool disabled = false) {
-    var button = Add(parent, new Button { Text = text, Disabled = disabled });
+    var button = Add(parent, new Button {
+      Text = text,
+      Disabled = disabled,
+      FocusMode = FocusModeEnum.None,
+      MouseDefaultCursorShape = CursorShape.PointingHand,
+    });
     button.Pressed += onPressed;
     return button;
   }
@@ -193,7 +336,19 @@ public partial class Lobby : Control {
       SizeFlagsHorizontal = SizeFlags.ExpandFill,
       SizeFlagsVertical = SizeFlags.ExpandFill,
       CustomMinimumSize = new Vector2(0, 140),
+      FocusMode = FocusModeEnum.None,
     });
+    list.AddThemeStyleboxOverride("panel", MakeBox(INPUT_BG, BORDER_SLATE, cornerRadius: 8, borderWidth: 1, padX: 8, padY: 6));
+    list.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+    list.AddThemeStyleboxOverride("selected", MakeBox(new Color(14f / 255f, 116f / 255f, 144f / 255f, 0.55f), SKY_BORDER, cornerRadius: 6, borderWidth: 1, padX: 6, padY: 3));
+    list.AddThemeStyleboxOverride("selected_focus", MakeBox(new Color(14f / 255f, 116f / 255f, 144f / 255f, 0.65f), SKY_BORDER, cornerRadius: 6, borderWidth: 1, padX: 6, padY: 3));
+    list.AddThemeStyleboxOverride("hovered", MakeBox(new Color(30f / 255f, 41f / 255f, 59f / 255f, 0.70f), new Color(71f / 255f, 85f / 255f, 105f / 255f, 0.50f), cornerRadius: 6, borderWidth: 1, padX: 6, padY: 3));
+    list.AddThemeColorOverride("font_color", TEXT_LIGHT);
+    list.AddThemeColorOverride("font_selected_color", Colors.White);
+    list.AddThemeColorOverride("font_hovered_color", Colors.White);
+    list.AddThemeColorOverride("guide_color", new Color(51f / 255f, 65f / 255f, 85f / 255f, 0.35f));
+    list.AddThemeConstantOverride("v_separation", 4);
+    list.AddThemeFontSizeOverride("font_size", 14);
     list.ItemSelected += _ => UpdateButtons();
     return list;
   }
@@ -202,6 +357,97 @@ public partial class Lobby : Control {
     if (text != null) dialog.DialogText = text;
     dialog.Confirmed += onConfirmed;
     return dialog;
+  }
+
+  private static void StyleButton(Button button, Color bg, Color border) {
+    button.AddThemeFontSizeOverride("font_size", 13);
+    button.AddThemeColorOverride("font_color", TEXT_LIGHT);
+    button.AddThemeColorOverride("font_hover_color", Colors.White);
+    button.AddThemeColorOverride("font_pressed_color", Colors.White);
+    button.AddThemeColorOverride("font_disabled_color", TEXT_MUTED);
+    button.AddThemeStyleboxOverride("normal", MakeBox(bg, border, cornerRadius: 8, borderWidth: 1, padX: 14, padY: 6));
+    button.AddThemeStyleboxOverride("hover", MakeBox(bg.Lightened(0.14f), border.Lightened(0.18f), cornerRadius: 8, borderWidth: 1, padX: 14, padY: 6));
+    button.AddThemeStyleboxOverride("pressed", MakeBox(bg.Darkened(0.14f), border, cornerRadius: 8, borderWidth: 1, padX: 14, padY: 6));
+    button.AddThemeStyleboxOverride("disabled", MakeBox(bg.Darkened(0.40f), BORDER_SLATE.Darkened(0.25f), cornerRadius: 8, borderWidth: 1, padX: 14, padY: 6));
+    button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+  }
+
+  private static void StyleOptionButton(OptionButton button) {
+    button.FocusMode = FocusModeEnum.None;
+    button.MouseDefaultCursorShape = CursorShape.PointingHand;
+    button.AddThemeFontSizeOverride("font_size", 13);
+    button.AddThemeColorOverride("font_color", TEXT_LIGHT);
+    button.AddThemeColorOverride("font_hover_color", Colors.White);
+    button.AddThemeColorOverride("font_pressed_color", Colors.White);
+    button.AddThemeColorOverride("font_disabled_color", TEXT_MUTED);
+    button.AddThemeStyleboxOverride("normal", MakeBox(INPUT_BG, BORDER_SLATE, cornerRadius: 7, borderWidth: 1, padX: 10, padY: 5));
+    button.AddThemeStyleboxOverride("hover", MakeBox(SLATE_BG, SKY_BORDER.Darkened(0.15f), cornerRadius: 7, borderWidth: 1, padX: 10, padY: 5));
+    button.AddThemeStyleboxOverride("pressed", MakeBox(SLATE_BG, SKY_BORDER, cornerRadius: 7, borderWidth: 1, padX: 10, padY: 5));
+    button.AddThemeStyleboxOverride("disabled", MakeBox(INPUT_BG.Darkened(0.2f), BORDER_SLATE.Darkened(0.3f), cornerRadius: 7, borderWidth: 1, padX: 10, padY: 5));
+    button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+
+    var popup = button.GetPopup();
+    popup.AddThemeStyleboxOverride("panel", MakeBox(INPUT_BG, BORDER_SLATE, cornerRadius: 8, borderWidth: 1, padX: 6, padY: 6));
+    popup.AddThemeStyleboxOverride("hover", MakeBox(SLATE_BG, SKY_BORDER, cornerRadius: 6, borderWidth: 1, padX: 8, padY: 4));
+    popup.AddThemeColorOverride("font_color", TEXT_LIGHT);
+    popup.AddThemeColorOverride("font_hover_color", Colors.White);
+    popup.AddThemeFontSizeOverride("font_size", 13);
+  }
+
+  private static void StyleSpinBox(SpinBox spinBox) {
+    var lineEdit = spinBox.GetLineEdit();
+    lineEdit.AddThemeFontSizeOverride("font_size", 13);
+    lineEdit.AddThemeColorOverride("font_color", TEXT_LIGHT);
+    lineEdit.AddThemeColorOverride("caret_color", SKY_BORDER);
+    lineEdit.AddThemeStyleboxOverride("normal", MakeBox(INPUT_BG, BORDER_SLATE, cornerRadius: 7, borderWidth: 1, padX: 8, padY: 5));
+    lineEdit.AddThemeStyleboxOverride("focus", MakeBox(INPUT_BG, SKY_BORDER, cornerRadius: 7, borderWidth: 2, padX: 8, padY: 5));
+  }
+
+  private static void StyleCheckButton(CheckButton button) {
+    button.AddThemeFontSizeOverride("font_size", 13);
+    button.AddThemeColorOverride("font_color", TEXT_LIGHT);
+    button.AddThemeColorOverride("font_hover_color", Colors.White);
+    button.AddThemeColorOverride("font_pressed_color", EMERALD_BORDER);
+    button.AddThemeColorOverride("font_disabled_color", TEXT_MUTED);
+    button.AddThemeStyleboxOverride("normal", MakeBox(SLATE_BG, SLATE_BORDER, cornerRadius: 8, borderWidth: 1, padX: 10, padY: 5));
+    button.AddThemeStyleboxOverride("hover", MakeBox(SLATE_BG.Lightened(0.10f), SLATE_BORDER.Lightened(0.15f), cornerRadius: 8, borderWidth: 1, padX: 10, padY: 5));
+    button.AddThemeStyleboxOverride("pressed", MakeBox(new Color(6f / 255f, 78f / 255f, 59f / 255f, 0.85f), EMERALD_BORDER, cornerRadius: 8, borderWidth: 1, padX: 10, padY: 5));
+    button.AddThemeStyleboxOverride("disabled", MakeBox(SLATE_BG.Darkened(0.35f), BORDER_SLATE.Darkened(0.25f), cornerRadius: 8, borderWidth: 1, padX: 10, padY: 5));
+    button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+  }
+
+  private static StyleBoxFlat MakeBox(Color bg, Color border, int cornerRadius, int borderWidth, float padX, float padY) {
+    var style = new StyleBoxFlat {
+      BgColor = bg,
+      BorderColor = border,
+      ContentMarginLeft = padX,
+      ContentMarginRight = padX,
+      ContentMarginTop = padY,
+      ContentMarginBottom = padY,
+    };
+    style.SetCornerRadiusAll(cornerRadius);
+    style.SetBorderWidthAll(borderWidth);
+    return style;
+  }
+
+  private void UpdateTribePreview() {
+    if (_tribeButton.ItemCount == 0) {
+      _tribePreviewPanel.Visible = false;
+      return;
+    }
+    _tribePreviewPanel.Visible = true;
+    var selectedId = _tribeButton.GetSelectedId();
+    var tribe = Enum.IsDefined((TribeType)selectedId) ? (TribeType)selectedId : TribeType.Imperius;
+    var biomeColor = TechCatalog.BiomeGroundColor(tribe);
+    _tribePreviewDot.Color = biomeColor;
+    _tribePreviewLabel.Text = TechCatalog.TribeSummary(tribe);
+    _tribePreviewPanel.AddThemeStyleboxOverride("panel", MakeBox(
+      INPUT_BG,
+      new Color(biomeColor.R, biomeColor.G, biomeColor.B, 0.45f),
+      cornerRadius: 8,
+      borderWidth: 1,
+      padX: 12,
+      padY: 4));
   }
 
   private uint SelectedWorldSize() =>

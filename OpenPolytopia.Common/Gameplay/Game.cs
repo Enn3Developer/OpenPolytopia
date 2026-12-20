@@ -9,6 +9,7 @@ using Godot;
 public partial class Game {
   private readonly Dictionary<int, PlayerState> _playersById;
   private readonly Dictionary<int, int> _turnIndexById;
+  private readonly Dictionary<int, uint> _capitalIdByPlayer = [];
 
   public Grid Grid { get; }
   public CityManager Cities { get; }
@@ -75,9 +76,10 @@ public partial class Game {
 
     foreach (var player in Players) {
       foreach (var cityId in CityIdsOf(player.Id).Where(id => Cities[id].Capital)) {
+        _capitalIdByPlayer.TryAdd(player.Id, cityId);
         var position = Grid.IndexToGridPosition(Cities.GetIndex(cityId));
         Troops.SpawnTroop(position, (uint)player.Id, cityId, TroopType.Warrior);
-        Cities.ModifyCity(cityId, (ref CityData city) => city.Troops++);
+        Cities.ModifyCity(cityId, (ref CityData city) => city.Troops = Math.Min(city.Troops + 1, 31));
       }
     }
 
@@ -150,6 +152,18 @@ public partial class Game {
         if (canHeal) data.Hp = Math.Min(data.Hp + healAmount, maxHp);
         data.ResetActions();
       });
+    }
+
+    foreach (var (index, troop) in ownTroops) {
+      if (!Troops[troop.Type].Skills.HasSkill(Skill.Heal)) continue;
+      var healerPosition = Grid.IndexToGridPosition(index);
+      foreach (var neighbor in Neighbors(healerPosition)) {
+        var ally = Troops[neighbor];
+        if (!ally.IsValid() || ally.Player != (uint)player.Id) continue;
+        var maxHp = MaxHpOf(ally);
+        if (ally.Hp < maxHp)
+          Troops.ModifyTroop(neighbor, (ref TroopData data) => data.Hp = Math.Min(data.Hp + 4u, maxHp));
+      }
     }
   }
 

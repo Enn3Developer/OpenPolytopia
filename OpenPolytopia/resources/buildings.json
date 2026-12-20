@@ -172,6 +172,30 @@
         "required_tech": "roads",
         "population": 0
       }
+    },
+    {
+      "type": "market",
+      "building": {
+        "kind": "field",
+        "tile_building": 3,
+        "cost": 5,
+        "required_tech": "trade",
+        "population": 0,
+        "unique_per_city": true,
+        "adjacent_to": "sawmill",
+        "adjacent_population": 2
+      }
+    },
+    {
+      "type": "sanctuary",
+      "building": {
+        "kind": "forest",
+        "tile_building": 3,
+        "cost": 5,
+        "required_tech": "forestry",
+        "population": 1,
+        "unique_per_city": true
+      }
     }
   ]
 }

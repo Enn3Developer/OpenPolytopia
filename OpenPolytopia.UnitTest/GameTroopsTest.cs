@@ -255,4 +255,170 @@ public class GameTroopsTest {
     var built = game.Build(1, animalTile, BuildingType.Hunting);
     (built.Result, built.Population).ShouldBe((GameActionResult.Ok, 1u));
   }
+
+  [Fact]
+  public void TestRuinsExplorationRewards() {
+    // roll == 0: (1 + 3*7 + 2*13) % 3 = 48 % 3 = 0 -> +10 Stars
+    var starsGame = NewStartedGame();
+    var starsRuin = P(3, 2);
+    starsGame.Grid.ModifyTile(starsRuin, (ref Tile t) => t.Ruin = true);
+    starsGame.Troops.SpawnTroop(P(2, 2), 1, 0, TroopType.Warrior);
+    var starsBefore = starsGame.Players[0].Stars;
+    var starsScoreBefore = starsGame.Players[0].Score.ScoreValue;
+    starsGame.MoveTroop(1, P(2, 2), starsRuin).ShouldBe(GameActionResult.Ok);
+    starsGame.Grid[starsRuin].Ruin.ShouldBeFalse();
+    starsGame.Players[0].Stars.ShouldBe(starsBefore + 10);
+    starsGame.Players[0].Score.ScoreValue.ShouldBe(starsScoreBefore + ScoreType.ClaimedTile.ToInt());
+
+    // roll == 1: (1 + 4*7 + 2*13) % 3 = 55 % 3 = 1 -> cheapest researchable tech
+    var techGame = NewStartedGame();
+    var techRuin = P(4, 2);
+    techGame.Grid.ModifyTile(techRuin, (ref Tile t) => t.Ruin = true);
+    techGame.Troops.SpawnTroop(P(3, 2), 1, 0, TroopType.Warrior);
+    var researchedBefore = techGame.Players[0].TechTree.ResearchedIds().Count();
+    var techScoreBefore = techGame.Players[0].Score.ScoreValue;
+    techGame.MoveTroop(1, P(3, 2), techRuin).ShouldBe(GameActionResult.Ok);
+    techGame.Grid[techRuin].Ruin.ShouldBeFalse();
+    techGame.Players[0].TechTree.ResearchedIds().Count().ShouldBe(researchedBefore + 1);
+    techGame.Players[0].TechTree.HasResearched(TechIds.CLIMBING).ShouldBeTrue();
+    techGame.Players[0].Score.ScoreValue.ShouldBe(
+      techScoreBefore + ScoreType.DiscoveredNewTech.ToInt() + ScoreType.ClaimedTile.ToInt());
+
+    // roll == 2: (1 + 2*7 + 2*13) % 3 = 41 % 3 = 2 -> +3 Pop to nearest owned city
+    var popGame = NewStartedGame();
+    var popRuin = P(2, 2);
+    var nearCityId = popGame.CityIdsOf(1).First();
+    var farCityId = popGame.Cities.RegisterCity(P(6, 6));
+    popGame.Grid.ModifyTile(P(6, 6), (ref Tile t) => {
+      t.Kind = TileKind.Village;
+      t.Owner = 1;
+    });
+    popGame.Cities.ModifyCity(farCityId, (ref CityData c) => {
+      c.Owner = 1;
+      c.Level = 1;
+    });
+    popGame.Grid.ModifyTile(popRuin, (ref Tile t) => t.Ruin = true);
+    popGame.Troops.SpawnTroop(P(2, 3), 1, 0, TroopType.Warrior);
+    popGame.MoveTroop(1, P(2, 3), popRuin).ShouldBe(GameActionResult.Ok);
+    popGame.Grid[popRuin].Ruin.ShouldBeFalse();
+    (popGame.Cities[nearCityId].Level, popGame.Cities[nearCityId].Population).ShouldBe((2, 1));
+    (popGame.Cities[farCityId].Level, popGame.Cities[farCityId].Population).ShouldBe((1, 0));
+
+    // Exploring a ruin by advancing after a kill
+    var killGame = NewStartedGame();
+    killGame.Grid.ModifyTile(starsRuin, (ref Tile t) => t.Ruin = true);
+    killGame.Troops.SpawnTroop(P(2, 2), 1, 0, TroopType.Warrior);
+    killGame.Troops.SpawnTroop(starsRuin, 2, 0, TroopType.Warrior);
+    killGame.Troops.ModifyTroop(starsRuin, (ref TroopData t) => t.Hp = 1);
+    var killStarsBefore = killGame.Players[0].Stars;
+    var killResult = killGame.Attack(1, P(2, 2), starsRuin);
+    (killResult.DefenderKilled, killResult.AttackerPosition).ShouldBe((true, starsRuin));
+    killGame.Grid[starsRuin].Ruin.ShouldBeFalse();
+    killGame.Players[0].Stars.ShouldBe(killStarsBefore + 10);
+  }
+
+  [Fact]
+  public void TestMindBenderConvert() {
+    var game = NewStartedGame();
+    var p2CityId = game.CityIdsOf(2).First();
+    var target = CapitalPos(game, 2);
+    var healerPos = target + P(-1, 0);
+    game.Troops.SpawnTroop(healerPos, 1, 0, TroopType.MindBender);
+    game.Cities[p2CityId].Troops.ShouldBe(1);
+
+    var result = game.Attack(1, healerPos, target);
+    (result.Result, result.AttackerKilled, result.DefenderKilled, result.AttackerPosition)
+      .ShouldBe((GameActionResult.Ok, false, false, healerPos));
+    var converted = game.Troops[target];
+    (converted.Player, converted.City, converted.Moved, converted.Attacked).ShouldBe((1u, 0u, true, true));
+    game.Cities[p2CityId].Troops.ShouldBe(0);
+    game.Troops[healerPos].Attacked.ShouldBeTrue();
+  }
+
+  [Fact]
+  public void TestBomberSplashDamage() {
+    var game = NewStartedGame();
+    var (bomber, primary, splashSurvivor, splashKilled, friendly) = (P(2, 2), P(4, 2), P(5, 2), P(4, 3), P(4, 1));
+    game.Grid.ModifyTile(bomber, (ref Tile t) => t.Kind = TileKind.Water);
+    game.Troops.SpawnTroop(bomber, 1, 0, TroopType.Bomber);
+    game.Troops.SpawnTroop(primary, 2, 0, TroopType.Warrior);
+    game.Troops.SpawnTroop(splashSurvivor, 2, 0, TroopType.Warrior);
+    game.Troops.SpawnTroop(splashKilled, 2, 0, TroopType.Warrior);
+    game.Troops.ModifyTroop(splashKilled, (ref TroopData t) => t.Hp = 1);
+    game.Troops.SpawnTroop(friendly, 1, 0, TroopType.Warrior);
+
+    var result = game.Attack(1, bomber, primary);
+    result.Result.ShouldBe(GameActionResult.Ok);
+    result.DefenderHp.ShouldBe(2u);
+    game.Troops[splashSurvivor].Hp.ShouldBe(6u);
+    game.Troops[splashKilled].IsValid().ShouldBeFalse();
+    game.Troops[friendly].Hp.ShouldBe(10u);
+    (game.Troops[bomber].Veteran, game.Troops[bomber].Hp).ShouldBe((true, 15u));
+  }
+
+  [Fact]
+  public void TestSurprisePreventsRetaliation() {
+    var (game, a, d) = SetupDuel(TroopType.Dagger, TroopType.Warrior);
+    var result = game.Attack(1, a, d);
+    (result.Result, result.DefenderKilled, result.AttackerHp, game.Troops[a].Hp)
+      .ShouldBe((GameActionResult.Ok, false, 10u, 10u));
+  }
+
+  [Fact]
+  public void TestVeteranPromotionAndDoesNotHealAgain() {
+    var (game, a, d) = SetupDuel(TroopType.Warrior, TroopType.Warrior, defHp: 1);
+    game.Troops.ModifyTroop(a, (ref TroopData t) => t.Hp = 4);
+
+    var firstKill = game.Attack(1, a, d);
+    (firstKill.Result, firstKill.DefenderKilled, firstKill.AttackerHp, firstKill.AttackerPosition)
+      .ShouldBe((GameActionResult.Ok, true, 15u, d));
+    (game.Troops[d].Veteran, game.Troops[d].Hp).ShouldBe((true, 15u));
+
+    var nextTarget = d + P(1, 0);
+    game.Troops.SpawnTroop(nextTarget, 2, 0, TroopType.Warrior);
+    game.Troops.ModifyTroop(nextTarget, (ref TroopData t) => t.Hp = 1);
+    game.Troops.ModifyTroop(d, (ref TroopData t) => {
+      t.Hp = 6;
+      t.Attacked = false;
+    });
+
+    var secondKill = game.Attack(1, d, nextTarget);
+    (secondKill.Result, secondKill.DefenderKilled, secondKill.AttackerHp, game.Troops[nextTarget].Hp)
+      .ShouldBe((GameActionResult.Ok, true, 6u, 6u));
+  }
+
+  [Theory]
+  [InlineData(TileKind.Forest, "archery")]
+  [InlineData(TileKind.Mountain, TechIds.CLIMBING)]
+  [InlineData(TileKind.Water, "aquatism")]
+  [InlineData(TileKind.Ocean, "aquatism")]
+  public void TestTerrainDefenseBonuses(TileKind tileKind, string techId) {
+    var (noTechGame, a1, d1) = SetupDuel(TroopType.Warrior, TroopType.Swordsman, defTile: tileKind);
+    var withoutTech = noTechGame.Attack(1, a1, d1);
+
+    var (withTechGame, a2, d2) = SetupDuel(TroopType.Warrior, TroopType.Swordsman, defTile: tileKind);
+    withTechGame.Players[1].TechTree.Research(techId).ShouldBeTrue();
+    var withTech = withTechGame.Attack(1, a2, d2);
+
+    withoutTech.Result.ShouldBe(GameActionResult.Ok);
+    withTech.Result.ShouldBe(GameActionResult.Ok);
+    withTech.DefenderHp.ShouldBeGreaterThan(withoutTech.DefenderHp);
+  }
+
+  [Fact]
+  public void TestElyrionDragonTamingOverrideAllowsTrainingKnight() {
+    var pieces = BuildPieces();
+    var players = new Player[] { new(TribeType.Elyrion, 1), new(TribeType.Imperius, 2) };
+    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree, players);
+    game.Start();
+
+    var cap = CapitalPos(game, 1);
+    game.MoveTroop(1, cap, cap + P(1, 0)).ShouldBe(GameActionResult.Ok);
+    game.Players[0].Stars = 100;
+
+    game.TrainTroop(1, cap, TroopType.Knight).ShouldBe(GameActionResult.TechLocked);
+    game.Players[0].TechTree.Research(TroopMovement.DRAGON_TAMING).ShouldBeTrue();
+    game.TrainTroop(1, cap, TroopType.Knight).ShouldBe(GameActionResult.Ok);
+    game.Troops[cap].Type.ShouldBe(TroopType.Knight);
+  }
 }

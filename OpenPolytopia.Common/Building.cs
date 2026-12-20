@@ -22,6 +22,8 @@ public enum BuildingType {
   [EnumMember(Value = "mountainTemple")] MountainTemple,
   [EnumMember(Value = "waterTemple")] WaterTemple,
   [EnumMember(Value = "road")] Road,
+  [EnumMember(Value = "market")] Market,
+  [EnumMember(Value = "sanctuary")] Sanctuary,
 }
 
 public class Building {
@@ -54,7 +56,7 @@ public class BuildingsSerializedData {
 public partial class BuildingGenerationContext : JsonSerializerContext;
 
 public class BuildingManager {
-  private readonly Dictionary<BuildingType, Building> _buildings = new(16);
+  private readonly Dictionary<BuildingType, Building> _buildings = new(18);
 
   public Building? this[BuildingType type] => _buildings.GetValueOrDefault(type);
 

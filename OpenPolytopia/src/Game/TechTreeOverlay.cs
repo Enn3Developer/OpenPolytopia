@@ -24,13 +24,17 @@ public partial class TechTreeOverlay : Control {
   };
 
   private const int NODE_WIDTH = 192;
-  private const int NODE_HEIGHT = 44;
+  private const int NODE_HEIGHT = 38;
   private const int PAIR_GAP = 4;
+  private const int ROW_GAP = 8;
+  private const int BADGE_WIDTH = 124;
 
   private readonly Dictionary<BranchType, Button[]> _nodeButtons = new();
   private readonly Dictionary<BranchType, Label[]> _nodeTitleLabels = new();
   private readonly Dictionary<BranchType, Label[]> _nodeStatusLabels = new();
   private readonly Dictionary<BranchType, Label[]> _arrowLabels = new();
+  private readonly Dictionary<BranchType, PanelContainer> _branchBadgePanels = new();
+  private readonly Dictionary<BranchType, Label> _branchBadgeLabels = new();
   private readonly Dictionary<(BranchType Branch, int Slot), string> _slotTechIds = new();
   private readonly Dictionary<string, TechNodeInfo> _nodeInfoById = new(StringComparer.Ordinal);
 
@@ -106,6 +110,14 @@ public partial class TechTreeOverlay : Control {
       var titles = _nodeTitleLabels[branch];
       var statuses = _nodeStatusLabels[branch];
       var arrows = _arrowLabels[branch];
+      var rootSlot = slots[0];
+      var isOverrideBranch = !string.IsNullOrEmpty(rootSlot.Id) && IsTribeOverrideTech(rootSlot.Id);
+
+      // Show the actual Tier-0 node name on the branch badge (e.g., "Forest Magic" for Elyrion).
+      var badgeLabel = _branchBadgeLabels[branch];
+      var badgePanel = _branchBadgePanels[branch];
+      badgeLabel.Text = !string.IsNullOrWhiteSpace(rootSlot.Name) ? rootSlot.Name : branch.ToString();
+      ApplyBranchBadgeStyle(branch, badgePanel, badgeLabel, isOverrideBranch);
 
       // Update arrow colors to reflect unlocked prerequisites:
       // arrow[0]: slot 0 -> tier 1, arrow[1]: slot 1 -> slot 3, arrow[2]: slot 2 -> slot 4
@@ -118,69 +130,83 @@ public partial class TechTreeOverlay : Control {
         var btn = buttons[i];
         var title = titles[i];
         var status = statuses[i];
+        var isOverride = !string.IsNullOrEmpty(info.Id) && IsTribeOverrideTech(info.Id);
+        var specialSuffix = isOverride ? " (Tribe Special)" : "";
+        var borderWidth = isOverride ? 2 : 1;
         _slotTechIds[(branch, i)] = info.Id;
 
-        title.Text = info.Name;
+        title.Text = isOverride ? $"✦ {info.Name}" : info.Name;
         var parentIdx = SubTreeTech.ParentOf(i);
         var parentName = parentIdx >= 0 ? slots[parentIdx].Name : null;
 
         if (info.Researched) {
           status.Text = "✓ Researched";
-          status.AddThemeColorOverride("font_color", new Color(0.45f, 0.92f, 0.60f));
-          title.AddThemeColorOverride("font_color", new Color(0.92f, 0.98f, 0.94f));
+          status.AddThemeColorOverride("font_color",
+            isOverride ? new Color(0.95f, 0.84f, 0.56f) : new Color(0.45f, 0.92f, 0.60f));
+          title.AddThemeColorOverride("font_color",
+            isOverride ? new Color(0.96f, 0.94f, 1.0f) : new Color(0.92f, 0.98f, 0.94f));
           ApplyNodeStyle(btn,
-            bg: new Color(0.10f, 0.24f, 0.18f, 0.95f),
+            bg: isOverride ? new Color(0.10f, 0.25f, 0.19f, 0.96f) : new Color(0.10f, 0.24f, 0.18f, 0.95f),
             hoverBg: new Color(0.12f, 0.28f, 0.20f, 0.95f),
             pressedBg: new Color(0.10f, 0.24f, 0.18f, 0.95f),
-            disabledBg: new Color(0.10f, 0.24f, 0.18f, 0.95f),
-            border: new Color(0.28f, 0.72f, 0.44f, 0.85f),
-            disabledBorder: new Color(0.28f, 0.72f, 0.44f, 0.85f));
+            disabledBg: isOverride ? new Color(0.10f, 0.25f, 0.19f, 0.96f) : new Color(0.10f, 0.24f, 0.18f, 0.95f),
+            border: isOverride ? new Color(0.88f, 0.72f, 0.38f, 0.92f) : new Color(0.28f, 0.72f, 0.44f, 0.85f),
+            disabledBorder: isOverride ? new Color(0.88f, 0.72f, 0.38f, 0.92f) : new Color(0.28f, 0.72f, 0.44f, 0.85f),
+            borderWidth: borderWidth);
           btn.Disabled = true;
           btn.MouseDefaultCursorShape = CursorShape.Arrow;
-          btn.TooltipText = $"{info.Name} (Researched)\n{info.Description}";
+          btn.TooltipText = $"{info.Name} (Researched){specialSuffix}\n{info.Description}";
         } else if (info.CanResearch && info.CanAfford && state.IsMyTurn) {
           status.Text = $"★ {info.Cost}";
           status.AddThemeColorOverride("font_color", new Color(0.99f, 0.82f, 0.30f));
-          title.AddThemeColorOverride("font_color", new Color(0.96f, 0.98f, 1.0f));
+          title.AddThemeColorOverride("font_color",
+            isOverride ? new Color(0.98f, 0.92f, 1.0f) : new Color(0.96f, 0.98f, 1.0f));
           ApplyNodeStyle(btn,
-            bg: new Color(0.14f, 0.30f, 0.48f, 0.98f),
-            hoverBg: new Color(0.20f, 0.40f, 0.62f, 1.0f),
-            pressedBg: new Color(0.12f, 0.25f, 0.42f, 1.0f),
-            disabledBg: new Color(0.14f, 0.30f, 0.48f, 0.98f),
-            border: new Color(0.38f, 0.74f, 0.98f, 0.95f),
-            disabledBorder: new Color(0.38f, 0.74f, 0.98f, 0.95f));
+            bg: isOverride ? new Color(0.22f, 0.14f, 0.40f, 0.98f) : new Color(0.14f, 0.30f, 0.48f, 0.98f),
+            hoverBg: isOverride ? new Color(0.30f, 0.20f, 0.52f, 1.0f) : new Color(0.20f, 0.40f, 0.62f, 1.0f),
+            pressedBg: isOverride ? new Color(0.18f, 0.11f, 0.34f, 1.0f) : new Color(0.12f, 0.25f, 0.42f, 1.0f),
+            disabledBg: isOverride ? new Color(0.22f, 0.14f, 0.40f, 0.98f) : new Color(0.14f, 0.30f, 0.48f, 0.98f),
+            border: isOverride ? new Color(0.90f, 0.72f, 0.38f, 0.98f) : new Color(0.38f, 0.74f, 0.98f, 0.95f),
+            disabledBorder: isOverride ? new Color(0.90f, 0.72f, 0.38f, 0.98f) : new Color(0.38f, 0.74f, 0.98f, 0.95f),
+            borderWidth: borderWidth);
           btn.Disabled = false;
           btn.MouseDefaultCursorShape = CursorShape.PointingHand;
-          btn.TooltipText = $"{info.Name} — ★ {info.Cost}\n{info.Description}\nClick to research.";
+          btn.TooltipText = $"{info.Name}{specialSuffix} — ★ {info.Cost}\n{info.Description}\nClick to research.";
         } else if (info.CanResearch) {
           var reason = !state.IsMyTurn ? "Not your turn" : $"Need {info.Cost - stars} more stars";
           status.Text = $"★ {info.Cost}";
-          status.AddThemeColorOverride("font_color", new Color(0.56f, 0.70f, 0.86f));
-          title.AddThemeColorOverride("font_color", new Color(0.76f, 0.82f, 0.90f));
+          status.AddThemeColorOverride("font_color",
+            isOverride ? new Color(0.80f, 0.68f, 0.96f) : new Color(0.56f, 0.70f, 0.86f));
+          title.AddThemeColorOverride("font_color",
+            isOverride ? new Color(0.88f, 0.80f, 0.96f) : new Color(0.76f, 0.82f, 0.90f));
           ApplyNodeStyle(btn,
-            bg: new Color(0.13f, 0.19f, 0.28f, 0.92f),
-            hoverBg: new Color(0.15f, 0.22f, 0.32f, 0.92f),
-            pressedBg: new Color(0.13f, 0.19f, 0.28f, 0.92f),
-            disabledBg: new Color(0.12f, 0.17f, 0.26f, 0.92f),
-            border: new Color(0.28f, 0.44f, 0.64f, 0.70f),
-            disabledBorder: new Color(0.26f, 0.38f, 0.56f, 0.60f));
+            bg: isOverride ? new Color(0.16f, 0.13f, 0.26f, 0.94f) : new Color(0.13f, 0.19f, 0.28f, 0.92f),
+            hoverBg: isOverride ? new Color(0.18f, 0.15f, 0.30f, 0.94f) : new Color(0.15f, 0.22f, 0.32f, 0.92f),
+            pressedBg: isOverride ? new Color(0.16f, 0.13f, 0.26f, 0.94f) : new Color(0.13f, 0.19f, 0.28f, 0.92f),
+            disabledBg: isOverride ? new Color(0.16f, 0.13f, 0.26f, 0.94f) : new Color(0.12f, 0.17f, 0.26f, 0.92f),
+            border: isOverride ? new Color(0.60f, 0.42f, 0.82f, 0.82f) : new Color(0.28f, 0.44f, 0.64f, 0.70f),
+            disabledBorder: isOverride ? new Color(0.60f, 0.42f, 0.82f, 0.82f) : new Color(0.26f, 0.38f, 0.56f, 0.60f),
+            borderWidth: borderWidth);
           btn.Disabled = true;
           btn.MouseDefaultCursorShape = CursorShape.Arrow;
-          btn.TooltipText = $"{info.Name} — ★ {info.Cost} ({reason})\n{info.Description}";
+          btn.TooltipText = $"{info.Name}{specialSuffix} — ★ {info.Cost} ({reason})\n{info.Description}";
         } else {
           status.Text = $"🔒 ★ {info.Cost}";
-          status.AddThemeColorOverride("font_color", new Color(0.46f, 0.50f, 0.58f));
-          title.AddThemeColorOverride("font_color", new Color(0.52f, 0.56f, 0.64f));
+          status.AddThemeColorOverride("font_color",
+            isOverride ? new Color(0.62f, 0.52f, 0.74f) : new Color(0.46f, 0.50f, 0.58f));
+          title.AddThemeColorOverride("font_color",
+            isOverride ? new Color(0.70f, 0.60f, 0.82f) : new Color(0.52f, 0.56f, 0.64f));
           ApplyNodeStyle(btn,
-            bg: new Color(0.09f, 0.11f, 0.16f, 0.88f),
-            hoverBg: new Color(0.09f, 0.11f, 0.16f, 0.88f),
-            pressedBg: new Color(0.09f, 0.11f, 0.16f, 0.88f),
-            disabledBg: new Color(0.09f, 0.11f, 0.16f, 0.88f),
-            border: new Color(0.20f, 0.24f, 0.32f, 0.55f),
-            disabledBorder: new Color(0.20f, 0.24f, 0.32f, 0.55f));
+            bg: isOverride ? new Color(0.12f, 0.09f, 0.18f, 0.90f) : new Color(0.09f, 0.11f, 0.16f, 0.88f),
+            hoverBg: isOverride ? new Color(0.12f, 0.09f, 0.18f, 0.90f) : new Color(0.09f, 0.11f, 0.16f, 0.88f),
+            pressedBg: isOverride ? new Color(0.12f, 0.09f, 0.18f, 0.90f) : new Color(0.09f, 0.11f, 0.16f, 0.88f),
+            disabledBg: isOverride ? new Color(0.12f, 0.09f, 0.18f, 0.90f) : new Color(0.09f, 0.11f, 0.16f, 0.88f),
+            border: isOverride ? new Color(0.42f, 0.30f, 0.58f, 0.68f) : new Color(0.20f, 0.24f, 0.32f, 0.55f),
+            disabledBorder: isOverride ? new Color(0.42f, 0.30f, 0.58f, 0.68f) : new Color(0.20f, 0.24f, 0.32f, 0.55f),
+            borderWidth: borderWidth);
           btn.Disabled = true;
           btn.MouseDefaultCursorShape = CursorShape.Arrow;
-          btn.TooltipText = $"{info.Name} — ★ {info.Cost} (Requires {parentName})\n{info.Description}";
+          btn.TooltipText = $"{info.Name}{specialSuffix} — ★ {info.Cost} (Requires {parentName})\n{info.Description}";
         }
       }
     }
@@ -214,22 +240,22 @@ public partial class TechTreeOverlay : Control {
 
     var panel = new PanelContainer {
       MouseFilter = MouseFilterEnum.Stop,
-      CustomMinimumSize = new Vector2(840, 0),
+      CustomMinimumSize = new Vector2(856, 0),
     };
     var panelStyle = MakeBox(
       new Color(0.07f, 0.10f, 0.16f, 0.97f),
       new Color(0.26f, 0.36f, 0.52f, 0.85f),
       cornerRadius: 14,
       borderWidth: 1,
-      padX: 22,
-      padY: 16);
+      padX: 20,
+      padY: 12);
     panelStyle.ShadowColor = new Color(0f, 0f, 0f, 0.55f);
     panelStyle.ShadowSize = 20;
     panel.AddThemeStyleboxOverride("panel", panelStyle);
     center.AddChild(panel);
 
     var root = new VBoxContainer();
-    root.AddThemeConstantOverride("separation", 10);
+    root.AddThemeConstantOverride("separation", 8);
     panel.AddChild(root);
 
     // Header
@@ -242,7 +268,7 @@ public partial class TechTreeOverlay : Control {
     header.AddChild(titleBox);
 
     var title = new Label { Text = "Technology Tree" };
-    title.AddThemeFontSizeOverride("font_size", 22);
+    title.AddThemeFontSizeOverride("font_size", 20);
     title.AddThemeColorOverride("font_color", new Color(0.95f, 0.97f, 1.0f));
     titleBox.AddChild(title);
 
@@ -294,25 +320,26 @@ public partial class TechTreeOverlay : Control {
     var colHeader = new HBoxContainer();
     colHeader.AddThemeConstantOverride("separation", 8);
     root.AddChild(colHeader);
-    colHeader.AddChild(MakeColumnLabel("BRANCH", 108));
+    colHeader.AddChild(MakeColumnLabel("BRANCH", BADGE_WIDTH));
     colHeader.AddChild(MakeColumnLabel("TIER 1", NODE_WIDTH));
     colHeader.AddChild(MakeColumnLabel("", 24));
     colHeader.AddChild(MakeColumnLabel("TIER 2", NODE_WIDTH));
     colHeader.AddChild(MakeColumnLabel("", 24));
     colHeader.AddChild(MakeColumnLabel("TIER 3", NODE_WIDTH));
 
-    // 5-branch tree rows inside a ScrollContainer for safety on small windows
+    // 5-branch tree rows inside a ScrollContainer sized to fit cleanly inside 1280x720
+    var rowsHeight = (BRANCH_ORDER.Length * ((NODE_HEIGHT * 2) + PAIR_GAP)) + ((BRANCH_ORDER.Length - 1) * ROW_GAP);
     var scroll = new ScrollContainer {
       HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
       VerticalScrollMode = ScrollContainer.ScrollMode.Auto,
-      CustomMinimumSize = new Vector2(0, (BRANCH_ORDER.Length * ((NODE_HEIGHT * 2) + PAIR_GAP)) + ((BRANCH_ORDER.Length - 1) * 10)),
+      CustomMinimumSize = new Vector2(0, Math.Min(rowsHeight, 440)),
     };
     root.AddChild(scroll);
 
     var rowsBox = new VBoxContainer {
       SizeFlagsHorizontal = SizeFlags.ExpandFill,
     };
-    rowsBox.AddThemeConstantOverride("separation", 10);
+    rowsBox.AddThemeConstantOverride("separation", ROW_GAP);
     scroll.AddChild(rowsBox);
 
     foreach (var branch in BRANCH_ORDER)
@@ -328,45 +355,40 @@ public partial class TechTreeOverlay : Control {
       cornerRadius: 8,
       borderWidth: 1,
       padX: 12,
-      padY: 8));
+      padY: 6));
     root.AddChild(descBar);
 
     _descriptionLabel = new Label {
       Text = "Hover over any technology to see what it unlocks.",
       AutowrapMode = TextServer.AutowrapMode.WordSmart,
-      CustomMinimumSize = new Vector2(0, 20),
+      CustomMinimumSize = new Vector2(0, 18),
     };
-    _descriptionLabel.AddThemeFontSizeOverride("font_size", 13);
+    _descriptionLabel.AddThemeFontSizeOverride("font_size", 12);
     _descriptionLabel.AddThemeColorOverride("font_color", new Color(0.74f, 0.82f, 0.92f));
     descBar.AddChild(_descriptionLabel);
   }
 
   private HBoxContainer BuildBranchRow(BranchType branch) {
-    var accent = BRANCH_ACCENTS.GetValueOrDefault(branch, new Color(0.6f, 0.7f, 0.9f));
     var row = new HBoxContainer();
     row.AddThemeConstantOverride("separation", 8);
 
     // Branch badge
     var badge = new PanelContainer {
-      CustomMinimumSize = new Vector2(108, 34),
+      CustomMinimumSize = new Vector2(BADGE_WIDTH, 32),
       SizeFlagsVertical = SizeFlags.ShrinkCenter,
     };
-    badge.AddThemeStyleboxOverride("panel", MakeBox(
-      new Color(accent.R * 0.18f, accent.G * 0.18f, accent.B * 0.18f, 0.90f),
-      new Color(accent.R, accent.G, accent.B, 0.65f),
-      cornerRadius: 8,
-      borderWidth: 1,
-      padX: 8,
-      padY: 4));
     var badgeLabel = new Label {
       Text = branch.ToString(),
       HorizontalAlignment = HorizontalAlignment.Center,
       VerticalAlignment = VerticalAlignment.Center,
+      ClipText = false,
     };
-    badgeLabel.AddThemeFontSizeOverride("font_size", 13);
-    badgeLabel.AddThemeColorOverride("font_color", accent.Lightened(0.18f));
+    badgeLabel.AddThemeFontSizeOverride("font_size", 12);
+    ApplyBranchBadgeStyle(branch, badge, badgeLabel, isOverride: false);
     badge.AddChild(badgeLabel);
     row.AddChild(badge);
+    _branchBadgePanels[branch] = badge;
+    _branchBadgeLabels[branch] = badgeLabel;
 
     var buttons = new Button[SubTreeTech.MAX_NODES];
     var titles = new Label[SubTreeTech.MAX_NODES];
@@ -437,7 +459,7 @@ public partial class TechTreeOverlay : Control {
       MouseFilter = MouseFilterEnum.Ignore,
       ClipText = true,
     };
-    titleLabel.AddThemeFontSizeOverride("font_size", 13);
+    titleLabel.AddThemeFontSizeOverride("font_size", 12);
     content.AddChild(titleLabel);
 
     statusLabel = new Label {
@@ -445,7 +467,7 @@ public partial class TechTreeOverlay : Control {
       MouseFilter = MouseFilterEnum.Ignore,
       ClipText = true,
     };
-    statusLabel.AddThemeFontSizeOverride("font_size", 11);
+    statusLabel.AddThemeFontSizeOverride("font_size", 10);
     content.AddChild(statusLabel);
 
     var key = (branch, slotIndex);
@@ -463,12 +485,42 @@ public partial class TechTreeOverlay : Control {
     if (!_slotTechIds.TryGetValue((branch, slotIndex), out var techId)) return;
     if (!_nodeInfoById.TryGetValue(techId, out var info)) return;
 
+    var isOverride = !string.IsNullOrEmpty(info.Id) && IsTribeOverrideTech(info.Id);
+    var prefix = isOverride ? "✦ " : "";
+    var special = isOverride ? " • Tribe Special" : "";
     var suffix = info.Researched
       ? "Researched"
       : info.CanResearch
         ? $"★ {info.Cost}"
         : $"Locked • ★ {info.Cost}";
-    _descriptionLabel.Text = $"{info.Name} ({suffix}) — {info.Description}";
+    _descriptionLabel.Text = $"{prefix}{info.Name} ({suffix}{special}) — {info.Description}";
+  }
+
+  private static bool IsTribeOverrideTech(string techId) =>
+    techId is "forest_magic" or "sanctuary" or "dragon_taming";
+
+  private static void ApplyBranchBadgeStyle(BranchType branch, PanelContainer badge, Label badgeLabel, bool isOverride) {
+    if (isOverride) {
+      badge.AddThemeStyleboxOverride("panel", MakeBox(
+        new Color(0.20f, 0.10f, 0.32f, 0.95f),
+        new Color(0.88f, 0.70f, 0.40f, 0.92f),
+        cornerRadius: 8,
+        borderWidth: 1,
+        padX: 8,
+        padY: 4));
+      badgeLabel.AddThemeColorOverride("font_color", new Color(0.96f, 0.86f, 0.98f));
+      return;
+    }
+
+    var accent = BRANCH_ACCENTS.GetValueOrDefault(branch, new Color(0.6f, 0.7f, 0.9f));
+    badge.AddThemeStyleboxOverride("panel", MakeBox(
+      new Color(accent.R * 0.18f, accent.G * 0.18f, accent.B * 0.18f, 0.90f),
+      new Color(accent.R, accent.G, accent.B, 0.65f),
+      cornerRadius: 8,
+      borderWidth: 1,
+      padX: 8,
+      padY: 4));
+    badgeLabel.AddThemeColorOverride("font_color", accent.Lightened(0.18f));
   }
 
   private static Label MakeColumnLabel(string text, float width) {
@@ -520,11 +572,12 @@ public partial class TechTreeOverlay : Control {
     Color pressedBg,
     Color disabledBg,
     Color border,
-    Color disabledBorder) {
-    btn.AddThemeStyleboxOverride("normal", MakeBox(bg, border, 8, 1, 6, 3));
+    Color disabledBorder,
+    int borderWidth = 1) {
+    btn.AddThemeStyleboxOverride("normal", MakeBox(bg, border, 8, borderWidth, 6, 3));
     btn.AddThemeStyleboxOverride("hover", MakeBox(hoverBg, border.Lightened(0.18f), 8, 2, 6, 3));
     btn.AddThemeStyleboxOverride("pressed", MakeBox(pressedBg, border, 8, 2, 6, 3));
-    btn.AddThemeStyleboxOverride("disabled", MakeBox(disabledBg, disabledBorder, 8, 1, 6, 3));
+    btn.AddThemeStyleboxOverride("disabled", MakeBox(disabledBg, disabledBorder, 8, borderWidth, 6, 3));
     btn.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
   }
 

@@ -21,6 +21,7 @@ public partial class Game {
     player.Stars -= (int)cost;
     player.TechTree.Research(techId);
     player.Score.AddScore(ScoreType.DiscoveredNewTech);
+    if (techId == TroopMovement.SAILING) UpdateCityConnections(player);
     return GameActionResult.Ok;
   }
 
@@ -61,12 +62,13 @@ public partial class Game {
     if ((tile.Kind != TileKind.Field && tile.Kind != TileKind.Forest) || tile.Roads)
       return RejectedBuild(GameActionResult.WrongTile);
     if (tile.Owner != player.Id && tile.Owner != 0) return RejectedBuild(GameActionResult.TileNotOwned);
-    if (road.RequiredTech != null && !player.TechTree.HasResearched(road.RequiredTech))
+    if (road.RequiredTech != null && !HasRequiredTech(player, road.RequiredTech))
       return RejectedBuild(GameActionResult.TechLocked);
     if (player.Stars < (int)road.Cost) return RejectedBuild(GameActionResult.NotEnoughStars);
 
     player.Stars -= (int)road.Cost;
     Grid.ModifyTile(position, (ref Tile t) => t.Roads = true);
+    UpdateCityConnections(player);
     return new BuildResult(GameActionResult.Ok, 0, 0, 0);
   }
 
@@ -101,6 +103,9 @@ public partial class Game {
     var population = building.Population + (building.AdjacentPopulation * (uint)CountAdjacentMatching(position, building.AdjacentTo));
     var levelsGained = AddPopulation(cityId, population, player);
     FeedAdjacentCities(position, type);
+    if (type == BuildingType.Port) UpdateCityConnections(player);
+    if (type is BuildingType.Market or BuildingType.Sanctuary)
+      Cities.ModifyCity(cityId, (ref CityData c) => c.Parks = Math.Min(c.Parks + 1, 31));
     if (building.IsTemple) player.Score.AddScore(ScoreType.TemplesBuilt);
 
     return new BuildResult(GameActionResult.Ok, cityId, population, levelsGained);
@@ -115,6 +120,7 @@ public partial class Game {
       city.Owner = player.Id;
       if (wasVillage) city.Level = 1;
       city.Troops = 0;
+      city.Connected = false;
     });
     Grid.ModifyTile(position, (ref Tile t) => {
       t.Owner = player.Id;
@@ -139,13 +145,15 @@ public partial class Game {
       }
     }
 
+    if (!Over) UpdateCityConnections(player);
+
     return new CaptureResult(GameActionResult.Ok, cityId, previousOwnerId, eliminatedPlayer, claimedTiles);
   }
 
-  private uint ClaimTerritory(Vector2I position, uint cityId, int playerId) {
+  private uint ClaimTerritory(Vector2I position, uint cityId, int playerId, int radius = 1) {
     var claimedTiles = 0u;
-    for (var dy = -1; dy <= 1; dy++) {
-      for (var dx = -1; dx <= 1; dx++) {
+    for (var dy = -radius; dy <= radius; dy++) {
+      for (var dx = -radius; dx <= radius; dx++) {
         var neighbor = position + new Vector2I(dx, dy);
         if (!IsInside(neighbor)) continue;
 
@@ -167,14 +175,156 @@ public partial class Game {
 
   private uint AddPopulation(uint cityId, uint amount, PlayerState owner) {
     if (amount == 0) return 0;
+    var levelBefore = 0;
+    var levelAfter = 0;
     var levelsGained = 0u;
     Cities.ModifyCity(cityId, (ref CityData city) => {
-      city.Population += (int)amount;
-      while (city.LevelUp()) levelsGained++;
+      levelBefore = city.Level;
+      var totalPopulation = city.Population + (int)amount;
+      var level = city.Level;
+      while (level < 31 && totalPopulation >= level + 1) {
+        totalPopulation -= level + 1;
+        level++;
+        levelsGained++;
+      }
+      city.Level = level;
+      city.Population = Math.Min(totalPopulation, 31);
+      levelAfter = level;
     });
-    if (levelsGained > 0) owner.Score.AddScore(ScoreType.CityLevelUp(levelsGained));
+    if (levelsGained == 0) return 0;
+
+    owner.Score.AddScore(ScoreType.CityLevelUp(levelsGained));
+    for (var reachedLevel = levelBefore + 1; reachedLevel <= levelAfter; reachedLevel++) {
+      switch (reachedLevel) {
+        case 2:
+          Cities.ModifyCity(cityId, (ref CityData c) => c.Forge = true);
+          break;
+        case 3:
+          Cities.ModifyCity(cityId, (ref CityData c) => c.Wall = true);
+          break;
+        case 4:
+          var cityPos = Grid.IndexToGridPosition(Cities.GetIndex(cityId));
+          var claimed = ClaimTerritory(cityPos, cityId, owner.Id, radius: 2);
+          for (var i = 0u; i < claimed; i++) owner.Score.AddScore(ScoreType.ClaimedTile);
+          break;
+        default:
+          if (reachedLevel >= 5) GrantSuperUnitReward(cityId, owner);
+          break;
+      }
+    }
     return levelsGained;
   }
+
+  private void GrantSuperUnitReward(uint cityId, PlayerState owner) {
+    var cityPos = Grid.IndexToGridPosition(Cities.GetIndex(cityId));
+    if (Troops[cityPos].IsValid()) {
+      var existing = Troops[cityPos];
+      var existingDef = Troops[existing.Type];
+      var existingOwner = this[(int)existing.Player];
+      var canClimb = existingOwner?.TechTree.HasResearched(TechIds.CLIMBING) ?? false;
+      var canNavigate = existingOwner?.TechTree.HasResearched(TroopMovement.NAVIGATION) ?? false;
+      var isNaval = existingDef.Skills.HasSkill(Skill.Water);
+      foreach (var neighbor in Neighbors(cityPos)) {
+        if (Troops[neighbor].IsValid()) continue;
+        var neighborTile = Grid[neighbor];
+        var canPush = isNaval
+          ? existingDef.Skills.CanEnter(neighborTile, canClimb, canNavigate)
+          : TroopMovement.IsLandTile(neighborTile, canClimb);
+        if (!canPush) continue;
+        var wasMoved = existing.Moved;
+        Troops.MoveTroop(cityPos, neighbor);
+        Troops.ModifyTroop(neighbor, (ref TroopData data) => data.Moved = wasMoved);
+        break;
+      }
+    }
+
+    if (!Troops[cityPos].IsValid() && Troops.IsRegistered(TroopType.Giant)) {
+      Troops.SpawnTroop(cityPos, (uint)owner.Id, cityId, TroopType.Giant);
+      Troops.ModifyTroop(cityPos, (ref TroopData data) => {
+        data.Moved = true;
+        data.Attacked = true;
+      });
+      Cities.ModifyCity(cityId, (ref CityData c) => c.Troops = Math.Min(c.Troops + 1, 31));
+      owner.Score.AddScore(ScoreType.TroopSpawned(1, Troops[TroopType.Giant].Cost));
+    }
+    else {
+      Cities.ModifyCity(cityId, (ref CityData c) => c.Parks = Math.Min(c.Parks + 1, 31));
+      owner.Stars += 5;
+    }
+  }
+
+  private uint ResolveCapitalId(int playerId) {
+    if (_capitalIdByPlayer.TryGetValue(playerId, out var recordedId) && recordedId != 0) {
+      if (Cities[recordedId].Owner == playerId && Cities[recordedId].Capital) return recordedId;
+      return 0;
+    }
+    foreach (var id in CityIdsOf(playerId)) {
+      if (Cities[id].Capital) return id;
+    }
+    return 0;
+  }
+
+  private void UpdateCityConnections(PlayerState player) {
+    var capitalId = ResolveCapitalId(player.Id);
+    if (capitalId == 0) return;
+
+    var capitalPos = Grid.IndexToGridPosition(Cities.GetIndex(capitalId));
+    var hasSailing = player.TechTree.HasResearched(TroopMovement.SAILING);
+    var visited = new HashSet<Vector2I> { capitalPos };
+    var queue = new Queue<Vector2I>([capitalPos]);
+    var reachedSet = new HashSet<uint>();
+    var reachedCities = new List<uint>();
+
+    while (queue.TryDequeue(out var current)) {
+      var currTile = Grid[current];
+      if (currTile.Kind == TileKind.Village && currTile.City != 0 && Cities[(uint)currTile.City].Owner == player.Id) {
+        var foundCityId = (uint)currTile.City;
+        if (reachedSet.Add(foundCityId)) reachedCities.Add(foundCityId);
+        if (hasSailing) {
+          for (var index = 0u; index < Grid.Size * Grid.Size; index++) {
+            var t = Grid[index];
+            if (t.City == currTile.City && TroopMovement.IsFriendlyPort(t, (uint)player.Id)) {
+              var portPos = Grid.IndexToGridPosition(index);
+              if (visited.Add(portPos)) queue.Enqueue(portPos);
+            }
+          }
+        }
+      }
+
+      var isFriendlyPort = TroopMovement.IsFriendlyPort(currTile, (uint)player.Id);
+      var isRoadNode = IsRoadNode(currTile, player.Id);
+      if (isFriendlyPort && currTile.City != 0 && Cities[(uint)currTile.City].Owner == player.Id) {
+        var cityCenter = Grid.IndexToGridPosition(Cities.GetIndex((uint)currTile.City));
+        if (visited.Add(cityCenter)) queue.Enqueue(cityCenter);
+      }
+
+      foreach (var next in Neighbors(current)) {
+        if (visited.Contains(next)) continue;
+        var nextTile = Grid[next];
+        var nextIsRoad = IsRoadNode(nextTile, player.Id);
+        var nextIsPort = TroopMovement.IsFriendlyPort(nextTile, (uint)player.Id);
+        var nextIsWater = nextTile.Kind is TileKind.Water or TileKind.Ocean &&
+                          (nextTile.Owner == 0 || nextTile.Owner == player.Id);
+
+        var canStep = isRoadNode
+          ? nextIsRoad || nextIsPort
+          : isFriendlyPort
+            ? nextIsRoad || nextIsPort || (hasSailing && nextIsWater)
+            : nextIsPort || (hasSailing && nextIsWater);
+        if (canStep && visited.Add(next)) queue.Enqueue(next);
+      }
+    }
+
+    foreach (var cityId in reachedCities) {
+      if (cityId == capitalId || Cities[cityId].Connected) continue;
+      Cities.ModifyCity(cityId, (ref CityData c) => c.Connected = true);
+      AddPopulation(cityId, 1, player);
+      AddPopulation(capitalId, 1, player);
+    }
+  }
+
+  private static bool IsRoadNode(Tile tile, int playerId) =>
+    (tile.Owner == playerId || tile.Owner == 0) && TroopMovement.IsRoad(tile);
 
   private int CountAdjacentMatching(Vector2I position, BuildingType? adjacentTo) {
     if (adjacentTo == null || Buildings[adjacentTo.Value] is not { } adjacentBuilding) return 0;
@@ -228,9 +378,13 @@ public partial class Game {
     }
   }
 
-  private static bool HasRequiredTech(PlayerState player, string requiredTech) =>
-    player.TechTree.HasResearched(requiredTech) ||
-    (requiredTech == TroopMovement.HUNTING && player.TechTree.HasResearched(TroopMovement.FOREST_MAGIC));
+  private static bool HasRequiredTech(PlayerState player, string requiredTech) => requiredTech switch {
+    _ when player.TechTree.HasResearched(requiredTech) => true,
+    TroopMovement.HUNTING => player.TechTree.HasResearched(TroopMovement.FOREST_MAGIC),
+    TroopMovement.FORESTRY => player.TechTree.HasResearched(TroopMovement.SANCTUARY),
+    TroopMovement.CHIVALRY => player.TechTree.HasResearched(TroopMovement.DRAGON_TAMING),
+    _ => false,
+  };
 
   private static BuildResult RejectedBuild(GameActionResult result) => new(result, 0, 0, 0);
   private static CaptureResult RejectedCapture(GameActionResult result) => new(result, 0, 0, 0, 0);

@@ -24,15 +24,15 @@
       "tribe": {
         "starting_branch": "hunting",
         "spawn_rate": {
-          "fruit_rate": 0.5,
+          "fruit_rate": 0.6,
           "crop_rate": 0.5,
           "animal_rate": 2.0,
           "mineral_rate": 1.0,
           "fish_rate": 1.0
         },
         "terrain_rate": {
-          "forest_rate": 1.5,
-          "mountain_rate": 1.0,
+          "forest_rate": 1.6,
+          "mountain_rate": 1.1,
           "water_rate": 1.0
         },
         "starting_stars": 5
@@ -44,13 +44,13 @@
         "starting_branch": "riding",
         "spawn_rate": {
           "fruit_rate": 0.5,
-          "crop_rate": 1.5,
-          "animal_rate": 0.5,
-          "mineral_rate": 1.0,
+          "crop_rate": 1.6,
+          "animal_rate": 0.4,
+          "mineral_rate": 0.9,
           "fish_rate": 0.5
         },
         "terrain_rate": {
-          "forest_rate": 0.3,
+          "forest_rate": 0.25,
           "mountain_rate": 0.8,
           "water_rate": 0.5
         },
@@ -62,11 +62,11 @@
       "tribe": {
         "starting_branch": "fishing",
         "spawn_rate": {
-          "fruit_rate": 1.5,
+          "fruit_rate": 1.6,
           "crop_rate": 0.5,
           "animal_rate": 0.5,
-          "mineral_rate": 0.8,
-          "fish_rate": 2.0
+          "mineral_rate": 0.6,
+          "fish_rate": 2.2
         },
         "terrain_rate": {
           "forest_rate": 1.0,
@@ -81,16 +81,16 @@
       "tribe": {
         "starting_branch": "climbing",
         "spawn_rate": {
-          "fruit_rate": 0.5,
-          "crop_rate": 0.5,
+          "fruit_rate": 0.4,
+          "crop_rate": 0.6,
           "animal_rate": 0.5,
-          "mineral_rate": 2.0,
+          "mineral_rate": 2.2,
           "fish_rate": 0.5
         },
         "terrain_rate": {
-          "forest_rate": 0.8,
-          "mountain_rate": 1.5,
-          "water_rate": 0.8
+          "forest_rate": 0.7,
+          "mountain_rate": 1.7,
+          "water_rate": 0.7
         },
         "starting_stars": 5
       }
@@ -103,17 +103,25 @@
           {
             "replaces": "hunting",
             "id": "forest_magic"
+          },
+          {
+            "replaces": "forestry",
+            "id": "sanctuary"
+          },
+          {
+            "replaces": "chivalry",
+            "id": "dragon_taming"
           }
         ],
         "spawn_rate": {
           "fruit_rate": 1.5,
           "crop_rate": 1.0,
-          "animal_rate": 1.5,
+          "animal_rate": 1.8,
           "mineral_rate": 0.5,
           "fish_rate": 1.0
         },
         "terrain_rate": {
-          "forest_rate": 1.5,
+          "forest_rate": 1.7,
           "mountain_rate": 0.5,
           "water_rate": 1.0
         },
