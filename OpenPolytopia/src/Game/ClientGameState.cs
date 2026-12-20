@@ -245,7 +245,8 @@ public class ClientGameState {
     if (troop.Attacked && !Troops[troop.Type].Skills.HasSkill(Skill.Escape)) return [];
 
     var canClimb = HasTech(MyPlayerId, TechIds.CLIMBING);
-    return new TroopMovement(Troops, Grid).ReachableTiles(from, canClimb);
+    var canNavigate = HasTech(MyPlayerId, TroopMovement.NAVIGATION);
+    return new TroopMovement(Troops, Grid).ReachableTiles(from, canClimb, canNavigate, canEmbark: true, canDisembark: true);
   }
 
   public List<AttackTargetInfo> GetAttackableTargets(Vector2I from) {
@@ -448,13 +449,17 @@ public class ClientGameState {
     if (tile.Owner != (int)MyPlayerId) return "Tile not owned";
     if (tile.City == 0 || GetCityById((uint)tile.City)?.Owner != (int)MyPlayerId) return "Not in your city";
     if (tile.Building != 0) return "Tile occupied";
-    if (building.RequiredTech != null && !HasTech(MyPlayerId, building.RequiredTech))
+    if (building.RequiredTech != null && !HasRequiredTech(MyPlayerId, building.RequiredTech))
       return $"Requires {TechCatalog.TechDisplayName(building.RequiredTech)}";
     if (building.UniquePerCity && CityHasBuilding((uint)tile.City, tile.Kind, building.TileBuilding))
       return "Already built in city";
     if (myStars < (int)building.Cost) return $"Need {building.Cost} stars";
     return null;
   }
+
+  private bool HasRequiredTech(uint playerId, string requiredTech) =>
+    HasTech(playerId, requiredTech) ||
+    (requiredTech == TroopMovement.HUNTING && HasTech(playerId, TroopMovement.FOREST_MAGIC));
 
   private int CountAdjacentMatching(Vector2I position, BuildingType? adjacentTo) {
     if (adjacentTo == null || Buildings[adjacentTo.Value] is not { } adjacentBuilding) return 0;

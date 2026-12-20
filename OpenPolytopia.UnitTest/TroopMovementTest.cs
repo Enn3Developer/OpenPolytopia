@@ -96,4 +96,63 @@ public class TroopMovementTest {
     _troops.SpawnTroop(P(5, 4), 1, 1, TroopType.Warrior);
     (Reachable(bridgeGrid, P(4, 5)).Contains(P(5, 5)), Reachable(bridgeGrid, P(5, 4)).Contains(P(5, 5))).ShouldBe((true, false));
   }
+
+  [Fact]
+  public void TestPortsAndNavalMovementRules() {
+    var portGrid = new Grid(10);
+    portGrid.ModifyTile(P(1, 0), (ref Tile t) => {
+      t.Kind = TileKind.Water;
+      t.Building = (int)WaterTileBuilding.Port;
+      t.Owner = 1;
+    });
+    portGrid.ModifyTile(P(2, 0), (ref Tile t) => t.Kind = TileKind.Water);
+    portGrid.ModifyTile(P(0, 1), (ref Tile t) => {
+      t.Kind = TileKind.Water;
+      t.Building = (int)WaterTileBuilding.Port;
+      t.Owner = 2;
+    });
+    portGrid.ModifyTile(P(1, 1), (ref Tile t) => {
+      t.Kind = TileKind.Water;
+      t.Building = (int)WaterTileBuilding.Port;
+      t.Owner = 0;
+    });
+
+    _troops.SpawnTroop(P(0, 0), 1, 1, TroopType.Rider);
+    var mv = new TroopMovement(_troops, portGrid);
+    mv.ReachableTiles(P(0, 0), canEmbark: false).ShouldNotContain(P(1, 0));
+
+    var embarkReach = mv.ReachableTiles(P(0, 0), canEmbark: true);
+    embarkReach.ShouldContain(P(1, 0));
+    embarkReach.ShouldNotContain(P(2, 0));
+    embarkReach.ShouldNotContain(P(0, 1));
+    embarkReach.ShouldNotContain(P(1, 1));
+    _troops.DeleteTroop(P(0, 0));
+
+    var seaGrid = new Grid(10);
+    seaGrid.ModifyTile(P(5, 5), (ref Tile t) => t.Kind = TileKind.Water);
+    seaGrid.ModifyTile(P(6, 5), (ref Tile t) => t.Kind = TileKind.Ocean);
+    seaGrid.ModifyTile(P(4, 5), (ref Tile t) => t.Kind = TileKind.Water);
+    seaGrid.ModifyTile(P(5, 4), (ref Tile t) => t.Kind = TileKind.Mountain);
+
+    _troops.SpawnTroop(P(5, 5), 1, 1, TroopType.Scout);
+    var seaMv = new TroopMovement(_troops, seaGrid);
+
+    var noNav = seaMv.ReachableTiles(P(5, 5), canClimb: false, canNavigate: false, canDisembark: true);
+    noNav.ShouldContain(P(4, 5));
+    noNav.ShouldNotContain(P(6, 5));
+    noNav.ShouldContain(P(5, 6));
+    noNav.ShouldNotContain(P(5, 7));
+    noNav.ShouldNotContain(P(5, 4));
+
+    var withNavAndClimb = seaMv.ReachableTiles(P(5, 5), canClimb: true, canNavigate: true, canDisembark: true);
+    withNavAndClimb.ShouldContain(P(6, 5));
+    withNavAndClimb.ShouldContain(P(5, 4));
+    _troops.DeleteTroop(P(5, 5));
+
+    _troops.SpawnTroop(P(5, 5), 1, 1, TroopType.Pirate);
+    var pirateReach = seaMv.ReachableTiles(P(5, 5), canClimb: true, canNavigate: true, canDisembark: true);
+    pirateReach.ShouldContain(P(4, 5));
+    pirateReach.ShouldNotContain(P(5, 6));
+    _troops.DeleteTroop(P(5, 5));
+  }
 }

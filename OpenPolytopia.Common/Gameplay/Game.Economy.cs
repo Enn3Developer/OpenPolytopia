@@ -84,7 +84,7 @@ public partial class Game {
          tile.Modifier != resourceModifier))
       return RejectedBuild(GameActionResult.MissingResource);
 
-    if (building.RequiredTech != null && !player.TechTree.HasResearched(building.RequiredTech))
+    if (building.RequiredTech != null && !HasRequiredTech(player, building.RequiredTech))
       return RejectedBuild(GameActionResult.TechLocked);
 
     var cityId = (uint)tile.City;
@@ -227,6 +227,10 @@ public partial class Game {
       }
     }
   }
+
+  private static bool HasRequiredTech(PlayerState player, string requiredTech) =>
+    player.TechTree.HasResearched(requiredTech) ||
+    (requiredTech == TroopMovement.HUNTING && player.TechTree.HasResearched(TroopMovement.FOREST_MAGIC));
 
   private static BuildResult RejectedBuild(GameActionResult result) => new(result, 0, 0, 0);
   private static CaptureResult RejectedCapture(GameActionResult result) => new(result, 0, 0, 0, 0);

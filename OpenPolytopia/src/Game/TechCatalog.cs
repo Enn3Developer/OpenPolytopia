@@ -31,9 +31,9 @@ public static class TechCatalog {
 
   private static readonly Dictionary<string, string> _techExtras = new(StringComparer.Ordinal) {
     ["climbing"] = "Move onto mountains",
-    ["sailing"] = "Travel on water",
-    ["ramming"] = "Naval ramming",
-    ["navigation"] = "Travel on ocean",
+    ["sailing"] = "Embark via Ports onto water",
+    ["ramming"] = "Embark as Rammer ships",
+    ["navigation"] = "Ocean sailing",
     ["trade"] = "Unlock markets",
     ["chivalry"] = "Burn forests",
     ["philosophy"] = "Cheaper techs",
@@ -72,6 +72,7 @@ public static class TechCatalog {
 
   public static string TechDisplayName(string techId) {
     if (string.IsNullOrWhiteSpace(techId)) return "";
+    if (techId == TroopMovement.FOREST_MAGIC) return "Forest Magic";
     var parts = techId.Split(['_', '-', ' '], StringSplitOptions.RemoveEmptyEntries);
     for (var i = 0; i < parts.Length; i++) {
       var part = parts[i].ToLowerInvariant();
@@ -83,6 +84,8 @@ public static class TechCatalog {
   public static string TechDescription(string techId, BuildingManager buildings, TroopManager troops) {
     ArgumentNullException.ThrowIfNull(buildings);
     ArgumentNullException.ThrowIfNull(troops);
+
+    if (techId == TroopMovement.FOREST_MAGIC) return "Enchant forest animals (+1 Pop)";
 
     var unlocks = new List<string>();
 

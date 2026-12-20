@@ -7,7 +7,15 @@ using Godot;
 
 /// <summary>Computes reachable movement tiles on a grid using Dijkstra over integer step costs.</summary>
 public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
-  public HashSet<Vector2I> ReachableTiles(Vector2I troopPosition, bool canClimb = false) {
+  public const string SAILING = "sailing";
+  public const string NAVIGATION = "navigation";
+  public const string RAMMING = "ramming";
+  public const string FOREST_MAGIC = "forest_magic";
+  public const string HUNTING = "hunting";
+  public const string SMITHERY = "smithery";
+
+  public HashSet<Vector2I> ReachableTiles(Vector2I troopPosition, bool canClimb = false, bool canNavigate = true,
+    bool canEmbark = false, bool canDisembark = false) {
     var reachable = new HashSet<Vector2I>();
     var startData = troopManager[troopPosition];
     if (!startData.IsValid()) return reachable;
@@ -15,6 +23,9 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
     var troop = troopManager[startData.Type];
     var mover = startData.Player;
     var budget = troop.Movement * 2;
+    var isNaval = troop.Skills.HasSkill(Skill.Water);
+    var isFlying = troop.Skills.HasSkill(Skill.Fly);
+    var canCarry = isNaval && troop.Skills.HasSkill(Skill.Carry);
 
     var bestCost = new Dictionary<Vector2I, uint> { [troopPosition] = 0 };
     var frontier = new PriorityQueue<Vector2I, uint>();
@@ -25,7 +36,7 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
 
       if (current != troopPosition) {
         reachable.Add(current);
-        if (IsTerminal(current, troop, mover)) continue;
+        if (IsTerminal(current, troop, mover, isNaval, isFlying, canClimb)) continue;
       }
 
       var leavingRoad = IsRoad(gameGrid[current]);
@@ -34,7 +45,12 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
         if (!IsInsideGrid(next) || troopManager[next].IsValid()) continue;
 
         var nextTile = gameGrid[next];
-        if (!troop.Skills.CanEnter(nextTile, canClimb) || !CanCrossInto(nextTile, direction)) continue;
+        var isEmbarkTile = canEmbark && !isNaval && !isFlying && IsFriendlyPort(nextTile, mover);
+        var isDisembarkTile = canDisembark && canCarry && IsLandTile(nextTile, canClimb);
+
+        if (!isEmbarkTile && !isDisembarkTile &&
+            (!troop.Skills.CanEnter(nextTile, canClimb, canNavigate) || !CanCrossInto(nextTile, direction)))
+          continue;
 
         var newCost = cost + (leavingRoad && IsRoad(nextTile) ? 1u : 2u);
         if (newCost > budget || (bestCost.TryGetValue(next, out var known) && known <= newCost)) continue;
@@ -55,11 +71,22 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
   public static bool IsGround(Tile tile) =>
     tile.Kind is TileKind.Field or TileKind.Forest or TileKind.Mountain or TileKind.Village;
 
+  public static bool IsLandTile(Tile tile, bool canClimb) => tile.Kind switch {
+    TileKind.Field or TileKind.Forest or TileKind.Village => true,
+    TileKind.Mountain => canClimb,
+    _ => false,
+  };
+
+  public static bool IsFriendlyPort(Tile tile, uint playerId) =>
+    tile.Kind == TileKind.Water && tile.Building == (int)WaterTileBuilding.Port && tile.Owner == (int)playerId;
+
   public static bool IsRoad(Tile tile) =>
     tile.Roads || (tile.Kind == TileKind.Village && tile.Modifier == (int)VillageTileModifier.City);
 
-  private bool IsTerminal(Vector2I position, Troop troop, uint mover) {
+  private bool IsTerminal(Vector2I position, Troop troop, uint mover, bool isNaval, bool isFlying, bool canClimb) {
     var tile = gameGrid[position];
+    if (!isNaval && !isFlying && IsFriendlyPort(tile, mover)) return true;
+    if (isNaval && IsLandTile(tile, canClimb)) return true;
     if (tile.Kind == TileKind.Forest) return true;
     if (tile.Kind == TileKind.Mountain && !troop.Skills.HasSkill(Skill.Fly)) return true;
     return IsAdjacentToEnemy(position, mover);

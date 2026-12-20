@@ -5,16 +5,19 @@ using Godot;
 
 /// <summary>Smooth Polytopia-style orthographic isometric camera rig with pan, zoom, and tile picking.</summary>
 public partial class IsometricCamera : Node3D {
-  private const float CAMERA_DISTANCE = 30f;
+  private const float CAMERA_DISTANCE = 36f;
+  private const float CAMERA_PITCH_DEGREES = -36f;
+  private const float CAMERA_YAW_DEGREES = 45f;
   private const float PICK_PLANE_Y = 0.25f;
-  private const float MIN_ZOOM = 5f;
-  private const float DEFAULT_ZOOM = 12f;
+  private const float MIN_ZOOM = 4.5f;
+  private const float DEFAULT_ZOOM = 11.5f;
   private const float ZOOM_STEP_FACTOR = 1.12f;
-  private const float KEY_ZOOM_SPEED = 1.4f;
-  private const float ZOOM_LERP_SPEED = 12f;
-  private const float PAN_LERP_SPEED = 14f;
+  private const float KEY_ZOOM_SPEED = 1.45f;
+  private const float ZOOM_LERP_SPEED = 13f;
+  private const float PAN_LERP_SPEED = 15f;
   private const float KEY_PAN_SPEED_FACTOR = 1.05f;
-  private const float DRAG_THRESHOLD_PX = 8f;
+  private const float TRACKPAD_PAN_SCALE = 20f;
+  private const float DRAG_THRESHOLD_PX = 7f;
 
   private uint _worldSize;
   private float _tileSize = BoardRenderer.TILE_SIZE;
@@ -54,9 +57,9 @@ public partial class IsometricCamera : Node3D {
       _minBound = Vector2.Zero;
       _maxBound = Vector2.Zero;
     } else {
-      var margin = _tileSize * 0.5f;
+      var margin = _tileSize * 1.35f;
       _minBound = new Vector2(-margin, -margin);
-      _maxBound = new Vector2((_worldSize - 0.5f) * _tileSize, (_worldSize - 0.5f) * _tileSize);
+      _maxBound = new Vector2(((_worldSize - 1) * _tileSize) + margin, ((_worldSize - 1) * _tileSize) + margin);
     }
 
     _targetPosition = ClampPosition(_targetPosition);
@@ -106,12 +109,13 @@ public partial class IsometricCamera : Node3D {
         break;
       case InputEventMagnifyGesture magnify:
         if (magnify.Factor > 0.01f) {
-          _targetSize = Mathf.Clamp(_targetSize / magnify.Factor, _minZoom, _maxZoom);
+          var clampedFactor = Mathf.Clamp(magnify.Factor, 0.5f, 2.0f);
+          _targetSize = Mathf.Clamp(_targetSize / clampedFactor, _minZoom, _maxZoom);
           GetViewport().SetInputAsHandled();
         }
         break;
       case InputEventPanGesture pan:
-        PanByScreenVector(pan.Delta * 18f);
+        PanByScreenVector(pan.Delta * TRACKPAD_PAN_SCALE);
         GetViewport().SetInputAsHandled();
         break;
     }
@@ -126,10 +130,10 @@ public partial class IsometricCamera : Node3D {
     }
 
     Camera.Projection = Camera3D.ProjectionType.Orthogonal;
-    Camera.Near = 0.1f;
-    Camera.Far = 200f;
+    Camera.Near = 0.5f;
+    Camera.Far = 240f;
     Camera.Size = _targetSize;
-    Camera.RotationDegrees = new Vector3(-45f, 45f, 0f);
+    Camera.RotationDegrees = new Vector3(CAMERA_PITCH_DEGREES, CAMERA_YAW_DEGREES, 0f);
     Camera.Position = new Vector3(0f, PICK_PLANE_Y, 0f) + (Camera.Basis.Z * CAMERA_DISTANCE);
     Camera.Current = true;
 
@@ -166,14 +170,18 @@ public partial class IsometricCamera : Node3D {
   private void HandleMouseButton(InputEventMouseButton button) {
     if (button.Pressed) {
       switch (button.ButtonIndex) {
-        case MouseButton.WheelUp:
-          _targetSize = Mathf.Clamp(_targetSize / ZOOM_STEP_FACTOR, _minZoom, _maxZoom);
+        case MouseButton.WheelUp: {
+          var factor = button.Factor > 0f ? button.Factor : 1f;
+          _targetSize = Mathf.Clamp(_targetSize / Mathf.Pow(ZOOM_STEP_FACTOR, factor), _minZoom, _maxZoom);
           GetViewport().SetInputAsHandled();
           break;
-        case MouseButton.WheelDown:
-          _targetSize = Mathf.Clamp(_targetSize * ZOOM_STEP_FACTOR, _minZoom, _maxZoom);
+        }
+        case MouseButton.WheelDown: {
+          var factor = button.Factor > 0f ? button.Factor : 1f;
+          _targetSize = Mathf.Clamp(_targetSize * Mathf.Pow(ZOOM_STEP_FACTOR, factor), _minZoom, _maxZoom);
           GetViewport().SetInputAsHandled();
           break;
+        }
         case MouseButton.Left:
           if (!GetViewport().GuiIsDragging()) {
             _leftPressed = true;
@@ -248,7 +256,9 @@ public partial class IsometricCamera : Node3D {
   }
 
   private void PanByScreenVector(Vector2 deltaPx) {
-    var center = GetViewport().GetVisibleRect().Size * 0.5f;
+    var rectSize = GetViewport().GetVisibleRect().Size;
+    if (rectSize.X < 1f || rectSize.Y < 1f) return;
+    var center = rectSize * 0.5f;
     PanBetweenScreenPositions(center, center - deltaPx);
   }
 

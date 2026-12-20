@@ -137,4 +137,122 @@ public class GameTroopsTest {
     brokeGame.Players[0].Stars = 0;
     brokeGame.TrainTroop(1, brokeCap, TroopType.Warrior).ShouldBe(GameActionResult.NotEnoughStars);
   }
+
+  [Fact]
+  public void TestEmbarkNavigationAndDisembark() {
+    var game = NewStartedGame();
+    var p1City = game.CityIdsOf(1).First();
+    var land = P(3, 3);
+    var port = P(4, 3);
+    var water = P(5, 3);
+    var ocean = P(6, 3);
+    var shore = P(7, 3);
+
+    game.Grid.ModifyTile(port, (ref Tile t) => {
+      t.Kind = TileKind.Water;
+      t.Building = (int)WaterTileBuilding.Port;
+      t.Owner = 1;
+    });
+    game.Grid.ModifyTile(water, (ref Tile t) => t.Kind = TileKind.Water);
+    game.Grid.ModifyTile(ocean, (ref Tile t) => t.Kind = TileKind.Ocean);
+    game.Grid.ModifyTile(shore, (ref Tile t) => t.Kind = TileKind.Field);
+
+    game.Troops.SpawnTroop(land, 1, p1City, TroopType.Warrior);
+    game.Troops.SetVeteran(land);
+    game.Troops.ModifyTroop(land, (ref TroopData t) => t.Hp = 12);
+
+    game.MoveTroop(1, land, port).ShouldBe(GameActionResult.Ok);
+    var embarked = game.Troops[port];
+    (embarked.Type, embarked.Player, embarked.City, embarked.Veteran, embarked.Hp, embarked.Moved, embarked.Attacked)
+      .ShouldBe((TroopType.Scout, 1u, p1City, true, 12u, true, true));
+
+    game.EndTurn(1);
+    game.EndTurn(2);
+    game.MoveTroop(1, port, ocean).ShouldBe(GameActionResult.Unreachable);
+    game.MoveTroop(1, port, water).ShouldBe(GameActionResult.Ok);
+
+    game.Players[0].TechTree.Research(TroopMovement.NAVIGATION).ShouldBeTrue();
+    game.EndTurn(1);
+    game.EndTurn(2);
+    game.MoveTroop(1, water, ocean).ShouldBe(GameActionResult.Ok);
+
+    game.EndTurn(1);
+    game.EndTurn(2);
+    game.MoveTroop(1, ocean, shore).ShouldBe(GameActionResult.Ok);
+    var disembarked = game.Troops[shore];
+    (disembarked.Type, disembarked.Player, disembarked.City, disembarked.Veteran, disembarked.Hp, disembarked.Moved, disembarked.Attacked)
+      .ShouldBe((TroopType.Warrior, 1u, p1City, true, 12u, true, true));
+
+    var enemyPort = P(2, 4);
+    game.Grid.ModifyTile(enemyPort, (ref Tile t) => {
+      t.Kind = TileKind.Water;
+      t.Building = (int)WaterTileBuilding.Port;
+      t.Owner = 2;
+    });
+    game.Troops.SpawnTroop(P(2, 3), 1, p1City, TroopType.Warrior);
+    game.MoveTroop(1, P(2, 3), enemyPort).ShouldBe(GameActionResult.Unreachable);
+
+    game.Players[0].TechTree.Research(TroopMovement.RAMMING).ShouldBeTrue();
+    game.Players[0].TechTree.Research(TroopMovement.SMITHERY).ShouldBeTrue();
+    game.Troops.SpawnTroop(land, 1, p1City, TroopType.Warrior);
+    game.MoveTroop(1, land, port).ShouldBe(GameActionResult.Ok);
+    game.Troops[port].Type.ShouldBe(TroopType.Rammer);
+
+    var landFromRammer = P(4, 4);
+    game.Grid.ModifyTile(landFromRammer, (ref Tile t) => t.Kind = TileKind.Field);
+    game.EndTurn(1);
+    game.EndTurn(2);
+    game.MoveTroop(1, port, landFromRammer).ShouldBe(GameActionResult.Ok);
+    game.Troops[landFromRammer].Type.ShouldBe(TroopType.Swordsman);
+
+    game.Troops.SpawnTroop(water, 1, p1City, TroopType.Juggernaut);
+    game.Grid.ModifyTile(P(5, 4), (ref Tile t) => t.Kind = TileKind.Field);
+    game.MoveTroop(1, water, P(5, 4)).ShouldBe(GameActionResult.Ok);
+    game.Troops[P(5, 4)].Type.ShouldBe(TroopType.Giant);
+  }
+
+  [Fact]
+  public void TestNavalKillAdvanceRespectsNavigation() {
+    var game = NewStartedGame();
+    var from = P(3, 3);
+    var target = P(4, 3);
+    game.Grid.ModifyTile(from, (ref Tile t) => t.Kind = TileKind.Water);
+    game.Grid.ModifyTile(target, (ref Tile t) => t.Kind = TileKind.Ocean);
+    game.Troops.SpawnTroop(from, 1, 0, TroopType.Rammer);
+    game.Troops.SpawnTroop(target, 2, 0, TroopType.Scout);
+    game.Troops.ModifyTroop(target, (ref TroopData t) => t.Hp = 1);
+
+    var noNav = game.Attack(1, from, target);
+    (noNav.Result, noNav.DefenderKilled, noNav.AttackerPosition).ShouldBe((GameActionResult.Ok, true, from));
+
+    game.Players[0].TechTree.Research(TroopMovement.NAVIGATION).ShouldBeTrue();
+    game.EndTurn(1);
+    game.EndTurn(2);
+    game.Troops.SpawnTroop(target, 2, 0, TroopType.Scout);
+    game.Troops.ModifyTroop(target, (ref TroopData t) => t.Hp = 1);
+
+    var withNav = game.Attack(1, from, target);
+    (withNav.Result, withNav.DefenderKilled, withNav.AttackerPosition).ShouldBe((GameActionResult.Ok, true, target));
+  }
+
+  [Fact]
+  public void TestForestMagicAllowsHuntingAnimals() {
+    var pieces = BuildPieces();
+    var elyrionTech = pieces.TechTree.Override([new TechOverride { Replaces = TroopMovement.HUNTING, Id = TroopMovement.FOREST_MAGIC }]);
+    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, elyrionTech, pieces.Players);
+    game.Start();
+
+    var cap = CapitalPos(game, 1);
+    var animalTile = cap + P(1, 0);
+    game.Grid.ModifyTile(animalTile, (ref Tile t) => {
+      t.Kind = TileKind.Forest;
+      t.Modifier = (int)ForestTileModifier.Animal;
+    });
+    game.Players[0].Stars = 10;
+
+    game.Build(1, animalTile, BuildingType.Hunting).Result.ShouldBe(GameActionResult.TechLocked);
+    game.Players[0].TechTree.Research(TroopMovement.FOREST_MAGIC).ShouldBeTrue();
+    var built = game.Build(1, animalTile, BuildingType.Hunting);
+    (built.Result, built.Population).ShouldBe((GameActionResult.Ok, 1u));
+  }
 }

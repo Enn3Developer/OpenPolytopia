@@ -98,17 +98,23 @@
     {
       "tribe_type": "elyrion",
       "tribe": {
-        "starting_branch": "organization",
+        "starting_branch": "hunting",
+        "tech_overrides": [
+          {
+            "replaces": "hunting",
+            "id": "forest_magic"
+          }
+        ],
         "spawn_rate": {
-          "fruit_rate": 1.2,
-          "crop_rate": 0.8,
+          "fruit_rate": 1.5,
+          "crop_rate": 1.0,
           "animal_rate": 1.5,
-          "mineral_rate": 1.0,
+          "mineral_rate": 0.5,
           "fish_rate": 1.0
         },
         "terrain_rate": {
           "forest_rate": 1.5,
-          "mountain_rate": 1.0,
+          "mountain_rate": 0.5,
           "water_rate": 1.0
         },
         "starting_stars": 5

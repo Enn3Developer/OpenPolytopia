@@ -178,9 +178,11 @@ public static class SkillsExtension {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static bool HasSkill(this Skill[] skills, Skill skill) => Array.IndexOf(skills, skill) >= 0;
 
-  public static bool CanEnter(this Skill[] skills, Tile tile, bool canClimb) {
+  public static bool CanEnter(this Skill[] skills, Tile tile, bool canClimb, bool canNavigate = true) {
     if (skills.HasSkill(Skill.Fly)) return true;
-    if (skills.HasSkill(Skill.Water)) return tile.Kind is TileKind.Water or TileKind.Ocean;
+    if (skills.HasSkill(Skill.Water)) {
+      return tile.Kind == TileKind.Water || (tile.Kind == TileKind.Ocean && canNavigate);
+    }
     return tile.Kind switch {
       TileKind.Field or TileKind.Forest or TileKind.Village => true,
       TileKind.Mountain => canClimb,

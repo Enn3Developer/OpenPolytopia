@@ -21,10 +21,30 @@ public partial class Game {
       return GameActionResult.TroopAlreadyAttacked;
 
     var canClimb = player.TechTree.HasResearched(TechIds.CLIMBING);
-    if (!new TroopMovement(Troops, Grid).ReachableTiles(from, canClimb).Contains(to))
+    var canNavigate = player.TechTree.HasResearched(TroopMovement.NAVIGATION);
+    if (!new TroopMovement(Troops, Grid).ReachableTiles(from, canClimb, canNavigate, canEmbark: true, canDisembark: true).Contains(to))
       return GameActionResult.Unreachable;
 
+    var oldHp = troop.Hp;
+    var oldMaxHp = MaxHpOf(troop);
     Troops.MoveTroop(from, to);
+
+    var targetTile = Grid[to];
+    var isNaval = troopDef.Skills.HasSkill(Skill.Water);
+    var isFlying = troopDef.Skills.HasSkill(Skill.Fly);
+    if (!isNaval && !isFlying && TroopMovement.IsFriendlyPort(targetTile, (uint)playerId)) {
+      var shipType = player.TechTree.HasResearched(TroopMovement.RAMMING) ? TroopType.Rammer : TroopType.Scout;
+      TransformTroop(to, shipType, oldHp);
+    }
+    else if (isNaval && troopDef.Skills.HasSkill(Skill.Carry) && TroopMovement.IsLandTile(targetTile, canClimb)) {
+      var landType = oldMaxHp >= 40
+        ? TroopType.Giant
+        : player.TechTree.HasResearched(TroopMovement.SMITHERY)
+          ? TroopType.Swordsman
+          : TroopType.Warrior;
+      TransformTroop(to, landType, oldHp);
+    }
+
     return GameActionResult.Ok;
   }
 
@@ -51,7 +71,8 @@ public partial class Game {
     if (distance > attackerDef.Range) return RejectedAttack(GameActionResult.OutOfRange);
 
     var canClimb = player.TechTree.HasResearched(TechIds.CLIMBING);
-    return ResolveAttack(from, target, attacker, attackerDef, defender, distance, canClimb);
+    var canNavigate = player.TechTree.HasResearched(TroopMovement.NAVIGATION);
+    return ResolveAttack(from, target, attacker, attackerDef, defender, distance, canClimb, canNavigate);
   }
 
   public GameActionResult TrainTroop(int playerId, Vector2I city, TroopType type) {
@@ -90,13 +111,15 @@ public partial class Game {
     if (!IsInside(from)) return [];
     var troop = Troops[from];
     if (!troop.IsValid() || troop.Player != (uint)playerId || this[playerId] is not { } player) return [];
-    return new TroopMovement(Troops, Grid).ReachableTiles(from, player.TechTree.HasResearched(TechIds.CLIMBING));
+    var canClimb = player.TechTree.HasResearched(TechIds.CLIMBING);
+    var canNavigate = player.TechTree.HasResearched(TroopMovement.NAVIGATION);
+    return new TroopMovement(Troops, Grid).ReachableTiles(from, canClimb, canNavigate, canEmbark: true, canDisembark: true);
   }
 
   public uint MaxHpOf(TroopData troop) => Troops[troop.Type].MaxHp + (troop.Veteran ? 5u : 0u);
 
   private AttackResult ResolveAttack(Vector2I from, Vector2I target, TroopData attacker, Troop attackerDef,
-    TroopData defender, int distance, bool canClimb) {
+    TroopData defender, int distance, bool canClimb, bool canNavigate) {
     var defenderDef = Troops[defender.Type];
     var defenderBonus = DefenseBonus(target, defender, defenderDef);
 
@@ -124,7 +147,7 @@ public partial class Game {
     var attackerPosition = from;
     if (!attackerKilled) {
       if (defenderKilled && distance == 1 && !attackerDef.Skills.HasSkill(Skill.Stiff) &&
-          attackerDef.Skills.CanEnter(Grid[target], canClimb)) {
+          attackerDef.Skills.CanEnter(Grid[target], canClimb, canNavigate)) {
         Troops.MoveTroop(from, target);
         var wasMoved = attacker.Moved;
         Troops.ModifyTroop(target, (ref TroopData data) => data.Moved = wasMoved);
@@ -144,6 +167,17 @@ public partial class Game {
     if (tile.Kind != TileKind.Village || tile.City == 0) return 1.0f;
     var city = Cities[(uint)tile.City];
     return city.Owner == (int)defender.Player ? (city.Wall ? 4.0f : 1.5f) : 1.0f;
+  }
+
+  private void TransformTroop(Vector2I pos, TroopType newType, uint oldHp) {
+    var baseMaxHp = Troops[newType].MaxHp;
+    Troops.ModifyTroop(pos, (ref TroopData data) => {
+      data.Type = newType;
+      var newMaxHp = baseMaxHp + (data.Veteran ? 5u : 0u);
+      data.Hp = Math.Min(oldHp, newMaxHp);
+      data.Moved = true;
+      data.Attacked = true;
+    });
   }
 
   private static AttackResult RejectedAttack(GameActionResult result) => new(result, 0, 0, false, false, default);
