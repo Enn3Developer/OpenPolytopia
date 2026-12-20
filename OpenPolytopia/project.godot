@@ -23,6 +23,13 @@ settings/stdout/print_gpu_profile=true
 file_logging/enable_file_logging=true
 shader_language/warnings/treat_warnings_as_errors=true
 
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
 [dotnet]
 
 project/assembly_name="OpenPolytopia"
