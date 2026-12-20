@@ -84,13 +84,16 @@ public partial class Lobby : Control {
 
   private void BuildUi() {
     var margin = Add(this, new MarginContainer());
-    margin.SetAnchorsPreset(LayoutPreset.FullRect);
-    margin.AddThemeConstantOverride("margin_left", 20);
-    margin.AddThemeConstantOverride("margin_top", 16);
-    margin.AddThemeConstantOverride("margin_right", 20);
-    margin.AddThemeConstantOverride("margin_bottom", 16);
+    margin.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    margin.AddThemeConstantOverride("margin_left", 24);
+    margin.AddThemeConstantOverride("margin_top", 20);
+    margin.AddThemeConstantOverride("margin_right", 24);
+    margin.AddThemeConstantOverride("margin_bottom", 20);
 
-    var root = Add(margin, new VBoxContainer());
+    var root = Add(margin, new VBoxContainer {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      SizeFlagsVertical = SizeFlags.ExpandFill,
+    });
     root.AddThemeConstantOverride("separation", 10);
 
     var headerBar = Add(root, new HBoxContainer());
@@ -186,7 +189,11 @@ public partial class Lobby : Control {
     return button;
   }
   private ItemList AddList(Node parent) {
-    var list = Add(parent, new ItemList { SizeFlagsVertical = SizeFlags.ExpandFill });
+    var list = Add(parent, new ItemList {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      SizeFlagsVertical = SizeFlags.ExpandFill,
+      CustomMinimumSize = new Vector2(0, 140),
+    });
     list.ItemSelected += _ => UpdateButtons();
     return list;
   }
