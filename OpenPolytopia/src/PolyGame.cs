@@ -110,6 +110,10 @@ public partial class PolyGame : Node3D {
         FocusCapital();
         GetViewport().SetInputAsHandled();
         break;
+      case Key.G:
+        _hud.ToggleMinimap();
+        GetViewport().SetInputAsHandled();
+        break;
       case Key.Tab:
       case Key.N:
         FocusNextUnactedUnit();
@@ -181,17 +185,51 @@ public partial class PolyGame : Node3D {
     };
     _hud.OnFocusCapitalPressed += FocusCapital;
     _hud.OnNextUnitPressed += FocusNextUnactedUnit;
+    _hud.OnMinimapJump += tile => _camera.FocusOnTile(tile, instant: false);
   }
 
   private void ApplyFullState(GameStatePacket packet) {
-    _state.LoadState(packet, _network.PlayerId);
-    _camera.ConfigureBounds(_state.WorldSize, BoardRenderer.TILE_SIZE);
-    _board.RenderFull(_state);
+    var isIncrementalRefresh = _hasInitialFocus &&
+      _state.GameId == packet.GameId &&
+      _state.WorldSize == packet.WorldSize &&
+      _state.WorldSize > 0;
 
-    if (!_hasInitialFocus) {
-      _hasInitialFocus = true;
-      var start = _state.FindMyCapital() ?? new Vector2I((int)(_state.WorldSize / 2), (int)(_state.WorldSize / 2));
-      _camera.FocusOnTile(start, instant: true);
+    if (isIncrementalRefresh) {
+      var cells = (int)(_state.WorldSize * _state.WorldSize);
+      var oldTiles = new ulong[cells];
+      var oldTroops = new uint[cells];
+      var oldExplored = new bool[cells];
+      for (var i = 0; i < cells; i++) {
+        var idx = (uint)i;
+        oldTiles[i] = _state.Grid[idx].Raw;
+        oldTroops[i] = _state.Troops[idx].Raw;
+        oldExplored[i] = _state.IsTileExplored(_state.Grid.IndexToGridPosition(idx));
+      }
+
+      _state.LoadState(packet, _network.PlayerId);
+
+      var changed = new List<uint>();
+      for (var i = 0; i < cells; i++) {
+        var idx = (uint)i;
+        var pos = _state.Grid.IndexToGridPosition(idx);
+        if (_state.Grid[idx].Raw != oldTiles[i] ||
+            _state.Troops[idx].Raw != oldTroops[i] ||
+            _state.IsTileExplored(pos) != oldExplored[i]) {
+          changed.Add(idx);
+        }
+      }
+      if (changed.Count > 0)
+        _board.RefreshTiles(_state, changed);
+    } else {
+      _state.LoadState(packet, _network.PlayerId);
+      _camera.ConfigureBounds(_state.WorldSize, BoardRenderer.TILE_SIZE);
+      _board.RenderFull(_state);
+
+      if (!_hasInitialFocus) {
+        _hasInitialFocus = true;
+        var start = _state.FindMyCapital() ?? new Vector2I((int)(_state.WorldSize / 2), (int)(_state.WorldSize / 2));
+        _camera.FocusOnTile(start, instant: true);
+      }
     }
 
     if (_selectedTile is { } sel && !_state.IsInside(sel)) _selectedTile = null;
@@ -301,11 +339,18 @@ public partial class PolyGame : Node3D {
   }
 
   private void MaybeFollowOpponentAction(uint actingPlayerId, Vector2I tile) {
-    if (!_followEnabled || _state.IsMyTurn || actingPlayerId == _state.MyPlayerId || !_state.IsInside(tile))
+    if (!_followEnabled || _state.IsMyTurn || actingPlayerId == _state.MyPlayerId ||
+        !_state.IsInside(tile) || !_state.IsTileExplored(tile))
       return;
     if (_lastManualPanMs != 0 && Time.GetTicksMsec() - _lastManualPanMs < MANUAL_PAN_GRACE_MS)
       return;
     _camera.FocusOnTile(tile, instant: false);
+  }
+
+  private void RequestFogSyncIfNeeded(uint actingPlayerId, Vector2I pos) {
+    if (actingPlayerId != _state.MyPlayerId || !_state.HasFog || _state.GameId == 0) return;
+    if (_state.HasUnexploredNeighbor(pos, 2))
+      _network.RequestGameState(_state.GameId);
   }
 
   private void FocusCapital() {
@@ -432,6 +477,7 @@ public partial class PolyGame : Node3D {
     MaybeFollowOpponentAction(packet.PlayerId, packet.To);
     if (_selectedTile == packet.From) _selectedTile = packet.To;
     RecomputeSelectionAndRefresh();
+    RequestFogSyncIfNeeded(packet.PlayerId, packet.To);
   }
 
   private void OnCombat(CombatPacket packet) {
@@ -481,6 +527,7 @@ public partial class PolyGame : Node3D {
       _selectedTile = packet.AttackerKilled ? null : packet.AttackerPosition;
     }
     RecomputeSelectionAndRefresh();
+    if (!packet.AttackerKilled) RequestFogSyncIfNeeded(packet.PlayerId, packet.AttackerPosition);
   }
 
   private void OnTroopTrained(TroopTrainedPacket packet) {
@@ -490,6 +537,7 @@ public partial class PolyGame : Node3D {
     _board.SpawnFloatingText(packet.Position, $"+{name}", TechCatalog.PlayerColor(packet.PlayerId));
     MaybeFollowOpponentAction(packet.PlayerId, packet.Position);
     RecomputeSelectionAndRefresh();
+    RequestFogSyncIfNeeded(packet.PlayerId, packet.Position);
   }
 
   private void OnTechResearched(TechResearchedPacket packet) {
@@ -510,6 +558,7 @@ public partial class PolyGame : Node3D {
     _board.SpawnFloatingText(packet.Position, bName, new Color(0.98f, 0.84f, 0.32f));
     MaybeFollowOpponentAction(packet.PlayerId, packet.Position);
     RecomputeSelectionAndRefresh();
+    RequestFogSyncIfNeeded(packet.PlayerId, packet.Position);
   }
 
   private void OnCityCaptured(CityCapturedPacket packet) {
@@ -525,6 +574,7 @@ public partial class PolyGame : Node3D {
     _hud.ShowToast(msg, color);
     _hud.AddActivity(msg, color);
     RecomputeSelectionAndRefresh();
+    RequestFogSyncIfNeeded(packet.PlayerId, packet.Position);
   }
 
   private void OnTurnStarted(TurnStartedPacket packet) {

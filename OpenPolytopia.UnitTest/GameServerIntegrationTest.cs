@@ -184,10 +184,18 @@ public class GameServerIntegrationTest {
     foreach (var from in state.TroopsOf(1)) {
       foreach (var to in dirs.Select(d => from + d).Where(p => p.X >= 0 && p.Y >= 0 && p.X < size && p.Y < size)) {
         if ((await mover.RequestAsync<MoveTroopResponsePacket>(new MoveTroopPacket { GameId = gameId, From = from, To = to })).Result != GameActionResult.Ok) continue;
-        foreach (var client in new[] { mover, observer }) {
-          var b = await client.ExpectAsync<TroopMovedPacket>(p => p.GameId == gameId);
-          (b.PlayerId, b.From, b.To).ShouldBe((1u, from, to));
-          b.Update.Tiles.ShouldNotBeEmpty();
+        var moved = await mover.ExpectAsync<TroopMovedPacket>(p => p.GameId == gameId);
+        (moved.PlayerId, moved.From, moved.To).ShouldBe((1u, from, to));
+        moved.Update.Tiles.ShouldNotBeEmpty();
+
+        var observerState = await observer.GetStateAsync(gameId);
+        var fromIdx = (uint)((from.Y * size) + from.X);
+        var toIdx = (uint)((to.Y * size) + to.X);
+        if (observerState.IsTileExplored(fromIdx) || observerState.IsTileExplored(toIdx)) {
+          var seen = await observer.ExpectAsync<TroopMovedPacket>(p => p.GameId == gameId);
+          (seen.PlayerId, seen.From, seen.To).ShouldBe((1u, from, to));
+        } else {
+          (await observer.TryReceiveAsync<TroopMovedPacket>(p => p.GameId == gameId, TimeSpan.FromMilliseconds(200))).ShouldBeNull();
         }
         (await mover.GetStateAsync(gameId)).TroopAt(to).Player.ShouldBe(1u);
         return to;

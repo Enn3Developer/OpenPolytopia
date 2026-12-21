@@ -56,8 +56,11 @@ public partial class GameHud : CanvasLayer {
   private bool _built;
   private bool _toastActive;
   private bool _scoreboardDirty = true;
+  private bool _mapDefaultApplied;
   private bool _confirmingEndTurn;
   private ulong _confirmEndTurnUntilMs;
+  private int _lastScoreboardCount;
+  private Vector2I? _lastSelectedTile;
   private int _lastTurnBadgeState = -1;
   private bool? _lastNextUnitActive;
   private int _lastEndTurnState = -1;
@@ -115,6 +118,7 @@ public partial class GameHud : CanvasLayer {
   private Label _clockLabel = null!;
   private Button _skipButton = null!;
   private Button _kickButton = null!;
+  private Button _mapToggle = null!;
   private Button _playersToggle = null!;
   private Button _logToggle = null!;
   private Button _followToggle = null!;
@@ -124,6 +128,9 @@ public partial class GameHud : CanvasLayer {
   private PanelContainer _scoreboardPanel = null!;
   private ScrollContainer _scoreboardScroll = null!;
   private VBoxContainer _scoreboardList = null!;
+
+  // Minimap
+  private MinimapOverlay _minimap = null!;
 
   // Activity log
   private PanelContainer _activityPanel = null!;
@@ -174,6 +181,7 @@ public partial class GameHud : CanvasLayer {
   public event Action<Vector2I, TroopType>? OnTrainPressed;
   public event Action<string>? OnResearchPressed;
   public event Action? OnFocusCapitalPressed;
+  public event Action<Vector2I>? OnMinimapJump;
 
   public override void _Ready() {
     EnsureBuilt();
@@ -204,6 +212,14 @@ public partial class GameHud : CanvasLayer {
     ArgumentNullException.ThrowIfNull(state);
     EnsureBuilt();
     _lastState = state;
+    _lastSelectedTile = selectedTile;
+
+    if (!_mapDefaultApplied && state.WorldSize > 0) {
+      _mapDefaultApplied = true;
+      SetMinimapVisible(state.WorldSize >= 14);
+    } else if (_minimap.Visible) {
+      _minimap.Refresh(state, selectedTile);
+    }
 
     RefreshTopBar(state);
     _scoreboardDirty = true;
@@ -419,6 +435,20 @@ public partial class GameHud : CanvasLayer {
     else _techTree.Open(state);
   }
 
+  public void ToggleMinimap() {
+    EnsureBuilt();
+    SoundManager.Instance?.PlayClick();
+    SetMinimapVisible(!_minimap.Visible);
+  }
+
+  private void SetMinimapVisible(bool visible) {
+    _minimap.Visible = visible;
+    _mapToggle.SetPressedNoSignal(visible);
+    UpdateScoreboardPlacement();
+    if (visible && _lastState != null)
+      _minimap.Refresh(_lastState, _lastSelectedTile);
+  }
+
   private void EnsureBuilt() {
     if (_built) return;
     _built = true;
@@ -427,6 +457,7 @@ public partial class GameHud : CanvasLayer {
     InitStyleCache();
     BuildTopBar();
     BuildScoreboard();
+    BuildMinimap();
     BuildActivityLog();
     BuildToast();
     BuildTurnBanner();
@@ -729,6 +760,15 @@ public partial class GameHud : CanvasLayer {
     };
     right.AddChild(techBtn);
 
+    _mapToggle = MakeTopButton("Map", new Color(0.11f, 0.16f, 0.26f, 0.92f), new Color(0.30f, 0.42f, 0.60f, 0.72f));
+    _mapToggle.ToggleMode = true;
+    _mapToggle.TooltipText = "Toggle strategic map (G)";
+    _mapToggle.Toggled += pressed => {
+      SoundManager.Instance?.PlayClick();
+      SetMinimapVisible(pressed);
+    };
+    right.AddChild(_mapToggle);
+
     _playersToggle = MakeTopButton("Players", new Color(0.11f, 0.16f, 0.26f, 0.92f), new Color(0.30f, 0.42f, 0.60f, 0.72f));
     _playersToggle.ToggleMode = true;
     _playersToggle.TooltipText = "Toggle scoreboard";
@@ -847,6 +887,31 @@ public partial class GameHud : CanvasLayer {
     };
     _scoreboardList.AddThemeConstantOverride("separation", 4);
     _scoreboardScroll.AddChild(_scoreboardList);
+  }
+
+  private void BuildMinimap() {
+    _minimap = new MinimapOverlay { Visible = false };
+    _minimap.OnTileSelected += tile => OnMinimapJump?.Invoke(tile);
+    AddChild(_minimap);
+    _minimap.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
+    _minimap.OffsetLeft = -212;
+    _minimap.OffsetRight = -12;
+    _minimap.OffsetTop = 58;
+    _minimap.OffsetBottom = 258;
+  }
+
+  private void UpdateScoreboardPlacement() {
+    var contentHeight = Math.Max(22, _lastScoreboardCount * 22 + Math.Max(0, _lastScoreboardCount - 1) * 4);
+    if (_minimap.Visible) {
+      _scoreboardPanel.OffsetTop = 266;
+      _scoreboardPanel.OffsetBottom = 266;
+      _scoreboardScroll.CustomMinimumSize = new Vector2(0, Math.Min(contentHeight, 220));
+    } else {
+      _scoreboardPanel.OffsetTop = 58;
+      _scoreboardPanel.OffsetBottom = 58;
+      _scoreboardScroll.CustomMinimumSize = new Vector2(0, Math.Min(contentHeight, 340));
+    }
+    _scoreboardPanel.ResetSize();
   }
 
   private void BuildActivityLog() {
@@ -1370,10 +1435,9 @@ public partial class GameHud : CanvasLayer {
       _scoreboardList.AddChild(row);
     }
 
-    // Cap scroll height so large player counts never overlap the bottom HUD bar on 1280x720.
-    var contentHeight = Math.Max(22, ranked.Count * 22 + Math.Max(0, ranked.Count - 1) * 4);
-    _scoreboardScroll.CustomMinimumSize = new Vector2(0, Math.Min(contentHeight, 340));
-    _scoreboardPanel.ResetSize();
+    // Cap scroll height so large player counts never overlap the minimap or bottom HUD bar on 1280x720.
+    _lastScoreboardCount = ranked.Count;
+    UpdateScoreboardPlacement();
   }
 
   private void RefreshPreviewBanner(
@@ -1420,7 +1484,10 @@ public partial class GameHud : CanvasLayer {
       RefreshTileBadges(state, sel);
       _tileInfoLabel.Text = DescribeTile(state, sel);
       SetTileInfoColor(0);
-      RebuildActionButtonsIfChanged(state, sel);
+      if (state.IsTileExplored(sel))
+        RebuildActionButtonsIfChanged(state, sel);
+      else
+        ClearActionButtons();
     } else if (hoveredTile is { } hov && state.IsInside(hov)) {
       RefreshTileBadges(state, hov);
       _tileInfoLabel.Text = DescribeTile(state, hov);
@@ -1473,7 +1540,7 @@ public partial class GameHud : CanvasLayer {
 
   private void RefreshTileBadges(ClientGameState state, Vector2I? pos) {
     var mask = 0UL;
-    if (pos is { } p && state.IsInside(p)) {
+    if (pos is { } p && state.IsInside(p) && state.IsTileExplored(p)) {
       var tile = state.Grid[p];
       if (state.GetCityAt(p) is { Owner: > 0 } city) {
         if (city.Capital) mask |= 1UL << 0;
@@ -1582,6 +1649,7 @@ public partial class GameHud : CanvasLayer {
   private static bool TryGetConvertPreview(ClientGameState state, Vector2I? selectedTile, Vector2I? hoveredTile) {
     if (selectedTile is not { } sel || hoveredTile is not { } hov) return false;
     if (!state.IsInside(sel) || !state.IsInside(hov) || sel == hov) return false;
+    if (!state.IsTileExplored(sel) || !state.IsTileExplored(hov)) return false;
     var selTroop = state.Troops[sel];
     if (!selTroop.IsValid()) return false;
     var stats = state.Troops[selTroop.Type];
@@ -1599,6 +1667,7 @@ public partial class GameHud : CanvasLayer {
     HashSet<Vector2I>? reachableTiles) {
     if (reachableTiles == null || selectedTile is not { } sel || hoveredTile is not { } hov) return null;
     if (!state.IsInside(sel) || !state.IsInside(hov) || !reachableTiles.Contains(hov)) return null;
+    if (!state.IsTileExplored(sel) || !state.IsTileExplored(hov)) return null;
     var selTroop = state.Troops[sel];
     if (!selTroop.IsValid() || selTroop.Player != state.MyPlayerId) return null;
     var stats = state.Troops[selTroop.Type];
@@ -1621,7 +1690,7 @@ public partial class GameHud : CanvasLayer {
       : selectedTile is { } sel && state.IsInside(sel)
         ? sel
         : (Vector2I?)null;
-    return pos is { } p && state.Grid[p].Ruin;
+    return pos is { } p && state.IsTileExplored(p) && state.Grid[p].Ruin;
   }
 
   private void ClearActionButtons() {
@@ -1829,6 +1898,9 @@ public partial class GameHud : CanvasLayer {
   }
 
   private string DescribeTile(ClientGameState state, Vector2I pos) {
+    if (!state.IsTileExplored(pos))
+      return "Unexplored Territory — move a unit nearby to part the clouds!";
+
     var tile = state.Grid[pos];
     var sb = _tileDescBuilder;
     sb.Clear();

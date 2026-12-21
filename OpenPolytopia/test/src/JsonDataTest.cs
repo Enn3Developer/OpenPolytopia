@@ -67,7 +67,19 @@ public class JsonDataTest(Node testScene) : TestClass(testScene) {
     tribes.ShouldContain("\"imperius\"", Case.Sensitive);
     foreach (var key in new[] { "\"spawn_rate\"", "\"terrain_rate\"" }) tribes.ShouldContain(key);
     var parsedTribes = EmbeddedResources.ParseTribes(tribes)!.Tribes;
+    parsedTribes.Count.ShouldBe(Enum.GetValues<TribeType>().Length);
+    foreach (var tribeType in new[] {
+      TribeType.XinXi, TribeType.Zebasi, TribeType.Hoodrick,
+      TribeType.AiMo, TribeType.Quetzali, TribeType.Yadakk
+    }) parsedTribes.ShouldContain(t => t.TribeType == tribeType);
     parsedTribes.Single(t => t.TribeType == TribeType.Imperius).Tribe.TechOverrides.ShouldBeNull();
+    foreach (var (tribeType, startingUnit) in new[] {
+      (TribeType.Imperius, TroopType.Warrior),
+      (TribeType.Oumaji, TroopType.Rider),
+      (TribeType.Vengir, TroopType.Swordsman),
+      (TribeType.Hoodrick, TroopType.Archer),
+      (TribeType.Quetzali, TroopType.Defender)
+    }) parsedTribes.Single(t => t.TribeType == tribeType).Tribe.StartingUnit.ShouldBe(startingUnit);
     var elyrion = parsedTribes.Single(t => t.TribeType == TribeType.Elyrion).Tribe;
     elyrion.StartingBranch.ShouldBe(BranchType.Hunting);
     var elyrionOverrides = elyrion.TechOverrides.ShouldNotBeNull();

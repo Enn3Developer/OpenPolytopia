@@ -64,6 +64,19 @@ public class GameSession {
     return update;
   }
 
+  public GameUpdate FilterUpdateFor(int viewerPlayerId, GameUpdate fullUpdate) {
+    if (Game[viewerPlayerId] is not { } viewer) return new GameUpdate { Players = fullUpdate.Players };
+    var filtered = new GameUpdate { Players = fullUpdate.Players };
+    foreach (var tile in fullUpdate.Tiles)
+      if (viewer.ExploredTiles.Contains(tile.Index)) filtered.Tiles.Add(tile);
+    return filtered;
+  }
+
+  public bool HasExplored(int viewerPlayerId, Godot.Vector2I position) =>
+    Game[viewerPlayerId] is { } viewer &&
+    (uint)position.X < Game.Grid.Size && (uint)position.Y < Game.Grid.Size &&
+    viewer.ExploredTiles.Contains(Game.Grid.GridPositionToIndex(position));
+
   public GameStatePacket BuildState() {
     var (tiles, troops) = SnapshotGrid();
     return new GameStatePacket {
@@ -71,6 +84,26 @@ public class GameSession {
       CurrentPlayer = (uint)Game.CurrentPlayer, MaxTurns = Game.Settings.MaxTurns,
       Over = Game.Over, Winner = (uint)Game.Winner,
       Players = [.. Game.Players.Select(BuildPlayerData)], Tiles = tiles, Troops = troops
+    };
+  }
+
+  public GameStatePacket BuildState(int viewerPlayerId) {
+    if (Game.Over || Game[viewerPlayerId] is not { } viewer) return BuildState();
+    var cells = (int)(Game.Grid.Size * Game.Grid.Size);
+    var tiles = new ulong[cells];
+    var troops = new uint[cells];
+    var fogMask = new byte[(cells + 7) / 8];
+    foreach (var idx in viewer.ExploredTiles) {
+      if (idx >= (uint)cells) continue;
+      fogMask[idx >> 3] |= (byte)(1 << (int)(idx & 7));
+      tiles[idx] = Game.Grid[idx].Raw;
+      troops[idx] = Game.Troops[idx].Raw;
+    }
+    return new GameStatePacket {
+      Result = GameActionResult.Ok, GameId = Id, WorldSize = Game.Grid.Size, Turn = Game.Turn,
+      CurrentPlayer = (uint)Game.CurrentPlayer, MaxTurns = Game.Settings.MaxTurns,
+      Over = Game.Over, Winner = (uint)Game.Winner,
+      Players = [.. Game.Players.Select(BuildPlayerData)], Tiles = tiles, Troops = troops, FogMask = fogMask
     };
   }
 

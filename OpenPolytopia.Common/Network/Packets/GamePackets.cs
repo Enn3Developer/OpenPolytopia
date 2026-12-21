@@ -1,5 +1,7 @@
 namespace OpenPolytopia.Common.Network.Packets;
 
+using System;
+using System.Collections.Generic;
 using Godot;
 using Gameplay;
 
@@ -9,19 +11,58 @@ public partial class GetGameStatePacket : IPacket {
 }
 
 /// <summary>Full game state; Tiles[i] and Troops[i] are packed Tile.Raw and TroopData.Raw (0 = none).</summary>
-[GeneratedPacket]
 public partial class GameStatePacket : IPacket {
-  [PacketField] public GameActionResult Result;
-  [PacketField] public ulong GameId;
-  [PacketField] public uint WorldSize;
-  [PacketField] public uint Turn;
-  [PacketField] public uint CurrentPlayer;
-  [PacketField] public uint MaxTurns;
-  [PacketField] public bool Over;
-  [PacketField] public uint Winner;
-  [PacketField] public List<GamePlayerData> Players = [];
-  [PacketField] public ulong[] Tiles = [];
-  [PacketField] public uint[] Troops = [];
+  public GameActionResult Result;
+  public ulong GameId;
+  public uint WorldSize;
+  public uint Turn;
+  public uint CurrentPlayer;
+  public uint MaxTurns;
+  public bool Over;
+  public uint Winner;
+  public List<GamePlayerData> Players = [];
+  public ulong[] Tiles = [];
+  public uint[] Troops = [];
+  public byte[] FogMask = [];
+
+  public bool IsTileExplored(uint index) =>
+    FogMask.Length == 0 || ((int)(index >> 3) < FogMask.Length && (FogMask[index >> 3] & (1 << (int)(index & 7))) != 0);
+
+  public void Serialize(List<byte> bytes) {
+    ((byte)Result).Serialize(bytes);
+    GameId.Serialize(bytes);
+    WorldSize.Serialize(bytes);
+    Turn.Serialize(bytes);
+    CurrentPlayer.Serialize(bytes);
+    MaxTurns.Serialize(bytes);
+    Over.Serialize(bytes);
+    Winner.Serialize(bytes);
+    Players.Serialize(bytes);
+    Tiles.Serialize(bytes);
+    Troops.Serialize(bytes);
+    ((uint)FogMask.Length).Serialize(bytes);
+    bytes.AddRange(FogMask);
+  }
+
+  public void Deserialize(byte[] bytes, ref uint index) {
+    Result = (GameActionResult)ByteSerialization.Read(bytes, ref index);
+    GameId.Deserialize(bytes, ref index);
+    WorldSize.Deserialize(bytes, ref index);
+    Turn.Deserialize(bytes, ref index);
+    CurrentPlayer.Deserialize(bytes, ref index);
+    MaxTurns.Deserialize(bytes, ref index);
+    Over.Deserialize(bytes, ref index);
+    Winner.Deserialize(bytes, ref index);
+    Players.Clear();
+    Players.Deserialize(bytes, ref index);
+    Tiles = ULongArraySerialization.Read(bytes, ref index);
+    Troops = UIntArraySerialization.Read(bytes, ref index);
+    var fogLength = UIntSerialization.Read(bytes, ref index);
+    if (fogLength > bytes.Length - index)
+      throw new ArgumentOutOfRangeException(nameof(bytes), fogLength, "the array length exceeds the remaining bytes");
+    FogMask = fogLength == 0 ? [] : bytes.AsSpan((int)index, (int)fogLength).ToArray();
+    index += fogLength;
+  }
 }
 
 [GeneratedPacket]

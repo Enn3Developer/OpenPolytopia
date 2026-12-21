@@ -130,6 +130,7 @@ public partial class Game {
     });
 
     var claimedTiles = ClaimTerritory(position, cityId, player.Id);
+    RevealAround(player, position, radius: 1);
     Troops.ModifyTroop(position, (ref TroopData data) => {
       data.Moved = true;
       data.Attacked = true;
@@ -207,6 +208,7 @@ public partial class Game {
         case 4:
           var cityPos = Grid.IndexToGridPosition(Cities.GetIndex(cityId));
           var claimed = ClaimTerritory(cityPos, cityId, owner.Id, radius: 2);
+          RevealAround(owner, cityPos, radius: 2);
           for (var i = 0u; i < claimed; i++) owner.Score.AddScore(ScoreType.ClaimedTile);
           break;
         default:
@@ -235,6 +237,7 @@ public partial class Game {
         if (!canPush) continue;
         var wasMoved = existing.Moved;
         Troops.MoveTroop(cityPos, neighbor);
+        MoveCarriedType(cityPos, neighbor);
         Troops.ModifyTroop(neighbor, (ref TroopData data) => data.Moved = wasMoved);
         break;
       }

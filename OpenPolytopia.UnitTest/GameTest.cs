@@ -180,4 +180,75 @@ public class GameTest {
     (end.Result, end.GameOver, end.Turn, end.NextPlayer, end.Winner, game.Over, game.Winner)
       .ShouldBe((GameActionResult.Ok, true, 1u, 0, 2, true, 2));
   }
+
+  [Fact]
+  public void TestStartingUnitAndTribeEnumValues() {
+    ((int)TribeType.Imperius).ShouldBe(0);
+    ((int)TribeType.Bardur).ShouldBe(1);
+    ((int)TribeType.Oumaji).ShouldBe(2);
+    ((int)TribeType.Kickoo).ShouldBe(3);
+    ((int)TribeType.Vengir).ShouldBe(4);
+    ((int)TribeType.Elyrion).ShouldBe(5);
+    ((int)TribeType.XinXi).ShouldBe(6);
+    ((int)TribeType.Zebasi).ShouldBe(7);
+    ((int)TribeType.Hoodrick).ShouldBe(8);
+    ((int)TribeType.AiMo).ShouldBe(9);
+    ((int)TribeType.Quetzali).ShouldBe(10);
+    ((int)TribeType.Yadakk).ShouldBe(11);
+    Enum.GetValues<TribeType>().Length.ShouldBe(12);
+
+    var pieces = BuildPieces(3);
+    var customTribes = new TribeManager();
+    var spawn = new SpawnRate { FruitRate = 0, CropRate = 0, AnimalRate = 0, FishRate = 0, MineralRate = 0 };
+    var terrain = new TerrainRate { ForestRate = 0, MountainRate = 0, WaterRate = 0 };
+    customTribes.RegisterTribe(TribeType.Oumaji, new Tribe {
+      StartingBranch = BranchType.Riding, SpawnRate = spawn, TerrainRate = terrain, StartingStars = 5, StartingUnit = TroopType.Rider
+    });
+    customTribes.RegisterTribe(TribeType.Hoodrick, new Tribe {
+      StartingBranch = BranchType.Hunting, SpawnRate = spawn, TerrainRate = terrain, StartingStars = 5, StartingUnit = TroopType.Archer
+    });
+    customTribes.RegisterTribe(TribeType.Quetzali, new Tribe {
+      StartingBranch = BranchType.Organization, SpawnRate = spawn, TerrainRate = terrain, StartingStars = 5, StartingUnit = TroopType.Defender
+    });
+    IReadOnlyList<Player> players = [
+      new(TribeType.Oumaji, 1),
+      new(TribeType.Hoodrick, 2),
+      new(TribeType.Quetzali, 3),
+    ];
+
+    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, customTribes, pieces.Buildings, pieces.TechTree, players);
+    game.Start();
+
+    game.Troops[CapitalPos(game, 1)].Type.ShouldBe(TroopType.Rider);
+    game.Troops[CapitalPos(game, 2)].Type.ShouldBe(TroopType.Archer);
+    game.Troops[CapitalPos(game, 3)].Type.ShouldBe(TroopType.Defender);
+  }
+
+  [Fact]
+  public void TestStartRevealsInitialCapitalAreaWithoutInflatingScoreOrStars() {
+    var game = NewGame(2);
+    var p1 = game.Players[0];
+    var p2 = game.Players[1];
+    var p1StartStars = p1.Stars;
+    var p2StartStars = p2.Stars;
+
+    game.Start();
+
+    var p1Cap = CapitalPos(game, 1);
+    var p2Cap = CapitalPos(game, 2);
+    var p1Income = game.Income(p1.Id);
+    (p1.Score.ScoreValue, p2.Score.ScoreValue, p1.Stars, p2.Stars)
+      .ShouldBe((0, 0, p1StartStars + p1Income, p2StartStars));
+
+    for (var dy = -2; dy <= 2; dy++) {
+      for (var dx = -2; dx <= 2; dx++) {
+        var pos = p1Cap + P(dx, dy);
+        if (pos.X is >= 0 and < (int)SIZE && pos.Y is >= 0 and < (int)SIZE)
+          p1.ExploredTiles.ShouldContain(game.Grid.GridPositionToIndex(pos));
+      }
+    }
+    p1.ExploredTiles.ShouldNotContain(game.Grid.GridPositionToIndex(p2Cap));
+    p1.MetPlayers.ShouldBeEmpty();
+    p2.MetPlayers.ShouldBeEmpty();
+  }
 }

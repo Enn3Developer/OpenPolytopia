@@ -1034,6 +1034,54 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
 
       await WaitFramesAsync(3);
       SaveViewportScreenshot(System.IO.Path.Combine(outputDir, "tech_tree.png"));
+
+      // Shot 4: Live Fog of War board (5x5 explored clearing around capital + 3D clouds + Strategic 2D Minimap)
+      hud.ToggleTechTree(state);
+      hud.IsModalOpen.ShouldBeFalse();
+
+      var fogGrid = new Grid(worldSize);
+      var fogTroops = CreateInitializedTroopManager(worldSize);
+      for (var y = 0; y < worldSize; y++) {
+        for (var x = 0; x < worldSize; x++) {
+          SetTile(fogGrid, x, y, TileKind.Field, owner: 0, biome: TribeType.Elyrion);
+        }
+      }
+      var fogCapital = new Vector2I(3, 3);
+      SetCity(fogGrid, fogCapital.X, fogCapital.Y, cityId: 1, owner: 1, level: 3, population: 2, wall: true, capital: true, troops: 2);
+      SetTile(fogGrid, 2, 2, TileKind.Forest, owner: 1, building: (int)ForestTileBuilding.Sanctuary, city: 1);
+      SetTile(fogGrid, 3, 2, TileKind.Field, owner: 1, building: (int)FieldTileBuilding.Farm, city: 1, roads: true);
+      SetTile(fogGrid, 4, 2, TileKind.Water, owner: 1, building: (int)WaterTileBuilding.Port, city: 1);
+      SetTile(fogGrid, 5, 2, TileKind.Water, owner: 0, modifier: (int)WaterTileModifier.Fish);
+      SetTile(fogGrid, 2, 3, TileKind.Forest, owner: 1, modifier: (int)ForestTileModifier.Animal, city: 1);
+      SetTile(fogGrid, 4, 3, TileKind.Field, owner: 1, city: 1, roads: true);
+      SetTile(fogGrid, 2, 4, TileKind.Mountain, owner: 1, modifier: (int)MountainTileModifier.Ore, city: 1);
+      SetTile(fogGrid, 3, 4, TileKind.Forest, owner: 1, building: (int)ForestTileBuilding.LumberHut, city: 1);
+      SetTile(fogGrid, 4, 4, TileKind.Field, owner: 1, modifier: (int)FieldTileModifier.Fruit, city: 1);
+      SetTile(fogGrid, 5, 4, TileKind.Field, owner: 0, ruin: true);
+      SetCity(fogGrid, 9, 9, cityId: 2, owner: 2, level: 1, capital: true, troops: 1);
+
+      SetTroop(fogTroops, fogCapital.X, fogCapital.Y, player: 1, city: 1, TroopType.Warrior, veteran: true);
+      SetTroop(fogTroops, 4, 3, player: 1, city: 1, TroopType.Rider);
+      SetTroop(fogTroops, 4, 2, player: 1, city: 1, TroopType.Scout);
+      SetTroop(fogTroops, 9, 9, player: 2, city: 2, TroopType.Archer);
+
+      var fogMask = BuildSquareFogMask(worldSize, fogCapital, radius: 2);
+      var fogPacket = PackState(gameId: 402, fogGrid, fogTroops, players, currentPlayer: 1);
+      fogPacket.FogMask = fogMask;
+      var fogState = new ClientGameState();
+      fogState.LoadState(fogPacket, myAccountId: 101);
+
+      board.RenderFull(fogState);
+      var fogSelected = new Vector2I(4, 3);
+      var fogReachable = fogState.GetReachableTiles(fogSelected);
+      board.UpdateHighlights(fogState, fogSelected, fogReachable, fogState.GetAttackableTargets(fogSelected));
+      hud.RefreshState(fogState, fogSelected, new Vector2I(7, 7), null, fogReachable);
+      hud.ToggleMinimap();
+      camera.FocusOnTile(new Vector2I(4, 4), instant: true);
+      camera.Camera.Size = 11.2f;
+
+      await WaitFramesAsync(3);
+      SaveViewportScreenshot(System.IO.Path.Combine(outputDir, "board_fog_minimap.png"));
     }
     finally {
       host.QueueFree();
@@ -1341,6 +1389,148 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       allOptionTexts.ShouldContain("Dryland");
       allOptionTexts.ShouldContain("Lakes");
       allOptionTexts.ShouldContain("Archipelago");
+    }
+    finally {
+      host.QueueFree();
+    }
+  }
+
+  private static byte[] BuildSquareFogMask(uint worldSize, Vector2I center, int radius) {
+    var cells = (int)(worldSize * worldSize);
+    var mask = new byte[(cells + 7) / 8];
+    for (var dy = -radius; dy <= radius; dy++) {
+      for (var dx = -radius; dx <= radius; dx++) {
+        var x = center.X + dx;
+        var y = center.Y + dy;
+        if (x < 0 || y < 0 || x >= (int)worldSize || y >= (int)worldSize) continue;
+        var idx = (uint)((y * (int)worldSize) + x);
+        mask[idx >> 3] |= (byte)(1 << (int)(idx & 7));
+      }
+    }
+    return mask;
+  }
+
+  [Test]
+  public void TestWaveTwoTwelveTribesFogOfWarCloudPartingAndMinimap() {
+    // 1. All 12 Classic Tribes in EmbeddedResources + expected StartingUnit overrides.
+    var tribesData = EmbeddedResources.LoadTribes();
+    tribesData.ShouldNotBeNull();
+    tribesData!.Tribes.Count.ShouldBe(12);
+    var tribes = new TribeManager();
+    tribes.RegisterTribes(tribesData);
+    foreach (var tribeType in Enum.GetValues<TribeType>()) {
+      tribes[tribeType].ShouldNotBeNull($"Tribe {tribeType} must exist in embedded tribes.json");
+    }
+    tribes[TribeType.Oumaji]!.StartingUnit.ShouldBe(TroopType.Rider);
+    tribes[TribeType.Vengir]!.StartingUnit.ShouldBe(TroopType.Swordsman);
+    tribes[TribeType.Hoodrick]!.StartingUnit.ShouldBe(TroopType.Archer);
+    tribes[TribeType.Quetzali]!.StartingUnit.ShouldBe(TroopType.Defender);
+
+    // 2. Build 11x11 Fog-of-War state (5x5 explored around capital at (3,3), far corner (10,10) unexplored).
+    const uint worldSize = 11;
+    var grid = new Grid(worldSize);
+    var troops = CreateInitializedTroopManager(worldSize);
+    for (var y = 0; y < worldSize; y++) {
+      for (var x = 0; x < worldSize; x++) {
+        SetTile(grid, x, y, TileKind.Field, owner: 0, biome: TribeType.Elyrion);
+      }
+    }
+
+    var capital = new Vector2I(3, 3);
+    var farCorner = new Vector2I(10, 10);
+    var revealPos = new Vector2I(6, 3);
+    SetCity(grid, capital.X, capital.Y, cityId: 1, owner: 1, level: 2, population: 1, capital: true, troops: 1);
+    SetTroop(troops, capital.X, capital.Y, player: 1, city: 1, TroopType.Warrior);
+    SetCity(grid, 9, 9, cityId: 2, owner: 2, level: 1, capital: true, troops: 1);
+    SetTroop(troops, 9, 9, player: 2, city: 2, TroopType.Archer);
+
+    var players = new List<GamePlayerData> {
+      new() {
+        PlayerId = 1,
+        AccountId = 101,
+        Name = "Alice",
+        Tribe = (uint)TribeType.Elyrion,
+        Stars = 30,
+        Score = 400,
+        Alive = true,
+        ResearchedTechs = ["forest_magic", "riding", "roads"],
+      },
+      new() {
+        PlayerId = 2,
+        AccountId = 102,
+        Name = "Bob",
+        Tribe = (uint)TribeType.Hoodrick,
+        Stars = 10,
+        Score = 200,
+        Alive = true,
+        ResearchedTechs = ["hunting", "archery"],
+      },
+    };
+
+    var packet = PackState(gameId: 601, grid, troops, players, currentPlayer: 1);
+    packet.FogMask = BuildSquareFogMask(worldSize, capital, radius: 2);
+    var state = new ClientGameState();
+    state.LoadState(packet, myAccountId: 101);
+
+    state.IsTileExplored(capital).ShouldBeTrue();
+    state.IsTileExplored(farCorner).ShouldBeFalse();
+    state.IsTileExplored(revealPos).ShouldBeFalse();
+    state.GetBuildOptions(farCorner).ShouldBeEmpty("Unexplored tile must not leak Road or any other build options");
+
+    var host = new Node3D();
+    TestScene.AddChild(host);
+    try {
+      // Verify Lobby lists all 12 Classic Tribes.
+      var network = new NetworkNode();
+      host.AddChild(network);
+      var lobby = new Lobby();
+      host.AddChild(lobby);
+
+      var optionButtons = new List<OptionButton>();
+      CollectNodes(lobby, optionButtons);
+      var tribeSelector = optionButtons.Single(ob => ob.ItemCount == 12);
+      var tribeIds = Enumerable.Range(0, tribeSelector.ItemCount).Select(i => tribeSelector.GetItemId(i)).ToHashSet();
+      foreach (var tribeType in Enum.GetValues<TribeType>()) {
+        tribeIds.ShouldContain((int)tribeType);
+      }
+
+      // Mount BoardRenderer, GameHud, and MinimapOverlay with fog state.
+      var board = new BoardRenderer();
+      var hud = new GameHud();
+      var minimap = new MinimapOverlay();
+      host.AddChild(board);
+      host.AddChild(hud);
+      host.AddChild(minimap);
+
+      board.RenderFull(state);
+      hud.RefreshState(state, selectedTile: farCorner, hoveredTile: farCorner, hoveredAttack: null);
+
+      var hudLabels = new List<Label>();
+      CollectNodes(hud, hudLabels);
+      hudLabels.Any(label => label.Text.Contains("Unexplored Territory", StringComparison.Ordinal)).ShouldBeTrue();
+
+      // Minimap renders cleanly and emits OnTileSelected on click.
+      hud.ToggleMinimap();
+      minimap.Refresh(state, capital);
+      Vector2I? jumpedTile = null;
+      minimap.OnTileSelected += tile => jumpedTile = tile;
+      minimap._GuiInput(new InputEventMouseButton {
+        ButtonIndex = MouseButton.Left,
+        Pressed = true,
+        Position = new Vector2(100f, 100f),
+      });
+      jumpedTile.ShouldNotBeNull();
+      state.IsInside(jumpedTile!.Value).ShouldBeTrue();
+
+      // Reveal an unexplored tile via ApplyUpdate + RefreshTiles -> triggers SpawnCloudParting cleanly.
+      var revealIndex = grid.GridPositionToIndex(revealPos);
+      var revealedTile = new Tile(TileKind.Forest) { Biome = TribeType.Elyrion };
+      state.ApplyUpdate(new GameUpdate {
+        Tiles = [new TileUpdate { Index = revealIndex, Tile = revealedTile.Raw, Troop = 0 }],
+        Players = players,
+      });
+      state.IsTileExplored(revealPos).ShouldBeTrue();
+      board.RefreshTiles(state, [revealIndex]);
     }
     finally {
       host.QueueFree();

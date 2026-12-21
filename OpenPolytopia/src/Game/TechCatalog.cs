@@ -55,6 +55,12 @@ public static class TechCatalog {
     TribeType.Kickoo => new(0.33f, 0.75f, 0.42f),
     TribeType.Vengir => new(0.34f, 0.31f, 0.38f),
     TribeType.Elyrion => new(0.28f, 0.76f, 0.64f),
+    TribeType.XinXi => new(0.42f, 0.68f, 0.38f),
+    TribeType.Zebasi => new(0.84f, 0.74f, 0.34f),
+    TribeType.Hoodrick => new(0.36f, 0.60f, 0.28f),
+    TribeType.AiMo => new(0.34f, 0.72f, 0.68f),
+    TribeType.Quetzali => new(0.20f, 0.64f, 0.34f),
+    TribeType.Yadakk => new(0.78f, 0.60f, 0.34f),
     _ => new(0.45f, 0.74f, 0.33f),
   };
 
@@ -65,6 +71,12 @@ public static class TechCatalog {
     TribeType.Kickoo => new(0.13f, 0.46f, 0.26f),
     TribeType.Vengir => new(0.22f, 0.18f, 0.26f),
     TribeType.Elyrion => new(0.68f, 0.26f, 0.66f),
+    TribeType.XinXi => new(0.96f, 0.45f, 0.71f),
+    TribeType.Zebasi => new(0.42f, 0.52f, 0.18f),
+    TribeType.Hoodrick => new(0.85f, 0.47f, 0.02f),
+    TribeType.AiMo => new(0.14f, 0.46f, 0.48f),
+    TribeType.Quetzali => new(0.08f, 0.40f, 0.22f),
+    TribeType.Yadakk => new(0.34f, 0.46f, 0.26f),
     _ => new(0.20f, 0.48f, 0.19f),
   };
 
@@ -147,6 +159,12 @@ public static class TechCatalog {
     TribeType.Kickoo => "Kickoo: Starts with Fishing (Islands, Fish & Fruit)",
     TribeType.Vengir => "Vengir: Starts with Climbing (Mountains & Rich Ore)",
     TribeType.Elyrion => "Elyrion: Starts with Forest Magic & Sanctuaries",
+    TribeType.XinXi => "Xin-Xi: Starts with Climbing (Cherry Peaks & Rich Ore)",
+    TribeType.Zebasi => "Zebasi: Starts with Organization (Golden Savanna & Crops)",
+    TribeType.Hoodrick => "Hoodrick: Starts with Hunting & Archer (Autumn Woods)",
+    TribeType.AiMo => "Ai-Mo: Starts with Climbing (Highland Peaks & Fruit)",
+    TribeType.Quetzali => "Quetzali: Starts with Organization & Defender (Emerald Jungle)",
+    TribeType.Yadakk => "Yadakk: Starts with Riding (Ochre Plains & Trade Routes)",
     _ => tribe.ToString(),
   };
 

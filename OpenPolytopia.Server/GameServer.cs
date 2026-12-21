@@ -110,6 +110,8 @@ public partial class GameServer : IDisposable {
     else if (!_server.IsHandshakeDone(connection.Id)) connection.Close();
     else if (packet is not RegisterAccountPacket and not LoginPacket and not ResumeSessionPacket &&
              !_authenticated.ContainsKey(connection.Id)) Kick(connection.Id);
+    else if (packet is JoinGamePacket joinGame) ManageJoinGame(connection, joinGame);
+    else if (packet is ResignGamePacket resignGame) ManageResignGame(connection, resignGame);
     else if (!await _dispatcher.DispatchAsync(connection, packet)) {
       Console.Error.WriteLine($"Unhandled {packet.GetType().Name} from client {connection.Id}; closing connection");
       _outbox.Add(() => _server.CloseConnection(connection.Id));
@@ -127,37 +129,44 @@ public partial class GameServer : IDisposable {
     _dispatcher.Register<SetReadyPacket>(ManageSetReady);
     _dispatcher.Register<ResolveOverdueTurnPacket>(ManageResolveOverdueTurn);
     _dispatcher.Register<GetGameStatePacket>((c, p) => SendTo(c.Id,
-      TryResolveSession(c, p.GameId, out var s, out _, out var check)
-        ? s.BuildState() : new GameStatePacket { Result = check, GameId = p.GameId }));
+      TryResolveSession(c, p.GameId, out var s, out var playerId, out var check)
+        ? s.BuildState(playerId) : new GameStatePacket { Result = check, GameId = p.GameId }));
     OnSimpleAction<MoveTroopPacket>(p => p.GameId, p => p.ExpectedTurn, r => new MoveTroopResponsePacket { Result = r },
       (s, pid, p) => s.Game.MoveTroop(pid, p.From, p.To),
-      (s, pid, p) => new TroopMovedPacket { GameId = p.GameId, PlayerId = (uint)pid, From = p.From, To = p.To, Update = s.TakeUpdate() });
+      (s, pid, p, viewerId, update) => viewerId == pid || s.HasExplored(viewerId, p.From) || s.HasExplored(viewerId, p.To)
+        ? new TroopMovedPacket { GameId = p.GameId, PlayerId = (uint)pid, From = p.From, To = p.To, Update = update } : null);
     OnAction<AttackPacket>(p => p.GameId, p => p.ExpectedTurn, r => new AttackResponsePacket { Result = r },
       (s, pid, p) => {
         var r = s.Game.Attack(pid, p.From, p.Target);
-        return (r.Result, () => BroadcastTo(s.ConnectionIds, new CombatPacket {
-          GameId = p.GameId, PlayerId = (uint)pid, From = p.From, Target = p.Target, AttackerHp = r.AttackerHp,
-          DefenderHp = r.DefenderHp, AttackerKilled = r.AttackerKilled, DefenderKilled = r.DefenderKilled,
-          AttackerPosition = r.AttackerPosition, Update = s.TakeUpdate()
-        }));
+        return (r.Result, () => BroadcastGameUpdate(s, (viewerId, update) =>
+          viewerId == pid || s.HasExplored(viewerId, p.From) || s.HasExplored(viewerId, p.Target)
+            ? new CombatPacket {
+              GameId = p.GameId, PlayerId = (uint)pid, From = p.From, Target = p.Target, AttackerHp = r.AttackerHp,
+              DefenderHp = r.DefenderHp, AttackerKilled = r.AttackerKilled, DefenderKilled = r.DefenderKilled,
+              AttackerPosition = r.AttackerPosition, Update = update
+            } : null));
       });
     OnSimpleAction<TrainTroopPacket>(p => p.GameId, p => p.ExpectedTurn, r => new TrainTroopResponsePacket { Result = r },
       (s, pid, p) => s.Game.TrainTroop(pid, p.City, (TroopType)p.TroopType),
-      (s, pid, p) => new TroopTrainedPacket { GameId = p.GameId, PlayerId = (uint)pid, Position = p.City, TroopType = p.TroopType, Update = s.TakeUpdate() });
+      (s, pid, p, viewerId, update) => viewerId == pid || s.HasExplored(viewerId, p.City)
+        ? new TroopTrainedPacket { GameId = p.GameId, PlayerId = (uint)pid, Position = p.City, TroopType = p.TroopType, Update = update } : null);
     OnSimpleAction<ResearchTechPacket>(p => p.GameId, p => p.ExpectedTurn, r => new ResearchTechResponsePacket { Result = r },
       (s, pid, p) => p.TechId.Length > 128 ? GameActionResult.TechNotFound : s.Game.ResearchTech(pid, p.TechId),
-      (s, pid, p) => new TechResearchedPacket { GameId = p.GameId, PlayerId = (uint)pid, TechId = p.TechId, Update = s.TakeUpdate() });
+      (_, pid, p, _, update) => new TechResearchedPacket { GameId = p.GameId, PlayerId = (uint)pid, TechId = p.TechId, Update = update });
     OnSimpleAction<BuildPacket>(p => p.GameId, p => p.ExpectedTurn, r => new BuildResponsePacket { Result = r },
       (s, pid, p) => s.Game.Build(pid, p.Position, (BuildingType)p.Building).Result,
-      (s, pid, p) => new BuildingBuiltPacket { GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, Building = p.Building, Update = s.TakeUpdate() });
+      (s, pid, p, viewerId, update) => viewerId == pid || s.HasExplored(viewerId, p.Position)
+        ? new BuildingBuiltPacket { GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, Building = p.Building, Update = update } : null);
     OnAction<CapturePacket>(p => p.GameId, p => p.ExpectedTurn, r => new CaptureResponsePacket { Result = r },
       (s, pid, p) => {
         var r = s.Game.Capture(pid, p.Position);
         return (r.Result, () => {
-          BroadcastTo(s.ConnectionIds, new CityCapturedPacket {
-            GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, PreviousOwner = (uint)r.PreviousOwner,
-            EliminatedPlayer = (uint)r.EliminatedPlayer, Update = s.TakeUpdate()
-          });
+          BroadcastGameUpdate(s, (viewerId, update) =>
+            viewerId == pid || viewerId == r.PreviousOwner || s.HasExplored(viewerId, p.Position)
+              ? new CityCapturedPacket {
+                GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, PreviousOwner = (uint)r.PreviousOwner,
+                EliminatedPlayer = (uint)r.EliminatedPlayer, Update = update
+              } : null);
           if (r.EliminatedPlayer != 0 && s.Game.Over) EndGame(s);
         });
       });
@@ -166,17 +175,26 @@ public partial class GameServer : IDisposable {
         var r = s.Game.EndTurn(pid);
         return (r.Result, () => {
           if (r.GameOver) EndGame(s);
-          else BroadcastTo(s.ConnectionIds, new TurnStartedPacket {
-            GameId = p.GameId, Turn = r.Turn, PlayerId = (uint)r.NextPlayer, Update = s.TakeUpdate()
+          else BroadcastGameUpdate(s, (_, update) => new TurnStartedPacket {
+            GameId = p.GameId, Turn = r.Turn, PlayerId = (uint)r.NextPlayer, Update = update
           });
         });
       });
   }
 
+  private void BroadcastGameUpdate(GameSession session, Func<int, GameUpdate, IPacket?> buildPacket) {
+    var fullUpdate = session.TakeUpdate();
+    foreach (var (playerId, connId) in session.Connections) {
+      var filtered = session.FilterUpdateFor(playerId, fullUpdate);
+      if (buildPacket(playerId, filtered) is { } packet) SendTo(connId, packet);
+    }
+  }
+
   private void OnSimpleAction<TPacket>(Func<TPacket, ulong> gameId, Func<TPacket, uint> turn,
     Func<GameActionResult, IPacket> reply, Func<GameSession, int, TPacket, GameActionResult> exec,
-    Func<GameSession, int, TPacket, IPacket> broadcast) where TPacket : IPacket =>
-    OnAction(gameId, turn, reply, (s, pid, p) => (exec(s, pid, p), () => BroadcastTo(s.ConnectionIds, broadcast(s, pid, p))));
+    Func<GameSession, int, TPacket, int, GameUpdate, IPacket?> broadcast) where TPacket : IPacket =>
+    OnAction(gameId, turn, reply, (s, pid, p) => (exec(s, pid, p),
+      () => BroadcastGameUpdate(s, (viewerId, update) => broadcast(s, pid, p, viewerId, update))));
 
   private void OnAction<TPacket>(Func<TPacket, ulong> gameId, Func<TPacket, uint> turn,
     Func<GameActionResult, IPacket> reply, Func<GameSession, int, TPacket, (GameActionResult Result, Action? OnOk)> run)
@@ -190,6 +208,33 @@ public partial class GameServer : IDisposable {
       SendTo(c.Id, reply(result));
       if (result == GameActionResult.Ok) onOk?.Invoke();
     });
+
+  private void ManageJoinGame(NetworkConnection c, JoinGamePacket p) {
+    var session = FindSession(p.GameId, AccountId(c));
+    if (session != null && session.Join(AccountId(c), c.Id)) {
+      var viewerId = session.PlayerIdOf(c.Id);
+      SendTo(c.Id, viewerId != 0 ? session.BuildState(viewerId) : session.BuildState());
+      SendClock(session, [c.Id]);
+    }
+    else SendTo(c.Id, new GameStatePacket {
+      GameId = p.GameId, Result = session == null ? GameActionResult.GameNotFound : GameActionResult.NotInGame
+    });
+  }
+
+  private void ManageResignGame(NetworkConnection c, ResignGamePacket p) {
+    var result = ResolveMember(c, p.GameId, out var session, out var playerId);
+    if (result == GameActionResult.Ok) result = session!.Game.Resign(playerId).Result;
+    SendTo(c.Id, new MembershipResultPacket { GameId = p.GameId, Result = result });
+    if (result != GameActionResult.Ok) return;
+    BroadcastGameUpdate(session!, (_, update) => new PlayerEliminatedPacket {
+      GameId = session!.Id, PlayerId = (uint)playerId, Update = update
+    });
+    if (session!.Game.Over) EndGame(session);
+    else {
+      foreach (var (viewerId, connId) in session.Connections)
+        SendTo(connId, session.BuildState(viewerId));
+    }
+  }
 
   private void ManageSetName(NetworkConnection connection, SetNamePacket packet) {
     var ok = packet.Name.Length <= 256;
@@ -277,7 +322,10 @@ public partial class GameServer : IDisposable {
       var session = await _gameManager.CreateGameAsync(lobby, _gameData, onlineConnections: online, startedAt: _timeProvider.GetUtcNow());
       Console.WriteLine($"Starting game for lobby {lobby.Id} with {lobby.PlayersCount} players");
       BroadcastTo(connectionIds, new GameStartedPacket { LobbyId = lobby.Id, Players = lobby.Players });
-      BroadcastTo(connectionIds, session.BuildState());
+      foreach (var connId in connectionIds) {
+        var viewerId = session.PlayerIdOf(connId);
+        SendTo(connId, viewerId != 0 ? session.BuildState(viewerId) : session.BuildState());
+      }
       SendClock(session, connectionIds);
     }
     catch (Exception e) {
@@ -362,14 +410,14 @@ public partial class GameServer : IDisposable {
     var eliminated = (kick ? clock.Kick(at) : clock.Skip(cities, units, at)) == TurnClockDecision.Eliminated;
     var result = eliminated ? session.Game.Resign(playerId) : session.Game.EndTurn(playerId);
     if (result.Result != GameActionResult.Ok) throw new InvalidOperationException("Clock and game disagree on the current turn");
-    if (eliminated) BroadcastTo(session.ConnectionIds, new PlayerEliminatedPacket {
-      GameId = session.Id, PlayerId = (uint)playerId, Update = session.TakeUpdate()
+    if (eliminated) BroadcastGameUpdate(session, (_, update) => new PlayerEliminatedPacket {
+      GameId = session.Id, PlayerId = (uint)playerId, Update = update
     });
     if (session.Game.Over) EndGame(session);
     else {
       clock.Begin(session.Game.CurrentPlayer, at);
-      BroadcastTo(session.ConnectionIds, new TurnStartedPacket {
-        GameId = session.Id, Turn = session.Game.Turn, PlayerId = (uint)session.Game.CurrentPlayer, Update = session.TakeUpdate()
+      BroadcastGameUpdate(session, (_, update) => new TurnStartedPacket {
+        GameId = session.Id, Turn = session.Game.Turn, PlayerId = (uint)session.Game.CurrentPlayer, Update = update
       });
       SendClock(session, session.ConnectionIds);
     }

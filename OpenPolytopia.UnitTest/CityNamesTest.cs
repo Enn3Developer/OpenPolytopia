@@ -13,6 +13,12 @@ public class CityNamesTest {
     TribeType.Kickoo,
     TribeType.Vengir,
     TribeType.Elyrion,
+    TribeType.XinXi,
+    TribeType.Zebasi,
+    TribeType.Hoodrick,
+    TribeType.AiMo,
+    TribeType.Quetzali,
+    TribeType.Yadakk,
   ];
 
   [Fact]

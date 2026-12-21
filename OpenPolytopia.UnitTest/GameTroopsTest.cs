@@ -197,18 +197,201 @@ public class GameTroopsTest {
     game.Troops.SpawnTroop(land, 1, p1City, TroopType.Warrior);
     game.MoveTroop(1, land, port).ShouldBe(GameActionResult.Ok);
     game.Troops[port].Type.ShouldBe(TroopType.Rammer);
+    game.CarriedTypeAt(port).ShouldBe(TroopType.Warrior);
 
     var landFromRammer = P(4, 4);
     game.Grid.ModifyTile(landFromRammer, (ref Tile t) => t.Kind = TileKind.Field);
     game.EndTurn(1);
     game.EndTurn(2);
     game.MoveTroop(1, port, landFromRammer).ShouldBe(GameActionResult.Ok);
-    game.Troops[landFromRammer].Type.ShouldBe(TroopType.Swordsman);
+    game.Troops[landFromRammer].Type.ShouldBe(TroopType.Warrior);
+    game.CarriedTypeAt(landFromRammer).ShouldBeNull();
+
+    game.Troops.SpawnTroop(land, 1, p1City, TroopType.Swordsman);
+    game.MoveTroop(1, land, port).ShouldBe(GameActionResult.Ok);
+    game.Troops[port].Type.ShouldBe(TroopType.Rammer);
+    game.CarriedTypeAt(port).ShouldBe(TroopType.Swordsman);
+
+    var landFromSwordsman = P(4, 2);
+    game.Grid.ModifyTile(landFromSwordsman, (ref Tile t) => t.Kind = TileKind.Field);
+    game.EndTurn(1);
+    game.EndTurn(2);
+    game.MoveTroop(1, port, landFromSwordsman).ShouldBe(GameActionResult.Ok);
+    game.Troops[landFromSwordsman].Type.ShouldBe(TroopType.Swordsman);
+    game.CarriedTypeAt(landFromSwordsman).ShouldBeNull();
 
     game.Troops.SpawnTroop(water, 1, p1City, TroopType.Juggernaut);
     game.Grid.ModifyTile(P(5, 4), (ref Tile t) => t.Kind = TileKind.Field);
     game.MoveTroop(1, water, P(5, 4)).ShouldBe(GameActionResult.Ok);
     game.Troops[P(5, 4)].Type.ShouldBe(TroopType.Giant);
+  }
+
+  [Fact]
+  public void TestNavalCarriedTypePreservesUnitAcrossMoveKillAndDisembark() {
+    var game = NewStartedGame();
+    var p1City = game.CityIdsOf(1).First();
+    var land = P(3, 3);
+    var port = P(4, 3);
+    var water1 = P(5, 3);
+    var water2 = P(5, 4);
+    var shore = P(6, 4);
+    var knightShore = P(4, 2);
+
+    game.Grid.ModifyTile(port, (ref Tile t) => {
+      t.Kind = TileKind.Water;
+      t.Building = (int)WaterTileBuilding.Port;
+      t.Owner = 1;
+    });
+    game.Grid.ModifyTile(water1, (ref Tile t) => t.Kind = TileKind.Water);
+    game.Grid.ModifyTile(water2, (ref Tile t) => t.Kind = TileKind.Water);
+    game.Grid.ModifyTile(shore, (ref Tile t) => t.Kind = TileKind.Field);
+    game.Grid.ModifyTile(knightShore, (ref Tile t) => t.Kind = TileKind.Field);
+
+    game.Troops.SpawnTroop(land, 1, p1City, TroopType.Archer);
+    game.Troops.SetVeteran(land);
+    game.Troops.ModifyTroop(land, (ref TroopData t) => t.Hp = 12);
+
+    game.MoveTroop(1, land, port).ShouldBe(GameActionResult.Ok);
+    game.Troops[port].Type.ShouldBe(TroopType.Scout);
+    game.CarriedTypeAt(port).ShouldBe(TroopType.Archer);
+
+    game.EndTurn(1);
+    game.EndTurn(2);
+    game.MoveTroop(1, port, water1).ShouldBe(GameActionResult.Ok);
+    game.CarriedTypeAt(port).ShouldBeNull();
+    game.CarriedTypeAt(water1).ShouldBe(TroopType.Archer);
+
+    game.EndTurn(1);
+    game.EndTurn(2);
+    game.Troops.SpawnTroop(water2, 2, 0, TroopType.Scout);
+    game.Troops.ModifyTroop(water2, (ref TroopData t) => t.Hp = 1);
+    var kill = game.Attack(1, water1, water2);
+    (kill.Result, kill.DefenderKilled, kill.AttackerPosition).ShouldBe((GameActionResult.Ok, true, water2));
+    game.CarriedTypeAt(water1).ShouldBeNull();
+    game.CarriedTypeAt(water2).ShouldBe(TroopType.Archer);
+
+    game.EndTurn(1);
+    game.EndTurn(2);
+    game.MoveTroop(1, water2, shore).ShouldBe(GameActionResult.Ok);
+    var disembarked = game.Troops[shore];
+    (disembarked.Type, disembarked.Player, disembarked.City, disembarked.Veteran, disembarked.Hp)
+      .ShouldBe((TroopType.Archer, 1u, p1City, true, 12u));
+    game.CarriedTypeAt(shore).ShouldBeNull();
+
+    game.Players[0].TechTree.Research(TroopMovement.RAMMING).ShouldBeTrue();
+    game.Troops.SpawnTroop(land, 1, p1City, TroopType.Knight);
+    game.MoveTroop(1, land, port).ShouldBe(GameActionResult.Ok);
+    game.Troops[port].Type.ShouldBe(TroopType.Rammer);
+    game.CarriedTypeAt(port).ShouldBe(TroopType.Knight);
+
+    game.EndTurn(1);
+    game.EndTurn(2);
+    game.MoveTroop(1, port, knightShore).ShouldBe(GameActionResult.Ok);
+    game.Troops[knightShore].Type.ShouldBe(TroopType.Knight);
+    game.CarriedTypeAt(knightShore).ShouldBeNull();
+  }
+
+  [Fact]
+  public void TestFogOfWarVisionRadiusPermanentExplorationAndFirstContact() {
+    const uint size = 12;
+    var grid = new Grid(size);
+    var (cities, troops, tribes, buildings) = (new CityManager(grid), new TroopManager(size), new TribeManager(), new BuildingManager());
+    troops.RegisterTroops(EmbeddedResources.LoadTroops().ShouldNotBeNull());
+    tribes.RegisterTribes(EmbeddedResources.LoadTribes().ShouldNotBeNull());
+    buildings.RegisterBuildings(EmbeddedResources.LoadBuildings().ShouldNotBeNull());
+    var techTree = TechTreeDefinition.FromSerializedData(EmbeddedResources.LoadTechTree().ShouldNotBeNull());
+
+    void RegisterCap(Vector2I pos, int owner) {
+      var id = cities.RegisterCity(pos);
+      grid.ModifyTile(pos, (ref Tile t) => {
+        t.Kind = TileKind.Village;
+        t.Modifier = (int)VillageTileModifier.City;
+        t.Owner = owner;
+        t.Biome = TribeType.Imperius;
+      });
+      cities.ModifyCity(id, (ref CityData c) => {
+        c.Capital = true;
+        c.Owner = owner;
+        c.Level = 1;
+      });
+      for (var dy = -1; dy <= 1; dy++) {
+        for (var dx = -1; dx <= 1; dx++) {
+          var n = pos + P(dx, dy);
+          if (n.X is >= 0 and < (int)size && n.Y is >= 0 and < (int)size) {
+            grid.ModifyTile(n, (ref Tile t) => {
+              if (t.Owner == 0 && t.Kind != TileKind.Village) {
+                t.Owner = owner;
+                t.City = (int)id;
+              }
+            });
+          }
+        }
+      }
+    }
+
+    RegisterCap(P(1, 1), 1);
+    RegisterCap(P(10, 10), 2);
+    var game = new Game(grid, cities, troops, tribes, buildings, techTree, [new Player(TribeType.Imperius, 1), new Player(TribeType.Imperius, 2)]);
+    game.Start();
+
+    var p1 = game.Players[0];
+    var p2 = game.Players[1];
+    bool Explored(PlayerState p, Vector2I pos) => p.ExploredTiles.Contains(grid.GridPositionToIndex(pos));
+
+    // Normal land unit reveals radius 1 (3x3).
+    var start = P(4, 4);
+    var step = P(5, 4);
+    var mountain = P(5, 5);
+    grid.ModifyTile(mountain, (ref Tile t) => t.Kind = TileKind.Mountain);
+    troops.SpawnTroop(start, 1, 0, TroopType.Warrior);
+    p1.TechTree.Research(TechIds.CLIMBING).ShouldBeTrue();
+
+    game.MoveTroop(1, start, step).ShouldBe(GameActionResult.Ok);
+    Explored(p1, P(6, 5)).ShouldBeTrue();
+    Explored(p1, P(7, 5)).ShouldBeFalse();
+
+    // Moving onto a mountain expands vision to radius 2 (5x5).
+    game.EndTurn(1);
+    game.EndTurn(2);
+    game.MoveTroop(1, step, mountain).ShouldBe(GameActionResult.Ok);
+    Explored(p1, P(7, 7)).ShouldBeTrue();
+    Explored(p1, P(8, 7)).ShouldBeFalse();
+
+    // Exploration is permanent even after the unit leaves.
+    game.EndTurn(1);
+    game.EndTurn(2);
+    game.MoveTroop(1, mountain, start).ShouldBe(GameActionResult.Ok);
+    Explored(p1, P(7, 7)).ShouldBeTrue();
+
+    // Scout on water reveals radius 2 (5x5) and triggers symmetric First Contact once (+5 stars to discoverer only).
+    var water = P(7, 7);
+    var waterNext = P(8, 8);
+    grid.ModifyTile(water, (ref Tile t) => t.Kind = TileKind.Water);
+    grid.ModifyTile(waterNext, (ref Tile t) => t.Kind = TileKind.Water);
+    troops.SpawnTroop(water, 1, 0, TroopType.Scout);
+
+    p1.MetPlayers.ShouldBeEmpty();
+    p2.MetPlayers.ShouldBeEmpty();
+
+    game.EndTurn(1);
+    game.EndTurn(2);
+    var p1StarsBefore = p1.Stars;
+    var p2StarsBefore = p2.Stars;
+    game.MoveTroop(1, water, waterNext).ShouldBe(GameActionResult.Ok);
+    Explored(p1, P(10, 10)).ShouldBeTrue();
+    p1.MetPlayers.ShouldContain(2);
+    p2.MetPlayers.ShouldContain(1);
+    p1.Stars.ShouldBe(p1StarsBefore + 5);
+    p2.Stars.ShouldBe(p2StarsBefore);
+
+    // Discovering another tile owned by player 2 does not re-trigger First Contact bonus.
+    var waterAgain = P(9, 8);
+    grid.ModifyTile(waterAgain, (ref Tile t) => t.Kind = TileKind.Water);
+    game.EndTurn(1);
+    game.EndTurn(2);
+    var p1StarsAfterContact = p1.Stars;
+    game.MoveTroop(1, waterNext, waterAgain).ShouldBe(GameActionResult.Ok);
+    p1.Stars.ShouldBe(p1StarsAfterContact);
   }
 
   [Fact]
@@ -265,10 +448,13 @@ public class GameTroopsTest {
     starsGame.Troops.SpawnTroop(P(2, 2), 1, 0, TroopType.Warrior);
     var starsBefore = starsGame.Players[0].Stars;
     var starsScoreBefore = starsGame.Players[0].Score.ScoreValue;
+    var starsExploredBefore = starsGame.Players[0].ExploredTiles.Count;
     starsGame.MoveTroop(1, P(2, 2), starsRuin).ShouldBe(GameActionResult.Ok);
+    var starsNewlyExplored = starsGame.Players[0].ExploredTiles.Count - starsExploredBefore;
     starsGame.Grid[starsRuin].Ruin.ShouldBeFalse();
     starsGame.Players[0].Stars.ShouldBe(starsBefore + 10);
-    starsGame.Players[0].Score.ScoreValue.ShouldBe(starsScoreBefore + ScoreType.ClaimedTile.ToInt());
+    starsGame.Players[0].Score.ScoreValue.ShouldBe(
+      starsScoreBefore + (starsNewlyExplored * ScoreType.DiscoveredTile.ToInt()) + ScoreType.ClaimedTile.ToInt());
 
     // roll == 1: (1 + 4*7 + 2*13) % 3 = 55 % 3 = 1 -> cheapest researchable tech
     var techGame = NewStartedGame();
@@ -277,12 +463,18 @@ public class GameTroopsTest {
     techGame.Troops.SpawnTroop(P(3, 2), 1, 0, TroopType.Warrior);
     var researchedBefore = techGame.Players[0].TechTree.ResearchedIds().Count();
     var techScoreBefore = techGame.Players[0].Score.ScoreValue;
+    var techExploredBefore = techGame.Players[0].ExploredTiles.Count;
+    var techStarsBefore = techGame.Players[0].Stars;
     techGame.MoveTroop(1, P(3, 2), techRuin).ShouldBe(GameActionResult.Ok);
+    var techNewlyExplored = techGame.Players[0].ExploredTiles.Count - techExploredBefore;
+    var techContactBonus = techGame.Players[0].MetPlayers.Contains(2) ? 5 : 0;
     techGame.Grid[techRuin].Ruin.ShouldBeFalse();
+    techGame.Players[0].Stars.ShouldBe(techStarsBefore + techContactBonus);
     techGame.Players[0].TechTree.ResearchedIds().Count().ShouldBe(researchedBefore + 1);
     techGame.Players[0].TechTree.HasResearched(TechIds.CLIMBING).ShouldBeTrue();
     techGame.Players[0].Score.ScoreValue.ShouldBe(
-      techScoreBefore + ScoreType.DiscoveredNewTech.ToInt() + ScoreType.ClaimedTile.ToInt());
+      techScoreBefore + (techNewlyExplored * ScoreType.DiscoveredTile.ToInt()) +
+      ScoreType.DiscoveredNewTech.ToInt() + ScoreType.ClaimedTile.ToInt());
 
     // roll == 2: (1 + 2*7 + 2*13) % 3 = 41 % 3 = 2 -> +3 Pop to nearest owned city
     var popGame = NewStartedGame();

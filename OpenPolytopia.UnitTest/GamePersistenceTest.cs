@@ -29,9 +29,12 @@ public class GamePersistenceTest {
     a.Tiles.ShouldBe(e.Tiles);
     a.Troops.ShouldBe(e.Troops);
     a.CityIndexes.ShouldBe(e.CityIndexes);
+    a.CarriedTypes.ShouldBe(e.CarriedTypes);
     foreach (var (ap, ep) in a.Players.Zip(e.Players)) {
       (ap.Id, ap.Tribe, ap.Stars, ap.Score, ap.Alive).ShouldBe((ep.Id, ep.Tribe, ep.Stars, ep.Score, ep.Alive));
       ap.ResearchedTechs.ShouldBe(ep.ResearchedTechs);
+      ap.ExploredTiles.ShouldBe(ep.ExploredTiles);
+      ap.MetPlayers.ShouldBe(ep.MetPlayers);
     }
   }
 
@@ -203,14 +206,60 @@ public class GamePersistenceTest {
     Should.Throw<ArgumentException>(() => SnapshotEncoding.UnpackCityIndexes(new byte[5]));
   }
 
+  [Fact]
+  public void TestRoundtripPreservesFogOfWarFirstContactCarriedTypesAndLegacyNulls() {
+    var game = NewStartedGame();
+    var p1City = game.CityIdsOf(1).First();
+    var land = P(3, 3);
+    var port = P(4, 3);
+    game.Grid.ModifyTile(port, (ref Tile t) => {
+      t.Kind = TileKind.Water;
+      t.Building = (int)WaterTileBuilding.Port;
+      t.Owner = 1;
+    });
+    game.Troops.SpawnTroop(land, 1, p1City, TroopType.Archer);
+    game.MoveTroop(1, land, port).ShouldBe(GameActionResult.Ok);
+    game.CarriedTypeAt(port).ShouldBe(TroopType.Archer);
+    game.Players[0].MetPlayers.ShouldContain(2);
+    game.Players[1].MetPlayers.ShouldContain(1);
+
+    var snapshot = game.ToSnapshot();
+    var restored = Restore(snapshot);
+    restored.CarriedTypeAt(port).ShouldBe(TroopType.Archer);
+    restored.Players[0].ExploredTiles.ShouldBe(game.Players[0].ExploredTiles, ignoreOrder: true);
+    restored.Players[1].ExploredTiles.ShouldBe(game.Players[1].ExploredTiles, ignoreOrder: true);
+    restored.Players[0].MetPlayers.ShouldContain(2);
+    restored.Players[1].MetPlayers.ShouldContain(1);
+    ShouldMatch(restored.ToSnapshot(), snapshot);
+
+    // Legacy snapshot with null CarriedTypes, ExploredTiles, and MetPlayers must restore safely.
+    var legacySnapshot = new GameSnapshot {
+      Version = snapshot.Version, GridSize = snapshot.GridSize, Tiles = snapshot.Tiles, Troops = snapshot.Troops,
+      CityIndexes = snapshot.CityIndexes, MaxTurns = snapshot.MaxTurns, Turn = snapshot.Turn,
+      CurrentPlayer = snapshot.CurrentPlayer, Started = snapshot.Started, Over = snapshot.Over, Winner = snapshot.Winner,
+      CarriedTypes = null,
+      Players = [.. snapshot.Players.Select(p => new PlayerSnapshot {
+        Id = p.Id, Tribe = p.Tribe, Stars = p.Stars, Score = p.Score, Alive = p.Alive,
+        ResearchedTechs = p.ResearchedTechs, ExploredTiles = null, MetPlayers = null
+      })]
+    };
+    var legacyRestored = Restore(legacySnapshot);
+    legacyRestored.CarriedTypeAt(port).ShouldBeNull();
+    legacyRestored.Players[0].ExploredTiles.ShouldNotBeEmpty();
+    legacyRestored.Players[0].MetPlayers.ShouldBeEmpty();
+    legacyRestored.Players[1].MetPlayers.ShouldBeEmpty();
+  }
+
   private static GameSnapshot Clone(GameSnapshot s, int? version = null, ulong[]? tiles = null, uint[]? troops = null,
     uint[]? cityIndexes = null, IReadOnlyList<PlayerSnapshot>? players = null, int? currentPlayer = null) => new() {
       Version = version ?? s.Version, GridSize = s.GridSize, Tiles = tiles ?? s.Tiles, Troops = troops ?? s.Troops,
       CityIndexes = cityIndexes ?? s.CityIndexes, Players = players ?? s.Players, MaxTurns = s.MaxTurns,
-      Turn = s.Turn, CurrentPlayer = currentPlayer ?? s.CurrentPlayer, Started = s.Started, Over = s.Over, Winner = s.Winner
+      Turn = s.Turn, CurrentPlayer = currentPlayer ?? s.CurrentPlayer, Started = s.Started, Over = s.Over, Winner = s.Winner,
+      CarriedTypes = s.CarriedTypes
     };
 
   private static PlayerSnapshot Clone(PlayerSnapshot p, int? id = null, IReadOnlyList<string>? researched = null) => new() {
-    Id = id ?? p.Id, Tribe = p.Tribe, Stars = p.Stars, Score = p.Score, Alive = p.Alive, ResearchedTechs = researched ?? p.ResearchedTechs
+    Id = id ?? p.Id, Tribe = p.Tribe, Stars = p.Stars, Score = p.Score, Alive = p.Alive, ResearchedTechs = researched ?? p.ResearchedTechs,
+    ExploredTiles = p.ExploredTiles, MetPlayers = p.MetPlayers
   };
 }

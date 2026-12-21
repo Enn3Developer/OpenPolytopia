@@ -34,6 +34,36 @@ public static class CityNames {
     "Sylfari", "Lirien", "Faelor", "Verdan", "Aelith", "Thalia", "Nymra", "Eloria",
     "Gaelin", "Seren", "Caelen", "Lorien", "Briar", "Feyra", "Alder", "Eira",
   ];
+
+  private static readonly string[] _xinXi = [
+    "Kuroda", "Sakura", "Minato", "Haruka", "Shizen", "Takeda", "Renji", "Akari",
+    "Kenshi", "Yume", "Mori", "Fujin", "Sora", "Kaze", "Hotaru", "Takumi",
+  ];
+
+  private static readonly string[] _zebasi = [
+    "Savani", "Kijani", "Zuri", "Amani", "Tambo", "Jua", "Nala", "Kora",
+    "Makini", "Safi", "Simba", "Imani", "Baraka", "Kwame", "Lindi", "Mwanga",
+  ];
+
+  private static readonly string[] _hoodrick = [
+    "Oaken", "Fletch", "Bramble", "Alden", "Rowan", "Mossy", "Thicket", "Fern",
+    "Glade", "Yewen", "Larkin", "Hawthorn", "Willow", "Copse", "Rusk", "Barrow",
+  ];
+
+  private static readonly string[] _aiMo = [
+    "Lhasa", "Tenzin", "Bodhi", "Darma", "Kailas", "Nima", "Pema", "Sanga",
+    "Dorje", "Karma", "Zanskar", "Shambala", "Gyalpo", "Chomo", "Rigzin", "Tashi",
+  ];
+
+  private static readonly string[] _quetzali = [
+    "Itzam", "Tlaloc", "Quetzal", "Palenq", "Copan", "Tikal", "Xochil", "Coatl",
+    "Yaxha", "Cozum", "Chichen", "Tepec", "Balam", "Kinich", "Mayan", "Uxmal",
+  ];
+
+  private static readonly string[] _yadakk = [
+    "Samark", "Bukhara", "Karavan", "Turan", "Mirza", "Zafar", "Sogdi", "Khiva",
+    "Farhad", "Bazar", "Almaty", "Merv", "Tashk", "Sirdar", "Darvaz", "Osh",
+  ];
   // cspell:enable
 
   private static readonly string[] _defaultNames = [
@@ -50,6 +80,12 @@ public static class CityNames {
       TribeType.Kickoo => _kickoo,
       TribeType.Vengir => _vengir,
       TribeType.Elyrion => _elyrion,
+      TribeType.XinXi => _xinXi,
+      TribeType.Zebasi => _zebasi,
+      TribeType.Hoodrick => _hoodrick,
+      TribeType.AiMo => _aiMo,
+      TribeType.Quetzali => _quetzali,
+      TribeType.Yadakk => _yadakk,
       _ => _defaultNames,
     };
 

@@ -16,6 +16,7 @@ public partial class Game {
     Players = players;
     _playersById = players.ToDictionary(p => p.Id);
     _turnIndexById = players.Select((p, i) => (p.Id, i)).ToDictionary(e => e.Id, e => e.i);
+    _carriedTypes = new byte[grid.Size * grid.Size];
   }
 
   public GameSnapshot ToSnapshot() {
@@ -40,6 +41,8 @@ public partial class Game {
         Score = p.Score.ScoreValue,
         Alive = p.Alive,
         ResearchedTechs = [.. p.TechTree.ResearchedIds()],
+        ExploredTiles = [.. p.ExploredTiles.OrderBy(i => i)],
+        MetPlayers = [.. p.MetPlayers.OrderBy(id => id)],
       })],
       MaxTurns = Settings.MaxTurns,
       Turn = Turn,
@@ -47,6 +50,7 @@ public partial class Game {
       Started = Started,
       Over = Over,
       Winner = Winner,
+      CarriedTypes = [.. _carriedTypes],
     };
   }
 
@@ -125,6 +129,49 @@ public partial class Game {
     if (game is { Started: true, Over: false } && !game._turnIndexById.ContainsKey(game.CurrentPlayer))
       throw new ArgumentException($"player {snapshot.CurrentPlayer} holds the turn but isn't in the game",
         nameof(snapshot));
+
+    if (snapshot.CarriedTypes is { Length: > 0 } carried) {
+      if (carried.Length != cells)
+        throw new ArgumentException(
+          $"a {snapshot.GridSize}x{snapshot.GridSize} grid has {cells} cells, the snapshot has {carried.Length} carried type slots",
+          nameof(snapshot));
+      Array.Copy(carried, game._carriedTypes, cells);
+    }
+
+    for (var i = 0; i < snapshot.Players.Count; i++) {
+      var ps = snapshot.Players[i];
+      var player = game.Players[i];
+
+      if (ps.ExploredTiles != null) {
+        foreach (var tileIndex in ps.ExploredTiles) {
+          if (tileIndex >= cells)
+            throw new ArgumentException(
+              $"explored tile index {tileIndex} of player {ps.Id} is outside a {snapshot.GridSize}x{snapshot.GridSize} grid",
+              nameof(snapshot));
+          player.ExploredTiles.Add(tileIndex);
+        }
+      }
+      else {
+        foreach (var cityId in game.CityIdsOf(player.Id).Where(id => game.Cities[id].Capital)) {
+          var pos = game.Grid.IndexToGridPosition(game.Cities.GetIndex(cityId));
+          game.RevealAround(player, pos, radius: 2, awardDiscoveryScore: false, checkFirstContact: false);
+        }
+        foreach (var cityId in game.CityIdsOf(player.Id).Where(id => !game.Cities[id].Capital)) {
+          var pos = game.Grid.IndexToGridPosition(game.Cities.GetIndex(cityId));
+          game.RevealAround(player, pos, radius: 1, awardDiscoveryScore: false, checkFirstContact: false);
+        }
+        foreach (var (index, _) in game.Troops.Troops().Where(e => e.Troop.Player == (uint)player.Id)) {
+          var pos = game.Grid.IndexToGridPosition(index);
+          game.RevealAround(player, pos, radius: 1, awardDiscoveryScore: false, checkFirstContact: false);
+        }
+      }
+
+      if (ps.MetPlayers != null) {
+        foreach (var metId in ps.MetPlayers) {
+          if (metId != player.Id && seenIds.Contains(metId)) player.MetPlayers.Add(metId);
+        }
+      }
+    }
 
     return game;
   }

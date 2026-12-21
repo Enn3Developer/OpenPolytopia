@@ -1,5 +1,7 @@
 namespace OpenPolytopia.Common.Gameplay;
 
+using System.Collections.Generic;
+
 public class PlayerState {
   private int _stars;
 
@@ -9,6 +11,8 @@ public class PlayerState {
   public TechTree TechTree { get; }
   public Score Score { get; } = new();
   public bool Alive { get; set; } = true;
+  public HashSet<uint> ExploredTiles { get; } = [];
+  public HashSet<int> MetPlayers { get; } = [];
 
   internal PlayerState(int id, TribeType tribe, int startingStars, TechTree techTree) {
     Id = id;

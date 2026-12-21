@@ -49,4 +49,97 @@ public class GameSessionTest {
     changed.ShouldContain(session.Game.Grid.GridPositionToIndex(capital));
     changed.ShouldContain(session.Game.Grid.GridPositionToIndex(target));
   }
+
+  [Fact]
+  public async Task TestBuildStateMasksUnexploredTilesAndUnmaskedRemainsIntact() {
+    var session = await CreateGameAsync();
+    var p1 = session.Game.Players[0];
+    var p2 = session.Game.Players[1];
+    var cells = (int)(WORLD_SIZE * WORLD_SIZE);
+    var expectedMaskLength = (cells + 7) / 8;
+
+    var unmasked = RoundTrip(session.BuildState());
+    unmasked.FogMask.ShouldBeEmpty();
+    unmasked.IsTileExplored(0).ShouldBeTrue();
+    unmasked.IsTileExplored((uint)(cells - 1)).ShouldBeTrue();
+
+    var p2CapitalIndex = session.Game.Cities.GetIndex(session.Game.CityIdsOf(p2.Id).First());
+    p1.ExploredTiles.ShouldNotContain(p2CapitalIndex);
+    unmasked.Tiles[p2CapitalIndex].ShouldNotBe(0ul);
+    unmasked.Troops[p2CapitalIndex].ShouldNotBe(0u);
+
+    var masked = RoundTrip(session.BuildState(p1.Id));
+    masked.FogMask.Length.ShouldBe(expectedMaskLength);
+    masked.IsTileExplored(p2CapitalIndex).ShouldBeFalse();
+    masked.Tiles[p2CapitalIndex].ShouldBe(0ul);
+    masked.Troops[p2CapitalIndex].ShouldBe(0u);
+
+    for (var i = 0u; i < (uint)cells; i++) {
+      if (p1.ExploredTiles.Contains(i)) {
+        masked.IsTileExplored(i).ShouldBeTrue();
+        masked.Tiles[i].ShouldBe(session.Game.Grid[i].Raw);
+        masked.Troops[i].ShouldBe(session.Game.Troops[i].Raw);
+      }
+      else {
+        masked.IsTileExplored(i).ShouldBeFalse();
+        masked.Tiles[i].ShouldBe(0ul);
+        masked.Troops[i].ShouldBe(0u);
+      }
+    }
+
+    // Unknown viewer falls back to unmasked state.
+    session.BuildState(999).FogMask.ShouldBeEmpty();
+  }
+
+  [Fact]
+  public async Task TestFilterUpdateForStripsUnexploredTilesForOpponent() {
+    var session = await CreateGameAsync();
+    var p1 = session.Game.Players[0];
+    var p2 = session.Game.Players[1];
+    var p1CapitalIndex = session.Game.Cities.GetIndex(session.Game.CityIdsOf(p1.Id).First());
+    var p2CapitalIndex = session.Game.Cities.GetIndex(session.Game.CityIdsOf(p2.Id).First());
+    var p1Capital = session.Game.Grid.IndexToGridPosition(p1CapitalIndex);
+    var p2Capital = session.Game.Grid.IndexToGridPosition(p2CapitalIndex);
+
+    p1.ExploredTiles.ShouldNotContain(p2CapitalIndex);
+    p2.ExploredTiles.ShouldNotContain(p1CapitalIndex);
+
+    session.HasExplored(p1.Id, p1Capital).ShouldBeTrue();
+    session.HasExplored(p1.Id, p2Capital).ShouldBeFalse();
+    session.HasExplored(p2.Id, p2Capital).ShouldBeTrue();
+    session.HasExplored(p2.Id, p1Capital).ShouldBeFalse();
+    session.HasExplored(999, p1Capital).ShouldBeFalse();
+    session.HasExplored(p1.Id, new Godot.Vector2I(-1, 0)).ShouldBeFalse();
+    session.HasExplored(p1.Id, new Godot.Vector2I(0, -1)).ShouldBeFalse();
+    session.HasExplored(p1.Id, new Godot.Vector2I((int)WORLD_SIZE, 0)).ShouldBeFalse();
+    session.HasExplored(p1.Id, new Godot.Vector2I(0, (int)WORLD_SIZE)).ShouldBeFalse();
+
+    var p1Target = session.Game.ReachableTiles(p1.Id, p1Capital)
+      .First(pos => pos != p1Capital && !p2.ExploredTiles.Contains(session.Game.Grid.GridPositionToIndex(pos)));
+    var p1TargetIndex = session.Game.Grid.GridPositionToIndex(p1Target);
+    session.Game.MoveTroop(p1.Id, p1Capital, p1Target).ShouldBe(GameActionResult.Ok);
+
+    var fullUpdate = session.TakeUpdate();
+    fullUpdate.Tiles.Add(new TileUpdate {
+      Index = p2CapitalIndex, Tile = session.Game.Grid[p2CapitalIndex].Raw, Troop = session.Game.Troops[p2CapitalIndex].Raw
+    });
+
+    var p1Update = session.FilterUpdateFor(p1.Id, fullUpdate);
+    p1Update.Players.ShouldBe(fullUpdate.Players);
+    p1Update.Tiles.All(t => p1.ExploredTiles.Contains(t.Index)).ShouldBeTrue();
+    var p1Indices = p1Update.Tiles.Select(t => t.Index).ToHashSet();
+    p1Indices.ShouldContain(p1CapitalIndex);
+    p1Indices.ShouldContain(p1TargetIndex);
+    p1Indices.ShouldNotContain(p2CapitalIndex);
+
+    var p2Update = session.FilterUpdateFor(p2.Id, fullUpdate);
+    p2Update.Players.ShouldBe(fullUpdate.Players);
+    p2Update.Tiles.All(t => p2.ExploredTiles.Contains(t.Index)).ShouldBeTrue();
+    p2Update.Tiles.Count.ShouldBe(1);
+    p2Update.Tiles[0].Index.ShouldBe(p2CapitalIndex);
+
+    var unknownUpdate = session.FilterUpdateFor(999, fullUpdate);
+    unknownUpdate.Players.ShouldBe(fullUpdate.Players);
+    unknownUpdate.Tiles.ShouldBeEmpty();
+  }
 }

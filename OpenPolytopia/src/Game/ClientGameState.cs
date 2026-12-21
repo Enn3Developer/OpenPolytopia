@@ -53,6 +53,7 @@ public class ClientGameState {
   private readonly List<GamePlayerData> _players = [];
   private readonly Dictionary<uint, Vector2I> _cityPositions = [];
   private readonly HashSet<string> _myTechTreeIds = new(StringComparer.Ordinal);
+  private byte[] _fogMask = [];
   private TribeType? _cachedTechTribe;
   private TechTreeDefinition _myTechTreeDefinition;
 
@@ -76,6 +77,7 @@ public class ClientGameState {
   public GamePlayerData? MyPlayer => GetPlayer(MyPlayerId);
   public GamePlayerData? CurrentPlayer => GetPlayer(CurrentPlayerId);
   public bool IsMyTurn => !Over && MyPlayerId != 0 && CurrentPlayerId == MyPlayerId && (MyPlayer?.Alive ?? false);
+  public bool HasFog => _fogMask.Length > 0;
 
   public ClientGameState() {
     _troopsData = EmbeddedResources.LoadTroops()
@@ -116,6 +118,7 @@ public class ClientGameState {
     Grid = new Grid(WorldSize);
     Troops = CreateTroopManager(WorldSize);
     _cityPositions.Clear();
+    _fogMask = packet.FogMask is { Length: > 0 } fog ? [.. fog] : [];
 
     var cells = WorldSize * WorldSize;
     var tileCount = Math.Min(cells, (uint)packet.Tiles.Length);
@@ -154,6 +157,12 @@ public class ClientGameState {
       Grid[tileUpdate.Index] = newTile;
       Troops.SetRaw(tileUpdate.Index, tileUpdate.Troop);
 
+      if (_fogMask.Length > 0 && (tileUpdate.Tile != 0 || tileUpdate.Troop != 0)) {
+        var byteIndex = (int)(tileUpdate.Index >> 3);
+        if (byteIndex < _fogMask.Length)
+          _fogMask[byteIndex] |= (byte)(1 << (int)(tileUpdate.Index & 7));
+      }
+
       if (newTile.Kind == TileKind.Village && newTile.City != 0)
         _cityPositions[(uint)newTile.City] = position;
     }
@@ -189,6 +198,33 @@ public class ClientGameState {
 
   public bool IsInside(Vector2I pos) =>
     pos.X >= 0 && pos.X < (int)WorldSize && pos.Y >= 0 && pos.Y < (int)WorldSize;
+
+  public bool IsTileExplored(uint index) {
+    if (_fogMask.Length == 0) return true;
+    var byteIndex = (int)(index >> 3);
+    return byteIndex < _fogMask.Length && (_fogMask[byteIndex] & (1 << (int)(index & 7))) != 0;
+  }
+
+  public bool IsTileExplored(Vector2I pos) =>
+    IsInside(pos) && IsTileExplored(Grid.GridPositionToIndex(pos));
+
+  public bool HasUnexploredNeighbor(Vector2I pos, int radius = 2) {
+    if (!HasFog || radius < 0 || WorldSize == 0) return false;
+
+    var maxCoord = (int)WorldSize - 1;
+    var minX = Math.Max(0, pos.X - radius);
+    var maxX = Math.Min(maxCoord, pos.X + radius);
+    var minY = Math.Max(0, pos.Y - radius);
+    var maxY = Math.Min(maxCoord, pos.Y + radius);
+
+    for (var y = minY; y <= maxY; y++) {
+      for (var x = minX; x <= maxX; x++) {
+        if (!IsTileExplored(Grid.GridPositionToIndex(x, y))) return true;
+      }
+    }
+
+    return false;
+  }
 
   public CityData? GetCityAt(Vector2I pos) {
     if (!IsInside(pos)) return null;
@@ -355,7 +391,7 @@ public class ClientGameState {
 
   public List<BuildOption> GetBuildOptions(Vector2I pos) {
     var options = new List<BuildOption>();
-    if (!IsInside(pos)) return options;
+    if (!IsInside(pos) || !IsTileExplored(pos)) return options;
 
     var tile = Grid[pos];
     var myStars = MyPlayer?.Stars ?? 0;

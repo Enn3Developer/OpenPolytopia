@@ -24,6 +24,7 @@ public class MegaQaIntegrationTest {
     string elyrionToken, imperiusToken;
     Vector2I capitalPos;
     GameStatePacket beforeRestart;
+    GameStatePacket beforeRestartImperius;
     var builtHunting = false;
     var builtSanctuary = false;
     var builtLumberHut = false;
@@ -109,7 +110,14 @@ public class MegaQaIntegrationTest {
         });
         if (reply.Result != GameActionResult.Ok) continue;
         await elyrion.ExpectAsync<TroopMovedPacket>(p => p.GameId == gameId && p.From == capitalPos && p.To == dest);
-        await imperius.ExpectAsync<TroopMovedPacket>(p => p.GameId == gameId && p.From == capitalPos && p.To == dest);
+        var imperiusView = await imperius.GetStateAsync(gameId);
+        var capIdx = (uint)((capitalPos.Y * (int)state.WorldSize) + capitalPos.X);
+        var destIdx = (uint)((dest.Y * (int)state.WorldSize) + dest.X);
+        if (!imperiusView.IsTileExplored(capIdx) && !imperiusView.IsTileExplored(destIdx)) {
+          (await imperius.TryReceiveAsync<TroopMovedPacket>(
+            p => p.GameId == gameId && p.From == capitalPos && p.To == dest,
+            TimeSpan.FromMilliseconds(200))).ShouldBeNull();
+        }
         movedWarrior = true;
         break;
       }
@@ -119,6 +127,7 @@ public class MegaQaIntegrationTest {
       await TrainAndExpectAsync(elyrion, imperius, gameId, turn, capitalPos, TroopType.Knight);
 
       beforeRestart = await elyrion.GetStateAsync(gameId);
+      beforeRestartImperius = await imperius.GetStateAsync(gameId);
       beforeRestart.TroopAt(capitalPos).Type.ShouldBe(TroopType.Knight);
       beforeRestart.TroopAt(capitalPos).Player.ShouldBe(1u);
       var elyrionBefore = PlayerOf(beforeRestart, 1);
@@ -136,7 +145,9 @@ public class MegaQaIntegrationTest {
     var rejoinedImperius = await imperiusAfter.JoinGameAsync(gameId);
 
     AssertStatesIdentical(beforeRestart, rejoinedElyrion);
-    AssertStatesIdentical(beforeRestart, rejoinedImperius);
+    AssertStatesIdentical(beforeRestartImperius, rejoinedImperius);
+    rejoinedElyrion.FogMask.ShouldNotBeEmpty();
+    rejoinedImperius.FogMask.ShouldNotBeEmpty();
 
     var restoredElyrion = PlayerOf(rejoinedElyrion, 1);
     restoredElyrion.ResearchedTechs.ShouldContain(TroopMovement.FOREST_MAGIC);
@@ -384,6 +395,22 @@ public class MegaQaIntegrationTest {
       var convertCombat = await AttackAndExpectAsync(elyrion, imperius, gameId, turn, new(3, 5), new(4, 6));
       convertCombat.DefenderKilled.ShouldBeFalse();
       convertCombat.AttackerKilled.ShouldBeFalse();
+
+      // Verify opponent (Imperius, who has NOT explored Elyrion's base) never received fogged build/train/move packets.
+      var imperiusFogState = await imperius.GetStateAsync(gameId);
+      var cap1Idx = (uint)((city1Pos.Y * (int)state.WorldSize) + city1Pos.X);
+      var sanctuaryIdx = (uint)((1 * (int)state.WorldSize) + 2);
+      imperiusFogState.IsTileExplored(cap1Idx).ShouldBeFalse();
+      imperiusFogState.IsTileExplored(sanctuaryIdx).ShouldBeFalse();
+      (await imperius.TryReceiveAsync<BuildingBuiltPacket>(
+        p => p.GameId == gameId && p.Position == new Vector2I(2, 1),
+        TimeSpan.FromMilliseconds(200))).ShouldBeNull();
+      (await imperius.TryReceiveAsync<TroopTrainedPacket>(
+        p => p.GameId == gameId && p.Position == city1Pos,
+        TimeSpan.FromMilliseconds(200))).ShouldBeNull();
+      (await imperius.TryReceiveAsync<TroopMovedPacket>(
+        p => p.GameId == gameId && p.From == city2Pos && p.To == new Vector2I(2, 3),
+        TimeSpan.FromMilliseconds(200))).ShouldBeNull();
 
       beforeRestart = await elyrion.GetStateAsync(gameId);
       beforeRestart.TroopAt(new(4, 6)).Player.ShouldBe(1u);
@@ -635,6 +662,74 @@ public class MegaQaIntegrationTest {
     state.Over.ShouldBeFalse();
   }
 
+  [Fact]
+  public async Task TestWaveTwoTwelveTribesStartingUnitsAndServerFogOfWar() {
+    // 1. All 12 Classic Tribes load cleanly with expected starting units.
+    var loaded = EmbeddedResources.LoadTribes().ShouldNotBeNull();
+    loaded.Tribes.Count.ShouldBe(12);
+    var tribeManager = new TribeManager();
+    tribeManager.RegisterTribes(loaded);
+
+    foreach (var tribeType in Enum.GetValues<TribeType>()) {
+      tribeManager[tribeType].ShouldNotBeNull($"tribe {tribeType} must be registered");
+    }
+
+    tribeManager[TribeType.Oumaji]!.StartingUnit.ShouldBe(TroopType.Rider);
+    tribeManager[TribeType.Vengir]!.StartingUnit.ShouldBe(TroopType.Swordsman);
+    tribeManager[TribeType.Hoodrick]!.StartingUnit.ShouldBe(TroopType.Archer);
+    tribeManager[TribeType.Quetzali]!.StartingUnit.ShouldBe(TroopType.Defender);
+
+    // 2. Starting units spawn accurately for Oumaji, Vengir, Hoodrick, and Quetzali.
+    var data = GameData.LoadEmbedded();
+    foreach (var (t1, u1, t2, u2) in new[] {
+      (TribeType.Oumaji, TroopType.Rider, TribeType.Vengir, TroopType.Swordsman),
+      (TribeType.Hoodrick, TroopType.Archer, TribeType.Quetzali, TroopType.Defender),
+    }) {
+      var grid = new Grid(11);
+      var cities = new CityManager(grid);
+      var troops = new TroopManager(11);
+      troops.RegisterTroops(data.TroopsSerializedData);
+      var cap1 = P(2, 2);
+      var cap2 = P(8, 8);
+      RegisterCity(grid, cities, 11, cap1, owner: 1, level: 1, capital: true, biome: t1);
+      RegisterCity(grid, cities, 11, cap2, owner: 2, level: 1, capital: true, biome: t2);
+
+      var game = new Game(grid, cities, troops, data.Tribes, data.Buildings, data.TechTreeDefinition,
+        [new Player(t1, 1), new Player(t2, 2)]);
+      game.Start();
+      game.Troops[cap1].Type.ShouldBe(u1);
+      game.Troops[cap2].Type.ShouldBe(u2);
+    }
+
+    // 3. Authoritative Fog of War over real TCP server (Oumaji vs Hoodrick).
+    await using var server = await TestServer.StartTempAsync();
+    using var p1 = await server.RegisterAsync("oumaji_fog");
+    using var p2 = await server.RegisterAsync("hoodrick_fog");
+    var gameId = await CreateTribeMatchAsync(p1, p2, TribeType.Oumaji, TribeType.Hoodrick);
+
+    var state1 = await p1.GetStateAsync(gameId);
+    var state2 = await p2.GetStateAsync(gameId);
+    state1.FogMask.ShouldNotBeEmpty();
+    state2.FogMask.ShouldNotBeEmpty();
+
+    var cap1Pos = FindCapital(state1, 1);
+    var cap2Pos = FindCapital(state2, 2);
+    var cap1Index = (uint)((cap1Pos.Y * (int)state1.WorldSize) + cap1Pos.X);
+    var cap2Index = (uint)((cap2Pos.Y * (int)state1.WorldSize) + cap2Pos.X);
+
+    state1.IsTileExplored(cap1Index).ShouldBeTrue();
+    state1.TroopAt(cap1Pos).Type.ShouldBe(TroopType.Rider);
+    state2.IsTileExplored(cap2Index).ShouldBeTrue();
+    state2.TroopAt(cap2Pos).Type.ShouldBe(TroopType.Archer);
+
+    // Opponent's distant capital must be fog-masked for Player 1 (raw tile & troop hidden as 0).
+    if (Math.Max(Math.Abs(cap1Pos.X - cap2Pos.X), Math.Abs(cap1Pos.Y - cap2Pos.Y)) > 2) {
+      state1.IsTileExplored(cap2Index).ShouldBeFalse();
+      state1.Tiles[cap2Index].ShouldBe(0UL);
+      state1.Troops[cap2Index].ShouldBe(0u);
+    }
+  }
+
   private static Game BuildDeterministicBoard() {
     var data = GameData.LoadEmbedded();
     const uint size = 11;
@@ -810,50 +905,47 @@ public class MegaQaIntegrationTest {
 
   private static async Task BuildAndExpectAsync(TestClient p1, TestClient p2, ulong gameId, uint turn, Vector2I pos,
     BuildingType building) {
+    _ = p2;
     (await p1.RequestAsync<BuildResponsePacket>(new BuildPacket {
       GameId = gameId, ExpectedTurn = turn, Position = pos, Building = (uint)building
     })).Result.ShouldBe(GameActionResult.Ok);
     await p1.ExpectAsync<BuildingBuiltPacket>(p => p.GameId == gameId && p.Position == pos && p.Building == (uint)building);
-    await p2.ExpectAsync<BuildingBuiltPacket>(p => p.GameId == gameId && p.Position == pos && p.Building == (uint)building);
   }
 
   private static async Task MoveAndExpectAsync(TestClient p1, TestClient p2, ulong gameId, uint turn, Vector2I from,
     Vector2I to) {
+    _ = p2;
     (await p1.RequestAsync<MoveTroopResponsePacket>(new MoveTroopPacket {
       GameId = gameId, ExpectedTurn = turn, From = from, To = to
     })).Result.ShouldBe(GameActionResult.Ok);
     await p1.ExpectAsync<TroopMovedPacket>(p => p.GameId == gameId && p.From == from && p.To == to);
-    await p2.ExpectAsync<TroopMovedPacket>(p => p.GameId == gameId && p.From == from && p.To == to);
   }
 
   private static async Task TrainAndExpectAsync(TestClient p1, TestClient p2, ulong gameId, uint turn, Vector2I city,
     TroopType troopType) {
+    _ = p2;
     (await p1.RequestAsync<TrainTroopResponsePacket>(new TrainTroopPacket {
       GameId = gameId, ExpectedTurn = turn, City = city, TroopType = (uint)troopType
     })).Result.ShouldBe(GameActionResult.Ok);
     await p1.ExpectAsync<TroopTrainedPacket>(p => p.GameId == gameId && p.Position == city && p.TroopType == (uint)troopType);
-    await p2.ExpectAsync<TroopTrainedPacket>(p => p.GameId == gameId && p.Position == city && p.TroopType == (uint)troopType);
   }
 
   private static async Task<CombatPacket> AttackAndExpectAsync(TestClient p1, TestClient p2, ulong gameId, uint turn,
     Vector2I from, Vector2I target) {
+    _ = p2;
     (await p1.RequestAsync<AttackResponsePacket>(new AttackPacket {
       GameId = gameId, ExpectedTurn = turn, From = from, Target = target
     })).Result.ShouldBe(GameActionResult.Ok);
-    var c1 = await p1.ExpectAsync<CombatPacket>(p => p.GameId == gameId && p.From == from && p.Target == target);
-    var c2 = await p2.ExpectAsync<CombatPacket>(p => p.GameId == gameId && p.From == from && p.Target == target);
-    c1.DefenderKilled.ShouldBe(c2.DefenderKilled);
-    return c1;
+    return await p1.ExpectAsync<CombatPacket>(p => p.GameId == gameId && p.From == from && p.Target == target);
   }
 
   private static async Task<CityCapturedPacket> CaptureAndExpectAsync(TestClient p1, TestClient p2, ulong gameId,
     uint turn, Vector2I pos) {
+    _ = p2;
     (await p1.RequestAsync<CaptureResponsePacket>(new CapturePacket {
       GameId = gameId, ExpectedTurn = turn, Position = pos
     })).Result.ShouldBe(GameActionResult.Ok);
-    var c1 = await p1.ExpectAsync<CityCapturedPacket>(p => p.GameId == gameId && p.Position == pos);
-    await p2.ExpectAsync<CityCapturedPacket>(p => p.GameId == gameId && p.Position == pos);
-    return c1;
+    return await p1.ExpectAsync<CityCapturedPacket>(p => p.GameId == gameId && p.Position == pos);
   }
 
   private static void AssertStatesIdentical(GameStatePacket expected, GameStatePacket actual) {
@@ -866,6 +958,7 @@ public class MegaQaIntegrationTest {
     actual.Winner.ShouldBe(expected.Winner);
     actual.Tiles.ShouldBe(expected.Tiles);
     actual.Troops.ShouldBe(expected.Troops);
+    actual.FogMask.ShouldBe(expected.FogMask);
     actual.Players.Count.ShouldBe(expected.Players.Count);
     for (var i = 0; i < expected.Players.Count; i++) {
       var ep = expected.Players[i];

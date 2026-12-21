@@ -10,6 +10,8 @@ public partial class Game {
   private readonly Dictionary<int, PlayerState> _playersById;
   private readonly Dictionary<int, int> _turnIndexById;
   private readonly Dictionary<int, uint> _capitalIdByPlayer = [];
+  private readonly Dictionary<TribeType, TroopType> _startingUnitByTribe = [];
+  private readonly byte[] _carriedTypes;
 
   public Grid Grid { get; }
   public CityManager Cities { get; }
@@ -56,6 +58,7 @@ public partial class Game {
 
       var state = new PlayerState(player.Id, player.Tribe, tribe.StartingStars,
         techTreeDefinition.CreateTechTree(tribe));
+      _startingUnitByTribe[player.Tribe] = tribe.StartingUnit;
       playerStates.Add(state);
       playersById.Add(player.Id, state);
     }
@@ -68,6 +71,7 @@ public partial class Game {
     Players = playerStates;
     _playersById = playersById;
     _turnIndexById = turnIndexById;
+    _carriedTypes = new byte[grid.Size * grid.Size];
   }
 
   public void Start() {
@@ -75,11 +79,26 @@ public partial class Game {
     Started = true;
 
     foreach (var player in Players) {
+      var startingUnit = _startingUnitByTribe.TryGetValue(player.Tribe, out var configured) &&
+                         Troops.IsRegistered(configured)
+        ? configured
+        : TroopType.Warrior;
       foreach (var cityId in CityIdsOf(player.Id).Where(id => Cities[id].Capital)) {
         _capitalIdByPlayer.TryAdd(player.Id, cityId);
         var position = Grid.IndexToGridPosition(Cities.GetIndex(cityId));
-        Troops.SpawnTroop(position, (uint)player.Id, cityId, TroopType.Warrior);
+        Troops.SpawnTroop(position, (uint)player.Id, cityId, startingUnit);
         Cities.ModifyCity(cityId, (ref CityData city) => city.Troops = Math.Min(city.Troops + 1, 31));
+        RevealAround(player, position, radius: 2, awardDiscoveryScore: false, checkFirstContact: false);
+      }
+
+      foreach (var cityId in CityIdsOf(player.Id).Where(id => !Cities[id].Capital)) {
+        var position = Grid.IndexToGridPosition(Cities.GetIndex(cityId));
+        RevealAround(player, position, radius: 1, awardDiscoveryScore: false, checkFirstContact: false);
+      }
+
+      foreach (var (index, _) in Troops.Troops().Where(e => e.Troop.Player == (uint)player.Id)) {
+        var position = Grid.IndexToGridPosition(index);
+        RevealAround(player, position, radius: 1, awardDiscoveryScore: false, checkFirstContact: false);
       }
     }
 
@@ -104,6 +123,12 @@ public partial class Game {
     Eliminate(player);
     if (Over) return new EndTurnResult(GameActionResult.Ok, Turn, 0, true, Winner);
     return wasCurrentPlayer ? AdvanceTurn() : new EndTurnResult(GameActionResult.Ok, Turn, CurrentPlayer, false, 0);
+  }
+
+  public TroopType? CarriedTypeAt(Vector2I position) {
+    if (!IsInside(position)) return null;
+    var raw = _carriedTypes[Grid.GridPositionToIndex(position)];
+    return raw == 0 ? null : (TroopType)(raw - 1);
   }
 
   public int Income(int playerId) => CityIdsOf(playerId).Sum(cityId => Cities[cityId].Stars);
@@ -134,7 +159,52 @@ public partial class Game {
     if (this[(int)troop.Player] is { } owner)
       owner.Score.AddScore(ScoreType.LoseTroop(Troops[troop.Type].Cost));
 
+    _carriedTypes[index] = 0;
     Troops.DeleteTroop(Grid.IndexToGridPosition(index));
+  }
+
+  internal int RevealAround(PlayerState player, Vector2I center, int radius, bool awardDiscoveryScore = true,
+    bool checkFirstContact = true) {
+    var newlyExplored = 0;
+    for (var dy = -radius; dy <= radius; dy++) {
+      for (var dx = -radius; dx <= radius; dx++) {
+        var pos = center + new Vector2I(dx, dy);
+        if (!IsInside(pos)) continue;
+        var index = Grid.GridPositionToIndex(pos);
+        if (!player.ExploredTiles.Add(index)) continue;
+        newlyExplored++;
+        if (awardDiscoveryScore) player.Score.AddScore(ScoreType.DiscoveredTile);
+        if (checkFirstContact) {
+          var tile = Grid[index];
+          if (tile.Owner > 0 && tile.Owner != player.Id) TryMeetPlayer(player, tile.Owner);
+          var troop = Troops[index];
+          if (troop.IsValid() && troop.Player > 0 && (int)troop.Player != player.Id)
+            TryMeetPlayer(player, (int)troop.Player);
+        }
+      }
+    }
+    return newlyExplored;
+  }
+
+  private void TryMeetPlayer(PlayerState discoverer, int otherPlayerId) {
+    if (otherPlayerId == discoverer.Id || discoverer.MetPlayers.Contains(otherPlayerId)) return;
+    if (this[otherPlayerId] is not { } other) return;
+    discoverer.MetPlayers.Add(otherPlayerId);
+    other.MetPlayers.Add(discoverer.Id);
+    discoverer.Stars += 5;
+  }
+
+  internal int VisionRadiusAt(Vector2I position, TroopType type) {
+    var isMountain = Grid[position].Kind == TileKind.Mountain;
+    var isScout = Troops.IsRegistered(type) && Troops[type].Skills.HasSkill(Skill.Scout);
+    return isMountain || isScout ? 2 : 1;
+  }
+
+  internal void MoveCarriedType(Vector2I from, Vector2I to) {
+    var fromIdx = Grid.GridPositionToIndex(from);
+    var toIdx = Grid.GridPositionToIndex(to);
+    _carriedTypes[toIdx] = _carriedTypes[fromIdx];
+    _carriedTypes[fromIdx] = 0;
   }
 
   internal void Eliminate(PlayerState player) {

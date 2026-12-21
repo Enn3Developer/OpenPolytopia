@@ -25,14 +25,17 @@ public partial class Game {
     if (!new TroopMovement(Troops, Grid).ReachableTiles(from, canClimb, canNavigate, canEmbark: true, canDisembark: true).Contains(to))
       return GameActionResult.Unreachable;
 
+    var originalType = troop.Type;
     var oldHp = troop.Hp;
     var oldMaxHp = MaxHpOf(troop);
     Troops.MoveTroop(from, to);
+    MoveCarriedType(from, to);
 
     var targetTile = Grid[to];
     var isNaval = troopDef.Skills.HasSkill(Skill.Water);
     var isFlying = troopDef.Skills.HasSkill(Skill.Fly);
     if (!isNaval && !isFlying && TroopMovement.IsFriendlyPort(targetTile, (uint)playerId)) {
+      _carriedTypes[Grid.GridPositionToIndex(to)] = (byte)((byte)originalType + 1);
       var shipType = troopDef.MaxHp >= 40
         ? TroopType.Juggernaut
         : player.TechTree.HasResearched(TroopMovement.RAMMING)
@@ -41,14 +44,20 @@ public partial class Game {
       TransformTroop(to, shipType, oldHp);
     }
     else if (isNaval && troopDef.Skills.HasSkill(Skill.Carry) && TroopMovement.IsLandTile(targetTile, canClimb)) {
-      var landType = oldMaxHp >= 40
-        ? TroopType.Giant
-        : player.TechTree.HasResearched(TroopMovement.SMITHERY)
-          ? TroopType.Swordsman
-          : TroopType.Warrior;
+      var toIdx = Grid.GridPositionToIndex(to);
+      var carried = _carriedTypes[toIdx];
+      var landType = carried != 0 && Troops.IsRegistered((TroopType)(carried - 1))
+        ? (TroopType)(carried - 1)
+        : oldMaxHp >= 40
+          ? TroopType.Giant
+          : player.TechTree.HasResearched(TroopMovement.SMITHERY)
+            ? TroopType.Swordsman
+            : TroopType.Warrior;
+      _carriedTypes[toIdx] = 0;
       TransformTroop(to, landType, oldHp);
     }
 
+    RevealAround(player, to, VisionRadiusAt(to, Troops[to].Type));
     if (Grid[to].Ruin) ExploreRuin(player, to);
 
     return GameActionResult.Ok;
@@ -111,6 +120,7 @@ public partial class Game {
     });
     Cities.ModifyCity(cityId, (ref CityData c) => c.Troops = Math.Min(c.Troops + 1, 31));
     player.Score.AddScore(ScoreType.TroopSpawned(1, troopDef.Cost));
+    RevealAround(player, city, VisionRadiusAt(city, type));
     return GameActionResult.Ok;
   }
 
@@ -189,9 +199,11 @@ public partial class Game {
       if (defenderKilled && distance == 1 && !attackerDef.Skills.HasSkill(Skill.Stiff) &&
           attackerDef.Skills.CanEnter(Grid[target], canClimb, canNavigate)) {
         Troops.MoveTroop(from, target);
+        MoveCarriedType(from, target);
         var wasMoved = attacker.Moved;
         Troops.ModifyTroop(target, (ref TroopData data) => data.Moved = wasMoved);
         attackerPosition = target;
+        RevealAround(player, target, VisionRadiusAt(target, Troops[target].Type));
         if (Grid[target].Ruin) ExploreRuin(player, target);
       }
       if ((defenderKilled || splashKilled) && !Troops[attackerPosition].Veteran) {

@@ -78,6 +78,20 @@ public class PacketTest {
       (p.GameId, p.WorldSize, p.Players[0].Name).ShouldBe((3ul, 16u, "A"));
       p.Tiles.ShouldBe([1ul, 2ul]);
       p.Troops.ShouldBe([0u, 5u]);
+      p.FogMask.ShouldBeEmpty();
+      p.IsTileExplored(0).ShouldBeTrue();
+      p.IsTileExplored(1).ShouldBeTrue();
+    });
+    Check(new GameStatePacket {
+      Result = GameActionResult.Ok, GameId = 4, WorldSize = 4, Turn = 1, CurrentPlayer = 1, MaxTurns = 30,
+      Over = false, Winner = 0, Players = [player], Tiles = [1ul, 2ul, 3ul], Troops = [4u, 5u, 6u], FogMask = [0b0000_0101, 0b0000_0010]
+    }, p => {
+      p.FogMask.ShouldBe(new byte[] { 0b0000_0101, 0b0000_0010 });
+      p.IsTileExplored(0).ShouldBeTrue();
+      p.IsTileExplored(1).ShouldBeFalse();
+      p.IsTileExplored(2).ShouldBeTrue();
+      p.IsTileExplored(9).ShouldBeTrue();
+      p.IsTileExplored(16).ShouldBeFalse();
     });
     Check(new MoveTroopPacket { GameId = 1, From = P(1, 2), To = P(3, 4) }, p => (p.From, p.To).ShouldBe((P(1, 2), P(3, 4))));
     Check(new MoveTroopResponsePacket { Result = GameActionResult.Unreachable }, p => p.Result.ShouldBe(GameActionResult.Unreachable));
@@ -184,6 +198,14 @@ public class PacketTest {
     var (ovBuf, i1, i2) = (oversized.ToArray(), 0u, 0u);
     Should.Throw<ArgumentOutOfRangeException>(() => UIntArraySerialization.Read(ovBuf, ref i1));
     Should.Throw<ArgumentOutOfRangeException>(() => ULongArraySerialization.Read(ovBuf, ref i2));
+
+    List<byte> badFogBytes = [];
+    new GameStatePacket { Result = GameActionResult.Ok, GameId = 1, WorldSize = 2 }.Serialize(badFogBytes);
+    // Replace the trailing zero FogMask length (last 4 bytes) with an oversized length.
+    badFogBytes.RemoveRange(badFogBytes.Count - 4, 4);
+    uint.MaxValue.Serialize(badFogBytes);
+    var badFogIdx = 0u;
+    Should.Throw<ArgumentOutOfRangeException>(() => new GameStatePacket().Deserialize(badFogBytes.ToArray(), ref badFogIdx));
 
     PacketRegistrar.RegisterAllPackets();
     Type[] expected = [
