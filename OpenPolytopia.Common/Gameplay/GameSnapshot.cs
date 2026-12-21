@@ -31,6 +31,12 @@ public sealed class GameSnapshot {
   public IReadOnlyList<DiplomacyPairSnapshot>? DiplomacyPairs { get; init; }
   public IReadOnlyList<EmbassySnapshot>? Embassies { get; init; }
   public Dictionary<int, int[]>? AttackLocks { get; init; }
+  public byte[]? TileOverlays { get; init; }
+  public byte[]? TroopStatuses { get; init; }
+  public Dictionary<uint, uint[]>? CentipedeChains { get; init; }
+  public uint[]? IceBankTiles { get; init; }
+  public uint[]? OutpostTiles { get; init; }
+  public uint[]? FungiTiles { get; init; }
 }
 
 public sealed record DiplomacyPairSnapshot(int PlayerA, int PlayerB, DiplomacyState State, int PeaceOffererId,
@@ -42,6 +48,7 @@ public sealed class PlayerSnapshot {
   public required int Id { get; init; }
   public required TribeType Tribe { get; init; }
   public byte TeamId { get; init; }
+  public byte BotDifficulty { get; init; }
   public required int Stars { get; init; }
   public required int Score { get; init; }
   public required bool Alive { get; init; }

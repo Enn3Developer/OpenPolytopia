@@ -40,9 +40,31 @@ public sealed class UnitMeshBuilder {
     Color Turquoise,
     Color Crimson,
     Color Saffron,
-    Color Rope);
+    Color Rope,
+    Color IceLight,
+    Color IceDeep,
+    Color Coral,
+    Color Shell,
+    Color Chitin,
+    Color VenomLime);
 
   private static readonly float[] _knightPlumeRadii = [0.020f, 0.036f, 0.024f, 0.008f];
+  private static readonly float[] _polarisAntlerRadii = [0.020f, 0.017f, 0.013f, 0.007f];
+  private static readonly float[] _cymantiAntennaRadii = [0.014f, 0.012f, 0.010f, 0.008f, 0.005f];
+  private static readonly float[] _iceBowRadii = [0.010f, 0.015f, 0.018f, 0.021f, 0.018f, 0.015f, 0.010f];
+  private static readonly float[] _sledRunnerRadii = [0.014f, 0.016f, 0.016f, 0.014f, 0.010f];
+  private static readonly float[] _shamanStaffRadii = [0.018f, 0.019f, 0.016f, 0.014f];
+  private static readonly float[] _hexapodAntennaRadii = [0.011f, 0.009f, 0.007f, 0.004f];
+  private static readonly float[] _raychiTailRadii = [0.024f, 0.019f, 0.014f, 0.010f, 0.006f];
+  private static readonly float[] _doomuxHornRadii = [0.034f, 0.028f, 0.022f, 0.015f, 0.006f];
+  private static readonly float[] _centipedeAntennaRadii = [0.013f, 0.011f, 0.008f, 0.005f];
+  private static readonly float[] _centipedeMandibleRadii = [0.026f, 0.022f, 0.016f, 0.008f];
+  private static readonly float[] _tridentionManeRadii = [0.020f, 0.028f, 0.024f, 0.014f];
+  private static readonly float[] _sidePair = [1f, -1f];
+  private static readonly float[] _crabLegZ = [0.105f, 0.005f, -0.095f];
+  private static readonly float[] _crabLegYaw = [22f, 0f, -24f];
+  private static readonly float[] _bugLegZ = [0.075f, -0.015f, -0.105f];
+  private static readonly float[] _bugLegYaw = [28f, 0f, -28f];
 
   private readonly Dictionary<UnitCacheKey, ArrayMesh> _cache = [];
 
@@ -80,6 +102,20 @@ public sealed class UnitMeshBuilder {
       case TroopType.Juggernaut: BuildJuggernaut(st, palette); break;
       case TroopType.Dinghy: BuildDinghy(st, palette); break;
       case TroopType.Pirate: BuildPirate(st, palette); break;
+      case TroopType.Mooni: BuildMooni(st, palette); break;
+      case TroopType.IceArcher: BuildIceArcher(st, tribe, palette); break;
+      case TroopType.BattleSled: BuildBattleSled(st, tribe, palette); break;
+      case TroopType.IceFortress: BuildIceFortress(st, palette); break;
+      case TroopType.Gaami: BuildGaami(st, palette); break;
+      case TroopType.Amphibian: BuildAmphibian(st, tribe, palette); break;
+      case TroopType.Tridention: BuildTridention(st, tribe, palette); break;
+      case TroopType.Crab: BuildCrab(st, palette); break;
+      case TroopType.Shaman: BuildShaman(st, tribe, palette); break;
+      case TroopType.Hexapod: BuildHexapod(st, palette); break;
+      case TroopType.Raychi: BuildRaychi(st, palette); break;
+      case TroopType.Doomux: BuildDoomux(st, palette); break;
+      case TroopType.Centipede: BuildCentipede(st, palette); break;
+      case TroopType.Segment: BuildSegment(st, palette); break;
       default: BuildWarrior(st, tribe, palette); break;
     }
 
@@ -108,6 +144,20 @@ public sealed class UnitMeshBuilder {
     TroopType.Juggernaut => 0.90f,
     TroopType.Dinghy => 0.64f,
     TroopType.Pirate => 0.70f,
+    TroopType.Mooni => 0.72f,
+    TroopType.IceArcher => 0.72f,
+    TroopType.BattleSled => 0.74f,
+    TroopType.IceFortress => 0.88f,
+    TroopType.Gaami => 1.02f,
+    TroopType.Amphibian => 0.82f,
+    TroopType.Tridention => 0.88f,
+    TroopType.Crab => 0.86f,
+    TroopType.Shaman => 0.82f,
+    TroopType.Hexapod => 0.64f,
+    TroopType.Raychi => 0.60f,
+    TroopType.Doomux => 0.78f,
+    TroopType.Centipede => 0.76f,
+    TroopType.Segment => 0.54f,
     _ => 0.72f,
   };
 
@@ -159,7 +209,13 @@ public sealed class UnitMeshBuilder {
       Turquoise: Adjust(new Color(0.18f, 0.78f, 0.76f), 0.45f, 0.22f),
       Crimson: Adjust(new Color(0.84f, 0.18f, 0.22f), 0.45f, 0.22f),
       Saffron: Adjust(new Color(0.95f, 0.62f, 0.14f), 0.45f, 0.22f),
-      Rope: Adjust(new Color(0.76f, 0.66f, 0.46f), 0.40f, 0.18f));
+      Rope: Adjust(new Color(0.76f, 0.66f, 0.46f), 0.40f, 0.18f),
+      IceLight: Adjust(new Color(0.784f, 0.949f, 1.0f), 0.36f, 0.18f),
+      IceDeep: Adjust(new Color(0.357f, 0.737f, 0.910f), 0.40f, 0.20f),
+      Coral: Adjust(new Color(0.949f, 0.427f, 0.490f), 0.44f, 0.20f),
+      Shell: Adjust(new Color(0.910f, 0.875f, 0.784f), 0.40f, 0.18f),
+      Chitin: Adjust(new Color(0.180f, 0.227f, 0.141f), 0.36f, 0.14f),
+      VenomLime: Adjust(new Color(0.549f, 0.949f, 0.141f), 0.46f, 0.24f));
   }
 
   private static Vector3 S(Vector3 origin, float scale, float x, float y, float z) =>
@@ -866,7 +922,7 @@ public sealed class UnitMeshBuilder {
   }
 
   // =========================================================================
-  // All 12 Tribe Signature Headgear
+  // All 15 Tribe Signature Headgear
   // =========================================================================
 
   private static void AddTribeHeadgear(
@@ -888,6 +944,9 @@ public sealed class UnitMeshBuilder {
       case TribeType.AiMo: AddAiMoHat(st, headTop, scale, p); break;
       case TribeType.Quetzali: AddQuetzaliCrest(st, headTop, scale, p); break;
       case TribeType.Yadakk: AddYadakkFez(st, headTop, scale, p); break;
+      case TribeType.Polaris: AddPolarisHood(st, headTop, scale, p); break;
+      case TribeType.Aquarion: AddAquarionCrest(st, headTop, scale, p); break;
+      case TribeType.Cymanti: AddCymantiMask(st, headTop, scale, p); break;
       default: AddImperiusHelm(st, headTop, scale, p); break;
     }
   }
@@ -1109,6 +1168,1055 @@ public sealed class UnitMeshBuilder {
     MeshSculptor.AddBox(st, P(-0.095f, 0.065f, 0f), new Vector3(0.016f, 0.125f, 0.016f) * s, p.Gold,
       new Vector3(0f, 0f, -12f));
     MeshSculptor.AddFrustum(st, P(-0.108f, -0.008f, 0f), 6, 0.014f * s, 0.026f * s, 0.048f * s, p.Gold);
+  }
+
+  private static void AddPolarisHood(SurfaceTool st, Vector3 top, float s, UnitPalette p) {
+    Vector3 P(float x, float y, float z) => top + (new Vector3(x, y, z) * s);
+    var hoodColor = p.IceDeep.Darkened(0.28f).Lerp(p.Team, 0.24f);
+
+    // Deep frost-blue sculpted winter hood
+    MeshSculptor.AddLoftedProfileColored(st, new ProfileRing[] {
+      new(P(0f, -0.030f, -0.006f), 0.124f * s, 0.126f * s),
+      new(P(0f, 0.030f, -0.018f), 0.112f * s, 0.120f * s),
+      new(P(0f, 0.088f, -0.056f), 0.068f * s, 0.074f * s),
+      new(P(0f, 0.118f, -0.118f), 0.022f * s, 0.026f * s),
+    }, new Color[] { hoodColor, hoodColor, hoodColor.Lightened(0.08f), p.IceLight }, 8, closedCaps: true);
+
+    // Cozy cream-white fur trim wrapping brow and temples
+    MeshSculptor.AddBeveledBox(st, P(0f, -0.024f, 0.016f), new Vector3(0.236f, 0.046f, 0.214f) * s, 0.014f * s,
+      p.Cream);
+    var antlerR = ScaleRadii(_polarisAntlerRadii, s);
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddBeveledBox(st, P(side * 0.106f, -0.068f, 0.048f), new Vector3(0.036f, 0.082f, 0.052f) * s,
+        0.010f * s, p.Cream);
+
+      // Twin crystalline pale-cyan ice antlers arching upward from temples
+      Vector3[] antlerPts = [
+        P(side * 0.105f, 0.024f, 0.008f),
+        P(side * 0.152f, 0.072f, 0.002f),
+        P(side * 0.180f, 0.128f, -0.010f),
+        P(side * 0.168f, 0.172f, -0.018f),
+      ];
+      AddCurvedTube(st, antlerPts, antlerR, 5, p.IceLight);
+      MeshSculptor.AddPyramid(st, P(side * 0.132f, 0.112f, 0.018f), 4, 0.015f * s, 0.064f * s, p.IceLight,
+        new Vector3(14f, 0f, -side * 14f));
+      MeshSculptor.AddPyramid(st, P(side * 0.186f, 0.132f, -0.014f), 4, 0.013f * s, 0.056f * s, p.GlowCyan,
+        new Vector3(-12f, 0f, -side * 42f), applyAo: false);
+    }
+  }
+
+  private static void AddAquarionCrest(SurfaceTool st, Vector3 top, float s, UnitPalette p) {
+    Vector3 P(float x, float y, float z) => top + (new Vector3(x, y, z) * s);
+    var seaTeal = p.Turquoise.Lerp(p.Team, 0.25f);
+
+    // Gleaming sea-teal helmet rim and rounded cap
+    MeshSculptor.AddLoftedProfileColored(st, new ProfileRing[] {
+      new(P(0f, -0.024f, 0f), 0.116f * s, 0.116f * s),
+      new(P(0f, 0.026f, 0f), 0.106f * s, 0.106f * s),
+      new(P(0f, 0.068f, 0f), 0.062f * s, 0.062f * s),
+    }, new Color[] { p.Gold, seaTeal, seaTeal.Lightened(0.12f) }, 8, closedCaps: true);
+    MeshSculptor.AddBeveledBox(st, P(0f, -0.020f, 0.010f), new Vector3(0.228f, 0.028f, 0.214f) * s, 0.006f * s,
+      seaTeal);
+
+    // Fanned coral-pink and turquoise crest fins sweeping up from sides
+    foreach (var side in _sidePair) {
+      AddFeather(st, P(side * 0.116f, 0.068f, -0.010f), 0.048f * s, 0.148f * s, p.Coral,
+        new Vector3(-18f, 0f, -side * 38f));
+      AddFeather(st, P(side * 0.128f, 0.020f, -0.032f), 0.040f * s, 0.118f * s, p.Turquoise,
+        new Vector3(-28f, 0f, -side * 58f));
+    }
+    AddFeather(st, P(0f, 0.105f, -0.038f), 0.046f * s, 0.125f * s, p.Coral, new Vector3(-22f, 0f, 0f));
+
+    // Miniature golden 3-prong trident centerpiece rising above brow
+    var brow = P(0f, 0.018f, 0.112f);
+    MeshSculptor.AddBox(st, brow + new Vector3(0f, 0.038f, 0f) * s, new Vector3(0.018f, 0.088f, 0.016f) * s, p.Gold);
+    MeshSculptor.AddBeveledBox(st, brow + new Vector3(0f, 0.072f, 0f) * s, new Vector3(0.088f, 0.018f, 0.018f) * s,
+      0.004f * s, p.Gold);
+    MeshSculptor.AddPyramid(st, brow + new Vector3(0f, 0.120f, 0f) * s, 4, 0.015f * s, 0.064f * s, p.Gold);
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddPyramid(st, brow + new Vector3(side * 0.038f, 0.108f, 0f) * s, 4, 0.012f * s, 0.048f * s,
+        p.Gold, new Vector3(0f, 0f, -side * 10f));
+    }
+  }
+
+  private static void AddCymantiMask(SurfaceTool st, Vector3 top, float s, UnitPalette p) {
+    Vector3 P(float x, float y, float z) => top + (new Vector3(x, y, z) * s);
+
+    // Dark glossy chitin carapace cap & angled brow visor
+    MeshSculptor.AddLoftedProfileColored(st, new ProfileRing[] {
+      new(P(0f, -0.022f, -0.004f), 0.118f * s, 0.120f * s),
+      new(P(0f, 0.034f, -0.008f), 0.108f * s, 0.112f * s),
+      new(P(0f, 0.076f, -0.022f), 0.060f * s, 0.068f * s),
+    }, new Color[] { p.Chitin, p.Chitin.Lightened(0.06f), p.TeamDark }, 8, closedCaps: true);
+
+    MeshSculptor.AddBeveledBox(st, P(0f, -0.042f, 0.086f), new Vector3(0.214f, 0.066f, 0.056f) * s, 0.012f * s,
+      p.Chitin, new Vector3(10f, 0f, 0f));
+    MeshSculptor.AddBox(st, P(0f, 0.002f, 0.106f), new Vector3(0.042f, 0.022f, 0.018f) * s, p.Team);
+
+    // Twin glowing lime-green compound eye lenses
+    var antR = ScaleRadii(_cymantiAntennaRadii, s);
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddFacetedEllipsoid(st, P(side * 0.058f, -0.050f, 0.108f),
+        new Vector3(0.032f, 0.026f, 0.018f) * s, 6, 3, p.VenomLime, applyAo: false);
+
+      // Twin segmented sweeping insect antennae
+      Vector3[] antPts = [
+        P(side * 0.046f, 0.034f, 0.086f),
+        P(side * 0.072f, 0.098f, 0.105f),
+        P(side * 0.112f, 0.152f, 0.072f),
+        P(side * 0.148f, 0.168f, 0.012f),
+        P(side * 0.166f, 0.145f, -0.048f),
+      ];
+      AddCurvedTube(st, antPts, antR, 5, p.Chitin);
+      MeshSculptor.AddFacetedEllipsoid(st, P(side * 0.112f, 0.152f, 0.072f),
+        new Vector3(0.014f, 0.014f, 0.014f) * s, 5, 3, p.VenomLime, applyAo: false);
+      MeshSculptor.AddFacetedEllipsoid(st, P(side * 0.166f, 0.145f, -0.048f),
+        new Vector3(0.012f, 0.012f, 0.012f) * s, 5, 3, p.VenomLime, applyAo: false);
+    }
+  }
+
+  // =========================================================================
+  // Special Tribe Units (Polaris, Aquarion, Cymanti)
+  // =========================================================================
+
+  private static void BuildMooni(SurfaceTool st, UnitPalette p) {
+    // Subtle icy mist base shard puff grounded at Y = 0
+    MeshSculptor.AddFrustum(st, new Vector3(0f, 0.014f, 0f), 6, 0.115f, 0.138f, 0.028f, p.IceLight, applyAo: false);
+    for (var i = 0; i < 5; i++) {
+      var a = i * (MathF.Tau / 5f);
+      var sp = new Vector3(MathF.Cos(a) * 0.118f, 0.040f, MathF.Sin(a) * 0.118f);
+      MeshSculptor.AddPyramid(st, sp, 4, 0.022f, 0.068f, i % 2 == 0 ? p.IceLight : p.IceDeep,
+        new Vector3(MathF.Sin(a) * 26f, 0f, -MathF.Cos(a) * 26f), applyAo: false);
+    }
+
+    // Hovering crystalline ice robe cone (Y = 0.08..0.38)
+    MeshSculptor.AddLoftedProfileColored(st, new ProfileRing[] {
+      new(new Vector3(0f, 0.085f, 0f), 0.145f, 0.132f),
+      new(new Vector3(0f, 0.155f, 0f), 0.118f, 0.104f),
+      new(new Vector3(0f, 0.255f, 0f), 0.092f, 0.082f),
+      new(new Vector3(0f, 0.340f, 0f), 0.108f, 0.092f),
+      new(new Vector3(0f, 0.382f, 0f), 0.076f, 0.066f),
+    }, new Color[] {
+      p.IceLight,
+      p.IceDeep,
+      p.Team,
+      p.TeamLight,
+      p.Cream,
+    }, 6, closedCaps: true);
+
+    // Team front stole & cozy fur shoulder collar
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.235f, 0.096f), new Vector3(0.046f, 0.22f, 0.016f), 0.004f,
+      p.TeamLight, new Vector3(-8f, 0f, 0f));
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.358f, 0f), new Vector3(0.210f, 0.036f, 0.180f), 0.012f,
+      p.Cream);
+
+    // Floating crystalline spirit sleeves
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddBeveledBox(st, new Vector3(side * 0.138f, 0.285f, 0.042f), new Vector3(0.062f, 0.118f, 0.062f),
+        0.012f, p.IceDeep.Lerp(p.Team, 0.45f), new Vector3(-42f, -side * 12f, side * 14f));
+    }
+
+    // Pale frost spirit head with glowing cyan eyes + Polaris frost-antler hood
+    const float headY = 0.448f;
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, headY, 0f), new Vector3(0.184f, 0.180f, 0.184f), 0.034f,
+      p.IceLight.Darkened(0.08f));
+    MeshSculptor.AddBox(st, new Vector3(0.042f, headY + 0.010f, 0.094f), new Vector3(0.030f, 0.028f, 0.012f),
+      p.GlowCyan, applyAo: false);
+    MeshSculptor.AddBox(st, new Vector3(-0.042f, headY + 0.010f, 0.094f), new Vector3(0.030f, 0.028f, 0.012f),
+      p.GlowCyan, applyAo: false);
+    AddPolarisHood(st, new Vector3(0f, headY + 0.090f, 0f), 0.96f, p);
+
+    // Floating glowing frost orb at left hand (+X)
+    var orbCenter = new Vector3(0.175f, 0.305f, 0.112f);
+    AddGlowingCrystal(st, orbCenter, 0.048f, 0.064f, p.GlowCyan);
+    MeshSculptor.AddBox(st, orbCenter, new Vector3(0.118f, 0.012f, 0.012f), p.IceLight,
+      new Vector3(0f, 24f, 28f), applyAo: false);
+
+    // Orbiting miniature frost shards at right hand (-X)
+    AddGlowingCrystal(st, new Vector3(-0.182f, 0.325f, 0.105f), 0.026f, 0.056f, p.IceLight);
+    AddGlowingCrystal(st, new Vector3(-0.215f, 0.258f, 0.042f), 0.018f, 0.038f, p.GlowCyan);
+    AddGlowingCrystal(st, new Vector3(-0.155f, 0.388f, 0.060f), 0.016f, 0.036f, p.IceLight);
+  }
+
+  private static void BuildIceArcher(SurfaceTool st, TribeType tribe, UnitPalette p) {
+    const float sc = 0.96f;
+    AddHeroBody(st, p, Vector3.Zero, sc, armored: false, includeLegs: true,
+      leftArmEuler: new Vector3(-72f, -10f, 6f), rightArmEuler: new Vector3(-62f, 24f, -8f));
+    AddHeroHead(st, p, Vector3.Zero, sc);
+    AddTribeHeadgear(st, new Vector3(0f, HEAD_TOP_Y * sc, 0f), sc, tribe, p);
+
+    // Frost-trimmed winter cloak collar & back mantle
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.318f, 0f), new Vector3(0.220f, 0.042f, 0.180f), 0.014f, p.Cream);
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.215f, -0.095f), new Vector3(0.165f, 0.215f, 0.024f), 0.008f,
+      p.IceDeep.Darkened(0.20f).Lerp(p.Team, 0.35f), new Vector3(14f, 0f, 0f));
+
+    // Icy back quiver with glowing frozen arrows
+    var qCenter = new Vector3(-0.045f, 0.285f, -0.115f);
+    var qEuler = new Vector3(-16f, 0f, -24f);
+    MeshSculptor.AddFrustum(st, qCenter, 6, 0.042f, 0.032f, 0.195f, p.IceDeep, qEuler);
+    MeshSculptor.AddFrustum(st, qCenter + new Vector3(-0.015f, 0.078f, -0.022f), 6, 0.046f, 0.046f, 0.028f,
+      p.Cream, qEuler);
+    for (var i = -1; i <= 1; i++) {
+      var aOff = new Vector3(i * 0.016f, 0.118f, i * 0.008f);
+      MeshSculptor.AddBox(st, qCenter + aOff + new Vector3(-0.02f, 0.01f, -0.025f),
+        new Vector3(0.010f, 0.072f, 0.010f), p.IceLight, qEuler, applyAo: false);
+      MeshSculptor.AddPyramid(st, qCenter + aOff + new Vector3(-0.032f, 0.052f, -0.035f),
+        4, 0.015f, 0.038f, p.GlowCyan, qEuler, applyAo: false);
+    }
+
+    // Sculpted crystalline pale-cyan curved ice bow
+    var bowPos = new Vector3(0.095f, 0.285f, 0.145f);
+    Vector3[] bowPts = [
+      bowPos + new Vector3(0.01f, -0.180f, -0.056f),
+      bowPos + new Vector3(0.01f, -0.112f, 0.014f),
+      bowPos + new Vector3(0.01f, -0.040f, 0.042f),
+      bowPos + new Vector3(0.01f, 0.0f, 0.035f),
+      bowPos + new Vector3(0.01f, 0.040f, 0.042f),
+      bowPos + new Vector3(0.01f, 0.112f, 0.014f),
+      bowPos + new Vector3(0.01f, 0.180f, -0.056f),
+    ];
+    AddCurvedTube(st, bowPts, _iceBowRadii, 6, p.IceLight);
+    MeshSculptor.AddBox(st, bowPos + new Vector3(0.01f, 0f, 0.035f), new Vector3(0.032f, 0.056f, 0.036f),
+      p.IceDeep);
+    MeshSculptor.AddBox(st, bowPos + new Vector3(0.01f, 0f, -0.052f), new Vector3(0.006f, 0.35f, 0.006f), p.Cream,
+      applyAo: false);
+
+    // Readied glowing frozen ice-crystal arrow pointing +Z
+    var arrowCenter = bowPos + new Vector3(0.028f, 0.008f, 0.048f);
+    MeshSculptor.AddFrustum(st, arrowCenter, 6, 0.009f, 0.009f, 0.23f, p.IceLight, new Vector3(90f, 0f, 0f),
+      applyAo: false);
+    MeshSculptor.AddPyramid(st, arrowCenter + new Vector3(0f, 0f, 0.145f), 4, 0.022f, 0.068f, p.GlowCyan,
+      new Vector3(90f, 0f, 0f), applyAo: false);
+    MeshSculptor.AddBox(st, arrowCenter + new Vector3(0f, 0f, -0.095f), new Vector3(0.034f, 0.006f, 0.044f), p.Cream,
+      applyAo: false);
+    MeshSculptor.AddBox(st, arrowCenter + new Vector3(0f, 0f, -0.095f), new Vector3(0.006f, 0.034f, 0.044f), p.Cream,
+      applyAo: false);
+  }
+
+  private static void BuildBattleSled(SurfaceTool st, TribeType tribe, UnitPalette p) {
+    // Twin curved iron-shod wooden ice-sled runners grounded flush at Y = 0
+    foreach (var side in _sidePair) {
+      var x = side * 0.125f;
+      Vector3[] runnerPts = [
+        new(x, 0.016f, -0.215f),
+        new(x, 0.016f, -0.040f),
+        new(x, 0.016f, 0.125f),
+        new(x, 0.060f, 0.205f),
+        new(x, 0.140f, 0.232f),
+      ];
+      AddCurvedTube(st, runnerPts, _sledRunnerRadii, 6, p.Wood);
+      MeshSculptor.AddBox(st, new Vector3(x, 0.006f, -0.035f), new Vector3(0.024f, 0.012f, 0.34f), p.Iron);
+      // Runner deck struts
+      MeshSculptor.AddBox(st, new Vector3(x, 0.064f, -0.105f), new Vector3(0.026f, 0.088f, 0.028f), p.WoodDark);
+      MeshSculptor.AddBox(st, new Vector3(x, 0.064f, 0.090f), new Vector3(0.026f, 0.088f, 0.028f), p.WoodDark);
+    }
+
+    // Beveled team-trimmed timber sled deck & curved wind-shield prow
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.118f, -0.010f), new Vector3(0.28f, 0.034f, 0.33f), 0.008f,
+      p.WoodLight);
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddBeveledBox(st, new Vector3(side * 0.132f, 0.165f, -0.015f), new Vector3(0.028f, 0.068f, 0.30f),
+        0.006f, p.Team);
+    }
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.195f, 0.148f), new Vector3(0.27f, 0.145f, 0.034f), 0.010f,
+      p.Team, new Vector3(-28f, 0f, 0f));
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.258f, 0.118f), new Vector3(0.276f, 0.028f, 0.038f), 0.008f,
+      p.IceLight, new Vector3(-28f, 0f, 0f));
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.175f, -0.168f), new Vector3(0.27f, 0.088f, 0.028f), 0.008f,
+      p.WoodDark);
+
+    // Rear-left team pennant flag
+    MeshSculptor.AddBox(st, new Vector3(0.118f, 0.345f, -0.155f), new Vector3(0.016f, 0.38f, 0.016f), p.WoodDark);
+    AddPennant(st, new Vector3(0.118f, 0.495f, -0.155f), 0.112f, 0.064f, p.Team, new Vector3(0f, 90f, 0f));
+
+    // Seated chibi hero driver in tribe headgear
+    var seatPos = new Vector3(0f, 0.140f, -0.025f);
+    const float ds = 0.78f;
+    AddHeroBody(st, p, seatPos, ds, armored: false, includeLegs: false,
+      leftArmEuler: new Vector3(-48f, -14f, 8f), rightArmEuler: new Vector3(-56f, 10f, -10f));
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddBeveledBox(st, new Vector3(side * 0.056f, 0.155f, 0.048f), new Vector3(0.056f, 0.048f, 0.095f),
+        0.010f, p.LeatherDark);
+    }
+    AddHeroHead(st, p, seatPos, ds);
+    AddTribeHeadgear(st, S(seatPos, ds, 0f, HEAD_TOP_Y, 0f), ds, tribe, p);
+
+    // Ice lance held forward-up in right hand (-X)
+    var lanceCenter = new Vector3(-0.132f, 0.385f, 0.072f);
+    var lanceEuler = new Vector3(52f, 0f, -4f);
+    var rot = Basis.FromEuler(lanceEuler * (MathF.PI / 180f));
+    MeshSculptor.AddFrustum(st, lanceCenter, 6, 0.013f, 0.014f, 0.42f, p.WoodDark, lanceEuler);
+    var tipBase = lanceCenter + (rot * new Vector3(0f, 0.21f, 0f));
+    MeshSculptor.AddFrustum(st, tipBase, 6, 0.022f, 0.018f, 0.026f, p.IceDeep, lanceEuler);
+    MeshSculptor.AddPyramid(st, tipBase + (rot * new Vector3(0f, 0.068f, 0f)), 4, 0.028f, 0.125f, p.IceLight,
+      lanceEuler, applyAo: false);
+  }
+
+  private static void BuildIceFortress(SurfaceTool st, UnitPalette p) {
+    // Heavy twin wide armored ice-sled runners grounded at Y = 0
+    foreach (var side in _sidePair) {
+      var x = side * 0.165f;
+      MeshSculptor.AddBeveledBox(st, new Vector3(x, 0.042f, 0f), new Vector3(0.088f, 0.084f, 0.44f), 0.014f,
+        p.IceDeep.Darkened(0.18f));
+      MeshSculptor.AddBox(st, new Vector3(x, 0.010f, 0f), new Vector3(0.078f, 0.020f, 0.42f), p.Steel);
+      MeshSculptor.AddBeveledBox(st, new Vector3(x, 0.082f, 0.215f), new Vector3(0.086f, 0.074f, 0.095f), 0.012f,
+        p.IceLight, new Vector3(-34f, 0f, 0f));
+    }
+
+    // Chassis cross-plates
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.105f, 0f), new Vector3(0.38f, 0.056f, 0.36f), 0.012f, p.Iron);
+
+    // Beveled hexagonal glacier-blue & team-banded armored hull
+    MeshSculptor.AddLoftedProfileColored(st, new ProfileRing[] {
+      new(new Vector3(0f, 0.120f, 0f), 0.228f, 0.218f),
+      new(new Vector3(0f, 0.225f, 0f), 0.218f, 0.208f),
+      new(new Vector3(0f, 0.335f, 0f), 0.188f, 0.178f),
+    }, new Color[] { p.IceDeep.Darkened(0.20f), p.Team, p.IceLight }, 6, closedCaps: true);
+
+    // 6 vertical glacier corner armor ribs
+    for (var i = 0; i < 6; i++) {
+      var a = i * (MathF.Tau / 6f);
+      var rp = new Vector3(MathF.Cos(a) * 0.205f, 0.225f, MathF.Sin(a) * 0.195f);
+      MeshSculptor.AddBeveledBox(st, rp, new Vector3(0.042f, 0.21f, 0.042f), 0.008f, p.SteelLight,
+        new Vector3(0f, -Mathf.RadToDeg(a), 0f));
+    }
+
+    // Rotating upper hexagonal fortress battlement cupola
+    MeshSculptor.AddLoftedProfileColored(st, new ProfileRing[] {
+      new(new Vector3(0f, 0.330f, -0.01f), 0.158f, 0.158f),
+      new(new Vector3(0f, 0.495f, -0.01f), 0.148f, 0.148f),
+    }, new Color[] { p.IceDeep, p.IceLight }, 6, closedCaps: true);
+
+    // Battlement rim blocks around cupola top
+    for (var i = 0; i < 6; i++) {
+      var a = (i * (MathF.Tau / 6f)) + (MathF.PI / 6f);
+      var mp = new Vector3(MathF.Cos(a) * 0.132f, 0.525f, -0.01f + (MathF.Sin(a) * 0.132f));
+      MeshSculptor.AddBeveledBox(st, mp, new Vector3(0.056f, 0.056f, 0.044f), 0.008f, i % 2 == 0 ? p.Team : p.IceLight,
+        new Vector3(0f, -Mathf.RadToDeg(a) + 90f, 0f));
+    }
+
+    // Glowing cyan crystal core dome atop cupola
+    AddGlowingCrystal(st, new Vector3(0f, 0.655f, -0.01f), 0.072f, 0.150f, p.GlowCyan);
+    MeshSculptor.AddFrustum(st, new Vector3(0f, 0.545f, -0.01f), 6, 0.095f, 0.112f, 0.045f, p.Team);
+
+    // Front glowing slit & heavy frost cannon barrel pointing +Z
+    MeshSculptor.AddBox(st, new Vector3(0f, 0.255f, 0.205f), new Vector3(0.112f, 0.024f, 0.016f), p.GlowCyan,
+      applyAo: false);
+    MeshSculptor.AddFrustum(st, new Vector3(0f, 0.422f, 0.175f), 6, 0.036f, 0.048f, 0.21f, p.Iron,
+      new Vector3(90f, 0f, 0f));
+    MeshSculptor.AddFrustum(st, new Vector3(0f, 0.422f, 0.268f), 6, 0.044f, 0.044f, 0.034f, p.IceLight,
+      new Vector3(90f, 0f, 0f));
+    MeshSculptor.AddFrustum(st, new Vector3(0f, 0.422f, 0.285f), 6, 0.024f, 0.024f, 0.012f, p.GlowCyan,
+      new Vector3(90f, 0f, 0f), applyAo: false);
+  }
+
+  private static void BuildGaami(SurfaceTool st, UnitPalette p) {
+    // Grounded jagged glacier feet & legs
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddBeveledBox(st, new Vector3(side * 0.088f, 0.048f, 0.016f),
+        new Vector3(0.098f, 0.096f, 0.145f), 0.016f, p.IceDeep.Darkened(0.18f));
+      MeshSculptor.AddLoftedProfileColored(st, new ProfileRing[] {
+        new(new Vector3(side * 0.086f, 0.088f, 0f), 0.048f, 0.052f),
+        new(new Vector3(side * 0.082f, 0.245f, 0f), 0.062f, 0.066f),
+      }, new Color[] { p.IceDeep, p.IceLight }, 6, closedCaps: true);
+    }
+
+    // Towering inverted-taper jagged ice-crystal torso
+    MeshSculptor.AddLoftedProfileColored(st, new ProfileRing[] {
+      new(new Vector3(0f, 0.185f, 0f), 0.148f, 0.118f),
+      new(new Vector3(0f, 0.285f, 0f), 0.132f, 0.106f),
+      new(new Vector3(0f, 0.455f, 0f), 0.172f, 0.128f),
+      new(new Vector3(0f, 0.535f, 0f), 0.124f, 0.098f),
+    }, new Color[] {
+      p.TeamDark,
+      p.IceDeep,
+      p.IceLight,
+      p.TeamLight,
+    }, 6, closedCaps: true);
+
+    // Protruding back glacier crystals
+    MeshSculptor.AddPyramid(st, new Vector3(0f, 0.50f, -0.145f), 4, 0.052f, 0.21f, p.IceLight,
+      new Vector3(-34f, 0f, 0f));
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddPyramid(st, new Vector3(side * 0.088f, 0.44f, -0.135f), 4, 0.040f, 0.16f, p.IceDeep,
+        new Vector3(-38f, 0f, -side * 22f));
+    }
+
+    // Glowing cyan core chest rune
+    AddGlowingCrystal(st, new Vector3(0f, 0.375f, 0.132f), 0.048f, 0.072f, p.GlowCyan);
+    MeshSculptor.AddBox(st, new Vector3(0f, 0.375f, 0.128f), new Vector3(0.115f, 0.018f, 0.016f), p.GlowCyan,
+      applyAo: false);
+
+    // Angular frosted shoulder guards & heavy crystalline arms
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddBeveledBox(st, new Vector3(side * 0.188f, 0.478f, 0f),
+        new Vector3(0.118f, 0.098f, 0.142f), 0.016f, p.IceLight, new Vector3(0f, 0f, -side * 16f));
+      MeshSculptor.AddPyramid(st, new Vector3(side * 0.218f, 0.572f, -0.010f), 4, 0.042f, 0.142f, p.GlowCyan,
+        new Vector3(-10f, 0f, -side * 24f), applyAo: false);
+
+      var armTilt = side > 0f ? -16f : -40f;
+      MeshSculptor.AddBeveledBox(st, new Vector3(side * 0.212f, 0.355f, 0.025f),
+        new Vector3(0.088f, 0.185f, 0.092f), 0.014f, p.IceDeep, new Vector3(armTilt, 0f, side * 10f));
+      MeshSculptor.AddBeveledBox(st, new Vector3(side * 0.222f, 0.295f, 0.056f),
+        new Vector3(0.094f, 0.052f, 0.096f), 0.010f, p.Team, new Vector3(armTilt, 0f, side * 10f));
+    }
+
+    // Eerie pale frost mask head with glowing cyan slit eyes
+    var headCenter = new Vector3(0f, 0.655f, 0.008f);
+    MeshSculptor.AddBeveledBox(st, headCenter, new Vector3(0.195f, 0.215f, 0.180f), 0.030f, p.Cream);
+    MeshSculptor.AddBeveledBox(st, headCenter + new Vector3(0f, 0.035f, 0.082f),
+      new Vector3(0.175f, 0.032f, 0.034f), 0.008f, p.IceDeep);
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddBox(st, headCenter + new Vector3(side * 0.048f, 0.006f, 0.094f),
+        new Vector3(0.042f, 0.016f, 0.012f), p.GlowCyan, applyAo: false);
+    }
+
+    // Tall multi-spire glacier crown
+    var crownBase = headCenter + new Vector3(0f, 0.112f, -0.008f);
+    MeshSculptor.AddFrustum(st, crownBase, 6, 0.118f, 0.112f, 0.056f, p.IceDeep);
+    MeshSculptor.AddPyramid(st, crownBase + new Vector3(0f, 0.132f, -0.008f), 4, 0.046f, 0.225f, p.IceLight);
+    for (var i = 0; i < 4; i++) {
+      var a = (i * (MathF.PI * 0.5f)) + (MathF.PI * 0.25f);
+      var sp = crownBase + new Vector3(MathF.Cos(a) * 0.095f, 0.088f, MathF.Sin(a) * 0.095f);
+      MeshSculptor.AddPyramid(st, sp, 4, 0.032f, 0.155f, i % 2 == 0 ? p.GlowCyan : p.IceLight,
+        new Vector3(MathF.Sin(a) * 18f, 0f, -MathF.Cos(a) * 18f), applyAo: i % 2 != 0);
+    }
+
+    // Massive crystalline frost staff in right hand (-X)
+    const float sx = -0.232f;
+    MeshSculptor.AddFrustum(st, new Vector3(sx, 0.365f, 0.105f), 6, 0.022f, 0.018f, 0.72f, p.IceDeep.Darkened(0.22f));
+    MeshSculptor.AddFrustum(st, new Vector3(sx, 0.715f, 0.105f), 6, 0.046f, 0.024f, 0.068f, p.Team);
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddPyramid(st, new Vector3(sx + (side * 0.048f), 0.785f, 0.105f), 4, 0.018f, 0.105f, p.IceLight,
+        new Vector3(0f, 0f, -side * 22f));
+    }
+    AddGlowingCrystal(st, new Vector3(sx, 0.845f, 0.105f), 0.050f, 0.088f, p.GlowCyan);
+  }
+
+  private static void BuildAmphibian(SurfaceTool st, TribeType tribe, UnitPalette p) {
+    var turtleSkin = p.Turquoise.Darkened(0.24f);
+
+    // Flat belly shell + domed hexagonal coral-rimmed carapace
+    MeshSculptor.AddLoftedProfileColored(st, new ProfileRing[] {
+      new(new Vector3(0f, 0.065f, 0f), 0.155f, 0.185f),
+      new(new Vector3(0f, 0.105f, 0f), 0.178f, 0.208f),
+      new(new Vector3(0f, 0.195f, 0f), 0.168f, 0.192f),
+      new(new Vector3(0f, 0.272f, 0f), 0.105f, 0.125f),
+    }, new Color[] { p.Shell, p.Coral, p.Team, p.TeamLight }, 6, closedCaps: true);
+
+    // Raised dorsal shell plates
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.278f, 0f), new Vector3(0.145f, 0.032f, 0.185f), 0.008f, p.Gold);
+
+    // 4 broad paddle flippers grounded cleanly at Y = 0
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddBeveledBox(st, new Vector3(side * 0.175f, 0.042f, 0.105f),
+        new Vector3(0.118f, 0.046f, 0.072f), 0.012f, turtleSkin, new Vector3(0f, -side * 28f, -side * 22f));
+      MeshSculptor.AddBeveledBox(st, new Vector3(side * 0.165f, 0.040f, -0.108f),
+        new Vector3(0.108f, 0.042f, 0.068f), 0.012f, turtleSkin, new Vector3(0f, side * 32f, -side * 20f));
+    }
+
+    // Short tail stub
+    MeshSculptor.AddPyramid(st, new Vector3(0f, 0.098f, -0.215f), 4, 0.028f, 0.072f, turtleSkin,
+      new Vector3(-78f, 0f, 0f));
+
+    // Curved neck & proud reptilian sea-turtle head facing +Z
+    AddEllipticalTube(st, new Vector3[] {
+      new(0f, 0.175f, 0.145f),
+      new(0f, 0.235f, 0.205f),
+      new(0f, 0.255f, 0.245f),
+    }, new Vector2[] {
+      new(0.056f, 0.058f),
+      new(0.048f, 0.050f),
+      new(0.054f, 0.046f),
+    }, 6, turtleSkin);
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.282f, 0.232f), new Vector3(0.068f, 0.024f, 0.068f), 0.006f,
+      p.Coral);
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddBox(st, new Vector3(side * 0.048f, 0.268f, 0.238f), new Vector3(0.014f, 0.018f, 0.018f),
+        p.EyeDark, applyAo: false);
+    }
+
+    // Mounted chibi hero rider in tribe headgear holding a forward sea-spear
+    var seatPos = new Vector3(0f, 0.255f, -0.022f);
+    const float rScale = 0.72f;
+    AddHeroBody(st, p, seatPos, rScale, armored: false, includeLegs: false,
+      leftArmEuler: new Vector3(-40f, -16f, 8f), rightArmEuler: new Vector3(-56f, 12f, -10f));
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddBeveledBox(st, new Vector3(side * 0.102f, 0.245f, 0.015f), new Vector3(0.052f, 0.125f, 0.068f),
+        0.010f, p.LeatherDark, new Vector3(-24f, 0f, -side * 12f));
+    }
+    AddHeroHead(st, p, seatPos, rScale);
+    AddTribeHeadgear(st, S(seatPos, rScale, 0f, HEAD_TOP_Y, 0f), rScale, tribe, p);
+
+    AddSpear(st, new Vector3(-0.122f, 0.435f, 0.088f), 0.56f, new Vector3(54f, 0f, -6f), p, addRibbon: true);
+  }
+
+  private static void BuildTridention(SurfaceTool st, TribeType tribe, UnitPalette p) {
+    var steedColor = p.Turquoise.Lerp(p.Team, 0.18f);
+    var finColor = p.Coral;
+
+    // 4 grounded armored finned legs for crisp land & sea stance
+    (float X, float Z, float Tilt)[] legs = [
+      (0.072f, 0.118f, -12f),
+      (-0.072f, 0.118f, 8f),
+      (0.072f, -0.112f, 10f),
+      (-0.072f, -0.112f, -10f),
+    ];
+    foreach (var leg in legs) {
+      MeshSculptor.AddBeveledBox(st, new Vector3(leg.X, 0.022f, leg.Z), new Vector3(0.052f, 0.044f, 0.062f), 0.008f,
+        p.Shell);
+      MeshSculptor.AddBeveledBox(st, new Vector3(leg.X, 0.112f, leg.Z), new Vector3(0.042f, 0.168f, 0.046f), 0.008f,
+        steedColor, new Vector3(leg.Tilt, 0f, 0f));
+    }
+
+    // Sleek sculpted sea-horse torso oriented along Z
+    AddEllipticalTube(st, new Vector3[] {
+      new(0f, 0.252f, -0.175f),
+      new(0f, 0.268f, -0.095f),
+      new(0f, 0.268f, 0.010f),
+      new(0f, 0.280f, 0.120f),
+      new(0f, 0.280f, 0.175f),
+    }, new Vector2[] {
+      new(0.058f, 0.062f),
+      new(0.096f, 0.094f),
+      new(0.094f, 0.090f),
+      new(0.102f, 0.096f),
+      new(0.056f, 0.058f),
+    }, 8, steedColor);
+
+    // Sweeping tail fluke at -Z
+    AddCurvedTube(st, new Vector3[] {
+      new(0f, 0.252f, -0.168f),
+      new(0f, 0.195f, -0.228f),
+      new(0f, 0.145f, -0.252f),
+    }, _tridentionManeRadii[..3], 6, finColor);
+    AddFeather(st, new Vector3(0f, 0.118f, -0.268f), 0.092f, 0.095f, finColor, new Vector3(48f, 0f, 0f));
+
+    // Arched armored neck, flowing dorsal fin, and horned sea-steed head
+    AddEllipticalTube(st, new Vector3[] {
+      new(0f, 0.298f, 0.124f),
+      new(0f, 0.395f, 0.168f),
+      new(0f, 0.458f, 0.190f),
+    }, new Vector2[] {
+      new(0.062f, 0.068f),
+      new(0.052f, 0.058f),
+      new(0.044f, 0.048f),
+    }, 7, steedColor);
+    AddCurvedTube(st, new Vector3[] {
+      new(0f, 0.340f, 0.098f),
+      new(0f, 0.422f, 0.118f),
+      new(0f, 0.488f, 0.138f),
+      new(0f, 0.518f, 0.162f),
+    }, _tridentionManeRadii, 6, finColor);
+
+    AddEllipticalTube(st, new Vector3[] {
+      new(0f, 0.456f, 0.175f),
+      new(0f, 0.436f, 0.238f),
+      new(0f, 0.415f, 0.285f),
+    }, new Vector2[] {
+      new(0.048f, 0.052f),
+      new(0.038f, 0.040f),
+      new(0.024f, 0.024f),
+    }, 6, steedColor);
+    MeshSculptor.AddPyramid(st, new Vector3(0f, 0.502f, 0.228f), 4, 0.018f, 0.088f, p.Gold, new Vector3(26f, 0f, 0f));
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddBox(st, new Vector3(side * 0.046f, 0.452f, 0.215f), new Vector3(0.012f, 0.018f, 0.018f),
+        p.EyeDark, applyAo: false);
+    }
+
+    // Team saddlecloth with gold trim
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.292f, -0.020f), new Vector3(0.220f, 0.105f, 0.188f), 0.012f,
+      p.Team);
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.238f, -0.020f), new Vector3(0.226f, 0.018f, 0.194f), 0.004f,
+      p.Gold);
+
+    // Mounted armored rider wielding gleaming golden 3-prong trident
+    var seatPos = new Vector3(0f, 0.305f, -0.022f);
+    const float rScale = 0.74f;
+    AddHeroBody(st, p, seatPos, rScale, armored: true, includeLegs: false,
+      leftArmEuler: new Vector3(-38f, -16f, 10f), rightArmEuler: new Vector3(-66f, 10f, -8f));
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddBeveledBox(st, new Vector3(side * 0.112f, 0.285f, 0.015f), new Vector3(0.054f, 0.132f, 0.070f),
+        0.010f, p.Steel, new Vector3(-22f, 0f, -side * 10f));
+    }
+    AddHeroHead(st, p, seatPos, rScale);
+    AddTribeHeadgear(st, S(seatPos, rScale, 0f, HEAD_TOP_Y, 0f), rScale, tribe, p);
+
+    AddRoundShield(st, new Vector3(0.132f, 0.488f, 0.068f), 0.072f, p.Coral, p.Shell, p.Gold, new Vector3(0f, 36f, 0f));
+
+    // Gleaming long golden 3-prong trident
+    var tBase = new Vector3(-0.128f, 0.485f, 0.068f);
+    var tEuler = new Vector3(58f, 0f, -4f);
+    var rot = Basis.FromEuler(tEuler * (MathF.PI / 180f));
+    MeshSculptor.AddFrustum(st, tBase, 6, 0.014f, 0.014f, 0.56f, p.Bronze, tEuler);
+    var head = tBase + (rot * new Vector3(0f, 0.28f, 0f));
+    MeshSculptor.AddBeveledBox(st, head, new Vector3(0.125f, 0.026f, 0.026f), 0.005f, p.Gold, tEuler);
+    MeshSculptor.AddPyramid(st, head + (rot * new Vector3(0f, 0.078f, 0f)), 4, 0.022f, 0.140f, p.Gold, tEuler);
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddPyramid(st, head + (rot * new Vector3(side * 0.048f, 0.064f, 0f)), 4, 0.018f, 0.112f,
+        p.Gold, tEuler);
+    }
+  }
+
+  private static void BuildCrab(SurfaceTool st, UnitPalette p) {
+    // 6 articulated angled crustacean legs (3 per side) grounded at Y = 0
+    foreach (var side in _sidePair) {
+      for (var i = 0; i < 3; i++) {
+        AddCrabLeg(st, new Vector3(side * 0.148f, 0.225f, _crabLegZ[i]), side, _crabLegYaw[i], p);
+      }
+    }
+
+    // Massive beveled domed team-and-coral carapace
+    MeshSculptor.AddLoftedProfileColored(st, new ProfileRing[] {
+      new(new Vector3(0f, 0.135f, -0.010f), 0.175f, 0.140f),
+      new(new Vector3(0f, 0.235f, -0.010f), 0.228f, 0.172f),
+      new(new Vector3(0f, 0.355f, -0.012f), 0.195f, 0.148f),
+      new(new Vector3(0f, 0.435f, -0.014f), 0.115f, 0.095f),
+    }, new Color[] {
+      p.Shell,
+      p.Coral,
+      p.Team,
+      p.Coral.Lightened(0.08f),
+    }, 8, closedCaps: true);
+
+    // Armored carapace ridge plates & barnacle accents
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.425f, -0.012f), new Vector3(0.24f, 0.048f, 0.16f), 0.012f,
+      p.Coral);
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.335f, 0.142f), new Vector3(0.20f, 0.044f, 0.036f), 0.008f, p.Gold);
+    MeshSculptor.AddBox(st, new Vector3(0f, 0.335f, 0.162f), new Vector3(0.048f, 0.048f, 0.018f), p.Turquoise,
+      applyAo: false);
+    MeshSculptor.AddFrustum(st, new Vector3(0.115f, 0.398f, -0.068f), 6, 0.020f, 0.032f, 0.032f, p.Shell);
+    MeshSculptor.AddFrustum(st, new Vector3(-0.128f, 0.382f, -0.045f), 6, 0.016f, 0.026f, 0.028f, p.Shell);
+
+    // Dorsal coral-crest battle crown raising silhouette cleanly toward 0.86f
+    AddFeather(st, new Vector3(0f, 0.605f, -0.035f), 0.098f, 0.28f, p.Team, new Vector3(-16f, 0f, 0f));
+    foreach (var side in _sidePair) {
+      AddFeather(st, new Vector3(side * 0.090f, 0.555f, -0.045f), 0.070f, 0.22f, p.Coral,
+        new Vector3(-18f, 0f, -side * 34f));
+    }
+
+    // Twin eye stalks with dark glossy eyes
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddFrustum(st, new Vector3(side * 0.072f, 0.465f, 0.118f), 6, 0.018f, 0.022f, 0.115f, p.Coral,
+        new Vector3(16f, 0f, -side * 12f));
+      MeshSculptor.AddFacetedEllipsoid(st, new Vector3(side * 0.084f, 0.528f, 0.138f),
+        new Vector3(0.026f, 0.026f, 0.026f), 6, 3, p.EyeDark, applyAo: false);
+    }
+
+    // Huge asymmetric crushing pincer claws raised forward
+    AddCrabClaw(st, side: -1f, clawScale: 1.18f, p);
+    AddCrabClaw(st, side: 1f, clawScale: 0.92f, p);
+  }
+
+  private static void BuildShaman(SurfaceTool st, TribeType tribe, UnitPalette p) {
+    // Flared dark chitin-trimmed mystic robe
+    MeshSculptor.AddLoftedProfileColored(st, new ProfileRing[] {
+      new(new Vector3(0f, 0.00f, 0f), 0.158f, 0.140f),
+      new(new Vector3(0f, 0.042f, 0f), 0.150f, 0.132f),
+      new(new Vector3(0f, 0.170f, 0f), 0.106f, 0.088f),
+      new(new Vector3(0f, 0.290f, 0f), 0.114f, 0.094f),
+      new(new Vector3(0f, 0.342f, 0f), 0.084f, 0.070f),
+    }, new Color[] { p.Chitin, p.TeamDark, p.Team, p.Chitin, p.TeamLight }, 8, closedCaps: true);
+
+    // Front glowing lime rune sash
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.185f, 0.102f), new Vector3(0.042f, 0.26f, 0.016f), 0.004f,
+      p.VenomLime, new Vector3(-8f, 0f, 0f), applyAo: false);
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.326f, 0f), new Vector3(0.205f, 0.032f, 0.172f), 0.008f, p.Chitin);
+
+    // Glowing lime-emerald shoulder spores
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddFacetedEllipsoid(st, new Vector3(side * 0.118f, 0.352f, 0.005f),
+        new Vector3(0.042f, 0.036f, 0.042f), 6, 3, p.VenomLime, applyAo: false);
+      MeshSculptor.AddFacetedEllipsoid(st, new Vector3(side * 0.148f, 0.335f, -0.028f),
+        new Vector3(0.028f, 0.026f, 0.028f), 5, 3, p.Emerald, applyAo: false);
+    }
+
+    // Sleeved arms
+    MeshSculptor.AddBeveledBox(st, new Vector3(0.136f, 0.242f, 0.032f), new Vector3(0.068f, 0.135f, 0.068f), 0.012f,
+      p.Chitin, new Vector3(-34f, -14f, 14f));
+    MeshSculptor.AddBeveledBox(st, new Vector3(-0.136f, 0.258f, 0.042f), new Vector3(0.068f, 0.135f, 0.068f), 0.012f,
+      p.Chitin, new Vector3(-48f, 10f, -12f));
+    MeshSculptor.AddBeveledBox(st, new Vector3(0.125f, 0.228f, 0.092f), new Vector3(0.046f, 0.046f, 0.046f), 0.010f,
+      p.Skin);
+    MeshSculptor.AddBeveledBox(st, new Vector3(-0.148f, 0.268f, 0.096f), new Vector3(0.046f, 0.046f, 0.046f), 0.010f,
+      p.Skin);
+
+    // Head and Cymanti antennae / tribe headgear
+    AddHeroHead(st, p, Vector3.Zero, 1.0f);
+    AddTribeHeadgear(st, new Vector3(0f, HEAD_TOP_Y, 0f), 1.0f, tribe, p);
+
+    // Subtle floating lime fungal spore halo behind head
+    var haloCenter = new Vector3(0f, 0.495f, -0.065f);
+    for (var i = 0; i < 8; i++) {
+      var a = i * (MathF.Tau / 8f);
+      var pos = haloCenter + new Vector3(MathF.Cos(a) * 0.165f, MathF.Sin(a) * 0.165f, 0f);
+      MeshSculptor.AddFacetedEllipsoid(st, pos, new Vector3(0.020f, 0.020f, 0.016f), 5, 3,
+        i % 2 == 0 ? p.VenomLime : p.Emerald, applyAo: false);
+    }
+
+    // Crooked fungal staff topped with levitating glowing toxic-lime spore orb
+    Vector3[] staffPts = [
+      new(-0.158f, 0.00f, 0.075f),
+      new(-0.164f, 0.22f, 0.088f),
+      new(-0.148f, 0.42f, 0.102f),
+      new(-0.168f, 0.57f, 0.115f),
+    ];
+    AddCurvedTube(st, staffPts, _shamanStaffRadii, 6, p.Chitin);
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddPyramid(st, new Vector3(-0.168f + (side * 0.042f), 0.615f, 0.115f), 4, 0.016f, 0.078f,
+        p.Chitin, new Vector3(0f, 0f, -side * 28f));
+    }
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(-0.168f, 0.678f, 0.115f),
+      new Vector3(0.056f, 0.056f, 0.056f), 7, 4, p.VenomLime, applyAo: false);
+  }
+
+  private static void BuildHexapod(SurfaceTool st, UnitPalette p) {
+    // 6 thin angled chitin legs grounded at Y = 0
+    foreach (var side in _sidePair) {
+      for (var i = 0; i < 3; i++) {
+        AddBugLeg(st, new Vector3(side * 0.068f, 0.175f, _bugLegZ[i]), side, _bugLegYaw[i], legReach: 0.145f,
+          thickness: 0.022f, p);
+      }
+    }
+
+    // Tapered segmented abdomen with bold team carapace stripes
+    AddEllipticalTube(st, new Vector3[] {
+      new(0f, 0.245f, -0.235f),
+      new(0f, 0.228f, -0.155f),
+      new(0f, 0.200f, -0.065f),
+      new(0f, 0.215f, 0.015f),
+    }, new Vector2[] {
+      new(0.032f, 0.030f),
+      new(0.082f, 0.068f),
+      new(0.072f, 0.062f),
+      new(0.056f, 0.052f),
+    }, 6, p.Chitin);
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.258f, -0.115f), new Vector3(0.145f, 0.044f, 0.058f), 0.010f,
+      p.Team, new Vector3(-16f, 0f, 0f));
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.278f, -0.178f), new Vector3(0.112f, 0.038f, 0.048f), 0.008f,
+      p.TeamLight, new Vector3(-22f, 0f, 0f));
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(0f, 0.265f, -0.238f), new Vector3(0.022f, 0.022f, 0.022f),
+      5, 3, p.VenomLime, applyAo: false);
+
+    // Sculpted raised mantis thorax
+    AddEllipticalTube(st, new Vector3[] {
+      new(0f, 0.222f, 0.008f),
+      new(0f, 0.295f, 0.072f),
+      new(0f, 0.365f, 0.125f),
+    }, new Vector2[] {
+      new(0.056f, 0.054f),
+      new(0.064f, 0.060f),
+      new(0.048f, 0.046f),
+    }, 6, p.Team);
+
+    // Triangular insect head with glowing lime compound eyes & sweeping antennae
+    var headCenter = new Vector3(0f, 0.415f, 0.162f);
+    MeshSculptor.AddBeveledBox(st, headCenter, new Vector3(0.132f, 0.098f, 0.095f), 0.020f, p.Chitin,
+      new Vector3(18f, 0f, 0f));
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddFacetedEllipsoid(st, headCenter + new Vector3(side * 0.058f, 0.012f, 0.034f),
+        new Vector3(0.028f, 0.028f, 0.024f), 6, 3, p.VenomLime, applyAo: false);
+
+      Vector3[] antPts = [
+        headCenter + new Vector3(side * 0.032f, 0.045f, 0.028f),
+        headCenter + new Vector3(side * 0.065f, 0.115f, 0.042f),
+        headCenter + new Vector3(side * 0.105f, 0.162f, -0.005f),
+        headCenter + new Vector3(side * 0.128f, 0.145f, -0.075f),
+      ];
+      AddCurvedTube(st, antPts, _hexapodAntennaRadii, 5, p.Chitin);
+
+      // Curved scythe-like mantis fore-claws
+      MeshSculptor.AddBeveledBox(st, new Vector3(side * 0.088f, 0.312f, 0.155f),
+        new Vector3(0.036f, 0.036f, 0.145f), 0.008f, p.Chitin, new Vector3(-28f, side * 14f, 0f));
+      MeshSculptor.AddPyramid(st, new Vector3(side * 0.108f, 0.258f, 0.228f), 4, 0.028f, 0.145f, p.VenomLime,
+        new Vector3(132f, side * 10f, 0f), applyAo: false);
+    }
+  }
+
+  private static void BuildRaychi(SurfaceTool st, UnitPalette p) {
+    // Low central keel resting cleanly at Y = 0
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.032f, 0.015f), new Vector3(0.118f, 0.064f, 0.24f), 0.016f,
+      p.Chitin);
+
+    // Sweeping diamond-winged organic carapace body
+    Vector2[] wingPoly = [
+      new(0f, 0.225f),
+      new(0.248f, 0.035f),
+      new(0.145f, -0.145f),
+      new(0f, -0.185f),
+      new(-0.145f, -0.145f),
+      new(-0.248f, 0.035f),
+    ];
+    MeshSculptor.AddExtrudedPolygon(st, wingPoly, 0.048f, new Vector3(0f, 0.088f, 0f),
+      new Vector3(90f, 0f, 0f), p.Chitin);
+
+    // Raised bright team chevron carapace ridge along spine & wings
+    Vector2[] stripePoly = [
+      new(0f, 0.195f),
+      new(0.205f, 0.038f),
+      new(0.082f, -0.095f),
+      new(0f, -0.132f),
+      new(-0.082f, -0.095f),
+      new(-0.205f, 0.038f),
+    ];
+    MeshSculptor.AddExtrudedPolygon(st, stripePoly, 0.034f, new Vector3(0f, 0.122f, 0f),
+      new Vector3(90f, 0f, 0f), p.Team);
+
+    MeshSculptor.AddLoftedProfileColored(st, new ProfileRing[] {
+      new(new Vector3(0f, 0.115f, 0.015f), 0.112f, 0.148f),
+      new(new Vector3(0f, 0.188f, 0.025f), 0.072f, 0.105f),
+    }, new Color[] { p.Chitin, p.TeamLight }, 6, closedCaps: true);
+
+    // Glowing cyan-lime ventral & wing-edge nodes
+    var glowColor = p.VenomLime.Lerp(p.GlowCyan, 0.42f);
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddFacetedEllipsoid(st, new Vector3(side * 0.228f, 0.098f, 0.035f),
+        new Vector3(0.032f, 0.024f, 0.032f), 6, 3, glowColor, applyAo: false);
+      MeshSculptor.AddFacetedEllipsoid(st, new Vector3(side * 0.135f, 0.112f, 0.125f),
+        new Vector3(0.024f, 0.020f, 0.024f), 5, 3, glowColor, applyAo: false);
+      // Bulbous front compound eyes
+      MeshSculptor.AddFacetedEllipsoid(st, new Vector3(side * 0.076f, 0.175f, 0.158f),
+        new Vector3(0.028f, 0.026f, 0.028f), 6, 3, p.VenomLime, applyAo: false);
+    }
+
+    // Long segmented whip tail trailing -Z with glowing barb
+    Vector3[] tailPts = [
+      new(0f, 0.105f, -0.135f),
+      new(0f, 0.118f, -0.195f),
+      new(0f, 0.155f, -0.245f),
+      new(0f, 0.215f, -0.268f),
+      new(0f, 0.282f, -0.250f),
+    ];
+    AddCurvedTube(st, tailPts, _raychiTailRadii, 6, p.Chitin);
+    MeshSculptor.AddPyramid(st, new Vector3(0f, 0.320f, -0.238f), 4, 0.020f, 0.068f, p.VenomLime,
+      new Vector3(24f, 0f, 0f), applyAo: false);
+  }
+
+  private static void BuildDoomux(SurfaceTool st, UnitPalette p) {
+    // 6 stout armored beetle legs grounded at Y = 0
+    foreach (var side in _sidePair) {
+      for (var i = 0; i < 3; i++) {
+        AddBugLeg(st, new Vector3(side * 0.125f, 0.195f, _bugLegZ[i]), side, _bugLegYaw[i], legReach: 0.128f,
+          thickness: 0.036f, p);
+      }
+    }
+
+    // Wide domed segmented beetle carapace
+    AddEllipticalTube(st, new Vector3[] {
+      new(0f, 0.225f, -0.205f),
+      new(0f, 0.265f, -0.095f),
+      new(0f, 0.275f, 0.035f),
+      new(0f, 0.235f, 0.145f),
+    }, new Vector2[] {
+      new(0.110f, 0.095f),
+      new(0.175f, 0.145f),
+      new(0.168f, 0.142f),
+      new(0.115f, 0.105f),
+    }, 8, p.Chitin);
+
+    // Bright team armor stripes across carapace
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.335f, -0.088f), new Vector3(0.285f, 0.092f, 0.092f), 0.016f,
+      p.Team);
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.345f, 0.035f), new Vector3(0.272f, 0.088f, 0.095f), 0.016f,
+      p.TeamDark);
+
+    // Glowing volatile lime-green venom sac ridges on back
+    float[] sacZ = [-0.115f, -0.015f, 0.075f];
+    foreach (var side in _sidePair) {
+      foreach (var z in sacZ) {
+        MeshSculptor.AddFacetedEllipsoid(st, new Vector3(side * 0.068f, 0.405f, z),
+          new Vector3(0.038f, 0.036f, 0.038f), 6, 3, p.VenomLime, applyAo: false);
+      }
+    }
+
+    // Armored head shield & eyes
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.238f, 0.165f), new Vector3(0.195f, 0.125f, 0.115f), 0.022f,
+      p.Chitin);
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddBox(st, new Vector3(side * 0.078f, 0.258f, 0.215f), new Vector3(0.028f, 0.022f, 0.018f),
+        p.VenomLime, applyAo: false);
+    }
+
+    // Huge curved forward beetle horn
+    Vector3[] hornPts = [
+      new(0f, 0.255f, 0.195f),
+      new(0f, 0.288f, 0.268f),
+      new(0f, 0.388f, 0.292f),
+      new(0f, 0.515f, 0.258f),
+      new(0f, 0.635f, 0.210f),
+    ];
+    AddCurvedTube(st, hornPts, _doomuxHornRadii, 6, p.Chitin);
+    MeshSculptor.AddPyramid(st, new Vector3(0f, 0.665f, 0.198f), 4, 0.020f, 0.072f, p.VenomLime,
+      new Vector3(-24f, 0f, 0f), applyAo: false);
+  }
+
+  private static void BuildCentipede(SurfaceTool st, UnitPalette p) {
+    // 6 angled chitin legs grounded at Y = 0 supporting front body ring
+    foreach (var side in _sidePair) {
+      for (var i = 0; i < 3; i++) {
+        AddBugLeg(st, new Vector3(side * 0.105f, 0.175f, _bugLegZ[i] - 0.03f), side, _bugLegYaw[i], legReach: 0.132f,
+          thickness: 0.028f, p);
+      }
+    }
+
+    // Armored segmented carapace body curving up into raised menacing head
+    AddEllipticalTube(st, new Vector3[] {
+      new(0f, 0.165f, -0.220f),
+      new(0f, 0.178f, -0.110f),
+      new(0f, 0.225f, 0.005f),
+      new(0f, 0.335f, 0.088f),
+      new(0f, 0.445f, 0.135f),
+    }, new Vector2[] {
+      new(0.115f, 0.092f),
+      new(0.128f, 0.105f),
+      new(0.132f, 0.110f),
+      new(0.122f, 0.105f),
+      new(0.112f, 0.095f),
+    }, 8, p.Chitin);
+
+    // Bright team dorsal armor plates
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.258f, -0.155f), new Vector3(0.215f, 0.048f, 0.092f), 0.010f,
+      p.Team);
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.285f, -0.045f), new Vector3(0.225f, 0.052f, 0.098f), 0.010f,
+      p.TeamLight);
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.388f, 0.048f), new Vector3(0.210f, 0.052f, 0.096f), 0.010f,
+      p.Team, new Vector3(-42f, 0f, 0f));
+
+    // Raised armored head hood
+    var headCenter = new Vector3(0f, 0.465f, 0.145f);
+    MeshSculptor.AddBeveledBox(st, headCenter, new Vector3(0.228f, 0.138f, 0.138f), 0.026f, p.Chitin,
+      new Vector3(16f, 0f, 0f));
+    MeshSculptor.AddBox(st, headCenter + new Vector3(0f, 0.048f, 0.045f), new Vector3(0.118f, 0.030f, 0.038f),
+      p.TeamLight, new Vector3(16f, 0f, 0f));
+
+    // Glowing lime eyes, long curved antennae, and massive curved venomous mandibles
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddFacetedEllipsoid(st, headCenter + new Vector3(side * 0.095f, 0.020f, 0.052f),
+        new Vector3(0.032f, 0.030f, 0.028f), 6, 3, p.VenomLime, applyAo: false);
+
+      Vector3[] antPts = [
+        headCenter + new Vector3(side * 0.056f, 0.068f, 0.038f),
+        headCenter + new Vector3(side * 0.098f, 0.155f, 0.058f),
+        headCenter + new Vector3(side * 0.145f, 0.222f, -0.008f),
+        headCenter + new Vector3(side * 0.175f, 0.205f, -0.088f),
+      ];
+      AddCurvedTube(st, antPts, _centipedeAntennaRadii, 5, p.Chitin);
+
+      Vector3[] mandiblePts = [
+        new(side * 0.092f, 0.415f, 0.168f),
+        new(side * 0.145f, 0.375f, 0.232f),
+        new(side * 0.125f, 0.345f, 0.285f),
+        new(side * 0.056f, 0.335f, 0.295f),
+      ];
+      AddCurvedTube(st, mandiblePts, _centipedeMandibleRadii, 6, p.Chitin);
+      MeshSculptor.AddPyramid(st, new Vector3(side * 0.036f, 0.335f, 0.292f), 4, 0.018f, 0.056f, p.VenomLime,
+        new Vector3(0f, 0f, side * 90f), applyAo: false);
+    }
+  }
+
+  private static void BuildSegment(SurfaceTool st, UnitPalette p) {
+    // 4 stubby side chitin legs grounded flush at Y = 0
+    foreach (var side in _sidePair) {
+      AddBugLeg(st, new Vector3(side * 0.105f, 0.155f, 0.075f), side, 20f, legReach: 0.118f, thickness: 0.028f, p);
+      AddBugLeg(st, new Vector3(side * 0.105f, 0.155f, -0.075f), side, -20f, legReach: 0.118f, thickness: 0.028f, p);
+    }
+
+    // Rounded segmented chitin carapace dome with bold team armor bands
+    AddEllipticalTube(st, new Vector3[] {
+      new(0f, 0.175f, -0.155f),
+      new(0f, 0.195f, -0.055f),
+      new(0f, 0.195f, 0.055f),
+      new(0f, 0.175f, 0.155f),
+    }, new Vector2[] {
+      new(0.095f, 0.088f),
+      new(0.148f, 0.125f),
+      new(0.148f, 0.125f),
+      new(0.095f, 0.088f),
+    }, 8, p.Chitin);
+
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.255f, 0.052f), new Vector3(0.245f, 0.078f, 0.088f), 0.014f,
+      p.Team);
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.255f, -0.052f), new Vector3(0.245f, 0.078f, 0.088f), 0.014f,
+      p.TeamDark);
+
+    // Side glowing vent nodes
+    foreach (var side in _sidePair) {
+      MeshSculptor.AddFacetedEllipsoid(st, new Vector3(side * 0.142f, 0.205f, 0f),
+        new Vector3(0.024f, 0.026f, 0.032f), 5, 3, p.VenomLime, applyAo: false);
+    }
+
+    // Glowing lime-green tail core crystal crowned by 4 chitin prongs
+    AddGlowingCrystal(st, new Vector3(0f, 0.398f, 0f), 0.054f, 0.096f, p.VenomLime);
+    for (var i = 0; i < 4; i++) {
+      var a = (i * (MathF.PI * 0.5f)) + (MathF.PI * 0.25f);
+      var pp = new Vector3(MathF.Cos(a) * 0.068f, 0.328f, MathF.Sin(a) * 0.068f);
+      MeshSculptor.AddPyramid(st, pp, 4, 0.018f, 0.072f, p.Chitin,
+        new Vector3(MathF.Sin(a) * 28f, 0f, -MathF.Cos(a) * 28f));
+    }
+  }
+
+  private static void AddCrabLeg(SurfaceTool st, Vector3 socket, float side, float yawDeg, UnitPalette p) {
+    var signedYaw = -side * yawDeg;
+    var yaw = Basis.FromEuler(new Vector3(0f, Mathf.DegToRad(signedYaw), 0f));
+    var knee = socket + (yaw * new Vector3(side * 0.085f, 0.045f, 0f));
+    var foot = socket + (yaw * new Vector3(side * 0.135f, -socket.Y + 0.016f, 0f));
+
+    var upperMid = (socket + knee) * 0.5f;
+    MeshSculptor.AddBeveledBox(st, upperMid, new Vector3(0.098f, 0.042f, 0.044f), 0.008f, p.Coral,
+      new Vector3(0f, signedYaw, side * 28f));
+    MeshSculptor.AddFacetedEllipsoid(st, knee, new Vector3(0.030f, 0.030f, 0.030f), 5, 3, p.Shell);
+
+    var lowerMid = (knee + foot) * 0.5f;
+    MeshSculptor.AddBeveledBox(st, lowerMid, new Vector3(0.036f, knee.Y - 0.01f, 0.036f), 0.007f,
+      p.Coral.Darkened(0.18f), new Vector3(0f, signedYaw, side * 14f));
+    MeshSculptor.AddPyramid(st, foot, 4, 0.022f, 0.032f, p.Shell, new Vector3(180f, 0f, 0f));
+  }
+
+  private static void AddCrabClaw(SurfaceTool st, float side, float clawScale, UnitPalette p) {
+    var armBase = new Vector3(side * 0.185f, 0.255f, 0.125f);
+    MeshSculptor.AddBeveledBox(st, armBase, new Vector3(0.068f, 0.062f, 0.105f), 0.012f, p.Team,
+      new Vector3(-16f, side * 22f, 0f));
+
+    var palmPos = new Vector3(side * 0.195f, 0.295f, 0.215f);
+    MeshSculptor.AddBeveledBox(st, palmPos, new Vector3(0.095f, 0.105f, 0.128f) * clawScale, 0.020f * clawScale,
+      p.Coral, new Vector3(-10f, side * 14f, 0f));
+    // Hinged upper & lower pincer jaws curving inward
+    MeshSculptor.AddPyramid(st, palmPos + new Vector3(-side * 0.018f, 0.056f * clawScale, 0.068f * clawScale), 4,
+      0.038f * clawScale, 0.115f * clawScale, p.Coral.Lightened(0.08f), new Vector3(68f, -side * 12f, 0f));
+    MeshSculptor.AddPyramid(st, palmPos + new Vector3(-side * 0.014f, -0.042f * clawScale, 0.064f * clawScale), 4,
+      0.032f * clawScale, 0.096f * clawScale, p.Shell, new Vector3(106f, -side * 12f, 0f));
+  }
+
+  private static void AddBugLeg(
+    SurfaceTool st,
+    Vector3 socket,
+    float side,
+    float yawDeg,
+    float legReach,
+    float thickness,
+    UnitPalette p) {
+    var signedYaw = -side * yawDeg;
+    var yaw = Basis.FromEuler(new Vector3(0f, Mathf.DegToRad(signedYaw), 0f));
+    var knee = socket + (yaw * new Vector3(side * legReach * 0.58f, 0.055f, 0f));
+    var foot = socket + (yaw * new Vector3(side * legReach, -socket.Y + 0.008f, 0f));
+
+    var upperMid = (socket + knee) * 0.5f;
+    MeshSculptor.AddBeveledBox(st, upperMid, new Vector3(legReach * 0.65f, thickness, thickness), thickness * 0.18f,
+      p.Chitin, new Vector3(0f, signedYaw, side * 28f));
+    MeshSculptor.AddFacetedEllipsoid(st, knee, new Vector3(thickness * 0.72f, thickness * 0.72f, thickness * 0.72f),
+      5, 3, p.TeamDark);
+
+    var lowerMid = (knee + foot) * 0.5f;
+    MeshSculptor.AddBeveledBox(st, lowerMid, new Vector3(thickness * 0.85f, knee.Y, thickness * 0.85f),
+      thickness * 0.16f, p.Chitin.Darkened(0.12f), new Vector3(0f, signedYaw, side * 18f));
+  }
+
+  private static float[] ScaleRadii(float[] baseRadii, float scale) {
+    var scaled = new float[baseRadii.Length];
+    for (var i = 0; i < baseRadii.Length; i++) {
+      scaled[i] = baseRadii[i] * scale;
+    }
+    return scaled;
   }
 
   // =========================================================================

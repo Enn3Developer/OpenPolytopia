@@ -245,6 +245,120 @@
         },
         "starting_stars": 5
       }
+    },
+    {
+      "tribe_type": "polaris",
+      "tribe": {
+        "starting_branch": "fishing",
+        "tech_overrides": [
+          {
+            "replaces": "fishing",
+            "id": "frostwork"
+          },
+          {
+            "replaces": "sailing",
+            "id": "sledding"
+          },
+          {
+            "replaces": "ramming",
+            "id": "polarism"
+          },
+          {
+            "replaces": "navigation",
+            "id": "ice_fortress"
+          },
+          {
+            "replaces": "trade",
+            "id": "ice_bank"
+          }
+        ],
+        "spawn_rate": {
+          "fruit_rate": 0.6,
+          "crop_rate": 0.5,
+          "animal_rate": 1.5,
+          "mineral_rate": 1.2,
+          "fish_rate": 1.5
+        },
+        "terrain_rate": {
+          "forest_rate": 1.2,
+          "mountain_rate": 1.1,
+          "water_rate": 1.6
+        },
+        "starting_stars": 5,
+        "starting_unit": "mooni"
+      }
+    },
+    {
+      "tribe_type": "aquarion",
+      "tribe": {
+        "starting_branch": "riding",
+        "tech_overrides": [
+          {
+            "replaces": "riding",
+            "id": "waterways"
+          },
+          {
+            "replaces": "chivalry",
+            "id": "tridentions"
+          }
+        ],
+        "spawn_rate": {
+          "fruit_rate": 1.2,
+          "crop_rate": 0.6,
+          "animal_rate": 0.6,
+          "mineral_rate": 0.9,
+          "fish_rate": 2.0
+        },
+        "terrain_rate": {
+          "forest_rate": 0.6,
+          "mountain_rate": 0.7,
+          "water_rate": 2.2
+        },
+        "starting_stars": 5,
+        "starting_unit": "amphibian"
+      }
+    },
+    {
+      "tribe_type": "cymanti",
+      "tribe": {
+        "starting_branch": "organization",
+        "tech_overrides": [
+          {
+            "replaces": "organization",
+            "id": "mycelium"
+          },
+          {
+            "replaces": "farming",
+            "id": "fungi"
+          },
+          {
+            "replaces": "riding",
+            "id": "hexapods"
+          },
+          {
+            "replaces": "sailing",
+            "id": "raychi"
+          },
+          {
+            "replaces": "chivalry",
+            "id": "doomux"
+          }
+        ],
+        "spawn_rate": {
+          "fruit_rate": 1.6,
+          "crop_rate": 1.4,
+          "animal_rate": 1.1,
+          "mineral_rate": 0.8,
+          "fish_rate": 1.0
+        },
+        "terrain_rate": {
+          "forest_rate": 1.5,
+          "mountain_rate": 0.6,
+          "water_rate": 1.2
+        },
+        "starting_stars": 5,
+        "starting_unit": "shaman"
+      }
     }
   ]
 }

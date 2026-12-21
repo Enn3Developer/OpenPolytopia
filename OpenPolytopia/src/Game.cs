@@ -48,10 +48,11 @@ public partial class Game : Control {
     ApplyTheme(titleLabel, centerContainer, vbox, connectButton, loginButton, registerButton);
 
     _network = NetworkNode.Instance!;
-    var (host, port) = _network.CurrentServerAddress;
-    _serverEdit.Text = FormatAddress(host, port);
+    var display = FormatCurrentAddress();
+    _serverEdit.PlaceholderText = "poly.enn3.ovh";
+    _serverEdit.Text = display;
     SetStatus(
-      _network.Connected ? $"Connected to {host}:{port}" : $"Connecting to {host}:{port}...",
+      _network.Connected ? $"Connected to {display}" : $"Connecting to {display}...",
       _network.Connected ? EMERALD_ACCENT : AMBER_STATUS);
 
     _network.OnAuthenticated += OnAuthenticated;
@@ -68,13 +69,20 @@ public partial class Game : Control {
   }
 
   private void ConnectToEnteredServer() {
-    if (!TryParseServerAddress(_serverEdit.Text, NetworkConstants.DEFAULT_PORT, out var host, out var port)) {
+    if (!TryParseServerAddress(_serverEdit.Text, NetworkConstants.DEFAULT_PORT, out var host, out var port, out var hasExplicitPort)) {
       SetStatus("Invalid server address (use host or host:port)", ERROR_STATUS);
       return;
     }
-    _serverEdit.Text = FormatAddress(host, port);
-    SetStatus($"Connecting to {host}:{port}...", AMBER_STATUS);
-    _network.ConnectTo(host, port);
+    if (hasExplicitPort) {
+      _serverEdit.Text = FormatAddress(host, port);
+      SetStatus($"Connecting to {host}:{port}...", AMBER_STATUS);
+      _network.ConnectTo(host, port);
+    }
+    else {
+      _serverEdit.Text = host;
+      SetStatus($"Connecting to {host}...", AMBER_STATUS);
+      _network.ConnectToHost(host);
+    }
   }
 
   private void Submit(string status, Action<string, string> action) {
@@ -88,25 +96,46 @@ public partial class Game : Control {
       SetStatus($"The password must be {NetworkNode.MIN_PASSWORD_LENGTH} to {NetworkNode.MAX_PASSWORD_LENGTH} characters", ERROR_STATUS);
       return;
     }
-    if (!TryParseServerAddress(_serverEdit.Text, NetworkConstants.DEFAULT_PORT, out var host, out var port)) {
+    if (!TryParseServerAddress(_serverEdit.Text, NetworkConstants.DEFAULT_PORT, out var host, out var port, out var hasExplicitPort)) {
       SetStatus("Invalid server address (use host or host:port)", ERROR_STATUS);
       return;
     }
     var current = _network.CurrentServerAddress;
-    if (!string.Equals(host, current.Host, StringComparison.OrdinalIgnoreCase) || port != current.Port) {
-      _serverEdit.Text = FormatAddress(host, port);
-      _network.ConnectTo(host, port);
+    var addressChanged = !string.Equals(host, current.Host, StringComparison.OrdinalIgnoreCase) ||
+                         hasExplicitPort != _network.HasExplicitPort ||
+                         (hasExplicitPort && port != current.Port);
+    if (addressChanged) {
+      if (hasExplicitPort) {
+        _serverEdit.Text = FormatAddress(host, port);
+        _network.ConnectTo(host, port);
+      }
+      else {
+        _serverEdit.Text = host;
+        _network.ConnectToHost(host);
+      }
     }
-    SetStatus(_network.Connected ? status : $"{status} (connecting to {host}:{port})", AMBER_STATUS);
+    var label = hasExplicitPort ? FormatAddress(host, port) : host;
+    SetStatus(_network.Connected ? status : $"{status} (connecting to {label})", AMBER_STATUS);
     action(username, password);
+  }
+
+  private string FormatCurrentAddress() {
+    var (host, port) = _network.CurrentServerAddress;
+    return _network.HasExplicitPort ? FormatAddress(host, port) : host;
   }
 
   private static string FormatAddress(string host, int port) =>
     host.Contains(':') && !host.StartsWith('[') ? $"[{host}]:{port}" : $"{host}:{port}";
 
-  private static bool TryParseServerAddress(string input, int defaultPort, out string host, out int port) {
+  private static bool TryParseServerAddress(
+    string input,
+    int defaultPort,
+    out string host,
+    out int port,
+    out bool hasExplicitPort) {
     host = "";
     port = defaultPort;
+    hasExplicitPort = false;
     var trimmed = input.Trim();
     if (trimmed.Length == 0) return false;
 
@@ -117,7 +146,9 @@ public partial class Game : Control {
       var rest = trimmed[(close + 1)..];
       if (rest.Length == 0) return true;
       if (!rest.StartsWith(':')) return false;
-      return int.TryParse(rest[1..], out port) && port is > 0 and <= ushort.MaxValue;
+      if (!int.TryParse(rest[1..], out port) || port is <= 0 or > ushort.MaxValue) return false;
+      hasExplicitPort = true;
+      return true;
     }
 
     var colon = trimmed.LastIndexOf(':');
@@ -128,16 +159,16 @@ public partial class Game : Control {
     if (trimmed.IndexOf(':') != colon) return false;
     host = trimmed[..colon].Trim();
     if (host.Length == 0) return false;
-    return int.TryParse(trimmed[(colon + 1)..], out port) && port is > 0 and <= ushort.MaxValue;
+    if (!int.TryParse(trimmed[(colon + 1)..], out port) || port is <= 0 or > ushort.MaxValue) return false;
+    hasExplicitPort = true;
+    return true;
   }
 
   private void OnNetworkConnected() {
-    var (host, port) = _network.CurrentServerAddress;
-    SetStatus($"Connected to {host}:{port}", EMERALD_ACCENT);
+    SetStatus($"Connected to {FormatCurrentAddress()}", EMERALD_ACCENT);
   }
   private void OnNetworkDisconnected() {
-    var (host, port) = _network.CurrentServerAddress;
-    SetStatus($"Disconnected from {host}:{port}", ERROR_STATUS);
+    SetStatus($"Disconnected from {FormatCurrentAddress()}", ERROR_STATUS);
   }
 
   private void OnAuthenticated(bool ok) {

@@ -22,6 +22,10 @@ public enum PropBuildingKind : byte {
   WaterTemple,
   OceanTemple,
   Ruin,
+  IceBank,
+  Outpost,
+  Fungi,
+  Algae,
 }
 
 /// <summary>Catalog of sculpted resource props baked into single vertex-colored meshes.</summary>
@@ -92,6 +96,29 @@ public sealed class PropMeshBuilder {
   private static readonly Color _fishSilver = new("#86BED6");
   private static readonly Color _fishFin = new("#4D88A8");
 
+  // Polaris, Aquarion, and Cymanti biome & overlay palette.
+  private static readonly Color _iceCrystalLight = new("#DDF6FF");
+  private static readonly Color _iceCrystalMid = new("#92D8F2");
+  private static readonly Color _iceCrystalDeep = new("#4DA8D2");
+  private static readonly Color _iceGlowCyan = new("#74F2FF");
+  private static readonly Color _frostStoneLight = new("#C4DEEA");
+  private static readonly Color _frostStoneDark = new("#6890AA");
+  private static readonly Color _iceSheetBase = new("#C8EEFF");
+  private static readonly Color _iceSheetFacet = new("#ECF9FF");
+  private static readonly Color _algaeDeep = new("#1E6B42");
+  private static readonly Color _algaeBright = new("#5CD442");
+  private static readonly Color _sporeLimeGlow = new("#98FF3C");
+  private static readonly Color _sporePurpleDark = new("#5E2A8A");
+  private static readonly Color _sporePurpleMid = new("#8644BA");
+  private static readonly Color _sporeMagentaGlow = new("#D868FF");
+  private static readonly Color _floodTeal = new("#3AD4E8");
+  private static readonly Color _floodShimmer = new("#B8F6FF");
+  private static readonly Color _coralPink = new("#F07884");
+  private static readonly Color _coralOrange = new("#F2925A");
+  private static readonly Color _pearlCream = new("#ECF2F2");
+  private static readonly Color _aquarionTeal = new("#2CA8B8");
+  private static readonly Color _chitinDark = new("#323B2F");
+
   private static readonly Vector3[] _forestSlotsWithBuilding = [
     new(0.32f, 0f, -0.32f),
     new(-0.34f, 0f, 0.26f),
@@ -111,6 +138,7 @@ public sealed class PropMeshBuilder {
   private readonly Dictionary<TreeClusterKey, ArrayMesh> _treeCache = [];
   private readonly Dictionary<TribeType, ArrayMesh> _animalCache = [];
   private readonly Dictionary<PropResourceKind, ArrayMesh> _resourceCache = [];
+  private readonly Dictionary<TileOverlay, ArrayMesh> _overlayCache = [];
   private readonly Dictionary<uint, ArrayMesh> _embassyCache = [];
 
   /// <summary>Clears all cached procedural meshes.</summary>
@@ -121,6 +149,7 @@ public sealed class PropMeshBuilder {
     _treeCache.Clear();
     _animalCache.Clear();
     _resourceCache.Clear();
+    _overlayCache.Clear();
     _embassyCache.Clear();
   }
 
@@ -213,6 +242,18 @@ public sealed class PropMeshBuilder {
       case PropBuildingKind.Ruin:
         BuildRuin(st);
         break;
+      case PropBuildingKind.IceBank:
+        BuildIceBank(st);
+        break;
+      case PropBuildingKind.Outpost:
+        BuildOutpost(st);
+        break;
+      case PropBuildingKind.Fungi:
+        BuildFungi(st);
+        break;
+      case PropBuildingKind.Algae:
+        BuildAlgae(st);
+        break;
     }
 
     var mesh = FinishMesh(st);
@@ -267,6 +308,15 @@ public sealed class PropMeshBuilder {
       case TribeType.Vengir:
         BuildBoar(st);
         break;
+      case TribeType.Polaris:
+        BuildPolarBear(st);
+        break;
+      case TribeType.Aquarion:
+        BuildSeaTurtle(st);
+        break;
+      case TribeType.Cymanti:
+        BuildForestBeetle(st);
+        break;
       default:
         BuildStag(st);
         break;
@@ -301,6 +351,35 @@ public sealed class PropMeshBuilder {
 
     var mesh = FinishMesh(st);
     _resourceCache[kind] = mesh;
+    return mesh;
+  }
+
+  /// <summary>Returns a cached sculpted tile overlay surface mesh grounded at Y = 0.</summary>
+  public ArrayMesh GetOverlayMesh(TileOverlay overlay) {
+    if (_overlayCache.TryGetValue(overlay, out var cached)) {
+      return cached;
+    }
+
+    var st = BeginMesh();
+    switch (overlay) {
+      case TileOverlay.Ice:
+        BuildIceOverlay(st);
+        break;
+      case TileOverlay.Algae:
+        BuildAlgaeOverlay(st);
+        break;
+      case TileOverlay.Flooded:
+        BuildFloodedOverlay(st);
+        break;
+      case TileOverlay.Spores:
+        BuildSporesOverlay(st);
+        break;
+      case TileOverlay.None:
+        break;
+    }
+
+    var mesh = FinishMesh(st);
+    _overlayCache[overlay] = mesh;
     return mesh;
   }
 
@@ -422,6 +501,9 @@ public sealed class PropMeshBuilder {
       TribeType.Vengir => _stuccoVengir,
       TribeType.Elyrion => new Color("#F5EFF7"),
       TribeType.Quetzali => new Color("#E5D8BD"),
+      TribeType.Polaris => new Color("#E4F1F8"),
+      TribeType.Aquarion => new Color("#DFEFEF"),
+      TribeType.Cymanti => new Color("#D7DCC8"),
       _ => _stuccoCream,
     };
 
@@ -653,6 +735,98 @@ public sealed class PropMeshBuilder {
         var combY = eaveY + step1H + step2H + step3H;
         MeshSculptor.AddBox(st, new Vector3(baseCenter.X, combY + 0.018f, baseCenter.Z), new Vector3(width * 0.44f, 0.036f, 0.022f), _goldDark, rot, 0.70f, true);
         apexY = combY + 0.036f;
+        break;
+      }
+
+      case TribeType.Polaris: {
+        // Layered frost-blue & snow-trimmed Nordic steeply pitched gable roof with crystalline ice ridge finial.
+        var overhangX = Math.Min(width * 0.16f, 0.028f);
+        var overhangZ = Math.Min(depth * 0.14f, 0.022f);
+        var roofH = Math.Min(width, depth) * 0.80f;
+        var frostBlue = roofColor.Lerp(_iceCrystalMid, 0.42f);
+        ReadOnlySpan<Vector2> lowerPoly = [
+          new(-((width * 0.5f) + overhangX), -0.008f),
+          new((width * 0.5f) + overhangX, -0.008f),
+          new(0f, roofH),
+        ];
+        MeshSculptor.AddExtrudedPolygon(st, lowerPoly, depth + (overhangZ * 2f), new Vector3(baseCenter.X, eaveY, baseCenter.Z), rot, frostBlue, 0.70f, true);
+        // Layered snow-white upper gable cap.
+        ReadOnlySpan<Vector2> snowPoly = [
+          new(-((width * 0.42f) + (overhangX * 0.4f)), roofH * 0.42f),
+          new((width * 0.42f) + (overhangX * 0.4f), roofH * 0.42f),
+          new(0f, roofH + 0.014f),
+        ];
+        MeshSculptor.AddExtrudedPolygon(st, snowPoly, depth + (overhangZ * 2.15f), new Vector3(baseCenter.X, eaveY, baseCenter.Z), rot, _snowWhite, 0.70f, true);
+        // Frost-blue eave trim bars.
+        MeshSculptor.AddBox(st, new Vector3(baseCenter.X, eaveY + roofH + 0.014f, baseCenter.Z), new Vector3(0.020f, 0.016f, depth + (overhangZ * 2.3f)), _iceCrystalLight, rot, 0.70f, true);
+        // Crystalline ice ridge finials at front and back gable tips.
+        var frontTip = baseCenter + RotateY(new Vector3(0f, wallHeight + roofH + 0.042f, (depth * 0.5f) + overhangZ), rotYDeg);
+        var backTip = baseCenter + RotateY(new Vector3(0f, wallHeight + roofH + 0.042f, -((depth * 0.5f) + overhangZ)), rotYDeg);
+        MeshSculptor.AddPyramid(st, frontTip, 4, 0.016f, 0.056f, _iceCrystalLight, rot, 0.70f, true);
+        MeshSculptor.AddPyramid(st, backTip, 4, 0.016f, 0.056f, _iceCrystalLight, rot, 0.70f, true);
+        if (isKeep) {
+          var crestPos = new Vector3(baseCenter.X, eaveY + roofH + 0.058f, baseCenter.Z);
+          MeshSculptor.AddPyramid(st, crestPos, 5, 0.020f, 0.088f, _iceGlowCyan, rot, 0.70f, false);
+        }
+        apexY = eaveY + roofH + 0.024f;
+        break;
+      }
+
+      case TribeType.Aquarion: {
+        // Sea-shell scalloped teal/pearl dome roof with golden trident finial.
+        var domeBaseY = eaveY + 0.012f;
+        var domeR = Math.Min(width, depth) * 0.50f;
+        var domeH = domeR * 0.96f;
+        var tealRoof = roofColor.Lerp(_aquarionTeal, 0.45f);
+        MeshSculptor.AddBeveledBox(st, new Vector3(baseCenter.X, eaveY + 0.008f, baseCenter.Z), new Vector3(width + 0.018f, 0.018f, depth + 0.018f), 0.004f, _pearlCream, rot, 0.70f, true);
+        MeshSculptor.AddFacetedEllipsoid(st, new Vector3(baseCenter.X, domeBaseY + (domeH * 0.24f), baseCenter.Z), new Vector3(domeR, domeH * 0.76f, domeR), 10, 5, tealRoof, rot, 0.70f, true);
+        // Radiating scalloped shell ribs in pearl & seafoam teal.
+        for (var i = 0; i < 6; i++) {
+          var ang = (i / 6f) * Mathf.Tau;
+          var ribDeg = rotYDeg - Mathf.RadToDeg(ang);
+          var ribLocal = new Vector3(Mathf.Cos(ang) * domeR * 0.52f, wallHeight + 0.012f + (domeH * 0.48f), Mathf.Sin(ang) * domeR * 0.52f);
+          var ribColor = (i & 1) == 0 ? _pearlCream : tealRoof.Lightened(0.14f);
+          MeshSculptor.AddBox(st, baseCenter + RotateY(ribLocal, rotYDeg), new Vector3(domeR * 0.88f, 0.012f, 0.018f), ribColor, new Vector3(0f, ribDeg, -36f), 0.70f, true);
+        }
+        // Golden trident finial perched on dome crown.
+        var crownY = domeBaseY + domeH;
+        var crownRelY = crownY - baseCenter.Y;
+        MeshSculptor.AddFrustum(st, new Vector3(baseCenter.X, crownY + 0.018f, baseCenter.Z), 6, 0.006f, 0.009f, 0.040f, _gold, rot, 0.70f, true);
+        MeshSculptor.AddBox(st, new Vector3(baseCenter.X, crownY + 0.036f, baseCenter.Z), new Vector3(0.042f, 0.008f, 0.009f), _gold, rot, 0.70f, true);
+        MeshSculptor.AddPyramid(st, new Vector3(baseCenter.X, crownY + 0.058f, baseCenter.Z), 4, 0.007f, 0.040f, _gold, rot, 0.70f, true);
+        MeshSculptor.AddPyramid(st, baseCenter + RotateY(new Vector3(-0.018f, crownRelY + 0.050f, 0f), rotYDeg), 4, 0.005f, 0.028f, _gold, rot, 0.70f, true);
+        MeshSculptor.AddPyramid(st, baseCenter + RotateY(new Vector3(0.018f, crownRelY + 0.050f, 0f), rotYDeg), 4, 0.005f, 0.028f, _gold, rot, 0.70f, true);
+        apexY = crownY + 0.042f;
+        break;
+      }
+
+      case TribeType.Cymanti: {
+        // Organic curved chitin-and-spore dome roof with glowing lime crown ridge.
+        var wHalf = (width * 0.5f) + 0.024f;
+        var dHalf = (depth * 0.5f) + 0.024f;
+        var roofH = Math.Min(width, depth) * 0.68f;
+        var chitinMid = roofColor.Lerp(_chitinDark, 0.38f);
+        ReadOnlySpan<ProfileRing> domeRings = [
+          new(new Vector3(0f, -0.004f, 0f), wHalf * 1.18f, dHalf * 1.18f, 8, Mathf.Pi / 8f, 0f),
+          new(new Vector3(0f, roofH * 0.24f, 0f), wHalf * 1.06f, dHalf * 1.06f, 8, Mathf.Pi / 8f, 0f),
+          new(new Vector3(0f, roofH * 0.62f, 0f), wHalf * 0.78f, dHalf * 0.78f, 8, Mathf.Pi / 8f, 0f),
+          new(new Vector3(0f, roofH * 0.90f, 0f), wHalf * 0.42f, dHalf * 0.42f, 8, Mathf.Pi / 8f, 0f),
+          new(new Vector3(0f, roofH, 0f), wHalf * 0.14f, dHalf * 0.14f, 8, Mathf.Pi / 8f, 0f),
+        ];
+        ReadOnlySpan<Color> domeColors = [_chitinDark, chitinMid, roofColor, _sporePurpleMid.Lerp(chitinMid, 0.45f), _chitinDark];
+        MeshSculptor.AddLoftedProfileColored(st, domeRings, domeColors, 8, true, new Vector3(baseCenter.X, eaveY, baseCenter.Z), rot, 0.70f, true);
+        // Segmented chitin carapace ridge bands.
+        for (var i = 0; i < 3; i++) {
+          var zOff = (i - 1) * (depth * 0.26f);
+          var bandPos = baseCenter + RotateY(new Vector3(0f, wallHeight + (roofH * 0.78f), zOff), rotYDeg);
+          MeshSculptor.AddBox(st, bandPos, new Vector3(width * 0.56f, 0.014f, 0.016f), _chitinDark, rot, 0.70f, true);
+        }
+        // Glowing lime crown ridge along roof apex.
+        MeshSculptor.AddBeveledBox(st, new Vector3(baseCenter.X, eaveY + roofH + 0.008f, baseCenter.Z), new Vector3(0.022f, 0.018f, depth * 0.76f), 0.004f, _sporeLimeGlow, rot, 0.70f, false);
+        if (isKeep) {
+          MeshSculptor.AddFacetedEllipsoid(st, new Vector3(baseCenter.X, eaveY + roofH + 0.032f, baseCenter.Z), new Vector3(0.024f, 0.022f, 0.024f), 6, 4, _sporeMagentaGlow, rot, 0.70f, false);
+        }
+        apexY = eaveY + roofH + 0.018f;
         break;
       }
 
@@ -1288,6 +1462,329 @@ public sealed class PropMeshBuilder {
     MeshSculptor.AddFacetedEllipsoid(st, new Vector3(0f, 0.168f, 0.01f), new Vector3(0.032f, 0.032f, 0.032f), 6, 4, _emberCore, Vector3.Zero, 0.70f, false);
   }
 
+  private static void BuildIceBank(SurfaceTool st) {
+    // Stepped octagonal frost-stone base plinth grounded at Y = 0.
+    MeshSculptor.AddFrustum(st, new Vector3(0f, 0.028f, 0f), 8, 0.300f, 0.330f, 0.056f, _frostStoneDark, Vector3.Zero, 0.70f, true);
+    MeshSculptor.AddFrustum(st, new Vector3(0f, 0.072f, 0f), 8, 0.230f, 0.262f, 0.036f, _frostStoneLight, new Vector3(0f, 22.5f, 0f), 0.70f, true);
+    AddRingAnnulus(st, new Vector3(0f, 0.057f, 0f), 0.245f, 0.292f, 0.004f, 8, _iceCrystalLight, applyAo: true);
+
+    // Subtle glowing cyan rune ring on the upper plinth surface.
+    AddRingAnnulus(st, new Vector3(0f, 0.092f, 0f), 0.145f, 0.195f, 0.004f, 12, _iceGlowCyan, applyAo: false);
+
+    // Faceted translucent-looking icy blue-white crystal dome bowl supporting the open crown.
+    ReadOnlySpan<ProfileRing> domeRings = [
+      new(new Vector3(0f, 0.088f, 0f), 0.185f, 0.185f, 8, Mathf.Pi / 8f, 0f),
+      new(new Vector3(0f, 0.145f, 0f), 0.212f, 0.212f, 8, Mathf.Pi / 8f, 0f),
+      new(new Vector3(0f, 0.215f, 0f), 0.172f, 0.172f, 8, Mathf.Pi / 8f, 0f),
+      new(new Vector3(0f, 0.262f, 0f), 0.105f, 0.105f, 8, Mathf.Pi / 8f, 0f),
+    ];
+    ReadOnlySpan<Color> domeColors = [_iceCrystalDeep, _iceCrystalMid, _iceCrystalLight, _iceSheetFacet];
+    MeshSculptor.AddLoftedProfileColored(st, domeRings, domeColors, 8, true, Vector3.Zero, Vector3.Zero, 0.70f, true);
+
+    // 4 leaning crystal buttress spires flanking the diagonal corners.
+    for (var i = 0; i < 4; i++) {
+      var ang = (i * (Mathf.Tau / 4f)) + (Mathf.Pi * 0.25f);
+      var yawDeg = Mathf.RadToDeg(-ang);
+      var spireBase = new Vector3(Mathf.Cos(ang) * 0.242f, 0.062f, Mathf.Sin(ang) * 0.242f);
+      var leanRot = new Vector3(0f, yawDeg, 16f);
+      MeshSculptor.AddFrustum(st, spireBase + new Vector3(0f, 0.095f, 0f), 5, 0.044f, 0.068f, 0.195f, _iceCrystalMid, leanRot, 0.70f, true);
+      var tipOff = RotateY(new Vector3(-0.042f, 0.235f, 0f), yawDeg);
+      MeshSculptor.AddPyramid(st, spireBase + tipOff, 5, 0.046f, 0.125f, _iceCrystalLight, leanRot, 0.70f, true);
+    }
+
+    // 4 delicate icy crown prongs cradling the floating core.
+    for (var i = 0; i < 4; i++) {
+      var ang = i * (Mathf.Tau / 4f);
+      var yawDeg = Mathf.RadToDeg(-ang);
+      var prongPos = new Vector3(Mathf.Cos(ang) * 0.128f, 0.305f, Mathf.Sin(ang) * 0.128f);
+      MeshSculptor.AddPyramid(st, prongPos, 4, 0.024f, 0.140f, _iceSheetFacet, new Vector3(0f, yawDeg, -18f), 0.70f, true);
+    }
+
+    // Floating glowing cyan ice-crystal core inside the open crown.
+    MeshSculptor.AddPyramid(st, new Vector3(0f, 0.448f, 0f), 6, 0.072f, 0.132f, _iceGlowCyan, Vector3.Zero, 0.70f, false);
+    MeshSculptor.AddPyramid(st, new Vector3(0f, 0.338f, 0f), 6, 0.072f, 0.098f, _iceCrystalLight, new Vector3(180f, 0f, 0f), 0.70f, false);
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(0f, 0.388f, 0f), new Vector3(0.042f, 0.056f, 0.042f), 6, 4, _snowWhite, Vector3.Zero, 0.70f, false);
+  }
+
+  private static void BuildOutpost(SurfaceTool st) {
+    // Grounded circular packed-snow skirt rim (radius 0.265 <= 0.30).
+    MeshSculptor.AddFrustum(st, new Vector3(0f, 0.009f, 0f), 10, 0.252f, 0.265f, 0.018f, _iceSheetFacet, Vector3.Zero, 0.70f, true);
+
+    // Faceted snow-white layered ice-block dome.
+    ReadOnlySpan<ProfileRing> iglooRings = [
+      new(new Vector3(0f, 0.012f, -0.01f), 0.236f, 0.232f, 10, 0f, 0f),
+      new(new Vector3(0f, 0.068f, -0.01f), 0.228f, 0.224f, 10, 0.18f, 0f),
+      new(new Vector3(0f, 0.130f, -0.01f), 0.194f, 0.190f, 10, 0f, 0f),
+      new(new Vector3(0f, 0.186f, -0.01f), 0.138f, 0.135f, 10, 0.18f, 0f),
+      new(new Vector3(0f, 0.228f, -0.01f), 0.068f, 0.068f, 10, 0f, 0f),
+      new(new Vector3(0f, 0.244f, -0.01f), 0.014f, 0.014f, 10, 0f, 0f),
+    ];
+    ReadOnlySpan<Color> iglooColors = [_iceCrystalLight, _snowWhite, _iceSheetFacet, _snowWhite, _iceCrystalLight, _snowWhite];
+    MeshSculptor.AddLoftedProfileColored(st, iglooRings, iglooColors, 10, true, Vector3.Zero, Vector3.Zero, 0.70f, true);
+
+    // Subtle pale-blue ice-block horizontal seam collars around the dome.
+    MeshSculptor.AddFrustum(st, new Vector3(0f, 0.070f, -0.01f), 10, 0.231f, 0.232f, 0.010f, _iceCrystalMid, Vector3.Zero, 0.70f, true);
+    MeshSculptor.AddFrustum(st, new Vector3(0f, 0.132f, -0.01f), 10, 0.196f, 0.198f, 0.009f, _iceCrystalLight, Vector3.Zero, 0.70f, true);
+
+    // Protruding arched entrance tunnel facing +Z (ends at Z = 0.292 <= 0.30).
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.044f, 0.215f), new Vector3(0.146f, 0.088f, 0.145f), 0.012f, _snowWhite, Vector3.Zero, 0.70f, true);
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(0f, 0.086f, 0.212f), new Vector3(0.072f, 0.056f, 0.076f), 8, 4, _iceSheetFacet, Vector3.Zero, 0.70f, true);
+    // Crisp frost-blue doorway arch surround.
+    MeshSculptor.AddBox(st, new Vector3(0f, 0.046f, 0.286f), new Vector3(0.098f, 0.082f, 0.014f), _frostStoneDark, Vector3.Zero, 0.70f, true);
+    // Warm glowing amber doorway interior.
+    MeshSculptor.AddBox(st, new Vector3(0f, 0.042f, 0.291f), new Vector3(0.074f, 0.072f, 0.010f), _windowGlow, Vector3.Zero, 0.70f, false);
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(0f, 0.076f, 0.290f), new Vector3(0.037f, 0.028f, 0.008f), 6, 3, _windowGlow, Vector3.Zero, 0.70f, false);
+    MeshSculptor.AddBox(st, new Vector3(0f, 0.036f, 0.293f), new Vector3(0.040f, 0.040f, 0.008f), _emberCore, Vector3.Zero, 0.70f, false);
+
+    // Tiny wooden frost-lantern post beside the door (radius ~0.27 <= 0.30).
+    var postBase = new Vector3(0.160f, 0f, 0.215f);
+    MeshSculptor.AddBox(st, postBase + new Vector3(0f, 0.092f, 0f), new Vector3(0.020f, 0.184f, 0.020f), _oakDark, Vector3.Zero, 0.70f, true);
+    MeshSculptor.AddBox(st, postBase + new Vector3(-0.022f, 0.172f, 0f), new Vector3(0.056f, 0.016f, 0.016f), _oakMid, Vector3.Zero, 0.70f, true);
+    MeshSculptor.AddBeveledBox(st, postBase + new Vector3(0f, 0.189f, 0f), new Vector3(0.028f, 0.012f, 0.028f), 0.003f, _snowWhite, Vector3.Zero, 0.70f, true);
+    // Glowing hanging frost lantern.
+    MeshSculptor.AddBox(st, postBase + new Vector3(-0.040f, 0.158f, 0f), new Vector3(0.006f, 0.018f, 0.006f), _ironDark, Vector3.Zero, 0.70f, true);
+    MeshSculptor.AddBeveledBox(st, postBase + new Vector3(-0.040f, 0.136f, 0f), new Vector3(0.032f, 0.032f, 0.032f), 0.004f, _iceGlowCyan, Vector3.Zero, 0.70f, false);
+    MeshSculptor.AddPyramid(st, postBase + new Vector3(-0.040f, 0.154f, 0f), 4, 0.024f, 0.016f, _ironDark, new Vector3(0f, 45f, 0f), 0.70f, true);
+  }
+
+  private static void BuildFungi(SurfaceTool st) {
+    // Dark mossy fungal soil pad grounded at Y = 0.
+    MeshSculptor.AddFrustum(st, new Vector3(0f, 0.011f, 0f), 8, 0.270f, 0.300f, 0.022f, new Color("#333E2C"), Vector3.Zero, 0.70f, true);
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(-0.14f, 0.018f, 0.12f), new Vector3(0.095f, 0.020f, 0.075f), 6, 3, new Color("#4A6634"), Vector3.Zero, 0.70f, true);
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(0.16f, 0.018f, 0.09f), new Vector3(0.088f, 0.018f, 0.080f), 6, 3, new Color("#425E2E"), Vector3.Zero, 0.70f, true);
+
+    // 3 varied curved pale-stalk mushrooms with spotted purple-violet & lime caps (max height <= 0.275).
+    AddMushroom(
+      st,
+      new Vector3(-0.10f, 0.020f, -0.09f),
+      stalkHeight: 0.175f,
+      capHeight: 0.072f,
+      capRadius: 0.128f,
+      lean: new Vector2(0.020f, 0.016f),
+      capBase: _sporePurpleDark,
+      capMid: _sporePurpleMid,
+      capTop: _sporeMagentaGlow,
+      spotColor: _sporeLimeGlow);
+
+    AddMushroom(
+      st,
+      new Vector3(0.135f, 0.020f, -0.04f),
+      stalkHeight: 0.125f,
+      capHeight: 0.056f,
+      capRadius: 0.098f,
+      lean: new Vector2(-0.016f, 0.014f),
+      capBase: _algaeDeep,
+      capMid: _algaeBright,
+      capTop: _sporeLimeGlow,
+      spotColor: _sporeMagentaGlow);
+
+    AddMushroom(
+      st,
+      new Vector3(-0.02f, 0.020f, 0.14f),
+      stalkHeight: 0.082f,
+      capHeight: 0.046f,
+      capRadius: 0.076f,
+      lean: new Vector2(0.010f, -0.012f),
+      capBase: _sporePurpleDark,
+      capMid: _sporeMagentaGlow,
+      capTop: new Color("#EA96FF"),
+      spotColor: _sporeLimeGlow);
+
+    // Tiny glowing spore pebbles scattered on the fungal soil pad.
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(0.11f, 0.030f, 0.14f), new Vector3(0.020f, 0.016f, 0.020f), 5, 3, _sporeLimeGlow, Vector3.Zero, 0.70f, false);
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(-0.20f, 0.028f, 0.05f), new Vector3(0.016f, 0.014f, 0.016f), 5, 3, _sporeMagentaGlow, Vector3.Zero, 0.70f, false);
+  }
+
+  private static void AddMushroom(
+    SurfaceTool st,
+    Vector3 basePos,
+    float stalkHeight,
+    float capHeight,
+    float capRadius,
+    Vector2 lean,
+    Color capBase,
+    Color capMid,
+    Color capTop,
+    Color spotColor) {
+    var paleStalk = new Color("#D8E4C8");
+    ReadOnlySpan<ProfileRing> stalkRings = [
+      new(new Vector3(0f, 0f, 0f), capRadius * 0.28f, capRadius * 0.28f, 6, 0f, 0f),
+      new(new Vector3(lean.X * 0.45f, stalkHeight * 0.45f, lean.Y * 0.45f), capRadius * 0.20f, capRadius * 0.20f, 6, 0.2f, 0f),
+      new(new Vector3(lean.X, stalkHeight, lean.Y), capRadius * 0.18f, capRadius * 0.18f, 6, 0.4f, 0f),
+    ];
+    MeshSculptor.AddLoftedProfile(st, stalkRings, 6, paleStalk, true, basePos, Vector3.Zero, 0.70f, true);
+
+    var capBasePos = basePos + new Vector3(lean.X, stalkHeight - 0.008f, lean.Y);
+    ReadOnlySpan<ProfileRing> capRings = [
+      new(new Vector3(0f, 0f, 0f), capRadius * 0.62f, capRadius * 0.62f, 8, 0f, 0f),
+      new(new Vector3(0f, capHeight * 0.18f, 0f), capRadius, capRadius, 8, 0.15f, 0f),
+      new(new Vector3(0f, capHeight * 0.58f, 0f), capRadius * 0.78f, capRadius * 0.78f, 8, 0f, 0f),
+      new(new Vector3(0f, capHeight * 0.90f, 0f), capRadius * 0.36f, capRadius * 0.36f, 8, 0.15f, 0f),
+      new(new Vector3(0f, capHeight, 0f), capRadius * 0.06f, capRadius * 0.06f, 8, 0f, 0f),
+    ];
+    ReadOnlySpan<Color> capColors = [capBase.Darkened(0.22f), capBase, capMid, capTop, capTop];
+    MeshSculptor.AddLoftedProfileColored(st, capRings, capColors, 8, true, capBasePos, Vector3.Zero, 0.70f, true);
+
+    // Bright glowing spots nestled across the mushroom cap slope.
+    var spotR = capRadius * 0.18f;
+    for (var i = 0; i < 4; i++) {
+      var ang = (i * (Mathf.Tau / 4f)) + 0.42f;
+      var dist = capRadius * ((i & 1) == 0 ? 0.56f : 0.42f);
+      var sy = capHeight * ((i & 1) == 0 ? 0.62f : 0.78f);
+      var sPos = capBasePos + new Vector3(Mathf.Cos(ang) * dist, sy, Mathf.Sin(ang) * dist);
+      MeshSculptor.AddFacetedEllipsoid(st, sPos, new Vector3(spotR, spotR * 0.65f, spotR), 5, 3, spotColor, Vector3.Zero, 0.70f, false);
+    }
+  }
+
+  private static void BuildAlgae(SurfaceTool st) {
+    // Swirled emerald-lime organic base mound grounded at Y = 0.
+    ReadOnlySpan<ProfileRing> moundRings = [
+      new(new Vector3(0f, 0.000f, 0f), 0.285f, 0.285f, 8, 0.0f, 0f),
+      new(new Vector3(0f, 0.044f, 0f), 0.252f, 0.246f, 8, 0.24f, 0f),
+      new(new Vector3(0f, 0.094f, 0f), 0.182f, 0.178f, 8, 0.48f, 0f),
+      new(new Vector3(0f, 0.128f, 0f), 0.092f, 0.092f, 8, 0.72f, 0f),
+    ];
+    ReadOnlySpan<Color> moundColors = [_algaeDeep, new("#2C8B48"), _algaeBright, new("#76EA4A")];
+    MeshSculptor.AddLoftedProfileColored(st, moundRings, moundColors, 8, true, Vector3.Zero, Vector3.Zero, 0.70f, true);
+
+    // Subtle organic rim pods around the swirled base.
+    for (var i = 0; i < 4; i++) {
+      var ang = (i * (Mathf.Tau / 4f)) + 0.35f;
+      var podPos = new Vector3(Mathf.Cos(ang) * 0.215f, 0.042f, Mathf.Sin(ang) * 0.215f);
+      MeshSculptor.AddFacetedEllipsoid(st, podPos, new Vector3(0.068f, 0.036f, 0.056f), 6, 3, (i & 1) == 0 ? _algaeDeep : _algaeBright, new Vector3(0f, Mathf.RadToDeg(-ang), 0f), 0.70f, true);
+    }
+
+    // 5 curved dark-green kelp fronds fanning outward and upward from the mound.
+    var kelpDark = new Color("#195436");
+    var kelpMid = new Color("#287A44");
+    for (var i = 0; i < 5; i++) {
+      var yawDeg = i * 72f + 16f;
+      var frondColor = (i & 1) == 0 ? kelpDark : kelpMid;
+      var baseOff = RotateY(new Vector3(0.085f, 0.115f, 0f), yawDeg);
+      var tipOff = RotateY(new Vector3(0.195f, 0.175f, 0f), yawDeg);
+      MeshSculptor.AddBox(st, baseOff, new Vector3(0.125f, 0.016f, 0.046f), frondColor, new Vector3(0f, yawDeg, 28f), 0.70f, true);
+      MeshSculptor.AddBox(st, tipOff, new Vector3(0.120f, 0.013f, 0.034f), frondColor.Lightened(0.08f), new Vector3(0f, yawDeg, 12f), 0.70f, true);
+    }
+
+    // 3 raised glowing lime-cyan spore bulbs rising on curved stalks.
+    var limeCyan = new Color("#6BFFB8");
+    ReadOnlySpan<(Vector3 BasePos, float Height, float BulbR, Vector2 Lean, Color GlowColor)> bulbs = [
+      (new Vector3(0.00f, 0.105f, -0.02f), 0.165f, 0.062f, new Vector2(0.014f, -0.016f), _sporeLimeGlow),
+      (new Vector3(-0.085f, 0.095f, 0.045f), 0.115f, 0.048f, new Vector2(-0.045f, 0.030f), limeCyan),
+      (new Vector3(0.080f, 0.090f, 0.050f), 0.095f, 0.042f, new Vector2(0.046f, 0.038f), _sporeLimeGlow),
+    ];
+    foreach (var bulb in bulbs) {
+      ReadOnlySpan<ProfileRing> stalkRings = [
+        new(new Vector3(0f, 0f, 0f), 0.020f, 0.020f, 6, 0f, 0f),
+        new(new Vector3(bulb.Lean.X * 0.5f, bulb.Height * 0.5f, bulb.Lean.Y * 0.5f), 0.015f, 0.015f, 6, 0.2f, 0f),
+        new(new Vector3(bulb.Lean.X, bulb.Height, bulb.Lean.Y), 0.018f, 0.018f, 6, 0.4f, 0f),
+      ];
+      MeshSculptor.AddLoftedProfile(st, stalkRings, 6, kelpMid, true, bulb.BasePos, Vector3.Zero, 0.70f, true);
+      var bulbCenter = bulb.BasePos + new Vector3(bulb.Lean.X, bulb.Height + (bulb.BulbR * 0.6f), bulb.Lean.Y);
+      // Dark emerald cup cradling the glowing spore bulb.
+      MeshSculptor.AddFrustum(st, bulbCenter - new Vector3(0f, bulb.BulbR * 0.56f, 0f), 6, bulb.BulbR * 0.76f, bulb.BulbR * 0.34f, 0.028f, _algaeDeep, Vector3.Zero, 0.70f, true);
+      MeshSculptor.AddFacetedEllipsoid(st, bulbCenter, new Vector3(bulb.BulbR, bulb.BulbR * 1.08f, bulb.BulbR), 7, 4, bulb.GlowColor, Vector3.Zero, 0.70f, false);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Tile Overlays
+  // -------------------------------------------------------------------------
+
+  private static void BuildIceOverlay(SurfaceTool st) {
+    // Crystalline pale-blue beveled ice sheet grounded at Y = 0.
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.018f, 0f), new Vector3(0.96f, 0.036f, 0.96f), 0.010f, _iceSheetBase, Vector3.Zero, 0.25f, true);
+
+    // Subtle lighter frost-white raised polygonal ice plate facets.
+    ReadOnlySpan<Vector2> plateA = [
+      new(-0.24f, -0.14f),
+      new(0.08f, -0.22f),
+      new(0.24f, -0.02f),
+      new(0.02f, 0.16f),
+      new(-0.22f, 0.08f),
+    ];
+    MeshSculptor.AddExtrudedPolygon(st, plateA, 0.008f, new Vector3(-0.08f, 0.038f, -0.06f), new Vector3(90f, 12f, 0f), _iceSheetFacet, 0.25f, true);
+
+    ReadOnlySpan<Vector2> plateB = [
+      new(-0.14f, -0.10f),
+      new(0.14f, -0.12f),
+      new(0.16f, 0.08f),
+      new(-0.06f, 0.12f),
+    ];
+    MeshSculptor.AddExtrudedPolygon(st, plateB, 0.007f, new Vector3(0.22f, 0.037f, 0.20f), new Vector3(90f, -18f, 0f), _iceSheetFacet, 0.25f, true);
+
+    // Beveled ice-crystal corner flecks.
+    ReadOnlySpan<(Vector3 Pos, Vector3 Rot, Color Col)> flecks = [
+      (new Vector3(-0.37f, 0.042f, -0.35f), new Vector3(12f, 24f, 8f), _iceCrystalLight),
+      (new Vector3(0.36f, 0.040f, -0.36f), new Vector3(-10f, -32f, 14f), _iceSheetFacet),
+      (new Vector3(-0.36f, 0.040f, 0.35f), new Vector3(14f, 44f, -10f), _iceCrystalMid),
+      (new Vector3(0.35f, 0.042f, 0.34f), new Vector3(-8f, -16f, -12f), _iceSheetFacet),
+    ];
+    foreach (var fleck in flecks) {
+      MeshSculptor.AddBeveledBox(st, fleck.Pos, new Vector3(0.086f, 0.018f, 0.064f), 0.006f, fleck.Col, fleck.Rot, 0.25f, true);
+    }
+  }
+
+  private static void BuildAlgaeOverlay(SurfaceTool st) {
+    // Organic emerald-lime algae mat bridging Water/Ocean tiles.
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.014f, 0f), new Vector3(0.93f, 0.028f, 0.93f), 0.008f, _algaeDeep, Vector3.Zero, 0.25f, true);
+
+    // Overlapping organic lime-green floating algae pads.
+    ReadOnlySpan<(Vector3 Pos, Vector3 Radii, Color Col)> pads = [
+      (new Vector3(-0.20f, 0.030f, -0.18f), new Vector3(0.20f, 0.008f, 0.18f), _algaeBright),
+      (new Vector3(0.18f, 0.030f, -0.20f), new Vector3(0.17f, 0.008f, 0.15f), new Color("#2F9C44")),
+      (new Vector3(0.02f, 0.032f, 0.02f), new Vector3(0.23f, 0.008f, 0.21f), _algaeBright),
+      (new Vector3(-0.22f, 0.030f, 0.22f), new Vector3(0.16f, 0.007f, 0.14f), new Color("#2F9C44")),
+      (new Vector3(0.22f, 0.031f, 0.19f), new Vector3(0.18f, 0.008f, 0.17f), _algaeBright),
+    ];
+    foreach (var pad in pads) {
+      MeshSculptor.AddFacetedEllipsoid(st, pad.Pos, pad.Radii, 7, 3, pad.Col, Vector3.Zero, 0.25f, true);
+    }
+
+    // Subtle glowing lime spore dots scattered across the floating pads.
+    ReadOnlySpan<Vector3> dots = [
+      new(-0.26f, 0.038f, -0.14f),
+      new(-0.08f, 0.039f, -0.06f),
+      new(0.12f, 0.039f, 0.08f),
+      new(0.24f, 0.038f, -0.18f),
+      new(-0.18f, 0.037f, 0.26f),
+      new(0.28f, 0.038f, 0.22f),
+    ];
+    foreach (var dot in dots) {
+      MeshSculptor.AddFacetedEllipsoid(st, dot, new Vector3(0.024f, 0.008f, 0.024f), 5, 3, _sporeLimeGlow, Vector3.Zero, 0.25f, false);
+    }
+  }
+
+  private static void BuildFloodedOverlay(SurfaceTool st) {
+    // Crisp shallow-turquoise water film keeping terrain and props completely readable.
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.007f, 0f), new Vector3(0.95f, 0.014f, 0.95f), 0.004f, _floodTeal, Vector3.Zero, 0.25f, false);
+
+    // Two subtle pale-cyan shimmer ripple bars angled gently across the sheen.
+    MeshSculptor.AddBeveledBox(st, new Vector3(-0.16f, 0.0155f, -0.22f), new Vector3(0.32f, 0.004f, 0.038f), 0.001f, _floodShimmer, new Vector3(0f, -18f, 0f), 0.25f, false);
+    MeshSculptor.AddBeveledBox(st, new Vector3(0.18f, 0.0155f, 0.24f), new Vector3(0.28f, 0.004f, 0.034f), 0.001f, _floodShimmer, new Vector3(0f, -18f, 0f), 0.25f, false);
+  }
+
+  private static void BuildSporesOverlay(SurfaceTool st) {
+    // 5 tiny scattered glowing violet-purple & lime spore clusters around tile edges, keeping center clear for units.
+    ReadOnlySpan<(Vector3 Pos, float Scale, Color CapGlow)> clusters = [
+      (new Vector3(-0.34f, 0f, -0.32f), 1.00f, _sporeMagentaGlow),
+      (new Vector3(0.33f, 0f, -0.30f), 0.88f, _sporeLimeGlow),
+      (new Vector3(-0.35f, 0f, 0.30f), 0.84f, _sporeLimeGlow),
+      (new Vector3(0.34f, 0f, 0.32f), 0.96f, _sporeMagentaGlow),
+      (new Vector3(0.02f, 0f, -0.37f), 0.78f, _sporeMagentaGlow),
+    ];
+    foreach (var cluster in clusters) {
+      var s = cluster.Scale;
+      // Dark-violet fungal puff base grounded at Y = 0.
+      MeshSculptor.AddFacetedEllipsoid(st, cluster.Pos + new Vector3(0f, 0.018f * s, 0f), new Vector3(0.072f, 0.026f, 0.068f) * s, 6, 3, _sporePurpleDark, Vector3.Zero, 0.25f, true);
+      // Primary glowing spore cap.
+      MeshSculptor.AddFacetedEllipsoid(st, cluster.Pos + new Vector3(0.012f * s, 0.044f * s, -0.008f * s), new Vector3(0.038f, 0.022f, 0.036f) * s, 6, 3, cluster.CapGlow, Vector3.Zero, 0.25f, false);
+      // Secondary tiny accent spore dot.
+      var altGlow = cluster.CapGlow == _sporeMagentaGlow ? _sporeLimeGlow : _sporeMagentaGlow;
+      MeshSculptor.AddFacetedEllipsoid(st, cluster.Pos + new Vector3(-0.034f * s, 0.032f * s, 0.024f * s), new Vector3(0.022f, 0.016f, 0.022f) * s, 5, 3, altGlow, Vector3.Zero, 0.25f, false);
+    }
+  }
+
   // -------------------------------------------------------------------------
   // Asymmetric Craggy Mountains
   // -------------------------------------------------------------------------
@@ -1298,6 +1795,9 @@ public sealed class PropMeshBuilder {
       TribeType.Vengir => (new Color("#433E46"), new Color("#28242C"), new Color("#5E5560"), 0.76f),
       TribeType.Elyrion => (new Color("#8E83A6"), new Color("#5D5373"), new Color("#F1EAF8"), 0.60f),
       TribeType.AiMo => (new Color("#859994"), new Color("#556662"), new Color("#F4F7F6"), 0.58f),
+      TribeType.Polaris => (new Color("#88BED6"), new Color("#5282A0"), new Color("#F4FCFF"), 0.48f),
+      TribeType.Aquarion => (new Color("#5E949E"), new Color("#3B6470"), new Color("#D8F0F2"), 0.68f),
+      TribeType.Cymanti => (new Color("#4A5844"), new Color("#2D362A"), new Color("#7FA852"), 0.70f),
       _ => (new Color("#8E98A2"), new Color("#5A636E"), _snowWhite, 0.60f),
     };
   }
@@ -1603,6 +2103,77 @@ public sealed class PropMeshBuilder {
         break;
       }
 
+      case TribeType.Polaris: {
+        // Heavy frost-laden glacier spruce with crystalline cyan-white snowy tiers.
+        MeshSculptor.AddFrustum(st, basePos + new Vector3(0f, 0.08f * scale, 0f), 5, 0.028f * scale, 0.044f * scale, 0.16f * scale, _frostStoneDark, rot, 0.70f, true);
+        MeshSculptor.AddPyramid(st, basePos + new Vector3(0f, 0.20f * scale, 0f), 6, 0.180f * scale, 0.21f * scale, new Color("#2C637C"), rot, 0.70f, true);
+        MeshSculptor.AddPyramid(st, basePos + new Vector3(0f, 0.295f * scale, 0f), 6, 0.145f * scale, 0.18f * scale, new Color("#5BA4BF"), new Vector3(0f, yawDeg + 30f, 0f), 0.70f, true);
+        MeshSculptor.AddPyramid(st, basePos + new Vector3(0f, 0.395f * scale, 0f), 6, 0.106f * scale, 0.16f * scale, new Color("#F4FCFF"), rot, 0.70f, true);
+        if ((index & 1) == 0) {
+          MeshSculptor.AddPyramid(st, basePos + new Vector3(0f, 0.485f * scale, 0f), 4, 0.024f * scale, 0.065f * scale, _iceGlowCyan, rot, 0.70f, false);
+        }
+        break;
+      }
+
+      case TribeType.Aquarion: {
+        // Graceful swaying coral-and-kelp trees with pale sand-coral trunks and turquoise/coral fan fronds.
+        ReadOnlySpan<ProfileRing> trunkRings = [
+          new(new Vector3(0f, 0f, 0f), 0.040f * scale, 0.040f * scale, 6, 0f, 0f),
+          new(new Vector3(0.024f * scale, 0.11f * scale, 0f), 0.030f * scale, 0.030f * scale, 6, 0.25f, 0f),
+          new(new Vector3(-0.012f * scale, 0.22f * scale, 0f), 0.024f * scale, 0.024f * scale, 6, 0.50f, 0f),
+        ];
+        MeshSculptor.AddLoftedProfile(st, trunkRings, 6, new Color("#DFD3BE"), true, basePos, rot, 0.70f, true);
+        var crownCenter = basePos + RotateY(new Vector3(-0.012f, 0.23f, 0f) * scale, yawDeg);
+        if ((index & 1) == 0) {
+          // Coral fan canopy alternating turquoise and vibrant coral-pink.
+          MeshSculptor.AddFacetedEllipsoid(st, crownCenter + new Vector3(0f, 0.065f * scale, 0f), new Vector3(0.145f, 0.088f, 0.082f) * scale, 7, 3, new Color("#26B8B8"), rot, 0.70f, true);
+          MeshSculptor.AddFacetedEllipsoid(st, crownCenter + RotateY(new Vector3(0.085f, 0.10f, 0.02f) * scale, yawDeg), new Vector3(0.086f, 0.068f, 0.056f) * scale, 6, 3, _coralPink, rot, 0.70f, true);
+          MeshSculptor.AddFacetedEllipsoid(st, crownCenter + RotateY(new Vector3(-0.080f, 0.075f, -0.02f) * scale, yawDeg), new Vector3(0.080f, 0.062f, 0.052f) * scale, 6, 3, _coralOrange, rot, 0.70f, true);
+        } else {
+          // Swaying sea-kelp fan fronds radiating upward.
+          for (var f = 0; f < 4; f++) {
+            var fDeg = yawDeg + (f * 90f) + 20f;
+            var frondOff = RotateY(new Vector3(0.078f * scale, 0.070f * scale, 0f), fDeg);
+            var frondCol = (f & 1) == 0 ? new Color("#20A8A0") : new Color("#4ED4C8");
+            MeshSculptor.AddBox(st, crownCenter + frondOff, new Vector3(0.150f * scale, 0.018f * scale, 0.056f * scale), frondCol, new Vector3(0f, fDeg, 42f), 0.70f, true);
+          }
+          MeshSculptor.AddFacetedEllipsoid(st, crownCenter + new Vector3(0f, 0.02f * scale, 0f), new Vector3(0.044f, 0.040f, 0.044f) * scale, 6, 3, _coralPink, rot, 0.70f, true);
+        }
+        break;
+      }
+
+      case TribeType.Cymanti: {
+        // Giant glowing spore-mushroom tree with curved dark stalk and wide spotted canopy.
+        var capBase = (index & 1) == 0 ? _sporePurpleDark : _algaeDeep;
+        var capMid = (index & 1) == 0 ? _sporePurpleMid : new Color("#389E4A");
+        var capTop = (index & 1) == 0 ? _sporeMagentaGlow : _algaeBright;
+        ReadOnlySpan<ProfileRing> stalkRings = [
+          new(new Vector3(0f, 0f, 0f), 0.052f * scale, 0.052f * scale, 6, 0f, 0f),
+          new(new Vector3(0.028f * scale, 0.13f * scale, 0f), 0.036f * scale, 0.036f * scale, 6, 0.25f, 0f),
+          new(new Vector3(0.008f * scale, 0.26f * scale, 0f), 0.028f * scale, 0.028f * scale, 6, 0.50f, 0f),
+        ];
+        MeshSculptor.AddLoftedProfile(st, stalkRings, 6, _chitinDark, true, basePos, rot, 0.70f, true);
+        var capPos = basePos + RotateY(new Vector3(0.008f, 0.245f, 0f) * scale, yawDeg);
+        ReadOnlySpan<ProfileRing> capRings = [
+          new(new Vector3(0f, 0f, 0f), 0.115f * scale, 0.115f * scale, 8, 0f, 0f),
+          new(new Vector3(0f, 0.028f * scale, 0f), 0.185f * scale, 0.185f * scale, 8, 0.18f, 0f),
+          new(new Vector3(0f, 0.088f * scale, 0f), 0.140f * scale, 0.140f * scale, 8, 0f, 0f),
+          new(new Vector3(0f, 0.136f * scale, 0f), 0.058f * scale, 0.058f * scale, 8, 0.18f, 0f),
+          new(new Vector3(0f, 0.152f * scale, 0f), 0.012f * scale, 0.012f * scale, 8, 0f, 0f),
+        ];
+        ReadOnlySpan<Color> capColors = [capBase.Darkened(0.20f), capBase, capMid, capTop, capTop];
+        MeshSculptor.AddLoftedProfileColored(st, capRings, capColors, 8, true, capPos, rot, 0.70f, true);
+        // 4 glowing lime spots on the mushroom tree canopy.
+        for (var s = 0; s < 4; s++) {
+          var sAng = yawDeg + (s * 90f) + 25f;
+          var rad = ((s & 1) == 0 ? 0.110f : 0.080f) * scale;
+          var sy = ((s & 1) == 0 ? 0.092f : 0.122f) * scale;
+          var spotOff = RotateY(new Vector3(rad, sy, 0f), sAng);
+          MeshSculptor.AddFacetedEllipsoid(st, capPos + spotOff, new Vector3(0.030f, 0.018f, 0.030f) * scale, 5, 3, _sporeLimeGlow, Vector3.Zero, 0.70f, false);
+        }
+        break;
+      }
+
       default: {
         // Yadakk warm cypress-pine mix.
         MeshSculptor.AddFrustum(st, basePos + new Vector3(0f, 0.09f * scale, 0f), 5, 0.028f * scale, 0.044f * scale, 0.18f * scale, _oakDark, rot, 0.70f, true);
@@ -1712,6 +2283,89 @@ public sealed class PropMeshBuilder {
       MeshSculptor.AddBox(st, new Vector3(side * 0.032f, 0.232f, 0.072f), new Vector3(0.010f, 0.074f, 0.010f), antler, new Vector3(-16f, 0f, -side * 34f), 0.70f, true);
       MeshSculptor.AddBox(st, new Vector3(side * 0.050f, 0.242f, 0.088f), new Vector3(0.008f, 0.040f, 0.008f), antler, new Vector3(28f, 0f, -side * 16f), 0.70f, true);
     }
+  }
+
+  private static void BuildPolarBear(SurfaceTool st) {
+    var furWhite = new Color("#F4FAFC");
+    var furShade = new Color("#CEE2EC");
+    var noseDark = new Color("#2B3238");
+
+    // 4 chunky snow-white legs grounded at Y = 0.
+    ReadOnlySpan<float> legX = [-0.046f, 0.046f];
+    ReadOnlySpan<float> legZ = [-0.050f, 0.050f];
+    foreach (var lx in legX) {
+      foreach (var lz in legZ) {
+        MeshSculptor.AddBeveledBox(st, new Vector3(lx, 0.038f, lz), new Vector3(0.042f, 0.076f, 0.042f), 0.009f, furShade, Vector3.Zero, 0.70f, true);
+      }
+    }
+    // Broad chunky body.
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(0f, 0.102f, 0f), new Vector3(0.082f, 0.070f, 0.104f), 7, 4, furWhite, Vector3.Zero, 0.70f, true);
+    // Stubby tail.
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(0f, 0.106f, -0.102f), new Vector3(0.024f, 0.024f, 0.024f), 5, 3, furShade, Vector3.Zero, 0.70f, true);
+    // Chunky head, snout, and dark nose tip.
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(0f, 0.132f, 0.096f), new Vector3(0.056f, 0.052f, 0.058f), 6, 4, furWhite, Vector3.Zero, 0.70f, true);
+    MeshSculptor.AddBox(st, new Vector3(0f, 0.118f, 0.144f), new Vector3(0.044f, 0.034f, 0.038f), furShade, Vector3.Zero, 0.70f, true);
+    MeshSculptor.AddBox(st, new Vector3(0f, 0.126f, 0.164f), new Vector3(0.018f, 0.014f, 0.010f), noseDark, Vector3.Zero, 0.70f, true);
+    // Round frosty ears.
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(-0.040f, 0.178f, 0.090f), new Vector3(0.020f, 0.020f, 0.016f), 5, 3, furShade, Vector3.Zero, 0.70f, true);
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(0.040f, 0.178f, 0.090f), new Vector3(0.020f, 0.020f, 0.016f), 5, 3, furShade, Vector3.Zero, 0.70f, true);
+  }
+
+  private static void BuildSeaTurtle(SurfaceTool st) {
+    var skinTeal = new Color("#2E9A92");
+    var shellDeep = new Color("#1E6E74");
+    var shellPlate = new Color("#58C4B4");
+    var bellySand = new Color("#E6D8B8");
+
+    // Pale sand belly shell grounded near Y = 0.
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(0f, 0.030f, 0f), new Vector3(0.078f, 0.030f, 0.094f), 8, 3, bellySand, Vector3.Zero, 0.70f, true);
+    // Chunky domed carapace shell with raised hexagonal ridge plate.
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(0f, 0.056f, 0f), new Vector3(0.086f, 0.054f, 0.104f), 8, 4, shellDeep, Vector3.Zero, 0.70f, true);
+    MeshSculptor.AddFrustum(st, new Vector3(0f, 0.096f, -0.004f), 6, 0.042f, 0.056f, 0.028f, shellPlate, Vector3.Zero, 0.70f, true);
+
+    // 4 splayed paddle flippers grounded cleanly.
+    MeshSculptor.AddBox(st, new Vector3(-0.104f, 0.022f, 0.036f), new Vector3(0.090f, 0.018f, 0.040f), skinTeal, new Vector3(0f, 22f, -8f), 0.70f, true);
+    MeshSculptor.AddBox(st, new Vector3(0.104f, 0.022f, 0.036f), new Vector3(0.090f, 0.018f, 0.040f), skinTeal, new Vector3(0f, -22f, 8f), 0.70f, true);
+    MeshSculptor.AddBox(st, new Vector3(-0.078f, 0.020f, -0.076f), new Vector3(0.056f, 0.016f, 0.032f), skinTeal, new Vector3(0f, -34f, -6f), 0.70f, true);
+    MeshSculptor.AddBox(st, new Vector3(0.078f, 0.020f, -0.076f), new Vector3(0.056f, 0.016f, 0.032f), skinTeal, new Vector3(0f, 34f, 6f), 0.70f, true);
+
+    // Rounded turtle head extending forward (+Z) and tiny tail (-Z).
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(0f, 0.048f, 0.122f), new Vector3(0.038f, 0.034f, 0.046f), 6, 4, skinTeal, Vector3.Zero, 0.70f, true);
+    MeshSculptor.AddPyramid(st, new Vector3(0f, 0.032f, -0.114f), 4, 0.014f, 0.034f, skinTeal, new Vector3(-90f, 0f, 0f), 0.70f, true);
+  }
+
+  private static void BuildForestBeetle(SurfaceTool st) {
+    var carapace = new Color("#2E362B");
+    var legColor = new Color("#222820");
+    var hornColor = new Color("#5A6E40");
+
+    // 6 sturdy insect legs splayed out left & right grounded at Y = 0.
+    ReadOnlySpan<float> legZ = [-0.054f, 0f, 0.054f];
+    foreach (var lz in legZ) {
+      MeshSculptor.AddBox(st, new Vector3(-0.088f, 0.024f, lz), new Vector3(0.052f, 0.014f, 0.016f), legColor, new Vector3(0f, 0f, 28f), 0.70f, true);
+      MeshSculptor.AddBox(st, new Vector3(0.088f, 0.024f, lz), new Vector3(0.052f, 0.014f, 0.016f), legColor, new Vector3(0f, 0f, -28f), 0.70f, true);
+    }
+
+    // Chunky domed dark chitin carapace + center wing-case seam.
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(0f, 0.068f, -0.008f), new Vector3(0.074f, 0.054f, 0.096f), 8, 4, carapace, Vector3.Zero, 0.70f, true);
+    MeshSculptor.AddBox(st, new Vector3(0f, 0.098f, -0.012f), new Vector3(0.012f, 0.040f, 0.140f), legColor, Vector3.Zero, 0.70f, true);
+
+    // Armored head thorax plate & curved mandibles/antennae facing +Z.
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(0f, 0.062f, 0.088f), new Vector3(0.048f, 0.036f, 0.042f), 6, 4, legColor, Vector3.Zero, 0.70f, true);
+    MeshSculptor.AddPyramid(st, new Vector3(-0.028f, 0.098f, 0.126f), 4, 0.010f, 0.056f, hornColor, new Vector3(48f, -14f, 18f), 0.70f, true);
+    MeshSculptor.AddPyramid(st, new Vector3(0.028f, 0.098f, 0.126f), 4, 0.010f, 0.056f, hornColor, new Vector3(48f, 14f, -18f), 0.70f, true);
+
+    // Bright glowing lime spots on the beetle carapace + glowing tail tip.
+    ReadOnlySpan<Vector3> glowSpots = [
+      new(-0.038f, 0.102f, -0.028f),
+      new(0.038f, 0.102f, -0.028f),
+      new(-0.042f, 0.092f, 0.028f),
+      new(0.042f, 0.092f, 0.028f),
+    ];
+    foreach (var spot in glowSpots) {
+      MeshSculptor.AddFacetedEllipsoid(st, spot, new Vector3(0.018f, 0.012f, 0.018f), 5, 3, _sporeLimeGlow, Vector3.Zero, 0.70f, false);
+    }
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(0f, 0.068f, -0.104f), new Vector3(0.024f, 0.020f, 0.022f), 6, 3, _sporeLimeGlow, Vector3.Zero, 0.70f, false);
   }
 
   // -------------------------------------------------------------------------

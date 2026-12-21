@@ -26,7 +26,8 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
   private uint _stamp;
 
   public HashSet<Vector2I> ReachableTiles(Vector2I troopPosition, bool canClimb = false, bool canNavigate = true,
-    bool canEmbark = false, bool canDisembark = false, Func<uint, uint, bool>? areAllies = null) {
+    bool canEmbark = false, bool canDisembark = false, Func<uint, uint, bool>? areAllies = null,
+    byte[]? tileOverlays = null, byte[]? troopStatuses = null, Func<uint, TribeType>? tribeOfPlayer = null) {
     var reachable = new HashSet<Vector2I>();
     if (!IsInsideGrid(troopPosition)) return reachable;
 
@@ -35,12 +36,20 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
     var startData = troopManager[startIndex];
     if (!startData.IsValid()) return reachable;
 
+    var startStatus = troopStatuses != null && startIndex < troopStatuses.Length
+      ? (TroopStatusFlags)troopStatuses[startIndex]
+      : TroopStatusFlags.None;
+    if (startStatus.HasFlag(TroopStatusFlags.Frozen)) return reachable;
+
     var troop = troopManager[startData.Type];
     var mover = startData.Player;
-    var budget = troop.Movement * 2;
+    var budget = (troop.Movement + (startStatus.HasFlag(TroopStatusFlags.Boosted) ? 1u : 0u)) * 2;
     var isNaval = troop.Skills.HasSkill(Skill.Water);
     var isFlying = troop.Skills.HasSkill(Skill.Fly);
+    var isAmphibious = troop.Skills.HasSkill(Skill.Amphibious);
     var hasCreep = troop.Skills.HasSkill(Skill.Creep);
+    var hasSkate = troop.Skills.HasSkill(Skill.Skate);
+    var moverTribe = tribeOfPlayer?.Invoke(mover);
     var canCarry = isNaval && troop.Skills.HasSkill(Skill.Carry);
 
     lock (_searchLock) {
@@ -58,13 +67,17 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
         while (_frontier.TryDequeue(out var current, out var cost)) {
           if (cost > _bestCost[current]) continue;
 
+          var currentOverlay = OverlayAt(tileOverlays, current);
           gameGrid.IndexToGridPosition(current, out var cx, out var cy);
           if (current != startIndex) {
             reachable.Add(new Vector2I((int)cx, (int)cy));
-            if (IsTerminal(current, cx, cy, mover, isNaval, isFlying, hasCreep, canClimb, areAllies)) continue;
+            if (IsTerminal(current, cx, cy, mover, isNaval, isFlying, isAmphibious, hasCreep, canClimb, currentOverlay,
+                  moverTribe, areAllies))
+              continue;
           }
 
-          var leavingRoad = !isNaval && !isFlying && CanUseRoad(gameGrid[current], mover, areAllies);
+          var leavingEffectiveRoad = !isNaval && !isFlying &&
+                                     IsEffectiveRoad(gameGrid[current], currentOverlay, mover, moverTribe, areAllies);
           foreach (var direction in WrapperDirection.Directions) {
             var nx = (int)cx + direction.X;
             var ny = (int)cy + direction.Y;
@@ -74,14 +87,23 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
             if (troopManager[nextIndex].IsValid()) continue;
 
             var nextTile = gameGrid[nextIndex];
-            var isEmbarkTile = canEmbark && !isNaval && !isFlying && IsFriendlyPort(nextTile, mover, areAllies);
+            var nextOverlay = OverlayAt(tileOverlays, nextIndex);
+            var isEmbarkTile = canEmbark && !isNaval && !isFlying && !isAmphibious && nextOverlay != TileOverlay.Ice &&
+                               IsFriendlyPort(nextTile, mover, areAllies);
             var isDisembarkTile = canDisembark && canCarry && IsLandTile(nextTile, canClimb);
 
             if (!isEmbarkTile && !isDisembarkTile &&
-                (!troop.Skills.CanEnter(nextTile, canClimb, canNavigate) || !CanCrossInto(nextTile, direction)))
+                (!troop.Skills.CanEnter(nextTile, canClimb, canNavigate, nextOverlay) ||
+                 !CanCrossInto(nextTile, direction)))
               continue;
 
-            var newCost = cost + (leavingRoad && CanUseRoad(nextTile, mover, areAllies) ? 1u : 2u);
+            var stepCost = hasSkate && nextOverlay == TileOverlay.Ice
+              ? 1u
+              : !isNaval && !isFlying && leavingEffectiveRoad &&
+                IsEffectiveRoad(nextTile, nextOverlay, mover, moverTribe, areAllies)
+                ? 1u
+                : 2u;
+            var newCost = cost + stepCost;
             if (newCost > budget || (_visitedStamp[nextIndex] == stamp && _bestCost[nextIndex] <= newCost)) continue;
 
             _visitedStamp[nextIndex] = stamp;
@@ -123,12 +145,24 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
     IsRoad(tile) && (tile.Owner == 0 || tile.Owner == (int)mover ||
                      (tile.Owner > 0 && areAllies != null && areAllies(mover, (uint)tile.Owner)));
 
-  private bool IsTerminal(uint index, uint x, uint y, uint mover, bool isNaval, bool isFlying, bool hasCreep,
-    bool canClimb, Func<uint, uint, bool>? areAllies) {
+  private static TileOverlay OverlayAt(byte[]? tileOverlays, uint index) =>
+    tileOverlays != null && index < tileOverlays.Length ? (TileOverlay)tileOverlays[index] : TileOverlay.None;
+
+  private static bool IsEffectiveRoad(Tile tile, TileOverlay overlay, uint mover, TribeType? moverTribe,
+    Func<uint, uint, bool>? areAllies) =>
+    CanUseRoad(tile, mover, areAllies) || (moverTribe == TribeType.Aquarion && overlay == TileOverlay.Flooded);
+
+  private bool IsTerminal(uint index, uint x, uint y, uint mover, bool isNaval, bool isFlying, bool isAmphibious,
+    bool hasCreep, bool canClimb, TileOverlay currentOverlay, TribeType? moverTribe, Func<uint, uint, bool>? areAllies) {
     var tile = gameGrid[index];
-    if (!isNaval && !isFlying && IsFriendlyPort(tile, mover, areAllies)) return true;
+    if (!isNaval && !isFlying && !isAmphibious && currentOverlay != TileOverlay.Ice &&
+        IsFriendlyPort(tile, mover, areAllies))
+      return true;
     if (isNaval && IsLandTile(tile, canClimb)) return true;
-    if (tile.Kind == TileKind.Forest && !isFlying && !hasCreep && !CanUseRoad(tile, mover, areAllies)) return true;
+    if (currentOverlay == TileOverlay.Algae && !isFlying && !hasCreep && moverTribe != TribeType.Cymanti) return true;
+    if (tile.Kind == TileKind.Forest && !isFlying && !hasCreep &&
+        !IsEffectiveRoad(tile, currentOverlay, mover, moverTribe, areAllies))
+      return true;
     if (tile.Kind == TileKind.Mountain && !isFlying && !hasCreep) return true;
     return !hasCreep && IsAdjacentToEnemy(x, y, mover, areAllies);
   }

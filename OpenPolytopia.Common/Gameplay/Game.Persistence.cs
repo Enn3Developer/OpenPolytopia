@@ -17,6 +17,8 @@ public partial class Game {
     _playersById = players.ToDictionary(p => p.Id);
     _turnIndexById = players.Select((p, i) => (p.Id, i)).ToDictionary(e => e.Id, e => e.i);
     _carriedTypes = new byte[grid.Size * grid.Size];
+    _tileOverlays = new byte[grid.Size * grid.Size];
+    _troopStatuses = new byte[grid.Size * grid.Size];
   }
 
   public GameSnapshot ToSnapshot() {
@@ -38,6 +40,7 @@ public partial class Game {
         Id = p.Id,
         Tribe = p.Tribe,
         TeamId = p.TeamId,
+        BotDifficulty = p.BotDifficulty,
         Stars = p.Stars,
         Score = p.Score.ScoreValue,
         Alive = p.Alive,
@@ -68,6 +71,14 @@ public partial class Game {
         ? [.. _embassies.OrderBy(e => e.From).ThenBy(e => e.To).Select(e => new EmbassySnapshot(e.From, e.To))]
         : null,
       AttackLocks = CaptureAttackLocks(),
+      TileOverlays = [.. _tileOverlays],
+      TroopStatuses = [.. _troopStatuses],
+      CentipedeChains = _centipedeChains.Count > 0
+        ? _centipedeChains.ToDictionary(entry => entry.Key, entry => entry.Value.ToArray())
+        : null,
+      IceBankTiles = _iceBankTiles.Count > 0 ? [.. _iceBankTiles.OrderBy(i => i)] : null,
+      OutpostTiles = _outpostTiles.Count > 0 ? [.. _outpostTiles.OrderBy(i => i)] : null,
+      FungiTiles = _fungiTiles.Count > 0 ? [.. _fungiTiles.OrderBy(i => i)] : null,
     };
   }
 
@@ -275,6 +286,51 @@ public partial class Game {
       }
     }
 
+    if (snapshot.TileOverlays is { Length: > 0 } overlays) {
+      if (overlays.Length != cells)
+        throw new ArgumentException(
+          $"a {snapshot.GridSize}x{snapshot.GridSize} grid has {cells} cells, the snapshot has {overlays.Length} tile overlay slots",
+          nameof(snapshot));
+      Array.Copy(overlays, game._tileOverlays, cells);
+    }
+
+    if (snapshot.TroopStatuses is { Length: > 0 } statuses) {
+      if (statuses.Length != cells)
+        throw new ArgumentException(
+          $"a {snapshot.GridSize}x{snapshot.GridSize} grid has {cells} cells, the snapshot has {statuses.Length} troop status slots",
+          nameof(snapshot));
+      Array.Copy(statuses, game._troopStatuses, cells);
+    }
+
+    if (snapshot.CentipedeChains is { Count: > 0 } chains) {
+      foreach (var (headIdx, segments) in chains) {
+        if (headIdx >= cells || segments is not { Length: > 0 }) continue;
+        var list = new List<uint>(segments.Length);
+        foreach (var segIdx in segments) {
+          if (segIdx < cells) list.Add(segIdx);
+        }
+        if (list.Count > 0) game._centipedeChains[headIdx] = list;
+      }
+    }
+
+    if (snapshot.IceBankTiles is { Length: > 0 } iceBankTiles) {
+      foreach (var idx in iceBankTiles) {
+        if (idx < cells) game._iceBankTiles.Add(idx);
+      }
+    }
+
+    if (snapshot.OutpostTiles is { Length: > 0 } outpostTiles) {
+      foreach (var idx in outpostTiles) {
+        if (idx < cells) game._outpostTiles.Add(idx);
+      }
+    }
+
+    if (snapshot.FungiTiles is { Length: > 0 } fungiTiles) {
+      foreach (var idx in fungiTiles) {
+        if (idx < cells) game._fungiTiles.Add(idx);
+      }
+    }
+
     return game;
   }
 
@@ -289,7 +345,8 @@ public partial class Game {
         throw new ArgumentException($"node {techId} of player {snapshot.Id} isn't in the tech tree", nameof(snapshot));
     }
 
-    var player = new PlayerState(snapshot.Id, snapshot.Tribe, snapshot.Stars, techTree, snapshot.TeamId) {
+    var player = new PlayerState(snapshot.Id, snapshot.Tribe, snapshot.Stars, techTree, snapshot.TeamId,
+      snapshot.BotDifficulty) {
       Alive = snapshot.Alive,
     };
     player.Score.Restore(snapshot.Score);

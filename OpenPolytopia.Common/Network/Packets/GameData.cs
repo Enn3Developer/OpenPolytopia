@@ -15,6 +15,8 @@ public class GamePlayerData : INetworkSerializable {
   public List<uint> PeaceAllies = [];
   public List<uint> PendingPeaceFrom = [];
   public List<uint> AttackLockedTargets = [];
+  public bool IsBot;
+  public byte BotDifficulty;
 
   public void Serialize(List<byte> bytes) {
     PlayerId.Serialize(bytes);
@@ -30,6 +32,8 @@ public class GamePlayerData : INetworkSerializable {
     SerializeUIntList(PeaceAllies, bytes);
     SerializeUIntList(PendingPeaceFrom, bytes);
     SerializeUIntList(AttackLockedTargets, bytes);
+    IsBot.Serialize(bytes);
+    BotDifficulty.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -46,6 +50,8 @@ public class GamePlayerData : INetworkSerializable {
     DeserializeUIntList(PeaceAllies, bytes, ref index);
     DeserializeUIntList(PendingPeaceFrom, bytes, ref index);
     DeserializeUIntList(AttackLockedTargets, bytes, ref index);
+    IsBot.Deserialize(bytes, ref index);
+    BotDifficulty.Deserialize(bytes, ref index);
   }
 
   private static void SerializeUIntList(List<uint> list, List<byte> bytes) {
@@ -67,17 +73,23 @@ public class TileUpdate : INetworkSerializable {
   public uint Index;
   public ulong Tile;
   public uint Troop;
+  public byte Overlay;
+  public byte TroopStatus;
 
   public void Serialize(List<byte> bytes) {
     Index.Serialize(bytes);
     Tile.Serialize(bytes);
     Troop.Serialize(bytes);
+    Overlay.Serialize(bytes);
+    TroopStatus.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
     Index.Deserialize(bytes, ref index);
     Tile.Deserialize(bytes, ref index);
     Troop.Deserialize(bytes, ref index);
+    Overlay.Deserialize(bytes, ref index);
+    TroopStatus.Deserialize(bytes, ref index);
   }
 }
 

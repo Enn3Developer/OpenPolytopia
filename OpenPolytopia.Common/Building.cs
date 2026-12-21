@@ -24,6 +24,10 @@ public enum BuildingType {
   [EnumMember(Value = "road")] Road,
   [EnumMember(Value = "market")] Market,
   [EnumMember(Value = "sanctuary")] Sanctuary,
+  [EnumMember(Value = "iceBank")] IceBank,
+  [EnumMember(Value = "outpost")] Outpost,
+  [EnumMember(Value = "fungi")] Fungi,
+  [EnumMember(Value = "algae")] Algae,
 }
 
 public class Building {

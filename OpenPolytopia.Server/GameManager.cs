@@ -53,7 +53,7 @@ public class GameManager {
     for (var i = 0; i < lobby.Players.Count; i++) {
       var lp = lobby.Players[i];
       var playerId = i + 1;
-      players[i] = new Player((TribeType)lp.Tribe, playerId, lp.TeamId);
+      players[i] = new Player((TribeType)lp.Tribe, playerId, lp.TeamId, lp.BotDifficulty);
       connections[playerId] = lp.PlayerId;
       names[playerId] = lp.Name;
     }

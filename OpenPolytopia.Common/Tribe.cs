@@ -63,6 +63,9 @@ public enum TribeType {
   [EnumMember(Value = "aiMo")] AiMo = 9,
   [EnumMember(Value = "quetzali")] Quetzali = 10,
   [EnumMember(Value = "yadakk")] Yadakk = 11,
+  [EnumMember(Value = "polaris")] Polaris = 12,
+  [EnumMember(Value = "aquarion")] Aquarion = 13,
+  [EnumMember(Value = "cymanti")] Cymanti = 14,
 }
 
 [JsonConverter(typeof(CamelCaseEnumConverter<ResourceType>))]

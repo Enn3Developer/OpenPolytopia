@@ -178,15 +178,26 @@ public static class SkillsExtension {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static bool HasSkill(this Skill[] skills, Skill skill) => Array.IndexOf(skills, skill) >= 0;
 
-  public static bool CanEnter(this Skill[] skills, Tile tile, bool canClimb, bool canNavigate = true) {
+  public static bool CanEnter(this Skill[] skills, Tile tile, bool canClimb, bool canNavigate = true,
+    TileOverlay overlay = TileOverlay.None) {
     if (skills.HasSkill(Skill.Fly)) return true;
+    if (skills.HasSkill(Skill.Amphibious)) {
+      return tile.Kind switch {
+        TileKind.Field or TileKind.Forest or TileKind.Village or TileKind.Water => true,
+        TileKind.Mountain => canClimb,
+        TileKind.Ocean => canNavigate || overlay is TileOverlay.Ice or TileOverlay.Algae,
+        _ => false,
+      };
+    }
     if (skills.HasSkill(Skill.Water)) {
-      return tile.Kind == TileKind.Water || (tile.Kind == TileKind.Ocean && canNavigate);
+      return (tile.Kind == TileKind.Water || (tile.Kind == TileKind.Ocean && canNavigate)) &&
+             overlay != TileOverlay.Ice;
     }
     return tile.Kind switch {
       TileKind.Field or TileKind.Forest or TileKind.Village => true,
       TileKind.Mountain => canClimb,
-      TileKind.Water => tile.Roads,
+      TileKind.Water => tile.Roads || overlay is TileOverlay.Ice or TileOverlay.Algae,
+      TileKind.Ocean => overlay is TileOverlay.Ice or TileOverlay.Algae,
       _ => false,
     };
   }
@@ -219,6 +230,21 @@ public enum Skill {
   [EnumMember(Value = "water")] Water,
   [EnumMember(Value = "detect")] Detect,
   [EnumMember(Value = "creep")] Creep,
+  [EnumMember(Value = "autoFreeze")] AutoFreeze,
+  [EnumMember(Value = "freeze")] Freeze,
+  [EnumMember(Value = "skate")] Skate,
+  [EnumMember(Value = "boost")] Boost,
+  [EnumMember(Value = "poison")] Poison,
+  [EnumMember(Value = "explode")] Explode,
+  [EnumMember(Value = "eat")] Eat,
+}
+
+[Flags]
+public enum TroopStatusFlags : byte {
+  None = 0,
+  Frozen = 1,
+  Poisoned = 2,
+  Boosted = 4,
 }
 
 [JsonConverter(typeof(CamelCaseEnumConverter<TroopType>))]
@@ -241,6 +267,20 @@ public enum TroopType {
   [EnumMember(Value = "juggernaut")] Juggernaut,
   [EnumMember(Value = "dinghy")] Dinghy,
   [EnumMember(Value = "pirate")] Pirate,
+  [EnumMember(Value = "mooni")] Mooni = 18,
+  [EnumMember(Value = "iceArcher")] IceArcher = 19,
+  [EnumMember(Value = "battleSled")] BattleSled = 20,
+  [EnumMember(Value = "iceFortress")] IceFortress = 21,
+  [EnumMember(Value = "gaami")] Gaami = 22,
+  [EnumMember(Value = "amphibian")] Amphibian = 23,
+  [EnumMember(Value = "tridention")] Tridention = 24,
+  [EnumMember(Value = "crab")] Crab = 25,
+  [EnumMember(Value = "shaman")] Shaman = 26,
+  [EnumMember(Value = "hexapod")] Hexapod = 27,
+  [EnumMember(Value = "raychi")] Raychi = 28,
+  [EnumMember(Value = "doomux")] Doomux = 29,
+  [EnumMember(Value = "centipede")] Centipede = 30,
+  [EnumMember(Value = "segment")] Segment = 31,
 }
 
 public class TroopsSerializedData {

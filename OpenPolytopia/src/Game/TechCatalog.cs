@@ -3,6 +3,7 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 using Godot;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
@@ -32,6 +33,23 @@ public static class TechCatalog {
     new(0.96f, 0.58f, 0.66f), // 16: Salmon Pink
   ];
 
+  // cspell:disable
+  private static readonly string[] _polarisCities = [
+    "Glacia", "Frosti", "Borealis", "Nivalis", "Tundra", "Svalbard", "Isfjord", "Rime",
+    "Skadi", "Vinter", "Kaldor", "Nordis", "Crystal", "Flake", "Polaris", "Sleet",
+  ];
+
+  private static readonly string[] _aquarionCities = [
+    "Coralia", "Nereid", "Pelagia", "Thalassa", "Marella", "Tidal", "Laguna", "Reef",
+    "Atoll", "Triton", "Beryl", "Brine", "Cove", "Kelp", "Pearl", "Siren",
+  ];
+
+  private static readonly string[] _cymantiCities = [
+    "Sporea", "Mycel", "Funga", "Hypha", "Blight", "Lichen", "Mire", "Pustule",
+    "Carapace", "Mantis", "Chitin", "Mandible", "Vesper", "Toadstool", "Moss", "Venom",
+  ];
+  // cspell:enable
+
   private static readonly Dictionary<string, string> _techExtras = new(StringComparer.Ordinal) {
     ["sailing"] = "Embark via Ports onto water",
     ["ramming"] = "Embark as Rammer ships",
@@ -45,15 +63,20 @@ public static class TechCatalog {
 
   private static readonly Dictionary<string, string> _skillDisplayNames = new(StringComparer.OrdinalIgnoreCase) {
     ["amphibious"] = "Amphibious",
+    ["autofreeze"] = "Auto-Freeze",
+    ["boost"] = "Boost",
     ["carry"] = "Carry",
     ["convert"] = "Convert",
     ["creep"] = "Creep",
     ["dash"] = "Dash",
     ["detect"] = "Detect",
+    ["eat"] = "Eat",
     ["escape"] = "Escape",
+    ["explode"] = "Explode",
     ["floating"] = "Floating",
     ["fly"] = "Fly",
     ["fortify"] = "Fortify",
+    ["freeze"] = "Freeze",
     ["grow"] = "Grow",
     ["heal"] = "Heal",
     ["hide"] = "Hide",
@@ -61,7 +84,9 @@ public static class TechCatalog {
     ["infiltrate"] = "Infiltrate",
     ["navigate"] = "Navigate",
     ["persist"] = "Persist",
+    ["poison"] = "Poison",
     ["scout"] = "Scout",
+    ["skate"] = "Skate",
     ["sneak"] = "Sneak",
     ["splash"] = "Splash",
     ["static"] = "Static",
@@ -72,10 +97,17 @@ public static class TechCatalog {
   };
 
   private static readonly Dictionary<string, string> _skillTooltips = new(StringComparer.OrdinalIgnoreCase) {
+    ["autofreeze"] = "Freezes adjacent water into ice and freezes nearby enemies",
+    ["boost"] = "Grants adjacent allies extra attack and movement",
     ["creep"] = "Ignores terrain and enemy zone of control",
+    ["eat"] = "Defeating an enemy grows a new Centipede segment",
+    ["explode"] = "Detonates to damage and poison adjacent enemies",
+    ["freeze"] = "Freezes target enemy unit for one turn",
     ["hide"] = "Invisible beyond 1 tile; 0.5x defense",
     ["infiltrate"] = "Steals stars and spawns rebels in enemy city",
     ["detect"] = "Reveals hidden Cloaks within 2 tiles",
+    ["poison"] = "Applies poison that weakens target defense",
+    ["skate"] = "Glides across ice tiles with doubled movement",
     ["sneak"] = "Ignores enemy zone of control when moving",
     ["dash"] = "Can attack after moving",
     ["escape"] = "Can move again after attacking",
@@ -113,6 +145,9 @@ public static class TechCatalog {
     TribeType.AiMo => new(0.34f, 0.72f, 0.68f),
     TribeType.Quetzali => new(0.20f, 0.64f, 0.34f),
     TribeType.Yadakk => new(0.78f, 0.60f, 0.34f),
+    (TribeType)12 => new(0.76f, 0.89f, 0.96f),
+    (TribeType)13 => new(0.24f, 0.66f, 0.68f),
+    (TribeType)14 => new(0.46f, 0.66f, 0.20f),
     _ => new(0.45f, 0.74f, 0.33f),
   };
 
@@ -129,14 +164,33 @@ public static class TechCatalog {
     TribeType.AiMo => new(0.14f, 0.46f, 0.48f),
     TribeType.Quetzali => new(0.08f, 0.40f, 0.22f),
     TribeType.Yadakk => new(0.34f, 0.46f, 0.26f),
+    (TribeType)12 => new(0.44f, 0.72f, 0.88f),
+    (TribeType)13 => new(0.88f, 0.42f, 0.44f),
+    (TribeType)14 => new(0.60f, 0.86f, 0.16f),
     _ => new(0.20f, 0.48f, 0.19f),
   };
 
   public static string TechDisplayName(string techId) {
     if (string.IsNullOrWhiteSpace(techId)) return "";
     if (techId == TroopMovement.FOREST_MAGIC) return "Forest Magic";
-    if (techId == "sanctuary") return "Sanctuary";
-    if (techId == "dragon_taming") return "Dragon Taming";
+    var explicitName = techId switch {
+      "sanctuary" => "Sanctuary",
+      "dragon_taming" => "Dragon Taming",
+      "frostwork" => "Frostwork",
+      "sledding" => "Sledding",
+      "polarism" => "Polarism",
+      "ice_fortress" => "Ice Fortress",
+      "ice_bank" => "Ice Bank",
+      "waterways" => "Waterways",
+      "tridentions" => "Tridentions",
+      "mycelium" => "Mycelium",
+      "fungi" => "Fungi",
+      "hexapods" => "Hexapods",
+      "raychi" => "Raychi",
+      "doomux" => "Doomux",
+      _ => null,
+    };
+    if (explicitName != null) return explicitName;
     var parts = techId.Split(['_', '-', ' '], StringSplitOptions.RemoveEmptyEntries);
     for (var i = 0; i < parts.Length; i++) {
       var part = parts[i].ToLowerInvariant();
@@ -159,6 +213,18 @@ public static class TechCatalog {
       "climbing" => "Climb Mountains, Mountain defense bonus (1.5×)",
       "aquatism" => "Build Water Temples, Water/Ocean defense bonus (1.5×)",
       "philosophy" => "Train Mind Benders (Convert enemies & Heal allies)",
+      "frostwork" => "Train Mooni (Auto-Freeze) & build Ice Outposts (+1 Pop)",
+      "sledding" => "Train Battle Sleds (Skate on ice with Dash & Escape)",
+      "polarism" => "Boost ice skating speed & frozen territory economy",
+      "ice_fortress" => "Train Ice Fortresses (Armored ranged ice artillery)",
+      "ice_bank" => "Build Ice Bank (Bonus stars from frozen tiles)",
+      "waterways" => "Train Amphibians (Move seamlessly across land & water)",
+      "tridentions" => "Train Tridentions (Ranged amphibious riders with Persist)",
+      "mycelium" => "Train Shamans (Boost allies) & grow Algae water bridges",
+      "fungi" => "Build Fungi (+2 Pop; poisons adjacent enemies)",
+      "hexapods" => "Train Hexapods (Fast stealth insects with Creep & Escape)",
+      "raychi" => "Train Raychi (Fast naval bugs that Explode into Algae)",
+      "doomux" => "Train Doomux (Armored bugs that Explode on death)",
       _ => null,
     };
     if (curated != null) return curated;
@@ -201,7 +267,7 @@ public static class TechCatalog {
     BuildingType.Road => "Road",
     BuildingType.Market => "Market",
     BuildingType.Sanctuary => "Sanctuary",
-    _ => type.ToString(),
+    _ => FormatPascalCase(type.ToString()),
   };
 
   public static string TribeSummary(TribeType tribe) => tribe switch {
@@ -217,6 +283,9 @@ public static class TechCatalog {
     TribeType.AiMo => "Ai-Mo: Starts with Climbing (Highland Peaks & Fruit)",
     TribeType.Quetzali => "Quetzali: Starts with Organization & Defender (Emerald Jungle)",
     TribeType.Yadakk => "Yadakk: Starts with Riding (Ochre Plains & Trade Routes)",
+    (TribeType)12 => "Polaris: Starts with Frostwork & Mooni (Frozen Glaciers)",
+    (TribeType)13 => "Aquarion: Starts with Waterways & Amphibian (Coral Seas)",
+    (TribeType)14 => "Cymanti: Starts with Mycelium & Shaman (Toxic Spores)",
     _ => tribe.ToString(),
   };
 
@@ -239,7 +308,7 @@ public static class TechCatalog {
     TroopType.Juggernaut => "Juggernaut",
     TroopType.Dinghy => "Dinghy",
     TroopType.Pirate => "Pirate",
-    _ => type.ToString(),
+    _ => FormatPascalCase(type.ToString()),
   };
 
   public static string SkillDisplayName(Skill skill) => SkillDisplayName(skill.ToString());
@@ -274,6 +343,41 @@ public static class TechCatalog {
     3 => "War",
     _ => "Neutral",
   };
+
+  public static string BotDifficultyName(byte difficulty) => difficulty switch {
+    0 => "Easy",
+    1 => "Normal",
+    2 => "Hard",
+    3 => "Crazy",
+    _ => "Normal",
+  };
+
+  public static string? SpecialTribeCityName(int tribeId, uint cityId, Vector2I position) {
+    var names = tribeId switch {
+      12 => _polarisCities,
+      13 => _aquarionCities,
+      14 => _cymantiCities,
+      _ => null,
+    };
+    if (names == null) return null;
+
+    var x = unchecked((uint)position.X);
+    var y = unchecked((uint)position.Y);
+    var index = unchecked(cityId + (x * 7u) + (y * 13u)) % (uint)names.Length;
+    return names[index];
+  }
+
+  private static string FormatPascalCase(string value) {
+    if (string.IsNullOrEmpty(value)) return value;
+    var sb = new StringBuilder(value.Length + 4);
+    for (var i = 0; i < value.Length; i++) {
+      var ch = value[i];
+      if (i > 0 && char.IsUpper(ch) && (char.IsLower(value[i - 1]) || (i + 1 < value.Length && char.IsLower(value[i + 1]))))
+        sb.Append(' ');
+      sb.Append(ch);
+    }
+    return sb.ToString();
+  }
 
   public static string ActionResultMessage(GameActionResult result) => result switch {
     GameActionResult.Ok => "Action succeeded.",

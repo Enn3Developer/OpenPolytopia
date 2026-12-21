@@ -195,7 +195,10 @@ public class GameTest {
     ((int)TribeType.AiMo).ShouldBe(9);
     ((int)TribeType.Quetzali).ShouldBe(10);
     ((int)TribeType.Yadakk).ShouldBe(11);
-    Enum.GetValues<TribeType>().Length.ShouldBe(12);
+    ((int)TribeType.Polaris).ShouldBe(12);
+    ((int)TribeType.Aquarion).ShouldBe(13);
+    ((int)TribeType.Cymanti).ShouldBe(14);
+    Enum.GetValues<TribeType>().Length.ShouldBe(15);
 
     var pieces = BuildPieces(3);
     var customTribes = new TribeManager();

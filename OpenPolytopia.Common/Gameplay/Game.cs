@@ -13,6 +13,12 @@ public partial class Game {
   private readonly Dictionary<TribeType, TroopType> _startingUnitByTribe = [];
   private readonly Dictionary<uint, Queue<int>> _pendingRewardQueues = [];
   private readonly byte[] _carriedTypes;
+  private readonly byte[] _tileOverlays;
+  private readonly byte[] _troopStatuses;
+  private readonly Dictionary<uint, List<uint>> _centipedeChains = [];
+  private readonly HashSet<uint> _iceBankTiles = [];
+  private readonly HashSet<uint> _outpostTiles = [];
+  private readonly HashSet<uint> _fungiTiles = [];
 
   public Grid Grid { get; }
   public CityManager Cities { get; }
@@ -58,7 +64,7 @@ public partial class Game {
         throw new ArgumentException($"tribe {player.Tribe} of player {player.Id} isn't registered", nameof(players));
 
       var state = new PlayerState(player.Id, player.Tribe, tribe.StartingStars,
-        techTreeDefinition.CreateTechTree(tribe), player.TeamId);
+        techTreeDefinition.CreateTechTree(tribe), player.TeamId, player.BotDifficulty);
       _startingUnitByTribe[player.Tribe] = tribe.StartingUnit;
       playerStates.Add(state);
       playersById.Add(player.Id, state);
@@ -73,6 +79,8 @@ public partial class Game {
     _playersById = playersById;
     _turnIndexById = turnIndexById;
     _carriedTypes = new byte[grid.Size * grid.Size];
+    _tileOverlays = new byte[grid.Size * grid.Size];
+    _troopStatuses = new byte[grid.Size * grid.Size];
   }
 
   public void Start() {
@@ -87,6 +95,12 @@ public partial class Game {
       foreach (var cityId in CityIdsOf(player.Id).Where(id => Cities[id].Capital)) {
         _capitalIdByPlayer.TryAdd(player.Id, cityId);
         var position = Grid.IndexToGridPosition(Cities.GetIndex(cityId));
+        if (player.Tribe == TribeType.Aquarion) {
+          foreach (var neighbor in Neighbors(position)) {
+            if (Grid[neighbor].Kind is TileKind.Field or TileKind.Forest or TileKind.Mountain)
+              SetOverlay(neighbor, TileOverlay.Flooded);
+          }
+        }
         Troops.SpawnTroop(position, (uint)player.Id, cityId, startingUnit);
         Cities.ModifyCity(cityId, (ref CityData city) => city.Troops = Math.Min(city.Troops + 1, 31));
         RevealAround(player, position, radius: 2, awardDiscoveryScore: false, checkFirstContact: false);
@@ -121,6 +135,7 @@ public partial class Game {
   public EndTurnResult EndTurn(int playerId) {
     var result = CheckTurn(playerId, out var player);
     if (result != GameActionResult.Ok) return Rejected(result);
+    ClearEndTurnStatuses(playerId);
     AutoResolvePendingRewards(player);
     CheckGameOver();
     if (Over) return new EndTurnResult(GameActionResult.Ok, Turn, 0, true, Winner);
@@ -143,7 +158,41 @@ public partial class Game {
     return raw == 0 ? null : (TroopType)(raw - 1);
   }
 
-  public int Income(int playerId) => CityIdsOf(playerId).Sum(cityId => Cities[cityId].Stars) + DiplomacyIncome(playerId);
+  public byte[] CopyTileOverlays() => [.. _tileOverlays];
+  public byte[] CopyTroopStatuses() => [.. _troopStatuses];
+
+  public TileOverlay GetOverlay(Vector2I position) =>
+    IsInside(position) ? (TileOverlay)_tileOverlays[Grid.GridPositionToIndex(position)] : TileOverlay.None;
+
+  public TileOverlay GetOverlay(uint index) =>
+    index < _tileOverlays.Length ? (TileOverlay)_tileOverlays[index] : TileOverlay.None;
+
+  public void SetOverlay(Vector2I position, TileOverlay overlay) {
+    if (IsInside(position)) _tileOverlays[Grid.GridPositionToIndex(position)] = (byte)overlay;
+  }
+
+  public TroopStatusFlags GetTroopStatus(Vector2I position) =>
+    IsInside(position) ? (TroopStatusFlags)_troopStatuses[Grid.GridPositionToIndex(position)] : TroopStatusFlags.None;
+
+  public TroopStatusFlags GetTroopStatus(uint index) =>
+    index < _troopStatuses.Length ? (TroopStatusFlags)_troopStatuses[index] : TroopStatusFlags.None;
+
+  public void SetTroopStatus(Vector2I position, TroopStatusFlags status) {
+    if (IsInside(position)) _troopStatuses[Grid.GridPositionToIndex(position)] = (byte)status;
+  }
+
+  public IReadOnlyList<Vector2I> GetCentipedeSegments(Vector2I headPosition) {
+    if (!IsInside(headPosition)) return [];
+    var headIdx = Grid.GridPositionToIndex(headPosition);
+    if (!_centipedeChains.TryGetValue(headIdx, out var segments) || segments.Count == 0) return [];
+    return [.. segments.Select(Grid.IndexToGridPosition)];
+  }
+
+  public int Income(int playerId) =>
+    CityIdsOf(playerId).Sum(cityId => Cities[cityId].Stars) +
+    DiplomacyIncome(playerId) +
+    (this[playerId] is { Alive: true, BotDifficulty: 4 } && ResolveCapitalId(playerId) != 0 ? 2 : 0) +
+    IceBankIncome(playerId);
   public uint OwnedCities(int playerId) => (uint)CityIdsOf(playerId).Count();
 
   public bool AreTeammates(int a, int b) =>
@@ -201,7 +250,7 @@ public partial class Game {
   internal bool IsInside(Vector2I position) =>
     position.X >= 0 && position.X < (int)Grid.Size && position.Y >= 0 && position.Y < (int)Grid.Size;
 
-  internal void KillTroop(uint index) {
+  internal void KillTroop(uint index, bool promoteSegment = true) {
     var troop = Troops[index];
     if (!troop.IsValid()) return;
 
@@ -211,7 +260,36 @@ public partial class Game {
       owner.Score.AddScore(ScoreType.LoseTroop(Troops[troop.Type].Cost));
 
     _carriedTypes[index] = 0;
+    _troopStatuses[index] = 0;
     Troops.DeleteTroop(Grid.IndexToGridPosition(index));
+
+    DetachSegment(index);
+
+    if (_centipedeChains.Remove(index, out var segments) && promoteSegment && Troops.IsRegistered(TroopType.Centipede)) {
+      for (var i = 0; i < segments.Count; i++) {
+        var segmentIndex = segments[i];
+        var segmentTroop = Troops[segmentIndex];
+        if (!segmentTroop.IsValid() || segmentTroop.Type != TroopType.Segment || segmentTroop.Player != troop.Player) continue;
+        var promotedMaxHp = Troops[TroopType.Centipede].MaxHp + (segmentTroop.Veteran ? 5u : 0u);
+        Troops.ModifyTroop(segmentIndex, (ref TroopData data) => {
+          data.Type = TroopType.Centipede;
+          data.Hp = promotedMaxHp;
+        });
+        if (i + 1 < segments.Count) {
+          var remaining = new List<uint>();
+          for (var j = i + 1; j < segments.Count; j++) {
+            var tailIndex = segments[j];
+            var tailTroop = Troops[tailIndex];
+            if (tailTroop.IsValid() && tailTroop.Type == TroopType.Segment && tailTroop.Player == troop.Player)
+              remaining.Add(tailIndex);
+            else
+              break;
+          }
+          if (remaining.Count > 0) _centipedeChains[segmentIndex] = remaining;
+        }
+        break;
+      }
+    }
   }
 
   internal int RevealAround(PlayerState player, Vector2I center, int radius, bool awardDiscoveryScore = true,
@@ -253,17 +331,122 @@ public partial class Game {
     return isMountain || isScout ? 2 : 1;
   }
 
-  internal void MoveCarriedType(Vector2I from, Vector2I to) {
+  internal void MoveTroopAuxState(Vector2I from, Vector2I to) {
     var fromIdx = Grid.GridPositionToIndex(from);
     var toIdx = Grid.GridPositionToIndex(to);
     _carriedTypes[toIdx] = _carriedTypes[fromIdx];
     _carriedTypes[fromIdx] = 0;
+    _troopStatuses[toIdx] = _troopStatuses[fromIdx];
+    _troopStatuses[fromIdx] = 0;
+  }
+
+  internal void DetachSegment(uint segmentIdx) {
+    uint? emptyHead = null;
+    foreach (var (headIdx, segments) in _centipedeChains) {
+      var pos = segments.IndexOf(segmentIdx);
+      if (pos < 0) continue;
+      segments.RemoveRange(pos, segments.Count - pos);
+      if (segments.Count == 0) emptyHead = headIdx;
+      break;
+    }
+    if (emptyHead is { } h) _centipedeChains.Remove(h);
+  }
+
+  internal void RemoveFromCentipedeChains(uint index) {
+    _centipedeChains.Remove(index);
+    DetachSegment(index);
+  }
+
+  internal void RelocateTroopInCentipedeChains(uint fromIdx, uint toIdx) {
+    if (_centipedeChains.Remove(fromIdx, out var segments)) _centipedeChains[toIdx] = segments;
+    foreach (var list in _centipedeChains.Values) {
+      var pos = list.IndexOf(fromIdx);
+      if (pos >= 0) {
+        list[pos] = toIdx;
+        break;
+      }
+    }
+  }
+
+  internal void MoveCentipedeChain(Vector2I oldHeadPos, Vector2I newHeadPos, PlayerState player) {
+    var oldHeadIndex = Grid.GridPositionToIndex(oldHeadPos);
+    if (!_centipedeChains.Remove(oldHeadIndex, out var oldSegments)) return;
+
+    var newHeadIndex = Grid.GridPositionToIndex(newHeadPos);
+    var newSegments = new List<uint>(oldSegments.Count);
+    var previousIndex = oldHeadIndex;
+
+    foreach (var segmentIndex in oldSegments) {
+      var segmentTroop = Troops[segmentIndex];
+      if (!segmentTroop.IsValid() || segmentTroop.Type != TroopType.Segment || segmentTroop.Player != (uint)player.Id) break;
+      if (Troops[previousIndex].IsValid()) break;
+      var segmentPosition = Grid.IndexToGridPosition(segmentIndex);
+      var previousPosition = Grid.IndexToGridPosition(previousIndex);
+      Troops.MoveTroop(segmentPosition, previousPosition);
+      MoveTroopAuxState(segmentPosition, previousPosition);
+      newSegments.Add(previousIndex);
+      previousIndex = segmentIndex;
+    }
+
+    if (newSegments.Count > 0) _centipedeChains[newHeadIndex] = newSegments;
+  }
+
+  internal void ApplyAutoFreeze(PlayerState player, Vector2I center) {
+    var changedIce = false;
+    if (Grid[center].Kind is TileKind.Water or TileKind.Ocean && GetOverlay(center) != TileOverlay.Ice) {
+      SetOverlay(center, TileOverlay.Ice);
+      changedIce = true;
+    }
+
+    foreach (var neighbor in Neighbors(center)) {
+      if (Grid[neighbor].Kind is TileKind.Water or TileKind.Ocean && GetOverlay(neighbor) != TileOverlay.Ice) {
+        SetOverlay(neighbor, TileOverlay.Ice);
+        changedIce = true;
+      }
+      var other = Troops[neighbor];
+      if (other.IsValid() && other.Player != (uint)player.Id && !AreAllies(player.Id, (int)other.Player))
+        _troopStatuses[Grid.GridPositionToIndex(neighbor)] |= (byte)TroopStatusFlags.Frozen;
+    }
+
+    if (changedIce && player.Tribe == TribeType.Polaris) UpdateCityConnections(player);
+  }
+
+  internal void TryApplyFungiPoison(PlayerState player, Vector2I position) {
+    if (player.Tribe == TribeType.Cymanti) return;
+    var tileIndex = Grid.GridPositionToIndex(position);
+    if (!_fungiTiles.Contains(tileIndex)) return;
+    var tile = Grid[tileIndex];
+    if (tile.Owner == player.Id || (tile.Owner > 0 && AreAllies(player.Id, tile.Owner))) return;
+    _troopStatuses[tileIndex] |= (byte)TroopStatusFlags.Poisoned;
+  }
+
+  private bool HasIceBank(int playerId) {
+    foreach (var idx in _iceBankTiles) {
+      if (Grid[idx].Owner == playerId) return true;
+    }
+    return false;
+  }
+
+  private int IceBankIncome(int playerId) {
+    if (!HasIceBank(playerId)) return 0;
+    var iceCount = 0;
+    for (var i = 0; i < _tileOverlays.Length; i++) {
+      if (_tileOverlays[i] == (byte)TileOverlay.Ice) iceCount++;
+    }
+    return Math.Min((iceCount / 5) * 2, 30);
+  }
+
+  private void ClearEndTurnStatuses(int playerId) {
+    foreach (var (index, troop) in Troops.Troops()) {
+      if (troop.Player != (uint)playerId) continue;
+      _troopStatuses[index] &= unchecked((byte)~(TroopStatusFlags.Frozen | TroopStatusFlags.Boosted));
+    }
   }
 
   internal void Eliminate(PlayerState player) {
     player.Alive = false;
     var troopIndexes = Troops.Troops().Where(e => e.Troop.Player == (uint)player.Id).Select(e => e.Index).ToList();
-    foreach (var index in troopIndexes) KillTroop(index);
+    foreach (var index in troopIndexes) KillTroop(index, promoteSegment: false);
     CleanupDiplomacyForEliminated(player.Id);
     CheckGameOver();
   }
@@ -273,9 +456,20 @@ public partial class Game {
     player.Stars += Income(player.Id);
     var ownTroops = Troops.Troops().Where(e => e.Troop.Player == (uint)player.Id).ToList();
     foreach (var (index, troop) in ownTroops) {
+      var isPoisoned = ((TroopStatusFlags)_troopStatuses[index]).HasFlag(TroopStatusFlags.Poisoned);
+      var rested = !troop.Moved && !troop.Attacked;
       var maxHp = MaxHpOf(troop);
-      var canHeal = !troop.Moved && !troop.Attacked && troop.Hp < maxHp;
-      var healAmount = canHeal && Grid[index].Owner == player.Id ? 4u : 2u;
+      var canHeal = false;
+      var healAmount = 0u;
+
+      if (isPoisoned) {
+        if (rested) _troopStatuses[index] &= unchecked((byte)~TroopStatusFlags.Poisoned);
+      }
+      else if (rested && troop.Hp < maxHp) {
+        canHeal = true;
+        healAmount = Grid[index].Owner == player.Id ? 4u : 2u;
+      }
+
       Troops.ModifyTroop(index, (ref TroopData data) => {
         if (canHeal) data.Hp = Math.Min(data.Hp + healAmount, maxHp);
         data.ResetActions();
@@ -284,13 +478,26 @@ public partial class Game {
 
     foreach (var (index, troop) in ownTroops) {
       if (!Troops[troop.Type].Skills.HasSkill(Skill.Heal)) continue;
+      if (GetTroopStatus(index).HasFlag(TroopStatusFlags.Frozen)) continue;
       var healerPosition = Grid.IndexToGridPosition(index);
       foreach (var neighbor in Neighbors(healerPosition)) {
         var ally = Troops[neighbor];
         if (!ally.IsValid() || (ally.Player != (uint)player.Id && !AreTeammates(player.Id, (int)ally.Player))) continue;
+        _troopStatuses[Grid.GridPositionToIndex(neighbor)] &= unchecked((byte)~TroopStatusFlags.Poisoned);
         var maxHp = MaxHpOf(ally);
         if (ally.Hp < maxHp)
           Troops.ModifyTroop(neighbor, (ref TroopData data) => data.Hp = Math.Min(data.Hp + 4u, maxHp));
+      }
+    }
+
+    foreach (var (index, troop) in ownTroops) {
+      if (!Troops[troop.Type].Skills.HasSkill(Skill.Boost)) continue;
+      if (GetTroopStatus(index).HasFlag(TroopStatusFlags.Frozen)) continue;
+      var shamanPosition = Grid.IndexToGridPosition(index);
+      foreach (var neighbor in Neighbors(shamanPosition)) {
+        var ally = Troops[neighbor];
+        if (!ally.IsValid() || (ally.Player != (uint)player.Id && !AreTeammates(player.Id, (int)ally.Player))) continue;
+        _troopStatuses[Grid.GridPositionToIndex(neighbor)] |= (byte)TroopStatusFlags.Boosted;
       }
     }
   }

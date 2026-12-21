@@ -83,6 +83,8 @@ public class ClientGameState {
   public TroopManager Troops { get; private set; }
   public BuildingManager Buildings { get; }
   public TechTreeDefinition TechTreeDefinition { get; }
+  public byte[] TileOverlays { get; private set; } = [];
+  public byte[] TroopStatuses { get; private set; } = [];
 
   public IReadOnlyList<GamePlayerData> Players => _players;
   public GamePlayerData? MyPlayer => GetPlayer(MyPlayerId);
@@ -148,6 +150,14 @@ public class ClientGameState {
     for (var i = 0u; i < troopCount; i++)
       Troops.SetRaw(i, packet.Troops[i]);
 
+    TileOverlays = new byte[cells];
+    if (packet.TileOverlays is { Length: > 0 } overlays)
+      Array.Copy(overlays, TileOverlays, Math.Min((int)cells, overlays.Length));
+
+    TroopStatuses = new byte[cells];
+    if (packet.TroopStatuses is { Length: > 0 } statuses)
+      Array.Copy(statuses, TroopStatuses, Math.Min((int)cells, statuses.Length));
+
     _players.Clear();
     _players.AddRange(packet.Players);
     MyPlayerId = _players.FirstOrDefault(p => p.AccountId == myAccountId)?.PlayerId ?? 0;
@@ -171,6 +181,10 @@ public class ClientGameState {
 
       Grid[tileUpdate.Index] = newTile;
       Troops.SetRaw(tileUpdate.Index, tileUpdate.Troop);
+      if (tileUpdate.Index < TileOverlays.Length)
+        TileOverlays[tileUpdate.Index] = tileUpdate.Overlay;
+      if (tileUpdate.Index < TroopStatuses.Length)
+        TroopStatuses[tileUpdate.Index] = tileUpdate.TroopStatus;
 
       if (HasFog && (tileUpdate.Tile != 0 || tileUpdate.Troop != 0)) {
         var byteIndex = (int)(tileUpdate.Index >> 3);
@@ -276,6 +290,18 @@ public class ClientGameState {
 
   public bool IsInside(Vector2I pos) =>
     pos.X >= 0 && pos.X < (int)WorldSize && pos.Y >= 0 && pos.Y < (int)WorldSize;
+
+  public TileOverlay GetOverlay(Vector2I pos) {
+    if (!IsInside(pos)) return TileOverlay.None;
+    var index = Grid.GridPositionToIndex(pos);
+    return index < TileOverlays.Length ? (TileOverlay)TileOverlays[index] : TileOverlay.None;
+  }
+
+  public TroopStatusFlags GetTroopStatus(Vector2I pos) {
+    if (!IsInside(pos)) return TroopStatusFlags.None;
+    var index = Grid.GridPositionToIndex(pos);
+    return index < TroopStatuses.Length ? (TroopStatusFlags)TroopStatuses[index] : TroopStatusFlags.None;
+  }
 
   public bool IsTileExplored(uint index) {
     if (!HasFog) return true;
@@ -389,7 +415,9 @@ public class ClientGameState {
     HasTech(playerId, techId) ||
     (techId == TroopMovement.HUNTING && HasTech(playerId, TroopMovement.FOREST_MAGIC)) ||
     (techId == "forestry" && HasTech(playerId, "sanctuary")) ||
-    (techId == "chivalry" && HasTech(playerId, "dragon_taming"));
+    (techId == "chivalry" && HasTech(playerId, "dragon_taming")) ||
+    (techId == "organization" && HasTech(playerId, "mycelium")) ||
+    (techId == "fishing" && HasTech(playerId, "frostwork"));
 
   public uint MaxHpOf(TroopData troop) => Troops[troop.Type].MaxHp + (troop.Veteran ? 5u : 0u);
 
@@ -426,13 +454,16 @@ public class ClientGameState {
   public HashSet<Vector2I> GetReachableTiles(Vector2I from) {
     if (!IsMyTurn || IsSpectator || !IsInside(from)) return [];
     var troop = Troops[from];
-    if (!troop.IsValid() || troop.Player != MyPlayerId || troop.Moved) return [];
+    if (!troop.IsValid() || troop.Player != MyPlayerId || troop.Moved ||
+        GetTroopStatus(from).HasFlag(TroopStatusFlags.Frozen))
+      return [];
     if (troop.Attacked && !Troops[troop.Type].Skills.HasSkill(Skill.Escape)) return [];
 
     var canClimb = HasEffectiveTech(MyPlayerId, TechIds.CLIMBING);
     var canNavigate = HasEffectiveTech(MyPlayerId, TroopMovement.NAVIGATION);
     return new TroopMovement(Troops, Grid).ReachableTiles(
-      from, canClimb, canNavigate, canEmbark: true, canDisembark: true, areAllies: AreAllies);
+      from, canClimb, canNavigate, canEmbark: true, canDisembark: true, areAllies: AreAllies,
+      tileOverlays: TileOverlays, troopStatuses: TroopStatuses, tribeOfPlayer: TribeOfPlayer);
   }
 
   public List<AttackTargetInfo> GetAttackableTargets(Vector2I from) {
@@ -440,7 +471,9 @@ public class ClientGameState {
     if (!IsMyTurn || IsSpectator || !IsInside(from)) return targets;
 
     var attacker = Troops[from];
-    if (!attacker.IsValid() || attacker.Player != MyPlayerId || attacker.Attacked) return targets;
+    if (!attacker.IsValid() || attacker.Player != MyPlayerId || attacker.Attacked ||
+        GetTroopStatus(from).HasFlag(TroopStatusFlags.Frozen))
+      return targets;
 
     var attackerDef = Troops[attacker.Type];
     var canConvert = attackerDef.Skills.HasSkill(Skill.Convert);
@@ -504,7 +537,9 @@ public class ClientGameState {
     if (!IsMyTurn || IsSpectator || !IsInside(pos)) return false;
 
     var troop = Troops[pos];
-    if (!troop.IsValid() || troop.Player != MyPlayerId || troop.Moved || troop.Attacked) return false;
+    if (!troop.IsValid() || troop.Player != MyPlayerId || troop.Moved || troop.Attacked ||
+        GetTroopStatus(pos).HasFlag(TroopStatusFlags.Frozen))
+      return false;
 
     if (GetCityAt(pos) is not { } city || city.Owner == (int)MyPlayerId) return false;
     return city.Owner <= 0 || !AreAllies(MyPlayerId, (uint)city.Owner);
@@ -517,30 +552,43 @@ public class ClientGameState {
     var tile = Grid[pos];
     var myStars = MyPlayer?.Stars ?? 0;
 
+    var overlay = GetOverlay(pos);
     foreach (var type in _buildingTypes) {
       if (Buildings[type] is not { } building) continue;
 
       if (type == BuildingType.Road) {
         if ((tile.Kind != TileKind.Field && tile.Kind != TileKind.Forest) || tile.Roads) continue;
+        if (building.RequiredTech != null && !IsTechInMyTree(building.RequiredTech)) continue;
         var reason = RoadDisabledReason(tile, building, myStars);
         options.Add(new BuildOption(type, TechCatalog.BuildingDisplayName(type), building.Cost, 0,
           reason == null, reason));
         continue;
       }
 
-      if (type == BuildingType.Sanctuary && !_myTechTreeIds.Contains(building.RequiredTech ?? "sanctuary"))
+      if (building.RequiredTech != null && !IsTechInMyTree(building.RequiredTech))
         continue;
 
-      var kindMatches = tile.Kind == building.Kind ||
-        (type == BuildingType.WaterTemple && tile.Kind == TileKind.Ocean);
+      var kindMatches = type switch {
+        BuildingType.WaterTemple => tile.Kind is TileKind.Water or TileKind.Ocean,
+        BuildingType.Outpost => tile.Kind is TileKind.Water or TileKind.Ocean && overlay == TileOverlay.Ice,
+        BuildingType.Algae => tile.Kind is TileKind.Water or TileKind.Ocean &&
+                              overlay is not (TileOverlay.Ice or TileOverlay.Algae),
+        BuildingType.IceBank => tile.Kind == building.Kind ||
+                                (tile.Kind is TileKind.Water or TileKind.Ocean && overlay == TileOverlay.Ice),
+        _ => tile.Kind == building.Kind,
+      };
       if (!kindMatches) continue;
 
-      if (building.RequiresResource != ResourceType.None &&
-          (!BuildingManager.TryGetResourceTile(building.RequiresResource, out _, out var resourceModifier) ||
-           tile.Modifier != resourceModifier))
+      if (type == BuildingType.Fungi) {
+        if (overlay != TileOverlay.Spores && tile.Modifier != (int)FieldTileModifier.Crop)
+          continue;
+      } else if (building.RequiresResource != ResourceType.None &&
+                 (!BuildingManager.TryGetResourceTile(building.RequiresResource, out _, out var resourceModifier) ||
+                  tile.Modifier != resourceModifier)) {
         continue;
+      }
 
-      var disabledReason = StructureDisabledReason(tile, building, myStars);
+      var disabledReason = StructureDisabledReason(type, tile, building, myStars);
       var populationGain = building.Population +
         (building.AdjacentPopulation * (uint)CountAdjacentMatching(pos, building.AdjacentTo));
       options.Add(new BuildOption(type, TechCatalog.BuildingDisplayName(type), building.Cost, populationGain,
@@ -559,10 +607,13 @@ public class ClientGameState {
     var full = city.Troops >= city.Level + 1;
     var myStars = MyPlayer?.Stars ?? 0;
 
+    var myTribe = TribeOfPlayer(MyPlayerId);
     foreach (var type in _troopTypes) {
       if (!Troops.IsRegistered(type)) continue;
       var stats = Troops[type];
       if (stats.Cost == 0) continue;
+      if (type == TroopType.IceArcher && myTribe != TribeType.Polaris) continue;
+      if (stats.RequiredTech != null && !IsTechInMyTree(stats.RequiredTech)) continue;
 
       string? reason = null;
       if (!IsMyTurn)
@@ -617,6 +668,59 @@ public class ClientGameState {
       string? reason = !IsMyTurn ? "Not your turn" : null;
       options.Add(new TileActionOption(TileActionKind.DestroyBuilding, "Destroy Building", 0u,
         "Remove this structure to free the tile", reason == null, reason));
+    }
+
+    if (GetOverlay(pos) == TileOverlay.Ice && MyPlayer is { } me && (TribeType)me.Tribe != TribeType.Polaris) {
+      var sawFriendly = false;
+      var hasReady = false;
+      for (var dy = -1; dy <= 1; dy++) {
+        for (var dx = -1; dx <= 1; dx++) {
+          var candidate = pos + new Vector2I(dx, dy);
+          if (!IsInside(candidate)) continue;
+          var t = Troops[candidate];
+          if (!t.IsValid() || t.Player != MyPlayerId) continue;
+          sawFriendly = true;
+          if (!t.Moved && !t.Attacked && !GetTroopStatus(candidate).HasFlag(TroopStatusFlags.Frozen)) {
+            hasReady = true;
+            break;
+          }
+        }
+        if (hasReady) break;
+      }
+
+      if (sawFriendly) {
+        var available = IsMyTurn && hasReady;
+        string? reason = !IsMyTurn
+          ? "Not your turn"
+          : !hasReady
+            ? "No ready unit nearby"
+            : null;
+        options.Add(new TileActionOption(
+          TileActionKind.BreakIce,
+          "Break Ice",
+          0u,
+          "Shatter ice back into water (uses unit action)",
+          available,
+          reason));
+      }
+    }
+
+    if (troop.IsValid() && troop.Player == MyPlayerId && Troops[troop.Type].Skills.HasSkill(Skill.Explode)) {
+      var isFrozen = GetTroopStatus(pos).HasFlag(TroopStatusFlags.Frozen);
+      string? reason = !IsMyTurn
+        ? "Not your turn"
+        : isFrozen
+          ? "Unit is frozen"
+          : troop.Attacked
+            ? "Unit already attacked"
+            : null;
+      options.Add(new TileActionOption(
+        TileActionKind.Explode,
+        "Explode",
+        0u,
+        "Detonate to damage & poison adjacent enemies (leaves Spores/Algae)",
+        reason == null,
+        reason));
     }
 
     return options;
@@ -702,7 +806,11 @@ public class ClientGameState {
     UnactedUnitCount = count;
   }
 
+  private TribeType TribeOfPlayer(uint playerId) =>
+    GetPlayer(playerId) is { } p ? (TribeType)p.Tribe : TribeType.Imperius;
+
   private bool CanUnitAct(Vector2I pos, TroopData troop) {
+    if (GetTroopStatus(pos).HasFlag(TroopStatusFlags.Frozen)) return false;
     if (CanCaptureAt(pos)) return true;
     if (HasAnyReachableAdjacentTile(pos, troop)) return true;
     if (HasAnyAttackableTarget(pos, troop)) return true;
@@ -710,7 +818,7 @@ public class ClientGameState {
   }
 
   private bool HasAnyReachableAdjacentTile(Vector2I pos, TroopData troop) {
-    if (troop.Moved) return false;
+    if (troop.Moved || GetTroopStatus(pos).HasFlag(TroopStatusFlags.Frozen)) return false;
 
     var troopDef = Troops[troop.Type];
     if (troop.Attacked && !troopDef.Skills.HasSkill(Skill.Escape)) return false;
@@ -720,6 +828,7 @@ public class ClientGameState {
     var canNavigate = HasEffectiveTech(MyPlayerId, TroopMovement.NAVIGATION);
     var isNaval = troopDef.Skills.HasSkill(Skill.Water);
     var isFlying = troopDef.Skills.HasSkill(Skill.Fly);
+    var isAmphibious = troopDef.Skills.HasSkill(Skill.Amphibious);
     var canCarry = isNaval && troopDef.Skills.HasSkill(Skill.Carry);
 
     foreach (var direction in WrapperDirection.Directions) {
@@ -727,10 +836,13 @@ public class ClientGameState {
       if (!IsInside(next) || Troops[next].IsValid()) continue;
 
       var nextTile = Grid[next];
-      var isEmbarkTile = !isNaval && !isFlying && TroopMovement.IsFriendlyPort(nextTile, troop.Player, AreAllies);
+      var nextOverlay = GetOverlay(next);
+      var isEmbarkTile = !isNaval && !isFlying && !isAmphibious && nextOverlay != TileOverlay.Ice &&
+                         TroopMovement.IsFriendlyPort(nextTile, troop.Player, AreAllies);
       var isDisembarkTile = canCarry && TroopMovement.IsLandTile(nextTile, canClimb);
       var canStep = isEmbarkTile || isDisembarkTile ||
-        (troopDef.Skills.CanEnter(nextTile, canClimb, canNavigate) && CanCrossBridgeInto(nextTile, direction));
+        (troopDef.Skills.CanEnter(nextTile, canClimb, canNavigate, nextOverlay) &&
+         CanCrossBridgeInto(nextTile, direction));
       if (canStep) return true;
     }
 
@@ -738,7 +850,7 @@ public class ClientGameState {
   }
 
   private bool HasAnyAttackableTarget(Vector2I pos, TroopData troop) {
-    if (troop.Attacked) return false;
+    if (troop.Attacked || GetTroopStatus(pos).HasFlag(TroopStatusFlags.Frozen)) return false;
 
     var troopDef = Troops[troop.Type];
     var canConvert = troopDef.Skills.HasSkill(Skill.Convert);
@@ -805,26 +917,55 @@ public class ClientGameState {
     return null;
   }
 
-  private string? StructureDisabledReason(Tile tile, Building building, int myStars) {
+  private string? StructureDisabledReason(BuildingType type, Tile tile, Building building, int myStars) {
     if (!IsMyTurn) return "Not your turn";
     if (tile.Owner != (int)MyPlayerId) return "Tile not owned";
     if (tile.City == 0 || GetCityById((uint)tile.City)?.Owner != (int)MyPlayerId) return "Not in your city";
     if (tile.Building != 0) return "Tile occupied";
     if (building.RequiredTech != null && !HasEffectiveTech(MyPlayerId, building.RequiredTech))
       return $"Requires {DisplayRequiredTechName(MyPlayerId, building.RequiredTech)}";
-    if (building.UniquePerCity && CityHasBuilding((uint)tile.City, tile.Kind, building.TileBuilding))
+    if (type == BuildingType.IceBank && HasIceBank(MyPlayerId))
+      return "Already built";
+    if (building.UniquePerCity && building.TileBuilding != 0 &&
+        CityHasBuilding((uint)tile.City, tile.Kind, building.TileBuilding))
       return "Already built in city";
     if (myStars < (int)building.Cost) return $"Need {building.Cost} stars";
     return null;
   }
 
+  private bool IsTechInMyTree(string requiredTech) =>
+    _myTechTreeIds.Contains(requiredTech) || requiredTech switch {
+      TroopMovement.HUNTING => _myTechTreeIds.Contains(TroopMovement.FOREST_MAGIC),
+      "forestry" => _myTechTreeIds.Contains("sanctuary"),
+      "chivalry" => _myTechTreeIds.Contains("dragon_taming"),
+      "organization" => _myTechTreeIds.Contains("mycelium"),
+      "fishing" => _myTechTreeIds.Contains("frostwork"),
+      _ => false,
+    };
+
+  private bool HasIceBank(uint playerId) {
+    var cells = Grid.Size * Grid.Size;
+    for (var index = 0u; index < cells; index++) {
+      var t = Grid[index];
+      if (t.Owner == (int)playerId && t.Building == (int)FieldTileBuilding.Altar &&
+          (t.Kind == TileKind.Field || t.Kind is TileKind.Water or TileKind.Ocean))
+        return true;
+    }
+    return false;
+  }
+
   private string DisplayRequiredTechName(uint playerId, string requiredTech) {
     var displayTechId = requiredTech;
-    if (GetPlayer(playerId) is { } player && (TribeType)player.Tribe == TribeType.Elyrion) {
-      displayTechId = requiredTech switch {
-        TroopMovement.HUNTING => TroopMovement.FOREST_MAGIC,
-        "forestry" => "sanctuary",
-        "chivalry" => "dragon_taming",
+    if (GetPlayer(playerId) is { } player) {
+      displayTechId = (TribeType)player.Tribe switch {
+        TribeType.Elyrion => requiredTech switch {
+          TroopMovement.HUNTING => TroopMovement.FOREST_MAGIC,
+          "forestry" => "sanctuary",
+          "chivalry" => "dragon_taming",
+          _ => requiredTech,
+        },
+        TribeType.Polaris => requiredTech == "fishing" ? "frostwork" : requiredTech,
+        TribeType.Cymanti => requiredTech == "organization" ? "mycelium" : requiredTech,
         _ => requiredTech,
       };
     }

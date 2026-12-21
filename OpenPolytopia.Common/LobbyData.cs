@@ -9,6 +9,9 @@ public class LobbyPlayerData : INetworkSerializable {
   public bool Ready;
   /// <summary>Team assignment: 0 for free-for-all, 1..4 for team.</summary>
   public byte TeamId;
+  public bool IsBot;
+  /// <summary>Bot difficulty: 0 for human, 1..4 for Easy..Crazy.</summary>
+  public byte BotDifficulty;
 
   public void Serialize(List<byte> bytes) {
     PlayerId.Serialize(bytes);
@@ -16,6 +19,8 @@ public class LobbyPlayerData : INetworkSerializable {
     Tribe.Serialize(bytes);
     Ready.Serialize(bytes);
     TeamId.Serialize(bytes);
+    IsBot.Serialize(bytes);
+    BotDifficulty.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -24,6 +29,8 @@ public class LobbyPlayerData : INetworkSerializable {
     Tribe.Deserialize(bytes, ref index);
     Ready.Deserialize(bytes, ref index);
     TeamId.Deserialize(bytes, ref index);
+    IsBot.Deserialize(bytes, ref index);
+    BotDifficulty.Deserialize(bytes, ref index);
   }
 }
 

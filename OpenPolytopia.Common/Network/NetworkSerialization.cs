@@ -124,6 +124,21 @@ public static class ListSerialization {
   }
 }
 
+public static class ByteArraySerialization {
+  public static void Serialize(this byte[] values, List<byte> bytes) {
+    ((uint)values.Length).Serialize(bytes);
+    bytes.AddRange(values);
+  }
+  public static byte[] Read(byte[] bytes, ref uint index) {
+    var length = UIntSerialization.Read(bytes, ref index);
+    if (length > bytes.Length - index)
+      throw new ArgumentOutOfRangeException(nameof(bytes), length, "the array length exceeds the remaining bytes");
+    var values = length == 0 ? [] : bytes.AsSpan((int)index, (int)length).ToArray();
+    index += length;
+    return values;
+  }
+}
+
 public static class UIntArraySerialization {
   public static void Serialize(this uint[] values, List<byte> bytes) {
     ((uint)values.Length).Serialize(bytes);

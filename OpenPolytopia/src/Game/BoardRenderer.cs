@@ -51,7 +51,7 @@ public partial class BoardRenderer : Node3D {
 
   private readonly record struct BatchKey(MeshKey Mesh, BatchMaterialKind Material, bool CastShadow);
 
-  private readonly record struct PropBatchKey(ArrayMesh Mesh, bool CastShadow);
+  private readonly record struct PropBatchKey(ArrayMesh Mesh, bool CastShadow, bool Translucent = false);
 
   private readonly record struct BatchInstance(Transform3D Transform, Color Color);
 
@@ -63,6 +63,7 @@ public partial class BoardRenderer : Node3D {
     byte TeamId,
     bool Exhausted,
     bool ReadyRing,
+    TroopStatusFlags Status,
     Vector3 WorldPos);
 
   private readonly record struct MaterialKey(
@@ -107,6 +108,8 @@ public partial class BoardRenderer : Node3D {
   private MultiMeshInstance3D? _cloudMultiMeshNode;
   private DirectionalLight3D? _sunLight;
   private StandardMaterial3D? _propMaterial;
+  private StandardMaterial3D? _translucentPropMaterial;
+  private StandardMaterial3D? _frozenCrystalMaterial;
   private StandardMaterial3D? _unitMaterial;
   private StandardMaterial3D? _stealthUnitMaterial;
   private ShaderMaterial? _cloudShaderMaterial;
@@ -251,6 +254,8 @@ void fragment() {
     _cloudShaderMaterial = null;
     _pulsingReticleShader = null;
     _propMaterial = null;
+    _translucentPropMaterial = null;
+    _frozenCrystalMaterial = null;
     _unitMaterial = null;
     _stealthUnitMaterial = null;
     _sunLight = null;
@@ -319,8 +324,9 @@ void fragment() {
       var teamId = state.GetPlayer(troop.Player)?.TeamId ?? 0;
       var exhausted = IsTroopExhausted(state, pos, troop);
       var readyRing = troop.Player == state.MyPlayerId && state.IsMyTurn && !exhausted;
+      var status = state.GetTroopStatus(pos);
       var worldPos = TroopWorldPosition(state, pos);
-      var key = new TroopVisualKey(troop.Raw, tribe, teamId, exhausted, readyRing, worldPos);
+      var key = new TroopVisualKey(troop.Raw, tribe, teamId, exhausted, readyRing, status, worldPos);
       BuildTroopNode(state, pos, troop, tribe, exhausted, readyRing, worldPos, key);
     }
 
@@ -420,8 +426,9 @@ void fragment() {
       var teamId = state.GetPlayer(troop.Player)?.TeamId ?? 0;
       var exhausted = IsTroopExhausted(state, pos, troop);
       var readyRing = troop.Player == state.MyPlayerId && state.IsMyTurn && !exhausted;
+      var status = state.GetTroopStatus(pos);
       var worldPos = TroopWorldPosition(state, pos);
-      var key = new TroopVisualKey(troop.Raw, tribe, teamId, exhausted, readyRing, worldPos);
+      var key = new TroopVisualKey(troop.Raw, tribe, teamId, exhausted, readyRing, status, worldPos);
       if (_troopVisualKeys.TryGetValue(pos, out var prev) &&
           prev == key &&
           _troopNodes.TryGetValue(pos, out var existing) &&
@@ -1073,6 +1080,65 @@ void fragment() {
         break;
       }
 
+      case TroopType.IceArcher: {
+        var iceColor = new Color(0.56f, 0.90f, 1.0f);
+        var iceShaft = CreateMesh(
+          GetFacetedCylinderMesh(5, 0.012f, 0.012f, 0.28f),
+          GetMaterial(iceColor, roughness: 0.18f, emission: new Color(0.32f, 0.80f, 1.0f), emissionEnergy: 0.85f),
+          Vector3.Zero,
+          castShadow: false);
+        iceShaft.RotationDegrees = new Vector3(90f, 0f, 0f);
+        root.AddChild(iceShaft);
+
+        var iceTip = CreateMesh(
+          GetPyramidMesh(4, 0.028f, 0.095f),
+          GetMaterial(new Color(0.76f, 0.96f, 1.0f), roughness: 0.12f, emission: new Color(0.42f, 0.88f, 1.0f), emissionEnergy: 1.35f, unshaded: true),
+          new Vector3(0f, 0f, -0.175f),
+          castShadow: false);
+        iceTip.RotationDegrees = new Vector3(-90f, 45f, 0f);
+        root.AddChild(iceTip);
+
+        var finMat = GetMaterial(new Color(0.72f, 0.94f, 1.0f, 0.82f), roughness: 0.22f, transparent: true, unshaded: true);
+        root.AddChild(CreateMesh(GetBoxMesh(0.068f, 0.008f, 0.068f), finMat, new Vector3(0f, 0f, 0.12f), castShadow: false));
+        root.AddChild(CreateMesh(GetBoxMesh(0.008f, 0.068f, 0.068f), finMat, new Vector3(0f, 0f, 0.12f), castShadow: false));
+        break;
+      }
+
+      case TroopType.Tridention: {
+        var goldMat = GetMaterial(new Color(0.96f, 0.80f, 0.24f), roughness: 0.20f, metallic: 0.90f);
+        var shaft = CreateMesh(
+          GetFacetedCylinderMesh(6, 0.013f, 0.013f, 0.30f),
+          goldMat,
+          new Vector3(0f, 0f, 0.01f),
+          castShadow: false);
+        shaft.RotationDegrees = new Vector3(90f, 0f, 0f);
+        root.AddChild(shaft);
+
+        // Crossbar uniting the three trident prongs
+        root.AddChild(CreateMesh(GetBoxMesh(0.092f, 0.014f, 0.016f), goldMat, new Vector3(0f, 0f, -0.115f), castShadow: false));
+
+        var centerProng = CreateMesh(GetPyramidMesh(4, 0.018f, 0.095f), goldMat, new Vector3(0f, 0f, -0.17f), castShadow: false);
+        centerProng.RotationDegrees = new Vector3(-90f, 45f, 0f);
+        root.AddChild(centerProng);
+
+        var sideProngMesh = GetPyramidMesh(4, 0.013f, 0.072f);
+        var leftProng = CreateMesh(sideProngMesh, goldMat, new Vector3(-0.042f, 0f, -0.156f), castShadow: false);
+        leftProng.RotationDegrees = new Vector3(-90f, 45f, 0f);
+        root.AddChild(leftProng);
+        var rightProng = CreateMesh(sideProngMesh, goldMat, new Vector3(0.042f, 0f, -0.156f), castShadow: false);
+        rightProng.RotationDegrees = new Vector3(-90f, 45f, 0f);
+        root.AddChild(rightProng);
+        break;
+      }
+
+      case TroopType.IceFortress:
+        root.AddChild(CreateMesh(
+          GetFacetedSphereMesh(0.092f, 6, 4),
+          GetMaterial(new Color(0.62f, 0.92f, 1.0f), roughness: 0.14f, metallic: 0.08f, emission: new Color(0.32f, 0.80f, 1.0f), emissionEnergy: 0.65f),
+          Vector3.Zero,
+          castShadow: false));
+        break;
+
       case TroopType.Catapult:
         root.AddChild(CreateMesh(
           GetFacetedSphereMesh(0.085f, 6, 4),
@@ -1492,6 +1558,35 @@ void fragment() {
     return _propMaterial;
   }
 
+  private StandardMaterial3D GetTranslucentPropMaterial() {
+    if (_translucentPropMaterial != null && IsInstanceValid(_translucentPropMaterial)) return _translucentPropMaterial;
+    _translucentPropMaterial = new StandardMaterial3D {
+      VertexColorUseAsAlbedo = true,
+      VertexColorIsSrgb = true,
+      AlbedoColor = new Color(1f, 1f, 1f, 0.56f),
+      Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+      Roughness = 0.16f,
+      Metallic = 0.06f,
+      DisableFog = true,
+    };
+    return _translucentPropMaterial;
+  }
+
+  private StandardMaterial3D GetFrozenCrystalMaterial() {
+    if (_frozenCrystalMaterial != null && IsInstanceValid(_frozenCrystalMaterial)) return _frozenCrystalMaterial;
+    _frozenCrystalMaterial = new StandardMaterial3D {
+      AlbedoColor = new Color(0.58f, 0.90f, 1.0f, 0.46f),
+      Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+      Roughness = 0.14f,
+      Metallic = 0.08f,
+      EmissionEnabled = true,
+      Emission = new Color(0.32f, 0.80f, 1.0f),
+      EmissionEnergyMultiplier = 0.45f,
+      DisableFog = true,
+    };
+    return _frozenCrystalMaterial;
+  }
+
   private StandardMaterial3D GetUnitMaterial() {
     if (_unitMaterial != null && IsInstanceValid(_unitMaterial)) return _unitMaterial;
     _unitMaterial = new StandardMaterial3D {
@@ -1596,7 +1691,7 @@ void fragment() {
         case TileKind.Ocean:
           AppendWaterBase(tileOrigin, OCEAN_TOP_Y, 0.996f, AdjustBrightness(_oceanColor, checker * 0.5f));
           AppendOceanWaveCrest(tileOrigin, hash, OCEAN_TOP_Y);
-          AppendOceanContent(tileTransform, tile, hash, OCEAN_TOP_Y, hasTroop);
+          AppendOceanContent(tileTransform, state, pos, tile, hash, OCEAN_TOP_Y, hasTroop);
           break;
 
         case TileKind.Field:
@@ -1608,7 +1703,7 @@ void fragment() {
               !tile.Roads) {
             AppendAmbientTufts(tileOrigin, tile.Biome, LAND_TOP_Y, hash);
           }
-          AppendFieldContent(tileTransform, tile, hash, LAND_TOP_Y, hasTroop);
+          AppendFieldContent(tileTransform, state, tile, hash, LAND_TOP_Y, hasTroop);
           break;
 
         case TileKind.Forest:
@@ -1631,6 +1726,11 @@ void fragment() {
           }
           AppendVillageOrCity(state, tileOrigin, tile, LAND_TOP_Y);
           break;
+      }
+
+      var overlay = state.GetOverlay(pos);
+      if (overlay != TileOverlay.None) {
+        AppendTileOverlay(tileOrigin, tile.Kind, overlay, hash);
       }
 
       if (tile.Ruin && tile.Kind != TileKind.Village) {
@@ -1701,7 +1801,6 @@ void fragment() {
     var boardAabb = new Aabb(
       new Vector3(-4f, -3f, -4f),
       new Vector3((worldSize * TILE_SIZE) + 8f, 12f, (worldSize * TILE_SIZE) + 8f));
-    var propMat = GetPropMaterial();
 
     foreach (var (key, list) in _propBatchLists) {
       var count = list.Count;
@@ -1717,7 +1816,7 @@ void fragment() {
 
         mmi = new MultiMeshInstance3D {
           Multimesh = mm,
-          MaterialOverride = propMat,
+          MaterialOverride = key.Translucent ? GetTranslucentPropMaterial() : GetPropMaterial(),
           CastShadow = key.CastShadow
             ? GeometryInstance3D.ShadowCastingSetting.On
             : GeometryInstance3D.ShadowCastingSetting.Off,
@@ -1747,8 +1846,8 @@ void fragment() {
     }
   }
 
-  private void AddPropInstance(ArrayMesh mesh, bool castShadow, Transform3D transform) {
-    var key = new PropBatchKey(mesh, castShadow);
+  private void AddPropInstance(ArrayMesh mesh, bool castShadow, Transform3D transform, bool translucent = false) {
+    var key = new PropBatchKey(mesh, castShadow, translucent);
     if (!_propBatchLists.TryGetValue(key, out var list)) {
       list = [];
       _propBatchLists[key] = list;
@@ -2008,10 +2107,47 @@ void fragment() {
       _oceanWaveCrestColor);
   }
 
-  private void AppendFieldContent(Transform3D tileTransform, Tile tile, uint hash, float topY, bool hasTroop) {
+  private void AppendTileOverlay(Vector3 tileOrigin, TileKind kind, TileOverlay overlay, uint hash) {
+    var topY = TileTopY(kind);
+    switch (overlay) {
+      case TileOverlay.Ice:
+        AddPropInstance(
+          _propBuilder.GetOverlayMesh(TileOverlay.Ice),
+          castShadow: false,
+          new Transform3D(Basis.Identity, tileOrigin + new Vector3(0f, topY + 0.002f, 0f)));
+        break;
+
+      case TileOverlay.Algae:
+        AddPropInstance(
+          _propBuilder.GetOverlayMesh(TileOverlay.Algae),
+          castShadow: false,
+          new Transform3D(Basis.Identity, tileOrigin + new Vector3(0f, topY + 0.002f, 0f)));
+        break;
+
+      case TileOverlay.Flooded:
+        AddPropInstance(
+          _propBuilder.GetOverlayMesh(TileOverlay.Flooded),
+          castShadow: false,
+          ComposeTransform(tileOrigin + new Vector3(0f, topY + 0.001f, 0f), Vector3.Zero, new Vector3(1f, 0.45f, 1f)),
+          translucent: true);
+        break;
+
+      case TileOverlay.Spores:
+        AddPropInstance(
+          _propBuilder.GetOverlayMesh(TileOverlay.Spores),
+          castShadow: false,
+          ComposeTransform(
+            tileOrigin + new Vector3(0f, topY + 0.002f, 0f),
+            new Vector3(0f, Mathf.DegToRad((hash % 4) * 90f), 0f),
+            Vector3.One));
+        break;
+    }
+  }
+
+  private void AppendFieldContent(Transform3D tileTransform, ClientGameState state, Tile tile, uint hash, float topY, bool hasTroop) {
     var building = tile.GetTileBuilding<FieldTileBuilding>();
     if (building != FieldTileBuilding.None) {
-      AppendFieldBuilding(tileTransform, building, topY, hasTroop);
+      AppendFieldBuilding(tileTransform, state, tile, building, topY, hasTroop);
       return;
     }
 
@@ -2103,6 +2239,12 @@ void fragment() {
   }
 
   private void AppendWaterContent(Transform3D tileTransform, ClientGameState state, Vector2I pos, Tile tile, uint hash, float topY, bool hasTroop) {
+    var surfaceY = topY + OverlaySurfaceOffset(state.GetOverlay(pos));
+    if (tile.Building == 6) {
+      var iceBankTransform = tileTransform * ComposePropHolder(surfaceY, hasTroop, -0.18f, -0.18f, 0.68f);
+      AddPropInstance(_propBuilder.GetBuildingMesh(PropBuildingKind.IceBank), castShadow: true, iceBankTransform);
+      return;
+    }
     var building = tile.GetTileBuilding<WaterTileBuilding>();
     if (building == WaterTileBuilding.Port) {
       var rotYRad = GetPortLandDirection(state, pos) is { } ld ? Mathf.Atan2(ld.X, ld.Y) : 0f;
@@ -2111,8 +2253,18 @@ void fragment() {
       return;
     }
     if (building == WaterTileBuilding.Temple) {
-      var templeTransform = tileTransform * ComposePropHolder(topY, hasTroop, -0.18f, -0.18f, 0.66f);
+      var templeTransform = tileTransform * ComposePropHolder(surfaceY, hasTroop, -0.18f, -0.18f, 0.66f);
       AddPropInstance(_propBuilder.GetBuildingMesh(PropBuildingKind.WaterTemple), castShadow: true, templeTransform);
+      return;
+    }
+    if (building == WaterTileBuilding.Outpost) {
+      var outpostTransform = tileTransform * ComposePropHolder(surfaceY, hasTroop, -0.18f, -0.18f, 0.76f);
+      AddPropInstance(_propBuilder.GetBuildingMesh(PropBuildingKind.Outpost), castShadow: true, outpostTransform);
+      return;
+    }
+    if (building == WaterTileBuilding.Algae) {
+      var algaeTransform = tileTransform * ComposePropHolder(surfaceY, hasTroop, -0.18f, -0.18f, 0.74f);
+      AddPropInstance(_propBuilder.GetBuildingMesh(PropBuildingKind.Algae), castShadow: true, algaeTransform);
       return;
     }
     if (tile.GetTileModifier<WaterTileModifier>() == WaterTileModifier.Fish) {
@@ -2121,10 +2273,27 @@ void fragment() {
     }
   }
 
-  private void AppendOceanContent(Transform3D tileTransform, Tile tile, uint hash, float topY, bool hasTroop) {
+  private void AppendOceanContent(Transform3D tileTransform, ClientGameState state, Vector2I pos, Tile tile, uint hash, float topY, bool hasTroop) {
+    var surfaceY = topY + OverlaySurfaceOffset(state.GetOverlay(pos));
+    if (tile.Building == 6) {
+      var iceBankTransform = tileTransform * ComposePropHolder(surfaceY, hasTroop, -0.18f, -0.18f, 0.68f);
+      AddPropInstance(_propBuilder.GetBuildingMesh(PropBuildingKind.IceBank), castShadow: true, iceBankTransform);
+      return;
+    }
     if (IsOceanTemple(tile)) {
-      var templeTransform = tileTransform * ComposePropHolder(topY, hasTroop, -0.18f, -0.18f, 0.66f);
+      var templeTransform = tileTransform * ComposePropHolder(surfaceY, hasTroop, -0.18f, -0.18f, 0.66f);
       AddPropInstance(_propBuilder.GetBuildingMesh(PropBuildingKind.OceanTemple), castShadow: true, templeTransform);
+      return;
+    }
+    var building = (OceanTileBuilding)tile.Building;
+    if (building == OceanTileBuilding.Outpost) {
+      var outpostTransform = tileTransform * ComposePropHolder(surfaceY, hasTroop, -0.18f, -0.18f, 0.76f);
+      AddPropInstance(_propBuilder.GetBuildingMesh(PropBuildingKind.Outpost), castShadow: true, outpostTransform);
+      return;
+    }
+    if (building == OceanTileBuilding.Algae) {
+      var algaeTransform = tileTransform * ComposePropHolder(surfaceY, hasTroop, -0.18f, -0.18f, 0.74f);
+      AddPropInstance(_propBuilder.GetBuildingMesh(PropBuildingKind.Algae), castShadow: true, algaeTransform);
       return;
     }
     if (tile.GetTileModifier<OceanTileModifier>() == OceanTileModifier.Fish) {
@@ -2359,12 +2528,32 @@ void fragment() {
     shifted ? Basis.Identity.ScaledLocal(Vector3.One * scale) : Basis.Identity,
     shifted ? new Vector3(shiftX, topY, shiftZ) : new Vector3(0f, topY, 0f));
 
-  private void AppendFieldBuilding(Transform3D tileTransform, FieldTileBuilding building, float topY, bool hasTroop) {
+  private static TribeType? ResolveTileOwnerTribe(ClientGameState state, Tile tile) =>
+    tile.Owner > 0 && state.GetPlayer((uint)tile.Owner) is { } p ? (TribeType)p.Tribe : null;
+
+  private static float OverlaySurfaceOffset(TileOverlay overlay) => overlay switch {
+    TileOverlay.Ice => 0.036f,
+    TileOverlay.Algae => 0.028f,
+    _ => 0f,
+  };
+
+  private void AppendFieldBuilding(
+    Transform3D tileTransform,
+    ClientGameState state,
+    Tile tile,
+    FieldTileBuilding building,
+    float topY,
+    bool hasTroop) {
     if (building == FieldTileBuilding.Farm) {
-      AddPropInstance(
-        _propBuilder.GetBuildingMesh(PropBuildingKind.Farm),
-        castShadow: true,
-        tileTransform * new Transform3D(Basis.Identity, new Vector3(0f, topY, 0f)));
+      if (ResolveTileOwnerTribe(state, tile) == TribeType.Cymanti || tile.Biome == TribeType.Cymanti) {
+        var fungiTransform = tileTransform * ComposePropHolder(topY, hasTroop, -0.16f, -0.16f, 0.78f);
+        AddPropInstance(_propBuilder.GetBuildingMesh(PropBuildingKind.Fungi), castShadow: true, fungiTransform);
+      } else {
+        AddPropInstance(
+          _propBuilder.GetBuildingMesh(PropBuildingKind.Farm),
+          castShadow: true,
+          tileTransform * new Transform3D(Basis.Identity, new Vector3(0f, topY, 0f)));
+      }
       return;
     }
 
@@ -2380,8 +2569,13 @@ void fragment() {
         AddPropInstance(_propBuilder.GetBuildingMesh(PropBuildingKind.Forge), castShadow: true, holderTransform);
         break;
       case FieldTileBuilding.Temple:
-      case FieldTileBuilding.Altar:
         AddPropInstance(_propBuilder.GetBuildingMesh(PropBuildingKind.FieldTemple), castShadow: true, holderTransform);
+        break;
+      case FieldTileBuilding.Altar:
+        var altarKind = ResolveTileOwnerTribe(state, tile) == TribeType.Polaris || tile.Biome == TribeType.Polaris
+          ? PropBuildingKind.IceBank
+          : PropBuildingKind.FieldTemple;
+        AddPropInstance(_propBuilder.GetBuildingMesh(altarKind), castShadow: true, holderTransform);
         break;
       case FieldTileBuilding.Market:
         AddPropInstance(_propBuilder.GetBuildingMesh(PropBuildingKind.Market), castShadow: true, holderTransform);
@@ -2573,7 +2767,10 @@ void fragment() {
 
     if (!isNaval) {
       // Soft dark contact shadow disc grounding the sculpted figurine onto the tile surface
-      var shadowScale = troop.Type is TroopType.Giant or TroopType.Knight or TroopType.Catapult ? 1.22f : 1.0f;
+      var shadowScale = troop.Type is
+        TroopType.Giant or TroopType.Knight or TroopType.Catapult or
+        TroopType.Gaami or TroopType.Crab or TroopType.IceFortress or
+        TroopType.Doomux or TroopType.Centipede ? 1.22f : 1.0f;
       var shadowMat = GetMaterial(_contactShadowColor, roughness: 1.0f, transparent: true, unshaded: true);
       var shadowDisc = CreateMesh(GetCylinderMesh(0.17f, 0.17f, 0.004f, 16), shadowMat, new Vector3(0f, 0.004f, 0f), castShadow: false);
       shadowDisc.Scale = new Vector3(shadowScale, 1f, shadowScale);
@@ -2595,6 +2792,62 @@ void fragment() {
       var halo = CreateMesh(GetTorusMesh(0.198f, 0.222f, 8, 22), haloMat, new Vector3(0f, 0.014f, 0f), castShadow: false);
       halo.Scale = new Vector3(1f, 0.25f, 1f);
       model.AddChild(halo);
+    }
+
+    var status = visualKey.Status;
+    if (status.HasFlag(TroopStatusFlags.Frozen)) {
+      var iceMat = GetFrozenCrystalMaterial();
+      var cageH = Mathf.Clamp(UnitMeshBuilder.GetUnitTopY(troop.Type) * 0.92f, 0.48f, 0.88f);
+      model.AddChild(CreateMesh(GetBoxMesh(0.36f, cageH, 0.36f), iceMat, new Vector3(0f, cageH * 0.5f, 0f), castShadow: false));
+      var shardMesh = GetPyramidMesh(4, 0.075f, 0.24f);
+      for (var i = 0; i < 4; i++) {
+        var angle = Mathf.DegToRad(45f + (i * 90f));
+        var shard = CreateMesh(
+          shardMesh,
+          iceMat,
+          new Vector3(Mathf.Cos(angle) * 0.21f, 0.10f, Mathf.Sin(angle) * 0.21f),
+          castShadow: false);
+        shard.Rotation = new Vector3(0.34f, (Mathf.Pi * 0.5f) - angle, 0f);
+        model.AddChild(shard);
+      }
+    }
+
+    if (status.HasFlag(TroopStatusFlags.Poisoned)) {
+      var venomMat = GetMaterial(
+        new Color(0.46f, 1.0f, 0.16f, 0.86f),
+        roughness: 0.25f,
+        transparent: true,
+        unshaded: true);
+      var venomRing = CreateMesh(GetTorusMesh(0.155f, 0.178f, 8, 20), venomMat, new Vector3(0f, 0.016f, 0f), castShadow: false);
+      venomRing.Scale = new Vector3(1f, 0.24f, 1f);
+      model.AddChild(venomRing);
+
+      var bubbleMesh = GetFacetedSphereMesh(0.026f, 6, 4);
+      model.AddChild(CreateMesh(bubbleMesh, venomMat, new Vector3(0.18f, 0.16f, 0.16f), castShadow: false));
+      model.AddChild(CreateMesh(bubbleMesh, venomMat, new Vector3(-0.18f, 0.24f, 0.16f), castShadow: false));
+      model.AddChild(CreateMesh(bubbleMesh, venomMat, new Vector3(0.18f, 0.32f, -0.16f), castShadow: false));
+      model.AddChild(CreateMesh(bubbleMesh, venomMat, new Vector3(-0.18f, 0.20f, -0.16f), castShadow: false));
+    }
+
+    if (status.HasFlag(TroopStatusFlags.Boosted)) {
+      var boostMat = GetMaterial(
+        new Color(0.90f, 1.0f, 0.28f, 0.88f),
+        roughness: 0.22f,
+        transparent: true,
+        unshaded: true);
+      var boostRing = CreateMesh(GetTorusMesh(0.226f, 0.248f, 8, 22), boostMat, new Vector3(0f, 0.012f, 0f), castShadow: false);
+      boostRing.Scale = new Vector3(1f, 0.22f, 1f);
+      model.AddChild(boostRing);
+
+      var chevronMesh = GetPyramidMesh(4, 0.026f, 0.068f);
+      for (var i = 0; i < 4; i++) {
+        var angle = i * Mathf.Pi * 0.5f;
+        model.AddChild(CreateMesh(
+          chevronMesh,
+          boostMat,
+          new Vector3(Mathf.Cos(angle) * 0.238f, 0.06f, Mathf.Sin(angle) * 0.238f),
+          castShadow: false));
+      }
     }
 
     node.AddChild(model);
@@ -2759,23 +3012,34 @@ void fragment() {
         return new Vector3(x, topY + MOUNTAIN_LEDGE_HEIGHT, z + 0.10f);
 
       case TileKind.Water: {
+        var overlayY = topY + OverlaySurfaceOffset(state.GetOverlay(pos));
         var waterBuilding = tile.GetTileBuilding<WaterTileBuilding>();
         if (waterBuilding == WaterTileBuilding.Port && GetPortLandDirection(state, pos) is { } landDir) {
-          return new Vector3(x - (landDir.X * 0.14f), topY, z - (landDir.Y * 0.14f));
+          return new Vector3(x - (landDir.X * 0.14f), overlayY, z - (landDir.Y * 0.14f));
         }
-        if (waterBuilding == WaterTileBuilding.Temple || tile.Ruin) {
-          return new Vector3(x + 0.12f, topY, z + 0.14f);
+        if (waterBuilding is WaterTileBuilding.Temple or WaterTileBuilding.Outpost or WaterTileBuilding.Algae ||
+            tile.Building == 6 ||
+            tile.Ruin) {
+          return new Vector3(x + 0.12f, overlayY, z + 0.14f);
         }
-        return new Vector3(x, topY, z);
+        return new Vector3(x, overlayY, z);
       }
 
-      case TileKind.Ocean:
-        if (IsOceanTemple(tile) || tile.Ruin) {
-          return new Vector3(x + 0.12f, topY, z + 0.14f);
+      case TileKind.Ocean: {
+        var overlayY = topY + OverlaySurfaceOffset(state.GetOverlay(pos));
+        if (IsOceanTemple(tile) ||
+            (OceanTileBuilding)tile.Building is OceanTileBuilding.Outpost or OceanTileBuilding.Algae ||
+            tile.Building == 6 ||
+            tile.Ruin) {
+          return new Vector3(x + 0.12f, overlayY, z + 0.14f);
         }
-        return new Vector3(x, topY, z);
+        return new Vector3(x, overlayY, z);
+      }
 
       case TileKind.Field when tile.GetTileBuilding<FieldTileBuilding>() == FieldTileBuilding.Farm:
+        if (ResolveTileOwnerTribe(state, tile) == TribeType.Cymanti || tile.Biome == TribeType.Cymanti) {
+          return new Vector3(x + 0.12f, topY, z + 0.16f);
+        }
         return new Vector3(x, topY + FARM_TROOP_OFFSET, z + 0.04f);
 
       case TileKind.Field when tile.Building != 0 || tile.Ruin:

@@ -212,7 +212,8 @@ public partial class Game {
       var wasMoved = troop.Moved;
       var wasAttacked = troop.Attacked;
       Troops.MoveTroop(origin, dest);
-      MoveCarriedType(origin, dest);
+      MoveTroopAuxState(origin, dest);
+      RelocateTroopInCentipedeChains(index, Grid.GridPositionToIndex(dest));
       Troops.ModifyTroop(dest, (ref TroopData data) => {
         data.Moved = wasMoved;
         data.Attacked = wasAttacked;
@@ -231,7 +232,7 @@ public partial class Game {
         if (!visited.Add(next)) continue;
         var tile = Grid[next];
         if (tile.Owner != forbiddenOwnerId && !Troops[next].IsValid() &&
-            troopDef.Skills.CanEnter(tile, canClimb, canNavigate))
+            troopDef.Skills.CanEnter(tile, canClimb, canNavigate, GetOverlay(next)))
           return next;
         queue.Enqueue(next);
       }

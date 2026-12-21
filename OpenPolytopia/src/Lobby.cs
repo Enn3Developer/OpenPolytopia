@@ -1,3 +1,4 @@
+// cspell:ignore Ffa
 namespace OpenPolytopia;
 
 using System;
@@ -52,6 +53,16 @@ public partial class Lobby : Control {
     ("Unique Tribes", 1),
     ("Mirror Match", 2),
   ];
+  private static readonly (string Label, byte Difficulty)[] BOT_DIFFICULTIES = [
+    ("Easy", 1),
+    ("Normal", 2),
+    ("Hard", 3),
+    ("Crazy", 4),
+  ];
+  private const byte BRACKET_1V1 = 0, BRACKET_FFA = 1, BRACKET_TEAM = 2;
+  private const int TAB_PLAY = 0, TAB_LEADERBOARD = 1, TAB_HISTORY = 2;
+  private const int BOT_TRIBE_RANDOM_ID = -1;
+  private readonly record struct CachedButtonStyles(StyleBoxFlat Normal, StyleBoxFlat Hover, StyleBoxFlat Pressed, StyleBoxFlat Disabled);
 
   private static readonly Color BG_DARK = new(15f / 255f, 23f / 255f, 42f / 255f); // #0F172A
   private static readonly Color CARD_BG = new(17f / 255f, 24f / 255f, 39f / 255f, 0.96f); // #111827
@@ -71,11 +82,28 @@ public partial class Lobby : Control {
   private static readonly Color TEXT_SLATE = new(203f / 255f, 213f / 255f, 225f / 255f);
   private static readonly Color TEXT_MUTED = new(100f / 255f, 116f / 255f, 139f / 255f);
 
+  private static readonly StyleBoxEmpty EMPTY_FOCUS_STYLE = new();
   private readonly List<Action> _cleanups = [];
   private readonly List<ActiveGameInfo> _activeGames = [];
+  private readonly List<MatchHistoryEntry> _matchHistory = [];
+  private readonly List<TribeType> _availableTribes = [];
+  private CachedButtonStyles _tabActiveStyles, _tabInactiveStyles;
+  private StyleBoxFlat _leaderboardRowStyle = null!, _leaderboardRowAltStyle = null!, _leaderboardMeStyle = null!;
+  private Button _tabPlayButton = null!, _tabLeaderboardButton = null!, _tabHistoryButton = null!;
+  private Control _playTab = null!, _leaderboardTab = null!, _historyTab = null!;
+  private Button _bracket1v1Button = null!, _bracketFfaButton = null!, _bracketTeamButton = null!;
+  private VBoxContainer _leaderboardRows = null!;
+  private Label _leaderboardStatusLabel = null!;
+  private Label _profileElo1v1Label = null!, _profileEloFfaLabel = null!, _profileEloTeamLabel = null!;
+  private Label _profileRecordLabel = null!, _profileBestScoreLabel = null!, _historyStatusLabel = null!;
+  private ItemList _historyList = null!;
+  private Button _watchReplayButton = null!;
+  private ReplayOverlay _replayOverlay = null!;
   private ItemList _lobbyList = null!, _gameList = null!, _activeGameList = null!;
   private OptionButton _tribeButton = null!, _worldSizeButton = null!, _timerButton = null!, _gameModeButton = null!, _mapTypeButton = null!;
   private OptionButton _teamButton = null!, _draftModeButton = null!;
+  private OptionButton _botDifficultyButton = null!, _botTribeButton = null!, _botTeamButton = null!;
+  private Button _addBotButton = null!, _removeBotButton = null!;
   private LineEdit _seedInput = null!;
   private CheckBox _fogCheck = null!, _spectatorsCheck = null!;
   private PanelContainer _tribePreviewPanel = null!;
@@ -102,6 +130,8 @@ public partial class Lobby : Control {
   private long _lastClockSecond = long.MinValue;
   private bool _lastClockOverdue;
   private uint _lastClockPlayerId;
+  private int _activeTab = TAB_PLAY;
+  private byte _leaderboardBracket = BRACKET_1V1;
 
   public override void _Ready() {
     BuildUi();
@@ -113,7 +143,11 @@ public partial class Lobby : Control {
     Sub(() => _network.OnLobbyLeft += OnLobbyLeft, () => _network.OnLobbyLeft -= OnLobbyLeft);
     Sub(() => _network.OnReadySet += OnReadySet, () => _network.OnReadySet -= OnReadySet);
     Sub(() => _network.SetTeamResponded += OnSetTeamResponded, () => _network.SetTeamResponded -= OnSetTeamResponded);
+    Sub(() => _network.BotActionResponded += OnBotActionResponded, () => _network.BotActionResponded -= OnBotActionResponded);
     Sub(() => _network.ActiveGamesReceived += OnActiveGamesReceived, () => _network.ActiveGamesReceived -= OnActiveGamesReceived);
+    Sub(() => _network.LeaderboardReceived += OnLeaderboardReceived, () => _network.LeaderboardReceived -= OnLeaderboardReceived);
+    Sub(() => _network.MatchHistoryReceived += OnMatchHistoryReceived, () => _network.MatchHistoryReceived -= OnMatchHistoryReceived);
+    Sub(() => _network.MatchReplayReceived += OnMatchReplayReceived, () => _network.MatchReplayReceived -= OnMatchReplayReceived);
     Sub(() => _network.OnGameStarted += OnGameStarted, () => _network.OnGameStarted -= OnGameStarted);
     Sub(() => _network.OnGameState += OnGameState, () => _network.OnGameState -= OnGameState);
     Sub(() => _network.OnGameChanged += OnGameChanged, () => _network.OnGameChanged -= OnGameChanged);
@@ -199,24 +233,63 @@ public partial class Lobby : Control {
     });
     root.AddThemeConstantOverride("separation", 10);
 
+    // Cache reusable styles once so tab/bracket switches allocate zero StyleBoxes.
+    _tabActiveStyles = CreateButtonStyles(SKY_BG, SKY_BORDER, cornerRadius: 8, padX: 14, padY: 6);
+    _tabInactiveStyles = CreateButtonStyles(SLATE_BG, SLATE_BORDER, cornerRadius: 8, padX: 14, padY: 6);
+    _leaderboardRowStyle = MakeBox(INPUT_BG, new Color(BORDER_SLATE.R, BORDER_SLATE.G, BORDER_SLATE.B, 0.45f), cornerRadius: 6, borderWidth: 1, padX: 12, padY: 7);
+    _leaderboardRowAltStyle = MakeBox(new Color(15f / 255f, 23f / 255f, 42f / 255f, 0.90f), new Color(BORDER_SLATE.R, BORDER_SLATE.G, BORDER_SLATE.B, 0.45f), cornerRadius: 6, borderWidth: 1, padX: 12, padY: 7);
+    _leaderboardMeStyle = MakeBox(new Color(14f / 255f, 116f / 255f, 144f / 255f, 0.38f), SKY_BORDER, cornerRadius: 6, borderWidth: 1, padX: 12, padY: 7);
+
+    // Load all 15 tribes from embedded resources, falling back to TribeType enum values if any are missing.
+    _availableTribes.Clear();
+    var seenTribes = new HashSet<TribeType>();
+    var loadedTribes = EmbeddedResources.LoadTribes()?.Tribes ?? [];
+    foreach (var entry in loadedTribes) {
+      if (seenTribes.Add(entry.TribeType)) _availableTribes.Add(entry.TribeType);
+    }
+    foreach (var tribeType in Enum.GetValues<TribeType>()) {
+      if (seenTribes.Add(tribeType)) _availableTribes.Add(tribeType);
+    }
+
     // Header bar
     var headerBar = Add(root, new HBoxContainer());
     headerBar.AddThemeConstantOverride("separation", 10);
     var title = Add(headerBar, new Label {
-      Text = "OpenPolytopia  •  Lobbies",
-      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      Text = "OpenPolytopia",
       VerticalAlignment = VerticalAlignment.Center,
     });
-    title.AddThemeFontSizeOverride("font_size", 28);
+    title.AddThemeFontSizeOverride("font_size", 26);
     title.AddThemeColorOverride("font_color", TEXT_LIGHT);
     title.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.55f));
     title.AddThemeConstantOverride("shadow_offset_x", 0);
     title.AddThemeConstantOverride("shadow_offset_y", 2);
 
+    var tabBar = Add(headerBar, new HBoxContainer {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      Alignment = BoxContainer.AlignmentMode.Center,
+    });
+    tabBar.AddThemeConstantOverride("separation", 8);
+    _tabPlayButton = AddButton(tabBar, "Play", () => SwitchTab(TAB_PLAY));
+    _tabLeaderboardButton = AddButton(tabBar, "Leaderboard", () => SwitchTab(TAB_LEADERBOARD));
+    _tabHistoryButton = AddButton(tabBar, "Profile & History", () => SwitchTab(TAB_HISTORY));
+    ApplyTabButtonStyle(_tabPlayButton, active: true);
+    ApplyTabButtonStyle(_tabLeaderboardButton, active: false);
+    ApplyTabButtonStyle(_tabHistoryButton, active: false);
+
     var refreshButton = AddButton(headerBar, "Refresh", () => {
-      _network.RefreshLobbies();
-      _network.RefreshMyGames();
-      _network.RequestActiveGames();
+      if (_activeTab == TAB_LEADERBOARD) {
+        _leaderboardStatusLabel.Text = "Refreshing...";
+        _network.RequestLeaderboard(_leaderboardBracket, 25);
+      }
+      else if (_activeTab == TAB_HISTORY) {
+        _historyStatusLabel.Text = "Refreshing...";
+        _network.RequestMatchHistory(0, 20);
+      }
+      else {
+        _network.RefreshLobbies();
+        _network.RefreshMyGames();
+        _network.RequestActiveGames();
+      }
     });
     StyleButton(refreshButton, SLATE_BG, SLATE_BORDER);
     var logoutButton = AddButton(headerBar, "Logout", () => {
@@ -225,24 +298,38 @@ public partial class Lobby : Control {
     });
     StyleButton(logoutButton, SLATE_BG, SLATE_BORDER);
 
+    // Play tab container
+    _playTab = Add(root, new VBoxContainer {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      SizeFlagsVertical = SizeFlags.ExpandFill,
+    });
+    _playTab.AddThemeConstantOverride("separation", 10);
+
     // Lobbies card
-    var lobbiesCard = AddCard(root, out var lobbiesBox);
+    var lobbiesCard = AddCard(_playTab, out var lobbiesBox);
     lobbiesCard.SizeFlagsVertical = SizeFlags.ExpandFill;
 
     var lobbiesHeadingRow = Add(lobbiesBox, new HBoxContainer());
+    lobbiesHeadingRow.AddThemeConstantOverride("separation", 12);
     var lobbiesHeading = Add(lobbiesHeadingRow, new Label {
       Text = "Available Lobbies",
-      SizeFlagsHorizontal = SizeFlags.ExpandFill,
     });
     lobbiesHeading.AddThemeFontSizeOverride("font_size", 19);
     lobbiesHeading.AddThemeColorOverride("font_color", TEXT_LIGHT);
+    _statusLabel = Add(lobbiesHeadingRow, new Label {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      HorizontalAlignment = HorizontalAlignment.Right,
+      VerticalAlignment = VerticalAlignment.Center,
+      ClipText = true,
+    });
+    _statusLabel.AddThemeFontSizeOverride("font_size", 13);
+    _statusLabel.AddThemeColorOverride("font_color", TEXT_SLATE);
 
     var createBar = Add(lobbiesBox, new HBoxContainer());
     createBar.AddThemeConstantOverride("separation", 8);
     AddFieldLabel(createBar, "Tribe:");
     _tribeButton = Add(createBar, new OptionButton());
-    var tribes = EmbeddedResources.LoadTribes()?.Tribes ?? [];
-    foreach (var entry in tribes) _tribeButton.AddItem(entry.TribeType.ToString(), (int)entry.TribeType);
+    foreach (var tribeType in _availableTribes) _tribeButton.AddItem(tribeType.ToString(), (int)tribeType);
     if (_tribeButton.ItemCount > 0) _tribeButton.Select(0);
     StyleOptionButton(_tribeButton);
 
@@ -391,15 +478,43 @@ public partial class Lobby : Control {
     _readyButton.Toggled += ready => WithSelectedLobby(l => {
       if (l[_network.PlayerId] != null) _network.SetReady(l.Id, ready);
     });
-    _statusLabel = Add(bottomBar, new Label {
-      SizeFlagsHorizontal = SizeFlags.ExpandFill,
-      VerticalAlignment = VerticalAlignment.Center,
-    });
-    _statusLabel.AddThemeFontSizeOverride("font_size", 13);
-    _statusLabel.AddThemeColorOverride("font_color", TEXT_SLATE);
+
+    var botSpacer = Add(bottomBar, new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+    botSpacer.MouseFilter = MouseFilterEnum.Ignore;
+
+    AddFieldLabel(bottomBar, "Bot:");
+    _botDifficultyButton = Add(bottomBar, new OptionButton());
+    foreach (var (label, difficulty) in BOT_DIFFICULTIES) _botDifficultyButton.AddItem(label, difficulty);
+    _botDifficultyButton.Select(_botDifficultyButton.GetItemIndex(2));
+    StyleOptionButton(_botDifficultyButton);
+
+    _botTribeButton = Add(bottomBar, new OptionButton());
+    _botTribeButton.AddItem("Random Tribe", BOT_TRIBE_RANDOM_ID);
+    foreach (var tribeType in _availableTribes) _botTribeButton.AddItem(tribeType.ToString(), (int)tribeType);
+    _botTribeButton.Select(0);
+    StyleOptionButton(_botTribeButton);
+
+    _botTeamButton = Add(bottomBar, new OptionButton());
+    _botTeamButton.AddItem("FFA", 0);
+    for (var t = 1; t <= 4; t++) _botTeamButton.AddItem($"T{t}", t);
+    _botTeamButton.Select(0);
+    StyleOptionButton(_botTeamButton);
+
+    _addBotButton = AddButton(bottomBar, "+ Add Bot", () => WithSelectedLobby(l => {
+      var rawTribe = _botTribeButton.GetSelectedId();
+      var botTribe = rawTribe < 0 ? uint.MaxValue : (uint)rawTribe;
+      _network.AddBot(l.Id, (byte)_botDifficultyButton.GetSelectedId(), botTribe, (byte)_botTeamButton.GetSelectedId());
+    }), disabled: true);
+    StyleButton(_addBotButton, EMERALD_BG, EMERALD_BORDER);
+
+    _removeBotButton = AddButton(bottomBar, "Remove Bot", () => WithSelectedLobby(l => {
+      var lastBot = l.Players.LastOrDefault(p => p.IsBot);
+      if (lastBot != null) _network.RemoveBot(l.Id, lastBot.PlayerId);
+    }), disabled: true);
+    StyleButton(_removeBotButton, AMBER_BG, AMBER_BORDER);
 
     // My Games + Active Games (Spectate) side-by-side
-    var gamesRow = Add(root, new HBoxContainer {
+    var gamesRow = Add(_playTab, new HBoxContainer {
       SizeFlagsHorizontal = SizeFlags.ExpandFill,
       SizeFlagsVertical = SizeFlags.ExpandFill,
     });
@@ -478,7 +593,7 @@ public partial class Lobby : Control {
     _activeGamesStatusLabel.AddThemeColorOverride("font_color", TEXT_SLATE);
 
     // Compact Lobby Chat card (GameId == 0)
-    var chatCard = Add(root, new PanelContainer {
+    var chatCard = Add(_playTab, new PanelContainer {
       SizeFlagsHorizontal = SizeFlags.ExpandFill,
       SizeFlagsVertical = SizeFlags.ShrinkEnd,
     });
@@ -520,9 +635,227 @@ public partial class Lobby : Control {
     var sendButton = AddButton(chatInputRow, "Send", SubmitChat);
     StyleButton(sendButton, SKY_BG, SKY_BORDER);
 
+    BuildLeaderboardTab(root);
+    BuildHistoryTab(root);
+
     _kickDialog = AddDialog("Kick overdue player", "Kick", OnKickConfirmed, "Eliminate the player whose turn is overdue?");
     _resignDialog = AddDialog("Resign", "Resign", () => { if (_resignGameId != 0) _network.ResignGame(_resignGameId); });
+
+    _replayOverlay = Add(this, new ReplayOverlay { Name = "ReplayOverlay" });
+    _replayOverlay.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
   }
+
+  private void BuildLeaderboardTab(Node parent) {
+    _leaderboardTab = Add(parent, new VBoxContainer {
+      Visible = false,
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      SizeFlagsVertical = SizeFlags.ExpandFill,
+    });
+
+    var card = AddCard(_leaderboardTab, out var box);
+    card.SizeFlagsVertical = SizeFlags.ExpandFill;
+
+    var headerRow = Add(box, new HBoxContainer());
+    headerRow.AddThemeConstantOverride("separation", 8);
+    var heading = Add(headerRow, new Label {
+      Text = "Competitive Leaderboard",
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      VerticalAlignment = VerticalAlignment.Center,
+    });
+    heading.AddThemeFontSizeOverride("font_size", 20);
+    heading.AddThemeColorOverride("font_color", TEXT_LIGHT);
+
+    _bracket1v1Button = AddButton(headerRow, "1v1", () => SelectLeaderboardBracket(BRACKET_1V1));
+    _bracketFfaButton = AddButton(headerRow, "FFA", () => SelectLeaderboardBracket(BRACKET_FFA));
+    _bracketTeamButton = AddButton(headerRow, "Team", () => SelectLeaderboardBracket(BRACKET_TEAM));
+    UpdateBracketButtons();
+
+    var refreshLeaderboardButton = AddButton(headerRow, "Refresh", () => {
+      _leaderboardStatusLabel.Text = "Loading...";
+      _network.RequestLeaderboard(_leaderboardBracket, 25);
+    });
+    StyleButton(refreshLeaderboardButton, SLATE_BG, SLATE_BORDER);
+
+    var tableHeader = Add(box, new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+    tableHeader.AddThemeStyleboxOverride("panel", MakeBox(SLATE_BG, BORDER_SLATE, cornerRadius: 6, borderWidth: 1, padX: 12, padY: 7));
+    var headerCols = Add(tableHeader, new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+    headerCols.AddThemeConstantOverride("separation", 10);
+    AddTableCell(headerCols, "#", 46, TEXT_MUTED, HorizontalAlignment.Left);
+    AddTableCell(headerCols, "Player", 0, TEXT_MUTED, HorizontalAlignment.Left, expand: true);
+    AddTableCell(headerCols, "ELO", 84, TEXT_MUTED, HorizontalAlignment.Right);
+    AddTableCell(headerCols, "W / L", 92, TEXT_MUTED, HorizontalAlignment.Right);
+    AddTableCell(headerCols, "Best Score", 108, TEXT_MUTED, HorizontalAlignment.Right);
+    AddTableCell(headerCols, "Favorite Tribe", 136, TEXT_MUTED, HorizontalAlignment.Right);
+
+    var scroll = Add(box, new ScrollContainer {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      SizeFlagsVertical = SizeFlags.ExpandFill,
+      HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+    });
+    _leaderboardRows = Add(scroll, new VBoxContainer {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+    });
+    _leaderboardRows.AddThemeConstantOverride("separation", 4);
+
+    _leaderboardStatusLabel = Add(box, new Label {
+      Text = "Select a bracket to view rankings.",
+      VerticalAlignment = VerticalAlignment.Center,
+    });
+    _leaderboardStatusLabel.AddThemeFontSizeOverride("font_size", 13);
+    _leaderboardStatusLabel.AddThemeColorOverride("font_color", TEXT_SLATE);
+  }
+
+  private void BuildHistoryTab(Node parent) {
+    _historyTab = Add(parent, new VBoxContainer {
+      Visible = false,
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      SizeFlagsVertical = SizeFlags.ExpandFill,
+    });
+    _historyTab.AddThemeConstantOverride("separation", 10);
+
+    var summaryCard = AddCard(_historyTab, out var summaryBox);
+    summaryCard.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+
+    var summaryHeading = Add(summaryBox, new Label { Text = "Player Profile" });
+    summaryHeading.AddThemeFontSizeOverride("font_size", 19);
+    summaryHeading.AddThemeColorOverride("font_color", TEXT_LIGHT);
+
+    var badgeRow = Add(summaryBox, new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+    badgeRow.AddThemeConstantOverride("separation", 10);
+    _profileElo1v1Label = AddStatBadge(badgeRow, "1v1 ELO", "1000", SKY_BORDER);
+    _profileEloFfaLabel = AddStatBadge(badgeRow, "FFA ELO", "1000", EMERALD_BORDER);
+    _profileEloTeamLabel = AddStatBadge(badgeRow, "Team ELO", "1000", AMBER_BORDER);
+    _profileRecordLabel = AddStatBadge(badgeRow, "Wins / Losses", "0 / 0", TEXT_LIGHT);
+    _profileBestScoreLabel = AddStatBadge(badgeRow, "Best Score", "0", TEXT_LIGHT);
+
+    var historyCard = AddCard(_historyTab, out var historyBox);
+    historyCard.SizeFlagsVertical = SizeFlags.ExpandFill;
+
+    var historyHeadingRow = Add(historyBox, new HBoxContainer());
+    var historyHeading = Add(historyHeadingRow, new Label {
+      Text = "Recent Matches",
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      VerticalAlignment = VerticalAlignment.Center,
+    });
+    historyHeading.AddThemeFontSizeOverride("font_size", 19);
+    historyHeading.AddThemeColorOverride("font_color", TEXT_LIGHT);
+
+    var refreshHistoryButton = AddButton(historyHeadingRow, "Refresh", () => {
+      _historyStatusLabel.Text = "Loading...";
+      _network.RequestMatchHistory(0, 20);
+    });
+    StyleButton(refreshHistoryButton, SLATE_BG, SLATE_BORDER);
+
+    _historyList = AddList(historyBox);
+    _historyList.ItemActivated += index => {
+      var entry = SelectedHistoryEntry((int)index);
+      if (entry is { HasReplay: true }) _network.RequestMatchReplay(entry.GameId);
+    };
+
+    var historyBar = Add(historyBox, new HBoxContainer());
+    historyBar.AddThemeConstantOverride("separation", 8);
+    _watchReplayButton = AddButton(historyBar, "Watch Replay", () => {
+      if (SelectedHistoryEntry() is { HasReplay: true } entry) {
+        _historyStatusLabel.Text = $"Loading replay for game {entry.GameId}...";
+        _network.RequestMatchReplay(entry.GameId);
+      }
+    }, disabled: true);
+    StyleButton(_watchReplayButton, SKY_BG, SKY_BORDER);
+
+    _historyStatusLabel = Add(historyBar, new Label {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      VerticalAlignment = VerticalAlignment.Center,
+      ClipText = true,
+    });
+    _historyStatusLabel.AddThemeFontSizeOverride("font_size", 13);
+    _historyStatusLabel.AddThemeColorOverride("font_color", TEXT_SLATE);
+  }
+
+  private static Label AddStatBadge(Node parent, string caption, string initialValue, Color valueColor) {
+    var badge = Add(parent, new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+    badge.AddThemeStyleboxOverride("panel", MakeBox(INPUT_BG, BORDER_SLATE, cornerRadius: 10, borderWidth: 1, padX: 14, padY: 10));
+    var col = Add(badge, new VBoxContainer());
+    col.AddThemeConstantOverride("separation", 2);
+    var captionLabel = Add(col, new Label {
+      Text = caption,
+      HorizontalAlignment = HorizontalAlignment.Center,
+    });
+    captionLabel.AddThemeFontSizeOverride("font_size", 12);
+    captionLabel.AddThemeColorOverride("font_color", TEXT_MUTED);
+    var valueLabel = Add(col, new Label {
+      Text = initialValue,
+      HorizontalAlignment = HorizontalAlignment.Center,
+    });
+    valueLabel.AddThemeFontSizeOverride("font_size", 22);
+    valueLabel.AddThemeColorOverride("font_color", valueColor);
+    return valueLabel;
+  }
+
+  private static Label AddTableCell(Node parent, string text, float minWidth, Color color, HorizontalAlignment alignment, bool expand = false) {
+    var label = Add(parent, new Label {
+      Text = text,
+      CustomMinimumSize = new Vector2(minWidth, 0),
+      HorizontalAlignment = alignment,
+      VerticalAlignment = VerticalAlignment.Center,
+      SizeFlagsHorizontal = expand ? SizeFlags.ExpandFill : SizeFlags.Fill,
+      ClipText = expand,
+    });
+    label.AddThemeFontSizeOverride("font_size", 13);
+    label.AddThemeColorOverride("font_color", color);
+    return label;
+  }
+
+  private void SwitchTab(int tab) {
+    _activeTab = tab;
+    _playTab.Visible = tab == TAB_PLAY;
+    _leaderboardTab.Visible = tab == TAB_LEADERBOARD;
+    _historyTab.Visible = tab == TAB_HISTORY;
+    ApplyTabButtonStyle(_tabPlayButton, tab == TAB_PLAY);
+    ApplyTabButtonStyle(_tabLeaderboardButton, tab == TAB_LEADERBOARD);
+    ApplyTabButtonStyle(_tabHistoryButton, tab == TAB_HISTORY);
+
+    if (tab == TAB_LEADERBOARD) {
+      _leaderboardStatusLabel.Text = "Loading leaderboard...";
+      _network.RequestLeaderboard(_leaderboardBracket, 25);
+    }
+    else if (tab == TAB_HISTORY) {
+      _historyStatusLabel.Text = "Loading match history...";
+      _network.RequestMatchHistory(0, 20);
+    }
+  }
+
+  private void SelectLeaderboardBracket(byte bracket) {
+    _leaderboardBracket = bracket;
+    UpdateBracketButtons();
+    _leaderboardStatusLabel.Text = "Loading leaderboard...";
+    _network.RequestLeaderboard(_leaderboardBracket, 25);
+  }
+
+  private void UpdateBracketButtons() {
+    ApplyTabButtonStyle(_bracket1v1Button, _leaderboardBracket == BRACKET_1V1);
+    ApplyTabButtonStyle(_bracketFfaButton, _leaderboardBracket == BRACKET_FFA);
+    ApplyTabButtonStyle(_bracketTeamButton, _leaderboardBracket == BRACKET_TEAM);
+  }
+
+  private void ApplyTabButtonStyle(Button button, bool active) {
+    var styles = active ? _tabActiveStyles : _tabInactiveStyles;
+    button.AddThemeFontSizeOverride("font_size", 13);
+    button.AddThemeColorOverride("font_color", active ? Colors.White : TEXT_SLATE);
+    button.AddThemeColorOverride("font_hover_color", Colors.White);
+    button.AddThemeColorOverride("font_pressed_color", Colors.White);
+    button.AddThemeColorOverride("font_disabled_color", TEXT_MUTED);
+    button.AddThemeStyleboxOverride("normal", styles.Normal);
+    button.AddThemeStyleboxOverride("hover", styles.Hover);
+    button.AddThemeStyleboxOverride("pressed", styles.Pressed);
+    button.AddThemeStyleboxOverride("disabled", styles.Disabled);
+    button.AddThemeStyleboxOverride("focus", EMPTY_FOCUS_STYLE);
+  }
+
+  private static CachedButtonStyles CreateButtonStyles(Color bg, Color border, int cornerRadius, float padX, float padY) => new(
+    MakeBox(bg, border, cornerRadius: cornerRadius, borderWidth: 1, padX: padX, padY: padY),
+    MakeBox(bg.Lightened(0.14f), border.Lightened(0.18f), cornerRadius: cornerRadius, borderWidth: 1, padX: padX, padY: padY),
+    MakeBox(bg.Darkened(0.14f), border, cornerRadius: cornerRadius, borderWidth: 1, padX: padX, padY: padY),
+    MakeBox(bg.Darkened(0.40f), BORDER_SLATE.Darkened(0.25f), cornerRadius: cornerRadius, borderWidth: 1, padX: padX, padY: padY));
 
   private static T Add<T>(Node parent, T node) where T : Node {
     parent.AddChild(node);
@@ -599,7 +932,7 @@ public partial class Lobby : Control {
     button.AddThemeStyleboxOverride("hover", MakeBox(bg.Lightened(0.14f), border.Lightened(0.18f), cornerRadius: 8, borderWidth: 1, padX: 14, padY: 6));
     button.AddThemeStyleboxOverride("pressed", MakeBox(bg.Darkened(0.14f), border, cornerRadius: 8, borderWidth: 1, padX: 14, padY: 6));
     button.AddThemeStyleboxOverride("disabled", MakeBox(bg.Darkened(0.40f), BORDER_SLATE.Darkened(0.25f), cornerRadius: 8, borderWidth: 1, padX: 14, padY: 6));
-    button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+    button.AddThemeStyleboxOverride("focus", EMPTY_FOCUS_STYLE);
   }
 
   private static void StyleOptionButton(OptionButton button) {
@@ -614,7 +947,7 @@ public partial class Lobby : Control {
     button.AddThemeStyleboxOverride("hover", MakeBox(SLATE_BG, SKY_BORDER.Darkened(0.15f), cornerRadius: 7, borderWidth: 1, padX: 10, padY: 5));
     button.AddThemeStyleboxOverride("pressed", MakeBox(SLATE_BG, SKY_BORDER, cornerRadius: 7, borderWidth: 1, padX: 10, padY: 5));
     button.AddThemeStyleboxOverride("disabled", MakeBox(INPUT_BG.Darkened(0.2f), BORDER_SLATE.Darkened(0.3f), cornerRadius: 7, borderWidth: 1, padX: 10, padY: 5));
-    button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+    button.AddThemeStyleboxOverride("focus", EMPTY_FOCUS_STYLE);
 
     var popup = button.GetPopup();
     popup.AddThemeStyleboxOverride("panel", MakeBox(INPUT_BG, BORDER_SLATE, cornerRadius: 8, borderWidth: 1, padX: 6, padY: 6));
@@ -648,7 +981,7 @@ public partial class Lobby : Control {
     button.AddThemeStyleboxOverride("hover", MakeBox(SLATE_BG.Lightened(0.10f), SLATE_BORDER.Lightened(0.15f), cornerRadius: 8, borderWidth: 1, padX: 10, padY: 5));
     button.AddThemeStyleboxOverride("pressed", MakeBox(new Color(6f / 255f, 78f / 255f, 59f / 255f, 0.85f), EMERALD_BORDER, cornerRadius: 8, borderWidth: 1, padX: 10, padY: 5));
     button.AddThemeStyleboxOverride("disabled", MakeBox(SLATE_BG.Darkened(0.35f), BORDER_SLATE.Darkened(0.25f), cornerRadius: 8, borderWidth: 1, padX: 10, padY: 5));
-    button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+    button.AddThemeStyleboxOverride("focus", EMPTY_FOCUS_STYLE);
   }
 
   private static void StyleCheckBox(CheckBox box) {
@@ -773,10 +1106,18 @@ public partial class Lobby : Control {
     GameMode.Glory => "Glory",
     _ => $"Mode {gameMode}",
   };
-  private static string FormatLobbyPlayer(LobbyPlayerData p) =>
-    p.TeamId > 0
-      ? $"{p.Name} [T{p.TeamId}] ({TribeName(p.Tribe)})"
-      : $"{p.Name} ({TribeName(p.Tribe)})";
+  private static string BotDifficultyLabel(byte difficulty) => difficulty switch {
+    1 => "Easy",
+    2 => "Normal",
+    3 => "Hard",
+    4 => "Crazy",
+    _ => "Bot",
+  };
+  private static string FormatLobbyPlayer(LobbyPlayerData p) {
+    var botTag = p.IsBot ? $" [BOT {BotDifficultyLabel(p.BotDifficulty)}]" : "";
+    var teamTag = p.TeamId > 0 ? $" [T{p.TeamId}]" : "";
+    return $"{p.Name}{botTag}{teamTag} ({TribeName(p.Tribe)})";
+  }
   private string FormatLobby(LobbyData l) {
     var mode = l.TimerMode == TIMER_LIVE ? "live" : "24h";
     var tags = new List<string>();
@@ -814,9 +1155,17 @@ public partial class Lobby : Control {
   private void WithSelectedGame(Action<ulong> action) { if (SelectedId(_gameList) is var id && id != 0) action(id); }
   private void WithSelectedActiveGame(Action<ulong> action) { if (SelectedId(_activeGameList) is var id && id != 0) action(id); }
 
+  private bool IsLobbyHost(LobbyData? lobby) =>
+    lobby != null && lobby.Players.Count > 0 && !lobby.Players[0].IsBot && lobby.Players[0].PlayerId == _network.PlayerId;
+  private MatchHistoryEntry? SelectedHistoryEntry() =>
+    _historyList.GetSelectedItems() is { Length: > 0 } selected ? SelectedHistoryEntry(selected[0]) : null;
+  private MatchHistoryEntry? SelectedHistoryEntry(int index) =>
+    index >= 0 && index < _matchHistory.Count ? _matchHistory[index] : null;
+
   private void UpdateButtons() {
     var lobby = SelectedLobby();
     var member = lobby?[_network.PlayerId];
+    var isHost = IsLobbyHost(lobby);
     if (member != null) {
       _syncingTeam = true;
       SelectById(_teamButton, member.TeamId);
@@ -826,11 +1175,19 @@ public partial class Lobby : Control {
     _joinButton.Disabled = lobby == null || member != null;
     _leaveButton.Disabled = _readyButton.Disabled = member == null;
     _readyButton.SetPressedNoSignal(member?.Ready ?? false);
+    var canAddBot = isHost && lobby != null && !lobby.Starting && lobby.PlayersCount < lobby.MaxPlayers;
+    var canRemoveBot = isHost && lobby != null && !lobby.Starting && lobby.Players.Any(p => p.IsBot);
+    _botDifficultyButton.Disabled = !canAddBot;
+    _botTribeButton.Disabled = !canAddBot;
+    _botTeamButton.Disabled = !canAddBot;
+    _addBotButton.Disabled = !canAddBot;
+    _removeBotButton.Disabled = !canRemoveBot;
     var gameId = SelectedId(_gameList);
     _openButton.Disabled = gameId == 0 || gameId == _openGameId;
     _closeButton.Disabled = _openGameId == 0;
     _resignButton.Disabled = gameId == 0;
     _spectateButton.Disabled = SelectedId(_activeGameList) == 0;
+    _watchReplayButton.Disabled = SelectedHistoryEntry() is not { HasReplay: true };
   }
 
   private void OpenGame(ulong gameId) {
@@ -884,6 +1241,95 @@ public partial class Lobby : Control {
     if (packet.Result != LobbyActionResult.Ok) _statusLabel.Text = $"Error: {packet.Result}";
     else _statusLabel.Text = $"Updated team in lobby {packet.LobbyId}";
     UpdateButtons();
+  }
+  private void OnBotActionResponded(BotActionResponsePacket packet) {
+    if (packet.Result != LobbyActionResult.Ok) _statusLabel.Text = $"Bot error: {packet.Result}";
+    else _statusLabel.Text = $"Updated bots in lobby {packet.LobbyId}";
+    UpdateButtons();
+  }
+  private void OnLeaderboardReceived(LeaderboardPacket packet) {
+    if (packet.Bracket != _leaderboardBracket) return;
+    for (var i = _leaderboardRows.GetChildCount() - 1; i >= 0; i--) {
+      var child = _leaderboardRows.GetChild(i);
+      _leaderboardRows.RemoveChild(child);
+      child.QueueFree();
+    }
+
+    if (packet.Entries.Count == 0) {
+      _leaderboardStatusLabel.Text = "No leaderboard entries yet.";
+      return;
+    }
+
+    for (var i = 0; i < packet.Entries.Count; i++) {
+      var entry = packet.Entries[i];
+      var isMe = entry.AccountId == _network.PlayerId;
+      var row = Add(_leaderboardRows, new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+      row.AddThemeStyleboxOverride("panel", isMe ? _leaderboardMeStyle : (i % 2 == 0 ? _leaderboardRowStyle : _leaderboardRowAltStyle));
+      var cols = Add(row, new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+      cols.AddThemeConstantOverride("separation", 10);
+      var rankColor = i switch {
+        0 => AMBER_BORDER,
+        1 => TEXT_LIGHT,
+        2 => new Color(0.86f, 0.56f, 0.34f),
+        _ => TEXT_SLATE,
+      };
+      AddTableCell(cols, $"#{i + 1}", 46, rankColor, HorizontalAlignment.Left);
+      AddTableCell(cols, string.IsNullOrWhiteSpace(entry.Name) ? $"Player {entry.AccountId}" : entry.Name, 0, isMe ? Colors.White : TEXT_LIGHT, HorizontalAlignment.Left, expand: true);
+      AddTableCell(cols, entry.Elo.ToString("N0"), 84, SKY_BORDER, HorizontalAlignment.Right);
+      AddTableCell(cols, $"{entry.Wins} / {entry.Losses}", 92, TEXT_SLATE, HorizontalAlignment.Right);
+      AddTableCell(cols, entry.HighestScore.ToString("N0"), 108, TEXT_SLATE, HorizontalAlignment.Right);
+      AddTableCell(cols, TribeName(entry.FavoriteTribe), 136, TEXT_SLATE, HorizontalAlignment.Right);
+    }
+
+    var bracketName = packet.Bracket switch {
+      BRACKET_FFA => "FFA",
+      BRACKET_TEAM => "Team",
+      _ => "1v1",
+    };
+    _leaderboardStatusLabel.Text = $"Showing top {packet.Entries.Count} in {bracketName}";
+  }
+  private void OnMatchHistoryReceived(MatchHistoryPacket packet) {
+    _profileElo1v1Label.Text = packet.Elo1v1.ToString("N0");
+    _profileEloFfaLabel.Text = packet.EloFfa.ToString("N0");
+    _profileEloTeamLabel.Text = packet.EloTeam.ToString("N0");
+    _profileRecordLabel.Text = $"{packet.Wins} / {packet.Losses}";
+    _profileBestScoreLabel.Text = packet.HighestScore.ToString("N0");
+
+    _matchHistory.Clear();
+    _matchHistory.AddRange(packet.Matches);
+    _historyList.Clear();
+
+    for (var i = 0; i < _matchHistory.Count; i++) {
+      var entry = _matchHistory[i];
+      var rankedTag = entry.IsRanked ? "Ranked" : "Unranked";
+      var deltaText = entry.IsRanked
+        ? (entry.MyEloDelta >= 0 ? $"  [+{entry.MyEloDelta} ELO]" : $"  [{entry.MyEloDelta} ELO]")
+        : "";
+      var replayTag = entry.HasReplay ? "  •  Replay" : "";
+      var summaryPart = string.IsNullOrWhiteSpace(entry.Summary) ? "" : $"  —  {entry.Summary}";
+      var line = $"Game {entry.GameId}  •  {GameModeName(entry.GameMode)} {MapTypeName(entry.MapType)} {entry.WorldSize}×{entry.WorldSize}  •  {entry.Turns}T  •  {rankedTag}{deltaText}{replayTag}{summaryPart}";
+      var index = _historyList.AddItem(line);
+      _historyList.SetItemMetadata(index, entry.GameId);
+      if (entry.IsRanked && entry.MyEloDelta > 0) _historyList.SetItemCustomFgColor(index, EMERALD_BORDER);
+      else if (entry.IsRanked && entry.MyEloDelta < 0) _historyList.SetItemCustomFgColor(index, CRIMSON_BORDER);
+      else _historyList.SetItemCustomFgColor(index, TEXT_LIGHT);
+    }
+
+    _historyStatusLabel.Text = _matchHistory.Count == 0
+      ? "No completed matches yet."
+      : $"{_matchHistory.Count} recent matches";
+    UpdateButtons();
+  }
+  private void OnMatchReplayReceived(MatchReplayPacket packet) {
+    if (packet.Result == GameActionResult.Ok) {
+      _replayOverlay.Open(packet);
+      _historyStatusLabel.Text = $"Opened replay for game {packet.GameId}";
+    }
+    else {
+      var error = $"Replay unavailable: {TechCatalog.ActionResultMessage(packet.Result)}";
+      _historyStatusLabel.Text = error;
+      _statusLabel.Text = error;
+    }
   }
   private void OnActiveGamesReceived(ActiveGamesPacket packet) {
     _activeGames.Clear();

@@ -21,6 +21,7 @@ public partial class PolyGame : Node3D {
   private IsometricCamera _camera = null!;
   private SoundManager _sound = null!;
   private GameHud _hud = null!;
+  private ReplayOverlay _replayOverlay = null!;
 
   private Vector2I? _selectedTile;
   private Vector2I? _hoveredTile;
@@ -53,6 +54,12 @@ public partial class PolyGame : Node3D {
     _hud = new GameHud { Name = "GameHud" };
     AddChild(_hud);
 
+    var replayLayer = new CanvasLayer { Name = "ReplayLayer", Layer = 20 };
+    AddChild(replayLayer);
+    _replayOverlay = new ReplayOverlay { Name = "ReplayOverlay" };
+    replayLayer.AddChild(_replayOverlay);
+    _replayOverlay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+
     WireEvents();
 
     if (_network.ActiveGameState is { Result: GameActionResult.Ok } active) {
@@ -83,7 +90,7 @@ public partial class PolyGame : Node3D {
   }
 
   public override void _Input(InputEvent @event) {
-    if (_hud.IsModalOpen) return;
+    if (_hud.IsModalOpen || _replayOverlay.Visible) return;
 
     if (@event is InputEventMouseMotion { ButtonMask: not 0 } or InputEventPanGesture) {
       _lastManualPanMs = Time.GetTicksMsec();
@@ -100,6 +107,13 @@ public partial class PolyGame : Node3D {
   public override void _UnhandledKeyInput(InputEvent @event) {
     if (@event is not InputEventKey { Pressed: true, Echo: false } key) return;
     if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return;
+    if (_replayOverlay.Visible) {
+      if (key.Keycode == Key.Escape) {
+        _replayOverlay.Close();
+        GetViewport().SetInputAsHandled();
+      }
+      return;
+    }
     if (_hud.IsModalOpen) {
       if (key.Keycode == Key.Escape) {
         _hud.CloseCityRewardModal();
@@ -158,6 +172,7 @@ public partial class PolyGame : Node3D {
     Sub(() => _network.OnTurnStarted += OnTurnStarted, () => _network.OnTurnStarted -= OnTurnStarted);
     Sub(() => _network.OnPlayerEliminated += OnPlayerEliminated, () => _network.OnPlayerEliminated -= OnPlayerEliminated);
     Sub(() => _network.OnGameOver += OnGameOver, () => _network.OnGameOver -= OnGameOver);
+    Sub(() => _network.MatchReplayReceived += OnMatchReplayReceived, () => _network.MatchReplayReceived -= OnMatchReplayReceived);
     Sub(() => _network.OnActionResult += OnActionResult, () => _network.OnActionResult -= OnActionResult);
     Sub(() => _network.OnMembershipResult += OnMembershipResult, () => _network.OnMembershipResult -= OnMembershipResult);
     Sub(() => _network.OnDisconnected += OnDisconnected, () => _network.OnDisconnected -= OnDisconnected);
@@ -174,6 +189,9 @@ public partial class PolyGame : Node3D {
     _hud.OnRematchPressed += () => {
       NetworkNode.PendingRematch = true;
       ReturnToLobby();
+    };
+    _hud.OnWatchTimelapsePressed += () => {
+      if (_state.GameId != 0) _network.RequestMatchReplay(_state.GameId);
     };
     _hud.OnFollowToggled += enabled => _followEnabled = enabled;
     _hud.OnResignConfirmed += () => {
@@ -224,11 +242,15 @@ public partial class PolyGame : Node3D {
       var cells = (int)(_state.WorldSize * _state.WorldSize);
       var oldTiles = new ulong[cells];
       var oldTroops = new uint[cells];
+      var oldOverlays = new byte[cells];
+      var oldStatuses = new byte[cells];
       var oldExplored = new bool[cells];
       for (var i = 0; i < cells; i++) {
         var idx = (uint)i;
         oldTiles[i] = _state.Grid[idx].Raw;
         oldTroops[i] = _state.Troops[idx].Raw;
+        oldOverlays[i] = idx < _state.TileOverlays.Length ? _state.TileOverlays[idx] : (byte)0;
+        oldStatuses[i] = idx < _state.TroopStatuses.Length ? _state.TroopStatuses[idx] : (byte)0;
         oldExplored[i] = _state.IsTileExplored(_state.Grid.IndexToGridPosition(idx));
       }
 
@@ -238,8 +260,12 @@ public partial class PolyGame : Node3D {
       for (var i = 0; i < cells; i++) {
         var idx = (uint)i;
         var pos = _state.Grid.IndexToGridPosition(idx);
+        var newOverlay = idx < _state.TileOverlays.Length ? _state.TileOverlays[idx] : (byte)0;
+        var newStatus = idx < _state.TroopStatuses.Length ? _state.TroopStatuses[idx] : (byte)0;
         if (_state.Grid[idx].Raw != oldTiles[i] ||
             _state.Troops[idx].Raw != oldTroops[i] ||
+            newOverlay != oldOverlays[i] ||
+            newStatus != oldStatuses[i] ||
             _state.IsTileExplored(pos) != oldExplored[i]) {
           changed.Add(idx);
         }
@@ -290,7 +316,7 @@ public partial class PolyGame : Node3D {
     remainingMs <= 0;
 
   private void HandleTileClicked(Vector2I tile) {
-    if (_hud.IsModalOpen || _state.GameId == 0 || !_state.IsInside(tile)) return;
+    if (_hud.IsModalOpen || _replayOverlay.Visible || _state.GameId == 0 || !_state.IsInside(tile)) return;
 
     if (_state.IsSpectator) {
       SelectTile(_selectedTile == tile ? null : tile);
@@ -318,7 +344,7 @@ public partial class PolyGame : Node3D {
   }
 
   private void HandleTileHovered(Vector2I? tile) {
-    if (_hud.IsModalOpen || _state.GameId == 0) {
+    if (_hud.IsModalOpen || _replayOverlay.Visible || _state.GameId == 0) {
       if (_hoveredTile != null) {
         _hoveredTile = null;
         _board.SetHoveredTile(null);
@@ -661,16 +687,25 @@ public partial class PolyGame : Node3D {
   private void OnTileActionApplied(TileActionAppliedPacket packet) {
     if (packet.GameId != _state.GameId) return;
     ApplyIncrementalUpdate(packet.Update);
-    var actionText = (TileActionKind)packet.Action switch {
+    var action = (TileActionKind)packet.Action;
+    var actionText = action switch {
       TileActionKind.Disband => "Disbanded",
       TileActionKind.GrowForest => "Forest Grown",
       TileActionKind.BurnForest => "Forest Burned",
       TileActionKind.DestroyBuilding => "Destroyed",
+      TileActionKind.BreakIce => "Ice Broken",
+      TileActionKind.Explode => "BOOM!",
       _ => "Updated",
     };
-    var accent = new Color(0.84f, 0.72f, 0.98f);
+    var accent = action == TileActionKind.Explode
+      ? new Color(0.54f, 0.92f, 0.28f)
+      : new Color(0.84f, 0.72f, 0.98f);
     SoundManager.Instance?.PlayBuild();
     _board.SpawnFloatingText(packet.Position, actionText, accent);
+    if (action == TileActionKind.Explode) {
+      _camera.Shake(0.08f, 0.16f);
+      _board.SpawnBurst(packet.Position, new Color(0.54f, 0.92f, 0.28f), 12);
+    }
     MaybeFollowOpponentAction(packet.PlayerId, packet.Position);
     RecomputeSelectionAndRefresh();
     RequestFogSyncIfNeeded(packet.PlayerId, packet.Position);
@@ -789,6 +824,14 @@ public partial class PolyGame : Node3D {
     _hud.UpdateClock(0, 0, 0, false, false);
     RecomputeSelectionAndRefresh();
     _hud.ShowGameOver(_state);
+  }
+
+  private void OnMatchReplayReceived(MatchReplayPacket packet) {
+    if (packet.GameId != _state.GameId) return;
+    if (packet.Result == GameActionResult.Ok)
+      _replayOverlay.Open(packet);
+    else
+      _hud.ShowToast($"Replay unavailable: {TechCatalog.ActionResultMessage(packet.Result)}", new Color(0.95f, 0.35f, 0.35f));
   }
 
   private void OnActionResult(string action, GameActionResult result) {

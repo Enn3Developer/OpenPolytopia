@@ -223,12 +223,14 @@ public class PacketTest {
 
     List<byte> badFogBytes = [];
     new GameStatePacket { Result = GameActionResult.Ok, GameId = 1, WorldSize = 2 }.Serialize(badFogBytes);
-    // Replace the zero FogMask length (4 bytes before the 3 trailing booleans) with an oversized length.
-    badFogBytes.RemoveRange(badFogBytes.Count - 7, 7);
+    // Replace the zero FogMask length (before 3 booleans + 2 empty byte-array lengths) with an oversized length.
+    badFogBytes.RemoveRange(badFogBytes.Count - 15, 15);
     uint.MaxValue.Serialize(badFogBytes);
     true.Serialize(badFogBytes);
     false.Serialize(badFogBytes);
     false.Serialize(badFogBytes);
+    0u.Serialize(badFogBytes);
+    0u.Serialize(badFogBytes);
     var badFogIdx = 0u;
     Should.Throw<ArgumentOutOfRangeException>(() => new GameStatePacket().Deserialize(badFogBytes.ToArray(), ref badFogIdx));
 
@@ -369,6 +371,137 @@ public class PacketTest {
     ];
     for (var i = 0; i < waveThreeExpected.Length; i++) {
       PacketRegistrar.CreatePacket(64u + (uint)i).ShouldBeOfType(waveThreeExpected[i]);
+    }
+  }
+
+  [Fact]
+  public async Task TestWaveFourPacketsAndExtensions() {
+    var lobbyPlayer = new LobbyPlayerData {
+      PlayerId = 12, Name = "CrazyBot", Tribe = 12, Ready = true, TeamId = 1, IsBot = true, BotDifficulty = 4
+    };
+    Check(new LobbyUpdatedPacket { Lobby = new LobbyData { Id = 88, Players = [lobbyPlayer] } }, p => {
+      var lp = p.Lobby.Players.ShouldHaveSingleItem();
+      (lp.PlayerId, lp.Name, lp.Tribe, lp.Ready, lp.TeamId, lp.IsBot, lp.BotDifficulty)
+        .ShouldBe((12u, "CrazyBot", 12u, true, (byte)1, true, (byte)4));
+    });
+
+    var botPlayer = new GamePlayerData {
+      PlayerId = 2, AccountId = 0, Name = "Bot", Tribe = 14, Stars = 9, Score = 150, Alive = true,
+      ResearchedTechs = ["mycelium"], IsBot = true, BotDifficulty = 4
+    };
+    Check(new TroopMovedPacket {
+      GameId = 9, PlayerId = 2, From = P(1, 1), To = P(2, 1),
+      Update = new GameUpdate {
+        Tiles = [new TileUpdate {
+          Index = 5, Tile = 17ul, Troop = 33u,
+          Overlay = (byte)TileOverlay.Ice,
+          TroopStatus = (byte)(TroopStatusFlags.Frozen | TroopStatusFlags.Poisoned)
+        }],
+        Players = [botPlayer]
+      }
+    }, p => {
+      var tile = p.Update.Tiles.ShouldHaveSingleItem();
+      (tile.Index, tile.Tile, tile.Troop, tile.Overlay, tile.TroopStatus)
+        .ShouldBe((5u, 17ul, 33u, (byte)TileOverlay.Ice, (byte)(TroopStatusFlags.Frozen | TroopStatusFlags.Poisoned)));
+      var gp = p.Update.Players.ShouldHaveSingleItem();
+      (gp.IsBot, gp.BotDifficulty).ShouldBe((true, (byte)4));
+    });
+
+    Check(new GameStatePacket {
+      Result = GameActionResult.Ok, GameId = 10, WorldSize = 2, Turn = 4, CurrentPlayer = 2, MaxTurns = 30,
+      Players = [botPlayer], Tiles = [1ul, 2ul, 3ul, 4ul], Troops = [0u, 1u, 2u, 3u], FogMask = [0x0F],
+      TileOverlays = [(byte)TileOverlay.Ice, (byte)TileOverlay.Algae, (byte)TileOverlay.Flooded, (byte)TileOverlay.Spores],
+      TroopStatuses = [0, (byte)TroopStatusFlags.Frozen, (byte)TroopStatusFlags.Poisoned, (byte)TroopStatusFlags.Boosted]
+    }, p => {
+      var gp = p.Players.ShouldHaveSingleItem();
+      (gp.IsBot, gp.BotDifficulty).ShouldBe((true, (byte)4));
+      p.TileOverlays.ShouldBe([
+        (byte)TileOverlay.Ice, (byte)TileOverlay.Algae, (byte)TileOverlay.Flooded, (byte)TileOverlay.Spores
+      ]);
+      p.TroopStatuses.ShouldBe([
+        0, (byte)TroopStatusFlags.Frozen, (byte)TroopStatusFlags.Poisoned, (byte)TroopStatusFlags.Boosted
+      ]);
+    });
+
+    var addBot = new AddBotPacket { LobbyId = 51, Difficulty = 4, Tribe = 12, TeamId = 2 };
+    Check(addBot, p => (p.LobbyId, p.Difficulty, p.Tribe, p.TeamId).ShouldBe((51ul, (byte)4, 12u, (byte)2)));
+
+    var removeBot = new RemoveBotPacket { LobbyId = 51, BotSlotId = 7 };
+    Check(removeBot, p => (p.LobbyId, p.BotSlotId).ShouldBe((51ul, 7u)));
+
+    var botResp = new BotActionResponsePacket { Result = LobbyActionResult.Ok, LobbyId = 51, BotSlotId = 7 };
+    Check(botResp, p => (p.Result, p.LobbyId, p.BotSlotId).ShouldBe((LobbyActionResult.Ok, 51ul, 7u)));
+
+    var getLeaderboard = new GetLeaderboardPacket { Bracket = 1, Limit = 25 };
+    Check(getLeaderboard, p => (p.Bracket, p.Limit).ShouldBe(((byte)1, 25u)));
+
+    var leaderboard = new LeaderboardPacket {
+      Bracket = 1,
+      Entries = [new LeaderboardEntry {
+        AccountId = 42, Name = "Champ", Elo = 1650, Wins = 18, Losses = 4, HighestScore = 9876, FavoriteTribe = 12
+      }]
+    };
+    Check(leaderboard, p => {
+      p.Bracket.ShouldBe((byte)1);
+      var entry = p.Entries.ShouldHaveSingleItem();
+      (entry.AccountId, entry.Name, entry.Elo, entry.Wins, entry.Losses, entry.HighestScore, entry.FavoriteTribe)
+        .ShouldBe((42u, "Champ", 1650, 18u, 4u, 9876, 12u));
+    });
+
+    var getHistory = new GetMatchHistoryPacket { AccountId = 42, Limit = 10 };
+    Check(getHistory, p => (p.AccountId, p.Limit).ShouldBe((42u, 10u)));
+
+    var history = new MatchHistoryPacket {
+      AccountId = 42, Elo1v1 = 1520, EloFfa = 1480, EloTeam = 1555, // cspell:ignore Ffa
+      Wins = 12, Losses = 3, HighestScore = 7654,
+      Matches = [new MatchHistoryEntry {
+        GameId = 9001, GameMode = 2, MapType = 1, WorldSize = 14, IsRanked = true,
+        PlayerCount = 4, Turns = 22, WinnerPlayerId = 2, WinnerTeamId = 1,
+        MyEloDelta = 18, FinishedAtUnixMs = 1735689600000L, HasReplay = true, Summary = "Domination"
+      }]
+    };
+    Check(history, p => {
+      (p.AccountId, p.Elo1v1, p.EloFfa, p.EloTeam, p.Wins, p.Losses, p.HighestScore)
+        .ShouldBe((42u, 1520, 1480, 1555, 12u, 3u, 7654));
+      var match = p.Matches.ShouldHaveSingleItem();
+      (match.GameId, match.GameMode, match.MapType, match.WorldSize, match.IsRanked, match.PlayerCount, match.Turns,
+        match.WinnerPlayerId, match.WinnerTeamId, match.MyEloDelta, match.FinishedAtUnixMs, match.HasReplay, match.Summary)
+        .ShouldBe((9001ul, 2u, 1u, 14u, true, 4u, 22u, 2u, (byte)1, 18, 1735689600000L, true, "Domination"));
+    });
+
+    var getReplay = new GetMatchReplayPacket { GameId = 9001 };
+    Check(getReplay, p => p.GameId.ShouldBe(9001ul));
+
+    var replay = new MatchReplayPacket {
+      Result = GameActionResult.Ok, GameId = 9001, GridSize = 8,
+      StaticTerrain = [1, 2, 3, 4],
+      Players = [new ReplayPlayerMeta { PlayerId = 1, Name = "Alice", Tribe = 13, TeamId = 1 }],
+      CompressedFrames = [0x1F, 0x8B, 0x08]
+    };
+    Check(replay, p => {
+      (p.Result, p.GameId, p.GridSize).ShouldBe((GameActionResult.Ok, 9001ul, 8u));
+      p.StaticTerrain.ShouldBe([1, 2, 3, 4]);
+      var meta = p.Players.ShouldHaveSingleItem();
+      (meta.PlayerId, meta.Name, meta.Tribe, meta.TeamId).ShouldBe((1u, "Alice", 13u, (byte)1));
+      p.CompressedFrames.ShouldBe([0x1F, 0x8B, 0x08]);
+    });
+
+    PacketRegistrar.RegisterAllPackets();
+    IPacket[] waveFourPackets = [
+      addBot, removeBot, botResp, getLeaderboard, leaderboard, getHistory, history, getReplay, replay
+    ];
+    for (var i = 0; i < waveFourPackets.Length; i++) {
+      var expectedId = 73u + (uint)i;
+      var packet = waveFourPackets[i];
+      PacketRegistrar.GetPacketId(packet).ShouldBe(expectedId);
+      PacketRegistrar.CreatePacket(expectedId).ShouldBeOfType(packet.GetType());
+
+      var framed = PacketProtocol.FramePacket(packet);
+      var readIdx = 0u;
+      UIntSerialization.Read(framed, ref readIdx).ShouldBe((uint)framed.Length - 4);
+      UIntSerialization.Read(framed, ref readIdx).ShouldBe(expectedId);
+      var readBack = await ReadBackAsync(framed);
+      readBack.ShouldBeOfType(packet.GetType());
     }
   }
 }

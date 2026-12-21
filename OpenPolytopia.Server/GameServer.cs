@@ -1,5 +1,6 @@
 namespace OpenPolytopia.Server;
 
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography.X509Certificates;
 using OpenPolytopia.Common;
@@ -28,6 +29,7 @@ public partial class GameServer : IDisposable {
   private readonly SemaphoreSlim _stateLock = new(1, 1);
   private readonly PacketDispatcher<NetworkConnection> _dispatcher = new();
   private readonly CancellationTokenSource _cts = new();
+  private readonly ConcurrentDictionary<ulong, byte> _botRunners = new();
   private int _activeRequests;
   private int _stopped;
 
@@ -53,6 +55,7 @@ public partial class GameServer : IDisposable {
     RegisterHandlers();
     _server.OnPacketReceived += ManagePacketAsync;
     _server.OnClientDisconnected += c => _ = ClientDisconnectedAsync(c);
+    foreach (var session in _gameManager.Sessions) ScheduleBotTurnIfNeeded(session);
     var lobbyLoop = StartLobbiesLoopAsync(_cts.Token);
     Console.WriteLine($"Server listening on {_bindAddress ?? "*"}:{_port}");
     try { await _server.RunAsync(); }
@@ -85,6 +88,7 @@ public partial class GameServer : IDisposable {
         return;
       }
       var mutates = packet is SetNamePacket or CreateLobbyPacket or JoinLobbyPacket or LeaveLobbyPacket
+        or AddBotPacket or RemoveBotPacket
         or SetReadyPacket or SetTeamPacket or ResolveOverdueTurnPacket or ResignGamePacket or MoveTroopPacket
         or AttackPacket or TrainTroopPacket or ResearchTechPacket or BuildPacket or CapturePacket
         or ChooseCityRewardPacket or TileActionPacket or DiplomacyActionPacket or EndTurnPacket;
@@ -127,9 +131,18 @@ public partial class GameServer : IDisposable {
     _dispatcher.Register<CreateLobbyPacket>(ManageCreateLobby);
     _dispatcher.Register<JoinLobbyPacket>(ManageJoinLobby);
     _dispatcher.Register<LeaveLobbyPacket>(ManageLeaveLobby);
+    _dispatcher.Register<AddBotPacket>(ManageAddBot);
+    _dispatcher.Register<RemoveBotPacket>(ManageRemoveBot);
     _dispatcher.Register<SetReadyPacket>(ManageSetReady);
     _dispatcher.Register<SetTeamPacket>(ManageSetTeam);
     _dispatcher.Register<DiplomacyActionPacket>(ManageDiplomacyAction);
+    _dispatcher.Register<GetLeaderboardPacket>((c, p) =>
+      SendTo(c.Id, new LeaderboardPacket { Bracket = p.Bracket, Entries = _store.GetLeaderboard(p.Bracket, p.Limit) }));
+    _dispatcher.Register<GetMatchHistoryPacket>((c, p) =>
+      SendTo(c.Id, _store.GetMatchHistory(p.AccountId == 0 ? AccountId(c) : p.AccountId, p.Limit)));
+    _dispatcher.Register<GetMatchReplayPacket>((c, p) =>
+      SendTo(c.Id, _store.LoadMatchReplay(p.GameId) ??
+        new MatchReplayPacket { Result = GameActionResult.GameNotFound, GameId = p.GameId }));
     _dispatcher.Register<GetActiveGamesPacket>(ManageGetActiveGames);
     _dispatcher.Register<SpectateGamePacket>(ManageSpectateGame);
     _dispatcher.Register<StopSpectatePacket>(ManageStopSpectate);
@@ -216,14 +229,17 @@ public partial class GameServer : IDisposable {
     _dispatcher.Register<MapPingPacket>(ManageMapPing);
     OnAction<EndTurnPacket>(p => p.GameId, p => p.ExpectedTurn, r => new EndTurnResponsePacket { Result = r },
       (s, pid, p) => {
+        var prevTurn = s.Game.Turn;
         var r = s.Game.EndTurn(pid);
         return (r.Result, () => {
           if (r.GameOver) EndGame(s);
           else {
+            if (r.Turn != prevTurn) s.RecordReplayFrame();
             BroadcastGameUpdate(s, (_, update) => new TurnStartedPacket {
               GameId = p.GameId, Turn = r.Turn, PlayerId = (uint)r.NextPlayer, Update = update
             });
             NotifySpectatorsOnTurnAdvance(s);
+            ScheduleBotTurnIfNeeded(s);
           }
         });
       });
@@ -403,8 +419,11 @@ public partial class GameServer : IDisposable {
     else {
       foreach (var (viewerId, connId) in session.Connections)
         SendTo(connId, session.BuildState(viewerId));
-      if (session.Game.Turn != prevTurn || session.Game.CurrentPlayer != prevPlayer)
+      if (session.Game.Turn != prevTurn || session.Game.CurrentPlayer != prevPlayer) {
+        if (session.Game.Turn != prevTurn) session.RecordReplayFrame();
         NotifySpectatorsOnTurnAdvance(session);
+        ScheduleBotTurnIfNeeded(session);
+      }
     }
   }
 
@@ -461,6 +480,20 @@ public partial class GameServer : IDisposable {
     if (_lobbyManager[p.LobbyId] is { } lobby) Broadcast(new LobbyUpdatedPacket { Lobby = lobby });
     else Broadcast(new LobbyDeletedPacket { LobbyId = p.LobbyId });
   }
+  private void ManageAddBot(NetworkConnection c, AddBotPacket p) {
+    var validTribes = Enum.GetValues<TribeType>()
+      .Where(t => _gameData.Tribes[t] != null)
+      .Select(t => (uint)t)
+      .ToList();
+    var result = _lobbyManager.AddBot(p.LobbyId, AccountId(c), p.Difficulty, p.Tribe, p.TeamId, validTribes, out var botSlotId);
+    SendTo(c.Id, new BotActionResponsePacket { Result = result, LobbyId = p.LobbyId, BotSlotId = botSlotId });
+    BroadcastLobbyIfOk(p.LobbyId, result);
+  }
+  private void ManageRemoveBot(NetworkConnection c, RemoveBotPacket p) {
+    var result = _lobbyManager.RemoveBot(p.LobbyId, AccountId(c), p.BotSlotId);
+    SendTo(c.Id, new BotActionResponsePacket { Result = result, LobbyId = p.LobbyId, BotSlotId = p.BotSlotId });
+    BroadcastLobbyIfOk(p.LobbyId, result);
+  }
   private void ManageSetReady(NetworkConnection c, SetReadyPacket p) {
     var result = _lobbyManager.SetReady(p.LobbyId, AccountId(c), p.Ready);
     SendTo(c.Id, new SetReadyResponsePacket { Result = result, LobbyId = p.LobbyId });
@@ -477,6 +510,7 @@ public partial class GameServer : IDisposable {
   private Task ClientDisconnectedAsync(NetworkConnection c) =>
     _cts.IsCancellationRequested ? Task.CompletedTask : WithStateAsync(() => { DetachConnection(c.Id); return Task.CompletedTask; }, false);
   private void EndGame(GameSession session) {
+    session.RecordReplayFrame(forceReplaceCurrentTurn: true);
     if (session.SpectatorConnections.Count > 0 && session.Game.Settings.FogEnabled && session.Game.Settings.SpectatorDelay)
       BroadcastTo(session.SpectatorConnections, session.BuildSpectatorState());
     var recipients = session.SpectatorConnections.Count > 0
@@ -484,6 +518,72 @@ public partial class GameServer : IDisposable {
       : session.ConnectionIds;
     BroadcastTo(recipients,
       new GameOverPacket { GameId = session.Id, Winner = (uint)session.Game.Winner, Players = session.TakeUpdate().Players });
+  }
+
+  private void ScheduleBotTurnIfNeeded(GameSession session) {
+    if (_cts.IsCancellationRequested || session.Game.Over) return;
+    if (session.Game[session.Game.CurrentPlayer] is not { BotDifficulty: > 0, Alive: true }) return;
+    if (!_botRunners.TryAdd(session.Id, 0)) return;
+    Interlocked.Increment(ref _activeRequests);
+    _ = RunBotTurnLoopAsync(session.Id);
+  }
+
+  private async Task RunBotTurnLoopAsync(ulong gameId) {
+    var ctx = new BotTurnContext();
+    var ctxTurn = 0u;
+    var ctxBotId = 0;
+    try {
+      while (!_cts.IsCancellationRequested) {
+        var done = false;
+        var delayMs = 260;
+        await WithStateAsync(() => {
+          var session = _gameManager[gameId];
+          if (session == null || session.Game.Over ||
+              session.Game[session.Game.CurrentPlayer] is not { BotDifficulty: > 0, Alive: true } bot) {
+            _botRunners.TryRemove(gameId, out _);
+            done = true;
+            return Task.CompletedTask;
+          }
+
+          if (session.Game.Turn != ctxTurn || bot.Id != ctxBotId) {
+            ctx = new BotTurnContext();
+            ctxTurn = session.Game.Turn;
+            ctxBotId = bot.Id;
+          }
+
+          var prevTurn = session.Game.Turn;
+          delayMs = session.Clock?.Mode == TurnTimerMode.Daily ? 25 : 260;
+          var step = BotBrain.ExecuteNextStep(session, bot.Id, ctx);
+          if (step.BuildBroadcastPacket != null) BroadcastGameUpdate(session, step.BuildBroadcastPacket);
+
+          if (step.GameOver) {
+            EndGame(session);
+            _botRunners.TryRemove(gameId, out _);
+            done = true;
+          }
+          else if (step.TurnEnded) {
+            if (session.Game.Turn != prevTurn) session.RecordReplayFrame();
+            NotifySpectatorsOnTurnAdvance(session);
+            if (session.Game[session.Game.CurrentPlayer] is not { BotDifficulty: > 0, Alive: true }) {
+              _botRunners.TryRemove(gameId, out _);
+              done = true;
+            }
+          }
+          return Task.CompletedTask;
+        }, stateMayChange: true);
+
+        if (done || _cts.IsCancellationRequested) break;
+        await Task.Delay(delayMs, _cts.Token);
+      }
+    }
+    catch (OperationCanceledException) { }
+    catch (Exception e) {
+      Console.Error.WriteLine($"Bot runner failed for game {gameId}: {e}");
+    }
+    finally {
+      _botRunners.TryRemove(gameId, out _);
+      Interlocked.Decrement(ref _activeRequests);
+    }
   }
 
   private async Task StartLobbiesLoopAsync(CancellationToken ct) {
@@ -515,6 +615,7 @@ public partial class GameServer : IDisposable {
         SendTo(connId, viewerId != 0 ? session.BuildState(viewerId) : session.BuildState());
       }
       SendClock(session, connectionIds);
+      ScheduleBotTurnIfNeeded(session);
     }
     catch (Exception e) {
       Console.Error.WriteLine($"Couldn't start the game for lobby {lobby.Id}: {e}");
@@ -598,6 +699,7 @@ public partial class GameServer : IDisposable {
 
   private void AdvanceExpired(GameSession session, bool kick, DateTimeOffset at) {
     var clock = session.Clock!;
+    var prevTurn = session.Game.Turn;
     var playerId = session.Game.CurrentPlayer;
     var (cities, units) = ClockBonus(session, playerId);
     var eliminated = (kick ? clock.Kick(at) : clock.Skip(cities, units, at)) == TurnClockDecision.Eliminated;
@@ -608,12 +710,14 @@ public partial class GameServer : IDisposable {
     });
     if (session.Game.Over) EndGame(session);
     else {
+      if (session.Game.Turn != prevTurn) session.RecordReplayFrame();
       clock.Begin(session.Game.CurrentPlayer, at);
       BroadcastGameUpdate(session, (_, update) => new TurnStartedPacket {
         GameId = session.Id, Turn = session.Game.Turn, PlayerId = (uint)session.Game.CurrentPlayer, Update = update
       });
       NotifySpectatorsOnTurnAdvance(session);
       SendClock(session, ClockRecipients(session));
+      ScheduleBotTurnIfNeeded(session);
     }
   }
 

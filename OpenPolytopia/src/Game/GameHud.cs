@@ -36,6 +36,9 @@ public partial class GameHud : CanvasLayer {
   private static readonly Color COLOR_BADGE_VIOLET_FONT = new(0.92f, 0.72f, 1.0f);
   private static readonly Color COLOR_BADGE_CYAN_FONT = new(0.62f, 0.92f, 1.0f);
   private static readonly Color COLOR_BADGE_CRIMSON_FONT = new(1.0f, 0.72f, 0.68f);
+  private static readonly Color COLOR_BADGE_ICE_FONT = new(0.76f, 0.94f, 1.0f);
+  private static readonly Color COLOR_BADGE_POISON_FONT = new(0.74f, 1.0f, 0.56f);
+  private static readonly Color COLOR_BADGE_BOT_FONT = new(0.74f, 0.88f, 0.96f);
   private static readonly Color COLOR_CLOCK_OVERDUE = new(0.98f, 0.38f, 0.38f);
   private static readonly Color COLOR_CLOCK_URGENT = new(0.98f, 0.44f, 0.36f);
   private static readonly Color COLOR_CLOCK_MINE = new(0.76f, 0.96f, 0.84f);
@@ -131,6 +134,9 @@ public partial class GameHud : CanvasLayer {
   private StyleBoxFlat _badgeVioletStyle = null!;
   private StyleBoxFlat _badgeCyanStyle = null!;
   private StyleBoxFlat _badgeCrimsonStyle = null!;
+  private StyleBoxFlat _badgeIceStyle = null!;
+  private StyleBoxFlat _badgePoisonStyle = null!;
+  private StyleBoxFlat _badgeBotStyle = null!;
   private StyleBoxFlat _leaderWinnerStyle = null!;
   private StyleBoxFlat _leaderMeStyle = null!;
   private StyleBoxFlat _leaderOtherStyle = null!;
@@ -145,6 +151,7 @@ public partial class GameHud : CanvasLayer {
   private ButtonStyleSet _diplomacyDeclineStyles;
   private ButtonStyleSet _diplomacyBreakStyles;
   private ButtonStyleSet _leaveSpectateStyles;
+  private ButtonStyleSet _timelapseBtnStyles;
 
   // Top bar
   private ColorRect _myColorDot = null!;
@@ -245,6 +252,7 @@ public partial class GameHud : CanvasLayer {
   public event Action<Vector2I>? OnMinimapJump;
   public event Action<uint, DiplomacyAction>? OnDiplomacyActionPressed;
   public event Action? OnLeaveSpectatePressed;
+  public event Action? OnWatchTimelapsePressed;
 
   public override void _Ready() {
     EnsureBuilt();
@@ -820,6 +828,18 @@ public partial class GameHud : CanvasLayer {
       new Color(0.36f, 0.12f, 0.14f, 0.95f),
       new Color(0.96f, 0.42f, 0.38f, 0.92f),
       8, 1, 8, 2);
+    _badgeIceStyle = MakeBox(
+      new Color(0.10f, 0.24f, 0.36f, 0.95f),
+      new Color(0.56f, 0.86f, 1.0f, 0.92f),
+      8, 1, 8, 2);
+    _badgePoisonStyle = MakeBox(
+      new Color(0.14f, 0.28f, 0.08f, 0.95f),
+      new Color(0.56f, 0.92f, 0.24f, 0.92f),
+      8, 1, 8, 2);
+    _badgeBotStyle = MakeBox(
+      new Color(0.12f, 0.19f, 0.26f, 0.94f),
+      new Color(0.42f, 0.62f, 0.74f, 0.85f),
+      6, 1, 5, 1);
 
     _leaderWinnerStyle = MakeBox(
       new Color(0.24f, 0.20f, 0.08f, 0.92f),
@@ -891,6 +911,14 @@ public partial class GameHud : CanvasLayer {
     _leaveSpectateStyles = MakeButtonStyles(
       leaveBg, leaveBg.Lightened(0.14f), leaveBg.Darkened(0.12f), leaveBg.Darkened(0.30f),
       leaveBorder, leaveBorder.Darkened(0.30f), 7, 1, 8, 4);
+
+    _timelapseBtnStyles = MakeButtonStyles(
+      new Color(0.30f, 0.20f, 0.54f, 0.98f),
+      new Color(0.40f, 0.28f, 0.68f, 1.0f),
+      new Color(0.22f, 0.14f, 0.42f, 1.0f),
+      new Color(0.18f, 0.22f, 0.28f, 0.80f),
+      new Color(0.68f, 0.52f, 0.98f, 0.94f),
+      new Color(0.26f, 0.30f, 0.38f, 0.60f), 10, 1, 18, 8);
   }
 
   private void HandleMuteChanged(bool muted) {
@@ -1774,7 +1802,7 @@ public partial class GameHud : CanvasLayer {
     center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
 
     var card = new PanelContainer {
-      CustomMinimumSize = new Vector2(520, 0),
+      CustomMinimumSize = new Vector2(580, 0),
       MouseFilter = Control.MouseFilterEnum.Stop,
     };
     var style = MakeBox(new Color(0.07f, 0.10f, 0.17f, 0.97f), new Color(0.32f, 0.44f, 0.64f, 0.90f), 16, 2, 28, 24);
@@ -1843,6 +1871,21 @@ public partial class GameHud : CanvasLayer {
       OnRematchPressed?.Invoke();
     };
     actionsRow.AddChild(rematchBtn);
+
+    var timelapseBtn = new Button {
+      Text = "Watch Timelapse",
+      CustomMinimumSize = new Vector2(170, 44),
+      MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+      FocusMode = Control.FocusModeEnum.None,
+    };
+    timelapseBtn.AddThemeFontSizeOverride("font_size", 15);
+    timelapseBtn.AddThemeColorOverride("font_color", Colors.White);
+    ApplyButtonStyleSet(timelapseBtn, _timelapseBtnStyles);
+    timelapseBtn.Pressed += () => {
+      SoundManager.Instance?.PlayClick();
+      OnWatchTimelapsePressed?.Invoke();
+    };
+    actionsRow.AddChild(timelapseBtn);
 
     var backBtn = new Button {
       Text = "Back to Lobby",
@@ -2001,6 +2044,9 @@ public partial class GameHud : CanvasLayer {
 
       if (MakeTeamPill(p.TeamId) is { } teamPill)
         row.AddChild(teamPill);
+
+      if (MakeBotPill(p.IsBot, p.BotDifficulty) is { } botPill)
+        row.AddChild(botPill);
 
       var nameText = p.PlayerId == state.MyPlayerId ? $"{PlayerDisplayName(p)} (You)" : PlayerDisplayName(p);
       var nameColor = p.Alive ? new Color(0.94f, 0.96f, 1.0f) : new Color(0.54f, 0.58f, 0.66f);
@@ -2208,9 +2254,20 @@ public partial class GameHud : CanvasLayer {
         if (city.Wall) mask |= 1UL << 2;
       }
       if (tile.Ruin) mask |= 1UL << 3;
+      mask |= state.GetOverlay(p) switch {
+        TileOverlay.Ice => 1UL << 20,
+        TileOverlay.Algae => 1UL << 21,
+        TileOverlay.Flooded => 1UL << 22,
+        TileOverlay.Spores => 1UL << 23,
+        _ => 0UL,
+      };
       var troop = state.Troops[p];
       if (troop.IsValid()) {
         if (troop.Veteran) mask |= 1UL << 4;
+        var statusFlags = state.GetTroopStatus(p);
+        if (statusFlags.HasFlag(TroopStatusFlags.Frozen)) mask |= 1UL << 17;
+        if (statusFlags.HasFlag(TroopStatusFlags.Poisoned)) mask |= 1UL << 18;
+        if (statusFlags.HasFlag(TroopStatusFlags.Boosted)) mask |= 1UL << 19;
         var stats = state.Troops[troop.Type];
         for (var i = 0; i < stats.Skills.Length; i++) {
           mask |= stats.Skills[i] switch {
@@ -2223,6 +2280,14 @@ public partial class GameHud : CanvasLayer {
             Skill.Fortify => 1UL << 11,
             Skill.Scout => 1UL << 12,
             Skill.Surprise => 1UL << 13,
+            Skill.AutoFreeze => 1UL << 24,
+            Skill.Freeze => 1UL << 25,
+            Skill.Skate => 1UL << 26,
+            Skill.Boost => 1UL << 27,
+            Skill.Poison => 1UL << 28,
+            Skill.Explode => 1UL << 29,
+            Skill.Eat => 1UL << 30,
+            Skill.Creep => 1UL << 31,
             _ => 0UL,
           };
         }
@@ -2239,7 +2304,14 @@ public partial class GameHud : CanvasLayer {
     if ((mask & (1UL << 1)) != 0) AddBadgePill("Connected to Capital", _badgeEmeraldStyle, COLOR_BADGE_EMERALD_FONT);
     if ((mask & (1UL << 2)) != 0) AddBadgePill("Walled", _badgeSteelStyle, COLOR_BADGE_STEEL_FONT);
     if ((mask & (1UL << 3)) != 0) AddBadgePill("Ancient Ruin", _badgeAmberStyle, COLOR_BADGE_AMBER_FONT);
+    if ((mask & (1UL << 20)) != 0) AddBadgePill("Ice", _badgeIceStyle, COLOR_BADGE_ICE_FONT, "Frozen water — passable on foot, Polar skating");
+    if ((mask & (1UL << 21)) != 0) AddBadgePill("Algae", _badgeEmeraldStyle, COLOR_BADGE_EMERALD_FONT, "Passable bridge over water");
+    if ((mask & (1UL << 22)) != 0) AddBadgePill("Flooded", _badgeCyanStyle, COLOR_BADGE_CYAN_FONT, "Flooded terrain — Aquarion speed bonus");
+    if ((mask & (1UL << 23)) != 0) AddBadgePill("Spores", _badgeVioletStyle, COLOR_BADGE_VIOLET_FONT, "Toxic fungal spores — Cymanti can build Fungi here");
     if ((mask & (1UL << 4)) != 0) AddBadgePill("★ Veteran", _badgeGoldStyle, COLOR_BADGE_GOLD_FONT);
+    if ((mask & (1UL << 17)) != 0) AddBadgePill("❄ Frozen", _badgeIceStyle, COLOR_BADGE_ICE_FONT, "Cannot move or attack this turn");
+    if ((mask & (1UL << 18)) != 0) AddBadgePill("☣ Poisoned", _badgePoisonStyle, COLOR_BADGE_POISON_FONT, "Reduced defense until healed");
+    if ((mask & (1UL << 19)) != 0) AddBadgePill("⚡ Boosted", _badgeGoldStyle, COLOR_BADGE_GOLD_FONT, "+1 movement & +0.5 attack");
     if ((mask & (1UL << 5)) != 0) AddBadgePill("Dash", _badgeCyanStyle, COLOR_BADGE_CYAN_FONT, "Can attack after moving");
     if ((mask & (1UL << 6)) != 0) AddBadgePill("Escape", _badgeCyanStyle, COLOR_BADGE_CYAN_FONT, "Can move after attacking");
     if ((mask & (1UL << 7)) != 0) AddBadgePill("Persist", _badgeCrimsonStyle, COLOR_BADGE_CRIMSON_FONT, "Can attack again after killing an enemy");
@@ -2249,6 +2321,14 @@ public partial class GameHud : CanvasLayer {
     if ((mask & (1UL << 11)) != 0) AddBadgePill("Fortify", _badgeSteelStyle, COLOR_BADGE_STEEL_FONT, "Gains defense bonus inside friendly cities");
     if ((mask & (1UL << 12)) != 0) AddBadgePill("Scout", _badgeAmberStyle, COLOR_BADGE_AMBER_FONT, "Reveals extra fog around this unit");
     if ((mask & (1UL << 13)) != 0) AddBadgePill("Surprise", _badgeVioletStyle, COLOR_BADGE_VIOLET_FONT, "Enemies cannot retaliate against this unit");
+    if ((mask & (1UL << 24)) != 0) AddBadgePill("Auto-Freeze", _badgeIceStyle, COLOR_BADGE_ICE_FONT, "Freezes adjacent water & enemies after moving");
+    if ((mask & (1UL << 25)) != 0) AddBadgePill("Freeze", _badgeIceStyle, COLOR_BADGE_ICE_FONT, "Freezes enemy units on attack");
+    if ((mask & (1UL << 26)) != 0) AddBadgePill("Skate", _badgeIceStyle, COLOR_BADGE_ICE_FONT, "Moves twice as fast on Ice");
+    if ((mask & (1UL << 27)) != 0) AddBadgePill("Boost", _badgeGoldStyle, COLOR_BADGE_GOLD_FONT, "Boosts adjacent friendly units' speed & attack");
+    if ((mask & (1UL << 28)) != 0) AddBadgePill("Poison", _badgePoisonStyle, COLOR_BADGE_POISON_FONT, "Poisons enemy units on attack");
+    if ((mask & (1UL << 29)) != 0) AddBadgePill("Explode", _badgeCrimsonStyle, COLOR_BADGE_CRIMSON_FONT, "Detonates to damage & poison adjacent enemies");
+    if ((mask & (1UL << 30)) != 0) AddBadgePill("Eat", _badgeEmeraldStyle, COLOR_BADGE_EMERALD_FONT, "Grows a new segment after killing an enemy");
+    if ((mask & (1UL << 31)) != 0) AddBadgePill("Creep", _badgeVioletStyle, COLOR_BADGE_VIOLET_FONT, "Ignores movement penalties from terrain & enemies");
 
     switch ((mask >> 14) & 7UL) {
       case 1:
@@ -2639,13 +2719,16 @@ public partial class GameHud : CanvasLayer {
     if (resource != null)
       sb.Append(" (").Append(resource).Append(')');
 
-    var building = BuildingName(tile);
+    var building = BuildingName(tile, state);
     if (building != null)
       sb.Append("  •  ").Append(building);
     if (tile.Roads)
       sb.Append("  •  Road");
     if (tile.Ruin)
       sb.Append("  •  Ruin");
+    var overlay = state.GetOverlay(pos);
+    if (overlay != TileOverlay.None)
+      sb.Append("  •  ").Append(OverlayName(overlay));
 
     if (tile.Owner != 0)
       sb.Append("  •  ").Append(PlayerDisplayName(state.GetPlayer((uint)tile.Owner)));
@@ -2684,19 +2767,28 @@ public partial class GameHud : CanvasLayer {
         sb.Append(']');
       }
 
+      var troopStatus = state.GetTroopStatus(pos);
+      var isFrozen = troopStatus.HasFlag(TroopStatusFlags.Frozen);
       string status;
       if (troop.Player == state.MyPlayerId && state.IsMyTurn) {
-        var canAttack = !troop.Attacked && (!troop.Moved || stats.Skills.HasSkill(Skill.Dash));
-        if (!troop.Moved && !troop.Attacked) status = "Ready";
-        else if (canAttack) status = "Dash Attack Ready";
-        else if (!troop.Moved) status = "Move Ready";
-        else status = "Acted";
+        if (isFrozen) {
+          status = "Frozen";
+        } else {
+          var canAttack = !troop.Attacked && (!troop.Moved || stats.Skills.HasSkill(Skill.Dash));
+          if (!troop.Moved && !troop.Attacked) status = "Ready";
+          else if (canAttack) status = "Dash Attack Ready";
+          else if (!troop.Moved) status = "Move Ready";
+          else status = "Acted";
+        }
       } else {
         status = troop.Player == state.MyPlayerId
-          ? (troop.Moved && troop.Attacked ? "Acted" : "Waiting")
+          ? (isFrozen ? "Frozen" : troop.Moved && troop.Attacked ? "Acted" : "Waiting")
           : PlayerDisplayName(state.GetPlayer(troop.Player));
       }
       sb.Append(" • ").Append(status);
+      if (isFrozen && troop.Player != state.MyPlayerId) sb.Append(" • Frozen");
+      if (troopStatus.HasFlag(TroopStatusFlags.Poisoned)) sb.Append(" • Poisoned");
+      if (troopStatus.HasFlag(TroopStatusFlags.Boosted)) sb.Append(" • Boosted");
     }
 
     return sb.ToString();
@@ -2737,7 +2829,23 @@ public partial class GameHud : CanvasLayer {
     Skill.Surprise => "Surprise",
     Skill.Water => "Water",
     Skill.Detect => "Detect",
+    Skill.Creep => "Creep",
+    Skill.AutoFreeze => "Auto-Freeze",
+    Skill.Freeze => "Freeze",
+    Skill.Skate => "Skate",
+    Skill.Boost => "Boost",
+    Skill.Poison => "Poison",
+    Skill.Explode => "Explode",
+    Skill.Eat => "Eat",
     _ => "Unknown",
+  };
+
+  private static string OverlayName(TileOverlay overlay) => overlay switch {
+    TileOverlay.Ice => "Ice",
+    TileOverlay.Algae => "Algae",
+    TileOverlay.Flooded => "Flooded",
+    TileOverlay.Spores => "Spores",
+    _ => "",
   };
 
   private static string? ResourceName(Tile tile) => tile.Kind switch {
@@ -2761,8 +2869,11 @@ public partial class GameHud : CanvasLayer {
     _ => null,
   };
 
-  private static string? BuildingName(Tile tile) {
+  private static string? BuildingName(Tile tile, ClientGameState state) {
     if (tile.Building == 0) return null;
+    var ownerTribe = tile.Owner > 0 && state.GetPlayer((uint)tile.Owner) is { } owner
+      ? (TribeType)owner.Tribe
+      : (TribeType?)null;
     return tile.Kind switch {
       TileKind.Field => tile.GetTileBuilding<FieldTileBuilding>() switch {
         FieldTileBuilding.Sawmill => "Sawmill",
@@ -2770,8 +2881,8 @@ public partial class GameHud : CanvasLayer {
         FieldTileBuilding.Market => "Market",
         FieldTileBuilding.Temple => "Temple",
         FieldTileBuilding.Forge => "Forge",
-        FieldTileBuilding.Altar => "Altar",
-        FieldTileBuilding.Farm => "Farm",
+        FieldTileBuilding.Altar => ownerTribe == TribeType.Polaris ? "Ice Bank" : "Altar",
+        FieldTileBuilding.Farm => ownerTribe == TribeType.Cymanti ? "Fungi" : "Farm",
         _ => null,
       },
       TileKind.Forest => tile.GetTileBuilding<ForestTileBuilding>() switch {
@@ -2788,11 +2899,16 @@ public partial class GameHud : CanvasLayer {
       TileKind.Water => tile.GetTileBuilding<WaterTileBuilding>() switch {
         WaterTileBuilding.Port => "Port",
         WaterTileBuilding.Temple => "Water Temple",
-        _ => null,
+        WaterTileBuilding.Outpost => "Outpost",
+        WaterTileBuilding.Algae => "Algae",
+        _ => tile.Building == (int)FieldTileBuilding.Altar ? "Ice Bank" : null,
       },
-      TileKind.Ocean => tile.GetTileBuilding<OceanTileBuilding>() == OceanTileBuilding.Temple
-        ? "Water Temple"
-        : null,
+      TileKind.Ocean => tile.GetTileBuilding<OceanTileBuilding>() switch {
+        OceanTileBuilding.Temple => "Water Temple",
+        OceanTileBuilding.Outpost => "Outpost",
+        OceanTileBuilding.Algae => "Algae",
+        _ => tile.Building == (int)FieldTileBuilding.Altar ? "Ice Bank" : null,
+      },
       _ => null,
     };
   }
@@ -2820,6 +2936,9 @@ public partial class GameHud : CanvasLayer {
 
     if (MakeTeamPill(player.TeamId) is { } teamPill)
       hbox.AddChild(teamPill);
+
+    if (MakeBotPill(player.IsBot, player.BotDifficulty) is { } botPill)
+      hbox.AddChild(botPill);
 
     var nameLbl = MakeHudLabel(isMe ? $"{PlayerDisplayName(player)} (You)" : PlayerDisplayName(player), 14,
       player.Alive ? new Color(0.96f, 0.98f, 1.0f) : new Color(0.62f, 0.66f, 0.74f));
@@ -2880,6 +2999,25 @@ public partial class GameHud : CanvasLayer {
     if (teamId is < 1 or > 4) return null;
     var index = teamId - 1;
     return MakeSmallPill($"[T{teamId}]", _teamPillStyles[index], COLOR_TEAM_FONTS[index]);
+  }
+
+  private PanelContainer? MakeBotPill(bool isBot, byte difficulty) {
+    if (!isBot) return null;
+    var tooltip = difficulty switch {
+      1 => "Bot (Easy)",
+      2 => "Bot (Normal)",
+      3 => "Bot (Hard)",
+      4 => "Bot (Crazy)",
+      _ => "Bot",
+    };
+    var pill = new PanelContainer {
+      SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+      MouseFilter = Control.MouseFilterEnum.Pass,
+      TooltipText = tooltip,
+    };
+    pill.AddThemeStyleboxOverride("panel", _badgeBotStyle);
+    pill.AddChild(MakeHudLabel("[BOT]", 10, COLOR_BADGE_BOT_FONT));
+    return pill;
   }
 
   private static PanelContainer MakeSmallPill(string text, StyleBoxFlat style, Color fontColor) {

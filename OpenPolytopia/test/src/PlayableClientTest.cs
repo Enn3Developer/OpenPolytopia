@@ -2,7 +2,10 @@ namespace OpenPolytopia;
 
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
@@ -1209,6 +1212,116 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
 
       await WaitFramesAsync(3);
       SaveViewportScreenshot(System.IO.Path.Combine(outputDir, "wave3_cloak_infiltrate.png"));
+
+      // Shot 9: Wave 4 Special Tribes showcase (Polaris Ice/IceBank/Outpost/Gaami/Mooni/Frozen,
+      // Aquarion Flooded/Tridention/Crab, Cymanti Algae/Fungi/Centipede/Segment/Poisoned/Boosted)
+      var w4Grid = new Grid(worldSize);
+      var w4Troops = CreateInitializedTroopManager(worldSize);
+      var w4Overlays = new byte[worldSize * worldSize];
+      var w4Statuses = new byte[worldSize * worldSize];
+      for (var y = 0; y < worldSize; y++) {
+        for (var x = 0; x < worldSize; x++) {
+          var biome = x <= 3 ? TribeType.Polaris : x <= 6 ? TribeType.Aquarion : TribeType.Cymanti;
+          SetTile(w4Grid, x, y, TileKind.Field, owner: 0, biome: biome);
+        }
+      }
+
+      // Polaris territory (left)
+      SetCity(w4Grid, 2, 2, cityId: 1, owner: 1, level: 3, population: 2, wall: true, capital: true, troops: 3);
+      SetTile(w4Grid, 3, 2, TileKind.Field, owner: 1, building: (int)FieldTileBuilding.Altar, city: 1, biome: TribeType.Polaris); // IceBank
+      SetTile(w4Grid, 1, 3, TileKind.Water, owner: 1, building: (int)WaterTileBuilding.Outpost, city: 1, biome: TribeType.Polaris);
+      SetTile(w4Grid, 2, 3, TileKind.Water, owner: 1, city: 1, biome: TribeType.Polaris);
+      SetTile(w4Grid, 3, 3, TileKind.Ocean, owner: 1, city: 1, biome: TribeType.Polaris);
+      w4Overlays[w4Grid.GridPositionToIndex(1, 3)] = (byte)TileOverlay.Ice;
+      w4Overlays[w4Grid.GridPositionToIndex(2, 3)] = (byte)TileOverlay.Ice;
+      w4Overlays[w4Grid.GridPositionToIndex(3, 3)] = (byte)TileOverlay.Ice;
+      w4Overlays[w4Grid.GridPositionToIndex(2, 2)] = (byte)TileOverlay.Ice;
+
+      SetTroop(w4Troops, 2, 3, player: 1, city: 1, TroopType.Gaami);
+      SetTroop(w4Troops, 3, 3, player: 1, city: 1, TroopType.Mooni);
+      SetTroop(w4Troops, 1, 2, player: 1, city: 1, TroopType.IceFortress);
+      // Frozen Aquarion enemy adjacent to Gaami
+      SetTroop(w4Troops, 3, 4, player: 2, city: 2, TroopType.Amphibian);
+      w4Statuses[w4Grid.GridPositionToIndex(3, 4)] = (byte)TroopStatusFlags.Frozen;
+
+      // Aquarion territory (center)
+      SetCity(w4Grid, 5, 2, cityId: 2, owner: 2, level: 3, population: 1, capital: true, troops: 3);
+      SetTile(w4Grid, 4, 3, TileKind.Field, owner: 2, city: 2, biome: TribeType.Aquarion);
+      SetTile(w4Grid, 5, 3, TileKind.Water, owner: 2, city: 2, biome: TribeType.Aquarion);
+      SetTile(w4Grid, 4, 4, TileKind.Field, owner: 2, city: 2, biome: TribeType.Aquarion);
+      w4Overlays[w4Grid.GridPositionToIndex(4, 3)] = (byte)TileOverlay.Flooded;
+      w4Overlays[w4Grid.GridPositionToIndex(4, 4)] = (byte)TileOverlay.Flooded;
+
+      SetTroop(w4Troops, 4, 3, player: 2, city: 2, TroopType.Tridention);
+      SetTroop(w4Troops, 5, 3, player: 2, city: 2, TroopType.Crab);
+
+      // Cymanti territory (right)
+      SetCity(w4Grid, 7, 2, cityId: 3, owner: 3, level: 3, population: 2, capital: true, troops: 4);
+      SetTile(w4Grid, 6, 2, TileKind.Field, owner: 3, building: (int)FieldTileBuilding.Farm, city: 3, biome: TribeType.Cymanti); // Fungi
+      SetTile(w4Grid, 7, 3, TileKind.Water, owner: 3, building: (int)WaterTileBuilding.Algae, city: 3, biome: TribeType.Cymanti);
+      SetTile(w4Grid, 6, 3, TileKind.Water, owner: 3, city: 3, biome: TribeType.Cymanti);
+      SetTile(w4Grid, 6, 4, TileKind.Field, owner: 3, city: 3, biome: TribeType.Cymanti);
+      w4Overlays[w4Grid.GridPositionToIndex(7, 3)] = (byte)TileOverlay.Algae;
+      w4Overlays[w4Grid.GridPositionToIndex(6, 3)] = (byte)TileOverlay.Algae;
+      w4Overlays[w4Grid.GridPositionToIndex(6, 4)] = (byte)TileOverlay.Spores;
+
+      SetTroop(w4Troops, 6, 3, player: 3, city: 3, TroopType.Centipede);
+      SetTroop(w4Troops, 7, 3, player: 3, city: 3, TroopType.Segment);
+      SetTroop(w4Troops, 6, 4, player: 3, city: 3, TroopType.Shaman);
+      SetTroop(w4Troops, 7, 4, player: 3, city: 3, TroopType.Doomux);
+      // Poisoned Aquarion unit & Boosted Cymanti Centipede
+      w4Statuses[w4Grid.GridPositionToIndex(5, 3)] = (byte)TroopStatusFlags.Poisoned;
+      w4Statuses[w4Grid.GridPositionToIndex(6, 3)] = (byte)TroopStatusFlags.Boosted;
+
+      var w4Players = new List<GamePlayerData> {
+        new() {
+          PlayerId = 1, AccountId = 101, Name = "PolarisBot", Tribe = (uint)TribeType.Polaris,
+          Stars = 40, Score = 1580, Alive = true, IsBot = true, BotDifficulty = 3,
+          ResearchedTechs = ["frostwork", "sledding", "polarism", "ice_fortress", "ice_bank"],
+        },
+        new() {
+          PlayerId = 2, AccountId = 102, Name = "AquarionBot", Tribe = (uint)TribeType.Aquarion,
+          Stars = 28, Score = 1340, Alive = true, IsBot = true, BotDifficulty = 2,
+          ResearchedTechs = ["waterways", "tridentions"],
+        },
+        new() {
+          PlayerId = 3, AccountId = 103, Name = "CymantiPlayer", Tribe = (uint)TribeType.Cymanti,
+          Stars = 35, Score = 1710, Alive = true,
+          ResearchedTechs = ["mycelium", "fungi", "hexapods", "raychi", "doomux"],
+        },
+      };
+
+      var w4Packet = PackState(gameId: 405, w4Grid, w4Troops, w4Players, currentPlayer: 3);
+      w4Packet.TileOverlays = w4Overlays;
+      w4Packet.TroopStatuses = w4Statuses;
+      var w4State = new ClientGameState();
+      w4State.LoadState(w4Packet, myAccountId: 103);
+      board.RenderFull(w4State);
+      board.SetAttackPreview(w4State, null);
+      var centipedePos = new Vector2I(6, 3);
+      board.UpdateHighlights(w4State, centipedePos, w4State.GetReachableTiles(centipedePos), w4State.GetAttackableTargets(centipedePos));
+      hud.RefreshState(w4State, centipedePos, centipedePos, null, w4State.GetReachableTiles(centipedePos));
+      camera.FocusOnTile(new Vector2I(4, 3), instant: true);
+      camera.Camera.Size = 7.2f;
+
+      await WaitFramesAsync(3);
+      SaveViewportScreenshot(System.IO.Path.Combine(outputDir, "wave4_special_tribes.png"));
+
+      // Shot 10: Wave 4 ReplayOverlay modal with 2D territory map, city dots, live score bars, controls
+      var replayLayer = new CanvasLayer { Layer = 30 };
+      host.AddChild(replayLayer);
+      var replayOverlay = new ReplayOverlay();
+      replayLayer.AddChild(replayOverlay);
+      replayOverlay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+      replayOverlay.Open(BuildSyntheticReplayPacket());
+
+      var replaySliders = new List<HSlider>();
+      CollectNodes(replayOverlay, replaySliders);
+      replaySliders.Single().Value = 4; // Show rich late-game territory expansion & score bars
+
+      await WaitFramesAsync(3);
+      SaveViewportScreenshot(System.IO.Path.Combine(outputDir, "wave4_replay_overlay.png"));
+      replayOverlay.Close();
     }
     finally {
       host.QueueFree();
@@ -1539,10 +1652,10 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestWaveTwoTwelveTribesFogOfWarCloudPartingAndMinimap() {
-    // 1. All 12 Classic Tribes in EmbeddedResources + expected StartingUnit overrides.
+    // 1. All 15 Tribes (12 Classic + 3 Special) in EmbeddedResources + expected StartingUnit overrides.
     var tribesData = EmbeddedResources.LoadTribes();
     tribesData.ShouldNotBeNull();
-    tribesData!.Tribes.Count.ShouldBe(12);
+    tribesData!.Tribes.Count.ShouldBe(15);
     var tribes = new TribeManager();
     tribes.RegisterTribes(tribesData);
     foreach (var tribeType in Enum.GetValues<TribeType>()) {
@@ -1552,6 +1665,9 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     tribes[TribeType.Vengir]!.StartingUnit.ShouldBe(TroopType.Swordsman);
     tribes[TribeType.Hoodrick]!.StartingUnit.ShouldBe(TroopType.Archer);
     tribes[TribeType.Quetzali]!.StartingUnit.ShouldBe(TroopType.Defender);
+    tribes[TribeType.Polaris]!.StartingUnit.ShouldBe(TroopType.Mooni);
+    tribes[TribeType.Aquarion]!.StartingUnit.ShouldBe(TroopType.Amphibian);
+    tribes[TribeType.Cymanti]!.StartingUnit.ShouldBe(TroopType.Shaman);
 
     // 2. Build 11x11 Fog-of-War state (5x5 explored around capital at (3,3), far corner (10,10) unexplored).
     const uint worldSize = 11;
@@ -1607,7 +1723,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     var host = new Node3D();
     TestScene.AddChild(host);
     try {
-      // Verify Lobby lists all 12 Classic Tribes.
+      // Verify Lobby lists all 15 Tribes.
       var network = new NetworkNode();
       host.AddChild(network);
       var lobby = new Lobby();
@@ -1615,7 +1731,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
 
       var optionButtons = new List<OptionButton>();
       CollectNodes(lobby, optionButtons);
-      var tribeSelector = optionButtons.Single(ob => ob.ItemCount == 12);
+      var tribeSelector = optionButtons.Single(ob => ob.ItemCount == 15);
       var tribeIds = Enumerable.Range(0, tribeSelector.ItemCount).Select(i => tribeSelector.GetItemId(i)).ToHashSet();
       foreach (var tribeType in Enum.GetValues<TribeType>()) {
         tribeIds.ShouldContain((int)tribeType);
@@ -1990,5 +2106,405 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     finally {
       host.QueueFree();
     }
+  }
+
+  private static MatchReplayPacket BuildSyntheticReplayPacket() {
+    const uint gridSize = 11;
+    var cells = (int)(gridSize * gridSize);
+    var terrain = new byte[cells];
+    for (var y = 0; y < gridSize; y++) {
+      for (var x = 0; x < gridSize; x++) {
+        var idx = (y * (int)gridSize) + x;
+        if (x == 5 || y == 5) terrain[idx] = (byte)((x == 5 && y == 5) ? TileKind.Ocean : TileKind.Water);
+        else if ((x + y) % 5 == 0) terrain[idx] = (byte)TileKind.Mountain;
+        else if ((x + y) % 3 == 0) terrain[idx] = (byte)TileKind.Forest;
+        else terrain[idx] = (byte)TileKind.Field;
+      }
+    }
+
+    var players = new List<ReplayPlayerMeta> {
+      new() { PlayerId = 1, Name = "PolarisBot", Tribe = (uint)TribeType.Polaris, TeamId = 1 },
+      new() { PlayerId = 2, Name = "Aquarion", Tribe = (uint)TribeType.Aquarion, TeamId = 1 },
+      new() { PlayerId = 3, Name = "Cymanti", Tribe = (uint)TribeType.Cymanti, TeamId = 2 },
+      new() { PlayerId = 4, Name = "Elyrion", Tribe = (uint)TribeType.Elyrion, TeamId = 2 },
+    };
+
+    var capitals = new (int X, int Y, byte Owner)[] {
+      (2, 2, 1), (8, 2, 2), (2, 8, 3), (8, 8, 4),
+    };
+    foreach (var (cx, cy, _) in capitals)
+      terrain[(cy * (int)gridSize) + cx] = (byte)TileKind.Village;
+
+    using var rawStream = new MemoryStream();
+    using (var writer = new BinaryWriter(rawStream, System.Text.Encoding.UTF8, leaveOpen: true)) {
+      const uint frameCount = 6;
+      writer.Write(frameCount);
+      for (var f = 0u; f < frameCount; f++) {
+        var turn = (f * 3) + 1;
+        writer.Write(turn);
+
+        var packed = new byte[cells];
+        var radius = (int)Math.Min(4, f + 1);
+        foreach (var (cx, cy, owner) in capitals) {
+          for (var dy = -radius; dy <= radius; dy++) {
+            for (var dx = -radius; dx <= radius; dx++) {
+              var tx = cx + dx;
+              var ty = cy + dy;
+              if (tx < 0 || ty < 0 || tx >= gridSize || ty >= gridSize) continue;
+              if (Math.Abs(dx) + Math.Abs(dy) > radius + 1) continue;
+              var cityLevel = (dx == 0 && dy == 0) ? Math.Min(5, (int)f + 1) : 0;
+              packed[(ty * (int)gridSize) + tx] = (byte)((owner & 0x1F) | ((cityLevel & 0x07) << 5));
+            }
+          }
+        }
+        // Secondary conquered towns on later frames
+        if (f >= 3) {
+          packed[(4 * (int)gridSize) + 2] = (byte)(1 | (2 << 5));
+          packed[(7 * (int)gridSize) + 4] = (byte)(3 | (3 << 5));
+        }
+
+        writer.Write(packed);
+        writer.Write(450 + ((int)f * 340));
+        writer.Write(420 + ((int)f * 260));
+        writer.Write(480 + ((int)f * 410));
+        writer.Write(400 + ((int)f * 290));
+      }
+    }
+
+    using var compressedStream = new MemoryStream();
+    using (var gzip = new GZipStream(compressedStream, CompressionLevel.Fastest, leaveOpen: true)) {
+      var raw = rawStream.ToArray();
+      gzip.Write(raw, 0, raw.Length);
+    }
+
+    return new MatchReplayPacket {
+      Result = GameActionResult.Ok,
+      GameId = 9042,
+      GridSize = gridSize,
+      StaticTerrain = terrain,
+      Players = players,
+      CompressedFrames = compressedStream.ToArray(),
+    };
+  }
+
+  [Test]
+  public void TestWaveFourSpecialTribesBotsReplayLobbyAndSrvParsing() {
+    // 1. ClientGameState: Overlays, Frozen action blocking, BreakIce & Explode, Special Tribe trees/builds/trains.
+    const uint worldSize = 11;
+    var grid = new Grid(worldSize);
+    var troops = CreateInitializedTroopManager(worldSize);
+    var overlays = new byte[worldSize * worldSize];
+    var statuses = new byte[worldSize * worldSize];
+    for (var y = 0; y < worldSize; y++) {
+      for (var x = 0; x < worldSize; x++) {
+        SetTile(grid, x, y, TileKind.Field, owner: 0, biome: TribeType.Cymanti);
+      }
+    }
+
+    var cymantiCap = new Vector2I(2, 2);
+    var fungiField = new Vector2I(2, 3);
+    var algaeWater = new Vector2I(3, 2);
+    var iceTile = new Vector2I(4, 2);
+    var doomuxPos = new Vector2I(3, 3);
+    var frozenUnitPos = new Vector2I(2, 1);
+
+    SetCity(grid, cymantiCap.X, cymantiCap.Y, cityId: 1, owner: 1, level: 3, population: 1, capital: true, troops: 1);
+    SetTile(grid, fungiField.X, fungiField.Y, TileKind.Field, owner: 1, city: 1, biome: TribeType.Cymanti);
+    overlays[grid.GridPositionToIndex(fungiField)] = (byte)TileOverlay.Spores;
+    SetTile(grid, algaeWater.X, algaeWater.Y, TileKind.Water, owner: 1, city: 1, biome: TribeType.Cymanti);
+    SetTile(grid, iceTile.X, iceTile.Y, TileKind.Water, owner: 0, biome: TribeType.Polaris);
+    overlays[grid.GridPositionToIndex(iceTile)] = (byte)TileOverlay.Ice;
+
+    SetTroop(troops, doomuxPos.X, doomuxPos.Y, player: 1, city: 1, TroopType.Doomux);
+    SetTroop(troops, frozenUnitPos.X, frozenUnitPos.Y, player: 1, city: 1, TroopType.Hexapod);
+    statuses[grid.GridPositionToIndex(frozenUnitPos)] = (byte)TroopStatusFlags.Frozen;
+
+    var polarisCap = new Vector2I(8, 2);
+    var polarisIceWater = new Vector2I(8, 3);
+    var polarisField = new Vector2I(7, 2);
+    SetCity(grid, polarisCap.X, polarisCap.Y, cityId: 2, owner: 2, level: 2, population: 1, capital: true, troops: 0);
+    SetTile(grid, polarisIceWater.X, polarisIceWater.Y, TileKind.Water, owner: 2, city: 2, biome: TribeType.Polaris);
+    overlays[grid.GridPositionToIndex(polarisIceWater)] = (byte)TileOverlay.Ice;
+    SetTile(grid, polarisField.X, polarisField.Y, TileKind.Field, owner: 2, city: 2, biome: TribeType.Polaris);
+
+    var aquarionCap = new Vector2I(8, 8);
+    SetCity(grid, aquarionCap.X, aquarionCap.Y, cityId: 3, owner: 3, level: 2, population: 1, capital: true, troops: 0);
+
+    var players = new List<GamePlayerData> {
+      new() {
+        PlayerId = 1, AccountId = 101, Name = "CymantiLead", Tribe = (uint)TribeType.Cymanti,
+        Stars = 40, Score = 900, Alive = true,
+        ResearchedTechs = ["mycelium", "fungi", "hexapods", "raychi", "doomux"],
+      },
+      new() {
+        PlayerId = 2, AccountId = 102, Name = "PolarisBot", Tribe = (uint)TribeType.Polaris,
+        Stars = 40, Score = 850, Alive = true, IsBot = true, BotDifficulty = 3,
+        ResearchedTechs = ["frostwork", "sledding", "polarism", "ice_fortress", "ice_bank", "hunting", "archery"],
+      },
+      new() {
+        PlayerId = 3, AccountId = 103, Name = "AquarionBot", Tribe = (uint)TribeType.Aquarion,
+        Stars = 40, Score = 800, Alive = true, IsBot = true, BotDifficulty = 2,
+        ResearchedTechs = ["waterways", "tridentions"],
+      },
+    };
+
+    var cymantiPacket = PackState(gameId: 901, grid, troops, players, currentPlayer: 1);
+    cymantiPacket.TileOverlays = overlays;
+    cymantiPacket.TroopStatuses = statuses;
+    var cymantiState = new ClientGameState();
+    cymantiState.LoadState(cymantiPacket, myAccountId: 101);
+
+    cymantiState.GetOverlay(iceTile).ShouldBe(TileOverlay.Ice);
+    cymantiState.GetOverlay(fungiField).ShouldBe(TileOverlay.Spores);
+    cymantiState.GetTroopStatus(frozenUnitPos).ShouldBe(TroopStatusFlags.Frozen);
+    // Frozen unit is blocked from moving & attacking, while Doomux can act -> UnactedUnitCount == 1
+    cymantiState.GetReachableTiles(frozenUnitPos).ShouldBeEmpty();
+    cymantiState.GetAttackableTargets(frozenUnitPos).ShouldBeEmpty();
+    cymantiState.UnactedUnitCount.ShouldBe(1);
+
+    // BreakIce on adjacent ice tile for non-Polaris ready unit (Doomux at (3,3) is adjacent to (4,2))
+    var iceActions = cymantiState.GetTileActionOptions(iceTile);
+    iceActions.Any(a => a.Action == TileActionKind.BreakIce && a.Available).ShouldBeTrue();
+
+    // Explode on Doomux (available when unfrozen, blocked when frozen)
+    var doomuxActions = cymantiState.GetTileActionOptions(doomuxPos);
+    doomuxActions.Any(a => a.Action == TileActionKind.Explode && a.Available).ShouldBeTrue();
+
+    // Cymanti build/train/tech options
+    cymantiState.GetBuildOptions(fungiField).Any(o => o.Type == BuildingType.Fungi && o.Available).ShouldBeTrue();
+    cymantiState.GetBuildOptions(algaeWater).Any(o => o.Type == BuildingType.Algae && o.Available).ShouldBeTrue();
+    cymantiState.GetTrainOptions(cymantiCap).Any(o => o.Type == TroopType.Doomux && o.Available).ShouldBeTrue();
+    cymantiState.GetTechTreeForMe().Any(n => n.Id == "mycelium" && n.Researched).ShouldBeTrue();
+
+    // Polaris build/train/tech options (Outpost on frozen water, IceBank on field, IceArcher trainable)
+    var polarisPacket = PackState(gameId: 901, grid, troops, players, currentPlayer: 2);
+    polarisPacket.TileOverlays = overlays;
+    polarisPacket.TroopStatuses = statuses;
+    var polarisState = new ClientGameState();
+    polarisState.LoadState(polarisPacket, myAccountId: 102);
+    polarisState.GetBuildOptions(polarisIceWater).Any(o => o.Type == BuildingType.Outpost && o.Available).ShouldBeTrue();
+    polarisState.GetBuildOptions(polarisField).Any(o => o.Type == BuildingType.IceBank && o.Available).ShouldBeTrue();
+    polarisState.GetTrainOptions(polarisCap).Any(o => o.Type == TroopType.IceArcher && o.Available).ShouldBeTrue();
+    polarisState.GetTechTreeForMe().Any(n => n.Id == "frostwork" && n.Researched).ShouldBeTrue();
+
+    // Aquarion train/tech options
+    var aquarionPacket = PackState(gameId: 901, grid, troops, players, currentPlayer: 3);
+    aquarionPacket.TileOverlays = overlays;
+    aquarionPacket.TroopStatuses = statuses;
+    var aquarionState = new ClientGameState();
+    aquarionState.LoadState(aquarionPacket, myAccountId: 103);
+    aquarionState.GetTrainOptions(aquarionCap).Any(o => o.Type == TroopType.Tridention && o.Available).ShouldBeTrue();
+    aquarionState.GetTechTreeForMe().Any(n => n.Id == "tridentions" && n.Researched).ShouldBeTrue();
+
+    // 2. GameHud: Skill.Creep -> "Creep" (NOT "Unknown"!), Wave 4 skills, status/overlay pills, [BOT], Watch Timelapse.
+    var hudGrid = new Grid(worldSize);
+    var hudTroops = CreateInitializedTroopManager(worldSize);
+    var hudOverlays = new byte[worldSize * worldSize];
+    var hudStatuses = new byte[worldSize * worldSize];
+    for (var y = 0; y < worldSize; y++) {
+      for (var x = 0; x < worldSize; x++)
+        SetTile(hudGrid, x, y, TileKind.Field, owner: 1);
+    }
+    SetCity(hudGrid, 1, 1, cityId: 1, owner: 1, level: 2, population: 1, capital: true, troops: 7);
+    var posGaami = new Vector2I(2, 2);      // AutoFreeze
+    var posMooni = new Vector2I(3, 2);      // AutoFreeze, Skate
+    var posIceArcher = new Vector2I(3, 3);  // Freeze
+    var posShaman = new Vector2I(4, 2);     // Boost
+    var posDoomux = new Vector2I(5, 2);     // Explode, Creep
+    var posCentipede = new Vector2I(6, 2);  // Eat, Creep
+    var posRaychi = new Vector2I(7, 2);
+    SetTroop(hudTroops, posGaami.X, posGaami.Y, player: 1, city: 1, TroopType.Gaami);
+    SetTroop(hudTroops, posMooni.X, posMooni.Y, player: 1, city: 1, TroopType.Mooni);
+    SetTroop(hudTroops, posIceArcher.X, posIceArcher.Y, player: 1, city: 1, TroopType.IceArcher);
+    SetTroop(hudTroops, posShaman.X, posShaman.Y, player: 1, city: 1, TroopType.Shaman);
+    SetTroop(hudTroops, posDoomux.X, posDoomux.Y, player: 1, city: 1, TroopType.Doomux);
+    SetTroop(hudTroops, posCentipede.X, posCentipede.Y, player: 1, city: 1, TroopType.Centipede);
+    SetTroop(hudTroops, posRaychi.X, posRaychi.Y, player: 1, city: 1, TroopType.Raychi);
+
+    hudStatuses[hudGrid.GridPositionToIndex(posGaami)] = (byte)(TroopStatusFlags.Frozen | TroopStatusFlags.Poisoned | TroopStatusFlags.Boosted);
+    hudOverlays[hudGrid.GridPositionToIndex(posGaami)] = (byte)TileOverlay.Ice;
+    hudOverlays[hudGrid.GridPositionToIndex(posMooni)] = (byte)TileOverlay.Algae;
+    hudOverlays[hudGrid.GridPositionToIndex(posShaman)] = (byte)TileOverlay.Flooded;
+    hudOverlays[hudGrid.GridPositionToIndex(posDoomux)] = (byte)TileOverlay.Spores;
+
+    var hudPacket = PackState(gameId: 902, hudGrid, hudTroops, players, currentPlayer: 1);
+    hudPacket.TileOverlays = hudOverlays;
+    hudPacket.TroopStatuses = hudStatuses;
+    var hudState = new ClientGameState();
+    hudState.LoadState(hudPacket, myAccountId: 101);
+
+    var host = new Node3D();
+    TestScene.AddChild(host);
+    try {
+      var hud = new GameHud();
+      host.AddChild(hud);
+
+      var labels = new List<Label>();
+      void RefreshAndCollect(Vector2I pos) {
+        hud.RefreshState(hudState, pos, pos, null);
+        labels.Clear();
+        CollectNodes(hud, labels);
+      }
+
+      // Gaami: Auto-Freeze + Frozen/Poisoned/Boosted status pills + Ice overlay
+      RefreshAndCollect(posGaami);
+      labels.Any(l => l.Text == "Auto-Freeze").ShouldBeTrue();
+      labels.Any(l => l.Text == "❄ Frozen").ShouldBeTrue();
+      labels.Any(l => l.Text == "☣ Poisoned").ShouldBeTrue();
+      labels.Any(l => l.Text == "⚡ Boosted").ShouldBeTrue();
+      labels.Any(l => l.Text == "Ice").ShouldBeTrue();
+
+      // Mooni: Auto-Freeze, Skate + Algae overlay; IceArcher: Freeze
+      RefreshAndCollect(posMooni);
+      labels.Any(l => l.Text == "Auto-Freeze").ShouldBeTrue();
+      labels.Any(l => l.Text == "Skate").ShouldBeTrue();
+      labels.Any(l => l.Text == "Algae").ShouldBeTrue();
+
+      RefreshAndCollect(posIceArcher);
+      labels.Any(l => l.Text == "Freeze").ShouldBeTrue();
+
+      // Shaman: Boost, Poison + Flooded overlay
+      RefreshAndCollect(posShaman);
+      labels.Any(l => l.Text == "Boost").ShouldBeTrue();
+      labels.Any(l => l.Text == "Flooded").ShouldBeTrue();
+
+      // Doomux: Explode, Creep (MUST NOT be "Unknown"!) + Spores overlay
+      RefreshAndCollect(posDoomux);
+      labels.Any(l => l.Text == "Explode").ShouldBeTrue();
+      labels.Any(l => l.Text == "Creep").ShouldBeTrue();
+      labels.Any(l => l.Text == "Unknown").ShouldBeFalse("Skill.Creep must render as 'Creep', never 'Unknown'");
+      labels.Any(l => l.Text == "Spores").ShouldBeTrue();
+
+      // Centipede: Eat, Creep
+      RefreshAndCollect(posCentipede);
+      labels.Any(l => l.Text == "Eat").ShouldBeTrue();
+      labels.Any(l => l.Text == "Creep").ShouldBeTrue();
+
+      // Verify GameHud.SkillName maps every Skill enum cleanly (including Poison & Creep, never "Unknown")
+      var skillDisplayMethod = typeof(GameHud).GetMethod("SkillName", BindingFlags.NonPublic | BindingFlags.Static);
+      skillDisplayMethod.ShouldNotBeNull();
+      ((string)skillDisplayMethod!.Invoke(null, [Skill.Poison])!).ShouldBe("Poison");
+      ((string)skillDisplayMethod.Invoke(null, [Skill.Creep])!).ShouldBe("Creep");
+      foreach (var skill in Enum.GetValues<Skill>()) {
+        ((string)skillDisplayMethod.Invoke(null, [skill])!).ShouldNotBe("Unknown", $"Skill.{skill} must not map to 'Unknown'");
+      }
+
+      // Players drawer shows [BOT] pill
+      var buttons = new List<Button>();
+      CollectNodes(hud, buttons);
+      buttons.Single(b => b.Text == "Players").ButtonPressed = true;
+      labels.Clear();
+      CollectNodes(hud, labels);
+      labels.Any(l => l.Text == "[BOT]").ShouldBeTrue();
+
+      // Game Over modal shows Watch Timelapse button and fires OnWatchReplayPressed
+      hudState.ApplyGameOver(new GameOverPacket { GameId = 902, Winner = 1, Players = players });
+      hud.RefreshState(hudState, null, null, null);
+      buttons.Clear();
+      CollectNodes(hud, buttons);
+      var watchBtn = buttons.Single(b => b.Text == "Watch Timelapse");
+      watchBtn.Visible.ShouldBeTrue();
+      var watchClicked = false;
+      hud.OnWatchTimelapsePressed += () => watchClicked = true;
+      watchBtn.EmitSignal(BaseButton.SignalName.Pressed);
+      watchClicked.ShouldBeTrue();
+
+      // 3. ReplayOverlay: GZip decoding, playback controls, scrubber, corrupted fallback.
+      var replay = new ReplayOverlay();
+      host.AddChild(replay);
+      var replayPacket = BuildSyntheticReplayPacket();
+      replay.Open(replayPacket);
+      replay.Visible.ShouldBeTrue();
+
+      var replayLabels = new List<Label>();
+      var replayButtons = new List<Button>();
+      var replaySliders = new List<HSlider>();
+      CollectNodes(replay, replayLabels);
+      CollectNodes(replay, replayButtons);
+      CollectNodes(replay, replaySliders);
+
+      replayLabels.Any(l => l.Text.Contains("Game 9042", StringComparison.Ordinal)).ShouldBeTrue();
+      replayLabels.Any(l => l.Text.Contains("11×11 Map", StringComparison.Ordinal) && l.Text.Contains("6 Frames", StringComparison.Ordinal)).ShouldBeTrue();
+      replayLabels.Any(l => l.Text == "Turn 1 / 16").ShouldBeTrue();
+
+      var playPauseBtn = replayButtons.Single(b => b.Text == "Pause");
+      var speedBtn = replayButtons.Single(b => b.Text == "1x");
+      var closeBtn = replayButtons.Single(b => b.Text == "Close");
+      var scrubber = replaySliders.Single();
+      scrubber.MaxValue.ShouldBe(5.0);
+
+      playPauseBtn.EmitSignal(BaseButton.SignalName.Pressed);
+      playPauseBtn.Text.ShouldBe("Play");
+      speedBtn.EmitSignal(BaseButton.SignalName.Pressed);
+      speedBtn.Text.ShouldBe("2x");
+      speedBtn.EmitSignal(BaseButton.SignalName.Pressed);
+      speedBtn.Text.ShouldBe("4x");
+      speedBtn.EmitSignal(BaseButton.SignalName.Pressed);
+      speedBtn.Text.ShouldBe("1x");
+
+      scrubber.Value = 3;
+      replayLabels.Any(l => l.Text == "Turn 10 / 16").ShouldBeTrue();
+
+      closeBtn.EmitSignal(BaseButton.SignalName.Pressed);
+      replay.Visible.ShouldBeFalse();
+
+      // Invalid compressed payload gracefully shows unavailable message without throwing.
+      replay.Open(new MatchReplayPacket {
+        GameId = 9043,
+        GridSize = 11,
+        StaticTerrain = new byte[121],
+        Players = replayPacket.Players,
+        CompressedFrames = [0x00, 0x01, 0x02],
+      });
+      replayLabels.Any(l => l.Text == "No replay frames available").ShouldBeTrue();
+      replay.Close();
+
+      // 4. Lobby: 15 tribes, + Add Bot / Remove Bot, Play / Leaderboard / Profile & History tabs.
+      var network = new NetworkNode();
+      host.AddChild(network);
+      var lobby = new Lobby();
+      host.AddChild(lobby);
+
+      var lobbyOptions = new List<OptionButton>();
+      CollectNodes(lobby, lobbyOptions);
+      lobbyOptions.Any(ob => ob.ItemCount == 15).ShouldBeTrue("Lobby tribe selector must contain all 15 tribes");
+      lobbyOptions.Any(ob => ob.ItemCount == 16).ShouldBeTrue("Bot tribe selector must contain Random + all 15 tribes");
+
+      var lobbyButtons = new List<Button>();
+      CollectNodes(lobby, lobbyButtons);
+      lobbyButtons.Any(b => b.Text == "+ Add Bot").ShouldBeTrue();
+      lobbyButtons.Any(b => b.Text == "Remove Bot").ShouldBeTrue();
+      var playTabBtn = lobbyButtons.Single(b => b.Text == "Play");
+      var lbTabBtn = lobbyButtons.Single(b => b.Text == "Leaderboard");
+      var histTabBtn = lobbyButtons.Single(b => b.Text == "Profile & History");
+      lbTabBtn.EmitSignal(BaseButton.SignalName.Pressed);
+      histTabBtn.EmitSignal(BaseButton.SignalName.Pressed);
+      playTabBtn.EmitSignal(BaseButton.SignalName.Pressed);
+    }
+    finally {
+      host.QueueFree();
+    }
+
+    // 5. Game.TryParseServerAddress: bare hostname triggers SRV (hasExplicitPort == false), explicit port sets true.
+    var parseMethod = typeof(Game).GetMethod("TryParseServerAddress", BindingFlags.NonPublic | BindingFlags.Static);
+    parseMethod.ShouldNotBeNull("Game.TryParseServerAddress must exist");
+
+    object?[] srvArgs = ["poly.enn3.ovh", 6969, null, 0, false];
+    ((bool)parseMethod!.Invoke(null, srvArgs)!).ShouldBeTrue();
+    ((string)srvArgs[2]!).ShouldBe("poly.enn3.ovh");
+    ((int)srvArgs[3]!).ShouldBe(6969);
+    ((bool)srvArgs[4]!).ShouldBeFalse("Bare hostname must leave hasExplicitPort false so SRV lookup runs");
+
+    object?[] explicitArgs = ["enn3.ovh:6969", 6969, null, 0, false];
+    ((bool)parseMethod.Invoke(null, explicitArgs)!).ShouldBeTrue();
+    ((string)explicitArgs[2]!).ShouldBe("enn3.ovh");
+    ((int)explicitArgs[3]!).ShouldBe(6969);
+    ((bool)explicitArgs[4]!).ShouldBeTrue("Explicit host:port must set hasExplicitPort true");
+
+    object?[] ipv6Args = ["[::1]:7777", 6969, null, 0, false];
+    ((bool)parseMethod.Invoke(null, ipv6Args)!).ShouldBeTrue();
+    ((string)ipv6Args[2]!).ShouldBe("::1");
+    ((int)ipv6Args[3]!).ShouldBe(7777);
+    ((bool)ipv6Args[4]!).ShouldBeTrue();
   }
 }
