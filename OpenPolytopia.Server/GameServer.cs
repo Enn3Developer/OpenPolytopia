@@ -86,7 +86,8 @@ public partial class GameServer : IDisposable {
       }
       var mutates = packet is SetNamePacket or CreateLobbyPacket or JoinLobbyPacket or LeaveLobbyPacket
         or SetReadyPacket or ResolveOverdueTurnPacket or ResignGamePacket or MoveTroopPacket or AttackPacket
-        or TrainTroopPacket or ResearchTechPacket or BuildPacket or CapturePacket or EndTurnPacket;
+        or TrainTroopPacket or ResearchTechPacket or BuildPacket or CapturePacket or ChooseCityRewardPacket
+        or TileActionPacket or EndTurnPacket;
       await WithStateAsync(() => DispatchPacketAsync(connection, packet), mutates);
     }
     catch (Exception e) {
@@ -170,6 +171,21 @@ public partial class GameServer : IDisposable {
           if (r.EliminatedPlayer != 0 && s.Game.Over) EndGame(s);
         });
       });
+    OnAction<ChooseCityRewardPacket>(p => p.GameId, p => p.ExpectedTurn, r => new ChooseCityRewardResponsePacket { Result = r },
+      (s, pid, p) => {
+        var r = s.Game.ChooseCityReward(pid, p.Position, p.Choice, out var level);
+        return (r, () => BroadcastGameUpdate(s, (viewerId, update) =>
+          viewerId == pid || s.HasExplored(viewerId, p.Position)
+            ? new CityRewardChosenPacket {
+              GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, Level = (uint)level, Choice = p.Choice, Update = update
+            } : null));
+      });
+    OnSimpleAction<TileActionPacket>(p => p.GameId, p => p.ExpectedTurn, r => new TileActionResponsePacket { Result = r },
+      (s, pid, p) => s.Game.PerformTileAction(pid, p.Position, (TileActionKind)p.Action),
+      (s, pid, p, viewerId, update) => viewerId == pid || s.HasExplored(viewerId, p.Position)
+        ? new TileActionAppliedPacket { GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, Action = p.Action, Update = update } : null);
+    _dispatcher.Register<ChatMessagePacket>(ManageChatMessage);
+    _dispatcher.Register<MapPingPacket>(ManageMapPing);
     OnAction<EndTurnPacket>(p => p.GameId, p => p.ExpectedTurn, r => new EndTurnResponsePacket { Result = r },
       (s, pid, p) => {
         var r = s.Game.EndTurn(pid);
@@ -208,6 +224,31 @@ public partial class GameServer : IDisposable {
       SendTo(c.Id, reply(result));
       if (result == GameActionResult.Ok) onOk?.Invoke();
     });
+
+  private void ManageChatMessage(NetworkConnection c, ChatMessagePacket p) {
+    if (p.Text == null || p.Text.Length > 256) return;
+    var text = p.Text.Trim();
+    if (text.Length is < 1 or > 200 || text.Any(char.IsControl)) return;
+    if (!_playerNames.TryGetValue(c.Id, out var senderName) || string.IsNullOrEmpty(senderName)) return;
+    var accountId = AccountId(c);
+    var outbound = new ChatMessagePacket { GameId = p.GameId, SenderId = accountId, SenderName = senderName, Text = text };
+    if (p.GameId == 0) Broadcast(outbound);
+    else {
+      var session = FindSession(p.GameId, accountId);
+      if (session != null && session.PlayerIdOfAccount(accountId) != 0) BroadcastTo(session.ConnectionIds, outbound);
+    }
+  }
+
+  private void ManageMapPing(NetworkConnection c, MapPingPacket p) {
+    var session = FindSession(p.GameId, AccountId(c));
+    if (session == null) return;
+    var senderPlayerId = session.PlayerIdOfAccount(AccountId(c));
+    if (senderPlayerId == 0 || (uint)p.Tile.X >= session.Game.Grid.Size || (uint)p.Tile.Y >= session.Game.Grid.Size) return;
+    var outbound = new MapPingPacket { GameId = p.GameId, SenderId = (uint)senderPlayerId, Tile = p.Tile, PingKind = p.PingKind };
+    foreach (var (pid, connId) in session.Connections) {
+      if (session.HasExplored(pid, p.Tile)) SendTo(connId, outbound);
+    }
+  }
 
   private void ManageJoinGame(NetworkConnection c, JoinGamePacket p) {
     var session = FindSession(p.GameId, AccountId(c));

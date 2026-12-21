@@ -1082,6 +1082,54 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
 
       await WaitFramesAsync(3);
       SaveViewportScreenshot(System.IO.Path.Combine(outputDir, "board_fog_minimap.png"));
+
+      // Shot 5: Wave 2.5 2-Card City Level-Up Reward Modal over the live 3D board
+      hud.ToggleMinimap();
+      board.RenderFull(state);
+      camera.FocusOnTile(new Vector2I(2, 2), instant: true);
+      camera.Camera.Size = 5.4f;
+      hud.RefreshState(state, new Vector2I(1, 1), new Vector2I(1, 1), null);
+      hud.ShowCityRewardModal(new Vector2I(1, 1), "Thalia", level: 2);
+      hud.IsModalOpen.ShouldBeTrue();
+
+      await WaitFramesAsync(3);
+      SaveViewportScreenshot(System.IO.Path.Combine(outputDir, "wave25_city_reward.png"));
+
+      // Shot 6: Wave 2.5 Map Ping 3D Beacons + In-Game Chat Panel + Tile Action buttons
+      hud.CloseCityRewardModal();
+      hud.IsModalOpen.ShouldBeFalse();
+      var techPlayers = new List<GamePlayerData> {
+        new() {
+          PlayerId = 1,
+          AccountId = 101,
+          Name = "Alice",
+          Tribe = (uint)TribeType.Imperius,
+          Stars = 50,
+          Score = 1250,
+          Alive = true,
+          ResearchedTechs = ["organization", "riding", "free_spirit", "chivalry", "climbing", "hunting", "forestry", "spiritualism", "farming", "construction"],
+        },
+        players[1],
+      };
+      var pingState = new ClientGameState();
+      pingState.LoadState(PackState(gameId: 403, grid, troops, techPlayers, currentPlayer: 1), myAccountId: 101);
+      board.RenderFull(pingState);
+      camera.FocusOnTile(new Vector2I(3, 2), instant: true);
+      camera.Camera.Size = 6.2f;
+      board.SpawnMapPing(new Vector2I(2, 2), new Color(0.24f, 0.88f, 1.0f), 0);
+      board.SpawnMapPing(new Vector2I(3, 1), new Color(1.0f, 0.42f, 0.24f), 1);
+      hud.RefreshState(pingState, new Vector2I(2, 2), new Vector2I(2, 2), null);
+      hud.AddChatMessage("Alice", "Watch the central bridge!", new Color(0.26f, 0.62f, 0.98f));
+      hud.AddChatMessage("Bob", "Sending reinforcements north.", new Color(0.95f, 0.34f, 0.34f));
+      hud.AddChatMessage("Alice", "Pinged the farm & city.", new Color(0.26f, 0.62f, 0.98f));
+
+      var visualButtons = new List<Button>();
+      CollectNodes(hud, visualButtons);
+      var chatToggleButton = visualButtons.Single(b => b.Text.StartsWith("Chat", StringComparison.Ordinal));
+      chatToggleButton.ButtonPressed = true;
+
+      await WaitFramesAsync(3);
+      SaveViewportScreenshot(System.IO.Path.Combine(outputDir, "wave25_ping_chat.png"));
     }
     finally {
       host.QueueFree();
@@ -1531,6 +1579,168 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       });
       state.IsTileExplored(revealPos).ShouldBeTrue();
       board.RefreshTiles(state, [revealIndex]);
+    }
+    finally {
+      host.QueueFree();
+    }
+  }
+
+  [Test]
+  public void TestWaveTwoPointFiveCityRewardsTileActionsChatAndPings() {
+    const uint worldSize = 11;
+    var grid = new Grid(worldSize);
+    var troops = CreateInitializedTroopManager(worldSize);
+    for (var y = 0; y < worldSize; y++) {
+      for (var x = 0; x < worldSize; x++) {
+        SetTile(grid, x, y, TileKind.Field, owner: 0, biome: TribeType.Imperius);
+      }
+    }
+
+    var cityPos = new Vector2I(3, 3);
+    var emptyFieldPos = new Vector2I(2, 3);
+    var forestPos = new Vector2I(4, 3);
+    var farmPos = new Vector2I(3, 2);
+    var farUnexploredPos = new Vector2I(10, 10);
+
+    SetCity(grid, cityPos.X, cityPos.Y, cityId: 1, owner: 1, level: 2, population: 0, capital: true, troops: 2);
+    SetTile(grid, emptyFieldPos.X, emptyFieldPos.Y, TileKind.Field, owner: 1, city: 1);
+    SetTile(grid, forestPos.X, forestPos.Y, TileKind.Forest, owner: 1, city: 1);
+    SetTile(grid, farmPos.X, farmPos.Y, TileKind.Field, owner: 1, building: (int)FieldTileBuilding.Farm, city: 1);
+    SetCity(grid, 9, 9, cityId: 2, owner: 2, level: 1, capital: true, troops: 1);
+
+    // Unacted warrior on emptyFieldPos (eligible for Disband + GrowForest) and acted warrior on forestPos.
+    SetTroop(troops, emptyFieldPos.X, emptyFieldPos.Y, player: 1, city: 1, TroopType.Warrior);
+    SetTroop(troops, forestPos.X, forestPos.Y, player: 1, city: 1, TroopType.Warrior, moved: true);
+
+    var players = new List<GamePlayerData> {
+      new() {
+        PlayerId = 1,
+        AccountId = 101,
+        Name = "Alice",
+        Tribe = (uint)TribeType.Imperius,
+        Stars = 30,
+        Score = 500,
+        Alive = true,
+        ResearchedTechs = ["organization", "riding", "free_spirit", "chivalry", "hunting", "forestry", "spiritualism", "farming", "construction"],
+      },
+      new() {
+        PlayerId = 2,
+        AccountId = 102,
+        Name = "Bob",
+        Tribe = (uint)TribeType.Elyrion,
+        Stars = 30,
+        Score = 400,
+        Alive = true,
+        ResearchedTechs = ["forest_magic", "sanctuary", "riding", "free_spirit", "dragon_taming"],
+      },
+    };
+
+    var packet = PackState(gameId: 701, grid, troops, players, currentPlayer: 1);
+    packet.FogMask = BuildSquareFogMask(worldSize, cityPos, radius: 2);
+    var state = new ClientGameState();
+    state.LoadState(packet, myAccountId: 101);
+
+    // 1. Tile Action option queries for Imperius.
+    var fieldActions = state.GetTileActionOptions(emptyFieldPos);
+    fieldActions.Single(a => a.Action == TileActionKind.Disband).Available.ShouldBeTrue();
+    fieldActions.Single(a => a.Action == TileActionKind.GrowForest).Available.ShouldBeTrue();
+
+    var forestActions = state.GetTileActionOptions(forestPos);
+    forestActions.Any(a => a.Action == TileActionKind.Disband).ShouldBeFalse("Moved unit cannot be disbanded");
+    forestActions.Single(a => a.Action == TileActionKind.BurnForest).Available.ShouldBeTrue();
+
+    var farmActions = state.GetTileActionOptions(farmPos);
+    farmActions.Single(a => a.Action == TileActionKind.DestroyBuilding).Available.ShouldBeTrue();
+
+    state.GetTileActionOptions(farUnexploredPos).ShouldBeEmpty("Unexplored tiles must not expose tile actions");
+
+    // Verify Elyrion with dragon_taming does NOT get BurnForest (chivalry-only).
+    var elyrionGrid = new Grid(worldSize);
+    var elyrionTroops = CreateInitializedTroopManager(worldSize);
+    SetTile(elyrionGrid, 9, 8, TileKind.Forest, owner: 2, biome: TribeType.Elyrion, city: 2);
+    SetCity(elyrionGrid, 9, 9, cityId: 2, owner: 2, level: 1, capital: true, troops: 0);
+    var elyrionState = new ClientGameState();
+    elyrionState.LoadState(PackState(gameId: 702, elyrionGrid, elyrionTroops, players, currentPlayer: 2), myAccountId: 102);
+    elyrionState.GetTileActionOptions(new Vector2I(9, 8)).Any(a => a.Action == TileActionKind.BurnForest).ShouldBeFalse();
+
+    // 2. GameHud City Reward Modal (Lv.2-5), Chat Panel & unread counter, BoardRenderer Map Ping, and Lobby Chat.
+    var host = new Node3D();
+    TestScene.AddChild(host);
+    try {
+      var board = new BoardRenderer();
+      var hud = new GameHud();
+      host.AddChild(board);
+      host.AddChild(hud);
+
+      board.RenderFull(state);
+      board.SpawnMapPing(cityPos, Colors.Cyan, 0);
+      board.SpawnMapPing(forestPos, Colors.OrangeRed, 1);
+
+      // City Reward Modal levels 2..5 + choice event firing.
+      (Vector2I Pos, uint Choice)? chosenReward = null;
+      hud.OnCityRewardChosen += (pos, choice) => chosenReward = (pos, choice);
+
+      hud.ShowCityRewardModal(cityPos, "Thalia", level: 2);
+      hud.IsModalOpen.ShouldBeTrue();
+      var labels = new List<Label>();
+      CollectNodes(hud, labels);
+      labels.Any(l => l.Text == "Workshop").ShouldBeTrue();
+      labels.Any(l => l.Text == "Explorer").ShouldBeTrue();
+
+      var buttons = new List<Button>();
+      CollectNodes(hud, buttons);
+      var explorerCard = buttons.Single(b => {
+        var childLabels = new List<Label>();
+        CollectNodes(b, childLabels);
+        return childLabels.Any(l => l.Text == "Explorer");
+      });
+      explorerCard.EmitSignal(BaseButton.SignalName.Pressed);
+      chosenReward.ShouldBe((cityPos, 1u));
+      hud.IsModalOpen.ShouldBeFalse();
+
+      foreach (var (lvl, expectedA, expectedB) in new[] {
+        (3, "City Wall", "Resources"),
+        (4, "Border Growth", "Population"),
+        (5, "Super Unit", "Park"),
+      }) {
+        hud.ShowCityRewardModal(cityPos, "Thalia", level: lvl);
+        labels.Clear();
+        CollectNodes(hud, labels);
+        labels.Any(l => l.Text == expectedA).ShouldBeTrue();
+        labels.Any(l => l.Text == expectedB).ShouldBeTrue();
+        hud.CloseCityRewardModal();
+      }
+
+      // Chat Panel unread counter, toggle, and submission event.
+      hud.AddChatMessage("Bob", "Ready to play!", Colors.Coral);
+      buttons.Clear();
+      CollectNodes(hud, buttons);
+      var chatButton = buttons.Single(b => b.Text.StartsWith("Chat", StringComparison.Ordinal));
+      chatButton.Text.ShouldBe("Chat (1)");
+      chatButton.ButtonPressed = true;
+      chatButton.Text.ShouldBe("Chat");
+
+      labels.Clear();
+      CollectNodes(hud, labels);
+      labels.Any(l => l.Text == "Ready to play!").ShouldBeTrue();
+
+      string? submittedChat = null;
+      hud.OnChatSubmitted += text => submittedChat = text;
+      var lineEdits = new List<LineEdit>();
+      CollectNodes(hud, lineEdits);
+      var chatInput = lineEdits.Single();
+      chatInput.Text = "GL HF!";
+      chatInput.EmitSignal(LineEdit.SignalName.TextSubmitted, "GL HF!");
+      submittedChat.ShouldBe("GL HF!");
+
+      // Verify Lobby mounts cleanly with Global Chat controls.
+      var network = new NetworkNode();
+      host.AddChild(network);
+      var lobby = new Lobby();
+      host.AddChild(lobby);
+      var lobbyEdits = new List<LineEdit>();
+      CollectNodes(lobby, lobbyEdits);
+      lobbyEdits.ShouldNotBeEmpty();
     }
     finally {
       host.QueueFree();

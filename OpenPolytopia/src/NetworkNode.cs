@@ -88,6 +88,10 @@ public partial class NetworkNode : Node {
   public event Action<TurnStartedPacket>? OnTurnStarted;
   public event Action<PlayerEliminatedPacket>? OnPlayerEliminated;
   public event Action<GameOverPacket>? OnGameOver;
+  public event Action<CityRewardChosenPacket>? OnCityRewardChosen;
+  public event Action<TileActionAppliedPacket>? OnTileActionApplied;
+  public event Action<ChatMessagePacket>? OnChatMessage;
+  public event Action<MapPingPacket>? OnMapPing;
   public event Action<LobbyActionResult, ulong>? OnLobbyCreated, OnLobbyJoined, OnLobbyLeft, OnReadySet;
   public event Action<GameStartedPacket>? OnGameStarted;
 
@@ -139,6 +143,8 @@ public partial class NetworkNode : Node {
     On<BuildResponsePacket>(p => OnActionResult?.Invoke("Build", p.Result));
     On<CaptureResponsePacket>(p => OnActionResult?.Invoke("Capture", p.Result));
     On<EndTurnResponsePacket>(p => OnActionResult?.Invoke("EndTurn", p.Result));
+    On<ChooseCityRewardResponsePacket>(p => OnActionResult?.Invoke("Reward", p.Result));
+    On<TileActionResponsePacket>(p => OnActionResult?.Invoke("Action", p.Result));
     OnGame<TroopMovedPacket>(p => p.GameId, p => OnTroopMoved?.Invoke(p));
     OnGame<CombatPacket>(p => p.GameId, p => OnCombat?.Invoke(p));
     OnGame<TroopTrainedPacket>(p => p.GameId, p => OnTroopTrained?.Invoke(p));
@@ -148,6 +154,10 @@ public partial class NetworkNode : Node {
     OnGame<TurnStartedPacket>(p => p.GameId, p => OnTurnStarted?.Invoke(p));
     OnGame<PlayerEliminatedPacket>(p => p.GameId, p => OnPlayerEliminated?.Invoke(p));
     OnGame<GameOverPacket>(p => p.GameId, p => OnGameOver?.Invoke(p));
+    OnGame<CityRewardChosenPacket>(p => p.GameId, p => OnCityRewardChosen?.Invoke(p));
+    OnGame<TileActionAppliedPacket>(p => p.GameId, p => OnTileActionApplied?.Invoke(p));
+    On<ChatMessagePacket>(p => OnChatMessage?.Invoke(p));
+    On<MapPingPacket>(p => OnMapPing?.Invoke(p));
   }
 
   public override void _EnterTree() {
@@ -260,6 +270,17 @@ public partial class NetworkNode : Node {
     Send(new CapturePacket { GameId = gameId, ExpectedTurn = expectedTurn, Position = position });
   public void EndTurn(ulong gameId, uint expectedTurn) =>
     Send(new EndTurnPacket { GameId = gameId, ExpectedTurn = expectedTurn });
+  public void ChooseCityReward(ulong gameId, uint expectedTurn, Vector2I position, uint choice) =>
+    Send(new ChooseCityRewardPacket { GameId = gameId, ExpectedTurn = expectedTurn, Position = position, Choice = choice });
+  public void PerformTileAction(ulong gameId, uint expectedTurn, Vector2I position, TileActionKind action) =>
+    Send(new TileActionPacket { GameId = gameId, ExpectedTurn = expectedTurn, Position = position, Action = (uint)action });
+  public void SendChatMessage(ulong gameId, string text) {
+    var trimmed = text.Trim();
+    if (trimmed.Length == 0) return;
+    Send(new ChatMessagePacket { GameId = gameId, Text = trimmed });
+  }
+  public void SendMapPing(ulong gameId, Vector2I tile, uint pingKind = 0) =>
+    Send(new MapPingPacket { GameId = gameId, Tile = tile, PingKind = pingKind });
   public void ResolveOverdueTurn(ulong gameId, uint turn, uint playerId, bool kick) =>
     Send(new ResolveOverdueTurnPacket { GameId = gameId, ExpectedTurn = turn, ExpectedPlayer = playerId, Kick = kick });
   public void CreateLobby(

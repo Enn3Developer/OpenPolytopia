@@ -11,6 +11,7 @@ public partial class Game {
   private readonly Dictionary<int, int> _turnIndexById;
   private readonly Dictionary<int, uint> _capitalIdByPlayer = [];
   private readonly Dictionary<TribeType, TroopType> _startingUnitByTribe = [];
+  private readonly Dictionary<uint, Queue<int>> _pendingRewardQueues = [];
   private readonly byte[] _carriedTypes;
 
   public Grid Grid { get; }
@@ -108,8 +109,9 @@ public partial class Game {
   }
 
   public EndTurnResult EndTurn(int playerId) {
-    var result = CheckTurn(playerId, out _);
+    var result = CheckTurn(playerId, out var player);
     if (result != GameActionResult.Ok) return Rejected(result);
+    AutoResolvePendingRewards(player);
     CheckGameOver();
     if (Over) return new EndTurnResult(GameActionResult.Ok, Turn, 0, true, Winner);
     return AdvanceTurn();

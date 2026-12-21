@@ -232,3 +232,79 @@ public partial class GameOverPacket : IPacket {
   [PacketField] public uint Winner;
   [PacketField] public List<GamePlayerData> Players = [];
 }
+
+[GeneratedPacket]
+public partial class ChooseCityRewardPacket : IPacket {
+  [PacketField] public uint ExpectedTurn;
+  [PacketField] public ulong GameId;
+  [PacketField] public Vector2I Position;
+  [PacketField] public uint Choice;
+}
+
+[GeneratedPacket]
+public partial class ChooseCityRewardResponsePacket : IPacket {
+  [PacketField] public GameActionResult Result;
+}
+
+[GeneratedPacket]
+public partial class CityRewardChosenPacket : IPacket {
+  [PacketField] public ulong GameId;
+  [PacketField] public uint PlayerId;
+  [PacketField] public Vector2I Position;
+  [PacketField] public uint Level;
+  [PacketField] public uint Choice;
+  [PacketField] public GameUpdate Update = new();
+}
+
+[GeneratedPacket]
+public partial class TileActionPacket : IPacket {
+  [PacketField] public uint ExpectedTurn;
+  [PacketField] public ulong GameId;
+  [PacketField] public Vector2I Position;
+  [PacketField] public uint Action;
+}
+
+[GeneratedPacket]
+public partial class TileActionResponsePacket : IPacket {
+  [PacketField] public GameActionResult Result;
+}
+
+[GeneratedPacket]
+public partial class TileActionAppliedPacket : IPacket {
+  [PacketField] public ulong GameId;
+  [PacketField] public uint PlayerId;
+  [PacketField] public Vector2I Position;
+  [PacketField] public uint Action;
+  [PacketField] public GameUpdate Update = new();
+}
+
+[GeneratedPacket]
+public partial class ChatMessagePacket : IPacket {
+  [PacketField] public ulong GameId;
+  [PacketField] public uint SenderId;
+  [PacketField] public string SenderName = "";
+  [PacketField] public string Text = "";
+}
+
+[GeneratedPacket]
+public partial class MapPingPacket : IPacket {
+  [PacketField] public ulong GameId;
+  [PacketField] public uint SenderId;
+  [PacketField] public Vector2I Tile;
+  [PacketField] public uint PingKind;
+}
+
+internal static class WaveTwoFivePacketRegistration {
+  [System.Runtime.CompilerServices.ModuleInitializer]
+  internal static void Register() {
+    PacketRegistrar.RegisterAllPackets();
+    PacketRegistrar.RegisterPacket<ChooseCityRewardPacket>(56);
+    PacketRegistrar.RegisterPacket<ChooseCityRewardResponsePacket>(57);
+    PacketRegistrar.RegisterPacket<CityRewardChosenPacket>(58);
+    PacketRegistrar.RegisterPacket<TileActionPacket>(59);
+    PacketRegistrar.RegisterPacket<TileActionResponsePacket>(60);
+    PacketRegistrar.RegisterPacket<TileActionAppliedPacket>(61);
+    PacketRegistrar.RegisterPacket<ChatMessagePacket>(62);
+    PacketRegistrar.RegisterPacket<MapPingPacket>(63);
+  }
+}

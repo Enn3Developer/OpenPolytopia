@@ -122,6 +122,28 @@ public class PacketTest {
     Check(new PlayerEliminatedPacket { GameId = 1, PlayerId = 3, Update = new() }, p => p.PlayerId.ShouldBe(3u));
     Check(new GameOverPacket { GameId = 1, Winner = 1, Players = [new GamePlayerData { PlayerId = 1, Name = "A", Alive = true }] },
       p => (p.Winner, p.Players[0].Name).ShouldBe((1u, "A")));
+    Check(new ChooseCityRewardPacket { ExpectedTurn = 3, GameId = 11, Position = P(2, 4), Choice = 1 },
+      p => (p.ExpectedTurn, p.GameId, p.Position, p.Choice).ShouldBe((3u, 11ul, P(2, 4), 1u)));
+    Check(new ChooseCityRewardResponsePacket { Result = GameActionResult.CityNotOwned },
+      p => p.Result.ShouldBe(GameActionResult.CityNotOwned));
+    Check(new CityRewardChosenPacket {
+      GameId = 11, PlayerId = 2, Position = P(2, 4), Level = 4, Choice = 1,
+      Update = new GameUpdate { Tiles = [new TileUpdate { Index = 8, Tile = 15, Troop = 3 }] }
+    }, p => (p.GameId, p.PlayerId, p.Position, p.Level, p.Choice, p.Update.Tiles[0].Index)
+      .ShouldBe((11ul, 2u, P(2, 4), 4u, 1u, 8u)));
+    Check(new TileActionPacket { ExpectedTurn = 5, GameId = 12, Position = P(4, 1), Action = (uint)TileActionKind.BurnForest },
+      p => (p.ExpectedTurn, p.GameId, p.Position, p.Action).ShouldBe((5u, 12ul, P(4, 1), (uint)TileActionKind.BurnForest)));
+    Check(new TileActionResponsePacket { Result = GameActionResult.TechLocked },
+      p => p.Result.ShouldBe(GameActionResult.TechLocked));
+    Check(new TileActionAppliedPacket {
+      GameId = 12, PlayerId = 1, Position = P(4, 1), Action = (uint)TileActionKind.GrowForest,
+      Update = new GameUpdate { Tiles = [new TileUpdate { Index = 9, Tile = 21, Troop = 0 }] }
+    }, p => (p.GameId, p.PlayerId, p.Position, p.Action, p.Update.Tiles[0].Tile)
+      .ShouldBe((12ul, 1u, P(4, 1), (uint)TileActionKind.GrowForest, 21ul)));
+    Check(new ChatMessagePacket { GameId = 7, SenderId = 9, SenderName = "Alice", Text = "Hello world!" },
+      p => (p.GameId, p.SenderId, p.SenderName, p.Text).ShouldBe((7ul, 9u, "Alice", "Hello world!")));
+    Check(new MapPingPacket { GameId = 7, SenderId = 2, Tile = P(6, 3), PingKind = 1 },
+      p => (p.GameId, p.SenderId, p.Tile, p.PingKind).ShouldBe((7ul, 2u, P(6, 3), 1u)));
   }
 
   [Fact]
@@ -219,6 +241,14 @@ public class PacketTest {
     ];
     for (var i = 0; i < expected.Length; i++) {
       PacketRegistrar.CreatePacket(18u + (uint)i).ShouldBeOfType(expected[i]);
+    }
+    Type[] waveTwoFiveExpected = [
+      typeof(ChooseCityRewardPacket), typeof(ChooseCityRewardResponsePacket), typeof(CityRewardChosenPacket),
+      typeof(TileActionPacket), typeof(TileActionResponsePacket), typeof(TileActionAppliedPacket),
+      typeof(ChatMessagePacket), typeof(MapPingPacket)
+    ];
+    for (var i = 0; i < waveTwoFiveExpected.Length; i++) {
+      PacketRegistrar.CreatePacket(56u + (uint)i).ShouldBeOfType(waveTwoFiveExpected[i]);
     }
   }
 }

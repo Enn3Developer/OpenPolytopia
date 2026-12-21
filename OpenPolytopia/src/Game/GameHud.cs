@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using Godot;
 using OpenPolytopia.Common;
+using OpenPolytopia.Common.Gameplay;
 using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>Polished in-game HUD overlay with top status bar, scoreboard, contextual tile actions, toasts, tech tree, and game-over modal.</summary>
@@ -20,6 +21,7 @@ public partial class GameHud : CanvasLayer {
   private const ulong END_TURN_CONFIRM_MS = 3000;
   private const int MAX_QUEUED_TOASTS = 5;
   private const int MAX_ACTIVITY_ITEMS = 5;
+  private const int MAX_CHAT_MESSAGES = 30;
   private const string DEFAULT_TILE_HINT =
     "Click a tile, city, or unit to act  •  Drag or WASD to pan  •  Scroll to zoom";
 
@@ -74,6 +76,9 @@ public partial class GameHud : CanvasLayer {
   private Vector2I _lastActionsPos;
   private int _lastActionsBuildCount;
   private int _lastActionsTrainCount;
+  private int _lastActionsTileActionCount;
+  private int _unreadChatCount;
+  private Vector2I _pendingRewardPos;
   private ulong _lastBadgesMask = ulong.MaxValue;
   private Tween? _toastTween;
   private Tween? _turnBannerTween;
@@ -96,6 +101,15 @@ public partial class GameHud : CanvasLayer {
   private ButtonStyleSet _captureBtnStyles;
   private ButtonStyleSet _buildBtnStyles;
   private ButtonStyleSet _trainBtnStyles;
+  private ButtonStyleSet _tileActionBtnStyles;
+  private ButtonStyleSet _chatNormalStyles;
+  private ButtonStyleSet _chatUnreadStyles;
+  private ButtonStyleSet _chatSendStyles;
+  private StyleBoxFlat _chatPanelStyle = null!;
+  private StyleBoxFlat _chatInputStyle = null!;
+  private StyleBoxFlat _rewardModalStyle = null!;
+  private ButtonStyleSet _rewardCardStyles;
+  private ButtonStyleSet _rewardLaterStyles;
   private StyleBoxFlat _badgeGoldStyle = null!;
   private StyleBoxFlat _badgeEmeraldStyle = null!;
   private StyleBoxFlat _badgeSteelStyle = null!;
@@ -121,6 +135,7 @@ public partial class GameHud : CanvasLayer {
   private Button _mapToggle = null!;
   private Button _playersToggle = null!;
   private Button _logToggle = null!;
+  private Button _chatToggle = null!;
   private Button _followToggle = null!;
   private Button _muteToggle = null!;
 
@@ -135,6 +150,12 @@ public partial class GameHud : CanvasLayer {
   // Activity log
   private PanelContainer _activityPanel = null!;
   private VBoxContainer _activityList = null!;
+
+  // Chat panel
+  private PanelContainer _chatPanel = null!;
+  private ScrollContainer _chatScroll = null!;
+  private VBoxContainer _chatList = null!;
+  private LineEdit _chatInput = null!;
 
   // Toast
   private PanelContainer _toastPanel = null!;
@@ -159,6 +180,13 @@ public partial class GameHud : CanvasLayer {
 
   // Modals & dialogs
   private TechTreeOverlay _techTree = null!;
+  private Control _cityRewardOverlay = null!;
+  private Label _cityRewardTitle = null!;
+  private Label _cityRewardSubtitle = null!;
+  private Label _rewardCard0Title = null!;
+  private Label _rewardCard0Desc = null!;
+  private Label _rewardCard1Title = null!;
+  private Label _rewardCard1Desc = null!;
   private Control _gameOverOverlay = null!;
   private Label _gameOverTitle = null!;
   private Label _gameOverSubtitle = null!;
@@ -166,7 +194,8 @@ public partial class GameHud : CanvasLayer {
   private ConfirmationDialog _resignDialog = null!;
   private ConfirmationDialog _kickDialog = null!;
 
-  public bool IsModalOpen => _built && (_techTree.Visible || _gameOverOverlay.Visible);
+  public bool IsModalOpen =>
+    _built && (_techTree.Visible || _gameOverOverlay.Visible || _cityRewardOverlay.Visible);
 
   public event Action? OnEndTurnPressed;
   public event Action? OnNextUnitPressed;
@@ -179,6 +208,9 @@ public partial class GameHud : CanvasLayer {
   public event Action<Vector2I>? OnCapturePressed;
   public event Action<Vector2I, BuildingType>? OnBuildPressed;
   public event Action<Vector2I, TroopType>? OnTrainPressed;
+  public event Action<Vector2I, TileActionKind>? OnTileActionPressed;
+  public event Action<Vector2I, uint>? OnCityRewardChosen;
+  public event Action<string>? OnChatSubmitted;
   public event Action<string>? OnResearchPressed;
   public event Action? OnFocusCapitalPressed;
   public event Action<Vector2I>? OnMinimapJump;
@@ -392,11 +424,81 @@ public partial class GameHud : CanvasLayer {
     RefreshActivityLog();
   }
 
+  public void AddChatMessage(string sender, string text, Color color) {
+    EnsureBuilt();
+
+    var row = new HBoxContainer {
+      SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+      MouseFilter = Control.MouseFilterEnum.Ignore,
+    };
+    row.AddThemeConstantOverride("separation", 6);
+
+    var dot = new ColorRect {
+      CustomMinimumSize = new Vector2(6, 6),
+      Color = color,
+      SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+      MouseFilter = Control.MouseFilterEnum.Ignore,
+    };
+    row.AddChild(dot);
+
+    var senderLbl = MakeHudLabel($"{sender}:", 12, color.Lightened(0.22f));
+    senderLbl.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
+    row.AddChild(senderLbl);
+
+    var msgLbl = MakeHudLabel(text, 12, new Color(0.92f, 0.95f, 1.0f));
+    msgLbl.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+    msgLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+    row.AddChild(msgLbl);
+
+    _chatList.AddChild(row);
+    while (_chatList.GetChildCount() > MAX_CHAT_MESSAGES) {
+      var oldest = _chatList.GetChild(0);
+      _chatList.RemoveChild(oldest);
+      oldest.QueueFree();
+    }
+
+    if (!_chatPanel.Visible) {
+      _unreadChatCount++;
+      _chatToggle.Text = $"Chat ({_unreadChatCount})";
+      ApplyButtonStyleSet(_chatToggle, _chatUnreadStyles);
+    } else {
+      Callable.From(ScrollChatToBottom).CallDeferred();
+    }
+  }
+
+  public void ShowCityRewardModal(Vector2I cityPos, string cityName, int level) {
+    EnsureBuilt();
+    if (_gameOverOverlay.Visible) return;
+
+    _pendingRewardPos = cityPos;
+    _cityRewardTitle.Text = $"City Reached Level {level}!";
+    _cityRewardSubtitle.Text = $"{cityName} — Choose a city upgrade";
+
+    var (t0, d0, t1, d1) = level switch {
+      2 => ("Workshop", "+1★/turn forever", "Explorer", "15-step fog scout"),
+      3 => ("City Wall", "4× Fortify Defense", "Resources", "+5 Stars now"),
+      4 => ("Border Growth", "Expand to 5×5", "Population", "+3 Population now"),
+      _ => ("Super Unit", "Spawn Giant", "Park", "+1★/turn & +200 pts"),
+    };
+
+    _rewardCard0Title.Text = t0;
+    _rewardCard0Desc.Text = d0;
+    _rewardCard1Title.Text = t1;
+    _rewardCard1Desc.Text = d1;
+    _cityRewardOverlay.Visible = true;
+  }
+
+  public void CloseCityRewardModal() {
+    EnsureBuilt();
+    _cityRewardOverlay.Visible = false;
+  }
+
   public void ShowGameOver(ClientGameState state) {
     ArgumentNullException.ThrowIfNull(state);
     EnsureBuilt();
     _lastState = state;
     _techTree.Close();
+    _cityRewardOverlay.Visible = false;
 
     var winner = state.GetPlayer(state.Winner);
     var iWon = state.Winner != 0 && state.Winner == state.MyPlayerId;
@@ -459,10 +561,12 @@ public partial class GameHud : CanvasLayer {
     BuildScoreboard();
     BuildMinimap();
     BuildActivityLog();
+    BuildChatPanel();
     BuildToast();
     BuildTurnBanner();
     BuildBottomBar();
     BuildTechTree();
+    BuildCityRewardModal();
     BuildGameOverOverlay();
     BuildDialogs();
 
@@ -582,6 +686,67 @@ public partial class GameHud : CanvasLayer {
       new Color(0.10f, 0.13f, 0.18f, 0.85f),
       new Color(0.36f, 0.70f, 0.98f, 0.92f),
       new Color(0.24f, 0.28f, 0.36f, 0.55f), 8, 2, 10, 4);
+    _tileActionBtnStyles = MakeButtonStyles(
+      new Color(0.22f, 0.15f, 0.30f, 0.96f),
+      new Color(0.32f, 0.22f, 0.42f, 1.0f),
+      new Color(0.17f, 0.11f, 0.24f, 1.0f),
+      new Color(0.12f, 0.12f, 0.18f, 0.85f),
+      new Color(0.84f, 0.58f, 0.94f, 0.92f),
+      new Color(0.30f, 0.28f, 0.38f, 0.55f), 8, 2, 10, 4);
+
+    var chatNormalBg = new Color(0.11f, 0.16f, 0.26f, 0.92f);
+    var chatNormalBorder = new Color(0.30f, 0.42f, 0.60f, 0.72f);
+    _chatNormalStyles = MakeButtonStyles(
+      chatNormalBg, chatNormalBg.Lightened(0.14f), chatNormalBg.Darkened(0.12f), chatNormalBg.Darkened(0.30f),
+      chatNormalBorder, chatNormalBorder.Darkened(0.30f), 7, 1, 6, 4);
+
+    var chatUnreadBg = new Color(0.46f, 0.30f, 0.08f, 0.96f);
+    var chatUnreadBorder = new Color(0.98f, 0.76f, 0.26f, 0.95f);
+    _chatUnreadStyles = MakeButtonStyles(
+      chatUnreadBg, chatUnreadBg.Lightened(0.14f), chatUnreadBg.Darkened(0.12f), chatUnreadBg.Darkened(0.30f),
+      chatUnreadBorder, chatUnreadBorder.Darkened(0.30f), 7, 1, 6, 4);
+
+    _chatSendStyles = MakeButtonStyles(
+      new Color(0.14f, 0.34f, 0.58f, 0.96f),
+      new Color(0.18f, 0.42f, 0.70f, 1.0f),
+      new Color(0.10f, 0.26f, 0.46f, 1.0f),
+      new Color(0.12f, 0.14f, 0.20f, 0.85f),
+      new Color(0.38f, 0.68f, 0.96f, 0.90f),
+      new Color(0.24f, 0.28f, 0.38f, 0.55f), 7, 1, 10, 4);
+
+    _chatPanelStyle = MakeBox(
+      new Color(0.06f, 0.09f, 0.15f, 0.94f),
+      new Color(0.26f, 0.36f, 0.52f, 0.82f), 10, 1, 12, 10);
+    _chatPanelStyle.ShadowColor = new Color(0f, 0f, 0f, 0.42f);
+    _chatPanelStyle.ShadowSize = 10;
+
+    _chatInputStyle = MakeBox(
+      new Color(0.09f, 0.13f, 0.21f, 0.96f),
+      new Color(0.30f, 0.42f, 0.62f, 0.85f), 6, 1, 8, 4);
+
+    _rewardModalStyle = MakeBox(
+      new Color(0.07f, 0.10f, 0.17f, 0.97f),
+      new Color(0.84f, 0.68f, 0.28f, 0.88f), 16, 2, 28, 24);
+    _rewardModalStyle.ShadowColor = new Color(0f, 0f, 0f, 0.62f);
+    _rewardModalStyle.ShadowSize = 24;
+
+    _rewardCardStyles = MakeButtonStyles(
+      new Color(0.12f, 0.18f, 0.30f, 0.96f),
+      new Color(0.18f, 0.26f, 0.42f, 1.0f),
+      new Color(0.09f, 0.14f, 0.24f, 1.0f),
+      new Color(0.10f, 0.12f, 0.18f, 0.80f),
+      new Color(0.46f, 0.58f, 0.78f, 0.85f),
+      new Color(0.26f, 0.30f, 0.40f, 0.55f), 12, 2, 14, 12);
+    _rewardCardStyles.Hover.BorderColor = new Color(0.99f, 0.80f, 0.28f, 0.98f);
+    _rewardCardStyles.Pressed.BorderColor = new Color(0.99f, 0.80f, 0.28f, 0.98f);
+
+    _rewardLaterStyles = MakeButtonStyles(
+      new Color(0.14f, 0.18f, 0.26f, 0.94f),
+      new Color(0.20f, 0.26f, 0.38f, 1.0f),
+      new Color(0.11f, 0.14f, 0.22f, 1.0f),
+      new Color(0.10f, 0.12f, 0.18f, 0.80f),
+      new Color(0.36f, 0.44f, 0.60f, 0.80f),
+      new Color(0.24f, 0.28f, 0.38f, 0.55f), 8, 1, 14, 6);
 
     _badgeGoldStyle = MakeBox(
       new Color(0.36f, 0.27f, 0.06f, 0.95f),
@@ -789,6 +954,29 @@ public partial class GameHud : CanvasLayer {
     };
     right.AddChild(_logToggle);
 
+    _chatToggle = new Button {
+      Text = "Chat",
+      CustomMinimumSize = new Vector2(0, 30),
+      FocusMode = Control.FocusModeEnum.None,
+      MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+      ToggleMode = true,
+      TooltipText = "Toggle in-game chat",
+    };
+    _chatToggle.AddThemeFontSizeOverride("font_size", 11);
+    _chatToggle.AddThemeColorOverride("font_color", new Color(0.92f, 0.96f, 1.0f));
+    ApplyButtonStyleSet(_chatToggle, _chatNormalStyles);
+    _chatToggle.Toggled += pressed => {
+      SoundManager.Instance?.PlayClick();
+      _chatPanel.Visible = pressed;
+      if (pressed) {
+        _unreadChatCount = 0;
+        _chatToggle.Text = "Chat";
+        ApplyButtonStyleSet(_chatToggle, _chatNormalStyles);
+        Callable.From(ScrollChatToBottom).CallDeferred();
+      }
+    };
+    right.AddChild(_chatToggle);
+
     _followToggle = new Button {
       Text = "Follow: On",
       CustomMinimumSize = new Vector2(0, 30),
@@ -981,6 +1169,97 @@ public partial class GameHud : CanvasLayer {
     }
 
     _activityPanel.ResetSize();
+  }
+
+  private void BuildChatPanel() {
+    _chatPanel = new PanelContainer {
+      Visible = false,
+      MouseFilter = Control.MouseFilterEnum.Stop,
+    };
+    _chatPanel.AddThemeStyleboxOverride("panel", _chatPanelStyle);
+    AddChild(_chatPanel);
+    _chatPanel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomLeft);
+    _chatPanel.OffsetLeft = 12;
+    _chatPanel.OffsetRight = 352;
+    _chatPanel.OffsetTop = -356;
+    _chatPanel.OffsetBottom = -176;
+
+    var box = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+    box.AddThemeConstantOverride("separation", 6);
+    _chatPanel.AddChild(box);
+
+    var header = MakeHudLabel("Match Chat", 13, new Color(0.86f, 0.92f, 1.0f));
+    box.AddChild(header);
+
+    box.AddChild(new ColorRect {
+      Color = new Color(0.24f, 0.32f, 0.46f, 0.55f),
+      CustomMinimumSize = new Vector2(0, 1),
+      MouseFilter = Control.MouseFilterEnum.Ignore,
+    });
+
+    _chatScroll = new ScrollContainer {
+      HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+      VerticalScrollMode = ScrollContainer.ScrollMode.Auto,
+      SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+      MouseFilter = Control.MouseFilterEnum.Pass,
+    };
+    box.AddChild(_chatScroll);
+
+    _chatList = new VBoxContainer {
+      SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+      MouseFilter = Control.MouseFilterEnum.Ignore,
+    };
+    _chatList.AddThemeConstantOverride("separation", 4);
+    _chatScroll.AddChild(_chatList);
+
+    var inputRow = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+    inputRow.AddThemeConstantOverride("separation", 6);
+    box.AddChild(inputRow);
+
+    _chatInput = new LineEdit {
+      PlaceholderText = "Chat... (Enter)",
+      MaxLength = 200,
+      SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+      CustomMinimumSize = new Vector2(0, 30),
+    };
+    _chatInput.AddThemeFontSizeOverride("font_size", 12);
+    _chatInput.AddThemeColorOverride("font_color", new Color(0.94f, 0.96f, 1.0f));
+    _chatInput.AddThemeColorOverride("font_placeholder_color", new Color(0.52f, 0.60f, 0.72f));
+    _chatInput.AddThemeStyleboxOverride("normal", _chatInputStyle);
+    _chatInput.AddThemeStyleboxOverride("focus", _chatInputStyle);
+    _chatInput.TextSubmitted += _ => SubmitChat();
+    _chatInput.GuiInput += ev => {
+      if (ev is InputEventKey { Pressed: true, Keycode: Key.Escape }) {
+        _chatInput.ReleaseFocus();
+        GetViewport().SetInputAsHandled();
+      }
+    };
+    inputRow.AddChild(_chatInput);
+
+    var sendBtn = new Button {
+      Text = "Send",
+      CustomMinimumSize = new Vector2(58, 30),
+      FocusMode = Control.FocusModeEnum.None,
+      MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+    };
+    sendBtn.AddThemeFontSizeOverride("font_size", 12);
+    sendBtn.AddThemeColorOverride("font_color", Colors.White);
+    ApplyButtonStyleSet(sendBtn, _chatSendStyles);
+    sendBtn.Pressed += SubmitChat;
+    inputRow.AddChild(sendBtn);
+  }
+
+  private void SubmitChat() {
+    var trimmed = _chatInput.Text.Trim();
+    if (trimmed.Length == 0) return;
+    _chatInput.Text = "";
+    SoundManager.Instance?.PlayClick();
+    OnChatSubmitted?.Invoke(trimmed);
+  }
+
+  private void ScrollChatToBottom() {
+    if (_chatScroll.GetVScrollBar() is { } bar)
+      _chatScroll.ScrollVertical = (int)bar.MaxValue;
   }
 
   private void BuildToast() {
@@ -1212,6 +1491,146 @@ public partial class GameHud : CanvasLayer {
     _techTree.OnResearchRequested += techId => OnResearchPressed?.Invoke(techId);
     AddChild(_techTree);
     _techTree.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+  }
+
+  private void BuildCityRewardModal() {
+    _cityRewardOverlay = new Control {
+      Visible = false,
+      MouseFilter = Control.MouseFilterEnum.Stop,
+    };
+    AddChild(_cityRewardOverlay);
+    _cityRewardOverlay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+
+    var backdrop = new ColorRect {
+      Color = new Color(0.03f, 0.05f, 0.09f, 0.78f),
+      MouseFilter = Control.MouseFilterEnum.Stop,
+    };
+    _cityRewardOverlay.AddChild(backdrop);
+    backdrop.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+
+    var center = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+    _cityRewardOverlay.AddChild(center);
+    center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+
+    var card = new PanelContainer {
+      CustomMinimumSize = new Vector2(560, 0),
+      MouseFilter = Control.MouseFilterEnum.Stop,
+    };
+    card.AddThemeStyleboxOverride("panel", _rewardModalStyle);
+    center.AddChild(card);
+
+    var box = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+    box.AddThemeConstantOverride("separation", 14);
+    card.AddChild(box);
+
+    var headerBox = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+    headerBox.AddThemeConstantOverride("separation", 4);
+    box.AddChild(headerBox);
+
+    _cityRewardTitle = new Label {
+      Text = "City Reached Level 2!",
+      HorizontalAlignment = HorizontalAlignment.Center,
+      MouseFilter = Control.MouseFilterEnum.Ignore,
+    };
+    _cityRewardTitle.AddThemeFontSizeOverride("font_size", 24);
+    _cityRewardTitle.AddThemeColorOverride("font_color", new Color(0.99f, 0.84f, 0.30f));
+    headerBox.AddChild(_cityRewardTitle);
+
+    _cityRewardSubtitle = new Label {
+      Text = "Choose a city upgrade",
+      HorizontalAlignment = HorizontalAlignment.Center,
+      MouseFilter = Control.MouseFilterEnum.Ignore,
+    };
+    _cityRewardSubtitle.AddThemeFontSizeOverride("font_size", 14);
+    _cityRewardSubtitle.AddThemeColorOverride("font_color", new Color(0.80f, 0.86f, 0.96f));
+    headerBox.AddChild(_cityRewardSubtitle);
+
+    box.AddChild(new ColorRect {
+      Color = new Color(0.28f, 0.38f, 0.54f, 0.60f),
+      CustomMinimumSize = new Vector2(0, 1),
+      MouseFilter = Control.MouseFilterEnum.Ignore,
+    });
+
+    var cardsRow = new HBoxContainer {
+      Alignment = BoxContainer.AlignmentMode.Center,
+      MouseFilter = Control.MouseFilterEnum.Ignore,
+    };
+    cardsRow.AddThemeConstantOverride("separation", 16);
+    box.AddChild(cardsRow);
+
+    cardsRow.AddChild(BuildRewardCard(0, out _rewardCard0Title, out _rewardCard0Desc));
+    cardsRow.AddChild(BuildRewardCard(1, out _rewardCard1Title, out _rewardCard1Desc));
+
+    var laterRow = new HBoxContainer {
+      Alignment = BoxContainer.AlignmentMode.Center,
+      MouseFilter = Control.MouseFilterEnum.Ignore,
+    };
+    box.AddChild(laterRow);
+
+    var laterBtn = new Button {
+      Text = "Decide Later",
+      CustomMinimumSize = new Vector2(150, 36),
+      MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+      FocusMode = Control.FocusModeEnum.None,
+    };
+    laterBtn.AddThemeFontSizeOverride("font_size", 13);
+    laterBtn.AddThemeColorOverride("font_color", new Color(0.88f, 0.92f, 0.98f));
+    ApplyButtonStyleSet(laterBtn, _rewardLaterStyles);
+    laterBtn.Pressed += () => {
+      SoundManager.Instance?.PlayClick();
+      CloseCityRewardModal();
+    };
+    laterRow.AddChild(laterBtn);
+  }
+
+  private Button BuildRewardCard(uint choice, out Label titleLabel, out Label descLabel) {
+    var btn = new Button {
+      CustomMinimumSize = new Vector2(244, 112),
+      MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+      FocusMode = Control.FocusModeEnum.None,
+    };
+    ApplyButtonStyleSet(btn, _rewardCardStyles);
+
+    var pad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+    pad.AddThemeConstantOverride("margin_left", 14);
+    pad.AddThemeConstantOverride("margin_right", 14);
+    pad.AddThemeConstantOverride("margin_top", 12);
+    pad.AddThemeConstantOverride("margin_bottom", 12);
+    btn.AddChild(pad);
+    pad.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+
+    var textBox = new VBoxContainer {
+      Alignment = BoxContainer.AlignmentMode.Center,
+      MouseFilter = Control.MouseFilterEnum.Ignore,
+    };
+    textBox.AddThemeConstantOverride("separation", 8);
+    pad.AddChild(textBox);
+
+    titleLabel = new Label {
+      Text = "",
+      HorizontalAlignment = HorizontalAlignment.Center,
+      MouseFilter = Control.MouseFilterEnum.Ignore,
+    };
+    titleLabel.AddThemeFontSizeOverride("font_size", 17);
+    titleLabel.AddThemeColorOverride("font_color", new Color(1.0f, 0.95f, 0.78f));
+    textBox.AddChild(titleLabel);
+
+    descLabel = new Label {
+      Text = "",
+      HorizontalAlignment = HorizontalAlignment.Center,
+      AutowrapMode = TextServer.AutowrapMode.WordSmart,
+      MouseFilter = Control.MouseFilterEnum.Ignore,
+    };
+    descLabel.AddThemeFontSizeOverride("font_size", 13);
+    descLabel.AddThemeColorOverride("font_color", new Color(0.80f, 0.87f, 0.96f));
+    textBox.AddChild(descLabel);
+
+    btn.Pressed += () => {
+      SoundManager.Instance?.PlayClick();
+      CloseCityRewardModal();
+      OnCityRewardChosen?.Invoke(_pendingRewardPos, choice);
+    };
+    return btn;
   }
 
   private void BuildGameOverOverlay() {
@@ -1704,9 +2123,14 @@ public partial class GameHud : CanvasLayer {
     var canCapture = state.CanCaptureAt(pos);
     var buildOptions = state.GetBuildOptions(pos);
     var trainOptions = state.GetTrainOptions(pos);
+    var tileActions = state.GetTileActionOptions(pos);
     var myPlayer = state.MyPlayer;
     var myStars = myPlayer?.Stars ?? 0;
     var city = state.GetCityAt(pos);
+    var hasPendingReward = state.IsMyTurn &&
+      city is { } pc &&
+      pc.Owner == (int)state.MyPlayerId &&
+      pc.PendingRewardLevel >= 2;
 
     var hc = new HashCode();
     hc.Add(pos.X);
@@ -1714,14 +2138,17 @@ public partial class GameHud : CanvasLayer {
     hc.Add(state.IsMyTurn);
     hc.Add(myStars);
     hc.Add(canCapture);
+    hc.Add(hasPendingReward);
     hc.Add(buildOptions.Count);
     hc.Add(trainOptions.Count);
+    hc.Add(tileActions.Count);
     if (city is { } c) {
       hc.Add(c.Owner);
       hc.Add(c.Level);
       hc.Add(c.Troops);
       hc.Add(c.Wall);
       hc.Add(c.Population);
+      hc.Add(c.PendingRewardLevel);
     } else {
       hc.Add(-1);
     }
@@ -1742,13 +2169,21 @@ public partial class GameHud : CanvasLayer {
       hc.Add(t.Available);
       hc.Add(t.DisabledReason);
     }
+    for (var i = 0; i < tileActions.Count; i++) {
+      var a = tileActions[i];
+      hc.Add(a.Action);
+      hc.Add(a.Available);
+      hc.Add(a.Cost);
+      hc.Add(a.DisabledReason);
+    }
     var hash = hc.ToHashCode();
 
     if (_hasActionsFingerprint &&
         hash == _lastActionsHash &&
         pos == _lastActionsPos &&
         buildOptions.Count == _lastActionsBuildCount &&
-        trainOptions.Count == _lastActionsTrainCount)
+        trainOptions.Count == _lastActionsTrainCount &&
+        tileActions.Count == _lastActionsTileActionCount)
       return;
 
     _hasActionsFingerprint = true;
@@ -1756,9 +2191,31 @@ public partial class GameHud : CanvasLayer {
     _lastActionsPos = pos;
     _lastActionsBuildCount = buildOptions.Count;
     _lastActionsTrainCount = trainOptions.Count;
+    _lastActionsTileActionCount = tileActions.Count;
     ClearChildren(_actionsRow);
 
     var hasAnyGroup = false;
+
+    if (hasPendingReward && city is { } pendingCity) {
+      var rewardLevel = pendingCity.PendingRewardLevel;
+      var cityName = CityNames.NameFor(state.Grid[pos].Biome, (uint)state.Grid[pos].City, pos);
+      var rewardBtn = new Button {
+        Text = $"★ Choose Lv.{rewardLevel} Reward",
+        CustomMinimumSize = new Vector2(174, 46),
+        MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+        FocusMode = Control.FocusModeEnum.None,
+        TooltipText = $"Choose a Level {rewardLevel} upgrade for {cityName}",
+      };
+      rewardBtn.AddThemeFontSizeOverride("font_size", 13);
+      rewardBtn.AddThemeColorOverride("font_color", new Color(1.0f, 0.96f, 0.80f));
+      ApplyButtonStyleSet(rewardBtn, _captureBtnStyles);
+      rewardBtn.Pressed += () => {
+        SoundManager.Instance?.PlayClick();
+        ShowCityRewardModal(pos, cityName, rewardLevel);
+      };
+      _actionsRow.AddChild(rewardBtn);
+      hasAnyGroup = true;
+    }
 
     if (canCapture) {
       var label = city is { Owner: 0 } ? "Capture Village" : "Capture City";
@@ -1816,6 +2273,7 @@ public partial class GameHud : CanvasLayer {
 
     if (trainOptions.Count > 0) {
       if (hasAnyGroup) _actionsRow.AddChild(MakeVerticalSep(30));
+      hasAnyGroup = true;
     }
 
     foreach (var opt in trainOptions) {
@@ -1838,6 +2296,33 @@ public partial class GameHud : CanvasLayer {
       btn.Pressed += () => {
         SoundManager.Instance?.PlayClick();
         OnTrainPressed?.Invoke(pos, troopType);
+      };
+      _actionsRow.AddChild(btn);
+    }
+
+    if (tileActions.Count > 0) {
+      if (hasAnyGroup) _actionsRow.AddChild(MakeVerticalSep(30));
+    }
+
+    foreach (var opt in tileActions) {
+      var btn = new Button {
+        Text = opt.Cost > 0 ? $"{opt.Name}\n★{opt.Cost}" : opt.Name,
+        CustomMinimumSize = new Vector2(108, 46),
+        Disabled = !opt.Available,
+        FocusMode = Control.FocusModeEnum.None,
+        MouseDefaultCursorShape = opt.Available ? Control.CursorShape.PointingHand : Control.CursorShape.Arrow,
+        TooltipText = opt.Available
+          ? opt.Description
+          : $"{opt.Description}\n({opt.DisabledReason ?? "Unavailable"})",
+      };
+      btn.AddThemeFontSizeOverride("font_size", 12);
+      btn.AddThemeColorOverride("font_color", new Color(0.95f, 0.92f, 1.0f));
+      btn.AddThemeColorOverride("font_disabled_color", new Color(0.54f, 0.56f, 0.66f));
+      ApplyButtonStyleSet(btn, _tileActionBtnStyles);
+      var actionKind = opt.Action;
+      btn.Pressed += () => {
+        SoundManager.Instance?.PlayClick();
+        OnTileActionPressed?.Invoke(pos, actionKind);
       };
       _actionsRow.AddChild(btn);
     }

@@ -57,6 +57,88 @@ public partial class Game {
     return ResolveCapture(player, position, cityId, cityData);
   }
 
+  public GameActionResult ChooseCityReward(int playerId, Vector2I position, uint choice) =>
+    ChooseCityReward(playerId, position, choice, out _);
+
+  public GameActionResult ChooseCityReward(int playerId, Vector2I position, uint choice, out int chosenLevel) {
+    chosenLevel = 0;
+    var turnResult = CheckTurn(playerId, out var player);
+    if (turnResult != GameActionResult.Ok) return turnResult;
+    if (!IsInside(position)) return GameActionResult.InvalidPosition;
+
+    var tile = Grid[position];
+    if (tile.Kind != TileKind.Village || tile.City == 0) return GameActionResult.NotACity;
+
+    var cityId = (uint)tile.City;
+    var city = Cities[cityId];
+    if (city.Owner != playerId) return GameActionResult.CityNotOwned;
+    if (city.PendingRewardLevel < 2 || choice > 1) return GameActionResult.InvalidParameters;
+
+    chosenLevel = PopPendingReward(cityId);
+    ApplyCityReward(cityId, position, chosenLevel, choice, player);
+    return GameActionResult.Ok;
+  }
+
+  public GameActionResult PerformTileAction(int playerId, Vector2I position, TileActionKind action) {
+    var turnResult = CheckTurn(playerId, out var player);
+    if (turnResult != GameActionResult.Ok) return turnResult;
+    if (!IsInside(position)) return GameActionResult.InvalidPosition;
+
+    switch (action) {
+      case TileActionKind.Disband: {
+        if (!player.TechTree.HasResearched("free_spirit")) return GameActionResult.TechLocked;
+        var troop = Troops[position];
+        if (!troop.IsValid()) return GameActionResult.NoTroop;
+        if (troop.Player != (uint)playerId) return GameActionResult.NotTroopOwner;
+        if (troop.Moved || troop.Attacked) return GameActionResult.TroopAlreadyActed;
+
+        var refund = (int)(Troops[troop.Type].Cost / 2);
+        KillTroop(Grid.GridPositionToIndex(position));
+        player.Stars += refund;
+        return GameActionResult.Ok;
+      }
+      case TileActionKind.GrowForest: {
+        if (!player.TechTree.HasResearched("spiritualism")) return GameActionResult.TechLocked;
+        var tile = Grid[position];
+        if (tile.Owner != player.Id) return GameActionResult.TileNotOwned;
+        if (tile.Kind != TileKind.Field || tile.Building != 0 || tile.Modifier != 0 || tile.Ruin)
+          return GameActionResult.WrongTile;
+        if (player.Stars < 5) return GameActionResult.NotEnoughStars;
+
+        player.Stars -= 5;
+        Grid.ModifyTile(position, (ref Tile t) => t.Kind = TileKind.Forest);
+        return GameActionResult.Ok;
+      }
+      case TileActionKind.BurnForest: {
+        if (!player.TechTree.HasResearched(TroopMovement.CHIVALRY)) return GameActionResult.TechLocked;
+        var tile = Grid[position];
+        if (tile.Owner != player.Id) return GameActionResult.TileNotOwned;
+        if (tile.Kind != TileKind.Forest || tile.Building != 0 || tile.Ruin)
+          return GameActionResult.WrongTile;
+        if (player.Stars < 5) return GameActionResult.NotEnoughStars;
+
+        player.Stars -= 5;
+        Grid.ModifyTile(position, (ref Tile t) => {
+          t.Kind = TileKind.Field;
+          t.Modifier = (int)FieldTileModifier.Crop;
+        });
+        return GameActionResult.Ok;
+      }
+      case TileActionKind.DestroyBuilding: {
+        if (!player.TechTree.HasResearched("construction")) return GameActionResult.TechLocked;
+        var tile = Grid[position];
+        if (tile.Owner != player.Id) return GameActionResult.TileNotOwned;
+        if (tile.Building == 0 || tile.Wonder != Wonder.None || tile.Kind == TileKind.Village)
+          return GameActionResult.WrongTile;
+
+        Grid.ModifyTile(position, (ref Tile t) => t.Building = 0);
+        return GameActionResult.Ok;
+      }
+      default:
+        return GameActionResult.InvalidParameters;
+    }
+  }
+
   private BuildResult BuildRoad(PlayerState player, Vector2I position, Building road) {
     var tile = Grid[position];
     if ((tile.Kind != TileKind.Field && tile.Kind != TileKind.Forest) || tile.Roads)
@@ -123,7 +205,9 @@ public partial class Game {
       if (wasVillage) city.Level = 1;
       city.Troops = 0;
       city.Connected = false;
+      city.PendingRewardLevel = 0;
     });
+    _pendingRewardQueues.Remove(cityId);
     Grid.ModifyTile(position, (ref Tile t) => {
       t.Owner = player.Id;
       if (wasVillage) t.Modifier = (int)VillageTileModifier.City;
@@ -198,26 +282,144 @@ public partial class Game {
 
     owner.Score.AddScore(ScoreType.CityLevelUp(levelsGained));
     for (var reachedLevel = levelBefore + 1; reachedLevel <= levelAfter; reachedLevel++) {
-      switch (reachedLevel) {
-        case 2:
-          Cities.ModifyCity(cityId, (ref CityData c) => c.Forge = true);
-          break;
-        case 3:
-          Cities.ModifyCity(cityId, (ref CityData c) => c.Wall = true);
-          break;
-        case 4:
-          var cityPos = Grid.IndexToGridPosition(Cities.GetIndex(cityId));
-          var claimed = ClaimTerritory(cityPos, cityId, owner.Id, radius: 2);
-          RevealAround(owner, cityPos, radius: 2);
-          for (var i = 0u; i < claimed; i++) owner.Score.AddScore(ScoreType.ClaimedTile);
-          break;
-        default:
-          if (reachedLevel >= 5) GrantSuperUnitReward(cityId, owner);
-          break;
-      }
+      EnqueueCityReward(cityId, Math.Min(reachedLevel, 5));
     }
     return levelsGained;
   }
+
+  private void EnqueueCityReward(uint cityId, int rewardTier) {
+    if (Cities[cityId].PendingRewardLevel == 0) {
+      Cities.ModifyCity(cityId, (ref CityData c) => c.PendingRewardLevel = rewardTier);
+      return;
+    }
+    if (!_pendingRewardQueues.TryGetValue(cityId, out var queue)) {
+      queue = new Queue<int>();
+      _pendingRewardQueues[cityId] = queue;
+    }
+    queue.Enqueue(rewardTier);
+  }
+
+  private int PopPendingReward(uint cityId) {
+    var current = Cities[cityId].PendingRewardLevel;
+    var next = 0;
+    if (_pendingRewardQueues.TryGetValue(cityId, out var queue) && queue.Count > 0) {
+      next = queue.Dequeue();
+      if (queue.Count == 0) _pendingRewardQueues.Remove(cityId);
+    }
+    Cities.ModifyCity(cityId, (ref CityData c) => c.PendingRewardLevel = next);
+    return current;
+  }
+
+  private void AutoResolvePendingRewards(PlayerState player) {
+    foreach (var cityId in CityIdsOf(player.Id)) {
+      var cityPos = Grid.IndexToGridPosition(Cities.GetIndex(cityId));
+      var guard = 0;
+      while (Cities[cityId].PendingRewardLevel >= 2 && guard++ < 64) {
+        var level = PopPendingReward(cityId);
+        ApplyCityReward(cityId, cityPos, level, choice: 0u, player);
+      }
+    }
+  }
+
+  private void ApplyCityReward(uint cityId, Vector2I cityPos, int level, uint choice, PlayerState owner) {
+    switch (level) {
+      case 2:
+        if (choice == 0) Cities.ModifyCity(cityId, (ref CityData c) => c.Forge = true);
+        else RunExplorer(owner, cityPos);
+        break;
+      case 3:
+        if (choice == 0) Cities.ModifyCity(cityId, (ref CityData c) => c.Wall = true);
+        else owner.Stars += 5;
+        break;
+      case 4:
+        if (choice == 0) {
+          var claimed = ClaimTerritory(cityPos, cityId, owner.Id, radius: 2);
+          RevealAround(owner, cityPos, radius: 2);
+          for (var i = 0u; i < claimed; i++) owner.Score.AddScore(ScoreType.ClaimedTile);
+        }
+        else {
+          AddPopulation(cityId, 3, owner);
+        }
+        break;
+      default:
+        if (choice == 0) {
+          GrantSuperUnitReward(cityId, owner);
+        }
+        else {
+          Cities.ModifyCity(cityId, (ref CityData c) => c.Parks = Math.Min(c.Parks + 1, 31));
+          owner.Score.AddScore(ScoreType.ParkBuilt);
+        }
+        break;
+    }
+  }
+
+  private void RunExplorer(PlayerState player, Vector2I start) {
+    var canClimb = player.TechTree.HasResearched(TechIds.CLIMBING);
+    var canSail = player.TechTree.HasResearched(TroopMovement.SAILING);
+    var canNavigate = player.TechTree.HasResearched(TroopMovement.NAVIGATION);
+
+    RevealAround(player, start, Grid[start].Kind == TileKind.Mountain ? 2 : 1);
+    var current = start;
+    var visited = new HashSet<Vector2I> { start };
+
+    for (var step = 0; step < 15; step++) {
+      var found = false;
+      var bestNext = default(Vector2I);
+      var bestUnexplored = -1;
+      var bestUnvisited = false;
+      var bestDistanceSquared = -1;
+
+      foreach (var next in Neighbors(current)) {
+        var nextTile = Grid[next];
+        if (!CanExplorerEnter(nextTile, canClimb, canSail, canNavigate)) continue;
+
+        var radius = nextTile.Kind == TileKind.Mountain ? 2 : 1;
+        var unexplored = CountUnexploredAround(player, next, radius);
+        var isUnvisited = !visited.Contains(next);
+        var distanceSquared = (next - start).LengthSquared();
+
+        var isBetter = !found ||
+                       unexplored > bestUnexplored ||
+                       (unexplored == bestUnexplored && isUnvisited && !bestUnvisited) ||
+                       (unexplored == bestUnexplored && isUnvisited == bestUnvisited &&
+                        distanceSquared > bestDistanceSquared) ||
+                       (unexplored == bestUnexplored && isUnvisited == bestUnvisited &&
+                        distanceSquared == bestDistanceSquared &&
+                        (next.Y < bestNext.Y || (next.Y == bestNext.Y && next.X < bestNext.X)));
+        if (!isBetter) continue;
+
+        found = true;
+        bestNext = next;
+        bestUnexplored = unexplored;
+        bestUnvisited = isUnvisited;
+        bestDistanceSquared = distanceSquared;
+      }
+
+      if (!found) break;
+      current = bestNext;
+      visited.Add(current);
+      RevealAround(player, current, Grid[current].Kind == TileKind.Mountain ? 2 : 1);
+    }
+  }
+
+  private int CountUnexploredAround(PlayerState player, Vector2I center, int radius) {
+    var count = 0;
+    for (var dy = -radius; dy <= radius; dy++) {
+      for (var dx = -radius; dx <= radius; dx++) {
+        var pos = center + new Vector2I(dx, dy);
+        if (IsInside(pos) && !player.ExploredTiles.Contains(Grid.GridPositionToIndex(pos))) count++;
+      }
+    }
+    return count;
+  }
+
+  private static bool CanExplorerEnter(Tile tile, bool canClimb, bool canSail, bool canNavigate) => tile.Kind switch {
+    TileKind.Field or TileKind.Forest or TileKind.Village => true,
+    TileKind.Mountain => canClimb,
+    TileKind.Water => canSail || tile.Roads,
+    TileKind.Ocean => canNavigate,
+    _ => false,
+  };
 
   private void GrantSuperUnitReward(uint cityId, PlayerState owner) {
     var cityPos = Grid.IndexToGridPosition(Cities.GetIndex(cityId));
@@ -394,6 +596,8 @@ public partial class Game {
   private static BuildResult RejectedBuild(GameActionResult result) => new(result, 0, 0, 0);
   private static CaptureResult RejectedCapture(GameActionResult result) => new(result, 0, 0, 0, 0);
 }
+
+public enum TileActionKind : uint { Disband = 0, GrowForest = 1, BurnForest = 2, DestroyBuilding = 3 }
 
 public readonly record struct BuildResult(GameActionResult Result, uint CityId, uint Population, uint LevelsGained);
 

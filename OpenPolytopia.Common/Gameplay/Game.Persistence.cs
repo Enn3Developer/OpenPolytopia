@@ -51,6 +51,9 @@ public partial class Game {
       Over = Over,
       Winner = Winner,
       CarriedTypes = [.. _carriedTypes],
+      PendingRewards = _pendingRewardQueues.Count > 0
+        ? _pendingRewardQueues.ToDictionary(entry => entry.Key, entry => entry.Value.ToArray())
+        : null,
     };
   }
 
@@ -136,6 +139,19 @@ public partial class Game {
           $"a {snapshot.GridSize}x{snapshot.GridSize} grid has {cells} cells, the snapshot has {carried.Length} carried type slots",
           nameof(snapshot));
       Array.Copy(carried, game._carriedTypes, cells);
+    }
+
+    if (snapshot.PendingRewards is { Count: > 0 } pending) {
+      foreach (var (cityId, levels) in pending) {
+        if (cityId < 1 || cityId > game.Cities.Cities.Count || levels is not { Length: > 0 }) continue;
+        Queue<int>? queue = null;
+        foreach (var level in levels) {
+          if (level is < 2 or > 5) continue;
+          queue ??= new Queue<int>();
+          queue.Enqueue(level);
+        }
+        if (queue is { Count: > 0 }) game._pendingRewardQueues[cityId] = queue;
+      }
     }
 
     for (var i = 0; i < snapshot.Players.Count; i++) {

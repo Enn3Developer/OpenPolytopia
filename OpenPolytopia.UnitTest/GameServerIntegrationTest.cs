@@ -1,8 +1,12 @@
 namespace OpenPolytopia;
 
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
+using Server;
 using Shouldly;
 
 public class GameServerIntegrationTest {
@@ -176,6 +180,137 @@ public class GameServerIntegrationTest {
     var final = await m.A.GetStateAsync(m.Id);
     (final.Over, final.Winner).ShouldBe((true, 1u));
     (await m.A.GetMyGamesAsync()).GameIds.ShouldContain(m.Id);
+  }
+
+  [Fact]
+  public async Task TestChatMapPingsCityRewardsAndTileActionsOverTcp() {
+    using var db = new TempDatabase();
+    ulong gameId;
+    string aliceToken, bobToken;
+    Vector2I aliceCap;
+    Vector2I growTile;
+
+    await using (var first = await TestServer.StartAsync(db.Path)) {
+      using var alice = await first.RegisterAsync("chat_alice");
+      using var bob = await first.RegisterAsync("chat_bob");
+      using var outsider = await first.RegisterAsync("chat_outsider");
+      (aliceToken, bobToken) = (alice.Token, bob.Token);
+
+      // Lobby chat (GameId == 0) reaches all authenticated clients and trims whitespace.
+      await alice.SendAsync(new ChatMessagePacket { GameId = 0, Text = "  hello lobby  " });
+      foreach (var recipient in new[] { alice, bob, outsider }) {
+        var msg = await recipient.ExpectAsync<ChatMessagePacket>(p => p.GameId == 0);
+        (msg.SenderId, msg.SenderName, msg.Text).ShouldBe((alice.AccountId, alice.Name, "hello lobby"));
+      }
+
+      // Empty, whitespace, control-character, and overlong messages are rejected.
+      foreach (var bad in new[] { "", "   ", "bad\ntext", new string('x', 201) }) {
+        await alice.SendAsync(new ChatMessagePacket { GameId = 0, Text = bad });
+      }
+      (await bob.TryReceiveAsync<ChatMessagePacket>(p => p.GameId == 0, TimeSpan.FromMilliseconds(200))).ShouldBeNull();
+
+      gameId = await TestGames.StartGameAsync(alice, bob);
+
+      // In-game chat (GameId != 0) reaches only match members.
+      await alice.SendAsync(new ChatMessagePacket { GameId = gameId, Text = "good game" });
+      foreach (var member in new[] { alice, bob }) {
+        var msg = await member.ExpectAsync<ChatMessagePacket>(p => p.GameId == gameId);
+        (msg.SenderId, msg.SenderName, msg.Text).ShouldBe((alice.AccountId, alice.Name, "good game"));
+      }
+      (await outsider.TryReceiveAsync<ChatMessagePacket>(p => p.GameId == gameId, TimeSpan.FromMilliseconds(200)))
+        .ShouldBeNull();
+
+      // Tactical MapPing is fog-filtered to players who have explored the tile.
+      var aliceState = await alice.GetStateAsync(gameId);
+      var bobState = await bob.GetStateAsync(gameId);
+      var size = (int)aliceState.WorldSize;
+      var fogIdx = Enumerable.Range(0, aliceState.Tiles.Length)
+        .First(i => aliceState.IsTileExplored((uint)i) && !bobState.IsTileExplored((uint)i));
+      var fogTile = new Vector2I(fogIdx % size, fogIdx / size);
+      await alice.SendAsync(new MapPingPacket { GameId = gameId, Tile = fogTile, PingKind = 2 });
+      var ping = await alice.ExpectAsync<MapPingPacket>(p => p.GameId == gameId && p.Tile == fogTile);
+      (ping.SenderId, ping.PingKind).ShouldBe((1u, 2u));
+      (await bob.TryReceiveAsync<MapPingPacket>(p => p.GameId == gameId, TimeSpan.FromMilliseconds(200))).ShouldBeNull();
+
+      // Out-of-bounds ping is silently dropped.
+      await alice.SendAsync(new MapPingPacket { GameId = gameId, Tile = new Vector2I(99, 99), PingKind = 1 });
+      (await alice.TryReceiveAsync<MapPingPacket>(p => p.GameId == gameId, TimeSpan.FromMilliseconds(150))).ShouldBeNull();
+
+      // Test ChooseCityRewardPacket and TileActionPacket over TCP against a deterministic persisted state.
+      aliceCap = Enumerable.Range(0, aliceState.Tiles.Length)
+        .Select(i => new Vector2I(i % size, i / size))
+        .First(pos => {
+          var t = new Tile { Raw = aliceState.Tiles[(pos.Y * size) + pos.X] };
+          return t.Kind == TileKind.Village && t.Owner == 1 && t.GetCustomData<CityData>().Capital;
+        });
+      growTile = new Vector2I(2, 1);
+    }
+
+    // Seed a deterministic board with a pending Lv 2 reward and Spiritualism researched.
+    var data = GameData.LoadEmbedded();
+    const uint boardSize = 11;
+    var grid = new Grid(boardSize);
+    var cities = new CityManager(grid);
+    var troops = new TroopManager(boardSize);
+    troops.RegisterTroops(data.TroopsSerializedData);
+    var cap1Pos = new Vector2I(2, 2);
+    var cap2Pos = new Vector2I(8, 8);
+    var cap1Id = cities.RegisterCity(cap1Pos);
+    var cap2Id = cities.RegisterCity(cap2Pos);
+    grid.ModifyTile(cap1Pos, (ref Tile t) => { t.Kind = TileKind.Village; t.Modifier = (int)VillageTileModifier.City; t.Owner = 1; });
+    grid.ModifyTile(cap2Pos, (ref Tile t) => { t.Kind = TileKind.Village; t.Modifier = (int)VillageTileModifier.City; t.Owner = 2; });
+    cities.ModifyCity(cap1Id, (ref CityData c) => { c.Owner = 1; c.Level = 2; c.Capital = true; c.PendingRewardLevel = 2; });
+    cities.ModifyCity(cap2Id, (ref CityData c) => { c.Owner = 2; c.Level = 1; c.Capital = true; });
+    grid.ModifyTile(growTile, (ref Tile t) => { t.Kind = TileKind.Field; t.Owner = 1; t.City = (int)cap1Id; });
+    var crafted = new Game(grid, cities, troops, data.Tribes, data.Buildings, data.TechTreeDefinition,
+      [new Player(TribeType.Imperius, 1), new Player(TribeType.Imperius, 2)]);
+    crafted.Start();
+    crafted[1]!.Stars = 50;
+    crafted[1]!.TechTree.Research("spiritualism").ShouldBeTrue();
+    aliceCap = cap1Pos;
+
+    var json = new JsonSerializerOptions { IncludeFields = true };
+    using (var store = new ServerStore(db.Path)) {
+      var root = JsonNode.Parse(store.LoadState().ShouldNotBeNull()).ShouldNotBeNull();
+      var match = root["Games"]!.AsArray().First(g => g?["Id"]?.GetValue<ulong>() == gameId).ShouldNotBeNull();
+      match["Game"] = JsonSerializer.SerializeToNode(crafted.ToSnapshot(), json);
+      store.SaveState(root.ToJsonString(json));
+    }
+
+    await using (var second = await TestServer.StartAsync(db.Path)) {
+      using var alice = await second.ResumeAsync(aliceToken);
+      using var bob = await second.ResumeAsync(bobToken);
+      var state = await alice.JoinGameAsync(gameId);
+      await bob.JoinGameAsync(gameId);
+      var turn = state.Turn;
+
+      (await alice.RequestAsync<ChooseCityRewardResponsePacket>(new ChooseCityRewardPacket {
+        GameId = gameId, ExpectedTurn = turn, Position = aliceCap, Choice = 0
+      })).Result.ShouldBe(GameActionResult.Ok);
+      var rewardChosen = await alice.ExpectAsync<CityRewardChosenPacket>(p => p.GameId == gameId);
+      (rewardChosen.PlayerId, rewardChosen.Position, rewardChosen.Level, rewardChosen.Choice)
+        .ShouldBe((1u, aliceCap, 2u, 0u));
+
+      (await alice.RequestAsync<TileActionResponsePacket>(new TileActionPacket {
+        GameId = gameId, ExpectedTurn = turn, Position = growTile, Action = (uint)TileActionKind.BurnForest
+      })).Result.ShouldBe(GameActionResult.TechLocked);
+
+      (await alice.RequestAsync<TileActionResponsePacket>(new TileActionPacket {
+        GameId = gameId, ExpectedTurn = turn, Position = growTile, Action = (uint)TileActionKind.GrowForest
+      })).Result.ShouldBe(GameActionResult.Ok);
+      var actionApplied = await alice.ExpectAsync<TileActionAppliedPacket>(p => p.GameId == gameId);
+      (actionApplied.PlayerId, actionApplied.Position, actionApplied.Action)
+        .ShouldBe((1u, growTile, (uint)TileActionKind.GrowForest));
+    }
+
+    // Verify SQLite persisted both ChooseCityRewardPacket and TileActionPacket across restart.
+    await using var third = await TestServer.StartAsync(db.Path);
+    using var aliceFinal = await third.ResumeAsync(aliceToken);
+    var persisted = await aliceFinal.JoinGameAsync(gameId);
+    var capTile = new Tile { Raw = persisted.Tiles[(aliceCap.Y * (int)persisted.WorldSize) + aliceCap.X] };
+    var cityData = capTile.GetCustomData<CityData>();
+    (cityData.Forge, cityData.PendingRewardLevel).ShouldBe((true, 0));
+    new Tile { Raw = persisted.Tiles[(growTile.Y * (int)persisted.WorldSize) + growTile.X] }.Kind.ShouldBe(TileKind.Forest);
   }
 
   private static async Task<Vector2I> MoveAnyTroopAsync(TestClient mover, TestClient observer, ulong gameId, GameStatePacket state) {

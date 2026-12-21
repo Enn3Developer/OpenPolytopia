@@ -19,6 +19,7 @@ public sealed class GameSnapshot {
   public required bool Over { get; init; }
   public required int Winner { get; init; }
   public byte[]? CarriedTypes { get; init; }
+  public Dictionary<uint, int[]>? PendingRewards { get; init; }
 }
 
 public sealed class PlayerSnapshot {

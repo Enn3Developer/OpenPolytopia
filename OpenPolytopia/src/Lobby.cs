@@ -14,6 +14,14 @@ public partial class Lobby : Control {
   private const uint DEFAULT_MAX_PLAYERS = LobbyRules.MIN_PLAYERS;
   private const uint DEFAULT_WORLD_SIZE = 11;
   private const int TIMER_LIVE = 0, TIMER_DAILY = 1;
+  private const int MAX_CHAT_MESSAGES = 30;
+  private static readonly Color[] CHAT_SENDER_COLORS = [
+    new(125f / 255f, 211f / 255f, 252f / 255f), // sky-300
+    new(110f / 255f, 231f / 255f, 183f / 255f), // emerald-300
+    new(252f / 255f, 211f / 255f, 77f / 255f),  // amber-300
+    new(196f / 255f, 181f / 255f, 253f / 255f), // violet-300
+    new(253f / 255f, 164f / 255f, 175f / 255f), // rose-300
+  ];
   private static readonly (string Label, uint Size)[] WORLD_SIZES = [
     ("Tiny (11×11)", 11),
     ("Normal (14×14)", 14),
@@ -63,6 +71,9 @@ public partial class Lobby : Control {
   private CheckButton _readyButton = null!;
   private ConfirmationDialog _kickDialog = null!, _resignDialog = null!;
   private Label _statusLabel = null!, _gameStatusLabel = null!, _clockLabel = null!;
+  private ScrollContainer _chatScroll = null!;
+  private VBoxContainer _chatList = null!;
+  private LineEdit _chatInput = null!;
 
   private NetworkNode _network = null!;
   private GameStatePacket? _viewState;
@@ -89,6 +100,7 @@ public partial class Lobby : Control {
     Sub(() => _network.OnGameChanged += OnGameChanged, () => _network.OnGameChanged -= OnGameChanged);
     Sub(() => _network.OnGameClock += OnGameClock, () => _network.OnGameClock -= OnGameClock);
     Sub(() => _network.OnMembershipResult += OnMembershipResult, () => _network.OnMembershipResult -= OnMembershipResult);
+    Sub(() => _network.OnChatMessage += OnChatMessage, () => _network.OnChatMessage -= OnChatMessage);
     Sub(() => _network.OnAuthenticated += OnAuthenticated, () => _network.OnAuthenticated -= OnAuthenticated);
     Sub(() => _network.OnDisconnected += OnNetworkDisconnected, () => _network.OnDisconnected -= OnNetworkDisconnected);
     _network.RefreshLobbies();
@@ -356,6 +368,49 @@ public partial class Lobby : Control {
     _clockLabel.AddThemeFontSizeOverride("font_size", 13);
     _clockLabel.AddThemeColorOverride("font_color", AMBER_BORDER);
 
+    // Compact Lobby Chat card (GameId == 0)
+    var chatCard = Add(root, new PanelContainer {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      SizeFlagsVertical = SizeFlags.ShrinkEnd,
+    });
+    var chatCardStyle = MakeBox(CARD_BG, BORDER_SLATE, cornerRadius: 14, borderWidth: 1, padX: 16, padY: 10);
+    chatCardStyle.ShadowColor = new Color(0f, 0f, 0f, 0.36f);
+    chatCardStyle.ShadowSize = 12;
+    chatCard.AddThemeStyleboxOverride("panel", chatCardStyle);
+
+    var chatBox = Add(chatCard, new VBoxContainer {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+    });
+    chatBox.AddThemeConstantOverride("separation", 6);
+
+    var chatLogPanel = Add(chatBox, new PanelContainer {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+    });
+    chatLogPanel.AddThemeStyleboxOverride("panel", MakeBox(INPUT_BG, BORDER_SLATE, cornerRadius: 8, borderWidth: 1, padX: 8, padY: 4));
+
+    _chatScroll = Add(chatLogPanel, new ScrollContainer {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      CustomMinimumSize = new Vector2(0, 62),
+      HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+    });
+    _chatList = Add(_chatScroll, new VBoxContainer {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+    });
+    _chatList.AddThemeConstantOverride("separation", 2);
+
+    var chatInputRow = Add(chatBox, new HBoxContainer());
+    chatInputRow.AddThemeConstantOverride("separation", 8);
+    AddFieldLabel(chatInputRow, "Lobby Chat:");
+    _chatInput = Add(chatInputRow, new LineEdit {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      PlaceholderText = "Say hello to players in the lobby...",
+      MaxLength = 200,
+    });
+    StyleLineEdit(_chatInput);
+    _chatInput.TextSubmitted += _ => SubmitChat();
+    var sendButton = AddButton(chatInputRow, "Send", SubmitChat);
+    StyleButton(sendButton, SKY_BG, SKY_BORDER);
+
     _kickDialog = AddDialog("Kick overdue player", "Kick", OnKickConfirmed, "Eliminate the player whose turn is overdue?");
     _resignDialog = AddDialog("Resign", "Resign", () => { if (_resignGameId != 0) _network.ResignGame(_resignGameId); });
   }
@@ -401,7 +456,7 @@ public partial class Lobby : Control {
     var list = Add(parent, new ItemList {
       SizeFlagsHorizontal = SizeFlags.ExpandFill,
       SizeFlagsVertical = SizeFlags.ExpandFill,
-      CustomMinimumSize = new Vector2(0, 140),
+      CustomMinimumSize = new Vector2(0, 110),
       FocusMode = FocusModeEnum.None,
     });
     list.AddThemeStyleboxOverride("panel", MakeBox(INPUT_BG, BORDER_SLATE, cornerRadius: 8, borderWidth: 1, padX: 8, padY: 6));
@@ -462,8 +517,13 @@ public partial class Lobby : Control {
 
   private static void StyleSpinBox(SpinBox spinBox) {
     var lineEdit = spinBox.GetLineEdit();
+    StyleLineEdit(lineEdit);
+  }
+
+  private static void StyleLineEdit(LineEdit lineEdit) {
     lineEdit.AddThemeFontSizeOverride("font_size", 13);
     lineEdit.AddThemeColorOverride("font_color", TEXT_LIGHT);
+    lineEdit.AddThemeColorOverride("font_placeholder_color", TEXT_MUTED);
     lineEdit.AddThemeColorOverride("caret_color", SKY_BORDER);
     lineEdit.AddThemeStyleboxOverride("normal", MakeBox(INPUT_BG, BORDER_SLATE, cornerRadius: 7, borderWidth: 1, padX: 8, padY: 5));
     lineEdit.AddThemeStyleboxOverride("focus", MakeBox(INPUT_BG, SKY_BORDER, cornerRadius: 7, borderWidth: 2, padX: 8, padY: 5));
@@ -742,5 +802,48 @@ public partial class Lobby : Control {
     _gameStatusLabel.Text = resigned ? $"Game {packet.GameId}: resigned" : $"Game {packet.GameId}: closed";
     RefreshGameList();
     UpdateButtons();
+  }
+
+  private void SubmitChat() {
+    var trimmed = _chatInput.Text.Trim();
+    if (trimmed.Length == 0 || !_network.Authenticated) return;
+    _network.SendChatMessage(0, trimmed);
+    _chatInput.Text = "";
+  }
+
+  private void OnChatMessage(ChatMessagePacket packet) {
+    if (packet.GameId != 0) return;
+    var sender = string.IsNullOrWhiteSpace(packet.SenderName) ? $"Player {packet.SenderId}" : packet.SenderName;
+    var senderColor = packet.SenderId == _network.PlayerId
+      ? SKY_BORDER
+      : CHAT_SENDER_COLORS[packet.SenderId % (uint)CHAT_SENDER_COLORS.Length];
+
+    var row = Add(_chatList, new RichTextLabel {
+      BbcodeEnabled = false,
+      FitContent = true,
+      ScrollActive = false,
+      SelectionEnabled = true,
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      MouseFilter = MouseFilterEnum.Pass,
+    });
+    row.AddThemeFontSizeOverride("normal_font_size", 13);
+    row.AddThemeColorOverride("default_color", TEXT_LIGHT);
+    row.PushColor(senderColor);
+    row.AddText($"{sender}: ");
+    row.Pop();
+    row.AddText(packet.Text);
+
+    while (_chatList.GetChildCount() > MAX_CHAT_MESSAGES) {
+      var oldest = _chatList.GetChild(0);
+      _chatList.RemoveChild(oldest);
+      oldest.QueueFree();
+    }
+    Callable.From(ScrollChatToBottom).CallDeferred();
+  }
+
+  private void ScrollChatToBottom() {
+    if (!IsInstanceValid(_chatScroll)) return;
+    var bar = _chatScroll.GetVScrollBar();
+    if (bar != null) bar.Value = bar.MaxValue;
   }
 }

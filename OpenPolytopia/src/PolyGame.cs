@@ -99,7 +99,14 @@ public partial class PolyGame : Node3D {
 
   public override void _UnhandledKeyInput(InputEvent @event) {
     if (@event is not InputEventKey { Pressed: true, Echo: false } key) return;
-    if (_hud.IsModalOpen) return;
+    if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return;
+    if (_hud.IsModalOpen) {
+      if (key.Keycode == Key.Escape) {
+        _hud.CloseCityRewardModal();
+        GetViewport().SetInputAsHandled();
+      }
+      return;
+    }
 
     switch (key.Keycode) {
       case Key.T:
@@ -142,6 +149,10 @@ public partial class PolyGame : Node3D {
     Sub(() => _network.OnTechResearched += OnTechResearched, () => _network.OnTechResearched -= OnTechResearched);
     Sub(() => _network.OnBuildingBuilt += OnBuildingBuilt, () => _network.OnBuildingBuilt -= OnBuildingBuilt);
     Sub(() => _network.OnCityCaptured += OnCityCaptured, () => _network.OnCityCaptured -= OnCityCaptured);
+    Sub(() => _network.OnCityRewardChosen += OnCityRewardChosen, () => _network.OnCityRewardChosen -= OnCityRewardChosen);
+    Sub(() => _network.OnTileActionApplied += OnTileActionApplied, () => _network.OnTileActionApplied -= OnTileActionApplied);
+    Sub(() => _network.OnChatMessage += OnChatMessage, () => _network.OnChatMessage -= OnChatMessage);
+    Sub(() => _network.OnMapPing += OnMapPing, () => _network.OnMapPing -= OnMapPing);
     Sub(() => _network.OnTurnStarted += OnTurnStarted, () => _network.OnTurnStarted -= OnTurnStarted);
     Sub(() => _network.OnPlayerEliminated += OnPlayerEliminated, () => _network.OnPlayerEliminated -= OnPlayerEliminated);
     Sub(() => _network.OnGameOver += OnGameOver, () => _network.OnGameOver -= OnGameOver);
@@ -179,6 +190,15 @@ public partial class PolyGame : Node3D {
     };
     _hud.OnTrainPressed += (city, troop) => {
       if (_state.IsMyTurn) _network.TrainTroop(_state.GameId, _state.Turn, city, troop);
+    };
+    _hud.OnCityRewardChosen += (pos, choice) => {
+      if (_state.IsMyTurn) _network.ChooseCityReward(_state.GameId, _state.Turn, pos, choice);
+    };
+    _hud.OnTileActionPressed += (pos, action) => {
+      if (_state.IsMyTurn) _network.PerformTileAction(_state.GameId, _state.Turn, pos, action);
+    };
+    _hud.OnChatSubmitted += text => {
+      if (_state.GameId != 0) _network.SendChatMessage(_state.GameId, text);
     };
     _hud.OnResearchPressed += techId => {
       if (_state.IsMyTurn) _network.ResearchTech(_state.GameId, _state.Turn, techId);
@@ -265,6 +285,12 @@ public partial class PolyGame : Node3D {
 
   private void HandleTileClicked(Vector2I tile) {
     if (_hud.IsModalOpen || _state.GameId == 0 || !_state.IsInside(tile)) return;
+
+    if (Input.IsKeyPressed(Key.Alt)) {
+      if (_state.IsTileExplored(tile))
+        _network.SendMapPing(_state.GameId, tile);
+      return;
+    }
 
     if (_selectedTile is { } from && _state.IsMyTurn) {
       if (_reachableTiles.Contains(tile)) {
@@ -432,6 +458,13 @@ public partial class PolyGame : Node3D {
         _hud.AddActivity($"{who} reached Level {updatedCity.Level}!", gold);
       }
 
+      if (_state.IsMyTurn && newCity is { } rewardCity && rewardCity.Owner == (int)_state.MyPlayerId &&
+          rewardCity.PendingRewardLevel >= 2 &&
+          (snap.OldCity is not { } prevCity || prevCity.PendingRewardLevel != rewardCity.PendingRewardLevel)) {
+        var cityName = CityNames.NameFor(newTile.Biome, (uint)newTile.City, snap.Pos);
+        _hud.ShowCityRewardModal(snap.Pos, cityName, rewardCity.PendingRewardLevel);
+      }
+
       if (suppressVeteranAt != snap.Pos &&
           snap.OldTroop.IsValid() && !snap.OldTroop.Veteran &&
           newTroop.IsValid() && newTroop.Veteran &&
@@ -575,6 +608,82 @@ public partial class PolyGame : Node3D {
     _hud.AddActivity(msg, color);
     RecomputeSelectionAndRefresh();
     RequestFogSyncIfNeeded(packet.PlayerId, packet.Position);
+  }
+
+  private void OnCityRewardChosen(CityRewardChosenPacket packet) {
+    if (packet.GameId != _state.GameId) return;
+    ApplyIncrementalUpdate(packet.Update);
+    var (rewardLabel, rewardDetail) = (packet.Level, packet.Choice) switch {
+      (2, 0) => ("Workshop", "+1★/turn"),
+      (2, 1) => ("Explorer", "Fog Scout"),
+      (3, 0) => ("City Wall", "4× Defense"),
+      (3, 1) => ("+5★", "+5 Stars"),
+      (4, 0) => ("Border Growth", "Expanded 5×5"),
+      (4, 1) => ("+3 Pop", "+3 Population"),
+      (>= 5, 0) => ("Giant!", "Super Unit"),
+      (>= 5, 1) => ("Park", "+1★/turn & +200 pts"),
+      _ => ("Reward", "City Upgrade"),
+    };
+    var gold = new Color(0.99f, 0.86f, 0.32f);
+    SoundManager.Instance?.PlayLevelUp();
+    _board.SpawnFloatingText(packet.Position, $"★ {rewardLabel}", gold);
+    _board.SpawnBurst(packet.Position, gold, 10);
+    var who = packet.PlayerId == _state.MyPlayerId ? "You" : PlayerName(packet.PlayerId);
+    _hud.AddActivity($"{who} chose Lv.{packet.Level} {rewardLabel} ({rewardDetail})", gold);
+    if (packet.PlayerId == _state.MyPlayerId &&
+        ((packet.Level == 2 && packet.Choice == 1) || (packet.Level == 4 && packet.Choice == 0))) {
+      _network.RequestGameState(_state.GameId);
+    }
+    RecomputeSelectionAndRefresh();
+    if (packet.PlayerId == _state.MyPlayerId && _state.IsMyTurn &&
+        _state.IsInside(packet.Position) &&
+        _state.GetCityAt(packet.Position) is { } nextCity && nextCity.PendingRewardLevel >= 2) {
+      var nextTile = _state.Grid[packet.Position];
+      var nextName = CityNames.NameFor(nextTile.Biome, (uint)nextTile.City, packet.Position);
+      _hud.ShowCityRewardModal(packet.Position, nextName, nextCity.PendingRewardLevel);
+    }
+  }
+
+  private void OnTileActionApplied(TileActionAppliedPacket packet) {
+    if (packet.GameId != _state.GameId) return;
+    ApplyIncrementalUpdate(packet.Update);
+    var actionText = (TileActionKind)packet.Action switch {
+      TileActionKind.Disband => "Disbanded",
+      TileActionKind.GrowForest => "Forest Grown",
+      TileActionKind.BurnForest => "Forest Burned",
+      TileActionKind.DestroyBuilding => "Destroyed",
+      _ => "Updated",
+    };
+    var accent = new Color(0.84f, 0.72f, 0.98f);
+    SoundManager.Instance?.PlayBuild();
+    _board.SpawnFloatingText(packet.Position, actionText, accent);
+    MaybeFollowOpponentAction(packet.PlayerId, packet.Position);
+    RecomputeSelectionAndRefresh();
+    RequestFogSyncIfNeeded(packet.PlayerId, packet.Position);
+  }
+
+  private void OnChatMessage(ChatMessagePacket packet) {
+    if (packet.GameId != _state.GameId) return;
+    var player = _state.Players.FirstOrDefault(p => p.AccountId == packet.SenderId) ??
+      _state.Players.FirstOrDefault(p => p.PlayerId == packet.SenderId);
+    var name = player != null
+      ? (!string.IsNullOrWhiteSpace(player.Name) ? player.Name : $"Player {player.PlayerId}")
+      : (!string.IsNullOrWhiteSpace(packet.SenderName) ? packet.SenderName : "Player");
+    var color = player != null ? TechCatalog.PlayerColor(player.PlayerId) : new Color(0.45f, 0.76f, 0.98f);
+    _hud.AddChatMessage(name, packet.Text, color);
+  }
+
+  private void OnMapPing(MapPingPacket packet) {
+    if (packet.GameId != _state.GameId || !_state.IsInside(packet.Tile)) return;
+    var player = _state.Players.FirstOrDefault(p => p.PlayerId == packet.SenderId) ??
+      _state.Players.FirstOrDefault(p => p.AccountId == packet.SenderId);
+    var senderName = player != null
+      ? (!string.IsNullOrWhiteSpace(player.Name) ? player.Name : $"Player {player.PlayerId}")
+      : PlayerName(packet.SenderId);
+    var color = player != null ? TechCatalog.PlayerColor(player.PlayerId) : TechCatalog.PlayerColor(packet.SenderId);
+    _board.SpawnMapPing(packet.Tile, color, packet.PingKind);
+    SoundManager.Instance?.PlaySelect();
+    _hud.AddActivity($"{senderName} pinged ({packet.Tile.X}, {packet.Tile.Y})", color);
   }
 
   private void OnTurnStarted(TurnStartedPacket packet) {

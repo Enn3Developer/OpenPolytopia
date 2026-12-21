@@ -250,6 +250,47 @@ public class GamePersistenceTest {
     legacyRestored.Players[1].MetPlayers.ShouldBeEmpty();
   }
 
+  [Fact]
+  public void TestRoundtripPreservesPendingRewardLevelAndQueuedRewards() {
+    var game = NewStartedGame();
+    var capId = game.CityIdsOf(1).First();
+    var capPos = CapitalPos(game, 1);
+    game.Players[0].Stars = 100;
+    game[1]!.TechTree.Research("farming");
+
+    // Level 1 -> 2 -> 3 -> 4 in one build by seeding population and building a farm.
+    game.Cities.ModifyCity(capId, (ref CityData c) => c.Population = 1);
+    game.Grid.ModifyTile(P(0, 0), (ref Tile t) => t.Modifier = (int)FieldTileModifier.Crop);
+    game.Build(1, P(0, 0), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
+    game.Cities[capId].PendingRewardLevel.ShouldBe(2);
+
+    // Queue additional reward levels (3 and 4) via a multi-level jump using Lv 1 -> 3 pop surge or Build.
+    game.Cities.ModifyCity(capId, (ref CityData c) => c.Population = 2);
+    game.Grid.ModifyTile(P(2, 0), (ref Tile t) => t.Modifier = (int)FieldTileModifier.Crop);
+    game.Build(1, P(2, 0), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
+    game.Cities.ModifyCity(capId, (ref CityData c) => c.Population = 3);
+    game.Grid.ModifyTile(P(0, 1), (ref Tile t) => t.Modifier = (int)FieldTileModifier.Crop);
+    game.Build(1, P(0, 1), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
+
+    var snapshot = game.ToSnapshot();
+    snapshot.PendingRewards.ShouldNotBeNull();
+    snapshot.PendingRewards[capId].ShouldBe([3, 4]);
+
+    var restored = Restore(snapshot);
+    restored.Cities[capId].PendingRewardLevel.ShouldBe(2);
+
+    restored.ChooseCityReward(1, capPos, 0, out var first).ShouldBe(GameActionResult.Ok);
+    (first, restored.Cities[capId].Forge, restored.Cities[capId].PendingRewardLevel).ShouldBe((2, true, 3));
+
+    restored.ChooseCityReward(1, capPos, 0, out var second).ShouldBe(GameActionResult.Ok);
+    (second, restored.Cities[capId].Wall, restored.Cities[capId].PendingRewardLevel).ShouldBe((3, true, 4));
+
+    restored.ChooseCityReward(1, capPos, 0, out var third).ShouldBe(GameActionResult.Ok);
+    (third, restored.Cities[capId].PendingRewardLevel).ShouldBe((4, 0));
+    restored.Grid[P(3, 3)].Owner.ShouldBe(1);
+    restored.ToSnapshot().PendingRewards.ShouldBeNull();
+  }
+
   private static GameSnapshot Clone(GameSnapshot s, int? version = null, ulong[]? tiles = null, uint[]? troops = null,
     uint[]? cityIndexes = null, IReadOnlyList<PlayerSnapshot>? players = null, int? currentPlayer = null) => new() {
       Version = version ?? s.Version, GridSize = s.GridSize, Tiles = tiles ?? s.Tiles, Troops = troops ?? s.Troops,

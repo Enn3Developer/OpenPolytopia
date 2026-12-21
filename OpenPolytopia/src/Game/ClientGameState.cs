@@ -30,6 +30,14 @@ public readonly record struct TrainOption(
   bool Available,
   string? DisabledReason);
 
+public readonly record struct TileActionOption(
+  TileActionKind Action,
+  string Name,
+  uint Cost,
+  string Description,
+  bool Available,
+  string? DisabledReason);
+
 public readonly record struct TechNodeInfo(
   BranchType Branch,
   int SlotIndex,
@@ -256,6 +264,17 @@ public class ClientGameState {
     return null;
   }
 
+  public Vector2I? FindPendingRewardCity() {
+    if (MyPlayerId == 0) return null;
+
+    foreach (var pos in _cityPositions.Values) {
+      if (GetCityAt(pos) is { } city && city.Owner == (int)MyPlayerId && city.PendingRewardLevel >= 2)
+        return pos;
+    }
+
+    return null;
+  }
+
   public uint OwnedCities(uint playerId) {
     var count = 0u;
     foreach (var pos in _cityPositions.Values) {
@@ -455,6 +474,46 @@ public class ClientGameState {
         reason = $"Need {stats.Cost} stars";
 
       options.Add(new TrainOption(type, TechCatalog.TroopDisplayName(type), stats, reason == null, reason));
+    }
+
+    return options;
+  }
+
+  public List<TileActionOption> GetTileActionOptions(Vector2I pos) {
+    var options = new List<TileActionOption>();
+    if (MyPlayerId == 0 || !IsInside(pos) || !IsTileExplored(pos)) return options;
+
+    var tile = Grid[pos];
+    var myStars = MyPlayer?.Stars ?? 0;
+
+    var troop = Troops[pos];
+    if (troop.IsValid() && troop.Player == MyPlayerId && !troop.Moved && !troop.Attacked &&
+        HasTech(MyPlayerId, "free_spirit")) {
+      var refund = Troops[troop.Type].Cost / 2u;
+      string? reason = !IsMyTurn ? "Not your turn" : null;
+      var description = refund > 0 ? $"Disband unit (+{refund}★)" : "Disband unit";
+      options.Add(new TileActionOption(TileActionKind.Disband, "Disband", 0u, description, reason == null, reason));
+    }
+
+    if (tile.Owner == (int)MyPlayerId && tile.Kind == TileKind.Field && tile.Building == 0 &&
+        tile.Modifier == 0 && !tile.Ruin && HasTech(MyPlayerId, "spiritualism")) {
+      string? reason = !IsMyTurn ? "Not your turn" : (myStars < 5 ? "Need 5 stars" : null);
+      options.Add(new TileActionOption(TileActionKind.GrowForest, "Grow Forest", 5u,
+        "Plant a forest on this field", reason == null, reason));
+    }
+
+    if (tile.Owner == (int)MyPlayerId && tile.Kind == TileKind.Forest && tile.Building == 0 &&
+        !tile.Ruin && HasTech(MyPlayerId, TroopMovement.CHIVALRY)) {
+      string? reason = !IsMyTurn ? "Not your turn" : (myStars < 5 ? "Need 5 stars" : null);
+      options.Add(new TileActionOption(TileActionKind.BurnForest, "Burn Forest", 5u,
+        "Clear forest into fertile crop field", reason == null, reason));
+    }
+
+    if (tile.Owner == (int)MyPlayerId && tile.Building != 0 && tile.Wonder == Wonder.None &&
+        tile.Kind != TileKind.Village && HasTech(MyPlayerId, "construction")) {
+      string? reason = !IsMyTurn ? "Not your turn" : null;
+      options.Add(new TileActionOption(TileActionKind.DestroyBuilding, "Destroy Building", 0u,
+        "Remove this structure to free the tile", reason == null, reason));
     }
 
     return options;

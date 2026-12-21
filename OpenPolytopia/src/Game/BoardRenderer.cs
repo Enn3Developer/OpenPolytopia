@@ -303,7 +303,7 @@ void fragment() {
       if (tile.Kind != TileKind.Village) continue;
       var pos = state.Grid.IndexToGridPosition(i);
       if (!state.IsTileExplored(pos)) continue;
-      AttachCityLabel(i, pos, tile, LAND_TOP_Y);
+      AttachCityLabel(state, i, pos, tile, LAND_TOP_Y);
     }
 
     foreach (var (index, troop) in state.Troops.Troops()) {
@@ -390,7 +390,7 @@ void fragment() {
       if (tile.Kind != TileKind.Village) continue;
       var pos = state.Grid.IndexToGridPosition(idx);
       if (!state.IsTileExplored(pos)) continue;
-      AttachCityLabel(idx, pos, tile, LAND_TOP_Y);
+      AttachCityLabel(state, idx, pos, tile, LAND_TOP_Y);
     }
 
     RebuildStaticBatches(state);
@@ -821,6 +821,107 @@ void fragment() {
       .SetTrans(Tween.TransitionType.Quad)
       .SetEase(Tween.EaseType.In);
     tween.Chain().TweenCallback(Callable.From(() => ReleaseLabel(label)));
+  }
+
+  public void SpawnMapPing(Vector2I tile, Color color, uint pingKind) {
+    EnsureInitialized();
+    TryGetTileSurfaceY(tile, out var topY);
+
+    var pingRoot = new Node3D {
+      Position = new Vector3(tile.X * TILE_SIZE, topY, tile.Y * TILE_SIZE),
+    };
+    _effectsRoot.AddChild(pingRoot);
+
+    var pillarBase = new Color(color.R, color.G, color.B, 0.72f);
+    var ringBase = new Color(color.R, color.G, color.B, 0.92f);
+    var beaconBase = color.Lightened(0.28f);
+    var beaconColor = new Color(beaconBase.R, beaconBase.G, beaconBase.B, 1.0f);
+
+    var pillarMat = new StandardMaterial3D {
+      AlbedoColor = pillarBase,
+      ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+      Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+      BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+      DisableFog = true,
+    };
+    var ringMat = new StandardMaterial3D {
+      AlbedoColor = ringBase,
+      ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+      Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+      BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+      DisableFog = true,
+    };
+    var beaconMat = new StandardMaterial3D {
+      AlbedoColor = beaconColor,
+      ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+      Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+      DisableFog = true,
+    };
+
+    var pillar = CreateMesh(GetCylinderMesh(0.05f, 0.05f, 1.6f, 12), pillarMat, new Vector3(0f, 0.80f, 0f), castShadow: false);
+    pingRoot.AddChild(pillar);
+
+    var ring = CreateMesh(GetTorusMesh(0.24f, 0.30f, 8, 22), ringMat, new Vector3(0f, 0.03f, 0f), castShadow: false);
+    ring.Scale = new Vector3(0.45f, 0.25f, 0.45f);
+    pingRoot.AddChild(ring);
+
+    var beacon = new Node3D {
+      Position = new Vector3(0f, 1.65f, 0f),
+    };
+    var beaconMesh = GetPyramidMesh(4, 0.11f, 0.22f);
+    if (pingKind == 1) {
+      var warningShard = CreateMesh(beaconMesh, beaconMat, Vector3.Zero, castShadow: false);
+      warningShard.Rotation = new Vector3(Mathf.Pi, 0f, 0f);
+      beacon.AddChild(warningShard);
+    } else {
+      var topHalf = CreateMesh(beaconMesh, beaconMat, new Vector3(0f, 0.055f, 0f), castShadow: false);
+      topHalf.Scale = new Vector3(1f, 0.5f, 1f);
+      var bottomHalf = CreateMesh(beaconMesh, beaconMat, new Vector3(0f, -0.055f, 0f), castShadow: false);
+      bottomHalf.Rotation = new Vector3(Mathf.Pi, 0f, 0f);
+      bottomHalf.Scale = new Vector3(1f, 0.5f, 1f);
+      beacon.AddChild(topHalf);
+      beacon.AddChild(bottomHalf);
+    }
+    pingRoot.AddChild(beacon);
+
+    var tween = CreateTween();
+    tween.TweenMethod(
+      Callable.From<float>(t => {
+        if (!IsInstanceValid(pingRoot)) return;
+
+        var rise = t < 0.08f ? Mathf.Clamp(t / 0.08f, 0f, 1f) : 1f;
+        var fadeOut = t > 0.74f ? Mathf.Clamp((1f - t) / 0.26f, 0f, 1f) : 1f;
+        var envelope = rise * fadeOut;
+        var breath = 0.85f + (0.15f * Mathf.Sin(t * Mathf.Tau * 3f));
+
+        pillarMat.AlbedoColor = new Color(pillarBase.R, pillarBase.G, pillarBase.B, pillarBase.A * envelope * breath);
+        if (IsInstanceValid(pillar)) {
+          pillar.Position = new Vector3(0f, 0.80f * rise, 0f);
+          pillar.Scale = new Vector3(breath, Math.Max(0.001f, rise), breath);
+        }
+
+        var wave = (t * 2f) % 1f;
+        var ringScale = Mathf.Lerp(0.45f, 1.85f, wave);
+        ringMat.AlbedoColor = new Color(ringBase.R, ringBase.G, ringBase.B, ringBase.A * (1f - wave) * envelope);
+        if (IsInstanceValid(ring)) {
+          ring.Scale = new Vector3(ringScale, 0.25f, ringScale);
+        }
+
+        beaconMat.AlbedoColor = new Color(beaconColor.R, beaconColor.G, beaconColor.B, beaconColor.A * envelope);
+        if (IsInstanceValid(beacon)) {
+          var bob = Mathf.Sin(t * Mathf.Tau * 3f) * 0.08f;
+          beacon.Position = new Vector3(0f, 1.65f + bob, 0f);
+          beacon.Rotation = new Vector3(0f, t * Mathf.Tau * 2.5f, 0f);
+          var bs = Math.Max(0.001f, rise);
+          beacon.Scale = new Vector3(bs, bs, bs);
+        }
+      }),
+      0f,
+      1f,
+      2.6f);
+    tween.TweenCallback(Callable.From(() => {
+      if (IsInstanceValid(pingRoot)) pingRoot.QueueFree();
+    }));
   }
 
   internal bool TryGetTileSurfaceY(Vector2I pos, out float topY) {
@@ -1654,7 +1755,7 @@ void fragment() {
   private static bool IsForestSanctuary(Tile tile) =>
     tile.GetTileBuilding<ForestTileBuilding>() == ForestTileBuilding.Sanctuary;
 
-  private void AttachCityLabel(uint index, Vector2I pos, Tile tile, float topY) {
+  private void AttachCityLabel(ClientGameState state, uint index, Vector2I pos, Tile tile, float topY) {
     var city = tile.City != 0 ? tile.GetCustomData<CityData>() : (CityData?)null;
     var anchorWorld = new Vector3(pos.X * TILE_SIZE, topY + 0.14f, (pos.Y * TILE_SIZE) + 0.44f);
 
@@ -1672,9 +1773,11 @@ void fragment() {
 
     var ownerColor = TechCatalog.PlayerColor((uint)c.Owner);
     var cityName = CityNames.NameFor(tile.Biome, (uint)tile.City, pos);
+    var hasPendingReward = (uint)c.Owner == state.MyPlayerId && c.PendingRewardLevel >= 2;
+    var rewardSuffix = hasPendingReward ? " [Lv+!]" : "";
     var labelText = c.Connected
-      ? $"{cityName} Lv.{c.Level} ★{c.Stars} ({c.Population}/{c.MaxPopulation}) ✦"
-      : $"{cityName} Lv.{c.Level} ★{c.Stars} ({c.Population}/{c.MaxPopulation})";
+      ? $"{cityName} Lv.{c.Level} ★{c.Stars} ({c.Population}/{c.MaxPopulation}) ✦{rewardSuffix}"
+      : $"{cityName} Lv.{c.Level} ★{c.Stars} ({c.Population}/{c.MaxPopulation}){rewardSuffix}";
     var cityLabel = AcquireLabel(labelText, ownerColor.Lightened(0.48f), pixelSize: 0.0030f, noDepthTest: false, renderPriority: 4);
     cityLabel.Position = new Vector3((pos.X * TILE_SIZE) + 0.04f, topY + 0.17f, (pos.Y * TILE_SIZE) + 0.50f);
     cityLabel.Visible = false;
@@ -1682,9 +1785,9 @@ void fragment() {
     _cityLabels[index] = cityLabel;
 
     var badgeText = c.Connected
-      ? $"{cityName} • ★{c.Stars} ✦"
-      : $"{cityName} • ★{c.Stars}";
-    _badgeLayer?.SetCityBadge(index, anchorWorld, ownerColor, badgeText, hasCity: true, c.Population, c.MaxPopulation, c.Connected);
+      ? $"{cityName} • ★{c.Stars} ✦{rewardSuffix}"
+      : $"{cityName} • ★{c.Stars}{rewardSuffix}";
+    _badgeLayer?.SetCityBadge(index, anchorWorld, ownerColor, badgeText, hasCity: true, c.Population, c.MaxPopulation, c.Connected, hasPendingReward);
   }
 
   private void AppendLandBase(ClientGameState state, Vector2I pos, Vector3 tileOrigin, TribeType biome, float checker) {
@@ -2938,6 +3041,8 @@ void fragment() {
 
     private static readonly Color _panelBg = new(0.047f, 0.075f, 0.133f, 0.85f);          // #0C1322D8
     private static readonly Color _panelBorder = new(1f, 1f, 1f, 0.16f);
+    private static readonly Color _panelRewardBg = new(0.110f, 0.094f, 0.055f, 0.90f);
+    private static readonly Color _panelRewardBorder = new(0.973f, 0.788f, 0.282f, 0.95f);
     private static readonly Color _previewBg = new(0.078f, 0.039f, 0.071f, 0.90f);        // #140A12E6
     private static readonly Color _titleWhite = new(0.957f, 0.973f, 1.0f);                // #F4F8FF
     private static readonly Color _titleGold = new(1.0f, 0.890f, 0.533f);                 // #FFE388
@@ -2976,6 +3081,7 @@ void fragment() {
     private readonly Stack<UnitBadgeEntry> _unitPool = [];
 
     private StyleBoxFlat? _cityPanelStyle;
+    private StyleBoxFlat? _cityRewardPanelStyle;
     private FontVariation? _boldFont;
     private PanelContainer? _previewPanel;
     private StyleBoxFlat? _previewStyle;
@@ -2999,6 +3105,7 @@ void fragment() {
       _cityPool.Clear();
       _unitPool.Clear();
       _cityPanelStyle = null;
+      _cityRewardPanelStyle = null;
       _boldFont = null;
       _previewPanel = null;
       _previewStyle = null;
@@ -3013,7 +3120,8 @@ void fragment() {
       bool hasCity,
       int population,
       int maxPopulation,
-      bool isConnected) {
+      bool isConnected,
+      bool hasPendingReward = false) {
       EnsureSharedResources();
       if (!_cityEntries.TryGetValue(index, out var entry)) {
         entry = AcquireCityEntry();
@@ -3023,7 +3131,8 @@ void fragment() {
       entry.WorldAnchor = worldAnchor;
       entry.AccentBar.Color = accentColor;
       entry.TitleLabel.Text = titleText;
-      entry.TitleLabel.AddThemeColorOverride("font_color", isConnected ? _titleGold : _titleWhite);
+      entry.Panel.AddThemeStyleboxOverride("panel", hasPendingReward ? _cityRewardPanelStyle : _cityPanelStyle);
+      entry.TitleLabel.AddThemeColorOverride("font_color", hasPendingReward || isConnected ? _titleGold : _titleWhite);
 
       if (hasCity) {
         var pipCount = Math.Clamp(maxPopulation, 1, 10);
@@ -3254,6 +3363,19 @@ void fragment() {
         };
         _cityPanelStyle.SetCornerRadiusAll(6);
         _cityPanelStyle.SetBorderWidthAll(1);
+      }
+
+      if (_cityRewardPanelStyle == null) {
+        _cityRewardPanelStyle = new StyleBoxFlat {
+          BgColor = _panelRewardBg,
+          BorderColor = _panelRewardBorder,
+          ContentMarginLeft = 6,
+          ContentMarginRight = 6,
+          ContentMarginTop = 3,
+          ContentMarginBottom = 3,
+        };
+        _cityRewardPanelStyle.SetCornerRadiusAll(6);
+        _cityRewardPanelStyle.SetBorderWidthAll(2);
       }
 
       if (_previewPanel == null) {

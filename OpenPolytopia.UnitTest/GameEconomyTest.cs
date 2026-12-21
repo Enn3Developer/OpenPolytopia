@@ -190,22 +190,31 @@ public class GameEconomyTest {
     var baseStars = game.Cities[capId].Stars;
     SetMod(game, P(0, 0), FieldTileModifier.Crop);
     game.Build(1, P(0, 0), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
-    (game.Cities[capId].Level, game.Cities[capId].Forge, game.Cities[capId].Stars)
-      .ShouldBe((2, true, baseStars + 2));
+    (game.Cities[capId].Level, game.Cities[capId].PendingRewardLevel, game.Cities[capId].Forge)
+      .ShouldBe((2, 2, false));
+    game.ChooseCityReward(1, capPos, 0).ShouldBe(GameActionResult.Ok);
+    (game.Cities[capId].PendingRewardLevel, game.Cities[capId].Forge, game.Cities[capId].Stars)
+      .ShouldBe((0, true, baseStars + 2));
 
     SetMod(game, P(2, 0), FieldTileModifier.Crop);
     SetMod(game, P(0, 1), FieldTileModifier.Fruit);
     game.Build(1, P(2, 0), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
     game.Build(1, P(0, 1), BuildingType.Fruit).Result.ShouldBe(GameActionResult.Ok);
-    (game.Cities[capId].Level, game.Cities[capId].Wall).ShouldBe((3, true));
+    (game.Cities[capId].Level, game.Cities[capId].PendingRewardLevel, game.Cities[capId].Wall)
+      .ShouldBe((3, 3, false));
+    game.ChooseCityReward(1, capPos, 0).ShouldBe(GameActionResult.Ok);
+    (game.Cities[capId].PendingRewardLevel, game.Cities[capId].Wall).ShouldBe((0, true));
 
     SetMod(game, P(2, 1), FieldTileModifier.Crop);
     SetMod(game, P(0, 2), FieldTileModifier.Crop);
     game.Grid[P(3, 3)].Owner.ShouldBe(0);
     game.Build(1, P(2, 1), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
     game.Build(1, P(0, 2), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
-    (game.Cities[capId].Level, game.Grid[P(3, 3)].Owner, game.Grid[P(3, 3)].City)
-      .ShouldBe((4, 1, (int)capId));
+    (game.Cities[capId].Level, game.Cities[capId].PendingRewardLevel, game.Grid[P(3, 3)].Owner)
+      .ShouldBe((4, 4, 0));
+    game.ChooseCityReward(1, capPos, 0).ShouldBe(GameActionResult.Ok);
+    (game.Cities[capId].PendingRewardLevel, game.Grid[P(3, 3)].Owner, game.Grid[P(3, 3)].City)
+      .ShouldBe((0, 1, (int)capId));
 
     SetMod(game, P(1, 2), FieldTileModifier.Crop);
     SetMod(game, P(2, 2), FieldTileModifier.Crop);
@@ -215,7 +224,10 @@ public class GameEconomyTest {
     game.Build(1, P(1, 2), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
     game.Build(1, P(2, 2), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
     game.Build(1, P(3, 0), BuildingType.Fruit).Result.ShouldBe(GameActionResult.Ok);
-    (game.Cities[capId].Level, game.Troops[capPos].Type).ShouldBe((5, TroopType.Giant));
+    (game.Cities[capId].Level, game.Cities[capId].PendingRewardLevel, game.Troops[capPos].Type)
+      .ShouldBe((5, 5, TroopType.Warrior));
+    game.ChooseCityReward(1, capPos, 0).ShouldBe(GameActionResult.Ok);
+    (game.Cities[capId].PendingRewardLevel, game.Troops[capPos].Type).ShouldBe((0, TroopType.Giant));
     var pushed = game.Troops.Troops().First(e => e.Troop.Type == TroopType.Warrior && e.Troop.Player == 1);
     pushed.Troop.Moved.ShouldBeFalse();
     var pushedPos = game.Grid.IndexToGridPosition(pushed.Index);
@@ -232,8 +244,182 @@ public class GameEconomyTest {
     var starsBefore = game.Players[0].Stars;
     SetMod(game, P(3, 1), FieldTileModifier.Fruit);
     game.Build(1, P(3, 1), BuildingType.Fruit).Result.ShouldBe(GameActionResult.Ok);
-    (game.Cities[capId].Level, game.Cities[capId].Parks, game.Players[0].Stars)
-      .ShouldBe((6, parksBefore + 1, starsBefore - 2 + 5));
+    (game.Cities[capId].Level, game.Cities[capId].PendingRewardLevel).ShouldBe((6, 5));
+    game.ChooseCityReward(1, capPos, 0).ShouldBe(GameActionResult.Ok);
+    (game.Cities[capId].PendingRewardLevel, game.Cities[capId].Parks, game.Players[0].Stars)
+      .ShouldBe((0, parksBefore + 1, starsBefore - 2 + 5));
+  }
+
+  [Fact]
+  public void TestCityRewardChoiceOneAndExplorerAndAutoResolve() {
+    var game = NewStartedGame();
+    var capId = game.CityIdsOf(1).First();
+    var capPos = CapitalPos(game, 1);
+    var enemyCap = CapitalPos(game, 2);
+    game.Players[0].Stars = 200;
+    game[1]!.TechTree.Research("farming");
+
+    // Validation errors.
+    game.ChooseCityReward(1, P(0, 0), 0).ShouldBe(GameActionResult.NotACity);
+    game.ChooseCityReward(1, enemyCap, 0).ShouldBe(GameActionResult.CityNotOwned);
+    game.ChooseCityReward(1, capPos, 0).ShouldBe(GameActionResult.InvalidParameters);
+
+    // Lv 2 Choice 1 (Explorer): reveals fog, awards DiscoveredTile, triggers First Contact (+5 stars).
+    SetMod(game, P(0, 0), FieldTileModifier.Crop);
+    game.Build(1, P(0, 0), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
+    game.Cities[capId].PendingRewardLevel.ShouldBe(2);
+    game.ChooseCityReward(1, capPos, 2).ShouldBe(GameActionResult.InvalidParameters);
+
+    var exploredBefore = game[1]!.ExploredTiles.Count;
+    var scoreBefore = game[1]!.Score.ScoreValue;
+    var starsBefore = game[1]!.Stars;
+    game[1]!.MetPlayers.ShouldBeEmpty();
+    game.ChooseCityReward(1, capPos, 1, out var chosenLevel).ShouldBe(GameActionResult.Ok);
+    (chosenLevel, game.Cities[capId].PendingRewardLevel, game.Cities[capId].Forge).ShouldBe((2, 0, false));
+    var newlyExplored = game[1]!.ExploredTiles.Count - exploredBefore;
+    newlyExplored.ShouldBeGreaterThan(0);
+    game[1]!.MetPlayers.ShouldContain(2);
+    game[1]!.Stars.ShouldBe(starsBefore + 5);
+    game[1]!.Score.ScoreValue.ShouldBe(scoreBefore + (newlyExplored * ScoreType.DiscoveredTile.ToInt()));
+
+    // Explorer respects climbing tech gate when surrounded by mountains.
+    var mg = NewStartedGame();
+    var mCapId = mg.CityIdsOf(1).First();
+    var mCapPos = CapitalPos(mg, 1);
+    for (var dy = -1; dy <= 1; dy++) {
+      for (var dx = -1; dx <= 1; dx++) {
+        if (dx == 0 && dy == 0) continue;
+        mg.Grid.ModifyTile(mCapPos + P(dx, dy), (ref Tile t) => t.Kind = TileKind.Mountain);
+      }
+    }
+    mg.Cities.ModifyCity(mCapId, (ref CityData c) => c.PendingRewardLevel = 2);
+    var mExploredBefore = mg[1]!.ExploredTiles.Count;
+    mg.ChooseCityReward(1, mCapPos, 1).ShouldBe(GameActionResult.Ok);
+    mg[1]!.ExploredTiles.Count.ShouldBe(mExploredBefore);
+
+    // Lv 3 Choice 1 (Resources): +5 stars without Wall.
+    game.Cities.ModifyCity(capId, (ref CityData c) => {
+      c.Level = 3;
+      c.Population = 0;
+      c.PendingRewardLevel = 3;
+    });
+    starsBefore = game[1]!.Stars;
+    game.ChooseCityReward(1, capPos, 1, out chosenLevel).ShouldBe(GameActionResult.Ok);
+    (chosenLevel, game.Cities[capId].Wall, game[1]!.Stars).ShouldBe((3, false, starsBefore + 5));
+
+    // Lv 4 Choice 1 (Population Growth): +3 pop triggers Lv 5 and queues PendingRewardLevel = 5.
+    game.Cities.ModifyCity(capId, (ref CityData c) => {
+      c.Level = 4;
+      c.Population = 2;
+      c.PendingRewardLevel = 4;
+    });
+    game.ChooseCityReward(1, capPos, 1, out chosenLevel).ShouldBe(GameActionResult.Ok);
+    (chosenLevel, game.Cities[capId].Level, game.Cities[capId].Population, game.Cities[capId].PendingRewardLevel)
+      .ShouldBe((4, 5, 0, 5));
+
+    // Lv 5+ Choice 1 (Park): increments Parks (clamped at 31) and adds ParkBuilt score without spawning Giant.
+    var parksBefore = game.Cities[capId].Parks;
+    scoreBefore = game[1]!.Score.ScoreValue;
+    game.ChooseCityReward(1, capPos, 1, out chosenLevel).ShouldBe(GameActionResult.Ok);
+    (chosenLevel, game.Cities[capId].Parks, game.Troops[capPos].Type, game[1]!.Score.ScoreValue)
+      .ShouldBe((5, parksBefore + 1, TroopType.Warrior, scoreBefore + ScoreType.ParkBuilt.ToInt()));
+
+    game.Cities.ModifyCity(capId, (ref CityData c) => {
+      c.Parks = 31;
+      c.PendingRewardLevel = 5;
+    });
+    game.ChooseCityReward(1, capPos, 1).ShouldBe(GameActionResult.Ok);
+    game.Cities[capId].Parks.ShouldBe(31);
+
+    // Auto-resolve pending Lv 2, 3, 4, 5 rewards to Choice 0 on EndTurn.
+    var ag = NewStartedGame();
+    var aCapId = ag.CityIdsOf(1).First();
+    var aCapPos = CapitalPos(ag, 1);
+    ag.Cities.ModifyCity(aCapId, (ref CityData c) => c.PendingRewardLevel = 2);
+    ag.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
+    (ag.Cities[aCapId].PendingRewardLevel, ag.Cities[aCapId].Forge).ShouldBe((0, true));
+
+    ag.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
+    ag.Cities.ModifyCity(aCapId, (ref CityData c) => c.PendingRewardLevel = 3);
+    ag.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
+    (ag.Cities[aCapId].PendingRewardLevel, ag.Cities[aCapId].Wall).ShouldBe((0, true));
+
+    ag.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
+    ag.Cities.ModifyCity(aCapId, (ref CityData c) => c.PendingRewardLevel = 4);
+    ag.Grid[P(3, 3)].Owner.ShouldBe(0);
+    ag.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
+    (ag.Cities[aCapId].PendingRewardLevel, ag.Grid[P(3, 3)].Owner).ShouldBe((0, 1));
+
+    ag.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
+    ag.Cities.ModifyCity(aCapId, (ref CityData c) => c.PendingRewardLevel = 5);
+    ag.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
+    (ag.Cities[aCapId].PendingRewardLevel, ag.Troops[aCapPos].Type).ShouldBe((0, TroopType.Giant));
+  }
+
+  [Fact]
+  public void TestFourTechActions() {
+    var game = NewStartedGame();
+    var capPos = CapitalPos(game, 1);
+    game.Players[0].Stars = 50;
+
+    // Disband: requires free_spirit, rejects acted unit, refunds Cost / 2 stars.
+    game.PerformTileAction(1, capPos, TileActionKind.Disband).ShouldBe(GameActionResult.TechLocked);
+    game[1]!.TechTree.Research("free_spirit");
+    game.Troops.ModifyTroop(capPos, (ref TroopData t) => t.Moved = true);
+    game.PerformTileAction(1, capPos, TileActionKind.Disband).ShouldBe(GameActionResult.TroopAlreadyActed);
+    game.Troops.ModifyTroop(capPos, (ref TroopData t) => t.Moved = false);
+    var expectedRefund = (int)(game.Troops[TroopType.Warrior].Cost / 2);
+    var starsBefore = game[1]!.Stars;
+    game.PerformTileAction(1, capPos, TileActionKind.Disband).ShouldBe(GameActionResult.Ok);
+    (game.Troops[capPos].IsValid(), game[1]!.Stars).ShouldBe((false, starsBefore + expectedRefund));
+
+    // GrowForest: requires spiritualism, costs 5 stars, empty owned Field only.
+    var fieldPos = P(0, 0);
+    game.PerformTileAction(1, fieldPos, TileActionKind.GrowForest).ShouldBe(GameActionResult.TechLocked);
+    game[1]!.TechTree.Research("spiritualism");
+    game.Grid.ModifyTile(fieldPos, (ref Tile t) => t.Modifier = (int)FieldTileModifier.Fruit);
+    game.PerformTileAction(1, fieldPos, TileActionKind.GrowForest).ShouldBe(GameActionResult.WrongTile);
+    game.Grid.ModifyTile(fieldPos, (ref Tile t) => { t.Modifier = 0; t.Ruin = true; });
+    game.PerformTileAction(1, fieldPos, TileActionKind.GrowForest).ShouldBe(GameActionResult.WrongTile);
+    game.Grid.ModifyTile(fieldPos, (ref Tile t) => { t.Ruin = false; t.Building = (int)FieldTileBuilding.Farm; });
+    game.PerformTileAction(1, fieldPos, TileActionKind.GrowForest).ShouldBe(GameActionResult.WrongTile);
+    game.Grid.ModifyTile(fieldPos, (ref Tile t) => t.Building = 0);
+    game[1]!.Stars = 4;
+    game.PerformTileAction(1, fieldPos, TileActionKind.GrowForest).ShouldBe(GameActionResult.NotEnoughStars);
+    game[1]!.Stars = 10;
+    game.PerformTileAction(1, fieldPos, TileActionKind.GrowForest).ShouldBe(GameActionResult.Ok);
+    (game.Grid[fieldPos].Kind, game[1]!.Stars).ShouldBe((TileKind.Forest, 5));
+
+    // BurnForest: requires chivalry (not Elyrion dragon_taming), costs 5 stars, converts Forest+Animal to Crop Field.
+    game.PerformTileAction(1, fieldPos, TileActionKind.BurnForest).ShouldBe(GameActionResult.TechLocked);
+    game[1]!.TechTree.Research(TroopMovement.CHIVALRY);
+    game.Grid.ModifyTile(fieldPos, (ref Tile t) => t.Modifier = (int)ForestTileModifier.Animal);
+    game.PerformTileAction(1, fieldPos, TileActionKind.BurnForest).ShouldBe(GameActionResult.Ok);
+    (game.Grid[fieldPos].Kind, game.Grid[fieldPos].Modifier, game[1]!.Stars)
+      .ShouldBe((TileKind.Field, (int)FieldTileModifier.Crop, 0));
+
+    var elyrionPieces = BuildPieces();
+    var elyrionGame = new Game(elyrionPieces.Grid, elyrionPieces.Cities, elyrionPieces.Troops,
+      elyrionPieces.Tribes, elyrionPieces.Buildings, elyrionPieces.TechTree,
+      [new Player(TribeType.Elyrion, 1), new Player(TribeType.Imperius, 2)]);
+    elyrionGame.Start();
+    elyrionGame[1]!.Stars = 20;
+    elyrionGame[1]!.TechTree.Research(TroopMovement.DRAGON_TAMING).ShouldBeTrue();
+    elyrionGame.Grid.ModifyTile(P(0, 0), (ref Tile t) => t.Kind = TileKind.Forest);
+    elyrionGame.PerformTileAction(1, P(0, 0), TileActionKind.BurnForest).ShouldBe(GameActionResult.TechLocked);
+
+    // DestroyBuilding: requires construction, 0 stars, rejects empty / Village / Wonder.
+    var buildPos = P(2, 0);
+    game.Grid.ModifyTile(buildPos, (ref Tile t) => { t.Kind = TileKind.Field; t.Building = (int)FieldTileBuilding.Farm; });
+    game.PerformTileAction(1, buildPos, TileActionKind.DestroyBuilding).ShouldBe(GameActionResult.TechLocked);
+    game[1]!.TechTree.Research("construction");
+    game.PerformTileAction(1, P(0, 1), TileActionKind.DestroyBuilding).ShouldBe(GameActionResult.WrongTile);
+    game.PerformTileAction(1, capPos, TileActionKind.DestroyBuilding).ShouldBe(GameActionResult.WrongTile);
+    game.Grid.ModifyTile(buildPos, (ref Tile t) => t.Wonder = Wonder.ParkOfFortune);
+    game.PerformTileAction(1, buildPos, TileActionKind.DestroyBuilding).ShouldBe(GameActionResult.WrongTile);
+    game.Grid.ModifyTile(buildPos, (ref Tile t) => t.Wonder = Wonder.None);
+    game.PerformTileAction(1, buildPos, TileActionKind.DestroyBuilding).ShouldBe(GameActionResult.Ok);
+    game.Grid[buildPos].Building.ShouldBe(0);
   }
 
   [Fact]
@@ -442,6 +628,8 @@ public class GameEconomyTest {
     });
     var starsBefore = wg.Players[0].Stars;
     wg.Build(1, P(3, 3), BuildingType.Fruit).Result.ShouldBe(GameActionResult.Ok);
+    wg.Cities[wCapId].PendingRewardLevel.ShouldBe(5);
+    wg.ChooseCityReward(1, wCapPos, 0).ShouldBe(GameActionResult.Ok);
     (wg.Troops[wCapPos].Type, wg.Cities[wCapId].Parks, wg.Players[0].Stars)
       .ShouldBe((TroopType.Warrior, 31, starsBefore - 2 + 5));
     wg.Troops[wCapPos + P(1, 0)].IsValid().ShouldBeFalse();

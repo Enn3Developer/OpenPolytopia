@@ -228,6 +228,7 @@ public class MegaQaIntegrationTest {
 
       // Elyrion harvests/enchants forest with animal using forest_magic -> animal consumed, +1 pop -> Lv.2 workshop.
       await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(1, 1), BuildingType.Hunting);
+      await ChooseRewardAndExpectAsync(elyrion, imperius, gameId, turn, city1Pos, 0u, 2u);
       state = await elyrion.GetStateAsync(gameId);
       TileAt(state, new(1, 1)).Modifier.ShouldBe(0);
       CityAt(state, city1Pos).Level.ShouldBe(2);
@@ -263,6 +264,7 @@ public class MegaQaIntegrationTest {
       CityAt(state, city2Pos).Connected.ShouldBeFalse();
 
       await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(2, 4), BuildingType.Road);
+      await ChooseRewardAndExpectAsync(elyrion, imperius, gameId, turn, city1Pos, 0u, 3u);
       state = await elyrion.GetStateAsync(gameId);
       CityAt(state, city2Pos).Connected.ShouldBeTrue();
       CityAt(state, city2Pos).Population.ShouldBe(1);
@@ -292,6 +294,7 @@ public class MegaQaIntegrationTest {
       await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, "organization");
       await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, "farming");
       await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(1, 3), BuildingType.Farm);
+      await ChooseRewardAndExpectAsync(elyrion, imperius, gameId, turn, city1Pos, 0u, 4u);
       state = await elyrion.GetStateAsync(gameId);
       CityAt(state, city1Pos).Level.ShouldBe(4);
       CityAt(state, city1Pos).Population.ShouldBe(0);
@@ -318,6 +321,7 @@ public class MegaQaIntegrationTest {
       await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(1, 2), BuildingType.Mine);
       await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(0, 1), BuildingType.Farm);
       await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(0, 2), BuildingType.Fruit);
+      await ChooseRewardAndExpectAsync(elyrion, imperius, gameId, turn, city1Pos, 0u, 5u);
       state = await elyrion.GetStateAsync(gameId);
       CityAt(state, city1Pos).Level.ShouldBe(5);
       CityAt(state, city1Pos).Population.ShouldBe(0);
@@ -946,6 +950,17 @@ public class MegaQaIntegrationTest {
       GameId = gameId, ExpectedTurn = turn, Position = pos
     })).Result.ShouldBe(GameActionResult.Ok);
     return await p1.ExpectAsync<CityCapturedPacket>(p => p.GameId == gameId && p.Position == pos);
+  }
+
+  private static async Task<CityRewardChosenPacket> ChooseRewardAndExpectAsync(TestClient p1, TestClient p2, ulong gameId,
+    uint turn, Vector2I pos, uint choice, uint expectedLevel) {
+    _ = p2;
+    (await p1.RequestAsync<ChooseCityRewardResponsePacket>(new ChooseCityRewardPacket {
+      GameId = gameId, ExpectedTurn = turn, Position = pos, Choice = choice
+    })).Result.ShouldBe(GameActionResult.Ok);
+    var chosen = await p1.ExpectAsync<CityRewardChosenPacket>(p => p.GameId == gameId && p.Position == pos);
+    (chosen.PlayerId, chosen.Level, chosen.Choice).ShouldBe((1u, expectedLevel, choice));
+    return chosen;
   }
 
   private static void AssertStatesIdentical(GameStatePacket expected, GameStatePacket actual) {
