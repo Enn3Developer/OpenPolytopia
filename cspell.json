@@ -161,6 +161,9 @@
     "elo",
     "timelapse",
     "cooldowns",
-    "backstab"
+    "backstab",
+    "unranked",
+    "nxdomain",
+    "chibi"
   ]
 }
