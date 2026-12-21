@@ -58,7 +58,7 @@ public partial class Game {
         throw new ArgumentException($"tribe {player.Tribe} of player {player.Id} isn't registered", nameof(players));
 
       var state = new PlayerState(player.Id, player.Tribe, tribe.StartingStars,
-        techTreeDefinition.CreateTechTree(tribe));
+        techTreeDefinition.CreateTechTree(tribe), player.TeamId);
       _startingUnitByTribe[player.Tribe] = tribe.StartingUnit;
       playerStates.Add(state);
       playersById.Add(player.Id, state);
@@ -103,6 +103,16 @@ public partial class Game {
       }
     }
 
+    if (!Settings.FogEnabled) {
+      var totalTiles = Grid.Size * Grid.Size;
+      foreach (var player in Players) {
+        for (var index = 0u; index < totalTiles; index++) player.ExploredTiles.Add(index);
+        foreach (var other in Players) {
+          if (other.Id != player.Id && !AreTeammates(player.Id, other.Id)) player.MetPlayers.Add(other.Id);
+        }
+      }
+    }
+
     Turn = 1;
     CurrentPlayer = Players[0].Id;
     BeginTurn(Players[0]);
@@ -133,8 +143,47 @@ public partial class Game {
     return raw == 0 ? null : (TroopType)(raw - 1);
   }
 
-  public int Income(int playerId) => CityIdsOf(playerId).Sum(cityId => Cities[cityId].Stars);
+  public int Income(int playerId) => CityIdsOf(playerId).Sum(cityId => Cities[cityId].Stars) + DiplomacyIncome(playerId);
   public uint OwnedCities(int playerId) => (uint)CityIdsOf(playerId).Count();
+
+  public bool AreTeammates(int a, int b) =>
+    a != b && this[a] is { } pA && this[b] is { } pB && pA.TeamId > 0 && pA.TeamId == pB.TeamId;
+
+  public bool AreAllies(int a, int b) =>
+    AreTeammates(a, b) || GetDiplomacyState(a, b) == DiplomacyState.Peace;
+
+  public HashSet<uint> GetVisibleTiles(int viewerId) {
+    if (this[viewerId] is not { } viewer) return [];
+    if (viewer.TeamId == 0) return viewer.ExploredTiles;
+    var union = new HashSet<uint>();
+    foreach (var player in Players) {
+      if (player.TeamId == viewer.TeamId) union.UnionWith(player.ExploredTiles);
+    }
+    return union;
+  }
+
+  public bool IsTroopHiddenFrom(int viewerId, Vector2I position) {
+    if (!IsInside(position)) return false;
+    var troop = Troops[position];
+    if (!troop.IsValid()) return false;
+    if (!Troops[troop.Type].Skills.HasSkill(Skill.Hide)) return false;
+    if (viewerId == (int)troop.Player || AreTeammates(viewerId, (int)troop.Player)) return false;
+
+    for (var dy = -2; dy <= 2; dy++) {
+      for (var dx = -2; dx <= 2; dx++) {
+        if (dx == 0 && dy == 0) continue;
+        var scanPos = position + new Vector2I(dx, dy);
+        if (!IsInside(scanPos)) continue;
+        var other = Troops[scanPos];
+        if (!other.IsValid()) continue;
+        if ((int)other.Player != viewerId && !AreTeammates(viewerId, (int)other.Player)) continue;
+        var dist = Math.Max(Math.Abs(dx), Math.Abs(dy));
+        if (dist <= 1) return false;
+        if (Troops[other.Type].Skills.HasSkill(Skill.Detect)) return false;
+      }
+    }
+    return true;
+  }
 
   public IEnumerable<uint> CityIdsOf(int playerId) {
     for (var index = 0; index < Cities.Cities.Count; index++) {
@@ -189,7 +238,9 @@ public partial class Game {
   }
 
   private void TryMeetPlayer(PlayerState discoverer, int otherPlayerId) {
-    if (otherPlayerId == discoverer.Id || discoverer.MetPlayers.Contains(otherPlayerId)) return;
+    if (otherPlayerId == discoverer.Id || AreTeammates(discoverer.Id, otherPlayerId) ||
+        discoverer.MetPlayers.Contains(otherPlayerId))
+      return;
     if (this[otherPlayerId] is not { } other) return;
     discoverer.MetPlayers.Add(otherPlayerId);
     other.MetPlayers.Add(discoverer.Id);
@@ -213,10 +264,12 @@ public partial class Game {
     player.Alive = false;
     var troopIndexes = Troops.Troops().Where(e => e.Troop.Player == (uint)player.Id).Select(e => e.Index).ToList();
     foreach (var index in troopIndexes) KillTroop(index);
+    CleanupDiplomacyForEliminated(player.Id);
     CheckGameOver();
   }
 
   private void BeginTurn(PlayerState player) {
+    OnBeginTurnDiplomacy(player);
     player.Stars += Income(player.Id);
     var ownTroops = Troops.Troops().Where(e => e.Troop.Player == (uint)player.Id).ToList();
     foreach (var (index, troop) in ownTroops) {
@@ -234,7 +287,7 @@ public partial class Game {
       var healerPosition = Grid.IndexToGridPosition(index);
       foreach (var neighbor in Neighbors(healerPosition)) {
         var ally = Troops[neighbor];
-        if (!ally.IsValid() || ally.Player != (uint)player.Id) continue;
+        if (!ally.IsValid() || (ally.Player != (uint)player.Id && !AreTeammates(player.Id, (int)ally.Player))) continue;
         var maxHp = MaxHpOf(ally);
         if (ally.Hp < maxHp)
           Troops.ModifyTroop(neighbor, (ref TroopData data) => data.Hp = Math.Min(data.Hp + 4u, maxHp));
@@ -244,14 +297,34 @@ public partial class Game {
 
   internal void CheckGameOver() {
     if (Over) return;
-    var aliveCount = Players.Count(p => p.Alive);
+    var alivePlayers = Players.Where(p => p.Alive).ToList();
+    var mightOver = alivePlayers.Count <= 1 ||
+                    (alivePlayers[0].TeamId > 0 && alivePlayers.All(p => p.TeamId == alivePlayers[0].TeamId));
     var gloryReached = Settings.Mode == GameMode.Glory &&
                        Settings.GloryScoreTarget > 0 &&
-                       Players.Any(p => p.Alive && p.Score.ScoreValue >= Settings.GloryScoreTarget);
-    if (aliveCount > 1 && !gloryReached) return;
+                       IsGloryReached();
+    if (!mightOver && !gloryReached) return;
     Over = true;
     Winner = WinnerByScore();
   }
+
+  private bool IsGloryReached() {
+    foreach (var player in Players) {
+      if (!player.Alive) continue;
+      if (player.TeamId == 0) {
+        if (player.Score.ScoreValue >= Settings.GloryScoreTarget) return true;
+      }
+      else {
+        var teamSize = Players.Count(p => p.TeamId == player.TeamId);
+        if (EffectiveScore(player) >= Settings.GloryScoreTarget * teamSize) return true;
+      }
+    }
+    return false;
+  }
+
+  private int EffectiveScore(PlayerState player) => player.TeamId > 0
+    ? Players.Where(p => p.Alive && p.TeamId == player.TeamId).Sum(p => p.Score.ScoreValue)
+    : player.Score.ScoreValue;
 
   private EndTurnResult AdvanceTurn() {
     var nextIndex = _turnIndexById[CurrentPlayer];
@@ -279,8 +352,16 @@ public partial class Game {
 
   private int WinnerByScore() {
     PlayerState? best = null;
+    var bestEffective = int.MinValue;
     foreach (var player in Players) {
-      if (player.Alive && (best == null || player.Score.ScoreValue > best.Score.ScoreValue)) best = player;
+      if (!player.Alive) continue;
+      var effective = EffectiveScore(player);
+      if (best == null ||
+          effective > bestEffective ||
+          (effective == bestEffective && player.Score.ScoreValue > best.Score.ScoreValue)) {
+        best = player;
+        bestEffective = effective;
+      }
     }
     return best?.Id ?? 0;
   }

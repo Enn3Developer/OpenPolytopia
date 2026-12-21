@@ -1130,6 +1130,85 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
 
       await WaitFramesAsync(3);
       SaveViewportScreenshot(System.IO.Path.Combine(outputDir, "wave25_ping_chat.png"));
+
+      // Shot 7: Wave 3 Diplomacy & Teams drawer + Embassy pennant house + team rings/badges
+      chatToggleButton.ButtonPressed = false;
+      var w3Grid = new Grid(worldSize);
+      var w3Troops = CreateInitializedTroopManager(worldSize);
+      for (var y = 0; y < worldSize; y++) {
+        for (var x = 0; x < worldSize; x++) {
+          SetTile(w3Grid, x, y, TileKind.Field, owner: 0, biome: x < 5 ? TribeType.Elyrion : TribeType.Imperius);
+        }
+      }
+      SetCity(w3Grid, 2, 2, cityId: 1, owner: 1, level: 3, population: 1, wall: true, capital: true, troops: 2);
+      SetCity(w3Grid, 2, 5, cityId: 2, owner: 2, level: 2, population: 1, capital: true, troops: 1);
+      SetCity(w3Grid, 5, 2, cityId: 3, owner: 3, level: 3, population: 1, wall: true, capital: true, troops: 1);
+      SetCity(w3Grid, 6, 4, cityId: 4, owner: 4, level: 3, population: 2, wall: true, capital: true, troops: 1);
+      SetTile(w3Grid, 3, 2, TileKind.Forest, owner: 1, building: (int)ForestTileBuilding.Sanctuary, city: 1);
+      SetTile(w3Grid, 4, 2, TileKind.Field, owner: 1, city: 1, roads: true);
+      SetTile(w3Grid, 5, 4, TileKind.Forest, owner: 0, biome: TribeType.Imperius);
+
+      SetTroop(w3Troops, 2, 2, player: 1, city: 1, TroopType.Warrior, veteran: true);
+      SetTroop(w3Troops, 5, 4, player: 1, city: 1, TroopType.Cloak);
+      SetTroop(w3Troops, 2, 5, player: 2, city: 2, TroopType.Rider);
+      SetTroop(w3Troops, 5, 2, player: 3, city: 3, TroopType.Defender);
+      SetTroop(w3Troops, 6, 4, player: 4, city: 4, TroopType.Swordsman);
+
+      var w3Players = new List<GamePlayerData> {
+        new() {
+          PlayerId = 1, AccountId = 101, Name = "Alice", Tribe = (uint)TribeType.Elyrion,
+          Stars = 30, Score = 1420, Alive = true, TeamId = 1,
+          ResearchedTechs = ["forest_magic", "organization", "strategy", "diplomacy"],
+          Embassies = [3], PeaceAllies = [3],
+        },
+        new() {
+          PlayerId = 2, AccountId = 102, Name = "Clara", Tribe = (uint)TribeType.Oumaji,
+          Stars = 18, Score = 980, Alive = true, TeamId = 1,
+          ResearchedTechs = ["riding"],
+        },
+        new() {
+          PlayerId = 3, AccountId = 103, Name = "Bob", Tribe = (uint)TribeType.Quetzali,
+          Stars = 22, Score = 1150, Alive = true, TeamId = 2,
+          ResearchedTechs = ["organization", "strategy", "diplomacy"],
+          Embassies = [1], PeaceAllies = [1],
+        },
+        new() {
+          PlayerId = 4, AccountId = 104, Name = "Dave", Tribe = (uint)TribeType.Vengir,
+          Stars = 15, Score = 890, Alive = true, TeamId = 2,
+          ResearchedTechs = ["climbing", "mining", "smithery"],
+        },
+      };
+
+      var w3State = new ClientGameState();
+      w3State.LoadState(PackState(gameId: 404, w3Grid, w3Troops, w3Players, currentPlayer: 1), myAccountId: 101);
+      board.RenderFull(w3State);
+      camera.FocusOnTile(new Vector2I(4, 3), instant: true);
+      camera.Camera.Size = 7.4f;
+      hud.RefreshState(w3State, new Vector2I(2, 2), new Vector2I(5, 2), null);
+
+      visualButtons.Clear();
+      CollectNodes(hud, visualButtons);
+      var playersToggleButton = visualButtons.Single(b => b.Text == "Players");
+      playersToggleButton.ButtonPressed = true;
+
+      await WaitFramesAsync(3);
+      SaveViewportScreenshot(System.IO.Path.Combine(outputDir, "wave3_diplomacy_teams.png"));
+
+      // Shot 8: Wave 3 Cloak stealth translucency + purple dagger Infiltrate reticle + violet banner
+      playersToggleButton.ButtonPressed = false;
+      var cloakPos = new Vector2I(5, 4);
+      var enemyCityPos = new Vector2I(6, 4);
+      var cloakReachable = w3State.GetReachableTiles(cloakPos);
+      var cloakTargets = w3State.GetAttackableTargets(cloakPos);
+      var infiltrateTarget = cloakTargets.Single(t => t.Position == enemyCityPos);
+      board.UpdateHighlights(w3State, cloakPos, cloakReachable, cloakTargets);
+      board.SetAttackPreview(w3State, infiltrateTarget);
+      hud.RefreshState(w3State, cloakPos, enemyCityPos, infiltrateTarget, cloakReachable);
+      camera.FocusOnTile(new Vector2I(5, 4), instant: true);
+      camera.Camera.Size = 5.0f;
+
+      await WaitFramesAsync(3);
+      SaveViewportScreenshot(System.IO.Path.Combine(outputDir, "wave3_cloak_infiltrate.png"));
     }
     finally {
       host.QueueFree();
@@ -1741,6 +1820,172 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       var lobbyEdits = new List<LineEdit>();
       CollectNodes(lobby, lobbyEdits);
       lobbyEdits.ShouldNotBeEmpty();
+    }
+    finally {
+      host.QueueFree();
+    }
+  }
+
+  [Test]
+  public void TestWaveThreeDiplomacyTeamsCloakSpectatorAndCustomLobby() {
+    const uint worldSize = 11;
+    var grid = new Grid(worldSize);
+    var troops = CreateInitializedTroopManager(worldSize);
+    for (var y = 0; y < worldSize; y++) {
+      for (var x = 0; x < worldSize; x++) {
+        SetTile(grid, x, y, TileKind.Field, owner: 0, biome: TribeType.Imperius);
+      }
+    }
+
+    var cap1 = new Vector2I(2, 2);
+    var cap2 = new Vector2I(2, 5);
+    var cap3 = new Vector2I(5, 2);
+    var cap4 = new Vector2I(6, 4);
+    var cloakPos = new Vector2I(5, 4);
+    SetCity(grid, cap1.X, cap1.Y, cityId: 1, owner: 1, level: 3, population: 1, capital: true, troops: 2);
+    SetCity(grid, cap2.X, cap2.Y, cityId: 2, owner: 2, level: 2, population: 0, capital: true, troops: 1);
+    SetCity(grid, cap3.X, cap3.Y, cityId: 3, owner: 3, level: 3, population: 1, capital: true, troops: 1);
+    SetCity(grid, cap4.X, cap4.Y, cityId: 4, owner: 4, level: 3, population: 2, capital: true, troops: 1);
+
+    SetTroop(troops, cap1.X, cap1.Y, player: 1, city: 1, TroopType.Warrior);
+    SetTroop(troops, cloakPos.X, cloakPos.Y, player: 1, city: 1, TroopType.Cloak);
+    SetTroop(troops, cap2.X, cap2.Y, player: 2, city: 2, TroopType.Rider);
+    SetTroop(troops, cap3.X, cap3.Y, player: 3, city: 3, TroopType.Defender);
+    SetTroop(troops, cap4.X, cap4.Y, player: 4, city: 4, TroopType.Swordsman);
+
+    var players = new List<GamePlayerData> {
+      new() {
+        PlayerId = 1, AccountId = 101, Name = "Alice", Tribe = (uint)TribeType.Elyrion,
+        Stars = 30, Score = 1400, Alive = true, TeamId = 1,
+        ResearchedTechs = ["forest_magic", "organization", "strategy", "diplomacy"],
+        Embassies = [3], PeaceAllies = [3],
+      },
+      new() {
+        PlayerId = 2, AccountId = 102, Name = "Clara", Tribe = (uint)TribeType.Oumaji,
+        Stars = 15, Score = 900, Alive = true, TeamId = 1,
+        ResearchedTechs = ["riding"],
+      },
+      new() {
+        PlayerId = 3, AccountId = 103, Name = "Bob", Tribe = (uint)TribeType.Quetzali,
+        Stars = 20, Score = 1100, Alive = true, TeamId = 2,
+        ResearchedTechs = ["organization", "strategy", "diplomacy"],
+        Embassies = [1], PeaceAllies = [1],
+      },
+      new() {
+        PlayerId = 4, AccountId = 104, Name = "Dave", Tribe = (uint)TribeType.Vengir,
+        Stars = 12, Score = 800, Alive = true, TeamId = 2,
+        ResearchedTechs = ["climbing", "mining", "smithery"],
+      },
+    };
+
+    // 1. ClientGameState Teams, Diplomacy, Income, and Cloak Infiltrate queries.
+    var state = new ClientGameState();
+    state.LoadState(PackState(gameId: 801, grid, troops, players, currentPlayer: 1), myAccountId: 101);
+
+    state.AreTeammates(1, 2).ShouldBeTrue();
+    state.AreTeammates(1, 3).ShouldBeFalse();
+    state.AreAllies(1, 2).ShouldBeTrue();
+    state.AreAllies(1, 3).ShouldBeTrue();
+    state.AreAllies(1, 4).ShouldBeFalse();
+    state.HasEmbassy(1, 3).ShouldBeTrue();
+    state.DiplomacyIncome(1).ShouldBeGreaterThan(0);
+
+    state.CanEstablishEmbassy(4).ShouldBeTrue();
+    state.CanEstablishEmbassy(2).ShouldBeFalse();
+    state.CanEstablishEmbassy(3).ShouldBeFalse();
+    state.CanOfferPeace(4).ShouldBeTrue();
+    state.CanOfferPeace(3).ShouldBeFalse();
+    state.CanBreakPeace(3).ShouldBeTrue();
+    state.CanBreakPeace(2).ShouldBeFalse();
+
+    var infiltratePreview = state.GetInfiltratePreview(cloakPos, cap4);
+    infiltratePreview.ShouldNotBeNull();
+    infiltratePreview!.Value.StealStars.ShouldBeGreaterThan(0);
+    infiltratePreview!.Value.RebelCount.ShouldBeGreaterThan(0);
+    state.GetInfiltratePreview(cloakPos, cap3).ShouldBeNull("Cannot infiltrate peace ally city");
+
+    // 2. Spectator mode blocks all actions.
+    var spectatorPacket = PackState(gameId: 801, grid, troops, players, currentPlayer: 1);
+    spectatorPacket.IsSpectator = true;
+    var spectatorState = new ClientGameState();
+    spectatorState.LoadState(spectatorPacket, myAccountId: 999);
+    spectatorState.IsSpectator.ShouldBeTrue();
+    spectatorState.IsMyTurn.ShouldBeFalse();
+    spectatorState.GetReachableTiles(cloakPos).ShouldBeEmpty();
+    spectatorState.GetAttackableTargets(cloakPos).ShouldBeEmpty();
+    spectatorState.GetBuildOptions(cap1).ShouldBeEmpty();
+    spectatorState.GetTileActionOptions(cap1).ShouldBeEmpty();
+    spectatorState.CanEstablishEmbassy(4).ShouldBeFalse();
+
+    var host = new Node3D();
+    TestScene.AddChild(host);
+    try {
+      var board = new BoardRenderer();
+      var hud = new GameHud();
+      host.AddChild(board);
+      host.AddChild(hud);
+
+      board.RenderFull(state);
+      var targets = state.GetAttackableTargets(cloakPos);
+      var target = targets.Single(t => t.Position == cap4);
+      board.UpdateHighlights(state, cloakPos, state.GetReachableTiles(cloakPos), targets);
+      board.SetAttackPreview(state, target);
+
+      // 3. GameHud Diplomacy drawer, [T1]/[T2] pills, Diplomacy buttons, and Infiltrate banner.
+      hud.RefreshState(state, cloakPos, cap4, target, state.GetReachableTiles(cloakPos));
+      var labels = new List<Label>();
+      CollectNodes(hud, labels);
+      labels.Any(l => l.Text.Contains("Infiltrate — steal", StringComparison.Ordinal)).ShouldBeTrue();
+
+      var buttons = new List<Button>();
+      CollectNodes(hud, buttons);
+      var playersToggle = buttons.Single(b => b.Text == "Players");
+      playersToggle.ButtonPressed = true;
+
+      labels.Clear();
+      CollectNodes(hud, labels);
+      labels.Any(l => l.Text.Contains("[T1]", StringComparison.Ordinal)).ShouldBeTrue();
+      labels.Any(l => l.Text.Contains("[T2]", StringComparison.Ordinal)).ShouldBeTrue();
+
+      buttons.Clear();
+      CollectNodes(hud, buttons);
+      var embassyBtn = buttons.Single(b => b.Text == "Embassy (5★)");
+      buttons.Any(b => b.Text == "Offer Peace").ShouldBeTrue();
+      buttons.Any(b => b.Text == "Break Peace").ShouldBeTrue();
+
+      (uint TargetId, DiplomacyAction Action)? sentDiplomacy = null;
+      hud.OnDiplomacyActionPressed += (targetId, action) => sentDiplomacy = (targetId, action);
+      embassyBtn.EmitSignal(BaseButton.SignalName.Pressed);
+      sentDiplomacy.ShouldBe((4u, DiplomacyAction.EstablishEmbassy));
+
+      // 4. GameHud Spectator Mode badge & hidden End Turn button.
+      hud.RefreshState(spectatorState, null, null, null);
+      labels.Clear();
+      CollectNodes(hud, labels);
+      labels.Any(l => l.Text.Contains("SPECTATING", StringComparison.Ordinal)).ShouldBeTrue();
+      buttons.Clear();
+      CollectNodes(hud, buttons);
+      var endTurnBtn = buttons.Single(b => b.Text == "End Turn");
+      endTurnBtn.Visible.ShouldBeFalse();
+
+      // 5. Lobby Custom Lobby controls (Draft, Team, Fog, Spec, Seed) & Active Games (Spectate).
+      var network = new NetworkNode();
+      host.AddChild(network);
+      var lobby = new Lobby();
+      host.AddChild(lobby);
+
+      var lobbyLabels = new List<Label>();
+      CollectNodes(lobby, lobbyLabels);
+      lobbyLabels.Any(l => l.Text == "Draft:").ShouldBeTrue();
+      lobbyLabels.Any(l => l.Text == "Team:").ShouldBeTrue();
+      lobbyLabels.Any(l => l.Text == "Seed:").ShouldBeTrue();
+      lobbyLabels.Any(l => l.Text == "Active Games (Spectate)").ShouldBeTrue();
+
+      var lobbyButtons = new List<Button>();
+      CollectNodes(lobby, lobbyButtons);
+      lobbyButtons.Any(b => b.Text == "Fog").ShouldBeTrue();
+      lobbyButtons.Any(b => b.Text == "Spec").ShouldBeTrue();
+      lobbyButtons.Any(b => b.Text == "Spectate").ShouldBeTrue();
     }
     finally {
       host.QueueFree();

@@ -36,4 +36,6 @@ public enum GameActionResult : byte {
   InvalidTroopType = 32,
   NotACaptureTarget = 33,
   InvalidParameters = 34,
+  DiplomacyBlocked = 35,
+  SpectatorsNotAllowed = 36,
 }

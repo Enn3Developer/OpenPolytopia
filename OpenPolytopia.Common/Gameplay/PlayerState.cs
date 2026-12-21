@@ -7,6 +7,7 @@ public class PlayerState {
 
   public int Id { get; }
   public TribeType Tribe { get; }
+  public byte TeamId { get; }
   public int Stars { get => _stars; set => _stars = value < 0 ? 0 : value; }
   public TechTree TechTree { get; }
   public Score Score { get; } = new();
@@ -14,9 +15,10 @@ public class PlayerState {
   public HashSet<uint> ExploredTiles { get; } = [];
   public HashSet<int> MetPlayers { get; } = [];
 
-  internal PlayerState(int id, TribeType tribe, int startingStars, TechTree techTree) {
+  internal PlayerState(int id, TribeType tribe, int startingStars, TechTree techTree, byte teamId = 0) {
     Id = id;
     Tribe = tribe;
+    TeamId = teamId;
     Stars = startingStars;
     TechTree = techTree;
   }

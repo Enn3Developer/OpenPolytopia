@@ -223,9 +223,12 @@ public class PacketTest {
 
     List<byte> badFogBytes = [];
     new GameStatePacket { Result = GameActionResult.Ok, GameId = 1, WorldSize = 2 }.Serialize(badFogBytes);
-    // Replace the trailing zero FogMask length (last 4 bytes) with an oversized length.
-    badFogBytes.RemoveRange(badFogBytes.Count - 4, 4);
+    // Replace the zero FogMask length (4 bytes before the 3 trailing booleans) with an oversized length.
+    badFogBytes.RemoveRange(badFogBytes.Count - 7, 7);
     uint.MaxValue.Serialize(badFogBytes);
+    true.Serialize(badFogBytes);
+    false.Serialize(badFogBytes);
+    false.Serialize(badFogBytes);
     var badFogIdx = 0u;
     Should.Throw<ArgumentOutOfRangeException>(() => new GameStatePacket().Deserialize(badFogBytes.ToArray(), ref badFogIdx));
 
@@ -249,6 +252,123 @@ public class PacketTest {
     ];
     for (var i = 0; i < waveTwoFiveExpected.Length; i++) {
       PacketRegistrar.CreatePacket(56u + (uint)i).ShouldBeOfType(waveTwoFiveExpected[i]);
+    }
+  }
+
+  [Fact]
+  public void TestWaveThreePacketsAndExtensions() {
+    var defaultLobby = new LobbyData();
+    (defaultLobby.FogEnabled, defaultLobby.AllowSpectators, defaultLobby.SpectatorDelay).ShouldBe((true, true, false));
+    var defaultCreate = new CreateLobbyPacket();
+    (defaultCreate.FogEnabled, defaultCreate.AllowSpectators, defaultCreate.SpectatorDelay).ShouldBe((true, true, false));
+    var defaultState = new GameStatePacket();
+    (defaultState.FogEnabled, defaultState.IsSpectator, defaultState.SpectatorDelayed).ShouldBe((true, false, false));
+    var defaultInfo = new ActiveGameInfo();
+    (defaultInfo.FogEnabled, defaultInfo.SpectatorDelayed).ShouldBe((true, false));
+
+    var lobby = new LobbyData {
+      Id = 77, MaxPlayers = 4, WorldSize = 14, GameMode = 1, MapType = 3,
+      MapSeed = -4242, TribeDraftMode = 2, FogEnabled = false, AllowSpectators = false, SpectatorDelay = true,
+      Players = [new LobbyPlayerData { PlayerId = 5, Name = "Ally", Tribe = 3, Ready = true, TeamId = 2 }]
+    };
+    Check(new LobbyUpdatedPacket { Lobby = lobby }, p => {
+      var l = p.Lobby;
+      (l.MapSeed, l.TribeDraftMode, l.FogEnabled, l.AllowSpectators, l.SpectatorDelay)
+        .ShouldBe((-4242, (byte)2, false, false, true));
+      l.Players.ShouldHaveSingleItem().TeamId.ShouldBe((byte)2);
+    });
+
+    Check(new CreateLobbyPacket {
+      TimerMode = 0, MaxPlayers = 6, WorldSize = 16, Tribe = 4, GameMode = 2, MapType = 1,
+      MapSeed = 123456, TribeDraftMode = 1, FogEnabled = false, AllowSpectators = false, SpectatorDelay = true, TeamId = 3
+    }, p => {
+      (p.MapSeed, p.TribeDraftMode, p.FogEnabled, p.AllowSpectators, p.SpectatorDelay, p.TeamId)
+        .ShouldBe((123456, (byte)1, false, false, true, (byte)3));
+    });
+
+    Check(new JoinLobbyPacket { LobbyId = 19, Tribe = 2, TeamId = 4 }, p =>
+      (p.LobbyId, p.Tribe, p.TeamId).ShouldBe((19ul, 2u, (byte)4)));
+
+    var diplomaticPlayer = new GamePlayerData {
+      PlayerId = 2, AccountId = 99, Name = "Envoy", Tribe = 5, Stars = 12, Score = 250, Alive = true,
+      ResearchedTechs = ["strategy"],
+      TeamId = 1, Embassies = [3u, 4u], PeaceAllies = [3u], PendingPeaceFrom = [5u], AttackLockedTargets = [3u, 6u]
+    };
+    List<byte> playerBytes = [];
+    diplomaticPlayer.Serialize(playerBytes);
+    var reusedPlayer = new GamePlayerData {
+      Embassies = [99u], PeaceAllies = [98u], PendingPeaceFrom = [97u], AttackLockedTargets = [96u]
+    };
+    var playerIdx = 0u;
+    reusedPlayer.Deserialize(playerBytes.ToArray(), ref playerIdx);
+    playerIdx.ShouldBe((uint)playerBytes.Count);
+    reusedPlayer.TeamId.ShouldBe((byte)1);
+    reusedPlayer.Embassies.ShouldBe([3u, 4u]);
+    reusedPlayer.PeaceAllies.ShouldBe([3u]);
+    reusedPlayer.PendingPeaceFrom.ShouldBe([5u]);
+    reusedPlayer.AttackLockedTargets.ShouldBe([3u, 6u]);
+
+    List<byte> badListBytes = [];
+    new GamePlayerData { PlayerId = 1 }.Serialize(badListBytes);
+    // Replace trailing 4 empty uint list lengths (16 bytes) with an oversized Embassies length.
+    badListBytes.RemoveRange(badListBytes.Count - 16, 16);
+    uint.MaxValue.Serialize(badListBytes);
+    var badListIdx = 0u;
+    Should.Throw<ArgumentOutOfRangeException>(() => new GamePlayerData().Deserialize(badListBytes.ToArray(), ref badListIdx));
+
+    Check(new GameStatePacket {
+      Result = GameActionResult.Ok, GameId = 8, WorldSize = 2, Turn = 3, CurrentPlayer = 2, MaxTurns = 30,
+      Players = [diplomaticPlayer], Tiles = [1ul], Troops = [2u], FogMask = [0x01],
+      FogEnabled = false, IsSpectator = true, SpectatorDelayed = true
+    }, p => {
+      (p.FogEnabled, p.IsSpectator, p.SpectatorDelayed).ShouldBe((false, true, true));
+      var gp = p.Players.ShouldHaveSingleItem();
+      gp.TeamId.ShouldBe((byte)1);
+      gp.Embassies.ShouldBe([3u, 4u]);
+      gp.PeaceAllies.ShouldBe([3u]);
+      gp.PendingPeaceFrom.ShouldBe([5u]);
+      gp.AttackLockedTargets.ShouldBe([3u, 6u]);
+    });
+
+    Check(new DiplomacyActionPacket { ExpectedTurn = 4, GameId = 15, TargetPlayerId = 3, Action = 2 }, p =>
+      (p.ExpectedTurn, p.GameId, p.TargetPlayerId, p.Action).ShouldBe((4u, 15ul, 3u, (byte)2)));
+    Check(new DiplomacyActionSuccessPacket {
+      GameId = 15, PlayerId = 2, TargetPlayerId = 3, Action = 2, NewState = 1,
+      Update = new GameUpdate { Players = [diplomaticPlayer] }
+    }, p => {
+      (p.GameId, p.PlayerId, p.TargetPlayerId, p.Action, p.NewState).ShouldBe((15ul, 2u, 3u, (byte)2, (byte)1));
+      p.Update.Players.ShouldHaveSingleItem().PeaceAllies.ShouldBe([3u]);
+    });
+    Check(new DiplomacyActionFailurePacket { GameId = 15, Result = GameActionResult.DiplomacyBlocked }, p =>
+      (p.GameId, p.Result).ShouldBe((15ul, GameActionResult.DiplomacyBlocked)));
+    Check(new DiplomacyActionFailurePacket { GameId = 16, Result = GameActionResult.SpectatorsNotAllowed }, p =>
+      (p.GameId, p.Result).ShouldBe((16ul, GameActionResult.SpectatorsNotAllowed)));
+    Check(new SetTeamPacket { LobbyId = 22, TeamId = 3 }, p =>
+      (p.LobbyId, p.TeamId).ShouldBe((22ul, (byte)3)));
+    Check(new SetTeamResponsePacket { Result = LobbyActionResult.Ok, LobbyId = 22 }, p =>
+      (p.Result, p.LobbyId).ShouldBe((LobbyActionResult.Ok, 22ul)));
+    Check(new SpectateGamePacket { GameId = 33 }, p => p.GameId.ShouldBe(33ul));
+    Check(new StopSpectatePacket { GameId = 33 }, p => p.GameId.ShouldBe(33ul));
+    Check(new GetActiveGamesPacket(), p => p.ShouldNotBeNull());
+    Check(new ActiveGamesPacket {
+      Games = [new ActiveGameInfo {
+        GameId = 44, Turn = 9, WorldSize = 18, GameMode = 2, MapType = 1,
+        PlayerCount = 4, AliveCount = 3, FogEnabled = false, SpectatorDelayed = true
+      }]
+    }, p => {
+      var info = p.Games.ShouldHaveSingleItem();
+      (info.GameId, info.Turn, info.WorldSize, info.GameMode, info.MapType, info.PlayerCount, info.AliveCount, info.FogEnabled, info.SpectatorDelayed)
+        .ShouldBe((44ul, 9u, 18u, 2u, 1u, 4u, 3u, false, true));
+    });
+
+    PacketRegistrar.RegisterAllPackets();
+    Type[] waveThreeExpected = [
+      typeof(DiplomacyActionPacket), typeof(DiplomacyActionSuccessPacket), typeof(DiplomacyActionFailurePacket),
+      typeof(SetTeamPacket), typeof(SetTeamResponsePacket), typeof(SpectateGamePacket),
+      typeof(StopSpectatePacket), typeof(GetActiveGamesPacket), typeof(ActiveGamesPacket)
+    ];
+    for (var i = 0; i < waveThreeExpected.Length; i++) {
+      PacketRegistrar.CreatePacket(64u + (uint)i).ShouldBeOfType(waveThreeExpected[i]);
     }
   }
 }

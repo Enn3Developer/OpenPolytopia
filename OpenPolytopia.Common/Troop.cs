@@ -218,6 +218,7 @@ public enum Skill {
   [EnumMember(Value = "surprise")] Surprise,
   [EnumMember(Value = "water")] Water,
   [EnumMember(Value = "detect")] Detect,
+  [EnumMember(Value = "creep")] Creep,
 }
 
 [JsonConverter(typeof(CamelCaseEnumConverter<TroopType>))]

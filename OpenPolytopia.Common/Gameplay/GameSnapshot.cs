@@ -20,11 +20,28 @@ public sealed class GameSnapshot {
   public required int Winner { get; init; }
   public byte[]? CarriedTypes { get; init; }
   public Dictionary<uint, int[]>? PendingRewards { get; init; }
+  public GameMode Mode { get; init; }
+  public MapType MapType { get; init; }
+  public int GloryScoreTarget { get; init; }
+  public int MapSeed { get; init; }
+  public byte TribeDraftMode { get; init; }
+  public bool? FogEnabled { get; init; }
+  public bool? AllowSpectators { get; init; }
+  public bool SpectatorDelay { get; init; }
+  public IReadOnlyList<DiplomacyPairSnapshot>? DiplomacyPairs { get; init; }
+  public IReadOnlyList<EmbassySnapshot>? Embassies { get; init; }
+  public Dictionary<int, int[]>? AttackLocks { get; init; }
 }
+
+public sealed record DiplomacyPairSnapshot(int PlayerA, int PlayerB, DiplomacyState State, int PeaceOffererId,
+  uint PeaceOfferedTurn, uint WarBrokenTurn);
+
+public sealed record EmbassySnapshot(int FromPlayerId, int ToPlayerId);
 
 public sealed class PlayerSnapshot {
   public required int Id { get; init; }
   public required TribeType Tribe { get; init; }
+  public byte TeamId { get; init; }
   public required int Stars { get; init; }
   public required int Score { get; init; }
   public required bool Alive { get; init; }

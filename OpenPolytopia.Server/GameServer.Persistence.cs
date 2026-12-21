@@ -71,6 +71,8 @@ public partial class GameServer {
     var unauthenticated = new Dictionary<uint, DateTimeOffset>(_unauthenticatedSince);
     var attachments = _gameManager.Sessions.Where(s => s.Connections.Count != 0)
       .ToDictionary(s => s.Id, s => s.Connections.ToArray());
+    var spectators = _gameManager.Sessions.Where(s => s.SpectatorConnections.Count != 0)
+      .ToDictionary(s => s.Id, s => s.SpectatorConnections.ToArray());
     try {
       before = _savedState ??= CaptureState();
       var now = _timeProvider.GetUtcNow();
@@ -101,6 +103,9 @@ public partial class GameServer {
       foreach (var (id, connections) in attachments)
         foreach (var (playerId, connectionId) in connections)
           _gameManager[id]!.Join(_gameManager[id]!.Accounts[playerId], connectionId);
+      foreach (var (id, connIds) in spectators)
+        if (_gameManager[id] is { } restored)
+          foreach (var connId in connIds) restored.AddSpectator(connId);
       throw;
     }
     finally {

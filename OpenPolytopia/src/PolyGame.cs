@@ -151,6 +151,8 @@ public partial class PolyGame : Node3D {
     Sub(() => _network.OnCityCaptured += OnCityCaptured, () => _network.OnCityCaptured -= OnCityCaptured);
     Sub(() => _network.OnCityRewardChosen += OnCityRewardChosen, () => _network.OnCityRewardChosen -= OnCityRewardChosen);
     Sub(() => _network.OnTileActionApplied += OnTileActionApplied, () => _network.OnTileActionApplied -= OnTileActionApplied);
+    Sub(() => _network.DiplomacyActionSucceeded += OnDiplomacyActionSucceeded, () => _network.DiplomacyActionSucceeded -= OnDiplomacyActionSucceeded);
+    Sub(() => _network.DiplomacyActionFailed += OnDiplomacyActionFailed, () => _network.DiplomacyActionFailed -= OnDiplomacyActionFailed);
     Sub(() => _network.OnChatMessage += OnChatMessage, () => _network.OnChatMessage -= OnChatMessage);
     Sub(() => _network.OnMapPing += OnMapPing, () => _network.OnMapPing -= OnMapPing);
     Sub(() => _network.OnTurnStarted += OnTurnStarted, () => _network.OnTurnStarted -= OnTurnStarted);
@@ -168,6 +170,7 @@ public partial class PolyGame : Node3D {
       if (_state.IsMyTurn) _network.EndTurn(_state.GameId, _state.Turn);
     };
     _hud.OnBackToLobbyPressed += ReturnToLobby;
+    _hud.OnLeaveSpectatePressed += ReturnToLobby;
     _hud.OnRematchPressed += () => {
       NetworkNode.PendingRematch = true;
       ReturnToLobby();
@@ -202,6 +205,9 @@ public partial class PolyGame : Node3D {
     };
     _hud.OnResearchPressed += techId => {
       if (_state.IsMyTurn) _network.ResearchTech(_state.GameId, _state.Turn, techId);
+    };
+    _hud.OnDiplomacyActionPressed += (targetId, action) => {
+      if (_state.IsMyTurn) _network.SendDiplomacyAction(_state.GameId, _state.Turn, targetId, (byte)action);
     };
     _hud.OnFocusCapitalPressed += FocusCapital;
     _hud.OnNextUnitPressed += FocusNextUnactedUnit;
@@ -285,6 +291,11 @@ public partial class PolyGame : Node3D {
 
   private void HandleTileClicked(Vector2I tile) {
     if (_hud.IsModalOpen || _state.GameId == 0 || !_state.IsInside(tile)) return;
+
+    if (_state.IsSpectator) {
+      SelectTile(_selectedTile == tile ? null : tile);
+      return;
+    }
 
     if (Input.IsKeyPressed(Key.Alt)) {
       if (_state.IsTileExplored(tile))
@@ -408,7 +419,10 @@ public partial class PolyGame : Node3D {
   }
 
   private void ReturnToLobby() {
-    if (_state.GameId != 0) _network.CloseGame(_state.GameId);
+    if (_state.GameId != 0) {
+      if (_state.IsSpectator) _network.StopSpectate(_state.GameId);
+      else _network.CloseGame(_state.GameId);
+    }
     _network.ClearActiveGame();
     GetTree().ChangeSceneToFile("res://src/Lobby.tscn");
   }
@@ -660,6 +674,51 @@ public partial class PolyGame : Node3D {
     MaybeFollowOpponentAction(packet.PlayerId, packet.Position);
     RecomputeSelectionAndRefresh();
     RequestFogSyncIfNeeded(packet.PlayerId, packet.Position);
+  }
+
+  private void OnDiplomacyActionSucceeded(DiplomacyActionSuccessPacket packet) {
+    if (packet.GameId != _state.GameId) return;
+    ApplyIncrementalUpdate(packet.Update);
+
+    var action = (DiplomacyAction)packet.Action;
+    var actor = PlayerName(packet.PlayerId);
+    var target = PlayerName(packet.TargetPlayerId);
+
+    switch (action) {
+      case DiplomacyAction.EstablishEmbassy:
+      case DiplomacyAction.AcceptPeace:
+        SoundManager.Instance?.PlayTech();
+        break;
+      case DiplomacyAction.BreakPeace:
+        SoundManager.Instance?.PlayError();
+        break;
+      default:
+        SoundManager.Instance?.PlayClick();
+        break;
+    }
+
+    var (message, accent) = action switch {
+      DiplomacyAction.EstablishEmbassy => ($"{actor} established an Embassy with {target}", new Color(0.99f, 0.84f, 0.30f)),
+      DiplomacyAction.OfferPeace => ($"{actor} offered Peace to {target}", new Color(0.45f, 0.80f, 0.98f)),
+      DiplomacyAction.AcceptPeace => ($"{actor} and {target} signed a Peace Treaty!", new Color(0.32f, 0.86f, 0.56f)),
+      DiplomacyAction.DeclinePeace => ($"{actor} declined Peace from {target}", new Color(0.96f, 0.68f, 0.32f)),
+      DiplomacyAction.BreakPeace => ($"{actor} broke Peace with {target}!", new Color(0.95f, 0.38f, 0.36f)),
+      _ => ($"{actor} updated diplomacy with {target}", TechCatalog.PlayerColor(packet.PlayerId)),
+    };
+
+    _hud.ShowToast(message, accent);
+    _hud.AddActivity(message, accent);
+
+    if (packet.PlayerId == _state.MyPlayerId && action == DiplomacyAction.EstablishEmbassy && _state.HasFog)
+      _network.RequestGameState(_state.GameId);
+
+    RecomputeSelectionAndRefresh();
+  }
+
+  private void OnDiplomacyActionFailed(DiplomacyActionFailurePacket packet) {
+    if (packet.GameId != _state.GameId) return;
+    SoundManager.Instance?.PlayError();
+    _hud.ShowToast(TechCatalog.ActionResultMessage(packet.Result), new Color(0.95f, 0.35f, 0.35f));
   }
 
   private void OnChatMessage(ChatMessagePacket packet) {

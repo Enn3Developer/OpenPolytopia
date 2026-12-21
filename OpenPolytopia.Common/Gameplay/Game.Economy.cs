@@ -53,6 +53,8 @@ public partial class Game {
     var cityId = (uint)tile.City;
     var cityData = Cities[cityId];
     if (cityData.Owner == playerId) return RejectedCapture(GameActionResult.NotACaptureTarget);
+    if (cityData.Owner != 0 && (AreAllies(playerId, cityData.Owner) || IsAttackLocked(playerId, cityData.Owner)))
+      return RejectedCapture(GameActionResult.DiplomacyBlocked);
 
     return ResolveCapture(player, position, cityId, cityData);
   }
@@ -222,6 +224,8 @@ public partial class Game {
 
     player.Score.AddScore(ScoreType.VillageConquered);
     for (var claimed = 0u; claimed < claimedTiles; claimed++) player.Score.AddScore(ScoreType.ClaimedTile);
+
+    if (previousOwnerId != 0) TriggerHostileWar(player.Id, previousOwnerId);
 
     var eliminatedPlayer = 0;
     if (previousOwnerId != 0 && this[previousOwnerId] is { } previousOwner) {

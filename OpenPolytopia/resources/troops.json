@@ -74,6 +74,7 @@
         "skills": [
           "hide",
           "sneak",
+          "creep",
           "infiltrate",
           "dash",
           "scout"
@@ -273,6 +274,7 @@
           "water",
           "hide",
           "sneak",
+          "creep",
           "infiltrate",
           "scout"
         ],
@@ -285,10 +287,11 @@
         "max_hp": 10,
         "attack": 2,
         "defense": 2,
-        "movement": 1,
+        "movement": 2,
         "range": 1,
         "skills": [
           "water",
+          "floating",
           "surprise",
           "independent",
           "dash"

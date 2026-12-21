@@ -138,6 +138,7 @@
     "desaturate",
     "segs",
     "unproject",
-    "verts"
+    "verts",
+    "bbcode"
   ]
 }

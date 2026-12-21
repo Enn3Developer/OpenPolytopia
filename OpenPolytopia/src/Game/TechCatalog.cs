@@ -43,6 +43,58 @@ public static class TechCatalog {
     ["construction"] = "Destroy buildings",
   };
 
+  private static readonly Dictionary<string, string> _skillDisplayNames = new(StringComparer.OrdinalIgnoreCase) {
+    ["amphibious"] = "Amphibious",
+    ["carry"] = "Carry",
+    ["convert"] = "Convert",
+    ["creep"] = "Creep",
+    ["dash"] = "Dash",
+    ["detect"] = "Detect",
+    ["escape"] = "Escape",
+    ["floating"] = "Floating",
+    ["fly"] = "Fly",
+    ["fortify"] = "Fortify",
+    ["grow"] = "Grow",
+    ["heal"] = "Heal",
+    ["hide"] = "Hide",
+    ["independent"] = "Independent",
+    ["infiltrate"] = "Infiltrate",
+    ["navigate"] = "Navigate",
+    ["persist"] = "Persist",
+    ["scout"] = "Scout",
+    ["sneak"] = "Sneak",
+    ["splash"] = "Splash",
+    ["static"] = "Static",
+    ["stiff"] = "Stiff",
+    ["stomp"] = "Stomp",
+    ["surprise"] = "Surprise",
+    ["water"] = "Water",
+  };
+
+  private static readonly Dictionary<string, string> _skillTooltips = new(StringComparer.OrdinalIgnoreCase) {
+    ["creep"] = "Ignores terrain and enemy zone of control",
+    ["hide"] = "Invisible beyond 1 tile; 0.5x defense",
+    ["infiltrate"] = "Steals stars and spawns rebels in enemy city",
+    ["detect"] = "Reveals hidden Cloaks within 2 tiles",
+    ["sneak"] = "Ignores enemy zone of control when moving",
+    ["dash"] = "Can attack after moving",
+    ["escape"] = "Can move again after attacking",
+    ["fortify"] = "Bonus defense inside friendly cities",
+    ["persist"] = "Attacks again immediately after defeating a target",
+    ["heal"] = "Restores health to adjacent friendly units",
+    ["convert"] = "Converts enemy units instead of dealing damage",
+    ["surprise"] = "Enemies cannot retaliate against this attack",
+    ["splash"] = "Deals damage to enemies adjacent to the target",
+    ["stiff"] = "Cannot retaliate when attacked",
+    ["stomp"] = "Deals damage to adjacent enemies on arrival",
+    ["scout"] = "Increased vision range",
+    ["independent"] = "Does not count toward city unit limit",
+    ["carry"] = "Transports an embarked land unit",
+    ["floating"] = "Cannot be destroyed by water hazards",
+    ["water"] = "Can move on water and ocean tiles",
+    ["fly"] = "Flies over terrain and ignores obstacles",
+  };
+
   public static Color PlayerColor(uint playerId) =>
     playerId < (uint)_playerColors.Length
       ? _playerColors[playerId]
@@ -188,6 +240,39 @@ public static class TechCatalog {
     TroopType.Dinghy => "Dinghy",
     TroopType.Pirate => "Pirate",
     _ => type.ToString(),
+  };
+
+  public static string SkillDisplayName(Skill skill) => SkillDisplayName(skill.ToString());
+
+  public static string SkillDisplayName(string skillName) =>
+    string.IsNullOrWhiteSpace(skillName)
+      ? ""
+      : _skillDisplayNames.TryGetValue(skillName, out var displayName)
+        ? displayName
+        : skillName;
+
+  public static string SkillTooltip(Skill skill) => SkillTooltip(skill.ToString());
+
+  public static string SkillTooltip(string skillName) =>
+    string.IsNullOrWhiteSpace(skillName)
+      ? ""
+      : _skillTooltips.TryGetValue(skillName, out var tooltip)
+        ? tooltip
+        : "";
+
+  public static string TribeDraftModeName(byte mode) => mode switch {
+    0 => "Free Pick",
+    1 => "Unique Tribes",
+    2 => "Mirror Match",
+    _ => "Free Pick",
+  };
+
+  public static string DiplomacyStateName(byte state) => state switch {
+    0 => "Neutral",
+    1 => "Peace Offered",
+    2 => "Peace",
+    3 => "War",
+    _ => "Neutral",
   };
 
   public static string ActionResultMessage(GameActionResult result) => result switch {

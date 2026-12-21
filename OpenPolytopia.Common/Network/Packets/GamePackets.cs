@@ -24,6 +24,9 @@ public partial class GameStatePacket : IPacket {
   public ulong[] Tiles = [];
   public uint[] Troops = [];
   public byte[] FogMask = [];
+  public bool FogEnabled = true;
+  public bool IsSpectator;
+  public bool SpectatorDelayed;
 
   public bool IsTileExplored(uint index) =>
     FogMask.Length == 0 || ((int)(index >> 3) < FogMask.Length && (FogMask[index >> 3] & (1 << (int)(index & 7))) != 0);
@@ -42,6 +45,9 @@ public partial class GameStatePacket : IPacket {
     Troops.Serialize(bytes);
     ((uint)FogMask.Length).Serialize(bytes);
     bytes.AddRange(FogMask);
+    FogEnabled.Serialize(bytes);
+    IsSpectator.Serialize(bytes);
+    SpectatorDelayed.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -62,6 +68,9 @@ public partial class GameStatePacket : IPacket {
       throw new ArgumentOutOfRangeException(nameof(bytes), fogLength, "the array length exceeds the remaining bytes");
     FogMask = fogLength == 0 ? [] : bytes.AsSpan((int)index, (int)fogLength).ToArray();
     index += fogLength;
+    FogEnabled.Deserialize(bytes, ref index);
+    IsSpectator.Deserialize(bytes, ref index);
+    SpectatorDelayed.Deserialize(bytes, ref index);
   }
 }
 

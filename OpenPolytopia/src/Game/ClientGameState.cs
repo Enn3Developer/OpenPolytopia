@@ -74,6 +74,9 @@ public class ClientGameState {
   public uint Winner { get; private set; }
   public uint MyAccountId { get; private set; }
   public uint MyPlayerId { get; private set; }
+  public bool FogEnabled { get; private set; } = true;
+  public bool IsSpectator { get; private set; }
+  public bool SpectatorDelayed { get; private set; }
   public int UnactedUnitCount { get; private set; }
 
   public Grid Grid { get; private set; }
@@ -84,8 +87,9 @@ public class ClientGameState {
   public IReadOnlyList<GamePlayerData> Players => _players;
   public GamePlayerData? MyPlayer => GetPlayer(MyPlayerId);
   public GamePlayerData? CurrentPlayer => GetPlayer(CurrentPlayerId);
-  public bool IsMyTurn => !Over && MyPlayerId != 0 && CurrentPlayerId == MyPlayerId && (MyPlayer?.Alive ?? false);
-  public bool HasFog => _fogMask.Length > 0;
+  public bool IsMyTurn =>
+    !Over && !IsSpectator && MyPlayerId != 0 && CurrentPlayerId == MyPlayerId && (MyPlayer?.Alive ?? false);
+  public bool HasFog => FogEnabled && _fogMask.Length > 0;
 
   public ClientGameState() {
     _troopsData = EmbeddedResources.LoadTroops()
@@ -122,6 +126,9 @@ public class ClientGameState {
     Over = packet.Over;
     Winner = packet.Winner;
     MyAccountId = myAccountId;
+    FogEnabled = packet.FogEnabled;
+    IsSpectator = packet.IsSpectator;
+    SpectatorDelayed = packet.SpectatorDelayed;
 
     Grid = new Grid(WorldSize);
     Troops = CreateTroopManager(WorldSize);
@@ -165,7 +172,7 @@ public class ClientGameState {
       Grid[tileUpdate.Index] = newTile;
       Troops.SetRaw(tileUpdate.Index, tileUpdate.Troop);
 
-      if (_fogMask.Length > 0 && (tileUpdate.Tile != 0 || tileUpdate.Troop != 0)) {
+      if (HasFog && (tileUpdate.Tile != 0 || tileUpdate.Troop != 0)) {
         var byteIndex = (int)(tileUpdate.Index >> 3);
         if (byteIndex < _fogMask.Length)
           _fogMask[byteIndex] |= (byte)(1 << (int)(tileUpdate.Index & 7));
@@ -204,11 +211,74 @@ public class ClientGameState {
     return null;
   }
 
+  public bool AreTeammates(uint a, uint b) =>
+    a != b && GetPlayer(a) is { TeamId: > 0 } playerA && GetPlayer(b) is { } playerB &&
+    playerA.TeamId == playerB.TeamId;
+
+  public bool AreAllies(uint a, uint b) =>
+    a == b || AreTeammates(a, b) || (GetPlayer(a)?.PeaceAllies.Contains(b) ?? false);
+
+  public bool HasEmbassy(uint from, uint to) =>
+    GetPlayer(from)?.Embassies.Contains(to) ?? false;
+
+  public bool HasPendingPeaceFrom(uint viewer, uint offerer) =>
+    GetPlayer(viewer)?.PendingPeaceFrom.Contains(offerer) ?? false;
+
+  public bool IsAttackLocked(uint attacker, uint target) =>
+    GetPlayer(attacker)?.AttackLockedTargets.Contains(target) ?? false;
+
+  public bool CanEstablishEmbassy(uint targetId) =>
+    IsMyTurn && !IsSpectator && MyPlayer is { Alive: true } me && targetId != MyPlayerId &&
+    GetPlayer(targetId) is { Alive: true } && !AreTeammates(MyPlayerId, targetId) &&
+    HasEffectiveTech(MyPlayerId, "diplomacy") && !HasEmbassy(MyPlayerId, targetId) &&
+    !IsAttackLocked(MyPlayerId, targetId) && me.Stars >= 5;
+
+  public bool CanOfferPeace(uint targetId) =>
+    IsMyTurn && !IsSpectator && MyPlayer is { Alive: true } && targetId != MyPlayerId &&
+    GetPlayer(targetId) is { Alive: true } && !AreAllies(MyPlayerId, targetId) &&
+    !HasPendingPeaceFrom(MyPlayerId, targetId) && !HasPendingPeaceFrom(targetId, MyPlayerId) &&
+    HasEffectiveTech(MyPlayerId, "diplomacy");
+
+  public bool CanAcceptPeace(uint targetId) =>
+    IsMyTurn && !IsSpectator && targetId != MyPlayerId &&
+    GetPlayer(targetId) is { Alive: true } && HasPendingPeaceFrom(MyPlayerId, targetId);
+
+  public bool CanBreakPeace(uint targetId) =>
+    IsMyTurn && !IsSpectator && targetId != MyPlayerId && !AreTeammates(MyPlayerId, targetId) &&
+    (MyPlayer?.PeaceAllies.Contains(targetId) ?? false);
+
+  public (int StealStars, int RebelCount, string RebelKind)? GetInfiltratePreview(
+    Vector2I attackerPos,
+    Vector2I targetPos) {
+    if (!IsMyTurn || IsSpectator || !IsInside(attackerPos) || !IsInside(targetPos) || attackerPos == targetPos)
+      return null;
+
+    var attacker = Troops[attackerPos];
+    if (!attacker.IsValid() || attacker.Player != MyPlayerId || attacker.Attacked) return null;
+
+    var attackerDef = Troops[attacker.Type];
+    if (!attackerDef.Skills.HasSkill(Skill.Infiltrate)) return null;
+    if (attacker.Moved && !attackerDef.Skills.HasSkill(Skill.Dash)) return null;
+
+    var distance = Math.Max(Math.Abs(attackerPos.X - targetPos.X), Math.Abs(attackerPos.Y - targetPos.Y));
+    if (distance > (int)attackerDef.Range) return null;
+
+    if (GetCityAt(targetPos) is not { } city || city.Owner <= 0 || city.Owner == (int)MyPlayerId) return null;
+    var ownerId = (uint)city.Owner;
+    if (AreAllies(MyPlayerId, ownerId) || IsAttackLocked(MyPlayerId, ownerId)) return null;
+
+    var victim = GetPlayer(ownerId);
+    var stealStars = victim != null ? Math.Clamp(victim.Stars, 0, city.Level) : city.Level;
+    var rebelCount = Math.Clamp(city.Level, 2, 4);
+    var rebelKind = attackerDef.Skills.HasSkill(Skill.Water) ? "Pirates" : "Daggers";
+    return (stealStars, rebelCount, rebelKind);
+  }
+
   public bool IsInside(Vector2I pos) =>
     pos.X >= 0 && pos.X < (int)WorldSize && pos.Y >= 0 && pos.Y < (int)WorldSize;
 
   public bool IsTileExplored(uint index) {
-    if (_fogMask.Length == 0) return true;
+    if (!HasFog) return true;
     var byteIndex = (int)(index >> 3);
     return byteIndex < _fogMask.Length && (_fogMask[byteIndex] & (1 << (int)(index & 7))) != 0;
   }
@@ -265,7 +335,7 @@ public class ClientGameState {
   }
 
   public Vector2I? FindPendingRewardCity() {
-    if (MyPlayerId == 0) return null;
+    if (IsSpectator || MyPlayerId == 0) return null;
 
     foreach (var pos in _cityPositions.Values) {
       if (GetCityAt(pos) is { } city && city.Owner == (int)MyPlayerId && city.PendingRewardLevel >= 2)
@@ -288,6 +358,27 @@ public class ClientGameState {
     foreach (var pos in _cityPositions.Values) {
       if (GetCityAt(pos) is { } city && city.Owner == (int)playerId) income += city.Stars;
     }
+    return income + DiplomacyIncome(playerId);
+  }
+
+  public int DiplomacyIncome(uint playerId) {
+    if (GetPlayer(playerId) is not { Alive: true } player) return 0;
+    var income = 0;
+
+    foreach (var p in _players) {
+      if (!p.Alive) continue;
+      foreach (var targetId in p.Embassies) {
+        if (p.PlayerId != playerId && targetId != playerId) continue;
+        if (GetPlayer(targetId)?.Alive != true) continue;
+        income += p.PeaceAllies.Contains(targetId) ? 4 : 2;
+      }
+    }
+
+    foreach (var allyId in player.PeaceAllies) {
+      if (allyId != playerId && GetPlayer(allyId)?.Alive == true)
+        income += 2;
+    }
+
     return income;
   }
 
@@ -333,26 +424,29 @@ public class ClientGameState {
   }
 
   public HashSet<Vector2I> GetReachableTiles(Vector2I from) {
-    if (!IsMyTurn || !IsInside(from)) return [];
+    if (!IsMyTurn || IsSpectator || !IsInside(from)) return [];
     var troop = Troops[from];
     if (!troop.IsValid() || troop.Player != MyPlayerId || troop.Moved) return [];
     if (troop.Attacked && !Troops[troop.Type].Skills.HasSkill(Skill.Escape)) return [];
 
     var canClimb = HasEffectiveTech(MyPlayerId, TechIds.CLIMBING);
     var canNavigate = HasEffectiveTech(MyPlayerId, TroopMovement.NAVIGATION);
-    return new TroopMovement(Troops, Grid).ReachableTiles(from, canClimb, canNavigate, canEmbark: true, canDisembark: true);
+    return new TroopMovement(Troops, Grid).ReachableTiles(
+      from, canClimb, canNavigate, canEmbark: true, canDisembark: true, areAllies: AreAllies);
   }
 
   public List<AttackTargetInfo> GetAttackableTargets(Vector2I from) {
     var targets = new List<AttackTargetInfo>();
-    if (!IsMyTurn || !IsInside(from)) return targets;
+    if (!IsMyTurn || IsSpectator || !IsInside(from)) return targets;
 
     var attacker = Troops[from];
     if (!attacker.IsValid() || attacker.Player != MyPlayerId || attacker.Attacked) return targets;
 
     var attackerDef = Troops[attacker.Type];
     var canConvert = attackerDef.Skills.HasSkill(Skill.Convert);
-    if ((attacker.Moved && !attackerDef.Skills.HasSkill(Skill.Dash)) || (attackerDef.Attack == 0 && !canConvert))
+    var canInfiltrate = attackerDef.Skills.HasSkill(Skill.Infiltrate);
+    if ((attacker.Moved && !attackerDef.Skills.HasSkill(Skill.Dash)) ||
+        (attackerDef.Attack == 0 && !canConvert && !canInfiltrate))
       return targets;
 
     var attackerMaxHp = MaxHpOf(attacker);
@@ -367,8 +461,16 @@ public class ClientGameState {
         var pos = new Vector2I(x, y);
         if (pos == from) continue;
 
+        if (canInfiltrate) {
+          if (GetInfiltratePreview(from, pos) != null)
+            targets.Add(new AttackTargetInfo(pos, 0u, 0u, false, true));
+          continue;
+        }
+
         var defender = Troops[pos];
-        if (!defender.IsValid() || defender.Player == attacker.Player) continue;
+        if (!defender.IsValid() || defender.Player == attacker.Player ||
+            AreAllies(attacker.Player, defender.Player) || IsAttackLocked(attacker.Player, defender.Player))
+          continue;
 
         if (canConvert) {
           targets.Add(new AttackTargetInfo(pos, 0u, 0u, false, false));
@@ -399,18 +501,18 @@ public class ClientGameState {
   }
 
   public bool CanCaptureAt(Vector2I pos) {
-    if (!IsMyTurn || !IsInside(pos)) return false;
+    if (!IsMyTurn || IsSpectator || !IsInside(pos)) return false;
 
     var troop = Troops[pos];
     if (!troop.IsValid() || troop.Player != MyPlayerId || troop.Moved || troop.Attacked) return false;
 
-    var city = GetCityAt(pos);
-    return city is { } c && c.Owner != (int)MyPlayerId;
+    if (GetCityAt(pos) is not { } city || city.Owner == (int)MyPlayerId) return false;
+    return city.Owner <= 0 || !AreAllies(MyPlayerId, (uint)city.Owner);
   }
 
   public List<BuildOption> GetBuildOptions(Vector2I pos) {
     var options = new List<BuildOption>();
-    if (!IsInside(pos) || !IsTileExplored(pos)) return options;
+    if (IsSpectator || !IsInside(pos) || !IsTileExplored(pos)) return options;
 
     var tile = Grid[pos];
     var myStars = MyPlayer?.Stars ?? 0;
@@ -450,7 +552,8 @@ public class ClientGameState {
 
   public List<TrainOption> GetTrainOptions(Vector2I cityPos) {
     var options = new List<TrainOption>();
-    if (!IsInside(cityPos) || GetCityAt(cityPos) is not { } city || city.Owner != (int)MyPlayerId) return options;
+    if (IsSpectator || !IsInside(cityPos) || GetCityAt(cityPos) is not { } city || city.Owner != (int)MyPlayerId)
+      return options;
 
     var occupied = Troops[cityPos].IsValid();
     var full = city.Troops >= city.Level + 1;
@@ -481,7 +584,7 @@ public class ClientGameState {
 
   public List<TileActionOption> GetTileActionOptions(Vector2I pos) {
     var options = new List<TileActionOption>();
-    if (MyPlayerId == 0 || !IsInside(pos) || !IsTileExplored(pos)) return options;
+    if (IsSpectator || MyPlayerId == 0 || !IsInside(pos) || !IsTileExplored(pos)) return options;
 
     var tile = Grid[pos];
     var myStars = MyPlayer?.Stars ?? 0;
@@ -624,7 +727,7 @@ public class ClientGameState {
       if (!IsInside(next) || Troops[next].IsValid()) continue;
 
       var nextTile = Grid[next];
-      var isEmbarkTile = !isNaval && !isFlying && TroopMovement.IsFriendlyPort(nextTile, troop.Player);
+      var isEmbarkTile = !isNaval && !isFlying && TroopMovement.IsFriendlyPort(nextTile, troop.Player, AreAllies);
       var isDisembarkTile = canCarry && TroopMovement.IsLandTile(nextTile, canClimb);
       var canStep = isEmbarkTile || isDisembarkTile ||
         (troopDef.Skills.CanEnter(nextTile, canClimb, canNavigate) && CanCrossBridgeInto(nextTile, direction));
@@ -639,7 +742,9 @@ public class ClientGameState {
 
     var troopDef = Troops[troop.Type];
     var canConvert = troopDef.Skills.HasSkill(Skill.Convert);
-    if ((troop.Moved && !troopDef.Skills.HasSkill(Skill.Dash)) || (troopDef.Attack == 0 && !canConvert))
+    var canInfiltrate = troopDef.Skills.HasSkill(Skill.Infiltrate);
+    if ((troop.Moved && !troopDef.Skills.HasSkill(Skill.Dash)) ||
+        (troopDef.Attack == 0 && !canConvert && !canInfiltrate))
       return false;
 
     var range = (int)troopDef.Range;
@@ -653,8 +758,15 @@ public class ClientGameState {
         var target = new Vector2I(x, y);
         if (target == pos) continue;
 
+        if (canInfiltrate) {
+          if (GetInfiltratePreview(pos, target) != null) return true;
+          continue;
+        }
+
         var defender = Troops[target];
-        if (defender.IsValid() && defender.Player != troop.Player) return true;
+        if (defender.IsValid() && defender.Player != troop.Player &&
+            !AreAllies(troop.Player, defender.Player) && !IsAttackLocked(troop.Player, defender.Player))
+          return true;
       }
     }
 

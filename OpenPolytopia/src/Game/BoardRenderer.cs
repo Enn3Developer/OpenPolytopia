@@ -60,6 +60,7 @@ public partial class BoardRenderer : Node3D {
   private readonly record struct TroopVisualKey(
     uint RawTroop,
     TribeType Tribe,
+    byte TeamId,
     bool Exhausted,
     bool ReadyRing,
     Vector3 WorldPos);
@@ -107,6 +108,7 @@ public partial class BoardRenderer : Node3D {
   private DirectionalLight3D? _sunLight;
   private StandardMaterial3D? _propMaterial;
   private StandardMaterial3D? _unitMaterial;
+  private StandardMaterial3D? _stealthUnitMaterial;
   private ShaderMaterial? _cloudShaderMaterial;
   private Shader? _pulsingReticleShader;
   private Node3D? _hoverFrame;
@@ -115,6 +117,7 @@ public partial class BoardRenderer : Node3D {
   private ClientGameState? _lastState;
   private bool[] _lastExplored = [];
   private Vector2I? _hoveredTile;
+  private Vector2I? _selectedTile;
   private bool _initialized;
 
   private static readonly Vector2I[] _cardinalDirs = [
@@ -249,9 +252,11 @@ void fragment() {
     _pulsingReticleShader = null;
     _propMaterial = null;
     _unitMaterial = null;
+    _stealthUnitMaterial = null;
     _sunLight = null;
     _lastState = null;
     _lastExplored = [];
+    _selectedTile = null;
     _hoverFrame = null;
     _initialized = false;
   }
@@ -266,6 +271,7 @@ void fragment() {
     EnsureInitialized();
     _lastState = state;
     _renderedWorldSize = state.WorldSize;
+    _selectedTile = null;
 
     ReleaseAllCityLabels();
     _badgeLayer?.ClearAll();
@@ -310,10 +316,11 @@ void fragment() {
       var pos = state.Grid.IndexToGridPosition(index);
       if (!state.IsTileExplored(pos)) continue;
       var tribe = ResolveTroopTribe(state, troop);
+      var teamId = state.GetPlayer(troop.Player)?.TeamId ?? 0;
       var exhausted = IsTroopExhausted(state, pos, troop);
       var readyRing = troop.Player == state.MyPlayerId && state.IsMyTurn && !exhausted;
       var worldPos = TroopWorldPosition(state, pos);
-      var key = new TroopVisualKey(troop.Raw, tribe, exhausted, readyRing, worldPos);
+      var key = new TroopVisualKey(troop.Raw, tribe, teamId, exhausted, readyRing, worldPos);
       BuildTroopNode(state, pos, troop, tribe, exhausted, readyRing, worldPos, key);
     }
 
@@ -410,10 +417,11 @@ void fragment() {
       var pos = state.Grid.IndexToGridPosition(index);
       if (!state.IsTileExplored(pos)) continue;
       var tribe = ResolveTroopTribe(state, troop);
+      var teamId = state.GetPlayer(troop.Player)?.TeamId ?? 0;
       var exhausted = IsTroopExhausted(state, pos, troop);
       var readyRing = troop.Player == state.MyPlayerId && state.IsMyTurn && !exhausted;
       var worldPos = TroopWorldPosition(state, pos);
-      var key = new TroopVisualKey(troop.Raw, tribe, exhausted, readyRing, worldPos);
+      var key = new TroopVisualKey(troop.Raw, tribe, teamId, exhausted, readyRing, worldPos);
       if (_troopVisualKeys.TryGetValue(pos, out var prev) &&
           prev == key &&
           _troopNodes.TryGetValue(pos, out var existing) &&
@@ -438,6 +446,7 @@ void fragment() {
     ArgumentNullException.ThrowIfNull(attackTargets);
     EnsureInitialized();
     _lastState = state;
+    _selectedTile = selectedTile;
 
     ClearChildren(_highlightsRoot);
 
@@ -445,6 +454,7 @@ void fragment() {
     var selectedIsLandUnit = false;
     var selectedIsNavalUnit = false;
     var isConvertAttacker = false;
+    var isStealthSelected = false;
     if (selectedTile is { } sel && state.IsInside(sel)) {
       var selTroop = state.Troops[sel];
       if (selTroop.IsValid()) {
@@ -453,6 +463,7 @@ void fragment() {
         selectedIsLandUnit = !selectedIsNavalUnit;
         isConvertAttacker = selTroop.Type == TroopType.MindBender ||
           state.Troops[selTroop.Type].Skills.HasSkill(Skill.Convert);
+        isStealthSelected = selTroop.Type is TroopType.Cloak or TroopType.Dinghy;
       }
 
       var topY = TileTopY(state.Grid[sel].Kind);
@@ -562,14 +573,67 @@ void fragment() {
       : new Color(1.0f, 0.16f, 0.22f, 0.28f);
     var attackPadMat = GetPulsingReticleMaterial(attackPadColor, 1.0f);
 
+    ShaderMaterial? infiltrateMat = null;
+    ShaderMaterial? infiltratePadMat = null;
+    Mesh? daggerBladeMesh = null;
+    Mesh? daggerGuardMesh = null;
+    Mesh? daggerGripMesh = null;
+    Mesh? daggerPommelMesh = null;
+    StandardMaterial3D? daggerBladeMat = null;
+    StandardMaterial3D? daggerGuardMat = null;
+    StandardMaterial3D? daggerPommelMat = null;
+
     foreach (var target in attackTargets) {
       if (!state.IsInside(target.Position)) continue;
-      var topY = TileTopY(state.Grid[target.Position].Kind);
+      var targetTile = state.Grid[target.Position];
+      var isInfiltrateTarget = isStealthSelected &&
+        targetTile.Kind == TileKind.Village &&
+        targetTile.City != 0 &&
+        targetTile.Owner != 0 &&
+        targetTile.Owner != (int)selectedPlayer;
+      var topY = TileTopY(targetTile.Kind);
       var marker = new Node3D {
         Position = new Vector3(target.Position.X * TILE_SIZE, topY + 0.026f, target.Position.Y * TILE_SIZE),
       };
-      marker.AddChild(CreateMesh(attackPadMesh, attackPadMat, Vector3.Zero, castShadow: false));
-      marker.AddChild(CreateMesh(reticleMesh, attackMat, Vector3.Zero, castShadow: false));
+
+      if (isInfiltrateTarget) {
+        if (infiltrateMat == null || infiltratePadMat == null) {
+          var infiltrateColor = new Color(0.72f, 0.28f, 0.95f, 0.96f);
+          var infiltratePadColor = new Color(0.72f, 0.28f, 0.95f, 0.34f);
+          infiltrateMat = GetPulsingReticleMaterial(infiltrateColor, 1.55f);
+          infiltratePadMat = GetPulsingReticleMaterial(infiltratePadColor, 1.0f);
+          daggerBladeMesh = GetPyramidMesh(4, 0.042f, 0.16f);
+          daggerGuardMesh = GetBoxMesh(0.115f, 0.018f, 0.028f);
+          daggerGripMesh = GetBoxMesh(0.024f, 0.056f, 0.024f);
+          daggerPommelMesh = GetFacetedSphereMesh(0.022f, 6, 4);
+          daggerBladeMat = GetMaterial(
+            new Color(0.80f, 0.34f, 1.0f, 0.96f),
+            roughness: 0.22f,
+            emission: new Color(0.72f, 0.24f, 1.0f),
+            emissionEnergy: 1.50f,
+            unshaded: true);
+          daggerGuardMat = GetMaterial(
+            new Color(0.96f, 0.78f, 0.26f),
+            roughness: 0.28f,
+            metallic: 0.72f);
+          daggerPommelMat = GetMaterial(
+            new Color(0.24f, 0.14f, 0.34f),
+            roughness: 0.45f);
+        }
+
+        marker.AddChild(CreateMesh(attackPadMesh, infiltratePadMat, Vector3.Zero, castShadow: false));
+        marker.AddChild(CreateMesh(reticleMesh, infiltrateMat, Vector3.Zero, castShadow: false));
+
+        var blade = CreateMesh(daggerBladeMesh!, daggerBladeMat!, new Vector3(0f, 0.22f, 0f), castShadow: false);
+        blade.RotationDegrees = new Vector3(180f, 45f, 0f);
+        marker.AddChild(blade);
+        marker.AddChild(CreateMesh(daggerGuardMesh!, daggerGuardMat!, new Vector3(0f, 0.305f, 0f), castShadow: false));
+        marker.AddChild(CreateMesh(daggerGripMesh!, daggerPommelMat!, new Vector3(0f, 0.342f, 0f), castShadow: false));
+        marker.AddChild(CreateMesh(daggerPommelMesh!, daggerPommelMat!, new Vector3(0f, 0.376f, 0f), castShadow: false));
+      } else {
+        marker.AddChild(CreateMesh(attackPadMesh, attackPadMat, Vector3.Zero, castShadow: false));
+        marker.AddChild(CreateMesh(reticleMesh, attackMat, Vector3.Zero, castShadow: false));
+      }
 
       _highlightsRoot.AddChild(marker);
     }
@@ -601,9 +665,24 @@ void fragment() {
       return;
     }
 
+    var isInfiltrate = false;
+    if (_selectedTile is { } selPos && state.IsInside(selPos)) {
+      var selTroop = state.Troops[selPos];
+      if (selTroop.IsValid() && selTroop.Type is TroopType.Cloak or TroopType.Dinghy) {
+        var targetTile = state.Grid[info.Position];
+        isInfiltrate = targetTile.Kind == TileKind.Village &&
+          targetTile.City != 0 &&
+          targetTile.Owner != 0 &&
+          targetTile.Owner != (int)selTroop.Player;
+      }
+    }
+
     string text;
     Color accent;
-    if (info.ExpectedDamage == 0 && !info.KillsTarget) {
+    if (isInfiltrate) {
+      text = "✦ Infiltrate";
+      accent = new Color(0.78f, 0.38f, 1.0f);
+    } else if (info.ExpectedDamage == 0 && !info.KillsTarget) {
       text = "✦ Convert";
       accent = new Color(0.95f, 0.48f, 1.0f);
     } else if (info.KillsTarget) {
@@ -1426,6 +1505,23 @@ void fragment() {
     return _unitMaterial;
   }
 
+  private StandardMaterial3D GetStealthUnitMaterial() {
+    if (_stealthUnitMaterial != null && IsInstanceValid(_stealthUnitMaterial)) return _stealthUnitMaterial;
+    _stealthUnitMaterial = new StandardMaterial3D {
+      VertexColorUseAsAlbedo = true,
+      VertexColorIsSrgb = true,
+      AlbedoColor = new Color(0.84f, 0.88f, 1.0f, 0.68f),
+      Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+      Roughness = 0.52f,
+      Metallic = 0.10f,
+      RimEnabled = true,
+      Rim = 0.55f,
+      RimTint = 0.72f,
+      DisableFog = true,
+    };
+    return _stealthUnitMaterial;
+  }
+
   private void ClearStaticBatches() {
     foreach (var list in _batchLists.Values) {
       list.Clear();
@@ -1533,7 +1629,7 @@ void fragment() {
           if (TroopMovement.IsRoad(tile)) {
             AppendCityRoadStubs(state, pos, tileOrigin, LAND_TOP_Y);
           }
-          AppendVillageOrCity(tileOrigin, tile, LAND_TOP_Y);
+          AppendVillageOrCity(state, tileOrigin, tile, LAND_TOP_Y);
           break;
       }
 
@@ -1787,7 +1883,8 @@ void fragment() {
     var badgeText = c.Connected
       ? $"{cityName} • ★{c.Stars} ✦{rewardSuffix}"
       : $"{cityName} • ★{c.Stars}{rewardSuffix}";
-    _badgeLayer?.SetCityBadge(index, anchorWorld, ownerColor, badgeText, hasCity: true, c.Population, c.MaxPopulation, c.Connected, hasPendingReward);
+    var teamId = state.GetPlayer((uint)c.Owner)?.TeamId ?? 0;
+    _badgeLayer?.SetCityBadge(index, anchorWorld, ownerColor, badgeText, hasCity: true, c.Population, c.MaxPopulation, c.Connected, hasPendingReward, teamId);
   }
 
   private void AppendLandBase(ClientGameState state, Vector2I pos, Vector3 tileOrigin, TribeType biome, float checker) {
@@ -2036,7 +2133,27 @@ void fragment() {
     }
   }
 
-  private void AppendVillageOrCity(Vector3 tileOrigin, Tile tile, float topY) {
+  private static bool CapitalHasEmbassy(ClientGameState state, uint ownerId, out Color accentColor) {
+    var owner = state.GetPlayer(ownerId);
+    if (owner?.Embassies is { Count: > 0 } ownedEmbassies) {
+      accentColor = TechCatalog.PlayerColor(ownedEmbassies[0]);
+      return true;
+    }
+
+    var players = state.Players;
+    for (var i = 0; i < players.Count; i++) {
+      var other = players[i];
+      if (other.PlayerId != ownerId && other.Embassies != null && other.Embassies.Contains(ownerId)) {
+        accentColor = TechCatalog.PlayerColor(other.PlayerId);
+        return true;
+      }
+    }
+
+    accentColor = Colors.White;
+    return false;
+  }
+
+  private void AppendVillageOrCity(ClientGameState state, Vector3 tileOrigin, Tile tile, float topY) {
     var city = tile.City != 0 ? tile.GetCustomData<CityData>() : (CityData?)null;
     var transform = new Transform3D(Basis.Identity, tileOrigin + new Vector3(0f, topY, 0f));
 
@@ -2053,6 +2170,13 @@ void fragment() {
       _propBuilder.GetCityMesh(tile.Biome, ownerColor, c.Level, c.Capital, c.Wall, c.Forge, neutralVillage: false),
       castShadow: true,
       transform);
+
+    if (c.Capital && CapitalHasEmbassy(state, (uint)c.Owner, out var embassyAccent)) {
+      AddPropInstance(
+        _propBuilder.GetEmbassyMesh(embassyAccent),
+        castShadow: true,
+        new Transform3D(Basis.Identity, tileOrigin + new Vector3(0.30f, topY + PLAZA_SURFACE_OFFSET, 0.20f)));
+    }
   }
 
   private void AppendRoad(ClientGameState state, Vector2I pos, Vector3 tileOrigin, float topY, bool isBridge) {
@@ -2370,6 +2494,14 @@ void fragment() {
     }
   }
 
+  private static Color TeamBadgeColor(byte teamId) => teamId switch {
+    1 => new Color(0.220f, 0.741f, 0.973f), // T1 Cyan #38BDF8
+    2 => new Color(0.961f, 0.620f, 0.043f), // T2 Amber #F59E0B
+    3 => new Color(0.204f, 0.827f, 0.600f), // T3 Emerald #34D399
+    4 => new Color(0.984f, 0.443f, 0.522f), // T4 Rose #FB7185
+    _ => Colors.White,
+  };
+
   private static TribeType ResolveTroopTribe(ClientGameState state, TroopData troop) =>
     state.GetPlayer(troop.Player) is { } player ? (TribeType)player.Tribe : TribeType.Imperius;
 
@@ -2387,6 +2519,8 @@ void fragment() {
     TroopVisualKey visualKey) {
     var baseColor = TechCatalog.PlayerColor(troop.Player);
     var isNaval = UnitMeshBuilder.IsNavalUnit(troop.Type);
+    var isStealth = troop.Type is TroopType.Cloak or TroopType.Dinghy;
+    var teamId = visualKey.TeamId;
 
     var node = new Node3D {
       Name = $"U_{pos.X}_{pos.Y}",
@@ -2408,7 +2542,34 @@ void fragment() {
     }
 
     var unitMesh = _unitBuilder.GetUnitMesh(troop.Type, tribe, troop.Player, baseColor, exhausted);
-    model.AddChild(CreateMesh(unitMesh, GetUnitMaterial(), Vector3.Zero, castShadow: true));
+    model.AddChild(CreateMesh(
+      unitMesh,
+      isStealth ? GetStealthUnitMaterial() : GetUnitMaterial(),
+      Vector3.Zero,
+      castShadow: !isStealth));
+
+    if (isStealth) {
+      var auraMat = GetMaterial(
+        new Color(0.42f, 0.48f, 0.86f, 0.38f),
+        roughness: 1.0f,
+        transparent: true,
+        unshaded: true);
+      var auraRing = CreateMesh(GetTorusMesh(0.135f, 0.168f, 8, 20), auraMat, new Vector3(0f, 0.007f, 0f), castShadow: false);
+      auraRing.Scale = new Vector3(1f, 0.20f, 1f);
+      model.AddChild(auraRing);
+    }
+
+    if (teamId is >= 1 and <= 4) {
+      var teamColor = TeamBadgeColor(teamId);
+      var teamRingMat = GetMaterial(
+        new Color(teamColor.R, teamColor.G, teamColor.B, 0.78f),
+        roughness: 0.28f,
+        transparent: true,
+        unshaded: true);
+      var teamRing = CreateMesh(GetTorusMesh(0.174f, 0.192f, 8, 20), teamRingMat, new Vector3(0f, 0.010f, 0f), castShadow: false);
+      teamRing.Scale = new Vector3(1f, 0.22f, 1f);
+      model.AddChild(teamRing);
+    }
 
     if (!isNaval) {
       // Soft dark contact shadow disc grounding the sculpted figurine onto the tile surface
@@ -2431,7 +2592,7 @@ void fragment() {
 
     if (readyRing) {
       var haloMat = GetMaterial(_readyHaloColor, roughness: 0.25f, transparent: true, unshaded: true);
-      var halo = CreateMesh(GetTorusMesh(0.19f, 0.215f, 8, 22), haloMat, new Vector3(0f, 0.014f, 0f), castShadow: false);
+      var halo = CreateMesh(GetTorusMesh(0.198f, 0.222f, 8, 22), haloMat, new Vector3(0f, 0.014f, 0f), castShadow: false);
       halo.Scale = new Vector3(1f, 0.25f, 1f);
       model.AddChild(halo);
     }
@@ -2447,7 +2608,7 @@ void fragment() {
     var hpRatio = maxHp > 0 ? Mathf.Clamp((float)troop.Hp / maxHp, 0f, 1f) : 1f;
     var hpText = troop.Veteran ? $"★{troop.Hp}" : $"{troop.Hp}";
     var topOffsetY = UnitMeshBuilder.GetUnitTopY(troop.Type) + 0.12f;
-    _badgeLayer?.SetUnitBadge(pos, node, topOffsetY, baseColor, hpText, hpRatio, exhausted);
+    _badgeLayer?.SetUnitBadge(pos, node, topOffsetY, baseColor, hpText, hpRatio, exhausted, teamId);
   }
 
   private Node3D CreateBorderFrame(
@@ -3055,10 +3216,14 @@ void fragment() {
     private static readonly Color _hpHigh = new(0.204f, 0.827f, 0.600f);                  // #34D399
     private static readonly Color _hpMid = new(0.984f, 0.749f, 0.141f);                   // #FBBF24
     private static readonly Color _hpLow = new(0.973f, 0.443f, 0.443f);                   // #F87171
+    private static readonly Color _teamTagDarkText = new(0.031f, 0.051f, 0.094f);         // #080D18
 
     private sealed class CityBadgeEntry {
       public required PanelContainer Panel { get; init; }
       public required ColorRect AccentBar { get; init; }
+      public required PanelContainer TeamTagPanel { get; init; }
+      public required StyleBoxFlat TeamTagStyle { get; init; }
+      public required Label TeamTagLabel { get; init; }
       public required Label TitleLabel { get; init; }
       public required HBoxContainer PipRow { get; init; }
       public readonly List<ColorRect> Pips = [];
@@ -3068,6 +3233,7 @@ void fragment() {
     private sealed class UnitBadgeEntry {
       public required PanelContainer Panel { get; init; }
       public required StyleBoxFlat Style { get; init; }
+      public required Label TeamTagLabel { get; init; }
       public required Label HpLabel { get; init; }
       public required ColorRect FillBar { get; init; }
       public Node3D? AnchorNode;
@@ -3121,7 +3287,8 @@ void fragment() {
       int population,
       int maxPopulation,
       bool isConnected,
-      bool hasPendingReward = false) {
+      bool hasPendingReward = false,
+      byte teamId = 0) {
       EnsureSharedResources();
       if (!_cityEntries.TryGetValue(index, out var entry)) {
         entry = AcquireCityEntry();
@@ -3133,6 +3300,14 @@ void fragment() {
       entry.TitleLabel.Text = titleText;
       entry.Panel.AddThemeStyleboxOverride("panel", hasPendingReward ? _cityRewardPanelStyle : _cityPanelStyle);
       entry.TitleLabel.AddThemeColorOverride("font_color", hasPendingReward || isConnected ? _titleGold : _titleWhite);
+
+      if (teamId is >= 1 and <= 4) {
+        entry.TeamTagLabel.Text = $"T{teamId}";
+        entry.TeamTagStyle.BgColor = TeamBadgeColor(teamId);
+        entry.TeamTagPanel.Visible = true;
+      } else {
+        entry.TeamTagPanel.Visible = false;
+      }
 
       if (hasCity) {
         var pipCount = Math.Clamp(maxPopulation, 1, 10);
@@ -3185,7 +3360,8 @@ void fragment() {
       Color teamColor,
       string text,
       float hpRatio,
-      bool exhausted) {
+      bool exhausted,
+      byte teamId = 0) {
       EnsureSharedResources();
       if (!_unitEntries.TryGetValue(pos, out var entry)) {
         entry = AcquireUnitEntry();
@@ -3195,7 +3371,18 @@ void fragment() {
       entry.AnchorNode = anchorNode;
       entry.TopOffsetY = topOffsetY;
       entry.LastWorldPos = new Vector3(float.NaN, float.NaN, float.NaN);
-      entry.Style.BorderColor = new Color(teamColor.R, teamColor.G, teamColor.B, 0.65f);
+      if (teamId is >= 1 and <= 4) {
+        var badgeColor = TeamBadgeColor(teamId);
+        entry.TeamTagLabel.Text = $"T{teamId}";
+        entry.TeamTagLabel.AddThemeColorOverride("font_color", badgeColor);
+        entry.TeamTagLabel.Visible = true;
+        entry.Style.BorderColor = badgeColor;
+        entry.Style.SetBorderWidthAll(2);
+      } else {
+        entry.TeamTagLabel.Visible = false;
+        entry.Style.BorderColor = new Color(teamColor.R, teamColor.G, teamColor.B, 0.65f);
+        entry.Style.SetBorderWidthAll(1);
+      }
       entry.HpLabel.Text = text;
       entry.HpLabel.AddThemeColorOverride("font_color", exhausted ? _hpExhausted : _hpWhite);
 
@@ -3434,6 +3621,34 @@ void fragment() {
         MouseFilter = Control.MouseFilterEnum.Ignore,
       };
 
+      var teamTagStyle = new StyleBoxFlat {
+        BgColor = Colors.White,
+        ContentMarginLeft = 3,
+        ContentMarginRight = 3,
+        ContentMarginTop = 0,
+        ContentMarginBottom = 0,
+      };
+      teamTagStyle.SetCornerRadiusAll(3);
+
+      var teamTagLabel = new Label {
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center,
+        MouseFilter = Control.MouseFilterEnum.Ignore,
+      };
+      if (_boldFont != null) {
+        teamTagLabel.AddThemeFontOverride("font", _boldFont);
+      }
+      teamTagLabel.AddThemeFontSizeOverride("font_size", 10);
+      teamTagLabel.AddThemeColorOverride("font_color", _teamTagDarkText);
+
+      var teamTagPanel = new PanelContainer {
+        Visible = false,
+        SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+        MouseFilter = Control.MouseFilterEnum.Ignore,
+      };
+      teamTagPanel.AddThemeStyleboxOverride("panel", teamTagStyle);
+      teamTagPanel.AddChild(teamTagLabel);
+
       var col = new VBoxContainer {
         MouseFilter = Control.MouseFilterEnum.Ignore,
       };
@@ -3459,6 +3674,7 @@ void fragment() {
       col.AddChild(title);
       col.AddChild(pipRow);
       row.AddChild(accentBar);
+      row.AddChild(teamTagPanel);
       row.AddChild(col);
       panel.AddChild(row);
       AddChild(panel);
@@ -3466,6 +3682,9 @@ void fragment() {
       return new CityBadgeEntry {
         Panel = panel,
         AccentBar = accentBar,
+        TeamTagPanel = teamTagPanel,
+        TeamTagStyle = teamTagStyle,
+        TeamTagLabel = teamTagLabel,
         TitleLabel = title,
         PipRow = pipRow,
       };
@@ -3499,6 +3718,24 @@ void fragment() {
         MouseFilter = Control.MouseFilterEnum.Ignore,
       };
       col.AddThemeConstantOverride("separation", 2);
+
+      var labelRow = new HBoxContainer {
+        Alignment = BoxContainer.AlignmentMode.Center,
+        MouseFilter = Control.MouseFilterEnum.Ignore,
+      };
+      labelRow.AddThemeConstantOverride("separation", 3);
+
+      var teamTagLabel = new Label {
+        Visible = false,
+        HorizontalAlignment = HorizontalAlignment.Center,
+        MouseFilter = Control.MouseFilterEnum.Ignore,
+      };
+      if (_boldFont != null) {
+        teamTagLabel.AddThemeFontOverride("font", _boldFont);
+      }
+      teamTagLabel.AddThemeFontSizeOverride("font_size", 10);
+      teamTagLabel.AddThemeColorOverride("font_outline_color", _textOutline);
+      teamTagLabel.AddThemeConstantOverride("outline_size", 2);
 
       var hpLabel = new Label {
         HorizontalAlignment = HorizontalAlignment.Center,
@@ -3534,7 +3771,9 @@ void fragment() {
 
       barContainer.AddChild(track);
       barContainer.AddChild(fill);
-      col.AddChild(hpLabel);
+      labelRow.AddChild(teamTagLabel);
+      labelRow.AddChild(hpLabel);
+      col.AddChild(labelRow);
       col.AddChild(barContainer);
       panel.AddChild(col);
       AddChild(panel);
@@ -3542,6 +3781,7 @@ void fragment() {
       return new UnitBadgeEntry {
         Panel = panel,
         Style = style,
+        TeamTagLabel = teamTagLabel,
         HpLabel = hpLabel,
         FillBar = fill,
       };

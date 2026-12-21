@@ -111,6 +111,7 @@ public sealed class PropMeshBuilder {
   private readonly Dictionary<TreeClusterKey, ArrayMesh> _treeCache = [];
   private readonly Dictionary<TribeType, ArrayMesh> _animalCache = [];
   private readonly Dictionary<PropResourceKind, ArrayMesh> _resourceCache = [];
+  private readonly Dictionary<uint, ArrayMesh> _embassyCache = [];
 
   /// <summary>Clears all cached procedural meshes.</summary>
   public void ClearCache() {
@@ -120,6 +121,7 @@ public sealed class PropMeshBuilder {
     _treeCache.Clear();
     _animalCache.Clear();
     _resourceCache.Clear();
+    _embassyCache.Clear();
   }
 
   /// <summary>Returns a cached city or neutral village mesh grounded at Y = 0 with its front courtyard kept clear for units.</summary>
@@ -141,6 +143,20 @@ public sealed class PropMeshBuilder {
     BuildCity(st, biome, ownerColor, clampedLevel, capital, wall, forge, neutralVillage);
     var mesh = FinishMesh(st);
     _cityCache[key] = mesh;
+    return mesh;
+  }
+
+  /// <summary>Returns a cached compact miniature Embassy pavilion mesh grounded at Y = 0 and bounded within ±0.06 on X/Z.</summary>
+  public ArrayMesh GetEmbassyMesh(Color accentColor) {
+    var key = accentColor.ToRgba32();
+    if (_embassyCache.TryGetValue(key, out var cached)) {
+      return cached;
+    }
+
+    var st = BeginMesh();
+    BuildEmbassy(st, accentColor);
+    var mesh = FinishMesh(st);
+    _embassyCache[key] = mesh;
     return mesh;
   }
 
@@ -697,6 +713,55 @@ public sealed class PropMeshBuilder {
     var fy = basePos.Y + height - 0.022f;
     MeshSculptor.AddBox(st, new Vector3(basePos.X + 0.024f, fy, basePos.Z), new Vector3(0.044f, 0.034f, 0.006f), color, new Vector3(0f, 6f, 0f), 0.70f, true);
     MeshSculptor.AddBox(st, new Vector3(basePos.X + 0.060f, fy - 0.002f, basePos.Z - 0.005f), new Vector3(0.036f, 0.026f, 0.006f), color.Lightened(0.08f), new Vector3(0f, -12f, -3f), 0.70f, true);
+  }
+
+  private static void BuildEmbassy(SurfaceTool st, Color accentColor) {
+    // Low stone plinth grounded strictly at Y = 0 (footprint 0.112 x 0.100).
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, 0.007f, 0f), new Vector3(0.112f, 0.014f, 0.100f), 0.003f, _plazaTrim, Vector3.Zero, 0.70f, true);
+
+    // Warm marble stucco diplomatic hall (0.096 x 0.072 x 0.084).
+    const float hallBaseY = 0.014f;
+    const float hallH = 0.072f;
+    MeshSculptor.AddBeveledBox(st, new Vector3(0f, hallBaseY + (hallH * 0.5f), -0.004f), new Vector3(0.096f, hallH, 0.084f), 0.003f, _stuccoCream, Vector3.Zero, 0.70f, true);
+
+    // Two tiny marble front pillars flanking the entrance.
+    var pillarColor = _stuccoCream.Lightened(0.06f);
+    foreach (var side in new[] { -1f, 1f }) {
+      var px = side * 0.034f;
+      MeshSculptor.AddFrustum(st, new Vector3(px, hallBaseY + 0.035f, 0.042f), 6, 0.006f, 0.007f, 0.070f, pillarColor, Vector3.Zero, 0.70f, true);
+      MeshSculptor.AddBox(st, new Vector3(px, hallBaseY + 0.004f, 0.042f), new Vector3(0.016f, 0.008f, 0.014f), _plazaStone, Vector3.Zero, 0.70f, true);
+      MeshSculptor.AddBox(st, new Vector3(px, hallBaseY + 0.068f, 0.042f), new Vector3(0.016f, 0.008f, 0.014f), _goldDark, Vector3.Zero, 0.70f, true);
+    }
+
+    // Warm glowing amber arched window on the front facade (unshaded AO).
+    MeshSculptor.AddBox(st, new Vector3(0f, hallBaseY + 0.028f, 0.039f), new Vector3(0.026f, 0.032f, 0.008f), _windowGlow, Vector3.Zero, 0.70f, false);
+    MeshSculptor.AddFacetedEllipsoid(st, new Vector3(0f, hallBaseY + 0.044f, 0.039f), new Vector3(0.013f, 0.012f, 0.005f), 6, 3, _windowGlow, Vector3.Zero, 0.70f, false);
+    MeshSculptor.AddBox(st, new Vector3(0f, hallBaseY + 0.010f, 0.041f), new Vector3(0.034f, 0.006f, 0.010f), _stoneMid, Vector3.Zero, 0.70f, true);
+
+    // Overhanging pitched roof in accentColor with golden eave and ridge trim (strictly within ±0.058).
+    const float eaveY = hallBaseY + hallH;
+    var roofPoly = new[] {
+      new Vector2(-0.057f, -0.004f),
+      new Vector2(0.057f, -0.004f),
+      new Vector2(0f, 0.044f),
+    };
+    MeshSculptor.AddExtrudedPolygon(st, roofPoly, 0.104f, new Vector3(0f, eaveY, -0.002f), Vector3.Zero, accentColor, 0.70f, true);
+    MeshSculptor.AddBox(st, new Vector3(0f, eaveY + 0.044f, -0.002f), new Vector3(0.014f, 0.010f, 0.110f), _gold, Vector3.Zero, 0.70f, true);
+    MeshSculptor.AddBox(st, new Vector3(0f, eaveY - 0.003f, 0.051f), new Vector3(0.116f, 0.007f, 0.008f), _gold, Vector3.Zero, 0.70f, true);
+    MeshSculptor.AddBox(st, new Vector3(0f, eaveY - 0.003f, -0.054f), new Vector3(0.116f, 0.007f, 0.008f), _gold, Vector3.Zero, 0.70f, true);
+
+    // Tall golden flagpole on roof corner with finial orb and waving dual-tone diplomatic pennant.
+    const float poleHeight = 0.19f;
+    var poleBase = new Vector3(-0.036f, eaveY - 0.004f, 0.026f);
+    MeshSculptor.AddBox(st, poleBase + new Vector3(0f, 0.010f, 0f), new Vector3(0.016f, 0.016f, 0.016f), _goldDark, Vector3.Zero, 0.70f, true);
+    MeshSculptor.AddFrustum(st, poleBase + new Vector3(0f, poleHeight * 0.5f, 0f), 6, 0.005f, 0.006f, poleHeight, _gold, Vector3.Zero, 0.70f, true);
+    MeshSculptor.AddFacetedEllipsoid(st, poleBase + new Vector3(0f, poleHeight + 0.006f, 0f), new Vector3(0.009f, 0.009f, 0.009f), 5, 3, _gold, Vector3.Zero, 0.70f, true);
+
+    var fy = poleBase.Y + poleHeight - 0.022f;
+    MeshSculptor.AddBox(st, new Vector3(poleBase.X + 0.023f, fy, poleBase.Z), new Vector3(0.046f, 0.034f, 0.006f), accentColor, new Vector3(0f, 6f, 0f), 0.70f, true);
+    MeshSculptor.AddBox(st, new Vector3(poleBase.X + 0.023f, fy - 0.006f, poleBase.Z), new Vector3(0.046f, 0.009f, 0.008f), _gold, new Vector3(0f, 6f, 0f), 0.70f, true);
+    MeshSculptor.AddBox(st, new Vector3(poleBase.X + 0.059f, fy - 0.002f, poleBase.Z - 0.004f), new Vector3(0.034f, 0.026f, 0.006f), accentColor.Lightened(0.08f), new Vector3(0f, -12f, -3f), 0.70f, true);
+    MeshSculptor.AddBox(st, new Vector3(poleBase.X + 0.059f, fy - 0.007f, poleBase.Z - 0.004f), new Vector3(0.034f, 0.007f, 0.008f), _gold, new Vector3(0f, -12f, -3f), 0.70f, true);
   }
 
   private static void BuildCampfire(SurfaceTool st, Vector3 basePos) {

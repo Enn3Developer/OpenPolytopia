@@ -26,7 +26,7 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
   private uint _stamp;
 
   public HashSet<Vector2I> ReachableTiles(Vector2I troopPosition, bool canClimb = false, bool canNavigate = true,
-    bool canEmbark = false, bool canDisembark = false) {
+    bool canEmbark = false, bool canDisembark = false, Func<uint, uint, bool>? areAllies = null) {
     var reachable = new HashSet<Vector2I>();
     if (!IsInsideGrid(troopPosition)) return reachable;
 
@@ -40,6 +40,7 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
     var budget = troop.Movement * 2;
     var isNaval = troop.Skills.HasSkill(Skill.Water);
     var isFlying = troop.Skills.HasSkill(Skill.Fly);
+    var hasCreep = troop.Skills.HasSkill(Skill.Creep);
     var canCarry = isNaval && troop.Skills.HasSkill(Skill.Carry);
 
     lock (_searchLock) {
@@ -60,10 +61,10 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
           gameGrid.IndexToGridPosition(current, out var cx, out var cy);
           if (current != startIndex) {
             reachable.Add(new Vector2I((int)cx, (int)cy));
-            if (IsTerminal(current, cx, cy, mover, isNaval, isFlying, canClimb)) continue;
+            if (IsTerminal(current, cx, cy, mover, isNaval, isFlying, hasCreep, canClimb, areAllies)) continue;
           }
 
-          var leavingRoad = !isNaval && !isFlying && CanUseRoad(gameGrid[current], mover);
+          var leavingRoad = !isNaval && !isFlying && CanUseRoad(gameGrid[current], mover, areAllies);
           foreach (var direction in WrapperDirection.Directions) {
             var nx = (int)cx + direction.X;
             var ny = (int)cy + direction.Y;
@@ -73,14 +74,14 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
             if (troopManager[nextIndex].IsValid()) continue;
 
             var nextTile = gameGrid[nextIndex];
-            var isEmbarkTile = canEmbark && !isNaval && !isFlying && IsFriendlyPort(nextTile, mover);
+            var isEmbarkTile = canEmbark && !isNaval && !isFlying && IsFriendlyPort(nextTile, mover, areAllies);
             var isDisembarkTile = canDisembark && canCarry && IsLandTile(nextTile, canClimb);
 
             if (!isEmbarkTile && !isDisembarkTile &&
                 (!troop.Skills.CanEnter(nextTile, canClimb, canNavigate) || !CanCrossInto(nextTile, direction)))
               continue;
 
-            var newCost = cost + (leavingRoad && CanUseRoad(nextTile, mover) ? 1u : 2u);
+            var newCost = cost + (leavingRoad && CanUseRoad(nextTile, mover, areAllies) ? 1u : 2u);
             if (newCost > budget || (_visitedStamp[nextIndex] == stamp && _bestCost[nextIndex] <= newCost)) continue;
 
             _visitedStamp[nextIndex] = stamp;
@@ -111,32 +112,36 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
     _ => false,
   };
 
-  public static bool IsFriendlyPort(Tile tile, uint playerId) =>
-    tile.Kind == TileKind.Water && tile.Building == (int)WaterTileBuilding.Port && tile.Owner == (int)playerId;
+  public static bool IsFriendlyPort(Tile tile, uint playerId, Func<uint, uint, bool>? areAllies = null) =>
+    tile.Kind == TileKind.Water && tile.Building == (int)WaterTileBuilding.Port && tile.Owner > 0 &&
+    (tile.Owner == (int)playerId || (areAllies != null && areAllies(playerId, (uint)tile.Owner)));
 
   public static bool IsRoad(Tile tile) =>
     tile.Roads || (tile.Kind == TileKind.Village && tile.Modifier == (int)VillageTileModifier.City);
 
-  public static bool CanUseRoad(Tile tile, uint mover) =>
-    IsRoad(tile) && (tile.Owner == 0 || tile.Owner == (int)mover);
+  public static bool CanUseRoad(Tile tile, uint mover, Func<uint, uint, bool>? areAllies = null) =>
+    IsRoad(tile) && (tile.Owner == 0 || tile.Owner == (int)mover ||
+                     (tile.Owner > 0 && areAllies != null && areAllies(mover, (uint)tile.Owner)));
 
-  private bool IsTerminal(uint index, uint x, uint y, uint mover, bool isNaval, bool isFlying, bool canClimb) {
+  private bool IsTerminal(uint index, uint x, uint y, uint mover, bool isNaval, bool isFlying, bool hasCreep,
+    bool canClimb, Func<uint, uint, bool>? areAllies) {
     var tile = gameGrid[index];
-    if (!isNaval && !isFlying && IsFriendlyPort(tile, mover)) return true;
+    if (!isNaval && !isFlying && IsFriendlyPort(tile, mover, areAllies)) return true;
     if (isNaval && IsLandTile(tile, canClimb)) return true;
-    if (tile.Kind == TileKind.Forest && !isFlying && !CanUseRoad(tile, mover)) return true;
-    if (tile.Kind == TileKind.Mountain && !isFlying) return true;
-    return IsAdjacentToEnemy(x, y, mover);
+    if (tile.Kind == TileKind.Forest && !isFlying && !hasCreep && !CanUseRoad(tile, mover, areAllies)) return true;
+    if (tile.Kind == TileKind.Mountain && !isFlying && !hasCreep) return true;
+    return !hasCreep && IsAdjacentToEnemy(x, y, mover, areAllies);
   }
 
-  private bool IsAdjacentToEnemy(uint x, uint y, uint mover) {
+  private bool IsAdjacentToEnemy(uint x, uint y, uint mover, Func<uint, uint, bool>? areAllies) {
     var size = gameGrid.Size;
     foreach (var direction in WrapperDirection.Directions) {
       var nx = (int)x + direction.X;
       var ny = (int)y + direction.Y;
       if ((uint)nx >= size || (uint)ny >= size) continue;
       var troop = troopManager[((uint)ny * size) + (uint)nx];
-      if (troop.IsValid() && troop.Player != mover) return true;
+      if (troop.IsValid() && troop.Player != mover && (areAllies == null || !areAllies(mover, troop.Player)))
+        return true;
     }
     return false;
   }

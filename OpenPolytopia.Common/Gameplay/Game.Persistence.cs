@@ -37,6 +37,7 @@ public partial class Game {
       Players = [.. Players.Select(p => new PlayerSnapshot {
         Id = p.Id,
         Tribe = p.Tribe,
+        TeamId = p.TeamId,
         Stars = p.Stars,
         Score = p.Score.ScoreValue,
         Alive = p.Alive,
@@ -45,6 +46,14 @@ public partial class Game {
         MetPlayers = [.. p.MetPlayers.OrderBy(id => id)],
       })],
       MaxTurns = Settings.MaxTurns,
+      Mode = Settings.Mode,
+      MapType = Settings.MapType,
+      GloryScoreTarget = Settings.GloryScoreTarget,
+      MapSeed = Settings.MapSeed,
+      TribeDraftMode = Settings.TribeDraftMode,
+      FogEnabled = Settings.FogEnabled,
+      AllowSpectators = Settings.AllowSpectators,
+      SpectatorDelay = Settings.SpectatorDelay,
       Turn = Turn,
       CurrentPlayer = CurrentPlayer,
       Started = Started,
@@ -54,7 +63,38 @@ public partial class Game {
       PendingRewards = _pendingRewardQueues.Count > 0
         ? _pendingRewardQueues.ToDictionary(entry => entry.Key, entry => entry.Value.ToArray())
         : null,
+      DiplomacyPairs = CaptureDiplomacyPairs(),
+      Embassies = _embassies.Count > 0
+        ? [.. _embassies.OrderBy(e => e.From).ThenBy(e => e.To).Select(e => new EmbassySnapshot(e.From, e.To))]
+        : null,
+      AttackLocks = CaptureAttackLocks(),
     };
+  }
+
+  private List<DiplomacyPairSnapshot>? CaptureDiplomacyPairs() {
+    var keys = new HashSet<(int A, int B)>(_diplomacyStates.Keys);
+    keys.UnionWith(_peaceOffers.Keys);
+    keys.UnionWith(_warBrokenTurns.Keys);
+    if (keys.Count == 0) return null;
+
+    var result = new List<DiplomacyPairSnapshot>(keys.Count);
+    foreach (var key in keys.OrderBy(k => k.A).ThenBy(k => k.B)) {
+      var state = _diplomacyStates.GetValueOrDefault(key, DiplomacyState.Neutral);
+      var (offererId, offeredTurn) = _peaceOffers.GetValueOrDefault(key, (0, 0u));
+      var brokenTurn = _warBrokenTurns.GetValueOrDefault(key, 0u);
+      result.Add(new DiplomacyPairSnapshot(key.A, key.B, state, offererId, offeredTurn, brokenTurn));
+    }
+    return result;
+  }
+
+  private Dictionary<int, int[]>? CaptureAttackLocks() {
+    Dictionary<int, int[]>? result = null;
+    foreach (var (attackerId, targets) in _attackLocks) {
+      if (targets.Count == 0) continue;
+      result ??= [];
+      result[attackerId] = [.. targets.OrderBy(id => id)];
+    }
+    return result;
   }
 
   public static Game Restore(GameSnapshot snapshot, TroopManager troopManager, TribeManager tribeManager,
@@ -121,7 +161,19 @@ public partial class Game {
     }
 
     var game = new Game(grid, cityManager, troopManager, buildingManager,
-      new GameSettings { MaxTurns = snapshot.MaxTurns }, players) {
+      new GameSettings {
+        MaxTurns = snapshot.MaxTurns,
+        Mode = snapshot.Mode,
+        MapType = snapshot.MapType,
+        GloryScoreTarget = snapshot.GloryScoreTarget > 0
+          ? snapshot.GloryScoreTarget
+          : GameSettings.DEFAULT_GLORY_SCORE_TARGET,
+        MapSeed = snapshot.MapSeed,
+        TribeDraftMode = snapshot.TribeDraftMode,
+        FogEnabled = snapshot.FogEnabled ?? true,
+        AllowSpectators = snapshot.AllowSpectators ?? true,
+        SpectatorDelay = snapshot.SpectatorDelay,
+      }, players) {
       Turn = snapshot.Turn,
       CurrentPlayer = snapshot.CurrentPlayer,
       Started = snapshot.Started,
@@ -189,6 +241,40 @@ public partial class Game {
       }
     }
 
+    if (snapshot.DiplomacyPairs is { Count: > 0 } pairs) {
+      foreach (var pair in pairs) {
+        if (pair.PlayerA == pair.PlayerB || !seenIds.Contains(pair.PlayerA) || !seenIds.Contains(pair.PlayerB))
+          continue;
+        var key = PairKey(pair.PlayerA, pair.PlayerB);
+        if (pair.State != DiplomacyState.Neutral) game._diplomacyStates[key] = pair.State;
+        if (pair.State == DiplomacyState.PeacePending &&
+            (pair.PeaceOffererId == key.A || pair.PeaceOffererId == key.B))
+          game._peaceOffers[key] = (pair.PeaceOffererId, pair.PeaceOfferedTurn);
+        if (pair.WarBrokenTurn > 0) game._warBrokenTurns[key] = pair.WarBrokenTurn;
+      }
+    }
+
+    if (snapshot.Embassies is { Count: > 0 } embassies) {
+      foreach (var embassy in embassies) {
+        if (embassy.FromPlayerId == embassy.ToPlayerId ||
+            !seenIds.Contains(embassy.FromPlayerId) ||
+            !seenIds.Contains(embassy.ToPlayerId))
+          continue;
+        game._embassies.Add((embassy.FromPlayerId, embassy.ToPlayerId));
+      }
+    }
+
+    if (snapshot.AttackLocks is { Count: > 0 } locks) {
+      foreach (var (attackerId, targets) in locks) {
+        if (!seenIds.Contains(attackerId) || targets is not { Length: > 0 }) continue;
+        var set = new HashSet<int>();
+        foreach (var targetId in targets) {
+          if (targetId != attackerId && seenIds.Contains(targetId)) set.Add(targetId);
+        }
+        if (set.Count > 0) game._attackLocks[attackerId] = set;
+      }
+    }
+
     return game;
   }
 
@@ -203,7 +289,9 @@ public partial class Game {
         throw new ArgumentException($"node {techId} of player {snapshot.Id} isn't in the tech tree", nameof(snapshot));
     }
 
-    var player = new PlayerState(snapshot.Id, snapshot.Tribe, snapshot.Stars, techTree) { Alive = snapshot.Alive };
+    var player = new PlayerState(snapshot.Id, snapshot.Tribe, snapshot.Stars, techTree, snapshot.TeamId) {
+      Alive = snapshot.Alive,
+    };
     player.Score.Restore(snapshot.Score);
     return player;
   }

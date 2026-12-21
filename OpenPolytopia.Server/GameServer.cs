@@ -85,9 +85,9 @@ public partial class GameServer : IDisposable {
         return;
       }
       var mutates = packet is SetNamePacket or CreateLobbyPacket or JoinLobbyPacket or LeaveLobbyPacket
-        or SetReadyPacket or ResolveOverdueTurnPacket or ResignGamePacket or MoveTroopPacket or AttackPacket
-        or TrainTroopPacket or ResearchTechPacket or BuildPacket or CapturePacket or ChooseCityRewardPacket
-        or TileActionPacket or EndTurnPacket;
+        or SetReadyPacket or SetTeamPacket or ResolveOverdueTurnPacket or ResignGamePacket or MoveTroopPacket
+        or AttackPacket or TrainTroopPacket or ResearchTechPacket or BuildPacket or CapturePacket
+        or ChooseCityRewardPacket or TileActionPacket or DiplomacyActionPacket or EndTurnPacket;
       await WithStateAsync(() => DispatchPacketAsync(connection, packet), mutates);
     }
     catch (Exception e) {
@@ -128,19 +128,41 @@ public partial class GameServer : IDisposable {
     _dispatcher.Register<JoinLobbyPacket>(ManageJoinLobby);
     _dispatcher.Register<LeaveLobbyPacket>(ManageLeaveLobby);
     _dispatcher.Register<SetReadyPacket>(ManageSetReady);
+    _dispatcher.Register<SetTeamPacket>(ManageSetTeam);
+    _dispatcher.Register<DiplomacyActionPacket>(ManageDiplomacyAction);
+    _dispatcher.Register<GetActiveGamesPacket>(ManageGetActiveGames);
+    _dispatcher.Register<SpectateGamePacket>(ManageSpectateGame);
+    _dispatcher.Register<StopSpectatePacket>(ManageStopSpectate);
     _dispatcher.Register<ResolveOverdueTurnPacket>(ManageResolveOverdueTurn);
-    _dispatcher.Register<GetGameStatePacket>((c, p) => SendTo(c.Id,
-      TryResolveSession(c, p.GameId, out var s, out var playerId, out var check)
-        ? s.BuildState(playerId) : new GameStatePacket { Result = check, GameId = p.GameId }));
-    OnSimpleAction<MoveTroopPacket>(p => p.GameId, p => p.ExpectedTurn, r => new MoveTroopResponsePacket { Result = r },
-      (s, pid, p) => s.Game.MoveTroop(pid, p.From, p.To),
-      (s, pid, p, viewerId, update) => viewerId == pid || s.HasExplored(viewerId, p.From) || s.HasExplored(viewerId, p.To)
-        ? new TroopMovedPacket { GameId = p.GameId, PlayerId = (uint)pid, From = p.From, To = p.To, Update = update } : null);
+    _dispatcher.Register<GetGameStatePacket>((c, p) => {
+      if (TryResolveSession(c, p.GameId, out var s, out var playerId, out var check))
+        SendTo(c.Id, s.BuildState(playerId));
+      else if (_gameManager[p.GameId] is { } specSession && specSession.IsSpectator(c.Id))
+        SendTo(c.Id, specSession.BuildSpectatorState());
+      else
+        SendTo(c.Id, new GameStatePacket { Result = check, GameId = p.GameId });
+    });
+    OnAction<MoveTroopPacket>(p => p.GameId, p => p.ExpectedTurn, r => new MoveTroopResponsePacket { Result = r },
+      (s, pid, p) => {
+        var wasHidden = new Dictionary<int, bool>(s.Connections.Count);
+        foreach (var viewerId in s.Connections.Keys)
+          wasHidden[viewerId] = s.Game.IsTroopHiddenFrom(viewerId, p.From);
+        var r = s.Game.MoveTroop(pid, p.From, p.To);
+        return (r, () => BroadcastGameUpdate(s, (viewerId, update) => {
+          if (viewerId == 0)
+            return new TroopMovedPacket { GameId = p.GameId, PlayerId = (uint)pid, From = p.From, To = p.To, Update = update };
+          if (viewerId != pid && !s.Game.AreTeammates(viewerId, pid) &&
+              wasHidden.GetValueOrDefault(viewerId) && s.Game.IsTroopHiddenFrom(viewerId, p.To))
+            return null;
+          return viewerId == pid || s.HasExplored(viewerId, p.From) || s.HasExplored(viewerId, p.To)
+            ? new TroopMovedPacket { GameId = p.GameId, PlayerId = (uint)pid, From = p.From, To = p.To, Update = update } : null;
+        }));
+      });
     OnAction<AttackPacket>(p => p.GameId, p => p.ExpectedTurn, r => new AttackResponsePacket { Result = r },
       (s, pid, p) => {
         var r = s.Game.Attack(pid, p.From, p.Target);
         return (r.Result, () => BroadcastGameUpdate(s, (viewerId, update) =>
-          viewerId == pid || s.HasExplored(viewerId, p.From) || s.HasExplored(viewerId, p.Target)
+          viewerId == 0 || viewerId == pid || s.HasExplored(viewerId, p.From) || s.HasExplored(viewerId, p.Target)
             ? new CombatPacket {
               GameId = p.GameId, PlayerId = (uint)pid, From = p.From, Target = p.Target, AttackerHp = r.AttackerHp,
               DefenderHp = r.DefenderHp, AttackerKilled = r.AttackerKilled, DefenderKilled = r.DefenderKilled,
@@ -149,21 +171,27 @@ public partial class GameServer : IDisposable {
       });
     OnSimpleAction<TrainTroopPacket>(p => p.GameId, p => p.ExpectedTurn, r => new TrainTroopResponsePacket { Result = r },
       (s, pid, p) => s.Game.TrainTroop(pid, p.City, (TroopType)p.TroopType),
-      (s, pid, p, viewerId, update) => viewerId == pid || s.HasExplored(viewerId, p.City)
-        ? new TroopTrainedPacket { GameId = p.GameId, PlayerId = (uint)pid, Position = p.City, TroopType = p.TroopType, Update = update } : null);
+      (s, pid, p, viewerId, update) => {
+        if (viewerId == 0)
+          return new TroopTrainedPacket { GameId = p.GameId, PlayerId = (uint)pid, Position = p.City, TroopType = p.TroopType, Update = update };
+        if (viewerId != pid && !s.Game.AreTeammates(viewerId, pid) && s.Game.IsTroopHiddenFrom(viewerId, p.City))
+          return null;
+        return viewerId == pid || s.HasExplored(viewerId, p.City)
+          ? new TroopTrainedPacket { GameId = p.GameId, PlayerId = (uint)pid, Position = p.City, TroopType = p.TroopType, Update = update } : null;
+      });
     OnSimpleAction<ResearchTechPacket>(p => p.GameId, p => p.ExpectedTurn, r => new ResearchTechResponsePacket { Result = r },
       (s, pid, p) => p.TechId.Length > 128 ? GameActionResult.TechNotFound : s.Game.ResearchTech(pid, p.TechId),
       (_, pid, p, _, update) => new TechResearchedPacket { GameId = p.GameId, PlayerId = (uint)pid, TechId = p.TechId, Update = update });
     OnSimpleAction<BuildPacket>(p => p.GameId, p => p.ExpectedTurn, r => new BuildResponsePacket { Result = r },
       (s, pid, p) => s.Game.Build(pid, p.Position, (BuildingType)p.Building).Result,
-      (s, pid, p, viewerId, update) => viewerId == pid || s.HasExplored(viewerId, p.Position)
+      (s, pid, p, viewerId, update) => viewerId == 0 || viewerId == pid || s.HasExplored(viewerId, p.Position)
         ? new BuildingBuiltPacket { GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, Building = p.Building, Update = update } : null);
     OnAction<CapturePacket>(p => p.GameId, p => p.ExpectedTurn, r => new CaptureResponsePacket { Result = r },
       (s, pid, p) => {
         var r = s.Game.Capture(pid, p.Position);
         return (r.Result, () => {
           BroadcastGameUpdate(s, (viewerId, update) =>
-            viewerId == pid || viewerId == r.PreviousOwner || s.HasExplored(viewerId, p.Position)
+            viewerId == 0 || viewerId == pid || viewerId == r.PreviousOwner || s.HasExplored(viewerId, p.Position)
               ? new CityCapturedPacket {
                 GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, PreviousOwner = (uint)r.PreviousOwner,
                 EliminatedPlayer = (uint)r.EliminatedPlayer, Update = update
@@ -175,14 +203,14 @@ public partial class GameServer : IDisposable {
       (s, pid, p) => {
         var r = s.Game.ChooseCityReward(pid, p.Position, p.Choice, out var level);
         return (r, () => BroadcastGameUpdate(s, (viewerId, update) =>
-          viewerId == pid || s.HasExplored(viewerId, p.Position)
+          viewerId == 0 || viewerId == pid || s.HasExplored(viewerId, p.Position)
             ? new CityRewardChosenPacket {
               GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, Level = (uint)level, Choice = p.Choice, Update = update
             } : null));
       });
     OnSimpleAction<TileActionPacket>(p => p.GameId, p => p.ExpectedTurn, r => new TileActionResponsePacket { Result = r },
       (s, pid, p) => s.Game.PerformTileAction(pid, p.Position, (TileActionKind)p.Action),
-      (s, pid, p, viewerId, update) => viewerId == pid || s.HasExplored(viewerId, p.Position)
+      (s, pid, p, viewerId, update) => viewerId == 0 || viewerId == pid || s.HasExplored(viewerId, p.Position)
         ? new TileActionAppliedPacket { GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, Action = p.Action, Update = update } : null);
     _dispatcher.Register<ChatMessagePacket>(ManageChatMessage);
     _dispatcher.Register<MapPingPacket>(ManageMapPing);
@@ -191,18 +219,34 @@ public partial class GameServer : IDisposable {
         var r = s.Game.EndTurn(pid);
         return (r.Result, () => {
           if (r.GameOver) EndGame(s);
-          else BroadcastGameUpdate(s, (_, update) => new TurnStartedPacket {
-            GameId = p.GameId, Turn = r.Turn, PlayerId = (uint)r.NextPlayer, Update = update
-          });
+          else {
+            BroadcastGameUpdate(s, (_, update) => new TurnStartedPacket {
+              GameId = p.GameId, Turn = r.Turn, PlayerId = (uint)r.NextPlayer, Update = update
+            });
+            NotifySpectatorsOnTurnAdvance(s);
+          }
         });
       });
   }
 
-  private void BroadcastGameUpdate(GameSession session, Func<int, GameUpdate, IPacket?> buildPacket) {
+  private void BroadcastGameUpdate(GameSession session, Func<int, GameUpdate, IPacket?> buildPacket,
+    IReadOnlyList<TileUpdate>? extraTiles = null) {
     var fullUpdate = session.TakeUpdate();
+    var spectatorUpdate = fullUpdate;
+    if (extraTiles is { Count: > 0 }) {
+      var existing = fullUpdate.Tiles.Select(t => t.Index).ToHashSet();
+      var playerUpdate = new GameUpdate { Players = fullUpdate.Players, Tiles = [.. fullUpdate.Tiles] };
+      foreach (var tile in extraTiles)
+        if (existing.Add(tile.Index)) playerUpdate.Tiles.Add(tile);
+      fullUpdate = playerUpdate;
+    }
     foreach (var (playerId, connId) in session.Connections) {
       var filtered = session.FilterUpdateFor(playerId, fullUpdate);
       if (buildPacket(playerId, filtered) is { } packet) SendTo(connId, packet);
+    }
+    if (!session.IsSpectatorDelayed && session.SpectatorConnections.Count > 0 &&
+        buildPacket(0, spectatorUpdate) is { } specPacket) {
+      BroadcastTo(session.SpectatorConnections, specPacket);
     }
   }
 
@@ -239,11 +283,94 @@ public partial class GameServer : IDisposable {
     }
   }
 
+  private void ManageDiplomacyAction(NetworkConnection c, DiplomacyActionPacket p) {
+    if (!TryResolveSession(c, p.GameId, out var session, out var playerId, out var check, p.ExpectedTurn)) {
+      SendTo(c.Id, new DiplomacyActionFailurePacket { GameId = p.GameId, Result = check });
+      return;
+    }
+    if (p.TargetPlayerId is 0 or > int.MaxValue || p.Action > (byte)DiplomacyAction.BreakPeace) {
+      SendTo(c.Id, new DiplomacyActionFailurePacket { GameId = p.GameId, Result = GameActionResult.InvalidParameters });
+      return;
+    }
+    var action = (DiplomacyAction)p.Action;
+    HashSet<uint>? beforeExplored = action == DiplomacyAction.EstablishEmbassy && session.Game[playerId] is { } actor
+      ? [.. actor.ExploredTiles] : null;
+    var result = session.Game.PerformDiplomacyAction(playerId, (int)p.TargetPlayerId, action);
+    if (result != GameActionResult.Ok) {
+      SendTo(c.Id, new DiplomacyActionFailurePacket { GameId = p.GameId, Result = result });
+      return;
+    }
+    List<TileUpdate>? extraTiles = null;
+    if (beforeExplored != null && session.Game[playerId] is { } updatedActor) {
+      foreach (var idx in updatedActor.ExploredTiles) {
+        if (beforeExplored.Contains(idx)) continue;
+        extraTiles ??= [];
+        extraTiles.Add(new TileUpdate { Index = idx, Tile = session.Game.Grid[idx].Raw, Troop = session.Game.Troops[idx].Raw });
+      }
+    }
+    var newState = (byte)session.Game.GetDiplomacyState(playerId, (int)p.TargetPlayerId);
+    BroadcastGameUpdate(session, (_, update) => new DiplomacyActionSuccessPacket {
+      GameId = p.GameId, PlayerId = (uint)playerId, TargetPlayerId = p.TargetPlayerId,
+      Action = p.Action, NewState = newState, Update = update
+    }, extraTiles);
+  }
+
+  private void ManageGetActiveGames(NetworkConnection c, GetActiveGamesPacket _) {
+    var games = _gameManager.Sessions
+      .Where(s => !s.Game.Over && s.Game.Settings.AllowSpectators)
+      .Select(s => new ActiveGameInfo {
+        GameId = s.Id,
+        Turn = s.Game.Turn,
+        WorldSize = s.Game.Grid.Size,
+        GameMode = (uint)s.Game.Settings.Mode,
+        MapType = (uint)s.Game.Settings.MapType,
+        PlayerCount = (uint)s.Game.Players.Count,
+        AliveCount = (uint)s.Game.Players.Count(p => p.Alive),
+        FogEnabled = s.Game.Settings.FogEnabled,
+        SpectatorDelayed = s.IsSpectatorDelayed
+      })
+      .ToList();
+    SendTo(c.Id, new ActiveGamesPacket { Games = games });
+  }
+
+  private void ManageSpectateGame(NetworkConnection c, SpectateGamePacket p) {
+    var session = _gameManager[p.GameId];
+    if (session == null) {
+      SendTo(c.Id, new GameStatePacket { GameId = p.GameId, Result = GameActionResult.GameNotFound });
+      return;
+    }
+    if (!session.Game.Settings.AllowSpectators) {
+      SendTo(c.Id, new GameStatePacket { GameId = p.GameId, Result = GameActionResult.SpectatorsNotAllowed });
+      return;
+    }
+    if (session.PlayerIdOfAccount(AccountId(c)) != 0 && !session.Game.Over) {
+      SendTo(c.Id, new GameStatePacket { GameId = p.GameId, Result = GameActionResult.SpectatorsNotAllowed });
+      return;
+    }
+    session.AddSpectator(c.Id);
+    SendTo(c.Id, session.BuildSpectatorState());
+    if (!session.IsSpectatorDelayed) SendClock(session, [c.Id]);
+  }
+
+  private void ManageStopSpectate(NetworkConnection c, StopSpectatePacket p) {
+    var session = _gameManager[p.GameId];
+    var result = session == null ? GameActionResult.GameNotFound
+      : session.RemoveSpectator(c.Id) ? GameActionResult.Ok
+      : GameActionResult.NotInGame;
+    SendTo(c.Id, new MembershipResultPacket { GameId = p.GameId, Result = result });
+  }
+
+  private void NotifySpectatorsOnTurnAdvance(GameSession session) {
+    if (session.RecordSpectatorSnapshot() && session.IsSpectatorDelayed && session.SpectatorConnections.Count > 0)
+      BroadcastTo(session.SpectatorConnections, session.BuildSpectatorState());
+  }
+
   private void ManageMapPing(NetworkConnection c, MapPingPacket p) {
     var session = FindSession(p.GameId, AccountId(c));
     if (session == null) return;
     var senderPlayerId = session.PlayerIdOfAccount(AccountId(c));
     if (senderPlayerId == 0 || (uint)p.Tile.X >= session.Game.Grid.Size || (uint)p.Tile.Y >= session.Game.Grid.Size) return;
+    if (!session.HasExplored(senderPlayerId, p.Tile)) return;
     var outbound = new MapPingPacket { GameId = p.GameId, SenderId = (uint)senderPlayerId, Tile = p.Tile, PingKind = p.PingKind };
     foreach (var (pid, connId) in session.Connections) {
       if (session.HasExplored(pid, p.Tile)) SendTo(connId, outbound);
@@ -264,6 +391,8 @@ public partial class GameServer : IDisposable {
 
   private void ManageResignGame(NetworkConnection c, ResignGamePacket p) {
     var result = ResolveMember(c, p.GameId, out var session, out var playerId);
+    var prevTurn = session?.Game.Turn ?? 0;
+    var prevPlayer = session?.Game.CurrentPlayer ?? 0;
     if (result == GameActionResult.Ok) result = session!.Game.Resign(playerId).Result;
     SendTo(c.Id, new MembershipResultPacket { GameId = p.GameId, Result = result });
     if (result != GameActionResult.Ok) return;
@@ -274,6 +403,8 @@ public partial class GameServer : IDisposable {
     else {
       foreach (var (viewerId, connId) in session.Connections)
         SendTo(connId, session.BuildState(viewerId));
+      if (session.Game.Turn != prevTurn || session.Game.CurrentPlayer != prevPlayer)
+        NotifySpectatorsOnTurnAdvance(session);
     }
   }
 
@@ -293,12 +424,14 @@ public partial class GameServer : IDisposable {
     SendTo(connection.Id, new SetNameResponsePacket { Ok = ok });
   }
 
-  private bool TryBuildLobbyPlayer(NetworkConnection c, uint tribe, out LobbyPlayerData player, out LobbyActionResult error) {
+  private bool TryBuildLobbyPlayer(NetworkConnection c, uint tribe, out LobbyPlayerData player,
+    out LobbyActionResult error, byte teamId = 0) {
     player = null!;
     error = !_playerNames.TryGetValue(c.Id, out var name) ? LobbyActionResult.NotRegistered
-      : _gameData.Tribes[(TribeType)tribe] == null ? LobbyActionResult.InvalidParameters : LobbyActionResult.Ok;
+      : _gameData.Tribes[(TribeType)tribe] == null || teamId > 4 ? LobbyActionResult.InvalidParameters
+      : LobbyActionResult.Ok;
     if (error != LobbyActionResult.Ok) return false;
-    player = new LobbyPlayerData { PlayerId = AccountId(c), Name = name!, Tribe = tribe };
+    player = new LobbyPlayerData { PlayerId = AccountId(c), Name = name!, Tribe = tribe, TeamId = teamId };
     return true;
   }
 
@@ -306,16 +439,18 @@ public partial class GameServer : IDisposable {
     LobbyData? lobby = null;
     var accountId = AccountId(c);
     var accountLobbies = _lobbyManager.Lobbies.Count(l => l.Players.Count > 0 && l.Players[0].PlayerId == accountId);
-    var result = !TryBuildLobbyPlayer(c, p.Tribe, out var player, out var error) ? error
+    var result = !TryBuildLobbyPlayer(c, p.Tribe, out var player, out var error, p.TeamId) ? error
       : _lobbyManager.LobbiesCount >= MAX_LOBBIES || accountLobbies >= MAX_LOBBIES_PER_ACCOUNT
         ? LobbyActionResult.TooManyLobbies
-      : _lobbyManager.CreateLobby(p.MaxPlayers, p.WorldSize, player, out lobby, p.TimerMode, p.GameMode, p.MapType);
+      : _lobbyManager.CreateLobby(p.MaxPlayers, p.WorldSize, player, out lobby, p.TimerMode, p.GameMode, p.MapType,
+          p.MapSeed, p.TribeDraftMode, p.FogEnabled, p.AllowSpectators, p.SpectatorDelay);
     SendTo(c.Id, new CreateLobbyResponsePacket { Result = result, LobbyId = lobby?.Id ?? 0 });
     if (lobby != null) Broadcast(new LobbyUpdatedPacket { Lobby = lobby });
   }
 
   private void ManageJoinLobby(NetworkConnection c, JoinLobbyPacket p) {
-    var result = TryBuildLobbyPlayer(c, p.Tribe, out var player, out var error) ? _lobbyManager.JoinLobby(p.LobbyId, player) : error;
+    var result = TryBuildLobbyPlayer(c, p.Tribe, out var player, out var error, p.TeamId)
+      ? _lobbyManager.JoinLobby(p.LobbyId, player) : error;
     SendTo(c.Id, new JoinLobbyResponsePacket { Result = result, LobbyId = p.LobbyId });
     BroadcastLobbyIfOk(p.LobbyId, result);
   }
@@ -331,13 +466,25 @@ public partial class GameServer : IDisposable {
     SendTo(c.Id, new SetReadyResponsePacket { Result = result, LobbyId = p.LobbyId });
     BroadcastLobbyIfOk(p.LobbyId, result);
   }
+  private void ManageSetTeam(NetworkConnection c, SetTeamPacket p) {
+    var result = _lobbyManager.SetTeam(p.LobbyId, AccountId(c), p.TeamId);
+    SendTo(c.Id, new SetTeamResponsePacket { Result = result, LobbyId = p.LobbyId });
+    BroadcastLobbyIfOk(p.LobbyId, result);
+  }
   private void BroadcastLobbyIfOk(ulong lobbyId, LobbyActionResult result) {
     if (result == LobbyActionResult.Ok && _lobbyManager[lobbyId] is { } lobby) Broadcast(new LobbyUpdatedPacket { Lobby = lobby });
   }
   private Task ClientDisconnectedAsync(NetworkConnection c) =>
     _cts.IsCancellationRequested ? Task.CompletedTask : WithStateAsync(() => { DetachConnection(c.Id); return Task.CompletedTask; }, false);
-  private void EndGame(GameSession session) => BroadcastTo(session.ConnectionIds,
-    new GameOverPacket { GameId = session.Id, Winner = (uint)session.Game.Winner, Players = session.TakeUpdate().Players });
+  private void EndGame(GameSession session) {
+    if (session.SpectatorConnections.Count > 0 && session.Game.Settings.FogEnabled && session.Game.Settings.SpectatorDelay)
+      BroadcastTo(session.SpectatorConnections, session.BuildSpectatorState());
+    var recipients = session.SpectatorConnections.Count > 0
+      ? session.ConnectionIds.Concat(session.SpectatorConnections)
+      : session.ConnectionIds;
+    BroadcastTo(recipients,
+      new GameOverPacket { GameId = session.Id, Winner = (uint)session.Game.Winner, Players = session.TakeUpdate().Players });
+  }
 
   private async Task StartLobbiesLoopAsync(CancellationToken ct) {
     using var timer = new PeriodicTimer(START_LOBBY_INTERVAL);
@@ -444,6 +591,11 @@ public partial class GameServer : IDisposable {
       while (!session.Game.Over && session.Clock is { Mode: TurnTimerMode.Live } clock && clock.IsExpired(now))
         AdvanceExpired(session, false, clock.DeadlineUtc!.Value);
   }
+  private static IEnumerable<uint> ClockRecipients(GameSession session) =>
+    !session.IsSpectatorDelayed && session.SpectatorConnections.Count > 0
+      ? session.ConnectionIds.Concat(session.SpectatorConnections)
+      : session.ConnectionIds;
+
   private void AdvanceExpired(GameSession session, bool kick, DateTimeOffset at) {
     var clock = session.Clock!;
     var playerId = session.Game.CurrentPlayer;
@@ -460,7 +612,8 @@ public partial class GameServer : IDisposable {
       BroadcastGameUpdate(session, (_, update) => new TurnStartedPacket {
         GameId = session.Id, Turn = session.Game.Turn, PlayerId = (uint)session.Game.CurrentPlayer, Update = update
       });
-      SendClock(session, session.ConnectionIds);
+      NotifySpectatorsOnTurnAdvance(session);
+      SendClock(session, ClockRecipients(session));
     }
   }
 
@@ -473,7 +626,7 @@ public partial class GameServer : IDisposable {
       clock.Complete(cities, units, now);
       if (session.Game.Over) continue;
       clock.Begin(session.Game.CurrentPlayer, now);
-      SendClock(session, session.ConnectionIds);
+      SendClock(session, ClockRecipients(session));
     }
   }
 

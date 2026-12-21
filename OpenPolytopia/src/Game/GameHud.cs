@@ -44,6 +44,17 @@ public partial class GameHud : CanvasLayer {
   private static readonly Color COLOR_PREVIEW_ATTACK = Color.FromHtml("#FF8F6B");
   private static readonly Color COLOR_PREVIEW_NAVAL = Color.FromHtml("#38BDF8");
   private static readonly Color COLOR_PREVIEW_RUIN = Color.FromHtml("#FBBF24");
+  private static readonly Color[] COLOR_TEAM_FONTS = [
+    new(0.68f, 0.88f, 1.0f),
+    new(1.0f, 0.72f, 0.70f),
+    new(0.68f, 0.96f, 0.78f),
+    new(1.0f, 0.90f, 0.62f),
+  ];
+  private static readonly Color COLOR_DIPLOMACY_NEUTRAL_FONT = new(0.76f, 0.82f, 0.92f);
+  private static readonly Color COLOR_DIPLOMACY_PEACE_FONT = new(0.64f, 0.96f, 0.76f);
+  private static readonly Color COLOR_DIPLOMACY_PENDING_FONT = new(1.0f, 0.88f, 0.54f);
+  private static readonly Color COLOR_DIPLOMACY_LOCKED_FONT = new(1.0f, 0.70f, 0.72f);
+  private static readonly Color COLOR_DIPLOMACY_EMBASSY_FONT = new(0.64f, 0.88f, 1.0f);
 
   private readonly record struct ButtonStyleSet(
     StyleBoxFlat Normal,
@@ -53,6 +64,7 @@ public partial class GameHud : CanvasLayer {
 
   private readonly Queue<(string Message, Color Accent)> _toastQueue = new();
   private readonly List<(string Message, Color Accent)> _activityLog = [];
+  private readonly HashSet<uint> _notifiedPeaceOffers = [];
   private readonly StringBuilder _tileDescBuilder = new(192);
 
   private bool _built;
@@ -61,7 +73,9 @@ public partial class GameHud : CanvasLayer {
   private bool _mapDefaultApplied;
   private bool _confirmingEndTurn;
   private ulong _confirmEndTurnUntilMs;
+  private uint _pendingBreakPeaceTargetId;
   private int _lastScoreboardCount;
+  private int _lastScoreboardDiplomacyCount;
   private Vector2I? _lastSelectedTile;
   private int _lastTurnBadgeState = -1;
   private bool? _lastNextUnitActive;
@@ -120,6 +134,17 @@ public partial class GameHud : CanvasLayer {
   private StyleBoxFlat _leaderWinnerStyle = null!;
   private StyleBoxFlat _leaderMeStyle = null!;
   private StyleBoxFlat _leaderOtherStyle = null!;
+  private StyleBoxFlat[] _teamPillStyles = null!;
+  private StyleBoxFlat _diplomacyNeutralStyle = null!;
+  private StyleBoxFlat _diplomacyPeaceStyle = null!;
+  private StyleBoxFlat _diplomacyPendingStyle = null!;
+  private StyleBoxFlat _diplomacyLockedStyle = null!;
+  private StyleBoxFlat _diplomacyEmbassyPillStyle = null!;
+  private ButtonStyleSet _diplomacyEmbassyStyles;
+  private ButtonStyleSet _diplomacyPeaceStyles;
+  private ButtonStyleSet _diplomacyDeclineStyles;
+  private ButtonStyleSet _diplomacyBreakStyles;
+  private ButtonStyleSet _leaveSpectateStyles;
 
   // Top bar
   private ColorRect _myColorDot = null!;
@@ -138,6 +163,9 @@ public partial class GameHud : CanvasLayer {
   private Button _chatToggle = null!;
   private Button _followToggle = null!;
   private Button _muteToggle = null!;
+  private Button _lobbyButton = null!;
+  private Button _resignButton = null!;
+  private Button _leaveSpectateButton = null!;
 
   // Scoreboard
   private PanelContainer _scoreboardPanel = null!;
@@ -193,6 +221,7 @@ public partial class GameHud : CanvasLayer {
   private VBoxContainer _gameOverLeaderboard = null!;
   private ConfirmationDialog _resignDialog = null!;
   private ConfirmationDialog _kickDialog = null!;
+  private ConfirmationDialog _breakPeaceDialog = null!;
 
   public bool IsModalOpen =>
     _built && (_techTree.Visible || _gameOverOverlay.Visible || _cityRewardOverlay.Visible);
@@ -214,6 +243,8 @@ public partial class GameHud : CanvasLayer {
   public event Action<string>? OnResearchPressed;
   public event Action? OnFocusCapitalPressed;
   public event Action<Vector2I>? OnMinimapJump;
+  public event Action<uint, DiplomacyAction>? OnDiplomacyActionPressed;
+  public event Action? OnLeaveSpectatePressed;
 
   public override void _Ready() {
     EnsureBuilt();
@@ -254,6 +285,19 @@ public partial class GameHud : CanvasLayer {
     }
 
     RefreshTopBar(state);
+    if (!state.IsSpectator && state.MyPlayer is { } me) {
+      _notifiedPeaceOffers.RemoveWhere(id => !me.PendingPeaceFrom.Contains(id));
+      foreach (var offererId in me.PendingPeaceFrom) {
+        if (!_notifiedPeaceOffers.Add(offererId)) continue;
+        var message = $"{PlayerDisplayName(state.GetPlayer(offererId))} offered you Peace! Open Players to respond.";
+        var accent = new Color(0.32f, 0.88f, 0.62f);
+        ShowToast(message, accent);
+        AddActivity(message, accent);
+      }
+    } else {
+      _notifiedPeaceOffers.Clear();
+    }
+
     _scoreboardDirty = true;
     if (_scoreboardPanel.Visible)
       RefreshScoreboard(state);
@@ -789,6 +833,64 @@ public partial class GameHud : CanvasLayer {
       new Color(0.09f, 0.12f, 0.19f, 0.80f),
       new Color(0.22f, 0.30f, 0.44f, 0.55f),
       8, 1, 12, 7);
+
+    _teamPillStyles = [
+      MakeBox(new Color(0.10f, 0.24f, 0.40f, 0.95f), new Color(0.36f, 0.68f, 0.98f, 0.90f), 6, 1, 5, 1),
+      MakeBox(new Color(0.38f, 0.12f, 0.14f, 0.95f), new Color(0.96f, 0.42f, 0.40f, 0.90f), 6, 1, 5, 1),
+      MakeBox(new Color(0.08f, 0.30f, 0.18f, 0.95f), new Color(0.30f, 0.86f, 0.54f, 0.90f), 6, 1, 5, 1),
+      MakeBox(new Color(0.36f, 0.26f, 0.06f, 0.95f), new Color(0.98f, 0.78f, 0.28f, 0.90f), 6, 1, 5, 1),
+    ];
+
+    _diplomacyNeutralStyle = MakeBox(
+      new Color(0.14f, 0.17f, 0.24f, 0.92f),
+      new Color(0.38f, 0.44f, 0.56f, 0.75f), 6, 1, 6, 1);
+    _diplomacyPeaceStyle = MakeBox(
+      new Color(0.08f, 0.28f, 0.18f, 0.95f),
+      new Color(0.30f, 0.84f, 0.54f, 0.90f), 6, 1, 6, 1);
+    _diplomacyPendingStyle = MakeBox(
+      new Color(0.36f, 0.24f, 0.06f, 0.95f),
+      new Color(0.96f, 0.72f, 0.24f, 0.90f), 6, 1, 6, 1);
+    _diplomacyLockedStyle = MakeBox(
+      new Color(0.36f, 0.12f, 0.16f, 0.95f),
+      new Color(0.94f, 0.40f, 0.44f, 0.90f), 6, 1, 6, 1);
+    _diplomacyEmbassyPillStyle = MakeBox(
+      new Color(0.10f, 0.24f, 0.38f, 0.95f),
+      new Color(0.38f, 0.72f, 0.98f, 0.90f), 6, 1, 6, 1);
+
+    _diplomacyEmbassyStyles = MakeButtonStyles(
+      new Color(0.12f, 0.28f, 0.44f, 0.95f),
+      new Color(0.16f, 0.36f, 0.56f, 1.0f),
+      new Color(0.09f, 0.22f, 0.36f, 1.0f),
+      new Color(0.12f, 0.15f, 0.22f, 0.80f),
+      new Color(0.38f, 0.72f, 0.98f, 0.90f),
+      new Color(0.28f, 0.32f, 0.42f, 0.55f), 6, 1, 7, 2);
+    _diplomacyPeaceStyles = MakeButtonStyles(
+      new Color(0.10f, 0.34f, 0.22f, 0.95f),
+      new Color(0.14f, 0.44f, 0.28f, 1.0f),
+      new Color(0.08f, 0.26f, 0.17f, 1.0f),
+      new Color(0.12f, 0.15f, 0.22f, 0.80f),
+      new Color(0.32f, 0.86f, 0.56f, 0.90f),
+      new Color(0.28f, 0.32f, 0.42f, 0.55f), 6, 1, 7, 2);
+    _diplomacyDeclineStyles = MakeButtonStyles(
+      new Color(0.24f, 0.18f, 0.22f, 0.95f),
+      new Color(0.34f, 0.24f, 0.28f, 1.0f),
+      new Color(0.18f, 0.13f, 0.16f, 1.0f),
+      new Color(0.12f, 0.15f, 0.22f, 0.80f),
+      new Color(0.68f, 0.48f, 0.54f, 0.85f),
+      new Color(0.28f, 0.32f, 0.42f, 0.55f), 6, 1, 7, 2);
+    _diplomacyBreakStyles = MakeButtonStyles(
+      new Color(0.36f, 0.13f, 0.16f, 0.95f),
+      new Color(0.46f, 0.17f, 0.20f, 1.0f),
+      new Color(0.28f, 0.10f, 0.12f, 1.0f),
+      new Color(0.12f, 0.15f, 0.22f, 0.80f),
+      new Color(0.92f, 0.38f, 0.42f, 0.90f),
+      new Color(0.28f, 0.32f, 0.42f, 0.55f), 6, 1, 7, 2);
+
+    var leaveBg = new Color(0.28f, 0.14f, 0.18f, 0.94f);
+    var leaveBorder = new Color(0.78f, 0.34f, 0.38f, 0.82f);
+    _leaveSpectateStyles = MakeButtonStyles(
+      leaveBg, leaveBg.Lightened(0.14f), leaveBg.Darkened(0.12f), leaveBg.Darkened(0.30f),
+      leaveBorder, leaveBorder.Darkened(0.30f), 7, 1, 8, 4);
   }
 
   private void HandleMuteChanged(bool muted) {
@@ -1015,28 +1117,45 @@ public partial class GameHud : CanvasLayer {
     };
     right.AddChild(_muteToggle);
 
-    var lobbyBtn = MakeTopButton("Lobby", new Color(0.11f, 0.16f, 0.26f, 0.92f), new Color(0.30f, 0.42f, 0.60f, 0.72f));
-    lobbyBtn.TooltipText = "Return to lobby without resigning";
-    lobbyBtn.Pressed += () => {
+    _lobbyButton = MakeTopButton("Lobby", new Color(0.11f, 0.16f, 0.26f, 0.92f), new Color(0.30f, 0.42f, 0.60f, 0.72f));
+    _lobbyButton.TooltipText = "Return to lobby without resigning";
+    _lobbyButton.Pressed += () => {
       SoundManager.Instance?.PlayClick();
       OnBackToLobbyPressed?.Invoke();
     };
-    right.AddChild(lobbyBtn);
+    right.AddChild(_lobbyButton);
 
-    var resignBtn = MakeTopButton("Resign", new Color(0.28f, 0.11f, 0.14f, 0.92f), new Color(0.74f, 0.28f, 0.32f, 0.75f));
-    resignBtn.TooltipText = "Forfeit this match";
-    resignBtn.Pressed += () => {
+    _resignButton = MakeTopButton("Resign", new Color(0.28f, 0.11f, 0.14f, 0.92f), new Color(0.74f, 0.28f, 0.32f, 0.75f));
+    _resignButton.TooltipText = "Forfeit this match";
+    _resignButton.Pressed += () => {
       SoundManager.Instance?.PlayClick();
       _resignDialog.PopupCentered();
     };
-    right.AddChild(resignBtn);
+    right.AddChild(_resignButton);
+
+    _leaveSpectateButton = new Button {
+      Text = "Leave Spectate",
+      CustomMinimumSize = new Vector2(0, 30),
+      FocusMode = Control.FocusModeEnum.None,
+      MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+      TooltipText = "Exit spectator mode and return to lobby",
+      Visible = false,
+    };
+    _leaveSpectateButton.AddThemeFontSizeOverride("font_size", 11);
+    _leaveSpectateButton.AddThemeColorOverride("font_color", new Color(0.98f, 0.90f, 0.92f));
+    ApplyButtonStyleSet(_leaveSpectateButton, _leaveSpectateStyles);
+    _leaveSpectateButton.Pressed += () => {
+      SoundManager.Instance?.PlayClick();
+      OnLeaveSpectatePressed?.Invoke();
+    };
+    right.AddChild(_leaveSpectateButton);
   }
 
   private void BuildScoreboard() {
     _scoreboardPanel = new PanelContainer {
       Visible = false,
       MouseFilter = Control.MouseFilterEnum.Stop,
-      CustomMinimumSize = new Vector2(276, 0),
+      CustomMinimumSize = new Vector2(330, 0),
     };
     var style = MakeBox(new Color(0.06f, 0.09f, 0.15f, 0.94f), new Color(0.26f, 0.36f, 0.52f, 0.80f), 10, 1, 12, 10);
     style.ShadowColor = new Color(0f, 0f, 0f, 0.40f);
@@ -1044,7 +1163,7 @@ public partial class GameHud : CanvasLayer {
     _scoreboardPanel.AddThemeStyleboxOverride("panel", style);
     AddChild(_scoreboardPanel);
     _scoreboardPanel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
-    _scoreboardPanel.OffsetLeft = -290;
+    _scoreboardPanel.OffsetLeft = -344;
     _scoreboardPanel.OffsetRight = -14;
     _scoreboardPanel.OffsetTop = 58;
     _scoreboardPanel.OffsetBottom = 58;
@@ -1053,7 +1172,7 @@ public partial class GameHud : CanvasLayer {
     box.AddThemeConstantOverride("separation", 6);
     _scoreboardPanel.AddChild(box);
 
-    var header = MakeHudLabel("Scoreboard", 13, new Color(0.86f, 0.92f, 1.0f));
+    var header = MakeHudLabel("Players & Diplomacy", 13, new Color(0.86f, 0.92f, 1.0f));
     box.AddChild(header);
 
     box.AddChild(new ColorRect {
@@ -1089,7 +1208,9 @@ public partial class GameHud : CanvasLayer {
   }
 
   private void UpdateScoreboardPlacement() {
-    var contentHeight = Math.Max(22, _lastScoreboardCount * 22 + Math.Max(0, _lastScoreboardCount - 1) * 4);
+    var estimatedHeight = Math.Max(22,
+      _lastScoreboardCount * 24 + _lastScoreboardDiplomacyCount * 30 + Math.Max(0, _lastScoreboardCount - 1) * 6);
+    var contentHeight = Math.Max(estimatedHeight, (int)_scoreboardList.GetCombinedMinimumSize().Y);
     if (_minimap.Visible) {
       _scoreboardPanel.OffsetTop = 266;
       _scoreboardPanel.OffsetBottom = 266;
@@ -1761,29 +1882,63 @@ public partial class GameHud : CanvasLayer {
     };
     _kickDialog.Confirmed += () => OnKickOverdueConfirmed?.Invoke();
     AddChild(_kickDialog);
+
+    _breakPeaceDialog = new ConfirmationDialog {
+      Title = "Break Peace Treaty",
+      DialogText = "Breaking peace evicts your troops from their territory and locks attacks for 1 turn!",
+      OkButtonText = "Break Peace",
+    };
+    _breakPeaceDialog.Confirmed += () => {
+      if (_pendingBreakPeaceTargetId != 0)
+        OnDiplomacyActionPressed?.Invoke(_pendingBreakPeaceTargetId, DiplomacyAction.BreakPeace);
+      _pendingBreakPeaceTargetId = 0;
+    };
+    AddChild(_breakPeaceDialog);
   }
 
   private void RefreshTopBar(ClientGameState state) {
-    var me = state.MyPlayer;
-    if (me != null) {
-      _myColorDot.Color = TechCatalog.PlayerColor(me.PlayerId);
-      var tribeName = TribeDisplayName(me.Tribe);
-      _myNameLabel.Text = $"{PlayerDisplayName(me)} • {tribeName}";
-      var income = state.Income(me.PlayerId);
-      _starsLabel.Text = income >= 0 ? $"★ {me.Stars} (+{income})" : $"★ {me.Stars} ({income})";
-      _scoreLabel.Text = $"Score: {me.Score}";
-      _citiesLabel.Text = $"Cities: {state.OwnedCities(me.PlayerId)}";
-    } else {
+    if (state.IsSpectator) {
       _myColorDot.Color = TechCatalog.PlayerColor(0);
-      _myNameLabel.Text = "Spectator";
+      _myNameLabel.Text = state.SpectatorDelayed ? "SPECTATING (2T DELAY)" : "SPECTATING";
       _starsLabel.Text = "★ —";
       _scoreLabel.Text = "Score: —";
       _citiesLabel.Text = "Cities: —";
+      _leaveSpectateButton.Visible = true;
+      _resignButton.Visible = false;
+      _lobbyButton.Visible = false;
+    } else {
+      _leaveSpectateButton.Visible = false;
+      _resignButton.Visible = true;
+      _lobbyButton.Visible = true;
+
+      var me = state.MyPlayer;
+      if (me != null) {
+        _myColorDot.Color = TechCatalog.PlayerColor(me.PlayerId);
+        var tribeName = TribeDisplayName(me.Tribe);
+        _myNameLabel.Text = $"{PlayerDisplayName(me)} • {tribeName}";
+        var income = state.Income(me.PlayerId);
+        _starsLabel.Text = income >= 0 ? $"★ {me.Stars} (+{income})" : $"★ {me.Stars} ({income})";
+        _scoreLabel.Text = $"Score: {me.Score}";
+        _citiesLabel.Text = $"Cities: {state.OwnedCities(me.PlayerId)}";
+      } else {
+        _myColorDot.Color = TechCatalog.PlayerColor(0);
+        _myNameLabel.Text = "Spectator";
+        _starsLabel.Text = "★ —";
+        _scoreLabel.Text = "Score: —";
+        _citiesLabel.Text = "Cities: —";
+      }
     }
 
     var turnPart = state.MaxTurns > 0 ? $"Turn {state.Turn}/{state.MaxTurns}" : $"Turn {state.Turn}";
     int badgeState;
-    if (state.Over) {
+    if (state.IsSpectator) {
+      badgeState = state.Over ? 0 : 2;
+      _turnLabel.Text = state.Over
+        ? $"{turnPart} • GAME OVER"
+        : state.SpectatorDelayed
+          ? $"{turnPart} • SPECTATING (2T DELAY)"
+          : $"{turnPart} • SPECTATING";
+    } else if (state.Over) {
       badgeState = 0;
       _turnLabel.Text = $"{turnPart} • GAME OVER";
     } else if (state.IsMyTurn) {
@@ -1818,9 +1973,18 @@ public partial class GameHud : CanvasLayer {
     _scoreboardDirty = false;
     ClearChildren(_scoreboardList);
     var ranked = SortedPlayers(state);
+    var diplomacyRows = 0;
+    var showDiplomacy = !state.IsSpectator && state.MyPlayerId != 0 && !state.Over;
+
     foreach (var p in ranked) {
+      var itemBox = new VBoxContainer {
+        SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+        MouseFilter = Control.MouseFilterEnum.Ignore,
+      };
+      itemBox.AddThemeConstantOverride("separation", 3);
+
       var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-      row.AddThemeConstantOverride("separation", 7);
+      row.AddThemeConstantOverride("separation", 6);
 
       var active = !state.Over && p.Alive && p.PlayerId == state.CurrentPlayerId;
       var marker = MakeHudLabel(active ? "▶" : "", 11, new Color(0.98f, 0.78f, 0.32f));
@@ -1835,6 +1999,9 @@ public partial class GameHud : CanvasLayer {
       };
       row.AddChild(dot);
 
+      if (MakeTeamPill(p.TeamId) is { } teamPill)
+        row.AddChild(teamPill);
+
       var nameText = p.PlayerId == state.MyPlayerId ? $"{PlayerDisplayName(p)} (You)" : PlayerDisplayName(p);
       var nameColor = p.Alive ? new Color(0.94f, 0.96f, 1.0f) : new Color(0.54f, 0.58f, 0.66f);
       var nameLbl = MakeHudLabel(nameText, 12, nameColor);
@@ -1847,15 +2014,73 @@ public partial class GameHud : CanvasLayer {
 
       var scoreLbl = MakeHudLabel(p.Alive ? $"{p.Score}" : "OUT", 12,
         p.Alive ? new Color(0.98f, 0.84f, 0.36f) : new Color(0.86f, 0.42f, 0.42f));
-      scoreLbl.CustomMinimumSize = new Vector2(44, 0);
+      scoreLbl.CustomMinimumSize = new Vector2(40, 0);
       scoreLbl.HorizontalAlignment = HorizontalAlignment.Right;
       row.AddChild(scoreLbl);
 
-      _scoreboardList.AddChild(row);
+      itemBox.AddChild(row);
+
+      if (showDiplomacy && p.Alive && p.PlayerId != state.MyPlayerId &&
+          !state.AreTeammates(state.MyPlayerId, p.PlayerId)) {
+        diplomacyRows++;
+        var diplomacyRow = new HFlowContainer {
+          SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+          MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        diplomacyRow.AddThemeConstantOverride("h_separation", 4);
+        diplomacyRow.AddThemeConstantOverride("v_separation", 3);
+
+        var spacer = new Control {
+          CustomMinimumSize = new Vector2(18, 1),
+          MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        diplomacyRow.AddChild(spacer);
+
+        if (state.AreAllies(state.MyPlayerId, p.PlayerId))
+          diplomacyRow.AddChild(MakeSmallPill("Peace", _diplomacyPeaceStyle, COLOR_DIPLOMACY_PEACE_FONT));
+        else if (state.HasPendingPeaceFrom(state.MyPlayerId, p.PlayerId) ||
+                 state.HasPendingPeaceFrom(p.PlayerId, state.MyPlayerId))
+          diplomacyRow.AddChild(MakeSmallPill("Peace Offered", _diplomacyPendingStyle, COLOR_DIPLOMACY_PENDING_FONT));
+        else if (state.IsAttackLocked(state.MyPlayerId, p.PlayerId))
+          diplomacyRow.AddChild(MakeSmallPill("Attack Locked", _diplomacyLockedStyle, COLOR_DIPLOMACY_LOCKED_FONT));
+        else
+          diplomacyRow.AddChild(MakeSmallPill("Neutral", _diplomacyNeutralStyle, COLOR_DIPLOMACY_NEUTRAL_FONT));
+
+        if (state.HasEmbassy(state.MyPlayerId, p.PlayerId))
+          diplomacyRow.AddChild(MakeSmallPill("Embassy", _diplomacyEmbassyPillStyle, COLOR_DIPLOMACY_EMBASSY_FONT));
+
+        var targetId = p.PlayerId;
+        if (state.CanEstablishEmbassy(targetId)) {
+          diplomacyRow.AddChild(MakeDiplomacyButton("Embassy (5★)", _diplomacyEmbassyStyles, () =>
+            OnDiplomacyActionPressed?.Invoke(targetId, DiplomacyAction.EstablishEmbassy)));
+        }
+
+        if (state.CanAcceptPeace(targetId)) {
+          diplomacyRow.AddChild(MakeDiplomacyButton("Accept Peace", _diplomacyPeaceStyles, () =>
+            OnDiplomacyActionPressed?.Invoke(targetId, DiplomacyAction.AcceptPeace)));
+          diplomacyRow.AddChild(MakeDiplomacyButton("Decline", _diplomacyDeclineStyles, () =>
+            OnDiplomacyActionPressed?.Invoke(targetId, DiplomacyAction.DeclinePeace)));
+        } else if (state.CanOfferPeace(targetId)) {
+          diplomacyRow.AddChild(MakeDiplomacyButton("Offer Peace", _diplomacyPeaceStyles, () =>
+            OnDiplomacyActionPressed?.Invoke(targetId, DiplomacyAction.OfferPeace)));
+        }
+
+        if (state.CanBreakPeace(targetId)) {
+          diplomacyRow.AddChild(MakeDiplomacyButton("Break Peace", _diplomacyBreakStyles, () => {
+            _pendingBreakPeaceTargetId = targetId;
+            _breakPeaceDialog.PopupCentered();
+          }));
+        }
+
+        itemBox.AddChild(diplomacyRow);
+      }
+
+      _scoreboardList.AddChild(itemBox);
     }
 
     // Cap scroll height so large player counts never overlap the minimap or bottom HUD bar on 1280x720.
     _lastScoreboardCount = ranked.Count;
+    _lastScoreboardDiplomacyCount = diplomacyRows;
     UpdateScoreboardPlacement();
   }
 
@@ -1865,8 +2090,14 @@ public partial class GameHud : CanvasLayer {
     Vector2I? hoveredTile,
     AttackTargetInfo? hoveredAttack,
     HashSet<Vector2I>? reachableTiles) {
-    // Contextual preview banner (Convert > Attack > Embark/Disembark > Ancient Ruin)
-    if (TryGetConvertPreview(state, selectedTile, hoveredTile)) {
+    // Contextual preview banner (Infiltrate > Convert > Attack > Embark/Disembark > Ancient Ruin)
+    if (selectedTile is { } sel && hoveredTile is { } hov &&
+        state.GetInfiltratePreview(sel, hov) is { } infiltrate) {
+      _combatPreviewLabel.Text =
+        $"Infiltrate — steal {infiltrate.StealStars} stars & spawn {infiltrate.RebelCount} {infiltrate.RebelKind}!";
+      SetPreviewColor(0);
+      _combatPreviewLabel.Visible = true;
+    } else if (TryGetConvertPreview(state, selectedTile, hoveredTile)) {
       _combatPreviewLabel.Text = "✨ Click to CONVERT enemy unit!";
       SetPreviewColor(0);
       _combatPreviewLabel.Visible = true;
@@ -1903,7 +2134,7 @@ public partial class GameHud : CanvasLayer {
       RefreshTileBadges(state, sel);
       _tileInfoLabel.Text = DescribeTile(state, sel);
       SetTileInfoColor(0);
-      if (state.IsTileExplored(sel))
+      if (!state.IsSpectator && state.IsTileExplored(sel))
         RebuildActionButtonsIfChanged(state, sel);
       else
         ClearActionButtons();
@@ -1920,6 +2151,16 @@ public partial class GameHud : CanvasLayer {
     }
 
     // Next Unit & End Turn buttons
+    if (state.IsSpectator) {
+      _confirmingEndTurn = false;
+      _nextUnitButton.Visible = false;
+      _endTurnButton.Visible = false;
+      ClearActionButtons();
+      return;
+    }
+
+    _nextUnitButton.Visible = true;
+    _endTurnButton.Visible = true;
     var unactedCount = state.UnactedUnitCount;
     var hasUnacted = unactedCount > 0;
     var nextUnitEnabled = state.IsMyTurn && hasUnacted;
@@ -2074,7 +2315,10 @@ public partial class GameHud : CanvasLayer {
     var stats = state.Troops[selTroop.Type];
     if (!CanConvertFrom(state, selTroop, stats)) return false;
     var defender = state.Troops[hov];
-    if (!defender.IsValid() || defender.Player == selTroop.Player) return false;
+    if (!defender.IsValid() || defender.Player == selTroop.Player ||
+        state.AreAllies(selTroop.Player, defender.Player) ||
+        state.IsAttackLocked(selTroop.Player, defender.Player))
+      return false;
     var distance = Math.Max(Math.Abs(sel.X - hov.X), Math.Abs(sel.Y - hov.Y));
     return distance <= (int)stats.Range;
   }
@@ -2574,6 +2818,9 @@ public partial class GameHud : CanvasLayer {
     };
     hbox.AddChild(dot);
 
+    if (MakeTeamPill(player.TeamId) is { } teamPill)
+      hbox.AddChild(teamPill);
+
     var nameLbl = MakeHudLabel(isMe ? $"{PlayerDisplayName(player)} (You)" : PlayerDisplayName(player), 14,
       player.Alive ? new Color(0.96f, 0.98f, 1.0f) : new Color(0.62f, 0.66f, 0.74f));
     nameLbl.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -2627,6 +2874,38 @@ public partial class GameHud : CanvasLayer {
     ApplyButtonStyles(btn, bg, bg.Lightened(0.14f), bg.Darkened(0.12f), bg.Darkened(0.30f), border, border.Darkened(0.30f),
       7, 1, 6, 4);
     return btn;
+  }
+
+  private PanelContainer? MakeTeamPill(byte teamId) {
+    if (teamId is < 1 or > 4) return null;
+    var index = teamId - 1;
+    return MakeSmallPill($"[T{teamId}]", _teamPillStyles[index], COLOR_TEAM_FONTS[index]);
+  }
+
+  private static PanelContainer MakeSmallPill(string text, StyleBoxFlat style, Color fontColor) {
+    var pill = new PanelContainer {
+      SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+      MouseFilter = Control.MouseFilterEnum.Ignore,
+    };
+    pill.AddThemeStyleboxOverride("panel", style);
+    pill.AddChild(MakeHudLabel(text, 10, fontColor));
+    return pill;
+  }
+
+  private static Button MakeDiplomacyButton(string text, in ButtonStyleSet styles, Action onPressed) {
+    var button = new Button {
+      Text = text,
+      FocusMode = Control.FocusModeEnum.None,
+      MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+    };
+    button.AddThemeFontSizeOverride("font_size", 10);
+    button.AddThemeColorOverride("font_color", new Color(0.95f, 0.97f, 1.0f));
+    ApplyButtonStyleSet(button, styles);
+    button.Pressed += () => {
+      SoundManager.Instance?.PlayClick();
+      onPressed();
+    };
+    return button;
   }
 
   private static Label MakeHudLabel(string text, int fontSize, Color color) {

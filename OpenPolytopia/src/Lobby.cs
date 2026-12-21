@@ -40,6 +40,18 @@ public partial class Lobby : Control {
     ("Lakes", MapType.Lakes),
     ("Archipelago", MapType.Archipelago),
   ];
+  private static readonly (string Label, byte Id)[] TEAM_OPTIONS = [
+    ("FFA", 0),
+    ("Team 1", 1),
+    ("Team 2", 2),
+    ("Team 3", 3),
+    ("Team 4", 4),
+  ];
+  private static readonly (string Label, byte Mode)[] DRAFT_MODES = [
+    ("Free Pick", 0),
+    ("Unique Tribes", 1),
+    ("Mirror Match", 2),
+  ];
 
   private static readonly Color BG_DARK = new(15f / 255f, 23f / 255f, 42f / 255f); // #0F172A
   private static readonly Color CARD_BG = new(17f / 255f, 24f / 255f, 39f / 255f, 0.96f); // #111827
@@ -60,17 +72,22 @@ public partial class Lobby : Control {
   private static readonly Color TEXT_MUTED = new(100f / 255f, 116f / 255f, 139f / 255f);
 
   private readonly List<Action> _cleanups = [];
-  private ItemList _lobbyList = null!, _gameList = null!;
+  private readonly List<ActiveGameInfo> _activeGames = [];
+  private ItemList _lobbyList = null!, _gameList = null!, _activeGameList = null!;
   private OptionButton _tribeButton = null!, _worldSizeButton = null!, _timerButton = null!, _gameModeButton = null!, _mapTypeButton = null!;
+  private OptionButton _teamButton = null!, _draftModeButton = null!;
+  private LineEdit _seedInput = null!;
+  private CheckBox _fogCheck = null!, _spectatorsCheck = null!;
   private PanelContainer _tribePreviewPanel = null!;
   private ColorRect _tribePreviewDot = null!;
   private Label _tribePreviewLabel = null!;
   private SpinBox _maxPlayersBox = null!;
   private Button _createButton = null!, _joinButton = null!, _leaveButton = null!;
   private Button _openButton = null!, _closeButton = null!, _resignButton = null!, _skipButton = null!, _kickButton = null!;
+  private Button _spectateButton = null!;
   private CheckButton _readyButton = null!;
   private ConfirmationDialog _kickDialog = null!, _resignDialog = null!;
-  private Label _statusLabel = null!, _gameStatusLabel = null!, _clockLabel = null!;
+  private Label _statusLabel = null!, _gameStatusLabel = null!, _clockLabel = null!, _activeGamesStatusLabel = null!;
   private ScrollContainer _chatScroll = null!;
   private VBoxContainer _chatList = null!;
   private LineEdit _chatInput = null!;
@@ -81,7 +98,7 @@ public partial class Lobby : Control {
   private ulong _openGameId, _requestedGameId, _resignGameId, _pendingOverdueGameId, _clockReceivedAt;
   private uint _clockMode, _clockPlayerId, _myGamePlayerId;
   private long _clockRemainingMs;
-  private bool _hasClock, _awaitingStartedGame, _switching;
+  private bool _hasClock, _awaitingStartedGame, _switching, _syncingTeam;
   private long _lastClockSecond = long.MinValue;
   private bool _lastClockOverdue;
   private uint _lastClockPlayerId;
@@ -95,6 +112,8 @@ public partial class Lobby : Control {
     Sub(() => _network.OnLobbyJoined += OnLobbyJoined, () => _network.OnLobbyJoined -= OnLobbyJoined);
     Sub(() => _network.OnLobbyLeft += OnLobbyLeft, () => _network.OnLobbyLeft -= OnLobbyLeft);
     Sub(() => _network.OnReadySet += OnReadySet, () => _network.OnReadySet -= OnReadySet);
+    Sub(() => _network.SetTeamResponded += OnSetTeamResponded, () => _network.SetTeamResponded -= OnSetTeamResponded);
+    Sub(() => _network.ActiveGamesReceived += OnActiveGamesReceived, () => _network.ActiveGamesReceived -= OnActiveGamesReceived);
     Sub(() => _network.OnGameStarted += OnGameStarted, () => _network.OnGameStarted -= OnGameStarted);
     Sub(() => _network.OnGameState += OnGameState, () => _network.OnGameState -= OnGameState);
     Sub(() => _network.OnGameChanged += OnGameChanged, () => _network.OnGameChanged -= OnGameChanged);
@@ -105,8 +124,10 @@ public partial class Lobby : Control {
     Sub(() => _network.OnDisconnected += OnNetworkDisconnected, () => _network.OnDisconnected -= OnNetworkDisconnected);
     _network.RefreshLobbies();
     _network.RefreshMyGames();
+    _network.RequestActiveGames();
     RefreshList();
     RefreshGameList();
+    RefreshActiveGameList();
     UpdateButtons();
     if (NetworkNode.PendingRematch) {
       NetworkNode.PendingRematch = false;
@@ -195,6 +216,7 @@ public partial class Lobby : Control {
     var refreshButton = AddButton(headerBar, "Refresh", () => {
       _network.RefreshLobbies();
       _network.RefreshMyGames();
+      _network.RequestActiveGames();
     });
     StyleButton(refreshButton, SLATE_BG, SLATE_BORDER);
     var logoutButton = AddButton(headerBar, "Logout", () => {
@@ -247,6 +269,17 @@ public partial class Lobby : Control {
     StyleSpinBox(_maxPlayersBox);
     _worldSizeButton.ItemSelected += _ => ClampMaxPlayers();
 
+    AddFieldLabel(createBar, "Team:");
+    _teamButton = Add(createBar, new OptionButton());
+    foreach (var (label, id) in TEAM_OPTIONS) _teamButton.AddItem(label, id);
+    _teamButton.Select(_teamButton.GetItemIndex(0));
+    StyleOptionButton(_teamButton);
+    _teamButton.ItemSelected += _ => {
+      if (_syncingTeam) return;
+      if (SelectedLobby() is { } lobby && lobby[_network.PlayerId] != null)
+        _network.SetTeam(lobby.Id, (byte)_teamButton.GetSelectedId());
+    };
+
     var createSpacer = Add(createBar, new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
     createSpacer.MouseFilter = MouseFilterEnum.Ignore;
 
@@ -259,7 +292,13 @@ public partial class Lobby : Control {
         (uint)_tribeButton.GetSelectedId(),
         (uint)_timerButton.GetSelectedId(),
         (uint)_gameModeButton.GetSelectedId(),
-        (uint)_mapTypeButton.GetSelectedId());
+        (uint)_mapTypeButton.GetSelectedId(),
+        SelectedSeed(),
+        (byte)_draftModeButton.GetSelectedId(),
+        _fogCheck.ButtonPressed,
+        _spectatorsCheck.ButtonPressed,
+        spectatorDelay: false,
+        (byte)_teamButton.GetSelectedId());
     });
     StyleButton(_createButton, EMERALD_BG, EMERALD_BORDER);
 
@@ -278,6 +317,37 @@ public partial class Lobby : Control {
     _timerButton.AddItem("24h", TIMER_DAILY);
     _timerButton.Select(_timerButton.GetItemIndex(TIMER_LIVE));
     StyleOptionButton(_timerButton);
+
+    AddFieldLabel(optionsBar, "Draft:");
+    _draftModeButton = Add(optionsBar, new OptionButton());
+    foreach (var (label, mode) in DRAFT_MODES) _draftModeButton.AddItem(label, mode);
+    _draftModeButton.Select(_draftModeButton.GetItemIndex(0));
+    StyleOptionButton(_draftModeButton);
+
+    AddFieldLabel(optionsBar, "Seed:");
+    _seedInput = Add(optionsBar, new LineEdit {
+      CustomMinimumSize = new Vector2(78, 0),
+      PlaceholderText = "Random",
+      MaxLength = 11,
+    });
+    StyleLineEdit(_seedInput);
+
+    _fogCheck = Add(optionsBar, new CheckBox {
+      Text = "Fog",
+      ButtonPressed = true,
+      FocusMode = FocusModeEnum.None,
+      MouseDefaultCursorShape = CursorShape.PointingHand,
+    });
+    StyleCheckBox(_fogCheck);
+
+    _spectatorsCheck = Add(optionsBar, new CheckBox {
+      Text = "Spec",
+      ButtonPressed = true,
+      TooltipText = "Allow spectators",
+      FocusMode = FocusModeEnum.None,
+      MouseDefaultCursorShape = CursorShape.PointingHand,
+    });
+    StyleCheckBox(_spectatorsCheck);
 
     // 1-line Tribe Preview pill
     _tribePreviewPanel = Add(optionsBar, new PanelContainer {
@@ -308,7 +378,7 @@ public partial class Lobby : Control {
     var bottomBar = Add(lobbiesBox, new HBoxContainer());
     bottomBar.AddThemeConstantOverride("separation", 8);
     _joinButton = AddButton(bottomBar, "Join", () =>
-      WithSelectedLobby(l => _network.JoinLobby(l.Id, (uint)_tribeButton.GetSelectedId())));
+      WithSelectedLobby(l => _network.JoinLobby(l.Id, (uint)_tribeButton.GetSelectedId(), (byte)_teamButton.GetSelectedId())));
     StyleButton(_joinButton, SKY_BG, SKY_BORDER);
     _leaveButton = AddButton(bottomBar, "Leave", () => WithSelectedLobby(l => _network.LeaveLobby(l.Id)));
     StyleButton(_leaveButton, CRIMSON_BG, CRIMSON_BORDER);
@@ -328,16 +398,29 @@ public partial class Lobby : Control {
     _statusLabel.AddThemeFontSizeOverride("font_size", 13);
     _statusLabel.AddThemeColorOverride("font_color", TEXT_SLATE);
 
-    // My Games card
-    var gamesCard = AddCard(root, out var gamesBox);
+    // My Games + Active Games (Spectate) side-by-side
+    var gamesRow = Add(root, new HBoxContainer {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      SizeFlagsVertical = SizeFlags.ExpandFill,
+    });
+    gamesRow.AddThemeConstantOverride("separation", 12);
+
+    var gamesCard = AddCard(gamesRow, out var gamesBox);
     gamesCard.SizeFlagsVertical = SizeFlags.ExpandFill;
 
-    var gamesHeading = Add(gamesBox, new Label {
+    var gamesHeadingRow = Add(gamesBox, new HBoxContainer());
+    var gamesHeading = Add(gamesHeadingRow, new Label {
       Text = "My Games",
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
       HorizontalAlignment = HorizontalAlignment.Left,
     });
     gamesHeading.AddThemeFontSizeOverride("font_size", 19);
     gamesHeading.AddThemeColorOverride("font_color", TEXT_LIGHT);
+    _clockLabel = Add(gamesHeadingRow, new Label {
+      VerticalAlignment = VerticalAlignment.Center,
+    });
+    _clockLabel.AddThemeFontSizeOverride("font_size", 13);
+    _clockLabel.AddThemeColorOverride("font_color", AMBER_BORDER);
 
     _gameList = AddList(gamesBox);
     _gameList.ItemActivated += index => {
@@ -345,28 +428,54 @@ public partial class Lobby : Control {
       if (id != 0) OpenGame(id);
     };
     var gamesBar = Add(gamesBox, new HBoxContainer());
-    gamesBar.AddThemeConstantOverride("separation", 8);
+    gamesBar.AddThemeConstantOverride("separation", 6);
     _openButton = AddButton(gamesBar, "Open", () => WithSelectedGame(OpenGame));
     StyleButton(_openButton, SKY_BG, SKY_BORDER);
     _closeButton = AddButton(gamesBar, "Close", () => { if (_openGameId != 0) _network.CloseGame(_openGameId); });
     StyleButton(_closeButton, SLATE_BG, SLATE_BORDER);
     _resignButton = AddButton(gamesBar, "Resign", () => WithSelectedGame(PromptResign));
     StyleButton(_resignButton, CRIMSON_BG, CRIMSON_BORDER);
-    _skipButton = AddButton(gamesBar, "Skip overdue turn", SkipOverdue, disabled: true);
+    _skipButton = AddButton(gamesBar, "Skip Turn", SkipOverdue, disabled: true);
+    _skipButton.TooltipText = "Skip overdue turn";
     StyleButton(_skipButton, AMBER_BG, AMBER_BORDER);
-    _kickButton = AddButton(gamesBar, "Kick overdue player", OnKickPressed, disabled: true);
+    _kickButton = AddButton(gamesBar, "Kick", OnKickPressed, disabled: true);
+    _kickButton.TooltipText = "Kick overdue player";
     StyleButton(_kickButton, CRIMSON_BG, CRIMSON_BORDER);
     _gameStatusLabel = Add(gamesBar, new Label {
       SizeFlagsHorizontal = SizeFlags.ExpandFill,
       VerticalAlignment = VerticalAlignment.Center,
+      ClipText = true,
     });
     _gameStatusLabel.AddThemeFontSizeOverride("font_size", 13);
     _gameStatusLabel.AddThemeColorOverride("font_color", TEXT_SLATE);
-    _clockLabel = Add(gamesBar, new Label {
-      VerticalAlignment = VerticalAlignment.Center,
+
+    var activeCard = AddCard(gamesRow, out var activeBox);
+    activeCard.SizeFlagsVertical = SizeFlags.ExpandFill;
+
+    var activeHeading = Add(activeBox, new Label {
+      Text = "Active Games (Spectate)",
+      HorizontalAlignment = HorizontalAlignment.Left,
     });
-    _clockLabel.AddThemeFontSizeOverride("font_size", 13);
-    _clockLabel.AddThemeColorOverride("font_color", AMBER_BORDER);
+    activeHeading.AddThemeFontSizeOverride("font_size", 19);
+    activeHeading.AddThemeColorOverride("font_color", TEXT_LIGHT);
+
+    _activeGameList = AddList(activeBox);
+    _activeGameList.CustomMinimumSize = new Vector2(0, 100);
+    _activeGameList.ItemActivated += index => {
+      var id = _activeGameList.GetItemMetadata((int)index).AsUInt64();
+      if (id != 0) SpectateGame(id);
+    };
+    var activeBar = Add(activeBox, new HBoxContainer());
+    activeBar.AddThemeConstantOverride("separation", 8);
+    _spectateButton = AddButton(activeBar, "Spectate", () => WithSelectedActiveGame(SpectateGame), disabled: true);
+    StyleButton(_spectateButton, SKY_BG, SKY_BORDER);
+    _activeGamesStatusLabel = Add(activeBar, new Label {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+      VerticalAlignment = VerticalAlignment.Center,
+      ClipText = true,
+    });
+    _activeGamesStatusLabel.AddThemeFontSizeOverride("font_size", 13);
+    _activeGamesStatusLabel.AddThemeColorOverride("font_color", TEXT_SLATE);
 
     // Compact Lobby Chat card (GameId == 0)
     var chatCard = Add(root, new PanelContainer {
@@ -423,7 +532,7 @@ public partial class Lobby : Control {
     var card = Add(parent, new PanelContainer {
       SizeFlagsHorizontal = SizeFlags.ExpandFill,
     });
-    var style = MakeBox(CARD_BG, BORDER_SLATE, cornerRadius: 14, borderWidth: 1, padX: 18, padY: 12);
+    var style = MakeBox(CARD_BG, BORDER_SLATE, cornerRadius: 14, borderWidth: 1, padX: 16, padY: 10);
     style.ShadowColor = new Color(0f, 0f, 0f, 0.42f);
     style.ShadowSize = 16;
     card.AddThemeStyleboxOverride("panel", style);
@@ -456,7 +565,7 @@ public partial class Lobby : Control {
     var list = Add(parent, new ItemList {
       SizeFlagsHorizontal = SizeFlags.ExpandFill,
       SizeFlagsVertical = SizeFlags.ExpandFill,
-      CustomMinimumSize = new Vector2(0, 110),
+      CustomMinimumSize = new Vector2(0, 100),
       FocusMode = FocusModeEnum.None,
     });
     list.AddThemeStyleboxOverride("panel", MakeBox(INPUT_BG, BORDER_SLATE, cornerRadius: 8, borderWidth: 1, padX: 8, padY: 6));
@@ -542,6 +651,15 @@ public partial class Lobby : Control {
     button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
   }
 
+  private static void StyleCheckBox(CheckBox box) {
+    box.AddThemeFontSizeOverride("font_size", 13);
+    box.AddThemeColorOverride("font_color", TEXT_SLATE);
+    box.AddThemeColorOverride("font_hover_color", Colors.White);
+    box.AddThemeColorOverride("font_pressed_color", TEXT_LIGHT);
+    box.AddThemeColorOverride("font_hover_pressed_color", Colors.White);
+    box.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+  }
+
   private static StyleBoxFlat MakeBox(Color bg, Color border, int cornerRadius, int borderWidth, float padX, float padY) {
     var style = new StyleBoxFlat {
       BgColor = bg,
@@ -582,6 +700,8 @@ public partial class Lobby : Control {
   }
   private uint SelectedWorldSize() =>
     _worldSizeButton.ItemCount > 0 ? (uint)_worldSizeButton.GetSelectedId() : DEFAULT_WORLD_SIZE;
+  private int SelectedSeed() =>
+    int.TryParse(_seedInput.Text.Trim(), out var parsedSeed) ? parsedSeed : 0;
   private void ClampMaxPlayers() {
     var limit = LobbyRules.MaxPlayersFor(SelectedWorldSize());
     _maxPlayersBox.MaxValue = limit;
@@ -597,11 +717,18 @@ public partial class Lobby : Control {
     UpdateButtons();
   }
   private void OnAuthenticated(bool ok) {
-    if (ok) ResetGameView("");
-    else if (!_network.AuthenticationRetryable) GetTree().ChangeSceneToFile("res://src/Game.tscn");
+    if (ok) {
+      ResetGameView("");
+      _network.RequestActiveGames();
+    }
+    else if (!_network.AuthenticationRetryable) {
+      GetTree().ChangeSceneToFile("res://src/Game.tscn");
+    }
   }
   private void OnNetworkDisconnected() {
     _readyButton.SetPressedNoSignal(false);
+    _activeGames.Clear();
+    RefreshActiveGameList();
     ResetGameView("Disconnected from the server");
   }
   private void ResetGameView(string status) {
@@ -646,19 +773,38 @@ public partial class Lobby : Control {
     GameMode.Glory => "Glory",
     _ => $"Mode {gameMode}",
   };
+  private static string FormatLobbyPlayer(LobbyPlayerData p) =>
+    p.TeamId > 0
+      ? $"{p.Name} [T{p.TeamId}] ({TribeName(p.Tribe)})"
+      : $"{p.Name} ({TribeName(p.Tribe)})";
   private string FormatLobby(LobbyData l) {
     var mode = l.TimerMode == TIMER_LIVE ? "live" : "24h";
+    var tags = new List<string>();
+    if (l.MapSeed != 0) tags.Add($"Seed {l.MapSeed}");
+    if (l.TribeDraftMode == 1) tags.Add("Unique");
+    else if (l.TribeDraftMode == 2) tags.Add("Mirror");
+    if (!l.FogEnabled) tags.Add("No Fog");
+    if (l.AllowSpectators) tags.Add(l.SpectatorDelay ? "Spec 2T" : "Spec");
+    var ruleTags = tags.Count == 0 ? "" : $", {string.Join(", ", tags)}";
     var players = l.Players.Count == 0
       ? ""
-      : $" — [{string.Join(", ", l.Players.Select(p => $"{p.Name} ({TribeName(p.Tribe)})"))}]";
+      : $" — [{string.Join(", ", l.Players.Select(FormatLobbyPlayer))}]";
     var flags = (l.Starting ? " (starting)" : "") + (l[_network.PlayerId] != null ? " (joined)" : "");
-    return $"Lobby {l.Id} — {l.PlayersCount}/{l.MaxPlayers} players ({l.ReadyCount} ready), {MapTypeName(l.MapType)} {l.WorldSize}×{l.WorldSize}, {GameModeName(l.GameMode)}, {mode}{players}{flags}";
+    return $"Lobby {l.Id} — {l.PlayersCount}/{l.MaxPlayers} players ({l.ReadyCount} ready), {MapTypeName(l.MapType)} {l.WorldSize}×{l.WorldSize}, {GameModeName(l.GameMode)}, {mode}{ruleTags}{players}{flags}";
+  }
+  private static string FormatActiveGame(ActiveGameInfo g) {
+    var extras = (g.FogEnabled ? "" : " (No Fog)") + (g.SpectatorDelayed ? " (2T Delay)" : "");
+    return $"Game {g.GameId} — Turn {g.Turn}, {MapTypeName(g.MapType)} {g.WorldSize}×{g.WorldSize}, {GameModeName(g.GameMode)}, {g.AliveCount}/{g.PlayerCount} alive{extras}";
   }
   private void RefreshList() => PopulateList(
     _lobbyList, _network.Lobbies.OrderBy(l => l.Id), SelectedLobby()?.Id ?? 0, l => l.Id, FormatLobby);
   private void RefreshGameList() => PopulateList(
     _gameList, _network.MyGames.OrderBy(id => id), SelectedId(_gameList), id => id,
     id => id == _openGameId ? $"Game {id} (open)" : $"Game {id}");
+  private void RefreshActiveGameList() {
+    PopulateList(_activeGameList, _activeGames.OrderBy(g => g.GameId), SelectedId(_activeGameList), g => g.GameId, FormatActiveGame);
+    _activeGamesStatusLabel.Text = _activeGames.Count == 0 ? "No active games" : $"{_activeGames.Count} available";
+  }
 
   private static ulong SelectedId(ItemList list) =>
     list.GetSelectedItems() is { Length: > 0 } selected ? list.GetItemMetadata(selected[0]).AsUInt64() : 0;
@@ -666,10 +812,16 @@ public partial class Lobby : Control {
     SelectedId(_lobbyList) is var id && id != 0 ? _network.Lobbies.FirstOrDefault(l => l.Id == id) : null;
   private void WithSelectedLobby(Action<LobbyData> action) { if (SelectedLobby() is { } lobby) action(lobby); }
   private void WithSelectedGame(Action<ulong> action) { if (SelectedId(_gameList) is var id && id != 0) action(id); }
+  private void WithSelectedActiveGame(Action<ulong> action) { if (SelectedId(_activeGameList) is var id && id != 0) action(id); }
 
   private void UpdateButtons() {
     var lobby = SelectedLobby();
     var member = lobby?[_network.PlayerId];
+    if (member != null) {
+      _syncingTeam = true;
+      SelectById(_teamButton, member.TeamId);
+      _syncingTeam = false;
+    }
     _createButton.Disabled = !_network.Authenticated || _tribeButton.ItemCount == 0;
     _joinButton.Disabled = lobby == null || member != null;
     _leaveButton.Disabled = _readyButton.Disabled = member == null;
@@ -678,12 +830,18 @@ public partial class Lobby : Control {
     _openButton.Disabled = gameId == 0 || gameId == _openGameId;
     _closeButton.Disabled = _openGameId == 0;
     _resignButton.Disabled = gameId == 0;
+    _spectateButton.Disabled = SelectedId(_activeGameList) == 0;
   }
 
   private void OpenGame(ulong gameId) {
     _requestedGameId = gameId;
     _gameStatusLabel.Text = $"Opening game {gameId}...";
     _network.OpenGame(gameId);
+  }
+  private void SpectateGame(ulong gameId) {
+    _requestedGameId = gameId;
+    _gameStatusLabel.Text = $"Spectating game {gameId}...";
+    _network.SpectateGame(gameId);
   }
   private void EnterPolyGame() {
     if (_switching) return;
@@ -722,6 +880,17 @@ public partial class Lobby : Control {
   private void OnLobbyJoined(LobbyActionResult result, ulong id) => OnLobbyAction(result, "Joined", id);
   private void OnLobbyLeft(LobbyActionResult result, ulong id) => OnLobbyAction(result, "Left", id);
   private void OnReadySet(LobbyActionResult result, ulong id) => OnLobbyAction(result, null, id);
+  private void OnSetTeamResponded(SetTeamResponsePacket packet) {
+    if (packet.Result != LobbyActionResult.Ok) _statusLabel.Text = $"Error: {packet.Result}";
+    else _statusLabel.Text = $"Updated team in lobby {packet.LobbyId}";
+    UpdateButtons();
+  }
+  private void OnActiveGamesReceived(ActiveGamesPacket packet) {
+    _activeGames.Clear();
+    _activeGames.AddRange(packet.Games);
+    RefreshActiveGameList();
+    UpdateButtons();
+  }
 
   private void OnGameStarted(GameStartedPacket packet) {
     if (!packet.Players.Any(p => p.PlayerId == _network.PlayerId)) return;

@@ -7,12 +7,15 @@ public class LobbyPlayerData : INetworkSerializable {
   public string Name = "";
   public uint Tribe;
   public bool Ready;
+  /// <summary>Team assignment: 0 for free-for-all, 1..4 for team.</summary>
+  public byte TeamId;
 
   public void Serialize(List<byte> bytes) {
     PlayerId.Serialize(bytes);
     Name.Serialize(bytes);
     Tribe.Serialize(bytes);
     Ready.Serialize(bytes);
+    TeamId.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -20,6 +23,7 @@ public class LobbyPlayerData : INetworkSerializable {
     Name = StringSerialization.Read(bytes, ref index);
     Tribe.Deserialize(bytes, ref index);
     Ready.Deserialize(bytes, ref index);
+    TeamId.Deserialize(bytes, ref index);
   }
 }
 
@@ -35,6 +39,13 @@ public class LobbyData : INetworkSerializable {
   public uint GameMode;
   /// <summary>Map type: 0 for Continents, 1 for Dryland, 2 for Lakes, 3 for Archipelago.</summary>
   public uint MapType;
+  /// <summary>Map generation seed: 0 for random.</summary>
+  public int MapSeed;
+  /// <summary>Tribe draft mode: 0 for FreePick, 1 for UniqueOnly, 2 for MirrorMatch.</summary>
+  public byte TribeDraftMode;
+  public bool FogEnabled = true;
+  public bool AllowSpectators = true;
+  public bool SpectatorDelay;
   public List<LobbyPlayerData> Players = [];
 
   public uint PlayersCount => (uint)Players.Count;
@@ -51,6 +62,11 @@ public class LobbyData : INetworkSerializable {
     Players.Serialize(bytes);
     GameMode.Serialize(bytes);
     MapType.Serialize(bytes);
+    MapSeed.Serialize(bytes);
+    TribeDraftMode.Serialize(bytes);
+    FogEnabled.Serialize(bytes);
+    AllowSpectators.Serialize(bytes);
+    SpectatorDelay.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -63,5 +79,10 @@ public class LobbyData : INetworkSerializable {
     Players.Deserialize(bytes, ref index);
     GameMode.Deserialize(bytes, ref index);
     MapType.Deserialize(bytes, ref index);
+    MapSeed.Deserialize(bytes, ref index);
+    TribeDraftMode.Deserialize(bytes, ref index);
+    FogEnabled.Deserialize(bytes, ref index);
+    AllowSpectators.Deserialize(bytes, ref index);
+    SpectatorDelay.Deserialize(bytes, ref index);
   }
 }

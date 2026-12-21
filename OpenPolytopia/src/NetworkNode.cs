@@ -94,6 +94,10 @@ public partial class NetworkNode : Node {
   public event Action<MapPingPacket>? OnMapPing;
   public event Action<LobbyActionResult, ulong>? OnLobbyCreated, OnLobbyJoined, OnLobbyLeft, OnReadySet;
   public event Action<GameStartedPacket>? OnGameStarted;
+  public event Action<DiplomacyActionSuccessPacket>? DiplomacyActionSucceeded;
+  public event Action<DiplomacyActionFailurePacket>? DiplomacyActionFailed;
+  public event Action<SetTeamResponsePacket>? SetTeamResponded;
+  public event Action<ActiveGamesPacket>? ActiveGamesReceived;
 
   public NetworkNode() {
     void On<T>(Action<T> handler) where T : IPacket => _dispatcher.Register<T>((_, p) => handler(p));
@@ -158,6 +162,10 @@ public partial class NetworkNode : Node {
     OnGame<TileActionAppliedPacket>(p => p.GameId, p => OnTileActionApplied?.Invoke(p));
     On<ChatMessagePacket>(p => OnChatMessage?.Invoke(p));
     On<MapPingPacket>(p => OnMapPing?.Invoke(p));
+    OnGame<DiplomacyActionSuccessPacket>(p => p.GameId, p => DiplomacyActionSucceeded?.Invoke(p));
+    On<DiplomacyActionFailurePacket>(p => { DiplomacyActionFailed?.Invoke(p); OnActionResult?.Invoke("Diplomacy", p.Result); });
+    On<SetTeamResponsePacket>(p => SetTeamResponded?.Invoke(p));
+    On<ActiveGamesPacket>(p => ActiveGamesReceived?.Invoke(p));
   }
 
   public override void _EnterTree() {
@@ -289,7 +297,13 @@ public partial class NetworkNode : Node {
     uint tribe,
     uint timerMode,
     uint gameMode = 0,
-    uint mapType = 0) {
+    uint mapType = 0,
+    int mapSeed = 0,
+    byte tribeDraftMode = 0,
+    bool fogEnabled = true,
+    bool allowSpectators = true,
+    bool spectatorDelay = false,
+    byte teamId = 0) {
     LastMaxPlayers = maxPlayers;
     LastWorldSize = worldSize;
     LastTribe = tribe;
@@ -303,9 +317,31 @@ public partial class NetworkNode : Node {
       TimerMode = timerMode,
       GameMode = gameMode,
       MapType = mapType,
+      MapSeed = mapSeed,
+      TribeDraftMode = tribeDraftMode,
+      FogEnabled = fogEnabled,
+      AllowSpectators = allowSpectators,
+      SpectatorDelay = spectatorDelay,
+      TeamId = teamId,
     });
   }
-  public void JoinLobby(ulong lobbyId, uint tribe) {
+  public void CreateLobby(
+    TribeType tribe,
+    uint worldSize,
+    uint maxPlayers,
+    uint turnTimeLimitSeconds,
+    uint gameMode = 0,
+    uint mapType = 0,
+    int mapSeed = 0,
+    byte tribeDraftMode = 0,
+    bool fogEnabled = true,
+    bool allowSpectators = true,
+    bool spectatorDelay = false,
+    byte teamId = 0) {
+    var timerMode = turnTimeLimitSeconds == 0 ? 0u : (turnTimeLimitSeconds == 1 || turnTimeLimitSeconds >= 3600) ? 1u : 0u;
+    CreateLobby(maxPlayers, worldSize, (uint)tribe, timerMode, gameMode, mapType, mapSeed, tribeDraftMode, fogEnabled, allowSpectators, spectatorDelay, teamId);
+  }
+  public void JoinLobby(ulong lobbyId, uint tribe, byte teamId = 0) {
     LastTribe = tribe;
     if (_lobbies.FirstOrDefault(l => l.Id == lobbyId) is { } lobby) {
       LastMaxPlayers = lobby.MaxPlayers;
@@ -314,10 +350,21 @@ public partial class NetworkNode : Node {
       LastGameMode = lobby.GameMode;
       LastMapType = lobby.MapType;
     }
-    Send(new JoinLobbyPacket { LobbyId = lobbyId, Tribe = tribe });
+    Send(new JoinLobbyPacket { LobbyId = lobbyId, Tribe = tribe, TeamId = teamId });
   }
+  public void JoinLobby(ulong lobbyId, TribeType tribe, byte teamId = 0) =>
+    JoinLobby(lobbyId, (uint)tribe, teamId);
   public void LeaveLobby(ulong lobbyId) => Send(new LeaveLobbyPacket { LobbyId = lobbyId });
   public void SetReady(ulong lobbyId, bool ready) => Send(new SetReadyPacket { LobbyId = lobbyId, Ready = ready });
+  public void SetTeam(ulong lobbyId, byte teamId) => Send(new SetTeamPacket { LobbyId = lobbyId, TeamId = teamId });
+  public void SendDiplomacyAction(ulong gameId, uint expectedTurn, uint targetPlayerId, byte action) =>
+    Send(new DiplomacyActionPacket { GameId = gameId, ExpectedTurn = expectedTurn, TargetPlayerId = targetPlayerId, Action = action });
+  public void SpectateGame(ulong gameId) => Send(new SpectateGamePacket { GameId = gameId });
+  public void StopSpectate(ulong gameId) {
+    _closingGameIds.Add(gameId);
+    Send(new StopSpectatePacket { GameId = gameId });
+  }
+  public void RequestActiveGames() => Send(new GetActiveGamesPacket());
 
   private void DropConnection(DateTime reconnectAt) {
     _reconnectAt = reconnectAt;

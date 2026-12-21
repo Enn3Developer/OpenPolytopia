@@ -6,6 +6,11 @@ using Godot;
 
 /// <summary>Movement, combat, and training actions.</summary>
 public partial class Game {
+  private static readonly Vector2I[] _clockwiseFromNorth = [
+    new(0, -1), new(1, -1), new(1, 0), new(1, 1),
+    new(0, 1), new(-1, 1), new(-1, 0), new(-1, -1),
+  ];
+
   public GameActionResult MoveTroop(int playerId, Vector2I from, Vector2I to) {
     var turnResult = CheckTurn(playerId, out var player);
     if (turnResult != GameActionResult.Ok) return turnResult;
@@ -22,7 +27,8 @@ public partial class Game {
 
     var canClimb = player.TechTree.HasResearched(TechIds.CLIMBING);
     var canNavigate = player.TechTree.HasResearched(TroopMovement.NAVIGATION);
-    if (!new TroopMovement(Troops, Grid).ReachableTiles(from, canClimb, canNavigate, canEmbark: true, canDisembark: true).Contains(to))
+    if (!new TroopMovement(Troops, Grid).ReachableTiles(from, canClimb, canNavigate, canEmbark: true, canDisembark: true,
+          areAllies: (a, b) => AreAllies((int)a, (int)b)).Contains(to))
       return GameActionResult.Unreachable;
 
     var originalType = troop.Type;
@@ -34,13 +40,16 @@ public partial class Game {
     var targetTile = Grid[to];
     var isNaval = troopDef.Skills.HasSkill(Skill.Water);
     var isFlying = troopDef.Skills.HasSkill(Skill.Fly);
-    if (!isNaval && !isFlying && TroopMovement.IsFriendlyPort(targetTile, (uint)playerId)) {
+    if (!isNaval && !isFlying &&
+        TroopMovement.IsFriendlyPort(targetTile, (uint)playerId, areAllies: (a, b) => AreAllies((int)a, (int)b))) {
       _carriedTypes[Grid.GridPositionToIndex(to)] = (byte)((byte)originalType + 1);
-      var shipType = troopDef.MaxHp >= 40
-        ? TroopType.Juggernaut
-        : player.TechTree.HasResearched(TroopMovement.RAMMING)
-          ? TroopType.Rammer
-          : TroopType.Scout;
+      var shipType = originalType == TroopType.Cloak
+        ? TroopType.Dinghy
+        : troopDef.MaxHp >= 40
+          ? TroopType.Juggernaut
+          : player.TechTree.HasResearched(TroopMovement.RAMMING)
+            ? TroopType.Rammer
+            : TroopType.Scout;
       TransformTroop(to, shipType, oldHp);
     }
     else if (isNaval && troopDef.Skills.HasSkill(Skill.Carry) && TroopMovement.IsLandTile(targetTile, canClimb)) {
@@ -76,18 +85,25 @@ public partial class Game {
     var attackerDef = Troops[attacker.Type];
     if (attacker.Moved && !attackerDef.Skills.HasSkill(Skill.Dash))
       return RejectedAttack(GameActionResult.TroopAlreadyMoved);
-    if (attackerDef.Attack == 0 && !attackerDef.Skills.HasSkill(Skill.Convert))
+    if (attackerDef.Attack == 0 && !attackerDef.Skills.HasSkill(Skill.Convert) &&
+        !attackerDef.Skills.HasSkill(Skill.Infiltrate))
       return RejectedAttack(GameActionResult.CannotAttack);
+
+    var canClimb = player.TechTree.HasResearched(TechIds.CLIMBING);
+    var canNavigate = player.TechTree.HasResearched(TroopMovement.NAVIGATION);
+    if (attackerDef.Skills.HasSkill(Skill.Infiltrate))
+      return ResolveInfiltrate(player, from, target, attackerDef, canClimb, canNavigate);
 
     var defender = Troops[target];
     if (!defender.IsValid()) return RejectedAttack(GameActionResult.NoTarget);
     if (defender.Player == attacker.Player) return RejectedAttack(GameActionResult.NotEnemy);
+    if (AreAllies(playerId, (int)defender.Player) || IsAttackLocked(playerId, (int)defender.Player))
+      return RejectedAttack(GameActionResult.DiplomacyBlocked);
 
     var distance = ChebyshevDistance(from, target);
     if (distance > attackerDef.Range) return RejectedAttack(GameActionResult.OutOfRange);
 
-    var canClimb = player.TechTree.HasResearched(TechIds.CLIMBING);
-    var canNavigate = player.TechTree.HasResearched(TroopMovement.NAVIGATION);
+    TriggerHostileWar(playerId, (int)defender.Player);
     return ResolveAttack(player, from, target, attacker, attackerDef, defender, distance, canClimb, canNavigate);
   }
 
@@ -130,7 +146,8 @@ public partial class Game {
     if (!troop.IsValid() || troop.Player != (uint)playerId || this[playerId] is not { } player) return [];
     var canClimb = player.TechTree.HasResearched(TechIds.CLIMBING);
     var canNavigate = player.TechTree.HasResearched(TroopMovement.NAVIGATION);
-    return new TroopMovement(Troops, Grid).ReachableTiles(from, canClimb, canNavigate, canEmbark: true, canDisembark: true);
+    return new TroopMovement(Troops, Grid).ReachableTiles(from, canClimb, canNavigate, canEmbark: true,
+      canDisembark: true, areAllies: (a, b) => AreAllies((int)a, (int)b));
   }
 
   public uint MaxHpOf(TroopData troop) => Troops[troop.Type].MaxHp + (troop.Veteran ? 5u : 0u);
@@ -183,7 +200,7 @@ public partial class Game {
       var splashDamage = Math.Max(1u, attackDamage / 2);
       foreach (var neighbor in Neighbors(target)) {
         var other = Troops[neighbor];
-        if (!other.IsValid() || other.Player == attacker.Player) continue;
+        if (!other.IsValid() || other.Player == attacker.Player || AreAllies(player.Id, (int)other.Player)) continue;
         if (splashDamage >= other.Hp) {
           KillTroop(Grid.GridPositionToIndex(neighbor));
           splashKilled = true;
@@ -268,20 +285,79 @@ public partial class Game {
     player.Score.AddScore(ScoreType.ClaimedTile);
   }
 
-  private float DefenseBonus(Vector2I position, TroopData defender, Troop defenderDef) {
-    var tile = Grid[position];
-    if (defenderDef.Skills.HasSkill(Skill.Fortify) && tile.Kind == TileKind.Village && tile.City != 0) {
-      var city = Cities[(uint)tile.City];
-      if (city.Owner == (int)defender.Player) return city.Wall ? 4.0f : 1.5f;
+  private AttackResult ResolveInfiltrate(PlayerState player, Vector2I from, Vector2I target, Troop attackerDef,
+    bool canClimb, bool canNavigate) {
+    if (ChebyshevDistance(from, target) > attackerDef.Range)
+      return RejectedAttack(GameActionResult.OutOfRange);
+
+    var tile = Grid[target];
+    if (tile.Kind != TileKind.Village || tile.City == 0)
+      return RejectedAttack(GameActionResult.NoTarget);
+
+    var cityId = (uint)tile.City;
+    var city = Cities[cityId];
+    if (city.Owner == 0 || city.Owner == player.Id)
+      return RejectedAttack(GameActionResult.NotEnemy);
+    if (AreAllies(player.Id, city.Owner) || IsAttackLocked(player.Id, city.Owner))
+      return RejectedAttack(GameActionResult.DiplomacyBlocked);
+
+    TriggerHostileWar(player.Id, city.Owner);
+    KillTroop(Grid.GridPositionToIndex(from));
+
+    if (this[city.Owner] is { } victim) {
+      var stolen = Math.Min(victim.Stars, city.Level);
+      victim.Stars -= stolen;
+      player.Stars += stolen;
     }
 
-    if (this[(int)defender.Player] is not { } owner) return 1.0f;
-    return tile.Kind switch {
-      TileKind.Forest when owner.TechTree.HasResearched("archery") => 1.5f,
-      TileKind.Mountain when owner.TechTree.HasResearched(TechIds.CLIMBING) => 1.5f,
-      TileKind.Water or TileKind.Ocean when owner.TechTree.HasResearched("aquatism") => 1.5f,
-      _ => 1.0f,
-    };
+    var spawnCount = Math.Clamp(city.Level, 2, 4);
+    var spawned = 0;
+    if (attackerDef.Skills.HasSkill(Skill.Water)) {
+      spawned = SpawnRebelsAround(player, target, TroopType.Pirate, spawnCount, spawned,
+        t => t.Kind == TileKind.Water || (t.Kind == TileKind.Ocean && canNavigate));
+    }
+    SpawnRebelsAround(player, target, TroopType.Dagger, spawnCount, spawned,
+      t => TroopMovement.IsLandTile(t, canClimb));
+
+    return new AttackResult(GameActionResult.Ok, 0u, Troops[target].IsValid() ? Troops[target].Hp : 0u, true, false,
+      from);
+  }
+
+  private int SpawnRebelsAround(PlayerState player, Vector2I target, TroopType type, int spawnCount, int spawned,
+    Func<Tile, bool> canSpawnOn) {
+    if (spawned >= spawnCount) return spawned;
+    foreach (var offset in _clockwiseFromNorth) {
+      if (spawned >= spawnCount) break;
+      var pos = target + offset;
+      if (!IsInside(pos) || Troops[pos].IsValid() || !canSpawnOn(Grid[pos])) continue;
+      Troops.SpawnTroop(pos, (uint)player.Id, 0, type);
+      Troops.ModifyTroop(pos, (ref TroopData data) => {
+        data.Moved = true;
+        data.Attacked = false;
+      });
+      RevealAround(player, pos, 1);
+      spawned++;
+    }
+    return spawned;
+  }
+
+  private float DefenseBonus(Vector2I position, TroopData defender, Troop defenderDef) {
+    var tile = Grid[position];
+    var baseBonus = 1.0f;
+    if (defenderDef.Skills.HasSkill(Skill.Fortify) && tile.Kind == TileKind.Village && tile.City != 0) {
+      var city = Cities[(uint)tile.City];
+      if (city.Owner == (int)defender.Player) baseBonus = city.Wall ? 4.0f : 1.5f;
+    }
+    else if (this[(int)defender.Player] is { } owner) {
+      baseBonus = tile.Kind switch {
+        TileKind.Forest when owner.TechTree.HasResearched("archery") => 1.5f,
+        TileKind.Mountain when owner.TechTree.HasResearched(TechIds.CLIMBING) => 1.5f,
+        TileKind.Water or TileKind.Ocean when owner.TechTree.HasResearched("aquatism") => 1.5f,
+        _ => 1.0f,
+      };
+    }
+
+    return defenderDef.Skills.HasSkill(Skill.Hide) ? baseBonus * 0.5f : baseBonus;
   }
 
   private void TransformTroop(Vector2I pos, TroopType newType, uint oldHp) {

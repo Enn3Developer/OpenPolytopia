@@ -24,24 +24,40 @@ public class LobbyManager {
   }
 
   public LobbyActionResult CreateLobby(uint maxPlayers, uint worldSize, LobbyPlayerData creator,
-    out LobbyData? lobby, uint timerMode = 1, uint gameMode = 0, uint mapType = 0) {
-    if (!LobbyRules.IsValidLobby(maxPlayers, worldSize) || timerMode > 1 || gameMode > 2 || mapType > 3) {
+    out LobbyData? lobby, uint timerMode = 1, uint gameMode = 0, uint mapType = 0,
+    int mapSeed = 0, byte tribeDraftMode = 0, bool fogEnabled = true, bool allowSpectators = true,
+    bool spectatorDelay = false) {
+    if (!LobbyRules.IsValidLobby(maxPlayers, worldSize) || timerMode > 1 || gameMode > 2 || mapType > 3 ||
+        tribeDraftMode > 2 || creator.TeamId > 4) {
       lobby = null;
       return LobbyActionResult.InvalidParameters;
     }
     lobby = new LobbyData {
       Id = ++_nextId, MaxPlayers = maxPlayers, WorldSize = worldSize, Players = [creator],
-      TimerMode = timerMode, GameMode = gameMode, MapType = mapType
+      TimerMode = timerMode, GameMode = gameMode, MapType = mapType,
+      MapSeed = mapSeed, TribeDraftMode = tribeDraftMode, FogEnabled = fogEnabled,
+      AllowSpectators = allowSpectators, SpectatorDelay = spectatorDelay
     };
     _lobbies[lobby.Id] = lobby;
     return LobbyActionResult.Ok;
   }
 
   public LobbyActionResult JoinLobby(ulong lobbyId, LobbyPlayerData player) {
+    if (player.TeamId > 4) return LobbyActionResult.InvalidParameters;
     if (!TryGetOpenLobby(lobbyId, out var lobby, out var error)) return error;
     if (lobby[player.PlayerId] != null) return LobbyActionResult.AlreadyJoinedLobby;
     if (lobby.PlayersCount >= lobby.MaxPlayers) return LobbyActionResult.LobbyFull;
+    if (lobby.TribeDraftMode == 1 && lobby.Players.Any(p => p.Tribe == player.Tribe))
+      return LobbyActionResult.InvalidParameters;
+    if (lobby.TribeDraftMode == 2 && lobby.Players.Count > 0)
+      player.Tribe = lobby.Players[0].Tribe;
     lobby.Players.Add(player);
+    return LobbyActionResult.Ok;
+  }
+  public LobbyActionResult SetTeam(ulong lobbyId, uint playerId, byte teamId) {
+    if (teamId > 4) return LobbyActionResult.InvalidParameters;
+    if (!TryGetOpenLobbyPlayer(lobbyId, playerId, out _, out var player, out var error)) return error;
+    player.TeamId = teamId;
     return LobbyActionResult.Ok;
   }
   public LobbyActionResult LeaveLobby(ulong lobbyId, uint playerId) {
