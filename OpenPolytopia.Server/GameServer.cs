@@ -223,7 +223,7 @@ public partial class GameServer : IDisposable {
     var result = !TryBuildLobbyPlayer(c, p.Tribe, out var player, out var error) ? error
       : _lobbyManager.LobbiesCount >= MAX_LOBBIES || accountLobbies >= MAX_LOBBIES_PER_ACCOUNT
         ? LobbyActionResult.TooManyLobbies
-      : _lobbyManager.CreateLobby(p.MaxPlayers, p.WorldSize, player, out lobby, p.TimerMode);
+      : _lobbyManager.CreateLobby(p.MaxPlayers, p.WorldSize, player, out lobby, p.TimerMode, p.GameMode, p.MapType);
     SendTo(c.Id, new CreateLobbyResponsePacket { Result = result, LobbyId = lobby?.Id ?? 0 });
     if (lobby != null) Broadcast(new LobbyUpdatedPacket { Lobby = lobby });
   }

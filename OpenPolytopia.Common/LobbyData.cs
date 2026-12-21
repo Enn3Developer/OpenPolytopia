@@ -31,6 +31,10 @@ public class LobbyData : INetworkSerializable {
   /// <summary>Turn timer: 0 for Live, 1 for 24-hour turns.</summary>
   public uint TimerMode = 1;
   public bool Starting;
+  /// <summary>Game mode: 0 for Might, 1 for Perfection, 2 for Glory.</summary>
+  public uint GameMode;
+  /// <summary>Map type: 0 for Continents, 1 for Dryland, 2 for Lakes, 3 for Archipelago.</summary>
+  public uint MapType;
   public List<LobbyPlayerData> Players = [];
 
   public uint PlayersCount => (uint)Players.Count;
@@ -45,6 +49,8 @@ public class LobbyData : INetworkSerializable {
     TimerMode.Serialize(bytes);
     Starting.Serialize(bytes);
     Players.Serialize(bytes);
+    GameMode.Serialize(bytes);
+    MapType.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -55,5 +61,7 @@ public class LobbyData : INetworkSerializable {
     TimerMode.Deserialize(bytes, ref index);
     Starting.Deserialize(bytes, ref index);
     Players.Deserialize(bytes, ref index);
+    GameMode.Deserialize(bytes, ref index);
+    MapType.Deserialize(bytes, ref index);
   }
 }

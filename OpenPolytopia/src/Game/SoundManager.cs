@@ -14,11 +14,12 @@ public partial class SoundManager : Node {
   /// <summary>Active singleton instance of the sound manager in the scene tree.</summary>
   public static SoundManager? Instance { get; private set; }
 
-  private const int SAMPLE_RATE = 44100;
+  private const int SAMPLE_RATE = 22050;
   private const double SAMPLE_DURATION = 1.0 / SAMPLE_RATE;
   private const double TWO_PI = Math.PI * 2.0;
   private const int POOL_SIZE = 8;
   private const int CLIP_COUNT = 17;
+  private const double MAX_CLIP_DURATION_SECONDS = 0.92;
   private const double MAX_SAMPLE_SCALE = 32000.0;
 
   private const string CONFIGURATION_PATH = "user://audio.cfg";
@@ -49,7 +50,9 @@ public partial class SoundManager : Node {
     Defeat = 16,
   }
 
-  private readonly AudioStreamWav[] _clips = new AudioStreamWav[CLIP_COUNT];
+  private static AudioStreamWav[]? _sharedClips;
+
+  private AudioStreamWav[]? _clips;
   private readonly AudioStreamPlayer[] _players = new AudioStreamPlayer[POOL_SIZE];
   private readonly Random _pitchRandom = new();
 
@@ -98,7 +101,10 @@ public partial class SoundManager : Node {
 
     LoadSettings();
     CreatePlayerPool();
-    SynthesizeAllClips();
+    if (_sharedClips == null || !IsSharedCacheValid(_sharedClips)) {
+      _sharedClips = SynthesizeAllClips();
+    }
+    _clips = _sharedClips;
     _initialized = true;
 
     SubscribeToNetwork();
@@ -201,7 +207,7 @@ public partial class SoundManager : Node {
   }
 
   private void PlayClip(SoundClip clip, float pitchJitter) {
-    if (!_initialized || _muted) return;
+    if (!_initialized || _muted || _clips == null) return;
     var stream = _clips[(int)clip];
 
     AudioStreamPlayer? chosen = null;
@@ -422,52 +428,63 @@ public partial class SoundManager : Node {
     if (result != GameActionResult.Ok) PlayError();
   }
 
-  private void SynthesizeAllClips() {
-    var random = new Random(133742);
-
-    _clips[(int)SoundClip.Click] = BuildClick(random);
-    _clips[(int)SoundClip.Select] = BuildSelect();
-    _clips[(int)SoundClip.Move] = BuildMove(random);
-    _clips[(int)SoundClip.Splash] = BuildSplash(random);
-    _clips[(int)SoundClip.Attack] = BuildAttack(random);
-    _clips[(int)SoundClip.Kill] = BuildKill(random);
-    _clips[(int)SoundClip.Convert] = BuildConvert(random);
-    _clips[(int)SoundClip.Build] = BuildConstruction(random);
-    _clips[(int)SoundClip.Train] = BuildTrain(random);
-    _clips[(int)SoundClip.Tech] = BuildTech();
-    _clips[(int)SoundClip.Capture] = BuildCapture();
-    _clips[(int)SoundClip.LevelUp] = BuildLevelUp();
-    _clips[(int)SoundClip.Ruin] = BuildRuin(random);
-    _clips[(int)SoundClip.YourTurn] = BuildYourTurn();
-    _clips[(int)SoundClip.Error] = BuildError();
-    _clips[(int)SoundClip.Victory] = BuildVictory();
-    _clips[(int)SoundClip.Defeat] = BuildDefeat();
+  private static bool IsSharedCacheValid(AudioStreamWav[] clips) {
+    if (clips.Length != CLIP_COUNT) return false;
+    for (var index = 0; index < clips.Length; index++) {
+      if (!GodotObject.IsInstanceValid(clips[index])) return false;
+    }
+    return true;
   }
 
-  private static AudioStreamWav BuildClick(Random random) {
-    var buffer = CreateBuffer(0.065);
+  private static AudioStreamWav[] SynthesizeAllClips() {
+    var clips = new AudioStreamWav[CLIP_COUNT];
+    var random = new Random(133742);
+    var scratch = new double[Math.Max(1, (int)Math.Ceiling(MAX_CLIP_DURATION_SECONDS * SAMPLE_RATE))];
+
+    clips[(int)SoundClip.Click] = BuildClick(scratch, random);
+    clips[(int)SoundClip.Select] = BuildSelect(scratch);
+    clips[(int)SoundClip.Move] = BuildMove(scratch, random);
+    clips[(int)SoundClip.Splash] = BuildSplash(scratch, random);
+    clips[(int)SoundClip.Attack] = BuildAttack(scratch, random);
+    clips[(int)SoundClip.Kill] = BuildKill(scratch, random);
+    clips[(int)SoundClip.Convert] = BuildConvert(scratch, random);
+    clips[(int)SoundClip.Build] = BuildConstruction(scratch, random);
+    clips[(int)SoundClip.Train] = BuildTrain(scratch, random);
+    clips[(int)SoundClip.Tech] = BuildTech(scratch);
+    clips[(int)SoundClip.Capture] = BuildCapture(scratch);
+    clips[(int)SoundClip.LevelUp] = BuildLevelUp(scratch);
+    clips[(int)SoundClip.Ruin] = BuildRuin(scratch, random);
+    clips[(int)SoundClip.YourTurn] = BuildYourTurn(scratch);
+    clips[(int)SoundClip.Error] = BuildError(scratch);
+    clips[(int)SoundClip.Victory] = BuildVictory(scratch);
+    clips[(int)SoundClip.Defeat] = BuildDefeat(scratch);
+    return clips;
+  }
+
+  private static AudioStreamWav BuildClick(double[] scratch, Random random) {
+    var buffer = PrepareScratch(scratch, 0.065);
     AddTone(buffer, 0.0, 0.055, 680.0, 510.0, 0.78, 0.002, 72.0, 0.30, 0.14, 0.0, 1.9);
     AddFilteredNoise(buffer, random, 0.0, 0.012, 0.32, 0.001, 280.0, 3200.0, 900.0);
     return FinalizeClip(buffer, 0.44, 1.15);
   }
 
-  private static AudioStreamWav BuildSelect() {
-    var buffer = CreateBuffer(0.13);
+  private static AudioStreamWav BuildSelect(double[] scratch) {
+    var buffer = PrepareScratch(scratch, 0.13);
     AddPluckChime(buffer, 0.0, 0.075, 659.25, 0.56, 0.25);
     AddPluckChime(buffer, 0.042, 0.088, 880.0, 0.72, 0.30);
     return FinalizeClip(buffer, 0.52, 1.1);
   }
 
-  private static AudioStreamWav BuildMove(Random random) {
-    var buffer = CreateBuffer(0.15);
+  private static AudioStreamWav BuildMove(double[] scratch, Random random) {
+    var buffer = PrepareScratch(scratch, 0.15);
     AddTone(buffer, 0.0, 0.085, 148.0, 68.0, 0.72, 0.004, 34.0, 0.20, 0.0, 0.0, 2.2);
     AddFilteredNoise(buffer, random, 0.008, 0.13, 0.45, 0.012, 22.0, 2100.0, 360.0);
     AddTone(buffer, 0.065, 0.075, 118.0, 60.0, 0.48, 0.004, 38.0, 0.18, 0.0, 0.0, 2.2);
     return FinalizeClip(buffer, 0.50, 1.2);
   }
 
-  private static AudioStreamWav BuildSplash(Random random) {
-    var buffer = CreateBuffer(0.28);
+  private static AudioStreamWav BuildSplash(double[] scratch, Random random) {
+    var buffer = PrepareScratch(scratch, 0.28);
     AddTone(buffer, 0.0, 0.095, 240.0, 108.0, 0.58, 0.004, 30.0, 0.18, 0.0, 0.0, 2.0);
     AddFilteredNoise(buffer, random, 0.005, 0.23, 0.62, 0.014, 14.0, 3400.0, 460.0);
     AddBubble(buffer, 0.048, 0.075, 420.0, 940.0, 0.36);
@@ -476,8 +493,8 @@ public partial class SoundManager : Node {
     return FinalizeClip(buffer, 0.62, 1.15);
   }
 
-  private static AudioStreamWav BuildAttack(Random random) {
-    var buffer = CreateBuffer(0.22);
+  private static AudioStreamWav BuildAttack(double[] scratch, Random random) {
+    var buffer = PrepareScratch(scratch, 0.22);
     AddTone(buffer, 0.0, 0.135, 180.0, 50.0, 0.85, 0.003, 24.0, 0.26, 0.08, 0.0, 2.3);
     AddFilteredNoise(buffer, random, 0.0, 0.105, 0.62, 0.002, 32.0, 5600.0, 1500.0);
     AddTone(buffer, 0.004, 0.14, 1480.0, 1420.0, 0.22, 0.002, 26.0, 0.0, 0.0, 0.0, 1.0);
@@ -485,8 +502,8 @@ public partial class SoundManager : Node {
     return FinalizeClip(buffer, 0.72, 1.3);
   }
 
-  private static AudioStreamWav BuildKill(Random random) {
-    var buffer = CreateBuffer(0.36);
+  private static AudioStreamWav BuildKill(double[] scratch, Random random) {
+    var buffer = PrepareScratch(scratch, 0.36);
     AddTone(buffer, 0.0, 0.23, 152.0, 42.0, 0.92, 0.003, 14.5, 0.28, 0.10, 0.0, 2.2);
     AddFilteredNoise(buffer, random, 0.0, 0.13, 0.56, 0.002, 24.0, 2800.0, 320.0);
     AddPluckChime(buffer, 0.065, 0.285, 1046.5, 0.54, 0.42);
@@ -494,8 +511,8 @@ public partial class SoundManager : Node {
     return FinalizeClip(buffer, 0.78, 1.25);
   }
 
-  private static AudioStreamWav BuildConvert(Random random) {
-    var buffer = CreateBuffer(0.52);
+  private static AudioStreamWav BuildConvert(double[] scratch, Random random) {
+    var buffer = PrepareScratch(scratch, 0.52);
     ReadOnlySpan<double> notes = [659.25, 830.61, 987.77, 1244.51, 1318.51];
     for (var index = 0; index < notes.Length; index++) {
       var start = index * 0.072;
@@ -506,8 +523,8 @@ public partial class SoundManager : Node {
     return FinalizeClip(buffer, 0.66, 1.12);
   }
 
-  private static AudioStreamWav BuildConstruction(Random random) {
-    var buffer = CreateBuffer(0.32);
+  private static AudioStreamWav BuildConstruction(double[] scratch, Random random) {
+    var buffer = PrepareScratch(scratch, 0.32);
     AddTone(buffer, 0.0, 0.08, 320.0, 140.0, 0.72, 0.002, 46.0, 0.28, 0.12, 0.0, 2.0);
     AddFilteredNoise(buffer, random, 0.0, 0.025, 0.38, 0.001, 140.0, 2400.0, 620.0);
 
@@ -519,8 +536,8 @@ public partial class SoundManager : Node {
     return FinalizeClip(buffer, 0.66, 1.2);
   }
 
-  private static AudioStreamWav BuildTrain(Random random) {
-    var buffer = CreateBuffer(0.34);
+  private static AudioStreamWav BuildTrain(double[] scratch, Random random) {
+    var buffer = PrepareScratch(scratch, 0.34);
     AddBrassNote(buffer, 0.0, 0.13, 392.0, 0.68, 0.018, 0.035);
     AddBrassNote(buffer, 0.115, 0.225, 523.25, 0.80, 0.020, 0.075);
     AddFilteredNoise(buffer, random, 0.0, 0.035, 0.14, 0.005, 80.0, 1900.0, 500.0);
@@ -528,8 +545,8 @@ public partial class SoundManager : Node {
     return FinalizeClip(buffer, 0.68, 1.18);
   }
 
-  private static AudioStreamWav BuildTech() {
-    var buffer = CreateBuffer(0.56);
+  private static AudioStreamWav BuildTech(double[] scratch) {
+    var buffer = PrepareScratch(scratch, 0.56);
     ReadOnlySpan<double> notes = [523.25, 659.25, 783.99, 1046.50];
     for (var index = 0; index < notes.Length; index++) {
       var start = index * 0.085;
@@ -541,8 +558,8 @@ public partial class SoundManager : Node {
     return FinalizeClip(buffer, 0.72, 1.12);
   }
 
-  private static AudioStreamWav BuildCapture() {
-    var buffer = CreateBuffer(0.70);
+  private static AudioStreamWav BuildCapture(double[] scratch) {
+    var buffer = PrepareScratch(scratch, 0.70);
     AddBrassNote(buffer, 0.0, 0.14, 523.25, 0.62, 0.015, 0.035);
     AddPluckChime(buffer, 0.0, 0.18, 523.25, 0.36, 0.32);
 
@@ -559,8 +576,8 @@ public partial class SoundManager : Node {
     return FinalizeClip(buffer, 0.80, 1.2);
   }
 
-  private static AudioStreamWav BuildLevelUp() {
-    var buffer = CreateBuffer(0.52);
+  private static AudioStreamWav BuildLevelUp(double[] scratch) {
+    var buffer = PrepareScratch(scratch, 0.52);
     ReadOnlySpan<double> notes = [523.25, 659.25, 783.99, 987.77, 1046.50];
     for (var index = 0; index < notes.Length; index++) {
       var start = index * 0.065;
@@ -571,8 +588,8 @@ public partial class SoundManager : Node {
     return FinalizeClip(buffer, 0.72, 1.12);
   }
 
-  private static AudioStreamWav BuildRuin(Random random) {
-    var buffer = CreateBuffer(0.62);
+  private static AudioStreamWav BuildRuin(double[] scratch, Random random) {
+    var buffer = PrepareScratch(scratch, 0.62);
     AddTone(buffer, 0.0, 0.62, 587.33, 587.33, 0.42, 0.008, 4.8, 0.28, 0.12, 0.08, 1.8);
     AddTone(buffer, 0.048, 0.57, 880.00, 880.00, 0.38, 0.008, 5.2, 0.24, 0.10, 0.06, 1.9);
     AddTone(buffer, 0.102, 0.51, 1318.51, 1318.51, 0.30, 0.008, 5.8, 0.20, 0.08, 0.0, 2.0);
@@ -582,8 +599,8 @@ public partial class SoundManager : Node {
     return FinalizeClip(buffer, 0.68, 1.1);
   }
 
-  private static AudioStreamWav BuildYourTurn() {
-    var buffer = CreateBuffer(0.50);
+  private static AudioStreamWav BuildYourTurn(double[] scratch) {
+    var buffer = PrepareScratch(scratch, 0.50);
     AddPluckChime(buffer, 0.0, 0.24, 349.23, 0.46, 0.22);
     AddPluckChime(buffer, 0.015, 0.24, 523.25, 0.52, 0.28);
     AddPluckChime(buffer, 0.11, 0.39, 880.00, 0.62, 0.34);
@@ -591,15 +608,15 @@ public partial class SoundManager : Node {
     return FinalizeClip(buffer, 0.70, 1.12);
   }
 
-  private static AudioStreamWav BuildError() {
-    var buffer = CreateBuffer(0.21);
+  private static AudioStreamWav BuildError(double[] scratch) {
+    var buffer = PrepareScratch(scratch, 0.21);
     AddTone(buffer, 0.0, 0.095, 196.0, 148.0, 0.74, 0.004, 30.0, 0.18, 0.0, 0.0, 2.2);
     AddTone(buffer, 0.088, 0.12, 165.0, 122.0, 0.68, 0.004, 24.0, 0.16, 0.0, 0.0, 2.2);
     return FinalizeClip(buffer, 0.52, 1.15);
   }
 
-  private static AudioStreamWav BuildVictory() {
-    var buffer = CreateBuffer(0.92);
+  private static AudioStreamWav BuildVictory(double[] scratch) {
+    var buffer = PrepareScratch(scratch, 0.92);
     AddBrassNote(buffer, 0.0, 0.12, 392.00, 0.56, 0.014, 0.03);
     AddBrassNote(buffer, 0.10, 0.12, 523.25, 0.60, 0.014, 0.03);
     AddBrassNote(buffer, 0.20, 0.14, 659.25, 0.64, 0.014, 0.035);
@@ -618,8 +635,8 @@ public partial class SoundManager : Node {
     return FinalizeClip(buffer, 0.86, 1.2);
   }
 
-  private static AudioStreamWav BuildDefeat() {
-    var buffer = CreateBuffer(0.82);
+  private static AudioStreamWav BuildDefeat(double[] scratch) {
+    var buffer = PrepareScratch(scratch, 0.82);
     AddBrassNote(buffer, 0.0, 0.24, 392.00, 0.46, 0.032, 0.08);
     AddBrassNote(buffer, 0.18, 0.26, 311.13, 0.48, 0.032, 0.09);
     AddBrassNote(buffer, 0.36, 0.46, 261.63, 0.52, 0.035, 0.18);
@@ -630,11 +647,20 @@ public partial class SoundManager : Node {
     return FinalizeClip(buffer, 0.74, 1.15);
   }
 
-  private static double[] CreateBuffer(double durationSeconds) =>
-    new double[Math.Max(1, (int)Math.Round(durationSeconds * SAMPLE_RATE))];
+  private static Span<double> PrepareScratch(double[] scratch, double durationSeconds) {
+    var sampleCount = Math.Max(1, (int)Math.Round(durationSeconds * SAMPLE_RATE));
+    if (sampleCount > scratch.Length) {
+      throw new ArgumentOutOfRangeException(
+        nameof(durationSeconds),
+        $"Clip duration {durationSeconds:F3} seconds exceeds scratch buffer capacity."
+      );
+    }
+    Array.Clear(scratch, 0, sampleCount);
+    return scratch.AsSpan(0, sampleCount);
+  }
 
   private static void AddPluckChime(
-    double[] buffer,
+    Span<double> buffer,
     double startSeconds,
     double durationSeconds,
     double frequency,
@@ -658,7 +684,7 @@ public partial class SoundManager : Node {
   }
 
   private static void AddBubble(
-    double[] buffer,
+    Span<double> buffer,
     double startSeconds,
     double durationSeconds,
     double startFrequency,
@@ -669,7 +695,7 @@ public partial class SoundManager : Node {
   }
 
   private static void AddTone(
-    double[] buffer,
+    Span<double> buffer,
     double startSeconds,
     double durationSeconds,
     double startFrequency,
@@ -728,7 +754,7 @@ public partial class SoundManager : Node {
   }
 
   private static void AddBrassNote(
-    double[] buffer,
+    Span<double> buffer,
     double startSeconds,
     double durationSeconds,
     double frequency,
@@ -781,7 +807,7 @@ public partial class SoundManager : Node {
   }
 
   private static void AddFilteredNoise(
-    double[] buffer,
+    Span<double> buffer,
     Random random,
     double startSeconds,
     double durationSeconds,
@@ -836,7 +862,7 @@ public partial class SoundManager : Node {
   private static double CalculateFilterAlpha(double cutoffFrequency) =>
     Math.Clamp(1.0 - Math.Exp(-TWO_PI * cutoffFrequency * SAMPLE_DURATION), 0.001, 0.99);
 
-  private static AudioStreamWav FinalizeClip(double[] buffer, double targetPeak, double softDrive) {
+  private static AudioStreamWav FinalizeClip(Span<double> buffer, double targetPeak, double softDrive) {
     var fadeInSamples = Math.Min(buffer.Length / 2, (int)Math.Round(0.002 * SAMPLE_RATE));
     var fadeOutSamples = Math.Min(buffer.Length / 2, (int)Math.Round(0.004 * SAMPLE_RATE));
 

@@ -38,16 +38,17 @@ public class PacketTest {
     Check(new SetNameResponsePacket { Ok = true }, p => p.Ok.ShouldBeTrue());
     Check(new GetLobbiesPacket(), p => p.ShouldNotBeNull());
 
-    var lobby = new LobbyData { Id = 123, MaxPlayers = 4, WorldSize = 16 };
+    var lobby = new LobbyData { Id = 123, MaxPlayers = 4, WorldSize = 16, GameMode = 1, MapType = 2 };
     lobby.Players.Add(new LobbyPlayerData { PlayerId = 7, Name = "Test", Tribe = 2, Ready = true });
     Check(new GetLobbiesResponsePacket { Lobbies = [lobby] }, p => {
       var l = p.Lobbies.ShouldHaveSingleItem();
       var lp = l.Players.ShouldHaveSingleItem();
-      (l.Id, l.MaxPlayers, l.WorldSize, l.ReadyCount).ShouldBe((123u, 4u, 16u, 1u));
+      (l.Id, l.MaxPlayers, l.WorldSize, l.GameMode, l.MapType, l.ReadyCount).ShouldBe((123u, 4u, 16u, 1u, 2u, 1u));
       (lp.PlayerId, lp.Name, lp.Tribe, lp.Ready).ShouldBe((7u, "Test", 2u, true));
     });
 
-    Check(new CreateLobbyPacket { MaxPlayers = 8, WorldSize = 18, Tribe = 3 }, p => (p.MaxPlayers, p.WorldSize, p.Tribe).ShouldBe((8u, 18u, 3u)));
+    Check(new CreateLobbyPacket { MaxPlayers = 8, WorldSize = 18, Tribe = 3, GameMode = 2, MapType = 3 }, p =>
+      (p.MaxPlayers, p.WorldSize, p.Tribe, p.GameMode, p.MapType).ShouldBe((8u, 18u, 3u, 2u, 3u)));
     Check(new CreateLobbyResponsePacket { Result = LobbyActionResult.Ok, LobbyId = 99 }, p => (p.Result, p.LobbyId).ShouldBe((LobbyActionResult.Ok, 99u)));
     Check(new JoinLobbyPacket { LobbyId = 21, Tribe = 4 }, p => (p.LobbyId, p.Tribe).ShouldBe((21u, 4u)));
     Check(new JoinLobbyResponsePacket { Result = LobbyActionResult.LobbyFull, LobbyId = 5 }, p => (p.Result, p.LobbyId).ShouldBe((LobbyActionResult.LobbyFull, 5u)));
@@ -56,10 +57,11 @@ public class PacketTest {
     Check(new SetReadyPacket { LobbyId = 11, Ready = true }, p => (p.LobbyId, p.Ready).ShouldBe((11u, true)));
     Check(new SetReadyResponsePacket { Result = LobbyActionResult.Ok, LobbyId = 11 }, p => (p.Result, p.LobbyId).ShouldBe((LobbyActionResult.Ok, 11u)));
 
-    var updated = new LobbyData { Id = 55, MaxPlayers = 2, WorldSize = 11 };
+    var updated = new LobbyData { Id = 55, MaxPlayers = 2, WorldSize = 11, GameMode = 2, MapType = 1 };
     updated.Players.Add(new LobbyPlayerData { PlayerId = 9, Name = "Test", Tribe = 1 });
     Check(new LobbyUpdatedPacket { Lobby = updated }, p =>
-      (p.Lobby.Id, p.Lobby.MaxPlayers, p.Lobby.WorldSize, p.Lobby.Players.Count, p.Lobby.Players[0].Name).ShouldBe((55u, 2u, 11u, 1, "Test")));
+      (p.Lobby.Id, p.Lobby.MaxPlayers, p.Lobby.WorldSize, p.Lobby.GameMode, p.Lobby.MapType, p.Lobby.Players.Count, p.Lobby.Players[0].Name)
+        .ShouldBe((55u, 2u, 11u, 2u, 1u, 1, "Test")));
     Check(new LobbyDeletedPacket { LobbyId = 55 }, p => p.LobbyId.ShouldBe(55u));
     Check(new GameStartedPacket { LobbyId = 3, Players = [new LobbyPlayerData { PlayerId = 1, Name = "A" }, new LobbyPlayerData { PlayerId = 2, Name = "B" }] },
       p => (p.LobbyId, p.Players.Count, p.Players[1].Name).ShouldBe((3u, 2, "B")));

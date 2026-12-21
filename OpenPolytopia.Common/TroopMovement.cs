@@ -1,7 +1,8 @@
 namespace OpenPolytopia.Common;
 
+using System;
 using System.Collections.Generic;
-using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Godot;
 
@@ -18,10 +19,20 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
   public const string DRAGON_TAMING = "dragon_taming";
   public const string SMITHERY = "smithery";
 
+  private readonly uint[] _bestCost = new uint[gameGrid.Size * gameGrid.Size];
+  private readonly uint[] _visitedStamp = new uint[gameGrid.Size * gameGrid.Size];
+  private readonly PriorityQueue<uint, uint> _frontier = new();
+  private readonly Lock _searchLock = new();
+  private uint _stamp;
+
   public HashSet<Vector2I> ReachableTiles(Vector2I troopPosition, bool canClimb = false, bool canNavigate = true,
     bool canEmbark = false, bool canDisembark = false) {
     var reachable = new HashSet<Vector2I>();
-    var startData = troopManager[troopPosition];
+    if (!IsInsideGrid(troopPosition)) return reachable;
+
+    var size = gameGrid.Size;
+    var startIndex = gameGrid.GridPositionToIndex(troopPosition);
+    var startData = troopManager[startIndex];
     if (!startData.IsValid()) return reachable;
 
     var troop = troopManager[startData.Type];
@@ -31,36 +42,55 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
     var isFlying = troop.Skills.HasSkill(Skill.Fly);
     var canCarry = isNaval && troop.Skills.HasSkill(Skill.Carry);
 
-    var bestCost = new Dictionary<Vector2I, uint> { [troopPosition] = 0 };
-    var frontier = new PriorityQueue<Vector2I, uint>();
-    frontier.Enqueue(troopPosition, 0);
-
-    while (frontier.TryDequeue(out var current, out var cost)) {
-      if (cost > bestCost[current]) continue;
-
-      if (current != troopPosition) {
-        reachable.Add(current);
-        if (IsTerminal(current, troop, mover, isNaval, isFlying, canClimb)) continue;
+    lock (_searchLock) {
+      if (++_stamp == 0) {
+        Array.Clear(_visitedStamp);
+        _stamp = 1;
       }
+      var stamp = _stamp;
 
-      var leavingRoad = !isNaval && !isFlying && CanUseRoad(gameGrid[current], mover);
-      foreach (var direction in WrapperDirection.Directions) {
-        var next = current + direction;
-        if (!IsInsideGrid(next) || troopManager[next].IsValid()) continue;
+      try {
+        _visitedStamp[startIndex] = stamp;
+        _bestCost[startIndex] = 0;
+        _frontier.Enqueue(startIndex, 0);
 
-        var nextTile = gameGrid[next];
-        var isEmbarkTile = canEmbark && !isNaval && !isFlying && IsFriendlyPort(nextTile, mover);
-        var isDisembarkTile = canDisembark && canCarry && IsLandTile(nextTile, canClimb);
+        while (_frontier.TryDequeue(out var current, out var cost)) {
+          if (cost > _bestCost[current]) continue;
 
-        if (!isEmbarkTile && !isDisembarkTile &&
-            (!troop.Skills.CanEnter(nextTile, canClimb, canNavigate) || !CanCrossInto(nextTile, direction)))
-          continue;
+          gameGrid.IndexToGridPosition(current, out var cx, out var cy);
+          if (current != startIndex) {
+            reachable.Add(new Vector2I((int)cx, (int)cy));
+            if (IsTerminal(current, cx, cy, mover, isNaval, isFlying, canClimb)) continue;
+          }
 
-        var newCost = cost + (leavingRoad && CanUseRoad(nextTile, mover) ? 1u : 2u);
-        if (newCost > budget || (bestCost.TryGetValue(next, out var known) && known <= newCost)) continue;
+          var leavingRoad = !isNaval && !isFlying && CanUseRoad(gameGrid[current], mover);
+          foreach (var direction in WrapperDirection.Directions) {
+            var nx = (int)cx + direction.X;
+            var ny = (int)cy + direction.Y;
+            if ((uint)nx >= size || (uint)ny >= size) continue;
 
-        bestCost[next] = newCost;
-        frontier.Enqueue(next, newCost);
+            var nextIndex = ((uint)ny * size) + (uint)nx;
+            if (troopManager[nextIndex].IsValid()) continue;
+
+            var nextTile = gameGrid[nextIndex];
+            var isEmbarkTile = canEmbark && !isNaval && !isFlying && IsFriendlyPort(nextTile, mover);
+            var isDisembarkTile = canDisembark && canCarry && IsLandTile(nextTile, canClimb);
+
+            if (!isEmbarkTile && !isDisembarkTile &&
+                (!troop.Skills.CanEnter(nextTile, canClimb, canNavigate) || !CanCrossInto(nextTile, direction)))
+              continue;
+
+            var newCost = cost + (leavingRoad && CanUseRoad(nextTile, mover) ? 1u : 2u);
+            if (newCost > budget || (_visitedStamp[nextIndex] == stamp && _bestCost[nextIndex] <= newCost)) continue;
+
+            _visitedStamp[nextIndex] = stamp;
+            _bestCost[nextIndex] = newCost;
+            _frontier.Enqueue(nextIndex, newCost);
+          }
+        }
+      }
+      finally {
+        _frontier.Clear();
       }
     }
 
@@ -90,33 +120,35 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
   public static bool CanUseRoad(Tile tile, uint mover) =>
     IsRoad(tile) && (tile.Owner == 0 || tile.Owner == (int)mover);
 
-  private bool IsTerminal(Vector2I position, Troop troop, uint mover, bool isNaval, bool isFlying, bool canClimb) {
-    var tile = gameGrid[position];
+  private bool IsTerminal(uint index, uint x, uint y, uint mover, bool isNaval, bool isFlying, bool canClimb) {
+    var tile = gameGrid[index];
     if (!isNaval && !isFlying && IsFriendlyPort(tile, mover)) return true;
     if (isNaval && IsLandTile(tile, canClimb)) return true;
     if (tile.Kind == TileKind.Forest && !isFlying && !CanUseRoad(tile, mover)) return true;
     if (tile.Kind == TileKind.Mountain && !isFlying) return true;
-    return IsAdjacentToEnemy(position, mover);
+    return IsAdjacentToEnemy(x, y, mover);
   }
 
-  private bool IsAdjacentToEnemy(Vector2I position, uint mover) {
+  private bool IsAdjacentToEnemy(uint x, uint y, uint mover) {
+    var size = gameGrid.Size;
     foreach (var direction in WrapperDirection.Directions) {
-      var neighbor = position + direction;
-      if (!IsInsideGrid(neighbor)) continue;
-      var troop = troopManager[neighbor];
+      var nx = (int)x + direction.X;
+      var ny = (int)y + direction.Y;
+      if ((uint)nx >= size || (uint)ny >= size) continue;
+      var troop = troopManager[((uint)ny * size) + (uint)nx];
       if (troop.IsValid() && troop.Player != mover) return true;
     }
     return false;
   }
 
   private bool IsInsideGrid(Vector2I position) =>
-    position.X >= 0 && position.X < gameGrid.Size && position.Y >= 0 && position.Y < gameGrid.Size;
+    (uint)position.X < gameGrid.Size && (uint)position.Y < gameGrid.Size;
 
   private static bool CanCrossInto(Tile tile, Vector2I direction) {
     if (!tile.Roads || tile.Kind != TileKind.Water) return true;
     return tile.GetCustomData<BridgeData>().Direction switch {
-      BridgeDirection.Vertical when WrapperDirection.Horizontal.Contains(direction) => false,
-      BridgeDirection.Horizontal when WrapperDirection.Vertical.Contains(direction) => false,
+      BridgeDirection.Vertical when direction.X != 0 && direction.Y == 0 => false,
+      BridgeDirection.Horizontal when direction.Y != 0 && direction.X == 0 => false,
       _ => true,
     };
   }

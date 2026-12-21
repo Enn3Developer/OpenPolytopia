@@ -90,7 +90,10 @@ public partial class Game {
 
   public EndTurnResult EndTurn(int playerId) {
     var result = CheckTurn(playerId, out _);
-    return result == GameActionResult.Ok ? AdvanceTurn() : Rejected(result);
+    if (result != GameActionResult.Ok) return Rejected(result);
+    CheckGameOver();
+    if (Over) return new EndTurnResult(GameActionResult.Ok, Turn, 0, true, Winner);
+    return AdvanceTurn();
   }
 
   public EndTurnResult Resign(int playerId) {
@@ -168,7 +171,12 @@ public partial class Game {
   }
 
   internal void CheckGameOver() {
-    if (Over || Players.Count(p => p.Alive) > 1) return;
+    if (Over) return;
+    var aliveCount = Players.Count(p => p.Alive);
+    var gloryReached = Settings.Mode == GameMode.Glory &&
+                       Settings.GloryScoreTarget > 0 &&
+                       Players.Any(p => p.Alive && p.Score.ScoreValue >= Settings.GloryScoreTarget);
+    if (aliveCount > 1 && !gloryReached) return;
     Over = true;
     Winner = WinnerByScore();
   }
@@ -184,7 +192,8 @@ public partial class Game {
     } while (!Players[nextIndex].Alive);
 
     var newTurn = wrapped ? Turn + 1 : Turn;
-    if (Settings.MaxTurns > 0 && newTurn > Settings.MaxTurns) {
+    var maxTurns = Settings.EffectiveMaxTurns;
+    if (maxTurns > 0 && newTurn > maxTurns) {
       Over = true;
       Winner = WinnerByScore();
       return new EndTurnResult(GameActionResult.Ok, Turn, 0, true, Winner);

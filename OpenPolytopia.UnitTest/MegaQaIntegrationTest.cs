@@ -570,6 +570,71 @@ public class MegaQaIntegrationTest {
     restored.Build(2, P(7, 8), BuildingType.LumberHut).Result.ShouldBe(GameActionResult.Ok);
   }
 
+  [Fact]
+  public async Task TestWaveOneGameModesMapTypesAndCityNames() {
+    // 1. Deterministic city naming across all tribes.
+    foreach (var tribe in Enum.GetValues<TribeType>()) {
+      var nameA = CityNames.NameFor(tribe, 1, P(2, 2));
+      var nameB = CityNames.NameFor(tribe, 2, P(5, 5));
+      nameA.ShouldNotBeNullOrWhiteSpace();
+      nameB.ShouldNotBeNullOrWhiteSpace();
+      CityNames.NameFor(tribe, 1, P(2, 2)).ShouldBe(nameA);
+    }
+
+    // 2. MapType terrain generation across Continents, Dryland, Lakes, and Archipelago.
+    var data = GameData.LoadEmbedded();
+    var landCounts = new Dictionary<MapType, int>();
+    foreach (var mapType in Enum.GetValues<MapType>()) {
+      var grid = new Grid(11);
+      var cities = new CityManager(grid);
+      var players = new[] { new Player(TribeType.Elyrion, 1), new Player(TribeType.Imperius, 2) };
+      var generator = new TerrainGeneration(grid, cities, data.Tribes, players, seed: 77) { MapType = mapType };
+      await generator.GenerateMapAsync();
+
+      var land = 0;
+      for (var i = 0u; i < grid.Size * grid.Size; i++) {
+        if (grid[i].Kind is not (TileKind.Water or TileKind.Ocean)) land++;
+      }
+      land.ShouldBeGreaterThan(0);
+      landCounts[mapType] = land;
+    }
+    landCounts[MapType.Dryland].ShouldBeGreaterThan(landCounts[MapType.Archipelago]);
+
+    // 3. GameMode settings: Perfection (30 turns) and Glory (10k score victory) + real TCP Lobby roundtrip.
+    new GameSettings { Mode = GameMode.Perfection }.EffectiveMaxTurns.ShouldBe(30u);
+    new GameSettings { Mode = GameMode.Might }.EffectiveMaxTurns.ShouldBe(0u);
+
+    await using var server = await TestServer.StartTempAsync();
+    using var host = await server.RegisterAsync("mode_host");
+    using var guest = await server.RegisterAsync("mode_guest");
+    var created = await host.RequestAsync<CreateLobbyResponsePacket>(new CreateLobbyPacket {
+      MaxPlayers = 2,
+      WorldSize = TestGames.WORLD_SIZE,
+      Tribe = (uint)TribeType.Elyrion,
+      TimerMode = 1,
+      GameMode = (uint)GameMode.Glory,
+      MapType = (uint)MapType.Lakes,
+    });
+    created.Result.ShouldBe(LobbyActionResult.Ok);
+    var lobby = (await host.GetLobbiesAsync()).Lobbies.Single(l => l.Id == created.LobbyId);
+    lobby.GameMode.ShouldBe((uint)GameMode.Glory);
+    lobby.MapType.ShouldBe((uint)MapType.Lakes);
+
+    (await guest.RequestAsync<JoinLobbyResponsePacket>(new JoinLobbyPacket {
+      LobbyId = created.LobbyId, Tribe = (uint)TribeType.Imperius
+    })).Result.ShouldBe(LobbyActionResult.Ok);
+    (await host.RequestAsync<SetReadyResponsePacket>(new SetReadyPacket { LobbyId = created.LobbyId, Ready = true }))
+      .Result.ShouldBe(LobbyActionResult.Ok);
+    (await guest.RequestAsync<SetReadyResponsePacket>(new SetReadyPacket { LobbyId = created.LobbyId, Ready = true }))
+      .Result.ShouldBe(LobbyActionResult.Ok);
+
+    var timeout = TimeSpan.FromSeconds(60);
+    await host.ExpectAsync<GameStartedPacket>(p => p.LobbyId == created.LobbyId, timeout);
+    var state = await host.ExpectAsync<GameStatePacket>(p => p.GameId == created.LobbyId, timeout);
+    state.Result.ShouldBe(GameActionResult.Ok);
+    state.Over.ShouldBeFalse();
+  }
+
   private static Game BuildDeterministicBoard() {
     var data = GameData.LoadEmbedded();
     const uint size = 11;

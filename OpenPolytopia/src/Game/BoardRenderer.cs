@@ -25,16 +25,17 @@ public partial class BoardRenderer : Node3D {
   private const int MAX_LABEL_POOL_SIZE = 256;
 
   private enum MeshKind : byte {
-    Box, Cylinder, Torus, Pyramid, Frustum, FacetedSphere, BoatHull, CurvedSail
+    Box, Cylinder, Torus, Pyramid, Frustum, FacetedSphere, BoatHull, CurvedSail, AttackReticle
   }
 
   private enum BatchMaterialKind : byte {
     OpaqueMatte,
     OpaqueSatin,
+    OpaqueMetallic,
     WaterSurface,
     TransparentUnshaded,
-    CloudMatte,
     BorderUnshaded,
+    EmissiveUnshaded,
   }
 
   private readonly record struct MeshKey(MeshKind Kind, int P1, int P2, int P3, int P4);
@@ -43,7 +44,7 @@ public partial class BoardRenderer : Node3D {
 
   private readonly record struct BatchInstance(Transform3D Transform, Color Color);
 
-  private readonly record struct TroopVisualKey(uint RawTroop, bool Exhausted, Vector3 WorldPos);
+  private readonly record struct TroopVisualKey(uint RawTroop, bool Exhausted, bool ReadyRing, Vector3 WorldPos);
 
   private readonly record struct MaterialKey(
     uint AlbedoRgba,
@@ -54,26 +55,19 @@ public partial class BoardRenderer : Node3D {
     bool Transparent,
     bool Unshaded);
 
-  private readonly record struct CloudPuffAnchor(
-    MultiMesh MultiMesh,
-    int InstanceIndex,
-    Transform3D BaseTransform,
-    float Phase,
-    float Speed);
-
   private readonly Dictionary<MaterialKey, StandardMaterial3D> _materials = [];
   private readonly Dictionary<BatchMaterialKind, StandardMaterial3D> _batchMaterials = [];
+  private readonly Dictionary<(uint ColorRgba, int EmissionBoostQ), ShaderMaterial> _pulsingMaterials = [];
   private readonly Dictionary<MeshKey, Mesh> _meshes = [];
   private readonly Dictionary<BatchKey, MultiMeshInstance3D> _batchNodes = [];
   private readonly Dictionary<BatchKey, List<BatchInstance>> _batchLists = [];
-  private readonly Dictionary<uint, Node3D> _tileNodes = [];
   private readonly Dictionary<uint, Label3D> _cityLabels = [];
   private readonly Dictionary<Vector2I, Node3D> _troopNodes = [];
   private readonly Dictionary<Vector2I, Label3D> _troopLabels = [];
   private readonly Dictionary<Vector2I, TroopVisualKey> _troopVisualKeys = [];
+  private readonly Dictionary<Vector2I, uint> _lastTroopPlayers = [];
+  private readonly Dictionary<Vector2I, TroopType> _lastTroopTypes = [];
   private readonly Stack<Label3D> _labelPool = [];
-  private readonly List<Node3D> _pulsingAttackMarkers = [];
-  private readonly List<CloudPuffAnchor> _cloudPuffs = [];
   private readonly HashSet<uint> _refreshScratch = [];
   private readonly HashSet<uint> _tilesBuiltWithTroop = [];
   private readonly List<Vector2I> _troopRemoveScratch = [];
@@ -85,10 +79,13 @@ public partial class BoardRenderer : Node3D {
   private Node3D _highlightsRoot = null!;
   private Node3D _hoverRoot = null!;
   private Node3D _effectsRoot = null!;
+  private DirectionalLight3D? _sunLight;
+  private ShaderMaterial? _cloudShaderMaterial;
+  private Shader? _pulsingReticleShader;
   private Node3D? _hoverFrame;
+  private Label3D? _attackPreviewLabel;
 
   private uint _renderedWorldSize;
-  private float _animTime;
   private ClientGameState? _lastState;
   private Vector2I? _hoveredTile;
   private bool _initialized;
@@ -160,8 +157,55 @@ public partial class BoardRenderer : Node3D {
   private static readonly Color _slabRimColor = new(0.16f, 0.45f, 0.78f);
   private static readonly Color _cloudColor = new(0.97f, 0.98f, 1.0f, 0.94f);
 
+  private const string CloudShaderCode = """
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_lambert, specular_disabled, fog_disabled;
+
+varying vec4 v_color;
+
+vec3 srgb_to_linear(vec3 c) {
+  return mix(
+    pow((c + vec3(0.055)) / vec3(1.055), vec3(2.4)),
+    c / vec3(12.92),
+    lessThanEqual(c, vec3(0.04045)));
+}
+
+void vertex() {
+  float phase = INSTANCE_CUSTOM.x;
+  float speed = INSTANCE_CUSTOM.y;
+  float scale_y = max(INSTANCE_CUSTOM.z, 0.001);
+  VERTEX.y += (sin((TIME * speed) + phase) * 0.09) / scale_y;
+  v_color = vec4(srgb_to_linear(COLOR.rgb), COLOR.a);
+}
+
+void fragment() {
+  ALBEDO = v_color.rgb;
+  ALPHA = v_color.a;
+  ROUGHNESS = 0.90;
+}
+""";
+
+  private const string PulsingReticleShaderCode = """
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_back, unshaded, fog_disabled;
+
+uniform vec4 tint_color : source_color = vec4(1.0, 0.2, 0.26, 0.95);
+uniform float emission_boost = 1.0;
+
+void vertex() {
+  float s = 1.0 + (sin(TIME * 6.5) * 0.085);
+  VERTEX.xz *= s;
+}
+
+void fragment() {
+  ALBEDO = tint_color.rgb * emission_boost;
+  ALPHA = tint_color.a;
+}
+""";
+
   public override void _Ready() {
     EnsureInitialized();
+    SetProcess(false);
   }
 
   public override void _ExitTree() {
@@ -172,45 +216,31 @@ public partial class BoardRenderer : Node3D {
 
     _materials.Clear();
     _batchMaterials.Clear();
+    _pulsingMaterials.Clear();
     _meshes.Clear();
     _batchNodes.Clear();
     _batchLists.Clear();
-    _tileNodes.Clear();
     _cityLabels.Clear();
     _troopNodes.Clear();
     _troopLabels.Clear();
     _troopVisualKeys.Clear();
+    _lastTroopPlayers.Clear();
+    _lastTroopTypes.Clear();
     _tilesBuiltWithTroop.Clear();
-    _pulsingAttackMarkers.Clear();
-    _cloudPuffs.Clear();
     _refreshScratch.Clear();
     _troopRemoveScratch.Clear();
+    _cloudShaderMaterial = null;
+    _pulsingReticleShader = null;
+    _sunLight = null;
     _lastState = null;
     _hoverFrame = null;
+    _attackPreviewLabel = null;
     _initialized = false;
   }
 
-  public override void _Process(double delta) {
-    if (_pulsingAttackMarkers.Count == 0 && _cloudPuffs.Count == 0) return;
-    _animTime += (float)delta;
-
-    if (_pulsingAttackMarkers.Count > 0) {
-      var scale = 1.0f + (Mathf.Sin(_animTime * 6.5f) * 0.085f);
-      for (var i = 0; i < _pulsingAttackMarkers.Count; i++) {
-        var marker = _pulsingAttackMarkers[i];
-        if (IsInstanceValid(marker)) {
-          marker.Scale = new Vector3(scale, 1f, scale);
-        }
-      }
-    }
-
-    for (var i = 0; i < _cloudPuffs.Count; i++) {
-      var puff = _cloudPuffs[i];
-      if (!IsInstanceValid(puff.MultiMesh)) continue;
-      var transform = puff.BaseTransform;
-      transform.Origin.Y = puff.BaseTransform.Origin.Y + (Mathf.Sin((_animTime * puff.Speed) + puff.Phase) * 0.09f);
-      puff.MultiMesh.SetInstanceTransform(puff.InstanceIndex, transform);
-    }
+  public void UpdateShadowFrustum(float cameraSize) {
+    if (_sunLight == null || !IsInstanceValid(_sunLight)) return;
+    _sunLight.DirectionalShadowMaxDistance = Mathf.Clamp((cameraSize * 2.4f) + 16f, 28f, 68f);
   }
 
   public void RenderFull(ClientGameState state) {
@@ -226,12 +256,14 @@ public partial class BoardRenderer : Node3D {
     ClearChildren(_tilesRoot);
     ClearChildren(_troopsRoot);
     ClearChildren(_highlightsRoot);
-    _tileNodes.Clear();
     _troopNodes.Clear();
     _troopVisualKeys.Clear();
-    _pulsingAttackMarkers.Clear();
-    _cloudPuffs.Clear();
+    _lastTroopPlayers.Clear();
+    _lastTroopTypes.Clear();
     _tilesBuiltWithTroop.Clear();
+    if (_attackPreviewLabel != null && IsInstanceValid(_attackPreviewLabel)) {
+      _attackPreviewLabel.Visible = false;
+    }
 
     if (state.WorldSize == 0) {
       ClearStaticBatches();
@@ -244,15 +276,19 @@ public partial class BoardRenderer : Node3D {
 
     var cells = state.WorldSize * state.WorldSize;
     for (var i = 0u; i < cells; i++) {
-      var pos = state.Grid.IndexToGridPosition(i);
-      BuildTilePropNode(state, i, pos);
+      var tile = state.Grid[i];
+      if (tile.Kind == TileKind.Village) {
+        var pos = state.Grid.IndexToGridPosition(i);
+        AttachCityLabel(i, pos, tile, LAND_TOP_Y);
+      }
     }
 
     foreach (var (index, troop) in state.Troops.Troops()) {
       var pos = state.Grid.IndexToGridPosition(index);
       var exhausted = IsTroopExhausted(state, pos, troop);
+      var readyRing = troop.Player == state.MyPlayerId && state.IsMyTurn && !exhausted;
       var worldPos = TroopWorldPosition(state, pos);
-      var key = new TroopVisualKey(troop.Raw, exhausted, worldPos);
+      var key = new TroopVisualKey(troop.Raw, exhausted, readyRing, worldPos);
       BuildTroopNode(state, pos, troop, exhausted, worldPos, key);
     }
 
@@ -294,10 +330,12 @@ public partial class BoardRenderer : Node3D {
     }
 
     foreach (var idx in _refreshScratch) {
-      var pos = state.Grid.IndexToGridPosition(idx);
       ReleaseCityLabel(idx);
-      ReplaceNode(_tileNodes, idx);
-      BuildTilePropNode(state, idx, pos);
+      var tile = state.Grid[idx];
+      if (tile.Kind == TileKind.Village) {
+        var pos = state.Grid.IndexToGridPosition(idx);
+        AttachCityLabel(idx, pos, tile, LAND_TOP_Y);
+      }
     }
 
     RebuildStaticBatches(state);
@@ -316,8 +354,9 @@ public partial class BoardRenderer : Node3D {
     foreach (var (index, troop) in state.Troops.Troops()) {
       var pos = state.Grid.IndexToGridPosition(index);
       var exhausted = IsTroopExhausted(state, pos, troop);
+      var readyRing = troop.Player == state.MyPlayerId && state.IsMyTurn && !exhausted;
       var worldPos = TroopWorldPosition(state, pos);
-      var key = new TroopVisualKey(troop.Raw, exhausted, worldPos);
+      var key = new TroopVisualKey(troop.Raw, exhausted, readyRing, worldPos);
       if (_troopVisualKeys.TryGetValue(pos, out var prev) &&
           prev == key &&
           _troopNodes.TryGetValue(pos, out var existing) &&
@@ -344,7 +383,6 @@ public partial class BoardRenderer : Node3D {
     _lastState = state;
 
     ClearChildren(_highlightsRoot);
-    _pulsingAttackMarkers.Clear();
 
     var selectedPlayer = 0u;
     var selectedIsLandUnit = false;
@@ -456,30 +494,16 @@ public partial class BoardRenderer : Node3D {
       _highlightsRoot.AddChild(holder);
     }
 
-    var reticleMesh = GetTorusMesh(0.31f, 0.39f, 10, 24);
-    var tickMesh = GetBoxMesh(0.055f, 0.026f, 0.14f);
+    var reticleMesh = GetAttackReticleMesh();
     var attackColor = isConvertAttacker
       ? new Color(0.88f, 0.24f, 0.98f, 0.95f)
       : new Color(1.0f, 0.20f, 0.26f, 0.95f);
-    var attackEmission = isConvertAttacker
-      ? new Color(0.88f, 0.24f, 0.98f)
-      : new Color(1.0f, 0.16f, 0.22f);
-    var attackMat = GetMaterial(
-      attackColor,
-      roughness: 0.25f,
-      emission: attackEmission,
-      emissionEnergy: 1.45f,
-      transparent: true,
-      unshaded: true);
+    var attackMat = GetPulsingReticleMaterial(attackColor, 1.45f);
     var attackPadMesh = GetCylinderMesh(0.37f, 0.37f, 0.016f, 22);
     var attackPadColor = isConvertAttacker
       ? new Color(0.88f, 0.24f, 0.98f, 0.28f)
       : new Color(1.0f, 0.16f, 0.22f, 0.28f);
-    var attackPadMat = GetMaterial(
-      attackPadColor,
-      roughness: 0.35f,
-      transparent: true,
-      unshaded: true);
+    var attackPadMat = GetPulsingReticleMaterial(attackPadColor, 1.0f);
 
     foreach (var target in attackTargets) {
       if (!state.IsInside(target.Position)) continue;
@@ -488,18 +512,9 @@ public partial class BoardRenderer : Node3D {
         Position = new Vector3(target.Position.X * TILE_SIZE, topY + 0.026f, target.Position.Y * TILE_SIZE),
       };
       marker.AddChild(CreateMesh(attackPadMesh, attackPadMat, Vector3.Zero, castShadow: false));
-      marker.AddChild(CreateMesh(reticleMesh, attackMat, new Vector3(0f, 0.012f, 0f), castShadow: false));
-
-      for (var i = 0; i < 4; i++) {
-        var tick = CreateMesh(tickMesh, attackMat, new Vector3(0f, 0.016f, 0f), castShadow: false);
-        var angle = i * Mathf.Pi * 0.5f;
-        tick.Position = new Vector3(Mathf.Sin(angle) * 0.36f, 0.016f, Mathf.Cos(angle) * 0.36f);
-        tick.Rotation = new Vector3(0f, angle, 0f);
-        marker.AddChild(tick);
-      }
+      marker.AddChild(CreateMesh(reticleMesh, attackMat, Vector3.Zero, castShadow: false));
 
       _highlightsRoot.AddChild(marker);
-      _pulsingAttackMarkers.Add(marker);
     }
   }
 
@@ -552,6 +567,58 @@ public partial class BoardRenderer : Node3D {
       .SetEase(Tween.EaseType.Out);
   }
 
+  public void SetAttackPreview(ClientGameState state, AttackTargetInfo? preview) {
+    ArgumentNullException.ThrowIfNull(state);
+    EnsureInitialized();
+
+    if (preview is not { } info || !state.IsInside(info.Position)) {
+      if (_attackPreviewLabel != null && IsInstanceValid(_attackPreviewLabel)) {
+        _attackPreviewLabel.Visible = false;
+      }
+      return;
+    }
+
+    if (_attackPreviewLabel == null || !IsInstanceValid(_attackPreviewLabel)) {
+      _attackPreviewLabel = new Label3D {
+        Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+        FixedSize = false,
+        FontSize = LABEL_FONT_SIZE,
+        OutlineSize = LABEL_OUTLINE_SIZE,
+        PixelSize = 0.0046f,
+        NoDepthTest = true,
+        RenderPriority = 22,
+        OutlineModulate = _labelOutlineColor,
+      };
+      _effectsRoot.AddChild(_attackPreviewLabel);
+    }
+
+    string text;
+    Color color;
+    if (info.ExpectedDamage == 0 && !info.KillsTarget) {
+      text = "✨ Convert";
+      color = new Color(0.95f, 0.48f, 1.0f);
+    } else if (info.KillsTarget) {
+      text = $"-{info.ExpectedDamage} 💀";
+      color = new Color(1.0f, 0.34f, 0.36f);
+    } else if (info.RetaliationDamage > 0) {
+      text = $"-{info.ExpectedDamage} / ↩-{info.RetaliationDamage}";
+      color = info.KillsAttacker
+        ? new Color(1.0f, 0.38f, 0.28f)
+        : new Color(1.0f, 0.84f, 0.34f);
+    } else {
+      text = $"-{info.ExpectedDamage}";
+      color = new Color(1.0f, 0.72f, 0.30f);
+    }
+
+    var targetTroop = state.Troops[info.Position];
+    var unitTopY = targetTroop.IsValid() ? GetUnitTopY(targetTroop.Type) : 0.60f;
+    _attackPreviewLabel.Text = text;
+    _attackPreviewLabel.Modulate = color;
+    _attackPreviewLabel.OutlineModulate = _labelOutlineColor;
+    _attackPreviewLabel.Position = TroopWorldPosition(state, info.Position) + new Vector3(0.03f, unitTopY + 0.38f, 0.03f);
+    _attackPreviewLabel.Visible = true;
+  }
+
   public void AnimateCombat(
     Vector2I from,
     Vector2I target,
@@ -559,6 +626,58 @@ public partial class BoardRenderer : Node3D {
     uint damageToAttacker,
     bool defenderKilled) {
     EnsureInitialized();
+
+    var attackerType = _lastState != null && _lastState.IsInside(from) && _lastState.Troops[from].IsValid()
+      ? _lastState.Troops[from].Type
+      : _lastTroopTypes.GetValueOrDefault(from, TroopType.Warrior);
+    var defenderColor = _lastState != null && _lastState.IsInside(target) && _lastState.Troops[target].IsValid()
+      ? TechCatalog.PlayerColor(_lastState.Troops[target].Player)
+      : _lastTroopPlayers.TryGetValue(target, out var pid)
+        ? TechCatalog.PlayerColor(pid)
+        : _crimsonColor;
+
+    var dist = Math.Max(Math.Abs(from.X - target.X), Math.Abs(from.Y - target.Y));
+    if (dist > 1) {
+      var fromWorld = TroopWorldPosition(_lastState, from) + new Vector3(0f, 0.42f, 0f);
+      var targetWorld = TroopWorldPosition(_lastState, target) + new Vector3(0f, 0.34f, 0f);
+      var arcHeight = 0.42f + (dist * 0.14f);
+      var isSpinning = attackerType is TroopType.Catapult or TroopType.Bomber or TroopType.Juggernaut;
+
+      var projectile = CreateProjectileNode(attackerType);
+      projectile.Position = fromWorld;
+      _effectsRoot.AddChild(projectile);
+      if (!isSpinning) {
+        OrientAlongTangent(projectile, (targetWorld - fromWorld) + new Vector3(0f, 4f * arcHeight, 0f));
+      }
+
+      var tween = CreateTween();
+      tween.TweenMethod(
+        Callable.From<float>(t => {
+          if (!IsInstanceValid(projectile)) return;
+          var pos = fromWorld.Lerp(targetWorld, t);
+          pos.Y += 4f * t * (1f - t) * arcHeight;
+          projectile.Position = pos;
+          if (isSpinning) {
+            projectile.Rotation = new Vector3(t * Mathf.Tau * 2.2f, t * Mathf.Pi * 1.4f, 0f);
+          } else {
+            var tangent = (targetWorld - fromWorld) + new Vector3(0f, 4f * (1f - (2f * t)) * arcHeight, 0f);
+            OrientAlongTangent(projectile, tangent);
+          }
+        }),
+        0f,
+        1f,
+        0.16f);
+      tween.TweenCallback(Callable.From(() => {
+        if (IsInstanceValid(projectile)) projectile.QueueFree();
+        if (!defenderKilled) {
+          ShakeTroopNode(target);
+        } else {
+          SpawnBurst(target, defenderColor);
+        }
+        SpawnCombatDamageText(from, target, damageToDefender, damageToAttacker, defenderKilled);
+      }));
+      return;
+    }
 
     if (_troopNodes.TryGetValue(from, out var attackerNode) && IsInstanceValid(attackerNode)) {
       var start = attackerNode.Position;
@@ -573,14 +692,87 @@ public partial class BoardRenderer : Node3D {
         .SetEase(Tween.EaseType.In);
     }
 
-    if (_troopNodes.TryGetValue(target, out var defenderNode) && IsInstanceValid(defenderNode)) {
+    ShakeTroopNode(target);
+    if (defenderKilled) {
+      SpawnBurst(target, defenderColor);
+    }
+    SpawnCombatDamageText(from, target, damageToDefender, damageToAttacker, defenderKilled);
+  }
+
+  public void SpawnBurst(Vector2I tile, Color color, int count = 8) {
+    EnsureInitialized();
+    count = Math.Clamp(count, 1, 24);
+
+    var burstRoot = new Node3D {
+      Position = TroopWorldPosition(_lastState, tile) + new Vector3(0f, 0.28f, 0f),
+    };
+    _effectsRoot.AddChild(burstRoot);
+
+    var cubeMesh = GetBoxMesh(0.072f, 0.072f, 0.072f);
+    var matA = GetMaterial(color, roughness: 0.55f);
+    var matB = GetMaterial(color.Lightened(0.32f), roughness: 0.55f);
+
+    var nodes = new MeshInstance3D[count];
+    var vx = new float[count];
+    var vy = new float[count];
+    var vz = new float[count];
+    var rx = new float[count];
+    var ry = new float[count];
+
+    for (var i = 0; i < count; i++) {
+      var h = HashTile(tile.X + (i * 13), tile.Y + (i * 7));
+      var angle = (Mathf.Tau * i / count) + ((i & 1) == 0 ? 0.12f : -0.10f);
+      var radialSpeed = 0.55f + ((h & 7) * 0.085f);
+      vx[i] = Mathf.Cos(angle) * radialSpeed;
+      vz[i] = Mathf.Sin(angle) * radialSpeed;
+      vy[i] = 1.45f + (((h >> 3) & 7) * 0.12f);
+      rx[i] = (((h >> 6) & 1) == 0 ? 1f : -1f) * (5.5f + (((h >> 7) & 3) * 1.4f));
+      ry[i] = (((h >> 9) & 1) == 0 ? 1f : -1f) * (4.5f + (((h >> 10) & 3) * 1.5f));
+
+      var cube = CreateMesh(cubeMesh, (i & 1) == 0 ? matA : matB, Vector3.Zero, castShadow: false);
+      burstRoot.AddChild(cube);
+      nodes[i] = cube;
+    }
+
+    var tween = CreateTween();
+    tween.TweenMethod(
+      Callable.From<float>(t => {
+        if (!IsInstanceValid(burstRoot)) return;
+        var scale = Mathf.Max(0.001f, 1f - (t * t));
+        var scaleVec = new Vector3(scale, scale, scale);
+        var gravity = -2.6f * t * t;
+        for (var i = 0; i < count; i++) {
+          var cube = nodes[i];
+          if (!IsInstanceValid(cube)) continue;
+          cube.Position = new Vector3(vx[i] * t, (vy[i] * t) + gravity, vz[i] * t);
+          cube.Rotation = new Vector3(rx[i] * t, ry[i] * t, 0f);
+          cube.Scale = scaleVec;
+        }
+      }),
+      0f,
+      1f,
+      0.45f);
+    tween.TweenCallback(Callable.From(() => {
+      if (IsInstanceValid(burstRoot)) burstRoot.QueueFree();
+    }));
+  }
+
+  private void ShakeTroopNode(Vector2I tile) {
+    if (_troopNodes.TryGetValue(tile, out var defenderNode) && IsInstanceValid(defenderNode)) {
       var basePos = defenderNode.Position;
       var shakeTween = CreateTween();
       shakeTween.TweenProperty(defenderNode, "position", basePos + new Vector3(0.08f, 0f, -0.06f), 0.05f);
       shakeTween.TweenProperty(defenderNode, "position", basePos + new Vector3(-0.07f, 0f, 0.06f), 0.05f);
       shakeTween.TweenProperty(defenderNode, "position", basePos, 0.06f);
     }
+  }
 
+  private void SpawnCombatDamageText(
+    Vector2I from,
+    Vector2I target,
+    uint damageToDefender,
+    uint damageToAttacker,
+    bool defenderKilled) {
     if (damageToDefender > 0) {
       var label = defenderKilled ? $"-{damageToDefender}!" : $"-{damageToDefender}";
       SpawnFloatingText(target, label, new Color(1.0f, 0.32f, 0.34f));
@@ -589,6 +781,85 @@ public partial class BoardRenderer : Node3D {
     if (damageToAttacker > 0) {
       SpawnFloatingText(from, $"-{damageToAttacker}", new Color(1.0f, 0.62f, 0.24f));
     }
+  }
+
+  private static void OrientAlongTangent(Node3D node, Vector3 tangent) {
+    if (tangent.LengthSquared() <= 0.000001f) return;
+    var dir = tangent.Normalized();
+    var up = Math.Abs(dir.Y) > 0.98f ? Vector3.Forward : Vector3.Up;
+    node.Basis = Basis.LookingAt(dir, up);
+  }
+
+  private Node3D CreateProjectileNode(TroopType attackerType) {
+    var root = new Node3D();
+    switch (attackerType) {
+      case TroopType.Archer: {
+        var shaft = CreateMesh(
+          GetFacetedCylinderMesh(5, 0.012f, 0.012f, 0.28f),
+          GetMaterial(_woodColor, roughness: 0.80f),
+          Vector3.Zero,
+          castShadow: false);
+        shaft.RotationDegrees = new Vector3(90f, 0f, 0f);
+        root.AddChild(shaft);
+
+        var tip = CreateMesh(
+          GetPyramidMesh(4, 0.024f, 0.08f),
+          GetMaterial(_silverColor, roughness: 0.24f, metallic: 0.85f),
+          new Vector3(0f, 0f, -0.17f),
+          castShadow: false);
+        tip.RotationDegrees = new Vector3(-90f, 45f, 0f);
+        root.AddChild(tip);
+
+        var featherMat = GetMaterial(_creamColor, roughness: 0.72f);
+        var horizontalFin = CreateMesh(GetBoxMesh(0.068f, 0.008f, 0.068f), featherMat, new Vector3(0f, 0f, 0.12f), castShadow: false);
+        var verticalFin = CreateMesh(GetBoxMesh(0.008f, 0.068f, 0.068f), featherMat, new Vector3(0f, 0f, 0.12f), castShadow: false);
+        root.AddChild(horizontalFin);
+        root.AddChild(verticalFin);
+        break;
+      }
+
+      case TroopType.Catapult:
+        root.AddChild(CreateMesh(
+          GetFacetedSphereMesh(0.085f, 6, 4),
+          GetMaterial(_stoneColor, roughness: 0.88f),
+          Vector3.Zero,
+          castShadow: false));
+        break;
+
+      case TroopType.Bomber:
+      case TroopType.Juggernaut:
+        root.AddChild(CreateMesh(
+          GetFacetedSphereMesh(0.070f, 6, 4),
+          GetMaterial(_slateColor.Darkened(0.45f), roughness: 0.36f, metallic: 0.82f),
+          Vector3.Zero,
+          castShadow: false));
+        root.AddChild(CreateMesh(
+          GetFacetedSphereMesh(0.036f, 5, 3),
+          GetMaterial(_emberColor, roughness: 0.20f, emission: _emberColor, emissionEnergy: 1.85f, unshaded: true),
+          new Vector3(0f, 0.02f, 0.056f),
+          castShadow: false));
+        break;
+
+      default: {
+        var boltShaft = CreateMesh(
+          GetFacetedCylinderMesh(5, 0.014f, 0.014f, 0.24f),
+          GetMaterial(_darkWoodColor, roughness: 0.78f),
+          Vector3.Zero,
+          castShadow: false);
+        boltShaft.RotationDegrees = new Vector3(90f, 0f, 0f);
+        root.AddChild(boltShaft);
+
+        var boltTip = CreateMesh(
+          GetPyramidMesh(4, 0.028f, 0.095f),
+          GetMaterial(_silverColor, roughness: 0.22f, metallic: 0.88f),
+          new Vector3(0f, 0f, -0.155f),
+          castShadow: false);
+        boltTip.RotationDegrees = new Vector3(-90f, 45f, 0f);
+        root.AddChild(boltTip);
+        break;
+      }
+    }
+    return root;
   }
 
   public void SpawnFloatingText(Vector2I tile, string text, Color color) {
@@ -671,13 +942,22 @@ public partial class BoardRenderer : Node3D {
       AmbientLightEnergy = 0.62f,
       TonemapMode = Godot.Environment.ToneMapper.Filmic,
       TonemapExposure = 1.04f,
+      GlowEnabled = false,
+      SsaoEnabled = false,
+      SsilEnabled = false,
+      SsrEnabled = false,
+      SdfgiEnabled = false,
+      FogEnabled = false,
+      VolumetricFogEnabled = false,
+      AdjustmentEnabled = false,
     };
     AddChild(new WorldEnvironment { Name = "WorldEnvironment", Environment = env });
   }
 
   private void SetupLighting() {
-    if (GetNodeOrNull<DirectionalLight3D>("SunLight") == null) {
-      var sun = new DirectionalLight3D {
+    var existingSun = GetNodeOrNull<DirectionalLight3D>("SunLight");
+    if (existingSun == null) {
+      existingSun = new DirectionalLight3D {
         Name = "SunLight",
         RotationDegrees = new Vector3(-48f, 32f, 0f),
         LightColor = new Color(1.0f, 0.965f, 0.89f),
@@ -688,10 +968,11 @@ public partial class BoardRenderer : Node3D {
         ShadowBias = 0.04f,
         ShadowNormalBias = 1.2f,
         DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal,
-        DirectionalShadowMaxDistance = 95f,
+        DirectionalShadowMaxDistance = 40f,
       };
-      AddChild(sun);
+      AddChild(existingSun);
     }
+    _sunLight = existingSun;
 
     if (GetNodeOrNull<DirectionalLight3D>("FillLight") == null) {
       var fill = new DirectionalLight3D {
@@ -724,9 +1005,12 @@ public partial class BoardRenderer : Node3D {
     var sideMm = CreateCloudMultiMesh(GetFacetedSphereMesh(0.30f, 6, 4), totalClusters);
     var smallMm = CreateCloudMultiMesh(GetFacetedSphereMesh(0.24f, 6, 3), totalClusters);
 
-    var mainLocal = new Transform3D(Basis.Identity.ScaledLocal(new Vector3(1.45f, 0.56f, 0.96f)), Vector3.Zero);
-    var sideLocal = new Transform3D(Basis.Identity.ScaledLocal(new Vector3(1.25f, 0.55f, 0.92f)), new Vector3(0.46f, -0.05f, 0.08f));
-    var smallLocal = new Transform3D(Basis.Identity.ScaledLocal(new Vector3(1.20f, 0.52f, 0.90f)), new Vector3(-0.44f, -0.07f, -0.06f));
+    var mainScale = new Vector3(1.45f, 0.56f, 0.96f);
+    var sideScale = new Vector3(1.25f, 0.55f, 0.92f);
+    var smallScale = new Vector3(1.20f, 0.52f, 0.90f);
+    var mainLocal = new Transform3D(Basis.Identity.ScaledLocal(mainScale), Vector3.Zero);
+    var sideLocal = new Transform3D(Basis.Identity.ScaledLocal(sideScale), new Vector3(0.46f, -0.05f, 0.08f));
+    var smallLocal = new Transform3D(Basis.Identity.ScaledLocal(smallScale), new Vector3(-0.44f, -0.07f, -0.06f));
 
     var idx = 0;
     for (var side = 0; side < 4; side++) {
@@ -756,17 +1040,17 @@ public partial class BoardRenderer : Node3D {
         var tMain = clusterTransform * mainLocal;
         mainMm.SetInstanceTransform(idx, tMain);
         mainMm.SetInstanceColor(idx, _cloudColor);
-        _cloudPuffs.Add(new CloudPuffAnchor(mainMm, idx, tMain, phase, speed));
+        mainMm.SetInstanceCustomData(idx, new Color(phase, speed, clusterScale * mainScale.Y, 0f));
 
         var tSide = clusterTransform * sideLocal;
         sideMm.SetInstanceTransform(idx, tSide);
         sideMm.SetInstanceColor(idx, _cloudColor);
-        _cloudPuffs.Add(new CloudPuffAnchor(sideMm, idx, tSide, phase, speed));
+        sideMm.SetInstanceCustomData(idx, new Color(phase, speed, clusterScale * sideScale.Y, 0f));
 
         var tSmall = clusterTransform * smallLocal;
         smallMm.SetInstanceTransform(idx, tSmall);
         smallMm.SetInstanceColor(idx, _cloudColor);
-        _cloudPuffs.Add(new CloudPuffAnchor(smallMm, idx, tSmall, phase, speed));
+        smallMm.SetInstanceCustomData(idx, new Color(phase, speed, clusterScale * smallScale.Y, 0f));
 
         idx++;
       }
@@ -778,17 +1062,49 @@ public partial class BoardRenderer : Node3D {
       Mesh = mesh,
       TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
       UseColors = true,
+      UseCustomData = true,
     };
     mm.InstanceCount = count;
     mm.VisibleInstanceCount = count;
 
     var mmi = new MultiMeshInstance3D {
       Multimesh = mm,
-      MaterialOverride = GetBatchMaterial(BatchMaterialKind.CloudMatte),
+      MaterialOverride = GetCloudShaderMaterial(),
       CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
     };
     _boardBaseRoot.AddChild(mmi);
     return mm;
+  }
+
+  private ShaderMaterial GetCloudShaderMaterial() {
+    if (_cloudShaderMaterial != null && IsInstanceValid(_cloudShaderMaterial)) {
+      return _cloudShaderMaterial;
+    }
+
+    _cloudShaderMaterial = new ShaderMaterial {
+      Shader = new Shader {
+        Code = CloudShaderCode,
+      },
+    };
+    return _cloudShaderMaterial;
+  }
+
+  private ShaderMaterial GetPulsingReticleMaterial(Color color, float emissionBoost) {
+    var key = (color.ToRgba32(), Quantize(emissionBoost));
+    if (_pulsingMaterials.TryGetValue(key, out var cached) && IsInstanceValid(cached)) {
+      return cached;
+    }
+
+    _pulsingReticleShader ??= new Shader {
+      Code = PulsingReticleShaderCode,
+    };
+    var mat = new ShaderMaterial {
+      Shader = _pulsingReticleShader,
+    };
+    mat.SetShaderParameter("tint_color", color);
+    mat.SetShaderParameter("emission_boost", emissionBoost);
+    _pulsingMaterials[key] = mat;
+    return mat;
   }
 
   private void ClearStaticBatches() {
@@ -806,10 +1122,11 @@ public partial class BoardRenderer : Node3D {
     foreach (var list in _batchLists.Values) {
       list.Clear();
     }
+    _tilesBuiltWithTroop.Clear();
 
     var worldSize = state.WorldSize;
     if (worldSize == 0) {
-      SyncBatchNodes();
+      ClearStaticBatches();
       return;
     }
 
@@ -820,7 +1137,12 @@ public partial class BoardRenderer : Node3D {
       var pos = state.Grid.IndexToGridPosition(i);
       var tile = state.Grid[i];
       var hasTroop = state.Troops[pos].IsValid();
+      if (hasTroop) {
+        _tilesBuiltWithTroop.Add(i);
+      }
+
       var tileOrigin = new Vector3(pos.X * TILE_SIZE, 0f, pos.Y * TILE_SIZE);
+      var tileTransform = new Transform3D(Basis.Identity, tileOrigin);
       var hash = HashTile(pos.X, pos.Y);
       var checker = ((pos.X + pos.Y) & 1) == 0 ? 0.034f : -0.032f;
 
@@ -829,11 +1151,13 @@ public partial class BoardRenderer : Node3D {
           AppendWaterBase(tileOrigin, WATER_TOP_Y, 0.992f, AdjustBrightness(_waterColor, checker * 0.7f));
           AppendWaterFoam(state, pos, tileOrigin, WATER_TOP_Y);
           if (tile.Roads) AppendRoad(state, pos, tileOrigin, WATER_TOP_Y, isBridge: true);
+          AppendWaterContent(tileTransform, state, pos, tile, hash, WATER_TOP_Y, hasTroop);
           break;
 
         case TileKind.Ocean:
           AppendWaterBase(tileOrigin, OCEAN_TOP_Y, 0.996f, AdjustBrightness(_oceanColor, checker * 0.5f));
           AppendOceanWaveCrest(tileOrigin, hash, OCEAN_TOP_Y);
+          AppendOceanContent(tileTransform, tile, hash, OCEAN_TOP_Y, hasTroop);
           break;
 
         case TileKind.Field:
@@ -845,17 +1169,20 @@ public partial class BoardRenderer : Node3D {
               !tile.Roads) {
             AppendAmbientTufts(tileOrigin, tile.Biome, LAND_TOP_Y, hash);
           }
+          AppendFieldContent(tileTransform, tile, hash, LAND_TOP_Y, hasTroop);
           break;
 
         case TileKind.Forest:
           AppendLandBase(state, pos, tileOrigin, tile.Biome, checker);
           if (tile.Roads) AppendRoad(state, pos, tileOrigin, LAND_TOP_Y, isBridge: false);
           AppendForestTrees(tile, tileOrigin, hash, LAND_TOP_Y, hasTroop);
+          AppendForestContent(tileTransform, tile, hash, LAND_TOP_Y, hasTroop);
           break;
 
         case TileKind.Mountain:
           AppendLandBase(state, pos, tileOrigin, tile.Biome, checker);
           AppendMountainPeak(tileOrigin, hash, LAND_TOP_Y, hasTroop);
+          AppendMountainContent(tileTransform, tile, LAND_TOP_Y, hasTroop);
           break;
 
         case TileKind.Village:
@@ -863,7 +1190,12 @@ public partial class BoardRenderer : Node3D {
           if (TroopMovement.IsRoad(tile)) {
             AppendCityRoadStubs(state, pos, tileOrigin, LAND_TOP_Y);
           }
+          AppendVillageOrCity(tileTransform, tile, LAND_TOP_Y);
           break;
+      }
+
+      if (tile.Ruin && tile.Kind != TileKind.Village) {
+        AppendRuinProp(tileTransform, TileTopY(tile.Kind), hash, hasTroop);
       }
 
       if (tile.Owner > 0) {
@@ -871,10 +1203,14 @@ public partial class BoardRenderer : Node3D {
       }
     }
 
-    SyncBatchNodes();
+    SyncBatchNodes(worldSize);
   }
 
-  private void SyncBatchNodes() {
+  private void SyncBatchNodes(uint worldSize) {
+    var boardAabb = new Aabb(
+      new Vector3(-4f, -3f, -4f),
+      new Vector3((worldSize * TILE_SIZE) + 8f, 12f, (worldSize * TILE_SIZE) + 8f));
+
     foreach (var (key, list) in _batchLists) {
       var count = list.Count;
       if (!_batchNodes.TryGetValue(key, out var mmi) || !IsInstanceValid(mmi)) {
@@ -884,7 +1220,7 @@ public partial class BoardRenderer : Node3D {
           TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
           UseColors = true,
         };
-        mm.InstanceCount = count;
+        mm.InstanceCount = count + Math.Max(16, count / 4);
         mm.VisibleInstanceCount = count;
 
         mmi = new MultiMeshInstance3D {
@@ -893,20 +1229,22 @@ public partial class BoardRenderer : Node3D {
           CastShadow = key.CastShadow
             ? GeometryInstance3D.ShadowCastingSetting.On
             : GeometryInstance3D.ShadowCastingSetting.Off,
+          CustomAabb = boardAabb,
         };
         _staticBatchesRoot.AddChild(mmi);
         _batchNodes[key] = mmi;
       }
 
       var multimesh = mmi.Multimesh;
+      mmi.CustomAabb = boardAabb;
       if (count == 0) {
         multimesh.VisibleInstanceCount = 0;
         mmi.Visible = false;
         continue;
       }
 
-      if (multimesh.InstanceCount != count) {
-        multimesh.InstanceCount = count;
+      if (multimesh.InstanceCount < count) {
+        multimesh.InstanceCount = count + Math.Max(16, count / 4);
       }
       multimesh.VisibleInstanceCount = count;
       for (var i = 0; i < count; i++) {
@@ -940,12 +1278,64 @@ public partial class BoardRenderer : Node3D {
     bool castShadow,
     Transform3D transform,
     Color color) =>
-    AddBatchInstance(EnsureBoxMesh(x, y, z), material, castShadow, transform, color);
+    AddBatchInstance(
+      EnsureUnitBoxMesh(),
+      material,
+      castShadow,
+      new Transform3D(transform.Basis.ScaledLocal(new Vector3(x, y, z)), transform.Origin),
+      color);
+
+  private void AddBatchPyramid(
+    int sides,
+    float bottomRadius,
+    float height,
+    BatchMaterialKind material,
+    bool castShadow,
+    Transform3D transform,
+    Color color) =>
+    AddBatchInstance(
+      EnsureUnitPyramidMesh(sides),
+      material,
+      castShadow,
+      new Transform3D(transform.Basis.ScaledLocal(new Vector3(bottomRadius, height, bottomRadius)), transform.Origin),
+      color);
+
+  private void AddBatchCylinder(
+    int sides,
+    float radius,
+    float height,
+    BatchMaterialKind material,
+    bool castShadow,
+    Transform3D transform,
+    Color color) =>
+    AddBatchInstance(
+      EnsureUnitCylinderMesh(sides),
+      material,
+      castShadow,
+      new Transform3D(transform.Basis.ScaledLocal(new Vector3(radius, height, radius)), transform.Origin),
+      color);
+
+  private void AddBatchSphere(
+    int segments,
+    int rings,
+    float rx,
+    float ry,
+    float rz,
+    BatchMaterialKind material,
+    bool castShadow,
+    Transform3D transform,
+    Color color) =>
+    AddBatchInstance(
+      EnsureUnitSphereMesh(segments, rings),
+      material,
+      castShadow,
+      new Transform3D(transform.Basis.ScaledLocal(new Vector3(rx, ry, rz)), transform.Origin),
+      color);
 
   private void AppendBoardSlab(uint worldSize) {
     var mapSpan = worldSize * TILE_SIZE;
     var center = (worldSize - 1) * TILE_SIZE * 0.5f;
-    var unitBox = EnsureBoxMesh(1f, 1f, 1f);
+    var unitBox = EnsureUnitBoxMesh();
 
     // Upper ocean frame rim (uses unit box scaled per worldSize so changing map sizes creates zero stale batches)
     AddBatchInstance(
@@ -978,81 +1368,28 @@ public partial class BoardRenderer : Node3D {
   private static bool IsForestSanctuary(Tile tile) =>
     tile.GetTileBuilding<ForestTileBuilding>() == ForestTileBuilding.Sanctuary;
 
-  private static bool TileHasUniqueProp(Tile tile) {
-    if (tile.Ruin && tile.Kind != TileKind.Village) return true;
-    return tile.Kind switch {
-      TileKind.Water =>
-        tile.GetTileBuilding<WaterTileBuilding>() is WaterTileBuilding.Port or WaterTileBuilding.Temple ||
-        (tile.GetTileBuilding<WaterTileBuilding>() == WaterTileBuilding.None &&
-         tile.GetTileModifier<WaterTileModifier>() == WaterTileModifier.Fish),
-      TileKind.Ocean =>
-        IsOceanTemple(tile) ||
-        tile.GetTileModifier<OceanTileModifier>() == OceanTileModifier.Fish,
-      TileKind.Field =>
-        tile.GetTileBuilding<FieldTileBuilding>() != FieldTileBuilding.None ||
-        tile.GetTileModifier<FieldTileModifier>() is FieldTileModifier.Fruit or FieldTileModifier.Crop,
-      TileKind.Forest =>
-        tile.GetTileBuilding<ForestTileBuilding>() != ForestTileBuilding.None ||
-        IsForestSanctuary(tile) ||
-        tile.GetTileModifier<ForestTileModifier>() == ForestTileModifier.Animal,
-      TileKind.Mountain =>
-        tile.GetTileBuilding<MountainTileBuilding>() != MountainTileBuilding.None ||
-        tile.GetTileModifier<MountainTileModifier>() == MountainTileModifier.Ore,
-      TileKind.Village => true,
-      _ => false,
-    };
-  }
-
-  private void BuildTilePropNode(ClientGameState state, uint index, Vector2I pos) {
-    var tile = state.Grid[index];
-    var hasTroop = state.Troops[pos].IsValid();
-    if (hasTroop) {
-      _tilesBuiltWithTroop.Add(index);
-    } else {
-      _tilesBuiltWithTroop.Remove(index);
+  private void AttachCityLabel(uint index, Vector2I pos, Tile tile, float topY) {
+    var city = tile.City != 0 ? tile.GetCustomData<CityData>() : (CityData?)null;
+    if (city is not { } c || c.Level == 0) {
+      var villageLabel = AcquireCityBadge("Village", new Color(1.0f, 0.96f, 0.84f));
+      villageLabel.Position = new Vector3((pos.X * TILE_SIZE) + 0.04f, topY + 0.15f, (pos.Y * TILE_SIZE) + 0.50f);
+      _tilesRoot.AddChild(villageLabel);
+      _cityLabels[index] = villageLabel;
+      return;
     }
 
-    if (!TileHasUniqueProp(tile)) return;
-
-    var node = new Node3D {
-      Name = $"T_{pos.X}_{pos.Y}",
-      Position = new Vector3(pos.X * TILE_SIZE, 0f, pos.Y * TILE_SIZE),
-    };
-
-    var hash = HashTile(pos.X, pos.Y);
-
-    switch (tile.Kind) {
-      case TileKind.Water:
-        AddWaterContent(node, state, pos, tile, hash, WATER_TOP_Y, hasTroop);
-        break;
-
-      case TileKind.Ocean:
-        AddOceanContent(node, tile, hash, OCEAN_TOP_Y, hasTroop);
-        break;
-
-      case TileKind.Field:
-        AddFieldContent(node, tile, hash, LAND_TOP_Y, hasTroop);
-        break;
-
-      case TileKind.Forest:
-        AddForestContent(node, tile, hash, LAND_TOP_Y, hasTroop);
-        break;
-
-      case TileKind.Mountain:
-        AddMountainContent(node, tile, hash, LAND_TOP_Y, hasTroop);
-        break;
-
-      case TileKind.Village:
-        AddVillageOrCity(node, index, tile, LAND_TOP_Y);
-        break;
-    }
-
-    if (tile.Ruin && tile.Kind != TileKind.Village) {
-      AddRuinProp(node, TileTopY(tile.Kind), hash, hasTroop);
-    }
-
-    _tilesRoot.AddChild(node);
-    _tileNodes[index] = node;
+    var ownerColor = TechCatalog.PlayerColor((uint)c.Owner);
+    var cityName = CityNames.NameFor(tile.Biome, (uint)tile.City, pos);
+    var baseLabelColor = ownerColor.Lightened(0.45f);
+    var labelColor = c.Connected ? baseLabelColor.Lerp(_goldColor, 0.48f) : ownerColor.Lightened(0.48f);
+    var labelText = c.Connected
+      ? $"{cityName} Lv.{c.Level} ★{c.Stars} ({c.Population}/{c.MaxPopulation}) ✦"
+      : $"{cityName} Lv.{c.Level} ★{c.Stars} ({c.Population}/{c.MaxPopulation})";
+    var cityLabel = AcquireCityBadge(labelText, labelColor);
+    cityLabel.PixelSize = 0.0030f;
+    cityLabel.Position = new Vector3((pos.X * TILE_SIZE) + 0.04f, topY + 0.17f, (pos.Y * TILE_SIZE) + 0.50f);
+    _tilesRoot.AddChild(cityLabel);
+    _cityLabels[index] = cityLabel;
   }
 
   private void AppendLandBase(ClientGameState state, Vector2I pos, Vector3 tileOrigin, TribeType biome, float checker) {
@@ -1092,8 +1429,6 @@ public partial class BoardRenderer : Node3D {
 
     // Warm sandy shoreline bevel where land meets water or ocean
     const float shoreH = 0.068f;
-    var horizShoreKey = EnsureBoxMesh(0.985f, shoreH, 0.075f);
-    var vertShoreKey = EnsureBoxMesh(0.075f, shoreH, 0.985f);
     foreach (var dir in _cardinalDirs) {
       var n = pos + dir;
       if (!state.IsInside(n)) continue;
@@ -1101,15 +1436,19 @@ public partial class BoardRenderer : Node3D {
       if (nk != TileKind.Water && nk != TileKind.Ocean) continue;
 
       if (dir.X != 0) {
-        AddBatchInstance(
-          vertShoreKey,
+        AddBatchBox(
+          0.075f,
+          shoreH,
+          0.985f,
           BatchMaterialKind.OpaqueMatte,
           castShadow: false,
           new Transform3D(Basis.Identity, tileOrigin + new Vector3(dir.X * 0.478f, WATER_TOP_Y + 0.024f, 0f)),
           _sandColor);
       } else {
-        AddBatchInstance(
-          horizShoreKey,
+        AddBatchBox(
+          0.985f,
+          shoreH,
+          0.075f,
           BatchMaterialKind.OpaqueMatte,
           castShadow: false,
           new Transform3D(Basis.Identity, tileOrigin + new Vector3(0f, WATER_TOP_Y + 0.024f, dir.Y * 0.478f)),
@@ -1131,24 +1470,25 @@ public partial class BoardRenderer : Node3D {
   }
 
   private void AppendWaterFoam(ClientGameState state, Vector2I pos, Vector3 tileOrigin, float topY) {
-    var horizFoamKey = EnsureBoxMesh(0.96f, 0.012f, 0.055f);
-    var vertFoamKey = EnsureBoxMesh(0.055f, 0.012f, 0.96f);
-
     foreach (var dir in _cardinalDirs) {
       var n = pos + dir;
       if (!state.IsInside(n)) continue;
       if (!TroopMovement.IsGround(state.Grid[n])) continue;
 
       if (dir.X != 0) {
-        AddBatchInstance(
-          vertFoamKey,
+        AddBatchBox(
+          0.055f,
+          0.012f,
+          0.96f,
           BatchMaterialKind.TransparentUnshaded,
           castShadow: false,
           new Transform3D(Basis.Identity, tileOrigin + new Vector3(dir.X * 0.455f, topY + 0.006f, 0f)),
           _foamColor);
       } else {
-        AddBatchInstance(
-          horizFoamKey,
+        AddBatchBox(
+          0.96f,
+          0.012f,
+          0.055f,
           BatchMaterialKind.TransparentUnshaded,
           castShadow: false,
           new Transform3D(Basis.Identity, tileOrigin + new Vector3(0f, topY + 0.006f, dir.Y * 0.455f)),
@@ -1174,19 +1514,19 @@ public partial class BoardRenderer : Node3D {
       _oceanWaveCrestColor);
   }
 
-  private void AddFieldContent(Node3D parent, Tile tile, uint hash, float topY, bool hasTroop) {
+  private void AppendFieldContent(Transform3D tileTransform, Tile tile, uint hash, float topY, bool hasTroop) {
     var building = tile.GetTileBuilding<FieldTileBuilding>();
     if (building != FieldTileBuilding.None) {
-      AddFieldBuilding(parent, building, topY, hasTroop);
+      AppendFieldBuilding(tileTransform, building, topY, hasTroop);
       return;
     }
 
     switch (tile.GetTileModifier<FieldTileModifier>()) {
       case FieldTileModifier.Fruit:
-        AddFruitBush(parent, topY, hash, hasTroop);
+        AppendFruitBush(tileTransform, topY, hash, hasTroop);
         break;
       case FieldTileModifier.Crop:
-        AddCropPatch(parent, topY, hash, hasTroop);
+        AppendCropPatch(tileTransform, topY, hash, hasTroop);
         break;
     }
   }
@@ -1206,15 +1546,8 @@ public partial class BoardRenderer : Node3D {
     var troopScaleFactor = hasTroop ? 0.74f : 1.0f;
 
     var canopyTrunkKey = EnsureFrustumMesh(5, 0.036f, 0.052f, 0.22f);
-    var canopyMainKey = EnsureFacetedSphereMesh(0.155f, 6, 4);
-    var canopyLightKey = EnsureFacetedSphereMesh(0.105f, 6, 3);
-    var canopyDarkKey = EnsureFacetedSphereMesh(0.095f, 6, 3);
     var canopyMainLocal = new Transform3D(Basis.Identity.ScaledLocal(new Vector3(1.12f, 0.90f, 1.08f)), new Vector3(0f, 0.30f, 0f));
-
     var pineTrunkKey = EnsureFrustumMesh(5, 0.032f, 0.048f, 0.16f);
-    var pineBotKey = EnsurePyramidMesh(6, 0.18f, 0.23f);
-    var pineMidKey = EnsurePyramidMesh(6, 0.145f, 0.20f);
-    var pineTopKey = EnsurePyramidMesh(6, 0.105f, 0.17f);
 
     for (var i = 0; i < slots.Length; i++) {
       var slot = slots[i];
@@ -1237,20 +1570,20 @@ public partial class BoardRenderer : Node3D {
           castShadow: true,
           treeTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.11f, 0f)),
           _woodColor);
-        AddBatchInstance(
-          canopyMainKey,
+        AddBatchSphere(
+          6, 4, 0.155f, 0.155f, 0.155f,
           BatchMaterialKind.OpaqueMatte,
           castShadow: true,
           treeTransform * canopyMainLocal,
           baseForest);
-        AddBatchInstance(
-          canopyLightKey,
+        AddBatchSphere(
+          6, 3, 0.105f, 0.105f, 0.105f,
           BatchMaterialKind.OpaqueMatte,
           castShadow: true,
           treeTransform * new Transform3D(Basis.Identity, new Vector3(0.08f, 0.35f, 0.05f)),
           lightForest);
-        AddBatchInstance(
-          canopyDarkKey,
+        AddBatchSphere(
+          6, 3, 0.095f, 0.095f, 0.095f,
           BatchMaterialKind.OpaqueMatte,
           castShadow: true,
           treeTransform * new Transform3D(Basis.Identity, new Vector3(-0.08f, 0.27f, -0.04f)),
@@ -1262,20 +1595,20 @@ public partial class BoardRenderer : Node3D {
           castShadow: true,
           treeTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.08f, 0f)),
           _woodColor);
-        AddBatchInstance(
-          pineBotKey,
+        AddBatchPyramid(
+          6, 0.18f, 0.23f,
           BatchMaterialKind.OpaqueMatte,
           castShadow: true,
           treeTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.22f, 0f)),
           darkForest);
-        AddBatchInstance(
-          pineMidKey,
+        AddBatchPyramid(
+          6, 0.145f, 0.20f,
           BatchMaterialKind.OpaqueMatte,
           castShadow: true,
           treeTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.33f, 0f)),
           baseForest);
-        AddBatchInstance(
-          pineTopKey,
+        AddBatchPyramid(
+          6, 0.105f, 0.17f,
           BatchMaterialKind.OpaqueMatte,
           castShadow: true,
           treeTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.43f, 0f)),
@@ -1284,23 +1617,23 @@ public partial class BoardRenderer : Node3D {
     }
   }
 
-  private void AddForestContent(Node3D parent, Tile tile, uint hash, float topY, bool hasTroop) {
+  private void AppendForestContent(Transform3D tileTransform, Tile tile, uint hash, float topY, bool hasTroop) {
     var isSanctuary = IsForestSanctuary(tile);
     var building = tile.GetTileBuilding<ForestTileBuilding>();
     var hasBuilding = building != ForestTileBuilding.None || isSanctuary;
     var hasAnimal = !hasBuilding && tile.GetTileModifier<ForestTileModifier>() == ForestTileModifier.Animal;
 
     if (hasBuilding) {
-      var buildingHolder = CreatePropHolder(parent, topY, hasTroop, -0.16f, -0.16f, 0.75f);
+      var buildingTransform = tileTransform * ComposePropHolder(topY, hasTroop, -0.16f, -0.16f, 0.75f);
       if (isSanctuary) {
-        AddSanctuary(buildingHolder, 0f);
+        AppendSanctuary(buildingTransform, 0f);
       } else if (building == ForestTileBuilding.LumberHut) {
-        AddLumberHut(buildingHolder, 0f);
+        AppendLumberHut(buildingTransform, 0f);
       } else if (building == ForestTileBuilding.Temple) {
-        AddTemple(buildingHolder, 0f, new Color(0.88f, 0.96f, 0.85f));
+        AppendTemple(buildingTransform, 0f, new Color(0.88f, 0.96f, 0.85f));
       }
     } else if (hasAnimal) {
-      AddForestAnimal(parent, topY, hash, hasTroop);
+      AppendForestAnimal(tileTransform, topY, hash, hasTroop);
     }
   }
 
@@ -1322,8 +1655,8 @@ public partial class BoardRenderer : Node3D {
         castShadow: true,
         backPeakTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.04f, 0f)),
         _darkStoneColor);
-      AddBatchInstance(
-        EnsurePyramidMesh(6, backRadius, backHeight),
+      AddBatchPyramid(
+        6, backRadius, backHeight,
         BatchMaterialKind.OpaqueMatte,
         castShadow: true,
         backPeakTransform * new Transform3D(Basis.Identity, new Vector3(0f, backHeight * 0.5f, 0f)),
@@ -1331,8 +1664,8 @@ public partial class BoardRenderer : Node3D {
 
       const float capHeight = backHeight * 0.42f;
       const float capRadius = (backRadius * 0.42f) + 0.006f;
-      AddBatchInstance(
-        EnsurePyramidMesh(6, capRadius, capHeight),
+      AddBatchPyramid(
+        6, capRadius, capHeight,
         BatchMaterialKind.OpaqueMatte,
         castShadow: true,
         backPeakTransform * new Transform3D(Basis.Identity, new Vector3(0f, backHeight - (capHeight * 0.5f) + 0.004f, 0f)),
@@ -1363,8 +1696,8 @@ public partial class BoardRenderer : Node3D {
         castShadow: true,
         mainPeakTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.05f, 0f)),
         _darkStoneColor);
-      AddBatchInstance(
-        EnsurePyramidMesh(6, peakRadius, peakHeight),
+      AddBatchPyramid(
+        6, peakRadius, peakHeight,
         BatchMaterialKind.OpaqueMatte,
         castShadow: true,
         mainPeakTransform * new Transform3D(Basis.Identity, new Vector3(0f, peakHeight * 0.5f, 0f)),
@@ -1372,8 +1705,8 @@ public partial class BoardRenderer : Node3D {
 
       const float capHeight = peakHeight * 0.42f;
       const float capRadius = (peakRadius * 0.42f) + 0.006f;
-      AddBatchInstance(
-        EnsurePyramidMesh(6, capRadius, capHeight),
+      AddBatchPyramid(
+        6, capRadius, capHeight,
         BatchMaterialKind.OpaqueMatte,
         castShadow: true,
         mainPeakTransform * new Transform3D(Basis.Identity, new Vector3(0f, peakHeight - (capHeight * 0.5f) + 0.004f, 0f)),
@@ -1381,58 +1714,56 @@ public partial class BoardRenderer : Node3D {
     }
   }
 
-  private void AddMountainContent(Node3D parent, Tile tile, uint hash, float topY, bool hasTroop) {
+  private void AppendMountainContent(Transform3D tileTransform, Tile tile, float topY, bool hasTroop) {
     var building = tile.GetTileBuilding<MountainTileBuilding>();
     var hasOre = building == MountainTileBuilding.None &&
       tile.GetTileModifier<MountainTileModifier>() == MountainTileModifier.Ore;
 
     if (hasOre) {
-      AddOreCrystals(parent, topY, hasTroop);
+      AppendOreCrystals(tileTransform, topY, hasTroop);
     } else if (building == MountainTileBuilding.Mine) {
-      AddMine(parent, topY, hasTroop);
+      AppendMine(tileTransform, topY, hasTroop);
     } else if (building == MountainTileBuilding.Temple) {
-      var holder = hasTroop
-        ? CreatePropHolder(parent, topY, true, 0.24f, -0.22f, 0.52f)
-        : CreatePropHolder(parent, topY + 0.02f, true, 0.22f, 0.22f, 0.62f);
-      AddTemple(holder, 0f, new Color(0.96f, 0.95f, 0.91f));
+      var holderTransform = tileTransform * (hasTroop
+        ? ComposePropHolder(topY, true, 0.24f, -0.22f, 0.52f)
+        : ComposePropHolder(topY + 0.02f, true, 0.22f, 0.22f, 0.62f));
+      AppendTemple(holderTransform, 0f, new Color(0.96f, 0.95f, 0.91f));
     }
   }
 
-  private void AddWaterContent(Node3D parent, ClientGameState state, Vector2I pos, Tile tile, uint hash, float topY, bool hasTroop) {
+  private void AppendWaterContent(Transform3D tileTransform, ClientGameState state, Vector2I pos, Tile tile, uint hash, float topY, bool hasTroop) {
     var building = tile.GetTileBuilding<WaterTileBuilding>();
     if (building == WaterTileBuilding.Port) {
-      AddPort(parent, state, pos, topY);
+      AppendPort(tileTransform, state, pos, topY);
       return;
     }
     if (building == WaterTileBuilding.Temple) {
-      var holder = CreatePropHolder(parent, topY, hasTroop, -0.18f, -0.18f, 0.68f);
-      AddTemple(holder, 0f, new Color(0.86f, 0.95f, 1.0f));
+      var holderTransform = tileTransform * ComposePropHolder(topY, hasTroop, -0.18f, -0.18f, 0.68f);
+      AppendTemple(holderTransform, 0f, new Color(0.86f, 0.95f, 1.0f));
       return;
     }
     if (tile.GetTileModifier<WaterTileModifier>() == WaterTileModifier.Fish) {
-      AddFishProp(parent, topY, hash);
+      AppendFishProp(tileTransform, topY, hash);
     }
   }
 
-  private void AddOceanContent(Node3D parent, Tile tile, uint hash, float topY, bool hasTroop) {
+  private void AppendOceanContent(Transform3D tileTransform, Tile tile, uint hash, float topY, bool hasTroop) {
     if (IsOceanTemple(tile)) {
-      var holder = CreatePropHolder(parent, topY, hasTroop, -0.18f, -0.18f, 0.68f);
-      AddTemple(holder, 0f, new Color(0.84f, 0.93f, 1.0f));
+      var holderTransform = tileTransform * ComposePropHolder(topY, hasTroop, -0.18f, -0.18f, 0.68f);
+      AppendTemple(holderTransform, 0f, new Color(0.84f, 0.93f, 1.0f));
       return;
     }
     if (tile.GetTileModifier<OceanTileModifier>() == OceanTileModifier.Fish) {
-      AddFishProp(parent, topY, hash);
+      AppendFishProp(tileTransform, topY, hash);
     }
   }
 
-  private void AddVillageOrCity(Node3D parent, uint index, Tile tile, float topY) {
+  private void AppendVillageOrCity(Transform3D tileTransform, Tile tile, float topY) {
     var surfaceY = topY + PLAZA_SURFACE_OFFSET;
 
     // Base courtyard plaza with subtle rim (top sits exactly at topY + 0.022f)
-    var rimMat = GetMaterial(_plazaRimColor, roughness: 0.86f);
-    var plazaMat = GetMaterial(_plazaColor, roughness: 0.80f);
-    parent.AddChild(CreateMesh(GetBoxMesh(0.90f, 0.014f, 0.90f), rimMat, new Vector3(0f, topY + 0.007f, 0f), castShadow: false));
-    parent.AddChild(CreateMesh(GetBoxMesh(0.82f, 0.014f, 0.82f), plazaMat, new Vector3(0f, topY + 0.015f, 0f), castShadow: false));
+    AddBatchBox(0.90f, 0.014f, 0.90f, BatchMaterialKind.OpaqueMatte, castShadow: false, tileTransform * new Transform3D(Basis.Identity, new Vector3(0f, topY + 0.007f, 0f)), _plazaRimColor);
+    AddBatchBox(0.82f, 0.014f, 0.82f, BatchMaterialKind.OpaqueMatte, castShadow: false, tileTransform * new Transform3D(Basis.Identity, new Vector3(0f, topY + 0.015f, 0f)), _plazaColor);
 
     var city = tile.City != 0 ? tile.GetCustomData<CityData>() : (CityData?)null;
 
@@ -1440,15 +1771,10 @@ public partial class BoardRenderer : Node3D {
       // Neutral cozy huts strictly in back/sides leaving front courtyard wide open for capturing units
       var thatchColor = new Color(0.74f, 0.44f, 0.25f);
       var thatchDark = new Color(0.62f, 0.36f, 0.20f);
-      AddHouse(parent, new Vector3(-0.22f, surfaceY, -0.22f), 0.18f, 0.13f, _creamColor, thatchColor, 14f, hasDoor: true);
-      AddHouse(parent, new Vector3(0.20f, surfaceY, -0.22f), 0.17f, 0.12f, _creamColor, thatchDark, -12f, hasDoor: true);
-      AddHouse(parent, new Vector3(0.28f, surfaceY, -0.06f), 0.13f, 0.10f, _creamColor, thatchColor, 6f, hasDoor: false);
-      AddCampfire(parent, new Vector3(-0.24f, surfaceY, -0.02f));
-
-      var villageLabel = AcquireCityBadge("Village", new Color(1.0f, 0.96f, 0.84f));
-      villageLabel.Position = new Vector3(0.04f, topY + 0.15f, 0.50f);
-      parent.AddChild(villageLabel);
-      _cityLabels[index] = villageLabel;
+      AppendHouse(tileTransform, new Vector3(-0.22f, surfaceY, -0.22f), 0.18f, 0.13f, _creamColor, thatchColor, 14f, hasDoor: true);
+      AppendHouse(tileTransform, new Vector3(0.20f, surfaceY, -0.22f), 0.17f, 0.12f, _creamColor, thatchDark, -12f, hasDoor: true);
+      AppendHouse(tileTransform, new Vector3(0.28f, surfaceY, -0.06f), 0.13f, 0.10f, _creamColor, thatchColor, 6f, hasDoor: false);
+      AppendCampfire(tileTransform, new Vector3(-0.24f, surfaceY, -0.02f));
       return;
     }
 
@@ -1457,19 +1783,17 @@ public partial class BoardRenderer : Node3D {
     var wallColor = _creamColor;
 
     // Subtle team-colored plaza inner border ring
-    var accentFrame = CreateBorderFrame(ownerColor, 0.026f, 0.008f, 0.83f);
-    accentFrame.Position = new Vector3(0f, surfaceY + 0.004f, 0f);
-    parent.AddChild(accentFrame);
+    AppendBorderFrame(tileTransform * new Transform3D(Basis.Identity, new Vector3(0f, surfaceY + 0.004f, 0f)), ownerColor, 0.026f, 0.008f, 0.83f);
 
     // Compact central citadel keep positioned cleanly at back (front eave <= -0.075f)
     var levelClamped = Mathf.Min(c.Level, 6);
     var towerHeight = 0.22f + (levelClamped * 0.050f);
     var towerWidth = 0.22f + (Mathf.Min(c.Level, 4) * 0.0075f);
     var keepPos = new Vector3(-0.04f, surfaceY, -0.22f);
-    AddHouse(parent, keepPos, towerWidth, towerHeight, wallColor, roofColor, 0f, hasDoor: true);
+    AppendHouse(tileTransform, keepPos, towerWidth, towerHeight, wallColor, roofColor, 0f, hasDoor: true);
 
     // Flag flying proudly from keep roof corner
-    AddFlagPole(parent, new Vector3(keepPos.X + (towerWidth * 0.36f), surfaceY + towerHeight + 0.02f, keepPos.Z), ownerColor, 0.17f);
+    AppendFlagPole(tileTransform, new Vector3(keepPos.X + (towerWidth * 0.36f), surfaceY + towerHeight + 0.02f, keepPos.Z), ownerColor, 0.17f);
 
     // Up to 4 compact townhouses strictly at back & far sides (Z <= 0.00f, |X| >= 0.26f)
     var sideOffsets = new[] {
@@ -1481,60 +1805,91 @@ public partial class BoardRenderer : Node3D {
     var extraHouses = Mathf.Clamp(c.Level, 1, 4);
     for (var i = 0; i < extraHouses; i++) {
       var (offset, width, height, rot) = sideOffsets[i];
-      AddHouse(parent, offset, width, height, wallColor, roofColor, rot, hasDoor: i >= 2);
+      AppendHouse(tileTransform, offset, width, height, wallColor, roofColor, rot, hasDoor: i >= 2);
     }
 
     // Capital golden crown & spire
     if (c.Capital) {
-      var crownMat = GetMaterial(_goldColor, roughness: 0.24f, metallic: 0.80f, emission: _goldColor, emissionEnergy: 0.28f);
       var roofPeakY = surfaceY + towerHeight + (towerWidth * 0.64f);
-      parent.AddChild(CreateMesh(GetFacetedCylinderMesh(8, 0.076f, 0.076f, 0.034f), crownMat, new Vector3(keepPos.X, roofPeakY + 0.008f, keepPos.Z)));
-      parent.AddChild(CreateMesh(GetPyramidMesh(5, 0.054f, 0.145f), crownMat, new Vector3(keepPos.X, roofPeakY + 0.090f, keepPos.Z)));
+      AddBatchCylinder(8, 0.076f, 0.034f, BatchMaterialKind.OpaqueMetallic, castShadow: true, tileTransform * new Transform3D(Basis.Identity, new Vector3(keepPos.X, roofPeakY + 0.008f, keepPos.Z)), _goldColor);
+      AddBatchPyramid(5, 0.054f, 0.145f, BatchMaterialKind.OpaqueMetallic, castShadow: true, tileTransform * new Transform3D(Basis.Identity, new Vector3(keepPos.X, roofPeakY + 0.090f, keepPos.Z)), _goldColor);
     }
 
     if (c.Wall) {
-      AddCityWalls(parent, surfaceY);
+      AppendCityWalls(tileTransform, surfaceY);
     }
 
     if (c.Forge) {
-      var chimneyMat = GetMaterial(_slateColor, roughness: 0.82f);
-      parent.AddChild(CreateMesh(GetBoxMesh(0.068f, 0.18f, 0.068f), chimneyMat, new Vector3(0.14f, surfaceY + 0.09f, -0.32f)));
-      var glowMat = GetMaterial(_emberColor, roughness: 0.25f, emission: _emberColor, emissionEnergy: 1.45f, unshaded: true);
-      parent.AddChild(CreateMesh(GetFacetedSphereMesh(0.032f, 6, 3), glowMat, new Vector3(0.14f, surfaceY + 0.20f, -0.32f), castShadow: false));
+      AddBatchBox(0.068f, 0.18f, 0.068f, BatchMaterialKind.OpaqueMatte, castShadow: true, tileTransform * new Transform3D(Basis.Identity, new Vector3(0.14f, surfaceY + 0.09f, -0.32f)), _slateColor);
+      AddBatchSphere(6, 3, 0.032f, 0.032f, 0.032f, BatchMaterialKind.EmissiveUnshaded, castShadow: false, tileTransform * new Transform3D(Basis.Identity, new Vector3(0.14f, surfaceY + 0.20f, -0.32f)), _emberColor);
     }
 
-    var baseLabelColor = ownerColor.Lightened(0.45f);
-    var labelColor = c.Connected ? baseLabelColor.Lerp(_goldColor, 0.48f) : ownerColor.Lightened(0.48f);
-    var labelText = c.Connected
-      ? $"Lv.{c.Level} ★{c.Stars} ({c.Population}/{c.MaxPopulation}) ✦"
-      : $"Lv.{c.Level} ★{c.Stars} ({c.Population}/{c.MaxPopulation})";
-    var cityLabel = AcquireCityBadge(labelText, labelColor);
-    cityLabel.Position = new Vector3(0.04f, topY + 0.15f, 0.50f);
-    parent.AddChild(cityLabel);
-    _cityLabels[index] = cityLabel;
+    var maxPips = Math.Clamp(c.MaxPopulation, 1, 10);
+    var filledPips = Math.Clamp(c.Population, 0, maxPips);
+    const float barWidth = 0.40f;
+    const float gap = 0.012f;
+    AddBatchBox(
+      barWidth + 0.024f,
+      0.008f,
+      0.042f,
+      BatchMaterialKind.EmissiveUnshaded,
+      castShadow: false,
+      tileTransform * new Transform3D(Basis.Identity, new Vector3(0f, topY + 0.030f, 0.475f)),
+      _outlineColor);
+
+    var pipWidth = (barWidth - ((maxPips - 1) * gap)) / maxPips;
+    var filledPipColor = new Color(0.22f, 0.92f, 1.0f);
+    var emptyPipColor = new Color(0.14f, 0.18f, 0.26f);
+    var pipStartX = (-barWidth * 0.5f) + (pipWidth * 0.5f);
+    for (var i = 0; i < maxPips; i++) {
+      var pipX = pipStartX + (i * (pipWidth + gap));
+      AddBatchBox(
+        pipWidth,
+        0.012f,
+        0.026f,
+        BatchMaterialKind.EmissiveUnshaded,
+        castShadow: false,
+        tileTransform * new Transform3D(Basis.Identity, new Vector3(pipX, topY + 0.036f, 0.475f)),
+        i < filledPips ? filledPipColor : emptyPipColor);
+    }
   }
 
-  private void AddCampfire(Node3D parent, Vector3 pos) {
-    var stoneMat = GetMaterial(_darkStoneColor, roughness: 0.90f);
-    var flameMat = GetMaterial(_emberColor, roughness: 0.25f, emission: _emberColor, emissionEnergy: 1.55f, unshaded: true);
-    var group = new Node3D { Position = pos };
-    group.AddChild(CreateMesh(GetFacetedCylinderMesh(6, 0.075f, 0.085f, 0.028f), stoneMat, new Vector3(0f, 0.014f, 0f), castShadow: false));
-    group.AddChild(CreateMesh(GetPyramidMesh(5, 0.045f, 0.095f), flameMat, new Vector3(0f, 0.062f, 0f), castShadow: false));
-    parent.AddChild(group);
+  private void AppendCampfire(Transform3D parentTransform, Vector3 pos) {
+    var groupTransform = parentTransform * new Transform3D(Basis.Identity, pos);
+    AddBatchInstance(
+      EnsureFrustumMesh(6, 0.075f, 0.085f, 0.028f),
+      BatchMaterialKind.OpaqueMatte,
+      castShadow: false,
+      groupTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.014f, 0f)),
+      _darkStoneColor);
+    AddBatchPyramid(
+      5, 0.045f, 0.095f,
+      BatchMaterialKind.EmissiveUnshaded,
+      castShadow: false,
+      groupTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.062f, 0f)),
+      _emberColor);
   }
 
-  private void AddFlagPole(Node3D parent, Vector3 basePos, Color teamColor, float poleHeight) {
-    var poleMat = GetMaterial(_silverColor, roughness: 0.35f, metallic: 0.72f);
-    var flagMat = GetMaterial(teamColor, roughness: 0.55f, emission: teamColor, emissionEnergy: 0.22f);
-    var group = new Node3D { Position = basePos };
-    group.AddChild(CreateMesh(GetFacetedCylinderMesh(5, 0.012f, 0.014f, poleHeight), poleMat, new Vector3(0f, poleHeight * 0.5f, 0f), castShadow: false));
-    var flag = CreateMesh(GetBoxMesh(0.14f, 0.085f, 0.014f), flagMat, new Vector3(0.07f, poleHeight - 0.055f, 0f), castShadow: false);
-    group.AddChild(flag);
-    parent.AddChild(group);
+  private void AppendFlagPole(Transform3D parentTransform, Vector3 basePos, Color teamColor, float poleHeight) {
+    var groupTransform = parentTransform * new Transform3D(Basis.Identity, basePos);
+    AddBatchInstance(
+      EnsureFrustumMesh(5, 0.012f, 0.014f, poleHeight),
+      BatchMaterialKind.OpaqueMetallic,
+      castShadow: false,
+      groupTransform * new Transform3D(Basis.Identity, new Vector3(0f, poleHeight * 0.5f, 0f)),
+      _silverColor);
+    AddBatchBox(
+      0.14f,
+      0.085f,
+      0.014f,
+      BatchMaterialKind.EmissiveUnshaded,
+      castShadow: false,
+      groupTransform * new Transform3D(Basis.Identity, new Vector3(0.07f, poleHeight - 0.055f, 0f)),
+      teamColor);
   }
 
-  private void AddHouse(
-    Node3D parent,
+  private void AppendHouse(
+    Transform3D parentTransform,
     Vector3 basePos,
     float width,
     float wallHeight,
@@ -1542,71 +1897,86 @@ public partial class BoardRenderer : Node3D {
     Color roofColor,
     float rotY,
     bool hasDoor = false) {
-    var group = new Node3D {
-      Position = basePos,
-      RotationDegrees = new Vector3(0f, rotY, 0f),
-    };
+    var groupTransform = parentTransform * ComposeTransform(basePos, new Vector3(0f, Mathf.DegToRad(rotY), 0f), Vector3.One);
 
-    var wallMesh = GetBoxMesh(width, wallHeight, width);
-    var wallMat = GetMaterial(wallColor, roughness: 0.80f);
-    group.AddChild(CreateMesh(wallMesh, wallMat, new Vector3(0f, wallHeight * 0.5f, 0f)));
+    AddBatchBox(
+      width,
+      wallHeight,
+      width,
+      BatchMaterialKind.OpaqueMatte,
+      castShadow: true,
+      groupTransform * new Transform3D(Basis.Identity, new Vector3(0f, wallHeight * 0.5f, 0f)),
+      wallColor);
 
     // Crisp pitched four-sided faceted roof with slight overhang
     var roofHeight = width * 0.64f;
-    var roofMesh = GetPyramidMesh(4, width * 0.82f, roofHeight);
-    var roofMat = GetMaterial(roofColor, roughness: 0.58f);
-    var roof = CreateMesh(roofMesh, roofMat, new Vector3(0f, wallHeight + (roofHeight * 0.46f), 0f));
-    roof.RotationDegrees = new Vector3(0f, 45f, 0f);
-    group.AddChild(roof);
+    AddBatchPyramid(
+      4,
+      width * 0.82f,
+      roofHeight,
+      BatchMaterialKind.OpaqueMatte,
+      castShadow: true,
+      groupTransform * ComposeTransform(
+        new Vector3(0f, wallHeight + (roofHeight * 0.46f), 0f),
+        new Vector3(0f, Mathf.DegToRad(45f), 0f),
+        Vector3.One),
+      roofColor);
 
     if (hasDoor) {
-      var doorMat = GetMaterial(_darkWoodColor, roughness: 0.88f);
-      group.AddChild(CreateMesh(GetBoxMesh(width * 0.28f, wallHeight * 0.44f, 0.02f), doorMat, new Vector3(0f, wallHeight * 0.22f, width * 0.50f), castShadow: false));
+      AddBatchBox(
+        width * 0.28f,
+        wallHeight * 0.44f,
+        0.02f,
+        BatchMaterialKind.OpaqueMatte,
+        castShadow: false,
+        groupTransform * new Transform3D(Basis.Identity, new Vector3(0f, wallHeight * 0.22f, width * 0.50f)),
+        _darkWoodColor);
     }
-
-    parent.AddChild(group);
   }
 
-  private void AddCityWalls(Node3D parent, float baseY) {
-    var wallMat = GetMaterial(_stoneColor, roughness: 0.82f);
-    var capMat = GetMaterial(_creamColor, roughness: 0.78f);
+  private void AppendCityWalls(Transform3D parentTransform, float baseY) {
     const float wallHeight = 0.095f;
     const float offset = 0.455f;
     const float thickness = 0.046f;
 
-    var backWall = GetBoxMesh(0.92f, wallHeight, thickness);
-    var sideWall = GetBoxMesh(thickness, wallHeight, 0.92f);
-    var frontSegment = GetBoxMesh(0.19f, wallHeight, thickness);
-    var gatePillar = GetBoxMesh(0.056f, 0.13f, 0.056f);
-    var cornerTower = GetBoxMesh(0.088f, 0.145f, 0.088f);
-    var cornerCap = GetBoxMesh(0.104f, 0.024f, 0.104f);
-
     // Back, left, and right walls
-    parent.AddChild(CreateMesh(backWall, wallMat, new Vector3(0f, baseY + (wallHeight * 0.5f), -offset)));
-    parent.AddChild(CreateMesh(sideWall, wallMat, new Vector3(offset, baseY + (wallHeight * 0.5f), 0f)));
-    parent.AddChild(CreateMesh(sideWall, wallMat, new Vector3(-offset, baseY + (wallHeight * 0.5f), 0f)));
+    AddBatchBox(0.92f, wallHeight, thickness, BatchMaterialKind.OpaqueMatte, castShadow: true, parentTransform * new Transform3D(Basis.Identity, new Vector3(0f, baseY + (wallHeight * 0.5f), -offset)), _stoneColor);
+    AddBatchBox(thickness, wallHeight, 0.92f, BatchMaterialKind.OpaqueMatte, castShadow: true, parentTransform * new Transform3D(Basis.Identity, new Vector3(offset, baseY + (wallHeight * 0.5f), 0f)), _stoneColor);
+    AddBatchBox(thickness, wallHeight, 0.92f, BatchMaterialKind.OpaqueMatte, castShadow: true, parentTransform * new Transform3D(Basis.Identity, new Vector3(-offset, baseY + (wallHeight * 0.5f), 0f)), _stoneColor);
 
     // Front (+Z) wall with wide open gateway from X = -0.24f to +0.24f
-    parent.AddChild(CreateMesh(frontSegment, wallMat, new Vector3(-0.36f, baseY + (wallHeight * 0.5f), offset)));
-    parent.AddChild(CreateMesh(frontSegment, wallMat, new Vector3(0.36f, baseY + (wallHeight * 0.5f), offset)));
-    parent.AddChild(CreateMesh(gatePillar, capMat, new Vector3(-0.265f, baseY + 0.065f, offset)));
-    parent.AddChild(CreateMesh(gatePillar, capMat, new Vector3(0.265f, baseY + 0.065f, offset)));
+    AddBatchBox(0.19f, wallHeight, thickness, BatchMaterialKind.OpaqueMatte, castShadow: true, parentTransform * new Transform3D(Basis.Identity, new Vector3(-0.36f, baseY + (wallHeight * 0.5f), offset)), _stoneColor);
+    AddBatchBox(0.19f, wallHeight, thickness, BatchMaterialKind.OpaqueMatte, castShadow: true, parentTransform * new Transform3D(Basis.Identity, new Vector3(0.36f, baseY + (wallHeight * 0.5f), offset)), _stoneColor);
+    AddBatchBox(0.056f, 0.13f, 0.056f, BatchMaterialKind.OpaqueMatte, castShadow: true, parentTransform * new Transform3D(Basis.Identity, new Vector3(-0.265f, baseY + 0.065f, offset)), _creamColor);
+    AddBatchBox(0.056f, 0.13f, 0.056f, BatchMaterialKind.OpaqueMatte, castShadow: true, parentTransform * new Transform3D(Basis.Identity, new Vector3(0.265f, baseY + 0.065f, offset)), _creamColor);
 
     // Subtle battlements along back and side walls
-    var merlon = GetBoxMesh(0.062f, 0.032f, 0.062f);
     foreach (var m in new[] { -0.20f, 0.20f }) {
-      parent.AddChild(CreateMesh(merlon, capMat, new Vector3(m, baseY + wallHeight + 0.016f, -offset)));
-      parent.AddChild(CreateMesh(merlon, capMat, new Vector3(offset, baseY + wallHeight + 0.016f, m)));
-      parent.AddChild(CreateMesh(merlon, capMat, new Vector3(-offset, baseY + wallHeight + 0.016f, m)));
+      AddBatchBox(0.062f, 0.032f, 0.062f, BatchMaterialKind.OpaqueMatte, castShadow: true, parentTransform * new Transform3D(Basis.Identity, new Vector3(m, baseY + wallHeight + 0.016f, -offset)), _creamColor);
+      AddBatchBox(0.062f, 0.032f, 0.062f, BatchMaterialKind.OpaqueMatte, castShadow: true, parentTransform * new Transform3D(Basis.Identity, new Vector3(offset, baseY + wallHeight + 0.016f, m)), _creamColor);
+      AddBatchBox(0.062f, 0.032f, 0.062f, BatchMaterialKind.OpaqueMatte, castShadow: true, parentTransform * new Transform3D(Basis.Identity, new Vector3(-offset, baseY + wallHeight + 0.016f, m)), _creamColor);
     }
 
     // Compact corner towers
     foreach (var sx in new[] { -1f, 1f }) {
       foreach (var sz in new[] { -1f, 1f }) {
-        parent.AddChild(CreateMesh(cornerTower, wallMat, new Vector3(sx * offset, baseY + 0.0725f, sz * offset)));
-        parent.AddChild(CreateMesh(cornerCap, capMat, new Vector3(sx * offset, baseY + 0.155f, sz * offset)));
+        AddBatchBox(0.088f, 0.145f, 0.088f, BatchMaterialKind.OpaqueMatte, castShadow: true, parentTransform * new Transform3D(Basis.Identity, new Vector3(sx * offset, baseY + 0.0725f, sz * offset)), _stoneColor);
+        AddBatchBox(0.104f, 0.024f, 0.104f, BatchMaterialKind.OpaqueMatte, castShadow: true, parentTransform * new Transform3D(Basis.Identity, new Vector3(sx * offset, baseY + 0.155f, sz * offset)), _creamColor);
       }
     }
+  }
+
+  private void AppendBorderFrame(
+    Transform3D frameTransform,
+    Color color,
+    float thickness,
+    float height,
+    float size) {
+    var offset = (size - thickness) * 0.5f;
+    AddBatchBox(size, height, thickness, BatchMaterialKind.EmissiveUnshaded, castShadow: false, frameTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0f, offset)), color);
+    AddBatchBox(size, height, thickness, BatchMaterialKind.EmissiveUnshaded, castShadow: false, frameTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0f, -offset)), color);
+    AddBatchBox(thickness, height, size, BatchMaterialKind.EmissiveUnshaded, castShadow: false, frameTransform * new Transform3D(Basis.Identity, new Vector3(offset, 0f, 0f)), color);
+    AddBatchBox(thickness, height, size, BatchMaterialKind.EmissiveUnshaded, castShadow: false, frameTransform * new Transform3D(Basis.Identity, new Vector3(-offset, 0f, 0f)), color);
   }
 
   private void AppendRoad(ClientGameState state, Vector2I pos, Vector3 tileOrigin, float topY, bool isBridge) {
@@ -1616,14 +1986,14 @@ public partial class BoardRenderer : Node3D {
     var yCurb = topY + (isBridge ? 0.015f : 0.004f);
 
     // Thin flush cobbled hub disc with darker stone curb (zero z-fighting)
-    AddBatchInstance(
-      EnsureFrustumMesh(12, 0.168f, 0.168f, 0.004f),
+    AddBatchCylinder(
+      12, 0.168f, 0.004f,
       BatchMaterialKind.OpaqueMatte,
       castShadow: false,
       new Transform3D(Basis.Identity, tileOrigin + new Vector3(0f, yCurb, 0f)),
       curbColor);
-    AddBatchInstance(
-      EnsureFrustumMesh(12, 0.142f, 0.142f, 0.006f),
+    AddBatchCylinder(
+      12, 0.142f, 0.006f,
       BatchMaterialKind.OpaqueMatte,
       castShadow: false,
       new Transform3D(Basis.Identity, tileOrigin + new Vector3(0f, y, 0f)),
@@ -1766,44 +2136,38 @@ public partial class BoardRenderer : Node3D {
     TroopMovement.IsRoad(tile) ||
     (tile.Kind == TileKind.Water && tile.GetTileBuilding<WaterTileBuilding>() == WaterTileBuilding.Port);
 
-  private static Node3D CreatePropHolder(
-    Node3D parent,
+  private static Transform3D ComposePropHolder(
     float topY,
     bool shifted,
     float shiftX,
     float shiftZ,
-    float scale) {
-    var holder = new Node3D {
-      Position = shifted ? new Vector3(shiftX, topY, shiftZ) : new Vector3(0f, topY, 0f),
-      Scale = shifted ? Vector3.One * scale : Vector3.One,
-    };
-    parent.AddChild(holder);
-    return holder;
-  }
+    float scale) => new(
+    shifted ? Basis.Identity.ScaledLocal(Vector3.One * scale) : Basis.Identity,
+    shifted ? new Vector3(shiftX, topY, shiftZ) : new Vector3(0f, topY, 0f));
 
-  private void AddFieldBuilding(Node3D parent, FieldTileBuilding building, float topY, bool hasTroop) {
+  private void AppendFieldBuilding(Transform3D tileTransform, FieldTileBuilding building, float topY, bool hasTroop) {
     if (building == FieldTileBuilding.Farm) {
-      AddFarm(parent, topY);
+      AppendFarm(tileTransform, topY);
       return;
     }
 
-    var holder = CreatePropHolder(parent, topY, hasTroop, -0.16f, -0.16f, 0.78f);
+    var holderTransform = tileTransform * ComposePropHolder(topY, hasTroop, -0.16f, -0.16f, 0.78f);
     switch (building) {
       case FieldTileBuilding.Windmill:
-        AddWindmill(holder, 0f);
+        AppendWindmill(holderTransform, 0f);
         break;
       case FieldTileBuilding.Sawmill:
-        AddSawmill(holder, 0f);
+        AppendSawmill(holderTransform, 0f);
         break;
       case FieldTileBuilding.Forge:
-        AddForge(holder, 0f);
+        AppendForge(holderTransform, 0f);
         break;
       case FieldTileBuilding.Temple:
       case FieldTileBuilding.Altar:
-        AddTemple(holder, 0f, new Color(0.97f, 0.95f, 0.88f));
+        AppendTemple(holderTransform, 0f, new Color(0.97f, 0.95f, 0.88f));
         break;
       case FieldTileBuilding.Market:
-        AddMarket(holder, 0f);
+        AppendMarket(holderTransform, 0f);
         break;
     }
   }
@@ -1813,280 +2177,186 @@ public partial class BoardRenderer : Node3D {
     var tuftColor = TechCatalog.BiomeGroundColor(biome).Darkened(0.16f);
     var ox = (((hash >> 3) & 7) - 3.5f) * 0.065f;
     var oz = (((hash >> 7) & 7) - 3.5f) * 0.065f;
-    var tuftKey = EnsurePyramidMesh(4, 0.042f, 0.085f);
-    AddBatchInstance(
-      tuftKey,
+    AddBatchPyramid(
+      4, 0.042f, 0.085f,
       BatchMaterialKind.OpaqueMatte,
       castShadow: false,
       new Transform3D(Basis.Identity, tileOrigin + new Vector3(ox, topY + 0.04f, oz)),
       tuftColor);
-    AddBatchInstance(
-      tuftKey,
+    AddBatchPyramid(
+      4, 0.042f, 0.085f,
       BatchMaterialKind.OpaqueMatte,
       castShadow: false,
       new Transform3D(Basis.Identity, tileOrigin + new Vector3(ox + 0.06f, topY + 0.032f, oz + 0.04f)),
       tuftColor);
   }
 
-  private void AddFruitBush(Node3D parent, float topY, uint hash, bool hasTroop) {
-    var bushMat = GetMaterial(_bushColor, roughness: 0.78f);
-    var bushLightMat = GetMaterial(_bushLightColor, roughness: 0.74f);
-    var berryMat = GetMaterial(_berryColor, roughness: 0.22f, metallic: 0.08f);
+  private void AppendFruitBush(Transform3D tileTransform, float topY, uint hash, bool hasTroop) {
+    var groupTransform = tileTransform * ComposeTransform(
+      hasTroop ? new Vector3(-0.18f, topY, -0.16f) : new Vector3(0f, topY, 0f),
+      new Vector3(0f, Mathf.DegToRad((hash % 8) * 45f), 0f),
+      hasTroop ? Vector3.One * 0.75f : Vector3.One);
 
-    var group = new Node3D {
-      Position = hasTroop ? new Vector3(-0.18f, topY, -0.16f) : new Vector3(0f, topY, 0f),
-      Scale = hasTroop ? Vector3.One * 0.75f : Vector3.One,
-      RotationDegrees = new Vector3(0f, (hash % 8) * 45f, 0f),
-    };
-    group.AddChild(CreateMesh(GetFacetedSphereMesh(0.185f, 7, 4), bushMat, new Vector3(-0.02f, 0.11f, -0.01f)));
-    group.AddChild(CreateMesh(GetFacetedSphereMesh(0.135f, 6, 4), bushLightMat, new Vector3(0.14f, 0.09f, 0.08f)));
-    group.AddChild(CreateMesh(GetFacetedSphereMesh(0.11f, 6, 3), bushMat, new Vector3(-0.14f, 0.075f, 0.10f)));
+    AddBatchSphere(7, 4, 0.185f, 0.185f, 0.185f, BatchMaterialKind.OpaqueMatte, castShadow: true, groupTransform * new Transform3D(Basis.Identity, new Vector3(-0.02f, 0.11f, -0.01f)), _bushColor);
+    AddBatchSphere(6, 4, 0.135f, 0.135f, 0.135f, BatchMaterialKind.OpaqueMatte, castShadow: true, groupTransform * new Transform3D(Basis.Identity, new Vector3(0.14f, 0.09f, 0.08f)), _bushLightColor);
+    AddBatchSphere(6, 3, 0.11f, 0.11f, 0.11f, BatchMaterialKind.OpaqueMatte, castShadow: true, groupTransform * new Transform3D(Basis.Identity, new Vector3(-0.14f, 0.075f, 0.10f)), _bushColor);
 
     // 4 bright ruby-magenta berries
-    var berryMesh = GetFacetedSphereMesh(0.052f, 6, 4);
-    group.AddChild(CreateMesh(berryMesh, berryMat, new Vector3(-0.08f, 0.23f, 0.10f)));
-    group.AddChild(CreateMesh(berryMesh, berryMat, new Vector3(0.09f, 0.22f, -0.07f)));
-    group.AddChild(CreateMesh(berryMesh, berryMat, new Vector3(0.17f, 0.16f, 0.13f)));
-    group.AddChild(CreateMesh(berryMesh, berryMat, new Vector3(-0.14f, 0.15f, -0.10f)));
-    parent.AddChild(group);
+    AddBatchSphere(6, 4, 0.052f, 0.052f, 0.052f, BatchMaterialKind.OpaqueSatin, castShadow: true, groupTransform * new Transform3D(Basis.Identity, new Vector3(-0.08f, 0.23f, 0.10f)), _berryColor);
+    AddBatchSphere(6, 4, 0.052f, 0.052f, 0.052f, BatchMaterialKind.OpaqueSatin, castShadow: true, groupTransform * new Transform3D(Basis.Identity, new Vector3(0.09f, 0.22f, -0.07f)), _berryColor);
+    AddBatchSphere(6, 4, 0.052f, 0.052f, 0.052f, BatchMaterialKind.OpaqueSatin, castShadow: true, groupTransform * new Transform3D(Basis.Identity, new Vector3(0.17f, 0.16f, 0.13f)), _berryColor);
+    AddBatchSphere(6, 4, 0.052f, 0.052f, 0.052f, BatchMaterialKind.OpaqueSatin, castShadow: true, groupTransform * new Transform3D(Basis.Identity, new Vector3(-0.14f, 0.15f, -0.10f)), _berryColor);
   }
 
-  private void AddCropPatch(Node3D parent, float topY, uint hash, bool hasTroop) {
-    var soilMat = GetMaterial(_darkEarthColor, roughness: 0.92f);
-    var stalkMat = GetMaterial(_wheatColor, roughness: 0.70f);
-    var group = new Node3D {
-      Position = hasTroop ? new Vector3(-0.18f, topY, -0.16f) : new Vector3(0f, topY, 0f),
-      Scale = hasTroop ? Vector3.One * 0.75f : Vector3.One,
-      RotationDegrees = new Vector3(0f, (hash % 4) * 90f, 0f),
-    };
-    group.AddChild(CreateMesh(GetBoxMesh(0.56f, 0.022f, 0.50f), soilMat, new Vector3(0f, 0.011f, 0f), castShadow: false));
+  private void AppendCropPatch(Transform3D tileTransform, float topY, uint hash, bool hasTroop) {
+    var groupTransform = tileTransform * ComposeTransform(
+      hasTroop ? new Vector3(-0.18f, topY, -0.16f) : new Vector3(0f, topY, 0f),
+      new Vector3(0f, Mathf.DegToRad((hash % 4) * 90f), 0f),
+      hasTroop ? Vector3.One * 0.75f : Vector3.One);
 
-    var rowMesh = GetBoxMesh(0.46f, 0.075f, 0.072f);
+    AddBatchBox(0.56f, 0.022f, 0.50f, BatchMaterialKind.OpaqueMatte, castShadow: false, groupTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.011f, 0f)), _darkEarthColor);
+
     for (var i = -1; i <= 1; i++) {
-      var row = CreateMesh(rowMesh, stalkMat, new Vector3(0f, 0.055f, i * 0.15f), castShadow: false);
-      group.AddChild(row);
+      AddBatchBox(0.46f, 0.075f, 0.072f, BatchMaterialKind.OpaqueMatte, castShadow: false, groupTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.055f, i * 0.15f)), _wheatColor);
     }
 
-    var tuftMesh = GetPyramidMesh(4, 0.042f, 0.14f);
+    var tuftRot = new Vector3(Mathf.DegToRad(8f), Mathf.DegToRad(20f), Mathf.DegToRad(6f));
     foreach (var tx in new[] { -0.16f, 0f, 0.16f }) {
-      var tuft = CreateMesh(tuftMesh, stalkMat, new Vector3(tx, 0.11f, -0.15f), castShadow: false);
-      tuft.RotationDegrees = new Vector3(8f, 20f, 6f);
-      group.AddChild(tuft);
+      AddBatchPyramid(4, 0.042f, 0.14f, BatchMaterialKind.OpaqueMatte, castShadow: false, groupTransform * ComposeTransform(new Vector3(tx, 0.11f, -0.15f), tuftRot, Vector3.One), _wheatColor);
     }
-    parent.AddChild(group);
   }
 
-  private void AddForestAnimal(Node3D parent, float topY, uint hash, bool hasTroop) {
-    var furMat = GetMaterial(new Color(0.76f, 0.56f, 0.36f), roughness: 0.80f);
-    var lightFurMat = GetMaterial(new Color(0.95f, 0.89f, 0.78f), roughness: 0.82f);
-    var darkMat = GetMaterial(_darkWoodColor, roughness: 0.86f);
-    var animal = new Node3D {
-      Position = hasTroop ? new Vector3(-0.18f, topY, -0.14f) : new Vector3(0f, topY, 0.02f),
-      Scale = hasTroop ? Vector3.One * 0.78f : Vector3.One,
-      RotationDegrees = new Vector3(0f, 30f + ((hash % 4) * 28f), 0f),
-    };
+  private void AppendForestAnimal(Transform3D tileTransform, float topY, uint hash, bool hasTroop) {
+    var furColor = new Color(0.76f, 0.56f, 0.36f);
+    var lightFurColor = new Color(0.95f, 0.89f, 0.78f);
+    var animalTransform = tileTransform * ComposeTransform(
+      hasTroop ? new Vector3(-0.18f, topY, -0.14f) : new Vector3(0f, topY, 0.02f),
+      new Vector3(0f, Mathf.DegToRad(30f + ((hash % 4) * 28f)), 0f),
+      hasTroop ? Vector3.One * 0.78f : Vector3.One);
 
     // Body + fluffy tail
-    animal.AddChild(CreateMesh(GetBoxMesh(0.14f, 0.11f, 0.24f), furMat, new Vector3(0f, 0.15f, 0f)));
-    animal.AddChild(CreateMesh(GetFacetedSphereMesh(0.042f, 5, 3), lightFurMat, new Vector3(0f, 0.17f, -0.13f)));
+    AddBatchBox(0.14f, 0.11f, 0.24f, BatchMaterialKind.OpaqueMatte, castShadow: true, animalTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.15f, 0f)), furColor);
+    AddBatchSphere(5, 3, 0.042f, 0.042f, 0.042f, BatchMaterialKind.OpaqueMatte, castShadow: true, animalTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.17f, -0.13f)), lightFurColor);
 
     // Legs
-    var legMesh = GetBoxMesh(0.028f, 0.11f, 0.028f);
-    animal.AddChild(CreateMesh(legMesh, darkMat, new Vector3(-0.046f, 0.055f, 0.08f)));
-    animal.AddChild(CreateMesh(legMesh, darkMat, new Vector3(0.046f, 0.055f, 0.08f)));
-    animal.AddChild(CreateMesh(legMesh, darkMat, new Vector3(-0.046f, 0.055f, -0.08f)));
-    animal.AddChild(CreateMesh(legMesh, darkMat, new Vector3(0.046f, 0.055f, -0.08f)));
+    AddBatchBox(0.028f, 0.11f, 0.028f, BatchMaterialKind.OpaqueMatte, castShadow: true, animalTransform * new Transform3D(Basis.Identity, new Vector3(-0.046f, 0.055f, 0.08f)), _darkWoodColor);
+    AddBatchBox(0.028f, 0.11f, 0.028f, BatchMaterialKind.OpaqueMatte, castShadow: true, animalTransform * new Transform3D(Basis.Identity, new Vector3(0.046f, 0.055f, 0.08f)), _darkWoodColor);
+    AddBatchBox(0.028f, 0.11f, 0.028f, BatchMaterialKind.OpaqueMatte, castShadow: true, animalTransform * new Transform3D(Basis.Identity, new Vector3(-0.046f, 0.055f, -0.08f)), _darkWoodColor);
+    AddBatchBox(0.028f, 0.11f, 0.028f, BatchMaterialKind.OpaqueMatte, castShadow: true, animalTransform * new Transform3D(Basis.Identity, new Vector3(0.046f, 0.055f, -0.08f)), _darkWoodColor);
 
     // Neck + head + snout
-    var neck = CreateMesh(GetBoxMesh(0.07f, 0.14f, 0.08f), furMat, new Vector3(0f, 0.23f, 0.11f));
-    neck.RotationDegrees = new Vector3(18f, 0f, 0f);
-    animal.AddChild(neck);
-    animal.AddChild(CreateMesh(GetBoxMesh(0.085f, 0.075f, 0.11f), furMat, new Vector3(0f, 0.30f, 0.15f)));
-    animal.AddChild(CreateMesh(GetBoxMesh(0.048f, 0.04f, 0.05f), darkMat, new Vector3(0f, 0.29f, 0.22f)));
+    AddBatchBox(0.07f, 0.14f, 0.08f, BatchMaterialKind.OpaqueMatte, castShadow: true, animalTransform * ComposeTransform(new Vector3(0f, 0.23f, 0.11f), new Vector3(Mathf.DegToRad(18f), 0f, 0f), Vector3.One), furColor);
+    AddBatchBox(0.085f, 0.075f, 0.11f, BatchMaterialKind.OpaqueMatte, castShadow: true, animalTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.30f, 0.15f)), furColor);
+    AddBatchBox(0.048f, 0.04f, 0.05f, BatchMaterialKind.OpaqueMatte, castShadow: true, animalTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.29f, 0.22f)), _darkWoodColor);
 
     // Tiny branched antlers
-    var antlerMain = GetBoxMesh(0.018f, 0.11f, 0.018f);
-    var antlerBranch = GetBoxMesh(0.014f, 0.06f, 0.014f);
     foreach (var side in new[] { -1f, 1f }) {
-      var a = CreateMesh(antlerMain, lightFurMat, new Vector3(side * 0.048f, 0.38f, 0.13f));
-      a.RotationDegrees = new Vector3(-16f, 0f, side * -26f);
-      animal.AddChild(a);
-      var b = CreateMesh(antlerBranch, lightFurMat, new Vector3(side * 0.082f, 0.40f, 0.15f));
-      b.RotationDegrees = new Vector3(18f, 0f, side * -42f);
-      animal.AddChild(b);
+      AddBatchBox(0.018f, 0.11f, 0.018f, BatchMaterialKind.OpaqueMatte, castShadow: true, animalTransform * ComposeTransform(new Vector3(side * 0.048f, 0.38f, 0.13f), new Vector3(Mathf.DegToRad(-16f), 0f, Mathf.DegToRad(side * -26f)), Vector3.One), lightFurColor);
+      AddBatchBox(0.014f, 0.06f, 0.014f, BatchMaterialKind.OpaqueMatte, castShadow: true, animalTransform * ComposeTransform(new Vector3(side * 0.082f, 0.40f, 0.15f), new Vector3(Mathf.DegToRad(18f), 0f, Mathf.DegToRad(side * -42f)), Vector3.One), lightFurColor);
     }
-
-    parent.AddChild(animal);
   }
 
-  private void AddOreCrystals(Node3D parent, float topY, bool hasTroop) {
-    var goldMat = GetMaterial(_amberColor, roughness: 0.20f, metallic: 0.85f, emission: _goldColor, emissionEnergy: 0.35f);
-    var brightGoldMat = GetMaterial(_goldColor, roughness: 0.18f, metallic: 0.90f, emission: _goldColor, emissionEnergy: 0.42f);
-    var silverMat = GetMaterial(_silverColor, roughness: 0.26f, metallic: 0.82f);
-
-    var tallShard = GetPyramidMesh(5, 0.052f, 0.19f);
-    var smallShard = GetPyramidMesh(5, 0.038f, 0.13f);
-
-    var holder = new Node3D { Position = new Vector3(0f, topY, 0f) };
+  private void AppendOreCrystals(Transform3D tileTransform, float topY, bool hasTroop) {
+    var holderTransform = tileTransform * new Transform3D(Basis.Identity, new Vector3(0f, topY, 0f));
     if (hasTroop) {
       // Tuck crystals neatly beside the back peak and front-right base away from the climbing ledge
-      var s1 = CreateMesh(tallShard, brightGoldMat, new Vector3(0.24f, 0.11f, -0.18f));
-      s1.RotationDegrees = new Vector3(-16f, 22f, -24f);
-      holder.AddChild(s1);
-
-      var s2 = CreateMesh(smallShard, goldMat, new Vector3(0.30f, 0.08f, -0.06f));
-      s2.RotationDegrees = new Vector3(14f, -15f, -30f);
-      holder.AddChild(s2);
-
-      var s3 = CreateMesh(smallShard, silverMat, new Vector3(-0.30f, 0.08f, 0.02f));
-      s3.RotationDegrees = new Vector3(12f, 25f, 24f);
-      holder.AddChild(s3);
+      AddBatchPyramid(5, 0.052f, 0.19f, BatchMaterialKind.OpaqueMetallic, castShadow: true, holderTransform * ComposeTransform(new Vector3(0.24f, 0.11f, -0.18f), new Vector3(Mathf.DegToRad(-16f), Mathf.DegToRad(22f), Mathf.DegToRad(-24f)), Vector3.One), _goldColor);
+      AddBatchPyramid(5, 0.038f, 0.13f, BatchMaterialKind.OpaqueMetallic, castShadow: true, holderTransform * ComposeTransform(new Vector3(0.30f, 0.08f, -0.06f), new Vector3(Mathf.DegToRad(14f), Mathf.DegToRad(-15f), Mathf.DegToRad(-30f)), Vector3.One), _amberColor);
+      AddBatchPyramid(5, 0.038f, 0.13f, BatchMaterialKind.OpaqueMetallic, castShadow: true, holderTransform * ComposeTransform(new Vector3(-0.30f, 0.08f, 0.02f), new Vector3(Mathf.DegToRad(12f), Mathf.DegToRad(25f), Mathf.DegToRad(24f)), Vector3.One), _silverColor);
     } else {
-      var s1 = CreateMesh(tallShard, brightGoldMat, new Vector3(0.22f, 0.12f, 0.14f));
-      s1.RotationDegrees = new Vector3(18f, 22f, -22f);
-      holder.AddChild(s1);
-
-      var s2 = CreateMesh(smallShard, goldMat, new Vector3(0.28f, 0.08f, 0.22f));
-      s2.RotationDegrees = new Vector3(22f, -12f, -30f);
-      holder.AddChild(s2);
-
-      var s3 = CreateMesh(tallShard, goldMat, new Vector3(-0.20f, 0.11f, 0.22f));
-      s3.RotationDegrees = new Vector3(24f, -30f, 18f);
-      holder.AddChild(s3);
-
-      var s4 = CreateMesh(smallShard, silverMat, new Vector3(0.06f, 0.09f, 0.28f));
-      s4.RotationDegrees = new Vector3(26f, 12f, -12f);
-      holder.AddChild(s4);
+      AddBatchPyramid(5, 0.052f, 0.19f, BatchMaterialKind.OpaqueMetallic, castShadow: true, holderTransform * ComposeTransform(new Vector3(0.22f, 0.12f, 0.14f), new Vector3(Mathf.DegToRad(18f), Mathf.DegToRad(22f), Mathf.DegToRad(-22f)), Vector3.One), _goldColor);
+      AddBatchPyramid(5, 0.038f, 0.13f, BatchMaterialKind.OpaqueMetallic, castShadow: true, holderTransform * ComposeTransform(new Vector3(0.28f, 0.08f, 0.22f), new Vector3(Mathf.DegToRad(22f), Mathf.DegToRad(-12f), Mathf.DegToRad(-30f)), Vector3.One), _amberColor);
+      AddBatchPyramid(5, 0.052f, 0.19f, BatchMaterialKind.OpaqueMetallic, castShadow: true, holderTransform * ComposeTransform(new Vector3(-0.20f, 0.11f, 0.22f), new Vector3(Mathf.DegToRad(24f), Mathf.DegToRad(-30f), Mathf.DegToRad(18f)), Vector3.One), _amberColor);
+      AddBatchPyramid(5, 0.038f, 0.13f, BatchMaterialKind.OpaqueMetallic, castShadow: true, holderTransform * ComposeTransform(new Vector3(0.06f, 0.09f, 0.28f), new Vector3(Mathf.DegToRad(26f), Mathf.DegToRad(12f), Mathf.DegToRad(-12f)), Vector3.One), _silverColor);
     }
-
-    parent.AddChild(holder);
   }
 
-  private void AddFishProp(Node3D parent, float topY, uint hash) {
-    var rippleMat = GetMaterial(
-      new Color(0.88f, 0.97f, 1.0f, 0.72f),
-      roughness: 0.2f,
-      transparent: true,
-      unshaded: true);
-    var fishMat = GetMaterial(_fishColor, roughness: 0.22f, metallic: 0.32f);
-    var finMat = GetMaterial(_fishFinColor, roughness: 0.26f, metallic: 0.25f);
-
-    var group = new Node3D {
-      Position = new Vector3(0f, topY, 0f),
-      RotationDegrees = new Vector3(0f, (hash % 8) * 45f, 0f),
-    };
+  private void AppendFishProp(Transform3D tileTransform, float topY, uint hash) {
+    var rippleColor = new Color(0.88f, 0.97f, 1.0f, 0.72f);
+    var groupTransform = tileTransform * ComposeTransform(
+      new Vector3(0f, topY, 0f),
+      new Vector3(0f, Mathf.DegToRad((hash % 8) * 45f), 0f),
+      Vector3.One);
 
     // Concentric white water ripple rings
-    group.AddChild(CreateMesh(GetTorusMesh(0.21f, 0.245f, 6, 16), rippleMat, new Vector3(0f, 0.010f, 0f), castShadow: false));
-    group.AddChild(CreateMesh(GetTorusMesh(0.11f, 0.135f, 6, 14), rippleMat, new Vector3(0f, 0.011f, 0f), castShadow: false));
+    AddBatchInstance(EnsureTorusMesh(0.21f, 0.245f, 6, 16), BatchMaterialKind.TransparentUnshaded, castShadow: false, groupTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.010f, 0f)), rippleColor);
+    AddBatchInstance(EnsureTorusMesh(0.11f, 0.135f, 6, 14), BatchMaterialKind.TransparentUnshaded, castShadow: false, groupTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.011f, 0f)), rippleColor);
 
     // Curved leaping fish body + tail fin
-    var fishBody = new Node3D {
-      Position = new Vector3(0f, 0.065f, 0f),
-      RotationDegrees = new Vector3(-24f, 0f, 0f),
-    };
-    var body = CreateMesh(GetFacetedSphereMesh(0.072f, 6, 4), fishMat, Vector3.Zero);
-    body.Scale = new Vector3(0.58f, 0.85f, 1.55f);
-    fishBody.AddChild(body);
-    var tail = CreateMesh(GetPyramidMesh(4, 0.055f, 0.095f), finMat, new Vector3(0f, -0.01f, -0.125f));
-    tail.RotationDegrees = new Vector3(90f, 0f, 0f);
-    tail.Scale = new Vector3(0.45f, 1.0f, 1.0f);
-    fishBody.AddChild(tail);
-    group.AddChild(fishBody);
-
-    parent.AddChild(group);
+    var fishTransform = groupTransform * ComposeTransform(new Vector3(0f, 0.065f, 0f), new Vector3(Mathf.DegToRad(-24f), 0f, 0f), Vector3.One);
+    AddBatchSphere(
+      6, 4,
+      0.072f * 0.58f, 0.072f * 0.85f, 0.072f * 1.55f,
+      BatchMaterialKind.OpaqueSatin,
+      castShadow: true,
+      fishTransform,
+      _fishColor);
+    AddBatchPyramid(
+      4, 0.055f, 0.095f,
+      BatchMaterialKind.OpaqueSatin,
+      castShadow: true,
+      fishTransform * ComposeTransform(
+        new Vector3(0f, -0.01f, -0.125f),
+        new Vector3(Mathf.DegToRad(90f), 0f, 0f),
+        new Vector3(0.45f, 1.0f, 1.0f)),
+      _fishFinColor);
   }
 
-  private void AddFarm(Node3D parent, float topY) {
-    var soilMat = GetMaterial(_darkEarthColor, roughness: 0.92f);
-    var cropMat = GetMaterial(_wheatColor, roughness: 0.70f);
-    var postMat = GetMaterial(_woodColor, roughness: 0.86f);
+  private void AppendFarm(Transform3D tileTransform, float topY) {
     // Keep farm flat and low (<= 0.08f) so standing units clear the crop rows cleanly at topY + 0.03f
-    parent.AddChild(CreateMesh(GetBoxMesh(0.70f, 0.016f, 0.70f), soilMat, new Vector3(0f, topY + 0.008f, 0f), castShadow: false));
-    var rowMesh = GetBoxMesh(0.58f, 0.016f, 0.105f);
+    AddBatchBox(0.70f, 0.016f, 0.70f, BatchMaterialKind.OpaqueMatte, castShadow: false, tileTransform * new Transform3D(Basis.Identity, new Vector3(0f, topY + 0.008f, 0f)), _darkEarthColor);
     for (var i = -1; i <= 1; i++) {
-      parent.AddChild(CreateMesh(rowMesh, cropMat, new Vector3(0f, topY + 0.021f, i * 0.20f), castShadow: false));
+      AddBatchBox(0.58f, 0.016f, 0.105f, BatchMaterialKind.OpaqueMatte, castShadow: false, tileTransform * new Transform3D(Basis.Identity, new Vector3(0f, topY + 0.021f, i * 0.20f)), _wheatColor);
     }
-    var post = GetBoxMesh(0.030f, 0.072f, 0.030f);
     foreach (var sx in new[] { -0.34f, 0.34f }) {
       foreach (var sz in new[] { -0.34f, 0.34f }) {
-        parent.AddChild(CreateMesh(post, postMat, new Vector3(sx, topY + 0.036f, sz), castShadow: false));
+        AddBatchBox(0.030f, 0.072f, 0.030f, BatchMaterialKind.OpaqueMatte, castShadow: false, tileTransform * new Transform3D(Basis.Identity, new Vector3(sx, topY + 0.036f, sz)), _woodColor);
       }
     }
   }
 
-  private void AddMine(Node3D parent, float topY, bool hasTroop) {
-    var timberMat = GetMaterial(_woodColor, roughness: 0.85f);
-    var holeMat = GetMaterial(new Color(0.08f, 0.09f, 0.12f), roughness: 0.95f);
-    var goldMat = GetMaterial(_goldColor, roughness: 0.22f, metallic: 0.85f);
-    var railMat = GetMaterial(_silverColor, roughness: 0.35f, metallic: 0.75f);
-    var mine = new Node3D {
-      Position = hasTroop ? new Vector3(0.24f, topY, -0.14f) : new Vector3(0.14f, topY, 0.26f),
-      Scale = hasTroop ? Vector3.One * 0.78f : Vector3.One,
-    };
-    mine.AddChild(CreateMesh(GetBoxMesh(0.24f, 0.20f, 0.065f), timberMat, new Vector3(0f, 0.10f, 0f)));
-    mine.AddChild(CreateMesh(GetBoxMesh(0.13f, 0.14f, 0.08f), holeMat, new Vector3(0f, 0.07f, 0.018f)));
-    mine.AddChild(CreateMesh(GetBoxMesh(0.018f, 0.016f, 0.16f), railMat, new Vector3(-0.042f, 0.012f, 0.10f), castShadow: false));
-    mine.AddChild(CreateMesh(GetBoxMesh(0.018f, 0.016f, 0.16f), railMat, new Vector3(0.042f, 0.012f, 0.10f), castShadow: false));
-    mine.AddChild(CreateMesh(GetFacetedSphereMesh(0.046f, 5, 3), goldMat, new Vector3(0.075f, 0.036f, 0.13f)));
-    parent.AddChild(mine);
+  private void AppendMine(Transform3D tileTransform, float topY, bool hasTroop) {
+    var holeColor = new Color(0.08f, 0.09f, 0.12f);
+    var mineTransform = tileTransform * ComposeTransform(
+      hasTroop ? new Vector3(0.24f, topY, -0.14f) : new Vector3(0.14f, topY, 0.26f),
+      Vector3.Zero,
+      hasTroop ? Vector3.One * 0.78f : Vector3.One);
+
+    AddBatchBox(0.24f, 0.20f, 0.065f, BatchMaterialKind.OpaqueMatte, castShadow: true, mineTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.10f, 0f)), _woodColor);
+    AddBatchBox(0.13f, 0.14f, 0.08f, BatchMaterialKind.OpaqueMatte, castShadow: true, mineTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.07f, 0.018f)), holeColor);
+    AddBatchBox(0.018f, 0.016f, 0.16f, BatchMaterialKind.OpaqueMetallic, castShadow: false, mineTransform * new Transform3D(Basis.Identity, new Vector3(-0.042f, 0.012f, 0.10f)), _silverColor);
+    AddBatchBox(0.018f, 0.016f, 0.16f, BatchMaterialKind.OpaqueMetallic, castShadow: false, mineTransform * new Transform3D(Basis.Identity, new Vector3(0.042f, 0.012f, 0.10f)), _silverColor);
+    AddBatchSphere(5, 3, 0.046f, 0.046f, 0.046f, BatchMaterialKind.OpaqueMetallic, castShadow: true, mineTransform * new Transform3D(Basis.Identity, new Vector3(0.075f, 0.036f, 0.13f)), _goldColor);
   }
 
-  private void AddLumberHut(Node3D parent, float topY) {
-    AddHouse(parent, new Vector3(0.02f, topY, 0f), 0.26f, 0.18f, new Color(0.66f, 0.46f, 0.26f), _darkWoodColor, 14f, hasDoor: true);
-    var logMat = GetMaterial(_woodColor, roughness: 0.88f);
-    var logMesh = GetFacetedCylinderMesh(6, 0.032f, 0.032f, 0.20f);
-    var l1 = CreateMesh(logMesh, logMat, new Vector3(-0.19f, topY + 0.032f, 0.14f));
-    l1.RotationDegrees = new Vector3(0f, 0f, 90f);
-    parent.AddChild(l1);
-    var l2 = CreateMesh(logMesh, logMat, new Vector3(-0.19f, topY + 0.078f, 0.14f));
-    l2.RotationDegrees = new Vector3(0f, 0f, 90f);
-    parent.AddChild(l2);
+  private void AppendLumberHut(Transform3D parentTransform, float topY) {
+    AppendHouse(parentTransform, new Vector3(0.02f, topY, 0f), 0.26f, 0.18f, new Color(0.66f, 0.46f, 0.26f), _darkWoodColor, 14f, hasDoor: true);
+    var logRot = new Vector3(0f, 0f, Mathf.DegToRad(90f));
+    AddBatchCylinder(6, 0.032f, 0.20f, BatchMaterialKind.OpaqueMatte, castShadow: true, parentTransform * ComposeTransform(new Vector3(-0.19f, topY + 0.032f, 0.14f), logRot, Vector3.One), _woodColor);
+    AddBatchCylinder(6, 0.032f, 0.20f, BatchMaterialKind.OpaqueMatte, castShadow: true, parentTransform * ComposeTransform(new Vector3(-0.19f, topY + 0.078f, 0.14f), logRot, Vector3.One), _woodColor);
   }
 
-  private void AddSanctuary(Node3D parent, float topY) {
-    var stoneMat = GetMaterial(_stoneColor, roughness: 0.82f);
-    var darkStoneMat = GetMaterial(_darkStoneColor, roughness: 0.88f);
-    var emeraldMat = GetMaterial(
-      _emeraldGlowColor,
-      roughness: 0.20f,
-      emission: _emeraldGlowColor,
-      emissionEnergy: 1.35f,
-      unshaded: true);
-    var crystalMat = GetMaterial(
-      _magentaOrbColor,
-      roughness: 0.18f,
-      emission: _magentaOrbColor,
-      emissionEnergy: 1.55f,
-      unshaded: true);
-
-    var shrine = new Node3D { Position = new Vector3(0f, topY, 0f) };
+  private void AppendSanctuary(Transform3D parentTransform, float topY) {
+    var shrineTransform = parentTransform * new Transform3D(Basis.Identity, new Vector3(0f, topY, 0f));
 
     // Weathered low stone altar ring + glowing emerald rune floor accents
-    shrine.AddChild(CreateMesh(GetFacetedCylinderMesh(8, 0.26f, 0.28f, 0.032f), darkStoneMat, new Vector3(0f, 0.016f, 0f), castShadow: false));
-    shrine.AddChild(CreateMesh(GetTorusMesh(0.165f, 0.215f, 6, 16), stoneMat, new Vector3(0f, 0.042f, 0f)));
-    shrine.AddChild(CreateMesh(GetTorusMesh(0.105f, 0.132f, 6, 16), emeraldMat, new Vector3(0f, 0.034f, 0f), castShadow: false));
-    shrine.AddChild(CreateMesh(GetFacetedCylinderMesh(8, 0.068f, 0.076f, 0.042f), emeraldMat, new Vector3(0f, 0.036f, 0f), castShadow: false));
+    AddBatchInstance(EnsureFrustumMesh(8, 0.26f, 0.28f, 0.032f), BatchMaterialKind.OpaqueMatte, castShadow: false, shrineTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.016f, 0f)), _darkStoneColor);
+    AddBatchInstance(EnsureTorusMesh(0.165f, 0.215f, 6, 16), BatchMaterialKind.OpaqueMatte, castShadow: true, shrineTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.042f, 0f)), _stoneColor);
+    AddBatchInstance(EnsureTorusMesh(0.105f, 0.132f, 6, 16), BatchMaterialKind.EmissiveUnshaded, castShadow: false, shrineTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.034f, 0f)), _emeraldGlowColor);
+    AddBatchInstance(EnsureFrustumMesh(8, 0.068f, 0.076f, 0.042f), BatchMaterialKind.EmissiveUnshaded, castShadow: false, shrineTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.036f, 0f)), _emeraldGlowColor);
 
     // Four small runic pillars framing the stone ring
-    var pillarMesh = GetBoxMesh(0.052f, 0.16f, 0.052f);
-    var runeCapMesh = GetBoxMesh(0.056f, 0.022f, 0.056f);
     for (var i = 0; i < 4; i++) {
       var angle = (Mathf.Pi * 0.25f) + (i * Mathf.Pi * 0.5f);
       var px = Mathf.Cos(angle) * 0.19f;
       var pz = Mathf.Sin(angle) * 0.19f;
-      shrine.AddChild(CreateMesh(pillarMesh, stoneMat, new Vector3(px, 0.095f, pz)));
-      shrine.AddChild(CreateMesh(runeCapMesh, emeraldMat, new Vector3(px, 0.184f, pz), castShadow: false));
+      AddBatchBox(0.052f, 0.16f, 0.052f, BatchMaterialKind.OpaqueMatte, castShadow: true, shrineTransform * new Transform3D(Basis.Identity, new Vector3(px, 0.095f, pz)), _stoneColor);
+      AddBatchBox(0.056f, 0.022f, 0.056f, BatchMaterialKind.EmissiveUnshaded, castShadow: false, shrineTransform * new Transform3D(Basis.Identity, new Vector3(px, 0.184f, pz)), _emeraldGlowColor);
     }
 
     // Floating faceted magenta crystal above center
-    var topShard = CreateMesh(GetPyramidMesh(4, 0.072f, 0.115f), crystalMat, new Vector3(0f, 0.275f, 0f), castShadow: false);
-    shrine.AddChild(topShard);
-    var bottomShard = CreateMesh(GetPyramidMesh(4, 0.072f, 0.095f), crystalMat, new Vector3(0f, 0.17f, 0f), castShadow: false);
-    bottomShard.RotationDegrees = new Vector3(180f, 0f, 0f);
-    shrine.AddChild(bottomShard);
-
-    parent.AddChild(shrine);
+    AddBatchPyramid(4, 0.072f, 0.115f, BatchMaterialKind.EmissiveUnshaded, castShadow: false, shrineTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.275f, 0f)), _magentaOrbColor);
+    AddBatchPyramid(4, 0.072f, 0.095f, BatchMaterialKind.EmissiveUnshaded, castShadow: false, shrineTransform * ComposeTransform(new Vector3(0f, 0.17f, 0f), new Vector3(Mathf.DegToRad(180f), 0f, 0f), Vector3.One), _magentaOrbColor);
   }
 
   private static Vector2I? GetPortLandDirection(ClientGameState state, Vector2I pos) {
@@ -2099,173 +2369,121 @@ public partial class BoardRenderer : Node3D {
     return null;
   }
 
-  private void AddPort(Node3D parent, ClientGameState state, Vector2I pos, float topY) {
+  private void AppendPort(Transform3D tileTransform, ClientGameState state, Vector2I pos, float topY) {
     // Orient shore-hugging pier toward adjacent land tile so open harbor basin stays clear for ships
-    var rotY = 0f;
+    var rotYRad = 0f;
     if (GetPortLandDirection(state, pos) is { } landDir) {
-      rotY = Mathf.RadToDeg(Mathf.Atan2(landDir.X, landDir.Y));
+      rotYRad = Mathf.Atan2(landDir.X, landDir.Y);
     }
 
-    var dock = new Node3D {
-      Position = new Vector3(0f, topY, 0f),
-      RotationDegrees = new Vector3(0f, rotY, 0f),
-    };
-
-    var woodMat = GetMaterial(_plankColor, roughness: 0.82f);
-    var darkWoodMat = GetMaterial(_darkWoodColor, roughness: 0.90f);
-    var beamMat = GetMaterial(_woodColor, roughness: 0.85f);
-    var lanternMat = GetMaterial(
-      new Color(1.0f, 0.84f, 0.36f),
-      roughness: 0.2f,
-      emission: new Color(1.0f, 0.72f, 0.18f),
-      emissionEnergy: 1.5f,
-      unshaded: true);
+    var dockTransform = tileTransform * ComposeTransform(new Vector3(0f, topY, 0f), new Vector3(0f, rotYRad, 0f), Vector3.One);
+    var lanternColor = new Color(1.0f, 0.84f, 0.36f);
 
     // Compact wooden pier hugged tightly to shore edge (+Z in [0.27, 0.50]) so ships never clip planks
-    dock.AddChild(CreateMesh(GetBoxMesh(0.040f, 0.028f, 0.23f), beamMat, new Vector3(-0.14f, 0.018f, 0.385f), castShadow: false));
-    dock.AddChild(CreateMesh(GetBoxMesh(0.040f, 0.028f, 0.23f), beamMat, new Vector3(0.14f, 0.018f, 0.385f), castShadow: false));
+    AddBatchBox(0.040f, 0.028f, 0.23f, BatchMaterialKind.OpaqueMatte, castShadow: false, dockTransform * new Transform3D(Basis.Identity, new Vector3(-0.14f, 0.018f, 0.385f)), _woodColor);
+    AddBatchBox(0.040f, 0.028f, 0.23f, BatchMaterialKind.OpaqueMatte, castShadow: false, dockTransform * new Transform3D(Basis.Identity, new Vector3(0.14f, 0.018f, 0.385f)), _woodColor);
 
-    var plank = GetBoxMesh(0.36f, 0.018f, 0.068f);
     for (var i = 0; i < 3; i++) {
-      dock.AddChild(CreateMesh(plank, woodMat, new Vector3(0f, 0.034f, 0.305f + (i * 0.080f)), castShadow: false));
+      AddBatchBox(0.36f, 0.018f, 0.068f, BatchMaterialKind.OpaqueMatte, castShadow: false, dockTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.034f, 0.305f + (i * 0.080f))), _plankColor);
     }
 
     // Compact shore-edge pilings
-    var post = GetFacetedCylinderMesh(6, 0.024f, 0.028f, 0.11f);
-    dock.AddChild(CreateMesh(post, darkWoodMat, new Vector3(-0.15f, 0.020f, 0.295f)));
-    dock.AddChild(CreateMesh(post, darkWoodMat, new Vector3(0.15f, 0.020f, 0.295f)));
-    dock.AddChild(CreateMesh(post, darkWoodMat, new Vector3(-0.15f, 0.020f, 0.465f)));
-    dock.AddChild(CreateMesh(post, darkWoodMat, new Vector3(0.15f, 0.020f, 0.465f)));
+    var postKey = EnsureFrustumMesh(6, 0.024f, 0.028f, 0.11f);
+    AddBatchInstance(postKey, BatchMaterialKind.OpaqueMatte, castShadow: true, dockTransform * new Transform3D(Basis.Identity, new Vector3(-0.15f, 0.020f, 0.295f)), _darkWoodColor);
+    AddBatchInstance(postKey, BatchMaterialKind.OpaqueMatte, castShadow: true, dockTransform * new Transform3D(Basis.Identity, new Vector3(0.15f, 0.020f, 0.295f)), _darkWoodColor);
+    AddBatchInstance(postKey, BatchMaterialKind.OpaqueMatte, castShadow: true, dockTransform * new Transform3D(Basis.Identity, new Vector3(-0.15f, 0.020f, 0.465f)), _darkWoodColor);
+    AddBatchInstance(postKey, BatchMaterialKind.OpaqueMatte, castShadow: true, dockTransform * new Transform3D(Basis.Identity, new Vector3(0.15f, 0.020f, 0.465f)), _darkWoodColor);
 
     // Harbor lantern mounted cleanly on the shore end of the pier
-    var lanternPost = new Node3D { Position = new Vector3(0.22f, 0f, 0.44f) };
-    lanternPost.AddChild(CreateMesh(GetFacetedCylinderMesh(6, 0.032f, 0.040f, 0.07f), darkWoodMat, new Vector3(0f, 0.018f, 0f)));
-    lanternPost.AddChild(CreateMesh(GetFacetedCylinderMesh(5, 0.014f, 0.018f, 0.22f), darkWoodMat, new Vector3(0f, 0.145f, 0f)));
-    lanternPost.AddChild(CreateMesh(GetFacetedSphereMesh(0.034f, 6, 3), lanternMat, new Vector3(0f, 0.275f, 0f), castShadow: false));
-    dock.AddChild(lanternPost);
-
-    parent.AddChild(dock);
+    var lanternTransform = dockTransform * new Transform3D(Basis.Identity, new Vector3(0.22f, 0f, 0.44f));
+    AddBatchInstance(EnsureFrustumMesh(6, 0.032f, 0.040f, 0.07f), BatchMaterialKind.OpaqueMatte, castShadow: true, lanternTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.018f, 0f)), _darkWoodColor);
+    AddBatchInstance(EnsureFrustumMesh(5, 0.014f, 0.018f, 0.22f), BatchMaterialKind.OpaqueMatte, castShadow: true, lanternTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.145f, 0f)), _darkWoodColor);
+    AddBatchSphere(6, 3, 0.034f, 0.034f, 0.034f, BatchMaterialKind.EmissiveUnshaded, castShadow: false, lanternTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.275f, 0f)), lanternColor);
   }
 
-  private void AddWindmill(Node3D parent, float topY) {
-    var towerMat = GetMaterial(_creamColor, roughness: 0.78f);
-    var bladeMat = GetMaterial(_sailColor, roughness: 0.72f);
-    var woodMat = GetMaterial(_woodColor, roughness: 0.84f);
-    var roofMat = GetMaterial(new Color(0.80f, 0.34f, 0.22f), roughness: 0.66f);
+  private void AppendWindmill(Transform3D parentTransform, float topY) {
+    var roofColor = new Color(0.80f, 0.34f, 0.22f);
 
     // Slim iconic windmill kept <= 0.42f total height
-    parent.AddChild(CreateMesh(GetFrustumMesh(8, 0.085f, 0.145f, 0.32f), towerMat, new Vector3(0f, topY + 0.16f, 0f)));
-    parent.AddChild(CreateMesh(GetPyramidMesh(8, 0.115f, 0.10f), roofMat, new Vector3(0f, topY + 0.37f, 0f)));
+    AddBatchInstance(EnsureFrustumMesh(8, 0.085f, 0.145f, 0.32f), BatchMaterialKind.OpaqueMatte, castShadow: true, parentTransform * new Transform3D(Basis.Identity, new Vector3(0f, topY + 0.16f, 0f)), _creamColor);
+    AddBatchPyramid(8, 0.115f, 0.10f, BatchMaterialKind.OpaqueMatte, castShadow: true, parentTransform * new Transform3D(Basis.Identity, new Vector3(0f, topY + 0.37f, 0f)), roofColor);
 
-    var hub = new Node3D {
-      Position = new Vector3(0f, topY + 0.27f, 0.115f),
-      RotationDegrees = new Vector3(0f, 0f, 35f),
-    };
-    hub.AddChild(CreateMesh(GetBoxMesh(0.38f, 0.034f, 0.018f), woodMat, Vector3.Zero));
-    hub.AddChild(CreateMesh(GetBoxMesh(0.034f, 0.38f, 0.018f), woodMat, Vector3.Zero));
-    hub.AddChild(CreateMesh(GetBoxMesh(0.13f, 0.056f, 0.012f), bladeMat, new Vector3(0.12f, 0.022f, 0.008f)));
-    hub.AddChild(CreateMesh(GetBoxMesh(0.13f, 0.056f, 0.012f), bladeMat, new Vector3(-0.12f, -0.022f, 0.008f)));
-    hub.AddChild(CreateMesh(GetBoxMesh(0.056f, 0.13f, 0.012f), bladeMat, new Vector3(-0.022f, 0.12f, 0.008f)));
-    hub.AddChild(CreateMesh(GetBoxMesh(0.056f, 0.13f, 0.012f), bladeMat, new Vector3(0.022f, -0.12f, 0.008f)));
-    parent.AddChild(hub);
+    var hubTransform = parentTransform * ComposeTransform(new Vector3(0f, topY + 0.27f, 0.115f), new Vector3(0f, 0f, Mathf.DegToRad(35f)), Vector3.One);
+    AddBatchBox(0.38f, 0.034f, 0.018f, BatchMaterialKind.OpaqueMatte, castShadow: true, hubTransform, _woodColor);
+    AddBatchBox(0.034f, 0.38f, 0.018f, BatchMaterialKind.OpaqueMatte, castShadow: true, hubTransform, _woodColor);
+    AddBatchBox(0.13f, 0.056f, 0.012f, BatchMaterialKind.OpaqueMatte, castShadow: true, hubTransform * new Transform3D(Basis.Identity, new Vector3(0.12f, 0.022f, 0.008f)), _sailColor);
+    AddBatchBox(0.13f, 0.056f, 0.012f, BatchMaterialKind.OpaqueMatte, castShadow: true, hubTransform * new Transform3D(Basis.Identity, new Vector3(-0.12f, -0.022f, 0.008f)), _sailColor);
+    AddBatchBox(0.056f, 0.13f, 0.012f, BatchMaterialKind.OpaqueMatte, castShadow: true, hubTransform * new Transform3D(Basis.Identity, new Vector3(-0.022f, 0.12f, 0.008f)), _sailColor);
+    AddBatchBox(0.056f, 0.13f, 0.012f, BatchMaterialKind.OpaqueMatte, castShadow: true, hubTransform * new Transform3D(Basis.Identity, new Vector3(0.022f, -0.12f, 0.008f)), _sailColor);
   }
 
-  private void AddSawmill(Node3D parent, float topY) {
-    AddHouse(parent, new Vector3(-0.02f, topY, 0f), 0.26f, 0.17f, new Color(0.68f, 0.48f, 0.28f), new Color(0.42f, 0.28f, 0.16f), 0f, hasDoor: true);
-    var wheelMat = GetMaterial(_silverColor, roughness: 0.28f, metallic: 0.82f);
-    var wheel = CreateMesh(GetFacetedCylinderMesh(10, 0.115f, 0.115f, 0.024f), wheelMat, new Vector3(0.16f, topY + 0.12f, 0f));
-    wheel.RotationDegrees = new Vector3(0f, 0f, 90f);
-    parent.AddChild(wheel);
+  private void AppendSawmill(Transform3D parentTransform, float topY) {
+    AppendHouse(parentTransform, new Vector3(-0.02f, topY, 0f), 0.26f, 0.17f, new Color(0.68f, 0.48f, 0.28f), new Color(0.42f, 0.28f, 0.16f), 0f, hasDoor: true);
+    AddBatchCylinder(10, 0.115f, 0.024f, BatchMaterialKind.OpaqueMetallic, castShadow: true, parentTransform * ComposeTransform(new Vector3(0.16f, topY + 0.12f, 0f), new Vector3(0f, 0f, Mathf.DegToRad(90f)), Vector3.One), _silverColor);
   }
 
-  private void AddForge(Node3D parent, float topY) {
-    var stoneMat = GetMaterial(_slateColor, roughness: 0.84f);
-    var emberMat = GetMaterial(_emberColor, roughness: 0.22f, emission: _emberColor, emissionEnergy: 1.55f, unshaded: true);
-    parent.AddChild(CreateMesh(GetBoxMesh(0.32f, 0.19f, 0.28f), stoneMat, new Vector3(0f, topY + 0.095f, 0f)));
-    parent.AddChild(CreateMesh(GetBoxMesh(0.105f, 0.28f, 0.105f), stoneMat, new Vector3(-0.09f, topY + 0.20f, -0.05f)));
-    parent.AddChild(CreateMesh(GetBoxMesh(0.14f, 0.085f, 0.09f), emberMat, new Vector3(0.045f, topY + 0.07f, 0.12f), castShadow: false));
+  private void AppendForge(Transform3D parentTransform, float topY) {
+    AddBatchBox(0.32f, 0.19f, 0.28f, BatchMaterialKind.OpaqueMatte, castShadow: true, parentTransform * new Transform3D(Basis.Identity, new Vector3(0f, topY + 0.095f, 0f)), _slateColor);
+    AddBatchBox(0.105f, 0.28f, 0.105f, BatchMaterialKind.OpaqueMatte, castShadow: true, parentTransform * new Transform3D(Basis.Identity, new Vector3(-0.09f, topY + 0.20f, -0.05f)), _slateColor);
+    AddBatchBox(0.14f, 0.085f, 0.09f, BatchMaterialKind.EmissiveUnshaded, castShadow: false, parentTransform * new Transform3D(Basis.Identity, new Vector3(0.045f, topY + 0.07f, 0.12f)), _emberColor);
   }
 
-  private void AddMarket(Node3D parent, float topY) {
-    var woodMat = GetMaterial(_woodColor, roughness: 0.85f);
-    var crateMat = GetMaterial(_plankColor, roughness: 0.84f);
-    var crimsonMat = GetMaterial(_crimsonColor, roughness: 0.62f);
-    var creamMat = GetMaterial(_creamColor, roughness: 0.68f);
-    var goldMat = GetMaterial(_goldColor, roughness: 0.36f, metallic: 0.42f);
+  private void AppendMarket(Transform3D parentTransform, float topY) {
+    var stallTransform = parentTransform * new Transform3D(Basis.Identity, new Vector3(0f, topY, 0f));
 
-    var stall = new Node3D { Position = new Vector3(0f, topY, 0f) };
     // Wooden platform base + four corner timber posts
-    stall.AddChild(CreateMesh(GetBoxMesh(0.46f, 0.032f, 0.36f), woodMat, new Vector3(0f, 0.016f, 0f)));
-    var postMesh = GetBoxMesh(0.032f, 0.22f, 0.032f);
+    AddBatchBox(0.46f, 0.032f, 0.36f, BatchMaterialKind.OpaqueMatte, castShadow: true, stallTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.016f, 0f)), _woodColor);
     foreach (var px in new[] { -0.19f, 0.19f }) {
-      stall.AddChild(CreateMesh(postMesh, woodMat, new Vector3(px, 0.14f, -0.13f)));
-      stall.AddChild(CreateMesh(GetBoxMesh(0.032f, 0.18f, 0.032f), woodMat, new Vector3(px, 0.12f, 0.13f)));
+      AddBatchBox(0.032f, 0.22f, 0.032f, BatchMaterialKind.OpaqueMatte, castShadow: true, stallTransform * new Transform3D(Basis.Identity, new Vector3(px, 0.14f, -0.13f)), _woodColor);
+      AddBatchBox(0.032f, 0.18f, 0.032f, BatchMaterialKind.OpaqueMatte, castShadow: true, stallTransform * new Transform3D(Basis.Identity, new Vector3(px, 0.12f, 0.13f)), _woodColor);
     }
 
     // Alternating bright crimson/cream & golden striped awning roof slanted forward
-    var awning = new Node3D {
-      Position = new Vector3(0f, 0.245f, 0f),
-      RotationDegrees = new Vector3(14f, 0f, 0f),
-    };
-    var stripeMesh = GetBoxMesh(0.092f, 0.028f, 0.36f);
-    Material[] stripeMats = [crimsonMat, creamMat, goldMat, creamMat, crimsonMat];
+    var awningTransform = stallTransform * ComposeTransform(new Vector3(0f, 0.245f, 0f), new Vector3(Mathf.DegToRad(14f), 0f, 0f), Vector3.One);
+    Color[] stripeColors = [_crimsonColor, _creamColor, _goldColor, _creamColor, _crimsonColor];
     for (var i = 0; i < 5; i++) {
-      awning.AddChild(CreateMesh(stripeMesh, stripeMats[i], new Vector3(-0.184f + (i * 0.092f), 0f, 0f)));
+      var mat = i == 2 ? BatchMaterialKind.OpaqueSatin : BatchMaterialKind.OpaqueMatte;
+      AddBatchBox(0.092f, 0.028f, 0.36f, mat, castShadow: true, awningTransform * new Transform3D(Basis.Identity, new Vector3(-0.184f + (i * 0.092f), 0f, 0f)), stripeColors[i]);
     }
-    stall.AddChild(awning);
 
     // Tiny trade crates and barrel tucked beneath the awning
-    stall.AddChild(CreateMesh(GetBoxMesh(0.095f, 0.085f, 0.095f), crateMat, new Vector3(-0.11f, 0.074f, 0.02f)));
-    stall.AddChild(CreateMesh(GetBoxMesh(0.075f, 0.068f, 0.075f), goldMat, new Vector3(0.02f, 0.066f, 0.05f)));
-    stall.AddChild(CreateMesh(GetFacetedCylinderMesh(8, 0.042f, 0.046f, 0.095f), woodMat, new Vector3(0.12f, 0.078f, -0.02f)));
-
-    parent.AddChild(stall);
+    AddBatchBox(0.095f, 0.085f, 0.095f, BatchMaterialKind.OpaqueMatte, castShadow: true, stallTransform * new Transform3D(Basis.Identity, new Vector3(-0.11f, 0.074f, 0.02f)), _plankColor);
+    AddBatchBox(0.075f, 0.068f, 0.075f, BatchMaterialKind.OpaqueMetallic, castShadow: true, stallTransform * new Transform3D(Basis.Identity, new Vector3(0.02f, 0.066f, 0.05f)), _goldColor);
+    AddBatchInstance(EnsureFrustumMesh(8, 0.042f, 0.046f, 0.095f), BatchMaterialKind.OpaqueMatte, castShadow: true, stallTransform * new Transform3D(Basis.Identity, new Vector3(0.12f, 0.078f, -0.02f)), _woodColor);
   }
 
-  private void AddTemple(Node3D parent, float topY, Color marbleColor) {
-    var marbleMat = GetMaterial(marbleColor, roughness: 0.56f);
-    var goldMat = GetMaterial(_goldColor, roughness: 0.22f, metallic: 0.84f, emission: _goldColor, emissionEnergy: 0.22f);
-    parent.AddChild(CreateMesh(GetBoxMesh(0.46f, 0.06f, 0.46f), marbleMat, new Vector3(0f, topY + 0.03f, 0f)));
-    parent.AddChild(CreateMesh(GetBoxMesh(0.32f, 0.10f, 0.32f), marbleMat, new Vector3(0f, topY + 0.11f, 0f)));
-    var cap = CreateMesh(GetPyramidMesh(4, 0.18f, 0.18f), goldMat, new Vector3(0f, topY + 0.25f, 0f));
-    cap.RotationDegrees = new Vector3(0f, 45f, 0f);
-    parent.AddChild(cap);
+  private void AppendTemple(Transform3D parentTransform, float topY, Color marbleColor) {
+    AddBatchBox(0.46f, 0.06f, 0.46f, BatchMaterialKind.OpaqueSatin, castShadow: true, parentTransform * new Transform3D(Basis.Identity, new Vector3(0f, topY + 0.03f, 0f)), marbleColor);
+    AddBatchBox(0.32f, 0.10f, 0.32f, BatchMaterialKind.OpaqueSatin, castShadow: true, parentTransform * new Transform3D(Basis.Identity, new Vector3(0f, topY + 0.11f, 0f)), marbleColor);
+    AddBatchPyramid(4, 0.18f, 0.18f, BatchMaterialKind.OpaqueMetallic, castShadow: true, parentTransform * ComposeTransform(new Vector3(0f, topY + 0.25f, 0f), new Vector3(0f, Mathf.DegToRad(45f), 0f), Vector3.One), _goldColor);
   }
 
-  private void AddRuinProp(Node3D parent, float topY, uint hash, bool hasTroop) {
-    var stoneMat = GetMaterial(new Color(0.76f, 0.76f, 0.70f), roughness: 0.84f);
-    var weatheredMat = GetMaterial(new Color(0.58f, 0.59f, 0.55f), roughness: 0.88f);
-    var brazierMat = GetMaterial(
-      new Color(1.0f, 0.80f, 0.22f),
-      roughness: 0.20f,
-      emission: new Color(1.0f, 0.74f, 0.18f),
-      emissionEnergy: 1.45f,
-      unshaded: true);
+  private void AppendRuinProp(Transform3D tileTransform, float topY, uint hash, bool hasTroop) {
+    var stoneColor = new Color(0.76f, 0.76f, 0.70f);
+    var weatheredColor = new Color(0.58f, 0.59f, 0.55f);
+    var brazierColor = new Color(1.0f, 0.80f, 0.22f);
 
-    var group = new Node3D {
-      Position = hasTroop ? new Vector3(-0.16f, topY, -0.16f) : new Vector3(0f, topY, 0f),
-      Scale = hasTroop ? Vector3.One * 0.80f : Vector3.One,
-      RotationDegrees = new Vector3(0f, (hash % 2) * 90f, 0f),
-    };
+    var groupTransform = tileTransform * ComposeTransform(
+      hasTroop ? new Vector3(-0.16f, topY, -0.16f) : new Vector3(0f, topY, 0f),
+      new Vector3(0f, Mathf.DegToRad((hash % 2) * 90f), 0f),
+      hasTroop ? Vector3.One * 0.80f : Vector3.One);
 
     // Cracked ancient base plinth
-    group.AddChild(CreateMesh(GetBoxMesh(0.38f, 0.045f, 0.18f), weatheredMat, new Vector3(-0.02f, 0.0225f, 0f)));
-    group.AddChild(CreateMesh(GetBoxMesh(0.14f, 0.032f, 0.12f), stoneMat, new Vector3(0.16f, 0.016f, 0.05f)));
+    AddBatchBox(0.38f, 0.045f, 0.18f, BatchMaterialKind.OpaqueMatte, castShadow: true, groupTransform * new Transform3D(Basis.Identity, new Vector3(-0.02f, 0.0225f, 0f)), weatheredColor);
+    AddBatchBox(0.14f, 0.032f, 0.12f, BatchMaterialKind.OpaqueMatte, castShadow: true, groupTransform * new Transform3D(Basis.Identity, new Vector3(0.16f, 0.016f, 0.05f)), stoneColor);
 
     // Two fluted pillars + arch lintel across the top
-    var pillarMesh = GetFacetedCylinderMesh(8, 0.044f, 0.052f, 0.25f);
-    group.AddChild(CreateMesh(pillarMesh, stoneMat, new Vector3(-0.13f, 0.168f, 0f)));
-    group.AddChild(CreateMesh(pillarMesh, stoneMat, new Vector3(0.13f, 0.168f, 0f)));
-    group.AddChild(CreateMesh(GetBoxMesh(0.36f, 0.056f, 0.115f), stoneMat, new Vector3(0f, 0.305f, 0f)));
-    group.AddChild(CreateMesh(GetBoxMesh(0.085f, 0.044f, 0.095f), weatheredMat, new Vector3(-0.105f, 0.265f, 0f)));
-    group.AddChild(CreateMesh(GetBoxMesh(0.085f, 0.044f, 0.095f), weatheredMat, new Vector3(0.105f, 0.265f, 0f)));
-    group.AddChild(CreateMesh(GetBoxMesh(0.22f, 0.038f, 0.095f), weatheredMat, new Vector3(-0.04f, 0.348f, 0f)));
+    var pillarKey = EnsureFrustumMesh(8, 0.044f, 0.052f, 0.25f);
+    AddBatchInstance(pillarKey, BatchMaterialKind.OpaqueMatte, castShadow: true, groupTransform * new Transform3D(Basis.Identity, new Vector3(-0.13f, 0.168f, 0f)), stoneColor);
+    AddBatchInstance(pillarKey, BatchMaterialKind.OpaqueMatte, castShadow: true, groupTransform * new Transform3D(Basis.Identity, new Vector3(0.13f, 0.168f, 0f)), stoneColor);
+    AddBatchBox(0.36f, 0.056f, 0.115f, BatchMaterialKind.OpaqueMatte, castShadow: true, groupTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.305f, 0f)), stoneColor);
+    AddBatchBox(0.085f, 0.044f, 0.095f, BatchMaterialKind.OpaqueMatte, castShadow: true, groupTransform * new Transform3D(Basis.Identity, new Vector3(-0.105f, 0.265f, 0f)), weatheredColor);
+    AddBatchBox(0.085f, 0.044f, 0.095f, BatchMaterialKind.OpaqueMatte, castShadow: true, groupTransform * new Transform3D(Basis.Identity, new Vector3(0.105f, 0.265f, 0f)), weatheredColor);
+    AddBatchBox(0.22f, 0.038f, 0.095f, BatchMaterialKind.OpaqueMatte, castShadow: true, groupTransform * new Transform3D(Basis.Identity, new Vector3(-0.04f, 0.348f, 0f)), weatheredColor);
 
     // Warm golden glowing brazier orb inside the arch
-    group.AddChild(CreateMesh(GetFacetedCylinderMesh(6, 0.044f, 0.032f, 0.055f), weatheredMat, new Vector3(0f, 0.072f, 0f)));
-    group.AddChild(CreateMesh(GetFacetedSphereMesh(0.056f, 6, 4), brazierMat, new Vector3(0f, 0.145f, 0f), castShadow: false));
-
-    parent.AddChild(group);
+    AddBatchInstance(EnsureFrustumMesh(6, 0.044f, 0.032f, 0.055f), BatchMaterialKind.OpaqueMatte, castShadow: true, groupTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.072f, 0f)), weatheredColor);
+    AddBatchSphere(6, 4, 0.056f, 0.056f, 0.056f, BatchMaterialKind.EmissiveUnshaded, castShadow: false, groupTransform * new Transform3D(Basis.Identity, new Vector3(0f, 0.145f, 0f)), brazierColor);
   }
 
   private void AppendBorder(ClientGameState state, Vector2I pos, Vector3 tileOrigin, Tile tile) {
@@ -2278,37 +2496,34 @@ public partial class BoardRenderer : Node3D {
 
     var color = TechCatalog.PlayerColor((uint)tile.Owner);
     var basePos = tileOrigin + new Vector3(0f, TileTopY(tile.Kind) + 0.016f, 0f);
-    var horizKey = EnsureBoxMesh(BORDER_EDGE * 2f, BORDER_HEIGHT, BORDER_THICKNESS);
-    var vertKey = EnsureBoxMesh(BORDER_THICKNESS, BORDER_HEIGHT, BORDER_EDGE * 2f);
-    var cornerKey = EnsureFrustumMesh(8, BORDER_THICKNESS * 0.56f, BORDER_THICKNESS * 0.56f, BORDER_HEIGHT + 0.004f);
 
     if (edgeRight) {
-      AddBatchInstance(
-        vertKey,
+      AddBatchBox(
+        BORDER_THICKNESS, BORDER_HEIGHT, BORDER_EDGE * 2f,
         BatchMaterialKind.BorderUnshaded,
         castShadow: false,
         new Transform3D(Basis.Identity, basePos + new Vector3(BORDER_EDGE, 0f, 0f)),
         color);
     }
     if (edgeLeft) {
-      AddBatchInstance(
-        vertKey,
+      AddBatchBox(
+        BORDER_THICKNESS, BORDER_HEIGHT, BORDER_EDGE * 2f,
         BatchMaterialKind.BorderUnshaded,
         castShadow: false,
         new Transform3D(Basis.Identity, basePos + new Vector3(-BORDER_EDGE, 0f, 0f)),
         color);
     }
     if (edgeFront) {
-      AddBatchInstance(
-        horizKey,
+      AddBatchBox(
+        BORDER_EDGE * 2f, BORDER_HEIGHT, BORDER_THICKNESS,
         BatchMaterialKind.BorderUnshaded,
         castShadow: false,
         new Transform3D(Basis.Identity, basePos + new Vector3(0f, 0f, BORDER_EDGE)),
         color);
     }
     if (edgeBack) {
-      AddBatchInstance(
-        horizKey,
+      AddBatchBox(
+        BORDER_EDGE * 2f, BORDER_HEIGHT, BORDER_THICKNESS,
         BatchMaterialKind.BorderUnshaded,
         castShadow: false,
         new Transform3D(Basis.Identity, basePos + new Vector3(0f, 0f, -BORDER_EDGE)),
@@ -2316,33 +2531,35 @@ public partial class BoardRenderer : Node3D {
     }
 
     // Rounded corner posts at every corner adjacent to a drawn border edge
+    var cornerRadius = BORDER_THICKNESS * 0.56f;
+    var cornerHeight = BORDER_HEIGHT + 0.004f;
     if (edgeLeft || edgeBack) {
-      AddBatchInstance(
-        cornerKey,
+      AddBatchCylinder(
+        8, cornerRadius, cornerHeight,
         BatchMaterialKind.BorderUnshaded,
         castShadow: false,
         new Transform3D(Basis.Identity, basePos + new Vector3(-BORDER_EDGE, 0f, -BORDER_EDGE)),
         color);
     }
     if (edgeRight || edgeBack) {
-      AddBatchInstance(
-        cornerKey,
+      AddBatchCylinder(
+        8, cornerRadius, cornerHeight,
         BatchMaterialKind.BorderUnshaded,
         castShadow: false,
         new Transform3D(Basis.Identity, basePos + new Vector3(BORDER_EDGE, 0f, -BORDER_EDGE)),
         color);
     }
     if (edgeLeft || edgeFront) {
-      AddBatchInstance(
-        cornerKey,
+      AddBatchCylinder(
+        8, cornerRadius, cornerHeight,
         BatchMaterialKind.BorderUnshaded,
         castShadow: false,
         new Transform3D(Basis.Identity, basePos + new Vector3(-BORDER_EDGE, 0f, BORDER_EDGE)),
         color);
     }
     if (edgeRight || edgeFront) {
-      AddBatchInstance(
-        cornerKey,
+      AddBatchCylinder(
+        8, cornerRadius, cornerHeight,
         BatchMaterialKind.BorderUnshaded,
         castShadow: false,
         new Transform3D(Basis.Identity, basePos + new Vector3(BORDER_EDGE, 0f, BORDER_EDGE)),
@@ -2398,6 +2615,21 @@ public partial class BoardRenderer : Node3D {
         castShadow: false));
     }
 
+    var isMyReadyUnit = troop.Player == state.MyPlayerId && state.IsMyTurn && !exhausted;
+    if (isMyReadyUnit) {
+      model.AddChild(CreateMesh(
+        GetTorusMesh(0.202f, 0.232f, 6, 20),
+        GetMaterial(
+          new Color(0.80f, 0.98f, 1.0f, 0.96f),
+          roughness: 0.25f,
+          emission: new Color(0.32f, 0.94f, 1.0f),
+          emissionEnergy: 1.35f,
+          transparent: true,
+          unshaded: true),
+        new Vector3(0f, 0.022f, 0f),
+        castShadow: false));
+    }
+
     BuildTroopSilhouette(model, troop.Type, teamColor, skin, metal, wood);
     node.AddChild(model);
 
@@ -2416,6 +2648,8 @@ public partial class BoardRenderer : Node3D {
     _troopNodes[pos] = node;
     _troopLabels[pos] = hpLabel;
     _troopVisualKeys[pos] = visualKey;
+    _lastTroopPlayers[pos] = troop.Player;
+    _lastTroopTypes[pos] = troop.Type;
   }
 
   private void BuildTroopSilhouette(
@@ -2890,13 +3124,6 @@ public partial class BoardRenderer : Node3D {
   private static uint HashTile(int x, int y) =>
     unchecked((uint)((x * 73856093) ^ (y * 19349663) ^ 0x9E3779B9));
 
-  private static void ReplaceNode(Dictionary<uint, Node3D> map, uint index) {
-    if (map.Remove(index, out var existing) && IsInstanceValid(existing)) {
-      existing.GetParent()?.RemoveChild(existing);
-      existing.QueueFree();
-    }
-  }
-
   private static void ClearChildren(Node parent) {
     foreach (var child in parent.GetChildren()) {
       parent.RemoveChild(child);
@@ -2992,6 +3219,8 @@ public partial class BoardRenderer : Node3D {
         AlbedoColor = Colors.White,
         Roughness = 0.86f,
         Metallic = 0f,
+        SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled,
+        DisableFog = true,
       },
       BatchMaterialKind.OpaqueSatin => new StandardMaterial3D {
         VertexColorUseAsAlbedo = true,
@@ -2999,6 +3228,15 @@ public partial class BoardRenderer : Node3D {
         AlbedoColor = Colors.White,
         Roughness = 0.56f,
         Metallic = 0.08f,
+        DisableFog = true,
+      },
+      BatchMaterialKind.OpaqueMetallic => new StandardMaterial3D {
+        VertexColorUseAsAlbedo = true,
+        VertexColorIsSrgb = true,
+        AlbedoColor = Colors.White,
+        Roughness = 0.24f,
+        Metallic = 0.84f,
+        DisableFog = true,
       },
       BatchMaterialKind.WaterSurface => new StandardMaterial3D {
         VertexColorUseAsAlbedo = true,
@@ -3006,6 +3244,7 @@ public partial class BoardRenderer : Node3D {
         AlbedoColor = Colors.White,
         Roughness = 0.18f,
         Metallic = 0.08f,
+        DisableFog = true,
       },
       BatchMaterialKind.TransparentUnshaded => new StandardMaterial3D {
         VertexColorUseAsAlbedo = true,
@@ -3014,13 +3253,7 @@ public partial class BoardRenderer : Node3D {
         Roughness = 0.30f,
         Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
         ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-      },
-      BatchMaterialKind.CloudMatte => new StandardMaterial3D {
-        VertexColorUseAsAlbedo = true,
-        VertexColorIsSrgb = true,
-        AlbedoColor = Colors.White,
-        Roughness = 0.90f,
-        Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        DisableFog = true,
       },
       BatchMaterialKind.BorderUnshaded => new StandardMaterial3D {
         VertexColorUseAsAlbedo = true,
@@ -3028,6 +3261,15 @@ public partial class BoardRenderer : Node3D {
         AlbedoColor = Colors.White,
         Roughness = 0.34f,
         ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+        DisableFog = true,
+      },
+      BatchMaterialKind.EmissiveUnshaded => new StandardMaterial3D {
+        VertexColorUseAsAlbedo = true,
+        VertexColorIsSrgb = true,
+        AlbedoColor = Colors.White,
+        Roughness = 0.25f,
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+        DisableFog = true,
       },
       _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Invalid batch material kind."),
     };
@@ -3035,6 +3277,14 @@ public partial class BoardRenderer : Node3D {
     _batchMaterials[kind] = mat;
     return mat;
   }
+
+  private MeshKey EnsureUnitBoxMesh() => EnsureBoxMesh(1f, 1f, 1f);
+
+  private MeshKey EnsureUnitPyramidMesh(int sides) => EnsurePyramidMesh(sides, 1f, 1f);
+
+  private MeshKey EnsureUnitCylinderMesh(int sides) => EnsureFrustumMesh(sides, 1f, 1f, 1f);
+
+  private MeshKey EnsureUnitSphereMesh(int segments, int rings) => EnsureFacetedSphereMesh(1f, segments, rings);
 
   private MeshKey EnsurePyramidMesh(int sides, float bottomRadius, float height) {
     var key = new MeshKey(MeshKind.Pyramid, sides, Quantize(bottomRadius), Quantize(height), 0);
@@ -3268,9 +3518,9 @@ public partial class BoardRenderer : Node3D {
     return mesh;
   }
 
-  private Mesh GetTorusMesh(float innerRadius, float outerRadius, int ringSegments, int rings) {
+  private MeshKey EnsureTorusMesh(float innerRadius, float outerRadius, int ringSegments, int rings) {
     var key = new MeshKey(MeshKind.Torus, Quantize(innerRadius), Quantize(outerRadius), ringSegments, rings);
-    if (_meshes.TryGetValue(key, out var cached)) return cached;
+    if (_meshes.ContainsKey(key)) return key;
     var mesh = new TorusMesh {
       InnerRadius = innerRadius,
       OuterRadius = outerRadius,
@@ -3278,6 +3528,91 @@ public partial class BoardRenderer : Node3D {
       Rings = rings,
     };
     _meshes[key] = mesh;
+    return key;
+  }
+
+  private Mesh GetTorusMesh(float innerRadius, float outerRadius, int ringSegments, int rings) =>
+    _meshes[EnsureTorusMesh(innerRadius, outerRadius, ringSegments, rings)];
+
+  private Mesh GetAttackReticleMesh() {
+    var key = new MeshKey(MeshKind.AttackReticle, 0, 0, 0, 0);
+    if (_meshes.TryGetValue(key, out var cached)) return cached;
+
+    var st = new SurfaceTool();
+    st.Begin(Mesh.PrimitiveType.Triangles);
+
+    const float majorRadius = 0.35f;
+    const float tubeRadius = 0.04f;
+    const float ringY = 0.012f;
+    const int rings = 24;
+    const int tubeSegments = 8;
+
+    for (var i = 0; i < rings; i++) {
+      var t0 = Mathf.Tau * i / rings;
+      var t1 = Mathf.Tau * (i + 1) / rings;
+      var rad0 = new Vector3(Mathf.Cos(t0), 0f, Mathf.Sin(t0));
+      var rad1 = new Vector3(Mathf.Cos(t1), 0f, Mathf.Sin(t1));
+      var c0 = (rad0 * majorRadius) + new Vector3(0f, ringY, 0f);
+      var c1 = (rad1 * majorRadius) + new Vector3(0f, ringY, 0f);
+
+      for (var j = 0; j < tubeSegments; j++) {
+        var p0 = Mathf.Tau * j / tubeSegments;
+        var p1 = Mathf.Tau * (j + 1) / tubeSegments;
+
+        var v00 = c0 + (rad0 * (Mathf.Cos(p0) * tubeRadius)) + (Vector3.Up * (Mathf.Sin(p0) * tubeRadius));
+        var v01 = c0 + (rad0 * (Mathf.Cos(p1) * tubeRadius)) + (Vector3.Up * (Mathf.Sin(p1) * tubeRadius));
+        var v10 = c1 + (rad1 * (Mathf.Cos(p0) * tubeRadius)) + (Vector3.Up * (Mathf.Sin(p0) * tubeRadius));
+        var v11 = c1 + (rad1 * (Mathf.Cos(p1) * tubeRadius)) + (Vector3.Up * (Mathf.Sin(p1) * tubeRadius));
+
+        AddFlatTri(st, v00, v10, v11, ((v00 + v10 + v11) / 3f) - ((c0 + c1) * 0.5f));
+        AddFlatTri(st, v00, v11, v01, ((v00 + v11 + v01) / 3f) - ((c0 + c1) * 0.5f));
+      }
+    }
+
+    var tickSize = new Vector3(0.055f, 0.026f, 0.14f);
+    for (var i = 0; i < 4; i++) {
+      var angle = i * Mathf.Pi * 0.5f;
+      var tickTransform = ComposeTransform(
+        new Vector3(Mathf.Sin(angle) * 0.36f, 0.016f, Mathf.Cos(angle) * 0.36f),
+        new Vector3(0f, angle, 0f),
+        Vector3.One);
+      AddTransformedBox(st, tickSize, tickTransform);
+    }
+
+    var mesh = st.Commit();
+    _meshes[key] = mesh;
     return mesh;
+  }
+
+  private static void AddTransformedBox(SurfaceTool st, Vector3 size, Transform3D transform) {
+    var h = size * 0.5f;
+    var p000 = transform * new Vector3(-h.X, -h.Y, -h.Z);
+    var p001 = transform * new Vector3(-h.X, -h.Y, h.Z);
+    var p010 = transform * new Vector3(-h.X, h.Y, -h.Z);
+    var p011 = transform * new Vector3(-h.X, h.Y, h.Z);
+    var p100 = transform * new Vector3(h.X, -h.Y, -h.Z);
+    var p101 = transform * new Vector3(h.X, -h.Y, h.Z);
+    var p110 = transform * new Vector3(h.X, h.Y, -h.Z);
+    var p111 = transform * new Vector3(h.X, h.Y, h.Z);
+
+    var nUp = transform.Basis * Vector3.Up;
+    var nDown = transform.Basis * Vector3.Down;
+    var nLeft = transform.Basis * Vector3.Left;
+    var nRight = transform.Basis * Vector3.Right;
+    var nFront = transform.Basis * Vector3.Back;
+    var nBack = transform.Basis * Vector3.Forward;
+
+    AddFlatTri(st, p010, p110, p111, nUp);
+    AddFlatTri(st, p010, p111, p011, nUp);
+    AddFlatTri(st, p001, p101, p100, nDown);
+    AddFlatTri(st, p001, p100, p000, nDown);
+    AddFlatTri(st, p000, p010, p011, nLeft);
+    AddFlatTri(st, p000, p011, p001, nLeft);
+    AddFlatTri(st, p101, p111, p110, nRight);
+    AddFlatTri(st, p101, p110, p100, nRight);
+    AddFlatTri(st, p001, p011, p111, nFront);
+    AddFlatTri(st, p001, p111, p101, nFront);
+    AddFlatTri(st, p100, p110, p010, nBack);
+    AddFlatTri(st, p100, p010, p000, nBack);
   }
 }

@@ -24,13 +24,14 @@ public class LobbyManager {
   }
 
   public LobbyActionResult CreateLobby(uint maxPlayers, uint worldSize, LobbyPlayerData creator,
-    out LobbyData? lobby, uint timerMode = 1) {
-    if (!LobbyRules.IsValidLobby(maxPlayers, worldSize) || timerMode > 1) {
+    out LobbyData? lobby, uint timerMode = 1, uint gameMode = 0, uint mapType = 0) {
+    if (!LobbyRules.IsValidLobby(maxPlayers, worldSize) || timerMode > 1 || gameMode > 2 || mapType > 3) {
       lobby = null;
       return LobbyActionResult.InvalidParameters;
     }
     lobby = new LobbyData {
-      Id = ++_nextId, MaxPlayers = maxPlayers, WorldSize = worldSize, Players = [creator], TimerMode = timerMode
+      Id = ++_nextId, MaxPlayers = maxPlayers, WorldSize = worldSize, Players = [creator],
+      TimerMode = timerMode, GameMode = gameMode, MapType = mapType
     };
     _lobbies[lobby.Id] = lobby;
     return LobbyActionResult.Ok;

@@ -1055,4 +1055,295 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     error.ShouldBe(Error.Ok);
     GD.Print($"Saved visual QA screenshot: {path} ({image.GetWidth()}x{image.GetHeight()})");
   }
+
+  [Test]
+  public void TestAudioQaAllSeventeenSynthesizedClips() {
+    var host = new Node3D();
+    TestScene.AddChild(host);
+    SoundManager? sound = null;
+    var originalMuted = false;
+    var originalVolume = -4.0f;
+    try {
+      sound = new SoundManager();
+      host.AddChild(sound);
+      originalMuted = sound.Muted;
+      originalVolume = sound.VolumeDb;
+      sound.Muted = false;
+
+      var players = new List<AudioStreamPlayer>();
+      CollectNodes(sound, players);
+      players.ShouldNotBeEmpty();
+
+      (string Name, Action Play)[] clips = [
+        ("Click", () => sound.PlayClick()),
+        ("Select", () => sound.PlaySelect()),
+        ("Move", () => sound.PlayMove()),
+        ("Splash", () => sound.PlaySplash()),
+        ("Attack", () => sound.PlayAttack()),
+        ("Kill", () => sound.PlayKill()),
+        ("Convert", () => sound.PlayConvert()),
+        ("Build", () => sound.PlayBuild()),
+        ("Train", () => sound.PlayTrain()),
+        ("Tech", () => sound.PlayTech()),
+        ("Capture", () => sound.PlayCapture()),
+        ("LevelUp", () => sound.PlayLevelUp()),
+        ("Ruin", () => sound.PlayRuin()),
+        ("YourTurn", () => sound.PlayYourTurn()),
+        ("Error", () => sound.PlayError()),
+        ("Victory", () => sound.PlayVictory()),
+        ("Defeat", () => sound.PlayDefeat()),
+      ];
+      clips.Length.ShouldBe(17);
+
+      var seenStreams = new HashSet<AudioStreamWav>();
+      foreach (var (name, play) in clips) {
+        foreach (var player in players) {
+          player.Stop();
+          player.Stream = null;
+        }
+
+        play();
+
+        var activePlayer = players.SingleOrDefault(player => player.Stream != null);
+        activePlayer.ShouldNotBeNull($"SoundManager.Play{name}() did not assign a stream to any AudioStreamPlayer");
+        var wav = activePlayer!.Stream.ShouldBeOfType<AudioStreamWav>($"SoundManager.Play{name}() must use AudioStreamWav");
+        seenStreams.Add(wav).ShouldBeTrue($"SoundManager.Play{name}() reused another clip's AudioStreamWav");
+
+        wav.MixRate.ShouldBe(22050, $"{name}: MixRate must be 22050 Hz");
+        wav.Format.ShouldBe(AudioStreamWav.FormatEnum.Format16Bits, $"{name}: Format must be 16-bit PCM");
+        wav.Stereo.ShouldBeFalse($"{name}: clip must be mono");
+
+        var data = wav.Data;
+        data.Length.ShouldBeGreaterThanOrEqualTo(400, $"{name}: PCM data length must be >= 400 bytes");
+        (data.Length % 2).ShouldBe(0, $"{name}: 16-bit PCM byte length must be even");
+
+        var sampleCount = data.Length / 2;
+        double sumSquares = 0.0;
+        var maxAbs = 0;
+        short firstSample = 0;
+        short lastSample = 0;
+        for (var i = 0; i < sampleCount; i++) {
+          var sample = BitConverter.ToInt16(data, i * 2);
+          if (i == 0) firstSample = sample;
+          if (i == sampleCount - 1) lastSample = sample;
+          var abs = Math.Abs((int)sample);
+          if (abs > maxAbs) maxAbs = abs;
+          sumSquares += (double)sample * sample;
+        }
+
+        var rms = Math.Sqrt(sumSquares / sampleCount);
+        rms.ShouldBeGreaterThan(50.0, $"{name}: RMS energy {rms:F2} must be > 50.0");
+        maxAbs.ShouldBeLessThanOrEqualTo(32760, $"{name}: peak {maxAbs} exceeds clipping ceiling 32760");
+        Math.Abs((int)firstSample).ShouldBeLessThan(1200, $"{name}: start sample {firstSample} indicates start click");
+        Math.Abs((int)lastSample).ShouldBeLessThan(1200, $"{name}: end sample {lastSample} indicates end click");
+      }
+
+      seenStreams.Count.ShouldBe(17);
+    }
+    finally {
+      if (sound != null) {
+        sound.Muted = originalMuted;
+        sound.VolumeDb = originalVolume;
+      }
+      host.QueueFree();
+    }
+  }
+
+  [Test]
+  public void TestWaveOneFeaturesBoardRendererCameraHudAndLobby() {
+    const uint worldSize = 11;
+    var grid = new Grid(worldSize);
+    var troops = CreateInitializedTroopManager(worldSize);
+
+    for (var y = 0; y < worldSize; y++) {
+      for (var x = 0; x < worldSize; x++) {
+        SetTile(grid, x, y, TileKind.Field, owner: 0, biome: TribeType.Elyrion);
+      }
+    }
+
+    var capitalPos = new Vector2I(2, 2);
+    var connectedCityPos = new Vector2I(5, 2);
+    var villagePos = new Vector2I(8, 2);
+    SetCity(grid, capitalPos.X, capitalPos.Y, cityId: 1, owner: 1, level: 3, population: 2, wall: true, capital: true, troops: 3);
+    SetCity(grid, connectedCityPos.X, connectedCityPos.Y, cityId: 2, owner: 1, level: 2, population: 1, connected: true, troops: 0);
+    SetCity(grid, villagePos.X, villagePos.Y, cityId: 3, owner: 0, level: 0);
+    SetCity(grid, 9, 9, cityId: 4, owner: 2, level: 1, capital: true, troops: 1);
+
+    var riderPos = new Vector2I(2, 4);
+    var knightPos = new Vector2I(4, 4);
+    var mindBenderPos = new Vector2I(6, 4);
+    var enemyPos = new Vector2I(3, 4);
+    SetTroop(troops, riderPos.X, riderPos.Y, player: 1, city: 1, TroopType.Rider, veteran: true);
+    SetTroop(troops, knightPos.X, knightPos.Y, player: 1, city: 1, TroopType.Knight);
+    SetTroop(troops, mindBenderPos.X, mindBenderPos.Y, player: 1, city: 1, TroopType.MindBender);
+    SetTroop(troops, enemyPos.X, enemyPos.Y, player: 2, city: 4, TroopType.Warrior);
+
+    var players = new List<GamePlayerData> {
+      new() {
+        PlayerId = 1,
+        AccountId = 101,
+        Name = "Alice",
+        Tribe = (uint)TribeType.Elyrion,
+        Stars = 40,
+        Score = 600,
+        Alive = true,
+        ResearchedTechs = ["forest_magic"],
+      },
+      new() {
+        PlayerId = 2,
+        AccountId = 102,
+        Name = "Bob",
+        Tribe = (uint)TribeType.Imperius,
+        Stars = 15,
+        Score = 300,
+        Alive = true,
+        ResearchedTechs = ["organization"],
+      },
+    };
+
+    var state = new ClientGameState();
+    state.LoadState(PackState(gameId: 501, grid, troops, players, currentPlayer: 1), myAccountId: 101);
+    state.UnactedUnitCount.ShouldBe(3);
+
+    var host = new Node3D();
+    TestScene.AddChild(host);
+    try {
+      // 1. BoardRenderer Wave 1 + Toaster-tier perf verification
+      var board = new BoardRenderer();
+      var camera = new IsometricCamera();
+      var hud = new GameHud();
+      host.AddChild(board);
+      host.AddChild(camera);
+      host.AddChild(hud);
+
+      board.IsProcessing().ShouldBeFalse("BoardRenderer must disable _Process and animate clouds/reticles on GPU shaders");
+      board.RenderFull(state);
+
+      var multiMeshes = new List<MultiMeshInstance3D>();
+      CollectNodes(board, multiMeshes);
+      multiMeshes.ShouldNotBeEmpty();
+      multiMeshes.Any(mmi => mmi.MaterialOverride is ShaderMaterial).ShouldBeTrue("Cloud MultiMeshes must use GPU ShaderMaterial");
+
+      var expectedCapitalName = CityNames.NameFor(TribeType.Elyrion, 1, capitalPos);
+      expectedCapitalName.ShouldNotBeNullOrWhiteSpace();
+      var boardLabels = new List<Label3D>();
+      CollectNodes(board, boardLabels);
+      boardLabels.Any(label => label.Text.Contains(expectedCapitalName, StringComparison.Ordinal)).ShouldBeTrue();
+
+      var reachable = state.GetReachableTiles(riderPos);
+      var targets = state.GetAttackableTargets(riderPos);
+      targets.ShouldNotBeEmpty();
+      board.UpdateHighlights(state, riderPos, reachable, targets);
+
+      var highlightMeshes = new List<MeshInstance3D>();
+      CollectNodes(board, highlightMeshes);
+      highlightMeshes.Any(mesh => mesh.MaterialOverride is ShaderMaterial).ShouldBeTrue("Attack reticles must use GPU ShaderMaterial");
+
+      board.UpdateShadowFrustum(10.0f);
+      board.SetAttackPreview(state, targets[0]);
+      board.SetAttackPreview(state, null);
+      board.SpawnBurst(riderPos, Colors.Gold, 8);
+      board.IsProcessing().ShouldBeFalse();
+
+      // 2. IsometricCamera.Shake verification
+      camera.ConfigureBounds(state.WorldSize, BoardRenderer.TILE_SIZE);
+      camera.FocusOnTile(capitalPos, instant: true);
+      camera.Shake(0.10f, 0.16f);
+      camera._Process(0.05);
+      camera._Process(0.20);
+
+      // 3. GameHud Wave 1: Turn Banner, Skill Pills, End-Turn Misclick Guard, Follow Toggle, Rematch Button
+      hud.ShowTurnBanner("YOUR TURN", "Turn 3 • Alice", Colors.Green);
+      hud.RefreshState(state, riderPos, enemyPos, targets[0], reachable);
+
+      var hudLabels = new List<Label>();
+      CollectNodes(hud, hudLabels);
+      hudLabels.Any(label => label.Text.Contains("YOUR TURN", StringComparison.Ordinal)).ShouldBeTrue();
+      hudLabels.Any(label => label.Text == "Dash").ShouldBeTrue();
+      hudLabels.Any(label => label.Text == "Escape").ShouldBeTrue();
+      hudLabels.Any(label => label.Text == "Fortify").ShouldBeTrue();
+
+      hud.RefreshState(state, knightPos, null, null);
+      hudLabels.Clear();
+      CollectNodes(hud, hudLabels);
+      hudLabels.Any(label => label.Text == "Persist").ShouldBeTrue();
+
+      hud.RefreshState(state, mindBenderPos, null, null);
+      hudLabels.Clear();
+      CollectNodes(hud, hudLabels);
+      hudLabels.Any(label => label.Text == "Convert").ShouldBeTrue();
+      hudLabels.Any(label => label.Text == "Heal").ShouldBeTrue();
+
+      // End-Turn Misclick Guard: double-click required when UnactedUnitCount > 0
+      var hudButtons = new List<Button>();
+      CollectNodes(hud, hudButtons);
+      var endTurnButton = hudButtons.Single(button => button.Text == "End Turn");
+      var endTurnCount = 0;
+      hud.OnEndTurnPressed += () => endTurnCount++;
+
+      endTurnButton.EmitSignal(BaseButton.SignalName.Pressed);
+      endTurnCount.ShouldBe(0, "First click on End Turn must arm misclick guard when unacted units remain");
+      endTurnButton.Text.ShouldContain("Confirm End?");
+      endTurnButton.EmitSignal(BaseButton.SignalName.Pressed);
+      endTurnCount.ShouldBe(1, "Second click on End Turn must confirm and fire OnEndTurnPressed");
+
+      // End-Turn Misclick Guard: 1-click when UnactedUnitCount == 0
+      troops.ModifyTroop(riderPos, (ref TroopData d) => { d.Moved = true; d.Attacked = true; });
+      troops.ModifyTroop(knightPos, (ref TroopData d) => { d.Moved = true; d.Attacked = true; });
+      troops.ModifyTroop(mindBenderPos, (ref TroopData d) => { d.Moved = true; d.Attacked = true; });
+      var exhaustedState = new ClientGameState();
+      exhaustedState.LoadState(PackState(gameId: 501, grid, troops, players, currentPlayer: 1), myAccountId: 101);
+      exhaustedState.UnactedUnitCount.ShouldBe(0);
+      hud.RefreshState(exhaustedState, null, null, null);
+
+      endTurnButton.EmitSignal(BaseButton.SignalName.Pressed);
+      endTurnCount.ShouldBe(2, "End Turn must fire on single click when UnactedUnitCount == 0");
+
+      // Follow toggle button
+      var followButton = hudButtons.Single(button => button.Text.StartsWith("Follow:", StringComparison.Ordinal));
+      followButton.Text.ShouldBe("Follow: On");
+      bool? lastFollowState = null;
+      hud.OnFollowToggled += enabled => lastFollowState = enabled;
+      followButton.ButtonPressed = false;
+      followButton.Text.ShouldBe("Follow: Off");
+      lastFollowState.ShouldBe(false);
+      followButton.ButtonPressed = true;
+      followButton.Text.ShouldBe("Follow: On");
+      lastFollowState.ShouldBe(true);
+
+      // Rematch button in Game Over overlay
+      exhaustedState.ApplyGameOver(new GameOverPacket { GameId = 501, Winner = 1, Players = players });
+      hud.ShowGameOver(exhaustedState);
+      hudButtons.Clear();
+      CollectNodes(hud, hudButtons);
+      var rematchButton = hudButtons.Single(button => button.Text == "Rematch");
+      var rematchPressed = false;
+      hud.OnRematchPressed += () => rematchPressed = true;
+      rematchButton.EmitSignal(BaseButton.SignalName.Pressed);
+      rematchPressed.ShouldBeTrue();
+
+      // 4. Lobby Mode & Map selectors
+      var network = new NetworkNode();
+      host.AddChild(network);
+      var lobby = new Lobby();
+      host.AddChild(lobby);
+
+      var optionButtons = new List<OptionButton>();
+      CollectNodes(lobby, optionButtons);
+      var allOptionTexts = optionButtons
+        .SelectMany(ob => Enumerable.Range(0, ob.ItemCount).Select(i => ob.GetItemText(i)))
+        .ToHashSet(StringComparer.Ordinal);
+
+      allOptionTexts.ShouldContain("Might");
+      allOptionTexts.ShouldContain("Perfection (30T)");
+      allOptionTexts.ShouldContain("Glory (10k)");
+      allOptionTexts.ShouldContain("Continents");
+      allOptionTexts.ShouldContain("Dryland");
+      allOptionTexts.ShouldContain("Lakes");
+      allOptionTexts.ShouldContain("Archipelago");
+    }
+    finally {
+      host.QueueFree();
+    }
+  }
 }

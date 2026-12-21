@@ -1,6 +1,7 @@
 namespace OpenPolytopia.Common;
 
 using System.Runtime.CompilerServices;
+using OpenPolytopia.Common.Gameplay;
 
 /// <summary>Polytopia map generator: land, capitals, terrain/biomes, villages, resources, and ruins.</summary>
 public class TerrainGeneration(
@@ -44,6 +45,15 @@ public class TerrainGeneration(
   public int Smoothing { get; init; } = 3;
   public int Relief { get; init; } = 4;
   public float WaterRate { get; init; } = 0.05f;
+  public MapType MapType { get; init; } = MapType.Continents;
+
+  private (float InitialLand, float WaterRate, float ContinentalBias, int Smoothing) EffectiveMapParameters() =>
+    MapType switch {
+      MapType.Dryland => (0.90f, 0.01f, 0.14f, Smoothing),
+      MapType.Lakes => (0.72f, 0.08f, 0.16f, Smoothing),
+      MapType.Archipelago => (0.38f, 0.06f, 0.06f, Math.Min(Smoothing, 1)),
+      _ => (InitialLand, WaterRate, 0.22f, Smoothing),
+    };
 
   public async Task GenerateMapAsync() {
     if (_generated)
@@ -78,7 +88,8 @@ public class TerrainGeneration(
     var cells = size * size;
     for (var i = 0u; i < cells; i++) grid.ModifyTile(i, (ref Tile tile) => tile.Kind = TileKind.Ocean);
 
-    var target = (int)(cells * Math.Clamp(InitialLand, 0f, 1f));
+    var (effectiveInitialLand, _, continentalBiasScale, effectiveSmoothing) = EffectiveMapParameters();
+    var target = (int)(cells * Math.Clamp(effectiveInitialLand, 0f, 1f));
     if (target <= 0) return;
     if (target >= cells) {
       for (var i = 0u; i < cells; i++) grid.ModifyTile(i, (ref Tile tile) => tile.Kind = TileKind.Field);
@@ -102,7 +113,7 @@ public class TerrainGeneration(
         var dx = (x - half) / half;
         var dy = (y - half) / half;
         var radial = MathF.Sqrt((dx * dx) + (dy * dy));
-        var continentalBias = (1f - Math.Clamp(radial, 0f, 1.35f)) * 0.22f;
+        var continentalBias = (1f - Math.Clamp(radial, 0f, 1.35f)) * continentalBiasScale;
         elevation[idx] = noise + continentalBias;
         order[idx] = idx;
       }
@@ -119,7 +130,7 @@ public class TerrainGeneration(
     var fillMin = Math.Clamp(10 - relief, 5, 7);
     var snapshot = new TileKind[cells];
 
-    for (var pass = 0; pass < Smoothing; pass++) {
+    for (var pass = 0; pass < effectiveSmoothing; pass++) {
       await Task.Yield();
       var landTotal = 0;
       for (var i = 0u; i < cells; i++) {
@@ -360,6 +371,7 @@ public class TerrainGeneration(
     var mountainRidge = CreateNoiseLayer(Math.Max(3f, size / 3.8f));
     var mountainCluster = CreateNoiseLayer(Math.Max(2.2f, size / 6f));
 
+    var (_, effectiveWaterRate, _, _) = EffectiveMapParameters();
     var fieldIndices = new List<uint>();
 
     for (var i = 0u; i < cells; i++) {
@@ -374,7 +386,7 @@ public class TerrainGeneration(
       if (tile.Kind != TileKind.Field) continue;
 
       var rates = tribeManager[biome]?.TerrainRate;
-      var waterRate = WaterRate * (rates?.WaterRate ?? 1f);
+      var waterRate = effectiveWaterRate * (rates?.WaterRate ?? 1f);
       if (tile.Owner == 0 && _rng.NextSingle() < waterRate) {
         grid.ModifyTile(i, (ref Tile t) => t.Kind = TileKind.Water);
         continue;

@@ -21,6 +21,17 @@ public partial class Lobby : Control {
     ("Huge (24×24)", 24),
     ("Massive (30×30)", 30),
   ];
+  private static readonly (string Label, GameMode Mode)[] GAME_MODES = [
+    ("Might", GameMode.Might),
+    ("Perfection (30T)", GameMode.Perfection),
+    ("Glory (10k)", GameMode.Glory),
+  ];
+  private static readonly (string Label, MapType Type)[] MAP_TYPES = [
+    ("Continents", MapType.Continents),
+    ("Dryland", MapType.Dryland),
+    ("Lakes", MapType.Lakes),
+    ("Archipelago", MapType.Archipelago),
+  ];
 
   private static readonly Color BG_DARK = new(15f / 255f, 23f / 255f, 42f / 255f); // #0F172A
   private static readonly Color CARD_BG = new(17f / 255f, 24f / 255f, 39f / 255f, 0.96f); // #111827
@@ -42,7 +53,7 @@ public partial class Lobby : Control {
 
   private readonly List<Action> _cleanups = [];
   private ItemList _lobbyList = null!, _gameList = null!;
-  private OptionButton _tribeButton = null!, _worldSizeButton = null!, _timerButton = null!;
+  private OptionButton _tribeButton = null!, _worldSizeButton = null!, _timerButton = null!, _gameModeButton = null!, _mapTypeButton = null!;
   private PanelContainer _tribePreviewPanel = null!;
   private ColorRect _tribePreviewDot = null!;
   private Label _tribePreviewLabel = null!;
@@ -85,6 +96,29 @@ public partial class Lobby : Control {
     RefreshList();
     RefreshGameList();
     UpdateButtons();
+    if (NetworkNode.PendingRematch) {
+      NetworkNode.PendingRematch = false;
+      SelectById(_tribeButton, (int)NetworkNode.LastTribe);
+      SelectById(_mapTypeButton, (int)NetworkNode.LastMapType);
+      SelectById(_worldSizeButton, (int)NetworkNode.LastWorldSize);
+      ClampMaxPlayers();
+      var worldSize = SelectedWorldSize();
+      var maxPlayers = (uint)Math.Clamp((int)NetworkNode.LastMaxPlayers, (int)LobbyRules.MIN_PLAYERS, (int)LobbyRules.MaxPlayersFor(worldSize));
+      _maxPlayersBox.Value = maxPlayers;
+      SelectById(_gameModeButton, (int)NetworkNode.LastGameMode);
+      SelectById(_timerButton, (int)NetworkNode.LastTimerMode);
+      UpdateTribePreview();
+      if (_network.Authenticated && _tribeButton.ItemCount > 0) {
+        _network.CreateLobby(
+          maxPlayers,
+          worldSize,
+          (uint)_tribeButton.GetSelectedId(),
+          (uint)_timerButton.GetSelectedId(),
+          (uint)_gameModeButton.GetSelectedId(),
+          (uint)_mapTypeButton.GetSelectedId());
+        _statusLabel.Text = "Creating rematch lobby...";
+      }
+    }
   }
 
   public override void _ExitTree() {
@@ -179,6 +213,12 @@ public partial class Lobby : Control {
     StyleOptionButton(_tribeButton);
 
     AddFieldLabel(createBar, "Map:");
+    _mapTypeButton = Add(createBar, new OptionButton());
+    foreach (var (label, type) in MAP_TYPES) _mapTypeButton.AddItem(label, (int)type);
+    _mapTypeButton.Select(_mapTypeButton.GetItemIndex((int)MapType.Continents));
+    StyleOptionButton(_mapTypeButton);
+
+    AddFieldLabel(createBar, "Size:");
     _worldSizeButton = Add(createBar, new OptionButton());
     foreach (var (label, size) in WORLD_SIZES) _worldSizeButton.AddItem(label, (int)size);
     _worldSizeButton.Select(_worldSizeButton.GetItemIndex((int)DEFAULT_WORLD_SIZE));
@@ -195,25 +235,42 @@ public partial class Lobby : Control {
     StyleSpinBox(_maxPlayersBox);
     _worldSizeButton.ItemSelected += _ => ClampMaxPlayers();
 
-    AddFieldLabel(createBar, "Timer:");
-    _timerButton = Add(createBar, new OptionButton());
-    _timerButton.AddItem("Live", TIMER_LIVE);
-    _timerButton.AddItem("24h", TIMER_DAILY);
-    _timerButton.Select(_timerButton.GetItemIndex(TIMER_LIVE));
-    StyleOptionButton(_timerButton);
-
     var createSpacer = Add(createBar, new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
     createSpacer.MouseFilter = MouseFilterEnum.Ignore;
 
     _createButton = AddButton(createBar, "Create Lobby", () => {
       var worldSize = SelectedWorldSize();
       var maxPlayers = (uint)Math.Clamp((int)_maxPlayersBox.Value, (int)LobbyRules.MIN_PLAYERS, (int)LobbyRules.MaxPlayersFor(worldSize));
-      _network.CreateLobby(maxPlayers, worldSize, (uint)_tribeButton.GetSelectedId(), (uint)_timerButton.GetSelectedId());
+      _network.CreateLobby(
+        maxPlayers,
+        worldSize,
+        (uint)_tribeButton.GetSelectedId(),
+        (uint)_timerButton.GetSelectedId(),
+        (uint)_gameModeButton.GetSelectedId(),
+        (uint)_mapTypeButton.GetSelectedId());
     });
     StyleButton(_createButton, EMERALD_BG, EMERALD_BORDER);
 
+    var optionsBar = Add(lobbiesBox, new HBoxContainer());
+    optionsBar.AddThemeConstantOverride("separation", 8);
+
+    AddFieldLabel(optionsBar, "Mode:");
+    _gameModeButton = Add(optionsBar, new OptionButton());
+    foreach (var (label, mode) in GAME_MODES) _gameModeButton.AddItem(label, (int)mode);
+    _gameModeButton.Select(_gameModeButton.GetItemIndex((int)GameMode.Might));
+    StyleOptionButton(_gameModeButton);
+
+    AddFieldLabel(optionsBar, "Timer:");
+    _timerButton = Add(optionsBar, new OptionButton());
+    _timerButton.AddItem("Live", TIMER_LIVE);
+    _timerButton.AddItem("24h", TIMER_DAILY);
+    _timerButton.Select(_timerButton.GetItemIndex(TIMER_LIVE));
+    StyleOptionButton(_timerButton);
+
     // 1-line Tribe Preview pill
-    _tribePreviewPanel = Add(lobbiesBox, new PanelContainer());
+    _tribePreviewPanel = Add(optionsBar, new PanelContainer {
+      SizeFlagsHorizontal = SizeFlags.ExpandFill,
+    });
     var previewRow = Add(_tribePreviewPanel, new HBoxContainer());
     previewRow.AddThemeConstantOverride("separation", 8);
     var dotFrame = Add(previewRow, new PanelContainer {
@@ -459,6 +516,10 @@ public partial class Lobby : Control {
       padY: 4));
   }
 
+  private static void SelectById(OptionButton button, int id) {
+    var index = button.GetItemIndex(id);
+    if (index >= 0) button.Select(index);
+  }
   private uint SelectedWorldSize() =>
     _worldSizeButton.ItemCount > 0 ? (uint)_worldSizeButton.GetSelectedId() : DEFAULT_WORLD_SIZE;
   private void ClampMaxPlayers() {
@@ -512,13 +573,26 @@ public partial class Lobby : Control {
   }
   private static string TribeName(uint tribe) =>
     Enum.IsDefined((TribeType)tribe) ? ((TribeType)tribe).ToString() : $"Tribe {tribe}";
+  private static string MapTypeName(uint mapType) => (MapType)mapType switch {
+    MapType.Continents => "Continents",
+    MapType.Dryland => "Dryland",
+    MapType.Lakes => "Lakes",
+    MapType.Archipelago => "Archipelago",
+    _ => $"Map {mapType}",
+  };
+  private static string GameModeName(uint gameMode) => (GameMode)gameMode switch {
+    GameMode.Might => "Might",
+    GameMode.Perfection => "Perfection",
+    GameMode.Glory => "Glory",
+    _ => $"Mode {gameMode}",
+  };
   private string FormatLobby(LobbyData l) {
     var mode = l.TimerMode == TIMER_LIVE ? "live" : "24h";
     var players = l.Players.Count == 0
       ? ""
       : $" — [{string.Join(", ", l.Players.Select(p => $"{p.Name} ({TribeName(p.Tribe)})"))}]";
     var flags = (l.Starting ? " (starting)" : "") + (l[_network.PlayerId] != null ? " (joined)" : "");
-    return $"Lobby {l.Id} — {l.PlayersCount}/{l.MaxPlayers} players ({l.ReadyCount} ready), {l.WorldSize}×{l.WorldSize}, {mode}{players}{flags}";
+    return $"Lobby {l.Id} — {l.PlayersCount}/{l.MaxPlayers} players ({l.ReadyCount} ready), {MapTypeName(l.MapType)} {l.WorldSize}×{l.WorldSize}, {GameModeName(l.GameMode)}, {mode}{players}{flags}";
   }
   private void RefreshList() => PopulateList(
     _lobbyList, _network.Lobbies.OrderBy(l => l.Id), SelectedLobby()?.Id ?? 0, l => l.Id, FormatLobby);

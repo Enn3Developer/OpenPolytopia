@@ -125,4 +125,59 @@ public class GameTest {
     NextRound(game);
     game.Troops[ally].Hp.ShouldBe(15u);
   }
+
+  [Fact]
+  public void TestPerfectionModeDefaultsToThirtyTurnsAndRespectsCustomLimit() {
+    var defaultSettings = new GameSettings { Mode = GameMode.Perfection };
+    defaultSettings.EffectiveMaxTurns.ShouldBe(30u);
+    defaultSettings.EffectiveMaxTurns.ShouldBe(GameSettings.DEFAULT_PERFECTION_TURNS);
+
+    var game = NewStartedGame(2, defaultSettings);
+    game[2]!.Score.AddScore(ScoreType.ClaimedTile);
+    for (var round = 1; round < 30; round++) {
+      var r1 = game.EndTurn(1);
+      var r2 = game.EndTurn(2);
+      (r1.GameOver, r2.GameOver, game.Turn).ShouldBe((false, false, (uint)(round + 1)));
+    }
+
+    game.Turn.ShouldBe(30u);
+    game.EndTurn(1).GameOver.ShouldBeFalse();
+    var end = game.EndTurn(2);
+    (end.Result, end.GameOver, end.Turn, end.NextPlayer, end.Winner, game.Over, game.Winner)
+      .ShouldBe((GameActionResult.Ok, true, 30u, 0, 2, true, 2));
+
+    var customSettings = new GameSettings { Mode = GameMode.Perfection, MaxTurns = 2 };
+    customSettings.EffectiveMaxTurns.ShouldBe(2u);
+    var customGame = NewStartedGame(2, customSettings);
+    customGame[1]!.Score.AddScore(ScoreType.MonumentsBuilt);
+    NextRound(customGame);
+    customGame.Over.ShouldBeFalse();
+    customGame.Turn.ShouldBe(2u);
+    customGame.EndTurn(1).GameOver.ShouldBeFalse();
+    var customEnd = customGame.EndTurn(2);
+    (customEnd.Result, customEnd.GameOver, customEnd.Winner, customGame.Over, customGame.Winner)
+      .ShouldBe((GameActionResult.Ok, true, 1, true, 1));
+  }
+
+  [Fact]
+  public void TestGloryModeEndsOnTargetScoreAndIgnoresEliminatedPlayers() {
+    var settings = new GameSettings { Mode = GameMode.Glory, GloryScoreTarget = 400 };
+    var game = NewStartedGame(3, settings);
+
+    game[1]!.Score.AddScore(ScoreType.MonumentsBuilt);
+    game.Resign(1).GameOver.ShouldBeFalse();
+    game[1]!.Alive.ShouldBeFalse();
+
+    // Eliminated player reaching the target must not end the game.
+    var r2 = game.EndTurn(2);
+    (r2.Result, r2.GameOver, r2.NextPlayer, game.Over).ShouldBe((GameActionResult.Ok, false, 3, false));
+
+    // Highest alive player wins when the score target is reached.
+    game[2]!.Score.AddScore(ScoreType.MonumentsBuilt);
+    game[2]!.Score.AddScore(ScoreType.ClaimedTile);
+    game[3]!.Score.AddScore(ScoreType.MonumentsBuilt);
+    var end = game.EndTurn(3);
+    (end.Result, end.GameOver, end.Turn, end.NextPlayer, end.Winner, game.Over, game.Winner)
+      .ShouldBe((GameActionResult.Ok, true, 1u, 0, 2, true, 2));
+  }
 }

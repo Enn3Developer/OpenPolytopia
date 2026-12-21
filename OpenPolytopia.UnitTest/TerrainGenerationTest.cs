@@ -4,6 +4,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Common;
+using Common.Gameplay;
 using Shouldly;
 
 public class TerrainGenerationTest {
@@ -11,14 +12,18 @@ public class TerrainGenerationTest {
 
   private static async Task<(Grid Grid, CityManager Cities, TribeManager Tribes, Player[] Players)> GenerateMapAsync(
     int seed = 42,
-    TribeType[]? playerTribes = null) {
+    TribeType[]? playerTribes = null,
+    MapType? mapType = null) {
     var grid = new Grid(SIZE);
     var cities = new CityManager(grid);
     var tribes = new TribeManager();
     tribes.RegisterTribes(EmbeddedResources.LoadTribes()!);
     var chosen = playerTribes ?? [TribeType.Imperius, TribeType.Imperius];
     var players = chosen.Select((t, i) => new Player(t, i + 1)).ToArray();
-    await new TerrainGeneration(grid, cities, tribes, players, seed).GenerateMapAsync();
+    var generator = mapType is { } explicitMapType
+      ? new TerrainGeneration(grid, cities, tribes, players, seed) { MapType = explicitMapType }
+      : new TerrainGeneration(grid, cities, tribes, players, seed);
+    await generator.GenerateMapAsync();
     return (grid, cities, tribes, players);
   }
 
@@ -179,5 +184,65 @@ public class TerrainGenerationTest {
       (first[i].Kind, first[i].Biome, first[i].Modifier, first[i].Ruin)
         .ShouldBe((second[i].Kind, second[i].Biome, second[i].Modifier, second[i].Ruin));
     }
+  }
+
+  [Fact]
+  public async Task TestContinentsMatchesDefaultBitForBit() {
+    var (defaultGrid, _, _, _) = await GenerateMapAsync(42);
+    var (continentsGrid, _, _, _) = await GenerateMapAsync(42, mapType: MapType.Continents);
+
+    for (var i = 0u; i < SIZE * SIZE; i++) {
+      (continentsGrid[i].Kind, continentsGrid[i].Biome, continentsGrid[i].Modifier, continentsGrid[i].Ruin)
+        .ShouldBe((defaultGrid[i].Kind, defaultGrid[i].Biome, defaultGrid[i].Modifier, defaultGrid[i].Ruin));
+    }
+  }
+
+  [Theory]
+  [InlineData(7)]
+  [InlineData(42)]
+  public async Task TestMapTypesProduceExpectedLandAndWaterProfiles(int seed) {
+    var cells = (int)(SIZE * SIZE);
+    var (dryland, dryCities, _, dryPlayers) = await GenerateMapAsync(seed, mapType: MapType.Dryland);
+    var (lakes, lakeCities, _, lakePlayers) = await GenerateMapAsync(seed, mapType: MapType.Lakes);
+    var (archipelago, archCities, _, archPlayers) = await GenerateMapAsync(seed, mapType: MapType.Archipelago);
+    var (continents, _, _, _) = await GenerateMapAsync(seed, mapType: MapType.Continents);
+
+    var (dryLand, dryWater, _) = CountTerrain(dryland);
+    var (lakesLand, lakesWater, _) = CountTerrain(lakes);
+    var (archLand, archWater, archOcean) = CountTerrain(archipelago);
+    var (contLand, _, _) = CountTerrain(continents);
+
+    dryLand.ShouldBeGreaterThan((int)(cells * 0.80));
+    dryWater.ShouldBeLessThan((int)(cells * 0.20));
+    dryLand.ShouldBeGreaterThan(contLand);
+
+    lakesLand.ShouldBeGreaterThan((int)(cells * 0.50));
+    lakesWater.ShouldBeGreaterThan(0);
+    lakesLand.ShouldBeLessThan(dryLand);
+
+    archWater.ShouldBeGreaterThan(archLand);
+    archOcean.ShouldBeGreaterThan(0);
+    archWater.ShouldBeGreaterThan(lakesWater);
+
+    dryCities.Cities.Count(i => dryland[i].GetCustomData<CityData>().Capital).ShouldBe(dryPlayers.Length);
+    lakeCities.Cities.Count(i => lakes[i].GetCustomData<CityData>().Capital).ShouldBe(lakePlayers.Length);
+    archCities.Cities.Count(i => archipelago[i].GetCustomData<CityData>().Capital).ShouldBe(archPlayers.Length);
+
+    var (archRepeat, _, _, _) = await GenerateMapAsync(seed, mapType: MapType.Archipelago);
+    for (var i = 0u; i < SIZE * SIZE; i++) {
+      (archRepeat[i].Kind, archRepeat[i].Biome, archRepeat[i].Modifier, archRepeat[i].Ruin)
+        .ShouldBe((archipelago[i].Kind, archipelago[i].Biome, archipelago[i].Modifier, archipelago[i].Ruin));
+    }
+  }
+
+  private static (int Land, int Water, int Ocean) CountTerrain(Grid grid) {
+    int land = 0, water = 0, ocean = 0;
+    for (var i = 0u; i < SIZE * SIZE; i++) {
+      var kind = grid[i].Kind;
+      if (IsLand(kind)) land++;
+      else water++;
+      if (kind == TileKind.Ocean) ocean++;
+    }
+    return (land, water, ocean);
   }
 }

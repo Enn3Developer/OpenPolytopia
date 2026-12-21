@@ -11,6 +11,7 @@ using Godot;
 /// <summary>Main playable 3D match scene connecting NetworkNode, ClientGameState, BoardRenderer, IsometricCamera, and GameHud.</summary>
 public partial class PolyGame : Node3D {
   private const uint TIMER_DAILY = 1;
+  private const ulong MANUAL_PAN_GRACE_MS = 2500;
 
   private readonly List<Action> _cleanups = [];
   private readonly ClientGameState _state = new();
@@ -27,6 +28,8 @@ public partial class PolyGame : Node3D {
   private List<AttackTargetInfo> _attackTargets = [];
 
   private bool _hasInitialFocus;
+  private bool _followEnabled = true;
+  private ulong _lastManualPanMs;
   private bool _hasClock;
   private uint _clockMode;
   private uint _clockPlayerId;
@@ -77,6 +80,21 @@ public partial class PolyGame : Node3D {
     _lastClockSecond = second;
     _lastClockOverdue = overdue;
     _hud.UpdateClock(_clockMode, _clockPlayerId, left, true, overdue);
+  }
+
+  public override void _Input(InputEvent @event) {
+    if (_hud.IsModalOpen) return;
+
+    if (@event is InputEventMouseMotion { ButtonMask: not 0 } or InputEventPanGesture) {
+      _lastManualPanMs = Time.GetTicksMsec();
+      return;
+    }
+
+    if (@event is InputEventKey { Pressed: true } key &&
+        key.Keycode is Key.W or Key.A or Key.S or Key.D or Key.Up or Key.Down or Key.Left or Key.Right &&
+        GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit)) {
+      _lastManualPanMs = Time.GetTicksMsec();
+    }
   }
 
   public override void _UnhandledKeyInput(InputEvent @event) {
@@ -135,6 +153,11 @@ public partial class PolyGame : Node3D {
       if (_state.IsMyTurn) _network.EndTurn(_state.GameId, _state.Turn);
     };
     _hud.OnBackToLobbyPressed += ReturnToLobby;
+    _hud.OnRematchPressed += () => {
+      NetworkNode.PendingRematch = true;
+      ReturnToLobby();
+    };
+    _hud.OnFollowToggled += enabled => _followEnabled = enabled;
     _hud.OnResignConfirmed += () => {
       if (_state.GameId != 0) _network.ResignGame(_state.GameId);
     };
@@ -225,6 +248,7 @@ public partial class PolyGame : Node3D {
         _hoveredTile = null;
         _board.SetHoveredTile(null);
       }
+      _board.SetAttackPreview(_state, null);
       return;
     }
 
@@ -264,11 +288,25 @@ public partial class PolyGame : Node3D {
     return null;
   }
 
-  private void RefreshHud() =>
-    _hud.RefreshState(_state, _selectedTile, _hoveredTile, FindHoveredAttack(), _reachableTiles);
+  private void RefreshHud() {
+    var hoveredAttack = FindHoveredAttack();
+    _board.SetAttackPreview(_state, hoveredAttack);
+    _hud.RefreshState(_state, _selectedTile, _hoveredTile, hoveredAttack, _reachableTiles);
+  }
 
-  private void RefreshHover() =>
-    _hud.RefreshHover(_state, _selectedTile, _hoveredTile, FindHoveredAttack(), _reachableTiles);
+  private void RefreshHover() {
+    var hoveredAttack = FindHoveredAttack();
+    _board.SetAttackPreview(_state, hoveredAttack);
+    _hud.RefreshHover(_state, _selectedTile, _hoveredTile, hoveredAttack, _reachableTiles);
+  }
+
+  private void MaybeFollowOpponentAction(uint actingPlayerId, Vector2I tile) {
+    if (!_followEnabled || _state.IsMyTurn || actingPlayerId == _state.MyPlayerId || !_state.IsInside(tile))
+      return;
+    if (_lastManualPanMs != 0 && Time.GetTicksMsec() - _lastManualPanMs < MANUAL_PAN_GRACE_MS)
+      return;
+    _camera.FocusOnTile(tile, instant: false);
+  }
 
   private void FocusCapital() {
     if (_state.FindMyCapital() is { } cap) _camera.FocusOnTile(cap, instant: false);
@@ -334,6 +372,7 @@ public partial class PolyGame : Node3D {
         var gold = new Color(0.99f, 0.84f, 0.28f);
         SoundManager.Instance?.PlayRuin();
         _board.SpawnFloatingText(snap.Pos, "✦ Ruin Explored!", gold);
+        _board.SpawnBurst(snap.Pos, gold, 10);
         _hud.ShowToast("Ancient Ruin explored!", gold);
         _hud.AddActivity("Ancient Ruin explored!", gold);
       }
@@ -342,6 +381,7 @@ public partial class PolyGame : Node3D {
         var gold = new Color(0.99f, 0.86f, 0.32f);
         SoundManager.Instance?.PlayLevelUp();
         _board.SpawnFloatingText(snap.Pos, $"★ Level {updatedCity.Level}!", gold);
+        _board.SpawnBurst(snap.Pos, gold, 12);
         var who = updatedCity.Owner == (int)_state.MyPlayerId ? "Your city" : $"{PlayerName((uint)updatedCity.Owner)}'s city";
         _hud.ShowToast($"{who} reached Level {updatedCity.Level}!", gold);
         _hud.AddActivity($"{who} reached Level {updatedCity.Level}!", gold);
@@ -389,6 +429,7 @@ public partial class PolyGame : Node3D {
     if (packet.GameId != _state.GameId) return;
     ApplyIncrementalUpdate(packet.Update);
     _board.AnimateTroopMove(packet.From, packet.To);
+    MaybeFollowOpponentAction(packet.PlayerId, packet.To);
     if (_selectedTile == packet.From) _selectedTile = packet.To;
     RecomputeSelectionAndRefresh();
   }
@@ -404,6 +445,9 @@ public partial class PolyGame : Node3D {
 
     ApplyUpdateWithFeedback(packet.Update, suppressVeteranAt: packet.AttackerKilled ? null : packet.AttackerPosition);
     _board.AnimateCombat(packet.From, packet.Target, dmgToDefender, dmgToAttacker, packet.DefenderKilled);
+    if (packet.DefenderKilled || packet.AttackerKilled)
+      _camera.Shake(0.09f, 0.18f);
+    MaybeFollowOpponentAction(packet.PlayerId, packet.Target);
 
     if (!packet.DefenderKilled && oldDefender.IsValid() && _state.IsInside(packet.Target)) {
       var newDefender = _state.Troops[packet.Target];
@@ -444,6 +488,7 @@ public partial class PolyGame : Node3D {
     ApplyIncrementalUpdate(packet.Update);
     var name = TechCatalog.TroopDisplayName((TroopType)packet.TroopType);
     _board.SpawnFloatingText(packet.Position, $"+{name}", TechCatalog.PlayerColor(packet.PlayerId));
+    MaybeFollowOpponentAction(packet.PlayerId, packet.Position);
     RecomputeSelectionAndRefresh();
   }
 
@@ -463,6 +508,7 @@ public partial class PolyGame : Node3D {
     ApplyIncrementalUpdate(packet.Update);
     var bName = TechCatalog.BuildingDisplayName((BuildingType)packet.Building);
     _board.SpawnFloatingText(packet.Position, bName, new Color(0.98f, 0.84f, 0.32f));
+    MaybeFollowOpponentAction(packet.PlayerId, packet.Position);
     RecomputeSelectionAndRefresh();
   }
 
@@ -471,6 +517,9 @@ public partial class PolyGame : Node3D {
     ApplyIncrementalUpdate(packet.Update);
     var color = TechCatalog.PlayerColor(packet.PlayerId);
     _board.SpawnFloatingText(packet.Position, "Captured!", color);
+    _board.SpawnBurst(packet.Position, color, 12);
+    _camera.Shake(0.11f, 0.22f);
+    MaybeFollowOpponentAction(packet.PlayerId, packet.Position);
     var msg = $"{PlayerName(packet.PlayerId)} captured a city!";
     if (packet.EliminatedPlayer != 0) msg += $" {PlayerName(packet.EliminatedPlayer)} eliminated!";
     _hud.ShowToast(msg, color);
@@ -486,15 +535,20 @@ public partial class PolyGame : Node3D {
     _selectedTile = null;
     RecomputeSelectionAndRefresh();
 
+    var turnSubtitle = _state.MaxTurns > 0 ? $"Turn {packet.Turn} / {_state.MaxTurns}" : $"Turn {packet.Turn}";
     if (packet.PlayerId == _state.MyPlayerId) {
       var green = new Color(0.22f, 0.82f, 0.48f);
+      _hud.ShowTurnBanner("YOUR TURN", turnSubtitle, green);
+      DisplayServer.WindowRequestAttention();
       _hud.ShowToast($"Turn {packet.Turn} — Your turn!", green);
       _hud.AddActivity($"Turn {packet.Turn} — Your turn!", green);
     }
     else {
       var color = TechCatalog.PlayerColor(packet.PlayerId);
-      _hud.ShowToast($"Turn {packet.Turn} — {PlayerName(packet.PlayerId)}'s turn", color);
-      _hud.AddActivity($"Turn {packet.Turn} — {PlayerName(packet.PlayerId)}'s turn", color);
+      var currentName = PlayerName(packet.PlayerId);
+      _hud.ShowTurnBanner($"{currentName}'s Turn", turnSubtitle, color);
+      _hud.ShowToast($"Turn {packet.Turn} — {currentName}'s turn", color);
+      _hud.AddActivity($"Turn {packet.Turn} — {currentName}'s turn", color);
     }
   }
 

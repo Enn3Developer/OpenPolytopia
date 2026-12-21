@@ -3,6 +3,7 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using Godot;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Network.Packets;
@@ -13,6 +14,10 @@ public partial class GameHud : CanvasLayer {
   private const float TOAST_HOLD_QUEUED_SECONDS = 1.4f;
   private const float TOAST_FADE_IN_SECONDS = 0.16f;
   private const float TOAST_FADE_OUT_SECONDS = 0.44f;
+  private const float TURN_BANNER_FADE_IN_SECONDS = 0.18f;
+  private const float TURN_BANNER_HOLD_SECONDS = 0.85f;
+  private const float TURN_BANNER_FADE_OUT_SECONDS = 0.37f;
+  private const ulong END_TURN_CONFIRM_MS = 3000;
   private const int MAX_QUEUED_TOASTS = 5;
   private const int MAX_ACTIVITY_ITEMS = 5;
   private const string DEFAULT_TILE_HINT =
@@ -26,6 +31,13 @@ public partial class GameHud : CanvasLayer {
   private static readonly Color COLOR_BADGE_EMERALD_FONT = new(0.68f, 0.96f, 0.78f);
   private static readonly Color COLOR_BADGE_STEEL_FONT = new(0.76f, 0.88f, 1.0f);
   private static readonly Color COLOR_BADGE_AMBER_FONT = new(1.0f, 0.88f, 0.56f);
+  private static readonly Color COLOR_BADGE_VIOLET_FONT = new(0.92f, 0.72f, 1.0f);
+  private static readonly Color COLOR_BADGE_CYAN_FONT = new(0.62f, 0.92f, 1.0f);
+  private static readonly Color COLOR_BADGE_CRIMSON_FONT = new(1.0f, 0.72f, 0.68f);
+  private static readonly Color COLOR_CLOCK_OVERDUE = new(0.98f, 0.38f, 0.38f);
+  private static readonly Color COLOR_CLOCK_URGENT = new(0.98f, 0.44f, 0.36f);
+  private static readonly Color COLOR_CLOCK_MINE = new(0.76f, 0.96f, 0.84f);
+  private static readonly Color COLOR_CLOCK_OTHER = new(0.84f, 0.88f, 0.95f);
   private static readonly Color COLOR_PREVIEW_CONVERT = Color.FromHtml("#E879F9");
   private static readonly Color COLOR_PREVIEW_ATTACK = Color.FromHtml("#FF8F6B");
   private static readonly Color COLOR_PREVIEW_NAVAL = Color.FromHtml("#38BDF8");
@@ -39,28 +51,43 @@ public partial class GameHud : CanvasLayer {
 
   private readonly Queue<(string Message, Color Accent)> _toastQueue = new();
   private readonly List<(string Message, Color Accent)> _activityLog = [];
+  private readonly StringBuilder _tileDescBuilder = new(192);
 
   private bool _built;
   private bool _toastActive;
   private bool _scoreboardDirty = true;
+  private bool _confirmingEndTurn;
+  private ulong _confirmEndTurnUntilMs;
   private int _lastTurnBadgeState = -1;
   private bool? _lastNextUnitActive;
   private int _lastEndTurnState = -1;
+  private int _lastClockColorState = -1;
+  private int _lastPreviewColorState = -1;
+  private int _lastTileInfoColorState = -1;
   private SoundManager? _boundSoundManager;
   private ClientGameState? _lastState;
-  private string _lastActionsFingerprint = "";
-  private int _lastBadgesMask = -1;
+  private bool _hasActionsFingerprint;
+  private int _lastActionsHash;
+  private Vector2I _lastActionsPos;
+  private int _lastActionsBuildCount;
+  private int _lastActionsTrainCount;
+  private ulong _lastBadgesMask = ulong.MaxValue;
   private Tween? _toastTween;
+  private Tween? _turnBannerTween;
 
   // Cached StyleBoxes
   private StyleBoxFlat _turnOverStyle = null!;
   private StyleBoxFlat _turnMineStyle = null!;
   private StyleBoxFlat _turnOtherStyle = null!;
+  private StyleBoxFlat _turnBannerStyle = null!;
   private ButtonStyleSet _nextUnitActiveStyles;
   private ButtonStyleSet _nextUnitDisabledStyles;
   private ButtonStyleSet _endTurnDisabledStyles;
   private ButtonStyleSet _endTurnReadyStyles;
   private ButtonStyleSet _endTurnUnactedStyles;
+  private ButtonStyleSet _endTurnConfirmStyles;
+  private ButtonStyleSet _followOnStyles;
+  private ButtonStyleSet _followOffStyles;
   private ButtonStyleSet _muteOnStyles;
   private ButtonStyleSet _muteOffStyles;
   private ButtonStyleSet _captureBtnStyles;
@@ -70,6 +97,9 @@ public partial class GameHud : CanvasLayer {
   private StyleBoxFlat _badgeEmeraldStyle = null!;
   private StyleBoxFlat _badgeSteelStyle = null!;
   private StyleBoxFlat _badgeAmberStyle = null!;
+  private StyleBoxFlat _badgeVioletStyle = null!;
+  private StyleBoxFlat _badgeCyanStyle = null!;
+  private StyleBoxFlat _badgeCrimsonStyle = null!;
   private StyleBoxFlat _leaderWinnerStyle = null!;
   private StyleBoxFlat _leaderMeStyle = null!;
   private StyleBoxFlat _leaderOtherStyle = null!;
@@ -87,6 +117,7 @@ public partial class GameHud : CanvasLayer {
   private Button _kickButton = null!;
   private Button _playersToggle = null!;
   private Button _logToggle = null!;
+  private Button _followToggle = null!;
   private Button _muteToggle = null!;
 
   // Scoreboard
@@ -102,6 +133,13 @@ public partial class GameHud : CanvasLayer {
   private PanelContainer _toastPanel = null!;
   private ColorRect _toastAccent = null!;
   private Label _toastLabel = null!;
+
+  // Turn banner
+  private Control _turnBannerAnchor = null!;
+  private PanelContainer _turnBannerPanel = null!;
+  private ColorRect _turnBannerAccent = null!;
+  private Label _turnBannerTitle = null!;
+  private Label _turnBannerSubtitle = null!;
 
   // Bottom bar
   private HBoxContainer _tileBadgesRow = null!;
@@ -126,6 +164,8 @@ public partial class GameHud : CanvasLayer {
   public event Action? OnEndTurnPressed;
   public event Action? OnNextUnitPressed;
   public event Action? OnBackToLobbyPressed;
+  public event Action? OnRematchPressed;
+  public event Action<bool>? OnFollowToggled;
   public event Action? OnResignConfirmed;
   public event Action? OnSkipOverduePressed;
   public event Action? OnKickOverdueConfirmed;
@@ -137,6 +177,14 @@ public partial class GameHud : CanvasLayer {
 
   public override void _Ready() {
     EnsureBuilt();
+  }
+
+  public override void _Process(double delta) {
+    if (!_confirmingEndTurn) return;
+    if (Time.GetTicksMsec() < _confirmEndTurnUntilMs) return;
+
+    _confirmingEndTurn = false;
+    RestoreEndTurnButton();
   }
 
   public override void _ExitTree() {
@@ -184,11 +232,11 @@ public partial class GameHud : CanvasLayer {
     if (hoveredTile is { } hov && state.IsInside(hov)) {
       RefreshTileBadges(state, hov);
       _tileInfoLabel.Text = DescribeTile(state, hov);
-      _tileInfoLabel.AddThemeColorOverride("font_color", COLOR_TILE_INFO_HOVER);
+      SetTileInfoColor(1);
     } else {
       RefreshTileBadges(state, null);
       _tileInfoLabel.Text = DEFAULT_TILE_HINT;
-      _tileInfoLabel.AddThemeColorOverride("font_color", COLOR_TILE_INFO_IDLE);
+      SetTileInfoColor(2);
     }
   }
 
@@ -206,7 +254,7 @@ public partial class GameHud : CanvasLayer {
     _clockLabel.Visible = true;
     if (remainingMs <= 0) {
       _clockLabel.Text = "Overdue";
-      _clockLabel.AddThemeColorOverride("font_color", new Color(0.98f, 0.38f, 0.38f));
+      SetClockColor(0);
       return;
     }
 
@@ -216,12 +264,44 @@ public partial class GameHud : CanvasLayer {
       : $"{span.Minutes:D2}:{span.Seconds:D2}";
 
     var isUrgent = timerMode == 0 && remainingMs < 30_000;
-    var color = isUrgent
-      ? new Color(0.98f, 0.44f, 0.36f)
+    var colorState = isUrgent
+      ? 1
       : clockPlayerId != 0 && _lastState?.MyPlayerId == clockPlayerId
-        ? new Color(0.76f, 0.96f, 0.84f)
-        : new Color(0.84f, 0.88f, 0.95f);
-    _clockLabel.AddThemeColorOverride("font_color", color);
+        ? 2
+        : 3;
+    SetClockColor(colorState);
+  }
+
+  private void SetClockColor(int colorState) {
+    if (colorState == _lastClockColorState) return;
+    _lastClockColorState = colorState;
+    _clockLabel.AddThemeColorOverride("font_color", colorState switch {
+      0 => COLOR_CLOCK_OVERDUE,
+      1 => COLOR_CLOCK_URGENT,
+      2 => COLOR_CLOCK_MINE,
+      _ => COLOR_CLOCK_OTHER,
+    });
+  }
+
+  private void SetPreviewColor(int colorState) {
+    if (colorState == _lastPreviewColorState) return;
+    _lastPreviewColorState = colorState;
+    _combatPreviewLabel.AddThemeColorOverride("font_color", colorState switch {
+      0 => COLOR_PREVIEW_CONVERT,
+      1 => COLOR_PREVIEW_ATTACK,
+      2 => COLOR_PREVIEW_NAVAL,
+      _ => COLOR_PREVIEW_RUIN,
+    });
+  }
+
+  private void SetTileInfoColor(int colorState) {
+    if (colorState == _lastTileInfoColorState) return;
+    _lastTileInfoColorState = colorState;
+    _tileInfoLabel.AddThemeColorOverride("font_color", colorState switch {
+      0 => COLOR_TILE_INFO_SELECTED,
+      1 => COLOR_TILE_INFO_HOVER,
+      _ => COLOR_TILE_INFO_IDLE,
+    });
   }
 
   public void ShowToast(string message, Color? accent = null) {
@@ -259,6 +339,33 @@ public partial class GameHud : CanvasLayer {
     _toastTween.TweenProperty(_toastPanel, "modulate:a", 0f, TOAST_FADE_OUT_SECONDS)
       .SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
     _toastTween.TweenCallback(Callable.From(PlayNextToast));
+  }
+
+  public void ShowTurnBanner(string title, string subtitle, Color accent) {
+    EnsureBuilt();
+    _turnBannerTween?.Kill();
+    _turnBannerTitle.Text = title;
+    _turnBannerSubtitle.Text = subtitle;
+    _turnBannerAccent.Color = accent;
+    _turnBannerTitle.AddThemeColorOverride("font_color", accent.Lightened(0.25f));
+    _turnBannerAnchor.OffsetTop = 104;
+    _turnBannerAnchor.OffsetBottom = 194;
+    _turnBannerPanel.Visible = true;
+    _turnBannerPanel.Modulate = new Color(1f, 1f, 1f, 0f);
+
+    _turnBannerTween = CreateTween();
+    _turnBannerTween.SetParallel(true);
+    _turnBannerTween.TweenProperty(_turnBannerPanel, "modulate:a", 1f, TURN_BANNER_FADE_IN_SECONDS)
+      .SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+    _turnBannerTween.TweenProperty(_turnBannerAnchor, "offset_top", 122f, TURN_BANNER_FADE_IN_SECONDS)
+      .SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+    _turnBannerTween.TweenProperty(_turnBannerAnchor, "offset_bottom", 212f, TURN_BANNER_FADE_IN_SECONDS)
+      .SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+    _turnBannerTween.Chain();
+    _turnBannerTween.TweenInterval(TURN_BANNER_HOLD_SECONDS);
+    _turnBannerTween.TweenProperty(_turnBannerPanel, "modulate:a", 0f, TURN_BANNER_FADE_OUT_SECONDS)
+      .SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
+    _turnBannerTween.TweenCallback(Callable.From(() => _turnBannerPanel.Visible = false));
   }
 
   public void AddActivity(string message, Color? accent = null) {
@@ -322,6 +429,7 @@ public partial class GameHud : CanvasLayer {
     BuildScoreboard();
     BuildActivityLog();
     BuildToast();
+    BuildTurnBanner();
     BuildBottomBar();
     BuildTechTree();
     BuildGameOverOverlay();
@@ -331,6 +439,7 @@ public partial class GameHud : CanvasLayer {
     if (_boundSoundManager != null)
       _boundSoundManager.OnMuteChanged += HandleMuteChanged;
     HandleMuteChanged(_boundSoundManager?.Muted ?? false);
+    HandleFollowToggled(true);
   }
 
   private void InitStyleCache() {
@@ -346,6 +455,12 @@ public partial class GameHud : CanvasLayer {
       new Color(0.24f, 0.18f, 0.08f, 0.95f),
       new Color(0.82f, 0.58f, 0.20f, 0.85f),
       14, 1, 12, 4);
+    _turnBannerStyle = MakeBox(
+      Color.FromHtml("#0C1424") with { A = 0.94f },
+      new Color(0.28f, 0.40f, 0.58f, 0.85f),
+      14, 1, 0, 0);
+    _turnBannerStyle.ShadowColor = new Color(0f, 0f, 0f, 0.50f);
+    _turnBannerStyle.ShadowSize = 16;
 
     _nextUnitDisabledStyles = MakeButtonStyles(
       new Color(0.13f, 0.15f, 0.21f, 0.86f),
@@ -383,18 +498,37 @@ public partial class GameHud : CanvasLayer {
       new Color(0.12f, 0.42f, 0.60f, 0.60f),
       new Color(0.38f, 0.78f, 0.96f, 0.92f),
       new Color(0.26f, 0.54f, 0.70f, 0.55f), 12, 2, 16, 8);
+    _endTurnConfirmStyles = MakeButtonStyles(
+      new Color(0.56f, 0.36f, 0.08f, 0.98f),
+      new Color(0.68f, 0.46f, 0.12f, 1.0f),
+      new Color(0.46f, 0.28f, 0.06f, 1.0f),
+      new Color(0.36f, 0.26f, 0.10f, 0.60f),
+      new Color(0.99f, 0.80f, 0.28f, 0.96f),
+      new Color(0.62f, 0.50f, 0.22f, 0.55f), 12, 2, 10, 8);
+
+    var followOnBg = new Color(0.11f, 0.22f, 0.30f, 0.92f);
+    var followOnBorder = new Color(0.30f, 0.62f, 0.80f, 0.78f);
+    _followOnStyles = MakeButtonStyles(
+      followOnBg, followOnBg.Lightened(0.14f), followOnBg.Darkened(0.12f), followOnBg.Darkened(0.30f),
+      followOnBorder, followOnBorder.Darkened(0.30f), 7, 1, 6, 4);
+
+    var followOffBg = new Color(0.12f, 0.14f, 0.20f, 0.90f);
+    var followOffBorder = new Color(0.30f, 0.36f, 0.48f, 0.65f);
+    _followOffStyles = MakeButtonStyles(
+      followOffBg, followOffBg.Lightened(0.14f), followOffBg.Darkened(0.12f), followOffBg.Darkened(0.30f),
+      followOffBorder, followOffBorder.Darkened(0.30f), 7, 1, 6, 4);
 
     var muteOnBg = new Color(0.11f, 0.16f, 0.26f, 0.92f);
     var muteOnBorder = new Color(0.30f, 0.42f, 0.60f, 0.72f);
     _muteOnStyles = MakeButtonStyles(
       muteOnBg, muteOnBg.Lightened(0.14f), muteOnBg.Darkened(0.12f), muteOnBg.Darkened(0.30f),
-      muteOnBorder, muteOnBorder.Darkened(0.30f), 7, 1, 7, 4);
+      muteOnBorder, muteOnBorder.Darkened(0.30f), 7, 1, 6, 4);
 
     var muteOffBg = new Color(0.28f, 0.12f, 0.15f, 0.92f);
     var muteOffBorder = new Color(0.74f, 0.30f, 0.34f, 0.78f);
     _muteOffStyles = MakeButtonStyles(
       muteOffBg, muteOffBg.Lightened(0.14f), muteOffBg, muteOffBg.Darkened(0.30f),
-      muteOffBorder, muteOffBorder.Darkened(0.30f), 7, 1, 7, 4);
+      muteOffBorder, muteOffBorder.Darkened(0.30f), 7, 1, 6, 4);
 
     _captureBtnStyles = MakeButtonStyles(
       new Color(0.56f, 0.38f, 0.08f, 0.98f),
@@ -434,6 +568,18 @@ public partial class GameHud : CanvasLayer {
       new Color(0.36f, 0.22f, 0.06f, 0.95f),
       new Color(0.96f, 0.68f, 0.22f, 0.92f),
       8, 1, 8, 2);
+    _badgeVioletStyle = MakeBox(
+      new Color(0.24f, 0.12f, 0.36f, 0.95f),
+      new Color(0.78f, 0.46f, 0.98f, 0.92f),
+      8, 1, 8, 2);
+    _badgeCyanStyle = MakeBox(
+      new Color(0.08f, 0.24f, 0.32f, 0.95f),
+      new Color(0.28f, 0.78f, 0.96f, 0.92f),
+      8, 1, 8, 2);
+    _badgeCrimsonStyle = MakeBox(
+      new Color(0.36f, 0.12f, 0.14f, 0.95f),
+      new Color(0.96f, 0.42f, 0.38f, 0.92f),
+      8, 1, 8, 2);
 
     _leaderWinnerStyle = MakeBox(
       new Color(0.24f, 0.20f, 0.08f, 0.92f),
@@ -455,11 +601,17 @@ public partial class GameHud : CanvasLayer {
     ApplyButtonStyleSet(_muteToggle, muted ? _muteOffStyles : _muteOnStyles);
   }
 
+  private void HandleFollowToggled(bool enabled) {
+    _followToggle.SetPressedNoSignal(enabled);
+    _followToggle.Text = enabled ? "Follow: On" : "Follow: Off";
+    ApplyButtonStyleSet(_followToggle, enabled ? _followOnStyles : _followOffStyles);
+  }
+
   private void BuildTopBar() {
     var topBar = new PanelContainer {
       MouseFilter = Control.MouseFilterEnum.Stop,
     };
-    var barStyle = MakeBox(new Color(0.05f, 0.07f, 0.12f, 0.90f), new Color(0.22f, 0.30f, 0.44f, 0.65f), 0, 0, 14, 7);
+    var barStyle = MakeBox(new Color(0.05f, 0.07f, 0.12f, 0.90f), new Color(0.22f, 0.30f, 0.44f, 0.65f), 0, 0, 12, 7);
     barStyle.BorderWidthBottom = 1;
     topBar.AddThemeStyleboxOverride("panel", barStyle);
     AddChild(topBar);
@@ -469,7 +621,7 @@ public partial class GameHud : CanvasLayer {
     var row = new HBoxContainer {
       MouseFilter = Control.MouseFilterEnum.Ignore,
     };
-    row.AddThemeConstantOverride("separation", 10);
+    row.AddThemeConstantOverride("separation", 8);
     topBar.AddChild(row);
 
     // Left: Player info, stars, score, cities
@@ -477,7 +629,7 @@ public partial class GameHud : CanvasLayer {
       MouseFilter = Control.MouseFilterEnum.Ignore,
       SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
     };
-    left.AddThemeConstantOverride("separation", 8);
+    left.AddThemeConstantOverride("separation", 7);
     row.AddChild(left);
 
     var colorFrame = new PanelContainer {
@@ -597,6 +749,24 @@ public partial class GameHud : CanvasLayer {
     };
     right.AddChild(_logToggle);
 
+    _followToggle = new Button {
+      Text = "Follow: On",
+      CustomMinimumSize = new Vector2(0, 30),
+      FocusMode = Control.FocusModeEnum.None,
+      MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+      ToggleMode = true,
+      ButtonPressed = true,
+      TooltipText = "Auto-follow opponent actions with camera",
+    };
+    _followToggle.AddThemeFontSizeOverride("font_size", 11);
+    _followToggle.AddThemeColorOverride("font_color", new Color(0.92f, 0.96f, 1.0f));
+    _followToggle.Toggled += pressed => {
+      SoundManager.Instance?.PlayClick();
+      HandleFollowToggled(pressed);
+      OnFollowToggled?.Invoke(pressed);
+    };
+    right.AddChild(_followToggle);
+
     _muteToggle = new Button {
       Text = "SFX: On",
       CustomMinimumSize = new Vector2(0, 30),
@@ -605,7 +775,7 @@ public partial class GameHud : CanvasLayer {
       ToggleMode = true,
       TooltipText = "Toggle sound effects (M)",
     };
-    _muteToggle.AddThemeFontSizeOverride("font_size", 12);
+    _muteToggle.AddThemeFontSizeOverride("font_size", 11);
     _muteToggle.AddThemeColorOverride("font_color", new Color(0.92f, 0.96f, 1.0f));
     _muteToggle.Toggled += pressed => {
       if (SoundManager.Instance is { } sound) {
@@ -793,6 +963,64 @@ public partial class GameHud : CanvasLayer {
     pad.AddChild(_toastLabel);
   }
 
+  private void BuildTurnBanner() {
+    _turnBannerAnchor = new Control {
+      MouseFilter = Control.MouseFilterEnum.Ignore,
+    };
+    AddChild(_turnBannerAnchor);
+    _turnBannerAnchor.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopWide);
+    _turnBannerAnchor.OffsetTop = 122;
+    _turnBannerAnchor.OffsetBottom = 212;
+
+    var center = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+    _turnBannerAnchor.AddChild(center);
+    center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+
+    _turnBannerPanel = new PanelContainer {
+      Visible = false,
+      MouseFilter = Control.MouseFilterEnum.Ignore,
+      CustomMinimumSize = new Vector2(320, 0),
+    };
+    _turnBannerPanel.AddThemeStyleboxOverride("panel", _turnBannerStyle);
+    center.AddChild(_turnBannerPanel);
+
+    var vbox = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+    vbox.AddThemeConstantOverride("separation", 0);
+    _turnBannerPanel.AddChild(vbox);
+
+    var accentPad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+    accentPad.AddThemeConstantOverride("margin_left", 12);
+    accentPad.AddThemeConstantOverride("margin_right", 12);
+    accentPad.AddThemeConstantOverride("margin_top", 1);
+    vbox.AddChild(accentPad);
+
+    _turnBannerAccent = new ColorRect {
+      CustomMinimumSize = new Vector2(0, 4),
+      Color = new Color(0.32f, 0.72f, 0.98f),
+      MouseFilter = Control.MouseFilterEnum.Ignore,
+    };
+    accentPad.AddChild(_turnBannerAccent);
+
+    var pad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+    pad.AddThemeConstantOverride("margin_left", 24);
+    pad.AddThemeConstantOverride("margin_right", 24);
+    pad.AddThemeConstantOverride("margin_top", 12);
+    pad.AddThemeConstantOverride("margin_bottom", 14);
+    vbox.AddChild(pad);
+
+    var textBox = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+    textBox.AddThemeConstantOverride("separation", 3);
+    pad.AddChild(textBox);
+
+    _turnBannerTitle = MakeHudLabel("", 24, Colors.White);
+    _turnBannerTitle.HorizontalAlignment = HorizontalAlignment.Center;
+    textBox.AddChild(_turnBannerTitle);
+
+    _turnBannerSubtitle = MakeHudLabel("", 13, new Color(0.76f, 0.83f, 0.92f));
+    _turnBannerSubtitle.HorizontalAlignment = HorizontalAlignment.Center;
+    textBox.AddChild(_turnBannerSubtitle);
+  }
+
   private void BuildBottomBar() {
     var bottomMargin = new MarginContainer {
       MouseFilter = Control.MouseFilterEnum.Ignore,
@@ -887,6 +1115,27 @@ public partial class GameHud : CanvasLayer {
     _endTurnButton.AddThemeFontSizeOverride("font_size", 18);
     _endTurnButton.Pressed += () => {
       SoundManager.Instance?.PlayClick();
+      if (_lastState is { IsMyTurn: true } st && st.UnactedUnitCount > 0) {
+        if (!_confirmingEndTurn) {
+          _confirmingEndTurn = true;
+          _confirmEndTurnUntilMs = Time.GetTicksMsec() + END_TURN_CONFIRM_MS;
+          _endTurnButton.Text = $"Confirm End?\n({st.UnactedUnitCount} left)";
+          _endTurnButton.AddThemeFontSizeOverride("font_size", 13);
+          _endTurnButton.AddThemeColorOverride("font_color", Colors.White);
+          _endTurnButton.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
+          ApplyButtonStyleSet(_endTurnButton, _endTurnConfirmStyles);
+          _lastEndTurnState = 3;
+          return;
+        }
+
+        _confirmingEndTurn = false;
+        RestoreEndTurnButton();
+        OnEndTurnPressed?.Invoke();
+        return;
+      }
+
+      _confirmingEndTurn = false;
+      RestoreEndTurnButton();
       OnEndTurnPressed?.Invoke();
     };
     ApplyEndTurnStyle(false, false);
@@ -962,10 +1211,37 @@ public partial class GameHud : CanvasLayer {
     _gameOverLeaderboard.AddThemeConstantOverride("separation", 6);
     box.AddChild(_gameOverLeaderboard);
 
+    var actionsRow = new HBoxContainer {
+      Alignment = BoxContainer.AlignmentMode.Center,
+      MouseFilter = Control.MouseFilterEnum.Ignore,
+    };
+    actionsRow.AddThemeConstantOverride("separation", 14);
+    box.AddChild(actionsRow);
+
+    var rematchBtn = new Button {
+      Text = "Rematch",
+      CustomMinimumSize = new Vector2(180, 44),
+      MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+      FocusMode = Control.FocusModeEnum.None,
+    };
+    rematchBtn.AddThemeFontSizeOverride("font_size", 15);
+    rematchBtn.AddThemeColorOverride("font_color", Colors.White);
+    ApplyButtonStyles(rematchBtn,
+      new Color(0.12f, 0.56f, 0.34f, 0.98f),
+      new Color(0.16f, 0.68f, 0.42f, 1.0f),
+      new Color(0.09f, 0.44f, 0.26f, 1.0f),
+      new Color(0.18f, 0.22f, 0.28f, 0.80f),
+      new Color(0.42f, 0.94f, 0.64f, 0.94f),
+      new Color(0.26f, 0.30f, 0.38f, 0.60f), 10, 1, 18, 8);
+    rematchBtn.Pressed += () => {
+      SoundManager.Instance?.PlayClick();
+      OnRematchPressed?.Invoke();
+    };
+    actionsRow.AddChild(rematchBtn);
+
     var backBtn = new Button {
       Text = "Back to Lobby",
-      CustomMinimumSize = new Vector2(200, 44),
-      SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter,
+      CustomMinimumSize = new Vector2(180, 44),
       MouseDefaultCursorShape = Control.CursorShape.PointingHand,
       FocusMode = Control.FocusModeEnum.None,
     };
@@ -982,7 +1258,7 @@ public partial class GameHud : CanvasLayer {
       SoundManager.Instance?.PlayClick();
       OnBackToLobbyPressed?.Invoke();
     };
-    box.AddChild(backBtn);
+    actionsRow.AddChild(backBtn);
   }
 
   private void BuildDialogs() {
@@ -1109,22 +1385,22 @@ public partial class GameHud : CanvasLayer {
     // Contextual preview banner (Convert > Attack > Embark/Disembark > Ancient Ruin)
     if (TryGetConvertPreview(state, selectedTile, hoveredTile)) {
       _combatPreviewLabel.Text = "✨ Click to CONVERT enemy unit!";
-      _combatPreviewLabel.AddThemeColorOverride("font_color", COLOR_PREVIEW_CONVERT);
+      SetPreviewColor(0);
       _combatPreviewLabel.Visible = true;
     } else if (hoveredAttack is { } atk) {
       var killTag = atk.KillsTarget ? " (KILL!)" : "";
       var fatalTag = atk.KillsAttacker ? " (FATAL!)" : "";
       _combatPreviewLabel.Text =
         $"⚔ Attack preview: deal {atk.ExpectedDamage} dmg{killTag}  •  take {atk.RetaliationDamage} retaliation{fatalTag}";
-      _combatPreviewLabel.AddThemeColorOverride("font_color", COLOR_PREVIEW_ATTACK);
+      SetPreviewColor(1);
       _combatPreviewLabel.Visible = true;
     } else if (TryGetNavalTransitionHint(state, selectedTile, hoveredTile, reachableTiles) is { } navalHint) {
       _combatPreviewLabel.Text = navalHint;
-      _combatPreviewLabel.AddThemeColorOverride("font_color", COLOR_PREVIEW_NAVAL);
+      SetPreviewColor(2);
       _combatPreviewLabel.Visible = true;
     } else if (HasRuinHint(state, selectedTile, hoveredTile)) {
       _combatPreviewLabel.Text = "Ancient Ruin — move a unit here to explore!";
-      _combatPreviewLabel.AddThemeColorOverride("font_color", COLOR_PREVIEW_RUIN);
+      SetPreviewColor(3);
       _combatPreviewLabel.Visible = true;
     } else {
       _combatPreviewLabel.Visible = false;
@@ -1143,17 +1419,17 @@ public partial class GameHud : CanvasLayer {
     if (selectedTile is { } sel && state.IsInside(sel)) {
       RefreshTileBadges(state, sel);
       _tileInfoLabel.Text = DescribeTile(state, sel);
-      _tileInfoLabel.AddThemeColorOverride("font_color", COLOR_TILE_INFO_SELECTED);
+      SetTileInfoColor(0);
       RebuildActionButtonsIfChanged(state, sel);
     } else if (hoveredTile is { } hov && state.IsInside(hov)) {
       RefreshTileBadges(state, hov);
       _tileInfoLabel.Text = DescribeTile(state, hov);
-      _tileInfoLabel.AddThemeColorOverride("font_color", COLOR_TILE_INFO_HOVER);
+      SetTileInfoColor(1);
       ClearActionButtons();
     } else {
       RefreshTileBadges(state, null);
       _tileInfoLabel.Text = DEFAULT_TILE_HINT;
-      _tileInfoLabel.AddThemeColorOverride("font_color", COLOR_TILE_INFO_IDLE);
+      SetTileInfoColor(2);
       ClearActionButtons();
     }
 
@@ -1165,8 +1441,27 @@ public partial class GameHud : CanvasLayer {
     _nextUnitButton.Text = unactedCount > 0 ? $"Next Unit ({unactedCount})\n[Tab]" : "Next Unit\n[Tab]";
     ApplyNextUnitStyle(nextUnitEnabled);
 
+    if (!state.IsMyTurn || unactedCount == 0)
+      _confirmingEndTurn = false;
+
     _endTurnButton.Disabled = !state.IsMyTurn;
-    _endTurnButton.Text = state.Over ? "Game Over" : state.IsMyTurn ? "End Turn" : "Waiting...";
+    if (_confirmingEndTurn && unactedCount > 0) {
+      _endTurnButton.Text = $"Confirm End?\n({unactedCount} left)";
+      if (_lastEndTurnState != 3) {
+        _endTurnButton.AddThemeFontSizeOverride("font_size", 13);
+        _endTurnButton.AddThemeColorOverride("font_color", Colors.White);
+        _endTurnButton.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
+        ApplyButtonStyleSet(_endTurnButton, _endTurnConfirmStyles);
+        _lastEndTurnState = 3;
+      }
+    } else {
+      var expectedState = !state.IsMyTurn ? 0 : !hasUnacted ? 1 : 2;
+      if (_lastEndTurnState != expectedState)
+        _endTurnButton.AddThemeFontSizeOverride("font_size", 18);
+      _endTurnButton.Text = state.Over ? "Game Over" : state.IsMyTurn ? "End Turn" : "Waiting...";
+      ApplyEndTurnStyle(state.IsMyTurn, hasUnacted);
+    }
+
     _endTurnButton.TooltipText = state.Over
       ? "The match has ended"
       : !state.IsMyTurn
@@ -1174,37 +1469,103 @@ public partial class GameHud : CanvasLayer {
         : hasUnacted
           ? $"You still have {unactedCount} unit{(unactedCount == 1 ? "" : "s")} that can act"
           : "All units have acted — end your turn!";
-    ApplyEndTurnStyle(state.IsMyTurn, hasUnacted);
   }
 
   private void RefreshTileBadges(ClientGameState state, Vector2I? pos) {
-    var mask = 0;
+    var mask = 0UL;
     if (pos is { } p && state.IsInside(p)) {
       var tile = state.Grid[p];
       if (state.GetCityAt(p) is { Owner: > 0 } city) {
-        if (city.Capital) mask |= 1;
-        else if (city.Connected) mask |= 2;
-        if (city.Wall) mask |= 4;
+        if (city.Capital) mask |= 1UL << 0;
+        else if (city.Connected) mask |= 1UL << 1;
+        if (city.Wall) mask |= 1UL << 2;
       }
-      if (tile.Ruin) mask |= 8;
+      if (tile.Ruin) mask |= 1UL << 3;
       var troop = state.Troops[p];
-      if (troop.IsValid() && troop.Veteran) mask |= 16;
+      if (troop.IsValid()) {
+        if (troop.Veteran) mask |= 1UL << 4;
+        var stats = state.Troops[troop.Type];
+        for (var i = 0; i < stats.Skills.Length; i++) {
+          mask |= stats.Skills[i] switch {
+            Skill.Dash => 1UL << 5,
+            Skill.Escape => 1UL << 6,
+            Skill.Persist => 1UL << 7,
+            Skill.Convert => 1UL << 8,
+            Skill.Splash => 1UL << 9,
+            Skill.Heal => 1UL << 10,
+            Skill.Fortify => 1UL << 11,
+            Skill.Scout => 1UL << 12,
+            Skill.Surprise => 1UL << 13,
+            _ => 0UL,
+          };
+        }
+        var defenseCode = ComputeDefenseBadgeCode(state, p, tile, troop, stats);
+        mask |= defenseCode << 14;
+      }
     }
 
     if (mask == _lastBadgesMask) return;
     _lastBadgesMask = mask;
 
     ClearChildren(_tileBadgesRow);
-    if ((mask & 1) != 0) AddBadgePill("★ Capital", _badgeGoldStyle, COLOR_BADGE_GOLD_FONT);
-    if ((mask & 2) != 0) AddBadgePill("Connected to Capital", _badgeEmeraldStyle, COLOR_BADGE_EMERALD_FONT);
-    if ((mask & 4) != 0) AddBadgePill("Walled", _badgeSteelStyle, COLOR_BADGE_STEEL_FONT);
-    if ((mask & 8) != 0) AddBadgePill("Ancient Ruin", _badgeAmberStyle, COLOR_BADGE_AMBER_FONT);
-    if ((mask & 16) != 0) AddBadgePill("★ Veteran", _badgeGoldStyle, COLOR_BADGE_GOLD_FONT);
+    if ((mask & (1UL << 0)) != 0) AddBadgePill("★ Capital", _badgeGoldStyle, COLOR_BADGE_GOLD_FONT);
+    if ((mask & (1UL << 1)) != 0) AddBadgePill("Connected to Capital", _badgeEmeraldStyle, COLOR_BADGE_EMERALD_FONT);
+    if ((mask & (1UL << 2)) != 0) AddBadgePill("Walled", _badgeSteelStyle, COLOR_BADGE_STEEL_FONT);
+    if ((mask & (1UL << 3)) != 0) AddBadgePill("Ancient Ruin", _badgeAmberStyle, COLOR_BADGE_AMBER_FONT);
+    if ((mask & (1UL << 4)) != 0) AddBadgePill("★ Veteran", _badgeGoldStyle, COLOR_BADGE_GOLD_FONT);
+    if ((mask & (1UL << 5)) != 0) AddBadgePill("Dash", _badgeCyanStyle, COLOR_BADGE_CYAN_FONT, "Can attack after moving");
+    if ((mask & (1UL << 6)) != 0) AddBadgePill("Escape", _badgeCyanStyle, COLOR_BADGE_CYAN_FONT, "Can move after attacking");
+    if ((mask & (1UL << 7)) != 0) AddBadgePill("Persist", _badgeCrimsonStyle, COLOR_BADGE_CRIMSON_FONT, "Can attack again after killing an enemy");
+    if ((mask & (1UL << 8)) != 0) AddBadgePill("Convert", _badgeVioletStyle, COLOR_BADGE_VIOLET_FONT, "Converts an enemy unit to your side");
+    if ((mask & (1UL << 9)) != 0) AddBadgePill("Splash", _badgeCrimsonStyle, COLOR_BADGE_CRIMSON_FONT, "Deals splash damage to adjacent enemies");
+    if ((mask & (1UL << 10)) != 0) AddBadgePill("Heal", _badgeEmeraldStyle, COLOR_BADGE_EMERALD_FONT, "Heals adjacent friendly units");
+    if ((mask & (1UL << 11)) != 0) AddBadgePill("Fortify", _badgeSteelStyle, COLOR_BADGE_STEEL_FONT, "Gains defense bonus inside friendly cities");
+    if ((mask & (1UL << 12)) != 0) AddBadgePill("Scout", _badgeAmberStyle, COLOR_BADGE_AMBER_FONT, "Reveals extra fog around this unit");
+    if ((mask & (1UL << 13)) != 0) AddBadgePill("Surprise", _badgeVioletStyle, COLOR_BADGE_VIOLET_FONT, "Enemies cannot retaliate against this unit");
+
+    switch ((mask >> 14) & 7UL) {
+      case 1:
+        AddBadgePill("Forest Def ×1.5", _badgeEmeraldStyle, COLOR_BADGE_EMERALD_FONT, "Defense bonus ×1.5 from Forest (Archery)");
+        break;
+      case 2:
+        AddBadgePill("Mountain Def ×1.5", _badgeSteelStyle, COLOR_BADGE_STEEL_FONT, "Defense bonus ×1.5 from Mountain (Climbing)");
+        break;
+      case 3:
+        AddBadgePill("Water Def ×1.5", _badgeCyanStyle, COLOR_BADGE_CYAN_FONT, "Defense bonus ×1.5 from Water (Aquatism)");
+        break;
+      case 4:
+        AddBadgePill("City Def ×1.5", _badgeSteelStyle, COLOR_BADGE_STEEL_FONT, "Defense bonus ×1.5 from Fortify in friendly city");
+        break;
+      case 5:
+        AddBadgePill("Wall Def ×4.0", _badgeGoldStyle, COLOR_BADGE_GOLD_FONT, "Defense bonus ×4.0 from Fortify in walled city");
+        break;
+    }
+
     _tileBadgesRow.Visible = mask != 0;
   }
 
-  private void AddBadgePill(string text, StyleBoxFlat style, Color font) {
-    var pill = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+  private static ulong ComputeDefenseBadgeCode(
+    ClientGameState state,
+    Vector2I pos,
+    Tile tile,
+    TroopData troop,
+    Troop stats) {
+    if (stats.Skills.HasSkill(Skill.Fortify)) {
+      if (state.GetCityAt(pos) is { } city && city.Owner == (int)troop.Player)
+        return city.Wall ? 5UL : 4UL;
+    }
+
+    if (tile.Kind == TileKind.Forest && state.HasEffectiveTech(troop.Player, "archery")) return 1UL;
+    if (tile.Kind == TileKind.Mountain && state.HasEffectiveTech(troop.Player, TechIds.CLIMBING)) return 2UL;
+    if (tile.Kind is TileKind.Water or TileKind.Ocean && state.HasEffectiveTech(troop.Player, "aquatism")) return 3UL;
+    return 0UL;
+  }
+
+  private void AddBadgePill(string text, StyleBoxFlat style, Color font, string? tooltip = null) {
+    var pill = new PanelContainer {
+      MouseFilter = tooltip != null ? Control.MouseFilterEnum.Pass : Control.MouseFilterEnum.Ignore,
+      TooltipText = tooltip ?? "",
+    };
     pill.AddThemeStyleboxOverride("panel", style);
     pill.AddChild(MakeHudLabel(text, 11, font));
     _tileBadgesRow.AddChild(pill);
@@ -1264,8 +1625,8 @@ public partial class GameHud : CanvasLayer {
   }
 
   private void ClearActionButtons() {
-    if (_lastActionsFingerprint.Length == 0 && _actionsRow.GetChildCount() == 0) return;
-    _lastActionsFingerprint = "";
+    if (!_hasActionsFingerprint && _actionsRow.GetChildCount() == 0) return;
+    _hasActionsFingerprint = false;
     ClearChildren(_actionsRow);
     _actionsScroll.Visible = false;
   }
@@ -1274,17 +1635,58 @@ public partial class GameHud : CanvasLayer {
     var canCapture = state.CanCaptureAt(pos);
     var buildOptions = state.GetBuildOptions(pos);
     var trainOptions = state.GetTrainOptions(pos);
-    var myStars = state.MyPlayer?.Stars ?? 0;
-    var techKey = state.MyPlayer != null ? string.Join(',', state.MyPlayer.ResearchedTechs) : "";
-
+    var myPlayer = state.MyPlayer;
+    var myStars = myPlayer?.Stars ?? 0;
     var city = state.GetCityAt(pos);
-    var cityKey = city is { } c ? $"{c.Owner}:{c.Level}:{c.Troops}:{c.Wall}:{c.Population}" : "";
-    var fingerprint = $"{pos.X},{pos.Y}|{state.IsMyTurn}|{myStars}|{canCapture}|{cityKey}|{techKey}|{buildOptions.Count}|{trainOptions.Count}|" +
-      string.Join('|', buildOptions.Select(b => $"{b.Type}:{(b.Available ? 1 : 0)}:{b.PopulationGain}:{b.DisabledReason}")) + "|" +
-      string.Join('|', trainOptions.Select(t => $"{t.Type}:{(t.Available ? 1 : 0)}:{t.DisabledReason}"));
 
-    if (fingerprint == _lastActionsFingerprint) return;
-    _lastActionsFingerprint = fingerprint;
+    var hc = new HashCode();
+    hc.Add(pos.X);
+    hc.Add(pos.Y);
+    hc.Add(state.IsMyTurn);
+    hc.Add(myStars);
+    hc.Add(canCapture);
+    hc.Add(buildOptions.Count);
+    hc.Add(trainOptions.Count);
+    if (city is { } c) {
+      hc.Add(c.Owner);
+      hc.Add(c.Level);
+      hc.Add(c.Troops);
+      hc.Add(c.Wall);
+      hc.Add(c.Population);
+    } else {
+      hc.Add(-1);
+    }
+    if (myPlayer != null) {
+      foreach (var tech in myPlayer.ResearchedTechs)
+        hc.Add(tech, StringComparer.Ordinal);
+    }
+    for (var i = 0; i < buildOptions.Count; i++) {
+      var b = buildOptions[i];
+      hc.Add(b.Type);
+      hc.Add(b.Available);
+      hc.Add(b.PopulationGain);
+      hc.Add(b.DisabledReason);
+    }
+    for (var i = 0; i < trainOptions.Count; i++) {
+      var t = trainOptions[i];
+      hc.Add(t.Type);
+      hc.Add(t.Available);
+      hc.Add(t.DisabledReason);
+    }
+    var hash = hc.ToHashCode();
+
+    if (_hasActionsFingerprint &&
+        hash == _lastActionsHash &&
+        pos == _lastActionsPos &&
+        buildOptions.Count == _lastActionsBuildCount &&
+        trainOptions.Count == _lastActionsTrainCount)
+      return;
+
+    _hasActionsFingerprint = true;
+    _lastActionsHash = hash;
+    _lastActionsPos = pos;
+    _lastActionsBuildCount = buildOptions.Count;
+    _lastActionsTrainCount = trainOptions.Count;
     ClearChildren(_actionsRow);
 
     var hasAnyGroup = false;
@@ -1391,6 +1793,21 @@ public partial class GameHud : CanvasLayer {
     ApplyButtonStyleSet(_nextUnitButton, _nextUnitActiveStyles);
   }
 
+  private void RestoreEndTurnButton() {
+    var state = _lastState;
+    if (state == null) {
+      _endTurnButton.Text = "End Turn";
+      _endTurnButton.AddThemeFontSizeOverride("font_size", 18);
+      ApplyEndTurnStyle(false, false);
+      return;
+    }
+
+    var hasUnacted = state.UnactedUnitCount > 0;
+    _endTurnButton.AddThemeFontSizeOverride("font_size", 18);
+    _endTurnButton.Text = state.Over ? "Game Over" : state.IsMyTurn ? "End Turn" : "Waiting...";
+    ApplyEndTurnStyle(state.IsMyTurn, hasUnacted);
+  }
+
   private void ApplyEndTurnStyle(bool isMyTurn, bool hasUnacted) {
     var state = !isMyTurn ? 0 : !hasUnacted ? 1 : 2;
     if (_lastEndTurnState == state) return;
@@ -1411,28 +1828,37 @@ public partial class GameHud : CanvasLayer {
     ApplyButtonStyleSet(_endTurnButton, state == 1 ? _endTurnReadyStyles : _endTurnUnactedStyles);
   }
 
-  private static string DescribeTile(ClientGameState state, Vector2I pos) {
+  private string DescribeTile(ClientGameState state, Vector2I pos) {
     var tile = state.Grid[pos];
-    var parts = new List<string>(6);
+    var sb = _tileDescBuilder;
+    sb.Clear();
 
-    var terrain = tile.Kind.ToString();
+    sb.Append(TileKindName(tile.Kind));
     var resource = ResourceName(tile);
-    if (resource != null) terrain = $"{terrain} ({resource})";
-    parts.Add(terrain);
+    if (resource != null)
+      sb.Append(" (").Append(resource).Append(')');
 
     var building = BuildingName(tile);
-    if (building != null) parts.Add(building);
-    if (tile.Roads) parts.Add("Road");
-    if (tile.Ruin) parts.Add("Ruin");
+    if (building != null)
+      sb.Append("  •  ").Append(building);
+    if (tile.Roads)
+      sb.Append("  •  Road");
+    if (tile.Ruin)
+      sb.Append("  •  Ruin");
 
     if (tile.Owner != 0)
-      parts.Add(PlayerDisplayName(state.GetPlayer((uint)tile.Owner)));
+      sb.Append("  •  ").Append(PlayerDisplayName(state.GetPlayer((uint)tile.Owner)));
 
     if (state.GetCityAt(pos) is { } city) {
+      sb.Append("  •  ");
       if (city.Owner == 0) {
-        parts.Add("Village (Neutral)");
+        sb.Append("Village (Neutral)");
       } else {
-        parts.Add($"City Lv.{city.Level} • Pop {city.Population}/{city.MaxPopulation} • Units {city.Troops}/{city.Level + 1} • ★{city.Stars}/turn");
+        sb.Append(CityNames.NameFor(tile.Biome, (uint)tile.City, pos))
+          .Append(" (Lv.").Append(city.Level)
+          .Append(") • Pop ").Append(city.Population).Append('/').Append(city.MaxPopulation)
+          .Append(" • Units ").Append(city.Troops).Append('/').Append(city.Level + 1)
+          .Append(" • ★").Append(city.Stars).Append("/turn");
       }
     }
 
@@ -1440,8 +1866,23 @@ public partial class GameHud : CanvasLayer {
     if (troop.IsValid()) {
       var stats = state.Troops[troop.Type];
       var maxHp = state.MaxHpOf(troop);
-      var vet = troop.Veteran ? " ★" : "";
-      var skills = stats.Skills.Length > 0 ? $" • [{string.Join(", ", stats.Skills)}]" : "";
+      sb.Append("  •  ").Append(TechCatalog.TroopDisplayName(troop.Type));
+      if (troop.Veteran) sb.Append(" ★");
+      sb.Append(" • HP ").Append(troop.Hp).Append('/').Append(maxHp)
+        .Append(" • ATK ").Append(stats.Attack)
+        .Append(" DEF ").Append(stats.Defense)
+        .Append(" MOV ").Append(stats.Movement)
+        .Append(" RNG ").Append(stats.Range);
+
+      if (stats.Skills.Length > 0) {
+        sb.Append(" • [");
+        for (var i = 0; i < stats.Skills.Length; i++) {
+          if (i > 0) sb.Append(", ");
+          sb.Append(SkillName(stats.Skills[i]));
+        }
+        sb.Append(']');
+      }
+
       string status;
       if (troop.Player == state.MyPlayerId && state.IsMyTurn) {
         var canAttack = !troop.Attacked && (!troop.Moved || stats.Skills.HasSkill(Skill.Dash));
@@ -1454,11 +1895,49 @@ public partial class GameHud : CanvasLayer {
           ? (troop.Moved && troop.Attacked ? "Acted" : "Waiting")
           : PlayerDisplayName(state.GetPlayer(troop.Player));
       }
-      parts.Add($"{TechCatalog.TroopDisplayName(troop.Type)}{vet} • HP {troop.Hp}/{maxHp} • ATK {stats.Attack} DEF {stats.Defense} MOV {stats.Movement} RNG {stats.Range}{skills} • {status}");
+      sb.Append(" • ").Append(status);
     }
 
-    return string.Join("  •  ", parts);
+    return sb.ToString();
   }
+
+  private static string TileKindName(TileKind kind) => kind switch {
+    TileKind.Field => "Field",
+    TileKind.Mountain => "Mountain",
+    TileKind.Forest => "Forest",
+    TileKind.Water => "Water",
+    TileKind.Ocean => "Ocean",
+    TileKind.Village => "Village",
+    _ => "Unknown",
+  };
+
+  private static string SkillName(Skill skill) => skill switch {
+    Skill.Amphibious => "Amphibious",
+    Skill.Carry => "Carry",
+    Skill.Convert => "Convert",
+    Skill.Dash => "Dash",
+    Skill.Escape => "Escape",
+    Skill.Floating => "Floating",
+    Skill.Fly => "Fly",
+    Skill.Fortify => "Fortify",
+    Skill.Grow => "Grow",
+    Skill.Heal => "Heal",
+    Skill.Hide => "Hide",
+    Skill.Independent => "Independent",
+    Skill.Infiltrate => "Infiltrate",
+    Skill.Navigate => "Navigate",
+    Skill.Persist => "Persist",
+    Skill.Static => "Static",
+    Skill.Scout => "Scout",
+    Skill.Sneak => "Sneak",
+    Skill.Splash => "Splash",
+    Skill.Stiff => "Stiff",
+    Skill.Stomp => "Stomp",
+    Skill.Surprise => "Surprise",
+    Skill.Water => "Water",
+    Skill.Detect => "Detect",
+    _ => "Unknown",
+  };
 
   private static string? ResourceName(Tile tile) => tile.Kind switch {
     TileKind.Field => tile.GetTileModifier<FieldTileModifier>() switch {
@@ -1586,10 +2065,10 @@ public partial class GameHud : CanvasLayer {
       FocusMode = Control.FocusModeEnum.None,
       MouseDefaultCursorShape = Control.CursorShape.PointingHand,
     };
-    btn.AddThemeFontSizeOverride("font_size", 12);
+    btn.AddThemeFontSizeOverride("font_size", 11);
     btn.AddThemeColorOverride("font_color", new Color(0.92f, 0.96f, 1.0f));
     ApplyButtonStyles(btn, bg, bg.Lightened(0.14f), bg.Darkened(0.12f), bg.Darkened(0.30f), border, border.Darkened(0.30f),
-      7, 1, 7, 4);
+      7, 1, 6, 4);
     return btn;
   }
 

@@ -30,6 +30,10 @@ public class GameManager {
     ArgumentNullException.ThrowIfNull(data);
     if (lobby.Players.Count is < 2 or > 16)
       throw new ArgumentException($"a game needs 2 to 16 players, got {lobby.Players.Count}", nameof(lobby));
+    if (lobby.GameMode > 2)
+      throw new ArgumentException($"invalid game mode: {lobby.GameMode}", nameof(lobby));
+    if (lobby.MapType > 3)
+      throw new ArgumentException($"invalid map type: {lobby.MapType}", nameof(lobby));
     if (_sessions.ContainsKey(lobby.Id) || lobby.Players.Select(p => p.PlayerId).Distinct().Count() != lobby.Players.Count)
       throw new InvalidOperationException("duplicate game or participant");
 
@@ -49,8 +53,15 @@ public class GameManager {
       names[playerId] = lp.Name;
     }
 
-    await new TerrainGeneration(grid, cityManager, data.Tribes, players, seed).GenerateMapAsync();
-    var game = new Game(grid, cityManager, troopManager, data.Tribes, data.Buildings, data.TechTreeDefinition, players);
+    var gameMode = (GameMode)lobby.GameMode;
+    var mapType = (MapType)lobby.MapType;
+    await new TerrainGeneration(grid, cityManager, data.Tribes, players, seed) { MapType = mapType }.GenerateMapAsync();
+    var settings = new GameSettings {
+      Mode = gameMode,
+      MapType = mapType,
+      MaxTurns = gameMode == GameMode.Perfection ? GameSettings.DEFAULT_PERFECTION_TURNS : 0u
+    };
+    var game = new Game(grid, cityManager, troopManager, data.Tribes, data.Buildings, data.TechTreeDefinition, players, settings);
     game.Start();
 
     var session = new GameSession(lobby.Id, game, connections, names) {

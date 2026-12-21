@@ -21,13 +21,17 @@ public partial class IsometricCamera : Node3D {
   private const float DRAG_THRESHOLD_PX = 7f;
   private const float CONVERGENCE_EPSILON = 0.0005f;
   private const float CONVERGENCE_EPSILON_SQ = CONVERGENCE_EPSILON * CONVERGENCE_EPSILON;
+  private const float SHADOW_ZOOM_EPSILON = 0.05f;
 
   private uint _worldSize;
   private float _tileSize = BoardRenderer.TILE_SIZE;
   private float _minZoom = MIN_ZOOM;
   private float _maxZoom = 18f;
   private float _targetSize = DEFAULT_ZOOM;
+  private float _cachedSize = DEFAULT_ZOOM;
+  private float _lastNotifiedShadowZoom = -1f;
   private Vector3 _targetPosition;
+  private Vector3 _cachedPosition;
   private Vector2 _minBound;
   private Vector2 _maxBound;
 
@@ -41,10 +45,18 @@ public partial class IsometricCamera : Node3D {
   private BoardRenderer? _boardRenderer;
   private bool _initialized;
 
+  private Vector3 _baseCameraLocalPos;
+  private float _shakeIntensity;
+  private float _shakeDuration;
+  private float _shakeTimeRemaining;
+  private float _shakePhase;
+  private bool _shakeActive;
+
   public Camera3D Camera { get; private set; } = null!;
 
   public event Action<Vector2I>? OnTileClicked;
   public event Action<Vector2I?>? OnTileHovered;
+  public event Action<float>? OnZoomChanged;
 
   public override void _Ready() {
     EnsureInitialized();
@@ -67,10 +79,15 @@ public partial class IsometricCamera : Node3D {
     }
 
     _targetPosition = ClampPosition(_targetPosition);
-    Position = ClampPosition(Position);
+    var clampedPosition = ClampPosition(_initialized ? _cachedPosition : Position);
+    Position = clampedPosition;
+    _cachedPosition = clampedPosition;
 
     if (_initialized) {
-      Camera.Size = Mathf.Clamp(Camera.Size, _minZoom, _maxZoom);
+      var clampedSize = Mathf.Clamp(_cachedSize, _minZoom, _maxZoom);
+      if (clampedSize != _cachedSize) {
+        SetCameraSize(clampedSize);
+      }
     }
   }
 
@@ -78,7 +95,18 @@ public partial class IsometricCamera : Node3D {
     _targetPosition = ClampPosition(new Vector3(tilePos.X * _tileSize, 0f, tilePos.Y * _tileSize));
     if (instant) {
       Position = _targetPosition;
+      _cachedPosition = _targetPosition;
     }
+  }
+
+  public void Shake(float intensity = 0.08f, float duration = 0.16f) {
+    if (intensity <= 0f || duration <= 0f) return;
+    EnsureInitialized();
+
+    _shakeIntensity = Mathf.Max(_shakeIntensity, intensity);
+    _shakeDuration = Mathf.Max(_shakeDuration, duration);
+    _shakeTimeRemaining = Mathf.Max(_shakeTimeRemaining, duration);
+    _shakeActive = true;
   }
 
   public override void _Process(double delta) {
@@ -86,25 +114,48 @@ public partial class IsometricCamera : Node3D {
     var dt = (float)delta;
     if (dt <= 0f) return;
 
-    HandleKeyboardControls(dt);
+    if (Input.IsAnythingPressed()) {
+      HandleKeyboardControls(dt);
+    }
 
     _targetSize = Mathf.Clamp(_targetSize, _minZoom, _maxZoom);
-    var currentSize = Camera.Size;
-    if (Mathf.Abs(currentSize - _targetSize) > CONVERGENCE_EPSILON) {
+    if (Mathf.Abs(_cachedSize - _targetSize) > CONVERGENCE_EPSILON) {
       var zoomAlpha = 1f - Mathf.Exp(-ZOOM_LERP_SPEED * dt);
-      Camera.Size = Mathf.Lerp(currentSize, _targetSize, zoomAlpha);
-    } else if (currentSize != _targetSize) {
-      Camera.Size = _targetSize;
+      SetCameraSize(Mathf.Lerp(_cachedSize, _targetSize, zoomAlpha));
+    } else if (_cachedSize != _targetSize) {
+      SetCameraSize(_targetSize);
     }
 
     _targetPosition = ClampPosition(_targetPosition);
-    var currentPosition = Position;
-    if (currentPosition.DistanceSquaredTo(_targetPosition) > CONVERGENCE_EPSILON_SQ) {
+    if (_cachedPosition.DistanceSquaredTo(_targetPosition) > CONVERGENCE_EPSILON_SQ) {
       var panLerpSpeed = (_isDragging || _rightPressed || _middlePressed) ? DRAG_PAN_LERP_SPEED : PAN_LERP_SPEED;
       var panAlpha = 1f - Mathf.Exp(-panLerpSpeed * dt);
-      Position = currentPosition.Lerp(_targetPosition, panAlpha);
-    } else if (currentPosition != _targetPosition) {
+      var nextPosition = _cachedPosition.Lerp(_targetPosition, panAlpha);
+      Position = nextPosition;
+      _cachedPosition = nextPosition;
+    } else if (_cachedPosition != _targetPosition) {
       Position = _targetPosition;
+      _cachedPosition = _targetPosition;
+    }
+
+    if (_shakeActive) {
+      _shakeTimeRemaining -= dt;
+      _shakePhase += dt;
+      if (_shakeTimeRemaining <= 0f) {
+        _shakeTimeRemaining = 0f;
+        _shakeDuration = 0f;
+        _shakeIntensity = 0f;
+        _shakePhase = 0f;
+        _shakeActive = false;
+        Camera.Position = _baseCameraLocalPos;
+      } else {
+        var progress = Mathf.Clamp(_shakeTimeRemaining / _shakeDuration, 0f, 1f);
+        var amp = _shakeIntensity * progress * progress;
+        var offsetX = Mathf.Sin(_shakePhase * 53f) * amp;
+        var offsetY = Mathf.Cos(_shakePhase * 67f) * amp * 0.85f;
+        var camBasis = Camera.Basis;
+        Camera.Position = _baseCameraLocalPos + (camBasis.X * offsetX) + (camBasis.Y * offsetY);
+      }
     }
   }
 
@@ -141,16 +192,35 @@ public partial class IsometricCamera : Node3D {
     }
 
     Camera.Projection = Camera3D.ProjectionType.Orthogonal;
-    Camera.Near = 0.5f;
-    Camera.Far = 240f;
-    Camera.Size = _targetSize;
+    Camera.Near = 1.0f;
+    Camera.Far = 90f;
     Camera.RotationDegrees = new Vector3(CAMERA_PITCH_DEGREES, CAMERA_YAW_DEGREES, 0f);
     Camera.Position = new Vector3(0f, PICK_PLANE_Y, 0f) + (Camera.Basis.Z * CAMERA_DISTANCE);
+    _baseCameraLocalPos = Camera.Position;
     Camera.Current = true;
 
     _targetPosition = ClampPosition(Position);
     Position = _targetPosition;
+    _cachedPosition = _targetPosition;
     _initialized = true;
+    SetCameraSize(_targetSize);
+  }
+
+  private void SetCameraSize(float size) {
+    Camera.Size = size;
+    _cachedSize = size;
+    OnZoomChanged?.Invoke(_cachedSize);
+    NotifyShadowFrustum(_cachedSize);
+  }
+
+  private void NotifyShadowFrustum(float zoom) {
+    if (_lastNotifiedShadowZoom >= 0f && Mathf.Abs(zoom - _lastNotifiedShadowZoom) <= SHADOW_ZOOM_EPSILON) {
+      return;
+    }
+    var board = ResolveBoardRenderer();
+    if (board == null) return;
+    board.UpdateShadowFrustum(zoom);
+    _lastNotifiedShadowZoom = zoom;
   }
 
   private void HandleKeyboardControls(float dt) {
@@ -167,7 +237,7 @@ public partial class IsometricCamera : Node3D {
       var basis = Camera.GlobalTransform.Basis;
       var right = new Vector3(basis.X.X, 0f, basis.X.Z).Normalized();
       var up = new Vector3(basis.Y.X, 0f, basis.Y.Z).Normalized();
-      var speed = Camera.Size * KEY_PAN_SPEED_FACTOR;
+      var speed = _cachedSize * KEY_PAN_SPEED_FACTOR;
       _targetPosition = ClampPosition(_targetPosition + (((right * input.X) + (up * input.Y)) * speed * dt));
     }
 
@@ -262,7 +332,7 @@ public partial class IsometricCamera : Node3D {
     if (viewportRect.Size.Y < 1f) return;
 
     var deltaPx = toScreen - fromScreen;
-    var unitsPerPixel = Camera.Size / viewportRect.Size.Y;
+    var unitsPerPixel = _cachedSize / viewportRect.Size.Y;
     var pitchSin = Mathf.Max(0.0001f, Mathf.Sin(Mathf.DegToRad(Mathf.Abs(CAMERA_PITCH_DEGREES))));
     var basis = Camera.GlobalTransform.Basis;
     var right = new Vector3(basis.X.X, 0f, basis.X.Z).Normalized();

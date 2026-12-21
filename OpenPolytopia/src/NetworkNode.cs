@@ -16,6 +16,13 @@ using Godot;
 [GlobalClass]
 public partial class NetworkNode : Node {
   public static NetworkNode? Instance { get; private set; }
+  public static bool PendingRematch { get; set; }
+  public static uint LastMaxPlayers { get; set; } = LobbyRules.MIN_PLAYERS;
+  public static uint LastWorldSize { get; set; } = 11;
+  public static uint LastTribe { get; set; }
+  public static uint LastTimerMode { get; set; }
+  public static uint LastGameMode { get; set; }
+  public static uint LastMapType { get; set; }
   public const int MIN_USERNAME_LENGTH = 3, MAX_USERNAME_LENGTH = 32;
   public const int MIN_PASSWORD_LENGTH = 12, MAX_PASSWORD_LENGTH = 128;
 
@@ -162,7 +169,7 @@ public partial class NetworkNode : Node {
     }
     var connection = _connection;
     if (connection == null) {
-      if (Interlocked.Exchange(ref _disconnectedFlag, 0) == 1) {
+      if (Volatile.Read(ref _disconnectedFlag) != 0 && Interlocked.Exchange(ref _disconnectedFlag, 0) == 1) {
         ResetSessionState();
         OnDisconnected?.Invoke();
       }
@@ -173,7 +180,7 @@ public partial class NetworkNode : Node {
       if (!_dispatcher.Dispatch(this, packet)) GD.PushError($"Unhandled {packet.GetType().Name} from the server");
       if (_connection != connection) return;
     }
-    if (Interlocked.Exchange(ref _disconnectedFlag, 0) == 1) {
+    if (Volatile.Read(ref _disconnectedFlag) != 0 && Interlocked.Exchange(ref _disconnectedFlag, 0) == 1) {
       DropConnection(DateTime.UtcNow + RECONNECT_DELAY);
       OnDisconnected?.Invoke();
     }
@@ -255,9 +262,39 @@ public partial class NetworkNode : Node {
     Send(new EndTurnPacket { GameId = gameId, ExpectedTurn = expectedTurn });
   public void ResolveOverdueTurn(ulong gameId, uint turn, uint playerId, bool kick) =>
     Send(new ResolveOverdueTurnPacket { GameId = gameId, ExpectedTurn = turn, ExpectedPlayer = playerId, Kick = kick });
-  public void CreateLobby(uint maxPlayers, uint worldSize, uint tribe, uint timerMode) =>
-    Send(new CreateLobbyPacket { MaxPlayers = maxPlayers, WorldSize = worldSize, Tribe = tribe, TimerMode = timerMode });
-  public void JoinLobby(ulong lobbyId, uint tribe) => Send(new JoinLobbyPacket { LobbyId = lobbyId, Tribe = tribe });
+  public void CreateLobby(
+    uint maxPlayers,
+    uint worldSize,
+    uint tribe,
+    uint timerMode,
+    uint gameMode = 0,
+    uint mapType = 0) {
+    LastMaxPlayers = maxPlayers;
+    LastWorldSize = worldSize;
+    LastTribe = tribe;
+    LastTimerMode = timerMode;
+    LastGameMode = gameMode;
+    LastMapType = mapType;
+    Send(new CreateLobbyPacket {
+      MaxPlayers = maxPlayers,
+      WorldSize = worldSize,
+      Tribe = tribe,
+      TimerMode = timerMode,
+      GameMode = gameMode,
+      MapType = mapType,
+    });
+  }
+  public void JoinLobby(ulong lobbyId, uint tribe) {
+    LastTribe = tribe;
+    if (_lobbies.FirstOrDefault(l => l.Id == lobbyId) is { } lobby) {
+      LastMaxPlayers = lobby.MaxPlayers;
+      LastWorldSize = lobby.WorldSize;
+      LastTimerMode = lobby.TimerMode;
+      LastGameMode = lobby.GameMode;
+      LastMapType = lobby.MapType;
+    }
+    Send(new JoinLobbyPacket { LobbyId = lobbyId, Tribe = tribe });
+  }
   public void LeaveLobby(ulong lobbyId) => Send(new LeaveLobbyPacket { LobbyId = lobbyId });
   public void SetReady(ulong lobbyId, bool ready) => Send(new SetReadyPacket { LobbyId = lobbyId, Ready = ready });
 
