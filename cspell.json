@@ -122,6 +122,12 @@
     "multimesh",
     "srgb",
     "tunables",
-    "vsync"
+    "vsync",
+    "aabb",
+    "dryland",
+    "misclick",
+    "sdfgi",
+    "ssao",
+    "ssil"
   ]
 }
