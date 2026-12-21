@@ -75,7 +75,7 @@ EOF
 }
 
 log() {
-  printf '[openpolytopia-setup] %s\n' "$*"
+  printf '[openpolytopia-setup] %s\n' "$*" >&2
 }
 
 warn() {
