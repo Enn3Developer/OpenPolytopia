@@ -1,0 +1,188 @@
+# cspell:words awalsh shellcheck xvfb
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_NOLOGO: true
+
+jobs:
+  unit-tests:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet Packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore Unit Tests
+        run: dotnet restore OpenPolytopia.UnitTest/OpenPolytopia.UnitTest.csproj
+
+      - name: Run Unit Tests
+        run: dotnet test OpenPolytopia.UnitTest/OpenPolytopia.UnitTest.csproj -c Release --no-restore
+
+      - name: Restore Packet Generator Tests
+        run: dotnet restore OpenPolytopia.PacketGenerator.Tests/OpenPolytopia.PacketGenerator.Tests.csproj
+
+      - name: Run Packet Generator Tests
+        run: dotnet test OpenPolytopia.PacketGenerator.Tests/OpenPolytopia.PacketGenerator.Tests.csproj -c Release --no-restore
+
+  build-check:
+    name: Build Check
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet Packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Build Server
+        run: dotnet build OpenPolytopia.Server/OpenPolytopia.Server.csproj -c Release
+
+      - name: Build Model Forge
+        run: dotnet build tools/ModelForge/ModelForge.csproj -c Release
+
+  visual-tests:
+    name: Visual Tests
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          lfs: true
+          submodules: 'recursive'
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet Packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore Dependencies
+        run: dotnet restore
+
+      - name: Add Graphics Driver Repository
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
+          sudo add-apt-repository -n ppa:kisak/kisak-mesa
+
+      - name: Install Graphics Driver Emulators
+        uses: awalsh128/cache-apt-pkgs-action@latest
+        with:
+          packages: mesa-vulkan-drivers binutils
+          version: 1.0
+
+      - name: Setup Godot
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: global.json
+
+      - name: Generate .NET Bindings
+        run: |
+          cd OpenPolytopia
+          godot --headless --build-solutions --quit || exit 0
+
+      - name: Import Assets
+        run: |
+          cd OpenPolytopia
+          godot --headless --import || exit 0
+
+      - name: Run Visual Tests in Godot
+        run: |
+          cd OpenPolytopia
+          xvfb-run godot --audio-driver Dummy --rendering-driver vulkan --run-tests --quit-on-finish 2>&1 | tee godot-visual-tests.log || true
+          grep -Eq "Test results: Passed: [1-9][0-9]* \| Failed: 0 \|" godot-visual-tests.log
+
+      - name: Upload Visual Test Log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-visual-tests-log
+          path: OpenPolytopia/godot-visual-tests.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+  spellcheck:
+    name: Spellcheck
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
+    defaults:
+      run:
+        working-directory: '.'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check Spelling
+        uses: streetsidesoftware/cspell-action@v9
+        with:
+          config: './cspell.json'
+          incremental_files_only: false
+          root: '.'
+
+  shellcheck:
+    name: Shell Script Check
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Run Shell Script Checks
+        run: |
+          command -v shellcheck >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y shellcheck)
+          shellcheck -x deploy/*.sh

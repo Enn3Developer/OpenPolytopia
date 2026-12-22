@@ -22,7 +22,6 @@
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
     <Title>OpenPolytopia</Title>
-    <Version>0.1.0</Version>
     <Description>OpenPolytopia</Description>
     <Copyright>© 2024 Enn3DevPlayer, GamerPlayer888, Remoxx, C0MPL3XDEV</Copyright>
     <Authors>Enn3DevPlayer, GamerPlayer888, Remoxx, C0MPL3XDEV</Authors>
