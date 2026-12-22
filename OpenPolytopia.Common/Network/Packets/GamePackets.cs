@@ -1,5 +1,7 @@
 namespace OpenPolytopia.Common.Network.Packets;
 
+using System;
+using System.Collections.Generic;
 using Godot;
 using Gameplay;
 
@@ -9,19 +11,68 @@ public partial class GetGameStatePacket : IPacket {
 }
 
 /// <summary>Full game state; Tiles[i] and Troops[i] are packed Tile.Raw and TroopData.Raw (0 = none).</summary>
-[GeneratedPacket]
 public partial class GameStatePacket : IPacket {
-  [PacketField] public GameActionResult Result;
-  [PacketField] public ulong GameId;
-  [PacketField] public uint WorldSize;
-  [PacketField] public uint Turn;
-  [PacketField] public uint CurrentPlayer;
-  [PacketField] public uint MaxTurns;
-  [PacketField] public bool Over;
-  [PacketField] public uint Winner;
-  [PacketField] public List<GamePlayerData> Players = [];
-  [PacketField] public ulong[] Tiles = [];
-  [PacketField] public uint[] Troops = [];
+  public GameActionResult Result;
+  public ulong GameId;
+  public uint WorldSize;
+  public uint Turn;
+  public uint CurrentPlayer;
+  public uint MaxTurns;
+  public bool Over;
+  public uint Winner;
+  public List<GamePlayerData> Players = [];
+  public ulong[] Tiles = [];
+  public uint[] Troops = [];
+  public byte[] FogMask = [];
+  public bool FogEnabled = true;
+  public bool IsSpectator;
+  public bool SpectatorDelayed;
+  public byte[] TileOverlays = [];
+  public byte[] TroopStatuses = [];
+
+  public bool IsTileExplored(uint index) =>
+    FogMask.Length == 0 || ((int)(index >> 3) < FogMask.Length && (FogMask[index >> 3] & (1 << (int)(index & 7))) != 0);
+
+  public void Serialize(List<byte> bytes) {
+    ((byte)Result).Serialize(bytes);
+    GameId.Serialize(bytes);
+    WorldSize.Serialize(bytes);
+    Turn.Serialize(bytes);
+    CurrentPlayer.Serialize(bytes);
+    MaxTurns.Serialize(bytes);
+    Over.Serialize(bytes);
+    Winner.Serialize(bytes);
+    Players.Serialize(bytes);
+    Tiles.Serialize(bytes);
+    Troops.Serialize(bytes);
+    FogMask.Serialize(bytes);
+    FogEnabled.Serialize(bytes);
+    IsSpectator.Serialize(bytes);
+    SpectatorDelayed.Serialize(bytes);
+    TileOverlays.Serialize(bytes);
+    TroopStatuses.Serialize(bytes);
+  }
+
+  public void Deserialize(byte[] bytes, ref uint index) {
+    Result = (GameActionResult)ByteSerialization.Read(bytes, ref index);
+    GameId.Deserialize(bytes, ref index);
+    WorldSize.Deserialize(bytes, ref index);
+    Turn.Deserialize(bytes, ref index);
+    CurrentPlayer.Deserialize(bytes, ref index);
+    MaxTurns.Deserialize(bytes, ref index);
+    Over.Deserialize(bytes, ref index);
+    Winner.Deserialize(bytes, ref index);
+    Players.Clear();
+    Players.Deserialize(bytes, ref index);
+    Tiles = ULongArraySerialization.Read(bytes, ref index);
+    Troops = UIntArraySerialization.Read(bytes, ref index);
+    FogMask = ByteArraySerialization.Read(bytes, ref index);
+    FogEnabled.Deserialize(bytes, ref index);
+    IsSpectator.Deserialize(bytes, ref index);
+    SpectatorDelayed.Deserialize(bytes, ref index);
+    TileOverlays = ByteArraySerialization.Read(bytes, ref index);
+    TroopStatuses = ByteArraySerialization.Read(bytes, ref index);
+  }
 }
 
 [GeneratedPacket]
@@ -190,4 +241,80 @@ public partial class GameOverPacket : IPacket {
   [PacketField] public ulong GameId;
   [PacketField] public uint Winner;
   [PacketField] public List<GamePlayerData> Players = [];
+}
+
+[GeneratedPacket]
+public partial class ChooseCityRewardPacket : IPacket {
+  [PacketField] public uint ExpectedTurn;
+  [PacketField] public ulong GameId;
+  [PacketField] public Vector2I Position;
+  [PacketField] public uint Choice;
+}
+
+[GeneratedPacket]
+public partial class ChooseCityRewardResponsePacket : IPacket {
+  [PacketField] public GameActionResult Result;
+}
+
+[GeneratedPacket]
+public partial class CityRewardChosenPacket : IPacket {
+  [PacketField] public ulong GameId;
+  [PacketField] public uint PlayerId;
+  [PacketField] public Vector2I Position;
+  [PacketField] public uint Level;
+  [PacketField] public uint Choice;
+  [PacketField] public GameUpdate Update = new();
+}
+
+[GeneratedPacket]
+public partial class TileActionPacket : IPacket {
+  [PacketField] public uint ExpectedTurn;
+  [PacketField] public ulong GameId;
+  [PacketField] public Vector2I Position;
+  [PacketField] public uint Action;
+}
+
+[GeneratedPacket]
+public partial class TileActionResponsePacket : IPacket {
+  [PacketField] public GameActionResult Result;
+}
+
+[GeneratedPacket]
+public partial class TileActionAppliedPacket : IPacket {
+  [PacketField] public ulong GameId;
+  [PacketField] public uint PlayerId;
+  [PacketField] public Vector2I Position;
+  [PacketField] public uint Action;
+  [PacketField] public GameUpdate Update = new();
+}
+
+[GeneratedPacket]
+public partial class ChatMessagePacket : IPacket {
+  [PacketField] public ulong GameId;
+  [PacketField] public uint SenderId;
+  [PacketField] public string SenderName = "";
+  [PacketField] public string Text = "";
+}
+
+[GeneratedPacket]
+public partial class MapPingPacket : IPacket {
+  [PacketField] public ulong GameId;
+  [PacketField] public uint SenderId;
+  [PacketField] public Vector2I Tile;
+  [PacketField] public uint PingKind;
+}
+
+internal static class WaveTwoFivePacketRegistration {
+  [System.Runtime.CompilerServices.ModuleInitializer]
+  internal static void Register() {
+    PacketRegistrar.RegisterAllPackets();
+    PacketRegistrar.RegisterPacket<ChooseCityRewardPacket>(56);
+    PacketRegistrar.RegisterPacket<ChooseCityRewardResponsePacket>(57);
+    PacketRegistrar.RegisterPacket<CityRewardChosenPacket>(58);
+    PacketRegistrar.RegisterPacket<TileActionPacket>(59);
+    PacketRegistrar.RegisterPacket<TileActionResponsePacket>(60);
+    PacketRegistrar.RegisterPacket<TileActionAppliedPacket>(61);
+    PacketRegistrar.RegisterPacket<ChatMessagePacket>(62);
+    PacketRegistrar.RegisterPacket<MapPingPacket>(63);
+  }
 }

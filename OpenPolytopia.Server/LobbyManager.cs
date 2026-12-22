@@ -5,8 +5,21 @@ using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>Owns all the lobbies on the server.</summary>
 public class LobbyManager {
+  public const uint BOT_ID_BASE = 0x8000_0000u;
+
   private readonly Dictionary<ulong, LobbyData> _lobbies = new();
   private ulong _nextId;
+  private uint _nextBotCounter;
+
+  public static bool IsBotAccountId(uint accountId) => (accountId & BOT_ID_BASE) != 0;
+
+  public static string BotDisplayName(byte difficulty) => difficulty switch {
+    1 => "Bot (Easy)",
+    2 => "Bot (Normal)",
+    3 => "Bot (Hard)",
+    4 => "Bot (Crazy)",
+    _ => "Bot"
+  };
 
   public ulong LastId => _nextId;
   public IReadOnlyCollection<LobbyData> Lobbies => _lobbies.Values;
@@ -18,35 +31,129 @@ public class LobbyManager {
   public void Restore(ulong lastId, IEnumerable<LobbyData> lobbies) {
     _lobbies.Clear();
     _nextId = lastId;
-    foreach (var lobby in lobbies)
+    _nextBotCounter = 0;
+    foreach (var lobby in lobbies) {
       if (lobby.Id == 0 || lobby.Id > lastId || !_lobbies.TryAdd(lobby.Id, lobby))
         throw new InvalidDataException("Invalid persisted lobby id");
+      foreach (var p in lobby.Players) {
+        if (IsBotAccountId(p.PlayerId)) {
+          var num = p.PlayerId & ~BOT_ID_BASE;
+          if (num > _nextBotCounter) _nextBotCounter = num;
+        }
+      }
+    }
   }
 
   public LobbyActionResult CreateLobby(uint maxPlayers, uint worldSize, LobbyPlayerData creator,
-    out LobbyData? lobby, uint timerMode = 1) {
-    if (!LobbyRules.IsValidLobby(maxPlayers, worldSize) || timerMode > 1) {
+    out LobbyData? lobby, uint timerMode = 1, uint gameMode = 0, uint mapType = 0,
+    int mapSeed = 0, byte tribeDraftMode = 0, bool fogEnabled = true, bool allowSpectators = true,
+    bool spectatorDelay = false) {
+    if (!LobbyRules.IsValidLobby(maxPlayers, worldSize) || timerMode > 1 || gameMode > 2 || mapType > 3 ||
+        tribeDraftMode > 2 || creator.TeamId > 4) {
       lobby = null;
       return LobbyActionResult.InvalidParameters;
     }
     lobby = new LobbyData {
-      Id = ++_nextId, MaxPlayers = maxPlayers, WorldSize = worldSize, Players = [creator], TimerMode = timerMode
+      Id = ++_nextId, MaxPlayers = maxPlayers, WorldSize = worldSize, Players = [creator],
+      TimerMode = timerMode, GameMode = gameMode, MapType = mapType,
+      MapSeed = mapSeed, TribeDraftMode = tribeDraftMode, FogEnabled = fogEnabled,
+      AllowSpectators = allowSpectators, SpectatorDelay = spectatorDelay
     };
     _lobbies[lobby.Id] = lobby;
     return LobbyActionResult.Ok;
   }
 
   public LobbyActionResult JoinLobby(ulong lobbyId, LobbyPlayerData player) {
+    if (player.TeamId > 4) return LobbyActionResult.InvalidParameters;
     if (!TryGetOpenLobby(lobbyId, out var lobby, out var error)) return error;
     if (lobby[player.PlayerId] != null) return LobbyActionResult.AlreadyJoinedLobby;
     if (lobby.PlayersCount >= lobby.MaxPlayers) return LobbyActionResult.LobbyFull;
+    if (lobby.TribeDraftMode == 1 && lobby.Players.Any(p => p.Tribe == player.Tribe))
+      return LobbyActionResult.InvalidParameters;
+    if (lobby.TribeDraftMode == 2 && lobby.Players.Count > 0)
+      player.Tribe = lobby.Players[0].Tribe;
     lobby.Players.Add(player);
+    return LobbyActionResult.Ok;
+  }
+  public LobbyActionResult SetTeam(ulong lobbyId, uint playerId, byte teamId) {
+    if (teamId > 4) return LobbyActionResult.InvalidParameters;
+    if (!TryGetOpenLobbyPlayer(lobbyId, playerId, out _, out var player, out var error)) return error;
+    player.TeamId = teamId;
     return LobbyActionResult.Ok;
   }
   public LobbyActionResult LeaveLobby(ulong lobbyId, uint playerId) {
     if (!TryGetOpenLobbyPlayer(lobbyId, playerId, out var lobby, out var player, out var error)) return error;
     lobby.Players.Remove(player);
-    if (lobby.PlayersCount == 0) _lobbies.Remove(lobby.Id);
+    if (lobby.PlayersCount == 0 || lobby.Players.All(p => p.IsBot)) _lobbies.Remove(lobby.Id);
+    return LobbyActionResult.Ok;
+  }
+  public LobbyActionResult AddBot(ulong lobbyId, uint requesterId, byte difficulty, uint tribe, byte teamId,
+    IReadOnlyList<uint> validTribes, out uint botSlotId) {
+    botSlotId = 0;
+    if (difficulty is < 1 or > 4 || teamId > 4 || validTribes.Count == 0)
+      return LobbyActionResult.InvalidParameters;
+    if (!TryGetOpenLobby(lobbyId, out var lobby, out var error)) return error;
+    if (lobby.Players.Count == 0 || lobby.Players[0].PlayerId != requesterId)
+      return LobbyActionResult.InvalidParameters;
+    if (lobby.PlayersCount >= lobby.MaxPlayers) return LobbyActionResult.LobbyFull;
+
+    uint chosenTribe;
+    if (lobby.TribeDraftMode == 2) {
+      chosenTribe = lobby.Players[0].Tribe;
+    }
+    else if (lobby.TribeDraftMode == 1) {
+      var taken = lobby.Players.Select(p => p.Tribe).ToHashSet();
+      if (tribe == uint.MaxValue) {
+        var available = validTribes.Where(t => !taken.Contains(t)).ToList();
+        if (available.Count == 0) return LobbyActionResult.InvalidParameters;
+        chosenTribe = available[Random.Shared.Next(available.Count)];
+      }
+      else {
+        if (!validTribes.Contains(tribe) || taken.Contains(tribe))
+          return LobbyActionResult.InvalidParameters;
+        chosenTribe = tribe;
+      }
+    }
+    else {
+      if (tribe == uint.MaxValue) {
+        chosenTribe = validTribes[Random.Shared.Next(validTribes.Count)];
+      }
+      else {
+        if (!validTribes.Contains(tribe)) return LobbyActionResult.InvalidParameters;
+        chosenTribe = tribe;
+      }
+    }
+
+    uint slotId;
+    do {
+      _nextBotCounter = (_nextBotCounter + 1) & 0x7FFF_FFFFu;
+      if (_nextBotCounter == 0) _nextBotCounter = 1;
+      slotId = BOT_ID_BASE | _nextBotCounter;
+    } while (lobby[slotId] != null);
+
+    lobby.Players.Add(new LobbyPlayerData {
+      PlayerId = slotId,
+      Name = BotDisplayName(difficulty),
+      Tribe = chosenTribe,
+      Ready = true,
+      TeamId = teamId,
+      IsBot = true,
+      BotDifficulty = difficulty
+    });
+    botSlotId = slotId;
+
+    if (lobby.PlayersCount == lobby.MaxPlayers && lobby.PlayersCount >= LobbyRules.MIN_PLAYERS &&
+        lobby.ReadyCount == lobby.PlayersCount)
+      lobby.Starting = true;
+    return LobbyActionResult.Ok;
+  }
+  public LobbyActionResult RemoveBot(ulong lobbyId, uint requesterId, uint botSlotId) {
+    if (!TryGetOpenLobby(lobbyId, out var lobby, out var error)) return error;
+    if (lobby.Players.Count == 0 || lobby.Players[0].PlayerId != requesterId)
+      return LobbyActionResult.InvalidParameters;
+    if (lobby[botSlotId] is not { IsBot: true } bot)
+      return LobbyActionResult.InvalidParameters;
+    lobby.Players.Remove(bot);
     return LobbyActionResult.Ok;
   }
   public LobbyActionResult SetReady(ulong lobbyId, uint playerId, bool ready) {
@@ -68,7 +175,7 @@ public class LobbyManager {
     foreach (var lobby in _lobbies.Values.ToArray()) {
       if (lobby[playerId] is not { } player) continue;
       lobby.Players.Remove(player);
-      if (lobby.PlayersCount == 0) {
+      if (lobby.PlayersCount == 0 || lobby.Players.All(p => p.IsBot)) {
         _lobbies.Remove(lobby.Id);
         deleted.Add(lobby.Id);
       }

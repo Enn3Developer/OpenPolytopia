@@ -15,6 +15,16 @@ public partial class CreateLobbyPacket : IPacket {
   [PacketField] public uint MaxPlayers;
   [PacketField] public uint WorldSize;
   [PacketField] public uint Tribe;
+  /// <summary>Game mode: 0 for Might, 1 for Perfection, 2 for Glory.</summary>
+  [PacketField] public uint GameMode;
+  /// <summary>Map type: 0 for Continents, 1 for Dryland, 2 for Lakes, 3 for Archipelago.</summary>
+  [PacketField] public uint MapType;
+  [PacketField] public int MapSeed;
+  [PacketField] public byte TribeDraftMode;
+  [PacketField] public bool FogEnabled = true;
+  [PacketField] public bool AllowSpectators = true;
+  [PacketField] public bool SpectatorDelay;
+  [PacketField] public byte TeamId;
 }
 
 [GeneratedPacket]
@@ -27,6 +37,7 @@ public partial class CreateLobbyResponsePacket : IPacket {
 public partial class JoinLobbyPacket : IPacket {
   [PacketField] public ulong LobbyId;
   [PacketField] public uint Tribe;
+  [PacketField] public byte TeamId;
 }
 
 [GeneratedPacket]

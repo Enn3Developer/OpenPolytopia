@@ -7,19 +7,18 @@ using OpenPolytopia.Common.Network;
 using OpenPolytopia.Common.Network.Packets;
 
 public partial class GameServer {
-  private readonly ServerStore _store = new(databasePath ??
-    Environment.GetEnvironmentVariable("OPENPOLYTOPIA_DATABASE") ?? "openpolytopia.db");
+  private readonly ServerStore _store;
   private static readonly JsonSerializerOptions _json = new() { IncludeFields = true };
   private readonly List<Action> _outbox = [];
   private string? _savedState;
   private readonly Dictionary<uint, string> _pendingRenames = new();
 
   private sealed record SavedSession(ulong Id, GameSnapshot Game, Dictionary<int, uint> Accounts,
-    Dictionary<int, string> Names, TurnClockState? Clock);
+    Dictionary<int, string> Names, TurnClockState? Clock, List<ReplayFrame>? ReplayFrames = null);
   private sealed record SavedServer(int Version, ulong NextLobbyId, List<LobbyData> Lobbies, List<SavedSession> Games);
 
   private static SavedSession SaveSession(GameSession s) =>
-    new(s.Id, s.Game.ToSnapshot(), new(s.Accounts), new(s.Names), s.Clock?.ToSnapshot());
+    new(s.Id, s.Game.ToSnapshot(), new(s.Accounts), new(s.Names), s.Clock?.ToSnapshot(), [.. s.ReplayFrames]);
   private string CaptureState(bool includeCompleted = true) => JsonSerializer.Serialize(new SavedServer(2,
     _lobbyManager.LastId, [.. _lobbyManager.Lobbies],
     [.. _gameManager.Sessions.Where(s => includeCompleted || !s.Game.Over).Select(SaveSession)]), _json);
@@ -42,6 +41,7 @@ public partial class GameServer {
     troops.RegisterTroops(_gameData.TroopsSerializedData);
     var game = Game.Restore(saved.Game, troops, _gameData.Tribes, _gameData.Buildings, _gameData.TechTreeDefinition);
     var session = new GameSession(saved.Id, game, saved.Accounts, saved.Names);
+    session.RestoreReplayFrames(saved.ReplayFrames);
     if (saved.Clock != null) session.Clock = TurnClock.FromSnapshot(saved.Clock);
     else if (!game.Over) {
       if (!legacy) throw new InvalidDataException("Missing saved turn clock");
@@ -69,21 +69,28 @@ public partial class GameServer {
     var names = new Dictionary<uint, string>(_playerNames);
     var accounts = new Dictionary<uint, uint>(_authenticated);
     var tokens = new Dictionary<uint, string>(_sessionTokens);
+    var unauthenticated = new Dictionary<uint, DateTimeOffset>(_unauthenticatedSince);
     var attachments = _gameManager.Sessions.Where(s => s.Connections.Count != 0)
       .ToDictionary(s => s.Id, s => s.Connections.ToArray());
+    var spectators = _gameManager.Sessions.Where(s => s.SpectatorConnections.Count != 0)
+      .ToDictionary(s => s.Id, s => s.SpectatorConnections.ToArray());
     try {
       before = _savedState ??= CaptureState();
       var now = _timeProvider.GetUtcNow();
       var changes = stateMayChange || _lobbyManager.Lobbies.Any(l => l.Starting) ||
         _gameManager.Sessions.Any(s => !s.Game.Over && s.Clock?.Mode == TurnTimerMode.Live && s.Clock.IsExpired(now));
+      EvictUnauthenticated(now);
       ProcessTimers(now);
       await action();
       SynchronizeClocks(_timeProvider.GetUtcNow());
-      var completed = _gameManager.Sessions.Where(s => s.Game.Over).Select(s =>
+      var finishedAt = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
+      var completedSessions = _gameManager.Sessions.Where(s => s.Game.Over).ToArray();
+      var completed = completedSessions.Select(s =>
         new ArchivedGame(s.Id, JsonSerializer.Serialize(SaveSession(s), _json), s.Accounts.Values.ToArray())).ToArray();
+      var completedMatches = completedSessions.Select(s => s.BuildCompletedMatchRecord(finishedAt)).ToArray();
       var after = changes || completed.Length != 0 ? CaptureState(false) : before;
       if (after != before || _pendingRenames.Count != 0 || completed.Length != 0)
-        _store.SaveState(after, _pendingRenames, completed);
+        _store.SaveState(after, _pendingRenames, completed, completedMatches);
       _savedState = after;
       committed = true;
       foreach (var game in completed) _gameManager.RemoveGame(game.Id);
@@ -96,9 +103,13 @@ public partial class GameServer {
       RestoreDict(_authenticated, accounts);
       RestoreDict(_sessionTokens, tokens);
       RestoreDict(_playerNames, names);
+      RestoreDict(_unauthenticatedSince, unauthenticated);
       foreach (var (id, connections) in attachments)
         foreach (var (playerId, connectionId) in connections)
           _gameManager[id]!.Join(_gameManager[id]!.Accounts[playerId], connectionId);
+      foreach (var (id, connIds) in spectators)
+        if (_gameManager[id] is { } restored)
+          foreach (var connId in connIds) restored.AddSpectator(connId);
       throw;
     }
     finally {

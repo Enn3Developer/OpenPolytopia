@@ -74,6 +74,11 @@ jobs:
           cd OpenPolytopia
           godot --headless --build-solutions --quit || exit 0
 
+      - name: 🎨 Import Assets
+        run: |
+          cd OpenPolytopia
+          godot --headless --import || exit 0
+
       - name: 🌋 Run Tests in Godot
         run: |
           cd OpenPolytopia

@@ -34,4 +34,26 @@ public class CityDataTest {
     lv.Population = 3;
     (lv.LevelUp(), lv.Level, lv.Population).ShouldBe((true, 2, 1));
   }
+
+  [Fact]
+  public void TestPendingRewardLevelIsolationAndClamping() {
+    var c = new CityData {
+      Owner = 3, Level = 5, Population = 4, Troops = 6, Parks = 7,
+      Wall = true, Forge = true, Capital = true, Connected = true
+    };
+    c.PendingRewardLevel.ShouldBe(0);
+
+    for (var level = 0; level <= 5; level++) {
+      c.PendingRewardLevel = level;
+      (c.PendingRewardLevel, c.Owner, c.Level, c.Population, c.Troops, c.Parks, c.Wall, c.Forge, c.Capital, c.Connected)
+        .ShouldBe((level, 3, 5, 4, 6, 7, true, true, true, true));
+    }
+
+    c.PendingRewardLevel = 99;
+    c.PendingRewardLevel.ShouldBe(7);
+    c.PendingRewardLevel = -5;
+    c.PendingRewardLevel.ShouldBe(0);
+    (c.Owner, c.Level, c.Population, c.Troops, c.Parks, c.Wall, c.Forge, c.Capital, c.Connected)
+      .ShouldBe((3, 5, 4, 6, 7, true, true, true, true));
+  }
 }

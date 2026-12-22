@@ -46,9 +46,13 @@ public static class PacketProtocol {
     try {
       packet.Deserialize(content, ref index);
     }
-    catch (Exception e) when (e is IndexOutOfRangeException or ArgumentOutOfRangeException) {
+    catch (Exception e) when (e is IndexOutOfRangeException or ArgumentException
+                                or OverflowException or InvalidDataException) {
       throw new ProtocolViolationException($"Malformed payload for packet {packet.GetType().Name}");
     }
+
+    if (index != content.Length)
+      throw new ProtocolViolationException($"Malformed payload length for packet {packet.GetType().Name}");
 
     return packet;
   }

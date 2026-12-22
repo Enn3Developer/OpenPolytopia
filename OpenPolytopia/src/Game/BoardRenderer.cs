@@ -1,0 +1,383 @@
+namespace OpenPolytopia;
+
+using System;
+using System.Collections.Generic;
+using Godot;
+using OpenPolytopia.Common;
+using OpenPolytopia.Common.Gameplay;
+
+/// <summary>
+/// Lays the match out on the table: tray, tiles, scenery and pieces, all taken from the model files in
+/// <c>assets/models</c>. Light, table and room come from <c>assets/stage/stage.tscn</c>.
+/// </summary>
+public partial class BoardRenderer : Node3D {
+  public const float TILE_SIZE = 1.0f;
+
+  internal const float LAND_TOP_Y = 0.25f;
+  internal const float WATER_TOP_Y = 0.09f;
+  internal const float OCEAN_TOP_Y = 0.02f;
+
+  private const string STAGE_SCENE = "res://assets/stage/stage.tscn";
+  private const string PAINT_MATERIAL = "res://assets/materials/paint.tres";
+  private const string WATER_MATERIAL = "res://assets/materials/water.tres";
+  private const string TURNING_MATERIAL = "res://assets/materials/paint_turning.tres";
+  private const string STEALTH_MATERIAL = "res://assets/materials/paint_stealth.tres";
+  private const string MARKER_MATERIALS = "res://assets/materials/marker_";
+  private const float MARKER_OFFSET = 0.012f;
+
+  private static readonly Color _selectColor = Color.FromHtml("#F2BF4A");
+  private static readonly Color _hoverColor = Color.FromHtml("#FFF6E0");
+  private static readonly Color _moveColor = Color.FromHtml("#F7EBCB");
+  private static readonly Color _embarkColor = Color.FromHtml("#5CD3C2");
+  private static readonly Color _disembarkColor = Color.FromHtml("#A5D95C");
+  private static readonly Color _attackColor = Color.FromHtml("#E5433D");
+  private static readonly Color _magicColor = Color.FromHtml("#B55CE0");
+
+  private static readonly Vector2I[] _cardinalDirs = [new(0, 1), new(1, 0), new(0, -1), new(-1, 0)];
+  private static readonly Vector2I[] _allDirs = [
+    new(1, 0), new(-1, 0), new(0, 1), new(0, -1), new(1, 1), new(-1, 1), new(1, -1), new(-1, -1),
+  ];
+
+  private readonly ModelLibrary _models = new();
+  private readonly Dictionary<string, Material> _materials = [];
+  private readonly HashSet<uint> _refreshScratch = [];
+
+  private Node3D _sceneryRoot = null!;
+  private Node3D _tilesRoot = null!;
+  private Node3D _troopsRoot = null!;
+  private Node3D _highlightsRoot = null!;
+  private Node3D _hoverRoot = null!;
+  private Node3D _effectsRoot = null!;
+  private ModelBatcher _scenery = null!;
+  private BoardBadges? _badges;
+  private DirectionalLight3D? _lamp;
+  private ShaderMaterial? _tableMaterial;
+  private Node3D? _hoverFrame;
+
+  private uint _renderedWorldSize;
+  private ClientGameState? _lastState;
+  private bool[] _lastExplored = [];
+  private Vector2I? _hoveredTile;
+  private Vector2I? _selectedTile;
+  private bool _initialized;
+
+  public override void _Ready() {
+    EnsureInitialized();
+    SetProcess(false);
+  }
+
+  public override void _ExitTree() {
+    while (_labelPool.Count > 0) {
+      var label = _labelPool.Pop();
+      if (IsInstanceValid(label)) label.QueueFree();
+    }
+
+    _badges?.ClearAll();
+    _badges = null;
+    _models.Clear();
+    _materials.Clear();
+    _cityLabels.Clear();
+    _pieces.Clear();
+    _fallen.Clear();
+    _tilesBuiltWithTroop.Clear();
+    _refreshScratch.Clear();
+    _lamp = null;
+    _tableMaterial = null;
+    _hoverFrame = null;
+    _lastState = null;
+    _lastExplored = [];
+    _selectedTile = null;
+    _initialized = false;
+  }
+
+  /// <summary>Keeps the shadows as sharp as possible: they only need to reach the far end of what is on screen.</summary>
+  public void UpdateShadowFrustum(float cameraSize) {
+    if (_lamp == null || !IsInstanceValid(_lamp)) return;
+    _lamp.DirectionalShadowMaxDistance = IsometricCamera.FarthestGround(cameraSize);
+  }
+
+  /// <summary>Shows or hides everything written over the board.</summary>
+  public void ShowLabels(bool shown) {
+    EnsureInitialized();
+    if (_badges != null) _badges.Visible = shown;
+  }
+
+  public void RenderFull(ClientGameState state) {
+    ArgumentNullException.ThrowIfNull(state);
+    EnsureInitialized();
+    _lastState = state;
+    _renderedWorldSize = state.WorldSize;
+    _selectedTile = null;
+
+    ReleaseAllCityLabels();
+    _badges?.ClearAll();
+    ClearChildren(_tilesRoot);
+    ClearChildren(_troopsRoot);
+    ClearChildren(_highlightsRoot);
+    _pieces.Clear();
+    _fallen.Clear();
+
+    var cells = state.WorldSize * state.WorldSize;
+    if (_lastExplored.Length != (int)cells) _lastExplored = new bool[cells];
+    for (var i = 0u; i < cells; i++) _lastExplored[i] = state.IsTileExplored(state.Grid.IndexToGridPosition(i));
+
+    RebuildScenery(state);
+    for (var i = 0u; i < cells; i++) AttachCityLabel(state, i);
+    SyncPieces(state, animateArrivals: false);
+    SetHoveredTile(_hoveredTile);
+  }
+
+  public void RefreshTiles(ClientGameState state, IEnumerable<uint> changedIndices) {
+    ArgumentNullException.ThrowIfNull(state);
+    ArgumentNullException.ThrowIfNull(changedIndices);
+    EnsureInitialized();
+
+    if (state.WorldSize != _renderedWorldSize) {
+      RenderFull(state);
+      return;
+    }
+
+    _lastState = state;
+    var cells = state.WorldSize * state.WorldSize;
+    _refreshScratch.Clear();
+    foreach (var index in changedIndices) {
+      if (index < cells) _refreshScratch.Add(index);
+    }
+
+    if (_lastExplored.Length != (int)cells) {
+      _lastExplored = new bool[cells];
+      for (var i = 0u; i < cells; i++) _lastExplored[i] = state.IsTileExplored(state.Grid.IndexToGridPosition(i));
+    }
+
+    // Tiles that were face down until now are turned over in front of the player.
+    const int maxFlipsPerRefresh = 24;
+    var flips = 0;
+    for (var i = 0u; i < cells; i++) {
+      var pos = state.Grid.IndexToGridPosition(i);
+      var explored = state.IsTileExplored(pos);
+      if (explored == _lastExplored[i]) continue;
+      _lastExplored[i] = explored;
+      _refreshScratch.Add(i);
+      if (explored && flips < maxFlipsPerRefresh) FlipTile(pos, flips++);
+    }
+
+    foreach (var index in _refreshScratch) {
+      ReleaseCityLabel(index);
+      AttachCityLabel(state, index);
+    }
+
+    RebuildScenery(state);
+    SyncPieces(state, animateArrivals: true);
+    SetHoveredTile(_hoveredTile);
+  }
+
+  public void UpdateHighlights(
+    ClientGameState state,
+    Vector2I? selectedTile,
+    HashSet<Vector2I> reachableTiles,
+    List<AttackTargetInfo> attackTargets) {
+    ArgumentNullException.ThrowIfNull(state);
+    ArgumentNullException.ThrowIfNull(reachableTiles);
+    ArgumentNullException.ThrowIfNull(attackTargets);
+    EnsureInitialized();
+    _lastState = state;
+    _selectedTile = selectedTile;
+    ClearChildren(_highlightsRoot);
+    LiftPiece(selectedTile);
+
+    var selected = selectedTile is { } at && state.IsInside(at) ? state.Troops[at] : default;
+    var naval = selected.IsValid() && ModelLibrary.IsNavalUnit(selected.Type);
+    var converts = selected.IsValid() &&
+      (selected.Type == TroopType.MindBender || state.Troops[selected.Type].Skills.HasSkill(Skill.Convert));
+
+    if (selectedTile is { } sel && state.IsInside(sel)) {
+      LayMarker("markers/select", "select", _selectColor, TileTop(state, sel));
+    }
+
+    foreach (var pos in reachableTiles) {
+      if (!state.IsInside(pos)) continue;
+      var tile = state.Grid[pos];
+      var place = StandingPlace(state, pos, naval);
+      if (selected.IsValid() && !naval && IsOwnPort(tile, selected.Player)) {
+        LayMarker("markers/embark", "move", _embarkColor, StandingPlace(state, pos, naval: true));
+      }
+      else {
+        LayMarker("markers/move", "move", naval && TroopMovement.IsGround(tile) ? _disembarkColor : _moveColor, place);
+      }
+    }
+
+    foreach (var target in attackTargets) {
+      if (!state.IsInside(target.Position)) continue;
+      var place = StandingPlace(state, target.Position);
+      if (IsInfiltration(state, selected, target.Position)) {
+        LayMarker("markers/infiltrate", "dagger", _magicColor, TileTop(state, target.Position));
+      }
+      else {
+        LayMarker(converts ? "markers/convert" : "markers/attack", "target", converts ? _magicColor : _attackColor, place);
+      }
+    }
+  }
+
+  public void SetHoveredTile(Vector2I? tile) {
+    EnsureInitialized();
+    _hoveredTile = tile;
+    if (_hoverFrame == null || !IsInstanceValid(_hoverFrame)) return;
+
+    _hoverFrame.Visible = tile is { } pos && _lastState != null && _lastState.IsInside(pos);
+    if (_hoverFrame.Visible) _hoverFrame.Position = TileTop(_lastState!, tile!.Value) + new Vector3(0f, MARKER_OFFSET, 0f);
+  }
+
+  public void SetAttackPreview(ClientGameState state, AttackTargetInfo? preview) {
+    ArgumentNullException.ThrowIfNull(state);
+    EnsureInitialized();
+    if (_badges == null) return;
+
+    _badges.ClearForecast();
+    if (preview is not { } info || !state.IsInside(info.Position)) return;
+
+    var from = _selectedTile is { } sel && state.IsInside(sel) ? sel : (Vector2I?)null;
+    var attacker = from is { } a ? state.Troops[a] : default;
+    if (IsInfiltration(state, attacker, info.Position)) {
+      Forecast(state, info.Position, "Infiltrate", UiTheme.Magic);
+      return;
+    }
+    if (info is { ExpectedDamage: 0, KillsTarget: false }) {
+      Forecast(state, info.Position, "Convert", UiTheme.Magic);
+      return;
+    }
+
+    Forecast(state, info.Position, Loss(state.Troops[info.Position].Hp, info.ExpectedDamage, info.KillsTarget), UiTheme.Danger);
+    if (from is { } mine && info.RetaliationDamage > 0) Forecast(state, mine, Loss(attacker.Hp, info.RetaliationDamage, info.KillsAttacker), UiTheme.Walnut);
+  }
+
+  private static string Loss(uint health, uint damage, bool dies) => $"{health} → {(dies || damage >= health ? 0 : health - damage)}";
+
+  private void Forecast(ClientGameState state, Vector2I pos, string text, Color color) =>
+    _badges?.Forecast(pos, StandingPlace(state, pos) + new Vector3(0f, PieceTop(state, pos) + 0.12f, 0f), text, color);
+
+  internal bool TryGetTileSurfaceY(Vector2I pos, out float topY) {
+    var known = _lastState != null && _lastState.IsInside(pos);
+    topY = known ? TileTop(_lastState!, pos).Y : LAND_TOP_Y;
+    return known;
+  }
+
+  // Setup -----------------------------------------------------------------------------------------------------
+
+  private void EnsureInitialized() {
+    if (_initialized) return;
+
+    var stage = GetNodeOrNull<Node3D>("Stage");
+    if (stage == null) {
+      stage = GD.Load<PackedScene>(STAGE_SCENE).Instantiate<Node3D>();
+      stage.Name = "Stage";
+      AddChild(stage);
+    }
+    _lamp = stage.GetNode<DirectionalLight3D>("Lamp");
+    if (stage.GetNode<MeshInstance3D>("Table/surface") is { MaterialOverride: ShaderMaterial cloth } table) {
+      _tableMaterial = (ShaderMaterial)cloth.Duplicate();
+      table.MaterialOverride = _tableMaterial;
+    }
+
+    _sceneryRoot = EmptyGroup("Scenery");
+    _tilesRoot = EmptyGroup("Tiles");
+    _troopsRoot = EmptyGroup("Troops");
+    _highlightsRoot = EmptyGroup("Highlights");
+    _hoverRoot = EmptyGroup("Hover");
+    _effectsRoot = EmptyGroup("Effects");
+    _scenery = new ModelBatcher(_sceneryRoot);
+
+    _badges = GetNodeOrNull<BoardBadges>("Badges");
+    if (_badges == null) {
+      _badges = new BoardBadges { Name = "Badges", Layer = 5 };
+      AddChild(_badges);
+    }
+
+    _hoverFrame = _models["markers/hover"].Place(_hoverColor, material: MarkerMaterial("still"), castShadow: false);
+    _hoverFrame.Visible = false;
+    _hoverRoot.AddChild(_hoverFrame);
+    _initialized = true;
+  }
+
+  private Node3D EmptyGroup(string name) {
+    var group = GetNodeOrNull<Node3D>(name);
+    if (group == null) {
+      group = new Node3D { Name = name };
+      AddChild(group);
+    }
+    ClearChildren(group);
+    return group;
+  }
+
+  private static void ClearChildren(Node parent) {
+    foreach (var child in parent.GetChildren()) {
+      parent.RemoveChild(child);
+      child.QueueFree();
+    }
+  }
+
+  private Material LoadMaterial(string path) {
+    if (!_materials.TryGetValue(path, out var material)) _materials[path] = material = GD.Load<Material>(path);
+    return material;
+  }
+
+  private Material MarkerMaterial(string motion) => LoadMaterial($"{MARKER_MATERIALS}{motion}.tres");
+
+  private void LayMarker(string model, string motion, Color color, Vector3 place) {
+    var marker = _models[model].Place(color, material: MarkerMaterial(motion), castShadow: false);
+    marker.Position = place + new Vector3(0f, MARKER_OFFSET, 0f);
+    _highlightsRoot.AddChild(marker);
+  }
+
+  // Where things are -------------------------------------------------------------------------------------------
+
+  private static Vector3 TileOrigin(Vector2I pos) => new(pos.X * TILE_SIZE, 0f, pos.Y * TILE_SIZE);
+
+  private static float TileTopY(TileKind kind) => kind switch {
+    TileKind.Water => WATER_TOP_Y,
+    TileKind.Ocean => OCEAN_TOP_Y,
+    _ => LAND_TOP_Y,
+  };
+
+  private static Vector3 TileTop(ClientGameState state, Vector2I pos) =>
+    TileOrigin(pos) + new Vector3(0f, state.IsTileExplored(pos) ? TileTopY(state.Grid[pos].Kind) : LAND_TOP_Y, 0f);
+
+  private static bool IsSea(TileKind kind) => kind is TileKind.Water or TileKind.Ocean;
+
+  private static bool IsOwnPort(Tile tile, uint player) =>
+    IsPort(tile) && tile.Owner == (int)player;
+
+  private static bool IsPort(Tile tile) =>
+    tile.Kind == TileKind.Water && tile.GetTileBuilding<WaterTileBuilding>() == WaterTileBuilding.Port;
+
+  /// <summary>Cloaks and dinghies slip into enemy cities instead of attacking them.</summary>
+  private static bool IsInfiltration(ClientGameState state, TroopData attacker, Vector2I target) {
+    if (!attacker.IsValid() || attacker.Type is not (TroopType.Cloak or TroopType.Dinghy)) return false;
+    var tile = state.Grid[target];
+    return tile.Kind == TileKind.Village && tile.City != 0 && tile.Owner != 0 && tile.Owner != (int)attacker.Player;
+  }
+
+  private static Vector2I? PortLandDirection(ClientGameState state, Vector2I pos) {
+    foreach (var dir in _cardinalDirs) {
+      var next = pos + dir;
+      if (state.IsInside(next) && TroopMovement.IsGround(state.Grid[next])) return dir;
+    }
+    return null;
+  }
+
+  /// <summary>Rotation that turns the model's +Z towards a direction of the grid.</summary>
+  private static float YawTowards(Vector2I dir) => Mathf.Atan2(dir.X, dir.Y);
+
+  private static uint HashTile(int x, int y) {
+    var hash = unchecked((uint)((x * 73856093) ^ (y * 19349663)) ^ 0x9E3779B9u);
+    hash = unchecked((hash ^ (hash >> 15)) * 0x85EB_CA77u);
+    return hash ^ (hash >> 13);
+  }
+
+  /// <summary>Repeatable random number between 0 and 1 for a tile.</summary>
+  private static float Chance(uint hash, int salt) {
+    var mixed = unchecked((hash + ((uint)salt * 0x27D4EB2Du)) * 0x9E3779B1u);
+    mixed = unchecked((mixed ^ (mixed >> 15)) * 0x85EB_CA77u);
+    mixed ^= mixed >> 13;
+    return (mixed & 0xFFFFFFu) / 16777216f;
+  }
+}

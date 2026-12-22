@@ -15,7 +15,10 @@ public class GameManager {
   public GameSession? FindByConnection(uint connectionId) => _sessions.Values.FirstOrDefault(s => s.PlayerIdOf(connectionId) != 0);
   public IEnumerable<GameSession> FindByAccount(uint accountId) => _sessions.Values.Where(s => s.PlayerIdOfAccount(accountId) != 0);
   public void Disconnect(uint connectionId) {
-    foreach (var session in _sessions.Values) session.RemoveConnection(connectionId);
+    foreach (var session in _sessions.Values) {
+      session.RemoveConnection(connectionId);
+      session.RemoveSpectator(connectionId);
+    }
   }
 
   public GameSession? RemovePlayer(uint connectionId, out int playerId) {
@@ -30,6 +33,12 @@ public class GameManager {
     ArgumentNullException.ThrowIfNull(data);
     if (lobby.Players.Count is < 2 or > 16)
       throw new ArgumentException($"a game needs 2 to 16 players, got {lobby.Players.Count}", nameof(lobby));
+    if (lobby.GameMode > 2)
+      throw new ArgumentException($"invalid game mode: {lobby.GameMode}", nameof(lobby));
+    if (lobby.MapType > 3)
+      throw new ArgumentException($"invalid map type: {lobby.MapType}", nameof(lobby));
+    if (lobby.TribeDraftMode > 2)
+      throw new ArgumentException($"invalid tribe draft mode: {lobby.TribeDraftMode}", nameof(lobby));
     if (_sessions.ContainsKey(lobby.Id) || lobby.Players.Select(p => p.PlayerId).Distinct().Count() != lobby.Players.Count)
       throw new InvalidOperationException("duplicate game or participant");
 
@@ -44,13 +53,26 @@ public class GameManager {
     for (var i = 0; i < lobby.Players.Count; i++) {
       var lp = lobby.Players[i];
       var playerId = i + 1;
-      players[i] = new Player((TribeType)lp.Tribe, playerId);
+      players[i] = new Player((TribeType)lp.Tribe, playerId, lp.TeamId, lp.BotDifficulty);
       connections[playerId] = lp.PlayerId;
       names[playerId] = lp.Name;
     }
 
-    await new TerrainGeneration(grid, cityManager, data.Tribes, players, seed).GenerateMapAsync();
-    var game = new Game(grid, cityManager, troopManager, data.Tribes, data.Buildings, data.TechTreeDefinition, players);
+    var gameMode = (GameMode)lobby.GameMode;
+    var mapType = (MapType)lobby.MapType;
+    var effectiveSeed = seed ?? (lobby.MapSeed == 0 ? null : lobby.MapSeed);
+    await new TerrainGeneration(grid, cityManager, data.Tribes, players, effectiveSeed) { MapType = mapType }.GenerateMapAsync();
+    var settings = new GameSettings {
+      Mode = gameMode,
+      MapType = mapType,
+      MaxTurns = gameMode == GameMode.Perfection ? GameSettings.DEFAULT_PERFECTION_TURNS : 0u,
+      MapSeed = lobby.MapSeed,
+      TribeDraftMode = lobby.TribeDraftMode,
+      FogEnabled = lobby.FogEnabled,
+      AllowSpectators = lobby.AllowSpectators,
+      SpectatorDelay = lobby.SpectatorDelay
+    };
+    var game = new Game(grid, cityManager, troopManager, data.Tribes, data.Buildings, data.TechTreeDefinition, players, settings);
     game.Start();
 
     var session = new GameSession(lobby.Id, game, connections, names) {

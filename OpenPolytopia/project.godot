@@ -14,14 +14,23 @@ config/name="OpenPolytopia"
 config/version="0.1.0"
 run/main_scene="res://src/Main.tscn"
 config/features=PackedStringArray("4.7", "C#", "Mobile")
-config/icon="res://icon.png"
+boot_splash/bg_color=Color(0.188, 0.294, 0.298, 1)
+boot_splash/image="res://assets/ui/splash.png"
+config/icon="res://assets/ui/icon.png"
 
 [debug]
 
-settings/stdout/print_fps=true
-settings/stdout/print_gpu_profile=true
-file_logging/enable_file_logging=true
+settings/stdout/print_fps=false
+settings/stdout/print_gpu_profile=false
+file_logging/enable_file_logging=false
 shader_language/warnings/treat_warnings_as_errors=true
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [dotnet]
 
@@ -31,6 +40,46 @@ project/assembly_name="OpenPolytopia"
 
 enabled=PackedStringArray("res://addons/polytopia_data/plugin.cfg")
 
+[gui]
+
+theme/custom="res://assets/ui/theme.tres"
+
+[importer_defaults]
+
+scene={
+"_subresources": {
+"materials": {
+"paint": {
+"use_external/enabled": true,
+"use_external/path": "res://assets/materials/paint.tres"
+}
+}
+},
+"animation/import": false,
+"meshes/create_shadow_meshes": true,
+"meshes/ensure_tangents": false,
+"meshes/generate_lods": false,
+"meshes/light_baking": 0
+}
+
+[physics]
+
+2d/physics_engine="Dummy"
+3d/physics_engine="Dummy"
+
 [rendering]
 
+renderer/rendering_method="mobile"
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/size.mobile=2048
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=4
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile=2
+lights_and_shadows/directional_shadow/16_bits=false
+lights_and_shadows/positional_shadow/atlas_size=256
+lights_and_shadows/positional_shadow/atlas_16_bits=true
+reflections/sky_reflections/ggx_samples=32
+reflections/reflection_atlas/reflection_size=64
+reflections/reflection_atlas/reflection_count=4
+anti_aliasing/quality/msaa_3d=2
 textures/vram_compression/import_etc2_astc=true
+environment/defaults/default_clear_color=Color(0.188, 0.294, 0.298, 1)

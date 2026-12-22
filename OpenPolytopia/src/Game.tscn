@@ -1,73 +1,187 @@
 [gd_scene format=3 uid="uid://cywpu6lxdjhuu"]
 
-[ext_resource type="Script" uid="uid://bnycq21rdq54b" path="res://src/Game.cs" id="1_17mmo"]
+[ext_resource type="Script" uid="uid://bnycq21rdq54b" path="res://src/Game.cs" id="1_game"]
 [ext_resource type="PackedScene" uid="uid://badtuu46ibki5" path="res://src/Lobby.tscn" id="2_lobby"]
-[ext_resource type="Script" uid="uid://dcn2kq8wfxg0v" path="res://src/NetworkNode.cs" id="3_netnode"]
+[ext_resource type="Script" uid="uid://dcn2kq8wfxg0v" path="res://src/NetworkNode.cs" id="3_network"]
+[ext_resource type="Script" path="res://src/Ui/MenuBackdrop.cs" id="4_backdrop"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/dot.svg" id="5_dot"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/server.svg" id="6_server"]
 
-[node name="Control" type="Control" unique_id=74950801]
+[sub_resource type="Gradient" id="shade_colors"]
+offsets = PackedFloat32Array(0, 0.42, 1)
+colors = PackedColorArray(0.05, 0.085, 0.09, 0.86, 0.05, 0.085, 0.09, 0.42, 0.05, 0.085, 0.09, 0)
+
+[sub_resource type="GradientTexture2D" id="shade"]
+gradient = SubResource("shade_colors")
+fill_to = Vector2(0.8, 0.12)
+
+[node name="Login" type="Control"]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-script = ExtResource("1_17mmo")
+script = ExtResource("1_game")
 LobbyScene = ExtResource("2_lobby")
 
-[node name="Label" type="Label" parent="." unique_id=288974844]
-layout_mode = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -228.5
-offset_right = 228.5
-offset_bottom = 88.0
-grow_horizontal = 2
-theme_override_font_sizes/font_size = 64
-text = "OpenPolytopia"
+[node name="Backdrop" type="Node3D" parent="."]
+script = ExtResource("4_backdrop")
+Offset = Vector2(4.6, 0.4)
 
-[node name="CenterContainer" type="CenterContainer" parent="." unique_id=2110047442]
-layout_mode = 0
-offset_left = 555.0
-offset_top = 308.0
-offset_right = 596.0
-offset_bottom = 339.0
+[node name="Shade" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("shade")
+expand_mode = 1
 
-[node name="VBoxContainer" type="VBoxContainer" parent="CenterContainer" unique_id=1799682963]
+[node name="Column" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 72.0
+offset_right = 692.0
+grow_vertical = 2
+theme_override_constants/separation = 50
+
+[node name="Wordmark" type="TextureRect" parent="Column"]
+unique_name_in_owner = true
+texture_filter = 4
+custom_minimum_size = Vector2(620, 124)
 layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
 
-[node name="UsernameEdit" type="LineEdit" parent="CenterContainer/VBoxContainer" unique_id=437749577]
-custom_minimum_size = Vector2(250, 0)
+[node name="Sheet" type="PanelContainer" parent="Column"]
+custom_minimum_size = Vector2(430, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+theme_type_variation = &"Modal"
+
+[node name="Fields" type="VBoxContainer" parent="Column/Sheet"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Heading" type="Control" parent="Column/Sheet/Fields"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Plate" type="PanelContainer" parent="Column/Sheet/Fields/Heading"]
+layout_mode = 1
+offset_top = -54.0
+offset_right = 40.0
+offset_bottom = -14.0
+mouse_filter = 2
+theme_type_variation = &"NamePlate"
+
+[node name="Label" type="Label" parent="Column/Sheet/Fields/Heading/Plate"]
+layout_mode = 2
+theme_type_variation = &"OnWood"
+text = "Take a seat"
+
+[node name="UsernameEdit" type="LineEdit" parent="Column/Sheet/Fields"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 placeholder_text = "Username"
 max_length = 32
 
-[node name="PasswordEdit" type="LineEdit" parent="CenterContainer/VBoxContainer" unique_id=437749578]
-custom_minimum_size = Vector2(250, 0)
+[node name="PasswordEdit" type="LineEdit" parent="Column/Sheet/Fields"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 placeholder_text = "Password"
 max_length = 128
 secret = true
 
-[node name="ButtonsContainer" type="HBoxContainer" parent="CenterContainer/VBoxContainer" unique_id=437749579]
+[node name="Buttons" type="HBoxContainer" parent="Column/Sheet/Fields"]
 layout_mode = 2
-alignment = 1
+theme_override_constants/separation = 12
 
-[node name="LoginButton" type="Button" parent="CenterContainer/VBoxContainer/ButtonsContainer" unique_id=1720505842]
+[node name="LoginButton" type="Button" parent="Column/Sheet/Fields/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
-theme_override_font_sizes/font_size = 32
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.5
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"PrimaryButton"
 text = "Login"
 
-[node name="RegisterButton" type="Button" parent="CenterContainer/VBoxContainer/ButtonsContainer" unique_id=1720505843]
+[node name="RegisterButton" type="Button" parent="Column/Sheet/Fields/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
-theme_override_font_sizes/font_size = 32
+size_flags_horizontal = 3
+focus_mode = 0
+mouse_default_cursor_shape = 2
 text = "Register"
 
-[node name="StatusLabel" type="Label" parent="CenterContainer/VBoxContainer" unique_id=167176205]
+[node name="Status" type="HBoxContainer" parent="Column/Sheet/Fields"]
 layout_mode = 2
-horizontal_alignment = 1
+theme_override_constants/separation = 10
 
-[node name="NetworkNode" type="Node" parent="." unique_id=455371619]
-script = ExtResource("3_netnode")
+[node name="StatusDot" type="TextureRect" parent="Column/Sheet/Fields/Status"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("5_dot")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="StatusLabel" type="Label" parent="Column/Sheet/Fields/Status"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+
+[node name="Rule" type="HSeparator" parent="Column/Sheet/Fields"]
+layout_mode = 2
+
+[node name="ServerButton" type="Button" parent="Column/Sheet/Fields"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+tooltip_text = "Play on another server"
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"QuietButton"
+toggle_mode = true
+text = "Server"
+icon = ExtResource("6_server")
+
+[node name="ServerRow" type="HBoxContainer" parent="Column/Sheet/Fields"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ServerEdit" type="LineEdit" parent="Column/Sheet/Fields/ServerRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "poly.enn3.ovh"
+max_length = 128
+
+[node name="ConnectButton" type="Button" parent="Column/Sheet/Fields/ServerRow"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"SmallButton"
+text = "Connect"
+
+[node name="NetworkNode" type="Node" parent="."]
+script = ExtResource("3_network")

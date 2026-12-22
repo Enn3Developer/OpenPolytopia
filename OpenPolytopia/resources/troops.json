@@ -74,6 +74,7 @@
         "skills": [
           "hide",
           "sneak",
+          "creep",
           "infiltrate",
           "dash",
           "scout"
@@ -273,6 +274,7 @@
           "water",
           "hide",
           "sneak",
+          "creep",
           "infiltrate",
           "scout"
         ],
@@ -285,13 +287,241 @@
         "max_hp": 10,
         "attack": 2,
         "defense": 2,
-        "movement": 1,
+        "movement": 2,
         "range": 1,
         "skills": [
           "water",
+          "floating",
           "surprise",
           "independent",
           "dash"
+        ],
+        "cost": 0
+      }
+    },
+    {
+      "type": "mooni",
+      "troop": {
+        "max_hp": 10,
+        "attack": 0,
+        "defense": 2,
+        "movement": 1,
+        "range": 1,
+        "skills": [
+          "autoFreeze",
+          "skate"
+        ],
+        "cost": 5,
+        "required_tech": "frostwork"
+      }
+    },
+    {
+      "type": "iceArcher",
+      "troop": {
+        "max_hp": 10,
+        "attack": 0,
+        "defense": 1,
+        "movement": 1,
+        "range": 2,
+        "skills": [
+          "freeze"
+        ],
+        "cost": 3,
+        "required_tech": "archery"
+      }
+    },
+    {
+      "type": "battleSled",
+      "troop": {
+        "max_hp": 15,
+        "attack": 3,
+        "defense": 2,
+        "movement": 2,
+        "range": 1,
+        "skills": [
+          "dash",
+          "escape",
+          "skate"
+        ],
+        "cost": 5,
+        "required_tech": "sledding"
+      }
+    },
+    {
+      "type": "iceFortress",
+      "troop": {
+        "max_hp": 20,
+        "attack": 4,
+        "defense": 3,
+        "movement": 1,
+        "range": 2,
+        "skills": [
+          "escape",
+          "scout",
+          "skate"
+        ],
+        "cost": 15,
+        "required_tech": "ice_fortress"
+      }
+    },
+    {
+      "type": "gaami",
+      "troop": {
+        "max_hp": 30,
+        "attack": 4,
+        "defense": 4,
+        "movement": 1,
+        "range": 1,
+        "skills": [
+          "autoFreeze"
+        ],
+        "cost": 0
+      }
+    },
+    {
+      "type": "amphibian",
+      "troop": {
+        "max_hp": 10,
+        "attack": 2,
+        "defense": 1,
+        "movement": 2,
+        "range": 1,
+        "skills": [
+          "amphibious",
+          "dash",
+          "escape"
+        ],
+        "cost": 3,
+        "required_tech": "waterways"
+      }
+    },
+    {
+      "type": "tridention",
+      "troop": {
+        "max_hp": 10,
+        "attack": 3,
+        "defense": 1,
+        "movement": 2,
+        "range": 2,
+        "skills": [
+          "amphibious",
+          "dash",
+          "escape",
+          "persist"
+        ],
+        "cost": 8,
+        "required_tech": "tridentions"
+      }
+    },
+    {
+      "type": "crab",
+      "troop": {
+        "max_hp": 40,
+        "attack": 4,
+        "defense": 4,
+        "movement": 1,
+        "range": 1,
+        "skills": [
+          "amphibious",
+          "escape"
+        ],
+        "cost": 0
+      }
+    },
+    {
+      "type": "shaman",
+      "troop": {
+        "max_hp": 10,
+        "attack": 1,
+        "defense": 1,
+        "movement": 1,
+        "range": 1,
+        "skills": [
+          "boost",
+          "convert"
+        ],
+        "cost": 5,
+        "required_tech": "mycelium"
+      }
+    },
+    {
+      "type": "hexapod",
+      "troop": {
+        "max_hp": 5,
+        "attack": 3,
+        "defense": 1,
+        "movement": 2,
+        "range": 1,
+        "skills": [
+          "creep",
+          "dash",
+          "escape",
+          "sneak"
+        ],
+        "cost": 3,
+        "required_tech": "hexapods"
+      }
+    },
+    {
+      "type": "raychi",
+      "troop": {
+        "max_hp": 15,
+        "attack": 3,
+        "defense": 2,
+        "movement": 3,
+        "range": 1,
+        "skills": [
+          "water",
+          "dash",
+          "explode"
+        ],
+        "cost": 8,
+        "required_tech": "raychi"
+      }
+    },
+    {
+      "type": "doomux",
+      "troop": {
+        "max_hp": 20,
+        "attack": 4,
+        "defense": 2,
+        "movement": 3,
+        "range": 1,
+        "skills": [
+          "creep",
+          "dash",
+          "explode"
+        ],
+        "cost": 10,
+        "required_tech": "doomux"
+      }
+    },
+    {
+      "type": "centipede",
+      "troop": {
+        "max_hp": 20,
+        "attack": 4,
+        "defense": 3,
+        "movement": 2,
+        "range": 1,
+        "skills": [
+          "creep",
+          "dash",
+          "eat"
+        ],
+        "cost": 0
+      }
+    },
+    {
+      "type": "segment",
+      "troop": {
+        "max_hp": 10,
+        "attack": 2,
+        "defense": 2,
+        "movement": 1,
+        "range": 1,
+        "skills": [
+          "explode"
         ],
         "cost": 0
       }

@@ -16,6 +16,9 @@ public partial class Game {
     Players = players;
     _playersById = players.ToDictionary(p => p.Id);
     _turnIndexById = players.Select((p, i) => (p.Id, i)).ToDictionary(e => e.Id, e => e.i);
+    _carriedTypes = new byte[grid.Size * grid.Size];
+    _tileOverlays = new byte[grid.Size * grid.Size];
+    _troopStatuses = new byte[grid.Size * grid.Size];
   }
 
   public GameSnapshot ToSnapshot() {
@@ -36,18 +39,73 @@ public partial class Game {
       Players = [.. Players.Select(p => new PlayerSnapshot {
         Id = p.Id,
         Tribe = p.Tribe,
+        TeamId = p.TeamId,
+        BotDifficulty = p.BotDifficulty,
         Stars = p.Stars,
         Score = p.Score.ScoreValue,
         Alive = p.Alive,
         ResearchedTechs = [.. p.TechTree.ResearchedIds()],
+        ExploredTiles = [.. p.ExploredTiles.OrderBy(i => i)],
+        MetPlayers = [.. p.MetPlayers.OrderBy(id => id)],
       })],
       MaxTurns = Settings.MaxTurns,
+      Mode = Settings.Mode,
+      MapType = Settings.MapType,
+      GloryScoreTarget = Settings.GloryScoreTarget,
+      MapSeed = Settings.MapSeed,
+      TribeDraftMode = Settings.TribeDraftMode,
+      FogEnabled = Settings.FogEnabled,
+      AllowSpectators = Settings.AllowSpectators,
+      SpectatorDelay = Settings.SpectatorDelay,
       Turn = Turn,
       CurrentPlayer = CurrentPlayer,
       Started = Started,
       Over = Over,
       Winner = Winner,
+      CarriedTypes = [.. _carriedTypes],
+      PendingRewards = _pendingRewardQueues.Count > 0
+        ? _pendingRewardQueues.ToDictionary(entry => entry.Key, entry => entry.Value.ToArray())
+        : null,
+      DiplomacyPairs = CaptureDiplomacyPairs(),
+      Embassies = _embassies.Count > 0
+        ? [.. _embassies.OrderBy(e => e.From).ThenBy(e => e.To).Select(e => new EmbassySnapshot(e.From, e.To))]
+        : null,
+      AttackLocks = CaptureAttackLocks(),
+      TileOverlays = [.. _tileOverlays],
+      TroopStatuses = [.. _troopStatuses],
+      CentipedeChains = _centipedeChains.Count > 0
+        ? _centipedeChains.ToDictionary(entry => entry.Key, entry => entry.Value.ToArray())
+        : null,
+      IceBankTiles = _iceBankTiles.Count > 0 ? [.. _iceBankTiles.OrderBy(i => i)] : null,
+      OutpostTiles = _outpostTiles.Count > 0 ? [.. _outpostTiles.OrderBy(i => i)] : null,
+      FungiTiles = _fungiTiles.Count > 0 ? [.. _fungiTiles.OrderBy(i => i)] : null,
     };
+  }
+
+  private List<DiplomacyPairSnapshot>? CaptureDiplomacyPairs() {
+    var keys = new HashSet<(int A, int B)>(_diplomacyStates.Keys);
+    keys.UnionWith(_peaceOffers.Keys);
+    keys.UnionWith(_warBrokenTurns.Keys);
+    if (keys.Count == 0) return null;
+
+    var result = new List<DiplomacyPairSnapshot>(keys.Count);
+    foreach (var key in keys.OrderBy(k => k.A).ThenBy(k => k.B)) {
+      var state = _diplomacyStates.GetValueOrDefault(key, DiplomacyState.Neutral);
+      var (offererId, offeredTurn) = _peaceOffers.GetValueOrDefault(key, (0, 0u));
+      var brokenTurn = _warBrokenTurns.GetValueOrDefault(key, 0u);
+      result.Add(new DiplomacyPairSnapshot(key.A, key.B, state, offererId, offeredTurn, brokenTurn));
+    }
+    return result;
+  }
+
+  private Dictionary<int, int[]>? CaptureAttackLocks() {
+    Dictionary<int, int[]>? result = null;
+    foreach (var (attackerId, targets) in _attackLocks) {
+      if (targets.Count == 0) continue;
+      result ??= [];
+      result[attackerId] = [.. targets.OrderBy(id => id)];
+    }
+    return result;
   }
 
   public static Game Restore(GameSnapshot snapshot, TroopManager troopManager, TribeManager tribeManager,
@@ -114,7 +172,19 @@ public partial class Game {
     }
 
     var game = new Game(grid, cityManager, troopManager, buildingManager,
-      new GameSettings { MaxTurns = snapshot.MaxTurns }, players) {
+      new GameSettings {
+        MaxTurns = snapshot.MaxTurns,
+        Mode = snapshot.Mode,
+        MapType = snapshot.MapType,
+        GloryScoreTarget = snapshot.GloryScoreTarget > 0
+          ? snapshot.GloryScoreTarget
+          : GameSettings.DEFAULT_GLORY_SCORE_TARGET,
+        MapSeed = snapshot.MapSeed,
+        TribeDraftMode = snapshot.TribeDraftMode,
+        FogEnabled = snapshot.FogEnabled ?? true,
+        AllowSpectators = snapshot.AllowSpectators ?? true,
+        SpectatorDelay = snapshot.SpectatorDelay,
+      }, players) {
       Turn = snapshot.Turn,
       CurrentPlayer = snapshot.CurrentPlayer,
       Started = snapshot.Started,
@@ -125,6 +195,141 @@ public partial class Game {
     if (game is { Started: true, Over: false } && !game._turnIndexById.ContainsKey(game.CurrentPlayer))
       throw new ArgumentException($"player {snapshot.CurrentPlayer} holds the turn but isn't in the game",
         nameof(snapshot));
+
+    if (snapshot.CarriedTypes is { Length: > 0 } carried) {
+      if (carried.Length != cells)
+        throw new ArgumentException(
+          $"a {snapshot.GridSize}x{snapshot.GridSize} grid has {cells} cells, the snapshot has {carried.Length} carried type slots",
+          nameof(snapshot));
+      Array.Copy(carried, game._carriedTypes, cells);
+    }
+
+    if (snapshot.PendingRewards is { Count: > 0 } pending) {
+      foreach (var (cityId, levels) in pending) {
+        if (cityId < 1 || cityId > game.Cities.Cities.Count || levels is not { Length: > 0 }) continue;
+        Queue<int>? queue = null;
+        foreach (var level in levels) {
+          if (level is < 2 or > 5) continue;
+          queue ??= new Queue<int>();
+          queue.Enqueue(level);
+        }
+        if (queue is { Count: > 0 }) game._pendingRewardQueues[cityId] = queue;
+      }
+    }
+
+    for (var i = 0; i < snapshot.Players.Count; i++) {
+      var ps = snapshot.Players[i];
+      var player = game.Players[i];
+
+      if (ps.ExploredTiles != null) {
+        foreach (var tileIndex in ps.ExploredTiles) {
+          if (tileIndex >= cells)
+            throw new ArgumentException(
+              $"explored tile index {tileIndex} of player {ps.Id} is outside a {snapshot.GridSize}x{snapshot.GridSize} grid",
+              nameof(snapshot));
+          player.ExploredTiles.Add(tileIndex);
+        }
+      }
+      else {
+        foreach (var cityId in game.CityIdsOf(player.Id).Where(id => game.Cities[id].Capital)) {
+          var pos = game.Grid.IndexToGridPosition(game.Cities.GetIndex(cityId));
+          game.RevealAround(player, pos, radius: 2, awardDiscoveryScore: false, checkFirstContact: false);
+        }
+        foreach (var cityId in game.CityIdsOf(player.Id).Where(id => !game.Cities[id].Capital)) {
+          var pos = game.Grid.IndexToGridPosition(game.Cities.GetIndex(cityId));
+          game.RevealAround(player, pos, radius: 1, awardDiscoveryScore: false, checkFirstContact: false);
+        }
+        foreach (var (index, _) in game.Troops.Troops().Where(e => e.Troop.Player == (uint)player.Id)) {
+          var pos = game.Grid.IndexToGridPosition(index);
+          game.RevealAround(player, pos, radius: 1, awardDiscoveryScore: false, checkFirstContact: false);
+        }
+      }
+
+      if (ps.MetPlayers != null) {
+        foreach (var metId in ps.MetPlayers) {
+          if (metId != player.Id && seenIds.Contains(metId)) player.MetPlayers.Add(metId);
+        }
+      }
+    }
+
+    if (snapshot.DiplomacyPairs is { Count: > 0 } pairs) {
+      foreach (var pair in pairs) {
+        if (pair.PlayerA == pair.PlayerB || !seenIds.Contains(pair.PlayerA) || !seenIds.Contains(pair.PlayerB))
+          continue;
+        var key = PairKey(pair.PlayerA, pair.PlayerB);
+        if (pair.State != DiplomacyState.Neutral) game._diplomacyStates[key] = pair.State;
+        if (pair.State == DiplomacyState.PeacePending &&
+            (pair.PeaceOffererId == key.A || pair.PeaceOffererId == key.B))
+          game._peaceOffers[key] = (pair.PeaceOffererId, pair.PeaceOfferedTurn);
+        if (pair.WarBrokenTurn > 0) game._warBrokenTurns[key] = pair.WarBrokenTurn;
+      }
+    }
+
+    if (snapshot.Embassies is { Count: > 0 } embassies) {
+      foreach (var embassy in embassies) {
+        if (embassy.FromPlayerId == embassy.ToPlayerId ||
+            !seenIds.Contains(embassy.FromPlayerId) ||
+            !seenIds.Contains(embassy.ToPlayerId))
+          continue;
+        game._embassies.Add((embassy.FromPlayerId, embassy.ToPlayerId));
+      }
+    }
+
+    if (snapshot.AttackLocks is { Count: > 0 } locks) {
+      foreach (var (attackerId, targets) in locks) {
+        if (!seenIds.Contains(attackerId) || targets is not { Length: > 0 }) continue;
+        var set = new HashSet<int>();
+        foreach (var targetId in targets) {
+          if (targetId != attackerId && seenIds.Contains(targetId)) set.Add(targetId);
+        }
+        if (set.Count > 0) game._attackLocks[attackerId] = set;
+      }
+    }
+
+    if (snapshot.TileOverlays is { Length: > 0 } overlays) {
+      if (overlays.Length != cells)
+        throw new ArgumentException(
+          $"a {snapshot.GridSize}x{snapshot.GridSize} grid has {cells} cells, the snapshot has {overlays.Length} tile overlay slots",
+          nameof(snapshot));
+      Array.Copy(overlays, game._tileOverlays, cells);
+    }
+
+    if (snapshot.TroopStatuses is { Length: > 0 } statuses) {
+      if (statuses.Length != cells)
+        throw new ArgumentException(
+          $"a {snapshot.GridSize}x{snapshot.GridSize} grid has {cells} cells, the snapshot has {statuses.Length} troop status slots",
+          nameof(snapshot));
+      Array.Copy(statuses, game._troopStatuses, cells);
+    }
+
+    if (snapshot.CentipedeChains is { Count: > 0 } chains) {
+      foreach (var (headIdx, segments) in chains) {
+        if (headIdx >= cells || segments is not { Length: > 0 }) continue;
+        var list = new List<uint>(segments.Length);
+        foreach (var segIdx in segments) {
+          if (segIdx < cells) list.Add(segIdx);
+        }
+        if (list.Count > 0) game._centipedeChains[headIdx] = list;
+      }
+    }
+
+    if (snapshot.IceBankTiles is { Length: > 0 } iceBankTiles) {
+      foreach (var idx in iceBankTiles) {
+        if (idx < cells) game._iceBankTiles.Add(idx);
+      }
+    }
+
+    if (snapshot.OutpostTiles is { Length: > 0 } outpostTiles) {
+      foreach (var idx in outpostTiles) {
+        if (idx < cells) game._outpostTiles.Add(idx);
+      }
+    }
+
+    if (snapshot.FungiTiles is { Length: > 0 } fungiTiles) {
+      foreach (var idx in fungiTiles) {
+        if (idx < cells) game._fungiTiles.Add(idx);
+      }
+    }
 
     return game;
   }
@@ -140,7 +345,10 @@ public partial class Game {
         throw new ArgumentException($"node {techId} of player {snapshot.Id} isn't in the tech tree", nameof(snapshot));
     }
 
-    var player = new PlayerState(snapshot.Id, snapshot.Tribe, snapshot.Stars, techTree) { Alive = snapshot.Alive };
+    var player = new PlayerState(snapshot.Id, snapshot.Tribe, snapshot.Stars, techTree, snapshot.TeamId,
+      snapshot.BotDifficulty) {
+      Alive = snapshot.Alive,
+    };
     player.Score.Restore(snapshot.Score);
     return player;
   }

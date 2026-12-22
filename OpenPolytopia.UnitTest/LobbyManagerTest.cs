@@ -48,6 +48,21 @@ public class LobbyManagerTest {
   }
 
   [Fact]
+  public void TestCreateLobbyGameModeAndMapType() {
+    for (var mode = 0u; mode <= 2u; mode++) {
+      for (var mapType = 0u; mapType <= 3u; mapType++) {
+        _lobbies.CreateLobby(2, WORLD_SIZE, Player(1), out var lobby, 1, mode, mapType).ShouldBe(LobbyActionResult.Ok);
+        lobby.ShouldNotBeNull();
+        (lobby.GameMode, lobby.MapType).ShouldBe((mode, mapType));
+      }
+    }
+    var countBefore = _lobbies.LobbiesCount;
+    _lobbies.CreateLobby(2, WORLD_SIZE, Player(1), out var badMode, 1, 3, 0).ShouldBe(LobbyActionResult.InvalidParameters);
+    _lobbies.CreateLobby(2, WORLD_SIZE, Player(1), out var badMap, 1, 0, 4).ShouldBe(LobbyActionResult.InvalidParameters);
+    (badMode, badMap, _lobbies.LobbiesCount).ShouldBe((null, null, countBefore));
+  }
+
+  [Fact]
   public void TestJoinLeaveReadyStartingAndLocking() {
     var lobby = NewLobby(2, Player(1));
     (_lobbies.JoinLobby(lobby.Id, Player(1)), _lobbies.LeaveLobby(lobby.Id, 2), lobby.PlayersCount)

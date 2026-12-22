@@ -55,8 +55,10 @@ public struct CityData : ITileCustomData {
   private const int FORGE_POSITION = 5;
   private const int CAPITAL_POSITION = 4;
   private const int CONNECTED_POSITION = 3;
+  private const int PENDING_REWARD_POSITION = 0;
 
   private const int ONE_BIT = 1;
+  private const int THREE_BITS = 7;
   private const int FIVE_BITS = 31;
   private const uint MAX_BITS = 4_294_967_295;
 
@@ -107,6 +109,12 @@ public struct CityData : ITileCustomData {
   public bool Connected {
     [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, CONNECTED_POSITION) == 1;
     [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value.ToUInt(), ONE_BIT, CONNECTED_POSITION);
+  }
+
+  public int PendingRewardLevel {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (int)_inner.GetBits(THREE_BITS, PENDING_REWARD_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((uint)Math.Clamp(value, 0, 7), THREE_BITS, PENDING_REWARD_POSITION);
   }
 
   public int Stars => Level > 0 ? Level + Capital.ToInt() + Forge.ToInt() + Parks : 0;

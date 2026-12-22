@@ -1,0 +1,269 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json.Nodes;
+
+namespace ModelForge.Kit;
+
+/// <summary>A finished model: geometry plus named attachment points for other models.</summary>
+public sealed class Model(string path, Mesh mesh) {
+  /// <summary>Path below the models folder, without extension.</summary>
+  public string Path { get; } = path;
+  public Mesh Mesh { get; } = mesh;
+  public List<(string Name, V3 At, double Scale)> Sockets { get; } = [];
+  /// <summary>Bakes the darkening caused by the board under the model.</summary>
+  public bool Grounded { get; init; } = true;
+  /// <summary>How far baked occlusion looks for neighbors.</summary>
+  public double Reach { get; init; } = 0.34;
+  /// <summary>How strong the baked wash is.</summary>
+  public double Wash { get; init; } = 1.0;
+
+  public Model Socket(string name, V3 at, double scale = 1) {
+    Sockets.Add((name, at, scale));
+    return this;
+  }
+}
+
+/// <summary>Writes standard glTF binaries that open in Blender, Godot or anything else.</summary>
+public static class Glb {
+  private const double CREASE = 0.72; // cos(44 degrees)
+
+  public static (byte[] File, int Triangles, int Vertices) Write(Model model, string paletteUri) {
+    var (positions, normals, uvs, colors, indices) = Bake(model);
+    var bin = new MemoryStream();
+    var views = new JsonArray();
+    var accessors = new JsonArray();
+
+    int View(byte[] data, int target) {
+      while (bin.Length % 4 != 0) bin.WriteByte(0);
+      views.Add(new JsonObject {
+        ["buffer"] = 0, ["byteOffset"] = bin.Length, ["byteLength"] = data.Length, ["target"] = target,
+      });
+      bin.Write(data);
+      return views.Count - 1;
+    }
+
+    var min = new[] { double.MaxValue, double.MaxValue, double.MaxValue };
+    var max = new[] { double.MinValue, double.MinValue, double.MinValue };
+    foreach (var p in positions) {
+      var c = new[] { (float)p.X, (float)p.Y, (float)p.Z };
+      for (var i = 0; i < 3; i++) {
+        min[i] = Math.Min(min[i], c[i]);
+        max[i] = Math.Max(max[i], c[i]);
+      }
+    }
+    accessors.Add(Accessor(View(Floats(positions), 34962), 5126, positions.Count, "VEC3", false));
+    accessors[0]!["min"] = new JsonArray([.. min.Select(v => (JsonNode)v)]);
+    accessors[0]!["max"] = new JsonArray([.. max.Select(v => (JsonNode)v)]);
+    accessors.Add(Accessor(View(Floats(normals), 34962), 5126, normals.Count, "VEC3", false));
+    accessors.Add(Accessor(View([.. uvs.SelectMany(uv => (byte[])[.. Half(uv.U), .. Half(uv.V)])], 34962), 5123, uvs.Count, "VEC2", true));
+    accessors.Add(Accessor(View([.. colors.SelectMany(c => (byte[])[c.Ao, c.Ao, c.Ao, c.Still])], 34962), 5121, colors.Count, "VEC4", true));
+    var wide = positions.Count > 65535;
+    accessors.Add(Accessor(View([.. indices.SelectMany(i => wide ? BitConverter.GetBytes((uint)i) : BitConverter.GetBytes((ushort)i))], 34963),
+      wide ? 5125 : 5123, indices.Count, "SCALAR", false));
+
+    var name = model.Path[(model.Path.LastIndexOf('/') + 1)..];
+    var nodes = new JsonArray { new JsonObject { ["name"] = name, ["mesh"] = 0 } };
+    var roots = new JsonArray { 0 };
+    foreach (var (socket, at, scale) in model.Sockets) {
+      roots.Add(nodes.Count);
+      nodes.Add(new JsonObject {
+        ["name"] = $"socket_{socket}",
+        ["translation"] = new JsonArray(Math.Round(at.X, 4), Math.Round(at.Y, 4), Math.Round(at.Z, 4)),
+        ["scale"] = new JsonArray(scale, scale, scale),
+      });
+    }
+    while (bin.Length % 4 != 0) bin.WriteByte(0);
+    var json = new JsonObject {
+      ["asset"] = new JsonObject { ["version"] = "2.0", ["generator"] = "OpenPolytopia ModelForge" },
+      ["scene"] = 0,
+      ["scenes"] = new JsonArray { new JsonObject { ["name"] = name, ["nodes"] = roots } },
+      ["nodes"] = nodes,
+      ["meshes"] = new JsonArray { new JsonObject {
+        ["name"] = name,
+        ["primitives"] = new JsonArray { new JsonObject {
+          ["attributes"] = new JsonObject { ["POSITION"] = 0, ["NORMAL"] = 1, ["TEXCOORD_0"] = 2, ["COLOR_0"] = 3 },
+          ["indices"] = 4, ["material"] = 0,
+        } },
+      } },
+      ["materials"] = new JsonArray { new JsonObject {
+        ["name"] = "paint",
+        ["pbrMetallicRoughness"] = new JsonObject {
+          ["baseColorTexture"] = new JsonObject { ["index"] = 0 }, ["metallicFactor"] = 0, ["roughnessFactor"] = 0.7,
+        },
+      } },
+      ["textures"] = new JsonArray { new JsonObject { ["sampler"] = 0, ["source"] = 0 } },
+      ["samplers"] = new JsonArray { new JsonObject { ["magFilter"] = 9728, ["minFilter"] = 9728, ["wrapS"] = 33071, ["wrapT"] = 33071 } },
+      ["images"] = new JsonArray { new JsonObject { ["uri"] = paletteUri } },
+      ["buffers"] = new JsonArray { new JsonObject { ["byteLength"] = bin.Length } },
+      ["bufferViews"] = views,
+      ["accessors"] = accessors,
+    };
+
+    var text = Encoding.UTF8.GetBytes(json.ToJsonString());
+    var padded = new byte[(text.Length + 3) / 4 * 4];
+    Array.Fill(padded, (byte)' ');
+    text.CopyTo(padded, 0);
+    var file = new MemoryStream();
+    void Word(uint v) => file.Write(BitConverter.GetBytes(v));
+    Word(0x46546C67);
+    Word(2);
+    Word((uint)(12 + 8 + padded.Length + 8 + bin.Length));
+    Word((uint)padded.Length);
+    Word(0x4E4F534A);
+    file.Write(padded);
+    Word((uint)bin.Length);
+    Word(0x004E4942);
+    file.Write(bin.ToArray());
+    return (file.ToArray(), indices.Count / 3, positions.Count);
+  }
+
+  private static JsonObject Accessor(int view, int component, int count, string type, bool normalized) {
+    var accessor = new JsonObject { ["bufferView"] = view, ["componentType"] = component, ["count"] = count, ["type"] = type };
+    if (normalized) accessor["normalized"] = true;
+    return accessor;
+  }
+
+  private static byte[] Half(double v) => BitConverter.GetBytes((ushort)Math.Round(v * 65535));
+
+  private static byte[] Floats(List<V3> values) {
+    var data = new byte[values.Count * 12];
+    for (var i = 0; i < values.Count; i++) {
+      BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(i * 12), (float)values[i].X);
+      BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan((i * 12) + 4), (float)values[i].Y);
+      BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan((i * 12) + 8), (float)values[i].Z);
+    }
+    return data;
+  }
+
+  private static (List<V3>, List<V3>, List<(double U, double V)>, List<(byte Ao, byte Still)>, List<int>) Bake(Model model) {
+    var polys = model.Mesh.Polys.Where(p => p.V.Length > 2 && FaceArea(p) > 1e-10).ToList();
+    var normals = CornerNormals(polys);
+    var occlusion = new Occlusion(model.Mesh, model.Grounded, model.Reach, 144);
+
+    var washes = new Dictionary<(long, long, long, long, long, long), (double Sum, int Count)>();
+    static (long, long, long, long, long, long) Key(V3 p, V3 n) => (
+      (long)Math.Round(p.X * 2e3), (long)Math.Round(p.Y * 2e3), (long)Math.Round(p.Z * 2e3),
+      (long)Math.Round(n.X * 20), (long)Math.Round(n.Y * 20), (long)Math.Round(n.Z * 20));
+    for (var f = 0; f < polys.Count; f++) {
+      var center = polys[f].Center;
+      for (var i = 0; i < polys[f].V.Length; i++) {
+        var key = Key(polys[f].V[i], normals[f][i]);
+        var open = occlusion.At(V3.Lerp(polys[f].V[i], center, 0.12), normals[f][i]);
+        var (sum, count) = washes.GetValueOrDefault(key);
+        washes[key] = (sum + open, count + 1);
+      }
+    }
+
+    List<V3> outP = [], outN = [];
+    List<(double, double)> outUv = [];
+    List<(byte, byte)> outC = [];
+    List<int> outI = [];
+    var seen = new Dictionary<(float, float, float, int, int, int, Paint, byte, byte), int>();
+    for (var f = 0; f < polys.Count; f++) {
+      var poly = polys[f];
+      var corner = new int[poly.V.Length];
+      for (var i = 0; i < poly.V.Length; i++) {
+        V3 p = poly.V[i], n = normals[f][i];
+        var (sum, count) = washes[Key(p, n)];
+        var open = Math.Clamp(1 - ((1 - Math.Pow(sum / count, 1.25)) * model.Wash), 0.16, 1);
+        var ao = (byte)Math.Round(open * 255);
+        var still = (byte)Math.Round((1 - (poly.Sway?[i] ?? 0)) * 255);
+        var key = ((float)p.X, (float)p.Y, (float)p.Z, (int)Math.Round(n.X * 500), (int)Math.Round(n.Y * 500), (int)Math.Round(n.Z * 500), poly.P, ao, still);
+        if (!seen.TryGetValue(key, out corner[i])) {
+          seen[key] = corner[i] = outP.Count;
+          outP.Add(p);
+          outN.Add(n);
+          outUv.Add(poly.P.Uv);
+          outC.Add((ao, still));
+        }
+      }
+      for (var i = 1; i + 1 < corner.Length; i++) outI.AddRange([corner[0], corner[i], corner[i + 1]]);
+    }
+    return (outP, outN, outUv, outC, outI);
+  }
+
+  private static double FaceArea(Poly poly) {
+    var sum = V3.Zero;
+    for (var i = 1; i + 1 < poly.V.Length; i++) sum += (poly.V[i] - poly.V[0]).Cross(poly.V[i + 1] - poly.V[0]);
+    return sum.Length / 2;
+  }
+
+  private static V3[][] CornerNormals(List<Poly> polys) {
+    var flat = polys.Select(p => p.Normal).ToArray();
+    var around = new Dictionary<(long, long, long), List<(int Face, double Weight)>>();
+    static (long, long, long) Key(V3 p) => ((long)Math.Round(p.X * 2e4), (long)Math.Round(p.Y * 2e4), (long)Math.Round(p.Z * 2e4));
+    for (var f = 0; f < polys.Count; f++) {
+      if (!polys[f].Smooth) continue;
+      var v = polys[f].V;
+      for (var i = 0; i < v.Length; i++) {
+        V3 a = (v[(i + 1) % v.Length] - v[i]).Unit, b = (v[(i + v.Length - 1) % v.Length] - v[i]).Unit;
+        var angle = Math.Acos(Math.Clamp(a.Dot(b), -1, 1));
+        if (!around.TryGetValue(Key(v[i]), out var list)) around[Key(v[i])] = list = [];
+        list.Add((f, angle));
+      }
+    }
+    var result = new V3[polys.Count][];
+    for (var f = 0; f < polys.Count; f++) {
+      var v = polys[f].V;
+      result[f] = new V3[v.Length];
+      for (var i = 0; i < v.Length; i++) {
+        if (!polys[f].Smooth) {
+          result[f][i] = flat[f];
+          continue;
+        }
+        var sum = V3.Zero;
+        foreach (var (face, weight) in around[Key(v[i])]) {
+          if (flat[face].Dot(flat[f]) > CREASE) sum += flat[face] * weight;
+        }
+        result[f][i] = sum.Unit;
+      }
+    }
+    return result;
+  }
+}
+
+/// <summary>Minimal PNG encoder for the palette and grain textures.</summary>
+public static class Png {
+  private static readonly uint[] _crc = [.. Enumerable.Range(0, 256).Select(n => {
+    var c = (uint)n;
+    for (var k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1;
+    return c;
+  })];
+
+  /// <summary>Channels is 1 for grayscale, 3 for RGB, 4 for RGBA.</summary>
+  public static byte[] Encode(int width, int height, int channels, byte[] pixels) {
+    var raw = new MemoryStream();
+    for (var y = 0; y < height; y++) {
+      raw.WriteByte(0);
+      raw.Write(pixels, y * width * channels, width * channels);
+    }
+    var packed = new MemoryStream();
+    using (var zip = new ZLibStream(packed, CompressionLevel.SmallestSize, leaveOpen: true)) zip.Write(raw.ToArray());
+    var file = new MemoryStream();
+    file.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+    var header = new byte[13];
+    BinaryPrimitives.WriteInt32BigEndian(header, width);
+    BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), height);
+    header[8] = 8;
+    header[9] = (byte)(channels switch { 1 => 0, 3 => 2, _ => 6 });
+    Chunk(file, "IHDR", header);
+    Chunk(file, "IDAT", packed.ToArray());
+    Chunk(file, "IEND", []);
+    return file.ToArray();
+  }
+
+  private static void Chunk(Stream file, string type, byte[] data) {
+    var body = new byte[data.Length + 4];
+    Encoding.ASCII.GetBytes(type).CopyTo(body, 0);
+    data.CopyTo(body, 4);
+    var crc = 0xFFFFFFFF;
+    foreach (var b in body) crc = _crc[(crc ^ b) & 0xFF] ^ (crc >> 8);
+    var word = new byte[4];
+    BinaryPrimitives.WriteInt32BigEndian(word, data.Length);
+    file.Write(word);
+    file.Write(body);
+    BinaryPrimitives.WriteUInt32BigEndian(word, crc ^ 0xFFFFFFFF);
+    file.Write(word);
+  }
+}

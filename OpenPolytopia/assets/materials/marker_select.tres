@@ -1,0 +1,25 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/marker.gdshader" id="1"]
+[ext_resource type="Shader" path="res://assets/shaders/marker_ghost.gdshader" id="2"]
+[ext_resource type="Texture2D" path="res://assets/models/palette.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/models/grain.png" id="4"]
+
+[sub_resource type="ShaderMaterial" id="ghost"]
+render_priority = 1
+shader = ExtResource("2")
+shader_parameter/palette = ExtResource("3")
+shader_parameter/grain = ExtResource("4")
+shader_parameter/pulse = 0.022
+shader_parameter/spin = 0.0
+shader_parameter/bob = 0.0
+
+[resource]
+render_priority = 0
+next_pass = SubResource("ghost")
+shader = ExtResource("1")
+shader_parameter/palette = ExtResource("3")
+shader_parameter/grain = ExtResource("4")
+shader_parameter/pulse = 0.022
+shader_parameter/spin = 0.0
+shader_parameter/bob = 0.0

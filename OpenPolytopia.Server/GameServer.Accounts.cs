@@ -56,6 +56,7 @@ public partial class GameServer {
   private void SendAuthOk(uint connId, uint playerId, string name, string token) =>
     SendTo(connId, new AuthenticationPacket { Ok = true, PlayerId = playerId, Name = name, Token = token });
   private void DetachConnection(uint connectionId) {
+    _unauthenticatedSince.Remove(connectionId);
     _authenticated.Remove(connectionId);
     _playerNames.Remove(connectionId);
     _sessionTokens.Remove(connectionId);
@@ -72,6 +73,7 @@ public partial class GameServer {
     _dispatcher.Register<LogoutPacket>((c, _) => {
       if (_sessionTokens.Remove(c.Id, out var token)) _store.Logout(token);
       DetachConnection(c.Id);
+      if (c.Connected) _unauthenticatedSince[c.Id] = _timeProvider.GetUtcNow();
       SendTo(c.Id, new AuthenticationPacket());
     });
     _dispatcher.Register<GetMyGamesPacket>((c, _) => SendTo(c.Id, new MyGamesPacket {
@@ -107,6 +109,7 @@ public partial class GameServer {
   }
 
   private void Authenticate(NetworkConnection c, Func<AuthResult?> authenticate, bool retryable = false) {
+    if (!c.Connected) return;
     if (_authenticated.TryGetValue(c.Id, out var existing)) {
       SendAuthOk(c.Id, existing, _playerNames[c.Id], _sessionTokens[c.Id]);
       return;
@@ -114,12 +117,14 @@ public partial class GameServer {
     AuthResult? result = null;
     try { result = authenticate(); }
     catch (ArgumentException) { }
+    if (!c.Connected) return;
     if (result == null) SendTo(c.Id, new AuthenticationPacket { Retryable = retryable });
     else {
       foreach (var prev in _authenticated.Where(p => p.Value == result.Account.Id).Select(p => p.Key).ToArray()) {
         DetachConnection(prev);
         Kick(prev);
       }
+      _unauthenticatedSince.Remove(c.Id);
       _authenticated[c.Id] = result.Account.Id;
       _playerNames[c.Id] = result.Account.DisplayName;
       _sessionTokens[c.Id] = result.Token;

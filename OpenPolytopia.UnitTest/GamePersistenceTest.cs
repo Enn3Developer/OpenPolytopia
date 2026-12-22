@@ -29,9 +29,12 @@ public class GamePersistenceTest {
     a.Tiles.ShouldBe(e.Tiles);
     a.Troops.ShouldBe(e.Troops);
     a.CityIndexes.ShouldBe(e.CityIndexes);
+    a.CarriedTypes.ShouldBe(e.CarriedTypes);
     foreach (var (ap, ep) in a.Players.Zip(e.Players)) {
       (ap.Id, ap.Tribe, ap.Stars, ap.Score, ap.Alive).ShouldBe((ep.Id, ep.Tribe, ep.Stars, ep.Score, ep.Alive));
       ap.ResearchedTechs.ShouldBe(ep.ResearchedTechs);
+      ap.ExploredTiles.ShouldBe(ep.ExploredTiles);
+      ap.MetPlayers.ShouldBe(ep.MetPlayers);
     }
   }
 
@@ -203,14 +206,101 @@ public class GamePersistenceTest {
     Should.Throw<ArgumentException>(() => SnapshotEncoding.UnpackCityIndexes(new byte[5]));
   }
 
+  [Fact]
+  public void TestRoundtripPreservesFogOfWarFirstContactCarriedTypesAndLegacyNulls() {
+    var game = NewStartedGame();
+    var p1City = game.CityIdsOf(1).First();
+    var land = P(3, 3);
+    var port = P(4, 3);
+    game.Grid.ModifyTile(port, (ref Tile t) => {
+      t.Kind = TileKind.Water;
+      t.Building = (int)WaterTileBuilding.Port;
+      t.Owner = 1;
+    });
+    game.Troops.SpawnTroop(land, 1, p1City, TroopType.Archer);
+    game.MoveTroop(1, land, port).ShouldBe(GameActionResult.Ok);
+    game.CarriedTypeAt(port).ShouldBe(TroopType.Archer);
+    game.Players[0].MetPlayers.ShouldContain(2);
+    game.Players[1].MetPlayers.ShouldContain(1);
+
+    var snapshot = game.ToSnapshot();
+    var restored = Restore(snapshot);
+    restored.CarriedTypeAt(port).ShouldBe(TroopType.Archer);
+    restored.Players[0].ExploredTiles.ShouldBe(game.Players[0].ExploredTiles, ignoreOrder: true);
+    restored.Players[1].ExploredTiles.ShouldBe(game.Players[1].ExploredTiles, ignoreOrder: true);
+    restored.Players[0].MetPlayers.ShouldContain(2);
+    restored.Players[1].MetPlayers.ShouldContain(1);
+    ShouldMatch(restored.ToSnapshot(), snapshot);
+
+    // Legacy snapshot with null CarriedTypes, ExploredTiles, and MetPlayers must restore safely.
+    var legacySnapshot = new GameSnapshot {
+      Version = snapshot.Version, GridSize = snapshot.GridSize, Tiles = snapshot.Tiles, Troops = snapshot.Troops,
+      CityIndexes = snapshot.CityIndexes, MaxTurns = snapshot.MaxTurns, Turn = snapshot.Turn,
+      CurrentPlayer = snapshot.CurrentPlayer, Started = snapshot.Started, Over = snapshot.Over, Winner = snapshot.Winner,
+      CarriedTypes = null,
+      Players = [.. snapshot.Players.Select(p => new PlayerSnapshot {
+        Id = p.Id, Tribe = p.Tribe, Stars = p.Stars, Score = p.Score, Alive = p.Alive,
+        ResearchedTechs = p.ResearchedTechs, ExploredTiles = null, MetPlayers = null
+      })]
+    };
+    var legacyRestored = Restore(legacySnapshot);
+    legacyRestored.CarriedTypeAt(port).ShouldBeNull();
+    legacyRestored.Players[0].ExploredTiles.ShouldNotBeEmpty();
+    legacyRestored.Players[0].MetPlayers.ShouldBeEmpty();
+    legacyRestored.Players[1].MetPlayers.ShouldBeEmpty();
+  }
+
+  [Fact]
+  public void TestRoundtripPreservesPendingRewardLevelAndQueuedRewards() {
+    var game = NewStartedGame();
+    var capId = game.CityIdsOf(1).First();
+    var capPos = CapitalPos(game, 1);
+    game.Players[0].Stars = 100;
+    game[1]!.TechTree.Research("farming");
+
+    // Level 1 -> 2 -> 3 -> 4 in one build by seeding population and building a farm.
+    game.Cities.ModifyCity(capId, (ref CityData c) => c.Population = 1);
+    game.Grid.ModifyTile(P(0, 0), (ref Tile t) => t.Modifier = (int)FieldTileModifier.Crop);
+    game.Build(1, P(0, 0), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
+    game.Cities[capId].PendingRewardLevel.ShouldBe(2);
+
+    // Queue additional reward levels (3 and 4) via a multi-level jump using Lv 1 -> 3 pop surge or Build.
+    game.Cities.ModifyCity(capId, (ref CityData c) => c.Population = 2);
+    game.Grid.ModifyTile(P(2, 0), (ref Tile t) => t.Modifier = (int)FieldTileModifier.Crop);
+    game.Build(1, P(2, 0), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
+    game.Cities.ModifyCity(capId, (ref CityData c) => c.Population = 3);
+    game.Grid.ModifyTile(P(0, 1), (ref Tile t) => t.Modifier = (int)FieldTileModifier.Crop);
+    game.Build(1, P(0, 1), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
+
+    var snapshot = game.ToSnapshot();
+    snapshot.PendingRewards.ShouldNotBeNull();
+    snapshot.PendingRewards[capId].ShouldBe([3, 4]);
+
+    var restored = Restore(snapshot);
+    restored.Cities[capId].PendingRewardLevel.ShouldBe(2);
+
+    restored.ChooseCityReward(1, capPos, 0, out var first).ShouldBe(GameActionResult.Ok);
+    (first, restored.Cities[capId].Forge, restored.Cities[capId].PendingRewardLevel).ShouldBe((2, true, 3));
+
+    restored.ChooseCityReward(1, capPos, 0, out var second).ShouldBe(GameActionResult.Ok);
+    (second, restored.Cities[capId].Wall, restored.Cities[capId].PendingRewardLevel).ShouldBe((3, true, 4));
+
+    restored.ChooseCityReward(1, capPos, 0, out var third).ShouldBe(GameActionResult.Ok);
+    (third, restored.Cities[capId].PendingRewardLevel).ShouldBe((4, 0));
+    restored.Grid[P(3, 3)].Owner.ShouldBe(1);
+    restored.ToSnapshot().PendingRewards.ShouldBeNull();
+  }
+
   private static GameSnapshot Clone(GameSnapshot s, int? version = null, ulong[]? tiles = null, uint[]? troops = null,
     uint[]? cityIndexes = null, IReadOnlyList<PlayerSnapshot>? players = null, int? currentPlayer = null) => new() {
       Version = version ?? s.Version, GridSize = s.GridSize, Tiles = tiles ?? s.Tiles, Troops = troops ?? s.Troops,
       CityIndexes = cityIndexes ?? s.CityIndexes, Players = players ?? s.Players, MaxTurns = s.MaxTurns,
-      Turn = s.Turn, CurrentPlayer = currentPlayer ?? s.CurrentPlayer, Started = s.Started, Over = s.Over, Winner = s.Winner
+      Turn = s.Turn, CurrentPlayer = currentPlayer ?? s.CurrentPlayer, Started = s.Started, Over = s.Over, Winner = s.Winner,
+      CarriedTypes = s.CarriedTypes
     };
 
   private static PlayerSnapshot Clone(PlayerSnapshot p, int? id = null, IReadOnlyList<string>? researched = null) => new() {
-    Id = id ?? p.Id, Tribe = p.Tribe, Stars = p.Stars, Score = p.Score, Alive = p.Alive, ResearchedTechs = researched ?? p.ResearchedTechs
+    Id = id ?? p.Id, Tribe = p.Tribe, Stars = p.Stars, Score = p.Score, Alive = p.Alive, ResearchedTechs = researched ?? p.ResearchedTechs,
+    ExploredTiles = p.ExploredTiles, MetPlayers = p.MetPlayers
   };
 }

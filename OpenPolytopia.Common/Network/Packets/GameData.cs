@@ -10,6 +10,13 @@ public class GamePlayerData : INetworkSerializable {
   public int Score;
   public bool Alive;
   public List<string> ResearchedTechs = [];
+  public byte TeamId;
+  public List<uint> Embassies = [];
+  public List<uint> PeaceAllies = [];
+  public List<uint> PendingPeaceFrom = [];
+  public List<uint> AttackLockedTargets = [];
+  public bool IsBot;
+  public byte BotDifficulty;
 
   public void Serialize(List<byte> bytes) {
     PlayerId.Serialize(bytes);
@@ -20,6 +27,13 @@ public class GamePlayerData : INetworkSerializable {
     Score.Serialize(bytes);
     Alive.Serialize(bytes);
     ResearchedTechs.Serialize(bytes);
+    TeamId.Serialize(bytes);
+    SerializeUIntList(Embassies, bytes);
+    SerializeUIntList(PeaceAllies, bytes);
+    SerializeUIntList(PendingPeaceFrom, bytes);
+    SerializeUIntList(AttackLockedTargets, bytes);
+    IsBot.Serialize(bytes);
+    BotDifficulty.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -31,6 +45,26 @@ public class GamePlayerData : INetworkSerializable {
     Score.Deserialize(bytes, ref index);
     Alive.Deserialize(bytes, ref index);
     ResearchedTechs.Deserialize(bytes, ref index);
+    TeamId.Deserialize(bytes, ref index);
+    DeserializeUIntList(Embassies, bytes, ref index);
+    DeserializeUIntList(PeaceAllies, bytes, ref index);
+    DeserializeUIntList(PendingPeaceFrom, bytes, ref index);
+    DeserializeUIntList(AttackLockedTargets, bytes, ref index);
+    IsBot.Deserialize(bytes, ref index);
+    BotDifficulty.Deserialize(bytes, ref index);
+  }
+
+  private static void SerializeUIntList(List<uint> list, List<byte> bytes) {
+    ((uint)list.Count).Serialize(bytes);
+    foreach (var value in list) value.Serialize(bytes);
+  }
+
+  private static void DeserializeUIntList(List<uint> list, byte[] bytes, ref uint index) {
+    var length = UIntSerialization.Read(bytes, ref index);
+    if (length > (bytes.Length - index) / sizeof(uint))
+      throw new ArgumentOutOfRangeException(nameof(bytes), length, "the list length exceeds the remaining bytes");
+    list.Clear();
+    for (var i = 0; i < length; i++) list.Add(UIntSerialization.Read(bytes, ref index));
   }
 }
 
@@ -39,17 +73,23 @@ public class TileUpdate : INetworkSerializable {
   public uint Index;
   public ulong Tile;
   public uint Troop;
+  public byte Overlay;
+  public byte TroopStatus;
 
   public void Serialize(List<byte> bytes) {
     Index.Serialize(bytes);
     Tile.Serialize(bytes);
     Troop.Serialize(bytes);
+    Overlay.Serialize(bytes);
+    TroopStatus.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
     Index.Deserialize(bytes, ref index);
     Tile.Deserialize(bytes, ref index);
     Troop.Deserialize(bytes, ref index);
+    Overlay.Deserialize(bytes, ref index);
+    TroopStatus.Deserialize(bytes, ref index);
   }
 }
 

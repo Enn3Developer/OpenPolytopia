@@ -1,0 +1,190 @@
+namespace OpenPolytopia;
+
+using System;
+using System.Collections.Generic;
+using Godot;
+using OpenPolytopia.Common;
+
+/// <summary>
+/// Takes pictures of the 3D models for the interface, so cards and medallions always show the real pieces in
+/// the color of their player. Pictures are taken once and shared; until one is ready its texture is empty.
+/// </summary>
+public partial class PortraitStudio : Node {
+  private const string SET = "res://assets/stage/portrait.tscn";
+  private const int BOOTHS = 3;
+  private const int FILM = 288;
+  private const int BLANK = 96;
+  private const float DISTANCE = 6f;
+  private const float FRONT = 45f;
+
+  private sealed record Order(ImageTexture Print, Func<ModelLibrary, Node3D> Pose, float Pitch, Vector2I Film);
+
+  private sealed class Booth {
+    public required SubViewport Room { get; init; }
+    public required Camera3D Camera { get; init; }
+    public Order? Current;
+    public Node3D? Model;
+    public ulong Shot;
+  }
+
+  private static readonly Dictionary<string, ImageTexture> _album = [];
+  private static readonly Queue<Order> _orders = [];
+  private static PortraitStudio? _instance;
+
+  private readonly ModelLibrary _models = new();
+  private readonly List<Booth> _booths = [];
+
+  /// <summary>Whether some picture has been asked for and is not ready yet.</summary>
+  internal static bool Busy => _orders.Count > 0 || (IsInstanceValid(_instance) && _instance!._booths.Exists(booth => booth.Current != null));
+
+  // Orders -----------------------------------------------------------------------------------------------------
+
+  public static Texture2D Unit(TroopType type, TribeType tribe, Color color) =>
+    Take($"unit/{type}/{tribe}/{color.ToHtml()}", models => {
+      var figure = models.PlaceUnit(type, tribe, color);
+      figure.RotationDegrees = new Vector3(0f, ModelLibrary.IsLongUnit(type) ? 8f : 38f, 0f);
+      return figure;
+    }, -20f);
+
+  public static Texture2D Head(TribeType tribe, Color color) =>
+    Take($"head/{tribe}/{color.ToHtml()}", models => {
+      var head = models["heads/" + ModelLibrary.TribeFile(tribe)].Place(color);
+      head.RotationDegrees = new Vector3(0f, 34f, 0f);
+      return head;
+    }, -10f);
+
+  /// <summary>Any model by name, for example <c>buildings/farm</c>.</summary>
+  public static Texture2D Model(string name, Color color, float yaw = 0f, float pitch = -30f) =>
+    Take($"{name}/{color.ToHtml()}/{yaw}/{pitch}", models => {
+      var piece = models[name].Place(color);
+      piece.RotationDegrees = new Vector3(0f, yaw, 0f);
+      return piece;
+    }, pitch);
+
+  /// <summary>One of the little things carved to be used as an icon: <c>heart</c>, <c>sword</c>, <c>book</c>…</summary>
+  public static Texture2D Token(string name, Color? color = null) => Model("tokens/" + name, color ?? UiTheme.Sea, FRONT, -10f);
+
+  /// <summary>Several models together. The key must change whenever the picture has to.</summary>
+  public static Texture2D Scene(string key, Func<ModelLibrary, Node3D> pose, float pitch = -30f) => Take("scene/" + key, pose, pitch);
+
+  /// <summary>The name of the game in painted wooden letters: the only picture that is not square.</summary>
+  public static Texture2D Wordmark() => Take("wordmark", models => {
+    var letters = models["table/wordmark"].Place(Colors.White);
+    letters.RotationDegrees = new Vector3(0f, FRONT, 0f);
+    return letters;
+  }, -16f, new Vector2I(1600, 330));
+
+  private static ImageTexture Take(string key, Func<ModelLibrary, Node3D> pose, float pitch, Vector2I? film = null) {
+    if (_album.TryGetValue(key, out var print)) return print;
+    print = ImageTexture.CreateFromImage(Image.CreateEmpty(BLANK, BLANK, false, Image.Format.Rgba8));
+    _album[key] = print;
+    if (DisplayServer.GetName() == "headless") return print;
+
+    _orders.Enqueue(new Order(print, pose, pitch, film ?? new Vector2I(FILM, FILM)));
+    if (_instance == null || !IsInstanceValid(_instance)) {
+      _instance = new PortraitStudio { Name = "PortraitStudio", ProcessMode = ProcessModeEnum.Always };
+      if (Engine.GetMainLoop() is SceneTree tree) tree.Root.CallDeferred(Node.MethodName.AddChild, _instance);
+    }
+    _instance.SetProcess(true);
+    return print;
+  }
+
+  // Shooting ----------------------------------------------------------------------------------------------------
+
+  public override void _Ready() {
+    var set = GD.Load<PackedScene>(SET);
+    for (var i = 0; i < BOOTHS; i++) {
+      var room = new SubViewport {
+        Size = new Vector2I(FILM, FILM),
+        OwnWorld3D = true,
+        TransparentBg = true,
+        Msaa3D = Viewport.Msaa.Msaa4X,
+        RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
+        GuiDisableInput = true,
+      };
+      AddChild(room);
+      var stage = set.Instantiate<Node3D>();
+      room.AddChild(stage);
+      _booths.Add(new Booth { Room = room, Camera = stage.GetNode<Camera3D>("Camera") });
+    }
+  }
+
+  public override void _ExitTree() {
+    _models.Clear();
+    _album.Clear();
+    _orders.Clear();
+    if (_instance == this) _instance = null;
+  }
+
+  public override void _Process(double delta) {
+    var busy = false;
+    foreach (var booth in _booths) {
+      if (booth.Current != null && Engine.GetFramesDrawn() >= (int)booth.Shot + 2) Develop(booth);
+      if (booth.Current == null && _orders.TryDequeue(out var order)) Pose(booth, order);
+      busy |= booth.Current != null;
+    }
+    if (!busy) SetProcess(false);
+  }
+
+  private void Pose(Booth booth, Order order) {
+    booth.Current = order;
+    booth.Room.Size = order.Film;
+    booth.Model = order.Pose(_models);
+    booth.Room.AddChild(booth.Model);
+
+    // Fit the model in the frame, seen from the same side as the board.
+    var view = new Basis(Vector3.Up, Mathf.DegToRad(45f)) * new Basis(Vector3.Right, Mathf.DegToRad(order.Pitch));
+    var (low, high) = (new Vector3(float.MaxValue, float.MaxValue, float.MaxValue), new Vector3(float.MinValue, float.MinValue, float.MinValue));
+    Measure(booth.Model, Transform3D.Identity, view.Inverse(), ref low, ref high);
+    var middle = (low + high) * 0.5f;
+    booth.Camera.Size = Mathf.Max((high.X - low.X) * order.Film.Y / order.Film.X, high.Y - low.Y) * 1.02f;
+    booth.Camera.Transform = new Transform3D(view, view * new Vector3(middle.X, middle.Y, high.Z + DISTANCE));
+    booth.Camera.Far = DISTANCE + (high.Z - low.Z) + 1f;
+    booth.Room.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+    booth.Shot = (ulong)Engine.GetFramesDrawn();
+  }
+
+  private static void Measure(Node node, Transform3D parent, Basis toView, ref Vector3 low, ref Vector3 high) {
+    var at = node is Node3D spatial ? parent * spatial.Transform : parent;
+    if (node is MeshInstance3D { Mesh: { } mesh }) {
+      var box = mesh.GetAabb();
+      for (var i = 0; i < 8; i++) {
+        var corner = toView * (at * box.GetEndpoint(i));
+        (low, high) = (low.Min(corner), high.Max(corner));
+      }
+    }
+    foreach (var child in node.GetChildren()) Measure(child, at, toView, ref low, ref high);
+  }
+
+  private static void Develop(Booth booth) {
+    var image = booth.Room.GetTexture()?.GetImage();
+    if (image != null && booth.Current != null) booth.Current.Print.SetImage(Trim(image));
+    booth.Model?.QueueFree();
+    (booth.Model, booth.Current) = (null, null);
+  }
+
+  /// <summary>Cuts the empty space around the subject; a square film gives a square picture.</summary>
+  private static Image Trim(Image image) {
+    if (image.GetFormat() != Image.Format.Rgba8) image.Convert(Image.Format.Rgba8);
+    var used = image.GetUsedRect();
+    if (used.Size.X == 0) return image;
+
+    // The viewport leaves colors multiplied by their coverage: undo it, or edges would turn dark.
+    var data = image.GetData();
+    for (var i = 0; i < data.Length; i += 4) {
+      var alpha = data[i + 3];
+      if (alpha is 0 or 255) continue;
+      for (var k = 0; k < 3; k++) data[i + k] = (byte)Math.Min(255, data[i + k] * 255 / alpha);
+    }
+    image = Image.CreateFromData(image.GetWidth(), image.GetHeight(), false, Image.Format.Rgba8, data);
+    image.FixAlphaEdges();
+
+    var square = image.GetWidth() == image.GetHeight();
+    var side = Math.Max(used.Size.X, used.Size.Y);
+    var size = (square ? new Vector2I(side, side) : used.Size) + new Vector2I(4, 4);
+    var print = Image.CreateEmpty(size.X, size.Y, false, Image.Format.Rgba8);
+    print.BlitRect(image, used, new Vector2I((size.X - used.Size.X) / 2, size.Y - used.Size.Y - 2));
+    print.GenerateMipmaps();
+    return print;
+  }
+}

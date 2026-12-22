@@ -172,6 +172,71 @@
         "required_tech": "roads",
         "population": 0
       }
+    },
+    {
+      "type": "market",
+      "building": {
+        "kind": "field",
+        "tile_building": 3,
+        "cost": 5,
+        "required_tech": "trade",
+        "population": 0,
+        "unique_per_city": true,
+        "adjacent_to": "sawmill",
+        "adjacent_population": 2
+      }
+    },
+    {
+      "type": "sanctuary",
+      "building": {
+        "kind": "forest",
+        "tile_building": 3,
+        "cost": 5,
+        "required_tech": "sanctuary",
+        "population": 1,
+        "unique_per_city": true
+      }
+    },
+    {
+      "type": "iceBank",
+      "building": {
+        "kind": "field",
+        "tile_building": 6,
+        "cost": 20,
+        "required_tech": "ice_bank",
+        "population": 0,
+        "unique_per_city": true
+      }
+    },
+    {
+      "type": "outpost",
+      "building": {
+        "kind": "water",
+        "tile_building": 3,
+        "cost": 5,
+        "required_tech": "frostwork",
+        "population": 1
+      }
+    },
+    {
+      "type": "fungi",
+      "building": {
+        "kind": "field",
+        "tile_building": 7,
+        "cost": 5,
+        "required_tech": "fungi",
+        "population": 2
+      }
+    },
+    {
+      "type": "algae",
+      "building": {
+        "kind": "water",
+        "tile_building": 4,
+        "cost": 5,
+        "required_tech": "mycelium",
+        "population": 1
+      }
     }
   ]
 }

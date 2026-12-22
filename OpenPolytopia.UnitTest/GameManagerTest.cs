@@ -11,8 +11,9 @@ public class GameManagerTest {
   private static readonly GameData _data = GameData.LoadEmbedded();
   private readonly GameManager _gameManager = new();
 
-  private static LobbyData NewLobby(int players = 2, ulong id = 7, uint worldSize = WORLD_SIZE) => new() {
-    Id = id, MaxPlayers = (uint)players, WorldSize = worldSize,
+  private static LobbyData NewLobby(int players = 2, ulong id = 7, uint worldSize = WORLD_SIZE,
+    uint gameMode = 0, uint mapType = 0) => new() {
+    Id = id, MaxPlayers = (uint)players, WorldSize = worldSize, GameMode = gameMode, MapType = mapType,
     Players = [.. Enumerable.Range(0, players).Select(i => new LobbyPlayerData { PlayerId = (uint)(100 + i), Name = $"Player{i}", Tribe = 0 })]
   };
 
@@ -40,6 +41,32 @@ public class GameManagerTest {
   [InlineData(17)]
   public Task TestCreateGameRejectsInvalidPlayerCount(int players) =>
     Should.ThrowAsync<ArgumentException>(() => CreateGameAsync(NewLobby(players)));
+
+  [Theory]
+  [InlineData(3u, 0u)]
+  [InlineData(0u, 4u)]
+  public Task TestCreateGameRejectsInvalidModeOrMapType(uint gameMode, uint mapType) =>
+    Should.ThrowAsync<ArgumentException>(() => CreateGameAsync(NewLobby(gameMode: gameMode, mapType: mapType)));
+
+  [Fact]
+  public async Task TestCreateGameWiresGameModeAndMapType() {
+    var perfection = await CreateGameAsync(NewLobby(id: 10, gameMode: (uint)GameMode.Perfection, mapType: (uint)MapType.Dryland));
+    (perfection.Game.Settings.Mode, perfection.Game.Settings.MaxTurns, perfection.Game.Settings.MapType)
+      .ShouldBe((GameMode.Perfection, GameSettings.DEFAULT_PERFECTION_TURNS, MapType.Dryland));
+
+    var glory = await CreateGameAsync(NewLobby(id: 11, gameMode: (uint)GameMode.Glory, mapType: (uint)MapType.Archipelago));
+    (glory.Game.Settings.Mode, glory.Game.Settings.MaxTurns, glory.Game.Settings.MapType)
+      .ShouldBe((GameMode.Glory, 0u, MapType.Archipelago));
+
+    static int CountLandTiles(Grid grid) {
+      var land = 0;
+      for (var i = 0u; i < grid.Size * grid.Size; i++)
+        if (grid[i].Kind is not TileKind.Water and not TileKind.Ocean) land++;
+      return land;
+    }
+
+    CountLandTiles(perfection.Game.Grid).ShouldBeGreaterThan(CountLandTiles(glory.Game.Grid));
+  }
 
   [Fact]
   public async Task TestMultipleGamesRemovePlayerAndRemoveGame() {

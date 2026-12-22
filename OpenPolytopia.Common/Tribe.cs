@@ -4,7 +4,7 @@ using System.Runtime.Serialization;
 using System.Text.Json.Serialization;
 
 public class TribeManager {
-  public Dictionary<TribeType, Tribe> Tribes { get; } = new(8);
+  public Dictionary<TribeType, Tribe> Tribes { get; } = new(16);
   public Tribe? this[TribeType type] => Tribes.GetValueOrDefault(type);
 
   public void RegisterTribe(TribeType type, Tribe tribe) {
@@ -32,6 +32,7 @@ public class Tribe {
   public required SpawnRate SpawnRate { get; init; }
   public required TerrainRate TerrainRate { get; init; }
   public required int StartingStars { get; init; }
+  public TroopType StartingUnit { get; init; } = TroopType.Warrior;
 }
 
 public class SpawnRate {
@@ -56,6 +57,15 @@ public enum TribeType {
   [EnumMember(Value = "kickoo")] Kickoo = 3,
   [EnumMember(Value = "vengir")] Vengir = 4,
   [EnumMember(Value = "elyrion")] Elyrion = 5,
+  [EnumMember(Value = "xinXi")] XinXi = 6,
+  [EnumMember(Value = "zebasi")] Zebasi = 7,
+  [EnumMember(Value = "hoodrick")] Hoodrick = 8,
+  [EnumMember(Value = "aiMo")] AiMo = 9,
+  [EnumMember(Value = "quetzali")] Quetzali = 10,
+  [EnumMember(Value = "yadakk")] Yadakk = 11,
+  [EnumMember(Value = "polaris")] Polaris = 12,
+  [EnumMember(Value = "aquarion")] Aquarion = 13,
+  [EnumMember(Value = "cymanti")] Cymanti = 14,
 }
 
 [JsonConverter(typeof(CamelCaseEnumConverter<ResourceType>))]

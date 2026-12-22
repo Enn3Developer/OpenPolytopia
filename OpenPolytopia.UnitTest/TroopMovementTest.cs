@@ -96,4 +96,124 @@ public class TroopMovementTest {
     _troops.SpawnTroop(P(5, 4), 1, 1, TroopType.Warrior);
     (Reachable(bridgeGrid, P(4, 5)).Contains(P(5, 5)), Reachable(bridgeGrid, P(5, 4)).Contains(P(5, 5))).ShouldBe((true, false));
   }
+
+  [Fact]
+  public void TestPortsAndNavalMovementRules() {
+    var portGrid = new Grid(10);
+    portGrid.ModifyTile(P(1, 0), (ref Tile t) => {
+      t.Kind = TileKind.Water;
+      t.Building = (int)WaterTileBuilding.Port;
+      t.Owner = 1;
+    });
+    portGrid.ModifyTile(P(2, 0), (ref Tile t) => t.Kind = TileKind.Water);
+    portGrid.ModifyTile(P(0, 1), (ref Tile t) => {
+      t.Kind = TileKind.Water;
+      t.Building = (int)WaterTileBuilding.Port;
+      t.Owner = 2;
+    });
+    portGrid.ModifyTile(P(1, 1), (ref Tile t) => {
+      t.Kind = TileKind.Water;
+      t.Building = (int)WaterTileBuilding.Port;
+      t.Owner = 0;
+    });
+
+    _troops.SpawnTroop(P(0, 0), 1, 1, TroopType.Rider);
+    var mv = new TroopMovement(_troops, portGrid);
+    mv.ReachableTiles(P(0, 0), canEmbark: false).ShouldNotContain(P(1, 0));
+
+    var embarkReach = mv.ReachableTiles(P(0, 0), canEmbark: true);
+    embarkReach.ShouldContain(P(1, 0));
+    embarkReach.ShouldNotContain(P(2, 0));
+    embarkReach.ShouldNotContain(P(0, 1));
+    embarkReach.ShouldNotContain(P(1, 1));
+    _troops.DeleteTroop(P(0, 0));
+
+    var seaGrid = new Grid(10);
+    seaGrid.ModifyTile(P(5, 5), (ref Tile t) => t.Kind = TileKind.Water);
+    seaGrid.ModifyTile(P(6, 5), (ref Tile t) => t.Kind = TileKind.Ocean);
+    seaGrid.ModifyTile(P(4, 5), (ref Tile t) => t.Kind = TileKind.Water);
+    seaGrid.ModifyTile(P(5, 4), (ref Tile t) => t.Kind = TileKind.Mountain);
+
+    _troops.SpawnTroop(P(5, 5), 1, 1, TroopType.Scout);
+    var seaMv = new TroopMovement(_troops, seaGrid);
+
+    var noNav = seaMv.ReachableTiles(P(5, 5), canClimb: false, canNavigate: false, canDisembark: true);
+    noNav.ShouldContain(P(4, 5));
+    noNav.ShouldNotContain(P(6, 5));
+    noNav.ShouldContain(P(5, 6));
+    noNav.ShouldNotContain(P(5, 7));
+    noNav.ShouldNotContain(P(5, 4));
+
+    var withNavAndClimb = seaMv.ReachableTiles(P(5, 5), canClimb: true, canNavigate: true, canDisembark: true);
+    withNavAndClimb.ShouldContain(P(6, 5));
+    withNavAndClimb.ShouldContain(P(5, 4));
+    _troops.DeleteTroop(P(5, 5));
+
+    _troops.SpawnTroop(P(5, 5), 1, 1, TroopType.Pirate);
+    var pirateReach = seaMv.ReachableTiles(P(5, 5), canClimb: true, canNavigate: true, canDisembark: true);
+    pirateReach.ShouldContain(P(4, 5));
+    pirateReach.ShouldNotContain(P(5, 6));
+    _troops.DeleteTroop(P(5, 5));
+  }
+
+  [Fact]
+  public void TestRoadBoostThroughForestAndFromCity() {
+    var grid = new Grid(10);
+    for (var x = 0; x <= 6; x++) {
+      grid.ModifyTile(P(x, 0), (ref Tile t) => t.Roads = true);
+    }
+    grid.ModifyTile(P(1, 0), (ref Tile t) => t.Kind = TileKind.Forest);
+    grid.ModifyTile(P(3, 0), (ref Tile t) => t.Kind = TileKind.Forest);
+
+    _troops.SpawnTroop(P(0, 0), 1, 1, TroopType.Warrior);
+    var warriorReach = Reachable(grid, P(0, 0));
+    warriorReach.ShouldContain(P(2, 0));
+    warriorReach.ShouldNotContain(P(3, 0));
+    _troops.DeleteTroop(P(0, 0));
+
+    _troops.SpawnTroop(P(0, 0), 1, 1, TroopType.Rider);
+    var riderReach = Reachable(grid, P(0, 0));
+    riderReach.ShouldContain(P(4, 0));
+    riderReach.ShouldNotContain(P(5, 0));
+    _troops.DeleteTroop(P(0, 0));
+
+    _troops.SpawnTroop(P(0, 0), 1, 1, TroopType.Knight);
+    var knightReach = Reachable(grid, P(0, 0));
+    knightReach.ShouldContain(P(6, 0));
+    knightReach.ShouldNotContain(P(7, 0));
+    _troops.DeleteTroop(P(0, 0));
+
+    var cityGrid = new Grid(10);
+    cityGrid.ModifyTile(P(0, 0), (ref Tile t) => {
+      t.Kind = TileKind.Village;
+      t.Modifier = (int)VillageTileModifier.City;
+    });
+    cityGrid.ModifyTile(P(1, 0), (ref Tile t) => t.Roads = true);
+    cityGrid.ModifyTile(P(2, 0), (ref Tile t) => t.Roads = true);
+
+    _troops.SpawnTroop(P(0, 0), 1, 1, TroopType.Warrior);
+    var cityReach = Reachable(cityGrid, P(0, 0));
+    cityReach.ShouldContain(P(2, 0));
+    cityReach.ShouldNotContain(P(3, 0));
+    _troops.DeleteTroop(P(0, 0));
+
+    var enemyRoadGrid = new Grid(10);
+    for (var x = 0; x <= 3; x++) {
+      enemyRoadGrid.ModifyTile(P(x, 0), (ref Tile t) => {
+        t.Roads = true;
+        t.Owner = 2;
+      });
+    }
+    _troops.SpawnTroop(P(0, 0), 1, 1, TroopType.Rider);
+    var enemyOpenRoadReach = Reachable(enemyRoadGrid, P(0, 0));
+    enemyOpenRoadReach.ShouldContain(P(2, 0));
+    enemyOpenRoadReach.ShouldNotContain(P(3, 0));
+
+    enemyRoadGrid.ModifyTile(P(1, 0), (ref Tile t) => t.Kind = TileKind.Forest);
+    enemyRoadGrid.ModifyTile(P(1, 1), (ref Tile t) => t.Kind = TileKind.Water);
+    var enemyForestRoadReach = Reachable(enemyRoadGrid, P(0, 0));
+    enemyForestRoadReach.ShouldContain(P(1, 0));
+    enemyForestRoadReach.ShouldNotContain(P(2, 0));
+    _troops.DeleteTroop(P(0, 0));
+  }
 }

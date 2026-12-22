@@ -36,12 +36,17 @@ public class NetworkConnection(uint id, TcpClient client, Stream? stream = null)
     try {
       while (!ct.IsCancellationRequested) {
         var packet = await PacketProtocol.ReadPacketAsync(_stream, ct);
-        LastReceived = DateTime.UtcNow;
-        if (packet != null && OnPacketReceived is { } handler) await handler(this, packet);
+        if (packet != null) {
+          LastReceived = DateTime.UtcNow;
+          if (OnPacketReceived is { } handler) await handler(this, packet);
+        }
       }
     }
     catch (Exception e) when (e is OperationCanceledException or EndOfStreamException or IOException
                                 or ProtocolViolationException or ObjectDisposedException or SocketException) { }
+    catch (Exception e) {
+      Console.Error.WriteLine($"Connection {Id} failed unexpectedly: {e.Message}");
+    }
     finally {
       Close();
     }
