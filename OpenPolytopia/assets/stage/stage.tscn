@@ -1,0 +1,53 @@
+[gd_scene format=3]
+
+[ext_resource type="Material" path="res://assets/materials/table.tres" id="1"]
+[ext_resource type="PackedScene" path="res://assets/models/table/surface.glb" id="2"]
+
+[sub_resource type="ProceduralSkyMaterial" id="sky_paint"]
+sky_top_color = Color(0.725, 0.824, 0.918, 1)
+sky_horizon_color = Color(0.914, 0.867, 0.812, 1)
+ground_bottom_color = Color(0.42, 0.318, 0.282, 1)
+ground_horizon_color = Color(0.812, 0.682, 0.576, 1)
+sun_angle_max = 1.0
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("sky_paint")
+process_mode = 1
+
+[sub_resource type="Environment" id="room"]
+background_mode = 1
+background_color = Color(0.075, 0.125, 0.137, 1)
+sky = SubResource("sky")
+ambient_light_source = 3
+ambient_light_energy = 0.44
+reflected_light_source = 2
+
+[node name="Stage" type="Node3D"]
+
+[node name="Room" type="WorldEnvironment" parent="."]
+environment = SubResource("room")
+
+[node name="Lamp" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.876812, 0.392598, -0.277609, 0, 0.57735, 0.816497, 0.480833, -0.715914, 0.506228, 0, 0, 0)
+light_color = Color(1, 0.941, 0.847, 1)
+light_energy = 0.78
+shadow_enabled = true
+shadow_bias = 0.03
+shadow_normal_bias = 0.8
+shadow_opacity = 0.82
+shadow_blur = 0.8
+directional_shadow_mode = 0
+directional_shadow_max_distance = 60.0
+
+[node name="Window" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.14834, -0.40208, 0.903508, 0, 0.913616, 0.406579, -0.988936, -0.060312, 0.135526, 0, 0, 0)
+light_color = Color(0.663, 0.784, 1, 1)
+light_energy = 0.16
+
+[node name="Table" parent="." instance=ExtResource("2")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.44, 0)
+
+[node name="surface" parent="Table" index="0"]
+material_override = ExtResource("1")
+
+[editable path="Table"]

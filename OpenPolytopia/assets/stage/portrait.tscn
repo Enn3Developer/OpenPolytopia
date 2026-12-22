@@ -1,0 +1,53 @@
+[gd_scene format=3]
+
+[sub_resource type="ProceduralSkyMaterial" id="sky_paint"]
+sky_top_color = Color(0.725, 0.824, 0.918, 1)
+sky_horizon_color = Color(0.914, 0.867, 0.812, 1)
+ground_bottom_color = Color(0.52, 0.408, 0.352, 1)
+ground_horizon_color = Color(0.812, 0.682, 0.576, 1)
+sun_angle_max = 1.0
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("sky_paint")
+process_mode = 1
+radiance_size = 1
+
+[sub_resource type="Environment" id="studio"]
+background_mode = 1
+background_color = Color(0, 0, 0, 1)
+sky = SubResource("sky")
+ambient_light_source = 3
+ambient_light_energy = 0.58
+reflected_light_source = 2
+
+[node name="Portrait" type="Node3D"]
+
+[node name="Studio" type="WorldEnvironment" parent="."]
+environment = SubResource("studio")
+
+[node name="Lamp" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.876812, 0.392598, -0.277609, 0, 0.57735, 0.816497, 0.480833, -0.715914, 0.506228, 0, 0, 0)
+light_color = Color(1, 0.941, 0.847, 1)
+light_energy = 0.8
+shadow_enabled = true
+shadow_bias = 0.03
+shadow_normal_bias = 0.8
+shadow_opacity = 0.75
+directional_shadow_mode = 0
+directional_shadow_max_distance = 12.0
+
+[node name="Window" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.14834, -0.40208, 0.903508, 0, 0.913616, 0.406579, -0.988936, -0.060312, 0.135526, 0, 0, 0)
+light_color = Color(0.663, 0.784, 1, 1)
+light_energy = 0.24
+
+[node name="Front" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.707107, -0.241845, 0.664463, 0, 0.939693, 0.34202, -0.707107, -0.241845, 0.664463, 0, 0, 0)
+light_color = Color(1, 0.973, 0.933, 1)
+light_energy = 0.34
+
+[node name="Camera" type="Camera3D" parent="."]
+projection = 1
+size = 1.6
+near = 0.1
+far = 20.0
