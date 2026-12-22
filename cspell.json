@@ -15,7 +15,12 @@
     "**/*.cfg",
     "**/*.csproj",
     "**/*.uid",
-    "**/ModuleBindings/**"
+    "**/ModuleBindings/**",
+    "**/*.glb",
+    "**/*.png",
+    "**/*.svg",
+    "**/*.ttf",
+    "tools/ModelForge/**"
   ],
   "words": [
     "animatable",
@@ -164,6 +169,25 @@
     "backstab",
     "unranked",
     "nxdomain",
-    "chibi"
+    "chibi",
+    "antialiased",
+    "blit",
+    "cannonball",
+    "fract",
+    "fwidth",
+    "gdshaderinc",
+    "meeple",
+    "meeples",
+    "mipmap",
+    "mipmaps",
+    "msaa",
+    "polyline",
+    "schlick",
+    "smoothstep",
+    "texcoord",
+    "tintable",
+    "wordmark",
+    "batcher",
+    "burley"
   ]
 }
