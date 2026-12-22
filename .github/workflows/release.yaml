@@ -85,7 +85,7 @@ jobs:
           global-json-file: global.json
 
       - name: Cache NuGet Packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
@@ -128,7 +128,7 @@ jobs:
           global-json-file: global.json
 
       - name: Cache NuGet Packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
@@ -165,7 +165,7 @@ jobs:
           ls -lh "${archive}"
 
       - name: Upload Server Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: server-${{ matrix.rid }}
           path: dist/OpenPolytopia-Server-*
@@ -207,7 +207,7 @@ jobs:
           global-json-file: global.json
 
       - name: Cache NuGet Packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
@@ -295,7 +295,7 @@ jobs:
           ls -lh "${archive}"
 
       - name: Upload Client Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: client-${{ matrix.artifact_suffix }}
           path: dist/OpenPolytopia-Client-*
@@ -314,7 +314,7 @@ jobs:
         shell: bash
     steps:
       - name: Download Release Artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
