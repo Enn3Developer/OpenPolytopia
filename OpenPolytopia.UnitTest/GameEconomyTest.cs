@@ -599,7 +599,7 @@ public class GameEconomyTest {
   }
 
   [Fact]
-  public void TestBridgesDontReachIntoTheFog() {
+  public void TestBridgesDoNotReachIntoTheFog() {
     var game = NewStartedGame();
     var (water, bank) = (P(3, 1), P(4, 1));
     foreach (var position in (Vector2I[])[water, P(3, 0), P(3, 2)])
