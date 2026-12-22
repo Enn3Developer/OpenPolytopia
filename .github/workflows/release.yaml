@@ -1,4 +1,4 @@
-# cspell:words czf macos pathlib prerelease sha256sum sha256sums subn
+# cspell:words codesign czf dtd dyld dylib macos pathlib plist prerelease rsrc sha256sum sha256sums subn vvv
 name: Release
 
 on:
@@ -174,7 +174,7 @@ jobs:
   build-client:
     name: Build Client (${{ matrix.preset }})
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         shell: bash
@@ -183,17 +183,20 @@ jobs:
       matrix:
         include:
           - preset: Linux
+            os: ubuntu-latest
             artifact_suffix: linux-x64
             format: tar.gz
             output_name: OpenPolytopia.x86_64
           - preset: Windows Desktop
+            os: ubuntu-latest
             artifact_suffix: win-x64
             format: zip
             output_name: OpenPolytopia.exe
           - preset: macOS
+            os: macos-latest
             artifact_suffix: macos
-            format: direct-zip
-            output_name: OpenPolytopia.zip
+            format: macos-app
+            output_name: OpenPolytopia.app
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -278,9 +281,42 @@ jobs:
           mkdir -p out/client dist
           repo_root="${PWD}"
           cd OpenPolytopia
-          if [[ "${FORMAT}" == "direct-zip" ]]; then
+          if [[ "${FORMAT}" == "macos-app" ]]; then
+            app_path="${repo_root}/out/client/${OUTPUT_NAME}"
+            godot --headless --export-release "${PRESET}" "${app_path}"
+            test -d "${app_path}"
+
+            entitlements_plist="${repo_root}/out/entitlements.plist"
+            cat > "${entitlements_plist}" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>com.apple.security.cs.allow-jit</key>
+            <true/>
+            <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+            <true/>
+            <key>com.apple.security.cs.allow-dyld-environment-variables</key>
+            <true/>
+            <key>com.apple.security.cs.disable-library-validation</key>
+            <true/>
+          </dict>
+          </plist>
+          PLIST
+
+            find "${app_path}/Contents" -type f \( -name "*.dylib" -o -name "*.so" \) -print0 | while IFS= read -r -d '' lib; do
+              /usr/bin/codesign --force --sign - "${lib}"
+            done
+            /usr/bin/codesign --force --deep --sign - --entitlements "${entitlements_plist}" "${app_path}"
+
+            /usr/bin/codesign -vvv --deep --strict "${app_path}"
+            /usr/bin/codesign -d --entitlements - "${app_path}" | tee "${repo_root}/out/entitlements-verified.txt"
+            grep -q "com.apple.security.cs.allow-jit" "${repo_root}/out/entitlements-verified.txt"
+
             archive="${repo_root}/dist/OpenPolytopia-Client-${VERSION}-${SUFFIX}.zip"
-            godot --headless --export-release "${PRESET}" "${archive}"
+            ditto -c -k --sequesterRsrc --keepParent "${app_path}" "${archive}"
+            unzip -Z1 "${archive}" > "${repo_root}/out/archive-contents.txt"
+            grep -q "^OpenPolytopia.app/Contents/Info.plist$" "${repo_root}/out/archive-contents.txt"
           else
             godot --headless --export-release "${PRESET}" "${repo_root}/out/client/${OUTPUT_NAME}"
             if [[ "${FORMAT}" == "tar.gz" ]]; then
