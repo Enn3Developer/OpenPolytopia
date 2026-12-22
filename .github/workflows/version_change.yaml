@@ -1,34 +1,78 @@
-name: '🗂 Version Change'
+# cspell:words pathlib semver subn
+name: Version Change
+
 permissions:
-  contents: read
+  contents: write
   pull-requests: write
+
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version (no 'v' prefix)"
+        description: "Semantic version without 'v' prefix (e.g. 0.2.0 or 0.2.0-rc.1)"
         required: true
+        type: string
 
 jobs:
   create_version_pull_request:
-    name: '🗂 Create Version Pull Request'
+    name: Create Version Pull Request
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
     steps:
-      - name: '🧾 Checkout'
+      - name: Validate Version
+        env:
+          NEW_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ ! "${NEW_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid semver version: '${NEW_VERSION}'. Expected format like 0.2.0 or 0.2.0-rc.1." >&2
+            exit 1
+          fi
+
+      - name: Checkout
         uses: actions/checkout@v7
 
-      - name: '📝 Change Version'
-        uses: vers-one/dotnet-project-version-updater@v1.8
-        with:
-          file: "OpenPolytopia/OpenPolytopia.csproj"
-          version: ${{ github.event.inputs.version }}
+      - name: Update Project Version Files
+        env:
+          NEW_VERSION: ${{ inputs.version }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import re
 
-      - name: '⤴️ Create Pull Request'
+          version = os.environ["NEW_VERSION"]
+
+          props_path = pathlib.Path("Directory.Build.props")
+          props_text = props_path.read_text(encoding="utf-8")
+          props_updated, props_count = re.subn(
+              r"(<Version>)[^<]*(</Version>)",
+              lambda m: f"{m.group(1)}{version}{m.group(2)}",
+              props_text,
+          )
+          assert props_count == 1, f"Expected 1 <Version> tag in {props_path}, found {props_count}"
+          props_path.write_text(props_updated, encoding="utf-8")
+          assert f"<Version>{version}</Version>" in props_path.read_text(encoding="utf-8")
+
+          godot_path = pathlib.Path("OpenPolytopia/project.godot")
+          godot_text = godot_path.read_text(encoding="utf-8")
+          godot_updated, godot_count = re.subn(
+              r'(?m)^(config/version=")[^"]*(")$',
+              lambda m: f"{m.group(1)}{version}{m.group(2)}",
+              godot_text,
+          )
+          assert godot_count == 1, f"Expected 1 config/version line in {godot_path}, found {godot_count}"
+          godot_path.write_text(godot_updated, encoding="utf-8")
+          assert f'config/version="{version}"' in godot_path.read_text(encoding="utf-8")
+          PY
+
+      - name: Create Pull Request
         uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          branch: version/${{ github.event.inputs.version }}
-          commit-message: update version to ${{ github.event.inputs.version }}
-          title: 'chore(project): update version to ${{ github.event.inputs.version }}'
-          body: >
-            chore(project): update the version to ${{ github.event.inputs.version }}.
+          branch: version/${{ inputs.version }}
+          commit-message: "chore(project): update version to ${{ inputs.version }}"
+          title: "chore(project): update version to ${{ inputs.version }}"
+          body: "chore(project): update the version to ${{ inputs.version }}."
+          delete-branch: true

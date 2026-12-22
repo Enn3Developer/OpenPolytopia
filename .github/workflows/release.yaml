@@ -1,0 +1,349 @@
+# cspell:words czf macos pathlib prerelease sha256sum sha256sums subn
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build (e.g. v0.2.0 or v0.2.0-rc.1)"
+        required: true
+        type: string
+      dry_run:
+        description: "Build and verify release artifacts without publishing a GitHub Release"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_NOLOGO: true
+
+jobs:
+  verify:
+    name: Verify Release
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      publish: ${{ steps.meta.outputs.publish }}
+    steps:
+      - name: Resolve and Validate Release Metadata
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [[ "${EVENT_NAME}" == "push" ]]; then
+            TAG="${REF_NAME}"
+            PUBLISH="true"
+          else
+            TAG="${INPUT_TAG}"
+            if [[ "${DRY_RUN}" == "false" ]]; then
+              PUBLISH="true"
+            else
+              PUBLISH="false"
+            fi
+          fi
+
+          if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid release tag: '${TAG}'. Expected format like v0.2.0 or v0.2.0-rc.1." >&2
+            exit 1
+          fi
+
+          VERSION="${TAG#v}"
+          if [[ "${VERSION}" == *-* ]]; then
+            IS_PRERELEASE="true"
+          else
+            IS_PRERELEASE="false"
+          fi
+
+          {
+            echo "tag=${TAG}"
+            echo "version=${VERSION}"
+            echo "is_prerelease=${IS_PRERELEASE}"
+            echo "publish=${PUBLISH}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet Packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore Unit Tests
+        run: dotnet restore OpenPolytopia.UnitTest/OpenPolytopia.UnitTest.csproj
+
+      - name: Run Unit Tests
+        run: dotnet test OpenPolytopia.UnitTest/OpenPolytopia.UnitTest.csproj -c Release --no-restore
+
+      - name: Restore Packet Generator Tests
+        run: dotnet restore OpenPolytopia.PacketGenerator.Tests/OpenPolytopia.PacketGenerator.Tests.csproj
+
+      - name: Run Packet Generator Tests
+        run: dotnet test OpenPolytopia.PacketGenerator.Tests/OpenPolytopia.PacketGenerator.Tests.csproj -c Release --no-restore
+
+  build-server:
+    name: Build Server (${{ matrix.rid }})
+    needs: verify
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        rid:
+          - linux-x64
+          - linux-arm64
+          - win-x64
+          - osx-arm64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet Packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Publish Server
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          RID: ${{ matrix.rid }}
+        run: |
+          dotnet publish OpenPolytopia.Server/OpenPolytopia.Server.csproj \
+            -c Release \
+            -r "${RID}" \
+            --self-contained true \
+            "/p:Version=${VERSION}" \
+            -o out/server
+
+      - name: Package Server Archive
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          RID: ${{ matrix.rid }}
+        run: |
+          mkdir -p dist
+          if [[ "${RID}" == linux-* ]]; then
+            mkdir -p out/server/deploy
+            cp deploy/setup-openpolytopia.sh deploy/rollback-openpolytopia.sh deploy/README.md out/server/deploy/
+            archive="dist/OpenPolytopia-Server-${VERSION}-${RID}.tar.gz"
+            tar -czf "${archive}" -C out/server .
+          else
+            archive="dist/OpenPolytopia-Server-${VERSION}-${RID}.zip"
+            (cd out/server && zip -r "../../${archive}" .)
+          fi
+          test -s "${archive}"
+          ls -lh "${archive}"
+
+      - name: Upload Server Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: server-${{ matrix.rid }}
+          path: dist/OpenPolytopia-Server-*
+          if-no-files-found: error
+
+  build-client:
+    name: Build Client (${{ matrix.preset }})
+    needs: verify
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: Linux
+            artifact_suffix: linux-x64
+            format: tar.gz
+            output_name: OpenPolytopia.x86_64
+          - preset: Windows Desktop
+            artifact_suffix: win-x64
+            format: zip
+            output_name: OpenPolytopia.exe
+          - preset: macOS
+            artifact_suffix: macos
+            format: direct-zip
+            output_name: OpenPolytopia.zip
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          lfs: true
+          submodules: 'recursive'
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet Packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Stamp Release Version
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import re
+
+          version = os.environ["VERSION"]
+
+          props_path = pathlib.Path("Directory.Build.props")
+          props_text = props_path.read_text(encoding="utf-8")
+          props_updated, props_count = re.subn(
+              r"(<Version>)[^<]*(</Version>)",
+              lambda m: f"{m.group(1)}{version}{m.group(2)}",
+              props_text,
+          )
+          assert props_count == 1, f"Expected 1 <Version> tag in {props_path}, found {props_count}"
+          props_path.write_text(props_updated, encoding="utf-8")
+          assert f"<Version>{version}</Version>" in props_path.read_text(encoding="utf-8")
+
+          godot_path = pathlib.Path("OpenPolytopia/project.godot")
+          godot_text = godot_path.read_text(encoding="utf-8")
+          godot_updated, godot_count = re.subn(
+              r'(?m)^(config/version=")[^"]*(")$',
+              lambda m: f"{m.group(1)}{version}{m.group(2)}",
+              godot_text,
+          )
+          assert godot_count == 1, f"Expected 1 config/version line in {godot_path}, found {godot_count}"
+          godot_path.write_text(godot_updated, encoding="utf-8")
+          assert f'config/version="{version}"' in godot_path.read_text(encoding="utf-8")
+          PY
+
+      - name: Restore Dependencies
+        run: dotnet restore
+
+      - name: Setup Godot
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: global.json
+          use-dotnet: true
+          include-templates: true
+
+      - name: Generate .NET Bindings
+        run: |
+          cd OpenPolytopia
+          godot --headless --build-solutions --quit || exit 0
+
+      - name: Import Assets
+        run: |
+          cd OpenPolytopia
+          godot --headless --import || exit 0
+
+      - name: Export Client Release
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          PRESET: ${{ matrix.preset }}
+          SUFFIX: ${{ matrix.artifact_suffix }}
+          FORMAT: ${{ matrix.format }}
+          OUTPUT_NAME: ${{ matrix.output_name }}
+        run: |
+          mkdir -p out/client dist
+          repo_root="${PWD}"
+          cd OpenPolytopia
+          if [[ "${FORMAT}" == "direct-zip" ]]; then
+            archive="${repo_root}/dist/OpenPolytopia-Client-${VERSION}-${SUFFIX}.zip"
+            godot --headless --export-release "${PRESET}" "${archive}"
+          else
+            godot --headless --export-release "${PRESET}" "${repo_root}/out/client/${OUTPUT_NAME}"
+            if [[ "${FORMAT}" == "tar.gz" ]]; then
+              archive="${repo_root}/dist/OpenPolytopia-Client-${VERSION}-${SUFFIX}.tar.gz"
+              tar -czf "${archive}" -C "${repo_root}/out/client" .
+            else
+              archive="${repo_root}/dist/OpenPolytopia-Client-${VERSION}-${SUFFIX}.zip"
+              (cd "${repo_root}/out/client" && zip -r "${archive}" .)
+            fi
+          fi
+          test -s "${archive}"
+          ls -lh "${archive}"
+
+      - name: Upload Client Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: client-${{ matrix.artifact_suffix }}
+          path: dist/OpenPolytopia-Client-*
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs:
+      - verify
+      - build-server
+      - build-client
+    if: needs.verify.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Download Release Artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate Checksums
+        run: |
+          cd release-assets
+          sha256sum OpenPolytopia-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          IS_PRERELEASE: ${{ needs.verify.outputs.is_prerelease }}
+        run: |
+          args=(
+            release create "${TAG}"
+            --repo "${GITHUB_REPOSITORY}"
+            --title "OpenPolytopia ${TAG}"
+            --generate-notes
+          )
+          if [[ "${EVENT_NAME}" == "push" ]]; then
+            args+=(--verify-tag)
+          else
+            args+=(--target "${GITHUB_SHA}")
+          fi
+          if [[ "${IS_PRERELEASE}" == "true" ]]; then
+            args+=(--prerelease)
+          fi
+          gh "${args[@]}" release-assets/*
