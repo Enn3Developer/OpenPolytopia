@@ -129,7 +129,9 @@ public partial class TechTreeOverlay : Control {
 
   private void ShowHint() {
     _aboutName.Text = "";
-    _aboutText.Text = "Every city you own makes technologies cost more.";
+    _aboutText.Text = _state?.TechTreeOf(_state.MyPlayerId).HasLiteracy == true
+      ? "Philosophy takes a third off every price. Every city you own adds to it."
+      : "Every city you own makes technologies cost more.";
     _aboutState.Text = "";
   }
 

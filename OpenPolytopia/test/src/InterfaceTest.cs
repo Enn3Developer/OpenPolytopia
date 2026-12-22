@@ -1,0 +1,404 @@
+namespace OpenPolytopia;
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Chickensoft.GoDotTest;
+using Common;
+using Common.Gameplay;
+using Common.Network.Packets;
+using Godot;
+using Shouldly;
+
+/// <summary>What the player can do with the interface: choices, layers of a tile, windows, keys.</summary>
+public class InterfaceTest(Node testScene) : TestClass(testScene) {
+  private const uint SIZE = 11;
+  private const uint ME = 1;
+  private const uint ACCOUNT = 101;
+  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
+
+  private static readonly Vector2I _capital = new(3, 3);
+  private static readonly Vector2I _enemy = new(8, 8);
+
+  // Settings and music -------------------------------------------------------------------------------------------
+
+  [Test]
+  public void TestVolumesReachTheBuses() {
+    var settings = Settings.Instance.ShouldNotBeNull("The settings must always be in the tree");
+    var (music, effects, muted) = (settings.Music, settings.Effects, settings.Muted);
+    var changes = 0;
+    void Count() => changes++;
+    settings.Changed += Count;
+    try {
+      settings.Music = 1f;
+      BusVolume("Music").ShouldBe(0f, 0.01f);
+      settings.Music = 0.5f;
+      BusVolume("Music").ShouldBeInRange(-13f, -11f);
+      settings.Music = 0f;
+      BusVolume("Music").ShouldBeLessThan(-60f);
+      settings.Music = 7f;
+      settings.Music.ShouldBe(1f);
+
+      settings.Effects = 0.25f;
+      BusVolume("Effects").ShouldBeInRange(-25f, -23f);
+      settings.Muted = true;
+      AudioServer.IsBusMute(AudioServer.GetBusIndex("Master")).ShouldBeTrue();
+      settings.Muted = false;
+      AudioServer.IsBusMute(AudioServer.GetBusIndex("Master")).ShouldBeFalse();
+      changes.ShouldBe(7);
+    }
+    finally {
+      settings.Changed -= Count;
+      (settings.Music, settings.Effects, settings.Muted) = (music, effects, muted);
+    }
+  }
+
+  private static float BusVolume(string bus) => AudioServer.GetBusVolumeDb(AudioServer.GetBusIndex(bus));
+
+  [Test]
+  public void TestSettingsWindowFollowsTheSettings() => WithHost(host => {
+    var settings = Settings.Instance!;
+    var (music, follow) = (settings.Music, settings.Follow);
+    try {
+      var window = new SettingsWindow();
+      host.AddChild(window);
+      window.Shown.ShouldBeFalse();
+      window.Open();
+      window.Shown.ShouldBeTrue();
+      var slider = All<HSlider>(window).First();
+      slider.Value = 0.3;
+      settings.Music.ShouldBe(0.3f, 0.001f);
+      settings.Music = 0.8f;
+      slider.Value.ShouldBe(0.8, 0.001);
+      All<CheckBox>(window).Single(box => box.Text.StartsWith("Follow", StringComparison.Ordinal)).ButtonPressed = !follow;
+      settings.Follow.ShouldBe(!follow);
+      window.Close();
+      settings.Music = 0.1f;
+      slider.Value.ShouldBe(0.8, 0.001, "A closed window has nothing to follow");
+    }
+    finally {
+      (settings.Music, settings.Follow) = (music, follow);
+    }
+  });
+
+  [Test]
+  public void TestEveryMoodHasTunesWithAName() {
+    var titles = new HashSet<string>();
+    foreach (var mood in Enum.GetValues<Mood>().Where(mood => mood != Mood.Silence)) {
+      var tunes = MusicPlayer.TunesFor(mood);
+      tunes.ShouldNotBeEmpty();
+      foreach (var tune in tunes) {
+        var stream = ResourceLoader.Load<AudioStream>(MusicPlayer.PathOf(tune)).ShouldNotBeNull($"{tune} is missing");
+        var title = MusicPlayer.TitleOf(stream);
+        title.ShouldNotBeEmpty();
+        titles.Add(title).ShouldBeTrue($"Two tunes are called {title}");
+      }
+    }
+  }
+
+  [Test]
+  public void TestTunesSayTheirOwnTitle() {
+    var tune = new AudioStreamWav { ResourcePath = "res://not_there/rain_on_the_board.wav" };
+    MusicPlayer.TitleOf(tune).ShouldBe("Rain On The Board");
+    tune.Tags = new Godot.Collections.Dictionary { ["title"] = "Rain on the Board, Again" };
+    MusicPlayer.TitleOf(tune).ShouldBe("Rain on the Board, Again");
+  }
+
+  [Test]
+  public void TestSettingsWindowTellsWhatIsPlaying() => WithHost(host => {
+    var band = MusicPlayer.Instance.ShouldNotBeNull();
+    var fade = typeof(MusicPlayer).GetMethod("FadeTo", ANY)!;
+    var window = new SettingsWindow();
+    host.AddChild(window);
+    try {
+      window.Open();
+      var tune = ResourceLoader.Load<AudioStream>(MusicPlayer.PathOf("splinters"));
+      fade.Invoke(band, [tune]);
+      var title = MusicPlayer.TitleOf(tune);
+      band.Title.ShouldBe(title);
+      All<Label>(window).ShouldContain(label => label.Text == title && label.Visible);
+      fade.Invoke(band, [null]);
+      band.Title.ShouldBeEmpty();
+      All<Label>(window).ShouldNotContain(label => label.Text == title);
+    }
+    finally {
+      fade.Invoke(band, [null]);
+      window.Close();
+    }
+  });
+
+  [Test]
+  public void TestLighterGraphicsLeaveShadowsOut() => WithHost(host => {
+    var settings = Settings.Instance!;
+    var lighter = settings.Lighter;
+    try {
+      settings.Lighter = false;
+      var board = new BoardRenderer();
+      host.AddChild(board);
+      var lamp = board.GetNode<DirectionalLight3D>("Stage/Lamp");
+      lamp.ShadowEnabled.ShouldBeTrue();
+      settings.Lighter = true;
+      lamp.ShadowEnabled.ShouldBeFalse();
+      TestScene.GetTree().Root.Msaa3D.ShouldBe(Viewport.Msaa.Disabled);
+      settings.Lighter = false;
+      lamp.ShadowEnabled.ShouldBeTrue();
+      TestScene.GetTree().Root.Scaling3DScale.ShouldBe(1f);
+    }
+    finally {
+      settings.Lighter = lighter;
+    }
+  });
+
+  [Test]
+  public void TestWarDrumsNeedMoreThanASkirmish() {
+    var drums = new WarDrums();
+    drums.Fight();
+    drums.Fight();
+    drums.War.ShouldBeFalse();
+    drums.NewTurn();
+    drums.Fight();
+    drums.War.ShouldBeFalse("Old skirmishes are forgotten");
+    drums.Fight();
+    drums.Fight();
+    drums.War.ShouldBeTrue();
+    drums.NewTurn();
+    drums.War.ShouldBeTrue("A war doesn't end with one quiet turn");
+    drums.NewTurn();
+    drums.War.ShouldBeFalse();
+    drums.Fight(3);
+    drums.War.ShouldBeTrue("Losing a city is enough");
+    for (var i = 0; i < 20; i++) drums.Fight();
+    for (var i = 0; i < 3; i++) drums.NewTurn();
+    drums.War.ShouldBeFalse("Even the longest war ends in three quiet turns");
+  }
+
+  // Tribes ----------------------------------------------------------------------------------------------------------
+
+  [Test]
+  public void TestTribePicker() => WithHost(host => {
+    var picker = new TribePicker();
+    host.AddChild(picker);
+    var picked = new List<TribeType>();
+    picker.Picked += picked.Add;
+    picker.Open(Enum.GetValues<TribeType>(), TribeType.Bardur, Colors.Blue, tribe => tribe == TribeType.Vengir ? "Clara" : null);
+    picker.Shown.ShouldBeTrue();
+
+    Button Card(string name) => All<Button>(picker).Single(card => All<Label>(card).Any(label => label.Text == name));
+    Card("Vengir").Disabled.ShouldBeTrue();
+    Card("Vengir").TooltipText.ShouldContain("Clara");
+    All<Label>(picker).ShouldContain(label => label.Text.StartsWith("Starts with Hunting", StringComparison.Ordinal));
+    Card("Quetzali").EmitSignal(Control.SignalName.MouseEntered);
+    All<Label>(picker).ShouldContain(label => label.Text.StartsWith("Starts with Strategy, a Defender", StringComparison.Ordinal));
+
+    Card("Bardur").EmitSignal(BaseButton.SignalName.Pressed);
+    picker.Shown.ShouldBeFalse();
+    picked.ShouldBeEmpty("It is the tribe the player already has");
+    picker.Open(Enum.GetValues<TribeType>(), TribeType.Bardur, Colors.Blue, _ => null);
+    Card("Xin-Xi").EmitSignal(BaseButton.SignalName.Pressed);
+    picked.ShouldBe([TribeType.XinXi]);
+  });
+
+  [Test]
+  public void TestRoomShowsTheTribeOfTheSeat() => WithHost(host => {
+    var network = new NetworkNode { AutoConnect = false };
+    host.AddChild(network);
+    var lobbies = (List<LobbyData>)typeof(NetworkNode).GetField("_lobbies", ANY)!.GetValue(null)!;
+    var account = typeof(NetworkNode).GetField("_accountId", ANY)!;
+    var mine = Settings.Instance!.Tribe;
+    try {
+      account.SetValue(null, ACCOUNT);
+      var room = new LobbyData { Id = 4, MaxPlayers = 3, WorldSize = 11 };
+      room.Players.Add(new LobbyPlayerData { PlayerId = 7, Name = "Clara", Tribe = (uint)TribeType.Oumaji });
+      room.Players.Add(new LobbyPlayerData { PlayerId = ACCOUNT, Name = "Alice", Tribe = (uint)TribeType.Hoodrick });
+      lobbies.Add(room);
+
+      var lobby = new Lobby();
+      host.AddChild(lobby);
+      All<Button>(lobby).Single(button => button.Text == "Enter").EmitSignal(BaseButton.SignalName.Pressed);
+      Label Playing() => All<Label>(lobby).First(label => label.ThemeTypeVariation == "Title" && Enum.GetValues<TribeType>().Any(t => label.Text == TechCatalog.TribeName(t)));
+      Playing().Text.ShouldBe("Hoodrick");
+
+      // The answer of the server changes the seat, and the picture follows.
+      room.Players[1].Tribe = (uint)TribeType.Kickoo;
+      Raise(network, "OnLobbiesChanged");
+      Playing().Text.ShouldBe("Kickoo");
+
+      // In a mirror match only the host has a choice.
+      var change = All<Button>(lobby).Single(button => button.Text == "Change tribe");
+      change.Disabled.ShouldBeFalse();
+      room.TribeDraftMode = 2;
+      Raise(network, "OnLobbiesChanged");
+      change.Disabled.ShouldBeTrue();
+    }
+    finally {
+      lobbies.Clear();
+      account.SetValue(null, 0u);
+      Settings.Instance!.Tribe = mine;
+    }
+  });
+
+  // The board ---------------------------------------------------------------------------------------------------------
+
+  [Test]
+  public void TestUnitAndCityOnTheSameTile() => WithHost(host => {
+    var state = BuildState();
+    var hud = new GameHud();
+    host.AddChild(hud);
+    var asked = 0;
+    hud.OnLayerToggled += () => asked++;
+
+    hud.RefreshState(state, _capital);
+    Texts(hud).ShouldContain("Warrior");
+    All<ActionCard>(hud).ShouldBeEmpty("A healthy unit in its own city has nothing special to do");
+
+    hud.RefreshState(state, _capital, ground: true);
+    Texts(hud).ShouldContain("Level 2");
+    Texts(hud).ShouldContain("Move the unit to train another");
+    var under = All<Button>(hud).Single(button => button.TooltipText.EndsWith("(click the tile again)", StringComparison.Ordinal));
+    under.TooltipText.ShouldStartWith("Warrior");
+    under.EmitSignal(BaseButton.SignalName.Pressed);
+    asked.ShouldBe(1);
+  });
+
+  [Test]
+  public void TestClicksGoThroughTheLayersOfATile() => WithHost(host => {
+    var network = new NetworkNode { AutoConnect = false };
+    host.AddChild(network);
+    var active = typeof(NetworkNode).GetField("_activeGameState", ANY)!;
+    var account = typeof(NetworkNode).GetField("_accountId", ANY)!;
+    try {
+      active.SetValue(null, BuildPacket());
+      account.SetValue(null, ACCOUNT);
+      var game = new PolyGame();
+      host.AddChild(game);
+      var click = typeof(PolyGame).GetMethod("HandleTileClicked", ANY)!;
+      (Vector2I? Tile, bool Ground, int Moves) Selection() => (
+        (Vector2I?)typeof(PolyGame).GetField("_selectedTile", ANY)!.GetValue(game),
+        (bool)typeof(PolyGame).GetField("_looksAtGround", ANY)!.GetValue(game)!,
+        ((HashSet<Vector2I>)typeof(PolyGame).GetField("_reachableTiles", ANY)!.GetValue(game)!).Count);
+
+      click.Invoke(game, [_capital]);
+      Selection().ShouldBe((_capital, false, 8));
+      click.Invoke(game, [_capital]);
+      Selection().ShouldBe((_capital, true, 0));
+      click.Invoke(game, [_capital]);
+      Selection().ShouldBe((null, false, 0));
+
+      // Without a unit there is only one layer.
+      click.Invoke(game, [new Vector2I(0, 6)]);
+      Selection().ShouldBe((new Vector2I(0, 6), false, 0));
+      click.Invoke(game, [new Vector2I(0, 6)]);
+      Selection().Tile.ShouldBeNull();
+    }
+    finally {
+      active.SetValue(null, null);
+      account.SetValue(null, 0u);
+    }
+  });
+
+  [Test]
+  public void TestSelectedCityShowsItsLand() => WithHost(host => {
+    var state = BuildState();
+    var board = new BoardRenderer();
+    host.AddChild(board);
+    board.RenderFull(state);
+    int Marks() => board.GetNode("Highlights").GetChildCount();
+
+    board.UpdateHighlights(state, _capital, [], []);
+    var plain = Marks();
+    board.UpdateHighlights(state, _capital, [], [], selectedCity: 1);
+    // Three tiles on each side, and four corners.
+    (Marks() - plain).ShouldBeGreaterThanOrEqualTo(12 + 4);
+    board.UpdateHighlights(state, null, [], []);
+    Marks().ShouldBe(0);
+  });
+
+  [Test]
+  public void TestMonumentsPanelTellsTheProgress() => WithHost(host => {
+    var state = BuildState(me => {
+      me.Kills = 7;
+      me.MonumentsReady = Monuments.Bit(Wonder.ParkOfFortune);
+    });
+    var hud = new GameHud();
+    host.AddChild(hud);
+    hud.RefreshState(state, null);
+    All<Button>(hud).Single(button => button.Text == "Monuments").ButtonPressed = true;
+
+    var texts = Texts(hud);
+    texts.ShouldContain("7 / 10");
+    texts.ShouldContain("It needs Meditation");
+    texts.IndexOf("Park of Fortune").ShouldBeLessThan(texts.IndexOf("Gate of Power"), "What can be built comes first");
+    texts.IndexOf("Gate of Power").ShouldBeLessThan(texts.IndexOf("Altar of Peace"), "Then the closest");
+    hud.CloseSidePanel().ShouldBeTrue();
+  });
+
+  [Test]
+  public void TestPurseExplainsTheIncome() => WithHost(host => {
+    var hud = new GameHud();
+    host.AddChild(hud);
+    hud.RefreshState(BuildState(), null);
+    All<PanelContainer>(hud).ShouldContain(panel => panel.TooltipText.StartsWith("Stars every turn\nCities: +", StringComparison.Ordinal));
+  });
+
+  // Pieces --------------------------------------------------------------------------------------------------------------
+
+  private static ClientGameState BuildState(Action<GamePlayerData>? change = null) {
+    var state = new ClientGameState();
+    state.LoadState(BuildPacket(change), ACCOUNT);
+    return state;
+  }
+
+  /// <summary>A field with the capitals of two players, each with a warrior in it.</summary>
+  private static GameStatePacket BuildPacket(Action<GamePlayerData>? change = null) {
+    var grid = new Grid(SIZE);
+    var troops = new TroopManager(SIZE);
+    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
+    for (var i = 0u; i < SIZE * SIZE; i++) grid[i] = new Tile(TileKind.Field) { Biome = TribeType.Imperius };
+    foreach (var (at, player) in ((Vector2I, int)[])[(_capital, 1), (_enemy, 2)]) {
+      for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) grid[at + new Vector2I(x, y)] = new Tile(TileKind.Field) { Biome = TribeType.Imperius, Owner = player, City = player };
+      }
+      var city = new Tile(TileKind.Village) { Biome = TribeType.Imperius, Owner = player, City = player, Modifier = (int)VillageTileModifier.City };
+      city.SetCustomData(new CityData { Owner = player, Level = 2, Capital = true, Troops = 1 });
+      grid[at] = city;
+      troops.SpawnTroop(at, (uint)player, (uint)player, TroopType.Warrior);
+      troops.ModifyTroop(at, (ref TroopData troop) => (troop.Moved, troop.Attacked) = (false, false));
+    }
+
+    var me = new GamePlayerData { PlayerId = ME, AccountId = ACCOUNT, Name = "Alice", Tribe = (uint)TribeType.Imperius, Stars = 20, Alive = true, ResearchedTechs = ["organization"] };
+    change?.Invoke(me);
+    var cells = SIZE * SIZE;
+    var (tiles, pieces) = (new ulong[cells], new uint[cells]);
+    for (var i = 0u; i < cells; i++) (tiles[i], pieces[i]) = (grid[i].Raw, troops[i].Raw);
+    return new GameStatePacket {
+      Result = GameActionResult.Ok, GameId = 77, WorldSize = SIZE, Turn = 5, CurrentPlayer = ME, Tiles = tiles, Troops = pieces,
+      Players = [me, new GamePlayerData { PlayerId = 2, AccountId = 102, Name = "Bob", Tribe = (uint)TribeType.Bardur, Stars = 5, Alive = true, ResearchedTechs = ["hunting"] }],
+    };
+  }
+
+  private void WithHost(Action<Node> test) {
+    var host = new Node3D();
+    TestScene.AddChild(host);
+    try {
+      test(host);
+    }
+    finally {
+      host.QueueFree();
+    }
+  }
+
+  private static void Raise(NetworkNode network, string name) => ((Action?)typeof(NetworkNode).GetField(name, ANY)!.GetValue(network))?.Invoke();
+
+  private static List<string> Texts(Node root) => [.. All<Label>(root).Where(label => label.IsVisibleInTree()).Select(label => label.Text)];
+
+  private static List<T> All<T>(Node root) where T : Node {
+    var found = new List<T>();
+    void Look(Node node) {
+      if (node is T match) found.Add(match);
+      foreach (var child in node.GetChildren()) Look(child);
+    }
+    Look(root);
+    return found;
+  }
+}

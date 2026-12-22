@@ -28,6 +28,11 @@ public class TribeManager {
 
 public class Tribe {
   public required BranchType StartingBranch { get; init; }
+  /// <summary>
+  /// Id of the technology the tribe begins with, when it isn't the first of the branch. What comes before it has to be
+  /// researched all the same.
+  /// </summary>
+  public string? StartingTech { get; init; }
   public List<TechOverride>? TechOverrides { get; init; }
   public required SpawnRate SpawnRate { get; init; }
   public required TerrainRate TerrainRate { get; init; }
@@ -78,15 +83,16 @@ public enum ResourceType {
   [EnumMember(Value = "mineral")] Mineral,
 }
 
+[JsonConverter(typeof(CamelCaseEnumConverter<Wonder>))]
 public enum Wonder {
-  None = 0,
-  ParkOfFortune = 1,
-  AltarOfPeace = 2,
-  TowerOfWisdom = 3,
-  GrandBazaar = 4,
-  GateOfPower = 5,
-  EmperorsTomb = 6,
-  EyeOfGod = 7,
+  [EnumMember(Value = "none")] None = 0,
+  [EnumMember(Value = "parkOfFortune")] ParkOfFortune = 1,
+  [EnumMember(Value = "altarOfPeace")] AltarOfPeace = 2,
+  [EnumMember(Value = "towerOfWisdom")] TowerOfWisdom = 3,
+  [EnumMember(Value = "grandBazaar")] GrandBazaar = 4,
+  [EnumMember(Value = "gateOfPower")] GateOfPower = 5,
+  [EnumMember(Value = "emperorsTomb")] EmperorsTomb = 6,
+  [EnumMember(Value = "eyeOfGod")] EyeOfGod = 7,
 }
 
 public class TribeSerializedData {

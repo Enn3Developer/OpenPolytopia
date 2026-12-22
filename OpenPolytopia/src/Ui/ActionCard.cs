@@ -73,9 +73,17 @@ internal sealed partial class ActionCard : Control {
   }
 
   /// <summary>People the city wins by doing it.</summary>
-  public ActionCard Gives(uint population, Color color) {
-    if (population == 0) return this;
-    var tag = Ui.Panel("", Ui.Row(1, Ui.Text($"+{population}", "Pill"), Ui.Token("meeple", 20f, color)));
+  public ActionCard Gives(uint population, Color color) =>
+    population == 0 ? this : Tag(Ui.Row(1, Ui.Text($"+{population}", "Pill"), Ui.Token("meeple", 20f, color)));
+
+  /// <summary>Stars that come out of it.</summary>
+  public ActionCard Earns(uint stars) => stars == 0 ? this : Tag(Ui.Row(1, Ui.Text($"+{stars}", "Pill"), Ui.Token("coin", 20f)));
+
+  /// <summary>A word on the picture, for what cannot be done yet.</summary>
+  public ActionCard Says(string text) => Tag(Ui.Text(text, "Pill"));
+
+  private ActionCard Tag(Control content) {
+    var tag = Ui.Panel("", content);
     tag.MouseFilter = MouseFilterEnum.Ignore;
     tag.AddThemeStyleboxOverride("panel", new CarvedBox { Face = UiTheme.Paper, Cut = 6f, Bevel = 0f, Depth = 0f, ContentMarginLeft = 6f, ContentMarginRight = 4f, ContentMarginTop = 1f, ContentMarginBottom = 1f });
     _body.AddChild(tag);

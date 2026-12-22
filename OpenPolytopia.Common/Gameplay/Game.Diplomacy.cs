@@ -83,7 +83,7 @@ public partial class Game {
 
     switch (action) {
       case DiplomacyAction.EstablishEmbassy: {
-        if (!actor.TechTree.HasResearched("diplomacy")) return GameActionResult.TechLocked;
+        if (!actor.TechTree.Unlocks(TechIds.DIPLOMACY)) return GameActionResult.TechLocked;
         if (!actor.MetPlayers.Contains(targetId)) return GameActionResult.DiplomacyBlocked;
         if (state == DiplomacyState.War || _embassies.Contains((actorId, targetId)))
           return GameActionResult.DiplomacyBlocked;
@@ -100,7 +100,7 @@ public partial class Game {
         return GameActionResult.Ok;
       }
       case DiplomacyAction.OfferPeace: {
-        if (!actor.TechTree.HasResearched("diplomacy")) return GameActionResult.TechLocked;
+        if (!actor.TechTree.Unlocks(TechIds.DIPLOMACY)) return GameActionResult.TechLocked;
         if (!actor.MetPlayers.Contains(targetId)) return GameActionResult.DiplomacyBlocked;
         var canOffer = state == DiplomacyState.Neutral ||
                        (state == DiplomacyState.War &&
@@ -195,17 +195,13 @@ public partial class Game {
       .ToList();
     if (toEvict.Count == 0) return;
 
-    var canClimb = actor.TechTree.HasResearched(TechIds.CLIMBING);
-    var canNavigate = actor.TechTree.HasResearched(TroopMovement.NAVIGATION);
-
     foreach (var index in toEvict) {
       var troop = Troops[index];
       if (!troop.IsValid()) continue;
 
       var origin = Grid.IndexToGridPosition(index);
-      var troopDef = Troops[troop.Type];
-      if (FindEvictionTile(origin, targetOwnerId, troopDef, canClimb, canNavigate) is not { } dest) {
-        KillTroop(index);
+      if (FindEvictionTile(actor.Id, origin, targetOwnerId, troop.Type) is not { } dest) {
+        RemoveTroop(index);
         continue;
       }
 
@@ -222,17 +218,14 @@ public partial class Game {
     }
   }
 
-  private Vector2I? FindEvictionTile(Vector2I origin, int forbiddenOwnerId, Troop troopDef, bool canClimb,
-    bool canNavigate) {
+  private Vector2I? FindEvictionTile(int playerId, Vector2I origin, int forbiddenOwnerId, TroopType type) {
     var visited = new HashSet<Vector2I> { origin };
     var queue = new Queue<Vector2I>([origin]);
 
     while (queue.TryDequeue(out var current)) {
-      foreach (var next in Neighbors(current)) {
+      foreach (var next in this.NeighborsOf(current)) {
         if (!visited.Add(next)) continue;
-        var tile = Grid[next];
-        if (tile.Owner != forbiddenOwnerId && !Troops[next].IsValid() &&
-            troopDef.Skills.CanEnter(tile, canClimb, canNavigate, GetOverlay(next)))
+        if (Grid[next].Owner != forbiddenOwnerId && !Troops[next].IsValid() && this.CanStand(playerId, type, next))
           return next;
         queue.Enqueue(next);
       }

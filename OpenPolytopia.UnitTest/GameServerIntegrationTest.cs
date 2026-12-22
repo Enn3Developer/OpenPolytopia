@@ -61,12 +61,16 @@ public class GameServerIntegrationTest {
       var created = await client.CreateLobbyAsync();
       created.Result.ShouldBe(LobbyActionResult.Ok);
       lobbyId = created.LobbyId;
+      (await client.RequestAsync<SetTribeResponsePacket>(new SetTribePacket {
+        LobbyId = lobbyId, Tribe = (uint)TribeType.Vengir
+      })).Result.ShouldBe(LobbyActionResult.Ok);
     }
     await using var second = await TestServer.StartAsync(db.Path);
     using var alice = await second.ResumeAsync(token);
     var lobby = (await alice.GetLobbiesAsync()).Lobbies.SingleOrDefault(c => c.Id == lobbyId).ShouldNotBeNull();
     (lobby.MaxPlayers, lobby.WorldSize).ShouldBe((2u, TestGames.WORLD_SIZE));
     lobby.Players.Select(p => p.PlayerId).ShouldContain(accountId);
+    lobby[accountId]!.Tribe.ShouldBe((uint)TribeType.Vengir);
     (await alice.RequestAsync<JoinLobbyResponsePacket>(new JoinLobbyPacket { LobbyId = lobbyId, Tribe = 0 }))
       .Result.ShouldBe(LobbyActionResult.AlreadyJoinedLobby);
 

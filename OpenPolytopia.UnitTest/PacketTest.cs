@@ -312,8 +312,10 @@ public class PacketTest {
 
     List<byte> badListBytes = [];
     new GamePlayerData { PlayerId = 1 }.Serialize(badListBytes);
-    // Replace trailing 4 empty uint list lengths (16 bytes) with an oversized Embassies length.
-    badListBytes.RemoveRange(badListBytes.Count - 16, 16);
+    // Cut the packet at the first of the four empty lists and announce an oversized one. After the lists come two bytes
+    // about bots and five counters.
+    const int afterLists = 2 + (5 * sizeof(uint));
+    badListBytes.RemoveRange(badListBytes.Count - afterLists - 16, afterLists + 16);
     uint.MaxValue.Serialize(badListBytes);
     var badListIdx = 0u;
     Should.Throw<ArgumentOutOfRangeException>(() => new GamePlayerData().Deserialize(badListBytes.ToArray(), ref badListIdx));

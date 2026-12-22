@@ -7,9 +7,10 @@ using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
 using OpenPolytopia.Common.Network.Packets;
 
-/// <summary>Everything about the people at the table: whose turn it is, scores, diplomacy, final standings.</summary>
+/// <summary>Everything about the people at the table: whose turn it is, scores, diplomacy, monuments, final standings.</summary>
 public partial class GameHud {
   private const float SCOREBOARD_HEIGHT = 400f;
+  private const float MONUMENT_SIZE = 62f;
 
   /// <summary>Player whose diplomacy buttons are showing.</summary>
   private uint _dealingWith;
@@ -23,9 +24,10 @@ public partial class GameHud {
     _lobbyButton.Visible = !state.IsSpectator;
     _resignButton.Visible = !state.IsSpectator;
     if (me != null) {
-      var income = state.Income(me.PlayerId);
+      var income = Economy.Breakdown(state, (int)me.PlayerId);
       _starsLabel.Text = $"{me.Stars}";
-      _incomeLabel.Text = income >= 0 ? $"+{income}" : $"{income}";
+      _incomeLabel.Text = income.Total >= 0 ? $"+{income.Total}" : $"{income.Total}";
+      _purse.TooltipText = DescribeIncome(income);
     }
 
     var current = state.CurrentPlayer;
@@ -36,6 +38,50 @@ public partial class GameHud {
     if (current != null) _turnHead.Portrait = PortraitStudio.Head((TribeType)current.Tribe, color);
     _turnLabel.Text = state.Over ? "Game over" : state.IsMyTurn ? "Your turn" : $"{PlayerDisplayName(current)}'s turn";
     _roundLabel.Text = state.MaxTurns > 0 ? $"Turn {state.Turn} of {state.MaxTurns}" : $"Turn {state.Turn}";
+  }
+
+  /// <summary>Where the stars of every turn come from, one line each.</summary>
+  private static string DescribeIncome(IncomeBreakdown income) {
+    var lines = new List<string> { "Stars every turn" };
+    foreach (var (name, stars) in ((string, int)[])[
+      ("Cities", income.Cities), ("Markets", income.Markets), ("Sanctuaries", income.Sanctuaries), ("Ice bank", income.IceBank),
+      ("Embassies", income.Diplomacy), ("Difficulty", income.Bonus),
+    ]) {
+      if (stars != 0) lines.Add($"{name}: +{stars}");
+    }
+    if (income.LostToSieges > 0) lines.Add($"Kept by enemies in your cities: {income.LostToSieges}");
+    return string.Join("\n", lines);
+  }
+
+  // Monuments ---------------------------------------------------------------------------------------------------
+
+  /// <summary>The ones that can be built come first, then the closest; the ones already built close the list.</summary>
+  private void RefreshMonuments(ClientGameState state) {
+    Ui.Clear(_monumentsList);
+    var id = state.MyPlayerId;
+    if (state.IsSpectator || id == 0) {
+      _monumentsList.AddChild(Ui.Paragraph("Only who plays has monuments to earn.", "Caption"));
+      return;
+    }
+    var color = TechCatalog.PlayerColor(id);
+    var biome = state.TribeOf(id);
+    foreach (var task in Monuments.TasksOf(state, (int)id).OrderBy(t => t.Built).ThenByDescending(t => t.Ready).ThenByDescending(t => (float)t.Progress / t.Goal)) {
+      var picture = Ui.Picture(Portraits.Building(Monuments.BuildingOf(task.Wonder), biome, color), MONUMENT_SIZE, MONUMENT_SIZE);
+      if (!task.Ready) picture.Modulate = new Color(0.62f, 0.60f, 0.58f, 0.75f);
+      var words = Ui.Column(2, Ui.Text(TechCatalog.WonderName(task.Wonder), "Strong")).Grow();
+      if (task.Built) words.AddChild(Ui.Text("Built", "Caption", UiTheme.Success));
+      else if (task.Ready) words.AddChild(Ui.Paragraph("Ready: choose an empty field of yours, or shallow water", "Caption"));
+      else {
+        words.AddChild(Ui.Paragraph(TechCatalog.WonderTask(task.Wonder), "Caption"));
+        var bar = new ProgressBar { MaxValue = task.Goal, Value = task.Progress, ShowPercentage = false, CustomMinimumSize = new Vector2(0f, 9f), MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        words.AddChild(Ui.Row(9, bar.Grow(), Ui.Text($"{task.Progress} / {task.Goal}", "Pill")));
+        if (task.RequiredTech is { } tech && !state.Unlocks((int)id, tech)) {
+          var needed = state.TechTreeOf(id).Definition.Resolve(tech);
+          words.AddChild(Ui.Text($"It needs {TechCatalog.TechDisplayName(needed)}", "Caption", UiTheme.Danger));
+        }
+      }
+      _monumentsList.AddChild(Ui.Panel(task is { Ready: true, Built: false } ? "InsetMine" : "Inset", Ui.Row(12, picture, words)));
+    }
   }
 
   // Players and diplomacy ---------------------------------------------------------------------------------------
@@ -62,7 +108,7 @@ public partial class GameHud {
     words.Alignment = BoxContainer.AlignmentMode.Center;
     var row = Ui.Row(11, head, words, Ui.Text(player.Alive ? $"{player.Score}" : "Out", "Number", player.Alive ? UiTheme.Ink : UiTheme.InkFaint));
     var card = Ui.Panel(mine ? "InsetMine" : "Inset", Ui.Column(9, row));
-    card.TooltipText = TribeDisplayName(player.Tribe);
+    card.TooltipText = TechCatalog.TribeName((TribeType)player.Tribe);
 
     var canTalk = !state.IsSpectator && state.MyPlayerId != 0 && !state.Over && player.Alive && !mine && !state.AreTeammates(state.MyPlayerId, id);
     if (!canTalk) return card;
@@ -142,7 +188,4 @@ public partial class GameHud {
 
   private static string PlayerDisplayName(GamePlayerData? player) =>
     player == null ? "Unknown" : string.IsNullOrWhiteSpace(player.Name) ? $"Player {player.PlayerId}" : player.Name;
-
-  private static string TribeDisplayName(uint tribe) =>
-    System.Enum.IsDefined((TribeType)tribe) ? ((TribeType)tribe).ToString() : $"Tribe {tribe}";
 }

@@ -21,7 +21,10 @@
         "required_tech": "hunting",
         "population": 1,
         "requires_resource": "animal",
-        "consumes_resource": true
+        "consumes_resource": true,
+        "not_for": [
+          "elyrion"
+        ]
       }
     },
     {
@@ -45,7 +48,10 @@
         "required_tech": "farming",
         "population": 2,
         "requires_resource": "crop",
-        "consumes_resource": false
+        "consumes_resource": false,
+        "not_for": [
+          "cymanti"
+        ]
       }
     },
     {
@@ -76,8 +82,12 @@
         "kind": "water",
         "tile_building": 1,
         "cost": 7,
-        "required_tech": "sailing",
-        "population": 1
+        "required_tech": "fishing",
+        "population": 1,
+        "not_for": [
+          "polaris",
+          "cymanti"
+        ]
       }
     },
     {
@@ -182,8 +192,9 @@
         "required_tech": "trade",
         "population": 0,
         "unique_per_city": true,
-        "adjacent_to": "sawmill",
-        "adjacent_population": 2
+        "not_for": [
+          "polaris"
+        ]
       }
     },
     {
@@ -192,9 +203,10 @@
         "kind": "forest",
         "tile_building": 3,
         "cost": 5,
-        "required_tech": "sanctuary",
-        "population": 1,
-        "unique_per_city": true
+        "required_tech": "forestry",
+        "population": 0,
+        "unique_per_city": true,
+        "tribe": "elyrion"
       }
     },
     {
@@ -203,9 +215,10 @@
         "kind": "field",
         "tile_building": 6,
         "cost": 20,
-        "required_tech": "ice_bank",
+        "required_tech": "trade",
         "population": 0,
-        "unique_per_city": true
+        "unique_per_city": true,
+        "tribe": "polaris"
       }
     },
     {
@@ -214,8 +227,9 @@
         "kind": "water",
         "tile_building": 3,
         "cost": 5,
-        "required_tech": "frostwork",
-        "population": 1
+        "required_tech": "fishing",
+        "population": 1,
+        "tribe": "polaris"
       }
     },
     {
@@ -224,8 +238,9 @@
         "kind": "field",
         "tile_building": 7,
         "cost": 5,
-        "required_tech": "fungi",
-        "population": 2
+        "required_tech": "farming",
+        "population": 2,
+        "tribe": "cymanti"
       }
     },
     {
@@ -234,8 +249,89 @@
         "kind": "water",
         "tile_building": 4,
         "cost": 5,
-        "required_tech": "mycelium",
-        "population": 1
+        "required_tech": "organization",
+        "population": 1,
+        "tribe": "cymanti"
+      }
+    },
+    {
+      "type": "bridge",
+      "building": {
+        "kind": "water",
+        "tile_building": 0,
+        "cost": 5,
+        "required_tech": "roads",
+        "population": 0
+      }
+    },
+    {
+      "type": "altarOfPeace",
+      "building": {
+        "kind": "field",
+        "tile_building": 0,
+        "cost": 0,
+        "population": 3,
+        "wonder": "altarOfPeace"
+      }
+    },
+    {
+      "type": "emperorsTomb",
+      "building": {
+        "kind": "field",
+        "tile_building": 0,
+        "cost": 0,
+        "population": 3,
+        "wonder": "emperorsTomb"
+      }
+    },
+    {
+      "type": "eyeOfGod",
+      "building": {
+        "kind": "field",
+        "tile_building": 0,
+        "cost": 0,
+        "population": 3,
+        "wonder": "eyeOfGod"
+      }
+    },
+    {
+      "type": "gateOfPower",
+      "building": {
+        "kind": "field",
+        "tile_building": 0,
+        "cost": 0,
+        "population": 3,
+        "wonder": "gateOfPower"
+      }
+    },
+    {
+      "type": "grandBazaar",
+      "building": {
+        "kind": "field",
+        "tile_building": 0,
+        "cost": 0,
+        "population": 3,
+        "wonder": "grandBazaar"
+      }
+    },
+    {
+      "type": "parkOfFortune",
+      "building": {
+        "kind": "field",
+        "tile_building": 0,
+        "cost": 0,
+        "population": 3,
+        "wonder": "parkOfFortune"
+      }
+    },
+    {
+      "type": "towerOfWisdom",
+      "building": {
+        "kind": "field",
+        "tile_building": 0,
+        "cost": 0,
+        "population": 3,
+        "wonder": "towerOfWisdom"
       }
     }
   ]

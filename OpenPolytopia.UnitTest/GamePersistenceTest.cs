@@ -29,9 +29,12 @@ public class GamePersistenceTest {
     a.Tiles.ShouldBe(e.Tiles);
     a.Troops.ShouldBe(e.Troops);
     a.CityIndexes.ShouldBe(e.CityIndexes);
-    a.CarriedTypes.ShouldBe(e.CarriedTypes);
+    a.TroopNotes.ShouldBe(e.TroopNotes);
+    a.BuiltTurns.ShouldBe(e.BuiltTurns);
     foreach (var (ap, ep) in a.Players.Zip(e.Players)) {
       (ap.Id, ap.Tribe, ap.Stars, ap.Score, ap.Alive).ShouldBe((ep.Id, ep.Tribe, ep.Stars, ep.Score, ep.Alive));
+      (ap.Kills, ap.PeacefulTurns, ap.LastAttackTurn, ap.Lighthouses, ap.MonumentsReady, ap.MonumentsBuilt)
+        .ShouldBe((ep.Kills, ep.PeacefulTurns, ep.LastAttackTurn, ep.Lighthouses, ep.MonumentsReady, ep.MonumentsBuilt));
       ap.ResearchedTechs.ShouldBe(ep.ResearchedTechs);
       ap.ExploredTiles.ShouldBe(ep.ExploredTiles);
       ap.MetPlayers.ShouldBe(ep.MetPlayers);
@@ -181,7 +184,7 @@ public class GamePersistenceTest {
     var bad = NewContent(SIZE + 1);
     Should.Throw<ArgumentException>(() => Game.Restore(s, bad.Troops, bad.Tribes, bad.Buildings, bad.TechTree));
     GameSnapshot[] invalid = [
-      Clone(s, version: GameSnapshot.CURRENT_VERSION - 1), Clone(s, tiles: [.. s.Tiles.Skip(1)]),
+      Clone(s, version: GameSnapshot.CURRENT_VERSION + 1), Clone(s, version: 0), Clone(s, tiles: [.. s.Tiles.Skip(1)]),
       Clone(s, troops: [.. s.Troops.Skip(1)]), Clone(s, cityIndexes: [SIZE * SIZE]),
       Clone(s, players: [.. s.Players.Select(p => Clone(p, researched: ["not_a_tech"]))]),
       Clone(s, players: [s.Players[0]]), Clone(s, players: [s.Players[0], s.Players[0]]),
@@ -208,7 +211,8 @@ public class GamePersistenceTest {
 
   [Fact]
   public void TestRoundtripPreservesFogOfWarFirstContactCarriedTypesAndLegacyNulls() {
-    var game = NewStartedGame();
+    var game = NewStartedGame(explored: false);
+    foreach (var index in new[] { 27u, 28u }) game.Players[0].ExploredTiles.Add(index);
     var p1City = game.CityIdsOf(1).First();
     var land = P(3, 3);
     var port = P(4, 3);
@@ -231,6 +235,15 @@ public class GamePersistenceTest {
     restored.Players[0].MetPlayers.ShouldContain(2);
     restored.Players[1].MetPlayers.ShouldContain(1);
     ShouldMatch(restored.ToSnapshot(), snapshot);
+
+    // Version 1 kept passengers in a list of their own.
+    var portIndex = game.Grid.GridPositionToIndex(port);
+    var carried = new byte[SIZE * SIZE];
+    carried[portIndex] = (byte)TroopType.Archer + 1;
+    var firstVersion = Clone(snapshot, version: 1, carried: carried);
+    firstVersion.TroopNotes.ShouldBeNull();
+    Restore(firstVersion).CarriedTypeAt(port).ShouldBe(TroopType.Archer);
+    Restore(firstVersion).GetBuiltTurn(port).ShouldBe(snapshot.Turn);
 
     // Legacy snapshot with null CarriedTypes, ExploredTiles, and MetPlayers must restore safely.
     var legacySnapshot = new GameSnapshot {
@@ -292,15 +305,43 @@ public class GamePersistenceTest {
   }
 
   private static GameSnapshot Clone(GameSnapshot s, int? version = null, ulong[]? tiles = null, uint[]? troops = null,
-    uint[]? cityIndexes = null, IReadOnlyList<PlayerSnapshot>? players = null, int? currentPlayer = null) => new() {
+    uint[]? cityIndexes = null, IReadOnlyList<PlayerSnapshot>? players = null, int? currentPlayer = null,
+    byte[]? carried = null) => new() {
       Version = version ?? s.Version, GridSize = s.GridSize, Tiles = tiles ?? s.Tiles, Troops = troops ?? s.Troops,
       CityIndexes = cityIndexes ?? s.CityIndexes, Players = players ?? s.Players, MaxTurns = s.MaxTurns,
       Turn = s.Turn, CurrentPlayer = currentPlayer ?? s.CurrentPlayer, Started = s.Started, Over = s.Over, Winner = s.Winner,
-      CarriedTypes = s.CarriedTypes
+      CarriedTypes = carried ?? s.CarriedTypes, TroopNotes = carried == null ? s.TroopNotes : null,
+      BuiltTurns = carried == null ? s.BuiltTurns : null
     };
 
   private static PlayerSnapshot Clone(PlayerSnapshot p, int? id = null, IReadOnlyList<string>? researched = null) => new() {
     Id = id ?? p.Id, Tribe = p.Tribe, Stars = p.Stars, Score = p.Score, Alive = p.Alive, ResearchedTechs = researched ?? p.ResearchedTechs,
-    ExploredTiles = p.ExploredTiles, MetPlayers = p.MetPlayers
+    ExploredTiles = p.ExploredTiles, MetPlayers = p.MetPlayers, Kills = p.Kills, PeacefulTurns = p.PeacefulTurns,
+    LastAttackTurn = p.LastAttackTurn, Lighthouses = p.Lighthouses, MonumentsReady = p.MonumentsReady,
+    MonumentsBuilt = p.MonumentsBuilt
   };
+
+  [Fact]
+  public void TestACapitalTakenBackAfterARestartIsStillACapital() {
+    var game = Roundtrip(NewStartedGame());
+    var capital = game.CityIdsOf(2).First();
+    var position = CapitalPos(game, 2);
+    // Player 2 needs somewhere left to live.
+    var refuge = game.Cities.RegisterCity(P(6, 7));
+    game.Cities.ModifyCity(refuge, (ref CityData c) => {
+      c.Owner = 2;
+      c.Level = 1;
+    });
+    game.Troops.DeleteTroop(position);
+    game.Troops.SpawnTroop(position, 1, 0, TroopType.Warrior);
+    game.Capture(1, position).Result.ShouldBe(GameActionResult.Ok);
+    game.EndTurn(1);
+
+    // Another restart, while the capital is in the wrong hands.
+    game = Roundtrip(game);
+    game.Troops.DeleteTroop(position);
+    game.Troops.SpawnTroop(position, 2, 0, TroopType.Warrior);
+    game.Capture(2, position).Result.ShouldBe(GameActionResult.Ok);
+    game.Cities[capital].Capital.ShouldBeTrue();
+  }
 }

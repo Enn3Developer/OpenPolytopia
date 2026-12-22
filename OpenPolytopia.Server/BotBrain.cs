@@ -1,4 +1,3 @@
-// cspell:words Aquarion Cymanti Polaris Juggernaut Tridention Gaami Mooni Hexapod Raychi Doomux frostwork
 namespace OpenPolytopia.Server;
 
 using Godot;
@@ -32,72 +31,69 @@ public readonly record struct BotStepResult(
 /// <summary>Authoritative, fog-honest single-step AI controller for bot players.</summary>
 public static class BotBrain {
   private const double EASY_SKIP_PROBABILITY = 0.35;
+  /// <summary>Below this share of health a unit stays put and lets its wounds close.</summary>
+  private const double WOUNDED = 0.5;
+  private const uint PLAN_AHEAD_STARS = 6;
+  private const double SAMENESS_PENALTY = 5.0;
+
+  private static readonly BuildingType[] _buildingTypes = Enum.GetValues<BuildingType>();
+  private static readonly TroopType[] _troopTypes = Enum.GetValues<TroopType>();
 
   private static readonly string[] _combatTechPriority = [
-    "riding", "archery", "smithery", TroopMovement.CHIVALRY, "shields", "strategy",
-    "mathematics", TroopMovement.NAVIGATION, TroopMovement.RAMMING, "aquatism",
-    TroopMovement.SAILING, "trade", "diplomacy", "construction", TechIds.CLIMBING
+    "riding", TechIds.ARCHERY, TechIds.SMITHERY, TechIds.CHIVALRY, "strategy", "mathematics",
+    TechIds.RAMMING, TechIds.NAVIGATION, TechIds.AQUATISM, TechIds.SAILING, TechIds.PHILOSOPHY, TechIds.TRADE,
+    TechIds.DIPLOMACY, TechIds.CONSTRUCTION, TechIds.CLIMBING
   ];
 
-  private static readonly TroopType[] _preferredUnits = [
-    TroopType.Knight, TroopType.Swordsman, TroopType.Catapult, TroopType.Tridention,
-    TroopType.Doomux, TroopType.Hexapod, TroopType.Rider, TroopType.Archer,
-    TroopType.Defender, TroopType.BattleSled, TroopType.Warrior
+  private delegate bool Phase(BotTurn turn, out BotStepResult step);
+
+  /// <summary>What a bot does, in order of urgency; it starts over after every action.</summary>
+  private static readonly Phase[] _phases = [
+    TryChooseReward, TryCapture, TryUseUnits, TryBuild, TryResearch, TryAttack, TryAbilities, TryMove, TryTrain
   ];
+
+  /// <summary>Everything a phase needs to know about the bot whose turn it is.</summary>
+  private sealed record BotTurn(GameSession Session, Game Game, int BotId, PlayerState Bot, HashSet<uint> Visible,
+    BotTurnContext Context) {
+    public byte Difficulty => Bot.BotDifficulty;
+
+    /// <summary>The bot's own units, by position.</summary>
+    public IEnumerable<(Vector2I Position, TroopData Troop)> Units => Game.Troops.Troops()
+      .Where(e => e.Troop.Player == (uint)BotId)
+      .Select(e => (Game.Grid.IndexToGridPosition(e.Index), e.Troop));
+
+    public bool HasFailed(string key) => Context.FailedActions.Contains(key);
+
+    public bool Fail(string key) {
+      Context.FailedActions.Add(key);
+      return false;
+    }
+
+    public BotStepResult Step(Func<int, GameUpdate, IPacket?> packet) =>
+      new(false, Game.Over, packet, Game.Turn, Game.CurrentPlayer);
+
+    /// <summary>Whether a player gets to know about something the bot does on one of these tiles.</summary>
+    public bool IsSeenBy(int viewerId, params ReadOnlySpan<Vector2I> positions) {
+      if (viewerId == 0 || viewerId == BotId) return true;
+      foreach (var position in positions) {
+        if (Session.HasExplored(viewerId, position)) return true;
+      }
+      return false;
+    }
+  }
 
   public static BotStepResult ExecuteNextStep(GameSession session, int botId, BotTurnContext ctx) {
     var game = session.Game;
     if (game.Over || game.CurrentPlayer != botId || game[botId] is not { Alive: true } bot)
       return new BotStepResult(true, game.Over, null, game.Turn, game.CurrentPlayer);
+    if (ctx.ActionsTaken >= BotTurnContext.MAX_ACTIONS_PER_TURN) return FinishTurn(session, game, botId);
 
-    if (ctx.ActionsTaken >= BotTurnContext.MAX_ACTIONS_PER_TURN)
-      return FinishTurn(session, game, botId);
-
-    var difficulty = bot.BotDifficulty;
-    var visible = game.GetVisibleTiles(botId);
-
-    // Phase 1: Pending city rewards and village/city captures.
-    if (TryChooseReward(session, game, botId, difficulty, visible, ctx, out var rewardStep)) {
+    var turn = new BotTurn(session, game, botId, bot, game.GetVisibleTiles(botId), ctx);
+    foreach (var phase in _phases) {
+      if (!phase(turn, out var step)) continue;
       ctx.ActionsTaken++;
-      return rewardStep;
+      return step;
     }
-    if (TryCapture(session, game, botId, ctx, out var captureStep)) {
-      ctx.ActionsTaken++;
-      return captureStep;
-    }
-
-    // Phase 2: Harvest / build highest-ROI affordable improvements.
-    if (ShouldRunOptionalPhase(difficulty, ref ctx.CheckedEasyBuildSkip, ref ctx.SkipBuild, ctx.Rng) &&
-        TryBuild(session, game, botId, bot, visible, ctx, out var buildStep)) {
-      ctx.ActionsTaken++;
-      return buildStep;
-    }
-
-    // Phase 3: Research affordable tech unlocking visible owned resources or combat/naval needs.
-    if (ShouldRunOptionalPhase(difficulty, ref ctx.CheckedEasyTechSkip, ref ctx.SkipTech, ctx.Rng) &&
-        TryResearch(session, game, botId, bot, visible, ctx, out var techStep)) {
-      ctx.ActionsTaken++;
-      return techStep;
-    }
-
-    // Phase 4: Focus-fire positive-EV combat (obeys fog & skips hidden Cloaks).
-    if (TryAttack(session, game, botId, bot, difficulty, visible, ctx, out var attackStep)) {
-      ctx.ActionsTaken++;
-      return attackStep;
-    }
-
-    // Phase 5a: Move troops toward visible villages, ruins, non-hidden enemies, or fog frontier.
-    if (TryMove(session, game, botId, bot, visible, ctx, out var moveStep)) {
-      ctx.ActionsTaken++;
-      return moveStep;
-    }
-
-    // Phase 5b: Train troops in open owned cities.
-    if (TryTrain(session, game, botId, bot, visible, ctx, out var trainStep)) {
-      ctx.ActionsTaken++;
-      return trainStep;
-    }
-
     return FinishTurn(session, game, botId);
   }
 
@@ -123,666 +119,484 @@ public static class BotBrain {
       turn, nextPlayer);
   }
 
-  private static bool TryChooseReward(GameSession session, Game game, int botId, byte difficulty,
-    HashSet<uint> visible, BotTurnContext ctx, out BotStepResult step) {
+  private static bool TryChooseReward(BotTurn turn, out BotStepResult step) {
     step = default;
+    var game = turn.Game;
     var totalCells = game.Grid.Size * game.Grid.Size;
-    var exploredRatio = totalCells > 0 ? (double)visible.Count / totalCells : 1.0;
+    var exploredRatio = totalCells > 0 ? (double)turn.Visible.Count / totalCells : 1.0;
 
-    foreach (var cityId in game.CityIdsOf(botId)) {
+    foreach (var cityId in game.CityIdsOf(turn.BotId)) {
       var city = game.Cities[cityId];
       if (city.PendingRewardLevel < 2) continue;
 
-      var cityPos = game.Grid.IndexToGridPosition(game.Cities.GetIndex(cityId));
+      var position = game.Grid.IndexToGridPosition(game.Cities.GetIndex(cityId));
       var key = $"reward:{cityId}:{city.PendingRewardLevel}";
-      if (ctx.FailedActions.Contains(key)) continue;
+      if (turn.HasFailed(key)) continue;
 
-      uint choice = city.PendingRewardLevel switch {
-        2 => exploredRatio < 0.25 ? 1u : 0u,
-        3 => HasVisibleEnemyNear(game, botId, cityPos, 3, visible) ? 0u : 1u,
-        4 => 0u,
+      var choice = city.PendingRewardLevel switch {
+        2 when turn.Difficulty > 1 && exploredRatio < 0.25 => 1u,
+        3 when !HasVisibleEnemyNear(turn, position, 3) => 1u,
         _ => 0u
       };
-      if (difficulty == 1 && city.PendingRewardLevel == 2) choice = 0u;
-
-      var result = game.ChooseCityReward(botId, cityPos, choice, out var level);
-      if (result != GameActionResult.Ok) {
-        ctx.FailedActions.Add(key);
+      if (game.ChooseCityReward(turn.BotId, position, choice, out var level) != GameActionResult.Ok) {
+        turn.Fail(key);
         continue;
       }
-
-      var gameId = session.Id;
-      step = new BotStepResult(false, game.Over,
-        (viewerId, update) => viewerId == 0 || viewerId == botId || session.HasExplored(viewerId, cityPos)
-          ? new CityRewardChosenPacket {
-            GameId = gameId, PlayerId = (uint)botId, Position = cityPos, Level = (uint)level,
-            Choice = choice, Update = update
-          }
-          : null,
-        game.Turn, game.CurrentPlayer);
+      step = turn.Step((viewerId, update) => turn.IsSeenBy(viewerId, position)
+        ? new CityRewardChosenPacket {
+          GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, Position = position, Level = (uint)level,
+          Choice = choice, Update = update
+        }
+        : null);
       return true;
     }
     return false;
   }
 
-  private static bool TryCapture(GameSession session, Game game, int botId, BotTurnContext ctx, out BotStepResult step) {
+  private static bool TryCapture(BotTurn turn, out BotStepResult step) {
     step = default;
-    foreach (var (index, troop) in game.Troops.Troops()) {
-      if (troop.Player != (uint)botId || troop.Moved || troop.Attacked) continue;
-      if (game.GetTroopStatus(index).HasFlag(TroopStatusFlags.Frozen)) continue;
+    var game = turn.Game;
+    foreach (var (position, _) in turn.Units) {
+      if (!game.IsFresh(position) || !IsPrize(turn, position)) continue;
+      var key = $"capture:{position}";
+      if (turn.HasFailed(key)) continue;
 
-      var pos = game.Grid.IndexToGridPosition(index);
-      var tile = game.Grid[index];
-      if (tile.Kind != TileKind.Village || tile.City == 0) continue;
-
-      var city = game.Cities[(uint)tile.City];
-      if (city.Owner == botId) continue;
-      if (city.Owner != 0 && (game.AreAllies(botId, city.Owner) || game.IsAttackLocked(botId, city.Owner))) continue;
-
-      var key = $"capture:{index}";
-      if (ctx.FailedActions.Contains(key)) continue;
-
-      var result = game.Capture(botId, pos);
+      var result = game.Capture(turn.BotId, position);
       if (result.Result != GameActionResult.Ok) {
-        ctx.FailedActions.Add(key);
+        turn.Fail(key);
         continue;
       }
-
-      var gameId = session.Id;
-      step = new BotStepResult(false, game.Over,
-        (viewerId, update) => viewerId == 0 || viewerId == botId || viewerId == result.PreviousOwner ||
-                              session.HasExplored(viewerId, pos)
-          ? new CityCapturedPacket {
-            GameId = gameId, PlayerId = (uint)botId, Position = pos,
-            PreviousOwner = (uint)result.PreviousOwner, EliminatedPlayer = (uint)result.EliminatedPlayer,
-            Update = update
-          }
-          : null,
-        game.Turn, game.CurrentPlayer);
+      step = turn.Step((viewerId, update) => viewerId == result.PreviousOwner || turn.IsSeenBy(viewerId, position)
+        ? new CityCapturedPacket {
+          GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, Position = position,
+          PreviousOwner = (uint)result.PreviousOwner, EliminatedPlayer = (uint)result.EliminatedPlayer, Update = update
+        }
+        : null);
       return true;
     }
     return false;
   }
 
-  private static bool TryBuild(GameSession session, Game game, int botId, PlayerState bot,
-    HashSet<uint> visible, BotTurnContext ctx, out BotStepResult step) {
+  /// <summary>Whether a tile holds a village or a city that the bot could take.</summary>
+  private static bool IsPrize(BotTurn turn, Vector2I position) =>
+    turn.Game.CityAt(position) is { } city && city.Owner != turn.BotId &&
+    (city.Owner == 0 || IsEnemy(turn, city.Owner));
+
+  private static bool IsEnemy(BotTurn turn, int playerId) =>
+    !turn.Game.AreFriends(turn.BotId, playerId) && !turn.Game.IsAttackLocked(turn.BotId, playerId);
+
+  /// <summary>Things that are always worth doing with a unit where it already is.</summary>
+  private static bool TryUseUnits(BotTurn turn, out BotStepResult step) {
+    foreach (var (position, troop) in turn.Units.ToList()) {
+      if (TryAct(turn, position, TileActionKind.Promote, out step)) return true;
+      if (TryAct(turn, position, TileActionKind.ExamineRuin, out step)) return true;
+      if (TryAct(turn, position, TileActionKind.HarvestStarfish, out step)) return true;
+      if (troop.Type == TroopType.Raft && TryUpgradeRaft(turn, position, out step)) return true;
+    }
     step = default;
-    Vector2I bestPos = default;
-    BuildingType bestType = default;
-    var bestScore = double.NegativeInfinity;
-    var found = false;
-    var ownedCityCount = game.OwnedCities(botId);
+    return false;
+  }
 
-    foreach (var idx in visible) {
-      var tile = game.Grid[idx];
-      if (tile.Owner != botId || tile.City == 0 || tile.Building != 0) continue;
-      var city = game.Cities[(uint)tile.City];
-      if (city.Owner != botId) continue;
-      var pos = game.Grid.IndexToGridPosition(idx);
-      var overlay = game.GetOverlay(idx);
-
-      foreach (var type in Enum.GetValues<BuildingType>()) {
-        if (type == BuildingType.Road) continue;
-        var key = $"build:{idx}:{(uint)type}";
-        if (ctx.FailedActions.Contains(key)) continue;
-        if (game.Buildings[type] is not { } b) continue;
-        if (b.Cost > (uint)bot.Stars) continue;
-
-        var kindMatches = type switch {
-          BuildingType.WaterTemple => tile.Kind is TileKind.Water or TileKind.Ocean,
-          BuildingType.Outpost => tile.Kind is TileKind.Water or TileKind.Ocean && overlay == TileOverlay.Ice,
-          BuildingType.Algae => tile.Kind is TileKind.Water or TileKind.Ocean &&
-                                overlay is not (TileOverlay.Ice or TileOverlay.Algae),
-          BuildingType.IceBank => tile.Kind == b.Kind ||
-                                  (tile.Kind is TileKind.Water or TileKind.Ocean && overlay == TileOverlay.Ice),
-          _ => tile.Kind == b.Kind
-        };
-        if (!kindMatches) continue;
-
-        if (type == BuildingType.Fungi) {
-          if (overlay != TileOverlay.Spores && tile.Modifier != (int)FieldTileModifier.Crop) continue;
-        }
-        else if (b.RequiresResource != ResourceType.None &&
-                 (!BuildingManager.TryGetResourceTile(b.RequiresResource, out _, out var resourceModifier) ||
-                  tile.Modifier != resourceModifier)) {
-          continue;
-        }
-
-        var requiredTech = type == BuildingType.Sanctuary ? TroopMovement.SANCTUARY : b.RequiredTech;
-        if (requiredTech != null && !HasRequiredTech(bot, requiredTech)) continue;
-
-        if (type == BuildingType.IceBank && HasAnyIceBank(game, botId)) continue;
-        if (b.UniquePerCity && b.TileBuilding != 0 && CityHasBuilding(game, (uint)tile.City, tile.Kind, b.TileBuilding))
-          continue;
-
-        var adjacentCount = CountAdjacentMatching(game, pos, b.AdjacentTo);
-        var popGain = b.Population + (b.AdjacentPopulation * (uint)adjacentCount);
-        var levelsUp = city.Population + (int)popGain >= city.Level + 1;
-        var score = (popGain / Math.Max(1.0, b.Cost)) + (levelsUp ? 3.0 : 0.0) + (b.IsTemple ? -0.5 : 0.0);
-        if (type == BuildingType.Port && ownedCityCount >= 2) score += 0.4;
-
-        if (score > bestScore) {
-          bestScore = score;
-          bestPos = pos;
-          bestType = type;
-          found = true;
-        }
-      }
+  private static bool TryUpgradeRaft(BotTurn turn, Vector2I position, out BotStepResult step) {
+    step = default;
+    // Enemies around call for a warship, open water for eyes.
+    var ships = HasVisibleEnemyNear(turn, position, 4)
+      ? new[] { TileActionKind.UpgradeRammer, TileActionKind.UpgradeBomber, TileActionKind.UpgradeScout }
+      : [TileActionKind.UpgradeScout, TileActionKind.UpgradeRammer];
+    foreach (var ship in ships) {
+      if (TryAct(turn, position, ship, out step)) return true;
     }
+    return false;
+  }
 
-    if (!found) return false;
-    var bestIdx = game.Grid.GridPositionToIndex(bestPos);
-    var buildResult = game.Build(botId, bestPos, bestType);
-    if (buildResult.Result != GameActionResult.Ok) {
-      ctx.FailedActions.Add($"build:{bestIdx}:{(uint)bestType}");
-      return false;
-    }
-
-    var gameId = session.Id;
-    var buildingId = (uint)bestType;
-    step = new BotStepResult(false, game.Over,
-      (viewerId, update) => viewerId == 0 || viewerId == botId || session.HasExplored(viewerId, bestPos)
-        ? new BuildingBuiltPacket {
-          GameId = gameId, PlayerId = (uint)botId, Position = bestPos, Building = buildingId, Update = update
+  /// <summary>Takes a tile action if the rules allow it.</summary>
+  private static bool TryAct(BotTurn turn, Vector2I position, TileActionKind action, out BotStepResult step) {
+    step = default;
+    var game = turn.Game;
+    var key = $"act:{position}:{action}";
+    if (turn.HasFailed(key) || TileActions.Check(game, turn.BotId, position, action) != GameActionResult.Ok) return false;
+    var wasHidden = turn.Session.Connections.Keys.Where(id => game.IsTroopHiddenFrom(id, position)).ToHashSet();
+    if (game.PerformTileAction(turn.BotId, position, action, out var detail) != GameActionResult.Ok)
+      return turn.Fail(key);
+    step = turn.Step((viewerId, update) =>
+      turn.IsSeenBy(viewerId, position) && (!wasHidden.Contains(viewerId) || update.Tiles.Count > 0)
+        ? new TileActionAppliedPacket {
+          GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, Position = position, Action = (uint)action,
+          Detail = detail, Update = update
         }
-        : null,
-      game.Turn, game.CurrentPlayer);
+        : null);
     return true;
   }
 
-  private static bool TryResearch(GameSession session, Game game, int botId, PlayerState bot,
-    HashSet<uint> visible, BotTurnContext ctx, out BotStepResult step) {
+  private static bool TryBuild(BotTurn turn, out BotStepResult step) {
     step = default;
-    var ownedCities = game.OwnedCities(botId);
+    var context = turn.Context;
+    if (!ShouldRunOptionalPhase(turn.Difficulty, ref context.CheckedEasyBuildSkip, ref context.SkipBuild, context.Rng))
+      return false;
 
-    var ownedFruit = 0;
-    var ownedAnimal = 0;
-    var ownedFish = 0;
-    var ownedCrop = 0;
-    var ownedOre = 0;
-    var ownedForest = 0;
-    var ownedWater = 0;
-    var visibleMountain = 0;
-
-    foreach (var idx in visible) {
-      var tile = game.Grid[idx];
-      if (tile.Kind == TileKind.Mountain) visibleMountain++;
-      if (tile.Owner != botId || tile.Building != 0) continue;
-      if (tile.Kind == TileKind.Field && tile.Modifier == (int)FieldTileModifier.Fruit) ownedFruit++;
-      else if (tile.Kind == TileKind.Field && tile.Modifier == (int)FieldTileModifier.Crop) ownedCrop++;
-      else if (tile.Kind == TileKind.Forest && tile.Modifier == (int)ForestTileModifier.Animal) ownedAnimal++;
-      else if (tile.Kind == TileKind.Water && tile.Modifier == (int)WaterTileModifier.Fish) ownedFish++;
-      else if (tile.Kind == TileKind.Mountain && tile.Modifier == (int)MountainTileModifier.Ore) ownedOre++;
-      if (tile.Kind == TileKind.Forest) ownedForest++;
-      if (tile.Kind == TileKind.Water) ownedWater++;
+    var game = turn.Game;
+    var (bestPosition, bestType, bestScore) = (default(Vector2I), default(BuildingType), double.NegativeInfinity);
+    foreach (var index in turn.Visible) {
+      var tile = game.Grid[index];
+      if (tile.Owner != turn.BotId || tile.City == 0 || tile.Building != 0 || tile.Kind == TileKind.Village) continue;
+      var position = game.Grid.IndexToGridPosition(index);
+      foreach (var type in _buildingTypes) {
+        // Bots leave roads and bridges to people who know where they are going.
+        if (type is BuildingType.Road or BuildingType.Bridge || turn.HasFailed($"build:{position}:{type}")) continue;
+        if (Construction.Check(game, turn.BotId, position, type) != GameActionResult.Ok) continue;
+        var score = ScoreBuilding(turn, position, type);
+        if (score > bestScore) (bestPosition, bestType, bestScore) = (position, type, score);
+      }
     }
 
+    if (bestScore <= 0.0) return false;
+    if (game.Build(turn.BotId, bestPosition, bestType).Result != GameActionResult.Ok)
+      return turn.Fail($"build:{bestPosition}:{bestType}");
+    step = turn.Step((viewerId, update) => turn.IsSeenBy(viewerId, bestPosition)
+      ? new BuildingBuiltPacket {
+        GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, Position = bestPosition, Building = (uint)bestType,
+        Update = update
+      }
+      : null);
+    return true;
+  }
+
+  private static double ScoreBuilding(BotTurn turn, Vector2I position, BuildingType type) {
+    var game = turn.Game;
+    var building = game.Buildings[type]!;
+    var city = game.Cities[(uint)game.Grid[position].City];
+    var population = Construction.PopulationOf(game, position, type);
+    var score = (population / Math.Max(1.0, building.Cost)) + (city.Population + population > city.Level ? 3.0 : 0.0);
+    return type switch {
+      _ when building.Wonder != Wonder.None => 100.0 + score,
+      BuildingType.Market => Construction.MarketStars(game, position) * 0.6,
+      BuildingType.Sanctuary => Construction.SanctuaryStars(game, position) * 0.6,
+      BuildingType.IceBank => 0.3,
+      _ when building.IsTemple => turn.Bot.Stars >= building.Cost + PLAN_AHEAD_STARS ? score : 0.0,
+      BuildingType.Windmill or BuildingType.Sawmill or BuildingType.Forge when population == 0 => 0.0,
+      BuildingType.Port or BuildingType.Outpost when game.OwnedCities(turn.BotId) >= 2 => score + 0.4,
+      _ => score
+    };
+  }
+
+  private static bool TryResearch(BotTurn turn, out BotStepResult step) {
+    step = default;
+    var context = turn.Context;
+    if (!ShouldRunOptionalPhase(turn.Difficulty, ref context.CheckedEasyTechSkip, ref context.SkipTech, context.Rng))
+      return false;
+
+    var (game, bot) = (turn.Game, turn.Bot);
+    var land = SurveyLand(turn);
+    var ownedCities = game.OwnedCities(turn.BotId);
     string? bestTech = null;
     var bestScore = double.NegativeInfinity;
-
     foreach (var branch in Enum.GetValues<BranchType>()) {
       foreach (var node in bot.TechTree[branch].Nodes) {
-        if (node.Researched || !bot.TechTree.CanResearch(node.Id)) continue;
-        var key = $"tech:{node.Id}";
-        if (ctx.FailedActions.Contains(key)) continue;
-        var cost = bot.TechTree.ComputeCost(node.Id, ownedCities);
-        if (cost is not { } techCost || techCost > (uint)bot.Stars) continue;
+        if (!bot.TechTree.CanResearch(node.Id) || turn.HasFailed($"tech:{node.Id}")) continue;
+        if (bot.TechTree.ComputeCost(node.Id, ownedCities) is not { } cost || cost > (uint)bot.Stars) continue;
 
-        var score = node.Id switch {
-          "organization" or "mycelium" => ownedFruit * 4.0,
-          TroopMovement.HUNTING or TroopMovement.FOREST_MAGIC => ownedAnimal * 4.0,
-          "fishing" or "frostwork" => ownedFish * 4.0,
-          "farming" => ownedCrop * 4.5,
-          "mining" => ownedOre * 4.5,
-          TroopMovement.FORESTRY or TroopMovement.SANCTUARY => ownedForest * 2.2,
-          TroopMovement.SAILING => ownedWater > 0 ? 5.0 + ownedWater : 0.5,
-          TechIds.CLIMBING => visibleMountain > 0 ? 3.5 : 1.0,
+        // A tribe's own technologies are worth what they stand in for.
+        var id = OriginalOf(bot, node.Id);
+        var score = id switch {
+          "organization" => land.Fruit * 4.0,
+          TechIds.HUNTING => land.Animals * 4.0,
+          TechIds.FISHING => (land.Fish * 4.0) + (land.Water > 0 ? 1.0 : 0.0),
+          "farming" => land.Crops * 4.5,
+          "mining" => land.Ore * 4.5,
+          TechIds.FORESTRY => land.Forest * 2.2,
+          TechIds.SAILING => land.Water > 0 ? 3.0 + (land.Water * 0.5) : 0.5,
+          TechIds.CLIMBING => land.Mountains > 0 ? 3.5 : 1.0,
+          TechIds.PHILOSOPHY => ownedCities * 1.2,
           _ => 1.5
         };
-
-        var priorityIndex = Array.IndexOf(_combatTechPriority, node.Id);
-        if (priorityIndex >= 0) score += (20 - priorityIndex) * 0.25;
-        score += 1.0 / Math.Max(1.0, techCost);
-
-        if (score > bestScore) {
-          bestScore = score;
-          bestTech = node.Id;
-        }
+        var priority = Array.IndexOf(_combatTechPriority, id);
+        if (priority >= 0) score += (20 - priority) * 0.25;
+        score += 1.0 / Math.Max(1.0, cost);
+        if (score > bestScore) (bestScore, bestTech) = (score, node.Id);
       }
     }
 
     if (bestTech == null) return false;
-    var result = game.ResearchTech(botId, bestTech);
-    if (result != GameActionResult.Ok) {
-      ctx.FailedActions.Add($"tech:{bestTech}");
-      return false;
-    }
-
-    var gameId = session.Id;
-    var techId = bestTech;
-    step = new BotStepResult(false, game.Over,
-      (_, update) => new TechResearchedPacket { GameId = gameId, PlayerId = (uint)botId, TechId = techId, Update = update },
-      game.Turn, game.CurrentPlayer);
+    if (game.ResearchTech(turn.BotId, bestTech) != GameActionResult.Ok) return turn.Fail($"tech:{bestTech}");
+    step = turn.Step((_, update) => new TechResearchedPacket {
+      GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, TechId = bestTech, Update = update
+    });
     return true;
   }
 
-  private static bool TryAttack(GameSession session, Game game, int botId, PlayerState bot, byte difficulty,
-    HashSet<uint> visible, BotTurnContext ctx, out BotStepResult step) {
+  private static string OriginalOf(PlayerState bot, string techId) {
+    foreach (var known in (string[])["organization", "farming", "riding", TechIds.HUNTING, TechIds.FORESTRY,
+               TechIds.FISHING, TechIds.SAILING, TechIds.RAMMING, TechIds.NAVIGATION, TechIds.TRADE, TechIds.CHIVALRY]) {
+      if (bot.TechTree.Definition.Resolve(known) == techId) return known;
+    }
+    return techId;
+  }
+
+  private readonly record struct LandSurvey(int Fruit, int Crops, int Animals, int Fish, int Ore, int Forest, int Water,
+    int Mountains);
+
+  /// <summary>Counts what the bot's land still has to offer.</summary>
+  private static LandSurvey SurveyLand(BotTurn turn) {
+    var survey = new LandSurvey();
+    foreach (var index in turn.Visible) {
+      var tile = turn.Game.Grid[index];
+      if (tile.Kind == TileKind.Mountain) survey = survey with { Mountains = survey.Mountains + 1 };
+      if (tile.Owner != turn.BotId || tile.Building != 0) continue;
+      survey = (tile.Kind, tile.Modifier) switch {
+        (TileKind.Field, (int)FieldTileModifier.Fruit) => survey with { Fruit = survey.Fruit + 1 },
+        (TileKind.Field, (int)FieldTileModifier.Crop) => survey with { Crops = survey.Crops + 1 },
+        (TileKind.Forest, (int)ForestTileModifier.Animal) =>
+          survey with { Animals = survey.Animals + 1, Forest = survey.Forest + 1 },
+        (TileKind.Forest, _) => survey with { Forest = survey.Forest + 1 },
+        (TileKind.Water, (int)WaterTileModifier.Fish) =>
+          survey with { Fish = survey.Fish + 1, Water = survey.Water + 1 },
+        (TileKind.Water, _) => survey with { Water = survey.Water + 1 },
+        (TileKind.Mountain, (int)MountainTileModifier.Ore) => survey with { Ore = survey.Ore + 1 },
+        _ => survey
+      };
+    }
+    return survey;
+  }
+
+  private static bool TryAttack(BotTurn turn, out BotStepResult step) {
     step = default;
-    Vector2I bestFrom = default;
-    Vector2I bestTarget = default;
-    var bestScore = 0.0;
-    var found = false;
-
-    foreach (var (fromIdx, attacker) in game.Troops.Troops()) {
-      if (attacker.Player != (uint)botId || attacker.Attacked) continue;
-      if (game.GetTroopStatus(fromIdx).HasFlag(TroopStatusFlags.Frozen)) continue;
-
-      var attackerDef = game.Troops[attacker.Type];
-      if (attacker.Moved && !attackerDef.Skills.HasSkill(Skill.Dash)) continue;
-      var hasConvert = attackerDef.Skills.HasSkill(Skill.Convert);
-      var hasFreeze = attackerDef.Skills.HasSkill(Skill.Freeze);
-      var hasInfiltrate = attackerDef.Skills.HasSkill(Skill.Infiltrate);
-      if (attackerDef.Attack == 0 && !hasConvert && !hasFreeze && !hasInfiltrate) continue;
-
-      if (difficulty == 1) {
-        if (ctx.SkippedAttackers.Contains(fromIdx)) continue;
-        if (ctx.Rng.NextDouble() < EASY_SKIP_PROBABILITY) {
-          ctx.SkippedAttackers.Add(fromIdx);
+    var game = turn.Game;
+    var (bestFrom, bestTarget, bestScore) = (default(Vector2I), default(Vector2I), 0.0);
+    foreach (var (from, _) in turn.Units) {
+      if (turn.Difficulty == 1 && SkipsAttack(turn, from)) continue;
+      foreach (var target in Combat.TargetsOf(game, turn.BotId, from)) {
+        if (!turn.Visible.Contains(game.Grid.GridPositionToIndex(target)) || turn.HasFailed($"attack:{from}:{target}"))
           continue;
-        }
-      }
-
-      var from = game.Grid.IndexToGridPosition(fromIdx);
-      var range = (int)attackerDef.Range;
-      var attackerMaxHp = game.MaxHpOf(attacker);
-      var effectiveAttack = attackerDef.Attack +
-                            (game.GetTroopStatus(fromIdx).HasFlag(TroopStatusFlags.Boosted) ? 0.5f : 0f);
-      var hasSurprise = attackerDef.Skills.HasSkill(Skill.Surprise);
-      var hasPersist = attackerDef.Skills.HasSkill(Skill.Persist);
-
-      for (var dy = -range; dy <= range; dy++) {
-        for (var dx = -range; dx <= range; dx++) {
-          if (dx == 0 && dy == 0) continue;
-          var target = from + new Vector2I(dx, dy);
-          if ((uint)target.X >= game.Grid.Size || (uint)target.Y >= game.Grid.Size) continue;
-          var targetIdx = game.Grid.GridPositionToIndex(target);
-          if (!visible.Contains(targetIdx)) continue;
-
-          var key = $"attack:{fromIdx}:{targetIdx}";
-          if (ctx.FailedActions.Contains(key)) continue;
-
-          if (hasInfiltrate) {
-            var tile = game.Grid[targetIdx];
-            if (tile.Kind != TileKind.Village || tile.City == 0) continue;
-            var city = game.Cities[(uint)tile.City];
-            if (city.Owner == 0 || city.Owner == botId || game.AreAllies(botId, city.Owner) ||
-                game.IsAttackLocked(botId, city.Owner))
-              continue;
-            var infiltrateScore = 10.0 + city.Level * 2.0;
-            if (infiltrateScore > bestScore) {
-              bestScore = infiltrateScore;
-              bestFrom = from;
-              bestTarget = target;
-              found = true;
-            }
-            continue;
-          }
-
-          var defender = game.Troops[targetIdx];
-          if (!defender.IsValid() || defender.Player == (uint)botId) continue;
-          if (game.AreAllies(botId, (int)defender.Player) || game.IsAttackLocked(botId, (int)defender.Player)) continue;
-          if (game.IsTroopHiddenFrom(botId, target)) continue;
-
-          var defenderDef = game.Troops[defender.Type];
-          double score;
-          if (hasConvert) {
-            score = 12.0 + defenderDef.Cost;
-          }
-          else if (hasFreeze) {
-            score = game.GetTroopStatus(targetIdx).HasFlag(TroopStatusFlags.Frozen) ? 0.0 : 4.0 + defenderDef.Attack;
-          }
-          else {
-            var defBonus = EstimateDefenseBonus(game, targetIdx, target, defender, defenderDef);
-            DamageCalculator.ComputeMeleeDamage(effectiveAttack, attacker.Hp, attackerMaxHp,
-              defenderDef.Defense, defender.Hp, game.MaxHpOf(defender),
-              out var dmg, out var retaliation, defBonus);
-
-            var clampedDmg = Math.Min(dmg, defender.Hp);
-            var defenderKilled = dmg >= defender.Hp;
-            var dist = Math.Max(Math.Abs(dx), Math.Abs(dy));
-            var takesRetaliation = !defenderKilled && !hasSurprise &&
-                                   !game.GetTroopStatus(targetIdx).HasFlag(TroopStatusFlags.Frozen) &&
-                                   dist <= defenderDef.Range && defenderDef.Attack > 0;
-            var effectiveRetaliation = takesRetaliation ? Math.Min(retaliation, attacker.Hp) : 0u;
-            var attackerKilled = takesRetaliation && retaliation >= attacker.Hp;
-
-            score = clampedDmg - effectiveRetaliation * (attackerKilled ? 2.5 : 1.0);
-            if (defenderKilled) {
-              score += difficulty >= 3 ? 20.0 : 12.0;
-              if (hasPersist) score += 15.0;
-            }
-          }
-
-          if (score > bestScore) {
-            bestScore = score;
-            bestFrom = from;
-            bestTarget = target;
-            found = true;
-          }
-        }
+        var score = ScoreAttack(turn, from, target);
+        if (score > bestScore) (bestFrom, bestTarget, bestScore) = (from, target, score);
       }
     }
 
-    if (!found) return false;
-    var r = game.Attack(botId, bestFrom, bestTarget);
-    if (r.Result != GameActionResult.Ok) {
-      ctx.FailedActions.Add($"attack:{game.Grid.GridPositionToIndex(bestFrom)}:{game.Grid.GridPositionToIndex(bestTarget)}");
-      return false;
-    }
-
-    var gameId = session.Id;
-    step = new BotStepResult(false, game.Over,
-      (viewerId, update) => viewerId == 0 || viewerId == botId ||
-                            session.HasExplored(viewerId, bestFrom) || session.HasExplored(viewerId, bestTarget)
-        ? new CombatPacket {
-          GameId = gameId, PlayerId = (uint)botId, From = bestFrom, Target = bestTarget,
-          AttackerHp = r.AttackerHp, DefenderHp = r.DefenderHp,
-          AttackerKilled = r.AttackerKilled, DefenderKilled = r.DefenderKilled,
-          AttackerPosition = r.AttackerPosition, Update = update
-        }
-        : null,
-      game.Turn, game.CurrentPlayer);
+    if (bestScore <= 0.0) return false;
+    var r = game.Attack(turn.BotId, bestFrom, bestTarget);
+    if (r.Result != GameActionResult.Ok) return turn.Fail($"attack:{bestFrom}:{bestTarget}");
+    step = turn.Step((viewerId, update) => turn.IsSeenBy(viewerId, bestFrom, bestTarget)
+      ? new CombatPacket {
+        GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, From = bestFrom, Target = bestTarget,
+        AttackerHp = r.AttackerHp, DefenderHp = r.DefenderHp, AttackerKilled = r.AttackerKilled,
+        DefenderKilled = r.DefenderKilled, AttackerPosition = r.AttackerPosition, Update = update
+      }
+      : null);
     return true;
   }
 
-  private static bool TryMove(GameSession session, Game game, int botId, PlayerState bot,
-    HashSet<uint> visible, BotTurnContext ctx, out BotStepResult step) {
-    step = default;
-    List<Vector2I> targetsVillages = [];
-    List<Vector2I> targetRuins = [];
-    List<Vector2I> targetEnemies = [];
-
-    foreach (var idx in visible) {
-      var pos = game.Grid.IndexToGridPosition(idx);
-      var tile = game.Grid[idx];
-      if (tile.Kind == TileKind.Village && tile.City != 0) {
-        var city = game.Cities[(uint)tile.City];
-        if (city.Owner != botId && (city.Owner == 0 || (!game.AreAllies(botId, city.Owner) && !game.IsAttackLocked(botId, city.Owner))))
-          targetsVillages.Add(pos);
-      }
-      if (tile.Ruin) targetRuins.Add(pos);
-      var troop = game.Troops[idx];
-      if (troop.IsValid() && troop.Player != (uint)botId &&
-          !game.AreAllies(botId, (int)troop.Player) && !game.IsAttackLocked(botId, (int)troop.Player) &&
-          !game.IsTroopHiddenFrom(botId, pos)) {
-        targetEnemies.Add(pos);
-      }
-    }
-
-    Vector2I bestFrom = default;
-    Vector2I bestTo = default;
-    var bestScore = double.NegativeInfinity;
-    var found = false;
-
-    foreach (var (fromIdx, troop) in game.Troops.Troops()) {
-      if (troop.Player != (uint)botId || troop.Moved) continue;
-      if (game.GetTroopStatus(fromIdx).HasFlag(TroopStatusFlags.Frozen)) continue;
-      var def = game.Troops[troop.Type];
-      if (troop.Attacked && !def.Skills.HasSkill(Skill.Escape)) continue;
-
-      var from = game.Grid.IndexToGridPosition(fromIdx);
-      var fromTile = game.Grid[fromIdx];
-      // Stay on an uncaptured enemy/neutral village if ready to capture next turn.
-      if (fromTile.Kind == TileKind.Village && fromTile.City != 0) {
-        var city = game.Cities[(uint)fromTile.City];
-        if (city.Owner != botId && (city.Owner == 0 || (!game.AreAllies(botId, city.Owner) && !game.IsAttackLocked(botId, city.Owner))))
-          continue;
-      }
-
-      var reachable = game.ReachableTiles(botId, from);
-      if (reachable.Count == 0) continue;
-
-      var currentScore = ScorePosition(game, botId, bot, from, def, visible, targetsVillages, targetRuins, targetEnemies);
-      foreach (var dest in reachable) {
-        var destIdx = game.Grid.GridPositionToIndex(dest);
-        var key = $"move:{fromIdx}:{destIdx}";
-        if (ctx.FailedActions.Contains(key)) continue;
-
-        var destScore = ScorePosition(game, botId, bot, dest, def, visible, targetsVillages, targetRuins, targetEnemies);
-        var gain = destScore - currentScore;
-        if (gain <= 0.1) continue;
-
-        if (gain > bestScore) {
-          bestScore = gain;
-          bestFrom = from;
-          bestTo = dest;
-          found = true;
-        }
-      }
-    }
-
-    if (!found) return false;
-    var wasHidden = new Dictionary<int, bool>(session.Connections.Count);
-    foreach (var viewerId in session.Connections.Keys)
-      wasHidden[viewerId] = game.IsTroopHiddenFrom(viewerId, bestFrom);
-
-    var result = game.MoveTroop(botId, bestFrom, bestTo);
-    if (result != GameActionResult.Ok) {
-      ctx.FailedActions.Add($"move:{game.Grid.GridPositionToIndex(bestFrom)}:{game.Grid.GridPositionToIndex(bestTo)}");
-      return false;
-    }
-
-    var gameId = session.Id;
-    step = new BotStepResult(false, game.Over,
-      (viewerId, update) => {
-        if (viewerId == 0)
-          return new TroopMovedPacket { GameId = gameId, PlayerId = (uint)botId, From = bestFrom, To = bestTo, Update = update };
-        if (viewerId != botId && !game.AreTeammates(viewerId, botId) &&
-            wasHidden.GetValueOrDefault(viewerId) && game.IsTroopHiddenFrom(viewerId, bestTo))
-          return null;
-        return viewerId == botId || session.HasExplored(viewerId, bestFrom) || session.HasExplored(viewerId, bestTo)
-          ? new TroopMovedPacket { GameId = gameId, PlayerId = (uint)botId, From = bestFrom, To = bestTo, Update = update }
-          : null;
-      },
-      game.Turn, game.CurrentPlayer);
+  /// <summary>Easy bots forget about some of their units.</summary>
+  private static bool SkipsAttack(BotTurn turn, Vector2I from) {
+    var index = turn.Game.Grid.GridPositionToIndex(from);
+    if (turn.Context.SkippedAttackers.Contains(index)) return true;
+    if (turn.Context.Rng.NextDouble() >= EASY_SKIP_PROBABILITY) return false;
+    turn.Context.SkippedAttackers.Add(index);
     return true;
   }
 
-  private static double ScorePosition(Game game, int botId, PlayerState bot, Vector2I pos, Troop def,
-    HashSet<uint> visible, List<Vector2I> villages, List<Vector2I> ruins, List<Vector2I> enemies) {
-    var idx = game.Grid.GridPositionToIndex(pos);
-    var tile = game.Grid[idx];
-    var score = 0.0;
-
-    if (visible.Contains(idx)) {
-      if (tile.Kind == TileKind.Village && tile.City != 0) {
-        var city = game.Cities[(uint)tile.City];
-        if (city.Owner != botId && (city.Owner == 0 || (!game.AreAllies(botId, city.Owner) && !game.IsAttackLocked(botId, city.Owner))))
-          score += 100.0;
-      }
-      if (tile.Ruin) score += 80.0;
+  private static double ScoreAttack(BotTurn turn, Vector2I from, Vector2I target) {
+    var game = turn.Game;
+    var attacker = game.Troops[game.Troops[from].Type];
+    if (attacker.Skills.HasSkill(Skill.Infiltrate)) {
+      var revolt = Combat.ForecastRevolt(game, target);
+      return 10.0 + (revolt.Rebels * 2.0) + revolt.Stars;
     }
 
-    if (villages.Count > 0) {
-      var minDist = villages.Min(v => Chebyshev(pos, v));
-      score += Math.Max(0.0, 24.0 - minDist * 3.5);
+    var defender = game.Troops[target];
+    var defenderDef = game.Troops[defender.Type];
+    var forecast = Combat.Forecast(game, from, target);
+    if (forecast.Converts) return 12.0 + defenderDef.Cost;
+    var score = (double)Math.Min(forecast.Damage, defender.Hp);
+    score -= Math.Min(forecast.Retaliation, game.Troops[from].Hp) * (forecast.Dies ? 2.5 : 1.0);
+    if (forecast.Freezes && !game.GetTroopStatus(target).HasFlag(TroopStatusFlags.Frozen))
+      score += 3.0 + defenderDef.Attack;
+    if (forecast.Poisons) score += 1.0;
+    if (forecast.Kills) {
+      score += turn.Difficulty >= 3 ? 20.0 : 12.0;
+      if (attacker.Skills.HasSkill(Skill.Persist)) score += 15.0;
     }
-    if (ruins.Count > 0) {
-      var minDist = ruins.Min(r => Chebyshev(pos, r));
-      score += Math.Max(0.0, 18.0 - minDist * 3.0);
-    }
-    if (enemies.Count > 0) {
-      var minDist = enemies.Min(e => Chebyshev(pos, e));
-      if (def.Skills.HasSkill(Skill.Dash) && minDist <= def.Range) score += 16.0;
-      else score += Math.Max(0.0, 14.0 - minDist * 2.5);
-    }
-
-    var visionRadius = tile.Kind == TileKind.Mountain || def.Skills.HasSkill(Skill.Scout) ? 2 : 1;
-    var unexplored = 0;
-    for (var dy = -visionRadius; dy <= visionRadius; dy++) {
-      for (var dx = -visionRadius; dx <= visionRadius; dx++) {
-        var p = pos + new Vector2I(dx, dy);
-        if ((uint)p.X >= game.Grid.Size || (uint)p.Y >= game.Grid.Size) continue;
-        if (!visible.Contains(game.Grid.GridPositionToIndex(p))) unexplored++;
-      }
-    }
-    score += unexplored * 4.0;
+    if (attacker.Skills.HasSkill(Skill.Splash)) score += EnemiesNear(turn, target, 1) * 2.0;
     return score;
   }
 
-  private static bool TryTrain(GameSession session, Game game, int botId, PlayerState bot,
-    HashSet<uint> visible, BotTurnContext ctx, out BotStepResult step) {
+  /// <summary>Skills that take a unit's turn, once there is nothing better to hit.</summary>
+  private static bool TryAbilities(BotTurn turn, out BotStepResult step) {
+    var game = turn.Game;
+    foreach (var (position, troop) in turn.Units.ToList()) {
+      var skills = game.Troops[troop.Type].Skills;
+      if (skills.HasSkill(Skill.Explode) && EnemiesNear(turn, position, 1) >= 2 &&
+          TryAct(turn, position, TileActionKind.Explode, out step))
+        return true;
+      if (skills.HasSkill(Skill.FreezeArea) && EnemiesNear(turn, position, 1) >= 2 &&
+          TryAct(turn, position, TileActionKind.FreezeArea, out step))
+        return true;
+      if (skills.HasSkill(Skill.Heal) && CountComrades(turn, position, IsWounded) > 0 &&
+          TryAct(turn, position, TileActionKind.HealOthers, out step))
+        return true;
+      if (skills.HasSkill(Skill.Boost) && EnemiesNear(turn, position, 4) > 0 &&
+          CountComrades(turn, position, (_, _) => true) > 0 && TryAct(turn, position, TileActionKind.Swarm, out step))
+        return true;
+    }
+    if (turn.Bot.Tribe == TribeType.Elyrion) {
+      foreach (var index in turn.Visible) {
+        if (game.Grid[index].Owner == turn.BotId &&
+            TryAct(turn, game.Grid.IndexToGridPosition(index), TileActionKind.EnchantAnimal, out step))
+          return true;
+      }
+    }
     step = default;
-    var bestCityPos = default(Vector2I);
-    TroopType bestType = default;
-    var bestScore = double.NegativeInfinity;
-    var found = false;
+    return false;
+  }
 
-    foreach (var cityId in game.CityIdsOf(botId)) {
-      var city = game.Cities[cityId];
-      if (city.Troops >= city.Level + 1) continue;
-      var cityIdx = game.Cities.GetIndex(cityId);
-      var cityPos = game.Grid.IndexToGridPosition(cityIdx);
-      if (game.Troops[cityIdx].IsValid()) continue;
+  private static bool IsWounded(IMatch match, Vector2I position) =>
+    match.Troops[position].Hp <= match.MaxHpAt(position) * WOUNDED;
 
-      var frontline = HasVisibleEnemyNear(game, botId, cityPos, 4, visible);
-      foreach (var type in _preferredUnits) {
-        if (!game.Troops.IsRegistered(type)) continue;
-        if (type == TroopType.IceArcher && bot.Tribe != TribeType.Polaris) continue;
-        var key = $"train:{cityIdx}:{(uint)type}";
-        if (ctx.FailedActions.Contains(key)) continue;
+  private static int CountComrades(BotTurn turn, Vector2I position, Func<IMatch, Vector2I, bool> condition) =>
+    turn.Game.NeighborsOf(position)
+      .Count(p => TileActions.IsComrade(turn.Game, position, p) && condition(turn.Game, p));
 
-        var def = game.Troops[type];
-        if (def.Cost == 0 || def.Cost > (uint)bot.Stars) continue;
-        if (def.RequiredTech != null && !HasRequiredTech(bot, def.RequiredTech)) continue;
+  private static bool TryMove(BotTurn turn, out BotStepResult step) {
+    step = default;
+    var game = turn.Game;
+    var sights = LookAround(turn);
+    var (bestFrom, bestTo, bestGain) = (default(Vector2I), default(Vector2I), 0.1);
+    foreach (var (from, troop) in turn.Units) {
+      if (!game.CanStillMove(from)) continue;
+      // Stay to take what it stands on next turn, to open a ruin, or to get back on its feet.
+      if (IsPrize(turn, from) || (!troop.Attacked && StaysPut(turn, from))) continue;
 
-        var score = def.Attack * 2.0 + def.Movement * 1.5 + def.Range + (frontline ? 5.0 : 0.0) - def.Cost * 0.2;
-        if (type == TroopType.Defender && frontline) score += 2.0;
-        if (type == TroopType.Rider && !frontline && game.Turn <= 6) score += 3.0;
-
-        if (score > bestScore) {
-          bestScore = score;
-          bestCityPos = cityPos;
-          bestType = type;
-          found = true;
-        }
+      var definition = game.Troops[troop.Type];
+      var current = ScorePosition(turn, sights, from, definition);
+      foreach (var to in game.ReachableTiles(turn.BotId, from)) {
+        if (turn.HasFailed($"move:{from}:{to}")) continue;
+        var gain = ScorePosition(turn, sights, to, definition) - current;
+        if (gain > bestGain) (bestFrom, bestTo, bestGain) = (from, to, gain);
       }
     }
 
-    if (!found) return false;
-    var result = game.TrainTroop(botId, bestCityPos, bestType);
-    if (result != GameActionResult.Ok) {
-      ctx.FailedActions.Add($"train:{game.Grid.GridPositionToIndex(bestCityPos)}:{(uint)bestType}");
-      return false;
-    }
-
-    var gameId = session.Id;
-    var troopType = (uint)bestType;
-    step = new BotStepResult(false, game.Over,
-      (viewerId, update) => {
-        if (viewerId == 0)
-          return new TroopTrainedPacket {
-            GameId = gameId, PlayerId = (uint)botId, Position = bestCityPos, TroopType = troopType, Update = update
-          };
-        if (viewerId != botId && !game.AreTeammates(viewerId, botId) && game.IsTroopHiddenFrom(viewerId, bestCityPos))
-          return null;
-        return viewerId == botId || session.HasExplored(viewerId, bestCityPos)
-          ? new TroopTrainedPacket {
-            GameId = gameId, PlayerId = (uint)botId, Position = bestCityPos, TroopType = troopType, Update = update
-          }
-          : null;
-      },
-      game.Turn, game.CurrentPlayer);
+    if (bestGain <= 0.1) return false;
+    var wasHidden = turn.Session.Connections.Keys.Where(id => game.IsTroopHiddenFrom(id, bestFrom)).ToHashSet();
+    if (game.MoveTroop(turn.BotId, bestFrom, bestTo) != GameActionResult.Ok)
+      return turn.Fail($"move:{bestFrom}:{bestTo}");
+    step = turn.Step((viewerId, update) =>
+      turn.IsSeenBy(viewerId, bestFrom, bestTo) &&
+      !(wasHidden.Contains(viewerId) && game.IsTroopHiddenFrom(viewerId, bestTo))
+        ? new TroopMovedPacket {
+          GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, From = bestFrom, To = bestTo, Update = update
+        }
+        : null);
     return true;
   }
 
-  private static float EstimateDefenseBonus(Game game, uint index, Vector2I pos, TroopData defender, Troop defenderDef) {
-    float baseBonus;
-    if (game.GetTroopStatus(index).HasFlag(TroopStatusFlags.Poisoned)) {
-      baseBonus = 0.7f;
+  private static bool StaysPut(BotTurn turn, Vector2I position) =>
+    turn.Game.Grid[position].Ruin || (IsWounded(turn.Game, position) && EnemiesNear(turn, position, 2) == 0);
+
+  private readonly record struct Sights(List<Vector2I> Prizes, List<Vector2I> Ruins, List<Vector2I> Enemies);
+
+  /// <summary>Everything worth walking to that the bot has seen.</summary>
+  private static Sights LookAround(BotTurn turn) {
+    var sights = new Sights([], [], []);
+    foreach (var index in turn.Visible) {
+      var position = turn.Game.Grid.IndexToGridPosition(index);
+      if (IsPrize(turn, position)) sights.Prizes.Add(position);
+      if (turn.Game.Grid[index].Ruin) sights.Ruins.Add(position);
+      if (HoldsVisibleEnemy(turn, position)) sights.Enemies.Add(position);
     }
-    else {
-      var tile = game.Grid[index];
-      baseBonus = 1.0f;
-      if (defenderDef.Skills.HasSkill(Skill.Fortify) && tile.Kind == TileKind.Village && tile.City != 0) {
-        var city = game.Cities[(uint)tile.City];
-        if (city.Owner == (int)defender.Player) baseBonus = city.Wall ? 4.0f : 1.5f;
+    return sights;
+  }
+
+  private static double ScorePosition(BotTurn turn, Sights sights, Vector2I position, Troop definition) {
+    var game = turn.Game;
+    var tile = game.Grid[position];
+    var score = 0.0;
+    if (IsPrize(turn, position)) score += 100.0;
+    if (tile.Ruin) score += 80.0;
+    if (sights.Prizes.Count > 0)
+      score += Math.Max(0.0, 24.0 - (sights.Prizes.Min(p => MatchExtensions.Distance(position, p)) * 3.5));
+    if (sights.Ruins.Count > 0)
+      score += Math.Max(0.0, 18.0 - (sights.Ruins.Min(r => MatchExtensions.Distance(position, r)) * 3.0));
+    if (sights.Enemies.Count > 0) {
+      var distance = sights.Enemies.Min(e => MatchExtensions.Distance(position, e));
+      // Archers and catapults don't have to stand in the front row.
+      var isTooClose = definition.Range > 1 && distance == 1;
+      if (definition.Skills.HasSkill(Skill.Dash) && distance <= (int)definition.Range) score += isTooClose ? 11.0 : 16.0;
+      else score += Math.Max(0.0, 14.0 - (distance * 2.5)) - (isTooClose ? 6.0 : 0.0);
+    }
+
+    var radius = tile.Kind == TileKind.Mountain || definition.Skills.HasSkill(Skill.Scout) ? 2 : 1;
+    for (var dy = -radius; dy <= radius; dy++) {
+      for (var dx = -radius; dx <= radius; dx++) {
+        var p = position + new Vector2I(dx, dy);
+        if (game.IsInside(p) && !turn.Visible.Contains(game.Grid.GridPositionToIndex(p))) score += 4.0;
       }
-      else if (game[(int)defender.Player] is { } owner) {
-        baseBonus = tile.Kind switch {
-          TileKind.Forest when owner.TechTree.HasResearched("archery") => 1.5f,
-          TileKind.Mountain when owner.TechTree.HasResearched(TechIds.CLIMBING) => 1.5f,
-          TileKind.Water or TileKind.Ocean when owner.TechTree.HasResearched("aquatism") => 1.5f,
-          _ => 1.0f
-        };
+    }
+    return score;
+  }
+
+  private static bool TryTrain(BotTurn turn, out BotStepResult step) {
+    step = default;
+    var game = turn.Game;
+    var (bestCity, bestType, bestScore) = (default(Vector2I), default(TroopType), double.NegativeInfinity);
+    foreach (var cityId in game.CityIdsOf(turn.BotId)) {
+      var city = game.Grid.IndexToGridPosition(game.Cities.GetIndex(cityId));
+      if (game.Troops[city].IsValid()) continue;
+      var isFrontline = HasVisibleEnemyNear(turn, city, 4);
+      foreach (var type in _troopTypes) {
+        if (turn.HasFailed($"train:{city}:{type}") ||
+            Training.Check(game, turn.BotId, city, type) != GameActionResult.Ok)
+          continue;
+        var score = ScoreUnit(turn, type, isFrontline);
+        if (score > bestScore) (bestCity, bestType, bestScore) = (city, type, score);
       }
     }
-    return defenderDef.Skills.HasSkill(Skill.Hide) ? baseBonus * 0.5f : baseBonus;
+
+    if (double.IsNegativeInfinity(bestScore)) return false;
+    if (game.TrainTroop(turn.BotId, bestCity, bestType) != GameActionResult.Ok)
+      return turn.Fail($"train:{bestCity}:{bestType}");
+    step = turn.Step((viewerId, update) =>
+      turn.IsSeenBy(viewerId, bestCity) && (viewerId == 0 || !game.IsTroopHiddenFrom(viewerId, bestCity))
+        ? new TroopTrainedPacket {
+          GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, Position = bestCity, TroopType = (uint)bestType,
+          Update = update
+        }
+        : null);
+    return true;
   }
 
-  private static bool HasVisibleEnemyNear(Game game, int botId, Vector2I center, int maxDist, HashSet<uint> visible) {
-    for (var dy = -maxDist; dy <= maxDist; dy++) {
-      for (var dx = -maxDist; dx <= maxDist; dx++) {
-        var p = center + new Vector2I(dx, dy);
-        if ((uint)p.X >= game.Grid.Size || (uint)p.Y >= game.Grid.Size) continue;
-        var idx = game.Grid.GridPositionToIndex(p);
-        if (!visible.Contains(idx)) continue;
-        var troop = game.Troops[idx];
-        if (!troop.IsValid() || troop.Player == (uint)botId) continue;
-        if (game.AreAllies(botId, (int)troop.Player)) continue;
-        if (game.IsTroopHiddenFrom(botId, p)) continue;
-        return true;
-      }
-    }
-    return false;
+  private static double ScoreUnit(BotTurn turn, TroopType type, bool isFrontline) {
+    var unit = turn.Game.Troops[type];
+    var score = (unit.Attack * 2.0) + (unit.Movement * 1.5) + unit.Range + (isFrontline ? 5.0 : 0.0) - (unit.Cost * 0.2);
+    if (isFrontline && unit.Defense >= 3f) score += 2.0;
+    if (!isFrontline && unit.Movement >= 2 && turn.Game.Turn <= 6) score += 3.0;
+    // An army of one kind of unit is easy to beat.
+    var army = turn.Units.Select(u => u.Troop.Type).ToList();
+    score -= army.Count(t => t == type) * SAMENESS_PENALTY / Math.Max(3.0, army.Count);
+    // Helpers and agents are for armies that already have somebody to help.
+    if (unit.Skills.HasSkill(Skill.Heal) || unit.Skills.HasSkill(Skill.Boost) || unit.Skills.HasSkill(Skill.Infiltrate))
+      score += army.Count >= 5 && turn.Context.Rng.NextDouble() < 0.3 ? 4.0 : -4.0;
+    // Swimmers only pay off with a real sea in front of them.
+    if (unit.Skills.HasSkill(Skill.Water)) score -= turn.Game.OwnedCities(turn.BotId) >= 2 ? 1.0 : 5.0;
+    return score;
   }
 
-  private static bool HasAnyIceBank(Game game, int playerId) {
-    if (game.Buildings[BuildingType.IceBank] is not { } iceBank) return false;
-    var cells = game.Grid.Size * game.Grid.Size;
-    for (var i = 0u; i < cells; i++) {
-      var tile = game.Grid[i];
-      if (tile.Owner == playerId && tile.Building == iceBank.TileBuilding &&
-          (tile.Kind == iceBank.Kind || tile.Kind is TileKind.Water or TileKind.Ocean))
-        return true;
-    }
-    return false;
+  private static bool HoldsVisibleEnemy(BotTurn turn, Vector2I position) {
+    var troop = turn.Game.Troops[position];
+    return troop.IsValid() && troop.Player != (uint)turn.BotId && IsEnemy(turn, (int)troop.Player) &&
+           turn.Visible.Contains(turn.Game.Grid.GridPositionToIndex(position)) &&
+           !turn.Game.IsTroopHiddenFrom(turn.BotId, position);
   }
 
-  private static bool CityHasBuilding(Game game, uint cityId, TileKind kind, int tileBuilding) {
-    var cells = game.Grid.Size * game.Grid.Size;
-    for (var i = 0u; i < cells; i++) {
-      var t = game.Grid[i];
-      if (t.City == (int)cityId && t.Kind == kind && t.Building == tileBuilding) return true;
-    }
-    return false;
-  }
+  private static bool HasVisibleEnemyNear(BotTurn turn, Vector2I center, int radius) =>
+    EnemiesNear(turn, center, radius) > 0;
 
-  private static int CountAdjacentMatching(Game game, Vector2I position, BuildingType? adjacentTo) {
-    if (adjacentTo == null || game.Buildings[adjacentTo.Value] is not { } b) return 0;
+  private static int EnemiesNear(BotTurn turn, Vector2I center, int radius) {
     var count = 0;
-    for (var dy = -1; dy <= 1; dy++) {
-      for (var dx = -1; dx <= 1; dx++) {
-        if (dx == 0 && dy == 0) continue;
-        var n = position + new Vector2I(dx, dy);
-        if ((uint)n.X >= game.Grid.Size || (uint)n.Y >= game.Grid.Size) continue;
-        var t = game.Grid[n];
-        if (t.Kind == b.Kind && t.Building == b.TileBuilding) count++;
+    for (var dy = -radius; dy <= radius; dy++) {
+      for (var dx = -radius; dx <= radius; dx++) {
+        var position = center + new Vector2I(dx, dy);
+        if (turn.Game.IsInside(position) && HoldsVisibleEnemy(turn, position)) count++;
       }
     }
     return count;
   }
-
-  private static bool HasRequiredTech(PlayerState player, string requiredTech) => requiredTech switch {
-    _ when player.TechTree.HasResearched(requiredTech) => true,
-    TroopMovement.HUNTING => player.TechTree.HasResearched(TroopMovement.FOREST_MAGIC),
-    TroopMovement.FORESTRY => player.TechTree.HasResearched(TroopMovement.SANCTUARY),
-    TroopMovement.CHIVALRY => player.TechTree.HasResearched(TroopMovement.DRAGON_TAMING),
-    "organization" => player.TechTree.HasResearched("mycelium"),
-    "fishing" => player.TechTree.HasResearched("frostwork"),
-    _ => false
-  };
-
-  private static int Chebyshev(Vector2I a, Vector2I b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
 }

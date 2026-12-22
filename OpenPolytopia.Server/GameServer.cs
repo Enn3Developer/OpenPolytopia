@@ -89,7 +89,7 @@ public partial class GameServer : IDisposable {
       }
       var mutates = packet is SetNamePacket or CreateLobbyPacket or JoinLobbyPacket or LeaveLobbyPacket
         or AddBotPacket or RemoveBotPacket
-        or SetReadyPacket or SetTeamPacket or ResolveOverdueTurnPacket or ResignGamePacket or MoveTroopPacket
+        or SetReadyPacket or SetTeamPacket or SetTribePacket or ResolveOverdueTurnPacket or ResignGamePacket or MoveTroopPacket
         or AttackPacket or TrainTroopPacket or ResearchTechPacket or BuildPacket or CapturePacket
         or ChooseCityRewardPacket or TileActionPacket or DiplomacyActionPacket or EndTurnPacket;
       await WithStateAsync(() => DispatchPacketAsync(connection, packet), mutates);
@@ -135,6 +135,7 @@ public partial class GameServer : IDisposable {
     _dispatcher.Register<RemoveBotPacket>(ManageRemoveBot);
     _dispatcher.Register<SetReadyPacket>(ManageSetReady);
     _dispatcher.Register<SetTeamPacket>(ManageSetTeam);
+    _dispatcher.Register<SetTribePacket>(ManageSetTribe);
     _dispatcher.Register<DiplomacyActionPacket>(ManageDiplomacyAction);
     _dispatcher.Register<GetLeaderboardPacket>((c, p) =>
       SendTo(c.Id, new LeaderboardPacket { Bracket = p.Bracket, Entries = _store.GetLeaderboard(p.Bracket, p.Limit) }));
@@ -221,10 +222,17 @@ public partial class GameServer : IDisposable {
               GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, Level = (uint)level, Choice = p.Choice, Update = update
             } : null));
       });
-    OnSimpleAction<TileActionPacket>(p => p.GameId, p => p.ExpectedTurn, r => new TileActionResponsePacket { Result = r },
-      (s, pid, p) => s.Game.PerformTileAction(pid, p.Position, (TileActionKind)p.Action),
-      (s, pid, p, viewerId, update) => viewerId == 0 || viewerId == pid || s.HasExplored(viewerId, p.Position)
-        ? new TileActionAppliedPacket { GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, Action = p.Action, Update = update } : null);
+    OnAction<TileActionPacket>(p => p.GameId, p => p.ExpectedTurn, r => new TileActionResponsePacket { Result = r },
+      (s, pid, p) => {
+        var wasHidden = s.Connections.Keys.Where(viewerId => s.Game.IsTroopHiddenFrom(viewerId, p.Position)).ToHashSet();
+        var r = s.Game.PerformTileAction(pid, p.Position, (TileActionKind)p.Action, out var detail);
+        return (r, () => BroadcastGameUpdate(s, (viewerId, update) =>
+          viewerId == 0 || viewerId == pid ||
+          (s.HasExplored(viewerId, p.Position) && (!wasHidden.Contains(viewerId) || update.Tiles.Count > 0))
+            ? new TileActionAppliedPacket {
+              GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, Action = p.Action, Detail = detail, Update = update
+            } : null));
+      });
     _dispatcher.Register<ChatMessagePacket>(ManageChatMessage);
     _dispatcher.Register<MapPingPacket>(ManageMapPing);
     OnAction<EndTurnPacket>(p => p.GameId, p => p.ExpectedTurn, r => new EndTurnResponsePacket { Result = r },
@@ -245,23 +253,14 @@ public partial class GameServer : IDisposable {
       });
   }
 
-  private void BroadcastGameUpdate(GameSession session, Func<int, GameUpdate, IPacket?> buildPacket,
-    IReadOnlyList<TileUpdate>? extraTiles = null) {
+  private void BroadcastGameUpdate(GameSession session, Func<int, GameUpdate, IPacket?> buildPacket) {
     var fullUpdate = session.TakeUpdate();
-    var spectatorUpdate = fullUpdate;
-    if (extraTiles is { Count: > 0 }) {
-      var existing = fullUpdate.Tiles.Select(t => t.Index).ToHashSet();
-      var playerUpdate = new GameUpdate { Players = fullUpdate.Players, Tiles = [.. fullUpdate.Tiles] };
-      foreach (var tile in extraTiles)
-        if (existing.Add(tile.Index)) playerUpdate.Tiles.Add(tile);
-      fullUpdate = playerUpdate;
-    }
     foreach (var (playerId, connId) in session.Connections) {
       var filtered = session.FilterUpdateFor(playerId, fullUpdate);
       if (buildPacket(playerId, filtered) is { } packet) SendTo(connId, packet);
     }
     if (!session.IsSpectatorDelayed && session.SpectatorConnections.Count > 0 &&
-        buildPacket(0, spectatorUpdate) is { } specPacket) {
+        buildPacket(0, fullUpdate) is { } specPacket) {
       BroadcastTo(session.SpectatorConnections, specPacket);
     }
   }
@@ -309,26 +308,16 @@ public partial class GameServer : IDisposable {
       return;
     }
     var action = (DiplomacyAction)p.Action;
-    HashSet<uint>? beforeExplored = action == DiplomacyAction.EstablishEmbassy && session.Game[playerId] is { } actor
-      ? [.. actor.ExploredTiles] : null;
     var result = session.Game.PerformDiplomacyAction(playerId, (int)p.TargetPlayerId, action);
     if (result != GameActionResult.Ok) {
       SendTo(c.Id, new DiplomacyActionFailurePacket { GameId = p.GameId, Result = result });
       return;
     }
-    List<TileUpdate>? extraTiles = null;
-    if (beforeExplored != null && session.Game[playerId] is { } updatedActor) {
-      foreach (var idx in updatedActor.ExploredTiles) {
-        if (beforeExplored.Contains(idx)) continue;
-        extraTiles ??= [];
-        extraTiles.Add(new TileUpdate { Index = idx, Tile = session.Game.Grid[idx].Raw, Troop = session.Game.Troops[idx].Raw });
-      }
-    }
     var newState = (byte)session.Game.GetDiplomacyState(playerId, (int)p.TargetPlayerId);
     BroadcastGameUpdate(session, (_, update) => new DiplomacyActionSuccessPacket {
       GameId = p.GameId, PlayerId = (uint)playerId, TargetPlayerId = p.TargetPlayerId,
       Action = p.Action, NewState = newState, Update = update
-    }, extraTiles);
+    });
   }
 
   private void ManageGetActiveGames(NetworkConnection c, GetActiveGamesPacket _) {
@@ -502,6 +491,13 @@ public partial class GameServer : IDisposable {
   private void ManageSetTeam(NetworkConnection c, SetTeamPacket p) {
     var result = _lobbyManager.SetTeam(p.LobbyId, AccountId(c), p.TeamId);
     SendTo(c.Id, new SetTeamResponsePacket { Result = result, LobbyId = p.LobbyId });
+    BroadcastLobbyIfOk(p.LobbyId, result);
+  }
+  private void ManageSetTribe(NetworkConnection c, SetTribePacket p) {
+    var result = Enum.IsDefined((TribeType)p.Tribe) && _gameData.Tribes[(TribeType)p.Tribe] != null
+      ? _lobbyManager.SetTribe(p.LobbyId, AccountId(c), p.Tribe)
+      : LobbyActionResult.InvalidParameters;
+    SendTo(c.Id, new SetTribeResponsePacket { Result = result, LobbyId = p.LobbyId });
     BroadcastLobbyIfOk(p.LobbyId, result);
   }
   private void BroadcastLobbyIfOk(ulong lobbyId, LobbyActionResult result) {

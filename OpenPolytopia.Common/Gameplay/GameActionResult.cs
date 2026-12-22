@@ -38,4 +38,7 @@ public enum GameActionResult : byte {
   InvalidParameters = 34,
   DiplomacyBlocked = 35,
   SpectatorsNotAllowed = 36,
+  HiddenEnemy = 37,
+  NothingToDo = 38,
+  NotEnoughKills = 39,
 }

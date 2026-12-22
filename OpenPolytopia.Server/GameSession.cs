@@ -17,11 +17,17 @@ public class GameSession {
   private readonly uint[] _troopSnapshot;
   private readonly byte[] _overlaySnapshot;
   private readonly byte[] _statusSnapshot;
+  private readonly uint[] _noteSnapshot;
+  private readonly uint[] _builtSnapshot;
   private readonly byte[] _staticTerrain;
   private readonly List<ReplayFrame> _replayFrames = [];
   private readonly HashSet<uint> _spectatorConnections = [];
   private readonly List<GameStatePacket> _spectatorSnapshots = [];
   private readonly Dictionary<int, HashSet<uint>> _visibleHiddenTroops = new();
+  /// <summary>Tiles each player has been told about: whatever they explore next has to be sent along.</summary>
+  private readonly Dictionary<int, HashSet<uint>> _knownTiles = [];
+  /// <summary>Tiles of the last update that changed for everybody, and not just for who stands on them.</summary>
+  private readonly HashSet<uint> _changedLand = [];
 
   public ulong Id { get; }
   public Game Game { get; }
@@ -41,7 +47,7 @@ public class GameSession {
     _accounts = new(connections);
     _names = names;
     _playerIdByConnection = connections.ToDictionary(p => p.Value, p => p.Key);
-    (_tileSnapshot, _troopSnapshot, _overlaySnapshot, _statusSnapshot) = SnapshotGrid();
+    (_tileSnapshot, _troopSnapshot, _overlaySnapshot, _statusSnapshot, _noteSnapshot, _builtSnapshot) = SnapshotGrid();
     var cells = (int)(Game.Grid.Size * Game.Grid.Size);
     _staticTerrain = new byte[cells];
     for (var i = 0u; i < cells; i++) _staticTerrain[i] = (byte)Game.Grid[i].Kind;
@@ -155,7 +161,8 @@ public class GameSession {
       Over = chosen.Over, Winner = chosen.Winner,
       Players = chosen.Players, Tiles = chosen.Tiles, Troops = chosen.Troops, FogMask = chosen.FogMask,
       FogEnabled = Game.Settings.FogEnabled, IsSpectator = true, SpectatorDelayed = true,
-      TileOverlays = chosen.TileOverlays, TroopStatuses = chosen.TroopStatuses
+      TileOverlays = chosen.TileOverlays, TroopStatuses = chosen.TroopStatuses, TroopNotes = chosen.TroopNotes,
+      BuiltTurns = chosen.BuiltTurns
     };
   }
 
@@ -181,22 +188,43 @@ public class GameSession {
 
   public GameUpdate TakeUpdate() {
     var update = new GameUpdate();
+    _changedLand.Clear();
     for (var i = 0u; i < _tileSnapshot.Length; i++) {
-      var tileRaw = Game.Grid[i].Raw;
-      var troopRaw = Game.Troops[i].Raw;
-      var overlay = (byte)Game.GetOverlay(i);
-      var status = (byte)Game.GetTroopStatus(i);
-      if (tileRaw == _tileSnapshot[i] && troopRaw == _troopSnapshot[i] &&
-          overlay == _overlaySnapshot[i] && status == _statusSnapshot[i]) continue;
-      update.Tiles.Add(new TileUpdate { Index = i, Tile = tileRaw, Troop = troopRaw, Overlay = overlay, TroopStatus = status });
-      _tileSnapshot[i] = tileRaw;
-      _troopSnapshot[i] = troopRaw;
-      _overlaySnapshot[i] = overlay;
-      _statusSnapshot[i] = status;
+      var tile = ReadTile(i);
+      if (tile.Tile == _tileSnapshot[i] && tile.Troop == _troopSnapshot[i] && tile.Overlay == _overlaySnapshot[i] &&
+          tile.TroopStatus == _statusSnapshot[i] && tile.TroopNote == _noteSnapshot[i] &&
+          tile.BuiltTurn == _builtSnapshot[i])
+        continue;
+      update.Tiles.Add(tile);
+      // Somebody unseen gives nothing away, unless they came out of nowhere or left something behind.
+      if (tile.Tile != _tileSnapshot[i] || tile.Overlay != _overlaySnapshot[i] || tile.BuiltTurn != _builtSnapshot[i] ||
+          tile.Troop == 0 || !WasHereBefore(_troopSnapshot[i], tile.Troop))
+        _changedLand.Add(i);
+      _tileSnapshot[i] = tile.Tile;
+      _troopSnapshot[i] = tile.Troop;
+      _overlaySnapshot[i] = tile.Overlay;
+      _statusSnapshot[i] = tile.TroopStatus;
+      _noteSnapshot[i] = tile.TroopNote;
+      _builtSnapshot[i] = tile.BuiltTurn;
     }
     foreach (var player in Game.Players) update.Players.Add(BuildPlayerData(player));
     return update;
   }
+
+  private static bool WasHereBefore(uint before, uint after) =>
+    before != 0 && new TroopData { Raw = before }.Player == new TroopData { Raw = after }.Player &&
+    new TroopData { Raw = before }.Type == new TroopData { Raw = after }.Type;
+
+  /// <summary>A tile as it is now; <paramref name="hidesTroop"/> leaves out whoever is lurking on it.</summary>
+  private TileUpdate ReadTile(uint index, bool hidesTroop = false) => new() {
+    Index = index,
+    Tile = Game.Grid[index].Raw,
+    Troop = hidesTroop ? 0u : Game.Troops[index].Raw,
+    Overlay = (byte)Game.GetOverlay(index),
+    TroopStatus = hidesTroop ? (byte)0 : (byte)Game.GetTroopStatus(index),
+    TroopNote = hidesTroop ? 0u : Game.GetTroopNote(index).Raw,
+    BuiltTurn = Game.GetBuiltTurn(index),
+  };
 
   public GameUpdate FilterUpdateFor(int viewerPlayerId, GameUpdate fullUpdate) {
     if (Game[viewerPlayerId] is not { }) return new GameUpdate { Players = fullUpdate.Players };
@@ -206,13 +234,23 @@ public class GameSession {
     foreach (var tile in fullUpdate.Tiles) {
       if (!visible.Contains(tile.Index)) continue;
       var pos = Game.Grid.IndexToGridPosition(tile.Index);
-      var hidden = Game.IsTroopHiddenFrom(viewerPlayerId, pos);
-      var maskedTroop = hidden ? 0u : tile.Troop;
-      var maskedStatus = hidden ? (byte)0 : tile.TroopStatus;
-      filtered.Tiles.Add(new TileUpdate {
-        Index = tile.Index, Tile = tile.Tile, Troop = maskedTroop, Overlay = tile.Overlay, TroopStatus = maskedStatus
-      });
+      var isHidden = Game.IsTroopHiddenFrom(viewerPlayerId, pos);
+      if (isHidden && !_changedLand.Contains(tile.Index)) continue;
+      filtered.Tiles.Add(isHidden
+        ? new TileUpdate {
+          Index = tile.Index, Tile = tile.Tile, Overlay = tile.Overlay, BuiltTurn = tile.BuiltTurn
+        }
+        : tile);
       included.Add(tile.Index);
+    }
+
+    if (!_knownTiles.TryGetValue(viewerPlayerId, out var known)) _knownTiles[viewerPlayerId] = known = [.. visible];
+    if (known.Count < visible.Count) {
+      foreach (var index in visible) {
+        if (known.Add(index) && included.Add(index))
+          filtered.Tiles.Add(ReadTile(index,
+            Game.IsTroopHiddenFrom(viewerPlayerId, Game.Grid.IndexToGridPosition(index))));
+      }
     }
 
     _visibleHiddenTroops.TryGetValue(viewerPlayerId, out var prevRevealed);
@@ -231,10 +269,7 @@ public class GameSession {
       nowRevealed ??= [];
       nowRevealed.Add(idx);
       if ((prevRevealed == null || !prevRevealed.Contains(idx)) && included.Add(idx))
-        filtered.Tiles.Add(new TileUpdate {
-          Index = idx, Tile = Game.Grid[idx].Raw, Troop = troop.Raw,
-          Overlay = (byte)Game.GetOverlay(idx), TroopStatus = (byte)Game.GetTroopStatus(idx)
-        });
+        filtered.Tiles.Add(ReadTile(idx));
     }
 
     if (prevRevealed != null) {
@@ -243,10 +278,7 @@ public class GameSession {
         if (!visible.Contains(prevIdx) || !included.Add(prevIdx)) continue;
         var pos = Game.Grid.IndexToGridPosition(prevIdx);
         if (Game.Troops[prevIdx].IsValid() && Game.IsTroopHiddenFrom(viewerPlayerId, pos))
-          filtered.Tiles.Add(new TileUpdate {
-            Index = prevIdx, Tile = Game.Grid[prevIdx].Raw, Troop = 0u,
-            Overlay = (byte)Game.GetOverlay(prevIdx), TroopStatus = 0
-          });
+          filtered.Tiles.Add(ReadTile(prevIdx, hidesTroop: true));
       }
     }
 
@@ -262,13 +294,14 @@ public class GameSession {
     Game.GetVisibleTiles(viewerPlayerId).Contains(Game.Grid.GridPositionToIndex(position));
 
   public GameStatePacket BuildState() {
-    var (tiles, troops, overlays, statuses) = SnapshotGrid();
+    var (tiles, troops, overlays, statuses, notes, built) = SnapshotGrid();
     return new GameStatePacket {
       Result = GameActionResult.Ok, GameId = Id, WorldSize = Game.Grid.Size, Turn = Game.Turn,
       CurrentPlayer = (uint)Game.CurrentPlayer, MaxTurns = Game.Settings.MaxTurns,
       Over = Game.Over, Winner = (uint)Game.Winner,
       Players = [.. Game.Players.Select(BuildPlayerData)], Tiles = tiles, Troops = troops,
-      FogEnabled = Game.Settings.FogEnabled, TileOverlays = overlays, TroopStatuses = statuses
+      FogEnabled = Game.Settings.FogEnabled, TileOverlays = overlays, TroopStatuses = statuses, TroopNotes = notes,
+      BuiltTurns = built
     };
   }
 
@@ -279,8 +312,11 @@ public class GameSession {
     var troops = new uint[cells];
     var overlays = new byte[cells];
     var statuses = new byte[cells];
+    var notes = new uint[cells];
+    var built = new uint[cells];
     var fogMask = new byte[(cells + 7) / 8];
     var visible = Game.GetVisibleTiles(viewerPlayerId);
+    _knownTiles[viewerPlayerId] = [.. visible];
     HashSet<uint>? revealedHidden = null;
     foreach (var idx in visible) {
       if (idx >= (uint)cells) continue;
@@ -292,6 +328,8 @@ public class GameSession {
       var hidden = Game.IsTroopHiddenFrom(viewerPlayerId, pos);
       troops[idx] = hidden ? 0u : troop.Raw;
       statuses[idx] = hidden ? (byte)0 : (byte)Game.GetTroopStatus(idx);
+      notes[idx] = hidden ? 0u : Game.GetTroopNote(idx).Raw;
+      built[idx] = Game.GetBuiltTurn(idx);
       if (!hidden && troop.IsValid() && (int)troop.Player != viewerPlayerId &&
           !Game.AreTeammates(viewerPlayerId, (int)troop.Player) &&
           Game.Troops[troop.Type].Skills.HasSkill(Skill.Hide)) {
@@ -307,21 +345,25 @@ public class GameSession {
       Over = Game.Over, Winner = (uint)Game.Winner,
       Players = [.. Game.Players.Select(BuildPlayerData)], Tiles = tiles, Troops = troops, FogMask = fogMask,
       FogEnabled = Game.Settings.FogEnabled, IsSpectator = false, SpectatorDelayed = false,
-      TileOverlays = overlays, TroopStatuses = statuses
+      TileOverlays = overlays, TroopStatuses = statuses, TroopNotes = notes, BuiltTurns = built
     };
   }
 
-  private (ulong[] Tiles, uint[] Troops, byte[] Overlays, byte[] Statuses) SnapshotGrid() {
+  private (ulong[] Tiles, uint[] Troops, byte[] Overlays, byte[] Statuses, uint[] Notes, uint[] Built) SnapshotGrid() {
     var cells = (int)(Game.Grid.Size * Game.Grid.Size);
     var tiles = new ulong[cells];
     var troops = new uint[cells];
     var overlays = Game.CopyTileOverlays();
     var statuses = Game.CopyTroopStatuses();
+    var notes = new uint[cells];
+    var built = new uint[cells];
     for (var i = 0u; i < cells; i++) {
       tiles[i] = Game.Grid[i].Raw;
       troops[i] = Game.Troops[i].Raw;
+      notes[i] = Game.GetTroopNote(i).Raw;
+      built[i] = Game.GetBuiltTurn(i);
     }
-    return (tiles, troops, overlays, statuses);
+    return (tiles, troops, overlays, statuses, notes, built);
   }
 
   private GamePlayerData BuildPlayerData(PlayerState p) => new() {
@@ -334,6 +376,11 @@ public class GameSession {
     PendingPeaceFrom = [.. Game.PendingPeaceFromOf(p.Id)],
     AttackLockedTargets = [.. Game.AttackLockedTargetsOf(p.Id)],
     IsBot = p.BotDifficulty > 0,
-    BotDifficulty = p.BotDifficulty
+    BotDifficulty = p.BotDifficulty,
+    Kills = p.Kills,
+    PeacefulTurns = p.PeacefulTurns,
+    Lighthouses = p.Lighthouses,
+    MonumentsReady = p.MonumentsReady,
+    MonumentsBuilt = p.MonumentsBuilt
   };
 }

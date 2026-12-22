@@ -2,33 +2,38 @@ namespace OpenPolytopia.Common;
 
 using System;
 
-public class DamageCalculator {
-  public static void ComputeMeleeDamage(uint attack, uint hp, uint maxHp, uint enemyDefense, uint enemyHp,
-    uint enemyMaxHp, out uint attackDamage, out uint defenseDamage, float enemyDefenseBonus = 1.0f) =>
-    ComputeMeleeDamage((float)attack, hp, maxHp, enemyDefense, enemyHp, enemyMaxHp,
-      out attackDamage, out defenseDamage, enemyDefenseBonus);
+/// <summary>The combat formula: both sides' force decides how much of their strength gets through.</summary>
+public static class DamageCalculator {
+  private const float STRENGTH = 4.5f;
 
-  public static void ComputeMeleeDamage(float attack, uint hp, uint maxHp, uint enemyDefense, uint enemyHp,
-    uint enemyMaxHp, out uint attackDamage, out uint defenseDamage, float enemyDefenseBonus = 1.0f) {
+  /// <summary>Damage done by the attacker and sent back by the defender, before rounding.</summary>
+  public static (float Attack, float Defense) Compute(float attack, uint hp, uint maxHp, float enemyDefense,
+    uint enemyHp, uint enemyMaxHp, float enemyDefenseBonus = 1f) {
     var attackForce = attack * ((float)hp / maxHp);
     var defenseForce = enemyDefense * ((float)enemyHp / enemyMaxHp) * enemyDefenseBonus;
-    var totalDamage = attackForce + defenseForce;
-    if (totalDamage <= 0f) {
-      attackDamage = 0;
-      defenseDamage = 0;
-      return;
-    }
-    attackDamage = (uint)MathF.Round((attackForce / totalDamage) * attack * 4.5f, MidpointRounding.AwayFromZero);
-    defenseDamage = (uint)MathF.Round((defenseForce / totalDamage) * enemyDefense * 4.5f, MidpointRounding.AwayFromZero);
+    var total = attackForce + defenseForce;
+    return total <= 0f
+      ? (0f, 0f)
+      : (attackForce / total * attack * STRENGTH, defenseForce / total * enemyDefense * STRENGTH);
   }
 
-  public static uint ComputeRangedDamage(uint attack, uint hp, uint maxHp, uint enemyDefense, uint enemyHp,
-    uint enemyMaxHp, float enemyDefenseBonus = 1.0f) {
-    ComputeMeleeDamage(attack, hp, maxHp, enemyDefense, enemyHp, enemyMaxHp, out var damage, out _, enemyDefenseBonus);
-    return damage;
+  public static uint Round(float damage) => (uint)MathF.Round(damage, MidpointRounding.AwayFromZero);
+
+  public static void ComputeMeleeDamage(float attack, uint hp, uint maxHp, float enemyDefense, uint enemyHp,
+    uint enemyMaxHp, out uint attackDamage, out uint defenseDamage, float enemyDefenseBonus = 1.0f) {
+    var (dealt, returned) = Compute(attack, hp, maxHp, enemyDefense, enemyHp, enemyMaxHp, enemyDefenseBonus);
+    attackDamage = Round(dealt);
+    defenseDamage = Round(returned);
   }
 
-  public static uint ComputeSplashDamage(uint attack, uint hp, uint maxHp, uint enemyDefense, uint enemyHp,
+  public static uint ComputeRangedDamage(float attack, uint hp, uint maxHp, float enemyDefense, uint enemyHp,
     uint enemyMaxHp, float enemyDefenseBonus = 1.0f) =>
-    ComputeRangedDamage(attack, hp, maxHp, enemyDefense, enemyHp, enemyMaxHp, enemyDefenseBonus) / 2;
+    Round(Compute(attack, hp, maxHp, enemyDefense, enemyHp, enemyMaxHp, enemyDefenseBonus).Attack);
+
+  /// <summary>Half of a full attack, never nothing: splashes, explosions, stomps and tentacles.</summary>
+  public static uint ComputeSplashDamage(float attack, uint hp, uint maxHp, float enemyDefense, uint enemyHp,
+    uint enemyMaxHp, float enemyDefenseBonus = 1.0f) {
+    var damage = Compute(attack, hp, maxHp, enemyDefense, enemyHp, enemyMaxHp, enemyDefenseBonus).Attack;
+    return damage <= 0f ? 0u : Math.Max(1u, Round(damage / 2f));
+  }
 }

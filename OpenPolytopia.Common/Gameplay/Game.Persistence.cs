@@ -16,9 +16,11 @@ public partial class Game {
     Players = players;
     _playersById = players.ToDictionary(p => p.Id);
     _turnIndexById = players.Select((p, i) => (p.Id, i)).ToDictionary(e => e.Id, e => e.i);
-    _carriedTypes = new byte[grid.Size * grid.Size];
+    _troopNotes = new TroopNote[grid.Size * grid.Size];
     _tileOverlays = new byte[grid.Size * grid.Size];
     _troopStatuses = new byte[grid.Size * grid.Size];
+    _builtTurns = new uint[grid.Size * grid.Size];
+    _movement = new TroopMovement(troopManager, grid);
   }
 
   public GameSnapshot ToSnapshot() {
@@ -47,6 +49,13 @@ public partial class Game {
         ResearchedTechs = [.. p.TechTree.ResearchedIds()],
         ExploredTiles = [.. p.ExploredTiles.OrderBy(i => i)],
         MetPlayers = [.. p.MetPlayers.OrderBy(id => id)],
+        Capital = _capitalIdByPlayer.GetValueOrDefault(p.Id),
+        Kills = p.Kills,
+        PeacefulTurns = p.PeacefulTurns,
+        LastAttackTurn = p.LastAttackTurn,
+        Lighthouses = p.Lighthouses,
+        MonumentsReady = p.MonumentsReady,
+        MonumentsBuilt = p.MonumentsBuilt,
       })],
       MaxTurns = Settings.MaxTurns,
       Mode = Settings.Mode,
@@ -62,7 +71,8 @@ public partial class Game {
       Started = Started,
       Over = Over,
       Winner = Winner,
-      CarriedTypes = [.. _carriedTypes],
+      TroopNotes = Sparse(_troopNotes.Select(note => note.Raw)),
+      BuiltTurns = Sparse(_builtTurns),
       PendingRewards = _pendingRewardQueues.Count > 0
         ? _pendingRewardQueues.ToDictionary(entry => entry.Key, entry => entry.Value.ToArray())
         : null,
@@ -76,10 +86,15 @@ public partial class Game {
       CentipedeChains = _centipedeChains.Count > 0
         ? _centipedeChains.ToDictionary(entry => entry.Key, entry => entry.Value.ToArray())
         : null,
-      IceBankTiles = _iceBankTiles.Count > 0 ? [.. _iceBankTiles.OrderBy(i => i)] : null,
-      OutpostTiles = _outpostTiles.Count > 0 ? [.. _outpostTiles.OrderBy(i => i)] : null,
-      FungiTiles = _fungiTiles.Count > 0 ? [.. _fungiTiles.OrderBy(i => i)] : null,
     };
+  }
+
+  /// <summary>Keeps only the tiles that have something to say.</summary>
+  private static Dictionary<uint, uint>? Sparse(IEnumerable<uint> values) {
+    var result = values.Select((value, index) => (Index: (uint)index, Value: value))
+      .Where(e => e.Value != 0)
+      .ToDictionary(e => e.Index, e => e.Value);
+    return result.Count > 0 ? result : null;
   }
 
   private List<DiplomacyPairSnapshot>? CaptureDiplomacyPairs() {
@@ -120,7 +135,7 @@ public partial class Game {
     ArgumentNullException.ThrowIfNull(snapshot.CityIndexes);
     ArgumentNullException.ThrowIfNull(snapshot.Players);
 
-    if (snapshot.Version != GameSnapshot.CURRENT_VERSION)
+    if (snapshot.Version is < GameSnapshot.OLDEST_VERSION or > GameSnapshot.CURRENT_VERSION)
       throw new ArgumentException(
         $"snapshot version {snapshot.Version} can't be restored; this build writes version {GameSnapshot.CURRENT_VERSION}",
         nameof(snapshot));
@@ -201,7 +216,26 @@ public partial class Game {
         throw new ArgumentException(
           $"a {snapshot.GridSize}x{snapshot.GridSize} grid has {cells} cells, the snapshot has {carried.Length} carried type slots",
           nameof(snapshot));
-      Array.Copy(carried, game._carriedTypes, cells);
+      for (var i = 0; i < carried.Length; i++) {
+        if (carried[i] != 0) game._troopNotes[i].Carried = (TroopType)(carried[i] - 1);
+      }
+    }
+    if (snapshot.TroopNotes != null) {
+      foreach (var (index, note) in snapshot.TroopNotes) {
+        if (index < cells) game._troopNotes[index] = new TroopNote { Raw = note };
+      }
+    }
+    if (snapshot.BuiltTurns != null) {
+      foreach (var (index, turn) in snapshot.BuiltTurns) {
+        if (index < cells) game._builtTurns[index] = turn;
+      }
+    }
+    else if (snapshot.Version < 2) {
+      // Older matches didn't write it down: what already stands starts aging now.
+      for (var index = 0u; index < cells; index++) {
+        if (grid[index].Kind != TileKind.Village && grid[index].Building != 0)
+          game._builtTurns[index] = Math.Max(1, snapshot.Turn);
+      }
     }
 
     if (snapshot.PendingRewards is { Count: > 0 } pending) {
@@ -221,6 +255,12 @@ public partial class Game {
       var ps = snapshot.Players[i];
       var player = game.Players[i];
 
+      // Older matches only know the capitals that are still in the right hands.
+      var capital = ps.Capital > 0
+        ? ps.Capital
+        : game.CityIdsOf(player.Id).FirstOrDefault(id => game.Cities[id].Capital);
+      if (capital > 0 && capital <= game.Cities.Cities.Count) game._capitalIdByPlayer[player.Id] = capital;
+
       if (ps.ExploredTiles != null) {
         foreach (var tileIndex in ps.ExploredTiles) {
           if (tileIndex >= cells)
@@ -233,15 +273,15 @@ public partial class Game {
       else {
         foreach (var cityId in game.CityIdsOf(player.Id).Where(id => game.Cities[id].Capital)) {
           var pos = game.Grid.IndexToGridPosition(game.Cities.GetIndex(cityId));
-          game.RevealAround(player, pos, radius: 2, awardDiscoveryScore: false, checkFirstContact: false);
+          game.RevealAround(player, pos, radius: 2, isStart: true);
         }
         foreach (var cityId in game.CityIdsOf(player.Id).Where(id => !game.Cities[id].Capital)) {
           var pos = game.Grid.IndexToGridPosition(game.Cities.GetIndex(cityId));
-          game.RevealAround(player, pos, radius: 1, awardDiscoveryScore: false, checkFirstContact: false);
+          game.RevealAround(player, pos, radius: 1, isStart: true);
         }
         foreach (var (index, _) in game.Troops.Troops().Where(e => e.Troop.Player == (uint)player.Id)) {
           var pos = game.Grid.IndexToGridPosition(index);
-          game.RevealAround(player, pos, radius: 1, awardDiscoveryScore: false, checkFirstContact: false);
+          game.RevealAround(player, pos, radius: 1, isStart: true);
         }
       }
 
@@ -313,33 +353,27 @@ public partial class Game {
       }
     }
 
-    if (snapshot.IceBankTiles is { Length: > 0 } iceBankTiles) {
-      foreach (var idx in iceBankTiles) {
-        if (idx < cells) game._iceBankTiles.Add(idx);
-      }
-    }
-
-    if (snapshot.OutpostTiles is { Length: > 0 } outpostTiles) {
-      foreach (var idx in outpostTiles) {
-        if (idx < cells) game._outpostTiles.Add(idx);
-      }
-    }
-
-    if (snapshot.FungiTiles is { Length: > 0 } fungiTiles) {
-      foreach (var idx in fungiTiles) {
-        if (idx < cells) game._fungiTiles.Add(idx);
-      }
-    }
-
+    game.RecallAchievements(snapshot);
     return game;
+  }
+
+  /// <summary>Older matches never counted achievements: whatever still shows on the board is given back.</summary>
+  private void RecallAchievements(GameSnapshot snapshot) {
+    for (var i = 0; i < snapshot.Players.Count; i++) {
+      var player = Players[i];
+      if (snapshot.Players[i].Lighthouses is { } lighthouses) {
+        player.Lighthouses = lighthouses;
+        continue;
+      }
+      foreach (var index in player.ExploredTiles)
+        player.Lighthouses |= LighthouseBit(Grid.IndexToGridPosition(index));
+    }
+    if (Started && !Over) CheckTasks();
   }
 
   private static PlayerState RestorePlayer(PlayerSnapshot snapshot, Tribe tribe,
     TechTreeDefinition techTreeDefinition) {
-    var definition = tribe.TechOverrides is { Count: > 0 } overrides
-      ? techTreeDefinition.Override(overrides)
-      : techTreeDefinition;
-    var techTree = new TechTree(definition);
+    var techTree = new TechTree(techTreeDefinition.ForTribe(tribe));
     foreach (var techId in snapshot.ResearchedTechs) {
       if (!techTree.Research(techId))
         throw new ArgumentException($"node {techId} of player {snapshot.Id} isn't in the tech tree", nameof(snapshot));
@@ -348,6 +382,11 @@ public partial class Game {
     var player = new PlayerState(snapshot.Id, snapshot.Tribe, snapshot.Stars, techTree, snapshot.TeamId,
       snapshot.BotDifficulty) {
       Alive = snapshot.Alive,
+      Kills = snapshot.Kills,
+      PeacefulTurns = snapshot.PeacefulTurns,
+      LastAttackTurn = snapshot.LastAttackTurn,
+      MonumentsReady = snapshot.MonumentsReady,
+      MonumentsBuilt = snapshot.MonumentsBuilt,
     };
     player.Score.Restore(snapshot.Score);
     return player;

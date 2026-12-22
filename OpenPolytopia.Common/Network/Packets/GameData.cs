@@ -17,6 +17,13 @@ public class GamePlayerData : INetworkSerializable {
   public List<uint> AttackLockedTargets = [];
   public bool IsBot;
   public byte BotDifficulty;
+  public uint Kills;
+  public uint PeacefulTurns;
+  /// <summary>Lighthouses found, one bit for each corner of the map.</summary>
+  public uint Lighthouses;
+  /// <summary>Monuments earned and built, one bit for each <see cref="Wonder"/>.</summary>
+  public uint MonumentsReady;
+  public uint MonumentsBuilt;
 
   public void Serialize(List<byte> bytes) {
     PlayerId.Serialize(bytes);
@@ -34,6 +41,11 @@ public class GamePlayerData : INetworkSerializable {
     SerializeUIntList(AttackLockedTargets, bytes);
     IsBot.Serialize(bytes);
     BotDifficulty.Serialize(bytes);
+    Kills.Serialize(bytes);
+    PeacefulTurns.Serialize(bytes);
+    Lighthouses.Serialize(bytes);
+    MonumentsReady.Serialize(bytes);
+    MonumentsBuilt.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -52,6 +64,11 @@ public class GamePlayerData : INetworkSerializable {
     DeserializeUIntList(AttackLockedTargets, bytes, ref index);
     IsBot.Deserialize(bytes, ref index);
     BotDifficulty.Deserialize(bytes, ref index);
+    Kills.Deserialize(bytes, ref index);
+    PeacefulTurns.Deserialize(bytes, ref index);
+    Lighthouses.Deserialize(bytes, ref index);
+    MonumentsReady.Deserialize(bytes, ref index);
+    MonumentsBuilt.Deserialize(bytes, ref index);
   }
 
   private static void SerializeUIntList(List<uint> list, List<byte> bytes) {
@@ -75,6 +92,10 @@ public class TileUpdate : INetworkSerializable {
   public uint Troop;
   public byte Overlay;
   public byte TroopStatus;
+  /// <summary>A packed <see cref="Common.TroopNote"/>.</summary>
+  public uint TroopNote;
+  /// <summary>The turn the building on the tile went up.</summary>
+  public uint BuiltTurn;
 
   public void Serialize(List<byte> bytes) {
     Index.Serialize(bytes);
@@ -82,6 +103,8 @@ public class TileUpdate : INetworkSerializable {
     Troop.Serialize(bytes);
     Overlay.Serialize(bytes);
     TroopStatus.Serialize(bytes);
+    TroopNote.Serialize(bytes);
+    BuiltTurn.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -90,6 +113,8 @@ public class TileUpdate : INetworkSerializable {
     Troop.Deserialize(bytes, ref index);
     Overlay.Deserialize(bytes, ref index);
     TroopStatus.Deserialize(bytes, ref index);
+    TroopNote.Deserialize(bytes, ref index);
+    BuiltTurn.Deserialize(bytes, ref index);
   }
 }
 

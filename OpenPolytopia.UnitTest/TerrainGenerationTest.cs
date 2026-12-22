@@ -59,7 +59,7 @@ public class TerrainGenerationTest {
   [Fact]
   public async Task TestGeneratedMapInvariants() {
     var (grid, cities, _, players) = await GenerateMapAsync();
-    var (capitals, villages, land, water, ruins, waterRuins) = (0, 0, 0, 0, 0, 0);
+    var (capitals, villages, land, water, ruins, waterRuins, starfish) = (0, 0, 0, 0, 0, 0, 0);
 
     foreach (var index in cities.Cities) {
       var tile = grid[index];
@@ -85,7 +85,15 @@ public class TerrainGenerationTest {
       var isWater = tile.Kind is TileKind.Water or TileKind.Ocean;
       water += isWater ? 1 : 0;
       land += isWater ? 0 : 1;
-      if (tile.Kind != TileKind.Village && tile.Modifier != 0) {
+      if (isWater && tile.Modifier == (int)WaterTileModifier.Star) {
+        // Starfish are wherever the sea is, but never two in the same spot.
+        starfish++;
+        for (var other = i + 1; other < SIZE * SIZE; other++) {
+          if (grid[other].Kind is TileKind.Water or TileKind.Ocean && grid[other].Modifier == (int)WaterTileModifier.Star)
+            Chebyshev(grid, i, other).ShouldBeGreaterThan(2);
+        }
+      }
+      else if (tile.Kind != TileKind.Village && tile.Modifier != 0) {
         cities.Cities.Any(c => Chebyshev(grid, i, c) <= 2).ShouldBeTrue($"resource at index {i} too far from cities");
       }
       if (tile.Ruin) {
@@ -95,6 +103,7 @@ public class TerrainGenerationTest {
       }
     }
 
+    starfish.ShouldBeInRange(1, water / 25);
     capitals.ShouldBe(players.Length);
     villages.ShouldBeGreaterThan(0);
     land.ShouldBeGreaterThan(0);

@@ -12,20 +12,34 @@ public class TerrainGeneration(
   int? seed = null) {
   private const float BASE_FOREST_RATE = 0.38f;
   private const float BASE_MOUNTAIN_RATE = 0.14f;
-  private const float BASE_FRUIT_RATE = 0.18f;
-  private const float BASE_CROP_RATE = 0.18f;
-  private const float BASE_ANIMAL_RATE = 0.19f;
+  private const float BASE_FIELD_RATE = 1f - BASE_FOREST_RATE - BASE_MOUNTAIN_RATE;
+  // Resources are a share of all the land next to a city, but every one is drawn only where it can be: 19% of the land
+  // has animals, which is half of the forests.
+  private const float BASE_FRUIT_RATE = 0.18f / BASE_FIELD_RATE;
+  private const float BASE_CROP_RATE = 0.18f / BASE_FIELD_RATE;
+  private const float BASE_ANIMAL_RATE = 0.19f / BASE_FOREST_RATE;
+  private const float BASE_MINERAL_RATE = 0.11f / BASE_MOUNTAIN_RATE;
   private const float BASE_FISH_RATE = 0.5f;
-  private const float BASE_MINERAL_RATE = 0.11f;
-  private const float BASE_STAR_RATE = 0.4f;
   private const float BORDER_EXPANSION_RATE = 1f / 3f;
+  private const float MAX_FIELD_RATE = 0.9f;
 
   private const int CAPITAL_EDGE_MARGIN = 2;
+  private const int CAPITAL_PLANS = 24;
+  private const float CAPITAL_SPREAD = 0.75f;
+  private const int CAPITAL_ISLAND_RADIUS = 2;
+  private const int MIN_CAPITAL_ISLAND = 14;
+  private const int GOOD_CAPITAL_LAND = 7;
   private const int MIN_CAPITAL_LAND_TILES = 5;
   private const int MAX_CAPITAL_MOUNTAINS = 2;
   private const int MIN_CAPITAL_RESOURCES = 2;
   private const int RUINS_DIVISOR = 40;
-  private const int VILLAGE_DIVISOR = 9;
+  private const int STARFISH_DIVISOR = 25;
+  private const int STARFISH_SPACING = 2;
+  private const int VILLAGE_DISTANCE = 3;
+  private const int MIN_VILLAGE_ROOM = 3;
+  private const float VILLAGE_LAND_RATE = 0.6f;
+  private const int SUBURBS = 2;
+  private const int SUBURB_DISTANCE = 4;
   private const int MAX_CITIES = 255;
   private const int MAX_PLAYERS = 16;
 
@@ -81,6 +95,7 @@ public class TerrainGeneration(
     await GenerateCitiesAsync();
     await GenerateResourcesAsync();
     await GenerateRuinsAsync();
+    await GenerateStarfishAsync();
   }
 
   private async Task GenerateLandAsync() {
@@ -179,48 +194,14 @@ public class TerrainGeneration(
     var components = ComputeLandComponents(out var largestComponent, out var componentSizes);
     var minPreferredComponentSize = Math.Max(9, (int)(grid.Size * grid.Size) / (Math.Max(1, players.Length) * 4));
 
+    var plan = PlanCapitals(components, largestComponent, componentSizes, minPreferredComponentSize);
+
     foreach (var player in players) {
       await Task.Yield();
       var candidates = CollectCapitalCandidates(components, largestComponent, componentSizes, minPreferredComponentSize);
-
-      var best = new List<uint>();
-      var bestMinDist = -1;
-      var bestSumDist = -1;
-      var bestLocalLand = -1;
-
-      foreach (var candidate in candidates) {
-        var minDist = int.MaxValue;
-        var sumDist = 0;
-        foreach (var capital in _capitals) {
-          var d = Distance(candidate, capital);
-          if (d < minDist) minDist = d;
-          sumDist += d;
-        }
-
-        var localLand = Math.Min(7, CountLandInRadius(candidate, 1));
-        var better = _capitals.Count == 0
-          ? localLand > bestLocalLand
-          : minDist > bestMinDist ||
-            (minDist == bestMinDist && sumDist > bestSumDist) ||
-            (minDist == bestMinDist && sumDist == bestSumDist && localLand > bestLocalLand);
-
-        var tied = _capitals.Count == 0
-          ? localLand == bestLocalLand
-          : minDist == bestMinDist && sumDist == bestSumDist && localLand == bestLocalLand;
-
-        if (better) {
-          bestMinDist = minDist;
-          bestSumDist = sumDist;
-          bestLocalLand = localLand;
-          best.Clear();
-          best.Add(candidate);
-        }
-        else if (tied) {
-          best.Add(candidate);
-        }
-      }
-
-      var index = best[_rng.Next(best.Count)];
+      var index = plan.Count > _capitals.Count && IsFreeForCapital(plan[_capitals.Count])
+        ? plan[_capitals.Count]
+        : FarFrom(candidates, _capitals);
       _capitals.Add(index);
       _citiesCount++;
 
@@ -246,6 +227,144 @@ public class TerrainGeneration(
       }));
       MarkCityZone(index);
     }
+
+    foreach (var capital in _capitals) {
+      GrowIsland(capital);
+      LeaveRoomForVillage(capital);
+    }
+  }
+
+  /// <summary>
+  /// Chooses where everybody starts, all together: as far from each other as the land allows, give or take a tile so
+  /// that maps are not all alike. One at a time, whoever comes second would be close to a first one who got the middle
+  /// of the map. Where the main land is too small for all of them, some start on an island of their own.
+  /// </summary>
+  private List<uint> PlanCapitals(int[] components, int largestComponent, List<int> componentSizes, int minPreferredComponentSize) {
+    if (players.Length < 2) return [];
+    var everywhere = new List<uint>();
+    for (var i = 0u; i < grid.Size * grid.Size; i++) {
+      grid.IndexToGridPosition(i, out var x, out var y);
+      if (Math.Min(x, y) >= CAPITAL_EDGE_MARGIN && Math.Max(x, y) < grid.Size - CAPITAL_EDGE_MARGIN) everywhere.Add(i);
+    }
+    var land = everywhere.Where(i => grid[i].Kind == TileKind.Field).ToList();
+    var mainland = land.Where(i => components[i] == largestComponent || componentSizes[components[i]] >= minPreferredComponentSize).ToList();
+
+    // The distance between the corners of a regular grid with room for everybody.
+    var corners = (int)Math.Ceiling(Math.Sqrt(players.Length));
+    var wanted = (grid.Size - 1 - (2 * CAPITAL_EDGE_MARGIN)) / Math.Max(1, corners - 1) * CAPITAL_SPREAD;
+    (List<uint> Spots, int Nearest) plan = ([], 0);
+    foreach (var candidates in (List<uint>[])[mainland, land, everywhere]) {
+      if (plan.Nearest >= wanted) break;
+      if (BestPlan(candidates) is var other && other.Nearest > plan.Nearest) plan = other;
+    }
+    return plan.Spots;
+  }
+
+  private (List<uint> Spots, int Nearest) BestPlan(List<uint> candidates) {
+    if (candidates.Count < players.Length) return ([], 0);
+    var plans = new List<(List<uint> Spots, int Nearest)>();
+    for (var attempt = 0; attempt < CAPITAL_PLANS; attempt++) {
+      var spots = new List<uint> { candidates[_rng.Next(candidates.Count)] };
+      while (spots.Count < players.Length) spots.Add(FarFrom(candidates, spots));
+      // Now that there is somebody to stay away from, everybody has another chance: the first one was only a guess.
+      for (var i = 0; i < spots.Count * 2; i++) {
+        spots.RemoveAt(0);
+        spots.Add(FarFrom(candidates, spots));
+      }
+      plans.Add((spots, spots.Min(a => spots.Where(b => b != a).Select(b => Distance(a, b)).DefaultIfEmpty(0).Min())));
+    }
+    var best = plans.Max(p => p.Nearest);
+    var good = plans.Where(p => p.Nearest >= best - 1).ToList();
+    return good[_rng.Next(good.Count)];
+  }
+
+  /// <summary>A spot about as far as possible from the ones already taken, on good land if there is a choice.</summary>
+  private uint FarFrom(List<uint> candidates, List<uint> taken) {
+    var distances = new int[candidates.Count];
+    var farthest = 0;
+    for (var i = 0; i < candidates.Count; i++) {
+      var nearest = int.MaxValue;
+      foreach (var spot in taken) nearest = Math.Min(nearest, Distance(candidates[i], spot));
+      distances[i] = nearest;
+      farthest = Math.Max(farthest, nearest);
+    }
+    var far = Enumerable.Range(0, candidates.Count).Where(i => distances[i] >= farthest - 1 && distances[i] > 0).Select(i => candidates[i]).ToList();
+    if (far.Count == 0) far = candidates;
+    var land = far.Max(spot => Math.Min(GOOD_CAPITAL_LAND, CountLandInRadius(spot, 1)));
+    var best = far.Where(spot => Math.Min(GOOD_CAPITAL_LAND, CountLandInRadius(spot, 1)) == land).ToList();
+    return best[_rng.Next(best.Count)];
+  }
+
+  private bool IsFreeForCapital(uint index) =>
+    grid[index].Kind != TileKind.Village && grid[index].Owner == 0 && _zoneMap[index] == ZONE_FREE;
+
+  /// <summary>Makes sure that there is something to live on around a capital, even in the middle of the sea.</summary>
+  private void GrowIsland(uint capital) {
+    var land = LandAround(capital);
+    while (land.Count < MIN_CAPITAL_ISLAND) {
+      // The closest tiles first, or the island would have holes.
+      var shore = new List<uint>();
+      ForEachInRadius(capital, CAPITAL_ISLAND_RADIUS, tile => {
+        var touches = false;
+        ForEachInRadius(tile, 1, next => touches |= land.Contains(next));
+        if (touches && !land.Contains(tile) && IsOpenTo(capital, tile)) shore.Add(tile);
+      });
+      if (shore.Count == 0) return;
+      var nearest = shore.Min(tile => Distance(tile, capital));
+      var ring = shore.Where(tile => Distance(tile, capital) == nearest).ToList();
+      Raise(ring[_rng.Next(ring.Count)]);
+      land = LandAround(capital);
+    }
+  }
+
+  /// <summary>Makes sure that the first village can be reached on foot, with a strip of land where there is only sea.</summary>
+  private void LeaveRoomForVillage(uint capital) {
+    bool HasRoom(uint tile) {
+      grid.IndexToGridPosition(tile, out var x, out var y);
+      return _zoneMap[tile] == ZONE_FREE && x > 0 && y > 0 && x < grid.Size - 1 && y < grid.Size - 1;
+    }
+
+    // Some of these may become mountains later: one is not enough.
+    var room = LandAround(capital).Count(tile => Distance(tile, capital) <= SUBURB_DISTANCE && HasRoom(tile));
+    if (room >= MIN_VILLAGE_ROOM) return;
+    var sites = new List<uint>();
+    ForEachInRadius(capital, VILLAGE_DISTANCE, tile => {
+      if (Distance(tile, capital) == VILLAGE_DISTANCE && HasRoom(tile) && IsOpenTo(capital, tile)) sites.Add(tile);
+    });
+    if (sites.Count == 0) return;
+
+    var site = sites[_rng.Next(sites.Count)];
+    grid.IndexToGridPosition(capital, out var fromX, out var fromY);
+    grid.IndexToGridPosition(site, out var toX, out var toY);
+    for (var step = 1; step <= VILLAGE_DISTANCE; step++) {
+      var x = (int)fromX + (int)Math.Round(((int)toX - (int)fromX) * step / (float)VILLAGE_DISTANCE);
+      var y = (int)fromY + (int)Math.Round(((int)toY - (int)fromY) * step / (float)VILLAGE_DISTANCE);
+      var tile = grid.GridPositionToIndex(x, y);
+      if (IsOpenTo(capital, tile)) Raise(tile);
+    }
+    ForEachInRadius(site, 1, tile => {
+      if (IsOpenTo(capital, tile) && _rng.NextSingle() < VILLAGE_LAND_RATE) Raise(tile);
+    });
+  }
+
+  private bool IsOpenTo(uint capital, uint tile) =>
+    grid[tile].Kind != TileKind.Village && (grid[tile].Owner == 0 || grid[tile].Owner == grid[capital].Owner);
+
+  private void Raise(uint index) {
+    if (!IsLand(grid[index].Kind)) grid.ModifyTile(index, (ref Tile tile) => tile.Kind = TileKind.Field);
+  }
+
+  /// <summary>All the land that can be reached on foot from a tile, itself included.</summary>
+  private HashSet<uint> LandAround(uint start) {
+    HashSet<uint> land = [start];
+    var pending = new Queue<uint>();
+    pending.Enqueue(start);
+    while (pending.TryDequeue(out var tile)) {
+      ForEachInRadius(tile, 1, next => {
+        if (IsLand(grid[next].Kind) && land.Add(next)) pending.Enqueue(next);
+      });
+    }
+    return land;
   }
 
   private void EnsureCapitalLand(uint capitalIndex) {
@@ -461,49 +580,35 @@ public class TerrainGeneration(
     }
   }
 
+  /// <summary>
+  /// Fills the land with villages. Each has a territory of its own, so two of them are never closer than three tiles,
+  /// and there are as many as fit: no land is left too far from all of them.
+  /// </summary>
   private async Task GenerateCitiesAsync() {
-    var size = (int)grid.Size;
-    var cells = (uint)(size * size);
-    var candidates = new List<uint>();
-
-    for (var i = 0u; i < cells; i++) {
-      grid.IndexToGridPosition(i, out var x, out var y);
-      if (_zoneMap[i] <= ZONE_BORDER && grid[i].Kind is TileKind.Field or TileKind.Forest &&
-          x > 0 && y > 0 && x < size - 1 && y < size - 1) {
-        candidates.Add(i);
+    // Everybody finds the first ones close to home, one at a time so that nobody takes the place of somebody else's.
+    for (var round = 0; round < SUBURBS; round++) {
+      foreach (var capital in _capitals) {
+        var near = VillageSpots().Where(spot => Distance(spot, capital) <= SUBURB_DISTANCE).ToList();
+        if (near.Count > 0 && _citiesCount < MAX_CITIES) await PlaceVillageAsync(near[_rng.Next(near.Count)]);
       }
     }
 
-    var target = Math.Max(1, candidates.Count / VILLAGE_DIVISOR);
-    var placed = 0;
-
-    // First give each capital a fair nearby expansion village when available.
-    for (var i = 0; i < _capitals.Count && placed < target && _citiesCount < MAX_CITIES; i++) {
-      var capital = _capitals[i];
-      var near = candidates
-        .Where(c => _zoneMap[c] <= ZONE_BORDER && Distance(c, capital) is >= 2 and <= 4)
-        .ToList();
-      if (near.Count == 0) continue;
-
-      var bestDist = near.Min(c => Distance(c, capital));
-      var closest = near.Where(c => Distance(c, capital) == bestDist).ToList();
-      var chosen = closest[_rng.Next(closest.Count)];
-      candidates.Remove(chosen);
-
-      await PlaceVillageAsync(chosen);
-      placed++;
+    while (_citiesCount < MAX_CITIES) {
+      var spots = VillageSpots();
+      if (spots.Count == 0) break;
+      await PlaceVillageAsync(spots[_rng.Next(spots.Count)]);
     }
+  }
 
-    while (placed < target && candidates.Count > 0 && _citiesCount < MAX_CITIES) {
-      var spacious = candidates.Where(c => _zoneMap[c] == ZONE_FREE).ToList();
-      var pool = spacious.Count > 0 ? spacious : candidates;
-      var index = pool[_rng.Next(pool.Count)];
-      candidates.Remove(index);
-      if (_zoneMap[index] > ZONE_BORDER) continue;
-
-      await PlaceVillageAsync(index);
-      placed++;
+  /// <summary>Dry land away from the edge of the map and out of reach of the cities that are already there.</summary>
+  private List<uint> VillageSpots() {
+    var spots = new List<uint>();
+    for (var i = 0u; i < grid.Size * grid.Size; i++) {
+      if (_zoneMap[i] != ZONE_FREE || grid[i].Kind is not (TileKind.Field or TileKind.Forest)) continue;
+      grid.IndexToGridPosition(i, out var x, out var y);
+      if (x > 0 && y > 0 && x < grid.Size - 1 && y < grid.Size - 1) spots.Add(i);
     }
+    return spots;
   }
 
   private async Task PlaceVillageAsync(uint index) {
@@ -533,6 +638,9 @@ public class TerrainGeneration(
         case TileKind.Field: {
           var fruitRate = BASE_FRUIT_RATE * (rates?.FruitRate ?? 1f) * mult;
           var cropRate = BASE_CROP_RATE * (rates?.CropRate ?? 1f) * mult;
+          // Two tribes love both: neither may take the place of the other.
+          var crowd = Math.Max(1f, (fruitRate + cropRate) / MAX_FIELD_RATE);
+          (fruitRate, cropRate) = (fruitRate / crowd, cropRate / crowd);
           var roll = _rng.NextSingle();
           if (roll < fruitRate) grid.ModifyTile(i, (ref Tile t) => t.SetTileModifier(FieldTileModifier.Fruit));
           else if (roll < fruitRate + cropRate) grid.ModifyTile(i, (ref Tile t) => t.SetTileModifier(FieldTileModifier.Crop));
@@ -549,10 +657,6 @@ public class TerrainGeneration(
         case TileKind.Water:
           if (_rng.NextSingle() < BASE_FISH_RATE * (rates?.FishRate ?? 1f) * mult)
             grid.ModifyTile(i, (ref Tile t) => t.SetTileModifier(WaterTileModifier.Fish));
-          break;
-        case TileKind.Ocean:
-          if (_rng.NextSingle() < BASE_STAR_RATE * mult)
-            grid.ModifyTile(i, (ref Tile t) => t.SetTileModifier(OceanTileModifier.Star));
           break;
       }
     }
@@ -673,6 +777,29 @@ public class TerrainGeneration(
       grid.ModifyTile(index, (ref Tile t) => t.Ruin = true);
       placed++;
       if (onWater) placedOnWater++;
+    }
+  }
+
+  /// <summary>Scatters starfish over the sea, away from land that somebody starts on and from each other.</summary>
+  private async Task GenerateStarfishAsync() {
+    await Task.Yield();
+    var cells = grid.Size * grid.Size;
+    var sea = Enumerable.Range(0, (int)cells).Select(i => (uint)i)
+      .Where(i => grid[i].Kind is TileKind.Water or TileKind.Ocean)
+      .ToList();
+    var left = sea.Count / STARFISH_DIVISOR;
+    var free = sea.Where(i => grid[i].Modifier == 0 && !grid[i].Ruin && _zoneMap[i] < ZONE_TERRITORY).ToList();
+    while (left > 0 && free.Count > 0) {
+      var pick = _rng.Next(free.Count);
+      var index = free[pick];
+      free.RemoveAt(pick);
+      var isCrowded = false;
+      ForEachInRadius(index, STARFISH_SPACING, neighbor => isCrowded |=
+        grid[neighbor].Kind is TileKind.Water or TileKind.Ocean &&
+        grid[neighbor].Modifier == (int)WaterTileModifier.Star);
+      if (isCrowded) continue;
+      grid.ModifyTile(index, (ref Tile t) => t.Modifier = (int)WaterTileModifier.Star);
+      left--;
     }
   }
 

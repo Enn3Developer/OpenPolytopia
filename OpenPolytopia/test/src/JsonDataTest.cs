@@ -35,7 +35,7 @@ public class JsonDataTest(Node testScene) : TestClass(testScene) {
     resource.Troops.Count.ShouldBe(EmbeddedResources.LoadTroops().ShouldNotBeNull().Troops.Count);
     var warrior = resource.Troops.Single(t => t.Type == TroopType.Warrior);
     warrior.MaxHp.ShouldBe(10u);
-    warrior.Attack.ShouldBe(2u);
+    warrior.Attack.ShouldBe(2f);
     warrior.Skills.ShouldBe([(int)Skill.Dash, (int)Skill.Fortify]);
   }
   [Test] public void TestLoadTribes() {

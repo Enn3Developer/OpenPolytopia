@@ -11,7 +11,7 @@ public partial class BoardRenderer {
   private const float HOP_HEIGHT = 0.24f;
 
   private static readonly StringName _flash = "flash";
-  private static readonly Color _damageColor = Color.FromHtml("#FF6B5E");
+  internal static readonly Color DamageColor = Color.FromHtml("#FF6B5E");
   private static readonly Color _retaliationColor = Color.FromHtml("#FFB357");
 
   // Moving ----------------------------------------------------------------------------------------------------
@@ -25,10 +25,10 @@ public partial class BoardRenderer {
 
   private static int Distance(Vector2I a, Vector2I b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
 
-  /// <summary>Land pieces hop once per tile, ships glide.</summary>
+  /// <summary>Land pieces hop once per tile, the ones that swim or fly glide.</summary>
   private void Travel(Piece piece, Vector3 start, Vector3 end, int tiles) {
     var (root, figure) = (piece.Root, piece.Figure);
-    var afloat = ModelLibrary.IsNavalUnit(piece.Look.Type);
+    var afloat = ModelLibrary.IsNavalUnit(piece.Look.Type) || ModelLibrary.IsFlyingUnit(piece.Look.Type);
     var hops = Math.Clamp(tiles, 1, 4);
     var lean = figure.Rotation;
     root.Position = start;
@@ -121,7 +121,7 @@ public partial class BoardRenderer {
       if (victim != null) Topple(victim, goal - start);
       else Hurt(target);
       Chips(goal + new Vector3(0f, 0.30f, 0f), victimColor, defenderKilled ? 12 : 5, 0.8f);
-      if (damageToDefender > 0) SpawnFloatingText(target, defenderKilled ? $"-{damageToDefender}!" : $"-{damageToDefender}", _damageColor);
+      if (damageToDefender > 0) SpawnFloatingText(target, defenderKilled ? $"-{damageToDefender}!" : $"-{damageToDefender}", DamageColor);
       if (damageToAttacker > 0) SpawnFloatingText(from, $"-{damageToAttacker}", _retaliationColor);
     }));
 
@@ -140,6 +140,14 @@ public partial class BoardRenderer {
       tween.TweenProperty(striker, "position", start, 0.16f).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
       if (damageToAttacker > 0) tween.TweenCallback(Callable.From(() => Hurt(from)));
     }
+  }
+
+  /// <summary>Knocks over a piece that something other than an attack took off the board.</summary>
+  public void AnimateLoss(Vector2I tile) {
+    EnsureInitialized();
+    if (!_fallen.TryGetValue(tile, out var look)) return;
+    Chips(look.Place + new Vector3(0f, 0.30f, 0f), TechCatalog.PlayerColor(look.Player), 10, 0.8f);
+    Topple(Ghost(tile), Vector3.Right);
   }
 
   /// <summary>Copy of a piece that is no longer on the board.</summary>
@@ -187,20 +195,22 @@ public partial class BoardRenderer {
   }
 
   private static string MissileModel(TroopType type) => type switch {
-    TroopType.Archer => "fx/arrow",
+    TroopType.Archer or TroopType.MermaidArcher => "fx/arrow",
     TroopType.IceArcher => "fx/ice_arrow",
     TroopType.Tridention => "fx/trident",
     TroopType.IceFortress => "fx/ice_ball",
     TroopType.Catapult => "fx/boulder",
     TroopType.Bomber or TroopType.Juggernaut => "fx/cannonball",
     TroopType.MindBender or TroopType.Mooni => "fx/spell",
-    TroopType.Shaman or TroopType.Raychi => "fx/venom",
+    TroopType.Shaman or TroopType.Raychi or TroopType.Phychi or TroopType.Exida => "fx/venom",
+    TroopType.FireDragon => "fx/fireball",
+    TroopType.Puffer => "fx/water_ball",
     _ => "fx/bolt",
   };
 
   private void Shoot(Tween tween, Node3D missile, TroopType type, Vector3 start, Vector3 goal, int distance) {
     var arc = 0.40f + (distance * 0.16f);
-    var tumbles = type is TroopType.Catapult or TroopType.IceFortress;
+    var tumbles = type is TroopType.Catapult or TroopType.IceFortress or TroopType.Puffer or TroopType.FireDragon;
     missile.Position = start;
     _effectsRoot.AddChild(missile);
     tween.TweenMethod(Callable.From<float>(t => {

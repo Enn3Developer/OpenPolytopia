@@ -50,82 +50,64 @@ public static class TechCatalog {
   ];
   // cspell:enable
 
-  private static readonly Dictionary<string, string> _techExtras = new(StringComparer.Ordinal) {
-    ["sailing"] = "Embark via Ports onto water",
-    ["ramming"] = "Embark as Rammer ships",
-    ["navigation"] = "Ocean sailing",
-    ["chivalry"] = "Burn forests",
-    ["diplomacy"] = "Embassies & peace",
-    ["free_spirit"] = "Disband units",
-    ["spiritualism"] = "Grow forests",
-    ["construction"] = "Destroy buildings",
-  };
+  /// <summary>What a technology gives besides units and buildings.</summary>
+  private static readonly (string Tech, string Gift, TribeType? Tribe, TribeType[] NotFor)[] _techGifts = [
+    (TechIds.CLIMBING, "Climb mountains, and defend better up there", null, []),
+    (TechIds.PHILOSOPHY, "Every technology costs a third less", null, []),
+    (TechIds.FISHING, "Units go aboard in ports", null, [TribeType.Polaris, TribeType.Cymanti, TribeType.Aquarion]),
+    (TechIds.SAILING, "Cross the ocean", null, [TribeType.Polaris]),
+    (TechIds.NAVIGATION, "Collect starfish (8★)", null, [TribeType.Polaris]),
+    (TechIds.AQUATISM, "Defend better on water", null, []),
+    (TechIds.HUNTING, "Turn wild animals into Polytaurs", TribeType.Elyrion, []),
+    (TechIds.ARCHERY, "Defend better in forests", null, []),
+    (TechIds.FORESTRY, "Clear forests (+1★)", null, [TribeType.Elyrion]),
+    (TechIds.SPIRITUALISM, "Grow forests", null, []),
+    (TechIds.CONSTRUCTION, "Burn forests into crops", null, [TribeType.Elyrion]),
+    (TechIds.FREE_SPIRIT, "Disband units", null, []),
+    (TechIds.CHIVALRY, "Destroy buildings", null, []),
+    (TechIds.CHIVALRY, "Dragons grow up sooner", TribeType.Elyrion, []),
+    (TechIds.DIPLOMACY, "Embassies and peace treaties", null, []),
+  ];
 
-  private static readonly Dictionary<string, string> _skillDisplayNames = new(StringComparer.OrdinalIgnoreCase) {
-    ["amphibious"] = "Amphibious",
-    ["autofreeze"] = "Auto-Freeze",
-    ["boost"] = "Boost",
-    ["carry"] = "Carry",
-    ["convert"] = "Convert",
-    ["creep"] = "Creep",
-    ["dash"] = "Dash",
-    ["detect"] = "Detect",
-    ["eat"] = "Eat",
-    ["escape"] = "Escape",
-    ["explode"] = "Explode",
-    ["floating"] = "Floating",
-    ["fly"] = "Fly",
-    ["fortify"] = "Fortify",
-    ["freeze"] = "Freeze",
-    ["grow"] = "Grow",
-    ["heal"] = "Heal",
-    ["hide"] = "Hide",
-    ["independent"] = "Independent",
-    ["infiltrate"] = "Infiltrate",
-    ["navigate"] = "Navigate",
-    ["persist"] = "Persist",
-    ["poison"] = "Poison",
-    ["scout"] = "Scout",
-    ["skate"] = "Skate",
-    ["sneak"] = "Sneak",
-    ["splash"] = "Splash",
-    ["static"] = "Static",
-    ["stiff"] = "Stiff",
-    ["stomp"] = "Stomp",
-    ["surprise"] = "Surprise",
-    ["water"] = "Water",
-  };
-
-  private static readonly Dictionary<string, string> _skillTooltips = new(StringComparer.OrdinalIgnoreCase) {
-    ["autofreeze"] = "Freezes adjacent water into ice and freezes nearby enemies",
-    ["boost"] = "Grants adjacent allies extra attack and movement",
-    ["creep"] = "Ignores terrain and enemy zone of control",
-    ["eat"] = "Defeating an enemy grows a new Centipede segment",
-    ["explode"] = "Detonates to damage and poison adjacent enemies",
-    ["freeze"] = "Freezes target enemy unit for one turn",
-    ["hide"] = "Invisible beyond 1 tile; 0.5x defense",
-    ["infiltrate"] = "Steals stars and spawns rebels in enemy city",
-    ["detect"] = "Reveals hidden Cloaks within 2 tiles",
-    ["poison"] = "Applies poison that weakens target defense",
-    ["skate"] = "Glides across ice tiles with doubled movement",
-    ["sneak"] = "Ignores enemy zone of control when moving",
-    ["dash"] = "Can attack after moving",
-    ["escape"] = "Can move again after attacking",
-    ["fortify"] = "Bonus defense inside friendly cities",
-    ["persist"] = "Attacks again immediately after defeating a target",
-    ["heal"] = "Restores health to adjacent friendly units",
-    ["convert"] = "Converts enemy units instead of dealing damage",
-    ["surprise"] = "Enemies cannot retaliate against this attack",
-    ["splash"] = "Deals damage to enemies adjacent to the target",
-    ["stiff"] = "Cannot retaliate when attacked",
-    ["stomp"] = "Deals damage to adjacent enemies on arrival",
-    ["scout"] = "Increased vision range",
-    ["independent"] = "Does not count toward city unit limit",
-    ["carry"] = "Transports an embarked land unit",
-    ["floating"] = "Cannot be destroyed by water hazards",
-    ["water"] = "Can move on water and ocean tiles",
-    ["fly"] = "Flies over terrain and ignores obstacles",
-  };
+  /// <summary>Skills in the words of the rule book, the ones that matter most in play first.</summary>
+  private static readonly (Skill Skill, string Name, string Meaning)[] _skills = [
+    (Skill.Dash, "Dash", "can attack after moving"),
+    (Skill.Escape, "Escape", "can move again after attacking"),
+    (Skill.Persist, "Persist", "attacks again every time it kills"),
+    (Skill.DoubleAttack, "Double Strike", "attacks twice every turn"),
+    (Skill.Convert, "Convert", "brings an enemy unit to your side"),
+    (Skill.Infiltrate, "Infiltrate", "slips into an enemy city, takes its stars and starts a revolt"),
+    (Skill.Splash, "Splash", "also reaches the enemies next to the target"),
+    (Skill.Stomp, "Stomp", "hurts every enemy around the tile where it stops"),
+    (Skill.Tentacles, "Tentacles", "hurts enemies as soon as they are close"),
+    (Skill.Explode, "Explode", "blows up, hurting and poisoning the enemies around it"),
+    (Skill.Eat, "Eat", "grows a new segment with every kill"),
+    (Skill.Grow, "Grow", "turns into something bigger after a few turns"),
+    (Skill.Heal, "Heal", "can heal the friendly units around it"),
+    (Skill.Boost, "Boost", "can make the friendly units around it faster and stronger"),
+    (Skill.FreezeArea, "Freeze Area", "can freeze everything around it"),
+    (Skill.AutoFreeze, "Auto-Freeze", "freezes water and enemies around it wherever it goes"),
+    (Skill.Freeze, "Freeze", "whoever it attacks is frozen for a turn"),
+    (Skill.Poison, "Poison", "whoever it attacks is poisoned"),
+    (Skill.Drench, "Drench", "floods the ground it hits"),
+    (Skill.AutoFlood, "Flood", "floods the ground it walks on"),
+    (Skill.Algae, "Algae", "leaves algae where it swims"),
+    (Skill.Surprise, "Surprise", "enemies cannot strike back"),
+    (Skill.Stiff, "Stiff", "does not strike back"),
+    (Skill.Fortify, "Fortify", "defends better inside your cities"),
+    (Skill.Scout, "Scout", "sees two tiles away"),
+    (Skill.Hide, "Hide", "enemies see it only from the next tile"),
+    (Skill.Detect, "Detect", "sees hidden units"),
+    (Skill.Fly, "Fly", "flies over everything"),
+    (Skill.Amphibious, "Amphibious", "moves on land and in water, but dry land stops it"),
+    (Skill.Water, "Water", "moves on water"),
+    (Skill.Carry, "Carry", "lands on the shore as the unit on board"),
+    (Skill.Skate, "Skate", "twice as fast on ice, one tile at a time on land"),
+    (Skill.Creep, "Creep", "forests don't stop it, roads don't help it"),
+    (Skill.Sneak, "Sneak", "enemies nearby don't stop it"),
+    (Skill.Independent, "Independent", "takes up no room in a city"),
+    (Skill.Static, "Static", "never becomes a veteran"),
+  ];
 
   public static Color PlayerColor(uint playerId) =>
     playerId < (uint)_playerColors.Length
@@ -184,7 +166,7 @@ public static class TechCatalog {
 
   public static string TechDisplayName(string techId) {
     if (string.IsNullOrWhiteSpace(techId)) return "";
-    if (techId == TroopMovement.FOREST_MAGIC) return "Forest Magic";
+    if (techId == TechIds.FOREST_MAGIC) return "Forest Magic";
     var explicitName = techId switch {
       "sanctuary" => "Sanctuary",
       "dragon_taming" => "Dragon Taming",
@@ -211,54 +193,29 @@ public static class TechCatalog {
     return string.Join(' ', parts);
   }
 
-  public static string TechDescription(string techId, BuildingManager buildings, TroopManager troops) {
+  /// <summary>Everything a technology gives to a tribe, in a line.</summary>
+  public static string TechDescription(string techId, TribeType tribe, TechTreeDefinition tree, BuildingManager buildings,
+    TroopManager troops) {
+    ArgumentNullException.ThrowIfNull(tree);
     ArgumentNullException.ThrowIfNull(buildings);
     ArgumentNullException.ThrowIfNull(troops);
 
-    var curated = techId switch {
-      TroopMovement.FOREST_MAGIC => "Enchant forest animals (+1 Pop)",
-      "sanctuary" => "Build Sanctuary (+1 Pop, +1★/turn) & Lumber Hut in forests",
-      "dragon_taming" => "Train Knights & master ancient forest beasts",
-      "trade" => "Build Markets (+2 Pop per Sawmill, +1★/turn)",
-      "roads" => "Build Roads (2× movement even in forests; +1 Pop to capital & connected cities)",
-      "archery" => "Train Archers, Forest defense bonus (1.5×)",
-      "climbing" => "Climb Mountains, Mountain defense bonus (1.5×)",
-      "aquatism" => "Build Water Temples, Water/Ocean defense bonus (1.5×)",
-      "philosophy" => "Train Mind Benders (Convert enemies & Heal allies)",
-      "frostwork" => "Train Mooni (Auto-Freeze) & build Ice Outposts (+1 Pop)",
-      "sledding" => "Train Battle Sleds (Skate on ice with Dash & Escape)",
-      "polarism" => "Boost ice skating speed & frozen territory economy",
-      "ice_fortress" => "Train Ice Fortresses (Armored ranged ice artillery)",
-      "ice_bank" => "Build Ice Bank (Bonus stars from frozen tiles)",
-      "waterways" => "Train Amphibians (Move seamlessly across land & water)",
-      "tridentions" => "Train Tridentions (Ranged amphibious riders with Persist)",
-      "mycelium" => "Train Shamans (Boost allies) & grow Algae water bridges",
-      "fungi" => "Build Fungi (+2 Pop; poisons adjacent enemies)",
-      "hexapods" => "Train Hexapods (Fast stealth insects with Creep & Escape)",
-      "raychi" => "Train Raychi (Fast naval bugs that Explode into Algae)",
-      "doomux" => "Train Doomux (Armored bugs that Explode on death)",
-      _ => null,
-    };
-    if (curated != null) return curated;
-
-    var unlocks = new List<string>();
-
-    foreach (var buildingType in _buildingTypes) {
-      if (buildings[buildingType] is { } building && building.RequiredTech == techId)
-        unlocks.Add(BuildingDisplayName(buildingType));
+    bool Gives(string? requiredTech) => requiredTech != null && tree.Resolve(requiredTech) == techId;
+    var gifts = new List<string>();
+    foreach (var type in _troopTypes) {
+      if (!troops.IsRegistered(type) || !troops.BelongsTo(tribe, type)) continue;
+      var troop = troops[type];
+      var isWithinReach = troop.Cost > 0 || (troop.UpgradeCost > 0 && buildings[BuildingType.Port]?.IsFor(tribe) == true);
+      if (isWithinReach && Gives(troop.RequiredTech)) gifts.Add(TroopDisplayName(type));
     }
-
-    foreach (var troopType in _troopTypes) {
-      if (!troops.IsRegistered(troopType)) continue;
-      var troop = troops[troopType];
-      if (troop.Cost > 0 && troop.RequiredTech == techId)
-        unlocks.Add(TroopDisplayName(troopType));
+    foreach (var type in _buildingTypes) {
+      if (buildings[type] is { } building && building.IsFor(tribe) && Gives(building.RequiredTech))
+        gifts.Add(BuildingDisplayName(type));
     }
-
-    if (_techExtras.TryGetValue(techId, out var extra))
-      unlocks.Add(extra);
-
-    return unlocks.Count > 0 ? $"Unlocks: {string.Join(", ", unlocks)}" : TechDisplayName(techId);
+    foreach (var (tech, gift, only, notFor) in _techGifts) {
+      if (Gives(tech) && (only == null || only == tribe) && Array.IndexOf(notFor, tribe) < 0) gifts.Add(gift);
+    }
+    return gifts.Count > 0 ? string.Join(" · ", gifts) : "Opens the way to what comes next";
   }
 
   public static string BuildingDisplayName(BuildingType type) => type switch {
@@ -279,67 +236,137 @@ public static class TechCatalog {
     BuildingType.Road => "Road",
     BuildingType.Market => "Market",
     BuildingType.Sanctuary => "Sanctuary",
-    _ => Spaced(type.ToString()),
+    BuildingType.EmperorsTomb => "Emperor's Tomb",
+    _ => Spaced(type.ToString()).Replace(" Of ", " of ", StringComparison.Ordinal),
   };
 
-  public static string TribeSummary(TribeType tribe) => tribe switch {
-    TribeType.Imperius => "Imperius: Starts with Organization (Fruit & 7★)",
-    TribeType.Bardur => "Bardur: Starts with Hunting (Dense Forests & Animals)",
-    TribeType.Oumaji => "Oumaji: Starts with Riding (Open Plains & Crops)",
-    TribeType.Kickoo => "Kickoo: Starts with Fishing (Islands, Fish & Fruit)",
-    TribeType.Vengir => "Vengir: Starts with Climbing (Mountains & Rich Ore)",
-    TribeType.Elyrion => "Elyrion: Starts with Forest Magic & Sanctuaries",
-    TribeType.XinXi => "Xin-Xi: Starts with Climbing (Cherry Peaks & Rich Ore)",
-    TribeType.Zebasi => "Zebasi: Starts with Organization (Golden Savanna & Crops)",
-    TribeType.Hoodrick => "Hoodrick: Starts with Hunting & Archer (Autumn Woods)",
-    TribeType.AiMo => "Ai-Mo: Starts with Climbing (Highland Peaks & Fruit)",
-    TribeType.Quetzali => "Quetzali: Starts with Organization & Defender (Emerald Jungle)",
-    TribeType.Yadakk => "Yadakk: Starts with Riding (Ochre Plains & Trade Routes)",
-    (TribeType)12 => "Polaris: Starts with Frostwork & Mooni (Frozen Glaciers)",
-    (TribeType)13 => "Aquarion: Starts with Waterways & Amphibian (Coral Seas)",
-    (TribeType)14 => "Cymanti: Starts with Mycelium & Shaman (Toxic Spores)",
+  /// <summary>What a building is for, when its card doesn't say it already.</summary>
+  public static string BuildingHint(BuildingType type) => type switch {
+    BuildingType.Windmill => "+1 population for every farm around it",
+    BuildingType.Sawmill => "+1 population for every lumber hut around it",
+    BuildingType.Forge => "+2 population for every mine around it",
+    BuildingType.Market => "Stars every turn for the workshops around it",
+    BuildingType.Sanctuary => "Stars every turn for the animals around it, and calls new ones",
+    BuildingType.IceBank => "Stars every turn for the frozen water of the whole map",
+    BuildingType.Port => "Units go aboard here; ports connect cities over water",
+    BuildingType.Outpost => "Connects cities over ice",
+    BuildingType.Road => "Moving from road to road takes half the movement; roads connect cities",
+    BuildingType.Bridge => "Crosses the water between two shores",
+    BuildingType.Algae => "Cymanti units cross it, the others get stuck",
+    BuildingType.Fungi => "Poisons the enemies who walk on it",
+    BuildingType.Temple or BuildingType.ForestTemple or BuildingType.MountainTemple or BuildingType.WaterTemple =>
+      "Worth more points the older it gets",
+    BuildingType.AltarOfPeace or BuildingType.EmperorsTomb or BuildingType.EyeOfGod or BuildingType.GateOfPower or
+      BuildingType.GrandBazaar or BuildingType.ParkOfFortune or BuildingType.TowerOfWisdom => "A monument: 400 points",
+    _ => "",
+  };
+
+  public static string WonderName(Wonder wonder) => BuildingDisplayName(Monuments.BuildingOf(wonder));
+
+  /// <summary>What it takes to earn a monument.</summary>
+  public static string WonderTask(Wonder wonder) => wonder switch {
+    Wonder.AltarOfPeace => "Don't attack anybody for 5 turns",
+    Wonder.EmperorsTomb => "Put 100 stars aside",
+    Wonder.EyeOfGod => "Find the 4 lighthouses in the corners of the map",
+    Wonder.GateOfPower => "Take down 10 enemy units",
+    Wonder.GrandBazaar => "Connect 5 cities to your capital",
+    Wonder.ParkOfFortune => "Grow a city to level 5",
+    Wonder.TowerOfWisdom => "Research every technology",
+    _ => "",
+  };
+
+  public static string TileActionName(TileActionKind action) => action switch {
+    TileActionKind.HarvestStarfish => "Collect Starfish",
+    TileActionKind.Swarm => "Boost Others",
+    TileActionKind.UpgradeScout or TileActionKind.UpgradeRammer or TileActionKind.UpgradeBomber =>
+      TroopDisplayName(TileActions.UpgradeOf(action)),
+    _ => Spaced(action.ToString()),
+  };
+
+  /// <summary>What an action does, with the numbers of the tile it is for.</summary>
+  public static string TileActionHint(IMatch match, Vector2I position, TileActionKind action) {
+    ArgumentNullException.ThrowIfNull(match);
+    switch (action) {
+      case TileActionKind.Disband: return "Send the unit home";
+      case TileActionKind.GrowForest: return "Plant a forest on this field";
+      case TileActionKind.BurnForest: return "Turn the forest into a field with crops";
+      case TileActionKind.ClearForest: return "Cut the forest down for a star";
+      case TileActionKind.DestroyBuilding: return "Tear the building down, with the population it brought";
+      case TileActionKind.BreakIce: return "Turn the ice back into water; takes the turn of a unit nearby";
+      case TileActionKind.Explode: return "Blow up: hurts and poisons the enemies around";
+      case TileActionKind.Recover:
+        return match.GetTroopStatus(position).HasFlag(TroopStatusFlags.Poisoned)
+          ? "Rest until the poison is gone; takes the turn"
+          : $"Get {Math.Min(TileActions.RecoveryAt(match, position), match.MaxHpAt(position) - match.Troops[position].Hp)} health back; takes the turn. Units that do nothing all turn recover anyway.";
+      case TileActionKind.Promote: return "Three kills make a veteran: all the health back, and 5 more. Doesn't take the turn";
+      case TileActionKind.HealOthers: return "4 health back to the friendly units around; takes the turn";
+      case TileActionKind.Swarm: return "+1 movement and +0.5 attack to the friendly units around, until somebody attacks them";
+      case TileActionKind.ExamineRuin: return "Stars, a technology, people, an explorer or a veteran: something is inside";
+      case TileActionKind.HarvestStarfish: return $"{TileActions.STARFISH_STARS} stars; takes the turn";
+      case TileActionKind.EnchantAnimal: return "The animal becomes a Polytaur: 15 health, attack 3, needs no city";
+      case TileActionKind.FreezeArea: return "Freeze the water, the land and the enemies around";
+      case TileActionKind.UpgradeScout or TileActionKind.UpgradeRammer or TileActionKind.UpgradeBomber: {
+        var ship = match.Troops[TileActions.UpgradeOf(action)];
+        return $"{TroopNumbers(ship)}. The unit on board keeps its health, and its turn";
+      }
+      default: return "";
+    }
+  }
+
+  /// <summary>The numbers of a unit, spelled out.</summary>
+  public static string TroopNumbers(Troop troop) {
+    ArgumentNullException.ThrowIfNull(troop);
+    return $"Attack {Number(troop.Attack)}, defense {Number(troop.Defense)}, movement {troop.Movement}, range {troop.Range}";
+  }
+
+  /// <summary>A number as the rule book writes it, whatever the language of the computer.</summary>
+  public static string Number(float value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+
+  public static string RuinRewardText(RuinReward reward) => reward switch {
+    RuinReward.Stars => $"+{TileActions.RUIN_STARS} stars",
+    RuinReward.Tech => "a forgotten technology",
+    RuinReward.Population => "people looking for a home: +3 population",
+    RuinReward.Explorer => "an explorer who knows the way",
+    RuinReward.Veteran => "a veteran who joins you",
+    RuinReward.LostCity => "a sunken city",
+    _ => "nothing",
+  };
+
+  public static string TribeName(TribeType tribe) => tribe switch {
+    TribeType.XinXi => "Xin-Xi",
+    TribeType.AiMo => "Ai-Mo",
     _ => tribe.ToString(),
   };
 
-  public static string TroopDisplayName(TroopType type) => type switch {
-    TroopType.Warrior => "Warrior",
-    TroopType.Archer => "Archer",
-    TroopType.Defender => "Defender",
-    TroopType.Rider => "Rider",
-    TroopType.Cloak => "Cloak",
-    TroopType.Dagger => "Dagger",
-    TroopType.MindBender => "Mind Bender",
-    TroopType.Swordsman => "Swordsman",
-    TroopType.Catapult => "Catapult",
-    TroopType.Knight => "Knight",
-    TroopType.Giant => "Giant",
-    TroopType.Raft => "Raft",
-    TroopType.Scout => "Scout",
-    TroopType.Rammer => "Rammer",
-    TroopType.Bomber => "Bomber",
-    TroopType.Juggernaut => "Juggernaut",
-    TroopType.Dinghy => "Dinghy",
-    TroopType.Pirate => "Pirate",
-    _ => Spaced(type.ToString()),
+  /// <summary>What makes a tribe different from the others.</summary>
+  public static string TribeStory(TribeType tribe) => tribe switch {
+    TribeType.Imperius => "Fruit on every hill, and a purse that starts fuller than the others",
+    TribeType.Bardur => "Deep woods full of animals: the hunt feeds the first cities",
+    TribeType.Oumaji => "A desert with nothing in the way, and a rider to cross it",
+    TribeType.Kickoo => "Islands, palm trees and more fish than they can eat",
+    TribeType.Vengir => "Barren rocks rich in ore, and a swordsman from the first turn",
+    TribeType.Elyrion => "They never harm a forest: wild animals turn into Polytaurs, and eggs into dragons",
+    TribeType.XinXi => "Cherry trees at the feet of high mountains that hide a lot of ore",
+    TribeType.Zebasi => "A golden savanna where everything grows, made for farms",
+    TribeType.Hoodrick => "Autumn woods, and an archer behind the trees",
+    TribeType.AiMo => "Quiet highlands, with mountains to climb and fruit in the valleys",
+    TribeType.Quetzali => "A jungle rich in fruit, and a defender who guards it",
+    TribeType.Yadakk => "Open plains and long roads, good for trade",
+    TribeType.Polaris => "They freeze the sea and slide on it twice as fast as others walk",
+    TribeType.Aquarion => "Born in the water: the whole army swims, and no ship is needed",
+    TribeType.Cymanti => "Insects: poison, spores that grow like farms, and nothing that looks like a soldier",
+    _ => "",
   };
 
-  public static string SkillDisplayName(Skill skill) => SkillDisplayName(skill.ToString());
+  public static string TroopDisplayName(TroopType type) => Spaced(type.ToString());
 
-  public static string SkillDisplayName(string skillName) =>
-    string.IsNullOrWhiteSpace(skillName)
-      ? ""
-      : _skillDisplayNames.TryGetValue(skillName, out var displayName)
-        ? displayName
-        : skillName;
-
-  public static string SkillTooltip(Skill skill) => SkillTooltip(skill.ToString());
-
-  public static string SkillTooltip(string skillName) =>
-    string.IsNullOrWhiteSpace(skillName)
-      ? ""
-      : _skillTooltips.TryGetValue(skillName, out var tooltip)
-        ? tooltip
-        : "";
+  /// <summary>The skills of a unit with their meaning, in the order of the rule book.</summary>
+  public static IEnumerable<(string Name, string Meaning)> SkillsOf(Troop troop) {
+    ArgumentNullException.ThrowIfNull(troop);
+    foreach (var (skill, name, meaning) in _skills) {
+      if (troop.Skills.HasSkill(skill)) yield return (name, meaning);
+    }
+  }
 
   public static string TribeDraftModeName(byte mode) => mode switch {
     0 => "Free Pick",
@@ -414,7 +441,7 @@ public static class TechCatalog {
     GameActionResult.TechAlreadyResearched => "Technology is already researched.",
     GameActionResult.TechLocked => "Research the required technology first.",
     GameActionResult.InvalidBuilding => "Invalid building type.",
-    GameActionResult.WrongTile => "That cannot be built on this tile.",
+    GameActionResult.WrongTile => "That cannot be done on this tile.",
     GameActionResult.TileNotOwned => "You do not own this tile.",
     GameActionResult.TileNotInCity => "This tile does not belong to your city.",
     GameActionResult.TileOccupied => "That tile is already occupied.",
@@ -427,6 +454,10 @@ public static class TechCatalog {
     GameActionResult.InvalidTroopType => "Invalid unit type.",
     GameActionResult.NotACaptureTarget => "There is nothing to capture here.",
     GameActionResult.InvalidParameters => "Invalid action parameters.",
+    GameActionResult.DiplomacyBlocked => "You cannot do that to them now.",
+    GameActionResult.HiddenEnemy => "Something is hiding there!",
+    GameActionResult.NothingToDo => "There is nothing to gain from it.",
+    GameActionResult.NotEnoughKills => "That unit needs more victories first.",
     _ => $"Action failed ({result}).",
   };
 }

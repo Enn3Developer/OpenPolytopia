@@ -28,6 +28,14 @@ public enum BuildingType {
   [EnumMember(Value = "outpost")] Outpost,
   [EnumMember(Value = "fungi")] Fungi,
   [EnumMember(Value = "algae")] Algae,
+  [EnumMember(Value = "bridge")] Bridge,
+  [EnumMember(Value = "altarOfPeace")] AltarOfPeace,
+  [EnumMember(Value = "emperorsTomb")] EmperorsTomb,
+  [EnumMember(Value = "eyeOfGod")] EyeOfGod,
+  [EnumMember(Value = "gateOfPower")] GateOfPower,
+  [EnumMember(Value = "grandBazaar")] GrandBazaar,
+  [EnumMember(Value = "parkOfFortune")] ParkOfFortune,
+  [EnumMember(Value = "towerOfWisdom")] TowerOfWisdom,
 }
 
 public class Building {
@@ -42,6 +50,15 @@ public class Building {
   public BuildingType? AdjacentTo { get; init; }
   public uint AdjacentPopulation { get; init; }
   public bool IsTemple { get; init; }
+  /// <summary>The only tribe that builds it, or null when everybody does.</summary>
+  public TribeType? Tribe { get; init; }
+  /// <summary>Tribes that never build it.</summary>
+  public TribeType[]? NotFor { get; init; }
+  /// <summary>The monument it is, earned with a task and built once.</summary>
+  public Wonder Wonder { get; init; }
+
+  public bool IsFor(TribeType tribe) =>
+    (Tribe == null || Tribe == tribe) && (NotFor == null || Array.IndexOf(NotFor, tribe) < 0);
 }
 
 public class BuildingSerializedData {
@@ -60,7 +77,7 @@ public class BuildingsSerializedData {
 public partial class BuildingGenerationContext : JsonSerializerContext;
 
 public class BuildingManager {
-  private readonly Dictionary<BuildingType, Building> _buildings = new(18);
+  private readonly Dictionary<BuildingType, Building> _buildings = new(32);
 
   public Building? this[BuildingType type] => _buildings.GetValueOrDefault(type);
 

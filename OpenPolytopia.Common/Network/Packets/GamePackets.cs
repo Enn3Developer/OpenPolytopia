@@ -29,6 +29,10 @@ public partial class GameStatePacket : IPacket {
   public bool SpectatorDelayed;
   public byte[] TileOverlays = [];
   public byte[] TroopStatuses = [];
+  /// <summary>A packed <see cref="TroopNote"/> for every tile.</summary>
+  public uint[] TroopNotes = [];
+  /// <summary>The turn each building went up.</summary>
+  public uint[] BuiltTurns = [];
 
   public bool IsTileExplored(uint index) =>
     FogMask.Length == 0 || ((int)(index >> 3) < FogMask.Length && (FogMask[index >> 3] & (1 << (int)(index & 7))) != 0);
@@ -51,6 +55,8 @@ public partial class GameStatePacket : IPacket {
     SpectatorDelayed.Serialize(bytes);
     TileOverlays.Serialize(bytes);
     TroopStatuses.Serialize(bytes);
+    TroopNotes.Serialize(bytes);
+    BuiltTurns.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -72,6 +78,8 @@ public partial class GameStatePacket : IPacket {
     SpectatorDelayed.Deserialize(bytes, ref index);
     TileOverlays = ByteArraySerialization.Read(bytes, ref index);
     TroopStatuses = ByteArraySerialization.Read(bytes, ref index);
+    TroopNotes = UIntArraySerialization.Read(bytes, ref index);
+    BuiltTurns = UIntArraySerialization.Read(bytes, ref index);
   }
 }
 
@@ -285,6 +293,8 @@ public partial class TileActionAppliedPacket : IPacket {
   [PacketField] public uint PlayerId;
   [PacketField] public Vector2I Position;
   [PacketField] public uint Action;
+  /// <summary>What came out of it: a <see cref="RuinReward"/> when a ruin was examined.</summary>
+  [PacketField] public uint Detail;
   [PacketField] public GameUpdate Update = new();
 }
 

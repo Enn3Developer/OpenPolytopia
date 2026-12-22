@@ -69,7 +69,7 @@ public class LobbyManager {
     if (lobby[player.PlayerId] != null) return LobbyActionResult.AlreadyJoinedLobby;
     if (lobby.PlayersCount >= lobby.MaxPlayers) return LobbyActionResult.LobbyFull;
     if (lobby.TribeDraftMode == 1 && lobby.Players.Any(p => p.Tribe == player.Tribe))
-      return LobbyActionResult.InvalidParameters;
+      return LobbyActionResult.TribeTaken;
     if (lobby.TribeDraftMode == 2 && lobby.Players.Count > 0)
       player.Tribe = lobby.Players[0].Tribe;
     lobby.Players.Add(player);
@@ -81,9 +81,38 @@ public class LobbyManager {
     player.TeamId = teamId;
     return LobbyActionResult.Ok;
   }
+  /// <summary>
+  /// Changes the tribe of somebody already in the lobby. In a mirror match everybody plays what the host picks, so only
+  /// the host has a say; where tribes are unique the new one has to be free.
+  /// </summary>
+  public LobbyActionResult SetTribe(ulong lobbyId, uint playerId, uint tribe) {
+    if (!TryGetOpenLobbyPlayer(lobbyId, playerId, out var lobby, out var player, out var error)) return error;
+    if (player.Tribe == tribe) return LobbyActionResult.Ok;
+    switch (lobby.TribeDraftMode) {
+      case 1 when lobby.Players.Any(p => p != player && p.Tribe == tribe):
+        return LobbyActionResult.TribeTaken;
+      case 2 when lobby.Players[0] != player:
+        return LobbyActionResult.InvalidParameters;
+      case 2:
+        foreach (var other in lobby.Players) other.Tribe = tribe;
+        return LobbyActionResult.Ok;
+      default:
+        player.Tribe = tribe;
+        return LobbyActionResult.Ok;
+    }
+  }
+  /// <summary>Takes a player out. The first in the list is the host, and a bot can't be one: the next person steps up.</summary>
+  private static void RemovePlayer(LobbyData lobby, LobbyPlayerData player) {
+    lobby.Players.Remove(player);
+    var host = lobby.Players.FindIndex(p => !p.IsBot);
+    if (host <= 0) return;
+    var next = lobby.Players[host];
+    lobby.Players.RemoveAt(host);
+    lobby.Players.Insert(0, next);
+  }
   public LobbyActionResult LeaveLobby(ulong lobbyId, uint playerId) {
     if (!TryGetOpenLobbyPlayer(lobbyId, playerId, out var lobby, out var player, out var error)) return error;
-    lobby.Players.Remove(player);
+    RemovePlayer(lobby, player);
     if (lobby.PlayersCount == 0 || lobby.Players.All(p => p.IsBot)) _lobbies.Remove(lobby.Id);
     return LobbyActionResult.Ok;
   }
@@ -174,7 +203,7 @@ public class LobbyManager {
   public void RemovePlayerFromAllLobbies(uint playerId, List<LobbyData> updated, List<ulong> deleted) {
     foreach (var lobby in _lobbies.Values.ToArray()) {
       if (lobby[playerId] is not { } player) continue;
-      lobby.Players.Remove(player);
+      RemovePlayer(lobby, player);
       if (lobby.PlayersCount == 0 || lobby.Players.All(p => p.IsBot)) {
         _lobbies.Remove(lobby.Id);
         deleted.Add(lobby.Id);

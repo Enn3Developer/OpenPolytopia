@@ -1,0 +1,139 @@
+namespace OpenPolytopia;
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Common;
+using Godot;
+
+/// <summary>
+/// Window with the heads of all the tribes. The pointer on a head tells what is special about that tribe, a click is
+/// enough to play it.
+/// </summary>
+internal sealed partial class TribePicker : Control {
+  private const int COLUMNS = 5;
+  private const float HEAD = 78f;
+  private const float DETAILS_WIDTH = 316f;
+  private const float UNIT = 68f, SMALL_UNIT = 46f;
+  /// <summary>More units than these get smaller pictures.</summary>
+  private const int FEW_UNITS = 8;
+  private const float LAND = 92f;
+
+  private readonly Dictionary<TribeType, Button> _heads = [];
+  private readonly TribeManager _tribes = new();
+  private readonly TroopManager _troops = new(1);
+
+  private Control _stage = null!;
+  private GridContainer _grid = null!;
+  private Medallion _portrait = null!;
+  private Label _name = null!, _story = null!, _start = null!, _armyTitle = null!;
+  private HFlowContainer _army = null!;
+  private HBoxContainer _land = null!;
+  private TribeType _current;
+  private Color _color;
+
+  /// <summary>Raised when the player has made up their mind.</summary>
+  public event Action<TribeType>? Picked;
+
+  public TribePicker() => MouseFilter = MouseFilterEnum.Ignore;
+
+  public bool Shown => _stage.Visible;
+
+  public override void _Ready() {
+    if (EmbeddedResources.LoadTribes() is { } tribes) _tribes.RegisterTribes(tribes);
+    if (EmbeddedResources.LoadTroops() is { } troops) _troops.RegisterTroops(troops);
+
+    _grid = new GridContainer { Columns = COLUMNS, MouseFilter = MouseFilterEnum.Ignore };
+    foreach (var side in (string[])["h_separation", "v_separation"]) _grid.AddThemeConstantOverride(side, 8);
+
+    _portrait = new Medallion(118f, UiTheme.PaperShade);
+    _name = Ui.Text("", "Title");
+    _start = Ui.Paragraph("", "Caption");
+    _story = Ui.Paragraph("");
+    _armyTitle = Ui.Text("Units of its own", "Strong");
+    _army = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore };
+    foreach (var side in (string[])["h_separation", "v_separation"]) _army.AddThemeConstantOverride(side, 4);
+    _land = Ui.Row(12);
+    var details = Ui.Column(10,
+      Ui.Row(16, Ui.Overhang(_portrait, new Vector2(112f, 104f), new Vector2(-4f, -6f)), Ui.Column(0, _name, _start).Grow()),
+      _story, _land, _armyTitle, _army);
+    details.CustomMinimumSize = new Vector2(DETAILS_WIDTH, 0f);
+
+    _stage = Ui.Stage(Ui.Panel("Modal", Ui.Column(18,
+      Ui.NamePlate(Ui.Text("Choose your tribe"), 56f, centered: true, room: 6f),
+      Ui.Row(24, _grid, Ui.Panel("Inset", details)))), Close);
+    AddChild(_stage);
+    _stage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+  }
+
+  public override void _Input(InputEvent @event) {
+    if (!Shown || @event is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape }) return;
+    Close();
+    GetViewport().SetInputAsHandled();
+  }
+
+  /// <param name="tribes">What there is to choose from.</param>
+  /// <param name="current">The tribe the player has now.</param>
+  /// <param name="color">Color of the player.</param>
+  /// <param name="takenBy">Name of who already plays a tribe that nobody else can have, or null.</param>
+  public void Open(IEnumerable<TribeType> tribes, TribeType current, Color color, Func<TribeType, string?> takenBy) {
+    (_current, _color) = (current, color);
+    Ui.Clear(_grid);
+    _heads.Clear();
+    foreach (var tribe in tribes) _grid.AddChild(_heads[tribe] = Head(tribe, takenBy(tribe)));
+    Describe(current);
+    _stage.Visible = true;
+  }
+
+  public void Close() => _stage.Visible = false;
+
+  private Button Head(TribeType tribe, string? owner) {
+    var card = Ui.Button("", tribe == _current ? "CardPrimaryButton" : "CardButton", () => {
+      Close();
+      if (tribe != _current) Picked?.Invoke(tribe);
+    });
+    card.CustomMinimumSize = new Vector2(HEAD + 28f, HEAD + 40f);
+    card.Disabled = owner != null;
+    card.TooltipText = owner != null ? $"{owner} plays {TechCatalog.TribeName(tribe)}" : "";
+    card.MouseEntered += () => Describe(tribe);
+    card.MouseExited += () => Describe(_current);
+
+    var disc = owner != null ? UiTheme.PaperEdge : _color;
+    var medallion = new Medallion(HEAD, disc, PortraitStudio.Head(tribe, _color)).Centered();
+    var content = Ui.Column(3, medallion, Ui.Text(TechCatalog.TribeName(tribe), "CardName", align: HorizontalAlignment.Center));
+    if (owner != null) content.Modulate = new Color(1f, 1f, 1f, 0.5f);
+    card.AddChild(content);
+    content.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    content.OffsetTop = 10f;
+    return card;
+  }
+
+  private void Describe(TribeType tribe) {
+    (_portrait.Disc, _portrait.Portrait) = (_color, PortraitStudio.Head(tribe, _color));
+    _name.Text = TechCatalog.TribeName(tribe);
+    _story.Text = TechCatalog.TribeStory(tribe);
+    if (_tribes[tribe] is { } data) {
+      var first = data.StartingTech ?? data.StartingBranch.ToString().ToLowerInvariant();
+      var tech = data.TechOverrides?.FirstOrDefault(o => o.Replaces == first)?.Id ?? first;
+      _start.Text = $"Starts with {TechCatalog.TechDisplayName(tech)}, a {TechCatalog.TroopDisplayName(data.StartingUnit)} and {data.StartingStars} stars";
+    }
+
+    Ui.Clear(_army);
+    var own = Enum.GetValues<TroopType>().Where(type => _troops.IsRegistered(type) && _troops[type].Tribe == tribe).ToList();
+    foreach (var type in own) _army.AddChild(Unit(type, tribe, own.Count > FEW_UNITS ? SMALL_UNIT : UNIT));
+    _armyTitle.Visible = _army.Visible = own.Count > 0;
+
+    // Who fights with the common units shows the first of them and the land it comes from instead.
+    Ui.Clear(_land);
+    _land.Visible = !_army.Visible;
+    if (_army.Visible) return;
+    _land.AddChild(Unit(_tribes[tribe]?.StartingUnit ?? TroopType.Warrior, tribe, LAND));
+    foreach (var (kind, modifier) in ((TileKind, int)[])[(TileKind.Forest, 0), (TileKind.Mountain, 0)]) _land.AddChild(Ui.Picture(Portraits.Terrain(kind, tribe, modifier), LAND, LAND));
+  }
+
+  private TextureRect Unit(TroopType type, TribeType tribe, float size) {
+    var picture = Ui.Picture(PortraitStudio.Unit(type, tribe, _color), size, size);
+    (picture.MouseFilter, picture.TooltipText) = (MouseFilterEnum.Pass, TechCatalog.TroopDisplayName(type));
+    return picture;
+  }
+}

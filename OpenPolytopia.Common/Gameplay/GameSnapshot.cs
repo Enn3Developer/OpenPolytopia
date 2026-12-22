@@ -4,7 +4,9 @@ using System.Collections.Generic;
 
 /// <summary>Lossless capture of mutable <see cref="Game"/> state.</summary>
 public sealed class GameSnapshot {
-  public const int CURRENT_VERSION = 1;
+  public const int CURRENT_VERSION = 2;
+  /// <summary>The oldest version that can still be restored.</summary>
+  public const int OLDEST_VERSION = 1;
 
   public required int Version { get; init; }
   public required uint GridSize { get; init; }
@@ -18,7 +20,12 @@ public sealed class GameSnapshot {
   public required bool Started { get; init; }
   public required bool Over { get; init; }
   public required int Winner { get; init; }
+  /// <summary>Passengers as version 1 saved them; <see cref="TroopNotes"/> took over.</summary>
   public byte[]? CarriedTypes { get; init; }
+  /// <summary><see cref="TroopNote.Raw"/> of the tiles whose troop has one.</summary>
+  public Dictionary<uint, uint>? TroopNotes { get; init; }
+  /// <summary>The turn each building went up.</summary>
+  public Dictionary<uint, uint>? BuiltTurns { get; init; }
   public Dictionary<uint, int[]>? PendingRewards { get; init; }
   public GameMode Mode { get; init; }
   public MapType MapType { get; init; }
@@ -34,9 +41,6 @@ public sealed class GameSnapshot {
   public byte[]? TileOverlays { get; init; }
   public byte[]? TroopStatuses { get; init; }
   public Dictionary<uint, uint[]>? CentipedeChains { get; init; }
-  public uint[]? IceBankTiles { get; init; }
-  public uint[]? OutpostTiles { get; init; }
-  public uint[]? FungiTiles { get; init; }
 }
 
 public sealed record DiplomacyPairSnapshot(int PlayerA, int PlayerB, DiplomacyState State, int PeaceOffererId,
@@ -55,4 +59,13 @@ public sealed class PlayerSnapshot {
   public required IReadOnlyList<string> ResearchedTechs { get; init; }
   public IReadOnlyList<uint>? ExploredTiles { get; init; }
   public IReadOnlyList<int>? MetPlayers { get; init; }
+  /// <summary>The city the player started from, whoever has it now; 0 when nobody wrote it down.</summary>
+  public uint Capital { get; init; }
+  public uint Kills { get; init; }
+  public uint PeacefulTurns { get; init; }
+  public uint LastAttackTurn { get; init; }
+  /// <summary>Null in matches saved before lighthouses.</summary>
+  public uint? Lighthouses { get; init; }
+  public uint MonumentsReady { get; init; }
+  public uint MonumentsBuilt { get; init; }
 }

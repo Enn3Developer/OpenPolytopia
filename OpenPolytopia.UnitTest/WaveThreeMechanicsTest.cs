@@ -55,7 +55,7 @@ public class WaveThreeMechanicsTest {
 
   [Fact]
   public void TestDiplomacyEmbassyIncomeAndCapitalReveal() {
-    var game = NewStartedGame(2);
+    var game = NewStartedGame(2, explored: false);
     game.PerformDiplomacyAction(1, 2, DiplomacyAction.EstablishEmbassy).ShouldBe(GameActionResult.TechLocked);
 
     game[1]!.TechTree.Research("diplomacy").ShouldBeTrue();
@@ -315,7 +315,8 @@ public class WaveThreeMechanicsTest {
     game.Troops[P(4, 3)].Type.ShouldBe(TroopType.Cloak);
     game.CarriedTypeAt(P(4, 3)).ShouldBeNull();
 
-    // Cloak infiltrates level 3 enemy city: steals 3 stars and spawns 3 Daggers clockwise from North.
+    // Cloak infiltrates a level 3 enemy capital: takes what it earns in a turn, hurts whoever holds it, and spawns 3
+    // Daggers clockwise from North.
     var p2Cap = CapitalPos(game, 2);
     var p2CapId = game.CityIdsOf(2).Single();
     game.Cities.ModifyCity(p2CapId, (ref CityData c) => c.Level = 3);
@@ -327,8 +328,11 @@ public class WaveThreeMechanicsTest {
     cloakAttack.Result.ShouldBe(GameActionResult.Ok);
     cloakAttack.AttackerKilled.ShouldBeTrue();
     game.Troops[P(5, 1)].IsValid().ShouldBeFalse();
-    game[2]!.Stars.ShouldBe(7);
-    game[1]!.Stars.ShouldBe(p1StarsBefore + 3);
+    game[2]!.Stars.ShouldBe(6);
+    game[1]!.Stars.ShouldBe(p1StarsBefore + 4);
+    (game.Troops[p2Cap].Hp, cloakAttack.DefenderHp).ShouldBe((6u, 6u));
+    // Slipping into a city doesn't disturb the peace.
+    game[1]!.LastAttackTurn.ShouldBe(0u);
 
     foreach (var pos in new[] { P(6, 0), P(7, 0), P(7, 1) }) {
       var rebel = game.Troops[pos];
@@ -415,31 +419,30 @@ public class WaveThreeMechanicsTest {
     grid[P(2, 5)] = new Tile(TileKind.Mountain);
     grid[P(3, 5)] = new Tile(TileKind.Field);
 
-    var normalTroops = new TroopManager(SIZE);
-    normalTroops.RegisterTroop(TroopType.Warrior, new Troop {
-      MaxHp = 10, Attack = 2, Defense = 2, Movement = 2, Range = 1, Skills = [],
-    });
-    normalTroops.SpawnTroop(P(1, 1), 1, 0, TroopType.Warrior);
-    normalTroops.SpawnTroop(P(2, 2), 2, 0, TroopType.Warrior);
-    normalTroops.SpawnTroop(P(1, 5), 1, 0, TroopType.Warrior);
+    HashSet<Vector2I> ReachWith(Vector2I from, bool withEnemy, params Skill[] skills) {
+      var troops = new TroopManager(SIZE);
+      troops.RegisterTroop(TroopType.Warrior, new Troop {
+        MaxHp = 10, Attack = 2, Defense = 2, Movement = 2, Range = 1, Skills = skills,
+      });
+      troops.SpawnTroop(from, 1, 0, TroopType.Warrior);
+      // Without somebody in the way there would be a way around the trees.
+      grid[P(2, 2)] = new Tile(withEnemy ? TileKind.Field : TileKind.Ocean);
+      if (withEnemy) troops.SpawnTroop(P(2, 2), 2, 0, TroopType.Warrior);
+      return new TroopMovement(troops, grid).ReachableTiles(from, new() { CanClimb = true });
+    }
 
-    var normalMovement = new TroopMovement(normalTroops, grid);
-    normalMovement.ReachableTiles(P(1, 1), canClimb: true).ShouldNotContain(P(3, 1));
-    normalMovement.ReachableTiles(P(1, 5), canClimb: true).ShouldNotContain(P(3, 5));
+    // Trees stop everybody but the ones that creep, enemies nearby stop everybody but the ones that sneak.
+    ReachWith(P(1, 1), withEnemy: false).ShouldNotContain(P(3, 1));
+    ReachWith(P(1, 1), withEnemy: false, Skill.Creep).ShouldContain(P(3, 1));
+    ReachWith(P(1, 1), withEnemy: true, Skill.Creep).ShouldNotContain(P(3, 1));
+    ReachWith(P(1, 1), withEnemy: true, Skill.Creep, Skill.Sneak).ShouldContain(P(3, 1));
+    ReachWith(P(1, 1), withEnemy: true, Skill.Creep, Skill.Hide).ShouldContain(P(3, 1));
+    // Mountains stop everybody, except for who flies.
+    ReachWith(P(1, 5), withEnemy: false).ShouldNotContain(P(3, 5));
+    ReachWith(P(1, 5), withEnemy: false, Skill.Creep, Skill.Sneak).ShouldNotContain(P(3, 5));
+    ReachWith(P(1, 5), withEnemy: false, Skill.Fly).ShouldContain(P(3, 5));
 
-    var creepTroops = new TroopManager(SIZE);
-    creepTroops.RegisterTroop(TroopType.Warrior, new Troop {
-      MaxHp = 10, Attack = 2, Defense = 2, Movement = 2, Range = 1, Skills = [Skill.Creep],
-    });
-    creepTroops.SpawnTroop(P(1, 1), 1, 0, TroopType.Warrior);
-    creepTroops.SpawnTroop(P(2, 2), 2, 0, TroopType.Warrior);
-    creepTroops.SpawnTroop(P(1, 5), 1, 0, TroopType.Warrior);
-
-    var creepMovement = new TroopMovement(creepTroops, grid);
-    creepMovement.ReachableTiles(P(1, 1), canClimb: true).ShouldContain(P(3, 1));
-    creepMovement.ReachableTiles(P(1, 5), canClimb: true).ShouldContain(P(3, 5));
-
-    // Hide halves defender bonus so Cloak takes more damage than an equivalent non-Hide defender.
+    // A cloak is made of cloth: it takes more damage than a mind bender does.
     var combatGame = NewStartedGame(2);
     combatGame.Troops.SpawnTroop(P(3, 3), 1, 0, TroopType.Defender);
     combatGame.Troops.SpawnTroop(P(4, 3), 2, 0, TroopType.Cloak);
@@ -500,6 +503,7 @@ public class WaveThreeMechanicsTest {
     visible1.ShouldNotContain(game.Grid.GridPositionToIndex(CapitalPos(game, 4)));
 
     // Shared allied roads and ports.
+    ExploreAll(game);
     foreach (var roadPos in new[] { P(0, 3), P(1, 3), P(2, 3) }) {
       game.Grid.ModifyTile(roadPos, (ref Tile t) => {
         t.Kind = TileKind.Field;
@@ -524,7 +528,7 @@ public class WaveThreeMechanicsTest {
     game.Troops.SpawnTroop(P(4, 4), 2, 0, TroopType.Warrior);
     game.ReachableTiles(1, P(3, 3)).ShouldContain(P(5, 3));
 
-    // MindBender heals adjacent teammate by +4 HP on BeginTurn.
+    // An idle mind bender looks after teammates too.
     game.Troops.SpawnTroop(P(0, 0), 1, 0, TroopType.MindBender);
     game.Troops.SpawnTroop(P(0, 1), 2, 0, TroopType.Warrior);
     game.Troops.ModifyTroop(P(0, 1), (ref TroopData t) => {
@@ -532,10 +536,10 @@ public class WaveThreeMechanicsTest {
       t.Moved = true;
     });
     game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
-    game.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
-    game.EndTurn(3).Result.ShouldBe(GameActionResult.Ok);
-    game.EndTurn(4).Result.ShouldBe(GameActionResult.Ok);
     game.Troops[P(0, 1)].Hp.ShouldBe(7u);
+    // On the land of a teammate a unit rests as well as it does at home.
+    game.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
+    game.Troops[P(0, 1)].Hp.ShouldBe(10u);
 
     // Team Might victory ends as soon as Team 2 is eliminated.
     var might = NewTeamGame();

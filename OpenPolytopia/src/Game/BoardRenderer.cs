@@ -22,10 +22,13 @@ public partial class BoardRenderer : Node3D {
   private const string WATER_MATERIAL = "res://assets/materials/water.tres";
   private const string TURNING_MATERIAL = "res://assets/materials/paint_turning.tres";
   private const string STEALTH_MATERIAL = "res://assets/materials/paint_stealth.tres";
+  private const string FIGURINE_MATERIAL = "res://assets/materials/paint_figurine.tres";
   private const string MARKER_MATERIALS = "res://assets/materials/marker_";
   private const float MARKER_OFFSET = 0.012f;
+  private const float LAND_MARK_RISE = 0.006f;
 
   private static readonly Color _selectColor = Color.FromHtml("#F2BF4A");
+  private static readonly Color _landColor = Color.FromHtml("#FFF0B8");
   private static readonly Color _hoverColor = Color.FromHtml("#FFF6E0");
   private static readonly Color _moveColor = Color.FromHtml("#F7EBCB");
   private static readonly Color _embarkColor = Color.FromHtml("#5CD3C2");
@@ -67,6 +70,7 @@ public partial class BoardRenderer : Node3D {
   }
 
   public override void _ExitTree() {
+    if (Settings.Instance is { } settings) settings.Changed -= FollowSettings;
     while (_labelPool.Count > 0) {
       var label = _labelPool.Pop();
       if (IsInstanceValid(label)) label.QueueFree();
@@ -88,6 +92,10 @@ public partial class BoardRenderer : Node3D {
     _lastExplored = [];
     _selectedTile = null;
     _initialized = false;
+  }
+
+  private void FollowSettings() {
+    if (_lamp != null && IsInstanceValid(_lamp) && Settings.Instance is { } settings) _lamp.ShadowEnabled = !settings.Lighter;
   }
 
   /// <summary>Keeps the shadows as sharp as possible: they only need to reach the far end of what is on screen.</summary>
@@ -175,7 +183,8 @@ public partial class BoardRenderer : Node3D {
     ClientGameState state,
     Vector2I? selectedTile,
     HashSet<Vector2I> reachableTiles,
-    List<AttackTargetInfo> attackTargets) {
+    List<AttackTargetInfo> attackTargets,
+    uint selectedCity = 0) {
     ArgumentNullException.ThrowIfNull(state);
     ArgumentNullException.ThrowIfNull(reachableTiles);
     ArgumentNullException.ThrowIfNull(attackTargets);
@@ -183,12 +192,14 @@ public partial class BoardRenderer : Node3D {
     _lastState = state;
     _selectedTile = selectedTile;
     ClearChildren(_highlightsRoot);
-    LiftPiece(selectedTile);
+    // With the ground selected the piece on it stays down.
+    LiftPiece(selectedCity == 0 ? selectedTile : null);
+    if (selectedCity != 0) OutlineTerritory(state, selectedCity);
 
     var selected = selectedTile is { } at && state.IsInside(at) ? state.Troops[at] : default;
     var naval = selected.IsValid() && ModelLibrary.IsNavalUnit(selected.Type);
-    var converts = selected.IsValid() &&
-      (selected.Type == TroopType.MindBender || state.Troops[selected.Type].Skills.HasSkill(Skill.Convert));
+    var walks = selected.IsValid() && state.Troops[selected.Type].Skills.Walks();
+    var converts = selected.IsValid() && state.Troops[selected.Type].Skills.HasSkill(Skill.Convert);
 
     if (selectedTile is { } sel && state.IsInside(sel)) {
       LayMarker("markers/select", "select", _selectColor, TileTop(state, sel));
@@ -198,7 +209,7 @@ public partial class BoardRenderer : Node3D {
       if (!state.IsInside(pos)) continue;
       var tile = state.Grid[pos];
       var place = StandingPlace(state, pos, naval);
-      if (selected.IsValid() && !naval && IsOwnPort(tile, selected.Player)) {
+      if (walks && TroopMovement.IsFriendlyPort(tile, selected.Player, state.AreAllies)) {
         LayMarker("markers/embark", "move", _embarkColor, StandingPlace(state, pos, naval: true));
       }
       else {
@@ -209,7 +220,7 @@ public partial class BoardRenderer : Node3D {
     foreach (var target in attackTargets) {
       if (!state.IsInside(target.Position)) continue;
       var place = StandingPlace(state, target.Position);
-      if (IsInfiltration(state, selected, target.Position)) {
+      if (IsInfiltration(state, selected)) {
         LayMarker("markers/infiltrate", "dagger", _magicColor, TileTop(state, target.Position));
       }
       else {
@@ -237,16 +248,17 @@ public partial class BoardRenderer : Node3D {
 
     var from = _selectedTile is { } sel && state.IsInside(sel) ? sel : (Vector2I?)null;
     var attacker = from is { } a ? state.Troops[a] : default;
-    if (IsInfiltration(state, attacker, info.Position)) {
+    if (IsInfiltration(state, attacker)) {
       Forecast(state, info.Position, "Infiltrate", UiTheme.Magic);
       return;
     }
-    if (info is { ExpectedDamage: 0, KillsTarget: false }) {
+    if (info is { Converts: true, ExpectedDamage: 0 }) {
       Forecast(state, info.Position, "Convert", UiTheme.Magic);
       return;
     }
 
-    Forecast(state, info.Position, Loss(state.Troops[info.Position].Hp, info.ExpectedDamage, info.KillsTarget), UiTheme.Danger);
+    var loss = Loss(state.Troops[info.Position].Hp, info.ExpectedDamage, info.KillsTarget);
+    Forecast(state, info.Position, info.Converts ? $"{loss}, yours" : loss, info.Converts ? UiTheme.Magic : UiTheme.Danger);
     if (from is { } mine && info.RetaliationDamage > 0) Forecast(state, mine, Loss(attacker.Hp, info.RetaliationDamage, info.KillsAttacker), UiTheme.Walnut);
   }
 
@@ -273,6 +285,10 @@ public partial class BoardRenderer : Node3D {
       AddChild(stage);
     }
     _lamp = stage.GetNode<DirectionalLight3D>("Lamp");
+    if (Settings.Instance is { } settings) {
+      settings.Changed += FollowSettings;
+      FollowSettings();
+    }
     if (stage.GetNode<MeshInstance3D>("Table/surface") is { MaterialOverride: ShaderMaterial cloth } table) {
       _tableMaterial = (ShaderMaterial)cloth.Duplicate();
       table.MaterialOverride = _tableMaterial;
@@ -328,6 +344,33 @@ public partial class BoardRenderer : Node3D {
     _highlightsRoot.AddChild(marker);
   }
 
+  /// <summary>
+  /// Colors the land of one city and runs a golden rail around it, so that it can be told from the cities next to it
+  /// even when they have the same owner.
+  /// </summary>
+  private void OutlineTerritory(ClientGameState state, uint cityId) {
+    bool Belongs(Vector2I pos) => state.IsInside(pos) && state.IsTileExplored(pos) && state.Grid[pos].City == (int)cityId && state.Grid[pos].Owner > 0;
+    foreach (var pos in state.TerritoryOf(cityId)) {
+      if (!state.IsTileExplored(pos)) continue;
+      var top = TileTop(state, pos);
+      LayLandMark("markers/land", "land", top + new Vector3(0f, LAND_MARK_RISE, 0f), color: _landColor);
+      for (var i = 0; i < 4; i++) {
+        var (dir, side) = (_cardinalDirs[i], _cardinalDirs[(i + 1) % 4]);
+        var (edge, next) = (!Belongs(pos + dir), !Belongs(pos + side));
+        if (edge) LayLandMark("markers/land_edge", "still", top, i * 90f);
+        if ((edge && next) || (!edge && !next && !Belongs(pos + dir + side)))
+          LayLandMark("markers/land_post", "still", top + new Vector3((dir.X + side.X) * RAIL, 0f, (dir.Y + side.Y) * RAIL));
+      }
+    }
+  }
+
+  private void LayLandMark(string model, string look, Vector3 place, float yaw = 0f, Color? color = null) {
+    var mark = _models[model].Place(color ?? _selectColor, material: MarkerMaterial(look), castShadow: false);
+    mark.Position = place;
+    mark.RotationDegrees = new Vector3(0f, yaw, 0f);
+    _highlightsRoot.AddChild(mark);
+  }
+
   // Where things are -------------------------------------------------------------------------------------------
 
   private static Vector3 TileOrigin(Vector2I pos) => new(pos.X * TILE_SIZE, 0f, pos.Y * TILE_SIZE);
@@ -343,18 +386,12 @@ public partial class BoardRenderer : Node3D {
 
   private static bool IsSea(TileKind kind) => kind is TileKind.Water or TileKind.Ocean;
 
-  private static bool IsOwnPort(Tile tile, uint player) =>
-    IsPort(tile) && tile.Owner == (int)player;
-
   private static bool IsPort(Tile tile) =>
     tile.Kind == TileKind.Water && tile.GetTileBuilding<WaterTileBuilding>() == WaterTileBuilding.Port;
 
-  /// <summary>Cloaks and dinghies slip into enemy cities instead of attacking them.</summary>
-  private static bool IsInfiltration(ClientGameState state, TroopData attacker, Vector2I target) {
-    if (!attacker.IsValid() || attacker.Type is not (TroopType.Cloak or TroopType.Dinghy)) return false;
-    var tile = state.Grid[target];
-    return tile.Kind == TileKind.Village && tile.City != 0 && tile.Owner != 0 && tile.Owner != (int)attacker.Player;
-  }
+  /// <summary>Agents slip into enemy cities instead of attacking them.</summary>
+  private static bool IsInfiltration(ClientGameState state, TroopData attacker) =>
+    attacker.IsValid() && state.Troops[attacker.Type].Skills.HasSkill(Skill.Infiltrate);
 
   private static Vector2I? PortLandDirection(ClientGameState state, Vector2I pos) {
     foreach (var dir in _cardinalDirs) {

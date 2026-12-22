@@ -268,7 +268,7 @@ public class WaveFourServerIntegrationTest {
 
   [Fact]
   public async Task TestSqliteV3MigrationEloLeaderboardHistoryAndGzipReplayOverTcp() {
-    // 1. Schema migration check: v2 SQLite database upgrades cleanly to v3.
+    // 1. Schema migration check: a v2 SQLite database upgrades cleanly.
     using (var v2Db = new TempDatabase()) {
       v2Db.ExecSql("""
         CREATE TABLE accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, display_name TEXT NOT NULL, salt BLOB NOT NULL, hash BLOB NOT NULL, iterations INTEGER NOT NULL) STRICT;
@@ -291,7 +291,7 @@ public class WaveFourServerIntegrationTest {
       conn.Open();
       using var cmd = conn.CreateCommand();
       cmd.CommandText = "PRAGMA user_version;";
-      Convert.ToInt64(cmd.ExecuteScalar()).ShouldBe(3L);
+      Convert.ToInt64(cmd.ExecuteScalar()).ShouldBe((long)ServerStore.SCHEMA_VERSION);
     }
 
     // 2. Full TCP ranked 1v1 ELO, leaderboard, match history, and GZip replay round-trip.

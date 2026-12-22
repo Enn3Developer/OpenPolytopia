@@ -52,18 +52,23 @@ public partial class Lobby : Control {
     ("Hard", 3),
     ("Crazy", 4),
   ];
+  private const byte DRAFT_UNIQUE = 1, DRAFT_MIRROR = 2;
   private const byte BRACKET_1V1 = 0, BRACKET_FFA = 1, BRACKET_TEAM = 2;
   private const int TAB_PLAY = 0, TAB_LEADERBOARD = 1, TAB_HISTORY = 2;
   private const int BOT_TRIBE_RANDOM_ID = -1;
   private readonly List<Action> _cleanups = [];
   private readonly List<ActiveGameInfo> _activeGames = [];
   private readonly List<TribeType> _availableTribes = [];
+  /// <summary>The tribe to play in the next match; the one of an open lobby is in its seat.</summary>
+  private TribeType _tribe;
 
   private NetworkNode _network = null!;
   private GameStatePacket? _viewState;
   private ulong _openGameId, _requestedGameId, _resignGameId, _pendingOverdueGameId, _clockReceivedAt;
   /// <summary>Lobby on show with its seats; 0 while the list of lobbies is.</summary>
   private ulong _roomId;
+  /// <summary>Lobby to join as soon as a free tribe is chosen.</summary>
+  private ulong _joiningId;
   private uint _clockMode, _clockPlayerId, _myGamePlayerId;
   private long _clockRemainingMs;
   private bool _hasClock, _awaitingStartedGame, _switching, _syncingTeam;
@@ -74,8 +79,10 @@ public partial class Lobby : Control {
   private byte _leaderboardBracket = BRACKET_1V1;
 
   public override void _Ready() {
-    BuildUi();
     _network = NetworkNode.Instance!;
+    _tribe = Settings.Instance?.Tribe ?? TribeType.Imperius;
+    BuildUi();
+    MusicPlayer.Instance?.Play(Mood.Menu);
     Sub(() => _network.OnLobbiesChanged += OnLobbiesChanged, () => _network.OnLobbiesChanged -= OnLobbiesChanged);
     Sub(() => _network.OnMyGamesChanged += OnMyGamesChanged, () => _network.OnMyGamesChanged -= OnMyGamesChanged);
     Sub(() => _network.OnLobbyCreated += OnLobbyCreated, () => _network.OnLobbyCreated -= OnLobbyCreated);
@@ -83,6 +90,7 @@ public partial class Lobby : Control {
     Sub(() => _network.OnLobbyLeft += OnLobbyLeft, () => _network.OnLobbyLeft -= OnLobbyLeft);
     Sub(() => _network.OnReadySet += OnReadySet, () => _network.OnReadySet -= OnReadySet);
     Sub(() => _network.SetTeamResponded += OnSetTeamResponded, () => _network.SetTeamResponded -= OnSetTeamResponded);
+    Sub(() => _network.SetTribeResponded += OnSetTribeResponded, () => _network.SetTribeResponded -= OnSetTribeResponded);
     Sub(() => _network.BotActionResponded += OnBotActionResponded, () => _network.BotActionResponded -= OnBotActionResponded);
     Sub(() => _network.ActiveGamesReceived += OnActiveGamesReceived, () => _network.ActiveGamesReceived -= OnActiveGamesReceived);
     Sub(() => _network.LeaderboardReceived += OnLeaderboardReceived, () => _network.LeaderboardReceived -= OnLeaderboardReceived);
@@ -104,7 +112,7 @@ public partial class Lobby : Control {
     RefreshActiveGames();
     if (NetworkNode.PendingRematch) {
       NetworkNode.PendingRematch = false;
-      SelectById(_tribeButton, (int)NetworkNode.LastTribe);
+      _tribe = (TribeType)NetworkNode.LastTribe;
       SelectById(_mapTypeButton, (int)NetworkNode.LastMapType);
       SelectById(_worldSizeButton, (int)NetworkNode.LastWorldSize);
       ClampMaxPlayers();
@@ -113,12 +121,12 @@ public partial class Lobby : Control {
       _maxPlayersBox.Value = maxPlayers;
       SelectById(_gameModeButton, (int)NetworkNode.LastGameMode);
       SelectById(_timerButton, (int)NetworkNode.LastTimerMode);
-      UpdateTribePreview();
-      if (_network.Authenticated && _tribeButton.ItemCount > 0) {
+      ShowMyTribe();
+      if (_network.Authenticated) {
         _network.CreateLobby(
           maxPlayers,
           worldSize,
-          (uint)_tribeButton.GetSelectedId(),
+          (uint)_tribe,
           (uint)_timerButton.GetSelectedId(),
           (uint)_gameModeButton.GetSelectedId(),
           (uint)_mapTypeButton.GetSelectedId());
@@ -147,6 +155,18 @@ public partial class Lobby : Control {
     _clockLabel.Text = left <= 0 ? "Turn overdue" : $"{who} {TimeSpan.FromMilliseconds(left):hh\\:mm\\:ss} left";
   }
 
+  /// <summary>Goes back one step: closes what was opened last, down to the list of lobbies.</summary>
+  public override void _UnhandledKeyInput(InputEvent @event) {
+    if (@event is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape }) return;
+    if (_replayOverlay.Visible) return;
+    if (_newMatchWindow.Visible) _newMatchWindow.Visible = false;
+    else if (_chatPanel.Visible) _chatToggle.ButtonPressed = false;
+    else if (_activeTab != TAB_PLAY) SwitchTab(TAB_PLAY);
+    else if (_roomView.Visible) ShowRoom(0);
+    else return;
+    GetViewport().SetInputAsHandled();
+  }
+
   private void Sub(Action subscribe, Action unsubscribe) {
     subscribe();
     _cleanups.Add(unsubscribe);
@@ -170,7 +190,7 @@ public partial class Lobby : Control {
   private void CreateLobby() => _network.CreateLobby(
     SelectedPlayers(),
     SelectedWorldSize(),
-    (uint)_tribeButton.GetSelectedId(),
+    (uint)_tribe,
     (uint)_timerButton.GetSelectedId(),
     (uint)_gameModeButton.GetSelectedId(),
     (uint)_mapTypeButton.GetSelectedId(),
@@ -195,7 +215,7 @@ public partial class Lobby : Control {
   private void OnNetworkDisconnected() {
     _activeGames.Clear();
     RefreshActiveGames();
-    ResetGameView("Disconnected from the server");
+    ResetGameView(_network.Incompatible ? Game.IncompatibleMessage : "Disconnected from the server");
   }
   private void ResetGameView(string status) {
     _openGameId = 0;
@@ -220,8 +240,7 @@ public partial class Lobby : Control {
     _clockLabel.Text = "";
   }
 
-  private static string TribeName(uint tribe) =>
-    Enum.IsDefined((TribeType)tribe) ? ((TribeType)tribe).ToString() : $"Tribe {tribe}";
+  private static string TribeName(uint tribe) => TechCatalog.TribeName((TribeType)tribe);
   private static string MapTypeName(uint mapType) => (MapType)mapType switch {
     MapType.Continents => "Continents",
     MapType.Dryland => "Dryland",
@@ -279,10 +298,47 @@ public partial class Lobby : Control {
     _network.ResolveOverdueTurn(gameId, turn, player, kick);
   }
 
+  /// <summary>
+  /// Opens the window of the tribes. In a lobby the choice counts for that match right away, and the tribes that nobody
+  /// else can have there are marked.
+  /// </summary>
+  /// <param name="joining">Lobby that is waiting for the choice to let the player in.</param>
+  private void ChooseTribe(LobbyData? joining = null) {
+    var lobby = joining ?? Room();
+    if (lobby is { Starting: true }) return;
+    if (joining == null && lobby is { TribeDraftMode: DRAFT_MIRROR } && !IsLobbyHost(lobby)) {
+      Say("In a mirror match everybody plays the tribe of the host");
+      return;
+    }
+    _joiningId = joining?.Id ?? 0;
+    _tribePicker.Open(_availableTribes, MyTribe, MySeatColor, tribe => lobby is { TribeDraftMode: DRAFT_UNIQUE }
+      ? lobby.Players.FirstOrDefault(p => p.Tribe == (uint)tribe && p.PlayerId != _network.PlayerId)?.Name
+      : null);
+  }
+
+  private void OnTribePicked(TribeType tribe) {
+    _tribe = tribe;
+    if (Settings.Instance is { } settings) settings.Tribe = tribe;
+    if (_joiningId != 0) _network.JoinLobby(_joiningId, tribe);
+    else if (Room() is { } lobby) _network.SetTribe(lobby.Id, tribe);
+    _joiningId = 0;
+    ShowMyTribe();
+  }
+
+  /// <summary>Sits down in a lobby, after choosing another tribe if somebody there already has this one.</summary>
+  private void Join(LobbyData lobby) {
+    if (lobby.TribeDraftMode == DRAFT_UNIQUE && lobby.Players.Any(p => p.Tribe == (uint)_tribe)) ChooseTribe(lobby);
+    else _network.JoinLobby(lobby.Id, _tribe);
+  }
+
+  /// <summary>What the player has in the lobby on screen, or will have in the next one.</summary>
+  private TribeType MyTribe => Room()?[_network.PlayerId] is { } seat ? (TribeType)seat.Tribe : _tribe;
+  private Color MySeatColor => Room() is { } lobby && lobby[_network.PlayerId] is { } seat ? SeatColor(lobby, seat) : MyColor;
+
   /// <param name="result">Answer of the server.</param>
   /// <param name="lobbyId">Lobby it is about.</param>
   /// <param name="enter">Whether to sit down in it, or to go back to the list when false; null stays where it is.</param>
-  private void OnLobbyAction(LobbyActionResult result, ulong lobbyId, bool? enter) {
+  private void OnLobbyAction(LobbyActionResult result, ulong lobbyId, bool? enter = null) {
     if (result == LobbyActionResult.Ok) {
       Say("");
       if (enter == true) _roomId = lobbyId;
@@ -290,16 +346,26 @@ public partial class Lobby : Control {
       if (enter != null) _newMatchWindow.Visible = false;
     }
     else {
-      Say($"The server answered: {TechCatalog.Spaced(result.ToString()).ToLowerInvariant()}", error: true);
+      Say(Refusal(result), error: true);
     }
     RefreshLobbies();
   }
+
+  private static string Refusal(LobbyActionResult result) => result switch {
+    LobbyActionResult.LobbyNotFound => "That lobby is not there any more",
+    LobbyActionResult.LobbyAlreadyStarted => "That match has already started",
+    LobbyActionResult.LobbyFull => "Somebody took the last seat",
+    LobbyActionResult.TribeTaken => "Somebody already plays that tribe here: choose another one",
+    LobbyActionResult.TooManyLobbies => "You are already waiting in too many lobbies",
+    _ => $"The server answered: {TechCatalog.Spaced(result.ToString()).ToLowerInvariant()}",
+  };
   private void OnLobbyCreated(LobbyActionResult result, ulong id) => OnLobbyAction(result, id, enter: true);
   private void OnLobbyJoined(LobbyActionResult result, ulong id) => OnLobbyAction(result, id, enter: true);
   private void OnLobbyLeft(LobbyActionResult result, ulong id) => OnLobbyAction(result, id, enter: false);
-  private void OnReadySet(LobbyActionResult result, ulong id) => OnLobbyAction(result, id, enter: null);
-  private void OnSetTeamResponded(SetTeamResponsePacket packet) => OnLobbyAction(packet.Result, packet.LobbyId, enter: null);
-  private void OnBotActionResponded(BotActionResponsePacket packet) => OnLobbyAction(packet.Result, packet.LobbyId, enter: null);
+  private void OnReadySet(LobbyActionResult result, ulong id) => OnLobbyAction(result, id);
+  private void OnSetTeamResponded(SetTeamResponsePacket packet) => OnLobbyAction(packet.Result, packet.LobbyId);
+  private void OnSetTribeResponded(SetTribeResponsePacket packet) => OnLobbyAction(packet.Result, packet.LobbyId);
+  private void OnBotActionResponded(BotActionResponsePacket packet) => OnLobbyAction(packet.Result, packet.LobbyId);
   private void OnMatchReplayReceived(MatchReplayPacket packet) {
     if (packet.Result == GameActionResult.Ok) {
       _replayOverlay.Open(packet);
