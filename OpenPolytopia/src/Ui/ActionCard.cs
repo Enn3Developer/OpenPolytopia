@@ -1,0 +1,93 @@
+namespace OpenPolytopia;
+
+using System;
+using Godot;
+
+/// <summary>
+/// Something that can be done, as a playing card: a picture that sticks out of its frame, the name, and the price
+/// on a coin at the corner. It comes up from the hand when the pointer is on it.
+/// </summary>
+internal sealed partial class ActionCard : Control {
+  public const float HEIGHT = 146f;
+  public const float MIN_WIDTH = 88f;
+  public const float MAX_WIDTH = 112f;
+
+  private const float ART_HEIGHT = 80f;
+  private const float FRAME = 9f;
+  private const float COIN = 42f;
+  private const float RAISE = 12f;
+
+  private readonly Control _body = new() { MouseFilter = MouseFilterEnum.Ignore };
+  private readonly float _width;
+  private readonly bool _available;
+  private Tween? _raise;
+
+  public ActionCard() : this("", UiTheme.Icon("star"), MAX_WIDTH, UiTheme.PaperShade, null) { }
+
+  /// <param name="played">What happens when it is played; null when it cannot be.</param>
+  public ActionCard(string name, Texture2D picture, float width, Color ground, Action? played, string tooltip = "", bool special = false) {
+    (_width, _available) = (width, played != null);
+    MouseFilter = MouseFilterEnum.Pass;
+    CustomMinimumSize = new Vector2(width, HEIGHT);
+    AddChild(_body);
+    _body.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+    var card = Ui.Button("", special ? "CardPrimaryButton" : "CardButton", played, tooltip: tooltip);
+    card.Disabled = !_available;
+    if (!_available) card.MouseDefaultCursorShape = CursorShape.Arrow;
+    _body.AddChild(card);
+    card.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+    var art = new Panel { MouseFilter = MouseFilterEnum.Ignore, Position = new Vector2(FRAME, FRAME), Size = new Vector2(width - (FRAME * 2f), ART_HEIGHT) };
+    art.AddThemeStyleboxOverride("panel", new CarvedBox { Face = ground, Cut = 9f, Bevel = 0f, Depth = 0f });
+    _body.AddChild(art);
+
+    var side = Mathf.Min(width - 14f, 88f);
+    Place(Ui.Picture(picture, side, side), (width - side) * 0.5f, FRAME + ART_HEIGHT - side - 2f);
+    if (!_available) art.Modulate = new Color(1f, 1f, 1f, 0.6f);
+
+    var title = Ui.Paragraph(name, "CardName", HorizontalAlignment.Center);
+    title.AutowrapMode = TextServer.AutowrapMode.Word;
+    if (!_available) title.Paint(UiTheme.InkSoft);
+    title.AddThemeConstantOverride("line_spacing", -4);
+    title.CustomMinimumSize = new Vector2(width - (FRAME * 2f), HEIGHT - FRAME - ART_HEIGHT - 10f);
+    Place(title, FRAME, FRAME + ART_HEIGHT + 1f);
+
+    MouseEntered += () => Raise(true);
+    MouseExited += () => Raise(false);
+  }
+
+  private void Place(Control control, float x, float y) {
+    _body.AddChild(control);
+    control.Position = new Vector2(x, y);
+    control.Size = control.CustomMinimumSize;
+  }
+
+  public ActionCard Costs(uint stars) {
+    if (stars == 0) return this;
+    Place(Ui.Token("coin", COIN), -10f, -11f);
+    var number = Ui.Text($"{stars}", "Number", _available ? UiTheme.InkDeep : UiTheme.Danger, HorizontalAlignment.Center);
+    number.CustomMinimumSize = new Vector2(COIN, COIN);
+    Place(number, -10f, -12f);
+    return this;
+  }
+
+  /// <summary>People the city wins by doing it.</summary>
+  public ActionCard Gives(uint population, Color color) {
+    if (population == 0) return this;
+    var tag = Ui.Panel("", Ui.Row(1, Ui.Text($"+{population}", "Pill"), Ui.Token("meeple", 20f, color)));
+    tag.MouseFilter = MouseFilterEnum.Ignore;
+    tag.AddThemeStyleboxOverride("panel", new CarvedBox { Face = UiTheme.Paper, Cut = 6f, Bevel = 0f, Depth = 0f, ContentMarginLeft = 6f, ContentMarginRight = 4f, ContentMarginTop = 1f, ContentMarginBottom = 1f });
+    _body.AddChild(tag);
+    tag.Position = new Vector2(_width - FRAME - 3f - tag.GetCombinedMinimumSize().X, FRAME + ART_HEIGHT - 26f);
+    return this;
+  }
+
+  private void Raise(bool up) {
+    if (up && !_available) return;
+    _raise?.Kill();
+    _raise = CreateTween();
+    _raise.TweenProperty(_body, "position:y", up ? -RAISE : 0f, 0.12f).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+    ZIndex = up ? 1 : 0;
+  }
+}

@@ -1330,7 +1330,8 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
 
   private async Task WaitFramesAsync(int count) {
     var tree = TestScene.GetTree();
-    for (var i = 0; i < count; i++) {
+    // The pictures of the models in the interface take a few frames more.
+    for (var i = 0; i < count || (i < 300 && PortraitStudio.Busy); i++) {
       await TestScene.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
     }
     RenderingServer.ForceDraw(false);

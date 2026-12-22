@@ -1,0 +1,8 @@
+[gd_resource type="FontVariation" format=3]
+
+[ext_resource type="FontFile" path="res://assets/ui/fonts/carved_token.ttf" id="1_60pou"]
+[ext_resource type="FontVariation" path="res://assets/ui/fonts/body_strong.tres" id="2_h4kdb"]
+
+[resource]
+fallbacks = Array[Font]([ExtResource("2_h4kdb")])
+base_font = ExtResource("1_60pou")

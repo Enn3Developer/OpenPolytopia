@@ -5,64 +5,34 @@ using System.Collections.Generic;
 using Godot;
 using OpenPolytopia.Common;
 
-/// <summary>Full-screen modal displaying the 5-branch Polytopia technology tree.</summary>
+/// <summary>
+/// The mat of the technologies: five painted tracks, each with a card on top that opens the two columns below.
+/// A card shows what it gives; only the ones that can be researched now have a price.
+/// </summary>
 public partial class TechTreeOverlay : Control {
-  private static readonly BranchType[] BRANCH_ORDER = [
-    BranchType.Climbing,
-    BranchType.Fishing,
-    BranchType.Hunting,
-    BranchType.Riding,
-    BranchType.Organization,
+  private const float CARD_WIDTH = 112f;
+  private const float CARD_HEIGHT = 146f;
+  private const float GAP = 5f;
+  private const float LINK = 18f;
+  private const float PAD = 3.5f;
+  private const float TRACK_WIDTH = (CARD_WIDTH * 2f) + GAP + (PAD * 2f);
+  private const float TRACK_HEIGHT = (CARD_HEIGHT * 3f) + (LINK * 2f) + (PAD * 2f);
+
+  private static readonly (BranchType Branch, Color Paint)[] _paints = [
+    (BranchType.Climbing, Color.FromHtml("#68747E")),
+    (BranchType.Fishing, Color.FromHtml("#2F6F93")),
+    (BranchType.Hunting, Color.FromHtml("#4E7A3B")),
+    (BranchType.Riding, Color.FromHtml("#B0742A")),
+    (BranchType.Organization, Color.FromHtml("#92443B")),
   ];
 
-  private static readonly Dictionary<BranchType, Color> BRANCH_ACCENTS = new() {
-    [BranchType.Climbing] = new(0.68f, 0.72f, 0.80f),
-    [BranchType.Fishing] = new(0.24f, 0.72f, 0.94f),
-    [BranchType.Hunting] = new(0.42f, 0.80f, 0.44f),
-    [BranchType.Riding] = new(0.94f, 0.70f, 0.28f),
-    [BranchType.Organization] = new(0.76f, 0.56f, 0.96f),
-  };
-
-  private const int NODE_WIDTH = 192;
-  private const int NODE_HEIGHT = 38;
-  private const int PAIR_GAP = 4;
-  private const int ROW_GAP = 8;
-  private const int BADGE_WIDTH = 124;
-
-  private static readonly StyleBoxEmpty EMPTY_FOCUS = new();
-
-  private readonly record struct ButtonStyleSet(
-    StyleBoxFlat Normal,
-    StyleBoxFlat Hover,
-    StyleBoxFlat Pressed,
-    StyleBoxFlat Disabled);
-
-  private readonly Dictionary<BranchType, Button[]> _nodeButtons = new();
-  private readonly Dictionary<BranchType, Label[]> _nodeTitleLabels = new();
-  private readonly Dictionary<BranchType, Label[]> _nodeStatusLabels = new();
-  private readonly Dictionary<BranchType, Label[]> _arrowLabels = new();
-  private readonly Dictionary<BranchType, PanelContainer> _branchBadgePanels = new();
-  private readonly Dictionary<BranchType, Label> _branchBadgeLabels = new();
-  private readonly Dictionary<BranchType, StyleBoxFlat> _branchBadgeStyles = new();
-  private readonly Dictionary<(BranchType Branch, int Slot), string> _slotTechIds = new();
-  private readonly Dictionary<string, TechNodeInfo> _nodeInfoById = new(StringComparer.Ordinal);
-
-  private ButtonStyleSet _styleStdResearched;
-  private ButtonStyleSet _styleStdAvailable;
-  private ButtonStyleSet _styleStdUnaffordable;
-  private ButtonStyleSet _styleStdLocked;
-  private ButtonStyleSet _styleOverrideResearched;
-  private ButtonStyleSet _styleOverrideAvailable;
-  private ButtonStyleSet _styleOverrideUnaffordable;
-  private ButtonStyleSet _styleOverrideLocked;
-  private StyleBoxFlat _overrideBranchBadgeStyle = null!;
-
+  private readonly Dictionary<BranchType, Track> _tracks = [];
   private bool _built;
   private ClientGameState? _state;
   private Label _starsLabel = null!;
-  private Label _citiesLabel = null!;
-  private Label _turnHintLabel = null!;
-  private Label _descriptionLabel = null!;
+  private Label _aboutName = null!;
+  private Label _aboutText = null!;
+  private Label _aboutState = null!;
 
   public event Action<string>? OnResearchRequested;
 
@@ -83,603 +53,214 @@ public partial class TechTreeOverlay : Control {
     ArgumentNullException.ThrowIfNull(state);
     EnsureBuilt();
     Refresh(state);
+    ShowHint();
     Visible = true;
   }
 
-  public void Close() {
-    Visible = false;
-  }
+  public void Close() => Visible = false;
 
   public void Refresh(ClientGameState state) {
     ArgumentNullException.ThrowIfNull(state);
     EnsureBuilt();
     _state = state;
+    _starsLabel.Text = $"{state.MyPlayer?.Stars ?? 0}";
 
-    var stars = state.MyPlayer?.Stars ?? 0;
-    var cities = state.OwnedCities(state.MyPlayerId);
-    _starsLabel.Text = $"★ {stars}";
-    _citiesLabel.Text = cities == 1 ? "1 City" : $"{cities} Cities";
-
-    if (state.Over) {
-      _turnHintLabel.Text = "Game Over";
-      _turnHintLabel.AddThemeColorOverride("font_color", new Color(0.70f, 0.74f, 0.82f));
-    } else if (state.IsMyTurn) {
-      _turnHintLabel.Text = "Select an available tech to research";
-      _turnHintLabel.AddThemeColorOverride("font_color", new Color(0.45f, 0.90f, 0.62f));
-    } else {
-      _turnHintLabel.Text = "Waiting for your turn";
-      _turnHintLabel.AddThemeColorOverride("font_color", new Color(0.95f, 0.74f, 0.34f));
+    var tribe = (TribeType)(state.MyPlayer?.Tribe ?? (uint)TribeType.Imperius);
+    var color = TechCatalog.PlayerColor(state.MyPlayerId);
+    foreach (var info in state.GetTechTreeForMe()) {
+      if (!_tracks.TryGetValue(info.Branch, out var track) || info.SlotIndex is < 0 or >= SubTreeTech.MAX_NODES) continue;
+      track.Cards[info.SlotIndex].Show(info, Portraits.Tech(info.Id, state, tribe, color), state is { IsMyTurn: true, Over: false });
     }
-
-    var nodes = state.GetTechTreeForMe();
-    _nodeInfoById.Clear();
-    var byBranch = new Dictionary<BranchType, TechNodeInfo[]>(BRANCH_ORDER.Length);
-    foreach (var branch in BRANCH_ORDER)
-      byBranch[branch] = new TechNodeInfo[SubTreeTech.MAX_NODES];
-
-    foreach (var info in nodes) {
-      _nodeInfoById[info.Id] = info;
-      if (byBranch.TryGetValue(info.Branch, out var arr) && info.SlotIndex >= 0 && info.SlotIndex < SubTreeTech.MAX_NODES)
-        arr[info.SlotIndex] = info;
-    }
-
-    foreach (var branch in BRANCH_ORDER) {
-      var slots = byBranch[branch];
-      var buttons = _nodeButtons[branch];
-      var titles = _nodeTitleLabels[branch];
-      var statuses = _nodeStatusLabels[branch];
-      var arrows = _arrowLabels[branch];
-      var rootSlot = slots[0];
-      var isOverrideBranch = !string.IsNullOrEmpty(rootSlot.Id) && IsTribeOverrideTech(rootSlot.Id);
-
-      // Show the actual Tier-0 node name on the branch badge (e.g., "Forest Magic" for Elyrion).
-      var badgeLabel = _branchBadgeLabels[branch];
-      var badgePanel = _branchBadgePanels[branch];
-      badgeLabel.Text = !string.IsNullOrWhiteSpace(rootSlot.Name) ? rootSlot.Name : branch.ToString();
-      ApplyBranchBadgeStyle(branch, badgePanel, badgeLabel, isOverrideBranch);
-
-      // Update arrow colors to reflect unlocked prerequisites:
-      // arrow[0]: slot 0 -> tier 1, arrow[1]: slot 1 -> slot 3, arrow[2]: slot 2 -> slot 4
-      SetArrowColor(arrows[0], slots[0].Researched);
-      SetArrowColor(arrows[1], slots[1].Researched);
-      SetArrowColor(arrows[2], slots[2].Researched);
-
-      for (var i = 0; i < SubTreeTech.MAX_NODES; i++) {
-        var info = slots[i];
-        var btn = buttons[i];
-        var title = titles[i];
-        var status = statuses[i];
-        var isOverride = !string.IsNullOrEmpty(info.Id) && IsTribeOverrideTech(info.Id);
-        var specialSuffix = isOverride ? " (Tribe Special)" : "";
-        _slotTechIds[(branch, i)] = info.Id;
-
-        title.Text = isOverride ? $"✦ {info.Name}" : info.Name;
-        var parentIdx = SubTreeTech.ParentOf(i);
-        var parentName = parentIdx >= 0 ? slots[parentIdx].Name : null;
-
-        if (info.Researched) {
-          status.Text = "✓ Researched";
-          status.AddThemeColorOverride("font_color",
-            isOverride ? new Color(0.95f, 0.84f, 0.56f) : new Color(0.45f, 0.92f, 0.60f));
-          title.AddThemeColorOverride("font_color",
-            isOverride ? new Color(0.96f, 0.94f, 1.0f) : new Color(0.92f, 0.98f, 0.94f));
-          ApplyButtonStyleSet(btn, isOverride ? _styleOverrideResearched : _styleStdResearched);
-          btn.Disabled = true;
-          btn.MouseDefaultCursorShape = CursorShape.Arrow;
-          btn.TooltipText = $"{info.Name} (Researched){specialSuffix}\n{info.Description}";
-        } else if (info.CanResearch && info.CanAfford && state.IsMyTurn) {
-          status.Text = $"★ {info.Cost}";
-          status.AddThemeColorOverride("font_color", new Color(0.99f, 0.82f, 0.30f));
-          title.AddThemeColorOverride("font_color",
-            isOverride ? new Color(0.98f, 0.92f, 1.0f) : new Color(0.96f, 0.98f, 1.0f));
-          ApplyButtonStyleSet(btn, isOverride ? _styleOverrideAvailable : _styleStdAvailable);
-          btn.Disabled = false;
-          btn.MouseDefaultCursorShape = CursorShape.PointingHand;
-          btn.TooltipText = $"{info.Name}{specialSuffix} — ★ {info.Cost}\n{info.Description}\nClick to research.";
-        } else if (info.CanResearch) {
-          var reason = !state.IsMyTurn ? "Not your turn" : $"Need {info.Cost - stars} more stars";
-          status.Text = $"★ {info.Cost}";
-          status.AddThemeColorOverride("font_color",
-            isOverride ? new Color(0.80f, 0.68f, 0.96f) : new Color(0.56f, 0.70f, 0.86f));
-          title.AddThemeColorOverride("font_color",
-            isOverride ? new Color(0.88f, 0.80f, 0.96f) : new Color(0.76f, 0.82f, 0.90f));
-          ApplyButtonStyleSet(btn, isOverride ? _styleOverrideUnaffordable : _styleStdUnaffordable);
-          btn.Disabled = true;
-          btn.MouseDefaultCursorShape = CursorShape.Arrow;
-          btn.TooltipText = $"{info.Name}{specialSuffix} — ★ {info.Cost} ({reason})\n{info.Description}";
-        } else {
-          status.Text = $"🔒 ★ {info.Cost}";
-          status.AddThemeColorOverride("font_color",
-            isOverride ? new Color(0.62f, 0.52f, 0.74f) : new Color(0.46f, 0.50f, 0.58f));
-          title.AddThemeColorOverride("font_color",
-            isOverride ? new Color(0.70f, 0.60f, 0.82f) : new Color(0.52f, 0.56f, 0.64f));
-          ApplyButtonStyleSet(btn, isOverride ? _styleOverrideLocked : _styleStdLocked);
-          btn.Disabled = true;
-          btn.MouseDefaultCursorShape = CursorShape.Arrow;
-          btn.TooltipText = $"{info.Name}{specialSuffix} — ★ {info.Cost} (Requires {parentName})\n{info.Description}";
-        }
-      }
-    }
+    foreach (var track in _tracks.Values) track.QueueRedraw();
   }
 
-  private void InitStyleCache() {
-    _styleStdResearched = MakeNodeStyleSet(
-      bg: new Color(0.10f, 0.24f, 0.18f, 0.95f),
-      hoverBg: new Color(0.12f, 0.28f, 0.20f, 0.95f),
-      pressedBg: new Color(0.10f, 0.24f, 0.18f, 0.95f),
-      disabledBg: new Color(0.10f, 0.24f, 0.18f, 0.95f),
-      border: new Color(0.28f, 0.72f, 0.44f, 0.85f),
-      disabledBorder: new Color(0.28f, 0.72f, 0.44f, 0.85f),
-      borderWidth: 1);
-    _styleStdAvailable = MakeNodeStyleSet(
-      bg: new Color(0.14f, 0.30f, 0.48f, 0.98f),
-      hoverBg: new Color(0.20f, 0.40f, 0.62f, 1.0f),
-      pressedBg: new Color(0.12f, 0.25f, 0.42f, 1.0f),
-      disabledBg: new Color(0.14f, 0.30f, 0.48f, 0.98f),
-      border: new Color(0.38f, 0.74f, 0.98f, 0.95f),
-      disabledBorder: new Color(0.38f, 0.74f, 0.98f, 0.95f),
-      borderWidth: 1);
-    _styleStdUnaffordable = MakeNodeStyleSet(
-      bg: new Color(0.13f, 0.19f, 0.28f, 0.92f),
-      hoverBg: new Color(0.15f, 0.22f, 0.32f, 0.92f),
-      pressedBg: new Color(0.13f, 0.19f, 0.28f, 0.92f),
-      disabledBg: new Color(0.12f, 0.17f, 0.26f, 0.92f),
-      border: new Color(0.28f, 0.44f, 0.64f, 0.70f),
-      disabledBorder: new Color(0.26f, 0.38f, 0.56f, 0.60f),
-      borderWidth: 1);
-    _styleStdLocked = MakeNodeStyleSet(
-      bg: new Color(0.09f, 0.11f, 0.16f, 0.88f),
-      hoverBg: new Color(0.09f, 0.11f, 0.16f, 0.88f),
-      pressedBg: new Color(0.09f, 0.11f, 0.16f, 0.88f),
-      disabledBg: new Color(0.09f, 0.11f, 0.16f, 0.88f),
-      border: new Color(0.20f, 0.24f, 0.32f, 0.55f),
-      disabledBorder: new Color(0.20f, 0.24f, 0.32f, 0.55f),
-      borderWidth: 1);
-
-    _styleOverrideResearched = MakeNodeStyleSet(
-      bg: new Color(0.10f, 0.25f, 0.19f, 0.96f),
-      hoverBg: new Color(0.12f, 0.28f, 0.20f, 0.95f),
-      pressedBg: new Color(0.10f, 0.24f, 0.18f, 0.95f),
-      disabledBg: new Color(0.10f, 0.25f, 0.19f, 0.96f),
-      border: new Color(0.88f, 0.72f, 0.38f, 0.92f),
-      disabledBorder: new Color(0.88f, 0.72f, 0.38f, 0.92f),
-      borderWidth: 2);
-    _styleOverrideAvailable = MakeNodeStyleSet(
-      bg: new Color(0.22f, 0.14f, 0.40f, 0.98f),
-      hoverBg: new Color(0.30f, 0.20f, 0.52f, 1.0f),
-      pressedBg: new Color(0.18f, 0.11f, 0.34f, 1.0f),
-      disabledBg: new Color(0.22f, 0.14f, 0.40f, 0.98f),
-      border: new Color(0.90f, 0.72f, 0.38f, 0.98f),
-      disabledBorder: new Color(0.90f, 0.72f, 0.38f, 0.98f),
-      borderWidth: 2);
-    _styleOverrideUnaffordable = MakeNodeStyleSet(
-      bg: new Color(0.16f, 0.13f, 0.26f, 0.94f),
-      hoverBg: new Color(0.18f, 0.15f, 0.30f, 0.94f),
-      pressedBg: new Color(0.16f, 0.13f, 0.26f, 0.94f),
-      disabledBg: new Color(0.16f, 0.13f, 0.26f, 0.94f),
-      border: new Color(0.60f, 0.42f, 0.82f, 0.82f),
-      disabledBorder: new Color(0.60f, 0.42f, 0.82f, 0.82f),
-      borderWidth: 2);
-    _styleOverrideLocked = MakeNodeStyleSet(
-      bg: new Color(0.12f, 0.09f, 0.18f, 0.90f),
-      hoverBg: new Color(0.12f, 0.09f, 0.18f, 0.90f),
-      pressedBg: new Color(0.12f, 0.09f, 0.18f, 0.90f),
-      disabledBg: new Color(0.12f, 0.09f, 0.18f, 0.90f),
-      border: new Color(0.42f, 0.30f, 0.58f, 0.68f),
-      disabledBorder: new Color(0.42f, 0.30f, 0.58f, 0.68f),
-      borderWidth: 2);
-
-    _overrideBranchBadgeStyle = MakeBox(
-      new Color(0.20f, 0.10f, 0.32f, 0.95f),
-      new Color(0.88f, 0.70f, 0.40f, 0.92f),
-      cornerRadius: 8,
-      borderWidth: 1,
-      padX: 8,
-      padY: 4);
-
-    _branchBadgeStyles.Clear();
-    foreach (var branch in BRANCH_ORDER) {
-      var accent = BRANCH_ACCENTS.GetValueOrDefault(branch, new Color(0.6f, 0.7f, 0.9f));
-      _branchBadgeStyles[branch] = MakeBox(
-        new Color(accent.R * 0.18f, accent.G * 0.18f, accent.B * 0.18f, 0.90f),
-        new Color(accent.R, accent.G, accent.B, 0.65f),
-        cornerRadius: 8,
-        borderWidth: 1,
-        padX: 8,
-        padY: 4);
-    }
-  }
+  // Layout -------------------------------------------------------------------------------------------------------
 
   private void EnsureBuilt() {
     if (_built) return;
     _built = true;
-
-    InitStyleCache();
     SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     MouseFilter = MouseFilterEnum.Stop;
 
-    // Dimmed backdrop (click outside modal to close)
-    var backdrop = new ColorRect {
-      Color = new Color(10f / 255f, 14f / 255f, 24f / 255f, 0.78f),
-      MouseFilter = MouseFilterEnum.Stop,
-    };
-    backdrop.GuiInput += @event => {
-      if (@event is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) {
-        SoundManager.Instance?.PlayClick();
-        Close();
+    var mat = Ui.Row(8);
+    foreach (var (branch, paint) in _paints) {
+      var track = new Track(paint);
+      foreach (var card in track.Cards) {
+        card.MouseEntered += () => Describe(card.Info);
+        card.MouseExited += ShowHint;
+        card.Pressed += () => {
+          if (!card.Disabled) OnResearchRequested?.Invoke(card.Info.Id);
+        };
       }
-    };
-    AddChild(backdrop);
-    backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-
-    // Centered modal container
-    var center = new CenterContainer {
-      MouseFilter = MouseFilterEnum.Ignore,
-    };
-    AddChild(center);
-    center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-
-    var panel = new PanelContainer {
-      MouseFilter = MouseFilterEnum.Stop,
-      CustomMinimumSize = new Vector2(856, 0),
-    };
-    var panelStyle = MakeBox(
-      new Color(0.07f, 0.10f, 0.16f, 0.97f),
-      new Color(0.26f, 0.36f, 0.52f, 0.85f),
-      cornerRadius: 14,
-      borderWidth: 1,
-      padX: 20,
-      padY: 12);
-    panelStyle.ShadowColor = new Color(0f, 0f, 0f, 0.55f);
-    panelStyle.ShadowSize = 20;
-    panel.AddThemeStyleboxOverride("panel", panelStyle);
-    center.AddChild(panel);
-
-    var root = new VBoxContainer();
-    root.AddThemeConstantOverride("separation", 8);
-    panel.AddChild(root);
-
-    // Header
-    var header = new HBoxContainer();
-    header.AddThemeConstantOverride("separation", 12);
-    root.AddChild(header);
-
-    var titleBox = new VBoxContainer();
-    titleBox.AddThemeConstantOverride("separation", 1);
-    header.AddChild(titleBox);
-
-    var title = new Label { Text = "Technology Tree" };
-    title.AddThemeFontSizeOverride("font_size", 20);
-    title.AddThemeColorOverride("font_color", new Color(0.95f, 0.97f, 1.0f));
-    titleBox.AddChild(title);
-
-    _turnHintLabel = new Label { Text = "" };
-    _turnHintLabel.AddThemeFontSizeOverride("font_size", 12);
-    titleBox.AddChild(_turnHintLabel);
-
-    var spacer = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-    header.AddChild(spacer);
-
-    // Stars pill
-    var starsPill = MakePill(new Color(0.16f, 0.14f, 0.08f, 0.95f), new Color(0.86f, 0.66f, 0.18f, 0.80f));
-    _starsLabel = new Label { Text = "★ 0" };
-    _starsLabel.AddThemeFontSizeOverride("font_size", 15);
-    _starsLabel.AddThemeColorOverride("font_color", new Color(0.99f, 0.82f, 0.28f));
-    starsPill.AddChild(_starsLabel);
-    header.AddChild(starsPill);
-
-    // Cities pill
-    var citiesPill = MakePill(new Color(0.10f, 0.15f, 0.24f, 0.95f), new Color(0.32f, 0.44f, 0.62f, 0.75f));
-    citiesPill.TooltipText = "Tech cost = Owned Cities × (Tier + 1) + 4";
-    _citiesLabel = new Label { Text = "0 Cities" };
-    _citiesLabel.AddThemeFontSizeOverride("font_size", 13);
-    _citiesLabel.AddThemeColorOverride("font_color", new Color(0.78f, 0.86f, 0.96f));
-    citiesPill.AddChild(_citiesLabel);
-    header.AddChild(citiesPill);
-
-    // Close button
-    var closeBtn = new Button {
-      Text = "✕",
-      CustomMinimumSize = new Vector2(36, 34),
-      MouseDefaultCursorShape = CursorShape.PointingHand,
-    };
-    closeBtn.AddThemeFontSizeOverride("font_size", 16);
-    closeBtn.AddThemeColorOverride("font_color", new Color(0.85f, 0.88f, 0.94f));
-    ApplyNodeStyle(closeBtn,
-      bg: new Color(0.14f, 0.18f, 0.26f, 0.95f),
-      hoverBg: new Color(0.58f, 0.20f, 0.24f, 0.95f),
-      pressedBg: new Color(0.46f, 0.14f, 0.18f, 0.95f),
-      disabledBg: new Color(0.14f, 0.18f, 0.26f, 0.50f),
-      border: new Color(0.30f, 0.38f, 0.52f, 0.70f),
-      disabledBorder: new Color(0.24f, 0.28f, 0.36f, 0.40f));
-    closeBtn.Pressed += () => {
-      SoundManager.Instance?.PlayClick();
-      Close();
-    };
-    header.AddChild(closeBtn);
-
-    root.AddChild(MakeDivider());
-
-    // Column headers
-    var colHeader = new HBoxContainer();
-    colHeader.AddThemeConstantOverride("separation", 8);
-    root.AddChild(colHeader);
-    colHeader.AddChild(MakeColumnLabel("BRANCH", BADGE_WIDTH));
-    colHeader.AddChild(MakeColumnLabel("TIER 1", NODE_WIDTH));
-    colHeader.AddChild(MakeColumnLabel("", 24));
-    colHeader.AddChild(MakeColumnLabel("TIER 2", NODE_WIDTH));
-    colHeader.AddChild(MakeColumnLabel("", 24));
-    colHeader.AddChild(MakeColumnLabel("TIER 3", NODE_WIDTH));
-
-    // 5-branch tree rows inside a ScrollContainer sized to fit cleanly inside 1280x720
-    var rowsHeight = (BRANCH_ORDER.Length * ((NODE_HEIGHT * 2) + PAIR_GAP)) + ((BRANCH_ORDER.Length - 1) * ROW_GAP);
-    var scroll = new ScrollContainer {
-      HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-      VerticalScrollMode = ScrollContainer.ScrollMode.Auto,
-      CustomMinimumSize = new Vector2(0, Math.Min(rowsHeight, 440)),
-    };
-    root.AddChild(scroll);
-
-    var rowsBox = new VBoxContainer {
-      SizeFlagsHorizontal = SizeFlags.ExpandFill,
-    };
-    rowsBox.AddThemeConstantOverride("separation", ROW_GAP);
-    scroll.AddChild(rowsBox);
-
-    foreach (var branch in BRANCH_ORDER)
-      rowsBox.AddChild(BuildBranchRow(branch));
-
-    root.AddChild(MakeDivider());
-
-    // Hover description bar
-    var descBar = new PanelContainer();
-    descBar.AddThemeStyleboxOverride("panel", MakeBox(
-      new Color(0.05f, 0.07f, 0.12f, 0.90f),
-      new Color(0.20f, 0.28f, 0.42f, 0.65f),
-      cornerRadius: 8,
-      borderWidth: 1,
-      padX: 12,
-      padY: 6));
-    root.AddChild(descBar);
-
-    _descriptionLabel = new Label {
-      Text = "Hover over any technology to see what it unlocks.",
-      AutowrapMode = TextServer.AutowrapMode.WordSmart,
-      CustomMinimumSize = new Vector2(0, 18),
-    };
-    _descriptionLabel.AddThemeFontSizeOverride("font_size", 12);
-    _descriptionLabel.AddThemeColorOverride("font_color", new Color(0.74f, 0.82f, 0.92f));
-    descBar.AddChild(_descriptionLabel);
-  }
-
-  private HBoxContainer BuildBranchRow(BranchType branch) {
-    var row = new HBoxContainer();
-    row.AddThemeConstantOverride("separation", 8);
-
-    // Branch badge
-    var badge = new PanelContainer {
-      CustomMinimumSize = new Vector2(BADGE_WIDTH, 32),
-      SizeFlagsVertical = SizeFlags.ShrinkCenter,
-    };
-    var badgeLabel = new Label {
-      Text = branch.ToString(),
-      HorizontalAlignment = HorizontalAlignment.Center,
-      VerticalAlignment = VerticalAlignment.Center,
-      ClipText = false,
-    };
-    badgeLabel.AddThemeFontSizeOverride("font_size", 12);
-    ApplyBranchBadgeStyle(branch, badge, badgeLabel, isOverride: false);
-    badge.AddChild(badgeLabel);
-    row.AddChild(badge);
-    _branchBadgePanels[branch] = badge;
-    _branchBadgeLabels[branch] = badgeLabel;
-
-    var buttons = new Button[SubTreeTech.MAX_NODES];
-    var titles = new Label[SubTreeTech.MAX_NODES];
-    var statuses = new Label[SubTreeTech.MAX_NODES];
-    var arrows = new Label[3];
-
-    // Tier 0 (slot 0)
-    buttons[0] = CreateNodeButton(branch, 0, out titles[0], out statuses[0]);
-    buttons[0].SizeFlagsVertical = SizeFlags.ShrinkCenter;
-    row.AddChild(buttons[0]);
-
-    // Arrow slot 0 -> Tier 1
-    arrows[0] = MakeArrowLabel(NODE_HEIGHT);
-    arrows[0].SizeFlagsVertical = SizeFlags.ShrinkCenter;
-    row.AddChild(arrows[0]);
-
-    // Tier 1 (slots 1 & 2 stacked)
-    var tier1Box = new VBoxContainer();
-    tier1Box.AddThemeConstantOverride("separation", PAIR_GAP);
-    buttons[1] = CreateNodeButton(branch, 1, out titles[1], out statuses[1]);
-    buttons[2] = CreateNodeButton(branch, 2, out titles[2], out statuses[2]);
-    tier1Box.AddChild(buttons[1]);
-    tier1Box.AddChild(buttons[2]);
-    row.AddChild(tier1Box);
-
-    // Stacked arrows aligned with slot 1 -> slot 3 and slot 2 -> slot 4
-    var arrowBox = new VBoxContainer();
-    arrowBox.AddThemeConstantOverride("separation", PAIR_GAP);
-    arrows[1] = MakeArrowLabel(NODE_HEIGHT);
-    arrows[2] = MakeArrowLabel(NODE_HEIGHT);
-    arrowBox.AddChild(arrows[1]);
-    arrowBox.AddChild(arrows[2]);
-    row.AddChild(arrowBox);
-
-    // Tier 2 (slots 3 & 4 stacked, aligned with parents)
-    var tier2Box = new VBoxContainer();
-    tier2Box.AddThemeConstantOverride("separation", PAIR_GAP);
-    buttons[3] = CreateNodeButton(branch, 3, out titles[3], out statuses[3]);
-    buttons[4] = CreateNodeButton(branch, 4, out titles[4], out statuses[4]);
-    tier2Box.AddChild(buttons[3]);
-    tier2Box.AddChild(buttons[4]);
-    row.AddChild(tier2Box);
-
-    _nodeButtons[branch] = buttons;
-    _nodeTitleLabels[branch] = titles;
-    _nodeStatusLabels[branch] = statuses;
-    _arrowLabels[branch] = arrows;
-    return row;
-  }
-
-  private Button CreateNodeButton(BranchType branch, int slotIndex, out Label titleLabel, out Label statusLabel) {
-    var btn = new Button {
-      CustomMinimumSize = new Vector2(NODE_WIDTH, NODE_HEIGHT),
-      ClipText = false,
-      FocusMode = FocusModeEnum.None,
-    };
-
-    var content = new VBoxContainer {
-      MouseFilter = MouseFilterEnum.Ignore,
-      Alignment = BoxContainer.AlignmentMode.Center,
-    };
-    content.AddThemeConstantOverride("separation", -1);
-    btn.AddChild(content);
-    content.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-
-    titleLabel = new Label {
-      HorizontalAlignment = HorizontalAlignment.Center,
-      MouseFilter = MouseFilterEnum.Ignore,
-      ClipText = true,
-    };
-    titleLabel.AddThemeFontSizeOverride("font_size", 12);
-    content.AddChild(titleLabel);
-
-    statusLabel = new Label {
-      HorizontalAlignment = HorizontalAlignment.Center,
-      MouseFilter = MouseFilterEnum.Ignore,
-      ClipText = true,
-    };
-    statusLabel.AddThemeFontSizeOverride("font_size", 10);
-    content.AddChild(statusLabel);
-
-    var key = (branch, slotIndex);
-    btn.Pressed += () => {
-      if (_state == null || !_state.IsMyTurn) return;
-      if (_slotTechIds.TryGetValue(key, out var techId) && _nodeInfoById.TryGetValue(techId, out var info) &&
-          info.CanResearch && info.CanAfford)
-        OnResearchRequested?.Invoke(techId);
-    };
-    btn.MouseEntered += () => UpdateDescriptionForSlot(branch, slotIndex);
-    return btn;
-  }
-
-  private void UpdateDescriptionForSlot(BranchType branch, int slotIndex) {
-    if (!_slotTechIds.TryGetValue((branch, slotIndex), out var techId)) return;
-    if (!_nodeInfoById.TryGetValue(techId, out var info)) return;
-
-    var isOverride = !string.IsNullOrEmpty(info.Id) && IsTribeOverrideTech(info.Id);
-    var prefix = isOverride ? "✦ " : "";
-    var special = isOverride ? " • Tribe Special" : "";
-    var suffix = info.Researched
-      ? "Researched"
-      : info.CanResearch
-        ? $"★ {info.Cost}"
-        : $"Locked • ★ {info.Cost}";
-    _descriptionLabel.Text = $"{prefix}{info.Name} ({suffix}{special}) — {info.Description}";
-  }
-
-  private static bool IsTribeOverrideTech(string techId) =>
-    techId is "forest_magic" or "sanctuary" or "dragon_taming";
-
-  private void ApplyBranchBadgeStyle(BranchType branch, PanelContainer badge, Label badgeLabel, bool isOverride) {
-    if (isOverride) {
-      badge.AddThemeStyleboxOverride("panel", _overrideBranchBadgeStyle);
-      badgeLabel.AddThemeColorOverride("font_color", new Color(0.96f, 0.86f, 0.98f));
-      return;
+      _tracks[branch] = track;
+      mat.AddChild(track);
     }
 
-    var accent = BRANCH_ACCENTS.GetValueOrDefault(branch, new Color(0.6f, 0.7f, 0.9f));
-    badge.AddThemeStyleboxOverride("panel", _branchBadgeStyles[branch]);
-    badgeLabel.AddThemeColorOverride("font_color", accent.Lightened(0.18f));
+    _aboutName = Ui.Text("", "OnWood");
+    _aboutText = Ui.Paragraph("", "OnWoodCaption");
+    _aboutState = Ui.Text("", "OnWoodStrong", UiTheme.BrassLight);
+    var about = Ui.Row(16, _aboutName, _aboutText, _aboutState);
+    about.CustomMinimumSize = new Vector2(0f, 34f);
+    var window = Ui.Panel("Tray", Ui.Column(8, mat, Ui.Margin(10, 0, 10, 0, about)));
+    var stage = Ui.Stage(window, Close, 62f);
+    stage.Visible = true;
+    AddChild(stage);
+    stage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+
+    // The stars stay where they always are, and the way out is where the menu was.
+    _starsLabel = Ui.Text("0", "OnWoodNumber");
+    var purse = Ui.Plaque("star", _starsLabel);
+    AddChild(purse);
+    purse.Position = new Vector2(24f, 16f);
+    var title = Ui.Plaque("book", Ui.Text("Technologies", "OnWood"));
+    AddChild(title);
+    title.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop);
+    title.GrowHorizontal = GrowDirection.Both;
+    (title.OffsetTop, title.OffsetBottom) = (16f, 16f);
+    var close = Ui.Button("Close", "FloatButton", Close, "close", "Back to the board (Esc)");
+    close.CustomMinimumSize = new Vector2(0f, 56f);
+    AddChild(close);
+    close.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
+    close.GrowHorizontal = GrowDirection.Begin;
+    (close.OffsetLeft, close.OffsetRight, close.OffsetTop, close.OffsetBottom) = (-16f, -16f, 16f, 16f);
   }
 
-  private static Label MakeColumnLabel(string text, float width) {
-    var label = new Label {
-      Text = text,
-      CustomMinimumSize = new Vector2(width, 0),
-      HorizontalAlignment = HorizontalAlignment.Center,
+  // Words below the cards -------------------------------------------------------------------------------------------
+
+  private void ShowHint() {
+    _aboutName.Text = "";
+    _aboutText.Text = "Every city you own makes technologies cost more.";
+    _aboutState.Text = "";
+  }
+
+  private void Describe(in TechNodeInfo info) {
+    if (_state == null || string.IsNullOrEmpty(info.Id)) return;
+    _aboutName.Text = info.Name;
+    _aboutText.Text = info.Description;
+    var missing = info.Cost - (long)(_state.MyPlayer?.Stars ?? 0);
+    _aboutState.Text = info switch {
+      { Researched: true } => "Researched",
+      { CanResearch: false } => $"{info.Cost}★ after {ParentName(info)}",
+      _ when missing > 0 => $"{missing}★ missing",
+      _ when !_state.IsMyTurn => "Wait for your turn",
+      _ => $"Research for {info.Cost}★",
     };
-    label.AddThemeFontSizeOverride("font_size", 10);
-    label.AddThemeColorOverride("font_color", new Color(0.54f, 0.64f, 0.78f));
-    return label;
   }
 
-  private static Label MakeArrowLabel(float height) {
-    var label = new Label {
-      Text = "→",
-      CustomMinimumSize = new Vector2(24, height),
-      HorizontalAlignment = HorizontalAlignment.Center,
-      VerticalAlignment = VerticalAlignment.Center,
-    };
-    label.AddThemeFontSizeOverride("font_size", 18);
-    label.AddThemeColorOverride("font_color", new Color(0.38f, 0.48f, 0.64f));
-    return label;
+  private string ParentName(in TechNodeInfo info) {
+    var parent = SubTreeTech.ParentOf(info.SlotIndex);
+    return parent < 0 ? "" : _tracks[info.Branch].Cards[parent].Info.Name;
   }
 
-  private static void SetArrowColor(Label arrow, bool unlocked) {
-    arrow.AddThemeColorOverride("font_color",
-      unlocked ? new Color(0.42f, 0.86f, 0.58f) : new Color(0.30f, 0.36f, 0.48f));
+  // Pieces ------------------------------------------------------------------------------------------------------------
+
+  /// <summary>One branch: its groove in the wood and the inlays that join a card to the ones it opens.</summary>
+  private sealed partial class Track : Control {
+    private readonly CarvedBox _groove;
+    private readonly Color _shut;
+
+    public TechCard[] Cards { get; } = new TechCard[SubTreeTech.MAX_NODES];
+
+    public Track() : this(Colors.Gray) { }
+
+    public Track(Color paint) {
+      _groove = new CarvedBox { Face = paint, Light = paint.Darkened(0.45f), Side = paint.Lightened(0.22f), Cut = 16f, Bevel = 2f, Depth = 2f };
+      _shut = paint.Darkened(0.42f);
+      CustomMinimumSize = new Vector2(TRACK_WIDTH, TRACK_HEIGHT);
+      MouseFilter = MouseFilterEnum.Ignore;
+      for (var i = 0; i < Cards.Length; i++) {
+        Cards[i] = new TechCard(paint, Spot(i));
+        AddChild(Cards[i]);
+      }
+    }
+
+    private static Vector2 Spot(int slot) {
+      var x = slot == 0 ? (TRACK_WIDTH - CARD_WIDTH) * 0.5f : slot is 1 or 3 ? PAD : PAD + CARD_WIDTH + GAP;
+      var row = slot == 0 ? 0 : slot < 3 ? 1 : 2;
+      return new Vector2(x, PAD + (row * (CARD_HEIGHT + LINK)));
+    }
+
+    public override void _Draw() {
+      DrawStyleBox(_groove, new Rect2(Vector2.Zero, Size));
+      for (var slot = 1; slot < Cards.Length; slot++) {
+        var parent = SubTreeTech.ParentOf(slot);
+        var from = Spot(parent) + new Vector2(CARD_WIDTH * 0.5f, CARD_HEIGHT - 6f);
+        var to = Spot(slot) + new Vector2(CARD_WIDTH * 0.5f, 6f);
+        var middle = Spot(slot).Y - (LINK * 0.5f);
+        Vector2[] path = [from, new(from.X, middle), new(to.X, middle), to];
+        DrawPolyline(path, Cards[parent].Info.Researched ? UiTheme.BrassLight : _shut, 5f, antialiased: true);
+      }
+    }
   }
 
-  private static PanelContainer MakePill(Color bg, Color border) {
-    var pill = new PanelContainer {
-      SizeFlagsVertical = SizeFlags.ShrinkCenter,
-    };
-    pill.AddThemeStyleboxOverride("panel", MakeBox(bg, border, cornerRadius: 16, borderWidth: 1, padX: 12, padY: 4));
-    return pill;
-  }
+  /// <summary>Dark while it is out of reach, golden when it can be taken, plain with a tick once it is known.</summary>
+  private sealed partial class TechCard : Button {
+    private const float ART = 88f;
+    private const float COIN = 40f;
+    private const float RAISE = 5f;
 
-  private static ColorRect MakeDivider() => new() {
-    Color = new Color(0.24f, 0.32f, 0.46f, 0.55f),
-    CustomMinimumSize = new Vector2(0, 1),
-    MouseFilter = MouseFilterEnum.Ignore,
-  };
+    private readonly TextureRect _picture = Ui.Picture(UiTheme.Icon("star"), ART, ART);
+    private readonly Label _name = Ui.Paragraph("", "CardName", HorizontalAlignment.Center).Sized(15);
+    private readonly TextureRect _coin = Ui.Token("coin", COIN);
+    private readonly Label _price = Ui.Text("", "Number", align: HorizontalAlignment.Center);
+    private readonly TextureRect _known = Ui.Icon("check", 22f, UiTheme.Success);
+    private readonly CarvedBox _dark;
+    private readonly Vector2 _spot;
+    private Tween? _raise;
 
-  private static ButtonStyleSet MakeNodeStyleSet(
-    Color bg,
-    Color hoverBg,
-    Color pressedBg,
-    Color disabledBg,
-    Color border,
-    Color disabledBorder,
-    int borderWidth = 1) => new(
-    MakeBox(bg, border, 8, borderWidth, 6, 3),
-    MakeBox(hoverBg, border.Lightened(0.18f), 8, 2, 6, 3),
-    MakeBox(pressedBg, border, 8, 2, 6, 3),
-    MakeBox(disabledBg, disabledBorder, 8, borderWidth, 6, 3));
+    public TechNodeInfo Info { get; private set; }
 
-  private static void ApplyButtonStyleSet(Button btn, in ButtonStyleSet styles) {
-    btn.AddThemeStyleboxOverride("normal", styles.Normal);
-    btn.AddThemeStyleboxOverride("hover", styles.Hover);
-    btn.AddThemeStyleboxOverride("pressed", styles.Pressed);
-    btn.AddThemeStyleboxOverride("disabled", styles.Disabled);
-    btn.AddThemeStyleboxOverride("focus", EMPTY_FOCUS);
-  }
+    public TechCard() : this(Colors.Gray, Vector2.Zero) { }
 
-  private static void ApplyNodeStyle(
-    Button btn,
-    Color bg,
-    Color hoverBg,
-    Color pressedBg,
-    Color disabledBg,
-    Color border,
-    Color disabledBorder,
-    int borderWidth = 1) =>
-    ApplyButtonStyleSet(btn, MakeNodeStyleSet(bg, hoverBg, pressedBg, disabledBg, border, disabledBorder, borderWidth));
+    public TechCard(Color paint, Vector2 spot) {
+      _spot = spot;
+      _dark = new CarvedBox { Face = paint.Darkened(0.38f), Light = paint.Darkened(0.12f), Side = paint.Darkened(0.66f), Cut = 12f, Bevel = 1.5f, Depth = 4f };
+      FocusMode = FocusModeEnum.None;
+      Position = spot;
+      Size = CustomMinimumSize = new Vector2(CARD_WIDTH, CARD_HEIGHT);
+      Put(_picture, new Vector2((CARD_WIDTH - ART) * 0.5f, 7f), new Vector2(ART, ART));
+      _name.AutowrapMode = TextServer.AutowrapMode.Word;
+      Put(_name, new Vector2(1f, ART + 8f), new Vector2(CARD_WIDTH - 2f, CARD_HEIGHT - ART - 16f));
+      Put(_coin, new Vector2(-5f, -6f), new Vector2(COIN, COIN));
+      Put(_price, new Vector2(-5f, -7f), new Vector2(COIN, COIN));
+      Put(_known, new Vector2(CARD_WIDTH - 31f, 9f), new Vector2(22f, 22f));
+      MouseEntered += () => Raise(true);
+      MouseExited += () => Raise(false);
+    }
 
-  private static StyleBoxFlat MakeBox(Color bg, Color border, int cornerRadius, int borderWidth, float padX, float padY) {
-    var style = new StyleBoxFlat {
-      BgColor = bg,
-      BorderColor = border,
-      ContentMarginLeft = padX,
-      ContentMarginRight = padX,
-      ContentMarginTop = padY,
-      ContentMarginBottom = padY,
-    };
-    style.SetCornerRadiusAll(cornerRadius);
-    style.SetBorderWidthAll(borderWidth);
-    return style;
+    private void Put(Control part, Vector2 at, Vector2 size) {
+      AddChild(part);
+      part.CustomMinimumSize = size;
+      (part.Position, part.Size) = (at, size);
+    }
+
+    public void Show(in TechNodeInfo info, Texture2D picture, bool playing) {
+      Info = info;
+      _picture.Texture = picture;
+      _name.Text = info.Name;
+      var open = info is { CanResearch: true, Researched: false };
+      var ready = open && info.CanAfford && playing;
+      var shut = !open && !info.Researched;
+
+      Disabled = !ready;
+      MouseDefaultCursorShape = ready ? CursorShape.PointingHand : CursorShape.Arrow;
+      ThemeTypeVariation = ready ? "CardPrimaryButton" : "CardButton";
+      AddThemeStyleboxOverride("disabled", shut ? _dark : GetThemeStylebox("normal", "CardButton"));
+      _name.Paint(shut ? new Color(UiTheme.Cream, 0.80f) : UiTheme.Ink);
+      _picture.Modulate = shut ? new Color(0.72f, 0.72f, 0.72f, 0.55f) : Colors.White;
+      _known.Visible = info.Researched;
+      _coin.Visible = _price.Visible = open;
+      _price.Text = $"{info.Cost}";
+      _price.Paint(info.CanAfford ? UiTheme.InkDeep : UiTheme.Danger);
+      if (!ready) Raise(false);
+    }
+
+    private void Raise(bool up) {
+      if (up && Disabled) return;
+      _raise?.Kill();
+      if (!IsInsideTree()) return;
+      _raise = CreateTween();
+      _raise.TweenProperty(this, "position", up ? _spot - new Vector2(0f, RAISE) : _spot, 0.10f);
+    }
   }
 }

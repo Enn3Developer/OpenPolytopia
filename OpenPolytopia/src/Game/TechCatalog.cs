@@ -133,41 +133,53 @@ public static class TechCatalog {
       : _playerColors[(playerId % (uint)(_playerColors.Length - 1)) + 1];
 
   public static Color BiomeGroundColor(TribeType biome) => biome switch {
-    TribeType.Imperius => new(0.45f, 0.74f, 0.33f),
-    TribeType.Bardur => new(0.47f, 0.57f, 0.44f),
-    TribeType.Oumaji => new(0.89f, 0.76f, 0.42f),
-    TribeType.Kickoo => new(0.33f, 0.75f, 0.42f),
-    TribeType.Vengir => new(0.34f, 0.31f, 0.38f),
-    TribeType.Elyrion => new(0.28f, 0.76f, 0.64f),
-    TribeType.XinXi => new(0.42f, 0.68f, 0.38f),
-    TribeType.Zebasi => new(0.84f, 0.74f, 0.34f),
-    TribeType.Hoodrick => new(0.36f, 0.60f, 0.28f),
-    TribeType.AiMo => new(0.34f, 0.72f, 0.68f),
-    TribeType.Quetzali => new(0.20f, 0.64f, 0.34f),
-    TribeType.Yadakk => new(0.78f, 0.60f, 0.34f),
-    (TribeType)12 => new(0.76f, 0.89f, 0.96f),
-    (TribeType)13 => new(0.24f, 0.66f, 0.68f),
-    (TribeType)14 => new(0.46f, 0.66f, 0.20f),
-    _ => new(0.45f, 0.74f, 0.33f),
+    TribeType.Imperius => Color.FromHtml("#86B956"),
+    TribeType.Bardur => Color.FromHtml("#9BB08F"),
+    TribeType.Oumaji => Color.FromHtml("#E6C47C"),
+    TribeType.Kickoo => Color.FromHtml("#5DBE79"),
+    TribeType.Vengir => Color.FromHtml("#7A6C7E"),
+    TribeType.Elyrion => Color.FromHtml("#8CC7A8"),
+    TribeType.XinXi => Color.FromHtml("#A3C267"),
+    TribeType.Zebasi => Color.FromHtml("#DDB154"),
+    TribeType.Hoodrick => Color.FromHtml("#A9A04E"),
+    TribeType.AiMo => Color.FromHtml("#86C4AE"),
+    TribeType.Quetzali => Color.FromHtml("#57A85E"),
+    TribeType.Yadakk => Color.FromHtml("#C9B469"),
+    TribeType.Polaris => Color.FromHtml("#DCE9EE"),
+    TribeType.Aquarion => Color.FromHtml("#D9CB9A"),
+    TribeType.Cymanti => Color.FromHtml("#8E9A3F"),
+    _ => Color.FromHtml("#86B956"),
+  };
+
+  /// <summary>Beach where the land of a biome meets the sea.</summary>
+  public static Color BiomeShoreColor(TribeType biome) => biome switch {
+    TribeType.Bardur => Color.FromHtml("#B9B6AE"),
+    TribeType.Vengir => Color.FromHtml("#5E5460"),
+    TribeType.Elyrion => Color.FromHtml("#E2D0DE"),
+    TribeType.AiMo => Color.FromHtml("#CFCBBE"),
+    TribeType.Polaris => Color.FromHtml("#F1F6F7"),
+    TribeType.Aquarion => Color.FromHtml("#F2E4BE"),
+    TribeType.Cymanti => Color.FromHtml("#A39569"),
+    _ => Color.FromHtml("#EFDCAE"),
   };
 
   public static Color BiomeForestColor(TribeType biome) => biome switch {
-    TribeType.Imperius => new(0.20f, 0.48f, 0.19f),
-    TribeType.Bardur => new(0.18f, 0.31f, 0.25f),
-    TribeType.Oumaji => new(0.42f, 0.54f, 0.22f),
-    TribeType.Kickoo => new(0.13f, 0.46f, 0.26f),
-    TribeType.Vengir => new(0.22f, 0.18f, 0.26f),
-    TribeType.Elyrion => new(0.68f, 0.26f, 0.66f),
-    TribeType.XinXi => new(0.96f, 0.45f, 0.71f),
-    TribeType.Zebasi => new(0.42f, 0.52f, 0.18f),
-    TribeType.Hoodrick => new(0.85f, 0.47f, 0.02f),
-    TribeType.AiMo => new(0.14f, 0.46f, 0.48f),
-    TribeType.Quetzali => new(0.08f, 0.40f, 0.22f),
-    TribeType.Yadakk => new(0.34f, 0.46f, 0.26f),
-    (TribeType)12 => new(0.44f, 0.72f, 0.88f),
-    (TribeType)13 => new(0.88f, 0.42f, 0.44f),
-    (TribeType)14 => new(0.60f, 0.86f, 0.16f),
-    _ => new(0.20f, 0.48f, 0.19f),
+    TribeType.Imperius => Color.FromHtml("#5C9440"),
+    TribeType.Bardur => Color.FromHtml("#3F6B52"),
+    TribeType.Oumaji => Color.FromHtml("#8A9A48"),
+    TribeType.Kickoo => Color.FromHtml("#2F9160"),
+    TribeType.Vengir => Color.FromHtml("#4A3F50"),
+    TribeType.Elyrion => Color.FromHtml("#A877C2"),
+    TribeType.XinXi => Color.FromHtml("#E59AB4"),
+    TribeType.Zebasi => Color.FromHtml("#9A9440"),
+    TribeType.Hoodrick => Color.FromHtml("#C7702F"),
+    TribeType.AiMo => Color.FromHtml("#3F8C86"),
+    TribeType.Quetzali => Color.FromHtml("#2C7A48"),
+    TribeType.Yadakk => Color.FromHtml("#8A8A46"),
+    TribeType.Polaris => Color.FromHtml("#8FC3DA"),
+    TribeType.Aquarion => Color.FromHtml("#D9796B"),
+    TribeType.Cymanti => Color.FromHtml("#6E4B72"),
+    _ => Color.FromHtml("#5C9440"),
   };
 
   public static string TechDisplayName(string techId) {
@@ -267,7 +279,7 @@ public static class TechCatalog {
     BuildingType.Road => "Road",
     BuildingType.Market => "Market",
     BuildingType.Sanctuary => "Sanctuary",
-    _ => FormatPascalCase(type.ToString()),
+    _ => Spaced(type.ToString()),
   };
 
   public static string TribeSummary(TribeType tribe) => tribe switch {
@@ -308,7 +320,7 @@ public static class TechCatalog {
     TroopType.Juggernaut => "Juggernaut",
     TroopType.Dinghy => "Dinghy",
     TroopType.Pirate => "Pirate",
-    _ => FormatPascalCase(type.ToString()),
+    _ => Spaced(type.ToString()),
   };
 
   public static string SkillDisplayName(Skill skill) => SkillDisplayName(skill.ToString());
@@ -367,7 +379,7 @@ public static class TechCatalog {
     return names[index];
   }
 
-  private static string FormatPascalCase(string value) {
+  internal static string Spaced(string value) {
     if (string.IsNullOrEmpty(value)) return value;
     var sb = new StringBuilder(value.Length + 4);
     for (var i = 0; i < value.Length; i++) {

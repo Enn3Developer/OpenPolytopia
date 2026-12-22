@@ -1,0 +1,265 @@
+namespace OpenPolytopia;
+
+using System;
+using System.Collections.Generic;
+using Godot;
+
+/// <summary>
+/// Shortcuts to put screens together. The look comes from the project theme: controls only say which variation
+/// they are (<c>PrimaryButton</c>, <c>Heading</c>, <c>Inset</c>…), see <c>assets/ui/theme.tres</c>.
+/// </summary>
+internal static class Ui {
+  private static readonly Dictionary<Color, StyleBoxFlat> _pills = [];
+
+  // Text --------------------------------------------------------------------------------------------------------
+
+  public static Label Text(string text, string variation = "", Color? color = null, HorizontalAlignment align = HorizontalAlignment.Left) {
+    var label = new Label {
+      Text = text,
+      ThemeTypeVariation = variation,
+      HorizontalAlignment = align,
+      VerticalAlignment = VerticalAlignment.Center,
+      MouseFilter = Control.MouseFilterEnum.Ignore,
+    };
+    if (color is { } c) label.Paint(c);
+    return label;
+  }
+
+  /// <summary>Text that goes to a new line instead of widening its panel.</summary>
+  public static Label Paragraph(string text, string variation = "", HorizontalAlignment align = HorizontalAlignment.Left) {
+    var label = Text(text, variation, align: align);
+    label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+    label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+    return label;
+  }
+
+  public static void Paint(this Label label, Color color) => label.AddThemeColorOverride("font_color", color);
+
+  public static T Sized<T>(this T control, int fontSize) where T : Control {
+    control.AddThemeFontSizeOverride("font_size", fontSize);
+    return control;
+  }
+
+  // Pictures ----------------------------------------------------------------------------------------------------
+
+  public static TextureRect Icon(string name, float size, Color color) {
+    var icon = Picture(UiTheme.Icon(name), size, size);
+    icon.Modulate = color;
+    icon.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+    return icon;
+  }
+
+  public static TextureRect Picture(Texture2D texture, float width, float height) => new() {
+    Texture = texture,
+    CustomMinimumSize = new Vector2(width, height),
+    ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+    StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+    TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps,
+    MouseFilter = Control.MouseFilterEnum.Ignore,
+  };
+
+  /// <summary>One of the carved miniatures, see <see cref="PortraitStudio.Token"/>.</summary>
+  public static TextureRect Token(string name, float size, Color? color = null) {
+    var token = Picture(PortraitStudio.Token(name, color), size, size);
+    token.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+    return token;
+  }
+
+  /// <summary>Miniature followed by a number.</summary>
+  public static HBoxContainer Counter(string token, string value, string? tooltip = null, Color? color = null, float size = 28f) {
+    var row = Row(5, Token(token, size, color), Text(value, "Number"));
+    if (tooltip != null) (row.MouseFilter, row.TooltipText) = (Control.MouseFilterEnum.Pass, tooltip);
+    return row;
+  }
+
+  // Layout -------------------------------------------------------------------------------------------------------
+
+  public static HBoxContainer Row(int gap, params Control[] children) => Fill(new HBoxContainer(), gap, children);
+  public static VBoxContainer Column(int gap, params Control[] children) => Fill(new VBoxContainer(), gap, children);
+
+  private static T Fill<T>(T box, int gap, Control[] children) where T : BoxContainer {
+    box.MouseFilter = Control.MouseFilterEnum.Ignore;
+    box.AddThemeConstantOverride("separation", gap);
+    foreach (var child in children) box.AddChild(child);
+    return box;
+  }
+
+  public static MarginContainer Margin(int left, int top, int right, int bottom, Control content) {
+    var margin = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+    margin.AddThemeConstantOverride("margin_left", left);
+    margin.AddThemeConstantOverride("margin_top", top);
+    margin.AddThemeConstantOverride("margin_right", right);
+    margin.AddThemeConstantOverride("margin_bottom", bottom);
+    margin.AddChild(content);
+    return margin;
+  }
+
+  public static T Grow<T>(this T control, float ratio = 1f) where T : Control {
+    control.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+    control.SizeFlagsStretchRatio = ratio;
+    return control;
+  }
+
+  /// <summary>Takes all the height there is.</summary>
+  public static T Tall<T>(this T control) where T : Control {
+    control.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+    return control;
+  }
+
+  public static T Centered<T>(this T control) where T : Control {
+    control.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+    return control;
+  }
+
+  /// <summary>Lets a picture stick out of its place in the layout: only <paramref name="room"/> is taken, the rest overlaps.</summary>
+  public static Control Overhang(Control picture, Vector2 room, Vector2 offset) {
+    var place = new Control { CustomMinimumSize = room, MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+    place.AddChild(picture);
+    picture.Position = offset;
+    picture.Size = picture.CustomMinimumSize;
+    return place;
+  }
+
+  /// <summary>Wooden name plate nailed across the top edge of a sheet.</summary>
+  public static Control NamePlate(Label title, float rise, bool centered = false, float room = 26f) {
+    title.ThemeTypeVariation = "OnWood";
+    var place = new Control { CustomMinimumSize = new Vector2(0f, room), MouseFilter = Control.MouseFilterEnum.Ignore }.Grow();
+    var plate = Panel("NamePlate", title);
+    plate.MouseFilter = Control.MouseFilterEnum.Ignore;
+    place.AddChild(plate);
+    plate.SetAnchorsPreset(centered ? Control.LayoutPreset.CenterTop : Control.LayoutPreset.TopLeft);
+    plate.GrowHorizontal = centered ? Control.GrowDirection.Both : Control.GrowDirection.End;
+    (plate.OffsetLeft, plate.OffsetRight, plate.OffsetTop, plate.OffsetBottom) = (0f, 0f, -rise, -rise);
+    return place;
+  }
+
+  public static HSeparator Rule() => new() { MouseFilter = Control.MouseFilterEnum.Ignore };
+
+  public static ScrollContainer Scroll(Control content, float height = 0f) {
+    var scroll = new ScrollContainer {
+      HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+      CustomMinimumSize = new Vector2(0f, height),
+      MouseFilter = Control.MouseFilterEnum.Pass,
+    };
+    scroll.AddChild(content.Grow());
+    return scroll;
+  }
+
+  public static void Clear(Node parent) {
+    foreach (var child in parent.GetChildren()) {
+      parent.RemoveChild(child);
+      child.QueueFree();
+    }
+  }
+
+  // Panels --------------------------------------------------------------------------------------------------------
+
+  public static PanelContainer Panel(string variation, Control content) {
+    var panel = new PanelContainer { ThemeTypeVariation = variation };
+    panel.AddChild(content);
+    return panel;
+  }
+
+  /// <summary>Wooden plaque with a big miniature sticking out on the left.</summary>
+  public static PanelContainer Plaque(string token, params Control[] content) {
+    var row = Row(9, content);
+    var picture = Overhang(Token(token, 72f), new Vector2(46f, 44f), new Vector2(-26f, -14f));
+    row.AddChild(picture);
+    row.MoveChild(picture, 0);
+    return Panel("Plaque", row);
+  }
+
+  /// <summary>Covers the whole screen and puts a window in the middle of it.</summary>
+  /// <param name="window">What goes in the middle.</param>
+  /// <param name="dismissed">Called by a click outside the window.</param>
+  /// <param name="top">Room kept free above the window.</param>
+  public static Control Stage(Control window, Action? dismissed = null, float top = 0f) {
+    var stage = new Control { MouseFilter = Control.MouseFilterEnum.Stop, Visible = false };
+    var curtain = new ColorRect { Color = new Color(0.06f, 0.09f, 0.10f, 0.66f), MouseFilter = Control.MouseFilterEnum.Stop };
+    var center = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+    center.AddChild(window);
+    if (dismissed != null) {
+      curtain.GuiInput += input => {
+        if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) dismissed();
+      };
+    }
+    foreach (var layer in (Control[])[curtain, center]) {
+      stage.AddChild(layer);
+      layer.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+    }
+    center.OffsetTop = top;
+    return stage;
+  }
+
+  /// <summary>Sheet with its name nailed on the top edge.</summary>
+  public static PanelContainer Sheet(string title, Control content) =>
+    Panel("", Column(8, NamePlate(Text(title), 38f, room: 6f), content.Tall()));
+
+  /// <summary>Little tag in a tint of the given color.</summary>
+  public static PanelContainer Pill(string text, Color tone, string? tooltip = null) {
+    if (!_pills.TryGetValue(tone, out var style)) {
+      style = new StyleBoxFlat { BgColor = tone.Lerp(UiTheme.Paper, 0.66f), CornerDetail = 1, ContentMarginLeft = 9f, ContentMarginRight = 9f, ContentMarginTop = 1f, ContentMarginBottom = 2f };
+      style.SetCornerRadiusAll(6);
+      _pills[tone] = style;
+    }
+    var pill = Panel("", Text(text, "Pill", UiTheme.OnPaper(tone).Darkened(0.35f)));
+    pill.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+    pill.MouseFilter = tooltip == null ? Control.MouseFilterEnum.Ignore : Control.MouseFilterEnum.Pass;
+    pill.TooltipText = tooltip ?? "";
+    pill.AddThemeStyleboxOverride("panel", style);
+    return pill;
+  }
+
+  // Buttons --------------------------------------------------------------------------------------------------------
+
+  public static Button Button(string text, string variation, Action? pressed = null, string? icon = null, string? tooltip = null) {
+    var button = new Button {
+      Text = text,
+      ThemeTypeVariation = variation,
+      Icon = icon == null ? null : UiTheme.Icon(icon),
+      TooltipText = tooltip ?? "",
+      FocusMode = Control.FocusModeEnum.None,
+      MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+      TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps,
+    };
+    if (pressed != null) {
+      button.Pressed += () => {
+        SoundManager.Instance?.PlayClick();
+        pressed();
+      };
+    }
+    return button;
+  }
+
+  /// <summary>Button with a miniature instead of a flat icon.</summary>
+  public static Button TokenButton(string text, string variation, string token, int size, Action? pressed = null, string? tooltip = null, Color? color = null) {
+    var button = Button(text, variation, pressed, tooltip: tooltip);
+    button.Dress(PortraitStudio.Token(token, color), size);
+    return button;
+  }
+
+  /// <summary>Puts a picture in its own colors on a button.</summary>
+  public static void Dress(this Button button, Texture2D picture, int size) {
+    button.Icon = picture;
+    button.AddThemeConstantOverride("icon_max_width", size);
+    foreach (var state in (string[])["normal", "hover", "pressed", "hover_pressed", "focus"]) button.AddThemeColorOverride($"icon_{state}_color", Colors.White);
+    button.AddThemeColorOverride("icon_disabled_color", new Color(1f, 1f, 1f, 0.45f));
+  }
+
+  /// <summary>Button that stays down until it is pressed again.</summary>
+  public static Button Toggle(string text, string variation, Action<bool> toggled, string? icon = null, string? tooltip = null) {
+    var button = Button(text, variation, icon: icon, tooltip: tooltip);
+    button.ToggleMode = true;
+    button.Toggled += on => {
+      SoundManager.Instance?.PlayClick();
+      toggled(on);
+    };
+    return button;
+  }
+
+  public static Button IconButton(string icon, Action pressed, string tooltip) {
+    var button = Button("", "IconButton", pressed, icon, tooltip);
+    button.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+    return button;
+  }
+}

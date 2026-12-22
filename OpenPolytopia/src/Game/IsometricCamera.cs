@@ -206,8 +206,15 @@ public partial class IsometricCamera : Node3D {
     SetCameraSize(_targetSize);
   }
 
+  /// <summary>How far from the lens the ground at the top edge of the screen is; nearer ground is at the bottom edge.</summary>
+  public static float FarthestGround(float size) => CAMERA_DISTANCE + GroundDepth(size);
+
+  private static float GroundDepth(float size) => (size * 0.5f / Mathf.Tan(Mathf.DegToRad(-CAMERA_PITCH_DEGREES))) + 2f;
+
   private void SetCameraSize(float size) {
     Camera.Size = size;
+    // A tight depth range gives the shadow map to what is actually on screen.
+    Camera.Near = Mathf.Max(1f, CAMERA_DISTANCE - GroundDepth(size));
     _cachedSize = size;
     OnZoomChanged?.Invoke(_cachedSize);
     NotifyShadowFrustum(_cachedSize);

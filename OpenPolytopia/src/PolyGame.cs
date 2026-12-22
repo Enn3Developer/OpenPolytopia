@@ -141,7 +141,10 @@ public partial class PolyGame : Node3D {
         GetViewport().SetInputAsHandled();
         break;
       case Key.Escape:
-        if (_selectedTile != null) {
+        if (_hud.CloseSidePanel()) {
+          GetViewport().SetInputAsHandled();
+        }
+        else if (_selectedTile != null) {
           SelectTile(null);
           GetViewport().SetInputAsHandled();
         }
@@ -427,7 +430,7 @@ public partial class PolyGame : Node3D {
       _camera.FocusOnTile(next, instant: false);
     }
     else {
-      _hud.ShowToast("All units have acted this turn!", new Color(0.32f, 0.84f, 0.54f));
+      _hud.ShowToast("All units have acted this turn!", UiTheme.Success);
     }
   }
 
@@ -480,7 +483,7 @@ public partial class PolyGame : Node3D {
       var newTroop = _state.Troops[snap.Pos];
 
       if (snap.OldTile.Ruin && !newTile.Ruin) {
-        var gold = new Color(0.99f, 0.84f, 0.28f);
+        var gold = UiTheme.BrassLight;
         SoundManager.Instance?.PlayRuin();
         _board.SpawnFloatingText(snap.Pos, "✦ Ruin Explored!", gold);
         _board.SpawnBurst(snap.Pos, gold, 10);
@@ -489,7 +492,7 @@ public partial class PolyGame : Node3D {
       }
 
       if (snap.OldCity is { Level: > 0 } oldCity && newCity is { } updatedCity && updatedCity.Level > oldCity.Level) {
-        var gold = new Color(0.99f, 0.86f, 0.32f);
+        var gold = UiTheme.BrassLight;
         SoundManager.Instance?.PlayLevelUp();
         _board.SpawnFloatingText(snap.Pos, $"★ Level {updatedCity.Level}!", gold);
         _board.SpawnBurst(snap.Pos, gold, 12);
@@ -515,7 +518,7 @@ public partial class PolyGame : Node3D {
   }
 
   private void CelebrateVeteran(Vector2I pos, TroopData troop) {
-    var gold = new Color(0.99f, 0.78f, 0.26f);
+    var gold = UiTheme.BrassLight;
     var unitName = TechCatalog.TroopDisplayName(troop.Type);
     _board.SpawnFloatingText(pos, "★ Veteran! (+5 HP)", gold);
     if (troop.Player == _state.MyPlayerId) {
@@ -531,7 +534,7 @@ public partial class PolyGame : Node3D {
 
   private void OnGameState(GameStatePacket packet) {
     if (packet.Result != GameActionResult.Ok) {
-      _hud.ShowToast(TechCatalog.ActionResultMessage(packet.Result), new Color(0.95f, 0.35f, 0.35f));
+      _hud.ShowToast(TechCatalog.ActionResultMessage(packet.Result), UiTheme.Danger);
       return;
     }
     if (_state.GameId != 0 && packet.GameId != _state.GameId) return;
@@ -571,9 +574,9 @@ public partial class PolyGame : Node3D {
     if (!packet.DefenderKilled && oldDefender.IsValid() && _state.IsInside(packet.Target)) {
       var newDefender = _state.Troops[packet.Target];
       if (newDefender.IsValid() && oldDefender.Player != newDefender.Player) {
-        var violet = Color.FromHtml("#E879F9");
+        var violet = UiTheme.Magic;
         var unitName = TechCatalog.TroopDisplayName(newDefender.Type);
-        _board.SpawnFloatingText(packet.Target, "✨ Converted!", violet);
+        _board.SpawnFloatingText(packet.Target, "Converted!", violet);
         _hud.ShowToast($"{PlayerName(newDefender.Player)} converted a {unitName}!", violet);
         _hud.AddActivity($"{PlayerName(newDefender.Player)} converted {PlayerName(oldDefender.Player)}'s {unitName}!", violet);
       }
@@ -628,7 +631,7 @@ public partial class PolyGame : Node3D {
     if (packet.GameId != _state.GameId) return;
     ApplyIncrementalUpdate(packet.Update);
     var bName = TechCatalog.BuildingDisplayName((BuildingType)packet.Building);
-    _board.SpawnFloatingText(packet.Position, bName, new Color(0.98f, 0.84f, 0.32f));
+    _board.SpawnFloatingText(packet.Position, bName, UiTheme.BrassLight);
     MaybeFollowOpponentAction(packet.PlayerId, packet.Position);
     RecomputeSelectionAndRefresh();
     RequestFogSyncIfNeeded(packet.PlayerId, packet.Position);
@@ -664,7 +667,7 @@ public partial class PolyGame : Node3D {
       (>= 5, 1) => ("Park", "+1★/turn & +200 pts"),
       _ => ("Reward", "City Upgrade"),
     };
-    var gold = new Color(0.99f, 0.86f, 0.32f);
+    var gold = UiTheme.BrassLight;
     SoundManager.Instance?.PlayLevelUp();
     _board.SpawnFloatingText(packet.Position, $"★ {rewardLabel}", gold);
     _board.SpawnBurst(packet.Position, gold, 10);
@@ -697,14 +700,12 @@ public partial class PolyGame : Node3D {
       TileActionKind.Explode => "BOOM!",
       _ => "Updated",
     };
-    var accent = action == TileActionKind.Explode
-      ? new Color(0.54f, 0.92f, 0.28f)
-      : new Color(0.84f, 0.72f, 0.98f);
+    var accent = action == TileActionKind.Explode ? UiTheme.Toxic : UiTheme.Cream;
     SoundManager.Instance?.PlayBuild();
     _board.SpawnFloatingText(packet.Position, actionText, accent);
     if (action == TileActionKind.Explode) {
       _camera.Shake(0.08f, 0.16f);
-      _board.SpawnBurst(packet.Position, new Color(0.54f, 0.92f, 0.28f), 12);
+      _board.SpawnBurst(packet.Position, UiTheme.Toxic, 12);
     }
     MaybeFollowOpponentAction(packet.PlayerId, packet.Position);
     RecomputeSelectionAndRefresh();
@@ -733,11 +734,11 @@ public partial class PolyGame : Node3D {
     }
 
     var (message, accent) = action switch {
-      DiplomacyAction.EstablishEmbassy => ($"{actor} established an Embassy with {target}", new Color(0.99f, 0.84f, 0.30f)),
-      DiplomacyAction.OfferPeace => ($"{actor} offered Peace to {target}", new Color(0.45f, 0.80f, 0.98f)),
-      DiplomacyAction.AcceptPeace => ($"{actor} and {target} signed a Peace Treaty!", new Color(0.32f, 0.86f, 0.56f)),
-      DiplomacyAction.DeclinePeace => ($"{actor} declined Peace from {target}", new Color(0.96f, 0.68f, 0.32f)),
-      DiplomacyAction.BreakPeace => ($"{actor} broke Peace with {target}!", new Color(0.95f, 0.38f, 0.36f)),
+      DiplomacyAction.EstablishEmbassy => ($"{actor} established an Embassy with {target}", UiTheme.BrassLight),
+      DiplomacyAction.OfferPeace => ($"{actor} offered Peace to {target}", UiTheme.Sea),
+      DiplomacyAction.AcceptPeace => ($"{actor} and {target} signed a Peace Treaty!", UiTheme.Success),
+      DiplomacyAction.DeclinePeace => ($"{actor} declined Peace from {target}", UiTheme.Brass),
+      DiplomacyAction.BreakPeace => ($"{actor} broke Peace with {target}!", UiTheme.Danger),
       _ => ($"{actor} updated diplomacy with {target}", TechCatalog.PlayerColor(packet.PlayerId)),
     };
 
@@ -753,7 +754,7 @@ public partial class PolyGame : Node3D {
   private void OnDiplomacyActionFailed(DiplomacyActionFailurePacket packet) {
     if (packet.GameId != _state.GameId) return;
     SoundManager.Instance?.PlayError();
-    _hud.ShowToast(TechCatalog.ActionResultMessage(packet.Result), new Color(0.95f, 0.35f, 0.35f));
+    _hud.ShowToast(TechCatalog.ActionResultMessage(packet.Result), UiTheme.Danger);
   }
 
   private void OnChatMessage(ChatMessagePacket packet) {
@@ -763,7 +764,7 @@ public partial class PolyGame : Node3D {
     var name = player != null
       ? (!string.IsNullOrWhiteSpace(player.Name) ? player.Name : $"Player {player.PlayerId}")
       : (!string.IsNullOrWhiteSpace(packet.SenderName) ? packet.SenderName : "Player");
-    var color = player != null ? TechCatalog.PlayerColor(player.PlayerId) : new Color(0.45f, 0.76f, 0.98f);
+    var color = player != null ? TechCatalog.PlayerColor(player.PlayerId) : UiTheme.Sea;
     _hud.AddChatMessage(name, packet.Text, color);
   }
 
@@ -788,27 +789,21 @@ public partial class PolyGame : Node3D {
     _selectedTile = null;
     RecomputeSelectionAndRefresh();
 
-    var turnSubtitle = _state.MaxTurns > 0 ? $"Turn {packet.Turn} / {_state.MaxTurns}" : $"Turn {packet.Turn}";
+    var turnSubtitle = _state.MaxTurns > 0 ? $"Turn {packet.Turn} of {_state.MaxTurns}" : $"Turn {packet.Turn}";
     if (packet.PlayerId == _state.MyPlayerId) {
-      var green = new Color(0.22f, 0.82f, 0.48f);
-      _hud.ShowTurnBanner("YOUR TURN", turnSubtitle, green);
+      _hud.ShowTurnBanner("Your turn", turnSubtitle, UiTheme.Success);
       DisplayServer.WindowRequestAttention();
-      _hud.ShowToast($"Turn {packet.Turn} — Your turn!", green);
-      _hud.AddActivity($"Turn {packet.Turn} — Your turn!", green);
+      _hud.AddActivity($"Turn {packet.Turn}: your turn", UiTheme.Success);
     }
     else {
-      var color = TechCatalog.PlayerColor(packet.PlayerId);
-      var currentName = PlayerName(packet.PlayerId);
-      _hud.ShowTurnBanner($"{currentName}'s Turn", turnSubtitle, color);
-      _hud.ShowToast($"Turn {packet.Turn} — {currentName}'s turn", color);
-      _hud.AddActivity($"Turn {packet.Turn} — {currentName}'s turn", color);
+      _hud.AddActivity($"Turn {packet.Turn}: {PlayerName(packet.PlayerId)}'s turn", TechCatalog.PlayerColor(packet.PlayerId));
     }
   }
 
   private void OnPlayerEliminated(PlayerEliminatedPacket packet) {
     if (packet.GameId != _state.GameId) return;
     ApplyIncrementalUpdate(packet.Update);
-    var red = new Color(0.92f, 0.32f, 0.32f);
+    var red = UiTheme.Danger;
     var msg = $"{PlayerName(packet.PlayerId)} has been eliminated!";
     _hud.ShowToast(msg, red);
     _hud.AddActivity(msg, red);
@@ -831,18 +826,18 @@ public partial class PolyGame : Node3D {
     if (packet.Result == GameActionResult.Ok)
       _replayOverlay.Open(packet);
     else
-      _hud.ShowToast($"Replay unavailable: {TechCatalog.ActionResultMessage(packet.Result)}", new Color(0.95f, 0.35f, 0.35f));
+      _hud.ShowToast($"Replay unavailable: {TechCatalog.ActionResultMessage(packet.Result)}", UiTheme.Danger);
   }
 
   private void OnActionResult(string action, GameActionResult result) {
     if (result == GameActionResult.Ok) return;
-    _hud.ShowToast($"{action}: {TechCatalog.ActionResultMessage(result)}", new Color(0.95f, 0.35f, 0.35f));
+    _hud.ShowToast($"{action}: {TechCatalog.ActionResultMessage(result)}", UiTheme.Danger);
   }
 
   private void OnMembershipResult(MembershipResultPacket packet) {
     if (packet.GameId != _state.GameId) return;
     if (packet.Result != GameActionResult.Ok) {
-      _hud.ShowToast(TechCatalog.ActionResultMessage(packet.Result), new Color(0.95f, 0.35f, 0.35f));
+      _hud.ShowToast(TechCatalog.ActionResultMessage(packet.Result), UiTheme.Danger);
     }
   }
 
@@ -851,12 +846,12 @@ public partial class PolyGame : Node3D {
     _lastClockSecond = long.MinValue;
     _lastClockOverdue = false;
     _hud.UpdateClock(0, 0, 0, false, false);
-    _hud.ShowToast("Disconnected from server — reconnecting...", new Color(0.95f, 0.55f, 0.25f));
+    _hud.ShowToast("Disconnected from server — reconnecting...", UiTheme.Danger);
   }
 
   private void OnAuthenticated(bool ok) {
     if (ok && _state.GameId != 0) {
-      _hud.ShowToast("Reconnected — syncing match...", new Color(0.32f, 0.72f, 0.96f));
+      _hud.ShowToast("Reconnected — syncing match...", UiTheme.Sea);
       _network.OpenGame(_state.GameId);
     }
   }
