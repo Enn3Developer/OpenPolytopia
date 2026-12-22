@@ -17,6 +17,8 @@ public sealed class Model(string path, Mesh mesh) {
   public double Reach { get; init; } = 0.34;
   /// <summary>How strong the baked wash is.</summary>
   public double Wash { get; init; } = 1.0;
+  /// <summary>Whether the game draws a line around it, and needs to know which way is out at every corner.</summary>
+  public bool Outlined => Path.StartsWith("units/", StringComparison.Ordinal) || Path.StartsWith("heads/", StringComparison.Ordinal);
 
   public Model Socket(string name, V3 at, double scale = 1) {
     Sockets.Add((name, at, scale));
@@ -29,7 +31,7 @@ public static class Glb {
   private const double CREASE = 0.72; // cos(44 degrees)
 
   public static (byte[] File, int Triangles, int Vertices) Write(Model model, string paletteUri) {
-    var (positions, normals, uvs, colors, indices) = Bake(model);
+    var (positions, normals, uvs, colors, outwards, indices) = Bake(model);
     var bin = new MemoryStream();
     var views = new JsonArray();
     var accessors = new JsonArray();
@@ -62,6 +64,12 @@ public static class Glb {
     accessors.Add(Accessor(View([.. indices.SelectMany(i => wide ? BitConverter.GetBytes((uint)i) : BitConverter.GetBytes((ushort)i))], 34963),
       wide ? 5125 : 5123, indices.Count, "SCALAR", false));
 
+    var attributes = new JsonObject { ["POSITION"] = 0, ["NORMAL"] = 1, ["TEXCOORD_0"] = 2, ["COLOR_0"] = 3 };
+    if (model.Outlined) {
+      attributes["TEXCOORD_1"] = accessors.Count;
+      accessors.Add(Accessor(View([.. outwards.SelectMany(n => Folded(n) is var (u, v) ? (byte[])[.. Half(u), .. Half(v)] : [])], 34962), 5123, outwards.Count, "VEC2", true));
+    }
+
     var name = model.Path[(model.Path.LastIndexOf('/') + 1)..];
     var nodes = new JsonArray { new JsonObject { ["name"] = name, ["mesh"] = 0 } };
     var roots = new JsonArray { 0 };
@@ -82,8 +90,7 @@ public static class Glb {
       ["meshes"] = new JsonArray { new JsonObject {
         ["name"] = name,
         ["primitives"] = new JsonArray { new JsonObject {
-          ["attributes"] = new JsonObject { ["POSITION"] = 0, ["NORMAL"] = 1, ["TEXCOORD_0"] = 2, ["COLOR_0"] = 3 },
-          ["indices"] = 4, ["material"] = 0,
+          ["attributes"] = attributes, ["indices"] = 4, ["material"] = 0,
         } },
       } },
       ["materials"] = new JsonArray { new JsonObject {
@@ -124,6 +131,15 @@ public static class Glb {
     return accessor;
   }
 
+  /// <summary>A direction folded into a square, as an octahedron opened flat; <c>outline.gdshader</c> unfolds it.</summary>
+  private static (double U, double V) Folded(V3 n) {
+    var size = Math.Abs(n.X) + Math.Abs(n.Y) + Math.Abs(n.Z);
+    double x = n.X / size, y = n.Y / size;
+    if (n.Z < 0) (x, y) = ((1 - Math.Abs(y)) * (x < 0 ? -1 : 1), (1 - Math.Abs(x)) * (y < 0 ? -1 : 1));
+    // Zero is what models without this information have.
+    return (Math.Max((x + 1) / 2, 1.0 / 65535), Math.Max((y + 1) / 2, 1.0 / 65535));
+  }
+
   private static byte[] Half(double v) => BitConverter.GetBytes((ushort)Math.Round(v * 65535));
 
   private static byte[] Floats(List<V3> values) {
@@ -136,7 +152,7 @@ public static class Glb {
     return data;
   }
 
-  private static (List<V3>, List<V3>, List<(double U, double V)>, List<(byte Ao, byte Still)>, List<int>) Bake(Model model) {
+  private static (List<V3>, List<V3>, List<(double U, double V)>, List<(byte Ao, byte Still)>, List<V3>, List<int>) Bake(Model model) {
     var polys = model.Mesh.Polys.Where(p => p.V.Length > 2 && FaceArea(p) > 1e-10).ToList();
     var normals = CornerNormals(polys);
     var occlusion = new Occlusion(model.Mesh, model.Grounded, model.Reach, 144);
@@ -155,7 +171,8 @@ public static class Glb {
       }
     }
 
-    List<V3> outP = [], outN = [];
+    var ways = model.Outlined ? Outwards(polys) : [];
+    List<V3> outP = [], outN = [], outW = [];
     List<(double, double)> outUv = [];
     List<(byte, byte)> outC = [];
     List<int> outI = [];
@@ -176,11 +193,28 @@ public static class Glb {
           outN.Add(n);
           outUv.Add(poly.P.Uv);
           outC.Add((ao, still));
+          if (model.Outlined) outW.Add(ways[Spot(p)]);
         }
       }
       for (var i = 1; i + 1 < corner.Length; i++) outI.AddRange([corner[0], corner[i], corner[i + 1]]);
     }
-    return (outP, outN, outUv, outC, outI);
+    return (outP, outN, outUv, outC, outW, outI);
+  }
+
+  private static (long, long, long) Spot(V3 p) => ((long)Math.Round(p.X * 2e4), (long)Math.Round(p.Y * 2e4), (long)Math.Round(p.Z * 2e4));
+
+  /// <summary>For every point, the direction in the middle of all the faces that meet there.</summary>
+  private static Dictionary<(long, long, long), V3> Outwards(List<Poly> polys) {
+    var ways = new Dictionary<(long, long, long), V3>();
+    foreach (var poly in polys) {
+      var normal = poly.Normal;
+      for (var i = 0; i < poly.V.Length; i++) {
+        V3 a = (poly.V[(i + 1) % poly.V.Length] - poly.V[i]).Unit, b = (poly.V[(i + poly.V.Length - 1) % poly.V.Length] - poly.V[i]).Unit;
+        var spot = Spot(poly.V[i]);
+        ways[spot] = ways.GetValueOrDefault(spot) + (normal * Math.Acos(Math.Clamp(a.Dot(b), -1, 1)));
+      }
+    }
+    return ways.ToDictionary(way => way.Key, way => way.Value.Unit);
   }
 
   private static double FaceArea(Poly poly) {
@@ -192,14 +226,13 @@ public static class Glb {
   private static V3[][] CornerNormals(List<Poly> polys) {
     var flat = polys.Select(p => p.Normal).ToArray();
     var around = new Dictionary<(long, long, long), List<(int Face, double Weight)>>();
-    static (long, long, long) Key(V3 p) => ((long)Math.Round(p.X * 2e4), (long)Math.Round(p.Y * 2e4), (long)Math.Round(p.Z * 2e4));
     for (var f = 0; f < polys.Count; f++) {
       if (!polys[f].Smooth) continue;
       var v = polys[f].V;
       for (var i = 0; i < v.Length; i++) {
         V3 a = (v[(i + 1) % v.Length] - v[i]).Unit, b = (v[(i + v.Length - 1) % v.Length] - v[i]).Unit;
         var angle = Math.Acos(Math.Clamp(a.Dot(b), -1, 1));
-        if (!around.TryGetValue(Key(v[i]), out var list)) around[Key(v[i])] = list = [];
+        if (!around.TryGetValue(Spot(v[i]), out var list)) around[Spot(v[i])] = list = [];
         list.Add((f, angle));
       }
     }
@@ -213,7 +246,7 @@ public static class Glb {
           continue;
         }
         var sum = V3.Zero;
-        foreach (var (face, weight) in around[Key(v[i])]) {
+        foreach (var (face, weight) in around[Spot(v[i])]) {
           if (flat[face].Dot(flat[f]) > CREASE) sum += flat[face] * weight;
         }
         result[f][i] = sum.Unit;

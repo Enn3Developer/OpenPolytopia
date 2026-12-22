@@ -15,6 +15,8 @@ public static class Tokens {
       ("star", Star), ("coin", Coin), ("heart", Heart), ("sword", Sword), ("shield", Shield), ("boot", Boot), ("bow", Bow), ("meeple", Meeple), ("crown", Crown),
       ("book", Book), ("map", Map), ("chronicle", Chronicle), ("bubble", Bubble), ("spyglass", Spyglass), ("bell", Bell), ("flag", Flag), ("door", Door),
       ("hourglass", Hourglass), ("trophy", Trophy), ("lock", Lock), ("robot", Robot), ("sapling", Sapling), ("torch", Torch), ("hammer", Hammer), ("ice", Ice), ("bomb", Bomb),
+      ("campfire", Campfire), ("medal", Medal), ("potion", Potion), ("horn", Horn), ("magnifier", Magnifier), ("starfish", Starfish), ("axe", Axe), ("snowflake", Snowflake),
+      ("note", Note), ("gear", Gear), ("anchor", Anchor),
     ]) yield return new Model("tokens/" + name, build()) { Grounded = false, Wash = .35 };
   }
 
@@ -150,4 +152,85 @@ public static class Tokens {
   private static Mesh Bomb() => Mesh.Of(
     Rock(.176, .176, .176, 30, 6, Ink, .012, .03).Lift(-.040), Lathe(8, Iron, .008, (.054, .110), (.054, .160)).Smooth(false), Tube(Curve(3, (0, .150, 0), (.020, .210, 0), (.080, .230, 0), (.120, .200, 0)), [.014], Birch, 5), Plate(Shapes.Star(6, .066, .028), .030, GlowFire, .006).Move(.130, .196, 0),
     Hull(GlowToxic, .006, (0, -.110, .150), (.070, -.040, .150), (-.070, -.040, .150), (0, .030, .150), (0, -.040, .186)));
+
+  private static Mesh Campfire() {
+    var m = Mesh.Of(
+      Plate([(-.110, -.150), (.110, -.150), (.158, -.040), (.128, .070), (.086, .010), (.052, .130), (.004, .270), (-.056, .120), (-.090, .040), (-.120, .104), (-.158, -.030)], .100, GlowLava, .024).Lift(.010),
+      Plate([(-.070, -.140), (.070, -.140), (.092, -.060), (.052, -.014), (.030, .054), (-.002, .130), (-.038, .040), (-.074, .004), (-.092, -.064)], .070, GlowFire, .018).Move(0, .010, .046));
+    // Two logs crossed under the flames, stones around them.
+    foreach (var s in (int[])[-1, 1]) m.Add(Lathe(7, Walnut, .010, (.044, -.196, Birch), (.044, -.190, Walnut), (.044, .190, Birch), (.044, .196)).Smooth(false).Roll(90 + (s * 20)).Move(0, -.136, .056 + (s * .034)));
+    foreach (var (x, y, r, seed) in ((double, double, double, int)[])[(-.190, -.214, .054, 3), (-.074, -.226, .058, 7), (.060, -.226, .054, 5), (.180, -.214, .058, 9)]) m.Add(Rock(r * 1.15, r * .84, r, 12, seed, Granite, .008, .08).Move(x, y, .120 - (Math.Abs(x) * .3)));
+    return m;
+  }
+
+  private static Mesh Medal() {
+    var m = new Mesh();
+    // A ribbon with a pale stripe, folded behind the disc.
+    foreach (var s in (int[])[-1, 1]) m.Add(Plate([(s * .040, .262), (s * .150, .262), (s * .066, -.010), (s * -.044, -.010)], .030, Tint, .008).Move(0, 0, s * .012), Plate([(s * .082, .256), (s * .108, .256), (s * .024, -.004), (s * -.002, -.004)], .042, Cream, .003).Move(0, 0, s * .012));
+    return m.Add(Shapes.Block(.330, .044, .060, Brass, .012).Lift(.256), Disc(.168, .054, Brass, .014, 12).Move(0, -.094, .010), Disc(.136, .012, Gold, .005, 12).Move(0, -.094, .062), Plate(Shapes.Star(5, .110, .052), .040, Gold.Light, .012).Move(0, -.098, .080));
+  }
+
+  private static Mesh Potion() => Mesh.Of(
+    Lathe(9, Sky.Light, .008, (.100, -.230, Magenta), (.184, -.150, Magenta), (.198, -.070, Magenta.Light), (.192, -.034, Sky.Light), (.164, .016), (.076, .080), (.058, .100), (.058, .160), (.084, .170), (.084, .200)).Smooth(false), Lathe(8, Oak, .010, (.054, .190), (.062, .262)).Smooth(false),
+    Lathe(9, Brass, .005, (.070, .096), (.070, .120)).Smooth(false), Shapes.Block(.144, .046, .030, Cream, .010).Move(0, -.096, .190), Shapes.Block(.046, .144, .030, Cream, .010).Move(0, -.096, .190),
+    Hull(Snow, .003, (-.140, -.020, .096), (-.112, .014, .098), (-.150, -.060, .110), (-.128, -.056, .130), (-.108, -.010, .124))).Roll(-10);
+
+  private static Mesh Horn() {
+    var path = Curve(3, (-.250, .060, .010), (-.190, -.060, .020), (-.070, -.130, .020), (.070, -.080, .010), (.170, .080, .000));
+    double[] radii = [.018, .024, .030, .036, .043, .050, .058, .066, .074, .083, .092, .102, .112];
+    V3 end = path[^1], along = (path[^1] - path[^2]).Unit;
+    var m = Mesh.Of(Tube(path, radii, Cream, 9, false), Lathe(9, Brass, .008, (.112, -.020), (.128, .006), (.130, .050), (.112, .056)).Smooth(false).Aim(along).Move(end), Lathe(9, Ink, 0, (.106, .054), (0, .058)).Smooth(false).Aim(along).Move(end), Lathe(8, Brass, .005, (.030, -.010), (.034, .016), (.024, .030)).Smooth(false).Aim(path[0] - path[1]).Move(path[0]));
+    foreach (var i in (int[])[4, 9]) m.Add(Lathe(9, Tint, .006, (radii[i] * 1.12, -.020), (radii[i] * 1.16, .020)).Smooth(false).Aim(path[i + 1] - path[i - 1]).Move(path[i]));
+    // Strap it hangs from.
+    return m.Add(Tube(Curve(3, path[4], (-.120, .110, .000), (.000, .190, -.010), (.100, .110, -.010), path[9]), [.014], Walnut, 5, false)).Turn(18).Lift(.020);
+  }
+
+  private static Mesh Magnifier() => Mesh.Of(
+    Torus(.146, .032, Brass, 14, 6).Tip(90).Smooth(false), Lathe(14, Sky.Light, 0, (.138, 0), (.090, .018), (0, .024)).Smooth(false).Tip(90), Hull(Snow, .003, (-.094, .030, .014), (-.066, .076, .014), (-.026, .098, .014), (-.040, .070, .024), (-.076, .026, .024), (-.034, .084, .026)),
+    Lathe(8, Brass, .006, (.030, -.216), (.034, -.166)).Smooth(false), Lathe(8, Walnut, .012, (.040, -.388), (.044, -.300), (.034, -.212)).Smooth(false), Ball(.040, Brass, 8, 5).Smooth(false).Lift(-.392)).Lift(.100).Roll(-42);
+
+  private static Mesh Starfish() {
+    var arms = new List<(double, double)>();
+    for (var i = 0; i < 5; i++) {
+      // Plump arms with a blunt tip.
+      foreach (var (a, r) in ((double, double)[])[(-9, .222), (0, .248), (9, .222), (36, .104)]) arms.Add((Math.Sin(((i * 72) + a) * Math.PI / 180) * r, Math.Cos(((i * 72) + a) * Math.PI / 180) * r));
+    }
+    var m = Plate([.. arms], .084, Coral, .030);
+    for (var i = 0; i < 5; i++) foreach (var (d, r) in ((double, double)[])[(.082, .024), (.136, .020), (.184, .015)]) m.Add(Ball(r, Cream, 7, 4).Scale(1, 1, .7).Smooth(false).Move(0, d, .044).Roll(i * 72));
+    return m.Add(Ball(.036, Cream, 8, 5).Scale(1, 1, .6).Smooth(false).Move(0, 0, .046)).Roll(-12);
+  }
+
+  private static Mesh Axe() => Mesh.Of(
+    Plate([(-.026, -.300), (.030, -.300), (.024, -.040), (.034, .230), (-.030, .230), (-.030, -.040)], .056, Oak, .014), Shapes.Block(.080, .030, .072, Walnut, .010).Lift(-.292),
+    Hull(Steel, .006, (-.090, .196, -.034), (-.090, .196, .034), (-.090, .090, -.034), (-.090, .090, .034), (.050, .196, -.034), (.050, .196, .034), (.050, .100, -.034), (.050, .100, .034), (.120, .230, 0), (.120, .056, 0)),
+    Hull(Steel.Light, .004, (.110, .222, -.014), (.110, .222, .014), (.110, .064, -.014), (.110, .064, .014), (.196, .276, 0), (.222, .146, 0), (.196, .008, 0)), Shapes.Block(.050, .124, .080, Crimson, .008).Move(0, .144, 0)).Roll(-34).Move(-.030, .000, 0);
+
+  private static Mesh Snowflake() {
+    var m = Mesh.Of(Plate(Circle(.070, 6, 0), .070, Paints.Ice, .014));
+    for (var i = 0; i < 6; i++) {
+      var arm = Mesh.Of(Plate([(-.027, .040), (.027, .040), (.027, .208), (0, .252), (-.027, .208)], .054, Sky, .011));
+      foreach (var s in (int[])[-1, 1]) arm.Add(Plate([(-.022, 0), (.022, 0), (.022, .072), (0, .100), (-.022, .072)], .046, Sky, .009).Roll(s * 56).Lift(.132));
+      m.Add(arm.Roll(i * 60));
+    }
+    return m.Add(Rock(.040, .040, .040, 12, 4, GlowFrost, .004, .04).Move(0, 0, .030)).Roll(12);
+  }
+
+  private static Mesh Note() {
+    var m = Mesh.Of(Plate([(-.136, -.160), (-.078, -.160), (-.078, .086), (.110, .136), (.110, -.110), (.168, -.110), (.168, .264), (-.136, .184)], .076, Violet, .014));
+    foreach (var (x, y) in ((double, double)[])[(-.156, -.172), (.092, -.122)]) m.Add(Lathe(9, Violet, .014, (.086, -.040), (.086, .040)).Smooth(false).Tip(90).Scale(1.10, .80, 1).Roll(20).Move(x, y, 0));
+    return m.Add(Plate([(-.136, .096), (-.078, .100), (.110, .150), (.168, .160), (.168, .186), (-.136, .108)], .086, Violet.Light, .004)).Move(.020, -.030, 0);
+  }
+
+  private static Mesh Gear() {
+    var teeth = new List<(double, double)>();
+    for (var i = 0; i < 8; i++) foreach (var (a, r) in ((double, double)[])[(-15, .176), (-9.5, .244), (9.5, .244), (15, .176)]) teeth.Add((Math.Sin(((i * 45) + a) * Math.PI / 180) * r, Math.Cos(((i * 45) + a) * Math.PI / 180) * r));
+    return Mesh.Of(Plate([.. teeth], .090, Brass, .016), Lathe(12, Gold, .010, (.146, 0), (.140, .020)).Smooth(false).Tip(90).Move(0, 0, .040), Lathe(10, Walnut, .010, (.094, 0), (.090, .018)).Smooth(false).Tip(90).Move(0, 0, .056), Lathe(8, Ink, 0, (.048, 0), (0, .001)).Smooth(false).Tip(90).Move(0, 0, .0745)).Roll(11);
+  }
+
+  private static Mesh Anchor() {
+    var m = Mesh.Of(Shapes.Block(.056, .390, .056, Steel, .014).Lift(-.030), Shapes.Block(.236, .050, .058, Walnut, .012).Lift(.096), Torus(.052, .020, Brass, 10, 5).Smooth(false).Tip(90).Lift(.224),
+      Tube(Curve(3, (-.200, -.080, 0), (-.150, -.186, 0), (0, -.236, 0), (.150, -.186, 0), (.200, -.080, 0)), [.024, .030, .034, .036, .038, .040, .042, .040, .038, .036, .034, .030, .024], Steel, 6, false));
+    foreach (var s in (int[])[-1, 1]) m.Add(Hull(Steel.Light, .006, (s * .236, .030, 0), (s * .124, -.092, .020), (s * .124, -.092, -.020), (s * .262, -.120, .020), (s * .262, -.120, -.020), (s * .200, -.100, .032), (s * .200, -.100, -.032)));
+    return m.Roll(-14);
+  }
 }

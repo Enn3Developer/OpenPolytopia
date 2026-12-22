@@ -1,4 +1,4 @@
-# Graphics
+# Graphics and music
 
 Everything on the screen belongs to one set: wooden pieces, carved with a knife and painted by hand, on a
 gaming table. Nothing is modelled in code: the game only loads the files in this folder and puts them in place.
@@ -11,6 +11,7 @@ gaming table. Nothing is modelled in code: the game only loads the files in this
 | `stage/` | Lights and camera of the board (`stage.tscn`) and of the portraits (`portrait.tscn`) |
 | `ui/theme.tres` | Every panel, button and text style of the interface |
 | `ui/icons/`, `ui/controls/`, `ui/fonts/` | Flat symbols, parts of the controls, and the carved font |
+| `music/` | The tunes, one `.wav` each, and who to thank for the instruments (`CREDITS.md`) |
 
 ## Changing a model
 
@@ -28,7 +29,12 @@ A few things to keep, so that a piece still looks like part of the set:
 - Vertex colors are optional. RGB darkens the corners, alpha is how firm a point is when the wind blows
   (1 = still). Without them the piece is simply flatter and does not move.
 - Empty objects called `socket_something` are places where the game hangs other models. Bodies have a
-  `socket_head`, which gets the head of the tribe from `models/heads/`.
+  `socket_head`, which gets the head of the tribe from `models/heads/`. Units that are not people (dragons,
+  insects, sea creatures, whoever wears a helmet) have a head of their own and no socket.
+- Units that fly stand on a peg: how high they hover is part of the model.
+- The line of ink around the units comes from `shaders/outline.gdshader`. Sharp edges have a normal for each face,
+  and the line would break there, so the second UV map of `units/` and `heads/` holds the direction in between,
+  folded into a square. It is optional: without it the line still works, only with small gaps at the corners.
 
 To repaint the whole game at once, edit `palette.png`.
 
@@ -38,6 +44,40 @@ Open `ui/theme.tres` in the theme editor. Styles are theme type variations (`Pri
 `CardName`…) and most boxes are a `CarvedBox`, a style box with uneven corners cut by a knife: its color, cut,
 bevel and depth are in the inspector. The pictures of units, buildings and tokens are taken from the 3D models
 while the game runs, so they follow every change by themselves.
+
+## Changing the music
+
+The tunes follow an evening around the table, from the box to the box:
+
+| Tune | When it is played | What it is |
+| --- | --- | --- |
+| Opening the Box | Login and lobby | The main theme, a slow waltz |
+| One More Turn | During a match | A marimba that keeps the wheel turning |
+| Firewood | During a match | A guitar, a flute and a cello, late in the evening |
+| The Painted Sea | During a match | Slow circles over long chords, never quite on the ground |
+| Splinters | When the player gets into a real fight, until things calm down | The main theme in minor, over a drum like a heartbeat |
+| Last Piece Standing | After a victory | The main theme out loud |
+| Back in the Box | After a defeat | The same theme from the other side of the table |
+
+The three of a match take turns in no special order, with some quiet in between.
+
+To change one, put another `.wav` in its place, under the same name. To add one, or to call it something else, change
+the list at the top of `src/Game/MusicPlayer.cs`. The title that players see in the settings is saved inside the file:
+it is the *title* tag, which any audio editor can write.
+
+Opening the Box and Splinters go on until something else is played: they have a loop saved in the file, the way most
+audio editors do, and Godot finds it by itself (*Loop Mode: Detect From WAV* in the import settings). The others have
+none, and simply end. Tunes are about as loud as each other (-20 LUFS): the rest is up to the volume in the settings.
+
+They were written with `tools/TuneForge`, a small program that plays its own scores. Like the one for the models, it is
+not needed by the game and leaves alone the files that exist, unless it gets `--force`. Most of its instruments come
+from a soundfont that is too big to live here: without it, it says where to get one.
+
+```bash
+dotnet run -c Release --project tools/TuneForge -- --soundfont path/to/MuseScore_General.sf2 --force --only splinters
+```
+
+`--midi some/folder` also writes the scores, for any music program to open.
 
 ## The first version of the models
 

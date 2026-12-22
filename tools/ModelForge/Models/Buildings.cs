@@ -20,8 +20,8 @@ public static class Buildings {
       yield return new Model("buildings/" + name, build()) { Grounded = false };
   }
 
-  private static Mesh Door(double w, double h, Paint? frame = null) => Mesh.Of(Box(w * 1.4, h * 1.12, .018, frame ?? Walnut, .004), Box(w, h, .026, Mud.Shade, .004), Ball(.007, Brass, 6, 4).Move(w * .28, h * .48, .015));
-  private static Mesh Window(double w = .044, double h = .052, Paint? glass = null) => Mesh.Of(Block(w * 1.42, h * 1.36, .014, Walnut, .003), Block(w, h, .022, glass ?? GlowWindow, .003), Block(w * .16, h, .026, Walnut, .001));
+  internal static Mesh Door(double w, double h, Paint? frame = null) => Mesh.Of(Box(w * 1.4, h * 1.12, .018, frame ?? Walnut, .004), Box(w, h, .026, Mud.Shade, .004), Ball(.007, Brass, 6, 4).Move(w * .28, h * .48, .015));
+  internal static Mesh Window(double w = .044, double h = .052, Paint? glass = null) => Mesh.Of(Block(w * 1.42, h * 1.36, .014, Walnut, .003), Block(w, h, .022, glass ?? GlowWindow, .003), Block(w * .16, h, .026, Walnut, .001));
 
   private static Mesh LogPile(int rows, double length = .16, double r = .026) {
     var m = new Mesh();
@@ -154,7 +154,7 @@ public static class Buildings {
     return m;
   }
 
-  private static Mesh Stall(Paint cloth, double w = .270, double d = .200) {
+  internal static Mesh Stall(Paint cloth, double w = .270, double d = .200) {
     var m = Box(w, .085, d * .62, Oak, .007).Move(0, 0, d * .10);
     foreach (var x in (double[])[-.5, .5]) foreach (var z in (double[])[-.5, .5]) m.Add(Peg(.010, z > 0 ? .205 : .250, Walnut, 0, 6).Move(x * w * .96, 0, z * d));
     var stripes = 5;
@@ -199,7 +199,7 @@ public static class Buildings {
     return m.Add(Toadstool(.040, .075, Lilac, GlowSpirit, 3, 4).Move(.290, .028, .190), Toadstool(.028, .055, Magenta, Cream, 4, 4).Move(.330, .028, .110), Flag(.30, .13, .085).Move(-.300, .028, .190));
   }
 
-  private static Mesh Column(double h, double r = .026, Paint? paint = null) {
+  internal static Mesh Column(double h, double r = .026, Paint? paint = null) {
     var p = paint ?? Cream;
     return Mesh.Of(Box(r * 2.7, .020, r * 2.7, p, .004), Lathe(8, p, .003, (r, .020), (r * .84, h - .026)).Smooth(false), Lathe(8, p, .003, (r * .9, h - .030), (r * 1.30, h - .014)), Box(r * 2.9, .016, r * 2.9, p, .003).Lift(h - .016));
   }

@@ -83,6 +83,9 @@ jobs:
       - name: Build Model Forge
         run: dotnet build tools/ModelForge/ModelForge.csproj -c Release
 
+      - name: Build Tune Forge
+        run: dotnet build tools/TuneForge/TuneForge.csproj -c Release
+
   visual-tests:
     name: Visual Tests
     runs-on: ubuntu-latest
