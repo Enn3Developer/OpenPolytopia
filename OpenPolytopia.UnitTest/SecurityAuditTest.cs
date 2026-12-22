@@ -27,7 +27,11 @@ public class SecurityAuditTest {
     return await PacketProtocol.ReadPacketAsync(stream);
   }
 
-  private static async Task<(ServerConnection Server, int Port)> StartRawServerAsync(
+  /// <summary>
+  /// Starts a server, which is already listening when this returns. Knocking on the door to find out, like the other
+  /// tests do, would take one of the few places that are counted here until the server notices that nobody came in.
+  /// </summary>
+  private static (ServerConnection Server, int Port) StartRawServer(
     int maxConnections = ServerConnection.DEFAULT_MAX_CONNECTIONS,
     int maxConnectionsPerIp = ServerConnection.DEFAULT_MAX_CONNECTIONS_PER_IP,
     int maxPendingHandshakes = ServerConnection.DEFAULT_MAX_PENDING_HANDSHAKES) {
@@ -35,7 +39,6 @@ public class SecurityAuditTest {
     var server = new ServerConnection(port, "127.0.0.1", maxConnections: maxConnections,
       maxConnectionsPerIp: maxConnectionsPerIp, maxPendingHandshakes: maxPendingHandshakes);
     _ = server.RunAsync();
-    await TestPolling.WaitForPortAsync(port, TIMEOUT, $"Server failed to listen on port {port}");
     return (server, port);
   }
 
@@ -115,7 +118,7 @@ public class SecurityAuditTest {
     Should.Throw<ArgumentOutOfRangeException>(() => new ServerConnection(0, "127.0.0.1", maxConnectionsPerIp: 0));
     Should.Throw<ArgumentOutOfRangeException>(() => new ServerConnection(0, "127.0.0.1", maxPendingHandshakes: 0));
 
-    var (server, port) = await StartRawServerAsync(maxConnections: 2, maxConnectionsPerIp: 10);
+    var (server, port) = StartRawServer(maxConnections: 2, maxConnectionsPerIp: 10);
     using (server) {
       using var c1 = new ClientConnection("127.0.0.1", port);
       using var c2 = new ClientConnection("127.0.0.1", port);
@@ -137,7 +140,7 @@ public class SecurityAuditTest {
       await TestPolling.UntilAsync(() => Task.FromResult(server.ConnectedCount == 2), TIMEOUT, "freed slot should be reusable");
     }
 
-    var (perIpServer, perIpPort) = await StartRawServerAsync(maxConnections: 10, maxConnectionsPerIp: 1);
+    var (perIpServer, perIpPort) = StartRawServer(maxConnections: 10, maxConnectionsPerIp: 1);
     using (perIpServer) {
       using var first = new ClientConnection("127.0.0.1", perIpPort);
       await first.ConnectAsync();
