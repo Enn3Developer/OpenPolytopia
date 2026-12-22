@@ -15,6 +15,7 @@ public partial class BoardRenderer {
   private const float ICE_Y = 0.036f;
   private const float ALGAE_Y = 0.022f;
   private const float RAIL = 0.468f;
+  private const float LIGHTHOUSE_CORNER = 0.27f;
   private const int ICE_BANK = 6;
 
   private static readonly Color _fogColor = Color.FromHtml("#4A6A80");
@@ -68,6 +69,7 @@ public partial class BoardRenderer {
     }
     else {
       if (tile.Roads) LayRoad(site);
+      if (tile.Wonder != Wonder.None) Put(site, Portraits.MonumentFile(Monuments.BuildingOf(tile.Wonder))!, BuildingSpot(site), size: BuildingSize(site));
       if (tile.Ruin) Put(site, "buildings/ruin", BuildingSpot(site), Chance(site.Hash, 1) < 0.5f ? 0f : 90f, BuildingSize(site));
       switch (tile.Kind) {
         case TileKind.Field: BuildField(site); break;
@@ -77,7 +79,12 @@ public partial class BoardRenderer {
       }
     }
     if (tile.Owner > 0) LayBorder(site);
+    if (GameHud.IsLighthouse(site.State, site.Pos)) Put(site, "buildings/lighthouse", LighthouseSpot(site), size: 0.78f);
   }
+
+  /// <summary>Lighthouses keep to the very corner of the map, whatever else is on the tile.</summary>
+  private static Vector3 LighthouseSpot(in Site site) => new(
+    site.Pos.X == 0 ? -LIGHTHOUSE_CORNER : LIGHTHOUSE_CORNER, SurfaceRise(site), site.Pos.Y == 0 ? -LIGHTHOUSE_CORNER : LIGHTHOUSE_CORNER);
 
   // Placing ---------------------------------------------------------------------------------------------------
 
@@ -332,7 +339,7 @@ public partial class BoardRenderer {
         Put(site, "buildings/farm");
         foreach (var (x, z) in ((float, float)[])[(0.21f, -0.21f), (-0.21f, 0.21f), (0.21f, 0.21f), (-0.17f, -0.17f)]) {
           if (site.Occupied && x > 0f && z > 0f) continue;
-          Put(site, "crops/" + site.Biome, new Vector3(x, FARM_Y, z), size: 1.05f, seed: Chance(site.Hash, (int)((x + (3f * z)) * 100f)));
+          Put(site, "crops/" + site.Biome, new Vector3(x, FARM_Y, z), size: 1.05f, seed: Chance(site.Hash, (int)((x + (3f * z)) * 100f)), shadow: false);
         }
         break;
       case FieldTileBuilding.Windmill:
@@ -421,10 +428,10 @@ public partial class BoardRenderer {
     for (var i = 0; i < 4; i++) {
       var (dir, side) = (_cardinalDirs[i], _cardinalDirs[(i + 1) % 4]);
       var (edge, next) = (IsForeign(site, dir), IsForeign(site, side));
-      if (edge) Put(site, sea ? "terrain/border_buoys" : "terrain/border", yaw: i * 90f, seed: seed);
+      if (edge) Put(site, sea ? "terrain/border_buoys" : "terrain/border", yaw: i * 90f, seed: seed, shadow: false);
       // Posts stand on every corner of the territory, outer and inner ones.
       if ((edge && next) || (!edge && !next && IsForeign(site, dir + side))) {
-        Put(site, sea ? "terrain/border_buoy" : "terrain/border_post", new Vector3((dir.X + side.X) * RAIL, 0f, (dir.Y + side.Y) * RAIL), seed: seed);
+        Put(site, sea ? "terrain/border_buoy" : "terrain/border_post", new Vector3((dir.X + side.X) * RAIL, 0f, (dir.Y + side.Y) * RAIL), seed: seed, shadow: false);
       }
     }
   }

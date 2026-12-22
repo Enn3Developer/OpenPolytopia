@@ -48,10 +48,24 @@ public static class GameTestFixture {
     return new Game(p.Grid, p.Cities, p.Troops, p.Tribes, p.Buildings, p.TechTree, p.Players, settings);
   }
 
-  public static Game NewStartedGame(int playerCount = 2, GameSettings? settings = null) {
+  /// <summary>A match that has just begun; units don't walk into the fog, so most tests want it out of the way.</summary>
+  public static Game NewStartedGame(int playerCount = 2, GameSettings? settings = null, bool explored = true) {
     var game = NewGame(playerCount, settings);
     game.Start();
+    if (explored) ExploreAll(game);
     return game;
+  }
+
+  /// <summary>Shows the whole map to everybody, without any of the rewards of finding it out.</summary>
+  public static void ExploreAll(Game game) {
+    foreach (var player in game.Players) {
+      for (var index = 0u; index < game.Grid.Size * game.Grid.Size; index++) player.ExploredTiles.Add(index);
+    }
+  }
+
+  /// <summary>Dice that always fall on the same side: the given share of whatever range is asked for.</summary>
+  public sealed class LoadedDice(double share) : Random {
+    public override int Next(int maxValue) => Math.Min(maxValue - 1, (int)(share * maxValue));
   }
 
   private static uint RegisterCapital(Grid grid, CityManager cities, Vector2I pos, int playerId) {

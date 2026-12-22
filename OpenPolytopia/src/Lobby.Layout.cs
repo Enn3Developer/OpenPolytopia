@@ -34,9 +34,11 @@ public partial class Lobby {
   private CheckBox _fogCheck = null!, _spectatorsCheck = null!;
   private Button _newMatchButton = null!;
 
-  private OptionButton _tribeButton = null!;
+  private TribePicker _tribePicker = null!;
+  private SettingsWindow _settings = null!;
+  private Button _tribeButton = null!;
   private Medallion _tribeHead = null!;
-  private Label _tribeNote = null!;
+  private Label _tribeName = null!, _tribeNote = null!;
 
   private Button _myGamesTab = null!, _spectateTab = null!;
   private Control _myGamesView = null!, _spectateView = null!, _openGameRow = null!;
@@ -66,8 +68,11 @@ public partial class Lobby {
     BuildNewMatch();
 
     _replayOverlay = new ReplayOverlay { Name = "ReplayOverlay" };
+    _tribePicker = new TribePicker();
+    _tribePicker.Picked += OnTribePicked;
+    _settings = new SettingsWindow();
     _question = new Question();
-    foreach (var layer in (Control[])[_replayOverlay, _question]) {
+    foreach (var layer in (Control[])[_replayOverlay, _tribePicker, _settings, _question]) {
       AddChild(layer);
       layer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     }
@@ -99,12 +104,13 @@ public partial class Lobby {
     _chatToggle = Ui.Toggle("Chat", "FloatButton", ShowChat);
     _chatToggle.Dress(PortraitStudio.Token("bubble"), 32);
     var refresh = Ui.Button("", "FloatButton", Refresh, "refresh", "Refresh");
+    var settings = Ui.TokenButton("", "FloatButton", "gear", 32, () => _settings.Open(), "Settings");
     var leave = Ui.TokenButton("Logout", "FloatButton", "door", 32, () => {
       _network.Logout();
       GetTree().ChangeSceneToFile("res://src/Game.tscn");
     });
-    foreach (var button in (Button[])[_chatToggle, refresh, leave]) button.CustomMinimumSize = new Vector2(0f, 56f);
-    var header = Ui.Row(10, name, new Control().Grow(), Ui.Panel("Plaque", Ui.Row(2, _tabPlayButton, _tabLeaderboardButton, _tabHistoryButton)), new Control().Grow(), _chatToggle, refresh, leave);
+    foreach (var button in (Button[])[_chatToggle, refresh, settings, leave]) button.CustomMinimumSize = new Vector2(0f, 56f);
+    var header = Ui.Row(10, name, new Control().Grow(), Ui.Panel("Plaque", Ui.Row(2, _tabPlayButton, _tabLeaderboardButton, _tabHistoryButton)), new Control().Grow(), _chatToggle, refresh, settings, leave);
     AddChild(header);
     header.SetAnchorsAndOffsetsPreset(LayoutPreset.TopWide);
     (header.OffsetLeft, header.OffsetRight, header.OffsetTop) = (MARGIN - 4f, -MARGIN, 16f);
@@ -169,15 +175,14 @@ public partial class Lobby {
 
   private Control BuildSide() {
     _tribeHead = new Medallion(110f, UiTheme.PaperShade);
-    _tribeButton = new OptionButton { FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand, TooltipText = "Your tribe in the next match you join" };
-    AddTribes(_tribeButton);
-    _tribeButton.ItemSelected += _ => UpdateTribePreview();
+    _tribeName = Ui.Text("", "Title");
     _tribeNote = Ui.Paragraph("", "Caption");
-    var words = Ui.Column(8, _tribeButton, _tribeNote).Grow();
-    words.CustomMinimumSize = new Vector2(0f, 96f);
+    _tribeButton = Ui.Button("Change tribe", "SmallButton", () => ChooseTribe());
+    _tribeButton.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+    var words = Ui.Column(4, _tribeName, _tribeNote, _tribeButton).Grow();
+    words.CustomMinimumSize = new Vector2(0f, 122f);
     var me = Ui.Sheet("You play as", Ui.Row(16, Ui.Overhang(_tribeHead, new Vector2(104f, 102f), new Vector2(-6f, -2f)), words));
-    if (_tribeButton.ItemCount > 0) _tribeButton.Select(0);
-    UpdateTribePreview();
+    ShowMyTribe();
 
     _myGamesTab = Ui.Toggle("Your games", "TabButton", _ => ShowGames(spectate: false));
     _spectateTab = Ui.Toggle("Spectate", "TabButton", _ => ShowGames(spectate: true));
@@ -206,13 +211,10 @@ public partial class Lobby {
     (_myGamesView.Visible, _spectateView.Visible) = (!spectate, spectate);
   }
 
-  private void UpdateTribePreview() {
-    if (_tribeButton.ItemCount == 0) return;
-    var tribe = (TribeType)_tribeButton.GetSelectedId();
-    _tribeHead.Disc = MyColor;
-    _tribeHead.Portrait = PortraitStudio.Head(tribe, MyColor);
-    var summary = TechCatalog.TribeSummary(tribe);
-    _tribeNote.Text = summary[(summary.IndexOf(": ", StringComparison.Ordinal) + 1)..].Trim();
+  private void ShowMyTribe() {
+    var (tribe, color) = (MyTribe, MySeatColor);
+    (_tribeHead.Disc, _tribeHead.Portrait) = (color, PortraitStudio.Head(tribe, color));
+    (_tribeName.Text, _tribeNote.Text) = (TechCatalog.TribeName(tribe), TechCatalog.TribeStory(tribe));
   }
 
   // A new match ------------------------------------------------------------------------------------------------------
@@ -303,7 +305,7 @@ public partial class Lobby {
   }
 
   private void AddTribes(OptionButton button) {
-    foreach (var tribe in _availableTribes) button.AddIconItem(PortraitStudio.Head(tribe, MyColor), tribe.ToString(), (int)tribe);
+    foreach (var tribe in _availableTribes) button.AddIconItem(PortraitStudio.Head(tribe, MyColor), TechCatalog.TribeName(tribe), (int)tribe);
   }
 
   private static CheckBox Check(string text, string tooltip) => new() {

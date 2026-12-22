@@ -136,6 +136,12 @@ public partial class PortraitStudio : Node {
     var view = new Basis(Vector3.Up, Mathf.DegToRad(45f)) * new Basis(Vector3.Right, Mathf.DegToRad(order.Pitch));
     var (low, high) = (new Vector3(float.MaxValue, float.MaxValue, float.MaxValue), new Vector3(float.MinValue, float.MinValue, float.MinValue));
     Measure(booth.Model, Transform3D.Identity, view.Inverse(), ref low, ref high);
+    if (low.X > high.X) {
+      // The model is missing, and the library has already said so: the picture stays empty.
+      booth.Model.QueueFree();
+      (booth.Model, booth.Current) = (null, null);
+      return;
+    }
     var middle = (low + high) * 0.5f;
     booth.Camera.Size = Mathf.Max((high.X - low.X) * order.Film.Y / order.Film.X, high.Y - low.Y) * 1.02f;
     booth.Camera.Transform = new Transform3D(view, view * new Vector3(middle.X, middle.Y, high.Z + DISTANCE));

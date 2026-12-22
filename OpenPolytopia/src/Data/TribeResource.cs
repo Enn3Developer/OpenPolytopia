@@ -13,6 +13,8 @@ public partial class TribeResource : Resource {
 
   [Export] public TribeType TribeType { get; set; }
   [Export] public BranchType StartingBranch { get; set; }
+  /// <summary>Empty to begin with the first technology of the branch.</summary>
+  [Export] public string StartingTech { get; set; } = "";
   [Export] public TroopType StartingUnit { get; set; } = TroopType.Warrior;
   [Export] public Array<TechOverrideResource> TechOverrides { get; set; } = [];
   [Export(PropertyHint.Range, "0,100,1,or_greater")] public int StartingStars { get; set; }
@@ -34,7 +36,7 @@ public partial class TribeResource : Resource {
     ArgumentNullException.ThrowIfNull(tribe.SpawnRate);
     ArgumentNullException.ThrowIfNull(tribe.TerrainRate);
     return new() {
-      TribeType = type, StartingBranch = tribe.StartingBranch, StartingUnit = tribe.StartingUnit, StartingStars = tribe.StartingStars,
+      TribeType = type, StartingBranch = tribe.StartingBranch, StartingTech = tribe.StartingTech ?? "", StartingUnit = tribe.StartingUnit, StartingStars = tribe.StartingStars,
       TechOverrides = [.. (tribe.TechOverrides ?? []).Select(TechOverrideResource.FromData)],
       FruitRate = tribe.SpawnRate.FruitRate, CropRate = tribe.SpawnRate.CropRate,
       AnimalRate = tribe.SpawnRate.AnimalRate, MineralRate = tribe.SpawnRate.MineralRate, FishRate = tribe.SpawnRate.FishRate,
@@ -45,7 +47,7 @@ public partial class TribeResource : Resource {
   public TribeSerializedData ToData() => new() {
     TribeType = TribeType,
     Tribe = new Tribe {
-      StartingBranch = StartingBranch, StartingUnit = StartingUnit, StartingStars = StartingStars,
+      StartingBranch = StartingBranch, StartingTech = StartingTech.Length == 0 ? null : StartingTech, StartingUnit = StartingUnit, StartingStars = StartingStars,
       TechOverrides = TechOverrides.Count == 0 ? null : TechOverrides.Select((o, i) =>
         (o ?? throw new InvalidOperationException($"tech override {i} of {TribeType} is empty")).ToData()).ToList(),
       SpawnRate = new() { FruitRate = FruitRate, CropRate = CropRate, AnimalRate = AnimalRate, MineralRate = MineralRate, FishRate = FishRate },

@@ -56,7 +56,7 @@ public partial class Lobby {
   // Lobbies --------------------------------------------------------------------------------------------------------
 
   private void RefreshLobbies() {
-    _newMatchButton.Disabled = !_network.Authenticated || _tribeButton.ItemCount == 0;
+    _newMatchButton.Disabled = !_network.Authenticated;
     Ui.Clear(_lobbyRows);
     foreach (var lobby in _network.Lobbies.OrderByDescending(l => l[_network.PlayerId] != null).ThenBy(l => l.Id)) _lobbyRows.AddChild(LobbyRow(lobby));
     if (_lobbyRows.GetChildCount() == 0) _lobbyRows.AddChild(Nothing("cards", "Nobody is waiting for players. Start a new match and add some bots, or wait for a friend."));
@@ -83,7 +83,7 @@ public partial class Lobby {
     var full = lobby.PlayersCount >= lobby.MaxPlayers;
     var button = mine
       ? Ui.Button("Enter", "SmallSuccessButton", () => ShowRoom(lobby.Id))
-      : Ui.Button(lobby.Starting ? "Starting" : full ? "Full" : "Join", "SmallPrimaryButton", () => _network.JoinLobby(lobby.Id, (uint)_tribeButton.GetSelectedId()));
+      : Ui.Button(lobby.Starting ? "Starting" : full ? "Full" : "Join", "SmallPrimaryButton", () => Join(lobby));
     button.Disabled = !mine && (full || lobby.Starting);
     button.CustomMinimumSize = new Vector2(92f, 40f);
     button.SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -95,8 +95,8 @@ public partial class Lobby {
   /// <summary>Mode and timer, then only what is different from a normal match.</summary>
   private static string Rules(LobbyData lobby) {
     var rules = new List<string> { GameModeName(lobby.GameMode), lobby.TimerMode == TIMER_LIVE ? "live" : "24h turns" };
-    if (lobby.TribeDraftMode == 1) rules.Add("unique tribes");
-    else if (lobby.TribeDraftMode == 2) rules.Add("mirror match");
+    if (lobby.TribeDraftMode == DRAFT_UNIQUE) rules.Add("unique tribes");
+    else if (lobby.TribeDraftMode == DRAFT_MIRROR) rules.Add("mirror match");
     if (!lobby.FogEnabled) rules.Add("no fog");
     if (lobby.MapSeed != 0) rules.Add($"seed {lobby.MapSeed}");
     return string.Join(", ", rules);
@@ -114,6 +114,9 @@ public partial class Lobby {
     _roomId = lobbyId;
     var lobby = Room();
     (_lobbiesView.Visible, _roomView.Visible) = (lobby == null, lobby != null);
+    _tribeButton.Disabled = lobby is { Starting: true } || (lobby is { TribeDraftMode: DRAFT_MIRROR } && !IsLobbyHost(lobby));
+    _tribeButton.TooltipText = _tribeButton.Disabled && lobby is { Starting: false } ? "In a mirror match everybody plays the tribe of the host" : "";
+    ShowMyTribe();
     if (lobby == null) return;
 
     _roomTitle.Text = $"{MapTypeName(lobby.MapType)} {lobby.WorldSize}×{lobby.WorldSize}";
@@ -146,6 +149,14 @@ public partial class Lobby {
     var seat = Ui.Panel(player.PlayerId == _network.PlayerId ? "InsetMine" : "Inset", Ui.Column(1, Spacer(0f), head, name, note));
     seat.CustomMinimumSize = new Vector2(width, 0f);
     seat.TooltipText = $"{player.Name}, {TribeName(player.Tribe)}";
+    if (player.PlayerId == _network.PlayerId && !_tribeButton.Disabled) {
+      // The own head is a button too: it is the first thing to try.
+      seat.TooltipText += "\nClick to change tribe";
+      seat.MouseDefaultCursorShape = CursorShape.PointingHand;
+      seat.GuiInput += input => {
+        if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) ChooseTribe();
+      };
+    }
     if (player.TeamId == 0) return seat;
     var team = Ui.Pill($"T{player.TeamId}", BoardRenderer.TeamColor(player.TeamId));
     (team.SizeFlagsHorizontal, team.SizeFlagsVertical) = (SizeFlags.ShrinkEnd, SizeFlags.ShrinkBegin);
@@ -243,7 +254,7 @@ public partial class Lobby {
     if (packet.Bracket != _leaderboardBracket) return;
     Ui.Clear(_leaderboardRows);
     _leaderboardStatusLabel.Text = packet.Entries.Count < 2 ? "" : $"The best {packet.Entries.Count} players";
-    if (packet.Entries.Count == 0) _leaderboardRows.AddChild(Nothing("coins", "Nobody has played a ranked match here yet."));
+    if (packet.Entries.Count == 0) _leaderboardRows.AddChild(Nothing("coins", "Nobody has finished a match of this kind against other people yet."));
     for (var i = 0; i < packet.Entries.Count; i++) {
       var entry = packet.Entries[i];
       var tribe = Enum.IsDefined((TribeType)entry.FavoriteTribe) ? (TribeType)entry.FavoriteTribe : TribeType.Imperius;

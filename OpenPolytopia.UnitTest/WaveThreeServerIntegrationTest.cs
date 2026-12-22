@@ -110,7 +110,7 @@ public class WaveThreeServerIntegrationTest {
       LobbyId = uniqueCreated.LobbyId,
       Tribe = (uint)TribeType.Imperius,
       TeamId = 2
-    })).Result.ShouldBe(LobbyActionResult.InvalidParameters);
+    })).Result.ShouldBe(LobbyActionResult.TribeTaken);
 
     // Distinct tribe succeeds.
     (await guest.RequestAsync<JoinLobbyResponsePacket>(new JoinLobbyPacket {
@@ -118,6 +118,19 @@ public class WaveThreeServerIntegrationTest {
       Tribe = (uint)TribeType.Bardur,
       TeamId = 2
     })).Result.ShouldBe(LobbyActionResult.Ok);
+
+    // Nobody has to leave to change their mind about the tribe, as long as nobody else has it.
+    (await guest.RequestAsync<SetTribeResponsePacket>(new SetTribePacket {
+      LobbyId = uniqueCreated.LobbyId, Tribe = (uint)TribeType.Imperius
+    })).Result.ShouldBe(LobbyActionResult.TribeTaken);
+    (await guest.RequestAsync<SetTribeResponsePacket>(new SetTribePacket {
+      LobbyId = uniqueCreated.LobbyId, Tribe = 99
+    })).Result.ShouldBe(LobbyActionResult.InvalidParameters);
+    (await guest.RequestAsync<SetTribeResponsePacket>(new SetTribePacket {
+      LobbyId = uniqueCreated.LobbyId, Tribe = (uint)TribeType.Oumaji
+    })).Result.ShouldBe(LobbyActionResult.Ok);
+    await host.ExpectAsync<LobbyUpdatedPacket>(p => p.Lobby.Id == uniqueCreated.LobbyId &&
+                                                    p.Lobby[guest.AccountId]?.Tribe == (uint)TribeType.Oumaji);
 
     // Valid SetTeam succeeds and broadcasts updated lobby state.
     (await guest.RequestAsync<SetTeamResponsePacket>(new SetTeamPacket {
@@ -154,6 +167,16 @@ public class WaveThreeServerIntegrationTest {
     var mirrorLobby = await host.ExpectAsync<LobbyUpdatedPacket>(
       p => p.Lobby.Id == mirrorCreated.LobbyId && p.Lobby.PlayersCount == 2);
     mirrorLobby.Lobby[guest.AccountId]!.Tribe.ShouldBe((uint)TribeType.Bardur);
+
+    // In a mirror match the host picks for everybody.
+    (await guest.RequestAsync<SetTribeResponsePacket>(new SetTribePacket {
+      LobbyId = mirrorCreated.LobbyId, Tribe = (uint)TribeType.Vengir
+    })).Result.ShouldBe(LobbyActionResult.InvalidParameters);
+    (await host.RequestAsync<SetTribeResponsePacket>(new SetTribePacket {
+      LobbyId = mirrorCreated.LobbyId, Tribe = (uint)TribeType.Vengir
+    })).Result.ShouldBe(LobbyActionResult.Ok);
+    await guest.ExpectAsync<LobbyUpdatedPacket>(p => p.Lobby.Id == mirrorCreated.LobbyId &&
+                                                     p.Lobby.Players.All(x => x.Tribe == (uint)TribeType.Vengir));
 
     // Deterministic MapSeed produces identical Tiles arrays across two separate games.
     using var p1 = await server.RegisterAsync("seed_one");

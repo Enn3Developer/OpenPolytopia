@@ -10,7 +10,7 @@ namespace ModelForge.Models;
 /// the waterline at y = 0. Pieces with a "head" socket wear the head of the tribe that trained them.
 /// </summary>
 public static partial class Units {
-  public static IEnumerable<Model> All() => [.. Infantry(), .. Mounted(), .. Naval(), .. Special()];
+  public static IEnumerable<Model> All() => [.. Infantry(), .. Mounted(), .. Naval(), .. Special(), .. Aquarion(), .. Elyrion(), .. Cymanti()];
 
   private static Model Unit(string name, Mesh mesh, V3? head = null, double headScale = 1) {
     var model = new Model("units/" + name, mesh) { Reach = .26 };

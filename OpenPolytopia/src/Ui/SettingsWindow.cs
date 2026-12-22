@@ -1,0 +1,139 @@
+namespace OpenPolytopia;
+
+using System;
+using Godot;
+
+/// <summary>Window with the few things that can be adjusted, and the keys worth knowing next to them.</summary>
+internal sealed partial class SettingsWindow : Control {
+  private const float SLIDER_WIDTH = 190f;
+
+  private static readonly (string Key, string Meaning)[] _keys = [
+    ("Space", "Next unit that can act"),
+    ("Enter", "End the turn"),
+    ("T", "Technologies"),
+    ("G", "Map"),
+    ("C", "Go to your capital"),
+    ("Alt + click", "Point at a tile for your team"),
+    ("M", "Sound on and off"),
+    ("F11", "Full screen on and off"),
+    ("Esc", "Go back"),
+  ];
+
+  private HSlider _music = null!, _effects = null!;
+  private CheckBox _silence = null!, _fullscreen = null!, _lighter = null!, _follow = null!;
+  private Label _playing = null!;
+  private Control _stage = null!;
+  private bool _reading;
+
+  public SettingsWindow() => MouseFilter = MouseFilterEnum.Ignore;
+
+  public bool Shown => _stage.Visible;
+
+  public override void _Ready() {
+    _music = Volume(value => Settings.Instance!.Music = value);
+    _music.TooltipText = "Instruments from MuseScore_General by S. Christian Collins,\n" +
+                         "made out of FluidR3 by Frank Wen and FluidR3Mono by Michael Cowgill";
+    _effects = Volume(value => Settings.Instance!.Effects = value);
+    // A sample of what has just been chosen.
+    _effects.DragEnded += _ => SoundManager.Instance?.PlayTrain();
+    _silence = Check("Sound off", on => Settings.Instance!.Muted = on);
+    _fullscreen = Check("Full screen", on => Settings.Instance!.Fullscreen = on);
+    _lighter = Check("Lighter graphics", on => Settings.Instance!.Lighter = on);
+    _lighter.TooltipText = "No shadows and rougher edges, for slower computers";
+    _follow = Check("Follow what the others do", on => Settings.Instance!.Follow = on);
+    _playing = Ui.Text("", "Caption");
+    var music = Ui.Column(2, _music, _playing);
+    var choices = Ui.Column(13, Line("note", "Music", music), Line("bell", "Effects", _effects), Ui.Rule(), _silence, _fullscreen, _lighter, _follow);
+
+    var keys = new GridContainer { Columns = 2, MouseFilter = MouseFilterEnum.Ignore };
+    keys.AddThemeConstantOverride("h_separation", 14);
+    keys.AddThemeConstantOverride("v_separation", 5);
+    foreach (var (key, meaning) in _keys) {
+      var cap = Ui.Pill(key, UiTheme.Walnut);
+      cap.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
+      keys.AddChild(cap);
+      keys.AddChild(Ui.Text(meaning));
+    }
+
+    var quit = Ui.Button("Quit the game", "QuietButton", () => GetTree().Quit());
+    var done = Ui.Button("Done", "PrimaryButton", Close);
+    done.CustomMinimumSize = new Vector2(150f, 50f);
+    _stage = Ui.Stage(Ui.Panel("Modal", Ui.Column(18,
+      Ui.NamePlate(Ui.Text("Settings"), 56f, centered: true, room: 6f),
+      Ui.Row(26, choices, Ui.Panel("Inset", keys)),
+      Ui.Row(12, quit, new Control().Grow(), done))), Close);
+    AddChild(_stage);
+    _stage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+  }
+
+  public override void _Input(InputEvent @event) {
+    if (!Shown || @event is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape }) return;
+    Close();
+    GetViewport().SetInputAsHandled();
+  }
+
+  public void Open() {
+    if (Settings.Instance is not { } settings) return;
+    Read(settings);
+    settings.Changed += Reread;
+    if (MusicPlayer.Instance is { } band) {
+      band.TitleChanged += ReadTitle;
+      ReadTitle();
+    }
+    _stage.Visible = true;
+  }
+
+  public void Close() {
+    if (!Shown) return;
+    _stage.Visible = false;
+    if (Settings.Instance is { } settings) settings.Changed -= Reread;
+    if (MusicPlayer.Instance is { } band) band.TitleChanged -= ReadTitle;
+  }
+
+  public override void _ExitTree() {
+    if (_stage != null) Close();
+  }
+
+  private void Reread() => Read(Settings.Instance!);
+
+  private void Read(Settings settings) {
+    _reading = true;
+    (_music.Value, _effects.Value) = (settings.Music, settings.Effects);
+    (_silence.ButtonPressed, _fullscreen.ButtonPressed) = (settings.Muted, settings.Fullscreen);
+    (_lighter.ButtonPressed, _follow.ButtonPressed) = (settings.Lighter, settings.Follow);
+    _reading = false;
+  }
+
+  /// <summary>What is playing, for those who want to know; nothing at all in the breaks between two tunes.</summary>
+  private void ReadTitle() {
+    _playing.Text = MusicPlayer.Instance!.Title;
+    _playing.Visible = _playing.Text.Length > 0;
+  }
+
+  private HSlider Volume(Action<float> changed) {
+    var slider = new HSlider {
+      MinValue = 0.0, MaxValue = 1.0, Step = 0.05, CustomMinimumSize = new Vector2(SLIDER_WIDTH, 30f),
+      FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand, SizeFlagsVertical = SizeFlags.ShrinkCenter,
+    };
+    slider.ValueChanged += value => {
+      if (!_reading) changed((float)value);
+    };
+    return slider;
+  }
+
+  private CheckBox Check(string text, Action<bool> changed) {
+    var box = new CheckBox { Text = text, FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand };
+    box.Toggled += on => {
+      if (_reading) return;
+      changed(on);
+      SoundManager.Instance?.PlayClick();
+    };
+    return box;
+  }
+
+  private static HBoxContainer Line(string token, string name, Control control) {
+    var text = Ui.Text(name, "Strong");
+    text.CustomMinimumSize = new Vector2(66f, 0f);
+    return Ui.Row(12, Ui.Token(token, 34f), text, control);
+  }
+}

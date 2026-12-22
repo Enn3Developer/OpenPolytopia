@@ -11,6 +11,7 @@ public static class Catalog {
     .. Mountains.All(),
     .. Nature.All(),
     .. Buildings.All(),
+    .. Monuments.All(),
     .. Cities.All(),
     .. Terrain.All(),
     .. Table.All(),

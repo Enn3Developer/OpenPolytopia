@@ -155,11 +155,21 @@ public class TechTreeTest {
     var resManager = new TribeManager();
     resManager.RegisterTribes(EmbeddedResources.LoadTribes().ShouldNotBeNull());
     foreach (var (type, t) in resManager.Tribes) {
-      _definition.CreateTechTree(t)[t.StartingBranch].Nodes[0].Researched.ShouldBeTrue($"{type} doesn't start on anything");
+      var start = _definition.CreateTechTree(t);
+      start.ResearchedIds().ShouldHaveSingleItem($"{type} doesn't start with one technology");
+      start.Unlocks(t.StartingTech ?? _definition[t.StartingBranch][0]).ShouldBeTrue(type.ToString());
     }
     var imperius = resManager[TribeType.Imperius].ShouldNotBeNull();
     imperius.StartingBranch.ShouldBe(BranchType.Organization);
     _definition.CreateTechTree(imperius)[BranchType.Organization].HasResearched("organization").ShouldBeTrue();
+
+    // Who starts further down the branch still has to research what comes before.
+    var vengir = _definition.CreateTechTree(resManager[TribeType.Vengir]);
+    (vengir.Unlocks(TechIds.SMITHERY), vengir.HasResearched("mining"), vengir.CanResearch("mining"), vengir.CanResearch(TechIds.CLIMBING))
+      .ShouldBe((true, false, false, true));
+    Should.Throw<ArgumentException>(() => _definition.CreateTechTree(new Tribe {
+      StartingBranch = BranchType.Climbing, StartingTech = "fishing", StartingStars = 5, SpawnRate = tribe.SpawnRate, TerrainRate = tribe.TerrainRate
+    }));
   }
 
   [Theory]

@@ -15,7 +15,13 @@ public partial class Game : Control {
   private Label _statusLabel = null!;
   private bool _switching;
 
+  private static string Version => ProjectSettings.GetSetting("application/config/version").AsString();
+
+  internal static string IncompatibleMessage =>
+    $"This server plays another version of the game (this is {Version}): whichever is older has to be updated";
+
   public override void _Ready() {
+    MusicPlayer.Instance?.Play(Mood.Menu);
     _serverEdit = GetNode<LineEdit>("%ServerEdit");
     _usernameEdit = GetNode<LineEdit>("%UsernameEdit");
     _passwordEdit = GetNode<LineEdit>("%PasswordEdit");
@@ -27,6 +33,14 @@ public partial class Game : Control {
     var loginButton = GetNode<Button>("%LoginButton");
     var registerButton = GetNode<Button>("%RegisterButton");
     GetNode<TextureRect>("%Wordmark").Texture = PortraitStudio.Wordmark();
+    GetNode<Label>("%VersionLabel").Text = $"Version {Version}";
+
+    var settings = new SettingsWindow();
+    AddChild(settings);
+    settings.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    var settingsButton = GetNode<Button>("%SettingsButton");
+    settingsButton.Dress(PortraitStudio.Token("gear"), 36);
+    settingsButton.Pressed += settings.Open;
 
     _serverButton.Toggled += open => {
       serverRow.Visible = open;
@@ -39,7 +53,7 @@ public partial class Game : Control {
     loginButton.Pressed += () => Submit("Logging in...", _network.Login);
     registerButton.Pressed += () => Submit("Registering...", _network.Register);
 
-    foreach (var button in (Button[])[_serverButton, connectButton, loginButton, registerButton]) button.Pressed += () => SoundManager.Instance?.PlayClick();
+    foreach (var button in (Button[])[_serverButton, connectButton, loginButton, registerButton, settingsButton]) button.Pressed += () => SoundManager.Instance?.PlayClick();
 
     _network = NetworkNode.Instance!;
     var display = FormatCurrentAddress();
@@ -162,7 +176,7 @@ public partial class Game : Control {
     SetStatus($"Connected to {FormatCurrentAddress()}", UiTheme.Success);
   }
   private void OnNetworkDisconnected() {
-    SetStatus($"Disconnected from {FormatCurrentAddress()}", UiTheme.Danger);
+    SetStatus(_network.Incompatible ? IncompatibleMessage : $"Disconnected from {FormatCurrentAddress()}", UiTheme.Danger);
   }
 
   private void OnAuthenticated(bool ok) {

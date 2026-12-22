@@ -148,4 +148,17 @@ public class LobbyManagerTest {
     _lobbies[starting.Id].ShouldNotBeNull();
     _lobbies.TakeStartingLobbies().ShouldBeEmpty();
   }
+
+  [Fact]
+  public void TestTheNextPersonBecomesHostNotTheBot() {
+    static LobbyPlayerData Guest(uint id) => new() { PlayerId = id, Name = $"p{id}", Tribe = 0 };
+    _lobbies.CreateLobby(4, 11, Guest(1), out var lobby, tribeDraftMode: 2).ShouldBe(LobbyActionResult.Ok);
+    _lobbies.AddBot(lobby!.Id, 1, 2, uint.MaxValue, 0, [0u, 1u], out _).ShouldBe(LobbyActionResult.Ok);
+    _lobbies.JoinLobby(lobby.Id, Guest(2)).ShouldBe(LobbyActionResult.Ok);
+
+    _lobbies.LeaveLobby(lobby.Id, 1).ShouldBe(LobbyActionResult.Ok);
+    lobby.Players.Select(p => p.IsBot).ShouldBe([false, true]);
+    _lobbies.SetTribe(lobby.Id, 2, 1).ShouldBe(LobbyActionResult.Ok);
+    lobby.Players.ShouldAllBe(p => p.Tribe == 1);
+  }
 }

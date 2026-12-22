@@ -35,7 +35,6 @@ public partial class GameHud : CanvasLayer {
   private bool _confirmingEndTurn;
   private ulong _confirmEndTurnUntilMs;
   private Vector2I? _lastSelectedTile;
-  private SoundManager? _boundSoundManager;
   private ClientGameState? _lastState;
   private int _unreadChatCount;
   private Vector2I _pendingRewardPos;
@@ -43,17 +42,18 @@ public partial class GameHud : CanvasLayer {
   private Tween? _turnBannerTween;
 
   public bool IsModalOpen =>
-    _built && (_techTree.Visible || _gameOverOverlay.Visible || _cityRewardOverlay.Visible || _question.Asking);
+    _built && (_techTree.Visible || _gameOverOverlay.Visible || _cityRewardOverlay.Visible || _settings.Shown || _question.Asking);
 
   public event Action? OnEndTurnPressed;
   public event Action? OnNextUnitPressed;
   public event Action? OnBackToLobbyPressed;
   public event Action? OnRematchPressed;
-  public event Action<bool>? OnFollowToggled;
   public event Action? OnResignConfirmed;
   public event Action? OnSkipOverduePressed;
   public event Action? OnKickOverdueConfirmed;
   public event Action<Vector2I>? OnCapturePressed;
+  /// <summary>Asks for the other thing on the selected tile: the unit, or the ground below it.</summary>
+  public event Action? OnLayerToggled;
   public event Action<Vector2I, BuildingType>? OnBuildPressed;
   public event Action<Vector2I, TroopType>? OnTrainPressed;
   public event Action<Vector2I, TileActionKind>? OnTileActionPressed;
@@ -78,14 +78,6 @@ public partial class GameHud : CanvasLayer {
     RefreshTurnButtons();
   }
 
-  public override void _ExitTree() {
-    if (_boundSoundManager != null) {
-      _boundSoundManager.OnMuteChanged -= HandleMuteChanged;
-      _boundSoundManager = null;
-    }
-    base._ExitTree();
-  }
-
   // State ------------------------------------------------------------------------------------------------------
 
   public void RefreshState(
@@ -93,7 +85,8 @@ public partial class GameHud : CanvasLayer {
     Vector2I? selectedTile,
     Vector2I? hoveredTile = null,
     AttackTargetInfo? hoveredAttack = null,
-    HashSet<Vector2I>? reachableTiles = null) {
+    HashSet<Vector2I>? reachableTiles = null,
+    bool ground = false) {
     ArgumentNullException.ThrowIfNull(state);
     EnsureBuilt();
     // The first time the cards of the technologies are filled in too, so that their pictures are ready when needed.
@@ -103,13 +96,14 @@ public partial class GameHud : CanvasLayer {
 
     AnnouncePeaceOffers(state);
     RefreshTopRow(state);
-    ShowSelection(state, selectedTile);
+    ShowSelection(state, selectedTile, ground);
     ShowHover(state, selectedTile, hoveredTile, hoveredAttack, reachableTiles);
     if (state.IsSpectator || !state.IsMyTurn || state.UnactedUnitCount == 0) _confirmingEndTurn = false;
     RefreshTurnButtons();
 
     _scoreboardDirty = true;
     if (_scoreboardPanel.Visible) RefreshScoreboard(state);
+    if (_monumentsPanel.Visible) RefreshMonuments(state);
     if (_mapPanel.Visible) _minimap.Refresh(state, selectedTile);
   }
 
@@ -276,6 +270,7 @@ public partial class GameHud : CanvasLayer {
   private void OpenSide(Control? panel) {
     foreach (var each in _side.GetChildren()) ((Control)each).Visible = each == panel;
     _playersToggle.SetPressedNoSignal(panel == _scoreboardPanel);
+    _monumentsToggle.SetPressedNoSignal(panel == _monumentsPanel);
     _chatToggle.SetPressedNoSignal(panel == _chatPanel);
     _mapToggle.SetPressedNoSignal(panel == _mapPanel);
     _logToggle.SetPressedNoSignal(panel == _activityPanel);
@@ -286,6 +281,7 @@ public partial class GameHud : CanvasLayer {
     }
     if (_lastState == null) return;
     if (panel == _scoreboardPanel && _scoreboardDirty) RefreshScoreboard(_lastState);
+    if (panel == _monumentsPanel) RefreshMonuments(_lastState);
     if (panel == _mapPanel) _minimap.Refresh(_lastState, _lastSelectedTile);
   }
 
@@ -306,14 +302,10 @@ public partial class GameHud : CanvasLayer {
     OpenSide(_mapPanel.Visible ? null : _mapPanel);
   }
 
-  private void HandleMuteChanged(bool muted) {
-    _muteToggle.SetPressedNoSignal(muted);
-    _muteToggle.Text = muted ? "SFX: Off" : "SFX: On";
-  }
-
-  private void HandleFollowToggled(bool enabled) {
-    _followToggle.SetPressedNoSignal(enabled);
-    _followToggle.Text = enabled ? "Follow: On" : "Follow: Off";
+  public void ToggleMenu() {
+    EnsureBuilt();
+    SoundManager.Instance?.PlayClick();
+    OpenSide(_menuPanel.Visible ? null : _menuPanel);
   }
 
   // Windows -------------------------------------------------------------------------------------------------------
@@ -336,15 +328,19 @@ public partial class GameHud : CanvasLayer {
       2 => ("Workshop", "+1★ every turn", "Explorer", "Reveals the land around"),
       3 => ("City Wall", "4× defense in the city", "Resources", "+5★ right now"),
       4 => ("Border Growth", "Borders grow to 5×5", "Population", "+3 population right now"),
-      _ => ("Super Unit", "A Giant joins you", "Park", "+1★ every turn, +200 points"),
+      _ => ("Super Unit", $"A {TechCatalog.TroopDisplayName(SuperUnit())} joins you", "Park", "+1★ every turn, +250 points"),
     };
 
     var tribe = (TribeType)(_lastState?.MyPlayer?.Tribe ?? (uint)TribeType.Imperius);
     var color = TechCatalog.PlayerColor(_lastState?.MyPlayerId ?? 0);
-    _rewardCards[0].Show(t0, d0, Portraits.Reward(level, 0, tribe, color));
+    _rewardCards[0].Show(t0, d0, Portraits.Reward(level, 0, tribe, color, SuperUnit()));
     _rewardCards[1].Show(t1, d1, Portraits.Reward(level, 1, tribe, color));
     _cityRewardOverlay.Visible = true;
   }
+
+  private TroopType SuperUnit() => _lastState is { } state
+    ? state.Troops.VariantFor(state.TribeOf(state.MyPlayerId), TroopType.Giant)
+    : TroopType.Giant;
 
   public void CloseCityRewardModal() {
     EnsureBuilt();
@@ -377,6 +373,11 @@ public partial class GameHud : CanvasLayer {
   }
 
   // Turn buttons -----------------------------------------------------------------------------------------------------
+
+  /// <summary>The same as pressing the token, question included.</summary>
+  public void PressEndTurn() {
+    if (_built && !_endTurnButton.Disabled && _endTurnButton.Visible) HandleEndTurnPressed();
+  }
 
   private void HandleEndTurnPressed() {
     SoundManager.Instance?.PlayClick();

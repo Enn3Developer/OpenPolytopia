@@ -121,4 +121,59 @@ public class ServerStoreTest : IDisposable {
     _db.ExecSql($"PRAGMA user_version = {ServerStore.SCHEMA_VERSION + 1};");
     Should.Throw<InvalidOperationException>(() => Open());
   }
+
+  private static CompletedMatchRecord Match(ulong id, int winner, params (uint Account, int Score, byte Team, uint Tribe)[] players) =>
+    new(id, 0, 0, 11, true, 12, winner, players[winner - 1].Team, (long)id, 0, [], [],
+      [.. players.Select((p, i) => new CompletedMatchPlayer(i + 1, p.Account, $"p{p.Account}", p.Tribe, p.Team, p.Score, p.Account >= 100))]);
+
+  private static (uint Account, uint Wins, uint Losses, int Best, uint Tribe)[] Board(ServerStore store, byte bracket) =>
+    [.. store.GetLeaderboard(bracket).Select(e => (e.AccountId, e.Wins, e.Losses, e.HighestScore, e.FavoriteTribe))];
+
+  [Fact]
+  public void LeaderboardsOnlyCountMatchesOfTheirBracketAgainstPeople() {
+    using var store = Open();
+    for (var i = 0; i < 4; i++) store.Register($"player_{i}", PASSWORD);
+    store.SaveState("state", completedMatches: [
+      // 1v1: player 1 beats player 2 twice, then loses to player 2.
+      Match(1, 1, (1, 900, 0, 3), (2, 500, 0, 4)),
+      Match(2, 2, (2, 700, 0, 4), (1, 800, 0, 3)),
+      Match(3, 2, (1, 100, 0, 5), (2, 400, 0, 4)),
+      // Free for all: player 3 wins with a huge score that has no place on the other boards.
+      Match(4, 3, (1, 200, 0, 7), (2, 300, 0, 7), (3, 9000, 0, 8)),
+      // Teams: 3 and 4 against 1 and 2.
+      Match(5, 3, (1, 200, 1, 7), (2, 300, 1, 7), (3, 900, 2, 9), (4, 700, 2, 9)),
+      // Beating a bot is good fun, and nothing else.
+      Match(6, 1, (4, 9999, 0, 1), (100, 10, 0, 2)),
+    ]);
+
+    Board(store, 0).ShouldBe([(1u, 2u, 1u, 900, 3u), (2u, 1u, 2u, 700, 4u)]);
+    Board(store, 1).ShouldBe([(3u, 1u, 0u, 9000, 8u), (2u, 0u, 1u, 300, 7u), (1u, 0u, 1u, 200, 7u)]);
+    Board(store, 2).Select(e => (e.Account, e.Wins, e.Losses)).ShouldBe([(3u, 1u, 0u), (4u, 1u, 0u), (1u, 0u, 1u), (2u, 0u, 1u)],
+      ignoreOrder: true);
+    // A player's own page still tells the whole story.
+    var history = store.GetMatchHistory(4);
+    (history.Wins, history.Losses, history.HighestScore, history.Matches.Count).ShouldBe((2u, 0u, 9999, 2));
+  }
+
+  [Fact]
+  public void OlderHistoriesAreSortedIntoBrackets() {
+    using (var store = Open()) {
+      for (var i = 0; i < 2; i++) store.Register($"player_{i}", PASSWORD);
+      var players = """[{"Id":1,"Tribe":"bardur","TeamId":0,"Score":640},{"Id":2,"Tribe":"oumaji","TeamId":0,"Score":320}]""";
+      store.SaveState("state",
+        completedGames: [new ArchivedGame(7, $$$"""{"Id":7,"Game":{"Winner":1,"Players":{{{players}}}},"Accounts":{"1":2,"2":1}}""", [1, 2])],
+        completedMatches: [Match(7, 1, (2, 640, 0, 1), (1, 320, 0, 2))]);
+    }
+    // What a database looked like before histories knew about brackets.
+    _db.ExecSql("""
+      DROP INDEX match_history_bracket; DROP INDEX match_history_game;
+      ALTER TABLE match_history DROP COLUMN bracket; ALTER TABLE match_history DROP COLUMN won;
+      ALTER TABLE match_history DROP COLUMN score; ALTER TABLE match_history DROP COLUMN tribe;
+      PRAGMA user_version = 3;
+      """);
+
+    using var migrated = Open();
+    Board(migrated, 0).ShouldBe([(2u, 1u, 0u, 640, 1u), (1u, 0u, 1u, 320, 2u)], ignoreOrder: true);
+    Board(migrated, 1).ShouldBeEmpty();
+  }
 }

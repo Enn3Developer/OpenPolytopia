@@ -66,13 +66,22 @@ public sealed class ModelLibrary {
 
   public static string UnitFile(TroopType type) => _unitFiles.GetValueOrDefault(type, "units/warrior");
 
+  /// <summary>Ships and sea creatures: they float on the water and leave a wake.</summary>
   public static bool IsNavalUnit(TroopType type) => type is
-    TroopType.Raft or TroopType.Scout or TroopType.Rammer or TroopType.Bomber or TroopType.Juggernaut or TroopType.Dinghy or TroopType.Pirate;
+    TroopType.Raft or TroopType.Scout or TroopType.Rammer or TroopType.Bomber or TroopType.Juggernaut or TroopType.Dinghy or
+    TroopType.Pirate or TroopType.Raychi or TroopType.Shark or TroopType.Jelly or TroopType.Puffer or TroopType.LivingIsland;
+
+  public static bool IsFlyingUnit(TroopType type) =>
+    type is TroopType.Phychi or TroopType.Moth or TroopType.BabyDragon or TroopType.FireDragon;
+
+  /// <summary>Units that enemies can't see from afar.</summary>
+  public static bool IsStealthyUnit(TroopType type) => type is TroopType.Cloak or TroopType.Dinghy or TroopType.Scuba;
 
   /// <summary>Pieces that are longer than wide look better from the side than from the front.</summary>
-  public static bool IsLongUnit(TroopType type) => IsNavalUnit(type) || type is
+  public static bool IsLongUnit(TroopType type) => type is not (TroopType.Jelly or TroopType.Puffer) && (IsNavalUnit(type) || type is
     TroopType.Rider or TroopType.Knight or TroopType.Catapult or TroopType.BattleSled or TroopType.IceFortress or
-    TroopType.Hexapod or TroopType.Raychi or TroopType.Doomux or TroopType.Centipede;
+    TroopType.Hexapod or TroopType.Doomux or TroopType.Centipede or TroopType.Polytaur or TroopType.Exida or
+    TroopType.Kiton or TroopType.Larva or TroopType.BabyDragon or TroopType.FireDragon);
 
   /// <summary>Builds the complete figurine: the body of the unit wearing the head of its tribe.</summary>
   public Node3D PlaceUnit(TroopType type, TribeType tribe, Color color, bool spent = false, Material? material = null) {

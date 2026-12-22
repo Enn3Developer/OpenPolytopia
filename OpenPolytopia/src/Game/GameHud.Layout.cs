@@ -37,8 +37,7 @@ public partial class GameHud {
   private Button _chatToggle = null!;
   private Button _mapToggle = null!;
   private Button _logToggle = null!;
-  private Button _followToggle = null!;
-  private Button _muteToggle = null!;
+  private Button _monumentsToggle = null!;
   private Button _lobbyButton = null!;
   private Button _resignButton = null!;
   private MinimapOverlay _minimap = null!;
@@ -46,6 +45,8 @@ public partial class GameHud {
   private PanelContainer _scoreboardPanel = null!;
   private ScrollContainer _scoreboardScroll = null!;
   private VBoxContainer _scoreboardList = null!;
+  private PanelContainer _monumentsPanel = null!;
+  private VBoxContainer _monumentsList = null!;
   private PanelContainer _activityPanel = null!;
   private VBoxContainer _activityList = null!;
   private PanelContainer _chatPanel = null!;
@@ -71,6 +72,7 @@ public partial class GameHud {
   private Label _gameOverTitle = null!;
   private Label _gameOverSubtitle = null!;
   private VBoxContainer _gameOverLeaderboard = null!;
+  private SettingsWindow _settings = null!;
   private Question _question = null!;
 
   /// <summary>One of the two gifts for a city that grew.</summary>
@@ -104,12 +106,6 @@ public partial class GameHud {
     BuildMessages();
     BuildWindows();
     BuildHoverTag();
-
-    _boundSoundManager = SoundManager.Instance;
-    if (_boundSoundManager != null)
-      _boundSoundManager.OnMuteChanged += HandleMuteChanged;
-    HandleMuteChanged(_boundSoundManager?.Muted ?? false);
-    HandleFollowToggled(true);
     RefreshTurnButtons();
   }
 
@@ -135,7 +131,6 @@ public partial class GameHud {
     _starsLabel = Ui.Text("0", "OnWoodNumber");
     _incomeLabel = Ui.Text("+0", "OnWoodStrong", UiTheme.BrassLight).Sized(20);
     _purse = Ui.Plaque("star", _starsLabel, _incomeLabel);
-    _purse.TooltipText = "Your stars, and how many you get every turn";
     Pin(_purse, Control.LayoutPreset.TopLeft, parent: _top);
     _purse.OffsetLeft = _purse.OffsetRight = MARGIN + 8f;
 
@@ -216,6 +211,9 @@ public partial class GameHud {
     _scoreboardScroll = Ui.Scroll(_scoreboardList);
     _scoreboardPanel = AddSide("Players", _scoreboardScroll);
 
+    _monumentsList = Ui.Column(8);
+    _monumentsPanel = AddSide("Monuments", Ui.Scroll(_monumentsList, SCOREBOARD_HEIGHT));
+
     _activityList = Ui.Column(8);
     _activityPanel = AddSide("What happened", _activityList);
     RefreshActivityLog();
@@ -244,30 +242,20 @@ public partial class GameHud {
 
   private void BuildMenu() {
     _playersToggle = MenuToggle("Players", "meeple", null, on => OpenSide(on ? _scoreboardPanel : null));
+    _monumentsToggle = MenuToggle("Monuments", "trophy", null, on => OpenSide(on ? _monumentsPanel : null));
     _chatToggle = MenuToggle("Chat", "bubble", null, on => OpenSide(on ? _chatPanel : null));
     _mapToggle = MenuToggle("Map", "map", "G", on => OpenSide(on ? _mapPanel : null));
     _logToggle = MenuToggle("What happened", "chronicle", null, on => OpenSide(on ? _activityPanel : null));
     var capital = MenuRow(Ui.Button("Go to capital", "RowButton", () => OnFocusCapitalPressed?.Invoke()), "crown", "C");
-    _followToggle = MenuToggle("Follow: On", "spyglass", null, on => {
-      HandleFollowToggled(on);
-      OnFollowToggled?.Invoke(on);
-    });
-    _followToggle.TooltipText = "The camera follows what the other players do";
-    _muteToggle = MenuRow(Ui.Button("SFX: On", "RowButton"), "bell", "M");
-    _muteToggle.ToggleMode = true;
-    _muteToggle.Toggled += muted => {
-      if (SoundManager.Instance is { } sound) {
-        sound.Muted = muted;
-        if (!muted) sound.PlayClick();
-      } else {
-        HandleMuteChanged(muted);
-      }
-    };
+    var settings = MenuRow(Ui.Button("Settings", "RowButton", () => {
+      OpenSide(null);
+      _settings.Open();
+    }), "gear");
     _lobbyButton = MenuRow(Ui.Button("Lobby", "RowButton", () => OnBackToLobbyPressed?.Invoke(), tooltip: "The match goes on without you"), "door");
     _resignButton = MenuRow(Ui.Button("Resign", "RowButton", AskResign), "flag");
 
     _menuPanel = Ui.Panel("", Ui.Column(0,
-      _playersToggle, _chatToggle, _mapToggle, _logToggle, capital, Ui.Rule(), _followToggle, _muteToggle, Ui.Rule(), _lobbyButton, _resignButton));
+      _playersToggle, _monumentsToggle, _chatToggle, _mapToggle, _logToggle, capital, Ui.Rule(), settings, _lobbyButton, _resignButton));
     _menuPanel.CustomMinimumSize = new Vector2(290f, 0f);
     _menuPanel.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
     _menuPanel.Visible = false;
@@ -353,9 +341,12 @@ public partial class GameHud {
     window.CustomMinimumSize = new Vector2(600f, 0f);
     _gameOverOverlay = AddWindow(window);
 
+    _settings = new SettingsWindow();
     _question = new Question();
-    AddChild(_question);
-    _question.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+    foreach (var layer in (Control[])[_settings, _question]) {
+      AddChild(layer);
+      layer.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+    }
   }
 
   private Control AddWindow(Control window) {

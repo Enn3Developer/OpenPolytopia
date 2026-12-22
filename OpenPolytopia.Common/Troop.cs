@@ -9,7 +9,10 @@ using Godot;
 
 /// <summary>Manages troop definitions and the per-tile troop grid.</summary>
 public class TroopManager(uint size) {
-  private readonly Dictionary<TroopType, Troop> _troops = new(16);
+  /// <summary>The extra health of a veteran.</summary>
+  public const uint VETERAN_HP = 5;
+
+  private readonly Dictionary<TroopType, Troop> _troops = new(56);
   private readonly TroopData[] _grid = new TroopData[size * size];
 
   public uint Size => size;
@@ -69,13 +72,26 @@ public class TroopManager(uint size) {
     _grid[newIndex] = troop;
   }
 
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
+  /// <summary>Makes a veteran out of a troop: more health, and all of it back.</summary>
   public void SetVeteran(Vector2I position) {
     var index = GridPositionToIndex(position);
     if (!_grid[index].IsValid()) return;
     _grid[index].Veteran = true;
-    _grid[index].Hp = _troops[_grid[index].Type].MaxHp + 5;
+    _grid[index].Hp = _troops[_grid[index].Type].MaxHp + VETERAN_HP;
   }
+
+  /// <summary>The unit a tribe gets where the others have <paramref name="type"/>.</summary>
+  public TroopType VariantFor(TribeType tribe, TroopType type) {
+    foreach (var (candidate, troop) in _troops) {
+      if (troop.Tribe == tribe && troop.Replaces == type) return candidate;
+    }
+    return type;
+  }
+
+  /// <summary>Whether a unit exists for a tribe: not somebody else's, and not replaced by one of its own.</summary>
+  public bool BelongsTo(TribeType tribe, TroopType type) =>
+    _troops.TryGetValue(type, out var troop) && (troop.Tribe == null || troop.Tribe == tribe) &&
+    VariantFor(tribe, type) == type;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void ModifyTroop(Vector2I position, ActionRef<TroopData> callback) =>
@@ -165,39 +181,71 @@ public struct TroopData {
 
 public class Troop {
   public required uint MaxHp { get; init; }
-  public required uint Attack { get; init; }
-  public required uint Defense { get; init; }
+  public required float Attack { get; init; }
+  public required float Defense { get; init; }
   public required uint Movement { get; init; }
   public required uint Range { get; init; }
   public required Skill[] Skills { get; init; }
+  /// <summary>Stars to train it in a city; 0 means cities don't train it.</summary>
   public uint Cost { get; init; }
   public string? RequiredTech { get; init; }
+  /// <summary>The only tribe that has this unit, or null when everybody has it.</summary>
+  public TribeType? Tribe { get; init; }
+  /// <summary>The common unit that <see cref="Tribe"/> gets this one in place of.</summary>
+  public TroopType? Replaces { get; init; }
+  /// <summary>Stars to turn a raft into this ship; 0 when it isn't an upgrade.</summary>
+  public uint UpgradeCost { get; init; }
+  /// <summary>A super unit: cities give one from level 5 on.</summary>
+  public bool Super { get; init; }
+  /// <summary>What it becomes after <see cref="GrowthTurns"/> turns.</summary>
+  public TroopType? GrowsInto { get; init; }
+  public uint GrowthTurns { get; init; }
+  /// <summary>The ship it becomes in a port; null means a plain raft.</summary>
+  public TroopType? BoardsAs { get; init; }
 }
 
 public static class SkillsExtension {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static bool HasSkill(this Skill[] skills, Skill skill) => Array.IndexOf(skills, skill) >= 0;
 
-  public static bool CanEnter(this Skill[] skills, Tile tile, bool canClimb, bool canNavigate = true,
+  /// <summary>Whether the unit walks: it needs a port to go to sea and gets something out of roads.</summary>
+  public static bool Walks(this Skill[] skills) =>
+    !skills.HasSkill(Skill.Water) && !skills.HasSkill(Skill.Fly) && !skills.HasSkill(Skill.Amphibious);
+
+  /// <summary>Whether a swimming unit is agile enough to climb into a village or a city by the shore.</summary>
+  public static bool CanBeach(this Skill[] skills) =>
+    skills.HasSkill(Skill.Water) && !skills.HasSkill(Skill.Carry) && !skills.HasSkill(Skill.Stiff) &&
+    !skills.HasSkill(Skill.Static);
+
+  /// <summary>Whether the unit can never become a veteran.</summary>
+  public static bool NeverPromotes(this Skill[] skills) => skills.HasSkill(Skill.Static) || skills.HasSkill(Skill.Carry);
+
+  /// <summary>Whether the unit can stand on a tile, ports and landings aside.</summary>
+  public static bool CanEnter(this Skill[] skills, Tile tile, bool canClimb, bool canSail = true,
     TileOverlay overlay = TileOverlay.None) {
     if (skills.HasSkill(Skill.Fly)) return true;
+    var bridged = overlay is TileOverlay.Ice or TileOverlay.Algae;
     if (skills.HasSkill(Skill.Amphibious)) {
       return tile.Kind switch {
         TileKind.Field or TileKind.Forest or TileKind.Village or TileKind.Water => true,
         TileKind.Mountain => canClimb,
-        TileKind.Ocean => canNavigate || overlay is TileOverlay.Ice or TileOverlay.Algae,
+        TileKind.Ocean => canSail || bridged,
         _ => false,
       };
     }
     if (skills.HasSkill(Skill.Water)) {
-      return (tile.Kind == TileKind.Water || (tile.Kind == TileKind.Ocean && canNavigate)) &&
-             overlay != TileOverlay.Ice;
+      return tile.Kind switch {
+        TileKind.Water => overlay != TileOverlay.Ice,
+        TileKind.Ocean => canSail && overlay != TileOverlay.Ice,
+        TileKind.Village when skills.CanBeach() => true,
+        _ => overlay == TileOverlay.Flooded && !skills.HasSkill(Skill.Carry),
+      };
     }
     return tile.Kind switch {
       TileKind.Field or TileKind.Forest or TileKind.Village => true,
       TileKind.Mountain => canClimb,
-      TileKind.Water => tile.Roads || overlay is TileOverlay.Ice or TileOverlay.Algae,
-      TileKind.Ocean => overlay is TileOverlay.Ice or TileOverlay.Algae,
+      TileKind.Water => tile.Roads || bridged,
+      TileKind.Ocean => bridged,
       _ => false,
     };
   }
@@ -210,7 +258,6 @@ public enum Skill {
   [EnumMember(Value = "convert")] Convert,
   [EnumMember(Value = "dash")] Dash,
   [EnumMember(Value = "escape")] Escape,
-  [EnumMember(Value = "floating")] Floating,
   [EnumMember(Value = "fly")] Fly,
   [EnumMember(Value = "fortify")] Fortify,
   [EnumMember(Value = "grow")] Grow,
@@ -218,7 +265,6 @@ public enum Skill {
   [EnumMember(Value = "hide")] Hide,
   [EnumMember(Value = "independent")] Independent,
   [EnumMember(Value = "infiltrate")] Infiltrate,
-  [EnumMember(Value = "navigate")] Navigate,
   [EnumMember(Value = "persist")] Persist,
   [EnumMember(Value = "static")] Static,
   [EnumMember(Value = "scout")] Scout,
@@ -237,6 +283,12 @@ public enum Skill {
   [EnumMember(Value = "poison")] Poison,
   [EnumMember(Value = "explode")] Explode,
   [EnumMember(Value = "eat")] Eat,
+  [EnumMember(Value = "autoFlood")] AutoFlood,
+  [EnumMember(Value = "freezeArea")] FreezeArea,
+  [EnumMember(Value = "tentacles")] Tentacles,
+  [EnumMember(Value = "drench")] Drench,
+  [EnumMember(Value = "algae")] Algae,
+  [EnumMember(Value = "doubleAttack")] DoubleAttack,
 }
 
 [Flags]
@@ -281,6 +333,28 @@ public enum TroopType {
   [EnumMember(Value = "doomux")] Doomux = 29,
   [EnumMember(Value = "centipede")] Centipede = 30,
   [EnumMember(Value = "segment")] Segment = 31,
+  [EnumMember(Value = "polytaur")] Polytaur = 32,
+  [EnumMember(Value = "dragonEgg")] DragonEgg = 33,
+  [EnumMember(Value = "babyDragon")] BabyDragon = 34,
+  [EnumMember(Value = "fireDragon")] FireDragon = 35,
+  [EnumMember(Value = "kiton")] Kiton = 36,
+  [EnumMember(Value = "phychi")] Phychi = 37,
+  [EnumMember(Value = "exida")] Exida = 38,
+  [EnumMember(Value = "mantis")] Mantis = 39,
+  [EnumMember(Value = "moth")] Moth = 40,
+  [EnumMember(Value = "larva")] Larva = 41,
+  [EnumMember(Value = "insectEgg")] InsectEgg = 42,
+  [EnumMember(Value = "boomchi")] Boomchi = 43,
+  [EnumMember(Value = "livingIsland")] LivingIsland = 44,
+  [EnumMember(Value = "mermaid")] Mermaid = 45,
+  [EnumMember(Value = "mermaidArcher")] MermaidArcher = 46,
+  [EnumMember(Value = "mermaidDefender")] MermaidDefender = 47,
+  [EnumMember(Value = "swordsmaid")] Swordsmaid = 48,
+  [EnumMember(Value = "scuba")] Scuba = 49,
+  [EnumMember(Value = "siren")] Siren = 50,
+  [EnumMember(Value = "shark")] Shark = 51,
+  [EnumMember(Value = "jelly")] Jelly = 52,
+  [EnumMember(Value = "puffer")] Puffer = 53,
 }
 
 public class TroopsSerializedData {

@@ -56,8 +56,8 @@
         "range": 1,
         "skills": [
           "dash",
-          "fortify",
-          "escape"
+          "escape",
+          "fortify"
         ],
         "cost": 3,
         "required_tech": "riding"
@@ -68,19 +68,21 @@
       "troop": {
         "max_hp": 5,
         "attack": 0,
-        "defense": 1,
+        "defense": 0.5,
         "movement": 2,
         "range": 1,
         "skills": [
           "hide",
-          "sneak",
           "creep",
           "infiltrate",
           "dash",
-          "scout"
+          "scout",
+          "stiff",
+          "static"
         ],
         "cost": 8,
-        "required_tech": "diplomacy"
+        "required_tech": "diplomacy",
+        "boards_as": "dinghy"
       }
     },
     {
@@ -94,9 +96,11 @@
         "skills": [
           "dash",
           "surprise",
-          "independent"
+          "independent",
+          "static"
         ],
-        "cost": 0
+        "cost": 0,
+        "boards_as": "pirate"
       }
     },
     {
@@ -110,7 +114,8 @@
         "skills": [
           "heal",
           "convert",
-          "detect"
+          "detect",
+          "stiff"
         ],
         "cost": 5,
         "required_tech": "philosophy"
@@ -139,7 +144,9 @@
         "defense": 0,
         "movement": 1,
         "range": 3,
-        "skills": [],
+        "skills": [
+          "stiff"
+        ],
         "cost": 8,
         "required_tech": "mathematics"
       }
@@ -148,14 +155,14 @@
       "type": "knight",
       "troop": {
         "max_hp": 10,
-        "attack": 4,
+        "attack": 3.5,
         "defense": 1,
         "movement": 3,
         "range": 1,
         "skills": [
           "dash",
-          "fortify",
-          "persist"
+          "persist",
+          "fortify"
         ],
         "cost": 8,
         "required_tech": "chivalry"
@@ -169,8 +176,12 @@
         "defense": 4,
         "movement": 1,
         "range": 1,
-        "skills": [],
-        "cost": 0
+        "skills": [
+          "static"
+        ],
+        "cost": 0,
+        "super": true,
+        "boards_as": "juggernaut"
       }
     },
     {
@@ -182,9 +193,10 @@
         "movement": 2,
         "range": 0,
         "skills": [
+          "water",
           "carry",
-          "floating",
-          "water"
+          "static",
+          "stiff"
         ],
         "cost": 0
       }
@@ -194,17 +206,19 @@
       "troop": {
         "max_hp": 10,
         "attack": 2,
-        "defense": 2,
+        "defense": 1,
         "movement": 3,
         "range": 2,
         "skills": [
-          "carry",
-          "floating",
           "water",
+          "carry",
           "dash",
-          "scout"
+          "scout",
+          "static"
         ],
-        "cost": 0
+        "cost": 0,
+        "upgrade_cost": 5,
+        "required_tech": "sailing"
       }
     },
     {
@@ -216,12 +230,14 @@
         "movement": 3,
         "range": 1,
         "skills": [
-          "carry",
-          "floating",
           "water",
-          "dash"
+          "carry",
+          "dash",
+          "static"
         ],
-        "cost": 0
+        "cost": 0,
+        "upgrade_cost": 5,
+        "required_tech": "ramming"
       }
     },
     {
@@ -233,13 +249,15 @@
         "movement": 2,
         "range": 3,
         "skills": [
-          "carry",
-          "floating",
           "water",
+          "carry",
           "splash",
-          "stiff"
+          "stiff",
+          "static"
         ],
-        "cost": 0
+        "cost": 0,
+        "upgrade_cost": 15,
+        "required_tech": "navigation"
       }
     },
     {
@@ -251,13 +269,14 @@
         "movement": 2,
         "range": 1,
         "skills": [
-          "carry",
-          "floating",
           "water",
+          "carry",
           "stomp",
-          "stiff"
+          "stiff",
+          "static"
         ],
-        "cost": 0
+        "cost": 0,
+        "super": true
       }
     },
     {
@@ -265,18 +284,18 @@
       "troop": {
         "max_hp": 5,
         "attack": 0,
-        "defense": 1,
+        "defense": 0.5,
         "movement": 2,
         "range": 1,
         "skills": [
-          "carry",
-          "floating",
           "water",
+          "carry",
           "hide",
-          "sneak",
-          "creep",
           "infiltrate",
-          "scout"
+          "dash",
+          "scout",
+          "stiff",
+          "static"
         ],
         "cost": 0
       }
@@ -291,10 +310,11 @@
         "range": 1,
         "skills": [
           "water",
-          "floating",
+          "carry",
+          "dash",
           "surprise",
           "independent",
-          "dash"
+          "static"
         ],
         "cost": 0
       }
@@ -308,26 +328,33 @@
         "movement": 1,
         "range": 1,
         "skills": [
+          "skate",
           "autoFreeze",
-          "skate"
+          "stiff"
         ],
         "cost": 5,
-        "required_tech": "frostwork"
+        "required_tech": "frostwork",
+        "tribe": "polaris"
       }
     },
     {
       "type": "iceArcher",
       "troop": {
         "max_hp": 10,
-        "attack": 0,
+        "attack": 1,
         "defense": 1,
         "movement": 1,
         "range": 2,
         "skills": [
-          "freeze"
+          "dash",
+          "freeze",
+          "fortify",
+          "stiff"
         ],
         "cost": 3,
-        "required_tech": "archery"
+        "required_tech": "archery",
+        "tribe": "polaris",
+        "replaces": "archer"
       }
     },
     {
@@ -344,7 +371,8 @@
           "skate"
         ],
         "cost": 5,
-        "required_tech": "sledding"
+        "required_tech": "sledding",
+        "tribe": "polaris"
       }
     },
     {
@@ -356,12 +384,14 @@
         "movement": 1,
         "range": 2,
         "skills": [
-          "escape",
+          "skate",
           "scout",
-          "skate"
+          "escape",
+          "static"
         ],
         "cost": 15,
-        "required_tech": "ice_fortress"
+        "required_tech": "ice_fortress",
+        "tribe": "polaris"
       }
     },
     {
@@ -369,13 +399,18 @@
       "troop": {
         "max_hp": 30,
         "attack": 4,
-        "defense": 4,
+        "defense": 3,
         "movement": 1,
         "range": 1,
         "skills": [
-          "autoFreeze"
+          "autoFreeze",
+          "freezeArea",
+          "static"
         ],
-        "cost": 0
+        "cost": 0,
+        "tribe": "polaris",
+        "replaces": "giant",
+        "super": true
       }
     },
     {
@@ -389,28 +424,32 @@
         "skills": [
           "amphibious",
           "dash",
-          "escape"
+          "escape",
+          "fortify"
         ],
         "cost": 3,
-        "required_tech": "waterways"
+        "required_tech": "riding",
+        "tribe": "aquarion",
+        "replaces": "rider"
       }
     },
     {
       "type": "tridention",
       "troop": {
         "max_hp": 10,
-        "attack": 3,
+        "attack": 2.5,
         "defense": 1,
         "movement": 2,
         "range": 2,
         "skills": [
           "amphibious",
           "dash",
-          "escape",
           "persist"
         ],
         "cost": 8,
-        "required_tech": "tridentions"
+        "required_tech": "chivalry",
+        "tribe": "aquarion",
+        "replaces": "knight"
       }
     },
     {
@@ -418,14 +457,19 @@
       "troop": {
         "max_hp": 40,
         "attack": 4,
-        "defense": 4,
-        "movement": 1,
+        "defense": 5,
+        "movement": 2,
         "range": 1,
         "skills": [
           "amphibious",
-          "escape"
+          "escape",
+          "autoFlood",
+          "static"
         ],
-        "cost": 0
+        "cost": 0,
+        "tribe": "aquarion",
+        "replaces": "giant",
+        "super": true
       }
     },
     {
@@ -437,11 +481,14 @@
         "movement": 1,
         "range": 1,
         "skills": [
+          "convert",
           "boost",
-          "convert"
+          "static"
         ],
         "cost": 5,
-        "required_tech": "mycelium"
+        "required_tech": "organization",
+        "tribe": "cymanti",
+        "replaces": "mindBender"
       }
     },
     {
@@ -453,47 +500,52 @@
         "movement": 2,
         "range": 1,
         "skills": [
-          "creep",
           "dash",
           "escape",
+          "creep",
           "sneak"
         ],
         "cost": 3,
-        "required_tech": "hexapods"
+        "required_tech": "riding",
+        "tribe": "cymanti",
+        "replaces": "rider"
       }
     },
     {
       "type": "raychi",
       "troop": {
-        "max_hp": 15,
+        "max_hp": 10,
         "attack": 3,
         "defense": 2,
         "movement": 3,
         "range": 1,
         "skills": [
           "water",
-          "dash",
-          "explode"
+          "dash"
         ],
-        "cost": 8,
-        "required_tech": "raychi"
+        "cost": 5,
+        "required_tech": "sailing",
+        "tribe": "cymanti"
       }
     },
     {
       "type": "doomux",
       "troop": {
         "max_hp": 20,
-        "attack": 4,
+        "attack": 3.5,
         "defense": 2,
         "movement": 3,
         "range": 1,
         "skills": [
-          "creep",
           "dash",
-          "explode"
+          "creep",
+          "explode",
+          "static"
         ],
         "cost": 10,
-        "required_tech": "doomux"
+        "required_tech": "chivalry",
+        "tribe": "cymanti",
+        "replaces": "knight"
       }
     },
     {
@@ -505,11 +557,15 @@
         "movement": 2,
         "range": 1,
         "skills": [
-          "creep",
           "dash",
-          "eat"
+          "eat",
+          "creep",
+          "static"
         ],
-        "cost": 0
+        "cost": 0,
+        "tribe": "cymanti",
+        "replaces": "giant",
+        "super": true
       }
     },
     {
@@ -521,9 +577,455 @@
         "movement": 1,
         "range": 1,
         "skills": [
-          "explode"
+          "independent",
+          "creep",
+          "explode",
+          "dash",
+          "stiff",
+          "static"
         ],
-        "cost": 0
+        "cost": 0,
+        "tribe": "cymanti"
+      }
+    },
+    {
+      "type": "polytaur",
+      "troop": {
+        "max_hp": 15,
+        "attack": 3,
+        "defense": 1,
+        "movement": 1,
+        "range": 1,
+        "skills": [
+          "dash",
+          "fortify",
+          "independent",
+          "static"
+        ],
+        "cost": 0,
+        "tribe": "elyrion"
+      }
+    },
+    {
+      "type": "dragonEgg",
+      "troop": {
+        "max_hp": 10,
+        "attack": 0,
+        "defense": 2,
+        "movement": 1,
+        "range": 1,
+        "skills": [
+          "grow",
+          "fortify",
+          "stiff",
+          "static"
+        ],
+        "cost": 0,
+        "tribe": "elyrion",
+        "replaces": "giant",
+        "super": true,
+        "grows_into": "babyDragon",
+        "growth_turns": 3
+      }
+    },
+    {
+      "type": "babyDragon",
+      "troop": {
+        "max_hp": 15,
+        "attack": 3,
+        "defense": 3,
+        "movement": 2,
+        "range": 1,
+        "skills": [
+          "fly",
+          "grow",
+          "dash",
+          "escape",
+          "scout",
+          "static"
+        ],
+        "cost": 0,
+        "tribe": "elyrion",
+        "super": true,
+        "grows_into": "fireDragon",
+        "growth_turns": 3
+      }
+    },
+    {
+      "type": "fireDragon",
+      "troop": {
+        "max_hp": 20,
+        "attack": 4,
+        "defense": 3,
+        "movement": 3,
+        "range": 2,
+        "skills": [
+          "fly",
+          "dash",
+          "splash",
+          "scout",
+          "static"
+        ],
+        "cost": 0,
+        "tribe": "elyrion",
+        "super": true
+      }
+    },
+    {
+      "type": "kiton",
+      "troop": {
+        "max_hp": 15,
+        "attack": 1,
+        "defense": 3,
+        "movement": 1,
+        "range": 1,
+        "skills": [
+          "poison",
+          "creep"
+        ],
+        "cost": 3,
+        "required_tech": "strategy",
+        "tribe": "cymanti",
+        "replaces": "defender"
+      }
+    },
+    {
+      "type": "phychi",
+      "troop": {
+        "max_hp": 5,
+        "attack": 0.7,
+        "defense": 1,
+        "movement": 2,
+        "range": 2,
+        "skills": [
+          "fly",
+          "dash",
+          "poison",
+          "surprise",
+          "doubleAttack"
+        ],
+        "cost": 3,
+        "required_tech": "archery",
+        "tribe": "cymanti",
+        "replaces": "archer"
+      }
+    },
+    {
+      "type": "exida",
+      "troop": {
+        "max_hp": 10,
+        "attack": 3,
+        "defense": 1,
+        "movement": 2,
+        "range": 3,
+        "skills": [
+          "poison",
+          "splash",
+          "creep"
+        ],
+        "cost": 8,
+        "required_tech": "mathematics",
+        "tribe": "cymanti",
+        "replaces": "catapult"
+      }
+    },
+    {
+      "type": "mantis",
+      "troop": {
+        "max_hp": 15,
+        "attack": 3,
+        "defense": 3,
+        "movement": 1,
+        "range": 1,
+        "skills": [
+          "dash",
+          "creep"
+        ],
+        "cost": 5,
+        "required_tech": "smithery",
+        "tribe": "cymanti",
+        "replaces": "swordsman"
+      }
+    },
+    {
+      "type": "moth",
+      "troop": {
+        "max_hp": 10,
+        "attack": 0,
+        "defense": 0.1,
+        "movement": 2,
+        "range": 1,
+        "skills": [
+          "fly",
+          "dash",
+          "sneak",
+          "infiltrate",
+          "stiff",
+          "static"
+        ],
+        "cost": 5,
+        "required_tech": "diplomacy",
+        "tribe": "cymanti",
+        "replaces": "cloak"
+      }
+    },
+    {
+      "type": "larva",
+      "troop": {
+        "max_hp": 10,
+        "attack": 2,
+        "defense": 2,
+        "movement": 1,
+        "range": 1,
+        "skills": [
+          "dash",
+          "creep",
+          "surprise",
+          "independent",
+          "static",
+          "grow"
+        ],
+        "cost": 0,
+        "tribe": "cymanti",
+        "replaces": "dagger",
+        "grows_into": "moth",
+        "growth_turns": 3
+      }
+    },
+    {
+      "type": "insectEgg",
+      "troop": {
+        "max_hp": 10,
+        "attack": 2,
+        "defense": 3,
+        "movement": 0,
+        "range": 0,
+        "skills": [
+          "grow",
+          "independent",
+          "explode",
+          "stiff",
+          "static"
+        ],
+        "cost": 0,
+        "tribe": "cymanti",
+        "grows_into": "larva",
+        "growth_turns": 2
+      }
+    },
+    {
+      "type": "boomchi",
+      "troop": {
+        "max_hp": 10,
+        "attack": 3,
+        "defense": 3,
+        "movement": 2,
+        "range": 0,
+        "skills": [
+          "amphibious",
+          "explode",
+          "stiff",
+          "static"
+        ],
+        "cost": 5,
+        "required_tech": "ramming",
+        "tribe": "cymanti",
+        "replaces": "rammer"
+      }
+    },
+    {
+      "type": "livingIsland",
+      "troop": {
+        "max_hp": 20,
+        "attack": 4,
+        "defense": 4,
+        "movement": 2,
+        "range": 1,
+        "skills": [
+          "water",
+          "stomp",
+          "algae",
+          "poison",
+          "static"
+        ],
+        "cost": 20,
+        "required_tech": "navigation",
+        "tribe": "cymanti",
+        "replaces": "bomber"
+      }
+    },
+    {
+      "type": "mermaid",
+      "troop": {
+        "max_hp": 10,
+        "attack": 2,
+        "defense": 2,
+        "movement": 1,
+        "range": 1,
+        "skills": [
+          "amphibious",
+          "dash",
+          "fortify"
+        ],
+        "cost": 2,
+        "tribe": "aquarion",
+        "replaces": "warrior"
+      }
+    },
+    {
+      "type": "mermaidArcher",
+      "troop": {
+        "max_hp": 10,
+        "attack": 2,
+        "defense": 1,
+        "movement": 1,
+        "range": 2,
+        "skills": [
+          "amphibious",
+          "dash",
+          "fortify"
+        ],
+        "cost": 3,
+        "required_tech": "archery",
+        "tribe": "aquarion",
+        "replaces": "archer"
+      }
+    },
+    {
+      "type": "mermaidDefender",
+      "troop": {
+        "max_hp": 15,
+        "attack": 1,
+        "defense": 3,
+        "movement": 1,
+        "range": 1,
+        "skills": [
+          "amphibious",
+          "fortify"
+        ],
+        "cost": 3,
+        "required_tech": "strategy",
+        "tribe": "aquarion",
+        "replaces": "defender"
+      }
+    },
+    {
+      "type": "swordsmaid",
+      "troop": {
+        "max_hp": 15,
+        "attack": 3,
+        "defense": 3,
+        "movement": 1,
+        "range": 1,
+        "skills": [
+          "amphibious",
+          "dash"
+        ],
+        "cost": 5,
+        "required_tech": "smithery",
+        "tribe": "aquarion",
+        "replaces": "swordsman"
+      }
+    },
+    {
+      "type": "scuba",
+      "troop": {
+        "max_hp": 5,
+        "attack": 0,
+        "defense": 0.5,
+        "movement": 2,
+        "range": 1,
+        "skills": [
+          "amphibious",
+          "hide",
+          "creep",
+          "infiltrate",
+          "dash",
+          "scout",
+          "stiff",
+          "static"
+        ],
+        "cost": 8,
+        "required_tech": "diplomacy",
+        "tribe": "aquarion",
+        "replaces": "cloak"
+      }
+    },
+    {
+      "type": "siren",
+      "troop": {
+        "max_hp": 10,
+        "attack": 0,
+        "defense": 1,
+        "movement": 1,
+        "range": 1,
+        "skills": [
+          "amphibious",
+          "heal",
+          "convert",
+          "detect",
+          "stiff"
+        ],
+        "cost": 8,
+        "required_tech": "philosophy",
+        "tribe": "aquarion",
+        "replaces": "mindBender"
+      }
+    },
+    {
+      "type": "shark",
+      "troop": {
+        "max_hp": 10,
+        "attack": 3.5,
+        "defense": 2,
+        "movement": 3,
+        "range": 1,
+        "skills": [
+          "water",
+          "dash",
+          "surprise"
+        ],
+        "cost": 8,
+        "required_tech": "sailing",
+        "tribe": "aquarion"
+      }
+    },
+    {
+      "type": "jelly",
+      "troop": {
+        "max_hp": 20,
+        "attack": 2,
+        "defense": 2,
+        "movement": 2,
+        "range": 1,
+        "skills": [
+          "water",
+          "tentacles",
+          "stiff",
+          "static"
+        ],
+        "cost": 8,
+        "required_tech": "navigation",
+        "tribe": "aquarion"
+      }
+    },
+    {
+      "type": "puffer",
+      "troop": {
+        "max_hp": 10,
+        "attack": 4,
+        "defense": 0,
+        "movement": 2,
+        "range": 3,
+        "skills": [
+          "water",
+          "drench",
+          "stiff"
+        ],
+        "cost": 8,
+        "required_tech": "mathematics",
+        "tribe": "aquarion",
+        "replaces": "catapult"
       }
     }
   ]

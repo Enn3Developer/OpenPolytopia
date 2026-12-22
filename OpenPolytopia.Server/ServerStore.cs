@@ -24,7 +24,7 @@ public sealed record CompletedMatchRecord(ulong GameId, uint GameMode, uint MapT
 
 /// <summary>Thread-safe SQLite store for accounts, sessions, server snapshots, and completed games.</summary>
 public sealed partial class ServerStore : IDisposable {
-  public const int SCHEMA_VERSION = 3;
+  public const int SCHEMA_VERSION = 4;
   private static readonly JsonSerializerOptions _jsonOptions = new() { IncludeFields = true };
   public const int MIN_USERNAME_LENGTH = 3;
   public const int MAX_USERNAME_LENGTH = 32;
@@ -146,16 +146,29 @@ public sealed partial class ServerStore : IDisposable {
     });
   }
 
+  /// <summary>
+  /// The best players of a bracket. Only matches of that bracket count, and only the ones against other people: nobody
+  /// climbs a leaderboard by beating bots.
+  /// </summary>
   public List<LeaderboardEntry> GetLeaderboard(byte bracket, uint limit = 25) => WithLock(() => {
     var clamped = Math.Clamp(limit == 0 ? 25u : limit, 1u, 100u);
     var eloColumn = BracketColumn(bracket);
     using var cmd = Command($"""
-      SELECT s.account_id, a.display_name, s.{eloColumn}, s.wins, s.losses, s.highest_score, s.favorite_tribe
-      FROM player_stats s
-      JOIN accounts a ON a.id = s.account_id
-      ORDER BY s.{eloColumn} DESC, s.wins DESC, s.account_id ASC
+      WITH played AS (
+        SELECT h.account_id, h.won, h.score, h.tribe FROM match_history h
+        WHERE h.bracket = $bracket AND EXISTS (
+          SELECT 1 FROM match_history o WHERE o.game_id = h.game_id AND o.account_id <> h.account_id)
+      )
+      SELECT p.account_id, a.display_name, s.{eloColumn}, SUM(p.won), COUNT(*) - SUM(p.won), MAX(p.score),
+        (SELECT f.tribe FROM played f WHERE f.account_id = p.account_id
+         GROUP BY f.tribe ORDER BY COUNT(*) DESC, f.tribe ASC LIMIT 1)
+      FROM played p
+      JOIN player_stats s ON s.account_id = p.account_id
+      JOIN accounts a ON a.id = p.account_id
+      GROUP BY p.account_id
+      ORDER BY s.{eloColumn} DESC, SUM(p.won) DESC, p.account_id ASC
       LIMIT $limit;
-      """, null, ("$limit", (long)clamped));
+      """, null, ("$bracket", (long)Math.Min(bracket, TEAM_BRACKET)), ("$limit", (long)clamped));
     using var reader = cmd.ExecuteReader();
     List<LeaderboardEntry> entries = [];
     while (reader.Read()) {
@@ -325,8 +338,69 @@ public sealed partial class ServerStore : IDisposable {
         ) STRICT;
         PRAGMA user_version = 3;
         """, tx);
+    if (current < 4) {
+      AddColumn(tx, "match_history", "bracket INTEGER NOT NULL DEFAULT 1");
+      AddColumn(tx, "match_history", "won INTEGER NOT NULL DEFAULT 0");
+      AddColumn(tx, "match_history", "score INTEGER NOT NULL DEFAULT 0");
+      AddColumn(tx, "match_history", "tribe INTEGER NOT NULL DEFAULT 0");
+      Execute("""
+        CREATE INDEX IF NOT EXISTS match_history_bracket ON match_history(bracket, account_id);
+        CREATE INDEX IF NOT EXISTS match_history_game ON match_history(game_id);
+        PRAGMA user_version = 4;
+        """, tx);
+      SortHistoryIntoBrackets(tx);
+    }
     tx.Commit();
   }
+
+  private void AddColumn(SqliteTransaction tx, string table, string definition) {
+    var name = definition[..definition.IndexOf(' ')];
+    if (Scalar("SELECT 1 FROM pragma_table_info($t) WHERE name = $n;", tx, ("$t", table), ("$n", name)) == null)
+      Execute($"ALTER TABLE {table} ADD COLUMN {definition};", tx);
+  }
+
+  /// <summary>Older histories don't say who won in which bracket: the archived matches do.</summary>
+  private void SortHistoryIntoBrackets(SqliteTransaction tx) {
+    List<(string GameId, uint PlayerCount, uint WinnerTeamId, string? State)> games = [];
+    using (var cmd = Command("""
+             SELECT h.game_id, MAX(h.player_count), MAX(h.winner_team_id), g.state
+             FROM match_history h LEFT JOIN completed_games g ON g.id = h.game_id GROUP BY h.game_id;
+             """, tx)) {
+      using var reader = cmd.ExecuteReader();
+      while (reader.Read())
+        games.Add((reader.GetString(0), (uint)reader.GetInt64(1), (uint)reader.GetInt64(2),
+          reader.IsDBNull(3) ? null : reader.GetString(3)));
+    }
+
+    foreach (var game in games) {
+      var archived = game.State == null ? null : JsonSerializer.Deserialize<ArchivedMatch>(game.State, _jsonOptions);
+      var players = archived?.Game?.Players ?? [];
+      var bracket = BracketOf(players.Any(p => p.TeamId > 0) || game.WinnerTeamId > 0,
+        players.Count > 0 ? players.Count : (int)game.PlayerCount);
+      Execute("UPDATE match_history SET bracket = $b WHERE game_id = $g;", tx, ("$b", (long)bracket), ("$g", game.GameId));
+      if (archived?.Game is not { } match || archived.Accounts == null) continue;
+      var winnerTeam = players.FirstOrDefault(p => p.Id == match.Winner)?.TeamId ?? 0;
+      foreach (var player in players) {
+        if (!archived.Accounts.TryGetValue(player.Id, out var accountId)) continue;
+        var won = player.Id == match.Winner || (winnerTeam > 0 && player.TeamId == winnerTeam);
+        Execute("UPDATE match_history SET won = $w, score = $s, tribe = $t WHERE game_id = $g AND account_id = $a;", tx,
+          ("$w", won ? 1 : 0), ("$s", player.Score), ("$t", (long)player.Tribe), ("$g", game.GameId),
+          ("$a", (long)accountId));
+      }
+    }
+  }
+
+  /// <summary>The little of an archived match that its history needs.</summary>
+  private sealed record ArchivedMatch(ArchivedState? Game, Dictionary<int, uint>? Accounts);
+  private sealed record ArchivedState(int Winner, List<ArchivedPlayer>? Players);
+  private sealed record ArchivedPlayer(int Id, Common.TribeType Tribe, byte TeamId, int Score);
+
+  private const byte DUEL_BRACKET = 0;
+  private const byte FREE_FOR_ALL_BRACKET = 1;
+  private const byte TEAM_BRACKET = 2;
+
+  private static byte BracketOf(bool hasTeams, int players) =>
+    hasTeams ? TEAM_BRACKET : players == 2 ? DUEL_BRACKET : FREE_FOR_ALL_BRACKET;
 
   private void RecordCompletedMatch(SqliteTransaction tx, CompletedMatchRecord match) {
     var gameIdText = match.GameId.ToString(CultureInfo.InvariantCulture);
@@ -346,7 +420,7 @@ public sealed partial class ServerStore : IDisposable {
     if (Scalar("SELECT 1 FROM match_history WHERE game_id = $id LIMIT 1;", tx, ("$id", gameIdText)) != null)
       return;
 
-    byte bracket = match.Players.Any(p => p.TeamId > 0) ? (byte)2 : match.Players.Count == 2 ? (byte)0 : (byte)1;
+    var bracket = BracketOf(match.Players.Any(p => p.TeamId > 0), match.Players.Count);
     var eloColumn = BracketColumn(bracket);
     var botsCount = match.Players.Count(p => p.IsBot || LobbyManager.IsBotAccountId(p.AccountId));
     var isRanked = botsCount == 0 && match.FogEnabled && match.Turns >= 4;
@@ -374,7 +448,7 @@ public sealed partial class ServerStore : IDisposable {
       var delta = 0;
       if (isRanked) {
         var opponents = humans.Where(q =>
-          q.PlayerId != p.PlayerId && !(bracket == 2 && p.TeamId > 0 && p.TeamId == q.TeamId)).ToList();
+          q.PlayerId != p.PlayerId && !(bracket == TEAM_BRACKET && p.TeamId > 0 && p.TeamId == q.TeamId)).ToList();
         if (opponents.Count > 0) {
           var totalDelta = 0.0;
           var eloP = currentElo[p.PlayerId];
@@ -429,8 +503,9 @@ public sealed partial class ServerStore : IDisposable {
       Execute("""
         INSERT OR IGNORE INTO match_history (
           game_id, account_id, game_mode, map_type, world_size, is_ranked, player_count,
-          turns, winner_player_id, winner_team_id, elo_delta, finished_at, has_replay, summary
-        ) VALUES ($gameId, $a, $mode, $map, $size, $ranked, $players, $turns, $winnerPlayer, $winnerTeam, $delta, $finished, $replay, $summary);
+          turns, winner_player_id, winner_team_id, elo_delta, finished_at, has_replay, summary, bracket, won, score, tribe
+        ) VALUES ($gameId, $a, $mode, $map, $size, $ranked, $players, $turns, $winnerPlayer, $winnerTeam, $delta, $finished, $replay, $summary,
+          $bracket, $win, $score, $tribe);
         """, tx,
         ("$gameId", gameIdText),
         ("$a", (long)p.AccountId),
@@ -445,7 +520,11 @@ public sealed partial class ServerStore : IDisposable {
         ("$delta", delta),
         ("$finished", match.FinishedAtUnixMs),
         ("$replay", hasReplay ? 1 : 0),
-        ("$summary", summary));
+        ("$summary", summary),
+        ("$bracket", (long)bracket),
+        ("$win", isWin ? 1 : 0),
+        ("$score", p.Score),
+        ("$tribe", (long)p.Tribe));
     }
   }
 

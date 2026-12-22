@@ -26,8 +26,11 @@ public class ScoreTest {
     Apply(ScoreType.TroopSpawned(3, 2)).ShouldBe(45);
     Apply(ScoreType.TroopSpawned(2, 2)).ShouldBe(30);
     Apply(ScoreType.TroopSpawned(2, 2), ScoreType.LoseTroop(2)).ShouldBe(15);
-    Apply(ScoreType.MonumentsBuilt, ScoreType.ParkBuilt, ScoreType.TemplesBuilt).ShouldBe(700);
+    Apply(ScoreType.MonumentsBuilt, ScoreType.ParkBuilt, ScoreType.TemplesBuilt).ShouldBe(750);
     Apply(ScoreType.MonumentsBuilt, ScoreType.ParkBuilt, ScoreType.TemplesBuilt,
-      ScoreType.MonumentsDestroyed, ScoreType.ParkDestroyed, ScoreType.TemplesDestroyed).ShouldBe(0);
+      ScoreType.MonumentsDestroyed, ScoreType.ParkDestroyed, ScoreType.TempleLost(1)).ShouldBe(0);
+    Apply(ScoreType.TemplesBuilt, ScoreType.TempleGrown, ScoreType.TempleGrown).ShouldBe(200);
+    Apply(ScoreType.TemplesBuilt, ScoreType.TempleGrown, ScoreType.TempleGrown, ScoreType.TempleLost(3)).ShouldBe(0);
+    (Apply(ScoreType.NewTech(0)), Apply(ScoreType.NewTech(1)), Apply(ScoreType.NewTech(2))).ShouldBe((100, 200, 300));
   }
 }

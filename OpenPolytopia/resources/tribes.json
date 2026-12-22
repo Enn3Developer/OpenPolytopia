@@ -81,6 +81,7 @@
       "tribe_type": "vengir",
       "tribe": {
         "starting_branch": "climbing",
+        "starting_tech": "smithery",
         "spawn_rate": {
           "fruit_rate": 0.4,
           "crop_rate": 0.6,
@@ -153,6 +154,7 @@
       "tribe_type": "zebasi",
       "tribe": {
         "starting_branch": "organization",
+        "starting_tech": "farming",
         "spawn_rate": {
           "fruit_rate": 0.5,
           "crop_rate": 2.2,
@@ -172,6 +174,7 @@
       "tribe_type": "hoodrick",
       "tribe": {
         "starting_branch": "hunting",
+        "starting_tech": "archery",
         "spawn_rate": {
           "fruit_rate": 0.8,
           "crop_rate": 0.7,
@@ -192,6 +195,7 @@
       "tribe_type": "aiMo",
       "tribe": {
         "starting_branch": "climbing",
+        "starting_tech": "meditation",
         "spawn_rate": {
           "fruit_rate": 1.7,
           "crop_rate": 0.6,
@@ -211,6 +215,7 @@
       "tribe_type": "quetzali",
       "tribe": {
         "starting_branch": "organization",
+        "starting_tech": "strategy",
         "spawn_rate": {
           "fruit_rate": 2.0,
           "crop_rate": 0.6,
@@ -231,6 +236,7 @@
       "tribe_type": "yadakk",
       "tribe": {
         "starting_branch": "riding",
+        "starting_tech": "roads",
         "spawn_rate": {
           "fruit_rate": 1.5,
           "crop_rate": 1.2,

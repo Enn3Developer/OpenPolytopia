@@ -31,6 +31,7 @@ public class WaveFourMechanicsTest {
 
     var game = new Game(grid, cities, troops, tribes, buildings, techTree, players, settings);
     game.Start();
+    ExploreAll(game);
     return game;
   }
 
@@ -147,7 +148,7 @@ public class WaveFourMechanicsTest {
     game.GetTroopStatus(P(3, 4)).HasFlag(TroopStatusFlags.Frozen).ShouldBeFalse();
     game.GetTroopStatus(P(3, 5)).HasFlag(TroopStatusFlags.Frozen).ShouldBeFalse();
 
-    // BattleSled (Skate) moves 4 tiles across Ice vs 2 tiles on normal land.
+    // BattleSled (Skate) moves 4 tiles across Ice, but gets no further than one tile on land.
     var skateGame = NewCustomGame([
       new(TribeType.Polaris, 1),
       new(TribeType.Imperius, 2),
@@ -163,8 +164,13 @@ public class WaveFourMechanicsTest {
 
     skateGame.Troops.SpawnTroop(P(1, 6), 1, 0, TroopType.BattleSled);
     var landReach = skateGame.ReachableTiles(1, P(1, 6));
-    landReach.ShouldContain(P(3, 6));
-    landReach.ShouldNotContain(P(4, 6));
+    landReach.ShouldContain(P(2, 6));
+    landReach.ShouldNotContain(P(3, 6));
+    // On land it has no strength left to attack either.
+    skateGame.Troops.SpawnTroop(P(3, 7), 2, 0, TroopType.Warrior);
+    skateGame.MoveTroop(1, P(1, 6), P(2, 6)).ShouldBe(GameActionResult.Ok);
+    skateGame.Attack(1, P(2, 6), P(3, 7)).Result.ShouldBe(GameActionResult.TroopAlreadyAttacked);
+    skateGame.Troops.DeleteTroop(P(3, 7));
 
     // Normal land units can walk onto Ice, while pure naval ships (Scout) cannot enter Ice.
     skateGame.Grid.ModifyTile(P(2, 5), (ref Tile t) => t.Kind = TileKind.Water);
@@ -215,7 +221,7 @@ public class WaveFourMechanicsTest {
     game.TrainTroop(2, CapitalPos(game, 2), TroopType.IceArcher).ShouldBe(GameActionResult.InvalidTroopType);
     game.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
 
-    // IceArcher ranged Freeze deals 0 damage, sets target Frozen, and triggers 0 retaliation.
+    // IceArcher scratches its target and freezes it; frozen units don't strike back.
     game.Troops.SpawnTroop(P(2, 4), 1, 0, TroopType.IceArcher);
     game.Troops.SpawnTroop(P(4, 4), 2, 0, TroopType.Archer);
     var targetHpBefore = game.Troops[P(4, 4)].Hp;
@@ -223,7 +229,7 @@ public class WaveFourMechanicsTest {
 
     var freezeAttack = game.Attack(1, P(2, 4), P(4, 4));
     freezeAttack.Result.ShouldBe(GameActionResult.Ok);
-    freezeAttack.DefenderHp.ShouldBe(targetHpBefore);
+    freezeAttack.DefenderHp.ShouldBe(targetHpBefore - 2);
     freezeAttack.AttackerHp.ShouldBe(archerHpBefore);
     freezeAttack.DefenderKilled.ShouldBeFalse();
     freezeAttack.AttackerKilled.ShouldBeFalse();
@@ -343,20 +349,21 @@ public class WaveFourMechanicsTest {
     game.GetOverlay(P(1, 0)).ShouldBe(TileOverlay.Flooded);
     game.GetOverlay(P(2, 1)).ShouldBe(TileOverlay.Flooded);
 
-    // Amphibian enters Water freely without embarking at a Port, and enters Ocean only after Navigation.
+    // Amphibian enters Water freely without embarking at a Port, and enters Ocean only after Sailing.
     game.Grid.ModifyTile(P(2, 4), (ref Tile t) => t.Kind = TileKind.Water);
     game.Grid.ModifyTile(P(3, 4), (ref Tile t) => t.Kind = TileKind.Ocean);
     game.Troops.SpawnTroop(P(1, 4), 1, 0, TroopType.Amphibian);
 
-    var beforeNav = game.ReachableTiles(1, P(1, 4));
-    beforeNav.ShouldContain(P(2, 4));
-    beforeNav.ShouldNotContain(P(3, 4));
+    var beforeSailing = game.ReachableTiles(1, P(1, 4));
+    beforeSailing.ShouldContain(P(2, 4));
+    beforeSailing.ShouldNotContain(P(3, 4));
 
     game.MoveTroop(1, P(1, 4), P(2, 4)).ShouldBe(GameActionResult.Ok);
     game.Troops[P(2, 4)].Type.ShouldBe(TroopType.Amphibian);
     game.CarriedTypeAt(P(2, 4)).ShouldBeNull();
 
-    game[1]!.TechTree.Research("navigation").ShouldBeTrue();
+    game.Troops.ModifyTroop(P(2, 4), (ref TroopData t) => t.Moved = false);
+    game[1]!.TechTree.Research(TechIds.SAILING).ShouldBeTrue();
     game.ReachableTiles(1, P(2, 4)).ShouldContain(P(3, 4));
 
     // Flooded gives Aquarion units road-like movement boost.
@@ -520,7 +527,7 @@ public class WaveFourMechanicsTest {
     game.GetTroopStatus(fungiPos).HasFlag(TroopStatusFlags.Poisoned).ShouldBeFalse();
     game.EndTurn(3).Result.ShouldBe(GameActionResult.Ok);
 
-    // Poisoned strips city/wall defense bonus and applies 0.7x defense multiplier.
+    // Poison halves whatever defense bonus there is, walls included.
     var wallGame = NewCustomGame([
       new(TribeType.Cymanti, 1),
       new(TribeType.Imperius, 2),
@@ -547,7 +554,7 @@ public class WaveFourMechanicsTest {
     var poisonedDamage = wallGame.Troops[TroopType.Defender].MaxHp - poisonedAttack.DefenderHp;
     poisonedDamage.ShouldBeGreaterThan(normalDamage);
 
-    // Poisoned blocks passive HP heal while resting: 1st rested turn clears Poisoned (0 HP), 2nd heals HP.
+    // A night's rest gets rid of the poison first, and only the next one closes the wounds.
     var healGame = NewCustomGame([
       new(TribeType.Cymanti, 1),
       new(TribeType.Imperius, 2),
@@ -555,16 +562,13 @@ public class WaveFourMechanicsTest {
     healGame.Troops.SpawnTroop(P(4, 4), 2, 0, TroopType.Warrior);
     healGame.Troops.ModifyTroop(P(4, 4), (ref TroopData d) => d.Hp = 5);
     healGame.SetTroopStatus(P(4, 4), TroopStatusFlags.Poisoned);
-
-    healGame.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
+    NextRound(healGame);
     healGame.GetTroopStatus(P(4, 4)).HasFlag(TroopStatusFlags.Poisoned).ShouldBeFalse();
     healGame.Troops[P(4, 4)].Hp.ShouldBe(5u);
-
-    healGame.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
-    healGame.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
+    NextRound(healGame);
     healGame.Troops[P(4, 4)].Hp.ShouldBe(7u);
 
-    // Shaman (Boost) applies Boosted to adjacent allies at BeginTurn (+1 move, +0.5 attack) and clears at EndTurn.
+    // Swarm: the shaman spends its turn to give its neighbors +1 movement and +0.5 attack.
     var boostGame = NewCustomGame([
       new(TribeType.Cymanti, 1),
       new(TribeType.Imperius, 2),
@@ -574,25 +578,26 @@ public class WaveFourMechanicsTest {
     boostGame.Troops.SpawnTroop(P(5, 4), 2, 0, TroopType.Defender);
     boostGame.Troops.SpawnTroop(P(4, 6), 1, 0, TroopType.Warrior);
     boostGame.Troops.SpawnTroop(P(5, 6), 2, 0, TroopType.Defender);
-
-    // EndTurn(1) + EndTurn(2) runs BeginTurn(1), where Shaman boosts P(4, 4).
     NextRound(boostGame);
+    boostGame.GetTroopStatus(P(4, 4)).ShouldBe(TroopStatusFlags.None);
+    boostGame.PerformTileAction(1, P(3, 4), TileActionKind.Swarm).ShouldBe(GameActionResult.Ok);
+    boostGame.PerformTileAction(1, P(3, 4), TileActionKind.Swarm).ShouldBe(GameActionResult.NothingToDo);
     boostGame.GetTroopStatus(P(4, 4)).HasFlag(TroopStatusFlags.Boosted).ShouldBeTrue();
     boostGame.GetTroopStatus(P(4, 6)).HasFlag(TroopStatusFlags.Boosted).ShouldBeFalse();
-
-    // Boosted Warrior has +1 movement (reaches 2 tiles away).
     boostGame.ReachableTiles(1, P(4, 4)).ShouldContain(P(4, 2));
-    boostGame.ReachableTiles(1, P(4, 6)).ShouldNotContain(P(6, 6));
+    boostGame.ReachableTiles(1, P(4, 6)).ShouldNotContain(P(2, 6));
 
-    // Boosted Warrior deals more damage (+0.5 effective attack).
     var boostedAtk = boostGame.Attack(1, P(4, 4), P(5, 4));
     var normalAtk = boostGame.Attack(1, P(4, 6), P(5, 6));
-    boostedAtk.Result.ShouldBe(GameActionResult.Ok);
-    normalAtk.Result.ShouldBe(GameActionResult.Ok);
+    (boostedAtk.Result, normalAtk.Result).ShouldBe((GameActionResult.Ok, GameActionResult.Ok));
     (boostGame.Troops[TroopType.Defender].MaxHp - boostedAtk.DefenderHp)
       .ShouldBeGreaterThan(boostGame.Troops[TroopType.Defender].MaxHp - normalAtk.DefenderHp);
 
+    // It lasts until somebody attacks the unit, no matter how many turns go by.
+    NextRound(boostGame);
+    boostGame.GetTroopStatus(P(4, 4)).HasFlag(TroopStatusFlags.Boosted).ShouldBeTrue();
     boostGame.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
+    boostGame.Attack(2, P(5, 4), P(4, 4)).Result.ShouldBe(GameActionResult.Ok);
     boostGame.GetTroopStatus(P(4, 4)).HasFlag(TroopStatusFlags.Boosted).ShouldBeFalse();
   }
 
@@ -654,19 +659,19 @@ public class WaveFourMechanicsTest {
     promoted.Hp.ShouldBe(20u);
     game.GetCentipedeSegments(P(4, 4)).ShouldBe([P(3, 4)]);
 
-    // Explode on Raychi (water) deletes self, deals 50% AoE melee damage + Poisoned, leaves Algae.
+    // Explode on Boomchi (water) deletes self, deals 50% AoE melee damage + Poisoned, leaves Algae.
     var explodeGame = NewCustomGame([
       new(TribeType.Cymanti, 1),
       new(TribeType.Imperius, 2),
     ]);
     explodeGame.Grid.ModifyTile(P(3, 4), (ref Tile t) => t.Kind = TileKind.Water);
-    explodeGame.Troops.SpawnTroop(P(3, 4), 1, 0, TroopType.Raychi);
+    explodeGame.Troops.SpawnTroop(P(3, 4), 1, 0, TroopType.Boomchi);
     explodeGame.Troops.SpawnTroop(P(4, 4), 2, 0, TroopType.Defender);
-    var raychiDef = explodeGame.Troops[TroopType.Raychi];
+    var boomchiDef = explodeGame.Troops[TroopType.Boomchi];
     var defenderDef = explodeGame.Troops[TroopType.Defender];
-    DamageCalculator.ComputeMeleeDamage(raychiDef.Attack, raychiDef.MaxHp, raychiDef.MaxHp,
-      defenderDef.Defense, defenderDef.MaxHp, defenderDef.MaxHp, out var fullDmg, out _, 1.0f);
-    var expectedExplodeDmg = fullDmg == 0 ? 0u : System.Math.Max(1u, fullDmg / 2);
+    var expectedExplodeDmg = DamageCalculator.ComputeSplashDamage(boomchiDef.Attack, boomchiDef.MaxHp, boomchiDef.MaxHp,
+      defenderDef.Defense, defenderDef.MaxHp, defenderDef.MaxHp);
+    explodeGame.Attack(1, P(3, 4), P(4, 4)).Result.ShouldBe(GameActionResult.CannotAttack);
 
     explodeGame.PerformTileAction(1, P(3, 4), TileActionKind.Explode).ShouldBe(GameActionResult.Ok);
     explodeGame.Troops[P(3, 4)].IsValid().ShouldBeFalse();
@@ -706,9 +711,11 @@ public class WaveFourMechanicsTest {
     RegisterOwnedCity(game, P(5, 6), ownerId: 3, level: 1);
     var botCap = CapitalPos(game, 3);
     var botCapStarsBefore = game.Cities[game.CityIdsOf(3).First(id => game.Cities[id].Capital)].Stars;
+    var incomeWithCap = game.Income(3);
     game.Troops.DeleteTroop(botCap);
     game.Troops.SpawnTroop(botCap, 1, 0, TroopType.Warrior);
-    var incomeWithCap = game.Income(3);
+    // An enemy on the city already cuts it off.
+    game.Income(3).ShouldBe(incomeWithCap - botCapStarsBefore);
     game.Capture(1, botCap).Result.ShouldBe(GameActionResult.Ok);
     game.Income(3).ShouldBe(incomeWithCap - botCapStarsBefore - 2);
     game[3]!.Alive.ShouldBeTrue();
@@ -759,11 +766,7 @@ public class WaveFourMechanicsTest {
 
     var snapshot = persistGame.ToSnapshot();
     var iceBankIdx = persistGame.Grid.GridPositionToIndex(P(2, 2));
-    var outpostIdx = persistGame.Grid.GridPositionToIndex(P(2, 1));
-    var fungiIdx = persistGame.Grid.GridPositionToIndex(P(5, 2));
-    snapshot.IceBankTiles.ShouldBe([iceBankIdx]);
-    snapshot.OutpostTiles.ShouldBe([outpostIdx]);
-    snapshot.FungiTiles.ShouldBe([fungiIdx]);
+    snapshot.BuiltTurns.ShouldNotBeNull()[iceBankIdx].ShouldBe(1u);
     snapshot.CentipedeChains.ShouldNotBeNull();
     snapshot.TileOverlays.ShouldNotBeNull();
     snapshot.TroopStatuses.ShouldNotBeNull();
@@ -777,7 +780,7 @@ public class WaveFourMechanicsTest {
     restored.GetTroopStatus(P(4, 3)).ShouldBe(TroopStatusFlags.Boosted | TroopStatusFlags.Poisoned);
     restored.GetCentipedeSegments(P(4, 3)).ShouldBe([P(3, 3)]);
 
-    // Verify restored IceBankTiles, OutpostTiles, and FungiTiles remain functional.
+    // Ice banks and fungi still do their job.
     var restoredIncomeBeforeIce = restored.Income(1);
     for (var x = 0; x < 5; x++) restored.SetOverlay(P(x, 7), TileOverlay.Ice);
     restored.Income(1).ShouldBe(restoredIncomeBeforeIce + 2);
@@ -822,9 +825,6 @@ public class WaveFourMechanicsTest {
       TileOverlays = null,
       TroopStatuses = null,
       CentipedeChains = null,
-      IceBankTiles = null,
-      OutpostTiles = null,
-      FungiTiles = null,
     };
 
     var legacyRestored = RestoreFromSnapshot(legacySnapshot);

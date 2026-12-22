@@ -630,8 +630,9 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     }
 
     // Audit Elyrion build and train options across tech progression
-    var animalForestOptions = state.GetBuildOptions(new Vector2I(2, 3));
-    animalForestOptions.Single(option => option.Type == BuildingType.Hunting).Available.ShouldBeTrue();
+    var animalForest = new Vector2I(2, 3);
+    state.GetBuildOptions(animalForest).ShouldNotContain(option => option.Type == BuildingType.Hunting);
+    state.GetTileActionOptions(animalForest).Single(option => option.Action == TileActionKind.EnchantAnimal).Available.ShouldBeTrue();
 
     state.ApplyUpdate(new GameUpdate {
       Players = [
@@ -755,24 +756,8 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     // 3. Runtime checks for SoundManager, BoardRenderer (MultiMesh + Label3D pool + _ExitTree), and GameHud.
     var host = new Node3D();
     TestScene.AddChild(host);
-    SoundManager? sound = null;
-    var originalMuted = false;
-    var originalVolume = -4.0f;
     try {
-      sound = new SoundManager();
-      host.AddChild(sound);
-      SoundManager.Instance.ShouldBe(sound);
-      originalMuted = sound.Muted;
-      originalVolume = sound.VolumeDb;
-
-      var muteEvents = new List<bool>();
-      sound.OnMuteChanged += muted => muteEvents.Add(muted);
-      sound.Muted = false;
-      sound.VolumeDb = -100f;
-      sound.VolumeDb.ShouldBe(-60f);
-      sound.VolumeDb = 20f;
-      sound.VolumeDb.ShouldBe(6f);
-      sound.VolumeDb = -4f;
+      var sound = SoundManager.Instance.ShouldNotBeNull("The sound manager must always be in the tree");
 
       // All 17 procedural sound clips must play cleanly without throwing in headless mode.
       sound.PlayClick();
@@ -792,12 +777,6 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       sound.PlayError();
       sound.PlayVictory();
       sound.PlayDefeat();
-
-      sound.Muted = true;
-      muteEvents.ShouldContain(true);
-      sound.PlayClick();
-      sound.Muted = false;
-      muteEvents.ShouldContain(false);
 
       // BoardRenderer MultiMesh batching, Label3D pooling across refreshes, and _ExitTree cleanup.
       var board = new BoardRenderer();
@@ -826,7 +805,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       board.TryGetTileSurfaceY(oceanTemplePos, out _).ShouldBeFalse();
       board.QueueFree();
 
-      // GameHud RefreshHover (Sanctuary + Ocean WaterTemple) and SFX mute toggle wiring.
+      // GameHud RefreshHover (Sanctuary + Ocean WaterTemple).
       var hud = new GameHud();
       host.AddChild(hud);
       hud.RefreshState(elyrionState, selectedTile: null, hoveredTile: null, hoveredAttack: null);
@@ -840,31 +819,8 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       hudLabels.Any(label => label.Text.Contains("Water Temple", StringComparison.Ordinal)).ShouldBeTrue();
 
       hud.RefreshHover(elyrionState, selectedTile: null, hoveredTile: null, hoveredAttack: null);
-
-      var hudButtons = new List<Button>();
-      CollectNodes(hud, hudButtons);
-      var sfxButton = hudButtons.Single(button => button.Text.StartsWith("SFX:", StringComparison.Ordinal));
-      sfxButton.Text.ShouldBe("SFX: On");
-      sfxButton.ButtonPressed = true;
-      sound.Muted.ShouldBeTrue();
-      sfxButton.Text.ShouldBe("SFX: Off");
-      sfxButton.ButtonPressed = false;
-      sound.Muted.ShouldBeFalse();
-      sfxButton.Text.ShouldBe("SFX: On");
-
-      // Restore original persisted audio settings and verify SoundManager _ExitTree cleanup.
-      sound.Muted = originalMuted;
-      sound.VolumeDb = originalVolume;
-      host.RemoveChild(sound);
-      SoundManager.Instance.ShouldBeNull();
-      sound.QueueFree();
-      sound = null;
     }
     finally {
-      if (sound != null) {
-        sound.Muted = originalMuted;
-        sound.VolumeDb = originalVolume;
-      }
       host.QueueFree();
     }
   }
@@ -1349,15 +1305,9 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
   public void TestAudioQaAllSeventeenSynthesizedClips() {
     var host = new Node3D();
     TestScene.AddChild(host);
-    SoundManager? sound = null;
-    var originalMuted = false;
-    var originalVolume = -4.0f;
     try {
-      sound = new SoundManager();
+      var sound = new SoundManager();
       host.AddChild(sound);
-      originalMuted = sound.Muted;
-      originalVolume = sound.VolumeDb;
-      sound.Muted = false;
 
       var players = new List<AudioStreamPlayer>();
       CollectNodes(sound, players);
@@ -1430,10 +1380,6 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       seenStreams.Count.ShouldBe(17);
     }
     finally {
-      if (sound != null) {
-        sound.Muted = originalMuted;
-        sound.VolumeDb = originalVolume;
-      }
       host.QueueFree();
     }
   }
@@ -1588,18 +1534,6 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       endTurnButton.EmitSignal(BaseButton.SignalName.Pressed);
       endTurnCount.ShouldBe(2, "End Turn must fire on single click when UnactedUnitCount == 0");
 
-      // Follow toggle button
-      var followButton = hudButtons.Single(button => button.Text.StartsWith("Follow:", StringComparison.Ordinal));
-      followButton.Text.ShouldBe("Follow: On");
-      bool? lastFollowState = null;
-      hud.OnFollowToggled += enabled => lastFollowState = enabled;
-      followButton.ButtonPressed = false;
-      followButton.Text.ShouldBe("Follow: Off");
-      lastFollowState.ShouldBe(false);
-      followButton.ButtonPressed = true;
-      followButton.Text.ShouldBe("Follow: On");
-      lastFollowState.ShouldBe(true);
-
       // Rematch button in Game Over overlay
       exhaustedState.ApplyGameOver(new GameOverPacket { GameId = 501, Winner = 1, Players = players });
       hud.ShowGameOver(exhaustedState);
@@ -1730,12 +1664,13 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       var lobby = new Lobby();
       host.AddChild(lobby);
 
-      var optionButtons = new List<OptionButton>();
-      CollectNodes(lobby, optionButtons);
-      var tribeSelector = optionButtons.Single(ob => ob.ItemCount == 15);
-      var tribeIds = Enumerable.Range(0, tribeSelector.ItemCount).Select(i => tribeSelector.GetItemId(i)).ToHashSet();
+      var lobbyButtons = new List<Button>();
+      CollectNodes(lobby, lobbyButtons);
+      lobbyButtons.Single(button => button.Text == "Change tribe").EmitSignal(BaseButton.SignalName.Pressed);
+      var names = new List<Label>();
+      CollectNodes(lobby, names);
       foreach (var tribeType in Enum.GetValues<TribeType>()) {
-        tribeIds.ShouldContain((int)tribeType);
+        names.ShouldContain(label => label.ThemeTypeVariation == "CardName" && label.Text == TechCatalog.TribeName(tribeType));
       }
 
       // Mount BoardRenderer, GameHud, and MinimapOverlay with fog state.
@@ -2341,8 +2276,8 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       host.AddChild(hud);
 
       var labels = new List<Label>();
-      void RefreshAndCollect(Vector2I pos) {
-        hud.RefreshState(hudState, pos, pos, null);
+      void RefreshAndCollect(Vector2I pos, bool ground = false) {
+        hud.RefreshState(hudState, pos, pos, null, ground: ground);
         labels.Clear();
         CollectNodes(hud, labels);
       }
@@ -2353,12 +2288,15 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       labels.Any(l => l.Text == "❄ Frozen").ShouldBeTrue();
       labels.Any(l => l.Text == "☣ Poisoned").ShouldBeTrue();
       labels.Any(l => l.Text == "⚡ Boosted").ShouldBeTrue();
+      RefreshAndCollect(posGaami, ground: true);
       labels.Any(l => l.Text == "Ice").ShouldBeTrue();
+      labels.Any(l => l.Text == "Auto-Freeze").ShouldBeFalse("The ground must not show what the unit on it can do");
 
       // Mooni: Auto-Freeze, Skate + Algae overlay; IceArcher: Freeze
       RefreshAndCollect(posMooni);
       labels.Any(l => l.Text == "Auto-Freeze").ShouldBeTrue();
       labels.Any(l => l.Text == "Skate").ShouldBeTrue();
+      RefreshAndCollect(posMooni, ground: true);
       labels.Any(l => l.Text == "Algae").ShouldBeTrue();
 
       RefreshAndCollect(posIceArcher);
@@ -2367,13 +2305,14 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       // Shaman: Boost, Poison + Flooded overlay
       RefreshAndCollect(posShaman);
       labels.Any(l => l.Text == "Boost").ShouldBeTrue();
+      RefreshAndCollect(posShaman, ground: true);
       labels.Any(l => l.Text == "Flooded").ShouldBeTrue();
 
       // Doomux: Explode, Creep (MUST NOT be "Unknown"!) + Spores overlay
       RefreshAndCollect(posDoomux);
       labels.Any(l => l.Text == "Explode").ShouldBeTrue();
       labels.Any(l => l.Text == "Creep").ShouldBeTrue();
-      labels.Any(l => l.Text == "Unknown").ShouldBeFalse("Skill.Creep must render as 'Creep', never 'Unknown'");
+      RefreshAndCollect(posDoomux, ground: true);
       labels.Any(l => l.Text == "Spores").ShouldBeTrue();
 
       // Centipede: Eat, Creep
@@ -2381,13 +2320,10 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       labels.Any(l => l.Text == "Eat").ShouldBeTrue();
       labels.Any(l => l.Text == "Creep").ShouldBeTrue();
 
-      // Verify GameHud.SkillName maps every Skill enum cleanly (including Poison & Creep, never "Unknown")
-      var skillDisplayMethod = typeof(GameHud).GetMethod("SkillName", BindingFlags.NonPublic | BindingFlags.Static);
-      skillDisplayMethod.ShouldNotBeNull();
-      ((string)skillDisplayMethod!.Invoke(null, [Skill.Poison])!).ShouldBe("Poison");
-      ((string)skillDisplayMethod.Invoke(null, [Skill.Creep])!).ShouldBe("Creep");
-      foreach (var skill in Enum.GetValues<Skill>()) {
-        ((string)skillDisplayMethod.Invoke(null, [skill])!).ShouldNotBe("Unknown", $"Skill.{skill} must not map to 'Unknown'");
+      // Every skill that some unit has is explained in words.
+      foreach (var type in Enum.GetValues<TroopType>()) {
+        if (!hudTroops.IsRegistered(type)) continue;
+        TechCatalog.SkillsOf(hudTroops[type]).Count().ShouldBe(hudTroops[type].Skills.Length, $"{type} has a skill without a name");
       }
 
       // Players drawer shows [BOT] pill
@@ -2468,7 +2404,6 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
 
       var lobbyOptions = new List<OptionButton>();
       CollectNodes(lobby, lobbyOptions);
-      lobbyOptions.Any(ob => ob.ItemCount == 15).ShouldBeTrue("Lobby tribe selector must contain all 15 tribes");
       lobbyOptions.Any(ob => ob.ItemCount == 16).ShouldBeTrue("Bot tribe selector must contain Random + all 15 tribes");
 
       var lobbyButtons = new List<Button>();

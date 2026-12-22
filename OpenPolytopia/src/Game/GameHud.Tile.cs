@@ -7,43 +7,19 @@ using Godot;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
 
-/// <summary>What is on the selected tile, what can be done there, and the note next to the pointer.</summary>
+/// <summary>
+/// What is on the selected tile, what can be done there, and the note next to the pointer. A unit and the ground below it
+/// are looked at one at a time.
+/// </summary>
 public partial class GameHud {
   private const float FACTS_WIDTH = 400f;
   private const float PORTRAIT = 116f;
+  private const int UNDER_SIZE = 54;
 
   private static readonly Color _iceTone = Color.FromHtml("#4C9CC4");
   private static readonly Color _poisonTone = Color.FromHtml("#7E9A2C");
   private static readonly Color _boostTone = Color.FromHtml("#D9A02F");
-
-  /// <summary>Skills in the words of the rule book; those that change nothing yet are left out.</summary>
-  private static readonly (Skill Skill, string Meaning)[] _skillMeanings = [
-    (Skill.Dash, "can attack after moving"),
-    (Skill.Escape, "can move after attacking"),
-    (Skill.Persist, "can attack again after killing an enemy"),
-    (Skill.Convert, "brings an enemy unit to your side"),
-    (Skill.Splash, "also damages the enemies next to the target"),
-    (Skill.Heal, "heals the friendly units around it"),
-    (Skill.Boost, "makes the friendly units around it faster and stronger"),
-    (Skill.Fortify, "defends better inside your cities"),
-    (Skill.Scout, "sees farther than other units"),
-    (Skill.Surprise, "enemies cannot strike back"),
-    (Skill.Infiltrate, "steals stars from enemy cities and starts a revolt"),
-    (Skill.Hide, "enemies see it only from nearby"),
-    (Skill.Detect, "sees hidden units"),
-    (Skill.Stiff, "stays in place after killing an enemy"),
-    (Skill.Water, "sails"),
-    (Skill.Carry, "can land on the shore"),
-    (Skill.Fly, "flies over everything"),
-    (Skill.Amphibious, "moves on land and in water"),
-    (Skill.AutoFreeze, "freezes what is around it after moving"),
-    (Skill.Freeze, "freezes the enemies it attacks"),
-    (Skill.Skate, "moves twice as fast on ice"),
-    (Skill.Poison, "poisons the enemies it attacks"),
-    (Skill.Explode, "can blow up, hurting and poisoning the enemies around"),
-    (Skill.Eat, "grows longer when it kills an enemy"),
-    (Skill.Creep, "nothing on the ground slows it down"),
-  ];
+  private static readonly Color _prizeGround = Color.FromHtml("#FFF6DC");
 
   private PanelContainer _selection = null!;
   private Medallion _subjectHead = null!;
@@ -52,6 +28,7 @@ public partial class GameHud {
   private Label _subjectNote = null!;
   private HBoxContainer _subjectStats = null!;
   private Button _factsToggle = null!;
+  private Button _underToggle = null!;
   private VBoxContainer _facts = null!;
   private HBoxContainer _cards = null!;
   private PanelContainer _hoverTag = null!;
@@ -59,14 +36,20 @@ public partial class GameHud {
   private Label _hoverNote = null!;
 
   private List<(string Name, string Meaning)> _lastFacts = [];
-  private bool _hasActionsFingerprint;
-  private int _lastActionsHash;
-  private Vector2I _lastActionsPos;
-  private int _lastActionsBuildCount;
-  private int _lastActionsTrainCount;
-  private int _lastActionsTileActionCount;
+  private Hand? _lastHand;
   private Vector2I? _hoverTile;
   private ulong _hoverSince;
+
+  /// <summary>Everything that decides which cards are on the table: they are dealt again only when it changes.</summary>
+  private sealed record Hand(Vector2I Position, bool Ground, bool Playing, int Stars, bool Captures, bool CapturesLater,
+    int Reward, IReadOnlyList<BuildOption> Builds, IReadOnlyList<TrainOption> Trains, IReadOnlyList<TileActionOption> Actions) {
+    public bool Equals(Hand? other) => other != null &&
+      (Position, Ground, Playing, Stars, Captures, CapturesLater, Reward) ==
+      (other.Position, other.Ground, other.Playing, other.Stars, other.Captures, other.CapturesLater, other.Reward) &&
+      Builds.SequenceEqual(other.Builds) && Trains.SequenceEqual(other.Trains) && Actions.SequenceEqual(other.Actions);
+
+    public override int GetHashCode() => HashCode.Combine(Position, Ground, Stars, Builds.Count, Trains.Count, Actions.Count);
+  }
 
   private void BuildSelection() {
     _subjectHead = new Medallion(PORTRAIT, UiTheme.PaperShade);
@@ -78,11 +61,15 @@ public partial class GameHud {
     var words = Ui.Column(0, Ui.Row(8, _subjectTitle, _subjectTags, _factsToggle), _subjectNote, _subjectStats);
     words.Alignment = BoxContainer.AlignmentMode.Center;
 
+    // The other thing on the same tile: the city below a unit, or the unit above it.
+    _underToggle = Ui.Button("", "SmallButton", () => OnLayerToggled?.Invoke());
+    _underToggle.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+
     _facts = Ui.Column(5);
     _facts.CustomMinimumSize = new Vector2(FACTS_WIDTH, 0f);
     _facts.Visible = false;
     var portrait = Ui.Overhang(_subjectHead, new Vector2(PORTRAIT - 18f, 66f), new Vector2(-20f, -48f));
-    _selection = Ui.Panel("", Ui.Column(12, Ui.Row(12, portrait, words), _facts));
+    _selection = Ui.Panel("", Ui.Column(12, Ui.Row(12, portrait, words, _underToggle), _facts));
     _selection.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
     _selection.Visible = false;
     _cards = Ui.Row(9);
@@ -92,7 +79,7 @@ public partial class GameHud {
 
   // Selected tile ------------------------------------------------------------------------------------------------
 
-  private void ShowSelection(ClientGameState state, Vector2I? selected) {
+  private void ShowSelection(ClientGameState state, Vector2I? selected, bool ground) {
     _selection.Visible = selected is { } p && state.IsInside(p);
     if (!_selection.Visible) {
       ClearCards();
@@ -106,13 +93,15 @@ public partial class GameHud {
     _subjectNote.Paint(UiTheme.InkSoft);
 
     var explored = state.IsTileExplored(pos);
+    var hasUnit = explored && state.Troops[pos].IsValid();
+    var showsUnit = hasUnit && !ground;
     if (!explored) {
       _subjectTitle.Text = "Unexplored Territory";
       _subjectNote.Text = "Bring a unit closer to turn it over";
       (_subjectHead.Disc, _subjectHead.Portrait) = (UiTheme.PaperShade, Portraits.Unexplored());
     }
-    else if (state.Troops[pos] is var troop && troop.IsValid()) {
-      ShowUnit(state, pos, troop);
+    else if (showsUnit) {
+      ShowUnit(state, pos, state.Troops[pos]);
     }
     else if (state.GetCityAt(pos) is { Owner: > 0 } city) {
       ShowCity(state, pos, city);
@@ -124,28 +113,49 @@ public partial class GameHud {
       (_subjectHead.Disc, _subjectHead.Portrait) = (tile.Owner > 0 ? TechCatalog.PlayerColor((uint)tile.Owner) : UiTheme.PaperShade, Portraits.Tile(state, pos));
     }
 
-    ShowFacts(explored ? Facts(state, pos) : []);
-    if (explored && !state.IsSpectator) RebuildCardsIfChanged(state, pos);
+    ShowUnder(state, pos, hasUnit, ground);
+    ShowFacts(!explored ? [] : showsUnit ? UnitFacts(state, pos) : GroundFacts(state, pos));
+    if (explored && !state.IsSpectator) DealCards(state, pos, !showsUnit);
     else ClearCards();
 
     _subjectNote.Visible = _subjectNote.Text.Length > 0;
     _subjectStats.Visible = _subjectStats.GetChildCount() > 0;
   }
 
+  /// <summary>Where a unit stands on something, a picture of it leads there; the same picture leads back.</summary>
+  private void ShowUnder(ClientGameState state, Vector2I pos, bool hasUnit, bool ground) {
+    _underToggle.Visible = hasUnit;
+    if (!hasUnit) return;
+    var troop = state.Troops[pos];
+    var color = TechCatalog.PlayerColor(troop.Player);
+    _underToggle.Dress(ground ? PortraitStudio.Unit(troop.Type, state.TribeOf(troop.Player), color) : Portraits.Tile(state, pos), UNDER_SIZE);
+    var name = ground ? TechCatalog.TroopDisplayName(troop.Type) : PlaceName(state, pos);
+    _underToggle.TooltipText = $"{name} (click the tile again)";
+  }
+
   private void ShowUnit(ClientGameState state, Vector2I pos, TroopData troop) {
     var stats = state.Troops[troop.Type];
     var owner = state.GetPlayer(troop.Player);
     var color = TechCatalog.PlayerColor(troop.Player);
-    var maxHp = state.MaxHpOf(troop);
-    (_subjectHead.Disc, _subjectHead.Portrait) = (color, PortraitStudio.Unit(troop.Type, (TribeType)(owner?.Tribe ?? (uint)TribeType.Imperius), color));
+    var maxHp = state.MaxHpAt(pos);
+    var note = state.GetTroopNote(pos);
+    var status = state.GetTroopStatus(pos);
+    (_subjectHead.Disc, _subjectHead.Portrait) = (color, PortraitStudio.Unit(troop.Type, state.TribeOf(troop.Player), color));
     _subjectTitle.Text = TechCatalog.TroopDisplayName(troop.Type);
     if (troop.Player != state.MyPlayerId) {
       _subjectNote.Text = PlayerDisplayName(owner);
       _subjectNote.Paint(UiTheme.OnPaper(color));
     }
+    else if (note.Carried is { } passenger) {
+      _subjectNote.Text = $"{TechCatalog.TroopDisplayName(passenger)} on board";
+    }
+    else if (stats.GrowsInto is { } grown) {
+      var left = Math.Max(1, (int)TileActions.GrowthTurnsOf(state, pos) - (int)note.Growth);
+      _subjectNote.Text = $"{TechCatalog.TroopDisplayName(grown)} in {left} turn{(left == 1 ? "" : "s")}";
+    }
 
     if (troop.Veteran) _subjectTags.AddChild(Ui.Token("star", 26f));
-    var status = state.GetTroopStatus(pos);
+    else if (!stats.Skills.NeverPromotes() && note.Kills > 0) _subjectTags.AddChild(Victories(note.Kills));
     if (status.HasFlag(TroopStatusFlags.Frozen)) _subjectTags.AddChild(Ui.Pill("❄ Frozen", _iceTone));
     if (status.HasFlag(TroopStatusFlags.Poisoned)) _subjectTags.AddChild(Ui.Pill("☣ Poisoned", _poisonTone));
     if (status.HasFlag(TroopStatusFlags.Boosted)) _subjectTags.AddChild(Ui.Pill("⚡ Boosted", _boostTone));
@@ -153,10 +163,23 @@ public partial class GameHud {
     var health = Ui.Counter("heart", $"{troop.Hp}/{maxHp}", "Health");
     if (troop.Hp < maxHp) ((Label)health.GetChild(1)).Paint(UiTheme.Danger);
     _subjectStats.AddChild(health);
-    _subjectStats.AddChild(Ui.Counter("sword", $"{stats.Attack}", "Attack"));
-    _subjectStats.AddChild(Ui.Counter("shield", $"{stats.Defense}", "Defense", color));
-    _subjectStats.AddChild(Ui.Counter("boot", $"{stats.Movement}", "Tiles per turn"));
-    if (stats.Range > 1) _subjectStats.AddChild(Ui.Counter("bow", $"{stats.Range}", "Reach"));
+    _subjectStats.AddChild(Ui.Counter("sword", TechCatalog.Number(Combat.AttackOf(state, pos)), "Attack"));
+    _subjectStats.AddChild(Ui.Counter("shield", TechCatalog.Number(stats.Defense), "Defense", color));
+    _subjectStats.AddChild(Ui.Counter("boot", $"{TroopMovement.PointsOf(stats, status, note.Tail)}", "Tiles per turn"));
+    if (stats.Range > 1) _subjectStats.AddChild(Ui.Counter("bow", $"{stats.Range}", "Range"));
+  }
+
+  /// <summary>A star that fills up with every enemy taken down: three make a veteran.</summary>
+  private static HBoxContainer Victories(uint kills) {
+    var row = Ui.Row(-4);
+    for (var i = 0u; i < TileActions.KILLS_TO_PROMOTE; i++) {
+      var star = Ui.Token("star", 20f);
+      if (i >= kills) star.Modulate = new Color(0.45f, 0.42f, 0.40f, 0.35f);
+      row.AddChild(star);
+    }
+    var count = Math.Min(kills, TileActions.KILLS_TO_PROMOTE);
+    (row.MouseFilter, row.TooltipText) = (Control.MouseFilterEnum.Pass, $"{count} of {TileActions.KILLS_TO_PROMOTE} kills to become a veteran");
+    return row;
   }
 
   internal static Color HealthColor(float ratio) => ratio > 0.55f ? UiTheme.Success : ratio > 0.28f ? UiTheme.Brass : UiTheme.Danger;
@@ -164,12 +187,19 @@ public partial class GameHud {
   private void ShowCity(ClientGameState state, Vector2I pos, CityData city) {
     var tile = state.Grid[pos];
     var color = TechCatalog.PlayerColor((uint)city.Owner);
+    var besieged = state.IsBesieged((uint)tile.City);
     (_subjectHead.Disc, _subjectHead.Portrait) = (color, Portraits.Tile(state, pos));
     _subjectTitle.Text = CityNames.NameFor(tile.Biome, (uint)tile.City, pos);
     if (city.Capital) _subjectTags.AddChild(Ui.Token("crown", 30f));
+    if (besieged) _subjectTags.AddChild(Ui.Pill("Besieged", UiTheme.Danger, "An enemy on the city keeps its stars from you"));
     _subjectStats.AddChild(Ui.Text($"Level {city.Level}", "Number"));
-    if (city.Owner == (int)state.MyPlayerId) _subjectStats.AddChild(Growth(city, color));
-    else _subjectStats.AddChild(Ui.Text(PlayerDisplayName(state.GetPlayer((uint)city.Owner)), "Strong", UiTheme.OnPaper(color)));
+    if (city.Owner == (int)state.MyPlayerId) {
+      _subjectStats.AddChild(Growth(city, color));
+      _subjectStats.AddChild(Ui.Counter("coin", $"+{(besieged ? 0 : Economy.YieldOf(state, (uint)tile.City))}", "Stars every turn"));
+    }
+    else {
+      _subjectStats.AddChild(Ui.Text(PlayerDisplayName(state.GetPlayer((uint)city.Owner)), "Strong", UiTheme.OnPaper(color)));
+    }
   }
 
   /// <summary>One meeple for everybody the city needs to grow: the missing ones are only an outline of themselves.</summary>
@@ -187,61 +217,97 @@ public partial class GameHud {
     return row;
   }
 
+  /// <summary>Name of what is on the ground, cities included.</summary>
+  private static string PlaceName(ClientGameState state, Vector2I pos) {
+    var tile = state.Grid[pos];
+    return state.GetCityAt(pos) is { Owner: > 0 } ? CityNames.NameFor(tile.Biome, (uint)tile.City, pos) : TileName(state, pos);
+  }
+
   private static string TileName(ClientGameState state, Vector2I pos) {
     var tile = state.Grid[pos];
     if (tile.Kind == TileKind.Village) return "Village";
-    return BuildingName(tile, state) ?? (tile.Ruin ? "Ancient Ruin" : ResourceName(tile) ?? TileKindName(tile.Kind));
+    if (Construction.TypeAt(state, pos) is { } building) return TechCatalog.BuildingDisplayName(building);
+    if (tile.Ruin) return "Ancient Ruin";
+    if (TroopMovement.IsBridge(tile)) return "Bridge";
+    return ResourceName(tile) ?? TileKindName(tile.Kind);
   }
 
-  /// <summary>What the name of the tile leaves out: its ground, whatever covers it, the road.</summary>
+  /// <summary>What the name of the tile leaves out: how a building is doing, its ground, whatever covers it, the road.</summary>
   private static string TileNote(ClientGameState state, Vector2I pos) {
     var tile = state.Grid[pos];
     var kind = TileKindName(tile.Kind);
-    var parts = new List<string>(3);
+    var parts = new List<string>(4);
+    if (Construction.IsTemple(state, pos)) parts.Add($"Level {Construction.TempleLevel(state, pos)}");
+    else if (Construction.LevelOf(state, pos) is > 0 and var level) parts.Add($"Level {level}");
+    if (Construction.StarsAt(state, pos) is > 0 and var stars) parts.Add($"+{stars}★ every turn");
     if (TileName(state, pos) != kind) parts.Add(kind);
     if (OverlayName(state.GetOverlay(pos)) is { Length: > 0 } overlay) parts.Add(overlay);
-    if (tile.Roads) parts.Add("Road");
+    if (tile.Roads && !TroopMovement.IsBridge(tile)) parts.Add("Road");
+    if (IsLighthouse(state, pos)) parts.Add("Lighthouse");
     return string.Join(", ", parts);
+  }
+
+  /// <summary>Lighthouses stand in the four corners of maps that have something to discover.</summary>
+  internal static bool IsLighthouse(ClientGameState state, Vector2I pos) {
+    var last = (int)state.WorldSize - 1;
+    return state.FogEnabled && last > 0 && (pos.X == 0 || pos.X == last) && (pos.Y == 0 || pos.Y == last);
   }
 
   // Details, only for those who ask --------------------------------------------------------------------------------
 
-  private List<(string Name, string Meaning)> Facts(ClientGameState state, Vector2I pos) {
+  private static List<(string Name, string Meaning)> UnitFacts(ClientGameState state, Vector2I pos) {
+    var facts = new List<(string, string)>();
+    var troop = state.Troops[pos];
+    var stats = state.Troops[troop.Type];
+    var status = state.GetTroopStatus(pos);
+    if (status.HasFlag(TroopStatusFlags.Frozen)) facts.Add(("❄ Frozen", "cannot do anything this turn"));
+    if (status.HasFlag(TroopStatusFlags.Poisoned)) facts.Add(("☣ Poisoned", "slower and half as good at defending, until it rests"));
+    if (status.HasFlag(TroopStatusFlags.Boosted)) facts.Add(("⚡ Boosted", "+1 movement and +0.5 attack until it is attacked"));
+    if (troop.Veteran) facts.Add(("Veteran", $"+{TroopManager.VETERAN_HP} health"));
+    if (state.GetTroopNote(pos).Tail is > 0 and var tail) facts.Add(("Tail", $"{tail} segment{(tail == 1 ? "" : "s")} behind it, and no more than one tile per turn"));
+    if (Cover(state, pos) is { } cover) facts.Add(cover);
+    facts.AddRange(TechCatalog.SkillsOf(stats));
+    return facts;
+  }
+
+  /// <summary>What protects a unit where it stands.</summary>
+  private static (string, string)? Cover(ClientGameState state, Vector2I pos) {
+    var bonus = Combat.DefenseBonus(state, pos);
+    if (state.GetTroopStatus(pos).HasFlag(TroopStatusFlags.Poisoned)) bonus *= 2f;
+    if (bonus <= 1f) return null;
+    var place = state.GetCityAt(pos) is { } city
+      ? city.Wall ? "Behind city walls" : "In its city"
+      : state.Grid[pos].Kind switch {
+        TileKind.Forest => "In the forest",
+        TileKind.Mountain => "On a mountain",
+        TileKind.Water or TileKind.Ocean => "At sea",
+        _ => "On flooded land",
+      };
+    return (place, $"defense ×{TechCatalog.Number(bonus)}");
+  }
+
+  private static List<(string Name, string Meaning)> GroundFacts(ClientGameState state, Vector2I pos) {
     var facts = new List<(string, string)>();
     var tile = state.Grid[pos];
-    var troop = state.Troops[pos];
-
-    if (troop.IsValid()) {
-      var status = state.GetTroopStatus(pos);
-      if (status.HasFlag(TroopStatusFlags.Frozen)) facts.Add(("❄ Frozen", "cannot move or attack this turn"));
-      if (status.HasFlag(TroopStatusFlags.Poisoned)) facts.Add(("☣ Poisoned", "defends worse until it is healed"));
-      if (status.HasFlag(TroopStatusFlags.Boosted)) facts.Add(("⚡ Boosted", "+1 movement and +0.5 attack"));
-      if (troop.Veteran) facts.Add(("Veteran", "+5 health"));
-      var stats = state.Troops[troop.Type];
-      foreach (var (skill, meaning) in _skillMeanings) {
-        if (stats.Skills.HasSkill(skill)) facts.Add((SkillName(skill), meaning));
-      }
-      switch (ComputeDefenseBadgeCode(state, pos, tile, troop, stats)) {
-        case 1: facts.Add(("In the forest", "defense ×1.5")); break;
-        case 2: facts.Add(("On a mountain", "defense ×1.5")); break;
-        case 3: facts.Add(("At sea", "defense ×1.5")); break;
-        case 4: facts.Add(("In your city", "defense ×1.5")); break;
-        case 5: facts.Add(("Behind city walls", "defense ×4")); break;
-      }
-    }
-
     if (state.GetCityAt(pos) is { Owner: > 0 } city) {
-      if (troop.IsValid()) facts.Add((CityNames.NameFor(tile.Biome, (uint)tile.City, pos), $"level {city.Level}, population {city.Population}/{city.MaxPopulation}"));
-      facts.Add(("Stars", $"+{city.Stars} every turn"));
-      facts.Add(("Units", $"{city.Troops} of {city.Level + 1}"));
+      var stars = Economy.YieldOf(state, (uint)tile.City);
+      facts.Add(("Stars", stars > city.Stars ? $"+{stars} every turn, {stars - city.Stars} from its buildings" : $"+{stars} every turn"));
+      facts.Add(("Units", $"{city.Troops} of {Training.CapacityOf(city)}"));
       if (city.Capital) facts.Add(("Capital", "the city to protect"));
       else if (city.Connected) facts.Add(("Connected", "a road or a port links it to the capital"));
       if (city.Wall) facts.Add(("City wall", "units inside defend much better"));
+      if (city.Forge) facts.Add(("Workshop", "+1 star every turn"));
+      if (city.Parks > 0) facts.Add(("Parks", $"+{city.Parks} star{(city.Parks == 1 ? "" : "s")} every turn"));
     }
-    if (tile.Ruin) facts.Add(("Ancient Ruin", "bring a unit here to explore it"));
+    if (Construction.TypeAt(state, pos) is { } building && TechCatalog.BuildingHint(building) is { Length: > 0 } hint)
+      facts.Add((TechCatalog.BuildingDisplayName(building), hint));
+    if (tile.Ruin) facts.Add(("Ancient Ruin", "a unit that starts its turn here can examine it"));
+    if (ResourceName(tile) == "Starfish") facts.Add(("Starfish", "8 stars for a ship that starts its turn here, with Navigation"));
+    if (tile.Roads) facts.Add(("Road", "from road to road units move twice as far"));
+    if (IsLighthouse(state, pos)) facts.Add(("Lighthouse", "one in every corner: finding it brings people to your capital"));
     switch (state.GetOverlay(pos)) {
-      case TileOverlay.Ice: facts.Add(("Ice", "can be crossed on foot")); break;
-      case TileOverlay.Algae: facts.Add(("Algae", "a bridge over the water")); break;
+      case TileOverlay.Ice: facts.Add(("Ice", "can be crossed on foot, not by ship")); break;
+      case TileOverlay.Algae: facts.Add(("Algae", "Cymanti units cross it, the others stop here")); break;
       case TileOverlay.Flooded: facts.Add(("Flooded", "Aquarion units move faster here")); break;
       case TileOverlay.Spores: facts.Add(("Spores", "Cymanti can grow fungi here")); break;
     }
@@ -260,171 +326,135 @@ public partial class GameHud {
     }
   }
 
-  private static ulong ComputeDefenseBadgeCode(
-    ClientGameState state,
-    Vector2I pos,
-    Tile tile,
-    TroopData troop,
-    Troop stats) {
-    if (stats.Skills.HasSkill(Skill.Fortify)) {
-      if (state.GetCityAt(pos) is { } city && city.Owner == (int)troop.Player)
-        return city.Wall ? 5UL : 4UL;
-    }
-
-    if (tile.Kind == TileKind.Forest && state.HasEffectiveTech(troop.Player, "archery")) return 1UL;
-    if (tile.Kind == TileKind.Mountain && state.HasEffectiveTech(troop.Player, TechIds.CLIMBING)) return 2UL;
-    if (tile.Kind is TileKind.Water or TileKind.Ocean && state.HasEffectiveTech(troop.Player, "aquatism")) return 3UL;
-    return 0UL;
-  }
-
   // What can be done there --------------------------------------------------------------------------------------------
 
   private void ClearCards() {
-    if (!_hasActionsFingerprint && _cards.GetChildCount() == 0) return;
-    _hasActionsFingerprint = false;
+    if (_lastHand == null && _cards.GetChildCount() == 0) return;
+    _lastHand = null;
     Ui.Clear(_cards);
     _cards.Visible = false;
   }
 
-  private void RebuildCardsIfChanged(ClientGameState state, Vector2I pos) {
-    var canCapture = state.CanCaptureAt(pos);
-    var buildOptions = state.GetBuildOptions(pos);
-    var trainOptions = state.GetTrainOptions(pos);
-    var tileActions = state.GetTileActionOptions(pos);
-    var myPlayer = state.MyPlayer;
-    var myStars = myPlayer?.Stars ?? 0;
+  /// <summary>
+  /// Puts on the table a card for everything that can be done. What needs another technology is not shown, what needs more
+  /// stars comes last, and what only needs a turn of patience says so.
+  /// </summary>
+  private void DealCards(ClientGameState state, Vector2I pos, bool ground) {
     var city = state.GetCityAt(pos);
-    var hasPendingReward = state.IsMyTurn &&
-      city is { } pc &&
-      pc.Owner == (int)state.MyPlayerId &&
-      pc.PendingRewardLevel >= 2;
-
-    var hc = new HashCode();
-    hc.Add(pos.X);
-    hc.Add(pos.Y);
-    hc.Add(state.IsMyTurn);
-    hc.Add(myStars);
-    hc.Add(canCapture);
-    hc.Add(hasPendingReward);
-    hc.Add(buildOptions.Count);
-    hc.Add(trainOptions.Count);
-    hc.Add(tileActions.Count);
-    if (city is { } c) {
-      hc.Add(c.Owner);
-      hc.Add(c.Level);
-      hc.Add(c.Troops);
-      hc.Add(c.Wall);
-      hc.Add(c.Population);
-      hc.Add(c.PendingRewardLevel);
-    } else {
-      hc.Add(-1);
-    }
-    if (myPlayer != null) {
-      foreach (var tech in myPlayer.ResearchedTechs)
-        hc.Add(tech, StringComparer.Ordinal);
-    }
-    for (var i = 0; i < buildOptions.Count; i++) {
-      var b = buildOptions[i];
-      hc.Add(b.Type);
-      hc.Add(b.Available);
-      hc.Add(b.PopulationGain);
-      hc.Add(b.DisabledReason);
-    }
-    for (var i = 0; i < trainOptions.Count; i++) {
-      var t = trainOptions[i];
-      hc.Add(t.Type);
-      hc.Add(t.Available);
-      hc.Add(t.DisabledReason);
-    }
-    for (var i = 0; i < tileActions.Count; i++) {
-      var a = tileActions[i];
-      hc.Add(a.Action);
-      hc.Add(a.Available);
-      hc.Add(a.Cost);
-      hc.Add(a.DisabledReason);
-    }
-    var hash = hc.ToHashCode();
-
-    if (_hasActionsFingerprint &&
-        hash == _lastActionsHash &&
-        pos == _lastActionsPos &&
-        buildOptions.Count == _lastActionsBuildCount &&
-        trainOptions.Count == _lastActionsTrainCount &&
-        tileActions.Count == _lastActionsTileActionCount)
-      return;
-
-    _hasActionsFingerprint = true;
-    _lastActionsHash = hash;
-    _lastActionsPos = pos;
-    _lastActionsBuildCount = buildOptions.Count;
-    _lastActionsTrainCount = trainOptions.Count;
-    _lastActionsTileActionCount = tileActions.Count;
-    Ui.Clear(_cards);
-
-    // Only what can be done: what needs another technology is not shown, what needs more stars comes last.
-    var biome = state.Grid[pos].Biome;
-    var tribe = (TribeType)(myPlayer?.Tribe ?? (uint)biome);
-    var color = TechCatalog.PlayerColor(state.MyPlayerId);
-    var builds = buildOptions.Where(o => o.Available || OnlyStarsMissing(o.DisabledReason)).OrderByDescending(o => o.Available).ToList();
-    var trains = trainOptions.Where(o => o.Available || OnlyStarsMissing(o.DisabledReason)).OrderByDescending(o => o.Available).ToList();
-    var actions = tileActions.Where(o => o.Available || OnlyStarsMissing(o.DisabledReason)).ToList();
-    var count = builds.Count + trains.Count + actions.Count + (hasPendingReward ? 1 : 0) + (canCapture ? 1 : 0);
-
-    // Cards get narrower when there are many: all of them always fit beside the sheet.
-    var room = GetViewportWidth() - 330f - TURN_TOKEN - (MARGIN * 4f) - 22f;
-    var width = Mathf.Clamp((room / Math.Max(1, count)) - 9f, ActionCard.MIN_WIDTH, ActionCard.MAX_WIDTH);
-    var people = color.Lerp(UiTheme.Paper, 0.62f);
-    var prize = Color.FromHtml("#FFF6DC");
-    var land = TechCatalog.BiomeGroundColor(biome).Lerp(UiTheme.Paper, 0.45f);
-
-    if (hasPendingReward && city is { } pendingCity) {
-      var rewardLevel = pendingCity.PendingRewardLevel;
-      var cityName = CityNames.NameFor(biome, (uint)state.Grid[pos].City, pos);
-      _cards.AddChild(new ActionCard("Choose reward", PortraitStudio.Token("trophy"), width, prize, () => ShowCityRewardModal(pos, cityName, rewardLevel), special: true));
-    }
-    if (canCapture) {
-      _cards.AddChild(new ActionCard(city is { Owner: 0 } ? "Capture Village" : "Capture City", Portraits.Tile(state, pos), width, prize, () => OnCapturePressed?.Invoke(pos), special: true));
-    }
-    foreach (var opt in builds) {
-      var type = opt.Type;
-      var tooltip = opt.DisabledReason ?? (type is BuildingType.Market or BuildingType.Sanctuary ? "+1★ every turn" : "");
-      _cards.AddChild(new ActionCard(opt.Name, Portraits.Building(type, biome, color), width, land, opt.Available ? () => OnBuildPressed?.Invoke(pos, type) : null, tooltip)
-        .Costs((uint)opt.Cost).Gives((uint)opt.PopulationGain, color));
-    }
-    foreach (var opt in trains) {
-      var (type, stats) = (opt.Type, opt.Stats);
-      var tooltip = $"Health {stats.MaxHp}, attack {stats.Attack}, defense {stats.Defense}, movement {stats.Movement}, reach {stats.Range}";
-      if (opt.DisabledReason != null) tooltip += "\n" + opt.DisabledReason;
-      _cards.AddChild(new ActionCard(opt.Name, PortraitStudio.Unit(type, tribe, color), width, people, opt.Available ? () => OnTrainPressed?.Invoke(pos, type) : null, tooltip).Costs((uint)stats.Cost));
-    }
-    foreach (var opt in actions) {
-      var kind = opt.Action;
-      _cards.AddChild(new ActionCard(opt.Name, ActionPicture(kind), width, UiTheme.PaperShade, opt.Available ? () => OnTileActionPressed?.Invoke(pos, kind) : null, opt.Description).Costs((uint)opt.Cost));
-    }
-    _cards.Visible = count > 0;
+    var reward = ground && state.IsMyTurn && city is { } mine && mine.Owner == (int)state.MyPlayerId ? mine.PendingRewardLevel : 0;
+    var trainOptions = ground ? state.GetTrainOptions(pos) : [];
+    var hand = new Hand(pos, ground, state.IsMyTurn, state.MyPlayer?.Stars ?? 0,
+      !ground && state.CanCaptureAt(pos), !ground && state.CanCaptureLater(pos), reward,
+      ground ? state.GetBuildOptions(pos).Where(o => o.Available || OnlyStarsMissing(o.DisabledReason)).OrderByDescending(o => o.Available).ToList() : [],
+      trainOptions.Where(o => o.Available || OnlyStarsMissing(o.DisabledReason)).OrderByDescending(o => o.Available).ToList(),
+      [.. state.GetTileActionOptions(pos).Where(o => TileActions.IsForTroop(o.Action) != ground && (o.Available || o.Later || OnlyStarsMissing(o.DisabledReason)))]);
 
     // A city that cannot train says why.
-    if (!state.IsMyTurn || trainOptions.Count == 0 || trains.Count > 0) return;
-    _subjectNote.Text = trainOptions[0].DisabledReason switch {
-      "City is full" => "No room for more units",
-      "City tile occupied" => "Move this unit to train another",
-      _ => _subjectNote.Text,
+    if (state.IsMyTurn && trainOptions.Count > 0 && hand.Trains.Count == 0) {
+      _subjectNote.Text = trainOptions[0].DisabledReason switch {
+        "City is full" => "No room for more units",
+        "City tile occupied" => "Move the unit to train another",
+        _ => _subjectNote.Text,
+      };
+    }
+
+    if (hand.Equals(_lastHand)) return;
+    _lastHand = hand;
+    Ui.Clear(_cards);
+    var cards = new Deck(this, state, hand).Deal();
+    foreach (var card in cards) _cards.AddChild(card);
+    _cards.Visible = cards.Count > 0;
+  }
+
+  /// <summary>Turns the options of a tile into cards.</summary>
+  private readonly struct Deck(GameHud hud, ClientGameState state, Hand hand) {
+    private readonly TribeType _biome = state.Grid[hand.Position].Biome;
+    private readonly TribeType _tribe = state.TribeOf(state.MyPlayerId);
+    private readonly Color _color = TechCatalog.PlayerColor(state.MyPlayerId);
+
+    public List<ActionCard> Deal() {
+      var (table, pos) = (hud, hand.Position);
+      var captures = hand.Captures || hand.CapturesLater;
+      var count = hand.Builds.Count + hand.Trains.Count + hand.Actions.Count + (hand.Reward >= 2 ? 1 : 0) + (captures ? 1 : 0);
+      // Cards get narrower when there are many: all of them always fit beside the sheet.
+      var room = hud.GetViewportWidth() - 330f - TURN_TOKEN - (MARGIN * 4f) - 22f;
+      var width = Mathf.Clamp((room / Math.Max(1, count)) - 9f, ActionCard.MIN_WIDTH, ActionCard.MAX_WIDTH);
+      var cards = new List<ActionCard>(count);
+
+      if (hand.Reward >= 2) {
+        var cityName = PlaceName(state, pos);
+        var level = hand.Reward;
+        cards.Add(new ActionCard("Choose reward", PortraitStudio.Token("trophy"), width, _prizeGround, () => table.ShowCityRewardModal(pos, cityName, level), special: true));
+      }
+      if (captures) {
+        var name = state.GetCityAt(pos) is { Owner: 0 } ? "Capture Village" : "Capture City";
+        cards.Add(hand.Captures
+          ? new ActionCard(name, Portraits.Tile(state, pos), width, _prizeGround, () => table.OnCapturePressed?.Invoke(pos), special: true)
+          : new ActionCard(name, Portraits.Tile(state, pos), width, _prizeGround, null, "The unit has just arrived").Says("Next turn"));
+      }
+      foreach (var option in hand.Actions) cards.Add(Action(option, width));
+      foreach (var option in hand.Builds) cards.Add(Build(option, width));
+      foreach (var option in hand.Trains) cards.Add(Train(option, width));
+      return cards;
+    }
+
+    private ActionCard Build(BuildOption option, float width) {
+      var (table, pos, type) = (hud, hand.Position, option.Type);
+      var land = TechCatalog.BiomeGroundColor(_biome).Lerp(UiTheme.Paper, 0.45f);
+      var isMonument = state.Buildings[type]?.Wonder != Wonder.None;
+      var tooltip = TechCatalog.BuildingHint(type);
+      if (option.DisabledReason is { } reason) tooltip = $"{tooltip}\n{reason}".Trim();
+      return new ActionCard(option.Name, Portraits.Building(type, _biome, _color), width, isMonument ? _prizeGround : land,
+          option.Available ? () => table.OnBuildPressed?.Invoke(pos, type) : null, tooltip, special: isMonument && option.Available)
+        .Costs(option.Cost).Gives(option.PopulationGain, _color).Earns(option.StarsPerTurn);
+    }
+
+    private ActionCard Train(TrainOption option, float width) {
+      var (table, pos, type) = (hud, hand.Position, option.Type);
+      var skills = string.Join(", ", TechCatalog.SkillsOf(option.Stats).Select(skill => skill.Name));
+      var tooltip = $"Health {option.Stats.MaxHp}. {TechCatalog.TroopNumbers(option.Stats)}\n{skills}";
+      if (option.DisabledReason is { } reason) tooltip += "\n" + reason;
+      return new ActionCard(option.Name, PortraitStudio.Unit(type, _tribe, _color), width, _color.Lerp(UiTheme.Paper, 0.62f),
+        option.Available ? () => table.OnTrainPressed?.Invoke(pos, type) : null, tooltip).Costs(option.Stats.Cost);
+    }
+
+    private ActionCard Action(TileActionOption option, float width) {
+      var (table, pos, kind) = (hud, hand.Position, option.Action);
+      var isPrize = kind is TileActionKind.ExamineRuin or TileActionKind.Promote or TileActionKind.HarvestStarfish;
+      var tooltip = option.DisabledReason is { } reason && !option.Later ? $"{option.Description}\n{reason}" : option.Description;
+      var card = new ActionCard(option.Name, Picture(kind), width, isPrize ? _prizeGround : UiTheme.PaperShade,
+        option.Available ? () => table.OnTileActionPressed?.Invoke(pos, kind) : null, tooltip, special: isPrize && option.Available);
+      if (option.Later) card.Says("Next turn");
+      return card.Costs(option.Cost).Earns(option.StarsGained);
+    }
+
+    private Texture2D Picture(TileActionKind kind) => kind switch {
+      TileActionKind.EnchantAnimal => PortraitStudio.Unit(TroopType.Polytaur, _tribe, _color),
+      TileActionKind.UpgradeScout or TileActionKind.UpgradeRammer or TileActionKind.UpgradeBomber =>
+        PortraitStudio.Unit(TileActions.UpgradeOf(kind), _tribe, _color),
+      _ => PortraitStudio.Token(kind switch {
+        TileActionKind.Disband => "flag",
+        TileActionKind.GrowForest => "sapling",
+        TileActionKind.BurnForest => "torch",
+        TileActionKind.ClearForest => "axe",
+        TileActionKind.DestroyBuilding => "hammer",
+        TileActionKind.BreakIce => "ice",
+        TileActionKind.Explode => "bomb",
+        TileActionKind.Recover => "campfire",
+        TileActionKind.Promote => "medal",
+        TileActionKind.HealOthers => "potion",
+        TileActionKind.Swarm => "horn",
+        TileActionKind.ExamineRuin => "magnifier",
+        TileActionKind.HarvestStarfish => "starfish",
+        TileActionKind.FreezeArea => "snowflake",
+        _ => "book",
+      }),
     };
   }
 
   private float GetViewportWidth() => IsInsideTree() ? GetViewport().GetVisibleRect().Size.X : 1280f;
 
   private static bool OnlyStarsMissing(string? reason) => reason != null && reason.StartsWith("Need ", StringComparison.Ordinal);
-
-  private static Texture2D ActionPicture(TileActionKind kind) => PortraitStudio.Token(kind switch {
-    TileActionKind.Disband => "flag",
-    TileActionKind.GrowForest => "sapling",
-    TileActionKind.BurnForest => "torch",
-    TileActionKind.DestroyBuilding => "hammer",
-    TileActionKind.BreakIce => "ice",
-    TileActionKind.Explode => "bomb",
-    _ => "book",
-  });
 
   // Note next to the pointer ------------------------------------------------------------------------------------------
 
@@ -455,25 +485,24 @@ public partial class GameHud {
     ClientGameState state, Vector2I? selectedTile, Vector2I at, AttackTargetInfo? hoveredAttack, HashSet<Vector2I>? reachableTiles) {
     var tile = state.Grid[at];
     var troop = state.Troops[at];
-    var title = TileName(state, at);
+    var title = PlaceName(state, at);
     var note = "";
     if (troop.IsValid()) {
       title = TechCatalog.TroopDisplayName(troop.Type);
       note = troop.Player == state.MyPlayerId ? "" : $"{PlayerDisplayName(state.GetPlayer(troop.Player))}, ";
-      note += $"health {troop.Hp}/{state.MaxHpOf(troop)}";
+      note += $"health {troop.Hp}/{state.MaxHpAt(at)}";
     }
     else if (state.GetCityAt(at) is { Owner: > 0 } city) {
-      title = CityNames.NameFor(tile.Biome, (uint)tile.City, at);
       note = city.Owner == (int)state.MyPlayerId ? $"Level {city.Level}" : $"{PlayerDisplayName(state.GetPlayer((uint)city.Owner))}, level {city.Level}";
     }
 
     // What a click would do comes before what is there.
     if (selectedTile is { } sel && state.GetInfiltratePreview(sel, at) is { } infiltrate)
       return (title, $"Infiltrate — steal {infiltrate.StealStars} stars, {infiltrate.RebelCount} {infiltrate.RebelKind} revolt");
-    if (TryGetConvertPreview(state, selectedTile, at)) return (title, "Click to bring it to your side");
+    if (hoveredAttack is { Converts: true, ExpectedDamage: 0 }) return (title, "Click to bring it to your side");
     if (hoveredAttack != null) return ("", "");
     if (TryGetNavalTransitionHint(state, selectedTile, at, reachableTiles) is { } naval) return (title, naval);
-    return tile.Ruin ? ("Ancient Ruin", "Bring a unit here to explore it") : (title, note);
+    return tile.Ruin && !troop.IsValid() ? ("Ancient Ruin", "A unit that starts its turn here can examine it") : (title, note);
   }
 
   /// <summary>The note waits for the pointer to rest on a tile, and stays out of the way of buttons and panels.</summary>
@@ -492,173 +521,29 @@ public partial class GameHud {
     _hoverTag.Position = new Vector2(Mathf.Min(place.X, screen.X - _hoverTag.Size.X - 8f), Mathf.Min(place.Y, screen.Y - _hoverTag.Size.Y - 8f)).Round();
   }
 
-  private static bool CanConvertFrom(ClientGameState state, TroopData troop, Troop stats) =>
-    state.IsMyTurn &&
-    troop.IsValid() &&
-    troop.Player == state.MyPlayerId &&
-    !troop.Attacked &&
-    stats.Skills.HasSkill(Skill.Convert) &&
-    (!troop.Moved || stats.Skills.HasSkill(Skill.Dash));
-
-  private static bool TryGetConvertPreview(ClientGameState state, Vector2I? selectedTile, Vector2I? hoveredTile) {
-    if (selectedTile is not { } sel || hoveredTile is not { } hov) return false;
-    if (!state.IsInside(sel) || !state.IsInside(hov) || sel == hov) return false;
-    if (!state.IsTileExplored(sel) || !state.IsTileExplored(hov)) return false;
-    var selTroop = state.Troops[sel];
-    if (!selTroop.IsValid()) return false;
-    var stats = state.Troops[selTroop.Type];
-    if (!CanConvertFrom(state, selTroop, stats)) return false;
-    var defender = state.Troops[hov];
-    if (!defender.IsValid() || defender.Player == selTroop.Player ||
-        state.AreAllies(selTroop.Player, defender.Player) ||
-        state.IsAttackLocked(selTroop.Player, defender.Player))
-      return false;
-    var distance = Math.Max(Math.Abs(sel.X - hov.X), Math.Abs(sel.Y - hov.Y));
-    return distance <= (int)stats.Range;
-  }
-
   private static string? TryGetNavalTransitionHint(
-    ClientGameState state,
-    Vector2I? selectedTile,
-    Vector2I? hoveredTile,
-    HashSet<Vector2I>? reachableTiles) {
-    if (reachableTiles == null || selectedTile is not { } sel || hoveredTile is not { } hov) return null;
-    if (!state.IsInside(sel) || !state.IsInside(hov) || !reachableTiles.Contains(hov)) return null;
-    if (!state.IsTileExplored(sel) || !state.IsTileExplored(hov)) return null;
-    var selTroop = state.Troops[sel];
-    if (!selTroop.IsValid() || selTroop.Player != state.MyPlayerId) return null;
-    var stats = state.Troops[selTroop.Type];
-    var hoveredData = state.Grid[hov];
-
-    if (!stats.Skills.HasSkill(Skill.Water) && !stats.Skills.HasSkill(Skill.Fly) &&
-        TroopMovement.IsFriendlyPort(hoveredData, state.MyPlayerId))
-      return "Click to go aboard";
-
-    if (stats.Skills.HasSkill(Skill.Water) && stats.Skills.HasSkill(Skill.Carry) &&
-        TroopMovement.IsGround(hoveredData))
-      return "Click to land";
-
-    return null;
+    ClientGameState state, Vector2I? selectedTile, Vector2I hovered, HashSet<Vector2I>? reachableTiles) {
+    if (reachableTiles == null || selectedTile is not { } sel || !state.IsInside(sel) || !reachableTiles.Contains(hovered)) return null;
+    var troop = state.Troops[sel];
+    if (!troop.IsValid() || troop.Player != state.MyPlayerId) return null;
+    var skills = state.Troops[troop.Type].Skills;
+    if (skills.Walks() && TroopMovement.IsFriendlyPort(state.Grid[hovered], state.MyPlayerId, state.AreAllies)) return "Click to go aboard";
+    return skills.HasSkill(Skill.Carry) && TroopMovement.IsGround(state.Grid[hovered]) ? "Click to land" : null;
   }
 
   // Names ----------------------------------------------------------------------------------------------------------------
 
-  private static string TileKindName(TileKind kind) => kind switch {
-    TileKind.Field => "Field",
-    TileKind.Mountain => "Mountain",
-    TileKind.Forest => "Forest",
-    TileKind.Water => "Water",
-    TileKind.Ocean => "Ocean",
-    TileKind.Village => "Village",
-    _ => "Unknown",
-  };
+  private static string TileKindName(TileKind kind) => kind.ToString();
 
-  private static string SkillName(Skill skill) => skill switch {
-    Skill.Amphibious => "Amphibious",
-    Skill.Carry => "Carry",
-    Skill.Convert => "Convert",
-    Skill.Dash => "Dash",
-    Skill.Escape => "Escape",
-    Skill.Floating => "Floating",
-    Skill.Fly => "Fly",
-    Skill.Fortify => "Fortify",
-    Skill.Grow => "Grow",
-    Skill.Heal => "Heal",
-    Skill.Hide => "Hide",
-    Skill.Independent => "Independent",
-    Skill.Infiltrate => "Infiltrate",
-    Skill.Navigate => "Navigate",
-    Skill.Persist => "Persist",
-    Skill.Static => "Static",
-    Skill.Scout => "Scout",
-    Skill.Sneak => "Sneak",
-    Skill.Splash => "Splash",
-    Skill.Stiff => "Stiff",
-    Skill.Stomp => "Stomp",
-    Skill.Surprise => "Surprise",
-    Skill.Water => "Water",
-    Skill.Detect => "Detect",
-    Skill.Creep => "Creep",
-    Skill.AutoFreeze => "Auto-Freeze",
-    Skill.Freeze => "Freeze",
-    Skill.Skate => "Skate",
-    Skill.Boost => "Boost",
-    Skill.Poison => "Poison",
-    Skill.Explode => "Explode",
-    Skill.Eat => "Eat",
-    _ => "Unknown",
-  };
+  private static string OverlayName(TileOverlay overlay) => overlay == TileOverlay.None ? "" : overlay.ToString();
 
-  private static string OverlayName(TileOverlay overlay) => overlay switch {
-    TileOverlay.Ice => "Ice",
-    TileOverlay.Algae => "Algae",
-    TileOverlay.Flooded => "Flooded",
-    TileOverlay.Spores => "Spores",
-    _ => "",
-  };
-
-  private static string? ResourceName(Tile tile) => tile.Kind switch {
-    TileKind.Field => tile.GetTileModifier<FieldTileModifier>() switch {
-      FieldTileModifier.Crop => "Crop",
-      FieldTileModifier.Fruit => "Fruit",
-      _ => null,
-    },
-    TileKind.Mountain => tile.GetTileModifier<MountainTileModifier>() == MountainTileModifier.Ore ? "Ore" : null,
-    TileKind.Forest => tile.GetTileModifier<ForestTileModifier>() == ForestTileModifier.Animal ? "Animal" : null,
-    TileKind.Water => tile.GetTileModifier<WaterTileModifier>() switch {
-      WaterTileModifier.Fish => "Fish",
-      WaterTileModifier.Star => "Starfish",
-      _ => null,
-    },
-    TileKind.Ocean => tile.GetTileModifier<OceanTileModifier>() switch {
-      OceanTileModifier.Fish => "Fish",
-      OceanTileModifier.Star => "Starfish",
-      _ => null,
-    },
+  private static string? ResourceName(Tile tile) => (tile.Kind, tile.Modifier) switch {
+    (TileKind.Field, (int)FieldTileModifier.Crop) => "Crop",
+    (TileKind.Field, (int)FieldTileModifier.Fruit) => "Fruit",
+    (TileKind.Mountain, (int)MountainTileModifier.Ore) => "Ore",
+    (TileKind.Forest, (int)ForestTileModifier.Animal) => "Animal",
+    (TileKind.Water or TileKind.Ocean, (int)WaterTileModifier.Fish) => "Fish",
+    (TileKind.Water or TileKind.Ocean, (int)WaterTileModifier.Star) => "Starfish",
     _ => null,
   };
-
-  private static string? BuildingName(Tile tile, ClientGameState state) {
-    if (tile.Building == 0) return null;
-    var ownerTribe = tile.Owner > 0 && state.GetPlayer((uint)tile.Owner) is { } owner
-      ? (TribeType)owner.Tribe
-      : (TribeType?)null;
-    return tile.Kind switch {
-      TileKind.Field => tile.GetTileBuilding<FieldTileBuilding>() switch {
-        FieldTileBuilding.Sawmill => "Sawmill",
-        FieldTileBuilding.Windmill => "Windmill",
-        FieldTileBuilding.Market => "Market",
-        FieldTileBuilding.Temple => "Temple",
-        FieldTileBuilding.Forge => "Forge",
-        FieldTileBuilding.Altar => ownerTribe == TribeType.Polaris ? "Ice Bank" : "Altar",
-        FieldTileBuilding.Farm => ownerTribe == TribeType.Cymanti ? "Fungi" : "Farm",
-        _ => null,
-      },
-      TileKind.Forest => tile.GetTileBuilding<ForestTileBuilding>() switch {
-        ForestTileBuilding.LumberHut => "Lumber Hut",
-        ForestTileBuilding.Temple => "Forest Temple",
-        ForestTileBuilding.Sanctuary => "Sanctuary",
-        _ => null,
-      },
-      TileKind.Mountain => tile.GetTileBuilding<MountainTileBuilding>() switch {
-        MountainTileBuilding.Mine => "Mine",
-        MountainTileBuilding.Temple => "Mountain Temple",
-        _ => null,
-      },
-      TileKind.Water => tile.GetTileBuilding<WaterTileBuilding>() switch {
-        WaterTileBuilding.Port => "Port",
-        WaterTileBuilding.Temple => "Water Temple",
-        WaterTileBuilding.Outpost => "Outpost",
-        WaterTileBuilding.Algae => "Algae",
-        _ => tile.Building == (int)FieldTileBuilding.Altar ? "Ice Bank" : null,
-      },
-      TileKind.Ocean => tile.GetTileBuilding<OceanTileBuilding>() switch {
-        OceanTileBuilding.Temple => "Water Temple",
-        OceanTileBuilding.Outpost => "Outpost",
-        OceanTileBuilding.Algae => "Algae",
-        _ => tile.Building == (int)FieldTileBuilding.Altar ? "Ice Bank" : null,
-      },
-      _ => null,
-    };
-  }
 }

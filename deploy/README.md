@@ -95,6 +95,11 @@ Restore an explicit backup file:
 sudo ./deploy/rollback-openpolytopia.sh --restore-db /var/lib/openpolytopia/backups/openpolytopia-20261220-120000.db
 ```
 
+**Going back from 0.2 to 0.1** needs the old database too: 0.2 upgrades it on its first start, and 0.1 doesn't start on
+an upgraded one. Restore the backup that the setup made right before the update, with `--restore-latest-db`, or with
+`--restore-db` and the right file from `--list` if anything was deployed again since. Whatever was played after the
+update is lost.
+
 When restoring a database, `rollback-openpolytopia.sh`:
 
 1. Stops `openpolytopia.service`.

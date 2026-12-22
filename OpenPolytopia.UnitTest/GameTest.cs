@@ -85,45 +85,72 @@ public class GameTest {
   }
 
   [Fact]
-  public void TestMindBenderHealsAdjacentAlliesOnBeginTurn() {
+  public void TestIdleTroopsRecoverAtTheEndOfTheirTurn() {
+    var game = NewStartedGame(2);
+    var (home, away, busy, enemy) = (P(0, 0), P(4, 4), P(4, 6), P(7, 7));
+    game.Troops.SpawnTroop(home, 1, 0, TroopType.Warrior);
+    game.Troops.SpawnTroop(away, 1, 0, TroopType.Warrior);
+    game.Troops.SpawnTroop(busy, 1, 0, TroopType.Warrior);
+    game.Troops.SpawnTroop(enemy, 2, 0, TroopType.Warrior);
+    foreach (var position in new[] { home, away, busy, enemy })
+      game.Troops.ModifyTroop(position, (ref TroopData t) => t.Hp = 3);
+    game.MoveTroop(1, busy, busy + P(-1, 0)).ShouldBe(GameActionResult.Ok);
+
+    // Right away, not a turn later: more on friendly land, nothing for who has been busy or isn't playing.
+    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
+    (game.Troops[home].Hp, game.Troops[away].Hp, game.Troops[busy + P(-1, 0)].Hp, game.Troops[enemy].Hp)
+      .ShouldBe((7u, 5u, 3u, 3u));
+    game.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
+    (game.Troops[home].Hp, game.Troops[enemy].Hp).ShouldBe((7u, 5u));
+  }
+
+  [Fact]
+  public void TestRecoverOnRequestTakesTheTurn() {
+    var game = NewStartedGame(2);
+    var troop = P(4, 4);
+    game.Troops.SpawnTroop(troop, 1, 0, TroopType.Warrior);
+    game.PerformTileAction(1, troop, TileActionKind.Recover).ShouldBe(GameActionResult.NothingToDo);
+
+    game.Troops.ModifyTroop(troop, (ref TroopData t) => t.Hp = 3);
+    game.PerformTileAction(1, troop, TileActionKind.Recover).ShouldBe(GameActionResult.Ok);
+    game.Troops[troop].Hp.ShouldBe(5u);
+    game.PerformTileAction(1, troop, TileActionKind.Recover).ShouldBe(GameActionResult.TroopAlreadyActed);
+    game.MoveTroop(1, troop, P(5, 4)).ShouldBe(GameActionResult.TroopAlreadyMoved);
+
+    // It has already had its rest for this turn.
+    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
+    game.Troops[troop].Hp.ShouldBe(5u);
+  }
+
+  [Fact]
+  public void TestMindBenderHealsOthersOnRequestOrWhenIdle() {
     var game = NewStartedGame(2);
     var (healer, ally, cappedAlly, distantAlly, enemy) = (P(4, 4), P(5, 4), P(4, 5), P(7, 4), P(3, 4));
     game.Troops.SpawnTroop(healer, 1, 0, TroopType.MindBender);
-    game.Troops.SpawnTroop(ally, 1, 0, TroopType.Warrior);
-    game.Troops.SpawnTroop(cappedAlly, 1, 0, TroopType.Warrior);
-    game.Troops.SpawnTroop(distantAlly, 1, 0, TroopType.Warrior);
+    game.PerformTileAction(1, healer, TileActionKind.HealOthers).ShouldBe(GameActionResult.NothingToDo);
+    foreach (var position in new[] { ally, cappedAlly, distantAlly })
+      game.Troops.SpawnTroop(position, 1, 0, TroopType.Warrior);
     game.Troops.SpawnTroop(enemy, 2, 0, TroopType.Warrior);
+    foreach (var (position, hp) in new[] { (ally, 3u), (cappedAlly, 8u), (distantAlly, 3u), (enemy, 3u) }) {
+      game.Troops.ModifyTroop(position, (ref TroopData t) => {
+        t.Hp = hp;
+        t.Moved = true;
+      });
+    }
 
+    game.PerformTileAction(1, healer, TileActionKind.HealOthers).ShouldBe(GameActionResult.Ok);
+    (game.Troops[ally].Hp, game.Troops[cappedAlly].Hp, game.Troops[distantAlly].Hp, game.Troops[enemy].Hp)
+      .ShouldBe((7u, 10u, 3u, 3u));
+    game.PerformTileAction(1, healer, TileActionKind.HealOthers).ShouldBe(GameActionResult.TroopAlreadyActed);
+
+    // A healer without orders looks after its neighbors on its own.
+    NextRound(game);
     game.Troops.ModifyTroop(ally, (ref TroopData t) => {
       t.Hp = 3;
       t.Moved = true;
     });
-    game.Troops.ModifyTroop(cappedAlly, (ref TroopData t) => {
-      t.Hp = 8;
-      t.Moved = true;
-    });
-    game.Troops.ModifyTroop(distantAlly, (ref TroopData t) => {
-      t.Hp = 3;
-      t.Moved = true;
-    });
-    game.Troops.ModifyTroop(enemy, (ref TroopData t) => {
-      t.Hp = 3;
-      t.Moved = true;
-    });
-
-    NextRound(game);
+    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
     game.Troops[ally].Hp.ShouldBe(7u);
-    game.Troops[cappedAlly].Hp.ShouldBe(10u);
-    game.Troops[distantAlly].Hp.ShouldBe(3u);
-    game.Troops[enemy].Hp.ShouldBe(3u);
-
-    game.Troops.SetVeteran(ally);
-    game.Troops.ModifyTroop(ally, (ref TroopData t) => {
-      t.Hp = 13;
-      t.Moved = true;
-    });
-    NextRound(game);
-    game.Troops[ally].Hp.ShouldBe(15u);
   }
 
   [Fact]
@@ -246,7 +273,9 @@ public class GameTest {
     for (var dy = -2; dy <= 2; dy++) {
       for (var dx = -2; dx <= 2; dx++) {
         var pos = p1Cap + P(dx, dy);
-        if (pos.X is >= 0 and < (int)SIZE && pos.Y is >= 0 and < (int)SIZE)
+        // The lighthouse in the corner is there to be found.
+        if (pos == P(0, 0)) p1.ExploredTiles.ShouldNotContain(0u);
+        else if (pos.X is >= 0 and < (int)SIZE && pos.Y is >= 0 and < (int)SIZE)
           p1.ExploredTiles.ShouldContain(game.Grid.GridPositionToIndex(pos));
       }
     }

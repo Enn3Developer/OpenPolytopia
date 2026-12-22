@@ -18,7 +18,7 @@ public class GameEconomyTest {
     var (starsBefore, scoreBefore) = (game.Players[0].Stars, game.Players[0].Score.ScoreValue);
     game.ResearchTech(1, "farming").ShouldBe(GameActionResult.Ok);
     (game.Players[0].Stars, game.Players[0].Score.ScoreValue)
-      .ShouldBe((starsBefore - 6, scoreBefore + ScoreType.DiscoveredNewTech.ToInt()));
+      .ShouldBe((starsBefore - 6, scoreBefore + ScoreType.NewTech(1).ToInt()));
 
     int CostForCities(bool extraCity) {
       var g = NewStartedGame();
@@ -31,6 +31,16 @@ public class GameEconomyTest {
       return before - g.Players[0].Stars;
     }
     CostForCities(true).ShouldBeGreaterThan(CostForCities(false));
+
+    // Literacy takes a third off, rounded up.
+    var wise = NewStartedGame();
+    uint Cost(string tech) => wise[1]!.TechTree.ComputeCost(tech, 2)!.Value;
+    (Cost("climbing"), Cost("farming"), Cost("mathematics")).ShouldBe((6u, 8u, 10u));
+    wise[1]!.TechTree.Research(TechIds.PHILOSOPHY).ShouldBeTrue();
+    (Cost("climbing"), Cost("farming"), Cost("mathematics")).ShouldBe((4u, 6u, 7u));
+    wise[1]!.Stars = 100;
+    wise.ResearchTech(1, "climbing").ShouldBe(GameActionResult.Ok);
+    wise[1]!.Stars.ShouldBe(100 - 4);
   }
 
   [Fact]
@@ -168,7 +178,8 @@ public class GameEconomyTest {
       t.City = (int)pCity2Id;
     });
     pg.Players[0].Stars = 100;
-    pg[1]!.TechTree.Research(TroopMovement.SAILING);
+    pg[1]!.TechTree.Research(TechIds.FISHING);
+    pg[1]!.TechTree.Research(TechIds.SAILING);
 
     pg.Build(1, P(1, 2), BuildingType.Port).Result.ShouldBe(GameActionResult.Ok);
     (pg.Cities[pCity2Id].Connected, pg.Cities[pCapId].Population, pg.Cities[pCity2Id].Population)
@@ -252,7 +263,9 @@ public class GameEconomyTest {
 
   [Fact]
   public void TestCityRewardChoiceOneAndExplorerAndAutoResolve() {
-    var game = NewStartedGame();
+    var game = NewStartedGame(explored: false);
+    // The lighthouse next door has already been found, so that it doesn't get in the way of the numbers.
+    game[1]!.ExploredTiles.Add(0);
     var capId = game.CityIdsOf(1).First();
     var capPos = CapitalPos(game, 1);
     var enemyCap = CapitalPos(game, 2);
@@ -283,7 +296,8 @@ public class GameEconomyTest {
     game[1]!.Score.ScoreValue.ShouldBe(scoreBefore + (newlyExplored * ScoreType.DiscoveredTile.ToInt()));
 
     // Explorer respects climbing tech gate when surrounded by mountains.
-    var mg = NewStartedGame();
+    var mg = NewStartedGame(explored: false);
+    mg[1]!.ExploredTiles.Add(0);
     var mCapId = mg.CityIdsOf(1).First();
     var mCapPos = CapitalPos(mg, 1);
     for (var dy = -1; dy <= 1; dy++) {
@@ -390,9 +404,9 @@ public class GameEconomyTest {
     game.PerformTileAction(1, fieldPos, TileActionKind.GrowForest).ShouldBe(GameActionResult.Ok);
     (game.Grid[fieldPos].Kind, game[1]!.Stars).ShouldBe((TileKind.Forest, 5));
 
-    // BurnForest: requires chivalry (not Elyrion dragon_taming), costs 5 stars, converts Forest+Animal to Crop Field.
+    // BurnForest: requires construction, costs 5 stars, converts Forest+Animal to Crop Field; never for Elyrion.
     game.PerformTileAction(1, fieldPos, TileActionKind.BurnForest).ShouldBe(GameActionResult.TechLocked);
-    game[1]!.TechTree.Research(TroopMovement.CHIVALRY);
+    game[1]!.TechTree.Research(TechIds.CONSTRUCTION);
     game.Grid.ModifyTile(fieldPos, (ref Tile t) => t.Modifier = (int)ForestTileModifier.Animal);
     game.PerformTileAction(1, fieldPos, TileActionKind.BurnForest).ShouldBe(GameActionResult.Ok);
     (game.Grid[fieldPos].Kind, game.Grid[fieldPos].Modifier, game[1]!.Stars)
@@ -404,15 +418,28 @@ public class GameEconomyTest {
       [new Player(TribeType.Elyrion, 1), new Player(TribeType.Imperius, 2)]);
     elyrionGame.Start();
     elyrionGame[1]!.Stars = 20;
-    elyrionGame[1]!.TechTree.Research(TroopMovement.DRAGON_TAMING).ShouldBeTrue();
+    elyrionGame[1]!.TechTree.Research(TechIds.CONSTRUCTION).ShouldBeTrue();
     elyrionGame.Grid.ModifyTile(P(0, 0), (ref Tile t) => t.Kind = TileKind.Forest);
     elyrionGame.PerformTileAction(1, P(0, 0), TileActionKind.BurnForest).ShouldBe(GameActionResult.TechLocked);
 
-    // DestroyBuilding: requires construction, 0 stars, rejects empty / Village / Wonder.
+    // ClearForest: requires forestry, gives a star back, leaves animals alone.
+    var woods = P(1, 0);
+    game.Grid.ModifyTile(woods, (ref Tile t) => {
+      t.Kind = TileKind.Forest;
+      t.Modifier = (int)ForestTileModifier.Animal;
+    });
+    game.PerformTileAction(1, woods, TileActionKind.ClearForest).ShouldBe(GameActionResult.TechLocked);
+    game[1]!.TechTree.Research(TechIds.FORESTRY);
+    game.PerformTileAction(1, woods, TileActionKind.ClearForest).ShouldBe(GameActionResult.WrongTile);
+    game.Grid.ModifyTile(woods, (ref Tile t) => t.Modifier = 0);
+    game.PerformTileAction(1, woods, TileActionKind.ClearForest).ShouldBe(GameActionResult.Ok);
+    (game.Grid[woods].Kind, game[1]!.Stars).ShouldBe((TileKind.Field, 1));
+
+    // DestroyBuilding: requires chivalry, 0 stars, rejects empty / Village / Wonder.
     var buildPos = P(2, 0);
     game.Grid.ModifyTile(buildPos, (ref Tile t) => { t.Kind = TileKind.Field; t.Building = (int)FieldTileBuilding.Farm; });
     game.PerformTileAction(1, buildPos, TileActionKind.DestroyBuilding).ShouldBe(GameActionResult.TechLocked);
-    game[1]!.TechTree.Research("construction");
+    game[1]!.TechTree.Research(TechIds.CHIVALRY);
     game.PerformTileAction(1, P(0, 1), TileActionKind.DestroyBuilding).ShouldBe(GameActionResult.WrongTile);
     game.PerformTileAction(1, capPos, TileActionKind.DestroyBuilding).ShouldBe(GameActionResult.WrongTile);
     game.Grid.ModifyTile(buildPos, (ref Tile t) => t.Wonder = Wonder.ParkOfFortune);
@@ -423,43 +450,178 @@ public class GameEconomyTest {
   }
 
   [Fact]
-  public void TestMarketAndSanctuaryGrantParksIncome() {
+  public void TestMarketsLiveOffTheWorkshopsAroundThem() {
     var game = NewStartedGame();
-    var capId = game.CityIdsOf(1).First();
     game.Players[0].Stars = 100;
-    game[1]!.TechTree.Research("trade");
-    game[1]!.TechTree.Research("forestry");
-    game.Grid.ModifyTile(P(0, 1), (ref Tile t) => t.Kind = TileKind.Forest);
+    foreach (var tech in new[] { TechIds.TRADE, "farming", TechIds.CONSTRUCTION }) game[1]!.TechTree.Research(tech);
+    var income = game.Income(1);
+    var market = P(1, 0);
+    game.Build(1, market, BuildingType.Market).Result.ShouldBe(GameActionResult.MissingResource);
 
-    var parksBefore = game.Cities[capId].Parks;
-    var incomeBefore = game.Income(1);
-    game.Build(1, P(0, 0), BuildingType.Market).Result.ShouldBe(GameActionResult.Ok);
-    (game.Cities[capId].Parks, game.Income(1)).ShouldBe((parksBefore + 1, incomeBefore + 1));
+    SetMod(game, P(0, 1), FieldTileModifier.Crop);
+    SetMod(game, P(0, 2), FieldTileModifier.Crop);
+    game.Build(1, P(0, 1), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
+    game.Build(1, P(0, 0), BuildingType.Windmill).Result.ShouldBe(GameActionResult.Ok);
+    game.Cities.ModifyCity(game.CityIdsOf(1).First(), (ref CityData c) => c.Level = 1);
+    game.Build(1, market, BuildingType.Market).Result.ShouldBe(GameActionResult.Ok);
+    (Construction.LevelOf(game, P(0, 0)), Construction.MarketStars(game, market), game.Income(1))
+      .ShouldBe((1, 1, income + 1));
 
-    game.Build(1, P(0, 1), BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.TechLocked);
-    (game.Cities[capId].Parks, game.Income(1)).ShouldBe((parksBefore + 1, incomeBefore + 1));
+    // Another market in the same city is out of the question; a besieged one earns nothing.
+    game.Build(1, P(2, 0), BuildingType.Market).Result.ShouldBe(GameActionResult.BuildingAlreadyInCity);
+    var capital = CapitalPos(game, 1);
+    game.Troops.DeleteTroop(capital);
+    game.Troops.SpawnTroop(capital, 2, 0, TroopType.Warrior);
+    game.Income(1).ShouldBe(0);
+    Economy.Breakdown(game, 1).LostToSieges.ShouldBe(income + 1);
+  }
 
+  [Fact]
+  public void TestSanctuariesCallAnimalsAndLiveOffThem() {
     var pieces = BuildPieces();
     var players = new Player[] { new(TribeType.Elyrion, 1), new(TribeType.Imperius, 2) };
-    var elyrionGame = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree, players);
-    elyrionGame.Start();
-    var elyrionCapId = elyrionGame.CityIdsOf(1).First();
-    var forestPos = CapitalPos(elyrionGame, 1) + P(0, 1);
-    elyrionGame.Grid.ModifyTile(forestPos, (ref Tile t) => t.Kind = TileKind.Forest);
-    elyrionGame.Players[0].Stars = 100;
-    elyrionGame[1]!.TechTree.Research(TroopMovement.SANCTUARY).ShouldBeTrue();
-    var elyrionParksBefore = elyrionGame.Cities[elyrionCapId].Parks;
-    var elyrionIncomeBefore = elyrionGame.Income(1);
-    elyrionGame.Build(1, forestPos, BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.Ok);
-    (elyrionGame.Cities[elyrionCapId].Parks, elyrionGame.Income(1), elyrionGame.Grid[forestPos].Building)
-      .ShouldBe((elyrionParksBefore + 1, elyrionIncomeBefore + 1, (int)ForestTileBuilding.Sanctuary));
+    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree, players);
+    game.Start();
+    var sanctuary = P(1, 2);
+    foreach (var forest in new[] { sanctuary, P(0, 2), P(2, 2) })
+      game.Grid.ModifyTile(forest, (ref Tile t) => t.Kind = TileKind.Forest);
+    game.Grid.ModifyTile(P(0, 2), (ref Tile t) => t.Modifier = (int)ForestTileModifier.Animal);
+    game.Players[0].Stars = 100;
+    game[1]!.TechTree.Research(TechIds.SANCTUARY).ShouldBeTrue();
+
+    var income = game.Income(1);
+    game.Build(1, sanctuary, BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.Ok);
+    (game.Income(1), game.Grid[sanctuary].Building).ShouldBe((income + 1, (int)ForestTileBuilding.Sanctuary));
+    game.Build(1, P(2, 2), BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.BuildingAlreadyInCity);
+
+    for (var round = 0; round < 3; round++) {
+      game.Grid[P(2, 2)].Modifier.ShouldBe(0);
+      game.EndTurn(1);
+      game.EndTurn(2);
+    }
+    game.Grid[P(2, 2)].Modifier.ShouldBe((int)ForestTileModifier.Animal);
+    game.Income(1).ShouldBe(income + 2);
+
+    // Nobody else knows how to build one.
+    var other = NewStartedGame();
+    other[1]!.TechTree.Research(TechIds.FORESTRY);
+    other.Grid.ModifyTile(P(1, 2), (ref Tile t) => t.Kind = TileKind.Forest);
+    other.Build(1, P(1, 2), BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.TechLocked);
+  }
+
+  [Fact]
+  public void TestTemplesGrowAndTakeTheirGloryWithThem() {
+    var game = NewStartedGame();
+    var temple = P(0, 0);
+    game[1]!.Stars = 100;
+    game[1]!.TechTree.Research(TechIds.FREE_SPIRIT);
+    game[1]!.TechTree.Research(TechIds.CHIVALRY);
+    var score = game[1]!.Score.ScoreValue;
+    game.Build(1, temple, BuildingType.Temple).Result.ShouldBe(GameActionResult.Ok);
+    var population = game.Cities[game.CityIdsOf(1).First()].Population;
+    population.ShouldBe(1);
+    game[1]!.Score.ScoreValue.ShouldBe(score + 100);
+
+    foreach (var (rounds, level) in new[] { (2, 1u), (1, 2u), (3, 3u), (3, 4u), (3, 5u), (3, 5u) }) {
+      for (var i = 0; i < rounds; i++) {
+        game.EndTurn(1);
+        game.EndTurn(2);
+      }
+      Construction.TempleLevel(game, temple).ShouldBe(level);
+      game[1]!.Score.ScoreValue.ShouldBe(score + 100 + ((int)(level - 1) * 50));
+    }
+
+    game.PerformTileAction(1, temple, TileActionKind.DestroyBuilding).ShouldBe(GameActionResult.Ok);
+    (game[1]!.Score.ScoreValue, game.Cities[game.CityIdsOf(1).First()].Population).ShouldBe((score, 0));
+  }
+
+  [Fact]
+  public void TestBridgesJoinShoresAndCities() {
+    var game = NewStartedGame();
+    var bridge = P(3, 1);
+    game.Grid.ModifyTile(bridge, (ref Tile t) => t.Kind = TileKind.Water);
+    game.Grid.ModifyTile(P(3, 0), (ref Tile t) => t.Kind = TileKind.Water);
+    game.Grid.ModifyTile(P(3, 2), (ref Tile t) => t.Kind = TileKind.Water);
+    var farId = game.Cities.RegisterCity(P(4, 1));
+    game.Grid.ModifyTile(P(4, 1), (ref Tile t) => {
+      t.Kind = TileKind.Village;
+      t.Modifier = (int)VillageTileModifier.City;
+      t.Owner = 1;
+    });
+    game.Cities.ModifyCity(farId, (ref CityData c) => {
+      c.Owner = 1;
+      c.Level = 1;
+    });
+    game[1]!.Stars = 100;
+    game.Build(1, bridge, BuildingType.Bridge).Result.ShouldBe(GameActionResult.TechLocked);
+    game[1]!.TechTree.Research("roads");
+    // Water needs a bridge and land needs a road, and a bridge needs something to stand on.
+    game.Build(1, bridge, BuildingType.Road).Result.ShouldBe(GameActionResult.WrongTile);
+    game.Build(1, P(2, 1), BuildingType.Bridge).Result.ShouldBe(GameActionResult.WrongTile);
+    game.Build(1, P(3, 0), BuildingType.Road).Result.ShouldBe(GameActionResult.WrongTile);
+
+    game.Build(1, bridge, BuildingType.Bridge).Result.ShouldBe(GameActionResult.Ok);
+    game[1]!.Stars.ShouldBe(95);
+    game.Grid[bridge].GetCustomData<BridgeData>().Direction.ShouldBe(BridgeDirection.Horizontal);
+    game.Cities[farId].Connected.ShouldBeFalse();
+    game.Build(1, P(2, 1), BuildingType.Road).Result.ShouldBe(GameActionResult.Ok);
+    game.Cities[farId].Connected.ShouldBeTrue();
+    game.ReachableTiles(1, CapitalPos(game, 1)).ShouldContain(bridge);
+  }
+
+  [Fact]
+  public void TestTakingACityMovesInAndLosingItLeavesUnitsHomeless() {
+    var game = NewStartedGame();
+    var (home, prize) = (game.CityIdsOf(1).First(), game.CityIdsOf(2).First());
+    var prizePos = CapitalPos(game, 2);
+    var stray = P(6, 6);
+    game.Troops.DeleteTroop(prizePos);
+    game.Troops.SpawnTroop(stray, 2, prize, TroopType.Warrior);
+    game.Troops.SpawnTroop(prizePos, 1, home, TroopType.Warrior);
+    game.Cities.ModifyCity(home, (ref CityData c) => c.Troops = 2);
+    // Player 2 needs somewhere left to live.
+    var refuge = game.Cities.RegisterCity(P(6, 7));
+    game.Cities.ModifyCity(refuge, (ref CityData c) => {
+      c.Owner = 2;
+      c.Level = 1;
+    });
+
+    game.Capture(1, prizePos).Result.ShouldBe(GameActionResult.Ok);
+    (game.Troops[prizePos].City, game.Troops[stray].City).ShouldBe((prize, 0u));
+    (game.Cities[home].Troops, game.Cities[prize].Troops, game.Cities[prize].Capital).ShouldBe((1, 1, false));
+
+    // Back in the hands of who built it, it is a capital again.
+    game.EndTurn(1);
+    game.Troops.DeleteTroop(prizePos);
+    game.Troops.SpawnTroop(prizePos, 2, 0, TroopType.Warrior);
+    game.Capture(2, prizePos).Result.ShouldBe(GameActionResult.Ok);
+    game.Cities[prize].Capital.ShouldBeTrue();
+  }
+
+  [Fact]
+  public void TestBridgesDoNotReachIntoTheFog() {
+    var game = NewStartedGame();
+    var (water, bank) = (P(3, 1), P(4, 1));
+    foreach (var position in (Vector2I[])[water, P(3, 0), P(3, 2)])
+      game.Grid.ModifyTile(position, (ref Tile t) => t.Kind = TileKind.Water);
+    game[1]!.Stars = 100;
+    game[1]!.TechTree.Research("roads");
+    foreach (var position in (Vector2I[])[P(2, 1), water, bank])
+      game[1]!.ExploredTiles.Add(game.Grid.GridPositionToIndex(position));
+
+    game[1]!.ExploredTiles.Remove(game.Grid.GridPositionToIndex(bank));
+    game.Build(1, water, BuildingType.Bridge).Result.ShouldBe(GameActionResult.WrongTile);
+    // Land that nobody has seen gives nothing away, whatever it is.
+    game.Build(1, bank, BuildingType.Road).Result.ShouldBe(GameActionResult.WrongTile);
+    game[1]!.ExploredTiles.Add(game.Grid.GridPositionToIndex(bank));
+    game.Build(1, water, BuildingType.Bridge).Result.ShouldBe(GameActionResult.Ok);
   }
 
   [Fact]
   public void TestOceanBuildingRulesAndTempleAlignment() {
     var game = NewStartedGame();
     game.Players[0].Stars = 100;
-    game[1]!.TechTree.Research(TroopMovement.SAILING);
+    game[1]!.TechTree.Research(TechIds.SAILING);
     game[1]!.TechTree.Research("fishing");
     game[1]!.TechTree.Research("aquatism");
 
@@ -561,7 +723,7 @@ public class GameEconomyTest {
     game.Build(1, forestA, BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.TechLocked);
     game.Build(1, forestB, BuildingType.LumberHut).Result.ShouldBe(GameActionResult.TechLocked);
 
-    game.Players[0].TechTree.Research(TroopMovement.SANCTUARY).ShouldBeTrue();
+    game.Players[0].TechTree.Research(TechIds.SANCTUARY).ShouldBeTrue();
     game.Build(1, forestA, BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.Ok);
     game.Build(1, forestB, BuildingType.LumberHut).Result.ShouldBe(GameActionResult.Ok);
   }

@@ -17,12 +17,16 @@ public partial class BoardRenderer {
   private const int LABEL_OUTLINE_SIZE = 10;
   private const int MAX_LABEL_POOL_SIZE = 256;
 
+  private const float PICKED_LINE = 4f;
+
+  private static readonly StringName _ink = "ink";
+  private static readonly StringName _line = "line";
   private static readonly Color _readyColor = Color.FromHtml("#FFE9A8");
   private static readonly Color _labelOutline = Color.FromHtml("#2B2024");
 
   /// <summary>Everything that decides how a piece looks; the piece is replaced only when this changes.</summary>
   private readonly record struct PieceLook(
-    ulong Raw, TroopType Type, uint Player, TribeType Tribe, byte TeamId, bool Spent, bool Ready, TroopStatusFlags Status, Vector3 Place, float Yaw);
+    ulong Raw, TroopType Type, uint Player, TribeType Tribe, byte TeamId, bool Spent, bool Ready, TroopStatusFlags Status, Vector3 Place, float Yaw, bool Afloat);
 
   /// <summary>A piece on the board: <c>Root</c> moves from tile to tile, <c>Figure</c> hops and tilts on the spot.</summary>
   private sealed record Piece(Node3D Root, Node3D Figure, PieceLook Look);
@@ -82,7 +86,7 @@ public partial class BoardRenderer {
     var spent = mine && !state.CanUnitAct(pos);
     return new PieceLook(
       troop.Raw, troop.Type, troop.Player, tribe, player?.TeamId ?? 0, spent, mine && !spent, state.GetTroopStatus(pos),
-      StandingPlace(state, pos), StandingYaw(state, pos, troop.Type));
+      StandingPlace(state, pos), StandingYaw(state, pos, troop.Type), IsSea(state.Grid[pos].Kind) && ModelLibrary.IsNavalUnit(troop.Type));
   }
 
   /// <summary>Puts together the figurine and whatever surrounds it: rings, ice, bubbles, wake.</summary>
@@ -94,7 +98,7 @@ public partial class BoardRenderer {
 
     if (look.Ready) Surround(root, "markers/ready", _readyColor, "move");
     if (look.TeamId is >= 1 and <= 4) Surround(root, "markers/team", TeamColor(look.TeamId), "still");
-    if (look.Type is TroopType.Cloak or TroopType.Dinghy) Surround(root, "fx/stealth", color, "target");
+    if (ModelLibrary.IsStealthyUnit(look.Type)) Surround(root, "fx/stealth", color, "target");
     if (look.Status.HasFlag(TroopStatusFlags.Frozen)) root.AddChild(_models["fx/frozen"].Place(color));
     if (look.Status.HasFlag(TroopStatusFlags.Poisoned)) Surround(root, "fx/poisoned", color, "dagger");
     if (look.Status.HasFlag(TroopStatusFlags.Boosted)) Surround(root, "fx/boosted", color, "dagger");
@@ -103,15 +107,15 @@ public partial class BoardRenderer {
     _pieces[pos] = new Piece(root, figure, look);
     _badges?.SetOccupied(pos, true);
 
-    var maxHp = state.Troops[troop.Type].MaxHp + (troop.Veteran ? 5u : 0u);
+    var maxHp = state.MaxHpAt(pos);
     var health = maxHp > 0 ? Mathf.Clamp((float)troop.Hp / maxHp, 0f, 1f) : 1f;
     if (health < 1f) _badges?.SetHealth(pos, root, (_models.UnitHeight(look.Type, look.Tribe) * PIECE_SIZE) + BADGE_GAP, troop.Hp, health);
   }
 
   private Node3D Figurine(PieceLook look) {
-    var hidden = look.Type is TroopType.Cloak or TroopType.Dinghy;
-    var figure = _models.PlaceUnit(look.Type, look.Tribe, TechCatalog.PlayerColor(look.Player), look.Spent, hidden ? LoadMaterial(STEALTH_MATERIAL) : null);
-    if (ModelLibrary.IsNavalUnit(look.Type)) figure.AddChild(_models["fx/wake"].Place(Colors.White, castShadow: false));
+    var hidden = ModelLibrary.IsStealthyUnit(look.Type);
+    var figure = _models.PlaceUnit(look.Type, look.Tribe, TechCatalog.PlayerColor(look.Player), look.Spent, LoadMaterial(hidden ? STEALTH_MATERIAL : FIGURINE_MATERIAL));
+    if (look.Afloat) figure.AddChild(_models["fx/wake"].Place(Colors.White, castShadow: false));
     figure.RotationDegrees = new Vector3(0f, look.Yaw, 0f);
     figure.Scale = new Vector3(PIECE_SIZE, PIECE_SIZE, PIECE_SIZE);
     return figure;
@@ -132,11 +136,30 @@ public partial class BoardRenderer {
     }
   }
 
-  /// <summary>The selected piece is held a little above the board, as if between two fingers.</summary>
+  /// <summary>
+  /// The selected piece gets a golden line around it, and the ones of the player are held a little above the board, as
+  /// if between two fingers.
+  /// </summary>
   private void LiftPiece(Vector2I? tile) {
-    if (_pickedUp is { } before && before != tile && _pieces.TryGetValue(before, out var old)) Raise(old, 0f);
+    if (_pickedUp is { } before && before != tile && _pieces.TryGetValue(before, out var old)) {
+      Trace(old, picked: false);
+      Raise(old, 0f);
+    }
     _pickedUp = tile;
-    if (tile is { } pos && _pieces.TryGetValue(pos, out var piece) && piece.Look.Player == _lastState?.MyPlayerId) Raise(piece, PICKED_UP);
+    if (tile is not { } pos || !_pieces.TryGetValue(pos, out var piece)) return;
+    Trace(piece, picked: true);
+    if (piece.Look.Player == _lastState?.MyPlayerId) Raise(piece, PICKED_UP);
+  }
+
+  /// <summary>Draws the line around a piece in gold, or in the ink that all of them have.</summary>
+  private static void Trace(Piece piece, bool picked) {
+    if (!IsInstanceValid(piece.Figure)) return;
+    var meshes = new List<GeometryInstance3D>();
+    CollectMeshes(piece.Figure, meshes);
+    foreach (var mesh in meshes) {
+      mesh.SetInstanceShaderParameter(_ink, picked ? _selectColor : default(Variant));
+      mesh.SetInstanceShaderParameter(_line, picked ? PICKED_LINE : default(Variant));
+    }
   }
 
   private void Raise(Piece piece, float height) {

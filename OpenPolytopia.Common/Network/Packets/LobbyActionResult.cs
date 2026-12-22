@@ -13,4 +13,5 @@ public enum LobbyActionResult : byte {
   NotInLobby = 6,
   InvalidParameters = 7,
   TooManyLobbies = 8,
+  TribeTaken = 9,
 }

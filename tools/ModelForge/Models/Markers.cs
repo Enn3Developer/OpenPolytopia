@@ -10,11 +10,11 @@ public static class Markers {
   public static IEnumerable<Model> All() {
     foreach (var (name, build) in ((string, Func<Mesh>)[])[
       ("move", Move), ("embark", Embark), ("attack", Attack), ("convert", Convert), ("infiltrate", Infiltrate), ("select", Select), ("hover", Hover),
-      ("ring", () => RingToken(.5, .070, .016)), ("ready", Ready), ("team", () => RingToken(.262, .020, .010)), ("pin", Pin), ("pin_alert", PinAlert),
+      ("ring", () => RingToken(.5, .070, .016)), ("ready", Ready), ("team", () => RingToken(.262, .020, .010)), ("land", Land), ("land_edge", LandEdge), ("land_post", LandPost), ("pin", Pin), ("pin_alert", PinAlert),
     ]) yield return new Model("markers/" + name, build()) { Grounded = false, Wash = .5 };
 
     foreach (var (name, build) in ((string, Func<Mesh>)[])[
-      ("arrow", () => Arrow().Tip(90).Move(0, 0, -.15)), ("ice_arrow", IceArrow), ("bolt", Bolt), ("trident", Trident), ("boulder", Boulder), ("cannonball", Cannonball), ("ice_ball", IceBall), ("spell", Spell), ("venom", Venom),
+      ("arrow", () => Arrow().Tip(90).Move(0, 0, -.15)), ("ice_arrow", IceArrow), ("bolt", Bolt), ("trident", Trident), ("boulder", Boulder), ("cannonball", Cannonball), ("ice_ball", IceBall), ("fireball", Fireball), ("water_ball", WaterBall), ("spell", Spell), ("venom", Venom),
       ("chip", () => Hull(Tint, .006, (-.040, 0, -.020), (.030, .008, -.030), (.042, -.006, .022), (-.026, .004, .034), (-.010, .026, .004), (.012, -.022, -.004))), ("star", () => Plate(Star(5, .075, .036), .030, Gold, .008)), ("heart", Heart),
       ("puff", () => Rock(.10, .086, .10, 26, 4, Snow, .006, .05).Zenith(.5, -.3)),
       ("frozen", Frozen), ("poisoned", Poisoned), ("boosted", Boosted), ("wake", Wake), ("stealth", Stealth),
@@ -68,6 +68,14 @@ public static class Markers {
     return m;
   }
 
+  /// <summary>Sheet as big as a tile, without gaps: many of them side by side color the land of a city.</summary>
+  private static Mesh Land() => Slab([(.5, -.5), (.5, .5), (-.5, .5), (-.5, -.5)], .004, Tint, 0);
+
+  /// <summary>Rail on the +Z side of a tile, thick enough to be seen over the one that marks the owner.</summary>
+  private static Mesh LandEdge() => Slab([(.5, .440), (.5, .500), (-.5, .500), (-.5, .440)], .044, Tint, .012);
+
+  private static Mesh LandPost() => Lathe(8, Tint, .006, (.056, 0, Tint.Shade), (.052, .050), (.036, .066), (.036, .080), (0, .104, Tint.Light)).Smooth(false);
+
   private static Mesh Hover() {
     var m = new Mesh();
     const double A = .486, B = .458;
@@ -99,6 +107,26 @@ public static class Markers {
   private static Mesh Boulder() => Rock(.090, .084, .088, 16, 5, Granite, .010, .1);
   private static Mesh Cannonball() => Mesh.Of(Ball(.072, Iron, 12, 8), Lathe(7, GlowFire, 0, (.030, -.070), (.050, -.110), (.022, -.200), (0, -.270)).Smooth(false).Tip(90));
   private static Mesh IceBall() => Mesh.Of(Rock(.090, .090, .090, 20, 3, GlowFrost, .008, .1), Rock(.055, .055, .10, 12, 4, Snow, .004, .1).Move(0, 0, -.10));
+
+  /// <summary>Ball of fire whose tongues all curl the same way, so that it looks right while it tumbles.</summary>
+  private static Mesh Fireball() {
+    var m = Rock(.074, .074, .074, 22, 7, GlowFire, .004, .06);
+    const int TONGUES = 12;
+    for (var i = 0; i < TONGUES; i++) {
+      // Evenly spread over the ball and combed along the parallels.
+      double y = 1 - ((i + .5) * 2 / TONGUES), r = Math.Sqrt(1 - (y * y)), a = i * Math.PI * (3 - Math.Sqrt(5));
+      V3 up = (Math.Sin(a) * r, y, Math.Cos(a) * r), along = (Math.Cos(a), 0, -Math.Sin(a)), side = up.Cross(along);
+      var size = i % 3 == 0 ? 1.12 : .92;
+      m.Add(Lathe(6, i % 4 == 3 ? GlowFire : GlowLava, 0, (.040, 0), (.037, .026), (.027, .056), (.013, .086), (0, .112)).Smooth(false).Map(p => new V3(p.X, p.Y, p.Z + (p.Y * p.Y * 9)) * size).Map(p => (side * p.X) + (up * (p.Y + .034)) + (along * (p.Z - .020))).Outward());
+    }
+    return m.Scale(.88);
+  }
+
+  /// <summary>Wobbling ball of water that loses a few drops on the way.</summary>
+  private static Mesh WaterBall() => Mesh.Of(
+    Ball(.086, Sea, 14, 9).Scale(1, .92, 1.06).Repaint((c, _, p) => c.Y < -.034 ? Sea.Shade : c.Y > .030 ? Sky : p), Ball(.026, GlowFrost, 9, 5).Scale(1.4, .4, .9).Aim((.45, .8, .35)).Move(.034, .062, .032), Ball(.011, GlowFrost, 7, 5).Move(-.024, .070, .030),
+    Lathe(8, Sea, 0, (0, -.040), (.018, -.012), (.023, .006), (.015, .022), (0, .028)).Tip(90).Move(.036, .034, -.128), Lathe(8, Sky.Light, 0, (0, -.030), (.014, -.009), (.018, .004), (.012, .016), (0, .021)).Tip(90).Move(-.048, -.006, -.140), Ball(.014, GlowFrost, 7, 5).Move(.002, .066, -.146));
+
   private static Mesh Spell() => Mesh.Of(Ball(.050, GlowMagic, 10, 7), Torus(.085, .008, Gold, 18, 5).Tip(60), Torus(.085, .008, GlowSpirit, 18, 5).Tip(-50).Turn(40));
   private static Mesh Venom() => Mesh.Of(Lathe(9, GlowToxic, 0, (0, -.120), (.020, -.060), (.050, .010), (.040, .050), (0, .070)).Tip(90), Ball(.020, GlowToxic, 7, 5).Move(.05, .03, -.10), Ball(.014, GlowToxic, 7, 5).Move(-.04, -.02, -.14));
 

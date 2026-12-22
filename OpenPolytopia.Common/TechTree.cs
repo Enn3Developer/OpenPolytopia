@@ -10,14 +10,24 @@ using System.Text.Json.Serialization;
 /// <summary>Immutable shape of a tech tree shared across players.</summary>
 public class TechTreeDefinition {
   private readonly Dictionary<BranchType, ReadOnlyCollection<string>> _branches;
+  private readonly Dictionary<string, string> _variants;
 
   public IReadOnlyList<string> this[BranchType branch] =>
     _branches.TryGetValue(branch, out var nodes)
       ? nodes
       : throw new ArgumentOutOfRangeException(nameof(branch), branch, "branch is invalid");
 
-  private TechTreeDefinition(Dictionary<BranchType, string[]> branches) =>
+  private TechTreeDefinition(Dictionary<BranchType, string[]> branches, Dictionary<string, string>? variants = null) {
     _branches = branches.ToDictionary(b => b.Key, b => Array.AsReadOnly(b.Value));
+    _variants = variants ?? [];
+  }
+
+  /// <summary>
+  /// The node that does the job of <paramref name="id"/> in this tree: itself, or what a tribe has in its place.
+  /// </summary>
+  public string Resolve(string id) => _variants.GetValueOrDefault(id, id);
+
+  public bool Contains(string id) => _branches.Values.Any(nodes => nodes.Contains(id));
 
   public static TechTreeDefinition FromSerializedData(TechTreeSerializedData data) {
     ArgumentNullException.ThrowIfNull(data);
@@ -55,6 +65,7 @@ public class TechTreeDefinition {
     ArgumentNullException.ThrowIfNull(overrides);
 
     var branches = _branches.ToDictionary(b => b.Key, b => b.Value.ToArray());
+    var variants = new Dictionary<string, string>(_variants);
     foreach (var o in overrides) {
       ArgumentNullException.ThrowIfNull(o, nameof(overrides));
       if (string.IsNullOrWhiteSpace(o.Replaces))
@@ -67,16 +78,23 @@ public class TechTreeDefinition {
       if (o.Id != o.Replaces && Find(branches, o.Id) != null)
         throw new ArgumentException($"node {o.Id} is already in the tree", nameof(overrides));
       branches[branch][index] = o.Id;
+      if (o.Id != o.Replaces) variants[o.Replaces] = o.Id;
     }
 
-    return new TechTreeDefinition(branches);
+    return new TechTreeDefinition(branches, variants);
   }
+
+  /// <summary>The tree as a tribe sees it, with its own nodes in place.</summary>
+  public TechTreeDefinition ForTribe(Tribe? tribe) =>
+    tribe?.TechOverrides is { Count: > 0 } overrides ? Override(overrides) : this;
 
   public TechTree CreateTechTree(Tribe? tribe = null) {
     if (tribe == null) return new TechTree(this);
-    var definition = tribe.TechOverrides is { Count: > 0 } overrides ? Override(overrides) : this;
+    var definition = ForTribe(tribe);
     var techTree = new TechTree(definition);
-    techTree[tribe.StartingBranch].Research(definition[tribe.StartingBranch][0]);
+    var start = definition.Resolve(tribe.StartingTech ?? this[tribe.StartingBranch][0]);
+    if (!techTree[tribe.StartingBranch].Research(start))
+      throw new ArgumentException($"{start} isn't in the {tribe.StartingBranch} branch", nameof(tribe));
     return techTree;
   }
 
@@ -93,6 +111,8 @@ public class TechTreeDefinition {
 public class TechTree {
   private readonly Dictionary<BranchType, SubTreeTech> _branches;
 
+  public TechTreeDefinition Definition { get; }
+
   public SubTreeTech this[BranchType branch] =>
     _branches.TryGetValue(branch, out var subTree)
       ? subTree
@@ -100,14 +120,21 @@ public class TechTree {
 
   public TechTree(TechTreeDefinition definition) {
     ArgumentNullException.ThrowIfNull(definition);
+    Definition = definition;
     _branches = Enum.GetValues<BranchType>().ToDictionary(b => b, b => new SubTreeTech(definition[b]));
   }
 
   public NodeTech? Find(string id) => _branches.Values.Select(b => b[id]).FirstOrDefault(n => n != null);
   public bool HasResearched(string id) => Find(id)?.Researched ?? false;
+  /// <summary>Whether what <paramref name="id"/> gives is available, through that node or the tribe's own version.</summary>
+  public bool Unlocks(string id) => HasResearched(id) || HasResearched(Definition.Resolve(id));
   public bool CanResearch(string id) => _branches.Values.Any(b => b.CanResearch(id));
-  public uint? ComputeCost(string id, uint cities) =>
-    _branches.Values.Select(b => b.ComputeCost(id, cities)).FirstOrDefault(c => c != null);
+  /// <summary>Whether knowledge comes a third cheaper.</summary>
+  public bool HasLiteracy => Unlocks(TechIds.PHILOSOPHY);
+  public uint? ComputeCost(string id, uint cities) {
+    var cost = _branches.Values.Select(b => b.ComputeCost(id, cities)).FirstOrDefault(c => c != null);
+    return HasLiteracy ? ((cost * 2) + 2) / 3 : cost;
+  }
   public bool Research(string id) => _branches.Values.Any(b => b.Research(id));
   public IEnumerable<string> ResearchedIds() =>
     Enum.GetValues<BranchType>().SelectMany(b => this[b].Nodes).Where(n => n.Researched).Select(n => n.Id);
@@ -115,6 +142,28 @@ public class TechTree {
 
 public static class TechIds {
   public const string CLIMBING = "climbing";
+  public const string MEDITATION = "meditation";
+  public const string PHILOSOPHY = "philosophy";
+  public const string SMITHERY = "smithery";
+  public const string FISHING = "fishing";
+  public const string SAILING = "sailing";
+  public const string RAMMING = "ramming";
+  public const string NAVIGATION = "navigation";
+  public const string AQUATISM = "aquatism";
+  public const string HUNTING = "hunting";
+  public const string ARCHERY = "archery";
+  public const string FORESTRY = "forestry";
+  public const string SPIRITUALISM = "spiritualism";
+  public const string FREE_SPIRIT = "free_spirit";
+  public const string TRADE = "trade";
+  public const string CHIVALRY = "chivalry";
+  public const string CONSTRUCTION = "construction";
+  public const string DIPLOMACY = "diplomacy";
+
+  // Nodes that only some tribes have.
+  public const string FOREST_MAGIC = "forest_magic";
+  public const string SANCTUARY = "sanctuary";
+  public const string DRAGON_TAMING = "dragon_taming";
 }
 
 [JsonConverter(typeof(CamelCaseEnumConverter<BranchType>))]

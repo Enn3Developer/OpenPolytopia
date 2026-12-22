@@ -20,7 +20,9 @@
     "**/*.png",
     "**/*.svg",
     "**/*.ttf",
-    "tools/ModelForge/**"
+    "tools/ModelForge/**",
+    "tools/TuneForge/**",
+    "**/*.wav"
   ],
   "words": [
     "animatable",
@@ -188,6 +190,27 @@
     "tintable",
     "wordmark",
     "batcher",
-    "burley"
+    "burley",
+    "boomchi",
+    "exida",
+    "kiton",
+    "modelview",
+    "phychi",
+    "polytaur",
+    "polytaurs",
+    "swordsmaid",
+    "Cowgill",
+    "gdshader",
+    "LUFS",
+    "MuseScore",
+    "osuosl",
+    "Schorsch",
+    "soundfont",
+    "tensest",
+    "merchantability",
+    "MIDI",
+    "noninfringement",
+    "Drumline",
+    "Winer"
   ]
 }

@@ -1,0 +1,59 @@
+namespace OpenPolytopia.Common;
+
+using System;
+using System.Runtime.CompilerServices;
+
+/// <summary>What a troop carries along besides <see cref="TroopData"/>: its passenger, its kills, its growth.</summary>
+public struct TroopNote {
+  private const int CARRIED_POSITION = 0;
+  private const int KILLS_POSITION = 8;
+  private const int GROWTH_POSITION = 12;
+  private const int SECOND_STRIKE_POSITION = 16;
+  private const int TAIL_POSITION = 17;
+
+  private const int ONE_BIT = 1;
+  private const int FOUR_BITS = 15;
+  private const int FIVE_BITS = 31;
+  private const int EIGHT_BITS = 255;
+
+  private uint _inner;
+
+  /// <summary>The land unit a ship has on board.</summary>
+  public TroopType? Carried {
+    get => _inner.GetBits(EIGHT_BITS, CARRIED_POSITION) is > 0 and var raw ? (TroopType)(raw - 1) : null;
+    set => _inner.SetBits(value is { } type ? (uint)type + 1 : 0, EIGHT_BITS, CARRIED_POSITION);
+  }
+
+  /// <summary>Enemies it has taken down, up to 15.</summary>
+  public uint Kills {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(FOUR_BITS, KILLS_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(Math.Min(value, FOUR_BITS), FOUR_BITS, KILLS_POSITION);
+  }
+
+  /// <summary>Turns spent growing into the next form.</summary>
+  public uint Growth {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(FOUR_BITS, GROWTH_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(Math.Min(value, FOUR_BITS), FOUR_BITS, GROWTH_POSITION);
+  }
+
+  /// <summary>Whether a unit that strikes twice has struck once this turn.</summary>
+  public bool StruckOnce {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, SECOND_STRIKE_POSITION) == 1;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(value.ToUInt(), ONE_BIT, SECOND_STRIKE_POSITION);
+  }
+
+  /// <summary>Segments a centipede drags behind it.</summary>
+  public uint Tail {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(FIVE_BITS, TAIL_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(Math.Min(value, FIVE_BITS), FIVE_BITS, TAIL_POSITION);
+  }
+
+  public uint Raw {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner = value;
+  }
+}

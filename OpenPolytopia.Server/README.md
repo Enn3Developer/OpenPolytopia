@@ -17,6 +17,15 @@ Schema and game snapshot versions reject unsupported formats. Gameplay content m
 with existing snapshots; changes to packed tiles, troops or technology definitions need a migration.
 Completed games remain available to their members.
 
+### Updating from 0.1
+
+The first start of 0.2 upgrades the database to schema 4 by itself. Games in progress go on where they were, with
+the new rules from that moment. There is no way back: 0.1 refuses an upgraded database, so keep a backup
+(`deploy/setup-openpolytopia.sh` makes one before every update).
+
+The protocol is `0.3.0`: clients of version 0.1 are refused at the handshake and have to be updated together with
+the server.
+
 ## Accounts and connections
 
 After the protocol handshake, send `RegisterAccountPacket`, `LoginPacket` or `ResumeSessionPacket`.
@@ -33,6 +42,8 @@ The protocol version is changed so older clients fail the handshake cleanly.
 
 An account can belong to multiple lobbies and games. Lobby operations identify the target lobby explicitly.
 Disconnecting preserves lobby membership and readiness. Fully ready lobbies may start while members are offline.
+`SetTeamPacket` and `SetTribePacket` change the seat of a member until the match starts. Where tribes are unique
+the new one has to be free (`TribeTaken`); in a mirror match only the host can change, and does it for everybody.
 
 `GetMyGamesPacket` lists retained game ids. `JoinGamePacket` opens an existing seat, subscribes to its updates
 and returns a full `GameStatePacket`. It never creates a seat in a game the account does not own.
@@ -66,3 +77,9 @@ requests as well as once per second, so a late move or end-turn request cannot e
 Gameplay action packets carry `ExpectedTurn`. Live games require the current round number; mismatches are
 rejected so a delayed packet cannot act in a later round after several automatic skips. Daily games accept
 zero for clients that do not send a turn guard; a nonzero value must match in either mode.
+
+## Leaderboards
+
+Every finished match belongs to one bracket: 1v1, free for all or teams. `GetLeaderboardPacket` answers with the
+players who have finished at least one match of that bracket, and counts only those: victories, defeats and best
+score of the other brackets don't appear, and neither do matches in which the only opponents were bots.

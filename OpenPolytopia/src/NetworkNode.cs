@@ -60,7 +60,7 @@ public partial class NetworkNode : Node {
   private static int _disconnectedFlag;
   private static DateTime _reconnectAt = DateTime.MaxValue;
   private static ulong _resumeAt = ulong.MaxValue;
-  private static bool _handshakeDone, _authenticated, _loggingOut, _authInFlight, _retryable, _resuming;
+  private static bool _handshakeDone, _authenticated, _loggingOut, _authInFlight, _retryable, _resuming, _incompatible;
   private static uint _connectionId, _accountId;
   private static string _accountName = "", _serverKey = "";
   private static string? _requestedName, _sessionToken;
@@ -72,6 +72,8 @@ public partial class NetworkNode : Node {
   [Export] public bool AutoConnect { get; set; } = true;
 
   public bool AuthenticationRetryable => _retryable;
+  /// <summary>Whether the server refused the last connection because it speaks another version of the game.</summary>
+  public bool Incompatible => _incompatible;
   public uint ConnectionId => _connectionId;
   public uint PlayerId => _accountId;
   public string AccountName => _accountName;
@@ -117,6 +119,7 @@ public partial class NetworkNode : Node {
   public event Action<DiplomacyActionSuccessPacket>? DiplomacyActionSucceeded;
   public event Action<DiplomacyActionFailurePacket>? DiplomacyActionFailed;
   public event Action<SetTeamResponsePacket>? SetTeamResponded;
+  public event Action<SetTribeResponsePacket>? SetTribeResponded;
   public event Action<ActiveGamesPacket>? ActiveGamesReceived;
   public event Action<BotActionResponsePacket>? BotActionResponded;
   public event Action<LeaderboardPacket>? LeaderboardReceived;
@@ -189,6 +192,7 @@ public partial class NetworkNode : Node {
     OnGame<DiplomacyActionSuccessPacket>(p => p.GameId, p => DiplomacyActionSucceeded?.Invoke(p));
     On<DiplomacyActionFailurePacket>(p => { DiplomacyActionFailed?.Invoke(p); OnActionResult?.Invoke("Diplomacy", p.Result); });
     On<SetTeamResponsePacket>(p => SetTeamResponded?.Invoke(p));
+    On<SetTribeResponsePacket>(p => SetTribeResponded?.Invoke(p));
     On<ActiveGamesPacket>(p => ActiveGamesReceived?.Invoke(p));
     On<BotActionResponsePacket>(p => BotActionResponded?.Invoke(p));
     On<LeaderboardPacket>(p => LeaderboardReceived?.Invoke(p));
@@ -399,6 +403,10 @@ public partial class NetworkNode : Node {
   public void LeaveLobby(ulong lobbyId) => Send(new LeaveLobbyPacket { LobbyId = lobbyId });
   public void SetReady(ulong lobbyId, bool ready) => Send(new SetReadyPacket { LobbyId = lobbyId, Ready = ready });
   public void SetTeam(ulong lobbyId, byte teamId) => Send(new SetTeamPacket { LobbyId = lobbyId, TeamId = teamId });
+  public void SetTribe(ulong lobbyId, TribeType tribe) {
+    LastTribe = (uint)tribe;
+    Send(new SetTribePacket { LobbyId = lobbyId, Tribe = (uint)tribe });
+  }
   public void SendDiplomacyAction(ulong gameId, uint expectedTurn, uint targetPlayerId, byte action) =>
     Send(new DiplomacyActionPacket { GameId = gameId, ExpectedTurn = expectedTurn, TargetPlayerId = targetPlayerId, Action = action });
   public void SpectateGame(ulong gameId) => Send(new SpectateGamePacket { GameId = gameId });
@@ -759,12 +767,13 @@ public partial class NetworkNode : Node {
 
   private void ManageHandshakeResponse(HandshakeResponsePacket packet) {
     if (!packet.Ok) {
-      GD.PushError("Server refused the connection: incompatible version");
+      _incompatible = true;
       Disconnect();
       OnDisconnected?.Invoke();
       return;
     }
     _connectionId = packet.PlayerId;
+    _incompatible = false;
     _handshakeDone = true;
     OnConnected?.Invoke();
     if (_pendingAuth is { } pending) {

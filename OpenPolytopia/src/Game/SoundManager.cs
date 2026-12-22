@@ -8,10 +8,10 @@ using OpenPolytopia.Common.Gameplay;
 using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>
-/// Procedural sound engine that synthesizes all audio clips in memory and plays them through a pooled set of players.
+/// All the sound effects, synthesized in memory and played through a few players on the bus of the effects. It is always
+/// in the tree, so that menus have sounds too, see <c>project.godot</c>.
 /// </summary>
 public partial class SoundManager : Node {
-  /// <summary>Active singleton instance of the sound manager in the scene tree.</summary>
   public static SoundManager? Instance { get; private set; }
 
   private const int SAMPLE_RATE = 22050;
@@ -22,13 +22,7 @@ public partial class SoundManager : Node {
   private const double MAX_CLIP_DURATION_SECONDS = 0.92;
   private const double MAX_SAMPLE_SCALE = 32000.0;
 
-  private const string CONFIGURATION_PATH = "user://audio.cfg";
-  private const string CONFIGURATION_SECTION = "audio";
-  private const string MUTED_KEY = "muted";
-  private const string VOLUME_KEY = "volume_db";
-  private const float DEFAULT_VOLUME_DECIBELS = -4.0f;
-  private const float MINIMUM_VOLUME_DECIBELS = -60.0f;
-  private const float MAXIMUM_VOLUME_DECIBELS = 6.0f;
+  private static readonly StringName _bus = "Effects";
 
   private enum SoundClip {
     Click = 0,
@@ -50,85 +44,23 @@ public partial class SoundManager : Node {
     Defeat = 16,
   }
 
-  private static AudioStreamWav[]? _sharedClips;
-
-  private AudioStreamWav[]? _clips;
   private readonly AudioStreamPlayer[] _players = new AudioStreamPlayer[POOL_SIZE];
   private readonly Random _pitchRandom = new();
 
+  private AudioStreamWav[] _clips = [];
   private NetworkNode? _network;
   private int _nextPlayerIndex;
-  private bool _initialized;
-  private bool _muted;
-  private float _volumeDecibels = DEFAULT_VOLUME_DECIBELS;
 
-  /// <summary>Raised whenever the muted state changes.</summary>
-  public event Action<bool>? OnMuteChanged;
-
-  /// <summary>Gets or sets whether all sound playback is muted. Changes are saved automatically.</summary>
-  public bool Muted {
-    get => _muted;
-    set {
-      if (_muted == value) return;
-      _muted = value;
-      if (_muted) StopAllPlayers();
-      SaveSettings();
-      OnMuteChanged?.Invoke(_muted);
-    }
-  }
-
-  /// <summary>Gets or sets master output volume in decibels, clamped between -60 and 6.</summary>
-  public float VolumeDb {
-    get => _volumeDecibels;
-    set {
-      if (!float.IsFinite(value)) return;
-      var clamped = Math.Clamp(value, MINIMUM_VOLUME_DECIBELS, MAXIMUM_VOLUME_DECIBELS);
-      if (MathF.Abs(clamped - _volumeDecibels) < 0.0001f) return;
-      _volumeDecibels = clamped;
-      ApplyVolumeToPlayers();
-      SaveSettings();
-    }
-  }
-
-  public override void _EnterTree() {
-    base._EnterTree();
-    Instance = this;
-  }
+  public override void _EnterTree() => Instance ??= this;
 
   public override void _Ready() {
-    base._Ready();
-    if (Instance == null) Instance = this;
-
-    LoadSettings();
-    CreatePlayerPool();
-    if (_sharedClips == null || !IsSharedCacheValid(_sharedClips)) {
-      _sharedClips = SynthesizeAllClips();
-    }
-    _clips = _sharedClips;
-    _initialized = true;
-
-    SubscribeToNetwork();
-    if (_network == null) CallDeferred(MethodName.SubscribeToNetwork);
+    for (var i = 0; i < POOL_SIZE; i++) AddChild(_players[i] = new AudioStreamPlayer { Bus = _bus });
+    _clips = SynthesizeAllClips();
   }
 
   public override void _ExitTree() {
-    base._ExitTree();
-    UnsubscribeFromNetwork();
+    StopListening();
     if (Instance == this) Instance = null;
-  }
-
-  public override void _UnhandledKeyInput(InputEvent @event) {
-    if (@event is not InputEventKey keyEvent) return;
-    if (!keyEvent.Pressed || keyEvent.Echo || keyEvent.Keycode != Key.M) return;
-    if (keyEvent.CtrlPressed || keyEvent.AltPressed || keyEvent.MetaPressed) return;
-
-    var viewport = GetViewport();
-    var focusOwner = viewport?.GuiGetFocusOwner();
-    if (focusOwner is LineEdit or TextEdit) return;
-
-    Muted = !Muted;
-    if (!Muted) PlayClick();
-    viewport?.SetInputAsHandled();
   }
 
   /// <summary>Plays a crisp wooden interface tap.</summary>
@@ -182,116 +114,50 @@ public partial class SoundManager : Node {
   /// <summary>Plays a solemn descending minor chord.</summary>
   public void PlayDefeat() => PlayClip(SoundClip.Defeat, 0.0f);
 
-  private void CreatePlayerPool() {
-    for (var index = 0; index < POOL_SIZE; index++) {
-      var player = new AudioStreamPlayer {
-        VolumeDb = _volumeDecibels,
-      };
-      AddChild(player);
-      _players[index] = player;
-    }
-  }
-
-  private void ApplyVolumeToPlayers() {
-    if (!_initialized) return;
-    for (var index = 0; index < POOL_SIZE; index++) {
-      _players[index].VolumeDb = _volumeDecibels;
-    }
-  }
-
-  private void StopAllPlayers() {
-    if (!_initialized) return;
-    for (var index = 0; index < POOL_SIZE; index++) {
-      _players[index].Stop();
-    }
-  }
-
   private void PlayClip(SoundClip clip, float pitchJitter) {
-    if (!_initialized || _muted || _clips == null) return;
-    var stream = _clips[(int)clip];
-
-    AudioStreamPlayer? chosen = null;
-    for (var attempt = 0; attempt < POOL_SIZE; attempt++) {
-      var candidateIndex = (_nextPlayerIndex + attempt) % POOL_SIZE;
-      var candidate = _players[candidateIndex];
-      if (!candidate.Playing) {
-        chosen = candidate;
-        _nextPlayerIndex = (candidateIndex + 1) % POOL_SIZE;
-        break;
-      }
+    if (_clips.Length == 0) return;
+    // The first free player, or the one that has been busy for longer.
+    var chosen = _nextPlayerIndex;
+    for (var i = 0; i < POOL_SIZE; i++) {
+      var candidate = (_nextPlayerIndex + i) % POOL_SIZE;
+      if (_players[candidate].Playing) continue;
+      chosen = candidate;
+      break;
     }
+    _nextPlayerIndex = (chosen + 1) % POOL_SIZE;
 
-    if (chosen == null) {
-      chosen = _players[_nextPlayerIndex];
-      _nextPlayerIndex = (_nextPlayerIndex + 1) % POOL_SIZE;
-      chosen.Stop();
-    }
-
-    chosen.Stream = stream;
-    chosen.VolumeDb = _volumeDecibels;
-    chosen.PitchScale = pitchJitter > 0.0f
-      ? 1.0f + (_pitchRandom.NextSingle() * 2.0f - 1.0f) * pitchJitter
-      : 1.0f;
-    chosen.Play();
+    var player = _players[chosen];
+    player.Stream = _clips[(int)clip];
+    player.PitchScale = 1f + (((_pitchRandom.NextSingle() * 2f) - 1f) * pitchJitter);
+    player.Play();
   }
 
-  private void LoadSettings() {
-    var configuration = new ConfigFile();
-    if (configuration.Load(CONFIGURATION_PATH) != Error.Ok) return;
-
-    _muted = configuration.GetValue(CONFIGURATION_SECTION, MUTED_KEY, false).AsBool();
-    var loadedVolume = (float)configuration.GetValue(
-      CONFIGURATION_SECTION,
-      VOLUME_KEY,
-      DEFAULT_VOLUME_DECIBELS
-    ).AsDouble();
-
-    _volumeDecibels = float.IsFinite(loadedVolume)
-      ? Math.Clamp(loadedVolume, MINIMUM_VOLUME_DECIBELS, MAXIMUM_VOLUME_DECIBELS)
-      : DEFAULT_VOLUME_DECIBELS;
-  }
-
-  private void SaveSettings() {
-    var configuration = new ConfigFile();
-    configuration.Load(CONFIGURATION_PATH);
-    configuration.SetValue(CONFIGURATION_SECTION, MUTED_KEY, _muted);
-    configuration.SetValue(CONFIGURATION_SECTION, VOLUME_KEY, _volumeDecibels);
-    var error = configuration.Save(CONFIGURATION_PATH);
-    if (error != Error.Ok) {
-      GD.PushWarning($"Could not save audio settings: {error}");
-    }
-  }
-
-  private void SubscribeToNetwork() {
-    if (_network != null || !IsInsideTree()) return;
-    var network = NetworkNode.Instance;
-    if (network == null) return;
-
+  /// <summary>Gives a sound to everything that the server tells about the match on screen.</summary>
+  public void Listen(NetworkNode network) {
+    ArgumentNullException.ThrowIfNull(network);
+    StopListening();
     _network = network;
-    _network.OnTroopMoved += HandleTroopMoved;
-    _network.OnCombat += HandleCombat;
-    _network.OnTroopTrained += HandleTroopTrained;
-    _network.OnTechResearched += HandleTechResearched;
-    _network.OnBuildingBuilt += HandleBuildingBuilt;
-    _network.OnCityCaptured += HandleCityCaptured;
-    _network.OnTurnStarted += HandleTurnStarted;
-    _network.OnGameOver += HandleGameOver;
-    _network.OnActionResult += HandleActionResult;
+    network.OnTroopMoved += HandleTroopMoved;
+    network.OnCombat += HandleCombat;
+    network.OnTroopTrained += HandleTroopTrained;
+    network.OnTechResearched += HandleTechResearched;
+    network.OnBuildingBuilt += HandleBuildingBuilt;
+    network.OnCityCaptured += HandleCityCaptured;
+    network.OnTurnStarted += HandleTurnStarted;
+    network.OnActionResult += HandleActionResult;
   }
 
-  private void UnsubscribeFromNetwork() {
-    if (_network == null) return;
-
-    _network.OnTroopMoved -= HandleTroopMoved;
-    _network.OnCombat -= HandleCombat;
-    _network.OnTroopTrained -= HandleTroopTrained;
-    _network.OnTechResearched -= HandleTechResearched;
-    _network.OnBuildingBuilt -= HandleBuildingBuilt;
-    _network.OnCityCaptured -= HandleCityCaptured;
-    _network.OnTurnStarted -= HandleTurnStarted;
-    _network.OnGameOver -= HandleGameOver;
-    _network.OnActionResult -= HandleActionResult;
+  public void StopListening() {
+    if (_network is not { } network) return;
     _network = null;
+    network.OnTroopMoved -= HandleTroopMoved;
+    network.OnCombat -= HandleCombat;
+    network.OnTroopTrained -= HandleTroopTrained;
+    network.OnTechResearched -= HandleTechResearched;
+    network.OnBuildingBuilt -= HandleBuildingBuilt;
+    network.OnCityCaptured -= HandleCityCaptured;
+    network.OnTurnStarted -= HandleTurnStarted;
+    network.OnActionResult -= HandleActionResult;
   }
 
   private bool IsOtherGame(ulong gameId) =>
@@ -359,40 +225,18 @@ public partial class SoundManager : Node {
 
   private void HandleCombat(CombatPacket packet) {
     if (IsOtherGame(packet.GameId)) return;
-
-    if (!packet.DefenderKilled && !packet.AttackerKilled) {
-      var worldSize = _network?.ActiveGameState?.WorldSize ?? 0;
-      var hasFrom = TryGetTileIndex(packet.From, worldSize, out var fromIndex);
-      var hasTarget = TryGetTileIndex(packet.Target, worldSize, out var targetIndex);
-      var converted = false;
-      var updatedTiles = packet.Update.Tiles;
-
-      for (var index = 0; index < updatedTiles.Count; index++) {
-        var update = updatedTiles[index];
-        if (update.Troop == 0) continue;
-
-        var troop = new TroopData { Raw = update.Troop };
-        if (!troop.IsValid()) continue;
-
-        if (hasTarget && packet.From != packet.Target && update.Index == targetIndex && troop.Player == packet.PlayerId) {
-          converted = true;
-          break;
-        }
-
-        if (hasFrom && update.Index == fromIndex && troop.Type == TroopType.MindBender) {
-          converted = true;
-          break;
-        }
-      }
-
-      if (converted) {
-        PlayConvert();
-        return;
-      }
-    }
-
     if (packet.DefenderKilled || packet.AttackerKilled) PlayKill();
+    else if (IsConversion(packet)) PlayConvert();
     else PlayAttack();
+  }
+
+  /// <summary>Whether the target has changed sides instead of being hurt.</summary>
+  private bool IsConversion(CombatPacket packet) {
+    if (!TryGetTileIndex(packet.Target, _network?.ActiveGameState?.WorldSize ?? 0, out var target)) return false;
+    foreach (var update in packet.Update.Tiles) {
+      if (update.Index == target && new TroopData { Raw = update.Troop } is var troop) return troop.IsValid() && troop.Player == packet.PlayerId;
+    }
+    return false;
   }
 
   private void HandleTroopTrained(TroopTrainedPacket packet) {
@@ -417,23 +261,8 @@ public partial class SoundManager : Node {
     if (myPlayerId != 0 && packet.PlayerId == myPlayerId) PlayYourTurn();
   }
 
-  private void HandleGameOver(GameOverPacket packet) {
-    if (IsOtherGame(packet.GameId)) return;
-    var myPlayerId = ResolveMyPlayerId(packet.Players);
-    if (myPlayerId != 0 && packet.Winner == myPlayerId) PlayVictory();
-    else PlayDefeat();
-  }
-
   private void HandleActionResult(string _, GameActionResult result) {
     if (result != GameActionResult.Ok) PlayError();
-  }
-
-  private static bool IsSharedCacheValid(AudioStreamWav[] clips) {
-    if (clips.Length != CLIP_COUNT) return false;
-    for (var index = 0; index < clips.Length; index++) {
-      if (!GodotObject.IsInstanceValid(clips[index])) return false;
-    }
-    return true;
   }
 
   private static AudioStreamWav[] SynthesizeAllClips() {

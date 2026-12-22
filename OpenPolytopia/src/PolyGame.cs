@@ -12,24 +12,30 @@ using Godot;
 public partial class PolyGame : Node3D {
   private const uint TIMER_DAILY = 1;
   private const ulong MANUAL_PAN_GRACE_MS = 2500;
+  private const double REWARD_DELAY = 0.7;
+  /// <summary>After this long without an answer the order is considered lost.</summary>
+  private const ulong ORDER_TIMEOUT_MS = 3000;
 
   private readonly List<Action> _cleanups = [];
   private readonly ClientGameState _state = new();
+  private readonly WarDrums _drums = new();
 
   private NetworkNode _network = null!;
   private BoardRenderer _board = null!;
   private IsometricCamera _camera = null!;
-  private SoundManager _sound = null!;
   private GameHud _hud = null!;
   private ReplayOverlay _replayOverlay = null!;
 
   private Vector2I? _selectedTile;
+  /// <summary>Whether the selection is about the ground, and not about the unit that stands on it.</summary>
+  private bool _looksAtGround;
   private Vector2I? _hoveredTile;
   private HashSet<Vector2I> _reachableTiles = [];
   private List<AttackTargetInfo> _attackTargets = [];
 
+  /// <summary>When the last order was sent, 0 once the server has answered.</summary>
+  private ulong _orderedAt;
   private bool _hasInitialFocus;
-  private bool _followEnabled = true;
   private ulong _lastManualPanMs;
   private bool _hasClock;
   private uint _clockMode;
@@ -48,9 +54,6 @@ public partial class PolyGame : Node3D {
     _camera = new IsometricCamera { Name = "IsometricCamera" };
     AddChild(_camera);
 
-    _sound = new SoundManager { Name = "SoundManager" };
-    AddChild(_sound);
-
     _hud = new GameHud { Name = "GameHud" };
     AddChild(_hud);
 
@@ -61,6 +64,8 @@ public partial class PolyGame : Node3D {
     _replayOverlay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
 
     WireEvents();
+    SoundManager.Instance?.Listen(_network);
+    MusicPlayer.Instance?.Play(Mood.Match);
 
     if (_network.ActiveGameState is { Result: GameActionResult.Ok } active) {
       ApplyFullState(active);
@@ -75,6 +80,7 @@ public partial class PolyGame : Node3D {
     base._ExitTree();
     foreach (var cleanup in _cleanups) cleanup();
     _cleanups.Clear();
+    SoundManager.Instance?.StopListening();
   }
 
   public override void _Process(double delta) {
@@ -137,7 +143,13 @@ public partial class PolyGame : Node3D {
         break;
       case Key.Tab:
       case Key.N:
+      case Key.Space:
         FocusNextUnactedUnit();
+        GetViewport().SetInputAsHandled();
+        break;
+      case Key.Enter:
+      case Key.KpEnter:
+        _hud.PressEndTurn();
         GetViewport().SetInputAsHandled();
         break;
       case Key.Escape:
@@ -146,6 +158,10 @@ public partial class PolyGame : Node3D {
         }
         else if (_selectedTile != null) {
           SelectTile(null);
+          GetViewport().SetInputAsHandled();
+        }
+        else {
+          _hud.ToggleMenu();
           GetViewport().SetInputAsHandled();
         }
         break;
@@ -185,7 +201,7 @@ public partial class PolyGame : Node3D {
     _camera.OnTileHovered += HandleTileHovered;
 
     _hud.OnEndTurnPressed += () => {
-      if (_state.IsMyTurn) _network.EndTurn(_state.GameId, _state.Turn);
+      Order(() => _network.EndTurn(_state.GameId, _state.Turn));
     };
     _hud.OnBackToLobbyPressed += ReturnToLobby;
     _hud.OnLeaveSpectatePressed += ReturnToLobby;
@@ -196,7 +212,6 @@ public partial class PolyGame : Node3D {
     _hud.OnWatchTimelapsePressed += () => {
       if (_state.GameId != 0) _network.RequestMatchReplay(_state.GameId);
     };
-    _hud.OnFollowToggled += enabled => _followEnabled = enabled;
     _hud.OnResignConfirmed += () => {
       if (_state.GameId != 0) _network.ResignGame(_state.GameId);
     };
@@ -206,26 +221,30 @@ public partial class PolyGame : Node3D {
     _hud.OnKickOverdueConfirmed += () => {
       if (_state.GameId != 0) _network.ResolveOverdueTurn(_state.GameId, _state.Turn, _state.CurrentPlayerId, true);
     };
+    _hud.OnLayerToggled += () => {
+      _looksAtGround = !_looksAtGround;
+      RecomputeSelectionAndRefresh();
+    };
     _hud.OnCapturePressed += pos => {
-      if (_state.IsMyTurn) _network.Capture(_state.GameId, _state.Turn, pos);
+      Order(() => _network.Capture(_state.GameId, _state.Turn, pos));
     };
     _hud.OnBuildPressed += (pos, building) => {
-      if (_state.IsMyTurn) _network.Build(_state.GameId, _state.Turn, pos, building);
+      Order(() => _network.Build(_state.GameId, _state.Turn, pos, building));
     };
     _hud.OnTrainPressed += (city, troop) => {
-      if (_state.IsMyTurn) _network.TrainTroop(_state.GameId, _state.Turn, city, troop);
+      Order(() => _network.TrainTroop(_state.GameId, _state.Turn, city, troop));
     };
     _hud.OnCityRewardChosen += (pos, choice) => {
-      if (_state.IsMyTurn) _network.ChooseCityReward(_state.GameId, _state.Turn, pos, choice);
+      Order(() => _network.ChooseCityReward(_state.GameId, _state.Turn, pos, choice));
     };
     _hud.OnTileActionPressed += (pos, action) => {
-      if (_state.IsMyTurn) _network.PerformTileAction(_state.GameId, _state.Turn, pos, action);
+      Order(() => _network.PerformTileAction(_state.GameId, _state.Turn, pos, action));
     };
     _hud.OnChatSubmitted += text => {
       if (_state.GameId != 0) _network.SendChatMessage(_state.GameId, text);
     };
     _hud.OnResearchPressed += techId => {
-      if (_state.IsMyTurn) _network.ResearchTech(_state.GameId, _state.Turn, techId);
+      Order(() => _network.ResearchTech(_state.GameId, _state.Turn, techId));
     };
     _hud.OnDiplomacyActionPressed += (targetId, action) => {
       if (_state.IsMyTurn) _network.SendDiplomacyAction(_state.GameId, _state.Turn, targetId, (byte)action);
@@ -318,32 +337,40 @@ public partial class PolyGame : Node3D {
     (_state.MyPlayer?.Alive ?? false) &&
     remainingMs <= 0;
 
+  /// <summary>
+  /// Sends an order, one at a time: the second click of somebody in a hurry would ask for something that has just been
+  /// done, and get a refusal.
+  /// </summary>
+  private void Order(Action send) {
+    var now = Time.GetTicksMsec();
+    if (!_state.IsMyTurn || (_orderedAt != 0 && now - _orderedAt < ORDER_TIMEOUT_MS)) return;
+    _orderedAt = Math.Max(1, now);
+    send();
+  }
+
   private void HandleTileClicked(Vector2I tile) {
     if (_hud.IsModalOpen || _replayOverlay.Visible || _state.GameId == 0 || !_state.IsInside(tile)) return;
 
-    if (_state.IsSpectator) {
-      SelectTile(_selectedTile == tile ? null : tile);
-      return;
-    }
-
-    if (Input.IsKeyPressed(Key.Alt)) {
-      if (_state.IsTileExplored(tile))
-        _network.SendMapPing(_state.GameId, tile);
+    if (!_state.IsSpectator && Input.IsKeyPressed(Key.Alt)) {
+      if (_state.IsTileExplored(tile)) _network.SendMapPing(_state.GameId, tile);
       return;
     }
 
     if (_selectedTile is { } from && _state.IsMyTurn) {
       if (_reachableTiles.Contains(tile)) {
-        _network.MoveTroop(_state.GameId, _state.Turn, from, tile);
+        Order(() => _network.MoveTroop(_state.GameId, _state.Turn, from, tile));
         return;
       }
-      if (_attackTargets.Any(t => t.Position == tile) || CanConvertTarget(from, tile)) {
-        _network.Attack(_state.GameId, _state.Turn, from, tile);
+      if (_attackTargets.Any(t => t.Position == tile)) {
+        Order(() => _network.Attack(_state.GameId, _state.Turn, from, tile));
         return;
       }
     }
 
-    SelectTile(_selectedTile == tile ? null : tile);
+    // The first click is for the unit, the second for what is below it, the third puts everything back.
+    if (_selectedTile != tile) SelectTile(tile);
+    else if (!_looksAtGround && _state.IsTileExplored(tile) && _state.Troops[tile].IsValid()) SelectTile(tile, ground: true);
+    else SelectTile(null);
   }
 
   private void HandleTileHovered(Vector2I? tile) {
@@ -363,14 +390,15 @@ public partial class PolyGame : Node3D {
     RefreshHover();
   }
 
-  private void SelectTile(Vector2I? tile) {
-    if (tile != null && tile != _selectedTile) SoundManager.Instance?.PlaySelect();
-    _selectedTile = tile;
+  private void SelectTile(Vector2I? tile, bool ground = false) {
+    if (tile != null && (tile != _selectedTile || ground != _looksAtGround)) SoundManager.Instance?.PlaySelect();
+    (_selectedTile, _looksAtGround) = (tile, ground);
     RecomputeSelectionAndRefresh();
   }
 
   private void RecomputeSelectionAndRefresh() {
-    if (_selectedTile is { } sel && _state.IsMyTurn) {
+    if (_selectedTile is { } at && !_state.Troops[at].IsValid()) _looksAtGround = false;
+    if (_selectedTile is { } sel && !_looksAtGround && _state.IsMyTurn) {
       _reachableTiles = _state.GetReachableTiles(sel);
       _attackTargets = _state.GetAttackableTargets(sel);
     }
@@ -379,8 +407,16 @@ public partial class PolyGame : Node3D {
       _attackTargets = [];
     }
 
-    _board.UpdateHighlights(_state, _selectedTile, _reachableTiles, _attackTargets);
+    _board.UpdateHighlights(_state, _selectedTile, _reachableTiles, _attackTargets, SelectedCity());
     RefreshHud();
+  }
+
+  /// <summary>The city whose land is in question: the one selected, or the one that the selected ground belongs to.</summary>
+  private uint SelectedCity() {
+    if (_selectedTile is not { } sel || !_state.IsTileExplored(sel)) return 0;
+    if (_state.Troops[sel].IsValid() && !_looksAtGround) return 0;
+    var tile = _state.Grid[sel];
+    return tile.Owner > 0 ? (uint)tile.City : 0;
   }
 
   private AttackTargetInfo? FindHoveredAttack() {
@@ -395,7 +431,7 @@ public partial class PolyGame : Node3D {
   private void RefreshHud() {
     var hoveredAttack = FindHoveredAttack();
     _board.SetAttackPreview(_state, hoveredAttack);
-    _hud.RefreshState(_state, _selectedTile, _hoveredTile, hoveredAttack, _reachableTiles);
+    _hud.RefreshState(_state, _selectedTile, _hoveredTile, hoveredAttack, _reachableTiles, _looksAtGround);
   }
 
   private void RefreshHover() {
@@ -405,18 +441,12 @@ public partial class PolyGame : Node3D {
   }
 
   private void MaybeFollowOpponentAction(uint actingPlayerId, Vector2I tile) {
-    if (!_followEnabled || _state.IsMyTurn || actingPlayerId == _state.MyPlayerId ||
+    if (Settings.Instance is { Follow: false } || _state.IsMyTurn || actingPlayerId == _state.MyPlayerId ||
         !_state.IsInside(tile) || !_state.IsTileExplored(tile))
       return;
     if (_lastManualPanMs != 0 && Time.GetTicksMsec() - _lastManualPanMs < MANUAL_PAN_GRACE_MS)
       return;
     _camera.FocusOnTile(tile, instant: false);
-  }
-
-  private void RequestFogSyncIfNeeded(uint actingPlayerId, Vector2I pos) {
-    if (actingPlayerId != _state.MyPlayerId || !_state.HasFog || _state.GameId == 0) return;
-    if (_state.HasUnexploredNeighbor(pos, 2))
-      _network.RequestGameState(_state.GameId);
   }
 
   private void FocusCapital() {
@@ -434,19 +464,6 @@ public partial class PolyGame : Node3D {
     }
   }
 
-  private bool CanConvertTarget(Vector2I from, Vector2I target) {
-    if (!_state.IsInside(from) || !_state.IsInside(target) || from == target) return false;
-    var attacker = _state.Troops[from];
-    if (!attacker.IsValid() || attacker.Player != _state.MyPlayerId || attacker.Attacked) return false;
-    var stats = _state.Troops[attacker.Type];
-    if (!stats.Skills.HasSkill(Skill.Convert)) return false;
-    if (attacker.Moved && !stats.Skills.HasSkill(Skill.Dash)) return false;
-    var defender = _state.Troops[target];
-    if (!defender.IsValid() || defender.Player == attacker.Player) return false;
-    var distance = Math.Max(Math.Abs(from.X - target.X), Math.Abs(from.Y - target.Y));
-    return distance <= (int)stats.Range;
-  }
-
   private void ReturnToLobby() {
     if (_state.GameId != 0) {
       if (_state.IsSpectator) _network.StopSpectate(_state.GameId);
@@ -458,72 +475,127 @@ public partial class PolyGame : Node3D {
 
   private readonly record struct TileSnapshot(Vector2I Pos, Tile OldTile, CityData? OldCity, TroopData OldTroop);
 
-  private void ApplyIncrementalUpdate(GameUpdate update) => ApplyUpdateWithFeedback(update);
+  /// <summary>Applies an update and shows what changed: growing cities, wounds, losses, achievements.</summary>
+  /// <param name="update">What changed.</param>
+  /// <param name="told">Tiles whose units already have an animation of their own.</param>
+  private void ApplyUpdateWithFeedback(GameUpdate update, params ReadOnlySpan<Vector2I> told) {
+    var before = _state.MyPlayer;
+    var snapshots = TakeSnapshots(update, out var changed);
+    _state.ApplyUpdate(update);
+    ShowChanges(before, snapshots, changed, told);
+  }
 
-  private void ApplyUpdateWithFeedback(GameUpdate update, Vector2I? suppressVeteranAt = null) {
+  private List<TileSnapshot> TakeSnapshots(GameUpdate update, out uint[] changed) {
     var cells = _state.Grid.Size * _state.Grid.Size;
     var snapshots = new List<TileSnapshot>(update.Tiles.Count);
-    var seenIndices = new HashSet<uint>(update.Tiles.Count);
-    var changed = new uint[update.Tiles.Count];
-
+    var seen = new HashSet<uint>(update.Tiles.Count);
+    changed = new uint[update.Tiles.Count];
     for (var i = 0; i < update.Tiles.Count; i++) {
       var index = update.Tiles[i].Index;
       changed[i] = index;
-      if (index >= cells || !seenIndices.Add(index)) continue;
+      if (index >= cells || !seen.Add(index)) continue;
       var pos = _state.Grid.IndexToGridPosition(index);
-      snapshots.Add(new TileSnapshot(pos, _state.Grid[index], _state.GetCityAt(pos), _state.Troops[pos]));
+      // What has just come out of the fog is new to the player, but it did not happen now.
+      if (_state.IsTileExplored(index)) snapshots.Add(new TileSnapshot(pos, _state.Grid[index], _state.GetCityAt(pos), _state.Troops[pos]));
+    }
+    return snapshots;
+  }
+
+  private void ShowChanges(GamePlayerData? before, List<TileSnapshot> snapshots, uint[] changed, params ReadOnlySpan<Vector2I> told) {
+    _board.RefreshTiles(_state, changed);
+    foreach (var snap in snapshots) {
+      ShowGroundChange(snap);
+      if (!told.Contains(snap.Pos)) ShowTroopChange(snap, snapshots);
+    }
+    if (before != null && _state.MyPlayer is { } me) ShowAchievements(before, me);
+  }
+
+  private void ShowGroundChange(in TileSnapshot snap) {
+    var (tile, city) = (_state.Grid[snap.Pos], _state.GetCityAt(snap.Pos));
+    var gold = UiTheme.BrassLight;
+    if (snap.OldTile.Ruin && !tile.Ruin) {
+      SoundManager.Instance?.PlayRuin();
+      _board.SpawnBurst(snap.Pos, gold, 10);
     }
 
-    _state.ApplyUpdate(update);
-    _board.RefreshTiles(_state, changed);
+    if (snap.OldCity is { Level: > 0 } oldCity && city is { } grown && grown.Level > oldCity.Level) {
+      SoundManager.Instance?.PlayLevelUp();
+      _board.SpawnFloatingText(snap.Pos, $"★ Level {grown.Level}!", gold);
+      _board.SpawnBurst(snap.Pos, gold, 12);
+      var who = grown.Owner == (int)_state.MyPlayerId ? "Your city" : $"{PlayerName((uint)grown.Owner)}'s city";
+      _hud.ShowToast($"{who} reached Level {grown.Level}!", gold);
+      _hud.AddActivity($"{who} reached Level {grown.Level}!", gold);
+    }
 
-    foreach (var snap in snapshots) {
-      var newTile = _state.Grid[snap.Pos];
-      var newCity = _state.GetCityAt(snap.Pos);
-      var newTroop = _state.Troops[snap.Pos];
+    if (_state.IsMyTurn && city is { } rewardCity && rewardCity.Owner == (int)_state.MyPlayerId &&
+        rewardCity.PendingRewardLevel >= 2 &&
+        (snap.OldCity is not { } prevCity || prevCity.PendingRewardLevel != rewardCity.PendingRewardLevel)) {
+      OfferReward(snap.Pos);
+    }
+  }
 
-      if (snap.OldTile.Ruin && !newTile.Ruin) {
-        var gold = UiTheme.BrassLight;
-        SoundManager.Instance?.PlayRuin();
-        _board.SpawnFloatingText(snap.Pos, "✦ Ruin Explored!", gold);
-        _board.SpawnBurst(snap.Pos, gold, 10);
-        _hud.ShowToast("Ancient Ruin explored!", gold);
-        _hud.AddActivity("Ancient Ruin explored!", gold);
-      }
+  /// <summary>Numbers over the units that something happened to: splashes, tentacles, rest, a promotion.</summary>
+  private void ShowTroopChange(in TileSnapshot snap, List<TileSnapshot> snapshots) {
+    var (old, now) = (snap.OldTroop, _state.Troops[snap.Pos]);
+    if (!old.IsValid()) return;
+    if (!now.IsValid()) {
+      if (WentElsewhere(old, snapshots)) return;
+      _board.AnimateLoss(snap.Pos);
+      _board.SpawnFloatingText(snap.Pos, $"-{old.Hp}!", BoardRenderer.DamageColor);
+      return;
+    }
+    if (now.Player != old.Player) return;
 
-      if (snap.OldCity is { Level: > 0 } oldCity && newCity is { } updatedCity && updatedCity.Level > oldCity.Level) {
-        var gold = UiTheme.BrassLight;
-        SoundManager.Instance?.PlayLevelUp();
-        _board.SpawnFloatingText(snap.Pos, $"★ Level {updatedCity.Level}!", gold);
-        _board.SpawnBurst(snap.Pos, gold, 12);
-        var who = updatedCity.Owner == (int)_state.MyPlayerId ? "Your city" : $"{PlayerName((uint)updatedCity.Owner)}'s city";
-        _hud.ShowToast($"{who} reached Level {updatedCity.Level}!", gold);
-        _hud.AddActivity($"{who} reached Level {updatedCity.Level}!", gold);
-      }
+    if (!old.Veteran && now.Veteran && now.Type == old.Type) {
+      CelebrateVeteran(snap.Pos, now);
+    }
+    else if (now.Type != old.Type) {
+      if (_state.Troops[old.Type].GrowsInto != now.Type) return;
+      var name = TechCatalog.TroopDisplayName(now.Type);
+      SoundManager.Instance?.PlayLevelUp();
+      _board.SpawnFloatingText(snap.Pos, $"{name}!", UiTheme.BrassLight);
+      _board.SpawnBurst(snap.Pos, UiTheme.BrassLight, 10);
+      if (now.Player == _state.MyPlayerId) _hud.ShowToast($"Your {TechCatalog.TroopDisplayName(old.Type)} grew into a {name}!", UiTheme.BrassLight);
+    }
+    else if (now.Hp > old.Hp) {
+      _board.SpawnFloatingText(snap.Pos, $"+{now.Hp - old.Hp}", UiTheme.Success);
+    }
+    else if (now.Hp < old.Hp) {
+      _board.SpawnFloatingText(snap.Pos, $"-{old.Hp - now.Hp}", BoardRenderer.DamageColor);
+    }
+  }
 
-      if (_state.IsMyTurn && newCity is { } rewardCity && rewardCity.Owner == (int)_state.MyPlayerId &&
-          rewardCity.PendingRewardLevel >= 2 &&
-          (snap.OldCity is not { } prevCity || prevCity.PendingRewardLevel != rewardCity.PendingRewardLevel)) {
-        var cityName = CityNames.NameFor(newTile.Biome, (uint)newTile.City, snap.Pos);
-        _hud.ShowCityRewardModal(snap.Pos, cityName, rewardCity.PendingRewardLevel);
-      }
+  /// <summary>Whether a unit that left its tile has turned up on another one: pushed, sent away, or dragged along.</summary>
+  private bool WentElsewhere(TroopData troop, List<TileSnapshot> snapshots) {
+    foreach (var other in snapshots) {
+      var now = _state.Troops[other.Pos];
+      if (now.IsValid() && now.Type == troop.Type && now.Player == troop.Player && other.OldTroop.Raw != now.Raw) return true;
+    }
+    return false;
+  }
 
-      if (suppressVeteranAt != snap.Pos &&
-          snap.OldTroop.IsValid() && !snap.OldTroop.Veteran &&
-          newTroop.IsValid() && newTroop.Veteran &&
-          newTroop.Player == snap.OldTroop.Player) {
-        CelebrateVeteran(snap.Pos, newTroop);
-      }
+  private void ShowAchievements(GamePlayerData before, GamePlayerData me) {
+    var gold = UiTheme.BrassLight;
+    if ((me.Lighthouses & ~before.Lighthouses) != 0) {
+      SoundManager.Instance?.PlayRuin();
+      var found = System.Numerics.BitOperations.PopCount(me.Lighthouses);
+      _hud.ShowToast($"You found a lighthouse! People move to your capital ({found} of {Monuments.LIGHTHOUSES})", gold);
+      _hud.AddActivity($"Lighthouse found, {found} of {Monuments.LIGHTHOUSES}", gold);
+    }
+    foreach (var wonder in Monuments.All) {
+      if ((me.MonumentsReady & ~before.MonumentsReady & Monuments.Bit(wonder)) == 0) continue;
+      SoundManager.Instance?.PlayLevelUp();
+      _hud.ShowToast($"You earned the {TechCatalog.WonderName(wonder)}: build it for free on empty land of yours", gold);
+      _hud.AddActivity($"Monument earned: {TechCatalog.WonderName(wonder)}", gold);
     }
   }
 
   private void CelebrateVeteran(Vector2I pos, TroopData troop) {
     var gold = UiTheme.BrassLight;
     var unitName = TechCatalog.TroopDisplayName(troop.Type);
-    _board.SpawnFloatingText(pos, "★ Veteran! (+5 HP)", gold);
-    if (troop.Player == _state.MyPlayerId) {
-      _hud.ShowToast($"{unitName} promoted to Veteran! (+5 HP)", gold);
-    }
+    SoundManager.Instance?.PlayLevelUp();
+    _board.SpawnFloatingText(pos, "★ Veteran!", gold);
+    _board.SpawnBurst(pos, gold, 10);
     _hud.AddActivity($"{PlayerName(troop.Player)}'s {unitName} became a Veteran!", gold);
   }
 
@@ -548,12 +620,27 @@ public partial class PolyGame : Node3D {
 
   private void OnTroopMoved(TroopMovedPacket packet) {
     if (packet.GameId != _state.GameId) return;
-    ApplyIncrementalUpdate(packet.Update);
+    var mover = _state.IsInside(packet.From) ? _state.Troops[packet.From] : default;
+    ApplyUpdateWithFeedback(packet.Update, packet.From, packet.To);
     _board.AnimateTroopMove(packet.From, packet.To);
+    ShowWelcome(mover, packet.To);
     MaybeFollowOpponentAction(packet.PlayerId, packet.To);
-    if (_selectedTile == packet.From) _selectedTile = packet.To;
+    if (_selectedTile == packet.From) (_selectedTile, _looksAtGround) = (packet.To, false);
     RecomputeSelectionAndRefresh();
-    RequestFogSyncIfNeeded(packet.PlayerId, packet.To);
+  }
+
+  /// <summary>Fights that the player is in decide when the music changes.</summary>
+  private void HearFight(int weight) {
+    _drums.Fight(weight);
+    if (_drums.War) MusicPlayer.Instance?.Play(Mood.War);
+  }
+
+  /// <summary>What a unit has gone through on arrival, tentacles for example.</summary>
+  private void ShowWelcome(TroopData mover, Vector2I to) {
+    if (!mover.IsValid() || !_state.IsInside(to) || !_state.IsTileExplored(to)) return;
+    var now = _state.Troops[to];
+    if (!now.IsValid()) _board.SpawnFloatingText(to, $"-{mover.Hp}!", BoardRenderer.DamageColor);
+    else if (now.Player == mover.Player && now.Hp < mover.Hp) _board.SpawnFloatingText(to, $"-{mover.Hp - now.Hp}", BoardRenderer.DamageColor);
   }
 
   private void OnCombat(CombatPacket packet) {
@@ -565,10 +652,11 @@ public partial class PolyGame : Node3D {
     var dmgToDefender = oldDefenderHp > packet.DefenderHp ? oldDefenderHp - packet.DefenderHp : 0u;
     var dmgToAttacker = oldAttackerHp > packet.AttackerHp ? oldAttackerHp - packet.AttackerHp : 0u;
 
-    ApplyUpdateWithFeedback(packet.Update, suppressVeteranAt: packet.AttackerKilled ? null : packet.AttackerPosition);
+    ApplyUpdateWithFeedback(packet.Update, packet.From, packet.Target, packet.AttackerPosition);
     _board.AnimateCombat(packet.From, packet.Target, dmgToDefender, dmgToAttacker, packet.DefenderKilled);
     if (packet.DefenderKilled || packet.AttackerKilled)
       _camera.Shake(0.09f, 0.18f);
+    if (packet.PlayerId == _state.MyPlayerId || oldDefender.Player == _state.MyPlayerId) HearFight(1);
     MaybeFollowOpponentAction(packet.PlayerId, packet.Target);
 
     if (!packet.DefenderKilled && oldDefender.IsValid() && _state.IsInside(packet.Target)) {
@@ -592,33 +680,28 @@ public partial class PolyGame : Node3D {
       _hud.AddActivity($"{PlayerName(oldDefender.Player)} defeated {PlayerName(packet.PlayerId)}'s {TechCatalog.TroopDisplayName(oldAttacker.Type)}", color);
     }
 
-    if (!packet.AttackerKilled && _state.IsInside(packet.AttackerPosition)) {
-      var newAttacker = _state.Troops[packet.AttackerPosition];
-      if (oldAttacker.IsValid() && !oldAttacker.Veteran && newAttacker.IsValid() && newAttacker.Veteran) {
-        CelebrateVeteran(packet.AttackerPosition, newAttacker);
-      }
-    }
+    if (packet.PlayerId == _state.MyPlayerId && !packet.AttackerKilled && _state.IsInside(packet.AttackerPosition) &&
+        TileActions.Check(_state, (int)_state.MyPlayerId, packet.AttackerPosition, TileActionKind.Promote) == GameActionResult.Ok)
+      _hud.ShowToast("Three victories: this unit can become a veteran", UiTheme.BrassLight);
 
     if (_selectedTile == packet.From) {
-      _selectedTile = packet.AttackerKilled ? null : packet.AttackerPosition;
+      (_selectedTile, _looksAtGround) = (packet.AttackerKilled ? null : packet.AttackerPosition, false);
     }
     RecomputeSelectionAndRefresh();
-    if (!packet.AttackerKilled) RequestFogSyncIfNeeded(packet.PlayerId, packet.AttackerPosition);
   }
 
   private void OnTroopTrained(TroopTrainedPacket packet) {
     if (packet.GameId != _state.GameId) return;
-    ApplyIncrementalUpdate(packet.Update);
+    ApplyUpdateWithFeedback(packet.Update);
     var name = TechCatalog.TroopDisplayName((TroopType)packet.TroopType);
     _board.SpawnFloatingText(packet.Position, $"+{name}", TechCatalog.PlayerColor(packet.PlayerId));
     MaybeFollowOpponentAction(packet.PlayerId, packet.Position);
     RecomputeSelectionAndRefresh();
-    RequestFogSyncIfNeeded(packet.PlayerId, packet.Position);
   }
 
   private void OnTechResearched(TechResearchedPacket packet) {
     if (packet.GameId != _state.GameId) return;
-    ApplyIncrementalUpdate(packet.Update);
+    ApplyUpdateWithFeedback(packet.Update);
     var techName = TechCatalog.TechDisplayName(packet.TechId);
     var who = packet.PlayerId == _state.MyPlayerId ? "You" : PlayerName(packet.PlayerId);
     var color = TechCatalog.PlayerColor(packet.PlayerId);
@@ -629,17 +712,25 @@ public partial class PolyGame : Node3D {
 
   private void OnBuildingBuilt(BuildingBuiltPacket packet) {
     if (packet.GameId != _state.GameId) return;
-    ApplyIncrementalUpdate(packet.Update);
-    var bName = TechCatalog.BuildingDisplayName((BuildingType)packet.Building);
+    ApplyUpdateWithFeedback(packet.Update);
+    var building = (BuildingType)packet.Building;
+    var bName = TechCatalog.BuildingDisplayName(building);
     _board.SpawnFloatingText(packet.Position, bName, UiTheme.BrassLight);
+    if (_state.Buildings[building] is { Wonder: not Wonder.None }) {
+      var builder = packet.PlayerId == _state.MyPlayerId ? "You" : PlayerName(packet.PlayerId);
+      _board.SpawnBurst(packet.Position, UiTheme.BrassLight, 16);
+      _hud.ShowToast($"{builder} built the {bName}!", UiTheme.BrassLight);
+      _hud.AddActivity($"{builder} built the {bName}", UiTheme.BrassLight);
+    }
     MaybeFollowOpponentAction(packet.PlayerId, packet.Position);
     RecomputeSelectionAndRefresh();
-    RequestFogSyncIfNeeded(packet.PlayerId, packet.Position);
   }
 
   private void OnCityCaptured(CityCapturedPacket packet) {
     if (packet.GameId != _state.GameId) return;
-    ApplyIncrementalUpdate(packet.Update);
+    var loser = _state.IsInside(packet.Position) ? _state.GetCityAt(packet.Position)?.Owner ?? 0 : 0;
+    if (loser != 0 && (loser == (int)_state.MyPlayerId || packet.PlayerId == _state.MyPlayerId)) HearFight(3);
+    ApplyUpdateWithFeedback(packet.Update);
     var color = TechCatalog.PlayerColor(packet.PlayerId);
     _board.SpawnFloatingText(packet.Position, "Captured!", color);
     _board.SpawnBurst(packet.Position, color, 12);
@@ -650,12 +741,11 @@ public partial class PolyGame : Node3D {
     _hud.ShowToast(msg, color);
     _hud.AddActivity(msg, color);
     RecomputeSelectionAndRefresh();
-    RequestFogSyncIfNeeded(packet.PlayerId, packet.Position);
   }
 
   private void OnCityRewardChosen(CityRewardChosenPacket packet) {
     if (packet.GameId != _state.GameId) return;
-    ApplyIncrementalUpdate(packet.Update);
+    ApplyUpdateWithFeedback(packet.Update);
     var (rewardLabel, rewardDetail) = (packet.Level, packet.Choice) switch {
       (2, 0) => ("Workshop", "+1★/turn"),
       (2, 1) => ("Explorer", "Fog Scout"),
@@ -663,8 +753,8 @@ public partial class PolyGame : Node3D {
       (3, 1) => ("+5★", "+5 Stars"),
       (4, 0) => ("Border Growth", "Expanded 5×5"),
       (4, 1) => ("+3 Pop", "+3 Population"),
-      (>= 5, 0) => ("Giant!", "Super Unit"),
-      (>= 5, 1) => ("Park", "+1★/turn & +200 pts"),
+      (>= 5, 0) => ("Super Unit!", TechCatalog.TroopDisplayName(_state.Troops[packet.Position].Type)),
+      (>= 5, 1) => ("Park", "+1★/turn & +250 pts"),
       _ => ("Reward", "City Upgrade"),
     };
     var gold = UiTheme.BrassLight;
@@ -673,48 +763,80 @@ public partial class PolyGame : Node3D {
     _board.SpawnBurst(packet.Position, gold, 10);
     var who = packet.PlayerId == _state.MyPlayerId ? "You" : PlayerName(packet.PlayerId);
     _hud.AddActivity($"{who} chose Lv.{packet.Level} {rewardLabel} ({rewardDetail})", gold);
-    if (packet.PlayerId == _state.MyPlayerId &&
-        ((packet.Level == 2 && packet.Choice == 1) || (packet.Level == 4 && packet.Choice == 0))) {
-      _network.RequestGameState(_state.GameId);
-    }
     RecomputeSelectionAndRefresh();
-    if (packet.PlayerId == _state.MyPlayerId && _state.IsMyTurn &&
-        _state.IsInside(packet.Position) &&
-        _state.GetCityAt(packet.Position) is { } nextCity && nextCity.PendingRewardLevel >= 2) {
-      var nextTile = _state.Grid[packet.Position];
-      var nextName = CityNames.NameFor(nextTile.Biome, (uint)nextTile.City, packet.Position);
-      _hud.ShowCityRewardModal(packet.Position, nextName, nextCity.PendingRewardLevel);
-    }
+    if (packet.PlayerId == _state.MyPlayerId) OfferReward(packet.Position);
+  }
+
+  /// <summary>
+  /// Lets the player choose between the gifts of a city that has grown, once what made it grow has been seen. When that
+  /// one has nothing left to give, it is the turn of another.
+  /// </summary>
+  private void OfferReward(Vector2I first) {
+    bool HasGifts(Vector2I pos) => _state.GetCityAt(pos) is { PendingRewardLevel: >= 2 } city && city.Owner == (int)_state.MyPlayerId;
+    GetTree().CreateTimer(REWARD_DELAY).Timeout += () => {
+      if (!IsInstanceValid(this) || !IsInsideTree() || !_state.IsMyTurn || _hud.IsModalOpen) return;
+      IMatch match = _state;
+      var city = HasGifts(first) ? first : match.CityIdsOf((int)_state.MyPlayerId).Select(match.FindCityPosition).FirstOrDefault(pos => pos is { } at && HasGifts(at));
+      if (city is not { } place) return;
+      var tile = _state.Grid[place];
+      _hud.ShowCityRewardModal(place, CityNames.NameFor(tile.Biome, (uint)tile.City, place), _state.GetCityAt(place)!.Value.PendingRewardLevel);
+    };
   }
 
   private void OnTileActionApplied(TileActionAppliedPacket packet) {
     if (packet.GameId != _state.GameId) return;
-    ApplyIncrementalUpdate(packet.Update);
     var action = (TileActionKind)packet.Action;
-    var actionText = action switch {
-      TileActionKind.Disband => "Disbanded",
-      TileActionKind.GrowForest => "Forest Grown",
-      TileActionKind.BurnForest => "Forest Burned",
-      TileActionKind.DestroyBuilding => "Destroyed",
-      TileActionKind.BreakIce => "Ice Broken",
-      TileActionKind.Explode => "BOOM!",
-      _ => "Updated",
+    var knownBefore = _state.MyPlayer?.ResearchedTechs ?? [];
+    ApplyUpdateWithFeedback(packet.Update);
+
+    var gold = UiTheme.BrassLight;
+    var (text, accent) = action switch {
+      TileActionKind.Disband => ("Disbanded", UiTheme.Cream),
+      TileActionKind.GrowForest => ("Forest Grown", UiTheme.Cream),
+      TileActionKind.BurnForest => ("Forest Burned", UiTheme.Cream),
+      TileActionKind.ClearForest => ("+1★", gold),
+      TileActionKind.DestroyBuilding => ("Destroyed", UiTheme.Cream),
+      TileActionKind.BreakIce => ("Ice Broken", UiTheme.Cream),
+      TileActionKind.Explode => ("BOOM!", UiTheme.Toxic),
+      TileActionKind.HarvestStarfish => ($"+{TileActions.STARFISH_STARS}★", gold),
+      TileActionKind.Swarm => ("Boosted!", gold),
+      TileActionKind.EnchantAnimal => ("Enchanted!", UiTheme.Magic),
+      TileActionKind.FreezeArea => ("Frozen!", UiTheme.Sea),
+      TileActionKind.UpgradeScout or TileActionKind.UpgradeRammer or TileActionKind.UpgradeBomber =>
+        (TechCatalog.TroopDisplayName(TileActions.UpgradeOf(action)), UiTheme.Cream),
+      // Health, stars of a promotion and the treasures of ruins speak for themselves.
+      _ => ("", UiTheme.Cream),
     };
-    var accent = action == TileActionKind.Explode ? UiTheme.Toxic : UiTheme.Cream;
     SoundManager.Instance?.PlayBuild();
-    _board.SpawnFloatingText(packet.Position, actionText, accent);
+    if (text.Length > 0) _board.SpawnFloatingText(packet.Position, text, accent);
     if (action == TileActionKind.Explode) {
       _camera.Shake(0.08f, 0.16f);
       _board.SpawnBurst(packet.Position, UiTheme.Toxic, 12);
     }
+    if (action == TileActionKind.ExamineRuin) TellAboutRuin(packet, knownBefore);
+
     MaybeFollowOpponentAction(packet.PlayerId, packet.Position);
     RecomputeSelectionAndRefresh();
-    RequestFogSyncIfNeeded(packet.PlayerId, packet.Position);
+  }
+
+  private void TellAboutRuin(TileActionAppliedPacket packet, List<string> knownBefore) {
+    var gold = UiTheme.BrassLight;
+    if (packet.PlayerId != _state.MyPlayerId) {
+      _hud.AddActivity($"{PlayerName(packet.PlayerId)} examined a ruin", gold);
+      return;
+    }
+    var reward = (RuinReward)packet.Detail;
+    var found = TechCatalog.RuinRewardText(reward);
+    if (reward == RuinReward.Tech && _state.MyPlayer?.ResearchedTechs.Except(knownBefore).FirstOrDefault() is { } tech)
+      found = $"the secrets of {TechCatalog.TechDisplayName(tech)}";
+    _board.SpawnFloatingText(packet.Position, reward == RuinReward.Stars ? $"+{TileActions.RUIN_STARS}★" : "✦", gold);
+    _hud.ShowToast($"In the ruin: {found}!", gold);
+    _hud.AddActivity($"In the ruin: {found}", gold);
   }
 
   private void OnDiplomacyActionSucceeded(DiplomacyActionSuccessPacket packet) {
     if (packet.GameId != _state.GameId) return;
-    ApplyIncrementalUpdate(packet.Update);
+    ApplyUpdateWithFeedback(packet.Update);
 
     var action = (DiplomacyAction)packet.Action;
     var actor = PlayerName(packet.PlayerId);
@@ -744,9 +866,6 @@ public partial class PolyGame : Node3D {
 
     _hud.ShowToast(message, accent);
     _hud.AddActivity(message, accent);
-
-    if (packet.PlayerId == _state.MyPlayerId && action == DiplomacyAction.EstablishEmbassy && _state.HasFog)
-      _network.RequestGameState(_state.GameId);
 
     RecomputeSelectionAndRefresh();
   }
@@ -783,17 +902,23 @@ public partial class PolyGame : Node3D {
 
   private void OnTurnStarted(TurnStartedPacket packet) {
     if (packet.GameId != _state.GameId) return;
-    var changed = packet.Update.Tiles.Select(t => t.Index).ToArray();
+    var before = _state.MyPlayer;
+    var snapshots = TakeSnapshots(packet.Update, out var changed);
     _state.ApplyTurnStarted(packet);
-    _board.RefreshTiles(_state, changed);
-    _selectedTile = null;
+    ShowChanges(before, snapshots, changed);
+    (_selectedTile, _looksAtGround) = (null, false);
+    _hud.CloseCityRewardModal();
     RecomputeSelectionAndRefresh();
 
     var turnSubtitle = _state.MaxTurns > 0 ? $"Turn {packet.Turn} of {_state.MaxTurns}" : $"Turn {packet.Turn}";
     if (packet.PlayerId == _state.MyPlayerId) {
+      _drums.NewTurn();
+      if (!_drums.War) MusicPlayer.Instance?.Play(Mood.Match);
       _hud.ShowTurnBanner("Your turn", turnSubtitle, UiTheme.Success);
       DisplayServer.WindowRequestAttention();
       _hud.AddActivity($"Turn {packet.Turn}: your turn", UiTheme.Success);
+      // Gifts put off until later, or won while the others were playing.
+      OfferReward(_state.FindMyCapital() ?? Vector2I.Zero);
     }
     else {
       _hud.AddActivity($"Turn {packet.Turn}: {PlayerName(packet.PlayerId)}'s turn", TechCatalog.PlayerColor(packet.PlayerId));
@@ -802,7 +927,7 @@ public partial class PolyGame : Node3D {
 
   private void OnPlayerEliminated(PlayerEliminatedPacket packet) {
     if (packet.GameId != _state.GameId) return;
-    ApplyIncrementalUpdate(packet.Update);
+    ApplyUpdateWithFeedback(packet.Update);
     var red = UiTheme.Danger;
     var msg = $"{PlayerName(packet.PlayerId)} has been eliminated!";
     _hud.ShowToast(msg, red);
@@ -813,6 +938,13 @@ public partial class PolyGame : Node3D {
   private void OnGameOver(GameOverPacket packet) {
     if (packet.GameId != _state.GameId) return;
     _state.ApplyGameOver(packet);
+    var won = packet.Winner != 0 && packet.Winner == _state.MyPlayerId;
+    MusicPlayer.Instance?.Play(won ? Mood.Victory : Mood.Defeat);
+    // Who plays without music still hears how it ended.
+    if (Settings.Instance is { Music: <= 0f }) {
+      if (won) SoundManager.Instance?.PlayVictory();
+      else SoundManager.Instance?.PlayDefeat();
+    }
     _hasClock = false;
     _lastClockSecond = long.MinValue;
     _lastClockOverdue = false;
@@ -830,6 +962,7 @@ public partial class PolyGame : Node3D {
   }
 
   private void OnActionResult(string action, GameActionResult result) {
+    _orderedAt = 0;
     if (result == GameActionResult.Ok) return;
     _hud.ShowToast($"{action}: {TechCatalog.ActionResultMessage(result)}", UiTheme.Danger);
   }
@@ -842,6 +975,7 @@ public partial class PolyGame : Node3D {
   }
 
   private void OnDisconnected() {
+    _orderedAt = 0;
     _hasClock = false;
     _lastClockSecond = long.MinValue;
     _lastClockOverdue = false;

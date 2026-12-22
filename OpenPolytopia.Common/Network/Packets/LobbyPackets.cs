@@ -69,6 +69,19 @@ public partial class SetReadyResponsePacket : IPacket {
   [PacketField] public ulong LobbyId;
 }
 
+/// <summary>Asks for another tribe without leaving the lobby.</summary>
+[GeneratedPacket]
+public partial class SetTribePacket : IPacket {
+  [PacketField] public ulong LobbyId;
+  [PacketField] public uint Tribe;
+}
+
+[GeneratedPacket]
+public partial class SetTribeResponsePacket : IPacket {
+  [PacketField] public LobbyActionResult Result;
+  [PacketField] public ulong LobbyId;
+}
+
 [GeneratedPacket]
 public partial class LobbyUpdatedPacket : IPacket {
   [PacketField] public LobbyData Lobby { get; set; } = new();
@@ -83,4 +96,13 @@ public partial class LobbyDeletedPacket : IPacket {
 public partial class GameStartedPacket : IPacket {
   [PacketField] public ulong LobbyId;
   [PacketField] public List<LobbyPlayerData> Players = [];
+}
+
+internal static class TribeChangePacketRegistration {
+  [System.Runtime.CompilerServices.ModuleInitializer]
+  internal static void Register() {
+    PacketRegistrar.RegisterAllPackets();
+    PacketRegistrar.RegisterPacket<SetTribePacket>(82);
+    PacketRegistrar.RegisterPacket<SetTribeResponsePacket>(83);
+  }
 }

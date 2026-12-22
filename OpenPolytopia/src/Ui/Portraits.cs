@@ -12,23 +12,19 @@ internal static class Portraits {
 
   /// <summary>The first thing a technology gives: a piece, something to build, or the land it opens.</summary>
   public static Texture2D Tech(string id, ClientGameState state, TribeType tribe, Color color) {
-    switch (id) {
-      case "climbing": return Terrain(TileKind.Mountain, tribe);
-      case "ramming": return PortraitStudio.Unit(TroopType.Rammer, tribe, color);
-      case "navigation": return PortraitStudio.Unit(TroopType.Bomber, tribe, color);
-      case "dragon_taming": return PortraitStudio.Unit(TroopType.Knight, tribe, color);
-      case "polarism": return PortraitStudio.Model("terrain/ice", color);
-      case TroopMovement.FOREST_MAGIC: return Building(BuildingType.Hunting, tribe, color);
-      default: break;
-    }
+    var tree = state.TechTreeOf(state.MyPlayerId).Definition;
+    if (id == tree.Resolve(TechIds.CLIMBING)) return Terrain(TileKind.Mountain, tribe);
+    if (tribe == TribeType.Elyrion && id == TechIds.FOREST_MAGIC) return PortraitStudio.Unit(TroopType.Polytaur, tribe, color);
+    if (tribe == TribeType.Elyrion && id == TechIds.DRAGON_TAMING) return PortraitStudio.Unit(TroopType.BabyDragon, tribe, color);
+    var hasPorts = state.Buildings[BuildingType.Port]?.IsFor(tribe) == true;
     foreach (var type in _pieces) {
-      if (type == (tribe == TribeType.Polaris ? TroopType.Archer : TroopType.IceArcher) || !state.Troops.IsRegistered(type)) continue;
-      if (state.Troops[type] is { Cost: > 0 } troop && troop.RequiredTech == id) return PortraitStudio.Unit(type, tribe, color);
+      if (!state.Troops.IsRegistered(type) || !state.Troops.BelongsTo(tribe, type) || state.Troops[type] is not { RequiredTech: { } tech } troop) continue;
+      if ((troop.Cost > 0 || (troop.UpgradeCost > 0 && hasPorts)) && tree.Resolve(tech) == id) return PortraitStudio.Unit(type, tribe, color);
     }
     foreach (var type in _works) {
-      if (state.Buildings[type]?.RequiredTech == id) return Building(type, tribe, color);
+      if (state.Buildings[type] is { RequiredTech: { } tech } work && work.IsFor(tribe) && tree.Resolve(tech) == id) return Building(type, tribe, color);
     }
-    return PortraitStudio.Token("book");
+    return id == "polarism" ? PortraitStudio.Model("terrain/ice", color) : PortraitStudio.Token("book");
   }
 
   /// <summary>What a build option puts on the tile, or takes from it.</summary>
@@ -68,9 +64,27 @@ internal static class Portraits {
       BuildingType.Outpost => PortraitStudio.Model("buildings/outpost", color),
       BuildingType.Fungi => PortraitStudio.Model("buildings/fungi", color),
       BuildingType.Algae => PortraitStudio.Model("buildings/algae", color),
+      BuildingType.Bridge => PortraitStudio.Scene("bridge", models => {
+        var bridge = models["terrain/bridge_hub"].Place(color);
+        foreach (var yaw in (float[])[90f, 270f]) Put(bridge, models["terrain/bridge"], color, Vector3.Zero, yaw);
+        return bridge;
+      }),
+      _ when MonumentFile(type) is { } monument => PortraitStudio.Model(monument, color),
       _ => PortraitStudio.Model("buildings/ruin", color),
     };
   }
+
+  /// <summary>Model of a monument, or null for everything else.</summary>
+  public static string? MonumentFile(BuildingType type) => type switch {
+    BuildingType.AltarOfPeace => "buildings/altar_of_peace",
+    BuildingType.EmperorsTomb => "buildings/emperors_tomb",
+    BuildingType.EyeOfGod => "buildings/eye_of_god",
+    BuildingType.GateOfPower => "buildings/gate_of_power",
+    BuildingType.GrandBazaar => "buildings/grand_bazaar",
+    BuildingType.ParkOfFortune => "buildings/park_of_fortune",
+    BuildingType.TowerOfWisdom => "buildings/tower_of_wisdom",
+    _ => null,
+  };
 
   /// <summary>A town of the given level, on its square.</summary>
   public static Texture2D City(TribeType biome, Color color, int level, bool wall) {
@@ -97,38 +111,10 @@ internal static class Portraits {
         ? City(tile.Biome, TechCatalog.PlayerColor((uint)city.Owner), city.Level, city.Wall)
         : PortraitStudio.Model("buildings/village", color);
     }
-    if (BuildingOn(tile, state) is { } building) return Building(building, tile.Biome, color);
+    if (Construction.TypeAt(state, pos) is { } building) return Building(building, tile.Biome, color);
+    if (TroopMovement.IsBridge(tile)) return Building(BuildingType.Bridge, tile.Biome, color);
     if (tile.Ruin) return PortraitStudio.Model("buildings/ruin", color);
     return Terrain(tile.Kind, tile.Biome, tile.Modifier);
-  }
-
-  private static BuildingType? BuildingOn(Tile tile, ClientGameState state) {
-    if (tile.Building == 0) return null;
-    var tribe = tile.Owner > 0 && state.GetPlayer((uint)tile.Owner) is { } owner ? (TribeType)owner.Tribe : tile.Biome;
-    return tile.Kind switch {
-      TileKind.Field => tile.GetTileBuilding<FieldTileBuilding>() switch {
-        FieldTileBuilding.Farm => tribe == TribeType.Cymanti ? BuildingType.Fungi : BuildingType.Farm,
-        FieldTileBuilding.Windmill => BuildingType.Windmill,
-        FieldTileBuilding.Sawmill => BuildingType.Sawmill,
-        FieldTileBuilding.Forge => BuildingType.Forge,
-        FieldTileBuilding.Market => BuildingType.Market,
-        FieldTileBuilding.Altar => tribe == TribeType.Polaris ? BuildingType.IceBank : BuildingType.Temple,
-        _ => BuildingType.Temple,
-      },
-      TileKind.Forest => tile.GetTileBuilding<ForestTileBuilding>() switch {
-        ForestTileBuilding.LumberHut => BuildingType.LumberHut,
-        ForestTileBuilding.Sanctuary => BuildingType.Sanctuary,
-        _ => BuildingType.ForestTemple,
-      },
-      TileKind.Mountain => tile.GetTileBuilding<MountainTileBuilding>() == MountainTileBuilding.Mine ? BuildingType.Mine : BuildingType.MountainTemple,
-      _ => tile.GetTileBuilding<WaterTileBuilding>() switch {
-        WaterTileBuilding.Port => BuildingType.Port,
-        WaterTileBuilding.Temple => BuildingType.WaterTemple,
-        WaterTileBuilding.Outpost => BuildingType.Outpost,
-        WaterTileBuilding.Algae => BuildingType.Algae,
-        _ => BuildingType.IceBank,
-      },
-    };
   }
 
   /// <summary>A loose tile with its trees, mountain or resource.</summary>
@@ -173,7 +159,7 @@ internal static class Portraits {
   });
 
   /// <summary>What the two cards of a city that grew offer.</summary>
-  public static Texture2D Reward(int level, uint choice, TribeType tribe, Color color) => (level, choice) switch {
+  public static Texture2D Reward(int level, uint choice, TribeType tribe, Color color, TroopType superUnit = TroopType.Giant) => (level, choice) switch {
     (2, 0) => PortraitStudio.Model("cities/workshop", color),
     (2, _) => PortraitStudio.Model("table/compass", color, 0f, -38f),
     (3, 0) => PortraitStudio.Model("cities/wall", color),
@@ -187,7 +173,7 @@ internal static class Portraits {
       return land;
     }),
     (4, _) => PortraitStudio.Model("table/meeples", color, 0f, -34f),
-    (_, 0) => PortraitStudio.Unit(TroopType.Giant, tribe, color),
+    (_, 0) => PortraitStudio.Unit(superUnit, tribe, color),
     _ => PortraitStudio.Model("cities/park", color),
   };
 
