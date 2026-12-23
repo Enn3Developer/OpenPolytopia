@@ -30,6 +30,7 @@ public partial class IsometricCamera : Node3D {
   private float _targetSize = DEFAULT_ZOOM;
   private float _cachedSize = DEFAULT_ZOOM;
   private float _lastNotifiedShadowZoom = -1f;
+  private (BoardRenderer? Board, Vector3 Place, float Size, Vector2 Screen, bool Current) _told;
   private Vector3 _targetPosition;
   private Vector3 _cachedPosition;
   private Vector2 _minBound;
@@ -53,6 +54,9 @@ public partial class IsometricCamera : Node3D {
   private bool _shakeActive;
 
   public Camera3D Camera { get; private set; } = null!;
+
+  /// <summary>Which way it looks, always the same.</summary>
+  public static Basis View { get; } = Basis.FromEuler(new Vector3(Mathf.DegToRad(CAMERA_PITCH_DEGREES), Mathf.DegToRad(CAMERA_YAW_DEGREES), 0f));
 
   /// <summary>Whether the arrows move the camera, as the letters do.</summary>
   public bool PansWithArrows { get; set; } = true;
@@ -91,6 +95,7 @@ public partial class IsometricCamera : Node3D {
       if (clampedSize != _cachedSize) {
         SetCameraSize(clampedSize);
       }
+      TellBoard();
     }
   }
 
@@ -99,6 +104,7 @@ public partial class IsometricCamera : Node3D {
     if (instant) {
       Position = _targetPosition;
       _cachedPosition = _targetPosition;
+      TellBoard();
     }
   }
 
@@ -118,6 +124,7 @@ public partial class IsometricCamera : Node3D {
     _targetPosition = ClampPosition(new Vector3(middle, 0f, middle));
     Position = _targetPosition;
     _cachedPosition = _targetPosition;
+    TellBoard();
   }
 
   public void Shake(float intensity = 0.08f, float duration = 0.16f) {
@@ -178,6 +185,21 @@ public partial class IsometricCamera : Node3D {
         Camera.Position = _baseCameraLocalPos + (camBasis.X * offsetX) + (camBasis.Y * offsetY);
       }
     }
+    TellBoard();
+  }
+
+  /// <summary>
+  /// Lets the board know what is on screen whenever that changes, so that it can leave out the rest. If somebody else is
+  /// filming, it must leave out nothing.
+  /// </summary>
+  private void TellBoard() {
+    if (!IsInsideTree() || ResolveBoardRenderer() is not { } board) return;
+    var (place, screen) = (Camera.GlobalPosition, GetViewport().GetVisibleRect().Size);
+    var now = (board, place, _cachedSize, screen, Camera.Current);
+    if (_told == now || screen.Y < 1f) return;
+    _told = now;
+    var size = new Vector2(_cachedSize * screen.X / screen.Y, _cachedSize);
+    board.ShowOnly(Camera.Current ? new Rect2(ModelBatcher.OnScreen(View, place) - (size * 0.5f), size) : null);
   }
 
   public override void _UnhandledInput(InputEvent @event) {
@@ -215,7 +237,7 @@ public partial class IsometricCamera : Node3D {
     Camera.Projection = Camera3D.ProjectionType.Orthogonal;
     Camera.Near = 1.0f;
     Camera.Far = 90f;
-    Camera.RotationDegrees = new Vector3(CAMERA_PITCH_DEGREES, CAMERA_YAW_DEGREES, 0f);
+    Camera.Basis = View;
     Camera.Position = new Vector3(0f, PICK_PLANE_Y, 0f) + (Camera.Basis.Z * CAMERA_DISTANCE);
     _baseCameraLocalPos = Camera.Position;
     Camera.Current = true;
@@ -239,6 +261,7 @@ public partial class IsometricCamera : Node3D {
     _cachedSize = size;
     OnZoomChanged?.Invoke(_cachedSize);
     NotifyShadowFrustum(_cachedSize);
+    TellBoard();
   }
 
   private void NotifyShadowFrustum(float zoom) {

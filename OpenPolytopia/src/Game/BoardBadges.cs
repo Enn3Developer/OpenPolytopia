@@ -170,7 +170,7 @@ internal sealed partial class BoardBadges : CanvasLayer {
     var hooks = new Hooks(camera, screen, Mathf.Clamp(REFERENCE_ZOOM / zoom, far ? 0.70f : 0.84f, 1.12f));
     var anyMoved = moved;
     foreach (var (pos, entry) in _units) {
-      if (far || entry.Piece == null || !IsInstanceValid(entry.Piece) || _forecasts.Exists(f => f.Tile == pos)) {
+      if (far || entry.Piece == null || !IsInstanceValid(entry.Piece) || HasForecast(pos)) {
         entry.Tag.Visible = false;
         continue;
       }
@@ -193,6 +193,13 @@ internal sealed partial class BoardBadges : CanvasLayer {
       entry.Sign.Position -= new Vector2(0f, Mathf.Round(lift));
     }
     foreach (var (tag, _, anchor) in _forecasts) (hooks with { Scale = 1f }).Hang(tag, anchor);
+  }
+
+  private bool HasForecast(Vector2I tile) {
+    foreach (var (_, at, _) in _forecasts) {
+      if (at == tile) return true;
+    }
+    return false;
   }
 
   /// <summary>

@@ -21,5 +21,5 @@ void fragment() {
   ALBEDO = paint;
   ROUGHNESS = 0.55;
   SPECULAR = varnish;
-  EMISSION = paint * max(shine, glow * glow_energy);
+  EMISSION = paint * max(shine, glow * glow_energy) + ALBEDO * from_window(NORMAL, VIEW_MATRIX);
 }

@@ -6,6 +6,8 @@ render_mode diffuse_burley, specular_schlick_ggx;
 // Coast bits tell which neighbors are land, shelf bits which ones are water of the other depth.
 // Order of the bits: 1 +X, 2 -X, 4 +Z, 8 -Z, 16 +X+Z, 32 -X+Z, 64 +X-Z, 128 -X-Z.
 
+#include "window.gdshaderinc"
+
 uniform vec3 coast_color : source_color = vec3(0.494, 0.812, 0.788);
 uniform vec3 shallow_color : source_color = vec3(0.271, 0.647, 0.710);
 uniform vec3 ocean_color : source_color = vec3(0.153, 0.396, 0.553);
@@ -112,4 +114,5 @@ void fragment() {
   NORMAL = mix(NORMAL, normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz), top * (1.0 - foam));
   ROUGHNESS = mix(0.34, 0.8, foam);
   SPECULAR = varnish;
+  EMISSION = ALBEDO * from_window(NORMAL, VIEW_MATRIX);
 }
