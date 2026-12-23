@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cijdn3ib7oktj"
-path="res://.godot/imported/fungi.glb-33026e519f892ae93b67758c42cd8c27.scn"
+uid="uid://8trkrx48afqp"
+path="res://.godot/imported/fungi_2.glb-9faa78402133f55db009225f3adbbe33.scn"
 
 [deps]
 
-source_file="res://assets/models/buildings/fungi.glb"
-dest_files=["res://.godot/imported/fungi.glb-33026e519f892ae93b67758c42cd8c27.scn"]
+source_file="res://assets/models/buildings/fungi_2.glb"
+dest_files=["res://.godot/imported/fungi_2.glb-9faa78402133f55db009225f3adbbe33.scn"]
 
 [params]
 

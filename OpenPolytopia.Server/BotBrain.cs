@@ -265,12 +265,17 @@ public static class BotBrain {
     var game = turn.Game;
     var building = game.Buildings[type]!;
     var city = game.Cities[(uint)game.Grid[position].City];
-    var population = Construction.PopulationOf(game, position, type);
+    // Fungi start small, but not for long.
+    var population = type == BuildingType.Fungi
+      ? Construction.MAX_FUNGI_LEVEL
+      : Construction.PopulationOf(game, position, type);
     var score = (population / Math.Max(1.0, building.Cost)) + (city.Population + population > city.Level ? 3.0 : 0.0);
     return type switch {
       _ when building.Wonder != Wonder.None => 100.0 + score,
       BuildingType.Market => Construction.MarketStars(game, position) * 0.6,
       BuildingType.Sanctuary => Construction.SanctuaryStars(game, position) * 0.6,
+      BuildingType.Clathrus => Construction.ClathrusStars(game, turn.BotId, position) * 0.6,
+      BuildingType.Mycelium => !city.Connected && HasCityNear(turn, position) ? 1.5 : 0.0,
       BuildingType.IceBank => 0.3,
       _ when building.IsTemple => turn.Bot.Stars >= building.Cost + PLAN_AHEAD_STARS ? score : 0.0,
       BuildingType.Windmill or BuildingType.Sawmill or BuildingType.Forge when population == 0 => 0.0,
@@ -278,6 +283,12 @@ public static class BotBrain {
       _ => score
     };
   }
+
+  /// <summary>Whether the roots of a mycelium could find a city of the bot other than the one it grows in.</summary>
+  private static bool HasCityNear(BotTurn turn, Vector2I position) => turn.Game.CityIdsOf(turn.BotId).Any(id =>
+    id != (uint)turn.Game.Grid[position].City &&
+    MatchExtensions.Distance(position, turn.Game.Grid.IndexToGridPosition(turn.Game.Cities.GetIndex(id))) <=
+    TradeNetwork.ROOT_REACH);
 
   private static bool TryResearch(BotTurn turn, out BotStepResult step) {
     step = default;

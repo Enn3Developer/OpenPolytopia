@@ -1,11 +1,14 @@
 namespace OpenPolytopia.Server;
 
-using System.IO.Compression;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
+using OpenPolytopia.Common.Network;
 using OpenPolytopia.Common.Network.Packets;
 
-public sealed record ReplayFrame(uint Turn, byte[] PackedTiles, int[] Scores);
+/// <summary>
+/// What servers before 0.4.0 wrote down at every turn of a match; the ones that were being played then still have some.
+/// </summary>
+public sealed record OldReplayFrame(uint Turn, byte[] PackedTiles, int[] Scores);
 
 /// <summary>Wraps a running <see cref="Game"/> with server-side connection and snapshot bookkeeping.</summary>
 public class GameSession {
@@ -20,7 +23,6 @@ public class GameSession {
   private readonly uint[] _noteSnapshot;
   private readonly uint[] _builtSnapshot;
   private readonly byte[] _staticTerrain;
-  private readonly List<ReplayFrame> _replayFrames = [];
   private readonly HashSet<uint> _spectatorConnections = [];
   private readonly List<GameStatePacket> _spectatorSnapshots = [];
   private readonly Dictionary<int, HashSet<uint>> _visibleHiddenTroops = new();
@@ -28,6 +30,9 @@ public class GameSession {
   private readonly Dictionary<int, HashSet<uint>> _knownTiles = [];
   /// <summary>Tiles of the last update that changed for everybody, and not just for who stands on them.</summary>
   private readonly HashSet<uint> _changedLand = [];
+  /// <summary>The explorer of the last update, if there was one.</summary>
+  private ExplorerTrail? _explorer;
+  private ReplayRecorder _recorder;
 
   public ulong Id { get; }
   public Game Game { get; }
@@ -37,7 +42,8 @@ public class GameSession {
   public IReadOnlyDictionary<int, uint> Accounts => _accounts;
   public IReadOnlyDictionary<int, string> Names => _names;
   public IReadOnlyCollection<uint> SpectatorConnections => _spectatorConnections;
-  public IReadOnlyList<ReplayFrame> ReplayFrames => _replayFrames;
+  /// <summary>The match so far, see <see cref="Replay"/>.</summary>
+  public byte[] Recording => _recorder.ToArray();
   public bool IsSpectatorDelayed => Game.Settings.FogEnabled && Game.Settings.SpectatorDelay && !Game.Over;
 
   internal GameSession(ulong id, Game game, Dictionary<int, uint> connections, Dictionary<int, string> names) {
@@ -51,54 +57,68 @@ public class GameSession {
     var cells = (int)(Game.Grid.Size * Game.Grid.Size);
     _staticTerrain = new byte[cells];
     for (var i = 0u; i < cells; i++) _staticTerrain[i] = (byte)Game.Grid[i].Kind;
-    RecordReplayFrame();
+    _recorder = StartRecording();
+    _recorder.Add(BoardNow());
     RecordSpectatorSnapshot();
   }
 
-  public void RecordReplayFrame(bool forceReplaceCurrentTurn = false) {
-    var cells = (int)(Game.Grid.Size * Game.Grid.Size);
-    var packed = new byte[cells];
-    for (var i = 0u; i < cells; i++) {
-      var tile = Game.Grid[i];
-      var owner = Math.Clamp(tile.Owner, 0, 31);
-      var cityLevel = tile.Kind == TileKind.Village && tile.City > 0
-        ? Math.Min(Game.Cities[(uint)tile.City].Level, 7)
-        : 0;
-      packed[i] = (byte)(owner | (cityLevel << 5));
-    }
-    var scores = new int[Game.Players.Count];
-    for (var i = 0; i < Game.Players.Count; i++) scores[i] = Game.Players[i].Score.ScoreValue;
-    var frame = new ReplayFrame(Game.Turn, packed, scores);
-    if (_replayFrames.Count > 0 && _replayFrames[^1].Turn == Game.Turn) {
-      if (forceReplaceCurrentTurn) _replayFrames[^1] = frame;
-      return;
-    }
-    _replayFrames.Add(frame);
+  // Replay ---------------------------------------------------------------------------------------------------------------
+
+  private ReplayRecorder StartRecording() =>
+    new(Game.Grid.Size, Game.Settings.MaxTurns, [.. Game.Players.Select(p => (uint)p.Id)]);
+
+  /// <summary>The whole match as it is now.</summary>
+  private ReplayFrame BoardNow() => Board(new GameUpdate {
+    Tiles = [.. Enumerable.Range(0, _tileSnapshot.Length).Select(i => ReadTile((uint)i))],
+    Players = [.. Game.Players.Select(BuildPlayerData)]
+  });
+
+  private ReplayFrame Board(GameUpdate update) => new() {
+    Event = ReplayEvent.Board, Player = (uint)Game.CurrentPlayer, Numbers = [Game.Turn], Update = update
+  };
+
+  /// <summary>Writes down what has just happened, in the words that everybody was told about it.</summary>
+  public void Record(IPacket? news, GameUpdate update) {
+    bool KnowsTheTurn() => _recorder.Turn == Game.Turn && _recorder.CurrentPlayer == (uint)Game.CurrentPlayer;
+    var frame = news == null ? null : ReplayFrame.Of(news, update);
+    _recorder.Add(frame == null || (frame.Event == ReplayEvent.Turn && KnowsTheTurn()) ? Board(update) : frame);
+    // Whoever gives up passes the turn without a word.
+    if (Game.Over || KnowsTheTurn()) return;
+    _recorder.Add(new ReplayFrame {
+      Event = ReplayEvent.Turn, Player = (uint)Game.CurrentPlayer, Numbers = [Game.Turn]
+    });
   }
 
-  internal void RestoreReplayFrames(IEnumerable<ReplayFrame>? frames) {
-    if (frames == null) return;
-    var list = frames.ToList();
-    if (list.Count == 0) return;
-    _replayFrames.Clear();
-    _replayFrames.AddRange(list);
+  public void RecordEnd(GameUpdate update) => _recorder.Add(new ReplayFrame {
+    Event = ReplayEvent.End, Player = (uint)Game.Winner, Numbers = [(uint)Game.Winner], Update = update
+  });
+
+  /// <summary>
+  /// Picks up the recording of a match that comes back from the database. It may be missing, or in the old form: what it
+  /// doesn't know about the present is added at the end.
+  /// </summary>
+  public void ResumeRecording(byte[]? recording, IReadOnlyList<OldReplayFrame>? oldFrames) {
+    try {
+      if (recording != null) _recorder = ReplayRecorder.Resume(recording);
+      else if (oldFrames is { Count: > 0 }) {
+        var players = Game.Players.Select(p => new ReplayPlayerMeta { PlayerId = (uint)p.Id, Tribe = (uint)p.Tribe }).ToList();
+        var recorder = StartRecording();
+        foreach (var frame in Replay.FromBorders(_staticTerrain, players, [.. oldFrames.Select(f => (f.Turn, f.PackedTiles, f.Scores))]))
+          recorder.Add(frame);
+        _recorder = recorder;
+      }
+      else return;
+    }
+    catch (Exception e) when (e is InvalidDataException or IOException) {
+      // A match is worth more than its replay, which starts from here.
+      Console.WriteLine($"The recording of game {Id} is lost: {e.Message}");
+      return;
+    }
+    var now = BoardNow();
+    if (_recorder.IsNews(now.Update)) _recorder.Add(now);
   }
 
   public CompletedMatchRecord BuildCompletedMatchRecord(long finishedAtUnixMs) {
-    RecordReplayFrame(forceReplaceCurrentTurn: true);
-    byte[] compressed;
-    using (var ms = new MemoryStream()) {
-      using (var gzip = new GZipStream(ms, CompressionLevel.Fastest, leaveOpen: true))
-      using (var writer = new BinaryWriter(gzip)) {
-        writer.Write((uint)_replayFrames.Count);
-        foreach (var frame in _replayFrames) {
-          writer.Write(frame.Turn);
-          writer.Write(frame.PackedTiles);
-          foreach (var score in frame.Scores) writer.Write(score);
-        }
-      }
-      compressed = ms.ToArray();
-    }
     var players = Game.Players
       .Select(p => new CompletedMatchPlayer(
         p.Id,
@@ -122,7 +142,7 @@ public class GameSession {
       finishedAtUnixMs,
       Game.Grid.Size,
       _staticTerrain,
-      compressed,
+      Recording,
       players);
   }
 
@@ -208,6 +228,8 @@ public class GameSession {
       _builtSnapshot[i] = tile.BuiltTurn;
     }
     foreach (var player in Game.Players) update.Players.Add(BuildPlayerData(player));
+    _explorer = Game.TakeExplorerTrail();
+    if (_explorer != null) update.ExplorerTrail = [.. _explorer.Tiles.Select(Game.Grid.GridPositionToIndex)];
     return update;
   }
 
@@ -229,7 +251,13 @@ public class GameSession {
   public GameUpdate FilterUpdateFor(int viewerPlayerId, GameUpdate fullUpdate) {
     if (Game[viewerPlayerId] is not { }) return new GameUpdate { Players = fullUpdate.Players };
     var visible = Game.GetVisibleTiles(viewerPlayerId);
-    var filtered = new GameUpdate { Players = fullUpdate.Players };
+    var filtered = new GameUpdate {
+      Players = fullUpdate.Players, SensedRuins = [.. Game.SensedRuins(viewerPlayerId)]
+    };
+    // Only who sees through the eyes of an explorer gets to know where it went.
+    if (_explorer is { } explorer &&
+        (explorer.Player == viewerPlayerId || Game.AreTeammates(explorer.Player, viewerPlayerId)))
+      filtered.ExplorerTrail = fullUpdate.ExplorerTrail;
     HashSet<uint> included = [];
     foreach (var tile in fullUpdate.Tiles) {
       if (!visible.Contains(tile.Index)) continue;
@@ -345,7 +373,8 @@ public class GameSession {
       Over = Game.Over, Winner = (uint)Game.Winner,
       Players = [.. Game.Players.Select(BuildPlayerData)], Tiles = tiles, Troops = troops, FogMask = fogMask,
       FogEnabled = Game.Settings.FogEnabled, IsSpectator = false, SpectatorDelayed = false,
-      TileOverlays = overlays, TroopStatuses = statuses, TroopNotes = notes, BuiltTurns = built
+      TileOverlays = overlays, TroopStatuses = statuses, TroopNotes = notes, BuiltTurns = built,
+      SensedRuins = [.. Game.SensedRuins(viewerPlayerId)]
     };
   }
 

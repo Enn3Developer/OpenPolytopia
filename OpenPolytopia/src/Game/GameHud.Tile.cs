@@ -189,7 +189,7 @@ public partial class GameHud {
     var color = TechCatalog.PlayerColor((uint)city.Owner);
     var besieged = state.IsBesieged((uint)tile.City);
     (_subjectHead.Disc, _subjectHead.Portrait) = (color, Portraits.Tile(state, pos));
-    _subjectTitle.Text = CityNames.NameFor(tile.Biome, (uint)tile.City, pos);
+    _subjectTitle.Text = state.CityNameAt(pos);
     if (city.Capital) _subjectTags.AddChild(Ui.Token("crown", 30f));
     if (besieged) _subjectTags.AddChild(Ui.Pill("Besieged", UiTheme.Danger, "An enemy on the city keeps its stars from you"));
     _subjectStats.AddChild(Ui.Text($"Level {city.Level}", "Number"));
@@ -218,10 +218,8 @@ public partial class GameHud {
   }
 
   /// <summary>Name of what is on the ground, cities included.</summary>
-  private static string PlaceName(ClientGameState state, Vector2I pos) {
-    var tile = state.Grid[pos];
-    return state.GetCityAt(pos) is { Owner: > 0 } ? CityNames.NameFor(tile.Biome, (uint)tile.City, pos) : TileName(state, pos);
-  }
+  private static string PlaceName(ClientGameState state, Vector2I pos) =>
+    state.GetCityAt(pos) is { Owner: > 0 } ? state.CityNameAt(pos) : TileName(state, pos);
 
   private static string TileName(ClientGameState state, Vector2I pos) {
     var tile = state.Grid[pos];
@@ -229,8 +227,12 @@ public partial class GameHud {
     if (Construction.TypeAt(state, pos) is { } building) return TechCatalog.BuildingDisplayName(building);
     if (tile.Ruin) return "Ancient Ruin";
     if (TroopMovement.IsBridge(tile)) return "Bridge";
-    return ResourceName(tile) ?? TileKindName(tile.Kind);
+    return SeesSpores(state, pos) ? "Spores" : ResourceName(tile) ?? TileKindName(tile.Kind);
   }
+
+  /// <summary>Where the others see crops, Cymanti see something to plant fungi on.</summary>
+  private static bool SeesSpores(ClientGameState state, Vector2I pos) =>
+    state.MyPlayerId != 0 && state.TribeOf(state.MyPlayerId) == TribeType.Cymanti && Construction.HasSpores(state, pos);
 
   /// <summary>What the name of the tile leaves out: how a building is doing, its ground, whatever covers it, the road.</summary>
   private static string TileNote(ClientGameState state, Vector2I pos) {
@@ -294,7 +296,7 @@ public partial class GameHud {
       facts.Add(("Stars", stars > city.Stars ? $"+{stars} every turn, {stars - city.Stars} from its buildings" : $"+{stars} every turn"));
       facts.Add(("Units", $"{city.Troops} of {Training.CapacityOf(city)}"));
       if (city.Capital) facts.Add(("Capital", "the city to protect"));
-      else if (city.Connected) facts.Add(("Connected", "a road or a port links it to the capital"));
+      else if (city.Connected) facts.Add(("Connected", "it trades with the capital: +1 population in both"));
       if (city.Wall) facts.Add(("City wall", "units inside defend much better"));
       if (city.Forge) facts.Add(("Workshop", "+1 star every turn"));
       if (city.Parks > 0) facts.Add(("Parks", $"+{city.Parks} star{(city.Parks == 1 ? "" : "s")} every turn"));
@@ -305,11 +307,12 @@ public partial class GameHud {
     if (ResourceName(tile) == "Starfish") facts.Add(("Starfish", "8 stars for a ship that starts its turn here, with Navigation"));
     if (tile.Roads) facts.Add(("Road", "from road to road units move twice as far"));
     if (IsLighthouse(state, pos)) facts.Add(("Lighthouse", "one in every corner: finding it brings people to your capital"));
+    if (SeesSpores(state, pos)) facts.Add(("Spores", "fungi grow here, a little taller every turn"));
     switch (state.GetOverlay(pos)) {
       case TileOverlay.Ice: facts.Add(("Ice", "can be crossed on foot, not by ship")); break;
       case TileOverlay.Algae: facts.Add(("Algae", "Cymanti units cross it, the others stop here")); break;
       case TileOverlay.Flooded: facts.Add(("Flooded", "Aquarion units move faster here")); break;
-      case TileOverlay.Spores: facts.Add(("Spores", "Cymanti can grow fungi here")); break;
+      case TileOverlay.Spores when !SeesSpores(state, pos): facts.Add(("Spores", "Cymanti can grow fungi here")); break;
     }
     return facts;
   }
@@ -499,10 +502,26 @@ public partial class GameHud {
     // What a click would do comes before what is there.
     if (selectedTile is { } sel && state.GetInfiltratePreview(sel, at) is { } infiltrate)
       return (title, $"Infiltrate — steal {infiltrate.StealStars} stars, {infiltrate.RebelCount} {infiltrate.RebelKind} revolt");
+    if (hoveredAttack is { Imagined: true } duel && selectedTile is { } fighter) return (title, $"{note}\n{Thought(state, fighter, duel)}");
     if (hoveredAttack is { Converts: true, ExpectedDamage: 0 }) return (title, "Click to bring it to your side");
     if (hoveredAttack != null) return ("", "");
     if (TryGetNavalTransitionHint(state, selectedTile, at, reachableTiles) is { } naval) return (title, naval);
     return tile.Ruin && !troop.IsValid() ? ("Ancient Ruin", "A unit that starts its turn here can examine it") : (title, note);
+  }
+
+  /// <summary>A fight that isn't going to happen now, in words.</summary>
+  private static string Thought(ClientGameState state, Vector2I fighter, AttackTargetInfo duel) {
+    var attacker = state.Troops[fighter];
+    var name = TechCatalog.TroopDisplayName(attacker.Type);
+    var who = attacker.Player == state.MyPlayerId ? $"your {name}" : $"{PlayerDisplayName(state.GetPlayer(attacker.Player))}'s {name}";
+    var given = duel switch {
+      { KillsTarget: true } => "kills it",
+      { Converts: true, ExpectedDamage: 0 } => "converts it",
+      { Converts: true } => $"deals {duel.ExpectedDamage} and converts it",
+      _ => $"deals {duel.ExpectedDamage}",
+    };
+    var taken = duel.KillsAttacker ? ", dies" : duel.RetaliationDamage > 0 ? $", takes {duel.RetaliationDamage}" : "";
+    return $"What if {who} attacked: {given}{taken}";
   }
 
   /// <summary>The note waits for the pointer to rest on a tile, and stays out of the way of buttons and panels.</summary>

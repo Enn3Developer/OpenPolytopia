@@ -239,8 +239,8 @@ public enum FieldTileBuilding {
 }
 public enum ForestTileBuilding { None = 0, LumberHut = 1, Temple = 2, Sanctuary = 3 }
 public enum MountainTileBuilding { None = 0, Mine = 1, Temple = 2 }
-public enum WaterTileBuilding { None = 0, Port = 1, Temple = 2, Outpost = 3, Algae = 4 }
-public enum OceanTileBuilding { None = 0, Temple = 2, Outpost = 3, Algae = 4 }
+public enum WaterTileBuilding { None = 0, Port = 1, Temple = 2, Outpost = 3, Algae = 4, Clathrus = 5 }
+public enum OceanTileBuilding { None = 0, Temple = 2, Outpost = 3, Algae = 4, Clathrus = 5 }
 public enum VillageTileBuilding { None = 0 }
 
 public enum TileOverlay : byte { None = 0, Ice = 1, Algae = 2, Flooded = 3, Spores = 4 }

@@ -17,6 +17,7 @@ public partial class BoardRenderer {
   private const float RAIL = 0.468f;
   private const float LIGHTHOUSE_CORNER = 0.27f;
   private const int ICE_BANK = 6;
+  private const float TABLE_SPAN = 4.4f;
 
   private static readonly Color _fogColor = Color.FromHtml("#4A6A80");
   private static readonly Color _cloudColor = Colors.White;
@@ -46,13 +47,14 @@ public partial class BoardRenderer {
         var pos = state.Grid.IndexToGridPosition(i);
         var occupied = state.Troops[pos].IsValid();
         var site = new Site(state, pos, state.Grid[i], HashTile(pos.X, pos.Y), occupied);
-        if (!state.IsTileExplored(pos)) {
+        if (!IsShown(state, pos)) {
           LayFaceDown(site);
           continue;
         }
         if (occupied) _tilesBuiltWithTroop.Add(i);
         BuildTile(site);
       }
+      LayTradeRoutes(state);
     }
     _scenery.Commit(new Aabb(new Vector3(-8f, -2f, -8f), new Vector3(size + 16f, 8f, size + 16f)));
   }
@@ -70,7 +72,7 @@ public partial class BoardRenderer {
     else {
       if (tile.Roads) LayRoad(site);
       if (tile.Wonder != Wonder.None) Put(site, Portraits.MonumentFile(Monuments.BuildingOf(tile.Wonder))!, BuildingSpot(site), size: BuildingSize(site));
-      if (tile.Ruin) Put(site, "buildings/ruin", BuildingSpot(site), Chance(site.Hash, 1) < 0.5f ? 0f : 90f, BuildingSize(site));
+      if (tile.Ruin) BuildRuin(site);
       switch (tile.Kind) {
         case TileKind.Field: BuildField(site); break;
         case TileKind.Forest: BuildForest(site); break;
@@ -80,6 +82,14 @@ public partial class BoardRenderer {
     }
     if (tile.Owner > 0) LayBorder(site);
     if (GameHud.IsLighthouse(site.State, site.Pos)) Put(site, "buildings/lighthouse", LighthouseSpot(site), size: 0.78f);
+  }
+
+  /// <summary>In the mountains a ruin lies on the ledge in front of the rock, or beside it when a piece needs the ledge.</summary>
+  private void BuildRuin(in Site site) {
+    var yaw = Chance(site.Hash, 1) < 0.5f ? 0f : 90f;
+    if (site.Tile.Kind != TileKind.Mountain) Put(site, "buildings/ruin", BuildingSpot(site), yaw, BuildingSize(site));
+    else if (site.Occupied) Put(site, "buildings/ruin", new Vector3(0.31f, 0.01f, -0.17f), 0f, 0.44f);
+    else Put(site, "buildings/ruin", new Vector3(0.15f, LEDGE_Y * 0.93f, 0.15f), 0f, 0.74f);
   }
 
   /// <summary>Lighthouses keep to the very corner of the map, whatever else is on the tile.</summary>
@@ -132,6 +142,11 @@ public partial class BoardRenderer {
 
     _tableMaterial?.SetShaderParameter("center", new Vector2(middle, middle));
     _tableMaterial?.SetShaderParameter("reach", span * 0.7071f);
+    // The table goes on until its light has died, however big the board is.
+    if (_table != null) {
+      var size = Mathf.Max(1f, span * TABLE_SPAN / _tableSize);
+      _table.Transform = new Transform3D(Basis.FromScale(new Vector3(size, 1f, size)), new Vector3(middle, _table.Position.Y, middle));
+    }
 
     // Things somebody left on the table, always at the same distance from the tray.
     var far = middle + (span * 0.5f);
@@ -153,13 +168,18 @@ public partial class BoardRenderer {
     var place = new Transform3D(new Basis(Vector3.Up, (hash % 4) * Mathf.Pi * 0.5f), TileOrigin(site.Pos) + new Vector3(0f, LAND_TOP_Y, 0f));
     _scenery.Add(_models[FogModel(hash)], place, ModelBatcher.Dye(shade, QuietSeed(hash)), shadow: false);
 
-    // Clouds gather where the known world ends.
+    if (site.State.SensesRuinAt(site.Pos)) {
+      _scenery.Add(_models["terrain/ruin_flame"], new Transform3D(Basis.Identity, place.Origin), ModelBatcher.Dye(Colors.White, QuietSeed(hash)), shadow: false, LoadMaterial(FLAME_MATERIAL));
+      return;
+    }
+
+    // Clouds gather where the known world ends. They show their front to the player, give or take a little.
     var frontier = false;
-    foreach (var dir in _allDirs) frontier |= site.State.IsInside(site.Pos + dir) && site.State.IsTileExplored(site.Pos + dir);
-    if (Chance(hash, 3) > (frontier ? 0.45f : 0.16f)) return;
-    var size = 0.80f + (0.30f * Chance(hash, 4));
-    var spot = new Vector3((Chance(hash, 5) - 0.5f) * 0.24f, LAND_TOP_Y + 0.05f, (Chance(hash, 6) - 0.5f) * 0.24f);
-    var basis = new Basis(Vector3.Up, Chance(hash, 7) * Mathf.Tau).Scaled(new Vector3(size, size, size));
+    foreach (var dir in _allDirs) frontier |= site.State.IsInside(site.Pos + dir) && IsShown(site.State, site.Pos + dir);
+    if (Chance(hash, 3) > (frontier ? 0.30f : 0.13f)) return;
+    var size = 0.92f + (0.34f * Chance(hash, 4));
+    var spot = new Vector3((Chance(hash, 5) - 0.5f) * 0.24f, LAND_TOP_Y + 0.06f, (Chance(hash, 6) - 0.5f) * 0.24f);
+    var basis = new Basis(Vector3.Up, Mathf.DegToRad(45f + ((Chance(hash, 7) - 0.5f) * 36f))).Scaled(new Vector3(size, size, size));
     _scenery.Add(_models[(hash % 3) switch { 0 => "terrain/cloud_a", 1 => "terrain/cloud_b", _ => "terrain/cloud_c" }], new Transform3D(basis, TileOrigin(site.Pos) + spot), ModelBatcher.Dye(_cloudColor, Chance(hash, 8)));
   }
 
@@ -184,17 +204,17 @@ public partial class BoardRenderer {
     }
   }
 
-  private static float? SeaLevel(ClientGameState state, Vector2I pos) =>
-    state.IsInside(pos) && state.IsTileExplored(pos) && IsSea(state.Grid[pos].Kind) ? TileTopY(state.Grid[pos].Kind) : null;
+  private float? SeaLevel(ClientGameState state, Vector2I pos) =>
+    state.IsInside(pos) && IsShown(state, pos) && IsSea(state.Grid[pos].Kind) ? TileTopY(state.Grid[pos].Kind) : null;
 
   private void LaySea(in Site site) {
     var (coast, shelf, ocean) = (0, 0, site.Tile.Kind == TileKind.Ocean);
     for (var i = 0; i < _allDirs.Length; i++) {
       var next = site.Pos + _allDirs[i];
-      if (!site.State.IsInside(next) || !site.State.IsTileExplored(next)) continue;
+      if (!site.State.IsInside(next) || !IsShown(site.State, next)) continue;
       var kind = site.State.Grid[next].Kind;
       if (!IsSea(kind)) coast |= 1 << i;
-      else if (ocean && kind == TileKind.Water) shelf |= 1 << i;
+      else if (kind != site.Tile.Kind) shelf |= 1 << i;
     }
     var frozen = site.State.GetOverlay(site.Pos) == TileOverlay.Ice;
     var info = new Color(coast / 255f, ocean ? 1f : 0f, frozen ? 1f : 0f, shelf / 255f);
@@ -267,6 +287,9 @@ public partial class BoardRenderer {
       case ForestTileBuilding.Sanctuary:
         Put(site, "buildings/sanctuary", BuildingSpot(site), size: BuildingSize(site));
         break;
+      case var _ when Construction.IsMycelium(site.Tile):
+        Put(site, "buildings/mycelium", BuildingSpot(site), size: BuildingSize(site));
+        break;
       default:
         if (animal) Put(site, "animals/" + site.Biome, site.Occupied ? new Vector3(-0.17f, 0f, -0.12f) : new Vector3(0.13f, 0f, 0.13f), 18f + (Chance(site.Hash, 9) * 54f), site.Occupied ? 0.90f : 1.18f);
         break;
@@ -310,6 +333,9 @@ public partial class BoardRenderer {
       case WaterTileBuilding.Algae:
         Put(site, "buildings/algae", BuildingSpot(site), size: BuildingSize(site));
         return;
+      case WaterTileBuilding.Clathrus:
+        Put(site, "buildings/clathrus", BuildingSpot(site), size: BuildingSize(site));
+        return;
     }
 
     var spot = site.Occupied ? new Vector3(-0.24f, 0f, -0.20f) : Vector3.Zero;
@@ -326,14 +352,11 @@ public partial class BoardRenderer {
 
   // Buildings -----------------------------------------------------------------------------------------------------------------------
 
-  private static bool BelongsTo(in Site site, TribeType tribe) =>
-    site.Tile.Biome == tribe || (site.Tile.Owner > 0 && site.State.GetPlayer((uint)site.Tile.Owner) is { } owner && (TribeType)owner.Tribe == tribe);
-
   private void BuildOnField(in Site site, FieldTileBuilding building) {
     var (spot, size) = (BuildingSpot(site), BuildingSize(site));
     switch (building) {
-      case FieldTileBuilding.Farm when BelongsTo(site, TribeType.Cymanti):
-        Put(site, "buildings/fungi", spot, size: size);
+      case FieldTileBuilding.Farm when Construction.TypeAt(site.State, site.Pos) == BuildingType.Fungi:
+        Put(site, $"buildings/fungi_{Construction.LevelOf(site.State, site.Pos)}", spot, size: size);
         break;
       case FieldTileBuilding.Farm:
         Put(site, "buildings/farm");
@@ -351,7 +374,7 @@ public partial class BoardRenderer {
       case FieldTileBuilding.Forge: Put(site, "buildings/forge", spot, size: size); break;
       case FieldTileBuilding.Market: Put(site, "buildings/market", spot, size: size); break;
       case FieldTileBuilding.Temple: Put(site, "buildings/field_temple", spot, size: size); break;
-      case FieldTileBuilding.Altar: Put(site, BelongsTo(site, TribeType.Polaris) ? "buildings/ice_bank" : "buildings/field_temple", spot, size: size); break;
+      case FieldTileBuilding.Altar: Put(site, Construction.IsMycelium(site.Tile) ? "buildings/mycelium" : "buildings/ice_bank", spot, size: size); break;
     }
   }
 
@@ -409,7 +432,7 @@ public partial class BoardRenderer {
     var arms = 0;
     foreach (var dir in _allDirs) {
       var next = site.Pos + dir;
-      if (!site.State.IsInside(next) || !site.State.IsTileExplored(next) || !RunsInto(site.Tile, site.State.Grid[next])) continue;
+      if (!site.State.IsInside(next) || !IsShown(site.State, next) || !RunsInto(site.Tile, site.State.Grid[next])) continue;
       var diagonal = dir.X != 0 && dir.Y != 0;
       Put(site, diagonal ? kind + "_diagonal" : kind, new Vector3(0f, level - site.Top.Y, 0f), Mathf.RadToDeg(YawTowards(dir)), seed: QuietSeed(site.Hash + (uint)arms));
       arms++;

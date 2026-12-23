@@ -461,7 +461,7 @@ public class WaveFourMechanicsTest {
     var p1Cap = CapitalPos(game, 1);
     var p1CapId = game.CityIdsOf(1).Single();
     game.Troops[p1Cap].Type.ShouldBe(TroopType.Shaman);
-    game[1]!.TechTree.HasResearched("mycelium").ShouldBeTrue();
+    game[1]!.TechTree.HasResearched("fungi").ShouldBeTrue();
 
     // Building Algae costs 5★, sets TileOverlay.Algae, lets Cymanti cross & connect cities, stops non-Cymanti.
     var p1City2Pos = P(5, 1);
@@ -474,6 +474,7 @@ public class WaveFourMechanicsTest {
       });
     }
     game[1]!.Stars = 20;
+    game[1]!.TechTree.Research(TechIds.FISHING);
     game.Build(1, P(2, 1), BuildingType.Algae).Result.ShouldBe(GameActionResult.Ok);
     game[1]!.Stars.ShouldBe(15);
     game.GetOverlay(P(2, 1)).ShouldBe(TileOverlay.Algae);
@@ -498,8 +499,7 @@ public class WaveFourMechanicsTest {
     enemyReach.ShouldContain(P(2, 4));
     enemyReach.ShouldNotContain(P(3, 4));
 
-    // Building Fungi on Spores costs 5★, grants +2 Pop, clears Spores.
-    game[1]!.TechTree.Research("fungi").ShouldBeTrue();
+    // Building Fungi on Spores costs 5★, grants population, clears Spores.
     var fungiPos = P(0, 2);
     game.Grid.ModifyTile(fungiPos, (ref Tile t) => {
       t.Kind = TileKind.Field;

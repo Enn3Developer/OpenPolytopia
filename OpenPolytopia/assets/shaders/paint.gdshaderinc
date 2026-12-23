@@ -23,11 +23,14 @@ instance uniform vec4 tint : source_color = vec4(0.55, 0.58, 0.62, 1.0);
 // 1 = the piece already acted this turn.
 instance uniform float spent : hint_range(0.0, 1.0) = 0.0;
 instance uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);
+// 1 = the piece is poisoned.
+instance uniform float poison : hint_range(0.0, 1.0) = 0.0;
 
 const float TINT_ROW = 15.0 / 16.0;
 const float GLOW_ROW = 13.0 / 16.0;
 // Linear value of sRGB 128.
 const float MID_GREY = 0.2159;
+const vec3 VENOM = vec3(0.40, 0.72, 0.09);
 
 varying vec3 grain_position;
 varying vec3 grain_normal;
@@ -57,7 +60,10 @@ vec3 brush(vec2 uv, float occlusion, out float glow, out float stroke) {
   paint *= mix(wash_color, vec3(1.0), mix(occlusion, 1.0, glow));
 
   float gray = dot(paint, vec3(0.2126, 0.7152, 0.0722));
-  paint = mix(paint, mix(vec3(gray), paint, 0.35) * 0.62, spent);
+  // Faces and metal turn green, the colors of the owner hardly.
+  paint = mix(paint, VENOM * (0.16 + gray * 1.35), poison * mix(0.66, 0.20, tinted));
+  // Tired, not burnt: everybody still has to tell what it is, and whose.
+  paint = mix(paint, mix(vec3(gray), paint, 0.42) * 0.74 + vec3(0.012, 0.012, 0.016), spent);
   glow *= 1.0 - spent;
   return mix(paint, flash.rgb, flash.a);
 }

@@ -100,6 +100,9 @@ an upgraded one. Restore the backup that the setup made right before the update,
 `--restore-db` and the right file from `--list` if anything was deployed again since. Whatever was played after the
 update is lost.
 
+**Going back from 0.3 to 0.2** is better done with the old database too. The schema is the same, so 0.2 does start on a
+database that 0.3 has used, but it takes every mycelium for an ice bank and can't read the replays that 0.3 records.
+
 When restoring a database, `rollback-openpolytopia.sh`:
 
 1. Stops `openpolytopia.service`.

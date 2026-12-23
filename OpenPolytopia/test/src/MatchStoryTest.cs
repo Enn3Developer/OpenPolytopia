@@ -1,0 +1,304 @@
+namespace OpenPolytopia;
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Chickensoft.GoDotTest;
+using Common;
+using Common.Gameplay;
+using Common.Network;
+using Common.Network.Packets;
+using Godot;
+using Shouldly;
+
+/// <summary>What the player is shown while things happen: who looks where, who is done, what trades with what.</summary>
+public class MatchStoryTest(Node testScene) : TestClass(testScene) {
+  private const uint SIZE = 11;
+  private const uint ME = 1;
+  private const uint MATE = 2;
+  private const uint ENEMY = 3;
+  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
+
+  private sealed class Table {
+    public readonly Grid Grid = new(SIZE);
+    public readonly TroopManager Troops = new(SIZE);
+    public readonly uint[] Notes = new uint[SIZE * SIZE];
+    public uint CurrentPlayer = ME;
+    public uint[] SensedRuins = [];
+    public byte[] FogMask = [];
+
+    public Table() {
+      Troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
+      for (var i = 0u; i < SIZE * SIZE; i++) Grid[i] = new Tile(TileKind.Field);
+    }
+
+    public uint IndexOf(Vector2I at) => Grid.GridPositionToIndex(at);
+
+    public void Put(Vector2I at, uint player, TroopType type, Vector2I facing = default, bool moved = false, uint tail = 0, bool dragged = false) {
+      Troops.SpawnTroop(at, player, 0, type);
+      Troops.ModifyTroop(IndexOf(at), (ref TroopData troop) => (troop.Moved, troop.Attacked) = (moved, moved));
+      Notes[IndexOf(at)] = new TroopNote { Facing = facing, Tail = tail, Dragged = dragged }.Raw;
+    }
+
+    public void Found(Vector2I at, uint player, int id, bool capital = false) {
+      var tile = new Tile(TileKind.Village) { Owner = (int)player, City = id };
+      tile.SetCustomData(new CityData { Owner = (int)player, Level = 1, Capital = capital });
+      Grid[at] = tile;
+    }
+
+    public GameStatePacket Pack() => new() {
+      Result = GameActionResult.Ok, GameId = 77, WorldSize = SIZE, Turn = 5, CurrentPlayer = CurrentPlayer, TroopNotes = Notes, SensedRuins = SensedRuins, FogMask = FogMask,
+      Tiles = [.. Enumerable.Range(0, (int)(SIZE * SIZE)).Select(i => Grid[(uint)i].Raw)], Troops = [.. Enumerable.Range(0, (int)(SIZE * SIZE)).Select(i => Troops[(uint)i].Raw)],
+      Players = [
+        new() { PlayerId = ME, AccountId = 101, Name = "Alice", Alive = true, TeamId = 1, ResearchedTechs = ["fishing"] },
+        new() { PlayerId = MATE, AccountId = 102, Name = "Bob", Alive = true, TeamId = 1, Tribe = (uint)TribeType.Cymanti },
+        new() { PlayerId = ENEMY, AccountId = 103, Name = "Clara", Alive = true, TeamId = 2 },
+      ],
+    };
+
+    public ClientGameState State() {
+      var state = new ClientGameState();
+      state.LoadState(Pack(), 101);
+      return state;
+    }
+  }
+
+  private void WithBoard(ClientGameState state, Action<BoardRenderer> test) {
+    var board = new BoardRenderer();
+    TestScene.AddChild(board);
+    try {
+      board.RenderFull(state);
+      test(board);
+    }
+    finally {
+      board.QueueFree();
+    }
+  }
+
+  private static Node3D PieceAt(BoardRenderer board, Vector2I at) => board.GetNode<Node3D>($"Troops/U_{at.X}_{at.Y}");
+  private static Vector2 LookOf(Node3D piece) => new(piece.GetChild<Node3D>(0).Basis.Z.X, piece.GetChild<Node3D>(0).Basis.Z.Z);
+
+  [Test]
+  public void TestPiecesLookWhereTheyAreGoing() {
+    var table = new Table();
+    for (var i = 0; i < 8; i++) table.Put(new Vector2I(1 + i, 2), ME, TroopType.Warrior, Compass.Points[i]);
+    table.Put(new Vector2I(1, 8), ME, TroopType.Warrior);
+    WithBoard(table.State(), board => {
+      for (var i = 0; i < 8; i++) LookOf(PieceAt(board, new Vector2I(1 + i, 2))).Dot(((Vector2)Compass.Points[i]).Normalized()).ShouldBeGreaterThan(0.99f);
+      // Whoever has never moved looks at the middle of the map.
+      LookOf(PieceAt(board, new Vector2I(1, 8))).Dot(new Vector2(1f, -1f).Normalized()).ShouldBeGreaterThan(0.99f);
+    });
+  }
+
+  [Test]
+  public void TestEverybodySeesWhoIsDone() {
+    var table = new Table { CurrentPlayer = MATE };
+    table.Put(new Vector2I(2, 2), MATE, TroopType.Warrior, moved: true);
+    table.Put(new Vector2I(5, 2), MATE, TroopType.Warrior);
+    table.Put(new Vector2I(8, 2), ENEMY, TroopType.Warrior, moved: true);
+    table.Put(new Vector2I(2, 7), ME, TroopType.Warrior, moved: true);
+    var state = table.State();
+    state.HasMovesLeft(new Vector2I(2, 2)).ShouldBeFalse();
+    state.HasMovesLeft(new Vector2I(5, 2)).ShouldBeTrue();
+    state.CanUnitAct(new Vector2I(5, 2)).ShouldBeFalse("It is not mine to move");
+    WithBoard(state, board => {
+      bool IsSpent(Vector2I at) => PieceAt(board, at).GetChild(0).GetChild(0).GetChildren().OfType<GeometryInstance3D>().Any(mesh => mesh.GetInstanceShaderParameter("spent").AsSingle() > 0.5f);
+      IsSpent(new Vector2I(2, 2)).ShouldBeTrue("A team mate's unit that has moved");
+      IsSpent(new Vector2I(5, 2)).ShouldBeFalse();
+      IsSpent(new Vector2I(8, 2)).ShouldBeFalse("Its turn is over: it is ready for the next one");
+      IsSpent(new Vector2I(2, 7)).ShouldBeFalse();
+    });
+  }
+
+  [Test]
+  public void TestCentipedesHoldTogetherWhileTheyWalk() {
+    var table = new Table { CurrentPlayer = MATE };
+    Vector2I[] body = [new(5, 5), new(4, 5), new(3, 4), new(3, 3)];
+    table.Put(body[0], MATE, TroopType.Centipede, Vector2I.Right, tail: 3);
+    for (var i = 1; i < body.Length; i++) table.Put(body[i], MATE, TroopType.Segment, body[i - 1] - body[i], tail: (uint)(3 - i), dragged: true);
+    var state = table.State();
+    state.BodyFrom(body[0]).ShouldBe(body);
+    state.BodyFrom(body[2]).ShouldBe(body[2..]);
+    state.HeadOf(body[3]).ShouldBe(body[0]);
+    state.FrontOf(body[0]).ShouldBeNull();
+
+    WithBoard(state, board => {
+      int Links() => ((System.Collections.IDictionary)typeof(BoardRenderer).GetField("_links", ANY)!.GetValue(board)!).Count;
+      Links().ShouldBe(3);
+      var after = new Table { CurrentPlayer = MATE };
+      Vector2I[] now = [new(6, 6), .. body[..3]];
+      after.Put(now[0], MATE, TroopType.Centipede, Vector2I.One, moved: true, tail: 3);
+      for (var i = 1; i < now.Length; i++) after.Put(now[i], MATE, TroopType.Segment, now[i - 1] - now[i], tail: (uint)(3 - i), dragged: true);
+      new MatchStory(state, board).Tell(new TroopMovedPacket {
+        GameId = 77, PlayerId = MATE, From = body[0], To = now[0], Update = new GameUpdate {
+          Tiles = [.. body.Append(now[0]).Select(at => new TileUpdate { Index = after.IndexOf(at), Tile = after.Grid[at].Raw, Troop = after.Troops[at].Raw, TroopNote = after.Notes[after.IndexOf(at)] })]
+        }
+      });
+      state.BodyFrom(now[0]).ShouldBe(now);
+      Links().ShouldBe(3);
+      // Everybody starts from where the part in their place was, and none of them is left behind.
+      for (var i = 1; i < now.Length; i++) PieceAt(board, now[i]).Position.DistanceTo(new Vector3(body[i].X, 0.25f, body[i].Y)).ShouldBeLessThan(0.3f);
+      board.HasNode($"Troops/U_{body[3].X}_{body[3].Y}").ShouldBeFalse();
+    });
+  }
+
+  [Test]
+  public void TestAnyDuelCanBeImagined() {
+    var table = new Table();
+    var (mine, far, mate, hidden) = (new Vector2I(2, 2), new Vector2I(8, 8), new Vector2I(2, 5), new Vector2I(9, 2));
+    table.Put(mine, ME, TroopType.Warrior, moved: true);
+    table.Put(far, ENEMY, TroopType.Warrior);
+    table.Put(mate, MATE, TroopType.Shaman);
+    table.Put(hidden, ENEMY, TroopType.Archer);
+    table.CurrentPlayer = ENEMY;
+    var state = table.State();
+    var attack = state.ImagineDuel(mine, far).ShouldNotBeNull();
+    attack.Imagined.ShouldBeTrue();
+    (attack.ExpectedDamage, attack.RetaliationDamage).ShouldSatisfyAllConditions(
+      numbers => numbers.ExpectedDamage.ShouldBeGreaterThan(0u), numbers => numbers.RetaliationDamage.ShouldBeGreaterThan(0u, "They would be next to each other"));
+    // The other way round, and from as far as an archer shoots.
+    state.ImagineDuel(far, mine).ShouldNotBeNull().Position.ShouldBe(mine);
+    state.ImagineDuel(hidden, mine).ShouldNotBeNull().RetaliationDamage.ShouldBe(0u, "A warrior cannot reach an archer");
+    state.ImagineDuel(mine, mate).ShouldBeNull("Team mates don't fight");
+    state.ImagineDuel(mine, new Vector2I(6, 6)).ShouldBeNull("Nobody is there");
+    state.GetAttackableTargets(mine).ShouldBeEmpty();
+  }
+
+  [Test]
+  public void TestTradeRoutesAreOnTheMap() {
+    var table = new Table();
+    for (var x = 0; x < SIZE; x++) table.Grid[new Vector2I(x, 5)] = new Tile(TileKind.Water);
+    table.Found(new Vector2I(2, 4), ME, 11, capital: true);
+    table.Found(new Vector2I(7, 4), ME, 12);
+    foreach (var x in (int[])[2, 7]) table.Grid[new Vector2I(x, 5)] = new Tile(TileKind.Water) { Owner = (int)ME, City = x == 2 ? 11 : 12, Building = (int)WaterTileBuilding.Port };
+    var state = table.State();
+    var (player, route) = state.TradeRoutes.ShouldHaveSingleItem();
+    player.ShouldBe(ME);
+    (route.Start, route.End).ShouldBe((new Vector2I(2, 5), new Vector2I(7, 5)));
+    WithBoard(state, board => {
+      board.AnimateTrade(route, Colors.Blue);
+      var dashes = board.GetNode("Scenery").GetChildren().OfType<MultiMeshInstance3D>().ToList();
+      dashes.ShouldNotBeEmpty();
+    });
+  }
+
+  [Test]
+  public void TestRuinsBurnThroughTheClouds() {
+    var table = new Table { FogMask = new byte[((SIZE * SIZE) + 7) / 8] };
+    var (known, felt, unknown) = (new Vector2I(1, 1), new Vector2I(8, 8), new Vector2I(6, 6));
+    table.FogMask[table.IndexOf(known) >> 3] |= (byte)(1 << (int)(table.IndexOf(known) & 7));
+    table.SensedRuins = [table.IndexOf(felt)];
+    var state = table.State();
+    state.SensesRuinAt(felt).ShouldBeTrue();
+    state.SensesRuinAt(unknown).ShouldBeFalse();
+    // Once the clouds are gone there is a ruin to look at, and no need for a flame.
+    state.ApplyUpdate(new GameUpdate { Tiles = [new TileUpdate { Index = table.IndexOf(felt), Tile = new Tile(TileKind.Mountain) { Ruin = true }.Raw }], SensedRuins = [] });
+    state.SensesRuinAt(felt).ShouldBeFalse();
+    WithBoard(state, board => board.ShouldNotBeNull());
+  }
+
+  [Test]
+  public void TestAnExplorerTurnsTheTilesOverOnItsWay() {
+    var table = new Table { FogMask = new byte[((SIZE * SIZE) + 7) / 8] };
+    void Reveal(Vector2I at) => table.FogMask[table.IndexOf(at) >> 3] |= (byte)(1 << (int)(table.IndexOf(at) & 7));
+    for (var y = 0; y < 3; y++) for (var x = 0; x < 3; x++) Reveal(new Vector2I(x, y));
+    var state = table.State();
+    WithBoard(state, board => {
+      bool IsShown(Vector2I at) => (bool)typeof(BoardRenderer).GetMethod("IsShown", ANY)!.Invoke(board, [state, at])!;
+      var trail = Enumerable.Range(1, 6).Select(i => new Vector2I(i, i)).ToList();
+      var found = trail.SelectMany(at => Enumerable.Range(0, 9).Select(i => at + new Vector2I((i % 3) - 1, (i / 3) - 1))).Where(at => !state.IsTileExplored(at)).Distinct().ToList();
+      new MatchStory(state, board).Tell(new CityRewardChosenPacket {
+        GameId = 77, PlayerId = ME, Position = trail[0], Level = 2, Choice = 1, Update = new GameUpdate {
+          Tiles = [.. found.Select(at => new TileUpdate { Index = table.IndexOf(at), Tile = new Tile(TileKind.Field).Raw })], ExplorerTrail = [.. trail.Select(table.IndexOf)]
+        }
+      });
+      state.IsTileExplored(new Vector2I(7, 7)).ShouldBeTrue();
+      IsShown(new Vector2I(7, 7)).ShouldBeFalse("The explorer isn't there yet");
+      board.HasNode("Effects/Explorer").ShouldBeTrue();
+      // Whatever else is on the board, a new look at it doesn't wait for anybody.
+      board.RenderFull(state);
+      IsShown(new Vector2I(7, 7)).ShouldBeTrue();
+    });
+  }
+
+  [Test]
+  public void TestAWholeReplayPlaysOnTheBoard() {
+    var table = new Table();
+    table.Found(new Vector2I(2, 2), ME, 11, capital: true);
+    table.Found(new Vector2I(8, 8), ENEMY, 12, capital: true);
+    table.Put(new Vector2I(2, 2), ME, TroopType.Warrior);
+    table.Put(new Vector2I(8, 8), ENEMY, TroopType.Warrior);
+    var recorder = new ReplayRecorder(SIZE, 30, [ME, MATE, ENEMY]);
+    TileUpdate Now(Vector2I at) => new() { Index = table.IndexOf(at), Tile = table.Grid[at].Raw, Troop = table.Troops[at].Raw, TroopNote = table.Notes[table.IndexOf(at)] };
+    recorder.Add(new ReplayFrame {
+      Event = ReplayEvent.Board, Player = ME, Numbers = [1],
+      Update = new GameUpdate { Players = table.Pack().Players, Tiles = [.. Enumerable.Range(0, (int)(SIZE * SIZE)).Select(i => Now(table.Grid.IndexToGridPosition((uint)i)))] }
+    });
+    var at = new Vector2I(2, 2);
+    for (var turn = 2u; turn < 7; turn++) {
+      var next = at + Vector2I.One;
+      var troop = table.Troops[at];
+      table.Troops.SetRaw(table.IndexOf(at), 0);
+      table.Troops.SetRaw(table.IndexOf(next), troop.Raw);
+      table.Notes[table.IndexOf(next)] = new TroopNote { Facing = Vector2I.One }.Raw;
+      table.Notes[table.IndexOf(at)] = 0;
+      recorder.Add(ReplayFrame.Of(new TroopMovedPacket { PlayerId = ME, From = at, To = next }, new GameUpdate { Tiles = [Now(at), Now(next)] })!);
+      recorder.Add(ReplayFrame.Of(new TurnStartedPacket { Turn = turn, PlayerId = ME }, new GameUpdate())!);
+      at = next;
+    }
+    recorder.Add(new ReplayFrame { Event = ReplayEvent.End, Player = ME, Numbers = [ME] });
+
+    var replay = new ReplayOverlay();
+    TestScene.AddChild(replay);
+    try {
+      replay.Open(new MatchReplayPacket {
+        Result = GameActionResult.Ok, GameId = 77, GridSize = SIZE, StaticTerrain = new byte[SIZE * SIZE], CompressedFrames = recorder.ToArray(),
+        Players = [new() { PlayerId = ME, Name = "Alice" }, new() { PlayerId = MATE, Name = "Bob" }, new() { PlayerId = ENEMY, Name = "Clara" }],
+      });
+      var state = (ClientGameState)typeof(ReplayOverlay).GetField("_state", ANY)!.GetValue(replay)!;
+      state.IsSpectator.ShouldBeTrue();
+      state.MyPlayerId.ShouldBe(0u);
+      state.Turn.ShouldBe(1u);
+      state.Troops[new Vector2I(2, 2)].Type.ShouldBe(TroopType.Warrior);
+      for (var i = 0; i < 400; i++) replay._Process(0.05);
+      state.Turn.ShouldBe(6u);
+      state.Troops[at].Player.ShouldBe(ME);
+      state.Troops[new Vector2I(2, 2)].IsValid().ShouldBeFalse();
+      Labels(replay).ShouldContain("Alice wins the match!");
+
+      // From any moment, forwards or backwards, the board is always the right one.
+      typeof(ReplayOverlay).GetMethod("Seek", ANY)!.Invoke(replay, [3]);
+      replay._Process(0.001);
+      state.Turn.ShouldBe(2u);
+      state.Troops[new Vector2I(3, 3)].Player.ShouldBe(ME);
+      state.Troops[at].IsValid().ShouldBeFalse();
+    }
+    finally {
+      replay.Close();
+      replay.QueueFree();
+    }
+  }
+
+  private static List<string> Labels(Node node) => [.. node.GetChildren().SelectMany(Labels), .. node is Label label ? [label.Text] : (string[])[]];
+
+  [Test]
+  public void TestTechnologiesTellThePriceOfTheirUnits() {
+    var overlay = new TechTreeOverlay();
+    TestScene.AddChild(overlay);
+    try {
+      var state = new Table().State();
+      overlay.Open(state);
+      var card = overlay.FindChildren("*", "Button", true, false).OfType<Button>().First(button => Labels(button).Contains("Smithery"));
+      card.EmitSignal(Control.SignalName.MouseEntered);
+      Labels(overlay).ShouldContain("Swordsman");
+      Labels(overlay).ShouldContain($"{state.Troops[TroopType.Swordsman].Cost}");
+      TechCatalog.TechDescription("riding", TribeType.Imperius, state.TechTreeOf(ME).Definition, state.Buildings, state.Troops).ShouldContain($"Rider ({state.Troops[TroopType.Rider].Cost}★)");
+      card.EmitSignal(Control.SignalName.MouseExited);
+      Labels(overlay).ShouldNotContain("Swordsman");
+    }
+    finally {
+      overlay.QueueFree();
+    }
+  }
+}

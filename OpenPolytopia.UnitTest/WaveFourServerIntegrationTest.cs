@@ -339,38 +339,21 @@ public class WaveFourServerIntegrationTest {
     rankedEntry.Turns.ShouldBe(4u);
     rankedEntry.WinnerPlayerId.ShouldBe(1u);
 
-    // GZip timelapse replay round-trip check.
+    // Everybody can watch the match again, from the first turn to the end.
     var replay = await p1.RequestAsync<MatchReplayPacket>(new GetMatchReplayPacket { GameId = rankedGameId });
     replay.Result.ShouldBe(GameActionResult.Ok);
     replay.GameId.ShouldBe(rankedGameId);
     replay.GridSize.ShouldBe(WORLD_SIZE);
-    var cells = (int)(WORLD_SIZE * WORLD_SIZE);
-    replay.StaticTerrain.Length.ShouldBe(cells);
+    replay.StaticTerrain.Length.ShouldBe((int)(WORLD_SIZE * WORLD_SIZE));
     replay.Players.Count.ShouldBe(2);
-    replay.CompressedFrames.Length.ShouldBeGreaterThan(0);
-
-    using (var compressedStream = new MemoryStream(replay.CompressedFrames))
-    using (var gzip = new GZipStream(compressedStream, CompressionMode.Decompress))
-    using (var decompressed = new MemoryStream()) {
-      gzip.CopyTo(decompressed);
-      decompressed.Position = 0;
-      using var reader = new BinaryReader(decompressed);
-      var frameCount = reader.ReadUInt32();
-      frameCount.ShouldBeGreaterThanOrEqualTo(4u);
-      var seenTurns = new List<uint>();
-      for (var i = 0u; i < frameCount; i++) {
-        var frameTurn = reader.ReadUInt32();
-        var packedTiles = reader.ReadBytes(cells);
-        packedTiles.Length.ShouldBe(cells);
-        var scores = new int[replay.Players.Count];
-        for (var j = 0; j < scores.Length; j++) scores[j] = reader.ReadInt32();
-        scores.Length.ShouldBe(2);
-        seenTurns.Add(frameTurn);
-      }
-      seenTurns.ShouldContain(1u);
-      seenTurns.ShouldContain(4u);
-      decompressed.Position.ShouldBe(decompressed.Length);
-    }
+    var frames = Replay.Read(replay).ShouldNotBeNull().Frames;
+    frames[0].Event.ShouldBe(ReplayEvent.Board);
+    frames[0].Update.Tiles.Count(tile => new Tile { Raw = tile.Tile } is { Kind: TileKind.Village, Owner: > 0 }).ShouldBe(2);
+    frames[0].Update.Tiles.Count(tile => tile.Troop != 0).ShouldBe(2);
+    frames.Where(frame => frame.Event == ReplayEvent.Turn).Select(frame => (frame.Turn, frame.Player))
+      .ShouldBe([(1u, 2u), (2u, 1u), (2u, 2u), (3u, 1u), (3u, 2u), (4u, 1u)]);
+    frames[^1].Event.ShouldBe(ReplayEvent.End);
+    frames[^1].Player.ShouldBe(1u);
 
     // 3. Unranked match check: resigning on Turn 1 (Turns < 4) does not change ELO.
     var unrankedGameId = await StartFogGameAsync(p1, p2, timerMode: 1);

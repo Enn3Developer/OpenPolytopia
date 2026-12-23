@@ -14,9 +14,9 @@ public static class Buildings {
     foreach (var (name, build) in ((string, Func<Mesh>)[])[
       ("farm", Farm), ("windmill", Windmill), ("windmill_sails", WindmillSails), ("lumber_hut", LumberHut), ("sawmill", Sawmill), ("mine", Mine), ("forge", Forge),
       ("market", Market), ("sanctuary", Sanctuary), ("field_temple", FieldTemple), ("forest_temple", ForestTemple), ("mountain_temple", MountainTemple),
-      ("ruin", Ruin), ("ice_bank", IceBank), ("fungi", Fungi), ("embassy", Embassy), ("village", Village),
+      ("ruin", Ruin), ("ice_bank", IceBank), ("fungi_1", () => Fungi(1)), ("fungi_2", () => Fungi(2)), ("fungi_3", () => Fungi(3)), ("mycelium", Mycelium), ("embassy", Embassy), ("village", Village),
     ]) yield return new Model("buildings/" + name, build()) { Grounded = name != "windmill_sails" };
-    foreach (var (name, build) in ((string, Func<Mesh>)[])[("port", Port), ("water_temple", WaterTemple), ("ocean_temple", OceanTemple), ("outpost", Outpost), ("algae", Algae)])
+    foreach (var (name, build) in ((string, Func<Mesh>)[])[("port", Port), ("water_temple", WaterTemple), ("ocean_temple", OceanTemple), ("outpost", Outpost), ("algae", Algae), ("clathrus", Clathrus)])
       yield return new Model("buildings/" + name, build()) { Grounded = false };
   }
 
@@ -279,11 +279,57 @@ public static class Buildings {
     return m.Turn(45);
   }
 
-  private static Mesh Fungi() {
-    var m = Mesh.Of(Lathe(10, Mud, .008, (.370, 0), (.345, .024, Olive)).Smooth(false).Whittle(.010, 6));
-    m.Add(Toadstool(.165, .320, Plum, GlowToxic, 11, 7).Move(-.120, .015, -.120), Toadstool(.115, .220, Magenta, Cream, 12, 6).Move(.150, .015, -.170), Toadstool(.100, .180, Plum, GlowToxic, 13, 5).Move(-.215, .015, .110), Toadstool(.072, .125, Magenta, Cream, 14, 5).Move(.235, .015, .050), Toadstool(.056, .095, Plum, GlowToxic, 15, 4).Move(-.050, .015, .245), Toadstool(.044, .075, Magenta, Cream, 16, 4).Move(.110, .015, .215));
-    foreach (var (x, y, z) in ((double, double, double)[])[(.030, .320, .020), (.090, .250, .080), (-.010, .210, .120), (.200, .310, -.060), (-.260, .270, .020)]) m.Add(Ball(.012, GlowToxic, 7, 5).Move(x, y, z));
-    return m.Add(Tuft(Moss, .080, 5, 3).Move(.040, .020, .080));
+  /// <summary>A patch of mushrooms that gets taller, and more crowded, at every level.</summary>
+  private static Mesh Fungi(int level) {
+    var m = Mesh.Of(Lathe(10, Mud, .008, (.370, 0), (.345, .024, Olive)).Smooth(false).Whittle(.010, 6), Tuft(Moss, .080, 5, 3).Move(.040, .020, .080));
+    var k = level switch { 1 => .62, 2 => .82, _ => 1 };
+    (double R, double H, Paint Cap, Paint Spots, int Seed, int Dots, double X, double Z)[] patch = [
+      (.165, .320, Plum, GlowToxic, 11, 7, -.120, -.120), (.115, .220, Magenta, Cream, 12, 6, .150, -.170), (.100, .180, Plum, GlowToxic, 13, 5, -.215, .110),
+      (.072, .125, Magenta, Cream, 14, 5, .235, .050), (.056, .095, Plum, GlowToxic, 15, 4, -.050, .245), (.044, .075, Magenta, Cream, 16, 4, .110, .215),
+    ];
+    foreach (var (r, h, cap, spots, seed, dots, x, z) in patch[..(level * 2)]) m.Add(Toadstool(r * k, h * k, cap, spots, seed, dots).Move(x, .015, z));
+    // Where the others are going to come up there are only buttons.
+    foreach (var (_, _, cap, _, _, _, x, z) in patch[(level * 2)..]) m.Add(Dome(.030, cap, 9, 4).Move(x, .014, z));
+    (double X, double Y, double Z)[] spores = [(.030, .320, .020), (.200, .310, -.060), (-.260, .270, .020), (.090, .250, .080), (-.010, .210, .120)];
+    foreach (var (x, y, z) in spores[..((level * 2) - 1)]) m.Add(Ball(.012, GlowToxic, 7, 5).Move(x, y * k, z));
+    return m;
+  }
+
+  /// <summary>The heart of a web of roots, which join the cities around and soothe whoever rests on them.</summary>
+  private static Mesh Mycelium() {
+    var m = Mesh.Of(Lathe(12, Mud, .010, (.350, 0), (.300, .030, Olive), (.190, .075), (.150, .085)).Smooth(false).Whittle(.010, 9));
+    // Roots climbing out of the ground and holding the bulb.
+    for (var i = 0; i < 6; i++) {
+      var k = i % 2 == 0 ? 1 : .84;
+      m.Add(Tube(Curve(4, (0, .006, .420 * k), (.030, .060, .285), (-.020, .165, .175), (.010, .275 * k, .125), (.035, .345 * k, .060)), Taper(17, .024, .030, .028, .020, .008), i % 2 == 0 ? Plum : Plum.Light, 7).Turn(i * 60));
+      m.Add(Ball(.014, GlowToxic, 7, 5).Move(.030, .070, .295).Turn((i * 60) + 8));
+    }
+    m.Add(Ball(.118, GlowSpirit, 16, 11).Scale(1, 1.12, 1).Lift(.215), Ball(.034, GlowPearl, 8, 6).Scale(1, .5, 1).Aim((.5, .8, .5)).Move(.055, .302, .055));
+    foreach (var (r, h, x, z, seed) in ((double, double, double, double, int)[])[(.062, .115, .245, .140, 21), (.046, .085, .150, .275, 22), (.050, .095, -.270, .110, 23), (.038, .070, -.180, -.250, 24), (.042, .080, .245, -.190, 25)]) m.Add(Toadstool(r, h, Cream, GlowSpirit, seed, 4).Move(x, .018, z));
+    foreach (var (x, y, z) in ((double, double, double)[])[(.110, .400, .040), (-.080, .440, -.030), (.020, .480, .060)]) m.Add(Ball(.012, GlowSpirit, 7, 5).Move(x, y, z));
+    return m;
+  }
+
+  private static double[] Taper(int points, params double[] keys) => [.. Enumerable.Range(0, points).Select(i => {
+    var t = (double)i / (points - 1) * (keys.Length - 1);
+    var k = Math.Min((int)t, keys.Length - 2);
+    return keys[k] + ((keys[k + 1] - keys[k]) * (t - k));
+  })];
+
+  /// <summary>The red cage of a stinkhorn, afloat on its own leaves: whatever swims by regrets it.</summary>
+  private static Mesh Clathrus() {
+    var m = Mesh.Of(Lathe(11, Lime.Shade, .006, (.235, .004), (.225, .022, Lime)).Smooth(false).Whittle(.008, 4), LilyPad(.115, 40, false).Move(.265, .010, .170), LilyPad(.095, 200, false).Move(-.280, .010, .150), LilyPad(.085, 300, false).Move(.180, .010, -.285));
+    m.Add(Lathe(10, Cream, .006, (.120, .018), (.135, .050), (.112, .082, Cream.Shade)).Smooth(false), Ball(.090, GlowToxic, 13, 9).Lift(.245));
+    // Ribs that cross each other around the core.
+    foreach (var way in (int[])[-1, 1]) {
+      for (var i = 0; i < 5; i++) {
+        var path = Enumerable.Range(0, 11).Select(k => { var t = k / 10.0; var e = (-1.12 + (t * 2.50)); var a = (i * Math.Tau / 5) + (way * t * 1.9); var r = .188 * Math.Cos(e); return new V3(Math.Sin(a) * r, .245 + (Math.Sin(e) * .192), Math.Cos(a) * r); }).ToArray();
+        m.Add(Tube(path, Taper(11, .020, .027, .024, .016), way > 0 ? Coral : Crimson, 7));
+      }
+    }
+    m.Add(Ball(.034, Crimson, 9, 6).Lift(.435));
+    foreach (var (x, y, z) in ((double, double, double)[])[(.190, .300, .120), (-.170, .360, .100), (.060, .470, .050)]) m.Add(Ball(.013, GlowToxic, 7, 5).Move(x, y, z));
+    return m;
   }
 
   private static Mesh Tuft(Paint paint, double h, int blades, int seed) {

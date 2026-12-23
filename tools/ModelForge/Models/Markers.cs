@@ -17,7 +17,7 @@ public static class Markers {
       ("arrow", () => Arrow().Tip(90).Move(0, 0, -.15)), ("ice_arrow", IceArrow), ("bolt", Bolt), ("trident", Trident), ("boulder", Boulder), ("cannonball", Cannonball), ("ice_ball", IceBall), ("fireball", Fireball), ("water_ball", WaterBall), ("spell", Spell), ("venom", Venom),
       ("chip", () => Hull(Tint, .006, (-.040, 0, -.020), (.030, .008, -.030), (.042, -.006, .022), (-.026, .004, .034), (-.010, .026, .004), (.012, -.022, -.004))), ("star", () => Plate(Star(5, .075, .036), .030, Gold, .008)), ("heart", Heart),
       ("puff", () => Rock(.10, .086, .10, 26, 4, Snow, .006, .05).Zenith(.5, -.3)),
-      ("frozen", Frozen), ("poisoned", Poisoned), ("boosted", Boosted), ("wake", Wake), ("stealth", Stealth),
+      ("frozen", Frozen), ("poisoned", Poisoned), ("boosted", Boosted), ("wake", Wake), ("stealth", Stealth), ("merchant", Merchant),
     ]) yield return new Model("fx/" + name, build()) { Grounded = false, Wash = .5 };
   }
 
@@ -145,11 +145,26 @@ public static class Markers {
     return m.Add(Lathe(11, Paints.Ice, .006, (.275, 0), (.235, .030)).Smooth(false));
   }
 
+  /// <summary>
+  /// Bubbles that come up around the feet: the shader of the game takes them one by one, so there is one in the middle of
+  /// every sixth of the circle, all at the same distance.
+  /// </summary>
   private static Mesh Poisoned() {
-    var m = Slab([.. Enumerable.Range(0, 16).Select(i => { var a = i * Math.Tau / 16; var r = i % 2 == 0 ? .285 : .238; return (Math.Sin(a) * r, Math.Cos(a) * r); })], .014, GlowToxic, .004);
-    foreach (var (a, y, r) in ((double, double, double)[])[(20, .10, .034), (75, .30, .026), (130, .18, .022), (170, .42, .020), (215, .12, .030), (260, .34, .024), (320, .24, .028)]) m.Add(Ball(r, GlowToxic, 9, 6).Move(Math.Sin(a * Math.PI / 180) * .235, y, Math.Cos(a * Math.PI / 180) * .235));
+    var m = new Mesh();
+    double[] sizes = [.040, .026, .034, .022, .037, .029];
+    for (var i = 0; i < sizes.Length; i++) {
+      var bubble = Mesh.Of(Ball(sizes[i], GlowToxic, 11, 8), Ball(sizes[i] * .34, GlowPearl, 7, 5).Scale(1, .5, 1).Aim((.5, .8, .5)).Move(sizes[i] * .50, sizes[i] * .72, sizes[i] * .42));
+      m.Add(bubble.Move(Math.Sin((i + .5) * Math.PI / 3) * .235, .070, Math.Cos((i + .5) * Math.PI / 3) * .235));
+    }
     return m;
   }
+
+  /// <summary>Trading boat, much smaller than the ships that fight.</summary>
+  private static Mesh Merchant() => Mesh.Of(
+    Hull(Oak, .006, (-.040, .040, -.105), (.040, .040, -.105), (-.052, .046, 0), (.052, .046, 0), (0, .060, .135), (-.022, -.020, -.085), (.022, -.020, -.085), (-.028, -.020, .020), (.028, -.020, .020), (0, -.010, .085)),
+    Shapes.Block(.086, .010, .190, Walnut, .003).Move(0, .046, -.010), Peg(.0065, .200, Walnut, 0, 6).Move(0, .040, .018),
+    Hull(Tint, .004, (-.062, .085, .024), (.062, .085, .024), (-.044, .205, .022), (.044, .205, .022), (-.050, .100, .052), (.050, .100, .052), (0, .150, .062)),
+    Crate(.042).Move(-.016, .050, -.062), Crate(.032, Birch).Move(.022, .050, -.036), Ball(.010, Gold, 7, 5).Move(0, .245, .018));
 
   private static Mesh Boosted() {
     var m = RingToken(.290, .022, .012).Repaint((_, _, p) => GlowSpirit with { Step = p.Step });

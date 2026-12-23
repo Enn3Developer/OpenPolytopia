@@ -343,21 +343,35 @@ public partial class Game {
     }
 
     if (snapshot.CentipedeChains is { Count: > 0 } chains) {
-      foreach (var (headIdx, segments) in chains) {
-        if (headIdx >= cells || segments is not { Length: > 0 }) continue;
-        var list = new List<uint>(segments.Length);
-        foreach (var segIdx in segments) {
-          if (segIdx < cells) list.Add(segIdx);
-        }
-        if (list.Count > 0) game._centipedeChains[headIdx] = list;
-      }
+      foreach (var (head, segments) in chains) game.RestoreCentipede(head, segments);
     }
 
     game.RecallAchievements(snapshot);
     return game;
   }
 
-  /// <summary>Older matches never counted achievements: whatever still shows on the board is given back.</summary>
+  /// <summary>
+  /// Puts a centipede back together. Older matches could lose the head on a ship, or a piece along the way: whatever is
+  /// still in one piece goes on.
+  /// </summary>
+  private void RestoreCentipede(uint head, uint[]? segments) {
+    bool IsPart(uint index, TroopType type) =>
+      index < Grid.Size * Grid.Size && Troops[index].IsValid() && Troops[index].Type == type;
+
+    var tail = (segments ?? []).Where(index => IsPart(index, TroopType.Segment)).ToList();
+    if (tail.Count == 0) return;
+    var isWhole = IsPart(head, TroopType.Centipede);
+    if (!isWhole) head = tail[0];
+    tail = [.. tail.TakeWhile(index => Troops[index].Player == Troops[head].Player)];
+    if (!isWhole) GrowHead(tail);
+    else if (tail.Count > 0) _centipedeChains[head] = tail;
+    LineUp(Grid.IndexToGridPosition(head));
+  }
+
+  /// <summary>
+  /// Older matches never counted achievements: whatever still shows on the board is given back. The ones after them kept
+  /// a lighthouse from the team mates of whoever found it.
+  /// </summary>
   private void RecallAchievements(GameSnapshot snapshot) {
     for (var i = 0; i < snapshot.Players.Count; i++) {
       var player = Players[i];
@@ -368,7 +382,13 @@ public partial class Game {
       foreach (var index in player.ExploredTiles)
         player.Lighthouses |= LighthouseBit(Grid.IndexToGridPosition(index));
     }
-    if (Started && !Over) CheckTasks();
+    if (!Started || Over) return;
+    foreach (var player in Players) {
+      for (var corner = 0; corner < 4; corner++) {
+        if ((player.Lighthouses & (1u << corner)) != 0) FindLighthouse(player, 1u << corner);
+      }
+    }
+    Settle();
   }
 
   private static PlayerState RestorePlayer(PlayerSnapshot snapshot, Tribe tribe,

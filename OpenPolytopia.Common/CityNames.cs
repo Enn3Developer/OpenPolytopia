@@ -1,97 +1,106 @@
 namespace OpenPolytopia.Common;
 
-using Godot;
+using System.Collections.Generic;
 
-/// <summary>Deterministic tribe-themed city name lookup without wire overhead.</summary>
+/// <summary>
+/// The names of the cities. Every tribe puts them together from syllables of its own language, and never uses one twice
+/// in the same match.
+/// </summary>
 public static class CityNames {
+  /// <summary>How a tribe speaks: a name is a beginning, sometimes something in the middle, and an ending.</summary>
+  private sealed record Language(string[] Beginnings, string[] Middles, string[] Endings) {
+    /// <summary>One name for every number, up to as many as there are; <paramref name="seed"/> changes all of them.</summary>
+    public string Name(uint number, uint seed) {
+      var (beginnings, rhymes) = ((uint)Beginnings.Length, (uint)(Middles.Length * Endings.Length));
+      var beginning = (number + seed) % beginnings;
+      // Every beginning goes through its own rhymes in leaps, so that names that look alike are far from each other.
+      var leap = rhymes * 5 / 8;
+      while (Gcd(leap, rhymes) != 1) leap++;
+      var rhyme = ((number / beginnings * leap) + (Mix(seed + beginning) % rhymes)) % rhymes;
+      return Beginnings[beginning] + Middles[rhyme % Middles.Length] + Endings[rhyme / Middles.Length];
+    }
+
+    private static uint Gcd(uint a, uint b) => b == 0 ? a : Gcd(b, a % b);
+  }
+
   // cspell:disable
-  private static readonly string[] _imperius = [
-    "Romaia", "Luma", "Tiberi", "Aurelia", "Solis", "Octavia", "Verona", "Caelia",
-    "Maris", "Vesta", "Sabina", "Ostia", "Latia", "Valera", "Tivoli", "Capua",
-  ];
-
-  private static readonly string[] _bardur = [
-    "Kjolgr", "Urka", "Fjordr", "Skadi", "Braka", "Thorn", "Haldor", "Varka",
-    "Bjorne", "Draven", "Krag", "Svala", "Ulfir", "Nordi", "Grimr", "Boreas",
-  ];
-
-  private static readonly string[] _oumaji = [
-    "Sakhara", "Zafira", "Qadim", "Oasis", "Tarek", "Kharim", "Samira", "Mirage",
-    "Darja", "Fayed", "Nazir", "Rami", "Zahra", "Hadir", "Jamil", "Kasim",
-  ];
-
-  private static readonly string[] _kickoo = [
-    "Tikiwa", "Moana", "Korali", "Wailu", "Lani", "Manaia", "Kailua", "Nalu",
-    "Hilo", "Puna", "Makua", "Tanoa", "Aroa", "Kona", "Sama", "Loma",
-  ];
-
-  private static readonly string[] _vengir = [
-    "Mordak", "Kraz", "Ashur", "Vexen", "Drak", "Sable", "Cinder", "Malor",
-    "Skorn", "Thrax", "Obsid", "Vorak", "Riven", "Graven", "Dread", "Zarek",
-  ];
-
-  private static readonly string[] _elyrion = [
-    "Sylfari", "Lirien", "Faelor", "Verdan", "Aelith", "Thalia", "Nymra", "Eloria",
-    "Gaelin", "Seren", "Caelen", "Lorien", "Briar", "Feyra", "Alder", "Eira",
-  ];
-
-  private static readonly string[] _xinXi = [
-    "Kuroda", "Sakura", "Minato", "Haruka", "Shizen", "Takeda", "Renji", "Akari",
-    "Kenshi", "Yume", "Mori", "Fujin", "Sora", "Kaze", "Hotaru", "Takumi",
-  ];
-
-  private static readonly string[] _zebasi = [
-    "Savani", "Kijani", "Zuri", "Amani", "Tambo", "Jua", "Nala", "Kora",
-    "Makini", "Safi", "Simba", "Imani", "Baraka", "Kwame", "Lindi", "Mwanga",
-  ];
-
-  private static readonly string[] _hoodrick = [
-    "Oaken", "Fletch", "Bramble", "Alden", "Rowan", "Mossy", "Thicket", "Fern",
-    "Glade", "Yewen", "Larkin", "Hawthorn", "Willow", "Copse", "Rusk", "Barrow",
-  ];
-
-  private static readonly string[] _aiMo = [
-    "Lhasa", "Tenzin", "Bodhi", "Darma", "Kailas", "Nima", "Pema", "Sanga",
-    "Dorje", "Karma", "Zanskar", "Shambala", "Gyalpo", "Chomo", "Rigzin", "Tashi",
-  ];
-
-  private static readonly string[] _quetzali = [
-    "Itzam", "Tlaloc", "Quetzal", "Palenq", "Copan", "Tikal", "Xochil", "Coatl",
-    "Yaxha", "Cozum", "Chichen", "Tepec", "Balam", "Kinich", "Mayan", "Uxmal",
-  ];
-
-  private static readonly string[] _yadakk = [
-    "Samark", "Bukhara", "Karavan", "Turan", "Mirza", "Zafar", "Sogdi", "Khiva",
-    "Farhad", "Bazar", "Almaty", "Merv", "Tashk", "Sirdar", "Darvaz", "Osh",
-  ];
+  private static readonly Dictionary<TribeType, Language> _languages = new() {
+    [TribeType.Imperius] = new(
+      ["Aur", "Ver", "Luc", "Tib", "Oct", "Cael", "Mar", "Vesp", "Cap", "Sab", "Flav", "Dom"],
+      ["", "el", "in", "or"],
+      ["ia", "um", "entia", "ona", "ium", "anum", "ora"]),
+    [TribeType.Bardur] = new(
+      ["Bjor", "Skal", "Hal", "Grim", "Tor", "Ulf", "Krag", "Var", "Snor", "Fen", "Dag", "Rag"],
+      ["", "na", "un"],
+      ["vik", "heim", "gard", "stad", "fjell", "skog", "nes", "holt"]),
+    [TribeType.Oumaji] = new(
+      ["Sah", "Qas", "Zaf", "Nur", "Kham", "Dun", "Tam", "Jaz", "Fay", "Zir", "Had", "Bas"],
+      ["", "ir", "am", "ud"],
+      ["ra", "iya", "aan", "esh", "oud", "eem"]),
+    [TribeType.Kickoo] = new(
+      ["Ti", "Mo", "Wa", "La", "Ka", "Nu", "Hu", "Pa", "Ko", "Lo"],
+      ["ri", "lu", "na", "ho", "pe"],
+      ["loa", "nui", "lani", "wai", "toa", "mea"]),
+    [TribeType.Vengir] = new(
+      ["Mor", "Dra", "Kraz", "Vex", "Gul", "Thrax", "Nek", "Zar", "Urg", "Bal", "Rax", "Skar"],
+      ["", "ga", "zu", "o"],
+      ["dun", "goth", "mok", "zul", "kar", "vog"]),
+    [TribeType.Elyrion] = new(
+      ["Ael", "Syl", "Lir", "Faen", "Nym", "Thal", "Elo", "Ily", "Cae", "Wyn"],
+      ["", "ri", "lo", "mi", "va"],
+      ["wen", "riel", "thas", "dor", "nore", "lys"]),
+    [TribeType.XinXi] = new(
+      ["Shan", "Lian", "Qing", "Zhao", "Hua", "Jin", "Mei", "Long", "Yun", "Feng", "Bao", "Tian"],
+      ["", "bei", "nan", "xi"],
+      ["zhou", "jing", "ling", "yang", "men", "hai"]),
+    [TribeType.Zebasi] = new(
+      ["Zu", "Ki", "Nya", "Mba", "Lu", "Ta", "Ndo", "Vu", "Go", "Ye"],
+      ["ri", "la", "mbo", "ngo", "ku"],
+      ["zi", "wa", "ndi", "mba", "sa", "ge"]),
+    [TribeType.Hoodrick] = new(
+      ["Oak", "Elm", "Fern", "Ash", "Bram", "Thorn", "Hazel", "Moss", "Rook", "Fox", "Alder", "Birch"],
+      ["", "en"],
+      ["wood", "ley", "ford", "shaw", "wick", "dell", "combe", "hurst", "mere", "stead", "glen", "croft"]),
+    [TribeType.AiMo] = new(
+      ["Lha", "Ten", "Nam", "Dor", "Kang", "Pem", "Tse", "Gya", "Cho", "Rin"],
+      ["", "ga", "ri", "lu", "mo"],
+      ["dzong", "phu", "gyal", "tsa", "chen", "sang"]),
+    [TribeType.Quetzali] = new(
+      ["Xo", "Tla", "Itz", "Coa", "Yax", "Cuau", "Te", "Chi", "Zac", "Ahu"],
+      ["chi", "pan", "ca", "to", "huit"],
+      ["tlan", "tepec", "calli", "nal", "tzin", "milco"]),
+    [TribeType.Yadakk] = new(
+      ["Sam", "Buk", "Tur", "Kar", "Ord", "Shir", "Kaz", "Mer", "Alt", "Bar"],
+      ["", "ar", "il", "ud", "yk"],
+      ["kand", "abad", "bek", "gul", "tau", "kent"]),
+    [TribeType.Polaris] = new(
+      ["Nuk", "Iq", "Sik", "Tup", "Qam", "An", "Aup", "Il", "Nan", "Pang"],
+      ["a", "i", "ul", "ar", "it"],
+      ["tuk", "liq", "suaq", "miut", "niq", "juaq"]),
+    [TribeType.Aquarion] = new(
+      ["Nere", "Pela", "Cora", "Trito", "Naia", "Ocea", "Ane", "Gala", "Delo", "Mari"],
+      ["", "li", "mo", "da", "ra"],
+      ["ssa", "gia", "polis", "ntis", "nthos", "mene"]),
+    [TribeType.Cymanti] = new(
+      ["Xik", "Chit", "Myc", "Skar", "Thr", "Kly", "Hym", "Mand", "Crix", "Zyl"],
+      ["a", "i", "o", "ik", "u"],
+      ["zix", "ptera", "mora", "xa", "thrips", "tik"]),
+  };
   // cspell:enable
 
-  private static readonly string[] _defaultNames = [
-    "Haven", "Meadow", "Crest", "Hollow", "Vale", "Ridge", "Brook", "Harbor",
-    "Field", "Spire", "Grove", "Reach", "Point", "Gate", "Stone", "Crown",
-  ];
+  /// <summary>
+  /// The name of a city: the same for everybody who asks, different from all the others of its match, and new in the
+  /// next one.
+  /// </summary>
+  public static string NameFor(TribeType tribe, uint cityId, ulong match) {
+    if (!_languages.TryGetValue(tribe, out var language)) language = _languages[TribeType.Imperius];
+    return language.Name(cityId, Mix(unchecked((uint)(match ^ (match >> 32)))) >> 8);
+  }
 
-  /// <summary>Returns a deterministic city name for the given biome, city identifier, and tile coordinates.</summary>
-  public static string NameFor(TribeType biome, uint cityId, Vector2I position) {
-    var names = biome switch {
-      TribeType.Imperius => _imperius,
-      TribeType.Bardur => _bardur,
-      TribeType.Oumaji => _oumaji,
-      TribeType.Kickoo => _kickoo,
-      TribeType.Vengir => _vengir,
-      TribeType.Elyrion => _elyrion,
-      TribeType.XinXi => _xinXi,
-      TribeType.Zebasi => _zebasi,
-      TribeType.Hoodrick => _hoodrick,
-      TribeType.AiMo => _aiMo,
-      TribeType.Quetzali => _quetzali,
-      TribeType.Yadakk => _yadakk,
-      _ => _defaultNames,
-    };
-
-    var x = unchecked((uint)position.X);
-    var y = unchecked((uint)position.Y);
-    var index = unchecked(cityId + (x * 7u) + (y * 13u)) % (uint)names.Length;
-    return names[index];
+  /// <summary>Turns a number into another one that has nothing to do with it.</summary>
+  private static uint Mix(uint value) {
+    value = unchecked((value + 0x9E37_79B9u) * 0x85EB_CA6Bu);
+    value = unchecked((value ^ (value >> 15)) * 0xC2B2_AE35u);
+    return value ^ (value >> 13);
   }
 }

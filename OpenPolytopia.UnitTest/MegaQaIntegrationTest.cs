@@ -616,17 +616,8 @@ public class MegaQaIntegrationTest {
   }
 
   [Fact]
-  public async Task TestWaveOneGameModesMapTypesAndCityNames() {
-    // 1. Deterministic city naming across all tribes.
-    foreach (var tribe in Enum.GetValues<TribeType>()) {
-      var nameA = CityNames.NameFor(tribe, 1, P(2, 2));
-      var nameB = CityNames.NameFor(tribe, 2, P(5, 5));
-      nameA.ShouldNotBeNullOrWhiteSpace();
-      nameB.ShouldNotBeNullOrWhiteSpace();
-      CityNames.NameFor(tribe, 1, P(2, 2)).ShouldBe(nameA);
-    }
-
-    // 2. MapType terrain generation across Continents, Dryland, Lakes, and Archipelago.
+  public async Task TestWaveOneGameModesAndMapTypes() {
+    // 1. MapType terrain generation across Continents, Dryland, Lakes, and Archipelago.
     var data = GameData.LoadEmbedded();
     var landCounts = new Dictionary<MapType, int>();
     foreach (var mapType in Enum.GetValues<MapType>()) {

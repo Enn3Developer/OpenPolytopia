@@ -44,6 +44,9 @@ public partial class GameHud : CanvasLayer {
   public bool IsModalOpen =>
     _built && (_techTree.Visible || _gameOverOverlay.Visible || _cityRewardOverlay.Visible || _settings.Shown || _question.Asking);
 
+  /// <summary>The city whose gifts are on the table, if any.</summary>
+  public Vector2I? OfferingCity => _built && _cityRewardOverlay.Visible ? _pendingRewardPos : null;
+
   public event Action? OnEndTurnPressed;
   public event Action? OnNextUnitPressed;
   public event Action? OnBackToLobbyPressed;
@@ -64,7 +67,7 @@ public partial class GameHud : CanvasLayer {
   public event Action<Vector2I>? OnMinimapJump;
   public event Action<uint, DiplomacyAction>? OnDiplomacyActionPressed;
   public event Action? OnLeaveSpectatePressed;
-  public event Action? OnWatchTimelapsePressed;
+  public event Action? OnWatchReplayPressed;
 
   public override void _Ready() {
     EnsureBuilt();

@@ -32,7 +32,8 @@ internal sealed class TestServer : IAsyncDisposable {
 
   private TestServer(string databasePath, int port, TimeProvider? time, TempDatabase? ownedDb) {
     (DatabasePath, Port, _ownedDb) = (databasePath, port, ownedDb);
-    _server = new GameServer(port, "127.0.0.1", databasePath, time);
+    // Nobody is here to watch the bots play.
+    _server = new GameServer(port, "127.0.0.1", databasePath, time) { BotPause = TimeSpan.Zero };
     _run = _server.RunAsync();
   }
 

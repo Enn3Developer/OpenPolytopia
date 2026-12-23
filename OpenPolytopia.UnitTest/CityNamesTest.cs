@@ -1,78 +1,45 @@
 namespace OpenPolytopia;
 
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using Common;
-using Godot;
 using Shouldly;
 
 public class CityNamesTest {
-  private static readonly TribeType[] _allTribes = [
-    TribeType.Imperius,
-    TribeType.Bardur,
-    TribeType.Oumaji,
-    TribeType.Kickoo,
-    TribeType.Vengir,
-    TribeType.Elyrion,
-    TribeType.XinXi,
-    TribeType.Zebasi,
-    TribeType.Hoodrick,
-    TribeType.AiMo,
-    TribeType.Quetzali,
-    TribeType.Yadakk,
-  ];
+  private const uint MOST_CITIES = 255;
+  private static readonly TribeType[] _tribes = Enum.GetValues<TribeType>();
+
+  private static List<string> NamesOf(TribeType tribe, ulong match) =>
+    [.. Enumerable.Range(1, (int)MOST_CITIES).Select(id => CityNames.NameFor(tribe, (uint)id, match))];
 
   [Fact]
-  public void TestNameForIsDeterministic() {
-    var pos = new Vector2I(5, 9);
-    foreach (var tribe in _allTribes.Append((TribeType)999)) {
-      var first = CityNames.NameFor(tribe, 3, pos);
-      var second = CityNames.NameFor(tribe, 3, pos);
-      second.ShouldBe(first);
-    }
-  }
-
-  [Fact]
-  public void TestNamesAreNonEmptyAndCapitalizedForAllTribesAndFallback() {
-    foreach (var tribe in _allTribes.Append((TribeType)999)) {
-      for (var cityId = 0u; cityId < 24; cityId++) {
-        var name = CityNames.NameFor(tribe, cityId, new Vector2I((int)cityId, (int)(cityId * 2)));
-        name.ShouldNotBeNullOrWhiteSpace();
-        char.IsUpper(name[0]).ShouldBeTrue($"expected capitalized city name for {tribe}, got '{name}'");
+  public void TestNoCityHasTheNameOfAnother() {
+    foreach (var match in new ulong[] { 0, 1, 42, ulong.MaxValue }) {
+      foreach (var tribe in _tribes) {
+        var names = NamesOf(tribe, match);
+        names.Distinct().Count().ShouldBe(names.Count, $"{tribe} in match {match}");
+        names.ShouldAllBe(name => char.IsUpper(name[0]) && name.Length >= 4 && name.Length <= 14);
+        NamesOf(tribe, match).ShouldBe(names);
       }
     }
   }
 
   [Fact]
-  public void TestDistinctNamesAcrossTribesAndCityIds() {
-    var position = new Vector2I(4, 7);
-    var perTribeFirstNames = _allTribes.Select(t => CityNames.NameFor(t, 1, position)).ToList();
-    perTribeFirstNames.Distinct().Count().ShouldBe(_allTribes.Length);
-
-    foreach (var tribe in _allTribes.Append((TribeType)999)) {
-      var names = Enumerable.Range(0, 16)
-        .Select(id => CityNames.NameFor(tribe, (uint)id, position))
-        .ToList();
-      names.Distinct().Count().ShouldBe(16, $"expected 16 distinct names for {tribe}");
+  public void TestEveryTribeSpeaksItsOwnLanguage() {
+    var languages = _tribes.ToDictionary(tribe => tribe,
+      tribe => Enumerable.Range(1, 60).SelectMany(match => NamesOf(tribe, (ulong)match)).ToHashSet());
+    foreach (var one in _tribes) {
+      foreach (var other in _tribes.Where(tribe => tribe > one))
+        languages[one].Intersect(languages[other]).ShouldBeEmpty($"{one} and {other} share a word");
     }
   }
 
   [Fact]
-  public void TestNegativeAndExtremeCoordinatesAreSafe() {
-    Vector2I[] positions = [
-      new(-1, -1),
-      new(-1000, 42),
-      new(42, -1000),
-      new(int.MinValue, int.MinValue),
-      new(int.MaxValue, int.MinValue),
-      new(int.MinValue, int.MaxValue),
-    ];
-
-    foreach (var tribe in _allTribes.Append((TribeType)999)) {
-      foreach (var pos in positions) {
-        var name = CityNames.NameFor(tribe, 7, pos);
-        name.ShouldNotBeNullOrWhiteSpace();
-        char.IsUpper(name[0]).ShouldBeTrue();
-      }
+  public void TestTheNextMatchHasOtherNames() {
+    foreach (var tribe in _tribes) {
+      var capitals = Enumerable.Range(1, 40).Select(match => CityNames.NameFor(tribe, 1, (ulong)match)).ToList();
+      capitals.Distinct().Count().ShouldBeGreaterThan(20, $"{tribe}");
     }
   }
 }

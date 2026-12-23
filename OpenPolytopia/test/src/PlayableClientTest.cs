@@ -1263,17 +1263,17 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       await WaitFramesAsync(3);
       SaveViewportScreenshot(System.IO.Path.Combine(outputDir, "wave4_special_tribes.png"));
 
-      // Shot 10: Wave 4 ReplayOverlay modal with 2D territory map, city dots, live score bars, controls
+      // Shot 10: a match from before 0.4.0 watched again, with the race of the points and the timeline
       var replayLayer = new CanvasLayer { Layer = 30 };
       host.AddChild(replayLayer);
       var replayOverlay = new ReplayOverlay();
       replayLayer.AddChild(replayOverlay);
       replayOverlay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
       replayOverlay.Open(BuildSyntheticReplayPacket());
-
-      var replaySliders = new List<HSlider>();
-      CollectNodes(replayOverlay, replaySliders);
-      replaySliders.Single().Value = 4; // Show rich late-game territory expansion & score bars
+      var replayButtons = new List<Button>();
+      CollectNodes(replayOverlay, replayButtons);
+      var nextTurn = replayButtons.Single(b => b.TooltipText.StartsWith("Next turn", StringComparison.Ordinal));
+      for (var i = 0; i < 4; i++) nextTurn.EmitSignal(BaseButton.SignalName.Pressed); // Late enough for everybody to have some land
 
       await WaitFramesAsync(3);
       SaveViewportScreenshot(System.IO.Path.Combine(outputDir, "wave4_replay_overlay.png"));
@@ -1459,7 +1459,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       multiMeshes.ShouldNotBeEmpty();
       multiMeshes.Any(mmi => mmi.MaterialOverride is ShaderMaterial).ShouldBeTrue("Cloud MultiMeshes must use GPU ShaderMaterial");
 
-      var expectedCapitalName = CityNames.NameFor(TribeType.Elyrion, 1, capitalPos);
+      var expectedCapitalName = CityNames.NameFor(TribeType.Elyrion, 1, 501);
       expectedCapitalName.ShouldNotBeNullOrWhiteSpace();
       var boardLabels = new List<Label3D>();
       CollectNodes(board, boardLabels);
@@ -2170,7 +2170,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       new() {
         PlayerId = 1, AccountId = 101, Name = "CymantiLead", Tribe = (uint)TribeType.Cymanti,
         Stars = 40, Score = 900, Alive = true,
-        ResearchedTechs = ["mycelium", "fungi", "hexapods", "raychi", "doomux"],
+        ResearchedTechs = ["fishing", "mycelium", "fungi", "hexapods", "raychi", "doomux"],
       },
       new() {
         PlayerId = 2, AccountId = 102, Name = "PolarisBot", Tribe = (uint)TribeType.Polaris,
@@ -2232,7 +2232,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     aquarionState.GetTrainOptions(aquarionCap).Any(o => o.Type == TroopType.Tridention && o.Available).ShouldBeTrue();
     aquarionState.GetTechTreeForMe().Any(n => n.Id == "tridentions" && n.Researched).ShouldBeTrue();
 
-    // 2. GameHud: Skill.Creep -> "Creep" (NOT "Unknown"!), Wave 4 skills, status/overlay pills, [BOT], Watch Timelapse.
+    // 2. GameHud: Skill.Creep -> "Creep" (NOT "Unknown"!), Wave 4 skills, status/overlay pills, [BOT], Watch Replay.
     var hudGrid = new Grid(worldSize);
     var hudTroops = CreateInitializedTroopManager(worldSize);
     var hudOverlays = new byte[worldSize * worldSize];
@@ -2334,58 +2334,66 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       CollectNodes(hud, labels);
       labels.Any(l => l.Text == "[BOT]").ShouldBeTrue();
 
-      // Game Over modal shows Watch Timelapse button and fires OnWatchReplayPressed
+      // Game Over modal shows Watch Replay button and fires OnWatchReplayPressed
       hudState.ApplyGameOver(new GameOverPacket { GameId = 902, Winner = 1, Players = players });
       hud.RefreshState(hudState, null, null, null);
       buttons.Clear();
       CollectNodes(hud, buttons);
-      var watchBtn = buttons.Single(b => b.Text == "Watch Timelapse");
+      var watchBtn = buttons.Single(b => b.Text == "Watch Replay");
       watchBtn.Visible.ShouldBeTrue();
       var watchClicked = false;
-      hud.OnWatchTimelapsePressed += () => watchClicked = true;
+      hud.OnWatchReplayPressed += () => watchClicked = true;
       watchBtn.EmitSignal(BaseButton.SignalName.Pressed);
       watchClicked.ShouldBeTrue();
 
-      // 3. ReplayOverlay: GZip decoding, playback controls, scrubber, corrupted fallback.
+      // 3. ReplayOverlay: old recordings, playback controls, turns, broken ones.
       var replay = new ReplayOverlay();
       host.AddChild(replay);
+      var toggled = new List<bool>();
+      replay.OnToggled += toggled.Add;
       var replayPacket = BuildSyntheticReplayPacket();
       replay.Open(replayPacket);
       replay.Visible.ShouldBeTrue();
+      toggled.ShouldBe([true]);
 
       var replayLabels = new List<Label>();
       var replayButtons = new List<Button>();
-      var replaySliders = new List<HSlider>();
       CollectNodes(replay, replayLabels);
       CollectNodes(replay, replayButtons);
-      CollectNodes(replay, replaySliders);
+      replayLabels.Any(l => l.Text == "Turn 1 of 16").ShouldBeTrue();
+      var boards = new List<BoardRenderer>();
+      CollectNodes(replay, boards);
+      boards.Count.ShouldBe(1, "A replay plays on a board of its own");
 
-      replayLabels.Any(l => l.Text.Contains("Game 9042", StringComparison.Ordinal)).ShouldBeTrue();
-      replayLabels.Any(l => l.Text.Contains("11×11 Map", StringComparison.Ordinal) && l.Text.Contains("6 Frames", StringComparison.Ordinal)).ShouldBeTrue();
-      replayLabels.Any(l => l.Text == "Turn 1 / 16").ShouldBeTrue();
-
-      var playPauseBtn = replayButtons.Single(b => b.Text == "Pause");
-      var speedBtn = replayButtons.Single(b => b.Text == "1x");
+      var playPauseBtn = replayButtons.Single(b => b.TooltipText == "Pause (Space)");
+      var speedBtn = replayButtons.Single(b => b.Text == "1×");
+      var nextBtn = replayButtons.Single(b => b.TooltipText.StartsWith("Next turn", StringComparison.Ordinal));
+      var previousBtn = replayButtons.Single(b => b.TooltipText.StartsWith("Previous turn", StringComparison.Ordinal));
       var closeBtn = replayButtons.Single(b => b.Text == "Close");
-      var scrubber = replaySliders.Single();
-      scrubber.MaxValue.ShouldBe(5.0);
 
       playPauseBtn.EmitSignal(BaseButton.SignalName.Pressed);
-      playPauseBtn.Text.ShouldBe("Play");
-      speedBtn.EmitSignal(BaseButton.SignalName.Pressed);
-      speedBtn.Text.ShouldBe("2x");
-      speedBtn.EmitSignal(BaseButton.SignalName.Pressed);
-      speedBtn.Text.ShouldBe("4x");
-      speedBtn.EmitSignal(BaseButton.SignalName.Pressed);
-      speedBtn.Text.ShouldBe("1x");
+      playPauseBtn.TooltipText.ShouldBe("Play (Space)");
+      foreach (var speed in (string[])["2×", "4×", "8×", "16×", "1×"]) {
+        speedBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        speedBtn.Text.ShouldBe(speed);
+      }
 
-      scrubber.Value = 3;
-      replayLabels.Any(l => l.Text == "Turn 10 / 16").ShouldBeTrue();
+      for (var i = 0; i < 3; i++) nextBtn.EmitSignal(BaseButton.SignalName.Pressed);
+      replay._Process(0.02);
+      replayLabels.Any(l => l.Text == "Turn 10 of 16").ShouldBeTrue();
+      previousBtn.EmitSignal(BaseButton.SignalName.Pressed);
+      replay._Process(0.02);
+      replayLabels.Any(l => l.Text == "Turn 7 of 16").ShouldBeTrue();
+      playPauseBtn.EmitSignal(BaseButton.SignalName.Pressed);
+      for (var i = 0; i < 200; i++) replay._Process(0.05);
+      replayLabels.Any(l => l.Text == "Turn 16 of 16").ShouldBeTrue();
+      playPauseBtn.TooltipText.ShouldBe("Watch again (Space)");
 
       closeBtn.EmitSignal(BaseButton.SignalName.Pressed);
       replay.Visible.ShouldBeFalse();
+      toggled.ShouldBe([true, false]);
 
-      // Invalid compressed payload gracefully shows unavailable message without throwing.
+      // A broken recording says so, and nothing breaks with it.
       replay.Open(new MatchReplayPacket {
         GameId = 9043,
         GridSize = 11,
@@ -2393,7 +2401,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
         Players = replayPacket.Players,
         CompressedFrames = [0x00, 0x01, 0x02],
       });
-      replayLabels.Any(l => l.Text == "No replay frames available").ShouldBeTrue();
+      replayLabels.Single(l => l.Text == "This match was not recorded").Visible.ShouldBeTrue();
       replay.Close();
 
       // 4. Lobby: 15 tribes, + Add Bot / Remove Bot, Play / Leaderboard / Profile & History tabs.

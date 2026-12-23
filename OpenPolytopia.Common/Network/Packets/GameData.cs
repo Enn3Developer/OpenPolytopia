@@ -122,14 +122,22 @@ public class TileUpdate : INetworkSerializable {
 public class GameUpdate : INetworkSerializable {
   public List<TileUpdate> Tiles = [];
   public List<GamePlayerData> Players = [];
+  /// <summary>The tiles an explorer has walked on, from the one it came out of; none when there was no explorer.</summary>
+  public uint[] ExplorerTrail = [];
+  /// <summary>Ruins under the clouds that the receiver can feel, all of them every time.</summary>
+  public uint[] SensedRuins = [];
 
   public void Serialize(List<byte> bytes) {
     Tiles.Serialize(bytes);
     Players.Serialize(bytes);
+    ExplorerTrail.Serialize(bytes);
+    SensedRuins.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
     Tiles.Deserialize(bytes, ref index);
     Players.Deserialize(bytes, ref index);
+    ExplorerTrail = UIntArraySerialization.Read(bytes, ref index);
+    SensedRuins = UIntArraySerialization.Read(bytes, ref index);
   }
 }

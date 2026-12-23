@@ -33,23 +33,6 @@ public static class TechCatalog {
     new(0.96f, 0.58f, 0.66f), // 16: Salmon Pink
   ];
 
-  // cspell:disable
-  private static readonly string[] _polarisCities = [
-    "Glacia", "Frosti", "Borealis", "Nivalis", "Tundra", "Svalbard", "Isfjord", "Rime",
-    "Skadi", "Vinter", "Kaldor", "Nordis", "Crystal", "Flake", "Polaris", "Sleet",
-  ];
-
-  private static readonly string[] _aquarionCities = [
-    "Coralia", "Nereid", "Pelagia", "Thalassa", "Marella", "Tidal", "Laguna", "Reef",
-    "Atoll", "Triton", "Beryl", "Brine", "Cove", "Kelp", "Pearl", "Siren",
-  ];
-
-  private static readonly string[] _cymantiCities = [
-    "Sporea", "Mycel", "Funga", "Hypha", "Blight", "Lichen", "Mire", "Pustule",
-    "Carapace", "Mantis", "Chitin", "Mandible", "Vesper", "Toadstool", "Moss", "Venom",
-  ];
-  // cspell:enable
-
   /// <summary>What a technology gives besides units and buildings.</summary>
   private static readonly (string Tech, string Gift, TribeType? Tribe, TribeType[] NotFor)[] _techGifts = [
     (TechIds.CLIMBING, "Climb mountains, and defend better up there", null, []),
@@ -177,7 +160,8 @@ public static class TechCatalog {
       "ice_bank" => "Ice Bank",
       "waterways" => "Waterways",
       "tridentions" => "Tridentions",
-      "mycelium" => "Mycelium",
+      // Mycelium is what Cymanti build with another technology.
+      "mycelium" => "Organization",
       "fungi" => "Fungi",
       "hexapods" => "Hexapods",
       "raychi" => "Raychi",
@@ -193,29 +177,42 @@ public static class TechCatalog {
     return string.Join(' ', parts);
   }
 
-  /// <summary>Everything a technology gives to a tribe, in a line.</summary>
-  public static string TechDescription(string techId, TribeType tribe, TechTreeDefinition tree, BuildingManager buildings,
-    TroopManager troops) {
+  /// <summary>What a technology gives to a tribe: units and buildings with their price, and everything else in words.</summary>
+  public sealed record TechGifts(IReadOnlyList<(TroopType Type, Troop Stats, uint Cost)> Units, IReadOnlyList<(BuildingType Type, Building Building)> Works, IReadOnlyList<string> Words);
+
+  public static TechGifts GiftsOf(string techId, TribeType tribe, TechTreeDefinition tree, BuildingManager buildings, TroopManager troops) {
     ArgumentNullException.ThrowIfNull(tree);
     ArgumentNullException.ThrowIfNull(buildings);
     ArgumentNullException.ThrowIfNull(troops);
 
     bool Gives(string? requiredTech) => requiredTech != null && tree.Resolve(requiredTech) == techId;
-    var gifts = new List<string>();
+    var units = new List<(TroopType, Troop, uint)>();
     foreach (var type in _troopTypes) {
-      if (!troops.IsRegistered(type) || !troops.BelongsTo(tribe, type)) continue;
+      if (!troops.IsRegistered(type) || !troops.BelongsTo(tribe, type) || !Gives(troops[type].RequiredTech)) continue;
+      // Some ships are never trained: another one becomes them, for a price.
       var troop = troops[type];
-      var isWithinReach = troop.Cost > 0 || (troop.UpgradeCost > 0 && buildings[BuildingType.Port]?.IsFor(tribe) == true);
-      if (isWithinReach && Gives(troop.RequiredTech)) gifts.Add(TroopDisplayName(type));
+      if (troop.Cost > 0) units.Add((type, troop, troop.Cost));
+      else if (troop.UpgradeCost > 0 && buildings[BuildingType.Port]?.IsFor(tribe) == true) units.Add((type, troop, troop.UpgradeCost));
     }
+    var works = new List<(BuildingType, Building)>();
     foreach (var type in _buildingTypes) {
-      if (buildings[type] is { } building && building.IsFor(tribe) && Gives(building.RequiredTech))
-        gifts.Add(BuildingDisplayName(type));
+      if (buildings[type] is { } building && building.IsFor(tribe) && Gives(building.RequiredTech)) works.Add((type, building));
     }
+    var words = new List<string>();
     foreach (var (tech, gift, only, notFor) in _techGifts) {
-      if (Gives(tech) && (only == null || only == tribe) && Array.IndexOf(notFor, tribe) < 0) gifts.Add(gift);
+      if (Gives(tech) && (only == null || only == tribe) && Array.IndexOf(notFor, tribe) < 0) words.Add(gift);
     }
-    return gifts.Count > 0 ? string.Join(" · ", gifts) : "Opens the way to what comes next";
+    return new TechGifts(units, works, words);
+  }
+
+  /// <summary>Everything a technology gives to a tribe, in a line.</summary>
+  public static string TechDescription(string techId, TribeType tribe, TechTreeDefinition tree, BuildingManager buildings, TroopManager troops) {
+    var gifts = GiftsOf(techId, tribe, tree, buildings, troops);
+    var all = new List<string>();
+    foreach (var (type, _, cost) in gifts.Units) all.Add($"{TroopDisplayName(type)} ({cost}★)");
+    foreach (var (type, building) in gifts.Works) all.Add($"{BuildingDisplayName(type)} ({building.Cost}★)");
+    all.AddRange(gifts.Words);
+    return all.Count > 0 ? string.Join(" · ", all) : "Opens the way to what comes next";
   }
 
   public static string BuildingDisplayName(BuildingType type) => type switch {
@@ -248,12 +245,14 @@ public static class TechCatalog {
     BuildingType.Market => "Stars every turn for the workshops around it",
     BuildingType.Sanctuary => "Stars every turn for the animals around it, and calls new ones",
     BuildingType.IceBank => "Stars every turn for the frozen water of the whole map",
-    BuildingType.Port => "Units go aboard here; ports connect cities over water",
+    BuildingType.Port => "Units go aboard here; ports with up to 5 tiles of water between them connect cities",
     BuildingType.Outpost => "Connects cities over ice",
     BuildingType.Road => "Moving from road to road takes half the movement; roads connect cities",
     BuildingType.Bridge => "Crosses the water between two shores",
     BuildingType.Algae => "Cymanti units cross it, the others get stuck",
-    BuildingType.Fungi => "Poisons the enemies who walk on it",
+    BuildingType.Fungi => "Grows for three turns, with one more population each, and poisons the enemies who walk on it",
+    BuildingType.Mycelium => "Its roots join the cities within 3 tiles; units next to it get 4 health back every turn, and no poison lasts",
+    BuildingType.Clathrus => "A star every turn for all the algae around it, and it poisons the enemies who swim by",
     BuildingType.Temple or BuildingType.ForestTemple or BuildingType.MountainTemple or BuildingType.WaterTemple =>
       "Worth more points the older it gets",
     BuildingType.AltarOfPeace or BuildingType.EmperorsTomb or BuildingType.EyeOfGod or BuildingType.GateOfPower or
@@ -390,21 +389,6 @@ public static class TechCatalog {
     3 => "Crazy",
     _ => "Normal",
   };
-
-  public static string? SpecialTribeCityName(int tribeId, uint cityId, Vector2I position) {
-    var names = tribeId switch {
-      12 => _polarisCities,
-      13 => _aquarionCities,
-      14 => _cymantiCities,
-      _ => null,
-    };
-    if (names == null) return null;
-
-    var x = unchecked((uint)position.X);
-    var y = unchecked((uint)position.Y);
-    var index = unchecked(cityId + (x * 7u) + (y * 13u)) % (uint)names.Length;
-    return names[index];
-  }
 
   internal static string Spaced(string value) {
     if (string.IsNullOrEmpty(value)) return value;

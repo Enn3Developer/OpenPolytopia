@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 using OpenPolytopia.Common.Gameplay;
 
 /// <summary>Polytopia map generator: land, capitals, terrain/biomes, villages, resources, and ruins.</summary>
-public class TerrainGeneration(
+public partial class TerrainGeneration(
   Grid grid,
   CityManager cityManager,
   TribeManager tribeManager,
@@ -58,7 +58,7 @@ public class TerrainGeneration(
   public float InitialLand { get; init; } = 0.5f;
   public int Smoothing { get; init; } = 3;
   public int Relief { get; init; } = 4;
-  public float WaterRate { get; init; } = 0.05f;
+  public float WaterRate { get; init; } = 0.02f;
   public MapType MapType { get; init; } = MapType.Continents;
 
   private (float InitialLand, float WaterRate, float ContinentalBias, int Smoothing) EffectiveMapParameters() =>
@@ -66,7 +66,8 @@ public class TerrainGeneration(
       MapType.Dryland => (0.90f, 0.01f, 0.14f, Smoothing),
       MapType.Lakes => (0.72f, 0.08f, 0.16f, Smoothing),
       MapType.Archipelago => (0.38f, 0.06f, 0.06f, Math.Min(Smoothing, 1)),
-      _ => (InitialLand, WaterRate, 0.22f, Smoothing),
+      // Continents have the sea around them, and few ponds inside.
+      _ => (InitialLand, WaterRate, 0f, 0),
     };
 
   public async Task GenerateMapAsync() {
@@ -89,8 +90,10 @@ public class TerrainGeneration(
     }
 
     _generated = true;
-    await GenerateLandAsync();
+    if (MapType == MapType.Continents) RaiseContinents();
+    else await GenerateLandAsync();
     await GenerateInitialCitiesAsync();
+    if (MapType == MapType.Continents) await RaiseIsletsAsync();
     await GenerateTerrainAsync();
     await GenerateCitiesAsync();
     await GenerateResourcesAsync();
@@ -194,7 +197,8 @@ public class TerrainGeneration(
     var components = ComputeLandComponents(out var largestComponent, out var componentSizes);
     var minPreferredComponentSize = Math.Max(9, (int)(grid.Size * grid.Size) / (Math.Max(1, players.Length) * 4));
 
-    var plan = PlanCapitals(components, largestComponent, componentSizes, minPreferredComponentSize);
+    var plan = MapType == MapType.Continents ? PlanCapitalsOnContinents() : [];
+    if (plan.Count == 0) plan = PlanCapitals(components, largestComponent, componentSizes, minPreferredComponentSize);
 
     foreach (var player in players) {
       await Task.Yield();
@@ -312,7 +316,7 @@ public class TerrainGeneration(
       if (shore.Count == 0) return;
       var nearest = shore.Min(tile => Distance(tile, capital));
       var ring = shore.Where(tile => Distance(tile, capital) == nearest).ToList();
-      Raise(ring[_rng.Next(ring.Count)]);
+      Raise(ring[_rng.Next(ring.Count)], capital);
       land = LandAround(capital);
     }
   }
@@ -340,18 +344,22 @@ public class TerrainGeneration(
       var x = (int)fromX + (int)Math.Round(((int)toX - (int)fromX) * step / (float)VILLAGE_DISTANCE);
       var y = (int)fromY + (int)Math.Round(((int)toY - (int)fromY) * step / (float)VILLAGE_DISTANCE);
       var tile = grid.GridPositionToIndex(x, y);
-      if (IsOpenTo(capital, tile)) Raise(tile);
+      if (IsOpenTo(capital, tile)) Raise(tile, capital);
     }
     ForEachInRadius(site, 1, tile => {
-      if (IsOpenTo(capital, tile) && _rng.NextSingle() < VILLAGE_LAND_RATE) Raise(tile);
+      if (IsOpenTo(capital, tile) && _rng.NextSingle() < VILLAGE_LAND_RATE) Raise(tile, capital);
     });
   }
 
   private bool IsOpenTo(uint capital, uint tile) =>
-    grid[tile].Kind != TileKind.Village && (grid[tile].Owner == 0 || grid[tile].Owner == grid[capital].Owner);
+    grid[tile].Kind != TileKind.Village && (grid[tile].Owner == 0 || grid[tile].Owner == grid[capital].Owner) &&
+    KeepsContinentsApart(capital, tile);
 
-  private void Raise(uint index) {
-    if (!IsLand(grid[index].Kind)) grid.ModifyTile(index, (ref Tile tile) => tile.Kind = TileKind.Field);
+  /// <summary>Turns sea into land, for the island of a capital if there is one.</summary>
+  private void Raise(uint index, uint? capital = null) {
+    if (IsLand(grid[index].Kind)) return;
+    grid.ModifyTile(index, (ref Tile tile) => tile.Kind = TileKind.Field);
+    if (capital is { } home && _continents.Length > 0) _continents[index] = _continents[home];
   }
 
   /// <summary>All the land that can be reached on foot from a tile, itself included.</summary>
@@ -667,9 +675,17 @@ public class TerrainGeneration(
   private void EnsureStartingResources() {
     for (var p = 0; p < _capitals.Count; p++) {
       var capital = _capitals[p];
-      var branch = tribeManager[players[p].Tribe]?.StartingBranch ?? BranchType.Organization;
+      var tribe = tribeManager[players[p].Tribe];
+      var branch = tribe?.StartingBranch ?? BranchType.Organization;
       var neighbors = new List<uint>(8);
       ForEachInRadius(capital, 1, n => neighbors.Add(n));
+
+      // Whoever starts as a farmer needs something to farm; for Cymanti these are the spores.
+      if (tribe?.StartingTech == TechIds.FARMING) {
+        var crops = neighbors.Count(n => IsCrop(grid[n]));
+        while (crops++ < MIN_CAPITAL_RESOURCES && PlantCrop(neighbors)) { }
+        continue;
+      }
 
       var count = neighbors.Count(n => IsBranchResource(grid[n], branch));
       while (count < MIN_CAPITAL_RESOURCES) {
@@ -677,6 +693,21 @@ public class TerrainGeneration(
         count++;
       }
     }
+  }
+
+  private static bool IsCrop(Tile tile) =>
+    tile.Kind == TileKind.Field && tile.GetTileModifier<FieldTileModifier>() == FieldTileModifier.Crop;
+
+  /// <summary>Puts a crop on an empty field, or makes one out of whatever else is there.</summary>
+  private bool PlantCrop(List<uint> neighbors) {
+    if (PlaceOnRandom(neighbors, TileKind.Field, (ref Tile t) => t.SetTileModifier(FieldTileModifier.Crop))) return true;
+    var others = neighbors.Where(n => IsLand(grid[n].Kind) && grid[n].Kind != TileKind.Village && !grid[n].Ruin && !IsCrop(grid[n])).ToList();
+    if (others.Count == 0) return false;
+    grid.ModifyTile(others[_rng.Next(others.Count)], (ref Tile t) => {
+      t.Kind = TileKind.Field;
+      t.SetTileModifier(FieldTileModifier.Crop);
+    });
+    return true;
   }
 
   private bool TryPlaceBranchResource(List<uint> neighbors, BranchType branch) {

@@ -24,6 +24,8 @@ public static partial class Units {
     yield return Unit("doomux", Doomux());
     yield return Unit("centipede", Centipede());
     yield return Unit("segment", Segment());
+    yield return Unit("link", Link());
+    yield return Unit("tail", Tail());
   }
 
   private static Mesh IceStand(double r = .215) => Lathe(20, Tint, .009, (r, 0, Tint), (r, .042, Ice));
@@ -305,6 +307,22 @@ public static partial class Units {
       foreach (var z in (double[])[-.110, .085]) m.Add(Cone(.022, .062, Cream, 7).Roll(s * -42).Move(s * .098, .300, z));
     }
     foreach (var z in (double[])[-.110, .085]) m.Add(Cone(.026, .080, Cream, 7).Move(0, .340, z), Ball(.030, GlowToxic, 9, 5).Scale(1, .4, 1).Move(0, .345, z + .062));
+    return m;
+  }
+
+  /// <summary>One of the rings between two segments.</summary>
+  private static Mesh Link() {
+    var m = Ringed(.138, .205, Tint).Move(0, .036, 0);
+    foreach (var s in (int[])[-1, 1]) m.Add(Leg((s * .100, .130, 0), (s * .215, .195, .010), (s * .285, .002, .022), .022, Ink));
+    return m.Add(Cone(.021, .058, Cream, 7).Move(0, .312, 0));
+  }
+
+  /// <summary>What the last segment ends with, from the origin backwards.</summary>
+  private static Mesh Tail() {
+    var m = Mesh.Of(
+      Lathe(12, Ink, .008, (.012, -.215), (.058, -.130), (.098, 0)).Tip(90).Lift(.160),
+      Lathe(12, Tint, .010, (.030, -.185, Tint), (.082, -.120), (.120, -.030, Cream), (.112, 0, Tint)).Tip(90).Lift(.165));
+    foreach (var s in (int[])[-1, 1]) m.Add(Tube(Curve(4, (s * .030, .170, -.150), (s * .085, .200, -.235), (s * .150, .130, -.320)), Taper(9, .017, .013, .003), Ink, 7));
     return m;
   }
 }

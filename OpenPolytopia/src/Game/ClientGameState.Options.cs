@@ -21,12 +21,43 @@ public partial class ClientGameState {
   public bool HasUnactedUnits() => UnactedUnitCount > 0;
 
   /// <summary>Whether one of my units still has something to do this turn.</summary>
-  public bool CanUnitAct(Vector2I pos) {
-    if (!IsMyTurn || !IsInside(pos)) return false;
-    var troop = Troops[pos];
-    return troop.IsValid() && troop.Player == MyPlayerId &&
-           (CanCaptureAt(pos) || Combat.TargetsOf(this, Me, pos).Any() || GetReachableTiles(pos).Count > 0 ||
-            TileActions.Check(this, Me, pos, TileActionKind.ExamineRuin) == GameActionResult.Ok);
+  public bool CanUnitAct(Vector2I pos) =>
+    IsMyTurn && IsInside(pos) && Troops[pos].Player == MyPlayerId && HasMovesLeft(pos);
+
+  /// <summary>Whether a unit can still do something this turn, as far as I can tell; the turn is of its owner.</summary>
+  public bool HasMovesLeft(Vector2I pos) {
+    if (Over || !IsInside(pos) || !Troops[pos].IsValid() || Troops[pos].Player != CurrentPlayerId) return false;
+    var owner = (int)CurrentPlayerId;
+    return this.CheckCapture(owner, pos) == GameActionResult.Ok || Combat.TargetsOf(this, owner, pos).Any() ||
+           this.ReachableTiles(_movement, pos, TileOverlays, TroopStatuses).Count > 0 ||
+           TileActions.Check(this, owner, pos, TileActionKind.ExamineRuin) == GameActionResult.Ok;
+  }
+
+  /// <summary>The way a unit takes to a tile, without the one it starts from; none if I can't tell.</summary>
+  public List<Vector2I> FindPath(Vector2I from, Vector2I to) => this.FindPath(_movement, from, to, TileOverlays, TroopStatuses);
+
+  /// <summary>The parts of a centipede from the one on a tile to the end of its tail; any other unit is alone.</summary>
+  public List<Vector2I> BodyFrom(Vector2I pos) {
+    List<Vector2I> parts = [pos];
+    while (this.NeighborsOf(parts[^1]).Where(next => !parts.Contains(next) && FrontOf(next) == parts[^1]).Take(1).ToList() is [var next])
+      parts.Add(next);
+    return parts;
+  }
+
+  /// <summary>The part of a centipede that a segment hangs from; null for whoever walks on its own.</summary>
+  public Vector2I? FrontOf(Vector2I pos) {
+    if (!IsInside(pos) || !Troops[pos].IsValid() || GetTroopNote(pos) is not { Dragged: true } note) return null;
+    var front = pos + note.Facing;
+    return IsInside(front) && Troops[front] is var ahead && ahead.IsValid() && ahead.Player == Troops[pos].Player &&
+           ahead.Type is TroopType.Centipede or TroopType.Segment && GetTroopNote(front).Tail == note.Tail + 1
+      ? front
+      : null;
+  }
+
+  /// <summary>The part of a centipede that decides for all the others.</summary>
+  public Vector2I HeadOf(Vector2I pos) {
+    while (FrontOf(pos) is { } front) pos = front;
+    return pos;
   }
 
   public Vector2I? FindNextUnactedUnit(Vector2I? afterPos) {
@@ -57,6 +88,20 @@ public partial class ClientGameState {
       return new AttackTargetInfo(target, forecast.Damage, forecast.Retaliation, forecast.Kills, forecast.Dies,
         forecast.Converts);
     })];
+  }
+
+  /// <summary>
+  /// How a fight between any two units would end if the first one attacked right now, from as close as it needs to be: it
+  /// doesn't matter whose turn it is. Null when the two would never fight.
+  /// </summary>
+  public AttackTargetInfo? ImagineDuel(Vector2I from, Vector2I target) {
+    if (from == target || !IsTileExplored(from) || !IsTileExplored(target)) return null;
+    var (attacker, defender) = (Troops[from], Troops[target]);
+    if (!attacker.IsValid() || !defender.IsValid() || attacker.Player == defender.Player || AreTeammates(attacker.Player, defender.Player)) return null;
+    var stats = Troops[attacker.Type];
+    if (stats.Range == 0 || stats.Skills.HasSkill(Skill.Infiltrate) || (stats.Attack <= 0f && !stats.Skills.HasSkill(Skill.Convert))) return null;
+    var forecast = Combat.Forecast(this, from, target, Math.Min(MatchExtensions.Distance(from, target), (int)stats.Range));
+    return new AttackTargetInfo(target, forecast.Damage, forecast.Retaliation, forecast.Kills, forecast.Dies, forecast.Converts, Imagined: true);
   }
 
   /// <summary>What an agent would get out of an enemy city.</summary>
