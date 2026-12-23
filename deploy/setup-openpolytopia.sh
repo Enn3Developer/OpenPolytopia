@@ -334,9 +334,15 @@ FORCE="false"
 TMP_PFX=""
 TMP_SHA=""
 
+# With "set -e", an EXIT trap whose last command fails turns "exit 0" into "exit 1":
+# keep these as "if", a bare "[[ ... ]] && rm" fails whenever there is nothing to remove.
 cleanup() {
-  [[ -n "${TMP_PFX}" && -e "${TMP_PFX}" ]] && rm -f "${TMP_PFX}"
-  [[ -n "${TMP_SHA}" && -e "${TMP_SHA}" ]] && rm -f "${TMP_SHA}"
+  if [[ -n "${TMP_PFX}" && -e "${TMP_PFX}" ]]; then
+    rm -f "${TMP_PFX}"
+  fi
+  if [[ -n "${TMP_SHA}" && -e "${TMP_SHA}" ]]; then
+    rm -f "${TMP_SHA}"
+  fi
 }
 trap cleanup EXIT
 
