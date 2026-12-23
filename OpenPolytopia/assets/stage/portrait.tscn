@@ -33,13 +33,14 @@ shadow_enabled = true
 shadow_bias = 0.03
 shadow_normal_bias = 0.8
 shadow_opacity = 0.75
+shadow_blur = 1.5
 directional_shadow_mode = 0
 directional_shadow_max_distance = 12.0
 
 [node name="Window" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.14834, -0.40208, 0.903508, 0, 0.913616, 0.406579, -0.988936, -0.060312, 0.135526, 0, 0, 0)
 light_color = Color(0.663, 0.784, 1, 1)
-light_energy = 0.24
+light_energy = 0.08
 
 [node name="Front" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.707107, -0.241845, 0.664463, 0, 0.939693, 0.34202, -0.707107, -0.241845, 0.664463, 0, 0, 0)

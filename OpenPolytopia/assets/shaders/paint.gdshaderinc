@@ -4,6 +4,8 @@
 // where 50% gray becomes exactly the color the game asks for (player color or biome color).
 // Vertex color: RGB is baked ambient occlusion, A is how still the vertex stands in the wind.
 
+#include "window.gdshaderinc"
+
 uniform sampler2D palette : source_color, filter_nearest, repeat_disable;
 uniform sampler2D grain : hint_default_white, filter_linear_mipmap, repeat_enable;
 
@@ -19,12 +21,14 @@ group_uniforms motion;
 uniform float wind_strength = 0.022;
 group_uniforms;
 
+#ifndef SCENERY
 instance uniform vec4 tint : source_color = vec4(0.55, 0.58, 0.62, 1.0);
 // 1 = the piece already acted this turn.
 instance uniform float spent : hint_range(0.0, 1.0) = 0.0;
 instance uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);
 // 1 = the piece is poisoned.
 instance uniform float poison : hint_range(0.0, 1.0) = 0.0;
+#endif
 
 const float TINT_ROW = 15.0 / 16.0;
 const float GLOW_ROW = 13.0 / 16.0;
@@ -34,6 +38,7 @@ const vec3 VENOM = vec3(0.40, 0.72, 0.09);
 
 varying vec3 grain_position;
 varying vec3 grain_normal;
+// "flat" costs something, but without it dark specks appear on the smallest triangles.
 varying flat vec3 dye;
 varying flat float shade_jitter;
 
@@ -59,6 +64,9 @@ vec3 brush(vec2 uv, float occlusion, out float glow, out float stroke) {
   paint *= (1.0 + stroke * grain_strength * 2.0) * shade_jitter;
   paint *= mix(wash_color, vec3(1.0), mix(occlusion, 1.0, glow));
 
+#ifdef SCENERY
+  return paint;
+#else
   float gray = dot(paint, vec3(0.2126, 0.7152, 0.0722));
   // Faces and metal turn green, the colors of the owner hardly.
   paint = mix(paint, VENOM * (0.16 + gray * 1.35), poison * mix(0.66, 0.20, tinted));
@@ -66,4 +74,5 @@ vec3 brush(vec2 uv, float occlusion, out float glow, out float stroke) {
   paint = mix(paint, mix(vec3(gray), paint, 0.42) * 0.74 + vec3(0.012, 0.012, 0.016), spent);
   glow *= 1.0 - spent;
   return mix(paint, flash.rgb, flash.a);
+#endif
 }

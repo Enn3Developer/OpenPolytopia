@@ -21,7 +21,7 @@ void fragment() {
   vec3 paint = brush(UV, COLOR.r, glow, stroke);
   float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.2);
   ALBEDO = mix(paint, rim_color.rgb, 0.18 + rim * 0.5);
-  EMISSION = rim_color.rgb * rim * 0.55 + paint * glow * glow_energy;
+  EMISSION = rim_color.rgb * rim * 0.55 + paint * glow * glow_energy + ALBEDO * from_window(NORMAL, VIEW_MATRIX);
   ROUGHNESS = 0.5;
   SPECULAR = varnish;
   ALPHA = clamp(presence + rim * 0.3, 0.0, 1.0);

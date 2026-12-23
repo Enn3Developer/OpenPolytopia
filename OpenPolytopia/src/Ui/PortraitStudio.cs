@@ -14,6 +14,7 @@ public partial class PortraitStudio : Node {
   private const int BOOTHS = 3;
   private const int FILM = 288;
   private const int BLANK = 96;
+  private const int DARK = 2;
   private const float DISTANCE = 6f;
   private const float FRONT = 45f;
 
@@ -99,6 +100,8 @@ public partial class PortraitStudio : Node {
         OwnWorld3D = true,
         TransparentBg = true,
         Msaa3D = Viewport.Msaa.Msaa4X,
+        // Taken once and seen from close by: with every detail.
+        MeshLodThreshold = 0f,
         RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
         GuiDisableInput = true,
       };
@@ -123,7 +126,10 @@ public partial class PortraitStudio : Node {
       if (booth.Current == null && _orders.TryDequeue(out var order)) Pose(booth, order);
       busy |= booth.Current != null;
     }
-    if (!busy) SetProcess(false);
+    if (busy) return;
+    // Until somebody asks for another picture the rooms can do without their light, which takes up video memory.
+    foreach (var booth in _booths) booth.Room.Size = new Vector2I(DARK, DARK);
+    SetProcess(false);
   }
 
   private void Pose(Booth booth, Order order) {

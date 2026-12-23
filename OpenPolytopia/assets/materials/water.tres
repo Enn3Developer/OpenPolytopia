@@ -4,6 +4,6 @@
 [ext_resource type="Texture2D" path="res://assets/models/grain.png" id="2"]
 
 [resource]
-render_priority = 0
+render_priority = 1
 shader = ExtResource("1")
 shader_parameter/grain = ExtResource("2")

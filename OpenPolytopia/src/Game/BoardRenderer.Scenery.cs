@@ -43,7 +43,8 @@ public partial class BoardRenderer {
     var size = state.WorldSize;
     if (size > 0) {
       LayTray(size);
-      for (var i = 0u; i < size * size; i++) {
+      // The closest tiles come first: what they cover doesn't have to be painted.
+      for (var i = size * size; i-- > 0;) {
         var pos = state.Grid.IndexToGridPosition(i);
         var occupied = state.Troops[pos].IsValid();
         var site = new Site(state, pos, state.Grid[i], HashTile(pos.X, pos.Y), occupied);
@@ -109,7 +110,7 @@ public partial class BoardRenderer {
   /// <param name="tint">Dye of the tintable parts, the color of the owner when missing.</param>
   /// <param name="seed">Random seed for grain and shade.</param>
   /// <param name="shadow">Whether the piece casts a shadow.</param>
-  /// <param name="material">Replaces the paint of the model.</param>
+  /// <param name="material">Instead of the usual paint.</param>
   private void Put(in Site site, string model, Vector3 spot = default, float yaw = 0f, float size = 1f, Color? tint = null, float? seed = null, bool shadow = true, Material? material = null) {
     var basis = new Basis(Vector3.Up, Mathf.DegToRad(yaw)).Scaled(new Vector3(size, size, size));
     var dye = ModelBatcher.Dye(tint ?? site.Owner, seed ?? 0.05f + (0.9f * Chance(site.Hash, model.Length)));
@@ -136,8 +137,8 @@ public partial class BoardRenderer {
     var wood = ModelBatcher.Dye(Colors.White, QuietSeed(0));
     for (var side = 0; side < 4; side++) {
       var turn = new Basis(Vector3.Up, side * Mathf.Pi * 0.5f);
-      _scenery.Add(_models["table/tray_edge"], new Transform3D(turn * Basis.FromScale(new Vector3(span, 1f, 1f)), center + (turn * new Vector3(0f, 0f, span * 0.5f))), wood, material: LoadMaterial(PAINT_MATERIAL));
-      _scenery.Add(_models["table/tray_corner"], new Transform3D(turn, center + (turn * new Vector3(span * 0.5f, 0f, span * 0.5f))), wood, material: LoadMaterial(PAINT_MATERIAL));
+      _scenery.Add(_models["table/tray_edge"], new Transform3D(turn * Basis.FromScale(new Vector3(span, 1f, 1f)), center + (turn * new Vector3(0f, 0f, span * 0.5f))), wood);
+      _scenery.Add(_models["table/tray_corner"], new Transform3D(turn, center + (turn * new Vector3(span * 0.5f, 0f, span * 0.5f))), wood);
     }
 
     _tableMaterial?.SetShaderParameter("center", new Vector2(middle, middle));
@@ -166,7 +167,7 @@ public partial class BoardRenderer {
     var hash = site.Hash;
     var shade = ((site.Pos.X + site.Pos.Y) & 1) == 0 ? _fogColor : _fogColor.Darkened(0.05f);
     var place = new Transform3D(new Basis(Vector3.Up, (hash % 4) * Mathf.Pi * 0.5f), TileOrigin(site.Pos) + new Vector3(0f, LAND_TOP_Y, 0f));
-    _scenery.Add(_models[FogModel(hash)], place, ModelBatcher.Dye(shade, QuietSeed(hash)), shadow: false);
+    _scenery.Add(_models[FogModel(hash)], place, ModelBatcher.Dye(shade, QuietSeed(hash)), shadow: false, LoadMaterial(GROUND_MATERIAL));
 
     if (site.State.SensesRuinAt(site.Pos)) {
       _scenery.Add(_models["terrain/ruin_flame"], new Transform3D(Basis.Identity, place.Origin), ModelBatcher.Dye(Colors.White, QuietSeed(hash)), shadow: false, LoadMaterial(FLAME_MATERIAL));
@@ -189,7 +190,7 @@ public partial class BoardRenderer {
     var ground = TechCatalog.BiomeGroundColor(site.Tile.Biome);
     if (((site.Pos.X + site.Pos.Y) & 1) == 0) ground = ground.Darkened(0.045f);
     var variant = (site.Hash / 5 % 3) switch { 0 => "terrain/land_a", 1 => "terrain/land_b", _ => "terrain/land_c" };
-    Put(site, variant, yaw: (site.Hash % 4) * 90f, tint: ground, seed: QuietSeed(site.Hash), shadow: false);
+    Put(site, variant, yaw: (site.Hash % 4) * 90f, tint: ground, seed: QuietSeed(site.Hash), shadow: false, material: LoadMaterial(GROUND_MATERIAL));
 
     // Beaches where the land meets the sea.
     var sand = TechCatalog.BiomeShoreColor(site.Tile.Biome);
@@ -197,9 +198,9 @@ public partial class BoardRenderer {
       var (dir, side) = (_cardinalDirs[i], _cardinalDirs[(i + 1) % 4]);
       if (SeaLevel(site.State, site.Pos + dir) is not { } level) continue;
       var spot = new Vector3(0f, level - LAND_TOP_Y, 0f);
-      Put(site, "terrain/shore", spot, i * 90f, tint: sand, seed: QuietSeed(site.Hash), shadow: false);
+      Put(site, "terrain/shore", spot, i * 90f, tint: sand, seed: QuietSeed(site.Hash), shadow: false, material: LoadMaterial(GROUND_MATERIAL));
       if (SeaLevel(site.State, site.Pos + side) != null && SeaLevel(site.State, site.Pos + dir + side) is { } corner) {
-        Put(site, "terrain/shore_corner", new Vector3(0f, corner - LAND_TOP_Y, 0f), i * 90f, tint: sand, seed: QuietSeed(site.Hash), shadow: false);
+        Put(site, "terrain/shore_corner", new Vector3(0f, corner - LAND_TOP_Y, 0f), i * 90f, tint: sand, seed: QuietSeed(site.Hash), shadow: false, material: LoadMaterial(GROUND_MATERIAL));
       }
     }
   }

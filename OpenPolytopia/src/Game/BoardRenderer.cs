@@ -18,7 +18,12 @@ public partial class BoardRenderer : Node3D {
   internal const float OCEAN_TOP_Y = 0.02f;
 
   private const string STAGE_SCENE = "res://assets/stage/stage.tscn";
-  private const string PAINT_MATERIAL = "res://assets/materials/paint.tres";
+  private const string SCENERY_MATERIAL = "res://assets/materials/paint_scenery.tres";
+  /// <summary>
+  /// The same paint as the scenery, for the flat ground: it waits for what stands on it to be drawn, and the table waits for
+  /// both, so that nobody works on pixels that end up covered.
+  /// </summary>
+  private const string GROUND_MATERIAL = "res://assets/materials/paint_ground.tres";
   private const string WATER_MATERIAL = "res://assets/materials/water.tres";
   private const string TURNING_MATERIAL = "res://assets/materials/paint_turning.tres";
   private const string STEALTH_MATERIAL = "res://assets/materials/paint_stealth.tres";
@@ -70,6 +75,15 @@ public partial class BoardRenderer : Node3D {
   public override void _Ready() {
     EnsureInitialized();
     SetProcess(false);
+  }
+
+  /// <summary>
+  /// Tells which part of the plane of an <see cref="IsometricCamera"/> is on screen: the rest of the board stays home. Until
+  /// somebody does, all of it is drawn.
+  /// </summary>
+  internal void ShowOnly(Rect2? screen) {
+    EnsureInitialized();
+    _scenery.ShowOnly(screen);
   }
 
   public override void _ExitTree() {
@@ -309,7 +323,7 @@ public partial class BoardRenderer : Node3D {
     _highlightsRoot = EmptyGroup("Highlights");
     _hoverRoot = EmptyGroup("Hover");
     _effectsRoot = EmptyGroup("Effects");
-    _scenery = new ModelBatcher(_sceneryRoot);
+    _scenery = new ModelBatcher(_sceneryRoot, LoadMaterial(SCENERY_MATERIAL), IsometricCamera.View, -_lamp.Transform.Basis.Z);
 
     _badges = GetNodeOrNull<BoardBadges>("Badges");
     if (_badges == null) {

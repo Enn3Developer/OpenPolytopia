@@ -22,7 +22,8 @@ Open the `.glb` in Blender (or anything that reads glTF), edit it and export it 
 A few things to keep, so that a piece still looks like part of the set:
 
 - One tile is one unit wide. The origin is on the ground, in the middle, and the front looks towards +Z.
-- There is only one material, called `paint`: it is replaced by `materials/paint.tres` on import.
+- There is only one material, called `paint`: it is replaced by `materials/paint.tres` on import. What is laid out on the
+  board by the hundred gets `paint_scenery.tres` or `paint_ground.tres` instead, which look the same and cost less.
 - Colors come from `palette.png`: move the UVs of a face onto the swatch you want. The two rows above the
   last one glow. The **last row** is the color of the player (or of the biome, for the ground): its second
   swatch is exactly that color, the others are its shade and its lights.
@@ -42,6 +43,20 @@ A few things to keep, so that a piece still looks like part of the set:
   folded into a square. It is optional: without it the line still works, only with small gaps at the corners.
 
 To repaint the whole game at once, edit `palette.png`.
+
+## Keeping it fast
+
+A board of 30×30 has thousands of pieces on it. What keeps them cheap:
+
+- **Generate LODs** has to be on in the import settings of every model, as it is for the ones that are here: from afar,
+  Godot draws a simpler version by itself. There is nothing to model, and a test checks it.
+- A lamp costs as much as all the paint, however weak it is. There is one, over the table. The faint light from the
+  window is painted by the shaders: its color and direction are in `shaders/window.gdshaderinc`.
+- Whatever lies flat and casts its shadow on nothing should not cast any: the table and the tiles don't.
+- `render_priority` decides what is drawn first: pieces, then the ground, then the table, so that nobody paints what ends
+  up covered.
+- `paint_scenery.gdshader` and `paint.gdshader` are the same paint. The second one also knows about tired, hurt and
+  poisoned pieces: change them together.
 
 ## Changing the interface
 

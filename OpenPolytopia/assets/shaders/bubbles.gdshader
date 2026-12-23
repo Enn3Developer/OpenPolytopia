@@ -37,5 +37,5 @@ void fragment() {
   ALBEDO = paint;
   ROUGHNESS = 0.35;
   SPECULAR = 0.6;
-  EMISSION = paint * shine;
+  EMISSION = paint * shine + ALBEDO * from_window(NORMAL, VIEW_MATRIX);
 }

@@ -35,19 +35,15 @@ shadow_enabled = true
 shadow_bias = 0.03
 shadow_normal_bias = 0.8
 shadow_opacity = 0.82
-shadow_blur = 0.8
+shadow_blur = 1.2
 directional_shadow_mode = 0
 directional_shadow_max_distance = 60.0
-
-[node name="Window" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.14834, -0.40208, 0.903508, 0, 0.913616, 0.406579, -0.988936, -0.060312, 0.135526, 0, 0, 0)
-light_color = Color(0.663, 0.784, 1, 1)
-light_energy = 0.16
 
 [node name="Table" parent="." instance=ExtResource("2")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.44, 0)
 
 [node name="surface" parent="Table" index="0"]
 material_override = ExtResource("1")
+cast_shadow = 0
 
 [editable path="Table"]

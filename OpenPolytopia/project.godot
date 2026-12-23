@@ -64,7 +64,7 @@ scene={
 "animation/import": false,
 "meshes/create_shadow_meshes": true,
 "meshes/ensure_tangents": false,
-"meshes/generate_lods": false,
+"meshes/generate_lods": true,
 "meshes/light_baking": 0
 }
 
@@ -78,14 +78,16 @@ scene={
 renderer/rendering_method="mobile"
 lights_and_shadows/directional_shadow/size=4096
 lights_and_shadows/directional_shadow/size.mobile=2048
-lights_and_shadows/directional_shadow/soft_shadow_filter_quality=4
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile=2
-lights_and_shadows/directional_shadow/16_bits=false
+lights_and_shadows/directional_shadow/16_bits=true
 lights_and_shadows/positional_shadow/atlas_size=256
 lights_and_shadows/positional_shadow/atlas_16_bits=true
+reflections/sky_reflections/texture_array_reflections=false
 reflections/sky_reflections/ggx_samples=32
 reflections/reflection_atlas/reflection_size=64
 reflections/reflection_atlas/reflection_count=4
 anti_aliasing/quality/msaa_3d=2
+mesh_lod/lod_change/threshold_pixels=0.5
 textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.188, 0.294, 0.298, 1)
