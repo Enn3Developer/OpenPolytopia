@@ -256,16 +256,21 @@ public class GameEconomyTest {
     SetMod(game, P(3, 1), FieldTileModifier.Fruit);
     game.Build(1, P(3, 1), BuildingType.Fruit).Result.ShouldBe(GameActionResult.Ok);
     (game.Cities[capId].Level, game.Cities[capId].PendingRewardLevel).ShouldBe((6, 5));
+    game.Troops.ModifyTroop(capPos, (ref TroopData t) => t.Hp = 1);
     game.ChooseCityReward(1, capPos, 0).ShouldBe(GameActionResult.Ok);
+    // With everything taken around the city, the old giant has nowhere to go when the new one comes.
     (game.Cities[capId].PendingRewardLevel, game.Cities[capId].Parks, game.Players[0].Stars)
-      .ShouldBe((0, parksBefore + 1, starsBefore - 2 + 5));
+      .ShouldBe((0, parksBefore, starsBefore - 2));
+    (game.Troops[capPos].Type, game.Troops[capPos].Hp).ShouldBe((TroopType.Giant, 40u));
+    game.Troops.Troops().Count(e => e.Troop.Type == TroopType.Giant).ShouldBe(1);
   }
 
   [Fact]
   public void TestCityRewardChoiceOneAndExplorerAndAutoResolve() {
     var game = NewStartedGame(explored: false);
-    // The lighthouse next door has already been found, so that it doesn't get in the way of the numbers.
-    game[1]!.ExploredTiles.Add(0);
+    game.Random = new Random(1);
+    // The lighthouses have already been found, so that they don't get in the way of the numbers.
+    game[1]!.ExploredTiles.UnionWith([0, SIZE - 1, SIZE * (SIZE - 1), (SIZE * SIZE) - 1]);
     var capId = game.CityIdsOf(1).First();
     var capPos = CapitalPos(game, 1);
     var enemyCap = CapitalPos(game, 2);
@@ -793,7 +798,7 @@ public class GameEconomyTest {
     wg.Cities[wCapId].PendingRewardLevel.ShouldBe(5);
     wg.ChooseCityReward(1, wCapPos, 0).ShouldBe(GameActionResult.Ok);
     (wg.Troops[wCapPos].Type, wg.Cities[wCapId].Parks, wg.Players[0].Stars)
-      .ShouldBe((TroopType.Warrior, 31, starsBefore - 2 + 5));
+      .ShouldBe((TroopType.Giant, 31, starsBefore - 2));
     wg.Troops[wCapPos + P(1, 0)].IsValid().ShouldBeFalse();
 
     // High-level city population addition near 5-bit boundary (31) must not wrap.

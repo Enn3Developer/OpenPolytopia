@@ -159,6 +159,7 @@ public static class TechIds {
   public const string CHIVALRY = "chivalry";
   public const string CONSTRUCTION = "construction";
   public const string DIPLOMACY = "diplomacy";
+  public const string FARMING = "farming";
 
   // Nodes that only some tribes have.
   public const string FOREST_MAGIC = "forest_magic";

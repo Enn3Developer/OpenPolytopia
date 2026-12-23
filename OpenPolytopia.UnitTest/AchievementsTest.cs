@@ -1,6 +1,9 @@
 namespace OpenPolytopia;
 
+using System;
 using System.Linq;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Common;
 using Common.Gameplay;
 using Godot;
@@ -102,6 +105,33 @@ public class AchievementsTest {
     var clear = NewStartedGame(settings: new GameSettings { FogEnabled = false });
     clear[1]!.Lighthouses.ShouldBe(0u);
     Monuments.TasksOf(clear, 1).ShouldNotContain(t => t.Wonder == Wonder.EyeOfGod);
+  }
+
+  [Fact]
+  public void TestTeamMatesShareTheirLighthouses() {
+    var pieces = BuildPieces(3);
+    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree,
+      [new Player(TribeType.Imperius, 1, 1), new Player(TribeType.Bardur, 2, 1), new Player(TribeType.Oumaji, 3, 2)]);
+    game.Start();
+    int People(int player) => game.Cities[game.CityIdsOf(player).First()].Population;
+    game.Troops.DeleteTroop(P(1, 1));
+    game.Troops.SpawnTroop(P(2, 2), 1, 0, TroopType.Warrior);
+    game.MoveTroop(1, P(2, 2), P(1, 1)).ShouldBe(GameActionResult.Ok);
+    game.Players.Select(p => p.Lighthouses).ShouldBe([1u, 1u, 0u]);
+    game.Players.Select(p => People(p.Id)).ShouldBe([1, 1, 0]);
+
+    // Matches from before left the team mate out: opening them again makes up for it, once.
+    game.Cities.ModifyCity(game.CityIdsOf(2).First(), (ref CityData c) => c.Population = 0);
+    var json = JsonSerializer.Serialize(game.ToSnapshot());
+    var second = json.IndexOf("\"Id\":2", StringComparison.Ordinal);
+    json = json[..second] + new Regex("\"Lighthouses\":1").Replace(json[second..], "\"Lighthouses\":0", 1);
+    for (var time = 0; time < 2; time++) {
+      var snapshot = time == 0 ? JsonSerializer.Deserialize<GameSnapshot>(json)! : game.ToSnapshot();
+      var troops = new TroopManager(snapshot.GridSize);
+      troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
+      game = Game.Restore(snapshot, troops, pieces.Tribes, pieces.Buildings, pieces.TechTree);
+      (game[2]!.Lighthouses, People(2), People(1)).ShouldBe((1u, 1, 1));
+    }
   }
 
   [Fact]

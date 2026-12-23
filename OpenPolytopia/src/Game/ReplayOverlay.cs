@@ -2,396 +2,423 @@ namespace OpenPolytopia;
 
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.IO.Compression;
+using System.Linq;
 using Godot;
 using OpenPolytopia.Common;
+using OpenPolytopia.Common.Gameplay;
 using OpenPolytopia.Common.Network.Packets;
 
-/// <summary>Animated full-screen modal that plays back compressed match timelapse replays.</summary>
+/// <summary>
+/// A finished match played again on the board, move after move, with everybody's cards on the table. It can be stopped,
+/// hurried up, and followed from any moment.
+/// </summary>
 public partial class ReplayOverlay : Control {
-  private const int MAX_GRID_SIZE = 64;
-  private const int MAX_REPLAY_FRAMES = 4096;
-  private const int MAX_DECOMPRESSED_BYTES = 16 * 1024 * 1024;
-  private const int DECOMPRESS_BUFFER_SIZE = 16384;
-  private const float MAP_WIDTH = 470f;
-  private const float STANDINGS_WIDTH = 330f;
+  private const float MARGIN = 16f;
+  private const float TOP_SHARE = 0.10f;
+  private const float BOTTOM_SHARE = 0.15f;
+  /// <summary>Seconds that nobody minds to spend on a match that is over: longer ones start faster.</summary>
+  private const float PATIENCE = 150f;
+  /// <summary>From here on there is no time to read numbers, and no point in hearing noises.</summary>
+  private const float BLUR = 8f;
+  private const float NEWS_TIME = 2.6f;
+  private const ulong BUDGET_USEC = 12_000;
 
-  private static readonly float[] SPEED_SECONDS = [1.0f, 0.5f, 0.25f];
-  private static readonly string[] SPEED_LABELS = ["1x", "2x", "4x"];
+  private static readonly float[] _speeds = [1f, 2f, 4f, 8f, 16f];
 
-  private sealed record DecodedFrame(uint Turn, byte[] PackedTiles, int[] Scores);
-
-  private sealed record Standing(int PlayerIndex, PanelContainer Row, Label Score, ProgressBar Bar);
-
-  private readonly List<DecodedFrame> _frames = [];
-  private readonly List<ReplayPlayerMeta> _players = [];
-  private readonly List<Standing> _standings = [];
-  private int[] _sortIndices = [];
+  private readonly List<Node> _covered = [];
+  private ClientGameState _state = new();
+  private MatchReplayPacket _packet = new();
+  private IReadOnlyList<ReplayFrame> _frames = [];
+  /// <summary>When every frame begins, in seconds at normal speed, and when the last one ends.</summary>
+  private float[] _starts = [0f];
+  /// <summary>How many frames have been told so far.</summary>
+  private int _told;
+  private float _left;
+  private int _speed;
+  private bool _playing;
+  private int? _wanted;
+  private float _newsLeft;
 
   private bool _built;
-  private bool _playing;
-  private bool _syncingScrubber;
-  private int _currentFrame;
-  private int _speedIndex;
-  private double _elapsed;
-  private uint _lastTurn;
-
-  private Label _aboutLabel = null!;
+  private Node3D? _table;
+  private BoardRenderer? _board;
+  private IsometricCamera? _camera;
+  private MatchStory? _story;
+  private Camera3D? _cameraBefore;
+  private Control _controls = null!;
   private Label _emptyLabel = null!;
   private Label _turnLabel = null!;
-  private ReplayMap _map = null!;
-  private VBoxContainer _standingsBox = null!;
-  private Button _playPauseButton = null!;
+  private PanelContainer _turnPlaque = null!;
+  private PanelContainer _news = null!;
+  private Label _newsLabel = null!;
+  private TextureRect _newsDot = null!;
+  private ReplayRace _race = null!;
+  private ReplayTimeline _timeline = null!;
+  private Button _playButton = null!;
   private Button _speedButton = null!;
-  private HSlider _scrubber = null!;
+
+  /// <summary>It opens, or it closes: whoever is on the same screen has to make room, or can come back.</summary>
+  public event Action<bool>? OnToggled;
+
+  private float Speed => _speeds[_speed];
+  private float Length => _starts[^1];
 
   public override void _Ready() {
     EnsureBuilt();
+    SetProcess(Visible);
   }
 
-  public override void _Process(double delta) {
-    if (!Visible || !_playing || _frames.Count <= 1) return;
+  // Opening and closing ---------------------------------------------------------------------------------------------
 
-    _elapsed += delta;
-    var step = SPEED_SECONDS[_speedIndex];
-    if (_elapsed < step) return;
-
-    _elapsed %= step;
-    if (_currentFrame < _frames.Count - 1) {
-      ShowFrame(_currentFrame + 1);
-      if (_currentFrame >= _frames.Count - 1) {
-        _playing = false;
-        UpdatePlayButton();
-      }
-    }
-    else {
-      _playing = false;
-      UpdatePlayButton();
-    }
-  }
-
-  public override void _UnhandledKeyInput(InputEvent @event) {
-    if (!Visible) return;
-    if (@event is not InputEventKey { Pressed: true, Echo: false } key) return;
-
-    if (key.Keycode == Key.Escape) {
-      Close();
-      GetViewport().SetInputAsHandled();
-    }
-    else if (key.Keycode == Key.Space && _frames.Count > 1) {
-      TogglePlayPause();
-      GetViewport().SetInputAsHandled();
-    }
-  }
-
-  /// <summary>Decompresses and opens the timelapse replay modal for the given packet.</summary>
   public void Open(MatchReplayPacket packet) {
     ArgumentNullException.ThrowIfNull(packet);
     EnsureBuilt();
+    if (Visible) Close();
+    _packet = packet;
+    _frames = Replay.Read(packet)?.Frames ?? [];
+    Introduce();
+    _starts = new float[_frames.Count + 1];
+    for (var i = 0; i < _frames.Count; i++) _starts[i + 1] = _starts[i] + (i == 0 ? 0f : LengthOf(_frames[i]));
+    _speed = Math.Max(0, Array.FindIndex(_speeds, speed => Length / speed <= PATIENCE));
+    if (Length / _speeds[^1] > PATIENCE) _speed = _speeds.Length - 1;
 
-    _frames.Clear();
-    _players.Clear();
-    _currentFrame = 0;
-    _elapsed = 0.0;
-    _speedIndex = 0;
-    _speedButton.Text = SPEED_LABELS[_speedIndex];
+    var watchable = _frames.Count > 0;
+    _emptyLabel.Visible = !watchable;
+    _race.Visible = _controls.Visible = _turnPlaque.Visible = watchable;
+    _news.Visible = false;
+    Visible = true;
+    Cover();
+    SetProcess(true);
+    if (!watchable) return;
 
-    if (packet.Players != null) {
-      foreach (var player in packet.Players) {
-        if (player != null) _players.Add(player);
-      }
+    LayTable();
+    _race.Show(_packet.Players);
+    _timeline.Show(Samples(), [.. _packet.Players.Select(player => TechCatalog.PlayerColor(player.PlayerId))]);
+    SetBoard(1);
+    _camera!.ShowWholeBoard(TOP_SHARE, BOTTOM_SHARE);
+    SetPlaying(_frames.Count > 1);
+    ShowSpeed();
+  }
+
+  public void Close() {
+    if (!Visible) return;
+    Visible = false;
+    SetProcess(false);
+    _playing = false;
+    _wanted = null;
+    _table?.QueueFree();
+    (_table, _board, _camera, _story) = (null, null, null, null);
+    Uncover();
+  }
+
+  public override void _ExitTree() => _covered.Clear();
+
+  /// <summary>The frames only know what changes: names, tribes and teams come with the replay.</summary>
+  private void Introduce() {
+    var known = _packet.Players.ToDictionary(player => player.PlayerId);
+    foreach (var player in _frames.SelectMany(frame => frame.Update.Players)) {
+      if (known.TryGetValue(player.PlayerId, out var meta)) (player.Name, player.Tribe, player.TeamId) = (meta.Name, meta.Tribe, meta.TeamId);
     }
+  }
 
-    var gridSize = packet.GridSize;
-    var terrain = packet.StaticTerrain ?? [];
-    var decoded = TryDecodeFrames(packet.CompressedFrames, gridSize, terrain.Length, _players.Count, _frames);
+  private void LayTable() {
+    _state = new ClientGameState();
+    _table = new Node3D { Name = "ReplayTable" };
+    AddChild(_table);
+    _board = new BoardRenderer { Name = "BoardRenderer" };
+    _camera = new IsometricCamera { Name = "IsometricCamera", PansWithArrows = false };
+    _table.AddChild(_board);
+    _table.AddChild(_camera);
+    _camera.ConfigureBounds(_packet.GridSize, BoardRenderer.TILE_SIZE);
+    _story = new MatchStory(_state, _board);
+    _story.OnNews += ShowNews;
+    _story.OnShake += (strength, time) => {
+      if (Speed < BLUR) _camera?.Shake(strength * 0.7f, time / Speed);
+    };
+  }
 
-    var game = packet.GameId != 0 ? $"Game {packet.GameId}, " : "";
-    BuildStandings();
+  /// <summary>Everything else on the same screen gets out of the way.</summary>
+  private void Cover() {
+    _cameraBefore = GetViewport().GetCamera3D();
+    foreach (var sibling in GetParent().GetChildren()) {
+      if (sibling == this || sibling is not (CanvasItem { Visible: true } or Node3D { Visible: true })) continue;
+      _covered.Add(sibling);
+      sibling.Set(CanvasItem.PropertyName.Visible, false);
+    }
+    OnToggled?.Invoke(true);
+  }
 
-    if (!decoded || _frames.Count == 0) {
-      _playing = false;
-      _lastTurn = 0;
-      _aboutLabel.Text = $"{game}nothing was recorded";
-      _emptyLabel.Visible = true;
-      _map.Clear();
-      _scrubber.Editable = false;
-      _syncingScrubber = true;
-      _scrubber.MinValue = 0;
-      _scrubber.MaxValue = 0;
-      _scrubber.Value = 0;
-      _syncingScrubber = false;
-      _turnLabel.Text = "Turn 0 / 0";
-      _playPauseButton.Disabled = true;
-      _speedButton.Disabled = true;
-      UpdatePlayButton();
-      Visible = true;
+  private void Uncover() {
+    foreach (var sibling in _covered) {
+      if (IsInstanceValid(sibling)) sibling.Set(CanvasItem.PropertyName.Visible, true);
+    }
+    _covered.Clear();
+    if (_cameraBefore != null && IsInstanceValid(_cameraBefore)) _cameraBefore.Current = true;
+    _cameraBefore = null;
+    OnToggled?.Invoke(false);
+  }
+
+  // Telling the match -------------------------------------------------------------------------------------------------
+
+  /// <summary>Seconds that a frame needs to be understood.</summary>
+  private static float LengthOf(ReplayFrame frame) => frame.Event switch {
+    ReplayEvent.Move => 0.14f + (0.17f * MatchExtensions.Distance(frame.From, frame.To)),
+    ReplayEvent.Fight => 0.65f,
+    ReplayEvent.Capture => 0.90f,
+    ReplayEvent.Elimination => 1.20f,
+    ReplayEvent.Research or ReplayEvent.Reward or ReplayEvent.Diplomacy or ReplayEvent.Board => 0.50f,
+    ReplayEvent.Build or ReplayEvent.Train or ReplayEvent.Action => 0.36f,
+    ReplayEvent.Turn => 0.28f,
+    _ => 0.60f,
+  };
+
+  public override void _Process(double delta) {
+    if (_newsLeft > 0f && (_newsLeft -= (float)delta) < 0.4f) _news.Modulate = new Color(1f, 1f, 1f, Mathf.Max(0f, _newsLeft / 0.4f));
+    if (_board == null) return;
+    if (_wanted is { } wanted) {
+      _wanted = null;
+      if (wanted != _told) SetBoard(wanted);
+      _left = 0f;
+    }
+    if (!_playing) return;
+
+    // A board that takes long to refresh slows the match down, and not the whole game.
+    _left = Mathf.Max(_left - ((float)delta * Speed), -0.25f * Speed);
+    var start = Time.GetTicksUsec();
+    while (_left <= 0f && _told < _frames.Count && Time.GetTicksUsec() - start < BUDGET_USEC) {
+      _left += LengthOf(_frames[_told]);
+      TellNext();
+    }
+    _timeline.Moment = (_starts[_told] - Mathf.Max(0f, _left)) / Length;
+    if (_told == _frames.Count && _left <= 0f) SetPlaying(false);
+  }
+
+  private void TellNext() {
+    var frame = _frames[_told++];
+    if (Speed <= 2f) MakeNoise(frame);
+    if (frame.ToPacket(_packet.GameId) is { } news) {
+      _story!.Tell(news);
+    }
+    else {
+      _state.ApplyTurnStarted(new TurnStartedPacket { Turn = frame.Turn, PlayerId = frame.CurrentPlayer, Update = frame.Update });
+      _board!.RefreshTiles(_state, frame.Update.Tiles.Select(tile => tile.Index));
+      if (frame.Event == ReplayEvent.End) Celebrate(frame.Player);
+    }
+    ShowStandings(atOnce: false);
+  }
+
+  private void Celebrate(uint winner) {
+    if (winner == 0) {
+      ShowNews("Nobody won", UiTheme.Cream, true);
       return;
     }
-
-    _lastTurn = _frames[^1].Turn;
-    _aboutLabel.Text = $"{game}{gridSize}×{gridSize} Map, {_frames.Count} Frames";
-    _emptyLabel.Visible = false;
-    _map.SetReplay((int)gridSize, terrain, _players);
-
-    _scrubber.Editable = _frames.Count > 1;
-    _syncingScrubber = true;
-    _scrubber.MinValue = 0;
-    _scrubber.MaxValue = Math.Max(0, _frames.Count - 1);
-    _scrubber.Value = 0;
-    _syncingScrubber = false;
-
-    _playPauseButton.Disabled = _frames.Count <= 1;
-    _speedButton.Disabled = _frames.Count <= 1;
-    _playing = _frames.Count > 1;
-    ShowFrame(0);
-    UpdatePlayButton();
-    Visible = true;
+    var color = TechCatalog.PlayerColor(winner);
+    ShowNews($"{_story!.PlayerName(winner)} wins the match!", color, true);
+    _newsLeft = float.MaxValue;
+    IMatch match = _state;
+    foreach (var city in match.CityIdsOf((int)winner).ToList()) {
+      if (match.FindCityPosition(city) is { } place) _board!.SpawnBurst(place, UiTheme.BrassLight, 14);
+    }
   }
 
-  /// <summary>Pauses playback and hides the replay modal.</summary>
-  public void Close() {
-    _playing = false;
-    Visible = false;
-    if (_built) UpdatePlayButton();
+  private void MakeNoise(ReplayFrame frame) {
+    if (SoundManager.Instance is not { } sounds) return;
+    switch (frame.Event) {
+      case ReplayEvent.Move when _state.IsInside(frame.From) && ModelLibrary.IsNavalUnit(_state.Troops[frame.From].Type): sounds.PlaySplash(); break;
+      case ReplayEvent.Move: sounds.PlayMove(); break;
+      case ReplayEvent.Fight: sounds.PlayAttack(); break;
+      case ReplayEvent.Train: sounds.PlayTrain(); break;
+      case ReplayEvent.Research: sounds.PlayTech(); break;
+      case ReplayEvent.Build: sounds.PlayBuild(); break;
+      case ReplayEvent.Capture: sounds.PlayCapture(); break;
+    }
   }
 
-  private static bool TryDecodeFrames(
-    byte[]? compressed,
-    uint gridSize,
-    int terrainLength,
-    int playerCount,
-    List<DecodedFrame> output) {
-    if (compressed == null || compressed.Length == 0) return false;
-    if (gridSize == 0 || gridSize > MAX_GRID_SIZE) return false;
-
-    var cells = (int)(gridSize * gridSize);
-    if (terrainLength < cells || playerCount < 0) return false;
-
-    try {
-      using var input = new MemoryStream(compressed, writable: false);
-      using var gzip = new GZipStream(input, CompressionMode.Decompress);
-      using var decompressed = new MemoryStream();
-      var buffer = new byte[DECOMPRESS_BUFFER_SIZE];
-      int total = 0;
-      int read;
-      while ((read = gzip.Read(buffer, 0, buffer.Length)) > 0) {
-        total += read;
-        if (total > MAX_DECOMPRESSED_BYTES) return false;
-        decompressed.Write(buffer, 0, read);
+  /// <summary>Lays the board as it was after some frames, without telling what happened in between.</summary>
+  private void SetBoard(int told) {
+    _told = Math.Clamp(told, 1, _frames.Count);
+    var cells = _packet.GridSize * _packet.GridSize;
+    var packet = new GameStatePacket {
+      Result = GameActionResult.Ok, GameId = _packet.GameId, WorldSize = _packet.GridSize, IsSpectator = true, FogEnabled = false,
+      Tiles = new ulong[cells], Troops = new uint[cells], TileOverlays = new byte[cells], TroopStatuses = new byte[cells], TroopNotes = new uint[cells], BuiltTurns = new uint[cells],
+    };
+    var players = _packet.Players.ToDictionary(player => player.PlayerId, player => new GamePlayerData {
+      PlayerId = player.PlayerId, Name = player.Name, Tribe = player.Tribe, TeamId = player.TeamId, Alive = true
+    });
+    for (var i = 0; i < _told; i++) {
+      foreach (var tile in _frames[i].Update.Tiles) {
+        (packet.Tiles[tile.Index], packet.Troops[tile.Index], packet.TileOverlays[tile.Index]) = (tile.Tile, tile.Troop, tile.Overlay);
+        (packet.TroopStatuses[tile.Index], packet.TroopNotes[tile.Index], packet.BuiltTurns[tile.Index]) = (tile.TroopStatus, tile.TroopNote, tile.BuiltTurn);
       }
+      foreach (var player in _frames[i].Update.Players) players[player.PlayerId] = player;
+    }
+    var last = _frames[_told - 1];
+    (packet.Turn, packet.CurrentPlayer, packet.Players) = (last.Turn, last.CurrentPlayer, [.. players.Values]);
+    // Nobody is watching with an account of their own: every card is on the table.
+    _state.LoadState(packet, uint.MaxValue);
+    _board!.RenderFull(_state);
+    _news.Visible = false;
+    _timeline.Moment = Length <= 0f ? 1f : _starts[_told] / Length;
+    ShowStandings(atOnce: true);
+    ShowPlaying();
+  }
 
-      decompressed.Position = 0;
-      using var reader = new BinaryReader(decompressed);
-      if (decompressed.Length < sizeof(uint)) return false;
+  /// <summary>The points of everybody at the beginning of each turn, and at the end.</summary>
+  private List<ReplayTimeline.Sample> Samples() {
+    var samples = new List<ReplayTimeline.Sample>();
+    var scores = _packet.Players.ToDictionary(player => player.PlayerId, _ => 0);
+    void Take(int frame, uint turn) => samples.Add(new(Length <= 0f ? 0f : _starts[frame] / Length, turn, [.. _packet.Players.Select(player => scores[player.PlayerId])]));
+    var turn = 0u;
+    for (var i = 0; i < _frames.Count; i++) {
+      foreach (var player in _frames[i].Update.Players) scores[player.PlayerId] = player.Alive ? player.Score : 0;
+      if (_frames[i].Turn == turn) continue;
+      turn = _frames[i].Turn;
+      Take(i == 0 ? 0 : i, turn);
+    }
+    Take(_frames.Count, turn);
+    return samples;
+  }
 
-      var frameCount = reader.ReadUInt32();
-      if (frameCount == 0 || frameCount > MAX_REPLAY_FRAMES) return false;
+  // Controls ------------------------------------------------------------------------------------------------------------
 
-      var bytesPerFrame = (long)sizeof(uint) + cells + ((long)playerCount * sizeof(int));
-      if (decompressed.Length - decompressed.Position < bytesPerFrame * frameCount) return false;
+  private void SetPlaying(bool playing) {
+    if (playing && _told >= _frames.Count) {
+      SetBoard(1);
+      _left = 0f;
+    }
+    _playing = playing && _frames.Count > 1;
+    ShowPlaying();
+  }
 
-      for (var i = 0u; i < frameCount; i++) {
-        var turn = reader.ReadUInt32();
-        var tiles = reader.ReadBytes(cells);
-        if (tiles.Length != cells) return false;
+  private void ShowPlaying() {
+    var over = _told >= _frames.Count;
+    _playButton.Icon = UiTheme.Icon(_playing ? "pause" : over ? "refresh" : "play");
+    _playButton.TooltipText = _playing ? "Pause (Space)" : over ? "Watch again (Space)" : "Play (Space)";
+    _playButton.Disabled = _frames.Count <= 1;
+  }
 
-        var scores = new int[playerCount];
-        for (var p = 0; p < playerCount; p++) scores[p] = reader.ReadInt32();
+  private void ShowSpeed() {
+    _speedButton.Text = $"{Speed:0}×";
+    if (_board != null) _board.Pace = Speed;
+    if (_story != null) _story.Silent = Speed > 2f;
+  }
 
-        output.Add(new DecodedFrame(turn, tiles, scores));
+  private void ChangeSpeed() {
+    _speed = (_speed + 1) % _speeds.Length;
+    ShowSpeed();
+  }
+
+  private void Seek(int frame) => _wanted = Math.Clamp(frame, 1, _frames.Count);
+
+  private void SeekMoment(float moment) {
+    var at = Array.BinarySearch(_starts, moment * Length);
+    Seek(at >= 0 ? at : ~at - 1);
+  }
+
+  /// <summary>Goes to the beginning of the next turn, or back to the one of this turn, and then to the one before.</summary>
+  private void SkipTurn(bool forward) {
+    if (_frames.Count == 0) return;
+    bool Begins(int i) => i == 0 || _frames[i].Turn != _frames[i - 1].Turn;
+    var now = _wanted ?? _told;
+    if (forward) {
+      for (var i = now; i < _frames.Count; i++) {
+        if (!Begins(i)) continue;
+        Seek(i + 1);
+        return;
       }
+      Seek(_frames.Count);
+      return;
+    }
+    for (var i = now - 2; i >= 0; i--) {
+      if (!Begins(i)) continue;
+      Seek(i + 1);
+      return;
+    }
+    Seek(1);
+  }
 
-      return true;
+  public override void _UnhandledKeyInput(InputEvent @event) {
+    if (!Visible || @event is not InputEventKey { Pressed: true } key) return;
+    switch (key.Keycode) {
+      case Key.Escape: Close(); break;
+      case Key.Space when !key.Echo: SetPlaying(!_playing); break;
+      case Key.Left: SkipTurn(forward: false); break;
+      case Key.Right: SkipTurn(forward: true); break;
+      default: return;
     }
-    catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException or IOException) {
-      return false;
-    }
+    GetViewport().SetInputAsHandled();
+  }
+
+  // On screen --------------------------------------------------------------------------------------------------------------
+
+  private void ShowStandings(bool atOnce) {
+    var last = _frames[^1].Turn;
+    _turnLabel.Text = $"Turn {_state.Turn} of {last}";
+    _race.Refresh(_state, atOnce);
+  }
+
+  private void ShowNews(string news, Color accent, bool loud) {
+    if (!loud && Speed > 2f) return;
+    _newsLabel.Text = news;
+    _newsDot.Modulate = accent;
+    _news.Visible = true;
+    _news.Modulate = Colors.White;
+    _newsLeft = NEWS_TIME;
   }
 
   private void EnsureBuilt() {
     if (_built) return;
     _built = true;
     Visible = false;
-    MouseFilter = MouseFilterEnum.Stop;
+    MouseFilter = MouseFilterEnum.Ignore;
 
-    _map = new ReplayMap(MAP_WIDTH) { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsVertical = SizeFlags.ShrinkCenter };
-    _emptyLabel = Ui.Text("No replay frames available", "Caption", align: HorizontalAlignment.Center);
-    _emptyLabel.Visible = false;
-    _map.AddChild(_emptyLabel);
+    _emptyLabel = Ui.Text("This match was not recorded", "OnWood", align: HorizontalAlignment.Center);
+    AddChild(_emptyLabel);
     _emptyLabel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-    _standingsBox = Ui.Column(7);
-    var standings = Ui.Scroll(_standingsBox);
-    standings.CustomMinimumSize = new Vector2(STANDINGS_WIDTH, 320f);
 
-    _playPauseButton = Ui.Button("Pause", "PrimaryButton", TogglePlayPause, "pause", "Space");
-    _playPauseButton.CustomMinimumSize = new Vector2(120f, 0f);
-    _speedButton = Ui.Button("1x", "Button", CycleSpeed, tooltip: "Speed");
-    _speedButton.CustomMinimumSize = new Vector2(62f, 0f);
-    _scrubber = new HSlider { MinValue = 0, MaxValue = 0, Step = 1, SizeFlagsVertical = SizeFlags.ShrinkCenter, FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand }.Grow();
-    _scrubber.ValueChanged += OnScrubberChanged;
-    _turnLabel = Ui.Text("Turn 0 / 0", "Heading", align: HorizontalAlignment.Right);
-    _turnLabel.CustomMinimumSize = new Vector2(132f, 0f);
+    _race = new ReplayRace();
+    AddChild(_race);
+    _race.Position = new Vector2(MARGIN, MARGIN);
 
-    _aboutLabel = Ui.Text("", "Caption", align: HorizontalAlignment.Center);
-    var stage = Ui.Stage(Ui.Panel("Modal", Ui.Column(14,
-      Ui.NamePlate(Ui.Text("Match timelapse"), 56f, centered: true, room: 4f),
-      _aboutLabel,
-      Ui.Row(24, _map, standings),
-      Ui.Row(12, _playPauseButton, _speedButton, _scrubber, _turnLabel, Ui.Button("Close", "Button", Close)))), Close);
-    stage.Visible = true;
-    AddChild(stage);
-    stage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    _turnLabel = Ui.Text("", "OnWood");
+    _turnPlaque = Ui.Plaque("hourglass", _turnLabel);
+    Pin(_turnPlaque, LayoutPreset.CenterTop);
+    var close = Ui.Button("Close", "FloatButton", Close, "close", "Back to where you were (Esc)");
+    close.CustomMinimumSize = new Vector2(0f, 56f);
+    Pin(close, LayoutPreset.TopRight);
+
+    _playButton = Ui.Button("", "FloatPrimaryButton", () => SetPlaying(!_playing), "pause");
+    _playButton.CustomMinimumSize = new Vector2(64f, 56f);
+    _speedButton = Ui.Button("1×", "FloatButton", ChangeSpeed, tooltip: "Speed");
+    _speedButton.CustomMinimumSize = new Vector2(76f, 50f);
+    var back = Ui.Button("", "FloatButton", () => SkipTurn(forward: false), "skip_back", "Previous turn (Left)");
+    var next = Ui.Button("", "FloatButton", () => SkipTurn(forward: true), "skip", "Next turn (Right)");
+    foreach (var button in (Button[])[back, next]) button.CustomMinimumSize = new Vector2(54f, 50f);
+    foreach (var button in (Button[])[back, _playButton, next, _speedButton]) {
+      button.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+      button.IconAlignment = HorizontalAlignment.Center;
+    }
+    _timeline = new ReplayTimeline();
+    _timeline.OnPicked += SeekMoment;
+
+    _newsDot = Ui.Icon("dot", 13f, Colors.White);
+    _newsLabel = Ui.Text("", "OnWoodStrong");
+    _news = Ui.Panel("HoverTag", Ui.Row(9, _newsDot, _newsLabel)).Centered();
+    _news.MouseFilter = MouseFilterEnum.Ignore;
+    _controls = Ui.Column(10, _news, Ui.Row(12, back, _playButton, next, _timeline, _speedButton));
+    AddChild(_controls);
+    _controls.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomWide);
+    _controls.GrowVertical = GrowDirection.Begin;
+    (_controls.OffsetLeft, _controls.OffsetRight, _controls.OffsetTop, _controls.OffsetBottom) = (MARGIN * 2f, -MARGIN * 2f, -MARGIN, -MARGIN);
   }
 
-  private void BuildStandings() {
-    Ui.Clear(_standingsBox);
-    _standings.Clear();
-    _sortIndices = new int[_players.Count];
-    for (var i = 0; i < _players.Count; i++) {
-      var meta = _players[i];
-      var color = TechCatalog.PlayerColor(meta.PlayerId);
-      var tribe = Enum.IsDefined((TribeType)meta.Tribe) ? (TribeType)meta.Tribe : TribeType.Imperius;
-      var name = Ui.Text(string.IsNullOrWhiteSpace(meta.Name) ? $"Player {meta.PlayerId}" : meta.Name, "Strong").Grow();
-      name.ClipText = true;
-      var title = Ui.Row(6, name);
-      if (meta.TeamId > 0) title.AddChild(Ui.Pill($"T{meta.TeamId}", BoardRenderer.TeamColor((byte)meta.TeamId)));
-
-      // The bar shows the score against the best one.
-      var bar = new ProgressBar { MinValue = 0, MaxValue = 1, ShowPercentage = false, CustomMinimumSize = new Vector2(0f, 9f), MouseFilter = MouseFilterEnum.Ignore };
-      var fill = new StyleBoxFlat { BgColor = color, CornerDetail = 1 };
-      fill.SetCornerRadiusAll(4);
-      bar.AddThemeStyleboxOverride("fill", fill);
-      var score = Ui.Text("0", "Number", align: HorizontalAlignment.Right);
-      score.CustomMinimumSize = new Vector2(70f, 0f);
-      var row = Ui.Panel("Inset", Ui.Row(11, new Medallion(46f, color, PortraitStudio.Head(tribe, color)), Ui.Column(4, title, bar).Grow(), score));
-      _standingsBox.AddChild(row);
-      _standings.Add(new Standing(i, row, score, bar));
-      _sortIndices[i] = i;
-    }
-  }
-
-  private void ShowFrame(int index) {
-    if (_frames.Count == 0) return;
-    _currentFrame = Math.Clamp(index, 0, _frames.Count - 1);
-    var frame = _frames[_currentFrame];
-
-    _map.SetFrame(frame.PackedTiles);
-    _turnLabel.Text = $"Turn {frame.Turn} / {_lastTurn}";
-
-    _syncingScrubber = true;
-    _scrubber.Value = _currentFrame;
-    _syncingScrubber = false;
-
-    var maxScore = 1;
-    for (var i = 0; i < frame.Scores.Length; i++) {
-      if (frame.Scores[i] > maxScore) maxScore = frame.Scores[i];
-    }
-
-    for (var i = 0; i < _standings.Count; i++) {
-      var row = _standings[i];
-      var score = row.PlayerIndex < frame.Scores.Length ? frame.Scores[row.PlayerIndex] : 0;
-      row.Score.Text = $"{score}";
-      row.Bar.MaxValue = maxScore;
-      row.Bar.Value = Math.Max(0, score);
-      _sortIndices[i] = i;
-    }
-
-    // Insertion sort indices by descending score with zero allocations.
-    for (var i = 1; i < _sortIndices.Length; i++) {
-      var key = _sortIndices[i];
-      var keyScore = key < frame.Scores.Length ? frame.Scores[key] : 0;
-      var j = i - 1;
-      while (j >= 0) {
-        var compareIndex = _sortIndices[j];
-        var compareScore = compareIndex < frame.Scores.Length ? frame.Scores[compareIndex] : 0;
-        if (compareScore >= keyScore) break;
-        _sortIndices[j + 1] = compareIndex;
-        j--;
-      }
-      _sortIndices[j + 1] = key;
-    }
-
-    for (var slot = 0; slot < _sortIndices.Length; slot++) {
-      var row = _standings[_sortIndices[slot]].Row;
-      if (row.GetIndex() != slot) _standingsBox.MoveChild(row, slot);
-    }
-  }
-
-  private void TogglePlayPause() {
-    if (_frames.Count <= 1) return;
-    if (_playing) {
-      _playing = false;
-    }
-    else {
-      if (_currentFrame >= _frames.Count - 1) ShowFrame(0);
-      _elapsed = 0.0;
-      _playing = true;
-    }
-    UpdatePlayButton();
-  }
-
-  private void CycleSpeed() {
-    _speedIndex = (_speedIndex + 1) % SPEED_LABELS.Length;
-    _speedButton.Text = SPEED_LABELS[_speedIndex];
-    _elapsed = 0.0;
-  }
-
-  private void OnScrubberChanged(double value) {
-    if (_syncingScrubber || _frames.Count == 0) return;
-    _elapsed = 0.0;
-    ShowFrame((int)Math.Round(value));
-  }
-
-  private void UpdatePlayButton() {
-    _playPauseButton.Text = _playing ? "Pause" : "Play";
-    _playPauseButton.Icon = UiTheme.Icon(_playing ? "pause" : "play");
-  }
-
-  /// <summary>Land of the match, washed with whoever owned it in the frame on show.</summary>
-  private sealed partial class ReplayMap : BoardMap {
-    private const int OWNER_MASK = 0x1F;
-    private const int LEVEL_SHIFT = 5;
-
-    private readonly Dictionary<int, TribeType> _tribes = [];
-    private int _size;
-    private byte[] _terrain = [];
-    private byte[] _frame = [];
-
-    public ReplayMap() : this(MAP_WIDTH) { }
-    public ReplayMap(float width) : base(width) { }
-
-    public void Clear() {
-      (_size, _terrain, _frame) = (0, [], []);
-      Forget();
-    }
-
-    public void SetReplay(int size, byte[] terrain, List<ReplayPlayerMeta> players) {
-      (_size, _terrain, _frame) = (size, terrain, []);
-      _tribes.Clear();
-      foreach (var player in players) {
-        if (Enum.IsDefined((TribeType)player.Tribe)) _tribes[(int)player.PlayerId] = (TribeType)player.Tribe;
-      }
-    }
-
-    public void SetFrame(byte[] packedTiles) {
-      _frame = packedTiles;
-      Lay(_size, (x, y) => new Square(Land(KindAt(x, y), _tribes.TryGetValue(OwnerAt(x, y), out var tribe) ? tribe : null), OwnerAt(x, y)), Towns());
-    }
-
-    private TileKind KindAt(int x, int y) => (TileKind)_terrain[(y * _size) + x];
-    private byte At(int x, int y) => (y * _size) + x < _frame.Length ? _frame[(y * _size) + x] : (byte)0;
-    private int OwnerAt(int x, int y) => At(x, y) & OWNER_MASK;
-
-    private IEnumerable<Mark> Towns() {
-      for (var y = 0; y < _size; y++) {
-        for (var x = 0; x < _size; x++) {
-          var level = At(x, y) >> LEVEL_SHIFT;
-          if (level == 0 && KindAt(x, y) != TileKind.Village) continue;
-          yield return new Mark(new Vector2I(x, y), TechCatalog.PlayerColor((uint)OwnerAt(x, y)), Town: true, 0.85f + (level * 0.10f));
-        }
-      }
-    }
+  /// <summary>Hangs something from the top of the screen.</summary>
+  private void Pin(Control control, LayoutPreset corner) {
+    AddChild(control);
+    control.SetAnchorsAndOffsetsPreset(corner);
+    var right = corner == LayoutPreset.TopRight;
+    control.GrowHorizontal = right ? GrowDirection.Begin : GrowDirection.Both;
+    var x = right ? -MARGIN : 0f;
+    (control.OffsetLeft, control.OffsetRight, control.OffsetTop, control.OffsetBottom) = (x, x, MARGIN, MARGIN);
   }
 }

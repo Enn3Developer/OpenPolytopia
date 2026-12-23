@@ -2,14 +2,19 @@ namespace OpenPolytopia.Common;
 
 using System;
 using System.Runtime.CompilerServices;
+using Godot;
 
-/// <summary>What a troop carries along besides <see cref="TroopData"/>: its passenger, its kills, its growth.</summary>
+/// <summary>
+/// What a troop carries along besides <see cref="TroopData"/>: its passenger, its kills, its growth, where it looks.
+/// </summary>
 public struct TroopNote {
   private const int CARRIED_POSITION = 0;
   private const int KILLS_POSITION = 8;
   private const int GROWTH_POSITION = 12;
   private const int SECOND_STRIKE_POSITION = 16;
   private const int TAIL_POSITION = 17;
+  private const int FACING_POSITION = 22;
+  private const int DRAGGED_POSITION = 26;
 
   private const int ONE_BIT = 1;
   private const int FOUR_BITS = 15;
@@ -45,11 +50,29 @@ public struct TroopNote {
     set => _inner.SetBits(value.ToUInt(), ONE_BIT, SECOND_STRIKE_POSITION);
   }
 
-  /// <summary>Segments a centipede drags behind it.</summary>
+  /// <summary>Segments behind a part of a centipede.</summary>
   public uint Tail {
     [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(FIVE_BITS, TAIL_POSITION);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     set => _inner.SetBits(Math.Min(value, FIVE_BITS), FIVE_BITS, TAIL_POSITION);
+  }
+
+  /// <summary>
+  /// The way of its last step or blow, one of <see cref="Compass.Points"/>; zero until there is one, see
+  /// <see cref="Gameplay.MatchExtensions.FacingAt"/>.
+  /// </summary>
+  public Vector2I Facing {
+    get => _inner.GetBits(FOUR_BITS, FACING_POSITION) is > 0 and <= 8 and var raw
+      ? Compass.Points[raw - 1]
+      : Vector2I.Zero;
+    set => _inner.SetBits((uint)(Array.IndexOf(Compass.Points, value) + 1), FOUR_BITS, FACING_POSITION);
+  }
+
+  /// <summary>Whether it is a segment that goes wherever the part in front of it goes, and nowhere else.</summary>
+  public bool Dragged {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, DRAGGED_POSITION) == 1;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(value.ToUInt(), ONE_BIT, DRAGGED_POSITION);
   }
 
   public uint Raw {

@@ -11,8 +11,8 @@ public partial class BoardRenderer {
   private const float PIECE_SIZE = 0.88f;
   private const float BADGE_GAP = 0.10f;
   private const float PICKED_UP = 0.075f;
-  private const float LONG_PIECE_YAW = 14f;
-  private const float FRONT_YAW = 45f;
+  private const float TURN_TIME = 0.20f;
+  private const float SEGMENT_END = 0.19f;
   private const int LABEL_FONT_SIZE = 32;
   private const int LABEL_OUTLINE_SIZE = 10;
   private const int MAX_LABEL_POOL_SIZE = 256;
@@ -21,15 +21,18 @@ public partial class BoardRenderer {
 
   private static readonly StringName _ink = "ink";
   private static readonly StringName _line = "line";
+  private static readonly StringName _poison = "poison";
   private static readonly Color _readyColor = Color.FromHtml("#FFE9A8");
   private static readonly Color _labelOutline = Color.FromHtml("#2B2024");
 
   /// <summary>Everything that decides how a piece looks; the piece is replaced only when this changes.</summary>
   private readonly record struct PieceLook(
-    ulong Raw, TroopType Type, uint Player, TribeType Tribe, byte TeamId, bool Spent, bool Ready, TroopStatusFlags Status, Vector3 Place, float Yaw, bool Afloat);
+    ulong Raw, TroopType Type, uint Player, TribeType Tribe, byte TeamId, bool Spent, bool Ready, TroopStatusFlags Status, Vector3 Place, float Yaw, bool Afloat, bool IsTail);
 
-  /// <summary>A piece on the board: <c>Root</c> moves from tile to tile, <c>Figure</c> hops and tilts on the spot.</summary>
-  private sealed record Piece(Node3D Root, Node3D Figure, PieceLook Look);
+  /// <summary>
+  /// A piece on the board: <c>Root</c> goes from tile to tile, <c>Pivot</c> turns, <c>Figure</c> hops and tilts on the spot.
+  /// </summary>
+  private sealed record Piece(Node3D Root, Node3D Pivot, Node3D Figure, PieceLook Look);
 
   private readonly Dictionary<Vector2I, Piece> _pieces = [];
   /// <summary>Pieces taken away by the last refresh, so that a fight can still show them falling.</summary>
@@ -53,7 +56,7 @@ public partial class BoardRenderer {
     _goneScratch.Clear();
     foreach (var (pos, piece) in _pieces) {
       var troop = state.IsInside(pos) ? state.Troops[pos] : default;
-      if (!troop.IsValid() || !state.IsTileExplored(pos) || troop.Player != piece.Look.Player || troop.Type != piece.Look.Type) _goneScratch.Add(pos);
+      if (!troop.IsValid() || !IsShown(state, pos) || troop.Player != piece.Look.Player || troop.Type != piece.Look.Type) _goneScratch.Add(pos);
     }
     foreach (var pos in _goneScratch) {
       _fallen[pos] = _pieces[pos].Look;
@@ -62,14 +65,18 @@ public partial class BoardRenderer {
 
     foreach (var (index, troop) in state.Troops.Troops()) {
       var pos = state.Grid.IndexToGridPosition(index);
-      if (!state.IsTileExplored(pos)) continue;
+      if (!IsShown(state, pos)) continue;
       var look = Look(state, pos, troop);
-      if (_pieces.TryGetValue(pos, out var current) && current.Look == look && IsInstanceValid(current.Root)) continue;
-      var arrives = animateArrivals && !_pieces.ContainsKey(pos) && !CameFromElsewhere(look);
+      var before = _pieces.TryGetValue(pos, out var current) && IsInstanceValid(current.Root) ? current : null;
+      if (before?.Look == look) continue;
+      var yaw = before?.Pivot.Rotation.Y ?? look.Yaw;
       RemovePiece(pos);
       PlacePiece(state, pos, troop, look);
-      if (arrives) DropIn(_pieces[pos].Figure);
+      if (!animateArrivals) continue;
+      if (before != null) Turn(_pieces[pos], yaw);
+      else if (look.Type != TroopType.Segment && !CameFromElsewhere(look)) DropIn(_pieces[pos].Figure);
     }
+    LinkCentipedes(state);
   }
 
   private bool CameFromElsewhere(PieceLook look) {
@@ -81,44 +88,60 @@ public partial class BoardRenderer {
 
   private static PieceLook Look(ClientGameState state, Vector2I pos, TroopData troop) {
     var player = state.GetPlayer(troop.Player);
-    var tribe = player != null ? (TribeType)player.Tribe : TribeType.Imperius;
-    var mine = troop.Player == state.MyPlayerId && state.IsMyTurn;
-    var spent = mine && !state.CanUnitAct(pos);
+    // Everybody sees which units of the player on the move are done; a segment has nothing left when its head has.
+    var playing = !state.Over && troop.Player == state.CurrentPlayerId;
+    var spent = playing && !state.HasMovesLeft(state.HeadOf(pos));
     return new PieceLook(
-      troop.Raw, troop.Type, troop.Player, tribe, player?.TeamId ?? 0, spent, mine && !spent, state.GetTroopStatus(pos),
-      StandingPlace(state, pos), StandingYaw(state, pos, troop.Type), IsSea(state.Grid[pos].Kind) && ModelLibrary.IsNavalUnit(troop.Type));
+      troop.Raw, troop.Type, troop.Player, state.TribeOf(troop.Player), player?.TeamId ?? 0, spent, playing && !spent && state.IsMyTurn, state.GetTroopStatus(pos),
+      StandingPlace(state, pos), StandingYaw(state, pos, troop.Type), IsSea(state.Grid[pos].Kind) && ModelLibrary.IsNavalUnit(troop.Type),
+      state.GetTroopNote(pos) is { Dragged: true, Tail: 0 });
   }
 
   /// <summary>Puts together the figurine and whatever surrounds it: rings, ice, bubbles, wake.</summary>
   private void PlacePiece(ClientGameState state, Vector2I pos, TroopData troop, PieceLook look) {
     var color = TechCatalog.PlayerColor(look.Player);
     var root = new Node3D { Name = $"U_{pos.X}_{pos.Y}", Position = look.Place };
-    var figure = Figurine(look);
-    root.AddChild(figure);
+    var (pivot, figure) = Figurine(look);
+    root.AddChild(pivot);
 
     if (look.Ready) Surround(root, "markers/ready", _readyColor, "move");
     if (look.TeamId is >= 1 and <= 4) Surround(root, "markers/team", TeamColor(look.TeamId), "still");
     if (ModelLibrary.IsStealthyUnit(look.Type)) Surround(root, "fx/stealth", color, "target");
     if (look.Status.HasFlag(TroopStatusFlags.Frozen)) root.AddChild(_models["fx/frozen"].Place(color));
-    if (look.Status.HasFlag(TroopStatusFlags.Poisoned)) Surround(root, "fx/poisoned", color, "dagger");
+    if (look.Status.HasFlag(TroopStatusFlags.Poisoned)) Surround(root, "fx/poisoned", color, "bubbles");
     if (look.Status.HasFlag(TroopStatusFlags.Boosted)) Surround(root, "fx/boosted", color, "dagger");
 
     _troopsRoot.AddChild(root);
-    _pieces[pos] = new Piece(root, figure, look);
-    _badges?.SetOccupied(pos, true);
+    _pieces[pos] = new Piece(root, pivot, figure, look);
+    var height = _models.UnitHeight(look.Type, look.Tribe) * PIECE_SIZE;
+    _badges?.SetPiece(pos, root, height);
 
     var maxHp = state.MaxHpAt(pos);
     var health = maxHp > 0 ? Mathf.Clamp((float)troop.Hp / maxHp, 0f, 1f) : 1f;
-    if (health < 1f) _badges?.SetHealth(pos, root, (_models.UnitHeight(look.Type, look.Tribe) * PIECE_SIZE) + BADGE_GAP, troop.Hp, health);
+    if (health < 1f) _badges?.SetHealth(pos, root, height + BADGE_GAP, troop.Hp, health, look.Status.HasFlag(TroopStatusFlags.Poisoned));
   }
 
-  private Node3D Figurine(PieceLook look) {
-    var hidden = ModelLibrary.IsStealthyUnit(look.Type);
-    var figure = _models.PlaceUnit(look.Type, look.Tribe, TechCatalog.PlayerColor(look.Player), look.Spent, LoadMaterial(hidden ? STEALTH_MATERIAL : FIGURINE_MATERIAL));
+  private (Node3D Pivot, Node3D Figure) Figurine(PieceLook look) {
+    var material = LoadMaterial(ModelLibrary.IsStealthyUnit(look.Type) ? STEALTH_MATERIAL : FIGURINE_MATERIAL);
+    var figure = _models.PlaceUnit(look.Type, look.Tribe, TechCatalog.PlayerColor(look.Player), look.Spent, material);
+    if (look.IsTail) {
+      var tail = _models["units/tail"].Place(TechCatalog.PlayerColor(look.Player), look.Spent, material);
+      tail.Position = new Vector3(0f, 0f, -SEGMENT_END);
+      figure.AddChild(tail);
+    }
     if (look.Afloat) figure.AddChild(_models["fx/wake"].Place(Colors.White, castShadow: false));
-    figure.RotationDegrees = new Vector3(0f, look.Yaw, 0f);
+    if (look.Status.HasFlag(TroopStatusFlags.Poisoned)) Sicken(figure);
     figure.Scale = new Vector3(PIECE_SIZE, PIECE_SIZE, PIECE_SIZE);
-    return figure;
+    var pivot = new Node3D { Rotation = new Vector3(0f, look.Yaw, 0f) };
+    pivot.AddChild(figure);
+    return (pivot, figure);
+  }
+
+  /// <summary>Poison soaks a piece from the feet up.</summary>
+  private static void Sicken(Node3D figure) {
+    var meshes = new List<GeometryInstance3D>();
+    CollectMeshes(figure, meshes);
+    foreach (var mesh in meshes) mesh.SetInstanceShaderParameter(_poison, 1f);
   }
 
   private void Surround(Node3D root, string model, Color color, string motion) {
@@ -127,9 +150,18 @@ public partial class BoardRenderer {
     root.AddChild(ring);
   }
 
+  /// <summary>Turns a piece from where it looked to where it looks now, the shorter way round.</summary>
+  private void Turn(Piece piece, float from) {
+    var (pivot, to) = (piece.Pivot, piece.Look.Yaw);
+    if (Mathf.Abs(Mathf.AngleDifference(from, to)) < 0.01f) return;
+    pivot.Rotation = new Vector3(0f, from, 0f);
+    Animate(pivot).TweenMethod(Callable.From<float>(t => pivot.Rotation = new Vector3(0f, Mathf.LerpAngle(from, to, t), 0f)), 0f, 1f, TURN_TIME)
+      .SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
+  }
+
   private void RemovePiece(Vector2I pos) {
     _badges?.RemoveHealth(pos);
-    _badges?.SetOccupied(pos, false);
+    _badges?.RemovePiece(pos);
     if (_pieces.Remove(pos, out var piece) && IsInstanceValid(piece.Root)) {
       piece.Root.GetParent()?.RemoveChild(piece.Root);
       piece.Root.QueueFree();
@@ -164,7 +196,7 @@ public partial class BoardRenderer {
 
   private void Raise(Piece piece, float height) {
     if (!IsInstanceValid(piece.Figure) || Mathf.IsEqualApprox(piece.Figure.Position.Y, height)) return;
-    var tween = piece.Figure.CreateTween();
+    var tween = Animate(piece.Figure);
     tween.TweenProperty(piece.Figure, "position:y", height, 0.14f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
   }
 
@@ -213,28 +245,31 @@ public partial class BoardRenderer {
     return tile.GetTileModifier<WaterTileModifier>() == WaterTileModifier.Normal ? top : top + new Vector3(0.12f, 0f, 0.12f);
   }
 
-  private static float StandingYaw(ClientGameState state, Vector2I pos, TroopType type) {
-    if (ModelLibrary.IsNavalUnit(type) && IsPort(state.Grid[pos])) return PortYaw(state, pos);
-    return ModelLibrary.IsLongUnit(type) ? LONG_PIECE_YAW : FRONT_YAW;
-  }
+  /// <summary>
+  /// Pieces look where their last step went, because that decides where they end up when somebody pushes them. Ships in a
+  /// port lie along the pier.
+  /// </summary>
+  private static float StandingYaw(ClientGameState state, Vector2I pos, TroopType type) =>
+    ModelLibrary.IsNavalUnit(type) && IsPort(state.Grid[pos]) ? Mathf.DegToRad(PortYaw(state, pos)) : YawTowards(state.FacingAt(pos));
 
   // City labels ---------------------------------------------------------------------------------------------------------
 
   private void AttachCityLabel(ClientGameState state, uint index) {
     var pos = state.Grid.IndexToGridPosition(index);
     var tile = state.Grid[index];
-    if (tile.Kind != TileKind.Village || !state.IsTileExplored(pos)) return;
+    if (tile.Kind != TileKind.Village || !IsShown(state, pos)) return;
 
     var anchor = TileOrigin(pos) + new Vector3(0.50f, LAND_TOP_Y, 0.50f);
     var city = tile.City != 0 ? tile.GetCustomData<CityData>() : default;
     var name = "Village";
     var text = name;
     if (city.Level > 0) {
-      name = CityNames.NameFor(tile.Biome, (uint)tile.City, pos);
+      name = state.CityNameAt(pos);
       var reward = (uint)city.Owner == state.MyPlayerId && city.PendingRewardLevel >= 2;
       text = $"{name} Lv.{city.Level} ★{city.Stars} ({city.Population}/{city.MaxPopulation}){(city.Connected ? " ✦" : "")}{(reward ? " [Lv+!]" : "")}";
+      var trades = city.Connected && ((uint)city.Owner == state.MyPlayerId || state.IsSpectator || state.AreTeammates((uint)city.Owner, state.MyPlayerId));
       _badges?.SetCityBadge(index, pos, anchor, new CityBadge(
-        name, TechCatalog.PlayerColor((uint)city.Owner), city.Level, city.Capital, reward, state.GetPlayer((uint)city.Owner)?.TeamId ?? 0));
+        name, TechCatalog.PlayerColor((uint)city.Owner), city.Level, city.Capital, trades, reward, state.GetPlayer((uint)city.Owner)?.TeamId ?? 0));
     }
 
     // The visible sign is a badge on the canvas; the label keeps the same text in the scene tree.

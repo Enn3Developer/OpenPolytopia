@@ -23,6 +23,7 @@ public partial class BoardRenderer : Node3D {
   private const string TURNING_MATERIAL = "res://assets/materials/paint_turning.tres";
   private const string STEALTH_MATERIAL = "res://assets/materials/paint_stealth.tres";
   private const string FIGURINE_MATERIAL = "res://assets/materials/paint_figurine.tres";
+  private const string FLAME_MATERIAL = "res://assets/materials/paint_flame.tres";
   private const string MARKER_MATERIALS = "res://assets/materials/marker_";
   private const float MARKER_OFFSET = 0.012f;
   private const float LAND_MARK_RISE = 0.006f;
@@ -54,12 +55,14 @@ public partial class BoardRenderer : Node3D {
   private ModelBatcher _scenery = null!;
   private BoardBadges? _badges;
   private DirectionalLight3D? _lamp;
+  private Node3D? _table;
+  private float _tableSize = 1f;
   private ShaderMaterial? _tableMaterial;
   private Node3D? _hoverFrame;
 
   private uint _renderedWorldSize;
   private ClientGameState? _lastState;
-  private bool[] _lastExplored = [];
+  private bool[] _lastShown = [];
   private Vector2I? _hoveredTile;
   private Vector2I? _selectedTile;
   private bool _initialized;
@@ -82,14 +85,16 @@ public partial class BoardRenderer : Node3D {
     _materials.Clear();
     _cityLabels.Clear();
     _pieces.Clear();
+    _links.Clear();
     _fallen.Clear();
+    _veiled.Clear();
     _tilesBuiltWithTroop.Clear();
     _refreshScratch.Clear();
     _lamp = null;
-    _tableMaterial = null;
+    (_table, _tableMaterial) = (null, null);
     _hoverFrame = null;
     _lastState = null;
-    _lastExplored = [];
+    _lastShown = [];
     _selectedTile = null;
     _initialized = false;
   }
@@ -123,11 +128,13 @@ public partial class BoardRenderer : Node3D {
     ClearChildren(_troopsRoot);
     ClearChildren(_highlightsRoot);
     _pieces.Clear();
+    _links.Clear();
     _fallen.Clear();
+    CallExplorerBack();
 
     var cells = state.WorldSize * state.WorldSize;
-    if (_lastExplored.Length != (int)cells) _lastExplored = new bool[cells];
-    for (var i = 0u; i < cells; i++) _lastExplored[i] = state.IsTileExplored(state.Grid.IndexToGridPosition(i));
+    if (_lastShown.Length != (int)cells) _lastShown = new bool[cells];
+    for (var i = 0u; i < cells; i++) _lastShown[i] = IsShown(state, state.Grid.IndexToGridPosition(i));
 
     RebuildScenery(state);
     for (var i = 0u; i < cells; i++) AttachCityLabel(state, i);
@@ -152,9 +159,9 @@ public partial class BoardRenderer : Node3D {
       if (index < cells) _refreshScratch.Add(index);
     }
 
-    if (_lastExplored.Length != (int)cells) {
-      _lastExplored = new bool[cells];
-      for (var i = 0u; i < cells; i++) _lastExplored[i] = state.IsTileExplored(state.Grid.IndexToGridPosition(i));
+    if (_lastShown.Length != (int)cells) {
+      _lastShown = new bool[cells];
+      for (var i = 0u; i < cells; i++) _lastShown[i] = IsShown(state, state.Grid.IndexToGridPosition(i));
     }
 
     // Tiles that were face down until now are turned over in front of the player.
@@ -162,11 +169,11 @@ public partial class BoardRenderer : Node3D {
     var flips = 0;
     for (var i = 0u; i < cells; i++) {
       var pos = state.Grid.IndexToGridPosition(i);
-      var explored = state.IsTileExplored(pos);
-      if (explored == _lastExplored[i]) continue;
-      _lastExplored[i] = explored;
+      var shown = IsShown(state, pos);
+      if (shown == _lastShown[i]) continue;
+      _lastShown[i] = shown;
       _refreshScratch.Add(i);
-      if (explored && flips < maxFlipsPerRefresh) FlipTile(pos, flips++);
+      if (shown && flips < maxFlipsPerRefresh) FlipTile(pos, flips++);
     }
 
     foreach (var index in _refreshScratch) {
@@ -253,16 +260,17 @@ public partial class BoardRenderer : Node3D {
       return;
     }
     if (info is { Converts: true, ExpectedDamage: 0 }) {
-      Forecast(state, info.Position, "Convert", UiTheme.Magic);
+      Forecast(state, info.Position, "Convert", info.Imagined ? UiTheme.Sea : UiTheme.Magic);
       return;
     }
 
+    // Red is for what a click would do, blue for what is only a thought.
     var loss = Loss(state.Troops[info.Position].Hp, info.ExpectedDamage, info.KillsTarget);
-    Forecast(state, info.Position, info.Converts ? $"{loss}, yours" : loss, info.Converts ? UiTheme.Magic : UiTheme.Danger);
-    if (from is { } mine && info.RetaliationDamage > 0) Forecast(state, mine, Loss(attacker.Hp, info.RetaliationDamage, info.KillsAttacker), UiTheme.Walnut);
+    Forecast(state, info.Position, info.Converts ? $"{loss}, converted" : loss, info.Imagined ? UiTheme.Sea : info.Converts ? UiTheme.Magic : UiTheme.Danger);
+    if (from is { } mine && (info.RetaliationDamage > 0 || info.Imagined)) Forecast(state, mine, Loss(attacker.Hp, info.RetaliationDamage, info.KillsAttacker), UiTheme.Walnut);
   }
 
-  private static string Loss(uint health, uint damage, bool dies) => $"{health} → {(dies || damage >= health ? 0 : health - damage)}";
+  private static string Loss(uint health, uint damage, bool dies) => damage == 0 && !dies ? $"{health}" : $"{health} → {(dies || damage >= health ? 0 : health - damage)}";
 
   private void Forecast(ClientGameState state, Vector2I pos, string text, Color color) =>
     _badges?.Forecast(pos, StandingPlace(state, pos) + new Vector3(0f, PieceTop(state, pos) + 0.12f, 0f), text, color);
@@ -292,6 +300,7 @@ public partial class BoardRenderer : Node3D {
     if (stage.GetNode<MeshInstance3D>("Table/surface") is { MaterialOverride: ShaderMaterial cloth } table) {
       _tableMaterial = (ShaderMaterial)cloth.Duplicate();
       table.MaterialOverride = _tableMaterial;
+      (_table, _tableSize) = (stage.GetNode<Node3D>("Table"), table.GetAabb().Size.X);
     }
 
     _sceneryRoot = EmptyGroup("Scenery");
@@ -349,9 +358,9 @@ public partial class BoardRenderer : Node3D {
   /// even when they have the same owner.
   /// </summary>
   private void OutlineTerritory(ClientGameState state, uint cityId) {
-    bool Belongs(Vector2I pos) => state.IsInside(pos) && state.IsTileExplored(pos) && state.Grid[pos].City == (int)cityId && state.Grid[pos].Owner > 0;
+    bool Belongs(Vector2I pos) => state.IsInside(pos) && IsShown(state, pos) && state.Grid[pos].City == (int)cityId && state.Grid[pos].Owner > 0;
     foreach (var pos in state.TerritoryOf(cityId)) {
-      if (!state.IsTileExplored(pos)) continue;
+      if (!IsShown(state, pos)) continue;
       var top = TileTop(state, pos);
       LayLandMark("markers/land", "land", top + new Vector3(0f, LAND_MARK_RISE, 0f), color: _landColor);
       for (var i = 0; i < 4; i++) {
@@ -381,8 +390,12 @@ public partial class BoardRenderer : Node3D {
     _ => LAND_TOP_Y,
   };
 
-  private static Vector3 TileTop(ClientGameState state, Vector2I pos) =>
-    TileOrigin(pos) + new Vector3(0f, state.IsTileExplored(pos) ? TileTopY(state.Grid[pos].Kind) : LAND_TOP_Y, 0f);
+  /// <summary>Whether a tile has been turned over: known tiles wait for the explorer who is on its way to them.</summary>
+  private bool IsShown(ClientGameState state, Vector2I pos) =>
+    state.IsTileExplored(pos) && !_veiled.Contains(state.Grid.GridPositionToIndex(pos));
+
+  private Vector3 TileTop(ClientGameState state, Vector2I pos) =>
+    TileOrigin(pos) + new Vector3(0f, IsShown(state, pos) ? TileTopY(state.Grid[pos].Kind) : LAND_TOP_Y, 0f);
 
   private static bool IsSea(TileKind kind) => kind is TileKind.Water or TileKind.Ocean;
 

@@ -17,6 +17,7 @@ public partial class TechTreeOverlay : Control {
   private const float PAD = 3.5f;
   private const float TRACK_WIDTH = (CARD_WIDTH * 2f) + GAP + (PAD * 2f);
   private const float TRACK_HEIGHT = (CARD_HEIGHT * 3f) + (LINK * 2f) + (PAD * 2f);
+  private const float ABOUT_HEIGHT = 62f;
 
   private static readonly (BranchType Branch, Color Paint)[] _paints = [
     (BranchType.Climbing, Color.FromHtml("#68747E")),
@@ -31,8 +32,10 @@ public partial class TechTreeOverlay : Control {
   private ClientGameState? _state;
   private Label _starsLabel = null!;
   private Label _aboutName = null!;
+  private HBoxContainer _aboutGifts = null!;
   private Label _aboutText = null!;
   private Label _aboutState = null!;
+  private TechCard? _described;
 
   public event Action<string>? OnResearchRequested;
 
@@ -72,6 +75,7 @@ public partial class TechTreeOverlay : Control {
       track.Cards[info.SlotIndex].Show(info, Portraits.Tech(info.Id, state, tribe, color), state is { IsMyTurn: true, Over: false });
     }
     foreach (var track in _tracks.Values) track.QueueRedraw();
+    if (_described != null) Describe(_described);
   }
 
   // Layout -------------------------------------------------------------------------------------------------------
@@ -86,7 +90,7 @@ public partial class TechTreeOverlay : Control {
     foreach (var (branch, paint) in _paints) {
       var track = new Track(paint);
       foreach (var card in track.Cards) {
-        card.MouseEntered += () => Describe(card.Info);
+        card.MouseEntered += () => Describe(card);
         card.MouseExited += ShowHint;
         card.Pressed += () => {
           if (!card.Disabled) OnResearchRequested?.Invoke(card.Info.Id);
@@ -97,10 +101,11 @@ public partial class TechTreeOverlay : Control {
     }
 
     _aboutName = Ui.Text("", "OnWood");
+    _aboutGifts = Ui.Row(22);
     _aboutText = Ui.Paragraph("", "OnWoodCaption");
     _aboutState = Ui.Text("", "OnWoodStrong", UiTheme.BrassLight);
-    var about = Ui.Row(16, _aboutName, _aboutText, _aboutState);
-    about.CustomMinimumSize = new Vector2(0f, 34f);
+    var about = Ui.Row(20, _aboutName, _aboutGifts, _aboutText, _aboutState);
+    about.CustomMinimumSize = new Vector2(0f, ABOUT_HEIGHT);
     var window = Ui.Panel("Tray", Ui.Column(8, mat, Ui.Margin(10, 0, 10, 0, about)));
     var stage = Ui.Stage(window, Close, 62f);
     stage.Visible = true;
@@ -128,17 +133,31 @@ public partial class TechTreeOverlay : Control {
   // Words below the cards -------------------------------------------------------------------------------------------
 
   private void ShowHint() {
+    _described = null;
     _aboutName.Text = "";
+    Ui.Clear(_aboutGifts);
+    _aboutGifts.Visible = false;
     _aboutText.Text = _state?.TechTreeOf(_state.MyPlayerId).HasLiteracy == true
       ? "Philosophy takes a third off every price. Every city you own adds to it."
       : "Every city you own makes technologies cost more.";
     _aboutState.Text = "";
   }
 
-  private void Describe(in TechNodeInfo info) {
-    if (_state == null || string.IsNullOrEmpty(info.Id)) return;
+  /// <summary>Whatever a technology unlocks shows its own price, to know what comes after paying for the technology.</summary>
+  private void Describe(TechCard card) {
+    if (_state == null || string.IsNullOrEmpty(card.Info.Id)) return;
+    _described = card;
+    var info = card.Info;
+    var tribe = _state.TribeOf(_state.MyPlayerId);
+    var color = TechCatalog.PlayerColor(_state.MyPlayerId);
+    var gifts = TechCatalog.GiftsOf(info.Id, tribe, _state.TechTreeOf(_state.MyPlayerId).Definition, _state.Buildings, _state.Troops);
     _aboutName.Text = info.Name;
-    _aboutText.Text = info.Description;
+    Ui.Clear(_aboutGifts);
+    foreach (var (type, stats, cost) in gifts.Units) _aboutGifts.AddChild(UnitGift(type, stats, cost, tribe, color));
+    foreach (var (type, building) in gifts.Works) _aboutGifts.AddChild(WorkGift(type, building, tribe, color));
+    _aboutGifts.Visible = _aboutGifts.GetChildCount() > 0;
+    _aboutText.Text = gifts.Words.Count > 0 ? string.Join(" · ", gifts.Words) : _aboutGifts.Visible ? "" : "Opens the way to what comes next";
+
     var missing = info.Cost - (long)(_state.MyPlayer?.Stars ?? 0);
     _aboutState.Text = info switch {
       { Researched: true } => "Researched",
@@ -148,6 +167,26 @@ public partial class TechTreeOverlay : Control {
       _ => $"Research for {info.Cost}★",
     };
   }
+
+  private static HBoxContainer UnitGift(TroopType type, Troop stats, uint cost, TribeType tribe, Color color) {
+    var numbers = Ui.Row(9, Number("coin", $"{cost}", 25f), Number("heart", $"{stats.MaxHp}"), Number("sword", TechCatalog.Number(stats.Attack)), Number("shield", TechCatalog.Number(stats.Defense)), Number("boot", $"{stats.Movement}"));
+    if (stats.Range > 1) numbers.AddChild(Number("bow", $"{stats.Range}"));
+    return Gift(PortraitStudio.Unit(type, tribe, color), TechCatalog.TroopDisplayName(type), numbers);
+  }
+
+  private static HBoxContainer WorkGift(BuildingType type, Building building, TribeType tribe, Color color) {
+    var numbers = Ui.Row(9, Number("coin", $"{building.Cost}", 25f));
+    if (building.Population > 0) numbers.AddChild(Number("meeple", $"+{building.Population}"));
+    return Gift(Portraits.Building(type, tribe, color), TechCatalog.BuildingDisplayName(type), numbers);
+  }
+
+  private static HBoxContainer Gift(Texture2D picture, string name, HBoxContainer numbers) {
+    var words = Ui.Column(-2, Ui.Text(name, "OnWoodStrong"), numbers);
+    words.Alignment = BoxContainer.AlignmentMode.Center;
+    return Ui.Row(8, Ui.Picture(picture, ABOUT_HEIGHT - 4f, ABOUT_HEIGHT - 4f), words);
+  }
+
+  private static HBoxContainer Number(string token, string value, float size = 20f) => Ui.Row(3, Ui.Token(token, size), Ui.Text(value, "OnWoodStrong"));
 
   private string ParentName(in TechNodeInfo info) {
     var parent = SubTreeTech.ParentOf(info.SlotIndex);

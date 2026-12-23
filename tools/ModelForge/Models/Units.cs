@@ -28,6 +28,20 @@ public static partial class Units {
     yield return Unit("cloak", Cloak());
     yield return Unit("dagger", DaggerThief());
     yield return Unit("giant", Giant(), (0, .575, .02), 1.42);
+    yield return Unit("explorer", Explorer(), _neck);
+  }
+
+  /// <summary>Belongs to no army and stands on no base: boots, a stick, and a bag bigger than its back.</summary>
+  private static Mesh Explorer() {
+    var m = Mesh.Of(Torso(Sand, Walnut, .94), Collar(Tint, .072), Arm((-.100, .330, 0), (-.178, .235, .120), Sand.Shade, .034), Arm((.100, .330, 0), (.150, .300, .125), Sand.Shade, .034),
+      Staff(.60, .225).Tip(-6).Roll(6).Move(-.182, .240, .124), Ball(.024, Brass, 8, 6).Move(-.221, .612, .084));
+    foreach (var s in (int[])[-1, 1]) m.Add(Hull(Walnut, .008, (s * .025, 0, -.040), (s * .095, 0, -.040), (s * .025, 0, .100), (s * .095, 0, .090), (s * .030, .055, -.035), (s * .090, .055, -.035), (s * .032, .034, .085), (s * .088, .034, .078)));
+    // The bag, with a rolled blanket on top and a pan that never stops ringing.
+    m.Add(Box(.176, .190, .105, Mud, .014).Move(0, .165, -.125), Box(.186, .050, .115, Mud.Light, .010).Move(0, .300, -.125), Block(.030, .070, .014, Brass, .003).Move(0, .290, -.184),
+      Lathe(10, Tint, .006, (.038, -.115, Cream), (.040, -.075, Tint), (.040, .075, Cream), (.038, .115)).Roll(90).Move(0, .388, -.125),
+      Lathe(12, Iron, .004, (.050, 0), (.054, .016)).Roll(90).Move(.105, .215, -.120), Block(.010, .070, .016, Iron, .002).Move(.103, .285, -.120));
+    // A spyglass, always at hand.
+    return m.Add(Lathe(10, Brass, .004, (.018, 0, Brass), (.018, .050, Walnut), (.024, .054, Brass), (.024, .110)).Tip(74).Move(.150, .305, .105));
   }
 
   private static Mesh Collar(Paint paint, double r = .068, double y = .374) => Torus(r, .0135, paint, 14, 5).Lift(y);

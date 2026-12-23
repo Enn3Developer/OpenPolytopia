@@ -40,7 +40,7 @@ public static class Economy {
       var stars = Construction.StarsAt(match, position);
       if (stars == 0) continue;
       if (match.IsBesieged((uint)tile.City)) lost += stars;
-      else if (Construction.IsMarket(tile)) markets += stars;
+      else if (Construction.IsMarket(tile) || Construction.IsClathrus(tile)) markets += stars;
       else sanctuaries += stars;
     }
 

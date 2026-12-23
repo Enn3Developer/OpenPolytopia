@@ -14,11 +14,12 @@ public partial class GameServer {
   private readonly Dictionary<uint, string> _pendingRenames = new();
 
   private sealed record SavedSession(ulong Id, GameSnapshot Game, Dictionary<int, uint> Accounts,
-    Dictionary<int, string> Names, TurnClockState? Clock, List<ReplayFrame>? ReplayFrames = null);
+    Dictionary<int, string> Names, TurnClockState? Clock, List<OldReplayFrame>? ReplayFrames = null,
+    byte[]? Recording = null);
   private sealed record SavedServer(int Version, ulong NextLobbyId, List<LobbyData> Lobbies, List<SavedSession> Games);
 
-  private static SavedSession SaveSession(GameSession s) =>
-    new(s.Id, s.Game.ToSnapshot(), new(s.Accounts), new(s.Names), s.Clock?.ToSnapshot(), [.. s.ReplayFrames]);
+  private static SavedSession SaveSession(GameSession s) => new(s.Id, s.Game.ToSnapshot(), new(s.Accounts), new(s.Names),
+    s.Clock?.ToSnapshot(), Recording: s.Recording);
   private string CaptureState(bool includeCompleted = true) => JsonSerializer.Serialize(new SavedServer(2,
     _lobbyManager.LastId, [.. _lobbyManager.Lobbies],
     [.. _gameManager.Sessions.Where(s => includeCompleted || !s.Game.Over).Select(SaveSession)]), _json);
@@ -41,7 +42,7 @@ public partial class GameServer {
     troops.RegisterTroops(_gameData.TroopsSerializedData);
     var game = Game.Restore(saved.Game, troops, _gameData.Tribes, _gameData.Buildings, _gameData.TechTreeDefinition);
     var session = new GameSession(saved.Id, game, saved.Accounts, saved.Names);
-    session.RestoreReplayFrames(saved.ReplayFrames);
+    session.ResumeRecording(saved.Recording, saved.ReplayFrames);
     if (saved.Clock != null) session.Clock = TurnClock.FromSnapshot(saved.Clock);
     else if (!game.Over) {
       if (!legacy) throw new InvalidDataException("Missing saved turn clock");
@@ -86,7 +87,9 @@ public partial class GameServer {
       var finishedAt = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
       var completedSessions = _gameManager.Sessions.Where(s => s.Game.Over).ToArray();
       var completed = completedSessions.Select(s =>
-        new ArchivedGame(s.Id, JsonSerializer.Serialize(SaveSession(s), _json), s.Accounts.Values.ToArray())).ToArray();
+        // The recording of a finished match has a place of its own.
+        new ArchivedGame(s.Id, JsonSerializer.Serialize(SaveSession(s) with { Recording = null }, _json),
+          s.Accounts.Values.ToArray())).ToArray();
       var completedMatches = completedSessions.Select(s => s.BuildCompletedMatchRecord(finishedAt)).ToArray();
       var after = changes || completed.Length != 0 ? CaptureState(false) : before;
       if (after != before || _pendingRenames.Count != 0 || completed.Length != 0)

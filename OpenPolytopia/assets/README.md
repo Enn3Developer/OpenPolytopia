@@ -32,6 +32,11 @@ A few things to keep, so that a piece still looks like part of the set:
   `socket_head`, which gets the head of the tribe from `models/heads/`. Units that are not people (dragons,
   insects, sea creatures, whoever wears a helmet) have a head of their own and no socket.
 - Units that fly stand on a peg: how high they hover is part of the model.
+- Pieces turn to look where they go, so they are seen from every side: the back deserves some paint too.
+- A centipede is made of `units/centipede`, `units/segment`, `units/tail` and as many `units/link` as it takes to fill
+  the gaps: they all run along Z at the same height.
+- The bubbles of `fx/poisoned` are moved one by one by `shaders/bubbles.gdshader`: there are six, each in the middle of
+  a sixth of the circle, 0.235 from the center and 0.07 from the ground.
 - The line of ink around the units comes from `shaders/outline.gdshader`. Sharp edges have a normal for each face,
   and the line would break there, so the second UV map of `units/` and `heads/` holds the direction in between,
   folded into a square. It is optional: without it the line still works, only with small gaps at the corners.

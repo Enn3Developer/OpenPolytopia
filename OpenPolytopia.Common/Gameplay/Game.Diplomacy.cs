@@ -209,7 +209,7 @@ public partial class Game {
       var wasAttacked = troop.Attacked;
       Troops.MoveTroop(origin, dest);
       MoveTroopAuxState(origin, dest);
-      RelocateTroopInCentipedeChains(index, Grid.GridPositionToIndex(dest));
+      Reattach(origin, dest);
       Troops.ModifyTroop(dest, (ref TroopData data) => {
         data.Moved = wasMoved;
         data.Attacked = wasAttacked;
@@ -218,13 +218,15 @@ public partial class Game {
     }
   }
 
+  /// <summary>The closest place out of somebody's land; between two of them, the one on the way the troop came from.</summary>
   private Vector2I? FindEvictionTile(int playerId, Vector2I origin, int forbiddenOwnerId, TroopType type) {
+    var ways = Compass.FanOut(-this.FacingAt(origin)).ToList();
     var visited = new HashSet<Vector2I> { origin };
     var queue = new Queue<Vector2I>([origin]);
 
     while (queue.TryDequeue(out var current)) {
-      foreach (var next in this.NeighborsOf(current)) {
-        if (!visited.Add(next)) continue;
+      foreach (var next in ways.Select(way => current + way)) {
+        if (!IsInside(next) || !visited.Add(next)) continue;
         if (Grid[next].Owner != forbiddenOwnerId && !Troops[next].IsValid() && this.CanStand(playerId, type, next))
           return next;
         queue.Enqueue(next);

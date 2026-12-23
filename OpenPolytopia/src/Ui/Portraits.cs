@@ -62,8 +62,10 @@ internal static class Portraits {
       BuildingType.Sanctuary => PortraitStudio.Model("buildings/sanctuary", color),
       BuildingType.IceBank => PortraitStudio.Model("buildings/ice_bank", color),
       BuildingType.Outpost => PortraitStudio.Model("buildings/outpost", color),
-      BuildingType.Fungi => PortraitStudio.Model("buildings/fungi", color),
+      BuildingType.Fungi => PortraitStudio.Model("buildings/fungi_3", color),
       BuildingType.Algae => PortraitStudio.Model("buildings/algae", color),
+      BuildingType.Mycelium => PortraitStudio.Model("buildings/mycelium", color),
+      BuildingType.Clathrus => PortraitStudio.Model("buildings/clathrus", color),
       BuildingType.Bridge => PortraitStudio.Scene("bridge", models => {
         var bridge = models["terrain/bridge_hub"].Place(color);
         foreach (var yaw in (float[])[90f, 270f]) Put(bridge, models["terrain/bridge"], color, Vector3.Zero, yaw);

@@ -6,7 +6,7 @@ using Godot;
 
 /// <summary>What an attack does, before it happens.</summary>
 public readonly record struct CombatForecast(uint Damage, uint Retaliation, bool Kills, bool Dies, bool Converts,
-  bool Freezes, bool Poisons);
+  bool Freezes, bool Poisons, bool PoisonsBack = false);
 
 /// <summary>What a unit gets out of slipping into a city.</summary>
 public readonly record struct RevoltForecast(int Stars, int Rebels, uint Damage);
@@ -107,7 +107,11 @@ public static class Combat {
   }
 
   /// <summary>The outcome of an attack between two troops, as both sides stand now.</summary>
-  public static CombatForecast Forecast(IMatch match, Vector2I from, Vector2I target) {
+  /// <param name="match">The match.</param>
+  /// <param name="from">Who attacks.</param>
+  /// <param name="target">Who is attacked.</param>
+  /// <param name="distance">Tiles between them when the attack comes; as many as there are now if it isn't given.</param>
+  public static CombatForecast Forecast(IMatch match, Vector2I from, Vector2I target, int? distance = null) {
     var attacker = match.Troops[from];
     var defender = match.Troops[target];
     var skills = match.Troops[attacker.Type].Skills;
@@ -123,10 +127,12 @@ public static class Combat {
     var strikesBack = !kills && !converts && !skills.HasSkill(Skill.Surprise) && !skills.HasSkill(Skill.Freeze) &&
                       !defenderDef.Skills.HasSkill(Skill.Stiff) &&
                       !match.GetTroopStatus(target).HasFlag(TroopStatusFlags.Frozen) &&
-                      MatchExtensions.Distance(from, target) <= (int)defenderDef.Range;
+                      (distance ?? MatchExtensions.Distance(from, target)) <= (int)defenderDef.Range;
     if (!strikesBack) retaliation = 0;
-    return new CombatForecast(damage, retaliation, kills, retaliation >= attacker.Hp, converts,
-      !kills && skills.HasSkill(Skill.Freeze), !kills && skills.HasSkill(Skill.Poison));
+    var dies = retaliation >= attacker.Hp;
+    return new CombatForecast(damage, retaliation, kills, dies, converts,
+      !kills && skills.HasSkill(Skill.Freeze), !kills && skills.HasSkill(Skill.Poison),
+      retaliation > 0 && !dies && defenderDef.Skills.HasSkill(Skill.Poison));
   }
 
   /// <summary>Half of a full attack on a troop: splashes, explosions, stomps and tentacles.</summary>

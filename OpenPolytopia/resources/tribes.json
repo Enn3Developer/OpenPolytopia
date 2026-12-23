@@ -328,6 +328,7 @@
       "tribe_type": "cymanti",
       "tribe": {
         "starting_branch": "organization",
+        "starting_tech": "farming",
         "tech_overrides": [
           {
             "replaces": "organization",
@@ -351,16 +352,16 @@
           }
         ],
         "spawn_rate": {
-          "fruit_rate": 1.6,
-          "crop_rate": 1.4,
-          "animal_rate": 1.1,
-          "mineral_rate": 0.8,
+          "fruit_rate": 1.0,
+          "crop_rate": 1.0,
+          "animal_rate": 1.0,
+          "mineral_rate": 1.0,
           "fish_rate": 1.0
         },
         "terrain_rate": {
-          "forest_rate": 1.5,
-          "mountain_rate": 0.6,
-          "water_rate": 1.2
+          "forest_rate": 1.0,
+          "mountain_rate": 1.2,
+          "water_rate": 1.0
         },
         "starting_stars": 5,
         "starting_unit": "shaman"

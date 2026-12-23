@@ -180,7 +180,10 @@
         "tile_building": 0,
         "cost": 3,
         "required_tech": "roads",
-        "population": 0
+        "population": 0,
+        "not_for": [
+          "cymanti"
+        ]
       }
     },
     {
@@ -193,7 +196,8 @@
         "population": 0,
         "unique_per_city": true,
         "not_for": [
-          "polaris"
+          "polaris",
+          "cymanti"
         ]
       }
     },
@@ -239,7 +243,7 @@
         "tile_building": 7,
         "cost": 5,
         "required_tech": "farming",
-        "population": 2,
+        "population": 1,
         "tribe": "cymanti"
       }
     },
@@ -249,8 +253,32 @@
         "kind": "water",
         "tile_building": 4,
         "cost": 5,
-        "required_tech": "organization",
+        "required_tech": "fishing",
         "population": 1,
+        "tribe": "cymanti"
+      }
+    },
+    {
+      "type": "mycelium",
+      "building": {
+        "kind": "field",
+        "tile_building": 6,
+        "cost": 5,
+        "required_tech": "roads",
+        "population": 0,
+        "unique_per_city": true,
+        "tribe": "cymanti"
+      }
+    },
+    {
+      "type": "clathrus",
+      "building": {
+        "kind": "water",
+        "tile_building": 5,
+        "cost": 5,
+        "required_tech": "trade",
+        "population": 0,
+        "unique_per_city": true,
         "tribe": "cymanti"
       }
     },
@@ -261,7 +289,10 @@
         "tile_building": 0,
         "cost": 5,
         "required_tech": "roads",
-        "population": 0
+        "population": 0,
+        "not_for": [
+          "cymanti"
+        ]
       }
     },
     {

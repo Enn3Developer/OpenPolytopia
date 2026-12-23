@@ -20,14 +20,13 @@ public partial class Game {
 
     player.Stars -= (int)cost;
     LearnTech(player, node);
-    CheckTasks();
+    Settle();
     return GameActionResult.Ok;
   }
 
   private void LearnTech(PlayerState player, NodeTech node) {
     player.TechTree.Research(node.Id);
     player.Score.AddScore(ScoreType.NewTech(node.Tier));
-    if (node.Id == player.TechTree.Definition.Resolve(TechIds.SAILING)) UpdateCityConnections(player);
   }
 
   public BuildResult Build(int playerId, Vector2I position, BuildingType type) {
@@ -39,7 +38,7 @@ public partial class Game {
     var building = Buildings[type]!;
     player.Stars -= (int)building.Cost;
     var result = Raise(player, position, type, building);
-    CheckTasks();
+    Settle();
     return result;
   }
 
@@ -51,7 +50,7 @@ public partial class Game {
 
     var cityId = (uint)Grid[position].City;
     var result = ResolveCapture(player, position, cityId, Cities[cityId]);
-    CheckTasks();
+    Settle();
     return result;
   }
 
@@ -74,7 +73,7 @@ public partial class Game {
 
     chosenLevel = PopPendingReward(cityId);
     ApplyCityReward(cityId, position, chosenLevel, choice, player);
-    CheckTasks();
+    Settle();
     return GameActionResult.Ok;
   }
 
@@ -90,16 +89,16 @@ public partial class Game {
       if (building.TileBuilding != 0) t.Building = building.TileBuilding;
       if (building.ConsumesResource) t.Modifier = 0;
       if (building.Wonder != Wonder.None) t.Wonder = building.Wonder;
+      if (type == BuildingType.Mycelium) Construction.Plant(ref t);
+      // The spores stay in the ground, whatever happens to the fungi.
+      if (type == BuildingType.Fungi) (t.Kind, t.Modifier) = (TileKind.Field, (int)FieldTileModifier.Crop);
     });
     if (building.TileBuilding != 0) _builtTurns[index] = Turn;
-    if (type == BuildingType.Fungi && GetOverlay(position) == TileOverlay.Spores) SetOverlay(position, TileOverlay.None);
+    if (GetOverlay(position) == TileOverlay.Spores) SetOverlay(position, TileOverlay.None);
     if (type == BuildingType.Algae) SetOverlay(position, TileOverlay.Algae);
 
     var levelsGained = population > 0 ? AddPopulation(cityId, population, player) : 0;
     FeedNeighbors(position, type, (city, owner, amount) => AddPopulation(city, amount, owner));
-    if (type is BuildingType.Road or BuildingType.Bridge or BuildingType.Port or BuildingType.Outpost or
-        BuildingType.Algae)
-      UpdateCityConnections(player);
     if (building.IsTemple) player.Score.AddScore(ScoreType.TemplesBuilt);
     if (building.Wonder != Wonder.None) {
       player.MonumentsBuilt |= Monuments.Bit(building.Wonder);
@@ -117,7 +116,10 @@ public partial class Game {
     LosePopulation(cityId, Construction.PopulationOf(this, position, type));
     FeedNeighbors(position, type, (city, _, amount) => LosePopulation(city, amount));
     if (GetOverlay(position) == TileOverlay.Algae) SetOverlay(position, TileOverlay.None);
-    Grid.ModifyTile(position, (ref Tile t) => t.Building = 0);
+    Grid.ModifyTile(position, (ref Tile t) => {
+      if (Construction.IsMycelium(t)) t.Modifier = 0;
+      t.Building = 0;
+    });
     _builtTurns[Grid.GridPositionToIndex(position)] = 0;
   }
 
@@ -125,6 +127,7 @@ public partial class Game {
     var previousOwnerId = cityData.Owner;
     var levelBeforeCapture = (uint)cityData.Level;
     var wasVillage = cityData.Level == 0;
+    if (this[previousOwnerId] is { } loser) SetTrade(loser, cityId, isOpen: false);
 
     foreach (var (index, troop) in Troops.Troops()) {
       if (troop.City == cityId) Troops.ModifyTroop(index, (ref TroopData data) => data.City = 0);
@@ -140,7 +143,10 @@ public partial class Game {
     _pendingRewardQueues.Remove(cityId);
     Grid.ModifyTile(position, (ref Tile t) => {
       t.Owner = player.Id;
-      if (wasVillage) t.Modifier = (int)VillageTileModifier.City;
+      if (!wasVillage) return;
+      t.Modifier = (int)VillageTileModifier.City;
+      // Whoever founds a city builds it their own way, and gives it a name in their language.
+      t.Biome = player.Tribe;
     });
 
     var claimedTiles = ClaimTerritory(position, cityId, player.Id);
@@ -161,8 +167,6 @@ public partial class Game {
         eliminatedPlayer = previousOwnerId;
       }
     }
-
-    if (!Over) UpdateCityConnections(player);
 
     return new CaptureResult(GameActionResult.Ok, cityId, previousOwnerId, eliminatedPlayer, claimedTiles);
   }
@@ -279,7 +283,7 @@ public partial class Game {
         break;
       default:
         if (choice == 0) {
-          GrantSuperUnitReward(cityId, owner);
+          WelcomeSuperUnit(cityId, owner);
         }
         else {
           Cities.ModifyCity(cityId, (ref CityData c) => c.Parks = Math.Min(c.Parks + 1, 31));
@@ -289,86 +293,11 @@ public partial class Game {
     }
   }
 
-  private void RunExplorer(PlayerState player, Vector2I start) {
-    var canClimb = player.TechTree.Unlocks(TechIds.CLIMBING);
-    var canSwim = player.TechTree.Unlocks(TechIds.FISHING);
-    var canSail = player.TechTree.Unlocks(TechIds.SAILING);
-
-    RevealAround(player, start, Grid[start].Kind == TileKind.Mountain ? 2 : 1);
-    var current = start;
-    var visited = new HashSet<Vector2I> { start };
-
-    for (var step = 0; step < 15; step++) {
-      var found = false;
-      var bestNext = default(Vector2I);
-      var bestUnexplored = -1;
-      var bestUnvisited = false;
-      var bestDistanceSquared = -1;
-
-      foreach (var next in this.NeighborsOf(current)) {
-        var nextTile = Grid[next];
-        if (!CanExplorerEnter(nextTile, GetOverlay(next), canClimb, canSwim, canSail)) continue;
-
-        var radius = nextTile.Kind == TileKind.Mountain ? 2 : 1;
-        var unexplored = CountUnexploredAround(player, next, radius);
-        var isUnvisited = !visited.Contains(next);
-        var distanceSquared = (next - start).LengthSquared();
-
-        var isBetter = !found ||
-                       unexplored > bestUnexplored ||
-                       (unexplored == bestUnexplored && isUnvisited && !bestUnvisited) ||
-                       (unexplored == bestUnexplored && isUnvisited == bestUnvisited &&
-                        distanceSquared > bestDistanceSquared) ||
-                       (unexplored == bestUnexplored && isUnvisited == bestUnvisited &&
-                        distanceSquared == bestDistanceSquared &&
-                        (next.Y < bestNext.Y || (next.Y == bestNext.Y && next.X < bestNext.X)));
-        if (!isBetter) continue;
-
-        found = true;
-        bestNext = next;
-        bestUnexplored = unexplored;
-        bestUnvisited = isUnvisited;
-        bestDistanceSquared = distanceSquared;
-      }
-
-      if (!found) break;
-      current = bestNext;
-      visited.Add(current);
-      RevealAround(player, current, Grid[current].Kind == TileKind.Mountain ? 2 : 1);
-    }
-  }
-
-  private int CountUnexploredAround(PlayerState player, Vector2I center, int radius) {
-    var count = 0;
-    for (var dy = -radius; dy <= radius; dy++) {
-      for (var dx = -radius; dx <= radius; dx++) {
-        var pos = center + new Vector2I(dx, dy);
-        if (IsInside(pos) && !player.ExploredTiles.Contains(Grid.GridPositionToIndex(pos))) count++;
-      }
-    }
-    return count;
-  }
-
-  private static bool CanExplorerEnter(Tile tile, TileOverlay overlay, bool canClimb, bool canSwim, bool canSail) =>
-    tile.Kind switch {
-      TileKind.Field or TileKind.Forest or TileKind.Village => true,
-      TileKind.Mountain => canClimb,
-      TileKind.Water => canSwim || tile.Roads || overlay is TileOverlay.Ice or TileOverlay.Algae,
-      TileKind.Ocean => canSail || overlay is TileOverlay.Ice or TileOverlay.Algae,
-      _ => false,
-    };
-
-  /// <summary>A super unit joins the city; when nobody makes room for it the city gets a park and some stars.</summary>
-  private void GrantSuperUnitReward(uint cityId, PlayerState owner) {
-    var superUnit = Troops.VariantFor(owner.Tribe, TroopType.Giant);
+  /// <summary>A super unit joins the city, and whoever is there makes room for it.</summary>
+  private void WelcomeSuperUnit(uint cityId, PlayerState owner) {
     var position = Grid.IndexToGridPosition(Cities.GetIndex(cityId));
-    if (Troops[position].IsValid() && !PushAside(position)) {
-      Cities.ModifyCity(cityId, (ref CityData c) => c.Parks = Math.Min(c.Parks + 1, 31));
-      owner.Stars += 5;
-      return;
-    }
-
-    SpawnSpent(owner, position, superUnit, cityId);
+    PushAside(position, owner);
+    SpawnSpent(owner, position, Troops.VariantFor(owner.Tribe, TroopType.Giant), cityId);
     ShapeSurroundings(owner, position);
     ApplyTentacles(owner, position);
   }
@@ -384,98 +313,24 @@ public partial class Game {
     return 0;
   }
 
-  /// <summary>
-  /// Follows roads, ports, frozen water and algae out of the capital: every city reached for the first time grows, and so
-  /// does the capital.
-  /// </summary>
-  private void UpdateCityConnections(PlayerState player) {
-    var capitalId = ResolveCapitalId(player.Id);
-    if (capitalId == 0) return;
-
-    var capital = Grid.IndexToGridPosition(Cities.GetIndex(capitalId));
-    var canSail = player.TechTree.Unlocks(TechIds.SAILING);
-    var visited = new HashSet<Vector2I> { capital };
-    var queue = new Queue<Vector2I>([capital]);
-    var reached = new HashSet<uint>();
-
-    while (queue.TryDequeue(out var current)) {
-      var node = NetworkNodeAt(player, current);
-      var tile = Grid[current];
-      if (node.HasFlag(NetworkNode.City)) {
-        reached.Add((uint)tile.City);
-        foreach (var harbor in HarborsOf(player, tile.City)) {
-          if (visited.Add(harbor)) queue.Enqueue(harbor);
-        }
-      }
-      else if (node.HasFlag(NetworkNode.Harbor) && FindCity((uint)tile.City) is { } home && home.Owner == player.Id) {
-        var center = Grid.IndexToGridPosition(Cities.GetIndex((uint)tile.City));
-        if (visited.Add(center)) queue.Enqueue(center);
-      }
-
-      foreach (var next in this.NeighborsOf(current)) {
-        if (visited.Contains(next)) continue;
-        if (IsLinked(node, NetworkNodeAt(player, next), canSail) &&
-            TroopMovement.FollowsBridges(tile, Grid[next], next - current) && visited.Add(next))
-          queue.Enqueue(next);
-      }
-    }
-
-    foreach (var cityId in reached) {
-      if (cityId == capitalId || Cities[cityId].Connected) continue;
-      Cities.ModifyCity(cityId, (ref CityData c) => c.Connected = true);
-      AddPopulation(cityId, 1, player);
-      AddPopulation(capitalId, 1, player);
-    }
+  /// <summary>Opens the trade with every city that has found a way to the capital, and stops it where the way is gone.</summary>
+  private void UpdateTrade(PlayerState player) {
+    var cities = CityIdsOf(player.Id).Where(id => !Cities[id].Capital).ToList();
+    if (cities.Count == 0) return;
+    var reached = TradeNetwork.Of(this, player.Id).Cities;
+    foreach (var cityId in cities) SetTrade(player, cityId, reached.Contains(cityId));
   }
 
-  /// <summary>The part a tile plays in a trade network.</summary>
-  [Flags]
-  private enum NetworkNode { None = 0, Road = 1, City = 2, Port = 4, Outpost = 8, Shallow = 16, Deep = 32, Ice = 64,
-    Harbor = Port | Outpost }
-
-  private NetworkNode NetworkNodeAt(PlayerState player, Vector2I position) {
-    var tile = Grid[position];
-    if (tile.Owner != player.Id && tile.Owner != 0) return NetworkNode.None;
-    var overlay = GetOverlay(position);
-    var node = NetworkNode.None;
-    if (TroopMovement.IsRoad(tile) || (player.Tribe == TribeType.Cymanti && overlay == TileOverlay.Algae))
-      node |= NetworkNode.Road;
-    if (tile.Kind == TileKind.Village && tile.City != 0 && Cities[(uint)tile.City].Owner == player.Id)
-      node |= NetworkNode.City;
-    if (TroopMovement.IsFriendlyPort(tile, (uint)player.Id)) node |= NetworkNode.Port;
-    if (IsOutpost(tile) && tile.Owner == player.Id) node |= NetworkNode.Outpost;
-    if (overlay == TileOverlay.Ice) node |= NetworkNode.Ice;
-    else if (tile.Kind == TileKind.Water) node |= NetworkNode.Shallow;
-    else if (tile.Kind == TileKind.Ocean) node |= NetworkNode.Deep;
-    return node;
-  }
-
-  /// <summary>Whether goods travel between two tiles side by side.</summary>
-  private static bool IsLinked(NetworkNode from, NetworkNode to, bool canSail) {
-    var sea = canSail ? NetworkNode.Shallow | NetworkNode.Deep : NetworkNode.Shallow;
-    var links = NetworkNode.None;
-    if ((from & NetworkNode.Road) != 0) links |= NetworkNode.Road | NetworkNode.Harbor;
-    if ((from & NetworkNode.Port) != 0) links |= NetworkNode.Road | NetworkNode.Harbor | sea;
-    if ((from & NetworkNode.Outpost) != 0) links |= NetworkNode.Road | NetworkNode.Harbor | NetworkNode.Ice;
-    // Open water leads to other water and to ports, never straight to the shore; ice leads to outposts.
-    if ((from & NetworkNode.Harbor) == 0) {
-      if ((from & sea) != 0) links |= sea | NetworkNode.Port;
-      if ((from & NetworkNode.Ice) != 0) links |= NetworkNode.Ice | NetworkNode.Outpost;
-    }
-    return (links & to) != 0;
-  }
-
-  private IEnumerable<Vector2I> HarborsOf(PlayerState player, int cityId) {
-    for (var index = 0u; index < Grid.Size * Grid.Size; index++) {
-      var tile = Grid[index];
-      if (tile.City == cityId && tile.Owner == player.Id &&
-          (TroopMovement.IsFriendlyPort(tile, (uint)player.Id) || IsOutpost(tile)))
-        yield return Grid.IndexToGridPosition(index);
+  /// <summary>Trade brings people to both ends, and without it they leave.</summary>
+  private void SetTrade(PlayerState player, uint cityId, bool isOpen) {
+    if (Cities[cityId].Connected == isOpen) return;
+    Cities.ModifyCity(cityId, (ref CityData c) => c.Connected = isOpen);
+    foreach (var end in (uint[])[cityId, ResolveCapitalId(player.Id)]) {
+      if (end == 0) continue;
+      if (isOpen) AddPopulation(end, 1, player);
+      else LosePopulation(end, 1);
     }
   }
-
-  private static bool IsOutpost(Tile tile) =>
-    TroopMovement.IsWater(tile) && tile.Building == (int)WaterTileBuilding.Outpost;
 
   /// <summary>Goes through the mills and forges around that work what a building produces.</summary>
   private void FeedNeighbors(Vector2I position, BuildingType type, Action<uint, PlayerState, uint> feed) {

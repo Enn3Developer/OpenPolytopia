@@ -36,6 +36,46 @@ public class MapFairnessTest {
   private static bool IsInland(Grid grid, Vector2I at) =>
     at.X > 0 && at.Y > 0 && at.X < (int)grid.Size - 1 && at.Y < (int)grid.Size - 1;
 
+  /// <summary>Every piece of land that can be walked across, diagonal steps included.</summary>
+  private static List<HashSet<Vector2I>> Lands(Grid grid) {
+    var left = Tiles(grid).Where(at => grid[at].Kind is not (TileKind.Water or TileKind.Ocean)).ToHashSet();
+    var lands = new List<HashSet<Vector2I>>();
+    while (left.Count > 0) {
+      var land = new HashSet<Vector2I>();
+      var next = new Queue<Vector2I>([left.First()]);
+      left.Remove(next.Peek());
+      while (next.TryDequeue(out var at)) {
+        land.Add(at);
+        foreach (var way in Compass.Points.Where(way => left.Remove(at + way))) next.Enqueue(at + way);
+      }
+      lands.Add(land);
+    }
+    return lands;
+  }
+
+  [Theory]
+  [InlineData(14, 2, 2, 1)]
+  [InlineData(16, 4, 4, 2)]
+  [InlineData(18, 2, 3, 3)]
+  [InlineData(18, 4, 4, 3)]
+  [InlineData(30, 2, 7, 9)]
+  public async Task TestContinentsAreApartAndEverybodyHasOne(uint size, int players, int least, int islets) {
+    for (var seed = 1; seed <= SEEDS; seed++) {
+      var grid = await GenerateAsync(MapType.Continents, size, players, seed);
+      var lands = Lands(grid);
+      var share = lands.Sum(land => land.Count) / (double)(size * size);
+      share.ShouldBeInRange(0.42, 0.56, $"seed {seed}");
+
+      bool HasCapital(HashSet<Vector2I> land) => land.Any(at => grid[at].Owner > 0 && grid[at].Kind == TileKind.Village);
+      int Villages(HashSet<Vector2I> land) => land.Count(at => grid[at].Kind == TileKind.Village);
+      var continents = lands.Where(land => land.Count >= 18).ToList();
+      continents.Count.ShouldBeGreaterThanOrEqualTo(least, $"seed {seed}");
+      continents.Count(HasCapital).ShouldBe(players, $"seed {seed}: somebody shares a continent");
+      continents.Min(Villages).ShouldBeGreaterThanOrEqualTo(2, $"seed {seed}: a continent has nothing to conquer");
+      lands.Count(land => land.Count < 6 && Villages(land) == 1).ShouldBeGreaterThanOrEqualTo(islets - 1, $"seed {seed}");
+    }
+  }
+
   [Theory]
   [MemberData(nameof(Lobbies))]
   public async Task TestVillagesHaveRoomAndLeaveNoGaps(MapType map, uint size, int players) {

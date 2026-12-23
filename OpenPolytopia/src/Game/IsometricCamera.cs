@@ -54,6 +54,9 @@ public partial class IsometricCamera : Node3D {
 
   public Camera3D Camera { get; private set; } = null!;
 
+  /// <summary>Whether the arrows move the camera, as the letters do.</summary>
+  public bool PansWithArrows { get; set; } = true;
+
   public event Action<Vector2I>? OnTileClicked;
   public event Action<Vector2I?>? OnTileHovered;
   public event Action<float>? OnZoomChanged;
@@ -97,6 +100,24 @@ public partial class IsometricCamera : Node3D {
       Position = _targetPosition;
       _cachedPosition = _targetPosition;
     }
+  }
+
+  /// <summary>Steps back until the whole board is on screen, with some room left free above and below it.</summary>
+  public void ShowWholeBoard(float above, float below) {
+    EnsureInitialized();
+    var view = GetViewport().GetVisibleRect().Size;
+    // From its corner a board looks like a diamond, as wide as its diagonal.
+    var diagonal = ((_worldSize * _tileSize) + 1.2f) * Mathf.Sqrt2;
+    var pitch = Mathf.Sin(Mathf.DegToRad(-CAMERA_PITCH_DEGREES));
+    var size = Mathf.Max(diagonal * view.Y / view.X, ((diagonal * pitch) + 0.8f) / (1f - above - below));
+    _maxZoom = Mathf.Max(_maxZoom, size);
+    _targetSize = size;
+    SetCameraSize(size);
+    // The board goes up on screen when the camera looks at a point closer to it.
+    var middle = ((_worldSize - 1f) * _tileSize * 0.5f) + ((below - above) * 0.5f * size / pitch / Mathf.Sqrt2);
+    _targetPosition = ClampPosition(new Vector3(middle, 0f, middle));
+    Position = _targetPosition;
+    _cachedPosition = _targetPosition;
   }
 
   public void Shake(float intensity = 0.08f, float duration = 0.16f) {
@@ -234,10 +255,11 @@ public partial class IsometricCamera : Node3D {
     if (IsTextInputFocused()) return;
 
     var input = Vector2.Zero;
-    if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) input.Y += 1f;
-    if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) input.Y -= 1f;
-    if (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) input.X += 1f;
-    if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) input.X -= 1f;
+    bool Pressed(Key letter, Key arrow) => Input.IsKeyPressed(letter) || (PansWithArrows && Input.IsKeyPressed(arrow));
+    if (Pressed(Key.W, Key.Up)) input.Y += 1f;
+    if (Pressed(Key.S, Key.Down)) input.Y -= 1f;
+    if (Pressed(Key.D, Key.Right)) input.X += 1f;
+    if (Pressed(Key.A, Key.Left)) input.X -= 1f;
 
     if (input != Vector2.Zero) {
       input = input.Normalized();

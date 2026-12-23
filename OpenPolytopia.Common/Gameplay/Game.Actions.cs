@@ -96,7 +96,7 @@ public partial class Game {
       default:
         return GameActionResult.InvalidParameters;
     }
-    CheckTasks();
+    Settle();
     return GameActionResult.Ok;
   }
 
@@ -131,7 +131,7 @@ public partial class Game {
   }
 
   private void EnchantAnimal(PlayerState player, Vector2I position) {
-    if (Troops[position].IsValid()) PushAside(position);
+    PushAside(position, player);
     Grid.ModifyTile(position, (ref Tile t) => t.Modifier = 0);
     SpawnSpent(player, position, TroopType.Polytaur);
   }
@@ -145,7 +145,15 @@ public partial class Game {
     SpendTurn(actor);
   }
 
+  /// <summary>Blows a unit up; a segment sets off all the ones behind it.</summary>
   private void Explode(PlayerState player, Vector2I position) {
+    List<Vector2I> fuse = [position];
+    if (Troops[position].Type == TroopType.Segment)
+      fuse.AddRange(CutTail(Grid.GridPositionToIndex(position)).Select(Grid.IndexToGridPosition));
+    foreach (var charge in fuse) BlowUp(player, charge);
+  }
+
+  private void BlowUp(PlayerState player, Vector2I position) {
     var troop = Troops[position];
     var (attack, maxHp) = (Combat.AttackOf(this, position), this.MaxHpAt(position));
     var enemies = EnemiesAround(player.Id, position);
@@ -177,7 +185,7 @@ public partial class Game {
         RunExplorer(player, position);
         break;
       case RuinReward.Veteran:
-        PushAside(position);
+        PushAside(position, player);
         SpawnVeteran(player, position);
         break;
       case RuinReward.LostCity:
@@ -195,7 +203,8 @@ public partial class Game {
     if (ResearchableTechs(player).Count > 0) rewards.Add(RuinReward.Tech);
     if (HeartOf(player) != 0) rewards.Add(RuinReward.Population);
     if (CountUnexploredAround(player, position, 2) > 0) rewards.Add(RuinReward.Explorer);
-    if (VeteranFor(player, position) != null && this.FindRoomNextTo(position) != null) rewards.Add(RuinReward.Veteran);
+    if (VeteranFor(player, position) != null && this.FindRoomNextTo(position, player.Id) != null)
+      rewards.Add(RuinReward.Veteran);
     if (player.Tribe == TribeType.Aquarion && Grid[position].Kind == TileKind.Ocean && Cities.Cities.Count < 255)
       rewards.Add(RuinReward.LostCity);
     return rewards;
@@ -246,6 +255,5 @@ public partial class Game {
     for (var i = 0u; i < claimed; i++) player.Score.AddScore(ScoreType.ClaimedTile);
     if (Troops[position].IsValid()) MoveIntoCity(position, cityId);
     RevealAround(player, position, radius: 1);
-    UpdateCityConnections(player);
   }
 }

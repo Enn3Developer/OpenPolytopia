@@ -14,57 +14,123 @@ public partial class BoardRenderer {
   internal static readonly Color DamageColor = Color.FromHtml("#FF6B5E");
   private static readonly Color _retaliationColor = Color.FromHtml("#FFB357");
 
+  /// <summary>How many times faster than usual everything moves. When it is too fast to read, nothing is written.</summary>
+  public float Pace { get; set; } = 1f;
+  private const float BLUR = 8f;
+
+  private Tween Animate(Node node) {
+    var tween = node.CreateTween();
+    tween.SetSpeedScale(Pace);
+    return tween;
+  }
+
   // Moving ----------------------------------------------------------------------------------------------------
 
-  public void AnimateTroopMove(Vector2I from, Vector2I to) {
+  public void AnimateTroopMove(Vector2I from, Vector2I to) => AnimateTroopMove([from, to]);
+
+  /// <summary>Takes a piece along the way that it has already gone, tile by tile.</summary>
+  /// <param name="path">The tiles of the way, both ends included.</param>
+  /// <param name="body">Where all the parts of a centipede were, head first: each goes where the one in front of it was.</param>
+  public void AnimateTroopMove(IReadOnlyList<Vector2I> path, IReadOnlyList<Vector2I>? body = null) {
+    ArgumentNullException.ThrowIfNull(path);
     EnsureInitialized();
+    if (path.Count < 2) return;
+    Walk(path);
+    for (var i = 1; i < body?.Count; i++) Walk([body[i], body[i - 1]]);
+  }
+
+  private void Walk(IReadOnlyList<Vector2I> path) {
+    var (from, to) = (path[0], path[^1]);
     if (!_pieces.TryGetValue(to, out var piece) && !_pieces.TryGetValue(from, out piece)) return;
     if (!IsInstanceValid(piece.Root)) return;
-    Travel(piece, StandingPlace(_lastState, from, ModelLibrary.IsNavalUnit(piece.Look.Type)), StandingPlace(_lastState, to), Distance(from, to));
+
+    var naval = ModelLibrary.IsNavalUnit(piece.Look.Type);
+    var (last, stops, ways) = (from, new List<Vector3> { StandingPlace(_lastState, from, naval) }, new List<float>());
+    for (var i = 1; i < path.Count; i++) {
+      // Whoever walks jumps over the friends on the way.
+      if (path[i] != to && !Glides(piece) && _pieces.ContainsKey(path[i])) continue;
+      stops.Add(path[i] == to ? StandingPlace(_lastState, to) : StandingPlace(_lastState, path[i], naval));
+      ways.Add(YawTowards(Compass.Towards(last, path[i])));
+      last = path[i];
+    }
+    Travel(piece, stops, ways, _fallen.TryGetValue(from, out var left) && left.Player == piece.Look.Player ? left.Yaw : ways[0]);
   }
 
   private static int Distance(Vector2I a, Vector2I b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
 
-  /// <summary>Land pieces hop once per tile, the ones that swim or fly glide.</summary>
-  private void Travel(Piece piece, Vector3 start, Vector3 end, int tiles) {
-    var (root, figure) = (piece.Root, piece.Figure);
-    var afloat = ModelLibrary.IsNavalUnit(piece.Look.Type) || ModelLibrary.IsFlyingUnit(piece.Look.Type);
-    var hops = Math.Clamp(tiles, 1, 4);
-    var lean = figure.Rotation;
-    root.Position = start;
+  private static bool Glides(Piece piece) => ModelLibrary.IsNavalUnit(piece.Look.Type) || ModelLibrary.IsFlyingUnit(piece.Look.Type);
 
-    var tween = root.CreateTween();
+  /// <summary>
+  /// Land pieces hop from stop to stop, the ones that swim or fly glide, centipedes crawl. All of them look where they go.
+  /// </summary>
+  private void Travel(Piece piece, List<Vector3> stops, List<float> ways, float yaw) {
+    var (root, pivot, figure) = (piece.Root, piece.Pivot, piece.Figure);
+    var glides = Glides(piece);
+    var crawls = piece.Look.Type is TroopType.Centipede or TroopType.Segment;
+    var (steps, leaps) = (stops.Count - 1, 0f);
+    for (var i = 0; i < steps; i++) leaps += Mathf.Max(1f, stops[i].DistanceTo(stops[i + 1]) * 0.75f);
+    var end = stops[^1];
+    root.Position = stops[0];
+    pivot.Rotation = new Vector3(0f, yaw, 0f);
+
+    var tween = Animate(root);
     tween.TweenMethod(Callable.From<float>(t => {
-      var place = start.Lerp(end, t);
-      var step = Mathf.PosMod(t * hops, 1f);
-      if (t >= 1f) step = 0f;
-      if (!afloat) {
-        place.Y += 4f * step * (1f - step) * HOP_HEIGHT;
-        figure.Rotation = lean + new Vector3(Mathf.Sin(step * Mathf.Tau) * 0.10f, 0f, 0f);
+      var i = Math.Min((int)t, steps - 1);
+      var step = t - i;
+      var place = glides
+        ? stops[i].CubicInterpolate(stops[i + 1], stops[Math.Max(0, i - 1)], stops[Math.Min(steps, i + 2)], step)
+        : stops[i].Lerp(stops[i + 1], step);
+      if (crawls) figure.Rotation = new Vector3(0f, Mathf.Sin(step * Mathf.Tau) * 0.12f, 0f);
+      else if (!glides) {
+        // The longer the leap, the higher.
+        place.Y += 4f * step * (1f - step) * HOP_HEIGHT * Mathf.Max(1f, stops[i].DistanceTo(stops[i + 1]) * 0.75f);
+        figure.Rotation = new Vector3(Mathf.Sin(step * Mathf.Tau) * 0.10f, 0f, 0f);
       }
       root.Position = place;
-    }), 0f, 1f, HOP_TIME * hops * (afloat ? 1.25f : 1f)).SetTrans(Tween.TransitionType.Sine).SetEase(afloat ? Tween.EaseType.InOut : Tween.EaseType.Out);
+      pivot.Rotation = new Vector3(0f, Mathf.LerpAngle(i == 0 ? yaw : ways[i - 1], ways[i], Mathf.Min(1f, step * 2.5f)), 0f);
+    }), 0f, (float)steps, HOP_TIME * leaps * (glides ? 1.35f : crawls ? 2f : 1f)).SetTrans(glides || crawls ? Tween.TransitionType.Sine : Tween.TransitionType.Linear).SetEase(Tween.EaseType.InOut);
     tween.TweenCallback(Callable.From(() => {
-      figure.Rotation = lean;
-      if (!afloat) Puff(end, 5, 0.55f);
+      figure.Rotation = Vector3.Zero;
+      Turn(piece, ways[^1]);
+      if (crawls) return;
+      if (!glides) Puff(end, 5, 0.55f);
       Squash(figure);
     }));
   }
 
+  /// <summary>Shoves a piece aside: it goes without turning, whichever way it was looking.</summary>
+  public void AnimatePush(Vector2I from, Vector2I to) {
+    EnsureInitialized();
+    if (!_pieces.TryGetValue(to, out var piece) || !IsInstanceValid(piece.Root)) return;
+    var (root, figure, end) = (piece.Root, piece.Figure, piece.Look.Place);
+    var start = _fallen.TryGetValue(from, out var left) ? left.Place : StandingPlace(_lastState, from);
+    var lean = piece.Pivot.Basis.Inverse() * Vector3.Up.Cross(end - start).Normalized() * -0.28f;
+    root.Position = start;
+    var tween = Animate(root);
+    tween.TweenMethod(Callable.From<float>(t => {
+      root.Position = start.Lerp(end, t) + new Vector3(0f, 4f * t * (1f - t) * HOP_HEIGHT * 0.35f, 0f);
+      figure.Rotation = lean * Mathf.Sin(t * Mathf.Pi);
+    }), 0f, 1f, HOP_TIME * 1.6f).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+    tween.TweenCallback(Callable.From(() => {
+      figure.Rotation = Vector3.Zero;
+      Puff(end, 4, 0.5f);
+    }));
+  }
+
   /// <summary>A piece put down with a little too much enthusiasm.</summary>
-  private static void Squash(Node3D figure) {
+  private void Squash(Node3D figure) {
     var rest = figure.Scale;
-    var tween = figure.CreateTween();
+    var tween = Animate(figure);
     tween.TweenProperty(figure, "scale", rest * new Vector3(1.07f, 0.90f, 1.07f), 0.05f);
     tween.TweenProperty(figure, "scale", rest, 0.12f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
   }
 
   /// <summary>New pieces come down from above.</summary>
-  private static void DropIn(Node3D figure) {
+  private void DropIn(Node3D figure) {
     var rest = figure.Scale;
     figure.Position = new Vector3(0f, 0.9f, 0f);
     figure.Scale = rest * 0.6f;
-    var tween = figure.CreateTween().SetParallel();
+    var tween = Animate(figure).SetParallel();
     tween.TweenProperty(figure, "position", Vector3.Zero, 0.34f).SetTrans(Tween.TransitionType.Bounce).SetEase(Tween.EaseType.Out);
     tween.TweenProperty(figure, "scale", rest, 0.18f).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
   }
@@ -75,7 +141,7 @@ public partial class BoardRenderer {
     var start = TileOrigin(pos) + new Vector3(0f, LAND_TOP_Y + 0.02f, 0f);
     tile.Position = start;
     _effectsRoot.AddChild(tile);
-    var tween = tile.CreateTween();
+    var tween = Animate(tile);
     tween.TweenInterval(order * 0.022f);
     tween.TweenMethod(Callable.From<float>(t => {
       var away = 1f - ((1f - t) * (1f - t));
@@ -97,8 +163,11 @@ public partial class BoardRenderer {
       left.Player == winner.Look.Player && left.Type == winner.Look.Type;
     var attacker = _pieces.GetValueOrDefault(advanced ? target : from);
     var attackerDied = attacker == null && _fallen.ContainsKey(from);
-    var striker = attacker?.Root ?? (attackerDied ? Ghost(from) : null);
-    var victim = defenderKilled && _fallen.ContainsKey(target) ? Ghost(target) : null;
+    // Both sides look each other in the eye.
+    var (strike, answer) = (YawTowards(Compass.Towards(from, target)), YawTowards(Compass.Towards(target, from)));
+    var striker = attacker?.Root ?? (attackerDied ? Ghost(from, strike) : null);
+    var victim = defenderKilled && _fallen.ContainsKey(target) ? Ghost(target, answer) : null;
+    if (advanced) Turn(attacker!, _fallen[from].Yaw);
 
     var type = attacker?.Look.Type ?? (_fallen.TryGetValue(from, out var dead) ? dead.Type : TroopType.Warrior);
     var victimColor = TechCatalog.PlayerColor(
@@ -107,7 +176,7 @@ public partial class BoardRenderer {
     var goal = victim?.Position ?? StandingPlace(_lastState, target);
     if (advanced && striker != null) striker.Position = start;
 
-    var tween = CreateTween();
+    var tween = Animate(this);
     if (Distance(from, target) > 1) {
       var missile = _models[MissileModel(type)].Place(TechCatalog.PlayerColor(attacker?.Look.Player ?? 0u), castShadow: true);
       Shoot(tween, missile, type, start + new Vector3(0f, 0.42f, 0f), goal + new Vector3(0f, 0.32f, 0f), Distance(from, target));
@@ -133,7 +202,7 @@ public partial class BoardRenderer {
     else if (advanced) {
       tween.TweenInterval(0.10f);
       tween.TweenCallback(Callable.From(() => {
-        if (IsInstanceValid(attacker!.Root)) Travel(attacker, striker.Position, attacker.Look.Place, 1);
+        if (IsInstanceValid(attacker!.Root)) Travel(attacker, [striker.Position, attacker.Look.Place], [strike], strike);
       }));
     }
     else {
@@ -147,25 +216,25 @@ public partial class BoardRenderer {
     EnsureInitialized();
     if (!_fallen.TryGetValue(tile, out var look)) return;
     Chips(look.Place + new Vector3(0f, 0.30f, 0f), TechCatalog.PlayerColor(look.Player), 10, 0.8f);
-    Topple(Ghost(tile), Vector3.Right);
+    Topple(Ghost(tile, look.Yaw), Vector3.Right);
   }
 
-  /// <summary>Copy of a piece that is no longer on the board.</summary>
-  private Node3D Ghost(Vector2I pos) {
-    var look = _fallen[pos];
+  /// <summary>Copy of a piece that is no longer on the board, looking a certain way.</summary>
+  private Node3D Ghost(Vector2I pos, float yaw) {
+    var look = _fallen[pos] with { Yaw = yaw };
     var ghost = new Node3D { Position = look.Place };
-    ghost.AddChild(Figurine(look));
+    ghost.AddChild(Figurine(look).Pivot);
     _effectsRoot.AddChild(ghost);
     return ghost;
   }
 
-  private static void Topple(Node3D piece, Vector3 push) {
+  private void Topple(Node3D piece, Vector3 push) {
     if (!IsInstanceValid(piece)) return;
     var away = new Vector3(push.X, 0f, push.Z).Normalized();
     if (away == Vector3.Zero) away = Vector3.Right;
     var axis = Vector3.Up.Cross(away).Normalized();
     var start = piece.Position;
-    var tween = piece.CreateTween();
+    var tween = Animate(piece);
     tween.TweenMethod(Callable.From<float>(t => {
       piece.Basis = new Basis(axis, Mathf.Min(t * 1.9f, 1.52f));
       piece.Position = start + (away * 0.16f * t) + new Vector3(0f, Mathf.Sin(Mathf.Min(t * 2f, 1f) * Mathf.Pi) * 0.10f, 0f);
@@ -181,7 +250,7 @@ public partial class BoardRenderer {
     var meshes = new List<GeometryInstance3D>();
     CollectMeshes(figure, meshes);
     var rest = figure.Rotation;
-    var tween = figure.CreateTween();
+    var tween = Animate(figure);
     tween.TweenMethod(Callable.From<float>(t => {
       figure.Rotation = rest + new Vector3(Mathf.Sin(t * 19f) * 0.16f * (1f - t), 0f, Mathf.Cos(t * 16f) * 0.12f * (1f - t));
       foreach (var mesh in meshes) mesh.SetInstanceShaderParameter(_flash, new Color(1f, 1f, 1f, Mathf.Max(0f, 0.75f - (t * 2.4f))));
@@ -244,6 +313,7 @@ public partial class BoardRenderer {
   private void Puff(Vector3 place, int count, float force) => Throw("fx/puff", place, count, force, [Colors.White], 0.42f, gravity: 0.2f, lift: 0.25f);
 
   private void Throw(string model, Vector3 place, int count, float force, Color[] colors, float size = 1f, float gravity = 2.7f, float lift = 1.45f) {
+    if (Pace >= BLUR) return;
     var root = new Node3D { Position = place };
     _effectsRoot.AddChild(root);
     var bits = new (Node3D Node, Vector3 Speed, Vector3 Spin)[count];
@@ -256,7 +326,7 @@ public partial class BoardRenderer {
       bits[i] = (node, new Vector3(Mathf.Cos(angle) * push, lift * force * (0.8f + (0.5f * Chance(hash, 3))), Mathf.Sin(angle) * push), new Vector3(9f * (Chance(hash, 4) - 0.5f), 9f * (Chance(hash, 5) - 0.5f), 0f));
     }
 
-    var tween = root.CreateTween();
+    var tween = Animate(root);
     tween.TweenMethod(Callable.From<float>(t => {
       var scale = Vector3.One * Mathf.Max(0.001f, size * (1f - (t * t)));
       foreach (var (node, speed, spin) in bits) {
@@ -270,6 +340,7 @@ public partial class BoardRenderer {
 
   public void SpawnFloatingText(Vector2I tile, string text, Color color) {
     EnsureInitialized();
+    if (Pace >= BLUR) return;
     var height = _lastState != null ? PieceTop(_lastState, tile) + 0.52f : 1.0f;
     var start = StandingPlace(_lastState, tile) + new Vector3(0f, height, 0f);
     var label = AcquireLabel(text, color.Lerp(UiTheme.Cream, 0.42f), 0.0085f);
@@ -277,7 +348,7 @@ public partial class BoardRenderer {
     label.Scale = Vector3.One * 0.4f;
     _effectsRoot.AddChild(label);
 
-    var tween = CreateTween().SetParallel();
+    var tween = Animate(this).SetParallel();
     tween.TweenProperty(label, "scale", Vector3.One, 0.16f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
     tween.TweenProperty(label, "position", start + new Vector3(0f, 0.72f, 0f), 1.05f).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
     tween.TweenProperty(label, "modulate:a", 0f, 0.35f).SetDelay(0.70f);
@@ -301,7 +372,7 @@ public partial class BoardRenderer {
       root.AddChild(waves[i]);
     }
 
-    var tween = root.CreateTween();
+    var tween = Animate(root);
     tween.TweenMethod(Callable.From<float>(seconds => {
       var fall = Mathf.Clamp(seconds / 0.22f, 0f, 1f);
       var leave = Mathf.Clamp((2.6f - seconds) / 0.25f, 0.001f, 1f);

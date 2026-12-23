@@ -140,7 +140,7 @@ public static class TileActions {
     if (!suits) return GameActionResult.WrongTile;
     // The new polytaur takes the tile: whoever is on it needs room to step aside.
     return action == TileActionKind.EnchantAnimal && match.Troops[position].IsValid() &&
-           match.FindRoomNextTo(position) == null
+           match.FindRoomNextTo(position, playerId) == null
       ? GameActionResult.TileOccupied
       : GameActionResult.Ok;
   }
@@ -158,7 +158,9 @@ public static class TileActions {
     for (var dy = -1; dy <= 1; dy++) {
       for (var dx = -1; dx <= 1; dx++) {
         var candidate = position + new Vector2I(dx, dy);
-        if (!match.IsInside(candidate) || match.Troops[candidate].Player != (uint)playerId) continue;
+        if (!match.IsInside(candidate) || match.Troops[candidate].Player != (uint)playerId ||
+            match.Troops[candidate].Type == TroopType.Segment)
+          continue;
         sawFriend = true;
         if (match.IsFresh(candidate)) return candidate;
       }
@@ -172,6 +174,8 @@ public static class TileActions {
     var troop = match.Troops[position];
     if (!troop.IsValid()) return GameActionResult.NoTroop;
     if (troop.Player != (uint)playerId) return GameActionResult.NotTroopOwner;
+    // All a segment can do without its head is blow up.
+    if (troop.Type == TroopType.Segment && action != TileActionKind.Explode) return GameActionResult.InvalidTroopType;
 
     var skills = match.Troops[troop.Type].Skills;
     var tile = match.Grid[position];

@@ -19,7 +19,6 @@ public partial class Game : IMatch {
   private readonly byte[] _tileOverlays;
   private readonly byte[] _troopStatuses;
   private readonly uint[] _builtTurns;
-  private readonly Dictionary<uint, List<uint>> _centipedeChains = [];
   private readonly TroopMovement _movement;
 
   public Grid Grid { get; }
@@ -143,10 +142,11 @@ public partial class Game : IMatch {
     var result = CheckTurn(playerId, out var player);
     if (result != GameActionResult.Ok) return Rejected(result);
     RestIdleTroops(player);
+    SootheByMycelium(player);
     ThawTroops(playerId);
     AutoResolvePendingRewards(player);
     if (player.LastAttackTurn != Turn) player.PeacefulTurns++;
-    CheckTasks();
+    Settle();
     CheckGameOver();
     if (Over) return new EndTurnResult(GameActionResult.Ok, Turn, 0, true, Winner);
     return AdvanceTurn();
@@ -171,7 +171,7 @@ public partial class Game : IMatch {
   public TroopNote GetTroopNote(uint index) {
     if (index >= _troopNotes.Length) return default;
     var note = _troopNotes[index];
-    if (_centipedeChains.TryGetValue(index, out var segments)) note.Tail = (uint)segments.Count;
+    (note.Tail, note.Dragged) = PlaceInCentipede(index);
     return note;
   }
 
@@ -204,13 +204,6 @@ public partial class Game : IMatch {
 
   public void SetTroopStatus(Vector2I position, TroopStatusFlags status) {
     if (IsInside(position)) _troopStatuses[Grid.GridPositionToIndex(position)] = (byte)status;
-  }
-
-  public IReadOnlyList<Vector2I> GetCentipedeSegments(Vector2I headPosition) {
-    if (!IsInside(headPosition)) return [];
-    var headIdx = Grid.GridPositionToIndex(headPosition);
-    if (!_centipedeChains.TryGetValue(headIdx, out var segments) || segments.Count == 0) return [];
-    return [.. segments.Select(Grid.IndexToGridPosition)];
   }
 
   public int Income(int playerId) => Economy.Income(this, playerId);
@@ -262,6 +255,15 @@ public partial class Game : IMatch {
     return union;
   }
 
+  /// <summary>The ruins that a player can tell from the clouds over them: magic calls to the Elyrion, and to nobody else.</summary>
+  public IEnumerable<uint> SensedRuins(int playerId) {
+    if (this[playerId] is not { Tribe: TribeType.Elyrion }) yield break;
+    var seen = GetVisibleTiles(playerId);
+    for (var index = 0u; index < Grid.Size * Grid.Size; index++) {
+      if (Grid[index].Ruin && !seen.Contains(index)) yield return index;
+    }
+  }
+
   public bool IsTroopHiddenFrom(int viewerId, Vector2I position) {
     if (!IsInside(position)) return false;
     var troop = Troops[position];
@@ -302,7 +304,7 @@ public partial class Game : IMatch {
     position.X >= 0 && position.X < (int)Grid.Size && position.Y >= 0 && position.Y < (int)Grid.Size;
 
   /// <summary>Takes a troop off the board, with its place in its city and the points it was worth.</summary>
-  internal void RemoveTroop(uint index, bool promoteSegment = true) {
+  internal void RemoveTroop(uint index, bool tailGoesOn = true) {
     var troop = Troops[index];
     if (!troop.IsValid()) return;
 
@@ -314,33 +316,8 @@ public partial class Game : IMatch {
     _troopStatuses[index] = 0;
     Troops.DeleteTroop(Grid.IndexToGridPosition(index));
 
-    DetachSegment(index);
-
-    if (_centipedeChains.Remove(index, out var segments) && promoteSegment && Troops.IsRegistered(TroopType.Centipede)) {
-      for (var i = 0; i < segments.Count; i++) {
-        var segmentIndex = segments[i];
-        var segmentTroop = Troops[segmentIndex];
-        if (!segmentTroop.IsValid() || segmentTroop.Type != TroopType.Segment || segmentTroop.Player != troop.Player) continue;
-        var promotedMaxHp = MaxHpOf(new TroopData { Type = TroopType.Centipede, Veteran = segmentTroop.Veteran });
-        Troops.ModifyTroop(segmentIndex, (ref TroopData data) => {
-          data.Type = TroopType.Centipede;
-          data.Hp = promotedMaxHp;
-        });
-        if (i + 1 < segments.Count) {
-          var remaining = new List<uint>();
-          for (var j = i + 1; j < segments.Count; j++) {
-            var tailIndex = segments[j];
-            var tailTroop = Troops[tailIndex];
-            if (tailTroop.IsValid() && tailTroop.Type == TroopType.Segment && tailTroop.Player == troop.Player)
-              remaining.Add(tailIndex);
-            else
-              break;
-          }
-          if (remaining.Count > 0) _centipedeChains[segmentIndex] = remaining;
-        }
-        break;
-      }
-    }
+    var behind = CutTail(index);
+    if (tailGoesOn && behind.Count > 0) GrowHead(behind);
   }
 
   /// <summary>
@@ -379,12 +356,15 @@ public partial class Game : IMatch {
     return 1u << ((position.X == 0 ? 0 : 1) + (position.Y == 0 ? 0 : 2));
   }
 
-  /// <summary>Word of the light spreads: the capital grows.</summary>
-  private void FindLighthouse(PlayerState player, uint lighthouse) {
-    if ((player.Lighthouses & lighthouse) != 0) return;
-    player.Lighthouses |= lighthouse;
-    var capitalId = ResolveCapitalId(player.Id);
-    if (capitalId != 0) AddPopulation(capitalId, 1, player);
+  /// <summary>Word of the light spreads: the capital grows, and so do the ones of the team mates, who see it too.</summary>
+  private void FindLighthouse(PlayerState finder, uint lighthouse) {
+    foreach (var player in Players) {
+      if (!player.Alive || (player.Lighthouses & lighthouse) != 0 ||
+          (player != finder && !AreTeammates(player.Id, finder.Id)))
+        continue;
+      player.Lighthouses |= lighthouse;
+      if (HeartOf(player) is > 0 and var heart) AddPopulation(heart, 1, player);
+    }
   }
 
   private void TryMeetPlayer(PlayerState discoverer, int otherPlayerId) {
@@ -412,73 +392,19 @@ public partial class Game : IMatch {
     _troopStatuses[fromIdx] = 0;
   }
 
-  internal void DetachSegment(uint segmentIdx) {
-    uint? emptyHead = null;
-    foreach (var (headIdx, segments) in _centipedeChains) {
-      var pos = segments.IndexOf(segmentIdx);
-      if (pos < 0) continue;
-      segments.RemoveRange(pos, segments.Count - pos);
-      if (segments.Count == 0) emptyHead = headIdx;
-      break;
-    }
-    if (emptyHead is { } h) _centipedeChains.Remove(h);
-  }
-
-  internal void RemoveFromCentipedeChains(uint index) {
-    _centipedeChains.Remove(index);
-    DetachSegment(index);
-  }
-
-  internal void RelocateTroopInCentipedeChains(uint fromIdx, uint toIdx) {
-    if (_centipedeChains.Remove(fromIdx, out var segments)) _centipedeChains[toIdx] = segments;
-    foreach (var list in _centipedeChains.Values) {
-      var pos = list.IndexOf(fromIdx);
-      if (pos >= 0) {
-        list[pos] = toIdx;
-        break;
-      }
-    }
-  }
-
-  internal void MoveCentipedeChain(Vector2I oldHeadPos, Vector2I newHeadPos, PlayerState player) {
-    var oldHeadIndex = Grid.GridPositionToIndex(oldHeadPos);
-    if (!_centipedeChains.Remove(oldHeadIndex, out var oldSegments)) return;
-
-    var newHeadIndex = Grid.GridPositionToIndex(newHeadPos);
-    var newSegments = new List<uint>(oldSegments.Count);
-    var previousIndex = oldHeadIndex;
-
-    foreach (var segmentIndex in oldSegments) {
-      var segmentTroop = Troops[segmentIndex];
-      if (!segmentTroop.IsValid() || segmentTroop.Type != TroopType.Segment || segmentTroop.Player != (uint)player.Id) break;
-      if (Troops[previousIndex].IsValid()) break;
-      var segmentPosition = Grid.IndexToGridPosition(segmentIndex);
-      var previousPosition = Grid.IndexToGridPosition(previousIndex);
-      Troops.MoveTroop(segmentPosition, previousPosition);
-      MoveTroopAuxState(segmentPosition, previousPosition);
-      newSegments.Add(previousIndex);
-      previousIndex = segmentIndex;
-    }
-
-    if (newSegments.Count > 0) _centipedeChains[newHeadIndex] = newSegments;
-  }
-
   /// <summary>Freezes the water and the enemies around a tile.</summary>
   internal void FreezeAround(PlayerState player, Vector2I center) {
-    var changedIce = TryFreezeWater(center);
+    FreezeWater(center);
     foreach (var neighbor in this.NeighborsOf(center)) {
-      changedIce |= TryFreezeWater(neighbor);
+      FreezeWater(neighbor);
       var other = Troops[neighbor];
       if (other.IsValid() && !this.AreFriends(player.Id, (int)other.Player))
         AddTroopStatus(neighbor, TroopStatusFlags.Frozen);
     }
-    if (changedIce) UpdateCityConnections(player);
   }
 
-  private bool TryFreezeWater(Vector2I position) {
-    if (!TroopMovement.IsWater(Grid[position]) || GetOverlay(position) == TileOverlay.Ice) return false;
-    SetOverlay(position, TileOverlay.Ice);
-    return true;
+  private void FreezeWater(Vector2I position) {
+    if (TroopMovement.IsWater(Grid[position])) SetOverlay(position, TileOverlay.Ice);
   }
 
   internal void AddTroopStatus(Vector2I position, TroopStatusFlags status) =>
@@ -487,12 +413,24 @@ public partial class Game : IMatch {
   internal void ClearTroopStatus(Vector2I position, TroopStatusFlags status) =>
     SetTroopStatus(position, GetTroopStatus(position) & ~status);
 
-  /// <summary>Fungi are bad company for anybody who isn't from Cymanti.</summary>
-  internal void TryApplyFungiPoison(PlayerState player, Vector2I position) {
-    if (player.Tribe == TribeType.Cymanti || !Troops[position].IsValid()) return;
-    if (Construction.TypeAt(this, position) != BuildingType.Fungi) return;
+  /// <summary>Fungi on land, and the clathrus at sea, are bad company for enemies who don't fly over them.</summary>
+  private void TryApplyFungiPoison(PlayerState player, Vector2I position) {
+    var troop = Troops[position];
+    if (player.Tribe == TribeType.Cymanti || !troop.IsValid() || Troops[troop.Type].Skills.HasSkill(Skill.Fly)) return;
+    if (Construction.TypeAt(this, position) is not (BuildingType.Fungi or BuildingType.Clathrus)) return;
     var owner = Grid[position].Owner;
     if (owner != 0 && !this.AreFriends(player.Id, owner)) AddTroopStatus(position, TroopStatusFlags.Poisoned);
+  }
+
+  /// <summary>Whoever ends the turn on the mycelium of a friend, or next to it, feels better.</summary>
+  private void SootheByMycelium(PlayerState player) {
+    foreach (var (index, _) in Troops.Troops().Where(e => e.Troop.Player == (uint)player.Id).ToList()) {
+      var position = Grid.IndexToGridPosition(index);
+      if (this.NeighborsOf(position).Append(position).Any(at => Construction.IsMycelium(Grid[at]) &&
+                                                               Grid[at].Owner != 0 &&
+                                                               this.AreFriends(player.Id, Grid[at].Owner)))
+        Heal(position, Construction.MYCELIUM_HEALTH);
+    }
   }
 
   /// <summary>Units that did nothing all turn get some health back; healers without a task look after their neighbors.</summary>
@@ -518,7 +456,7 @@ public partial class Game : IMatch {
   internal void Eliminate(PlayerState player) {
     player.Alive = false;
     var troopIndexes = Troops.Troops().Where(e => e.Troop.Player == (uint)player.Id).Select(e => e.Index).ToList();
-    foreach (var index in troopIndexes) RemoveTroop(index, promoteSegment: false);
+    foreach (var index in troopIndexes) RemoveTroop(index, tailGoesOn: false);
     CleanupDiplomacyForEliminated(player.Id);
     CheckGameOver();
   }
@@ -533,10 +471,10 @@ public partial class Game : IMatch {
       _troopNotes[index].StruckOnce = false;
       GrowUp(index);
     }
-    CheckTasks();
+    Settle();
   }
 
-  /// <summary>Temples gather followers and sanctuaries call animals out of the woods.</summary>
+  /// <summary>Temples gather followers, fungi spread and sanctuaries call animals out of the woods.</summary>
   private void GrowLand(PlayerState player) {
     var cells = Grid.Size * Grid.Size;
     for (var index = 0u; index < cells; index++) {
@@ -547,6 +485,9 @@ public partial class Game : IMatch {
       var position = Grid.IndexToGridPosition(index);
       if (Construction.IsSanctuary(tile)) {
         if (age % Construction.SANCTUARY_PERIOD == 0) CallAnimal(position);
+      }
+      else if (Construction.TypeAt(this, position) == BuildingType.Fungi) {
+        if (age < Construction.MAX_FUNGI_LEVEL) AddPopulation((uint)tile.City, 1, player);
       }
       else if (Construction.IsTemple(this, position) && Construction.GrowsNow(age)) {
         player.Score.AddScore(ScoreType.TempleGrown);
@@ -578,10 +519,14 @@ public partial class Game : IMatch {
     if (this[(int)troop.Player] is { } owner) RevealAround(owner, position, VisionRadiusAt(position, grown));
   }
 
-  /// <summary>Marks the monuments that players have just earned.</summary>
-  internal void CheckTasks() {
+  /// <summary>
+  /// What follows from whatever has just happened: goods find a new way to the capital, or lose the one they had, and
+  /// players earn monuments.
+  /// </summary>
+  private void Settle() {
     foreach (var player in Players) {
       if (!player.Alive) continue;
+      UpdateTrade(player);
       foreach (var wonder in Monuments.All) {
         if ((player.MonumentsReady & Monuments.Bit(wonder)) == 0 && Monuments.IsEarned(this, player.Id, wonder))
           player.MonumentsReady |= Monuments.Bit(wonder);

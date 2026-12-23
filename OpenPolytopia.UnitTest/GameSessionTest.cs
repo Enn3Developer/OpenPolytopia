@@ -51,6 +51,59 @@ public class GameSessionTest {
   }
 
   [Fact]
+  public async Task TestElyrionFeelRuinsUnderTheClouds() {
+    var session = await _gameManager.CreateGameAsync(new LobbyData {
+      Id = 4, MaxPlayers = 2, WorldSize = WORLD_SIZE, MapType = (uint)MapType.Dryland,
+      Players = [
+        new() { PlayerId = 100, Name = "One", Tribe = (uint)TribeType.Elyrion },
+        new() { PlayerId = 101, Name = "Two", Tribe = (uint)TribeType.Bardur }
+      ]
+    }, _data, SEED);
+    var game = session.Game;
+    bool IsHiddenRuin(uint index) => game.Grid[index].Ruin && !game[1]!.ExploredTiles.Contains(index);
+    var hidden = Enumerable.Range(0, (int)(WORLD_SIZE * WORLD_SIZE)).Select(i => (uint)i).Where(IsHiddenRuin).ToArray();
+    hidden.ShouldNotBeEmpty();
+
+    // Where, and nothing else about the tile.
+    var state = RoundTrip(session.BuildState(1));
+    state.SensedRuins.ShouldBe(hidden);
+    hidden.ShouldAllBe(index => !state.IsTileExplored(index) && state.Tiles[index] == 0);
+    session.BuildState(2).SensedRuins.ShouldBeEmpty();
+
+    // One is opened by somebody else, another comes out of the fog.
+    game.Grid.ModifyTile(hidden[0], (ref Tile t) => t.Ruin = false);
+    if (hidden.Length > 1) game[1]!.ExploredTiles.Add(hidden[1]);
+    session.FilterUpdateFor(1, session.TakeUpdate()).SensedRuins.ShouldBe(hidden.Skip(2));
+  }
+
+  [Fact]
+  public async Task TestOnlyItsOwnSideFollowsAnExplorer() {
+    var session = await _gameManager.CreateGameAsync(new LobbyData {
+      Id = 5, MaxPlayers = 3, WorldSize = 14, MapType = (uint)MapType.Dryland,
+      Players = [
+        new() { PlayerId = 100, Name = "One", TeamId = 1 }, new() { PlayerId = 101, Name = "Two", TeamId = 1 },
+        new() { PlayerId = 102, Name = "Three", TeamId = 2 }
+      ]
+    }, _data, SEED);
+    var game = session.Game;
+    var cityId = game.CityIdsOf(1).First();
+    var city = game.Grid.IndexToGridPosition(game.Cities.GetIndex(cityId));
+    game.Cities.ModifyCity(cityId, (ref CityData c) => (c.Level, c.PendingRewardLevel) = (2, 2));
+    game.ChooseCityReward(1, city, 1).ShouldBe(GameActionResult.Ok);
+
+    var update = session.TakeUpdate();
+    update.ExplorerTrail.Length.ShouldBe(16);
+    update.ExplorerTrail[0].ShouldBe(game.Grid.GridPositionToIndex(city));
+    session.FilterUpdateFor(1, update).ExplorerTrail.ShouldBe(update.ExplorerTrail);
+    session.FilterUpdateFor(2, update).ExplorerTrail.ShouldBe(update.ExplorerTrail);
+    session.FilterUpdateFor(3, update).ExplorerTrail.ShouldBeEmpty();
+    // It is old news afterwards.
+    game.EndTurn(1);
+    var next = session.TakeUpdate();
+    (next.ExplorerTrail.Length, session.FilterUpdateFor(1, next).ExplorerTrail.Length).ShouldBe((0, 0));
+  }
+
+  [Fact]
   public async Task TestBuildStateMasksUnexploredTilesAndUnmaskedRemainsIntact() {
     var session = await CreateGameAsync();
     var p1 = session.Game.Players[0];

@@ -575,7 +575,7 @@
         "attack": 2,
         "defense": 2,
         "movement": 1,
-        "range": 1,
+        "range": 0,
         "skills": [
           "independent",
           "creep",

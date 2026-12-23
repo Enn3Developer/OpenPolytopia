@@ -84,8 +84,12 @@ public sealed class ModelLibrary {
     TroopType.Kiton or TroopType.Larva or TroopType.BabyDragon or TroopType.FireDragon);
 
   /// <summary>Builds the complete figurine: the body of the unit wearing the head of its tribe.</summary>
-  public Node3D PlaceUnit(TroopType type, TribeType tribe, Color color, bool spent = false, Material? material = null) {
-    var body = this[UnitFile(type)];
+  public Node3D PlaceUnit(TroopType type, TribeType tribe, Color color, bool spent = false, Material? material = null) =>
+    PlaceFigure(UnitFile(type), tribe, color, spent, material);
+
+  /// <summary>The same for a body that belongs to no unit, for example <c>units/explorer</c>.</summary>
+  public Node3D PlaceFigure(string name, TribeType tribe, Color color, bool spent = false, Material? material = null) {
+    var body = this[name];
     var figure = body.Place(color, spent, material);
     if (body.Sockets.TryGetValue("head", out var neck)) {
       var head = this["heads/" + TribeFile(tribe)].Place(color, spent, material);

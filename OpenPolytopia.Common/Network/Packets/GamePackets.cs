@@ -33,6 +33,8 @@ public partial class GameStatePacket : IPacket {
   public uint[] TroopNotes = [];
   /// <summary>The turn each building went up.</summary>
   public uint[] BuiltTurns = [];
+  /// <summary>Ruins under the clouds that the receiver can feel.</summary>
+  public uint[] SensedRuins = [];
 
   public bool IsTileExplored(uint index) =>
     FogMask.Length == 0 || ((int)(index >> 3) < FogMask.Length && (FogMask[index >> 3] & (1 << (int)(index & 7))) != 0);
@@ -57,6 +59,7 @@ public partial class GameStatePacket : IPacket {
     TroopStatuses.Serialize(bytes);
     TroopNotes.Serialize(bytes);
     BuiltTurns.Serialize(bytes);
+    SensedRuins.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -80,6 +83,7 @@ public partial class GameStatePacket : IPacket {
     TroopStatuses = ByteArraySerialization.Read(bytes, ref index);
     TroopNotes = UIntArraySerialization.Read(bytes, ref index);
     BuiltTurns = UIntArraySerialization.Read(bytes, ref index);
+    SensedRuins = UIntArraySerialization.Read(bytes, ref index);
   }
 }
 

@@ -40,16 +40,57 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
   private const uint STEP_COST = 2;
   private const uint FAST_STEP_COST = 1;
 
-  private readonly uint[] _bestCost = new uint[gameGrid.Size * gameGrid.Size];
+  private readonly Effort[] _best = new Effort[gameGrid.Size * gameGrid.Size];
+  private readonly uint[] _cameFrom = new uint[gameGrid.Size * gameGrid.Size];
   private readonly uint[] _visitedStamp = new uint[gameGrid.Size * gameGrid.Size];
-  private readonly PriorityQueue<uint, uint> _frontier = new();
+  private readonly PriorityQueue<uint, Effort> _frontier = new();
   private readonly Lock _searchLock = new();
   private uint _stamp;
 
-  public HashSet<Vector2I> ReachableTiles(Vector2I position, MovementOptions? options = null) {
-    var reachable = new HashSet<Vector2I>();
-    if (!IsInsideGrid(position)) return reachable;
+  /// <summary>What it takes to get to a tile: movement first, then how far the way strays from a straight line.</summary>
+  private readonly record struct Effort(uint Cost, uint Detour) : IComparable<Effort> {
+    public int CompareTo(Effort other) => Cost != other.Cost ? Cost.CompareTo(other.Cost) : Detour.CompareTo(other.Detour);
+  }
 
+  /// <summary>The tile whose way is wanted, with the best one found so far.</summary>
+  private sealed class Goal(Vector2I from, Vector2I to) {
+    public Effort Best { get; private set; }
+    /// <summary>The tile of the last step; null until there is a way.</summary>
+    public uint? Doorstep { get; private set; }
+
+    /// <summary>How far a tile is from the line between the two ends.</summary>
+    public uint DetourOf(int x, int y) =>
+      (uint)Math.Abs(((to.X - from.X) * (y - from.Y)) - ((to.Y - from.Y) * (x - from.X)));
+
+    public void Reach(int x, int y, uint doorstep, Effort effort) {
+      if (x != to.X || y != to.Y || (Doorstep != null && effort.CompareTo(Best) >= 0)) return;
+      (Best, Doorstep) = (effort, doorstep);
+    }
+  }
+
+  public HashSet<Vector2I> ReachableTiles(Vector2I position, MovementOptions? options = null) =>
+    IsInsideGrid(position) ? Search(position, options) : [];
+
+  /// <summary>
+  /// The tiles a troop steps on to get to another one, which comes last; none when it can't get there. Of all the ways
+  /// that take the same movement it is the straightest.
+  /// </summary>
+  public List<Vector2I> FindPath(Vector2I from, Vector2I to, MovementOptions? options = null) {
+    var path = new List<Vector2I>();
+    if (!IsInsideGrid(from) || !IsInsideGrid(to)) return path;
+    var goal = new Goal(from, to);
+    lock (_searchLock) {
+      if (!Search(from, options, goal).Contains(to) || goal.Doorstep is not { } step) return path;
+      path.Add(to);
+      for (var start = gameGrid.GridPositionToIndex(from); step != start; step = _cameFrom[step])
+        path.Add(gameGrid.IndexToGridPosition(step));
+    }
+    path.Reverse();
+    return path;
+  }
+
+  private HashSet<Vector2I> Search(Vector2I position, MovementOptions? options, Goal? goal = null) {
+    var reachable = new HashSet<Vector2I>();
     var startIndex = gameGrid.GridPositionToIndex(position);
     var data = troopManager[startIndex];
     if (!data.IsValid()) return reachable;
@@ -68,10 +109,10 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
 
       try {
         _visitedStamp[startIndex] = _stamp;
-        _bestCost[startIndex] = 0;
-        _frontier.Enqueue(startIndex, 0);
-        while (_frontier.TryDequeue(out var current, out var cost)) {
-          if (cost <= _bestCost[current]) Expand(mover, current, cost, budget, reachable);
+        _best[startIndex] = default;
+        _frontier.Enqueue(startIndex, default);
+        while (_frontier.TryDequeue(out var current, out var effort)) {
+          if (effort.CompareTo(_best[current]) <= 0) Expand(mover, current, effort, budget, reachable, goal);
         }
       }
       finally {
@@ -85,13 +126,16 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
   /// <summary>Movement points of a troop for this turn.</summary>
   public static uint PointsOf(Troop troop, TroopStatusFlags status, uint tail = 0) {
     if (troop.Movement == 0) return 0;
-    var points = tail > 0 ? 1 : troop.Movement;
+    // Whoever drags a tail goes one step at a time, no matter what a shaman says.
+    if (tail > 0) return 1;
+    var points = troop.Movement;
     if (status.HasFlag(TroopStatusFlags.Boosted)) points++;
     if (status.HasFlag(TroopStatusFlags.Poisoned)) points = Math.Max(1, points - 1);
     return points;
   }
 
-  private void Expand(in Mover mover, uint current, uint cost, uint budget, HashSet<Vector2I> reachable) {
+  private void Expand(in Mover mover, uint current, Effort effort, uint budget, HashSet<Vector2I> reachable,
+    Goal? goal) {
     var size = gameGrid.Size;
     var currentTile = gameGrid[current];
     var leavingRoad = mover.UsesRoads && mover.IsFastRoad(currentTile, mover.OverlayAt(current));
@@ -117,15 +161,18 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
       if (!occupant.IsValid() && mover.CanStay(tile)) reachable.Add(new Vector2I(nx, ny));
 
       var onRoad = leavingRoad && mover.IsFastRoad(tile, overlay);
-      var newCost = cost + (onRoad || mover.Skates(tile, overlay) ? FAST_STEP_COST : STEP_COST);
-      if (newCost >= budget || embarks || disembarks || mover.IsStoppedBy(tile, overlay, onRoad) ||
+      var stride = onRoad || mover.Skates(tile, overlay) ? FAST_STEP_COST : STEP_COST;
+      var arrival = new Effort(effort.Cost + stride, effort.Detour + (goal?.DetourOf(nx, ny) ?? 0));
+      goal?.Reach(nx, ny, current, arrival);
+      if (arrival.Cost >= budget || embarks || disembarks || mover.IsStoppedBy(tile, overlay, onRoad) ||
           IsHeldAt(mover, (uint)nx, (uint)ny))
         continue;
-      if (_visitedStamp[next] == _stamp && _bestCost[next] <= newCost) continue;
+      if (_visitedStamp[next] == _stamp && _best[next].CompareTo(arrival) <= 0) continue;
 
       _visitedStamp[next] = _stamp;
-      _bestCost[next] = newCost;
-      _frontier.Enqueue(next, newCost);
+      _best[next] = arrival;
+      _cameFrom[next] = current;
+      _frontier.Enqueue(next, arrival);
     }
   }
 
@@ -240,8 +287,9 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
     public bool CanCross(Tile from, Tile to, Vector2I direction) =>
       _swims || _flies || _isAmphibious || FollowsBridges(from, to, direction);
 
+    /// <summary>A centipede with a tail doesn't fit on a ship.</summary>
     public bool Embarks(Tile tile, TileOverlay overlay) =>
-      Options.CanEmbark && !_swims && !_flies && !_isAmphibious && overlay != TileOverlay.Ice &&
+      Options is { CanEmbark: true, Tail: 0 } && !_swims && !_flies && !_isAmphibious && overlay != TileOverlay.Ice &&
       IsFriendlyPort(tile, _player, Options.AreAllies);
 
     public bool Disembarks(Tile tile) =>

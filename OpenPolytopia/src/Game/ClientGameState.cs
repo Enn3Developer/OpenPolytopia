@@ -8,14 +8,17 @@ using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
 using OpenPolytopia.Common.Network.Packets;
 
-/// <summary>What happens if the selected unit goes for a tile.</summary>
+/// <summary>
+/// What happens if the selected unit goes for a tile; <c>Imagined</c> when it can't right now, and it is only good to know.
+/// </summary>
 public readonly record struct AttackTargetInfo(
   Vector2I Position,
   uint ExpectedDamage,
   uint RetaliationDamage,
   bool KillsTarget,
   bool KillsAttacker,
-  bool Converts = false);
+  bool Converts = false,
+  bool Imagined = false);
 
 public readonly record struct BuildOption(
   BuildingType Type,
@@ -73,6 +76,8 @@ public partial class ClientGameState : IMatch {
   private byte[] _fogMask = [];
   private TroopNote[] _troopNotes = [];
   private uint[] _builtTurns = [];
+  private HashSet<uint> _sensedRuins = [];
+  private List<(uint Player, TradeRoute Route)>? _tradeRoutes;
   private TroopMovement _movement;
 
   public ulong GameId { get; private set; }
@@ -172,6 +177,7 @@ public partial class ClientGameState : IMatch {
     for (var i = 0; i < Math.Min((int)cells, packet.TroopNotes.Length); i++) _troopNotes[i].Raw = packet.TroopNotes[i];
     _builtTurns = new uint[cells];
     Array.Copy(packet.BuiltTurns, _builtTurns, Math.Min((int)cells, packet.BuiltTurns.Length));
+    _sensedRuins = [.. packet.SensedRuins];
 
     _players.Clear();
     _techTrees.Clear();
@@ -215,6 +221,7 @@ public partial class ClientGameState : IMatch {
         _cityPositions[(uint)newTile.City] = position;
     }
 
+    _sensedRuins = [.. update.SensedRuins];
     UpdatePlayers(update.Players);
     RefreshCachedState();
   }
@@ -304,6 +311,10 @@ public partial class ClientGameState : IMatch {
   public bool IsTileExplored(Vector2I pos) =>
     IsInside(pos) && IsTileExplored(Grid.GridPositionToIndex(pos));
 
+  /// <summary>Whether there is a ruin below the clouds that the player's tribe can feel.</summary>
+  public bool SensesRuinAt(Vector2I pos) =>
+    IsInside(pos) && !IsTileExplored(pos) && _sensedRuins.Contains(Grid.GridPositionToIndex(pos));
+
   public bool HasUnexploredNeighbor(Vector2I pos, int radius = 2) {
     if (!HasFog || radius < 0 || WorldSize == 0) return false;
 
@@ -327,6 +338,8 @@ public partial class ClientGameState : IMatch {
     var tile = Grid[pos];
     return tile.Kind == TileKind.Village && tile.City != 0 ? tile.GetCustomData<CityData>() : null;
   }
+
+  public string CityNameAt(Vector2I pos) => CityNames.NameFor(Grid[pos].Biome, (uint)Grid[pos].City, GameId);
 
   public CityData? GetCityById(uint cityId) =>
     _cityPositions.TryGetValue(cityId, out var pos) ? GetCityAt(pos) : null;
@@ -405,7 +418,16 @@ public partial class ClientGameState : IMatch {
     }
   }
 
+  /// <summary>
+  /// The ways over the sea, and below the ground, that join the cities of the player and of the team mates; whoever only
+  /// watches sees everybody's.
+  /// </summary>
+  public IReadOnlyList<(uint Player, TradeRoute Route)> TradeRoutes => _tradeRoutes ??= [..
+    _players.Where(player => player.Alive && (IsSpectator || player.PlayerId == MyPlayerId || AreTeammates(player.PlayerId, MyPlayerId)))
+      .SelectMany(player => TradeNetwork.Of(this, (int)player.PlayerId).Routes.Select(route => (player.PlayerId, route)))];
+
   private void RefreshCachedState() {
+    _tradeRoutes = null;
     UnactedUnitCount = 0;
     if (!IsMyTurn) return;
     foreach (var (index, troop) in Troops.Troops()) {

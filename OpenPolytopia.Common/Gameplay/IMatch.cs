@@ -2,6 +2,7 @@ namespace OpenPolytopia.Common.Gameplay;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 /// <summary>
@@ -51,6 +52,9 @@ public readonly record struct PlayerProgress(uint Kills, uint PeacefulTurns, uin
 
 /// <summary>Small questions about a match that both sides ask all the time.</summary>
 public static class MatchExtensions {
+  /// <summary>Where a unit looks when it stands in the very middle of the map.</summary>
+  private static readonly Vector2I _southEast = new(1, 1);
+
   public static bool IsInside(this IMatch match, Vector2I position) =>
     (uint)position.X < match.Grid.Size && (uint)position.Y < match.Grid.Size;
 
@@ -97,6 +101,8 @@ public static class MatchExtensions {
     if (!troop.IsValid()) return GameActionResult.NoTroop;
     if (troop.Player != (uint)playerId) return GameActionResult.NotTroopOwner;
     if (match.CityAt(position) is not { } city || city.Owner == playerId) return GameActionResult.NotACaptureTarget;
+    // A segment in a city cuts it off, but it takes a head to give orders.
+    if (troop.Type == TroopType.Segment) return GameActionResult.InvalidTroopType;
     if (city.Owner != 0 && (match.AreFriends(playerId, city.Owner) || match.IsAttackLocked(playerId, city.Owner)))
       return GameActionResult.DiplomacyBlocked;
     return match.IsFresh(position) ? GameActionResult.Ok : GameActionResult.TroopAlreadyActed;
@@ -117,14 +123,34 @@ public static class MatchExtensions {
              match.Unlocks(playerId, TechIds.SAILING), match.GetOverlay(position));
   }
 
-  /// <summary>A free tile next to a troop where it can step aside.</summary>
-  public static Vector2I? FindRoomNextTo(this IMatch match, Vector2I position) {
+  /// <summary>The way a troop looks: where its last step or blow went, or towards the middle of the map if it is new.</summary>
+  public static Vector2I FacingAt(this IMatch match, Vector2I position) {
+    var facing = match.GetTroopNote(position).Facing;
+    if (facing == Vector2I.Zero) facing = Compass.TowardsCenter(position, match.Grid.Size);
+    return facing == Vector2I.Zero ? _southEast : facing;
+  }
+
+  /// <summary>
+  /// The tile where a troop ends up when somebody else appears on its own: straight ahead if they are on the same side,
+  /// straight back if they aren't. When that is taken it goes as little out of its way as it can, to the left first.
+  /// </summary>
+  public static Vector2I? FindRoomNextTo(this IMatch match, Vector2I position, int newcomer) {
     var troop = match.Troops[position];
-    foreach (var neighbor in match.NeighborsOf(position)) {
-      if (match.Troops[neighbor].IsValid() || !match.CanStand((int)troop.Player, troop.Type, neighbor)) continue;
-      if (!match.Troops[troop.Type].Skills.Walks() ||
-          TroopMovement.FollowsBridges(match.Grid[position], match.Grid[neighbor], neighbor - position))
-        return neighbor;
+    var player = (int)troop.Player;
+    var skills = match.Troops[troop.Type].Skills;
+    var facing = match.FacingAt(position);
+    var free = Compass.FanOut(player == newcomer ? facing : -facing).Select(way => position + way)
+      .Where(at => match.IsInside(at) && !match.Troops[at].IsValid()).ToList();
+    foreach (var at in free) {
+      if (match.CanStand(player, troop.Type, at) &&
+          (!skills.Walks() || TroopMovement.FollowsBridges(match.Grid[position], match.Grid[at], at - position)))
+        return at;
+    }
+    // A ship runs aground only when there is no water left around it.
+    if (!skills.HasSkill(Skill.Carry)) return null;
+    var passenger = match.GetTroopNote(position).Carried ?? TroopType.Warrior;
+    foreach (var at in free) {
+      if (TroopMovement.IsGround(match.Grid[at]) && match.CanStand(player, passenger, at)) return at;
     }
     return null;
   }
@@ -133,12 +159,22 @@ public static class MatchExtensions {
 
   /// <summary>The tiles a troop can move to right now, as far as its owner can tell.</summary>
   public static HashSet<Vector2I> ReachableTiles(this IMatch match, TroopMovement movement, Vector2I from,
-    byte[] overlays, byte[] statuses) {
-    if (!match.IsInside(from)) return [];
-    var troop = match.Troops[from];
-    if (!troop.IsValid() || !CanStillMove(match, from)) return [];
-    var player = (int)troop.Player;
-    return movement.ReachableTiles(from, new MovementOptions {
+    byte[] overlays, byte[] statuses) =>
+    match.IsInside(from) && match.CanStillMove(from)
+      ? movement.ReachableTiles(from, match.MovementOf(from, overlays, statuses))
+      : [];
+
+  /// <summary>The way a troop takes to a tile that it can reach, step by step.</summary>
+  public static List<Vector2I> FindPath(this IMatch match, TroopMovement movement, Vector2I from, Vector2I to,
+    byte[] overlays, byte[] statuses) =>
+    match.IsInside(from) && match.CanStillMove(from)
+      ? movement.FindPath(from, to, match.MovementOf(from, overlays, statuses))
+      : [];
+
+  /// <summary>Everything about the owner of a troop, and about the match, that decides where it can go.</summary>
+  private static MovementOptions MovementOf(this IMatch match, Vector2I from, byte[] overlays, byte[] statuses) {
+    var player = (int)match.Troops[from].Player;
+    return new MovementOptions {
       CanClimb = match.Unlocks(player, TechIds.CLIMBING),
       CanSail = match.Unlocks(player, TechIds.SAILING),
       CanEmbark = true,
@@ -151,13 +187,13 @@ public static class MatchExtensions {
       IsExplored = match.ExploredBy(player),
       IsHidden = index => match.IsTroopHiddenFrom(player, match.Grid.IndexToGridPosition(index)),
       Tail = match.GetTroopNote(from).Tail,
-    });
+    };
   }
 
   /// <summary>Whether a troop has a move left: its first, or the one that a unit with Escape gets after attacking.</summary>
   public static bool CanStillMove(this IMatch match, Vector2I position) {
     var troop = match.Troops[position];
-    return troop.IsValid() && !troop.Moved &&
+    return troop.IsValid() && !troop.Moved && !match.GetTroopNote(position).Dragged &&
            (!troop.Attacked || match.Troops[troop.Type].Skills.HasSkill(Skill.Escape)) &&
            !match.GetTroopStatus(position).HasFlag(TroopStatusFlags.Frozen);
   }

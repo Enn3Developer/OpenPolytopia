@@ -3,7 +3,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 // Painted sea: flat layers like a nautical chart, carved ripples, foam that breathes along the coast.
 // Custom data of every tile: R = coast bits / 255, G = 0 shallow, 1 ocean, B = frozen, A = shelf bits / 255.
-// Coast bits tell which neighbors are land, shelf bits which neighbors of an ocean tile are shallow.
+// Coast bits tell which neighbors are land, shelf bits which ones are water of the other depth.
 // Order of the bits: 1 +X, 2 -X, 4 +Z, 8 -Z, 16 +X+Z, 32 -X+Z, 64 +X-Z, 128 -X-Z.
 
 uniform vec3 coast_color : source_color = vec3(0.494, 0.812, 0.788);
@@ -83,12 +83,16 @@ void fragment() {
   base = mix(coast_color, base, smoothstep(0.10, 0.42, d + wobble));
 
   // The sea bed goes down in painted bands where the shallows end.
-  float shelf = coast(local.xz, int(round(info.a * 255.0))) + wobble * 1.6 + stroke * 0.05;
+  float brink = coast(local.xz, int(round(info.a * 255.0)));
+  float shelf = mix(4.0, brink + wobble * 1.6 + stroke * 0.05, deep);
   vec3 slope = mix(shallow_color, ocean_color, 0.45);
   base = mix(slope, base, smoothstep(0.135, 0.150, shelf) * 0.55 + smoothstep(0.300, 0.318, shelf) * 0.45);
+  vec3 bed = base;
 
+  // Ripples keep off the step between two depths: they are drawn on the surface, and would run down its side.
   float crest = ripples(world.xz + 0.02 * vec2(sin(time * 0.6 + world.z * 3.0)), mix(4.2, 3.0, deep), mix(1.25, 0.95, deep), time);
-  base = mix(base, mix(base, foam_color, mix(0.50, 0.30, deep)), crest * smoothstep(0.20, 0.34, d));
+  crest *= smoothstep(0.20, 0.34, d) * smoothstep(0.03, 0.20, brink);
+  base = mix(base, mix(base, foam_color, mix(0.50, 0.30, deep)), crest);
 
   float edge = d + wobble;
   float foam = 1.0 - smoothstep(0.108, 0.122, edge + 0.018 * breath);
@@ -97,7 +101,7 @@ void fragment() {
   foam *= 1.0 - info.b;
 
   float top = step(-0.004, local.y);
-  vec3 side = mix(base, abyss_color, 0.38);
+  vec3 side = mix(bed, abyss_color, 0.38);
   side = mix(side, foam_color, (1.0 - smoothstep(0.004, 0.009, abs(local.y + 0.012))) * 0.5);
   vec3 paint = mix(side, mix(base, foam_color, foam), top);
   ALBEDO = paint * (1.0 + stroke * grain_strength * 2.0);

@@ -9,11 +9,6 @@ using Godot;
 public partial class Game {
   private const int MAX_CITY_TROOPS = 31;
 
-  private static readonly Vector2I[] _clockwiseFromNorth = [
-    new(0, -1), new(1, -1), new(1, 0), new(1, 1),
-    new(0, 1), new(-1, 1), new(-1, 0), new(-1, -1),
-  ];
-
   public GameActionResult MoveTroop(int playerId, Vector2I from, Vector2I to) {
     var turnResult = CheckTurn(playerId, out var player);
     if (turnResult != GameActionResult.Ok) return turnResult;
@@ -23,14 +18,17 @@ public partial class Game {
     if (!troop.IsValid()) return GameActionResult.NoTroop;
     if (troop.Player != (uint)playerId) return GameActionResult.NotTroopOwner;
     if (troop.Moved || GetTroopStatus(from).HasFlag(TroopStatusFlags.Frozen)) return GameActionResult.TroopAlreadyMoved;
+    if (GetTroopNote(from).Dragged) return GameActionResult.Unreachable;
     if (!this.CanStillMove(from)) return GameActionResult.TroopAlreadyAttacked;
-    if (!ReachableTiles(playerId, from).Contains(to)) return GameActionResult.Unreachable;
+    var path = this.FindPath(_movement, from, to, _tileOverlays, _troopStatuses);
+    if (path.Count == 0) return GameActionResult.Unreachable;
     // Somebody the player couldn't see is already there.
     if (Troops[to].IsValid()) return GameActionResult.HiddenEnemy;
 
-    Step(player, from, to);
+    Step(from, to);
+    Face(to, to - (path.Count > 1 ? path[^2] : from));
     Arrive(player, from, to);
-    CheckTasks();
+    Settle();
     return GameActionResult.Ok;
   }
 
@@ -42,8 +40,11 @@ public partial class Game {
 
     var infiltrates = Troops[Troops[from].Type].Skills.HasSkill(Skill.Infiltrate);
     TriggerHostileWar(playerId, infiltrates ? this.CityAt(target)!.Value.Owner : (int)Troops[target].Player);
+    Face(from, Compass.Towards(from, target));
+    // Segments can only look at what is in front of them.
+    if (Troops[target].IsValid() && !GetTroopNote(target).Dragged) Face(target, Compass.Towards(target, from));
     var result = infiltrates ? ResolveInfiltrate(player, from, target) : ResolveAttack(player, from, target);
-    CheckTasks();
+    Settle();
     return result;
   }
 
@@ -56,7 +57,7 @@ public partial class Game {
     player.Stars -= (int)Troops[type].Cost;
     SpawnSpent(player, city, type, (uint)Grid[city].City);
     ApplyTentacles(player, city);
-    CheckTasks();
+    Settle();
     return GameActionResult.Ok;
   }
 
@@ -97,24 +98,34 @@ public partial class Game {
   }
 
   /// <summary>Takes a troop from a tile to another, with everything it drags along.</summary>
-  private void Step(PlayerState player, Vector2I from, Vector2I to) {
-    var type = Troops[from].Type;
+  private void Step(Vector2I from, Vector2I to) {
     Troops.MoveTroop(from, to);
     MoveTroopAuxState(from, to);
-    if (type == TroopType.Centipede) MoveCentipedeChain(from, to, player);
-    else if (type == TroopType.Segment) DetachSegment(Grid.GridPositionToIndex(from));
+    DragTail(from, to);
   }
 
-  /// <summary>Moves a troop out of the way, to a tile next to its own, without spending its turn.</summary>
-  private bool PushAside(Vector2I position) {
-    if (this.FindRoomNextTo(position) is not { } room) return false;
-    var before = Troops[position];
+  private void Face(Vector2I position, Vector2I way) =>
+    ModifyTroopNote(position, (ref TroopNote note) => note.Facing = way);
+
+  /// <summary>
+  /// Makes room for somebody who appears on the tile of a troop: it is pushed out of the way, without spending its turn
+  /// or turning around. With nowhere to go, it is gone.
+  /// </summary>
+  private void PushAside(Vector2I position, PlayerState newcomer) {
+    if (!Troops[position].IsValid()) return;
+    if (this.FindRoomNextTo(position, newcomer.Id) is not { } room) {
+      RemoveTroop(Grid.GridPositionToIndex(position));
+      return;
+    }
+    var (before, facing) = (Troops[position], this.FacingAt(position));
     Troops.MoveTroop(position, room);
     MoveTroopAuxState(position, room);
-    RelocateTroopInCentipedeChains(Grid.GridPositionToIndex(position), Grid.GridPositionToIndex(room));
-    Troops.ModifyTroop(room, (ref TroopData data) => data.Moved = before.Moved);
-    if (this[(int)before.Player] is { } owner) RevealAround(owner, room, VisionRadiusAt(room, before.Type));
-    return true;
+    Face(room, facing);
+    Reattach(position, room);
+    if (this[(int)before.Player] is not { } owner) return;
+    if (Troops[before.Type].Skills.HasSkill(Skill.Carry) && TroopMovement.IsGround(Grid[room])) Disembark(owner, room);
+    Troops.ModifyTroop(room, (ref TroopData data) => (data.Moved, data.Attacked) = (before.Moved, before.Attacked));
+    RevealAround(owner, room, VisionRadiusAt(room, Troops[room].Type));
   }
 
   /// <summary>What happens when a troop gets to a tile: it changes form on the shore and makes itself felt.</summary>
@@ -218,13 +229,6 @@ public partial class Game {
   private void GrowAlgae(Vector2I position) {
     if (!TroopMovement.IsWater(Grid[position]) || GetOverlay(position) != TileOverlay.None) return;
     SetOverlay(position, TileOverlay.Algae);
-    ConnectCymantiCities();
-  }
-
-  private void ConnectCymantiCities() {
-    foreach (var player in Players) {
-      if (player is { Alive: true, Tribe: TribeType.Cymanti }) UpdateCityConnections(player);
-    }
   }
 
   /// <summary>Takes health from a troop. Returns whether that was the end of it.</summary>
@@ -279,6 +283,7 @@ public partial class Game {
     var defenderHp = Troops[target].Hp;
     if (forecast.Retaliation > 0 && Hurt(from, forecast.Retaliation, defender, target, strikesBack: true))
       return new AttackResult(GameActionResult.Ok, 0, defenderHp, true, kills, from);
+    if (forecast.PoisonsBack) AddTroopStatus(from, TroopStatusFlags.Poisoned);
 
     SpendAttack(from, skills, kills);
     var advances = kills && definition.Range == 1 && CanAdvance(player, attacker.Type, target);
@@ -320,38 +325,27 @@ public partial class Game {
       GrowTail(player, from, target);
     }
     else {
-      Step(player, from, target);
+      Step(from, target);
     }
     Troops.ModifyTroop(target, (ref TroopData data) => data.Moved = attacker.Moved);
     Arrive(player, from, target);
   }
 
-  /// <summary>A centipede that has eaten leaves a new segment where it was, in front of the others.</summary>
-  private void GrowTail(PlayerState player, Vector2I segment, Vector2I head) {
-    Troops.SpawnTroop(segment, (uint)player.Id, 0, TroopType.Segment);
-    Troops.ModifyTroop(segment, (ref TroopData data) => {
-      data.Moved = true;
-      data.Attacked = true;
-    });
-    if (!_centipedeChains.Remove(Grid.GridPositionToIndex(segment), out var chain)) chain = [];
-    chain.Insert(0, Grid.GridPositionToIndex(segment));
-    _centipedeChains[Grid.GridPositionToIndex(head)] = chain;
-  }
-
-  /// <summary>Talks an enemy into changing sides: it moves in with whoever did the talking.</summary>
+  /// <summary>
+  /// Talks an enemy into changing sides: it moves in with whoever did the talking. A centipede comes along as a whole,
+  /// whatever part of it was convinced.
+  /// </summary>
   private void Convert(PlayerState player, Vector2I from, Vector2I target) {
-    var converted = Troops[target];
-    var cost = Troops[converted.Type].Cost;
-    this[(int)converted.Player]?.Score.AddScore(ScoreType.LoseTroop(cost));
-    player.Score.AddScore(ScoreType.TroopSpawned(1, cost));
-    RemoveFromCentipedeChains(Grid.GridPositionToIndex(target));
-    MoveIntoCity(target, Troops[from].City);
-    Troops.ModifyTroop(target, (ref TroopData data) => {
-      data.Player = (uint)player.Id;
-      data.Moved = true;
-      data.Attacked = true;
-    });
-    RevealAround(player, target, VisionRadiusAt(target, converted.Type));
+    foreach (var part in WholeBodyOf(target)) {
+      var converted = Troops[part];
+      var cost = Troops[converted.Type].Cost;
+      this[(int)converted.Player]?.Score.AddScore(ScoreType.LoseTroop(cost));
+      player.Score.AddScore(ScoreType.TroopSpawned(1, cost));
+      MoveIntoCity(part, Troops[from].City);
+      Troops.ModifyTroop(part, (ref TroopData data) => data.Player = (uint)player.Id);
+      SpendTurn(part);
+      RevealAround(player, part, VisionRadiusAt(part, converted.Type));
+    }
   }
 
   /// <summary>An agent slips into a city and starts a revolt: some stars, a blow to whoever holds it, and rebels.</summary>
@@ -379,7 +373,7 @@ public partial class Game {
   }
 
   private void SpawnRebels(PlayerState player, Vector2I city, TroopType type, ref int left) {
-    foreach (var offset in _clockwiseFromNorth) {
+    foreach (var offset in Compass.Points) {
       var position = city + offset;
       if (left == 0) return;
       if (!IsInside(position) || Troops[position].IsValid() || !this.CanStand(player.Id, type, position)) continue;

@@ -336,7 +336,7 @@ public partial class GameHud {
       _gameOverLeaderboard,
       Ui.Row(12,
         Ui.Button("Rematch", "PrimaryButton", () => OnRematchPressed?.Invoke()).Grow(),
-        Ui.Button("Watch Timelapse", "Button", () => OnWatchTimelapsePressed?.Invoke()).Grow(),
+        Ui.Button("Watch Replay", "Button", () => OnWatchReplayPressed?.Invoke()).Grow(),
         Ui.Button("Back to Lobby", "Button", () => OnBackToLobbyPressed?.Invoke()).Grow())));
     window.CustomMinimumSize = new Vector2(600f, 0f);
     _gameOverOverlay = AddWindow(window);
