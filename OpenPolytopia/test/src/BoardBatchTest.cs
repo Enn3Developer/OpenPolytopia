@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
 using Common.Gameplay;
@@ -116,11 +115,9 @@ public class BoardBatchTest(Node testScene) : TestClass(testScene) {
     }
   });
 
+  /// <summary>No frame is waited for: where a processor does the work of the graphics card, a board this big takes seconds.</summary>
   [Test]
-  public async Task TestTheBoardFollowsTheCamera() {
-    async Task Frames(int count) {
-      for (var i = 0; i < count; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
-    }
+  public void TestTheBoardFollowsTheCamera() {
     var state = new ClientGameState();
     state.LoadState(new GameStatePacket {
       Result = GameActionResult.Ok, GameId = 9, WorldSize = SIZE, Turn = 1, CurrentPlayer = 1, FogEnabled = false,
@@ -138,7 +135,6 @@ public class BoardBatchTest(Node testScene) : TestClass(testScene) {
       board.RenderFull(state);
       foreach (var tile in (Vector2I[])[new(2, 2), new(27, 27), new(2, 27)]) {
         camera.FocusOnTile(tile, instant: true);
-        await Frames(3);
         var there = Shown(board.GetNode("Scenery"));
         there.ShouldContain(tile);
         there.ShouldNotContain(new Vector2I(SIZE - 1 - tile.X, SIZE - 1 - tile.Y));
@@ -147,10 +143,10 @@ public class BoardBatchTest(Node testScene) : TestClass(testScene) {
       // Whoever looks at it from another side gets all of it, and so do the menus, which have no such camera.
       var other = new Camera3D { Current = true, Position = new Vector3(15f, 30f, 40f), RotationDegrees = new Vector3(-45f, 0f, 0f) };
       world.AddChild(other);
-      await Frames(3);
+      camera._Process(0.02);
       Tiles().All(Shown(board.GetNode("Scenery")).Contains).ShouldBeTrue();
       camera.Camera.Current = true;
-      await Frames(3);
+      camera._Process(0.02);
       Shown(board.GetNode("Scenery")).Count.ShouldBeLessThan(SIZE * SIZE);
 
       var menu = new Node3D();
@@ -158,7 +154,6 @@ public class BoardBatchTest(Node testScene) : TestClass(testScene) {
       var table = new BoardRenderer();
       menu.AddChild(table);
       table.RenderFull(state);
-      await Frames(2);
       Tiles().All(Shown(table.GetNode("Scenery")).Contains).ShouldBeTrue();
     }
     finally {
