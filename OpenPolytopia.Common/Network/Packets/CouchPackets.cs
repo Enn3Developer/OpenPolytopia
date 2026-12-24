@@ -52,6 +52,10 @@ public partial class YourTurnPacket : IPacket {
   [PacketField] public string PlayerName = "";
 }
 
+/// <summary>The same account has come in from somewhere else, and there is only one chair: this connection is about to end.</summary>
+[GeneratedPacket]
+public partial class ElsewherePacket : IPacket { }
+
 internal static class CouchPacketRegistration {
   [System.Runtime.CompilerServices.ModuleInitializer]
   internal static void Register() {
@@ -62,5 +66,6 @@ internal static class CouchPacketRegistration {
     PacketRegistrar.RegisterPacket<SatDownPacket>(98);
     PacketRegistrar.RegisterPacket<HurryPacket>(99);
     PacketRegistrar.RegisterPacket<YourTurnPacket>(102);
+    PacketRegistrar.RegisterPacket<ElsewherePacket>(103);
   }
 }

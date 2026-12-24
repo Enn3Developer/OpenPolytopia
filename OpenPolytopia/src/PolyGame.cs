@@ -822,17 +822,21 @@ public partial class PolyGame : Node3D {
   }
 
   private void OnDisconnected() {
+    if (_network.IsElsewhere) {
+      GetTree().ChangeSceneToFile("res://src/Game.tscn");
+      return;
+    }
     _orderedAt = 0;
     _hasClock = false;
     _lastClockSecond = long.MinValue;
     _lastClockOverdue = false;
     _hud.UpdateClock(0, 0, 0, false, false);
-    _hud.ShowToast("Disconnected from server — reconnecting...", UiTheme.Danger);
+    _hud.ShowToast("The connection is gone. Trying again...", UiTheme.Danger);
   }
 
   private void OnAuthenticated(bool ok) {
     if (ok && _state.GameId != 0) {
-      _hud.ShowToast("Reconnected — syncing match...", UiTheme.Sea);
+      _hud.ShowToast("Back at the table", UiTheme.Sea);
       _network.OpenGame(_state.GameId);
     }
   }

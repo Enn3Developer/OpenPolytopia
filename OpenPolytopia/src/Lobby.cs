@@ -235,12 +235,16 @@ public partial class Lobby : Control {
   }
 
   private void OnNetworkDisconnected() {
+    if (_network.IsElsewhere) {
+      GetTree().ChangeSceneToFile("res://src/Game.tscn");
+      return;
+    }
     _activeGames.Clear();
     RefreshActiveGames();
     (_requestedGameId, _awaitingStartedGame, _seen) = (0, false, null);
     RefreshLobbies();
     RefreshGames();
-    Say(_network.Incompatible ? Game.IncompatibleMessage : "Disconnected from the server. Trying again...", error: true);
+    Say(_network.Incompatible ? Game.IncompatibleMessage : _network.AtHome ? "The table is changing hands. One moment..." : "The connection is gone. Trying again...", error: !_network.AtHome);
   }
 
   private static string TribeName(uint tribe) => TechCatalog.TribeName((TribeType)tribe);

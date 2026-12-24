@@ -106,6 +106,7 @@ public partial class GameServer {
     if (result == null) SendTo(c.Id, new AuthenticationPacket { Retryable = retryable });
     else {
       foreach (var prev in _authenticated.Where(p => p.Value == result.Account.Id).Select(p => p.Key).ToArray()) {
+        SendTo(prev, new ElsewherePacket());
         DetachConnection(prev);
         Kick(prev);
       }

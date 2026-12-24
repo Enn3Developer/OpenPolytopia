@@ -93,6 +93,32 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
     (network.PlayerId, network.AccountName).ShouldBe((clara, "Clara"));
   });
 
+  [Test, Timeout(40_000)]
+  public async Task TestAnotherWindowPlaysWithTheSameMatches() {
+    var (path, before) = (Path.Combine(Directory.CreateTempSubdirectory("openpolytopia-window-").FullName, "home.db"), HomeServer.FilePath);
+    HomeServer.FilePath = path;
+    try {
+      using (var other = HomeServer.TakeKey(path)) {
+        other.ShouldNotBeNull();
+        HomeServer.TakeKey(path).ShouldBeNull("There is one key");
+        var asking = HomeServer.OpenAsync();
+        await Task.Delay(150);
+        asking.IsCompleted.ShouldBeFalse("The other window is still opening");
+        HomeServer.WriteOnTheDoor(path, 4242);
+        (await asking).ShouldBe(4242);
+        File.Exists(path).ShouldBeFalse("Nobody else touches the matches");
+      }
+      // The other window closes: now the matches are here.
+      (await HomeServer.OpenAsync()).ShouldNotBe(4242);
+      HomeServer.TakeKey(path).ShouldBeNull();
+      File.Exists(path).ShouldBeTrue();
+    }
+    finally {
+      HomeServer.Close();
+      HomeServer.FilePath = before;
+    }
+  }
+
   private static bool Ask(NetworkNode network) {
     if (Engine.GetProcessFrames() % 30 == 0) network.RefreshMyGames();
     return false;

@@ -108,6 +108,16 @@ public class CouchTest {
   }
 
   [Fact]
+  public async Task TestWhoIsReplacedKnowsWhy() {
+    await using var server = await TestServer.StartTempAsync();
+    using var clara = await server.RegisterAsync("double_clara");
+    using var again = await TestClient.ConnectAsync(server);
+    (await again.LoginAsync(clara.Name)).Ok.ShouldBeTrue();
+    await clara.ExpectAsync<ElsewherePacket>();
+    (await again.GetMyGamesAsync()).Games.ShouldBeEmpty("The last one who comes in stays");
+  }
+
+  [Fact]
   public async Task TestABotStandsUpForAFriend() {
     await using var server = await TestServer.StartTempAsync(house: TestGames.PASSWORD);
     using var clara = await server.RegisterAsync("polite_clara");

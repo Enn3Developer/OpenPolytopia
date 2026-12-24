@@ -60,6 +60,8 @@ public partial class NetworkNode : Node {
   private static Profile? _profile;
   /// <summary>Whether the player went back to the profiles: until one of them is chosen, nobody connects.</summary>
   private static bool _away;
+  /// <summary>Whether that is because somebody has come in with the same account from somewhere else.</summary>
+  private static bool _elsewhere;
   private static bool _connecting;
   private static int _connectGeneration;
   private static int _disconnectedFlag;
@@ -80,6 +82,8 @@ public partial class NetworkNode : Node {
   public bool AuthenticationRetryable => _retryable;
   /// <summary>Whether the server refused the last connection because it speaks another version of the game.</summary>
   public bool Incompatible => _incompatible;
+  /// <summary>Whether the same account has come in from another window, or from another computer. Coming back is up to the player: two games would pull the same chair forever.</summary>
+  public bool IsElsewhere => _elsewhere;
   public uint ConnectionId => _connectionId;
   public uint PlayerId => _accountId;
   public string AccountName => _accountName;
@@ -247,6 +251,11 @@ public partial class NetworkNode : Node {
       if (Daily != null) Daily.GameId = p.GameId;
       OnDailyReady?.Invoke(p);
     });
+    On<ElsewherePacket>(_ => {
+      (_profile, _away, _elsewhere) = (null, true, true);
+      Disconnect();
+      OnDisconnected?.Invoke();
+    });
     On<MissedPacket>(p => _gathering = new MissedNews(p.GameId, p.Count));
     On<SatDownPacket>(p => {
       _owner ??= (_accountId, _accountName);
@@ -319,7 +328,7 @@ public partial class NetworkNode : Node {
 
   private void Go(ServerAddress server, Profile? profile) {
     // Whatever was wrong with the last server has nothing to do with this one.
-    (_server, _profile, _away, _incompatible) = (server, profile, false, false);
+    (_server, _profile, _away, _incompatible, _elsewhere) = (server, profile, false, false, false);
     DropConnection(DateTime.MaxValue);
     if (!server.IsHere) HomeServer.Close();
     Interlocked.Exchange(ref _disconnectedFlag, 0);

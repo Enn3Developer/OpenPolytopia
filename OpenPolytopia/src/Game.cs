@@ -33,6 +33,8 @@ public partial class Game : Control {
 
   private static string Version => ProjectSettings.GetSetting("application/config/version").AsString();
 
+  private const string ELSEWHERE_MESSAGE = "You have sat down somewhere else. Press your name to come back here";
+
   internal static string IncompatibleMessage =>
     $"This server plays another version of the game (this is {Version}): whichever is older has to be updated";
 
@@ -94,6 +96,7 @@ public partial class Game : Control {
     // Who has started the game for a server in particular knows where to go.
     else if (_network.Profile == null && (_network.Away ? Profiles.All.Count > 0 : !NetworkNode.HasServerOfItsOwn)) ShowProfiles();
     else ShowForm(_network.Profile);
+    if (_network.IsElsewhere) SetStatus(ELSEWHERE_MESSAGE, UiTheme.Brass);
     if (_network.Authenticated) OnAuthenticated(true);
   }
 
@@ -268,6 +271,11 @@ public partial class Game : Control {
   }
 
   private void OnNetworkDisconnected() {
+    if (_network.IsElsewhere) {
+      ShowProfiles();
+      SetStatus(ELSEWHERE_MESSAGE, UiTheme.Brass);
+      return;
+    }
     // Until somebody has chosen where to play, a server that doesn't answer is nobody's business.
     if (!_formView.Visible && _network.Profile == null) return;
     if (_network.Incompatible) SetStatus(IncompatibleMessage, UiTheme.Danger);
