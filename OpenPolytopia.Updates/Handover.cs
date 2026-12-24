@@ -335,7 +335,10 @@ public sealed class Handover {
   }
 
   private IDisposable? WaitForKey() {
-    foreach (var _ in Moments(_closing)) if (_workshop.TakeKey() is { } key) return key;
+    foreach (var _ in Moments(_closing)) {
+      if (_workshop.TakeKey(isNew: false) is { } key) return key;
+      if (!_workshop.Exists) break;
+    }
     return null;
   }
 
@@ -354,11 +357,13 @@ public sealed class Handover {
     // Whoever has sent us leaves as soon as they hear this, and then the key should already be taken. If somebody else has it, they have
     // to leave all the same.
     var play = true;
-    using (var first = _workshop.TakeKey()) {
+    using (var first = _workshop.TakeKey(isNew: false)) {
+      // Whoever comes to watch can be so late that there is nothing left, not even the workshop.
+      if (!_workshop.Exists) return;
       _workshop.SayHello();
       using var key = first ?? WaitForKey();
       if (key == null) {
-        _log("Somebody else is at it");
+        _log("Somebody else is at it, or has already done it");
         return;
       }
       try { play = Work(errand); }

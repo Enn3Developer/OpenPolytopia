@@ -89,7 +89,8 @@ public sealed class UpdateInstallerTest : IDisposable {
     catch (PowerCutException) { return false; }
   }
 
-  public static TheoryData<bool, bool> Disks => new() { { false, false }, { false, true }, { true, false }, { true, true } };
+  /// <summary>Whether it's an application of macOS, and whether the disk knows how to let two things change places. Windows has never heard of the first ones.</summary>
+  public static TheoryData<bool, bool> Disks => OperatingSystem.IsWindows() ? new() { { false, false }, { false, true } } : new() { { false, false }, { false, true }, { true, false }, { true, true } };
 
   [Theory]
   [MemberData(nameof(Disks))]
@@ -273,10 +274,10 @@ public sealed class UpdateInstallerTest : IDisposable {
   public void TestACopyKnowsWhetherItCanBeReplaced() {
     var scene = Set(isBundle: false);
     scene.Game.FindObstacle().ShouldBe(Obstacle.None);
-    Set(isBundle: true).Game.FindObstacle().ShouldBe(Obstacle.None);
     Installation.Of(Path.Combine(_root, "somewhere", "Game.exe")).FindObstacle().ShouldBe(Obstacle.NotAPackage);
     if (OperatingSystem.IsWindows()) return;
 
+    Set(isBundle: true).Game.FindObstacle().ShouldBe(Obstacle.None);
     var moved = Path.Combine(_root, "AppTranslocation", "1234", "d");
     Directory.CreateDirectory(Path.GetDirectoryName(moved)!);
     Directory.Move(Set(isBundle: true).Folder, moved);
@@ -291,5 +292,8 @@ public sealed class UpdateInstallerTest : IDisposable {
   [Theory]
   [InlineData("/Users/zoe/Downloads", true), InlineData("/Users/zoe/Documents/Games", true), InlineData("/Users/zoe/Desktop", true), InlineData("/Volumes/STICK", true),
    InlineData("/Applications", false), InlineData("/Users/zoe/Applications", false), InlineData("/Users/zoe/Downloads of mine", false), InlineData("/Users/zoe/Games", false)]
-  public void TestSomeFoldersArePrivateOnAMac(string folder, bool isPrivate) => Installation.IsPrivate(folder, "/Users/zoe").ShouldBe(isPrivate);
+  public void TestSomeFoldersArePrivateOnAMac(string folder, bool isPrivate) {
+    // Windows writes the names of folders in its own way.
+    if (!OperatingSystem.IsWindows()) Installation.IsPrivate(folder, "/Users/zoe").ShouldBe(isPrivate);
+  }
 }

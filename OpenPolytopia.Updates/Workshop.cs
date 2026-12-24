@@ -94,9 +94,10 @@ public sealed class Workshop {
   }
 
   /// <summary>Whoever puts something together or in place has the key, and there is only one. Null if somebody else has it.</summary>
-  public IDisposable? TakeKey() {
+  /// <param name="isNew">Whether to open the workshop if there is none. Whoever comes to finish something has nothing to do in an empty one.</param>
+  public IDisposable? TakeKey(bool isNew = true) {
     try {
-      Open();
+      if (isNew) Open();
       return new FileStream(KeyFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
     }
     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
