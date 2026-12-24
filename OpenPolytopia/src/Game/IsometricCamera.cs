@@ -18,6 +18,8 @@ public partial class IsometricCamera : Node3D {
   private const float DRAG_PAN_LERP_SPEED = 26f;
   /// <summary>How fast it goes when nobody is in a hurry.</summary>
   private const float STROLL_SPEED = 2.4f;
+  /// <summary>From farther away than this the pieces are too small to be looked at.</summary>
+  private const float FARTHEST = 26f;
   private const float KEY_PAN_SPEED_FACTOR = 1.05f;
   private const float TRACKPAD_PAN_SCALE = 20f;
   private const float DRAG_THRESHOLD_PX = 7f;
@@ -120,13 +122,24 @@ public partial class IsometricCamera : Node3D {
   /// goes to a tile.
   /// </summary>
   public void StepBack(float above, float below, Vector2I tile) {
-    const float farthest = 26f;
     EnsureInitialized();
     var (size, middle) = WholeBoard(above, below);
-    _maxZoom = Mathf.Max(_maxZoom, Mathf.Min(size, farthest));
-    _targetSize = Mathf.Max(_targetSize, Mathf.Min(size, farthest));
-    _targetPosition = ClampPosition(size <= farthest ? new Vector3(middle, 0f, middle) : new Vector3(tile.X * _tileSize, 0f, tile.Y * _tileSize));
+    _maxZoom = Mathf.Max(_maxZoom, Mathf.Min(size, FARTHEST));
+    _targetSize = Mathf.Max(_targetSize, Mathf.Min(size, FARTHEST));
+    _targetPosition = ClampPosition(size <= FARTHEST ? new Vector3(middle, 0f, middle) : new Vector3(tile.X * _tileSize, 0f, tile.Y * _tileSize));
     _isStrolling = true;
+  }
+
+  /// <summary>The other way round: from the whole board, or as much of it as makes sense, slowly closer to a tile.</summary>
+  public void LeanIn(Vector2I tile) {
+    EnsureInitialized();
+    var (size, middle) = WholeBoard(0.1f, 0.05f);
+    var target = new Vector3(tile.X * _tileSize, 0f, tile.Y * _tileSize);
+    _maxZoom = Mathf.Max(_maxZoom, Mathf.Min(size, FARTHEST));
+    SetCameraSize(Mathf.Min(size, FARTHEST));
+    Position = _cachedPosition = ClampPosition(size <= FARTHEST ? new Vector3(middle, 0f, middle) : target);
+    (_targetSize, _targetPosition, _isStrolling) = (DEFAULT_ZOOM, ClampPosition(target), true);
+    TellBoard();
   }
 
   /// <summary>Steps back until the whole board is on screen, with some room left free above and below it.</summary>

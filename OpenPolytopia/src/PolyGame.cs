@@ -363,7 +363,9 @@ public partial class PolyGame : Node3D {
       if (!_hasInitialFocus) {
         _hasInitialFocus = true;
         var start = _state.FindMyCapital() ?? new Vector2I((int)(_state.WorldSize / 2), (int)(_state.WorldSize / 2));
-        _camera.FocusOnTile(start, instant: true);
+        // A match begins with a look at the whole table.
+        if (_state.Turn <= 1 && !_state.Over) _camera.LeanIn(start);
+        else _camera.FocusOnTile(start, instant: true);
       }
     }
 
