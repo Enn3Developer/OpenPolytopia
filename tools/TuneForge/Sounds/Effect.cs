@@ -13,8 +13,8 @@ public sealed record Effect(string Name, int Takes, double Seconds, double Loud,
   public double Room { get; init; } = -9;
   /// <summary>Seconds for the echoes to fade away.</summary>
   public double Echo { get; init; } = 0.45;
-  /// <summary>Whether it's played by musicians: chords that are pushed like a blow would growl.</summary>
-  public bool IsMusic { get; init; }
+  /// <summary>Whether it holds notes, instead of being over at once: a chord that is pushed like a blow would growl.</summary>
+  public bool HoldsNotes { get; init; }
 
   public IEnumerable<string> Files => Takes == 1 ? [Name] : Enumerable.Range(1, Takes).Select(i => $"{Name}_{i}");
 }
@@ -36,7 +36,7 @@ public static class Booth {
     effect.Perform(take, number);
     var (near, _) = Room.Place(take.Tape, _seat, loops: false);
     var (far, _) = Room.Echo(take.Tape, take.Tape, effect.Echo, loops: false);
-    Sound.Pass(far, false, Filter.LowPass(effect.IsMusic ? 7500 : 4800).Next);
+    Sound.Pass(far, false, Filter.LowPass(effect.HoldsNotes ? 5800 : 4800).Next);
     var room = effect.Room + Loudness.Loudest(near, 0.2) - Loudness.Loudest(far, 0.2);
     Sound.Add(near, far, 0, Sound.FromDecibels(room), loops: false);
 
@@ -44,22 +44,22 @@ public static class Booth {
     Filter[] tone = [Filter.HighPass(55), Filter.HighShelf(9000, -1.5)];
     Sound.Pass(near, false, x => tone[1].Next(tone[0].Next(x)));
     Sound.FadeOut(near, effect.Seconds * 0.3);
-    return Trim(Level(near, effect.Loud, effect.IsMusic));
+    return Trim(Level(near, effect.Loud, effect.HoldsNotes));
   }
 
   /// <summary>
   /// Makes it as loud as it has to be. The peaks of a blow are over before anybody hears them, and can be rounded off, as tape
   /// does; when a chord sticks out, somebody has to lean on the volume.
   /// </summary>
-  private static float[] Level(float[] sound, double loud, bool isMusic) {
+  private static float[] Level(float[] sound, double loud, bool holdsNotes) {
     var ceiling = Sound.FromDecibels(CEILING);
     var gain = Sound.FromDecibels(loud - Loudness.Loudest(sound, 0.2));
     var most = ceiling / sound.Max(Math.Abs) * Sound.FromDecibels(MOST_PRESS);
     var result = sound;
     for (var i = 0; i < 6; i++) {
       gain = Math.Min(gain, most);
-      result = Array.ConvertAll(sound, x => (float)(isMusic ? x * gain : Press(x * gain, ceiling)));
-      if (isMusic) Lean(result, ceiling);
+      result = Array.ConvertAll(sound, x => (float)(holdsNotes ? x * gain : Press(x * gain, ceiling)));
+      if (holdsNotes) Lean(result, ceiling);
       gain *= Sound.FromDecibels(loud - Loudness.Loudest(result, 0.2));
     }
     return result;

@@ -22,7 +22,7 @@ public class SoundManagerTest(Node testScene) : TestClass(testScene) {
     SoundClip.Click => 0.25,
     SoundClip.Knock or SoundClip.Select => 0.5,
     SoundClip.Move or SoundClip.Attack or SoundClip.Error or SoundClip.Clink => 0.7,
-    SoundClip.Kill or SoundClip.Build or SoundClip.Train or SoundClip.Splash or SoundClip.Rustle or SoundClip.Breath or SoundClip.Page => 1.1,
+    SoundClip.Kill or SoundClip.Build or SoundClip.Train or SoundClip.Splash or SoundClip.Rustle or SoundClip.Breath or SoundClip.Page => 1.2,
     SoundClip.Victory or SoundClip.Defeat => 2.0,
     _ => 1.7,
   };

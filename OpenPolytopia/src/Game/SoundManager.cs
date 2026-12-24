@@ -101,7 +101,7 @@ public partial class SoundManager : Node {
   /// <summary>Plays the two bells of an alarm clock.</summary>
   public void PlayRing() => PlayClip(SoundClip.Ring, 0f, -5f);
 
-  /// <summary>Plays two small bars of wood, the second one higher: something has been picked.</summary>
+  /// <summary>Plays a finger on a piece, and the piece that comes up.</summary>
   public void PlaySelect() => PlayClip(SoundClip.Select, 0.0f);
 
   /// <summary>Plays a piece that hops from a tile to the next.</summary>
@@ -119,22 +119,22 @@ public partial class SoundManager : Node {
   /// <summary>Plays a harp that makes somebody change their mind.</summary>
   public void PlayConvert() => PlayClip(SoundClip.Convert, 0.0f);
 
-  /// <summary>Plays a mallet on a peg.</summary>
+  /// <summary>Plays three blows of a hammer on a nail.</summary>
   public void PlayBuild() => PlayClip(SoundClip.Build, 0.02f);
 
-  /// <summary>Plays a new piece that comes down on the board, and somebody who announces it.</summary>
+  /// <summary>Plays a new piece that comes down on the board, and the drum that greets it.</summary>
   public void PlayTrain() => PlayClip(SoundClip.Train, 0.0f);
 
-  /// <summary>Plays an idea: a celesta and a harp.</summary>
+  /// <summary>Plays an idea: a guitar that gets there one note at a time.</summary>
   public void PlayTech() => PlayClip(SoundClip.Tech, 0.0f);
 
-  /// <summary>Plays a fanfare for a city that has been taken.</summary>
+  /// <summary>Plays drums and all the strings of a guitar: a city has been taken.</summary>
   public void PlayCapture() => PlayClip(SoundClip.Capture, 0.0f);
 
-  /// <summary>Plays a run up a marimba: something has grown.</summary>
+  /// <summary>Plays steps up a marimba: something has grown.</summary>
   public void PlayLevelUp() => PlayClip(SoundClip.LevelUp, 0.0f);
 
-  /// <summary>Plays bells and a harp: nobody knew that this was here.</summary>
+  /// <summary>Plays a stone that is moved, and something that glitters behind it.</summary>
   public void PlayRuin() => PlayClip(SoundClip.Ruin, 0.0f);
 
   /// <summary>Plays two notes that call whoever has to play.</summary>
@@ -143,10 +143,10 @@ public partial class SoundManager : Node {
   /// <summary>Plays two dull knocks, the second one lower: no.</summary>
   public void PlayError() => PlayClip(SoundClip.Error, 0.0f);
 
-  /// <summary>Plays the whole band, for who has won.</summary>
+  /// <summary>Plays short, short, long, with everybody at the table, for who has won.</summary>
   public void PlayVictory() => PlayClip(SoundClip.Victory, 0.0f);
 
-  /// <summary>Plays three notes that go down, for who hasn't.</summary>
+  /// <summary>Plays three notes that go down and a king that tips over, for who hasn't.</summary>
   public void PlayDefeat() => PlayClip(SoundClip.Defeat, 0.0f);
 
   /// <summary>Plays a sheet of paper that is turned over and falls on the others.</summary>
