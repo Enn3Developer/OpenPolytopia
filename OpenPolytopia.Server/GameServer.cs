@@ -151,6 +151,7 @@ public partial class GameServer : IDisposable {
     RegisterAccountHandlers();
     RegisterDailyHandlers();
     RegisterCouchHandlers();
+    RegisterMedalHandlers();
     _dispatcher.Register<SetNamePacket>(ManageSetName);
     _dispatcher.Register<GetLobbiesPacket>((c, _) =>
       SendTo(c.Id, new GetLobbiesResponsePacket { Lobbies = [.. _lobbyManager.Lobbies.Select(_lobbyManager.Look)] }));

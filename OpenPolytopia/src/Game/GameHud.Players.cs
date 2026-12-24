@@ -168,16 +168,6 @@ public partial class GameHud {
 
   // Final standings -----------------------------------------------------------------------------------------------
 
-  private static PanelContainer BuildStanding(int rank, GamePlayerData player, bool mine) {
-    var color = TechCatalog.PlayerColor(player.PlayerId);
-    var place = Ui.Text($"{rank}", "Number", UiTheme.InkSoft, HorizontalAlignment.Center);
-    place.CustomMinimumSize = new Vector2(26f, 0f);
-    var name = Ui.Row(8, Ui.Text(PlayerDisplayName(player), "Strong", player.Alive ? UiTheme.Ink : UiTheme.InkFaint).Sized(18));
-    AddTags(name, player);
-    return Ui.Panel(mine ? "InsetMine" : "Inset", Ui.Row(12,
-      place, new Medallion(38f, player.Alive ? color : UiTheme.InkFaint, PortraitStudio.Head((TribeType)player.Tribe, color)), name.Grow(), Ui.Text($"{player.Score}", "Number")));
-  }
-
   private static List<GamePlayerData> SortedPlayers(ClientGameState state) =>
     state.Players
       .OrderByDescending(p => p.PlayerId == state.Winner && state.Winner != 0)

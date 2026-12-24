@@ -21,6 +21,7 @@ public static class Catalog {
     .. Tokens.All(),
     .. Faces.All(),
     .. Book.All(),
+    .. Medals.All(),
     .. Wordmark.All(),
   ];
 }

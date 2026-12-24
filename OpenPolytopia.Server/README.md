@@ -25,8 +25,8 @@ Completed games remain available to their members.
 
 ### Updating from 0.3
 
-The first start upgrades the database to schema 6 by itself: lobbies and matches get a row and a name each, and the matches of
-the day a board of scores. Matches in progress and open lobbies go on where they were. There is no way back: 0.3 refuses an
+The first start upgrades the database to schema 7 by itself: lobbies and matches get a row and a name each, the matches of the
+day a board of scores, and everybody a shelf for their medals. Matches in progress and open lobbies go on where they were. There is no way back: 0.3 refuses an
 upgraded database, so keep a backup.
 
 The protocol is `0.5.0`: clients of version 0.3 are refused at the handshake and have to be updated together with the server.
@@ -126,6 +126,20 @@ Every day at midnight UTC there is a new one, the same for everybody: `DailyMatc
 from the date and from a number that only this server knows (`Box` in the saved state), so that nobody can rehearse it
 elsewhere. `GetDailyPacket` asks about it, `PlayDailyPacket` opens it or goes back to it. What counts is the score at the end of
 the first and only try, in the table `daily_results`; resigning is an end too.
+
+## Medals, and how a match went
+
+When a match ends `MedalJudge` decides what each person has earned, in the same transaction that writes the history: from the
+result, from what the `Game` still knows (`Feats`), from the recording (`MatchTale`) and from the matches before it (`Career`).
+Everybody gets a medal once, with the match it comes from (table `medals`). It makes no difference whether the others were
+people or bots; a match that ends before the fourth turn gives nothing, and neither does walking out. To add one, put it at the
+end of `Medal`, say when in `MedalJudge`, and give it a model and some words in the client.
+
+| Packet | What it asks |
+| --- | --- |
+| `GetMedalsPacket` | One's own shelf, with the tribes one has won with. With `Looking`, what is new now won't be new the next time |
+| `GetEndingPacket` | A match that is over: its `MatchTale`, the medals it has given to whoever asks (at home, to everybody at the computer), and how they stand against the other people who were there |
+| `GetHeadToHeadPacket` | How the matches with some other people have gone. Bots have no past |
 
 ## A server inside the game
 

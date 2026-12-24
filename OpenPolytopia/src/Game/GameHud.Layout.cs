@@ -68,12 +68,6 @@ public partial class GameHud {
   private Control _cityRewardOverlay = null!;
   private Label _cityRewardTitle = null!;
   private readonly RewardCard[] _rewardCards = new RewardCard[2];
-  private Control _gameOverOverlay = null!;
-  private Button _rematchButton = null!;
-  private Medallion _gameOverHead = null!;
-  private Label _gameOverTitle = null!;
-  private Label _gameOverSubtitle = null!;
-  private VBoxContainer _gameOverLeaderboard = null!;
   private SettingsWindow _settings = null!;
   private Question _question = null!;
 
@@ -344,20 +338,7 @@ public partial class GameHud {
       cards,
       Ui.Button("Decide Later", "SmallButton", CloseCityRewardModal).Centered())));
 
-    _gameOverHead = new Medallion(150f, UiTheme.PaperShade);
-    _gameOverTitle = Ui.Text("", "Display", align: HorizontalAlignment.Center).Sized(66);
-    _gameOverSubtitle = Ui.Text("", "Caption", align: HorizontalAlignment.Center).Sized(18);
-    _gameOverLeaderboard = Ui.Column(5);
-    var window = Ui.Panel("Modal", Ui.Column(18,
-      Ui.Overhang(_gameOverHead, new Vector2(150f, 42f), new Vector2(0f, -108f)).Centered(),
-      Ui.Column(-8, _gameOverTitle, _gameOverSubtitle),
-      _gameOverLeaderboard,
-      Ui.Row(12,
-        _rematchButton = Ui.Button("Rematch", "PrimaryButton", () => OnRematchPressed?.Invoke()).Grow(),
-        Ui.Button("Watch Replay", "Button", () => OnWatchReplayPressed?.Invoke()).Grow(),
-        Ui.Button("Back to Lobby", "Button", () => OnBackToLobbyPressed?.Invoke()).Grow())));
-    window.CustomMinimumSize = new Vector2(600f, 0f);
-    _gameOverOverlay = AddWindow(window);
+    _gameOverOverlay = BuildEnding();
 
     _settings = new SettingsWindow();
     _question = new Question();

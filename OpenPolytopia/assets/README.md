@@ -9,6 +9,7 @@ gaming table. Nothing is modelled in code: the game only loads the files in this
 | `models/tokens/` | The little things used as icons in the interface: coin, heart, sword, book… |
 | `models/table/` | The tray, and what somebody left around it |
 | `models/occasions/` | What comes on the table on some days of the year |
+| `models/medals/` | What one gets for a match, the ribbons, and the shelf it all ends up on |
 | `materials/`, `shaders/` | The look: paint, water, table, and the markers that move on the board |
 | `stage/` | Lights and camera of the board (`stage.tscn`) and of the portraits (`portrait.tscn`), and the looks of the room during the day (`look_*.tres`) |
 | `ui/theme.tres` | Every panel, button and text style of the interface |
@@ -94,6 +95,24 @@ forget to stop, or take a click that was for the board.
 
 The cards say one of the lines in `src/Game/Sayings.cs`. Half of them are good advice, and `SayingsTest` wants a proof for each,
 with the real rules.
+
+## Medals
+
+Every medal hangs from its origin, where the ring of the ribbon goes through its own, and looks towards +Z. On the shelf there is
+only its shape until somebody earns it, and that is the model itself, pressed flat and painted dark
+(`materials/medal_mark.tres`): it has to be told from the others by its outline alone. They turn on their ribbon, so there is
+something on the back too.
+
+- `strap_a`, `strap_b` and `strap_c` are one unit of ribbon, from the origin down: the game makes them as long as it takes. `tip_*` is
+  where a ribbon ends, around the ring, and `bar` what holds a short one on its `peg`. They are painted with the last row of the
+  palette, and `src/MedalCatalog.cs` says in which color.
+- `shelf` is a slice of the board one unit wide, which gets as wide as there is room for. `shelf_end` is its right end: the left one is
+  the same in a mirror.
+- `pin` marks the tribes one has won with.
+- Nobody has drawn how they swing: `src/Ui/Dangle.cs` works it out, on the shelf and at the end of a match.
+
+To add one, put its name at the end of `Medal`, say when it's earned in `MedalJudge` (in the server), write its words in
+`MedalCatalog`, and give it a model with the same name, like `nice_round_number`. Tests look for whatever is missing.
 
 ## How a player goes
 

@@ -49,6 +49,7 @@ public partial class GameServer {
     var now = _timeProvider.GetUtcNow();
     if (_thrown.TryGetValue(c.Id, out var last) && now - last < BETWEEN_TOKENS) return;
     _thrown[c.Id] = now;
+    if (p.Reaction == Reaction.Duck) session.CountDuck(playerId);
     Throw(session, playerId, p.Reaction);
     if (BotTalk.ThrowBack(session, p.Reaction) is { } back) _ = LaterAsync(session.Id, match => Throw(match, back.Bot, back.Reaction));
   }

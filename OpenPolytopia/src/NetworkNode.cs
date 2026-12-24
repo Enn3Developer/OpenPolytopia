@@ -26,8 +26,8 @@ using Godot;
 public partial class NetworkNode : Node {
   public static NetworkNode? Instance { get; private set; }
   public static bool PendingRematch { get; set; }
-  /// <summary>The match of the day, as the server has told it last.</summary>
-  public DailyPacket? Daily { get; private set; }
+  /// <summary>The match of the day, as the server has told it last: in the lobby, but the match has to know it too.</summary>
+  public DailyPacket? Daily => _daily;
   /// <summary>The table of the last match that started, for those who want another one like it.</summary>
   public static LobbyData? LastTable { get; private set; }
   public const int MIN_USERNAME_LENGTH = 3, MAX_USERNAME_LENGTH = 32;
@@ -52,6 +52,7 @@ public partial class NetworkNode : Node {
   private static readonly HashSet<ulong> _closingGameIds = [];
   private static GameStatePacket? _activeGameState;
   private static GameClockPacket? _activeGameClock;
+  private static DailyPacket? _daily;
   /// <summary>What the player has missed of the match that is opening: while it comes, and until somebody shows it.</summary>
   private static MissedNews? _gathering, _missed;
   /// <summary>Whose game this is, while somebody else is sitting in front of the same computer.</summary>
@@ -244,11 +245,11 @@ public partial class NetworkNode : Node {
     On<HostActionResponsePacket>(p => HostActionResponded?.Invoke(p));
     On<LeaderboardPacket>(p => LeaderboardReceived?.Invoke(p));
     On<DailyPacket>(p => {
-      Daily = p;
+      _daily = p;
       OnDaily?.Invoke(p);
     });
     On<DailyReadyPacket>(p => {
-      if (Daily != null) Daily.GameId = p.GameId;
+      if (_daily != null) _daily.GameId = p.GameId;
       OnDailyReady?.Invoke(p);
     });
     On<ElsewherePacket>(_ => {
@@ -265,6 +266,7 @@ public partial class NetworkNode : Node {
     });
     On<MatchHistoryPacket>(p => MatchHistoryReceived?.Invoke(p));
     On<MatchReplayPacket>(p => MatchReplayReceived?.Invoke(p));
+    ListenAboutMedals();
   }
 
   public override void _EnterTree() {
@@ -329,6 +331,7 @@ public partial class NetworkNode : Node {
   private void Go(ServerAddress server, Profile? profile) {
     // Whatever was wrong with the last server has nothing to do with this one.
     (_server, _profile, _away, _incompatible, _elsewhere) = (server, profile, false, false, false);
+    ForgetThePast();
     DropConnection(DateTime.MaxValue);
     if (!server.IsHere) HomeServer.Close();
     Interlocked.Exchange(ref _disconnectedFlag, 0);
@@ -337,6 +340,7 @@ public partial class NetworkNode : Node {
   /// <summary>Leaves the server without logging out, to choose another profile.</summary>
   public void Leave() {
     (_profile, _away) = (null, true);
+    ForgetThePast();
     Disconnect();
     HomeServer.Close();
   }
@@ -900,6 +904,7 @@ public partial class NetworkNode : Node {
     _activeGameState = null;
     _activeGameClock = null;
     (_gathering, _missed, _owner) = (null, null, null);
+    ForgetThePast();
   }
   private static void ResetSessionState() {
     _connecting = _authInFlight = _loggingOut = _handshakeDone = _authenticated = _resuming = false;

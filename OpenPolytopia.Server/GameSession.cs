@@ -149,7 +149,7 @@ public partial class GameSession {
       Game.Grid.Size,
       _staticTerrain,
       Recording,
-      players) { Name = Name, Day = Day };
+      players) { Name = Name, Day = Day, Tale = TellTale(), Feats = ListFeats() };
   }
 
   public bool AddSpectator(uint connectionId) => _spectatorConnections.Add(connectionId);

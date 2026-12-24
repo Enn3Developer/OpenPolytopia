@@ -68,6 +68,7 @@ public partial class Lobby : Control {
     Sub(() => _network.OnCalledBack += OnCalledBack, () => _network.OnCalledBack -= OnCalledBack);
     Sub(() => _network.OnAuthenticated += OnAuthenticated, () => _network.OnAuthenticated -= OnAuthenticated);
     Sub(() => _network.OnDisconnected += OnNetworkDisconnected, () => _network.OnDisconnected -= OnNetworkDisconnected);
+    ListenAboutMedals();
     var clock = new Timer { WaitTime = GAMES_INTERVAL, Autostart = true };
     clock.Timeout += AskAboutGames;
     AddChild(clock);
@@ -153,7 +154,7 @@ public partial class Lobby : Control {
     var color = table != null && player != null ? SeatColor(table, player) : MyColor;
     _tribePicker.Open(_availableTribes, player != null ? (TribeType)player.Tribe : MyTribe, color, tribe => table is { TribeDraftMode: DRAFT_UNIQUE }
       ? table.Players.FirstOrDefault(p => p.Tribe == (uint)tribe && p.PlayerId != (player?.PlayerId ?? _network.PlayerId)) is { } owner ? NameOf(owner) : null
-      : null, _dressing != 0 ? player!.Name : null);
+      : null, _dressing != 0 ? player!.Name : null, WinsWith);
   }
 
   private void OnTribePicked(TribeType tribe) {
@@ -229,6 +230,7 @@ public partial class Lobby : Control {
       Say("");
       _network.RefreshLobbies();
       _network.RequestDaily();
+      _network.RequestMedals();
       AskAboutGames();
     }
     else if (!_network.AuthenticationRetryable) GetTree().ChangeSceneToFile("res://src/Game.tscn");
@@ -277,9 +279,9 @@ public partial class Lobby : Control {
   private void OnMatchReplayReceived(MatchReplayPacket packet) {
     if (packet.Result == GameActionResult.Ok) {
       _replayOverlay.Open(packet);
-      _historyStatusLabel.Text = "";
+      SayOfHistory("");
     }
-    else _historyStatusLabel.Text = $"Replay unavailable: {TechCatalog.ActionResultMessage(packet.Result)}";
+    else SayOfHistory($"Replay unavailable: {TechCatalog.ActionResultMessage(packet.Result)}");
   }
 
   private void OnActiveGamesReceived(ActiveGamesPacket packet) {

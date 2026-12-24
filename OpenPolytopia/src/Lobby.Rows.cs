@@ -42,8 +42,9 @@ public partial class Lobby {
         else _network.RequestLeaderboard(_leaderboardBracket, 25);
         break;
       case TAB_HISTORY:
-        _historyStatusLabel.Text = "Loading...";
+        SayOfHistory("Loading...");
         _network.RequestMatchHistory(0, 20);
+        _network.RequestMedals(looking: true);
         break;
       default:
         _network.RefreshLobbies();
@@ -286,6 +287,7 @@ public partial class Lobby {
     _eloTeamLabel = Stat("Team Elo", "shield");
     _recordLabel = Stat("Won / lost", "trophy");
     _bestScoreLabel = Stat("Best score", "star");
+    _medalsLabel = Stat("Medals", "medal");
     var mine = _network.Profile;
     var name = Ui.Text(mine?.Name ?? "", "Title").Grow();
     var server = Ui.Text(mine?.Server.ToString() ?? "", "Caption").Grow();
@@ -301,14 +303,14 @@ public partial class Lobby {
 
     _historyStatusLabel = Ui.Text("", "Caption");
     _historyRows = Ui.Column(7);
-    return Ui.Row(24, profile, Ui.Sheet("Recent matches", Ui.Column(10, Ui.Scroll(_historyRows).Tall(), _historyStatusLabel).Tall()).Grow());
+    return Ui.Row(24, profile, UnderTheShelf(Ui.Sheet("Recent matches", Ui.Column(10, Ui.Scroll(_historyRows).Tall(), _historyStatusLabel).Tall())));
   }
 
   private void OnMatchHistoryReceived(MatchHistoryPacket packet) {
     (_elo1v1Label.Text, _eloFfaLabel.Text, _eloTeamLabel.Text) = ($"{packet.Elo1v1}", $"{packet.EloFfa}", $"{packet.EloTeam}");
     (_recordLabel.Text, _bestScoreLabel.Text) = ($"{packet.Wins} / {packet.Losses}", $"{packet.HighestScore}");
     Ui.Clear(_historyRows);
-    _historyStatusLabel.Text = "";
+    SayOfHistory("");
     if (packet.Matches.Count == 0) _historyRows.AddChild(Nothing("notebook", "The matches you finish are written here."));
     foreach (var match in packet.Matches) {
       var rules = $"{GameModeName(match.GameMode)}, {MapTypeName(match.MapType)} {match.WorldSize}×{match.WorldSize}";
@@ -319,7 +321,7 @@ public partial class Lobby {
         match.IsRanked ? Ui.Pill($"{match.MyEloDelta:+0;−0;0} Elo", match.MyEloDelta >= 0 ? UiTheme.Success : UiTheme.Danger) : Ui.Pill("Unranked", UiTheme.InkFaint));
       if (match.HasReplay) {
         var watch = Ui.Button("Watch Replay", "SmallButton", () => {
-          _historyStatusLabel.Text = "Loading the replay...";
+          SayOfHistory("Loading the replay...");
           _network.RequestMatchReplay(match.GameId);
         }, "film");
         watch.SizeFlagsVertical = SizeFlags.ShrinkCenter;
