@@ -50,8 +50,8 @@ internal sealed partial class Almanac {
     TroopType? Which(Func<Troop, bool> does) => _troopTypes.Where(other => Troops.IsRegistered(other) && does(Troops[other])).Cast<TroopType?>().FirstOrDefault();
     string One(TroopType other) => Capital(A(TechCatalog.TroopDisplayName(other)));
 
-    if (unit.Cost > 0) return ($"{(unit.Skills.HasSkill(Skill.Water) ? "Cities by the water train it" : "Cities train it")} for {unit.Cost}★{lesson}.", links);
-    if (unit.UpgradeCost > 0) return ($"A Raft in your own waters becomes one for {unit.UpgradeCost}★{lesson}.", [.. links, new Link(IdOf(TroopType.Raft), "What it was before")]);
+    if (unit.Cost > 0) return ($"{(unit.Skills.HasSkill(Skill.Water) ? "Cities by the water train it" : "Cities train it")} for {unit.Cost}✪{lesson}.", links);
+    if (unit.UpgradeCost > 0) return ($"A Raft in your own waters becomes one for {unit.UpgradeCost}✪{lesson}.", [.. links, new Link(IdOf(TroopType.Raft), "What it was before")]);
     if (_tribeTypes.Any(tribe => Troops.VariantFor(tribe, TroopType.Giant) == type)) return ("A city that reaches level 5 can give you one, and so can every level after that.", [new Link(Lessons.GIFTS)]);
     if (Which(other => other.GrowsInto == type) is { } young) {
       return ($"{One(young)} becomes one after {Count(Troops[young].GrowthTurns, "turn")}.", [new Link(IdOf(young), "What it was before")]);
@@ -62,7 +62,7 @@ internal sealed partial class Almanac {
     if (agents.Count > 0) return ("They come out of a revolt, as many as the level of the city, up to five.", agents);
     return type switch {
       TroopType.Raft => ("Units that walk into a port of yours, or of a friend, go aboard one. It takes the rest of their turn.", [new Link(IdOf(BuildingType.Port))]),
-      TroopType.Polytaur => ($"An animal in a forest of yours becomes one for {TileActions.CostOf(_table, TileActionKind.EnchantAnimal)}★, once you know Forest Magic.", [ToTech(TechIds.HUNTING, TribeType.Elyrion), new Link(IdOf(Land.Animal))]),
+      TroopType.Polytaur => ($"An animal in a forest of yours becomes one for {TileActions.CostOf(_table, TileActionKind.EnchantAnimal)}✪, once you know Forest Magic.", [ToTech(TechIds.HUNTING, TribeType.Elyrion), new Link(IdOf(Land.Animal))]),
       TroopType.Segment => ("One more every time that a Centipede takes an enemy down.", [new Link(IdOf(TroopType.Centipede), "The head")]),
       _ => throw new InvalidOperationException($"nobody knows where a {type} comes from"),
     };
@@ -92,7 +92,7 @@ internal sealed partial class Almanac {
     if (unit.Skills.HasSkill(Skill.Eat)) yield return new Link(IdOf(TroopType.Segment), "After a meal");
     foreach (var other in _troopTypes) {
       if (!Troops.IsRegistered(other)) continue;
-      if (type == TroopType.Raft && Troops[other].UpgradeCost > 0) yield return new Link(IdOf(other), $"For {Troops[other].UpgradeCost}★");
+      if (type == TroopType.Raft && Troops[other].UpgradeCost > 0) yield return new Link(IdOf(other), $"For {Troops[other].UpgradeCost}✪");
       if (unit.Skills.HasSkill(Skill.Infiltrate) && AgentsOf(other).Exists(agent => agent == type || Troops[agent].BoardsAs == type)) yield return new Link(IdOf(other), "After a revolt");
     }
   }

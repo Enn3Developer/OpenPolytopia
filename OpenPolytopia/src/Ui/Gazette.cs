@@ -14,7 +14,7 @@ internal sealed partial class Gazette : Control {
   public const int ISSUE = 4;
 
   private const float WIDTH = 940f, TILT = -0.9f;
-  private const string PAPER_NAME = "The Square Gazette", DATE_LINE = "All the news that fits on a tile", PRICE = "Price: 1 star";
+  private const string PAPER_NAME = "The Square Gazette", DATE_LINE = "All the news that fits on a tile", PRICE = "Price: 1 coin";
 
   private static readonly Color _paper = Color.FromHtml("#F3EAD4"), _fold = Color.FromHtml("#D9CBAA");
 
@@ -37,7 +37,7 @@ internal sealed partial class Gazette : Control {
     "PORTRAITS: your table, on good paper. Press P.",
     "WARNING: click an enemy to see where it can go.",
     "LOST: daylight, around five. A candle has been lit.",
-    "CORRECTION: turn one had two stars too many. Sorry.",
+    "CORRECTION: turn one had two coins too many. Sorry.",
     "NOTICE: things on the table can be touched.",
     "MEDALS: twenty, on a shelf in your profile. Three are secret.",
     "TONIGHT: a tune for late hours, and one for snow.",

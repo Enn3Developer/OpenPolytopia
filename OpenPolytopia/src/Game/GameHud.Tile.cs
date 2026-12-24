@@ -194,11 +194,11 @@ public partial class GameHud {
     (_subjectHead.Disc, _subjectHead.Portrait) = (color, Portraits.Tile(state, pos));
     _subjectTitle.Text = state.CityNameAt(pos);
     if (city.Capital) _subjectTags.AddChild(Ui.Token("crown", 30f));
-    if (besieged) _subjectTags.AddChild(Ui.Pill("Besieged", UiTheme.Danger, "An enemy on the city keeps its stars from you"));
+    if (besieged) _subjectTags.AddChild(Ui.Pill("Besieged", UiTheme.Danger, "An enemy on the city keeps its coins from you"));
     _subjectStats.AddChild(Ui.Text($"Level {city.Level}", "Number"));
     if (city.Owner == (int)state.MyPlayerId) {
       _subjectStats.AddChild(Growth(city, color));
-      _subjectStats.AddChild(Ui.Counter("coin", $"+{(besieged ? 0 : Economy.YieldOf(state, (uint)tile.City))}", "Stars every turn"));
+      _subjectStats.AddChild(Ui.Counter("coin", $"+{(besieged ? 0 : Economy.YieldOf(state, (uint)tile.City))}", "Coins every turn"));
     }
     else {
       _subjectStats.AddChild(Ui.Text(PlayerDisplayName(state.GetPlayer((uint)city.Owner)), "Strong", UiTheme.OnPaper(color)));
@@ -249,7 +249,7 @@ public partial class GameHud {
     if (Construction.IsDecaying(tile)) parts.Add("Gone at the end of the turn");
     if (Construction.IsTemple(state, pos)) parts.Add($"Level {Construction.TempleLevel(state, pos)}");
     else if (Construction.LevelOf(state, pos) is > 0 and var level) parts.Add($"Level {level}");
-    if (Construction.StarsAt(state, pos) is > 0 and var stars) parts.Add($"+{stars}★ every turn");
+    if (Construction.StarsAt(state, pos) is > 0 and var stars) parts.Add($"+{stars}✪ every turn");
     if (Construction.HasNectar(state, pos)) parts.Add("Fruit");
     if (name != kind) parts.Add(kind);
     if (OverlayName(state.GetOverlay(pos)) is { Length: > 0 } overlay && overlay != name) parts.Add(overlay);
@@ -303,20 +303,20 @@ public partial class GameHud {
     var tile = state.Grid[pos];
     if (state.GetCityAt(pos) is { Owner: > 0 } city) {
       var stars = Economy.YieldOf(state, (uint)tile.City);
-      facts.Add(("Stars", stars > city.Stars ? $"+{stars} every turn, {stars - city.Stars} from its buildings" : $"+{stars} every turn"));
+      facts.Add(("Coins", stars > city.Stars ? $"+{stars} every turn, {stars - city.Stars} from its buildings" : $"+{stars} every turn"));
       // Nobody tells how many units somebody else has: some of them hide for a living.
       if (state.KnowsUnitsOf((uint)city.Owner)) facts.Add(("Units", $"{city.Troops} of {Training.CapacityOf(city)}"));
       if (city.Capital) facts.Add(("Capital", "the city to protect"));
       else if (city.Connected) facts.Add(("Connected", "it trades with the capital: +1 population in both"));
       if (city.Wall) facts.Add(("City wall", "units inside defend much better"));
-      if (city.Forge) facts.Add(("Workshop", "+1 star every turn"));
-      if (city.Parks > 0) facts.Add(("Parks", $"+{city.Parks} star{(city.Parks == 1 ? "" : "s")} every turn"));
+      if (city.Forge) facts.Add(("Workshop", "+1 coin every turn"));
+      if (city.Parks > 0) facts.Add(("Parks", $"+{city.Parks} coin{(city.Parks == 1 ? "" : "s")} every turn"));
     }
     if (Construction.TypeAt(state, pos) is { } building && TechCatalog.BuildingHint(building) is { Length: > 0 } hint)
       facts.Add((TechCatalog.BuildingDisplayName(building), hint));
     if (Construction.IsDecaying(tile)) facts.Add(("Decomposing", "gone at the end of the turn, and everything it has cost comes back"));
     if (tile.Ruin) facts.Add(("Ancient Ruin", "a unit that starts its turn here can examine it"));
-    if (ResourceName(tile) == "Starfish") facts.Add(("Starfish", $"{TileActions.STARFISH_STARS} stars for a unit that starts its turn here, with {TechCatalog.TechDisplayName(state.TechTreeOf(state.MyPlayerId).Definition.Resolve(TechIds.NAVIGATION))}"));
+    if (ResourceName(tile) == "Starfish") facts.Add(("Starfish", $"{TileActions.STARFISH_STARS} coins for a unit that starts its turn here, with {TechCatalog.TechDisplayName(state.TechTreeOf(state.MyPlayerId).Definition.Resolve(TechIds.NAVIGATION))}"));
     if (Construction.HasKelp(tile) && !Construction.IsAquaFarm(tile)) facts.Add(("Kelp", state.TribeOf(state.MyPlayerId) == TribeType.Aquarion ? "room for an Aqua Farm" : "only Aquarion know how to farm it"));
     if (tile.Roads) facts.Add(("Road", "from road to road units move twice as far"));
     if (IsLighthouse(state, pos)) facts.Add(("Lighthouse", "one in every corner: finding it brings people to your capital"));
@@ -522,7 +522,7 @@ public partial class GameHud {
 
     // What a click would do comes before what is there.
     if (selectedTile is { } sel && state.GetInfiltratePreview(sel, at) is { } infiltrate)
-      return (title, $"Infiltrate — steal {infiltrate.StealStars} stars, {infiltrate.RebelCount} {infiltrate.RebelKind} revolt");
+      return (title, $"Infiltrate — steal {infiltrate.StealStars} coins, {infiltrate.RebelCount} {infiltrate.RebelKind} revolt");
     if (hoveredAttack is { Imagined: true } duel && selectedTile is { } fighter) return (title, $"{note}\n{Thought(state, fighter, duel)}");
     if (hoveredAttack is { Drenches: true }) return (title, "Click to flood it");
     if (hoveredAttack is { Converts: true, ExpectedDamage: 0 }) return (title, "Click to bring it to your side");

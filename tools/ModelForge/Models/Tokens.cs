@@ -12,7 +12,7 @@ namespace ModelForge.Models;
 public static class Tokens {
   public static IEnumerable<Model> All() {
     foreach (var (name, build) in ((string, Func<Mesh>)[])[
-      ("star", Star), ("coin", Coin), ("heart", Heart), ("sword", Sword), ("shield", Shield), ("boot", Boot), ("bow", Bow), ("meeple", Meeple), ("crown", Crown),
+      ("star", Star), ("coin", Coin), ("coin_blank", BlankCoin), ("heart", Heart), ("sword", Sword), ("shield", Shield), ("boot", Boot), ("bow", Bow), ("meeple", Meeple), ("crown", Crown),
       ("book", Book), ("map", Map), ("chronicle", Chronicle), ("bubble", Bubble), ("spyglass", Spyglass), ("bell", Bell), ("flag", Flag), ("door", Door),
       ("hourglass", Hourglass), ("trophy", Trophy), ("lock", Lock), ("robot", Robot), ("camera", Camera), ("sapling", Sapling), ("torch", Torch), ("hammer", Hammer), ("ice", Ice), ("bomb", Bomb),
       ("campfire", Campfire), ("medal", Medal), ("potion", Potion), ("horn", Horn), ("magnifier", Magnifier), ("starfish", Starfish), ("axe", Axe), ("snowflake", Snowflake), ("bucket", Bucket), ("sponge", Sponge), ("watering_can", WateringCan), ("leftovers", Leftovers),
@@ -23,10 +23,14 @@ public static class Tokens {
 
   private static Mesh Disc(double r, double h, Paint paint, double bevel = .010, int sides = 14) => Lathe(sides, paint, bevel, (r, 0), (r, h)).Smooth(false).Tip(90);
 
-  /// <summary>Coin with a raised rim, cut with a few strokes of the knife instead of turned.</summary>
-  private static Mesh Coin() => Mesh.Of(Disc(.200, .060, Brass, .014), Lathe(14, Gold, .006, (.166, 0), (.166, .010)).Smooth(false).Tip(90).Move(0, 0, .058));
+  /// <summary>Coin with a raised rim, cut with a few strokes of the knife instead of turned. There is room for a price on it.</summary>
+  private static Mesh BlankCoin() => Mesh.Of(Disc(.200, .060, Brass, .014), Lathe(14, Gold, .006, (.166, 0), (.166, .010)).Smooth(false).Tip(90).Move(0, 0, .058));
 
-  private static Mesh Star() => Coin().Add(Plate(Shapes.Star(5, .142, .068), .050, Gold.Light, .016).Move(0, -.006, .078));
+  /// <summary>Money, wherever it stands next to a number: the same coin as the ones on the table.</summary>
+  private static Mesh Coin() => BlankCoin().Add(Plate(Shapes.Star(5, .142, .068), .050, Gold.Light, .016).Move(0, -.006, .078));
+
+  /// <summary>A star alone has nothing to do with money: somebody has deserved it.</summary>
+  private static Mesh Star() => Mesh.Of(Plate(Shapes.Star(5, .225, .112), .080, Brass, .022), Plate(Shapes.Star(5, .160, .078), .050, Gold.Light, .016).Move(0, 0, .044));
 
   private static Mesh Heart() => Plate([(0, -.170), (.100, -.075), (.170, .010), (.186, .080), (.150, .142), (.085, .156), (.030, .126), (0, .086), (-.030, .126), (-.085, .156), (-.150, .142), (-.186, .080), (-.170, .010), (-.100, -.075)], .120, Crimson, .036);
 

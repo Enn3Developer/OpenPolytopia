@@ -50,8 +50,8 @@ public static class WordsOfAdvice {
     TileActionKind.Drain => $"{Capital(Your(state, at))} has wet feet. Get that water out of there.",
     TileActionKind.Disembark => $"{Capital(Your(state, at))} has seen enough of the sea. Let them off.",
     TileActionKind.Fertilize => "That field is asking for crops. Fertilize it.",
-    TileActionKind.Decompose => "Nobody needs that any more. Leave it to the microbes, and take the stars.",
-    TileActionKind.ClearForest => "Cut that forest down. A star is a star.",
+    TileActionKind.Decompose => "Nobody needs that any more. Leave it to the microbes, and take the coins.",
+    TileActionKind.ClearForest => "Cut that forest down. A coin is a coin.",
     _ => $"\"{TechCatalog.TileActionName(action)}\", right there. That's what I'd do.",
   };
 

@@ -42,7 +42,7 @@ internal sealed partial class Almanac {
       Measures = measures,
       Keywords = $"{(IsMonument(type) ? "wonder points " : "")}{(building.IsTemple ? "points " : "")}{type switch {
         BuildingType.Port => "ship boat harbor sea",
-        BuildingType.Market or BuildingType.IceBank or BuildingType.Clathrus or BuildingType.Sanctuary => "stars money income",
+        BuildingType.Market or BuildingType.IceBank or BuildingType.Clathrus or BuildingType.Sanctuary => "coins stars money income",
         BuildingType.Fishing => "fish harvest",
         _ => "build",
       }}",
@@ -68,9 +68,9 @@ internal sealed partial class Almanac {
     else if (building.ConsumesResource) yield return new Words($"{people}. The {NameOf(ResourceOf(type)!.Value).ToLowerInvariant()} is gone after that.");
     else if (type != BuildingType.Fungi && building.Population > 0) yield return new Words($"{people}.");
     var hint = type switch {
-      BuildingType.IceBank => $"2★ every turn for every {Economy.TILES_PER_ICE_LEVEL} frozen tiles on the map, land and water, no matter whose they are",
-      BuildingType.Market => "A star every turn for every level of the workshops around it, up to 8★. A workshop has a level for everything it works for",
-      BuildingType.Sanctuary => $"A star every turn for every animal around it. Every {Construction.SANCTUARY_PERIOD} turns another one comes out of the woods",
+      BuildingType.IceBank => $"2✪ every turn for every {Economy.TILES_PER_ICE_LEVEL} frozen tiles on the map, land and water, no matter whose they are",
+      BuildingType.Market => "A coin every turn for every level of the workshops around it, up to 8✪. A workshop has a level for everything it works for",
+      BuildingType.Sanctuary => $"A coin every turn for every animal around it. Every {Construction.SANCTUARY_PERIOD} turns another one comes out of the woods",
       _ when building.IsTemple || IsMonument(type) => "",
       _ => TechCatalog.BuildingHint(type),
     };
@@ -200,7 +200,7 @@ internal sealed partial class Almanac {
     yield return Write(Land.Forest, "Ground", "Good for hunting, and good for hiding. Bad for anybody in a hurry.", "tree trees wood",
       new Section("What it does", new Fact("Stop", "whoever walks in stays there until the next turn, unless a road goes through it"), new Fact("Cover", Cover(TechIds.ARCHERY))),
       new Section("What fits there", new Cards([new Link(IdOf(Land.Animal)), .. BuiltOn(TileKind.Forest)], Small: true)),
-      new Section("What can be done", new Words("Cut it down for a star, turn it into crops, or plant a new one. Not everybody would do it: Elyrion only plant."), new Cards([ToTech(TechIds.FORESTRY, null) with { Note = "Cut it" }, ToTech(TechIds.CONSTRUCTION, null) with { Note = "Burn it" }, ToTech(TechIds.SPIRITUALISM, null) with { Note = "Plant it" }])));
+      new Section("What can be done", new Words("Cut it down for a coin, turn it into crops, or plant a new one. Not everybody would do it: Elyrion only plant."), new Cards([ToTech(TechIds.FORESTRY, null) with { Note = "Cut it" }, ToTech(TechIds.CONSTRUCTION, null) with { Note = "Burn it" }, ToTech(TechIds.SPIRITUALISM, null) with { Note = "Plant it" }])));
     yield return Write(Land.Mountain, "Ground", "It takes some learning to get up there. The view is worth it.", "hill rock",
       new Section("What it does", new Fact("Stop", "whoever climbs up stays there until the next turn"), new Fact("View", "from there a unit sees two tiles away"), new Fact("Cover", Cover(TechIds.CLIMBING))),
       new Section("What it takes", new Cards([ToTech(TechIds.CLIMBING, null)])),
@@ -220,8 +220,8 @@ internal sealed partial class Almanac {
       [new Link(IdOf(BuildingType.Hunting), PriceOf(BuildingType.Hunting)), new Link(IdOf(TroopType.Polytaur), "Elyrion only"), new Link(IdOf(BuildingType.Sanctuary), "Elyrion only")]);
     yield return Resource(Land.Ore, "It shines between the rocks of some mountains.", rates => rates.SpawnRate.MineralRate, [new Link(IdOf(BuildingType.Mine), PriceOf(BuildingType.Mine))]);
     yield return Resource(Land.Fish, "Two of them, always together, in the water next to land.", rates => rates.SpawnRate.FishRate, [new Link(IdOf(BuildingType.Fishing), PriceOf(BuildingType.Fishing))]);
-    yield return Write(Land.Starfish, "Resource", "A star that has fallen into the sea and has decided to stay.", "stars money sea",
-      new Section("What to do with it", new Words($"A unit that starts its turn there picks it up: {TileActions.STARFISH_STARS}★, for the rest of its turn. It can sail there, swim, fly, or walk if the sea is frozen."), new Cards([ToTech(TechIds.NAVIGATION, null)])),
+    yield return Write(Land.Starfish, "Resource", "A star that has fallen into the sea and has decided to stay.", "coins stars money sea",
+      new Section("What to do with it", new Words($"A unit that starts its turn there picks it up: {TileActions.STARFISH_STARS}✪, for the rest of its turn. It can sail there, swim, fly, or walk if the sea is frozen."), new Cards([ToTech(TechIds.NAVIGATION, null)])),
       new Section("Where it is", new Cards([new Link(IdOf(Land.Ocean)), new Link(IdOf(Land.Water))])));
     yield return Write(Land.Kelp, "Resource", "A forest that has moved to the open sea. Most people sail around it. Aquarion saw a field.", "crop sea aquarion harvest people",
       new Section("What to do with it", new Cards([new Link(IdOf(BuildingType.AquaFarm), PriceOf(BuildingType.AquaFarm))])),
@@ -231,12 +231,12 @@ internal sealed partial class Almanac {
       new Section("What to do with it", new Words("Bring a unit here, wait for your next turn, and take it: it becomes a city of yours, with the land around it."), new Cards([new Link(Lessons.VILLAGES), new Link(IdOf(Land.City))])),
       new Section("Where it is", new Words("There are a couple not far from every capital, and never two next to each other.")));
     yield return Write(Land.City, "Place", "It pays you, feeds your units and defends them. The match is about these.", "town capital level population people",
-      new Section("What it gives", new Fact("Stars", "every turn, as many as its level, and one more if it's your capital"), new Fact("Units", "it has room for one more than its level"), new Fact("Land", "everything next to it, and more later")),
+      new Section("What it gives", new Fact("Coins", "every turn, as many as its level, and one more if it's your capital"), new Fact("Units", "it has room for one more than its level"), new Fact("Land", "everything next to it, and more later")),
       new Section("What makes it grow", new Words("People. For the next level it needs one more than its level is now."), new Cards([new Link(Lessons.GROWING), new Link(Lessons.GIFTS)])),
-      new Section("When an enemy walks in", new Words("As long as they stand there you get no stars from it. On their next turn it can be theirs.")));
+      new Section("When an enemy walks in", new Words("As long as they stand there you get no coins from it. On their next turn it can be theirs.")));
     yield return Write(Land.Ruin, "Place", "Something was here before all of you. Some of it is still inside.", "temple treasure explore examine",
       new Section("What to do with it", new Words("A unit that starts its turn there can look inside. It finds one of these:"),
-        new Fact("Stars", $"{TileActions.RUIN_STARS} of them"), new Fact("Knowledge", "a technology that you could learn next, for free"), new Fact("People", "three more in your capital"), new Fact("An explorer", "who goes and turns over the land around"), new Fact("A veteran", "who has waited there for you"), new Fact("A sunken city", "always, if Aquarion look into a ruin at sea that is far from other cities: it comes up again, and it's theirs")),
+        new Fact("Coins", $"{TileActions.RUIN_STARS} of them"), new Fact("Knowledge", "a technology that you could learn next, for free"), new Fact("People", "three more in your capital"), new Fact("An explorer", "who goes and turns over the land around"), new Fact("A veteran", "who has waited there for you"), new Fact("A sunken city", "always, if Aquarion look into a ruin at sea that is far from other cities: it comes up again, and it's theirs")),
       new Section("Who feels them", new Words("Even below the clouds:"), new Cards([new Link(IdOf(TribeType.Elyrion))])));
     yield return Write(Land.Lighthouse, "Place", "One in each corner of the map. The light is always on, and nobody has ever met the keeper.", "corner explore",
       new Section("What it does", new Words("Finding one brings a new person to your capital, no matter who has been there before."), new Cards([new Link(IdOf(BuildingType.EyeOfGod), "For all four")])),
@@ -270,7 +270,7 @@ internal sealed partial class Almanac {
     return Write(land, "Resource", story, "resource harvest people", new Section("What to do with it", new Cards(uses)), new Section("Who has more of it", new Cards([.. lovers.Select(tribe => new Link(IdOf(tribe)))], Small: true)));
   }
 
-  private string PriceOf(BuildingType type) => $"{Buildings[type]!.Cost}★";
+  private string PriceOf(BuildingType type) => $"{Buildings[type]!.Cost}✪";
 
   /// <summary>What everybody can build on a kind of land, without looking for anything in it.</summary>
   private List<Link> BuiltOn(TileKind kind) => [.. _buildingTypes.Where(type => Buildings[type]?.Kind == kind &&

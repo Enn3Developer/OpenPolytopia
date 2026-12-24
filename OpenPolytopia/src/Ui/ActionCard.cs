@@ -78,7 +78,7 @@ internal sealed partial class ActionCard : Control {
 
   public ActionCard Costs(uint stars) {
     if (stars == 0) return this;
-    Place(Ui.Token("coin", COIN), -10f, -11f);
+    Place(Ui.Token("coin_blank", COIN), -10f, -11f);
     var number = Ui.Text($"{stars}", "Number", _available ? UiTheme.InkDeep : UiTheme.Danger, HorizontalAlignment.Center);
     number.CustomMinimumSize = new Vector2(COIN, COIN);
     Place(number, -10f, -12f);
@@ -89,7 +89,7 @@ internal sealed partial class ActionCard : Control {
   public ActionCard Gives(uint population, Color color) =>
     population == 0 ? this : Tag(Ui.Row(1, Ui.Text($"+{population}", "Pill"), Ui.Token("meeple", 20f, color)));
 
-  /// <summary>Stars that come out of it.</summary>
+  /// <summary>Coins that come out of it.</summary>
   public ActionCard Earns(uint stars) => stars == 0 ? this : Tag(Ui.Row(1, Ui.Text($"+{stars}", "Pill"), Ui.Token("coin", 20f)));
 
   /// <summary>A word on the picture, for what cannot be done yet.</summary>

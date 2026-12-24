@@ -156,14 +156,14 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   public void Tell(CityRewardChosenPacket packet) {
     Apply(packet.Update);
     var (label, detail) = (packet.Level, packet.Choice) switch {
-      (2, 0) => ("Workshop", "+1★/turn"),
+      (2, 0) => ("Workshop", "+1✪/turn"),
       (2, 1) => ("Explorer", "Fog Scout"),
       (3, 0) => ("City Wall", "4× Defense"),
-      (3, 1) => ("+5★", "+5 Stars"),
+      (3, 1) => ("+5✪", "+5 Coins"),
       (4, 0) => ("Border Growth", "Expanded 5×5"),
       (4, 1) => ("+3 Pop", "+3 Population"),
       (>= 5, 0) => ("Super Unit!", TechCatalog.TroopDisplayName(state.Troops[packet.Position].Type)),
-      (>= 5, 1) => ("Park", "+1★/turn & +250 pts"),
+      (>= 5, 1) => ("Park", "+1✪/turn & +250 pts"),
       _ => ("Reward", "City Upgrade"),
     };
     Sounds?.PlayLevelUp();
@@ -181,11 +181,11 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       TileActionKind.Disband => ("Disbanded", UiTheme.Cream),
       TileActionKind.GrowForest => ("Forest Grown", UiTheme.Cream),
       TileActionKind.BurnForest => ("Forest Burned", UiTheme.Cream),
-      TileActionKind.ClearForest => ("+1★", _gold),
+      TileActionKind.ClearForest => ("+1✪", _gold),
       TileActionKind.DestroyBuilding => ("Destroyed", UiTheme.Cream),
       TileActionKind.BreakIce => ("Ice Broken", UiTheme.Cream),
       TileActionKind.Explode => ("BOOM!", UiTheme.Toxic),
-      TileActionKind.HarvestStarfish => ($"+{TileActions.STARFISH_STARS}★", _gold),
+      TileActionKind.HarvestStarfish => ($"+{TileActions.STARFISH_STARS}✪", _gold),
       TileActionKind.Swarm => ("Boosted!", _gold),
       TileActionKind.EnchantAnimal => ("Enchanted!", UiTheme.Magic),
       TileActionKind.FreezeArea => ("Frozen!", UiTheme.Sea),
@@ -230,7 +230,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     }
     if (reward == RuinReward.Tech && state.MyPlayer?.ResearchedTechs.Except(knownBefore).FirstOrDefault() is { } tech)
       found = $"the secrets of {TechCatalog.TechDisplayName(tech)}";
-    board.SpawnFloatingText(packet.Position, reward == RuinReward.Stars ? $"+{TileActions.RUIN_STARS}★" : "✦", _gold);
+    board.SpawnFloatingText(packet.Position, reward == RuinReward.Stars ? $"+{TileActions.RUIN_STARS}✪" : "✦", _gold);
     OnNews?.Invoke($"In the ruin: {found}!", _gold, true);
   }
 

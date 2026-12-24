@@ -116,7 +116,7 @@ public partial class TechTreeOverlay : Control {
 
     // The stars stay where they always are, and the way out is where the menu was.
     _starsLabel = Ui.Text("0", "OnWoodNumber");
-    var purse = Ui.Plaque("star", _starsLabel);
+    var purse = Ui.Plaque("coin", _starsLabel);
     AddChild(purse);
     purse.Position = new Vector2(24f, 16f);
     var title = Ui.Plaque("book", Ui.Text("Technologies", "OnWood"));
@@ -163,10 +163,10 @@ public partial class TechTreeOverlay : Control {
     var missing = info.Cost - (long)(_state.MyPlayer?.Stars ?? 0);
     _aboutState.Text = info switch {
       { Researched: true } => "Researched",
-      { CanResearch: false } => $"{info.Cost}★ after {ParentName(info)}",
-      _ when missing > 0 => $"{missing}★ missing",
+      { CanResearch: false } => $"{info.Cost}✪ after {ParentName(info)}",
+      _ when missing > 0 => $"{missing}✪ missing",
       _ when !_state.IsMyTurn => "Wait for your turn",
-      _ => $"Research for {info.Cost}★",
+      _ => $"Research for {info.Cost}✪",
     };
   }
 
@@ -244,7 +244,7 @@ public partial class TechTreeOverlay : Control {
 
     private readonly TextureRect _picture = Ui.Picture(UiTheme.Icon("star"), ART, ART);
     private readonly Label _name = Ui.Paragraph("", "CardName", HorizontalAlignment.Center).Sized(15);
-    private readonly TextureRect _coin = Ui.Token("coin", COIN);
+    private readonly TextureRect _coin = Ui.Token("coin_blank", COIN);
     private readonly Label _price = Ui.Text("", "Number", align: HorizontalAlignment.Center);
     private readonly TextureRect _known = Ui.Icon("check", 22f, UiTheme.Success);
     private readonly CarvedBox _dark;

@@ -294,7 +294,7 @@ public partial class BoardRenderer {
     if (city.Level > 0) {
       name = state.CityNameAt(pos);
       var reward = (uint)city.Owner == state.MyPlayerId && city.PendingRewardLevel >= 2;
-      text = $"{name} Lv.{city.Level} ★{city.Stars} ({city.Population}/{city.MaxPopulation}){(city.Connected ? " ✦" : "")}{(reward ? " [Lv+!]" : "")}";
+      text = $"{name} Lv.{city.Level} ✪{city.Stars} ({city.Population}/{city.MaxPopulation}){(city.Connected ? " ✦" : "")}{(reward ? " [Lv+!]" : "")}";
       var trades = city.Connected && ((uint)city.Owner == state.MyPlayerId || state.IsSpectator || state.AreTeammates((uint)city.Owner, state.MyPlayerId));
       _badges?.SetCityBadge(index, pos, anchor, new CityBadge(
         name, TechCatalog.PlayerColor((uint)city.Owner), city.Level, city.Capital, trades, reward, state.GetPlayer((uint)city.Owner)?.TeamId ?? 0));

@@ -199,8 +199,10 @@ public static class Letters {
     yield return ('9', 610, p => p.Ring(Round(298, 474, 184, 180)).Line(Cut.Plumb, Cut.Joint, (94, 114, 66), (184, 58, 58), (298, 52, 60), (416, 134, 70), (478, 280, 76), (488, 464, 74)));
   }
 
-  private static Pen Star(Pen p, double cx, double cy, double outer, double inner, int tips) =>
-    p.Fill([.. Enumerable.Range(0, tips * 2).Select(i => { var (a, r) = ((90 + (i * 180.0 / tips)) * Math.PI / 180, i % 2 == 0 ? outer : inner); return (cx + (Math.Cos(a) * r), cy + (Math.Sin(a) * r)); })]);
+  private static Pen Star(Pen p, double cx, double cy, double outer, double inner, int tips) => p.Fill(Tips(cx, cy, outer, inner, tips));
+
+  private static (double, double)[] Tips(double cx, double cy, double outer, double inner, int tips) =>
+    [.. Enumerable.Range(0, tips * 2).Select(i => { var (a, r) = ((90 + (i * 180.0 / tips)) * Math.PI / 180, i % 2 == 0 ? outer : inner); return (cx + (Math.Cos(a) * r), cy + (Math.Sin(a) * r)); })];
 
   private static Pen Dot(Pen p, double cx, double cy, double r) =>
     p.Fill([.. Enumerable.Range(0, 8).Select(i => { var a = (22.5 + (i * 45)) * Math.PI / 180; return (cx + (Math.Cos(a) * r), cy + (Math.Sin(a) * r)); })]);
@@ -249,6 +251,8 @@ public static class Letters {
     yield return ('▶', 640, p => p.Fill((84, 20), (580, 335), (84, 650)));
     yield return ('✓', 700, p => p.Line(Cut.Square, Cut.Square, (92, 330, 66), (272, 130, 70), (610, 590, 62)));
     yield return ('★', 800, p => Star(p, 400, 322, 392, 186, 5));
+    // The coin of the game, for prices in the middle of a sentence.
+    yield return ('✪', 820, p => p.Fill(Tips(410, 330, 372, 372, 7)).Hole(Tips(410, 322, 268, 124, 5)));
     yield return ('✦', 700, p => Star(p, 350, 335, 370, 118, 4));
     yield return ('✨', 820, p => Star(Star(Star(p, 340, 290, 320, 100, 4), 660, 590, 160, 52, 4), 690, 130, 118, 40, 4));
     yield return ('♥', 780, p => p.Fill((390, -10), (120, 250), (60, 400), (84, 540), (190, 630), (300, 620), (390, 530), (480, 620), (590, 630), (696, 540), (720, 400), (660, 250)));

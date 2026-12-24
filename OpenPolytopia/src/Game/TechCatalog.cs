@@ -39,12 +39,12 @@ public static partial class TechCatalog {
     (TechIds.PHILOSOPHY, "Every technology costs a third less", null, []),
     (TechIds.FISHING, "Units go aboard in ports", null, [TribeType.Polaris, TribeType.Cymanti, TribeType.Aquarion]),
     (TechIds.SAILING, "Cross the ocean", null, [TribeType.Polaris]),
-    (TechIds.NAVIGATION, "Collect starfish (8★)", null, []),
+    (TechIds.NAVIGATION, "Collect starfish (8✪)", null, []),
     (TechIds.AQUATISM, "Defend better on water", null, [TribeType.Polaris]),
     (TechIds.AQUATISM, "Everybody goes a tile farther on ice, and defends better there", TribeType.Polaris, []),
     (TechIds.HUNTING, "Turn wild animals into Polytaurs", TribeType.Elyrion, []),
     (TechIds.ARCHERY, "Defend better in forests", null, []),
-    (TechIds.FORESTRY, "Clear forests (+1★)", null, [TribeType.Elyrion]),
+    (TechIds.FORESTRY, "Clear forests (+1✪)", null, [TribeType.Elyrion]),
     (TechIds.SPIRITUALISM, "Grow forests", null, []),
     (TechIds.ROADS, "Flood the ground below a unit", TribeType.Aquarion, []),
     (TechIds.ROADS, "Units that swim onto flooded land get a bubble: +1 movement", TribeType.Aquarion, []),
@@ -65,7 +65,7 @@ public static partial class TechCatalog {
     (Skill.Persist, "Persist", "attacks again every time it kills"),
     (Skill.DoubleAttack, "Double Strike", "attacks twice every turn"),
     (Skill.Convert, "Convert", "brings an enemy unit to your side"),
-    (Skill.Infiltrate, "Infiltrate", "slips into an enemy city, takes its stars and starts a revolt"),
+    (Skill.Infiltrate, "Infiltrate", "slips into an enemy city, takes its coins and starts a revolt"),
     (Skill.Splash, "Splash", "also reaches the enemies next to the target"),
     (Skill.Stomp, "Stomp", "hurts every enemy around the tile where it stops"),
     (Skill.Tentacles, "Tentacles", "hurts enemies as soon as they are close"),
@@ -197,8 +197,8 @@ public static partial class TechCatalog {
   public static string TechDescription(string techId, TribeType tribe, TechTreeDefinition tree, BuildingManager buildings, TroopManager troops) {
     var gifts = GiftsOf(techId, tribe, tree, buildings, troops);
     var all = new List<string>();
-    foreach (var (type, _, cost) in gifts.Units) all.Add($"{TroopDisplayName(type)} ({cost}★)");
-    foreach (var (type, building) in gifts.Works) all.Add($"{BuildingDisplayName(type)} ({building.Cost}★)");
+    foreach (var (type, _, cost) in gifts.Units) all.Add($"{TroopDisplayName(type)} ({cost}✪)");
+    foreach (var (type, building) in gifts.Works) all.Add($"{BuildingDisplayName(type)} ({building.Cost}✪)");
     all.AddRange(gifts.Words);
     return all.Count > 0 ? string.Join(" · ", all) : "Opens the way to what comes next";
   }
@@ -230,9 +230,9 @@ public static partial class TechCatalog {
     BuildingType.Windmill => "+1 population for every farm around it",
     BuildingType.Sawmill => "+1 population for every lumber hut around it",
     BuildingType.Forge => "+2 population for every mine around it",
-    BuildingType.Market => "Stars every turn for the workshops around it",
-    BuildingType.Sanctuary => "Stars every turn for the animals around it, and calls new ones",
-    BuildingType.IceBank => "Stars every turn for everything that is frozen on the whole map, land and water",
+    BuildingType.Market => "Coins every turn for the workshops around it",
+    BuildingType.Sanctuary => "Coins every turn for the animals around it, and calls new ones",
+    BuildingType.IceBank => "Coins every turn for everything that is frozen on the whole map, land and water",
     BuildingType.Port => "Units go aboard here; ports with up to 5 tiles of water between them connect cities",
     BuildingType.Outpost => "Connects cities over ice",
     BuildingType.Road => "Moving from road to road takes half the movement; roads connect cities",
@@ -240,7 +240,7 @@ public static partial class TechCatalog {
     BuildingType.Algae => "Everybody can walk on them, and Cymanti without stopping. A fruit comes with them, and there is room for something else on top",
     BuildingType.Fungi => "Grows a level every turn, up to 2, or 3 with Recycling: one more population each time. It poisons the enemies who walk on it",
     BuildingType.Mycelium => "Its roots join the cities within 3 tiles; units next to it get 4 health back every turn, and no poison lasts",
-    BuildingType.Clathrus => "A star every turn for every level of the fungi around it",
+    BuildingType.Clathrus => "A coin every turn for every level of the fungi around it",
     BuildingType.AquaFarm => "Windmills next to it grind kelp as if it were a crop",
     BuildingType.Atoll => "Its currents join the cities, and the other atolls, that are no more than 3 tiles of water away",
     BuildingType.Temple or BuildingType.ForestTemple or BuildingType.MountainTemple or BuildingType.WaterTemple or BuildingType.IceTemple =>
@@ -255,7 +255,7 @@ public static partial class TechCatalog {
   /// <summary>What it takes to earn a monument.</summary>
   public static string WonderTask(Wonder wonder) => wonder switch {
     Wonder.AltarOfPeace => "Don't attack anybody for 5 turns",
-    Wonder.EmperorsTomb => "Put 100 stars aside",
+    Wonder.EmperorsTomb => "Put 100 coins aside",
     Wonder.EyeOfGod => "Find the 4 lighthouses in the corners of the map",
     Wonder.GateOfPower => "Take down 10 enemy units",
     Wonder.GrandBazaar => "Connect 5 cities to your capital",
@@ -280,7 +280,7 @@ public static partial class TechCatalog {
       case TileActionKind.Disband: return "Send the unit home";
       case TileActionKind.GrowForest: return "Plant a forest on this field";
       case TileActionKind.BurnForest: return "Turn the forest into a field with crops";
-      case TileActionKind.ClearForest: return "Cut the forest down for a star";
+      case TileActionKind.ClearForest: return "Cut the forest down for a coin";
       case TileActionKind.DestroyBuilding: return match.Grid[position].Ruin ? "Clear the ruin away, with whatever is inside" : "Tear the building down, with the population it brought";
       case TileActionKind.Decompose: return "Leave it to the microbes: it's gone at the end of the turn, and everything it has cost comes back";
       case TileActionKind.Fertilize: return "Crops grow on this flooded field";
@@ -296,8 +296,8 @@ public static partial class TechCatalog {
       case TileActionKind.Promote: return "Three kills make a veteran: all the health back, and 5 more. Doesn't take the turn";
       case TileActionKind.HealOthers: return "4 health back to the friendly units around; takes the turn";
       case TileActionKind.Swarm: return "+1 movement to the friendly units around, until somebody attacks them";
-      case TileActionKind.ExamineRuin: return "Stars, a technology, people, an explorer or a veteran: something is inside";
-      case TileActionKind.HarvestStarfish: return $"{TileActions.STARFISH_STARS} stars; takes the turn";
+      case TileActionKind.ExamineRuin: return "Coins, a technology, people, an explorer or a veteran: something is inside";
+      case TileActionKind.HarvestStarfish: return $"{TileActions.STARFISH_STARS} coins; takes the turn";
       case TileActionKind.EnchantAnimal: return "The animal becomes a Polytaur: 15 health, attack 3, needs no city";
       case TileActionKind.FreezeArea: return "Freeze the water, the land and the enemies around";
       case TileActionKind.UpgradeScout or TileActionKind.UpgradeRammer or TileActionKind.UpgradeBomber: {
@@ -318,7 +318,7 @@ public static partial class TechCatalog {
   public static string Number(float value) => value.ToString("0.#", CultureInfo.InvariantCulture);
 
   public static string RuinRewardText(RuinReward reward) => reward switch {
-    RuinReward.Stars => $"+{TileActions.RUIN_STARS} stars",
+    RuinReward.Stars => $"+{TileActions.RUIN_STARS} coins",
     RuinReward.Tech => "a forgotten technology",
     RuinReward.Population => "people looking for a home: +3 population",
     RuinReward.Explorer => "an explorer who knows the way",
@@ -417,7 +417,7 @@ public static partial class TechCatalog {
     GameActionResult.NoTarget => "There is no target unit there.",
     GameActionResult.OutOfRange => "Target is out of range.",
     GameActionResult.NotEnemy => "You can only attack enemy units.",
-    GameActionResult.NotEnoughStars => "Not enough stars.",
+    GameActionResult.NotEnoughStars => "Not enough coins.",
     GameActionResult.TechNotFound => "Technology not found.",
     GameActionResult.TechAlreadyResearched => "Technology is already researched.",
     GameActionResult.TechLocked => "Research the required technology first.",

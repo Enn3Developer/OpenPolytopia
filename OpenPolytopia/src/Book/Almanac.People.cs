@@ -29,7 +29,7 @@ internal sealed partial class Almanac {
     var gifts = TechCatalog.GiftsOf(tech, tribe ?? TribeType.Imperius, tree, Buildings, Troops);
 
     var given = new List<Passage>();
-    List<Link> pieces = [.. gifts.Units.Select(unit => new Link(IdOf(unit.Type), $"{unit.Cost}★")), .. gifts.Works.Select(work => new Link(IdOf(work.Type), $"{work.Building.Cost}★"))];
+    List<Link> pieces = [.. gifts.Units.Select(unit => new Link(IdOf(unit.Type), $"{unit.Cost}✪")), .. gifts.Works.Select(work => new Link(IdOf(work.Type), $"{work.Building.Cost}✪"))];
     if (pieces.Count > 0) given.Add(new Cards(pieces));
     foreach (var gift in gifts.Words) given.Add(new Words(gift + "."));
     if (given.Count == 0) given.Add(new Words("Nothing by itself: it opens the way to what comes next."));
@@ -78,7 +78,7 @@ internal sealed partial class Almanac {
     return new RuleEntry(IdOf(type), Chapter.Tribes, TechCatalog.TribeName(type), units.Count > 0 ? "Special tribe" : "Tribe", TechCatalog.TribeStory(type) + ".") {
       Keywords = "people nation",
       Sections = [.. new List<Section?> {
-        new($"They start with {tribe.StartingStars}★ and", new Cards(start)) { Aside = true },
+        new($"They start with {tribe.StartingStars}✪ and", new Cards(start)) { Aside = true },
         new("Their land", [.. LandOf(tribe)]) { Aside = units.Count > 0 },
         units.Count > 0 ? new Section("Their own units", new Cards(units, Small: true))
           : new Section("How to recognize it", new Cards([.. ((Land[])[Land.Field, Land.Forest, Land.Mountain, Land.Fruit, Land.Crop, Land.Animal, Land.Ore, Land.City]).Select(land => new Link(IdOf(land), Of: type))], Small: true)),

@@ -258,7 +258,7 @@ public partial class ClientGameState {
   private string? Reason(GameActionResult result, uint cost, string? requiredTech) => result switch {
     _ when !IsMyTurn => NOT_YOUR_TURN,
     GameActionResult.Ok => null,
-    GameActionResult.NotEnoughStars => $"Need {cost} stars",
+    GameActionResult.NotEnoughStars => $"Need {cost} coins",
     GameActionResult.TechLocked when requiredTech != null =>
       $"Requires {TechCatalog.TechDisplayName(TechTreeOf(MyPlayerId).Definition.Resolve(requiredTech))}",
     GameActionResult.BuildingAlreadyInCity => "Already built in city",

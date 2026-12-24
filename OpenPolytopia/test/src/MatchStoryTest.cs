@@ -369,7 +369,7 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
       card.EmitSignal(Control.SignalName.MouseEntered);
       Labels(overlay).ShouldContain("Swordsman");
       Labels(overlay).ShouldContain($"{state.Troops[TroopType.Swordsman].Cost}");
-      TechCatalog.TechDescription("riding", TribeType.Imperius, state.TechTreeOf(ME).Definition, state.Buildings, state.Troops).ShouldContain($"Rider ({state.Troops[TroopType.Rider].Cost}★)");
+      TechCatalog.TechDescription("riding", TribeType.Imperius, state.TechTreeOf(ME).Definition, state.Buildings, state.Troops).ShouldContain($"Rider ({state.Troops[TroopType.Rider].Cost}✪)");
       card.EmitSignal(Control.SignalName.MouseExited);
       Labels(overlay).ShouldNotContain("Swordsman");
     }

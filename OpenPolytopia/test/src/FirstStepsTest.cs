@@ -97,7 +97,7 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
     (hint.Step, hint.Spot, hint.Tile).ShouldBe((Steps.Harvest, Spot.Tile, Fruit));
     hint = Look(Fruit).ShouldNotBeNull();
     (hint.Step, hint.Spot).ShouldBe((Steps.Harvest, Spot.Card));
-    hint.Words.ShouldContain("2★");
+    hint.Words.ShouldContain("2✪");
 
     // What is left isn't enough to learn anything, but it's enough for somebody else.
     game.Build(1, Fruit, BuildingType.Fruit).Result.ShouldBe(GameActionResult.Ok);
@@ -132,7 +132,7 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
 
     hint = Look().ShouldNotBeNull();
     (hint.Step, hint.Spot).ShouldBe((Steps.Research, Spot.Technologies));
-    hint.Words.ShouldContain($"{game[1]!.Stars}★");
+    hint.Words.ShouldContain($"{game[1]!.Stars}✪");
     game.ResearchTech(1, "hunting").ShouldBe(GameActionResult.Ok);
     Look().ShouldBeNull();
     steps.IsOver.ShouldBeTrue();
