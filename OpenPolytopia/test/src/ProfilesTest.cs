@@ -86,8 +86,6 @@ public class ProfilesTest(Node testScene) : TestClass(testScene) {
     var page = GD.Load<PackedScene>("res://src/Game.tscn").Instantiate<Game>();
     page.LobbyScene = null;
     page.GetNode("Backdrop").Free();
-    // Nobody looks at it, and where there is no graphics card every picture takes its time.
-    page.Hide();
     var network = page.GetNode<NetworkNode>("NetworkNode");
     network.AutoConnect = false;
     Forget();

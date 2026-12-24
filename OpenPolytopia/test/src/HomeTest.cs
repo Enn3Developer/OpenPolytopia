@@ -16,7 +16,7 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
 
   private Task Until(Func<bool> done, string what) => FakeServer.UntilAsync(TestScene, done, what);
 
-  /// <summary>Plays in a home of its own, and leaves everything as it was.</summary>
+  /// <summary>Plays in a home of its own, and leaves everything as it was. Tests have to be async themselves: nobody waits for the others.</summary>
   private async Task AtHomeAsync(Func<NetworkNode, Task> play) {
     var (profiles, database) = (Profiles.FilePath, HomeServer.FilePath);
     var folder = Directory.CreateTempSubdirectory("openpolytopia-home-").FullName;
@@ -45,7 +45,7 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
   }
 
   [Test, Timeout(40_000)]
-  public Task TestANameIsEnoughAndTheMatchIsStillThereTomorrow() => AtHomeAsync(async network => {
+  public async Task TestANameIsEnoughAndTheMatchIsStillThereTomorrow() => await AtHomeAsync(async network => {
     (network.AtHome, network.AccountName, network.Profile!.NeedsPassword).ShouldBe((true, "Clara", false));
     var table = await SetTableAsync(network, 2);
     network.AddBot(table, 2, uint.MaxValue, 0);
@@ -73,7 +73,7 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
   });
 
   [Test, Timeout(40_000)]
-  public Task TestTheComputerGoesFromOnePlayerToTheOther() => AtHomeAsync(async network => {
+  public async Task TestTheComputerGoesFromOnePlayerToTheOther() => await AtHomeAsync(async network => {
     var clara = network.PlayerId;
     var table = await SetTableAsync(network, 2);
     network.SeatFriend(table, "Dario");

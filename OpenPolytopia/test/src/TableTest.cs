@@ -89,8 +89,8 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     await Until(() => Says(lobby, words), $"It should say: {words}");
   }
 
-  [Test]
-  public Task TestTheHostChangesEverythingWhereItIs() => WithLobby(async (lobby, server) => {
+  [Test, Timeout(40_000)]
+  public async Task TestTheHostChangesEverythingWhereItIs() => await WithLobby(async (lobby, server) => {
     Settings.Instance!.BotDifficulty = 3;
     Press(lobby, "New match");
     var first = await Expect<CreateLobbyPacket>(server);
@@ -134,8 +134,8 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     (await Expect<StartLobbyPacket>(server)).LobbyId.ShouldBe(TABLE);
   });
 
-  [Test]
-  public Task TestTheOthersSeeTheRulesAndSayWhenTheyAreReady() => WithLobby(async (lobby, server) => {
+  [Test, Timeout(40_000)]
+  public async Task TestTheOthersSeeTheRulesAndSayWhenTheyAreReady() => await WithLobby(async (lobby, server) => {
     await server.SendAsync(new LobbyUpdatedPacket { Lobby = Table(Person(DARIO)) });
     await Until(() => Says(lobby, NAME), "Every table has a name");
     Says(lobby, "Dario's table. Continents 14×14, Might, live").ShouldBeTrue("It's still good to know whose it is");
@@ -155,8 +155,8 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     Says(lobby, "Choose your tribe").ShouldBeTrue();
   });
 
-  [Test]
-  public Task TestWhoGoesAwayIsSeenAndReplaced() => WithLobby(async (lobby, server) => {
+  [Test, Timeout(40_000)]
+  public async Task TestWhoGoesAwayIsSeenAndReplaced() => await WithLobby(async (lobby, server) => {
     await Sit(lobby, server, Table(Person(DARIO), Person(ME, ready: true)));
     await Change(lobby, server, Table(Person(DARIO, online: false), Person(ME, ready: true)), "Dario is away: wait, or free the seat");
     Says(lobby, NAME).ShouldBeTrue();
@@ -175,10 +175,10 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     await Until(() => Says(lobby, "That table is not there any more"), "Tables can go away too");
   });
 
-  [Test]
-  public Task TestTheDieOnTheSignDrawsAnotherName() => WithLobby(async (lobby, server) => {
+  [Test, Timeout(40_000)]
+  public async Task TestTheDieOnTheSignDrawsAnotherName() => await WithLobby(async (lobby, server) => {
     await Sit(lobby, server, Table(Person(ME), Person(DARIO)));
-    var die = All<RollingDie>(lobby).Single();
+    var die = All<RollingDie>(lobby).Single(die => All<Button>(die).Any(button => button.TooltipText == "Roll another name"));
     Press(lobby, "Roll another name");
     (await Expect<RollNamePacket>(server)).LobbyId.ShouldBe(TABLE);
     die.IsInTheAir.ShouldBeTrue();
@@ -205,13 +205,13 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     Buttons(lobby, "Roll another name").ShouldBeEmpty();
   });
 
-  [Test]
-  public Task TestARematchHasTheSameRulesAndTheSameBots() => WithLobby(async (lobby, server) => {
+  [Test, Timeout(40_000)]
+  public async Task TestARematchHasTheSameRulesAndTheSameBots() => await WithLobby(async (lobby, server) => {
     var table = Table(Person(ME, ready: true), Person(DARIO, ready: true), Bot(difficulty: 4));
     (table.MaxPlayers, table.MapType, table.WorldSize, table.FogEnabled) = (3, 3, 18, false);
     await Sit(lobby, server, table);
     await server.SendAsync(new GameStartedPacket { LobbyId = TABLE, Players = [new LobbyPlayerData { PlayerId = DARIO }] });
-    await Until(() => NetworkNode.LastTable != null, "It has to be remembered before it goes away");
+    await Until(() => NetworkNode.LastTable is { Id: TABLE, MapType: 3 }, "It has to be remembered before it goes away");
     server.Take<CreateLobbyPacket>();
     typeof(Lobby).GetMethod("SetTable", ANY)!.Invoke(lobby, [NetworkNode.LastTable]);
     var again = await Expect<CreateLobbyPacket>(server);
@@ -222,8 +222,8 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     (bot.LobbyId, bot.Difficulty, bot.Tribe).ShouldBe((TABLE + 1, (byte)4, 3u));
   });
 
-  [Test]
-  public Task TestTeamsSitTogetherAndChangeWithAClick() => WithLobby(async (lobby, server) => {
+  [Test, Timeout(40_000)]
+  public async Task TestTeamsSitTogetherAndChangeWithAClick() => await WithLobby(async (lobby, server) => {
     var table = Table(Person(ME, team: 1), Person(DARIO, ready: true, team: 2), Bot(team: 1));
     table.Teams = 2;
     await Sit(lobby, server, table);
@@ -240,8 +240,8 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     Buttons(lobby, "Start match").Single().Disabled.ShouldBeTrue();
   });
 
-  [Test]
-  public Task TestWhatIsSaidAtATableIsNotForEverybody() => WithLobby(async (lobby, server) => {
+  [Test, Timeout(40_000)]
+  public async Task TestWhatIsSaidAtATableIsNotForEverybody() => await WithLobby(async (lobby, server) => {
     await Sit(lobby, server, Table(Person(ME), Person(DARIO)));
     await server.SendAsync(new ChatMessagePacket { SenderId = 9, SenderName = "Eve", Text = "anybody there?" });
     await server.SendAsync(new ChatMessagePacket { LobbyId = TABLE, SenderId = DARIO, SenderName = "Dario", Text = "ciao" });
@@ -258,8 +258,8 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     (Says(lobby, "Lobby chat"), Says(lobby, "anybody there?"), Says(lobby, "ciao")).ShouldBe((true, true, false));
   });
 
-  [Test]
-  public Task TestMatchesHaveTheNameOfTheirTable() => WithLobby(async (lobby, server) => {
+  [Test, Timeout(40_000)]
+  public async Task TestMatchesHaveTheNameOfTheirTable() => await WithLobby(async (lobby, server) => {
     static MyGameInfo Game(ulong id, uint turnOf, uint timer, long deadline, params (uint Account, string Name, bool Bot)[] players) => new() {
       GameId = id, Name = $"Match {id}", Turn = 12, WorldSize = 14, TimerMode = timer, CurrentPlayer = turnOf, DeadlineUnixMilliseconds = deadline,
       Players = [.. players.Select((p, i) => new GamePlayerInfo { PlayerId = (uint)i + 1, AccountId = p.Account, Name = p.Name, IsBot = p.Bot, Alive = true })],
@@ -278,7 +278,8 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     Says(lobby, "With 2 bots").ShouldBeTrue();
     Says(lobby, "Your turn").ShouldBeTrue();
     Buttons(lobby, "Your games (1)").Count().ShouldBe(1);
-    Press(lobby, "Play", 1);
+    // The other one with this name is the tab.
+    Buttons(lobby, "Play").Single(button => !button.ToggleMode).EmitSignal(BaseButton.SignalName.Pressed);
     (await Expect<JoinGamePacket>(server)).GameId.ShouldBe(3ul, "The one where it is the player's turn comes first");
   });
 }
