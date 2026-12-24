@@ -97,7 +97,7 @@ internal sealed class UpdateTestKit : IDisposable {
     return folder;
   }
 
-  /// <summary>Everything in a folder, with what is in it: to see whether two of them are the same.</summary>
-  public static SortedDictionary<string, string> Look(string folder) =>
-    new(Packer.FilesIn(folder).ToDictionary(path => path, path => PackageIndex.HashOf(File.ReadAllBytes(Path.Combine(folder, path)))), StringComparer.Ordinal);
+  /// <summary>Everything in a folder, with what is in it: to see whether two of them are the same. What is hidden can belong to somebody who is still at work.</summary>
+  public static SortedDictionary<string, string> Look(string folder, bool isHiddenToo = true) =>
+    new(Packer.FilesIn(folder).Where(path => isHiddenToo || !path.StartsWith('.')).ToDictionary(path => path, path => PackageIndex.HashOf(File.ReadAllBytes(Path.Combine(folder, path)))), StringComparer.Ordinal);
 }

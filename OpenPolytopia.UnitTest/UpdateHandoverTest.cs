@@ -26,7 +26,7 @@ public abstract class UpdateHandoverTests : IDisposable {
     GC.SuppressFinalize(this);
   }
 
-  private protected SortedDictionary<string, string> Home => new(UpdateTestKit.Look(_kit.Home).Where(file => !file.Key.StartsWith('.')).ToDictionary(), StringComparer.Ordinal);
+  private protected SortedDictionary<string, string> Home => UpdateTestKit.Look(_kit.Home, isHiddenToo: false);
   private protected Workshop Workshop => new(Installation.Of(_kit.Program));
   private protected static byte[] Bytes(string text) => System.Text.Encoding.UTF8.GetBytes(text);
 
@@ -37,6 +37,13 @@ public abstract class UpdateHandoverTests : IDisposable {
   /// <param name="late">How many milliseconds go by between the moment when it finds out what it is and the one when it looks around.</param>
   private protected Process Start(bool isNow = false, int patience = 20, int stay = 0, int late = 0) =>
     Process.Start(new ProcessStartInfo(_kit.Program, [.. Rehearsal.Write(_kit.Server.Address, _kit.Key, _kit.LogFile, isNow, patience: patience), $"--stay={stay}", .. late > 0 ? (string[])[$"--late={late}"] : []]))!;
+
+  /// <summary>Gives the old version some manners.</summary>
+  private protected void Behave(string manners) {
+    File.Delete(Path.Combine(_kit.Home, "holiday.jpg"));
+    UpdateTestKit.Make(_kit.Home, "0.1.0", (MANNERS, Bytes(manners)));
+    File.WriteAllText(Path.Combine(_kit.Home, "holiday.jpg"), "not ours");
+  }
 
   /// <summary>Somebody plays for a while, and the new version is ready when they leave.</summary>
   private protected void PlayUntilReady(string version) {
@@ -209,6 +216,22 @@ public sealed class UpdateComebackTest : UpdateHandoverTests {
   }
 
   [Fact]
+  public void TestWhoeverNeverSaysHelloGetsASecondChanceButNotAThirdOne() {
+    _kit.Release("0.2.0", more: (MANNERS, Bytes("lost")));
+    PlayUntilReady("0.2.0");
+    // The first time it's put together again. The second time the player gets to know it, and nobody asks any more.
+    Start().WaitForExit();
+    Workshop.ReadJournal()!.Phase.ShouldBe(Phase.Ready);
+    Workshop.ReadRefusal().ShouldBeNull();
+    Start().WaitForExit();
+    _kit.Log.ShouldContain("DONE 0.1.0 Returned 0.2.0 DoesNotStart");
+    Start().WaitForExit();
+    _kit.Log.Split('\n').Count(line => line.Contains("has never said hello")).ShouldBe(2);
+    UntilLog("CLOSED 0.1.0", 4);
+    Home.ShouldBe(_old);
+  }
+
+  [Fact]
   public void TestAfterSomeTriesItIsLeftAlone() {
     _kit.Release("0.2.0");
     PlayUntilReady("0.2.0");
@@ -335,6 +358,55 @@ public sealed class UpdateCrowdTest : UpdateHandoverTests {
     UntilTidy();
     ShouldBe(made);
     _kit.Log.Split('\n').Count(line => line.Contains("PLAYING")).ShouldBe(2, $"The first time, and once more now\n{_kit.Log}");
+  }
+
+  /// <summary>
+  /// The new version falls over in its engine, and that is what somebody watches for. A second click right before the swap has started
+  /// the old program, that finds the files of the new version and works very well with them: it must not pass in the name of the other one.
+  /// </summary>
+  [Theory]
+  [InlineData(100), InlineData(250), InlineData(350), InlineData(450), InlineData(600)]
+  public void TestOnlyTheNewVersionCanPassItsTrial(int pause) {
+    // On Windows nobody can replace a program that is running, and it waits for them.
+    if (OperatingSystem.IsWindows()) return;
+    Behave("engine=400");
+    var old = Home;
+    _kit.Release("0.2.0", more: (MANNERS, Bytes("engine=100 falls")));
+    PlayUntilReady("0.2.0");
+    using var first = Start();
+    Thread.Sleep(pause);
+    using var second = Start();
+    UntilLog("0.2.0 is in place");
+    UntilLog("DONE 0.1.0 Returned 0.2.0 DoesNotStart");
+    Home.ShouldBe(old);
+    _kit.Log.ShouldNotContain("when it was started");
+  }
+
+  [Fact]
+  public void TestWhoeverHangsOnTheWayOutDoesNotKeepEverybodyOut() {
+    Behave("leave=600000");
+    var made = _kit.Release("0.2.0");
+    PlayUntilReady("0.2.0");
+    // It has said goodbye, and never closes.
+    using var hung = Start();
+    UntilLog("The old version doesn't find the way out");
+    UntilLog("0.2.0 works");
+    UntilTidy();
+    ShouldBe(made);
+    hung.HasExited.ShouldBeTrue();
+  }
+
+  [Fact]
+  public void TestSomebodyWhoIsNeverComingBackDoesNotKeepEverybodyOut() {
+    _kit.Release("0.2.0");
+    PlayUntilReady("0.2.0");
+    // Somebody has their turn, and nobody looks after them.
+    using (Workshop.TakeTurn()) {
+      Start().WaitForExit(15000).ShouldBeTrue();
+      UntilLog("CLOSED 0.1.0", 2);
+    }
+    Start();
+    UntilLog("0.2.0 works");
   }
 
   /// <summary>Somebody clicks in the very moment in which the files change places: they get the old program, and it wakes up among the files of the new one.</summary>

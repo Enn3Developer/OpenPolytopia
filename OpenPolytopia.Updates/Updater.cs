@@ -223,10 +223,9 @@ public sealed class Updater : IAsyncDisposable {
       _log($"Off to {news.Version}");
       return true;
     }
+    Say(_status with { Stage = trouble switch { Trouble.Held => Stage.Found, Trouble.DoesNotStart => Stage.Returned, _ => Stage.Ready }, Trouble = trouble });
     // Something is missing in what was ready: it's put together again.
-    if (trouble == Trouble.Held) _isAsked = true;
-    Say(_status with { Stage = trouble == Trouble.Held ? Stage.Found : Stage.Ready, Trouble = trouble });
-    if (trouble == Trouble.Held) Ring();
+    if (trouble == Trouble.Held) Look();
     return false;
   }
 

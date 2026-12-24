@@ -80,6 +80,7 @@ public sealed class Workshop {
   private string RefusalFile => Path.Combine(_folder, "refused.json");
   private string SeenFile => Path.Combine(_folder, "seen");
   private string TurnFile => Path.Combine(_folder, "turn");
+  private string SilentFile => Path.Combine(_folder, "silent");
   private string HelloFile(int process) => Path.Combine(_folder, $"here-{process}");
   private string AgreementFile => Path.Combine(_folder, "agreed");
   private string KeyFile => Path.Combine(_folder, "key");
@@ -113,7 +114,8 @@ public sealed class Workshop {
     for (var tries = 0; ; tries++) {
       try { return new FileStream(TurnFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
       catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
-        if (IsHeld(TurnFile)) return null;
+        // The whole workshop may be gone by now, because somebody else is done.
+        if (!Exists || IsHeld(TurnFile)) return null;
         if (tries == 20) throw;
         Thread.Sleep(50);
       }
@@ -173,11 +175,20 @@ public sealed class Workshop {
 
   /// <summary>The version that the player has said yes to. It's still a yes when the game is started again.</summary>
   public string? Agreed {
-    get => Disk.TryRead(AgreementFile) is { } version ? System.Text.Encoding.UTF8.GetString(version) : null;
-    set {
-      if (value == null) Disk.TryDelete(AgreementFile);
-      else Disk.Write(AgreementFile, System.Text.Encoding.UTF8.GetBytes(value));
-    }
+    get => ReadVersion(AgreementFile);
+    set => WriteVersion(AgreementFile, value);
+  }
+
+  /// <summary>The version that was sent once and has never said hello. It gets a second chance, all new, but not a third one.</summary>
+  public string? Silent {
+    get => ReadVersion(SilentFile);
+    set => WriteVersion(SilentFile, value);
+  }
+
+  private static string? ReadVersion(string path) => Disk.TryRead(path) is { } version ? System.Text.Encoding.UTF8.GetString(version) : null;
+  private static void WriteVersion(string path, string? version) {
+    if (version == null) Disk.TryDelete(path);
+    else Disk.Write(path, System.Text.Encoding.UTF8.GetBytes(version));
   }
 
   /// <summary>What was put together isn't good any more, but most of its pieces are.</summary>
@@ -188,7 +199,7 @@ public sealed class Workshop {
   public void Clear(bool keepRunner = false) {
     // As long as the journal is there somebody could believe that the rest is there too.
     if (!Disk.TryDelete(JournalFile)) return;
-    foreach (var item in (string[])[Next, Before, IndexFile, WordFile, SeenFile, .. Directory.Exists(_folder) ? Directory.GetFiles(_folder, "here-*") : []]) Disk.TryDelete(item);
+    foreach (var item in (string[])[Next, Before, IndexFile, WordFile, SeenFile, SilentFile, .. Directory.Exists(_folder) ? Directory.GetFiles(_folder, "here-*") : []]) Disk.TryDelete(item);
     if (!keepRunner) foreach (var item in (string[])[Runner, AgreementFile]) Disk.TryDelete(item);
   }
 
@@ -201,6 +212,7 @@ public sealed class Workshop {
   /// <summary>Closes it for good, unless there is something in it that is worth keeping: an update, half of one, or a bad memory.</summary>
   public void Leave() {
     if (!Exists || File.Exists(JournalFile) || File.Exists(RefusalFile) || Directory.Exists(Next)) return;
-    Disk.TryDelete(_folder);
+    // Somebody may be looking in at the door in this very moment.
+    for (var tries = 0; tries < 3 && !Disk.TryDelete(_folder); tries++) Thread.Sleep(50);
   }
 }

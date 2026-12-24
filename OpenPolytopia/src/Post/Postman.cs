@@ -82,7 +82,8 @@ internal sealed partial class Postman : Node {
     _game = Installation.Of(OS.GetExecutablePath());
     if (_game.Card == null) return;
     _hold = _game.Hold();
-    _handover = new Handover(_game, _rehearsal?.Log ?? LogFile);
+    // What is in the project was there when the engine started. In a rehearsal the versions are only different on paper.
+    _handover = new Handover(_game, _rehearsal?.Log ?? LogFile, _rehearsal == null ? _unknown.Version : null);
     if (_handover.Arrive(HowToStart(), LetGo, _rehearsal?.Patience ?? Errand.USUAL_PATIENCE) == Arrival.Leave) {
       IsAtWork = true;
       GetTree().Quit();
