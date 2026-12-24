@@ -3,6 +3,7 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Common;
 using Common.Network.Packets;
 
 /// <summary>What the server remembers of the matches that are over.</summary>
@@ -50,6 +51,24 @@ public partial class NetworkNode {
     // Nobody has to ask twice while the answer is on its way.
     foreach (var stranger in strangers) _versus[stranger] = new HeadToHead { AccountId = stranger };
     Send(new GetHeadToHeadPacket { AccountIds = strangers });
+  }
+
+  /// <summary>
+  /// Whoever wants a rematch wants the same people around. The table is only known to who has not closed the game since then: for all
+  /// the others the match itself tells who was there, and on what kind of board.
+  /// </summary>
+  public static void RememberTable(ClientGameState state) {
+    ArgumentNullException.ThrowIfNull(state);
+    if (LastTable?.Id == state.GameId) return;
+    var (match, usual) = (_myGames.Find(game => game.GameId == state.GameId), Settings.Instance?.Table);
+    LastTable = new LobbyData {
+      Id = state.GameId, WorldSize = state.WorldSize, MaxPlayers = (uint)state.Players.Count, FogEnabled = state.FogEnabled,
+      GameMode = match?.GameMode ?? (state.MaxTurns > 0 ? 1u : 0u), MapType = match?.MapType ?? usual?.MapType ?? 0u, TimerMode = match?.TimerMode ?? usual?.TimerMode ?? 1u,
+      Teams = (byte)state.Players.Select(player => player.TeamId).Where(team => team > 0).Distinct().Count(),
+      Players = [.. state.Players.Select(player => new LobbyPlayerData {
+        PlayerId = player.AccountId, Name = player.Name, Tribe = player.Tribe, TeamId = player.TeamId, IsBot = player.IsBot, BotDifficulty = player.BotDifficulty,
+      })],
+    };
   }
 
   /// <summary>Somebody else is going to play, or on another server.</summary>

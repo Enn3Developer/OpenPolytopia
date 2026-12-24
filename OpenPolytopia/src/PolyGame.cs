@@ -259,6 +259,7 @@ public partial class PolyGame : Node3D {
     _hud.OnBackToLobbyPressed += ReturnToLobby;
     _hud.OnLeaveSpectatePressed += ReturnToLobby;
     _hud.OnRematchPressed += () => {
+      NetworkNode.RememberTable(_state);
       NetworkNode.PendingRematch = true;
       ReturnToLobby();
     };

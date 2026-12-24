@@ -159,6 +159,26 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
     Tell(3, 5, isBot: true).ShouldBe("", "Bots don't count");
   }
 
+  /// <summary>Matches last longer than evenings: whoever has closed the game in the meantime still gets the same people around the table.</summary>
+  [Test]
+  public void TestARematchIsWithTheSamePeople() {
+    var known = typeof(NetworkNode).GetProperty(nameof(NetworkNode.LastTable))!;
+    var before = NetworkNode.LastTable;
+    try {
+      known.SetValue(null, null);
+      NetworkNode.RememberTable(Read(Match(4, change: packet => packet.Players[2].BotDifficulty = 3)));
+      var table = NetworkNode.LastTable.ShouldNotBeNull();
+      (table.Id, table.WorldSize, table.MaxPlayers, table.GameMode, table.Teams).ShouldBe((MATCH, 11u, 4u, 1u, (byte)0));
+      table.Players.Select(player => (player.PlayerId, player.Name, player.IsBot)).ShouldBe([(101u, "Clara", false), (102u, "Dario", false), (103u, "Bot 3", true), (104u, "Bot 4", true)]);
+      table.Players[2].BotDifficulty.ShouldBe((byte)3);
+      // Whoever has been there since the beginning knows better.
+      table.MapType = 5;
+      NetworkNode.RememberTable(Read(Match(3)));
+      NetworkNode.LastTable.ShouldBeSameAs(table);
+    }
+    finally { known.SetValue(null, before); }
+  }
+
   [Test]
   public void TestTheStoryCanComeAfterTheWindow() => WithHud(hud => {
     bool IsTold() => (Of<Control>(hud, "_strip").Visible, Of<Control>(hud, "_awards").Visible) == (true, true);
