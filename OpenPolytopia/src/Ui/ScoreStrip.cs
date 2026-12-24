@@ -41,8 +41,6 @@ public sealed partial class ScoreStrip : Control {
 
   /// <summary>Whether there is anything to see.</summary>
   public bool HasStory => _lines.Count > 0;
-  /// <summary>How much of the lines is there, from 0 to 1.</summary>
-  internal float Drawn => _drawn;
 
   public ScoreStrip() {
     CustomMinimumSize = new Vector2(340f, 200f);
@@ -75,9 +73,9 @@ public sealed partial class ScoreStrip : Control {
       _lines.Add(new Line(player.PlayerId, color, told.Scores, told.Scores.Length < _turns, isMine, isFaint, isMine ? 3f : isCrowded ? 1.5f : 2.1f, new Vector2[told.Scores.Length], head));
     }
     Plot();
-    Draw(0f);
+    DrawUpTo(0f);
     _tween = CreateTween();
-    _tween.TweenMethod(Callable.From<float>(Draw), 0f, 1f, DRAWING).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
+    _tween.TweenMethod(Callable.From<float>(DrawUpTo), 0f, 1f, DRAWING).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
   }
 
   private void Clear() {
@@ -88,8 +86,8 @@ public sealed partial class ScoreStrip : Control {
     QueueRedraw();
   }
 
-  /// <summary>Goes on drawing up to some point of the match.</summary>
-  private void Draw(float drawn) {
+  /// <summary>Goes on drawing up to some point of the match, from 0 to 1.</summary>
+  internal void DrawUpTo(float drawn) {
     _drawn = drawn;
     PlaceHeads();
     QueueRedraw();

@@ -42,7 +42,8 @@ public static class Awards {
     foreach (var isPicky in (bool[])[true, false]) {
       foreach (var award in all) {
         if (picked.Count == MOST) break;
-        if (!picked.Contains(award) && !(isPicky && award.Player != 0 && picked.Exists(other => other.Player == award.Player))) picked.Add(award);
+        var isKnown = picked.Exists(other => other.Title == award.Title || (isPicky && award.Player != 0 && other.Player == award.Player));
+        if (!isKnown) picked.Add(award);
       }
     }
     return [.. picked.OrderByDescending(award => award.Interest)];

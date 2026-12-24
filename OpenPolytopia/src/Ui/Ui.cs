@@ -37,12 +37,17 @@ internal static class Ui {
   public static void Paint(this Label label, Color color) => label.AddThemeColorOverride("font_color", color);
 
   /// <summary>Writes something as large as it can be in the room there is, without getting larger than usual.</summary>
-  public static void Fit(this Label label, string text, float width) {
+  /// <param name="label">Where it's written.</param>
+  /// <param name="text">What it says.</param>
+  /// <param name="width">The room there is.</param>
+  /// <param name="usual">How large the letters are when there is enough of it; 0 for what the theme says.</param>
+  public static void Fit(this Label label, string text, float width, int usual = 0) {
     label.Text = text;
     label.RemoveThemeFontSizeOverride("font_size");
-    var (font, usual) = (label.GetThemeFont("font"), label.GetThemeFontSize("font_size"));
-    var wide = font.GetStringSize(text, fontSize: usual).X;
-    if (wide > width) label.AddThemeFontSizeOverride("font_size", Mathf.FloorToInt(usual * width / wide));
+    if (usual > 0) label.Sized(usual);
+    else usual = label.GetThemeFontSize("font_size");
+    var wide = label.GetThemeFont("font").GetStringSize(text, fontSize: usual).X;
+    if (wide > width) label.Sized(Mathf.FloorToInt(usual * width / wide));
   }
 
   public static T Sized<T>(this T control, int fontSize) where T : Control {

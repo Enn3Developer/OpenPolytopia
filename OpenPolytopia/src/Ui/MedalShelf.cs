@@ -68,7 +68,7 @@ public partial class MedalShelf : TinyStage {
       _places.Add(place);
     }
     Resized += Measure;
-    Hang();
+    Show(_shelf);
     Measure();
   }
 

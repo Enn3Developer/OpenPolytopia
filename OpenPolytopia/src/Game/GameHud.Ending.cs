@@ -49,9 +49,9 @@ public partial class GameHud {
 
   private Control BuildEnding() {
     _gameOverHead = new Medallion(WINNER, UiTheme.PaperShade);
-    _gameOverTitle = Ui.Text("", "Display", align: HorizontalAlignment.Center).Sized(60);
-    _gameOverSubtitle = Ui.Text("", "Caption", align: HorizontalAlignment.Center).Sized(18);
-    _versusLabel = Ui.Text("", "Strong", align: HorizontalAlignment.Center).Sized(17);
+    _gameOverTitle = Ui.Text("", "Display", align: HorizontalAlignment.Center);
+    _gameOverSubtitle = Ui.Text("", "Caption", align: HorizontalAlignment.Center);
+    _versusLabel = Ui.Text("", "Strong", align: HorizontalAlignment.Center);
     _gameOverLeaderboard = Ui.Column(5);
     _gameOverScroll = Ui.Scroll(_gameOverLeaderboard);
     _strip = new ScoreStrip { Visible = false }.Grow();
@@ -82,8 +82,9 @@ public partial class GameHud {
 
     var winner = state.GetPlayer(state.Winner);
     var (title, words) = Verdict(state, winner);
-    Write(_gameOverTitle, title, 60);
-    Write(_gameOverSubtitle, words, 18);
+    // A long name makes the letters smaller, and not the window larger.
+    _gameOverTitle.Fit(title, INNER_WIDTH, 60);
+    _gameOverSubtitle.Fit(words, INNER_WIDTH, 18);
     ((Control)_gameOverHead.GetParent()).Visible = winner != null;
     if (winner != null) {
       var color = TechCatalog.PlayerColor(winner.PlayerId);
@@ -97,18 +98,11 @@ public partial class GameHud {
     if (isNew) TellStory();
   }
 
-  /// <summary>A long name makes the letters smaller, and not the window larger.</summary>
-  private static void Write(Label label, string text, int size) {
-    label.Text = text;
-    var wide = label.GetThemeFont("font").GetStringSize(text, fontSize: size).X;
-    label.Sized(wide > INNER_WIDTH ? Mathf.FloorToInt(size * INNER_WIDTH / wide) : size);
-  }
-
   /// <summary>What else there is to say about a match that is over: it can come before the window, or after it.</summary>
   public void ShowEnding(EndingPacket ending) {
     ArgumentNullException.ThrowIfNull(ending);
     EnsureBuilt();
-    if (_ending?.GameId == ending.GameId) return;
+    if (_ending?.GameId == ending.GameId || (_lastState != null && _lastState.GameId != ending.GameId)) return;
     _ending = ending;
     if (_gameOverOverlay.Visible) TellStory();
   }
@@ -121,7 +115,7 @@ public partial class GameHud {
     _rematchButton.Visible = false;
     if (today.MyPlace == 0) return;
     var streak = today.Streak > 1 ? $", {today.Streak} days in a row" : "";
-    Write(_gameOverSubtitle, today.HowMany == 1 ? $"You're the first one to finish today's match{streak}." : $"{Lobby.Ordinal(today.MyPlace)} of {today.HowMany} in today's match{streak}.", 18);
+    _gameOverSubtitle.Fit(today.HowMany == 1 ? $"You're the first one to finish today's match{streak}." : $"{Lobby.Ordinal(today.MyPlace)} of {today.HowMany} in today's match{streak}.", INNER_WIDTH, 18);
   }
 
   /// <summary>Around a computer everybody is looking: it's not about who happens to be sitting there. Who only watches has nothing to win.</summary>
@@ -153,7 +147,7 @@ public partial class GameHud {
       if (ranked[i].PlayerId == state.MyPlayerId) mine = row;
     }
     // When they don't all fit, the first one that everybody looks for is their own.
-    if (mine is { } row2 && ranked.Count > 6) Callable.From(() => { if (IsInstanceValid(row2)) _gameOverScroll.EnsureControlVisible(row2); }).CallDeferred();
+    if (mine is { } own && ranked.Count > 6) Callable.From(() => { if (IsInstanceValid(own) && own.GetParent() == _gameOverLeaderboard) _gameOverScroll.EnsureControlVisible(own); }).CallDeferred();
   }
 
   /// <summary>When it's over nobody is more out than anybody else: who went out, and when, can be seen in the story.</summary>
@@ -206,7 +200,7 @@ public partial class GameHud {
     Ui.Clear(_awards);
     foreach (var award in Awards.Pick(ending.Tale, state.Players, state.Winner, here, state.GameId)) _awards.AddChild(AwardCard(award));
     _awards.Visible = _awards.GetChildCount() > 0;
-    Write(_versusLabel, TellVersus(state), 17);
+    _versusLabel.Fit(TellVersus(state), INNER_WIDTH, 17);
     _versusLabel.Visible = _versusLabel.Text.Length > 0;
     ShowStandings(state);
     LayStory();

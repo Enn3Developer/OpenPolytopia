@@ -69,7 +69,7 @@ public sealed partial class MedalColumn : TinyStage {
   /// <param name="medals">Which ones: the first one goes to the bottom.</param>
   /// <param name="starts">Seconds until the first one comes down.</param>
   /// <param name="every">Seconds between one and the next.</param>
-  public MedalColumn(IReadOnlyList<HungMedal> medals, float starts = 0f, float every = 1f) : this(medals, starts, every, medals.Count switch { <= 1 => 264f, 2 => 222f, _ => 164f }) { }
+  public MedalColumn(IReadOnlyList<HungMedal> medals, float starts = 0f, float every = 1f) : this(medals, starts, every, medals.Count switch { <= 1 => 264f, 2 => 222f, _ => 160f }) { }
 
   private MedalColumn(IReadOnlyList<HungMedal> medals, float starts, float every, float scale) : base(new Room(REACH, REACH, 360f, 360f), scale, PITCH, 0f) {
     _scale = scale;
@@ -86,7 +86,7 @@ public sealed partial class MedalColumn : TinyStage {
       (whose.ClipText, whose.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
       column.AddChild(whose);
     }
-    column.AddChild(Ui.Paragraph(medal.Sheet.Name, "Title", HorizontalAlignment.Center).Sized(20));
+    column.AddChild(Ui.Text(medal.Sheet.Name, "Title", align: HorizontalAlignment.Center));
     column.AddChild(words);
     if (medal.Note.Length > 0) column.AddChild(Ui.Paragraph(medal.Note, "Caption", HorizontalAlignment.Center).Sized(14));
     var card = Ui.Panel("Inset", column);
@@ -101,6 +101,7 @@ public sealed partial class MedalColumn : TinyStage {
       AddChild(item.Card);
       // A paragraph only knows how tall it is once it knows how wide.
       foreach (var text in item.Card.FindChildren("*", nameof(Label), true, false).OfType<Label>()) {
+        if (text.ThemeTypeVariation == "Title") text.Fit(text.Text, CARD - PADDING, 20);
         text.Size = new Vector2(CARD - PADDING, 0f);
         text.CustomMinimumSize = new Vector2(CARD - PADDING, text.GetMinimumSize().Y);
       }
