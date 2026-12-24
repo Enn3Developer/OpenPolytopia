@@ -201,16 +201,16 @@ public static class Mountains {
       for (var i = 0; i < 6; i++) {
         var a = (i * 60) + (l * 25) + dice.Jitter(10);
         var (sin, cos) = Math.SinCos(a * Math.PI / 180);
-        m.Add(Rock(.052, .034, .044, 14, seed + (l * 10) + i, i % 2 == 0 ? Jungle : Moss, .004, .1).Soften().Turn(a).Move(-.115 + (sin * r * .90), y1 + .006, -.115 + (cos * r * .90)));
-        if (i % 2 == 0) m.Add(Ball(.014, Magenta, 7, 5).Move(-.115 + (sin * r * .93), y1 + .036, -.115 + (cos * r * .93)));
+        m.Add(Rock(.052, .034, .044, 10, seed + (l * 10) + i, i % 2 == 0 ? Jungle : Moss, 0, .1).Soften().Turn(a).Move(-.115 + (sin * r * .90), y1 + .006, -.115 + (cos * r * .90)));
+        if (i % 2 == 0) m.Add(Ball(.014, Magenta, 6, 4).Move(-.115 + (sin * r * .93), y1 + .036, -.115 + (cos * r * .93)));
       }
     }
     // Stairs up the front.
     for (var i = 0; i < 6; i++) m.Add(Block(.072, .020, .034, Granite.Light, .003).Move(-.115 + (side * .02), .030 + (i * .026), .262 - (i * .026)));
     for (var i = 0; i < 5; i++) m.Add(Block(.060, .020, .030, Granite.Light, .003).Move(-.115 - (side * .03), .196 + (i * .026), .152 - (i * .022)));
     // The gazebo.
-    var tea = Mesh.Of(Lathe(8, Cream.Light, .003, (.092, 0), (.088, .014)).Smooth(false), Lathe(12, Gold, .003, (.088, .112), (.092, .124), (.074, .152), (.040, .178), (.012, .192), (.006, .216), (0, .236)));
-    for (var i = 0; i < 6; i++) tea.Add(Peg(.007, .104, Cream.Light, 0, 6).Move(.070, .012, 0).Turn(i * 60));
+    var tea = Mesh.Of(Lathe(8, Cream.Light, .003, (.092, 0), (.088, .014)).Smooth(false), Lathe(9, Gold, .002, (.088, .112), (.092, .124), (.074, .152), (.040, .178), (.012, .192), (0, .236)));
+    for (var i = 0; i < 6; i++) tea.Add(Peg(.007, .104, Cream.Light, 0, 5).Move(.070, .012, 0).Turn(i * 60));
     return m.Add(tea.Move(-.115, .468, -.115));
   }
 
