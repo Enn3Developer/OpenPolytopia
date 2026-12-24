@@ -37,6 +37,9 @@ A few things to keep, so that a piece still looks like part of the set:
   `socket_head`, which gets the head of the tribe from `models/heads/`. Units that are not people (dragons,
   insects, sea creatures, whoever wears a helmet) have a head of their own and no socket.
 - Units that fly stand on a peg: how high they hover is part of the model.
+- Trees, units on foot and what is built on fields have a second mesh called `foam`: the line around them when the land they are
+  on is flooded. It lies 0.034 above the ground, because that is how deep they stand in the water then. ModelForge cuts it out
+  of the model at that height. Without it a piece only looks as if the water had nothing to do with it.
 - Pieces turn to look where they go, so they are seen from every side: the back deserves some paint too.
 - A centipede is made of `units/centipede`, `units/segment`, `units/tail` and as many `units/link` as it takes to fill
   the gaps: they all run along Z at the same height.
@@ -68,6 +71,8 @@ A board of 30×30 has thousands of pieces on it. What keeps them cheap:
 - A lamp costs as much as all the paint, however weak it is. There is one, over the table. The faint light from the
   window is painted by the shaders: its color and direction are in `shaders/window.gdshaderinc`.
 - Whatever lies flat and casts its shadow on nothing should not cast any: the table and the tiles don't.
+- The sea and the land below it are one flat square with two shaders, `water.gdshader` and `flood.gdshader`: what they have in common is
+  in `water.gdshaderinc`, and at the edge between them both have to paint the same color.
 - `render_priority` decides what is drawn first: pieces, then the ground, then the table, so that nobody paints what ends
   up covered.
 - `paint_scenery.gdshader` and `paint.gdshader` are the same paint. The second one also knows about tired, hurt and
