@@ -442,15 +442,18 @@ public partial class BoardRenderer : Node3D {
     }
   }
 
-  /// <summary>Golden rails on the sides of a tile where something ends, with posts at the corners.</summary>
+  /// <summary>
+  /// Golden rails on the sides of a tile where something ends, with posts at the corners. Whatever stands in front covers them: they
+  /// don't shine through it, or they would go across the faces of the pieces.
+  /// </summary>
   private void LayRails(ClientGameState state, Vector2I pos, Func<Vector2I, bool> belongs) {
     var top = TileTop(state, pos);
     for (var i = 0; i < 4; i++) {
       var (dir, side) = (_cardinalDirs[i], _cardinalDirs[(i + 1) % 4]);
       var (edge, next) = (!belongs(pos + dir), !belongs(pos + side));
-      if (edge) LayLandMark("markers/land_edge", "still", top, i * 90f);
+      if (edge) LayLandMark("markers/land_edge", "solid", top, i * 90f);
       if ((edge && next) || (!edge && !next && !belongs(pos + dir + side)))
-        LayLandMark("markers/land_post", "still", top + new Vector3((dir.X + side.X) * RAIL, 0f, (dir.Y + side.Y) * RAIL));
+        LayLandMark("markers/land_post", "solid", top + new Vector3((dir.X + side.X) * RAIL, 0f, (dir.Y + side.Y) * RAIL));
     }
   }
 

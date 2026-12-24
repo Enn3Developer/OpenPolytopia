@@ -132,7 +132,7 @@ public partial class BoardRenderer {
     var ring = Mathf.Max(1f, _models.RingSize(look.Type));
     // These two don't shine through the piece as the other markers do: its face is right in front of them.
     if (look.Ready) Surround(root, "markers/ready", _readyColor, "ready", ring);
-    if (look.TeamId is >= 1 and <= 4) Surround(root, "markers/team", TeamColor(look.TeamId), "team", ring);
+    if (look.TeamId is >= 1 and <= 4) Surround(root, "markers/team", TeamColor(look.TeamId), "solid", ring);
     if (ModelLibrary.IsStealthyUnit(look.Type)) Surround(root, "fx/stealth", color, "target");
     if (look.Status.HasFlag(TroopStatusFlags.Frozen)) root.AddChild(_models["fx/frozen"].Place(color));
     if (look.Status.HasFlag(TroopStatusFlags.Poisoned)) Surround(root, "fx/poisoned", color, "bubbles");
