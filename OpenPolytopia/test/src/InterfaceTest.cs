@@ -278,6 +278,47 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     asked.ShouldBe(1);
   });
 
+  [Test]
+  public void TestWhatWasMissedIsToldFromWhereItWasLeft() {
+    var story = typeof(NetworkNode).GetField("_missed", ANY)!;
+    GameStatePacket Left() {
+      var then = BuildPacket();
+      (then.Turn, then.CurrentPlayer) = (1, 2);
+      return then;
+    }
+    MissedNews Missed(uint turn) {
+      var missed = new MissedNews(77, 2);
+      missed.Take(Left()).ShouldBeTrue();
+      missed.Take(new ChatMessagePacket { GameId = 77, SenderId = 102, SenderName = "Bob", Text = "Too slow!" }).ShouldBeTrue();
+      missed.Take(new TurnStartedPacket { GameId = 77, Turn = turn, PlayerId = 1, Update = new GameUpdate() }).ShouldBeTrue();
+      missed.Take(BuildPacket()).ShouldBeFalse("That is how it is now");
+      return missed;
+    }
+    try {
+      story.SetValue(null, Missed(2));
+      WithMatch(game => {
+        var state = (ClientGameState)typeof(PolyGame).GetField("_state", ANY)!.GetValue(game)!;
+        var hud = All<GameHud>(game).Single();
+        void Wait(double seconds) => typeof(PolyGame).GetMethod("TellNews", ANY)!.Invoke(game, [seconds]);
+        bool Away() => All<Label>(hud).Any(label => label.Text == "While you were away" && label.IsVisibleInTree());
+        (state.Turn, state.CurrentPlayerId, Away()).ShouldBe((1u, 2u, true));
+        Wait(0.9);
+        Texts(hud).ShouldContain("Too slow!");
+        state.Turn.ShouldBe(1u, "One thing at a time");
+        for (var i = 0; i < 20; i++) Wait(0.2);
+        (state.Turn, state.CurrentPlayerId, Away()).ShouldBe((BuildPacket().Turn, BuildPacket().CurrentPlayer, false));
+
+        // The connection comes and goes: there is more to tell, and somebody who doesn't want to hear it.
+        story.SetValue(null, Missed(3));
+        typeof(PolyGame).GetMethod("OnGameState", ANY)!.Invoke(game, [BuildPacket()]);
+        (state.Turn, Away()).ShouldBe((1u, true));
+        All<Button>(hud).Single(button => button.TooltipText == "Go to how it is now (Space)").EmitSignal(BaseButton.SignalName.Pressed);
+        (state.Turn, Away()).ShouldBe((BuildPacket().Turn, false));
+      });
+    }
+    finally { story.SetValue(null, null); }
+  }
+
   /// <summary>A whole match on the screen, as if a server had just sent it.</summary>
   private void WithMatch(Action<PolyGame> test) => WithHost(host => {
     var network = new NetworkNode { AutoConnect = false };

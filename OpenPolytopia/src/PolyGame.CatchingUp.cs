@@ -70,10 +70,12 @@ public partial class PolyGame {
 
   /// <summary>Goes straight to the match as it is now: that comes last, and knows everything about the rest.</summary>
   private void SkipNews() {
-    if (_untold == null) return;
-    var rest = _untold.ToList();
-    var now = rest.FindLastIndex(news => news is GameStatePacket);
-    foreach (var news in rest.Skip(Math.Max(0, now))) Tell(news);
+    while (_untold != null) {
+      var rest = _untold.ToList();
+      _untold = null;
+      foreach (var news in rest.Skip(Math.Max(0, rest.FindLastIndex(news => news is GameStatePacket)))) Tell(news);
+      // The connection may have been lost in the meantime, and what came back with it is another story to skip.
+    }
     BackToThePresent();
   }
 
