@@ -25,8 +25,9 @@ Completed games remain available to their members.
 
 ### Updating from 0.3
 
-The first start upgrades the database to schema 5, which gives lobbies and matches a row and a name each, by itself. Matches in
-progress and open lobbies go on where they were. There is no way back: 0.3 refuses an upgraded database, so keep a backup.
+The first start upgrades the database to schema 6 by itself: lobbies and matches get a row and a name each, and the matches of
+the day a board of scores. Matches in progress and open lobbies go on where they were. There is no way back: 0.3 refuses an
+upgraded database, so keep a backup.
 
 The protocol is `0.5.0`: clients of version 0.3 are refused at the handshake and have to be updated together with the server.
 
@@ -65,6 +66,7 @@ Only the host can use these, and `HostActionResponsePacket` answers all of them:
 | --- | --- |
 | `ChangeLobbyPacket` | Changes the rules, all at once. Whoever was ready has to say it again, unless only the number of seats is different |
 | `ChangeSeatPacket` | Changes the team of anybody, and the tribe and difficulty of a bot |
+| `SeatFriendPacket` | Gives a seat to somebody at the same computer, see below |
 | `EmptySeatPacket` | Sends away a person or a bot |
 | `RollNamePacket` | Draws another name for the table |
 | `StartLobbyPacket` | Starts with whoever is there, once the others are ready: the free seats go away |
@@ -82,6 +84,14 @@ and returns a full `GameStatePacket`. It never creates a seat in a game the acco
 `LeaveGamePacket` closes that view without resigning; disconnecting closes all views with the same effect.
 Gameplay requests require an open view and remain subject to the engine's ownership and turn checks.
 `ResignGamePacket` is the explicit permanent resignation operation and does not require an open view.
+
+The server writes down what a player would have seen while their view is closed. When they open it again, a `MissedPacket` says
+how many news there are; then come the match as they left it, the news one by one, and the match as it is now, so that a client can
+play them out. This is only kept in memory, up to 400 news each: after a restart, or a longer absence, it begins again.
+
+`ReactionPacket` throws a token (`Reaction`) that everybody at the table sees, one every 1.2 seconds at most. `HurryPacket` tells
+the bots to play as fast as they can until it's the turn of a person; it only counts when nobody else would miss something.
+A match where only bots are left ends when nobody is watching.
 
 Successful state-changing responses are queued only after SQLite commits. Lobby ids, membership, full game
 state and results survive a restart. Transports are deliberately absent from snapshots: reconnecting clients
@@ -109,6 +119,20 @@ requests as well as once per second, so a late move or end-turn request cannot e
 Gameplay action packets carry `ExpectedTurn`. Live games require the current round number; mismatches are
 rejected so a delayed packet cannot act in a later round after several automatic skips. Daily games accept
 zero for clients that do not send a turn guard; a nonzero value must match in either mode.
+
+## The match of the day
+
+Every day at midnight UTC there is a new one, the same for everybody: `DailyMatch` works out land, tribe, rivals and difficulty
+from the date and from a number that only this server knows (`Box` in the saved state), so that nobody can rehearse it
+elsewhere. `GetDailyPacket` asks about it, `PlayDailyPacket` opens it or goes back to it. What counts is the score at the end of
+the first and only try, in the table `daily_results`; resigning is an end too.
+
+## A server inside the game
+
+Who plays "on this computer" uses this very server, started by the client on a free port of the loopback interface, with a
+database of its own. `GameServer.HousePassword` tells it that everybody is in the same room. Only then `SeatFriendPacket` gives a
+seat to somebody who has nothing but a name, and `SitDownPacket` turns the connection over to another person of the match. A
+server that others can reach must never have one: `Program.cs` doesn't set it.
 
 ## Leaderboards
 
