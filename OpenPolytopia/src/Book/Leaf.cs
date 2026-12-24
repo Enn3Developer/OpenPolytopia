@@ -30,6 +30,8 @@ internal sealed class Leaf {
   public int After { get; }
   /// <summary>Where it is: 0 lies on the right, 1 on the left.</summary>
   public float Progress { get; private set; }
+  /// <summary>Which side it has left from: a corner that is only lifted never gets to the other one.</summary>
+  public bool IsFromRight { get; }
   /// <summary>Which side it is going to.</summary>
   public bool IsGoingLeft => _to > 0.5f;
   public bool IsLanded => _time >= _duration && _to is 0f or 1f;
@@ -48,9 +50,8 @@ internal sealed class Leaf {
   /// <param name="pieces">What it's made of: the page and its tabs, seen from the side that lies on the right.</param>
   /// <param name="sharp">Pixels of the screen for each of ours.</param>
   public Leaf(ModelLibrary models, int before, int after, bool fromRight, Control front, Control back, Vector2 size, IEnumerable<Rect2> pieces, float sharp) {
-    (Before, After, Progress) = (before, after, fromRight ? 0f : 1f);
+    (Before, After, IsFromRight, Progress) = (before, after, fromRight, fromRight ? 0f : 1f);
     (_frontRoom, _backRoom) = (Room(front, size, sharp), Room(back, size, sharp));
-    Forward = fromRight;
     foreach (var piece in pieces) {
       var paper = (ShaderMaterial)GD.Load<ShaderMaterial>("res://assets/materials/page.tres").Duplicate();
       paper.SetShaderParameter(_front, _frontRoom.GetTexture());
@@ -63,8 +64,6 @@ internal sealed class Leaf {
     }
     Sheet.Scale = new Vector3(size.X, size.X, size.Y) * OpenBook.UNIT;
   }
-
-  private bool Forward { get; }
 
   private static SubViewport Room(Control page, Vector2 size, float sharp) {
     var room = new SubViewport {
@@ -124,9 +123,9 @@ internal sealed class Leaf {
   public Vector2 At(float along, float down) {
     var place = Vector2.Zero;
     var piece = along / STEPS;
-    var turn = Progress + (GRIP * (down - 0.5f) * 4f * Progress * (1f - Progress) * (Forward ? 1f : -1f));
+    var turn = Progress + (GRIP * (down - 0.5f) * 4f * Progress * (1f - Progress) * (IsFromRight ? 1f : -1f));
     for (var i = 0; i < STEPS; i++) {
-      var late = Forward ? 1f - ((i + 0.5f) * piece) : (i + 0.5f) * piece;
+      var late = IsFromRight ? 1f - ((i + 0.5f) * piece) : (i + 0.5f) * piece;
       var here = Mathf.Clamp((turn * (1f + LAG)) - (LAG * late), 0f, 1f);
       var lean = Mathf.Pi * here * here * (3f - (2f * here));
       place += new Vector2(Mathf.Cos(lean), Mathf.Sin(lean)) * piece;

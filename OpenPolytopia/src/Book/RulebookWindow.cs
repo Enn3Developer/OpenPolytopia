@@ -94,6 +94,7 @@ internal sealed partial class RulebookWindow : Control {
     tween.TweenProperty(_book, "position", rest, 0.24).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
     tween.TweenProperty(_book, "rotation_degrees", 0f, 0.24).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
     tween.Chain().TweenCallback(Callable.From(LookAhead));
+    tween.TweenCallback(Callable.From(_book.Rehearse));
   }
 
   // Around the book ---------------------------------------------------------------------------------------------------------

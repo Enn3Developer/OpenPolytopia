@@ -23,11 +23,13 @@ internal sealed partial class OpenBook : Control {
   private const float TURN_TIME = 0.64f, JUMP_TIME = 0.54f, DELAY = 0.085f;
   /// <summary>How high the corner of a page comes up when the pointer is on it.</summary>
   private const float PEEK = 0.25f, PEEK_TIME = 0.20f;
+  private const double REHEARSAL = 0.1;
 
   /// <summary>Where the camera is: above the lower half of the book, like whoever reads it.</summary>
   private const float CAMERA_HEIGHT = 27f, CAMERA_DOWN = 1.6f;
   /// <summary>Room for the sheets that come up from the table, around the book.</summary>
   private const float ABOVE = 128f, BELOW = 26f, ASIDE = 26f;
+  private const float FINEST = 3f;
 
   private static readonly Color _cloth = Color.FromHtml("#2C5F8A"), _ribbon = Color.FromHtml("#B8383D");
   private static readonly Chapter[] _chapters = Enum.GetValues<Chapter>();
@@ -45,7 +47,7 @@ internal sealed partial class OpenBook : Control {
   private readonly Shadows _shadows;
   private readonly Node _backstage = new();
   private readonly SubViewport _room = new() {
-    OwnWorld3D = true, TransparentBg = true, Msaa3D = Viewport.Msaa.Msaa4X, MeshLodThreshold = 0f, GuiDisableInput = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
+    OwnWorld3D = true, TransparentBg = true, MeshLodThreshold = 0f, GuiDisableInput = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
   };
   private readonly TextureRect _air = new() {
     MouseFilter = MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, Visible = false,
@@ -119,8 +121,8 @@ internal sealed partial class OpenBook : Control {
     place = Math.Clamp(place, 0, _spreads.Count - 1);
     if (place == Place) {
       // A corner that was only lifted falls back.
-      foreach (var leaf in _leaves.Where(leaf => leaf.IsResting)) leaf.Go(leaf.Progress < 0.5f ? 0f : 1f, PEEK_TIME, EaseOut);
-      SetProcess(_leaves.Count > 0);
+      foreach (var leaf in _leaves.Where(leaf => leaf.IsResting)) leaf.Go(leaf.Progress < 0.5f ? 0f : 1f, PEEK_TIME, Sink);
+      if (_leaves.Count > 0) Wake();
       return;
     }
     var forward = place > Place;
@@ -144,7 +146,11 @@ internal sealed partial class OpenBook : Control {
       sheet.Go(forward ? 1f : 0f, TURN_TIME * (forward ? 1f - sheet.Progress : sheet.Progress), Pull);
     }
     else {
-      foreach (var (leaf, i) in AddLeaves(from, place)) leaf.Go(forward ? 1f : 0f, Math.Abs(place - from) == 1 ? TURN_TIME : JUMP_TIME, Pull, DELAY * i);
+      foreach (var (leaf, i) in AddLeaves(from, place)) {
+        leaf.Go(forward ? 1f : 0f, Math.Abs(place - from) == 1 ? TURN_TIME : JUMP_TIME, Pull, DELAY * i);
+        // Whoever turns more than one hears all of them.
+        if (i > 0) GetTree().CreateTimer(DELAY * i).Timeout += () => SoundManager.Instance?.PlayPage(0.6f);
+      }
     }
     SoundManager.Instance?.PlayPage();
     LayPages();
@@ -156,10 +162,16 @@ internal sealed partial class OpenBook : Control {
 
   /// <summary>Lifts the corner of a page a little, to see what comes next, or puts it down.</summary>
   public void Peek(bool forward, bool up) {
+    if (up && _leaves is [{ IsLanded: false } falling] && falling.IsFromRight == forward && falling.IsGoingLeft != forward) {
+      // It was falling back, and the hand is there again.
+      falling.Go(forward ? PEEK : 1f - PEEK, PEEK_TIME, EaseOut);
+      Wake();
+      return;
+    }
     if (IsTurning && up) return;
     if (!up) {
-      foreach (var leaf in _leaves.Where(leaf => leaf.IsResting || !leaf.IsLanded && leaf.Progress is < 0.2f or > 0.8f)) leaf.Go(leaf.Progress < 0.5f ? 0f : 1f, PEEK_TIME, EaseOut);
-      SetProcess(_leaves.Count > 0);
+      foreach (var leaf in _leaves.Where(leaf => leaf.IsResting || !leaf.IsLanded && leaf.Progress is < 0.2f or > 0.8f)) leaf.Go(leaf.Progress < 0.5f ? 0f : 1f, PEEK_TIME, Sink);
+      if (_leaves.Count > 0) Wake();
       return;
     }
     var other = Place + (forward ? 1 : -1);
@@ -197,8 +209,7 @@ internal sealed partial class OpenBook : Control {
     var added = new List<(Leaf, int)>();
     for (var i = 0; i < sheets; i++) {
       var tabs = carried.Where(tab => tab.Sheet == i).Select(tab => tab.Chapter).ToList();
-      var leaf = new Leaf(_models, bounds[i], bounds[i + 1], forward, LeafSide(Page(bounds[i], left: false), tabs, left: false), LeafSide(Page(bounds[i + 1], left: true), tabs, left: true), _leafSize,
-        [new Rect2(0f, 0f, BookPage.WIDTH, BookPage.HEIGHT), .. tabs.Select(chapter => new Rect2(BookPage.WIDTH, TabTop(chapter), _leafSize.X - BookPage.WIDTH, TAB_HEIGHT))], Sharpness);
+      var leaf = Cut(bounds[i], bounds[i + 1], forward, tabs, sheets == 1 ? Fineness : Sharpness);
       leaf.Enter(_backstage, _room);
       _leaves.Add(leaf);
       added.Add((leaf, forward ? i : sheets - 1 - i));
@@ -207,11 +218,16 @@ internal sealed partial class OpenBook : Control {
     return added;
   }
 
+  /// <summary>Makes the sheet between two spreads, with its tabs and what is printed on both sides.</summary>
+  private Leaf Cut(int before, int after, bool fromRight, List<Chapter> tabs, float fine) =>
+    new(_models, before, after, fromRight, LeafSide(Page(before, left: false), tabs, left: false), LeafSide(Page(after, left: true), tabs, left: true), _leafSize,
+      [new Rect2(0f, 0f, BookPage.WIDTH, BookPage.HEIGHT), .. tabs.Select(chapter => new Rect2(BookPage.WIDTH, TabTop(chapter), _leafSize.X - BookPage.WIDTH, TAB_HEIGHT))], fine);
+
   /// <summary>A page that somebody can read, or one that goes by too fast.</summary>
   private BookPage Page(int place, bool left) => _unread.Contains(place) ? new BookPage(left, 0, UiTheme.Brass, new Scribble()) : _print(place, left);
 
   /// <summary>A side of a sheet: its tabs, and the page over them.</summary>
-  private Control LeafSide(BookPage page, List<Chapter> tabs, bool left) {
+  private static Control LeafSide(BookPage page, List<Chapter> tabs, bool left) {
     var side = new Control { Size = _leafSize };
     foreach (var chapter in tabs) {
       var tab = new ChapterTab(chapter, left, () => { });
@@ -225,11 +241,41 @@ internal sealed partial class OpenBook : Control {
 
   private static float TabTop(Chapter chapter) => TAB_TOP + ((int)chapter * (TAB_HEIGHT + 11f));
 
-  private float Sharpness => Mathf.Clamp(IsInsideTree() ? GetViewportTransform().Scale.X : 1f, 1f, 3f);
+  /// <summary>Pixels of the screen for each of ours.</summary>
+  private float Sharpness => Mathf.Clamp(IsInsideTree() ? GetViewportTransform().Scale.X : 1f, 1f, FINEST);
+
+  /// <summary>
+  /// Pixels that the paper is filmed with. While only a corner is lifted the page is still being read: it has to be as sharp as the
+  /// ones that lie flat, and for that it takes more pixels than the screen has. On the finest screens nobody can tell.
+  /// </summary>
+  private float Fineness => Settings.Instance?.Lighter == true ? Sharpness : Mathf.Min(Sharpness * 2f, FINEST);
+
+  /// <summary>
+  /// Films a sheet that nobody sees, while everything is quiet: the room, the paper and the letters have to be ready for the first
+  /// one that somebody turns.
+  /// </summary>
+  public void Rehearse() {
+    if (_leaves.Count > 0) return;
+    Furnish();
+    var sheet = Cut(Place, Math.Min(Place + 1, _spreads.Count - 1), fromRight: true, [], Fineness);
+    sheet.Enter(_backstage, _room);
+    _room.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+    GetTree().CreateTimer(REHEARSAL).Timeout += () => {
+      if (!IsInstanceValid(this)) return;
+      sheet.Leave();
+      if (_leaves.Count == 0) Rest();
+    };
+  }
+
+  private void Furnish() {
+    // Where there are pixels to spare, they already smooth the edges.
+    var spare = Fineness / Sharpness;
+    _room.Msaa3D = spare > 1.9f ? Viewport.Msaa.Disabled : spare > 1.4f ? Viewport.Msaa.Msaa2X : Viewport.Msaa.Msaa4X;
+    _room.Size = (Vector2I)(_air.Size * Fineness).Ceil();
+  }
 
   private void Wake() {
-    // As sharp as the screen, but no larger than it needs to be: it only lives while something moves.
-    _room.Size = (Vector2I)(_air.Size * Mathf.Min(Sharpness, 2f)).Ceil();
+    Furnish();
     _room.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
     SetProcess(true);
   }
@@ -237,9 +283,8 @@ internal sealed partial class OpenBook : Control {
   private void Rest() {
     _unread.Clear();
     _air.Visible = false;
-    _room.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
     // Nobody pays for a room where nothing happens.
-    _room.Size = new Vector2I(2, 2);
+    _room.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
     _shadows.QueueRedraw();
     SetProcess(false);
   }
@@ -280,6 +325,8 @@ internal sealed partial class OpenBook : Control {
   /// <summary>Quickly up, because a hand is pulling, and then it only has to fall.</summary>
   private static float Pull(float t) => Mathf.Lerp(t, 1f - ((1f - t) * (1f - t)), 0.45f);
   private static float EaseOut(float t) => 1f - ((1f - t) * (1f - t));
+  /// <summary>A corner that nobody holds any more: it takes a moment to fall, and the air below it stops it in the end.</summary>
+  private static float Sink(float t) => t * t * (3f - (2f * t));
 
   // What lies flat -------------------------------------------------------------------------------------------------------------
 
@@ -288,7 +335,7 @@ internal sealed partial class OpenBook : Control {
     (int Left, int Right) now = (Place, Place);
     if (_leaves.Find(leaf => leaf.IsPrinted) is { } first) now = (first.Before, _leaves.FindLast(leaf => leaf.IsPrinted)!.After);
     // Sheets without their pictures yet are still lying where they were.
-    else if (_leaves.Count > 0) now.Left = now.Right = _leaves[0].IsGoingLeft ? _leaves[0].Before : _leaves[^1].After;
+    else if (_leaves.Count > 0) now.Left = now.Right = _leaves[0].IsFromRight ? _leaves[0].Before : _leaves[^1].After;
     if (now == _shown) return;
     if (now.Left != _shown.Left) Lay(_leftSide, now.Left, left: true);
     if (now.Right != _shown.Right) Lay(_rightSide, now.Right, left: false);
@@ -352,9 +399,9 @@ internal sealed partial class OpenBook : Control {
 
     public override void _Draw() {
       const int ROWS = 6, POINTS = 10;
+      Span<(float Left, float Right, float High)> rows = stackalloc (float, float, float)[ROWS + 1];
       foreach (var leaf in _leaves) {
         if (!leaf.IsPrinted) continue;
-        Span<(float Left, float Right, float High)> rows = stackalloc (float, float, float)[ROWS + 1];
         for (var row = 0; row <= ROWS; row++) {
           var (left, right, high) = (0f, 0f, 0f);
           for (var i = 1; i <= POINTS; i++) {

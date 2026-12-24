@@ -249,6 +249,38 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     window.Place.ShouldBe(0);
   }
 
+  /// <summary>Until a sheet has its pictures it isn't there yet, and everything else has to look as if nobody had touched it.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestALiftedCornerNeverShowsTheWrongPage() {
+    const int LATE = 2;
+    Shelf.Open("unit/Warrior");
+    await Frames(1);
+    var (book, room) = (Shelf.Window!.Book, All<SubViewport>(Shelf.Window!.Book).First());
+    var (place, open) = (book.Place, Leaf.Exposure);
+    Leaf.Exposure = LATE;
+    try {
+      foreach (var forward in (bool[])[true, false]) {
+        book.Peek(forward, up: true);
+        Shown(book).ShouldBe((place, place), "The sheet still lies where it was, and so does its page");
+        for (var i = 0; i < 12; i++) book._Process(STEP);
+        Shown(book).ShouldBe(forward ? (place, place + 1) : (place - 1, place), "Now one can have a look at what is below it");
+        room.RenderTargetUpdateMode.ShouldBe(SubViewport.UpdateMode.Once, "It is held still, and nobody has to film it");
+
+        // It falls back in front of everybody, and not all at once in the end. Whoever comes back finds it where it is.
+        book.Peek(forward, up: false);
+        room.RenderTargetUpdateMode.ShouldBe(SubViewport.UpdateMode.Always);
+        book._Process(STEP);
+        book.Peek(forward, up: true);
+        for (var i = 0; i < 12; i++) book._Process(STEP);
+        book.SheetsInTheAir.ShouldBe(1);
+        book.Peek(forward, up: false);
+        for (var i = 0; i < 12; i++) book._Process(STEP);
+        (book.SheetsInTheAir, Shown(book), book.Place).ShouldBe((0, (place, place), place));
+      }
+    }
+    finally { Leaf.Exposure = open; }
+  }
+
   [Test, Timeout(40_000)]
   public async Task TestTheLastPageIsTheLast() {
     Shelf.Open("tribe/Cymanti");
