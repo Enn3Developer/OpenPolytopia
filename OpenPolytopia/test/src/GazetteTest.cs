@@ -1,6 +1,7 @@
 namespace OpenPolytopia;
 
 using System.Linq;
+using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Godot;
 using Shouldly;
@@ -28,6 +29,21 @@ public class GazetteTest(Node testScene) : TestClass(testScene) {
       settings.LastIssue = read;
       gazette.QueueFree();
     }
+  }
+
+  [Test]
+  public async Task TestItLandsInTheMiddle() {
+    var gazette = new Gazette { Size = new Vector2(1280f, 720f) };
+    TestScene.AddChild(gazette);
+    try {
+      gazette.Open();
+      for (var i = 0; i < 4; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
+      var sheet = gazette.FindChildren("*", "PanelContainer", true, false).Cast<PanelContainer>().First();
+      // However crooked it lies.
+      sheet.RotationDegrees = 9f;
+      (sheet.GetTransform() * (sheet.Size * 0.5f)).DistanceTo(new Vector2(640f, 360f)).ShouldBeLessThan(2f, $"{sheet.Position} {sheet.Size} {sheet.PivotOffset}");
+    }
+    finally { gazette.QueueFree(); }
   }
 
   [Test]

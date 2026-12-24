@@ -67,6 +67,8 @@ internal sealed partial class Gazette : Control {
 
     _sheet = new PanelContainer { MouseFilter = MouseFilterEnum.Stop, CustomMinimumSize = new Vector2(WIDTH, 0f) };
     _sheet.AddThemeStyleboxOverride("panel", paper);
+    // It turns around its middle, and nobody knows where that is before the words have found their lines.
+    _sheet.Resized += () => _sheet.PivotOffset = _sheet.Size * 0.5f;
     _sheet.AddChild(Ui.Column(10, Masthead(), Line(2f), Lead(), Line(1f), stories, Line(1f), Ui.Row(16, ads.Grow(), done)));
     _stage = Ui.Stage(_sheet, Close);
     AddChild(_stage);
@@ -125,7 +127,6 @@ internal sealed partial class Gazette : Control {
     _landing?.Kill();
     _landing = CreateTween();
     // Thrown on the table: it comes from close to the eyes, and lies there a little crooked.
-    _sheet.PivotOffset = _sheet.GetCombinedMinimumSize() * 0.5f;
     _sheet.Modulate = new Color(1f, 1f, 1f, 0f);
     _landing.TweenMethod(Callable.From<float>(Land), 0f, 1f, 0.34).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
     _landing.TweenCallback(Callable.From(() => SoundManager.Instance?.PlayKnock(0.35f)));
