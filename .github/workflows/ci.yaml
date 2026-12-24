@@ -146,7 +146,8 @@ jobs:
       - name: Run Visual Tests in Godot
         run: |
           cd OpenPolytopia
-          xvfb-run godot --audio-driver Dummy --rendering-driver vulkan --run-tests --quit-on-finish 2>&1 | tee godot-visual-tests.log || true
+          # Told the driver alone, Godot picks another renderer than the one of the project.
+          xvfb-run godot --audio-driver Dummy --rendering-driver vulkan --rendering-method mobile --run-tests --quit-on-finish 2>&1 | tee godot-visual-tests.log || true
           grep -Eq "Test results: Passed: [1-9][0-9]* \| Failed: 0 \|" godot-visual-tests.log
 
       - name: Upload Visual Test Log
