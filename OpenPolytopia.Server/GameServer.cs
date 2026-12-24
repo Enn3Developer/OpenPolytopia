@@ -301,6 +301,7 @@ public partial class GameServer : IDisposable {
     var news = buildPacket(0, fullUpdate);
     session.Record(news, fullUpdate);
     if (news != null) Speak(session, TalkOf(session).Hear(session, news));
+    if (news is TurnStartedPacket turn) CallBack(session, (int)turn.PlayerId);
     if (!session.IsSpectatorDelayed && session.SpectatorConnections.Count > 0 && news != null) {
       BroadcastTo(session.SpectatorConnections, news);
       isSeen = true;

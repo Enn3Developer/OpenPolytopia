@@ -90,6 +90,24 @@ public class CouchTest {
   }
 
   [Fact]
+  public async Task TestWhoIsSomewhereElseIsCalledBack() {
+    await using var server = await TestServer.StartTempAsync();
+    using var match = await server.StartMatchAsync("busy_clara", "busy_dario");
+    await match.B.RequestAsync<MembershipResultPacket>(new LeaveGamePacket { GameId = match.Id });
+    (await match.A.EndTurnAsync(match.Id)).Result.ShouldBe(GameActionResult.Ok);
+    var call = await match.B.ExpectAsync<YourTurnPacket>();
+    (call.GameId, call.PlayerName, call.GameName.Length > 0).ShouldBe((match.Id, match.B.Name, true));
+
+    // Nobody has to be called when they are there, and nobody hears about the turns of the others.
+    await match.B.SendAsync(new JoinGamePacket { GameId = match.Id });
+    await match.B.ExpectAsync<GameStatePacket>(p => p.GameId == match.Id);
+    (await match.B.EndTurnAsync(match.Id)).Result.ShouldBe(GameActionResult.Ok);
+    (await match.A.EndTurnAsync(match.Id)).Result.ShouldBe(GameActionResult.Ok);
+    (await match.B.TryReceiveAsync<YourTurnPacket>(null, TimeSpan.FromMilliseconds(150))).ShouldBeNull();
+    (await match.A.TryReceiveAsync<YourTurnPacket>(null, TimeSpan.FromMilliseconds(50))).ShouldBeNull();
+  }
+
+  [Fact]
   public async Task TestABotStandsUpForAFriend() {
     await using var server = await TestServer.StartTempAsync(house: TestGames.PASSWORD);
     using var clara = await server.RegisterAsync("polite_clara");

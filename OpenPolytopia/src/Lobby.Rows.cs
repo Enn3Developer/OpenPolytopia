@@ -116,10 +116,35 @@ public partial class Lobby {
   private void RefreshGames() {
     Ui.Clear(_gameRows);
     var games = _network.MyGames.OrderByDescending(IsMyTurn).ThenByDescending(game => game.GameId).ToList();
-    foreach (var game in games) _gameRows.AddChild(GameRow(game));
+    foreach (var game in games) {
+      var row = GameRow(game);
+      _gameRows.AddChild(row);
+      if (game.GameId == _callingId && IsMyTurn(game)) {
+        Knock(row);
+        _callingId = 0;
+      }
+    }
     var waiting = games.Count(IsMyTurn);
     _myGamesTab.Text = waiting > 0 ? $"Your games ({waiting})" : "Your games";
     if (games.Count == 0) _gameRows.AddChild(Nothing("meeples", "The matches you are playing stay here."));
+  }
+
+  /// <summary>The bell rings, and the row of that match knocks as soon as it's up to date.</summary>
+  private void OnCalledBack(YourTurnPacket call) {
+    _callingId = call.GameId;
+    SoundManager.Instance?.PlayYourTurn();
+    CallBack();
+    Rulebook.Tell(_network.CallFor(call));
+    if (_tableView.Visible) Tell(_network.CallFor(call));
+  }
+
+  private void Knock(Control row) {
+    row.Resized += () => row.PivotOffset = row.Size * 0.5f;
+    var knocks = row.CreateTween();
+    for (var i = 0; i < 3; i++) {
+      knocks.TweenProperty(row, "scale", Vector2.One, 0.3).From(new Vector2(1.035f, 1.09f)).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+      knocks.TweenInterval(0.1);
+    }
   }
 
   private GamePlayerInfo? MeIn(MyGameInfo game) => game.Players.FirstOrDefault(p => p.AccountId == _network.PlayerId);
@@ -134,7 +159,7 @@ public partial class Lobby {
     var head = new Medallion(42f, color, PortraitStudio.Head((TribeType)rival.Tribe, color)) { SizeFlagsVertical = SizeFlags.ShrinkCenter };
     var (title, rivals) = (Ui.Text(game.Name, "Strong"), Ui.Text($"With {Opponents(game)}", "Caption"));
     var current = game.Players.FirstOrDefault(p => p.PlayerId == game.CurrentPlayer);
-    var note = mine && current != me ? $"{current!.Name}'s turn" : me is not { Alive: true } ? $"You are out, turn {game.Turn}" : mine ? $"Your turn{TimeLeft(game)}" : $"Turn {game.Turn}, {(current is { IsBot: false } ? current.Name : "a bot")} plays{TimeLeft(game)}";
+    var note = mine && current != me ? $"{current!.Name}'s turn" : me is not { Alive: true } ? $"You are out, turn {game.Turn}" : $"{(mine ? "Your" : $"{current?.Name}'s")} turn{TimeLeft(game)}";
     var words = Ui.Text(note, "Caption");
     if (mine) words.Paint(UiTheme.OnPaper(UiTheme.Success));
     foreach (var line in (Label[])[title, rivals, words]) (line.ClipText, line.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
@@ -144,7 +169,7 @@ public partial class Lobby {
     if (me is { Alive: true }) row.AddChild(Ui.IconButton("flag", () => PromptResign(game), "Resign"));
     row.AddChild(open);
     var panel = Ui.Panel(mine ? "InsetMine" : "Inset", Ui.Column(1, title, row));
-    panel.TooltipText = $"{MapTypeName(game.MapType)} {game.WorldSize}×{game.WorldSize}, {GameModeName(game.GameMode)}\n{string.Join("\n", game.Players.Select(p => $"{(p == me ? "You" : p.Name)}, {TribeName(p.Tribe)}{(p.Alive ? "" : ", out")}"))}";
+    panel.TooltipText = $"{MapTypeName(game.MapType)} {game.WorldSize}×{game.WorldSize}, {GameModeName(game.GameMode)}, turn {game.Turn}\n{string.Join("\n", game.Players.Select(p => $"{(p == me ? "You" : p.Name)}, {TribeName(p.Tribe)}{(p.Alive ? "" : ", out")}"))}";
     return panel;
   }
 

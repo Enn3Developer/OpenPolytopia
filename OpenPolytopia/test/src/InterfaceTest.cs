@@ -319,6 +319,15 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     finally { story.SetValue(null, null); }
   }
 
+  [Test]
+  public void TestAnotherMatchCallsWithoutGettingInTheWay() => WithMatch(game => {
+    void Call(string who) => typeof(PolyGame).GetMethod("OnCalledBack", ANY)!.Invoke(game, [new YourTurnPacket { GameId = 78, GameName = "Siege the Day", PlayerName = who }]);
+    var hud = All<GameHud>(game).Single();
+    Call("Dario");
+    Texts(hud).ShouldContain("It's Dario's turn in Siege the Day");
+    hud.IsModalOpen.ShouldBeFalse();
+  });
+
   /// <summary>A whole match on the screen, as if a server had just sent it.</summary>
   private void WithMatch(Action<PolyGame> test) => WithHost(host => {
     var network = new NetworkNode { AutoConnect = false };

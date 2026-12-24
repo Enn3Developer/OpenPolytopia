@@ -137,6 +137,8 @@ public partial class NetworkNode : Node {
   public event Action<MapPingPacket>? OnMapPing;
   public event Action<ReactionPacket>? OnReaction;
   public event Action<AdvicePacket>? OnAdvice;
+  /// <summary>It's the turn of whoever is here, in a match that isn't on screen.</summary>
+  public event Action<YourTurnPacket>? OnCalledBack;
   public event Action<LobbyActionResult, ulong>? OnLobbyCreated, OnLobbyJoined, OnLobbyLeft, OnReadySet;
   public event Action<GameStartedPacket>? OnGameStarted;
   public event Action<DiplomacyActionSuccessPacket>? DiplomacyActionSucceeded;
@@ -223,6 +225,11 @@ public partial class NetworkNode : Node {
     On<ChatMessagePacket>(p => OnChatMessage?.Invoke(p));
     On<MapPingPacket>(p => OnMapPing?.Invoke(p));
     On<ReactionPacket>(p => OnReaction?.Invoke(p));
+    On<YourTurnPacket>(p => {
+      if (p.GameId == ActiveGameId) return;
+      RefreshMyGames();
+      OnCalledBack?.Invoke(p);
+    });
     On<AdvicePacket>(p => OnAdvice?.Invoke(p));
     OnGame<DiplomacyActionSuccessPacket>(p => p.GameId, p => DiplomacyActionSucceeded?.Invoke(p));
     On<DiplomacyActionFailurePacket>(p => { DiplomacyActionFailed?.Invoke(p); OnActionResult?.Invoke("Diplomacy", p.Result); });
@@ -357,6 +364,8 @@ public partial class NetworkNode : Node {
 
   public void RefreshLobbies() => Send(new GetLobbiesPacket());
   public void RefreshMyGames() => Send(new GetMyGamesPacket());
+  /// <summary>Whose turn it is in a match that isn't on screen, in a sentence.</summary>
+  public string CallFor(YourTurnPacket call) => $"It's {(call.PlayerName.Equals(AccountName, StringComparison.OrdinalIgnoreCase) ? "your" : $"{call.PlayerName}'s")} turn in {call.GameName}";
   public void OpenGame(ulong gameId) => Send(new JoinGamePacket { GameId = gameId });
   /// <summary>What the player has missed of a match, only once.</summary>
   public MissedNews? TakeMissed(ulong gameId) {

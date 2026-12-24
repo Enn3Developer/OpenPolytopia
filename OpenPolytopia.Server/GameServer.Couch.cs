@@ -34,6 +34,14 @@ public partial class GameServer {
     AnswerHost(c, p.LobbyId, result);
   }
 
+  /// <summary>Whoever has to play and is doing something else hears about it. At home everybody is at the same computer.</summary>
+  private void CallBack(GameSession session, int playerId) {
+    if (session.Connections.ContainsKey(playerId) || session.Game[playerId] is not { BotDifficulty: 0 }) return;
+    var account = session.Accounts[playerId];
+    BroadcastTo(_authenticated.Where(online => HousePassword != null || online.Value == account).Select(online => online.Key),
+      new YourTurnPacket { GameId = session.Id, GameName = session.Name, PlayerName = session.Names[playerId] });
+  }
+
   private void ManageSitDown(NetworkConnection c, SitDownPacket p) {
     if (HousePassword == null) return;
     var session = _gameManager[p.GameId];

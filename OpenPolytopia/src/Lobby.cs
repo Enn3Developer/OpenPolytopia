@@ -27,6 +27,8 @@ public partial class Lobby : Control {
 
   private NetworkNode _network = null!;
   private ulong _requestedGameId, _resignGameId;
+  /// <summary>A match that is waiting for whoever is here.</summary>
+  private ulong _callingId;
   /// <summary>Table to join as soon as a free tribe is chosen.</summary>
   private ulong _joiningId;
   /// <summary>Bots that sit down again as soon as the table for another match is there.</summary>
@@ -63,6 +65,7 @@ public partial class Lobby : Control {
     Sub(() => _network.OnGameState += OnGameState, () => _network.OnGameState -= OnGameState);
     Sub(() => _network.OnMembershipResult += OnMembershipResult, () => _network.OnMembershipResult -= OnMembershipResult);
     Sub(() => _network.OnChatMessage += OnChatMessage, () => _network.OnChatMessage -= OnChatMessage);
+    Sub(() => _network.OnCalledBack += OnCalledBack, () => _network.OnCalledBack -= OnCalledBack);
     Sub(() => _network.OnAuthenticated += OnAuthenticated, () => _network.OnAuthenticated -= OnAuthenticated);
     Sub(() => _network.OnDisconnected += OnNetworkDisconnected, () => _network.OnDisconnected -= OnNetworkDisconnected);
     var clock = new Timer { WaitTime = GAMES_INTERVAL, Autostart = true };

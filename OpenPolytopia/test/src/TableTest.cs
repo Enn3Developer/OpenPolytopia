@@ -300,7 +300,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     });
     await Until(() => Says(lobby, "With Dario and Bea"), "And they say who else is there");
     (Says(lobby, "Match 4"), Says(lobby, "Match 3")).ShouldBe((true, true));
-    Says(lobby, "Turn 12, Dario plays, 5 h left").ShouldBeTrue();
+    Says(lobby, "Dario's turn, 5 h left").ShouldBeTrue();
     Says(lobby, "With 2 bots").ShouldBeTrue();
     Says(lobby, "Your turn").ShouldBeTrue();
     Buttons(lobby, "Your games (1)").Count().ShouldBe(1);

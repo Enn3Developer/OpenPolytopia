@@ -242,6 +242,7 @@ public partial class PolyGame : Node3D {
     Sub(() => _network.OnMapPing += OnMapPing, () => _network.OnMapPing -= OnMapPing);
     Hear<ReactionPacket>(heard => _network.OnReaction += heard, heard => _network.OnReaction -= heard, OnReaction);
     Sub(() => _network.OnAdvice += OnAdvice, () => _network.OnAdvice -= OnAdvice);
+    Sub(() => _network.OnCalledBack += OnCalledBack, () => _network.OnCalledBack -= OnCalledBack);
     Hear<TurnStartedPacket>(heard => _network.OnTurnStarted += heard, heard => _network.OnTurnStarted -= heard, OnTurnStarted);
     Hear<PlayerEliminatedPacket>(heard => _network.OnPlayerEliminated += heard, heard => _network.OnPlayerEliminated -= heard, OnPlayerEliminated);
     Hear<GameOverPacket>(heard => _network.OnGameOver += heard, heard => _network.OnGameOver -= heard, OnGameOver);
@@ -711,6 +712,15 @@ public partial class PolyGame : Node3D {
     _board.SpawnMapPing(packet.Tile, color, packet.PingKind);
     SoundManager.Instance?.PlaySelect();
     _hud.AddActivity($"{senderName} pinged ({packet.Tile.X}, {packet.Tile.Y})", color);
+  }
+
+  /// <summary>There are other matches in the world.</summary>
+  private void OnCalledBack(YourTurnPacket call) {
+    SoundManager.Instance?.PlayYourTurn();
+    if (!DisplayServer.WindowIsFocused()) DisplayServer.WindowRequestAttention();
+    Rulebook.Tell(_network.CallFor(call));
+    _hud.ShowToast(_network.CallFor(call), UiTheme.Success);
+    _hud.AddActivity(_network.CallFor(call), UiTheme.Success);
   }
 
   private void OnTurnStarted(TurnStartedPacket packet) {

@@ -43,6 +43,15 @@ public partial class HurryPacket : IPacket {
   [PacketField] public ulong GameId;
 }
 
+/// <summary>It's the turn of somebody who is doing something else: in the lobby, or in another match.</summary>
+[GeneratedPacket]
+public partial class YourTurnPacket : IPacket {
+  [PacketField] public ulong GameId;
+  [PacketField] public string GameName = "";
+  /// <summary>Whose turn it is: who shares a computer hears about all of them.</summary>
+  [PacketField] public string PlayerName = "";
+}
+
 internal static class CouchPacketRegistration {
   [System.Runtime.CompilerServices.ModuleInitializer]
   internal static void Register() {
@@ -52,5 +61,6 @@ internal static class CouchPacketRegistration {
     PacketRegistrar.RegisterPacket<SitDownPacket>(97);
     PacketRegistrar.RegisterPacket<SatDownPacket>(98);
     PacketRegistrar.RegisterPacket<HurryPacket>(99);
+    PacketRegistrar.RegisterPacket<YourTurnPacket>(102);
   }
 }
