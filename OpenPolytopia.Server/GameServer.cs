@@ -465,7 +465,10 @@ public partial class GameServer : IDisposable {
     BroadcastGameUpdate(session!, (_, update) => new PlayerEliminatedPacket {
       GameId = session!.Id, PlayerId = (uint)playerId, Update = update
     });
-    if (session!.Game.Over) EndGame(session);
+    // Whoever leaves the bots alone wants to know how it went, and not to watch them.
+    if (!session!.Game.Over && !IsAnybodyLeft(session) && session.SpectatorConnections.Count == 0 && session.Connections.Keys.All(viewer => viewer == playerId))
+      session.Game.Finish();
+    if (session.Game.Over) EndGame(session);
     else {
       foreach (var (viewerId, connId) in session.Connections)
         SendTo(connId, session.BuildState(viewerId));
@@ -606,6 +609,9 @@ public partial class GameServer : IDisposable {
     return turn.ActionsTaken > BOT_PATIENCE ? BotPause / 2 : BotPause;
   }
 
+  /// <summary>Whether there is still a person in the match, and not only bots.</summary>
+  private static bool IsAnybodyLeft(GameSession session) => session.Game.Players.Any(player => player is { Alive: true, BotDifficulty: 0 });
+
   private async Task RunBotTurnLoopAsync(ulong gameId) {
     var ctx = new BotTurnContext();
     var ctxTurn = 0u;
@@ -624,7 +630,7 @@ public partial class GameServer : IDisposable {
           }
 
           // Once the last person is out of it nobody cares how it ends, unless somebody is still watching.
-          if (!session.Game.Players.Any(p => p is { Alive: true, BotDifficulty: 0 }) &&
+          if (!IsAnybodyLeft(session) &&
               (session.Day != null || (session.Connections.Count == 0 && session.SpectatorConnections.Count == 0))) {
             session.Game.Finish();
             EndGame(session);

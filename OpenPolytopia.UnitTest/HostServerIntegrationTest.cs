@@ -91,6 +91,20 @@ public class HostServerIntegrationTest {
   }
 
   [Fact]
+  public async Task TestWhoLeavesTheBotsAloneSeesHowItEnded() {
+    await using var server = await TestServer.StartTempAsync();
+    using var clara = await server.RegisterAsync("resign_clara");
+    var table = await clara.CreateLobbyAsync(maxPlayers: 3, timerMode: 2);
+    for (var i = 0; i < 2; i++) await clara.RequestAsync<BotActionResponsePacket>(new AddBotPacket { LobbyId = table.LobbyId, Difficulty = 1, Tribe = uint.MaxValue });
+    await clara.SendAsync(new StartLobbyPacket { LobbyId = table.LobbyId });
+    await clara.ExpectAsync<GameStatePacket>(timeout: TimeSpan.FromSeconds(30));
+    await clara.SendAsync(new ResignGamePacket { GameId = table.LobbyId });
+    var end = await clara.ExpectAsync<GameOverPacket>();
+    end.Winner.ShouldBeOneOf(2u, 3u);
+    (await clara.GetMyGamesAsync()).Games.ShouldBeEmpty();
+  }
+
+  [Fact]
   public async Task TestABotGivesAdviceWithoutTouchingAnything() {
     var time = new ManualTimeProvider(DateTimeOffset.UnixEpoch.AddYears(56));
     await using var server = await TestServer.StartTempAsync(time);

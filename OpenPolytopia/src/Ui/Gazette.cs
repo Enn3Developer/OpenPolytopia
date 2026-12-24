@@ -22,7 +22,7 @@ internal sealed partial class Gazette : Control {
   private readonly record struct Story(Func<Texture2D> Picture, string Title, string Words);
 
   private static readonly Story[] _stories = [
-    new(() => PortraitStudio.Token("robot"), "Bots want names, get them", "Old Stump, Dovetail Dora and 34 colleagues now have a temper, a tongue, and opinions about your borders. Hard is finally hard."),
+    new(() => PortraitStudio.Token("robot"), "Bots want names, get them", "Old Stump, Dovetail Dora and 34 colleagues have a temper and a tongue. Hard is finally hard, but press H and one of them will even give you advice."),
     new(() => PortraitStudio.Model("table/calendar", Colors.White, 24f, -24f), "One match a day", "The same land, the same tribe and one try for everybody. Mondays are kind. Saturdays are not."),
     new(() => PortraitStudio.Token("face_laugh"), "Faces fly across the table", "Laughing, crying, furious, or a duck. When words aren't enough press E, and throw one."),
     new(() => PortraitStudio.Token("hourglass"), "What did I miss?", "Come back to a match and see what they did to you, move by move, from where you left it."),
@@ -32,8 +32,9 @@ internal sealed partial class Gazette : Control {
 
   private static readonly string[] _classifieds = [
     "FOR SALE: stool, hardly used. Now with all of its legs.",
-    "LOST: one warrior. Last seen walking towards a giant, whistling.",
-    "WANTED: somebody to explain peace treaties to Baron Beetle.",
+    "FOUND: two new kinds of map, Pangea and Water World. Finders keepers.",
+    "WARNING: click an enemy to see where it could go next. It won't tell you by itself.",
+    "PERSONAL: veterans have a name now. Please use it, while you still can.",
   ];
 
   private readonly Control _stage;
