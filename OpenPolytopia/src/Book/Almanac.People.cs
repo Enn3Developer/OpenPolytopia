@@ -57,8 +57,9 @@ internal sealed partial class Almanac {
     };
   }
 
-  /// <summary>What a tribe knows before the first turn, by the name it has there.</summary>
-  private string FirstTechOf(TribeType type) => TreeOf(type).Resolve(_tribes[type]!.StartingTech ?? _table.TechTreeDefinition[_tribes[type]!.StartingBranch][0]);
+  /// <summary>What a tribe knows before the first turn, by the name it has there. Null for who knows nothing.</summary>
+  private string? FirstTechOf(TribeType type) =>
+    _tribes[type]!.StartingBranch is { } branch ? TreeOf(type).Resolve(_tribes[type]!.StartingTech ?? _table.TechTreeDefinition[branch][0]) : null;
 
   // Tribes ----------------------------------------------------------------------------------------------------------------
 
@@ -73,7 +74,7 @@ internal sealed partial class Almanac {
     return new RuleEntry(IdOf(type), Chapter.Tribes, TechCatalog.TribeName(type), units.Count > 0 ? "Special tribe" : "Tribe", TechCatalog.TribeStory(type) + ".") {
       Keywords = "people nation",
       Sections = [.. new List<Section?> {
-        new($"They start with {tribe.StartingStars}★ and", new Cards([new Link(IdOfTech(FirstTechOf(type)), "Learned already"), new Link(IdOf(tribe.StartingUnit), "In the capital", type)])) { Aside = true },
+        new($"They start with {tribe.StartingStars}★ and", new Cards([FirstTechOf(type) is { } first ? new Link(IdOfTech(first), "Learned already") : new Link(IdOf(Land.City), $"Level {tribe.StartingLevel}", type), new Link(IdOf(tribe.StartingUnit), "In the capital", type)])) { Aside = true },
         new("Their land", [.. LandOf(tribe)]) { Aside = units.Count > 0 },
         units.Count > 0 ? new Section("Their own units", new Cards(units, Small: true))
           : new Section("How to recognize it", new Cards([.. ((Land[])[Land.Field, Land.Forest, Land.Mountain, Land.Fruit, Land.Crop, Land.Animal, Land.Ore, Land.City]).Select(land => new Link(IdOf(land), Of: type))], Small: true)),

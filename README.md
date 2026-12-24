@@ -1,6 +1,6 @@
 # OpenPolytopia
 
-![A match: carved figures and wooden tiles in a tray, on a table with a fir tree and a cup of chocolate](.github/images/match.jpg)
+![A match by the light of day: carved figures on wooden tiles, in a tray on a table](.github/images/match.jpg)
 
 A turn-based strategy game that lives on somebody's table. The land is made of wooden tiles that turn over when you discover
 them, the armies are carved and painted by hand, and it gets dark in the room when it gets dark outside.
@@ -21,7 +21,7 @@ macOS doesn't know who has made the game, and stops it the first time: allow it 
 
 | | |
 | --- | --- |
-| ![The lobby, with the match of the day and the open tables](.github/images/lobby.jpg) | ![A table in the evening, with a candle](.github/images/evening.jpg) |
+| ![The lobby, with the match of the day and the open tables](.github/images/lobby.jpg) | ![A match on a winter evening, with a candle and a fir tree](.github/images/evening.jpg) |
 
 ## What is in the box
 

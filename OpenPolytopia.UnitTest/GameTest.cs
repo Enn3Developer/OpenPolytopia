@@ -225,7 +225,8 @@ public class GameTest {
     ((int)TribeType.Polaris).ShouldBe(12);
     ((int)TribeType.Aquarion).ShouldBe(13);
     ((int)TribeType.Cymanti).ShouldBe(14);
-    Enum.GetValues<TribeType>().Length.ShouldBe(15);
+    ((int)TribeType.Luxidoor).ShouldBe(15);
+    Enum.GetValues<TribeType>().Length.ShouldBe(16);
 
     var pieces = BuildPieces(3);
     var customTribes = new TribeManager();

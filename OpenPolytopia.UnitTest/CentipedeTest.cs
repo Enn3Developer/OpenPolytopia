@@ -69,6 +69,19 @@ public class CentipedeTest {
   }
 
   [Fact]
+  public void TestWhoEatsInAPortStaysAshore() {
+    var game = NewMatch();
+    game.Grid.ModifyTile(P(3, 4), (ref Tile t) => (t.Kind, t.Building, t.Owner) = (TileKind.Water, (int)WaterTileBuilding.Port, 1));
+    game.Troops.SpawnTroop(P(2, 4), 1, 0, TroopType.Centipede);
+    game.Troops.SpawnTroop(P(3, 4), 2, 0, TroopType.Raft);
+    game.Troops.ModifyTroop(P(3, 4), (ref TroopData t) => t.Hp = 1);
+    game.Attack(1, P(2, 4), P(3, 4)).DefenderKilled.ShouldBeTrue();
+    // It would leave a segment behind, and then drag it into the sea.
+    game.Troops[P(2, 4)].Type.ShouldBe(TroopType.Centipede);
+    (game.Troops[P(3, 4)].IsValid(), game.GetCentipedeSegments(P(2, 4)).Count).ShouldBe((false, 0));
+  }
+
+  [Fact]
   public void TestSegmentsHaveNoWillOfTheirOwn() {
     var game = Feed(1);
     var segment = P(1, 4);

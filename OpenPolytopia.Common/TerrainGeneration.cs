@@ -332,17 +332,12 @@ public partial class TerrainGeneration(
 
   /// <summary>Makes sure that the first village can be reached on foot, with a strip of land where there is only sea.</summary>
   private void LeaveRoomForVillage(uint capital) {
-    bool HasRoom(uint tile) {
-      grid.IndexToGridPosition(tile, out var x, out var y);
-      return _zoneMap[tile] == ZONE_FREE && x > 0 && y > 0 && x < grid.Size - 1 && y < grid.Size - 1;
-    }
-
     // Some of these may become mountains later: one is not enough.
-    var room = LandAround(capital).Count(tile => Distance(tile, capital) <= SUBURB_DISTANCE && HasRoom(tile));
+    var room = LandAround(capital).Count(tile => Distance(tile, capital) <= SUBURB_DISTANCE && IsRoomForVillage(tile));
     if (room >= MIN_VILLAGE_ROOM) return;
     var sites = new List<uint>();
     ForEachInRadius(capital, VILLAGE_DISTANCE, tile => {
-      if (Distance(tile, capital) == VILLAGE_DISTANCE && HasRoom(tile) && IsOpenTo(capital, tile)) sites.Add(tile);
+      if (Distance(tile, capital) == VILLAGE_DISTANCE && IsRoomForVillage(tile) && IsOpenTo(capital, tile)) sites.Add(tile);
     });
     if (sites.Count == 0) return;
 
@@ -605,7 +600,7 @@ public partial class TerrainGeneration(
     // Everybody finds the first ones close to home, one at a time so that nobody takes the place of somebody else's.
     for (var round = 0; round < SUBURBS; round++) {
       foreach (var capital in _capitals) {
-        var near = VillageSpots().Where(spot => Distance(spot, capital) <= SUBURB_DISTANCE).ToList();
+        var near = SuburbSpots(capital, round == 0);
         if (near.Count > 0 && _citiesCount < MAX_CITIES) await PlaceVillageAsync(near[_rng.Next(near.Count)]);
       }
     }
@@ -617,15 +612,31 @@ public partial class TerrainGeneration(
     }
   }
 
+  /// <summary>Around a capital. The first village is one that can be reached on foot, if there is room for it anywhere.</summary>
+  private List<uint> SuburbSpots(uint capital, bool isFirst) {
+    var near = VillageSpots().Where(spot => Distance(spot, capital) <= SUBURB_DISTANCE).ToList();
+    if (!isFirst) return near;
+    var home = LandAround(capital).ToHashSet();
+    var onFoot = near.Where(home.Contains).ToList();
+    if (onFoot.Count > 0) return onFoot;
+    // Somewhere farther then, or where the mountains have taken all the room there was.
+    var anywhere = VillageSpots().Where(home.Contains).ToList();
+    if (anywhere.Count == 0) anywhere = [.. home.Where(spot => grid[spot].Kind == TileKind.Mountain && IsRoomForVillage(spot))];
+    return anywhere.Count > 0 ? anywhere : near;
+  }
+
   /// <summary>Dry land away from the edge of the map and out of reach of the cities that are already there.</summary>
   private List<uint> VillageSpots() {
     var spots = new List<uint>();
     for (var i = 0u; i < grid.Size * grid.Size; i++) {
-      if (_zoneMap[i] != ZONE_FREE || grid[i].Kind is not (TileKind.Field or TileKind.Forest)) continue;
-      grid.IndexToGridPosition(i, out var x, out var y);
-      if (x > 0 && y > 0 && x < grid.Size - 1 && y < grid.Size - 1) spots.Add(i);
+      if (grid[i].Kind is TileKind.Field or TileKind.Forest && IsRoomForVillage(i)) spots.Add(i);
     }
     return spots;
+  }
+
+  private bool IsRoomForVillage(uint index) {
+    grid.IndexToGridPosition(index, out var x, out var y);
+    return _zoneMap[index] == ZONE_FREE && x > 0 && y > 0 && x < grid.Size - 1 && y < grid.Size - 1;
   }
 
   private async Task PlaceVillageAsync(uint index) {
@@ -685,9 +696,10 @@ public partial class TerrainGeneration(
     for (var p = 0; p < _capitals.Count; p++) {
       var capital = _capitals[p];
       var tribe = tribeManager[players[p].Tribe];
-      var branch = tribe?.StartingBranch ?? BranchType.Organization;
       var neighbors = new List<uint>(8);
       ForEachInRadius(capital, 1, n => neighbors.Add(n));
+      // Whoever knows nothing yet learns what there is more of.
+      var branch = tribe?.StartingBranch ?? new[] { BranchType.Organization, BranchType.Hunting, BranchType.Fishing }.MaxBy(b => neighbors.Count(n => IsBranchResource(grid[n], b)));
 
       // Whoever starts as a farmer needs something to farm; for Cymanti these are the spores.
       if (tribe?.StartingTech == TechIds.FARMING) {

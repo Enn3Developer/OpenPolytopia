@@ -313,7 +313,8 @@ public partial class Game {
 
   private bool CanAdvance(PlayerState player, TroopType type, Vector2I target) =>
     this.CanStand(player.Id, type, target) ||
-    (Troops[type].Skills.Walks() && TroopMovement.IsFriendlyPort(Grid[target], (uint)player.Id,
+    // Who has just eaten has a tail, and a tail doesn't fit on a ship.
+    (Troops[type].Skills.Walks() && !Troops[type].Skills.HasSkill(Skill.Eat) && TroopMovement.IsFriendlyPort(Grid[target], (uint)player.Id,
       (a, b) => this.AreFriends((int)a, (int)b)));
 
   /// <summary>Takes the ground of a beaten enemy.</summary>

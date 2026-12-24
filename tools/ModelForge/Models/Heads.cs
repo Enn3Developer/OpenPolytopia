@@ -28,6 +28,7 @@ public static class Heads {
     yield return Head("polaris", Polaris());
     yield return Head("aquarion", Aquarion());
     yield return Head("cymanti", Cymanti());
+    yield return Head("luxidoor", Luxidoor());
   }
 
   private static Model Head(string tribe, Mesh mesh) =>
@@ -187,6 +188,25 @@ public static class Heads {
       for (var i = 0; i < 3; i++) m.Add(Pin(Ball(.0075, Cream, 6, 4).Scale(1, 1, .5), s * (34 + (i * 8)), -13 + (i * 3), R + .001));
     }
     m.Add(Pin(Hull(Gold, .004, (0, .026, 0), (.018, 0, 0), (-.018, 0, 0), (0, -.022, 0), (0, 0, .016)), 0, 24, R + .012));
+    return m;
+  }
+
+  /// <summary>A turban with a stone as big as an egg, a feather, and a moustache that takes an hour every morning.</summary>
+  private static Mesh Luxidoor() {
+    var m = Face(SkinTan);
+    m.Add(Bowl(Cream, 18, .012, 24));
+    // Yards of cloth, each turn a little askew from the one below.
+    foreach (var (r, tube, lift, back, roll, cloth) in ((double, double, double, double, double, Paint)[])[(.128, .040, .070, -.024, 7, Tint), (.118, .042, .112, -.034, -9, Tint.Light), (.092, .043, .152, -.044, 6, Tint), (.056, .042, .184, -.052, -5, Tint.Light)])
+      m.Add(Torus(r, tube, cloth, 20, 8).Roll(roll).Tip(-20).Move(_center).Move(0, lift, back));
+    m.Add(Ball(.040, Gold, 10, 6).Move(_center).Move(0, .226, -.066));
+    // The stone in front, in its setting, and the feather behind it.
+    m.Add(Pin(Mesh.Of(Lathe(10, Gold, .004, (.046, 0), (.040, .014)).Smooth(false).Tip(90), Hull(GlowSpirit, .003, (0, .036, .006), (.026, .012, .012), (.026, -.012, .012), (0, -.036, .006), (-.026, -.012, .012), (-.026, .012, .012), (0, .016, .034), (0, -.016, .034))), 0, 50, R + .050));
+    m.Add(Plate([(-.007, 0), (.007, 0), (.030, .070), (.040, .125), (.024, .172), (0, .188), (-.024, .172), (-.040, .125), (-.030, .070)], .012, Teal, .004).Tip(-14).Move(0, .292, .030));
+    m.Add(Plate([(0, .098), (.020, .124), (.013, .150), (0, .160), (-.013, .150), (-.020, .124)], .020, Gold, .003).Tip(-14).Move(0, .292, .030), Ball(.012, Navy, 8, 5).Scale(1, 1.2, .9).Move(0, .418, .010));
+    foreach (var s in (int[])[-1, 1]) {
+      m.Add(Tube(Curve(3, (s * .004, .078, .142), (s * .050, .064, .134), (s * .088, .078, .112), (s * .092, .106, .108)), [.012, .012, .011, .010, .008, .006, .003], Ink, 7));
+      m.Add(Pin(Block(.046, .014, .016, Ink, .004).Roll(s * -8), s * 23, 19, R + .004), Torus(.020, .007, Gold, 12, 6).Tip(90).Turn(90).Move(s * .142, .066, .010));
+    }
     return m;
   }
 

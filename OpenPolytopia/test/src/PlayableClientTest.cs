@@ -1587,10 +1587,10 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestWaveTwoTwelveTribesFogOfWarCloudPartingAndMinimap() {
-    // 1. All 15 Tribes (12 Classic + 3 Special) in EmbeddedResources + expected StartingUnit overrides.
+    // 1. All 16 tribes (12 classic + 4 special) in EmbeddedResources + expected StartingUnit overrides.
     var tribesData = EmbeddedResources.LoadTribes();
     tribesData.ShouldNotBeNull();
-    tribesData!.Tribes.Count.ShouldBe(15);
+    tribesData!.Tribes.Count.ShouldBe(16);
     var tribes = new TribeManager();
     tribes.RegisterTribes(tribesData);
     foreach (var tribeType in Enum.GetValues<TribeType>()) {

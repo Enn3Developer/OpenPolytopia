@@ -113,6 +113,7 @@ public static partial class TechCatalog {
     TribeType.Polaris => Color.FromHtml("#DCE9EE"),
     TribeType.Aquarion => Color.FromHtml("#D9CB9A"),
     TribeType.Cymanti => Color.FromHtml("#8E9A3F"),
+    TribeType.Luxidoor => Color.FromHtml("#D29D92"),
     _ => Color.FromHtml("#86B956"),
   };
 
@@ -144,6 +145,7 @@ public static partial class TechCatalog {
     TribeType.Polaris => Color.FromHtml("#8FC3DA"),
     TribeType.Aquarion => Color.FromHtml("#D9796B"),
     TribeType.Cymanti => Color.FromHtml("#6E4B72"),
+    TribeType.Luxidoor => Color.FromHtml("#3E7D4F"),
     _ => Color.FromHtml("#5C9440"),
   };
 
@@ -339,21 +341,22 @@ public static partial class TechCatalog {
 
   /// <summary>What makes a tribe different from the others.</summary>
   public static string TribeStory(TribeType tribe) => tribe switch {
-    TribeType.Imperius => "Fruit on every hill, and a purse that starts fuller than the others",
-    TribeType.Bardur => "Deep woods full of animals: the hunt feeds the first cities",
+    TribeType.Imperius => "Fruit on every hill, and a city that grows from the first turn",
+    TribeType.Bardur => "In their snow nothing grows but berries: the hunt feeds the first cities",
     TribeType.Oumaji => "A desert with nothing in the way, and a rider to cross it",
     TribeType.Kickoo => "Islands, palm trees and more fish than they can eat",
     TribeType.Vengir => "Barren rocks rich in ore, and a swordsman from the first turn",
     TribeType.Elyrion => "They never harm a forest: wild animals turn into Polytaurs, and eggs into dragons",
     TribeType.XinXi => "Cherry trees at the feet of high mountains that hide a lot of ore",
-    TribeType.Zebasi => "A golden savanna where everything grows, made for farms",
+    TribeType.Zebasi => "An open savanna, and farmers who know what to do with it",
     TribeType.Hoodrick => "Autumn woods, and an archer behind the trees",
-    TribeType.AiMo => "Quiet highlands, with mountains to climb and fruit in the valleys",
+    TribeType.AiMo => "Quiet highlands, and a mind bender who has thought about it for a long time",
     TribeType.Quetzali => "A jungle rich in fruit, and a defender who guards it",
     TribeType.Yadakk => "Open plains and long roads, good for trade",
     TribeType.Polaris => "They freeze the sea and slide on it twice as fast as others walk",
     TribeType.Aquarion => "Born in the water: the whole army swims, and no ship is needed",
     TribeType.Cymanti => "Insects: poison, spores that grow like farms, and nothing that looks like a soldier",
+    TribeType.Luxidoor => "They have never had to learn a thing: their palace is bigger than anybody else's",
     _ => "",
   };
 

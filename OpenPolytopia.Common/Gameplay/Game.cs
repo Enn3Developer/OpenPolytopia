@@ -14,6 +14,7 @@ public partial class Game : IMatch {
   private readonly Dictionary<int, int> _turnIndexById;
   private readonly Dictionary<int, uint> _capitalIdByPlayer = [];
   private readonly Dictionary<TribeType, TroopType> _startingUnitByTribe = [];
+  private readonly Dictionary<TribeType, int> _startingLevelByTribe = [];
   private readonly Dictionary<uint, Queue<int>> _pendingRewardQueues = [];
   private readonly TroopNote[] _troopNotes;
   private readonly byte[] _tileOverlays;
@@ -70,6 +71,7 @@ public partial class Game : IMatch {
       var state = new PlayerState(player.Id, player.Tribe, tribe.StartingStars,
         techTreeDefinition.CreateTechTree(tribe), player.TeamId, player.BotDifficulty);
       _startingUnitByTribe[player.Tribe] = tribe.StartingUnit;
+      _startingLevelByTribe[player.Tribe] = tribe.StartingLevel;
       playerStates.Add(state);
       playersById.Add(player.Id, state);
     }
@@ -109,6 +111,7 @@ public partial class Game : IMatch {
         }
         Troops.SpawnTroop(position, (uint)player.Id, cityId, startingUnit);
         Cities.ModifyCity(cityId, (ref CityData city) => city.Troops = Math.Min(city.Troops + 1, 31));
+        if (_startingLevelByTribe.GetValueOrDefault(player.Tribe) is > 1 and var level) Cities.ModifyCity(cityId, (ref CityData city) => city.Level = level);
         RevealAround(player, position, radius: 2, isStart: true);
       }
 

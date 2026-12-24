@@ -11,9 +11,9 @@ using Godot;
 /// enough to play it. Who can't make up their mind throws the die.
 /// </summary>
 internal sealed partial class TribePicker : Control {
-  private const int COLUMNS = 5;
+  private const int COLUMNS = 4;
   private const float HEAD = 78f;
-  private const float DETAILS_WIDTH = 316f;
+  private const float DETAILS_WIDTH = 412f;
   private const float UNIT = 68f, SMALL_UNIT = 46f;
   /// <summary>More units than these get smaller pictures.</summary>
   private const int FEW_UNITS = 8;
@@ -140,9 +140,12 @@ internal sealed partial class TribePicker : Control {
     _name.Text = TechCatalog.TribeName(tribe);
     _story.Text = TechCatalog.TribeStory(tribe);
     if (_tribes[tribe] is { } data) {
-      var first = data.StartingTech ?? data.StartingBranch.ToString().ToLowerInvariant();
+      var first = data.StartingTech ?? data.StartingBranch?.ToString().ToLowerInvariant();
       var tech = data.TechOverrides?.FirstOrDefault(o => o.Replaces == first)?.Id ?? first;
-      _start.Text = $"Starts with {TechCatalog.TechDisplayName(tech)}, a {TechCatalog.TroopDisplayName(data.StartingUnit)} and {data.StartingStars} stars";
+      var unit = TechCatalog.TroopDisplayName(data.StartingUnit);
+      unit = $"{(unit[0] is 'A' or 'E' or 'I' or 'O' or 'U' ? "an" : "a")} {unit}";
+      _start.Text = tech != null ? $"Starts with {TechCatalog.TechDisplayName(tech)}, {unit} and {data.StartingStars} stars"
+        : $"Starts with {unit}, {data.StartingStars} stars and a capital of level {data.StartingLevel}, but without technologies";
     }
 
     Ui.Clear(_army);
@@ -155,7 +158,7 @@ internal sealed partial class TribePicker : Control {
     _land.Visible = !_army.Visible;
     if (_army.Visible) return;
     _land.AddChild(Unit(_tribes[tribe]?.StartingUnit ?? TroopType.Warrior, tribe, LAND));
-    foreach (var (kind, modifier) in ((TileKind, int)[])[(TileKind.Forest, 0), (TileKind.Mountain, 0)]) _land.AddChild(Ui.Picture(Portraits.Terrain(kind, tribe, modifier), LAND, LAND));
+    foreach (var (kind, modifier) in ((TileKind, int)[])[(TileKind.Forest, 0), (TileKind.Mountain, 0), (TileKind.Forest, (int)ForestTileModifier.Animal)]) _land.AddChild(Ui.Picture(Portraits.Terrain(kind, tribe, modifier), LAND, LAND));
   }
 
   private TextureRect Unit(TroopType type, TribeType tribe, float size) {

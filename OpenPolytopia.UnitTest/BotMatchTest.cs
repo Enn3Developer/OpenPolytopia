@@ -20,6 +20,7 @@ public class BotMatchTest {
   [InlineData(6, MapType.Lakes, TribeType.Cymanti, TribeType.Aquarion)]
   [InlineData(7, MapType.Pangea, TribeType.Bardur, TribeType.Elyrion, TribeType.Kickoo, TribeType.Hoodrick)]
   [InlineData(8, MapType.WaterWorld, TribeType.Imperius, TribeType.Polaris, TribeType.Cymanti, TribeType.Oumaji)]
+  [InlineData(9, MapType.Lakes, TribeType.Luxidoor, TribeType.AiMo, TribeType.Luxidoor, TribeType.Vengir)]
   public async Task TestBotsPlayByTheRules(int seed, MapType map, params TribeType[] tribes) {
     var data = GameData.LoadEmbedded();
     var lobby = new LobbyData { Id = 1, MaxPlayers = (uint)tribes.Length, WorldSize = 14, MapType = (uint)map };

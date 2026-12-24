@@ -104,18 +104,21 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
     (hint.Step, hint.Spot).ShouldBe((Steps.Research, Spot.Technologies));
     hint.Words.ShouldContain($"{game[1]!.Stars}★");
 
+    // After that the purse is empty.
     game.ResearchTech(1, "hunting").ShouldBe(GameActionResult.Ok);
-    hint = Look().ShouldNotBeNull();
-    (hint.Step, hint.Spot, hint.Tile).ShouldBe((Steps.Train, Spot.Tile, Capital));
-    (Look(Capital)!.Step, Look(Capital)!.Spot).ShouldBe((Steps.Train, Spot.Card));
-    game.TrainTroop(1, Capital, TroopType.Warrior).ShouldBe(GameActionResult.Ok);
-
     hint = Look().ShouldNotBeNull();
     (hint.Step, hint.Spot).ShouldBe((Steps.EndTurn, Spot.EndTurn));
     game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
     Look().ShouldBeNull("While the others play there is nothing to do");
-    steps.Done.ShouldBe(Steps.Move | Steps.Harvest | Steps.Research | Steps.Train | Steps.EndTurn);
+    steps.Done.ShouldBe(Steps.Move | Steps.Harvest | Steps.Research | Steps.EndTurn);
     game.EndTurn(2);
+
+    hint = Look().ShouldNotBeNull();
+    (hint.Step, hint.Spot, hint.Tile).ShouldBe((Steps.Train, Spot.Tile, Capital));
+    (Look(Capital)!.Step, Look(Capital)!.Spot).ShouldBe((Steps.Train, Spot.Card));
+    game.TrainTroop(1, Capital, TroopType.Warrior).ShouldBe(GameActionResult.Ok);
+    Look();
+    steps.Done.ShouldBe(Steps.Move | Steps.Harvest | Steps.Research | Steps.Train | Steps.EndTurn);
 
     // The unit walks into the village and has to wait there. In the meantime there is a book to know about.
     game.MoveTroop(1, guest, Village).ShouldBe(GameActionResult.Ok);

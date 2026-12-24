@@ -27,6 +27,7 @@ public static class VeteranNames {
     [TribeType.Polaris] = ["a", "alik", "una", "ijaq", "asuk", "ella"],
     [TribeType.Aquarion] = ["kos", "mon", "lia", "ne", "don", "ssos"],
     [TribeType.Cymanti] = ["ira", "it", "oth", "ubi", "ex", "ala"],
+    [TribeType.Luxidoor] = ["iss", "oux", "andra", "ando", "elle", "uss"],
   };
   // cspell:enable
 

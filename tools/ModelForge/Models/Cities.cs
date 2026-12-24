@@ -16,6 +16,7 @@ public static class Cities {
       ("vengir", VengirHouse, VengirHall), ("elyrion", ElyrionHouse, ElyrionHall), ("xinxi", XinXiHouse, XinXiHall), ("zebasi", ZebasiHouse, ZebasiHall),
       ("hoodrick", HoodrickHouse, HoodrickHall), ("aimo", AiMoHouse, AiMoHall), ("quetzali", QuetzaliHouse, QuetzaliHall), ("yadakk", YadakkHouse, YadakkHall),
       ("polaris", PolarisHouse, PolarisHall), ("aquarion", AquarionHouse, AquarionHall), ("cymanti", CymantiHouse, CymantiHall),
+      ("luxidoor", LuxidoorHouse, LuxidoorHall),
     ]) {
       yield return new Model($"cities/{tribe}_house", house()) { Reach = .22 };
       yield return new Model($"cities/{tribe}_hall", hall()) { Reach = .26 };
@@ -234,6 +235,38 @@ public static class Cities {
     m.Add(Arch(.060, .105, Mud.Shade, Cream).Turn(45).Move(.064, .012, .064));
     // Sun disc above the entrance.
     return m.Add(Plate(Star(11, .056, .040), .016, Gold, .004).Turn(45).Move(.098, .182, .098), Lathe(12, Brass, .002, (.034, 0), (.030, .008)).Tip(90).Turn(45).Move(.103, .182, .103), Lathe(8, Clay, .003, (.020, .014), (.030, .036), (.020, .060), (.025, .070)).Move(.140, 0, .030), Lathe(8, Adobe, .003, (.016, .014), (.024, .030), (.014, .050)).Move(.030, 0, .150));
+  }
+
+  // Luxidoor: domes, and gold wherever it stays on ----------------------------------------------------------------------------------------------------
+
+  private static Mesh Onion(double r, Paint paint, int sides = 12) => Mesh.Of(
+    Lathe(sides, paint, .003, (r * .78, 0), (r, r * .30), (r * 1.04, r * .60), (r * .88, r * .98), (r * .52, r * 1.34), (r * .20, r * 1.62), (0, r * 1.90)),
+    Lathe(sides, Gold, .002, (r * .84, -.010), (r * .84, .004)).Smooth(false), Lathe(8, Gold, .001, (r * .10, r * 1.70), (r * .20, r * 1.90), (r * .08, r * 2.06), (0, r * 2.50)));
+
+  private static Mesh Keyhole(double w, double h, Paint fill) {
+    static (double, double)[] Outline(double w, double h) => [(-w * .40, 0), (w * .40, 0), (w * .40, h * .46), (w * .52, h * .62), (w * .40, h * .82), (0, h), (-w * .40, h * .82), (-w * .52, h * .62), (-w * .40, h * .46)];
+    return Mesh.Of(Plate(Outline(w * 1.40, h * 1.16), .014, Gold, .003), Plate(Outline(w, h), .022, fill, .002));
+  }
+
+  private static Mesh Minaret(double h, double r = .026) => Mesh.Of(Lathe(8, Cream, .003, (r, 0), (r * .86, h * .74)).Smooth(false), Lathe(8, Gold, .002, (r * 1.30, h * .74), (r * 1.30, h * .78)).Smooth(false), Lathe(8, Cream.Light, .002, (r * .78, h * .78), (r * .74, h)).Smooth(false), Onion(r * 1.02, Tint, 8).Lift(h));
+
+  private static Mesh LuxidoorHouse() => Mesh.Of(
+    Box(.225, .018, .225, Granite, .005), Box(.180, .112, .180, Cream, .009).Lift(.018), Box(.194, .016, .194, Gold, .003).Lift(.128), Lathe(10, Cream, .003, (.066, .142), (.064, .166)).Smooth(false), Onion(.074, Tint).Lift(.166),
+    Keyhole(.044, .078, Violet.Shade).Move(.034, .018, .092), Keyhole(.026, .046, GlowWindow).Move(-.044, .066, .092), Keyhole(.030, .052, GlowWindow).Turn(90).Move(.092, .062, -.010),
+    // The awning of a shop: there is always something for sale.
+    Hull(Tint, .003, (.020, .118, .090), (-.086, .118, .090), (.020, .092, .150), (-.086, .092, .150), (.020, .112, .090), (-.086, .112, .090), (.020, .086, .150), (-.086, .086, .150)).Move(-.006, 0, 0), Crate(.034).Move(-.046, .018, .124), Ball(.012, Pumpkin, 7, 5).Move(-.056, .058, .122), Ball(.012, Crimson, 7, 5).Move(-.036, .058, .128));
+
+  private static Mesh LuxidoorHall() {
+    var m = Mesh.Of(Box(.360, .024, .360, Granite, .007), Box(.330, .016, .330, Cream.Light, .004).Lift(.024), Box(.240, .165, .240, Cream, .010).Move(-.014, .040, -.014), Box(.256, .018, .256, Gold, .004).Move(-.014, .200, -.014));
+    m.Add(Lathe(12, Cream, .004, (.100, .216), (.096, .256)).Smooth(false).Move(-.014, 0, -.014), Onion(.112, Tint, 16).Move(-.014, .256, -.014));
+    foreach (var (x, z, h) in ((double, double, double)[])[(-.142, -.142, .330), (.142, -.142, .300), (-.142, .142, .300), (.142, .142, .250)]) m.Add(Minaret(h).Move(x, .038, z));
+    foreach (var turned in (bool[])[false, true]) {
+      var front = Mesh.Of(Keyhole(.070, .124, Violet.Shade).Move(0, .040, .108));
+      foreach (var s in (int[])[-1, 1]) front.Add(Keyhole(.028, .050, GlowWindow).Move(s * .078, .100, .108));
+      m.Add(front.Turn(turned ? 90 : 0).Move(-.014, 0, -.014));
+    }
+    // A pool in front of the door, because there was room for one.
+    return m.Add(Box(.100, .012, .046, Cream.Light, .003).Move(-.014, .038, .142), Box(.084, .004, .030, Sea.Light, .001).Move(-.014, .049, .142));
   }
 
   // Hoodrick: half-timbered -----------------------------------------------------------------------------------------------------------------------

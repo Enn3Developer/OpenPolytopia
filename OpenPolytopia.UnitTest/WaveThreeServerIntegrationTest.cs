@@ -199,7 +199,7 @@ public class WaveThreeServerIntegrationTest {
     using var alice = await server.RegisterAsync("diplomacy_alice");
     using var bob = await server.RegisterAsync("diplomacy_bob");
 
-    // Both Imperius so they begin with Organization and 7 stars; FogEnabled = false meets immediately.
+    // Both Imperius so they begin with Organization and 5 stars; FogEnabled = false meets immediately.
     var gameId = await StartCustomGameAsync(
       [alice, bob],
       tribes: [(uint)TribeType.Imperius, (uint)TribeType.Imperius],
@@ -208,8 +208,8 @@ public class WaveThreeServerIntegrationTest {
     var initial = await alice.GetStateAsync(gameId);
     var turn = initial.Turn;
     turn.ShouldBe(1u);
-    // Imperius starts with 7 stars + 2 capital income applied on turn 1 BeginTurn.
-    initial.Players.Single(p => p.PlayerId == 1u).Stars.ShouldBe(9);
+    // Imperius starts with 5 stars + 2 capital income applied on turn 1 BeginTurn.
+    initial.Players.Single(p => p.PlayerId == 1u).Stars.ShouldBe(7);
 
     // Establishing an embassy before researching diplomacy fails with TechLocked.
     var locked = await alice.RequestAsync<DiplomacyActionFailurePacket>(new DiplomacyActionPacket {

@@ -16,7 +16,7 @@
           "mountain_rate": 1.0,
           "water_rate": 1.0
         },
-        "starting_stars": 7
+        "starting_stars": 5
       }
     },
     {
@@ -24,15 +24,15 @@
       "tribe": {
         "starting_branch": "hunting",
         "spawn_rate": {
-          "fruit_rate": 0.6,
-          "crop_rate": 0.5,
-          "animal_rate": 2.0,
+          "fruit_rate": 1.5,
+          "crop_rate": 0.0,
+          "animal_rate": 1.0,
           "mineral_rate": 1.0,
           "fish_rate": 1.0
         },
         "terrain_rate": {
-          "forest_rate": 1.6,
-          "mountain_rate": 1.1,
+          "forest_rate": 0.8,
+          "mountain_rate": 1.0,
           "water_rate": 1.0
         },
         "starting_stars": 5
@@ -43,18 +43,18 @@
       "tribe": {
         "starting_branch": "riding",
         "spawn_rate": {
-          "fruit_rate": 0.5,
-          "crop_rate": 1.6,
-          "animal_rate": 0.4,
-          "mineral_rate": 0.9,
-          "fish_rate": 0.5
+          "fruit_rate": 1.0,
+          "crop_rate": 1.0,
+          "animal_rate": 0.2,
+          "mineral_rate": 1.0,
+          "fish_rate": 1.0
         },
         "terrain_rate": {
-          "forest_rate": 0.25,
-          "mountain_rate": 0.8,
-          "water_rate": 0.5
+          "forest_rate": 0.2,
+          "mountain_rate": 0.5,
+          "water_rate": 1.0
         },
-        "starting_stars": 5,
+        "starting_stars": 6,
         "starting_unit": "rider"
       }
     },
@@ -63,11 +63,11 @@
       "tribe": {
         "starting_branch": "fishing",
         "spawn_rate": {
-          "fruit_rate": 1.6,
-          "crop_rate": 0.5,
-          "animal_rate": 0.5,
-          "mineral_rate": 0.6,
-          "fish_rate": 2.2
+          "fruit_rate": 1.0,
+          "crop_rate": 1.0,
+          "animal_rate": 1.0,
+          "mineral_rate": 1.0,
+          "fish_rate": 1.5
         },
         "terrain_rate": {
           "forest_rate": 1.0,
@@ -83,16 +83,16 @@
         "starting_branch": "climbing",
         "starting_tech": "smithery",
         "spawn_rate": {
-          "fruit_rate": 0.4,
-          "crop_rate": 0.6,
-          "animal_rate": 0.5,
-          "mineral_rate": 2.2,
-          "fish_rate": 0.5
+          "fruit_rate": 0.1,
+          "crop_rate": 1.0,
+          "animal_rate": 0.1,
+          "mineral_rate": 2.0,
+          "fish_rate": 0.1
         },
         "terrain_rate": {
-          "forest_rate": 0.7,
-          "mountain_rate": 1.7,
-          "water_rate": 0.7
+          "forest_rate": 1.0,
+          "mountain_rate": 1.0,
+          "water_rate": 1.0
         },
         "starting_stars": 5,
         "starting_unit": "swordsman"
@@ -117,14 +117,14 @@
           }
         ],
         "spawn_rate": {
-          "fruit_rate": 1.5,
-          "crop_rate": 1.0,
-          "animal_rate": 1.8,
-          "mineral_rate": 0.5,
+          "fruit_rate": 1.0,
+          "crop_rate": 1.5,
+          "animal_rate": 1.0,
+          "mineral_rate": 1.0,
           "fish_rate": 1.0
         },
         "terrain_rate": {
-          "forest_rate": 1.7,
+          "forest_rate": 1.0,
           "mountain_rate": 0.5,
           "water_rate": 1.0
         },
@@ -137,17 +137,17 @@
         "starting_branch": "climbing",
         "spawn_rate": {
           "fruit_rate": 1.0,
-          "crop_rate": 0.8,
-          "animal_rate": 0.8,
-          "mineral_rate": 1.8,
+          "crop_rate": 1.0,
+          "animal_rate": 1.0,
+          "mineral_rate": 1.5,
           "fish_rate": 1.0
         },
         "terrain_rate": {
           "forest_rate": 1.0,
-          "mountain_rate": 1.8,
-          "water_rate": 0.9
+          "mountain_rate": 1.5,
+          "water_rate": 1.0
         },
-        "starting_stars": 5
+        "starting_stars": 7
       }
     },
     {
@@ -157,15 +157,15 @@
         "starting_tech": "farming",
         "spawn_rate": {
           "fruit_rate": 0.5,
-          "crop_rate": 2.2,
-          "animal_rate": 0.8,
-          "mineral_rate": 0.9,
-          "fish_rate": 0.8
+          "crop_rate": 1.0,
+          "animal_rate": 1.0,
+          "mineral_rate": 1.0,
+          "fish_rate": 1.0
         },
         "terrain_rate": {
-          "forest_rate": 0.4,
-          "mountain_rate": 0.6,
-          "water_rate": 0.8
+          "forest_rate": 0.5,
+          "mountain_rate": 0.5,
+          "water_rate": 1.0
         },
         "starting_stars": 5
       }
@@ -176,39 +176,59 @@
         "starting_branch": "hunting",
         "starting_tech": "archery",
         "spawn_rate": {
-          "fruit_rate": 0.8,
-          "crop_rate": 0.7,
-          "animal_rate": 1.7,
-          "mineral_rate": 0.7,
-          "fish_rate": 0.8
+          "fruit_rate": 1.0,
+          "crop_rate": 1.0,
+          "animal_rate": 1.0,
+          "mineral_rate": 1.0,
+          "fish_rate": 1.0
         },
         "terrain_rate": {
-          "forest_rate": 2.0,
-          "mountain_rate": 0.7,
-          "water_rate": 0.9
+          "forest_rate": 1.5,
+          "mountain_rate": 0.5,
+          "water_rate": 1.0
         },
-        "starting_stars": 5,
+        "starting_stars": 7,
         "starting_unit": "archer"
+      }
+    },
+    {
+      "tribe_type": "luxidoor",
+      "tribe": {
+        "spawn_rate": {
+          "fruit_rate": 1.0,
+          "crop_rate": 1.0,
+          "animal_rate": 1.0,
+          "mineral_rate": 1.0,
+          "fish_rate": 1.0
+        },
+        "terrain_rate": {
+          "forest_rate": 1.0,
+          "mountain_rate": 1.0,
+          "water_rate": 1.0
+        },
+        "starting_stars": 2,
+        "starting_level": 2
       }
     },
     {
       "tribe_type": "aiMo",
       "tribe": {
         "starting_branch": "climbing",
-        "starting_tech": "meditation",
+        "starting_tech": "philosophy",
         "spawn_rate": {
-          "fruit_rate": 1.7,
-          "crop_rate": 0.6,
-          "animal_rate": 0.7,
-          "mineral_rate": 1.3,
-          "fish_rate": 0.7
+          "fruit_rate": 1.0,
+          "crop_rate": 0.1,
+          "animal_rate": 1.0,
+          "mineral_rate": 1.0,
+          "fish_rate": 1.0
         },
         "terrain_rate": {
-          "forest_rate": 0.9,
-          "mountain_rate": 1.9,
-          "water_rate": 0.7
+          "forest_rate": 1.0,
+          "mountain_rate": 1.5,
+          "water_rate": 1.0
         },
-        "starting_stars": 5
+        "starting_stars": 5,
+        "starting_unit": "mindBender"
       }
     },
     {
@@ -218,17 +238,17 @@
         "starting_tech": "strategy",
         "spawn_rate": {
           "fruit_rate": 2.0,
-          "crop_rate": 0.6,
+          "crop_rate": 0.1,
           "animal_rate": 1.0,
-          "mineral_rate": 0.6,
+          "mineral_rate": 1.0,
           "fish_rate": 1.0
         },
         "terrain_rate": {
-          "forest_rate": 1.8,
-          "mountain_rate": 0.7,
+          "forest_rate": 1.0,
+          "mountain_rate": 1.0,
           "water_rate": 1.0
         },
-        "starting_stars": 5,
+        "starting_stars": 7,
         "starting_unit": "defender"
       }
     },
@@ -239,17 +259,17 @@
         "starting_tech": "roads",
         "spawn_rate": {
           "fruit_rate": 1.5,
-          "crop_rate": 1.2,
-          "animal_rate": 0.9,
-          "mineral_rate": 0.9,
-          "fish_rate": 0.8
+          "crop_rate": 1.0,
+          "animal_rate": 1.0,
+          "mineral_rate": 1.0,
+          "fish_rate": 1.0
         },
         "terrain_rate": {
           "forest_rate": 0.5,
-          "mountain_rate": 0.7,
-          "water_rate": 0.8
+          "mountain_rate": 0.5,
+          "water_rate": 1.0
         },
-        "starting_stars": 5
+        "starting_stars": 7
       }
     },
     {
@@ -279,16 +299,16 @@
           }
         ],
         "spawn_rate": {
-          "fruit_rate": 0.6,
-          "crop_rate": 0.5,
-          "animal_rate": 1.5,
-          "mineral_rate": 1.2,
-          "fish_rate": 1.5
+          "fruit_rate": 1.0,
+          "crop_rate": 1.0,
+          "animal_rate": 1.0,
+          "mineral_rate": 1.0,
+          "fish_rate": 1.0
         },
         "terrain_rate": {
-          "forest_rate": 1.2,
-          "mountain_rate": 1.1,
-          "water_rate": 1.6
+          "forest_rate": 1.0,
+          "mountain_rate": 1.0,
+          "water_rate": 1.0
         },
         "starting_stars": 5,
         "starting_unit": "mooni"
@@ -309,16 +329,16 @@
           }
         ],
         "spawn_rate": {
-          "fruit_rate": 1.2,
-          "crop_rate": 0.6,
-          "animal_rate": 0.6,
-          "mineral_rate": 0.9,
-          "fish_rate": 2.0
+          "fruit_rate": 1.0,
+          "crop_rate": 1.0,
+          "animal_rate": 1.0,
+          "mineral_rate": 1.0,
+          "fish_rate": 1.0
         },
         "terrain_rate": {
-          "forest_rate": 0.6,
-          "mountain_rate": 0.7,
-          "water_rate": 2.2
+          "forest_rate": 0.5,
+          "mountain_rate": 1.0,
+          "water_rate": 1.5
         },
         "starting_stars": 5,
         "starting_unit": "amphibian"

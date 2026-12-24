@@ -142,7 +142,7 @@ public class TerrainGenerationTest {
       if (!city.Capital) continue;
 
       var ownerTribe = players.Single(p => p.Id == city.Owner).Tribe;
-      var branch = tribes[ownerTribe]!.StartingBranch;
+      var branch = tribes[ownerTribe]!.StartingBranch!.Value;
       grid.IndexToGridPosition(index, out var cx, out var cy);
 
       var landCount = 0;

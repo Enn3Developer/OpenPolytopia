@@ -41,7 +41,7 @@ public class JsonDataTest(Node testScene) : TestClass(testScene) {
   [Test] public void TestLoadTribes() {
     var imperius = JsonData.Load(TRIBES).ShouldBeOfType<TribesResource>().Tribes.Single(t => t.TribeType == TribeType.Imperius);
     imperius.StartingBranch.ShouldBe(BranchType.Organization);
-    imperius.StartingStars.ShouldBe(7);
+    imperius.StartingStars.ShouldBe(5);
     imperius.FruitRate.ShouldBe(2.0f);
     imperius.AnimalRate.ShouldBe(0.5f);
     imperius.TechOverrides.ShouldBeEmpty();

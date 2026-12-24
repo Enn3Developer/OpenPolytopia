@@ -85,6 +85,10 @@ public static class CityNames {
       ["Xik", "Chit", "Myc", "Skar", "Thr", "Kly", "Hym", "Mand", "Crix", "Zyl"],
       ["a", "i", "o", "ik", "u"],
       ["zix", "ptera", "mora", "xa", "thrips", "tik"]),
+    [TribeType.Luxidoor] = new(
+      ["Lux", "Exi", "Gau", "Emu", "Nau", "Pou", "Sal", "Vel", "Omi", "Ruj", "Zin"],
+      ["", "i", "ou", "a"],
+      ["pur", "luss", "niss", "door", "gaux", "mond", "lyss"]),
   };
   // cspell:enable
 

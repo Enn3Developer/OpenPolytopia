@@ -92,9 +92,10 @@ public class TechTreeDefinition {
     if (tribe == null) return new TechTree(this);
     var definition = ForTribe(tribe);
     var techTree = new TechTree(definition);
-    var start = definition.Resolve(tribe.StartingTech ?? this[tribe.StartingBranch][0]);
-    if (!techTree[tribe.StartingBranch].Research(start))
-      throw new ArgumentException($"{start} isn't in the {tribe.StartingBranch} branch", nameof(tribe));
+    if (tribe.StartingBranch is not { } branch) return techTree;
+    var start = definition.Resolve(tribe.StartingTech ?? this[branch][0]);
+    if (!techTree[branch].Research(start))
+      throw new ArgumentException($"{start} isn't in the {branch} branch", nameof(tribe));
     return techTree;
   }
 

@@ -16,7 +16,6 @@ internal sealed partial class Almanac {
   /// <summary>What it's worth to have the words in the name, at least.</summary>
   private const int NAMED = 60;
 
-  private static readonly TribeType[] _tribeTypes = Enum.GetValues<TribeType>();
   private static readonly TroopType[] _troopTypes = Enum.GetValues<TroopType>();
   private static readonly BuildingType[] _buildingTypes = Enum.GetValues<BuildingType>();
   private static readonly BranchType[] _branchTypes = Enum.GetValues<BranchType>();
@@ -25,6 +24,8 @@ internal sealed partial class Almanac {
   private readonly Dictionary<string, RuleEntry> _entries = [];
   private readonly Dictionary<TribeType, TechTreeDefinition> _trees = [];
   private readonly TribeManager _tribes = new();
+  /// <summary>In the order of the window where they are chosen.</summary>
+  private readonly TribeType[] _tribeTypes;
   /// <summary>A match with nobody in it, for the rules that ask for one.</summary>
   private readonly ClientGameState _table = new();
 
@@ -40,6 +41,7 @@ internal sealed partial class Almanac {
 
   public Almanac() {
     if (EmbeddedResources.LoadTribes() is { } tribes) _tribes.RegisterTribes(tribes);
+    _tribeTypes = [.. _tribes.Tribes.Keys];
     foreach (var tribe in _tribeTypes) _trees[tribe] = _table.TechTreeDefinition.ForTribe(_tribes[tribe]);
     Entries = [.. Lessons.All(this), .. WriteUnits(), .. WriteBuildings(), .. WriteLand(), .. WriteTechs(), .. WriteTribes()];
     foreach (var entry in Entries) _entries.Add(entry.Id, entry);

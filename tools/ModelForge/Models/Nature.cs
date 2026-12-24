@@ -8,7 +8,7 @@ namespace ModelForge.Models;
 /// <summary>Everything that can be gathered or that simply dresses the ground, one version per biome.</summary>
 public static class Nature {
   public static readonly string[] Tribes = [
-    "imperius", "bardur", "oumaji", "kickoo", "vengir", "elyrion", "xinxi", "zebasi", "hoodrick", "aimo", "quetzali", "yadakk", "polaris", "aquarion", "cymanti",
+    "imperius", "bardur", "oumaji", "kickoo", "vengir", "elyrion", "xinxi", "zebasi", "hoodrick", "aimo", "quetzali", "yadakk", "polaris", "aquarion", "cymanti", "luxidoor",
   ];
 
   public static IEnumerable<Model> All() {
@@ -124,6 +124,20 @@ public static class Nature {
         }
         return m.Add(Tail(b, Mustard, .010, (0, -.045, .020), (0, -.010, -.055), (.01, .055, -.070)), Ball(.019, Brick, 7, 5).Move(.01, .257, -.170));
       }
+      case "luxidoor": { // Elephant, dressed for the occasion
+        var b = new Beast(Slate) { Length = .225, Width = .165, Height = .235, Belly = .085, LegSize = .054, NeckRise = .012, HeadSize = .120, Snout = .012, Muzzle = Slate, Paws = Stone.Light, EarSize = .001 };
+        (m, head) = Carved(b);
+        m.Add(Tube(Curve(3, (0, head.Y - .010, head.Z + .040), (0, head.Y - .050, head.Z + .090), (0, head.Y - .130, head.Z + .098), (0, head.Y - .150, head.Z + .140)), [.036, .034, .031, .028, .025, .022, .019, .017, .016, .015], Slate, 8));
+        foreach (var s in (int[])[-1, 1]) {
+          m.Add(Hull(Slate, .007, (s * .046, head.Y + .050, head.Z - .020), (s * .052, head.Y - .050, head.Z - .020), (s * .125, head.Y + .070, head.Z - .050), (s * .160, head.Y + .010, head.Z - .062), (s * .120, head.Y - .078, head.Z - .046), (s * .130, head.Y + .060, head.Z - .066), (s * .120, head.Y - .060, head.Z - .062)));
+          m.Add(Hull(Rose, .003, (s * .070, head.Y + .036, head.Z - .020), (s * .072, head.Y - .038, head.Z - .020), (s * .120, head.Y + .046, head.Z - .041), (s * .140, head.Y + .006, head.Z - .050), (s * .112, head.Y - .050, head.Z - .038), (s * .10, head.Y, head.Z - .045)));
+          m.Add(Tube(Curve(2, (s * .034, head.Y - .040, head.Z + .050), (s * .046, head.Y - .066, head.Z + .096), (s * .042, head.Y - .040, head.Z + .128)), [.012, .011, .009, .006, .001], Cream, 6));
+        }
+        // A saddlecloth with a hem of gold, and a plate on the forehead.
+        m.Add(Hull(Gold, .004, (-.090, .110, -.070), (.090, .110, -.070), (-.090, .110, .062), (.090, .110, .062), (-.066, .246, -.070), (.066, .246, -.070), (-.066, .246, .062), (.066, .246, .062)), Hull(Violet, .004, (-.093, .126, -.058), (.093, .126, -.058), (-.093, .126, .050), (.093, .126, .050), (-.066, .252, -.058), (.066, .252, -.058), (-.066, .252, .050), (.066, .252, .050)));
+        m.Add(Plate([(0, .034), (.026, .012), (.016, -.026), (0, -.040), (-.016, -.026), (-.026, .012)], .012, Gold, .003).Tip(-24).Move(0, head.Y + .036, head.Z + .044), Ball(.010, Crimson, 7, 5).Move(0, head.Y + .038, head.Z + .052));
+        return m.Add(Tail(b, Slate, .008, (0, -.045, .010), (0, -.080, -.020), (.004, -.120, -.018)));
+      }
       case "hoodrick": { // Stag
         var b = new Beast(Oak) { Length = .20, Width = .095, Height = .235, Belly = .130, LegSize = .024, NeckRise = .060, HeadSize = .076, Snout = .046, Muzzle = Birch, Under = Cream, EarSize = .024 };
         (m, head) = Carved(b);
@@ -213,6 +227,7 @@ public static class Nature {
     "yadakk" => Mesh.Of(Bush(Moss, 30), Berries(Pumpkin, .026)),
     "polaris" => Mesh.Of(Bush(Snow, 33), Berries(Deep, .021, Slate)),
     "aquarion" => Clams(),
+    "luxidoor" => Grapes().Scale(1.22),
     _ => Mesh.Of(Bush(Olive, 39), Berries(GlowToxic, .024, Plum)),
   };
 
@@ -221,6 +236,20 @@ public static class Nature {
     foreach (var (x, y, z, r, turn, roll) in ((double, double, double, double, double, double)[])[(0, .070, 0, .072, 10, 0), (.062, .155, .010, .056, 25, -24), (-.058, .145, .015, .054, -15, 22), (.090, .055, .060, .050, 50, -18), (-.085, .050, .055, .048, -40, 16)]) {
       m.Add(Plate(Circle(r, 9, .5, .82, 1), .034, Moss, .012).Roll(roll).Turn(turn).Move(x, y, z));
       foreach (var k in (double[])[-.5, 0, .5]) m.Add(Ball(.016, Magenta, 7, 5).Scale(1, 1.3, 1).Move(k * r, r * (1 - (k * k * .7)), 0).Roll(roll).Turn(turn).Move(x, y, z));
+    }
+    return m;
+  }
+
+  /// <summary>Grapes on a little pergola: nobody has to bend down.</summary>
+  private static Mesh Grapes() {
+    var m = new Mesh();
+    foreach (var s in (int[])[-1, 1]) m.Add(Peg(.010, .185, Oak, .002, 6).Move(s * .105, 0, 0));
+    m.Add(Block(.250, .014, .022, Oak, .003).Lift(.186), Tube(Curve(3, (.105, 0, .012), (.090, .090, .020), (.060, .180, .010)), [.010, .009, .008, .007, .006], Mud, 5));
+    foreach (var (x, r, seed) in ((double, double, int)[])[(-.070, .062, 3), (.012, .072, 5), (.086, .056, 8)]) m.Add(Rock(r, r * .50, r * .88, 18, seed, seed == 5 ? Leaf : Moss, .005, .1).Soften().Move(x, .212, 0));
+    foreach (var (x, z, k, p) in ((double, double, double, Paint)[])[(-.062, .034, 1.0, Violet), (.018, .046, 1.15, Plum), (.074, .030, .90, Violet)]) {
+      var bunch = new Mesh();
+      foreach (var (gx, gy, gz) in ((double, double, double)[])[(-.022, 0, 0), (.022, 0, 0), (0, 0, .020), (0, .002, -.018), (-.013, -.026, .010), (.014, -.026, .008), (0, -.028, -.010), (0, -.050, .004)]) bunch.Add(Ball(.0185, p, 8, 5).Move(gx, gy, gz));
+      m.Add(bunch.Scale(k).Move(x, .160, z));
     }
     return m;
   }
@@ -257,8 +286,25 @@ public static class Nature {
     return m;
   }
 
+  /// <summary>Saffron: three threads in every flower, and each of them has a price.</summary>
+  private static Mesh Saffron() {
+    var m = new Mesh();
+    var dice = new Dice(7);
+    for (var row = -1; row <= 1; row++) {
+      for (var i = -2; i <= 2; i++) {
+        double x = (row * .125) + dice.Jitter(.010), z = (i * .070) + dice.Jitter(.010), h = .045 * dice.Range(.85, 1.15);
+        var flower = Mesh.Of(Hull(Leaf, 0, (-.040, 0, -.014), (.040, 0, -.014), (0, 0, .034), (-.007, h, 0), (.007, h, 0)), Hull(Leaf.Light, 0, (-.006, 0, 0), (.006, 0, 0), (0, 0, .008), (.040, .050, .012)), Hull(Leaf.Light, 0, (-.006, 0, 0), (.006, 0, 0), (0, 0, .008), (-.038, .046, .014)));
+        for (var k = 0; k < 6; k++) flower.Add(Hull(k % 2 == 0 ? Violet.Light : Lilac, 0, (-.010, 0, .004), (.010, 0, .004), (0, 0, .014), (-.019, .042, .030), (.019, .042, .030), (0, .074, .040), (0, .040, .018)).Turn(k * 60).Lift(h * .92));
+        flower.Add(Hull(Pumpkin, 0, (-.007, h, 0), (.007, h, 0), (0, h, .008), (-.014, h + .074, .006), (.014, h + .078, 0), (0, h + .082, -.010)));
+        m.Add(flower.Roll(dice.Jitter(8)).Tip(dice.Jitter(8)).Turn(dice.Range(0, 360)).Move(x, 0, z));
+      }
+    }
+    return m.Wind(p => p.Y * 3.2);
+  }
+
   /// <summary>Three short rows, so a farm can repeat the crop of its biome.</summary>
   private static Mesh Crop(string tribe) {
+    if (tribe == "luxidoor") return Saffron();
     var (stalk, grain, tall, fat) = tribe switch {
       "bardur" => (Moss, Straw, .15, 1.0), "oumaji" => (Straw, Gold, .15, 1.0), "kickoo" => (Leaf, Mustard, .20, 1.7), "vengir" => (Basalt, GlowFire, .14, 1.0),
       "elyrion" => (Violet, GlowSpirit, .16, 1.0), "xinxi" => (Leaf, Straw, .13, .8), "zebasi" => (Straw, Brick, .18, 1.3), "hoodrick" => (Olive, Pumpkin, .16, 1.0),
@@ -294,7 +340,7 @@ public static class Nature {
     var (rock, vein) = tribe switch {
       "bardur" => (Slate, Steel), "oumaji" => (Terracotta, Gold), "kickoo" => (Granite, Gold), "vengir" => (Ink, GlowLava), "elyrion" => (Violet, GlowMagic),
       "xinxi" => (Slate, Mint), "zebasi" => (Clay, Gold), "hoodrick" => (Mud, Brass), "aimo" => (Stone, Teal), "quetzali" => (Stone, Mint), "yadakk" => (Sand, Brass),
-      "polaris" => (Sky, GlowFrost), "aquarion" => (Teal, GlowPearl), "cymanti" => (Olive, GlowToxic), _ => (Stone, Gold),
+      "polaris" => (Sky, GlowFrost), "aquarion" => (Teal, GlowPearl), "cymanti" => (Olive, GlowToxic), "luxidoor" => (Cream, Crimson), _ => (Stone, Gold),
     };
     var m = Mesh.Of(Rock(.105, .085, .095, 18, 3, rock, .009, .12, -.02).Lift(.020), Rock(.066, .055, .062, 16, 5, rock, .007, .12, -.01).Move(.115, .010, .035), Rock(.050, .042, .050, 14, 8, rock, .006, .12, -.01).Move(-.105, .010, .045));
     foreach (var (x, y, z, r, tip, turn) in ((double, double, double, double, double, double)[])[(.030, .080, .062, .034, 40, 30), (-.045, .070, .060, .028, 50, -40), (.0, .100, -.005, .030, 5, 0), (.118, .050, .068, .024, 45, 20), (-.112, .035, .080, .018, 45, -20), (.060, .035, .085, .020, 60, 35)])
@@ -331,6 +377,9 @@ public static class Nature {
     "yadakk" => Mesh.Of(Tuft(Olive, .095, 7, 11, .012), Tuft(Straw, .070, 5, 12, .012).Move(-.080, 0, .035), Pebble(.030, Sand, 6).Move(.080, 0, .040), Daisy(Violet, .050).Move(.030, 0, -.080)),
     "polaris" => Mesh.Of(Rock(.090, .026, .070, 14, 5, Snow, .004, .1, 0), Crystal(.018, .070, Ice, 5).Tip(12).Move(.085, 0, .030), Crystal(.013, .048, Sky, 5).Tip(-14).Move(.105, 0, .055), Rock(.045, .015, .040, 12, 8, Snow, .003, .1, 0).Move(-.085, 0, .055)),
     "aquarion" => Mesh.Of(Tube([(0, 0, 0), (.005, .060, 0)], [.012, .009], Coral, 6), Tube([(.0, .025, 0), (.032, .055, .004)], [.009, .007], Coral, 5), Ball(.011, Blossom, 6, 4).Move(.005, .064, 0), Ball(.009, Blossom, 6, 4).Move(.033, .058, .004), Lathe(7, Cream, .002, (.024, 0), (.016, .013), (0, .024)).Move(-.075, 0, .050), Tuft(Teal, .080, 5, 13, .014).Move(.080, 0, -.045), Plate(Star(5, .030, .013), .012, Pumpkin, .003).Tip(-86).Move(.050, .008, .085)),
+    // Somebody has dropped a coin, and nobody has noticed.
+    "luxidoor" => Mesh.Of(Tuft(Moss, .060, 5, 15), Slab([(-.045, -.045), (.045, -.045), (.045, .045), (-.045, .045)], .008, Cream, .002).Turn(18).Move(.080, 0, .040), Slab([(-.022, -.022), (.022, -.022), (.022, .022), (-.022, .022)], .012, Teal, .002).Turn(63).Move(.080, 0, .040),
+      Lathe(10, Gold, .002, (.018, 0), (.018, .007)).Smooth(false).Tip(8).Move(-.070, .001, .065), Leaflet(Magenta).Move(-.080, 0, -.040), Leaflet(Rose).Turn(70).Move(.030, 0, -.085)),
     "cymanti" => Mesh.Of(Toadstool(.034, .070, Plum, GlowToxic, 6, 3), Tuft(Olive, .070, 5, 14).Move(.080, 0, .035), Ball(.018, Lime, 7, 5).Move(-.075, .012, .050), Ball(.012, GlowToxic, 6, 4).Move(-.095, .008, .025), Ball(.010, Lime, 6, 4).Move(-.055, .008, .075)),
     _ => Mesh.Of(Tuft(Leaf, .070, 6, 1), Tuft(Moss, .055, 5, 2).Move(.085, 0, .045), Daisy(Cream).Move(-.070, 0, .055), Daisy(Gold, .045).Move(-.045, 0, -.065), Pebble(.022, Granite, 9).Move(.060, 0, -.060)),
   };

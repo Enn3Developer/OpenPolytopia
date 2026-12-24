@@ -9,7 +9,7 @@ public class TribeManager {
 
   public void RegisterTribe(TribeType type, Tribe tribe) {
     ArgumentNullException.ThrowIfNull(tribe);
-    if (!Enum.IsDefined(tribe.StartingBranch))
+    if (tribe.StartingBranch is { } branch && !Enum.IsDefined(branch))
       throw new ArgumentException($"tribe {type} starts on {tribe.StartingBranch}, which isn't a valid branch",
         nameof(tribe));
     if (!Tribes.TryAdd(type, tribe))
@@ -27,7 +27,8 @@ public class TribeManager {
 }
 
 public class Tribe {
-  public required BranchType StartingBranch { get; init; }
+  /// <summary>Where its first technology is. Who has none begins with nothing to build, and with a bigger capital.</summary>
+  public BranchType? StartingBranch { get; init; }
   /// <summary>
   /// Id of the technology the tribe begins with, when it isn't the first of the branch. What comes before it has to be
   /// researched all the same.
@@ -37,6 +38,8 @@ public class Tribe {
   public required SpawnRate SpawnRate { get; init; }
   public required TerrainRate TerrainRate { get; init; }
   public required int StartingStars { get; init; }
+  /// <summary>How big the capital is at the beginning. The gifts of the levels before that are gone.</summary>
+  public int StartingLevel { get; init; } = 1;
   public TroopType StartingUnit { get; init; } = TroopType.Warrior;
 }
 
@@ -71,6 +74,7 @@ public enum TribeType {
   [EnumMember(Value = "polaris")] Polaris = 12,
   [EnumMember(Value = "aquarion")] Aquarion = 13,
   [EnumMember(Value = "cymanti")] Cymanti = 14,
+  [EnumMember(Value = "luxidoor")] Luxidoor = 15,
 }
 
 [JsonConverter(typeof(CamelCaseEnumConverter<ResourceType>))]
