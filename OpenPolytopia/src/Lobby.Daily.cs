@@ -1,0 +1,109 @@
+namespace OpenPolytopia;
+
+using System;
+using System.Linq;
+using Common;
+using Common.Gameplay;
+using Common.Network.Packets;
+using Godot;
+
+/// <summary>The match of the day: above all the tables, with its own board of scores.</summary>
+public partial class Lobby {
+  /// <summary>After the brackets that the server knows about.</summary>
+  private const byte BRACKET_TODAY = 3;
+
+  private DayCalendar _calendar = null!;
+  private Control _daily = null!;
+  private Label _dailyTitle = null!, _dailyRules = null!, _dailyNote = null!;
+  private Medallion _dailyHead = null!;
+  private HBoxContainer _dailyLevel = null!;
+  private Button _dailyButton = null!, _dailyBoardButton = null!, _bracketTodayButton = null!;
+  private double _dailyEnds;
+
+  private Control BuildDaily() {
+    _calendar = new DayCalendar(Settings.Instance is { LastDay: > 0 } settings ? DateOnly.FromDayNumber(settings.LastDay).Day : DateTime.UtcNow.Day) { SizeFlagsVertical = SizeFlags.ShrinkCenter };
+    (_dailyTitle, _dailyRules, _dailyNote) = (Ui.Text("", "Title"), Ui.Text("", "Strong"), Ui.Text("", "Caption"));
+    foreach (var line in (Label[])[_dailyRules, _dailyNote]) (line.ClipText, line.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
+    _dailyHead = new Medallion(92f, UiTheme.PaperShade) { SizeFlagsVertical = SizeFlags.ShrinkCenter };
+    _dailyLevel = Ui.Row(0);
+    _dailyButton = Ui.Button("Play", "PrimaryButton", PlayDaily);
+    _dailyBoardButton = Ui.Button("Scores", "SmallButton", () => {
+      SelectLeaderboardBracket(BRACKET_TODAY);
+      SwitchTab(TAB_LEADERBOARD);
+    });
+    foreach (var button in (Button[])[_dailyButton, _dailyBoardButton]) button.CustomMinimumSize = new Vector2(112f, 0f);
+    var buttons = Ui.Column(6, _dailyButton, _dailyBoardButton);
+    buttons.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+    var words = Ui.Column(-1, Ui.Row(12, _dailyTitle, _dailyLevel), _dailyRules, _dailyNote).Grow();
+    words.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+    _daily = Ui.Sheet("Today's match", Ui.Row(16, _dailyHead, words, _calendar, buttons));
+    _daily.Visible = false;
+    var clock = new Timer { WaitTime = 30.0, Autostart = true };
+    clock.Timeout += () => {
+      if (_daily.Visible && Time.GetTicksMsec() / 1000.0 > _dailyEnds) _network.RequestDaily();
+      else ShowDailyNote();
+    };
+    AddChild(clock);
+    return _daily;
+  }
+
+  private void PlayDaily() {
+    _dailyButton.Disabled = true;
+    _network.PlayDaily();
+  }
+
+  private void OnDailyReady(DailyReadyPacket packet) {
+    if (packet.GameId != 0) OpenGame(packet.GameId);
+    else _network.RequestDaily();
+  }
+
+  private void OnDaily(DailyPacket today) {
+    var date = DateOnly.FromDayNumber(today.Day);
+    if (_daily.Visible || Settings.Instance?.LastDay is null or 0) _calendar.Set(date.Day);
+    _calendar.Turn(date.Day);
+    if (Settings.Instance is { } settings) settings.LastDay = today.Day;
+    _daily.Visible = true;
+    _dailyEnds = (Time.GetTicksMsec() / 1000.0) + today.SecondsLeft + 1;
+    var tribe = (TribeType)today.Tribe;
+    _dailyTitle.Text = today.Name;
+    _dailyRules.Text = $"As the {TechCatalog.TribeName(tribe)}, on {MapTypeName(today.MapType)} {today.WorldSize}×{today.WorldSize}, for {today.Turns} turns";
+    Ui.Clear(_dailyLevel);
+    var (level, tone) = LevelOf(today.Difficulty);
+    _dailyLevel.AddChild(Ui.Pill(level, tone));
+    (_dailyHead.Disc, _dailyHead.Portrait) = (MyColor, PortraitStudio.Head(tribe, MyColor));
+    _daily.TooltipText = $"The same match for everybody, and one try each: what counts is the score after {today.Turns} turns.\nMondays are easy, and then it gets harder until Saturday.\nAt the table: {List(today.Rivals.Split(", "))}";
+    var played = today.MyPlace > 0;
+    (_dailyButton.Visible, _dailyButton.Disabled, _dailyButton.Text) = (!played, false, today.GameId != 0 ? "Go on" : "Play");
+    _dailyBoardButton.Visible = !_network.AtHome;
+    ShowDailyNote();
+    if (_leaderboardBracket == BRACKET_TODAY) ShowDailyBoard(today);
+  }
+
+  private void ShowDailyNote() {
+    if (_network.Daily is not { } today) return;
+    var left = TimeSpan.FromSeconds(Math.Max(0.0, _dailyEnds - (Time.GetTicksMsec() / 1000.0)));
+    var next = left.TotalHours >= 1.5 ? $"{left.TotalHours:0} hours" : $"{Math.Max(1, Math.Ceiling(left.TotalMinutes)):0} minutes";
+    var streak = today.Streak > 1 ? $", {today.Streak} days in a row" : "";
+    _dailyNote.Text = today.MyPlace > 0
+      ? (_network.AtHome ? $"{today.MyScore:N0} points{streak}" : $"You're {Ordinal(today.MyPlace)} of {today.HowMany} with {today.MyScore:N0} points{streak}") + $". Another one in {next}"
+      : $"Against {List(today.Rivals.Split(", "))}";
+  }
+
+  private static (string Name, Color Tone) LevelOf(byte difficulty) => (BOTS.FirstOrDefault(level => level.Difficulty == difficulty).Label ?? "", difficulty switch {
+    1 => UiTheme.Success, 2 => UiTheme.Sea, 3 => UiTheme.Brass, _ => UiTheme.Danger
+  });
+  internal static string Ordinal(uint place) => $"{place}" + ((place % 100) is >= 11 and <= 13 ? "th" : (place % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
+
+  private void ShowDailyBoard(DailyPacket today) {
+    Ui.Clear(_leaderboardRows);
+    _leaderboardStatusLabel.Text = $"{today.Name}{(today.YesterdayName.Length > 0 ? $". Yesterday the best was {today.YesterdayName}, with {today.YesterdayScore:N0} points" : "")}";
+    if (today.Best.Count == 0) _leaderboardRows.AddChild(Nothing("calendar", $"Nobody has finished \"{today.Name}\" yet. Whoever does is first, at least for a while."));
+    for (var i = 0; i < today.Best.Count; i++) {
+      var entry = today.Best[i];
+      var name = Ui.Text(entry.Name, "Strong").Sized(18).Grow();
+      name.ClipText = true;
+      _leaderboardRows.AddChild(Ui.Panel(entry.AccountId == _network.PlayerId ? "InsetMine" : "Inset",
+        Ui.Row(12, Rank(i, cup: entry.Score > 0), Ui.Picture(Ui.PieceOf(entry.Name), 46f, 46f), name, Ui.Text(entry.Won ? "Beat the bots" : "", "Caption"), Cell($"{entry.Score:N0}", 110f, "Number"))));
+    }
+  }
+}

@@ -112,7 +112,7 @@ public partial class Lobby {
     _statusLabel.ClipText = true;
     _newMatchButton = Ui.TokenButton("New match", "PrimaryButton", "map", 30, () => SetTable());
     _lobbyRows = Ui.Column(8);
-    _lobbiesView = Ui.Sheet(_network.AtHome ? "Your tables" : "Open tables", Ui.Column(12, Ui.Row(14, _statusLabel, _newMatchButton), Ui.Scroll(_lobbyRows).Tall()).Tall()).Tall();
+    _lobbiesView = Ui.Column(36, BuildDaily(), Ui.Sheet(_network.AtHome ? "Your tables" : "Open tables", Ui.Column(12, Ui.Row(14, _statusLabel, _newMatchButton), Ui.Scroll(_lobbyRows).Tall()).Tall()).Tall()).Tall();
     return _lobbiesView;
   }
 

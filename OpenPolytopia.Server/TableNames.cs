@@ -92,16 +92,23 @@ public static class TableNames {
   /// <summary>A name that nobody else has right now.</summary>
   public static string Draw(Func<string, bool> isTaken) {
     for (var tries = 0; ; tries++) {
-      var name = Random.Shared.Next(20) switch {
+      var name = Draw(Random.Shared);
+      // There are thousands of them. Should they all be taken one day, two tables with the same name are not the end of the world.
+      if (tries > 1000 || !isTaken(name)) return name;
+    }
+  }
+
+  /// <summary>Whatever comes out of the hat: the same seed always finds the same name.</summary>
+  public static string Draw(Random random) {
+    string Any(string[] hat) => hat[random.Next(hat.Length)];
+    while (true) {
+      var name = random.Next(20) switch {
         < 10 => Any(_titles),
         < 15 => $"The {Any(_moods)} {Any(_regulars)}",
         < 18 => $"The {Any(_places)} of {Any(_reasons)}",
         _ => $"{Any(_numbers)} {Any(_crowds)} and {Any(_luggage)}",
       };
-      // There are thousands of them. Should they all be taken one day, two tables with the same name are not the end of the world.
-      if (name.Length <= MAX_LENGTH && (tries > 1000 || !isTaken(name))) return name;
+      if (name.Length <= MAX_LENGTH) return name;
     }
   }
-
-  private static string Any(string[] hat) => hat[Random.Shared.Next(hat.Length)];
 }

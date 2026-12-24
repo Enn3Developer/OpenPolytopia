@@ -16,8 +16,8 @@ public partial class GameServer {
 
   private sealed record SavedSession(ulong Id, GameSnapshot Game, Dictionary<int, uint> Accounts,
     Dictionary<int, string> Names, TurnClockState? Clock, List<OldReplayFrame>? ReplayFrames = null,
-    byte[]? Recording = null, string? Name = null);
-  private sealed record SavedServer(int Version, ulong NextLobbyId);
+    byte[]? Recording = null, string? Name = null, int? Day = null);
+  private sealed record SavedServer(int Version, ulong NextLobbyId, int Box = 0);
 
   /// <summary>
   /// Gets told about lobbies and matches that have changed without anybody saving them. Looking for them costs as much as
@@ -26,7 +26,7 @@ public partial class GameServer {
   public Action<string>? OnForgotten { get; init; }
 
   private static SavedSession SaveSession(GameSession s) => new(s.Id, s.Game.ToSnapshot(), new(s.Accounts), new(s.Names),
-    s.Clock?.ToSnapshot(), Recording: s.Recording, Name: s.Name);
+    s.Clock?.ToSnapshot(), Recording: s.Recording, Name: s.Name, Day: s.Day);
   private static string Write(GameSession session) => JsonSerializer.Serialize(SaveSession(session), _json);
   private static string Write(LobbyData lobby) => JsonSerializer.Serialize(lobby, _json);
   private static T Read<T>(string row) => JsonSerializer.Deserialize<T>(row, _json) ?? throw new InvalidDataException("Empty saved state");
@@ -36,6 +36,7 @@ public partial class GameServer {
     if (stored.Server == null) return;
     var server = Read<SavedServer>(stored.Server);
     if (server.Version is not (1 or 2)) throw new InvalidDataException("Unsupported server state version");
+    if (server.Box != 0) _box = server.Box;
     _lobbyManager.Restore(server.NextLobbyId, stored.Lobbies.Values.Select(Read<LobbyData>));
     foreach (var row in stored.Games.Values) {
       var saved = Read<SavedSession>(row);
@@ -60,7 +61,7 @@ public partial class GameServer {
       foreach (var id in _gameManager.Rows.Forgotten(Write)) OnForgotten($"game {id}");
     }
 
-    var server = JsonSerializer.Serialize(new SavedServer(2, _lobbyManager.LastId), _json);
+    var server = JsonSerializer.Serialize(new SavedServer(2, _lobbyManager.LastId, _box), _json);
     var changes = new StateChanges {
       Server = server == _savedServer ? null : server,
       Lobbies = _lobbyManager.Rows.Changes(Write),
@@ -87,7 +88,7 @@ public partial class GameServer {
     var troops = new TroopManager(saved.Game.GridSize);
     troops.RegisterTroops(_gameData.TroopsSerializedData);
     var game = Game.Restore(saved.Game, troops, _gameData.Tribes, _gameData.Buildings, _gameData.TechTreeDefinition);
-    var session = new GameSession(saved.Id, game, saved.Accounts, saved.Names) { Name = saved.Name ?? "" };
+    var session = new GameSession(saved.Id, game, saved.Accounts, saved.Names) { Name = saved.Name ?? "", Day = saved.Day };
     session.ResumeRecording(saved.Recording, saved.ReplayFrames);
     if (saved.Clock != null) session.Clock = TurnClock.FromSnapshot(saved.Clock);
     else if (!game.Over) {

@@ -39,6 +39,8 @@ public class GameSession {
   public ulong Id { get; }
   /// <summary>The one of the table where it was prepared.</summary>
   public string Name { get; init; } = "";
+  /// <summary>The day it's the match of, if it is one of those.</summary>
+  public int? Day { get; init; }
   public Game Game { get; }
   public TurnClock? Clock { get; internal set; }
   public IReadOnlyDictionary<int, uint> Connections => _connections;
@@ -147,7 +149,7 @@ public class GameSession {
       Game.Grid.Size,
       _staticTerrain,
       Recording,
-      players) { Name = Name };
+      players) { Name = Name, Day = Day };
   }
 
   public bool AddSpectator(uint connectionId) => _spectatorConnections.Add(connectionId);

@@ -1,3 +1,4 @@
+// cspell:ignore Premult
 namespace OpenPolytopia;
 
 using System;

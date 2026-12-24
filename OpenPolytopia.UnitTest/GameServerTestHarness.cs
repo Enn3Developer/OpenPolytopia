@@ -186,6 +186,7 @@ internal sealed class TempDatabase : IDisposable {
       '$.Games', json((SELECT json_group_array(json(state)) FROM games)));
     DROP TABLE lobbies;
     DROP TABLE games;
+    DROP TABLE daily_results;
     PRAGMA user_version = 4;
     """);
 

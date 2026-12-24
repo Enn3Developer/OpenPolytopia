@@ -34,7 +34,7 @@ public class GameManager {
   }
 
   public async Task<GameSession> CreateGameAsync(LobbyData lobby, GameData data, int? seed = null,
-    IReadOnlyDictionary<uint, uint>? onlineConnections = null, DateTimeOffset? startedAt = null) {
+    IReadOnlyDictionary<uint, uint>? onlineConnections = null, DateTimeOffset? startedAt = null, uint? turns = null, int? day = null) {
     ArgumentNullException.ThrowIfNull(lobby);
     ArgumentNullException.ThrowIfNull(data);
     if (lobby.Players.Count is < 2 or > 16)
@@ -71,7 +71,7 @@ public class GameManager {
     var settings = new GameSettings {
       Mode = gameMode,
       MapType = mapType,
-      MaxTurns = gameMode == GameMode.Perfection ? GameSettings.DEFAULT_PERFECTION_TURNS : 0u,
+      MaxTurns = turns ?? (gameMode == GameMode.Perfection ? GameSettings.DEFAULT_PERFECTION_TURNS : 0u),
       MapSeed = lobby.MapSeed,
       TribeDraftMode = lobby.TribeDraftMode,
       FogEnabled = lobby.FogEnabled,
@@ -82,7 +82,7 @@ public class GameManager {
     game.Start();
 
     var session = new GameSession(lobby.Id, game, connections, names) {
-      Name = lobby.Name,
+      Name = lobby.Name, Day = day,
       Clock = new TurnClock((TurnTimerMode)lobby.TimerMode, game.Players.Select(p => p.Id))
     };
     session.Clock.Begin(game.CurrentPlayer, startedAt ?? DateTimeOffset.UtcNow);

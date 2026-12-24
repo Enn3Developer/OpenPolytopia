@@ -28,6 +28,14 @@ public static class Wordmark {
     Plate(Circle(.80, 12), .06, Sea, .01).Move(0, 0, .11),
     Ring(Circle(.98, 12), Circle(.72, 12), Crimson, .24, .05).Move(0, 0, .2));
 
+  /// <summary>A character of the lettering sawn out of a thin plank: a unit high, standing in the middle of the origin.</summary>
+  public static Mesh Sign(char character, double thick, Paint paint) {
+    var glyph = Letters.All()[character];
+    var sign = new Mesh();
+    foreach (var (outline, hole) in Strokes(glyph)) sign.Add(hole == null ? Plate(outline, thick, paint, thick * .3) : Ring(outline, hole, paint, thick, thick * .3));
+    return sign.Move(-glyph.Advance * SCALE / 2, -.35, 0).Scale(1 / .7, 1 / .7, 1);
+  }
+
   private static Mesh Build() {
     var glyphs = Letters.All();
     var mesh = new Mesh();

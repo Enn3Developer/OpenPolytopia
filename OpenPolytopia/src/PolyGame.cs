@@ -39,6 +39,8 @@ public partial class PolyGame : Node3D {
   private bool _hasInitialFocus;
   private ulong _lastManualPanMs;
   private bool _hasClock;
+  /// <summary>Whether the match of the day has just ended here.</summary>
+  private bool _today;
   private uint _clockMode;
   private uint _clockPlayerId;
   private long _clockRemainingMs;
@@ -210,6 +212,7 @@ public partial class PolyGame : Node3D {
     Sub(() => _network.OnTurnStarted += OnTurnStarted, () => _network.OnTurnStarted -= OnTurnStarted);
     Sub(() => _network.OnPlayerEliminated += OnPlayerEliminated, () => _network.OnPlayerEliminated -= OnPlayerEliminated);
     Sub(() => _network.OnGameOver += OnGameOver, () => _network.OnGameOver -= OnGameOver);
+    Sub(() => _network.OnDaily += OnDaily, () => _network.OnDaily -= OnDaily);
     Sub(() => _network.MatchReplayReceived += OnMatchReplayReceived, () => _network.MatchReplayReceived -= OnMatchReplayReceived);
     Sub(() => _network.OnActionResult += OnActionResult, () => _network.OnActionResult -= OnActionResult);
     Sub(() => _network.OnMembershipResult += OnMembershipResult, () => _network.OnMembershipResult -= OnMembershipResult);
@@ -336,7 +339,7 @@ public partial class PolyGame : Node3D {
       _lastClockSecond = long.MinValue;
       _lastClockOverdue = false;
       _hud.UpdateClock(0, 0, 0, false, false);
-      _hud.ShowGameOver(_state);
+      ShowEnd();
     }
   }
 
@@ -688,7 +691,20 @@ public partial class PolyGame : Node3D {
     _lastClockOverdue = false;
     _hud.UpdateClock(0, 0, 0, false, false);
     RecomputeSelectionAndRefresh();
+    ShowEnd();
+  }
+
+  /// <summary>How it ended, and how the others did if it was the match of the day.</summary>
+  private void ShowEnd() {
     _hud.ShowGameOver(_state);
+    if (_today || _network.Daily is not { } today || today.GameId != _state.GameId) return;
+    _today = true;
+    _hud.ShowDailyResult(today);
+    _network.RequestDaily();
+  }
+
+  private void OnDaily(DailyPacket today) {
+    if (_today) _hud.ShowDailyResult(today);
   }
 
   private void OnMatchReplayReceived(MatchReplayPacket packet) {

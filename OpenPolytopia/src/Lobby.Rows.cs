@@ -14,6 +14,7 @@ public partial class Lobby {
 
   private Button _bracket1v1Button = null!, _bracketFfaButton = null!, _bracketTeamButton = null!;
   private VBoxContainer _leaderboardRows = null!, _historyRows = null!;
+  private Control _leaderboardTitles = null!;
   private Label _leaderboardStatusLabel = null!, _historyStatusLabel = null!;
   private Label _elo1v1Label = null!, _eloFfaLabel = null!, _eloTeamLabel = null!, _recordLabel = null!, _bestScoreLabel = null!;
   private int _unreadChat, _unreadTalk;
@@ -37,7 +38,8 @@ public partial class Lobby {
     switch (_activeTab) {
       case TAB_LEADERBOARD:
         _leaderboardStatusLabel.Text = "Loading...";
-        _network.RequestLeaderboard(_leaderboardBracket, 25);
+        if (_leaderboardBracket == BRACKET_TODAY) _network.RequestDaily();
+        else _network.RequestLeaderboard(_leaderboardBracket, 25);
         break;
       case TAB_HISTORY:
         _historyStatusLabel.Text = "Loading...";
@@ -183,15 +185,23 @@ public partial class Lobby {
   // Leaderboard -----------------------------------------------------------------------------------------------------------
 
   private Control BuildLeaderboard() {
+    _bracketTodayButton = Ui.Toggle("Today", "TabButton", _ => SelectLeaderboardBracket(BRACKET_TODAY));
     _bracket1v1Button = Ui.Toggle("1v1", "TabButton", _ => SelectLeaderboardBracket(BRACKET_1V1));
     _bracketFfaButton = Ui.Toggle("FFA", "TabButton", _ => SelectLeaderboardBracket(BRACKET_FFA));
     _bracketTeamButton = Ui.Toggle("Team", "TabButton", _ => SelectLeaderboardBracket(BRACKET_TEAM));
     _leaderboardStatusLabel = Ui.Text("", "Caption").Grow();
     _leaderboardRows = Ui.Column(6);
+    _leaderboardTitles = Ui.Margin(12, 0, 22, 0, Ui.Row(12, Cell("", 98f), Ui.Text("Player", "Caption").Grow(), Cell("Won / lost", 110f), Cell("Best score", 110f), Cell("Elo", 90f)));
     UpdateBracketButtons();
-    var titles = Ui.Margin(12, 0, 22, 0, Ui.Row(12, Cell("", 98f), Ui.Text("Player", "Caption").Grow(), Cell("Won / lost", 110f), Cell("Best score", 110f), Cell("Elo", 90f)));
     return Ui.Sheet("Leaderboard", Ui.Column(12,
-      Ui.Row(6, _leaderboardStatusLabel, _bracket1v1Button, _bracketFfaButton, _bracketTeamButton), titles, Ui.Scroll(_leaderboardRows).Tall()).Tall());
+      Ui.Row(6, _leaderboardStatusLabel, _bracketTodayButton, _bracket1v1Button, _bracketFfaButton, _bracketTeamButton), _leaderboardTitles, Ui.Scroll(_leaderboardRows).Tall()).Tall());
+  }
+
+  /// <summary>The first one gets a cup.</summary>
+  private static Control Rank(int index, bool cup = true) {
+    Control rank = index == 0 && cup ? Ui.Token("trophy", 40f) : Ui.Text($"{index + 1}", "Number", align: HorizontalAlignment.Center);
+    rank.CustomMinimumSize = new Vector2(40f, 40f);
+    return rank;
   }
 
   private static Label Cell(string text, float width, string variation = "Caption") {
@@ -207,6 +217,8 @@ public partial class Lobby {
   }
 
   private void UpdateBracketButtons() {
+    _leaderboardTitles.Visible = _leaderboardBracket != BRACKET_TODAY;
+    _bracketTodayButton.SetPressedNoSignal(_leaderboardBracket == BRACKET_TODAY);
     _bracket1v1Button.SetPressedNoSignal(_leaderboardBracket == BRACKET_1V1);
     _bracketFfaButton.SetPressedNoSignal(_leaderboardBracket == BRACKET_FFA);
     _bracketTeamButton.SetPressedNoSignal(_leaderboardBracket == BRACKET_TEAM);
@@ -221,13 +233,11 @@ public partial class Lobby {
       var entry = packet.Entries[i];
       var tribe = Enum.IsDefined((TribeType)entry.FavoriteTribe) ? (TribeType)entry.FavoriteTribe : TribeType.Imperius;
       var color = TechCatalog.PlayerColor((uint)(i % 16) + 1);
-      Control rank = i == 0 ? Ui.Token("trophy", 40f) : Ui.Text($"{i + 1}", "Number", align: HorizontalAlignment.Center);
-      rank.CustomMinimumSize = new Vector2(40f, 40f);
       var name = Ui.Text(string.IsNullOrWhiteSpace(entry.Name) ? $"Player {entry.AccountId}" : entry.Name, "Strong").Sized(18).Grow();
       name.ClipText = true;
       var head = new Medallion(46f, color, PortraitStudio.Head(tribe, color));
       var row = Ui.Panel(entry.AccountId == _network.PlayerId ? "InsetMine" : "Inset",
-        Ui.Row(12, rank, head, name, Cell($"{entry.Wins} / {entry.Losses}", 110f, "Strong"), Cell($"{entry.HighestScore}", 110f, "Strong"), Cell($"{entry.Elo}", 90f, "Number")));
+        Ui.Row(12, Rank(i), head, name, Cell($"{entry.Wins} / {entry.Losses}", 110f, "Strong"), Cell($"{entry.HighestScore}", 110f, "Strong"), Cell($"{entry.Elo}", 90f, "Number")));
       row.TooltipText = $"Favorite tribe: {TribeName(entry.FavoriteTribe)}";
       _leaderboardRows.AddChild(row);
     }

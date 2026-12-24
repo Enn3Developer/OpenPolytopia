@@ -58,6 +58,8 @@ public class LobbyManager {
     _lobbies.Undo(read);
   }
 
+  /// <summary>An id for a match that nobody has to prepare.</summary>
+  public ulong TakeId() => ++LastId;
   public string NewName() => TableNames.Draw(name => IsNameTaken(name) || _lobbies.Values.Any(lobby => lobby.Name == name));
 
   public LobbyActionResult CreateLobby(uint maxPlayers, uint worldSize, LobbyPlayerData creator,

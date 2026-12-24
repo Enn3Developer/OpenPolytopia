@@ -68,6 +68,7 @@ public partial class GameHud {
   private Label _cityRewardTitle = null!;
   private readonly RewardCard[] _rewardCards = new RewardCard[2];
   private Control _gameOverOverlay = null!;
+  private Button _rematchButton = null!;
   private Medallion _gameOverHead = null!;
   private Label _gameOverTitle = null!;
   private Label _gameOverSubtitle = null!;
@@ -338,7 +339,7 @@ public partial class GameHud {
       Ui.Column(-8, _gameOverTitle, _gameOverSubtitle),
       _gameOverLeaderboard,
       Ui.Row(12,
-        Ui.Button("Rematch", "PrimaryButton", () => OnRematchPressed?.Invoke()).Grow(),
+        _rematchButton = Ui.Button("Rematch", "PrimaryButton", () => OnRematchPressed?.Invoke()).Grow(),
         Ui.Button("Watch Replay", "Button", () => OnWatchReplayPressed?.Invoke()).Grow(),
         Ui.Button("Back to Lobby", "Button", () => OnBackToLobbyPressed?.Invoke()).Grow())));
     window.CustomMinimumSize = new Vector2(600f, 0f);

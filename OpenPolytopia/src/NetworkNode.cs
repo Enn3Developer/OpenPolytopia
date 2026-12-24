@@ -26,6 +26,8 @@ using Godot;
 public partial class NetworkNode : Node {
   public static NetworkNode? Instance { get; private set; }
   public static bool PendingRematch { get; set; }
+  /// <summary>The match of the day, as the server has told it last.</summary>
+  public DailyPacket? Daily { get; private set; }
   /// <summary>The table of the last match that started, for those who want another one like it.</summary>
   public static LobbyData? LastTable { get; private set; }
   public const int MIN_USERNAME_LENGTH = 3, MAX_USERNAME_LENGTH = 32;
@@ -138,6 +140,8 @@ public partial class NetworkNode : Node {
   public event Action<BotActionResponsePacket>? BotActionResponded;
   public event Action<HostActionResponsePacket>? HostActionResponded;
   public event Action<LeaderboardPacket>? LeaderboardReceived;
+  public event Action<DailyPacket>? OnDaily;
+  public event Action<DailyReadyPacket>? OnDailyReady;
   public event Action<MatchHistoryPacket>? MatchHistoryReceived;
   public event Action<MatchReplayPacket>? MatchReplayReceived;
 
@@ -217,6 +221,14 @@ public partial class NetworkNode : Node {
     On<BotActionResponsePacket>(p => BotActionResponded?.Invoke(p));
     On<HostActionResponsePacket>(p => HostActionResponded?.Invoke(p));
     On<LeaderboardPacket>(p => LeaderboardReceived?.Invoke(p));
+    On<DailyPacket>(p => {
+      Daily = p;
+      OnDaily?.Invoke(p);
+    });
+    On<DailyReadyPacket>(p => {
+      if (Daily != null) Daily.GameId = p.GameId;
+      OnDailyReady?.Invoke(p);
+    });
     On<MatchHistoryPacket>(p => MatchHistoryReceived?.Invoke(p));
     On<MatchReplayPacket>(p => MatchReplayReceived?.Invoke(p));
   }
@@ -389,6 +401,8 @@ public partial class NetworkNode : Node {
     Send(new AddBotPacket { LobbyId = lobbyId, Difficulty = difficulty, Tribe = tribe, TeamId = teamId });
   public void RemoveBot(ulong lobbyId, uint botSlotId) =>
     Send(new RemoveBotPacket { LobbyId = lobbyId, BotSlotId = botSlotId });
+  public void RequestDaily() => Send(new GetDailyPacket());
+  public void PlayDaily() => Send(new PlayDailyPacket());
   public void RequestLeaderboard(byte bracket, uint limit = 25) =>
     Send(new GetLeaderboardPacket { Bracket = bracket, Limit = limit });
   public void RequestMatchHistory(uint accountId = 0, uint limit = 20) =>

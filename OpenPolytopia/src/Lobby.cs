@@ -52,6 +52,8 @@ public partial class Lobby : Control {
     Sub(() => _network.BotActionResponded += OnBotActionResponded, () => _network.BotActionResponded -= OnBotActionResponded);
     Sub(() => _network.HostActionResponded += OnHostActionResponded, () => _network.HostActionResponded -= OnHostActionResponded);
     Sub(() => _network.ActiveGamesReceived += OnActiveGamesReceived, () => _network.ActiveGamesReceived -= OnActiveGamesReceived);
+    Sub(() => _network.OnDaily += OnDaily, () => _network.OnDaily -= OnDaily);
+    Sub(() => _network.OnDailyReady += OnDailyReady, () => _network.OnDailyReady -= OnDailyReady);
     Sub(() => _network.LeaderboardReceived += OnLeaderboardReceived, () => _network.LeaderboardReceived -= OnLeaderboardReceived);
     Sub(() => _network.MatchHistoryReceived += OnMatchHistoryReceived, () => _network.MatchHistoryReceived -= OnMatchHistoryReceived);
     Sub(() => _network.MatchReplayReceived += OnMatchReplayReceived, () => _network.MatchReplayReceived -= OnMatchReplayReceived);
@@ -66,6 +68,7 @@ public partial class Lobby : Control {
     AddChild(clock);
 
     _network.RefreshLobbies();
+    _network.RequestDaily();
     AskAboutGames();
     RefreshLobbies();
     RefreshGames();
@@ -216,6 +219,7 @@ public partial class Lobby : Control {
     if (ok) {
       Say("");
       _network.RefreshLobbies();
+      _network.RequestDaily();
       AskAboutGames();
     }
     else if (!_network.AuthenticationRetryable) GetTree().ChangeSceneToFile("res://src/Game.tscn");

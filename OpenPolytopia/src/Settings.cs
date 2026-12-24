@@ -74,6 +74,12 @@ public partial class Settings : Node {
     set => Keep(PLAYER, "bots_talk", value);
   }
 
+  /// <summary>The day that the calendar of the lobby showed last, see <see cref="DateOnly.DayNumber"/>.</summary>
+  public int LastDay {
+    get => _file.GetValue(PLAYER, "last_day", 0).AsInt32() is var day && day >= 0 && day <= DateOnly.MaxValue.DayNumber ? day : 0;
+    set => Keep(PLAYER, "last_day", value);
+  }
+
   /// <summary>The tribe played last.</summary>
   public TribeType Tribe {
     get => (TribeType)_file.GetValue(PLAYER, "tribe", 0).AsInt32() is var tribe && Enum.IsDefined(tribe) ? tribe : TribeType.Imperius;

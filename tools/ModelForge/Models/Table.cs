@@ -16,6 +16,9 @@ public static class Table {
     yield return new Model("table/surface", Surface()) { Grounded = false, Wash = 0 };
     // It's thrown in the lobby: any face can be the one below.
     yield return new Model("table/die", Die()) { Grounded = false };
+    yield return new Model("table/calendar", Calendar()) { Grounded = false };
+    yield return new Model("table/day_cube_a", DayCube("012345")) { Grounded = false };
+    yield return new Model("table/day_cube_b", DayCube("012678")) { Grounded = false };
     yield return new Model("table/coins", Coins());
     yield return new Model("table/coin", Coin()) { Grounded = false };
     yield return new Model("table/pencil", Pencil());
@@ -71,6 +74,28 @@ public static class Table {
     Pips((-1, 0, 0), (0, 1, 0), (0, 0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1));
     Pips((0, 1, 0), (1, 0, 0), (0, 0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1), (0, 0));
     Pips((0, 0, -1), (1, 0, 0), (0, 1, 0), (-1, -1), (-1, 0), (-1, 1), (1, -1), (1, 0), (1, 1));
+    return m;
+  }
+
+  /// <summary>
+  /// Two cubes are enough for every day of a month: both have a 0, a 1 and a 2, and the 6 is also a 9. The digits are in front,
+  /// on the right, behind, on the left, above and below, so that a quarter of a turn puts each of them upright in front.
+  /// </summary>
+  private static Mesh DayCube(string digits) {
+    const double R = .25;
+    var m = Shapes.Block(R * 2, R * 2, R * 2, Birch, .030);
+    for (var i = 0; i < 6; i++) {
+      var digit = Wordmark.Sign(digits[i], .016, Ink).Scale(.33, .33, 1).Move(0, 0, R);
+      m.Add(i switch { 0 => digit, 1 => digit.Turn(90), 2 => digit.Turn(180), 3 => digit.Turn(-90), 4 => digit.Tip(-90), _ => digit.Tip(90) });
+    }
+    return m;
+  }
+
+  /// <summary>Where the cubes of the day stand, in front of a page with the rings it hangs from.</summary>
+  private static Mesh Calendar() {
+    var m = Mesh.Of(Box(1.30, .10, .66, Walnut, .020), Box(1.30, .07, .07, Walnut.Light, .014).Move(0, .10, .295),
+      Box(1.22, .86, .07, Cream, .012).Tip(-8).Move(0, .10, -.255), Box(1.24, .20, .085, Crimson, .014).Move(0, .67, 0).Tip(-8).Move(0, .10, -.255));
+    foreach (var x in (double[])[-.42, -.14, .14, .42]) m.Add(Torus(.052, .015, Brass, 12, 6).Tip(90).Turn(90).Move(x, .985, -.378));
     return m;
   }
 

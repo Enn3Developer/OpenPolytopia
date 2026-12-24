@@ -383,6 +383,16 @@ public partial class GameHud : CanvasLayer {
     _gameOverOverlay.Visible = true;
   }
 
+  /// <summary>How the match of the day went, compared to everybody else. It's played once: there is no rematch.</summary>
+  public void ShowDailyResult(DailyPacket today) {
+    ArgumentNullException.ThrowIfNull(today);
+    if (!_built) return;
+    _rematchButton.Visible = false;
+    if (today.MyPlace == 0) return;
+    var streak = today.Streak > 1 ? $", {today.Streak} days in a row" : "";
+    _gameOverSubtitle.Text = today.HowMany == 1 ? $"You're the first one to finish today's match{streak}." : $"{Lobby.Ordinal(today.MyPlace)} of {today.HowMany} in today's match{streak}.";
+  }
+
   // Turn buttons -----------------------------------------------------------------------------------------------------
 
   /// <summary>The same as pressing the token, question included.</summary>

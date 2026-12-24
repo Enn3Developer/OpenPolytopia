@@ -589,6 +589,13 @@ public partial class Game : IMatch {
     return new EndTurnResult(GameActionResult.Ok, Turn, CurrentPlayer, false, 0);
   }
 
+  /// <summary>Ends the match where it is: whoever has the best score wins.</summary>
+  public void Finish() {
+    if (Over) return;
+    Over = true;
+    Winner = WinnerByScore();
+  }
+
   private int WinnerByScore() {
     PlayerState? best = null;
     var bestEffective = int.MinValue;

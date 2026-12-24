@@ -146,6 +146,7 @@ public partial class GameServer : IDisposable {
 
   private void RegisterHandlers() {
     RegisterAccountHandlers();
+    RegisterDailyHandlers();
     _dispatcher.Register<SetNamePacket>(ManageSetName);
     _dispatcher.Register<GetLobbiesPacket>((c, _) =>
       SendTo(c.Id, new GetLobbiesResponsePacket { Lobbies = [.. _lobbyManager.Lobbies.Select(_lobbyManager.Look)] }));
@@ -595,6 +596,16 @@ public partial class GameServer : IDisposable {
           var session = _gameManager[gameId];
           if (session == null || session.Game.Over ||
               session.Game[session.Game.CurrentPlayer] is not { BotDifficulty: > 0, Alive: true } bot) {
+            _botRunners.TryRemove(gameId, out _);
+            done = true;
+            return Task.CompletedTask;
+          }
+
+          // Once the last person is out of it nobody cares how it ends, unless somebody is still watching.
+          if (!session.Game.Players.Any(p => p is { Alive: true, BotDifficulty: 0 }) &&
+              (session.Day != null || (session.Connections.Count == 0 && session.SpectatorConnections.Count == 0))) {
+            session.Game.Finish();
+            EndGame(session);
             _botRunners.TryRemove(gameId, out _);
             done = true;
             return Task.CompletedTask;
