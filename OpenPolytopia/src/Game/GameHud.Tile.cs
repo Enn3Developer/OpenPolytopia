@@ -58,7 +58,7 @@ public partial class GameHud {
     _factsToggle = Ui.IconButton("info", () => _facts.Visible = !_facts.Visible, "Show or hide the details");
     _subjectNote = Ui.Text("", "Caption");
     _subjectStats = Ui.Row(14);
-    var words = Ui.Column(0, Ui.Row(8, _subjectTitle, _subjectTags, _factsToggle), _subjectNote, _subjectStats);
+    var words = Ui.Column(0, Ui.Row(8, _subjectTitle, _subjectTags, Ui.Row(0, _factsToggle, RulesButton())), _subjectNote, _subjectStats);
     words.Alignment = BoxContainer.AlignmentMode.Center;
 
     // The other thing on the same tile: the city below a unit, or the unit above it.
@@ -113,6 +113,7 @@ public partial class GameHud {
       (_subjectHead.Disc, _subjectHead.Portrait) = (tile.Owner > 0 ? TechCatalog.PlayerColor((uint)tile.Owner) : UiTheme.PaperShade, Portraits.Tile(state, pos));
     }
 
+    _subject = SubjectAt(state, pos, !showsUnit);
     ShowUnder(state, pos, hasUnit, ground);
     ShowFacts(!explored ? [] : showsUnit ? UnitFacts(state, pos) : GroundFacts(state, pos));
     if (explored && !state.IsSpectator) DealCards(state, pos, !showsUnit);
@@ -409,7 +410,7 @@ public partial class GameHud {
       if (option.DisabledReason is { } reason) tooltip = $"{tooltip}\n{reason}".Trim();
       return new ActionCard(option.Name, Portraits.Building(type, _biome, _color), width, isMonument ? _prizeGround : land,
           option.Available ? () => table.OnBuildPressed?.Invoke(pos, type) : null, tooltip, special: isMonument && option.Available)
-        .Costs(option.Cost).Gives(option.PopulationGain, _color).Earns(option.StarsPerTurn);
+        .Costs(option.Cost).Gives(option.PopulationGain, _color).Earns(option.StarsPerTurn).ReadsAbout(Almanac.IdOf(type));
     }
 
     private ActionCard Train(TrainOption option, float width) {
@@ -418,7 +419,7 @@ public partial class GameHud {
       var tooltip = $"Health {option.Stats.MaxHp}. {TechCatalog.TroopNumbers(option.Stats)}\n{skills}";
       if (option.DisabledReason is { } reason) tooltip += "\n" + reason;
       return new ActionCard(option.Name, PortraitStudio.Unit(type, _tribe, _color), width, _color.Lerp(UiTheme.Paper, 0.62f),
-        option.Available ? () => table.OnTrainPressed?.Invoke(pos, type) : null, tooltip).Costs(option.Stats.Cost);
+        option.Available ? () => table.OnTrainPressed?.Invoke(pos, type) : null, tooltip).Costs(option.Stats.Cost).ReadsAbout(Almanac.IdOf(type));
     }
 
     private ActionCard Action(TileActionOption option, float width) {

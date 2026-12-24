@@ -82,6 +82,12 @@ internal sealed partial class ActionCard : Control {
   /// <summary>A word on the picture, for what cannot be done yet.</summary>
   public ActionCard Says(string text) => Tag(Ui.Text(text, "Pill"));
 
+  /// <summary>Knows its page in the rulebook.</summary>
+  public ActionCard ReadsAbout(string entry) {
+    this.Explains(() => entry, top: 4f, on: _body);
+    return this;
+  }
+
   private ActionCard Tag(Control content) {
     var tag = Ui.Panel("", content);
     tag.MouseFilter = MouseFilterEnum.Ignore;

@@ -67,6 +67,7 @@ public partial class Game : Control {
     var settingsButton = GetNode<Button>("%SettingsButton");
     settingsButton.Dress(PortraitStudio.Token("gear"), 36);
     settingsButton.Pressed += settings.Open;
+    settingsButton.LeaveRulebook("Rulebook");
     newButton.Dress(PortraitStudio.Token("stool"), 38);
     GetNode<TextureRect>("%ServerToken").Texture = PortraitStudio.Token("signpost");
 

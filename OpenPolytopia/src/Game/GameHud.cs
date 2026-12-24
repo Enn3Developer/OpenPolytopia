@@ -71,6 +71,7 @@ public partial class GameHud : CanvasLayer {
 
   public override void _Ready() {
     EnsureBuilt();
+    Rulebook.Instance?.Welcome(this);
   }
 
   public override void _Process(double delta) {

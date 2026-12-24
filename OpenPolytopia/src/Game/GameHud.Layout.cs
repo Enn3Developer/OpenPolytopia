@@ -247,6 +247,10 @@ public partial class GameHud {
     _mapToggle = MenuToggle("Map", "map", "G", on => OpenSide(on ? _mapPanel : null));
     _logToggle = MenuToggle("What happened", "chronicle", null, on => OpenSide(on ? _activityPanel : null));
     var capital = MenuRow(Ui.Button("Go to capital", "RowButton", () => OnFocusCapitalPressed?.Invoke()), "crown", "C");
+    var rulebook = MenuRow(Ui.Button("Rulebook", "RowButton", () => {
+      OpenSide(null);
+      Rulebook.Instance?.Open();
+    }), "rulebook", "F1");
     var settings = MenuRow(Ui.Button("Settings", "RowButton", () => {
       OpenSide(null);
       _settings.Open();
@@ -255,7 +259,7 @@ public partial class GameHud {
     _resignButton = MenuRow(Ui.Button("Resign", "RowButton", AskResign), "flag");
 
     _menuPanel = Ui.Panel("", Ui.Column(0,
-      _playersToggle, _monumentsToggle, _chatToggle, _mapToggle, _logToggle, capital, Ui.Rule(), settings, _lobbyButton, _resignButton));
+      _playersToggle, _monumentsToggle, _chatToggle, _mapToggle, _logToggle, capital, Ui.Rule(), rulebook, settings, _lobbyButton, _resignButton));
     _menuPanel.CustomMinimumSize = new Vector2(290f, 0f);
     _menuPanel.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
     _menuPanel.Visible = false;

@@ -14,9 +14,9 @@ internal sealed partial class RulebookWindow : Control {
   private const float TOP = 74f, MARGIN = 14f;
   private const int MOST_RESULTS = 7;
   private const float RESULTS_WIDTH = 400f;
-  /// <summary>How far two fingers have to go to turn a page, and how long the next one waits.</summary>
-  private const float SWIPE = 5f;
-  private const ulong WHEEL_PAUSE_MS = 260;
+  /// <summary>How far two fingers have to go to turn a page. They have to stop for a moment before the next one.</summary>
+  private const float SWIPE = 2f;
+  private const ulong SWIPE_PAUSE_MS = 120, WHEEL_PAUSE_MS = 260;
 
   private readonly Spreads _spreads = Spreads.Shared;
   private readonly Printer _printer;
@@ -31,7 +31,8 @@ internal sealed partial class RulebookWindow : Control {
   private List<RuleEntry> _found = [];
   private int _chosen;
   private float _swiped;
-  private ulong _wheeledAt;
+  private bool _hasSwiped;
+  private ulong _swipedAt, _wheeledAt;
   private readonly int _begin;
 
   /// <summary>Raised when the reader wants to go back to whatever they were doing.</summary>
@@ -46,7 +47,7 @@ internal sealed partial class RulebookWindow : Control {
   /// <param name="place">Where it is open.</param>
   public RulebookWindow((TribeType Tribe, Color Color) reader, int place) {
     (_begin, _printer) = (place, new Printer(Almanac.Shared, reader, Follow));
-    MouseFilter = MouseFilterEnum.Stop;
+    (MouseFilter, MouseForcePassScrollEvents) = (MouseFilterEnum.Stop, false);
   }
 
   public override void _Ready() {
@@ -207,7 +208,9 @@ internal sealed partial class RulebookWindow : Control {
     if (@event is not InputEventKey key || !IsVisibleInTree()) return;
     // The whole screen and the sound are up to the reader even while reading.
     if (key.Keycode == Key.F11) return;
-    if (Handles(key)) GetViewport().SetInputAsHandled();
+    // The key may be the one that closes the book, which is nowhere after that.
+    var viewport = GetViewport();
+    if (Handles(key)) viewport.SetInputAsHandled();
   }
 
   /// <summary>Whether a key stops here. What is written goes on to the field, everything else must not reach what is behind.</summary>
@@ -243,21 +246,26 @@ internal sealed partial class RulebookWindow : Control {
     if (@event is InputEventKey { Keycode: not Key.F11 }) GetViewport().SetInputAsHandled();
   }
 
-  /// <summary>Two fingers sideways turn the pages, and so does the wheel.</summary>
-  public override void _GuiInput(InputEvent @event) => TurnBy(@event);
-
-  internal void TurnBy(InputEvent @event) {
+  /// <summary>Two fingers turn the pages, and so does the wheel. Nothing of it reaches the board.</summary>
+  public override void _GuiInput(InputEvent @event) {
+    AcceptEvent();
     switch (@event) {
-      case InputEventPanGesture pan:
-        _swiped = Mathf.Sign(pan.Delta.X) == Mathf.Sign(_swiped) ? _swiped + pan.Delta.X : pan.Delta.X;
-        if (Mathf.Abs(_swiped) < SWIPE || Mathf.Abs(pan.Delta.X) < Mathf.Abs(pan.Delta.Y)) return;
-        Scroll(_swiped > 0f);
-        _swiped = 0f;
-        break;
+      case InputEventPanGesture pan: Swipe(Mathf.Abs(pan.Delta.X) > Mathf.Abs(pan.Delta.Y) ? pan.Delta.X : pan.Delta.Y); break;
       case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelDown or MouseButton.WheelRight }: Scroll(true); break;
       case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelLeft }: Scroll(false); break;
       case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Xbutton1 }: GoBack(); break;
     }
+  }
+
+  /// <summary>One page every time, no matter for how long the fingers go on.</summary>
+  private void Swipe(float by) {
+    var now = Time.GetTicksMsec();
+    if (now - _swipedAt > SWIPE_PAUSE_MS) (_swiped, _hasSwiped) = (0f, false);
+    _swipedAt = now;
+    _swiped += by;
+    if (_hasSwiped || Mathf.Abs(_swiped) < SWIPE) return;
+    _hasSwiped = true;
+    _book.Turn(forward: _swiped > 0f);
   }
 
   private void Scroll(bool forward) {

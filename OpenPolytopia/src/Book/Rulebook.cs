@@ -1,5 +1,6 @@
 namespace OpenPolytopia;
 
+using System;
 using System.Collections.Generic;
 using Common;
 using Godot;
@@ -21,6 +22,8 @@ internal sealed partial class Rulebook : CanvasLayer {
   private const int ON_TOP = 90;
 
   private readonly List<IReader> _readers = [];
+  /// <summary>The card below the pointer, and what there is to read about it.</summary>
+  private (Control Card, Func<string> Subject)? _pointed;
   private RulebookWindow? _window;
   private Control? _focus;
   /// <summary>Where it was open the last time.</summary>
@@ -43,13 +46,23 @@ internal sealed partial class Rulebook : CanvasLayer {
     if (Instance == this) Instance = null;
   }
 
-  /// <summary>As long as somebody is here, F1 is about what they are looking at.</summary>
-  public void Welcome(IReader reader) => _readers.Add(reader);
-  public void Dismiss(IReader reader) => _readers.Remove(reader);
+  /// <summary>As long as somebody is in the tree, F1 is about what they are looking at.</summary>
+  public void Welcome<TReader>(TReader reader) where TReader : Node, IReader {
+    _readers.Add(reader);
+    reader.TreeExiting += () => _readers.Remove(reader);
+  }
+
+  public void Point(Control card, Func<string> subject) => _pointed = (card, subject);
+
+  public void LookAway(Control card) {
+    if (_pointed?.Card == card) _pointed = null;
+  }
+
+  private string? Subject => _pointed?.Subject() ?? (_readers.Count > 0 ? _readers[^1].Subject : null);
 
   public override void _UnhandledKeyInput(InputEvent @event) {
     if (_window != null || @event is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.F1 }) return;
-    Open(_readers.Count > 0 ? _readers[^1].Subject : null);
+    Open(Subject);
     GetViewport().SetInputAsHandled();
   }
 
