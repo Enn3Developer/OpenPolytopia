@@ -31,11 +31,43 @@ public abstract class UpdateHandoverTests : IDisposable {
   private protected static byte[] Bytes(string text) => System.Text.Encoding.UTF8.GetBytes(text);
 
   /// <summary>Somebody starts the game.</summary>
-  /// <param name="isNow">Whether it restarts by itself as soon as there is something new. Without this it's put in place on the way out.</param>
+  /// <param name="isNow">Whether it restarts by itself as soon as there is something new. Without this it waits for the next time.</param>
   /// <param name="patience">How many seconds a new version has for its first screen.</param>
   /// <param name="stay">How many milliseconds they play.</param>
   private protected Process Start(bool isNow = false, int patience = 20, int stay = 0) =>
     Process.Start(new ProcessStartInfo(_kit.Program, [.. Rehearsal.Write(_kit.Server.Address, _kit.Key, _kit.LogFile, isNow, patience: patience), $"--stay={stay}"]))!;
+
+  /// <summary>Somebody plays for a while, and the new version is ready when they leave.</summary>
+  private protected void PlayUntilReady(string version) {
+    Start().WaitForExit();
+    Workshop.ReadJournal().ShouldNotBeNull(_kit.Log);
+    (Workshop.ReadJournal()!.Phase, Workshop.ReadJournal()!.To).ShouldBe((Phase.Ready, version));
+  }
+
+  /// <summary>Puts the new version in place without starting it, as if the power had gone in that moment.</summary>
+  private protected Journal PutInPlace(string version) {
+    PlayUntilReady(version);
+    return new Installer(Installation.Of(_kit.Program), Workshop, line => Handover.Write(_kit.LogFile, line)).Swap(Workshop.ReadJournal()!, () => true)!;
+  }
+
+  /// <summary>Something happens to one file. On Linux it can be a second name for another one, and that one is still as it was.</summary>
+  private protected static void Break(string file) {
+    File.Delete(file);
+    File.WriteAllText(file, "eaten by mice");
+  }
+
+  /// <summary>Everybody who is still there and has to do with this copy of the game.</summary>
+  private protected List<Process> Crowd() => [.. Process.GetProcessesByName("StandIn").Where(process => {
+    try { return process.MainModule?.FileName.Contains(Path.GetFileName(Path.GetDirectoryName(_kit.Home)!), StringComparison.Ordinal) == true; }
+    catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
+  })];
+  private protected bool Nobody() {
+    for (var end = DateTime.UtcNow.AddSeconds(8); DateTime.UtcNow < end; Thread.Sleep(50)) if (Crowd().Count == 0) return true;
+    return false;
+  }
+  private protected void Tell(string signal) {
+    foreach (var process in Crowd()) using (process) Process.Start("/bin/kill", [signal, $"{process.Id}"]).WaitForExit();
+  }
 
   private protected static void Until(Func<bool> isDone, Func<string> otherwise) {
     for (var end = DateTime.UtcNow.AddSeconds(25); DateTime.UtcNow < end; Thread.Sleep(20)) if (isDone()) return;
@@ -55,18 +87,21 @@ public abstract class UpdateHandoverTests : IDisposable {
 /// <summary>Everything goes as it should.</summary>
 public sealed class UpdateHandoverTest : UpdateHandoverTests {
   [Fact]
-  public void TestTheNewVersionTakesOverWhenTheGameIsClosed() {
+  public void TestTheNewVersionIsThereTheNextTime() {
     var made = _kit.Release("0.2.0", more: ("fonts/new.ttf", Bytes("new")));
-    Start().WaitForExit();
-    UntilLog("0.2.0 is in place");
-    ShouldBe(made);
-    // It isn't started by anybody: that is up to who plays, and it's still on trial.
-    _kit.Log.ShouldNotContain("PLAYING 0.2.0");
-    Workshop.ReadJournal()!.Phase.ShouldBe(Phase.OnTrial);
-    Start();
-    UntilLog("PASSED 0.2.0");
+    PlayUntilReady("0.2.0");
+    // Whoever stops playing has nothing to do with it any more: nobody is left behind, and nothing has changed.
+    Workshop.ReadJournal()!.IsWelcome.ShouldBeTrue();
+    Installation.Of(_kit.Program).IsFree().ShouldBeTrue();
+    Workshop.IsKeyTaken.ShouldBeFalse();
+    Home.ShouldBe(_old);
+    // The old one is what they start, and the new one is what they get.
+    Start().WaitForExit(15000).ShouldBeTrue();
+    UntilLog("0.2.0 works");
     UntilTidy();
     ShouldBe(made);
+    _kit.Log.Split('\n').Count(line => line.Contains("PLAYING 0.1.0")).ShouldBe(1);
+    _kit.Log.Split('\n').Count(line => line.Contains("PLAYING 0.2.0")).ShouldBe(1);
     _kit.Log.ShouldNotContain("It didn't work");
   }
 
@@ -90,16 +125,17 @@ public sealed class UpdateHandoverTest : UpdateHandoverTests {
   [Fact]
   public void TestWhatIsPutInPlaceIsLookedAtOnceMore() {
     var made = _kit.Release("0.2.0");
-    using var game = Start(stay: 700);
-    UntilLog("DONE 0.1.0 Ready 0.2.0");
+    PlayUntilReady("0.2.0");
     // An antivirus has taken something away while nobody was looking.
     File.Delete(Path.Combine(Workshop.Next, "StandIn.dll"));
+    Start();
     UntilLog("aren't what they were any more");
-    Home.ShouldBe(_old);
     _kit.Log.ShouldNotContain("The journal is written");
-    // The next time it's put together again, and this time it gets in.
-    Start(isNow: true);
-    UntilLog("CLOSED 0.2.0");
+    // They play with what they have. Meanwhile it's put together again, and this time it gets in.
+    UntilLog("CLOSED 0.1.0", 2);
+    Home.ShouldBe(_old);
+    Start();
+    UntilLog("0.2.0 works");
     UntilTidy();
     ShouldBe(made);
   }
@@ -117,21 +153,21 @@ public sealed class UpdateHandoverTest : UpdateHandoverTests {
 /// <summary>The new version is no good, or nobody lets it in.</summary>
 public sealed class UpdateComebackTest : UpdateHandoverTests {
   [Theory]
-  [InlineData("crash", true), InlineData("crash", false), InlineData("hang", true)]
+  [InlineData("crash", true), InlineData("crash", false), InlineData("hang", true), InlineData("falls", false), InlineData("stuck", false)]
   public void TestAVersionThatDoesNotWorkComesBack(string manners, bool isNow) {
     _kit.Release("0.2.0", more: (MANNERS, Bytes(manners)));
-    // The stand-in only fails with its first screen, and not when it's tried: like a game on a computer with a strange graphics card.
+    // The stand-in only fails with its first screen, or long before its first line, and not when it's tried: like a game on a
+    // computer with a strange graphics card.
+    if (!isNow) PlayUntilReady("0.2.0");
     using var old = Start(isNow, patience: 1);
-    if (!isNow) {
-      UntilLog("0.2.0 is in place");
-      Start(patience: 1);
-    }
     // The old one starts by itself, and knows what has happened. It doesn't try that version again.
-    UntilLog("PLAYING 0.2.0");
+    UntilLog("0.2.0 is in place");
     UntilLog("DONE 0.1.0 Returned 0.2.0 DoesNotStart");
     Home.ShouldBe(_old);
     Workshop.ReadRefusal()!.Version.ShouldBe("0.2.0");
     UntilLog("CLOSED 0.1.0", isNow ? 1 : 2);
+    // Whatever was hanging isn't left behind.
+    Nobody().ShouldBeTrue(_kit.Log);
     Start(isNow: true).WaitForExit();
     Home.ShouldBe(_old);
     // The next one is another story.
@@ -139,6 +175,85 @@ public sealed class UpdateComebackTest : UpdateHandoverTests {
     using var next = Start(isNow: true);
     UntilLog("CLOSED 0.2.1");
     UntilTidy();
+    ShouldBe(made);
+  }
+
+  [Fact]
+  public void TestAnAntivirusDoesNotTakeTheOldVersionToo() {
+    _kit.Release("0.2.0", more: (MANNERS, Bytes("hang")));
+    PlayUntilReady("0.2.0");
+    Start(patience: 2);
+    // It takes something out of the folder that has just changed places, and that is how one could tell it from the old one.
+    UntilLog("PLAYING 0.2.0");
+    File.Delete(Path.Combine(_kit.Home, UpdateTestKit.DATA, "rules.txt"));
+    UntilLog("DONE 0.1.0 Returned 0.2.0 DoesNotStart");
+    Home.ShouldBe(_old);
+  }
+
+  [Fact]
+  public void TestSomebodyNoticesThatWhoeverIsSentIsGone() {
+    var made = _kit.Release("0.2.0");
+    PlayUntilReady("0.2.0");
+    // Only the copy that does the work: programs in hidden folders look suspicious. On Linux its files are the ones of the other copy too.
+    Break(Path.Combine(Workshop.Runner, "StandIn.dll"));
+    Start().WaitForExit();
+    // Nobody waits in front of an empty screen, and the next time there is another one.
+    _kit.Log.ShouldContain("Whoever was sent has never said hello");
+    _kit.Log.ShouldContain("CLOSED 0.1.0");
+    Home.ShouldBe(_old);
+    Start();
+    UntilLog("0.2.0 works");
+    UntilTidy();
+    ShouldBe(made);
+  }
+
+  [Fact]
+  public void TestAfterSomeTriesItIsLeftAlone() {
+    _kit.Release("0.2.0");
+    PlayUntilReady("0.2.0");
+    // Somebody was sent twice, said hello, and was never seen again.
+    Workshop.Write(Workshop.ReadJournal()! with { Tries = 2 });
+    Start().WaitForExit();
+    _kit.Log.ShouldContain("DONE 0.1.0 Returned 0.2.0 Held");
+    Home.ShouldBe(_old);
+  }
+
+  [Fact]
+  public void TestAComputerMaySleep() {
+    if (OperatingSystem.IsWindows()) return;
+    var made = _kit.Release("0.2.0", more: (MANNERS, Bytes("screen=700")));
+    PlayUntilReady("0.2.0");
+    Start(patience: 2);
+    UntilLog("PLAYING 0.2.0");
+    // Somebody closes the lid in this moment, and opens it much later.
+    Tell("-STOP");
+    Thread.Sleep(2500);
+    Tell("-CONT");
+    UntilLog("0.2.0 works");
+    UntilTidy();
+    ShouldBe(made);
+  }
+
+  [Fact]
+  public void TestNobodyIsThrownOutOfAGameThatWorks() {
+    if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+    var made = _kit.Release("0.2.0", more: (MANNERS, Bytes("screen=300")));
+    PlayUntilReady("0.2.0");
+    Start(patience: 1, stay: 3000);
+    UntilLog("PLAYING 0.2.0");
+    // The first screen is there, and it can't be written down: here because nobody may write, but a full disk does the same.
+    var workshop = Installation.Of(_kit.Program).Workshop;
+    const UnixFileMode reading = UnixFileMode.UserRead | UnixFileMode.UserExecute;
+    File.SetUnixFileMode(workshop, reading);
+    try {
+      UntilLog("0.2.0 works, and it can't be written down");
+      Thread.Sleep(1500);
+    }
+    finally { File.SetUnixFileMode(workshop, reading | UnixFileMode.UserWrite); }
+    // As soon as it can be written down it is.
+    UntilLog("0.2.0 works", 2);
+    UntilLog("CLOSED 0.2.0");
+    _kit.Log.ShouldNotContain("Nobody has seen a first screen");
     ShouldBe(made);
   }
 
@@ -156,14 +271,14 @@ public sealed class UpdateComebackTest : UpdateHandoverTests {
   public void TestWhenTheSystemSaysNoNothingIsLost() {
     if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
     _kit.Release("0.2.0");
-    using var game = Start(stay: 700);
-    UntilLog("DONE 0.1.0 Ready 0.2.0");
+    PlayUntilReady("0.2.0");
     // From one moment to the next nobody may change anything there, like when macOS protects its applications.
     const UnixFileMode reading = UnixFileMode.UserRead | UnixFileMode.UserExecute;
     File.SetUnixFileMode(_kit.Home, reading);
     try {
+      Start();
       UntilLog("It didn't work");
-      UntilLog("Everything else goes away");
+      UntilLog("CLOSED 0.1.0", 2);
       Home.ShouldBe(_old);
       Workshop.ReadRefusal().ShouldBe(new Refusal("0.2.0", Trouble.Forbidden));
       // The new version is still there for whoever wants to put it in place by hand, and it isn't thrown away either.
@@ -185,64 +300,104 @@ public sealed class UpdateCrowdTest : UpdateHandoverTests {
   [Fact]
   public void TestNothingMovesUntilTheLastCopyIsClosed() {
     // The first one has looked before there was anything, and is still open.
-    using var other = Start(stay: 2000);
+    using var other = Start(stay: 6000);
     UntilLog("DONE 0.1.0 Resting");
     var made = _kit.Release("0.2.0");
     // The one who wants to restart finds out while there is still a window to say it in.
     Start(isNow: true).WaitForExit();
     _kit.Log.ShouldContain("DONE 0.1.0 Ready 0.2.0 OpenTwice");
-    Home.ShouldBe(_old);
-    // It's put in place on the way out all the same, but only when the other one is gone too.
-    UntilLog("0.2.0 is in place");
-    other.HasExited.ShouldBeTrue();
-    ShouldBe(made);
-  }
-
-  [Fact]
-  public void TestWhoeverComesInTheMiddleOfItWaitsOutside() {
-    var workshop = Workshop;
-    workshop.Open();
-    using (workshop.TakeKey()) {
-      workshop.Write(new Journal("0.1.0", "0.2.0", Phase.Swapping, []));
-      using var early = Start();
-      Until(() => workshop.IsWished, () => "Nobody wants to play");
-      // Nobody holds the game while they wait, and it isn't played either.
-      Installation.Of(_kit.Program).IsFree().ShouldBeTrue();
-      workshop.TakeWish().ShouldBeTrue();
-      early.WaitForExit(5000).ShouldBeTrue();
-      _kit.Log.ShouldNotContain("PLAYING");
-      // This time they leave without having seen that somebody was there.
-      using var late = Start();
-      Until(() => workshop.IsWished, () => "Nobody wants to play");
-      workshop.Clear();
-      workshop.TryWish();
-    }
-    UntilLog("CLOSED 0.1.0");
-  }
-
-  [Fact]
-  public void TestSomebodyFinishesWhatWasLeftHalfDone() {
-    var made = _kit.Release("0.2.0");
+    // Whoever starts another copy while the first one is open only wants to play, and gets the same version.
     Start().WaitForExit();
-    UntilLog("0.2.0 is in place");
-    Until(() => Workshop.TakeKey() is { } key && LetGo(key), () => "Somebody is still there");
-    // As if the power had gone in the middle: the program is still the old one, everything else is new.
-    var journal = Workshop.ReadJournal()!;
-    var program = journal.Units[^1];
-    File.Move(_kit.Program, Path.Combine(Workshop.Next, program.Name));
-    File.Copy(Path.Combine(Workshop.Before, program.Name), _kit.Program);
-    Workshop.Write(journal with { Phase = Phase.Swapping });
-    using var next = Start();
-    UntilLog("PASSED 0.2.0");
+    UntilLog("CLOSED 0.1.0", 2);
+    other.HasExited.ShouldBeFalse();
+    Home.ShouldBe(_old);
+    other.WaitForExit();
+    Start();
+    UntilLog("0.2.0 works");
     UntilTidy();
     ShouldBe(made);
   }
 
   [Fact]
+  public void TestWhoeverClicksTwiceGetsOneGame() {
+    var made = _kit.Release("0.2.0", more: (MANNERS, Bytes("engine=400 screen=400")));
+    PlayUntilReady("0.2.0");
+    // Everything is slow the first time, because an antivirus looks at all of it, and nobody knows whether the first click was heard.
+    var clicks = new List<Process> { Start(stay: 1500) };
+    Until(() => Workshop.IsTurnTaken || Workshop.ReadJournal() is not { Phase: Phase.Ready }, () => _kit.Log);
+    foreach (var pause in (int[])[0, 100, 200, 300]) {
+      Thread.Sleep(pause);
+      clicks.Add(Start(stay: 1500));
+    }
+    UntilLog("CLOSED 0.2.0");
+    foreach (var click in clicks) using (click) click.WaitForExit(15000).ShouldBeTrue();
+    UntilTidy();
+    ShouldBe(made);
+    _kit.Log.Split('\n').Count(line => line.Contains("PLAYING")).ShouldBe(2, $"The first time, and once more now\n{_kit.Log}");
+  }
+
+  [Fact]
+  public void TestWhoeverComesInTheMiddleOfItIsNotForgotten() {
+    var workshop = Workshop;
+    workshop.Open();
+    using (workshop.TakeKey())
+    using (workshop.TakeTurn()) {
+      workshop.Write(new Journal("0.1.0", "0.2.0", Phase.Swapping, []));
+      // They don't wait in there, where they would be in the way, and it isn't played either.
+      Start().WaitForExit(10000).ShouldBeTrue();
+      workshop.IsWished.ShouldBeTrue();
+      _kit.Log.ShouldNotContain("PLAYING");
+    }
+    // Whoever was at it has nothing to put in place, and goes back. Then they remember who was there.
+    new Handover(Installation.Of(_kit.Program), _kit.LogFile).Run(new Errand(ErrandKind.Install, _kit.Program, Arguments: [.. Rehearsal.Write(_kit.Server.Address, _kit.Key, _kit.LogFile, isNow: false)]));
+    UntilLog("CLOSED 0.1.0");
+    workshop.IsWished.ShouldBeFalse();
+    _kit.Log.Split('\n').Count(line => line.Contains("PLAYING")).ShouldBe(1);
+  }
+
+  [Fact]
+  public void TestSomebodyFinishesWhatWasLeftHalfDone() {
+    var made = _kit.Release("0.2.0");
+    // The power goes in the middle of it: the program is still the old one, everything else is new.
+    var journal = PutInPlace("0.2.0");
+    var program = journal.Units[^1];
+    File.Move(_kit.Program, Path.Combine(Workshop.Next, program.Name));
+    File.Copy(Path.Combine(Workshop.Before, program.Name), _kit.Program);
+    Workshop.Write(journal with { Phase = Phase.Swapping });
+    Start();
+    UntilLog("0.2.0 works");
+    UntilTidy();
+    ShouldBe(made);
+  }
+
+  [Fact]
+  public void TestANewVersionThatNobodyWatchesGetsSomebody() {
+    var made = _kit.Release("0.2.0");
+    // It's in place, and then the power goes before anybody has started it.
+    PutInPlace("0.2.0");
+    Start(stay: 300);
+    UntilLog("0.2.0 works");
+    UntilLog("CLOSED 0.2.0");
+    UntilTidy();
+    ShouldBe(made);
+    _kit.Log.Split('\n').Count(line => line.Contains("PLAYING 0.2.0")).ShouldBe(1, "Whoever watches doesn't start another one");
+  }
+
+  [Fact]
+  public void TestTheDiskMayForgetTheLastThingItWasTold() {
+    _kit.Release("0.2.0");
+    // The journal has arrived on the disk, and the new names of the files haven't.
+    PlayUntilReady("0.2.0");
+    Workshop.Write(Workshop.ReadJournal()! with { Phase = Phase.OnTrial });
+    Start();
+    UntilLog("CLOSED 0.1.0", 2);
+    Home.ShouldBe(_old);
+  }
+
+  [Fact]
   public void TestACopyThatWasReplacedByHandHasNoMemories() {
     _kit.Release("0.2.0");
-    Start().WaitForExit();
-    UntilLog("0.2.0 is in place");
+    PutInPlace("0.2.0");
     UpdateTestKit.Make(_kit.Home, "0.9.0");
     Start().WaitForExit();
     _kit.Log.ShouldContain("PLAYING 0.9.0");
@@ -252,26 +407,15 @@ public sealed class UpdateCrowdTest : UpdateHandoverTests {
   [Fact]
   public void TestWhoeverIsSentMayNotComeBack() {
     _kit.Release("0.2.0");
-    Start().WaitForExit();
-    UntilLog("0.2.0 is in place");
-    Until(() => Workshop.TakeKey() is { } key && LetGo(key), () => "Somebody is still there");
     // The power went, and after that the one who should finish it doesn't work any more either.
-    Workshop.Write(Workshop.ReadJournal()! with { Phase = Phase.Swapping });
-    // On Linux it's a second name for the file of the game itself: only this one is gone.
-    var eaten = Path.Combine(Workshop.Runner, "StandIn.dll");
-    File.Delete(eaten);
-    File.WriteAllText(eaten, "eaten by mice");
+    Workshop.Write(PutInPlace("0.2.0") with { Phase = Phase.Swapping });
+    Break(Path.Combine(Workshop.Runner, "StandIn.dll"));
+    // Windows doesn't let anybody move the folder that they are in: there it's played as it is.
+    if (OperatingSystem.IsWindows()) return;
     Start().WaitForExit();
     _kit.Log.ShouldNotContain("PLAYING 0.2.0");
-    // The first time somebody else was asked. The second time there is no waiting for them.
-    Start().WaitForExit();
     UntilLog("CLOSED 0.1.0", 2);
     Home.ShouldBe(_old);
-  }
-
-  private static bool LetGo(IDisposable key) {
-    key.Dispose();
-    return true;
   }
 
   [Fact]

@@ -15,7 +15,7 @@ using Updates;
 /// <param name="Habit">What the player has chosen.</param>
 /// <param name="Obstacle">Why this copy can't replace itself.</param>
 /// <param name="Version">The version that is running.</param>
-/// <param name="IsWelcome">Whether the new one is put in place when the game is closed.</param>
+/// <param name="IsWelcome">Whether the new one is put in place the next time that somebody opens the game.</param>
 /// <param name="IsForeign">Whether the new one can't play together with this one.</param>
 /// <param name="IsPlaying">Whether somebody is in the middle of a match.</param>
 internal sealed record Delivery(UpdateStatus Update, Habit Habit, Obstacle Obstacle, string Version, bool IsWelcome = false, bool IsForeign = false, bool IsPlaying = false) {
@@ -52,7 +52,7 @@ internal sealed partial class Postman : Node {
   private Delivery _unknown = null!;
   private int _firstFrame = -1, _frames;
   private double _waited;
-  private bool _isLeaving, _isPretending;
+  private bool _isLeaving, _isPretending, _isKnown;
 
   /// <summary>There is something new to say. It's always the main thread that says it.</summary>
   internal event Action? Changed;
@@ -83,12 +83,18 @@ internal sealed partial class Postman : Node {
     if (_game.Card == null) return;
     _hold = _game.Hold();
     _handover = new Handover(_game, _rehearsal?.Log ?? LogFile);
-    if (_handover.Arrive(HowToStart(), () => _hold?.Dispose(), _rehearsal?.Patience ?? Errand.USUAL_PATIENCE) == Arrival.Leave) {
+    if (_handover.Arrive(HowToStart(), LetGo, _rehearsal?.Patience ?? Errand.USUAL_PATIENCE) == Arrival.Leave) {
       IsAtWork = true;
       GetTree().Quit();
     }
     // A version for a rehearsal that is there to see what happens when one doesn't work.
     else if (_rehearsal != null && Rehearsal.MannersOf(_game) == "crash") OS.Kill(OS.GetProcessId());
+  }
+
+  /// <summary>As long as somebody holds the game nobody moves its files.</summary>
+  private void LetGo(bool isFree) {
+    _hold?.Dispose();
+    _hold = isFree ? null : _game!.Hold();
   }
 
   private static string LogFile => ProjectSettings.GlobalizePath("user://updates.log");
@@ -141,14 +147,16 @@ internal sealed partial class Postman : Node {
       // Without a window, or behind another one, nothing is drawn: then it's enough that it runs.
       if (Engine.GetFramesDrawn() < _firstFrame + SEEN && (DisplayServer.WindowCanDraw() || ++_frames < UNSEEN)) return;
       _frames = -1;
-      _handover!.Pass();
+      _isKnown = _handover!.Pass();
       _updater!.Start();
     }
     _waited += delta;
     if (_waited < GLANCE) return;
     _waited = 0.0;
+    // On a full disk nothing can be written down. Later there may be room again.
+    if (_frames < 0 && !_isKnown) _isKnown = _handover!.Pass();
     Read();
-    if (_rehearsal is { IsNow: true }) Rehearse();
+    if (_rehearsal is { IsNow: true } or { IsLater: true }) Rehearse();
   }
 
   private void Read() {
@@ -163,9 +171,10 @@ internal sealed partial class Postman : Node {
   /// <summary>Nobody is there to press any button.</summary>
   private void Rehearse() {
     switch (_updater!.WhatNow) {
-      case WhatNow.Restart when Restart(): break;
+      case WhatNow.Restart when _rehearsal!.IsNow && Restart(): break;
       case WhatNow.Wait: break;
       default:
+        if (_isLeaving) break;
         Handover.Write(_rehearsal!.Log, Rehearsal.Verdict(_game!.Card!.Version, _updater.Status));
         _isLeaving = true;
         GetTree().Quit();
@@ -197,10 +206,7 @@ internal sealed partial class Postman : Node {
 
   /// <summary>Closes the game and starts it again in the new version. If it can't, what there is to say has changed.</summary>
   public bool Restart() {
-    if (_updater?.Restart(HowToStart(), isFree => {
-      if (isFree) _hold?.Dispose();
-      else _hold = _game!.Hold();
-    }, _rehearsal?.Patience ?? Errand.USUAL_PATIENCE) != true) {
+    if (_updater?.Restart(HowToStart(), LetGo, _rehearsal?.Patience ?? Errand.USUAL_PATIENCE) != true) {
       Read();
       return false;
     }
@@ -227,7 +233,8 @@ internal sealed partial class Postman : Node {
     if (Instance != this) return;
     Instance = null;
     if (_updater == null) return;
-    // Whatever is welcome is put in place now, and nobody has to wait for it.
+    // Somebody was in a hurry, and has closed the game before the first screen had been there for three frames. It wasn't its fault.
+    if (_firstFrame >= 0 && _frames >= 0) _handover!.Pass();
     if (!_isLeaving) _updater.Leave();
     _updater.DisposeAsync().AsTask().Wait(500);
     _hold?.Dispose();

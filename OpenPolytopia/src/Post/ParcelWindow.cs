@@ -23,7 +23,7 @@ internal sealed partial class ParcelWindow : Control {
   private readonly Control _stage, _choices;
   private Delivery? _shown;
   private string? _reason;
-  /// <summary>Whether the new version is ready, but only gets in with a yes.</summary>
+  /// <summary>Whether the new version is ready, but stays packed without a yes.</summary>
   private bool _canWait;
 
   public bool Shown => _stage.Visible;
@@ -32,20 +32,20 @@ internal sealed partial class ParcelWindow : Control {
     MouseFilter = MouseFilterEnum.Ignore;
     _deed = Ui.Button("", "PrimaryButton", Do);
     _later = Ui.Button("Later", "Button", () => {
-      // "When I close" is a yes too.
+      // "Next time" is a yes too.
       if (_canWait) Postman.Instance?.Agree();
       Close();
     });
     foreach (var button in (Button[])[_deed, _later]) button.CustomMinimumSize = new Vector2(150f, 50f);
     _habit = new OptionButton { FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand, CustomMinimumSize = new Vector2(176f, 0f) };
     foreach (var (habit, words) in _habits) _habit.AddItem(words, (int)habit);
-    _habit.TooltipText = "On their own: they arrive while you do something else, and get in when you close the game.\nThe ones that not everybody can play with always wait for a yes.";
+    _habit.TooltipText = "On their own: they arrive while you do something else, and unpack themselves the next time you open the game.\nThe ones that not everybody can play with always wait for a yes.";
     _habit.ItemSelected += item => {
       SoundManager.Instance?.PlayClick();
       if (Postman.Instance is { } postman) postman.Habit = (Habit)_habit.GetItemId((int)item);
     };
-    _look = Ui.Button("Look now", "QuietButton", () => Postman.Instance?.Look(), tooltip: "Ask GitHub whether there is something new. It only gets to know which version you have");
-    _count = Ui.Button("Count the pieces", "QuietButton", () => Postman.Instance?.CountPieces(), tooltip: "See whether every file of the game is as it should be, and replace the broken ones");
+    _look = Ui.Button("Look now", "QuietButton", () => Postman.Instance?.Look(), tooltip: "Check for updates. GitHub only gets to know which version you have");
+    _count = Ui.Button("Count the pieces", "QuietButton", () => Postman.Instance?.CountPieces(), tooltip: "Verify the files of the game, and replace the broken ones");
     _line.AddThemeFontSizeOverride("font_size", 17);
     _warning.AddThemeFontSizeOverride("font_size", 17);
     _version.AddThemeFontSizeOverride("font_size", 46);
@@ -94,7 +94,15 @@ internal sealed partial class ParcelWindow : Control {
       case ParcelDeed.Restart:
         // Whoever restarts now has said yes, whatever it is.
         postman.Agree();
-        postman.Restart();
+        // It takes a moment until somebody has answered, and whoever has pressed a button wants to see that something happens.
+        (_deed.Text, _deed.Disabled) = ("Unpacking...", true);
+        var pause = CreateTween();
+        pause.TweenInterval(0.1);
+        pause.TweenCallback(Callable.From(() => {
+          if (postman.Restart()) return;
+          _shown = null;
+          Read();
+        }));
         break;
       case ParcelDeed.BringIt or ParcelDeed.TryAgain: postman.Agree(); break;
       case ParcelDeed.TryNow: postman.Look(); break;
@@ -122,9 +130,9 @@ internal sealed partial class ParcelWindow : Control {
     _warning.Visible = _warning.Text.Length > 0;
 
     var (deed, text) = ParcelWords.Button(delivery);
-    (_deed.Visible, _deed.Text) = (deed != ParcelDeed.None, text);
+    (_deed.Visible, _deed.Text, _deed.Disabled) = (deed != ParcelDeed.None, text, false);
     _canWait = update.Stage == Stage.Ready && !delivery.IsWelcome;
-    _later.Text = _canWait ? "When I close" : deed == ParcelDeed.None ? "Fine" : deed == ParcelDeed.TryAgain ? "Leave it" : "Later";
+    _later.Text = _canWait ? "Next time" : deed == ParcelDeed.None ? "Fine" : deed == ParcelDeed.TryAgain ? "Leave it" : "Later";
     _habit.Select(_habit.GetItemIndex((int)delivery.Habit));
     _choices.Visible = delivery.Obstacle is Obstacle.None;
     _look.Disabled = update.Stage is Stage.Looking or Stage.Counting or Stage.Trying || update is { Stage: Stage.Arriving, Trouble: Trouble.None };

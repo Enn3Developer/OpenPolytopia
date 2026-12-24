@@ -22,15 +22,22 @@ public sealed record PackageCard(string Version, string Platform, string Program
   public static string PlaceIn(string package) =>
     Directory.Exists(Path.Combine(package, RESOURCES)) ? RESOURCES + NAME : $"{Path.GetFileName(Directory.EnumerateDirectories(package, DATA).Single())}/{NAME}";
 
-  /// <summary>Finds the note of a package, and says where it is. There can be other games in the same folder.</summary>
-  public static (string File, PackageCard Card)? FindIn(string package) {
+  /// <summary>
+  /// Finds the note of a package, and says where it is. There can be other games in the same folder, or the same one for two
+  /// systems: then it's the one of the program that somebody is asking about. If nobody can tell, it's none of them.
+  /// </summary>
+  /// <param name="package">Where the package is.</param>
+  /// <param name="program">What the program is called on this disk, if it's known. Players can give it another name.</param>
+  public static (string File, PackageCard Card)? FindIn(string package, string? program = null) {
     if (!Directory.Exists(package)) return null;
     if (TryRead(Path.Combine(package, RESOURCES, NAME)) is { } resource) return (Path.Combine(package, RESOURCES, NAME), resource);
+    List<(string File, PackageCard Card)> found = [];
     foreach (var data in Directory.EnumerateDirectories(package, DATA).Order(StringComparer.Ordinal)) {
       var file = Path.Combine(data, NAME);
-      if (TryRead(file) is { } card && card.Files.Contains($"{Path.GetFileName(data)}/{NAME}")) return (file, card);
+      if (TryRead(file) is { } card && card.Files.Contains($"{Path.GetFileName(data)}/{NAME}")) found.Add((file, card));
     }
-    return null;
+    var exact = found.FindIndex(note => note.Card.Program == program);
+    return exact >= 0 ? found[exact] : found.Count == 1 ? found[0] : null;
   }
 
   private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web) { WriteIndented = true };

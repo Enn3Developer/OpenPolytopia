@@ -36,7 +36,7 @@ public sealed partial class Installation {
 
   private Installation(string program, string package, string folder) {
     (Program, Package, Folder) = (program, package, folder);
-    if (PackageCard.FindIn(package) is var (file, card)) (CardFile, Card) = (file, card);
+    if (PackageCard.FindIn(package, Path.GetFileName(program)) is var (file, card)) (CardFile, Card) = (file, card);
   }
 
   /// <summary>Finds out about a copy of the game.</summary>

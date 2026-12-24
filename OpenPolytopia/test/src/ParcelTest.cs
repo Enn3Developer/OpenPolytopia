@@ -46,8 +46,8 @@ public class ParcelTest(Node testScene) : TestClass(testScene) {
   public void TestWhatIsSaidAboutEachMoment() {
     ParcelWords.Line(At(Stage.Arriving, total: 31_000_000)).ShouldBe("16 of 31 MB are here. It goes on while you play.");
     ParcelWords.Line(At(Stage.Arriving, total: 400_000)).ShouldContain("less than 1 MB");
-    ParcelWords.Line(At(Stage.Ready, isWelcome: true)).ShouldContain("when you close the game");
-    ParcelWords.Line(At(Stage.Ready, isForeign: true)).ShouldContain("when you say so");
+    ParcelWords.Line(At(Stage.Ready, isWelcome: true)).ShouldBe("It unpacks itself the next time you open the game.");
+    ParcelWords.Line(At(Stage.Ready, isForeign: true)).ShouldBe("It's here, and stays packed until you say so.");
     ParcelWords.Line(At(Stage.Resting, hasNews: false)).ShouldBe("This is the last version. Somebody has looked at 09:05.");
     ParcelWords.Line(At(Stage.Resting, hasNews: false, count: new PieceCount(214, 0))).ShouldBe("All 214 pieces are there, and none is broken.");
     ParcelWords.Line(At(Stage.Returned, Trouble.DoesNotStart)).ShouldBe("0.5.0 doesn't start on this computer. You still have 0.4.0, and nothing is lost.");
@@ -103,7 +103,10 @@ public class ParcelTest(Node testScene) : TestClass(testScene) {
       postman.Pretend(At(Stage.Ready, isForeign: true));
       bar.Visible.ShouldBeFalse();
       With("Restart now").ShouldNotBeNull();
-      With("When I close").ShouldNotBeNull();
+      With("Next time").ShouldNotBeNull();
+      // Two of the buttons have a name from this table. Whoever has never sat at it finds the usual words behind them.
+      With("Look now")!.TooltipText.ShouldStartWith("Check for updates");
+      With("Count the pieces")!.TooltipText.ShouldStartWith("Verify the files");
       window._Input(new InputEventKey { Keycode = Key.Escape, Pressed = true });
       window.Shown.ShouldBeFalse();
       // Whoever has built the game has nothing to choose.

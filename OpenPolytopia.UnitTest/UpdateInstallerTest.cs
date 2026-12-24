@@ -1,4 +1,4 @@
-// cspell:ignore gioco
+// cspell:ignore gioco linuxbsd
 namespace OpenPolytopia;
 
 using System.Text;
@@ -101,7 +101,7 @@ public sealed class UpdateInstallerTest : IDisposable {
       for (var isDone = false; !isDone; steps++) {
         // Whoever finds it goes on.
         var scene = Set(isBundle);
-        isDone = Until(steps, step => () => scene.Installer(step).Swap(scene.Workshop.ReadJournal()!, () => true).ShouldBeTrue());
+        isDone = Until(steps, step => () => scene.Installer(step).Swap(scene.Workshop.ReadJournal()!, () => true)!.Phase.ShouldBe(Phase.OnTrial));
         if (!isOldFashioned) File.Exists(scene.Game.Program).ShouldBeTrue($"There has to be a game to start at every moment, also before step {steps}");
         if (scene.Workshop.ReadJournal()!.Phase != Phase.OnTrial) scene.Installer().Swap(scene.Workshop.ReadJournal()!, () => true);
         scene.Workshop.ReadJournal()!.Phase.ShouldBe(Phase.OnTrial);
@@ -116,9 +116,10 @@ public sealed class UpdateInstallerTest : IDisposable {
           scene = Set(isBundle);
           Until(steps, step => () => scene.Installer(step).Swap(scene.Workshop.ReadJournal()!, () => true));
           if (scene.Workshop.ReadJournal()!.Phase == Phase.Ready) break;
-          isBack = Until(more, step => () => scene.Installer(step).GoBack(scene.Workshop.ReadJournal()!));
+          isBack = Until(more, step => () => scene.Installer(step).GoBack(scene.Workshop.ReadJournal()!, Trouble.DoesNotStart));
           if (!isOldFashioned) File.Exists(scene.Game.Program).ShouldBeTrue($"There has to be a game to start at every moment, also before step {more} of the way back");
-          if (scene.Workshop.ReadJournal() is { } journal) scene.Installer().GoBack(journal);
+          // Whoever goes on doesn't know why any more, but it's written down.
+          if (scene.Workshop.ReadJournal() is { } journal) scene.Installer().GoBack(journal, journal.Phase == Phase.GoingBack ? Trouble.Unknown : Trouble.DoesNotStart);
           scene.Look().Where(file => !file.Key.StartsWith("Thanks") && !file.Key.StartsWith("fonts")).ShouldBe(before, $"after step {steps}, and {more} on the way back");
           scene.Look().ShouldBe(before, "Nothing new is left");
           scene.Workshop.ReadRefusal().ShouldBe(new Refusal("0.2.0", Trouble.DoesNotStart));
@@ -130,18 +131,95 @@ public sealed class UpdateInstallerTest : IDisposable {
     finally { Disk.IsOldFashioned = false; }
   }
 
+  /// <summary>
+  /// It goes back because something is wrong with the new version, and that is when its folders aren't what they were: an antivirus has
+  /// taken a library away, the Finder has left something of its own, or the disk has written a new date on what was moved.
+  /// </summary>
+  [Theory]
+  [MemberData(nameof(Disks))]
+  public void TestTheWayBackDoesNotDependOnTheNewVersion(bool isBundle, bool isOldFashioned) {
+    var before = Expected("0.1.0", isBundle);
+    Disk.IsOldFashioned = isOldFashioned;
+    try {
+      var data = isBundle ? "Il mio gioco è.app/Contents/Resources" : OURS.TrimEnd('/');
+      foreach (var harm in (Action<string>[])[
+        folder => File.Delete(Directory.EnumerateFiles(Path.Combine(folder, data)).Order().First()),
+        folder => File.WriteAllText(Path.Combine(folder, data.Split('/')[0], ".DS_Store"), ""),
+        folder => Directory.SetLastWriteTimeUtc(Path.Combine(folder, data.Split('/')[0]), DateTime.UtcNow.AddMinutes(1)),
+        folder => Directory.Delete(Path.Combine(folder, data), recursive: true),
+      ]) {
+        var scene = Set(isBundle);
+        scene.Installer().Swap(scene.Workshop.ReadJournal()!, () => true).ShouldNotBeNull();
+        harm(scene.Folder);
+        scene.Installer().GoBack(scene.Workshop.ReadJournal()!, Trouble.DoesNotStart);
+        // What somebody has put into a folder of the new version goes with it.
+        scene.Look().ShouldBe(before);
+        scene.Workshop.ReadJournal().ShouldBeNull();
+      }
+    }
+    finally { Disk.IsOldFashioned = false; }
+  }
+
+  /// <summary>Everything has just been looked at, and that is exactly what makes an antivirus look too.</summary>
+  [Theory]
+  [InlineData("Game.exe", false), InlineData("data_Game", false), InlineData("License.txt", false), InlineData("Game.exe", true), InlineData("data_Game", true)]
+  public void TestNothingGivesItsPlaceToNothing(string gone, bool isOldFashioned) {
+    var before = Expected("0.1.0", isBundle: false);
+    Disk.IsOldFashioned = isOldFashioned;
+    try {
+      var scene = Set(isBundle: false);
+      var next = Path.Combine(scene.Workshop.Next, gone);
+      var installer = scene.Installer(what => {
+        if (what != "The journal is written") return;
+        if (File.Exists(next)) File.Delete(next);
+        else Directory.Delete(next, recursive: true);
+      });
+      Should.Throw<UpdateException>(() => installer.Swap(scene.Workshop.ReadJournal()!, () => true)).Trouble.ShouldBe(Trouble.Held);
+      File.Exists(scene.Game.Program).ShouldBeTrue();
+      scene.Installer().GoBack(scene.Workshop.ReadJournal()!, Trouble.Held);
+      scene.Look().ShouldBe(before);
+    }
+    finally { Disk.IsOldFashioned = false; }
+  }
+
+  /// <summary>The power goes on the way, then again while somebody goes on, and once more on the way back.</summary>
+  [Theory]
+  [InlineData(false), InlineData(true)]
+  public void TestThePowerGoesThreeTimes(bool isOldFashioned) {
+    // What others have put into the folders of the old version is still with it, until the new one has shown that it works.
+    var (before, after) = (Expected("0.1.0", isBundle: false), Expected("0.2.0", isBundle: false).Where(file => !file.Key.Contains("my mod")).ToList());
+    Disk.IsOldFashioned = isOldFashioned;
+    try {
+      for (var (first, isFirstOver) = (1, false); !isFirstOver; first += 2) {
+        for (var (second, isSecondOver) = (0, false); !isSecondOver; second += 3) {
+          for (var (third, isThirdOver) = (0, false); !isThirdOver; third += 3) {
+            var scene = Set(isBundle: false);
+            isFirstOver = isSecondOver = Until(first, step => () => scene.Installer(step).Swap(scene.Workshop.ReadJournal()!, () => true));
+            if (!isFirstOver) isSecondOver = Until(second, step => () => scene.Installer(step).Swap(scene.Workshop.ReadJournal()!, () => true));
+            if (isSecondOver) scene.Look().ToList().ShouldBe(after, $"{first} {second}");
+            isThirdOver = Until(third, step => () => scene.Installer(step).GoBack(scene.Workshop.ReadJournal()!, Trouble.DoesNotStart));
+            if (scene.Workshop.ReadJournal() is { } journal) scene.Installer().GoBack(journal, Trouble.DoesNotStart);
+            scene.Look().ShouldBe(before, $"{first} {second} {third}");
+            Directory.Delete(scene.Folder, recursive: true);
+          }
+        }
+      }
+    }
+    finally { Disk.IsOldFashioned = false; }
+  }
+
   [Fact]
   public void TestNothingHappensWhileSomebodyIsPlaying() {
     var scene = Set(isBundle: false);
     var before = scene.Look();
     using (scene.Game.Hold()) {
       scene.Game.IsFree().ShouldBeFalse();
-      scene.Installer().Swap(scene.Workshop.ReadJournal()!, scene.Game.IsFree).ShouldBeFalse();
+      scene.Installer().Swap(scene.Workshop.ReadJournal()!, scene.Game.IsFree).ShouldBeNull();
     }
     scene.Look().ShouldBe(before);
     scene.Workshop.ReadJournal()!.Phase.ShouldBe(Phase.Ready);
     scene.Game.IsFree().ShouldBeTrue();
-    scene.Installer().Swap(scene.Workshop.ReadJournal()!, scene.Game.IsFree).ShouldBeTrue();
+    scene.Installer().Swap(scene.Workshop.ReadJournal()!, scene.Game.IsFree).ShouldNotBeNull();
   }
 
   [Fact]
@@ -173,6 +251,20 @@ public sealed class UpdateInstallerTest : IDisposable {
       scene.Workshop.Write(new Journal("0.1.0", "0.2.0", Phase.Swapping, [unit]));
       scene.Workshop.ReadJournal().ShouldBeNull();
     }
+  }
+
+  /// <summary>Two downloads in the same folder, for example on a stick for two computers.</summary>
+  [Fact]
+  public void TestEveryGameFindsItsOwnNote() {
+    foreach (var (platform, program, data) in ((string, string, string)[])[("linux-x64", "Game.x86_64", "data_Game_linuxbsd/"), ("win-x64", "Game.exe", "data_Game_windows/")]) {
+      Write(_root, new Dictionary<string, string> { [program] = "", [data + PackageCard.NAME] = Encoding.UTF8.GetString(new PackageCard("0.4.0", platform, program, [program, data + PackageCard.NAME]).Write()) });
+    }
+    Installation.Of(Path.Combine(_root, "Game.x86_64")).Card!.Platform.ShouldBe("linux-x64");
+    Installation.Of(Path.Combine(_root, "Game.exe")).Card!.Platform.ShouldBe("win-x64");
+    // With another name nobody can tell which of the two it is, and guessing would put the wrong files in its place.
+    Installation.Of(Path.Combine(_root, "My game.exe")).FindObstacle().ShouldBe(Obstacle.NotAPackage);
+    File.Delete(Path.Combine(_root, "data_Game_linuxbsd", PackageCard.NAME));
+    Installation.Of(Path.Combine(_root, "My game.exe")).Card!.Platform.ShouldBe("win-x64");
   }
 
   // Where a copy of the game can't replace itself ----------------------------------------------------------------------

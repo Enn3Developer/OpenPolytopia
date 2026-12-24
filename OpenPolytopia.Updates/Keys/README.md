@@ -1,7 +1,9 @@
 # The keys of the updates
 
 The game only installs what was signed with one of the keys in this folder. Here there is only the public half of each: the
-private one is a secret of the repository on GitHub, and nowhere else.
+private one is a secret of the environment `release` of the repository on GitHub, and nowhere else. Only the main branch and the
+tags of the versions (`v*`) get to see it. Whoever may push those can sign an update: if that is ever somebody else than the
+owner, the environment can also ask for a yes, in *Settings → Environments → release → Required reviewers*.
 
 There are none until the owner has run this once, which makes the first one and puts both halves in their place:
 

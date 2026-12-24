@@ -1,6 +1,7 @@
 // cspell:ignore FDCWD libc removexattr renameat renamex
 namespace OpenPolytopia.Updates;
 
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 /// <summary>
@@ -17,14 +18,25 @@ internal static partial class Disk {
   public static bool Exists(string path) => File.Exists(path) || Directory.Exists(path);
 
   /// <summary>Gives something another place on the same disk. If there is a file already it's replaced: at every moment there is one or the other.</summary>
-  public static void Move(string from, string to) => Insist(() => {
-    if (Directory.Exists(from)) Directory.Move(from, to);
-    else File.Move(from, to, overwrite: true);
-  });
+  /// <param name="from">Where it is.</param>
+  /// <param name="to">Where it goes.</param>
+  /// <param name="patience">How long to wait for whoever is holding it, if it isn't as long as usual.</param>
+  public static void Move(string from, string to, TimeSpan? patience = null) => Insist(() => {
+    if (Directory.Exists(from)) {
+      Directory.Move(from, to);
+      return;
+    }
+    File.Move(from, to, overwrite: true);
+    // If both are names of the same file, most systems find that there is nothing to do.
+    File.Delete(from);
+  }, patience);
+
+  /// <summary>Whether this system knows how to let two things change places at once. The disk may still say no.</summary>
+  public static bool CanExchange => !IsOldFashioned && !OperatingSystem.IsWindows();
 
   /// <summary>Two things take each other's place at once, so that there is always one of them. Not every disk and not every system can do it.</summary>
   public static bool TryExchange(string one, string other) {
-    if (IsOldFashioned) return false;
+    if (!CanExchange) return false;
     try {
       if (OperatingSystem.IsMacOS()) return RenameMac(one, other, EXCHANGE) == 0;
       return OperatingSystem.IsLinux() && RenameLinux(HERE, one, HERE, other, EXCHANGE) == 0;
@@ -80,7 +92,8 @@ internal static partial class Disk {
     if (OperatingSystem.IsMacOS()) _ = RemoveMark(path, "com.apple.quarantine", 0);
     if (!OperatingSystem.IsWindows()) return;
     File.SetAttributes(path, FileAttributes.Normal);
-    File.Delete(path + ":Zone.Identifier");
+    // Only the disks of Windows itself have room for such a mark: on a stick there isn't even a name for it.
+    TryDelete(path + ":Zone.Identifier");
   }
 
   /// <summary>Throws something away. If it doesn't work there is always a next time.</summary>
@@ -114,14 +127,21 @@ internal static partial class Disk {
     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
   }
 
-  private static void Insist(Action work) {
-    for (var (end, wait) = (DateTime.UtcNow + Patience, 20); ; wait = Math.Min(wait * 2, 500)) {
+  private static void Insist(Action work, TimeSpan? patience = null) {
+    if (patience == null || patience > Patience) patience = Patience;
+    var hasFailed = false;
+    for (var (start, wait) = (Stopwatch.GetTimestamp(), 20); ; wait = Math.Min(wait * 2, 500)) {
       try {
         work();
         return;
       }
-      // Only Windows minds that somebody else is looking at a file, and it also calls it a denied access.
-      catch (Exception e) when (OperatingSystem.IsWindows() && DateTime.UtcNow < end && e is (IOException and not (FileNotFoundException or DirectoryNotFoundException)) or UnauthorizedAccessException) { Thread.Sleep(wait); }
+      // Outside of Windows nobody minds that somebody else is looking at a file, and there is nothing to wait for. But the first time
+      // that something fails the number of the error isn't always the right one, and it's the number that says what is wrong.
+      catch (Exception e) when (e is IOException and not (FileNotFoundException or DirectoryNotFoundException) or UnauthorizedAccessException
+        && (OperatingSystem.IsWindows() ? Stopwatch.GetElapsedTime(start) < patience : !hasFailed)) {
+        hasFailed = true;
+        if (OperatingSystem.IsWindows()) Thread.Sleep(wait);
+      }
     }
   }
 

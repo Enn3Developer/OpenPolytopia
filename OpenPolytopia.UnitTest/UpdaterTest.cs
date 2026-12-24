@@ -203,7 +203,7 @@ public sealed class UpdaterTest : IAsyncLifetime, IDisposable {
     _kit.Server.Latest = "0.0.1";
     updater.Look();
     // It's still there, and does what one asks it to do.
-    (await UntilAsync(updater, status => status.Trouble == Trouble.None && status.Looked != null)).Stage.ShouldBe(Stage.Resting);
+    await UntilAsync(updater, status => status is { Stage: Stage.Resting, Trouble: Trouble.None, Looked: not null });
   }
 
   [Fact]

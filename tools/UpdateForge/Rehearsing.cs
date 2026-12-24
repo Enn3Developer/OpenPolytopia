@@ -6,11 +6,12 @@ using System.Security.Cryptography;
 using OpenPolytopia.Updates;
 
 /// <summary>
-/// Lets a package of the game update itself for real, from a small server on the same computer: once to a version with something
-/// changed, something new and something gone, and once to one that never shows its first screen and has to come back.
+/// Lets a package of the game update itself for real, from a small server on the same computer: at once to a version with something
+/// changed, something new and something gone, to another one that gets in the next time that somebody plays, and to one that never
+/// shows its first screen and has to come back.
 /// </summary>
 internal sealed class Rehearsing : IDisposable {
-  private const string OLD = "0.0.1", NEW = "99.0.0", BROKEN = "99.1.0";
+  private const string OLD = "0.0.1", NEW = "99.0.0", NEXT = "99.0.1", BROKEN = "99.1.0";
   private static readonly TimeSpan _patience = TimeSpan.FromMinutes(4);
 
   // People have spaces and accents in their folders.
@@ -63,23 +64,32 @@ internal sealed class Rehearsing : IDisposable {
     if (!_isBundle) File.WriteAllText(Path.Combine(Home, "holiday.jpg"), "This has nothing to do with the game");
 
     var clock = Stopwatch.StartNew();
-    await PlayAsync(installed, $"DONE {NEW} Resting", isBlind: false);
+    await PlayAsync(installed, $"DONE {NEW} Resting");
     Compare(installed, next);
     Console.WriteLine($"[ok] {OLD} has become {NEW}: {_server.Sent / 1e6:0.0} MB in {_server.Asked.Count} requests, {clock.Elapsed.TotalSeconds:0} s");
+
+    // Somebody plays, and closes the game when they have had enough. The next day the new version is what they get.
+    next = Release(NEXT, ("rehearsal/changed.txt", "How it is the day after"));
+    clock.Restart();
+    await PlayAsync(installed, $"DONE {NEW} Ready {NEXT}", isNow: false);
+    if (Log.Contains($"{NEXT} is in place", StringComparison.Ordinal)) throw new InvalidOperationException($"{NEXT} didn't wait for the next time");
+    await PlayAsync(installed, $"DONE {NEXT} Resting", isNow: false);
+    Compare(installed, next);
+    Console.WriteLine($"[ok] The next time {NEXT} was there, {clock.Elapsed.TotalSeconds:0} s");
 
     // It would never get as far as this if it was tried first, and that is what we want to see.
     Release(BROKEN, ("rehearsal/changed.txt", "How it never will be"), (Rehearsal.MANNERS, "crash"));
     clock.Restart();
-    await PlayAsync(installed, $"DONE {NEW} Returned {BROKEN}", isBlind: true);
+    await PlayAsync(installed, $"DONE {NEXT} Returned {BROKEN}", isBlind: true);
     if (!Log.Contains($"{BROKEN} is in place", StringComparison.Ordinal)) throw new InvalidOperationException($"{BROKEN} was never even tried");
     Compare(installed, next, isRefused: true);
-    Console.WriteLine($"[ok] {BROKEN} doesn't work, and {NEW} has come back by itself, {clock.Elapsed.TotalSeconds:0} s");
+    Console.WriteLine($"[ok] {BROKEN} doesn't work, and {NEXT} has come back by itself, {clock.Elapsed.TotalSeconds:0} s");
   }
 
   /// <summary>Somebody starts the game and does nothing. In the end the log has to say this, and nobody may still be there.</summary>
-  private async Task PlayAsync(string installed, string verdict, bool isBlind) {
+  private async Task PlayAsync(string installed, string verdict, bool isNow = true, bool isBlind = false) {
     var program = Path.Combine(installed, PackageCard.FindIn(installed)!.Value.Card.Program);
-    var asked = Rehearsal.Write(_server.Address, Convert.ToBase64String(_key.ExportSubjectPublicKeyInfo()), LogFile, isBlind: isBlind);
+    var asked = Rehearsal.Write(_server.Address, Convert.ToBase64String(_key.ExportSubjectPublicKeyInfo()), LogFile, isNow, isBlind);
     // The real server has nothing to do with this: the game finds nobody at the other end, and goes on.
     new Handover(Installation.Of(program), LogFile).Play([.. _engine, "--server-host=127.0.0.1", "--server-port=9", .. asked]).Dispose();
     for (var end = DateTime.UtcNow + _patience; !Log.Contains(verdict, StringComparison.Ordinal); await Task.Delay(100)) if (DateTime.UtcNow > end) throw new TimeoutException($"Nobody has said '{verdict}'");

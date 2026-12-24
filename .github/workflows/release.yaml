@@ -28,6 +28,8 @@ jobs:
   verify:
     name: Verify Release
     runs-on: ubuntu-latest
+    # Where the key of the updates is, see OpenPolytopia.Updates/Keys/README.md.
+    environment: release
     defaults:
       run:
         shell: bash
@@ -380,6 +382,7 @@ jobs:
       - build-client
     if: needs.verify.outputs.publish == 'true'
     runs-on: ubuntu-latest
+    environment: release
     defaults:
       run:
         shell: bash

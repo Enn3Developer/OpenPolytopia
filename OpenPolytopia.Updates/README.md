@@ -10,9 +10,14 @@ There is no second program for it, and nothing to press. In a few words:
    asks for the rest with HTTP ranges. It doesn't matter which version it comes from, and an interrupted download goes on by itself.
 3. **Next to the game.** The new version is put together in a hidden folder next to the old one, checked file by file, and started once
    without a window: it has to say a word.
-4. **The handover.** When the game is closed the new version is started from there. It waits until nobody plays any more, swaps the
-   files, starts the game if somebody asked for it, and waits for its first screen. Every step is in a journal, and whoever
-   finds one goes on from there, also after a power cut. If the first screen never comes, everything goes back.
+4. **The handover.** The next time that somebody opens the game, the old version starts the new one from there and leaves as soon as
+   it has said hello. The new one swaps the files, starts the game from its place, and waits for its first screen. Every step is in
+   a journal, and whoever finds one goes on from there, also after a power cut. If the first screen never comes, everything goes
+   back, and the old version opens instead.
+
+It would be quicker to do the last part when the game is closed. But then there would be nobody to see how it goes: a version whose
+engine falls over before the first line of the game, because of a graphics card or an antivirus, would do so at every start, with
+the old one in a hidden folder right next to it. Like this it costs two or three seconds, once for every version.
 
 | File | What it does |
 | --- | --- |
@@ -30,10 +35,17 @@ In the game itself there is only `src/Post`: the postman, the parcel, and its wi
 Only the files that are on the note inside the package (`package.json`, next to the libraries). Whatever else is in the folder stays where
 it is. A copy without that note, for example one that somebody has built, never replaces itself.
 
+## What can still go wrong
+
+- Windows can't let two folders change places at once. For about a millisecond the one with the libraries has no name, and a
+  computer that loses its power exactly then needs the download again. macOS and Linux don't have this moment.
+- macOS can forbid it, because an application may not change another one and to macOS these are two of them. Then nothing happens to
+  the old version, and the parcel shows the new one to whoever wants to put it in its place by hand.
+
 ## Try it
 
-A package of the game can rehearse its own update, from a small server on the same computer: once to a version that works, and
-once to one that doesn't. The CI does it with the exported game on all three systems.
+A package of the game can rehearse its own update, from a small server on the same computer: at once, the next time that somebody
+plays, and to a version that doesn't work. The CI does it with the exported game on all three systems.
 
 ```sh
 dotnet run --project tools/UpdateForge -- card out --version 1.0.0 --platform linux-x64 --program OpenPolytopia.x86_64

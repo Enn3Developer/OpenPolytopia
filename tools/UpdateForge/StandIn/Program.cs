@@ -8,6 +8,14 @@ var game = Installation.Of(Environment.ProcessPath!);
 var version = game.Card?.Version ?? "none";
 var manners = Rehearsal.MannersOf(game);
 
+// What an engine does before the first line of the game: it takes its time, and with some graphics cards it falls over, or never comes
+// back. Without a window it needs no graphics card at all: whoever tries it like that finds nothing wrong with it.
+Thread.Sleep(Milliseconds("engine=") ?? 0);
+if (Errand.In(args) == null) {
+  if (manners == "falls") return 139;
+  if (manners == "stuck") Thread.Sleep(Timeout.Infinite);
+}
+
 if (Errand.In(args) is { } errand) {
   if (errand.Kind == ErrandKind.Install) new Handover(Installation.Of(errand.Target), errand.Log).Run(errand);
   else if (manners != "mute") Handover.Say(errand, version);
@@ -17,19 +25,22 @@ if (Errand.In(args) is { } errand) {
 if (Rehearsal.In(args) is not { } rehearsal) return 2;
 var hold = game.Hold();
 var handover = new Handover(game, rehearsal.Log);
-if (handover.Arrive(args, () => hold?.Dispose(), rehearsal.Patience) == Arrival.Leave) return 0;
+if (handover.Arrive(args, LetGo, rehearsal.Patience) == Arrival.Leave) return 0;
 Say($"PLAYING {version}");
 if (manners == "crash") return 1;
 if (manners == "hang") Thread.Sleep(Timeout.Infinite);
-Thread.Sleep(50);
-if (handover.Pass()) Say($"PASSED {version}");
+// How long it takes until there is something to see.
+Thread.Sleep(Milliseconds("screen=") ?? 50);
+var hasPassed = handover.Pass();
+// If it couldn't be written down, somebody tries again as long as the game is open.
+using var again = new Timer(_ => { lock (handover) hasPassed = hasPassed || handover.Pass(); }, null, 200, 200);
 
 using (var keys = Keyring.Of(rehearsal.Key)) {
   await using var updater = new Updater(game, "1", rehearsal.Feed, keys, Habit.OnTheirOwn, rehearsal.Log) { FirstLook = TimeSpan.Zero, IsBlind = rehearsal.IsBlind };
   updater.Start();
   // Nobody waits for ever, not even in a test.
   for (var end = DateTime.UtcNow.AddMinutes(1); updater.WhatNow == WhatNow.Wait && DateTime.UtcNow < end;) Thread.Sleep(20);
-  if (rehearsal.IsNow && updater.WhatNow == WhatNow.Restart && updater.Restart(args, free => { if (free) hold?.Dispose(); else hold = game.Hold(); }, rehearsal.Patience)) return 0;
+  if (rehearsal.IsNow && updater.WhatNow == WhatNow.Restart && updater.Restart(args, LetGo, rehearsal.Patience)) return 0;
   Say(Rehearsal.Verdict(version, updater.Status));
   updater.Leave();
 }
@@ -38,3 +49,11 @@ Say($"CLOSED {version}");
 return 0;
 
 void Say(string line) => Handover.Write(rehearsal.Log, line);
+
+void LetGo(bool isFree) {
+  hold?.Dispose();
+  hold = isFree ? null : game.Hold();
+}
+
+// Manners can have numbers: "engine=1000 screen=500".
+int? Milliseconds(string what) => manners?.Split(' ').FirstOrDefault(word => word.StartsWith(what, StringComparison.Ordinal)) is { } word ? int.Parse(word[what.Length..], System.Globalization.CultureInfo.InvariantCulture) : null;

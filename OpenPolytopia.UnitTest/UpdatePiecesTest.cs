@@ -168,13 +168,13 @@ public class UpdatePiecesTest {
 
   [Fact]
   public void TestAnErrandSurvivesTheCommandLine() {
-    var errand = new Errand(ErrandKind.Install, "/Games/Ünï code/Open Polytopia.app/x", Play: true, Watched: 12, Patience: 7, Log: "/tmp/a b.txt", Arguments: ["--headless", "--", "--server-host=x", "--update-play"]);
+    var errand = new Errand(ErrandKind.Install, "/Games/Ünï code/Open Polytopia.app/x", Watched: 12, Patience: 7, Log: "/tmp/a b.txt", Arguments: ["--headless", "--", "--server-host=x", "--update-now"]);
     var back = Errand.In(errand.Write())!;
     back.Arguments.ShouldBe(errand.Arguments);
     (back with { Arguments = null }).ShouldBe(errand with { Arguments = null });
     // What the game was started with is for the game that comes next, and not for whoever does the errand.
-    var quiet = Errand.In(new Errand(ErrandKind.Install, "x", Arguments: ["--update-play", "--update-watch=3"]).Write())!;
-    (quiet.Play, quiet.Watched).ShouldBe((false, 0));
+    var quiet = Errand.In(new Errand(ErrandKind.Install, "x", Arguments: ["--update-patience=3", "--update-watch=3"]).Write())!;
+    (quiet.Patience, quiet.Watched).ShouldBe((Errand.USUAL_PATIENCE, 0));
     Errand.In(new Errand(ErrandKind.Try, "word").Write())!.Kind.ShouldBe(ErrandKind.Try);
     Errand.In(["--server-host=x", "--self-check"]).ShouldBeNull();
   }

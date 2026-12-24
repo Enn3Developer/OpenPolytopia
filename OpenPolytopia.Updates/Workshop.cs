@@ -22,17 +22,18 @@ public enum Phase {
 /// <param name="Place">Its name on this disk.</param>
 /// <param name="HadOld">Whether it was there before.</param>
 /// <param name="HasNew">Whether the new version has it too.</param>
-/// <param name="Stamp">For folders, the time that was written on the new one: it's how to tell it from the old one.</param>
-public sealed record Unit(string Name, string Place, bool HadOld, bool HasNew, long Stamp = 0);
+public sealed record Unit(string Name, string Place, bool HadOld, bool HasNew);
 
 /// <summary>What has to be known to go on with an update after a crash. It's on the disk before anything that it talks about happens.</summary>
 /// <param name="From">The version that was there.</param>
 /// <param name="To">The new one.</param>
 /// <param name="Phase">How far it is.</param>
 /// <param name="Units">What changes places, in this order.</param>
-/// <param name="Starter">The process of the new version that is trying to show its first screen; 0 if nobody has started it yet.</param>
-/// <param name="Rescues">How many times somebody was sent to finish what was left half done.</param>
-public sealed record Journal(string From, string To, Phase Phase, IReadOnlyList<Unit> Units, int Starter = 0, int Rescues = 0);
+/// <param name="IsWelcome">Whether the player wants it: then it's put in place the next time that somebody starts the game.</param>
+/// <param name="WasStarted">Whether the new version has already been started once, and has got as far as its first line.</param>
+/// <param name="Tries">How many times somebody was sent to go on from here. As soon as they do, it's another phase and they count from the beginning.</param>
+/// <param name="Trouble">Why it's going back.</param>
+public sealed record Journal(string From, string To, Phase Phase, IReadOnlyList<Unit> Units, bool IsWelcome = false, bool WasStarted = false, int Tries = 0, Trouble Trouble = Trouble.None);
 
 /// <summary>A version that was going to be put in place, and isn't.</summary>
 /// <param name="Version">Which one.</param>
@@ -78,6 +79,9 @@ public sealed class Workshop {
   private string JournalFile => Path.Combine(_folder, "journal.json");
   private string RefusalFile => Path.Combine(_folder, "refused.json");
   private string WishFile => Path.Combine(_folder, "wanted");
+  private string SeenFile => Path.Combine(_folder, "seen");
+  private string TurnFile => Path.Combine(_folder, "turn");
+  private string HelloFile(int process) => Path.Combine(_folder, $"here-{process}");
   private string AgreementFile => Path.Combine(_folder, "agreed");
   private string KeyFile => Path.Combine(_folder, "key");
 
@@ -98,6 +102,37 @@ public sealed class Workshop {
     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
   }
 
+  public bool IsKeyTaken => IsHeld(KeyFile);
+
+  /// <summary>
+  /// Only one game at a time has its turn: the old one that makes room, or the new one that has to show its first screen. Whoever
+  /// else comes in that moment was only a second click. It's free again as soon as that game is gone, however that happens.
+  /// </summary>
+  /// <returns>Null if somebody else has it.</returns>
+  public IDisposable? TakeTurn() {
+    for (var tries = 0; ; tries++) {
+      try { return new FileStream(TurnFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+      catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+        if (IsHeld(TurnFile)) return null;
+        if (tries == 20) throw;
+        Thread.Sleep(50);
+      }
+    }
+  }
+  public bool IsTurnTaken => IsHeld(TurnFile);
+
+  /// <summary>Whether one of us holds a file, and not only an antivirus that wants to see what is in it: they let others look too.</summary>
+  private static bool IsHeld(string path) {
+    if (!File.Exists(path)) return false;
+    try {
+      using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+      return false;
+    }
+    catch (IOException) { return File.Exists(path); }
+    catch (UnauthorizedAccessException) { return false; }
+  }
+
+  public bool HasJournal => File.Exists(JournalFile);
   public Journal? ReadJournal() => Read<Journal>(JournalFile) is { From: not null, To: not null, Units: { } units } journal && units.All(unit => PackagePath.IsSafeName(unit.Name) && Path.GetFileName(unit.Place) == unit.Place && unit.Place is not ("" or "." or "..")) ? journal : null;
   public void Write(Journal journal) => Disk.Write(JournalFile, JsonSerializer.SerializeToUtf8Bytes(journal, _json));
 
@@ -114,7 +149,23 @@ public sealed class Workshop {
     catch (JsonException) { return null; }
   }
 
-  /// <summary>Somebody has started the game while it was being replaced, and is waiting for it.</summary>
+  /// <summary>Whoever was sent says that they are there, and the one who has sent them can leave.</summary>
+  public void SayHello() => File.WriteAllText(HelloFile(Environment.ProcessId), "");
+  public bool TakeHello(int process) => TakeFile(HelloFile(process));
+
+  /// <summary>
+  /// The first screen of a new version is something that one also has to be able to say when there is no room on the disk for a
+  /// single word more: whoever plays holds a file that is there already.
+  /// </summary>
+  public void AskForScreen() => File.WriteAllText(SeenFile, "");
+  public IDisposable? HoldScreen() {
+    try { return new FileStream(SeenFile, FileMode.Open, FileAccess.Read, FileShare.None); }
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+  }
+  /// <summary>Whether somebody is playing, and has seen the first screen.</summary>
+  public bool IsScreenHeld => IsHeld(SeenFile);
+
+  /// <summary>Somebody has started the game while it was being replaced. They don't wait for it: whoever is replacing it looks for wishes.</summary>
   public bool TryWish() {
     try {
       File.WriteAllText(WishFile, "");
@@ -122,12 +173,14 @@ public sealed class Workshop {
     }
     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
   }
-  public bool TakeWish() {
-    if (!File.Exists(WishFile)) return false;
-    Disk.TryDelete(WishFile);
+  public bool TakeWish() => TakeFile(WishFile);
+  public bool IsWished => File.Exists(WishFile);
+
+  private static bool TakeFile(string path) {
+    if (!File.Exists(path)) return false;
+    Disk.TryDelete(path);
     return true;
   }
-  public bool IsWished => File.Exists(WishFile);
 
   /// <summary>The version that the player has said yes to. It's still a yes when the game is started again.</summary>
   public string? Agreed {
@@ -146,7 +199,7 @@ public sealed class Workshop {
   public void Clear(bool keepRunner = false) {
     // As long as the journal is there somebody could believe that the rest is there too.
     if (!Disk.TryDelete(JournalFile)) return;
-    foreach (var item in (string[])[Next, Before, IndexFile, WordFile, WishFile]) Disk.TryDelete(item);
+    foreach (var item in (string[])[Next, Before, IndexFile, WordFile, WishFile, SeenFile, .. Directory.Exists(_folder) ? Directory.GetFiles(_folder, "here-*") : []]) Disk.TryDelete(item);
     if (!keepRunner) foreach (var item in (string[])[Runner, AgreementFile]) Disk.TryDelete(item);
   }
 

@@ -60,7 +60,7 @@ public sealed record UpdateStatus(Stage Stage, ReleaseNews? News = null, long Do
 
 /// <summary>
 /// Looks for new versions, brings them and gets them ready, all behind the back of who plays. It never touches the game that is
-/// running: that is up to the <see cref="Handover"/>, when the game is closed.
+/// running: that is up to the <see cref="Handover"/>, the next time that somebody starts it.
 /// </summary>
 public sealed class Updater : IAsyncDisposable {
   /// <summary>How long after the start somebody looks for the first time, and how often after that.</summary>
@@ -140,14 +140,24 @@ public sealed class Updater : IAsyncDisposable {
   /// <summary>Whether the new version and this one can't play together.</summary>
   public bool IsAnotherProtocol => _status.News is { } news && news.Protocol != _protocol;
 
-  /// <summary>Whether the new version is put in place when the game is closed. One that can't play with the others any more needs a yes.</summary>
-  public bool IsWelcome => _status is { Stage: Stage.Ready, News: { } news } && (_status.IsRepair || Habit == Habit.OnTheirOwn && news.Protocol == _protocol || _workshop.Agreed == news.Version);
+  /// <summary>Whether the new version is put in place the next time that somebody starts the game. One that can't play with the others any more needs a yes.</summary>
+  public bool IsWelcome => _status is { Stage: Stage.Ready, News: { } news } && IsWanted(news, _status.IsRepair);
+
+  private bool IsWanted(ReleaseNews news, bool isRepair) => isRepair || Habit == Habit.OnTheirOwn && news.Protocol == _protocol || _workshop.Agreed == news.Version;
+
+  /// <summary>Whoever starts the game finds out what the player wants before anybody could ask them: it has to be written down.</summary>
+  private void WriteDownWhetherItIsWelcome() => Try(() => {
+    if (_status.Stage != Stage.Ready) return;
+    using var key = _workshop.TakeKey();
+    if (key != null && _workshop.ReadJournal() is { Phase: Phase.Ready } journal && journal.IsWelcome != IsWelcome) _workshop.Write(journal with { IsWelcome = IsWelcome });
+  });
 
   public void Choose(Habit habit) {
     if (habit == Habit) return;
     Habit = habit;
     // Whoever doesn't want it any more doesn't want the rest of it either.
     if (habit != Habit.OnTheirOwn && _status is { IsRepair: false, News: { } news } && _workshop.Agreed != news.Version) _round?.Cancel();
+    WriteDownWhetherItIsWelcome();
     Ring();
   }
 
@@ -164,6 +174,7 @@ public sealed class Updater : IAsyncDisposable {
     _workshop.Agreed = news.Version;
     if (_status.Stage == Stage.Returned) _workshop.Forget();
     if (_status.Stage != Stage.Ready) Look();
+    else WriteDownWhetherItIsWelcome();
   }
 
   /// <summary>The player knows that a version has come back. There is no need to say it again.</summary>
@@ -190,8 +201,12 @@ public sealed class Updater : IAsyncDisposable {
     catch (SemaphoreFullException) { }
   }
 
-  /// <summary>The game is closing. If there is a new version that is welcome, it takes over from here.</summary>
-  public bool Leave() => IsWelcome && _handover.Send(play: false, []);
+  /// <summary>The game is closing. Nothing else happens now, and nothing goes on afterwards.</summary>
+  /// <returns>Whether it starts in the new version the next time.</returns>
+  public bool Leave() {
+    WriteDownWhetherItIsWelcome();
+    return IsWelcome;
+  }
 
   /// <summary>The game closes and starts again in the new version.</summary>
   /// <param name="arguments">How to start it.</param>
@@ -201,15 +216,17 @@ public sealed class Updater : IAsyncDisposable {
   public bool Restart(IReadOnlyList<string> arguments, Action<bool> letGo, int patience = Errand.USUAL_PATIENCE) {
     ArgumentNullException.ThrowIfNull(letGo);
     if (_status is not { Stage: Stage.Ready, News: { } news }) return false;
-    letGo(true);
+    var trouble = Trouble.Unknown;
     // On a Mac somebody can put the game somewhere else while it's open.
-    var trouble = !File.Exists(_game.Program) ? Trouble.Unknown : !_game.IsFree() ? Trouble.OpenTwice : _handover.Send(play: true, arguments, patience: patience) ? Trouble.None : Trouble.DoesNotStart;
+    if (File.Exists(_game.Program)) Try(() => trouble = _handover.MakeRoom(arguments, letGo, patience));
     if (trouble == Trouble.None) {
       _log($"Off to {news.Version}");
       return true;
     }
-    letGo(false);
-    Say(_status with { Trouble = trouble });
+    // Something is missing in what was ready: it's put together again.
+    if (trouble == Trouble.Held) _isAsked = true;
+    Say(_status with { Stage = trouble == Trouble.Held ? Stage.Found : Stage.Ready, Trouble = trouble });
+    if (trouble == Trouble.Held) Ring();
     return false;
   }
 
@@ -393,7 +410,7 @@ public sealed class Updater : IAsyncDisposable {
       while (IsPlaying) await Task.Delay(TimeSpan.FromSeconds(1), stop);
       await _handover.TryAsync(news.Version, stop);
     }
-    _workshop.Write(new Journal(_version, news.Version, Phase.Ready, units));
+    _workshop.Write(new Journal(_version, news.Version, Phase.Ready, units, IsWanted(news, isRepair)));
     Say(_status with { Stage = Stage.Ready });
   }
 

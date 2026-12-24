@@ -21,8 +21,8 @@ macOS doesn't know who has made the game, and stops it the first time: allow it 
 put it into *Applications* with the Finder.
 
 You only have to do this once. New versions arrive on their own, as a parcel on the table: only what has changed is downloaded,
-while you do something else, and it gets in when you close the game. If one doesn't work on your computer the old one comes back
-by itself. Whoever prefers to be asked, or to be left alone, says so in the settings.
+while you do something else, and it unpacks itself the next time you open the game. If one doesn't work on your computer the old one
+comes back by itself. Whoever prefers to be asked, or to be left alone, says so in the settings.
 
 | | |
 | --- | --- |

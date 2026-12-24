@@ -7,31 +7,39 @@ using System.Runtime.InteropServices;
 public enum Arrival {
   /// <summary>Everything is as it should be.</summary>
   Play,
-  /// <summary>The files are changing places: leave at once. Somebody else starts the game again.</summary>
+  /// <summary>The files are changing places, or are about to: leave at once. Somebody else starts the game again.</summary>
   Leave,
 }
 
 /// <summary>
 /// How a version of the game hands over to the next one. There is no other program for this: the new version itself, from where it was put
-/// together, waits for the old one to close, takes its place, and stays to see whether it works.
+/// together, waits for the old one to close, takes its place, starts it, and stays to see whether it works.
+/// <para>
+/// It always happens when somebody wants to play, and never when they stop. A new version that is put in place when nobody is looking has
+/// nobody to help it either: if its engine falls over before the first line of the game, it would do so every time, and forever.
+/// </para>
 /// </summary>
 public sealed class Handover {
   /// <summary>What every version of the game has to understand to do its errands: the engine starts without a window.</summary>
   private static readonly string[] _quiet = ["--headless", "--"];
-  private static readonly TimeSpan _glance = TimeSpan.FromMilliseconds(100);
+  private static readonly TimeSpan _glance = TimeSpan.FromMilliseconds(100), _second = TimeSpan.FromSeconds(1);
   /// <summary>
   /// On Windows a program inherits the files that its parent has open, and the one that has to replace the game would hold it open
   /// itself. Only the shell starts programs that inherit nothing.
   /// </summary>
   private static readonly bool _isOnItsOwn = OperatingSystem.IsWindows();
-  /// <summary>How long somebody who is still playing has to leave.</summary>
-  private static readonly TimeSpan _closing = TimeSpan.FromSeconds(60);
+  /// <summary>How long somebody who is still playing has to leave, and how long whoever was sent has to say hello.</summary>
+  private static readonly TimeSpan _closing = TimeSpan.FromSeconds(60), _greeting = TimeSpan.FromSeconds(30);
+  /// <summary>After so many times that somebody was sent and nothing came of it, it isn't bad luck any more.</summary>
+  private const int MOST_TRIES = 2;
 
   private readonly Installation _game;
   private readonly Workshop _workshop;
   private readonly Installer _installer;
   private readonly Action<string> _log;
   private readonly string? _logFile;
+  private IDisposable? _turn, _screen;
+  private bool _hasComplained;
 
   /// <param name="game">The copy of the game that is replaced.</param>
   /// <param name="logFile">Where every version that takes part in this writes down what it does.</param>
@@ -89,20 +97,34 @@ public sealed class Handover {
 
   // The old version leaves -------------------------------------------------------------------------------------------
 
-  /// <summary>Sends the new version to put itself in place, as soon as this process and all the others like it are gone.</summary>
-  /// <param name="play">Whether the game has to start again.</param>
-  /// <param name="arguments">With what.</param>
-  /// <param name="watched">A game that is already running in the new version, if there is nothing left to do but to watch it.</param>
+  /// <summary>
+  /// Sends the new version to put itself in place, as soon as this process and all the others like it are gone. Nobody leaves
+  /// before it has said hello: something may have happened to it since it was tried.
+  /// </summary>
+  /// <param name="arguments">What the game is started with afterwards.</param>
   /// <param name="patience">How many seconds the new version has for its first screen.</param>
-  public bool Send(bool play, IReadOnlyList<string> arguments, int watched = 0, int patience = Errand.USUAL_PATIENCE) {
-    if (RunnerProgram() is not { } runner) return false;
-    try {
-      using var process = Start(runner, [.. _quiet, .. new Errand(ErrandKind.Install, _game.Program, play, watched, patience, _logFile, arguments).Write()]);
-      return true;
+  private bool Send(IReadOnlyList<string> arguments, int patience) {
+    using var sent = TrySend(arguments, patience);
+    if (sent == null) return false;
+    foreach (var _ in Moments(_greeting)) {
+      var isOver = sent.HasExited;
+      if (_workshop.TakeHello(sent.Id)) return true;
+      if (isOver) break;
     }
+    _log("Whoever was sent has never said hello");
+    Kill(sent);
+    return false;
+  }
+
+  /// <param name="arguments">What the game is started with afterwards.</param>
+  /// <param name="patience">How many seconds the new version has for its first screen.</param>
+  /// <param name="watched">A game that is already running in the new version, if there is nothing left to do but to watch it.</param>
+  private Process? TrySend(IReadOnlyList<string> arguments, int patience, int watched = 0) {
+    if (RunnerProgram() is not { } runner) return null;
+    try { return Start(runner, [.. _quiet, .. new Errand(ErrandKind.Install, _game.Program, watched, patience, _logFile, arguments).Write()]); }
     catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) {
       _log($"Nobody could be sent: {e.Message}");
-      return false;
+      return null;
     }
   }
 
@@ -115,88 +137,182 @@ public sealed class Handover {
     return process;
   }
 
+  /// <summary>
+  /// Looks around every tenth of a second, for so long. Only the time counts in which the computer is awake: whoever has slept for a
+  /// night with the lid closed hasn't been waiting.
+  /// </summary>
+  private static IEnumerable<TimeSpan> Moments(TimeSpan patience) {
+    for (var last = Stopwatch.GetTimestamp(); patience > TimeSpan.Zero;) {
+      yield return patience;
+      Thread.Sleep(_glance);
+      var (now, passed) = (Stopwatch.GetTimestamp(), Stopwatch.GetElapsedTime(last));
+      (last, patience) = (now, patience - (passed < _second ? passed : _second));
+    }
+  }
+
+  /// <summary>The game makes room for a new version that is ready. It comes back in the new one, or as it was if that one doesn't work.</summary>
+  /// <param name="arguments">How to start it.</param>
+  /// <param name="letGo">Lets go of the game, and is told whether to hold it again because it's still needed.</param>
+  /// <param name="patience">How many seconds the new version has for its first screen.</param>
+  /// <returns>Why not. If there is no trouble the game has to close now.</returns>
+  public Trouble MakeRoom(IReadOnlyList<string> arguments, Action<bool> letGo, int patience = Errand.USUAL_PATIENCE) {
+    ArgumentNullException.ThrowIfNull(letGo);
+    if (_workshop.ReadJournal() is not { Phase: Phase.Ready } journal) return Trouble.Unknown;
+    if (journal.Tries >= MOST_TRIES) {
+      _log($"{journal.To} should be here since {journal.Tries} times, and isn't");
+      _workshop.Write(new Refusal(journal.To, Trouble.Held));
+      _workshop.Unmake();
+      return Trouble.Held;
+    }
+    letGo(true);
+    try {
+      _turn ??= _workshop.TakeTurn();
+      if (_turn == null || !IsFree()) return StillHere(Trouble.OpenTwice);
+      _workshop.Write(journal with { Tries = journal.Tries + 1 });
+      if (Send(arguments, patience)) return Trouble.None;
+      // It isn't all there any more. Whoever puts it together again looks at every piece.
+      _workshop.Unmake();
+      _workshop.TakeWish();
+      return StillHere(Trouble.Held);
+    }
+    catch {
+      StillHere(Trouble.Unknown);
+      throw;
+    }
+
+    Trouble StillHere(Trouble trouble) {
+      GiveTurnBack();
+      letGo(false);
+      return trouble;
+    }
+  }
+
+  private void GiveTurnBack() {
+    _turn?.Dispose();
+    _turn = null;
+  }
+
+  /// <summary>Whether nobody is playing. An antivirus can look like somebody, but it never stays for long.</summary>
+  private bool IsFree() => Moments(TimeSpan.FromMilliseconds(OperatingSystem.IsWindows() ? 700 : 50)).Any(_ => _game.IsFree());
+
   // A game has just been started -------------------------------------------------------------------------------------
 
   /// <summary>
-  /// The first thing that a game does: finds out whether it has come in the middle of something, and finishes what somebody else
-  /// has left half done. Whoever leaves must let go of the game first, see <see cref="Installation.Hold"/>.
+  /// The first thing that a game does: finds out whether there is a new version that wants its place, or whether it has come in
+  /// the middle of something, and finishes what somebody else has left half done.
   /// </summary>
   /// <param name="arguments">How it was started.</param>
-  /// <param name="letGo">Lets go of the game: whoever wants to move the files is waiting for it.</param>
-  /// <param name="patience">How many seconds this version has for its first screen.</param>
-  public Arrival Arrive(IReadOnlyList<string> arguments, Action letGo, int patience = Errand.USUAL_PATIENCE) {
+  /// <param name="letGo">Lets go of the game, or holds it again: whoever wants to move the files is waiting for it. See <see cref="Installation.Hold"/>.</param>
+  /// <param name="patience">How many seconds a new version has for its first screen.</param>
+  public Arrival Arrive(IReadOnlyList<string> arguments, Action<bool> letGo, int patience = Errand.USUAL_PATIENCE) {
     ArgumentNullException.ThrowIfNull(letGo);
     try { return LookAround(arguments, letGo, patience); }
-    catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) {
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException or UpdateException or System.ComponentModel.Win32Exception) {
       // Whatever is wrong with the updates, there is a game here that has just started.
       _log($"Something is in the way: {e}");
+      GiveTurnBack();
+      letGo(false);
       return Arrival.Play;
     }
   }
 
-  private Arrival LookAround(IReadOnlyList<string> arguments, Action letGo, int patience) {
-    if (!_workshop.Exists || _workshop.ReadJournal() is not { } journal) return Arrival.Play;
-    if (_game.Card?.Version is not { } version || version != journal.From && version != journal.To) {
+  private Arrival LookAround(IReadOnlyList<string> arguments, Action<bool> letGo, int patience) {
+    if (!_workshop.Exists || !_workshop.HasJournal) return Arrival.Play;
+    // First the turn and then the journal: whoever has their turn is the only one who goes on from what is written there.
+    _turn = _workshop.TakeTurn();
+    if (_workshop.ReadJournal() is not { } journal) return Play();
+    var version = _game.Card?.Version;
+    if (version != journal.From && version != journal.To) {
       // Somebody has put another version here by hand, and the journal is about files that aren't there any more.
-      if (journal.Phase != Phase.Ready) _workshop.Clear();
+      if (journal.Phase != Phase.Ready && _turn != null) _workshop.Clear();
+      return Play();
+    }
+    switch (journal.Phase) {
+      case Phase.Ready when journal.IsWelcome && version == journal.From:
+        return _turn == null ? LeaveAWish(arguments) : MakeRoom(arguments, letGo, patience) == Trouble.None ? Arrival.Leave : Arrival.Play;
+      case Phase.Swapping or Phase.GoingBack:
+        letGo(true);
+        return _turn == null ? LeaveAWish(arguments) : Finish(journal, arguments, letGo, patience);
+      case Phase.OnTrial when version == journal.To:
+        // Without a turn this was a second click, because there was nothing to see yet. One of the two is enough.
+        return _turn == null ? Arrival.Leave : StandTrial(journal, arguments, letGo, patience);
+      // The disk has forgotten the last thing that it was told before the power went.
+      case Phase.OnTrial when _turn != null:
+        letGo(true);
+        return Finish(journal with { Phase = Phase.GoingBack, Trouble = Trouble.Unknown }, arguments, letGo, patience);
+      default: return Play();
+    }
+
+    Arrival Play() {
+      GiveTurnBack();
       return Arrival.Play;
     }
-    bool isAlone;
-    using (var key = _workshop.TakeKey()) isAlone = key != null;
-    switch (journal.Phase) {
-      case Phase.Swapping or Phase.GoingBack:
-        letGo();
-        if (isAlone) return Finish(journal, arguments);
-        WaitForThem(arguments);
-        return Arrival.Leave;
-      case Phase.OnTrial when version == journal.To:
-        if (isAlone && journal.Starter != 0) {
-          _log($"{journal.To} has been started before, and nobody has seen its first screen");
-          letGo();
-          return Finish(journal with { Phase = Phase.GoingBack }, arguments);
-        }
-        _workshop.Write(journal with { Starter = Environment.ProcessId });
-        if (isAlone) Send(play: true, arguments, Environment.ProcessId, patience);
-        return Arrival.Play;
-      default: return Arrival.Play;
+  }
+
+  /// <summary>This is a new version, and nobody has seen its first screen yet. It keeps its turn until somebody does.</summary>
+  private Arrival StandTrial(Journal journal, IReadOnlyList<string> arguments, Action<bool> letGo, int patience) {
+    // Whoever has started it has the key, and is watching.
+    var isWatched = _workshop.IsKeyTaken;
+    if (journal.WasStarted && !isWatched) {
+      _log($"{journal.To} has been started before, and nobody has seen its first screen");
+      letGo(true);
+      return Finish(journal with { Phase = Phase.GoingBack, Trouble = Trouble.DoesNotStart }, arguments, letGo, patience);
     }
+    if (!journal.WasStarted) _workshop.Write(journal with { WasStarted = true });
+    // Whoever was watching has gone, for example with the whole computer. This one gets somebody else.
+    if (!isWatched) TrySend(arguments, patience, watched: Environment.ProcessId)?.Dispose();
+    return Arrival.Play;
   }
 
   /// <summary>
-  /// Whoever was doing this isn't there any more. Another one goes on; if nobody can, or the last one who was sent hasn't done
-  /// anything either, it's up to us.
+  /// Whoever was doing this isn't there any more. Another one goes on; if nobody can, or nothing comes of it again and again, it's
+  /// up to us. And if that doesn't work either, there is something here that has just started, and it's better than nothing.
   /// </summary>
-  private Arrival Finish(Journal journal, IReadOnlyList<string> arguments) {
+  private Arrival Finish(Journal journal, IReadOnlyList<string> arguments, Action<bool> letGo, int patience) {
     _log($"Somebody has left {journal.To} half done ({journal.Phase})");
-    _workshop.Write(journal with { Rescues = journal.Rescues + 1 });
-    if (journal.Rescues == 0 && Send(play: true, arguments)) return Arrival.Leave;
-    _installer.GoBack(journal);
+    _workshop.Write(journal with { Tries = journal.Tries + 1 });
+    if (journal.Tries < MOST_TRIES && Send(arguments, patience)) return Arrival.Leave;
+    if (journal.Tries > MOST_TRIES) {
+      GiveTurnBack();
+      letGo(false);
+      return Arrival.Play;
+    }
+    // Windows doesn't let anybody move the folder that they are in, however long they insist.
+    var usual = Disk.Patience;
+    if (OperatingSystem.IsWindows()) Disk.Patience = _second;
+    try { _installer.GoBack(journal, Trouble.Held); }
+    finally { Disk.Patience = usual; }
+    GiveTurnBack();
     Play(arguments).Dispose();
     return Arrival.Leave;
   }
 
-  /// <summary>Tells whoever is moving the files that there is somebody who wants to play.</summary>
-  private void WaitForThem(IReadOnlyList<string> arguments) {
-    if (!_workshop.TryWish()) {
-      // They are done already, and have cleaned up behind them.
-      Play(arguments).Dispose();
-      return;
-    }
-    for (var end = DateTime.UtcNow + _closing; DateTime.UtcNow < end; Thread.Sleep(_glance)) {
-      if (!_workshop.IsWished) return;
-      using var key = _workshop.TakeKey();
-      if (key == null) continue;
-      // They have left without seeing it.
-      if (_workshop.TakeWish()) Play(arguments).Dispose();
-      return;
-    }
+  /// <summary>Somebody else is at it, and starts the game when they are done. Whoever waited for them in here would be in their way.</summary>
+  private Arrival LeaveAWish(IReadOnlyList<string> arguments) {
+    // Whoever has their turn looks for wishes after having given it back.
+    var isHeard = _workshop.TryWish() && _workshop.IsTurnTaken;
+    if (!isHeard && (_workshop.TakeWish() || !_workshop.Exists)) Play(arguments).Dispose();
+    return Arrival.Leave;
   }
 
   /// <summary>The first screen of the game can be seen: if it was on trial, it has passed.</summary>
-  /// <returns>Whether it was.</returns>
+  /// <returns>Whether that's written down, or doesn't have to be. If it isn't, because the disk is full or somebody holds the journal, it's worth another try in a while.</returns>
   public bool Pass() {
-    if (!_workshop.Exists || _workshop.ReadJournal() is not { Phase: Phase.OnTrial } journal || _game.Card?.Version != journal.To) return false;
-    _installer.Settle(journal);
+    if (!_workshop.Exists || !_workshop.HasJournal) return true;
+    var journal = _workshop.ReadJournal();
+    if (journal != null && (journal.Phase != Phase.OnTrial || _game.Card?.Version != journal.To)) return true;
+    // This doesn't need any room, and whoever is watching knows at once.
+    _screen ??= _workshop.HoldScreen();
+    if (journal == null) return false;
+    try { _installer.Settle(journal); }
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+      if (!_hasComplained) _log($"{journal.To} works, and it can't be written down: {e.Message}");
+      _hasComplained = true;
+      return false;
+    }
+    _screen?.Dispose();
+    _screen = null;
+    GiveTurnBack();
     return true;
   }
 
@@ -219,80 +335,110 @@ public sealed class Handover {
   }
 
   private IDisposable? WaitForKey() {
-    for (var end = DateTime.UtcNow + _closing; DateTime.UtcNow < end; Thread.Sleep(_glance)) if (_workshop.TakeKey() is { } key) return key;
+    foreach (var _ in Moments(_closing)) if (_workshop.TakeKey() is { } key) return key;
     return null;
   }
 
   // The new version at work ------------------------------------------------------------------------------------------
 
-  /// <summary>What the new version does when it has been sent: it puts itself in place, and stays until it has seen that it works.</summary>
+  /// <summary>Set when somebody shuts the computer down: whatever isn't finished by then isn't anybody's fault.</summary>
+  private volatile bool _isNight;
+
+  /// <summary>What the new version does when it has been sent: it puts itself in place, starts the game, and stays until it has seen that it works.</summary>
   public void Run(Errand errand) {
     ArgumentNullException.ThrowIfNull(errand);
     // Whoever shuts the computer down has a moment for this: it's never longer than a few files take to change their names.
-    using var end = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context => context.Cancel = true);
-    using var gone = PosixSignalRegistration.Create(PosixSignal.SIGHUP, context => context.Cancel = true);
-    using var key = WaitForKey();
-    if (key == null) {
-      _log("Somebody else is at it");
-      return;
+    void Stay(PosixSignalContext context) => _isNight = context.Cancel = true;
+    using var end = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stay);
+    using var gone = PosixSignalRegistration.Create(PosixSignal.SIGHUP, Stay);
+    // Whoever has sent us leaves as soon as they hear this, and then the key should already be taken. If somebody else has it, they have
+    // to leave all the same.
+    var play = true;
+    using (var first = _workshop.TakeKey()) {
+      _workshop.SayHello();
+      using var key = first ?? WaitForKey();
+      if (key == null) {
+        _log("Somebody else is at it");
+        return;
+      }
+      try { play = Work(errand); }
+      catch (Exception e) {
+        _log($"It didn't work: {e}");
+        // It could write there a moment ago: it's the system that doesn't want this, or somebody has their hands on the files.
+        var trouble = UpdateException.TroubleOf(e) is not Trouble.NotWritable and var known ? known : OperatingSystem.IsWindows() ? Trouble.Held : Trouble.Forbidden;
+        TryGoBack(trouble);
+      }
     }
-    var play = errand.Play;
-    try { play = Work(errand); }
-    catch (Exception e) {
-      _log($"It didn't work: {e}");
-      // It could write there a moment ago: it's the system that doesn't want this, or somebody has their hands on the files.
-      var trouble = UpdateException.TroubleOf(e) is not Trouble.NotWritable and var known ? known : OperatingSystem.IsWindows() ? Trouble.Held : Trouble.Forbidden;
-      TryGoBack(trouble);
-    }
-    // Somebody may have come while we were busy, and they are still waiting.
-    if (play || _workshop.TakeWish()) TryPlay(errand.Arguments ?? [])?.Dispose();
+    // Only now, when everybody can see that nobody is at it any more. And whoever has come in the last moment has seen that there was
+    // still somebody here, and counts on us.
+    GiveTurnBack();
+    if (play || _workshop.IsWished) TryPlay(errand.Arguments ?? [])?.Dispose();
   }
 
   /// <summary>Returns whether somebody still has to start the game.</summary>
   private bool Work(Errand errand) {
-    if (_workshop.ReadJournal() is not { } journal) {
+    if (_workshop.ReadJournal() is not { Phase: not Phase.Settled } journal) {
       _log("There is nothing to do");
-      return errand.Play;
+      return errand.Watched == 0 && _game.IsFree();
     }
-    if (journal.Phase == Phase.OnTrial && errand.Watched > 0) {
+    if (journal.Phase == Phase.OnTrial) {
       using var running = FindProcess(errand.Watched);
       if (Watch(running, errand.Patience)) return false;
+      GiveUp(journal, Trouble.DoesNotStart);
+      return true;
     }
-    else {
-      if (journal.Phase is Phase.Ready or Phase.Swapping && !WaitUntilFree() || journal.Phase == Phase.Ready && !IsIntact(journal)) return errand.Play;
-      if (journal.Phase is Phase.Ready or Phase.Swapping && !_installer.Swap(journal, WaitUntilFree)) return errand.Play;
-      if (journal.Phase != Phase.GoingBack) {
-        if (!errand.Play && !_workshop.TakeWish()) return false;
-        using var started = TryPlay(errand.Arguments ?? []);
-        if (started != null && Watch(started, errand.Patience)) return false;
-      }
+    if (journal.Phase == Phase.GoingBack) {
+      GiveUp(journal, Trouble.Unknown);
+      return true;
     }
-    GiveUp();
+    if (!WaitForTurn() || !WaitUntilFree() || journal.Phase == Phase.Ready && !IsIntact(journal) || _installer.Swap(journal, WaitUntilFree) is not { } swapped) return true;
+    _workshop.AskForScreen();
+    // Now it's up to the new version.
+    GiveTurnBack();
+    using var started = TryPlay(errand.Arguments ?? []);
+    if (Watch(started, errand.Patience)) return false;
+    GiveUp(swapped, Trouble.DoesNotStart);
     return true;
   }
 
   /// <summary>It was complete when it was put together, but that may have been days ago.</summary>
   private bool IsIntact(Journal journal) {
-    if (Disk.TryRead(_workshop.IndexFile) is not { } index) return false;
-    var broken = Assembler.FindBroken(PackageIndex.Read(index), path => Path.Combine(_workshop.PackageIn(_workshop.Next), path), () => { }, CancellationToken.None);
+    var index = Disk.TryRead(_workshop.IndexFile);
+    var broken = index == null ? ["the list of them"] : Assembler.FindBroken(PackageIndex.Read(index), path => Path.Combine(_workshop.PackageIn(_workshop.Next), path), () => { }, CancellationToken.None);
     if (broken.Count == 0) return true;
     _log($"{broken.Count} files of {journal.To} aren't what they were any more: {string.Join(", ", broken.Take(5))}");
     _workshop.Unmake();
     return false;
   }
 
+  /// <summary>Whoever has sent us has it until they are gone.</summary>
+  private bool WaitForTurn() {
+    if (Moments(_closing).Any(_ => (_turn ??= _workshop.TakeTurn()) != null)) return true;
+    _log("Somebody doesn't want to leave");
+    return false;
+  }
+
   private bool WaitUntilFree() {
-    for (var end = DateTime.UtcNow + _closing; DateTime.UtcNow < end; Thread.Sleep(_glance)) if (_game.IsFree()) return true;
+    if (Moments(_closing).Any(_ => _game.IsFree())) return true;
     _log("Somebody is still playing");
     return false;
   }
 
   /// <summary>Waits for the first screen of the new version.</summary>
   private bool Watch(Process? process, int patience) {
-    bool HasPassed() => _workshop.ReadJournal() is not { Phase: Phase.OnTrial };
-    for (var end = DateTime.UtcNow + TimeSpan.FromSeconds(patience); DateTime.UtcNow < end; Thread.Sleep(_glance)) {
+    // Who can't read the journal in this moment doesn't know anything.
+    bool HasPassed() => _workshop.IsScreenHeld || _workshop.ReadJournal() is { Phase: Phase.Settled };
+    foreach (var _ in Moments(TimeSpan.FromSeconds(patience))) {
+      var isOver = process?.HasExited != false;
       if (HasPassed()) return true;
-      if (process?.HasExited != false) break;
+      if (_isNight) break;
+      // The one that has its turn may be another one, that somebody has started in the same moment.
+      if (isOver && !_workshop.IsTurnTaken) break;
+    }
+    if (_isNight && _workshop.ReadJournal() is { Phase: Phase.OnTrial } journal) {
+      _log("The computer was shut down before there was anything to see");
+      _workshop.Write(journal with { WasStarted = false });
+      return true;
     }
     if (HasPassed()) return true;
     _log(process?.HasExited == false ? $"Nobody has seen a first screen in {patience} seconds" : "It was gone before its first screen");
@@ -300,26 +446,44 @@ public sealed class Handover {
   }
 
   /// <summary>Whatever is still running of the new version has to go, and the old one comes back.</summary>
-  private void GiveUp() {
-    if (_workshop.ReadJournal() is not { } journal) return;
-    using (var hung = FindProcess(journal.Starter)) if (hung is { HasExited: false }) {
-      try { hung.Kill(); }
-      catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { _log($"It doesn't want to go: {e.Message}"); }
-    }
+  private void GiveUp(Journal journal, Trouble trouble) {
+    foreach (var process in Process.GetProcesses()) using (process) if (process.Id != Environment.ProcessId && IsOurs(process)) Kill(process);
+    WaitForTurn();
     WaitUntilFree();
-    _installer.GoBack(journal);
+    _installer.GoBack(journal, trouble);
+  }
+
+  private void Kill(Process process) {
+    try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+    catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException or AggregateException) { _log($"It doesn't want to go: {e.Message}"); }
   }
 
   private void TryGoBack(Trouble trouble) {
-    if (_workshop.ReadJournal() is not { Phase: not Phase.Ready } journal) return;
-    try { _installer.GoBack(journal, trouble); }
+    if (_workshop.ReadJournal() is not { } journal) return;
+    try {
+      if (journal.Phase != Phase.Ready) {
+        _installer.GoBack(journal, trouble);
+        return;
+      }
+      // Nothing has happened yet, and it would be the same the next time. Tomorrow is another day.
+      _workshop.Write(new Refusal(journal.To, trouble));
+      _workshop.Clear(keepRunner: true);
+    }
     // The journal is still there: the next one who starts the game tries again.
     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _log($"It can't even go back ({trouble}): {e}"); }
   }
 
+  /// <summary>Whether this is a game that was started from this copy, and not from one of the folders next to it.</summary>
+  private bool IsOurs(Process process) {
+    // macOS has two names for some of its folders.
+    static string Plain(string path) => path.StartsWith("/private/", StringComparison.Ordinal) ? path["/private".Length..] : path;
+    try { return process.MainModule?.FileName is { } file && Plain(file).Equals(Plain(_game.Program), OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase); }
+    catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { return false; }
+  }
+
   /// <summary>A process of this game, if it's still there. The number may belong to somebody else by now.</summary>
   private Process? FindProcess(int id) {
-    if (id <= 0) return null;
+    if (id <= 0 || id == Environment.ProcessId) return null;
     try {
       var process = Process.GetProcessById(id);
       if (process.MainModule?.FileName is { } file && Path.GetFileName(file) == Path.GetFileName(_game.Program)) return process;
@@ -331,6 +495,8 @@ public sealed class Handover {
 
   /// <summary>Null if the system doesn't even want to start it.</summary>
   private Process? TryPlay(IReadOnlyList<string> arguments) {
+    // Whoever has wished for it gets it now.
+    _workshop.TakeWish();
     try { return Play(arguments); }
     catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) {
       _log($"The game doesn't start: {e.Message}");
