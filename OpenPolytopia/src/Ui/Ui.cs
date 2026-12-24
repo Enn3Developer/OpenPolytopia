@@ -129,10 +129,10 @@ internal static class Ui {
   }
 
   /// <summary>Wooden name plate nailed across the top edge of a sheet.</summary>
-  public static Control NamePlate(Label title, float rise, bool centered = false, float room = 26f) {
+  public static Control NamePlate(Label title, float rise, bool centered = false, float room = 26f, Control? before = null) {
     title.ThemeTypeVariation = "OnWood";
     var place = new Control { CustomMinimumSize = new Vector2(0f, room), MouseFilter = Control.MouseFilterEnum.Ignore }.Grow();
-    var plate = Panel("NamePlate", title);
+    var plate = Panel("NamePlate", before == null ? title : Row(10, before, title));
     plate.MouseFilter = Control.MouseFilterEnum.Ignore;
     place.AddChild(plate);
     plate.SetAnchorsPreset(centered ? Control.LayoutPreset.CenterTop : Control.LayoutPreset.TopLeft);

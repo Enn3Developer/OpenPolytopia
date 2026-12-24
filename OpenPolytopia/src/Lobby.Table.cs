@@ -15,6 +15,7 @@ using Godot;
 /// </summary>
 public partial class Lobby {
   private const float FIELD_LABEL = 62f;
+  private const float SIGN_RISE = 38f;
   private const float MAP_WIDTH = 250f;
   /// <summary>Whether a bot can be changed there or not, the third line of all the cards is as high.</summary>
   private const float LEVELS_HEIGHT = 32f;
@@ -45,6 +46,9 @@ public partial class Lobby {
   private Control _tableView = null!, _tableSide = null!;
   private Label _tableTitle = null!, _tableStatus = null!;
   private HFlowContainer _seats = null!;
+  private RollingDie _die = null!;
+  private Control _sign = null!;
+  private Tween? _jolt;
   private Button _addSeatButton = null!, _startButton = null!, _readyButton = null!;
   private CheckBox _aloneCheck = null!;
 
@@ -61,8 +65,8 @@ public partial class Lobby {
   /// <summary>The table as it was the last time, to tell what has changed.</summary>
   private LobbyData? _seen;
   private string _seatsOnShow = "";
-  /// <summary>The last news about the rules: whoever tries them all doesn't fill the chat.</summary>
-  private Label? _lastChange;
+  /// <summary>The last news about the rules and about the name: whoever tries them all doesn't fill the chat.</summary>
+  private Label? _lastChange, _lastName;
   private (MapType, uint, int, int) _mapOnShow;
   /// <summary>What the server has just refused to do. It goes away as soon as something else happens.</summary>
   private string _complaint = "";
@@ -77,6 +81,9 @@ public partial class Lobby {
 
   private Control BuildTable() {
     _tableTitle = Ui.Text("");
+    _die = new RollingDie(() => { if (Table() is { } table) _network.RollName(table.Id); }, "Roll another name");
+    _die.Landed += KnockTheSign;
+    _sign = Ui.NamePlate(_tableTitle, SIGN_RISE, room: 2f, before: _die);
     _tableStatus = Ui.Text("", "Strong").Sized(19).Grow();
     _tableStatus.ClipText = true;
     _addSeatButton = Ui.Button("+ Add Seat", "SmallButton", () => SendRules(seats: 1));
@@ -93,12 +100,26 @@ public partial class Lobby {
     foreach (var button in (Button[])[_readyButton, _startButton]) button.CustomMinimumSize = new Vector2(196f, 52f);
 
     _tableView = Ui.Panel("", Ui.Column(12,
-      Ui.NamePlate(_tableTitle, 38f, room: 2f),
+      _sign,
       Ui.Row(12, _tableStatus, _addSeatButton),
       Ui.Scroll(_seats).Tall(),
       Ui.Row(10, back, leave, new Control().Grow(), _aloneCheck, _readyButton, _startButton))).Tall();
     _tableView.Visible = false;
     return _tableView;
+  }
+
+  /// <summary>The die knocks the new name out of the sign.</summary>
+  private void KnockTheSign() {
+    ShowName();
+    var plate = _sign.GetChild<Control>(0);
+    _jolt?.Kill();
+    _jolt = plate.CreateTween();
+    _jolt.TweenProperty(plate, "position:y", -SIGN_RISE, 0.28).From(-SIGN_RISE + 4f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+  }
+
+  /// <summary>A name that comes while the die is in the air waits for it.</summary>
+  private void ShowName() {
+    if (!_die.IsInTheAir && Table() is { } table) _tableTitle.Text = table.Name;
   }
 
   /// <summary>
@@ -128,7 +149,8 @@ public partial class Lobby {
 
     var decides = Decides(table);
     if (_seen != null && !ReferenceEquals(_seen, table)) TellNews(_seen, table);
-    _tableTitle.Text = decides ? "Your table" : $"{NameOf(table)}'s table";
+    ShowName();
+    _die.Visible = decides && !table.Starting;
     ShowSeats(table, decides);
     ShowRules(table, decides);
     ShowWaiting(table, decides);
@@ -406,15 +428,19 @@ public partial class Lobby {
     }
     if (before.Host?.PlayerId != now.Host?.PlayerId) Tell(Decides(now) ? "Now you decide about the match" : $"{NameOf(now)} decides about the match now");
     if (!Decides(now) && (before.MapType, before.WorldSize, Rules(before)) != (now.MapType, now.WorldSize, Rules(now))) {
-      var news = $"{NameOf(now)} has changed the match: {MapTypeName(now.MapType)} {now.WorldSize}×{now.WorldSize}, {Rules(now)}";
-      if (_talkList.GetChildCount() > 0 && _talkList.GetChild(-1) == _lastChange) _lastChange!.Text = news;
-      else _lastChange = Tell(news);
+      TellAgain(ref _lastChange, $"{NameOf(now)} has changed the match: {MapTypeName(now.MapType)} {now.WorldSize}×{now.WorldSize}, {Rules(now)}");
       SoundManager.Instance?.PlaySelect();
     }
+    if (!Decides(now) && before.Name != now.Name) TellAgain(ref _lastName, $"{NameOf(now)} has rolled the die, and now this is \"{now.Name}\"");
     if (Decides(now) && now[_network.PlayerId] is { } me && !Waiting(before, me, true).Ready && Waiting(now, me, true).Ready && now.Players.Any(p => !p.IsBot && p != me)) {
       SoundManager.Instance?.PlayYourTurn();
       CallBack();
     }
+  }
+
+  private void TellAgain(ref Label? last, string news) {
+    if (_talkList.GetChildCount() > 0 && _talkList.GetChild(-1) == last) last!.Text = news;
+    else last = Tell(news);
   }
 
   private Label Tell(string news) {

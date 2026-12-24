@@ -138,6 +138,7 @@ public partial class GameServer {
 
   private static MyGameInfo Describe(GameSession session) => new() {
     GameId = session.Id,
+    Name = session.Name,
     Turn = session.Game.Turn,
     WorldSize = session.Game.Grid.Size,
     GameMode = (uint)session.Game.Settings.Mode,

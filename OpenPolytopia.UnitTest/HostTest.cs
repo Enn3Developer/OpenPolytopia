@@ -182,10 +182,40 @@ public class HostTest {
   }
 
   [Fact]
+  public void TestEveryTableHasANameOfItsOwn() {
+    Sit(GUEST);
+    Ready(GUEST);
+    var name = _table.Name;
+    name.ShouldNotBeEmpty();
+    NewTable().Name.ShouldNotBe(name);
+    _away.Add(HOST);
+    _lobbies.Look(_table).Name.ShouldBe(name, "It doesn't matter who decides now");
+    _away.Remove(HOST);
+
+    _lobbies.RollName(_table.Id, GUEST).ShouldBe(LobbyActionResult.NotHost);
+    _lobbies.RollName(99, HOST).ShouldBe(LobbyActionResult.LobbyNotFound);
+    _table.Name.ShouldBe(name);
+    _lobbies.RollName(_table.Id, HOST).ShouldBe(LobbyActionResult.Ok);
+    _table.Name.ShouldNotBe(name);
+    _table[GUEST]!.Ready.ShouldBeTrue("It's still the same match");
+  }
+
+  [Fact]
+  public void TestNamesOfMatchesAreNotForTables() {
+    HashSet<string> asked = [];
+    // Somebody is already playing with the first ten.
+    var lobbies = new LobbyManager { IsNameTaken = name => asked.Count < 10 && asked.Add(name) };
+    lobbies.CreateLobby(4, 14, new LobbyPlayerData { PlayerId = HOST }, out var lobby).ShouldBe(LobbyActionResult.Ok);
+    asked.Count.ShouldBe(10);
+    asked.ShouldNotContain(lobby!.Name);
+  }
+
+  [Fact]
   public void TestOldTablesStillHaveTheirTeams() {
     var old = new LobbyData { Id = 7, MaxPlayers = 4, WorldSize = 14, Players = [new LobbyPlayerData { PlayerId = 1, TeamId = 3 }, new LobbyPlayerData { PlayerId = 2, TeamId = 1 }] };
     var lobbies = new LobbyManager();
     lobbies.Restore(7, [old]);
     old.Teams.ShouldBe((byte)3);
+    old.Name.ShouldNotBeEmpty();
   }
 }

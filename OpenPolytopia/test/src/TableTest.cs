@@ -15,13 +15,14 @@ using Shouldly;
 public class TableTest(Node testScene) : TestClass(testScene) {
   private const uint ME = 1, DARIO = 2, BOT = 0x8000_0001u;
   private const ulong TABLE = 7;
+  private const string NAME = "We Come in Pieces", OTHER_NAME = "The League of Sore Winners";
   private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
 
   private static LobbyPlayerData Person(uint id, bool ready = false, bool online = true, byte team = 0) =>
     new() { PlayerId = id, Name = id == ME ? "Clara" : id == DARIO ? "Dario" : $"p{id}", Ready = ready, Online = online, TeamId = team, Tribe = id % 5 };
   private static LobbyPlayerData Bot(byte difficulty = 2, byte team = 0) =>
     new() { PlayerId = BOT, Name = "Bot (Normal)", Ready = true, Online = true, IsBot = true, BotDifficulty = difficulty, TeamId = team, Tribe = 3 };
-  private static LobbyData Table(params LobbyPlayerData[] players) => new() { Id = TABLE, MaxPlayers = 4, WorldSize = 14, TimerMode = 0, Players = [.. players] };
+  private static LobbyData Table(params LobbyPlayerData[] players) => new() { Id = TABLE, Name = NAME, MaxPlayers = 4, WorldSize = 14, TimerMode = 0, Players = [.. players] };
 
   /// <summary>A lobby that is connected to a server, with nothing in it.</summary>
   private async Task WithLobby(Func<Lobby, FakeServer, Task> test) {
@@ -95,7 +96,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     var first = await Expect<CreateLobbyPacket>(server);
     LobbyRules.IsValidLobby(first.MaxPlayers, first.WorldSize).ShouldBeTrue();
     await Sit(lobby, server, Table(Person(ME)));
-    Says(lobby, "Your table").ShouldBeTrue();
+    Says(lobby, NAME).ShouldBeTrue();
     Says(lobby, "Add a bot, or wait for somebody to sit down").ShouldBeTrue();
     Buttons(lobby, "Start match").Single().Disabled.ShouldBeTrue();
 
@@ -136,12 +137,13 @@ public class TableTest(Node testScene) : TestClass(testScene) {
   [Test]
   public Task TestTheOthersSeeTheRulesAndSayWhenTheyAreReady() => WithLobby(async (lobby, server) => {
     await server.SendAsync(new LobbyUpdatedPacket { Lobby = Table(Person(DARIO)) });
-    await Until(() => Says(lobby, "Dario's table"), "A table has the name of whoever decides");
+    await Until(() => Says(lobby, NAME), "Every table has a name");
+    Says(lobby, "Dario's table. Continents 14×14, Might, live").ShouldBeTrue("It's still good to know whose it is");
     Press(lobby, "Join");
     (await Expect<JoinLobbyPacket>(server)).LobbyId.ShouldBe(TABLE);
     await Sit(lobby, server, Table(Person(DARIO), Person(ME), Bot()));
     Says(lobby, "Press the button when you are ready").ShouldBeTrue();
-    foreach (var forHosts in (string[])["+ Add Bot", "+ Add Seat", "Start match", "Take the bot away", "Give this seat to somebody else"]) Buttons(lobby, forHosts).ShouldBeEmpty(forHosts);
+    foreach (var forHosts in (string[])["+ Add Bot", "+ Add Seat", "Start match", "Take the bot away", "Give this seat to somebody else", "Roll another name"]) Buttons(lobby, forHosts).ShouldBeEmpty(forHosts);
     All<OptionButton>(lobby).ShouldAllBe(choice => !choice.IsVisibleInTree());
     Says(lobby, "Continents 14×14").ShouldBeTrue();
     Says(lobby, "Might. The last one standing wins").ShouldBeTrue();
@@ -157,7 +159,10 @@ public class TableTest(Node testScene) : TestClass(testScene) {
   public Task TestWhoGoesAwayIsSeenAndReplaced() => WithLobby(async (lobby, server) => {
     await Sit(lobby, server, Table(Person(DARIO), Person(ME, ready: true)));
     await Change(lobby, server, Table(Person(DARIO, online: false), Person(ME, ready: true)), "Dario is away: wait, or free the seat");
-    Says(lobby, "Your table").ShouldBeTrue();
+    Says(lobby, NAME).ShouldBeTrue();
+    Press(lobby, "Back to the lobby");
+    Says(lobby, "Dario's table. Continents 14×14, Might, live").ShouldBeTrue("Who decides now is another story");
+    Press(lobby, "Go back");
     Press(lobby, "Give this seat to somebody else");
     (await Expect<EmptySeatPacket>(server)).PlayerId.ShouldBe(DARIO);
     await Change(lobby, server, Table(Person(DARIO), Person(ME, ready: true)), "Waiting for Dario to start");
@@ -168,6 +173,36 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     await Sit(lobby, server, Table(Person(DARIO), Person(ME)));
     await server.SendAsync(new LobbyDeletedPacket { LobbyId = TABLE });
     await Until(() => Says(lobby, "That table is not there any more"), "Tables can go away too");
+  });
+
+  [Test]
+  public Task TestTheDieOnTheSignDrawsAnotherName() => WithLobby(async (lobby, server) => {
+    await Sit(lobby, server, Table(Person(ME), Person(DARIO)));
+    var die = All<RollingDie>(lobby).Single();
+    Press(lobby, "Roll another name");
+    (await Expect<RollNamePacket>(server)).LobbyId.ShouldBe(TABLE);
+    die.IsInTheAir.ShouldBeTrue();
+    Press(lobby, "Roll another name");
+    var renamed = Table(Person(ME), Person(DARIO));
+    renamed.Name = OTHER_NAME;
+    die.Landed += () => Says(lobby, OTHER_NAME).ShouldBeTrue("It's the die that knocks the name out of the sign");
+    await server.SendAsync(new LobbyUpdatedPacket { Lobby = renamed });
+    await Until(() => !die.IsInTheAir || Says(lobby, OTHER_NAME), "It has to come down");
+    Says(lobby, OTHER_NAME).ShouldBeTrue();
+    die.IsInTheAir.ShouldBeFalse("The name waits for the die");
+    server.Take<RollNamePacket>().ShouldBeNull("It can't be thrown while it's in the air");
+    await Until(() => !die.IsRolling, "It has to stop");
+
+    // The others hear about it, once: whoever rolls it all night doesn't fill the chat.
+    foreach (var name in (string[])[NAME, OTHER_NAME, NAME]) {
+      var table = Table(Person(DARIO), Person(ME));
+      table.Name = name;
+      await Change(lobby, server, table, name);
+    }
+    Press(lobby, "Chat");
+    Says(lobby, $"Dario has rolled the die, and now this is \"{NAME}\"").ShouldBeTrue();
+    All<Label>(lobby).Count(label => label.IsVisibleInTree() && label.Text.StartsWith("Dario has rolled", StringComparison.Ordinal)).ShouldBe(1);
+    Buttons(lobby, "Roll another name").ShouldBeEmpty();
   });
 
   [Test]
@@ -224,9 +259,9 @@ public class TableTest(Node testScene) : TestClass(testScene) {
   });
 
   [Test]
-  public Task TestMatchesAreKnownByWhoIsInThem() => WithLobby(async (lobby, server) => {
+  public Task TestMatchesHaveTheNameOfTheirTable() => WithLobby(async (lobby, server) => {
     static MyGameInfo Game(ulong id, uint turnOf, uint timer, long deadline, params (uint Account, string Name, bool Bot)[] players) => new() {
-      GameId = id, Turn = 12, WorldSize = 14, TimerMode = timer, CurrentPlayer = turnOf, DeadlineUnixMilliseconds = deadline,
+      GameId = id, Name = $"Match {id}", Turn = 12, WorldSize = 14, TimerMode = timer, CurrentPlayer = turnOf, DeadlineUnixMilliseconds = deadline,
       Players = [.. players.Select((p, i) => new GamePlayerInfo { PlayerId = (uint)i + 1, AccountId = p.Account, Name = p.Name, IsBot = p.Bot, Alive = true })],
     };
     var hour = (long)TimeSpan.FromHours(1).TotalMilliseconds;
@@ -237,9 +272,10 @@ public class TableTest(Node testScene) : TestClass(testScene) {
         Game(3, 1, 0, 0, (ME, "Clara", false), (BOT, "Bot (Hard)", true), (BOT + 1, "Bot (Hard)", true)),
       ],
     });
-    await Until(() => Says(lobby, "Dario and Bea"), "Who else is there says which match it is");
+    await Until(() => Says(lobby, "With Dario and Bea"), "And they say who else is there");
+    (Says(lobby, "Match 4"), Says(lobby, "Match 3")).ShouldBe((true, true));
     Says(lobby, "Turn 12, Dario plays, 5 h left").ShouldBeTrue();
-    Says(lobby, "2 bots").ShouldBeTrue();
+    Says(lobby, "With 2 bots").ShouldBeTrue();
     Says(lobby, "Your turn").ShouldBeTrue();
     Buttons(lobby, "Your games (1)").Count().ShouldBe(1);
     Press(lobby, "Play", 1);

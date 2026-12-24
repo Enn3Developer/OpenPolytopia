@@ -25,8 +25,8 @@ Completed games remain available to their members.
 
 ### Updating from 0.3
 
-The first start upgrades the database to schema 5, which gives lobbies and matches a row each, by itself. Matches in progress
-and open lobbies go on where they were. There is no way back: 0.3 refuses an upgraded database, so keep a backup.
+The first start upgrades the database to schema 5, which gives lobbies and matches a row and a name each, by itself. Matches in
+progress and open lobbies go on where they were. There is no way back: 0.3 refuses an upgraded database, so keep a backup.
 
 The protocol is `0.5.0`: clients of version 0.3 are refused at the handshake and have to be updated together with the server.
 
@@ -66,7 +66,11 @@ Only the host can use these, and `HostActionResponsePacket` answers all of them:
 | `ChangeLobbyPacket` | Changes the rules, all at once. Whoever was ready has to say it again, unless only the number of seats is different |
 | `ChangeSeatPacket` | Changes the team of anybody, and the tribe and difficulty of a bot |
 | `EmptySeatPacket` | Sends away a person or a bot |
+| `RollNamePacket` | Draws another name for the table |
 | `StartLobbyPacket` | Starts with whoever is there, once the others are ready: the free seats go away |
+
+The server gives a name to every table (`TableNames`). No other open table or match has the same one, and it stays with the
+match, in the lists and in the history. `LobbyData.Name` is only words: everything goes by the id.
 
 `SetTeamPacket` and `SetTribePacket` change the seat of a member until the match starts. Where tribes are unique
 the new one has to be free (`TribeTaken`); in a mirror match only the host can change, and does it for everybody.

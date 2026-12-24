@@ -41,6 +41,8 @@ public class LobbyPlayerData : INetworkSerializable {
 
 public class LobbyData : INetworkSerializable {
   public ulong Id;
+  /// <summary>What everybody calls the table, and the match after it.</summary>
+  public string Name = "";
   public uint MaxPlayers;
   public uint WorldSize;
   public bool Started;
@@ -88,6 +90,7 @@ public class LobbyData : INetworkSerializable {
     AllowSpectators.Serialize(bytes);
     SpectatorDelay.Serialize(bytes);
     Teams.Serialize(bytes);
+    Name.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -106,5 +109,6 @@ public class LobbyData : INetworkSerializable {
     AllowSpectators.Deserialize(bytes, ref index);
     SpectatorDelay.Deserialize(bytes, ref index);
     Teams.Deserialize(bytes, ref index);
+    Name = StringSerialization.Read(bytes, ref index);
   }
 }

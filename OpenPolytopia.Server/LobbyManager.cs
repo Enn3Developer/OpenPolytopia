@@ -15,6 +15,8 @@ public class LobbyManager {
 
   /// <summary>Whether an account is connected right now. With nobody to ask, everybody is.</summary>
   public Func<uint, bool> IsOnline { get; init; } = _ => true;
+  /// <summary>Whether a match has already gone away with a name. Two with the same one would be hard to tell apart.</summary>
+  public Func<string, bool> IsNameTaken { get; init; } = _ => false;
 
   public static bool IsBotAccountId(uint accountId) => (accountId & BOT_ID_BASE) != 0;
 
@@ -46,6 +48,7 @@ public class LobbyManager {
     foreach (var lobby in lobbies) {
       if (lobby.Id == 0 || lobby.Id > lastId || !_lobbies.TryAdd(lobby.Id, lobby))
         throw new InvalidDataException("Invalid persisted lobby id");
+      if (lobby.Name.Length == 0) lobby.Name = NewName();
       // Teams used to be only a number next to each player.
       if (lobby.Teams == 0 && lobby.Players.Any(p => p.TeamId > 0)) lobby.Teams = Math.Max((byte)2, lobby.Players.Max(p => p.TeamId));
       foreach (var p in lobby.Players) {
@@ -63,6 +66,8 @@ public class LobbyManager {
     _lobbies.Undo(read);
   }
 
+  public string NewName() => TableNames.Draw(name => IsNameTaken(name) || _lobbies.Values.Any(lobby => lobby.Name == name));
+
   public LobbyActionResult CreateLobby(uint maxPlayers, uint worldSize, LobbyPlayerData creator,
     out LobbyData? lobby, uint timerMode = 1, uint gameMode = 0, uint mapType = 0,
     int mapSeed = 0, byte tribeDraftMode = 0, bool fogEnabled = true, bool allowSpectators = true,
@@ -73,7 +78,7 @@ public class LobbyManager {
     }
     if (teams > 0 && creator.TeamId == 0) creator.TeamId = 1;
     lobby = new LobbyData {
-      Id = ++LastId, MaxPlayers = maxPlayers, WorldSize = worldSize, Players = [creator],
+      Id = ++LastId, Name = NewName(), MaxPlayers = maxPlayers, WorldSize = worldSize, Players = [creator],
       TimerMode = timerMode, GameMode = gameMode, MapType = mapType,
       MapSeed = mapSeed, TribeDraftMode = tribeDraftMode, FogEnabled = fogEnabled,
       AllowSpectators = allowSpectators, SpectatorDelay = spectatorDelay,
@@ -150,6 +155,12 @@ public class LobbyManager {
     if (playerId == requesterId) return LobbyActionResult.InvalidParameters;
     if (lobby[playerId] is not { } player) return LobbyActionResult.NotInLobby;
     RemovePlayer(lobby, player);
+    return LobbyActionResult.Ok;
+  }
+
+  public LobbyActionResult RollName(ulong lobbyId, uint requesterId) {
+    if (!TryGetHostedLobby(lobbyId, requesterId, out var lobby, out var error)) return error;
+    lobby.Name = NewName();
     return LobbyActionResult.Ok;
   }
 

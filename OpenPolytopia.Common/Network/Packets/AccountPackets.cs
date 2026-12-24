@@ -82,6 +82,7 @@ public class GamePlayerInfo : INetworkSerializable {
 /// <summary>A match of the account that is still being played.</summary>
 public class MyGameInfo : INetworkSerializable {
   public ulong GameId;
+  public string Name = "";
   public uint Turn;
   public uint WorldSize;
   public uint GameMode;
@@ -104,6 +105,7 @@ public class MyGameInfo : INetworkSerializable {
     CurrentPlayer.Serialize(bytes);
     DeadlineUnixMilliseconds.Serialize(bytes);
     Players.Serialize(bytes);
+    Name.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -116,6 +118,7 @@ public class MyGameInfo : INetworkSerializable {
     CurrentPlayer.Deserialize(bytes, ref index);
     DeadlineUnixMilliseconds.Deserialize(bytes, ref index);
     Players.Deserialize(bytes, ref index);
+    Name = StringSerialization.Read(bytes, ref index);
   }
 }
 

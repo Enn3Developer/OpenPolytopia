@@ -79,8 +79,10 @@ public partial class Lobby {
     heads.CustomMinimumSize = new Vector2((HEADS_SHOWN * 35f) + 9f, 0f);
 
     var there = IsAnybodyThere(table);
-    var title = Ui.Text(Decides(table) ? "Your table" : $"{NameOf(table)}'s table", "Strong").Sized(18);
-    var note = Ui.Text($"{MapTypeName(table.MapType)} {table.WorldSize}×{table.WorldSize}, {Rules(table)}{(there ? "" : ". Nobody is there now")}", "Caption");
+    var title = Ui.Text(table.Name, "Strong").Sized(18);
+    // Whose it is doesn't depend on who decides while they are away.
+    var owner = table.Players.FirstOrDefault(p => !p.IsBot);
+    var note = Ui.Text($"{(owner == null || owner.PlayerId == _network.PlayerId ? "Your" : $"{owner.Name}'s")} table. {MapTypeName(table.MapType)} {table.WorldSize}×{table.WorldSize}, {Rules(table)}{(there ? "" : ". Nobody is there now")}", "Caption");
     (title.ClipText, note.ClipText) = (true, true);
     var full = table.PlayersCount >= table.MaxPlayers;
     var button = mine
@@ -121,24 +123,24 @@ public partial class Lobby {
   private GamePlayerInfo? MeIn(MyGameInfo game) => game.Players.FirstOrDefault(p => p.AccountId == _network.PlayerId);
   private bool IsMyTurn(MyGameInfo game) => MeIn(game) is { Alive: true } me && me.PlayerId == game.CurrentPlayer;
 
-  /// <summary>A match is known by who is in it, and by whose turn it is.</summary>
+  /// <summary>A match has the name of its table. It also says who is in it, and whose turn it is.</summary>
   private Control GameRow(MyGameInfo game) {
     var (me, mine) = (MeIn(game), IsMyTurn(game));
     var rival = game.Players.Where(p => p != me).OrderBy(p => p.IsBot).FirstOrDefault() ?? game.Players[0];
     var color = TechCatalog.PlayerColor(rival.PlayerId);
     var head = new Medallion(42f, color, PortraitStudio.Head((TribeType)rival.Tribe, color)) { SizeFlagsVertical = SizeFlags.ShrinkCenter };
-    var title = Ui.Text(Opponents(game), "Strong");
+    var (title, rivals) = (Ui.Text(game.Name, "Strong"), Ui.Text($"With {Opponents(game)}", "Caption"));
     var current = game.Players.FirstOrDefault(p => p.PlayerId == game.CurrentPlayer);
     var note = me is not { Alive: true } ? $"You are out, turn {game.Turn}" : mine ? $"Your turn{TimeLeft(game)}" : $"Turn {game.Turn}, {(current is { IsBot: false } ? current.Name : "a bot")} plays{TimeLeft(game)}";
     var words = Ui.Text(note, "Caption");
     if (mine) words.Paint(UiTheme.OnPaper(UiTheme.Success));
-    foreach (var line in (Label[])[title, words]) (line.ClipText, line.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
+    foreach (var line in (Label[])[title, rivals, words]) (line.ClipText, line.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
     var open = Ui.Button(mine ? "Play" : "Open", mine ? "SmallPrimaryButton" : "SmallButton", () => OpenGame(game.GameId));
     (open.CustomMinimumSize, open.SizeFlagsVertical) = (new Vector2(66f, 38f), SizeFlags.ShrinkCenter);
-    var row = Ui.Row(9, head, Ui.Column(-1, title, words).Grow());
+    var row = Ui.Row(9, head, Ui.Column(-2, rivals, words).Grow());
     if (me is { Alive: true }) row.AddChild(Ui.IconButton("flag", () => PromptResign(game), "Resign"));
     row.AddChild(open);
-    var panel = Ui.Panel(mine ? "InsetMine" : "Inset", row);
+    var panel = Ui.Panel(mine ? "InsetMine" : "Inset", Ui.Column(1, title, row));
     panel.TooltipText = $"{MapTypeName(game.MapType)} {game.WorldSize}×{game.WorldSize}, {GameModeName(game.GameMode)}\n{string.Join("\n", game.Players.Select(p => $"{(p == me ? "You" : p.Name)}, {TribeName(p.Tribe)}{(p.Alive ? "" : ", out")}"))}";
     return panel;
   }
@@ -161,9 +163,11 @@ public partial class Lobby {
       var watch = Ui.Button("Watch", "SmallButton", () => OpenGame(game.GameId, spectate: true), "eye");
       watch.SizeFlagsVertical = SizeFlags.ShrinkCenter;
       var note = $"{GameModeName(game.GameMode)}, turn {game.Turn}, {game.AliveCount}/{game.PlayerCount} alive" + (game.SpectatorDelayed ? ", 2 turns late" : "");
-      var words = Ui.Column(-1, Ui.Text($"{MapTypeName(game.MapType)} {game.WorldSize}×{game.WorldSize}", "Strong"), Ui.Text(note, "Caption")).Grow();
-      foreach (var line in words.GetChildren()) ((Label)line).ClipText = true;
-      _activeGameRows.AddChild(Ui.Panel("Inset", Ui.Row(10, words, watch)));
+      var (title, words) = (Ui.Text(game.Name, "Strong"), Ui.Text(note, "Caption"));
+      foreach (var line in (Label[])[title, words]) (line.ClipText, line.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
+      var row = Ui.Panel("Inset", Ui.Column(0, title, Ui.Row(10, words.Grow(), watch)));
+      row.TooltipText = $"{game.Name}\n{MapTypeName(game.MapType)} {game.WorldSize}×{game.WorldSize}";
+      _activeGameRows.AddChild(row);
     }
     if (_activeGameRows.GetChildCount() == 0) _activeGameRows.AddChild(Nothing("compass", "No match to watch right now."));
   }
@@ -268,8 +272,9 @@ public partial class Lobby {
     _historyStatusLabel.Text = "";
     if (packet.Matches.Count == 0) _historyRows.AddChild(Nothing("notebook", "The matches you finish are written here."));
     foreach (var match in packet.Matches) {
-      var title = Ui.Text($"{GameModeName(match.GameMode)}, {MapTypeName(match.MapType)} {match.WorldSize}×{match.WorldSize}", "Strong").Sized(18);
-      var note = Ui.Text($"{match.Turns} turns" + (string.IsNullOrWhiteSpace(match.Summary) ? "" : $". {match.Summary}"), "Caption");
+      var rules = $"{GameModeName(match.GameMode)}, {MapTypeName(match.MapType)} {match.WorldSize}×{match.WorldSize}";
+      var title = Ui.Text(match.Name.Length > 0 ? match.Name : rules, "Strong").Sized(18);
+      var note = Ui.Text((match.Name.Length > 0 ? $"{rules}, " : "") + $"{match.Turns} turns" + (string.IsNullOrWhiteSpace(match.Summary) ? "" : $". {match.Summary}"), "Caption");
       (title.ClipText, note.ClipText) = (true, true);
       var row = Ui.Row(14, Ui.Token(match is { IsRanked: true, MyEloDelta: > 0 } ? "trophy" : "map", 38f), Ui.Column(-1, title, note).Grow(),
         match.IsRanked ? Ui.Pill($"{match.MyEloDelta:+0;−0;0} Elo", match.MyEloDelta >= 0 ? UiTheme.Success : UiTheme.Danger) : Ui.Pill("Unranked", UiTheme.InkFaint));

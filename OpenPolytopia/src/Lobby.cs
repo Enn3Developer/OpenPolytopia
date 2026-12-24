@@ -244,7 +244,7 @@ public partial class Lobby : Control {
   }
 
   private void PromptResign(MyGameInfo game) =>
-    _question.Ask("Resign", $"You will be out of the match against {Opponents(game)} right away.", "Resign", () => {
+    _question.Ask("Resign", $"You will be out of \"{game.Name}\" right away.", "Resign", () => {
       _resignGameId = game.GameId;
       _network.ResignGame(game.GameId);
     });

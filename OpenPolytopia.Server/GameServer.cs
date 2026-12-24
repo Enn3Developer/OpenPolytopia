@@ -46,7 +46,10 @@ public partial class GameServer : IDisposable {
     TimeProvider? timeProvider = null, TimeSpan? unauthenticatedTimeout = null) {
     if (unauthenticatedTimeout is { } timeout && timeout <= TimeSpan.Zero)
       throw new ArgumentOutOfRangeException(nameof(unauthenticatedTimeout), "Timeout must be positive");
-    _lobbyManager = new() { IsOnline = _authenticated.ContainsValue };
+    _lobbyManager = new() {
+      IsOnline = _authenticated.ContainsValue,
+      IsNameTaken = name => _gameManager.Sessions.Any(match => match.Name == name)
+    };
     _port = port;
     _bindAddress = bindAddress;
     _timeProvider = timeProvider ?? TimeProvider.System;
@@ -135,6 +138,7 @@ public partial class GameServer : IDisposable {
     _dispatcher.Register<ChangeLobbyPacket>((c, p) => AnswerHost(c, p.LobbyId, _lobbyManager.Change(p, AccountId(c), PlayableTribes())));
     _dispatcher.Register<ChangeSeatPacket>((c, p) => AnswerHost(c, p.LobbyId, _lobbyManager.ChangeSeat(p, AccountId(c), PlayableTribes())));
     _dispatcher.Register<EmptySeatPacket>((c, p) => AnswerHost(c, p.LobbyId, _lobbyManager.EmptySeat(p.LobbyId, AccountId(c), p.PlayerId)));
+    _dispatcher.Register<RollNamePacket>((c, p) => AnswerHost(c, p.LobbyId, _lobbyManager.RollName(p.LobbyId, AccountId(c))));
     _dispatcher.Register<StartLobbyPacket>((c, p) => AnswerHost(c, p.LobbyId, _lobbyManager.Start(p.LobbyId, AccountId(c))));
     _dispatcher.Register<CreateLobbyPacket>(ManageCreateLobby);
     _dispatcher.Register<JoinLobbyPacket>(ManageJoinLobby);
@@ -342,6 +346,7 @@ public partial class GameServer : IDisposable {
       .Where(s => !s.Game.Over && s.Game.Settings.AllowSpectators)
       .Select(s => new ActiveGameInfo {
         GameId = s.Id,
+        Name = s.Name,
         Turn = s.Game.Turn,
         WorldSize = s.Game.Grid.Size,
         GameMode = (uint)s.Game.Settings.Mode,

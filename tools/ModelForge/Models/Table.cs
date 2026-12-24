@@ -14,7 +14,8 @@ public static class Table {
     yield return new Model("table/tray_edge", TrayEdge()) { Grounded = false, Reach = .3 };
     yield return new Model("table/tray_corner", TrayCorner()) { Grounded = false, Reach = .3 };
     yield return new Model("table/surface", Surface()) { Grounded = false, Wash = 0 };
-    yield return new Model("table/die", Die());
+    // It's thrown in the lobby: any face can be the one below.
+    yield return new Model("table/die", Die()) { Grounded = false };
     yield return new Model("table/coins", Coins());
     yield return new Model("table/coin", Coin()) { Grounded = false };
     yield return new Model("table/pencil", Pencil());
@@ -63,9 +64,13 @@ public static class Table {
     void Pips(V3 normal, V3 u, V3 v, params (double, double)[] at) {
       foreach (var (a, b) in at) m.Add(Ball(.030, Ink, 8, 4).Scale(1, .45, 1).Aim(normal).Move(new V3(0, R, 0) + (normal * (R - .004)) + (u * (a * .085)) + (v * (b * .085))));
     }
-    Pips((0, 1, 0), (1, 0, 0), (0, 0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1), (0, 0));
+    // Opposite faces make seven, and one, two and three go round to the left, like on every honest die.
+    Pips((0, 0, 1), (1, 0, 0), (0, 1, 0), (0, 0));
+    Pips((0, -1, 0), (1, 0, 0), (0, 0, 1), (-1, 1), (1, -1));
     Pips((1, 0, 0), (0, 1, 0), (0, 0, 1), (-1, -1), (0, 0), (1, 1));
-    Pips((0, 0, 1), (1, 0, 0), (0, 1, 0), (-1, 1), (1, -1));
+    Pips((-1, 0, 0), (0, 1, 0), (0, 0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1));
+    Pips((0, 1, 0), (1, 0, 0), (0, 0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1), (0, 0));
+    Pips((0, 0, -1), (1, 0, 0), (0, 1, 0), (-1, -1), (-1, 0), (-1, 1), (1, -1), (1, 0), (1, 1));
     return m;
   }
 

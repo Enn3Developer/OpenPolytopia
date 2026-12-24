@@ -82,6 +82,7 @@ public class GameManager {
     game.Start();
 
     var session = new GameSession(lobby.Id, game, connections, names) {
+      Name = lobby.Name,
       Clock = new TurnClock((TurnTimerMode)lobby.TimerMode, game.Players.Select(p => p.Id))
     };
     session.Clock.Begin(game.CurrentPlayer, startedAt ?? DateTimeOffset.UtcNow);

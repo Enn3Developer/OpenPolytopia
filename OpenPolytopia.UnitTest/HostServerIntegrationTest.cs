@@ -53,6 +53,26 @@ public class HostServerIntegrationTest {
   }
 
   [Fact]
+  public async Task TestTheNameOfTheTableStaysWithTheMatch() {
+    await using var server = await TestServer.StartTempAsync();
+    using var clara = await server.RegisterAsync("clara");
+    using var dario = await server.RegisterAsync("dario");
+    var id = await SetTableAsync(clara, 2, 1, dario);
+    var first = (await dario.GetLobbiesAsync()).Lobbies.Single().Name;
+    (await dario.RequestAsync<HostActionResponsePacket>(new RollNamePacket { LobbyId = id })).Result.ShouldBe(LobbyActionResult.NotHost);
+    (await clara.RequestAsync<HostActionResponsePacket>(new RollNamePacket { LobbyId = id })).Result.ShouldBe(LobbyActionResult.Ok);
+    var name = (await dario.ExpectAsync<LobbyUpdatedPacket>(p => p.Lobby.Id == id && p.Lobby.Name != first)).Lobby.Name;
+
+    (await dario.RequestAsync<SetReadyResponsePacket>(new SetReadyPacket { LobbyId = id, Ready = true })).Result.ShouldBe(LobbyActionResult.Ok);
+    (await clara.RequestAsync<HostActionResponsePacket>(new StartLobbyPacket { LobbyId = id })).Result.ShouldBe(LobbyActionResult.Ok);
+    await clara.ExpectAsync<GameStartedPacket>(p => p.LobbyId == id);
+    (await dario.GetMyGamesAsync()).Games.ShouldHaveSingleItem().Name.ShouldBe(name);
+    (await dario.RequestAsync<ActiveGamesPacket>(new GetActiveGamesPacket())).Games.ShouldHaveSingleItem().Name.ShouldBe(name);
+    (await dario.RequestAsync<MembershipResultPacket>(new ResignGamePacket { GameId = id })).Result.ShouldBe(Common.Gameplay.GameActionResult.Ok);
+    (await clara.RequestAsync<MatchHistoryPacket>(new GetMatchHistoryPacket())).Matches.ShouldHaveSingleItem().Name.ShouldBe(name);
+  }
+
+  [Fact]
   public async Task TestWhatIsSaidAtATableStaysThere() {
     await using var server = await TestServer.StartTempAsync();
     using var clara = await server.RegisterAsync("clara");

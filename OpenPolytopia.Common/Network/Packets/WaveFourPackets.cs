@@ -37,6 +37,8 @@ public class LeaderboardEntry : INetworkSerializable {
 /// <summary>Summary of a completed match in a player's match history.</summary>
 public class MatchHistoryEntry : INetworkSerializable {
   public ulong GameId;
+  /// <summary>Empty when it was played before matches had one.</summary>
+  public string Name = "";
   public uint GameMode;
   public uint MapType;
   public uint WorldSize;
@@ -64,6 +66,7 @@ public class MatchHistoryEntry : INetworkSerializable {
     FinishedAtUnixMs.Serialize(bytes);
     HasReplay.Serialize(bytes);
     Summary.Serialize(bytes);
+    Name.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -80,6 +83,7 @@ public class MatchHistoryEntry : INetworkSerializable {
     FinishedAtUnixMs.Deserialize(bytes, ref index);
     HasReplay.Deserialize(bytes, ref index);
     Summary = StringSerialization.Read(bytes, ref index);
+    Name = StringSerialization.Read(bytes, ref index);
   }
 }
 

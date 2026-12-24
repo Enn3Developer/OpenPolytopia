@@ -20,7 +20,9 @@ public sealed record CompletedMatchPlayer(int PlayerId, uint AccountId, string N
   int Score, bool IsBot);
 public sealed record CompletedMatchRecord(ulong GameId, uint GameMode, uint MapType, uint WorldSize,
   bool FogEnabled, uint Turns, int WinnerPlayerId, byte WinnerTeamId, long FinishedAtUnixMs,
-  uint GridSize, byte[] StaticTerrain, byte[] CompressedFrames, IReadOnlyList<CompletedMatchPlayer> Players);
+  uint GridSize, byte[] StaticTerrain, byte[] CompressedFrames, IReadOnlyList<CompletedMatchPlayer> Players) {
+  public string Name { get; init; } = "";
+}
 
 /// <summary>Everything that is alive on the server, as it was saved: a row for each lobby and one for each match, by id.</summary>
 public sealed record StoredState(string? Server, IReadOnlyDictionary<ulong, string> Lobbies, IReadOnlyDictionary<ulong, string> Games);
@@ -239,7 +241,7 @@ public sealed partial class ServerStore : IDisposable {
     }
     using (var histCmd = Command("""
       SELECT game_id, game_mode, map_type, world_size, is_ranked, player_count, turns,
-             winner_player_id, winner_team_id, elo_delta, finished_at, has_replay, summary
+             winner_player_id, winner_team_id, elo_delta, finished_at, has_replay, summary, name
       FROM match_history
       WHERE account_id = $a
       ORDER BY finished_at DESC
@@ -260,7 +262,8 @@ public sealed partial class ServerStore : IDisposable {
           MyEloDelta = reader.GetInt32(9),
           FinishedAtUnixMs = reader.GetInt64(10),
           HasReplay = reader.GetInt64(11) != 0,
-          Summary = reader.GetString(12)
+          Summary = reader.GetString(12),
+          Name = reader.GetString(13)
         });
       }
     }
@@ -381,7 +384,8 @@ public sealed partial class ServerStore : IDisposable {
         """, tx);
       SortHistoryIntoBrackets(tx);
     }
-    if (current < 5)
+    if (current < 5) {
+      AddColumn(tx, "match_history", "name TEXT NOT NULL DEFAULT ''");
       // Lobbies and matches used to be all in one row, written again from top to bottom at every move.
       Execute("""
         CREATE TABLE lobbies (id INTEGER PRIMARY KEY, state TEXT NOT NULL) STRICT;
@@ -391,6 +395,7 @@ public sealed partial class ServerStore : IDisposable {
         UPDATE server_state SET state = json_remove(state, '$.Lobbies', '$.Games');
         PRAGMA user_version = 5;
         """, tx);
+    }
     tx.Commit();
   }
 
@@ -544,9 +549,9 @@ public sealed partial class ServerStore : IDisposable {
       Execute("""
         INSERT OR IGNORE INTO match_history (
           game_id, account_id, game_mode, map_type, world_size, is_ranked, player_count,
-          turns, winner_player_id, winner_team_id, elo_delta, finished_at, has_replay, summary, bracket, won, score, tribe
+          turns, winner_player_id, winner_team_id, elo_delta, finished_at, has_replay, summary, bracket, won, score, tribe, name
         ) VALUES ($gameId, $a, $mode, $map, $size, $ranked, $players, $turns, $winnerPlayer, $winnerTeam, $delta, $finished, $replay, $summary,
-          $bracket, $win, $score, $tribe);
+          $bracket, $win, $score, $tribe, $name);
         """, tx,
         ("$gameId", gameIdText),
         ("$a", (long)p.AccountId),
@@ -565,7 +570,8 @@ public sealed partial class ServerStore : IDisposable {
         ("$bracket", (long)bracket),
         ("$win", isWin ? 1 : 0),
         ("$score", p.Score),
-        ("$tribe", (long)p.Tribe));
+        ("$tribe", (long)p.Tribe),
+        ("$name", match.Name));
     }
   }
 

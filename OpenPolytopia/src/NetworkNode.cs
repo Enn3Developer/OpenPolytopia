@@ -356,6 +356,7 @@ public partial class NetworkNode : Node {
   public void ChangeSeat(ulong lobbyId, LobbyPlayerData seat) =>
     Send(new ChangeSeatPacket { LobbyId = lobbyId, PlayerId = seat.PlayerId, TeamId = seat.TeamId, Tribe = seat.Tribe, BotDifficulty = seat.BotDifficulty });
   public void EmptySeat(ulong lobbyId, uint playerId) => Send(new EmptySeatPacket { LobbyId = lobbyId, PlayerId = playerId });
+  public void RollName(ulong lobbyId) => Send(new RollNamePacket { LobbyId = lobbyId });
   public void StartLobby(ulong lobbyId) => Send(new StartLobbyPacket { LobbyId = lobbyId });
   public void LeaveLobby(ulong lobbyId) => Send(new LeaveLobbyPacket { LobbyId = lobbyId });
   public void SetReady(ulong lobbyId, bool ready) => Send(new SetReadyPacket { LobbyId = lobbyId, Ready = ready });

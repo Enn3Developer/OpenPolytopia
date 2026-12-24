@@ -41,6 +41,12 @@ public partial class StartLobbyPacket : IPacket {
   [PacketField] public ulong LobbyId;
 }
 
+/// <summary>The host doesn't like the name of the table: the server draws another one.</summary>
+[GeneratedPacket]
+public partial class RollNamePacket : IPacket {
+  [PacketField] public ulong LobbyId;
+}
+
 /// <summary>Answer to anything that only the host can ask for.</summary>
 [GeneratedPacket]
 public partial class HostActionResponsePacket : IPacket {
@@ -57,5 +63,6 @@ internal static class HostPacketRegistration {
     PacketRegistrar.RegisterPacket<EmptySeatPacket>(86);
     PacketRegistrar.RegisterPacket<StartLobbyPacket>(87);
     PacketRegistrar.RegisterPacket<HostActionResponsePacket>(88);
+    PacketRegistrar.RegisterPacket<RollNamePacket>(89);
   }
 }

@@ -146,10 +146,20 @@ public class SavedStateIntegrationTest {
     JsonNode.DeepEquals(JsonNode.Parse(after.Lobbies[table]), JsonNode.Parse(before.Lobbies[table])).ShouldBeTrue();
 
     db.PutEverythingInOneRow();
+    db.ExecSql("UPDATE server_state SET state = json_remove(state, '$.Lobbies[0].Name', '$.Games[0].Name');");
+    string name;
+    await using (var first = await TestServer.StartAsync(db.Path)) {
+      using var carol = await first.ResumeAsync(hostToken);
+      name = (await carol.GetMyGamesAsync()).Games.ShouldHaveSingleItem().Name;
+      name.ShouldNotBeEmpty("Matches had no name then");
+    }
     await using var upgraded = await TestServer.StartAsync(db.Path);
     using var alice = await upgraded.ResumeAsync(hostToken);
     using var bob = await upgraded.ResumeAsync(guestToken);
-    (await alice.GetLobbiesAsync()).Lobbies.ShouldHaveSingleItem().Players.ShouldHaveSingleItem().Name.ShouldBe(NAME);
+    var open = (await alice.GetLobbiesAsync()).Lobbies.ShouldHaveSingleItem();
+    open.Players.ShouldHaveSingleItem().Name.ShouldBe(NAME);
+    open.Name.ShouldNotBeOneOf("", name);
+    (await alice.GetMyGamesAsync()).Games.ShouldHaveSingleItem().Name.ShouldBe(name, "It keeps the first one it gets");
     var state = await alice.JoinGameAsync(gameId);
     (state.Turn, state.CurrentPlayer).ShouldBe((1u, 2u));
     await bob.JoinGameAsync(gameId);
