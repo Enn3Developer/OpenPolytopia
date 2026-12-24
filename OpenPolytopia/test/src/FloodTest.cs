@@ -83,6 +83,10 @@ public class FloodTest(Node testScene) : TestClass(testScene) {
 
   private static float HeightOf(BoardRenderer board, Vector2I at) => board.GetNode<Node3D>($"Troops/U_{at.X}_{at.Y}").Position.Y;
 
+  /// <summary>Whether the foam around a piece can be seen; null if it has none.</summary>
+  private static bool? HasFoam(BoardRenderer board, Vector2I at) =>
+    ((Node3D?)Field<IDictionary>(board, "_pieces")[at]!.GetType().GetProperty("Foam", ANY)!.GetValue(Field<IDictionary>(board, "_pieces")[at]))?.Visible;
+
   private static bool IsMoving(BoardRenderer board) => Field<IDictionary>(board, "_diving").Count > 0;
 
   [Test]
@@ -98,6 +102,7 @@ public class FloodTest(Node testScene) : TestClass(testScene) {
         // Nobody jumps, and nothing is ever missing.
         HeightOf(board, _here).ShouldBe(from, 0.002f);
         var last = from;
+        if (isFlooded) HasFoam(board, _here).ShouldBe(false, "There is no water yet");
         for (var time = 0; time < 40 && IsMoving(board); time++) {
           Ground(board).ShouldBe(SIZE * SIZE);
           board._Process(0.05);
@@ -107,6 +112,7 @@ public class FloodTest(Node testScene) : TestClass(testScene) {
         }
         IsMoving(board).ShouldBeFalse();
         HeightOf(board, _here).ShouldBe(to, 0.0001f);
+        HasFoam(board, _here).ShouldBe(isFlooded ? true : null);
         Drawn(board, "_moving").ShouldBeEmpty();
 
         // From here on it's as if it had always been like that.

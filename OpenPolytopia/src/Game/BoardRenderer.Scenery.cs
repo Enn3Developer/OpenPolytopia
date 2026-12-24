@@ -135,7 +135,7 @@ public partial class BoardRenderer {
   private void Stand(in Site site, string model, Vector3 spot = default, float yaw = 0f, float size = 1f, Color? tint = null, float? seed = null, bool shadow = true, Material? material = null) {
     if (site.IsWet) spot.Y -= WADE * size * site.Fill;
     Put(site, model, spot, yaw, size, tint, seed, shadow, material);
-    if (!site.IsWet || site.Fill < 0.9f || _models[model].Foam is not { } foam) return;
+    if (!site.IsWet || site.Fill < CLOSED || _models[model].Foam is not { } foam) return;
     var basis = new Basis(Vector3.Up, Mathf.DegToRad(yaw)).Scaled(new Vector3(size, size, size));
     Lay(foam, new Transform3D(basis, site.Top + spot), ModelBatcher.Dye(Colors.White, QuietSeed(0)), shadow: false);
   }

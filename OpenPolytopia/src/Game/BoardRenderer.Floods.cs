@@ -13,6 +13,8 @@ using OpenPolytopia.Common.Gameplay;
 public partial class BoardRenderer {
   private const float SINK_TIME = 0.50f;
   private const float CLOSE_TIME = 0.62f;
+  /// <summary>From here on the water has got to whatever stands on a tile.</summary>
+  private const float CLOSED = 0.9f;
   /// <summary>How far a tile leans while it goes down or comes up.</summary>
   private const float LIST = 0.075f;
   private const float SHOAL = LAND_TOP_Y - WATER_TOP_Y;
@@ -104,7 +106,9 @@ public partial class BoardRenderer {
     }
     foreach (var index in _turningScratch) {
       _diving.Remove(index);
-      if (_pieces.TryGetValue(state.Grid.IndexToGridPosition(index), out var piece) && !piece.IsTraveling && IsInstanceValid(piece.Root)) piece.Root.Transform = new Transform3D(Basis.Identity, piece.Look.Place);
+      if (!_pieces.TryGetValue(state.Grid.IndexToGridPosition(index), out var piece) || piece.IsTraveling || !IsInstanceValid(piece.Root)) continue;
+      piece.Root.Transform = new Transform3D(Basis.Identity, piece.Look.Place);
+      if (piece.Foam is { } foam) foam.Visible = true;
     }
     return _turningScratch.Count > 0;
   }
@@ -121,9 +125,11 @@ public partial class BoardRenderer {
   /// <summary>Takes whoever stands on such a tile along.</summary>
   private void Carry(Vector2I pos, Dive dive) {
     if (!_pieces.TryGetValue(pos, out var piece) || piece.IsTraveling || !IsInstanceValid(piece.Root)) return;
-    // They have already been given the place that they end up in.
+    // They have already been given the place that they end up in, and the foam that there will be.
     var dry = piece.Look.Place with { Y = piece.Look.Place.Y + (dive.IsSinking ? SHOAL : 0f) };
-    piece.Root.Transform = Follow(pos, dive).Where * new Transform3D(Basis.Identity, dry);
+    var (where, _, fill) = Follow(pos, dive);
+    piece.Root.Transform = where * new Transform3D(Basis.Identity, dry);
+    if (piece.Foam is { } foam) foam.Visible = fill >= CLOSED;
   }
 
   /// <summary>
