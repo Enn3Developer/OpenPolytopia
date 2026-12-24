@@ -16,7 +16,7 @@ public static class Buildings {
       ("market", Market), ("sanctuary", Sanctuary), ("field_temple", FieldTemple), ("forest_temple", ForestTemple), ("mountain_temple", MountainTemple),
       ("ruin", Ruin), ("ice_bank", IceBank), ("fungi_1", () => Fungi(1)), ("fungi_2", () => Fungi(2)), ("fungi_3", () => Fungi(3)), ("mycelium", Mycelium), ("embassy", Embassy), ("village", Village),
     ]) yield return new Model("buildings/" + name, build()) { Grounded = name != "windmill_sails" };
-    foreach (var (name, build) in ((string, Func<Mesh>)[])[("port", Port), ("water_temple", WaterTemple), ("ocean_temple", OceanTemple), ("outpost", Outpost), ("algae", Algae), ("clathrus", Clathrus), ("aqua_farm", AquaFarm), ("atoll", Atoll)])
+    foreach (var (name, build) in ((string, Func<Mesh>)[])[("port", Port), ("water_temple", WaterTemple), ("ocean_temple", OceanTemple), ("ice_temple", IceTemple), ("outpost", Outpost), ("algae", Algae), ("clathrus", Clathrus), ("aqua_farm", AquaFarm), ("atoll", Atoll)])
       yield return new Model("buildings/" + name, build()) { Grounded = false };
   }
 
@@ -316,9 +316,13 @@ public static class Buildings {
     return keys[k] + ((keys[k + 1] - keys[k]) * (t - k));
   })];
 
-  /// <summary>The red cage of a stinkhorn, afloat on its own leaves: whatever swims by regrets it.</summary>
+  /// <summary>The red cage of a stinkhorn. It lives on the mushrooms around it, and pays them back in gold.</summary>
   private static Mesh Clathrus() {
-    var m = Mesh.Of(Lathe(11, Lime.Shade, .006, (.235, .004), (.225, .022, Lime)).Smooth(false).Whittle(.008, 4), LilyPad(.115, 40, false).Move(.265, .010, .170), LilyPad(.095, 200, false).Move(-.280, .010, .150), LilyPad(.085, 300, false).Move(.180, .010, -.285));
+    var m = Mesh.Of(Lathe(11, Mud, .008, (.350, 0), (.315, .022, Olive)).Smooth(false).Whittle(.010, 4), Tuft(Moss, .070, 5, 8).Move(-.250, .016, .070));
+    foreach (var (r, h, x, z, seed) in ((double, double, double, double, int)[])[(.052, .092, .255, .120, 31), (.036, .064, .175, .255, 32), (.046, .080, -.240, -.160, 33), (.032, .056, .220, -.210, 34)]) m.Add(Toadstool(r, h, Magenta, Cream, seed, 4).Move(x, .014, z));
+    // What the others have paid for the smell.
+    foreach (var (x, z, turn) in ((double, double, double)[])[(-.110, .255, 0), (-.052, .285, 30), (-.140, .205, 60)]) m.Add(Lathe(10, Gold, .003, (.030, 0), (.030, .012)).Turn(turn).Move(x, .022, z));
+    m.Add(Lathe(10, Gold.Light, .003, (.030, 0), (.030, .012)).Tip(16).Move(-.100, .036, .250));
     m.Add(Lathe(10, Cream, .006, (.120, .018), (.135, .050), (.112, .082, Cream.Shade)).Smooth(false), Ball(.090, GlowToxic, 13, 9).Lift(.245));
     // Ribs that cross each other around the core.
     foreach (var way in (int[])[-1, 1]) {
@@ -474,6 +478,29 @@ public static class Buildings {
     foreach (var (x, z, h, p) in ((double, double, double, Paint)[])[(-.255, .060, .20, Coral), (-.215, -.150, .26, Magenta), (.245, .130, .14, Coral)]) {
       m.Add(Tube([(x, -.02, z), (x + .006, h, z)], [.022, .015], p, 7), Tube([(x, h * .45, z), (x + .050, h * .90, z)], [.015, .011], p, 6), Tube([(x, h * .55, z), (x - .040, h * 1.05, z + .01)], [.015, .011], p, 6), Ball(.018, p.Light, 7, 5).Move(x + .006, h, z), Ball(.015, p.Light, 7, 5).Move(x + .050, h * .92, z), Ball(.015, p.Light, 7, 5).Move(x - .040, h * 1.07, z + .01));
     }
+    return m.Turn(45);
+  }
+
+  /// <summary>An organ of icicles that grew around a frozen gate. The wind plays it, and whoever listens gets cold feet.</summary>
+  private static Mesh IceTemple() {
+    var m = Mesh.Of(Lathe(10, Snow, .010, (.350, 0), (.330, .032)).Smooth(false), Lathe(8, Ice, .008, (.272, .032), (.262, .060)).Smooth(false).Turn(22.5), Lathe(8, Tint, .004, (.240, .060), (.238, .072)).Smooth(false).Turn(22.5), Lathe(8, Snow, .008, (.226, .072), (.216, .094)).Smooth(false).Turn(22.5));
+    // The pipes stand in a half circle, the tallest in the middle.
+    const int PIPES = 4;
+    for (var i = -PIPES; i <= PIPES; i++) {
+      var h = .500 - (Math.Pow(Math.Abs(i), 1.25) * .052);
+      m.Add(Lathe(6, i % 2 == 0 ? Sky : Ice, .004, (.040, 0), (.043, h * .30), (.031, h * .74), (0, h)).Smooth(false).Zenith(.35, -.35).Move(0, .088, -.158).Turn(i * 23));
+      // Each has its mouth, and something inside that answers.
+      if (i != 0) m.Add(Block(.016, .044, .012, GlowFrost, .002).Move(0, .088 + (h * .26), -.120).Turn(i * 23));
+    }
+    // The gate, with a crystal of snow that never touches it.
+    foreach (var s in (int[])[-1, 1]) m.Add(Box(.040, .190, .046, Snow, .007, .034, .040).Move(s * .112, .092, .080), Pyramid(.052, .046, .058, Tint, .005, .010).Move(s * .112, .282, .080), Ball(.012, Gold, 7, 5).Move(s * .112, .334, .080));
+    m.Add(Tube(Curve(4, (-.112, .272, .080), (-.066, .352, .080), (0, .380, .080), (.066, .352, .080), (.112, .272, .080)), [.017], Ice, 6, false));
+    for (var i = 0; i < 6; i++) {
+      m.Add(Mesh.Of(Block(.013, .078, .016, GlowFrost, .003).Lift(.040), Block(.010, .034, .014, GlowFrost, .002).Roll(48).Move(-.014, .058, 0), Block(.010, .034, .014, GlowFrost, .002).Roll(-48).Move(.014, .058, 0)).Roll(i * 60).Move(0, .258, .080));
+    }
+    m.Add(Ball(.020, GlowPearl, 8, 5).Move(0, .258, .088));
+    foreach (var (x, z, r, h, tip) in ((double, double, double, double, double)[])[(-.290, .085, .034, .150, 9), (.296, .060, .030, .130, -10), (-.240, .205, .024, .090, 8), (.232, .212, .026, .100, -7)]) m.Add(Crystal(r, h, Sky, 6).Zenith(.3, -.3).Roll(tip).Move(x, .012, z));
+    foreach (var s in (int[])[-1, 1]) m.Add(Rock(.024, .034, .024, 13, 6 + s, GlowFrost, .002).Move(s * .172, .118, .168), Lathe(7, Slate, .003, (.024, .090), (.014, .100), (.027, .116)).Smooth(false).Move(s * .172, 0, .168));
     return m.Turn(45);
   }
 

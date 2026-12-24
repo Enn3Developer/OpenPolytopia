@@ -82,20 +82,21 @@ public partial class Game {
     var cityId = (uint)Grid[position].City;
     var population = Construction.PopulationOf(this, position, type);
     var bridge = type == BuildingType.Bridge ? Construction.BridgeDirectionAt(this, player.Id, position) : null;
+    var isNectar = type == BuildingType.Fruit && Construction.HasNectar(this, position);
     Grid.ModifyTile(position, (ref Tile t) => {
       if (type is BuildingType.Road or BuildingType.Bridge) t.Roads = true;
       if (bridge is { } direction) t.SetCustomData(new BridgeData { Direction = direction });
-      if (building.TileBuilding != 0) t.Building = building.TileBuilding;
-      if (building.ConsumesResource) t.Modifier = 0;
+      if (isNectar) SetNectar(ref t, false);
+      else if (building.ConsumesResource) t.Modifier = 0;
       if (building.Wonder != Wonder.None) t.Wonder = building.Wonder;
-      if (type == BuildingType.Mycelium) Construction.Plant(ref t);
       if (type == BuildingType.Atoll && Construction.HasKelp(t)) t.Modifier = 0;
       // The spores stay in the ground, whatever happens to the fungi.
       if (type == BuildingType.Fungi) (t.Kind, t.Modifier) = (TileKind.Field, (int)FieldTileModifier.Crop);
+      if (building.TileBuilding != 0) Construction.Place(ref t, type, building);
     });
     if (building.TileBuilding != 0) _builtTurns[index] = Turn;
     if (GetOverlay(position) == TileOverlay.Spores) SetOverlay(position, TileOverlay.None);
-    if (type == BuildingType.Algae) SetOverlay(position, TileOverlay.Algae);
+    if (type == BuildingType.Algae) GrowAlgae(position);
 
     var levelsGained = population > 0 ? AddPopulation(cityId, population) : 0;
     FeedNeighbors(position, type, (city, amount) => AddPopulation(city, amount));
@@ -110,11 +111,7 @@ public partial class Game {
     var cityId = (uint)Grid[position].City;
     LosePopulation(cityId, Construction.PopulationOf(this, position, type));
     FeedNeighbors(position, type, LosePopulation);
-    if (GetOverlay(position) == TileOverlay.Algae) SetOverlay(position, TileOverlay.None);
-    Grid.ModifyTile(position, (ref Tile t) => {
-      if (Construction.IsMycelium(t)) t.Modifier = 0;
-      t.Building = 0;
-    });
+    Grid.ModifyTile(position, (ref Tile t) => Construction.Clear(ref t));
     _builtTurns[Grid.GridPositionToIndex(position)] = 0;
   }
 
@@ -149,6 +146,7 @@ public partial class Game {
     SpendTurn(position);
 
     if (previousOwnerId != 0) TriggerHostileWar(player.Id, previousOwnerId);
+    if (TribeOf(previousOwnerId) == TribeType.Polaris && player.Tribe != TribeType.Polaris) ThawLand(cityId, player.Tribe);
 
     var eliminatedPlayer = 0;
     if (this[previousOwnerId] is { } previousOwner && OwnedCities(previousOwnerId) == 0) {
@@ -157,6 +155,14 @@ public partial class Game {
     }
 
     return new CaptureResult(GameActionResult.Ok, cityId, previousOwnerId, eliminatedPlayer, claimedTiles);
+  }
+
+  /// <summary>Without Polaris there is nobody left to keep the land around a city frozen.</summary>
+  private void ThawLand(uint cityId, TribeType tribe) {
+    for (var index = 0u; index < Grid.Size * Grid.Size; index++) {
+      if (Grid[index] is { Biome: TribeType.Polaris, Kind: not TileKind.Village } tile && tile.City == (int)cityId)
+        Grid.ModifyTile(index, (ref Tile t) => t.Biome = tribe);
+    }
   }
 
   private uint ClaimTerritory(Vector2I position, uint cityId, int playerId, int radius = 1) {
@@ -319,8 +325,7 @@ public partial class Game {
 
   /// <summary>Goes through the mills and forges around that work what a building produces.</summary>
   private void FeedNeighbors(Vector2I position, BuildingType type, Action<uint, uint> feed) {
-    // Fungi and kelp go to the mill like any other crop.
-    var product = type is BuildingType.Fungi or BuildingType.AquaFarm ? BuildingType.Farm : type;
+    var product = Construction.ProductOf(type);
     foreach (var neighbor in this.NeighborsOf(position)) {
       if (Construction.TypeAt(this, neighbor) is not { } worker || Buildings[worker] is not { } mill ||
           mill.AdjacentTo != product || mill.AdjacentPopulation == 0)

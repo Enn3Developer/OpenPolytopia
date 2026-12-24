@@ -16,6 +16,7 @@ public static partial class Units {
     yield return Unit("mermaid_defender", MermaidDefender(), (0, .390, 0));
     yield return Unit("swordsmaid", Swordsmaid(), (0, .400, 0));
     yield return Unit("scuba", Scuba());
+    yield return Unit("mermaid_dagger", MermaidDagger());
     yield return Unit("siren", Siren(), (0, .398, 0));
     yield return Unit("shark", Shark());
     yield return Unit("jelly", Jelly());
@@ -175,6 +176,23 @@ public static partial class Units {
     return Mesh.Of(Plate([.. edge, (0, .035 + length), .. back], .024, Steel, .008),
       Hull(Gold, .006, (-.060, .036, -.018), (.060, .036, -.018), (-.060, .036, .018), (.060, .036, .018), (-.078, .062, 0), (.078, .062, 0), (0, .014, .018), (0, .014, -.018)),
       Peg(.0135, .062, Teal, 0, 7).Lift(-.036), Ball(.019, Coral, 8, 5).Lift(-.044));
+  }
+
+  /// <summary>Somebody from the lagoon who has had enough: a hood over the gills, and a spine of an urchin in each fist.</summary>
+  private static Mesh MermaidDagger() {
+    var m = Mesh.Of(Stand(), FishTail(Navy, Deep, Tint), Bust(Ink, .94),
+      Ball(.124, SkinTide, 16, 10).Move(0, .492, 0),
+      Lathe(14, Tint, .006, (.030, -.012), (.108, .012), (.132, .070), (.128, .098)).Tip(-6).Move(0, .388, .004),
+      Lathe(14, Tint, .006, (.129, .0), (.133, .028), (.107, .084), (.049, .116), (0, .124)).Tip(-20).Move(0, .522, -.016));
+    foreach (var s in (int[])[-1, 1]) {
+      m.Add(Ball(.018, Ink, 9, 6).Scale(1, 1.45, .45).Tip(-10).Turn(s * 21).Move(s * .043, .512, .114));
+      m.Add(Block(.050, .015, .018, Teal.Shade, .004).Roll(s * -16).Tip(-14).Move(s * .043, .546, .108));
+      // The hood has fins of its own.
+      m.Add(Plate([(0, -.040), (.052, -.066), (.104, -.030), (.074, -.006), (.128, .036), (.080, .042), (.092, .096), (.036, .070), (0, .050)], .016, Tint.Light, .005).Scale(s, 1, 1).Turn(s * 16).Move(s * .118, .512, -.010));
+      m.Add(TideArm((s * .096, .326, 0), (s * .196, .262, .096), Ink, .031));
+      m.Add(Dagger(Coral).Scale(1.34).Tip(16).Roll(s * -26).Move(s * .200, .262, .108));
+    }
+    return m;
   }
 
   private static Mesh Scuba() {

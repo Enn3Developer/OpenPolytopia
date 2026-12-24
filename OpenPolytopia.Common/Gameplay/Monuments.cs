@@ -15,10 +15,11 @@ public static class Monuments {
   private const uint KILLS = 10;
   private const uint CONNECTED_CITIES = 5;
   private const uint CITY_LEVEL = 5;
+  private const uint CONVERTS = 3;
 
   public static readonly IReadOnlyList<Wonder> All = [
     Wonder.ParkOfFortune, Wonder.GateOfPower, Wonder.GrandBazaar, Wonder.EmperorsTomb, Wonder.AltarOfPeace,
-    Wonder.EyeOfGod, Wonder.TowerOfWisdom,
+    Wonder.CultOfCiru, Wonder.EyeOfGod, Wonder.TowerOfWisdom,
   ];
 
   public static BuildingType BuildingOf(Wonder wonder) => wonder switch {
@@ -29,6 +30,7 @@ public static class Monuments {
     Wonder.GateOfPower => BuildingType.GateOfPower,
     Wonder.EmperorsTomb => BuildingType.EmperorsTomb,
     Wonder.EyeOfGod => BuildingType.EyeOfGod,
+    Wonder.CultOfCiru => BuildingType.CultOfCiru,
     _ => throw new ArgumentOutOfRangeException(nameof(wonder), wonder, "not a monument"),
   };
 
@@ -44,7 +46,7 @@ public static class Monuments {
   public static IEnumerable<MonumentTask> TasksOf(IMatch match, int playerId) {
     if (match.ProgressOf(playerId) is not { } player) yield break;
     foreach (var wonder in All) {
-      if (wonder == Wonder.EyeOfGod && !match.HasLighthouses) continue;
+      if (!IsWithinReach(match, playerId, wonder)) continue;
       var (progress, goal, tech) = Measure(match, playerId, player, wonder);
       var ready = (player.MonumentsReady & Bit(wonder)) != 0;
       yield return new MonumentTask(wonder, ready ? goal : Math.Min(progress, goal), goal, tech, ready,
@@ -54,17 +56,23 @@ public static class Monuments {
 
   /// <summary>Whether a task is done right now; once it is, the monument stays available.</summary>
   public static bool IsEarned(IMatch match, int playerId, Wonder wonder) {
-    if (match.ProgressOf(playerId) is not { } player || (wonder == Wonder.EyeOfGod && !match.HasLighthouses))
-      return false;
+    if (match.ProgressOf(playerId) is not { } player || !IsWithinReach(match, playerId, wonder)) return false;
     var (progress, goal, tech) = Measure(match, playerId, player, wonder);
     return progress >= goal && (tech == null || match.Unlocks(playerId, tech));
   }
+
+  /// <summary>Not every task is for everybody: Cymanti have one of their own, and without fog there are no lighthouses to find.</summary>
+  private static bool IsWithinReach(IMatch match, int playerId, Wonder wonder) =>
+    (wonder != Wonder.EyeOfGod || match.HasLighthouses) &&
+    (match.Buildings[BuildingOf(wonder)] is not { } monument || monument.IsFor(match.TribeOf(playerId)));
 
   private static (uint Progress, uint Goal, string? RequiredTech) Measure(IMatch match, int playerId,
     PlayerProgress player, Wonder wonder) {
     switch (wonder) {
       case Wonder.AltarOfPeace:
         return (player.PeacefulTurns, PEACEFUL_TURNS, TechIds.MEDITATION);
+      case Wonder.CultOfCiru:
+        return (player.Converts, CONVERTS, TechIds.MEDITATION);
       case Wonder.EmperorsTomb:
         return ((uint)Math.Max(0, match.StarsOf(playerId)), STARS, TechIds.TRADE);
       case Wonder.GateOfPower:

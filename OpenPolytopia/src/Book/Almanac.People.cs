@@ -68,8 +68,8 @@ internal sealed partial class Almanac {
   private RuleEntry Write(TribeType type) {
     var tribe = _tribes[type]!;
     var units = UnitsOf(type).Select(unit => new Link(IdOf(unit))).ToList();
-    List<Link> works = [.. OwnWorks.Where(work => Buildings[work]!.Tribe == type).Select(work => new Link(IdOf(work)))];
-    var missing = _buildingTypes.Where(work => Buildings[work]?.NotFor?.Contains(type) == true).Select(work => TechCatalog.BuildingDisplayName(work).ToLowerInvariant()).ToList();
+    List<Link> works = [.. OwnWorks.Concat(Wonders).Where(work => Buildings[work]!.Tribe == type).Select(work => new Link(IdOf(work)))];
+    var missing = _buildingTypes.Where(work => Buildings[work] is { Wonder: Wonder.None } building && building.NotFor?.Contains(type) == true).Select(work => TechCatalog.BuildingDisplayName(work).ToLowerInvariant()).ToList();
     // Some know something already, some have a head start, and some have only somebody to begin with.
     var start = new List<Link> { new(IdOf(tribe.StartingUnit), "In the capital", type) };
     if (FirstTechOf(type) is { } first) start.Insert(0, new Link(IdOfTech(first), "Learned already"));

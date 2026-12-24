@@ -52,7 +52,7 @@ public class MegaQaIntegrationTest {
 
       // Research sanctuary, riding, free spirit, and dragon taming using real turn income.
       turn = await EnsureStarsAsync(elyrion, imperius, gameId, turn, 6);
-      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.SANCTUARY);
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.FORESTRY);
 
       // Enchant an animal if there is one, build a sanctuary and a lumber hut on owned forest tiles.
       state = await elyrion.GetStateAsync(gameId);
@@ -95,7 +95,7 @@ public class MegaQaIntegrationTest {
       turn = await EnsureStarsAsync(elyrion, imperius, gameId, turn, 6);
       await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, "free_spirit");
       turn = await EnsureStarsAsync(elyrion, imperius, gameId, turn, 7);
-      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.DRAGON_TAMING);
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.CHIVALRY);
 
       // Move Elyrion's starting warrior off its capital, then train a knight on the capital.
       state = await elyrion.GetStateAsync(gameId);
@@ -130,8 +130,8 @@ public class MegaQaIntegrationTest {
       beforeRestart.TroopAt(capitalPos).Player.ShouldBe(1u);
       var elyrionBefore = PlayerOf(beforeRestart, 1);
       elyrionBefore.ResearchedTechs.ShouldContain(TechIds.FOREST_MAGIC);
-      elyrionBefore.ResearchedTechs.ShouldContain(TechIds.SANCTUARY);
-      elyrionBefore.ResearchedTechs.ShouldContain(TechIds.DRAGON_TAMING);
+      elyrionBefore.ResearchedTechs.ShouldContain(TechIds.FORESTRY);
+      elyrionBefore.ResearchedTechs.ShouldContain(TechIds.CHIVALRY);
     }
 
     // Restart a second server on the same database and verify full persistence.
@@ -149,8 +149,8 @@ public class MegaQaIntegrationTest {
 
     var restoredElyrion = PlayerOf(rejoinedElyrion, 1);
     restoredElyrion.ResearchedTechs.ShouldContain(TechIds.FOREST_MAGIC);
-    restoredElyrion.ResearchedTechs.ShouldContain(TechIds.SANCTUARY);
-    restoredElyrion.ResearchedTechs.ShouldContain(TechIds.DRAGON_TAMING);
+    restoredElyrion.ResearchedTechs.ShouldContain(TechIds.FORESTRY);
+    restoredElyrion.ResearchedTechs.ShouldContain(TechIds.CHIVALRY);
     rejoinedElyrion.TroopAt(capitalPos).Type.ShouldBe(TroopType.Knight);
     if (enchantedAnimal && enchantedPos is { } ep) rejoinedElyrion.TroopAt(ep).Type.ShouldBe(TroopType.Polytaur);
     if (builtSanctuary && sanctuaryPos is { } sp) TileAt(rejoinedElyrion, sp).Building.ShouldBe(3);
@@ -214,7 +214,7 @@ public class MegaQaIntegrationTest {
       CityAt(state, villagePos).Level.ShouldBe(1);
 
       // A sanctuary next to a wild animal earns a star every turn.
-      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.SANCTUARY);
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.FORESTRY);
       await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(2, 1), BuildingType.Sanctuary);
       state = await elyrion.GetStateAsync(gameId);
       TileAt(state, new(2, 1)).Building.ShouldBe(3);
@@ -244,7 +244,7 @@ public class MegaQaIntegrationTest {
       // Research riding, free spirit, dragon taming, and train a knight on city 1.
       await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, "riding");
       await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, "free_spirit");
-      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.DRAGON_TAMING);
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.CHIVALRY);
       await TrainAndExpectAsync(elyrion, imperius, gameId, turn, city1Pos, TroopType.Knight);
       state = await elyrion.GetStateAsync(gameId);
       state.TroopAt(city1Pos).Type.ShouldBe(TroopType.Knight);
@@ -456,8 +456,8 @@ public class MegaQaIntegrationTest {
     afterRestart.TroopAt(new(4, 6)).Player.ShouldBe(1u);
     var p1After = PlayerOf(afterRestart, 1);
     p1After.ResearchedTechs.ShouldContain(TechIds.FOREST_MAGIC);
-    p1After.ResearchedTechs.ShouldContain(TechIds.SANCTUARY);
-    p1After.ResearchedTechs.ShouldContain(TechIds.DRAGON_TAMING);
+    p1After.ResearchedTechs.ShouldContain(TechIds.FORESTRY);
+    p1After.ResearchedTechs.ShouldContain(TechIds.CHIVALRY);
 
     // Confirm gameplay continues cleanly with another turn transition after restart.
     var nextTurn = await EndTurnAndExpectAsync(elyrionRestored, imperiusRestored, gameId, afterRestart.Turn, 2u);
@@ -505,10 +505,10 @@ public class MegaQaIntegrationTest {
     game[2]!.Stars = 500;
 
     // Research Elyrion techs and supporting buildings.
-    game.ResearchTech(1, TechIds.SANCTUARY).ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.FORESTRY).ShouldBe(GameActionResult.Ok);
     game.ResearchTech(1, "riding").ShouldBe(GameActionResult.Ok);
     game.ResearchTech(1, "free_spirit").ShouldBe(GameActionResult.Ok);
-    game.ResearchTech(1, TechIds.DRAGON_TAMING).ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.CHIVALRY).ShouldBe(GameActionResult.Ok);
     game.ResearchTech(1, "roads").ShouldBe(GameActionResult.Ok);
     game.ResearchTech(1, "mathematics").ShouldBe(GameActionResult.Ok);
     game.ResearchTech(1, "trade").ShouldBe(GameActionResult.Ok);
@@ -545,8 +545,8 @@ public class MegaQaIntegrationTest {
     var restored = Game.Restore(snapshot, restoredTroops, data.Tribes, data.Buildings, data.TechTreeDefinition);
 
     restored[1]!.TechTree.HasResearched(TechIds.FOREST_MAGIC).ShouldBeTrue();
-    restored[1]!.TechTree.HasResearched(TechIds.SANCTUARY).ShouldBeTrue();
-    restored[1]!.TechTree.HasResearched(TechIds.DRAGON_TAMING).ShouldBeTrue();
+    restored[1]!.TechTree.HasResearched(TechIds.FORESTRY).ShouldBeTrue();
+    restored[1]!.TechTree.HasResearched(TechIds.CHIVALRY).ShouldBeTrue();
     restored.Grid[P(0, 1)].Building.ShouldBe(3);
     restored.Grid[P(1, 2)].Building.ShouldBe((int)FieldTileBuilding.Market);
     restored.Cities[city2Id].Connected.ShouldBeTrue();

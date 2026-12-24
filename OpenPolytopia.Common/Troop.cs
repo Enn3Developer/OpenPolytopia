@@ -238,7 +238,7 @@ public static class SkillsExtension {
         TileKind.Water => overlay != TileOverlay.Ice,
         TileKind.Ocean => canSail && overlay != TileOverlay.Ice,
         TileKind.Village when skills.CanBeach() => true,
-        _ => overlay == TileOverlay.Flooded && !skills.HasSkill(Skill.Carry),
+        _ => overlay == TileOverlay.Flooded,
       };
     }
     return tile.Kind switch {
@@ -297,6 +297,8 @@ public enum TroopStatusFlags : byte {
   Frozen = 1,
   Poisoned = 2,
   Boosted = 4,
+  /// <summary>Inside of a bubble, which carries it further.</summary>
+  Bubbled = 8,
 }
 
 [JsonConverter(typeof(CamelCaseEnumConverter<TroopType>))]
@@ -355,6 +357,7 @@ public enum TroopType {
   [EnumMember(Value = "shark")] Shark = 51,
   [EnumMember(Value = "jelly")] Jelly = 52,
   [EnumMember(Value = "puffer")] Puffer = 53,
+  [EnumMember(Value = "mermaidDagger")] MermaidDagger = 54,
 }
 
 public class TroopsSerializedData {

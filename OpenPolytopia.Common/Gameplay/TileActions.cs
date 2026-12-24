@@ -24,6 +24,16 @@ public enum TileActionKind : uint {
   UpgradeScout = 15,
   UpgradeRammer = 16,
   UpgradeBomber = 17,
+  /// <summary>Aquarion let the water in where one of their units stands.</summary>
+  Flood = 18,
+  /// <summary>Everybody else fills the hole up again.</summary>
+  Drain = 19,
+  /// <summary>A crew leaves its ship on a bridge, or on flooded land.</summary>
+  Disembark = 20,
+  /// <summary>Crops for a flooded field.</summary>
+  Fertilize = 21,
+  /// <summary>Microbes eat a building until the end of the turn, and give back what it was made of.</summary>
+  Decompose = 22,
 }
 
 /// <summary>What was inside a ruin.</summary>
@@ -43,7 +53,8 @@ public static class TileActions {
   public const uint STARFISH_STARS = 8;
   public const uint RUIN_STARS = 10;
   private const uint GROW_FOREST_COST = 5;
-  private const uint BURN_FOREST_COST = 5;
+  private const uint BURN_FOREST_COST = 3;
+  private const uint FERTILIZE_COST = 3;
   private const uint ENCHANT_COST = 3;
   private const uint SUPER_UNIT_REFUND = 5;
   private const uint HEAL_AT_HOME = 4;
@@ -54,14 +65,15 @@ public static class TileActions {
   /// <summary>Whether an action is up to the unit on the tile, and not something done to the land.</summary>
   public static bool IsForTroop(TileActionKind action) => action is not (TileActionKind.GrowForest or
     TileActionKind.BurnForest or TileActionKind.ClearForest or TileActionKind.DestroyBuilding or
-    TileActionKind.EnchantAnimal or TileActionKind.BreakIce);
+    TileActionKind.EnchantAnimal or TileActionKind.BreakIce or TileActionKind.Fertilize or TileActionKind.Decompose);
 
   /// <summary>Whether a player can take an action on a tile, and if not, why.</summary>
   public static GameActionResult Check(IMatch match, int playerId, Vector2I position, TileActionKind action) {
     if (!match.IsInside(position)) return GameActionResult.InvalidPosition;
     var result = action switch {
       TileActionKind.GrowForest or TileActionKind.BurnForest or TileActionKind.ClearForest or
-        TileActionKind.DestroyBuilding or TileActionKind.EnchantAnimal => CheckLand(match, playerId, position, action),
+        TileActionKind.DestroyBuilding or TileActionKind.EnchantAnimal or TileActionKind.Fertilize or
+        TileActionKind.Decompose => CheckLand(match, playerId, position, action),
       TileActionKind.BreakIce => CheckBreakIce(match, playerId, position),
       _ when Enum.IsDefined(action) => CheckTroop(match, playerId, position, action),
       _ => GameActionResult.InvalidParameters,
@@ -75,6 +87,7 @@ public static class TileActions {
   public static uint CostOf(IMatch match, TileActionKind action) => action switch {
     TileActionKind.GrowForest => GROW_FOREST_COST,
     TileActionKind.BurnForest => BURN_FOREST_COST,
+    TileActionKind.Fertilize => FERTILIZE_COST,
     TileActionKind.EnchantAnimal => ENCHANT_COST,
     TileActionKind.UpgradeScout or TileActionKind.UpgradeRammer or TileActionKind.UpgradeBomber =>
       match.Troops[UpgradeOf(action)].UpgradeCost,
@@ -106,23 +119,16 @@ public static class TileActions {
     match.Troops[position].Hp < match.MaxHpAt(position) ||
     match.GetTroopStatus(position).HasFlag(TroopStatusFlags.Poisoned);
 
-  /// <summary>Turns a unit needs to grow up; dragon tamers get them sooner.</summary>
-  public static uint GrowthTurnsOf(IMatch match, Vector2I position) {
-    var troop = match.Troops[position];
-    var turns = match.Troops[troop.Type].GrowthTurns;
-    var isTamed = match.TribeOf((int)troop.Player) == TribeType.Elyrion &&
-                  match.Unlocks((int)troop.Player, TechIds.CHIVALRY);
-    return isTamed && turns > 1 ? turns - 1 : turns;
-  }
-
   private static GameActionResult CheckLand(IMatch match, int playerId, Vector2I position, TileActionKind action) {
-    var isElyrion = match.TribeOf(playerId) == TribeType.Elyrion;
+    var tribe = match.TribeOf(playerId);
     var (tech, isForTribe) = action switch {
       TileActionKind.GrowForest => (TechIds.SPIRITUALISM, true),
-      TileActionKind.BurnForest => (TechIds.CONSTRUCTION, !isElyrion),
-      TileActionKind.ClearForest => (TechIds.FORESTRY, !isElyrion),
-      TileActionKind.EnchantAnimal => (TechIds.HUNTING, isElyrion),
-      _ => (TechIds.CHIVALRY, true),
+      TileActionKind.BurnForest => (TechIds.CONSTRUCTION, tribe is not (TribeType.Elyrion or TribeType.Aquarion or TribeType.Cymanti)),
+      TileActionKind.Fertilize => (TechIds.CONSTRUCTION, tribe == TribeType.Aquarion),
+      TileActionKind.Decompose => (TechIds.CONSTRUCTION, tribe == TribeType.Cymanti),
+      TileActionKind.ClearForest => (TechIds.FORESTRY, tribe != TribeType.Elyrion),
+      TileActionKind.EnchantAnimal => (TechIds.HUNTING, tribe == TribeType.Elyrion),
+      _ => (TechIds.CHIVALRY, tribe != TribeType.Cymanti),
     };
     if (!isForTribe || !match.Unlocks(playerId, tech)) return GameActionResult.TechLocked;
     var tile = match.Grid[position];
@@ -135,7 +141,10 @@ public static class TileActions {
       TileActionKind.ClearForest => isBare && tile is { Kind: TileKind.Forest, Modifier: 0 },
       TileActionKind.EnchantAnimal =>
         isBare && tile.Kind == TileKind.Forest && tile.Modifier == (int)ForestTileModifier.Animal,
-      _ => tile.Building != 0 && tile.Wonder == Wonder.None && tile.Kind != TileKind.Village,
+      TileActionKind.Fertilize =>
+        isBare && tile is { Kind: TileKind.Field, Modifier: 0 } && match.GetOverlay(position) == TileOverlay.Flooded,
+      // Whoever destroys something may just as well do it with a ruin that is in the way.
+      _ => (tile.Building != 0 || tile.Ruin) && tile.Wonder == Wonder.None && tile.Kind != TileKind.Village && !Construction.IsDecaying(tile),
     };
     if (!suits) return GameActionResult.WrongTile;
     // The new polytaur takes the tile: whoever is on it needs room to step aside.
@@ -148,11 +157,18 @@ public static class TileActions {
   private static GameActionResult CheckBreakIce(IMatch match, int playerId, Vector2I position) {
     if (match.TribeOf(playerId) == TribeType.Polaris) return GameActionResult.InvalidParameters;
     if (match.GetOverlay(position) != TileOverlay.Ice) return GameActionResult.WrongTile;
+    // Nobody saws off the ice that somebody is standing on, not even themselves.
+    if (match.Troops[position] is var troop && troop.IsValid() &&
+        !match.Troops[troop.Type].Skills.CanEnter(match.Grid[position], canClimb: true))
+      return GameActionResult.TileOccupied;
     if (IceBreakerNear(match, playerId, position, out var sawFriend) != null) return GameActionResult.Ok;
     return sawFriend ? GameActionResult.TroopAlreadyActed : GameActionResult.NoTroop;
   }
 
-  /// <summary>The unit that would break the ice on a tile: one that stands there or next to it, with its turn ahead.</summary>
+  /// <summary>
+  /// The unit that would break the ice on a tile: one that stands there or next to it, with its turn ahead. Whoever is quick enough to
+  /// attack after a move can do this as well.
+  /// </summary>
   public static Vector2I? IceBreakerNear(IMatch match, int playerId, Vector2I position, out bool sawFriend) {
     sawFriend = false;
     for (var dy = -1; dy <= 1; dy++) {
@@ -162,14 +178,17 @@ public static class TileActions {
             match.Troops[candidate].Type == TroopType.Segment)
           continue;
         sawFriend = true;
-        if (match.IsFresh(candidate)) return candidate;
+        if (match.IsFresh(candidate) || (match.Troops[candidate] is { Attacked: false } && match.Troops[match.Troops[candidate].Type].Skills.HasSkill(Skill.Dash) &&
+                                         !match.GetTroopStatus(candidate).HasFlag(TroopStatusFlags.Frozen)))
+          return candidate;
       }
     }
     return null;
   }
 
   private static GameActionResult CheckTroop(IMatch match, int playerId, Vector2I position, TileActionKind action) {
-    if (action == TileActionKind.Disband && !match.Unlocks(playerId, TechIds.FREE_SPIRIT))
+    if ((action == TileActionKind.Disband && !match.Unlocks(playerId, TechIds.FREE_SPIRIT)) ||
+        (action == TileActionKind.Flood && !(IsSwimmer(match, playerId) && match.Unlocks(playerId, TechIds.ROADS))))
       return GameActionResult.TechLocked;
     var troop = match.Troops[position];
     if (!troop.IsValid()) return GameActionResult.NoTroop;
@@ -194,7 +213,14 @@ public static class TileActions {
         ? GameActionResult.Ok
         : GameActionResult.InvalidParameters,
       TileActionKind.ExamineRuin => tile.Ruin ? GameActionResult.Ok : GameActionResult.WrongTile,
-      TileActionKind.HarvestStarfish => CheckStarfish(match, playerId, tile, skills),
+      TileActionKind.HarvestStarfish => CheckStarfish(match, playerId, tile),
+      TileActionKind.Flood => Combat.CanFlood(match, position) ? GameActionResult.Ok : GameActionResult.WrongTile,
+      TileActionKind.Drain => IsSwimmer(match, playerId)
+        ? GameActionResult.InvalidParameters
+        : match.GetOverlay(position) == TileOverlay.Flooded && !Construction.IsPort(tile) && !skills.HasSkill(Skill.Water)
+          ? GameActionResult.Ok
+          : GameActionResult.WrongTile,
+      TileActionKind.Disembark => CheckDisembark(match, playerId, position, skills),
       TileActionKind.Promote => CheckPromote(match, position, troop, skills),
       TileActionKind.UpgradeScout or TileActionKind.UpgradeRammer or TileActionKind.UpgradeBomber =>
         CheckUpgrade(match, playerId, tile, troop, UpgradeOf(action)),
@@ -206,7 +232,8 @@ public static class TileActions {
     var hasTurn = action switch {
       TileActionKind.Promote or TileActionKind.UpgradeScout or TileActionKind.UpgradeRammer or
         TileActionKind.UpgradeBomber => true,
-      TileActionKind.Explode => !troop.Attacked && !isFrozen,
+      // There is always strength left for this, also after a blow.
+      TileActionKind.Explode => (!troop.Attacked || match.GetTroopNote(position).StruckOnce) && !isFrozen,
       _ => match.IsFresh(position),
     };
     return hasTurn ? GameActionResult.Ok : GameActionResult.TroopAlreadyActed;
@@ -230,10 +257,22 @@ public static class TileActions {
            (mine.Player == theirs.Player || match.AreTeammates((int)mine.Player, (int)theirs.Player));
   }
 
-  private static GameActionResult CheckStarfish(IMatch match, int playerId, Tile tile, Skill[] skills) {
-    if (!TroopMovement.IsWater(tile) || tile.Modifier != (int)WaterTileModifier.Star || skills.Walks())
-      return GameActionResult.WrongTile;
+  /// <summary>However somebody has got to a starfish, aboard, on the ice or by air, they can pick it up.</summary>
+  private static GameActionResult CheckStarfish(IMatch match, int playerId, Tile tile) {
+    if (!TroopMovement.IsWater(tile) || tile.Modifier != (int)WaterTileModifier.Star) return GameActionResult.WrongTile;
     return match.Unlocks(playerId, TechIds.NAVIGATION) ? GameActionResult.Ok : GameActionResult.TechLocked;
+  }
+
+  /// <summary>Aquarion let water in and never out, and with everybody else it's the other way around.</summary>
+  private static bool IsSwimmer(IMatch match, int playerId) => match.TribeOf(playerId) == TribeType.Aquarion;
+
+  private static GameActionResult CheckDisembark(IMatch match, int playerId, Vector2I position, Skill[] skills) {
+    if (!skills.HasSkill(Skill.Carry)) return GameActionResult.InvalidTroopType;
+    var tile = match.Grid[position];
+    return (TroopMovement.IsGround(tile) || TroopMovement.IsBridge(tile)) &&
+           match.CanStand(playerId, match.GetTroopNote(position).Carried ?? TroopType.Warrior, position)
+      ? GameActionResult.Ok
+      : GameActionResult.WrongTile;
   }
 
   private static GameActionResult CheckPromote(IMatch match, Vector2I position, TroopData troop, Skill[] skills) {

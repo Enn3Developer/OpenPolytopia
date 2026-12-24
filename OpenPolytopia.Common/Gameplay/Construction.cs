@@ -6,34 +6,38 @@ using Godot;
 /// <summary>What can be built where, and what it gives.</summary>
 public static class Construction {
   private const uint MAX_TEMPLE_LEVEL = 5;
-  private const uint TURNS_PER_TEMPLE_LEVEL = 3;
+  private const uint TURNS_PER_TEMPLE_LEVEL = 2;
   /// <summary>Turns between two animals that a sanctuary calls.</summary>
   public const uint SANCTUARY_PERIOD = 3;
-  /// <summary>Fungi get a level taller every turn, up to this one.</summary>
-  public const uint MAX_FUNGI_LEVEL = 3;
+  /// <summary>Fungi get a level taller every turn, up to this one. Microbes help them to one more.</summary>
+  public const uint FUNGI_LEVELS = 2;
   /// <summary>Health that a mycelium gives to the units around it at the end of their turn.</summary>
   public const uint MYCELIUM_HEALTH = 4;
-  /// <summary>What a tile has in place of a resource when a mycelium, and not an ice bank, stands on it.</summary>
-  private const int MYCELIUM_MODIFIER = 3;
+  /// <summary>The number of all the buildings that have their name written on their tile instead, see <see cref="SiteData"/>.</summary>
+  private const int OTHER = (int)FieldTileBuilding.Other;
 
   private static readonly BuildingType[] _types = Enum.GetValues<BuildingType>();
+  /// <summary>What Aquarion put on the water as well: everything that needs a place, and nothing that comes out of the ground.</summary>
+  private static readonly BuildingType[] _afloat = [BuildingType.Sawmill, BuildingType.Windmill, BuildingType.Forge, BuildingType.Market, BuildingType.Temple];
 
   /// <summary>Whether a player can put up a building on a tile, and if not, why.</summary>
   public static GameActionResult Check(IMatch match, int playerId, Vector2I position, BuildingType type) {
     if (!match.IsInside(position)) return GameActionResult.InvalidPosition;
     if (match.Buildings[type] is not { } building) return GameActionResult.InvalidBuilding;
-    if (!building.IsFor(match.TribeOf(playerId))) return GameActionResult.TechLocked;
+    var tribe = match.TribeOf(playerId);
+    if (!building.IsFor(tribe)) return GameActionResult.TechLocked;
 
     var place = CheckPlace(match, playerId, position, type, building);
     if (place != GameActionResult.Ok) return place;
     if (building.Wonder != Wonder.None) return Monuments.CheckBuild(match, playerId, building.Wonder);
-    if (building.RequiredTech != null && !match.Unlocks(playerId, building.RequiredTech))
-      return GameActionResult.TechLocked;
+    if (building.TechFor(tribe) is { } tech && !match.Unlocks(playerId, tech)) return GameActionResult.TechLocked;
     if (type is not (BuildingType.Road or BuildingType.Bridge)) {
       var cityId = (uint)match.Grid[position].City;
       if (type == BuildingType.IceBank && HasIceBank(match, playerId)) return GameActionResult.BuildingAlreadyInCity;
       if (building.UniquePerCity && CityHas(match, cityId, type)) return GameActionResult.BuildingAlreadyInCity;
-      if (type == BuildingType.Market && MarketStars(match, position) == 0) return GameActionResult.MissingResource;
+      if ((type == BuildingType.Market && MarketStars(match, position) == 0) ||
+          (type == BuildingType.Clathrus && ClathrusStars(match, playerId, position) == 0))
+        return GameActionResult.MissingResource;
     }
     return match.StarsOf(playerId) < (int)building.Cost ? GameActionResult.NotEnoughStars : GameActionResult.Ok;
   }
@@ -44,19 +48,23 @@ public static class Construction {
     var overlay = match.GetOverlay(position);
     var isWater = TroopMovement.IsWater(tile);
     return type switch {
-      BuildingType.Road => tile.Kind is TileKind.Field or TileKind.Forest,
+      BuildingType.Fruit => tile.Kind == TileKind.Field || HasNectar(match, position),
+      BuildingType.Road => tile.Kind is TileKind.Field or TileKind.Forest && overlay != TileOverlay.Flooded,
       BuildingType.Bridge => BridgeDirectionAt(match, playerId, position) != null,
-      BuildingType.WaterTemple or BuildingType.Clathrus or BuildingType.Atoll => isWater,
+      BuildingType.Port => tile.Kind == TileKind.Water || (tile.Kind == TileKind.Field && overlay == TileOverlay.Flooded),
+      BuildingType.Forge when tile.Kind == TileKind.Forest => true,
+      BuildingType.Sanctuary => tile.Kind is TileKind.Field or TileKind.Forest or TileKind.Mountain,
+      BuildingType.WaterTemple or BuildingType.Atoll => isWater,
       // Fungi take the place of the trees that the spores have eaten.
       BuildingType.Fungi => tile.Kind == TileKind.Field || (tile.Kind == TileKind.Forest && overlay == TileOverlay.Spores),
-      BuildingType.Mycelium =>
-        tile.Kind is TileKind.Field or TileKind.Forest && tile.Modifier == 0 && !tile.Ruin,
-      BuildingType.Outpost => isWater && overlay == TileOverlay.Ice,
+      BuildingType.Mycelium => (tile.Kind is TileKind.Field or TileKind.Forest || (isWater && overlay == TileOverlay.Algae)) && tile.Modifier == 0,
+      BuildingType.Outpost or BuildingType.IceTemple => isWater && overlay == TileOverlay.Ice,
       BuildingType.Algae => isWater && overlay is not (TileOverlay.Ice or TileOverlay.Algae),
       BuildingType.IceBank => tile.Kind == building.Kind || (isWater && overlay == TileOverlay.Ice),
       _ when building.Wonder != Wonder.None =>
-        tile.Kind is TileKind.Field or TileKind.Water && tile.Modifier == 0 && !tile.Ruin && !tile.Roads,
-      _ => tile.Kind == building.Kind,
+        tile.Kind is TileKind.Field or TileKind.Water && tile.Modifier == 0 && !tile.Roads,
+      _ => tile.Kind == building.Kind ||
+           (isWater && Array.IndexOf(_afloat, type) >= 0 && match.TribeOf(playerId) == TribeType.Aquarion),
     };
   }
 
@@ -75,13 +83,15 @@ public static class Construction {
     if (tile.Owner != playerId) return GameActionResult.TileNotOwned;
     if (tile.City == 0 || match.FindCity((uint)tile.City) is not { } city || city.Owner != playerId)
       return GameActionResult.TileNotInCity;
-    if (tile.Building != 0 || tile.Wonder != Wonder.None || (tile.Roads && tile.Kind == TileKind.Water))
+    // Nobody builds on a ruin before somebody has had a look inside.
+    if (tile.Building != 0 || tile.Wonder != Wonder.None || tile.Ruin || (tile.Roads && tile.Kind == TileKind.Water))
       return GameActionResult.TileOccupied;
     return HasResource(match, position, type, building) ? GameActionResult.Ok : GameActionResult.MissingResource;
   }
 
   private static bool HasResource(IMatch match, Vector2I position, BuildingType type, Building building) {
     var tile = match.Grid[position];
+    if (type == BuildingType.Fruit && HasNectar(match, position)) return true;
     if (type == BuildingType.Fungi) return HasSpores(match, position);
     if (type == BuildingType.AquaFarm) return HasKelp(tile);
     return building.RequiresResource == ResourceType.None ||
@@ -101,27 +111,42 @@ public static class Construction {
     match.GetOverlay(position) == TileOverlay.Spores ||
     match.Grid[position] is { Kind: TileKind.Field, Modifier: (int)FieldTileModifier.Crop };
 
-  /// <summary>How tall fungi are: a level more for every turn since somebody planted them.</summary>
-  public static uint FungiLevel(IMatch match, Vector2I position) {
-    var planted = match.GetBuiltTurn(position);
-    return planted == 0 || match.Turn < planted ? 1 : Math.Min(MAX_FUNGI_LEVEL, 1 + match.Turn - planted);
-  }
+  /// <summary>How tall fungi are.</summary>
+  public static uint FungiLevel(IMatch match, Vector2I position) =>
+    match.CityAt(position) == null ? Math.Max(1, match.Grid[position].GetCustomData<SiteData>().Level) : 1;
+
+  /// <summary>How tall the fungi of a player can get.</summary>
+  public static uint MaxFungiLevel(IMatch match, int playerId) =>
+    FUNGI_LEVELS + (match.TribeOf(playerId) == TribeType.Cymanti && match.Unlocks(playerId, TechIds.CONSTRUCTION) ? 1u : 0u);
+
+  /// <summary>Whether there is a fruit on top of the algae.</summary>
+  public static bool HasNectar(IMatch match, Vector2I position) =>
+    match.GetOverlay(position) == TileOverlay.Algae && match.Grid[position] is var tile && TroopMovement.IsWater(tile) &&
+    tile.GetCustomData<SiteData>().HasNectar;
+
+  /// <summary>Whether something on a tile will be gone at the end of the turn.</summary>
+  public static bool IsDecaying(Tile tile) => tile.Kind != TileKind.Village && tile.GetCustomData<SiteData>().IsDecaying;
+
+  /// <summary>Whether a tile is under the spell of Polaris: frozen water, or land that has become theirs.</summary>
+  public static bool IsFrozen(IMatch match, Vector2I position) => match.Grid[position] is var tile && TroopMovement.IsWater(tile)
+    ? match.GetOverlay(position) == TileOverlay.Ice
+    : tile.Biome == TribeType.Polaris;
 
   /// <summary>The building that stands on a tile.</summary>
   public static BuildingType? TypeAt(IMatch match, Vector2I position) {
     var tile = match.Grid[position];
     if (tile.Wonder != Wonder.None) return Monuments.BuildingOf(tile.Wonder);
     if (tile.Building == 0) return null;
+    // The replays of matches from before 0.4.0 have no names on their tiles, and there were only these two.
+    if (tile.Building == OTHER) return tile.GetCustomData<SiteData>().Building ?? (tile.Modifier == 3 ? BuildingType.Mycelium : BuildingType.IceBank);
     var kind = tile.Kind == TileKind.Ocean ? TileKind.Water : tile.Kind;
-    if (IsMycelium(tile)) return BuildingType.Mycelium;
-    if (IsIceBank(tile)) return BuildingType.IceBank;
     if (IsAquaFarm(tile)) return BuildingType.AquaFarm;
     if (IsAtoll(tile)) return BuildingType.Atoll;
     // Fungi and farms look the same to the tile: who owns the land tells them apart.
     if (kind == TileKind.Field && tile.Building == (int)FieldTileBuilding.Farm)
       return match.TribeOf(tile.Owner) == TribeType.Cymanti ? BuildingType.Fungi : BuildingType.Farm;
     foreach (var type in _types) {
-      if (match.Buildings[type] is { TileBuilding: not 0 } building && building.Kind == kind &&
+      if (match.Buildings[type] is { TileBuilding: not (0 or OTHER) } building && building.Kind == kind &&
           building.TileBuilding == tile.Building)
         return type;
     }
@@ -136,21 +161,21 @@ public static class Construction {
   };
 
   /// <summary>Stars a building earns every turn.</summary>
-  public static int StarsAt(IMatch match, Vector2I position) {
-    var tile = match.Grid[position];
-    if (IsMarket(tile)) return MarketStars(match, position);
-    if (IsClathrus(tile)) return ClathrusStars(match, tile.Owner, position);
-    return IsSanctuary(tile) ? SanctuaryStars(match, position) : 0;
-  }
+  public static int StarsAt(IMatch match, Vector2I position) => TypeAt(match, position) switch {
+    BuildingType.Market => MarketStars(match, position),
+    BuildingType.Clathrus => ClathrusStars(match, match.Grid[position].Owner, position),
+    BuildingType.Sanctuary => SanctuaryStars(match, position),
+    _ => 0,
+  };
 
-  /// <summary>A clathrus earns a star for all the algae around it, in the waters of friends.</summary>
+  /// <summary>A clathrus is the market of those who live on fungi: a star for every level of the ones around it, if friends grow them.</summary>
   public static int ClathrusStars(IMatch match, int playerId, Vector2I position) {
     var stars = 0;
     foreach (var neighbor in match.NeighborsOf(position)) {
-      var owner = match.Grid[neighbor].Owner;
-      if (owner != 0 && match.AreFriends(playerId, owner) && match.GetOverlay(neighbor) == TileOverlay.Algae) stars++;
+      if (TypeAt(match, neighbor) == BuildingType.Fungi && match.AreFriends(playerId, match.Grid[neighbor].Owner))
+        stars += (int)FungiLevel(match, neighbor);
     }
-    return stars;
+    return Economy.ClampMarket(stars);
   }
 
   /// <summary>A market earns a star for every level of the workshops around it.</summary>
@@ -210,12 +235,6 @@ public static class Construction {
   private static bool IsExplored(IMatch match, int playerId, Vector2I position) =>
     match.ExploredBy(playerId)(match.Grid.GridPositionToIndex(position));
 
-  public static bool IsMarket(Tile tile) =>
-    tile.Kind == TileKind.Field && tile.Building == (int)FieldTileBuilding.Market;
-
-  public static bool IsClathrus(Tile tile) =>
-    TroopMovement.IsWater(tile) && tile.Building == (int)WaterTileBuilding.Clathrus;
-
   /// <summary>The crops of the sea, that only Aquarion farm.</summary>
   public static bool HasKelp(Tile tile) => tile is { Kind: TileKind.Ocean, Modifier: (int)OceanTileModifier.Kelp };
 
@@ -228,23 +247,33 @@ public static class Construction {
   public static bool IsAtoll(Tile tile) =>
     TroopMovement.IsWater(tile) && tile.Building == (int)WaterTileBuilding.Reef && !HasKelp(tile);
 
-  public static bool IsSanctuary(Tile tile) =>
-    tile.Kind == TileKind.Forest && tile.Building == (int)ForestTileBuilding.Sanctuary;
+  /// <summary>Whether land units go aboard here: ports are by the sea, or on land that somebody has flooded.</summary>
+  public static bool IsPort(Tile tile) =>
+    tile is { Kind: TileKind.Water, Building: (int)WaterTileBuilding.Port } || IsOther(tile, BuildingType.Port);
 
-  /// <summary>Ice banks stand on fields and on frozen water alike, always with the same number.</summary>
-  public static bool IsIceBank(Tile tile) => tile.Building == (int)FieldTileBuilding.Altar && !IsMycelium(tile) &&
-    tile.Kind is TileKind.Field or TileKind.Water or TileKind.Ocean;
+  public static bool IsIceBank(Tile tile) => IsOther(tile, BuildingType.IceBank);
+  public static bool IsMycelium(Tile tile) => IsOther(tile, BuildingType.Mycelium);
 
-  /// <summary>
-  /// A mycelium shares its number with the ice bank, because fields have none left. It works for whoever has the land,
-  /// so the tribe of the owner can't tell them apart: the mark that <see cref="Plant"/> leaves does.
-  /// </summary>
-  public static bool IsMycelium(Tile tile) => tile is {
-    Kind: TileKind.Field or TileKind.Forest, Building: (int)FieldTileBuilding.Altar, Modifier: MYCELIUM_MODIFIER
-  };
+  private static bool IsOther(Tile tile, BuildingType type) =>
+    tile is { Building: OTHER, Kind: not TileKind.Village } && tile.GetCustomData<SiteData>().Building == type;
 
-  public static void Plant(ref Tile tile) =>
-    (tile.Building, tile.Modifier) = ((int)FieldTileBuilding.Altar, MYCELIUM_MODIFIER);
+  /// <summary>Writes a building on its tile: with its number if it's on its own kind of land, and with its name anywhere else.</summary>
+  public static void Place(ref Tile tile, BuildingType type, Building building) {
+    ArgumentNullException.ThrowIfNull(building);
+    var isAtHome = tile.Kind == building.Kind || (building.Kind == TileKind.Water && tile.Kind == TileKind.Ocean);
+    tile.Building = isAtHome ? building.TileBuilding : OTHER;
+    var site = tile.GetCustomData<SiteData>();
+    (site.Building, site.Level) = (tile.Building == OTHER ? type : null, type == BuildingType.Fungi ? 1u : 0u);
+    tile.SetCustomData(site);
+  }
+
+  /// <summary>Leaves nothing of a building on its tile.</summary>
+  public static void Clear(ref Tile tile) {
+    tile.Building = 0;
+    var site = tile.GetCustomData<SiteData>();
+    (site.Building, site.Level, site.IsDecaying) = (null, 0, false);
+    tile.SetCustomData(site);
+  }
 
   public static bool HasIceBank(IMatch match, int playerId) {
     var cells = match.Grid.Size * match.Grid.Size;
@@ -254,17 +283,22 @@ public static class Construction {
     return false;
   }
 
+  /// <summary>Whether a building that others put on land stands in the water, on something that holds it up.</summary>
+  public static bool IsAfloat(Tile tile, BuildingType type) => TroopMovement.IsWater(tile) && Array.IndexOf(_afloat, type) >= 0;
+
+  /// <summary>How many buildings of a kind there are around a tile. Whatever grows is a farm to a mill.</summary>
   public static int CountAround(IMatch match, Vector2I position, BuildingType? type) {
-    if (type == null || match.Buildings[type.Value] is not { } building) return 0;
+    if (type == null) return 0;
     var count = 0;
     foreach (var neighbor in match.NeighborsOf(position)) {
-      var tile = match.Grid[neighbor];
-      if ((tile.Kind == building.Kind && tile.Building == building.TileBuilding) ||
-          (type == BuildingType.Farm && IsAquaFarm(tile)))
-        count++;
+      if (TypeAt(match, neighbor) is { } other && ProductOf(other) == type) count++;
     }
     return count;
   }
+
+  /// <summary>What the workshops around a building make of it: fungi and kelp go to the mill like any other crop.</summary>
+  public static BuildingType ProductOf(BuildingType type) =>
+    type is BuildingType.Fungi or BuildingType.AquaFarm ? BuildingType.Farm : type;
 
   private static bool CityHas(IMatch match, uint cityId, BuildingType type) {
     var cells = match.Grid.Size * match.Grid.Size;

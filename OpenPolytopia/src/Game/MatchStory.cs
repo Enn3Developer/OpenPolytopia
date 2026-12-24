@@ -83,7 +83,9 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     var (attackerHp, defenderHp) = (attacker.IsValid() ? attacker.Hp : 0u, defender.IsValid() ? defender.Hp : 0u);
     // Once they are gone nobody remembers what they were called.
     var (attackerName, defenderName) = (state.VeteranNameAt(packet.From), state.VeteranNameAt(packet.Target));
+    var wasDry = state.GetOverlay(packet.Target) != TileOverlay.Flooded;
     Apply(packet.Update, packet.From, packet.Target, packet.AttackerPosition);
+    if (wasDry && state.GetOverlay(packet.Target) == TileOverlay.Flooded) board.HoldWater(packet.Target);
     board.AnimateCombat(packet.From, packet.Target, defenderHp > packet.DefenderHp ? defenderHp - packet.DefenderHp : 0u,
       attackerHp > packet.AttackerHp ? attackerHp - packet.AttackerHp : 0u, packet.DefenderKilled);
     if (packet.DefenderKilled || packet.AttackerKilled) OnShake?.Invoke(0.09f, 0.18f);
@@ -179,18 +181,34 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       TileActionKind.Swarm => ("Boosted!", _gold),
       TileActionKind.EnchantAnimal => ("Enchanted!", UiTheme.Magic),
       TileActionKind.FreezeArea => ("Frozen!", UiTheme.Sea),
+      TileActionKind.Flood => ("Flooded!", UiTheme.Sea),
+      TileActionKind.Drain => ("Dry again", UiTheme.Cream),
+      TileActionKind.Fertilize => ("Fertilized", UiTheme.Cream),
+      TileActionKind.Decompose => ("Decomposing", UiTheme.Toxic),
+      TileActionKind.Disembark => ("Ashore", UiTheme.Cream),
       TileActionKind.UpgradeScout or TileActionKind.UpgradeRammer or TileActionKind.UpgradeBomber =>
         (TechCatalog.TroopDisplayName(TileActions.UpgradeOf(action)), UiTheme.Cream),
       // Health, stars of a promotion and the treasures of ruins speak for themselves.
       _ => ("", UiTheme.Cream),
     };
-    Sounds?.PlayBuild();
+    PlayAction(action);
+    if (action is TileActionKind.Flood or TileActionKind.Drain or TileActionKind.HarvestStarfish or TileActionKind.Fertilize) board.SpawnSplash(packet.Position);
     if (text.Length > 0) board.SpawnFloatingText(packet.Position, text, accent);
     if (action == TileActionKind.Explode) {
       OnShake?.Invoke(0.08f, 0.16f);
       board.SpawnBurst(packet.Position, UiTheme.Toxic, 12);
     }
     if (action == TileActionKind.ExamineRuin) TellAboutRuin(packet, knownBefore);
+  }
+
+  /// <summary>Water splashes, ice breaks, plants rustle, and everything else is done with a hammer.</summary>
+  private void PlayAction(TileActionKind action) {
+    switch (action) {
+      case TileActionKind.Flood or TileActionKind.Drain or TileActionKind.Disembark or TileActionKind.HarvestStarfish: Sounds?.PlaySplash(); break;
+      case TileActionKind.BreakIce or TileActionKind.FreezeArea: Sounds?.PlayGlass(0.8f, 0.8f); break;
+      case TileActionKind.GrowForest or TileActionKind.Fertilize or TileActionKind.Decompose: Sounds?.PlayRustle(1f); break;
+      default: Sounds?.PlayBuild(); break;
+    }
   }
 
   private void TellAboutRuin(TileActionAppliedPacket packet, List<string> knownBefore) {

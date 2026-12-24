@@ -9,7 +9,8 @@ using OpenPolytopia.Common.Gameplay;
 using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>
-/// What happens if the selected unit goes for a tile; <c>Imagined</c> when it can't right now, and it is only good to know.
+/// What happens if the selected unit goes for a tile; <c>Imagined</c> when it can't right now, and it is only good to know, and
+/// <c>Drenches</c> when there is nobody there and only the ground gets wet.
 /// </summary>
 public readonly record struct AttackTargetInfo(
   Vector2I Position,
@@ -18,7 +19,8 @@ public readonly record struct AttackTargetInfo(
   bool KillsTarget,
   bool KillsAttacker,
   bool Converts = false,
-  bool Imagined = false);
+  bool Imagined = false,
+  bool Drenches = false);
 
 /// <summary>What an enemy could do in its next turn: where it could go, and who it could hit.</summary>
 public sealed record Threat(HashSet<Vector2I> Reach, List<Vector2I> Targets);
@@ -503,7 +505,7 @@ public partial class ClientGameState : IMatch {
     ((uint)(GetPlayer((uint)playerId)?.ResearchedTechs.Count ?? 0), (uint)(_branchTypes.Length * SubTreeTech.MAX_NODES));
 
   PlayerProgress? IMatch.ProgressOf(int playerId) => GetPlayer((uint)playerId) is { } p
-    ? new PlayerProgress(p.Kills, p.PeacefulTurns, p.Lighthouses, p.MonumentsReady, p.MonumentsBuilt,
+    ? new PlayerProgress(p.Kills, p.PeacefulTurns, p.Converts, p.Lighthouses, p.MonumentsReady, p.MonumentsBuilt,
       DiplomacyIncome(p.PlayerId), p is { Alive: true, BotDifficulty: 4 })
     : null;
 }

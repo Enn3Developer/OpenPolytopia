@@ -34,6 +34,12 @@
         "tile_building": 0,
         "cost": 2,
         "required_tech": "fishing",
+        "tech_of": [
+          {
+            "tribe": "polaris",
+            "tech": "ramming"
+          }
+        ],
         "population": 1,
         "requires_resource": "fish",
         "consumes_resource": true
@@ -101,7 +107,10 @@
         "population": 0,
         "unique_per_city": true,
         "adjacent_to": "farm",
-        "adjacent_population": 1
+        "adjacent_population": 1,
+        "not_for": [
+          "cymanti"
+        ]
       }
     },
     {
@@ -159,6 +168,12 @@
         "tile_building": 2,
         "cost": 20,
         "required_tech": "meditation",
+        "tech_of": [
+          {
+            "tribe": "cymanti",
+            "tech": "philosophy"
+          }
+        ],
         "population": 1,
         "is_temple": true
       }
@@ -171,7 +186,22 @@
         "cost": 20,
         "required_tech": "aquatism",
         "population": 1,
-        "is_temple": true
+        "is_temple": true,
+        "not_for": [
+          "polaris"
+        ]
+      }
+    },
+    {
+      "type": "iceTemple",
+      "building": {
+        "kind": "water",
+        "tile_building": 6,
+        "cost": 20,
+        "required_tech": "aquatism",
+        "population": 1,
+        "is_temple": true,
+        "tribe": "polaris"
       }
     },
     {
@@ -183,7 +213,8 @@
         "required_tech": "roads",
         "population": 0,
         "not_for": [
-          "cymanti"
+          "cymanti",
+          "aquarion"
         ]
       }
     },
@@ -252,10 +283,10 @@
       "type": "algae",
       "building": {
         "kind": "water",
-        "tile_building": 4,
+        "tile_building": 0,
         "cost": 5,
         "required_tech": "fishing",
-        "population": 1,
+        "population": 0,
         "tribe": "cymanti"
       }
     },
@@ -274,8 +305,8 @@
     {
       "type": "clathrus",
       "building": {
-        "kind": "water",
-        "tile_building": 5,
+        "kind": "field",
+        "tile_building": 6,
         "cost": 5,
         "required_tech": "trade",
         "population": 0,
@@ -316,7 +347,8 @@
         "required_tech": "roads",
         "population": 0,
         "not_for": [
-          "cymanti"
+          "cymanti",
+          "aquarion"
         ]
       }
     },
@@ -327,7 +359,21 @@
         "tile_building": 0,
         "cost": 0,
         "population": 3,
-        "wonder": "altarOfPeace"
+        "wonder": "altarOfPeace",
+        "not_for": [
+          "cymanti"
+        ]
+      }
+    },
+    {
+      "type": "cultOfCiru",
+      "building": {
+        "kind": "field",
+        "tile_building": 0,
+        "cost": 0,
+        "population": 3,
+        "tribe": "cymanti",
+        "wonder": "cultOfCiru"
       }
     },
     {

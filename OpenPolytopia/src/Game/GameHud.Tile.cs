@@ -19,6 +19,7 @@ public partial class GameHud {
   private static readonly Color _iceTone = Color.FromHtml("#4C9CC4");
   private static readonly Color _poisonTone = Color.FromHtml("#7E9A2C");
   private static readonly Color _boostTone = Color.FromHtml("#D9A02F");
+  private static readonly Color _bubbleTone = Color.FromHtml("#3E9DBB");
   private static readonly Color _prizeGround = Color.FromHtml("#FFF6DC");
 
   private PanelContainer _selection = null!;
@@ -151,7 +152,7 @@ public partial class GameHud {
       _subjectNote.Text = $"{TechCatalog.TroopDisplayName(passenger)} on board";
     }
     else if (stats.GrowsInto is { } grown) {
-      var left = Math.Max(1, (int)TileActions.GrowthTurnsOf(state, pos) - (int)note.Growth);
+      var left = Math.Max(1, (int)stats.GrowthTurns - (int)note.Growth);
       _subjectNote.Text = $"{TechCatalog.TroopDisplayName(grown)} in {left} turn{(left == 1 ? "" : "s")}";
     }
 
@@ -160,6 +161,7 @@ public partial class GameHud {
     if (status.HasFlag(TroopStatusFlags.Frozen)) _subjectTags.AddChild(Ui.Pill("❄ Frozen", _iceTone));
     if (status.HasFlag(TroopStatusFlags.Poisoned)) _subjectTags.AddChild(Ui.Pill("☣ Poisoned", _poisonTone));
     if (status.HasFlag(TroopStatusFlags.Boosted)) _subjectTags.AddChild(Ui.Pill("⚡ Boosted", _boostTone));
+    if (status.HasFlag(TroopStatusFlags.Bubbled)) _subjectTags.AddChild(Ui.Pill("In a bubble", _bubbleTone));
 
     var health = Ui.Counter("heart", $"{troop.Hp}/{maxHp}", "Health");
     if (troop.Hp < maxHp) ((Label)health.GetChild(1)).Paint(UiTheme.Danger);
@@ -228,6 +230,7 @@ public partial class GameHud {
     if (Construction.TypeAt(state, pos) is { } building) return TechCatalog.BuildingDisplayName(building);
     if (tile.Ruin) return "Ancient Ruin";
     if (TroopMovement.IsBridge(tile)) return "Bridge";
+    if (TroopMovement.IsWater(tile) && state.GetOverlay(pos) == TileOverlay.Algae) return "Algae";
     return SeesSpores(state, pos) ? "Spores" : ResourceName(tile) ?? TileKindName(tile.Kind);
   }
 
@@ -239,12 +242,15 @@ public partial class GameHud {
   private static string TileNote(ClientGameState state, Vector2I pos) {
     var tile = state.Grid[pos];
     var kind = TileKindName(tile.Kind);
+    var name = TileName(state, pos);
     var parts = new List<string>(4);
+    if (Construction.IsDecaying(tile)) parts.Add("Gone at the end of the turn");
     if (Construction.IsTemple(state, pos)) parts.Add($"Level {Construction.TempleLevel(state, pos)}");
     else if (Construction.LevelOf(state, pos) is > 0 and var level) parts.Add($"Level {level}");
     if (Construction.StarsAt(state, pos) is > 0 and var stars) parts.Add($"+{stars}★ every turn");
-    if (TileName(state, pos) != kind) parts.Add(kind);
-    if (OverlayName(state.GetOverlay(pos)) is { Length: > 0 } overlay) parts.Add(overlay);
+    if (Construction.HasNectar(state, pos)) parts.Add("Fruit");
+    if (name != kind) parts.Add(kind);
+    if (OverlayName(state.GetOverlay(pos)) is { Length: > 0 } overlay && overlay != name) parts.Add(overlay);
     if (tile.Roads && !TroopMovement.IsBridge(tile)) parts.Add("Road");
     if (IsLighthouse(state, pos)) parts.Add("Lighthouse");
     return string.Join(", ", parts);
@@ -265,7 +271,8 @@ public partial class GameHud {
     var status = state.GetTroopStatus(pos);
     if (status.HasFlag(TroopStatusFlags.Frozen)) facts.Add(("❄ Frozen", "cannot do anything this turn"));
     if (status.HasFlag(TroopStatusFlags.Poisoned)) facts.Add(("☣ Poisoned", "slower and half as good at defending, until it rests"));
-    if (status.HasFlag(TroopStatusFlags.Boosted)) facts.Add(("⚡ Boosted", "+1 movement and +0.5 attack until it is attacked"));
+    if (status.HasFlag(TroopStatusFlags.Boosted)) facts.Add(("⚡ Boosted", "+1 movement until it is attacked"));
+    if (status.HasFlag(TroopStatusFlags.Bubbled)) facts.Add(("In a bubble", "+1 movement until it is attacked, or touches dry land"));
     if (troop.Veteran) facts.Add(("Veteran", $"+{TroopManager.VETERAN_HP} health"));
     if (state.GetTroopNote(pos).Tail is > 0 and var tail) facts.Add(("Tail", $"{tail} segment{(tail == 1 ? "" : "s")} behind it, and no more than one tile per turn"));
     if (Cover(state, pos) is { } cover) facts.Add(cover);
@@ -305,16 +312,18 @@ public partial class GameHud {
     }
     if (Construction.TypeAt(state, pos) is { } building && TechCatalog.BuildingHint(building) is { Length: > 0 } hint)
       facts.Add((TechCatalog.BuildingDisplayName(building), hint));
+    if (Construction.IsDecaying(tile)) facts.Add(("Decomposing", "gone at the end of the turn, and everything it has cost comes back"));
     if (tile.Ruin) facts.Add(("Ancient Ruin", "a unit that starts its turn here can examine it"));
-    if (ResourceName(tile) == "Starfish") facts.Add(("Starfish", "8 stars for a ship that starts its turn here, with Navigation"));
+    if (ResourceName(tile) == "Starfish") facts.Add(("Starfish", $"{TileActions.STARFISH_STARS} stars for a unit that starts its turn here, with {TechCatalog.TechDisplayName(state.TechTreeOf(state.MyPlayerId).Definition.Resolve(TechIds.NAVIGATION))}"));
     if (Construction.HasKelp(tile) && !Construction.IsAquaFarm(tile)) facts.Add(("Kelp", state.TribeOf(state.MyPlayerId) == TribeType.Aquarion ? "room for an Aqua Farm" : "only Aquarion know how to farm it"));
     if (tile.Roads) facts.Add(("Road", "from road to road units move twice as far"));
     if (IsLighthouse(state, pos)) facts.Add(("Lighthouse", "one in every corner: finding it brings people to your capital"));
-    if (SeesSpores(state, pos)) facts.Add(("Spores", "fungi grow here, a little taller every turn"));
+    if (SeesSpores(state, pos)) facts.Add(("Spores", "fungi grow here, and get taller on their own"));
+    if (Construction.HasNectar(state, pos)) facts.Add(("Fruit", "grows on the algae, and can be picked like any other"));
     switch (state.GetOverlay(pos)) {
       case TileOverlay.Ice: facts.Add(("Ice", "can be crossed on foot, not by ship")); break;
-      case TileOverlay.Algae: facts.Add(("Algae", "Cymanti units cross it, the others stop here")); break;
-      case TileOverlay.Flooded: facts.Add(("Flooded", "Aquarion units move faster here")); break;
+      case TileOverlay.Algae: facts.Add(("Algae", "anybody can walk on them, but only Cymanti get across without stopping")); break;
+      case TileOverlay.Flooded: facts.Add(("Flooded", state.TribeOf(state.MyPlayerId) == TribeType.Aquarion ? "land and sea at once: your people swim through it, and ships get stuck" : "land and sea at once: units walk through it, ships get in, and one of your units can drain it")); break;
       case TileOverlay.Spores when !SeesSpores(state, pos): facts.Add(("Spores", "Cymanti can grow fungi here")); break;
     }
     return facts;
@@ -383,7 +392,8 @@ public partial class GameHud {
       var captures = hand.Captures || hand.CapturesLater;
       var count = hand.Builds.Count + hand.Trains.Count + hand.Actions.Count + (hand.Reward >= 2 ? 1 : 0) + (captures ? 1 : 0);
       // Cards get narrower when there are many: all of them always fit beside the sheet.
-      var room = hud.GetViewportWidth() - 330f - TURN_TOKEN - (MARGIN * 4f) - 22f;
+      var sheet = Mathf.Max(330f, hud._selection.GetCombinedMinimumSize().X);
+      var room = hud.GetViewportWidth() - sheet - TURN_TOKEN - (MARGIN * 4f) - 22f;
       var width = Mathf.Clamp((room / Math.Max(1, count)) - 9f, ActionCard.MIN_WIDTH, ActionCard.MAX_WIDTH);
       var cards = new List<ActionCard>(count);
 
@@ -438,6 +448,8 @@ public partial class GameHud {
       TileActionKind.EnchantAnimal => PortraitStudio.Unit(TroopType.Polytaur, _tribe, _color),
       TileActionKind.UpgradeScout or TileActionKind.UpgradeRammer or TileActionKind.UpgradeBomber =>
         PortraitStudio.Unit(TileActions.UpgradeOf(kind), _tribe, _color),
+      // Whoever has been below deck all this time.
+      TileActionKind.Disembark => PortraitStudio.Unit(state.GetTroopNote(hand.Position).Carried ?? TroopType.Warrior, _tribe, _color),
       _ => PortraitStudio.Token(kind switch {
         TileActionKind.Disband => "flag",
         TileActionKind.GrowForest => "sapling",
@@ -453,6 +465,10 @@ public partial class GameHud {
         TileActionKind.ExamineRuin => "magnifier",
         TileActionKind.HarvestStarfish => "starfish",
         TileActionKind.FreezeArea => "snowflake",
+        TileActionKind.Flood => "bucket",
+        TileActionKind.Drain => "sponge",
+        TileActionKind.Fertilize => "watering_can",
+        TileActionKind.Decompose => "leftovers",
         _ => "book",
       }),
     };
@@ -506,6 +522,7 @@ public partial class GameHud {
     if (selectedTile is { } sel && state.GetInfiltratePreview(sel, at) is { } infiltrate)
       return (title, $"Infiltrate — steal {infiltrate.StealStars} stars, {infiltrate.RebelCount} {infiltrate.RebelKind} revolt");
     if (hoveredAttack is { Imagined: true } duel && selectedTile is { } fighter) return (title, $"{note}\n{Thought(state, fighter, duel)}");
+    if (hoveredAttack is { Drenches: true }) return (title, "Click to flood it");
     if (hoveredAttack is { Converts: true, ExpectedDamage: 0 }) return (title, "Click to bring it to your side");
     if (hoveredAttack != null) return ("", "");
     if (TryGetNavalTransitionHint(state, selectedTile, at, reachableTiles) is { } naval) return (title, naval);
@@ -550,7 +567,7 @@ public partial class GameHud {
     if (!troop.IsValid() || troop.Player != state.MyPlayerId) return null;
     var skills = state.Troops[troop.Type].Skills;
     if (skills.Walks() && TroopMovement.IsFriendlyPort(state.Grid[hovered], state.MyPlayerId, state.AreAllies)) return "Click to go aboard";
-    return skills.HasSkill(Skill.Carry) && TroopMovement.IsGround(state.Grid[hovered]) ? "Click to land" : null;
+    return skills.HasSkill(Skill.Carry) && TroopMovement.IsGround(state.Grid[hovered]) && state.GetOverlay(hovered) != TileOverlay.Flooded ? "Click to land" : null;
   }
 
   // Names ----------------------------------------------------------------------------------------------------------------

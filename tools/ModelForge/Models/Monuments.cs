@@ -7,7 +7,7 @@ using static ModelForge.Models.Parts;
 namespace ModelForge.Models;
 
 /// <summary>
-/// The seven wonders a player can earn, and the lighthouses in the corners of the map. They look straight at the
+/// The wonders a player can earn, and the lighthouses in the corners of the map. They look straight at the
 /// player and all wonders share a base with a step in the color of the owner, so that they feel at home on a meadow
 /// as well as on a platform in the water.
 /// </summary>
@@ -18,7 +18,7 @@ public static class Monuments {
   public static IEnumerable<Model> All() {
     foreach (var (name, build) in ((string, Func<Mesh>)[])[
       ("altar_of_peace", AltarOfPeace), ("emperors_tomb", EmperorsTomb), ("eye_of_god", EyeOfGod), ("gate_of_power", GateOfPower),
-      ("grand_bazaar", GrandBazaar), ("park_of_fortune", ParkOfFortune), ("tower_of_wisdom", TowerOfWisdom),
+      ("grand_bazaar", GrandBazaar), ("park_of_fortune", ParkOfFortune), ("tower_of_wisdom", TowerOfWisdom), ("cult_of_ciru", CultOfCiru),
     ]) yield return new Model("buildings/" + name, build().Turn(45));
     yield return new Model("buildings/lighthouse", Lighthouse().Turn(45)) { Grounded = false };
   }
@@ -147,6 +147,35 @@ public static class Monuments {
     for (var i = -2; i <= 2; i++) m.Add(Mesh.Of(Peg(.0105, .150, Iron, 0, 6), Cone(.017, .040, Iron, 5).Roll(180)).Move(i * .052, FLOOR + .190, .020));
     m.Add(Block(.260, .018, .020, Iron, .004).Move(0, FLOOR + .250, .020), Buckler(.092).Move(0, FLOOR + .520, .092));
     for (var i = 0; i < 2; i++) m.Add(Box(.250, .016 + (i * .016), .056, Slate.Light, .004).Move(0, FLOOR, .180 - (i * .052)));
+    return m;
+  }
+
+  /// <summary>One of those who have changed their mind, on their knees. Their old colors are still on them.</summary>
+  private static Mesh Convert(Paint cloth) => Mesh.Of(
+    Lathe(9, cloth, .004, (.050, 0), (.052, .018), (.030, .086), (.018, .100)).Smooth(false), Ball(.030, Birch, 9, 6).Lift(.118), Lathe(9, Olive, .003, (.034, .122), (.026, .146), (.006, .162)).Smooth(false),
+    Tube((-.030, .070, .006), (-.034, .062, .070), .012, cloth, 6), Tube((.030, .070, .006), (.034, .062, .070), .012, cloth, 6)).Tip(24);
+
+  /// <summary>An insect of gold with a heart that glows, and three newcomers who have already learned how to bow.</summary>
+  private static Mesh CultOfCiru() {
+    var m = Plinth(Moss);
+    m.Add(Lathe(9, Mud, .010, (.232, FLOOR), (.206, .112), (.150, .140), (.120, .150, Olive)).Smooth(false).Whittle(.009, 3).Move(0, 0, -.070));
+    foreach (var (r, h, x, z, seed) in ((double, double, double, double, int)[])[(.044, .080, -.200, .020, 41), (.036, .064, .196, .036, 42), (.030, .052, -.246, -.090, 43)]) m.Add(Toadstool(r, h, Plum, GlowToxic, seed, 4).Move(x, FLOOR, z));
+    // The body in rings, a cage of gold around what beats inside.
+    m.Add(Lathe(12, Plum, .006, (.070, .140), (.122, .186, Gold), (.128, .216, Plum), (.136, .262, Gold), (.128, .300, Plum), (.112, .340, Gold), (.080, .376, Plum), (.056, .392)).Move(0, 0, -.070), Ball(.058, GlowToxic, 13, 9).Scale(1, 1.12, .7).Move(0, .262, .052), Torus(.062, .012, Gold, 14, 5).Tip(90).Scale(1, 1.12, 1).Move(0, .262, .058));
+    // Wings half open, in the colors of whoever pays for the candles.
+    foreach (var s in (int[])[-1, 1]) {
+      m.Add(Plate([(0, 0), (.060, .040), (.130, .150), (.150, .270), (.112, .360), (.050, .300), (.010, .160)], .022, Tint, .008).Scale(s, 1, 1).Turn(s * 14).Tip(-10).Move(s * .058, .200, -.150));
+      m.Add(Plate([(.026, .050), (.092, .150), (.112, .264), (.090, .312), (.048, .250), (.024, .140)], .032, Gold, .004).Scale(s, 1, 1).Turn(s * 14).Tip(-10).Move(s * .058, .200, -.150));
+      // Three arms on each side: two on the knees, two that count the faithful, two for the light.
+      m.Add(Tube(Curve(2, (s * .108, .212, -.040), (s * .186, .178, .034), (s * .128, .150, .098)), [.019, .018, .016, .015, .014], Gold, 7));
+      m.Add(Tube(Curve(2, (s * .118, .280, -.050), (s * .216, .270, .010), (s * .206, .218, .092)), [.018, .017, .015, .014, .012], Gold, 7), Ball(.018, Gold.Light, 7, 5).Move(s * .206, .218, .092));
+      m.Add(Tube(Curve(2, (s * .092, .344, -.060), (s * .200, .372, -.020), (s * .186, .474, .012)), [.018, .017, .015, .014, .012], Gold, 7), Rock(.028, .044, .028, 13, 8 + s, GlowToxic, .002).Move(s * .186, .510, .012), Lathe(7, Walnut, .003, (.012, .462), (.030, .482)).Smooth(false).Move(s * .186, 0, .012));
+      m.Add(Ball(.044, GlowToxic, 11, 7).Scale(.72, 1.12, .60).Turn(s * 24).Move(s * .056, .478, .010), Tube(Curve(3, (s * .022, .420, .012), (s * .044, .384, .052), (s * .012, .358, .064)), [.013, .012, .011, .010, .008, .006, .004], Walnut, 6));
+      m.Add(Tube(Curve(3, (s * .030, .536, -.060), (s * .062, .620, -.040), (s * .122, .650, .010)), [.009, .009, .008, .008, .007, .007, .006], Walnut, 5), Ball(.016, GlowToxic, 7, 5).Move(s * .122, .650, .010));
+    }
+    m.Add(Ball(.088, Gold, 14, 9).Scale(1.10, .92, .90).Move(0, .470, -.064), Lathe(8, Crimson, .004, (.036, 0), (.044, .020), (.012, .056)).Smooth(false).Move(0, .540, -.060));
+    // The faithful: they were enemies until not long ago.
+    foreach (var (x, z, turn, cloth) in ((double, double, double, Paint)[])[(-.176, .186, 142, Crimson), (.002, .262, 180, Sky), (.182, .176, 218, Mustard)]) m.Add(Convert(cloth).Turn(turn).Move(x, FLOOR, z));
     return m;
   }
 

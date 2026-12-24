@@ -54,8 +54,7 @@ internal sealed partial class Almanac {
     if (unit.UpgradeCost > 0) return ($"A Raft in your own waters becomes one for {unit.UpgradeCost}★{lesson}.", [.. links, new Link(IdOf(TroopType.Raft), "What it was before")]);
     if (_tribeTypes.Any(tribe => Troops.VariantFor(tribe, TroopType.Giant) == type)) return ("A city that reaches level 5 can give you one, and so can every level after that.", [new Link(Lessons.GIFTS)]);
     if (Which(other => other.GrowsInto == type) is { } young) {
-      var tamed = Troops[young].Tribe == TribeType.Elyrion ? ", one less with Dragon Taming" : "";
-      return ($"{One(young)} becomes one after {Count(Troops[young].GrowthTurns, "turn")}{tamed}.", [new Link(IdOf(young), "What it was before")]);
+      return ($"{One(young)} becomes one after {Count(Troops[young].GrowthTurns, "turn")}.", [new Link(IdOf(young), "What it was before")]);
     }
     var agents = AgentsOf(type).Select(agent => new Link(IdOf(agent), "Starts a revolt")).Take(1).ToList();
     if (Which(other => other.BoardsAs == type) is { } passenger)
@@ -69,9 +68,13 @@ internal sealed partial class Almanac {
     };
   }
 
-  /// <summary>Who starts the revolts that a unit comes out of. The agents that fly leave eggs, the others wake up the people.</summary>
-  private List<TroopType> AgentsOf(TroopType rebel) => rebel is not (TroopType.Dagger or TroopType.Pirate or TroopType.InsectEgg) ? [] :
-    [.. _troopTypes.Where(type => Troops.IsRegistered(type) && !IsShip(type) && Troops[type].Skills.HasSkill(Skill.Infiltrate) && Troops[type].Skills.HasSkill(Skill.Fly) == (rebel == TroopType.InsectEgg))];
+  /// <summary>Who starts the revolts that a unit comes out of: the agents that fly leave eggs, the ones that swim call their own people, the others wake up whoever lives there.</summary>
+  private List<TroopType> AgentsOf(TroopType rebel) {
+    Skill? way = rebel switch { TroopType.InsectEgg => Skill.Fly, TroopType.MermaidDagger => Skill.Amphibious, _ => null };
+    if (way == null && rebel is not (TroopType.Dagger or TroopType.Pirate)) return [];
+    return [.. _troopTypes.Where(type => Troops.IsRegistered(type) && !IsShip(type) && Troops[type].Skills is var skills && skills.HasSkill(Skill.Infiltrate) &&
+      (way is { } own ? skills.HasSkill(own) : !skills.HasSkill(Skill.Fly) && !skills.HasSkill(Skill.Amphibious)))];
+  }
 
   private Section? Fights(TroopType type) {
     var unit = Troops[type];

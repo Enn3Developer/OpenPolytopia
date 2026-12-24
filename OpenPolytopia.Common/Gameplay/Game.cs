@@ -91,6 +91,7 @@ public partial class Game : IMatch {
   public void Start() {
     if (Started) throw new InvalidOperationException("the game already started");
     Started = true;
+    PrepareLand();
 
     foreach (var player in Players) {
       var startingUnit = _startingUnitByTribe.TryGetValue(player.Tribe, out var configured) &&
@@ -100,11 +101,8 @@ public partial class Game : IMatch {
       foreach (var cityId in CityIdsOf(player.Id).Where(id => Cities[id].Capital)) {
         _capitalIdByPlayer.TryAdd(player.Id, cityId);
         var position = Grid.IndexToGridPosition(Cities.GetIndex(cityId));
-        if (player.Tribe == TribeType.Aquarion) {
-          foreach (var neighbor in this.NeighborsOf(position)) {
-            if (Grid[neighbor].Kind is TileKind.Field or TileKind.Forest or TileKind.Mountain)
-              SetOverlay(neighbor, TileOverlay.Flooded);
-          }
+        if (player.Tribe == TribeType.Polaris) {
+          foreach (var neighbor in this.NeighborsOf(position)) FreezeWater(neighbor);
         }
         Troops.SpawnTroop(position, (uint)player.Id, cityId, startingUnit);
         Cities.ModifyCity(cityId, (ref CityData city) => city.Troops = Math.Min(city.Troops + 1, 31));
@@ -138,12 +136,21 @@ public partial class Game : IMatch {
     BeginTurn(Players[0]);
   }
 
+  /// <summary>Wherever Aquarion are at home the land is under water, except for the mountains and the cities.</summary>
+  private void PrepareLand() {
+    for (var index = 0u; index < Grid.Size * Grid.Size; index++) {
+      if (Grid[index] is { Biome: TribeType.Aquarion, Kind: TileKind.Field or TileKind.Forest })
+        SetOverlay(Grid.IndexToGridPosition(index), TileOverlay.Flooded);
+    }
+  }
+
   public EndTurnResult EndTurn(int playerId) {
     var result = CheckTurn(playerId, out var player);
     if (result != GameActionResult.Ok) return Rejected(result);
     RestIdleTroops(player);
     SootheByMycelium(player);
     ThawTroops(playerId);
+    ClearDecay(player);
     AutoResolvePendingRewards(player);
     if (player.LastAttackTurn != Turn) player.PeacefulTurns++;
     Settle();
@@ -234,7 +241,7 @@ public partial class Game : IMatch {
   }
 
   public PlayerProgress? ProgressOf(int playerId) => this[playerId] is { } player
-    ? new PlayerProgress(player.Kills, player.PeacefulTurns, player.Lighthouses, player.MonumentsReady,
+    ? new PlayerProgress(player.Kills, player.PeacefulTurns, player.Converts, player.Lighthouses, player.MonumentsReady,
       player.MonumentsBuilt, DiplomacyIncome(playerId), player is { Alive: true, BotDifficulty: 4 })
     : null;
 
@@ -400,7 +407,15 @@ public partial class Game : IMatch {
   }
 
   private void FreezeWater(Vector2I position) {
-    if (TroopMovement.IsWater(Grid[position])) SetOverlay(position, TileOverlay.Ice);
+    if (!TroopMovement.IsWater(Grid[position])) return;
+    if (Construction.HasNectar(this, position)) Grid.ModifyTile(position, (ref Tile t) => SetNectar(ref t, false));
+    SetOverlay(position, TileOverlay.Ice);
+  }
+
+  private static void SetNectar(ref Tile tile, bool hasNectar) {
+    var site = tile.GetCustomData<SiteData>();
+    site.HasNectar = hasNectar;
+    tile.SetCustomData(site);
   }
 
   internal void AddTroopStatus(Vector2I position, TroopStatusFlags status) =>
@@ -481,12 +496,35 @@ public partial class Game : IMatch {
         continue;
       var age = Turn - _builtTurns[index];
       var position = Grid.IndexToGridPosition(index);
-      if (Construction.IsSanctuary(tile)) {
-        if (age % Construction.SANCTUARY_PERIOD == 0) CallAnimal(position);
+      switch (Construction.TypeAt(this, position)) {
+        case BuildingType.Sanctuary when age % Construction.SANCTUARY_PERIOD == 0:
+          CallAnimal(position);
+          break;
+        case BuildingType.Fungi when Construction.FungiLevel(this, position) is var level && level < Construction.MaxFungiLevel(this, player.Id):
+          Grid.ModifyTile(position, (ref Tile t) => {
+            var site = t.GetCustomData<SiteData>();
+            site.Level = level + 1;
+            t.SetCustomData(site);
+          });
+          AddPopulation((uint)tile.City, 1);
+          break;
       }
-      else if (Construction.TypeAt(this, position) == BuildingType.Fungi) {
-        if (age < Construction.MAX_FUNGI_LEVEL) AddPopulation((uint)tile.City, 1);
+    }
+  }
+
+  /// <summary>What was left to the microbes is gone in the morning, and everything it was made of can be used again.</summary>
+  private void ClearDecay(PlayerState player) {
+    for (var index = 0u; index < Grid.Size * Grid.Size; index++) {
+      if (Grid[index].Owner != player.Id || !Construction.IsDecaying(Grid[index])) continue;
+      var position = Grid.IndexToGridPosition(index);
+      if (Construction.TypeAt(this, position) is { } type) {
+        player.Stars += (int)(Buildings[type]?.Cost ?? 0);
+        DestroyBuilding(position);
       }
+      Grid.ModifyTile(position, (ref Tile t) => {
+        t.Ruin = false;
+        Construction.Clear(ref t);
+      });
     }
   }
 
@@ -504,7 +542,7 @@ public partial class Game : IMatch {
     if (Troops[troop.Type].GrowsInto is not { } grown || !Troops.IsRegistered(grown)) return;
     var position = Grid.IndexToGridPosition(index);
     _troopNotes[index].Growth++;
-    if (_troopNotes[index].Growth < TileActions.GrowthTurnsOf(this, position)) return;
+    if (_troopNotes[index].Growth < Troops[troop.Type].GrowthTurns) return;
 
     var wounds = this.MaxHpAt(position) - Math.Min(troop.Hp, this.MaxHpAt(position));
     _troopNotes[index].Growth = 0;
@@ -515,12 +553,13 @@ public partial class Game : IMatch {
   }
 
   /// <summary>
-  /// What follows from whatever has just happened: goods find a new way to the capital, or lose the one they had, and
-  /// players earn monuments.
+  /// What follows from whatever has just happened: goods find a new way to the capital, or lose the one they had, players
+  /// earn monuments, and diplomats find out where the others live.
   /// </summary>
   private void Settle() {
     foreach (var player in Players) {
       if (!player.Alive) continue;
+      LocateCapitals(player);
       UpdateTrade(player);
       foreach (var wonder in Monuments.All) {
         if ((player.MonumentsReady & Monuments.Bit(wonder)) == 0 && Monuments.IsEarned(this, player.Id, wonder))
@@ -528,6 +567,14 @@ public partial class Game : IMatch {
       }
     }
     CountPoints();
+  }
+
+  /// <summary>With diplomacy one sees the capital of everybody one has met, whoever has it now, and nothing around it.</summary>
+  private void LocateCapitals(PlayerState player) {
+    if (!player.TechTree.Unlocks(TechIds.DIPLOMACY)) return;
+    foreach (var other in player.MetPlayers) {
+      if (_capitalIdByPlayer.TryGetValue(other, out var capital) && capital != 0) player.ExploredTiles.Add(Cities.GetIndex(capital));
+    }
   }
 
   internal void CheckGameOver() {

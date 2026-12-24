@@ -167,10 +167,11 @@ public class TechTreeTest {
     imperius.StartingBranch.ShouldBe(BranchType.Organization);
     _definition.CreateTechTree(imperius)[BranchType.Organization].HasResearched("organization").ShouldBeTrue();
 
-    // Who starts further down the branch still has to research what comes before.
+    // Who starts further down the branch can climb back to what comes before, and pays for it like anybody else.
     var vengir = _definition.CreateTechTree(resManager[TribeType.Vengir]);
     (vengir.Unlocks(TechIds.SMITHERY), vengir.HasResearched("mining"), vengir.CanResearch("mining"), vengir.CanResearch(TechIds.CLIMBING))
-      .ShouldBe((true, false, false, true));
+      .ShouldBe((true, false, true, true));
+    vengir.Research("mining").ShouldBeTrue();
     Should.Throw<ArgumentException>(() => _definition.CreateTechTree(new Tribe {
       StartingBranch = BranchType.Climbing, StartingTech = "fishing", StartingStars = 5, SpawnRate = tribe.SpawnRate, TerrainRate = tribe.TerrainRate
     }));

@@ -139,8 +139,8 @@ public partial class TechTreeOverlay : Control {
     _aboutName.Text = "";
     Ui.Clear(_aboutGifts);
     _aboutGifts.Visible = false;
-    _aboutText.Text = _state?.TechTreeOf(_state.MyPlayerId).HasLiteracy == true
-      ? "Philosophy takes a third off every price. Every city you own adds to it."
+    _aboutText.Text = _state?.TechTreeOf(_state.MyPlayerId) is { HasLiteracy: true } tree
+      ? $"{TechCatalog.TechDisplayName(tree.Definition.Resolve(TechIds.PHILOSOPHY))} takes a third off every price. Every city you own adds to it."
       : "Every city you own makes technologies cost more.";
     _aboutState.Text = "";
   }

@@ -72,10 +72,14 @@ internal sealed partial class PlateMaker(Almanac book, TribeType tribe, Color co
   private Texture2D SmallTech(string id, string tech) => tech switch {
     TechIds.CLIMBING => Portraits.Terrain(TileKind.Mountain, tribe),
     TechIds.FOREST_MAGIC => PortraitStudio.Unit(TroopType.Polytaur, TribeType.Elyrion, color),
-    TechIds.DRAGON_TAMING => PortraitStudio.Unit(TroopType.BabyDragon, TribeType.Elyrion, color),
-    "polarism" => PortraitStudio.Model("terrain/ice", color),
-    _ => GiftsOf(id).OrderByDescending(IsOfOneTribe).FirstOrDefault() is { } gift ? Small(gift) : PortraitStudio.Token("book"),
+    _ => GiftsOf(id).OrderByDescending(IsOfOneTribe).FirstOrDefault() is { } gift ? Small(gift) : Craft(tech),
   };
+
+  private Texture2D Craft(string tech) =>
+    StudentOf(tech) is { } student && book.TreeOf(student) is var tree ? Portraits.Craft(tree.OriginalOf(tech), student, color) : PortraitStudio.Token("book");
+
+  /// <summary>The only tribe that learns a technology; null if everybody can.</summary>
+  private TribeType? StudentOf(string tech) => Enum.GetValues<TribeType>().Cast<TribeType?>().FirstOrDefault(type => book.OwnTechs(type!.Value).Any(own => own.Id == tech));
 
   private bool IsOfOneTribe(string gift) => gift.Split('/') switch {
     ["unit", var name] => book.Troops[Enum.Parse<TroopType>(name)].Tribe != null,

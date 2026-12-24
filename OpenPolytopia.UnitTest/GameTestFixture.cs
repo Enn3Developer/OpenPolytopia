@@ -71,6 +71,29 @@ public static class GameTestFixture {
     game.CountPoints();
   }
 
+  /// <summary>Gives somebody technologies by the names that most tribes have for them.</summary>
+  public static void Teach(Game game, int playerId, params ReadOnlySpan<string> techs) {
+    var tree = game[playerId]!.TechTree;
+    foreach (var tech in techs) tree.Research(tree.Definition.Resolve(tech)).ShouldBeTrue($"{tech} for {game[playerId]!.Tribe}");
+  }
+
+  /// <summary>A match between two tribes on dry fields, with nothing in the fog.</summary>
+  public static Game NewDuel(TribeType first, TribeType second = TribeType.Imperius) {
+    var pieces = BuildPieces();
+    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree,
+      [new Player(first, 1), new Player(second, 2)]);
+    game.Start();
+    ExploreAll(game);
+    game[1]!.Stars = 100;
+    return game;
+  }
+
+  /// <summary>People of a city, the ones that made it grow included.</summary>
+  public static int PeopleOf(Game game, int playerId = 1) {
+    var city = game.Cities[game.CityIdsOf(playerId).First()];
+    return city.Population + Enumerable.Range(2, city.Level - 1).Sum();
+  }
+
   /// <summary>Points that change nothing else in a match, for who has to be ahead.</summary>
   public static void GiveParks(Game game, int playerId, int parks) {
     game.Cities.ModifyCity(game.CityIdsOf(playerId).First(), (ref CityData city) => city.Parks += parks);

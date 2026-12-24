@@ -15,7 +15,7 @@ public static class Tokens {
       ("star", Star), ("coin", Coin), ("heart", Heart), ("sword", Sword), ("shield", Shield), ("boot", Boot), ("bow", Bow), ("meeple", Meeple), ("crown", Crown),
       ("book", Book), ("map", Map), ("chronicle", Chronicle), ("bubble", Bubble), ("spyglass", Spyglass), ("bell", Bell), ("flag", Flag), ("door", Door),
       ("hourglass", Hourglass), ("trophy", Trophy), ("lock", Lock), ("robot", Robot), ("camera", Camera), ("sapling", Sapling), ("torch", Torch), ("hammer", Hammer), ("ice", Ice), ("bomb", Bomb),
-      ("campfire", Campfire), ("medal", Medal), ("potion", Potion), ("horn", Horn), ("magnifier", Magnifier), ("starfish", Starfish), ("axe", Axe), ("snowflake", Snowflake),
+      ("campfire", Campfire), ("medal", Medal), ("potion", Potion), ("horn", Horn), ("magnifier", Magnifier), ("starfish", Starfish), ("axe", Axe), ("snowflake", Snowflake), ("bucket", Bucket), ("sponge", Sponge), ("watering_can", WateringCan), ("leftovers", Leftovers),
       ("note", Note), ("gear", Gear), ("anchor", Anchor), ("stool", Stool), ("signpost", Signpost),
       ("cat", Cat), ("bear", Bear), ("rabbit", Rabbit), ("duck", Duck), ("whale", Whale), ("turtle", Turtle), ("elephant", Elephant), ("fox", Fox),
     ]) yield return new Model("tokens/" + name, build()) { Grounded = false, Wash = .35 };
@@ -219,6 +219,44 @@ public static class Tokens {
     Shapes.Block(.050, .420, .050, Oak, .012).Lift(-.050), Shapes.Block(.290, .130, .130, Iron, .024).Lift(.150), Shapes.Block(.050, .150, .150, Steel, .016).Move(.150, .150, 0), Shapes.Block(.050, .150, .150, Steel, .016).Move(-.150, .150, 0), Shapes.Block(.062, .090, .062, Crimson, .010).Lift(-.216)).Roll(-34);
 
   private static Mesh Ice() => Mesh.Of(Crystal(.090, .400, Sky, 6).Lift(-.200), Crystal(.066, .270, Paints.Ice, 6).Roll(28).Move(-.080, -.190, .040), Crystal(.060, .240, GlowFrost, 6).Roll(-32).Move(.084, -.190, .046), Rock(.190, .050, .130, 14, 2, Snow, .008, .06).Lift(-.200));
+
+  /// <summary>A drop as big as a fist, falling.</summary>
+  private static Mesh Drop(double size) => Lathe(7, Sea, .002, (0, -.070), (.046, -.046), (.056, -.008, Sea.Light), (.034, .040), (0, .096)).Smooth(false).Scale(size);
+
+  /// <summary>Full to the brim, and about to be emptied on somebody's lawn.</summary>
+  private static Mesh Bucket() => Mesh.Of(
+    Mesh.Of(Lathe(9, Oak, .008, (.112, -.190), (.170, .096, Oak), (.150, .100, Walnut), (.146, .062, Sea.Light), (0, .070)).Smooth(false), Lathe(9, Iron, .005, (.128, -.144), (.138, -.106)).Smooth(false), Lathe(9, Iron, .005, (.164, .012), (.174, .052)).Smooth(false),
+      Tube(Curve(4, (-.170, .070, 0), (-.150, .200, -.030), (0, .262, -.040), (.150, .200, -.030), (.170, .070, 0)), [.013], Iron, 5, false), Shapes.Block(.110, .036, .036, Birch, .010).Move(0, .262, -.040)).Roll(-34).Move(-.040, .020, 0),
+    Hull(Sea, .010, (.060, .110, -.060), (.060, .110, .070), (.150, .060, -.070), (.150, .060, .070), (.200, -.050, -.040), (.200, -.050, .050), (.150, -.040, -.020), (.150, -.040, .040), (.186, -.150, .010)).Repaint((_, n, p) => n.Y > .3 ? Sea.Light : p),
+    Drop(.62).Move(.226, -.170, .030), Drop(.44).Move(.150, -.200, .050));
+
+  /// <summary>It has seen a lot of puddles.</summary>
+  private static Mesh Sponge() {
+    var m = Shapes.Block(.350, .200, .200, Mustard, .034).Whittle(.012, 4).Lift(.030);
+    foreach (var (x, y, r) in ((double, double, double)[])[(-.110, .070, .030), (-.030, .000, .024), (.060, .080, .026), (.116, .010, .032), (-.120, -.020, .020), (.020, -.036, .018), (-.024, .092, .018)]) m.Add(Lathe(7, Mustard.Shade, 0, (r, 0), (r * .8, .004)).Smooth(false).Tip(90).Move(x, y + .010, .098));
+    // Foam on top, and what it can't hold any more below.
+    foreach (var (x, z, r) in ((double, double, double)[])[(-.100, .030, .046), (-.030, .050, .036), (-.056, -.030, .052), (.040, .010, .030)]) m.Add(Ball(r, Snow, 9, 6).Move(x, .140 + (r * .4), z));
+    return m.Add(Drop(.80).Move(-.080, -.170, .040), Drop(.60).Move(.060, -.140, .030), Drop(.46).Move(.130, -.190, .030)).Roll(-6);
+  }
+
+  private static Mesh WateringCan() {
+    var m = Mesh.Of(Lathe(9, Teal, .010, (.130, -.180), (.140, .040), (.116, .070), (.092, .074, Teal.Shade), (.088, .050, Sea.Light), (0, .056)).Smooth(false), Lathe(9, Brass, .005, (.142, -.130), (.144, -.098)).Smooth(false),
+      Tube([(.110, -.110, 0), (.190, -.020, 0), (.268, .112, 0)], [.036, .028, .022], Teal, 7, false), Lathe(9, Brass, .006, (.026, 0), (.066, .040), (.060, .052)).Smooth(false).Roll(-38).Move(.262, .104, 0),
+      Tube(Curve(3, (-.128, -.090, 0), (-.236, -.020, 0), (-.200, .120, 0), (-.060, .150, 0), (.040, .078, 0)), [.017], Brass, 6, false));
+    foreach (var (x, y, s) in ((double, double, double)[])[(.336, .010, .46), (.300, -.080, .40), (.372, -.110, .52), (.322, -.196, .40)]) m.Add(Drop(s).Move(x, y, .010));
+    return m.Move(-.060, .040, 0);
+  }
+
+  /// <summary>The core of an apple, and three guests who are not done with it.</summary>
+  private static Mesh Leftovers() {
+    var m = Mesh.Of(Lathe(9, Crimson, .008, (.040, -.200), (.112, -.180), (.122, -.140, Crimson), (.070, -.104, Cream), (.052, -.020, Cream), (.066, .066, Cream), (.126, .096, Crimson), (.112, .146), (.034, .160)).Smooth(false),
+      Tube((0, .150, 0), (.030, .238, 0), .013, Walnut, 5), Hull(Leaf, .005, (.020, .186, 0), (.080, .236, .016), (.142, .226, 0), (.090, .180, .020), (.080, .200, .040)), Ball(.014, Walnut, 6, 4).Scale(.8, 1.4, .6).Move(.004, -.010, .050));
+    foreach (var (x, y, z, r, s) in ((double, double, double, double, int)[])[(-.126, -.010, .040, .066, 1), (.134, .010, .030, .052, -1), (.090, -.094, .110, .042, -1)]) {
+      m.Add(Rock(r, r * .92, r, 24, 6 + (int)(r * 100), GlowToxic, .003, .06).Move(x, y, z));
+      foreach (var e in (int[])[-1, 1]) m.Add(Ball(r * .30, Snow, 7, 5).Move(x + (s * r * .18) + (e * r * .34), y + (r * .30), z + (r * .78)), Ball(r * .15, Ink, 6, 4).Move(x + (s * r * .30) + (e * r * .34), y + (r * .30), z + (r * 1.02)));
+    }
+    return m;
+  }
 
   private static Mesh Bomb() => Mesh.Of(
     Rock(.176, .176, .176, 30, 6, Ink, .012, .03).Lift(-.040), Lathe(8, Iron, .008, (.054, .110), (.054, .160)).Smooth(false), Tube(Curve(3, (0, .150, 0), (.020, .210, 0), (.080, .230, 0), (.120, .200, 0)), [.014], Birch, 5), Plate(Shapes.Star(6, .066, .028), .030, GlowFire, .006).Move(.130, .196, 0),

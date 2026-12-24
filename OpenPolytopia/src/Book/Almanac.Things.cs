@@ -21,9 +21,11 @@ internal sealed partial class Almanac {
 
   /// <summary>First what a city does with its land, then temples and monuments, then what only some tribes build.</summary>
   public IEnumerable<BuildingType> Works => _buildingTypes.Where(type => Buildings[type] is { Tribe: null, IsTemple: false, Wonder: Wonder.None });
-  public IEnumerable<BuildingType> Temples => _buildingTypes.Where(type => Buildings[type] is { IsTemple: true });
+  public IEnumerable<BuildingType> Temples => _buildingTypes.Where(type => Buildings[type] is { IsTemple: true, Tribe: null });
   public IEnumerable<BuildingType> Wonders => _buildingTypes.Where(type => Buildings[type] is not null && IsMonument(type));
-  public IEnumerable<BuildingType> OwnWorks => _buildingTypes.Where(type => Buildings[type] is { Tribe: not null }).OrderBy(type => Buildings[type]!.Tribe);
+  public IEnumerable<BuildingType> OwnWorks => _buildingTypes.Where(type => Buildings[type] is { Tribe: not null, Wonder: Wonder.None }).OrderBy(type => Buildings[type]!.Tribe);
+  /// <summary>Everybody has the same number of monuments to earn: a few tribes have one that takes the place of another.</summary>
+  private static BuildingType? TwinOf(BuildingType monument) => monument switch { BuildingType.AltarOfPeace => BuildingType.CultOfCiru, BuildingType.CultOfCiru => BuildingType.AltarOfPeace, _ => null };
 
   private IEnumerable<RuleEntry> WriteBuildings() => Works.Concat(Temples).Concat(Wonders).Concat(OwnWorks).Select(Write);
 
@@ -31,7 +33,7 @@ internal sealed partial class Almanac {
     var building = Buildings[type]!;
     var kind = IsMonument(type) ? "Monument" : building.IsTemple ? "Temple" : building.ConsumesResource ? "Harvest" : IsWay(type) ? "Way" : "Building";
     var measures = new List<Measure> { new("coin", "Price", IsMonument(type) ? "Free" : $"{building.Cost}") };
-    if (building.Population > 0) measures.Add(new Measure("meeple", "People", type == BuildingType.Fungi ? $"+{building.Population}–{building.Population * Construction.MAX_FUNGI_LEVEL}" : $"+{building.Population}"));
+    if (building.Population > 0) measures.Add(new Measure("meeple", "People", type == BuildingType.Fungi ? $"+{building.Population}–{building.Population * (Construction.FUNGI_LEVELS + 1)}" : $"+{building.Population}"));
     if (building.AdjacentPopulation > 0) measures.Add(new Measure("meeple", $"For each {TechCatalog.BuildingDisplayName(building.AdjacentTo!.Value).ToLowerInvariant()}", $"+{building.AdjacentPopulation}"));
     if (building.IsTemple) measures.Add(new Measure("trophy", "Points", $"{Points.TEMPLE_LEVEL}+"));
     if (IsMonument(type)) measures.Add(new Measure("trophy", "Points", $"{Points.MONUMENT}"));
@@ -48,7 +50,7 @@ internal sealed partial class Almanac {
         new("What it does", [.. DeedsOf(type)]),
         IsMonument(type)
           ? new Section("How to earn it", [.. TaskOf(building.Wonder)])
-          : new Section("What it takes", new Words($"{PlaceOf(type)}{(building.UniquePerCity ? type == BuildingType.IceBank ? " One is enough for a whole tribe." : " One for each city." : "")}"), new Cards([ToTech(building.RequiredTech!, building.Tribe), .. GroundsOf(type)])),
+          : new Section("What it takes", new Words($"{PlaceOf(type)}{(building.UniquePerCity ? type == BuildingType.IceBank ? " One is enough for a whole tribe." : " One for each city." : "")}"), new Cards([ToTech(building.RequiredTech!, building.Tribe), .. (building.TechOf ?? []).Select(other => ToTech(other.Tech, other.Tribe) with { Note = $"For {TechCatalog.TribeName(other.Tribe)}" }), .. GroundsOf(type)])),
         Partners(type),
         Builders(type),
       }.OfType<Section>()],
@@ -66,7 +68,7 @@ internal sealed partial class Almanac {
     else if (building.ConsumesResource) yield return new Words($"{people}. The {NameOf(ResourceOf(type)!.Value).ToLowerInvariant()} is gone after that.");
     else if (type != BuildingType.Fungi && building.Population > 0) yield return new Words($"{people}.");
     var hint = type switch {
-      BuildingType.IceBank => "2★ every turn for every 5 tiles of ice on the map, no matter whose, up to 30★",
+      BuildingType.IceBank => $"2★ every turn for every {Economy.TILES_PER_ICE_LEVEL} frozen tiles on the map, land and water, no matter whose they are",
       BuildingType.Market => "A star every turn for every level of the workshops around it, up to 8★. A workshop has a level for everything it works for",
       BuildingType.Sanctuary => $"A star every turn for every animal around it. Every {Construction.SANCTUARY_PERIOD} turns another one comes out of the woods",
       _ when building.IsTemple || IsMonument(type) => "",
@@ -76,11 +78,11 @@ internal sealed partial class Almanac {
   }
 
   /// <summary>What one has to know before a deed counts, if anything.</summary>
-  private static string? NeedOf(Wonder wonder) => wonder switch { Wonder.AltarOfPeace => TechIds.MEDITATION, Wonder.EmperorsTomb => TechIds.TRADE, Wonder.TowerOfWisdom => TechIds.PHILOSOPHY, _ => null };
+  private static string? NeedOf(Wonder wonder) => wonder switch { Wonder.AltarOfPeace or Wonder.CultOfCiru => TechIds.MEDITATION, Wonder.EmperorsTomb => TechIds.TRADE, Wonder.TowerOfWisdom => TechIds.PHILOSOPHY, _ => null };
 
   private IEnumerable<Passage> TaskOf(Wonder wonder) {
     yield return new Words($"{TechCatalog.WonderTask(wonder)}. {PlaceOf(Monuments.BuildingOf(wonder))}");
-    if (NeedOf(wonder) is { } needs) yield return new Cards([ToTech(needs, null)]);
+    if (NeedOf(wonder) is { } needs) yield return new Cards([ToTech(needs, Buildings[Monuments.BuildingOf(wonder)]!.Tribe)]);
     var where = wonder switch { Wonder.EyeOfGod => IdOf(Land.Lighthouse), Wonder.GrandBazaar => Lessons.TRADE, Wonder.ParkOfFortune => Lessons.GROWING, Wonder.GateOfPower => Lessons.FIGHTING, _ => null };
     if (where != null) yield return new Cards([new Link(where)]);
   }
@@ -92,19 +94,22 @@ internal sealed partial class Almanac {
     BuildingType.Farm => "It goes on a field with crops, inside your borders.",
     BuildingType.Mine => "It goes on a mountain with ore, inside your borders.",
     BuildingType.LumberHut or BuildingType.ForestTemple => "It goes in any forest inside your borders.",
-    BuildingType.Sanctuary => "It goes in any forest inside your borders.",
+    BuildingType.Sanctuary => "It goes on any land inside your borders, up on a mountain too.",
+    BuildingType.Forge => "It goes on any field, or in any forest, inside your borders. Aquarion build it on water as well.",
+    BuildingType.Windmill or BuildingType.Sawmill or BuildingType.Market or BuildingType.Temple => "It goes on any field inside your borders. Aquarion build it on water as well.",
     BuildingType.MountainTemple => "It goes on any mountain inside your borders.",
-    BuildingType.Port => "It goes on the water next to land, inside your borders.",
-    BuildingType.WaterTemple or BuildingType.Clathrus => "It goes on any water inside your borders, deep or not.",
+    BuildingType.Port => "It goes on the water next to land, or on a flooded field, inside your borders.",
+    BuildingType.WaterTemple => "It goes on any water inside your borders, deep or not.",
+    BuildingType.Clathrus => "It goes on any field inside your borders, with fungi next to it.",
     BuildingType.AquaFarm => "It goes in the open sea where there is kelp, inside your borders.",
     BuildingType.Atoll => "It goes on any water inside your borders, deep or not. If there was kelp, it's gone after that.",
     BuildingType.Algae => "They grow on any water inside your borders that isn't frozen.",
-    BuildingType.Outpost => "It goes on frozen water inside your borders.",
+    BuildingType.Outpost or BuildingType.IceTemple => "It goes on frozen water inside your borders.",
     BuildingType.IceBank => "It goes on a field or on frozen water, inside your borders.",
     BuildingType.Road => "Fields and forests can have one, inside your borders or where nobody rules.",
     BuildingType.Bridge => "It goes over a tile of water between two shores, inside your borders or where nobody rules.",
     BuildingType.Fungi => "They grow where others see crops, and where something poisoned has died, inside your borders.",
-    BuildingType.Mycelium => "It goes on an empty field or in an empty forest, inside your borders.",
+    BuildingType.Mycelium => "It goes on an empty field, in an empty forest or on algae, inside your borders.",
     _ when Portraits.MonumentFile(type) != null => "Then choose an empty field of yours, or shallow water.",
     _ => "It goes on any field inside your borders.",
   };
@@ -126,9 +131,15 @@ internal sealed partial class Almanac {
       if (type == BuildingType.Fungi) yield return new Link(IdOf(Land.Spores));
       yield break;
     }
-    if (type is BuildingType.Outpost or BuildingType.IceBank) yield return new Link(IdOf(Land.Ice));
+    if (type is BuildingType.Outpost or BuildingType.IceBank or BuildingType.IceTemple) yield return new Link(IdOf(Land.Ice));
     else yield return new Link(IdOf(Enum.Parse<Land>(Buildings[type]!.Kind.ToString())));
-    if (type is BuildingType.Road or BuildingType.Mycelium) yield return new Link(IdOf(Land.Forest));
+    if (type is BuildingType.Road or BuildingType.Mycelium or BuildingType.Forge) yield return new Link(IdOf(Land.Forest));
+    if (type == BuildingType.Sanctuary) {
+      yield return new Link(IdOf(Land.Field));
+      yield return new Link(IdOf(Land.Mountain));
+    }
+    if (type == BuildingType.Mycelium) yield return new Link(IdOf(BuildingType.Algae));
+    if (type == BuildingType.Port) yield return new Link(IdOf(Land.Flooded));
   }
 
   private Section? Partners(BuildingType type) {
@@ -142,8 +153,9 @@ internal sealed partial class Almanac {
     }
     next.AddRange(_buildingTypes.Where(other => Buildings[other]?.AdjacentTo == crop).Select(other => new Link(IdOf(other), "Next to it")));
     if (type == BuildingType.Market) next.AddRange(_buildingTypes.Where(other => Buildings[other] is not null && IsWorkshop(other)).Select(other => new Link(IdOf(other), "Around it")));
-    if (type == BuildingType.Clathrus) next.Add(new Link(IdOf(BuildingType.Algae), "Around it"));
-    if (type == BuildingType.Algae) next.Add(new Link(IdOf(BuildingType.Clathrus), "Next to them"));
+    if (type == BuildingType.Clathrus) next.Add(new Link(IdOf(BuildingType.Fungi), "Around it"));
+    if (type == BuildingType.Fungi) next.Add(new Link(IdOf(BuildingType.Clathrus), "Next to them"));
+    if (type == BuildingType.Algae) next.AddRange([new Link(IdOf(BuildingType.Fruit), "On top, once"), new Link(IdOf(BuildingType.Mycelium), "On top")]);
     if (type == BuildingType.Sanctuary) next.Add(new Link(IdOf(Land.Animal), "Around it"));
     if (type == BuildingType.Port) next.Add(new Link(IdOf(TroopType.Raft), "What sails from it"));
     if (type is BuildingType.Port or BuildingType.Road or BuildingType.Bridge or BuildingType.Outpost or BuildingType.Mycelium or BuildingType.Atoll) next.Add(new Link(Lessons.TRADE));
@@ -157,16 +169,17 @@ internal sealed partial class Almanac {
       (own ? one.Tribe == tribe : one.NotFor?.Contains(tribe) == true)).Cast<BuildingType?>().FirstOrDefault();
     if (building.Tribe is { } only) {
       List<Link> cards = [new(IdOf(only), "The only ones")];
-      if (Same(only, own: false) is { } common) cards.Add(new Link(IdOf(common), "For the others"));
+      if ((TwinOf(type) ?? Same(only, own: false)) is { } common) cards.Add(new Link(IdOf(common), "For the others"));
       return new Section("Who builds it", new Cards(cards)) { Aside = true };
     }
     if (building.NotFor is not { Length: > 0 } strangers) return null;
     return new Section("What others have instead", new Cards([.. strangers.Select(tribe =>
-      Same(tribe, own: true) is { } other ? new Link(IdOf(other), TechCatalog.TribeName(tribe))
+      (TwinOf(type) ?? Same(tribe, own: true)) is { } other ? new Link(IdOf(other), TechCatalog.TribeName(tribe))
       : type switch {
         // Elyrion have better plans for the animals, and Aquarion have never needed a boat.
         BuildingType.Hunting => new Link(IdOf(TroopType.Polytaur), TechCatalog.TribeName(tribe)),
         BuildingType.Port => new Link(IdOf(BuildingType.Atoll), TechCatalog.TribeName(tribe)),
+        BuildingType.Road or BuildingType.Bridge => new Link(IdOf(Land.Flooded), TechCatalog.TribeName(tribe)),
         _ => new Link(IdOf(tribe), "Nothing"),
       })])) { Aside = true };
   }
@@ -187,7 +200,7 @@ internal sealed partial class Almanac {
     yield return Write(Land.Forest, "Ground", "Good for hunting, and good for hiding. Bad for anybody in a hurry.", "tree trees wood",
       new Section("What it does", new Fact("Stop", "whoever walks in stays there until the next turn, unless a road goes through it"), new Fact("Cover", Cover(TechIds.ARCHERY))),
       new Section("What fits there", new Cards([new Link(IdOf(Land.Animal)), .. BuiltOn(TileKind.Forest)], Small: true)),
-      new Section("What can be done", new Words("Cut it down for a star, turn it into crops, or plant a new one."), new Cards([ToTech(TechIds.FORESTRY, null) with { Note = "Cut it" }, ToTech(TechIds.CONSTRUCTION, null) with { Note = "Burn it" }, ToTech(TechIds.SPIRITUALISM, null) with { Note = "Plant it" }])));
+      new Section("What can be done", new Words("Cut it down for a star, turn it into crops, or plant a new one. Not everybody would do it: Elyrion only plant."), new Cards([ToTech(TechIds.FORESTRY, null) with { Note = "Cut it" }, ToTech(TechIds.CONSTRUCTION, null) with { Note = "Burn it" }, ToTech(TechIds.SPIRITUALISM, null) with { Note = "Plant it" }])));
     yield return Write(Land.Mountain, "Ground", "It takes some learning to get up there. The view is worth it.", "hill rock",
       new Section("What it does", new Fact("Stop", "whoever climbs up stays there until the next turn"), new Fact("View", "from there a unit sees two tiles away"), new Fact("Cover", Cover(TechIds.CLIMBING))),
       new Section("What it takes", new Cards([ToTech(TechIds.CLIMBING, null)])),
@@ -208,7 +221,7 @@ internal sealed partial class Almanac {
     yield return Resource(Land.Ore, "It shines between the rocks of some mountains.", rates => rates.SpawnRate.MineralRate, [new Link(IdOf(BuildingType.Mine), PriceOf(BuildingType.Mine))]);
     yield return Resource(Land.Fish, "Two of them, always together, in the water next to land.", rates => rates.SpawnRate.FishRate, [new Link(IdOf(BuildingType.Fishing), PriceOf(BuildingType.Fishing))]);
     yield return Write(Land.Starfish, "Resource", "A star that has fallen into the sea and has decided to stay.", "stars money sea",
-      new Section("What to do with it", new Words($"A ship that starts its turn there picks it up: {TileActions.STARFISH_STARS}★, and the turn of the ship. Whoever swims or flies can do it too."), new Cards([ToTech(TechIds.NAVIGATION, null)])),
+      new Section("What to do with it", new Words($"A unit that starts its turn there picks it up: {TileActions.STARFISH_STARS}★, for the rest of its turn. It can sail there, swim, fly, or walk if the sea is frozen."), new Cards([ToTech(TechIds.NAVIGATION, null)])),
       new Section("Where it is", new Cards([new Link(IdOf(Land.Ocean)), new Link(IdOf(Land.Water))])));
     yield return Write(Land.Kelp, "Resource", "A forest that has moved to the open sea. Most people sail around it. Aquarion saw a field.", "crop sea aquarion harvest people",
       new Section("What to do with it", new Cards([new Link(IdOf(BuildingType.AquaFarm), PriceOf(BuildingType.AquaFarm))])),
@@ -223,7 +236,7 @@ internal sealed partial class Almanac {
       new Section("When an enemy walks in", new Words("As long as they stand there you get no stars from it. On their next turn it can be theirs.")));
     yield return Write(Land.Ruin, "Place", "Something was here before all of you. Some of it is still inside.", "temple treasure explore examine",
       new Section("What to do with it", new Words("A unit that starts its turn there can look inside. It finds one of these:"),
-        new Fact("Stars", $"{TileActions.RUIN_STARS} of them"), new Fact("Knowledge", "a technology that you could learn next, for free"), new Fact("People", "three more in your capital"), new Fact("An explorer", "who goes and turns over the land around"), new Fact("A veteran", "who has waited there for you"), new Fact("A sunken city", "at sea, and only for Aquarion: it comes up again, and it's theirs")),
+        new Fact("Stars", $"{TileActions.RUIN_STARS} of them"), new Fact("Knowledge", "a technology that you could learn next, for free"), new Fact("People", "three more in your capital"), new Fact("An explorer", "who goes and turns over the land around"), new Fact("A veteran", "who has waited there for you"), new Fact("A sunken city", "always, if Aquarion look into a ruin at sea that is far from other cities: it comes up again, and it's theirs")),
       new Section("Who feels them", new Words("Even below the clouds:"), new Cards([new Link(IdOf(TribeType.Elyrion))])));
     yield return Write(Land.Lighthouse, "Place", "One in each corner of the map. The light is always on, and nobody has ever met the keeper.", "corner explore",
       new Section("What it does", new Words("Finding one brings a new person to your capital, no matter who has been there before."), new Cards([new Link(IdOf(BuildingType.EyeOfGod), "For all four")])),
@@ -233,12 +246,18 @@ internal sealed partial class Almanac {
       new Section("Where to go next", new Cards([new Link(Lessons.FOG), new Link(IdOf(Land.Ruin)), new Link(IdOf(Land.Lighthouse))])));
 
     yield return Write(Land.Ice, "Cover", "Water that stands still. Some people have been waiting for it.", "frozen freeze polaris",
-      new Section("What it does", new Fact("On foot", "anybody can cross it"), new Fact("By ship", "nobody gets through"), new Fact("On skates", "one goes twice as far")),
-      new Section("How to break it", new Words("A unit next to it, with its whole turn ahead, turns it back into water.")),
-      new Section("Who brings it", new Cards([new Link(IdOf(TroopType.Mooni)), new Link(IdOf(TroopType.Gaami)), new Link(IdOf(BuildingType.IceBank))])));
-    yield return Write(Land.Flooded, "Cover", "It was dry until somebody with fins walked by.", "water aquarion",
-      new Section("What it does", new Words("Aquarion units go through it as if it were a road, and with Aquatism they defend better there. Whoever swims can follow them, but ships can't."), new Cards([new Link(IdOf(TribeType.Aquarion))])),
-      new Section("Who brings it", new Cards([new Link(IdOf(TroopType.Crab)), new Link(IdOf(TroopType.Puffer))])));
+      new Section("What it does", new Fact("On foot", "anybody can cross it"), new Fact("By ship", "nobody gets through"), new Fact("On skates", "one goes a tile farther"), new Fact("With Polarism", "so does everybody else in the tribe")),
+      new Section("How to break it", new Words("A unit on it or next to it, with its turn ahead, turns it back into water. Nobody can do it below somebody who would fall in.")),
+      new Section("Who brings it", new Cards([new Link(IdOf(TroopType.Mooni)), new Link(IdOf(TroopType.Gaami))])),
+      new Section("What fits there", new Cards([new Link(IdOf(BuildingType.Outpost)), new Link(IdOf(BuildingType.IceBank)), new Link(IdOf(BuildingType.IceTemple))], Small: true)));
+    yield return Write(Land.Flooded, "Cover", "It was dry until somebody with fins walked by. Now it's land and sea at the same time.", "water aquarion bubble drain flood ship",
+      new Section("Who goes there",
+        new Fact("On foot", "it's a field like any other, or a forest"),
+        new Fact("With fins", "nothing stops them, not even trees"),
+        new Fact("In a bubble", "with Waterways they leave it a tile faster, until somebody hits them or they touch dry land"),
+        new Fact("By ship", "one tile a turn. The crew gets off when you say so")),
+      new Section("Who brings it", new Cards([new Link(IdOf(TribeType.Aquarion)), new Link(IdOfTech("waterways")), new Link(IdOf(TroopType.Crab)), new Link(IdOf(TroopType.Puffer))], Small: true)),
+      new Section("How to get rid of it", new Words("Anybody else can drain the tile below a unit that has its turn ahead. No roads until then.")));
     yield return Write(Land.Spores, "Cover", "Where something poisoned has died, the ground doesn't look the same.", "poison cymanti mushrooms",
       new Section("What it does", new Words("Nothing, unless there are Cymanti around: they can grow fungi there, even in a forest."), new Cards([new Link(IdOf(BuildingType.Fungi)), new Link(IdOf(TribeType.Cymanti))])));
   }

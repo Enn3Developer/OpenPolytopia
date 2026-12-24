@@ -411,13 +411,13 @@ public class GameEconomyTest {
     game.PerformTileAction(1, fieldPos, TileActionKind.GrowForest).ShouldBe(GameActionResult.Ok);
     (game.Grid[fieldPos].Kind, game[1]!.Stars).ShouldBe((TileKind.Forest, 5));
 
-    // BurnForest: requires construction, costs 5 stars, converts Forest+Animal to Crop Field; never for Elyrion.
+    // BurnForest: requires construction, costs 3 stars, converts Forest+Animal to Crop Field; never for Elyrion.
     game.PerformTileAction(1, fieldPos, TileActionKind.BurnForest).ShouldBe(GameActionResult.TechLocked);
     game[1]!.TechTree.Research(TechIds.CONSTRUCTION);
     game.Grid.ModifyTile(fieldPos, (ref Tile t) => t.Modifier = (int)ForestTileModifier.Animal);
     game.PerformTileAction(1, fieldPos, TileActionKind.BurnForest).ShouldBe(GameActionResult.Ok);
     (game.Grid[fieldPos].Kind, game.Grid[fieldPos].Modifier, game[1]!.Stars)
-      .ShouldBe((TileKind.Field, (int)FieldTileModifier.Crop, 0));
+      .ShouldBe((TileKind.Field, (int)FieldTileModifier.Crop, 2));
 
     var elyrionPieces = BuildPieces();
     var elyrionGame = new Game(elyrionPieces.Grid, elyrionPieces.Cities, elyrionPieces.Troops,
@@ -440,7 +440,7 @@ public class GameEconomyTest {
     game.PerformTileAction(1, woods, TileActionKind.ClearForest).ShouldBe(GameActionResult.WrongTile);
     game.Grid.ModifyTile(woods, (ref Tile t) => t.Modifier = 0);
     game.PerformTileAction(1, woods, TileActionKind.ClearForest).ShouldBe(GameActionResult.Ok);
-    (game.Grid[woods].Kind, game[1]!.Stars).ShouldBe((TileKind.Field, 1));
+    (game.Grid[woods].Kind, game[1]!.Stars).ShouldBe((TileKind.Field, 3));
 
     // DestroyBuilding: requires chivalry, 0 stars, rejects empty / Village / Wonder.
     var buildPos = P(2, 0);
@@ -454,6 +454,13 @@ public class GameEconomyTest {
     game.Grid.ModifyTile(buildPos, (ref Tile t) => t.Wonder = Wonder.None);
     game.PerformTileAction(1, buildPos, TileActionKind.DestroyBuilding).ShouldBe(GameActionResult.Ok);
     game.Grid[buildPos].Building.ShouldBe(0);
+
+    // A ruin that is in the way goes the same way, with everything that was inside.
+    game.Grid.ModifyTile(buildPos, (ref Tile t) => t.Ruin = true);
+    Construction.Check(game, 1, buildPos, BuildingType.Windmill).ShouldBe(GameActionResult.TileOccupied);
+    var purse = game[1]!.Stars;
+    game.PerformTileAction(1, buildPos, TileActionKind.DestroyBuilding).ShouldBe(GameActionResult.Ok);
+    (game.Grid[buildPos].Ruin, game[1]!.Stars).ShouldBe((false, purse));
   }
 
   [Fact]
@@ -494,7 +501,7 @@ public class GameEconomyTest {
       game.Grid.ModifyTile(forest, (ref Tile t) => t.Kind = TileKind.Forest);
     game.Grid.ModifyTile(P(0, 2), (ref Tile t) => t.Modifier = (int)ForestTileModifier.Animal);
     game.Players[0].Stars = 100;
-    game[1]!.TechTree.Research(TechIds.SANCTUARY).ShouldBeTrue();
+    game[1]!.TechTree.Research(TechIds.FORESTRY).ShouldBeTrue();
 
     var income = game.Income(1);
     game.Build(1, sanctuary, BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.Ok);
@@ -531,7 +538,7 @@ public class GameEconomyTest {
     score += Points.PERSON;
     game[1]!.Score.ShouldBe(score + 100);
 
-    foreach (var (rounds, level) in new[] { (2, 1u), (1, 2u), (3, 3u), (3, 4u), (3, 5u), (3, 5u) }) {
+    foreach (var (rounds, level) in new[] { (1, 1u), (1, 2u), (2, 3u), (2, 4u), (2, 5u), (2, 5u) }) {
       for (var i = 0; i < rounds; i++) {
         game.EndTurn(1);
         game.EndTurn(2);
@@ -732,7 +739,7 @@ public class GameEconomyTest {
     game.Build(1, forestA, BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.TechLocked);
     game.Build(1, forestB, BuildingType.LumberHut).Result.ShouldBe(GameActionResult.TechLocked);
 
-    game.Players[0].TechTree.Research(TechIds.SANCTUARY).ShouldBeTrue();
+    game.Players[0].TechTree.Research(TechIds.FORESTRY).ShouldBeTrue();
     game.Build(1, forestA, BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.Ok);
     game.Build(1, forestB, BuildingType.LumberHut).Result.ShouldBe(GameActionResult.Ok);
   }

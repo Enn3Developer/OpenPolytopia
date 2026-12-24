@@ -21,6 +21,7 @@ internal static class Lessons {
     static Link To(BuildingType type, string note = "") => new(Almanac.IdOf(type), note);
     static Link Learn(string tech, string note = "") => new(Almanac.IdOfTech(tech), note);
     string Price(BuildingType type) => $"{book.Buildings[type]!.Cost}★";
+    static string Task(Wonder wonder) => TechCatalog.WonderTask(wonder) is var task ? char.ToLowerInvariant(task[0]) + task[1..] : "";
     var (blow, back) = new Duels().Blow(TroopType.Warrior, TroopType.Warrior);
 
     yield return Lesson(TURN, "Your turn", "Everybody plays in turn. On yours you can do as much as your stars and your units allow, in any order.", "start begin stars money income end",
@@ -63,9 +64,9 @@ internal static class Lessons {
       new Section("Level 5 and more", new Figures([new Figure("gift/5/0", "Super unit", "The biggest you have"), new Figure("gift/5/1", "Park", $"+1★ every turn, {Points.PARK} points")])));
 
     yield return Lesson(LEARNING, "Technologies", "Each of them gives you something: units, buildings, new ways to use the land. There are five branches, and every card opens the ones below it.", "tech tree research learn branch price cost",
-      new Section("What they cost", new Words("4★, and 1, 2 or 3 more for every city you own: the farther down, the dearer. A small tribe learns fast.")),
+      new Section("What they cost", new Words("4★, and 1, 2 or 3 more for every city you own: the farther down, the dearer. A small tribe learns fast. Whoever begins in the middle of a branch can learn what comes before as well.")),
       new Section("Where to begin", new Words("Look at what grows around your capital, and learn how to eat it."),
-        new Cards([Learn("organization", "For fruit"), Learn(TechIds.HUNTING, "For animals"), Learn(TechIds.FISHING, "For fish")])),
+        new Cards([Learn(TechIds.ORGANIZATION, "For fruit"), Learn(TechIds.HUNTING, "For animals"), Learn(TechIds.FISHING, "For fish")])),
       new Section("Keys", new Keys(("T", "Open the technologies"))) { Aside = true });
 
     yield return Lesson(TRAINING, "New units", "Click a city of yours: the cards are the units it can train. A new one has to wait for the next turn.", "train recruit heal health recover veteran capacity room",
@@ -83,7 +84,7 @@ internal static class Lessons {
       new Section("Before it's too late", new Words("Click an enemy to see where it can go, and whom it can reach.")));
 
     yield return Lesson(TRADE, "Roads, ports and trade", "A city that is joined to your capital trades with it: one more person in both.", "road port bridge connect ship embark raft market trade route",
-      new Section("By land", new Words("From road to road units go twice as far, and forests don't stop them."), new Cards([To(BuildingType.Road, Price(BuildingType.Road)), To(BuildingType.Bridge, Price(BuildingType.Bridge))])),
+      new Section("By land", new Words("From road to road units go twice as far, and forests don't stop them. A few tribes have ways of their own."), new Cards([To(BuildingType.Road, Price(BuildingType.Road)), To(BuildingType.Bridge, Price(BuildingType.Bridge))])),
       new Section("By sea", new Words($"Two ports are joined if there are no more than {TradeNetwork.SEA_REACH} tiles of water between them. Units that walk into one go aboard."), new Cards([To(BuildingType.Port, Price(BuildingType.Port)), new Link(Almanac.IdOf(TroopType.Raft))])),
       new Section("For stars", new Cards([To(BuildingType.Market, Price(BuildingType.Market))])));
 
@@ -96,7 +97,8 @@ internal static class Lessons {
 
     yield return Lesson(MONUMENTS, "Monuments", "Seven of them, one for each deed. They cost nothing, and everybody can build each of them once.", "wonder task points",
       new Section($"{book.Buildings[BuildingType.EyeOfGod]!.Population} people and {Points.MONUMENT} points each",
-        [.. Common.Gameplay.Monuments.All.Select(wonder => new Fact(TechCatalog.WonderName(wonder), TechCatalog.WonderTask(wonder) is var task ? char.ToLowerInvariant(task[0]) + task[1..] : ""))]),
+        [.. Common.Gameplay.Monuments.All.Where(wonder => wonder != Wonder.CultOfCiru).Select(wonder => new Fact(TechCatalog.WonderName(wonder), Task(wonder))),
+          new Words($"Cymanti don't believe in peace: they have the {TechCatalog.WonderName(Wonder.CultOfCiru)} instead of the {TechCatalog.WonderName(Wonder.AltarOfPeace)}. The task is to {Task(Wonder.CultOfCiru)}.")]),
       new Section("How far you are", new Words("Monuments, in the menu of the match, says it for each of them.")));
 
     yield return Lesson(WINNING, "How to win", "There are three ways to play. Whoever sets the table chooses one.", "victory mode might perfection glory score points",

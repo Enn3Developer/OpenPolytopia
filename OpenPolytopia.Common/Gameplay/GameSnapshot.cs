@@ -4,7 +4,7 @@ using System.Collections.Generic;
 
 /// <summary>Lossless capture of mutable <see cref="Game"/> state.</summary>
 public sealed class GameSnapshot {
-  public const int CURRENT_VERSION = 2;
+  public const int CURRENT_VERSION = 3;
   /// <summary>The oldest version that can still be restored.</summary>
   public const int OLDEST_VERSION = 1;
 
@@ -63,6 +63,7 @@ public sealed class PlayerSnapshot {
   public uint Capital { get; init; }
   public uint Kills { get; init; }
   public uint PeacefulTurns { get; init; }
+  public uint Converts { get; init; }
   public uint Veterans { get; init; }
   public uint LastAttackTurn { get; init; }
   /// <summary>Null in matches saved before lighthouses.</summary>

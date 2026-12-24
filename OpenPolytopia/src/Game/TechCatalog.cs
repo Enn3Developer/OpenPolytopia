@@ -39,17 +39,23 @@ public static partial class TechCatalog {
     (TechIds.PHILOSOPHY, "Every technology costs a third less", null, []),
     (TechIds.FISHING, "Units go aboard in ports", null, [TribeType.Polaris, TribeType.Cymanti, TribeType.Aquarion]),
     (TechIds.SAILING, "Cross the ocean", null, [TribeType.Polaris]),
-    (TechIds.NAVIGATION, "Collect starfish (8★)", null, [TribeType.Polaris]),
-    (TechIds.AQUATISM, "Defend better on water", null, []),
+    (TechIds.NAVIGATION, "Collect starfish (8★)", null, []),
+    (TechIds.AQUATISM, "Defend better on water", null, [TribeType.Polaris]),
+    (TechIds.AQUATISM, "Everybody goes a tile farther on ice, and defends better there", TribeType.Polaris, []),
     (TechIds.HUNTING, "Turn wild animals into Polytaurs", TribeType.Elyrion, []),
     (TechIds.ARCHERY, "Defend better in forests", null, []),
     (TechIds.FORESTRY, "Clear forests (+1★)", null, [TribeType.Elyrion]),
     (TechIds.SPIRITUALISM, "Grow forests", null, []),
-    (TechIds.CONSTRUCTION, "Burn forests into crops", null, [TribeType.Elyrion]),
+    (TechIds.ROADS, "Flood the ground below a unit", TribeType.Aquarion, []),
+    (TechIds.ROADS, "Whoever comes out of flooded land has a bubble: +1 movement", TribeType.Aquarion, []),
+    (TechIds.CONSTRUCTION, "Burn forests into crops", null, [TribeType.Elyrion, TribeType.Aquarion, TribeType.Cymanti]),
+    (TechIds.CONSTRUCTION, "Fertilize flooded fields: crops, without burning a forest", TribeType.Aquarion, []),
+    (TechIds.CONSTRUCTION, "Decompose buildings, and get back all they have cost", TribeType.Cymanti, []),
+    (TechIds.CONSTRUCTION, "Fungi grow a level taller", TribeType.Cymanti, []),
     (TechIds.FREE_SPIRIT, "Disband units", null, []),
-    (TechIds.CHIVALRY, "Destroy buildings", null, []),
-    (TechIds.CHIVALRY, "Dragons grow up sooner", TribeType.Elyrion, []),
+    (TechIds.CHIVALRY, "Destroy buildings", null, [TribeType.Cymanti]),
     (TechIds.DIPLOMACY, "Embassies and peace treaties", null, []),
+    (TechIds.DIPLOMACY, "See the capital of everybody you meet", null, []),
   ];
 
   /// <summary>Skills in the words of the rule book, the ones that matter most in play first.</summary>
@@ -63,16 +69,16 @@ public static partial class TechCatalog {
     (Skill.Splash, "Splash", "also reaches the enemies next to the target"),
     (Skill.Stomp, "Stomp", "hurts every enemy around the tile where it stops"),
     (Skill.Tentacles, "Tentacles", "hurts enemies as soon as they are close"),
-    (Skill.Explode, "Explode", "blows up, hurting and poisoning the enemies around it"),
+    (Skill.Explode, "Explode", "blows up, also after an attack: it hurts and poisons the enemies around it"),
     (Skill.Eat, "Eat", "grows a new segment with every kill"),
     (Skill.Grow, "Grow", "turns into something bigger after a few turns"),
     (Skill.Heal, "Heal", "can heal the friendly units around it"),
-    (Skill.Boost, "Boost", "can make the friendly units around it faster and stronger"),
+    (Skill.Boost, "Boost", "can make the friendly units around it faster"),
     (Skill.FreezeArea, "Freeze Area", "can freeze everything around it"),
     (Skill.AutoFreeze, "Auto-Freeze", "freezes water and enemies around it wherever it goes"),
     (Skill.Freeze, "Freeze", "whoever it attacks is frozen for a turn"),
     (Skill.Poison, "Poison", "whoever it attacks is poisoned"),
-    (Skill.Drench, "Drench", "floods the ground it hits"),
+    (Skill.Drench, "Drench", "floods the ground it hits, with or without somebody on it"),
     (Skill.AutoFlood, "Flood", "floods the ground it walks on"),
     (Skill.Algae, "Algae", "leaves algae where it swims"),
     (Skill.Surprise, "Surprise", "enemies cannot strike back"),
@@ -82,10 +88,10 @@ public static partial class TechCatalog {
     (Skill.Hide, "Hide", "enemies see it only from the next tile"),
     (Skill.Detect, "Detect", "sees hidden units"),
     (Skill.Fly, "Fly", "flies over everything"),
-    (Skill.Amphibious, "Amphibious", "moves on land and in water, but dry land stops it"),
+    (Skill.Amphibious, "Amphibious", "walks and swims, but dry land stops it"),
     (Skill.Water, "Water", "moves on water"),
     (Skill.Carry, "Carry", "lands on the shore as the unit on board"),
-    (Skill.Skate, "Skate", "twice as fast on ice, one tile at a time on land"),
+    (Skill.Skate, "Skate", "goes a tile farther on ice, and one at a time on land"),
     (Skill.Creep, "Creep", "forests don't stop it, roads don't help it"),
     (Skill.Sneak, "Sneak", "enemies nearby don't stop it"),
     (Skill.Independent, "Independent", "takes up no room in a city"),
@@ -151,26 +157,6 @@ public static partial class TechCatalog {
 
   public static string TechDisplayName(string techId) {
     if (string.IsNullOrWhiteSpace(techId)) return "";
-    if (techId == TechIds.FOREST_MAGIC) return "Forest Magic";
-    var explicitName = techId switch {
-      "sanctuary" => "Sanctuary",
-      "dragon_taming" => "Dragon Taming",
-      "frostwork" => "Frostwork",
-      "sledding" => "Sledding",
-      "polarism" => "Polarism",
-      "ice_fortress" => "Ice Fortress",
-      "ice_bank" => "Ice Bank",
-      "waterways" => "Waterways",
-      "tridentions" => "Tridentions",
-      // Mycelium is what Cymanti build with another technology.
-      "mycelium" => "Organization",
-      "fungi" => "Fungi",
-      "hexapods" => "Hexapods",
-      "raychi" => "Raychi",
-      "doomux" => "Doomux",
-      _ => null,
-    };
-    if (explicitName != null) return explicitName;
     var parts = techId.Split(['_', '-', ' '], StringSplitOptions.RemoveEmptyEntries);
     for (var i = 0; i < parts.Length; i++) {
       var part = parts[i].ToLowerInvariant();
@@ -198,7 +184,7 @@ public static partial class TechCatalog {
     }
     var works = new List<(BuildingType, Building)>();
     foreach (var type in _buildingTypes) {
-      if (buildings[type] is { } building && building.IsFor(tribe) && Gives(building.RequiredTech)) works.Add((type, building));
+      if (buildings[type] is { } building && building.IsFor(tribe) && Gives(building.TechFor(tribe))) works.Add((type, building));
     }
     var words = new List<string>();
     foreach (var (tech, gift, only, notFor) in _techGifts) {
@@ -246,21 +232,21 @@ public static partial class TechCatalog {
     BuildingType.Forge => "+2 population for every mine around it",
     BuildingType.Market => "Stars every turn for the workshops around it",
     BuildingType.Sanctuary => "Stars every turn for the animals around it, and calls new ones",
-    BuildingType.IceBank => "Stars every turn for the frozen water of the whole map",
+    BuildingType.IceBank => "Stars every turn for everything that is frozen on the whole map, land and water",
     BuildingType.Port => "Units go aboard here; ports with up to 5 tiles of water between them connect cities",
     BuildingType.Outpost => "Connects cities over ice",
     BuildingType.Road => "Moving from road to road takes half the movement; roads connect cities",
     BuildingType.Bridge => "Crosses the water between two shores",
-    BuildingType.Algae => "Cymanti units cross it, the others get stuck",
-    BuildingType.Fungi => "Grows for three turns, with one more population each, and poisons the enemies who walk on it",
+    BuildingType.Algae => "Everybody can walk on them, and Cymanti without stopping. A fruit comes with them, and there is room for something else on top",
+    BuildingType.Fungi => "Grows a level every turn, up to 2, or 3 with Recycling: one more population each time. It poisons the enemies who walk on it",
     BuildingType.Mycelium => "Its roots join the cities within 3 tiles; units next to it get 4 health back every turn, and no poison lasts",
-    BuildingType.Clathrus => "A star every turn for all the algae around it, and it poisons the enemies who swim by",
+    BuildingType.Clathrus => "A star every turn for every level of the fungi around it",
     BuildingType.AquaFarm => "Windmills next to it grind kelp as if it were a crop",
     BuildingType.Atoll => "Its currents join the cities, and the other atolls, that are no more than 3 tiles of water away",
-    BuildingType.Temple or BuildingType.ForestTemple or BuildingType.MountainTemple or BuildingType.WaterTemple =>
+    BuildingType.Temple or BuildingType.ForestTemple or BuildingType.MountainTemple or BuildingType.WaterTemple or BuildingType.IceTemple =>
       "Worth more points the older it gets",
     BuildingType.AltarOfPeace or BuildingType.EmperorsTomb or BuildingType.EyeOfGod or BuildingType.GateOfPower or
-      BuildingType.GrandBazaar or BuildingType.ParkOfFortune or BuildingType.TowerOfWisdom => "A monument: 400 points",
+      BuildingType.GrandBazaar or BuildingType.ParkOfFortune or BuildingType.TowerOfWisdom or BuildingType.CultOfCiru => "A monument: 400 points",
     _ => "",
   };
 
@@ -275,6 +261,7 @@ public static partial class TechCatalog {
     Wonder.GrandBazaar => "Connect 5 cities to your capital",
     Wonder.ParkOfFortune => "Grow a city to level 5",
     Wonder.TowerOfWisdom => "Research every technology",
+    Wonder.CultOfCiru => "Convert 3 enemy units",
     _ => "",
   };
 
@@ -294,16 +281,21 @@ public static partial class TechCatalog {
       case TileActionKind.GrowForest: return "Plant a forest on this field";
       case TileActionKind.BurnForest: return "Turn the forest into a field with crops";
       case TileActionKind.ClearForest: return "Cut the forest down for a star";
-      case TileActionKind.DestroyBuilding: return "Tear the building down, with the population it brought";
+      case TileActionKind.DestroyBuilding: return match.Grid[position].Ruin ? "Clear the ruin away, with whatever is inside" : "Tear the building down, with the population it brought";
+      case TileActionKind.Decompose: return "Leave it to the microbes: it's gone at the end of the turn, and everything it has cost comes back";
+      case TileActionKind.Fertilize: return "Crops grow on this flooded field";
+      case TileActionKind.Flood: return "Let the water in below the unit; takes the turn";
+      case TileActionKind.Drain: return "Get the water out from below the unit; takes the turn";
+      case TileActionKind.Disembark: return "Leave the ship here; takes the turn";
       case TileActionKind.BreakIce: return "Turn the ice back into water; takes the turn of a unit nearby";
-      case TileActionKind.Explode: return "Blow up: hurts and poisons the enemies around";
+      case TileActionKind.Explode: return "Blow up: hurts and poisons the enemies around. There is always time for it, also after an attack";
       case TileActionKind.Recover:
         return match.GetTroopStatus(position).HasFlag(TroopStatusFlags.Poisoned)
           ? "Rest until the poison is gone; takes the turn"
           : $"Get {Math.Min(TileActions.RecoveryAt(match, position), match.MaxHpAt(position) - match.Troops[position].Hp)} health back; takes the turn. Units that do nothing all turn recover anyway.";
       case TileActionKind.Promote: return "Three kills make a veteran: all the health back, and 5 more. Doesn't take the turn";
       case TileActionKind.HealOthers: return "4 health back to the friendly units around; takes the turn";
-      case TileActionKind.Swarm: return "+1 movement and +0.5 attack to the friendly units around, until somebody attacks them";
+      case TileActionKind.Swarm: return "+1 movement to the friendly units around, until somebody attacks them";
       case TileActionKind.ExamineRuin: return "Stars, a technology, people, an explorer or a veteran: something is inside";
       case TileActionKind.HarvestStarfish: return $"{TileActions.STARFISH_STARS} stars; takes the turn";
       case TileActionKind.EnchantAnimal: return "The animal becomes a Polytaur: 15 health, attack 3, needs no city";
@@ -355,8 +347,8 @@ public static partial class TechCatalog {
     TribeType.AiMo => "Quiet highlands, and a mind bender who has thought about it for a long time",
     TribeType.Quetzali => "A jungle rich in fruit, and a defender who guards it",
     TribeType.Yadakk => "Open plains and long roads, good for trade",
-    TribeType.Polaris => "They freeze the sea and slide on it twice as fast as others walk",
-    TribeType.Aquarion => "Born in the water: the whole army swims, and no ship is needed",
+    TribeType.Polaris => "The sea freezes wherever they go, and they slide over it while the others look for a boat",
+    TribeType.Aquarion => "Their land is under water, and they like it that way: the whole army swims, and no ship is needed",
     TribeType.Cymanti => "Insects: poison, spores that grow like farms, and nothing that looks like a soldier",
     TribeType.Luxidoor => "They have never had to learn a thing: their palace is bigger than anybody else's",
     _ => "",

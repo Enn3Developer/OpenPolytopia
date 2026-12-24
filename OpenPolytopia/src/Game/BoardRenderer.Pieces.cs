@@ -81,7 +81,10 @@ public partial class BoardRenderer {
     RemovePiece(pos);
     PlacePiece(state, pos, troop, look);
     if (!animate) return;
-    if (before != null) Turn(_pieces[pos], yaw);
+    if (before != null) {
+      Turn(_pieces[pos], yaw);
+      if (before.Look.Player == look.Player && before.Look.Status.HasFlag(TroopStatusFlags.Bubbled) && !look.Status.HasFlag(TroopStatusFlags.Bubbled)) Splash(look.Place + new Vector3(0f, 0.30f, 0f), 9, 0.9f);
+    }
     else if (look.Type != TroopType.Segment && (wasThere || !CameFromElsewhere(look))) DropIn(_pieces[pos].Figure);
   }
 
@@ -99,7 +102,7 @@ public partial class BoardRenderer {
     var spent = playing && !state.HasMovesLeft(state.HeadOf(pos));
     return new PieceLook(
       troop.Raw, troop.Type, troop.Player, state.TribeOf(troop.Player), player?.TeamId ?? 0, spent, playing && !spent && state.IsMyTurn, state.GetTroopStatus(pos),
-      StandingPlace(state, pos), StandingYaw(state, pos, troop.Type), IsSea(state.Grid[pos].Kind) && ModelLibrary.IsNavalUnit(troop.Type),
+      StandingPlace(state, pos), StandingYaw(state, pos, troop.Type), ModelLibrary.IsNavalUnit(troop.Type) && (IsSea(state.Grid[pos].Kind) || state.GetOverlay(pos) == TileOverlay.Flooded),
       state.GetTroopNote(pos) is { Dragged: true, Tail: 0 });
   }
 
@@ -116,6 +119,7 @@ public partial class BoardRenderer {
     if (look.Status.HasFlag(TroopStatusFlags.Frozen)) root.AddChild(_models["fx/frozen"].Place(color));
     if (look.Status.HasFlag(TroopStatusFlags.Poisoned)) Surround(root, "fx/poisoned", color, "bubbles");
     if (look.Status.HasFlag(TroopStatusFlags.Boosted)) Surround(root, "fx/boosted", color, "dagger");
+    if (look.Status.HasFlag(TroopStatusFlags.Bubbled)) root.AddChild(_models["fx/bubble"].Place(color, material: LoadMaterial(BUBBLE_MATERIAL), castShadow: false));
 
     _troopsRoot.AddChild(root);
     _pieces[pos] = new Piece(root, pivot, figure, look);
@@ -224,6 +228,7 @@ public partial class BoardRenderer {
 
     var tile = state.Grid[pos];
     var top = origin + new Vector3(0f, TileTopY(tile.Kind), 0f);
+    if (Construction.IsPort(tile)) return top + new Vector3(0.27f, 0f, 0.13f).Rotated(Vector3.Up, Mathf.DegToRad(PortYaw(state, pos)));
     switch (tile.Kind) {
       case TileKind.Village:
         return top + new Vector3(0.17f, PLAZA_Y, 0.17f);
@@ -242,10 +247,6 @@ public partial class BoardRenderer {
     // Water and ocean.
     var ship = naval ?? (state.Troops[pos] is var troop && troop.IsValid() && ModelLibrary.IsNavalUnit(troop.Type));
     top.Y += OverlayRise(state.GetOverlay(pos));
-    if (IsPort(tile)) {
-      var yaw = Mathf.DegToRad(PortYaw(state, pos));
-      return top + new Vector3(0.27f, 0f, 0.13f).Rotated(Vector3.Up, yaw);
-    }
     if (tile.Roads) return top + (ship ? new Vector3(0.24f, 0f, 0.24f) : new Vector3(0f, DECK_Y, 0f));
     if (tile.Building != 0 || tile.Ruin) return top + new Vector3(0.23f, 0f, 0.23f);
     return tile.GetTileModifier<WaterTileModifier>() == WaterTileModifier.Normal ? top : top + new Vector3(0.12f, 0f, 0.12f);
@@ -256,7 +257,7 @@ public partial class BoardRenderer {
   /// port lie along the pier.
   /// </summary>
   private static float StandingYaw(ClientGameState state, Vector2I pos, TroopType type) =>
-    ModelLibrary.IsNavalUnit(type) && IsPort(state.Grid[pos]) ? Mathf.DegToRad(PortYaw(state, pos)) : YawTowards(state.FacingAt(pos));
+    ModelLibrary.IsNavalUnit(type) && Construction.IsPort(state.Grid[pos]) ? Mathf.DegToRad(PortYaw(state, pos)) : YawTowards(state.FacingAt(pos));
 
   // City labels ---------------------------------------------------------------------------------------------------------
 

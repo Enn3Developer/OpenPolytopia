@@ -390,7 +390,7 @@
           "static"
         ],
         "cost": 15,
-        "required_tech": "ice_fortress",
+        "required_tech": "polar_warfare",
         "tribe": "polaris"
       }
     },
@@ -486,7 +486,7 @@
           "static"
         ],
         "cost": 5,
-        "required_tech": "organization",
+        "required_tech": "meditation",
         "tribe": "cymanti",
         "replaces": "mindBender"
       }
@@ -760,6 +760,7 @@
           "dash",
           "sneak",
           "infiltrate",
+          "poison",
           "stiff",
           "static"
         ],
@@ -1026,6 +1027,26 @@
         "required_tech": "mathematics",
         "tribe": "aquarion",
         "replaces": "catapult"
+      }
+    },
+    {
+      "type": "mermaidDagger",
+      "troop": {
+        "max_hp": 10,
+        "attack": 2,
+        "defense": 2,
+        "movement": 1,
+        "range": 1,
+        "skills": [
+          "amphibious",
+          "dash",
+          "surprise",
+          "independent",
+          "static"
+        ],
+        "cost": 0,
+        "tribe": "aquarion",
+        "replaces": "dagger"
       }
     }
   ]

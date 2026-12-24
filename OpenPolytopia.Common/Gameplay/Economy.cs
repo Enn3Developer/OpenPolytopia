@@ -13,9 +13,10 @@ public readonly record struct IncomeBreakdown(int Cities, int Markets, int Sanct
 public static class Economy {
   private const int CRAZY_BONUS = 2;
   private const int MAX_MARKET_STARS = 8;
-  private const int ICE_PER_STEP = 5;
-  private const int STARS_PER_ICE_STEP = 2;
-  private const int MAX_ICE_BANK_STARS = 30;
+  /// <summary>An ice bank has a level for this many frozen tiles, all over the world and whoever froze them.</summary>
+  public const int TILES_PER_ICE_LEVEL = 20;
+  private const int STARS_PER_ICE_LEVEL = 2;
+  private const int MAX_ICE_LEVEL = 30;
 
   public static int Income(IMatch match, int playerId) => Breakdown(match, playerId).Total;
 
@@ -33,19 +34,19 @@ public static class Economy {
     var cells = match.Grid.Size * match.Grid.Size;
     for (var index = 0u; index < cells; index++) {
       var position = match.Grid.IndexToGridPosition(index);
-      if (match.GetOverlay(position) == TileOverlay.Ice) ice++;
+      if (Construction.IsFrozen(match, position)) ice++;
       var tile = match.Grid[index];
       if (tile.Owner != playerId || tile.Building == 0) continue;
       hasIceBank |= Construction.IsIceBank(tile);
       var stars = Construction.StarsAt(match, position);
       if (stars == 0) continue;
       if (match.IsBesieged((uint)tile.City)) lost += stars;
-      else if (Construction.IsMarket(tile) || Construction.IsClathrus(tile)) markets += stars;
-      else sanctuaries += stars;
+      else if (Construction.TypeAt(match, position) == BuildingType.Sanctuary) sanctuaries += stars;
+      else markets += stars;
     }
 
     return new IncomeBreakdown(cities, markets, sanctuaries,
-      hasIceBank ? Math.Min(ice / ICE_PER_STEP * STARS_PER_ICE_STEP, MAX_ICE_BANK_STARS) : 0,
+      hasIceBank ? IceBankStars(ice) : 0,
       player.DiplomacyIncome, player.HasCrazyBonus && hasCapital ? CRAZY_BONUS : 0, lost);
   }
 
@@ -61,6 +62,17 @@ public static class Economy {
     }
     return stars;
   }
+
+  /// <summary>What an ice bank gives every turn, wherever it is.</summary>
+  public static int IceBankStars(IMatch match) {
+    var ice = 0;
+    for (var index = 0u; index < match.Grid.Size * match.Grid.Size; index++) {
+      if (Construction.IsFrozen(match, match.Grid.IndexToGridPosition(index))) ice++;
+    }
+    return IceBankStars(ice);
+  }
+
+  private static int IceBankStars(int frozen) => Math.Min(frozen / TILES_PER_ICE_LEVEL, MAX_ICE_LEVEL) * STARS_PER_ICE_LEVEL;
 
   internal static int ClampMarket(int stars) => Math.Min(stars, MAX_MARKET_STARS);
 }

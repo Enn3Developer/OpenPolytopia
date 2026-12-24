@@ -40,7 +40,9 @@ public static class Terrain {
     yield return new Model("terrain/ice", Ice()) { Reach = .1 };
     yield return new Model("terrain/algae", AlgaeMat()) { Reach = .1 };
     yield return new Model("terrain/flooded", Flooded()) { Reach = .06 };
+    yield return new Model("terrain/canal", Canal()) { Reach = .06 };
     yield return new Model("terrain/spores", Spores()) { Reach = .1 };
+    yield return new Model("terrain/reef", Reef()) { Grounded = false, Reach = .1 };
   }
 
   /// <summary>Square with cut corners, as every block of the board is sawn.</summary>
@@ -349,15 +351,45 @@ public static class Terrain {
     return m;
   }
 
+  /// <summary>A pool as wide as the tile lets it be: the land goes on around it, and below it.</summary>
   private static Mesh Flooded() {
-    var dice = new Dice(3);
-    var m = new Mesh();
-    foreach (var (x, z, r) in ((double, double, double)[])[(-.17, -.16, .22), (.20, .15, .24), (.21, -.27, .15), (-.24, .25, .17), (0, .02, .15)]) {
-      var phase = dice.Range(0, 9);
-      (double, double)[] Outline(double k) => [.. Enumerable.Range(0, 14).Select(i => { var a = i * Math.Tau / 14; var q = r * k * (1 + (.13 * Math.Sin((a * 2) + phase)) + (.06 * Math.Sin((a * 5) + phase))); return (Math.Sin(a) * q, Math.Cos(a) * q); })];
-      m.Add(Slab(Outline(1), .0045, Snow, .001).Move(x, 0, z), Slab(Outline(.90), .0060, Sea.Light, .001).Move(x, 0, z), Slab(Outline(.62), .0072, Sea, .001).Move(x, 0, z));
-    }
+    const double SQUARE = 3.6;
+    static (double, double)[] Shore(double k, double wobble) => [.. Enumerable.Range(0, 36).Select(i => {
+      var a = i * Math.Tau / 36;
+      var (sin, cos) = Math.SinCos(a);
+      var r = k / Math.Pow(Math.Pow(Math.Abs(sin), SQUARE) + Math.Pow(Math.Abs(cos), SQUARE), 1 / SQUARE) * (1 + (wobble * (Math.Sin((a * 3) + 1) + (.6 * Math.Sin((a * 7) + 2)))));
+      return (sin * r, cos * r);
+    })];
+    var m = Mesh.Of(Slab(Shore(.418, .010), .0045, Snow, .001), Slab(Shore(.398, .012), .0060, Sea.Light, .001), Slab(Shore(.300, .035), .0072, Sea, .001));
+    // Two sandbanks in opposite corners, and a few strokes where the water moves.
+    foreach (var (x, z, w, d, turn) in ((double, double, double, double, double)[])[(-.262, -.252, .070, .040, 38), (.270, .240, .052, .030, 50)]) m.Add(Slab([.. Enumerable.Range(0, 12).Select(i => { var a = i * Math.Tau / 12; return (Math.Sin(a) * w, Math.Cos(a) * d); })], .0105, Sand.Light, .002).Turn(turn).Move(x, 0, z));
+    foreach (var (x, z, w) in ((double, double, double)[])[(.190, -.215, .060), (-.200, .150, .070), (.040, .285, .045)]) m.Add(Slab([(-w, .004), (-w * .3, -.006), (w * .4, -.007), (w, .003), (w * .4, .001), (-w * .3, .002)], .0080, Snow, 0).Turn(-45).Move(x, 0, z));
     return m;
+  }
+
+  /// <summary>
+  /// The canal from the pool of a tile to the edge towards +Z, where the next one begins. Its water is a hair lower than the one of
+  /// the pool, and higher than the foam that it has to cut through.
+  /// </summary>
+  private static Mesh Canal() {
+    static (double, double)[] Bed(double w) => [(w, .300), (w * 1.02, .380), (w * .96, .440), (w, .5), (-w, .5), (-w * 1.04, .440), (-w * .98, .380), (-w, .300)];
+    return Mesh.Of(Slab(Bed(.152), .0040, Snow, 0), Slab(Bed(.132), .0055, Sea.Light, 0), Slab([(.060, .270), (.066, .400), (.058, .5), (-.058, .5), (-.068, .400), (-.060, .270)], .0068, Sea, 0));
+  }
+
+  /// <summary>
+  /// What the people of the sea build on where there is nothing to build on: a table of coral, planed until a house stands
+  /// straight. The waterline is at y = 0.
+  /// </summary>
+  private static Mesh Reef() {
+    const double TOP = .050;
+    var m = Mesh.Of(Torus(.448, .012, Snow, 28, 5).Scale(1, .6, 1).Lift(.002), Lathe(11, Coral.Shade, .010, (.400, -.090), (.436, -.010, Coral), (.428, .026, Sand), (.402, TOP, Sand.Light)).Smooth(false).Whittle(.010, 6));
+    foreach (var (a, h, p) in ((double, double, Paint)[])[(28, .085, Magenta), (118, .110, Coral), (152, .070, Magenta), (232, .095, Coral), (300, .080, Magenta)]) {
+      var (sin, cos) = Math.SinCos(a * Math.PI / 180);
+      double x = sin * .418, z = cos * .418;
+      m.Add(Tube([(x, .010, z), (x * 1.01, .020 + h, z * 1.01)], [.019, .014], p, 6), Ball(.017, p.Light, 7, 5).Move(x * 1.01, .022 + h, z * 1.01));
+      m.Add(Tube([(x, .020 + (h * .4), z), (x + (cos * .036), .024 + (h * .86), z - (sin * .036))], [.012, .009], p, 5), Ball(.012, p.Light, 6, 4).Move(x + (cos * .036), .026 + (h * .86), z - (sin * .036)));
+    }
+    return m.Add(Plate(Star(5, .044, .020), .014, Pumpkin, .004).Tip(-90).Turn(20).Move(.285, TOP + .004, .270));
   }
 
   private static Mesh Spores() => Mesh.Of(

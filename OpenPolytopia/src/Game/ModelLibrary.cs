@@ -65,6 +65,9 @@ public sealed class ModelLibrary {
   /// <summary>File name used by everything that comes in one version per tribe.</summary>
   public static string TribeFile(TribeType tribe) => _tribeFiles.GetValueOrDefault(tribe, "imperius");
 
+  /// <summary>File of a building; the ones that come in several sizes or pieces have more than one.</summary>
+  public static string BuildingFile(BuildingType type) => type == BuildingType.Temple ? "buildings/field_temple" : "buildings/" + SnakeCase(type.ToString());
+
   public static string UnitFile(TroopType type) => _unitFiles.GetValueOrDefault(type, "units/warrior");
 
   /// <summary>Ships and sea creatures: they float on the water and leave a wake.</summary>

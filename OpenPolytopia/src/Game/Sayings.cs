@@ -32,7 +32,7 @@ internal static class Sayings {
     "Riders can strike and run away in the same turn. Nobody said it was elegant.",
     "A knight goes on as long as he wins. Leave him a row of tired warriors and enjoy the view.",
     "Forests only protect who has learned Archery, and mountains who has learned Climbing. The others just stand there.",
-    "A temple gets better every three turns, five levels in all. It's the only building that is paid to be patient.",
+    "A temple gets better every other turn, five levels in all. It's the only building that is paid to be patient.",
   ];
 
   internal static readonly string[] Humor = [

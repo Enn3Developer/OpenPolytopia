@@ -918,9 +918,12 @@ public partial class TerrainGeneration(
     var px = x + ((noiseX.Sample(x, y, size) - 0.5f) * 2.6f);
     var py = y + ((noiseY.Sample(x, y, size) - 0.5f) * 2.6f);
 
-    var tribe = players[0].Tribe;
+    // Polaris have no land of their own, and only freeze what is around them: the rest looks like that of whoever is closest, or of
+    // Imperius if there is nobody else.
+    var tribe = TribeType.Imperius;
     var bestDistanceSq = float.MaxValue;
     for (var i = 0; i < _capitals.Count; i++) {
+      if (players[i].Tribe == TribeType.Polaris) continue;
       grid.IndexToGridPosition(_capitals[i], out var cx, out var cy);
       var dx = px - cx;
       var dy = py - cy;

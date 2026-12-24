@@ -14,10 +14,12 @@ public partial class BoardRenderer {
   private const float DECK_Y = 0.166f;
   private const float ICE_Y = 0.036f;
   private const float ALGAE_Y = 0.022f;
+  private const float REEF_Y = 0.050f;
   private const float RAIL = 0.468f;
   private const float LIGHTHOUSE_CORNER = 0.27f;
-  private const int ICE_BANK = 6;
   private const float TABLE_SPAN = 4.4f;
+  /// <summary>What algae carry: the fruit that grows in the land of Cymanti.</summary>
+  private const string NECTAR = "fruit/cymanti";
 
   private static readonly Color _fogColor = Color.FromHtml("#4A6A80");
 
@@ -86,6 +88,8 @@ public partial class BoardRenderer {
         default: BuildSea(site); break;
       }
     }
+    // What the microbes are eating bubbles until the end of the turn.
+    if (Construction.IsDecaying(tile)) Put(site, "fx/poisoned", BuildingSpot(site), size: 1.6f, shadow: false, material: MarkerMaterial("bubbles"));
     if (tile.Owner > 0) LayBorder(site);
     if (GameHud.IsLighthouse(site.State, site.Pos)) Put(site, "buildings/lighthouse", LighthouseSpot(site), size: 0.78f);
   }
@@ -215,7 +219,7 @@ public partial class BoardRenderer {
   }
 
   private void LayOverlay(in Site site) {
-    var overlay = site.State.GetOverlay(site.Pos);
+    var overlay = IsWaterOnItsWay(site.Pos) ? TileOverlay.None : site.State.GetOverlay(site.Pos);
     var model = overlay switch {
       TileOverlay.Ice => "terrain/ice",
       TileOverlay.Algae => "terrain/algae",
@@ -223,16 +227,25 @@ public partial class BoardRenderer {
       TileOverlay.Spores => "terrain/spores",
       _ => null,
     };
-    if (model != null) Put(site, model, yaw: overlay == TileOverlay.Spores ? 0f : (site.Hash % 4) * 90f, shadow: overlay != TileOverlay.Flooded);
+    if (model != null) Put(site, model, yaw: overlay == TileOverlay.Spores ? 0f : (site.Hash % 4) * 90f, shadow: overlay != TileOverlay.Flooded, seed: overlay == TileOverlay.Flooded ? QuietSeed(0) : null);
+    if (overlay == TileOverlay.Flooded) DigCanals(site);
+  }
+
+  /// <summary>Flooded land is joined to whatever water there is next to it: where there is a canal nobody touches dry land.</summary>
+  private void DigCanals(in Site site) {
+    for (var i = 0; i < 4; i++) {
+      var next = site.Pos + _cardinalDirs[i];
+      if (site.State.IsInside(next) && IsShown(site.State, next) && !IsWaterOnItsWay(next) && (IsSea(site.State.Grid[next].Kind) || site.State.GetOverlay(next) == TileOverlay.Flooded))
+        Put(site, "terrain/canal", yaw: i * 90f, shadow: false, seed: QuietSeed(0));
+    }
   }
 
   // Nature --------------------------------------------------------------------------------------------------------------------
 
   private void BuildField(in Site site) {
     var tile = site.Tile;
-    var building = tile.GetTileBuilding<FieldTileBuilding>();
-    if (building != FieldTileBuilding.None) {
-      BuildOnField(site, building);
+    if (Construction.TypeAt(site.State, site.Pos) is { } work && tile.Wonder == Wonder.None) {
+      BuildWork(site, work, BuildingSpot(site), BuildingSize(site));
       return;
     }
 
@@ -256,12 +269,12 @@ public partial class BoardRenderer {
   }
 
   private void BuildForest(in Site site) {
-    var building = site.Tile.GetTileBuilding<ForestTileBuilding>();
-    var animal = building == ForestTileBuilding.None && site.Tile.GetTileModifier<ForestTileModifier>() == ForestTileModifier.Animal;
-    var crowded = site.Occupied || building != ForestTileBuilding.None || animal || site.Tile.Ruin || site.Tile.Roads;
+    var work = Construction.TypeAt(site.State, site.Pos);
+    var animal = work == null && site.Tile.GetTileModifier<ForestTileModifier>() == ForestTileModifier.Animal;
+    var crowded = site.Occupied || work != null || animal || site.Tile.Ruin || site.Tile.Roads;
 
     var grove = crowded ? _backGrove : _openGrove;
-    var count = building != ForestTileBuilding.None || site.Tile.Ruin ? 2 : site.Tile.Roads ? 3 : grove.Length;
+    var count = work != null || site.Tile.Ruin ? 2 : site.Tile.Roads ? 3 : grove.Length;
     for (var i = 0; i < count; i++) {
       var (x, size, z) = grove[i];
       var salt = 20 + (i * 5);
@@ -270,33 +283,20 @@ public partial class BoardRenderer {
       Put(site, $"trees/{site.Biome}{tree}", spot, Chance(site.Hash, salt + 3) * 360f, size * (0.92f + (0.18f * Chance(site.Hash, salt + 4))), seed: Chance(site.Hash, salt + 4));
     }
 
-    switch (building) {
-      case ForestTileBuilding.LumberHut:
-        Put(site, "buildings/lumber_hut", site.Occupied ? new Vector3(-0.12f, 0f, -0.12f) : new Vector3(0.09f, 0f, 0.09f), size: site.Occupied ? 0.70f : 0.90f);
-        break;
-      case ForestTileBuilding.Temple:
-        Put(site, "buildings/forest_temple", BuildingSpot(site), size: BuildingSize(site));
-        break;
-      case ForestTileBuilding.Sanctuary:
-        Put(site, "buildings/sanctuary", BuildingSpot(site), size: BuildingSize(site));
-        break;
-      case var _ when Construction.IsMycelium(site.Tile):
-        Put(site, "buildings/mycelium", BuildingSpot(site), size: BuildingSize(site));
-        break;
-      default:
-        if (animal) Put(site, "animals/" + site.Biome, site.Occupied ? new Vector3(-0.17f, 0f, -0.12f) : new Vector3(0.13f, 0f, 0.13f), 18f + (Chance(site.Hash, 9) * 54f), site.Occupied ? 0.90f : 1.18f);
-        break;
-    }
+    if (work == BuildingType.LumberHut) BuildWork(site, work.Value, site.Occupied ? new Vector3(-0.12f, 0f, -0.12f) : new Vector3(0.09f, 0f, 0.09f), site.Occupied ? 0.70f : 0.90f);
+    else if (work is { } building) BuildWork(site, building, BuildingSpot(site), BuildingSize(site));
+    else if (animal) Put(site, "animals/" + site.Biome, site.Occupied ? new Vector3(-0.17f, 0f, -0.12f) : new Vector3(0.13f, 0f, 0.13f), 18f + (Chance(site.Hash, 9) * 54f), site.Occupied ? 0.90f : 1.18f);
   }
 
   private void BuildMountain(in Site site) {
     Put(site, $"mountains/{site.Biome}{(site.Hash / 3 % 2 == 0 ? "_a" : "_b")}", size: 0.95f);
-    switch (site.Tile.GetTileBuilding<MountainTileBuilding>()) {
-      case MountainTileBuilding.Mine:
+    switch (Construction.TypeAt(site.State, site.Pos)) {
+      case BuildingType.Mine:
         Put(site, "buildings/mine", site.Occupied ? new Vector3(0.24f, 0f, -0.18f) : new Vector3(0.06f, 0f, 0.06f), site.Occupied ? 30f : 0f, site.Occupied ? 0.62f : 1.0f);
         break;
-      case MountainTileBuilding.Temple:
-        Put(site, "buildings/mountain_temple", site.Occupied ? new Vector3(0.30f, 0f, -0.16f) : new Vector3(0.14f, LEDGE_Y * 0.93f, 0.14f), size: site.Occupied ? 0.60f : 0.92f);
+      // Everything else stands on the ledge, or behind whoever needs it.
+      case { } work:
+        BuildWork(site, work, site.Occupied ? new Vector3(0.30f, 0f, -0.16f) : new Vector3(0.14f, LEDGE_Y * 0.93f, 0.14f), site.Occupied ? 0.60f : 0.92f);
         break;
       default:
         if (site.Tile.GetTileModifier<MountainTileModifier>() == MountainTileModifier.Ore) {
@@ -308,34 +308,19 @@ public partial class BoardRenderer {
 
   private void BuildSea(in Site site) {
     var tile = site.Tile;
-    var building = tile.Kind == TileKind.Water ? (int)tile.GetTileBuilding<WaterTileBuilding>() : tile.Building;
-    if (tile.Building == ICE_BANK) {
-      Put(site, "buildings/ice_bank", BuildingSpot(site), size: BuildingSize(site));
+    // A clathrus only lives in the water in the replays of old matches.
+    var work = Construction.TypeAt(site.State, site.Pos) ?? (tile.Building == (int)WaterTileBuilding.Clathrus ? BuildingType.Clathrus : null);
+    if (work is { } building && tile.Wonder == Wonder.None) {
+      BuildWork(site, building, BuildingSpot(site), BuildingSize(site));
       return;
-    }
-    switch ((WaterTileBuilding)building) {
-      case WaterTileBuilding.Port:
-        Put(site, "buildings/port", yaw: PortYaw(site.State, site.Pos));
-        return;
-      case WaterTileBuilding.Temple:
-        Put(site, tile.Kind == TileKind.Ocean ? "buildings/ocean_temple" : "buildings/water_temple", BuildingSpot(site), size: BuildingSize(site));
-        return;
-      case WaterTileBuilding.Outpost:
-        Put(site, "buildings/outpost", BuildingSpot(site), size: BuildingSize(site));
-        return;
-      case WaterTileBuilding.Algae:
-        Put(site, "buildings/algae", BuildingSpot(site), size: BuildingSize(site));
-        return;
-      case WaterTileBuilding.Clathrus:
-        Put(site, "buildings/clathrus", BuildingSpot(site), size: BuildingSize(site));
-        return;
-      case WaterTileBuilding.Reef:
-        Put(site, Construction.IsAquaFarm(tile) ? "buildings/aqua_farm" : "buildings/atoll", BuildingSpot(site), size: BuildingSize(site));
-        return;
     }
 
     var spot = site.Occupied ? new Vector3(-0.24f, 0f, -0.20f) : Vector3.Zero;
     var size = site.Occupied ? 0.80f : 1.15f;
+    if (site.State.GetOverlay(site.Pos) == TileOverlay.Algae && tile is { Roads: false, Ruin: false, Wonder: Wonder.None }) {
+      if (Construction.HasNectar(site.State, site.Pos)) Put(site, NECTAR, spot + new Vector3(0f, ALGAE_Y, 0f), 25f + (Chance(site.Hash, 11) * 40f), size);
+      else Put(site, "buildings/algae", BuildingSpot(site), Chance(site.Hash, 11) * 360f, BuildingSize(site));
+    }
     if (Construction.HasKelp(tile)) {
       Put(site, "resources/kelp", spot, Chance(site.Hash, 9) * 360f, size);
       return;
@@ -352,29 +337,37 @@ public partial class BoardRenderer {
 
   // Buildings -----------------------------------------------------------------------------------------------------------------------
 
-  private void BuildOnField(in Site site, FieldTileBuilding building) {
-    var (spot, size) = (BuildingSpot(site), BuildingSize(site));
-    switch (building) {
-      case FieldTileBuilding.Farm when Construction.TypeAt(site.State, site.Pos) == BuildingType.Fungi:
+  /// <summary>Puts up a building, with whatever belongs to it and whatever holds it up.</summary>
+  private void BuildWork(in Site site, BuildingType type, Vector3 spot, float size) {
+    if (Construction.IsAfloat(site.Tile, type)) {
+      Put(site, "terrain/reef", spot, (site.Hash % 5) * 72f, size);
+      spot.Y += REEF_Y * size;
+    }
+    switch (type) {
+      case BuildingType.Fungi:
         Put(site, $"buildings/fungi_{Construction.LevelOf(site.State, site.Pos)}", spot, size: size);
         break;
-      case FieldTileBuilding.Farm:
+      case BuildingType.Farm:
         Put(site, "buildings/farm");
         foreach (var (x, z) in ((float, float)[])[(0.21f, -0.21f), (-0.21f, 0.21f), (0.21f, 0.21f), (-0.17f, -0.17f)]) {
           if (site.Occupied && x > 0f && z > 0f) continue;
           Put(site, "crops/" + site.Biome, new Vector3(x, FARM_Y, z), size: 1.05f, seed: Chance(site.Hash, (int)((x + (3f * z)) * 100f)), shadow: false);
         }
         break;
-      case FieldTileBuilding.Windmill:
+      case BuildingType.Windmill:
         Put(site, "buildings/windmill", spot, size: size);
         var hub = new Vector3(0.1345f, 0.425f, 0.1345f) * size;
         Put(site, "buildings/windmill_sails", spot + hub, 45f, size, material: LoadMaterial(TURNING_MATERIAL));
         break;
-      case FieldTileBuilding.Sawmill: Put(site, "buildings/sawmill", spot, size: size); break;
-      case FieldTileBuilding.Forge: Put(site, "buildings/forge", spot, size: size); break;
-      case FieldTileBuilding.Market: Put(site, "buildings/market", spot, size: size); break;
-      case FieldTileBuilding.Temple: Put(site, "buildings/field_temple", spot, size: size); break;
-      case FieldTileBuilding.Altar: Put(site, Construction.IsMycelium(site.Tile) ? "buildings/mycelium" : "buildings/ice_bank", spot, size: size); break;
+      case BuildingType.Port:
+        Put(site, "buildings/port", yaw: PortYaw(site.State, site.Pos));
+        break;
+      case BuildingType.WaterTemple when site.Tile.Kind == TileKind.Ocean:
+        Put(site, "buildings/ocean_temple", spot, size: size);
+        break;
+      default:
+        Put(site, ModelLibrary.BuildingFile(type), spot, size: size);
+        break;
     }
   }
 
@@ -417,7 +410,7 @@ public partial class BoardRenderer {
   // Roads ------------------------------------------------------------------------------------------------------------------------------------
 
   /// <summary>Roads run into other roads, cities and piers; the square of a city only opens towards real roads.</summary>
-  private static bool RunsInto(Tile from, Tile to) => to.Roads || (from.Kind != TileKind.Village && (TroopMovement.IsRoad(to) || IsPort(to)));
+  private static bool RunsInto(Tile from, Tile to) => to.Roads || (from.Kind != TileKind.Village && (TroopMovement.IsRoad(to) || Construction.IsPort(to)));
 
   private void LayRoad(in Site site) {
     var kind = IsSea(site.Tile.Kind) ? "terrain/bridge" : "terrain/road";

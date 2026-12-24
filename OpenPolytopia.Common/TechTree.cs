@@ -27,6 +27,9 @@ public class TechTreeDefinition {
   /// </summary>
   public string Resolve(string id) => _variants.GetValueOrDefault(id, id);
 
+  /// <summary>What everybody else has in the place of a node of this tree: the same node, unless a tribe has put its own there.</summary>
+  public string OriginalOf(string id) => _variants.FirstOrDefault(variant => variant.Value == id).Key ?? id;
+
   public bool Contains(string id) => _branches.Values.Any(nodes => nodes.Contains(id));
 
   public static TechTreeDefinition FromSerializedData(TechTreeSerializedData data) {
@@ -164,10 +167,15 @@ public static class TechIds {
   public const string DIPLOMACY = "diplomacy";
   public const string FARMING = "farming";
 
-  // Nodes that only some tribes have.
+  public const string ORGANIZATION = "organization";
+  public const string ROADS = "roads";
+  public const string RIDING = "riding";
+  public const string MATHEMATICS = "mathematics";
+  public const string MINING = "mining";
+  public const string STRATEGY = "strategy";
+
+  /// <summary>What Elyrion do in the place of hunting.</summary>
   public const string FOREST_MAGIC = "forest_magic";
-  public const string SANCTUARY = "sanctuary";
-  public const string DRAGON_TAMING = "dragon_taming";
 }
 
 [JsonConverter(typeof(CamelCaseEnumConverter<BranchType>))]
@@ -228,11 +236,16 @@ public class SubTreeTech {
     return true;
   }
 
+  /// <summary>
+  /// Whether somebody can learn a technology now: a branch is climbed one step after the other, and whoever starts from the top
+  /// may just as well climb down.
+  /// </summary>
   public bool CanResearch(string id) {
     var index = IndexOf(id);
     if (index == -1 || _nodes[index].Researched) return false;
     var parent = ParentOf(index);
-    return parent == -1 || _nodes[parent].Researched;
+    return parent == -1 || _nodes[parent].Researched ||
+           Array.Exists(_nodes, node => node.Researched && ParentOf(IndexOf(node.Id)) == index);
   }
 }
 

@@ -135,6 +135,23 @@ public partial class BoardRenderer {
     tween.TweenProperty(figure, "scale", rest, 0.18f).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
   }
 
+  // Water ----------------------------------------------------------------------------------------------------------
+
+  /// <summary>Tiles that are flooded by now, but not as far as anybody can see: what is going to do it is still in the air.</summary>
+  private readonly HashSet<Vector2I> _stillDry = [];
+
+  private bool IsWaterOnItsWay(Vector2I tile) => _stillDry.Contains(tile);
+
+  /// <summary>Leaves a tile dry until the shot that floods it lands. The next fight that is shown there decides when.</summary>
+  public void HoldWater(Vector2I tile) {
+    if (_lastState is not { } state || !_stillDry.Add(tile)) return;
+    RebuildScenery(state);
+  }
+
+  private void LetWaterIn(Vector2I tile) {
+    if (_stillDry.Remove(tile) && _lastState is { } state) RebuildScenery(state);
+  }
+
   // Fighting -------------------------------------------------------------------------------------------------------
 
   public void AnimateCombat(Vector2I from, Vector2I target, uint damageToDefender, uint damageToAttacker, bool defenderKilled) {
@@ -170,9 +187,12 @@ public partial class BoardRenderer {
     }
 
     tween.TweenCallback(Callable.From(() => {
+      LetWaterIn(target);
       if (victim != null) Topple(victim, goal - start);
       else Hurt(target);
-      Chips(goal + new Vector3(0f, 0.30f, 0f), victimColor, defenderKilled ? 12 : 5, 0.8f);
+      // Whoever aims at the ground only gets it wet.
+      if (victim == null && !_pieces.ContainsKey(target)) Splash(goal + new Vector3(0f, 0.08f, 0f), 12, 1.1f);
+      else Chips(goal + new Vector3(0f, 0.30f, 0f), victimColor, defenderKilled ? 12 : 5, 0.8f);
       if (damageToDefender > 0) SpawnFloatingText(target, defenderKilled ? $"-{damageToDefender}!" : $"-{damageToDefender}", DamageColor);
       if (damageToAttacker > 0) SpawnFloatingText(from, $"-{damageToAttacker}", _retaliationColor);
     }));
@@ -292,6 +312,14 @@ public partial class BoardRenderer {
 
   private void Chips(Vector3 place, Color color, int count, float force) =>
     Throw("fx/chip", place, count, force, [color, color.Lightened(0.35f), Color.FromHtml("#D9B98A")]);
+
+  private void Splash(Vector3 place, int count, float force) => Throw("fx/drop", place, count, force, [Colors.White], 1.1f, gravity: 3.0f, lift: 1.6f);
+
+  /// <summary>Drops all over a tile, when water comes or goes.</summary>
+  public void SpawnSplash(Vector2I tile, int count = 12) {
+    EnsureInitialized();
+    Splash(StandingPlace(_lastState, tile) + new Vector3(0f, 0.06f, 0f), count, 1.1f);
+  }
 
   private void Puff(Vector3 place, int count, float force) => Throw("fx/puff", place, count, force, [Colors.White], 0.42f, gravity: 0.2f, lift: 0.25f);
 

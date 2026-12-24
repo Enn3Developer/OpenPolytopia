@@ -47,7 +47,7 @@ public interface IMatch {
 }
 
 /// <summary>A player's achievements, and the income that has nothing to do with land.</summary>
-public readonly record struct PlayerProgress(uint Kills, uint PeacefulTurns, uint Lighthouses, uint MonumentsReady,
+public readonly record struct PlayerProgress(uint Kills, uint PeacefulTurns, uint Converts, uint Lighthouses, uint MonumentsReady,
   uint MonumentsBuilt, int DiplomacyIncome, bool HasCrazyBonus);
 
 /// <summary>Small questions about a match that both sides ask all the time.</summary>
@@ -190,6 +190,7 @@ public static class MatchExtensions {
     return new MovementOptions {
       CanClimb = match.Unlocks(player, TechIds.CLIMBING),
       CanSail = match.Unlocks(player, TechIds.SAILING),
+      CanGlide = match.TribeOf(player) == TribeType.Polaris && match.Unlocks(player, TechIds.AQUATISM),
       CanEmbark = true,
       CanDisembark = true,
       AreAllies = (a, b) => match.AreFriends((int)a, (int)b),

@@ -25,9 +25,11 @@ public partial class Game {
     // Somebody the player couldn't see is already there.
     if (Troops[to].IsValid()) return GameActionResult.HiddenEnemy;
 
+    var isSoaked = path.Exists(step => GetOverlay(step) == TileOverlay.Flooded);
     Step(from, to);
     Face(to, to - (path.Count > 1 ? path[^2] : from));
     Arrive(player, from, to);
+    if (Troops[to].IsValid()) BlowBubble(player, to, isSoaked);
     Settle();
     return GameActionResult.Ok;
   }
@@ -37,6 +39,14 @@ public partial class Game {
     if (turnResult != GameActionResult.Ok) return RejectedAttack(turnResult);
     var check = Combat.Check(this, playerId, from, target);
     if (check != GameActionResult.Ok) return RejectedAttack(check);
+
+    if (Combat.CanDrench(this, playerId, from, target)) {
+      Face(from, Compass.Towards(from, target));
+      Flood(target);
+      SpendAttack(from, Troops[Troops[from].Type].Skills, kills: false);
+      Settle();
+      return new AttackResult(GameActionResult.Ok, Troops[from].Hp, 0, false, false, from);
+    }
 
     var infiltrates = Troops[Troops[from].Type].Skills.HasSkill(Skill.Infiltrate);
     TriggerHostileWar(playerId, infiltrates ? this.CityAt(target)!.Value.Owner : (int)Troops[target].Player);
@@ -136,7 +146,7 @@ public partial class Game {
     if (skills.Walks() && player.Tribe != TribeType.Cymanti && GetOverlay(to) != TileOverlay.Ice &&
         TroopMovement.IsFriendlyPort(tile, (uint)player.Id, (a, b) => this.AreFriends((int)a, (int)b)))
       Embark(to);
-    else if (skills.HasSkill(Skill.Carry) && TroopMovement.IsGround(tile)) Disembark(player, to);
+    else if (skills.HasSkill(Skill.Carry) && TroopMovement.IsGround(tile) && GetOverlay(to) != TileOverlay.Flooded) Disembark(player, to);
     else if (skills.HasSkill(Skill.Skate) && !(TroopMovement.IsWater(tile) && GetOverlay(to) == TileOverlay.Ice))
       Troops.ModifyTroop(to, (ref TroopData data) => data.Attacked = true);
 
@@ -148,6 +158,18 @@ public partial class Game {
     ShapeSurroundings(player, to);
     ApplyTentacles(player, to);
     TryApplyFungiPoison(player, to);
+  }
+
+  /// <summary>
+  /// Aquarion who know their waterways come out of flooded land in a bubble. It takes them further until somebody hits it, or until
+  /// they touch dry land.
+  /// </summary>
+  private void BlowBubble(PlayerState player, Vector2I position, bool isSoaked) {
+    if (TroopMovement.IsGround(Grid[position]) && GetOverlay(position) != TileOverlay.Flooded)
+      ClearTroopStatus(position, TroopStatusFlags.Bubbled);
+    else if (isSoaked && player.Tribe == TribeType.Aquarion && player.TechTree.Unlocks(TechIds.ROADS) &&
+             Troops[Troops[position].Type].Skills.HasSkill(Skill.Amphibious))
+      AddTroopStatus(position, TroopStatusFlags.Bubbled);
   }
 
   private void Embark(Vector2I position) {
@@ -194,11 +216,10 @@ public partial class Game {
     if (Troops[Troops[position].Type].Skills.HasSkill(Skill.Tentacles)) {
       foreach (var enemy in enemies) Lash(position, enemy);
     }
-    foreach (var enemy in enemies) {
-      if (Troops[enemy].IsValid() && Troops[Troops[enemy].Type].Skills.HasSkill(Skill.Tentacles) &&
-          !GetTroopStatus(enemy).HasFlag(TroopStatusFlags.Frozen))
-        Lash(enemy, position);
-    }
+    // However many there are around, only the strongest one gets to sting.
+    var stingers = enemies.Where(enemy => Troops[enemy].IsValid() && Troops[Troops[enemy].Type].Skills.HasSkill(Skill.Tentacles) &&
+                                          !GetTroopStatus(enemy).HasFlag(TroopStatusFlags.Frozen)).ToList();
+    if (stingers.Count > 0 && Troops[position].IsValid()) Lash(stingers.MaxBy(stinger => LashOf(stinger, position)), position);
   }
 
   private List<Vector2I> EnemiesAround(int playerId, Vector2I position) =>
@@ -218,17 +239,25 @@ public partial class Game {
   private void Lash(Vector2I from, Vector2I target) {
     if (this[(int)Troops[from].Player] is not { } owner || !Troops[target].IsValid()) return;
     TriggerHostileWar(owner.Id, (int)Troops[target].Player);
-    var damage = Combat.HalfDamage(this, Combat.AttackOf(this, from), Troops[from].Hp, this.MaxHpAt(from), target);
-    Hurt(target, damage, owner, from);
+    BreakPeacefulStreak(owner);
+    Hurt(target, LashOf(from, target), owner, from);
   }
 
+  private uint LashOf(Vector2I from, Vector2I target) =>
+    Combat.HalfDamage(this, Combat.AttackOf(this, from), Troops[from].Hp, this.MaxHpAt(from), target);
+
+  /// <summary>Lets the water in. A road at the bottom of a lake is of no use to anybody.</summary>
   private void Flood(Vector2I position) {
-    if (TroopMovement.IsGround(Grid[position])) SetOverlay(position, TileOverlay.Flooded);
+    if (!Combat.CanFlood(this, position)) return;
+    SetOverlay(position, TileOverlay.Flooded);
+    Grid.ModifyTile(position, (ref Tile t) => t.Roads = false);
   }
 
+  /// <summary>Algae cover a piece of water, with a fruit on top if nothing has been built there.</summary>
   private void GrowAlgae(Vector2I position) {
     if (!TroopMovement.IsWater(Grid[position]) || GetOverlay(position) != TileOverlay.None) return;
     SetOverlay(position, TileOverlay.Algae);
+    if (Grid[position] is { Building: 0, Wonder: Wonder.None, Ruin: false }) Grid.ModifyTile(position, (ref Tile t) => SetNectar(ref t, true));
   }
 
   /// <summary>Takes health from a troop. Returns whether that was the end of it.</summary>
@@ -238,8 +267,8 @@ public partial class Game {
     if (!troop.IsValid() || damage == 0) return false;
     if (damage < troop.Hp) {
       Troops.ModifyTroop(target, (ref TroopData data) => data.Hp -= damage);
-      // A boost lasts until somebody attacks the unit.
-      if (!strikesBack) ClearTroopStatus(target, TroopStatusFlags.Boosted);
+      // Whatever makes a unit faster lasts until somebody attacks it.
+      if (!strikesBack) ClearTroopStatus(target, TroopStatusFlags.Boosted | TroopStatusFlags.Bubbled);
       return false;
     }
 
@@ -302,7 +331,7 @@ public partial class Game {
   private void SpendAttack(Vector2I position, Skill[] skills, bool kills) {
     var strikesAgain = (kills && skills.HasSkill(Skill.Persist)) ||
                        (skills.HasSkill(Skill.DoubleAttack) && !GetTroopNote(position).StruckOnce);
-    if (skills.HasSkill(Skill.DoubleAttack))
+    if (skills.HasSkill(Skill.DoubleAttack) || skills.HasSkill(Skill.Explode))
       ModifyTroopNote(position, (ref TroopNote note) => note.StruckOnce = true);
     Troops.ModifyTroop(position, (ref TroopData data) => {
       data.Attacked = !strikesAgain;
@@ -328,7 +357,9 @@ public partial class Game {
       Step(from, target);
     }
     Troops.ModifyTroop(target, (ref TroopData data) => data.Moved = attacker.Moved);
+    var isSoaked = GetOverlay(target) == TileOverlay.Flooded;
     Arrive(player, from, target);
+    if (Troops[target].IsValid()) BlowBubble(player, target, isSoaked);
   }
 
   /// <summary>
@@ -336,6 +367,7 @@ public partial class Game {
   /// whatever part of it was convinced.
   /// </summary>
   private void Convert(PlayerState player, Vector2I from, Vector2I target) {
+    player.Converts++;
     foreach (var part in WholeBodyOf(target)) {
       var converted = Troops[part];
       MoveIntoCity(part, Troops[from].City);
@@ -354,10 +386,14 @@ public partial class Game {
     if (victim != null) victim.Stars -= forecast.Stars;
     player.Stars += forecast.Stars;
     var kills = Hurt(target, forecast.Damage, player);
+    if (agent.HasSkill(Skill.Poison) && Troops[target].IsValid()) AddTroopStatus(target, TroopStatusFlags.Poisoned);
 
     var left = forecast.Rebels;
     if (agent.HasSkill(Skill.Fly)) {
       SpawnRebels(player, target, TroopType.InsectEgg, ref left);
+    }
+    else if (agent.HasSkill(Skill.Amphibious)) {
+      SpawnRebels(player, target, TroopType.MermaidDagger, ref left);
     }
     else {
       var (first, second) = agent.HasSkill(Skill.Water)

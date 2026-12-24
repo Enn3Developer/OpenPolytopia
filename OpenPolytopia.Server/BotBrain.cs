@@ -38,12 +38,15 @@ public static partial class BotBrain {
   private const double WOUNDED = 0.5;
   private const uint PLAN_AHEAD_STARS = 6;
   private const double SAMENESS_PENALTY = 5.0;
+  private const double WASTE = 0.15;
+  /// <summary>How close something worth taking has to be for a bot to bring the water there.</summary>
+  private const int SHORE = 4;
 
   private static readonly BuildingType[] _buildingTypes = Enum.GetValues<BuildingType>();
   private static readonly TroopType[] _troopTypes = Enum.GetValues<TroopType>();
 
   private static readonly string[] _combatTechPriority = [
-    "riding", TechIds.ARCHERY, TechIds.SMITHERY, TechIds.CHIVALRY, "strategy", "mathematics",
+    TechIds.RIDING, TechIds.ARCHERY, TechIds.SMITHERY, TechIds.CHIVALRY, TechIds.STRATEGY, TechIds.MATHEMATICS,
     TechIds.RAMMING, TechIds.NAVIGATION, TechIds.AQUATISM, TechIds.SAILING, TechIds.PHILOSOPHY, TechIds.TRADE,
     TechIds.DIPLOMACY, TechIds.CONSTRUCTION, TechIds.CLIMBING
   ];
@@ -52,7 +55,7 @@ public static partial class BotBrain {
 
   /// <summary>What a bot does, in order of urgency; it starts over after every action.</summary>
   private static readonly Phase[] _phases = [
-    TryDiplomacy, TryChooseReward, TryDefend, TryCapture, TryUseUnits, TryRecruit, TryBuild, TryResearch, TryStorm, TryAttack, TryAbilities, TryMove, TryTrain
+    TryDiplomacy, TryChooseReward, TryDefend, TryCapture, TryUseUnits, TryRecruit, TryEnchant, TryBuild, TryResearch, TryStorm, TryAttack, TryAbilities, TryMove, TryTrain, TryShapeLand
   ];
 
   /// <summary>Everything a phase needs to know about the bot whose turn it is.</summary>
@@ -276,9 +279,11 @@ public static partial class BotBrain {
     var city = game.Cities[(uint)game.Grid[position].City];
     // Fungi start small, but not for long.
     var population = type == BuildingType.Fungi
-      ? Construction.MAX_FUNGI_LEVEL
+      ? Construction.MaxFungiLevel(game, turn.BotId)
       : Construction.PopulationOf(game, position, type);
     var score = (population / Math.Max(1.0, building.Cost)) + (city.Population + population > city.Level ? 3.0 : 0.0);
+    // It would be a pity to build on top of something that somebody could eat.
+    if (building.RequiresResource == ResourceType.None && game.Grid[position].Modifier != 0) score -= WASTE;
     return type switch {
       _ when building.Wonder != Wonder.None => 100.0 + score,
       BuildingType.Market => Construction.MarketStars(game, position) * 0.6,
@@ -286,7 +291,10 @@ public static partial class BotBrain {
       BuildingType.Clathrus => Construction.ClathrusStars(game, turn.BotId, position) * 0.6,
       BuildingType.Mycelium => !city.Connected && HasCityNear(turn, position) ? 1.5 : 0.0,
       BuildingType.Atoll => score + (!city.Connected && HasCityNear(turn, position) ? 1.5 : 0.0),
-      BuildingType.IceBank => 0.3,
+      BuildingType.IceBank => Economy.IceBankStars(game) * 0.25,
+      // There is a fruit on top, for whoever knows how to pick it, and the roots of a mycelium go through.
+      BuildingType.Algae when !city.Connected && HasCityNear(turn, position) => 0.8,
+      BuildingType.Algae => turn.Bot.Stars >= building.Cost + PLAN_AHEAD_STARS && game.Unlocks(turn.BotId, TechIds.ORGANIZATION) ? 0.12 : 0.0,
       _ when building.IsTemple => turn.Bot.Stars >= building.Cost + PLAN_AHEAD_STARS ? score : 0.0,
       BuildingType.Windmill or BuildingType.Sawmill or BuildingType.Forge when population == 0 => 0.0,
       BuildingType.Port or BuildingType.Outpost when game.OwnedCities(turn.BotId) >= 2 => score + 0.4,
@@ -318,15 +326,20 @@ public static partial class BotBrain {
         if (!bot.TechTree.CanResearch(node.Id) || turn.HasFailed($"tech:{node.Id}")) continue;
         if (bot.TechTree.ComputeCost(node.Id, ownedCities) is not { } cost || cost > (uint)bot.Stars) continue;
 
-        // A tribe's own technologies are worth what they stand in for.
-        var id = OriginalOf(bot, node.Id);
+        // A tribe's own technologies are worth what they stand in for, and what only they give.
+        var id = bot.TechTree.Definition.OriginalOf(node.Id);
         var score = id switch {
-          "organization" => land.Fruit * 4.0 * turn.Nature.Thrift,
+          TechIds.ORGANIZATION => land.Fruit * 4.0 * turn.Nature.Thrift,
           TechIds.HUNTING => land.Animals * 4.0 * turn.Nature.Thrift,
           TechIds.FISHING => (land.Fish * 4.0 * turn.Nature.Thrift) + (land.Water > 0 ? 1.0 : 0.0),
-          "farming" => land.Crops * 4.5 * turn.Nature.Thrift,
-          "mining" => land.Ore * 4.5 * turn.Nature.Thrift,
+          TechIds.FARMING => land.Crops * 4.5 * turn.Nature.Thrift,
+          TechIds.MINING => land.Ore * 4.5 * turn.Nature.Thrift,
+          TechIds.RAMMING when bot.Tribe == TribeType.Polaris => land.Fish * 4.0 * turn.Nature.Thrift,
           TechIds.RAMMING => 1.5 + (land.Kelp * 4.5 * turn.Nature.Thrift),
+          TechIds.CONSTRUCTION when bot.Tribe == TribeType.Cymanti => land.Fungi * 2.5 * turn.Nature.Thrift,
+          TechIds.TRADE when bot.Tribe == TribeType.Polaris => Economy.IceBankStars(game) * 1.5 * turn.Nature.Thrift,
+          TechIds.AQUATISM when bot.Tribe == TribeType.Polaris => land.Water * 0.5,
+          TechIds.ROADS when bot.Tribe == TribeType.Aquarion => 5.0,
           TechIds.FORESTRY => land.Forest * 2.2 * turn.Nature.Thrift,
           TechIds.DIPLOMACY => turn.Nature.Trust * 6.0,
           TechIds.SAILING => land.Water > 0 ? 3.0 + (land.Water * 0.5) : 0.5,
@@ -349,16 +362,8 @@ public static partial class BotBrain {
     return true;
   }
 
-  private static string OriginalOf(PlayerState bot, string techId) {
-    foreach (var known in (string[])["organization", "farming", "riding", TechIds.HUNTING, TechIds.FORESTRY,
-               TechIds.FISHING, TechIds.SAILING, TechIds.RAMMING, TechIds.NAVIGATION, TechIds.TRADE, TechIds.CHIVALRY]) {
-      if (bot.TechTree.Definition.Resolve(known) == techId) return known;
-    }
-    return techId;
-  }
-
   private readonly record struct LandSurvey(int Fruit, int Crops, int Animals, int Fish, int Ore, int Forest, int Water,
-    int Mountains, int Kelp);
+    int Mountains, int Kelp, int Fungi);
 
   /// <summary>Counts what the bot's land still has to offer.</summary>
   private static LandSurvey SurveyLand(BotTurn turn) {
@@ -366,7 +371,12 @@ public static partial class BotBrain {
     foreach (var index in turn.Visible) {
       var tile = turn.Game.Grid[index];
       if (tile.Kind == TileKind.Mountain) survey = survey with { Mountains = survey.Mountains + 1 };
-      if (tile.Owner != turn.BotId || tile.Building != 0) continue;
+      if (tile.Owner != turn.BotId) continue;
+      if (tile.Building != 0) {
+        if (Construction.TypeAt(turn.Game, turn.Game.Grid.IndexToGridPosition(index)) == BuildingType.Fungi) survey = survey with { Fungi = survey.Fungi + 1 };
+        continue;
+      }
+      if (Construction.HasNectar(turn.Game, turn.Game.Grid.IndexToGridPosition(index))) survey = survey with { Fruit = survey.Fruit + 1 };
       survey = (tile.Kind, tile.Modifier) switch {
         (TileKind.Field, (int)FieldTileModifier.Fruit) => survey with { Fruit = survey.Fruit + 1 },
         (TileKind.Field, (int)FieldTileModifier.Crop) => survey with { Crops = survey.Crops + 1 },
@@ -471,17 +481,56 @@ public static partial class BotBrain {
       if (skills.HasSkill(Skill.Boost) && EnemiesNear(turn, position, 4) > 0 &&
           CountComrades(turn, position, (_, _) => true) > 0 && TryAct(turn, position, TileActionKind.Swarm, out step))
         return true;
-    }
-    if (turn.Bot.Tribe == TribeType.Elyrion) {
-      foreach (var index in turn.Visible) {
-        if (game.Grid[index].Owner == turn.BotId &&
-            TryAct(turn, game.Grid.IndexToGridPosition(index), TileActionKind.EnchantAnimal, out step))
-          return true;
-      }
+      // The crew is of more use ashore when there is something to take around the corner.
+      if (skills.HasSkill(Skill.Carry) && game.NeighborsOf(position).Any(near => IsPrize(turn, near) || HoldsVisibleEnemy(turn, near)) &&
+          TryAct(turn, position, TileActionKind.Disembark, out step))
+        return true;
     }
     step = default;
     return false;
   }
+
+  /// <summary>Nobody gets more for three stars than a polytaur, and it doesn't even need a city: that comes before anything one could build.</summary>
+  private static bool TryEnchant(BotTurn turn, out BotStepResult step) {
+    step = default;
+    if (turn.Bot.Tribe != TribeType.Elyrion) return false;
+    foreach (var index in turn.Visible) {
+      if (turn.Game.Grid[index].Owner == turn.BotId && TryAct(turn, turn.Game.Grid.IndexToGridPosition(index), TileActionKind.EnchantAnimal, out step)) return true;
+    }
+    return false;
+  }
+
+  /// <summary>
+  /// What to do with a turn that nobody has a better use for: Aquarion bring the water closer to what they want, and everybody else gets
+  /// it out of their land again.
+  /// </summary>
+  private static bool TryShapeLand(BotTurn turn, out BotStepResult step) {
+    step = default;
+    var game = turn.Game;
+    bool IsWanted(Vector2I at) => IsPrize(turn, at) || HoldsVisibleEnemy(turn, at);
+    foreach (var (position, troop) in turn.Units.ToList()) {
+      if (IsWounded(game, position) || IsPrize(turn, position)) continue;
+      if (turn.Bot.Tribe != TribeType.Aquarion) {
+        if (game.Grid[position].Owner == turn.BotId && TryAct(turn, position, TileActionKind.Drain, out step)) return true;
+        continue;
+      }
+      var wanted = Around(game, position, SHORE).Where(IsWanted).ToList();
+      if (wanted.Count == 0) continue;
+      if (Combat.CheckReady(game, turn.BotId, position) == GameActionResult.Ok) {
+        var dry = Around(game, position, (int)game.Troops[troop.Type].Range).Where(at => Combat.CanDrench(game, turn.BotId, position, at) && !turn.HasFailed($"attack:{position}:{at}")).ToList();
+        if (dry.Count > 0 && Strike(turn, position, dry.MinBy(at => wanted.Min(want => MatchExtensions.Distance(at, want))), out step)) return true;
+      }
+      if (TryAct(turn, position, TileActionKind.Flood, out step)) return true;
+    }
+    return false;
+  }
+
+  private static IEnumerable<Vector2I> Around(Game game, Vector2I center, int radius) =>
+    from dy in Enumerable.Range(-radius, (radius * 2) + 1)
+    from dx in Enumerable.Range(-radius, (radius * 2) + 1)
+    let position = center + new Vector2I(dx, dy)
+    where position != center && game.IsInside(position)
+    select position;
 
   private static bool IsWounded(IMatch match, Vector2I position) =>
     match.Troops[position].Hp <= match.MaxHpAt(position) * WOUNDED;

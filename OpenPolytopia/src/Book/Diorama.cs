@@ -118,6 +118,14 @@ internal sealed class Diorama {
     return this;
   }
 
+  /// <summary>Blows a bubble around whoever is on a tile.</summary>
+  public Diorama Bubble(int x, int y) {
+    var bubble = _models["fx/bubble"].Place(_color, material: GD.Load<Material>("res://assets/materials/bubble.tres"), castShadow: false);
+    bubble.Position = Top(new Vector2I(x, y));
+    _root.AddChild(bubble);
+    return this;
+  }
+
   public Diorama Farm(int x, int y) {
     Put("buildings/farm", x, y, size: 1f);
     foreach (var (dx, dz) in ((float, float)[])[(0.21f, -0.21f), (-0.21f, 0.21f), (0.21f, 0.21f), (-0.17f, -0.17f)]) Put("crops/*", x, y, dx, dz, size: 1.05f, up: FARM);

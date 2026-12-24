@@ -13,6 +13,8 @@ public sealed record MovementOptions {
   public bool CanClimb { get; init; }
   /// <summary>Swimming units can leave the shallow water.</summary>
   public bool CanSail { get; init; } = true;
+  /// <summary>Units that don't skate get further once they are on the ice.</summary>
+  public bool CanGlide { get; init; }
   /// <summary>Walking units can go aboard in friendly ports.</summary>
   public bool CanEmbark { get; init; }
   /// <summary>Ships can put their passenger ashore.</summary>
@@ -32,13 +34,15 @@ public sealed record MovementOptions {
 }
 
 /// <summary>
-/// Finds the tiles a troop can move to. A step costs one movement point, half a point from road to road or onto ice for
-/// units that skate, and it can always be taken while some movement is left. Rough ground and enemies nearby stop a unit.
+/// Finds the tiles a troop can move to. A step costs one movement point, half a point from road to road, a little less than one onto
+/// ice for units that skate or glide, and it can always be taken while some movement is left. Rough ground and enemies nearby stop a unit.
 /// </summary>
 public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
-  /// <summary>Costs are counted in half points, so that everything stays an integer.</summary>
-  private const uint STEP_COST = 2;
-  private const uint FAST_STEP_COST = 1;
+  /// <summary>Costs are counted in tenths of a point, so that everything stays an integer.</summary>
+  private const uint STEP_COST = 10;
+  private const uint ROAD_COST = 5;
+  /// <summary>However much ice there is on the way, it's worth one step more and never two.</summary>
+  private const uint ICE_COST = 9;
 
   private readonly Effort[] _best = new Effort[gameGrid.Size * gameGrid.Size];
   private readonly uint[] _cameFrom = new uint[gameGrid.Size * gameGrid.Size];
@@ -129,7 +133,8 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
     // Whoever drags a tail goes one step at a time, no matter what a shaman says.
     if (tail > 0) return 1;
     var points = troop.Movement;
-    if (status.HasFlag(TroopStatusFlags.Boosted)) points++;
+    // A bubble doesn't go any faster because a shaman is shouting at it.
+    if ((status & (TroopStatusFlags.Boosted | TroopStatusFlags.Bubbled)) != 0) points++;
     if (status.HasFlag(TroopStatusFlags.Poisoned)) points = Math.Max(1, points - 1);
     return points;
   }
@@ -152,7 +157,7 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
       var tile = gameGrid[next];
       var overlay = mover.OverlayAt(next);
       var embarks = mover.Embarks(tile, overlay);
-      var disembarks = mover.Disembarks(tile);
+      var disembarks = mover.Disembarks(tile, overlay);
       if (!embarks && !disembarks && (!mover.CanEnter(tile, overlay) || !mover.CanCross(currentTile, tile, direction)))
         continue;
 
@@ -161,7 +166,7 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
       if (!occupant.IsValid() && mover.CanStay(tile)) reachable.Add(new Vector2I(nx, ny));
 
       var onRoad = leavingRoad && mover.IsFastRoad(tile, overlay);
-      var stride = onRoad || mover.Skates(tile, overlay) ? FAST_STEP_COST : STEP_COST;
+      var stride = onRoad ? ROAD_COST : mover.Slides(tile, overlay) ? ICE_COST : STEP_COST;
       var arrival = new Effort(effort.Cost + stride, effort.Detour + (goal?.DetourOf(nx, ny) ?? 0));
       goal?.Reach(nx, ny, current, arrival);
       if (arrival.Cost >= budget || embarks || disembarks || mover.IsStoppedBy(tile, overlay, onRoad) ||
@@ -204,7 +209,7 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
   };
 
   public static bool IsFriendlyPort(Tile tile, uint playerId, Func<uint, uint, bool>? areAllies = null) =>
-    tile.Kind == TileKind.Water && tile.Building == (int)WaterTileBuilding.Port && tile.Owner > 0 &&
+    Gameplay.Construction.IsPort(tile) && tile.Owner > 0 &&
     (tile.Owner == (int)playerId || (areAllies != null && areAllies(playerId, (uint)tile.Owner)));
 
   /// <summary>Whether a tile counts as road: built ones, bridges, and every village and city.</summary>
@@ -237,7 +242,6 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
     private readonly bool _creeps;
     private readonly bool _skates;
     private readonly bool _hides;
-    private readonly bool _isAquarion;
     private readonly bool _isCymanti;
     private readonly uint _player;
 
@@ -258,10 +262,8 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
       _skates = troop.Skills.HasSkill(Skill.Skate);
       _hides = troop.Skills.HasSkill(Skill.Hide);
       SlipsAway = _hides || troop.Skills.HasSkill(Skill.Sneak);
-      UsesRoads = !_swims && !_flies && !_creeps && !_skates;
-      var tribe = options.TribeOf?.Invoke(data.Player);
-      _isAquarion = tribe == TribeType.Aquarion;
-      _isCymanti = tribe == TribeType.Cymanti;
+      UsesRoads = !_swims && !_flies && !_creeps && !_skates && !_isAmphibious;
+      _isCymanti = options.TribeOf?.Invoke(data.Player) == TribeType.Cymanti;
     }
 
     public bool IsFriend(uint player) => player == _player || (Options.AreAllies?.Invoke(_player, player) ?? false);
@@ -292,8 +294,9 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
       Options.CanEmbark && !_isCymanti && !_swims && !_flies && !_isAmphibious && overlay != TileOverlay.Ice &&
       IsFriendlyPort(tile, _player, Options.AreAllies);
 
-    public bool Disembarks(Tile tile) =>
-      Options.CanDisembark && _swims && Troop.Skills.HasSkill(Skill.Carry) && IsLandTile(tile, Options.CanClimb);
+    /// <summary>Whether a ship is left behind on the shore. Over flooded land it just goes on, slowly.</summary>
+    public bool Disembarks(Tile tile, TileOverlay overlay) =>
+      Options.CanDisembark && _swims && Troop.Skills.HasSkill(Skill.Carry) && overlay != TileOverlay.Flooded && IsLandTile(tile, Options.CanClimb);
 
     /// <summary>A unit doesn't stay in the city of somebody it is at peace with.</summary>
     public bool CanStay(Tile tile) =>
@@ -301,9 +304,11 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
       Options.AreAtPeace == null || !Options.AreAtPeace(_player, (uint)tile.Owner);
 
     public bool IsFastRoad(Tile tile, TileOverlay overlay) =>
-      CanUseRoad(tile, _player, Options.AreAllies) || (_isAquarion && overlay == TileOverlay.Flooded);
+      overlay != TileOverlay.Ice && CanUseRoad(tile, _player, Options.AreAllies);
 
-    public bool Skates(Tile tile, TileOverlay overlay) => _skates && IsWater(tile) && overlay == TileOverlay.Ice;
+    /// <summary>Whether a step onto a tile takes less out of the unit than any other. Swimmers don't get anything out of ice, and neither do flyers.</summary>
+    public bool Slides(Tile tile, TileOverlay overlay) =>
+      (_skates || (Options.CanGlide && !_swims && !_flies)) && IsWater(tile) && overlay == TileOverlay.Ice;
 
     /// <summary>Whether the ground itself makes the unit stop.</summary>
     public bool IsStoppedBy(Tile tile, TileOverlay overlay, bool onRoad) {

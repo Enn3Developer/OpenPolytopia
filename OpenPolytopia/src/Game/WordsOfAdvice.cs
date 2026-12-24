@@ -12,6 +12,7 @@ public static class WordsOfAdvice {
     var (from, to) = (advice.From, advice.To);
     return advice.Advice switch {
       Advice.Move => Any($"I'd send {The(state, from)} over there.", $"{Capital(Your(state, from))} looks bored. Try that tile.", $"{Capital(The(state, from))}. There. Trust me."),
+      Advice.Attack when !state.IsInside(to) || !state.Troops[to].IsValid() => $"Tell {Your(state, from)} to spit over there. A puddle in the right place is worth a road.",
       Advice.Attack => Any($"Hit {The(state, to)} with {Your(state, from)}, before it has the same idea.", $"Somebody has to stop {The(state, to)}. Send {Your(state, from)}."),
       Advice.Train => Any($"{Place(state, to)} could use a new {Unit(advice)}.", $"Train a new {Unit(advice)} in {Place(state, to)}. You'll need it."),
       Advice.Build => Build((BuildingType)advice.Subject),
@@ -32,7 +33,7 @@ public static class WordsOfAdvice {
       BuildingType.Hunting => Any("Dinner is walking around right there. Hunt it.", "Hunt that animal: your city is hungry."),
       BuildingType.Fishing => Any("The fish are biting right there.", "Fish for dinner? Right there."),
       BuildingType.Algae or BuildingType.Fungi or BuildingType.Mycelium => $"I'd grow some {name.ToLowerInvariant()} there.",
-      BuildingType.AltarOfPeace or BuildingType.EmperorsTomb or BuildingType.EyeOfGod or BuildingType.GateOfPower or BuildingType.GrandBazaar or BuildingType.ParkOfFortune or BuildingType.TowerOfWisdom =>
+      BuildingType.AltarOfPeace or BuildingType.EmperorsTomb or BuildingType.EyeOfGod or BuildingType.GateOfPower or BuildingType.GrandBazaar or BuildingType.ParkOfFortune or BuildingType.TowerOfWisdom or BuildingType.CultOfCiru =>
         $"You've earned the {name}. Build it there, where everybody can see it!",
       _ => Any($"{Capital(A(name))} would look good right there.", $"Put {A(name)} there, and thank me later."),
     };
@@ -45,6 +46,11 @@ public static class WordsOfAdvice {
     TileActionKind.Swarm => $"{Capital(Your(state, at))} can boost the others. Do it before they leave.",
     TileActionKind.ExamineRuin => $"There is a ruin under {Your(state, at)}. Aren't you curious?",
     TileActionKind.HarvestStarfish => "A starfish! Take it, before somebody else does.",
+    TileActionKind.Flood => $"Let some water in below {Your(state, at)}. The others will need a towel.",
+    TileActionKind.Drain => $"{Capital(Your(state, at))} has wet feet. Get that water out of there.",
+    TileActionKind.Disembark => $"{Capital(Your(state, at))} has seen enough of the sea. Let them off.",
+    TileActionKind.Fertilize => "That field is asking for crops. Fertilize it.",
+    TileActionKind.Decompose => "Nobody needs that any more. Leave it to the microbes, and take the stars.",
     TileActionKind.ClearForest => "Cut that forest down. A star is a star.",
     _ => $"\"{TechCatalog.TileActionName(action)}\", right there. That's what I'd do.",
   };

@@ -82,12 +82,24 @@ public partial class ClientGameState {
   public List<AttackTargetInfo> GetAttackableTargets(Vector2I from) {
     if (!IsMyTurn || !IsInside(from)) return [];
     var infiltrates = Troops[from].IsValid() && Troops[Troops[from].Type].Skills.HasSkill(Skill.Infiltrate);
-    return [.. Combat.TargetsOf(this, Me, from).Where(IsTileExplored).Select(target => {
+    return [.. DryGroundAround(from).Select(ground => new AttackTargetInfo(ground, 0u, 0u, false, false, Drenches: true)), .. Combat.TargetsOf(this, Me, from).Where(IsTileExplored).Select(target => {
       if (infiltrates) return new AttackTargetInfo(target, 0u, 0u, false, true);
       var forecast = Combat.Forecast(this, from, target);
       return new AttackTargetInfo(target, forecast.Damage, forecast.Retaliation, forecast.Kills, forecast.Dies,
         forecast.Converts);
     })];
+  }
+
+  /// <summary>Land that a unit of mine could flood from where it is.</summary>
+  private IEnumerable<Vector2I> DryGroundAround(Vector2I from) {
+    if (!Troops[from].IsValid() || !Troops[Troops[from].Type].Skills.HasSkill(Skill.Drench) || Combat.CheckReady(this, Me, from) != GameActionResult.Ok) yield break;
+    var range = (int)Troops[Troops[from].Type].Range;
+    for (var dy = -range; dy <= range; dy++) {
+      for (var dx = -range; dx <= range; dx++) {
+        var ground = from + new Vector2I(dx, dy);
+        if (IsInside(ground) && Combat.CanDrench(this, Me, from, ground) && Combat.Check(this, Me, from, ground) == GameActionResult.Ok) yield return ground;
+      }
+    }
   }
 
   /// <summary>
@@ -132,7 +144,8 @@ public partial class ClientGameState {
     if (!skills.HasSkill(Skill.Infiltrate) || Combat.Check(this, Me, attackerPos, targetPos) != GameActionResult.Ok)
       return null;
     var revolt = Combat.ForecastRevolt(this, targetPos);
-    return (revolt.Stars, revolt.Rebels, skills.HasSkill(Skill.Fly) ? "Insect Eggs" : skills.HasSkill(Skill.Water) ? "Pirates" : "Daggers");
+    return (revolt.Stars, revolt.Rebels,
+      skills.HasSkill(Skill.Fly) ? "Insect Eggs" : skills.HasSkill(Skill.Amphibious) ? "Mermaid Daggers" : skills.HasSkill(Skill.Water) ? "Pirates" : "Daggers");
   }
 
   public bool CanCaptureAt(Vector2I pos) => IsMyTurn && this.CheckCapture(Me, pos) == GameActionResult.Ok;
@@ -153,10 +166,12 @@ public partial class ClientGameState {
                         GameActionResult.BuildingAlreadyInCity ||
                       (result == GameActionResult.TechLocked && building.Wonder == Wonder.None);
       if (!isInReach || (building.Wonder != Wonder.None && result != GameActionResult.Ok)) continue;
-      var reason = Reason(result, building.Cost, building.RequiredTech);
+      var reason = Reason(result, building.Cost, building.TechFor(TribeOf(MyPlayerId)));
       var stars = type switch {
         BuildingType.Market => Construction.MarketStars(this, pos),
+        BuildingType.Clathrus => Construction.ClathrusStars(this, Me, pos),
         BuildingType.Sanctuary => Construction.SanctuaryStars(this, pos),
+        BuildingType.IceBank => Economy.IceBankStars(this),
         _ => 0,
       };
       options.Add(new BuildOption(type, TechCatalog.BuildingDisplayName(type), building.Cost,
@@ -191,13 +206,12 @@ public partial class ClientGameState {
       var result = TileActions.Check(this, Me, pos, action);
       // Being too late for this turn is worth telling only for what makes a unit wait.
       var isLater = result == GameActionResult.TroopAlreadyActed && action is TileActionKind.ExamineRuin or
-        TileActionKind.HarvestStarfish or TileActionKind.BreakIce or TileActionKind.Explode;
+        TileActionKind.HarvestStarfish or TileActionKind.BreakIce or TileActionKind.Explode or TileActionKind.Disembark;
       if (result is not (GameActionResult.Ok or GameActionResult.NotEnoughStars) && !isLater) continue;
       var cost = TileActions.CostOf(this, action);
       var reason = result switch {
         GameActionResult.TroopAlreadyActed when IsMyTurn => action switch {
           TileActionKind.BreakIce => "No ready unit nearby",
-          TileActionKind.Explode => "Unit already attacked",
           _ => "Next turn",
         },
         _ => Reason(result, cost, null),
@@ -206,6 +220,7 @@ public partial class ClientGameState {
         TileActionKind.Disband => TileActions.RefundOf(this, pos),
         TileActionKind.HarvestStarfish => TileActions.STARFISH_STARS,
         TileActionKind.ClearForest => 1u,
+        TileActionKind.Decompose when Construction.TypeAt(this, pos) is { } type => Buildings[type]?.Cost ?? 0u,
         _ => 0u,
       };
       options.Add(new TileActionOption(action, TechCatalog.TileActionName(action), cost,

@@ -59,7 +59,9 @@ public class BotMatchTest {
       var tile = game.Grid[index];
       var where = $"{troop.Type} of {game[(int)troop.Player]!.Tribe} at {position}, turn {game.Turn}";
       troop.Hp.ShouldBeInRange(1u, game.MaxHpAt(position), where);
-      if (definition.Skills.HasSkill(Skill.Carry)) TroopMovement.IsWater(tile).ShouldBeTrue($"{where} is a ship ashore");
+      if (definition.Skills.HasSkill(Skill.Water))
+        (TroopMovement.IsWater(tile) || tile.Kind == TileKind.Village || game.GetOverlay(position) == TileOverlay.Flooded).ShouldBeTrue($"{where} is a fish out of water");
+      if (definition.Skills.HasSkill(Skill.Carry)) tile.Kind.ShouldNotBe(TileKind.Village, $"{where} is a ship ashore");
       if (definition.Skills.Walks() && TroopMovement.IsWater(tile))
         (tile.Roads || game.GetOverlay(position) is TileOverlay.Ice or TileOverlay.Algae)
           .ShouldBeTrue($"{where} walks on water");

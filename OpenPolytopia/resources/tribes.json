@@ -106,14 +106,6 @@
           {
             "replaces": "hunting",
             "id": "forest_magic"
-          },
-          {
-            "replaces": "forestry",
-            "id": "sanctuary"
-          },
-          {
-            "replaces": "chivalry",
-            "id": "dragon_taming"
           }
         ],
         "spawn_rate": {
@@ -287,15 +279,15 @@
           },
           {
             "replaces": "ramming",
-            "id": "polarism"
+            "id": "ice_fishing"
           },
           {
             "replaces": "navigation",
-            "id": "ice_fortress"
+            "id": "polar_warfare"
           },
           {
-            "replaces": "trade",
-            "id": "ice_bank"
+            "replaces": "aquatism",
+            "id": "polarism"
           }
         ],
         "spawn_rate": {
@@ -319,16 +311,20 @@
       "tribe": {
         "tech_overrides": [
           {
-            "replaces": "riding",
-            "id": "waterways"
+            "replaces": "sailing",
+            "id": "marine_life"
           },
           {
             "replaces": "ramming",
             "id": "aquaculture"
           },
           {
+            "replaces": "roads",
+            "id": "waterways"
+          },
+          {
             "replaces": "chivalry",
-            "id": "tridentions"
+            "id": "spearing"
           }
         ],
         "spawn_rate": {
@@ -354,24 +350,44 @@
         "starting_tech": "farming",
         "tech_overrides": [
           {
-            "replaces": "organization",
-            "id": "mycelium"
-          },
-          {
-            "replaces": "farming",
-            "id": "fungi"
-          },
-          {
-            "replaces": "riding",
-            "id": "hexapods"
+            "replaces": "fishing",
+            "id": "hydrology"
           },
           {
             "replaces": "sailing",
-            "id": "raychi"
+            "id": "pescetism"
+          },
+          {
+            "replaces": "ramming",
+            "id": "inflation"
+          },
+          {
+            "replaces": "navigation",
+            "id": "oceanology"
+          },
+          {
+            "replaces": "meditation",
+            "id": "rituals"
+          },
+          {
+            "replaces": "philosophy",
+            "id": "mysticism"
+          },
+          {
+            "replaces": "roads",
+            "id": "network"
+          },
+          {
+            "replaces": "construction",
+            "id": "recycling"
           },
           {
             "replaces": "chivalry",
-            "id": "doomux"
+            "id": "shock_tactics"
+          },
+          {
+            "replaces": "diplomacy",
+            "id": "synergy"
           }
         ],
         "spawn_rate": {

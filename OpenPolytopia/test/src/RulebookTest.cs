@@ -165,7 +165,8 @@ public class RulebookTest(Node testScene) : TestClass(testScene) {
     Says("land/Ruin", $"{Rule(typeof(TileActions), "RUIN_STARS")} of them");
     Rule(typeof(Common.Gameplay.Game), "RUIN_POPULATION").ShouldBe("3", "The page of the ruins says three");
     Says("building/Market", $"up to {Rule(typeof(Economy), "MAX_MARKET_STARS")}★");
-    Says("building/IceBank", $"{Rule(typeof(Economy), "STARS_PER_ICE_STEP")}★ every turn for every {Rule(typeof(Economy), "ICE_PER_STEP")} tiles of ice on the map, no matter whose, up to {Rule(typeof(Economy), "MAX_ICE_BANK_STARS")}★");
+    Says("building/IceBank", $"{Rule(typeof(Economy), "STARS_PER_ICE_LEVEL")}★ every turn for every {Rule(typeof(Economy), "TILES_PER_ICE_LEVEL")} frozen tiles on the map");
+    Says("building/Fungi", $"up to {Rule(typeof(Construction), "FUNGI_LEVELS")}, or {Construction.FUNGI_LEVELS + 1} with Recycling");
     Rule(typeof(Combat), "MAX_REBELS").ShouldBe("5", "The pages of the rebels say up to five");
     // Four stars, and as many more as the step for every city.
     foreach (var (tech, step) in ((string, uint)[])[("hunting", 1), ("archery", 2), ("spiritualism", 3)]) {

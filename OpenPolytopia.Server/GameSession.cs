@@ -496,6 +496,7 @@ public partial class GameSession {
     BotDifficulty = p.BotDifficulty,
     Kills = p.Kills,
     PeacefulTurns = p.PeacefulTurns,
+    Converts = p.Converts,
     Lighthouses = p.Lighthouses,
     MonumentsReady = p.MonumentsReady,
     MonumentsBuilt = p.MonumentsBuilt
