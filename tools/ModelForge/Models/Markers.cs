@@ -90,10 +90,13 @@ public static class Markers {
     return m;
   }
 
-  /// <summary>Small beads around the stand of a piece that can still act.</summary>
+  /// <summary>Small beads around the stand of a piece that can still act. On sand they would be lost without the ink around them.</summary>
   private static Mesh Ready() {
     var m = new Mesh();
-    for (var i = 0; i < 8; i++) m.Add(Slab([(-.030, .010), (0, .034), (.030, .010), (.026, -.012), (0, .008), (-.026, -.012)], .014, Tint, .003).Move(0, 0, .272).Turn(i * 45));
+    for (var i = 0; i < 8; i++) {
+      m.Add(Slab([(-.042, .011), (0, .046), (.042, .011), (.037, -.022), (0, .000), (-.037, -.022)], .005, Walnut.Shade, 0).Move(0, 0, .272).Turn(i * 45));
+      m.Add(Slab([(-.034, .011), (0, .039), (.034, .011), (.030, -.014), (0, .008), (-.030, -.014)], .016, Tint, .003).Move(0, 0, .272).Turn(i * 45));
+    }
     return m;
   }
 
