@@ -25,6 +25,8 @@ public partial class CreateLobbyPacket : IPacket {
   [PacketField] public bool AllowSpectators = true;
   [PacketField] public bool SpectatorDelay;
   [PacketField] public byte TeamId;
+  /// <summary>How many teams there are, 0 when everybody plays alone.</summary>
+  [PacketField] public byte Teams;
 }
 
 [GeneratedPacket]

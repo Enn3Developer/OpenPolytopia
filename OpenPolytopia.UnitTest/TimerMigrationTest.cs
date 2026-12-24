@@ -17,12 +17,8 @@ public class TimerMigrationTest {
       (id, token) = (m.Id, m.A.Token);
     }
 
-    using (var store = new ServerStore(db.Path)) {
-      var state = JsonNode.Parse(store.LoadState()!)!;
-      state["Version"] = 1;
-      foreach (var game in state["Games"]!.AsArray()) game!.AsObject().Remove("Clock");
-      store.SaveState(state.ToJsonString());
-    }
+    db.PutEverythingInOneRow();
+    db.ExecSql("UPDATE server_state SET state = json_set(json_remove(state, '$.Games[0].Clock'), '$.Version', 1);");
 
     var deadline = time.GetUtcNow().Add(TurnClock.DailyTurnLength).ToUnixTimeMilliseconds();
     for (var restart = 0; restart < 2; restart++) {
@@ -31,7 +27,7 @@ public class TimerMigrationTest {
       var clock = await alice.RequestAsync<GameClockPacket>(new JoinGamePacket { GameId = id }, p => p.GameId == id);
       (clock.TimerMode, clock.DeadlineUnixMilliseconds).ShouldBe(((uint)TurnTimerMode.Daily, deadline));
       using var store = new ServerStore(db.Path);
-      JsonNode.Parse(store.LoadState()!)!["Version"]!.GetValue<int>().ShouldBe(2);
+      JsonNode.Parse(store.LoadState().Server!)!["Version"]!.GetValue<int>().ShouldBe(2);
       time.Advance(TimeSpan.FromHours(1));
     }
   }

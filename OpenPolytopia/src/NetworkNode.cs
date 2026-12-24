@@ -26,12 +26,8 @@ using Godot;
 public partial class NetworkNode : Node {
   public static NetworkNode? Instance { get; private set; }
   public static bool PendingRematch { get; set; }
-  public static uint LastMaxPlayers { get; set; } = LobbyRules.MIN_PLAYERS;
-  public static uint LastWorldSize { get; set; } = 11;
-  public static uint LastTribe { get; set; }
-  public static uint LastTimerMode { get; set; }
-  public static uint LastGameMode { get; set; }
-  public static uint LastMapType { get; set; }
+  /// <summary>The table of the last match that started, for those who want another one like it.</summary>
+  public static LobbyData? LastTable { get; private set; }
   public const int MIN_USERNAME_LENGTH = 3, MAX_USERNAME_LENGTH = 32;
   public const int MIN_PASSWORD_LENGTH = 12, MAX_PASSWORD_LENGTH = 128;
 
@@ -48,7 +44,9 @@ public partial class NetworkNode : Node {
 
   private static ClientConnection? _connection;
   private static readonly List<LobbyData> _lobbies = [];
-  private static readonly List<ulong> _myGames = [];
+  private static readonly List<MyGameInfo> _myGames = [];
+  /// <summary>How far the clock of the server is ahead of the one that counts since the game started.</summary>
+  private static long _serverClock;
   private static readonly HashSet<ulong> _closingGameIds = [];
   private static GameStatePacket? _activeGameState;
   private static GameClockPacket? _activeGameClock;
@@ -99,7 +97,11 @@ public partial class NetworkNode : Node {
   }
   public ulong ActiveGameId => ActiveGameState?.GameId ?? 0;
   public IReadOnlyList<LobbyData> Lobbies => _lobbies;
-  public IReadOnlyList<ulong> MyGames => _myGames;
+  /// <summary>The matches that this account is playing.</summary>
+  public IReadOnlyList<MyGameInfo> MyGames => _myGames;
+  /// <summary>How long whoever is playing still has, if there is a limit.</summary>
+  public static TimeSpan? TimeLeft(MyGameInfo game) =>
+    game.DeadlineUnixMilliseconds == 0 ? null : TimeSpan.FromMilliseconds(game.DeadlineUnixMilliseconds - _serverClock - (long)Time.GetTicksMsec());
 
   public event Action? OnLobbiesChanged, OnMyGamesChanged, OnConnected, OnDisconnected;
   public event Action<bool>? OnNameSet, OnAuthenticated;
@@ -129,6 +131,7 @@ public partial class NetworkNode : Node {
   public event Action<SetTribeResponsePacket>? SetTribeResponded;
   public event Action<ActiveGamesPacket>? ActiveGamesReceived;
   public event Action<BotActionResponsePacket>? BotActionResponded;
+  public event Action<HostActionResponsePacket>? HostActionResponded;
   public event Action<LeaderboardPacket>? LeaderboardReceived;
   public event Action<MatchHistoryPacket>? MatchHistoryReceived;
   public event Action<MatchReplayPacket>? MatchReplayReceived;
@@ -153,11 +156,15 @@ public partial class NetworkNode : Node {
     On<LobbyUpdatedPacket>(ManageLobbyUpdated);
     On<LobbyDeletedPacket>(p => { if (_lobbies.RemoveAll(l => l.Id == p.LobbyId) > 0) OnLobbiesChanged?.Invoke(); });
     On<GameStartedPacket>(p => {
+      LastTable = _lobbies.FirstOrDefault(lobby => lobby.Id == p.LobbyId) ?? LastTable;
       OnGameStarted?.Invoke(p);
       RefreshMyGames();
     });
     On<AuthenticationPacket>(ManageAuthentication);
-    On<MyGamesPacket>(p => ReplaceList(_myGames, p.GameIds, OnMyGamesChanged));
+    On<MyGamesPacket>(p => {
+      _serverClock = p.ServerUnixMilliseconds - (long)Time.GetTicksMsec();
+      ReplaceList(_myGames, p.Games, OnMyGamesChanged);
+    });
     On<GameStatePacket>(p => {
       if (p.Result == GameActionResult.Ok) {
         if (_activeGameClock != null && _activeGameClock.GameId != p.GameId) _activeGameClock = null;
@@ -202,6 +209,7 @@ public partial class NetworkNode : Node {
     On<SetTribeResponsePacket>(p => SetTribeResponded?.Invoke(p));
     On<ActiveGamesPacket>(p => ActiveGamesReceived?.Invoke(p));
     On<BotActionResponsePacket>(p => BotActionResponded?.Invoke(p));
+    On<HostActionResponsePacket>(p => HostActionResponded?.Invoke(p));
     On<LeaderboardPacket>(p => LeaderboardReceived?.Invoke(p));
     On<MatchHistoryPacket>(p => MatchHistoryReceived?.Invoke(p));
     On<MatchReplayPacket>(p => MatchReplayReceived?.Invoke(p));
@@ -329,85 +337,30 @@ public partial class NetworkNode : Node {
     Send(new ChooseCityRewardPacket { GameId = gameId, ExpectedTurn = expectedTurn, Position = position, Choice = choice });
   public void PerformTileAction(ulong gameId, uint expectedTurn, Vector2I position, TileActionKind action) =>
     Send(new TileActionPacket { GameId = gameId, ExpectedTurn = expectedTurn, Position = position, Action = (uint)action });
-  public void SendChatMessage(ulong gameId, string text) {
+  /// <param name="gameId">Match to talk to, or 0.</param>
+  /// <param name="text">What to say.</param>
+  /// <param name="lobbyId">Lobby to talk to, or 0. With neither of the two everybody can read it.</param>
+  public void SendChatMessage(ulong gameId, string text, ulong lobbyId = 0) {
     var trimmed = text.Trim();
     if (trimmed.Length == 0) return;
-    Send(new ChatMessagePacket { GameId = gameId, Text = trimmed });
+    Send(new ChatMessagePacket { GameId = gameId, LobbyId = lobbyId, Text = trimmed });
   }
   public void SendMapPing(ulong gameId, Vector2I tile, uint pingKind = 0) =>
     Send(new MapPingPacket { GameId = gameId, Tile = tile, PingKind = pingKind });
   public void ResolveOverdueTurn(ulong gameId, uint turn, uint playerId, bool kick) =>
     Send(new ResolveOverdueTurnPacket { GameId = gameId, ExpectedTurn = turn, ExpectedPlayer = playerId, Kick = kick });
-  public void CreateLobby(
-    uint maxPlayers,
-    uint worldSize,
-    uint tribe,
-    uint timerMode,
-    uint gameMode = 0,
-    uint mapType = 0,
-    int mapSeed = 0,
-    byte tribeDraftMode = 0,
-    bool fogEnabled = true,
-    bool allowSpectators = true,
-    bool spectatorDelay = false,
-    byte teamId = 0) {
-    LastMaxPlayers = maxPlayers;
-    LastWorldSize = worldSize;
-    LastTribe = tribe;
-    LastTimerMode = timerMode;
-    LastGameMode = gameMode;
-    LastMapType = mapType;
-    Send(new CreateLobbyPacket {
-      MaxPlayers = maxPlayers,
-      WorldSize = worldSize,
-      Tribe = tribe,
-      TimerMode = timerMode,
-      GameMode = gameMode,
-      MapType = mapType,
-      MapSeed = mapSeed,
-      TribeDraftMode = tribeDraftMode,
-      FogEnabled = fogEnabled,
-      AllowSpectators = allowSpectators,
-      SpectatorDelay = spectatorDelay,
-      TeamId = teamId,
-    });
-  }
-  public void CreateLobby(
-    TribeType tribe,
-    uint worldSize,
-    uint maxPlayers,
-    uint turnTimeLimitSeconds,
-    uint gameMode = 0,
-    uint mapType = 0,
-    int mapSeed = 0,
-    byte tribeDraftMode = 0,
-    bool fogEnabled = true,
-    bool allowSpectators = true,
-    bool spectatorDelay = false,
-    byte teamId = 0) {
-    var timerMode = turnTimeLimitSeconds == 0 ? 0u : (turnTimeLimitSeconds == 1 || turnTimeLimitSeconds >= 3600) ? 1u : 0u;
-    CreateLobby(maxPlayers, worldSize, (uint)tribe, timerMode, gameMode, mapType, mapSeed, tribeDraftMode, fogEnabled, allowSpectators, spectatorDelay, teamId);
-  }
-  public void JoinLobby(ulong lobbyId, uint tribe, byte teamId = 0) {
-    LastTribe = tribe;
-    if (_lobbies.FirstOrDefault(l => l.Id == lobbyId) is { } lobby) {
-      LastMaxPlayers = lobby.MaxPlayers;
-      LastWorldSize = lobby.WorldSize;
-      LastTimerMode = lobby.TimerMode;
-      LastGameMode = lobby.GameMode;
-      LastMapType = lobby.MapType;
-    }
-    Send(new JoinLobbyPacket { LobbyId = lobbyId, Tribe = tribe, TeamId = teamId });
-  }
-  public void JoinLobby(ulong lobbyId, TribeType tribe, byte teamId = 0) =>
-    JoinLobby(lobbyId, (uint)tribe, teamId);
+  public void CreateLobby(CreateLobbyPacket rules) => Send(rules);
+  public void JoinLobby(ulong lobbyId, TribeType tribe) => Send(new JoinLobbyPacket { LobbyId = lobbyId, Tribe = (uint)tribe });
+  /// <summary>What only the host of a lobby can do.</summary>
+  public void ChangeLobby(ChangeLobbyPacket rules) => Send(rules);
+  public void ChangeSeat(ulong lobbyId, LobbyPlayerData seat) =>
+    Send(new ChangeSeatPacket { LobbyId = lobbyId, PlayerId = seat.PlayerId, TeamId = seat.TeamId, Tribe = seat.Tribe, BotDifficulty = seat.BotDifficulty });
+  public void EmptySeat(ulong lobbyId, uint playerId) => Send(new EmptySeatPacket { LobbyId = lobbyId, PlayerId = playerId });
+  public void StartLobby(ulong lobbyId) => Send(new StartLobbyPacket { LobbyId = lobbyId });
   public void LeaveLobby(ulong lobbyId) => Send(new LeaveLobbyPacket { LobbyId = lobbyId });
   public void SetReady(ulong lobbyId, bool ready) => Send(new SetReadyPacket { LobbyId = lobbyId, Ready = ready });
   public void SetTeam(ulong lobbyId, byte teamId) => Send(new SetTeamPacket { LobbyId = lobbyId, TeamId = teamId });
-  public void SetTribe(ulong lobbyId, TribeType tribe) {
-    LastTribe = (uint)tribe;
-    Send(new SetTribePacket { LobbyId = lobbyId, Tribe = (uint)tribe });
-  }
+  public void SetTribe(ulong lobbyId, TribeType tribe) => Send(new SetTribePacket { LobbyId = lobbyId, Tribe = (uint)tribe });
   public void SendDiplomacyAction(ulong gameId, uint expectedTurn, uint targetPlayerId, byte action) =>
     Send(new DiplomacyActionPacket { GameId = gameId, ExpectedTurn = expectedTurn, TargetPlayerId = targetPlayerId, Action = action });
   public void SpectateGame(ulong gameId) => Send(new SpectateGamePacket { GameId = gameId });

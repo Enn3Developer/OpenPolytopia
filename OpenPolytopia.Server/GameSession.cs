@@ -206,6 +206,18 @@ public class GameSession {
     return true;
   }
 
+  /// <summary>Puts everybody back in front of the match, players and spectators, as they were before something went wrong.</summary>
+  internal void Reconnect(IEnumerable<KeyValuePair<int, uint>> players, IEnumerable<uint> spectators) {
+    _connections.Clear();
+    _playerIdByConnection.Clear();
+    _spectatorConnections.Clear();
+    foreach (var (playerId, connectionId) in players) {
+      _connections[playerId] = connectionId;
+      _playerIdByConnection[connectionId] = playerId;
+    }
+    _spectatorConnections.UnionWith(spectators);
+  }
+
   public GameUpdate TakeUpdate() {
     var update = new GameUpdate();
     _changedLand.Clear();

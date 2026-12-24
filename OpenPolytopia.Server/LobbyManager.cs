@@ -6,10 +6,15 @@ using OpenPolytopia.Common.Network.Packets;
 /// <summary>Owns all the lobbies on the server.</summary>
 public class LobbyManager {
   public const uint BOT_ID_BASE = 0x8000_0000u;
+  private const byte UNIQUE_TRIBES = 1, MIRROR_MATCH = 2;
 
-  private readonly Dictionary<ulong, LobbyData> _lobbies = new();
-  private ulong _nextId;
+  private readonly SavedRows<LobbyData> _lobbies = new();
+  /// <summary>Since when there is nobody connected at a table.</summary>
+  private readonly Dictionary<ulong, DateTimeOffset> _abandoned = new();
   private uint _nextBotCounter;
+
+  /// <summary>Whether an account is connected right now. With nobody to ask, everybody is.</summary>
+  public Func<uint, bool> IsOnline { get; init; } = _ => true;
 
   public static bool IsBotAccountId(uint accountId) => (accountId & BOT_ID_BASE) != 0;
 
@@ -21,20 +26,28 @@ public class LobbyManager {
     _ => "Bot"
   };
 
-  public ulong LastId => _nextId;
+  public ulong LastId { get; private set; }
+  public SavedRows<LobbyData> Rows => _lobbies;
+  /// <summary>All the lobbies, to look at them. To change one, take it by its id: otherwise nobody saves it.</summary>
   public IReadOnlyCollection<LobbyData> Lobbies => _lobbies.Values;
-  public int LobbiesCount => _lobbies.Count;
-  public LobbyData? this[ulong id] => _lobbies.GetValueOrDefault(id);
+  public int LobbiesCount => _lobbies.Values.Count;
+  public LobbyData? this[ulong id] => _lobbies[id];
   public bool IsPlayerInAnyLobby(uint playerId) => _lobbies.Values.Any(l => l[playerId] != null);
   public void RemoveLobby(ulong lobbyId) => _lobbies.Remove(lobbyId);
 
+  /// <summary>Looks at who is there: it decides who the host is, and everybody else wants to know.</summary>
+  public LobbyData Look(LobbyData lobby) {
+    foreach (var player in lobby.Players) player.Online = player.IsBot || IsOnline(player.PlayerId);
+    return lobby;
+  }
+
   public void Restore(ulong lastId, IEnumerable<LobbyData> lobbies) {
-    _lobbies.Clear();
-    _nextId = lastId;
-    _nextBotCounter = 0;
+    LastId = lastId;
     foreach (var lobby in lobbies) {
       if (lobby.Id == 0 || lobby.Id > lastId || !_lobbies.TryAdd(lobby.Id, lobby))
         throw new InvalidDataException("Invalid persisted lobby id");
+      // Teams used to be only a number next to each player.
+      if (lobby.Teams == 0 && lobby.Players.Any(p => p.TeamId > 0)) lobby.Teams = Math.Max((byte)2, lobby.Players.Max(p => p.TeamId));
       foreach (var p in lobby.Players) {
         if (IsBotAccountId(p.PlayerId)) {
           var num = p.PlayerId & ~BOT_ID_BASE;
@@ -44,41 +57,166 @@ public class LobbyManager {
     }
   }
 
+  /// <summary>Goes back to what the database says.</summary>
+  internal void Undo(ulong lastId, Func<string, LobbyData> read) {
+    LastId = lastId;
+    _lobbies.Undo(read);
+  }
+
   public LobbyActionResult CreateLobby(uint maxPlayers, uint worldSize, LobbyPlayerData creator,
     out LobbyData? lobby, uint timerMode = 1, uint gameMode = 0, uint mapType = 0,
     int mapSeed = 0, byte tribeDraftMode = 0, bool fogEnabled = true, bool allowSpectators = true,
-    bool spectatorDelay = false) {
-    if (!LobbyRules.IsValidLobby(maxPlayers, worldSize) || timerMode > 1 || gameMode > 2 || mapType > 3 ||
-        tribeDraftMode > 2 || creator.TeamId > 4) {
+    bool spectatorDelay = false, byte teams = 0) {
+    if (!AreValidRules(maxPlayers, worldSize, timerMode, gameMode, mapType, tribeDraftMode, teams) || creator.TeamId > LobbyRules.MAX_TEAMS) {
       lobby = null;
       return LobbyActionResult.InvalidParameters;
     }
+    if (teams > 0 && creator.TeamId == 0) creator.TeamId = 1;
     lobby = new LobbyData {
-      Id = ++_nextId, MaxPlayers = maxPlayers, WorldSize = worldSize, Players = [creator],
+      Id = ++LastId, MaxPlayers = maxPlayers, WorldSize = worldSize, Players = [creator],
       TimerMode = timerMode, GameMode = gameMode, MapType = mapType,
       MapSeed = mapSeed, TribeDraftMode = tribeDraftMode, FogEnabled = fogEnabled,
-      AllowSpectators = allowSpectators, SpectatorDelay = spectatorDelay
+      AllowSpectators = allowSpectators, SpectatorDelay = spectatorDelay,
+      Teams = teams > 0 || creator.TeamId == 0 ? teams : Math.Max((byte)2, creator.TeamId)
     };
-    _lobbies[lobby.Id] = lobby;
+    _lobbies.TryAdd(lobby.Id, lobby);
     return LobbyActionResult.Ok;
   }
 
+  private static bool AreValidRules(uint maxPlayers, uint worldSize, uint timerMode, uint gameMode, uint mapType, byte tribeDraftMode, byte teams) =>
+    LobbyRules.IsValidLobby(maxPlayers, worldSize) && timerMode <= 1 && gameMode <= 2 && mapType <= 3 && tribeDraftMode <= 2 && LobbyRules.IsValidTeams(teams);
+
+  /// <summary>
+  /// The host changes the rules. Whoever was ready was ready for another match, so they have to say it again; only the
+  /// number of seats makes no difference to them.
+  /// </summary>
+  public LobbyActionResult Change(ChangeLobbyPacket rules, uint requesterId, IReadOnlyList<uint> validTribes) {
+    if (!TryGetHostedLobby(rules.LobbyId, requesterId, out var lobby, out var error)) return error;
+    if (LobbyRules.IsValidWorldSize(rules.WorldSize) && lobby.PlayersCount > Math.Min(rules.MaxPlayers, LobbyRules.MaxPlayersFor(rules.WorldSize)))
+      return LobbyActionResult.NoRoom;
+    if (!AreValidRules(rules.MaxPlayers, rules.WorldSize, rules.TimerMode, rules.GameMode, rules.MapType, rules.TribeDraftMode, rules.Teams))
+      return LobbyActionResult.InvalidParameters;
+    if (rules.TribeDraftMode == UNIQUE_TRIBES && lobby.PlayersCount > validTribes.Count) return LobbyActionResult.NoRoom;
+
+    var same = (lobby.WorldSize, lobby.TimerMode, lobby.GameMode, lobby.MapType, lobby.MapSeed, lobby.TribeDraftMode, lobby.FogEnabled, lobby.AllowSpectators, lobby.Teams) ==
+               (rules.WorldSize, rules.TimerMode, rules.GameMode, rules.MapType, rules.MapSeed, rules.TribeDraftMode, rules.FogEnabled, rules.AllowSpectators, rules.Teams);
+    var (draft, teams) = (lobby.TribeDraftMode, lobby.Teams);
+    (lobby.MaxPlayers, lobby.WorldSize, lobby.TimerMode, lobby.GameMode, lobby.MapType) = (rules.MaxPlayers, rules.WorldSize, rules.TimerMode, rules.GameMode, rules.MapType);
+    (lobby.MapSeed, lobby.TribeDraftMode, lobby.FogEnabled, lobby.AllowSpectators, lobby.Teams) = (rules.MapSeed, rules.TribeDraftMode, rules.FogEnabled, rules.AllowSpectators, rules.Teams);
+    if (draft != lobby.TribeDraftMode) SettleTribes(lobby, validTribes);
+    if (teams != lobby.Teams)
+      for (var i = 0; i < lobby.Players.Count; i++) lobby.Players[i].TeamId = lobby.Teams == 0 ? (byte)0 : (byte)((i % lobby.Teams) + 1);
+    if (!same)
+      foreach (var player in lobby.Players.Where(p => !p.IsBot)) player.Ready = false;
+    StartIfReady(lobby);
+    return LobbyActionResult.Ok;
+  }
+
+  /// <summary>Makes the tribes at the table agree with the draft. People keep theirs before bots, whoever sat down first before the others.</summary>
+  private static void SettleTribes(LobbyData lobby, IReadOnlyList<uint> validTribes) {
+    if (lobby.TribeDraftMode == MIRROR_MATCH) {
+      var tribe = lobby.Host!.Tribe;
+      foreach (var player in lobby.Players) player.Tribe = tribe;
+    }
+    if (lobby.TribeDraftMode != UNIQUE_TRIBES) return;
+    var taken = new HashSet<uint>();
+    foreach (var player in lobby.Players.OrderBy(p => p.IsBot).Where(p => !taken.Add(p.Tribe)).ToList()) {
+      var free = validTribes.Where(t => !taken.Contains(t)).ToList();
+      player.Tribe = free[Random.Shared.Next(free.Count)];
+      taken.Add(player.Tribe);
+    }
+  }
+
+  /// <summary>The host changes the team of anybody, and also the tribe and the difficulty of a bot.</summary>
+  public LobbyActionResult ChangeSeat(ChangeSeatPacket seat, uint requesterId, IReadOnlyList<uint> validTribes) {
+    if (!TryGetHostedLobby(seat.LobbyId, requesterId, out var lobby, out var error)) return error;
+    if (lobby[seat.PlayerId] is not { } player) return LobbyActionResult.NotInLobby;
+    if (seat.TeamId > LobbyRules.MAX_TEAMS) return LobbyActionResult.InvalidParameters;
+    if (player.IsBot) {
+      if (seat.BotDifficulty is < 1 or > 4 || !validTribes.Contains(seat.Tribe)) return LobbyActionResult.InvalidParameters;
+      if (seat.Tribe != player.Tribe) {
+        if (lobby.TribeDraftMode == MIRROR_MATCH) return LobbyActionResult.InvalidParameters;
+        if (lobby.TribeDraftMode == UNIQUE_TRIBES && lobby.Players.Any(p => p.Tribe == seat.Tribe)) return LobbyActionResult.TribeTaken;
+      }
+      (player.Tribe, player.BotDifficulty, player.Name) = (seat.Tribe, seat.BotDifficulty, BotDisplayName(seat.BotDifficulty));
+    }
+    PutInTeam(lobby, player, seat.TeamId);
+    return LobbyActionResult.Ok;
+  }
+
+  /// <summary>The host sends somebody away. Leaving the table is something else, and everybody does it for themselves.</summary>
+  public LobbyActionResult EmptySeat(ulong lobbyId, uint requesterId, uint playerId) {
+    if (!TryGetHostedLobby(lobbyId, requesterId, out var lobby, out var error)) return error;
+    if (playerId == requesterId) return LobbyActionResult.InvalidParameters;
+    if (lobby[playerId] is not { } player) return LobbyActionResult.NotInLobby;
+    RemovePlayer(lobby, player);
+    return LobbyActionResult.Ok;
+  }
+
+  /// <summary>The host starts the match with whoever is there, without waiting for the free seats.</summary>
+  public LobbyActionResult Start(ulong lobbyId, uint requesterId) {
+    if (!TryGetHostedLobby(lobbyId, requesterId, out var lobby, out var error)) return error;
+    if (lobby.PlayersCount < LobbyRules.MIN_PLAYERS) return LobbyActionResult.NotEnoughPlayers;
+    if (lobby.Players.Any(p => !p.Ready && p.PlayerId != requesterId)) return LobbyActionResult.NotEverybodyReady;
+    if (lobby.IsOneTeam) return LobbyActionResult.OneTeam;
+    lobby[requesterId]!.Ready = true;
+    lobby.MaxPlayers = lobby.PlayersCount;
+    lobby.Starting = true;
+    return LobbyActionResult.Ok;
+  }
+
+  /// <summary>A full table where everybody is ready, the host too, waits for nobody.</summary>
+  private static void StartIfReady(LobbyData lobby) {
+    if (lobby.PlayersCount == lobby.MaxPlayers && lobby.PlayersCount >= LobbyRules.MIN_PLAYERS && lobby.ReadyCount == lobby.PlayersCount && !lobby.IsOneTeam)
+      lobby.Starting = true;
+  }
+
+  private static void PutInTeam(LobbyData lobby, LobbyPlayerData player, byte teamId) {
+    player.TeamId = teamId;
+    if (teamId > 0) lobby.Teams = Math.Max(lobby.Teams, Math.Max((byte)2, teamId));
+    StartIfReady(lobby);
+  }
+
+  private static byte SmallestTeam(LobbyData lobby) =>
+    (byte)Enumerable.Range(1, lobby.Teams).MinBy(team => lobby.Players.Count(p => p.TeamId == team));
+
+  /// <summary>Live matches need people: a table that all of them have left without a word goes away after a while.</summary>
+  public List<ulong> RemoveAbandoned(DateTimeOffset now, TimeSpan patience) {
+    var gone = FindAbandoned(now, patience);
+    foreach (var id in gone) {
+      _lobbies.Remove(id);
+      _abandoned.Remove(id);
+    }
+    return gone;
+  }
+
+  public List<ulong> FindAbandoned(DateTimeOffset now, TimeSpan patience) {
+    foreach (var lobby in _lobbies.Values) {
+      if (lobby.TimerMode != 0 || lobby.Starting || lobby.Players.Any(p => !p.IsBot && IsOnline(p.PlayerId))) _abandoned.Remove(lobby.Id);
+      else _abandoned.TryAdd(lobby.Id, now);
+    }
+    foreach (var id in _abandoned.Keys.Where(id => !_lobbies.Contains(id)).ToArray()) _abandoned.Remove(id);
+    return [.. _abandoned.Where(table => now - table.Value >= patience).Select(table => table.Key)];
+  }
+
   public LobbyActionResult JoinLobby(ulong lobbyId, LobbyPlayerData player) {
-    if (player.TeamId > 4) return LobbyActionResult.InvalidParameters;
+    if (player.TeamId > LobbyRules.MAX_TEAMS) return LobbyActionResult.InvalidParameters;
     if (!TryGetOpenLobby(lobbyId, out var lobby, out var error)) return error;
     if (lobby[player.PlayerId] != null) return LobbyActionResult.AlreadyJoinedLobby;
     if (lobby.PlayersCount >= lobby.MaxPlayers) return LobbyActionResult.LobbyFull;
-    if (lobby.TribeDraftMode == 1 && lobby.Players.Any(p => p.Tribe == player.Tribe))
+    if (lobby.TribeDraftMode == UNIQUE_TRIBES && lobby.Players.Any(p => p.Tribe == player.Tribe))
       return LobbyActionResult.TribeTaken;
-    if (lobby.TribeDraftMode == 2 && lobby.Players.Count > 0)
+    if (lobby.TribeDraftMode == MIRROR_MATCH && lobby.Players.Count > 0)
       player.Tribe = lobby.Players[0].Tribe;
+    if (lobby.Teams > 0 && player.TeamId == 0) player.TeamId = SmallestTeam(lobby);
+    player.Online = true;
     lobby.Players.Add(player);
     return LobbyActionResult.Ok;
   }
   public LobbyActionResult SetTeam(ulong lobbyId, uint playerId, byte teamId) {
-    if (teamId > 4) return LobbyActionResult.InvalidParameters;
-    if (!TryGetOpenLobbyPlayer(lobbyId, playerId, out _, out var player, out var error)) return error;
-    player.TeamId = teamId;
+    if (teamId > LobbyRules.MAX_TEAMS) return LobbyActionResult.InvalidParameters;
+    if (!TryGetOpenLobbyPlayer(lobbyId, playerId, out var lobby, out var player, out var error)) return error;
+    PutInTeam(lobby, player, teamId);
     return LobbyActionResult.Ok;
   }
   /// <summary>
@@ -89,11 +227,11 @@ public class LobbyManager {
     if (!TryGetOpenLobbyPlayer(lobbyId, playerId, out var lobby, out var player, out var error)) return error;
     if (player.Tribe == tribe) return LobbyActionResult.Ok;
     switch (lobby.TribeDraftMode) {
-      case 1 when lobby.Players.Any(p => p != player && p.Tribe == tribe):
+      case UNIQUE_TRIBES when lobby.Players.Any(p => p != player && p.Tribe == tribe):
         return LobbyActionResult.TribeTaken;
-      case 2 when lobby.Players[0] != player:
+      case MIRROR_MATCH when lobby.Host != player:
         return LobbyActionResult.InvalidParameters;
-      case 2:
+      case MIRROR_MATCH:
         foreach (var other in lobby.Players) other.Tribe = tribe;
         return LobbyActionResult.Ok;
       default:
@@ -122,15 +260,15 @@ public class LobbyManager {
     if (difficulty is < 1 or > 4 || teamId > 4 || validTribes.Count == 0)
       return LobbyActionResult.InvalidParameters;
     if (!TryGetOpenLobby(lobbyId, out var lobby, out var error)) return error;
-    if (lobby.Players.Count == 0 || lobby.Players[0].PlayerId != requesterId)
-      return LobbyActionResult.InvalidParameters;
+    if (lobby.Host?.PlayerId != requesterId) return LobbyActionResult.InvalidParameters;
     if (lobby.PlayersCount >= lobby.MaxPlayers) return LobbyActionResult.LobbyFull;
+    if (lobby.Teams > 0 && teamId == 0) teamId = SmallestTeam(lobby);
 
     uint chosenTribe;
-    if (lobby.TribeDraftMode == 2) {
+    if (lobby.TribeDraftMode == MIRROR_MATCH) {
       chosenTribe = lobby.Players[0].Tribe;
     }
-    else if (lobby.TribeDraftMode == 1) {
+    else if (lobby.TribeDraftMode == UNIQUE_TRIBES) {
       var taken = lobby.Players.Select(p => p.Tribe).ToHashSet();
       if (tribe == uint.MaxValue) {
         var available = validTribes.Where(t => !taken.Contains(t)).ToList();
@@ -165,21 +303,17 @@ public class LobbyManager {
       Name = BotDisplayName(difficulty),
       Tribe = chosenTribe,
       Ready = true,
-      TeamId = teamId,
       IsBot = true,
-      BotDifficulty = difficulty
+      BotDifficulty = difficulty,
+      Online = true
     });
     botSlotId = slotId;
-
-    if (lobby.PlayersCount == lobby.MaxPlayers && lobby.PlayersCount >= LobbyRules.MIN_PLAYERS &&
-        lobby.ReadyCount == lobby.PlayersCount)
-      lobby.Starting = true;
+    PutInTeam(lobby, lobby[slotId]!, teamId);
     return LobbyActionResult.Ok;
   }
   public LobbyActionResult RemoveBot(ulong lobbyId, uint requesterId, uint botSlotId) {
     if (!TryGetOpenLobby(lobbyId, out var lobby, out var error)) return error;
-    if (lobby.Players.Count == 0 || lobby.Players[0].PlayerId != requesterId)
-      return LobbyActionResult.InvalidParameters;
+    if (lobby.Host?.PlayerId != requesterId) return LobbyActionResult.InvalidParameters;
     if (lobby[botSlotId] is not { IsBot: true } bot)
       return LobbyActionResult.InvalidParameters;
     lobby.Players.Remove(bot);
@@ -188,22 +322,18 @@ public class LobbyManager {
   public LobbyActionResult SetReady(ulong lobbyId, uint playerId, bool ready) {
     if (!TryGetOpenLobbyPlayer(lobbyId, playerId, out var lobby, out var player, out var error)) return error;
     player.Ready = ready;
-    if (lobby.PlayersCount == lobby.MaxPlayers && lobby.PlayersCount >= LobbyRules.MIN_PLAYERS &&
-        lobby.ReadyCount == lobby.PlayersCount)
-      lobby.Starting = true;
+    StartIfReady(lobby);
     return LobbyActionResult.Ok;
   }
   public void RenamePlayerInLobbies(uint playerId, string name, List<LobbyData> updated) {
-    foreach (var lobby in _lobbies.Values) {
-      if (lobby[playerId] is not { } player) continue;
-      player.Name = name;
+    foreach (var lobby in _lobbies.Take(lobby => lobby[playerId] != null)) {
+      lobby[playerId]!.Name = name;
       updated.Add(lobby);
     }
   }
   public void RemovePlayerFromAllLobbies(uint playerId, List<LobbyData> updated, List<ulong> deleted) {
-    foreach (var lobby in _lobbies.Values.ToArray()) {
-      if (lobby[playerId] is not { } player) continue;
-      RemovePlayer(lobby, player);
+    foreach (var lobby in _lobbies.Take(lobby => lobby[playerId] != null)) {
+      RemovePlayer(lobby, lobby[playerId]!);
       if (lobby.PlayersCount == 0 || lobby.Players.All(p => p.IsBot)) {
         _lobbies.Remove(lobby.Id);
         deleted.Add(lobby.Id);
@@ -215,11 +345,10 @@ public class LobbyManager {
     }
   }
   public List<LobbyData> TakeStartingLobbies() {
-    List<LobbyData> starting = [];
-    foreach (var lobby in _lobbies.Values.Where(l => l.Starting).ToArray()) {
+    var starting = _lobbies.Take(lobby => lobby.Starting);
+    foreach (var lobby in starting) {
       lobby.Started = true;
       _lobbies.Remove(lobby.Id);
-      starting.Add(lobby);
     }
     return starting;
   }
@@ -227,7 +356,14 @@ public class LobbyManager {
     lobby = this[lobbyId]!;
     error = lobby == null ? LobbyActionResult.LobbyNotFound
       : lobby.Starting ? LobbyActionResult.LobbyAlreadyStarted : LobbyActionResult.Ok;
+    if (lobby != null) Look(lobby);
     return error == LobbyActionResult.Ok;
+  }
+  private bool TryGetHostedLobby(ulong lobbyId, uint requesterId, out LobbyData lobby, out LobbyActionResult error) {
+    if (!TryGetOpenLobby(lobbyId, out lobby, out error)) return false;
+    if (lobby.Host?.PlayerId == requesterId) return true;
+    error = LobbyActionResult.NotHost;
+    return false;
   }
   private bool TryGetOpenLobbyPlayer(ulong lobbyId, uint playerId, out LobbyData lobby,
     out LobbyPlayerData player, out LobbyActionResult error) {

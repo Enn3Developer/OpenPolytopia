@@ -5,13 +5,19 @@ using OpenPolytopia.Common.Gameplay;
 
 /// <summary>Creates and owns every running <see cref="GameSession"/> on the server.</summary>
 public class GameManager {
-  private readonly Dictionary<ulong, GameSession> _sessions = new();
+  private readonly SavedRows<GameSession> _sessions = new();
 
+  public SavedRows<GameSession> Rows => _sessions;
+  /// <summary>All the matches, to look at them. To change one, take it by its id: otherwise nobody saves it.</summary>
   public IReadOnlyCollection<GameSession> Sessions => _sessions.Values;
-  public GameSession? this[ulong id] => _sessions.GetValueOrDefault(id);
-  internal void Clear() => _sessions.Clear();
-  internal void Restore(GameSession session) => _sessions.Add(session.Id, session);
+  public GameSession? this[ulong id] => _sessions[id];
+  internal void Restore(GameSession session) {
+    if (!_sessions.TryAdd(session.Id, session)) throw new InvalidDataException("Invalid persisted game id");
+  }
   public void RemoveGame(ulong id) => _sessions.Remove(id);
+  public void Rename(uint accountId, string name) {
+    foreach (var session in _sessions.Take(s => s.PlayerIdOfAccount(accountId) != 0)) session.Rename(accountId, name);
+  }
   public GameSession? FindByConnection(uint connectionId) => _sessions.Values.FirstOrDefault(s => s.PlayerIdOf(connectionId) != 0);
   public IEnumerable<GameSession> FindByAccount(uint accountId) => _sessions.Values.Where(s => s.PlayerIdOfAccount(accountId) != 0);
   public void Disconnect(uint connectionId) {
@@ -39,7 +45,7 @@ public class GameManager {
       throw new ArgumentException($"invalid map type: {lobby.MapType}", nameof(lobby));
     if (lobby.TribeDraftMode > 2)
       throw new ArgumentException($"invalid tribe draft mode: {lobby.TribeDraftMode}", nameof(lobby));
-    if (_sessions.ContainsKey(lobby.Id) || lobby.Players.Select(p => p.PlayerId).Distinct().Count() != lobby.Players.Count)
+    if (_sessions.Contains(lobby.Id) || lobby.Players.Select(p => p.PlayerId).Distinct().Count() != lobby.Players.Count)
       throw new InvalidOperationException("duplicate game or participant");
 
     var grid = new Grid(lobby.WorldSize);
@@ -84,7 +90,7 @@ public class GameManager {
       foreach (var accountId in connections.Values)
         if (onlineConnections.TryGetValue(accountId, out var connId)) session.Join(accountId, connId);
     }
-    _sessions[lobby.Id] = session;
+    _sessions.TryAdd(lobby.Id, session);
     Console.WriteLine($"Created game {lobby.Id} with {players.Length} players on a {lobby.WorldSize}x{lobby.WorldSize} world");
     return session;
   }

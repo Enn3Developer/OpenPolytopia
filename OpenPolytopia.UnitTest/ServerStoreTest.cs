@@ -100,12 +100,12 @@ public class ServerStoreTest : IDisposable {
     uint accountId;
     string token;
     using (var store = Open()) {
-      store.LoadState().ShouldBeNull();
+      store.LoadState().Server.ShouldBeNull();
       var reg = store.Register(USERNAME, PASSWORD);
       (accountId, token) = (reg.Account.Id, reg.Token);
-      store.SaveState("""{"turn":1}""");
-      store.SaveState("""{"turn":12,"games":[]}""");
-      store.LoadState().ShouldBe("""{"turn":12,"games":[]}""");
+      store.SaveState(new() { Server = "one", Games = { [1] = "turn 1", [ulong.MaxValue] = "far away" } });
+      store.SaveState(new() { Games = { [1] = "turn 12" } });
+      Check(store);
     }
     using (Open()) { }
     var restarted = Open();
@@ -114,12 +114,18 @@ public class ServerStoreTest : IDisposable {
     restarted.Login(USERNAME, PASSWORD).ShouldNotBeNull().Account.Id.ShouldBe(accountId);
     restarted.Login(USERNAME, "wrong password!").ShouldBeNull();
     restarted.Register("second_user", PASSWORD).Account.Id.ShouldBeGreaterThan(accountId);
-    restarted.LoadState().ShouldBe("""{"turn":12,"games":[]}""");
+    Check(restarted);
     restarted.Dispose();
     restarted.Dispose();
     Should.Throw<ObjectDisposedException>(() => restarted.LoadState());
     _db.ExecSql($"PRAGMA user_version = {ServerStore.SCHEMA_VERSION + 1};");
     Should.Throw<InvalidOperationException>(() => Open());
+
+    static void Check(ServerStore store) {
+      var state = store.LoadState();
+      (state.Server, state.Lobbies.Count, state.Games.Count, state.Games[1], state.Games[ulong.MaxValue])
+        .ShouldBe(("one", 0, 2, "turn 12", "far away"));
+    }
   }
 
   private static CompletedMatchRecord Match(ulong id, int winner, params (uint Account, int Score, byte Team, uint Tribe)[] players) =>
@@ -133,7 +139,7 @@ public class ServerStoreTest : IDisposable {
   public void LeaderboardsOnlyCountMatchesOfTheirBracketAgainstPeople() {
     using var store = Open();
     for (var i = 0; i < 4; i++) store.Register($"player_{i}", PASSWORD);
-    store.SaveState("state", completedMatches: [
+    store.SaveState(new() { CompletedMatches = [
       // 1v1: player 1 beats player 2 twice, then loses to player 2.
       Match(1, 1, (1, 900, 0, 3), (2, 500, 0, 4)),
       Match(2, 2, (2, 700, 0, 4), (1, 800, 0, 3)),
@@ -144,7 +150,7 @@ public class ServerStoreTest : IDisposable {
       Match(5, 3, (1, 200, 1, 7), (2, 300, 1, 7), (3, 900, 2, 9), (4, 700, 2, 9)),
       // Beating a bot is good fun, and nothing else.
       Match(6, 1, (4, 9999, 0, 1), (100, 10, 0, 2)),
-    ]);
+    ] });
 
     Board(store, 0).ShouldBe([(1u, 2u, 1u, 900, 3u), (2u, 1u, 2u, 700, 4u)]);
     Board(store, 1).ShouldBe([(3u, 1u, 0u, 9000, 8u), (2u, 0u, 1u, 300, 7u), (1u, 0u, 1u, 200, 7u)]);
@@ -160,10 +166,12 @@ public class ServerStoreTest : IDisposable {
     using (var store = Open()) {
       for (var i = 0; i < 2; i++) store.Register($"player_{i}", PASSWORD);
       var players = """[{"Id":1,"Tribe":"bardur","TeamId":0,"Score":640},{"Id":2,"Tribe":"oumaji","TeamId":0,"Score":320}]""";
-      store.SaveState("state",
-        completedGames: [new ArchivedGame(7, $$$"""{"Id":7,"Game":{"Winner":1,"Players":{{{players}}}},"Accounts":{"1":2,"2":1}}""", [1, 2])],
-        completedMatches: [Match(7, 1, (2, 640, 0, 1), (1, 320, 0, 2))]);
+      store.SaveState(new() {
+        CompletedGames = [new(7, $$$"""{"Id":7,"Game":{"Winner":1,"Players":{{{players}}}},"Accounts":{"1":2,"2":1}}""", [1, 2])],
+        CompletedMatches = [Match(7, 1, (2, 640, 0, 1), (1, 320, 0, 2))]
+      });
     }
+    _db.PutEverythingInOneRow();
     // What a database looked like before histories knew about brackets.
     _db.ExecSql("""
       DROP INDEX match_history_bracket; DROP INDEX match_history_game;

@@ -11,11 +11,24 @@ and `OPENPOLYTOPIA_TLS_PASSWORD` to its password, then bind to the desired inter
 clients and match the hostname they use. Only loopback bindings permit plaintext development connections;
 clients enable TLS automatically for other hosts and never fall back to plaintext after TLS failure.
 
+Every lobby and every match being played has a row of its own (tables `lobbies` and `games`). A request only writes the
+rows it has changed, all in one transaction: after a crash the server goes on from the last answer it gave, and a match
+that can't be saved doesn't get in the way of the others. In the code, a lobby or a match has to be taken by its id, or
+with `SavedRows.Take`, before it's changed; `GameServer.OnForgotten` hears about whoever doesn't, and the integration tests
+listen to it.
+
 The SQLite store uses WAL and transactional writes. Back up using SQLite's backup API, or stop the server
 before copying the database; copying only the main file during live writes can miss the WAL.
 Schema and game snapshot versions reject unsupported formats. Gameplay content must remain compatible
 with existing snapshots; changes to packed tiles, troops or technology definitions need a migration.
 Completed games remain available to their members.
+
+### Updating from 0.3
+
+The first start upgrades the database to schema 5, which gives lobbies and matches a row each, by itself. Matches in progress
+and open lobbies go on where they were. There is no way back: 0.3 refuses an upgraded database, so keep a backup.
+
+The protocol is `0.5.0`: clients of version 0.3 are refused at the handshake and have to be updated together with the server.
 
 ### Updating from 0.1
 
@@ -23,7 +36,7 @@ The first start of 0.2 upgrades the database to schema 4 by itself. Games in pro
 the new rules from that moment. There is no way back: 0.1 refuses an upgraded database, so keep a backup
 (`deploy/setup-openpolytopia.sh` makes one before every update).
 
-The protocol is `0.3.0`: clients of version 0.1 are refused at the handshake and have to be updated together with
+The protocol changes too: clients of version 0.1 are refused at the handshake and have to be updated together with
 the server.
 
 ## Accounts and connections
@@ -41,11 +54,26 @@ account identity. The client keeps a token for each profile (a server and a user
 The protocol version is changed so older clients fail the handshake cleanly.
 
 An account can belong to multiple lobbies and games. Lobby operations identify the target lobby explicitly.
-Disconnecting preserves lobby membership and readiness. Fully ready lobbies may start while members are offline.
+Disconnecting preserves lobby membership and readiness, and everybody is told who is connected (`LobbyPlayerData.Online`).
+The host is the first person who sat down or, while they are away, the next one who is connected. Fully ready lobbies may
+start while members are offline. A live lobby that all of its people have left goes away after five minutes; one with
+24-hour turns stays.
+
+Only the host can use these, and `HostActionResponsePacket` answers all of them:
+
+| Packet | What it does |
+| --- | --- |
+| `ChangeLobbyPacket` | Changes the rules, all at once. Whoever was ready has to say it again, unless only the number of seats is different |
+| `ChangeSeatPacket` | Changes the team of anybody, and the tribe and difficulty of a bot |
+| `EmptySeatPacket` | Sends away a person or a bot |
+| `StartLobbyPacket` | Starts with whoever is there, once the others are ready: the free seats go away |
+
 `SetTeamPacket` and `SetTribePacket` change the seat of a member until the match starts. Where tribes are unique
 the new one has to be free (`TribeTaken`); in a mirror match only the host can change, and does it for everybody.
+With teams, whoever sits down goes to the smallest one, and a match with everybody on the same side can't start.
+`ChatMessagePacket` with a `LobbyId` only reaches the people in that lobby.
 
-`GetMyGamesPacket` lists retained game ids. `JoinGamePacket` opens an existing seat, subscribes to its updates
+`GetMyGamesPacket` lists retained game ids, with the players, the turn and the deadline of the ones still being played. `JoinGamePacket` opens an existing seat, subscribes to its updates
 and returns a full `GameStatePacket`. It never creates a seat in a game the account does not own.
 `LeaveGamePacket` closes that view without resigning; disconnecting closes all views with the same effect.
 Gameplay requests require an open view and remain subject to the engine's ownership and turn checks.

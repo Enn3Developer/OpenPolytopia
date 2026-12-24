@@ -4,13 +4,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Net;
-using System.Net.Sockets;
 using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common.Network;
-using Common.Network.Packets;
 using Godot;
 using Shouldly;
 
@@ -84,8 +81,8 @@ public class ProfilesTest(Node testScene) : TestClass(testScene) {
   /// <summary>The whole way: registering, going back to the profiles, coming in again without a password, and being refused.</summary>
   [Test]
   public async Task TestProfilesOpenWithoutAPassword() {
-    using var first = new Door();
-    using var second = new Door();
+    using var first = new FakeServer();
+    using var second = new FakeServer();
     var page = GD.Load<PackedScene>("res://src/Game.tscn").Instantiate<Game>();
     page.LobbyScene = null;
     page.GetNode("Backdrop").Free();
@@ -100,7 +97,7 @@ public class ProfilesTest(Node testScene) : TestClass(testScene) {
       servers.GetItemText(0).ShouldBe("enn3.ovh (official)");
 
       // Another server: written by hand, and by whoever goes straight to the button that matters.
-      async Task Join(Door door, string username, string button) {
+      async Task Join(FakeServer door, string username, string button) {
         servers.Select(servers.ItemCount - 1);
         servers.EmitSignal(OptionButton.SignalName.ItemSelected, servers.ItemCount - 1);
         page.GetNode<LineEdit>("%ServerEdit").Text = door.Address.ToString();
@@ -161,49 +158,5 @@ public class ProfilesTest(Node testScene) : TestClass(testScene) {
   private static Button Seat(Game page, string name) => Seats(page).Single(seat => seat.TooltipText.StartsWith($"Play as {name} on", StringComparison.Ordinal));
   private static List<string> Rows(Game page) => [.. Seats(page).Select(seat => seat.TooltipText.Split(' ')[2])];
 
-  private async Task Until(Func<bool> done, string what) {
-    for (var end = DateTime.UtcNow.AddSeconds(10); !done(); await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame)) {
-      if (DateTime.UtcNow > end) throw new ShouldAssertException(what);
-    }
-  }
-
-  /// <summary>As much of a server as it takes to get in.</summary>
-  private sealed class Door : IDisposable {
-    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
-
-    public ServerAddress Address { get; }
-    public List<string> Asked { get; } = [];
-    public bool Forgets { get; set; }
-
-    public Door() {
-      PacketRegistrar.RegisterAllPackets();
-      _listener.Start();
-      Address = new ServerAddress("127.0.0.1", ((IPEndPoint)_listener.LocalEndpoint).Port);
-      _ = Task.Run(async () => {
-        try {
-          while (true) {
-            var guest = new NetworkConnection(1, await _listener.AcceptTcpClientAsync());
-            guest.OnPacketReceived += AnswerAsync;
-            _ = guest.RunAsync();
-          }
-        }
-        catch (Exception e) when (e is SocketException or ObjectDisposedException) { }
-      });
-    }
-
-    private async Task AnswerAsync(NetworkConnection guest, IPacket packet) {
-      var (asked, name) = packet switch {
-        RegisterAccountPacket register => ($"register {register.Username}", register.Username),
-        LoginPacket login => ($"login {login.Username}", login.Username),
-        ResumeSessionPacket resume => ($"resume {resume.Token}", resume.Token.Split(' ')[^1]),
-        _ => ("", ""),
-      };
-      if (asked.Length > 0) Asked.Add(asked);
-      if (packet is HandshakePacket) await guest.SendPacketAsync(new HandshakeResponsePacket { Ok = true, PlayerId = 1 });
-      else if (packet is LogoutPacket || (Forgets && packet is ResumeSessionPacket)) await guest.SendPacketAsync(new AuthenticationPacket());
-      else if (name.Length > 0) await guest.SendPacketAsync(new AuthenticationPacket { Ok = true, PlayerId = 1, Name = name, Token = $"token of {name}" });
-    }
-
-    public void Dispose() => _listener.Stop();
-  }
+  private Task Until(Func<bool> done, string what) => FakeServer.UntilAsync(TestScene, done, what);
 }

@@ -57,10 +57,11 @@ public partial class GameServer {
     SendTo(connId, new AuthenticationPacket { Ok = true, PlayerId = playerId, Name = name, Token = token });
   private void DetachConnection(uint connectionId) {
     _unauthenticatedSince.Remove(connectionId);
-    _authenticated.Remove(connectionId);
+    var known = _authenticated.Remove(connectionId, out var accountId);
     _playerNames.Remove(connectionId);
     _sessionTokens.Remove(connectionId);
     _gameManager.Disconnect(connectionId);
+    if (known) BroadcastPresence(accountId);
   }
   private GameActionResult ResolveMember(NetworkConnection c, ulong gameId, out GameSession? session, out int playerId) {
     session = FindSession(gameId, AccountId(c));
@@ -78,7 +79,9 @@ public partial class GameServer {
     });
     _dispatcher.Register<GetMyGamesPacket>((c, _) => SendTo(c.Id, new MyGamesPacket {
       GameIds = [.. _gameManager.FindByAccount(AccountId(c)).Select(s => s.Id)
-        .Concat(_store.CompletedGameIds(AccountId(c))).Distinct()]
+        .Concat(_store.CompletedGameIds(AccountId(c))).Distinct()],
+      Games = [.. _gameManager.FindByAccount(AccountId(c)).Where(s => !s.Game.Over).Select(Describe)],
+      ServerUnixMilliseconds = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds(),
     }));
     _dispatcher.Register<JoinGamePacket>((c, p) => {
       var session = FindSession(p.GameId, AccountId(c));
@@ -129,6 +132,27 @@ public partial class GameServer {
       _playerNames[c.Id] = result.Account.DisplayName;
       _sessionTokens[c.Id] = result.Token;
       SendAuthOk(c.Id, result.Account.Id, result.Account.DisplayName, result.Token);
+      BroadcastPresence(result.Account.Id);
     }
   }
+
+  private static MyGameInfo Describe(GameSession session) => new() {
+    GameId = session.Id,
+    Turn = session.Game.Turn,
+    WorldSize = session.Game.Grid.Size,
+    GameMode = (uint)session.Game.Settings.Mode,
+    MapType = (uint)session.Game.Settings.MapType,
+    TimerMode = (uint)(session.Clock?.Mode ?? TurnTimerMode.Daily),
+    CurrentPlayer = (uint)session.Game.CurrentPlayer,
+    DeadlineUnixMilliseconds = session.Clock?.DeadlineUtc?.ToUnixTimeMilliseconds() ?? 0,
+    Players = [.. session.Game.Players.Select(player => new GamePlayerInfo {
+      PlayerId = (uint)player.Id,
+      AccountId = session.Accounts.GetValueOrDefault(player.Id),
+      Name = session.Names.GetValueOrDefault(player.Id, ""),
+      Tribe = (uint)player.Tribe,
+      TeamId = player.TeamId,
+      Alive = player.Alive,
+      IsBot = player.BotDifficulty > 0,
+    })],
+  };
 }

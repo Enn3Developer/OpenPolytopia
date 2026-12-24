@@ -12,6 +12,8 @@ using OpenPolytopia.Common.Network.Packets;
 public partial class GameServer : IDisposable {
   public static readonly TimeSpan UnauthenticatedTimeout = TimeSpan.FromSeconds(30);
   private static readonly TimeSpan START_LOBBY_INTERVAL = TimeSpan.FromSeconds(1);
+  /// <summary>How long the table of a live match stays there when nobody at it is connected.</summary>
+  public static readonly TimeSpan ABANDONED_LOBBY_TIMEOUT = TimeSpan.FromMinutes(5);
   private static readonly TimeSpan BOT_UNSEEN_PAUSE = TimeSpan.FromMilliseconds(25);
   private static readonly TimeSpan BOT_HURRY = TimeSpan.FromSeconds(15);
   /// <summary>Moves in a turn after which a bot stops taking its time.</summary>
@@ -25,8 +27,8 @@ public partial class GameServer : IDisposable {
   private readonly TimeSpan _unauthenticatedTimeout;
   private readonly X509Certificate2? _certificate;
   private volatile ServerConnection _server = null!;
-  private LobbyManager _lobbyManager = new();
-  private GameManager _gameManager = new();
+  private readonly LobbyManager _lobbyManager;
+  private readonly GameManager _gameManager = new();
   private readonly Dictionary<uint, string> _playerNames = new();
   private readonly Dictionary<uint, DateTimeOffset> _unauthenticatedSince = new();
   private readonly GameData _gameData = GameData.LoadEmbedded();
@@ -44,6 +46,7 @@ public partial class GameServer : IDisposable {
     TimeProvider? timeProvider = null, TimeSpan? unauthenticatedTimeout = null) {
     if (unauthenticatedTimeout is { } timeout && timeout <= TimeSpan.Zero)
       throw new ArgumentOutOfRangeException(nameof(unauthenticatedTimeout), "Timeout must be positive");
+    _lobbyManager = new() { IsOnline = _authenticated.ContainsValue };
     _port = port;
     _bindAddress = bindAddress;
     _timeProvider = timeProvider ?? TimeProvider.System;
@@ -55,9 +58,8 @@ public partial class GameServer : IDisposable {
   public async Task RunAsync() {
     if (_cts.IsCancellationRequested) return;
     _server = new ServerConnection(_port, _bindAddress, _certificate);
-    var storedState = _store.LoadState();
-    RestoreState(storedState);
-    if (_savedState != storedState) _store.SaveState(_savedState!);
+    RestoreState();
+    Save();
     if (_cts.IsCancellationRequested) return;
     RegisterHandlers();
     _server.OnPacketReceived += ManagePacketAsync;
@@ -91,15 +93,10 @@ public partial class GameServer : IDisposable {
         await WithStateAsync(() => {
           Authenticate(connection, () => auth.Result, auth.Retryable);
           return Task.CompletedTask;
-        }, false);
+        });
         return;
       }
-      var mutates = packet is SetNamePacket or CreateLobbyPacket or JoinLobbyPacket or LeaveLobbyPacket
-        or AddBotPacket or RemoveBotPacket
-        or SetReadyPacket or SetTeamPacket or SetTribePacket or ResolveOverdueTurnPacket or ResignGamePacket or MoveTroopPacket
-        or AttackPacket or TrainTroopPacket or ResearchTechPacket or BuildPacket or CapturePacket
-        or ChooseCityRewardPacket or TileActionPacket or DiplomacyActionPacket or EndTurnPacket;
-      await WithStateAsync(() => DispatchPacketAsync(connection, packet), mutates);
+      await WithStateAsync(() => DispatchPacketAsync(connection, packet));
     }
     catch (Exception e) {
       Console.Error.WriteLine($"Error while managing {packet.GetType().Name} from client {connection.Id}: {e}");
@@ -134,7 +131,11 @@ public partial class GameServer : IDisposable {
     RegisterAccountHandlers();
     _dispatcher.Register<SetNamePacket>(ManageSetName);
     _dispatcher.Register<GetLobbiesPacket>((c, _) =>
-      SendTo(c.Id, new GetLobbiesResponsePacket { Lobbies = [.. _lobbyManager.Lobbies] }));
+      SendTo(c.Id, new GetLobbiesResponsePacket { Lobbies = [.. _lobbyManager.Lobbies.Select(_lobbyManager.Look)] }));
+    _dispatcher.Register<ChangeLobbyPacket>((c, p) => AnswerHost(c, p.LobbyId, _lobbyManager.Change(p, AccountId(c), PlayableTribes())));
+    _dispatcher.Register<ChangeSeatPacket>((c, p) => AnswerHost(c, p.LobbyId, _lobbyManager.ChangeSeat(p, AccountId(c), PlayableTribes())));
+    _dispatcher.Register<EmptySeatPacket>((c, p) => AnswerHost(c, p.LobbyId, _lobbyManager.EmptySeat(p.LobbyId, AccountId(c), p.PlayerId)));
+    _dispatcher.Register<StartLobbyPacket>((c, p) => AnswerHost(c, p.LobbyId, _lobbyManager.Start(p.LobbyId, AccountId(c))));
     _dispatcher.Register<CreateLobbyPacket>(ManageCreateLobby);
     _dispatcher.Register<JoinLobbyPacket>(ManageJoinLobby);
     _dispatcher.Register<LeaveLobbyPacket>(ManageLeaveLobby);
@@ -302,8 +303,12 @@ public partial class GameServer : IDisposable {
     if (text.Length is < 1 or > 200 || text.Any(char.IsControl)) return;
     if (!_playerNames.TryGetValue(c.Id, out var senderName) || string.IsNullOrEmpty(senderName)) return;
     var accountId = AccountId(c);
-    var outbound = new ChatMessagePacket { GameId = p.GameId, SenderId = accountId, SenderName = senderName, Text = text };
-    if (p.GameId == 0) Broadcast(outbound);
+    var outbound = new ChatMessagePacket { GameId = p.GameId, LobbyId = p.LobbyId, SenderId = accountId, SenderName = senderName, Text = text };
+    if (p.LobbyId != 0) {
+      if (_lobbyManager[p.LobbyId] is { } lobby && lobby[accountId] != null)
+        BroadcastTo(_authenticated.Where(online => lobby[online.Value] != null).Select(online => online.Key), outbound);
+    }
+    else if (p.GameId == 0) Broadcast(outbound);
     else {
       var session = FindSession(p.GameId, accountId);
       if (session != null && session.PlayerIdOfAccount(accountId) != 0) BroadcastTo(session.ConnectionIds, outbound);
@@ -435,10 +440,10 @@ public partial class GameServer : IDisposable {
       var accountId = AccountId(connection);
       _pendingRenames[accountId] = name;
       _playerNames[connection.Id] = name;
-      foreach (var session in _gameManager.FindByAccount(accountId)) session.Rename(accountId, name);
+      _gameManager.Rename(accountId, name);
       List<LobbyData> updated = [];
       _lobbyManager.RenamePlayerInLobbies(accountId, name, updated);
-      foreach (var lobby in updated) Broadcast(new LobbyUpdatedPacket { Lobby = lobby });
+      foreach (var lobby in updated) BroadcastLobby(lobby);
     }
     SendTo(connection.Id, new SetNameResponsePacket { Ok = ok });
   }
@@ -447,7 +452,7 @@ public partial class GameServer : IDisposable {
     out LobbyActionResult error, byte teamId = 0) {
     player = null!;
     error = !_playerNames.TryGetValue(c.Id, out var name) ? LobbyActionResult.NotRegistered
-      : _gameData.Tribes[(TribeType)tribe] == null || teamId > 4 ? LobbyActionResult.InvalidParameters
+      : _gameData.Tribes[(TribeType)tribe] == null || teamId > LobbyRules.MAX_TEAMS ? LobbyActionResult.InvalidParameters
       : LobbyActionResult.Ok;
     if (error != LobbyActionResult.Ok) return false;
     player = new LobbyPlayerData { PlayerId = AccountId(c), Name = name!, Tribe = tribe, TeamId = teamId };
@@ -462,9 +467,9 @@ public partial class GameServer : IDisposable {
       : _lobbyManager.LobbiesCount >= MAX_LOBBIES || accountLobbies >= MAX_LOBBIES_PER_ACCOUNT
         ? LobbyActionResult.TooManyLobbies
       : _lobbyManager.CreateLobby(p.MaxPlayers, p.WorldSize, player, out lobby, p.TimerMode, p.GameMode, p.MapType,
-          p.MapSeed, p.TribeDraftMode, p.FogEnabled, p.AllowSpectators, p.SpectatorDelay);
+          p.MapSeed, p.TribeDraftMode, p.FogEnabled, p.AllowSpectators, p.SpectatorDelay, p.Teams);
     SendTo(c.Id, new CreateLobbyResponsePacket { Result = result, LobbyId = lobby?.Id ?? 0 });
-    if (lobby != null) Broadcast(new LobbyUpdatedPacket { Lobby = lobby });
+    if (lobby != null) BroadcastLobby(lobby);
   }
 
   private void ManageJoinLobby(NetworkConnection c, JoinLobbyPacket p) {
@@ -477,15 +482,12 @@ public partial class GameServer : IDisposable {
     var result = _lobbyManager.LeaveLobby(p.LobbyId, AccountId(c));
     SendTo(c.Id, new LeaveLobbyResponsePacket { Result = result, LobbyId = p.LobbyId });
     if (result != LobbyActionResult.Ok) return;
-    if (_lobbyManager[p.LobbyId] is { } lobby) Broadcast(new LobbyUpdatedPacket { Lobby = lobby });
+    if (_lobbyManager[p.LobbyId] is { } lobby) BroadcastLobby(lobby);
     else Broadcast(new LobbyDeletedPacket { LobbyId = p.LobbyId });
   }
+  private List<uint> PlayableTribes() => [.. Enum.GetValues<TribeType>().Where(t => _gameData.Tribes[t] != null).Select(t => (uint)t)];
   private void ManageAddBot(NetworkConnection c, AddBotPacket p) {
-    var validTribes = Enum.GetValues<TribeType>()
-      .Where(t => _gameData.Tribes[t] != null)
-      .Select(t => (uint)t)
-      .ToList();
-    var result = _lobbyManager.AddBot(p.LobbyId, AccountId(c), p.Difficulty, p.Tribe, p.TeamId, validTribes, out var botSlotId);
+    var result = _lobbyManager.AddBot(p.LobbyId, AccountId(c), p.Difficulty, p.Tribe, p.TeamId, PlayableTribes(), out var botSlotId);
     SendTo(c.Id, new BotActionResponsePacket { Result = result, LobbyId = p.LobbyId, BotSlotId = botSlotId });
     BroadcastLobbyIfOk(p.LobbyId, result);
   }
@@ -511,11 +513,20 @@ public partial class GameServer : IDisposable {
     SendTo(c.Id, new SetTribeResponsePacket { Result = result, LobbyId = p.LobbyId });
     BroadcastLobbyIfOk(p.LobbyId, result);
   }
+  private void AnswerHost(NetworkConnection c, ulong lobbyId, LobbyActionResult result) {
+    SendTo(c.Id, new HostActionResponsePacket { Result = result, LobbyId = lobbyId });
+    BroadcastLobbyIfOk(lobbyId, result);
+  }
   private void BroadcastLobbyIfOk(ulong lobbyId, LobbyActionResult result) {
-    if (result == LobbyActionResult.Ok && _lobbyManager[lobbyId] is { } lobby) Broadcast(new LobbyUpdatedPacket { Lobby = lobby });
+    if (result == LobbyActionResult.Ok && _lobbyManager[lobbyId] is { } lobby) BroadcastLobby(lobby);
+  }
+  private void BroadcastLobby(LobbyData lobby) => Broadcast(new LobbyUpdatedPacket { Lobby = _lobbyManager.Look(lobby) });
+  /// <summary>Tells everybody that somebody has come or gone, if they have a seat somewhere.</summary>
+  private void BroadcastPresence(uint accountId) {
+    foreach (var lobby in _lobbyManager.Lobbies.Where(l => l[accountId] != null)) BroadcastLobby(lobby);
   }
   private Task ClientDisconnectedAsync(NetworkConnection c) =>
-    _cts.IsCancellationRequested ? Task.CompletedTask : WithStateAsync(() => { DetachConnection(c.Id); return Task.CompletedTask; }, false);
+    _cts.IsCancellationRequested ? Task.CompletedTask : WithStateAsync(() => { DetachConnection(c.Id); return Task.CompletedTask; });
   private void EndGame(GameSession session) {
     var last = session.TakeUpdate();
     session.RecordEnd(last);
@@ -587,7 +598,7 @@ public partial class GameServer : IDisposable {
             }
           }
           return Task.CompletedTask;
-        }, stateMayChange: true);
+        });
 
         if (done || _cts.IsCancellationRequested) break;
         await Task.Delay(pause, _cts.Token);
@@ -610,7 +621,8 @@ public partial class GameServer : IDisposable {
         try {
           await WithStateAsync(async () => {
             foreach (var lobby in _lobbyManager.TakeStartingLobbies()) await StartLobbyAsync(lobby);
-          }, false);
+            foreach (var id in _lobbyManager.RemoveAbandoned(_timeProvider.GetUtcNow(), ABANDONED_LOBBY_TIMEOUT)) Broadcast(new LobbyDeletedPacket { LobbyId = id });
+          });
         }
         catch (Exception e) when (e is not OperationCanceledException) {
           Console.Error.WriteLine($"Lobby update failed; state restored: {e}");
@@ -705,9 +717,9 @@ public partial class GameServer : IDisposable {
   }
 
   private void ProcessTimers(DateTimeOffset now) {
-    foreach (var session in _gameManager.Sessions)
-      while (!session.Game.Over && session.Clock is { Mode: TurnTimerMode.Live } clock && clock.IsExpired(now))
-        AdvanceExpired(session, false, clock.DeadlineUtc!.Value);
+    bool IsLate(GameSession session) => !session.Game.Over && session.Clock is { Mode: TurnTimerMode.Live } clock && clock.IsExpired(now);
+    foreach (var session in _gameManager.Rows.Take(IsLate))
+      while (IsLate(session)) AdvanceExpired(session, false, session.Clock!.DeadlineUtc!.Value);
   }
   private static IEnumerable<uint> ClockRecipients(GameSession session) =>
     !session.IsSpectatorDelayed && session.SpectatorConnections.Count > 0
@@ -737,10 +749,9 @@ public partial class GameServer : IDisposable {
   }
 
   private void SynchronizeClocks(DateTimeOffset now) {
-    foreach (var session in _gameManager.Sessions) {
-      var clock = session.Clock;
-      if (clock == null || !clock.Running || (!session.Game.Over && clock.ActivePlayer == session.Game.CurrentPlayer))
-        continue;
+    foreach (var session in _gameManager.Rows.Take(s => s.Clock is { Running: true } running &&
+                                                        (s.Game.Over || running.ActivePlayer != s.Game.CurrentPlayer))) {
+      var clock = session.Clock!;
       var (cities, units) = ClockBonus(session, clock.ActivePlayer);
       clock.Complete(cities, units, now);
       if (session.Game.Over) continue;

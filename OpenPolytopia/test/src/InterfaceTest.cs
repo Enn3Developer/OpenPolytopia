@@ -215,21 +215,21 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
 
       var lobby = new Lobby();
       host.AddChild(lobby);
-      All<Button>(lobby).Single(button => button.Text == "Enter").EmitSignal(BaseButton.SignalName.Pressed);
-      Label Playing() => All<Label>(lobby).First(label => label.ThemeTypeVariation == "Title" && Enum.GetValues<TribeType>().Any(t => label.Text == TechCatalog.TribeName(t)));
-      Playing().Text.ShouldBe("Hoodrick");
+      All<Button>(lobby).Single(button => button.Text == "Go back").EmitSignal(BaseButton.SignalName.Pressed);
+      bool Sits(string seat) => All<PanelContainer>(lobby).Any(panel => panel.IsVisibleInTree() && panel.TooltipText == seat);
+      Sits("Alice, Hoodrick").ShouldBeTrue();
 
-      // The answer of the server changes the seat, and the picture follows.
+      // The answer of the server changes the seat.
       room.Players[1].Tribe = (uint)TribeType.Kickoo;
       Raise(network, "OnLobbiesChanged");
-      Playing().Text.ShouldBe("Kickoo");
+      Sits("Alice, Kickoo").ShouldBeTrue();
 
       // In a mirror match only the host has a choice.
-      var change = All<Button>(lobby).Single(button => button.Text == "Change tribe");
-      change.Disabled.ShouldBeFalse();
+      int Choices() => All<Button>(lobby).Count(button => button.IsVisibleInTree() && button.TooltipText == "Change tribe");
+      Choices().ShouldBe(1);
       room.TribeDraftMode = 2;
       Raise(network, "OnLobbiesChanged");
-      change.Disabled.ShouldBeTrue();
+      Choices().ShouldBe(0);
     }
     finally {
       lobbies.Clear();

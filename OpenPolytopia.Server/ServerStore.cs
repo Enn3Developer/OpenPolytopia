@@ -22,9 +22,26 @@ public sealed record CompletedMatchRecord(ulong GameId, uint GameMode, uint MapT
   bool FogEnabled, uint Turns, int WinnerPlayerId, byte WinnerTeamId, long FinishedAtUnixMs,
   uint GridSize, byte[] StaticTerrain, byte[] CompressedFrames, IReadOnlyList<CompletedMatchPlayer> Players);
 
+/// <summary>Everything that is alive on the server, as it was saved: a row for each lobby and one for each match, by id.</summary>
+public sealed record StoredState(string? Server, IReadOnlyDictionary<ulong, string> Lobbies, IReadOnlyDictionary<ulong, string> Games);
+
+/// <summary>What an action leaves behind. A lobby or a match without a state has nothing more to say, and its row goes away.</summary>
+public sealed record StateChanges {
+  /// <summary>What belongs to nobody in particular; null when it's still the same.</summary>
+  public string? Server { get; init; }
+  public Dictionary<ulong, string?> Lobbies { get; init; } = [];
+  public Dictionary<ulong, string?> Games { get; init; } = [];
+  /// <summary>New display names, by account.</summary>
+  public Dictionary<uint, string> Renames { get; init; } = [];
+  public List<ArchivedGame> CompletedGames { get; init; } = [];
+  public List<CompletedMatchRecord> CompletedMatches { get; init; } = [];
+  public bool IsEmpty => Server == null && Lobbies.Count == 0 && Games.Count == 0 && Renames.Count == 0 &&
+                         CompletedGames.Count == 0 && CompletedMatches.Count == 0;
+}
+
 /// <summary>Thread-safe SQLite store for accounts, sessions, server snapshots, and completed games.</summary>
 public sealed partial class ServerStore : IDisposable {
-  public const int SCHEMA_VERSION = 4;
+  public const int SCHEMA_VERSION = 5;
   private static readonly JsonSerializerOptions _jsonOptions = new() { IncludeFields = true };
   public const int MIN_USERNAME_LENGTH = 3;
   public const int MAX_USERNAME_LENGTH = 32;
@@ -114,34 +131,48 @@ public sealed partial class ServerStore : IDisposable {
 
   public bool Logout(string token) =>
     TryHashToken(token, out var tokenHash) && WithTransaction(tx => DeleteSession(tx, tokenHash) > 0);
-  public string? LoadState() => WithLock(() => Scalar("SELECT state FROM server_state WHERE id = 0;") as string);
+  public StoredState LoadState() => WithLock(() => new StoredState(
+    Scalar("SELECT state FROM server_state WHERE id = 0;") as string, LoadRows("lobbies"), LoadRows("games")));
 
-  public void SaveState(string state, IReadOnlyDictionary<uint, string>? renamedAccounts = null,
-    IReadOnlyList<ArchivedGame>? completedGames = null,
-    IReadOnlyList<CompletedMatchRecord>? completedMatches = null) {
-    ArgumentNullException.ThrowIfNull(state);
+  private Dictionary<ulong, string> LoadRows(string table) {
+    using var cmd = Command($"SELECT id, state FROM {table} ORDER BY id;");
+    using var reader = cmd.ExecuteReader();
+    Dictionary<ulong, string> rows = [];
+    while (reader.Read()) rows.Add((ulong)reader.GetInt64(0), reader.GetString(1));
+    return rows;
+  }
+
+  private void SaveRows(SqliteTransaction tx, string table, Dictionary<ulong, string?> rows) {
+    foreach (var (id, state) in rows) {
+      if (state == null) Execute($"DELETE FROM {table} WHERE id = $id;", tx, ("$id", (long)id));
+      else
+        Execute($"INSERT INTO {table} (id, state) VALUES ($id, $s) ON CONFLICT(id) DO UPDATE SET state = excluded.state;",
+          tx, ("$id", (long)id), ("$s", state));
+    }
+  }
+
+  /// <summary>Writes everything that an action has changed, or nothing at all if any of it can't be written.</summary>
+  public void SaveState(StateChanges changes) {
+    ArgumentNullException.ThrowIfNull(changes);
     WithTransaction(tx => {
-      Execute("INSERT INTO server_state (id, state) VALUES (0, $s) ON CONFLICT(id) DO UPDATE SET state = excluded.state;",
-        tx, ("$s", state));
-      if (renamedAccounts != null) {
-        foreach (var (accountId, name) in renamedAccounts) {
-          if (name.Length is < 1 or > 32 || name.Any(char.IsControl)) throw new ArgumentException("Invalid display name");
-          if (Execute("UPDATE accounts SET display_name = $n WHERE id = $id", tx, ("$n", name), ("$id", accountId)) != 1)
-            throw new ArgumentException("Unknown account");
-        }
+      if (changes.Server != null)
+        Execute("INSERT INTO server_state (id, state) VALUES (0, $s) ON CONFLICT(id) DO UPDATE SET state = excluded.state;",
+          tx, ("$s", changes.Server));
+      SaveRows(tx, "lobbies", changes.Lobbies);
+      SaveRows(tx, "games", changes.Games);
+      foreach (var (accountId, name) in changes.Renames) {
+        if (name.Length is < 1 or > 32 || name.Any(char.IsControl)) throw new ArgumentException("Invalid display name");
+        if (Execute("UPDATE accounts SET display_name = $n WHERE id = $id", tx, ("$n", name), ("$id", accountId)) != 1)
+          throw new ArgumentException("Unknown account");
       }
-      if (completedGames != null) {
-        foreach (var game in completedGames) {
-          var id = game.Id.ToString(CultureInfo.InvariantCulture);
-          Execute("INSERT INTO completed_games (id, state) VALUES ($id, $s) ON CONFLICT(id) DO UPDATE SET state = excluded.state",
-            tx, ("$id", id), ("$s", game.State));
-          foreach (var account in game.Accounts)
-            Execute("INSERT OR IGNORE INTO completed_game_members (game_id, account_id) VALUES ($id, $a)", tx, ("$id", id), ("$a", account));
-        }
+      foreach (var game in changes.CompletedGames) {
+        var id = game.Id.ToString(CultureInfo.InvariantCulture);
+        Execute("INSERT INTO completed_games (id, state) VALUES ($id, $s) ON CONFLICT(id) DO UPDATE SET state = excluded.state",
+          tx, ("$id", id), ("$s", game.State));
+        foreach (var account in game.Accounts)
+          Execute("INSERT OR IGNORE INTO completed_game_members (game_id, account_id) VALUES ($id, $a)", tx, ("$id", id), ("$a", account));
       }
-      if (completedMatches != null) {
-        foreach (var match in completedMatches) RecordCompletedMatch(tx, match);
-      }
+      foreach (var match in changes.CompletedMatches) RecordCompletedMatch(tx, match);
       return 0;
     });
   }
@@ -350,6 +381,16 @@ public sealed partial class ServerStore : IDisposable {
         """, tx);
       SortHistoryIntoBrackets(tx);
     }
+    if (current < 5)
+      // Lobbies and matches used to be all in one row, written again from top to bottom at every move.
+      Execute("""
+        CREATE TABLE lobbies (id INTEGER PRIMARY KEY, state TEXT NOT NULL) STRICT;
+        CREATE TABLE games (id INTEGER PRIMARY KEY, state TEXT NOT NULL) STRICT;
+        INSERT INTO lobbies (id, state) SELECT value ->> 'Id', value FROM server_state, json_each(state, '$.Lobbies');
+        INSERT INTO games (id, state) SELECT value ->> 'Id', value FROM server_state, json_each(state, '$.Games');
+        UPDATE server_state SET state = json_remove(state, '$.Lobbies', '$.Games');
+        PRAGMA user_version = 5;
+        """, tx);
     tx.Commit();
   }
 

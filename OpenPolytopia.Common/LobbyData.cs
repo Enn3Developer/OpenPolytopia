@@ -1,5 +1,6 @@
 namespace OpenPolytopia.Common;
 
+using System.Text.Json.Serialization;
 using Network;
 
 public class LobbyPlayerData : INetworkSerializable {
@@ -12,6 +13,8 @@ public class LobbyPlayerData : INetworkSerializable {
   public bool IsBot;
   /// <summary>Bot difficulty: 0 for human, 1..4 for Easy..Crazy.</summary>
   public byte BotDifficulty;
+  /// <summary>Whether they are connected right now: the server finds out whenever it is needed, and never saves it.</summary>
+  [JsonIgnore] public bool Online;
 
   public void Serialize(List<byte> bytes) {
     PlayerId.Serialize(bytes);
@@ -21,6 +24,7 @@ public class LobbyPlayerData : INetworkSerializable {
     TeamId.Serialize(bytes);
     IsBot.Serialize(bytes);
     BotDifficulty.Serialize(bytes);
+    Online.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -31,6 +35,7 @@ public class LobbyPlayerData : INetworkSerializable {
     TeamId.Deserialize(bytes, ref index);
     IsBot.Deserialize(bytes, ref index);
     BotDifficulty.Deserialize(bytes, ref index);
+    Online.Deserialize(bytes, ref index);
   }
 }
 
@@ -53,11 +58,19 @@ public class LobbyData : INetworkSerializable {
   public bool FogEnabled = true;
   public bool AllowSpectators = true;
   public bool SpectatorDelay;
+  /// <summary>How many teams there are, 0 when everybody plays alone.</summary>
+  public byte Teams;
   public List<LobbyPlayerData> Players = [];
 
   public uint PlayersCount => (uint)Players.Count;
   public uint ReadyCount => (uint)Players.Count(player => player.Ready);
   public LobbyPlayerData? this[uint playerId] => Players.FirstOrDefault(player => player.PlayerId == playerId);
+
+  /// <summary>Who decides about the match: the first who sat down, or the next one while they are away. Never a bot.</summary>
+  [JsonIgnore]
+  public LobbyPlayerData? Host => Players.FirstOrDefault(player => !player.IsBot && player.Online) ?? Players.FirstOrDefault(player => !player.IsBot);
+  /// <summary>Whether they are all on the same side: there would be nobody to play against.</summary>
+  [JsonIgnore] public bool IsOneTeam => Players.Count > 0 && Players[0].TeamId > 0 && Players.All(player => player.TeamId == Players[0].TeamId);
 
   public void Serialize(List<byte> bytes) {
     Id.Serialize(bytes);
@@ -74,6 +87,7 @@ public class LobbyData : INetworkSerializable {
     FogEnabled.Serialize(bytes);
     AllowSpectators.Serialize(bytes);
     SpectatorDelay.Serialize(bytes);
+    Teams.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -91,5 +105,6 @@ public class LobbyData : INetworkSerializable {
     FogEnabled.Deserialize(bytes, ref index);
     AllowSpectators.Deserialize(bytes, ref index);
     SpectatorDelay.Deserialize(bytes, ref index);
+    Teams.Deserialize(bytes, ref index);
   }
 }

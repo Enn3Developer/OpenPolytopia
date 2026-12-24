@@ -1,7 +1,10 @@
 namespace OpenPolytopia;
 
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Common;
 using Common.Gameplay;
 using Common.Network;
@@ -26,6 +29,7 @@ internal sealed class TestServer : IAsyncDisposable {
   private readonly GameServer _server;
   private readonly Task _run;
   private readonly TempDatabase? _ownedDb;
+  private readonly ConcurrentQueue<string> _forgotten = [];
   private bool _stopped;
   public int Port { get; }
   public string DatabasePath { get; }
@@ -33,7 +37,7 @@ internal sealed class TestServer : IAsyncDisposable {
   private TestServer(string databasePath, int port, TimeProvider? time, TempDatabase? ownedDb) {
     (DatabasePath, Port, _ownedDb) = (databasePath, port, ownedDb);
     // Nobody is here to watch the bots play.
-    _server = new GameServer(port, "127.0.0.1", databasePath, time) { BotPause = TimeSpan.Zero };
+    _server = new GameServer(port, "127.0.0.1", databasePath, time) { BotPause = TimeSpan.Zero, OnForgotten = _forgotten.Enqueue };
     _run = _server.RunAsync();
   }
 
@@ -69,6 +73,7 @@ internal sealed class TestServer : IAsyncDisposable {
     _stopped = true;
     _server.Stop();
     await _run.WaitAsync(TimeSpan.FromSeconds(15));
+    _forgotten.Distinct().ShouldBeEmpty("these have changed without being taken from their rows, and were not saved");
   }
   public async ValueTask DisposeAsync() {
     await StopAsync();
@@ -172,6 +177,25 @@ internal sealed class TempDatabase : IDisposable {
     using var cmd = conn.CreateCommand();
     cmd.CommandText = sql;
     cmd.ExecuteNonQuery();
+  }
+
+  /// <summary>Lobbies and matches as they were before schema 5: all in one row.</summary>
+  public void PutEverythingInOneRow() => ExecSql("""
+    UPDATE server_state SET state = json_set(state,
+      '$.Lobbies', json((SELECT json_group_array(json(state)) FROM lobbies)),
+      '$.Games', json((SELECT json_group_array(json(state)) FROM games)));
+    DROP TABLE lobbies;
+    DROP TABLE games;
+    PRAGMA user_version = 4;
+    """);
+
+  /// <summary>Puts another board under a match that was saved.</summary>
+  public void ReplaceGame(ulong gameId, GameSnapshot snapshot) {
+    var json = new JsonSerializerOptions { IncludeFields = true };
+    using var store = new ServerStore(Path);
+    var match = JsonNode.Parse(store.LoadState().Games[gameId])!;
+    match["Game"] = JsonSerializer.SerializeToNode(snapshot, json);
+    store.SaveState(new() { Games = { [gameId] = match.ToJsonString(json) } });
   }
 
   public void Dispose() {
