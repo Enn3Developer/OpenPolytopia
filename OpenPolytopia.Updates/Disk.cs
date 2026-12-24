@@ -32,11 +32,11 @@ internal static partial class Disk {
   }, patience);
 
   /// <summary>Whether this system knows how to let two things change places at once. The disk may still say no.</summary>
-  public static bool CanExchange => !IsOldFashioned && !OperatingSystem.IsWindows();
+  public static bool CanExchange => !OperatingSystem.IsWindows();
 
   /// <summary>Two things take each other's place at once, so that there is always one of them. Not every disk and not every system can do it.</summary>
   public static bool TryExchange(string one, string other) {
-    if (!CanExchange) return false;
+    if (!CanExchange || IsOldFashioned) return false;
     try {
       if (OperatingSystem.IsMacOS()) return RenameMac(one, other, EXCHANGE) == 0;
       return OperatingSystem.IsLinux() && RenameLinux(HERE, one, HERE, other, EXCHANGE) == 0;
