@@ -30,10 +30,10 @@ public partial class GameSession {
   private readonly Dictionary<int, HashSet<uint>> _knownTiles = [];
   /// <summary>Tiles of the last update that changed for everybody, and not just for who stands on them.</summary>
   private readonly HashSet<uint> _changedLand = [];
-  /// <summary>Those of them where the land itself is different, or what is built on it.</summary>
-  private readonly HashSet<uint> _changedGround = [];
-  /// <summary>Who was standing on the tiles of the last update before it.</summary>
-  private readonly Dictionary<uint, uint> _troopsBefore = [];
+  /// <summary>What the tiles of the last update were like before it.</summary>
+  private readonly Dictionary<uint, (ulong Tile, byte Overlay, uint BuiltTurn, uint Troop)> _before = [];
+  /// <summary>What the last update changed in the eyes of each player: land they had never seen, and whom they had caught hiding until then.</summary>
+  private readonly Dictionary<int, (HashSet<uint> FirstSeen, HashSet<uint> Caught)> _sights = [];
   /// <summary>The explorer of the last update, if there was one.</summary>
   private ExplorerTrail? _explorer;
   private ReplayRecorder _recorder;
@@ -238,13 +238,16 @@ public partial class GameSession {
 
   /// <summary>Whose unit was on a tile before the last update; 0 if nobody's, or if nothing has changed there.</summary>
   public uint OwnerBefore(Godot.Vector2I position) =>
-    new TroopData { Raw = _troopsBefore.GetValueOrDefault(Game.Grid.GridPositionToIndex(position)) } is { } before && before.IsValid() ? before.Player : 0;
+    new TroopData { Raw = _before.GetValueOrDefault(Game.Grid.GridPositionToIndex(position)).Troop } is { } before && before.IsValid() ? before.Player : 0;
+
+  /// <summary>Who has no idea that somebody is hiding on a tile. Whoever is away counts too: they are told later, but not more.</summary>
+  internal HashSet<int> UnawareOf(Godot.Vector2I position) =>
+    [.. Game.Players.Select(player => player.Id).Where(id => Game.IsTroopHiddenFrom(id, position))];
 
   public GameUpdate TakeUpdate() {
     var update = new GameUpdate();
     _changedLand.Clear();
-    _changedGround.Clear();
-    _troopsBefore.Clear();
+    _before.Clear();
     for (var i = 0u; i < _tileSnapshot.Length; i++) {
       var tile = ReadTile(i);
       if (tile.Tile == _tileSnapshot[i] && tile.Troop == _troopSnapshot[i] && tile.Overlay == _overlaySnapshot[i] &&
@@ -252,12 +255,12 @@ public partial class GameSession {
           tile.BuiltTurn == _builtSnapshot[i])
         continue;
       update.Tiles.Add(tile);
-      if (tile.Tile != _tileSnapshot[i] || tile.Overlay != _overlaySnapshot[i] || tile.BuiltTurn != _builtSnapshot[i])
-        _changedGround.Add(i);
+      _before[i] = (_tileSnapshot[i], _overlaySnapshot[i], _builtSnapshot[i], _troopSnapshot[i]);
       // Somebody unseen gives nothing away, unless they came out of nowhere or left something behind.
-      if (_changedGround.Contains(i) || tile.Troop == 0 || !WasHereBefore(_troopSnapshot[i], tile.Troop)) _changedLand.Add(i);
+      if (tile.Tile != _tileSnapshot[i] || tile.Overlay != _overlaySnapshot[i] || tile.BuiltTurn != _builtSnapshot[i] ||
+          tile.Troop == 0 || !WasHereBefore(_troopSnapshot[i], tile.Troop))
+        _changedLand.Add(i);
       _tileSnapshot[i] = tile.Tile;
-      _troopsBefore[i] = _troopSnapshot[i];
       _troopSnapshot[i] = tile.Troop;
       _overlaySnapshot[i] = tile.Overlay;
       _statusSnapshot[i] = tile.TroopStatus;
@@ -273,6 +276,19 @@ public partial class GameSession {
   private static bool WasHereBefore(uint before, uint after) =>
     before != 0 && new TroopData { Raw = before }.Player == new TroopData { Raw = after }.Player &&
     new TroopData { Raw = before }.Type == new TroopData { Raw = after }.Type;
+
+  /// <summary>
+  /// A tile in the eyes of a player. How many units a city feeds is only for those who live there and their friends: it would tell
+  /// about whoever is hiding.
+  /// </summary>
+  private ulong InTheEyesOf(int viewerPlayerId, ulong raw) {
+    var tile = new Tile { Raw = raw };
+    if (tile.Kind != TileKind.Village || tile.GetCustomData<CityData>() is not { Troops: > 0 } city || city.Owner == viewerPlayerId ||
+        Game.AreTeammates(viewerPlayerId, city.Owner)) return raw;
+    city.Troops = 0;
+    tile.SetCustomData(city);
+    return tile.Raw;
+  }
 
   /// <summary>A tile as it is now; <paramref name="hidesTroop"/> leaves out whoever is lurking on it.</summary>
   private TileUpdate ReadTile(uint index, bool hidesTroop = false) => new() {
@@ -309,16 +325,20 @@ public partial class GameSession {
       included.Add(tile.Index);
     }
 
+    HashSet<uint> firstSeen = [];
     if (!_knownTiles.TryGetValue(viewerPlayerId, out var known)) _knownTiles[viewerPlayerId] = known = [.. visible];
     if (known.Count < visible.Count) {
       foreach (var index in visible) {
-        if (known.Add(index) && included.Add(index))
+        if (!known.Add(index)) continue;
+        firstSeen.Add(index);
+        if (included.Add(index))
           filtered.Tiles.Add(ReadTile(index,
             Game.IsTroopHiddenFrom(viewerPlayerId, Game.Grid.IndexToGridPosition(index))));
       }
     }
 
     _visibleHiddenTroops.TryGetValue(viewerPlayerId, out var prevRevealed);
+    _sights[viewerPlayerId] = (firstSeen, prevRevealed ?? []);
     HashSet<uint>? nowRevealed = null;
 
     foreach (var (idx, troop) in Game.Troops.Troops()) {
@@ -350,6 +370,15 @@ public partial class GameSession {
     if (nowRevealed != null) _visibleHiddenTroops[viewerPlayerId] = nowRevealed;
     else _visibleHiddenTroops.Remove(viewerPlayerId);
 
+    for (var i = 0; i < filtered.Tiles.Count; i++) {
+      var tile = filtered.Tiles[i];
+      // The others get to see the same one: it's not to be written on.
+      if (InTheEyesOf(viewerPlayerId, tile.Tile) is var seen && seen != tile.Tile)
+        filtered.Tiles[i] = new TileUpdate {
+          Index = tile.Index, Tile = seen, Troop = tile.Troop, Overlay = tile.Overlay, TroopStatus = tile.TroopStatus,
+          TroopNote = tile.TroopNote, BuiltTurn = tile.BuiltTurn
+        };
+    }
     return filtered;
   }
 
@@ -360,12 +389,14 @@ public partial class GameSession {
   /// <param name="viewerPlayerId">Who is looking.</param>
   /// <param name="filtered">What <see cref="FilterUpdateFor"/> has let through for them.</param>
   public LandChangedPacket? TracesFor(int viewerPlayerId, GameUpdate filtered) {
+    var (firstSeen, caught) = _sights.GetValueOrDefault(viewerPlayerId, ([], []));
     bool IsSeen(TileUpdate tile) {
-      // Tiles where nothing has changed are here because they can be seen for the first time.
-      if (!_troopsBefore.TryGetValue(tile.Index, out var before) || _changedGround.Contains(tile.Index) || tile.Troop != 0) return true;
-      var gone = new TroopData { Raw = before };
+      // Where nothing has changed, it's their eyes that have.
+      if (tile.Troop != 0 || firstSeen.Contains(tile.Index) || !_before.TryGetValue(tile.Index, out var before)) return true;
+      if ((InTheEyesOf(viewerPlayerId, before.Tile), before.Overlay, before.BuiltTurn) != (tile.Tile, tile.Overlay, tile.BuiltTurn)) return true;
+      var gone = new TroopData { Raw = before.Troop };
       return gone.IsValid() && ((int)gone.Player == viewerPlayerId || Game.AreTeammates(viewerPlayerId, (int)gone.Player) ||
-                                !Game.Troops[gone.Type].Skills.HasSkill(Skill.Hide));
+                                !Game.Troops[gone.Type].Skills.HasSkill(Skill.Hide) || caught.Contains(tile.Index));
     }
     var tiles = filtered.Tiles.Where(IsSeen).ToList();
     return tiles.Count == 0 ? null : new LandChangedPacket {
@@ -406,7 +437,7 @@ public partial class GameSession {
     foreach (var idx in visible) {
       if (idx >= (uint)cells) continue;
       fogMask[idx >> 3] |= (byte)(1 << (int)(idx & 7));
-      tiles[idx] = Game.Grid[idx].Raw;
+      tiles[idx] = InTheEyesOf(viewerPlayerId, Game.Grid[idx].Raw);
       overlays[idx] = (byte)Game.GetOverlay(idx);
       var pos = Game.Grid.IndexToGridPosition(idx);
       var troop = Game.Troops[idx];

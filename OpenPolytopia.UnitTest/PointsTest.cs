@@ -110,4 +110,21 @@ public class PointsTest {
   private static void NextRound(Game game, int players) {
     for (var player = 1; player <= players; player++) game.EndTurn(player).Result.ShouldBe(GameActionResult.Ok);
   }
+
+  /// <summary>An embassy shows the land around a capital, and a broken peace sends units home: both change what somebody has.</summary>
+  [Fact]
+  public void TestDiplomacyCountsRightAway() {
+    var game = NewStartedGame(explored: false);
+    var me = game[1]!;
+    me.Stars = 50;
+    LearnEverything(game, 1);
+    me.MetPlayers.Add(2);
+    game.CountPoints();
+    var before = me.Score;
+    game.PerformDiplomacyAction(1, 2, DiplomacyAction.EstablishEmbassy).ShouldBe(GameActionResult.Ok);
+    var told = me.Score;
+    told.ShouldBeGreaterThan(before, "They have never seen that capital");
+    game.CountPoints();
+    told.ShouldBe(me.Score);
+  }
 }

@@ -190,16 +190,12 @@ public partial class GameServer : IDisposable {
     });
     OnAction<MoveTroopPacket>(p => p.GameId, p => p.ExpectedTurn, r => new MoveTroopResponsePacket { Result = r },
       (s, pid, p) => {
-        var wasHidden = new Dictionary<int, bool>(s.Connections.Count);
-        foreach (var viewerId in s.Connections.Keys)
-          wasHidden[viewerId] = s.Game.IsTroopHiddenFrom(viewerId, p.From);
+        var unaware = s.UnawareOf(p.From);
         var r = s.Game.MoveTroop(pid, p.From, p.To);
         return (r, () => BroadcastGameUpdate(s, (viewerId, update) => {
           if (viewerId == 0)
             return new TroopMovedPacket { GameId = p.GameId, PlayerId = (uint)pid, From = p.From, To = p.To, Update = update };
-          if (viewerId != pid && !s.Game.AreTeammates(viewerId, pid) &&
-              wasHidden.GetValueOrDefault(viewerId) && s.Game.IsTroopHiddenFrom(viewerId, p.To))
-            return null;
+          if (unaware.Contains(viewerId) && s.Game.IsTroopHiddenFrom(viewerId, p.To)) return null;
           return viewerId == pid || s.HasExplored(viewerId, p.From) || s.HasExplored(viewerId, p.To)
             ? new TroopMovedPacket { GameId = p.GameId, PlayerId = (uint)pid, From = p.From, To = p.To, Update = update } : null;
         }));
@@ -256,11 +252,11 @@ public partial class GameServer : IDisposable {
       });
     OnAction<TileActionPacket>(p => p.GameId, p => p.ExpectedTurn, r => new TileActionResponsePacket { Result = r },
       (s, pid, p) => {
-        var wasHidden = s.Connections.Keys.Where(viewerId => s.Game.IsTroopHiddenFrom(viewerId, p.Position)).ToHashSet();
+        // What somebody unseen does to the land can be seen, but not that it was them.
+        var unaware = s.UnawareOf(p.Position);
         var r = s.Game.PerformTileAction(pid, p.Position, (TileActionKind)p.Action, out var detail);
         return (r, () => BroadcastGameUpdate(s, (viewerId, update) =>
-          viewerId == 0 || viewerId == pid ||
-          (s.HasExplored(viewerId, p.Position) && (!wasHidden.Contains(viewerId) || update.Tiles.Count > 0))
+          viewerId == 0 || viewerId == pid || (s.HasExplored(viewerId, p.Position) && !unaware.Contains(viewerId))
             ? new TileActionAppliedPacket {
               GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, Action = p.Action, Detail = detail, Update = update
             } : null));

@@ -64,6 +64,13 @@ public static class GameTestFixture {
     game.CountPoints();
   }
 
+  /// <summary>Gives somebody all the technologies there are.</summary>
+  public static void LearnEverything(Game game, int playerId) {
+    var tree = game[playerId]!.TechTree;
+    foreach (var tech in Enum.GetValues<BranchType>().SelectMany(branch => tree.Definition[branch])) tree.Research(tech);
+    game.CountPoints();
+  }
+
   /// <summary>Points that change nothing else in a match, for who has to be ahead.</summary>
   public static void GiveParks(Game game, int playerId, int parks) {
     game.Cities.ModifyCity(game.CityIdsOf(playerId).First(), (ref CityData city) => city.Parks += parks);

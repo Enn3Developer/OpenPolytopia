@@ -295,7 +295,8 @@ public partial class GameHud {
     if (state.GetCityAt(pos) is { Owner: > 0 } city) {
       var stars = Economy.YieldOf(state, (uint)tile.City);
       facts.Add(("Stars", stars > city.Stars ? $"+{stars} every turn, {stars - city.Stars} from its buildings" : $"+{stars} every turn"));
-      facts.Add(("Units", $"{city.Troops} of {Training.CapacityOf(city)}"));
+      // Nobody tells how many units somebody else has: some of them hide for a living.
+      if (state.KnowsUnitsOf((uint)city.Owner)) facts.Add(("Units", $"{city.Troops} of {Training.CapacityOf(city)}"));
       if (city.Capital) facts.Add(("Capital", "the city to protect"));
       else if (city.Connected) facts.Add(("Connected", "it trades with the capital: +1 population in both"));
       if (city.Wall) facts.Add(("City wall", "units inside defend much better"));

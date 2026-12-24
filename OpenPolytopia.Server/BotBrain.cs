@@ -224,11 +224,11 @@ public static partial class BotBrain {
     var game = turn.Game;
     var key = $"act:{position}:{action}";
     if (turn.HasFailed(key) || TileActions.Check(game, turn.BotId, position, action) != GameActionResult.Ok) return false;
-    var wasHidden = turn.Session.Connections.Keys.Where(id => game.IsTroopHiddenFrom(id, position)).ToHashSet();
+    var unaware = turn.Session.UnawareOf(position);
     if (game.PerformTileAction(turn.BotId, position, action, out var detail) != GameActionResult.Ok)
       return turn.Fail(key);
     step = turn.Step((viewerId, update) =>
-      turn.IsSeenBy(viewerId, position) && (!wasHidden.Contains(viewerId) || update.Tiles.Count > 0)
+      turn.IsSeenBy(viewerId, position) && !unaware.Contains(viewerId)
         ? new TileActionAppliedPacket {
           GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, Position = position, Action = (uint)action,
           Detail = detail, Update = update
@@ -516,10 +516,10 @@ public static partial class BotBrain {
   private static bool March(BotTurn turn, Vector2I from, Vector2I to, out BotStepResult step) {
     step = default;
     var game = turn.Game;
-    var wasHidden = turn.Session.Connections.Keys.Where(id => game.IsTroopHiddenFrom(id, from)).ToHashSet();
+    var unaware = turn.Session.UnawareOf(from);
     if (game.MoveTroop(turn.BotId, from, to) != GameActionResult.Ok) return turn.Fail($"move:{from}:{to}");
     step = turn.Step((viewerId, update) =>
-      turn.IsSeenBy(viewerId, from, to) && !(wasHidden.Contains(viewerId) && game.IsTroopHiddenFrom(viewerId, to))
+      turn.IsSeenBy(viewerId, from, to) && !(unaware.Contains(viewerId) && game.IsTroopHiddenFrom(viewerId, to))
         ? new TroopMovedPacket {
           GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, From = from, To = to, Update = update
         }
