@@ -33,7 +33,7 @@ internal sealed partial class Gazette : Control {
   private static readonly string[] _classifieds = [
     "FOR SALE: stool, hardly used. Has all of its legs.",
     "LESSONS: throwing faces at friends. Press E.",
-    "FOUND: two kinds of map, Pangea and Water World.",
+    "THE POST: new versions come to your table on their own.",
     "PORTRAITS: your table, on good paper. Press P.",
     "WARNING: click an enemy to see where it can go.",
     "LOST: daylight, around five. A candle has been lit.",
