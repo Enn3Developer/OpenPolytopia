@@ -257,7 +257,10 @@ public sealed class UpdateCrowdTest : UpdateHandoverTests {
     Until(() => Workshop.TakeKey() is { } key && LetGo(key), () => "Somebody is still there");
     // The power went, and after that the one who should finish it doesn't work any more either.
     Workshop.Write(Workshop.ReadJournal()! with { Phase = Phase.Swapping });
-    File.WriteAllText(Path.Combine(Workshop.Runner, "StandIn.dll"), "eaten by mice");
+    // On Linux it's a second name for the file of the game itself: only this one is gone.
+    var eaten = Path.Combine(Workshop.Runner, "StandIn.dll");
+    File.Delete(eaten);
+    File.WriteAllText(eaten, "eaten by mice");
     Start().WaitForExit();
     _kit.Log.ShouldNotContain("PLAYING 0.2.0");
     // The first time somebody else was asked. The second time there is no waiting for them.
