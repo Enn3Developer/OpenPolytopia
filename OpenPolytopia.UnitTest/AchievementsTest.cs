@@ -35,13 +35,13 @@ public class AchievementsTest {
     // Once earned it stays available, even when the stars are gone.
     game[1]!.Stars = 0;
     TaskOf(game, Wonder.EmperorsTomb).Ready.ShouldBeTrue();
-    var (score, city) = (game[1]!.Score.ScoreValue, game.CityIdsOf(1).First());
+    var (score, city) = (game[1]!.Score, game.CityIdsOf(1).First());
     game.Grid.ModifyTile(P(1, 0), (ref Tile t) => t.Modifier = (int)FieldTileModifier.Fruit);
     game.Build(1, P(1, 0), BuildingType.EmperorsTomb).Result.ShouldBe(GameActionResult.WrongTile);
     game.Build(1, P(4, 4), BuildingType.EmperorsTomb).Result.ShouldBe(GameActionResult.TileNotOwned);
     game.Build(1, site, BuildingType.EmperorsTomb).Result.ShouldBe(GameActionResult.Ok);
     (game.Grid[site].Wonder, game.Cities[city].Level, game.Cities[city].Population).ShouldBe((Wonder.EmperorsTomb, 2, 1));
-    game[1]!.Score.ScoreValue.ShouldBe(score + 400 + 50);
+    game[1]!.Score.ShouldBe(score + 400 + 50 + 5);
     TaskOf(game, Wonder.EmperorsTomb).Built.ShouldBeTrue();
     game.Build(1, P(2, 0), BuildingType.EmperorsTomb).Result.ShouldBe(GameActionResult.BuildingAlreadyInCity);
     game.Build(1, site, BuildingType.Windmill).Result.ShouldBe(GameActionResult.TileOccupied);

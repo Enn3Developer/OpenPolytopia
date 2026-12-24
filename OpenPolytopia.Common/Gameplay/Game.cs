@@ -7,9 +7,6 @@ using Godot;
 
 /// <summary>Runs a single match: player state, turn order, elimination, and game-over rules.</summary>
 public partial class Game : IMatch {
-  /// <summary>Stars for meeting another player first.</summary>
-  private const int FIRST_CONTACT_STARS = 5;
-
   private readonly Dictionary<int, PlayerState> _playersById;
   private readonly Dictionary<int, int> _turnIndexById;
   private readonly Dictionary<int, uint> _capitalIdByPlayer = [];
@@ -306,15 +303,12 @@ public partial class Game : IMatch {
   internal bool IsInside(Vector2I position) =>
     position.X >= 0 && position.X < (int)Grid.Size && position.Y >= 0 && position.Y < (int)Grid.Size;
 
-  /// <summary>Takes a troop off the board, with its place in its city and the points it was worth.</summary>
+  /// <summary>Takes a troop off the board, with its place in its city.</summary>
   internal void RemoveTroop(uint index, bool tailGoesOn = true) {
     var troop = Troops[index];
     if (!troop.IsValid()) return;
 
     LeaveHome(troop);
-    if (this[(int)troop.Player] is { } owner)
-      owner.Score.AddScore(ScoreType.LoseTroop(Troops[troop.Type].Cost));
-
     _troopNotes[index] = default;
     _troopStatuses[index] = 0;
     Troops.DeleteTroop(Grid.IndexToGridPosition(index));
@@ -339,7 +333,6 @@ public partial class Game : IMatch {
         newlyExplored++;
         if (isStart) continue;
 
-        player.Score.AddScore(ScoreType.DiscoveredTile);
         var tile = Grid[index];
         if (tile.Owner > 0 && tile.Owner != player.Id) TryMeetPlayer(player, tile.Owner);
         var troop = Troops[index];
@@ -366,7 +359,7 @@ public partial class Game : IMatch {
           (player != finder && !AreTeammates(player.Id, finder.Id)))
         continue;
       player.Lighthouses |= lighthouse;
-      if (HeartOf(player) is > 0 and var heart) AddPopulation(heart, 1, player);
+      if (HeartOf(player) is > 0 and var heart) AddPopulation(heart, 1);
     }
   }
 
@@ -377,7 +370,7 @@ public partial class Game : IMatch {
     if (this[otherPlayerId] is not { } other) return;
     discoverer.MetPlayers.Add(otherPlayerId);
     other.MetPlayers.Add(discoverer.Id);
-    discoverer.Stars += FIRST_CONTACT_STARS;
+    discoverer.Stars += Points.StarsForMeeting(other.Score);
   }
 
   internal int VisionRadiusAt(Vector2I position, TroopType type) {
@@ -461,6 +454,7 @@ public partial class Game : IMatch {
     var troopIndexes = Troops.Troops().Where(e => e.Troop.Player == (uint)player.Id).Select(e => e.Index).ToList();
     foreach (var index in troopIndexes) RemoveTroop(index, tailGoesOn: false);
     CleanupDiplomacyForEliminated(player.Id);
+    CountPoints();
     CheckGameOver();
   }
 
@@ -491,10 +485,7 @@ public partial class Game : IMatch {
         if (age % Construction.SANCTUARY_PERIOD == 0) CallAnimal(position);
       }
       else if (Construction.TypeAt(this, position) == BuildingType.Fungi) {
-        if (age < Construction.MAX_FUNGI_LEVEL) AddPopulation((uint)tile.City, 1, player);
-      }
-      else if (Construction.IsTemple(this, position) && Construction.GrowsNow(age)) {
-        player.Score.AddScore(ScoreType.TempleGrown);
+        if (age < Construction.MAX_FUNGI_LEVEL) AddPopulation((uint)tile.City, 1);
       }
     }
   }
@@ -536,6 +527,7 @@ public partial class Game : IMatch {
           player.MonumentsReady |= Monuments.Bit(wonder);
       }
     }
+    CountPoints();
   }
 
   internal void CheckGameOver() {
@@ -555,7 +547,7 @@ public partial class Game : IMatch {
     foreach (var player in Players) {
       if (!player.Alive) continue;
       if (player.TeamId == 0) {
-        if (player.Score.ScoreValue >= Settings.GloryScoreTarget) return true;
+        if (player.Score >= Settings.GloryScoreTarget) return true;
       }
       else {
         var teamSize = Players.Count(p => p.TeamId == player.TeamId);
@@ -566,8 +558,8 @@ public partial class Game : IMatch {
   }
 
   private int EffectiveScore(PlayerState player) => player.TeamId > 0
-    ? Players.Where(p => p.Alive && p.TeamId == player.TeamId).Sum(p => p.Score.ScoreValue)
-    : player.Score.ScoreValue;
+    ? Players.Where(p => p.Alive && p.TeamId == player.TeamId).Sum(p => p.Score)
+    : player.Score;
 
   private EndTurnResult AdvanceTurn() {
     var nextIndex = _turnIndexById[CurrentPlayer];
@@ -608,7 +600,7 @@ public partial class Game : IMatch {
       var effective = EffectiveScore(player);
       if (best == null ||
           effective > bestEffective ||
-          (effective == bestEffective && player.Score.ScoreValue > best.Score.ScoreValue)) {
+          (effective == bestEffective && player.Score > best.Score)) {
         best = player;
         bestEffective = effective;
       }

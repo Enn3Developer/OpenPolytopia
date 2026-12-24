@@ -166,7 +166,7 @@ public class SayingsTest(Node testScene) : TestClass(testScene) {
       m[1]!.ExploredTiles.Add(m.Grid.GridPositionToIndex(new Vector2I(4, 4)));
       var (mine, theirs) = (m[1]!.Stars, m[2]!.Stars);
       m.MoveTroop(1, new(3, 3), new(4, 4)).ShouldBe(GameActionResult.Ok);
-      return (m[1]!.Stars, m[2]!.Stars) == (mine + 5, theirs);
+      return (m[1]!.Stars, m[2]!.Stars) == (mine + 3, theirs);
     }),
     ("embassy", m => {
       Learn(m, TechIds.DIPLOMACY);

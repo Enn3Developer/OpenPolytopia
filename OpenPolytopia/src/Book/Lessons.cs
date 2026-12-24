@@ -41,7 +41,7 @@ internal static class Lessons {
         new Fact("Villages", "waiting for somebody to rule them"),
         new Fact("Ruins", "start a turn on one and look inside"),
         new Fact("Lighthouses", "one in each corner: they bring people to your capital"),
-        new Fact("Other tribes", "whoever finds them first gets 5★")),
+        new Fact("Other tribes", $"whoever finds them first gets {Points.StarsForMeeting(0)}★, up to {Points.StarsForMeeting(int.MaxValue / 2)}★ if they are doing well")),
       new Section("Read about them", new Cards([new Link(Almanac.IdOf(Land.Village)), new Link(Almanac.IdOf(Land.Ruin)), new Link(Almanac.IdOf(Land.Lighthouse))], Small: true)),
       new Section("Keys", new Keys(("G", "The whole map"))));
 
@@ -60,7 +60,7 @@ internal static class Lessons {
       new Section("Level 2", new Figures([new Figure("gift/2/0", "Workshop", "+1★ every turn"), new Figure("gift/2/1", "Explorer", "Finds new land")])),
       new Section("Level 3", new Figures([new Figure("gift/3/0", "City wall", "Units defend ×4"), new Figure("gift/3/1", "Resources", "+5★ right now")])),
       new Section("Level 4", new Figures([new Figure("gift/4/0", "Borders", "5×5 tiles of land"), new Figure("gift/4/1", "Population", "3 more people")])),
-      new Section("Level 5 and more", new Figures([new Figure("gift/5/0", "Super unit", "The biggest you have"), new Figure("gift/5/1", "Park", $"+1★ every turn, {ScoreType.ParkBuilt.ToInt()} points")])));
+      new Section("Level 5 and more", new Figures([new Figure("gift/5/0", "Super unit", "The biggest you have"), new Figure("gift/5/1", "Park", $"+1★ every turn, {Points.PARK} points")])));
 
     yield return Lesson(LEARNING, "Technologies", "Each of them gives you something: units, buildings, new ways to use the land. There are five branches, and every card opens the ones below it.", "tech tree research learn branch price cost",
       new Section("What they cost", new Words("4★, and 1, 2 or 3 more for every city you own: the farther down, the dearer. A small tribe learns fast.")),
@@ -95,7 +95,7 @@ internal static class Lessons {
       new Section("Where to learn it", new Cards([Learn(TechIds.DIPLOMACY, "For both of them")])));
 
     yield return Lesson(MONUMENTS, "Monuments", "Seven of them, one for each deed. They cost nothing, and everybody can build each of them once.", "wonder task points",
-      new Section($"{book.Buildings[BuildingType.EyeOfGod]!.Population} people and {ScoreType.MonumentsBuilt.ToInt()} points each",
+      new Section($"{book.Buildings[BuildingType.EyeOfGod]!.Population} people and {Points.MONUMENT} points each",
         [.. Common.Gameplay.Monuments.All.Select(wonder => new Fact(TechCatalog.WonderName(wonder), TechCatalog.WonderTask(wonder) is var task ? char.ToLowerInvariant(task[0]) + task[1..] : ""))]),
       new Section("How far you are", new Words("Monuments, in the menu of the match, says it for each of them.")));
 
@@ -104,7 +104,7 @@ internal static class Lessons {
         new Fact("Might", "the last one standing wins"),
         new Fact("Perfection", $"the best score after {GameSettings.DEFAULT_PERFECTION_TURNS} turns wins"),
         new Fact("Glory", $"the first to {Thousands(GameSettings.DEFAULT_GLORY_SCORE_TARGET)} points wins")),
-      new Section("What is worth points", [.. Worth().Select(worth => new Fact($"{worth.Points}", worth.What))]));
+      new Section("Points for what you have", [.. Worth().Select(worth => new Fact($"{worth.Points}", worth.What))]));
 
     yield return Lesson(TABLES, "Tables and clocks", "Every match starts at a table. Press New match, change what you like, add some bots, or wait for somebody to sit down.", "lobby clock timer live hours bot team seat host",
       new Section("Clocks",
@@ -131,14 +131,14 @@ internal static class Lessons {
 
   /// <summary>What a score is made of, the small things first.</summary>
   private static IEnumerable<(string Points, string What)> Worth() {
-    yield return ($"{ScoreType.DiscoveredTile.ToInt()}", "a tile that you turn over");
-    yield return ($"{ScoreType.TroopSpawned(1, 2).ToInt()}–{ScoreType.TroopSpawned(1, 8).ToInt()}", "a unit, until you lose it");
-    yield return ($"{ScoreType.ClaimedTile.ToInt()}", "a tile inside your borders");
-    yield return ($"{ScoreType.CityLevelUp(1).ToInt()}", "a level of a city");
-    yield return ($"{ScoreType.VillageConquered.ToInt()}", "a village or a city that you take, or a temple");
-    yield return ($"{ScoreType.NewTech(0).ToInt()}–{ScoreType.NewTech(2).ToInt()}", "a technology, the farther down the better");
-    yield return ($"{ScoreType.ParkBuilt.ToInt()}", "a park");
-    yield return ($"{ScoreType.MonumentsBuilt.ToInt()}", "a monument");
+    yield return ($"{Points.SEEN_TILE}", "a tile that you have turned over");
+    yield return ($"{Points.STAR_OF_UNIT}", "every star that your units have cost");
+    yield return ($"{Points.OWN_TILE}", "a tile inside your borders");
+    yield return ($"{Points.CITY_LEVEL}", "a level of a city, a little for everybody who moves in");
+    yield return ($"{Points.CITY}", "a city, or a level of a temple");
+    yield return ($"{Points.TECHNOLOGY}–{Points.TECHNOLOGY * 3}", "a technology, the farther down the better");
+    yield return ($"{Points.PARK}", "a park");
+    yield return ($"{Points.MONUMENT}", "a monument");
   }
 
   private static string Thousands(int number) => number.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);

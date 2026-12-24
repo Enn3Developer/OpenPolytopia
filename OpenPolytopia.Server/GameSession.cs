@@ -132,7 +132,7 @@ public partial class GameSession {
         _names.GetValueOrDefault(p.Id, ""),
         (uint)p.Tribe,
         p.TeamId,
-        p.Score.ScoreValue,
+        p.Score,
         p.BotDifficulty > 0))
       .ToList();
     var winnerTeamId = Game.Winner > 0 && Game[Game.Winner] is { } winner ? winner.TeamId : (byte)0;
@@ -431,7 +431,7 @@ public partial class GameSession {
 
   private GamePlayerData BuildPlayerData(PlayerState p) => new() {
     PlayerId = (uint)p.Id, AccountId = _accounts.GetValueOrDefault(p.Id), Name = _names.GetValueOrDefault(p.Id, ""),
-    Tribe = (uint)p.Tribe, Stars = p.Stars, Score = p.Score.ScoreValue, Alive = p.Alive,
+    Tribe = (uint)p.Tribe, Stars = p.Stars, Score = p.Score, Alive = p.Alive,
     ResearchedTechs = [.. p.TechTree.ResearchedIds()],
     TeamId = p.TeamId,
     Embassies = [.. Game.EmbassiesOf(p.Id)],

@@ -161,7 +161,7 @@ public class RulebookTest(Node testScene) : TestClass(testScene) {
     Says(Lessons.TRAINING, $"{Rule(typeof(TileActions), "HEAL_AT_HOME")} on your land, {Rule(typeof(TileActions), "HEAL_AWAY")} anywhere else");
     Says(Lessons.FIGHTING, $"×{Rule(typeof(Combat), "TERRAIN_BONUS")}");
     Says(Lessons.FIGHTING, $"×{Rule(typeof(Combat), "WALL_BONUS")}");
-    Says(Lessons.FOG, $"whoever finds them first gets {Rule(typeof(Common.Gameplay.Game), "FIRST_CONTACT_STARS")}★");
+    Says(Lessons.FOG, $"whoever finds them first gets {Points.StarsForMeeting(0)}★, up to {Points.StarsForMeeting(99_999)}★");
     Says("land/Ruin", $"{Rule(typeof(TileActions), "RUIN_STARS")} of them");
     Rule(typeof(Common.Gameplay.Game), "RUIN_POPULATION").ShouldBe("3", "The page of the ruins says three");
     Says("building/Market", $"up to {Rule(typeof(Economy), "MAX_MARKET_STARS")}★");

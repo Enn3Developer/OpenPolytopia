@@ -317,7 +317,6 @@
     {
       "tribe_type": "aquarion",
       "tribe": {
-        "starting_branch": "riding",
         "tech_overrides": [
           {
             "replaces": "riding",
@@ -345,7 +344,7 @@
           "water_rate": 1.5
         },
         "starting_stars": 5,
-        "starting_unit": "amphibian"
+        "starting_unit": "mermaid"
       }
     },
     {

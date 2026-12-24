@@ -25,7 +25,7 @@ internal static class Sayings {
     "A market lives on the mills and forges around it, and earns up to eight stars a turn. Not bad for some shouting.",
     "A city can keep one unit more than its level. After that, they have to sleep somewhere else.",
     "There is one star in every forest you clear. It won't change your life, but it can change a turn.",
-    "Whoever finds the others first gets five stars for good manners.",
+    "Whoever finds the others first gets stars for good manners: three, or more if they are doing well.",
     "An embassy pays both sides two stars a turn, and four if they are at peace. The snacks are included.",
     "A city earns nothing while an enemy stands in it. Show him the door before you do anything else.",
     "A catapult has no defense at all. Somebody should stand in front of it, and it shouldn't be your favorite.",

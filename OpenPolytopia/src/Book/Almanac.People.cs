@@ -70,11 +70,15 @@ internal sealed partial class Almanac {
     var units = UnitsOf(type).Select(unit => new Link(IdOf(unit))).ToList();
     List<Link> works = [.. OwnWorks.Where(work => Buildings[work]!.Tribe == type).Select(work => new Link(IdOf(work)))];
     var missing = _buildingTypes.Where(work => Buildings[work]?.NotFor?.Contains(type) == true).Select(work => TechCatalog.BuildingDisplayName(work).ToLowerInvariant()).ToList();
+    // Some know something already, some have a head start, and some have only somebody to begin with.
+    var start = new List<Link> { new(IdOf(tribe.StartingUnit), "In the capital", type) };
+    if (FirstTechOf(type) is { } first) start.Insert(0, new Link(IdOfTech(first), "Learned already"));
+    else if (tribe.StartingLevel > 1) start.Insert(0, new Link(IdOf(Land.City), $"Level {tribe.StartingLevel}", type));
     var absence = missing.Count == 0 ? null : new Words($"They have no use for {(missing.Count > 1 ? $"{string.Join(", ", missing.Take(missing.Count - 1).Select(Plural))} or {Plural(missing[^1])}" : Plural(missing[0]))}.");
     return new RuleEntry(IdOf(type), Chapter.Tribes, TechCatalog.TribeName(type), units.Count > 0 ? "Special tribe" : "Tribe", TechCatalog.TribeStory(type) + ".") {
       Keywords = "people nation",
       Sections = [.. new List<Section?> {
-        new($"They start with {tribe.StartingStars}★ and", new Cards([FirstTechOf(type) is { } first ? new Link(IdOfTech(first), "Learned already") : new Link(IdOf(Land.City), $"Level {tribe.StartingLevel}", type), new Link(IdOf(tribe.StartingUnit), "In the capital", type)])) { Aside = true },
+        new($"They start with {tribe.StartingStars}★ and", new Cards(start)) { Aside = true },
         new("Their land", [.. LandOf(tribe)]) { Aside = units.Count > 0 },
         units.Count > 0 ? new Section("Their own units", new Cards(units, Small: true))
           : new Section("How to recognize it", new Cards([.. ((Land[])[Land.Field, Land.Forest, Land.Mountain, Land.Fruit, Land.Crop, Land.Animal, Land.Ore, Land.City]).Select(land => new Link(IdOf(land), Of: type))], Small: true)),

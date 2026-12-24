@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
+using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
 using Shouldly;
@@ -266,7 +267,21 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     };
     await server.SendAsync(Today());
     await Until(() => Says(lobby, "Cloak and Stagger"), "It has a name");
-    (Says(lobby, "As the Bardur, on Pangea 16×16, for 20 turns"), Says(lobby, "Against Old Stump and Tim Burr"), Buttons(lobby, "Copy result").Any()).ShouldBe((true, true, false));
+    (Says(lobby, "As the Bardur, on Pangea 16×16, 20 turns"), Says(lobby, "Against Old Stump and Tim Burr"), Buttons(lobby, "Copy result").Any()).ShouldBe((true, true, false));
+    // Whatever tomorrow brings, there is room for all of it.
+    var rules = (Label)typeof(Lobby).GetField("_dailyRules", ANY)!.GetValue(lobby)!;
+    await Until(() => rules.Size.X > 100f, "It has its place");
+    foreach (var tribe in Enum.GetValues<TribeType>()) {
+      foreach (var map in Enum.GetValues<MapType>()) {
+        var other = Today();
+        (other.Tribe, other.MapType) = ((uint)tribe, (uint)map);
+        typeof(Lobby).GetMethod("OnDaily", ANY)!.Invoke(lobby, [other]);
+        rules.Text.ShouldContain(Lobby.MapTypeName((uint)map));
+        rules.GetThemeFont("font").GetStringSize(rules.Text, fontSize: rules.GetThemeFontSize("font_size")).X.ShouldBeLessThanOrEqualTo(rules.Size.X, rules.Text);
+        rules.GetThemeFontSize("font_size").ShouldBeGreaterThanOrEqualTo(12, rules.Text);
+      }
+    }
+    typeof(Lobby).GetMethod("OnDaily", ANY)!.Invoke(lobby, [Today()]);
     Buttons(lobby, "Play").Single(button => !button.ToggleMode).EmitSignal(BaseButton.SignalName.Pressed);
     await Expect<PlayDailyPacket>(server);
     await server.SendAsync(new DailyReadyPacket { GameId = 12 });

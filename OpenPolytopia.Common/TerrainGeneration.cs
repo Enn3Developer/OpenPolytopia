@@ -708,6 +708,7 @@ public partial class TerrainGeneration(
       if (players[p].Tribe == TribeType.Aquarion) {
         var fish = neighbors.Count(n => grid[n] is { Kind: TileKind.Water, Modifier: (int)WaterTileModifier.Fish });
         while (fish++ < MIN_CAPITAL_RESOURCES && PlaceFish(neighbors)) { }
+        continue;
       }
 
       // Whoever starts as a farmer needs something to farm; for Cymanti these are the spores.

@@ -69,10 +69,9 @@ public class GameTest {
     var g2 = NewStartedGame(2);
     var p1 = g2.Players[0];
     var capId = g2.CityIdsOf(p1.Id).Single();
-    p1.Score.AddScore(ScoreType.ClaimedTile);
+    var points = p1.Score;
     g2.Resign(p1.Id);
-    (p1.Score.ScoreValue, g2.Cities[capId].Troops)
-      .ShouldBe((ScoreType.ClaimedTile.ToInt() - ScoreType.TroopSpawned(1, 2).ToInt(), 0));
+    (p1.Score, g2.Cities[capId].Troops).ShouldBe((points - (2 * Points.STAR_OF_UNIT), 0));
 
     var g3 = NewStartedGame(3);
     var r1 = g3.Resign(1);
@@ -84,7 +83,7 @@ public class GameTest {
       .ShouldBe((GameActionResult.Ok, true, 3, true, 3, true));
 
     var timed = NewStartedGame(2, new GameSettings { MaxTurns = 1 });
-    timed[2]!.Score.AddScore(ScoreType.ClaimedTile);
+    GiveParks(timed, 2, 1);
     (timed.EndTurn(1).GameOver, timed.Turn).ShouldBe((false, 1u));
     var end = timed.EndTurn(2);
     (end.Result, end.GameOver, end.Winner, timed.Over, timed.Winner, timed.CurrentPlayer)
@@ -167,7 +166,7 @@ public class GameTest {
     defaultSettings.EffectiveMaxTurns.ShouldBe(GameSettings.DEFAULT_PERFECTION_TURNS);
 
     var game = NewStartedGame(2, defaultSettings);
-    game[2]!.Score.AddScore(ScoreType.ClaimedTile);
+    GiveParks(game, 2, 1);
     for (var round = 1; round < 30; round++) {
       var r1 = game.EndTurn(1);
       var r2 = game.EndTurn(2);
@@ -183,7 +182,7 @@ public class GameTest {
     var customSettings = new GameSettings { Mode = GameMode.Perfection, MaxTurns = 2 };
     customSettings.EffectiveMaxTurns.ShouldBe(2u);
     var customGame = NewStartedGame(2, customSettings);
-    customGame[1]!.Score.AddScore(ScoreType.MonumentsBuilt);
+    GiveParks(customGame, 1, 1);
     NextRound(customGame);
     customGame.Over.ShouldBeFalse();
     customGame.Turn.ShouldBe(2u);
@@ -195,21 +194,20 @@ public class GameTest {
 
   [Fact]
   public void TestGloryModeEndsOnTargetScoreAndIgnoresEliminatedPlayers() {
-    var settings = new GameSettings { Mode = GameMode.Glory, GloryScoreTarget = 400 };
+    var settings = new GameSettings { Mode = GameMode.Glory, GloryScoreTarget = 1200 };
     var game = NewStartedGame(3, settings);
 
-    game[1]!.Score.AddScore(ScoreType.MonumentsBuilt);
+    GiveParks(game, 1, 3);
     game.Resign(1).GameOver.ShouldBeFalse();
-    game[1]!.Alive.ShouldBeFalse();
+    (game[1]!.Alive, game[1]!.Score).ShouldBe((false, 1450));
 
     // Eliminated player reaching the target must not end the game.
     var r2 = game.EndTurn(2);
     (r2.Result, r2.GameOver, r2.NextPlayer, game.Over).ShouldBe((GameActionResult.Ok, false, 3, false));
 
     // Highest alive player wins when the score target is reached.
-    game[2]!.Score.AddScore(ScoreType.MonumentsBuilt);
-    game[2]!.Score.AddScore(ScoreType.ClaimedTile);
-    game[3]!.Score.AddScore(ScoreType.MonumentsBuilt);
+    GiveParks(game, 2, 3);
+    GiveParks(game, 3, 2);
     var end = game.EndTurn(3);
     (end.Result, end.GameOver, end.Turn, end.NextPlayer, end.Winner, game.Over, game.Winner)
       .ShouldBe((GameActionResult.Ok, true, 1u, 0, 2, true, 2));
@@ -263,7 +261,7 @@ public class GameTest {
   }
 
   [Fact]
-  public void TestStartRevealsInitialCapitalAreaWithoutInflatingScoreOrStars() {
+  public void TestStartRevealsInitialCapitalAreaWithoutInflatingStars() {
     var game = NewGame(2);
     var p1 = game.Players[0];
     var p2 = game.Players[1];
@@ -274,7 +272,10 @@ public class GameTest {
 
     var p1Cap = CapitalPos(game, 1);
     var p2Cap = CapitalPos(game, 2);
-    (p1.Score.ScoreValue, p2.Score.ScoreValue, p1.Stars, p2.Stars).ShouldBe((0, 0, p1StartStars, p2StartStars));
+    (p1.Stars, p2.Stars).ShouldBe((p1StartStars, p2StartStars));
+    // A city with its land, a warrior, a technology, and what can be seen from there.
+    int Worth(PlayerState player) => 100 + (9 * 20) + (2 * 5) + 100 + (player.ExploredTiles.Count * 5);
+    (p1.Score, p2.Score).ShouldBe((Worth(p1), Worth(p2)));
 
     for (var dy = -2; dy <= 2; dy++) {
       for (var dx = -2; dx <= 2; dx++) {

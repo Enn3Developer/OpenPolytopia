@@ -107,7 +107,7 @@ public class MatchTaleTest {
       var told = tale[(uint)player.Id].ShouldNotBeNull();
       (told.Kills, told.Techs, told.OutAt == 0, told.Left).ShouldBe((player.Kills, game.TechCountOf(player.Id).Known, player.Alive, false));
       if (!player.Alive) continue;
-      told.Scores[^1].ShouldBe((uint)player.Score.ScoreValue);
+      told.Scores[^1].ShouldBe((uint)player.Score);
       told.Scores.Length.ShouldBe((int)game.Turn + 1);
       told.Trained.ShouldBeGreaterThan(0u);
     }

@@ -74,8 +74,8 @@ public class GamePersistenceTest {
     }
     restored.Players.Count.ShouldBe(game.Players.Count);
     foreach (var (a, e) in restored.Players.Zip(game.Players)) {
-      (a.Id, a.Tribe, a.Stars, a.Alive, a.Score.ScoreValue, restored[e.Id])
-        .ShouldBe((e.Id, e.Tribe, e.Stars, e.Alive, e.Score.ScoreValue, a));
+      (a.Id, a.Tribe, a.Stars, a.Alive, a.Score, restored[e.Id])
+        .ShouldBe((e.Id, e.Tribe, e.Stars, e.Alive, e.Score, a));
     }
     ShouldMatch(restored.ToSnapshot(), snapshot);
   }
@@ -120,8 +120,7 @@ public class GamePersistenceTest {
   [Fact]
   public void TestRoundtripPreservesScoreSettingsEliminationsAndDetachedSnapshot() {
     var game = NewStartedGame(3, new GameSettings { MaxTurns = 12 });
-    game.Players[1].Score.AddScore(ScoreType.MonumentsBuilt);
-    game.Players[1].Score.AddScore(ScoreType.LoseCity(2));
+    GiveParks(game, 2, 1);
     game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
     var snapshot = game.ToSnapshot();
     game.Players[0].Stars = 999;
@@ -130,8 +129,8 @@ public class GamePersistenceTest {
     game.Cities.RegisterCity(P(3, 3));
 
     var r = Restore(snapshot);
-    (r.Settings.MaxTurns, r.Turn, r.CurrentPlayer, r.Started, r.Over, r.Winner, r.Players[1].Score.ScoreValue)
-      .ShouldBe((12u, game.Turn, 2, true, false, 0, game.Players[1].Score.ScoreValue));
+    (r.Settings.MaxTurns, r.Turn, r.CurrentPlayer, r.Started, r.Over, r.Winner, r.Players[1].Score)
+      .ShouldBe((12u, game.Turn, 2, true, false, 0, game.Players[1].Score));
     (r.Players[0].Stars != 999, r.Grid[P(4, 4)].Kind, r.Troops[P(4, 4)].IsValid(), r.Cities.Cities.Count)
       .ShouldBe((true, TileKind.Field, false, 3));
     var fin = NewStartedGame(3);

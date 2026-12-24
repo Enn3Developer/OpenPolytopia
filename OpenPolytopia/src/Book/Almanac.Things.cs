@@ -33,8 +33,8 @@ internal sealed partial class Almanac {
     var measures = new List<Measure> { new("coin", "Price", IsMonument(type) ? "Free" : $"{building.Cost}") };
     if (building.Population > 0) measures.Add(new Measure("meeple", "People", type == BuildingType.Fungi ? $"+{building.Population}–{building.Population * Construction.MAX_FUNGI_LEVEL}" : $"+{building.Population}"));
     if (building.AdjacentPopulation > 0) measures.Add(new Measure("meeple", $"For each {TechCatalog.BuildingDisplayName(building.AdjacentTo!.Value).ToLowerInvariant()}", $"+{building.AdjacentPopulation}"));
-    if (building.IsTemple) measures.Add(new Measure("trophy", "Points", $"{ScoreType.TemplesBuilt.ToInt()}+"));
-    if (IsMonument(type)) measures.Add(new Measure("trophy", "Points", $"{ScoreType.MonumentsBuilt.ToInt()}"));
+    if (building.IsTemple) measures.Add(new Measure("trophy", "Points", $"{Points.TEMPLE_LEVEL}+"));
+    if (IsMonument(type)) measures.Add(new Measure("trophy", "Points", $"{Points.MONUMENT}"));
 
     return new RuleEntry(IdOf(type), Chapter.Buildings, TechCatalog.BuildingDisplayName(type), building.Tribe is { } own ? $"{kind} of {TechCatalog.TribeName(own)}" : kind, TechCatalog.BuildingStory(type)) {
       Measures = measures,
@@ -60,9 +60,9 @@ internal sealed partial class Almanac {
     var people = $"Brings {Count(building.Population, "person", "people")} to its city";
     if (building.IsTemple) {
       var ages = Enumerable.Range(1, 99).Where(age => Construction.GrowsNow((uint)age)).ToList();
-      yield return new Words($"{people}, and {ScoreType.TemplesBuilt.ToInt()} points to you. Every {ages[0]} turns it's worth {ScoreType.TempleGrown.ToInt()} more, up to {ScoreType.TemplesBuilt.ToInt() + (ages.Count * ScoreType.TempleGrown.ToInt())}.");
+      yield return new Words($"{people}, and {Points.TEMPLE_LEVEL} points to you. Every {ages[0]} turns it's worth {Points.TEMPLE_LEVEL} more, up to {(ages.Count + 1) * Points.TEMPLE_LEVEL}.");
     }
-    else if (IsMonument(type)) yield return new Words($"{people}, and {ScoreType.MonumentsBuilt.ToInt()} points to you. It costs nothing, and you can build it once.");
+    else if (IsMonument(type)) yield return new Words($"{people}, and {Points.MONUMENT} points to you. It costs nothing, and you can build it once.");
     else if (building.ConsumesResource) yield return new Words($"{people}. The {NameOf(ResourceOf(type)!.Value).ToLowerInvariant()} is gone after that.");
     else if (type != BuildingType.Fungi && building.Population > 0) yield return new Words($"{people}.");
     var hint = type switch {

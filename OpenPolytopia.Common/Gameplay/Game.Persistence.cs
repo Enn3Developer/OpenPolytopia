@@ -44,7 +44,7 @@ public partial class Game {
         TeamId = p.TeamId,
         BotDifficulty = p.BotDifficulty,
         Stars = p.Stars,
-        Score = p.Score.ScoreValue,
+        Score = p.Score,
         Alive = p.Alive,
         ResearchedTechs = [.. p.TechTree.ResearchedIds()],
         ExploredTiles = [.. p.ExploredTiles.OrderBy(i => i)],
@@ -410,8 +410,8 @@ public partial class Game {
       LastAttackTurn = snapshot.LastAttackTurn,
       MonumentsReady = snapshot.MonumentsReady,
       MonumentsBuilt = snapshot.MonumentsBuilt,
+      Score = snapshot.Score,
     };
-    player.Score.Restore(snapshot.Score);
     return player;
   }
 }

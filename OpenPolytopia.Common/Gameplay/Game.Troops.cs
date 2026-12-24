@@ -78,7 +78,6 @@ public partial class Game {
       data.Attacked = true;
     });
     MoveIntoCity(position, cityId);
-    player.Score.AddScore(ScoreType.TroopSpawned(1, Troops[type].Cost));
     RevealAround(player, position, VisionRadiusAt(position, type));
   }
 
@@ -339,9 +338,6 @@ public partial class Game {
   private void Convert(PlayerState player, Vector2I from, Vector2I target) {
     foreach (var part in WholeBodyOf(target)) {
       var converted = Troops[part];
-      var cost = Troops[converted.Type].Cost;
-      this[(int)converted.Player]?.Score.AddScore(ScoreType.LoseTroop(cost));
-      player.Score.AddScore(ScoreType.TroopSpawned(1, cost));
       MoveIntoCity(part, Troops[from].City);
       Troops.ModifyTroop(part, (ref TroopData data) => data.Player = (uint)player.Id);
       SpendTurn(part);

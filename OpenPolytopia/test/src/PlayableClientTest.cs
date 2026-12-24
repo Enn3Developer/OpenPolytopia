@@ -55,7 +55,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
         Name = p.Id == 1 ? "Alice" : "Bob",
         Tribe = (uint)p.Tribe,
         Stars = p.Stars,
-        Score = p.Score.ScoreValue,
+        Score = p.Score,
         Alive = p.Alive,
         ResearchedTechs = [.. p.TechTree.ResearchedIds()],
       })],
@@ -1518,7 +1518,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     tribes[TribeType.Hoodrick]!.StartingUnit.ShouldBe(TroopType.Archer);
     tribes[TribeType.Quetzali]!.StartingUnit.ShouldBe(TroopType.Defender);
     tribes[TribeType.Polaris]!.StartingUnit.ShouldBe(TroopType.Mooni);
-    tribes[TribeType.Aquarion]!.StartingUnit.ShouldBe(TroopType.Amphibian);
+    tribes[TribeType.Aquarion]!.StartingUnit.ShouldBe(TroopType.Mermaid);
     tribes[TribeType.Cymanti]!.StartingUnit.ShouldBe(TroopType.Shaman);
 
     // 2. Build 11x11 Fog-of-War state (5x5 explored around capital at (3,3), far corner (10,10) unexplored).

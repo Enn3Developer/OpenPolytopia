@@ -23,11 +23,16 @@ public partial class Lobby {
   private HBoxContainer _dailyLevel = null!;
   private Button _dailyButton = null!, _dailyBoardButton = null!, _dailyCopyButton = null!, _bracketTodayButton = null!;
   private double _dailyEnds;
+  private float _dailyWidth;
 
   private Control BuildDaily() {
     _calendar = new DayCalendar(Settings.Instance is { LastDay: > 0 } settings ? DateOnly.FromDayNumber(settings.LastDay).Day : DateTime.UtcNow.Day) { SizeFlagsVertical = SizeFlags.ShrinkCenter };
     (_dailyTitle, _dailyRules, _dailyNote) = (Ui.Text("", "Title"), Ui.Text("", "Strong"), Ui.Text("", "Caption"));
     foreach (var line in (Label[])[_dailyRules, _dailyNote]) (line.ClipText, line.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
+    // Smaller letters are less tall, too, but it's only the width that matters.
+    _dailyRules.Resized += () => {
+      if (!Mathf.IsEqualApprox(_dailyRules.Size.X, _dailyWidth)) FitDailyRules();
+    };
     _dailyHead = new Medallion(92f, UiTheme.PaperShade) { SizeFlagsVertical = SizeFlags.ShrinkCenter };
     _dailyLevel = Ui.Row(0);
     _dailyButton = Ui.Button("Play", "PrimaryButton", PlayDaily);
@@ -52,6 +57,12 @@ public partial class Lobby {
     return _daily;
   }
 
+  /// <summary>Some tribes and some lands have longer names than others, and some windows are smaller.</summary>
+  private void FitDailyRules() {
+    _dailyWidth = _dailyRules.Size.X;
+    if (_dailyWidth > 0f) _dailyRules.Fit(_dailyRules.Text, _dailyWidth);
+  }
+
   private void PlayDaily() {
     _dailyButton.Disabled = true;
     _network.PlayDaily();
@@ -71,7 +82,8 @@ public partial class Lobby {
     _dailyEnds = (Time.GetTicksMsec() / 1000.0) + today.SecondsLeft + 1;
     var tribe = (TribeType)today.Tribe;
     _dailyTitle.Fit(today.Name, TITLE_WIDTH);
-    _dailyRules.Text = $"As the {TechCatalog.TribeName(tribe)}, on {MapTypeName(today.MapType)} {today.WorldSize}×{today.WorldSize}, for {today.Turns} turns";
+    _dailyRules.Text = $"As the {TechCatalog.TribeName(tribe)}, on {MapTypeName(today.MapType)} {today.WorldSize}×{today.WorldSize}, {today.Turns} turns";
+    FitDailyRules();
     Ui.Clear(_dailyLevel);
     var (level, tone) = LevelOf(today.Difficulty);
     _dailyLevel.AddChild(Ui.Pill(level, tone));

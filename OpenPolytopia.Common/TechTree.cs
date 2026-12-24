@@ -137,6 +137,8 @@ public class TechTree {
     return HasLiteracy ? ((cost * 2) + 2) / 3 : cost;
   }
   public bool Research(string id) => _branches.Values.Any(b => b.Research(id));
+  /// <summary>One for every technology that grows by itself, two or three for those that need others first.</summary>
+  public int Depth => _branches.Values.Sum(branch => branch.Nodes.Where(node => node.Researched).Sum(node => (int)node.Tier + 1));
   public IEnumerable<string> ResearchedIds() =>
     Enum.GetValues<BranchType>().SelectMany(b => this[b].Nodes).Where(n => n.Researched).Select(n => n.Id);
 }

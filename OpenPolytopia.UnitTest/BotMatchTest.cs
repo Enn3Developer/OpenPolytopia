@@ -49,7 +49,7 @@ public class BotMatchTest {
     }
 
     CheckSnapshot(game, data);
-    game.Players.Max(p => p.Score.ScoreValue).ShouldBeGreaterThan(1000);
+    game.Players.Max(p => p.Score).ShouldBeGreaterThan(1000);
   }
 
   private static void CheckBoard(Game game) {

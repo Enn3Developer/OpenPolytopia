@@ -61,6 +61,13 @@ public static class GameTestFixture {
     foreach (var player in game.Players) {
       for (var index = 0u; index < game.Grid.Size * game.Grid.Size; index++) player.ExploredTiles.Add(index);
     }
+    game.CountPoints();
+  }
+
+  /// <summary>Points that change nothing else in a match, for who has to be ahead.</summary>
+  public static void GiveParks(Game game, int playerId, int parks) {
+    game.Cities.ModifyCity(game.CityIdsOf(playerId).First(), (ref CityData city) => city.Parks += parks);
+    game.CountPoints();
   }
 
   /// <summary>Dice that always fall on the same side: the given share of whatever range is asked for.</summary>

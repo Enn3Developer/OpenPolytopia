@@ -11,7 +11,8 @@ public class PlayerState {
   public byte BotDifficulty { get; }
   public int Stars { get => _stars; set => _stars = value < 0 ? 0 : value; }
   public TechTree TechTree { get; }
-  public Score Score { get; } = new();
+  /// <summary>What the player has is worth this much, see <see cref="Points"/>.</summary>
+  public int Score { get; internal set; }
   public bool Alive { get; set; } = true;
   public HashSet<uint> ExploredTiles { get; } = [];
   public HashSet<int> MetPlayers { get; } = [];

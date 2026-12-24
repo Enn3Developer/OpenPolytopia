@@ -252,7 +252,7 @@ public partial class Lobby : Control {
   }
 
   private static string TribeName(uint tribe) => TechCatalog.TribeName((TribeType)tribe);
-  private static string MapTypeName(uint mapType) => MAP_TYPES.FirstOrDefault(map => map.Type == (MapType)mapType).Label ?? $"Map {mapType}";
+  internal static string MapTypeName(uint mapType) => MAP_TYPES.FirstOrDefault(map => map.Type == (MapType)mapType).Label ?? $"Map {mapType}";
   private static string GameModeName(uint gameMode) => GAME_MODES.FirstOrDefault(mode => mode.Mode == (GameMode)gameMode).Label ?? $"Mode {gameMode}";
   private static void SelectById(OptionButton button, int id) {
     var index = button.GetItemIndex(id);

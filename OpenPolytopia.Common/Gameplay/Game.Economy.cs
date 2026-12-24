@@ -26,7 +26,6 @@ public partial class Game {
 
   private void LearnTech(PlayerState player, NodeTech node) {
     player.TechTree.Research(node.Id);
-    player.Score.AddScore(ScoreType.NewTech(node.Tier));
   }
 
   public BuildResult Build(int playerId, Vector2I position, BuildingType type) {
@@ -98,24 +97,19 @@ public partial class Game {
     if (GetOverlay(position) == TileOverlay.Spores) SetOverlay(position, TileOverlay.None);
     if (type == BuildingType.Algae) SetOverlay(position, TileOverlay.Algae);
 
-    var levelsGained = population > 0 ? AddPopulation(cityId, population, player) : 0;
-    FeedNeighbors(position, type, (city, owner, amount) => AddPopulation(city, amount, owner));
-    if (building.IsTemple) player.Score.AddScore(ScoreType.TemplesBuilt);
-    if (building.Wonder != Wonder.None) {
-      player.MonumentsBuilt |= Monuments.Bit(building.Wonder);
-      player.Score.AddScore(ScoreType.MonumentsBuilt);
-    }
+    var levelsGained = population > 0 ? AddPopulation(cityId, population) : 0;
+    FeedNeighbors(position, type, (city, amount) => AddPopulation(city, amount));
+    if (building.Wonder != Wonder.None) player.MonumentsBuilt |= Monuments.Bit(building.Wonder);
     return new BuildResult(GameActionResult.Ok, type is BuildingType.Road or BuildingType.Bridge ? 0 : cityId,
       population, levelsGained);
   }
 
   /// <summary>Tears a building down, and with it the people and the glory it brought.</summary>
-  private void DestroyBuilding(PlayerState player, Vector2I position) {
-    if (Construction.TypeAt(this, position) is not { } type || Buildings[type] is not { } building) return;
+  private void DestroyBuilding(Vector2I position) {
+    if (Construction.TypeAt(this, position) is not { } type) return;
     var cityId = (uint)Grid[position].City;
-    if (building.IsTemple) player.Score.AddScore(ScoreType.TempleLost(Construction.TempleLevel(this, position)));
     LosePopulation(cityId, Construction.PopulationOf(this, position, type));
-    FeedNeighbors(position, type, (city, _, amount) => LosePopulation(city, amount));
+    FeedNeighbors(position, type, LosePopulation);
     if (GetOverlay(position) == TileOverlay.Algae) SetOverlay(position, TileOverlay.None);
     Grid.ModifyTile(position, (ref Tile t) => {
       if (Construction.IsMycelium(t)) t.Modifier = 0;
@@ -126,7 +120,6 @@ public partial class Game {
 
   private CaptureResult ResolveCapture(PlayerState player, Vector2I position, uint cityId, CityData cityData) {
     var previousOwnerId = cityData.Owner;
-    var levelBeforeCapture = (uint)cityData.Level;
     var wasVillage = cityData.Level == 0;
     if (this[previousOwnerId] is { } loser) SetTrade(loser, cityId, isOpen: false);
 
@@ -155,18 +148,12 @@ public partial class Game {
     MoveIntoCity(position, cityId);
     SpendTurn(position);
 
-    player.Score.AddScore(ScoreType.VillageConquered);
-    for (var claimed = 0u; claimed < claimedTiles; claimed++) player.Score.AddScore(ScoreType.ClaimedTile);
-
     if (previousOwnerId != 0) TriggerHostileWar(player.Id, previousOwnerId);
 
     var eliminatedPlayer = 0;
-    if (previousOwnerId != 0 && this[previousOwnerId] is { } previousOwner) {
-      previousOwner.Score.AddScore(ScoreType.LoseCity(levelBeforeCapture));
-      if (OwnedCities(previousOwnerId) == 0) {
-        Eliminate(previousOwner);
-        eliminatedPlayer = previousOwnerId;
-      }
+    if (this[previousOwnerId] is { } previousOwner && OwnedCities(previousOwnerId) == 0) {
+      Eliminate(previousOwner);
+      eliminatedPlayer = previousOwnerId;
     }
 
     return new CaptureResult(GameActionResult.Ok, cityId, previousOwnerId, eliminatedPlayer, claimedTiles);
@@ -195,7 +182,7 @@ public partial class Game {
     return claimedTiles;
   }
 
-  private uint AddPopulation(uint cityId, uint amount, PlayerState owner) {
+  private uint AddPopulation(uint cityId, uint amount) {
     if (amount == 0) return 0;
     var levelBefore = 0;
     var levelAfter = 0;
@@ -215,7 +202,6 @@ public partial class Game {
     });
     if (levelsGained == 0) return 0;
 
-    owner.Score.AddScore(ScoreType.CityLevelUp(levelsGained));
     for (var reachedLevel = levelBefore + 1; reachedLevel <= levelAfter; reachedLevel++) {
       EnqueueCityReward(cityId, Math.Min(reachedLevel, 5));
     }
@@ -274,12 +260,11 @@ public partial class Game {
         break;
       case 4:
         if (choice == 0) {
-          var claimed = ClaimTerritory(cityPos, cityId, owner.Id, radius: 2);
+          ClaimTerritory(cityPos, cityId, owner.Id, radius: 2);
           RevealAround(owner, cityPos, radius: 2);
-          for (var i = 0u; i < claimed; i++) owner.Score.AddScore(ScoreType.ClaimedTile);
         }
         else {
-          AddPopulation(cityId, 3, owner);
+          AddPopulation(cityId, 3);
         }
         break;
       default:
@@ -288,7 +273,6 @@ public partial class Game {
         }
         else {
           Cities.ModifyCity(cityId, (ref CityData c) => c.Parks = Math.Min(c.Parks + 1, 31));
-          owner.Score.AddScore(ScoreType.ParkBuilt);
         }
         break;
     }
@@ -328,13 +312,13 @@ public partial class Game {
     Cities.ModifyCity(cityId, (ref CityData c) => c.Connected = isOpen);
     foreach (var end in (uint[])[cityId, ResolveCapitalId(player.Id)]) {
       if (end == 0) continue;
-      if (isOpen) AddPopulation(end, 1, player);
+      if (isOpen) AddPopulation(end, 1);
       else LosePopulation(end, 1);
     }
   }
 
   /// <summary>Goes through the mills and forges around that work what a building produces.</summary>
-  private void FeedNeighbors(Vector2I position, BuildingType type, Action<uint, PlayerState, uint> feed) {
+  private void FeedNeighbors(Vector2I position, BuildingType type, Action<uint, uint> feed) {
     // Fungi and kelp go to the mill like any other crop.
     var product = type is BuildingType.Fungi or BuildingType.AquaFarm ? BuildingType.Farm : type;
     foreach (var neighbor in this.NeighborsOf(position)) {
@@ -342,7 +326,7 @@ public partial class Game {
           mill.AdjacentTo != product || mill.AdjacentPopulation == 0)
         continue;
       var cityId = (uint)Grid[neighbor].City;
-      if (cityId != 0 && this[Cities[cityId].Owner] is { } owner) feed(cityId, owner, mill.AdjacentPopulation);
+      if (cityId != 0 && Cities[cityId].Owner != 0) feed(cityId, mill.AdjacentPopulation);
     }
   }
 

@@ -23,7 +23,7 @@ public class TribesTest {
   [InlineData(TribeType.AiMo, "philosophy", TroopType.MindBender, 5)]
   [InlineData(TribeType.Quetzali, "strategy", TroopType.Defender, 7)]
   [InlineData(TribeType.Yadakk, "roads", TroopType.Warrior, 7)]
-  [InlineData(TribeType.Aquarion, null, TroopType.Amphibian, 5)]
+  [InlineData(TribeType.Aquarion, null, TroopType.Mermaid, 5)]
   [InlineData(TribeType.Elyrion, "forest_magic", TroopType.Warrior, 5)]
   [InlineData(TribeType.Polaris, "frostwork", TroopType.Mooni, 5)]
   [InlineData(TribeType.Cymanti, "fungi", TroopType.Shaman, 5)]
@@ -31,9 +31,7 @@ public class TribesTest {
     var tribe = _data.Tribes[type].ShouldNotBeNull();
     (tribe.StartingUnit, tribe.StartingStars).ShouldBe((unit, stars));
     var known = _data.TechTreeDefinition.CreateTechTree(tribe).ResearchedIds().ToList();
-    // Aquarion know a thing that nobody sees in the original, and that has a name here.
-    if (type == TribeType.Aquarion) known.ShouldHaveSingleItem();
-    else known.ShouldBe(tech == null ? [] : [tech]);
+    known.ShouldBe(tech == null ? [] : [tech]);
   }
 
   [Fact]

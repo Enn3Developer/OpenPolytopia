@@ -111,22 +111,21 @@ public class GameTroopsTest {
     kg.Troops.ModifyTroop(defPos, (ref TroopData t) => t.Hp = 1);
     kg.Cities[cityId].Troops.ShouldBe(1);
     kg.Troops.SpawnTroop(defPos + P(1, 0), 1, 0, TroopType.Warrior);
-    kg[2]!.Score.AddScore(ScoreType.VillageConquered);
-    var before = kg[2]!.Score.ScoreValue;
+    var before = kg[2]!.Score;
     kg.Attack(1, defPos + P(1, 0), defPos).DefenderKilled.ShouldBeTrue();
     kg.Cities[cityId].Troops.ShouldBe(0);
-    kg[2]!.Score.ScoreValue.ShouldBeLessThan(before);
+    kg[2]!.Score.ShouldBe(before - (2 * Points.STAR_OF_UNIT));
   }
 
   [Fact]
   public void TestTrainTroopRulesAndEffects() {
     var (game, cap) = SetupVacantCapital();
-    var scoreBefore = game.Players[0].Score.ScoreValue;
+    var scoreBefore = game.Players[0].Score;
 
     game.TrainTroop(1, cap, TroopType.Archer).ShouldBe(GameActionResult.TechLocked);
     game.TrainTroop(1, cap, TroopType.Warrior).ShouldBe(GameActionResult.Ok);
     (game.Troops[cap].Moved, game.Troops[cap].Attacked).ShouldBe((true, true));
-    game.Players[0].Score.ScoreValue.ShouldBe(scoreBefore + ScoreType.TroopSpawned(1, 2).ToInt());
+    game.Players[0].Score.ShouldBe(scoreBefore + (2 * Points.STAR_OF_UNIT));
 
     game.EndTurn(1);
     game.EndTurn(2);
@@ -330,7 +329,7 @@ public class GameTroopsTest {
     Explored(p1, P(10, 10)).ShouldBeTrue();
     p1.MetPlayers.ShouldContain(2);
     p2.MetPlayers.ShouldContain(1);
-    p1.Stars.ShouldBe(p1StarsBefore + 5);
+    p1.Stars.ShouldBe(p1StarsBefore + Points.StarsForMeeting(p2.Score));
     p2.Stars.ShouldBe(p2StarsBefore);
 
     // Discovering another tile owned by player 2 does not re-trigger First Contact bonus.
