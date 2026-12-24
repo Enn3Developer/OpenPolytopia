@@ -81,6 +81,26 @@ public class CentipedeTest {
     (game.Troops[P(3, 4)].IsValid(), game.GetCentipedeSegments(P(2, 4)).Count).ShouldBe((false, 0));
   }
 
+  /// <summary>Algae can be walked on, also where there is a port below them.</summary>
+  [Theory]
+  [InlineData(TroopType.Warrior)]
+  [InlineData(TroopType.Centipede)]
+  public void TestAPortFullOfAlgaeIsNotAShip(TroopType type) {
+    var game = NewMatch();
+    var (from, port) = (P(2, 4), P(3, 4));
+    game.Grid.ModifyTile(port, (ref Tile t) => (t.Kind, t.Building, t.Owner) = (TileKind.Water, (int)WaterTileBuilding.Port, 1));
+    game.SetOverlay(port, TileOverlay.Algae);
+    game.Troops.SpawnTroop(from, 1, 0, type);
+    if (type == TroopType.Centipede) {
+      game.Troops.SpawnTroop(port, 2, 0, TroopType.Raft);
+      game.Troops.ModifyTroop(port, (ref TroopData t) => t.Hp = 1);
+      game.Attack(1, from, port).DefenderKilled.ShouldBeTrue();
+      game.GetCentipedeSegments(port).ShouldBe([from]);
+    }
+    else game.MoveTroop(1, from, port).ShouldBe(GameActionResult.Ok);
+    game.Troops[port].Type.ShouldBe(type);
+  }
+
   [Fact]
   public void TestSegmentsHaveNoWillOfTheirOwn() {
     var game = Feed(1);

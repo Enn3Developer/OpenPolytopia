@@ -59,7 +59,8 @@ public partial class PolyGame {
     var sure = NetworkNode.JustSatDown;
     NetworkNode.JustSatDown = false;
     if (!IsShared || now.Over || _state.MyPlayer is not { } me) return;
-    AskFor(now.Players.FirstOrDefault(p => p.PlayerId == now.CurrentPlayer && p is { IsBot: false, Alive: true }) ?? me, now.Turn, falls: false);
-    if (sure) _lid.Open();
+    var asked = now.Players.FirstOrDefault(p => p.PlayerId == now.CurrentPlayer && p is { IsBot: false, Alive: true }) ?? me;
+    AskFor(asked, now.Turn, falls: false);
+    if (sure && asked.PlayerId == _state.MyPlayerId) _lid.Open();
   }
 }

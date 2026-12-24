@@ -38,10 +38,16 @@ public partial class GameServer {
     if (server.Version is not (1 or 2)) throw new InvalidDataException("Unsupported server state version");
     if (server.Box != 0) _box = server.Box;
     _lobbyManager.Restore(server.NextLobbyId, stored.Lobbies.Values.Select(Read<LobbyData>));
-    foreach (var row in stored.Games.Values) {
-      var saved = Read<SavedSession>(row);
-      // The ones of 0.3 don't have a name yet.
-      _gameManager.Restore(RestoreSession(saved with { Name = saved.Name ?? _lobbyManager.NewName() }, server.Version == 1));
+    foreach (var (id, row) in stored.Games) {
+      try {
+        var saved = Read<SavedSession>(row);
+        // The ones of 0.3 don't have a name yet.
+        _gameManager.Restore(RestoreSession(saved with { Name = saved.Name ?? _lobbyManager.NewName() }, server.Version == 1));
+      }
+      // One match that can't be read must not keep everybody else out. It stays where it is, as it is: nobody writes over it.
+      catch (Exception e) {
+        Console.Error.WriteLine($"Match {id} can't be read, and nobody can play it for now: {e}");
+      }
     }
     _savedServer = stored.Server;
     _lobbyManager.Rows.Load(stored.Lobbies);

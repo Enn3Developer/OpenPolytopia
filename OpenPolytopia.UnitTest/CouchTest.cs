@@ -161,5 +161,53 @@ public class CouchTest {
       count++;
     }
     count.ShouldBeInRange(100, 400);
+    absence.Count.ShouldBe(count);
+    // They are sent a few parcels at a time, or they would never fit through the door.
+    var parcels = absence.Parcels.ToList();
+    parcels.Count.ShouldBeLessThan(10);
+    parcels.Sum(parcel => parcel.Length).ShouldBe(count * PacketProtocol.FramePacket(news).Length);
+  }
+
+  [Fact]
+  public async Task TestWhoHasMissedALotStaysConnected() {
+    await using var server = await TestServer.StartTempAsync();
+    using var match = await server.StartMatchAsync("chatty_clara", "away_dario");
+    await match.B.RequestAsync<MembershipResultPacket>(new LeaveGamePacket { GameId = match.Id });
+    const int NEWS = 390;
+    for (var i = 0; i < NEWS; i++) await match.A.SendAsync(new ChatMessagePacket { GameId = match.Id, Text = $"Are you there? {i}" });
+    for (var i = 0; i < NEWS; i++) await match.A.ExpectAsync<ChatMessagePacket>();
+    var (_, news, _) = await ComeBackAsync(match.B, match.Id);
+    news.Select(said => ((ChatMessagePacket)said).Text).ShouldBe(Enumerable.Range(0, NEWS).Select(i => $"Are you there? {i}"));
+    (await match.B.GetLobbiesAsync()).Lobbies.ShouldBeEmpty("Dario is still there to ask");
+  }
+
+  [Fact]
+  public async Task TestATableAtHomeGoesAwayWithWhoSetIt() {
+    await using var server = await TestServer.StartTempAsync(house: TestGames.PASSWORD);
+    using var clara = await server.RegisterAsync("ghost_clara");
+    var table = await clara.CreateLobbyAsync(maxPlayers: 3, timerMode: (uint)TurnTimerMode.None);
+    (await clara.RequestAsync<HostActionResponsePacket>(new SeatFriendPacket { LobbyId = table.LobbyId, Name = "Dario", Tribe = uint.MaxValue })).Result.ShouldBe(LobbyActionResult.Ok);
+    (await clara.RequestAsync<LeaveLobbyResponsePacket>(new LeaveLobbyPacket { LobbyId = table.LobbyId })).Result.ShouldBe(LobbyActionResult.Ok);
+    (await clara.GetLobbiesAsync()).Lobbies.ShouldBeEmpty("Dario was only there because of her");
+  }
+
+  [Fact]
+  public async Task TestTheSamePersonCanBeInTwoWindows() {
+    await using var server = await TestServer.StartTempAsync(house: TestGames.PASSWORD);
+    using var clara = await server.RegisterAsync("twice_clara");
+    using var dario = await server.RegisterAsync("twice_dario");
+    var table = await clara.CreateLobbyAsync(timerMode: (uint)TurnTimerMode.None);
+    (await clara.RequestAsync<HostActionResponsePacket>(new SeatFriendPacket { LobbyId = table.LobbyId, Name = dario.Name, Tribe = uint.MaxValue })).Result.ShouldBe(LobbyActionResult.Ok);
+    (await clara.RequestAsync<HostActionResponsePacket>(new StartLobbyPacket { LobbyId = table.LobbyId })).Result.ShouldBe(LobbyActionResult.Ok);
+    await clara.ExpectAsync<GameStatePacket>(p => p.GameId == table.LobbyId, TimeSpan.FromSeconds(30));
+    (await clara.EndTurnAsync(table.LobbyId)).Result.ShouldBe(GameActionResult.Ok);
+    await clara.SendAsync(new SitDownPacket { GameId = table.LobbyId, PlayerId = 2 });
+    (await clara.ExpectAsync<SatDownPacket>()).AccountId.ShouldBe(dario.AccountId);
+
+    // In the other window Dario wants to play against a bot.
+    var other = await dario.CreateLobbyAsync(timerMode: (uint)TurnTimerMode.None);
+    (await dario.RequestAsync<BotActionResponsePacket>(new AddBotPacket { LobbyId = other.LobbyId, Difficulty = 1, Tribe = uint.MaxValue })).Result.ShouldBe(LobbyActionResult.Ok);
+    (await dario.RequestAsync<HostActionResponsePacket>(new StartLobbyPacket { LobbyId = other.LobbyId })).Result.ShouldBe(LobbyActionResult.Ok);
+    await TestPolling.UntilAsync(async () => (await dario.GetMyGamesAsync()).Games.Any(game => game.GameId == other.LobbyId), TimeSpan.FromSeconds(30), "The match never starts");
   }
 }

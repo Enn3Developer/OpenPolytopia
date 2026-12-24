@@ -174,7 +174,7 @@ public partial class GameServer : IDisposable {
     _dispatcher.Register<GetMatchHistoryPacket>((c, p) =>
       SendTo(c.Id, _store.GetMatchHistory(p.AccountId == 0 ? AccountId(c) : p.AccountId, p.Limit)));
     _dispatcher.Register<GetMatchReplayPacket>((c, p) =>
-      SendTo(c.Id, _store.LoadMatchReplay(p.GameId) ??
+      SendTo(c.Id, (IsSpoiler(p.GameId, AccountId(c)) ? null : _store.LoadMatchReplay(p.GameId)) ??
         new MatchReplayPacket { Result = GameActionResult.GameNotFound, GameId = p.GameId }));
     _dispatcher.Register<GetActiveGamesPacket>(ManageGetActiveGames);
     _dispatcher.Register<SpectateGamePacket>(ManageSpectateGame);
@@ -444,10 +444,10 @@ public partial class GameServer : IDisposable {
     var session = FindSession(p.GameId, AccountId(c));
     if (session != null && session.Join(AccountId(c), c.Id, out var missed)) {
       var viewerId = session.PlayerIdOf(c.Id);
-      if (missed is { News.Count: > 0 }) {
-        SendTo(c.Id, new MissedPacket { GameId = session.Id, Count = (uint)missed.News.Count });
+      if (missed is { Count: > 0 }) {
+        SendTo(c.Id, new MissedPacket { GameId = session.Id, Count = (uint)missed.Count });
         SendFrame(c.Id, missed.Then);
-        foreach (var news in missed.News) SendFrame(c.Id, news);
+        foreach (var parcel in missed.Parcels) SendFrame(c.Id, parcel);
       }
       SendTo(c.Id, viewerId != 0 ? session.BuildState(viewerId) : session.BuildState());
       SendClock(session, [c.Id]);
@@ -689,6 +689,8 @@ public partial class GameServer : IDisposable {
           await WithStateAsync(async () => {
             foreach (var lobby in _lobbyManager.TakeStartingLobbies()) await StartLobbyAsync(lobby);
             foreach (var id in _lobbyManager.RemoveAbandoned(_timeProvider.GetUtcNow(), ABANDONED_LOBBY_TIMEOUT)) Broadcast(new LobbyDeletedPacket { LobbyId = id });
+            // If something has gone wrong while a bot was playing, somebody has to wake it up again.
+            foreach (var session in _gameManager.Sessions) ScheduleBotTurnIfNeeded(session);
           });
         }
         catch (Exception e) when (e is not OperationCanceledException) {
@@ -700,7 +702,9 @@ public partial class GameServer : IDisposable {
   }
 
   private async Task StartLobbyAsync(LobbyData lobby) {
-    var online = _authenticated.ToDictionary(p => p.Value, p => p.Key);
+    // At home the same person can be in two windows: any of them will do.
+    var online = new Dictionary<uint, uint>();
+    foreach (var (connection, account) in _authenticated) online[account] = connection;
     var connectionIds = lobby.Players.Where(p => online.ContainsKey(p.PlayerId)).Select(p => online[p.PlayerId]).ToList();
     try {
       var session = await _gameManager.CreateGameAsync(lobby, _gameData, onlineConnections: online, startedAt: _timeProvider.GetUtcNow());

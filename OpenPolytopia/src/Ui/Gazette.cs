@@ -40,7 +40,7 @@ internal sealed partial class Gazette : Control {
     "PERSONAL: veterans have names now. Use them.",
     "NOTICE: things on the table can be touched.",
     "JOBS: farmers who can hold their breath. Ask Aquarion.",
-    "TONIGHT: the band, with a tune for late hours and one for snow.",
+    "TONIGHT: a tune for late hours, and one for snow.",
   ];
 
   private readonly Control _stage;

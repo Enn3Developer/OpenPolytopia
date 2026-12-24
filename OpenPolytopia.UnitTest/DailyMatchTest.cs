@@ -2,6 +2,7 @@ namespace OpenPolytopia;
 
 using System.Globalization;
 using Common;
+using Common.Gameplay;
 using Common.Network.Packets;
 using Server;
 using Shouldly;
@@ -79,12 +80,49 @@ public class DailyMatchTest {
     var time = new ManualTimeProvider(_noon);
     await using var server = await TestServer.StartTempAsync(time);
     using var clara = await server.RegisterAsync("late_clara");
+    using var visitor = await server.RegisterAsync("late_visitor");
+    await visitor.RequestAsync<DailyReadyPacket>(new PlayDailyPacket());
     var games = new List<ulong>();
     for (var day = 0; day < 4; day++) {
       games.Add((await clara.RequestAsync<DailyReadyPacket>(new PlayDailyPacket())).GameId);
       (await clara.GetMyGamesAsync()).Games.Select(game => game.GameId).ShouldBe(games.TakeLast(2), ignoreOrder: true, "Today's and yesterday's");
+      // Whoever never asks for another one doesn't leave their pieces on the table either.
+      (await visitor.GetMyGamesAsync()).Games.Count.ShouldBe(day < 2 ? 1 : 0);
       time.Advance(TimeSpan.FromDays(1));
     }
+  }
+
+  [Fact]
+  public async Task TestNobodySeesTheBoardBeforePlayingOnIt() {
+    var time = new ManualTimeProvider(_noon);
+    await using var server = await TestServer.StartTempAsync(time);
+    using var clara = await server.RegisterAsync("spoiler_clara");
+    using var dario = await server.RegisterAsync("spoiler_dario");
+    async Task<(GameActionResult Replay, int Story)> LookAsync(ulong game) => (
+      (await dario.RequestAsync<MatchReplayPacket>(new GetMatchReplayPacket { GameId = game })).Result,
+      (await dario.RequestAsync<EndingPacket>(new GetEndingPacket { GameId = game })).Tale.Players.Count);
+    async Task<ulong> PlayAsync(TestClient player) {
+      var game = (await player.RequestAsync<DailyReadyPacket>(new PlayDailyPacket())).GameId;
+      await player.JoinGameAsync(game);
+      await player.SendAsync(new ResignGamePacket { GameId = game });
+      await player.ExpectAsync<GameOverPacket>(p => p.GameId == game);
+      return game;
+    }
+
+    var hers = await PlayAsync(clara);
+    (await clara.RequestAsync<MatchReplayPacket>(new GetMatchReplayPacket { GameId = hers })).Result.ShouldBe(GameActionResult.Ok, "She can look at her own");
+    (await LookAsync(hers)).ShouldBe((GameActionResult.GameNotFound, 0), "It would be the same board, without clouds");
+    await PlayAsync(dario);
+    var after = await LookAsync(hers);
+    after.Replay.ShouldBe(GameActionResult.Ok);
+    after.Story.ShouldBeGreaterThan(1);
+
+    // The day after there is nothing left to give away.
+    time.Advance(TimeSpan.FromDays(1));
+    var next = await PlayAsync(clara);
+    (await LookAsync(next)).Replay.ShouldBe(GameActionResult.GameNotFound);
+    time.Advance(TimeSpan.FromDays(1));
+    (await LookAsync(next)).Replay.ShouldBe(GameActionResult.Ok);
   }
 
   /// <summary>The bots take a moment to notice that they are alone.</summary>

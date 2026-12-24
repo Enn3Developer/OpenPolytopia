@@ -6,8 +6,10 @@ using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
+using Common;
 using Common.Network.Packets;
 using Godot;
+using Server;
 using Shouldly;
 
 /// <summary>Playing on this computer: a real server inside the game, with a real database.</summary>
@@ -15,6 +17,10 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
   private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Static;
 
   private Task Until(Func<bool> done, string what) => FakeServer.UntilAsync(TestScene, done, what);
+  /// <summary>Whoever has been thrown away is only gone when the frame is over.</summary>
+  private async Task FinishFrameAsync() {
+    for (var i = 0; i < 2; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
+  }
 
   /// <summary>Plays in a home of its own, and leaves everything as it was. Tests have to be async themselves: nobody waits for the others.</summary>
   private async Task AtHomeAsync(Func<NetworkNode, Task> play) {
@@ -92,6 +98,95 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
     network.SitBack();
     (network.PlayerId, network.AccountName).ShouldBe((clara, "Clara"));
   });
+
+  /// <summary>A computer that sleeps loses the connection: whoever was sitting in front of it has to find everything as it was.</summary>
+  [Test, Timeout(60_000)]
+  public async Task TestTheComputerSleepsDuringTheTurnOfAFriend() => await AtHomeAsync(async network => {
+    var table = await SetTableAsync(network, 2);
+    network.SeatFriend(table, "Dario");
+    await Until(() => network.Lobbies.Any(l => l.Id == table && l.PlayersCount == 2), "Dario sits down");
+    network.StartLobby(table);
+    await Until(() => network.ActiveGameId == table, "The match has to start");
+    var hers = network.ActiveGameState!;
+    network.EndTurn(table, 1);
+    network.SitDown(table, 2);
+    await Until(() => network.ActiveGameState != hers, "Dario sees the match");
+    network.TakeMissed(table);
+    NetworkNode.JustSatDown = true;
+    var game = GD.Load<PackedScene>("res://src/PolyGame.tscn").Instantiate<PolyGame>();
+    TestScene.AddChild(game);
+    try {
+      var now = NetworkNode.Instance!;
+      FieldInfo Field(string name) => typeof(PolyGame).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!;
+      var (state, lid) = ((ClientGameState)Field("_state").GetValue(game)!, (BoxLid)Field("_lid").GetValue(game)!);
+      await Until(() => !lid.IsDown, "He takes the lid away");
+      state.MyPlayerId.ShouldBe(2u);
+
+      var seated = new System.Collections.Generic.List<string>();
+      // The match would start over in a scene of its own, but here there is no room for another one.
+      now.OnSatDown += _ => {
+        seated.Add(now.AccountName);
+        Field("_passing").SetValue(game, false);
+      };
+      var seen = now.ActiveGameState;
+      ((IDisposable)typeof(NetworkNode).GetField("_connection", ANY)!.GetValue(null)!).Dispose();
+      await Until(() => !now.Authenticated, "The connection is gone");
+      await Until(() => now.Authenticated && seated.Count > 0 && now.ActiveGameState != seen, "It comes back by itself, for the one who was playing");
+      seated.ShouldBe(["Dario"]);
+      state.MyPlayerId.ShouldBe(2u, "Nobody else's land is ever on the board");
+    }
+    finally {
+      NetworkNode.Instance?.Leave();
+      game.QueueFree();
+      await FinishFrameAsync();
+    }
+  });
+
+  /// <summary>Among people somebody has to keep the time, also when the last table was at home or somebody has changed the file.</summary>
+  [Test, Timeout(60_000)]
+  public async Task TestOnlyAtHomeAMatchCanDoWithoutAClock() {
+    using var server = new GameServer(0, "127.0.0.1", Path.Combine(Directory.CreateTempSubdirectory("openpolytopia-online-").FullName, "server.db"));
+    var serving = server.RunAsync();
+    var (profiles, settings) = (Profiles.FilePath, Settings.Instance!);
+    Profiles.FilePath = "user://clock_test.cfg";
+    var before = settings.AtHome;
+    await FinishFrameAsync();
+    var host = new Node3D();
+    TestScene.AddChild(host);
+    var network = new NetworkNode { AutoConnect = false };
+    host.AddChild(network);
+    try {
+      network.ConnectTo(new ServerAddress("127.0.0.1", await server.Listening));
+      network.Register("Clara", "wooden-meeple-42");
+      await Until(() => network.Authenticated, "She has an account");
+      settings.AtHome = false;
+      var usual = settings.Table;
+      ChangeLobbyPacket Rules(uint timer) => new() { MapType = usual.MapType, WorldSize = usual.WorldSize, MaxPlayers = usual.MaxPlayers, GameMode = usual.GameMode, TimerMode = timer, TribeDraftMode = usual.TribeDraftMode, Teams = usual.Teams, FogEnabled = usual.FogEnabled, AllowSpectators = usual.AllowSpectators };
+      settings.KeepTable(Rules(2));
+      settings.Table.TimerMode.ShouldBe(0u);
+      settings.AtHome = true;
+      settings.Table.TimerMode.ShouldBe(2u);
+
+      var lobby = new Lobby();
+      host.AddChild(lobby);
+      typeof(Lobby).GetMethod("SetTable", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(lobby, [new LobbyData { WorldSize = 11, MaxPlayers = 2, TimerMode = 2 }]);
+      await Until(() => network.Lobbies.Count == 1, "Another try at the match of the day is a table with a clock");
+      network.Lobbies[0].TimerMode.ShouldBe(0u);
+      var clock = (OptionButton)typeof(Lobby).GetField("_timerButton", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(lobby)!;
+      await Until(() => clock.IsVisibleInTree(), "She can change the rules");
+      Enumerable.Range(0, clock.ItemCount).Select(clock.GetItemText).ShouldBe(["Live", "24 hours each"]);
+      settings.KeepTable(Rules(usual.TimerMode));
+    }
+    finally {
+      settings.AtHome = before;
+      network.Leave();
+      foreach (var (field, value) in ((string, object?)[])[("_server", ServerAddress.Official), ("_profile", null), ("_away", false)]) typeof(NetworkNode).GetField(field, ANY)!.SetValue(null, value);
+      host.QueueFree();
+      Profiles.FilePath = profiles;
+      server.Stop();
+      await serving;
+    }
+  }
 
   [Test, Timeout(40_000)]
   public async Task TestAnotherWindowPlaysWithTheSameMatches() {

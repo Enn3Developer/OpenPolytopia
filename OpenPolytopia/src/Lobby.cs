@@ -124,6 +124,8 @@ public partial class Lobby : Control {
     if (like != null) {
       (rules.MapType, rules.WorldSize, rules.MaxPlayers, rules.GameMode, rules.TimerMode) = (like.MapType, like.WorldSize, like.MaxPlayers, like.GameMode, like.TimerMode);
       (rules.TribeDraftMode, rules.Teams, rules.FogEnabled, rules.AllowSpectators) = (like.TribeDraftMode, like.Teams, like.FogEnabled, like.AllowSpectators);
+      // The match of the day has no clock, but among people somebody has to keep the time.
+      if (rules.TimerMode == TIMER_NONE && !_network.AtHome) rules.TimerMode = TIMER_LIVE;
     }
     // At home there is nobody else to wait for.
     else if (_network.AtHome)

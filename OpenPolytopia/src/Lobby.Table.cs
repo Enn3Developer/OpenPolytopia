@@ -388,6 +388,9 @@ public partial class Lobby {
     SelectById(_mapTypeButton, (int)table.MapType);
     SelectById(_worldSizeButton, (int)table.WorldSize);
     SelectById(_gameModeButton, (int)table.GameMode);
+    // Only at home nobody minds if somebody never comes back.
+    var none = _timerButton.GetItemIndex(TIMER_NONE);
+    if (none >= 0 && !_network.AtHome) _timerButton.RemoveItem(none);
     SelectById(_timerButton, (int)table.TimerMode);
     SelectById(_teamsButton, table.Teams);
     SelectById(_draftModeButton, table.TribeDraftMode);

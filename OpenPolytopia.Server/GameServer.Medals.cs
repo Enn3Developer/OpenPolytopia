@@ -22,7 +22,7 @@ public partial class GameServer {
   private void ManageGetEnding(NetworkConnection c, GetEndingPacket p) {
     var ending = new EndingPacket { GameId = p.GameId };
     // As long as somebody is playing, how it's going is nobody's business.
-    if (_gameManager[p.GameId] == null) {
+    if (_gameManager[p.GameId] == null && !IsSpoiler(p.GameId, AccountId(c))) {
       var (account, people) = (AccountId(c), _store.PeopleOf(p.GameId));
       ending.Tale = TaleOf(p.GameId);
       if (people.Contains(account)) ending.Versus = _store.GetHeadToHead(account, people);
@@ -35,7 +35,9 @@ public partial class GameServer {
   private MatchTale TaleOf(ulong gameId) {
     var known = _tales.FindIndex(told => told.GameId == gameId);
     if (known >= 0) return _tales[known].Tale;
-    var tale = _store.LoadMatchReplay(gameId) is { } recording ? MatchTale.Of(recording) : new MatchTale();
+    // It may still have to be played: there will be something to tell another time.
+    if (_store.LoadMatchReplay(gameId) is not { } recording) return new MatchTale();
+    var tale = MatchTale.Of(recording);
     if (_tales.Count == MOST_TALES) _tales.RemoveAt(0);
     _tales.Add((gameId, tale));
     return tale;

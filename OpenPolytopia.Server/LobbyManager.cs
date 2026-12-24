@@ -271,8 +271,10 @@ public class LobbyManager {
   }
   public LobbyActionResult LeaveLobby(ulong lobbyId, uint playerId) {
     if (!TryGetOpenLobbyPlayer(lobbyId, playerId, out var lobby, out var player, out var error)) return error;
+    // At home the friends at a table are only there because of the host: they can't stay alone.
+    var isLast = IsAtHome() && lobby.Host == player;
     RemovePlayer(lobby, player);
-    if (lobby.PlayersCount == 0 || lobby.Players.All(p => p.IsBot)) _lobbies.Remove(lobby.Id);
+    if (isLast || lobby.PlayersCount == 0 || lobby.Players.All(p => p.IsBot)) _lobbies.Remove(lobby.Id);
     return LobbyActionResult.Ok;
   }
   public LobbyActionResult AddBot(ulong lobbyId, uint requesterId, byte difficulty, uint tribe, byte teamId,

@@ -212,8 +212,10 @@ public class MedalsTest {
   [Fact]
   public async Task TestTheEndOfAMatchBetweenPeople() {
     await using var server = await TestServer.StartTempAsync();
-    using var match = await server.StartMatchAsync("medal_clara", "medal_dario");
     using var stranger = await server.RegisterAsync("medal_bea");
+    // Somebody who asks how a match went before it's played doesn't spoil its story.
+    for (var id = 1ul; id < 5; id++) (await stranger.RequestAsync<EndingPacket>(new GetEndingPacket { GameId = id })).Tale.Players.ShouldBeEmpty();
+    using var match = await server.StartMatchAsync("medal_clara", "medal_dario");
     async Task<EndingPacket> EndingAsync(TestClient player) => await player.RequestAsync<EndingPacket>(new GetEndingPacket { GameId = match.Id });
     for (var turn = 1; turn < 5; turn++) {
       (await match.A.EndTurnAsync(match.Id)).Result.ShouldBe(GameActionResult.Ok);

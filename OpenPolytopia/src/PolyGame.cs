@@ -840,9 +840,10 @@ public partial class PolyGame : Node3D {
   }
 
   private void OnAuthenticated(bool ok) {
-    if (ok && _state.GameId != 0) {
-      _hud.ShowToast("Back at the table", UiTheme.Sea);
-      _network.OpenGame(_state.GameId);
-    }
+    if (!ok || _state.GameId == 0) return;
+    _hud.ShowToast("Back at the table", UiTheme.Sea);
+    // The server has seen the owner of the computer come in, but it may be a friend who was sitting there.
+    if (IsShared && !_state.Over && _state.MyPlayerId != 0) _network.SitDown(_state.GameId, _state.MyPlayerId);
+    else _network.OpenGame(_state.GameId);
   }
 }

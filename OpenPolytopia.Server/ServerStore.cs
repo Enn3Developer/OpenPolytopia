@@ -254,6 +254,17 @@ public sealed partial class ServerStore : IDisposable {
     return new DailyBoard(best, howMany, myPlace, myScore);
   });
 
+  /// <summary>
+  /// The day that a match which is over was the one of, and whether somebody has already had their go at that day. Null for
+  /// all the other matches.
+  /// </summary>
+  public (int Day, bool HasPlayed)? FindDay(ulong gameId, uint accountId) => WithLock<(int, bool)?>(() => {
+    using var cmd = Command("SELECT day, EXISTS (SELECT 1 FROM daily_results mine WHERE mine.day = r.day AND mine.account_id = $a) FROM daily_results r WHERE game_id = $g;",
+      null, ("$a", (long)accountId), ("$g", gameId.ToString(CultureInfo.InvariantCulture)));
+    using var reader = cmd.ExecuteReader();
+    return reader.Read() ? (reader.GetInt32(0), reader.GetInt64(1) != 0) : null;
+  });
+
   /// <summary>How many days in a row somebody has played. Today still has time: it only counts if it's done.</summary>
   public uint GetDailyStreak(uint accountId, int today) => WithLock(() => StreakOf(null, accountId, today));
 

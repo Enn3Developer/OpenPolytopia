@@ -133,7 +133,8 @@ public partial class Game {
     var type = Troops[to].Type;
     var skills = Troops[type].Skills;
     var tile = Grid[to];
-    if (skills.Walks() && GetOverlay(to) != TileOverlay.Ice &&
+    // Cymanti can get to a port over the algae, but they don't go aboard.
+    if (skills.Walks() && player.Tribe != TribeType.Cymanti && GetOverlay(to) != TileOverlay.Ice &&
         TroopMovement.IsFriendlyPort(tile, (uint)player.Id, (a, b) => this.AreFriends((int)a, (int)b)))
       Embark(to);
     else if (skills.HasSkill(Skill.Carry) && TroopMovement.IsGround(tile)) Disembark(player, to);
