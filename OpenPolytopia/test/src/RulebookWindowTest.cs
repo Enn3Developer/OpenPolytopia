@@ -43,7 +43,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
 
   // Every screen ----------------------------------------------------------------------------------------------------------
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestFirstScreenGoesOnWhereItWas() => await WithScene("res://src/Game.tscn", async screen => {
     All<Button>(screen).ShouldContain(button => button.Text == "Rulebook");
     // On a computer where somebody plays there are the profiles first.
@@ -77,7 +77,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     (Rulebook.IsOpen, name.Text).ShouldBe((false, "ali?"));
   });
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestLobbyKeepsItsWindows() => await WithScene("res://src/Lobby.tscn", async screen => {
     var settings = All<SettingsWindow>(screen).Single();
     settings.Open();
@@ -104,7 +104,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     await Frames(1);
   });
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestMatchGoesOnBehindIt() => await WithMatch(async (game, hud) => {
     void Select(Vector2I tile) => typeof(PolyGame).GetMethod("SelectTile", ANY)!.Invoke(game, [tile, false]);
     Vector2I? Selected() => (Vector2I?)typeof(PolyGame).GetField("_selectedTile", ANY)!.GetValue(game);
@@ -155,7 +155,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
 
   // Looking for something ----------------------------------------------------------------------------------------------------
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestWritingLooksForSomething() {
     Shelf.Open("unit/Rider");
     await Frames(1);
@@ -184,7 +184,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     Rulebook.IsOpen.ShouldBeFalse();
   }
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestResultsHaveRoomForTheirNames() {
     Shelf.Open();
     await Frames(1);
@@ -199,7 +199,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
 
   // Paper ------------------------------------------------------------------------------------------------------------------------
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestPagesTurnOneAfterTheOther() {
     Shelf.Open("unit/Warrior");
     await Frames(1);
@@ -253,7 +253,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     window.Place.ShouldBe(0);
   }
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestTheLastPageIsTheLast() {
     Shelf.Open("tribe/Cymanti");
     await Frames(1);
@@ -271,7 +271,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     (OpenBook.Extent.X <= smallest.X && top + OpenBook.Extent.Y <= smallest.Y).ShouldBeTrue($"{OpenBook.Extent} below {top} don't fit in {smallest}");
   }
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestOnlyClicksNextToTheBookCloseIt() {
     Shelf.Open("unit/Warrior");
     await Frames(1);
@@ -289,7 +289,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     Rulebook.IsOpen.ShouldBeFalse();
   }
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestASwipeTurnsOnePage() {
     Shelf.Open("unit/Warrior");
     await Frames(1);
@@ -305,7 +305,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     window.Place.ShouldBe(start + 1);
   }
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestNewsArriveWhileOneIsReading() {
     Rulebook.Tell("Nobody is reading: nothing happens");
     Shelf.Open();

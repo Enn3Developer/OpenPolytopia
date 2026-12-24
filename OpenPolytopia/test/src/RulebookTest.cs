@@ -194,7 +194,7 @@ public class RulebookTest(Node testScene) : TestClass(testScene) {
 
   private static string TextIn(Node node) => string.Join(" / ", node.FindChildren("*", "Label", true, false).Cast<Label>().Select(label => label.Text));
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestEveryPageHasRoomForWhatIsOnIt() {
     var printer = new Printer(Book, (TribeType.Quetzali, Colors.Red), _ => { });
     // Out of sight, so that nothing has to be painted.

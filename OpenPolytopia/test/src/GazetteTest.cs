@@ -31,7 +31,7 @@ public class GazetteTest(Node testScene) : TestClass(testScene) {
     }
   }
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestItLandsInTheMiddle() {
     var gazette = new Gazette { Size = new Vector2(1280f, 720f) };
     TestScene.AddChild(gazette);

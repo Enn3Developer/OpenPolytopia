@@ -199,7 +199,7 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
     return packet!;
   }
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestNewMedalsWaitForSomebodyToLook() => await WithLobby(async (_, lobby, server) => {
     var (shelf, dot) = (All<MedalShelf>(lobby).Single(), (Control)typeof(Lobby).GetField("_newMedals", ANY)!.GetValue(lobby)!);
     MedalsPacket Shelf(bool isNew) => new() { Medals = [Earned(Medal.OutOfTheBox), Earned(Medal.Quack, isNew)], Matches = 1 };
@@ -217,7 +217,7 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
     All<Label>(lobby).ShouldContain(label => label.Text == $"2 / {MedalCatalog.All.Count}");
   });
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestATableRemembersWhoBeatsWhom() => await WithLobby(async (_, lobby, server) => {
     var table = new LobbyData { Id = 7, Name = "The League of Sore Winners", MaxPlayers = 3, WorldSize = 14 };
     table.Players.Add(new LobbyPlayerData { PlayerId = ME, Name = "Clara", Online = true, Tribe = 1 });
@@ -231,7 +231,7 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
     server.Take<GetHeadToHeadPacket>().ShouldBeNull("Once is enough");
   });
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestTheMatchOfTheDayIsKnownInTheNextScene() => await WithLobby(async (network, _, server) => {
     await server.SendAsync(new DailyPacket { Day = 739_000, GameId = 77, Name = "Two Dragons and One Arrow", Turns = 20, WorldSize = 14 });
     await Until(() => network.Daily != null, "It has arrived");

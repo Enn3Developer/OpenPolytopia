@@ -10,7 +10,7 @@ using Shouldly;
 
 /// <summary>A picture of the table ends up on paper, with the others, and never on top of another one.</summary>
 public class PostcardTest(Node testScene) : TestClass(testScene) {
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestAPictureIsPrintedAndKept() => await WithAnAlbumAsync(async (card, album) => {
     var picture = Image.CreateEmpty(320, 180, false, Image.Format.Rgba8);
     picture.Fill(new Color(0f, 0.5f, 0f));
@@ -30,7 +30,7 @@ public class PostcardTest(Node testScene) : TestClass(testScene) {
     Directory.GetFiles(album).Length.ShouldBe(2);
   });
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestThereMayBeNoPlaceForIt() => await WithAnAlbumAsync(async (card, album) => {
     await File.WriteAllTextAsync(album, "Somebody called a file like the album");
     try { (await card.MakeAsync(Image.CreateEmpty(32, 18, false, Image.Format.Rgba8), "Lost", "")).ShouldBeNull(); }

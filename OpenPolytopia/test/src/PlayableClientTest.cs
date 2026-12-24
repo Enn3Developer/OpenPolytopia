@@ -64,7 +64,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     };
   }
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestClientGameStateQueriesAndUpdates() {
     var packet = await BuildRealMatchStateAsync();
     var state = new ClientGameState();
@@ -112,7 +112,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     state.Winner.ShouldBe(1u);
   }
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestBoardCameraAndHudRuntimeSmoke() {
     var packet = await BuildRealMatchStateAsync();
     var state = new ClientGameState();
@@ -825,7 +825,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     }
   }
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestVisualQaScreenshotCapture() {
     var outputDir = System.Environment.GetEnvironmentVariable("OPENPOLYTOPIA_VISUAL_QA_DIR");
     if (string.IsNullOrWhiteSpace(outputDir)) return;
