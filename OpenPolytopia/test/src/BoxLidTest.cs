@@ -10,7 +10,7 @@ using Shouldly;
 public class BoxLidTest(Node testScene) : TestClass(testScene) {
   private static InputEventKey Press(Key key) => new() { Keycode = key, Pressed = true };
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestTheLidStaysUntilSomebodyTakesIt() {
     var lid = new BoxLid();
     TestScene.AddChild(lid);
