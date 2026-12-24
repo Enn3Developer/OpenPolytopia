@@ -24,7 +24,7 @@ public sealed record Effect(string Name, int Takes, double Seconds, double Loud,
 /// go through here, which is what makes them things of the same room.
 /// </summary>
 public static class Booth {
-  private const double CEILING = -3;
+  private const double CEILING = -1.5;
   // How much the loudest peaks can be rounded off, before it's heard.
   private const double MOST_PRESS = 7;
   private const double QUIET = -62;
@@ -113,7 +113,7 @@ public static class Booth {
   /// <summary>Takes away the silence at both ends: an effect has to start when it is asked to.</summary>
   private static float[] Trim(float[] sound) {
     var peak = sound.Max(Math.Abs);
-    var start = Array.FindIndex(sound, x => Math.Abs(x) > peak * 0.01);
+    var start = Array.FindIndex(sound, x => Math.Abs(x) > peak * 0.06);
     var end = Array.FindLastIndex(sound, x => Math.Abs(x) > peak * Sound.FromDecibels(QUIET)) + 1;
     var result = sound[start..end];
     for (var i = 0; i < Math.Min(16, result.Length); i++) result[i] *= (i + 1) / 17f;

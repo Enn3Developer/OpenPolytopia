@@ -42,7 +42,7 @@ public static class Shelf {
       .Hit(Hoop(87, 0.4), 0.060 + (0.006 * i), -14, 1.2, 0.08, 150, 3500)
       .Shake(-1));
 
-    yield return new Effect("select", 3, 0.42, -19.5, (take, i) => {
+    yield return new Effect("select", 3, 0.42, -18, (take, i) => {
       // A finger on a piece, and the piece that comes up.
       var up = Pick(i, 0.062, 0.067, 0.058);
       take.Hit(Stick(Pick(i, 0.1, 0.5, 0.9)), 0, -2, Pick(i, 0.55, 0.53, 0.57), 0.06, 200, 3200).Hit(Hoop(87, 0.4), 0, -3, 1, 0.07, 120, 2600);
@@ -66,7 +66,7 @@ public static class Shelf {
       take.Shake(0);
     });
 
-    yield return new Effect("kill", 3, 1.15, -15.5, (take, i) => {
+    yield return new Effect("kill", 3, 1.15, -14, (take, i) => {
       Swish(take, 0.085, -16);
       Blow(take, 0.085, i + 1);
       take.Hit(_longTaiko, 0.085, -3, 0.92, 0.6, 45, 1800);
@@ -80,7 +80,7 @@ public static class Shelf {
       take.Shake(0);
     });
 
-    yield return new Effect("build", 3, 0.85, -17, (take, i) => {
+    yield return new Effect("build", 3, 0.85, -15.5, (take, i) => {
       // Three blows of a hammer, and the nail gets shorter every time.
       double[] blows = [.. Enumerable.Range(0, 3).Select(k => (k * Pick(i, 0.172, 0.166, 0.178)) + (k == 0 ? 0 : take.Dice.Spread(0.006)))];
       foreach (var (at, k) in blows.Select((at, k) => (at, k))) {
@@ -91,7 +91,7 @@ public static class Shelf {
       foreach (var (at, k) in blows.Select((at, k) => (at, k))) take.Add(Foley.Bell(2350 + (260 * k), take.Dice), at, -12 + k, 0.09, 1500, 8000);
     });
 
-    yield return new Effect("train", 2, 1.15, -16, (take, i) => {
+    yield return new Effect("train", 2, 1.15, -14.5, (take, i) => {
       // A new piece comes down on the board, and bounces when it's seen doing it.
       Swish(take, 0.11, -17);
       Fall(take, 0.124, 0, 75, 0.95, 0.9);
@@ -103,7 +103,7 @@ public static class Shelf {
       take.Play(guitar, -1, N("D3", 0.250, 0.10, 0.62), N("A3", 0.262, 0.10, 0.6), N("A3", 0.380, 0.7, 0.80), N("D4", 0.391, 0.7, 0.80), N("A4", 0.404, 0.7, 0.88));
     }) { Room = -9, Echo = 0.6, HoldsNotes = true };
 
-    yield return new Effect("error", 2, 0.60, -19, (take, i) => take
+    yield return new Effect("error", 2, 0.60, -17.5, (take, i) => take
       // Everybody knows these two notes: they mean that it's better not to.
       .Hit(Block(59, Pick(i, 0.5, 0.9)), 0, -3, 0.84, 0.12, 120, 2600).Hit(Hoop(63, 0.4), 0, -3, 0.85, 0.12, 80, 2400)
       .Hit(Block(58, Pick(i, 0.5, 0.9)), Pick(i, 0.158, 0.163), -3, 0.76, 0.16, 100, 2400).Hit(Hoop(51, 0.4), Pick(i, 0.158, 0.163), -3, 0.8, 0.16, 80, 2200)
@@ -114,7 +114,7 @@ public static class Shelf {
 
   /// <summary>What isn't made of wood: water, china, paper, breath and an alarm clock.</summary>
   private static IEnumerable<Effect> Around(SoundFont font) {
-    yield return new Effect("splash", 3, 1.0, -17, (take, i) => take
+    yield return new Effect("splash", 3, 1.0, -15.5, (take, i) => take
       .Add(Foley.Air(0.75, 0.5, take.Dice, t => Math.Min(1, t / 0.006) * Math.Exp(-t / 0.095), t => 2200 - (1750 * Math.Min(1, t / 0.4)), 0.7), 0, 0, above: 220)
       .Add(Foley.Air(0.5, 0.5, take.Dice, t => Math.Min(1, t / 0.02) * Math.Exp(-t / 0.075), _ => 10_000), 0, -13, above: 5000)
       .Add(Foley.Air(0.12, 1.2, take.Dice, t => Math.Min(1, t / 0.002) * Math.Exp(-t / 0.022), t => 420 - (1500 * t)), 0, -3)
@@ -138,7 +138,7 @@ public static class Shelf {
       take.Hit(Hoop(87, 0.4), 0.035, -15, 0.9, 0.06, 100, 1200);
     }) { Room = -10 };
 
-    yield return new Effect("page", 4, 1.15, -19, (take, i) => {
+    yield return new Effect("page", 4, 1.15, -17.5, (take, i) => {
       var (lands, wave) = (Pick(i, 0.59, 0.57, 0.61, 0.58), take.Dice.Next() * 6);
       double Sweep(double t) => (Bump(t, 0.33, 0.17) * (0.72 + (0.28 * Math.Sin((2 * Math.PI * Pick(i, 19, 22, 17, 21) * t) + wave)))) + (0.16 * Bump(t, 0.05, 0.05));
       double Settle(double t) => Math.Min(1, t / 0.022) * Math.Exp(-t / 0.055);
@@ -181,7 +181,7 @@ public static class Shelf {
     var (flute, cello, shivers) = (band.Flute().Instrument, band.Cello().Instrument, band.Shivers().Instrument);
     var (xylophone, pizzicato) = (new Sampled(font, 13), new Sampled(font, 45));
 
-    yield return new Effect("convert", 1, 1.25, -15.5, (take, _) => {
+    yield return new Effect("convert", 1, 1.25, -14, (take, _) => {
       // The hand runs up the strings, faster and faster, and doesn't care about being precise.
       string[] strings = ["A3", "D4", "E4", "G4", "A4", "D5", "E5", "G5", "A5", "D6"];
       take.Play(harp, 0, [.. strings.Select((name, i) =>
@@ -190,13 +190,13 @@ public static class Shelf {
       take.Play(shivers, -15, N("A4", 0.1, 0.5, 0.5), N("E5", 0.1, 0.5, 0.5));
     }) { Room = -9, Echo = 0.7, HoldsNotes = true };
 
-    yield return new Effect("tech", 2, 1.25, -15.5, (take, i) => take
+    yield return new Effect("tech", 2, 1.25, -14, (take, i) => take
       .Hit(_finger, Pick(i, 0.215, 0.228), -20, 1.1, 0.10, 900, 6000)
       .Play(guitar, 0, N("D4", 0, 0.8, 0.48), N("G4", Pick(i, 0.112, 0.104), 0.8, 0.54), N("A4", Pick(i, 0.196, 0.206), 0.8, 0.60), N("D5", Pick(i, 0.312, 0.301), 1, 0.84))
       .Play(pizzicato, -7, N("D3", Pick(i, 0.302, 0.309), 0.4, 0.7))
       .Play(celesta, -11, N("D6", Pick(i, 0.318, 0.309), 0.7, 0.44), N("A6", Pick(i, 0.438, 0.425), 0.6, 0.34))) { Room = -8, Echo = 0.65, HoldsNotes = true };
 
-    yield return new Effect("level_up", 2, 1.15, -15, (take, i) => {
+    yield return new Effect("level_up", 2, 1.15, -13.5, (take, i) => {
       // One wooden step after the other, up to the top.
       (string, double, double)[] steps = [("D4", 0, 0.52), ("E4", 0.079, 0.60), ("G4", 0.146, 0.56), ("A4", 0.226, 0.72), ("D5", 0.306, 0.92)];
       foreach (var (name, at, force) in steps) {
@@ -207,7 +207,7 @@ public static class Shelf {
       Strum(take, guitar, 0, 0.292, 0.013, 0.85, "D3 A3 D4 A4 D5");
     }) { Room = -9, Echo = 0.65, HoldsNotes = true };
 
-    yield return new Effect("ruin", 1, 1.6, -16, (take, _) => {
+    yield return new Effect("ruin", 1, 1.6, -14.5, (take, _) => {
       // A stone is moved for the first time in a thousand years, and something glitters in the dark behind it.
       double Drag(double t) => Bump(t, 0.17, 0.11);
       take.Hit(Hoop(51, 0.4), 0, -7, 0.62, 0.10, 80, 900);
@@ -217,7 +217,7 @@ public static class Shelf {
       take.Play(celesta, -11, N("E6", 0.96, 0.5, 0.34));
     }) { Room = -3, Echo = 1.7, HoldsNotes = true };
 
-    yield return new Effect("your_turn", 3, 1.30, -15.5, (take, i) => {
+    yield return new Effect("your_turn", 3, 1.30, -14, (take, i) => {
       // Two steps up, and the second one shines a little: whoever was looking out of the window comes back.
       var second = Pick(i, 0.186, 0.194, 0.179);
       take.Hit(Side(0.5), 0, -8, 0.85, 0.05, 250, 3200).Hit(Side(0.1), second, -10, 0.95, 0.05, 250, 3200).Shake(-7);
@@ -229,7 +229,7 @@ public static class Shelf {
       take.Hit(_deskBell, second, -12, 0.42, 1.2, 400, 4200);
     }) { Room = -8, Echo = 0.7, HoldsNotes = true };
 
-    yield return new Effect("capture", 1, 1.6, -14, (take, _) => {
+    yield return new Effect("capture", 1, 1.6, -12.5, (take, _) => {
       // Drums from the smallest to the largest, and all the strings of a guitar when the flag is up.
       foreach (var (at, loud) in ((double, double)[])[(0, -9), (0.051, -8), (0.097, -4), (0.226, -5), (0.271, -10), (0.312, -7), (0.361, -2)])
         take.Hit(Snare(0.6), Math.Max(0, at + take.Dice.Spread(0.006)), loud - 1, 0.94, 0.35, 120, 6000);
@@ -240,7 +240,7 @@ public static class Shelf {
       Strum(take, guitar, 0, 0.360, 0.018, 0.95, "D3 A3 D4 A4 D5");
     }) { Room = -8, Echo = 0.7, HoldsNotes = true };
 
-    yield return new Effect("victory", 1, 1.9, -13.5, (take, _) => {
+    yield return new Effect("victory", 1, 1.9, -12, (take, _) => {
       // Short, short, long: who is sitting at the table joins in with the hands.
       take.Hit(_finger, 0.350, -20, 1.1, 0.10, 900, 6000);
       Strum(take, guitar, -3, 0, 0.010, 0.74, "D3 A3 D4 F#4 A4", 0.15);
@@ -254,7 +254,7 @@ public static class Shelf {
       take.Hit(_lowConga, 0.002, -6, 1, 0.3, 60).Hit(_highConga, 0.206, -6, 1, 0.3, 60).Hit((_lowConga with { Force = 0.8 }), 0.439, -3, 0.94, 0.5, 60);
     }) { Room = -8, Echo = 0.8, HoldsNotes = true };
 
-    yield return new Effect("defeat", 1, 2.0, -15.5, (take, _) => {
+    yield return new Effect("defeat", 1, 2.0, -14, (take, _) => {
       // A piece tips over. It's the king.
       Fall(take, 1.10, -9, 87, 0.4, 1);
       Fall(take, 1.23, -15, 87, 0.95, 1.05);
