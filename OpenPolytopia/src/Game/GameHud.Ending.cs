@@ -39,7 +39,7 @@ public partial class GameHud {
   private ScrollContainer _gameOverScroll = null!;
   private ScoreStrip _strip = null!;
   private HBoxContainer _awards = null!;
-  private Button _rematchButton = null!;
+  private Button _rematchButton = null!, _shareButton = null!;
   private readonly List<MedalColumn> _medalColumns = [];
 
   private EndingPacket? _ending;
@@ -64,6 +64,7 @@ public partial class GameHud {
       _awards,
       Ui.Row(12,
         _rematchButton = Ui.Button("Rematch", "PrimaryButton", () => OnRematchPressed?.Invoke()).Grow(),
+        _shareButton = Ui.Button("Copy Result", "PrimaryButton", () => OnShareResultPressed?.Invoke(), tooltip: "A picture for those who weren't there: paste it wherever you like").Grow(),
         Ui.Button("Watch Replay", "Button", () => OnWatchReplayPressed?.Invoke()).Grow(),
         Ui.Button("Back to Lobby", "Button", () => OnBackToLobbyPressed?.Invoke()).Grow())));
     window.CustomMinimumSize = new Vector2(ENDING_WIDTH, 0f);
@@ -91,7 +92,7 @@ public partial class GameHud {
       var color = TechCatalog.PlayerColor(winner.PlayerId);
       (_gameOverHead.Disc, _gameOverHead.Portrait) = (color, PortraitStudio.Head((TribeType)winner.Tribe, color));
     }
-    _rematchButton.Visible = !IsToday && !state.IsSpectator;
+    (_rematchButton.Visible, _shareButton.Visible) = (!IsToday && !state.IsSpectator, false);
     if (IsToday && _today != null) ShowDailyResult(_today, _todayAlone);
     ShowStandings(state);
     var isNew = !_gameOverOverlay.Visible;
@@ -115,11 +116,14 @@ public partial class GameHud {
     ArgumentNullException.ThrowIfNull(today);
     if (!_built) return;
     (_today, _todayAlone) = (today, alone);
-    _rematchButton.Visible = false;
+    (_rematchButton.Visible, _shareButton.Visible) = (false, today.MyPlace > 0);
     if (today.MyPlace == 0) return;
     var streak = today.Streak > 1 ? $", {today.Streak} days in a row" : "";
     _gameOverSubtitle.Fit(alone ? $"That was today's match{streak}. There is another one tomorrow." : today.HowMany == 1 ? $"You're the first one to finish today's match{streak}." : $"{Lobby.Ordinal(today.MyPlace)} of {today.HowMany} in today's match{streak}.", INNER_WIDTH, 18);
   }
+
+  /// <summary>What there is to show around once the match of the day is over.</summary>
+  internal ResultCard.Result? Result => _today is { MyPlace: > 0 } today ? new ResultCard.Result(today, _todayAlone, _ending?.GameId == _endedGame ? _ending.Tale : null) : null;
 
   /// <summary>Around a computer everybody is looking: it's not about who happens to be sitting there. Who only watches has nothing to win.</summary>
   private (string Title, string Words) Verdict(ClientGameState state, GamePlayerData? winner) {

@@ -30,7 +30,7 @@ public sealed record CompletedMatchRecord(ulong GameId, uint GameMode, uint MapT
 }
 
 /// <summary>The board of a day: the best ones, and where the player is.</summary>
-public sealed record DailyBoard(List<DailyEntry> Best, uint HowMany, uint MyPlace, int MyScore);
+public sealed record DailyBoard(List<DailyEntry> Best, uint HowMany, uint MyPlace, int MyScore, ulong MyGame);
 
 /// <summary>Everything that is alive on the server, as it was saved: a row for each lobby and one for each match, by id.</summary>
 public sealed record StoredState(string? Server, IReadOnlyDictionary<ulong, string> Lobbies, IReadOnlyDictionary<ulong, string> Games);
@@ -240,18 +240,18 @@ public sealed partial class ServerStore : IDisposable {
   /// <summary>How a day went: the first try of everybody. With the same score, whoever got there first is ahead.</summary>
   public DailyBoard GetDailyBoard(int day, uint accountId, uint limit = 10) => WithLock(() => {
     using var cmd = Command("""
-      SELECT r.account_id, a.display_name, r.score, r.won, ROW_NUMBER() OVER (ORDER BY r.score DESC, r.finished_at, r.account_id), COUNT(*) OVER ()
+      SELECT r.account_id, a.display_name, r.score, r.won, ROW_NUMBER() OVER (ORDER BY r.score DESC, r.finished_at, r.account_id), COUNT(*) OVER (), r.game_id
       FROM daily_results r JOIN accounts a ON a.id = r.account_id WHERE r.day = $d ORDER BY 5;
       """, null, ("$d", day));
     using var reader = cmd.ExecuteReader();
-    var (best, howMany, myPlace, myScore) = (new List<DailyEntry>(), 0u, 0u, 0);
+    var (best, howMany, myPlace, myScore, myGame) = (new List<DailyEntry>(), 0u, 0u, 0, 0ul);
     while (reader.Read()) {
       var (account, place) = ((uint)reader.GetInt64(0), (uint)reader.GetInt64(4));
       howMany = (uint)reader.GetInt64(5);
-      if (account == accountId) (myPlace, myScore) = (place, reader.GetInt32(2));
+      if (account == accountId) (myPlace, myScore, myGame) = (place, reader.GetInt32(2), ulong.Parse(reader.GetString(6), CultureInfo.InvariantCulture));
       if (place <= limit) best.Add(new DailyEntry { AccountId = account, Name = reader.GetString(1), Score = reader.GetInt32(2), Won = reader.GetInt64(3) != 0 });
     }
-    return new DailyBoard(best, howMany, myPlace, myScore);
+    return new DailyBoard(best, howMany, myPlace, myScore, myGame);
   });
 
   /// <summary>

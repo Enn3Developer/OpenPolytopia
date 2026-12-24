@@ -15,6 +15,8 @@ public partial class Lobby {
   /// <summary>What is left for the name of the match, next to how hard it is.</summary>
   private const float TITLE_WIDTH = 330f;
   private const string COPY = "Copy result";
+  /// <summary>How long the card waits for somebody to say how the match went. Without that there is less on it.</summary>
+  private const double PATIENCE = 2.0;
 
   private DayCalendar _calendar = null!;
   private Control _daily = null!;
@@ -40,7 +42,7 @@ public partial class Lobby {
       SelectLeaderboardBracket(BRACKET_TODAY);
       SwitchTab(TAB_LEADERBOARD);
     });
-    _dailyCopyButton = Ui.Button(COPY, "SmallButton", CopyDailyResult, tooltip: "For those who weren't there: paste it wherever you like");
+    _dailyCopyButton = Ui.Button(COPY, "SmallButton", CopyDailyResult, tooltip: "A picture for those who weren't there: paste it wherever you like");
     foreach (var button in (Button[])[_dailyButton, _dailyBoardButton, _dailyCopyButton]) button.CustomMinimumSize = new Vector2(112f, 0f);
     var buttons = Ui.Column(6, _dailyButton, _dailyBoardButton, _dailyCopyButton);
     buttons.SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -98,18 +100,23 @@ public partial class Lobby {
   }
 
   /// <summary>A result is only half as good without somebody to show it to.</summary>
-  private void CopyDailyResult() {
-    if (_network.Daily is not { MyPlace: > 0 } today) return;
-    DisplayServer.ClipboardSet(DailyResult(today, _network.AtHome));
-    _dailyCopyButton.Text = "Copied!";
+  private async void CopyDailyResult() {
+    if (_network.Daily is not { MyPlace: > 0 } today || _postcard.IsBusy) return;
+    _dailyCopyButton.Disabled = true;
+    var ending = await _network.AskForEndingAsync(today.MyGame, PATIENCE);
+    if (!IsInstanceValid(this) || !IsInsideTree()) return;
+    var isShared = await _postcard.ShareAsync(new ResultCard.Result(today, _network.AtHome, ending?.Tale));
+    if (!IsInstanceValid(this) || !IsInsideTree()) return;
+    (_dailyCopyButton.Disabled, _dailyCopyButton.Text) = (false, isShared ? "Copied!" : "Saved!");
     GetTree().CreateTimer(1.6).Timeout += () => { if (IsInstanceValid(this)) _dailyCopyButton.Text = COPY; };
   }
 
+  /// <summary>The same in words, for where there is no way to copy a picture.</summary>
   internal static string DailyResult(DailyPacket today, bool alone) {
     var date = DateOnly.FromDayNumber(today.Day).ToString("d MMMM", CultureInfo.InvariantCulture);
     var place = alone ? "" : $", {Ordinal(today.MyPlace)} of {today.HowMany}";
     var streak = today.Streak > 1 ? $", {today.Streak} days in a row" : "";
-    return $"OpenPolytopia, {date}: {today.Name}\nAs the {TribeName(today.Tribe)}, {Points(today.MyScore)} points{place}{streak}";
+    return $"OpenPolytopia, {date}: {today.Name}\nAs the {TechCatalog.TribeName((TribeType)today.Tribe)}, {Points(today.MyScore)} points{place}{streak}";
   }
 
   private void ShowDailyNote() {
@@ -124,7 +131,7 @@ public partial class Lobby {
 
   /// <summary>A score as English writes it, whatever the language of the computer.</summary>
   private static string Points(int score) => score.ToString("N0", CultureInfo.InvariantCulture);
-  private static (string Name, Color Tone) LevelOf(byte difficulty) => (BOTS.FirstOrDefault(level => level.Difficulty == difficulty).Label ?? "", difficulty switch {
+  internal static (string Name, Color Tone) LevelOf(byte difficulty) => (BOTS.FirstOrDefault(level => level.Difficulty == difficulty).Label ?? "", difficulty switch {
     1 => UiTheme.Success, 2 => UiTheme.Sea, 3 => UiTheme.Brass, _ => UiTheme.Danger
   });
   internal static string Ordinal(uint place) => $"{place}" + ((place % 100) is >= 11 and <= 13 ? "th" : (place % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });

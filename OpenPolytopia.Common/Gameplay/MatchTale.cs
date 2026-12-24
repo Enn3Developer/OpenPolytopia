@@ -9,6 +9,7 @@ using OpenPolytopia.Common.Network.Packets;
 /// <summary>What somebody has done in a match, in numbers.</summary>
 public sealed class PlayerTale : INetworkSerializable {
   public uint PlayerId;
+  public uint Tribe;
   /// <summary>Points at the beginning of every turn, and at the end. Whoever is out before the others has fewer of them.</summary>
   public uint[] Scores = [];
   /// <summary>Enemy units taken down.</summary>
@@ -43,17 +44,17 @@ public sealed class PlayerTale : INetworkSerializable {
 
   public void Serialize(List<byte> bytes) {
     Scores.Serialize(bytes);
-    foreach (var number in (uint[])[PlayerId, Kills, Attacks, Lost, Trained, Built, Techs, Taken, Villages, CapitalsTaken, Steps, MostUnits, Giants, TurnsAhead, OutAt]) number.Serialize(bytes);
+    foreach (var number in (uint[])[PlayerId, Kills, Attacks, Lost, Trained, Built, Techs, Taken, Villages, CapitalsTaken, Steps, MostUnits, Giants, TurnsAhead, OutAt, Tribe]) number.Serialize(bytes);
     foreach (var fact in (bool[])[LostCapital, Sailed, Left]) fact.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
     Scores = UIntArraySerialization.Read(bytes, ref index);
-    var numbers = new uint[15];
+    var numbers = new uint[16];
     for (var i = 0; i < numbers.Length; i++) numbers[i] = UIntSerialization.Read(bytes, ref index);
     (PlayerId, Kills, Attacks, Lost, Trained) = (numbers[0], numbers[1], numbers[2], numbers[3], numbers[4]);
     (Built, Techs, Taken, Villages, CapitalsTaken) = (numbers[5], numbers[6], numbers[7], numbers[8], numbers[9]);
-    (Steps, MostUnits, Giants, TurnsAhead, OutAt) = (numbers[10], numbers[11], numbers[12], numbers[13], numbers[14]);
+    (Steps, MostUnits, Giants, TurnsAhead, OutAt, Tribe) = (numbers[10], numbers[11], numbers[12], numbers[13], numbers[14], numbers[15]);
     LostCapital.Deserialize(bytes, ref index);
     Sailed.Deserialize(bytes, ref index);
     Left.Deserialize(bytes, ref index);
@@ -105,7 +106,7 @@ public sealed class MatchTale : INetworkSerializable {
   private sealed class Reader(Replay replay) {
     private readonly ulong[] _tiles = new ulong[replay.GridSize * replay.GridSize];
     private readonly uint[] _troops = new uint[replay.GridSize * replay.GridSize];
-    private readonly SortedDictionary<uint, PlayerTale> _tales = new(replay.Players.ToDictionary(player => player.PlayerId, player => new PlayerTale { PlayerId = player.PlayerId }));
+    private readonly SortedDictionary<uint, PlayerTale> _tales = new(replay.Players.ToDictionary(player => player.PlayerId, player => new PlayerTale { PlayerId = player.PlayerId, Tribe = player.Tribe }));
     private readonly Dictionary<uint, List<uint>> _scores = replay.Players.ToDictionary(player => player.PlayerId, _ => new List<uint>());
     private readonly Dictionary<uint, uint> _points = [];
     private readonly HashSet<uint> _out = [];

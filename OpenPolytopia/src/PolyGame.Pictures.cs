@@ -16,6 +16,13 @@ public partial class PolyGame {
     _postcard.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
   }
 
+  /// <summary>How the match of the day went, for those who weren't there.</summary>
+  private async void ShareResult() {
+    if (_postcard.IsBusy || _hud.Result is not { } result) return;
+    var isShared = await _postcard.ShareAsync(result);
+    if (IsInstanceValid(this) && IsInsideTree()) _hud.ShowToast(isShared ? "Now paste it wherever you like" : "Pictures can't be copied here: it's with the others of this computer", UiTheme.BrassLight);
+  }
+
   private async void TakePicture() {
     // What somebody else can't see must not end up in a picture either.
     if (_postcard.IsBusy || _lid.IsDown || _state.GameId == 0) return;

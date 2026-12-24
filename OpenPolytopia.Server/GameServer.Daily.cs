@@ -25,7 +25,7 @@ public partial class GameServer {
     SendTo(c.Id, new DailyPacket {
       Day = today, Name = match.Name, Tribe = (uint)match.Tribe, MapType = (uint)match.Map, WorldSize = match.WorldSize, Turns = match.Turns, Difficulty = match.Difficulty,
       Rivals = string.Join(", ", match.Rivals.Select(rival => rival.Name)), SecondsLeft = (uint)(TimeSpan.FromDays(1) - now.UtcDateTime.TimeOfDay).TotalSeconds,
-      GameId = DailySession(account, today)?.Id ?? 0, MyPlace = board.MyPlace, MyScore = board.MyScore, HowMany = board.HowMany, Streak = _store.GetDailyStreak(account, today), Best = board.Best,
+      GameId = DailySession(account, today)?.Id ?? 0, MyPlace = board.MyPlace, MyScore = board.MyScore, MyGame = board.MyGame, HowMany = board.HowMany, Streak = _store.GetDailyStreak(account, today), Best = board.Best,
       YesterdayName = yesterday?.Name ?? "", YesterdayScore = yesterday?.Score ?? 0
     });
   }

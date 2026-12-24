@@ -3,6 +3,7 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Common;
 using Common.Network.Packets;
 
@@ -40,6 +41,22 @@ public partial class NetworkNode {
   public void RequestMedals(bool looking = false) => Send(new GetMedalsPacket { Looking = looking });
   /// <summary>Asks how a match that is over went.</summary>
   public void RequestEnding(ulong gameId) => Send(new GetEndingPacket { GameId = gameId });
+
+  /// <summary>The same, for whoever wants to wait for the answer. Null when there is nothing to ask about, or nobody answers.</summary>
+  /// <param name="gameId">Which match.</param>
+  /// <param name="seconds">For how long to wait.</param>
+  public async Task<EndingPacket?> AskForEndingAsync(ulong gameId, double seconds) {
+    if (gameId == 0 || !_authenticated || !IsInsideTree()) return null;
+    var answer = new TaskCompletionSource<EndingPacket?>();
+    void Hear(EndingPacket ending) {
+      if (ending.GameId == gameId) answer.TrySetResult(ending);
+    }
+    OnEnding += Hear;
+    GetTree().CreateTimer(seconds).Timeout += () => answer.TrySetResult(null);
+    RequestEnding(gameId);
+    try { return await answer.Task; }
+    finally { OnEnding -= Hear; }
+  }
 
   /// <summary>How the matches with somebody have gone, if they have ever played one that one of the two has won.</summary>
   public HeadToHead? Against(uint accountId) => _versus.TryGetValue(accountId, out var versus) && versus.Won + versus.Lost > 0 ? versus : null;

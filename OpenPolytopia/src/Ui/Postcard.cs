@@ -25,6 +25,9 @@ public sealed partial class Postcard : Control {
   /// <summary>Where the pictures of this computer are.</summary>
   internal static string? Album { get; set; }
 
+  /// <summary>How a picture gets to where other programs can paste it from; returns whether it did.</summary>
+  internal static Func<Image, bool> Copy { get; set; } = PictureClipboard.TryCopy;
+
   /// <summary>Whether one is being made right now.</summary>
   public bool IsBusy { get; private set; }
 
@@ -34,9 +37,8 @@ public sealed partial class Postcard : Control {
     _print.AddChild(_face);
     _face.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     _print.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = UiTheme.Cream, ShadowColor = new Color(0f, 0f, 0f, 0.4f), ShadowSize = 12, ShadowOffset = new Vector2(3f, 7f) });
-    _print.TooltipText = "Show it in its folder";
     _print.GuiInput += input => {
-      if (input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) OS.ShellShowInFileManager(_path);
+      if (_path.Length > 0 && input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) OS.ShellShowInFileManager(_path);
     };
   }
 
@@ -45,11 +47,28 @@ public sealed partial class Postcard : Control {
     IsBusy = true;
     try {
       if (await PrintAsync(picture, title, note) is not { } card || Save(card, title) is not { } path) return null;
-      _path = path;
-      // Shown much smaller than it is.
-      card.GenerateMipmaps();
-      Drop(ImageTexture.CreateFromImage(card));
+      Drop(card, path);
       return path;
+    }
+    finally { IsBusy = false; }
+  }
+
+  /// <summary>
+  /// Makes the card with the result of the day, ready to be pasted wherever somebody wants to show it. Where pictures can't be copied
+  /// it's kept with the others, and what can be pasted are the words.
+  /// </summary>
+  /// <returns>Whether the card itself can be pasted.</returns>
+  internal async Task<bool> ShareAsync(ResultCard.Result result) {
+    IsBusy = true;
+    try {
+      if (await ResultCard.PrintAsync(this, result) is not { } card) return false;
+      if (Copy(card)) {
+        Drop(card);
+        return true;
+      }
+      DisplayServer.ClipboardSet(Lobby.DailyResult(result.Today, result.IsAlone));
+      if (Save(card, result.Today.Name) is { } path) Drop(card, path);
+      return false;
     }
     finally { IsBusy = false; }
   }
@@ -102,8 +121,14 @@ public sealed partial class Postcard : Control {
     return path;
   }
 
-  private void Drop(Texture2D card) {
-    _face.Texture = card;
+  /// <param name="card">What everybody gets to see.</param>
+  /// <param name="path">Where it is, if it has been kept.</param>
+  private void Drop(Image card, string path = "") {
+    _path = path;
+    (_print.TooltipText, _print.MouseDefaultCursorShape) = path.Length > 0 ? ("Show it in its folder", CursorShape.PointingHand) : ("Paste it wherever you like", CursorShape.Arrow);
+    // Shown much smaller than it is.
+    card.GenerateMipmaps();
+    _face.Texture = ImageTexture.CreateFromImage(card);
     _print.Size = new Vector2(SHOWN_WIDTH, SHOWN_WIDTH * card.GetHeight() / card.GetWidth());
     _print.PivotOffset = _print.Size * 0.5f;
     var place = new Vector2(LEFT, Size.Y - BOTTOM - _print.Size.Y);

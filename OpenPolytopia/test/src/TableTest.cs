@@ -263,7 +263,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
   public async Task TestTheMatchOfTheDayIsPlayedOnceAndTold() => await WithLobby(async (lobby, server) => {
     DailyPacket Today(ulong game = 0, uint place = 0) => new() {
       Day = new DateOnly(2026, 12, 24).DayNumber, Name = "Cloak and Stagger", Tribe = (uint)TribeType.Bardur, MapType = 4, WorldSize = 16, Turns = 20, Difficulty = 3, Rivals = "Old Stump, Tim Burr",
-      SecondsLeft = 7200, GameId = game, MyPlace = place, MyScore = place > 0 ? 4210 : 0, HowMany = 8, Streak = 2, Best = [new DailyEntry { AccountId = DARIO, Name = "Dario", Score = 5310, Won = true }, new DailyEntry { AccountId = ME, Name = "Clara", Score = 4210 }],
+      SecondsLeft = 7200, GameId = game, MyPlace = place, MyScore = place > 0 ? 4210 : 0, MyGame = place > 0 ? 12ul : 0, HowMany = 8, Streak = 2, Best = [new DailyEntry { AccountId = DARIO, Name = "Dario", Score = 5310, Won = true }, new DailyEntry { AccountId = ME, Name = "Clara", Score = 4210 }],
     };
     await server.SendAsync(Today());
     await Until(() => Says(lobby, "Cloak and Stagger"), "It has a name");
@@ -292,6 +292,18 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     Buttons(lobby, "Play").ShouldAllBe(button => button.ToggleMode, "Once is enough");
     Buttons(lobby, "Copy result").Count().ShouldBe(1);
     Lobby.DailyResult(Today(place: 2), alone: false).ShouldBe("OpenPolytopia, 24 December: Cloak and Stagger\nAs the Bardur, 4,210 points, 2nd of 8, 2 days in a row");
+
+    // Whoever wants to show it around gets a picture, with the whole story on it.
+    var (copy, copied) = (Postcard.Copy, 0);
+    Postcard.Copy = _ => ++copied > 0;
+    try {
+      Press(lobby, "Copy result");
+      (await Expect<GetEndingPacket>(server)).GameId.ShouldBe(12ul);
+      await server.SendAsync(new EndingPacket { GameId = 12, Tale = new MatchTale { Players = [new PlayerTale { PlayerId = 1, Tribe = (uint)TribeType.Bardur, Scores = [500, 900, 4210] }] } });
+      await Until(() => Buttons(lobby, "Copied!").Any(), "Now it can be pasted somewhere");
+      copied.ShouldBe(1);
+    }
+    finally { Postcard.Copy = copy; }
     Press(lobby, "Scores");
     await Expect<GetDailyPacket>(server);
     await server.SendAsync(Today(place: 2));

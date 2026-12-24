@@ -66,7 +66,14 @@ public class DailyMatchTest {
     var after = await UntilPlayedAsync(clara);
     (after.MyPlace, after.HowMany, after.Streak, after.GameId, after.Best.Count).ShouldBe((1u, 1u, 1u, 0ul, 1));
     (await clara.RequestAsync<DailyReadyPacket>(new PlayDailyPacket())).GameId.ShouldBe(0ul);
-    (await dario.RequestAsync<DailyPacket>(new GetDailyPacket())).MyPlace.ShouldBe(0u);
+    var other = await dario.RequestAsync<DailyPacket>(new GetDailyPacket());
+    (other.MyPlace, other.MyGame).ShouldBe((0u, 0ul));
+
+    // She can show around how it went, and nobody who still has to play gets to know it from the server.
+    after.MyGame.ShouldBe(hers);
+    var tale = (await clara.RequestAsync<EndingPacket>(new GetEndingPacket { GameId = hers })).Tale;
+    tale.Players.Select(player => player.Tribe).ShouldBe(mine.Players.Select(player => player.Tribe));
+    (await dario.RequestAsync<EndingPacket>(new GetEndingPacket { GameId = hers })).Tale.Players.ShouldBeEmpty();
 
     // Tomorrow there is another one, and it says who was the best.
     time.Advance(TimeSpan.FromDays(1));

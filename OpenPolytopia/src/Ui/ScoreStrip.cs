@@ -86,6 +86,12 @@ public sealed partial class ScoreStrip : Control {
     QueueRedraw();
   }
 
+  /// <summary>Whoever is in a hurry gets all of it at once.</summary>
+  public void Finish() {
+    _tween?.Kill();
+    DrawUpTo(1f);
+  }
+
   /// <summary>Goes on drawing up to some point of the match, from 0 to 1.</summary>
   internal void DrawUpTo(float drawn) {
     _drawn = drawn;

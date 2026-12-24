@@ -37,6 +37,7 @@ public partial class Lobby {
   private LineEdit _chatInput = null!;
   private Question _question = null!;
   private Gazette _gazette = null!;
+  private Postcard _postcard = null!;
   private ReplayOverlay _replayOverlay = null!;
 
   private void BuildUi() {
@@ -60,7 +61,8 @@ public partial class Lobby {
     _settings = new SettingsWindow();
     _question = new Question();
     _gazette = new Gazette();
-    foreach (var layer in (Control[])[_replayOverlay, _tribePicker, _settings, _question, _gazette]) {
+    _postcard = new Postcard();
+    foreach (var layer in (Control[])[_replayOverlay, _tribePicker, _settings, _question, _gazette, _postcard]) {
       AddChild(layer);
       layer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     }

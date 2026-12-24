@@ -231,6 +231,7 @@ public partial class PolyGame : Node3D {
     Hear<TroopMovedPacket>(heard => _network.OnTroopMoved += heard, heard => _network.OnTroopMoved -= heard, OnTroopMoved);
     Hear<CombatPacket>(heard => _network.OnCombat += heard, heard => _network.OnCombat -= heard, OnCombat);
     Hear<TroopTrainedPacket>(heard => _network.OnTroopTrained += heard, heard => _network.OnTroopTrained -= heard, OnTroopTrained);
+    Hear<LandChangedPacket>(heard => _network.OnLandChanged += heard, heard => _network.OnLandChanged -= heard, OnLandChanged);
     Hear<TechResearchedPacket>(heard => _network.OnTechResearched += heard, heard => _network.OnTechResearched -= heard, OnTechResearched);
     Hear<BuildingBuiltPacket>(heard => _network.OnBuildingBuilt += heard, heard => _network.OnBuildingBuilt -= heard, OnBuildingBuilt);
     Hear<CityCapturedPacket>(heard => _network.OnCityCaptured += heard, heard => _network.OnCityCaptured -= heard, OnCityCaptured);
@@ -270,6 +271,7 @@ public partial class PolyGame : Node3D {
       NetworkNode.PendingRematch = true;
       ReturnToLobby();
     };
+    _hud.OnShareResultPressed += ShareResult;
     _hud.OnWatchReplayPressed += () => {
       if (_state.GameId != 0) _network.RequestMatchReplay(_state.GameId);
     };
@@ -602,6 +604,12 @@ public partial class PolyGame : Node3D {
     if (packet.GameId != _state.GameId) return;
     _story.Tell(packet);
     MaybeFollowOpponentAction(packet.PlayerId, packet.Position);
+    RecomputeSelectionAndRefresh();
+  }
+
+  private void OnLandChanged(LandChangedPacket packet) {
+    if (packet.GameId != _state.GameId) return;
+    _story.Tell(packet);
     RecomputeSelectionAndRefresh();
   }
 

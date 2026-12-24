@@ -56,6 +56,8 @@ public partial class DailyPacket : IPacket {
   /// <summary>The place of the player on the board of the day; 0 without a result.</summary>
   [PacketField] public uint MyPlace;
   [PacketField] public int MyScore;
+  /// <summary>The match with that result; 0 without one.</summary>
+  [PacketField] public ulong MyGame;
   [PacketField] public uint HowMany;
   /// <summary>Days in a row that the player has played, up to today or to yesterday.</summary>
   [PacketField] public uint Streak;

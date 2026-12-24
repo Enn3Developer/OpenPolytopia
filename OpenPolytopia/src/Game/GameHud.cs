@@ -74,6 +74,8 @@ public partial class GameHud : CanvasLayer {
   public event Action? OnNextUnitPressed;
   public event Action? OnBackToLobbyPressed;
   public event Action? OnRematchPressed;
+  /// <summary>Raised when somebody wants to show around how the match of the day went.</summary>
+  public event Action? OnShareResultPressed;
   public event Action? OnResignConfirmed;
   public event Action? OnSkipOverduePressed;
   public event Action? OnKickOverdueConfirmed;
