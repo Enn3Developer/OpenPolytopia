@@ -21,8 +21,9 @@ internal sealed partial class PlateMaker(Almanac book, TribeType tribe, Color co
   /// <summary>Lessons are for everybody: where the reader has units of their own, they show the common ones.</summary>
   private TribeType Common => book.UnitsOf(tribe).Any() ? TribeType.Imperius : tribe;
 
-  /// <summary>Who has a unit: its tribe, the reader, or anybody else if the reader has something else in its place.</summary>
-  private TribeType OwnerOf(TroopType type) => book.Troops[type].Tribe ?? (book.Troops.BelongsTo(tribe, type) ? tribe : TribeType.Imperius);
+  /// <summary>Who has a unit: its tribe, the reader, or anybody else if the reader has something else in its place, or no port to sail from.</summary>
+  private TribeType OwnerOf(TroopType type) => book.Troops[type].Tribe ??
+    (book.Troops.BelongsTo(tribe, type) && (!book.Troops[type].Skills.HasSkill(Skill.Carry) || book.Buildings[BuildingType.Port]!.IsFor(tribe)) ? tribe : TribeType.Imperius);
   private TribeType OwnerOf(BuildingType type) => book.Buildings[type]!.Tribe ?? (book.Buildings[type]!.IsFor(tribe) ? tribe : TribeType.Imperius);
 
   // Small ----------------------------------------------------------------------------------------------------------------
@@ -55,6 +56,7 @@ internal sealed partial class PlateMaker(Almanac book, TribeType tribe, Color co
     Land.Ore => PortraitStudio.Model("ore/" + ModelLibrary.TribeFile(tribe), color, 45f),
     Land.Fish => PortraitStudio.Model("resources/fish", color),
     Land.Starfish => PortraitStudio.Model("resources/starfish", color),
+    Land.Kelp => PortraitStudio.Model("resources/kelp", color),
     Land.Village => PortraitStudio.Model("buildings/village", color),
     Land.City => Portraits.City(tribe, color, 3, wall: false),
     Land.Ruin => PortraitStudio.Model("buildings/ruin", color),

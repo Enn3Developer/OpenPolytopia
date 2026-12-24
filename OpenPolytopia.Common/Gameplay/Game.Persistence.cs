@@ -396,7 +396,8 @@ public partial class Game {
     TechTreeDefinition techTreeDefinition) {
     var techTree = new TechTree(techTreeDefinition.ForTribe(tribe));
     foreach (var techId in snapshot.ResearchedTechs) {
-      if (!techTree.Research(techId))
+      // Since the match was saved, the tribe may have got something of its own in the place of that technology.
+      if (!techTree.Research(techTree.Definition.Resolve(techId)))
         throw new ArgumentException($"node {techId} of player {snapshot.Id} isn't in the tech tree", nameof(snapshot));
     }
 

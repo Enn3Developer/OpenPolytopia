@@ -21,6 +21,7 @@ public static class Nature {
     }
     yield return new Model("resources/fish", FishShoal()) { Grounded = false };
     yield return new Model("resources/starfish", Starfish()) { Grounded = false };
+    yield return new Model("resources/kelp", Kelp()) { Grounded = false };
   }
 
   // Animals ---------------------------------------------------------------------------------------------------
@@ -399,6 +400,27 @@ public static class Nature {
     OneFish(Pumpkin, Cream, 1.75).Tip(-30).Turn(-20).Move(-.070, .120, .020), OneFish(Coral, Cream, 1.30).Tip(26).Turn(-10).Move(.125, .050, -.030),
     Torus(.135, .012, Snow, 14, 5).Scale(1, .7, 1).Move(-.070, .004, -.030), Torus(.085, .010, Snow, 12, 5).Scale(1, .7, 1).Move(.125, .004, .040),
     Ball(.012, Snow, 6, 4).Move(-.17, .045, .07), Ball(.009, Snow, 6, 4).Move(-.12, .075, .12), Ball(.010, Snow, 6, 4).Move(.19, .035, -.02));
+
+  /// <summary>One plant of kelp: a leaf that waves as it rises, with the golden bladders that keep it afloat.</summary>
+  internal static Mesh KelpPlant(double h, Paint leaf, int seed) {
+    var dice = new Dice(seed);
+    var side = Enumerable.Range(0, 7).Select(i => (.030 * (1 + (i % 2 * .5)) * (1 - (i / 7.0 * .5)), h * i / 6.0)).ToList();
+    var outline = side.Concat([(0, h * 1.12)]).Concat(side.AsEnumerable().Reverse().Select(p => (-p.Item1, p.Item2))).ToArray();
+    var m = Plate(outline, .013, leaf, .004).Refine(h * .24).Map(p => new V3(p.X + (p.Y * p.Y * .30), p.Y, p.Z + (Math.Sin((p.Y * 15) + seed) * .020)));
+    for (var i = 0; i < 3; i++) {
+      var y = h * (.42 + (i * .22));
+      m.Add(Ball(.021 - (i * .003), Gold, 8, 5, 1.25).Move((i % 2 == 0 ? .034 : -.026) + (y * y * .30), y, (Math.Sin((y * 15) + seed) * .020) + .012));
+    }
+    return m.Turn(dice.Range(0, 360));
+  }
+
+  /// <summary>A forest of kelp that breaks the surface of the open sea.</summary>
+  private static Mesh Kelp() {
+    var m = Mesh.Of(Torus(.150, .010, Snow, 16, 5).Scale(1.25, .6, 1).Move(.010, .002, .010), Torus(.075, .009, Snow, 12, 5).Scale(1, .6, 1).Move(-.215, .002, .165));
+    foreach (var (x, z, h, paint, seed) in ((double, double, double, Paint, int)[])[(-.060, -.060, .33, Moss, 1), (.070, -.030, .27, Olive, 2), (.010, .070, .23, Moss, 3), (.150, .060, .18, Olive, 4), (-.140, .050, .20, Moss, 5), (-.215, .165, .15, Olive, 6)])
+      m.Add(KelpPlant(h, paint, seed).Move(x, -.020, z));
+    return m.Wind(p => p.Y * 2.4);
+  }
 
   /// <summary>Golden starfish drifting on the water, the sea's own treasure.</summary>
   private static Mesh Starfish() {

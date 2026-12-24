@@ -16,7 +16,7 @@ public static class Buildings {
       ("market", Market), ("sanctuary", Sanctuary), ("field_temple", FieldTemple), ("forest_temple", ForestTemple), ("mountain_temple", MountainTemple),
       ("ruin", Ruin), ("ice_bank", IceBank), ("fungi_1", () => Fungi(1)), ("fungi_2", () => Fungi(2)), ("fungi_3", () => Fungi(3)), ("mycelium", Mycelium), ("embassy", Embassy), ("village", Village),
     ]) yield return new Model("buildings/" + name, build()) { Grounded = name != "windmill_sails" };
-    foreach (var (name, build) in ((string, Func<Mesh>)[])[("port", Port), ("water_temple", WaterTemple), ("ocean_temple", OceanTemple), ("outpost", Outpost), ("algae", Algae), ("clathrus", Clathrus)])
+    foreach (var (name, build) in ((string, Func<Mesh>)[])[("port", Port), ("water_temple", WaterTemple), ("ocean_temple", OceanTemple), ("outpost", Outpost), ("algae", Algae), ("clathrus", Clathrus), ("aqua_farm", AquaFarm), ("atoll", Atoll)])
       yield return new Model("buildings/" + name, build()) { Grounded = false };
   }
 
@@ -330,6 +330,63 @@ public static class Buildings {
     m.Add(Ball(.034, Crimson, 9, 6).Lift(.435));
     foreach (var (x, y, z) in ((double, double, double)[])[(.190, .300, .120), (-.170, .360, .100), (.060, .470, .050)]) m.Add(Ball(.013, GlowToxic, 7, 5).Move(x, y, z));
     return m;
+  }
+
+  /// <summary>Kelp in rows, tied to a raft of logs that floats on barrels; the farmer lives in a shell.</summary>
+  private static Mesh AquaFarm() {
+    const double DECK = .052;
+    var m = new Mesh();
+    // Two long logs and three across, all on barrels.
+    foreach (var x in (double[])[-.330, .330]) m.Add(Tube((x, .040, -.350), (x, .040, .350), .024, Birch, 8));
+    foreach (var z in (double[])[-.310, .010, .330]) m.Add(Tube((-.360, .056, z), (.360, .056, z), .018, Oak, 7));
+    foreach (var (x, z) in ((double, double)[])[(-.330, -.335), (.330, -.335), (-.330, .335), (.330, .335)]) {
+      m.Add(Barrel(.050, .125, Mustard).Tip(90).Move(x, .012, z + .060), Torus(.074, .009, Snow, 12, 5).Scale(.8, .6, 1.2).Move(x, .002, z));
+    }
+    // The rows: a rope between the logs, and what grows on it.
+    foreach (var (z, count, seed) in ((double, int, int)[])[(-.150, 3, 20), (.110, 6, 40), (.235, 6, 60)]) {
+      var from = count == 3 ? .010 : -.290;
+      m.Add(Tube(Curve(2, (-.330, .052, z), (0, .026, z), (.330, .052, z)), [.007, .007, .007, .007, .007], Cream, 5));
+      for (var i = 0; i < count; i++) {
+        m.Add(Nature.KelpPlant(.165 + (((i * 7) + seed) % 5 * .012), (i + seed) % 2 == 0 ? Moss : Olive, seed + i).Wind(p => p.Y * 2.4).Move(from + (i * .116), .006, z));
+      }
+    }
+    // Deck and house.
+    for (var i = 0; i < 4; i++) m.Add(Box(.066, .020, .270, i % 2 == 0 ? Oak : Oak.Light, .004).Move(-.290 + (i * .070), DECK, -.195));
+    m.Add(Lathe(9, Cream, .006, (.088, 0), (.092, .050), (.084, .096)).Smooth(false).Move(-.200, DECK + .020, -.215), Door(.044, .070).Move(-.200, DECK + .020, -.126), Window(.030, .034).Turn(90).Move(-.110, DECK + .075, -.215));
+    m.Add(Lathe(11, Tint, .005, (.128, 0), (.120, .028), (.084, .078), (.036, .108), (.010, .118)).Smooth(false).Repaint((c, _, p) => ((int)Math.Floor((Math.Atan2(c.X, c.Z) + Math.PI) / Math.Tau * 11) & 1) == 0 ? Cream : p).Move(-.200, DECK + .112, -.215), Ball(.020, GlowPearl, 9, 6).Move(-.200, DECK + .238, -.215));
+    // The harvest: a rack where it dries, a crate that is already full.
+    foreach (var x in (double[])[.115, .285]) m.Add(Tube((x, .040, -.305), (x, .250, -.305), .009, Walnut, 6));
+    m.Add(Tube((.095, .240, -.305), (.305, .240, -.305), .008, Walnut, 6));
+    for (var i = 0; i < 4; i++) m.Add(Block(.034, .118 - (i % 2 * .026), .010, i % 2 == 0 ? Olive : Moss, .003).Move(.134 + (i * .044), .182 + (i % 2 * .013), -.305));
+    m.Add(Crate(.066).Turn(12).Move(-.060, DECK + .020, -.140), Ball(.026, Moss, 8, 5, .7).Move(-.060, DECK + .092, -.140), Flag(.300, .130, .085).Move(.330, .050, .300));
+    return m;
+  }
+
+  /// <summary>A ring of sand and coral around quiet water, where everybody who goes from a city to another has to pass.</summary>
+  private static Mesh Atoll() {
+    var m = Mesh.Of(Lathe(18, Sky.Light, 0, (.262, .007), (.190, .0075, Sky), (0, .008)), Torus(.392, .010, Snow, 28, 5).Scale(1, .6, 1).Lift(.002));
+    // The ring is open towards the front, where the boats come in.
+    for (var i = 0; i < 13; i++) {
+      var a = (52 + (i * 21.4)) * Math.PI / 180;
+      var k = 1 - (Math.Abs(i - 6) * .045);
+      m.Add(Rock(.092 * (.80 + (.20 * k)), .046 + (.030 * k), .080, 14, 60 + i, i % 3 == 1 ? Sand.Light : Sand, .004, .10, 0).Turn(-a * 180 / Math.PI).Move(Math.Sin(a) * .315, -.006, Math.Cos(a) * .315));
+    }
+    // A shell with a pearl keeps the light on.
+    Mesh Half(Paint p) {
+      var outline = Enumerable.Range(0, 13).Select(i => { var a = (-84 + (i * 14)) * Math.PI / 180; var r = i % 2 == 0 ? .172 : .152; return (Math.Sin(a) * r, Math.Cos(a) * r); }).Append((.030, -.022)).Append((-.030, -.022)).ToArray();
+      return Plate(outline, .036, p, .012);
+    }
+    m.Add(Half(Tint).Tip(-14).Move(0, .092, -.320), Half(Cream).Tip(74).Move(0, .078, -.290), Rock(.070, .020, .058, 14, 4, Blossom, .003, .1, 0).Move(0, .090, -.205), Ball(.056, GlowPearl, 13, 9).Move(0, .148, -.205));
+    // Corals on both arms.
+    foreach (var (x, z, h, p) in ((double, double, double, Paint)[])[(-.300, -.120, .22, Coral), (.302, -.110, .19, Magenta), (-.318, .060, .14, Magenta), (.318, .060, .16, Coral), (-.205, .262, .10, Coral), (.214, .256, .12, Coral)]) {
+      m.Add(Tube(Curve(2, (x, .030, z), (x * 1.03, .040 + (h * .5), z), (x * 1.01, .040 + h, z)), [.021, .020, .018, .017, .015], p, 7), Ball(.019, p.Light, 8, 5).Move(x * 1.01, .042 + h, z));
+      m.Add(Tube([(x, .040 + (h * .40), z), (x + .044, .040 + (h * .78), z + .010)], [.015, .011], p, 6), Ball(.015, p.Light, 7, 5).Move(x + .044, .042 + (h * .78), z + .010));
+      m.Add(Tube([(x, .040 + (h * .55), z), (x - .036, .040 + (h * .86), z + .014)], [.013, .010], p, 6), Ball(.013, p.Light, 7, 5).Move(x - .036, .042 + (h * .86), z + .014));
+    }
+    // Buoys show the way in, and there is always somebody already moored.
+    foreach (var (x, z) in ((double, double)[])[(-.110, .335), (.120, .330)]) m.Add(Lathe(9, Cream, .004, (.030, -.010), (.036, .018), (.020, .052, Tint), (.007, .096, Tint)).Move(x, 0, z), Ball(.012, GlowFire, 7, 5).Move(x, .104, z));
+    m.Add(Hull(Oak, .005, (-.030, .040, -.075), (.030, .040, -.075), (-.040, .044, 0), (.040, .044, 0), (0, .054, .095), (-.018, .006, -.060), (.018, .006, -.060), (0, .006, .050)).Turn(-38).Move(-.060, 0, .080), Crate(.044).Turn(-30).Move(-.066, .038, .070));
+    return m.Add(Flag(.330, .140, .090).Move(.205, .050, -.245));
   }
 
   private static Mesh Tuft(Paint paint, double h, int blades, int seed) {

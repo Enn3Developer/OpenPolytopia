@@ -255,6 +255,8 @@ public static partial class TechCatalog {
     BuildingType.Fungi => "Grows for three turns, with one more population each, and poisons the enemies who walk on it",
     BuildingType.Mycelium => "Its roots join the cities within 3 tiles; units next to it get 4 health back every turn, and no poison lasts",
     BuildingType.Clathrus => "A star every turn for all the algae around it, and it poisons the enemies who swim by",
+    BuildingType.AquaFarm => "Windmills next to it grind kelp as if it were a crop",
+    BuildingType.Atoll => "Its currents join the cities, and the other atolls, that are no more than 3 tiles of water away",
     BuildingType.Temple or BuildingType.ForestTemple or BuildingType.MountainTemple or BuildingType.WaterTemple =>
       "Worth more points the older it gets",
     BuildingType.AltarOfPeace or BuildingType.EmperorsTomb or BuildingType.EyeOfGod or BuildingType.GateOfPower or

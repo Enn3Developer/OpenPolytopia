@@ -96,6 +96,8 @@ internal sealed partial class Almanac {
     BuildingType.MountainTemple => "It goes on any mountain inside your borders.",
     BuildingType.Port => "It goes on the water next to land, inside your borders.",
     BuildingType.WaterTemple or BuildingType.Clathrus => "It goes on any water inside your borders, deep or not.",
+    BuildingType.AquaFarm => "It goes in the open sea where there is kelp, inside your borders.",
+    BuildingType.Atoll => "It goes on any water inside your borders, deep or not. If there was kelp, it's gone after that.",
     BuildingType.Algae => "They grow on any water inside your borders that isn't frozen.",
     BuildingType.Outpost => "It goes on frozen water inside your borders.",
     BuildingType.IceBank => "It goes on a field or on frozen water, inside your borders.",
@@ -112,6 +114,7 @@ internal sealed partial class Almanac {
     BuildingType.Hunting => Land.Animal,
     BuildingType.Fishing => Land.Fish,
     BuildingType.Farm or BuildingType.Fungi => Land.Crop,
+    BuildingType.AquaFarm => Land.Kelp,
     BuildingType.Mine => Land.Ore,
     _ => null,
   };
@@ -130,11 +133,11 @@ internal sealed partial class Almanac {
 
   private Section? Partners(BuildingType type) {
     var next = new List<Link>();
-    // Fungi go to the mill like any other crop.
-    var crop = type == BuildingType.Fungi ? BuildingType.Farm : type;
+    // Fungi and kelp go to the mill like any other crop.
+    var crop = type is BuildingType.Fungi or BuildingType.AquaFarm ? BuildingType.Farm : type;
     if (Buildings[type]!.AdjacentTo is { } feeder) {
       next.Add(new Link(IdOf(feeder), "Around it"));
-      if (feeder == BuildingType.Farm) next.Add(new Link(IdOf(BuildingType.Fungi), "For Cymanti"));
+      if (feeder == BuildingType.Farm) next.AddRange([new Link(IdOf(BuildingType.Fungi), "For Cymanti"), new Link(IdOf(BuildingType.AquaFarm), "For Aquarion")]);
       next.Add(new Link(IdOf(BuildingType.Market), "Sells the work"));
     }
     next.AddRange(_buildingTypes.Where(other => Buildings[other]?.AdjacentTo == crop).Select(other => new Link(IdOf(other), "Next to it")));
@@ -143,7 +146,7 @@ internal sealed partial class Almanac {
     if (type == BuildingType.Algae) next.Add(new Link(IdOf(BuildingType.Clathrus), "Next to them"));
     if (type == BuildingType.Sanctuary) next.Add(new Link(IdOf(Land.Animal), "Around it"));
     if (type == BuildingType.Port) next.Add(new Link(IdOf(TroopType.Raft), "What sails from it"));
-    if (type is BuildingType.Port or BuildingType.Road or BuildingType.Bridge or BuildingType.Outpost or BuildingType.Mycelium) next.Add(new Link(Lessons.TRADE));
+    if (type is BuildingType.Port or BuildingType.Road or BuildingType.Bridge or BuildingType.Outpost or BuildingType.Mycelium or BuildingType.Atoll) next.Add(new Link(Lessons.TRADE));
     return next.Count == 0 ? null : new Section("What goes with it", new Cards(next));
   }
 
@@ -160,8 +163,12 @@ internal sealed partial class Almanac {
     if (building.NotFor is not { Length: > 0 } strangers) return null;
     return new Section("What others have instead", new Cards([.. strangers.Select(tribe =>
       Same(tribe, own: true) is { } other ? new Link(IdOf(other), TechCatalog.TribeName(tribe))
-      // Elyrion have better plans for the animals.
-      : type == BuildingType.Hunting ? new Link(IdOf(TroopType.Polytaur), TechCatalog.TribeName(tribe)) : new Link(IdOf(tribe), "Nothing"))])) { Aside = true };
+      : type switch {
+        // Elyrion have better plans for the animals, and Aquarion have never needed a boat.
+        BuildingType.Hunting => new Link(IdOf(TroopType.Polytaur), TechCatalog.TribeName(tribe)),
+        BuildingType.Port => new Link(IdOf(BuildingType.Atoll), TechCatalog.TribeName(tribe)),
+        _ => new Link(IdOf(tribe), "Nothing"),
+      })])) { Aside = true };
   }
 
   // Land ----------------------------------------------------------------------------------------------------------------
@@ -191,7 +198,7 @@ internal sealed partial class Almanac {
       new Section("What fits there", new Cards([new Link(IdOf(Land.Fish)), .. BuiltOn(TileKind.Water)], Small: true)));
     yield return Write(Land.Ocean, "Sea", "Deep, dark and far from everything. Ships have to learn how to cross it.", "sea deep",
       new Section("What it takes", new Cards([ToTech(TechIds.SAILING, null)])),
-      new Section("What is there", new Cards([new Link(IdOf(Land.Starfish)), new Link(IdOf(Land.Ruin))])),
+      new Section("What is there", new Cards([new Link(IdOf(Land.Starfish)), new Link(IdOf(Land.Kelp)), new Link(IdOf(Land.Ruin))])),
       new Section("What fits there", new Cards([new Link(IdOf(BuildingType.WaterTemple))])));
 
     yield return Resource(Land.Fruit, "It grows on fields, and asks for nothing but somebody who knows when it's ripe.", rates => rates.SpawnRate.FruitRate, [new Link(IdOf(BuildingType.Fruit), PriceOf(BuildingType.Fruit))]);
@@ -203,6 +210,9 @@ internal sealed partial class Almanac {
     yield return Write(Land.Starfish, "Resource", "A star that has fallen into the sea and has decided to stay.", "stars money sea",
       new Section("What to do with it", new Words($"A ship that starts its turn there picks it up: {TileActions.STARFISH_STARS}★, and the turn of the ship. Whoever swims or flies can do it too."), new Cards([ToTech(TechIds.NAVIGATION, null)])),
       new Section("Where it is", new Cards([new Link(IdOf(Land.Ocean)), new Link(IdOf(Land.Water))])));
+    yield return Write(Land.Kelp, "Resource", "A forest that has moved to the open sea. Most people sail around it. Aquarion saw a field.", "crop sea aquarion harvest people",
+      new Section("What to do with it", new Cards([new Link(IdOf(BuildingType.AquaFarm), PriceOf(BuildingType.AquaFarm))])),
+      new Section("Where it is", new Words("In the open sea, not far from cities and villages, and only in matches with somebody who can use it."), new Cards([new Link(IdOf(Land.Ocean)), new Link(IdOf(TribeType.Aquarion))])));
 
     yield return Write(Land.Village, "Place", "A few houses, and nobody who rules them. Yet.", "town capture take",
       new Section("What to do with it", new Words("Bring a unit here, wait for your next turn, and take it: it becomes a city of yours, with the land around it."), new Cards([new Link(Lessons.VILLAGES), new Link(IdOf(Land.City))])),

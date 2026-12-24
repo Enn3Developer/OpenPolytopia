@@ -39,6 +39,7 @@ internal sealed partial class Gazette : Control {
     "LOST: daylight, around five. A candle has been lit.",
     "PERSONAL: veterans have names now. Use them.",
     "NOTICE: things on the table can be touched.",
+    "JOBS: farmers who can hold their breath. Ask Aquarion.",
   ];
 
   private readonly Control _stage;

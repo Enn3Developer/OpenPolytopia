@@ -94,6 +94,8 @@ public static partial class TechCatalog {
     BuildingType.TowerOfWisdom => "For those who know everything there is to know.",
     BuildingType.Mycelium => "Roots that run below the ground from one city to the next, and a soft place to lie down when it hurts.",
     BuildingType.Clathrus => "It feeds on the algae around it, gives stars back, and smells of trouble.",
+    BuildingType.AquaFarm => "Kelp in straight rows, and a farmer who has never had to water anything.",
+    BuildingType.Atoll => "A ring of coral with a door in it. Whoever swims from one city to the next stops here for the news.",
     _ => "",
   };
 
@@ -133,6 +135,7 @@ public static partial class TechCatalog {
     "ice_bank" => "Frozen assets, in the most literal way.",
     "waterways" => "A flooded road is still a road, and much more fun.",
     "tridentions" => "Three points are better than one.",
+    "aquaculture" => "Why run after dinner, when one can plant it?",
     "mycelium" => "One mushroom talks to another, and suddenly there is fruit for everybody.",
     "fungi" => "Others see a stain on the ground. You see dinner.",
     "hexapods" => "Six legs, no saddle, same idea.",

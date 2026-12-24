@@ -6,9 +6,9 @@ using System.Linq;
 using Godot;
 
 /// <summary>What carries goods where there are no roads.</summary>
-public enum TradeWay { Sea, Roots }
+public enum TradeWay { Sea, Roots, Currents }
 
-/// <summary>A way from one harbor, city or mycelium to another, tile by tile, both ends included.</summary>
+/// <summary>A way from one harbor, city, mycelium or atoll to another, tile by tile, both ends included.</summary>
 public sealed record TradeRoute(TradeWay Way, IReadOnlyList<Vector2I> Tiles) {
   public Vector2I Start => Tiles[0];
   public Vector2I End => Tiles[^1];
@@ -18,14 +18,16 @@ public sealed record TradeRoute(TradeWay Way, IReadOnlyList<Vector2I> Tiles) {
 
 /// <summary>
 /// Everything a capital trades with. Goods follow roads, which cities and villages are part of, cross the water from one
-/// harbor to another that is close enough, and travel along the roots of a mycelium. They go through the land of friends
-/// but not of enemies, and never into the unknown.
+/// harbor to another that is close enough, and travel along the roots of a mycelium or with the currents around an atoll.
+/// They go through the land of friends but not of enemies, and never into the unknown.
 /// </summary>
 public sealed class TradeNetwork {
   /// <summary>The most water, or ice, between two harbors that trade with each other.</summary>
   public const int SEA_REACH = 5;
   /// <summary>How far the roots of a mycelium go to find a city, or another mycelium.</summary>
   public const int ROOT_REACH = 3;
+  /// <summary>How far the currents around an atoll go to find a city, or another atoll.</summary>
+  public const int CURRENT_REACH = 3;
 
   private readonly IMatch _match;
   private readonly int _player;
@@ -63,7 +65,11 @@ public sealed class TradeNetwork {
                      TroopMovement.FollowsBridges(_match.Grid[at], _match.Grid[to], to - at));
       if (IsHarbor(at)) next = next.Concat(Reach(at, TradeWay.Sea, SEA_REACH + 1, IsHarbor, IsOpenWater));
       if (IsMycelium(at)) next = next.Concat(Reach(at, TradeWay.Roots, ROOT_REACH, to => IsMycelium(to) || IsCity(to), IsSoil));
-      else if (IsCity(at)) next = next.Concat(Reach(at, TradeWay.Roots, ROOT_REACH, IsMycelium, IsSoil));
+      else if (IsAtoll(at)) next = next.Concat(Reach(at, TradeWay.Currents, CURRENT_REACH, to => IsAtoll(to) || IsCity(to), IsWet));
+      else if (IsCity(at)) {
+        next = next.Concat(Reach(at, TradeWay.Roots, ROOT_REACH, IsMycelium, IsSoil))
+          .Concat(Reach(at, TradeWay.Currents, CURRENT_REACH, IsAtoll, IsWet));
+      }
       foreach (var to in next.ToList()) {
         if (visited.Add(to)) queue.Enqueue(to);
       }
@@ -137,6 +143,13 @@ public sealed class TradeNetwork {
 
   private bool IsMycelium(Vector2I position) =>
     Construction.IsMycelium(_match.Grid[position]) && _match.Grid[position].Owner != 0 && IsOpen(position);
+
+  private bool IsAtoll(Vector2I position) =>
+    Construction.IsAtoll(_match.Grid[position]) && _match.Grid[position].Owner != 0 && IsOpen(position);
+
+  /// <summary>Currents go wherever there is water, deep or not, and through flooded land.</summary>
+  private bool IsWet(Vector2I position) =>
+    (TroopMovement.IsWater(_match.Grid[position]) || _match.GetOverlay(position) == TileOverlay.Flooded) && IsOpen(position);
 
   /// <summary>Roots find their way below fields and forests, and through algae.</summary>
   private bool IsSoil(Vector2I position) =>

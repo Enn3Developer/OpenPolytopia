@@ -33,6 +33,8 @@ public partial class TerrainGeneration(
   private const int MAX_CAPITAL_MOUNTAINS = 2;
   private const int MIN_CAPITAL_RESOURCES = 2;
   private const int RUINS_DIVISOR = 40;
+  /// <summary>How much of the open sea around cities and villages has kelp, when Aquarion play.</summary>
+  private const float KELP_RATE = 0.6f;
   private const int STARFISH_DIVISOR = 25;
   private const int STARFISH_SPACING = 2;
   private const int VILLAGE_DISTANCE = 3;
@@ -106,6 +108,7 @@ public partial class TerrainGeneration(
     await GenerateResourcesAsync();
     await GenerateRuinsAsync();
     await GenerateStarfishAsync();
+    GrowKelp();
   }
 
   private async Task GenerateLandAsync() {
@@ -701,6 +704,12 @@ public partial class TerrainGeneration(
       // Whoever knows nothing yet learns what there is more of.
       var branch = tribe?.StartingBranch ?? new[] { BranchType.Organization, BranchType.Hunting, BranchType.Fishing }.MaxBy(b => neighbors.Count(n => IsBranchResource(grid[n], b)));
 
+      // The sea follows those who were born in it, even into the desert.
+      if (players[p].Tribe == TribeType.Aquarion) {
+        var fish = neighbors.Count(n => grid[n] is { Kind: TileKind.Water, Modifier: (int)WaterTileModifier.Fish });
+        while (fish++ < MIN_CAPITAL_RESOURCES && PlaceFish(neighbors)) { }
+      }
+
       // Whoever starts as a farmer needs something to farm; for Cymanti these are the spores.
       if (tribe?.StartingTech == TechIds.FARMING) {
         var crops = neighbors.Count(n => IsCrop(grid[n]));
@@ -714,6 +723,21 @@ public partial class TerrainGeneration(
         count++;
       }
     }
+  }
+
+  /// <summary>Puts fish in empty water, or digs a pond for them.</summary>
+  private bool PlaceFish(List<uint> neighbors) {
+    if (PlaceOnRandom(neighbors, TileKind.Water, (ref Tile t) => t.SetTileModifier(WaterTileModifier.Fish))) return true;
+    var land = neighbors.Where(n => grid[n].Kind is TileKind.Field or TileKind.Forest or TileKind.Mountain && !grid[n].Ruin).ToList();
+    if (land.Count == 0) return false;
+    // Better where there is nothing else to lose.
+    var empty = land.Where(n => grid[n].Modifier == 0).ToList();
+    var spots = empty.Count > 0 ? empty : land;
+    grid.ModifyTile(spots[_rng.Next(spots.Count)], (ref Tile t) => {
+      t.Kind = TileKind.Water;
+      t.SetTileModifier(WaterTileModifier.Fish);
+    });
+    return true;
   }
 
   private static bool IsCrop(Tile tile) =>
@@ -852,6 +876,18 @@ public partial class TerrainGeneration(
       if (isCrowded) continue;
       grid.ModifyTile(index, (ref Tile t) => t.Modifier = (int)WaterTileModifier.Star);
       left--;
+    }
+  }
+
+  /// <summary>
+  /// Kelp is only there for Aquarion, so it doesn't grow on other maps. It comes after everything else, and nothing else
+  /// changes because of it.
+  /// </summary>
+  private void GrowKelp() {
+    if (!Array.Exists(players, player => player.Tribe == TribeType.Aquarion)) return;
+    for (var i = 0u; i < grid.Size * grid.Size; i++) {
+      if (_zoneMap[i] is not ZONE_TERRITORY and not ZONE_BORDER || grid[i] is not { Kind: TileKind.Ocean, Modifier: 0, Ruin: false }) continue;
+      if (_rng.NextSingle() < KELP_RATE) grid.ModifyTile(i, (ref Tile t) => t.SetTileModifier(OceanTileModifier.Kelp));
     }
   }
 

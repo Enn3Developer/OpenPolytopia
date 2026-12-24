@@ -90,6 +90,7 @@ public partial class Game {
       if (building.ConsumesResource) t.Modifier = 0;
       if (building.Wonder != Wonder.None) t.Wonder = building.Wonder;
       if (type == BuildingType.Mycelium) Construction.Plant(ref t);
+      if (type == BuildingType.Atoll && Construction.HasKelp(t)) t.Modifier = 0;
       // The spores stay in the ground, whatever happens to the fungi.
       if (type == BuildingType.Fungi) (t.Kind, t.Modifier) = (TileKind.Field, (int)FieldTileModifier.Crop);
     });
@@ -334,8 +335,8 @@ public partial class Game {
 
   /// <summary>Goes through the mills and forges around that work what a building produces.</summary>
   private void FeedNeighbors(Vector2I position, BuildingType type, Action<uint, PlayerState, uint> feed) {
-    // Fungi go to the mill like any other crop.
-    var product = type == BuildingType.Fungi ? BuildingType.Farm : type;
+    // Fungi and kelp go to the mill like any other crop.
+    var product = type is BuildingType.Fungi or BuildingType.AquaFarm ? BuildingType.Farm : type;
     foreach (var neighbor in this.NeighborsOf(position)) {
       if (Construction.TypeAt(this, neighbor) is not { } worker || Buildings[worker] is not { } mill ||
           mill.AdjacentTo != product || mill.AdjacentPopulation == 0)

@@ -7,7 +7,7 @@ using Godot;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
 
-/// <summary>The ways of trade: a line of dashes from harbor to harbor, as on a nautical chart, and roots below the grass.</summary>
+/// <summary>The ways of trade: a line of dashes from harbor to harbor or around an atoll, as on a nautical chart, and roots below the grass.</summary>
 public partial class BoardRenderer {
   private const float DASH_GAP = 0.225f;
   /// <summary>Water left free in front of a harbor.</summary>
@@ -68,7 +68,7 @@ public partial class BoardRenderer {
     EnsureInitialized();
     if (_lastState is not { } state || route.Tiles.Count < 2) return;
     var tiles = route.Tiles.ToList();
-    var atSea = route.Way == TradeWay.Sea;
+    var atSea = route.Way != TradeWay.Roots;
     var merchant = _models[atSea ? "fx/merchant" : "fx/venom"].Place(color);
     merchant.Visible = false;
     _effectsRoot.AddChild(merchant);

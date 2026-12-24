@@ -8,7 +8,7 @@ internal enum Chapter { Rules, Units, Buildings, Land, Tech, Tribes }
 
 /// <summary>Everything about the land that is neither built nor walks around.</summary>
 internal enum Land {
-  Field, Forest, Mountain, Water, Ocean, Fruit, Crop, Animal, Ore, Fish, Starfish, Village, City, Ruin, Lighthouse, Fog, Ice, Flooded, Spores,
+  Field, Forest, Mountain, Water, Ocean, Fruit, Crop, Animal, Ore, Fish, Starfish, Kelp, Village, City, Ruin, Lighthouse, Fog, Ice, Flooded, Spores,
 }
 
 /// <summary>A number in an entry: the miniature that stands for it, its name, how much it is.</summary>

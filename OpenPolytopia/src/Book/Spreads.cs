@@ -57,7 +57,7 @@ internal sealed class Spreads {
     Begin(book, Chapter.Buildings,
       ([Works("For the city", book.Works), Works("Temples", book.Temples)], [Works("Monuments", book.Wonders), Works("Only for some tribes", book.OwnWorks)]));
     Begin(book, Chapter.Land,
-      ([Lands("Land and sea", Land.Field, Land.Forest, Land.Mountain, Land.Water, Land.Ocean), Lands("What it gives", Land.Fruit, Land.Crop, Land.Animal, Land.Ore, Land.Fish, Land.Starfish)],
+      ([Lands("Land and sea", Land.Field, Land.Forest, Land.Mountain, Land.Water, Land.Ocean), Lands("What it gives", Land.Fruit, Land.Crop, Land.Animal, Land.Ore, Land.Fish, Land.Starfish, Land.Kelp)],
         [Lands("Places", Land.Village, Land.City, Land.Ruin, Land.Lighthouse, Land.Fog),
          new Shelf("What covers it", [Almanac.IdOf(Land.Ice), Almanac.IdOf(Land.Flooded), Almanac.IdOf(Land.Spores), Almanac.IdOf(BuildingType.Algae), Almanac.IdOf(BuildingType.Fungi)])]));
 

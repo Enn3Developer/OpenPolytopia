@@ -93,6 +93,8 @@ internal sealed partial class PlateMaker {
       BuildingType.Algae => On(".~", "~~").Put("ground/*", 0, 0, size: 1.2f).Put("buildings/algae", 1, 1).Put("buildings/algae", 0, 1, yaw: 90f),
       BuildingType.Mycelium => On("..", "..").City(0, 0, 2).Put("buildings/mycelium", 1, 1).Put("terrain/root_diagonal", 1, 1, yaw: 225f, size: 1f).Put("terrain/root_diagonal", 0, 0, yaw: 45f, size: 1f).Put("ground/*", 1, 0).Put("ground/*", 0, 1),
       BuildingType.Clathrus => On("~~", "~~").Put("buildings/algae", 0, 0).Put("buildings/algae", 1, 0, yaw: 90f).Put("buildings/algae", 0, 1, yaw: 180f).Put("buildings/clathrus", 1, 1),
+      BuildingType.AquaFarm => On("~o", "oo").Put("resources/kelp", 1, 0, yaw: 60f, size: 1.15f).Put("resources/kelp", 0, 1, yaw: 200f, size: 1.15f).Put("buildings/aqua_farm", 1, 1),
+      BuildingType.Atoll => On(".~", "~~").City(0, 0, 2).Put("buildings/atoll", 1, 1),
       _ when Portraits.MonumentFile(type) is { } monument => On("f.", "..").Put("ground/*", 1, 0).Put("ground/*", 0, 1, yaw: 90f).Put(monument, 1, 1, size: 1.15f),
       _ => On(".").Put("buildings/ruin", 0, 0),
     };
@@ -119,6 +121,7 @@ internal sealed partial class PlateMaker {
       Land.Ocean => Here("~o", "oo").Unit(TroopType.Scout, 1, 1, SIDEWAYS, Common, dx: -0.2f, dz: -0.2f),
       Land.Fish => Here("~~", "~~").Put("resources/fish", 1, 1, yaw: 30f, size: 1.15f).Put("resources/fish", 0, 0, yaw: 80f, size: 1.15f),
       Land.Starfish => Here("~~", "oo").Put("resources/starfish", 1, 1, yaw: 20f, size: 1.3f),
+      Land.Kelp => Here("~o", "oo").Put("resources/kelp", 1, 1, yaw: 20f, size: 1.15f).Put("resources/kelp", 1, 0, yaw: 200f, size: 1.15f),
       Land.Village => Here("f.", "..").Put("ground/*", 1, 0).Put("ground/*", 0, 1, yaw: 90f).Put("buildings/village", 1, 1),
       Land.City => Here("..", "..").City(0, 0, 5, capital: true, wall: true).City(1, 0, 3).City(0, 1, 1).Put("ground/*", 1, 1),
       Land.Ruin => Here("ff", "f.").Put("buildings/ruin", 1, 1, yaw: 20f, size: 1.05f),
@@ -158,7 +161,7 @@ internal sealed partial class PlateMaker {
     ["building", var name] when Enum.Parse<BuildingType>(name) is var type => type switch {
       BuildingType.Hunting => 'b',
       BuildingType.Outpost => 'i',
-      _ => book.Buildings[type]!.Kind switch { TileKind.Forest => 't', TileKind.Mountain => 'm', TileKind.Water => '~', _ => '.' },
+      _ => book.Buildings[type]!.Kind switch { TileKind.Forest => 't', TileKind.Mountain => 'm', TileKind.Water => '~', TileKind.Ocean => 'o', _ => '.' },
     },
     _ => '.',
   };

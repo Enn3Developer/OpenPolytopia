@@ -278,6 +278,7 @@ public static partial class BotBrain {
       BuildingType.Sanctuary => Construction.SanctuaryStars(game, position) * 0.6,
       BuildingType.Clathrus => Construction.ClathrusStars(game, turn.BotId, position) * 0.6,
       BuildingType.Mycelium => !city.Connected && HasCityNear(turn, position) ? 1.5 : 0.0,
+      BuildingType.Atoll => score + (!city.Connected && HasCityNear(turn, position) ? 1.5 : 0.0),
       BuildingType.IceBank => 0.3,
       _ when building.IsTemple => turn.Bot.Stars >= building.Cost + PLAN_AHEAD_STARS ? score : 0.0,
       BuildingType.Windmill or BuildingType.Sawmill or BuildingType.Forge when population == 0 => 0.0,
@@ -286,7 +287,9 @@ public static partial class BotBrain {
     };
   }
 
-  /// <summary>Whether the roots of a mycelium could find a city of the bot other than the one it grows in.</summary>
+  /// <summary>
+  /// Whether the roots of a mycelium, or the currents around an atoll, could find a city of the bot other than its own.
+  /// </summary>
   private static bool HasCityNear(BotTurn turn, Vector2I position) => turn.Game.CityIdsOf(turn.BotId).Any(id =>
     id != (uint)turn.Game.Grid[position].City &&
     MatchExtensions.Distance(position, turn.Game.Grid.IndexToGridPosition(turn.Game.Cities.GetIndex(id))) <=
@@ -316,6 +319,7 @@ public static partial class BotBrain {
           TechIds.FISHING => (land.Fish * 4.0 * turn.Nature.Thrift) + (land.Water > 0 ? 1.0 : 0.0),
           "farming" => land.Crops * 4.5 * turn.Nature.Thrift,
           "mining" => land.Ore * 4.5 * turn.Nature.Thrift,
+          TechIds.RAMMING => 1.5 + (land.Kelp * 4.5 * turn.Nature.Thrift),
           TechIds.FORESTRY => land.Forest * 2.2 * turn.Nature.Thrift,
           TechIds.DIPLOMACY => turn.Nature.Trust * 6.0,
           TechIds.SAILING => land.Water > 0 ? 3.0 + (land.Water * 0.5) : 0.5,
@@ -347,7 +351,7 @@ public static partial class BotBrain {
   }
 
   private readonly record struct LandSurvey(int Fruit, int Crops, int Animals, int Fish, int Ore, int Forest, int Water,
-    int Mountains);
+    int Mountains, int Kelp);
 
   /// <summary>Counts what the bot's land still has to offer.</summary>
   private static LandSurvey SurveyLand(BotTurn turn) {
@@ -365,6 +369,7 @@ public static partial class BotBrain {
         (TileKind.Water, (int)WaterTileModifier.Fish) =>
           survey with { Fish = survey.Fish + 1, Water = survey.Water + 1 },
         (TileKind.Water, _) => survey with { Water = survey.Water + 1 },
+        (TileKind.Ocean, (int)OceanTileModifier.Kelp) => survey with { Kelp = survey.Kelp + 1 },
         (TileKind.Mountain, (int)MountainTileModifier.Ore) => survey with { Ore = survey.Ore + 1 },
         _ => survey
       };

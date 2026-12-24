@@ -329,11 +329,18 @@ public partial class BoardRenderer {
       case WaterTileBuilding.Clathrus:
         Put(site, "buildings/clathrus", BuildingSpot(site), size: BuildingSize(site));
         return;
+      case WaterTileBuilding.Reef:
+        Put(site, Construction.IsAquaFarm(tile) ? "buildings/aqua_farm" : "buildings/atoll", BuildingSpot(site), size: BuildingSize(site));
+        return;
     }
 
     var spot = site.Occupied ? new Vector3(-0.24f, 0f, -0.20f) : Vector3.Zero;
     var size = site.Occupied ? 0.80f : 1.15f;
-    // Water and ocean number their resources in the same way.
+    if (Construction.HasKelp(tile)) {
+      Put(site, "resources/kelp", spot, Chance(site.Hash, 9) * 360f, size);
+      return;
+    }
+    // Water and ocean number the others in the same way.
     switch (tile.GetTileModifier<WaterTileModifier>()) {
       case WaterTileModifier.Fish: Put(site, "resources/fish", spot, Chance(site.Hash, 9) * 60f, size); break;
       case WaterTileModifier.Star: Put(site, "resources/starfish", spot, Chance(site.Hash, 9) * 72f, size); break;

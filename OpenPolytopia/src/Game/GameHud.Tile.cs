@@ -306,6 +306,7 @@ public partial class GameHud {
       facts.Add((TechCatalog.BuildingDisplayName(building), hint));
     if (tile.Ruin) facts.Add(("Ancient Ruin", "a unit that starts its turn here can examine it"));
     if (ResourceName(tile) == "Starfish") facts.Add(("Starfish", "8 stars for a ship that starts its turn here, with Navigation"));
+    if (Construction.HasKelp(tile) && !Construction.IsAquaFarm(tile)) facts.Add(("Kelp", state.TribeOf(state.MyPlayerId) == TribeType.Aquarion ? "room for an Aqua Farm" : "only Aquarion know how to farm it"));
     if (tile.Roads) facts.Add(("Road", "from road to road units move twice as far"));
     if (IsLighthouse(state, pos)) facts.Add(("Lighthouse", "one in every corner: finding it brings people to your capital"));
     if (SeesSpores(state, pos)) facts.Add(("Spores", "fungi grow here, a little taller every turn"));
@@ -564,6 +565,7 @@ public partial class GameHud {
     (TileKind.Forest, (int)ForestTileModifier.Animal) => "Animal",
     (TileKind.Water or TileKind.Ocean, (int)WaterTileModifier.Fish) => "Fish",
     (TileKind.Water or TileKind.Ocean, (int)WaterTileModifier.Star) => "Starfish",
+    (TileKind.Ocean, (int)OceanTileModifier.Kelp) => "Kelp",
     _ => null,
   };
 }
