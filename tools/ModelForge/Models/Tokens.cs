@@ -14,7 +14,7 @@ public static class Tokens {
     foreach (var (name, build) in ((string, Func<Mesh>)[])[
       ("star", Star), ("coin", Coin), ("heart", Heart), ("sword", Sword), ("shield", Shield), ("boot", Boot), ("bow", Bow), ("meeple", Meeple), ("crown", Crown),
       ("book", Book), ("map", Map), ("chronicle", Chronicle), ("bubble", Bubble), ("spyglass", Spyglass), ("bell", Bell), ("flag", Flag), ("door", Door),
-      ("hourglass", Hourglass), ("trophy", Trophy), ("lock", Lock), ("robot", Robot), ("sapling", Sapling), ("torch", Torch), ("hammer", Hammer), ("ice", Ice), ("bomb", Bomb),
+      ("hourglass", Hourglass), ("trophy", Trophy), ("lock", Lock), ("robot", Robot), ("camera", Camera), ("sapling", Sapling), ("torch", Torch), ("hammer", Hammer), ("ice", Ice), ("bomb", Bomb),
       ("campfire", Campfire), ("medal", Medal), ("potion", Potion), ("horn", Horn), ("magnifier", Magnifier), ("starfish", Starfish), ("axe", Axe), ("snowflake", Snowflake),
       ("note", Note), ("gear", Gear), ("anchor", Anchor), ("stool", Stool), ("signpost", Signpost),
       ("cat", Cat), ("bear", Bear), ("rabbit", Rabbit), ("duck", Duck), ("whale", Whale), ("turtle", Turtle), ("elephant", Elephant), ("fox", Fox),
@@ -194,6 +194,14 @@ public static class Tokens {
 
   private static Mesh Lock() => Mesh.Of(
     Tube(Curve(3, (-.092, -.010, 0), (-.092, .100, 0), (0, .196, 0), (.092, .100, 0), (.092, -.010, 0)), [.030], Steel, 7), Shapes.Block(.300, .240, .120, Brass, .026).Lift(-.096), Shapes.Block(.216, .160, .020, Gold, .010).Move(0, -.096, .060), Shapes.Block(.050, .050, .016, Ink, .010).Move(0, -.070, .070), Shapes.Block(.026, .070, .016, Ink, .004).Move(0, -.110, .070));
+
+  /// <summary>A box camera: walnut and leather, with a brass lens and a bellows that has seen a lot.</summary>
+  private static Mesh Camera() => Mesh.Of(
+    Shapes.Block(.380, .260, .150, Walnut, .024).Lift(-.020), Shapes.Block(.392, .050, .162, Brass, .012).Lift(-.140), Shapes.Block(.392, .040, .162, Brass, .012).Lift(.104),
+    Shapes.Block(.120, .070, .110, Walnut.Light, .014).Move(-.020, .150, 0), Shapes.Block(.064, .040, .020, Ink, .006).Move(-.020, .152, .054), Peg(.026, .040, Crimson, .006, 8).Move(.130, .120, 0),
+    Lathe(16, Iron, .008, (.112, 0), (.104, .040)).Tip(90).Move(-.010, -.016, .074), Lathe(16, Brass, .008, (.092, 0), (.092, .050), (.076, .062)).Tip(90).Move(-.010, -.016, .106),
+    Lathe(14, Navy, .004, (.070, 0), (.050, .016), (0, .024)).Smooth(true).Tip(90).Move(-.010, -.016, .160), Ball(.014, Snow, 7, 4).Move(-.036, .012, .176),
+    Shapes.Block(.050, .034, .014, GlowSpirit, .006).Move(.138, .056, .078)).Turn(-14);
 
   private static Mesh Robot() => Mesh.Of(
     Shapes.Block(.330, .256, .230, Steel, .034).Lift(-.030), Shapes.Block(.262, .130, .030, Ink, .014).Move(0, -.004, .110), Shapes.Block(.056, .056, .020, GlowSpirit, .014).Move(-.066, 0, .126), Shapes.Block(.056, .056, .020, GlowSpirit, .014).Move(.066, 0, .126),

@@ -55,7 +55,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
         Name = p.Id == 1 ? "Alice" : "Bob",
         Tribe = (uint)p.Tribe,
         Stars = p.Stars,
-        Score = p.Score.ScoreValue,
+        Score = p.Score,
         Alive = p.Alive,
         ResearchedTechs = [.. p.TechTree.ResearchedIds()],
       })],
@@ -64,7 +64,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     };
   }
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestClientGameStateQueriesAndUpdates() {
     var packet = await BuildRealMatchStateAsync();
     var state = new ClientGameState();
@@ -112,7 +112,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     state.Winner.ShouldBe(1u);
   }
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestBoardCameraAndHudRuntimeSmoke() {
     var packet = await BuildRealMatchStateAsync();
     var state = new ClientGameState();
@@ -759,7 +759,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     try {
       var sound = SoundManager.Instance.ShouldNotBeNull("The sound manager must always be in the tree");
 
-      // All 17 procedural sound clips must play cleanly without throwing in headless mode.
+      // The sounds of a match must play without throwing in headless mode too: SoundManagerTest looks at them one by one.
       sound.PlayClick();
       sound.PlaySelect();
       sound.PlayMove();
@@ -825,7 +825,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     }
   }
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestVisualQaScreenshotCapture() {
     var outputDir = System.Environment.GetEnvironmentVariable("OPENPOLYTOPIA_VISUAL_QA_DIR");
     if (string.IsNullOrWhiteSpace(outputDir)) return;
@@ -1302,89 +1302,6 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
   }
 
   [Test]
-  public void TestAudioQaAllSeventeenSynthesizedClips() {
-    var host = new Node3D();
-    TestScene.AddChild(host);
-    try {
-      var sound = new SoundManager();
-      host.AddChild(sound);
-
-      var players = new List<AudioStreamPlayer>();
-      CollectNodes(sound, players);
-      players.ShouldNotBeEmpty();
-
-      (string Name, Action Play)[] clips = [
-        ("Click", () => sound.PlayClick()),
-        ("Select", () => sound.PlaySelect()),
-        ("Move", () => sound.PlayMove()),
-        ("Splash", () => sound.PlaySplash()),
-        ("Attack", () => sound.PlayAttack()),
-        ("Kill", () => sound.PlayKill()),
-        ("Convert", () => sound.PlayConvert()),
-        ("Build", () => sound.PlayBuild()),
-        ("Train", () => sound.PlayTrain()),
-        ("Tech", () => sound.PlayTech()),
-        ("Capture", () => sound.PlayCapture()),
-        ("LevelUp", () => sound.PlayLevelUp()),
-        ("Ruin", () => sound.PlayRuin()),
-        ("YourTurn", () => sound.PlayYourTurn()),
-        ("Error", () => sound.PlayError()),
-        ("Victory", () => sound.PlayVictory()),
-        ("Defeat", () => sound.PlayDefeat()),
-      ];
-      clips.Length.ShouldBe(17);
-
-      var seenStreams = new HashSet<AudioStreamWav>();
-      foreach (var (name, play) in clips) {
-        foreach (var player in players) {
-          player.Stop();
-          player.Stream = null;
-        }
-
-        play();
-
-        var activePlayer = players.SingleOrDefault(player => player.Stream != null);
-        activePlayer.ShouldNotBeNull($"SoundManager.Play{name}() did not assign a stream to any AudioStreamPlayer");
-        var wav = activePlayer!.Stream.ShouldBeOfType<AudioStreamWav>($"SoundManager.Play{name}() must use AudioStreamWav");
-        seenStreams.Add(wav).ShouldBeTrue($"SoundManager.Play{name}() reused another clip's AudioStreamWav");
-
-        wav.MixRate.ShouldBe(22050, $"{name}: MixRate must be 22050 Hz");
-        wav.Format.ShouldBe(AudioStreamWav.FormatEnum.Format16Bits, $"{name}: Format must be 16-bit PCM");
-        wav.Stereo.ShouldBeFalse($"{name}: clip must be mono");
-
-        var data = wav.Data;
-        data.Length.ShouldBeGreaterThanOrEqualTo(400, $"{name}: PCM data length must be >= 400 bytes");
-        (data.Length % 2).ShouldBe(0, $"{name}: 16-bit PCM byte length must be even");
-
-        var sampleCount = data.Length / 2;
-        double sumSquares = 0.0;
-        var maxAbs = 0;
-        short firstSample = 0;
-        short lastSample = 0;
-        for (var i = 0; i < sampleCount; i++) {
-          var sample = BitConverter.ToInt16(data, i * 2);
-          if (i == 0) firstSample = sample;
-          if (i == sampleCount - 1) lastSample = sample;
-          var abs = Math.Abs((int)sample);
-          if (abs > maxAbs) maxAbs = abs;
-          sumSquares += (double)sample * sample;
-        }
-
-        var rms = Math.Sqrt(sumSquares / sampleCount);
-        rms.ShouldBeGreaterThan(50.0, $"{name}: RMS energy {rms:F2} must be > 50.0");
-        maxAbs.ShouldBeLessThanOrEqualTo(32760, $"{name}: peak {maxAbs} exceeds clipping ceiling 32760");
-        Math.Abs((int)firstSample).ShouldBeLessThan(1200, $"{name}: start sample {firstSample} indicates start click");
-        Math.Abs((int)lastSample).ShouldBeLessThan(1200, $"{name}: end sample {lastSample} indicates end click");
-      }
-
-      seenStreams.Count.ShouldBe(17);
-    }
-    finally {
-      host.QueueFree();
-    }
-  }
-
-  [Test]
   public void TestWaveOneFeaturesBoardRendererCameraHudAndLobby() {
     const uint worldSize = 11;
     var grid = new Grid(worldSize);
@@ -1587,10 +1504,10 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestWaveTwoTwelveTribesFogOfWarCloudPartingAndMinimap() {
-    // 1. All 15 Tribes (12 Classic + 3 Special) in EmbeddedResources + expected StartingUnit overrides.
+    // 1. All 16 tribes (12 classic + 4 special) in EmbeddedResources + expected StartingUnit overrides.
     var tribesData = EmbeddedResources.LoadTribes();
     tribesData.ShouldNotBeNull();
-    tribesData!.Tribes.Count.ShouldBe(15);
+    tribesData!.Tribes.Count.ShouldBe(16);
     var tribes = new TribeManager();
     tribes.RegisterTribes(tribesData);
     foreach (var tribeType in Enum.GetValues<TribeType>()) {
@@ -1601,7 +1518,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     tribes[TribeType.Hoodrick]!.StartingUnit.ShouldBe(TroopType.Archer);
     tribes[TribeType.Quetzali]!.StartingUnit.ShouldBe(TroopType.Defender);
     tribes[TribeType.Polaris]!.StartingUnit.ShouldBe(TroopType.Mooni);
-    tribes[TribeType.Aquarion]!.StartingUnit.ShouldBe(TroopType.Amphibian);
+    tribes[TribeType.Aquarion]!.StartingUnit.ShouldBe(TroopType.Mermaid);
     tribes[TribeType.Cymanti]!.StartingUnit.ShouldBe(TroopType.Shaman);
 
     // 2. Build 11x11 Fog-of-War state (5x5 explored around capital at (3,3), far corner (10,10) unexplored).
@@ -2401,7 +2318,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       host.AddChild(lobby);
       var lobbyButtons = new List<Button>();
       CollectNodes(lobby, lobbyButtons);
-      var playTabBtn = lobbyButtons.Single(b => b.Text == "Play");
+      var playTabBtn = lobbyButtons.Single(b => b.Text == "Play" && b.ToggleMode);
       var lbTabBtn = lobbyButtons.Single(b => b.Text == "Leaderboard");
       var histTabBtn = lobbyButtons.Single(b => b.Text == "Profile & History");
       lbTabBtn.EmitSignal(BaseButton.SignalName.Pressed);

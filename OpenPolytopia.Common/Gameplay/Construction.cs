@@ -46,7 +46,7 @@ public static class Construction {
     return type switch {
       BuildingType.Road => tile.Kind is TileKind.Field or TileKind.Forest,
       BuildingType.Bridge => BridgeDirectionAt(match, playerId, position) != null,
-      BuildingType.WaterTemple or BuildingType.Clathrus => isWater,
+      BuildingType.WaterTemple or BuildingType.Clathrus or BuildingType.Atoll => isWater,
       // Fungi take the place of the trees that the spores have eaten.
       BuildingType.Fungi => tile.Kind == TileKind.Field || (tile.Kind == TileKind.Forest && overlay == TileOverlay.Spores),
       BuildingType.Mycelium =>
@@ -83,6 +83,7 @@ public static class Construction {
   private static bool HasResource(IMatch match, Vector2I position, BuildingType type, Building building) {
     var tile = match.Grid[position];
     if (type == BuildingType.Fungi) return HasSpores(match, position);
+    if (type == BuildingType.AquaFarm) return HasKelp(tile);
     return building.RequiresResource == ResourceType.None ||
            (BuildingManager.TryGetResourceTile(building.RequiresResource, out _, out var modifier) &&
             tile.Modifier == modifier);
@@ -114,6 +115,8 @@ public static class Construction {
     var kind = tile.Kind == TileKind.Ocean ? TileKind.Water : tile.Kind;
     if (IsMycelium(tile)) return BuildingType.Mycelium;
     if (IsIceBank(tile)) return BuildingType.IceBank;
+    if (IsAquaFarm(tile)) return BuildingType.AquaFarm;
+    if (IsAtoll(tile)) return BuildingType.Atoll;
     // Fungi and farms look the same to the tile: who owns the land tells them apart.
     if (kind == TileKind.Field && tile.Building == (int)FieldTileBuilding.Farm)
       return match.TribeOf(tile.Owner) == TribeType.Cymanti ? BuildingType.Fungi : BuildingType.Farm;
@@ -213,6 +216,18 @@ public static class Construction {
   public static bool IsClathrus(Tile tile) =>
     TroopMovement.IsWater(tile) && tile.Building == (int)WaterTileBuilding.Clathrus;
 
+  /// <summary>The crops of the sea, that only Aquarion farm.</summary>
+  public static bool HasKelp(Tile tile) => tile is { Kind: TileKind.Ocean, Modifier: (int)OceanTileModifier.Kelp };
+
+  /// <summary>
+  /// Aqua farms and atolls share a number, the last one that water has. The kelp tells them apart: a farm stays in the
+  /// middle of it, and an atoll takes its place.
+  /// </summary>
+  public static bool IsAquaFarm(Tile tile) => HasKelp(tile) && tile.Building == (int)OceanTileBuilding.Reef;
+
+  public static bool IsAtoll(Tile tile) =>
+    TroopMovement.IsWater(tile) && tile.Building == (int)WaterTileBuilding.Reef && !HasKelp(tile);
+
   public static bool IsSanctuary(Tile tile) =>
     tile.Kind == TileKind.Forest && tile.Building == (int)ForestTileBuilding.Sanctuary;
 
@@ -244,7 +259,9 @@ public static class Construction {
     var count = 0;
     foreach (var neighbor in match.NeighborsOf(position)) {
       var tile = match.Grid[neighbor];
-      if (tile.Kind == building.Kind && tile.Building == building.TileBuilding) count++;
+      if ((tile.Kind == building.Kind && tile.Building == building.TileBuilding) ||
+          (type == BuildingType.Farm && IsAquaFarm(tile)))
+        count++;
     }
     return count;
   }

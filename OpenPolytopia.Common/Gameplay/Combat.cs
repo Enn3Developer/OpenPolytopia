@@ -14,8 +14,10 @@ public readonly record struct RevoltForecast(int Stars, int Rebels, uint Damage)
 /// <summary>Who can hit whom, how hard, and what comes back.</summary>
 public static class Combat {
   private const float BOOSTED_ATTACK = 0.5f;
-  private const float TERRAIN_BONUS = 1.5f;
-  private const float WALL_BONUS = 4f;
+  /// <summary>What it's worth to know how to fortify in a city, or to stand where the land helps.</summary>
+  public const float TERRAIN_BONUS = 1.5f;
+  /// <summary>The same behind the walls of a city.</summary>
+  public const float WALL_BONUS = 4f;
   private const float POISON_PENALTY = 0.5f;
   /// <summary>The attack of a revolt on whoever holds the city.</summary>
   private const float REVOLT_ATTACK = 2f;

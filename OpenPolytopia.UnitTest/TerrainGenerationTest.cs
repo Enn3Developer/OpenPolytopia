@@ -1,6 +1,7 @@
 namespace OpenPolytopia;
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Common;
@@ -141,7 +142,7 @@ public class TerrainGenerationTest {
       if (!city.Capital) continue;
 
       var ownerTribe = players.Single(p => p.Id == city.Owner).Tribe;
-      var branch = tribes[ownerTribe]!.StartingBranch;
+      var branch = tribes[ownerTribe]!.StartingBranch!.Value;
       grid.IndexToGridPosition(index, out var cx, out var cy);
 
       var landCount = 0;
@@ -241,6 +242,49 @@ public class TerrainGenerationTest {
     for (var i = 0u; i < SIZE * SIZE; i++) {
       (archRepeat[i].Kind, archRepeat[i].Biome, archRepeat[i].Modifier, archRepeat[i].Ruin)
         .ShouldBe((archipelago[i].Kind, archipelago[i].Biome, archipelago[i].Modifier, archipelago[i].Ruin));
+    }
+  }
+
+  /// <summary>Every piece of land, from the largest, with the capitals and the villages on it.</summary>
+  private static List<(int Tiles, int Capitals, int Towns)> Lands(Grid grid) {
+    var (seen, lands) = (new HashSet<uint>(), new List<(int, int, int)>());
+    for (var start = 0u; start < SIZE * SIZE; start++) {
+      if (!IsLand(grid[start].Kind) || !seen.Add(start)) continue;
+      var (land, pending) = (new List<uint>(), new Queue<uint>([start]));
+      while (pending.TryDequeue(out var tile)) {
+        land.Add(tile);
+        for (var next = 0u; next < SIZE * SIZE; next++)
+          if (IsLand(grid[next].Kind) && Chebyshev(grid, tile, next) == 1 && seen.Add(next)) pending.Enqueue(next);
+      }
+      var towns = land.Where(tile => grid[tile].Kind == TileKind.Village).ToList();
+      lands.Add((land.Count, towns.Count(tile => grid[tile].GetCustomData<CityData>().Capital), towns.Count));
+    }
+    return [.. lands.OrderByDescending(land => land.Item1)];
+  }
+
+  [Fact]
+  public async Task TestPangeaIsOneLandWithTheSeaAround() {
+    for (var seed = 1; seed <= 12; seed++) {
+      var (grid, cities, _, players) = await GenerateMapAsync(seed, [TribeType.Imperius, TribeType.Bardur, TribeType.Oumaji, TribeType.Kickoo], MapType.Pangea);
+      var lands = Lands(grid);
+      lands[0].Tiles.ShouldBeInRange((int)(SIZE * SIZE * 0.4), (int)(SIZE * SIZE * 0.6));
+      lands[0].Capitals.ShouldBe(players.Length, "Everybody lives on it");
+      lands.Skip(1).ShouldAllBe(land => land.Tiles < 6 && land.Towns == 1);
+      // People like the coast.
+      var capitals = cities.Cities.Where(index => grid[index].GetCustomData<CityData>().Capital).ToList();
+      capitals.Count(capital => Enumerable.Range(0, (int)(SIZE * SIZE)).Any(i => !IsLand(grid[(uint)i].Kind) && Chebyshev(grid, capital, (uint)i) == 1)).ShouldBeGreaterThanOrEqualTo(3);
+    }
+  }
+
+  [Fact]
+  public async Task TestInAWaterWorldEverybodyHasASmallIslandOfTheirOwn() {
+    for (var seed = 1; seed <= 12; seed++) {
+      var (grid, _, _, players) = await GenerateMapAsync(seed, [TribeType.Imperius, TribeType.Bardur, TribeType.Oumaji, TribeType.Kickoo], MapType.WaterWorld);
+      var lands = Lands(grid);
+      lands.Sum(land => land.Tiles).ShouldBeLessThan((int)(SIZE * SIZE * 0.45));
+      lands.Count(land => land.Capitals == 1).ShouldBe(players.Length);
+      lands.ShouldAllBe(land => land.Tiles < 20 && land.Towns >= 1 && land.Towns <= 3, "Nobody goes far without a boat, and no island is there for nothing");
+      lands.Count.ShouldBeGreaterThan(players.Length + 4);
     }
   }
 

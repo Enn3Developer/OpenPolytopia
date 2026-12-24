@@ -8,6 +8,7 @@ using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
+using Server;
 
 /// <summary>
 /// A table where a match is being prepared: the seats on the left, its rules on the right. Whoever decides changes
@@ -28,17 +29,17 @@ public partial class Lobby {
   private static readonly SeatSize[] SEAT_SIZES = [new(4, 186f, 112f, 100f, 34f, 32f, 108f), new(8, 186f, 92f, 78f, 30f, 32f, 108f), new(int.MaxValue, 118f, 58f, 46f, 22f, 25f, 84f)];
 
   private static readonly (string Label, uint Size)[] WORLD_SIZES = [
-    ("Tiny (11×11)", 11), ("Normal (14×14)", 14), ("Large (18×18)", 18), ("Huge (24×24)", 24), ("Massive (30×30)", 30),
+    ("Tiny (11×11)", 11), ("Small (14×14)", 14), ("Normal (16×16)", 16), ("Large (18×18)", 18), ("Huge (20×20)", 20), ("Giant (24×24)", 24), ("Massive (30×30)", 30),
   ];
   private static readonly (string Label, MapType Type)[] MAP_TYPES = [
-    ("Continents", MapType.Continents), ("Dryland", MapType.Dryland), ("Lakes", MapType.Lakes), ("Archipelago", MapType.Archipelago),
+    ("Dryland", MapType.Dryland), ("Lakes", MapType.Lakes), ("Continents", MapType.Continents), ("Pangea", MapType.Pangea), ("Archipelago", MapType.Archipelago), ("Water World", MapType.WaterWorld),
   ];
   private static readonly (string Label, GameMode Mode, string Aim)[] GAME_MODES = [
     ("Might", GameMode.Might, "The last one standing wins"),
     ("Perfection", GameMode.Perfection, "The best score after 30 turns wins"),
     ("Glory", GameMode.Glory, "The first to 10,000 points wins"),
   ];
-  private static readonly (string Label, int Id)[] TIMERS = [("Live", TIMER_LIVE), ("24 hours each", TIMER_DAILY)];
+  private static readonly (string Label, int Id)[] TIMERS = [("Live", TIMER_LIVE), ("24 hours each", TIMER_DAILY), ("No clock", TIMER_NONE)];
   private static readonly (string Label, byte Count)[] TEAMS = [("None", 0), ("Two", 2), ("Three", 3), ("Four", 4)];
   private static readonly (string Label, byte Mode)[] DRAFTS = [("Any", DRAFT_FREE), ("All different", DRAFT_UNIQUE), ("Like the host", DRAFT_MIRROR)];
   private static readonly (string Label, byte Difficulty)[] BOTS = [("Easy", 1), ("Normal", 2), ("Hard", 3), ("Crazy", 4)];
@@ -49,7 +50,7 @@ public partial class Lobby {
   private RollingDie _die = null!;
   private Control _sign = null!;
   private Tween? _jolt;
-  private Button _addSeatButton = null!, _startButton = null!, _readyButton = null!;
+  private Button _addSeatButton = null!, _addFriendButton = null!, _startButton = null!, _readyButton = null!;
   private CheckBox _aloneCheck = null!;
 
   private Control _choices = null!, _moreOptions = null!;
@@ -87,6 +88,7 @@ public partial class Lobby {
     _tableStatus = Ui.Text("", "Strong").Sized(19).Grow();
     _tableStatus.ClipText = true;
     _addSeatButton = Ui.Button("+ Add Seat", "SmallButton", () => SendRules(seats: 1));
+    _addFriendButton = Ui.Button("+ Add Friend", "SmallButton", () => { if (Table() is { } table) AskFriend(table); }, tooltip: "One of the bots stands up for them");
     _seats = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore };
     _seats.AddThemeConstantOverride("h_separation", 8);
     _seats.AddThemeConstantOverride("v_separation", 10);
@@ -101,7 +103,7 @@ public partial class Lobby {
 
     _tableView = Ui.Panel("", Ui.Column(12,
       _sign,
-      Ui.Row(12, _tableStatus, _addSeatButton),
+      Ui.Row(8, _tableStatus, _addFriendButton, _addSeatButton),
       Ui.Scroll(_seats).Tall(),
       Ui.Row(10, back, leave, new Control().Grow(), _aloneCheck, _readyButton, _startButton))).Tall();
     _tableView.Visible = false;
@@ -151,13 +153,25 @@ public partial class Lobby {
     if (_seen != null && !ReferenceEquals(_seen, table)) TellNews(_seen, table);
     ShowName();
     _die.Visible = decides && !table.Starting;
+    _network.MeetPeople(table.Players.Where(p => !p.IsBot).Select(p => p.PlayerId));
     ShowSeats(table, decides);
     ShowRules(table, decides);
     ShowWaiting(table, decides);
     _seen = table;
   }
 
+  private static string TimerName(LobbyData table) => TIMERS.FirstOrDefault(timer => timer.Id == table.TimerMode).Label ?? "";
   private static string NameOf(LobbyData table) => table.Host is { } host ? host.Name : "Nobody";
+  /// <summary>What everybody at the table knows about a bot.</summary>
+  private static string Temperament(string bot) => BotCast.TemperOf(bot) switch {
+    Temper.Brawler => "Hits first, and asks later",
+    Temper.Builder => "Would rather build than fight",
+    Temper.Explorer => "Wants to see what is under every tile",
+    Temper.Diplomat => "Always has a treaty at hand",
+    Temper.Schemer => "Smiles until you turn around",
+    Temper.Grump => "Wants to be left alone, and makes sure of it",
+    _ => "Nobody knows much about this one",
+  };
   private static string NameOf(LobbyPlayerData player) => player.IsBot ? $"{BOTS.FirstOrDefault(bot => bot.Difficulty == player.BotDifficulty).Label ?? ""} bot".TrimStart() : player.Name;
 
   /// <summary>Says what the table is waiting for, and gives everybody the button that they need.</summary>
@@ -172,9 +186,11 @@ public partial class Lobby {
     _readyButton.SetPressedNoSignal(me.Ready);
     (_readyButton.Text, _readyButton.ThemeTypeVariation) = me.Ready ? ("Ready!", "SuccessButton") : ("I'm ready", "PrimaryButton");
     // Only who plays a turn a day has a reason to go away before the match starts.
-    _aloneCheck.Visible = decides && table.TimerMode == TIMER_DAILY && !table.Starting;
+    _aloneCheck.Visible = decides && table.TimerMode != TIMER_LIVE && !table.Starting && !_network.AtHome;
     _aloneCheck.SetPressedNoSignal(me.Ready);
     _addSeatButton.Visible = decides && !table.Starting && table.MaxPlayers < LobbyRules.MaxPlayersFor(table.WorldSize);
+    // A free chair asks for itself who wants it.
+    _addFriendButton.Visible = decides && !table.Starting && _network.AtHome && table.PlayersCount >= table.MaxPlayers && table.Players.Any(p => p.IsBot);
   }
 
   /// <summary>In one sentence, and whether the host can start.</summary>
@@ -193,7 +209,7 @@ public partial class Lobby {
   }
 
   /// <summary>Clara, Dario and Bea.</summary>
-  private static string List(IReadOnlyList<string> names) => names.Count switch {
+  internal static string List(IReadOnlyList<string> names) => names.Count switch {
     0 => "",
     1 => names[0],
     _ => $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}",
@@ -219,14 +235,14 @@ public partial class Lobby {
     var head = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
     head.AddChild(portrait);
     // In a mirror match only the host chooses, and does it for everybody.
-    if (!table.Starting && (table.TribeDraftMode == DRAFT_MIRROR ? mine && Decides(table) : mine || (decides && player.IsBot))) {
+    if (!table.Starting && (table.TribeDraftMode == DRAFT_MIRROR ? mine && Decides(table) : mine || (decides && (player.IsBot || _network.AtHome)))) {
       var change = Corner(Ui.Button("", "SmallButton", () => ChooseTribe(player), "pencil", "Change tribe"), SizeFlags.ShrinkEnd, SizeFlags.ShrinkEnd);
       change.CustomMinimumSize = new Vector2(size.Pencil, size.Pencil - 2f);
       if (size.Pencil < 30f) change.AddThemeConstantOverride("icon_max_width", 13);
       head.AddChild(change);
     }
 
-    var name = Ui.Text(player.IsBot ? "Bot" : player.Name, "Strong", align: HorizontalAlignment.Center);
+    var name = Ui.Text(player.Name, "Strong", align: HorizontalAlignment.Center);
     name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
     Control state = decides && player.IsBot ? BotLevels(table, player, size.Levels) : Ui.Text(StateOf(table, player), "Pill", player.Ready ? UiTheme.Success : UiTheme.InkSoft, HorizontalAlignment.Center);
     if (decides) state.CustomMinimumSize = state.CustomMinimumSize with { Y = LEVELS_HEIGHT };
@@ -234,7 +250,7 @@ public partial class Lobby {
     if (table.Teams > 0) words.AddChild(TeamSign(table, player, !table.Starting && (mine || decides)));
     var seat = Ui.Panel(mine ? "InsetMine" : "Inset", words);
     seat.CustomMinimumSize = new Vector2(size.Width, 0f);
-    seat.TooltipText = $"{NameOf(player)}, {TribeName(player.Tribe)}";
+    seat.TooltipText = $"{player.Name}, {TribeName(player.Tribe)}" + (player.IsBot ? $"\n{Temperament(player.Name)}" : Past(player));
     if (player == table.Host) {
       var crown = Ui.Token("crown", size.Crown);
       (crown.MouseFilter, crown.TooltipText) = (MouseFilterEnum.Pass, "Decides about the match");
@@ -244,8 +260,8 @@ public partial class Lobby {
     return seat;
   }
 
-  private static string StateOf(LobbyData table, LobbyPlayerData player) =>
-    player.IsBot ? NameOf(player) : !player.Online ? "Away" : player == table.Host ? "Host" : player.Ready ? "Ready" : "Not ready";
+  private string StateOf(LobbyData table, LobbyPlayerData player) =>
+    player.IsBot ? NameOf(player) : _network.AtHome ? player == table.Host ? "Host" : "At this computer" : !player.Online ? "Away" : player == table.Host ? "Host" : player.Ready ? "Ready" : "Not ready";
 
   private OptionButton BotLevels(LobbyData table, LobbyPlayerData bot, float width) {
     var levels = Options(BOTS, o => (o.Label, o.Difficulty));
@@ -282,11 +298,26 @@ public partial class Lobby {
     Control words = decides
       ? Ui.Button("+ Add Bot", "SmallPrimaryButton", () => _network.AddBot(table.Id, Settings.Instance?.BotDifficulty ?? 2)).Centered()
       : Ui.Text("Free seat", "Caption", UiTheme.InkFaint, HorizontalAlignment.Center);
+    if (decides && _network.AtHome) words = Ui.Column(6, words, Ui.Button("+ Add Friend", "SmallButton", () => AskFriend(table), tooltip: "Somebody who plays at this computer, one turn each").Centered());
     var seat = Ui.Panel("Inset", Ui.Column(8, Spacer(0f), meeple.Centered(), words));
     seat.CustomMinimumSize = new Vector2(size.Width, size.Head + 72f);
     seat.SelfModulate = new Color(1f, 1f, 1f, 0.5f);
     if (decides && table.MaxPlayers > LobbyRules.MIN_PLAYERS) seat.AddChild(Corner(Ui.IconButton("close", () => SendRules(seats: -1), "Take this seat away"), SizeFlags.ShrinkEnd, SizeFlags.ShrinkBegin));
     return seat;
+  }
+
+  /// <summary>Whoever is in the room can have a seat: at the end of every turn the computer goes to the next one.</summary>
+  private void AskFriend(LobbyData table) {
+    bool IsSitting(string name) => table.Players.Any(p => !p.IsBot && p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+    var known = (Settings.Instance?.Friends ?? []).Concat(Profiles.All.Where(profile => profile.Server.IsHere).Select(profile => profile.Name))
+      .Distinct(StringComparer.OrdinalIgnoreCase).Where(name => name.Length > 0 && !IsSitting(name)).Take(4).ToList();
+    _question.AskName("Who is it?", "Everybody plays at this computer, and passes it on at the end of the turn.", known, "Sit down",
+      name => !NetworkNode.IsValidUsername(name) ? $"{NetworkNode.MIN_USERNAME_LENGTH} to {NetworkNode.MAX_USERNAME_LENGTH} letters, digits and underscores"
+        : IsSitting(name) ? $"{name} is already sitting here" : null,
+      name => {
+        Settings.Instance?.Meet(name);
+        _network.SeatFriend(table.Id, name);
+      });
   }
 
   private static Control Corner(Control control, SizeFlags across, SizeFlags down) {
@@ -295,7 +326,7 @@ public partial class Lobby {
   }
 
   private void FreeUp(LobbyData table, LobbyPlayerData player) {
-    if (player.IsBot || !player.Online) _network.EmptySeat(table.Id, player.PlayerId);
+    if (player.IsBot || !player.Online || _network.AtHome) _network.EmptySeat(table.Id, player.PlayerId);
     else _question.Ask("Free the seat", $"{player.Name} has to leave this table.", "Free the seat", () => _network.EmptySeat(table.Id, player.PlayerId));
   }
 
@@ -357,6 +388,9 @@ public partial class Lobby {
     SelectById(_mapTypeButton, (int)table.MapType);
     SelectById(_worldSizeButton, (int)table.WorldSize);
     SelectById(_gameModeButton, (int)table.GameMode);
+    // Only at home nobody minds if somebody never comes back.
+    var none = _timerButton.GetItemIndex(TIMER_NONE);
+    if (none >= 0 && !_network.AtHome) _timerButton.RemoveItem(none);
     SelectById(_timerButton, (int)table.TimerMode);
     SelectById(_teamsButton, table.Teams);
     SelectById(_draftModeButton, table.TribeDraftMode);
@@ -378,7 +412,7 @@ public partial class Lobby {
     }
     Fact("Map", $"{MapTypeName(table.MapType)} {table.WorldSize}×{table.WorldSize}");
     Fact("Mode", $"{GameModeName(table.GameMode)}. {AimOf(table.GameMode)}");
-    Fact("Turns", table.TimerMode == TIMER_LIVE ? "Live" : "24 hours each");
+    Fact("Turns", TimerName(table));
     if (table.Teams > 0) Fact("Teams", TEAMS.First(teams => teams.Count == table.Teams).Label);
     if (table.TribeDraftMode != DRAFT_FREE) Fact("Tribes", DRAFTS.First(draft => draft.Mode == table.TribeDraftMode).Label);
     if (table.MapSeed != 0) Fact("Seed", $"{table.MapSeed}");

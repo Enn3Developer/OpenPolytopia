@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
 using Common.Gameplay;
@@ -59,7 +60,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestSettingsWindowFollowsTheSettings() => WithHost(host => {
     var settings = Settings.Instance!;
-    var (music, follow) = (settings.Music, settings.Follow);
+    var (music, follow, light) = (settings.Music, settings.Follow, settings.Light);
     try {
       var window = new SettingsWindow();
       host.AddChild(window);
@@ -73,12 +74,20 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
       slider.Value.ShouldBe(0.8, 0.001);
       All<CheckBox>(window).Single(box => box.Text.StartsWith("Follow", StringComparison.Ordinal)).ButtonPressed = !follow;
       settings.Follow.ShouldBe(!follow);
+
+      var lights = All<OptionButton>(window).ShouldHaveSingleItem();
+      Enumerable.Range(0, lights.ItemCount).Select(lights.GetItemText).ShouldBe(["Like outside", "Day", "Evening", "Night"]);
+      foreach (var choice in Enum.GetValues<TableLight>()) {
+        lights.EmitSignal(OptionButton.SignalName.ItemSelected, lights.GetItemIndex((int)choice));
+        settings.Light.ShouldBe(choice);
+        lights.GetSelectedId().ShouldBe((int)choice);
+      }
       window.Close();
       settings.Music = 0.1f;
       slider.Value.ShouldBe(0.8, 0.001, "A closed window has nothing to follow");
     }
     finally {
-      (settings.Music, settings.Follow) = (music, follow);
+      (settings.Music, settings.Follow, settings.Light) = (music, follow, light);
     }
   });
 
@@ -191,6 +200,15 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     Card("Quetzali").EmitSignal(Control.SignalName.MouseEntered);
     All<Label>(picker).ShouldContain(label => label.Text.StartsWith("Starts with Strategy, a Defender", StringComparison.Ordinal));
 
+    // The die has no say about tribes that somebody else plays, and doesn't waste a throw on the one there is.
+    var die = All<RollingDie>(picker).Single();
+    for (var i = 0; i < 40; i++) {
+      die.Throw();
+      while (die.IsInTheAir) die.Advance(1f / 60f);
+      var chosen = All<Button>(picker).Single(card => card.ThemeTypeVariation == "CardPrimaryButton");
+      All<Label>(chosen).Single().Text.ShouldNotBeOneOf("Bardur", "Vengir");
+    }
+
     Card("Bardur").EmitSignal(BaseButton.SignalName.Pressed);
     picker.Shown.ShouldBeFalse();
     picked.ShouldBeEmpty("It is the tribe the player already has");
@@ -262,7 +280,87 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   });
 
   [Test]
-  public void TestClicksGoThroughTheLayersOfATile() => WithHost(host => {
+  public void TestWhatWasMissedIsToldFromWhereItWasLeft() {
+    var story = typeof(NetworkNode).GetField("_missed", ANY)!;
+    GameStatePacket Left() {
+      var then = BuildPacket();
+      (then.Turn, then.CurrentPlayer) = (1, 2);
+      return then;
+    }
+    MissedNews Missed(uint turn) {
+      var missed = new MissedNews(77, 2);
+      missed.Take(Left()).ShouldBeTrue();
+      missed.Take(new ChatMessagePacket { GameId = 77, SenderId = 102, SenderName = "Bob", Text = "Too slow!" }).ShouldBeTrue();
+      missed.Take(new TurnStartedPacket { GameId = 77, Turn = turn, PlayerId = 1, Update = new GameUpdate() }).ShouldBeTrue();
+      missed.Take(BuildPacket()).ShouldBeFalse("That is how it is now");
+      return missed;
+    }
+    try {
+      story.SetValue(null, Missed(2));
+      WithMatch(game => {
+        var state = (ClientGameState)typeof(PolyGame).GetField("_state", ANY)!.GetValue(game)!;
+        var hud = All<GameHud>(game).Single();
+        void Wait(double seconds) => typeof(PolyGame).GetMethod("TellNews", ANY)!.Invoke(game, [seconds]);
+        bool Away() => All<Label>(hud).Any(label => label.Text == "While you were away" && label.IsVisibleInTree());
+        (state.Turn, state.CurrentPlayerId, Away()).ShouldBe((1u, 2u, true));
+        Wait(0.9);
+        Texts(hud).ShouldContain("Too slow!");
+        state.Turn.ShouldBe(1u, "One thing at a time");
+        for (var i = 0; i < 20; i++) Wait(0.2);
+        (state.Turn, state.CurrentPlayerId, Away()).ShouldBe((BuildPacket().Turn, BuildPacket().CurrentPlayer, false));
+
+        // The connection comes and goes: there is more to tell, and somebody who doesn't want to hear it.
+        story.SetValue(null, Missed(3));
+        typeof(PolyGame).GetMethod("OnGameState", ANY)!.Invoke(game, [BuildPacket()]);
+        (state.Turn, Away()).ShouldBe((1u, true));
+        All<Button>(hud).Single(button => button.TooltipText == "Go to how it is now (Space)").EmitSignal(BaseButton.SignalName.Pressed);
+        (state.Turn, Away()).ShouldBe((BuildPacket().Turn, false));
+      });
+    }
+    finally { story.SetValue(null, null); }
+  }
+
+  /// <summary>There are buttons on the right of the plaque that says whose turn it is, and names can have 32 letters.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestTheClockIsNeverBelowTheButtons() {
+    using var eyes = new EyesClosed();
+    var hud = new GameHud();
+    TestScene.AddChild(hud);
+    T Part<T>(string field) => (T)typeof(GameHud).GetField(field, ANY)!.GetValue(hud)!;
+    try {
+      foreach (var name in (string[])["Bob", "Master_Of_The_Meeple", "Grandmaster of All Wooden Meeples"]) {
+        foreach (var (turns, mode, left) in ((uint, uint, long)[])[(0, 0, 45_000), (30, 0, 45_000), (30, 1, 90_000_000), (30, 1, 5_400_000)]) {
+          var packet = BuildPacket();
+          (packet.CurrentPlayer, packet.Turn, packet.MaxTurns) = (2, 12, turns);
+          packet.Players.First(player => player.PlayerId == 2).Name = name;
+          var state = new ClientGameState();
+          state.LoadState(packet, 1);
+          hud.RefreshState(state, null);
+          hud.UpdateClock(mode, 2, left, true, false);
+          for (var i = 0; i < 3; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
+          var (plaque, buttons, words) = (Part<PanelContainer>("_turnPlaque").GetGlobalRect(), Part<Button>("_reactionButton").GetGlobalRect(), Part<Label>("_turnLabel"));
+          plaque.End.X.ShouldBeLessThan(buttons.Position.X, $"{name}, {turns} turns, clock {left}");
+          words.Text.ShouldStartWith(name[..Math.Min(name.Length, 8)]);
+          words.Text.ShouldEndWith("'s turn");
+          words.GetThemeFontSize("font_size").ShouldBeGreaterThanOrEqualTo(15);
+        }
+      }
+      Part<Label>("_turnLabel").Text.ShouldContain("…");
+    }
+    finally { hud.QueueFree(); }
+  }
+
+  [Test]
+  public void TestAnotherMatchCallsWithoutGettingInTheWay() => WithMatch(game => {
+    void Call(string who) => typeof(PolyGame).GetMethod("OnCalledBack", ANY)!.Invoke(game, [new YourTurnPacket { GameId = 78, GameName = "Siege the Day", PlayerName = who }]);
+    var hud = All<GameHud>(game).Single();
+    Call("Dario");
+    Texts(hud).ShouldContain("It's Dario's turn in Siege the Day");
+    hud.IsModalOpen.ShouldBeFalse();
+  });
+
+  /// <summary>A whole match on the screen, as if a server had just sent it.</summary>
+  private void WithMatch(Action<PolyGame> test) => WithHost(host => {
     var network = new NetworkNode { AutoConnect = false };
     host.AddChild(network);
     var active = typeof(NetworkNode).GetField("_activeGameState", ANY)!;
@@ -272,29 +370,95 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
       account.SetValue(null, ACCOUNT);
       var game = new PolyGame();
       host.AddChild(game);
-      var click = typeof(PolyGame).GetMethod("HandleTileClicked", ANY)!;
-      (Vector2I? Tile, bool Ground, int Moves) Selection() => (
-        (Vector2I?)typeof(PolyGame).GetField("_selectedTile", ANY)!.GetValue(game),
-        (bool)typeof(PolyGame).GetField("_looksAtGround", ANY)!.GetValue(game)!,
-        ((HashSet<Vector2I>)typeof(PolyGame).GetField("_reachableTiles", ANY)!.GetValue(game)!).Count);
-
-      click.Invoke(game, [_capital]);
-      Selection().ShouldBe((_capital, false, 8));
-      click.Invoke(game, [_capital]);
-      Selection().ShouldBe((_capital, true, 0));
-      click.Invoke(game, [_capital]);
-      Selection().ShouldBe((null, false, 0));
-
-      // Without a unit there is only one layer.
-      click.Invoke(game, [new Vector2I(0, 6)]);
-      Selection().ShouldBe((new Vector2I(0, 6), false, 0));
-      click.Invoke(game, [new Vector2I(0, 6)]);
-      Selection().Tile.ShouldBeNull();
+      test(game);
     }
     finally {
       active.SetValue(null, null);
       account.SetValue(null, 0u);
     }
+  });
+
+  [Test]
+  public void TestClicksGoThroughTheLayersOfATile() => WithMatch(game => {
+    var click = typeof(PolyGame).GetMethod("HandleTileClicked", ANY)!;
+    (Vector2I? Tile, bool Ground, int Moves) Selection() => (
+      (Vector2I?)typeof(PolyGame).GetField("_selectedTile", ANY)!.GetValue(game),
+      (bool)typeof(PolyGame).GetField("_looksAtGround", ANY)!.GetValue(game)!,
+      ((HashSet<Vector2I>)typeof(PolyGame).GetField("_reachableTiles", ANY)!.GetValue(game)!).Count);
+
+    click.Invoke(game, [_capital]);
+    Selection().ShouldBe((_capital, false, 8));
+    click.Invoke(game, [_capital]);
+    Selection().ShouldBe((_capital, true, 0));
+    click.Invoke(game, [_capital]);
+    Selection().ShouldBe((null, false, 0));
+
+    // Without a unit there is only one layer.
+    click.Invoke(game, [new Vector2I(0, 6)]);
+    Selection().ShouldBe((new Vector2I(0, 6), false, 0));
+    click.Invoke(game, [new Vector2I(0, 6)]);
+    Selection().Tile.ShouldBeNull();
+  });
+
+  [Test]
+  public void TestNotebookAndMapOnTheTableOpenTheirPanels() => WithMatch(game => {
+    var (hud, table) = (game.GetNode<GameHud>("GameHud"), game.GetNode<BoardRenderer>("BoardRenderer").Things);
+    var (notebook, scroll) = (All<Notebook>(table).Single(), All<Scroll>(table).Single());
+    (bool Log, bool Map) Open() => (((Control)typeof(GameHud).GetField("_activityPanel", ANY)!.GetValue(hud)!).Visible, ((Control)typeof(GameHud).GetField("_mapPanel", ANY)!.GetValue(hud)!).Visible);
+
+    Open().ShouldBe((false, false));
+    notebook.Poke();
+    (Open(), notebook.IsOpen).ShouldBe(((true, false), true));
+    // Only one panel at a time, and the notebook follows them however they are closed.
+    scroll.Poke();
+    (Open(), notebook.IsOpen).ShouldBe(((false, true), false));
+    notebook.Poke();
+    hud.CloseSidePanel().ShouldBeTrue();
+    (Open(), notebook.IsOpen).ShouldBe(((false, false), false));
+    All<Button>(hud).Single(button => button.Text == "What happened").ButtonPressed = true;
+    notebook.IsOpen.ShouldBeTrue("The menu opens it as well");
+  });
+
+  [Test]
+  public void TestResultsWaitForTheEndOnTheBoard() => WithMatch(game => {
+    var hud = game.GetNode<GameHud>("GameHud");
+    bool AreShown() => ((Control)typeof(GameHud).GetField("_gameOverOverlay", ANY)!.GetValue(hud)!).Visible;
+    Timer? Curtain() => (Timer?)typeof(PolyGame).GetField("_curtain", ANY)!.GetValue(game);
+    void End(uint winner) => typeof(PolyGame).GetMethod("OnGameOver", ANY)!.Invoke(game, [new GameOverPacket { GameId = 77, Winner = winner, Players = BuildPacket().Players }]);
+    void Click() => game._Input(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
+
+    hud.ToggleMinimap();
+    End(ME);
+    AreShown().ShouldBeFalse("The board has something to say first");
+    ((Control)typeof(GameHud).GetField("_mapPanel", ANY)!.GetValue(hud)!).Visible.ShouldBeFalse("Nothing covers it");
+    var curtain = Curtain().ShouldNotBeNull();
+    curtain.WaitTime.ShouldBeInRange(1.5, 6.0);
+    Click();
+    AreShown().ShouldBeFalse("The last order was a click too");
+    // Whoever has seen enough goes on.
+    curtain.WaitTime += 2.0;
+    Click();
+    (AreShown(), Curtain()).ShouldBe((true, null));
+
+    hud.GetType().GetField("_gameOverOverlay", ANY)!.GetValue(hud).ShouldBeAssignableTo<Control>()!.Visible = false;
+    End(ME);
+    Curtain().ShouldNotBeNull().EmitSignal(Timer.SignalName.Timeout);
+    AreShown().ShouldBeTrue("Or waits until the end");
+  });
+
+  [Test]
+  public void TestOnlyYourOwnCitiesTellHowManyUnitsTheyHave() => WithHost(host => {
+    var state = BuildState();
+    var hud = new GameHud();
+    host.AddChild(hud);
+    bool TellsUnits(Vector2I city) {
+      hud.RefreshState(state, city, ground: true);
+      return All<Label>(hud).Any(label => label.Text == "Units");
+    }
+    TellsUnits(_capital).ShouldBeTrue();
+    TellsUnits(_enemy).ShouldBeFalse();
+    state.ApplyGameOver(new GameOverPacket { GameId = 77, Winner = ME, Players = [.. state.Players] });
+    TellsUnits(_enemy).ShouldBeFalse("The board isn't sent again at the end");
   });
 
   [Test]

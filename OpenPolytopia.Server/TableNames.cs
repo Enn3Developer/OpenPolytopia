@@ -8,7 +8,7 @@ public static class TableNames {
   /// <summary>What fits on the sign.</summary>
   public const int MAX_LENGTH = 32;
 
-  // cspell:words Rulebook Overcaffeinated Meeples Kickoo Hoodrick Hoodrick's Vengir Cymanti Yadakk Zebasi Quetzali's Elyrion Aquarion Oumaji Bardur's
+  // cspell:words Rulebook Overcaffeinated Meeples Kickoo Hoodrick Hoodrick's Luxidoors Vengir Cymanti Yadakk Zebasi Quetzali's Elyrion Aquarion Oumaji Bardur's
   /// <summary>The ones that somebody had to think of.</summary>
   private static readonly string[] _titles = [
     // Wood
@@ -25,7 +25,7 @@ public static class TableNames {
     "Bardur's Gate", "Polaris Express", "Oumaji Goodness", "Kickoo and the Gang", "Hoodrick's Eleven",
     "Vengir Danger", "The Cymanti Code", "Yadakk Attack", "Ai-Mo Money, Ai-Mo Problems", "Zebasi Come, Zebasi Go",
     "Imperius Business", "Quetzali's Angels", "Elyrion in Wonderland", "It's Not a Bug, It's Cymanti",
-    "Twenty Leagues under Aquarion", "Xin-Xi, Not Sorry",
+    "Twenty Leagues under Aquarion", "Xin-Xi, Not Sorry", "Knocking on Luxidoor", "The Luxidoors of Perception",
     // Units
     "Raft Punk", "Archer Enemies", "Trial and Arrow", "Defender Bender", "Cloak and Stagger", "Crouching Rider, Hidden Cloak",
     "Trust Me, I'm a Cloak", "The Rider Who Cried Fog", "Who Let the Riders Out", "Twelve Angry Riders", "Rider on the Storm",
@@ -92,16 +92,23 @@ public static class TableNames {
   /// <summary>A name that nobody else has right now.</summary>
   public static string Draw(Func<string, bool> isTaken) {
     for (var tries = 0; ; tries++) {
-      var name = Random.Shared.Next(20) switch {
+      var name = Draw(Random.Shared);
+      // There are thousands of them. Should they all be taken one day, two tables with the same name are not the end of the world.
+      if (tries > 1000 || !isTaken(name)) return name;
+    }
+  }
+
+  /// <summary>Whatever comes out of the hat: the same seed always finds the same name.</summary>
+  public static string Draw(Random random) {
+    string Any(string[] hat) => hat[random.Next(hat.Length)];
+    while (true) {
+      var name = random.Next(20) switch {
         < 10 => Any(_titles),
         < 15 => $"The {Any(_moods)} {Any(_regulars)}",
         < 18 => $"The {Any(_places)} of {Any(_reasons)}",
         _ => $"{Any(_numbers)} {Any(_crowds)} and {Any(_luggage)}",
       };
-      // There are thousands of them. Should they all be taken one day, two tables with the same name are not the end of the world.
-      if (name.Length <= MAX_LENGTH && (tries > 1000 || !isTaken(name))) return name;
+      if (name.Length <= MAX_LENGTH) return name;
     }
   }
-
-  private static string Any(string[] hat) => hat[Random.Shared.Next(hat.Length)];
 }

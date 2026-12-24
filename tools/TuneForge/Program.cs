@@ -2,12 +2,14 @@ using System.Diagnostics;
 using TuneForge.Instruments;
 using TuneForge.Kit;
 using TuneForge.Score;
+using TuneForge.Sounds;
 using TuneForge.Tunes;
 
-// Usage: dotnet run -c Release --project tools/TuneForge -- --soundfont file.sf2 [--force] [--only text,text] [--out folder] [--midi folder]
+// Usage: dotnet run -c Release --project tools/TuneForge -- --soundfont file.sf2 [--force] [--only text,text] [--out folder] [--midi folder] [--sounds]
 //
 // Existing music is never touched unless --force is given: the .wav files in the repository are the source of truth and
 // may have been replaced by something played for real. --midi also writes the scores, for any music program to open.
+// With --sounds it records the sound effects instead, with the same options.
 // Most instruments are recordings from a soundfont, which is too big to live in the repository: the message below says
 // where to get it. TUNEFORGE_SOUNDFONT can hold its path instead of the option.
 const string missing = """
@@ -25,7 +27,8 @@ if ((Option("--soundfont") ?? Environment.GetEnvironmentVariable("TUNEFORGE_SOUN
 
 var force = args.Contains("--force");
 var only = Option("--only");
-var output = Option("--out") ?? Path.Combine(FindRepository(), "OpenPolytopia", "assets", "music");
+var isSounds = args.Contains("--sounds");
+var output = Option("--out") ?? Path.Combine(FindRepository(), "OpenPolytopia", "assets", isSounds ? "sounds" : "music");
 Directory.CreateDirectory(output);
 
 var font = SoundFont.Open(path);
@@ -34,6 +37,11 @@ Console.WriteLine($"Playing with {font.Name} by {font.Credits}");
 var players = font.Name.StartsWith("MuseScore_General", StringComparison.Ordinal)
   ? "MuseScore_General (S. Christian Collins), FluidR3 (Frank Wen) and FluidR3Mono (Michael Cowgill), MIT license"
   : $"{font.Name} ({font.Credits})";
+
+if (isSounds) {
+  Booth.RecordAll(font, output, force, only, players);
+  return 0;
+}
 
 foreach (var tune in Catalog.All(new Band(font))) {
   if (only != null && !only.Split(',').Any(part => tune.Name.Contains(part, StringComparison.OrdinalIgnoreCase))) continue;

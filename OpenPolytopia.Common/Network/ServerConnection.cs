@@ -51,6 +51,8 @@ public class ServerConnection : IDisposable {
   }
 
   public bool TlsEnabled => _certificate != null;
+  /// <summary>Where it listens. Whoever asks for port 0 gets a free one, and finds out here which.</summary>
+  public int Port => ((System.Net.IPEndPoint)_listener.LocalEndpoint).Port;
   public int ConnectedCount => _clients.Count;
   public event Action<NetworkConnection>? OnClientConnected;
   public event Action<NetworkConnection>? OnClientDisconnected;

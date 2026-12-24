@@ -14,7 +14,9 @@ public sealed class BotTurnContext {
   public bool SkipBuild;
   public bool CheckedEasyTechSkip;
   public bool SkipTech;
-  public HashSet<uint> SkippedAttackers { get; } = [];
+  /// <summary>What the bot could have thought of this turn, and whether it has.</summary>
+  public Dictionary<string, bool> Thoughts { get; } = [];
+  /// <summary>What the rules have refused, not to be tried again.</summary>
   public HashSet<string> FailedActions { get; } = [];
   public Random Rng { get; }
 
@@ -29,8 +31,9 @@ public readonly record struct BotStepResult(
   int NextPlayer);
 
 /// <summary>Authoritative, fog-honest single-step AI controller for bot players.</summary>
-public static class BotBrain {
-  private const double EASY_SKIP_PROBABILITY = 0.35;
+public static partial class BotBrain {
+  /// <summary>How often a bot doesn't think of something that it could do.</summary>
+  private static double SlipOf(byte difficulty) => difficulty switch { 1 => 0.35, 2 => 0.2, _ => 0.0 };
   /// <summary>Below this share of health a unit stays put and lets its wounds close.</summary>
   private const double WOUNDED = 0.5;
   private const uint PLAN_AHEAD_STARS = 6;
@@ -49,13 +52,19 @@ public static class BotBrain {
 
   /// <summary>What a bot does, in order of urgency; it starts over after every action.</summary>
   private static readonly Phase[] _phases = [
-    TryChooseReward, TryCapture, TryUseUnits, TryBuild, TryResearch, TryAttack, TryAbilities, TryMove, TryTrain
+    TryDiplomacy, TryChooseReward, TryDefend, TryCapture, TryUseUnits, TryRecruit, TryBuild, TryResearch, TryStorm, TryAttack, TryAbilities, TryMove, TryTrain
   ];
 
   /// <summary>Everything a phase needs to know about the bot whose turn it is.</summary>
   private sealed record BotTurn(GameSession Session, Game Game, int BotId, PlayerState Bot, HashSet<uint> Visible,
     BotTurnContext Context) {
+    private Lookout? _lookout;
+
     public byte Difficulty => Bot.BotDifficulty;
+    public Nature Nature { get; } = Nature.Of(BotCast.TemperOf(Session.Names.GetValueOrDefault(BotId, "")));
+
+    /// <summary>Who could get into the bot's cities, as far as it can tell.</summary>
+    public Lookout Lookout => _lookout ??= new Lookout(this);
 
     /// <summary>The bot's own units, by position.</summary>
     public IEnumerable<(Vector2I Position, TroopData Troop)> Units => Game.Troops.Troops()
@@ -98,10 +107,10 @@ public static class BotBrain {
   }
 
   private static bool ShouldRunOptionalPhase(byte difficulty, ref bool checkedSkip, ref bool skip, Random rng) {
-    if (difficulty != 1) return true;
+    if (SlipOf(difficulty) <= 0.0) return true;
     if (!checkedSkip) {
       checkedSkip = true;
-      skip = rng.NextDouble() < EASY_SKIP_PROBABILITY;
+      skip = rng.NextDouble() < SlipOf(difficulty);
     }
     return !skip;
   }
@@ -215,11 +224,11 @@ public static class BotBrain {
     var game = turn.Game;
     var key = $"act:{position}:{action}";
     if (turn.HasFailed(key) || TileActions.Check(game, turn.BotId, position, action) != GameActionResult.Ok) return false;
-    var wasHidden = turn.Session.Connections.Keys.Where(id => game.IsTroopHiddenFrom(id, position)).ToHashSet();
+    var unaware = turn.Session.UnawareOf(position);
     if (game.PerformTileAction(turn.BotId, position, action, out var detail) != GameActionResult.Ok)
       return turn.Fail(key);
     step = turn.Step((viewerId, update) =>
-      turn.IsSeenBy(viewerId, position) && (!wasHidden.Contains(viewerId) || update.Tiles.Count > 0)
+      turn.IsSeenBy(viewerId, position) && !unaware.Contains(viewerId)
         ? new TileActionAppliedPacket {
           GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, Position = position, Action = (uint)action,
           Detail = detail, Update = update
@@ -276,6 +285,7 @@ public static class BotBrain {
       BuildingType.Sanctuary => Construction.SanctuaryStars(game, position) * 0.6,
       BuildingType.Clathrus => Construction.ClathrusStars(game, turn.BotId, position) * 0.6,
       BuildingType.Mycelium => !city.Connected && HasCityNear(turn, position) ? 1.5 : 0.0,
+      BuildingType.Atoll => score + (!city.Connected && HasCityNear(turn, position) ? 1.5 : 0.0),
       BuildingType.IceBank => 0.3,
       _ when building.IsTemple => turn.Bot.Stars >= building.Cost + PLAN_AHEAD_STARS ? score : 0.0,
       BuildingType.Windmill or BuildingType.Sawmill or BuildingType.Forge when population == 0 => 0.0,
@@ -284,7 +294,9 @@ public static class BotBrain {
     };
   }
 
-  /// <summary>Whether the roots of a mycelium could find a city of the bot other than the one it grows in.</summary>
+  /// <summary>
+  /// Whether the roots of a mycelium, or the currents around an atoll, could find a city of the bot other than its own.
+  /// </summary>
   private static bool HasCityNear(BotTurn turn, Vector2I position) => turn.Game.CityIdsOf(turn.BotId).Any(id =>
     id != (uint)turn.Game.Grid[position].City &&
     MatchExtensions.Distance(position, turn.Game.Grid.IndexToGridPosition(turn.Game.Cities.GetIndex(id))) <=
@@ -309,19 +321,21 @@ public static class BotBrain {
         // A tribe's own technologies are worth what they stand in for.
         var id = OriginalOf(bot, node.Id);
         var score = id switch {
-          "organization" => land.Fruit * 4.0,
-          TechIds.HUNTING => land.Animals * 4.0,
-          TechIds.FISHING => (land.Fish * 4.0) + (land.Water > 0 ? 1.0 : 0.0),
-          "farming" => land.Crops * 4.5,
-          "mining" => land.Ore * 4.5,
-          TechIds.FORESTRY => land.Forest * 2.2,
+          "organization" => land.Fruit * 4.0 * turn.Nature.Thrift,
+          TechIds.HUNTING => land.Animals * 4.0 * turn.Nature.Thrift,
+          TechIds.FISHING => (land.Fish * 4.0 * turn.Nature.Thrift) + (land.Water > 0 ? 1.0 : 0.0),
+          "farming" => land.Crops * 4.5 * turn.Nature.Thrift,
+          "mining" => land.Ore * 4.5 * turn.Nature.Thrift,
+          TechIds.RAMMING => 1.5 + (land.Kelp * 4.5 * turn.Nature.Thrift),
+          TechIds.FORESTRY => land.Forest * 2.2 * turn.Nature.Thrift,
+          TechIds.DIPLOMACY => turn.Nature.Trust * 6.0,
           TechIds.SAILING => land.Water > 0 ? 3.0 + (land.Water * 0.5) : 0.5,
           TechIds.CLIMBING => land.Mountains > 0 ? 3.5 : 1.0,
           TechIds.PHILOSOPHY => ownedCities * 1.2,
           _ => 1.5
         };
         var priority = Array.IndexOf(_combatTechPriority, id);
-        if (priority >= 0) score += (20 - priority) * 0.25;
+        if (priority >= 0) score += (20 - priority) * 0.25 * turn.Nature.Drill;
         score += 1.0 / Math.Max(1.0, cost);
         if (score > bestScore) (bestScore, bestTech) = (score, node.Id);
       }
@@ -344,7 +358,7 @@ public static class BotBrain {
   }
 
   private readonly record struct LandSurvey(int Fruit, int Crops, int Animals, int Fish, int Ore, int Forest, int Water,
-    int Mountains);
+    int Mountains, int Kelp);
 
   /// <summary>Counts what the bot's land still has to offer.</summary>
   private static LandSurvey SurveyLand(BotTurn turn) {
@@ -362,6 +376,7 @@ public static class BotBrain {
         (TileKind.Water, (int)WaterTileModifier.Fish) =>
           survey with { Fish = survey.Fish + 1, Water = survey.Water + 1 },
         (TileKind.Water, _) => survey with { Water = survey.Water + 1 },
+        (TileKind.Ocean, (int)OceanTileModifier.Kelp) => survey with { Kelp = survey.Kelp + 1 },
         (TileKind.Mountain, (int)MountainTileModifier.Ore) => survey with { Ore = survey.Ore + 1 },
         _ => survey
       };
@@ -372,23 +387,29 @@ public static class BotBrain {
   private static bool TryAttack(BotTurn turn, out BotStepResult step) {
     step = default;
     var game = turn.Game;
-    var (bestFrom, bestTarget, bestScore) = (default(Vector2I), default(Vector2I), 0.0);
+    var worth = -turn.Nature.Nerve;
+    var (bestFrom, bestTarget, bestScore) = (default(Vector2I), default(Vector2I), worth);
     foreach (var (from, _) in turn.Units) {
-      if (turn.Difficulty == 1 && SkipsAttack(turn, from)) continue;
+      if (SkipsAttack(turn, from)) continue;
       foreach (var target in Combat.TargetsOf(game, turn.BotId, from)) {
-        if (!turn.Visible.Contains(game.Grid.GridPositionToIndex(target)) || turn.HasFailed($"attack:{from}:{target}"))
+        if (!turn.Visible.Contains(game.Grid.GridPositionToIndex(target)) || turn.HasFailed($"attack:{from}:{target}") ||
+            LeavesOpen(turn, from, target))
           continue;
         var score = ScoreAttack(turn, from, target);
         if (score > bestScore) (bestFrom, bestTarget, bestScore) = (from, target, score);
       }
     }
 
-    if (bestScore <= 0.0) return false;
-    var r = game.Attack(turn.BotId, bestFrom, bestTarget);
-    if (r.Result != GameActionResult.Ok) return turn.Fail($"attack:{bestFrom}:{bestTarget}");
-    step = turn.Step((viewerId, update) => turn.IsSeenBy(viewerId, bestFrom, bestTarget)
+    return bestScore > worth && Strike(turn, bestFrom, bestTarget, out step);
+  }
+
+  private static bool Strike(BotTurn turn, Vector2I from, Vector2I target, out BotStepResult step) {
+    step = default;
+    var r = turn.Game.Attack(turn.BotId, from, target);
+    if (r.Result != GameActionResult.Ok) return turn.Fail($"attack:{from}:{target}");
+    step = turn.Step((viewerId, update) => turn.IsSeenBy(viewerId, from, target)
       ? new CombatPacket {
-        GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, From = bestFrom, Target = bestTarget,
+        GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, From = from, Target = target,
         AttackerHp = r.AttackerHp, DefenderHp = r.DefenderHp, AttackerKilled = r.AttackerKilled,
         DefenderKilled = r.DefenderKilled, AttackerPosition = r.AttackerPosition, Update = update
       }
@@ -396,13 +417,14 @@ public static class BotBrain {
     return true;
   }
 
-  /// <summary>Easy bots forget about some of their units.</summary>
-  private static bool SkipsAttack(BotTurn turn, Vector2I from) {
-    var index = turn.Game.Grid.GridPositionToIndex(from);
-    if (turn.Context.SkippedAttackers.Contains(index)) return true;
-    if (turn.Context.Rng.NextDouble() >= EASY_SKIP_PROBABILITY) return false;
-    turn.Context.SkippedAttackers.Add(index);
-    return true;
+  /// <summary>Whoever isn't that good forgets about some of their units.</summary>
+  private static bool SkipsAttack(BotTurn turn, Vector2I from) =>
+    SlipOf(turn.Difficulty) is > 0.0 and var slip && !ThinksOf(turn, $"attack:{from}", 1.0 - slip);
+
+  /// <summary>Whether something comes to a bot's mind this turn. What it has forgotten once it doesn't remember until the next one.</summary>
+  private static bool ThinksOf(BotTurn turn, string idea, double chance) {
+    if (!turn.Context.Thoughts.TryGetValue(idea, out var comes)) turn.Context.Thoughts[idea] = comes = turn.Context.Rng.NextDouble() < chance;
+    return comes;
   }
 
   private static double ScoreAttack(BotTurn turn, Vector2I from, Vector2I target) {
@@ -427,6 +449,8 @@ public static class BotBrain {
       if (attacker.Skills.HasSkill(Skill.Persist)) score += 15.0;
     }
     if (attacker.Skills.HasSkill(Skill.Splash)) score += EnemiesNear(turn, target, 1) * 2.0;
+    // Whoever is at the gates comes first.
+    if (turn.Difficulty >= CAREFUL && IsAtTheGates(turn, target)) score += 5.0;
     return score;
   }
 
@@ -473,27 +497,31 @@ public static class BotBrain {
     var (bestFrom, bestTo, bestGain) = (default(Vector2I), default(Vector2I), 0.1);
     foreach (var (from, troop) in turn.Units) {
       if (!game.CanStillMove(from)) continue;
-      // Stay to take what it stands on next turn, to open a ruin, or to get back on its feet.
-      if (IsPrize(turn, from) || (!troop.Attacked && StaysPut(turn, from))) continue;
+      // Stay to take what it stands on next turn, to open a ruin, to get back on its feet, or because somebody would walk in.
+      if (IsPrize(turn, from) || (!troop.Attacked && StaysPut(turn, from)) || (IsGuarding(turn, from) && !CanReplace(turn, from))) continue;
 
       var definition = game.Troops[troop.Type];
-      var current = ScorePosition(turn, sights, from, definition);
+      var duels = DuelsOf(turn, sights, from);
+      var current = ScorePosition(turn, sights, from, definition) - RiskAt(turn, duels, from, from, false);
       foreach (var to in game.ReachableTiles(turn.BotId, from)) {
         if (turn.HasFailed($"move:{from}:{to}")) continue;
-        var gain = ScorePosition(turn, sights, to, definition) - current;
+        var gain = ScorePosition(turn, sights, to, definition) - RiskAt(turn, duels, from, to, !troop.Attacked) - current;
         if (gain > bestGain) (bestFrom, bestTo, bestGain) = (from, to, gain);
       }
     }
 
-    if (bestGain <= 0.1) return false;
-    var wasHidden = turn.Session.Connections.Keys.Where(id => game.IsTroopHiddenFrom(id, bestFrom)).ToHashSet();
-    if (game.MoveTroop(turn.BotId, bestFrom, bestTo) != GameActionResult.Ok)
-      return turn.Fail($"move:{bestFrom}:{bestTo}");
+    return bestGain > 0.1 && March(turn, bestFrom, bestTo, out step);
+  }
+
+  private static bool March(BotTurn turn, Vector2I from, Vector2I to, out BotStepResult step) {
+    step = default;
+    var game = turn.Game;
+    var unaware = turn.Session.UnawareOf(from);
+    if (game.MoveTroop(turn.BotId, from, to) != GameActionResult.Ok) return turn.Fail($"move:{from}:{to}");
     step = turn.Step((viewerId, update) =>
-      turn.IsSeenBy(viewerId, bestFrom, bestTo) &&
-      !(wasHidden.Contains(viewerId) && game.IsTroopHiddenFrom(viewerId, bestTo))
+      turn.IsSeenBy(viewerId, from, to) && !(unaware.Contains(viewerId) && game.IsTroopHiddenFrom(viewerId, to))
         ? new TroopMovedPacket {
-          GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, From = bestFrom, To = bestTo, Update = update
+          GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, From = from, To = to, Update = update
         }
         : null);
     return true;
@@ -502,11 +530,11 @@ public static class BotBrain {
   private static bool StaysPut(BotTurn turn, Vector2I position) =>
     turn.Game.Grid[position].Ruin || (IsWounded(turn.Game, position) && EnemiesNear(turn, position, 2) == 0);
 
-  private readonly record struct Sights(List<Vector2I> Prizes, List<Vector2I> Ruins, List<Vector2I> Enemies);
+  private readonly record struct Sights(List<Vector2I> Prizes, List<Vector2I> Ruins, List<Vector2I> Enemies, List<Vector2I> InNeed);
 
   /// <summary>Everything worth walking to that the bot has seen.</summary>
   private static Sights LookAround(BotTurn turn) {
-    var sights = new Sights([], [], []);
+    var sights = new Sights([], [], [], turn.Difficulty > 1 ? CitiesInNeed(turn) : []);
     foreach (var index in turn.Visible) {
       var position = turn.Game.Grid.IndexToGridPosition(index);
       if (IsPrize(turn, position)) sights.Prizes.Add(position);
@@ -530,15 +558,17 @@ public static class BotBrain {
       var distance = sights.Enemies.Min(e => MatchExtensions.Distance(position, e));
       // Archers and catapults don't have to stand in the front row.
       var isTooClose = definition.Range > 1 && distance == 1;
-      if (definition.Skills.HasSkill(Skill.Dash) && distance <= (int)definition.Range) score += isTooClose ? 11.0 : 16.0;
-      else score += Math.Max(0.0, 14.0 - (distance * 2.5)) - (isTooClose ? 6.0 : 0.0);
+      if (definition.Skills.HasSkill(Skill.Dash) && distance <= (int)definition.Range) score += (isTooClose ? 11.0 : 16.0) * turn.Nature.Chase;
+      else score += (Math.Max(0.0, 14.0 - (distance * 2.5)) * turn.Nature.Chase) - (isTooClose ? 6.0 : 0.0);
     }
+    // Whoever can't help themselves has to be helped.
+    if (sights.InNeed.Count > 0) score += Math.Max(0.0, 30.0 - (sights.InNeed.Min(c => MatchExtensions.Distance(position, c)) * 7.0));
 
     var radius = tile.Kind == TileKind.Mountain || definition.Skills.HasSkill(Skill.Scout) ? 2 : 1;
     for (var dy = -radius; dy <= radius; dy++) {
       for (var dx = -radius; dx <= radius; dx++) {
         var p = position + new Vector2I(dx, dy);
-        if (game.IsInside(p) && !turn.Visible.Contains(game.Grid.GridPositionToIndex(p))) score += 4.0;
+        if (game.IsInside(p) && !turn.Visible.Contains(game.Grid.GridPositionToIndex(p))) score += 4.0 * turn.Nature.Wander;
       }
     }
     return score;
@@ -561,14 +591,17 @@ public static class BotBrain {
       }
     }
 
-    if (double.IsNegativeInfinity(bestScore)) return false;
-    if (game.TrainTroop(turn.BotId, bestCity, bestType) != GameActionResult.Ok)
-      return turn.Fail($"train:{bestCity}:{bestType}");
+    return !double.IsNegativeInfinity(bestScore) && Train(turn, bestCity, bestType, out step);
+  }
+
+  private static bool Train(BotTurn turn, Vector2I city, TroopType type, out BotStepResult step) {
+    step = default;
+    var game = turn.Game;
+    if (game.TrainTroop(turn.BotId, city, type) != GameActionResult.Ok) return turn.Fail($"train:{city}:{type}");
     step = turn.Step((viewerId, update) =>
-      turn.IsSeenBy(viewerId, bestCity) && (viewerId == 0 || !game.IsTroopHiddenFrom(viewerId, bestCity))
+      turn.IsSeenBy(viewerId, city) && (viewerId == 0 || !game.IsTroopHiddenFrom(viewerId, city))
         ? new TroopTrainedPacket {
-          GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, Position = bestCity, TroopType = (uint)bestType,
-          Update = update
+          GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, Position = city, TroopType = (uint)type, Update = update
         }
         : null);
     return true;

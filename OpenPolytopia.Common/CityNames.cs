@@ -85,6 +85,10 @@ public static class CityNames {
       ["Xik", "Chit", "Myc", "Skar", "Thr", "Kly", "Hym", "Mand", "Crix", "Zyl"],
       ["a", "i", "o", "ik", "u"],
       ["zix", "ptera", "mora", "xa", "thrips", "tik"]),
+    [TribeType.Luxidoor] = new(
+      ["Lux", "Exi", "Gau", "Emu", "Nau", "Pou", "Sal", "Vel", "Omi", "Ruj", "Zin"],
+      ["", "i", "ou", "a"],
+      ["pur", "luss", "niss", "door", "gaux", "mond", "lyss"]),
   };
   // cspell:enable
 
@@ -95,6 +99,12 @@ public static class CityNames {
   public static string NameFor(TribeType tribe, uint cityId, ulong match) {
     if (!_languages.TryGetValue(tribe, out var language)) language = _languages[TribeType.Imperius];
     return language.Name(cityId, Mix(unchecked((uint)(match ^ (match >> 32)))) >> 8);
+  }
+
+  /// <summary>A word that begins like the cities of a tribe and ends in another way.</summary>
+  internal static string NameWith(TribeType tribe, string[] endings, uint number, ulong seed) {
+    if (!_languages.TryGetValue(tribe, out var language)) language = _languages[TribeType.Imperius];
+    return (language with { Middles = [""], Endings = endings }).Name(number, Mix(unchecked((uint)(seed ^ (seed >> 32)))) >> 8);
   }
 
   /// <summary>Turns a number into another one that has nothing to do with it.</summary>

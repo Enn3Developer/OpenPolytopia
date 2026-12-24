@@ -341,8 +341,9 @@ public class WaveFourMechanicsTest {
 
     var p1Cap = CapitalPos(game, 1);
     var p1CapId = game.CityIdsOf(1).Single();
-    game.Troops[p1Cap].Type.ShouldBe(TroopType.Amphibian);
-    game[1]!.TechTree.HasResearched("waterways").ShouldBeTrue();
+    game.Troops[p1Cap].Type.ShouldBe(TroopType.Mermaid);
+    game[1]!.TechTree.ResearchedIds().ShouldBeEmpty();
+    game[1]!.TechTree.Research("waterways").ShouldBeTrue();
 
     // Adjacent land tiles around Aquarion capital start Flooded.
     game.GetOverlay(P(0, 0)).ShouldBe(TileOverlay.Flooded);

@@ -1,7 +1,10 @@
 namespace OpenPolytopia;
 
 using System;
+using System.Linq;
+using System.Threading.Tasks;
 using Common;
+using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
 
@@ -11,11 +14,14 @@ using Godot;
 /// </summary>
 public partial class Settings : Node {
   private const string FILE = "user://settings.cfg";
-  private const string SOUND = "sound", VIEW = "view", PLAYER = "player", TABLE = "table";
+  private const string SOUND = "sound", VIEW = "view", PLAYER = "player", TABLE = "table", HOME = "home";
   private const float SILENCE_DB = -80f;
+  private const int MOST_FRIENDS = 4;
   private const float LIGHTER_SCALE = 0.8f;
   /// <summary>Sliders change many times a second, the file only needs the last value.</summary>
   private const double SAVE_DELAY = 0.5;
+  /// <summary>The longest that the game waits for .NET before it closes.</summary>
+  private const int LAST_WAIT = 1000;
 
   private static readonly StringName _musicBus = "Music", _effectsBus = "Effects", _masterBus = "Master";
 
@@ -62,11 +68,44 @@ public partial class Settings : Node {
     }
   }
 
+  /// <summary>Whether it's always the same time of the day on the table, or the one that it is outside.</summary>
+  public TableLight Light {
+    get => (TableLight)_file.GetValue(VIEW, "light", 0).AsInt32() is var light && Enum.IsDefined(light) ? light : TableLight.LikeOutside;
+    set => Keep(VIEW, "light", (int)value);
+  }
+
   /// <summary>Whether the camera goes where the other players act.</summary>
   public bool Follow {
     get => _file.GetValue(VIEW, "follow", true).AsBool();
     set => Keep(VIEW, "follow", value);
   }
+
+  /// <summary>Whether the bots are allowed to say something during a match.</summary>
+  public bool BotsTalk {
+    get => _file.GetValue(PLAYER, "bots_talk", true).AsBool();
+    set => Keep(PLAYER, "bots_talk", value);
+  }
+
+  /// <summary>The day that the calendar of the lobby showed last, see <see cref="DateOnly.DayNumber"/>.</summary>
+  public int LastDay {
+    get => _file.GetValue(PLAYER, "last_day", 0).AsInt32() is var day && day >= 0 && day <= DateOnly.MaxValue.DayNumber ? day : 0;
+    set => Keep(PLAYER, "last_day", value);
+  }
+
+  /// <summary>The last issue of the <see cref="Gazette"/> that has been read.</summary>
+  public int LastIssue {
+    get => _file.GetValue(PLAYER, "last_issue", 0).AsInt32();
+    set => Keep(PLAYER, "last_issue", value);
+  }
+
+  /// <summary>Who has played at this computer lately, the last one first.</summary>
+  public string[] Friends {
+    get => _file.GetValue(HOME, "friends", Array.Empty<string>()).AsStringArray();
+    private set => Keep(HOME, "friends", value);
+  }
+
+  /// <summary>Remembers somebody who sat down at this computer: next time their name is already there.</summary>
+  public void Meet(string friend) => Friends = [friend, .. Friends.Where(known => !known.Equals(friend, StringComparison.OrdinalIgnoreCase)).Take(MOST_FRIENDS - 1)];
 
   /// <summary>The tribe played last.</summary>
   public TribeType Tribe {
@@ -74,19 +113,23 @@ public partial class Settings : Node {
     set => Keep(PLAYER, "tribe", (int)value);
   }
 
+  /// <summary>Whether the player is playing on this computer: one sets the table differently for bots and for friends.</summary>
+  public bool AtHome { get; set; }
+  private string TableSection => AtHome ? HOME : TABLE;
+
   /// <summary>The difficulty of the last bot that the player added.</summary>
   public byte BotDifficulty {
     get => (byte)Number("bots", 2, 1, 4);
-    set => Keep(TABLE, "bots", (int)value);
+    set => Keep(TableSection, "bots", (int)value);
   }
 
-  /// <summary>The rules of the last table that the player set: the next one starts from them.</summary>
+  /// <summary>The rules of the last table that the player set: the next one starts from them. Only at home a match can do without a clock.</summary>
   public CreateLobbyPacket Table {
     get {
       var rules = new CreateLobbyPacket {
-        MapType = Number("map", 0, 0, 3), WorldSize = Number("size", 14, LobbyRules.MIN_WORLD_SIZE, LobbyRules.MAX_WORLD_SIZE), MaxPlayers = Number("seats", 4, LobbyRules.MIN_PLAYERS, 16),
-        GameMode = Number("mode", 0, 0, 2), TimerMode = Number("timer", 0, 0, 1), TribeDraftMode = (byte)Number("draft", 0, 0, 2), Teams = (byte)Number("teams", 0, 0, LobbyRules.MAX_TEAMS),
-        FogEnabled = _file.GetValue(TABLE, "fog", true).AsBool(), AllowSpectators = _file.GetValue(TABLE, "spectators", true).AsBool(),
+        MapType = Number("map", 0, 0, (uint)Enum.GetValues<MapType>().Length - 1), WorldSize = Number("size", 14, LobbyRules.MIN_WORLD_SIZE, LobbyRules.MAX_WORLD_SIZE), MaxPlayers = Number("seats", 4, LobbyRules.MIN_PLAYERS, 16),
+        GameMode = Number("mode", 0, 0, 2), TimerMode = Number("timer", AtHome ? 2u : 0u, 0, AtHome ? 2u : 1u), TribeDraftMode = (byte)Number("draft", 0, 0, 2), Teams = (byte)Number("teams", 0, 0, LobbyRules.MAX_TEAMS),
+        FogEnabled = _file.GetValue(TableSection, "fog", true).AsBool(), AllowSpectators = _file.GetValue(TableSection, "spectators", true).AsBool(),
       };
       rules.MaxPlayers = Math.Min(rules.MaxPlayers, LobbyRules.MaxPlayersFor(rules.WorldSize));
       if (!LobbyRules.IsValidTeams(rules.Teams)) rules.Teams = 0;
@@ -97,17 +140,17 @@ public partial class Settings : Node {
   /// <summary>Remembers the rules that the player has just chosen, but not the seed: the same map every time would be boring.</summary>
   public void KeepTable(ChangeLobbyPacket rules) {
     foreach (var (key, value) in ((string, uint)[])[("map", rules.MapType), ("size", rules.WorldSize), ("seats", rules.MaxPlayers), ("mode", rules.GameMode), ("timer", rules.TimerMode), ("draft", rules.TribeDraftMode), ("teams", rules.Teams)])
-      _file.SetValue(TABLE, key, value);
-    _file.SetValue(TABLE, "fog", rules.FogEnabled);
-    Keep(TABLE, "spectators", rules.AllowSpectators);
+      _file.SetValue(TableSection, key, value);
+    _file.SetValue(TableSection, "fog", rules.FogEnabled);
+    Keep(TableSection, "spectators", rules.AllowSpectators);
   }
 
-  private uint Number(string key, uint usual, uint least, uint most) => _file.GetValue(TABLE, key, usual).AsUInt32() is var value && value >= least && value <= most ? value : usual;
+  private uint Number(string key, uint usual, uint least, uint most) => _file.GetValue(TableSection, key, usual).AsUInt32() is var value && value >= least && value <= most ? value : usual;
 
   public override void _EnterTree() {
     Instance ??= this;
     SetProcess(false);
-    _file.Load(FILE);
+    Greet(areNew: _file.Load(FILE) != Error.Ok && Profiles.All.Count == 0);
     SetVolumes();
     SetQuality();
     if (_file.GetValue(VIEW, "fullscreen", false).AsBool()) Fullscreen = true;
@@ -116,6 +159,11 @@ public partial class Settings : Node {
   public override void _ExitTree() {
     if (IsProcessing()) Save();
     if (Instance == this) Instance = null;
+    // Nobody leaves the game after this. .NET lets go of what has been thrown away in a thread of its own, and if Godot is
+    // gone by then the game crashes on its way out: better to do it now. It never takes long, but a game that doesn't close
+    // would be worse.
+    GC.Collect();
+    Task.Run(GC.WaitForPendingFinalizers).Wait(LAST_WAIT); // cspell:ignore Finalizers
   }
 
   public override void _Process(double delta) {

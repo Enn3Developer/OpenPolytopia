@@ -73,6 +73,88 @@ public class HostServerIntegrationTest {
   }
 
   [Fact]
+  public async Task TestABotAnswersWhoCallsIt() {
+    await using var server = await TestServer.StartTempAsync(house: TestGames.PASSWORD);
+    using var clara = await server.RegisterAsync("clara");
+    var id = await SetTableAsync(clara, 2, 2);
+    (await clara.RequestAsync<BotActionResponsePacket>(new AddBotPacket { LobbyId = id, Difficulty = 1, Tribe = 1 })).Result.ShouldBe(LobbyActionResult.Ok);
+    var bot = (await clara.ExpectAsync<LobbyUpdatedPacket>(p => p.Lobby.PlayersCount == 2)).Lobby.Players[1];
+    (await clara.RequestAsync<HostActionResponsePacket>(new StartLobbyPacket { LobbyId = id })).Result.ShouldBe(LobbyActionResult.Ok);
+    var state = await clara.ExpectAsync<GameStatePacket>(p => p.GameId == id);
+    state.Players[1].Name.ShouldBe(bot.Name);
+    (await clara.TryReceiveAsync<GameClockPacket>(null, TimeSpan.FromMilliseconds(100))).ShouldBeNull("Without a clock there is nothing to tell");
+    await clara.SendAsync(new ChatMessagePacket { GameId = id, Text = $"Hi {bot.Name}, sleep well?" });
+    (await clara.ExpectAsync<ChatMessagePacket>(p => p.SenderId == clara.AccountId)).GameId.ShouldBe(id);
+    var answer = await clara.ExpectAsync<ChatMessagePacket>(p => p.SenderId == bot.PlayerId);
+    (answer.GameId, answer.SenderName).ShouldBe((id, bot.Name));
+    Server.BotTalk.Lines(Server.BotCast.TemperOf(bot.Name), Server.BotTalk.Topic.Answer).ShouldContain(answer.Text);
+  }
+
+  [Fact]
+  public async Task TestWhoLeavesTheBotsAloneSeesHowItEnded() {
+    await using var server = await TestServer.StartTempAsync();
+    using var clara = await server.RegisterAsync("resign_clara");
+    var table = await clara.CreateLobbyAsync(maxPlayers: 3);
+    for (var i = 0; i < 2; i++) await clara.RequestAsync<BotActionResponsePacket>(new AddBotPacket { LobbyId = table.LobbyId, Difficulty = 1, Tribe = uint.MaxValue });
+    await clara.SendAsync(new StartLobbyPacket { LobbyId = table.LobbyId });
+    await clara.ExpectAsync<GameStatePacket>(timeout: TimeSpan.FromSeconds(30));
+    await clara.SendAsync(new ResignGamePacket { GameId = table.LobbyId });
+    var end = await clara.ExpectAsync<GameOverPacket>();
+    end.Winner.ShouldBeOneOf(2u, 3u);
+    (await clara.GetMyGamesAsync()).Games.ShouldBeEmpty();
+  }
+
+  [Fact]
+  public async Task TestABotGivesAdviceWithoutTouchingAnything() {
+    var time = new ManualTimeProvider(DateTimeOffset.UnixEpoch.AddYears(56));
+    await using var server = await TestServer.StartTempAsync(time);
+    using var clara = await server.RegisterAsync("advice_clara");
+    var table = await clara.CreateLobbyAsync();
+    await clara.RequestAsync<BotActionResponsePacket>(new AddBotPacket { LobbyId = table.LobbyId, Difficulty = 1, Tribe = uint.MaxValue });
+    await clara.SendAsync(new StartLobbyPacket { LobbyId = table.LobbyId });
+    var before = await clara.ExpectAsync<GameStatePacket>(timeout: TimeSpan.FromSeconds(30));
+    var advice = await clara.RequestAsync<AdvicePacket>(new AskAdvicePacket { GameId = table.LobbyId });
+    (advice.GameId, advice.Adviser).ShouldBe((table.LobbyId, 2u));
+    advice.Advice.ShouldNotBe(Advice.EndTurn, "At the beginning there is always something to do");
+    var after = await clara.GetStateAsync(table.LobbyId);
+    (after.Turn, after.CurrentPlayer, after.Players[0].Stars).ShouldBe((before.Turn, before.CurrentPlayer, before.Players[0].Stars));
+    after.Tiles.ShouldBe(before.Tiles);
+    after.Troops.ShouldBe(before.Troops);
+
+    // Not all the time, and not when it's somebody else's turn.
+    await clara.SendAsync(new AskAdvicePacket { GameId = table.LobbyId });
+    (await clara.TryReceiveAsync<AdvicePacket>(null, TimeSpan.FromMilliseconds(150))).ShouldBeNull();
+    time.Advance(TimeSpan.FromSeconds(1));
+    await clara.RequestAsync<AdvicePacket>(new AskAdvicePacket { GameId = table.LobbyId });
+
+    // People who play against each other have to think with their own heads.
+    using var match = await server.StartMatchAsync("advice_dario", "advice_bea");
+    await match.A.SendAsync(new AskAdvicePacket { GameId = match.Id });
+    (await match.A.TryReceiveAsync<AdvicePacket>(null, TimeSpan.FromMilliseconds(150))).ShouldBeNull();
+  }
+
+  [Fact]
+  public async Task TestTokensAreThrownByWhoIsPlayingAndNotAllAtOnce() {
+    var time = new ManualTimeProvider(DateTimeOffset.UnixEpoch.AddYears(56));
+    await using var server = await TestServer.StartTempAsync(time);
+    using var match = await server.StartMatchAsync("token_clara", "token_dario");
+    using var stranger = await server.RegisterAsync("token_eve");
+    await stranger.SendAsync(new ReactionPacket { GameId = match.Id, Reaction = Reaction.Angry });
+    await match.B.SendAsync(new ReactionPacket { GameId = match.Id, PlayerId = 1, Reaction = Reaction.Duck });
+    foreach (var player in (TestClient[])[match.A, match.B]) {
+      var seen = await player.ExpectAsync<ReactionPacket>();
+      (seen.GameId, seen.PlayerId, seen.Reaction).ShouldBe((match.Id, 2u, Reaction.Duck), "It was Dario, whatever he says");
+    }
+    await match.B.SendAsync(new ReactionPacket { GameId = match.Id, Reaction = Reaction.Laugh });
+    await match.A.SendAsync(new ReactionPacket { GameId = match.Id, Reaction = (Reaction)99 });
+    (await match.A.TryReceiveAsync<ReactionPacket>(null, TimeSpan.FromMilliseconds(200))).ShouldBeNull("One at a time");
+    time.Advance(TimeSpan.FromSeconds(2));
+    await match.B.SendAsync(new ReactionPacket { GameId = match.Id, Reaction = Reaction.Laugh });
+    (await match.A.ExpectAsync<ReactionPacket>()).Reaction.ShouldBe(Reaction.Laugh);
+    (await stranger.TryReceiveAsync<ReactionPacket>(null, TimeSpan.Zero)).ShouldBeNull();
+  }
+
+  [Fact]
   public async Task TestWhatIsSaidAtATableStaysThere() {
     await using var server = await TestServer.StartTempAsync();
     using var clara = await server.RegisterAsync("clara");

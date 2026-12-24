@@ -12,8 +12,14 @@ public readonly record struct ServerAddress(string Host, int? Port = null) {
   /// <summary>The server that the game comes with.</summary>
   public static ServerAddress Official { get; } = new("enn3.ovh");
 
+  /// <summary>Nowhere else: who plays on this computer has the server inside the game, see <see cref="HomeServer"/>.</summary>
+  public static ServerAddress Here { get; } = new("this computer");
+  public bool IsHere => this == Here;
+
   /// <summary>Understands what a player wrote, or copied from somewhere.</summary>
   public static bool TryParse(string? text, out ServerAddress address) {
+    address = Here;
+    if (string.Equals(text?.Trim(), Here.Host, StringComparison.OrdinalIgnoreCase)) return true;
     address = default;
     var host = (text ?? "").Trim();
     if (host.IndexOf("://", StringComparison.Ordinal) is >= 0 and var scheme) host = host[(scheme + 3)..];

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RoomLook" format=3]
+
+[ext_resource type="Script" path="res://src/Game/RoomLook.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+From = Vector3(0.55, 0.72, -0.42)
+Lamp = Color(0.72, 0.81, 0.97, 1)
+Energy = 0.66
+Shade = 0.72
+Blur = 1.6
+Zenith = Color(0.27, 0.35, 0.55, 1)
+Horizon = Color(0.38, 0.44, 0.56, 1)
+FloorFar = Color(0.28, 0.3, 0.37, 1)
+Floor = Color(0.17, 0.18, 0.23, 1)
+Ambient = 0.46
+Pool = Vector3(0.8, 0.8, 0.86)
+Dark = Color(0.007, 0.012, 0.018, 1)
+Room = Color(0.007, 0.012, 0.018, 1)
+Candle = Vector3(1.7, 1.0, 0.42)
+Reach = 2

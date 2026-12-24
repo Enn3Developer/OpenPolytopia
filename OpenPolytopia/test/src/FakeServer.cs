@@ -13,6 +13,9 @@ using Shouldly;
 
 /// <summary>As much of a server as it takes to get in. It writes down whatever it is asked, and says what it is told to.</summary>
 internal sealed class FakeServer : IDisposable {
+  /// <summary>Seconds after which a wait is worth a line, and after which nobody waits any more.</summary>
+  private const double LONG_WAIT = 3.0, LONGEST_WAIT = 30.0;
+
   private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
   private readonly List<IPacket> _received = [];
   private NetworkConnection? _guest;
@@ -50,11 +53,16 @@ internal sealed class FakeServer : IDisposable {
     }
   }
 
-  /// <summary>Waits for something, while the game goes on.</summary>
+  /// <summary>Waits for something, while the game goes on and nobody looks at it. The computers of the CI can take a lot longer than ours.</summary>
   public static async Task UntilAsync(Node scene, Func<bool> done, string what) {
-    for (var end = DateTime.UtcNow.AddSeconds(10); !done(); await scene.ToSignal(scene.GetTree(), SceneTree.SignalName.ProcessFrame)) {
-      if (DateTime.UtcNow > end) throw new ShouldAssertException(what);
+    using var eyes = new EyesClosed();
+    var (begin, frames) = (DateTime.UtcNow, 0);
+    for (; !done(); frames++) {
+      if (DateTime.UtcNow > begin.AddSeconds(LONGEST_WAIT)) throw new ShouldAssertException(what);
+      await scene.ToSignal(scene.GetTree(), SceneTree.SignalName.ProcessFrame);
     }
+    // Who looks for what makes the tests slow finds it here.
+    if (DateTime.UtcNow > begin.AddSeconds(LONG_WAIT)) GD.Print($"{(DateTime.UtcNow - begin).TotalSeconds:0.0} s and {frames} frames until this: {what}");
   }
 
   private async Task AnswerAsync(NetworkConnection guest, IPacket packet) {

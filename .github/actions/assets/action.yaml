@@ -1,0 +1,27 @@
+name: Assets
+description: >-
+  Brings the models, the pictures and the music out of Git LFS. They are kept in the cache as long as none of them changes:
+  GitHub only gives a certain number of gigabytes a month, and every job used to download all of them again.
+
+runs:
+  using: composite
+  steps:
+    - name: See What Is Needed
+      id: needed
+      shell: bash
+      run: echo "key=$(git lfs ls-files --long | cut -d ' ' -f 1 | sort | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Assets
+      uses: actions/cache@v6
+      with:
+        path: .git/lfs
+        key: assets-${{ steps.needed.outputs.key }}
+        restore-keys: assets-
+        enableCrossOsArchive: true
+
+    - name: Download The Missing Ones
+      shell: bash
+      run: |
+        git lfs pull
+        # Whatever isn't used any more doesn't go back into the cache.
+        git lfs prune

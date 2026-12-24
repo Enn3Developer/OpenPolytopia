@@ -17,7 +17,7 @@ public partial class CreateLobbyPacket : IPacket {
   [PacketField] public uint Tribe;
   /// <summary>Game mode: 0 for Might, 1 for Perfection, 2 for Glory.</summary>
   [PacketField] public uint GameMode;
-  /// <summary>Map type: 0 for Continents, 1 for Dryland, 2 for Lakes, 3 for Archipelago.</summary>
+  /// <summary>Map type: 0 for Continents, 1 for Dryland, 2 for Lakes, 3 for Archipelago, 4 for Pangea, 5 for Water World.</summary>
   [PacketField] public uint MapType;
   [PacketField] public int MapSeed;
   [PacketField] public byte TribeDraftMode;

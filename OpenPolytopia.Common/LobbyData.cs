@@ -46,7 +46,7 @@ public class LobbyData : INetworkSerializable {
   public uint MaxPlayers;
   public uint WorldSize;
   public bool Started;
-  /// <summary>Turn timer: 0 for Live, 1 for 24-hour turns.</summary>
+  /// <summary>Turn timer: 0 for Live, 1 for 24-hour turns, 2 for no clock at all.</summary>
   public uint TimerMode = 1;
   public bool Starting;
   /// <summary>Game mode: 0 for Might, 1 for Perfection, 2 for Glory.</summary>

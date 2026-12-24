@@ -22,7 +22,15 @@ public sealed record CompletedMatchRecord(ulong GameId, uint GameMode, uint MapT
   bool FogEnabled, uint Turns, int WinnerPlayerId, byte WinnerTeamId, long FinishedAtUnixMs,
   uint GridSize, byte[] StaticTerrain, byte[] CompressedFrames, IReadOnlyList<CompletedMatchPlayer> Players) {
   public string Name { get; init; } = "";
+  /// <summary>The day it was the match of, if it was one of those.</summary>
+  public int? Day { get; init; }
+  public MatchTale Tale { get; init; } = new();
+  /// <summary>What the people who played it have done, by player.</summary>
+  public IReadOnlyDictionary<int, Feats> Feats { get; init; } = new Dictionary<int, Feats>();
 }
+
+/// <summary>The board of a day: the best ones, and where the player is.</summary>
+public sealed record DailyBoard(List<DailyEntry> Best, uint HowMany, uint MyPlace, int MyScore, ulong MyGame);
 
 /// <summary>Everything that is alive on the server, as it was saved: a row for each lobby and one for each match, by id.</summary>
 public sealed record StoredState(string? Server, IReadOnlyDictionary<ulong, string> Lobbies, IReadOnlyDictionary<ulong, string> Games);
@@ -43,7 +51,7 @@ public sealed record StateChanges {
 
 /// <summary>Thread-safe SQLite store for accounts, sessions, server snapshots, and completed games.</summary>
 public sealed partial class ServerStore : IDisposable {
-  public const int SCHEMA_VERSION = 5;
+  public const int SCHEMA_VERSION = 7;
   private static readonly JsonSerializerOptions _jsonOptions = new() { IncludeFields = true };
   public const int MIN_USERNAME_LENGTH = 3;
   public const int MAX_USERNAME_LENGTH = 32;
@@ -112,6 +120,17 @@ public sealed partial class ServerStore : IDisposable {
       if (current == null || !CryptographicOperations.FixedTimeEquals(current.Hash, record.Hash)) return null;
       return new AuthResult(current.Account, CreateSession(tx, current.Account.Id));
     });
+  }
+
+  /// <summary>
+  /// Somebody who comes in person where all the accounts have the same password: they are who they say, even if nobody has seen
+  /// them before. Null if that can't be a name, or if somebody else has it with another password.
+  /// </summary>
+  public Account? Meet(string username, string password) {
+    if (!IsValidUsername(username)) return null;
+    var known = WithTransaction(tx => FindAccountByUsername(tx, username.ToLowerInvariant()));
+    return known == null ? Register(username, password).Account
+      : CryptographicOperations.FixedTimeEquals(DeriveKey(password, known.Salt), known.Hash) ? known.Account : null;
   }
 
   public Account? Resume(string token) {
@@ -217,6 +236,51 @@ public sealed partial class ServerStore : IDisposable {
     }
     return entries;
   });
+
+  /// <summary>How a day went: the first try of everybody. With the same score, whoever got there first is ahead.</summary>
+  public DailyBoard GetDailyBoard(int day, uint accountId, uint limit = 10) => WithLock(() => {
+    using var cmd = Command("""
+      SELECT r.account_id, a.display_name, r.score, r.won, ROW_NUMBER() OVER (ORDER BY r.score DESC, r.finished_at, r.account_id), COUNT(*) OVER (), r.game_id
+      FROM daily_results r JOIN accounts a ON a.id = r.account_id WHERE r.day = $d ORDER BY 5;
+      """, null, ("$d", day));
+    using var reader = cmd.ExecuteReader();
+    var (best, howMany, myPlace, myScore, myGame) = (new List<DailyEntry>(), 0u, 0u, 0, 0ul);
+    while (reader.Read()) {
+      var (account, place) = ((uint)reader.GetInt64(0), (uint)reader.GetInt64(4));
+      howMany = (uint)reader.GetInt64(5);
+      if (account == accountId) (myPlace, myScore, myGame) = (place, reader.GetInt32(2), ulong.Parse(reader.GetString(6), CultureInfo.InvariantCulture));
+      if (place <= limit) best.Add(new DailyEntry { AccountId = account, Name = reader.GetString(1), Score = reader.GetInt32(2), Won = reader.GetInt64(3) != 0 });
+    }
+    return new DailyBoard(best, howMany, myPlace, myScore, myGame);
+  });
+
+  /// <summary>
+  /// The day that a match which is over was the one of, and whether somebody has already had their go at that day. Null for
+  /// all the other matches.
+  /// </summary>
+  public (int Day, bool HasPlayed)? FindDay(ulong gameId, uint accountId) => WithLock<(int, bool)?>(() => {
+    using var cmd = Command("SELECT day, EXISTS (SELECT 1 FROM daily_results mine WHERE mine.day = r.day AND mine.account_id = $a) FROM daily_results r WHERE game_id = $g;",
+      null, ("$a", (long)accountId), ("$g", gameId.ToString(CultureInfo.InvariantCulture)));
+    using var reader = cmd.ExecuteReader();
+    return reader.Read() ? (reader.GetInt32(0), reader.GetInt64(1) != 0) : null;
+  });
+
+  /// <summary>How many days in a row somebody has played. Today still has time: it only counts if it's done.</summary>
+  public uint GetDailyStreak(uint accountId, int today) => WithLock(() => StreakOf(null, accountId, today));
+
+  private uint StreakOf(SqliteTransaction? tx, uint accountId, int today) {
+    using var cmd = Command("SELECT day FROM daily_results WHERE account_id = $a AND day <= $d ORDER BY day DESC;", tx, ("$a", (long)accountId), ("$d", today));
+    using var reader = cmd.ExecuteReader();
+    var (streak, expected) = (0u, today);
+    while (reader.Read()) {
+      var day = reader.GetInt32(0);
+      if (streak == 0 && day == today - 1) expected = day;
+      if (day != expected) break;
+      streak++;
+      expected--;
+    }
+    return streak;
+  }
 
   public MatchHistoryPacket GetMatchHistory(uint accountId, uint limit = 20) => WithLock(() => {
     var clamped = Math.Clamp(limit == 0 ? 20u : limit, 1u, 100u);
@@ -396,6 +460,32 @@ public sealed partial class ServerStore : IDisposable {
         PRAGMA user_version = 5;
         """, tx);
     }
+    if (current < 6)
+      Execute("""
+        CREATE TABLE daily_results (
+          day INTEGER NOT NULL,
+          account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+          game_id TEXT NOT NULL,
+          score INTEGER NOT NULL,
+          won INTEGER NOT NULL,
+          finished_at INTEGER NOT NULL,
+          PRIMARY KEY(account_id, day)
+        ) STRICT;
+        CREATE INDEX daily_results_score ON daily_results(day, score DESC, finished_at);
+        PRAGMA user_version = 6;
+        """, tx);
+    if (current < 7)
+      Execute("""
+        CREATE TABLE medals (
+          account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+          medal INTEGER NOT NULL,
+          game_id TEXT NOT NULL,
+          earned_at INTEGER NOT NULL,
+          seen INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY(account_id, medal)
+        ) STRICT;
+        PRAGMA user_version = 7;
+        """, tx);
     tx.Commit();
   }
 
@@ -465,6 +555,10 @@ public sealed partial class ServerStore : IDisposable {
 
     if (Scalar("SELECT 1 FROM match_history WHERE game_id = $id LIMIT 1;", tx, ("$id", gameIdText)) != null)
       return;
+
+    if (match.Day is { } day && match.Players.FirstOrDefault(p => !p.IsBot) is { } person)
+      Execute("INSERT OR IGNORE INTO daily_results (day, account_id, game_id, score, won, finished_at) VALUES ($d, $a, $g, $s, $w, $f);", tx, ("$d", day),
+        ("$a", (long)person.AccountId), ("$g", gameIdText), ("$s", person.Score), ("$w", person.PlayerId == match.WinnerPlayerId ? 1 : 0), ("$f", match.FinishedAtUnixMs));
 
     var bracket = BracketOf(match.Players.Any(p => p.TeamId > 0), match.Players.Count);
     var eloColumn = BracketColumn(bracket);
@@ -572,6 +666,7 @@ public sealed partial class ServerStore : IDisposable {
         ("$score", p.Score),
         ("$tribe", (long)p.Tribe),
         ("$name", match.Name));
+      GiveMedals(tx, match, p, isWin);
     }
   }
 

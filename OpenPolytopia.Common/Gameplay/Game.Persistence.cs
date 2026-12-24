@@ -44,7 +44,7 @@ public partial class Game {
         TeamId = p.TeamId,
         BotDifficulty = p.BotDifficulty,
         Stars = p.Stars,
-        Score = p.Score.ScoreValue,
+        Score = p.Score,
         Alive = p.Alive,
         ResearchedTechs = [.. p.TechTree.ResearchedIds()],
         ExploredTiles = [.. p.ExploredTiles.OrderBy(i => i)],
@@ -52,6 +52,7 @@ public partial class Game {
         Capital = _capitalIdByPlayer.GetValueOrDefault(p.Id),
         Kills = p.Kills,
         PeacefulTurns = p.PeacefulTurns,
+        Veterans = p.Veterans,
         LastAttackTurn = p.LastAttackTurn,
         Lighthouses = p.Lighthouses,
         MonumentsReady = p.MonumentsReady,
@@ -395,7 +396,8 @@ public partial class Game {
     TechTreeDefinition techTreeDefinition) {
     var techTree = new TechTree(techTreeDefinition.ForTribe(tribe));
     foreach (var techId in snapshot.ResearchedTechs) {
-      if (!techTree.Research(techId))
+      // Since the match was saved, the tribe may have got something of its own in the place of that technology.
+      if (!techTree.Research(techTree.Definition.Resolve(techId)))
         throw new ArgumentException($"node {techId} of player {snapshot.Id} isn't in the tech tree", nameof(snapshot));
     }
 
@@ -404,11 +406,12 @@ public partial class Game {
       Alive = snapshot.Alive,
       Kills = snapshot.Kills,
       PeacefulTurns = snapshot.PeacefulTurns,
+      Veterans = snapshot.Veterans,
       LastAttackTurn = snapshot.LastAttackTurn,
       MonumentsReady = snapshot.MonumentsReady,
       MonumentsBuilt = snapshot.MonumentsBuilt,
+      Score = snapshot.Score,
     };
-    player.Score.Restore(snapshot.Score);
     return player;
   }
 }

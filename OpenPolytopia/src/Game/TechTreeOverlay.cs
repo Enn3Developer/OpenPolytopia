@@ -92,6 +92,7 @@ public partial class TechTreeOverlay : Control {
       foreach (var card in track.Cards) {
         card.MouseEntered += () => Describe(card);
         card.MouseExited += ShowHint;
+        card.Explains(() => Almanac.IdOfTech(card.Info.Id));
         card.Pressed += () => {
           if (!card.Disabled) OnResearchRequested?.Invoke(card.Info.Id);
         };
@@ -108,7 +109,8 @@ public partial class TechTreeOverlay : Control {
     about.CustomMinimumSize = new Vector2(0f, ABOUT_HEIGHT);
     var window = Ui.Panel("Tray", Ui.Column(8, mat, Ui.Margin(10, 0, 10, 0, about)));
     var stage = Ui.Stage(window, Close, 62f);
-    stage.Visible = true;
+    // All of it is above whatever moves on the interface, and not only the curtain: what is on the edge of the screen comes after it.
+    (ZIndex, stage.ZIndex, stage.Visible) = (Ui.ABOVE_THINGS, 0, true);
     AddChild(stage);
     stage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
@@ -264,7 +266,8 @@ public partial class TechTreeOverlay : Control {
       Put(_name, new Vector2(1f, ART + 8f), new Vector2(CARD_WIDTH - 2f, CARD_HEIGHT - ART - 16f));
       Put(_coin, new Vector2(-5f, -6f), new Vector2(COIN, COIN));
       Put(_price, new Vector2(-5f, -7f), new Vector2(COIN, COIN));
-      Put(_known, new Vector2(CARD_WIDTH - 31f, 9f), new Vector2(22f, 22f));
+      // Where the price was: it has been paid.
+      Put(_known, new Vector2(9f, 9f), new Vector2(22f, 22f));
       MouseEntered += () => Raise(true);
       MouseExited += () => Raise(false);
     }
@@ -278,7 +281,7 @@ public partial class TechTreeOverlay : Control {
     public void Show(in TechNodeInfo info, Texture2D picture, bool playing) {
       Info = info;
       _picture.Texture = picture;
-      _name.Text = info.Name;
+      _name.Fit(info.Name, CARD_WIDTH - 22f, 15);
       var open = info is { CanResearch: true, Researched: false };
       var ready = open && info.CanAfford && playing;
       var shut = !open && !info.Researched;

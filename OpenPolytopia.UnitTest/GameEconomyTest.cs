@@ -14,11 +14,12 @@ public class GameEconomyTest {
   [Fact]
   public void TestResearchRulesAndCosts() {
     var game = NewStartedGame();
+    game.Players[0].Stars = 20;
     game.ResearchTech(1, "archery").ShouldBe(GameActionResult.TechLocked);
-    var (starsBefore, scoreBefore) = (game.Players[0].Stars, game.Players[0].Score.ScoreValue);
+    var (starsBefore, scoreBefore) = (game.Players[0].Stars, game.Players[0].Score);
     game.ResearchTech(1, "farming").ShouldBe(GameActionResult.Ok);
-    (game.Players[0].Stars, game.Players[0].Score.ScoreValue)
-      .ShouldBe((starsBefore - 6, scoreBefore + ScoreType.NewTech(1).ToInt()));
+    (game.Players[0].Stars, game.Players[0].Score)
+      .ShouldBe((starsBefore - 6, scoreBefore + (2 * Points.TECHNOLOGY)));
 
     int CostForCities(bool extraCity) {
       var g = NewStartedGame();
@@ -81,15 +82,17 @@ public class GameEconomyTest {
     game.Build(1, P(0, 1), BuildingType.Windmill).Result.ShouldBe(GameActionResult.BuildingAlreadyInCity);
 
     var lg = NewStartedGame();
+    lg.Players[0].Stars = 20;
     var lCapId = lg.CityIdsOf(1).First();
-    var scoreBefore = lg.Players[0].Score.ScoreValue;
+    lg[1]!.TechTree.Research("farming");
+    lg.CountPoints();
+    var scoreBefore = lg.Players[0].Score;
     SetMod(lg, P(0, 0), FieldTileModifier.Fruit);
     lg.Build(1, P(0, 0), BuildingType.Fruit).Result.ShouldBe(GameActionResult.Ok);
     SetMod(lg, P(2, 0), FieldTileModifier.Crop);
-    lg[1]!.TechTree.Research("farming");
     var lvl = lg.Build(1, P(2, 0), BuildingType.Farm);
     (lvl.Result, lvl.LevelsGained, lg.Cities[lCapId].Level, lg.Cities[lCapId].Population).ShouldBe((GameActionResult.Ok, 1u, 2, 1));
-    lg.Players[0].Score.ScoreValue.ShouldBe(scoreBefore + ScoreType.CityLevelUp(1).ToInt());
+    lg.Players[0].Score.ShouldBe(scoreBefore + Points.CITY_LEVEL + Points.PERSON);
   }
 
   [Fact]
@@ -117,13 +120,12 @@ public class GameEconomyTest {
     var enemyCap = CapitalPos(eg, 2);
     eg.Troops.DeleteTroop(enemyCap);
     eg.Troops.SpawnTroop(enemyCap, 1, 0, TroopType.Warrior);
-    eg[2]!.Score.AddScore(ScoreType.VillageConquered);
-    var scoreBefore = eg[2]!.Score.ScoreValue;
+    var scoreBefore = eg[2]!.Score;
 
     var er = eg.Capture(1, enemyCap);
     (er.Result, er.PreviousOwner, er.EliminatedPlayer, eg.Cities[enemyCityId].Owner, eg[2]!.Alive, eg.Over, eg.Winner)
       .ShouldBe((GameActionResult.Ok, 2, 2, 1, false, true, 1));
-    eg[2]!.Score.ScoreValue.ShouldBeLessThan(scoreBefore);
+    eg[2]!.Score.ShouldBeLessThan(scoreBefore);
     eg.Troops.Troops().Any(e => e.Troop.Player == 2).ShouldBeFalse();
   }
 
@@ -282,14 +284,14 @@ public class GameEconomyTest {
     game.ChooseCityReward(1, enemyCap, 0).ShouldBe(GameActionResult.CityNotOwned);
     game.ChooseCityReward(1, capPos, 0).ShouldBe(GameActionResult.InvalidParameters);
 
-    // Lv 2 Choice 1 (Explorer): reveals fog, awards DiscoveredTile, triggers First Contact (+5 stars).
+    // Lv 2 Choice 1 (Explorer): reveals fog, and meets somebody.
     SetMod(game, P(0, 0), FieldTileModifier.Crop);
     game.Build(1, P(0, 0), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
     game.Cities[capId].PendingRewardLevel.ShouldBe(2);
     game.ChooseCityReward(1, capPos, 2).ShouldBe(GameActionResult.InvalidParameters);
 
     var exploredBefore = game[1]!.ExploredTiles.Count;
-    var scoreBefore = game[1]!.Score.ScoreValue;
+    var scoreBefore = game[1]!.Score;
     var starsBefore = game[1]!.Stars;
     game[1]!.MetPlayers.ShouldBeEmpty();
     game.ChooseCityReward(1, capPos, 1, out var chosenLevel).ShouldBe(GameActionResult.Ok);
@@ -297,8 +299,8 @@ public class GameEconomyTest {
     var newlyExplored = game[1]!.ExploredTiles.Count - exploredBefore;
     newlyExplored.ShouldBeGreaterThan(0);
     game[1]!.MetPlayers.ShouldContain(2);
-    game[1]!.Stars.ShouldBe(starsBefore + 5);
-    game[1]!.Score.ScoreValue.ShouldBe(scoreBefore + (newlyExplored * ScoreType.DiscoveredTile.ToInt()));
+    game[1]!.Stars.ShouldBe(starsBefore + 3);
+    game[1]!.Score.ShouldBe(scoreBefore + (newlyExplored * Points.SEEN_TILE));
 
     // Explorer respects climbing tech gate when surrounded by mountains.
     var mg = NewStartedGame(explored: false);
@@ -338,10 +340,10 @@ public class GameEconomyTest {
 
     // Lv 5+ Choice 1 (Park): increments Parks (clamped at 31) and adds ParkBuilt score without spawning Giant.
     var parksBefore = game.Cities[capId].Parks;
-    scoreBefore = game[1]!.Score.ScoreValue;
+    scoreBefore = game[1]!.Score;
     game.ChooseCityReward(1, capPos, 1, out chosenLevel).ShouldBe(GameActionResult.Ok);
-    (chosenLevel, game.Cities[capId].Parks, game.Troops[capPos].Type, game[1]!.Score.ScoreValue)
-      .ShouldBe((5, parksBefore + 1, TroopType.Warrior, scoreBefore + ScoreType.ParkBuilt.ToInt()));
+    (chosenLevel, game.Cities[capId].Parks, game.Troops[capPos].Type, game[1]!.Score)
+      .ShouldBe((5, parksBefore + 1, TroopType.Warrior, scoreBefore + Points.PARK));
 
     game.Cities.ModifyCity(capId, (ref CityData c) => {
       c.Parks = 31;
@@ -521,11 +523,13 @@ public class GameEconomyTest {
     game[1]!.Stars = 100;
     game[1]!.TechTree.Research(TechIds.FREE_SPIRIT);
     game[1]!.TechTree.Research(TechIds.CHIVALRY);
-    var score = game[1]!.Score.ScoreValue;
+    game.CountPoints();
+    var score = game[1]!.Score;
     game.Build(1, temple, BuildingType.Temple).Result.ShouldBe(GameActionResult.Ok);
     var population = game.Cities[game.CityIdsOf(1).First()].Population;
     population.ShouldBe(1);
-    game[1]!.Score.ScoreValue.ShouldBe(score + 100);
+    score += Points.PERSON;
+    game[1]!.Score.ShouldBe(score + 100);
 
     foreach (var (rounds, level) in new[] { (2, 1u), (1, 2u), (3, 3u), (3, 4u), (3, 5u), (3, 5u) }) {
       for (var i = 0; i < rounds; i++) {
@@ -533,11 +537,11 @@ public class GameEconomyTest {
         game.EndTurn(2);
       }
       Construction.TempleLevel(game, temple).ShouldBe(level);
-      game[1]!.Score.ScoreValue.ShouldBe(score + 100 + ((int)(level - 1) * 50));
+      game[1]!.Score.ShouldBe(score + ((int)level * 100));
     }
 
     game.PerformTileAction(1, temple, TileActionKind.DestroyBuilding).ShouldBe(GameActionResult.Ok);
-    (game[1]!.Score.ScoreValue, game.Cities[game.CityIdsOf(1).First()].Population).ShouldBe((score, 0));
+    (game[1]!.Score, game.Cities[game.CityIdsOf(1).First()].Population).ShouldBe((score - Points.PERSON, 0));
   }
 
   [Fact]

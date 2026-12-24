@@ -164,8 +164,9 @@ public partial class ReplayOverlay : Control {
   private static float LengthOf(ReplayFrame frame) => frame.Event switch {
     ReplayEvent.Move => 0.14f + (0.17f * MatchExtensions.Distance(frame.From, frame.To)),
     ReplayEvent.Fight => 0.65f,
-    ReplayEvent.Capture => 0.90f,
-    ReplayEvent.Elimination => 1.20f,
+    // Whoever goes needs some time to do it.
+    ReplayEvent.Capture => frame.ToPacket(0) is CityCapturedPacket { EliminatedPlayer: not 0 } ? 1.90f : 0.90f,
+    ReplayEvent.Elimination => 1.90f,
     ReplayEvent.Research or ReplayEvent.Reward or ReplayEvent.Diplomacy or ReplayEvent.Board => 0.50f,
     ReplayEvent.Build or ReplayEvent.Train or ReplayEvent.Action => 0.36f,
     ReplayEvent.Turn => 0.28f,
@@ -215,10 +216,7 @@ public partial class ReplayOverlay : Control {
     var color = TechCatalog.PlayerColor(winner);
     ShowNews($"{_story!.PlayerName(winner)} wins the match!", color, true);
     _newsLeft = float.MaxValue;
-    IMatch match = _state;
-    foreach (var city in match.CityIdsOf((int)winner).ToList()) {
-      if (match.FindCityPosition(city) is { } place) _board!.SpawnBurst(place, UiTheme.BrassLight, 14);
-    }
+    _board!.Celebrate(_state, winner);
   }
 
   private void MakeNoise(ReplayFrame frame) {

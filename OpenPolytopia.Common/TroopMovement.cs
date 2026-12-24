@@ -287,9 +287,9 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
     public bool CanCross(Tile from, Tile to, Vector2I direction) =>
       _swims || _flies || _isAmphibious || FollowsBridges(from, to, direction);
 
-    /// <summary>A centipede with a tail doesn't fit on a ship.</summary>
+    /// <summary>Cymanti have no ships, and don't trust the ones of the others.</summary>
     public bool Embarks(Tile tile, TileOverlay overlay) =>
-      Options is { CanEmbark: true, Tail: 0 } && !_swims && !_flies && !_isAmphibious && overlay != TileOverlay.Ice &&
+      Options.CanEmbark && !_isCymanti && !_swims && !_flies && !_isAmphibious && overlay != TileOverlay.Ice &&
       IsFriendlyPort(tile, _player, Options.AreAllies);
 
     public bool Disembarks(Tile tile) =>

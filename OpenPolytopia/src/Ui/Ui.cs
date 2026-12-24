@@ -36,6 +36,20 @@ internal static class Ui {
 
   public static void Paint(this Label label, Color color) => label.AddThemeColorOverride("font_color", color);
 
+  /// <summary>Writes something as large as it can be in the room there is, without getting larger than usual.</summary>
+  /// <param name="label">Where it's written.</param>
+  /// <param name="text">What it says.</param>
+  /// <param name="width">The room there is.</param>
+  /// <param name="usual">How large the letters are when there is enough of it; 0 for what the theme says.</param>
+  public static void Fit(this Label label, string text, float width, int usual = 0) {
+    label.Text = text;
+    label.RemoveThemeFontSizeOverride("font_size");
+    if (usual > 0) label.Sized(usual);
+    else usual = label.GetThemeFontSize("font_size");
+    var wide = label.GetThemeFont("font").GetStringSize(text, fontSize: usual).X;
+    if (wide > width) label.Sized(Mathf.FloorToInt(usual * width / wide));
+  }
+
   public static T Sized<T>(this T control, int fontSize) where T : Control {
     control.AddThemeFontSizeOverride("font_size", fontSize);
     return control;
@@ -177,12 +191,15 @@ internal static class Ui {
     return Panel("Plaque", row);
   }
 
+  /// <summary>Things that move on the interface stick out of their place: whatever covers the screen has to be above them.</summary>
+  public const int ABOVE_THINGS = 10;
+
   /// <summary>Covers the whole screen and puts a window in the middle of it.</summary>
   /// <param name="window">What goes in the middle.</param>
   /// <param name="dismissed">Called by a click outside the window.</param>
   /// <param name="top">Room kept free above the window.</param>
   public static Control Stage(Control window, Action? dismissed = null, float top = 0f) {
-    var stage = new Control { MouseFilter = Control.MouseFilterEnum.Stop, Visible = false };
+    var stage = new Control { MouseFilter = Control.MouseFilterEnum.Stop, Visible = false, ZIndex = ABOVE_THINGS };
     var curtain = new ColorRect { Color = new Color(0.06f, 0.09f, 0.10f, 0.66f), MouseFilter = Control.MouseFilterEnum.Stop };
     var center = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
     center.AddChild(window);
@@ -268,6 +285,24 @@ internal static class Ui {
   public static Button IconButton(string icon, Action pressed, string tooltip) {
     var button = Button("", "IconButton", pressed, icon, tooltip);
     button.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+    return button;
+  }
+
+  /// <summary>An icon that takes no more room than it's given, for a corner where a whole button would stick out.</summary>
+  /// <param name="icon">Which one.</param>
+  /// <param name="side">The room there is.</param>
+  /// <param name="face">What it has behind it while the pointer is on it.</param>
+  /// <param name="pressed">What it does.</param>
+  /// <param name="tooltip">What it does, in words.</param>
+  public static Button CornerButton(string icon, float side, Color face, Action pressed, string tooltip) {
+    var button = IconButton(icon, pressed, tooltip);
+    foreach (var (state, color) in ((string, Color)[])[("normal", Colors.Transparent), ("hover", face), ("pressed", face.Darkened(0.12f)), ("hover_pressed", face.Darkened(0.12f))])
+      button.AddThemeStyleboxOverride(state, new CarvedBox { Face = color, Cut = side * 0.24f, Bevel = 0f, Depth = 0f });
+    button.AddThemeConstantOverride("icon_max_width", Mathf.RoundToInt(side * 0.62f));
+    button.IconAlignment = HorizontalAlignment.Center;
+    button.CustomMinimumSize = new Vector2(side, side);
+    // Until it is on the screen it measures itself with the look of any other button, and by itself it never gets smaller.
+    button.Ready += () => button.Size = button.CustomMinimumSize;
     return button;
   }
 }

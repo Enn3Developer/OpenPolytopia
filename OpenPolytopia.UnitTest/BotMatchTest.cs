@@ -18,6 +18,9 @@ public class BotMatchTest {
   [InlineData(4, MapType.Lakes, TribeType.Polaris, TribeType.Aquarion, TribeType.Elyrion, TribeType.Hoodrick)]
   [InlineData(5, MapType.Continents, TribeType.XinXi, TribeType.AiMo, TribeType.Quetzali, TribeType.Yadakk)]
   [InlineData(6, MapType.Lakes, TribeType.Cymanti, TribeType.Aquarion)]
+  [InlineData(7, MapType.Pangea, TribeType.Bardur, TribeType.Elyrion, TribeType.Kickoo, TribeType.Hoodrick)]
+  [InlineData(8, MapType.WaterWorld, TribeType.Imperius, TribeType.Polaris, TribeType.Cymanti, TribeType.Oumaji)]
+  [InlineData(9, MapType.Lakes, TribeType.Luxidoor, TribeType.AiMo, TribeType.Luxidoor, TribeType.Vengir)]
   public async Task TestBotsPlayByTheRules(int seed, MapType map, params TribeType[] tribes) {
     var data = GameData.LoadEmbedded();
     var lobby = new LobbyData { Id = 1, MaxPlayers = (uint)tribes.Length, WorldSize = 14, MapType = (uint)map };
@@ -46,7 +49,7 @@ public class BotMatchTest {
     }
 
     CheckSnapshot(game, data);
-    game.Players.Max(p => p.Score.ScoreValue).ShouldBeGreaterThan(1000);
+    game.Players.Max(p => p.Score).ShouldBeGreaterThan(1000);
   }
 
   private static void CheckBoard(Game game) {

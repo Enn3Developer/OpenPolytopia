@@ -31,6 +31,8 @@
       $(DefaultItemExcludes);test/**/*
     </DefaultItemExcludes>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- The server is a program of its own, and also what the game runs for who plays on this computer. -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup Condition=" '$(Configuration)' == 'Debug' or '$(Configuration)' == 'ExportDebug' ">
@@ -55,5 +57,13 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\OpenPolytopia.Common\OpenPolytopia.Common.csproj" />
+    <ProjectReference Include="..\OpenPolytopia.Server\OpenPolytopia.Server.csproj" />
   </ItemGroup>
+  <!-- The game only needs its library: the program that starts the server by itself stays out of the exports. -->
+  <Target Name="LeaveServerProgramOut" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <LeftOut Include="@(ResolvedFileToPublish)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(RelativePath)', '^OpenPolytopia\.Server(\.exe|\.deps\.json|\.runtimeconfig\.json)?$'))" />
+      <ResolvedFileToPublish Remove="@(LeftOut)" />
+    </ItemGroup>
+  </Target>
 </Project>

@@ -33,6 +33,8 @@ public partial class TerrainGeneration(
   private const int MAX_CAPITAL_MOUNTAINS = 2;
   private const int MIN_CAPITAL_RESOURCES = 2;
   private const int RUINS_DIVISOR = 40;
+  /// <summary>How much of the open sea around cities and villages has kelp, when Aquarion play.</summary>
+  private const float KELP_RATE = 0.6f;
   private const int STARFISH_DIVISOR = 25;
   private const int STARFISH_SPACING = 2;
   private const int VILLAGE_DISTANCE = 3;
@@ -61,11 +63,16 @@ public partial class TerrainGeneration(
   public float WaterRate { get; init; } = 0.02f;
   public MapType MapType { get; init; } = MapType.Continents;
 
+  /// <summary>Maps where the land comes in large pieces with the sea around them, and some villages are out there.</summary>
+  private bool HasContinents => MapType is MapType.Continents or MapType.Pangea;
+
   private (float InitialLand, float WaterRate, float ContinentalBias, int Smoothing) EffectiveMapParameters() =>
     MapType switch {
       MapType.Dryland => (0.90f, 0.01f, 0.14f, Smoothing),
       MapType.Lakes => (0.72f, 0.08f, 0.16f, Smoothing),
       MapType.Archipelago => (0.38f, 0.06f, 0.06f, Math.Min(Smoothing, 1)),
+      // There is only the land that people stand on.
+      MapType.WaterWorld => (0f, 0f, 0f, 0),
       // Continents have the sea around them, and few ponds inside.
       _ => (InitialLand, WaterRate, 0f, 0),
     };
@@ -90,15 +97,18 @@ public partial class TerrainGeneration(
     }
 
     _generated = true;
-    if (MapType == MapType.Continents) RaiseContinents();
+    if (HasContinents) RaiseContinents();
     else await GenerateLandAsync();
+    if (MapType == MapType.WaterWorld) (_continents = new int[grid.Size * grid.Size]).AsSpan().Fill(SEA);
     await GenerateInitialCitiesAsync();
-    if (MapType == MapType.Continents) await RaiseIsletsAsync();
+    if (HasContinents) await RaiseIsletsAsync();
+    if (MapType == MapType.WaterWorld) await ScatterIslandsAsync();
     await GenerateTerrainAsync();
     await GenerateCitiesAsync();
     await GenerateResourcesAsync();
     await GenerateRuinsAsync();
     await GenerateStarfishAsync();
+    GrowKelp();
   }
 
   private async Task GenerateLandAsync() {
@@ -197,17 +207,18 @@ public partial class TerrainGeneration(
     var components = ComputeLandComponents(out var largestComponent, out var componentSizes);
     var minPreferredComponentSize = Math.Max(9, (int)(grid.Size * grid.Size) / (Math.Max(1, players.Length) * 4));
 
-    var plan = MapType == MapType.Continents ? PlanCapitalsOnContinents() : [];
+    var plan = HasContinents ? PlanCapitalsOnContinents() : [];
     if (plan.Count == 0) plan = PlanCapitals(components, largestComponent, componentSizes, minPreferredComponentSize);
 
     foreach (var player in players) {
       await Task.Yield();
-      var candidates = CollectCapitalCandidates(components, largestComponent, componentSizes, minPreferredComponentSize);
       var index = plan.Count > _capitals.Count && IsFreeForCapital(plan[_capitals.Count])
         ? plan[_capitals.Count]
-        : FarFrom(candidates, _capitals);
+        : FarFrom(CollectCapitalCandidates(components, largestComponent, componentSizes, minPreferredComponentSize), _capitals);
       _capitals.Add(index);
       _citiesCount++;
+      // In a water world everybody has an island of their own.
+      if (MapType == MapType.WaterWorld) _continents[index] = _capitals.Count;
 
       var cityId = cityManager.RegisterCity(index);
       grid.ModifyTile(index, (ref Tile tile) => {
@@ -305,7 +316,8 @@ public partial class TerrainGeneration(
   /// <summary>Makes sure that there is something to live on around a capital, even in the middle of the sea.</summary>
   private void GrowIsland(uint capital) {
     var land = LandAround(capital);
-    while (land.Count < MIN_CAPITAL_ISLAND) {
+    var least = MapType == MapType.WaterWorld ? WATER_WORLD_HOME : MIN_CAPITAL_ISLAND;
+    while (land.Count < least) {
       // The closest tiles first, or the island would have holes.
       var shore = new List<uint>();
       ForEachInRadius(capital, CAPITAL_ISLAND_RADIUS, tile => {
@@ -323,17 +335,12 @@ public partial class TerrainGeneration(
 
   /// <summary>Makes sure that the first village can be reached on foot, with a strip of land where there is only sea.</summary>
   private void LeaveRoomForVillage(uint capital) {
-    bool HasRoom(uint tile) {
-      grid.IndexToGridPosition(tile, out var x, out var y);
-      return _zoneMap[tile] == ZONE_FREE && x > 0 && y > 0 && x < grid.Size - 1 && y < grid.Size - 1;
-    }
-
     // Some of these may become mountains later: one is not enough.
-    var room = LandAround(capital).Count(tile => Distance(tile, capital) <= SUBURB_DISTANCE && HasRoom(tile));
+    var room = LandAround(capital).Count(tile => Distance(tile, capital) <= SUBURB_DISTANCE && IsRoomForVillage(tile));
     if (room >= MIN_VILLAGE_ROOM) return;
     var sites = new List<uint>();
     ForEachInRadius(capital, VILLAGE_DISTANCE, tile => {
-      if (Distance(tile, capital) == VILLAGE_DISTANCE && HasRoom(tile) && IsOpenTo(capital, tile)) sites.Add(tile);
+      if (Distance(tile, capital) == VILLAGE_DISTANCE && IsRoomForVillage(tile) && IsOpenTo(capital, tile)) sites.Add(tile);
     });
     if (sites.Count == 0) return;
 
@@ -387,7 +394,7 @@ public partial class TerrainGeneration(
       var pick = _rng.Next(oceanNeighbors.Count);
       var neighbor = oceanNeighbors[pick];
       oceanNeighbors.RemoveAt(pick);
-      grid.ModifyTile(neighbor, (ref Tile tile) => tile.Kind = TileKind.Field);
+      Raise(neighbor, capitalIndex);
       landCount++;
     }
   }
@@ -596,7 +603,7 @@ public partial class TerrainGeneration(
     // Everybody finds the first ones close to home, one at a time so that nobody takes the place of somebody else's.
     for (var round = 0; round < SUBURBS; round++) {
       foreach (var capital in _capitals) {
-        var near = VillageSpots().Where(spot => Distance(spot, capital) <= SUBURB_DISTANCE).ToList();
+        var near = SuburbSpots(capital, round == 0);
         if (near.Count > 0 && _citiesCount < MAX_CITIES) await PlaceVillageAsync(near[_rng.Next(near.Count)]);
       }
     }
@@ -608,15 +615,31 @@ public partial class TerrainGeneration(
     }
   }
 
+  /// <summary>Around a capital. The first village is one that can be reached on foot, if there is room for it anywhere.</summary>
+  private List<uint> SuburbSpots(uint capital, bool isFirst) {
+    var near = VillageSpots().Where(spot => Distance(spot, capital) <= SUBURB_DISTANCE).ToList();
+    if (!isFirst) return near;
+    var home = LandAround(capital).ToHashSet();
+    var onFoot = near.Where(home.Contains).ToList();
+    if (onFoot.Count > 0) return onFoot;
+    // Somewhere farther then, or where the mountains have taken all the room there was.
+    var anywhere = VillageSpots().Where(home.Contains).ToList();
+    if (anywhere.Count == 0) anywhere = [.. home.Where(spot => grid[spot].Kind == TileKind.Mountain && IsRoomForVillage(spot))];
+    return anywhere.Count > 0 ? anywhere : near;
+  }
+
   /// <summary>Dry land away from the edge of the map and out of reach of the cities that are already there.</summary>
   private List<uint> VillageSpots() {
     var spots = new List<uint>();
     for (var i = 0u; i < grid.Size * grid.Size; i++) {
-      if (_zoneMap[i] != ZONE_FREE || grid[i].Kind is not (TileKind.Field or TileKind.Forest)) continue;
-      grid.IndexToGridPosition(i, out var x, out var y);
-      if (x > 0 && y > 0 && x < grid.Size - 1 && y < grid.Size - 1) spots.Add(i);
+      if (grid[i].Kind is TileKind.Field or TileKind.Forest && IsRoomForVillage(i)) spots.Add(i);
     }
     return spots;
+  }
+
+  private bool IsRoomForVillage(uint index) {
+    grid.IndexToGridPosition(index, out var x, out var y);
+    return _zoneMap[index] == ZONE_FREE && x > 0 && y > 0 && x < grid.Size - 1 && y < grid.Size - 1;
   }
 
   private async Task PlaceVillageAsync(uint index) {
@@ -676,9 +699,17 @@ public partial class TerrainGeneration(
     for (var p = 0; p < _capitals.Count; p++) {
       var capital = _capitals[p];
       var tribe = tribeManager[players[p].Tribe];
-      var branch = tribe?.StartingBranch ?? BranchType.Organization;
       var neighbors = new List<uint>(8);
       ForEachInRadius(capital, 1, n => neighbors.Add(n));
+      // Whoever knows nothing yet learns what there is more of.
+      var branch = tribe?.StartingBranch ?? new[] { BranchType.Organization, BranchType.Hunting, BranchType.Fishing }.MaxBy(b => neighbors.Count(n => IsBranchResource(grid[n], b)));
+
+      // The sea follows those who were born in it, even into the desert.
+      if (players[p].Tribe == TribeType.Aquarion) {
+        var fish = neighbors.Count(n => grid[n] is { Kind: TileKind.Water, Modifier: (int)WaterTileModifier.Fish });
+        while (fish++ < MIN_CAPITAL_RESOURCES && PlaceFish(neighbors)) { }
+        continue;
+      }
 
       // Whoever starts as a farmer needs something to farm; for Cymanti these are the spores.
       if (tribe?.StartingTech == TechIds.FARMING) {
@@ -693,6 +724,21 @@ public partial class TerrainGeneration(
         count++;
       }
     }
+  }
+
+  /// <summary>Puts fish in empty water, or digs a pond for them.</summary>
+  private bool PlaceFish(List<uint> neighbors) {
+    if (PlaceOnRandom(neighbors, TileKind.Water, (ref Tile t) => t.SetTileModifier(WaterTileModifier.Fish))) return true;
+    var land = neighbors.Where(n => grid[n].Kind is TileKind.Field or TileKind.Forest or TileKind.Mountain && !grid[n].Ruin).ToList();
+    if (land.Count == 0) return false;
+    // Better where there is nothing else to lose.
+    var empty = land.Where(n => grid[n].Modifier == 0).ToList();
+    var spots = empty.Count > 0 ? empty : land;
+    grid.ModifyTile(spots[_rng.Next(spots.Count)], (ref Tile t) => {
+      t.Kind = TileKind.Water;
+      t.SetTileModifier(WaterTileModifier.Fish);
+    });
+    return true;
   }
 
   private static bool IsCrop(Tile tile) =>
@@ -831,6 +877,18 @@ public partial class TerrainGeneration(
       if (isCrowded) continue;
       grid.ModifyTile(index, (ref Tile t) => t.Modifier = (int)WaterTileModifier.Star);
       left--;
+    }
+  }
+
+  /// <summary>
+  /// Kelp is only there for Aquarion, so it doesn't grow on other maps. It comes after everything else, and nothing else
+  /// changes because of it.
+  /// </summary>
+  private void GrowKelp() {
+    if (!Array.Exists(players, player => player.Tribe == TribeType.Aquarion)) return;
+    for (var i = 0u; i < grid.Size * grid.Size; i++) {
+      if (_zoneMap[i] is not ZONE_TERRITORY and not ZONE_BORDER || grid[i] is not { Kind: TileKind.Ocean, Modifier: 0, Ruin: false }) continue;
+      if (_rng.NextSingle() < KELP_RATE) grid.ModifyTile(i, (ref Tile t) => t.SetTileModifier(OceanTileModifier.Kelp));
     }
   }
 

@@ -36,8 +36,35 @@ public partial class GameHud {
     _turnPlaque.SelfModulate = ground;
     foreach (var label in (Label[])[_turnLabel, _roundLabel]) label.Paint(UiTheme.TextOn(ground));
     if (current != null) _turnHead.Portrait = PortraitStudio.Head((TribeType)current.Tribe, color);
-    _turnLabel.Text = state.Over ? "Game over" : state.IsMyTurn ? "Your turn" : $"{PlayerDisplayName(current)}'s turn";
     _roundLabel.Text = state.MaxTurns > 0 ? $"Turn {state.Turn} of {state.MaxTurns}" : $"Turn {state.Turn}";
+    _onTurn = state.Over || state.IsMyTurn ? null : PlayerDisplayName(current);
+    _turnLabel.Text = state.Over ? "Game over" : state.IsMyTurn ? "Your turn" : "";
+    FitTurn();
+  }
+
+  /// <summary>Whose turn it is, if they need to be called by name.</summary>
+  private string? _onTurn;
+
+  /// <summary>
+  /// Long names get smaller, and in the end shorter: there are buttons on the right of the plaque, and the clock must not end up
+  /// below them.
+  /// </summary>
+  private void FitTurn() {
+    if (_onTurn is not { } name) {
+      _turnLabel.RemoveThemeFontSizeOverride("font_size");
+      return;
+    }
+    const int SMALLEST = 15;
+    const float BETWEEN = 12f;
+    var buttons = (Control)_techButton.GetParent();
+    var others = _turnPlaque.GetCombinedMinimumSize().X - _turnLabel.GetCombinedMinimumSize().X;
+    var room = (2f * ((_top.GetViewportRect().Size.X * 0.5f) + buttons.OffsetRight - buttons.GetCombinedMinimumSize().X - BETWEEN)) - others;
+    _turnLabel.Fit($"{name}'s turn", room);
+    if (_turnLabel.GetThemeFontSize("font_size") >= SMALLEST) return;
+    var font = _turnLabel.GetThemeFont("font");
+    _turnLabel.Sized(SMALLEST);
+    for (var letters = name.Length - 1; letters > 3 && font.GetStringSize(_turnLabel.Text, fontSize: SMALLEST).X > room; letters--)
+      _turnLabel.Text = $"{name[..letters].TrimEnd()}…'s turn";
   }
 
   /// <summary>Where the stars of every turn come from, one line each.</summary>
@@ -167,16 +194,6 @@ public partial class GameHud {
   }
 
   // Final standings -----------------------------------------------------------------------------------------------
-
-  private static PanelContainer BuildStanding(int rank, GamePlayerData player, bool mine) {
-    var color = TechCatalog.PlayerColor(player.PlayerId);
-    var place = Ui.Text($"{rank}", "Number", UiTheme.InkSoft, HorizontalAlignment.Center);
-    place.CustomMinimumSize = new Vector2(26f, 0f);
-    var name = Ui.Row(8, Ui.Text(PlayerDisplayName(player), "Strong", player.Alive ? UiTheme.Ink : UiTheme.InkFaint).Sized(18));
-    AddTags(name, player);
-    return Ui.Panel(mine ? "InsetMine" : "Inset", Ui.Row(12,
-      place, new Medallion(38f, player.Alive ? color : UiTheme.InkFaint, PortraitStudio.Head((TribeType)player.Tribe, color)), name.Grow(), Ui.Text($"{player.Score}", "Number")));
-  }
 
   private static List<GamePlayerData> SortedPlayers(ClientGameState state) =>
     state.Players

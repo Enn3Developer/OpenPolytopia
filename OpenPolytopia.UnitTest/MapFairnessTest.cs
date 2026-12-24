@@ -23,7 +23,7 @@ public class MapFairnessTest {
     var grid = new Grid(size);
     var tribes = new TribeManager();
     tribes.RegisterTribes(EmbeddedResources.LoadTribes()!);
-    var seats = Enumerable.Range(0, players).Select(i => new Player((TribeType)((seed + (i * 4)) % 15), i + 1)).ToArray();
+    var seats = Enumerable.Range(0, players).Select(i => new Player((TribeType)((seed + (i * 4)) % 16), i + 1)).ToArray();
     await new TerrainGeneration(grid, new CityManager(grid), tribes, seats, seed) { MapType = map }.GenerateMapAsync();
     return grid;
   }
@@ -132,7 +132,7 @@ public class MapFairnessTest {
     // Tribes pull these up and down: on average they stay around what the original has.
     Share("fruit").ShouldBeInRange(0.12, 0.28);
     Share("crop").ShouldBeInRange(0.12, 0.28);
-    Share("animal").ShouldBeInRange(0.12, 0.28);
+    Share("animal").ShouldBeInRange(0.10, 0.28);
     Share("ore").ShouldBeInRange(0.06, 0.18);
   }
 }

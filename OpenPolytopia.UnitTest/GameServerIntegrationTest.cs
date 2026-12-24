@@ -127,7 +127,7 @@ public class GameServerIntegrationTest {
     rejoined.Troops.ShouldBe(before.Troops);
     rejoined.Players.Single(p => p.PlayerId == 1).Alive.ShouldBeTrue();
 
-    var second = await TestGames.StartGameAsync(m.B, m.A);
+    var second = await TestGames.StartAnotherGameAsync((uint)TurnTimerMode.Daily, m.B, m.A);
     second.ShouldNotBe(m.Id);
     (await m.A.GetMyGamesAsync()).GameIds.OrderBy(id => id).ShouldBe(new[] { m.Id, second }.OrderBy(id => id));
     (await m.A.GetStateAsync(m.Id)).Players.Single(p => p.Name == m.A.Name).PlayerId.ShouldBe(1u);

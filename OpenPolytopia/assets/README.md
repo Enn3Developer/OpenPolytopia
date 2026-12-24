@@ -1,4 +1,4 @@
-# Graphics and music
+# Graphics, music and sounds
 
 Everything on the screen belongs to one set: wooden pieces, carved with a knife and painted by hand, on a
 gaming table. Nothing is modelled in code: the game only loads the files in this folder and puts them in place.
@@ -7,11 +7,15 @@ gaming table. Nothing is modelled in code: the game only loads the files in this
 | --- | --- |
 | `models/` | Every piece of the board, one `.glb` each, with `palette.png` (the paints) and `grain.png` (the brush) |
 | `models/tokens/` | The little things used as icons in the interface: coin, heart, sword, book… |
+| `models/table/` | The tray, and what somebody left around it |
+| `models/occasions/` | What comes on the table on some days of the year |
+| `models/medals/` | What one gets for a match, the ribbons, and the shelf it all ends up on |
 | `materials/`, `shaders/` | The look: paint, water, table, and the markers that move on the board |
-| `stage/` | Lights and camera of the board (`stage.tscn`) and of the portraits (`portrait.tscn`) |
+| `stage/` | Lights and camera of the board (`stage.tscn`) and of the portraits (`portrait.tscn`), and the looks of the room during the day (`look_*.tres`) |
 | `ui/theme.tres` | Every panel, button and text style of the interface |
 | `ui/icons/`, `ui/controls/`, `ui/fonts/` | Flat symbols, parts of the controls, and the carved font |
 | `music/` | The tunes, one `.wav` each, and who to thank for the instruments (`CREDITS.md`) |
+| `sounds/` | What is heard when something happens, one short `.wav` for each take |
 
 ## Changing a model
 
@@ -46,6 +50,9 @@ A few things to keep, so that a piece still looks like part of the set:
   keeps them away from what is known by about their size: a wider or taller model needs more room, and a test tells.
 - Tiles are turned over when they are discovered, and are open below: their underside is never seen, because the game
   puts the covered one and the land back to back.
+- `table/page` is the sheet that turns in the rulebook: flat, one unit wide and long, with the spine along Z.
+  `shaders/page.gdshader` bends it and prints a page on each side, and a tab is a smaller piece of the same sheet. It can
+  only bend where it is divided.
 - The line of ink around the units comes from `shaders/outline.gdshader`. Sharp edges have a normal for each face,
   and the line would break there, so the second UV map of `units/` and `heads/` holds the direction in between,
   folded into a square. It is optional: without it the line still works, only with small gaps at the corners.
@@ -66,6 +73,68 @@ A board of 30×30 has thousands of pieces on it. What keeps them cheap:
 - `paint_scenery.gdshader` and `paint.gdshader` are the same paint. The second one also knows about tired, hurt and
   poisoned pieces: change them together.
 
+## Things on the table
+
+What lies around the board is put there by `src/Game/TableTop.cs`, always at the same distance from the tray, and the days
+of the year are in `src/Game/Occasion.cs`: the winter holidays (8 December to 6 January, with one more present every four
+days), New Year on top of them, Halloween (24 October to 2 November) and spring (20 March to 30 April). A test looks for
+things that end up in the same place, in the tray, or between the player and the board, on boards of any size.
+
+- Tall things go on the far sides, where there is nothing behind them but the table.
+- Some of them are in pieces, because they move: the hands of `occasions/clock`, the lid of `occasions/gift`, the needle of
+  `table/compass_case`, the cover of `table/notebook_pages`. The whole compass, coins, cards, meeples and notebook are still
+  there for the pictures of the interface.
+- What burns (`table/flame`, `occasions/pumpkin_light`) is painted by `materials/flame.tres`. Alpha is how firm a point is, as
+  for the wind. The lights on the fir have the same paint in `materials/fairy_lights.tres`, where each twinkles on its own.
+- None of them is a lamp: the light that falls on the cloth is painted by `table.gdshader`, one pool for the candle and one for
+  the lantern or the fir.
+
+In a match all of it can be touched, and does what one expects. A thing works out its whole movement when it's touched, one
+step after the other, and costs nothing before and after it (`src/Game/TableThing.cs`). Whatever does nothing special is a
+`Trinket`: it rocks, hops, rattles or spins. Tests touch everything on every kind of day: nothing can go through the table,
+forget to stop, or take a click that was for the board.
+
+The cards say one of the lines in `src/Game/Sayings.cs`. Half of them are good advice, and `SayingsTest` wants a proof for each,
+with the real rules.
+
+## Medals
+
+Every medal hangs from its origin, where the ring of the ribbon goes through its own, and looks towards +Z. On the shelf there is
+only its shape until somebody earns it, and that is the model itself, pressed flat and painted dark
+(`materials/medal_mark.tres`): it has to be told from the others by its outline alone. They turn on their ribbon, so there is
+something on the back too.
+
+- `strap_a`, `strap_b` and `strap_c` are one unit of ribbon, from the origin down: the game makes them as long as it takes. `tip_*` is
+  where a ribbon ends, around the ring, and `bar` what holds a short one on its `peg`. They are painted with the last row of the
+  palette, and `src/MedalCatalog.cs` says in which color.
+- `shelf` is a slice of the board one unit wide, which gets as wide as there is room for. `shelf_end` is its right end: the left one is
+  the same in a mirror.
+- `pin` marks the tribes one has won with.
+- Nobody has drawn how they swing: `src/Ui/Dangle.cs` works it out, on the shelf and at the end of a match.
+
+To add one, put its name at the end of `Medal`, say when it's earned in `MedalJudge` (in the server), write its words in
+`MedalCatalog`, and give it a model with the same name, like `nice_round_number`. Tests look for whatever is missing.
+
+## How a player goes
+
+The pieces of who is out of the match fall over like the king of who gives up, and the ones of who has won hop for joy under a
+handful of confetti (`src/Game/LastAct.cs`). A piece that falls only knows its stand and its head (`Silhouette`), which is
+enough to lay it on its side: a test does it with every unit and the points of its real model, so a new one that would hang in
+the air makes itself heard.
+
+## Changing the light
+
+The light on the table follows the hour of the computer. The game goes from one look of the room to the next, and each of
+them is a file to open in the inspector: `stage/look_morning.tres`, `look_day.tres`, `look_evening.tres` and
+`look_night.tres`. `look_moon.tres` is the night when somebody has put the candle out. They hold where the light comes from
+and its color, how dark and soft the shadows are, the sky that fills them, how the cloth looks around the board, and the
+veil that dims what is far from the candle.
+
+The day is the reference: its numbers are the ones of `stage.tscn` and of `table.gdshader`, and a test tells when they aren't.
+Whatever the hour, the colors of the players and of the biomes have to be as easy to tell apart as they are by day.
+
+To see another hour, or another day of the year, start the game with a date: `godot --path OpenPolytopia -- --date=2026-10-31T21:00`.
+
 ## Changing the interface
 
 Open `ui/theme.tres` in the theme editor. Styles are theme type variations (`PrimaryButton`, `Plaque`, `Modal`,
@@ -83,19 +152,26 @@ The tunes follow an evening around the table, from the box to the box:
 | One More Turn | During a match | A marimba that keeps the wheel turning |
 | Firewood | During a match | A guitar, a flute and a cello, late in the evening |
 | The Painted Sea | During a match | Slow circles over long chords, never quite on the ground |
+| Sleep on It | When it's dark, in the menus and during a match | A piano and a guitar around a candle, and a hand that hovers over the board until the last bar |
+| Happily Snowed In | From 8 December to 6 January, in the menus and during a match | A round dance with sleigh bells, for a night when nobody can go home |
 | Splinters | When the player gets into a real fight, until things calm down | The main theme in minor, over a drum like a heartbeat |
 | Last Piece Standing | After a victory | The main theme out loud |
 | Back in the Box | After a defeat | The same theme from the other side of the table |
 
-The three of a match take turns in no special order, with some quiet in between.
+The tunes of a match take turns, with some quiet in between: those of the night and of the holidays go first, the others
+come in no special order, and none is heard again before all the others. Nobody stops in the middle of a tune because it's
+getting dark. It's dark when it is on the table, so whoever stops the clock with *Light* in the settings has stopped it for
+the music too.
 
 To change one, put another `.wav` in its place, under the same name. To add one, or to call it something else, change
-the list at the top of `src/Game/MusicPlayer.cs`. The title that players see in the settings is saved inside the file:
+the list at the top of `src/Game/MusicPlayer.cs`, or the one in `src/Game/Playlist.cs` if it belongs to some hours or to
+some days. The title that players see in the settings is saved inside the file:
 it is the *title* tag, which any audio editor can write.
 
 Opening the Box and Splinters go on until something else is played: they have a loop saved in the file, the way most
-audio editors do, and Godot finds it by itself (*Loop Mode: Detect From WAV* in the import settings). The others have
-none, and simply end. Tunes are about as loud as each other (-20 LUFS): the rest is up to the volume in the settings.
+audio editors do, and Godot finds it by itself (*Loop Mode: Detect From WAV* in the import settings). When there is
+something else to play, at night for example, they go round twice and leave room for it. The others have no loop, and
+simply end. Tunes are about as loud as each other (-20 LUFS): the rest is up to the volume in the settings.
 
 They were written with `tools/TuneForge`, a small program that plays its own scores. Like the one for the models, it is
 not needed by the game and leaves alone the files that exist, unless it gets `--force`. Most of its instruments come
@@ -106,6 +182,30 @@ dotnet run -c Release --project tools/TuneForge -- --soundfont path/to/MuseScore
 ```
 
 `--midi some/folder` also writes the scores, for any music program to open.
+
+## Changing the sounds
+
+Everything that is heard is something that could be on that table: wood on wood, paper, cards, water, a cup, an alarm clock, and a
+few musicians in the corner for what happens in the match. To change a sound, put another `.wav` in its place, under the same name:
+mono, as short as possible, and without silence at the beginning. `SoundManagerTest` says when something isn't right.
+
+- What is heard often was recorded more than once (`click_1`, `click_2`…): the game picks a take, never the same one twice in a row,
+  and plays it a little higher or lower than it is. How many there are is written in `TakesOf`, in `src/Game/SoundManager.cs`.
+- Animations knock by themselves when something bounces, with `PlayKnock` and a strength. That's why a single knock hardly
+  bounces: its echoes would never be on time.
+- `move`, `attack`, `kill`, `train`, `card` and `page` follow what is seen: a hop lands after 0.14 seconds, a blow after 0.09, a page
+  snaps down after 0.47, and a card after 0.6.
+- The musicians only use D, E, G and A, which all the tunes have in common: whatever is playing, they aren't out of tune.
+  Victory and defeat are free to do what they want, and lead into the tune that comes after them.
+
+They are put together by `tools/TuneForge` too. The wood comes from the same soundfont, whose drums have a lot more in them than drums:
+sticks on sticks, and mallets on hoops. What isn't wood was recorded for real, by people who gave it to everybody: `tools/TuneForge/Recordings`
+says who. Computing a page or a splash is a waste of time, everybody has heard a real one. All of it goes through the same small room, and
+whatever touches the table makes it answer.
+
+```bash
+dotnet run -c Release --project tools/TuneForge -- --sounds --soundfont path/to/MuseScore_General.sf2 --force --only knock,page
+```
 
 ## The first version of the models
 

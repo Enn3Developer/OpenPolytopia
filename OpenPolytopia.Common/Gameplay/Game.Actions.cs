@@ -45,7 +45,7 @@ public partial class Game {
         EnchantAnimal(player, position);
         break;
       case TileActionKind.DestroyBuilding:
-        DestroyBuilding(player, position);
+        DestroyBuilding(position);
         break;
       case TileActionKind.BreakIce:
         BreakIce(player, position);
@@ -128,6 +128,9 @@ public partial class Game {
     Troops.ModifyTroop(position, (ref TroopData data) => data.Veteran = true);
     var maxHp = this.MaxHpAt(position);
     Troops.ModifyTroop(position, (ref TroopData data) => data.Hp = maxHp);
+    if (this[(int)Troops[position].Player] is not { } owner) return;
+    var name = (owner.Veterans++ % VeteranNames.COUNT) + 1;
+    ModifyTroopNote(position, (ref TroopNote note) => note.Name = name);
   }
 
   private void EnchantAnimal(PlayerState player, Vector2I position) {
@@ -179,7 +182,7 @@ public partial class Game {
         LearnTech(player, techs[Random.Next(techs.Count)]);
         break;
       case RuinReward.Population:
-        AddPopulation(HeartOf(player), RUIN_POPULATION, player);
+        AddPopulation(HeartOf(player), RUIN_POPULATION);
         break;
       case RuinReward.Explorer:
         RunExplorer(player, position);
@@ -250,9 +253,7 @@ public partial class Game {
       city.Level = LOST_CITY_LEVEL;
       city.Wall = true;
     });
-    var claimed = ClaimTerritory(position, cityId, player.Id);
-    player.Score.AddScore(ScoreType.VillageConquered);
-    for (var i = 0u; i < claimed; i++) player.Score.AddScore(ScoreType.ClaimedTile);
+    ClaimTerritory(position, cityId, player.Id);
     if (Troops[position].IsValid()) MoveIntoCity(position, cityId);
     RevealAround(player, position, radius: 1);
   }

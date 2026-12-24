@@ -81,6 +81,7 @@
     "renovatebot",
     "reportgenerator",
     "reporttypes",
+    "rulebook",
     "Shouldly",
     "spir",
     "subfolders",
@@ -109,6 +110,7 @@
     "Vengir",
     "Bardur",
     "Oumaji",
+    "pangea",
     "Chebyshev",
     "smithery",
     "aquatism",
@@ -129,6 +131,7 @@
     "fsph",
     "greatsword",
     "researchable",
+    "rulebook",
     "debanding",
     "multimesh",
     "srgb",
@@ -143,6 +146,7 @@
     "XinXi",
     "Zebasi",
     "Hoodrick",
+    "Luxidoor",
     "AiMo",
     "Quetzali",
     "Yadakk",
@@ -213,8 +217,12 @@
     "tensest",
     "merchantability",
     "MIDI",
+    "Midjiwan",
     "noninfringement",
     "Drumline",
-    "Winer"
+    "Winer",
+    "Kenney",
+    "rubberduck",
+    "Voltiment"
   ]
 }

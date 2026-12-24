@@ -97,6 +97,7 @@ public partial class Game {
           var targetCapPos = Grid.IndexToGridPosition(Cities.GetIndex(targetCityId));
           RevealAround(actor, targetCapPos, radius: 1);
         }
+        Settle();
         return GameActionResult.Ok;
       }
       case DiplomacyAction.OfferPeace: {
@@ -147,6 +148,7 @@ public partial class Game {
         locked.Add(targetId);
 
         EvictTroopsFromTerritory(actor, targetId);
+        Settle();
         return GameActionResult.Ok;
       }
       default:

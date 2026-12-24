@@ -18,6 +18,11 @@ public sealed class Band(SoundFont font) {
   public Voice Guitar(double softness = 0.5) => new(24, 0, new Guitar(softness));
   public Voice Shaker() => new(0, 128, new Shaker());
 
+  /// <summary>
+  /// A grand piano with its lid almost closed. It was recorded with two microphones, and its high notes die much sooner than
+  /// they should.
+  /// </summary>
+  public Voice Piano() => new(0, 8, new Sampled(font, 0, 8) { Air = 5, Sustain = key => Math.Clamp((key - 56) * 1.2, 0, 16) });
   public Voice Celesta() => Recorded(8);
   public Voice Marimba() => Recorded(12);
   public Voice Harp() => Recorded(46);

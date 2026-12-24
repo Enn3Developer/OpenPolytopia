@@ -79,7 +79,7 @@ public class ProfilesTest(Node testScene) : TestClass(testScene) {
   }
 
   /// <summary>The whole way: registering, going back to the profiles, coming in again without a password, and being refused.</summary>
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestProfilesOpenWithoutAPassword() {
     using var first = new FakeServer();
     using var second = new FakeServer();
@@ -91,8 +91,13 @@ public class ProfilesTest(Node testScene) : TestClass(testScene) {
     Forget();
     try {
       TestScene.AddChild(page);
-      page.GetNode<Control>("%FormView").Visible.ShouldBeTrue("There are no profiles yet");
-      page.GetNode<Control>("%BackButton").Visible.ShouldBeFalse();
+      // There are no profiles yet, only the two ways in: at home, and out there.
+      Rows(page).ShouldBeEmpty();
+      (page.GetNode<Control>("%BackButton").Visible, page.GetNode<Control>("%NewProfileButton").Visible).ShouldBe((false, false));
+      var ways = page.GetNode("%ProfileRows").GetChildren().OfType<Button>().ToList();
+      ways.Count.ShouldBe(2);
+      ways[1].EmitSignal(BaseButton.SignalName.Pressed);
+      page.GetNode<Control>("%FormView").Visible.ShouldBeTrue("With other people it takes an account");
       var servers = page.GetNode<OptionButton>("%ServerButton");
       servers.GetItemText(0).ShouldBe("enn3.ovh (official)");
 
@@ -154,7 +159,7 @@ public class ProfilesTest(Node testScene) : TestClass(testScene) {
   }
 
   private static void Call(Game page, string method) => typeof(Game).GetMethod(method, ANY)!.Invoke(page, []);
-  private static IEnumerable<Button> Seats(Game page) => page.GetNode("%ProfileRows").GetChildren().Select(row => row.GetChild<Button>(0));
+  private static IEnumerable<Button> Seats(Game page) => page.GetNode("%ProfileRows").GetChildren().Where(row => row is not Button).Select(row => row.GetChild<Button>(0));
   private static Button Seat(Game page, string name) => Seats(page).Single(seat => seat.TooltipText.StartsWith($"Play as {name} on", StringComparison.Ordinal));
   private static List<string> Rows(Game page) => [.. Seats(page).Select(seat => seat.TooltipText.Split(' ')[2])];
 

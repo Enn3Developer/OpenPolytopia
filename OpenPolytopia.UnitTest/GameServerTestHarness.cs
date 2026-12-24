@@ -34,23 +34,25 @@ internal sealed class TestServer : IAsyncDisposable {
   public int Port { get; }
   public string DatabasePath { get; }
 
-  private TestServer(string databasePath, int port, TimeProvider? time, TempDatabase? ownedDb) {
+  private TestServer(string databasePath, int port, TimeProvider? time, TempDatabase? ownedDb, string? house) {
     (DatabasePath, Port, _ownedDb) = (databasePath, port, ownedDb);
     // Nobody is here to watch the bots play.
-    _server = new GameServer(port, "127.0.0.1", databasePath, time) { BotPause = TimeSpan.Zero, OnForgotten = _forgotten.Enqueue };
+    _server = new GameServer(port, "127.0.0.1", databasePath, time) { BotPause = TimeSpan.Zero, OnForgotten = _forgotten.Enqueue, HousePassword = house };
     _run = _server.RunAsync();
   }
 
-  public static async Task<TestServer> StartAsync(string databasePath, TimeProvider? time = null, TempDatabase? ownedDb = null) {
+  public static async Task<TestServer> StartAsync(string databasePath, TimeProvider? time = null, TempDatabase? ownedDb = null, string? house = null) {
     PacketRegistrar.RegisterAllPackets();
-    var server = new TestServer(databasePath, FreePort(), time, ownedDb);
+    var server = new TestServer(databasePath, FreePort(), time, ownedDb, house);
     await TestPolling.WaitForPortAsync(server.Port, TimeSpan.FromSeconds(10), "the server never started listening");
     return server;
   }
 
-  public static Task<TestServer> StartTempAsync(TimeProvider? time = null) {
+  /// <param name="time">The clock, for tests that can't wait.</param>
+  /// <param name="house">The password of everybody, for a server where all are in the same room.</param>
+  public static Task<TestServer> StartTempAsync(TimeProvider? time = null, string? house = null) {
     var db = new TempDatabase();
-    return StartAsync(db.Path, time, db);
+    return StartAsync(db.Path, time, db, house);
   }
   public Task<TestClient> ConnectAsync() => TestClient.ConnectAsync(this);
   public async Task<TestClient> RegisterAsync(string prefix, bool unique = true) {
@@ -186,6 +188,8 @@ internal sealed class TempDatabase : IDisposable {
       '$.Games', json((SELECT json_group_array(json(state)) FROM games)));
     DROP TABLE lobbies;
     DROP TABLE games;
+    DROP TABLE daily_results;
+    DROP TABLE medals;
     PRAGMA user_version = 4;
     """);
 
@@ -207,6 +211,7 @@ internal sealed class TempDatabase : IDisposable {
 internal static class TestGames {
   public const uint WORLD_SIZE = 11;
   public const string PASSWORD = "correct horse battery";
+  private static readonly TimeSpan START_TIMEOUT = TimeSpan.FromSeconds(60);
   private static int _counter;
 
   public static string UniqueName(string prefix) => $"{prefix}_{Interlocked.Increment(ref _counter)}";
@@ -214,17 +219,27 @@ internal static class TestGames {
     StartGameAsync(timerMode, host, guest);
 
   public static async Task<ulong> StartGameAsync(uint timerMode, params TestClient[] players) {
+    var id = await SitAndStartAsync(timerMode, players);
+    foreach (var p in players) await p.ExpectAsync<GameStatePacket>(pkt => pkt.GameId == id, START_TIMEOUT);
+    return id;
+  }
+
+  /// <summary>For people who are in the middle of another match: they stay there until they open this one themselves.</summary>
+  public static async Task<ulong> StartAnotherGameAsync(uint timerMode, params TestClient[] players) {
+    var id = await SitAndStartAsync(timerMode, players);
+    foreach (var p in players) (await p.GetStateAsync(id)).Result.ShouldBe(GameActionResult.NotInGame, "Nobody is taken away from a match");
+    foreach (var p in players) await p.JoinGameAsync(id);
+    return id;
+  }
+
+  private static async Task<ulong> SitAndStartAsync(uint timerMode, TestClient[] players) {
     var created = await players[0].CreateLobbyAsync((uint)players.Length, timerMode);
     created.Result.ShouldBe(LobbyActionResult.Ok);
     foreach (var g in players[1..])
       (await g.RequestAsync<JoinLobbyResponsePacket>(new JoinLobbyPacket { LobbyId = created.LobbyId, Tribe = 0 })).Result.ShouldBe(LobbyActionResult.Ok);
     foreach (var p in players)
       (await p.RequestAsync<SetReadyResponsePacket>(new SetReadyPacket { LobbyId = created.LobbyId, Ready = true })).Result.ShouldBe(LobbyActionResult.Ok);
-    var timeout = TimeSpan.FromSeconds(60);
-    foreach (var p in players) {
-      await p.ExpectAsync<GameStartedPacket>(pkt => pkt.LobbyId == created.LobbyId, timeout);
-      await p.ExpectAsync<GameStatePacket>(pkt => pkt.GameId == created.LobbyId, timeout);
-    }
+    foreach (var p in players) await p.ExpectAsync<GameStartedPacket>(pkt => pkt.LobbyId == created.LobbyId, START_TIMEOUT);
     return created.LobbyId;
   }
 

@@ -78,7 +78,6 @@ public partial class Game {
       data.Attacked = true;
     });
     MoveIntoCity(position, cityId);
-    player.Score.AddScore(ScoreType.TroopSpawned(1, Troops[type].Cost));
     RevealAround(player, position, VisionRadiusAt(position, type));
   }
 
@@ -133,7 +132,8 @@ public partial class Game {
     var type = Troops[to].Type;
     var skills = Troops[type].Skills;
     var tile = Grid[to];
-    if (skills.Walks() && GetOverlay(to) != TileOverlay.Ice &&
+    // Cymanti can get to a port over the algae, but they don't go aboard.
+    if (skills.Walks() && player.Tribe != TribeType.Cymanti && GetOverlay(to) != TileOverlay.Ice &&
         TroopMovement.IsFriendlyPort(tile, (uint)player.Id, (a, b) => this.AreFriends((int)a, (int)b)))
       Embark(to);
     else if (skills.HasSkill(Skill.Carry) && TroopMovement.IsGround(tile)) Disembark(player, to);
@@ -313,7 +313,7 @@ public partial class Game {
 
   private bool CanAdvance(PlayerState player, TroopType type, Vector2I target) =>
     this.CanStand(player.Id, type, target) ||
-    (Troops[type].Skills.Walks() && TroopMovement.IsFriendlyPort(Grid[target], (uint)player.Id,
+    (Troops[type].Skills.Walks() && player.Tribe != TribeType.Cymanti && TroopMovement.IsFriendlyPort(Grid[target], (uint)player.Id,
       (a, b) => this.AreFriends((int)a, (int)b)));
 
   /// <summary>Takes the ground of a beaten enemy.</summary>
@@ -338,9 +338,6 @@ public partial class Game {
   private void Convert(PlayerState player, Vector2I from, Vector2I target) {
     foreach (var part in WholeBodyOf(target)) {
       var converted = Troops[part];
-      var cost = Troops[converted.Type].Cost;
-      this[(int)converted.Player]?.Score.AddScore(ScoreType.LoseTroop(cost));
-      player.Score.AddScore(ScoreType.TroopSpawned(1, cost));
       MoveIntoCity(part, Troops[from].City);
       Troops.ModifyTroop(part, (ref TroopData data) => data.Player = (uint)player.Id);
       SpendTurn(part);

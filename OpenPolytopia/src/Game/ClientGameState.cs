@@ -20,6 +20,9 @@ public readonly record struct AttackTargetInfo(
   bool Converts = false,
   bool Imagined = false);
 
+/// <summary>What an enemy could do in its next turn: where it could go, and who it could hit.</summary>
+public sealed record Threat(HashSet<Vector2I> Reach, List<Vector2I> Targets);
+
 public readonly record struct BuildOption(
   BuildingType Type,
   string Name,
@@ -251,6 +254,9 @@ public partial class ClientGameState : IMatch {
     return null;
   }
 
+  /// <summary>Whether the server says how many units the cities of a player have. It doesn't tell it at the end either.</summary>
+  public bool KnowsUnitsOf(uint owner) => IsSpectator || owner == MyPlayerId || AreTeammates(owner, MyPlayerId);
+
   public bool AreTeammates(uint a, uint b) =>
     a != b && GetPlayer(a) is { TeamId: > 0 } playerA && GetPlayer(b) is { } playerB &&
     playerA.TeamId == playerB.TeamId;
@@ -337,6 +343,17 @@ public partial class ClientGameState : IMatch {
     if (!IsInside(pos)) return null;
     var tile = Grid[pos];
     return tile.Kind == TileKind.Village && tile.City != 0 ? tile.GetCustomData<CityData>() : null;
+  }
+
+  /// <summary>What a unit is called: only veterans have a name.</summary>
+  public string? VeteranNameAt(Vector2I pos) =>
+    IsInside(pos) && Troops[pos] is { Veteran: true } hero && hero.IsValid() && GetTroopNote(pos).Name is > 0 and var number
+      ? VeteranNames.NameFor(TribeOf(hero.Player), number, hero.Player, GameId) : null;
+
+  /// <summary>The kind of a unit, with its name if it has one.</summary>
+  public string UnitNameAt(Vector2I pos) {
+    var kind = TechCatalog.TroopDisplayName(Troops[pos].Type);
+    return VeteranNameAt(pos) is { } name ? $"{name} the {kind}" : kind;
   }
 
   public string CityNameAt(Vector2I pos) => CityNames.NameFor(Grid[pos].Biome, (uint)Grid[pos].City, GameId);

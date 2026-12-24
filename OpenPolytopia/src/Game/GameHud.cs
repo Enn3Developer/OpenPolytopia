@@ -2,9 +2,11 @@ namespace OpenPolytopia;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
+using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>
 /// In-game interface. Only what is needed every turn stays on screen: the stars, whose turn it is and the button
@@ -19,6 +21,7 @@ public partial class GameHud : CanvasLayer {
   private const float TURN_BANNER_HOLD_SECONDS = 1.1f;
   private const float TURN_BANNER_FADE_OUT_SECONDS = 0.35f;
   private const ulong END_TURN_CONFIRM_MS = 3000;
+  private const ulong HURRY_DELAY_MS = 1500;
   private const ulong HOVER_DELAY_MS = 350;
   private const long CLOCK_MATTERS_MS = 3_600_000;
   private const int MAX_QUEUED_TOASTS = 5;
@@ -34,12 +37,28 @@ public partial class GameHud : CanvasLayer {
   private bool _scoreboardDirty = true;
   private bool _confirmingEndTurn;
   private ulong _confirmEndTurnUntilMs;
+  /// <summary>From when the bots can be told to hurry; never while it's the player's turn.</summary>
+  private ulong _hurryFromMs = ulong.MaxValue;
+  private bool _hasHurried;
   private Vector2I? _lastSelectedTile;
   private ClientGameState? _lastState;
   private int _unreadChatCount;
   private Vector2I _pendingRewardPos;
   private Tween? _toastTween;
   private Tween? _turnBannerTween;
+
+  /// <summary>Whether it's the match of the day.</summary>
+  public bool IsToday { get; set; }
+
+  /// <summary>Whether several people are playing at this computer.</summary>
+  public bool IsShared { get; set; }
+
+  /// <summary>Shows that what happens on the board is not happening now. Meanwhile there is nothing to press.</summary>
+  public void SetCatchingUp(bool on) {
+    EnsureBuilt();
+    _awayPlaque.Visible = on;
+    RefreshTurnButtons();
+  }
 
   public bool IsModalOpen =>
     _built && (_techTree.Visible || _gameOverOverlay.Visible || _cityRewardOverlay.Visible || _settings.Shown || _question.Asking);
@@ -48,9 +67,15 @@ public partial class GameHud : CanvasLayer {
   public Vector2I? OfferingCity => _built && _cityRewardOverlay.Visible ? _pendingRewardPos : null;
 
   public event Action? OnEndTurnPressed;
+  /// <summary>The player doesn't want to see everything that they have missed.</summary>
+  public event Action? OnSkipNewsPressed;
+  /// <summary>The bots can play faster, as far as the player is concerned.</summary>
+  public event Action? OnHurryPressed;
   public event Action? OnNextUnitPressed;
   public event Action? OnBackToLobbyPressed;
   public event Action? OnRematchPressed;
+  /// <summary>Raised when somebody wants to show around how the match of the day went.</summary>
+  public event Action? OnShareResultPressed;
   public event Action? OnResignConfirmed;
   public event Action? OnSkipOverduePressed;
   public event Action? OnKickOverdueConfirmed;
@@ -62,15 +87,21 @@ public partial class GameHud : CanvasLayer {
   public event Action<Vector2I, TileActionKind>? OnTileActionPressed;
   public event Action<Vector2I, uint>? OnCityRewardChosen;
   public event Action<string>? OnChatSubmitted;
+  public event Action<Reaction>? OnReactionThrown;
+  public event Action? OnAdviceAsked;
   public event Action<string>? OnResearchPressed;
   public event Action? OnFocusCapitalPressed;
+  public event Action? OnPicturePressed;
   public event Action<Vector2I>? OnMinimapJump;
   public event Action<uint, DiplomacyAction>? OnDiplomacyActionPressed;
   public event Action? OnLeaveSpectatePressed;
   public event Action? OnWatchReplayPressed;
+  /// <summary>What happened so far can be read, or can't any more.</summary>
+  public event Action<bool>? OnActivityShown;
 
   public override void _Ready() {
     EnsureBuilt();
+    Rulebook.Instance?.Welcome(this);
   }
 
   public override void _Process(double delta) {
@@ -108,6 +139,7 @@ public partial class GameHud : CanvasLayer {
     if (_scoreboardPanel.Visible) RefreshScoreboard(state);
     if (_monumentsPanel.Visible) RefreshMonuments(state);
     if (_mapPanel.Visible) _minimap.Refresh(state, selectedTile);
+    _notes.Look(state, selectedTile, ground);
   }
 
   public void RefreshHover(
@@ -142,12 +174,13 @@ public partial class GameHud : CanvasLayer {
     _overdueRow.Visible = canResolveOverdue;
 
     // When a turn lasts a whole day, the clock only matters towards the end.
+    var before = _clockLabel.Visible ? _clockLabel.Text.Length : 0;
     _clockLabel.Visible = hasClock && (timerMode == 0 || remainingMs < CLOCK_MATTERS_MS);
-    if (!_clockLabel.Visible) return;
-
     var left = TimeSpan.FromMilliseconds(Math.Max(0L, remainingMs));
-    _clockLabel.Text = remainingMs <= 0 ? "Overdue" : left.TotalHours >= 1.0 ? $"{(int)left.TotalHours}h {left.Minutes:D2}m" : $"{left.Minutes}:{left.Seconds:D2}";
+    _clockLabel.Text = !_clockLabel.Visible ? "" : remainingMs <= 0 ? "Overdue" : left.TotalHours >= 1.0 ? $"{(int)left.TotalHours}h {left.Minutes:D2}m" : $"{left.Minutes}:{left.Seconds:D2}";
     _clockLabel.Paint(remainingMs < 30_000 ? UiTheme.BrassLight : UiTheme.Cream);
+    // It takes room away from the name next to it.
+    if (_clockLabel.Text.Length != before) FitTurn();
   }
 
   // Messages ----------------------------------------------------------------------------------------------------
@@ -230,7 +263,11 @@ public partial class GameHud : CanvasLayer {
     }
   }
 
-  public void AddChatMessage(string sender, string text, Color color) {
+  /// <param name="sender">The name of who has written it.</param>
+  /// <param name="text">What it says.</param>
+  /// <param name="color">The color of the name.</param>
+  /// <param name="player">Whose head goes next to it, if they are playing.</param>
+  public void AddChatMessage(string sender, string text, Color color, GamePlayerData? player = null) {
     EnsureBuilt();
     _chatList.AddChild(Ui.Column(-2, Ui.Text(sender, "Strong", UiTheme.OnPaper(color)), Ui.Paragraph(text)));
     while (_chatList.GetChildCount() > MAX_CHAT_MESSAGES) {
@@ -243,8 +280,10 @@ public partial class GameHud : CanvasLayer {
       Callable.From(ScrollChatToBottom).CallDeferred();
       return;
     }
-    CountUnread(_unreadChatCount + 1);
-    ShowToast($"{sender}: {text}", color);
+    // Nobody has to go back and read what the bots were mumbling.
+    if (player is not { IsBot: true }) CountUnread(_unreadChatCount + 1);
+    if (player != null) ShowVoice(player, text);
+    else ShowToast($"{sender}: {text}", color);
   }
 
   private void CountUnread(int count) {
@@ -305,6 +344,12 @@ public partial class GameHud : CanvasLayer {
     OpenSide(_mapPanel.Visible ? null : _mapPanel);
   }
 
+  /// <summary>What happened so far, for whoever opens the notebook on the table.</summary>
+  public void ToggleActivity() {
+    EnsureBuilt();
+    OpenSide(_activityPanel.Visible ? null : _activityPanel);
+  }
+
   public void ToggleMenu() {
     EnsureBuilt();
     SoundManager.Instance?.PlayClick();
@@ -350,29 +395,12 @@ public partial class GameHud : CanvasLayer {
     _cityRewardOverlay.Visible = false;
   }
 
-  public void ShowGameOver(ClientGameState state) {
-    ArgumentNullException.ThrowIfNull(state);
+  /// <summary>Closes everything that covers the board.</summary>
+  public void ClearTheView() {
     EnsureBuilt();
-    _lastState = state;
     _techTree.Close();
     OpenSide(null);
     _cityRewardOverlay.Visible = false;
-
-    var winner = state.GetPlayer(state.Winner);
-    var iWon = state.Winner != 0 && state.Winner == state.MyPlayerId;
-    _gameOverTitle.Text = iWon ? "Victory" : state.Winner == 0 ? "Game over" : "Defeat";
-    _gameOverSubtitle.Text = iWon ? "You conquered the square." : state.Winner == 0 ? "The match has ended." : $"{PlayerDisplayName(winner)} wins the match.";
-    ((Control)_gameOverHead.GetParent()).Visible = winner != null;
-    if (winner != null) {
-      var color = TechCatalog.PlayerColor(winner.PlayerId);
-      _gameOverHead.Disc = color;
-      _gameOverHead.Portrait = PortraitStudio.Head((TribeType)winner.Tribe, color);
-    }
-
-    Ui.Clear(_gameOverLeaderboard);
-    var ranked = SortedPlayers(state);
-    for (var i = 0; i < ranked.Count; i++) _gameOverLeaderboard.AddChild(BuildStanding(i + 1, ranked[i], ranked[i].PlayerId == state.MyPlayerId));
-    _gameOverOverlay.Visible = true;
   }
 
   // Turn buttons -----------------------------------------------------------------------------------------------------
@@ -384,6 +412,16 @@ public partial class GameHud : CanvasLayer {
 
   private void HandleEndTurnPressed() {
     SoundManager.Instance?.PlayClick();
+    if (_awayPlaque.Visible) {
+      OnSkipNewsPressed?.Invoke();
+      return;
+    }
+    if (CanHurry) {
+      _hasHurried = true;
+      OnHurryPressed?.Invoke();
+      RefreshTurnButtons();
+      return;
+    }
     if (_lastState is { IsMyTurn: true, UnactedUnitCount: > 0 } && !_confirmingEndTurn) {
       _confirmingEndTurn = true;
       _confirmEndTurnUntilMs = Time.GetTicksMsec() + END_TURN_CONFIRM_MS;
@@ -396,25 +434,41 @@ public partial class GameHud : CanvasLayer {
     OnEndTurnPressed?.Invoke();
   }
 
+  /// <summary>
+  /// Whether the player can tell the bots to get on with it: nobody else is waiting to see what they do. Not right after the end
+  /// of a turn, or the second click of somebody in a hurry would do it.
+  /// </summary>
+  private bool CanHurry =>
+    _lastState is { IsMyTurn: false, IsSpectator: false, Over: false, CurrentPlayer.IsBot: true } state && !_hasHurried &&
+    Time.GetTicksMsec() >= _hurryFromMs && (IsShared || state.Players.All(p => p.IsBot || !p.Alive || p.PlayerId == state.MyPlayerId));
+
   /// <summary>Plain while pieces can still act, green when everybody is done, red when it asks to confirm.</summary>
   private void RefreshTurnButtons() {
     var state = _lastState;
     var playing = state is { IsSpectator: false, Over: false };
     var unacted = state is { IsMyTurn: true } ? state.UnactedUnitCount : 0;
-    _nextUnitButton.Visible = playing && unacted > 0;
+    if (state is { IsMyTurn: true }) (_hurryFromMs, _hasHurried) = (ulong.MaxValue, false);
+    else if (_hurryFromMs == ulong.MaxValue) {
+      _hurryFromMs = Time.GetTicksMsec() + HURRY_DELAY_MS;
+      if (IsInsideTree()) GetTree().CreateTimer(HURRY_DELAY_MS / 1000.0).Timeout += () => { if (IsInstanceValid(this)) RefreshTurnButtons(); };
+    }
+    _nextUnitButton.Visible = playing && unacted > 0 && !_awayPlaque.Visible;
     _nextUnitButton.Text = unacted > 0 ? $"Next Unit ({unacted})" : "Next Unit";
     _nextUnitButton.Disabled = unacted == 0;
 
+    var (skipping, hurrying) = (_awayPlaque.Visible, CanHurry);
     _endTurnButton.Visible = state is not { IsSpectator: true };
-    _endTurnButton.Disabled = !playing || !state!.IsMyTurn;
+    _endTurnButton.Disabled = !skipping && !hurrying && (!playing || !state!.IsMyTurn);
     _endTurnButton.MouseDefaultCursorShape = _endTurnButton.Disabled ? Control.CursorShape.Arrow : Control.CursorShape.PointingHand;
     (_endTurnButton.Text, _endTurnButton.ThemeTypeVariation) = state switch {
+      _ when skipping => ("Skip", "TurnButton"),
+      _ when hurrying => ("Hurry Up", "TurnButton"),
       { Over: true } => ("Game Over", "TurnButton"),
       { IsMyTurn: false, IsSpectator: false } => ("Waiting...", "TurnButton"),
       _ when _confirmingEndTurn => ("Confirm End?", "TurnConfirmButton"),
       _ => ("End Turn", playing && unacted == 0 ? "TurnReadyButton" : "TurnButton"),
     };
     _endTurnButton.AddThemeFontSizeOverride("font_size", _endTurnButton.Text.Length > 9 ? 22 : 29);
-    _endTurnButton.TooltipText = unacted > 0 ? $"{unacted} unit{(unacted == 1 ? "" : "s")} can still act" : "";
+    _endTurnButton.TooltipText = skipping ? "Go to how it is now (Space)" : hurrying ? "The bots can think faster than this" : unacted > 0 ? $"{unacted} unit{(unacted == 1 ? "" : "s")} can still act" : "";
   }
 }

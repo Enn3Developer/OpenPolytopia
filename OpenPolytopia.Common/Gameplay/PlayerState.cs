@@ -11,7 +11,8 @@ public class PlayerState {
   public byte BotDifficulty { get; }
   public int Stars { get => _stars; set => _stars = value < 0 ? 0 : value; }
   public TechTree TechTree { get; }
-  public Score Score { get; } = new();
+  /// <summary>What the player has is worth this much, see <see cref="Points"/>.</summary>
+  public int Score { get; internal set; }
   public bool Alive { get; set; } = true;
   public HashSet<uint> ExploredTiles { get; } = [];
   public HashSet<int> MetPlayers { get; } = [];
@@ -20,6 +21,8 @@ public class PlayerState {
   public uint Kills { get; internal set; }
   /// <summary>Turns in a row without attacking anybody.</summary>
   public uint PeacefulTurns { get; internal set; }
+  /// <summary>How many of its units have become veterans, whatever happened to them.</summary>
+  public uint Veterans { get; internal set; }
   /// <summary>The last turn with an attack; 0 when there was none.</summary>
   public uint LastAttackTurn { get; internal set; }
   /// <summary>Corners of the map whose lighthouse was found, one bit each.</summary>

@@ -34,6 +34,8 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
   public Func<int, int>? Borrow { get; init; }
   /// <summary>Frequency above which the sound is rounded off, in hertz; 0 to leave it as it was recorded.</summary>
   public double Shade { get; init; }
+  /// <summary>Decibels added above 2000 Hz: what one hears of an instrument from up close.</summary>
+  public double Air { get; init; }
   /// <summary>Decibels taken away from the low middle, around 280 Hz, where everybody plays and long chords turn into wool.</summary>
   public double Slim { get; init; }
   /// <summary>
@@ -41,6 +43,11 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
   /// themselves, and the ear works them out from those.
   /// </summary>
   public double Push { get; init; }
+  /// <summary>
+  /// Decibels that a note gets back while it dies, for those that were recorded in a dry room and run out of breath before
+  /// their time.
+  /// </summary>
+  public Func<int, double>? Sustain { get; init; }
   /// <summary>Which of two microphones to listen to, for what was recorded with a pair: -1 the left one, 1 the right one.</summary>
   public int Side { get; init; } = -1;
 
@@ -50,7 +57,7 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
   public override Instrument Seated(int index, int players) =>
     new Sampled(font, program, bank) {
       Ties = Ties, Tremble = Tremble, Swell = Swell, Bloom = Bloom, Early = Early, IsKit = IsKit, Borrow = Borrow, Shade = Shade, Slim = Slim,
-      Push = Push, Side = index * 2 < players ? -1 : 1,
+      Push = Push, Air = Air, Sustain = Sustain, Side = index * 2 < players ? -1 : 1,
     };
 
   public override void Play(IReadOnlyList<Note> notes, float[] buffer, bool loops, Dice dice) {
@@ -81,6 +88,7 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
     });
     for (var i = 0; i < voices.Count; i++) Sound.Add(buffer, sounds[i], Sound.Samples(voices[i].Note.Start), voices[i].Level, loops);
     if (Shade > 0) Sound.Pass(buffer, loops, Filter.HighShelf(Shade, -10).Next);
+    if (Air > 0) Sound.Pass(buffer, loops, Filter.HighShelf(2000, Air).Next);
     if (Slim > 0) Sound.Pass(buffer, loops, Filter.Peak(280, 0.7, -Slim).Next);
     if (Push > 0) Bend(buffer, loops);
   }
@@ -155,6 +163,7 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
     var isOpen = settings[Region.CUTOFF] >= 13500 && settings[Region.SHAPE_TO_CUTOFF] >= 0 && settings[Region.WOBBLE_TO_CUTOFF] == 0
       && settings[Region.RESONANCE] <= 0;
     var filter = new Dimmer();
+    var kept = Sustain?.Invoke(key) ?? 0;
     var loudness = Math.Pow(10, -Math.Max(0, settings[Region.ATTENUATION]) / 200.0);
     var (gain, ratio) = (0.0, 1.0);
     for (var i = 0; i < length; i += BLOCK) {
@@ -175,6 +184,7 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
       var breath = 1 + (Swell * settled * ((Math.Sin(Math.PI * Math.Min(1, along * 1.1)) * 0.8) - 0.4)) + (Swell * tremor.Next(dice.Spread(1)) * 6)
         + (shake * 0.10);
       var target = loudness * Math.Pow(10, -(level + (slow * settings[Region.WOBBLE_TO_VOLUME] / 10.0)) / 20) * breath;
+      if (kept > 0 && Math.Clamp((t - 0.2) / 0.9, 0, 1) is var back) target *= Sound.FromDecibels(kept * back * back * (3 - (2 * back)));
       if (level >= SILENT) target = 0;
       if (isTied) target *= t < 0.045 ? 0.5 - (0.5 * Math.Cos(Math.PI * t / 0.045)) : 1;
       if (leaves > 0 && t > note.Length) target *= Math.Max(0, 0.5 + (0.5 * Math.Cos(Math.PI * Math.Min(1, (t - note.Length) / leaves))));

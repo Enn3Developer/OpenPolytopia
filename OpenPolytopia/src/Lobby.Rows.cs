@@ -14,6 +14,7 @@ public partial class Lobby {
 
   private Button _bracket1v1Button = null!, _bracketFfaButton = null!, _bracketTeamButton = null!;
   private VBoxContainer _leaderboardRows = null!, _historyRows = null!;
+  private Control _leaderboardTitles = null!;
   private Label _leaderboardStatusLabel = null!, _historyStatusLabel = null!;
   private Label _elo1v1Label = null!, _eloFfaLabel = null!, _eloTeamLabel = null!, _recordLabel = null!, _bestScoreLabel = null!;
   private int _unreadChat, _unreadTalk;
@@ -37,11 +38,13 @@ public partial class Lobby {
     switch (_activeTab) {
       case TAB_LEADERBOARD:
         _leaderboardStatusLabel.Text = "Loading...";
-        _network.RequestLeaderboard(_leaderboardBracket, 25);
+        if (_leaderboardBracket == BRACKET_TODAY) _network.RequestDaily();
+        else _network.RequestLeaderboard(_leaderboardBracket, 25);
         break;
       case TAB_HISTORY:
-        _historyStatusLabel.Text = "Loading...";
+        SayOfHistory("Loading...");
         _network.RequestMatchHistory(0, 20);
+        _network.RequestMedals(looking: true);
         break;
       default:
         _network.RefreshLobbies();
@@ -57,7 +60,7 @@ public partial class Lobby {
     Ui.Clear(_lobbyRows);
     // One's own first, then the ones where there is somebody to play with.
     foreach (var table in _network.Lobbies.OrderByDescending(l => l[_network.PlayerId] != null).ThenByDescending(IsAnybodyThere).ThenBy(l => l.Id)) _lobbyRows.AddChild(TableRow(table));
-    if (_lobbyRows.GetChildCount() == 0) _lobbyRows.AddChild(Nothing("cards", "Nobody has set a table. Press New match: you can play with friends, with bots, or with both."));
+    if (_lobbyRows.GetChildCount() == 0) _lobbyRows.AddChild(Nothing("cards", _network.AtHome ? "The bots are ready when you are. Press New match, and they will sit down." : "Nobody has set a table. Press New match: you can play with friends, with bots, or with both."));
     ShowTable(_tableId);
   }
 
@@ -76,14 +79,15 @@ public partial class Lobby {
       free.Modulate = new Color(1f, 1f, 1f, 0.6f);
       heads.AddChild(free);
     }
-    heads.CustomMinimumSize = new Vector2((HEADS_SHOWN * 35f) + 9f, 0f);
+    // The names begin at the same place in every row, as far to the left as the fullest table lets them.
+    heads.CustomMinimumSize = new Vector2((Math.Min(HEADS_SHOWN, _network.Lobbies.Max(other => Math.Max(other.MaxPlayers, (uint)other.Players.Count))) * 35f) + 9f, 0f);
 
     var there = IsAnybodyThere(table);
     var title = Ui.Text(table.Name, "Strong").Sized(18);
     // Whose it is doesn't depend on who decides while they are away.
     var owner = table.Players.FirstOrDefault(p => !p.IsBot);
     var note = Ui.Text($"{(owner == null || owner.PlayerId == _network.PlayerId ? "Your" : $"{owner.Name}'s")} table. {MapTypeName(table.MapType)} {table.WorldSize}×{table.WorldSize}, {Rules(table)}{(there ? "" : ". Nobody is there now")}", "Caption");
-    (title.ClipText, note.ClipText) = (true, true);
+    foreach (var line in (Label[])[title, note]) (line.ClipText, line.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
     var full = table.PlayersCount >= table.MaxPlayers;
     var button = mine
       ? Ui.Button("Go back", "SmallSuccessButton", () => ShowTable(table.Id))
@@ -92,13 +96,13 @@ public partial class Lobby {
     button.CustomMinimumSize = new Vector2(92f, 40f);
     button.SizeFlagsVertical = SizeFlags.ShrinkCenter;
     var row = Ui.Panel(mine ? "InsetMine" : "Inset", Ui.Row(16, heads, Ui.Column(-1, title, note).Grow(), Ui.Text($"{table.PlayersCount}/{table.MaxPlayers}", "Number"), button));
-    row.TooltipText = string.Join("\n", table.Players.Select(p => $"{NameOf(p)}, {TribeName(p.Tribe)}{(p.Online ? "" : ", away")}"));
+    row.TooltipText = $"{note.Text}\n" + string.Join("\n", table.Players.Select(p => $"{NameOf(p)}, {TribeName(p.Tribe)}{(p.Online ? "" : ", away")}"));
     return row;
   }
 
   /// <summary>Mode and timer, then only what is different from a normal match.</summary>
   private static string Rules(LobbyData table) {
-    var rules = new List<string> { GameModeName(table.GameMode), table.TimerMode == TIMER_LIVE ? "live" : "24 hours each" };
+    var rules = new List<string> { GameModeName(table.GameMode), TimerName(table).ToLowerInvariant() };
     if (table.Teams > 0) rules.Add($"{TEAMS.FirstOrDefault(teams => teams.Count == table.Teams).Label?.ToLowerInvariant()} teams");
     if (table.TribeDraftMode == DRAFT_UNIQUE) rules.Add("all different tribes");
     else if (table.TribeDraftMode == DRAFT_MIRROR) rules.Add("the same tribe for all");
@@ -114,14 +118,40 @@ public partial class Lobby {
   private void RefreshGames() {
     Ui.Clear(_gameRows);
     var games = _network.MyGames.OrderByDescending(IsMyTurn).ThenByDescending(game => game.GameId).ToList();
-    foreach (var game in games) _gameRows.AddChild(GameRow(game));
+    foreach (var game in games) {
+      var row = GameRow(game);
+      _gameRows.AddChild(row);
+      if (game.GameId == _callingId && IsMyTurn(game)) {
+        Knock(row);
+        _callingId = 0;
+      }
+    }
     var waiting = games.Count(IsMyTurn);
     _myGamesTab.Text = waiting > 0 ? $"Your games ({waiting})" : "Your games";
     if (games.Count == 0) _gameRows.AddChild(Nothing("meeples", "The matches you are playing stay here."));
   }
 
+  /// <summary>The bell rings, and the row of that match knocks as soon as it's up to date.</summary>
+  private void OnCalledBack(YourTurnPacket call) {
+    _callingId = call.GameId;
+    SoundManager.Instance?.PlayYourTurn();
+    CallBack();
+    Rulebook.Tell(_network.CallFor(call));
+    if (_tableView.Visible) Tell(_network.CallFor(call));
+  }
+
+  private void Knock(Control row) {
+    row.Resized += () => row.PivotOffset = row.Size * 0.5f;
+    var knocks = row.CreateTween();
+    for (var i = 0; i < 3; i++) {
+      knocks.TweenProperty(row, "scale", Vector2.One, 0.3).From(new Vector2(1.035f, 1.09f)).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+      knocks.TweenInterval(0.1);
+    }
+  }
+
   private GamePlayerInfo? MeIn(MyGameInfo game) => game.Players.FirstOrDefault(p => p.AccountId == _network.PlayerId);
-  private bool IsMyTurn(MyGameInfo game) => MeIn(game) is { Alive: true } me && me.PlayerId == game.CurrentPlayer;
+  /// <summary>At this computer any person is as good as another.</summary>
+  private bool IsMyTurn(MyGameInfo game) => game.Players.FirstOrDefault(p => p.PlayerId == game.CurrentPlayer) is { Alive: true, IsBot: false } current && (_network.AtHome || current == MeIn(game));
 
   /// <summary>A match has the name of its table. It also says who is in it, and whose turn it is.</summary>
   private Control GameRow(MyGameInfo game) {
@@ -131,7 +161,7 @@ public partial class Lobby {
     var head = new Medallion(42f, color, PortraitStudio.Head((TribeType)rival.Tribe, color)) { SizeFlagsVertical = SizeFlags.ShrinkCenter };
     var (title, rivals) = (Ui.Text(game.Name, "Strong"), Ui.Text($"With {Opponents(game)}", "Caption"));
     var current = game.Players.FirstOrDefault(p => p.PlayerId == game.CurrentPlayer);
-    var note = me is not { Alive: true } ? $"You are out, turn {game.Turn}" : mine ? $"Your turn{TimeLeft(game)}" : $"Turn {game.Turn}, {(current is { IsBot: false } ? current.Name : "a bot")} plays{TimeLeft(game)}";
+    var note = mine && current != me ? $"{current!.Name}'s turn" : me is not { Alive: true } ? $"You are out, turn {game.Turn}" : $"{(mine ? "Your" : $"{current?.Name}'s")} turn{TimeLeft(game)}";
     var words = Ui.Text(note, "Caption");
     if (mine) words.Paint(UiTheme.OnPaper(UiTheme.Success));
     foreach (var line in (Label[])[title, rivals, words]) (line.ClipText, line.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
@@ -141,7 +171,7 @@ public partial class Lobby {
     if (me is { Alive: true }) row.AddChild(Ui.IconButton("flag", () => PromptResign(game), "Resign"));
     row.AddChild(open);
     var panel = Ui.Panel(mine ? "InsetMine" : "Inset", Ui.Column(1, title, row));
-    panel.TooltipText = $"{MapTypeName(game.MapType)} {game.WorldSize}×{game.WorldSize}, {GameModeName(game.GameMode)}\n{string.Join("\n", game.Players.Select(p => $"{(p == me ? "You" : p.Name)}, {TribeName(p.Tribe)}{(p.Alive ? "" : ", out")}"))}";
+    panel.TooltipText = $"{MapTypeName(game.MapType)} {game.WorldSize}×{game.WorldSize}, {GameModeName(game.GameMode)}, turn {game.Turn}\n{string.Join("\n", game.Players.Select(p => $"{(p == me ? "You" : p.Name)}, {TribeName(p.Tribe)}{(p.Alive ? "" : ", out")}"))}";
     return panel;
   }
 
@@ -173,8 +203,10 @@ public partial class Lobby {
   }
 
   /// <summary>Something from the table and a few words, where a list is empty.</summary>
-  private static Control Nothing(string prop, string text) {
-    var picture = Ui.Picture(PortraitStudio.Model("table/" + prop, MyColor), 96f, 96f);
+  private static Control Nothing(string prop, string text) => Nothing(PortraitStudio.Model("table/" + prop, MyColor), text);
+
+  private static Control Nothing(Texture2D thing, string text) {
+    var picture = Ui.Picture(thing, 96f, 96f);
     var words = Ui.Paragraph(text, "Caption", HorizontalAlignment.Center);
     words.CustomMinimumSize = new Vector2(260f, 0f);
     return Ui.Margin(10, 26, 10, 10, Ui.Column(6, picture, words));
@@ -183,15 +215,23 @@ public partial class Lobby {
   // Leaderboard -----------------------------------------------------------------------------------------------------------
 
   private Control BuildLeaderboard() {
+    _bracketTodayButton = Ui.Toggle("Today", "TabButton", _ => SelectLeaderboardBracket(BRACKET_TODAY));
     _bracket1v1Button = Ui.Toggle("1v1", "TabButton", _ => SelectLeaderboardBracket(BRACKET_1V1));
     _bracketFfaButton = Ui.Toggle("FFA", "TabButton", _ => SelectLeaderboardBracket(BRACKET_FFA));
     _bracketTeamButton = Ui.Toggle("Team", "TabButton", _ => SelectLeaderboardBracket(BRACKET_TEAM));
     _leaderboardStatusLabel = Ui.Text("", "Caption").Grow();
     _leaderboardRows = Ui.Column(6);
+    _leaderboardTitles = Ui.Margin(12, 0, 22, 0, Ui.Row(12, Cell("", 98f), Ui.Text("Player", "Caption").Grow(), Cell("Won / lost", 110f), Cell("Best score", 110f), Cell("Elo", 90f)));
     UpdateBracketButtons();
-    var titles = Ui.Margin(12, 0, 22, 0, Ui.Row(12, Cell("", 98f), Ui.Text("Player", "Caption").Grow(), Cell("Won / lost", 110f), Cell("Best score", 110f), Cell("Elo", 90f)));
     return Ui.Sheet("Leaderboard", Ui.Column(12,
-      Ui.Row(6, _leaderboardStatusLabel, _bracket1v1Button, _bracketFfaButton, _bracketTeamButton), titles, Ui.Scroll(_leaderboardRows).Tall()).Tall());
+      Ui.Row(6, _leaderboardStatusLabel, _bracketTodayButton, _bracket1v1Button, _bracketFfaButton, _bracketTeamButton), _leaderboardTitles, Ui.Scroll(_leaderboardRows).Tall()).Tall());
+  }
+
+  /// <summary>The first one gets a cup.</summary>
+  private static Control Rank(int index, bool cup = true) {
+    Control rank = index == 0 && cup ? Ui.Token("trophy", 40f) : Ui.Text($"{index + 1}", "Number", align: HorizontalAlignment.Center);
+    rank.CustomMinimumSize = new Vector2(40f, 40f);
+    return rank;
   }
 
   private static Label Cell(string text, float width, string variation = "Caption") {
@@ -207,6 +247,8 @@ public partial class Lobby {
   }
 
   private void UpdateBracketButtons() {
+    _leaderboardTitles.Visible = _leaderboardBracket != BRACKET_TODAY;
+    _bracketTodayButton.SetPressedNoSignal(_leaderboardBracket == BRACKET_TODAY);
     _bracket1v1Button.SetPressedNoSignal(_leaderboardBracket == BRACKET_1V1);
     _bracketFfaButton.SetPressedNoSignal(_leaderboardBracket == BRACKET_FFA);
     _bracketTeamButton.SetPressedNoSignal(_leaderboardBracket == BRACKET_TEAM);
@@ -221,13 +263,11 @@ public partial class Lobby {
       var entry = packet.Entries[i];
       var tribe = Enum.IsDefined((TribeType)entry.FavoriteTribe) ? (TribeType)entry.FavoriteTribe : TribeType.Imperius;
       var color = TechCatalog.PlayerColor((uint)(i % 16) + 1);
-      Control rank = i == 0 ? Ui.Token("trophy", 40f) : Ui.Text($"{i + 1}", "Number", align: HorizontalAlignment.Center);
-      rank.CustomMinimumSize = new Vector2(40f, 40f);
       var name = Ui.Text(string.IsNullOrWhiteSpace(entry.Name) ? $"Player {entry.AccountId}" : entry.Name, "Strong").Sized(18).Grow();
       name.ClipText = true;
       var head = new Medallion(46f, color, PortraitStudio.Head(tribe, color));
       var row = Ui.Panel(entry.AccountId == _network.PlayerId ? "InsetMine" : "Inset",
-        Ui.Row(12, rank, head, name, Cell($"{entry.Wins} / {entry.Losses}", 110f, "Strong"), Cell($"{entry.HighestScore}", 110f, "Strong"), Cell($"{entry.Elo}", 90f, "Number")));
+        Ui.Row(12, Rank(i), head, name, Cell($"{entry.Wins} / {entry.Losses}", 110f, "Strong"), Cell($"{entry.HighestScore}", 110f, "Strong"), Cell($"{entry.Elo}", 90f, "Number")));
       row.TooltipText = $"Favorite tribe: {TribeName(entry.FavoriteTribe)}";
       _leaderboardRows.AddChild(row);
     }
@@ -237,16 +277,21 @@ public partial class Lobby {
 
   private Control BuildHistory() {
     var numbers = Ui.Column(10);
-    Label Stat(string caption, string token) {
+    Label Stat(string caption, string token, bool counts = true) {
       var value = Ui.Text("0", "Number", align: HorizontalAlignment.Right);
-      numbers.AddChild(Ui.Panel("Inset", Ui.Row(12, Ui.Token(token, 34f), Ui.Text(caption, "Strong").Grow(), value)));
+      var row = Ui.Panel("Inset", Ui.Row(12, Ui.Token(token, 34f), Ui.Text(caption, "Strong").Grow(), value));
+      row.Visible = counts;
+      numbers.AddChild(row);
       return value;
     }
-    _elo1v1Label = Stat("1v1 Elo", "sword");
-    _eloFfaLabel = Stat("FFA Elo", "crown");
-    _eloTeamLabel = Stat("Team Elo", "shield");
+    // Between people in the same room nobody keeps a ranking, and nobody needs a password.
+    var away = !_network.AtHome;
+    _elo1v1Label = Stat("1v1 Elo", "sword", away);
+    _eloFfaLabel = Stat("FFA Elo", "crown", away);
+    _eloTeamLabel = Stat("Team Elo", "shield", away);
     _recordLabel = Stat("Won / lost", "trophy");
     _bestScoreLabel = Stat("Best score", "star");
+    _medalsLabel = Stat("Medals", "medal");
     var mine = _network.Profile;
     var name = Ui.Text(mine?.Name ?? "", "Title").Grow();
     var server = Ui.Text(mine?.Server.ToString() ?? "", "Caption").Grow();
@@ -255,32 +300,35 @@ public partial class Lobby {
       _network.Logout();
       GetTree().ChangeSceneToFile("res://src/Game.tscn");
     }, tooltip: "Next time this profile will need its password");
-    logout.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+    (logout.SizeFlagsHorizontal, logout.Visible) = (SizeFlags.ShrinkBegin, away);
     var profile = Ui.Sheet("Your profile", Ui.Column(12, Ui.Row(14, Ui.Picture(Ui.PieceOf(mine?.Name ?? ""), 64f, 64f), Ui.Column(-2, name, server).Grow()), numbers, logout));
     profile.CustomMinimumSize = new Vector2(SIDE_WIDTH, 0f);
     profile.SizeFlagsVertical = SizeFlags.ShrinkBegin;
 
     _historyStatusLabel = Ui.Text("", "Caption");
     _historyRows = Ui.Column(7);
-    return Ui.Row(24, profile, Ui.Sheet("Recent matches", Ui.Column(10, Ui.Scroll(_historyRows).Tall(), _historyStatusLabel).Tall()).Grow());
+    return Ui.Row(24, profile, UnderTheShelf(Ui.Sheet("Recent matches", Ui.Column(10, Ui.Scroll(_historyRows).Tall(), _historyStatusLabel).Tall())));
   }
 
   private void OnMatchHistoryReceived(MatchHistoryPacket packet) {
     (_elo1v1Label.Text, _eloFfaLabel.Text, _eloTeamLabel.Text) = ($"{packet.Elo1v1}", $"{packet.EloFfa}", $"{packet.EloTeam}");
     (_recordLabel.Text, _bestScoreLabel.Text) = ($"{packet.Wins} / {packet.Losses}", $"{packet.HighestScore}");
     Ui.Clear(_historyRows);
-    _historyStatusLabel.Text = "";
+    SayOfHistory("");
     if (packet.Matches.Count == 0) _historyRows.AddChild(Nothing("notebook", "The matches you finish are written here."));
     foreach (var match in packet.Matches) {
       var rules = $"{GameModeName(match.GameMode)}, {MapTypeName(match.MapType)} {match.WorldSize}×{match.WorldSize}";
       var title = Ui.Text(match.Name.Length > 0 ? match.Name : rules, "Strong").Sized(18);
-      var note = Ui.Text((match.Name.Length > 0 ? $"{rules}, " : "") + $"{match.Turns} turns" + (string.IsNullOrWhiteSpace(match.Summary) ? "" : $". {match.Summary}"), "Caption");
-      (title.ClipText, note.ClipText) = (true, true);
-      var row = Ui.Row(14, Ui.Token(match is { IsRanked: true, MyEloDelta: > 0 } ? "trophy" : "map", 38f), Ui.Column(-1, title, note).Grow(),
-        match.IsRanked ? Ui.Pill($"{match.MyEloDelta:+0;−0;0} Elo", match.MyEloDelta >= 0 ? UiTheme.Success : UiTheme.Danger) : Ui.Pill("Unranked", UiTheme.InkFaint));
+      var note = Ui.Text((match.Name.Length > 0 ? $"{rules}, " : "") + $"{match.Turns} turn{(match.Turns == 1 ? "" : "s")}" + (string.IsNullOrWhiteSpace(match.Summary) ? "" : $". {match.Summary}"), "Caption");
+      foreach (var line in (Label[])[title, note]) (line.ClipText, line.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
+      note.TooltipText = match.Summary;
+      note.MouseFilter = MouseFilterEnum.Pass;
+      var row = Ui.Row(14, Ui.Token(match is { IsRanked: true, MyEloDelta: > 0 } ? "trophy" : "map", 38f), Ui.Column(-1, title, note).Grow());
+      if (match.IsRanked) row.AddChild(Ui.Pill($"{match.MyEloDelta:+0;−0;0} Elo", match.MyEloDelta >= 0 ? UiTheme.Success : UiTheme.Danger));
+      else if (!_network.AtHome) row.AddChild(Ui.Pill("Unranked", UiTheme.InkFaint));
       if (match.HasReplay) {
         var watch = Ui.Button("Watch Replay", "SmallButton", () => {
-          _historyStatusLabel.Text = "Loading the replay...";
+          SayOfHistory("Loading the replay...");
           _network.RequestMatchReplay(match.GameId);
         }, "film");
         watch.SizeFlagsVertical = SizeFlags.ShrinkCenter;

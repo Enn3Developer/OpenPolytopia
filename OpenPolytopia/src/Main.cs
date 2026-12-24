@@ -19,11 +19,20 @@ public partial class Main : Node2D {
       return;
     }
 #endif
+    if (SelfCheck.IsAsked) {
+      // It stays there while the scenes come and go.
+      GetTree().Root.CallDeferred(Node.MethodName.AddChild, new SelfCheck { Name = "SelfCheck" });
+      return;
+    }
     CallDeferred(nameof(RunScene));
   }
 
 #if DEBUG
-  private void RunTests() => _ = GoTest.RunTests(Assembly.GetExecutingAssembly(), this, Environment);
+  private void RunTests() {
+    // What is on the clipboard belongs to whoever is at this computer, and not to the tests.
+    (Postcard.Copy, Postcard.CopyWords) = (_ => false, _ => { });
+    _ = GoTest.RunTests(Assembly.GetExecutingAssembly(), this, Environment);
+  }
 #endif
 
   private void RunScene() => GetTree().ChangeSceneToFile("res://src/Game.tscn");

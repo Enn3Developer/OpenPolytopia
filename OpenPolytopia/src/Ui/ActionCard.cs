@@ -20,14 +20,25 @@ internal sealed partial class ActionCard : Control {
   private readonly Control _body = new() { MouseFilter = MouseFilterEnum.Ignore };
   private readonly float _width;
   private readonly bool _available;
+
+  /// <summary>Whether it can be played now.</summary>
+  public bool IsAvailable => _available;
+
   private Tween? _raise;
 
   public ActionCard() : this("", UiTheme.Icon("star"), MAX_WIDTH, UiTheme.PaperShade, null) { }
 
+  /// <param name="name">What it does.</param>
+  /// <param name="picture">What it gives.</param>
+  /// <param name="width">How wide it is: names of cards next to each other share the room.</param>
+  /// <param name="ground">The color behind the picture.</param>
   /// <param name="played">What happens when it is played; null when it cannot be.</param>
+  /// <param name="tooltip">What there is to know about it.</param>
+  /// <param name="special">Whether it stands out among the others.</param>
   public ActionCard(string name, Texture2D picture, float width, Color ground, Action? played, string tooltip = "", bool special = false) {
     (_width, _available) = (width, played != null);
-    MouseFilter = MouseFilterEnum.Pass;
+    // Clicks end here, and don't go on to the board.
+    MouseFilter = MouseFilterEnum.Stop;
     CustomMinimumSize = new Vector2(width, HEIGHT);
     AddChild(_body);
     _body.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -35,6 +46,8 @@ internal sealed partial class ActionCard : Control {
     var card = Ui.Button("", special ? "CardPrimaryButton" : "CardButton", played, tooltip: tooltip);
     card.Disabled = !_available;
     if (!_available) card.MouseDefaultCursorShape = CursorShape.Arrow;
+    // Who is on the button is on the card, too.
+    card.MouseFilter = MouseFilterEnum.Pass;
     _body.AddChild(card);
     card.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
@@ -81,6 +94,12 @@ internal sealed partial class ActionCard : Control {
 
   /// <summary>A word on the picture, for what cannot be done yet.</summary>
   public ActionCard Says(string text) => Tag(Ui.Text(text, "Pill"));
+
+  /// <summary>Knows its page in the rulebook.</summary>
+  public ActionCard ReadsAbout(string entry) {
+    this.Explains(() => entry, on: _body);
+    return this;
+  }
 
   private ActionCard Tag(Control content) {
     var tag = Ui.Panel("", content);

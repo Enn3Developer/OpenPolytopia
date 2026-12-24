@@ -44,7 +44,7 @@ public class GameManagerTest {
 
   [Theory]
   [InlineData(3u, 0u)]
-  [InlineData(0u, 4u)]
+  [InlineData(0u, 6u)]
   public Task TestCreateGameRejectsInvalidModeOrMapType(uint gameMode, uint mapType) =>
     Should.ThrowAsync<ArgumentException>(() => CreateGameAsync(NewLobby(gameMode: gameMode, mapType: mapType)));
 

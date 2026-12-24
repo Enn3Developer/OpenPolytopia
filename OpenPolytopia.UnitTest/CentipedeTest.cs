@@ -62,10 +62,43 @@ public class CentipedeTest {
     reach.ShouldAllBe(to => MatchExtensions.Distance(P(2, 4), to) == 1);
     reach.ShouldNotContain(P(3, 4));
 
-    // Without one it is as free as anybody else.
+    // Without one it is as free as anybody else, but Cymanti never go aboard.
     game.PerformTileAction(1, P(1, 4), TileActionKind.Explode).ShouldBe(GameActionResult.Ok);
-    game.ReachableTiles(1, P(2, 4)).ShouldContain(P(3, 4));
+    game.ReachableTiles(1, P(2, 4)).ShouldNotContain(P(3, 4));
     game.ReachableTiles(1, P(2, 4)).ShouldContain(to => MatchExtensions.Distance(P(2, 4), to) == 3);
+  }
+
+  [Fact]
+  public void TestWhoEatsInAPortStaysAshore() {
+    var game = NewMatch();
+    game.Grid.ModifyTile(P(3, 4), (ref Tile t) => (t.Kind, t.Building, t.Owner) = (TileKind.Water, (int)WaterTileBuilding.Port, 1));
+    game.Troops.SpawnTroop(P(2, 4), 1, 0, TroopType.Centipede);
+    game.Troops.SpawnTroop(P(3, 4), 2, 0, TroopType.Raft);
+    game.Troops.ModifyTroop(P(3, 4), (ref TroopData t) => t.Hp = 1);
+    game.Attack(1, P(2, 4), P(3, 4)).DefenderKilled.ShouldBeTrue();
+    // Cymanti don't go aboard, and what is left behind would be dragged into the sea.
+    game.Troops[P(2, 4)].Type.ShouldBe(TroopType.Centipede);
+    (game.Troops[P(3, 4)].IsValid(), game.GetCentipedeSegments(P(2, 4)).Count).ShouldBe((false, 0));
+  }
+
+  /// <summary>Algae can be walked on, also where there is a port below them.</summary>
+  [Theory]
+  [InlineData(TroopType.Warrior)]
+  [InlineData(TroopType.Centipede)]
+  public void TestAPortFullOfAlgaeIsNotAShip(TroopType type) {
+    var game = NewMatch();
+    var (from, port) = (P(2, 4), P(3, 4));
+    game.Grid.ModifyTile(port, (ref Tile t) => (t.Kind, t.Building, t.Owner) = (TileKind.Water, (int)WaterTileBuilding.Port, 1));
+    game.SetOverlay(port, TileOverlay.Algae);
+    game.Troops.SpawnTroop(from, 1, 0, type);
+    if (type == TroopType.Centipede) {
+      game.Troops.SpawnTroop(port, 2, 0, TroopType.Raft);
+      game.Troops.ModifyTroop(port, (ref TroopData t) => t.Hp = 1);
+      game.Attack(1, from, port).DefenderKilled.ShouldBeTrue();
+      game.GetCentipedeSegments(port).ShouldBe([from]);
+    }
+    else game.MoveTroop(1, from, port).ShouldBe(GameActionResult.Ok);
+    game.Troops[port].Type.ShouldBe(type);
   }
 
   [Fact]

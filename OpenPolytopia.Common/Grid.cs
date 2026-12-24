@@ -231,7 +231,8 @@ public enum FieldTileModifier { Normal = 0, Crop = 1, Fruit = 2 }
 public enum MountainTileModifier { Normal = 0, Ore = 1 }
 public enum ForestTileModifier { Normal = 0, Animal = 1 }
 public enum WaterTileModifier { Normal = 0, Fish = 1, Star = 2 }
-public enum OceanTileModifier { Normal = 0, Fish = 1, Star = 2 }
+/// <summary>Kelp only grows on maps where somebody knows what to do with it: Aquarion.</summary>
+public enum OceanTileModifier { Normal = 0, Fish = 1, Star = 2, Kelp = 3 }
 public enum VillageTileModifier { Village = 0, City = 1 }
 
 public enum FieldTileBuilding {
@@ -239,8 +240,9 @@ public enum FieldTileBuilding {
 }
 public enum ForestTileBuilding { None = 0, LumberHut = 1, Temple = 2, Sanctuary = 3 }
 public enum MountainTileBuilding { None = 0, Mine = 1, Temple = 2 }
-public enum WaterTileBuilding { None = 0, Port = 1, Temple = 2, Outpost = 3, Algae = 4, Clathrus = 5 }
-public enum OceanTileBuilding { None = 0, Temple = 2, Outpost = 3, Algae = 4, Clathrus = 5 }
+/// <summary>What Aquarion build is always a reef: an aqua farm where there is kelp, an atoll everywhere else.</summary>
+public enum WaterTileBuilding { None = 0, Port = 1, Temple = 2, Outpost = 3, Algae = 4, Clathrus = 5, Reef = 7 }
+public enum OceanTileBuilding { None = 0, Temple = 2, Outpost = 3, Algae = 4, Clathrus = 5, Reef = 7 }
 public enum VillageTileBuilding { None = 0 }
 
 public enum TileOverlay : byte { None = 0, Ice = 1, Algae = 2, Flooded = 3, Spores = 4 }

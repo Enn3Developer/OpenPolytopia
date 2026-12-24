@@ -154,16 +154,7 @@ public partial class BoardRenderer {
       _table.Transform = new Transform3D(Basis.FromScale(new Vector3(size, 1f, size)), new Vector3(middle, _table.Position.Y, middle));
     }
 
-    // Things somebody left on the table, always at the same distance from the tray.
-    var far = middle + (span * 0.5f);
-    foreach (var (model, x, z, yaw) in ((string, float, float, float)[])[
-      ("coins", far + 1.35f, span * 0.22f, 20f), ("die", far + 1.05f, span * 0.52f, 34f), ("die", far + 1.62f, span * 0.60f, 71f), ("cards", far + 1.75f, span * 0.86f, -14f),
-      ("notebook", span * 0.20f, far + 1.95f, 16f), ("pencil", span * 0.20f - 0.7f, far + 1.20f, 78f), ("meeples", span * 0.58f, far + 1.15f, 0f), ("coin", span * 0.80f, far + 1.35f, 0f),
-      ("mug", -2.45f, span * 0.72f, 200f), ("compass", -1.95f, span * 0.30f, 60f), ("scroll", span * 0.42f, -2.25f, 8f), ("meeples", span * 0.86f, -1.75f, 140f),
-    ]) {
-      var place = new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(yaw)), new Vector3(x, -0.44f, z));
-      _scenery.Add(_models["table/" + model], place, ModelBatcher.Dye(Colors.White, QuietSeed((uint)(yaw + 400f))));
-    }
+    Things.Lay(worldSize);
   }
 
   // Tiles -----------------------------------------------------------------------------------------------------------------
@@ -338,11 +329,18 @@ public partial class BoardRenderer {
       case WaterTileBuilding.Clathrus:
         Put(site, "buildings/clathrus", BuildingSpot(site), size: BuildingSize(site));
         return;
+      case WaterTileBuilding.Reef:
+        Put(site, Construction.IsAquaFarm(tile) ? "buildings/aqua_farm" : "buildings/atoll", BuildingSpot(site), size: BuildingSize(site));
+        return;
     }
 
     var spot = site.Occupied ? new Vector3(-0.24f, 0f, -0.20f) : Vector3.Zero;
     var size = site.Occupied ? 0.80f : 1.15f;
-    // Water and ocean number their resources in the same way.
+    if (Construction.HasKelp(tile)) {
+      Put(site, "resources/kelp", spot, Chance(site.Hash, 9) * 360f, size);
+      return;
+    }
+    // Water and ocean number the others in the same way.
     switch (tile.GetTileModifier<WaterTileModifier>()) {
       case WaterTileModifier.Fish: Put(site, "resources/fish", spot, Chance(site.Hash, 9) * 60f, size); break;
       case WaterTileModifier.Star: Put(site, "resources/starfish", spot, Chance(site.Hash, 9) * 72f, size); break;
@@ -444,8 +442,11 @@ public partial class BoardRenderer {
 
   // Borders ------------------------------------------------------------------------------------------------------------------------------------------
 
-  private static bool IsForeign(in Site site, Vector2I dir) =>
-    !site.State.IsInside(site.Pos + dir) || site.State.Grid[site.Pos + dir].Owner != site.Tile.Owner;
+  /// <summary>Whether the land ends on that side. What is still covered may well belong to the same people: nobody can tell yet.</summary>
+  private bool IsForeign(in Site site, Vector2I dir) {
+    var next = site.Pos + dir;
+    return !site.State.IsInside(next) || (IsShown(site.State, next) && site.State.Grid[next].Owner != site.Tile.Owner);
+  }
 
   private void LayBorder(in Site site) {
     var sea = IsSea(site.Tile.Kind);

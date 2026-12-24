@@ -11,7 +11,7 @@ using OpenPolytopia.Common.Network.Packets;
 public sealed record OldReplayFrame(uint Turn, byte[] PackedTiles, int[] Scores);
 
 /// <summary>Wraps a running <see cref="Game"/> with server-side connection and snapshot bookkeeping.</summary>
-public class GameSession {
+public partial class GameSession {
   private readonly Dictionary<int, uint> _connections;
   private readonly Dictionary<int, uint> _accounts;
   private readonly Dictionary<uint, int> _playerIdByConnection;
@@ -30,6 +30,10 @@ public class GameSession {
   private readonly Dictionary<int, HashSet<uint>> _knownTiles = [];
   /// <summary>Tiles of the last update that changed for everybody, and not just for who stands on them.</summary>
   private readonly HashSet<uint> _changedLand = [];
+  /// <summary>What the tiles of the last update were like before it.</summary>
+  private readonly Dictionary<uint, (ulong Tile, byte Overlay, uint BuiltTurn, uint Troop)> _before = [];
+  /// <summary>What the last update changed in the eyes of each player: land they had never seen, and whom they had caught hiding until then.</summary>
+  private readonly Dictionary<int, (HashSet<uint> FirstSeen, HashSet<uint> Caught)> _sights = [];
   /// <summary>The explorer of the last update, if there was one.</summary>
   private ExplorerTrail? _explorer;
   private ReplayRecorder _recorder;
@@ -37,6 +41,8 @@ public class GameSession {
   public ulong Id { get; }
   /// <summary>The one of the table where it was prepared.</summary>
   public string Name { get; init; } = "";
+  /// <summary>The day it's the match of, if it is one of those.</summary>
+  public int? Day { get; init; }
   public Game Game { get; }
   public TurnClock? Clock { get; internal set; }
   public IReadOnlyDictionary<int, uint> Connections => _connections;
@@ -128,7 +134,7 @@ public class GameSession {
         _names.GetValueOrDefault(p.Id, ""),
         (uint)p.Tribe,
         p.TeamId,
-        p.Score.ScoreValue,
+        p.Score,
         p.BotDifficulty > 0))
       .ToList();
     var winnerTeamId = Game.Winner > 0 && Game[Game.Winner] is { } winner ? winner.TeamId : (byte)0;
@@ -145,7 +151,7 @@ public class GameSession {
       Game.Grid.Size,
       _staticTerrain,
       Recording,
-      players) { Name = Name };
+      players) { Name = Name, Day = Day, Tale = TellTale(), Feats = ListFeats() };
   }
 
   public bool AddSpectator(uint connectionId) => _spectatorConnections.Add(connectionId);
@@ -195,16 +201,25 @@ public class GameSession {
   internal int RemoveConnection(uint connectionId) {
     if (!_playerIdByConnection.Remove(connectionId, out var playerId)) return 0;
     _connections.Remove(playerId);
+    LookAway(playerId);
     return playerId;
   }
 
-  public bool Join(uint accountId, uint connectionId) {
+  public bool Join(uint accountId, uint connectionId) => Join(accountId, connectionId, out _);
+
+  /// <summary>Puts a player in front of the match.</summary>
+  /// <param name="accountId">Who.</param>
+  /// <param name="connectionId">Where from.</param>
+  /// <param name="missed">What has happened since they looked at it last.</param>
+  public bool Join(uint accountId, uint connectionId, out Absence? missed) {
+    missed = null;
     var playerId = PlayerIdOfAccount(accountId);
     if (playerId == 0) return false;
     RemoveConnection(connectionId);
     if (_connections.TryGetValue(playerId, out var old)) RemoveConnection(old);
     _connections[playerId] = connectionId;
     _playerIdByConnection[connectionId] = playerId;
+    _absences.Remove(playerId, out missed);
     return true;
   }
 
@@ -216,13 +231,23 @@ public class GameSession {
     foreach (var (playerId, connectionId) in players) {
       _connections[playerId] = connectionId;
       _playerIdByConnection[connectionId] = playerId;
+      _absences.Remove(playerId);
     }
     _spectatorConnections.UnionWith(spectators);
   }
 
+  /// <summary>Whose unit was on a tile before the last update; 0 if nobody's, or if nothing has changed there.</summary>
+  public uint OwnerBefore(Godot.Vector2I position) =>
+    new TroopData { Raw = _before.GetValueOrDefault(Game.Grid.GridPositionToIndex(position)).Troop } is { } before && before.IsValid() ? before.Player : 0;
+
+  /// <summary>Who has no idea that somebody is hiding on a tile. Whoever is away counts too: they are told later, but not more.</summary>
+  internal HashSet<int> UnawareOf(Godot.Vector2I position) =>
+    [.. Game.Players.Select(player => player.Id).Where(id => Game.IsTroopHiddenFrom(id, position))];
+
   public GameUpdate TakeUpdate() {
     var update = new GameUpdate();
     _changedLand.Clear();
+    _before.Clear();
     for (var i = 0u; i < _tileSnapshot.Length; i++) {
       var tile = ReadTile(i);
       if (tile.Tile == _tileSnapshot[i] && tile.Troop == _troopSnapshot[i] && tile.Overlay == _overlaySnapshot[i] &&
@@ -230,6 +255,7 @@ public class GameSession {
           tile.BuiltTurn == _builtSnapshot[i])
         continue;
       update.Tiles.Add(tile);
+      _before[i] = (_tileSnapshot[i], _overlaySnapshot[i], _builtSnapshot[i], _troopSnapshot[i]);
       // Somebody unseen gives nothing away, unless they came out of nowhere or left something behind.
       if (tile.Tile != _tileSnapshot[i] || tile.Overlay != _overlaySnapshot[i] || tile.BuiltTurn != _builtSnapshot[i] ||
           tile.Troop == 0 || !WasHereBefore(_troopSnapshot[i], tile.Troop))
@@ -250,6 +276,19 @@ public class GameSession {
   private static bool WasHereBefore(uint before, uint after) =>
     before != 0 && new TroopData { Raw = before }.Player == new TroopData { Raw = after }.Player &&
     new TroopData { Raw = before }.Type == new TroopData { Raw = after }.Type;
+
+  /// <summary>
+  /// A tile in the eyes of a player. How many units a city feeds is only for those who live there and their friends: it would tell
+  /// about whoever is hiding.
+  /// </summary>
+  private ulong InTheEyesOf(int viewerPlayerId, ulong raw) {
+    var tile = new Tile { Raw = raw };
+    if (tile.Kind != TileKind.Village || tile.GetCustomData<CityData>() is not { Troops: > 0 } city || city.Owner == viewerPlayerId ||
+        Game.AreTeammates(viewerPlayerId, city.Owner)) return raw;
+    city.Troops = 0;
+    tile.SetCustomData(city);
+    return tile.Raw;
+  }
 
   /// <summary>A tile as it is now; <paramref name="hidesTroop"/> leaves out whoever is lurking on it.</summary>
   private TileUpdate ReadTile(uint index, bool hidesTroop = false) => new() {
@@ -286,16 +325,20 @@ public class GameSession {
       included.Add(tile.Index);
     }
 
+    HashSet<uint> firstSeen = [];
     if (!_knownTiles.TryGetValue(viewerPlayerId, out var known)) _knownTiles[viewerPlayerId] = known = [.. visible];
     if (known.Count < visible.Count) {
       foreach (var index in visible) {
-        if (known.Add(index) && included.Add(index))
+        if (!known.Add(index)) continue;
+        firstSeen.Add(index);
+        if (included.Add(index))
           filtered.Tiles.Add(ReadTile(index,
             Game.IsTroopHiddenFrom(viewerPlayerId, Game.Grid.IndexToGridPosition(index))));
       }
     }
 
     _visibleHiddenTroops.TryGetValue(viewerPlayerId, out var prevRevealed);
+    _sights[viewerPlayerId] = (firstSeen, prevRevealed ?? []);
     HashSet<uint>? nowRevealed = null;
 
     foreach (var (idx, troop) in Game.Troops.Troops()) {
@@ -327,7 +370,38 @@ public class GameSession {
     if (nowRevealed != null) _visibleHiddenTroops[viewerPlayerId] = nowRevealed;
     else _visibleHiddenTroops.Remove(viewerPlayerId);
 
+    for (var i = 0; i < filtered.Tiles.Count; i++) {
+      var tile = filtered.Tiles[i];
+      // The others get to see the same one: it's not to be written on.
+      if (InTheEyesOf(viewerPlayerId, tile.Tile) is var seen && seen != tile.Tile)
+        filtered.Tiles[i] = new TileUpdate {
+          Index = tile.Index, Tile = seen, Troop = tile.Troop, Overlay = tile.Overlay, TroopStatus = tile.TroopStatus,
+          TroopNote = tile.TroopNote, BuiltTurn = tile.BuiltTurn
+        };
+    }
     return filtered;
+  }
+
+  /// <summary>
+  /// What is left in front of a player of something that they weren't told about: land around a village below the clouds that has a
+  /// new owner, a unit that was hit by a stone from there. Null when there is nothing, or only somebody who wants to stay unseen.
+  /// </summary>
+  /// <param name="viewerPlayerId">Who is looking.</param>
+  /// <param name="filtered">What <see cref="FilterUpdateFor"/> has let through for them.</param>
+  public LandChangedPacket? TracesFor(int viewerPlayerId, GameUpdate filtered) {
+    var (firstSeen, caught) = _sights.GetValueOrDefault(viewerPlayerId, ([], []));
+    bool IsSeen(TileUpdate tile) {
+      // Where nothing has changed, it's their eyes that have.
+      if (tile.Troop != 0 || firstSeen.Contains(tile.Index) || !_before.TryGetValue(tile.Index, out var before)) return true;
+      if ((InTheEyesOf(viewerPlayerId, before.Tile), before.Overlay, before.BuiltTurn) != (tile.Tile, tile.Overlay, tile.BuiltTurn)) return true;
+      var gone = new TroopData { Raw = before.Troop };
+      return gone.IsValid() && ((int)gone.Player == viewerPlayerId || Game.AreTeammates(viewerPlayerId, (int)gone.Player) ||
+                                !Game.Troops[gone.Type].Skills.HasSkill(Skill.Hide) || caught.Contains(tile.Index));
+    }
+    var tiles = filtered.Tiles.Where(IsSeen).ToList();
+    return tiles.Count == 0 ? null : new LandChangedPacket {
+      GameId = Id, Update = new GameUpdate { Players = filtered.Players, SensedRuins = filtered.SensedRuins, Tiles = tiles }
+    };
   }
 
   public bool HasExplored(int viewerPlayerId, Godot.Vector2I position) =>
@@ -363,7 +437,7 @@ public class GameSession {
     foreach (var idx in visible) {
       if (idx >= (uint)cells) continue;
       fogMask[idx >> 3] |= (byte)(1 << (int)(idx & 7));
-      tiles[idx] = Game.Grid[idx].Raw;
+      tiles[idx] = InTheEyesOf(viewerPlayerId, Game.Grid[idx].Raw);
       overlays[idx] = (byte)Game.GetOverlay(idx);
       var pos = Game.Grid.IndexToGridPosition(idx);
       var troop = Game.Troops[idx];
@@ -411,7 +485,7 @@ public class GameSession {
 
   private GamePlayerData BuildPlayerData(PlayerState p) => new() {
     PlayerId = (uint)p.Id, AccountId = _accounts.GetValueOrDefault(p.Id), Name = _names.GetValueOrDefault(p.Id, ""),
-    Tribe = (uint)p.Tribe, Stars = p.Stars, Score = p.Score.ScoreValue, Alive = p.Alive,
+    Tribe = (uint)p.Tribe, Stars = p.Stars, Score = p.Score, Alive = p.Alive,
     ResearchedTechs = [.. p.TechTree.ResearchedIds()],
     TeamId = p.TeamId,
     Embassies = [.. Game.EmbassiesOf(p.Id)],

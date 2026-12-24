@@ -15,6 +15,8 @@ public partial class GameServer : IDisposable {
   /// <summary>How long the table of a live match stays there when nobody at it is connected.</summary>
   public static readonly TimeSpan ABANDONED_LOBBY_TIMEOUT = TimeSpan.FromMinutes(5);
   private static readonly TimeSpan BOT_UNSEEN_PAUSE = TimeSpan.FromMilliseconds(25);
+  /// <summary>Between two moves of a bot when nobody wants to wait: still enough to see that something is moving.</summary>
+  private static readonly TimeSpan BOT_HURRIED_PAUSE = TimeSpan.FromMilliseconds(90);
   private static readonly TimeSpan BOT_HURRY = TimeSpan.FromSeconds(15);
   /// <summary>Moves in a turn after which a bot stops taking its time.</summary>
   private const int BOT_PATIENCE = 10;
@@ -36,6 +38,7 @@ public partial class GameServer : IDisposable {
   private readonly PacketDispatcher<NetworkConnection> _dispatcher = new();
   private readonly CancellationTokenSource _cts = new();
   private readonly ConcurrentDictionary<ulong, byte> _botRunners = new();
+  private readonly TaskCompletionSource<int> _listening = new(TaskCreationOptions.RunContinuationsAsynchronously);
   private int _activeRequests;
   private int _stopped;
 
@@ -47,7 +50,8 @@ public partial class GameServer : IDisposable {
     if (unauthenticatedTimeout is { } timeout && timeout <= TimeSpan.Zero)
       throw new ArgumentOutOfRangeException(nameof(unauthenticatedTimeout), "Timeout must be positive");
     _lobbyManager = new() {
-      IsOnline = _authenticated.ContainsValue,
+      IsOnline = account => HousePassword != null || _authenticated.ContainsValue(account),
+      IsAtHome = () => HousePassword != null,
       IsNameTaken = name => _gameManager.Sessions.Any(match => match.Name == name)
     };
     _port = port;
@@ -58,7 +62,16 @@ public partial class GameServer : IDisposable {
     _store = new(databasePath ?? Environment.GetEnvironmentVariable("OPENPOLYTOPIA_DATABASE") ?? "openpolytopia.db");
   }
 
+  /// <summary>The port, as soon as there is somebody at the door.</summary>
+  public Task<int> Listening => _listening.Task;
+
   public async Task RunAsync() {
+    try { await ServeAsync(); }
+    catch (Exception e) when (_listening.TrySetException(e)) { throw; }
+    finally { _listening.TrySetCanceled(); }
+  }
+
+  private async Task ServeAsync() {
     if (_cts.IsCancellationRequested) return;
     _server = new ServerConnection(_port, _bindAddress, _certificate);
     RestoreState();
@@ -69,8 +82,12 @@ public partial class GameServer : IDisposable {
     _server.OnClientDisconnected += c => _ = ClientDisconnectedAsync(c);
     foreach (var session in _gameManager.Sessions) ScheduleBotTurnIfNeeded(session);
     var lobbyLoop = StartLobbiesLoopAsync(_cts.Token);
-    Console.WriteLine($"Server listening on {_bindAddress ?? "*"}:{_port}");
-    try { await _server.RunAsync(); }
+    try {
+      var serving = _server.RunAsync();
+      Console.WriteLine($"Server listening on {_bindAddress ?? "*"}:{_server.Port}");
+      _listening.TrySetResult(_server.Port);
+      await serving;
+    }
     finally {
       _cts.Cancel();
       await lobbyLoop;
@@ -132,6 +149,9 @@ public partial class GameServer : IDisposable {
 
   private void RegisterHandlers() {
     RegisterAccountHandlers();
+    RegisterDailyHandlers();
+    RegisterCouchHandlers();
+    RegisterMedalHandlers();
     _dispatcher.Register<SetNamePacket>(ManageSetName);
     _dispatcher.Register<GetLobbiesPacket>((c, _) =>
       SendTo(c.Id, new GetLobbiesResponsePacket { Lobbies = [.. _lobbyManager.Lobbies.Select(_lobbyManager.Look)] }));
@@ -154,7 +174,7 @@ public partial class GameServer : IDisposable {
     _dispatcher.Register<GetMatchHistoryPacket>((c, p) =>
       SendTo(c.Id, _store.GetMatchHistory(p.AccountId == 0 ? AccountId(c) : p.AccountId, p.Limit)));
     _dispatcher.Register<GetMatchReplayPacket>((c, p) =>
-      SendTo(c.Id, _store.LoadMatchReplay(p.GameId) ??
+      SendTo(c.Id, (IsSpoiler(p.GameId, AccountId(c)) ? null : _store.LoadMatchReplay(p.GameId)) ??
         new MatchReplayPacket { Result = GameActionResult.GameNotFound, GameId = p.GameId }));
     _dispatcher.Register<GetActiveGamesPacket>(ManageGetActiveGames);
     _dispatcher.Register<SpectateGamePacket>(ManageSpectateGame);
@@ -170,16 +190,12 @@ public partial class GameServer : IDisposable {
     });
     OnAction<MoveTroopPacket>(p => p.GameId, p => p.ExpectedTurn, r => new MoveTroopResponsePacket { Result = r },
       (s, pid, p) => {
-        var wasHidden = new Dictionary<int, bool>(s.Connections.Count);
-        foreach (var viewerId in s.Connections.Keys)
-          wasHidden[viewerId] = s.Game.IsTroopHiddenFrom(viewerId, p.From);
+        var unaware = s.UnawareOf(p.From);
         var r = s.Game.MoveTroop(pid, p.From, p.To);
         return (r, () => BroadcastGameUpdate(s, (viewerId, update) => {
           if (viewerId == 0)
             return new TroopMovedPacket { GameId = p.GameId, PlayerId = (uint)pid, From = p.From, To = p.To, Update = update };
-          if (viewerId != pid && !s.Game.AreTeammates(viewerId, pid) &&
-              wasHidden.GetValueOrDefault(viewerId) && s.Game.IsTroopHiddenFrom(viewerId, p.To))
-            return null;
+          if (unaware.Contains(viewerId) && s.Game.IsTroopHiddenFrom(viewerId, p.To)) return null;
           return viewerId == pid || s.HasExplored(viewerId, p.From) || s.HasExplored(viewerId, p.To)
             ? new TroopMovedPacket { GameId = p.GameId, PlayerId = (uint)pid, From = p.From, To = p.To, Update = update } : null;
         }));
@@ -236,17 +252,20 @@ public partial class GameServer : IDisposable {
       });
     OnAction<TileActionPacket>(p => p.GameId, p => p.ExpectedTurn, r => new TileActionResponsePacket { Result = r },
       (s, pid, p) => {
-        var wasHidden = s.Connections.Keys.Where(viewerId => s.Game.IsTroopHiddenFrom(viewerId, p.Position)).ToHashSet();
+        // What somebody unseen does to the land can be seen, but not that it was them.
+        var unaware = s.UnawareOf(p.Position);
         var r = s.Game.PerformTileAction(pid, p.Position, (TileActionKind)p.Action, out var detail);
         return (r, () => BroadcastGameUpdate(s, (viewerId, update) =>
-          viewerId == 0 || viewerId == pid ||
-          (s.HasExplored(viewerId, p.Position) && (!wasHidden.Contains(viewerId) || update.Tiles.Count > 0))
+          viewerId == 0 || viewerId == pid || (s.HasExplored(viewerId, p.Position) && !unaware.Contains(viewerId))
             ? new TileActionAppliedPacket {
               GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, Action = p.Action, Detail = detail, Update = update
             } : null));
       });
     _dispatcher.Register<ChatMessagePacket>(ManageChatMessage);
     _dispatcher.Register<MapPingPacket>(ManageMapPing);
+    _dispatcher.Register<ReactionPacket>(ManageReaction);
+    _dispatcher.Register<HurryPacket>(ManageHurry);
+    _dispatcher.Register<AskAdvicePacket>(ManageAskAdvice);
     OnAction<EndTurnPacket>(p => p.GameId, p => p.ExpectedTurn, r => new EndTurnResponsePacket { Result = r },
       (s, pid, p) => {
         var r = s.Game.EndTurn(pid);
@@ -267,14 +286,23 @@ public partial class GameServer : IDisposable {
   private bool BroadcastGameUpdate(GameSession session, Func<int, GameUpdate, IPacket?> buildPacket) {
     var fullUpdate = session.TakeUpdate();
     var isSeen = false;
-    foreach (var (playerId, connId) in session.Connections) {
+    // Whoever isn't told what has happened still sees what it has done to the land in front of them.
+    IPacket? TellTo(int playerId) {
       var filtered = session.FilterUpdateFor(playerId, fullUpdate);
-      if (buildPacket(playerId, filtered) is not { } packet) continue;
+      return buildPacket(playerId, filtered) ?? session.TracesFor(playerId, filtered);
+    }
+    foreach (var (playerId, connId) in session.Connections) {
+      if (TellTo(playerId) is not { } packet) continue;
       SendTo(connId, packet);
       isSeen = true;
     }
+    foreach (var playerId in session.Absent) {
+      if (TellTo(playerId) is { } missed) session.Miss(playerId, missed);
+    }
     var news = buildPacket(0, fullUpdate);
     session.Record(news, fullUpdate);
+    if (news != null) Speak(session, TalkOf(session).Hear(session, news));
+    if (news is TurnStartedPacket turn) CallBack(session, (int)turn.PlayerId);
     if (!session.IsSpectatorDelayed && session.SpectatorConnections.Count > 0 && news != null) {
       BroadcastTo(session.SpectatorConnections, news);
       isSeen = true;
@@ -315,7 +343,9 @@ public partial class GameServer : IDisposable {
     else if (p.GameId == 0) Broadcast(outbound);
     else {
       var session = FindSession(p.GameId, accountId);
-      if (session != null && session.PlayerIdOfAccount(accountId) != 0) BroadcastTo(session.ConnectionIds, outbound);
+      if (session == null || session.PlayerIdOfAccount(accountId) == 0) return;
+      TellPlayers(session, outbound);
+      if (!session.Game.Over && TalkOf(session).Answer(session, text) is { } answer) _ = LaterAsync(session.Id, match => Speak(match, answer));
     }
   }
 
@@ -387,6 +417,12 @@ public partial class GameServer : IDisposable {
     SendTo(c.Id, new MembershipResultPacket { GameId = p.GameId, Result = result });
   }
 
+  /// <summary>Something that is said at the table: whoever is away hears it when they come back.</summary>
+  private void TellPlayers(GameSession session, IPacket packet) {
+    BroadcastTo(session.ConnectionIds, packet);
+    foreach (var playerId in session.Absent) session.Miss(playerId, packet);
+  }
+
   private void NotifySpectatorsOnTurnAdvance(GameSession session) {
     if (session.RecordSpectatorSnapshot() && session.IsSpectatorDelayed && session.SpectatorConnections.Count > 0)
       BroadcastTo(session.SpectatorConnections, session.BuildSpectatorState());
@@ -399,15 +435,22 @@ public partial class GameServer : IDisposable {
     if (senderPlayerId == 0 || (uint)p.Tile.X >= session.Game.Grid.Size || (uint)p.Tile.Y >= session.Game.Grid.Size) return;
     if (!session.HasExplored(senderPlayerId, p.Tile)) return;
     var outbound = new MapPingPacket { GameId = p.GameId, SenderId = (uint)senderPlayerId, Tile = p.Tile, PingKind = p.PingKind };
+    // In a match with teams what one points at is only for them.
+    var team = session.Game[senderPlayerId]?.TeamId ?? 0;
     foreach (var (pid, connId) in session.Connections) {
-      if (session.HasExplored(pid, p.Tile)) SendTo(connId, outbound);
+      if (session.HasExplored(pid, p.Tile) && (team == 0 || session.Game[pid]?.TeamId == team)) SendTo(connId, outbound);
     }
   }
 
   private void ManageJoinGame(NetworkConnection c, JoinGamePacket p) {
     var session = FindSession(p.GameId, AccountId(c));
-    if (session != null && session.Join(AccountId(c), c.Id)) {
+    if (session != null && session.Join(AccountId(c), c.Id, out var missed)) {
       var viewerId = session.PlayerIdOf(c.Id);
+      if (missed is { Count: > 0 }) {
+        SendTo(c.Id, new MissedPacket { GameId = session.Id, Count = (uint)missed.Count });
+        SendFrame(c.Id, missed.Then);
+        foreach (var parcel in missed.Parcels) SendFrame(c.Id, parcel);
+      }
       SendTo(c.Id, viewerId != 0 ? session.BuildState(viewerId) : session.BuildState());
       SendClock(session, [c.Id]);
     }
@@ -426,11 +469,18 @@ public partial class GameServer : IDisposable {
     BroadcastGameUpdate(session!, (_, update) => new PlayerEliminatedPacket {
       GameId = session!.Id, PlayerId = (uint)playerId, Update = update
     });
-    if (session!.Game.Over) EndGame(session);
+    // Whoever leaves the bots alone wants to know how it went, and not to watch them.
+    if (!session!.Game.Over && !IsAnybodyLeft(session) && session.SpectatorConnections.Count == 0 && session.Connections.Keys.All(viewer => viewer == playerId))
+      session.Game.Finish();
+    if (session.Game.Over) EndGame(session);
     else {
       foreach (var (viewerId, connId) in session.Connections)
         SendTo(connId, session.BuildState(viewerId));
       if (session.Game.Turn != prevTurn || session.Game.CurrentPlayer != prevPlayer) {
+        // Who is next has to hear about it, wherever they are.
+        BroadcastGameUpdate(session, (_, update) => new TurnStartedPacket {
+          GameId = session.Id, Turn = session.Game.Turn, PlayerId = (uint)session.Game.CurrentPlayer, Update = update
+        });
         NotifySpectatorsOnTurnAdvance(session);
         ScheduleBotTurnIfNeeded(session);
       }
@@ -540,6 +590,9 @@ public partial class GameServer : IDisposable {
     var recipients = session.SpectatorConnections.Count > 0
       ? session.ConnectionIds.Concat(session.SpectatorConnections)
       : session.ConnectionIds;
+    Speak(session, TalkOf(session).SayGoodbye(session));
+    _talks.Remove(session.Id);
+    _hurried.Remove(session.Id);
     BroadcastTo(recipients,
       new GameOverPacket { GameId = session.Id, Winner = (uint)session.Game.Winner, Players = last.Players });
   }
@@ -557,11 +610,15 @@ public partial class GameServer : IDisposable {
   /// about to run out. Long turns get faster towards the end.
   /// </summary>
   private TimeSpan PauseAfter(GameSession session, BotTurnContext turn, bool isSeen) {
+    if (_hurried.Contains(session.Id)) return BotPause < BOT_HURRIED_PAUSE ? BotPause : BOT_HURRIED_PAUSE;
     if (!isSeen || (session.Clock is { Mode: TurnTimerMode.Live } clock &&
                     clock.Remaining(_timeProvider.GetUtcNow()) < BOT_HURRY))
       return BotPause < BOT_UNSEEN_PAUSE ? BotPause : BOT_UNSEEN_PAUSE;
     return turn.ActionsTaken > BOT_PATIENCE ? BotPause / 2 : BotPause;
   }
+
+  /// <summary>Whether there is still a person in the match, and not only bots.</summary>
+  private static bool IsAnybodyLeft(GameSession session) => session.Game.Players.Any(player => player is { Alive: true, BotDifficulty: 0 });
 
   private async Task RunBotTurnLoopAsync(ulong gameId) {
     var ctx = new BotTurnContext();
@@ -575,6 +632,16 @@ public partial class GameServer : IDisposable {
           var session = _gameManager[gameId];
           if (session == null || session.Game.Over ||
               session.Game[session.Game.CurrentPlayer] is not { BotDifficulty: > 0, Alive: true } bot) {
+            _botRunners.TryRemove(gameId, out _);
+            done = true;
+            return Task.CompletedTask;
+          }
+
+          // Once the last person is out of it nobody cares how it ends, unless somebody is still watching.
+          if (!IsAnybodyLeft(session) &&
+              (session.Day != null || (session.Connections.Count == 0 && session.SpectatorConnections.Count == 0))) {
+            session.Game.Finish();
+            EndGame(session);
             _botRunners.TryRemove(gameId, out _);
             done = true;
             return Task.CompletedTask;
@@ -599,6 +666,7 @@ public partial class GameServer : IDisposable {
             NotifySpectatorsOnTurnAdvance(session);
             if (session.Game[session.Game.CurrentPlayer] is not { BotDifficulty: > 0, Alive: true }) {
               _botRunners.TryRemove(gameId, out _);
+              _hurried.Remove(gameId);
               done = true;
             }
           }
@@ -627,6 +695,8 @@ public partial class GameServer : IDisposable {
           await WithStateAsync(async () => {
             foreach (var lobby in _lobbyManager.TakeStartingLobbies()) await StartLobbyAsync(lobby);
             foreach (var id in _lobbyManager.RemoveAbandoned(_timeProvider.GetUtcNow(), ABANDONED_LOBBY_TIMEOUT)) Broadcast(new LobbyDeletedPacket { LobbyId = id });
+            // If something has gone wrong while a bot was playing, somebody has to wake it up again.
+            foreach (var session in _gameManager.Sessions) ScheduleBotTurnIfNeeded(session);
           });
         }
         catch (Exception e) when (e is not OperationCanceledException) {
@@ -638,17 +708,24 @@ public partial class GameServer : IDisposable {
   }
 
   private async Task StartLobbyAsync(LobbyData lobby) {
-    var online = _authenticated.ToDictionary(p => p.Value, p => p.Key);
+    // Whoever is in the middle of another match stays there, and is called when it's their turn like everybody who is away.
+    // At home the same person can be in two windows: any of them will do.
+    var online = new Dictionary<uint, uint>();
+    foreach (var (connection, account) in _authenticated) {
+      if (!_gameManager.IsWatching(connection)) online[account] = connection;
+    }
     var connectionIds = lobby.Players.Where(p => online.ContainsKey(p.PlayerId)).Select(p => online[p.PlayerId]).ToList();
+    var seated = _authenticated.Where(p => lobby[p.Value] != null).Select(p => p.Key).ToList();
     try {
       var session = await _gameManager.CreateGameAsync(lobby, _gameData, onlineConnections: online, startedAt: _timeProvider.GetUtcNow());
       Console.WriteLine($"Starting game for lobby {lobby.Id} with {lobby.PlayersCount} players");
-      BroadcastTo(connectionIds, new GameStartedPacket { LobbyId = lobby.Id, Players = lobby.Players });
+      BroadcastTo(seated, new GameStartedPacket { LobbyId = lobby.Id, Players = lobby.Players });
       foreach (var connId in connectionIds) {
         var viewerId = session.PlayerIdOf(connId);
         SendTo(connId, viewerId != 0 ? session.BuildState(viewerId) : session.BuildState());
       }
       SendClock(session, connectionIds);
+      CallBack(session, session.Game.CurrentPlayer);
       ScheduleBotTurnIfNeeded(session);
     }
     catch (Exception e) {

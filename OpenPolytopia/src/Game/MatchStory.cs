@@ -53,6 +53,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       case DiplomacyActionSuccessPacket packet: Tell(packet); break;
       case TurnStartedPacket packet: Tell(packet); break;
       case PlayerEliminatedPacket packet: Tell(packet); break;
+      case LandChangedPacket packet: Tell(packet); break;
       default: return false;
     }
     return true;
@@ -80,6 +81,8 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     var attacker = state.IsInside(packet.From) ? state.Troops[packet.From] : default;
     var defender = state.IsInside(packet.Target) ? state.Troops[packet.Target] : default;
     var (attackerHp, defenderHp) = (attacker.IsValid() ? attacker.Hp : 0u, defender.IsValid() ? defender.Hp : 0u);
+    // Once they are gone nobody remembers what they were called.
+    var (attackerName, defenderName) = (state.VeteranNameAt(packet.From), state.VeteranNameAt(packet.Target));
     Apply(packet.Update, packet.From, packet.Target, packet.AttackerPosition);
     board.AnimateCombat(packet.From, packet.Target, defenderHp > packet.DefenderHp ? defenderHp - packet.DefenderHp : 0u,
       attackerHp > packet.AttackerHp ? attackerHp - packet.AttackerHp : 0u, packet.DefenderKilled);
@@ -90,21 +93,27 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       board.SpawnFloatingText(packet.Target, "Converted!", UiTheme.Magic);
       OnNews?.Invoke($"{PlayerName(now.Player)} converted {PlayerName(defender.Player)}'s {unit}!", UiTheme.Magic, true);
     }
-    if (packet.DefenderKilled && defender.IsValid()) Defeat(packet.PlayerId, defender);
-    if (packet.AttackerKilled && attacker.IsValid() && defender.IsValid()) Defeat(defender.Player, attacker);
+    if (packet.DefenderKilled && defender.IsValid()) Defeat(packet.PlayerId, defender, defenderName);
+    if (packet.AttackerKilled && attacker.IsValid() && defender.IsValid()) Defeat(defender.Player, attacker, attackerName);
 
     if (packet.PlayerId == state.MyPlayerId && !packet.AttackerKilled && state.IsInside(packet.AttackerPosition) &&
         TileActions.Check(state, (int)state.MyPlayerId, packet.AttackerPosition, TileActionKind.Promote) == GameActionResult.Ok)
       OnNews?.Invoke("Three victories: this unit can become a veteran", _gold, true);
   }
 
-  private void Defeat(uint winner, TroopData loser) =>
-    OnNews?.Invoke($"{PlayerName(winner)} defeated {PlayerName(loser.Player)}'s {TechCatalog.TroopDisplayName(loser.Type)}", TechCatalog.PlayerColor(winner), false);
+  /// <summary>Everybody hears about the end of somebody with a name.</summary>
+  private void Defeat(uint winner, TroopData loser, string? name) {
+    var unit = $"{PlayerName(loser.Player)}'s {TechCatalog.TroopDisplayName(loser.Type)}";
+    OnNews?.Invoke($"{PlayerName(winner)} defeated {(name == null ? unit : $"{name}, {unit}")}", TechCatalog.PlayerColor(winner), name != null);
+  }
 
   public void Tell(TroopTrainedPacket packet) {
     Apply(packet.Update);
     board.SpawnFloatingText(packet.Position, $"+{TechCatalog.TroopDisplayName((TroopType)packet.TroopType)}", TechCatalog.PlayerColor(packet.PlayerId));
   }
+
+  /// <summary>Nobody knows why, but there it is.</summary>
+  public void Tell(LandChangedPacket packet) => Apply(packet.Update);
 
   public void Tell(TechResearchedPacket packet) {
     Apply(packet.Update);
@@ -123,7 +132,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
 
   public void Tell(CityCapturedPacket packet) {
     var wasVillage = state.GetCityAt(packet.Position) is { Owner: 0 };
-    Apply(packet.Update);
+    TakeAway(packet.EliminatedPlayer, packet.Update, packet.Position);
     var color = TechCatalog.PlayerColor(packet.PlayerId);
     board.SpawnFloatingText(packet.Position, wasVillage ? "Founded!" : "Captured!", color);
     board.SpawnBurst(packet.Position, color, 12);
@@ -224,8 +233,18 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   }
 
   public void Tell(PlayerEliminatedPacket packet) {
-    Apply(packet.Update);
+    TakeAway(packet.PlayerId, packet.Update, BoardRenderer.HomeOf(state, packet.PlayerId));
     OnNews?.Invoke($"{PlayerName(packet.PlayerId)} has been eliminated!", UiTheme.Danger, true);
+  }
+
+  /// <summary>Applies an update that takes somebody out of the match: their pieces don't get hurt, they fall over one by one.</summary>
+  /// <param name="player">Who goes, 0 if nobody does.</param>
+  /// <param name="update">What changed.</param>
+  /// <param name="from">Where it happened; if nobody knows, wherever one of their pieces was.</param>
+  private void TakeAway(uint player, GameUpdate update, Vector2I? from) {
+    List<Vector2I> theirs = player == 0 ? [] : [.. state.Troops.Troops().Where(unit => unit.Troop.Player == player).Select(unit => state.Grid.IndexToGridPosition(unit.Index))];
+    Apply(update, [.. theirs]);
+    if (theirs.Count > 0) board.SayGoodbye(player, from ?? theirs[0]);
   }
 
   // What changed because of it --------------------------------------------------------------------------------------
@@ -327,9 +346,10 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
 
     if (!old.Veteran && now.Veteran && now.Type == old.Type) {
       Sounds?.PlayLevelUp();
-      board.SpawnFloatingText(snap.Pos, "★ Veteran!", _gold);
+      var name = state.VeteranNameAt(snap.Pos);
+      board.SpawnFloatingText(snap.Pos, $"★ {name ?? "Veteran"}!", _gold);
       board.SpawnBurst(snap.Pos, _gold, 10);
-      OnNews?.Invoke($"{PlayerName(now.Player)}'s {TechCatalog.TroopDisplayName(now.Type)} became a Veteran!", _gold, false);
+      OnNews?.Invoke($"{PlayerName(now.Player)}'s {TechCatalog.TroopDisplayName(now.Type)} {(name == null ? "became a veteran!" : $"has earned a name: {name}")}", _gold, now.Player == state.MyPlayerId);
     }
     else if (now.Type != old.Type) {
       if (state.Troops[old.Type].GrowsInto != now.Type) return;

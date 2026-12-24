@@ -26,7 +26,7 @@ public static class Studio {
         var stem = new float[length];
         var notes = new Performer(part, tune, clock, dice.Branch(1)).Play();
         part.Voice.Instrument.Seated(player, players).Play(notes, stem, tune.Loops, dice.Branch(2));
-        dice = dice.Branch(3);
+        if (!part.IsWide) dice = dice.Branch(3);
         if (part.Holds) Fade(stem, part, tune, clock);
         var share = 10 * Math.Log10(players);
         var gain = (float)Sound.FromDecibels(part.Level - share - Loudness.Measure(tune.Loops, stem, stem));
@@ -61,6 +61,7 @@ public static class Studio {
       // Less wool in the low middle, more air on top.
       Filter[] tone = [Filter.HighPass(38), Filter.Peak(290, 0.7, -3), Filter.HighShelf(3000, 1.5), Filter.HighShelf(6500, 6)];
       Sound.Pass(channel, tune.Loops, x => tone[3].Next(tone[2].Next(tone[1].Next(tone[0].Next(x)))));
+      if (tune.Light != 0) Sound.Pass(channel, tune.Loops, Filter.HighShelf(1000, tune.Light).Next);
       if (!tune.Loops) Sound.FadeOut(channel, tune.Tail * 0.5);
     }
     var gain = (float)Sound.FromDecibels(tune.Level - Loudness.Measure(tune.Loops, left, right));

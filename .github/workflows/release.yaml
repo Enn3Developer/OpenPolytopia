@@ -201,8 +201,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          lfs: true
           submodules: 'recursive'
+
+      - name: Fetch Assets
+        uses: ./.github/actions/assets
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
@@ -281,9 +283,12 @@ jobs:
           mkdir -p out/client dist
           repo_root="${PWD}"
           cd OpenPolytopia
+          # Godot sometimes crashes on its way out, after it has exported everything: a real problem would be there twice.
+          export_once() { godot --headless --export-release "${PRESET}" "$1"; }
+          export_to() { export_once "$1" || export_once "$1"; }
           if [[ "${FORMAT}" == "macos-app" ]]; then
             app_path="${repo_root}/out/client/${OUTPUT_NAME}"
-            godot --headless --export-release "${PRESET}" "${app_path}"
+            export_to "${app_path}"
             test -d "${app_path}"
 
             entitlements_plist="${repo_root}/out/entitlements.plist"
@@ -318,7 +323,7 @@ jobs:
             unzip -Z1 "${archive}" > "${repo_root}/out/archive-contents.txt"
             grep -q "^OpenPolytopia.app/Contents/Info.plist$" "${repo_root}/out/archive-contents.txt"
           else
-            godot --headless --export-release "${PRESET}" "${repo_root}/out/client/${OUTPUT_NAME}"
+            export_to "${repo_root}/out/client/${OUTPUT_NAME}"
             if [[ "${FORMAT}" == "tar.gz" ]]; then
               archive="${repo_root}/dist/OpenPolytopia-Client-${VERSION}-${SUFFIX}.tar.gz"
               tar -czf "${archive}" -C "${repo_root}/out/client" .

@@ -16,7 +16,7 @@ public static class Trees {
       ("hoodrick_a", MapleA), ("hoodrick_b", MapleB), ("aimo_a", () => Cypress(1)), ("aimo_b", () => Cypress(.74)),
       ("quetzali_a", Kapok), ("quetzali_b", Heliconia), ("yadakk_a", Poplar), ("yadakk_b", SteppeBush),
       ("polaris_a", () => Fir(4, .96, Ice)), ("polaris_b", IceCluster), ("aquarion_a", CoralTree), ("aquarion_b", Kelp),
-      ("cymanti_a", GiantToadstools), ("cymanti_b", PodPlant),
+      ("cymanti_a", GiantToadstools), ("cymanti_b", PodPlant), ("luxidoor_a", Topiary), ("luxidoor_b", Corkscrew),
     ]) yield return new Model("trees/" + name, build()) { Reach = .24 };
   }
 
@@ -25,6 +25,28 @@ public static class Trees {
 
   private static Mesh Crown(double rx, double ry, double rz, int seed, Paint leaf, int facets = 24) =>
     Rock(rx, ry, rz, facets, seed, leaf, .007, .10).Soften().Wind(p => .55 + (p.Y * 1.2));
+
+  // Luxidoor: nothing grows there without a pot and a gardener.
+  private static Mesh Planter(double r, double h) => Lathe(8, Cream, .005, (r * .70, 0, Cream), (r * .96, h * .70, Gold), (r * 1.10, h * .80, Gold), (r * 1.10, h, Mud), (r * .80, h * 1.02, Mud)).Smooth(false);
+  private static Mesh Trimmed(double r, int seed, Paint leaf) => Rock(r, r * .92, r, 34, seed, leaf, .004, .03).Soften().Wind(p => .25);
+
+  private static Mesh Topiary() => Mesh.Of(Planter(.074, .080), Peg(.013, .400, Mud, 0, 6).Lift(.060),
+    Trimmed(.118, 3, Pine).Lift(.200), Trimmed(.086, 5, Jungle).Lift(.350), Trimmed(.054, 7, Pine).Lift(.462), Ball(.017, Gold, 8, 5).Lift(.524));
+
+  private static Mesh Corkscrew() {
+    var m = Mesh.Of(Planter(.066, .072), Peg(.012, .390, Mud, 0, 6).Lift(.055));
+    const int STEPS = 26;
+    var path = new V3[STEPS];
+    var radii = new double[STEPS];
+    for (var i = 0; i < STEPS; i++) {
+      var t = i / (double)(STEPS - 1);
+      var (sin, cos) = Math.SinCos(t * Math.Tau * 3.1);
+      var r = .066 * (1 - (t * .80));
+      path[i] = (sin * r, .112 + (t * .345), cos * r);
+      radii[i] = i == 0 ? .020 : .050 * (1 - (t * .62));
+    }
+    return m.Add(Tube(path, radii, Jungle, 9).Wind(p => .25), Trimmed(.030, 9, Pine).Lift(.474), Ball(.013, Gold, 8, 5).Lift(.508));
+  }
 
   private static Mesh ImperiusA() => Mesh.Of(Trunk(.22, .034, Oak),
     Crown(.155, .150, .155, 5, Leaf, 28).Lift(.340), Crown(.100, .092, .100, 9, Leaf).Move(.105, .235, .050), Crown(.082, .076, .082, 14, Moss).Move(-.092, .250, .030));

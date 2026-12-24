@@ -166,6 +166,82 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
   }
 
   [Test]
+  public void TestAnEnemyShowsWhatItCouldDoNextTurn() {
+    var table = new Table();
+    var (rider, near, far, defender, close, mate) = (new Vector2I(5, 5), new Vector2I(8, 8), new Vector2I(9, 1), new Vector2I(1, 9), new Vector2I(1, 7), new Vector2I(3, 3));
+    // It has already done everything it could: what counts is what it does next.
+    table.Put(rider, ENEMY, TroopType.Rider, moved: true);
+    table.Put(defender, ENEMY, TroopType.Defender, moved: true);
+    table.Put(near, ME, TroopType.Warrior);
+    table.Put(far, ME, TroopType.Warrior);
+    table.Put(close, ME, TroopType.Warrior);
+    table.Put(mate, MATE, TroopType.Warrior);
+    var state = table.State();
+    var charge = state.ImagineThreat(rider).ShouldNotBeNull();
+    (charge.Reach.Contains(new Vector2I(7, 7)), charge.Reach.Contains(new Vector2I(8, 7))).ShouldBe((true, false), "Two steps");
+    charge.Targets.ShouldBe([near, mate], ignoreOrder: true, "It hits after riding, and doesn't care whose friend it is");
+    var guard = state.ImagineThreat(defender).ShouldNotBeNull();
+    guard.Reach.ShouldContain(new Vector2I(1, 8));
+    guard.Targets.ShouldBeEmpty("It has to stand still before it hits");
+    state.ImagineThreat(near).ShouldBeNull();
+    state.ImagineThreat(mate).ShouldBeNull();
+    state.ImagineThreat(new Vector2I(6, 6)).ShouldBeNull();
+  }
+
+  [Test]
+  public void TestVeteransHaveANameAndEverybodyHearsWhenTheyFall() {
+    var table = new Table();
+    var (hero, enemy) = (new Vector2I(4, 4), new Vector2I(5, 4));
+    table.Put(hero, ME, TroopType.Warrior);
+    table.Put(enemy, ENEMY, TroopType.Warrior);
+    table.Troops.ModifyTroop(table.IndexOf(hero), (ref TroopData troop) => troop.Veteran = true);
+    var note = new TroopNote { Raw = table.Notes[table.IndexOf(hero)] };
+    note.Name = 3;
+    table.Notes[table.IndexOf(hero)] = note.Raw;
+    table.CurrentPlayer = ENEMY;
+    var state = table.State();
+    var name = VeteranNames.NameFor(state.TribeOf(ME), 3, ME, 77);
+    (state.VeteranNameAt(hero), state.UnitNameAt(hero), state.UnitNameAt(enemy)).ShouldBe((name, $"{name} the Warrior", "Warrior"));
+    WithBoard(state, board => {
+      var news = new List<(string Text, bool Loud)>();
+      var story = new MatchStory(state, board);
+      story.OnNews += (text, _, loud) => news.Add((text, loud));
+      story.Tell(new CombatPacket {
+        GameId = 77, PlayerId = ENEMY, From = enemy, Target = hero, AttackerPosition = hero, AttackerHp = 10, DefenderKilled = true,
+        Update = new GameUpdate { Tiles = [new TileUpdate { Index = table.IndexOf(hero), Tile = table.Grid[hero].Raw, Troop = state.Troops[enemy].Raw }, new TileUpdate { Index = table.IndexOf(enemy), Tile = table.Grid[enemy].Raw }] }
+      });
+      news.ShouldContain(($"Clara defeated {name}, Alice's Warrior", true));
+    });
+  }
+
+  [Test]
+  public void TestEveryAdviceIsASentence() {
+    var table = new Table();
+    var (mine, city, enemy) = (new Vector2I(2, 2), new Vector2I(4, 4), new Vector2I(3, 2));
+    table.Put(mine, ME, TroopType.Archer);
+    table.Put(enemy, ENEMY, TroopType.Rider);
+    table.Found(city, ME, 1, capital: true);
+    var state = table.State();
+    AdvicePacket Say(Advice advice, Enum? subject = null) => new() { Advice = advice, From = advice is Advice.Move or Advice.Attack or Advice.Act or Advice.Capture ? mine : city, To = advice == Advice.Attack ? enemy : city, Subject = Convert.ToUInt32(subject), Target = ENEMY, Tech = "riding" };
+    AdvicePacket[] all = [
+      .. Enum.GetValues<Advice>().Select(advice => Say(advice)), .. Enum.GetValues<BuildingType>().Select(building => Say(Advice.Build, building)),
+      .. Enum.GetValues<TileActionKind>().Select(action => Say(Advice.Act, action)), .. Enum.GetValues<TroopType>().Select(unit => Say(Advice.Train, unit)),
+      .. Enum.GetValues<DiplomacyAction>().Select(action => Say(Advice.Diplomacy, action)),
+    ];
+    // There is more than one way to say most of them.
+    for (var i = 0; i < 6; i++) {
+      foreach (var advice in all) {
+        var words = WordsOfAdvice.For(state, advice);
+        (char.IsUpper(words[0]) || words[0] == '"').ShouldBeTrue(words);
+        ".!?".ShouldContain(words[^1], words);
+        words.ShouldNotContain("  ");
+        words.Length.ShouldBeLessThan(110, words);
+      }
+    }
+    WordsOfAdvice.For(state, Say(Advice.Attack)).ShouldContain("Rider");
+  }
+
+  [Test]
   public void TestTradeRoutesAreOnTheMap() {
     var table = new Table();
     for (var x = 0; x < SIZE; x++) table.Grid[new Vector2I(x, 5)] = new Tile(TileKind.Water);

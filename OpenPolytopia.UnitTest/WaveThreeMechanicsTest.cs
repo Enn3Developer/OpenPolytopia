@@ -548,25 +548,18 @@ public class WaveThreeMechanicsTest {
     (endMight.GameOver, might.Over).ShouldBe((true, true));
     (might.Winner is 1 or 2).ShouldBeTrue();
 
-    // Team Glory victory scales target by team size (400 * 2 = 800).
-    var glory = NewTeamGame(new GameSettings { Mode = GameMode.Glory, GloryScoreTarget = 400 });
-    glory[1]!.Score.AddScore(ScoreType.MonumentsBuilt);
+    // Team Glory victory scales target by team size (1000 * 2 = 2000).
+    var glory = NewTeamGame(new GameSettings { Mode = GameMode.Glory, GloryScoreTarget = 1000 });
+    GiveParks(glory, 1, 1);
     glory.EndTurn(1).GameOver.ShouldBeFalse();
     glory.EndTurn(2).GameOver.ShouldBeFalse();
-    glory[2]!.Score.AddScore(ScoreType.MonumentsBuilt);
-    glory[2]!.Score.AddScore(ScoreType.ClaimedTile);
+    GiveParks(glory, 2, 5);
     var endGlory = glory.EndTurn(3);
     (endGlory.GameOver, glory.Over, glory.Winner).ShouldBe((true, true, 2));
 
-    // Team Perfection victory sums alive teammates' scores (300 + 300 > 500 + 50).
+    // Team Perfection victory sums alive teammates' scores (2 + 2 parks > 3).
     var perf = NewTeamGame(new GameSettings { Mode = GameMode.Perfection, MaxTurns = 1 });
-    for (var i = 0; i < 3; i++) {
-      perf[1]!.Score.AddScore(ScoreType.VillageConquered);
-      perf[2]!.Score.AddScore(ScoreType.VillageConquered);
-    }
-    perf[3]!.Score.AddScore(ScoreType.MonumentsBuilt);
-    perf[3]!.Score.AddScore(ScoreType.VillageConquered);
-    perf[4]!.Score.AddScore(ScoreType.CityLevelUp(1));
+    foreach (var (player, parks) in ((int, int)[])[(1, 2), (2, 2), (3, 3)]) GiveParks(perf, player, parks);
     perf.EndTurn(1).GameOver.ShouldBeFalse();
     perf.EndTurn(2).GameOver.ShouldBeFalse();
     perf.EndTurn(3).GameOver.ShouldBeFalse();
@@ -607,7 +600,7 @@ public class WaveThreeMechanicsTest {
     game[2]!.MetPlayers.ShouldBe([3, 4], ignoreOrder: true);
     game[3]!.MetPlayers.ShouldBe([1, 2], ignoreOrder: true);
     game[4]!.MetPlayers.ShouldBe([1, 2], ignoreOrder: true);
-    game[1]!.Stars.ShouldBe(startStars[0] + game.Income(1));
+    game[1]!.Stars.ShouldBe(startStars[0]);
     game[2]!.Stars.ShouldBe(startStars[1]);
     game[3]!.Stars.ShouldBe(startStars[2]);
     game[4]!.Stars.ShouldBe(startStars[3]);

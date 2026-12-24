@@ -1,0 +1,91 @@
+# OpenPolytopia
+
+![A match by the light of day: carved figures on wooden tiles, in a tray on a table](.github/images/match.jpg)
+
+A turn-based strategy game that lives on somebody's table. The land is made of wooden tiles that turn over when you discover
+them, the armies are carved and painted by hand, and it gets dark in the room when it gets dark outside.
+
+It's a fan-made game like [The Battle of Polytopia](https://polytopia.io): the rules follow the original as closely as we
+can, the look is our own. **It is not official in any way**, and has nothing to do with the people who make the original.
+
+## Play
+
+Download the last version from the [releases](https://github.com/Enn3Developer/OpenPolytopia/releases), for Windows, macOS
+or Linux, and start it. There are two ways in:
+
+- **On this computer**: you and the bots, without an account and without internet. Friends can sit down too: at the end of
+  every turn the lid of the box falls on the table, and the computer goes to the next one.
+- **With other people**: on a server, all together with the clock running, or with a whole day for every turn.
+
+macOS doesn't know who has made the game, and stops it the first time: allow it in *System Settings → Privacy & Security*.
+
+| | |
+| --- | --- |
+| ![The lobby, with the match of the day and the open tables](.github/images/lobby.jpg) | ![A match on a winter evening, with a candle and a fir tree](.github/images/evening.jpg) |
+
+## What is in the box
+
+- Sixteen tribes, four of them quite unlike the others, and the whole tree of technologies, with roads, ports, monuments,
+  ruins and giants.
+- Six kinds of land, from one continent in the middle of the sea to a world that is almost only water, on maps from 11×11 to
+  30×30 tiles, for up to sixteen players, alone or in teams.
+- Bots with a name, a temper and something to say, from easy to unkind. They will even give you advice.
+- A match of the day: the same land and one try for everybody.
+- Replays of every match, a rulebook that opens on what is in front of you, and a newspaper.
+
+## Build it
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download), [Godot 4.7.2](https://godotengine.org/download) in its
+.NET version, and [Git LFS](https://git-lfs.com) for the models, the music and the sounds.
+
+```sh
+git clone https://github.com/Enn3Developer/OpenPolytopia.git
+cd OpenPolytopia
+git lfs pull
+dotnet build OpenPolytopia/OpenPolytopia.csproj
+godot --headless --path OpenPolytopia --import
+godot --path OpenPolytopia
+```
+
+The tests of the rules and of the server, and the ones that run inside the game:
+
+```sh
+dotnet test OpenPolytopia.UnitTest
+godot --path OpenPolytopia --run-tests --quit-on-finish
+```
+
+`godot --path OpenPolytopia -- --self-check` plays the beginning of a match by itself and says whether everything is there; it
+also works with the exported game. With `--copy` too, it leaves a picture of the board on the clipboard.
+
+## Run a server
+
+```sh
+dotnet run --project OpenPolytopia.Server -- 6969 127.0.0.1
+```
+
+Then start the game, choose *With other people* and write `127.0.0.1` where it asks for the server. How accounts, clocks and
+backups work is in the [guide of the server](OpenPolytopia.Server/README.md); how to put it on a machine that others can reach,
+in the [one about the deployment](deploy/README.md).
+
+## What is where
+
+| Folder | What is in it |
+| --- | --- |
+| `OpenPolytopia/` | The game: scenes, interface, sounds and [everything one can see](OpenPolytopia/assets/README.md) |
+| `OpenPolytopia.Common/` | The rules, shared by the game and the server, and the packets that they exchange |
+| `OpenPolytopia.Server/` | The server and the bots |
+| `OpenPolytopia.UnitTest/` | The tests of the last two |
+| `tools/ModelForge/` | The workshop: every model is carved by code, and comes out as a `.glb` that anybody can edit |
+| `tools/TuneForge/` | The band: every tune is written as code, and played with real instruments |
+
+## Thanks
+
+The instruments come from MuseScore_General by S. Christian Collins, made out of FluidR3 by Frank Wen and FluidR3Mono by
+Michael Cowgill: [the whole story](OpenPolytopia/assets/music/CREDITS.md). Pages, water, dishes and coins were recorded by
+Voltiment555, rubberduck and [Kenney](https://kenney.nl), who [gave them to everybody](tools/TuneForge/Recordings/README.md).
+The project started from the
+[Chickensoft](https://chickensoft.games) template for Godot games, and still uses its tools for the tests.
+
+## License
+
+[GPL-3.0](LICENSE). *The Battle of Polytopia* belongs to Midjiwan AB.

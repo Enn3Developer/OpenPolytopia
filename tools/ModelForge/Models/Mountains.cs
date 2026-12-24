@@ -29,6 +29,7 @@ public static class Mountains {
       ("polaris_a", () => Geode(13, Sky, Ice, GlowFrost)), ("polaris_b", () => Alpine(43, Sky, Snow, .22, .62)),
       ("aquarion_a", () => SeaStack(3)), ("aquarion_b", () => SeaStack(8)),
       ("cymanti_a", () => Hive(2)), ("cymanti_b", () => Hive(9)),
+      ("luxidoor_a", () => Belvedere(4)), ("luxidoor_b", () => Belvedere(11)),
     ]) yield return new Model("mountains/" + name, build()) { Reach = .30 };
   }
 
@@ -178,6 +179,39 @@ public static class Mountains {
     // Mist wrapped around the feet of the pillars.
     foreach (var (x, z, w) in ((double, double, double)[])[(-.080, -.010, .135), (-.300, -.020, .105), (.100, -.225, .110)]) m.Add(Rock(w, .026, w * .62, 18, seed + (int)(w * 1000), Snow, .005).Soften().Move(x, .170, z));
     return m;
+  }
+
+  /// <summary>Marble that somebody has been cutting for centuries: terraces, a garden on each, stairs, and a place to have tea on top.</summary>
+  private static Mesh Belvedere(int seed) {
+    var side = seed % 2 == 0 ? 1 : -1;
+    var m = Mesh.Of(Ledge(seed, Cream, Moss), Rubble(seed, Cream, 3));
+    var dice = new Dice(seed);
+    double[] sizes = [.340, .245, .150], heights = [.170, .330, .470];
+    for (var l = 0; l < 3; l++) {
+      double y0 = l == 0 ? 0 : heights[l - 1], y1 = heights[l], r = sizes[l];
+      var cuts = new List<Cut> { new((0, -1, 0), -y0, Cream.Shade), new((0, 1, 0), y1, Cream.Light) };
+      for (var i = 0; i < 8; i++) {
+        var a = ((i + .5 + dice.Jitter(.10)) * Math.Tau / 8) + (l * .12);
+        cuts.Add(new Cut(new V3(Math.Sin(a), .07, Math.Cos(a)).Unit, r * (1 + dice.Jitter(.05)) + (y0 * .07), i % 3 == 1 ? Granite.Light : Cream));
+      }
+      m.Add(Carve(cuts, .009, corners: false, seed: seed + l, rough: .35).Move(-.115, 0, -.115));
+      // A band of gold where one block rests on the other, and green that hangs over the edge.
+      m.Add(Lathe(8, Gold, .002, (r * .80, y1 - .002), (r * .80, y1 + .010)).Smooth(false).Turn(22.5).Move(-.115, 0, -.115));
+      if (l == 2) continue;
+      for (var i = 0; i < 6; i++) {
+        var a = (i * 60) + (l * 25) + dice.Jitter(10);
+        var (sin, cos) = Math.SinCos(a * Math.PI / 180);
+        m.Add(Rock(.052, .034, .044, 10, seed + (l * 10) + i, i % 2 == 0 ? Jungle : Moss, 0, .1).Soften().Turn(a).Move(-.115 + (sin * r * .90), y1 + .006, -.115 + (cos * r * .90)));
+        if (i % 2 == 0) m.Add(Ball(.014, Magenta, 6, 4).Move(-.115 + (sin * r * .93), y1 + .036, -.115 + (cos * r * .93)));
+      }
+    }
+    // Stairs up the front.
+    for (var i = 0; i < 6; i++) m.Add(Block(.072, .020, .034, Granite.Light, .003).Move(-.115 + (side * .02), .030 + (i * .026), .262 - (i * .026)));
+    for (var i = 0; i < 5; i++) m.Add(Block(.060, .020, .030, Granite.Light, .003).Move(-.115 - (side * .03), .196 + (i * .026), .152 - (i * .022)));
+    // The gazebo.
+    var tea = Mesh.Of(Lathe(8, Cream.Light, .003, (.092, 0), (.088, .014)).Smooth(false), Lathe(9, Gold, .002, (.088, .112), (.092, .124), (.074, .152), (.040, .178), (.012, .192), (0, .236)));
+    for (var i = 0; i < 6; i++) tea.Add(Peg(.007, .104, Cream.Light, 0, 5).Move(.070, .012, 0).Turn(i * 60));
+    return m.Add(tea.Move(-.115, .468, -.115));
   }
 
   private static Mesh Terraces(int seed) {

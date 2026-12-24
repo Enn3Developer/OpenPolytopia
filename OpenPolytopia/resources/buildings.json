@@ -86,7 +86,8 @@
         "population": 1,
         "not_for": [
           "polaris",
-          "cymanti"
+          "cymanti",
+          "aquarion"
         ]
       }
     },
@@ -280,6 +281,30 @@
         "population": 0,
         "unique_per_city": true,
         "tribe": "cymanti"
+      }
+    },
+    {
+      "type": "aquaFarm",
+      "building": {
+        "kind": "ocean",
+        "tile_building": 7,
+        "cost": 5,
+        "required_tech": "ramming",
+        "population": 2,
+        "requires_resource": "crop",
+        "consumes_resource": false,
+        "tribe": "aquarion"
+      }
+    },
+    {
+      "type": "atoll",
+      "building": {
+        "kind": "water",
+        "tile_building": 7,
+        "cost": 5,
+        "required_tech": "ramming",
+        "population": 1,
+        "tribe": "aquarion"
       }
     },
     {

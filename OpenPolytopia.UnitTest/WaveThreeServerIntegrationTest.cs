@@ -199,7 +199,7 @@ public class WaveThreeServerIntegrationTest {
     using var alice = await server.RegisterAsync("diplomacy_alice");
     using var bob = await server.RegisterAsync("diplomacy_bob");
 
-    // Both Imperius so they begin with Organization and 7 stars; FogEnabled = false meets immediately.
+    // Both Imperius so they begin with Organization and 5 stars; FogEnabled = false meets immediately.
     var gameId = await StartCustomGameAsync(
       [alice, bob],
       tribes: [(uint)TribeType.Imperius, (uint)TribeType.Imperius],
@@ -208,8 +208,8 @@ public class WaveThreeServerIntegrationTest {
     var initial = await alice.GetStateAsync(gameId);
     var turn = initial.Turn;
     turn.ShouldBe(1u);
-    // Imperius starts with 7 stars + 2 capital income applied on turn 1 BeginTurn.
-    initial.Players.Single(p => p.PlayerId == 1u).Stars.ShouldBe(9);
+    var aliceStars = initial.Players.Single(p => p.PlayerId == 1u).Stars;
+    aliceStars.ShouldBe(5);
 
     // Establishing an embassy before researching diplomacy fails with TechLocked.
     var locked = await alice.RequestAsync<DiplomacyActionFailurePacket>(new DiplomacyActionPacket {
@@ -220,7 +220,11 @@ public class WaveThreeServerIntegrationTest {
     }, p => p.GameId == gameId);
     locked.Result.ShouldBe(GameActionResult.TechLocked);
 
-    // Research Strategy (tier 1 in Organization branch, cost 6 stars with 1 city).
+    // Advance turns until Alice has at least 6 stars to research Strategy.
+    while (aliceStars < 6) {
+      turn = await AdvanceFullTurnAsync(gameId, turn, alice, bob);
+      aliceStars = (await alice.GetStateAsync(gameId)).Players.Single(p => p.PlayerId == 1u).Stars;
+    }
     (await alice.RequestAsync<ResearchTechResponsePacket>(new ResearchTechPacket {
       GameId = gameId,
       ExpectedTurn = turn,
@@ -230,7 +234,7 @@ public class WaveThreeServerIntegrationTest {
     await bob.ExpectAsync<TechResearchedPacket>(p => p.GameId == gameId && p.TechId == "strategy");
 
     // Advance turns until Alice has at least 7 stars to research Diplomacy.
-    var aliceStars = (await alice.GetStateAsync(gameId)).Players.Single(p => p.PlayerId == 1u).Stars;
+    aliceStars = (await alice.GetStateAsync(gameId)).Players.Single(p => p.PlayerId == 1u).Stars;
     while (aliceStars < 7) {
       turn = await AdvanceFullTurnAsync(gameId, turn, alice, bob);
       aliceStars = (await alice.GetStateAsync(gameId)).Players.Single(p => p.PlayerId == 1u).Stars;
@@ -552,6 +556,25 @@ public class WaveThreeServerIntegrationTest {
     delayedSnapshot.Turn.ShouldBe(2u);
     delayedSnapshot.SpectatorDelayed.ShouldBeTrue();
     delayedSnapshot.IsSpectator.ShouldBeTrue();
+  }
+
+  /// <summary>Without clouds everybody can see the tile: that's not a reason to tell the others where one is going.</summary>
+  [Fact]
+  public async Task TestPointingAtATileIsOnlyForTheTeam() {
+    await using var server = await TestServer.StartTempAsync();
+    using var p1 = await server.RegisterAsync("finger_one");
+    using var p2 = await server.RegisterAsync("finger_two");
+    using var p3 = await server.RegisterAsync("finger_three");
+    var gameId = await StartCustomGameAsync([p1, p2, p3], teams: [1, 1, 2], mapSeed: 7777, fogEnabled: false);
+    var target = (await p3.GetStateAsync(gameId)).TroopsOf(3u).First();
+
+    await p1.SendAsync(new MapPingPacket { GameId = gameId, Tile = target, PingKind = 1 });
+    await p1.ExpectAsync<MapPingPacket>(p => p.GameId == gameId && p.Tile == target);
+    await p2.ExpectAsync<MapPingPacket>(p => p.GameId == gameId && p.Tile == target);
+    await p3.SendAsync(new MapPingPacket { GameId = gameId, Tile = target, PingKind = 2 });
+    // The first one that arrives is their own.
+    (await p3.ExpectAsync<MapPingPacket>(p => p.GameId == gameId)).SenderId.ShouldBe(3u);
+    (await p1.TryReceiveAsync<MapPingPacket>(p => p.GameId == gameId, NO_PACKET_TIMEOUT)).ShouldBeNull();
   }
 
   [Fact]

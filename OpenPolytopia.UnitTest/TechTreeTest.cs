@@ -156,8 +156,12 @@ public class TechTreeTest {
     resManager.RegisterTribes(EmbeddedResources.LoadTribes().ShouldNotBeNull());
     foreach (var (type, t) in resManager.Tribes) {
       var start = _definition.CreateTechTree(t);
+      if (t.StartingBranch is not { } branch) {
+        start.ResearchedIds().ShouldBeEmpty(type.ToString());
+        continue;
+      }
       start.ResearchedIds().ShouldHaveSingleItem($"{type} doesn't start with one technology");
-      start.Unlocks(t.StartingTech ?? _definition[t.StartingBranch][0]).ShouldBeTrue(type.ToString());
+      start.Unlocks(t.StartingTech ?? _definition[branch][0]).ShouldBeTrue(type.ToString());
     }
     var imperius = resManager[TribeType.Imperius].ShouldNotBeNull();
     imperius.StartingBranch.ShouldBe(BranchType.Organization);

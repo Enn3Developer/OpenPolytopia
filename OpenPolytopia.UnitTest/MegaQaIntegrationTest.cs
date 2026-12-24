@@ -670,9 +670,9 @@ public class MegaQaIntegrationTest {
 
   [Fact]
   public async Task TestWaveTwoTwelveTribesStartingUnitsAndServerFogOfWar() {
-    // 1. All 15 Tribes (12 classic + 3 special) load cleanly with expected starting units.
+    // 1. All 16 tribes (12 classic + 4 special) load cleanly with expected starting units.
     var loaded = EmbeddedResources.LoadTribes().ShouldNotBeNull();
-    loaded.Tribes.Count.ShouldBe(15);
+    loaded.Tribes.Count.ShouldBe(16);
     var tribeManager = new TribeManager();
     tribeManager.RegisterTribes(loaded);
 

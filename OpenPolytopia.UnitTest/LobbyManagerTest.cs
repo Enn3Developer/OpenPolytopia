@@ -58,7 +58,7 @@ public class LobbyManagerTest {
     }
     var countBefore = _lobbies.LobbiesCount;
     _lobbies.CreateLobby(2, WORLD_SIZE, Player(1), out var badMode, 1, 3, 0).ShouldBe(LobbyActionResult.InvalidParameters);
-    _lobbies.CreateLobby(2, WORLD_SIZE, Player(1), out var badMap, 1, 0, 4).ShouldBe(LobbyActionResult.InvalidParameters);
+    _lobbies.CreateLobby(2, WORLD_SIZE, Player(1), out var badMap, 1, 0, 6).ShouldBe(LobbyActionResult.InvalidParameters);
     (badMode, badMap, _lobbies.LobbiesCount).ShouldBe((null, null, countBefore));
   }
 

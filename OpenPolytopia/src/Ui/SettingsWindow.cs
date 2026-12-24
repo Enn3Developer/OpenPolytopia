@@ -7,20 +7,28 @@ using Godot;
 internal sealed partial class SettingsWindow : Control {
   private const float SLIDER_WIDTH = 190f;
 
+  private static readonly (TableLight Light, string Name)[] _lights = [
+    (TableLight.LikeOutside, "Like outside"), (TableLight.Day, "Day"), (TableLight.Evening, "Evening"), (TableLight.Night, "Night"),
+  ];
   private static readonly (string Key, string Meaning)[] _keys = [
     ("Space", "Next unit that can act"),
     ("Enter", "End the turn"),
     ("T", "Technologies"),
     ("G", "Map"),
     ("C", "Go to your capital"),
-    ("Alt + click", "Point at a tile for your team"),
+    ("P", "Take a picture of the table"),
+    ("E", "Throw a token on the table"),
+    ("H", "Ask a bot for advice"),
+    ("Alt + click", "Point at a tile for the others"),
+    ("F1 or ?", "The rulebook"),
     ("M", "Sound on and off"),
     ("F11", "Full screen on and off"),
     ("Esc", "Go back"),
   ];
 
   private HSlider _music = null!, _effects = null!;
-  private CheckBox _silence = null!, _fullscreen = null!, _lighter = null!, _follow = null!;
+  private CheckBox _silence = null!, _fullscreen = null!, _lighter = null!, _follow = null!, _botsTalk = null!, _notes = null!;
+  private OptionButton _light = null!;
   private Label _playing = null!;
   private Control _stage = null!;
   private bool _reading;
@@ -34,6 +42,7 @@ internal sealed partial class SettingsWindow : Control {
     _music.TooltipText = "Instruments from MuseScore_General by S. Christian Collins,\n" +
                          "made out of FluidR3 by Frank Wen and FluidR3Mono by Michael Cowgill";
     _effects = Volume(value => Settings.Instance!.Effects = value);
+    _effects.TooltipText = "Pages, water, dishes and coins recorded by Voltiment555, rubberduck and Kenney";
     // A sample of what has just been chosen.
     _effects.DragEnded += _ => SoundManager.Instance?.PlayTrain();
     _silence = Check("Sound off", on => Settings.Instance!.Muted = on);
@@ -41,9 +50,19 @@ internal sealed partial class SettingsWindow : Control {
     _lighter = Check("Lighter graphics", on => Settings.Instance!.Lighter = on);
     _lighter.TooltipText = "No shadows and rougher edges, for slower computers";
     _follow = Check("Follow what the others do", on => Settings.Instance!.Follow = on);
+    _light = new OptionButton { FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand, CustomMinimumSize = new Vector2(SLIDER_WIDTH, 0f) };
+    foreach (var (light, name) in _lights) _light.AddItem(name, (int)light);
+    _light.TooltipText = "The light on the table follows the hour of your computer, or stays as you like it";
+    _light.ItemSelected += item => {
+      Settings.Instance!.Light = (TableLight)_light.GetItemId((int)item);
+      SoundManager.Instance?.PlayClick();
+    };
+    _botsTalk = Check("Let the bots talk", on => Settings.Instance!.BotsTalk = on);
+    _notes = Check("Notes for beginners", on => Settings.Instance!.Notes = on);
+    _notes.TooltipText = "A few words next to what can be done, until the end of a match";
     _playing = Ui.Text("", "Caption");
     var music = Ui.Column(2, _music, _playing);
-    var choices = Ui.Column(13, Line("note", "Music", music), Line("bell", "Effects", _effects), Ui.Rule(), _silence, _fullscreen, _lighter, _follow);
+    var choices = Ui.Column(13, Line("note", "Music", music), Line("bell", "Effects", _effects), Line("torch", "Light", _light), Ui.Rule(), _silence, _fullscreen, _lighter, _follow, _botsTalk, _notes);
 
     var keys = new GridContainer { Columns = 2, MouseFilter = MouseFilterEnum.Ignore };
     keys.AddThemeConstantOverride("h_separation", 14);
@@ -56,14 +75,21 @@ internal sealed partial class SettingsWindow : Control {
     }
 
     var quit = Ui.Button("Quit the game", "QuietButton", () => GetTree().Quit());
+    var gazette = new Gazette();
+    var news = Ui.Button("What's new", "QuietButton", () => {
+      Close();
+      gazette.Open();
+    }, tooltip: "Read the Gazette again");
     var done = Ui.Button("Done", "PrimaryButton", Close);
     done.CustomMinimumSize = new Vector2(150f, 50f);
     _stage = Ui.Stage(Ui.Panel("Modal", Ui.Column(18,
       Ui.NamePlate(Ui.Text("Settings"), 56f, centered: true, room: 6f),
       Ui.Row(26, choices, Ui.Panel("Inset", keys)),
-      Ui.Row(12, quit, new Control().Grow(), done))), Close);
-    AddChild(_stage);
-    _stage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+      Ui.Row(12, quit, news, new Control().Grow(), done))), Close);
+    foreach (var layer in (Control[])[_stage, gazette]) {
+      AddChild(layer);
+      layer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    }
   }
 
   public override void _Input(InputEvent @event) {
@@ -100,7 +126,8 @@ internal sealed partial class SettingsWindow : Control {
     _reading = true;
     (_music.Value, _effects.Value) = (settings.Music, settings.Effects);
     (_silence.ButtonPressed, _fullscreen.ButtonPressed) = (settings.Muted, settings.Fullscreen);
-    (_lighter.ButtonPressed, _follow.ButtonPressed) = (settings.Lighter, settings.Follow);
+    (_lighter.ButtonPressed, _follow.ButtonPressed, _botsTalk.ButtonPressed, _notes.ButtonPressed) = (settings.Lighter, settings.Follow, settings.BotsTalk, settings.Notes);
+    _light.Select(_light.GetItemIndex((int)settings.Light));
     _reading = false;
   }
 

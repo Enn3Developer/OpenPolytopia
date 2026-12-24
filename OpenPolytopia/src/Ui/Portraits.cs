@@ -66,6 +66,8 @@ internal static class Portraits {
       BuildingType.Algae => PortraitStudio.Model("buildings/algae", color),
       BuildingType.Mycelium => PortraitStudio.Model("buildings/mycelium", color),
       BuildingType.Clathrus => PortraitStudio.Model("buildings/clathrus", color),
+      BuildingType.AquaFarm => PortraitStudio.Model("buildings/aqua_farm", color),
+      BuildingType.Atoll => PortraitStudio.Model("buildings/atoll", color),
       BuildingType.Bridge => PortraitStudio.Scene("bridge", models => {
         var bridge = models["terrain/bridge_hub"].Place(color);
         foreach (var yaw in (float[])[90f, 270f]) Put(bridge, models["terrain/bridge"], color, Vector3.Zero, yaw);
@@ -127,6 +129,7 @@ internal static class Portraits {
         var sea = models["terrain/water"].Place(Colors.White, material: GD.Load<Material>("res://assets/materials/water.tres"));
         if (modifier == (int)WaterTileModifier.Fish) Put(sea, models["resources/fish"], Colors.White, Vector3.Zero, 0f, 1.3f);
         if (modifier == (int)WaterTileModifier.Star) Put(sea, models["resources/starfish"], Colors.White, Vector3.Zero, 0f, 1.3f);
+        if (kind == TileKind.Ocean && modifier == (int)OceanTileModifier.Kelp) Put(sea, models["resources/kelp"], Colors.White, Vector3.Zero, 0f, 1.3f);
         return sea;
       }
 

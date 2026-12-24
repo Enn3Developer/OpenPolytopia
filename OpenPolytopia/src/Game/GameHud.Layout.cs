@@ -24,6 +24,7 @@ public partial class GameHud {
   private Label _roundLabel = null!;
   private Label _clockLabel = null!;
   private Control _overdueRow = null!;
+  private Control _awayPlaque = null!;
   private PanelContainer _unreadBadge = null!;
   private Label _unreadLabel = null!;
   private Button _nextUnitButton = null!;
@@ -67,11 +68,6 @@ public partial class GameHud {
   private Control _cityRewardOverlay = null!;
   private Label _cityRewardTitle = null!;
   private readonly RewardCard[] _rewardCards = new RewardCard[2];
-  private Control _gameOverOverlay = null!;
-  private Medallion _gameOverHead = null!;
-  private Label _gameOverTitle = null!;
-  private Label _gameOverSubtitle = null!;
-  private VBoxContainer _gameOverLeaderboard = null!;
   private SettingsWindow _settings = null!;
   private Question _question = null!;
 
@@ -102,8 +98,10 @@ public partial class GameHud {
     BuildTopRow();
     BuildTurnButtons();
     BuildSelection();
+    BuildNotes();
     BuildSidePanels();
     BuildMessages();
+    BuildVoices();
     BuildWindows();
     BuildHoverTag();
     RefreshTurnButtons();
@@ -161,7 +159,9 @@ public partial class GameHud {
     }, "Technologies (T)");
     var menu = Ui.Button("Menu", "FloatButton", () => OpenSide(_menuPanel.Visible ? null : _menuPanel));
     menu.Dress(PortraitStudio.Model("table/compass", UiTheme.Sea, 45f, -62f), 36);
-    foreach (var button in (Button[])[tech, menu]) button.CustomMinimumSize = new Vector2(0f, 56f);
+    _reactionButton = Ui.TokenButton("", "FloatButton", "face_laugh", 34, ToggleReactions, "Tokens to throw, and advice (E)");
+    foreach (var button in (Button[])[_reactionButton, tech, menu]) button.CustomMinimumSize = new Vector2(0f, 56f);
+    _techButton = tech;
 
     // Red dot on the corner of the menu while there are messages to read.
     _unreadLabel = Ui.Text("1", "Pill", Colors.White, HorizontalAlignment.Center);
@@ -176,7 +176,7 @@ public partial class GameHud {
     _unreadBadge.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
     _unreadBadge.GrowHorizontal = Control.GrowDirection.Begin;
     (_unreadBadge.OffsetLeft, _unreadBadge.OffsetRight, _unreadBadge.OffsetTop, _unreadBadge.OffsetBottom) = (6f, 6f, -7f, -7f);
-    Pin(Ui.Row(10, tech, menu), Control.LayoutPreset.TopRight, parent: _top);
+    Pin(Ui.Row(10, _reactionButton, tech, menu), Control.LayoutPreset.TopRight, parent: _top);
   }
 
   private void BuildTurnButtons() {
@@ -191,8 +191,10 @@ public partial class GameHud {
     _endTurnButton.Pressed += HandleEndTurnPressed;
     _leaveSpectateButton = Ui.TokenButton("Leave", "FloatButton", "door", 36, () => OnLeaveSpectatePressed?.Invoke(), "Return to the lobby");
     _leaveSpectateButton.Visible = false;
-    var turn = Ui.Column(12, _nextUnitButton, _endTurnButton, _leaveSpectateButton);
-    foreach (var button in (Button[])[_nextUnitButton, _endTurnButton, _leaveSpectateButton]) button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
+    _awayPlaque = Ui.Panel("Plaque", Ui.Row(10, Ui.Token("hourglass", 32f), Ui.Text("While you were away", "OnWoodStrong")));
+    _awayPlaque.Visible = false;
+    var turn = Ui.Column(12, _awayPlaque, _nextUnitButton, _endTurnButton, _leaveSpectateButton);
+    foreach (var button in (Control[])[_awayPlaque, _nextUnitButton, _endTurnButton, _leaveSpectateButton]) button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
     Pin(turn, Control.LayoutPreset.BottomRight);
   }
 
@@ -202,6 +204,7 @@ public partial class GameHud {
     _side = Ui.Column(0);
     Pin(_side, Control.LayoutPreset.TopRight, SIDE_TOP);
     BuildMenu();
+    BuildReactions();
 
     _minimap = new MinimapOverlay();
     _minimap.OnTileSelected += tile => OnMinimapJump?.Invoke(tile);
@@ -216,6 +219,7 @@ public partial class GameHud {
 
     _activityList = Ui.Column(8);
     _activityPanel = AddSide("What happened", _activityList);
+    _activityPanel.VisibilityChanged += () => OnActivityShown?.Invoke(_activityPanel.Visible);
     RefreshActivityLog();
 
     _chatList = Ui.Column(10);
@@ -247,6 +251,14 @@ public partial class GameHud {
     _mapToggle = MenuToggle("Map", "map", "G", on => OpenSide(on ? _mapPanel : null));
     _logToggle = MenuToggle("What happened", "chronicle", null, on => OpenSide(on ? _activityPanel : null));
     var capital = MenuRow(Ui.Button("Go to capital", "RowButton", () => OnFocusCapitalPressed?.Invoke()), "crown", "C");
+    var picture = MenuRow(Ui.Button("Take a picture", "RowButton", () => {
+      OpenSide(null);
+      OnPicturePressed?.Invoke();
+    }), "camera", "P");
+    var rulebook = MenuRow(Ui.Button("Rulebook", "RowButton", () => {
+      OpenSide(null);
+      Rulebook.Instance?.Open();
+    }), "rulebook", "F1");
     var settings = MenuRow(Ui.Button("Settings", "RowButton", () => {
       OpenSide(null);
       _settings.Open();
@@ -255,7 +267,7 @@ public partial class GameHud {
     _resignButton = MenuRow(Ui.Button("Resign", "RowButton", AskResign), "flag");
 
     _menuPanel = Ui.Panel("", Ui.Column(0,
-      _playersToggle, _monumentsToggle, _chatToggle, _mapToggle, _logToggle, capital, Ui.Rule(), settings, _lobbyButton, _resignButton));
+      _playersToggle, _monumentsToggle, _chatToggle, _mapToggle, _logToggle, capital, picture, Ui.Rule(), rulebook, settings, _lobbyButton, _resignButton));
     _menuPanel.CustomMinimumSize = new Vector2(290f, 0f);
     _menuPanel.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
     _menuPanel.Visible = false;
@@ -326,20 +338,7 @@ public partial class GameHud {
       cards,
       Ui.Button("Decide Later", "SmallButton", CloseCityRewardModal).Centered())));
 
-    _gameOverHead = new Medallion(150f, UiTheme.PaperShade);
-    _gameOverTitle = Ui.Text("", "Display", align: HorizontalAlignment.Center).Sized(66);
-    _gameOverSubtitle = Ui.Text("", "Caption", align: HorizontalAlignment.Center).Sized(18);
-    _gameOverLeaderboard = Ui.Column(5);
-    var window = Ui.Panel("Modal", Ui.Column(18,
-      Ui.Overhang(_gameOverHead, new Vector2(150f, 42f), new Vector2(0f, -108f)).Centered(),
-      Ui.Column(-8, _gameOverTitle, _gameOverSubtitle),
-      _gameOverLeaderboard,
-      Ui.Row(12,
-        Ui.Button("Rematch", "PrimaryButton", () => OnRematchPressed?.Invoke()).Grow(),
-        Ui.Button("Watch Replay", "Button", () => OnWatchReplayPressed?.Invoke()).Grow(),
-        Ui.Button("Back to Lobby", "Button", () => OnBackToLobbyPressed?.Invoke()).Grow())));
-    window.CustomMinimumSize = new Vector2(600f, 0f);
-    _gameOverOverlay = AddWindow(window);
+    _gameOverOverlay = BuildEnding();
 
     _settings = new SettingsWindow();
     _question = new Question();

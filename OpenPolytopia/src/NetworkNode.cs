@@ -26,6 +26,8 @@ using Godot;
 public partial class NetworkNode : Node {
   public static NetworkNode? Instance { get; private set; }
   public static bool PendingRematch { get; set; }
+  /// <summary>The match of the day, as the server has told it last: in the lobby, but the match has to know it too.</summary>
+  public DailyPacket? Daily => _daily;
   /// <summary>The table of the last match that started, for those who want another one like it.</summary>
   public static LobbyData? LastTable { get; private set; }
   public const int MIN_USERNAME_LENGTH = 3, MAX_USERNAME_LENGTH = 32;
@@ -50,16 +52,25 @@ public partial class NetworkNode : Node {
   private static readonly HashSet<ulong> _closingGameIds = [];
   private static GameStatePacket? _activeGameState;
   private static GameClockPacket? _activeGameClock;
+  private static DailyPacket? _daily;
+  /// <summary>What the player has missed of the match that is opening: while it comes, and until somebody shows it.</summary>
+  private static MissedNews? _gathering, _missed;
+  /// <summary>Whose game this is, while somebody else is sitting in front of the same computer.</summary>
+  private static (uint AccountId, string Name)? _owner;
   private static ServerAddress? _server;
   private static Profile? _profile;
   /// <summary>Whether the player went back to the profiles: until one of them is chosen, nobody connects.</summary>
   private static bool _away;
+  /// <summary>Whether that is because somebody has come in with the same account from somewhere else.</summary>
+  private static bool _elsewhere;
   private static bool _connecting;
   private static int _connectGeneration;
   private static int _disconnectedFlag;
   private static DateTime _reconnectAt = DateTime.MaxValue;
   private static ulong _resumeAt = ulong.MaxValue;
   private static bool _handshakeDone, _authenticated, _loggingOut, _authInFlight, _retryable, _resuming, _incompatible;
+  /// <summary>What has been tried so far to get in at home, where nobody has to know a password.</summary>
+  private static int _knocks;
   private static uint _connectionId, _accountId;
   private static string _accountName = "";
   /// <summary>Username of whoever is logging in with a password.</summary>
@@ -72,6 +83,8 @@ public partial class NetworkNode : Node {
   public bool AuthenticationRetryable => _retryable;
   /// <summary>Whether the server refused the last connection because it speaks another version of the game.</summary>
   public bool Incompatible => _incompatible;
+  /// <summary>Whether the same account has come in from another window, or from another computer. Coming back is up to the player: two games would pull the same chair forever.</summary>
+  public bool IsElsewhere => _elsewhere;
   public uint ConnectionId => _connectionId;
   public uint PlayerId => _accountId;
   public string AccountName => _accountName;
@@ -84,6 +97,8 @@ public partial class NetworkNode : Node {
   public ServerAddress Server => _server ?? ServerAddress.Official;
   /// <summary>Who is playing, or on the way to. Nobody while the player is choosing, or writing the name of a new one.</summary>
   public Profile? Profile => _profile;
+  /// <summary>Whether everything happens on this computer, without anybody else.</summary>
+  public bool AtHome => Server.IsHere;
   /// <summary>Whether it is not even trying to connect, because the player is choosing a profile.</summary>
   public bool Away => _away;
 
@@ -96,6 +111,8 @@ public partial class NetworkNode : Node {
     private set => _activeGameClock = value;
   }
   public ulong ActiveGameId => ActiveGameState?.GameId ?? 0;
+  /// <summary>Whether the match on screen has just gone from one player to another, at the same computer.</summary>
+  public static bool JustSatDown { get; set; }
   public IReadOnlyList<LobbyData> Lobbies => _lobbies;
   /// <summary>The matches that this account is playing.</summary>
   public IReadOnlyList<MyGameInfo> MyGames => _myGames;
@@ -113,6 +130,7 @@ public partial class NetworkNode : Node {
   public event Action<TroopMovedPacket>? OnTroopMoved;
   public event Action<CombatPacket>? OnCombat;
   public event Action<TroopTrainedPacket>? OnTroopTrained;
+  public event Action<LandChangedPacket>? OnLandChanged;
   public event Action<TechResearchedPacket>? OnTechResearched;
   public event Action<BuildingBuiltPacket>? OnBuildingBuilt;
   public event Action<CityCapturedPacket>? OnCityCaptured;
@@ -123,6 +141,10 @@ public partial class NetworkNode : Node {
   public event Action<TileActionAppliedPacket>? OnTileActionApplied;
   public event Action<ChatMessagePacket>? OnChatMessage;
   public event Action<MapPingPacket>? OnMapPing;
+  public event Action<ReactionPacket>? OnReaction;
+  public event Action<AdvicePacket>? OnAdvice;
+  /// <summary>It's the turn of whoever is here, in a match that isn't on screen.</summary>
+  public event Action<YourTurnPacket>? OnCalledBack;
   public event Action<LobbyActionResult, ulong>? OnLobbyCreated, OnLobbyJoined, OnLobbyLeft, OnReadySet;
   public event Action<GameStartedPacket>? OnGameStarted;
   public event Action<DiplomacyActionSuccessPacket>? DiplomacyActionSucceeded;
@@ -133,6 +155,10 @@ public partial class NetworkNode : Node {
   public event Action<BotActionResponsePacket>? BotActionResponded;
   public event Action<HostActionResponsePacket>? HostActionResponded;
   public event Action<LeaderboardPacket>? LeaderboardReceived;
+  /// <summary>Somebody else is in front of the computer now.</summary>
+  public event Action<ulong>? OnSatDown;
+  public event Action<DailyPacket>? OnDaily;
+  public event Action<DailyReadyPacket>? OnDailyReady;
   public event Action<MatchHistoryPacket>? MatchHistoryReceived;
   public event Action<MatchReplayPacket>? MatchReplayReceived;
 
@@ -169,6 +195,8 @@ public partial class NetworkNode : Node {
       if (p.Result == GameActionResult.Ok) {
         if (_activeGameClock != null && _activeGameClock.GameId != p.GameId) _activeGameClock = null;
         ActiveGameState = p;
+        if (_gathering != null) _gathering.Now = p;
+        (_missed, _gathering) = (_gathering, null);
       }
       OnGameState?.Invoke(p);
     });
@@ -194,6 +222,7 @@ public partial class NetworkNode : Node {
     OnGame<CombatPacket>(p => p.GameId, p => OnCombat?.Invoke(p));
     OnGame<TroopTrainedPacket>(p => p.GameId, p => OnTroopTrained?.Invoke(p));
     OnGame<TechResearchedPacket>(p => p.GameId, p => OnTechResearched?.Invoke(p));
+    OnGame<LandChangedPacket>(p => p.GameId, p => OnLandChanged?.Invoke(p));
     OnGame<BuildingBuiltPacket>(p => p.GameId, p => OnBuildingBuilt?.Invoke(p));
     OnGame<CityCapturedPacket>(p => p.GameId, p => OnCityCaptured?.Invoke(p));
     OnGame<TurnStartedPacket>(p => p.GameId, p => OnTurnStarted?.Invoke(p));
@@ -203,6 +232,13 @@ public partial class NetworkNode : Node {
     OnGame<TileActionAppliedPacket>(p => p.GameId, p => OnTileActionApplied?.Invoke(p));
     On<ChatMessagePacket>(p => OnChatMessage?.Invoke(p));
     On<MapPingPacket>(p => OnMapPing?.Invoke(p));
+    On<ReactionPacket>(p => OnReaction?.Invoke(p));
+    On<YourTurnPacket>(p => {
+      if (p.GameId == ActiveGameId) return;
+      RefreshMyGames();
+      OnCalledBack?.Invoke(p);
+    });
+    On<AdvicePacket>(p => OnAdvice?.Invoke(p));
     OnGame<DiplomacyActionSuccessPacket>(p => p.GameId, p => DiplomacyActionSucceeded?.Invoke(p));
     On<DiplomacyActionFailurePacket>(p => { DiplomacyActionFailed?.Invoke(p); OnActionResult?.Invoke("Diplomacy", p.Result); });
     On<SetTeamResponsePacket>(p => SetTeamResponded?.Invoke(p));
@@ -211,8 +247,29 @@ public partial class NetworkNode : Node {
     On<BotActionResponsePacket>(p => BotActionResponded?.Invoke(p));
     On<HostActionResponsePacket>(p => HostActionResponded?.Invoke(p));
     On<LeaderboardPacket>(p => LeaderboardReceived?.Invoke(p));
+    On<DailyPacket>(p => {
+      _daily = p;
+      OnDaily?.Invoke(p);
+    });
+    On<DailyReadyPacket>(p => {
+      if (_daily != null) _daily.GameId = p.GameId;
+      OnDailyReady?.Invoke(p);
+    });
+    On<ElsewherePacket>(_ => {
+      (_profile, _away, _elsewhere) = (null, true, true);
+      Disconnect();
+      OnDisconnected?.Invoke();
+    });
+    On<MissedPacket>(p => _gathering = new MissedNews(p.GameId, p.Count));
+    On<SatDownPacket>(p => {
+      _owner ??= (_accountId, _accountName);
+      (_accountId, _accountName) = (p.AccountId, p.Name);
+      if (_accountId == _owner.Value.AccountId) _owner = null;
+      OnSatDown?.Invoke(p.GameId);
+    });
     On<MatchHistoryPacket>(p => MatchHistoryReceived?.Invoke(p));
     On<MatchReplayPacket>(p => MatchReplayReceived?.Invoke(p));
+    ListenAboutMedals();
   }
 
   public override void _EnterTree() {
@@ -243,6 +300,7 @@ public partial class NetworkNode : Node {
       return;
     }
     while (connection.IncomingPackets.TryDequeue(out var packet)) {
+      if (_gathering?.Take(packet) == true) continue;
       if (!_dispatcher.Dispatch(this, packet)) GD.PushError($"Unhandled {packet.GetType().Name} from the server");
       if (_connection != connection) return;
     }
@@ -255,6 +313,12 @@ public partial class NetworkNode : Node {
   public void ConnectToServer() {
     if (_connection != null) return;
     var server = Server;
+    if (server.IsHere) {
+      _reconnectAt = DateTime.UtcNow + RECONNECT_DELAY;
+      _connecting = true;
+      _ = ConnectHomeAsync(Interlocked.Increment(ref _connectGeneration));
+      return;
+    }
     var (host, port) = (server.Host, server.Port ?? NetworkConstants.DEFAULT_PORT);
     var allowSrv = server.Port == null && !IsDirectHost(host);
     _reconnectAt = DateTime.UtcNow + (allowSrv ? SRV_TIMEOUT + RECONNECT_DELAY : RECONNECT_DELAY);
@@ -269,15 +333,19 @@ public partial class NetworkNode : Node {
 
   private void Go(ServerAddress server, Profile? profile) {
     // Whatever was wrong with the last server has nothing to do with this one.
-    (_server, _profile, _away, _incompatible) = (server, profile, false, false);
+    (_server, _profile, _away, _incompatible, _elsewhere) = (server, profile, false, false, false);
+    ForgetThePast();
     DropConnection(DateTime.MaxValue);
+    if (!server.IsHere) HomeServer.Close();
     Interlocked.Exchange(ref _disconnectedFlag, 0);
     ConnectToServer();
   }
   /// <summary>Leaves the server without logging out, to choose another profile.</summary>
   public void Leave() {
     (_profile, _away) = (null, true);
+    ForgetThePast();
     Disconnect();
+    HomeServer.Close();
   }
   public void Disconnect() {
     DropConnection(DateTime.MaxValue);
@@ -312,7 +380,31 @@ public partial class NetworkNode : Node {
 
   public void RefreshLobbies() => Send(new GetLobbiesPacket());
   public void RefreshMyGames() => Send(new GetMyGamesPacket());
+  /// <summary>Whose turn it is in a match that isn't on screen, in a sentence.</summary>
+  public string CallFor(YourTurnPacket call) => $"It's {(call.PlayerName.Equals(AccountName, StringComparison.OrdinalIgnoreCase) ? "your" : $"{call.PlayerName}'s")} turn in {call.GameName}";
   public void OpenGame(ulong gameId) => Send(new JoinGamePacket { GameId = gameId });
+  /// <summary>
+  /// What the player has missed of a match up to that moment, only once. If the connection comes and goes there can be another
+  /// moment still to come, with a story of its own.
+  /// </summary>
+  public MissedNews? TakeMissed(GameStatePacket now) {
+    ArgumentNullException.ThrowIfNull(now);
+    if (_missed is not { Then: not null } news || news.GameId != now.GameId || (news.Now ?? now) != now) return null;
+    _missed = null;
+    return news;
+  }
+
+  /// <summary>Gives the computer to another player of the match.</summary>
+  public void SitDown(ulong gameId, uint playerId) => Send(new SitDownPacket { GameId = gameId, PlayerId = playerId });
+  /// <summary>Whoever the game belongs to is back in front of it.</summary>
+  public void SitBack() {
+    if (_owner is not { } owner) return;
+    // The server only confirms it: nobody has to wait for the answer.
+    ((_accountId, _accountName), _owner) = (owner, null);
+    Send(new SitDownPacket());
+  }
+  /// <summary>Gives a seat to somebody at this computer.</summary>
+  public void SeatFriend(ulong lobbyId, string name, uint tribe = uint.MaxValue) => Send(new SeatFriendPacket { LobbyId = lobbyId, Name = name, Tribe = tribe });
   public void CloseGame(ulong gameId) {
     _closingGameIds.Add(gameId);
     Send(new LeaveGamePacket { GameId = gameId });
@@ -333,6 +425,8 @@ public partial class NetworkNode : Node {
     Send(new CapturePacket { GameId = gameId, ExpectedTurn = expectedTurn, Position = position });
   public void EndTurn(ulong gameId, uint expectedTurn) =>
     Send(new EndTurnPacket { GameId = gameId, ExpectedTurn = expectedTurn });
+  /// <summary>Tells the bots to play faster until it's somebody's turn.</summary>
+  public void Hurry(ulong gameId) => Send(new HurryPacket { GameId = gameId });
   public void ChooseCityReward(ulong gameId, uint expectedTurn, Vector2I position, uint choice) =>
     Send(new ChooseCityRewardPacket { GameId = gameId, ExpectedTurn = expectedTurn, Position = position, Choice = choice });
   public void PerformTileAction(ulong gameId, uint expectedTurn, Vector2I position, TileActionKind action) =>
@@ -345,6 +439,9 @@ public partial class NetworkNode : Node {
     if (trimmed.Length == 0) return;
     Send(new ChatMessagePacket { GameId = gameId, LobbyId = lobbyId, Text = trimmed });
   }
+  public void Throw(ulong gameId, Reaction reaction) => Send(new ReactionPacket { GameId = gameId, Reaction = reaction });
+  /// <summary>Asks a bot what it would do. It only answers when that is fair to everybody.</summary>
+  public void AskAdvice(ulong gameId) => Send(new AskAdvicePacket { GameId = gameId });
   public void SendMapPing(ulong gameId, Vector2I tile, uint pingKind = 0) =>
     Send(new MapPingPacket { GameId = gameId, Tile = tile, PingKind = pingKind });
   public void ResolveOverdueTurn(ulong gameId, uint turn, uint playerId, bool kick) =>
@@ -374,6 +471,8 @@ public partial class NetworkNode : Node {
     Send(new AddBotPacket { LobbyId = lobbyId, Difficulty = difficulty, Tribe = tribe, TeamId = teamId });
   public void RemoveBot(ulong lobbyId, uint botSlotId) =>
     Send(new RemoveBotPacket { LobbyId = lobbyId, BotSlotId = botSlotId });
+  public void RequestDaily() => Send(new GetDailyPacket());
+  public void PlayDaily() => Send(new PlayDailyPacket());
   public void RequestLeaderboard(byte bracket, uint limit = 25) =>
     Send(new GetLeaderboardPacket { Bracket = bracket, Limit = limit });
   public void RequestMatchHistory(uint accountId = 0, uint limit = 20) =>
@@ -411,6 +510,8 @@ public partial class NetworkNode : Node {
     _profile = profiles.FirstOrDefault(profile => server == null || profile.Server == server);
     _server = server ?? _profile?.Server ?? ServerAddress.Official;
   }
+  /// <summary>Whether the game was started for a server in particular.</summary>
+  public static bool HasServerOfItsOwn => StartedWith() != null;
   /// <summary>The server of the command line or of the environment, for whoever is working on the game.</summary>
   private static ServerAddress? StartedWith() {
     var (host, port) = (GetSetting(HOST_ARG, HOST_ENV), GetSetting(PORT_ARG, PORT_ENV));
@@ -424,6 +525,20 @@ public partial class NetworkNode : Node {
     OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith($"{arg}=", StringComparison.Ordinal)) is { } match
       ? match[(arg.Length + 1)..]
       : OS.GetEnvironment(env) is var value && !string.IsNullOrWhiteSpace(value) ? value : null;
+
+  /// <summary>Sits down at the table of this computer, opening the room first if nobody is there.</summary>
+  private static async Task ConnectHomeAsync(int generation) {
+    try {
+      var port = await HomeServer.OpenAsync();
+      await ConnectToServerAsync("127.0.0.1", port, false, generation);
+    }
+    catch (Exception e) {
+      GD.PushError($"Can't play on this computer: {e}");
+      if (generation != Volatile.Read(ref _connectGeneration)) return;
+      _connecting = false;
+      Interlocked.Exchange(ref _disconnectedFlag, 1);
+    }
+  }
 
   private static async Task ConnectToServerAsync(string host, int port, bool allowSrv, int generation) {
     Interlocked.Exchange(ref _disconnectedFlag, 0);
@@ -740,6 +855,15 @@ public partial class NetworkNode : Node {
       _resuming = true;
       Send(new ResumeSessionPacket { Token = profile.Token });
     }
+    else if (AtHome) Knock();
+  }
+
+  /// <summary>At home the name is enough. If nobody has used it yet, it's a new account.</summary>
+  private static bool Knock() {
+    if (_profile is not { Server.IsHere: true } me || _knocks++ >= 2) return false;
+    if (_knocks == 1) StartAuth(new LoginPacket { Username = me.Name, Password = HomeServer.PASSWORD });
+    else StartAuth(new RegisterAccountPacket { Username = me.Name, Password = HomeServer.PASSWORD });
+    return true;
   }
 
   private void ManageAuthentication(AuthenticationPacket packet) {
@@ -753,6 +877,7 @@ public partial class NetworkNode : Node {
     _resuming = false;
     if (!packet.Ok) {
       if (resuming && !packet.Retryable) LoseToken();
+      if (!packet.Retryable && Knock()) return;
       if (resuming && packet.Retryable) _resumeAt = Time.GetTicksMsec() + 3000;
       ClearAccountData();
       OnLobbiesChanged?.Invoke();
@@ -761,6 +886,7 @@ public partial class NetworkNode : Node {
       return;
     }
     _authenticated = true;
+    _knocks = 0;
     _accountId = packet.PlayerId;
     _accountName = packet.Name;
     Profiles.Keep(_profile = new Profile(Server, _username ?? (_profile?.Name is { Length: > 0 } known ? known : packet.Name), packet.Token));
@@ -784,10 +910,13 @@ public partial class NetworkNode : Node {
     _closingGameIds.Clear();
     _activeGameState = null;
     _activeGameClock = null;
+    (_gathering, _missed, _owner) = (null, null, null);
+    ForgetThePast();
   }
   private static void ResetSessionState() {
     _connecting = _authInFlight = _loggingOut = _handshakeDone = _authenticated = _resuming = false;
     _resumeAt = ulong.MaxValue;
+    _knocks = 0;
     // Whoever comes in next is not the one who was logging in before.
     (_pendingAuth, _username) = (null, null);
     _lobbies.Clear();
@@ -795,6 +924,7 @@ public partial class NetworkNode : Node {
     _closingGameIds.Clear();
     _activeGameState = null;
     _activeGameClock = null;
+    (_gathering, _missed, _owner) = (null, null, null);
   }
 
   /// <summary>Whoever is playing will need the password next time.</summary>

@@ -11,7 +11,7 @@ using Godot;
 /// <summary>Where players meet: the tables where matches are being prepared, and the matches this account is playing.</summary>
 public partial class Lobby : Control {
   private const string POLY_GAME_SCENE = "res://src/PolyGame.tscn";
-  private const int TIMER_LIVE = 0, TIMER_DAILY = 1;
+  private const int TIMER_LIVE = 0, TIMER_DAILY = 1, TIMER_NONE = 2;
   private const byte DRAFT_FREE = 0, DRAFT_UNIQUE = 1, DRAFT_MIRROR = 2;
   private const byte BRACKET_1V1 = 0, BRACKET_FFA = 1, BRACKET_TEAM = 2; // cspell:ignore Ffa
   private const int TAB_PLAY = 0, TAB_LEADERBOARD = 1, TAB_HISTORY = 2;
@@ -27,16 +27,21 @@ public partial class Lobby : Control {
 
   private NetworkNode _network = null!;
   private ulong _requestedGameId, _resignGameId;
+  /// <summary>A match that is waiting for whoever is here.</summary>
+  private ulong _callingId;
   /// <summary>Table to join as soon as a free tribe is chosen.</summary>
   private ulong _joiningId;
   /// <summary>Bots that sit down again as soon as the table for another match is there.</summary>
   private List<LobbyPlayerData> _oldBots = [];
+  /// <summary>The same for who plays at this computer.</summary>
+  private List<LobbyPlayerData> _oldFriends = [];
   private bool _awaitingStartedGame, _switching;
   private int _activeTab = TAB_PLAY;
   private byte _leaderboardBracket = BRACKET_1V1;
 
   public override void _Ready() {
     _network = NetworkNode.Instance!;
+    if (Settings.Instance is { } settings) settings.AtHome = _network.AtHome;
     _tribe = Settings.Instance?.Tribe ?? TribeType.Imperius;
     BuildUi();
     MusicPlayer.Instance?.Play(Mood.Menu);
@@ -51,6 +56,8 @@ public partial class Lobby : Control {
     Sub(() => _network.BotActionResponded += OnBotActionResponded, () => _network.BotActionResponded -= OnBotActionResponded);
     Sub(() => _network.HostActionResponded += OnHostActionResponded, () => _network.HostActionResponded -= OnHostActionResponded);
     Sub(() => _network.ActiveGamesReceived += OnActiveGamesReceived, () => _network.ActiveGamesReceived -= OnActiveGamesReceived);
+    Sub(() => _network.OnDaily += OnDaily, () => _network.OnDaily -= OnDaily);
+    Sub(() => _network.OnDailyReady += OnDailyReady, () => _network.OnDailyReady -= OnDailyReady);
     Sub(() => _network.LeaderboardReceived += OnLeaderboardReceived, () => _network.LeaderboardReceived -= OnLeaderboardReceived);
     Sub(() => _network.MatchHistoryReceived += OnMatchHistoryReceived, () => _network.MatchHistoryReceived -= OnMatchHistoryReceived);
     Sub(() => _network.MatchReplayReceived += OnMatchReplayReceived, () => _network.MatchReplayReceived -= OnMatchReplayReceived);
@@ -58,17 +65,21 @@ public partial class Lobby : Control {
     Sub(() => _network.OnGameState += OnGameState, () => _network.OnGameState -= OnGameState);
     Sub(() => _network.OnMembershipResult += OnMembershipResult, () => _network.OnMembershipResult -= OnMembershipResult);
     Sub(() => _network.OnChatMessage += OnChatMessage, () => _network.OnChatMessage -= OnChatMessage);
+    Sub(() => _network.OnCalledBack += OnCalledBack, () => _network.OnCalledBack -= OnCalledBack);
     Sub(() => _network.OnAuthenticated += OnAuthenticated, () => _network.OnAuthenticated -= OnAuthenticated);
     Sub(() => _network.OnDisconnected += OnNetworkDisconnected, () => _network.OnDisconnected -= OnNetworkDisconnected);
+    ListenAboutMedals();
     var clock = new Timer { WaitTime = GAMES_INTERVAL, Autostart = true };
     clock.Timeout += AskAboutGames;
     AddChild(clock);
 
     _network.RefreshLobbies();
+    _network.RequestDaily();
     AskAboutGames();
     RefreshLobbies();
     RefreshGames();
     RefreshActiveGames();
+    _gazette.Deliver();
     if (!NetworkNode.PendingRematch) return;
     NetworkNode.PendingRematch = false;
     if (_network.Authenticated) SetTable(NetworkNode.LastTable);
@@ -109,10 +120,16 @@ public partial class Lobby : Control {
   private void SetTable(LobbyData? like = null) {
     var rules = Settings.Instance?.Table ?? new CreateLobbyPacket { WorldSize = 14, MaxPlayers = 4, TimerMode = TIMER_LIVE };
     _oldBots = like?.Players.Where(p => p.IsBot).ToList() ?? [];
+    _oldFriends = _network.AtHome ? like?.Players.Where(p => !p.IsBot && p.PlayerId != _network.PlayerId).ToList() ?? [] : [];
     if (like != null) {
       (rules.MapType, rules.WorldSize, rules.MaxPlayers, rules.GameMode, rules.TimerMode) = (like.MapType, like.WorldSize, like.MaxPlayers, like.GameMode, like.TimerMode);
       (rules.TribeDraftMode, rules.Teams, rules.FogEnabled, rules.AllowSpectators) = (like.TribeDraftMode, like.Teams, like.FogEnabled, like.AllowSpectators);
+      // The match of the day has no clock, but among people somebody has to keep the time.
+      if (rules.TimerMode == TIMER_NONE && !_network.AtHome) rules.TimerMode = TIMER_LIVE;
     }
+    // At home there is nobody else to wait for.
+    else if (_network.AtHome)
+      _oldBots = [.. Enumerable.Range(1, (int)rules.MaxPlayers - 1).Select(_ => new LobbyPlayerData { IsBot = true, BotDifficulty = Settings.Instance?.BotDifficulty ?? 2, Tribe = uint.MaxValue })];
     rules.Tribe = (uint)_tribe;
     _network.CreateLobby(rules);
   }
@@ -135,11 +152,11 @@ public partial class Lobby : Control {
   private void ChooseTribe(LobbyPlayerData? player = null, LobbyData? joining = null) {
     var table = joining ?? Table();
     if (table is { Starting: true }) return;
-    (_joiningId, _dressing) = (joining?.Id ?? 0, player is { IsBot: true } ? player.PlayerId : 0);
+    (_joiningId, _dressing) = (joining?.Id ?? 0, player != null && player.PlayerId != _network.PlayerId ? player.PlayerId : 0);
     var color = table != null && player != null ? SeatColor(table, player) : MyColor;
     _tribePicker.Open(_availableTribes, player != null ? (TribeType)player.Tribe : MyTribe, color, tribe => table is { TribeDraftMode: DRAFT_UNIQUE }
       ? table.Players.FirstOrDefault(p => p.Tribe == (uint)tribe && p.PlayerId != (player?.PlayerId ?? _network.PlayerId)) is { } owner ? NameOf(owner) : null
-      : null, forBot: _dressing != 0);
+      : null, _dressing != 0 ? player!.Name : null, WinsWith);
   }
 
   private void OnTribePicked(TribeType tribe) {
@@ -161,7 +178,9 @@ public partial class Lobby : Control {
   private void OnTableJoined(LobbyActionResult result, ulong id) {
     if (!Accepted(result)) return;
     ShowTable(id);
+    foreach (var friend in _oldFriends) _network.SeatFriend(id, friend.Name, friend.Tribe);
     foreach (var bot in _oldBots) _network.AddBot(id, bot.BotDifficulty, bot.Tribe, bot.TeamId);
+    _oldFriends.Clear();
     _oldBots.Clear();
   }
   private void OnTableLeft(LobbyActionResult result, ulong id) {
@@ -212,22 +231,28 @@ public partial class Lobby : Control {
     if (ok) {
       Say("");
       _network.RefreshLobbies();
+      _network.RequestDaily();
+      _network.RequestMedals();
       AskAboutGames();
     }
     else if (!_network.AuthenticationRetryable) GetTree().ChangeSceneToFile("res://src/Game.tscn");
   }
 
   private void OnNetworkDisconnected() {
+    if (_network.IsElsewhere) {
+      GetTree().ChangeSceneToFile("res://src/Game.tscn");
+      return;
+    }
     _activeGames.Clear();
     RefreshActiveGames();
     (_requestedGameId, _awaitingStartedGame, _seen) = (0, false, null);
     RefreshLobbies();
     RefreshGames();
-    Say(_network.Incompatible ? Game.IncompatibleMessage : "Disconnected from the server. Trying again...", error: true);
+    Say(_network.Incompatible ? Game.IncompatibleMessage : _network.AtHome ? "The table is changing hands. One moment..." : "The connection is gone. Trying again...", error: !_network.AtHome);
   }
 
   private static string TribeName(uint tribe) => TechCatalog.TribeName((TribeType)tribe);
-  private static string MapTypeName(uint mapType) => MAP_TYPES.FirstOrDefault(map => map.Type == (MapType)mapType).Label ?? $"Map {mapType}";
+  internal static string MapTypeName(uint mapType) => MAP_TYPES.FirstOrDefault(map => map.Type == (MapType)mapType).Label ?? $"Map {mapType}";
   private static string GameModeName(uint gameMode) => GAME_MODES.FirstOrDefault(mode => mode.Mode == (GameMode)gameMode).Label ?? $"Mode {gameMode}";
   private static void SelectById(OptionButton button, int id) {
     var index = button.GetItemIndex(id);
@@ -240,6 +265,10 @@ public partial class Lobby : Control {
     _requestedGameId = gameId;
     _gameStatusLabel.Text = "Opening the match...";
     if (spectate) _network.SpectateGame(gameId);
+    // At this computer a match opens for whoever has to play.
+    else if (_network.AtHome && _network.MyGames.FirstOrDefault(game => game.GameId == gameId) is { } match &&
+             match.Players.FirstOrDefault(p => p.PlayerId == match.CurrentPlayer) is { IsBot: false, Alive: true } next && next != MeIn(match))
+      _network.SitDown(gameId, next.PlayerId);
     else _network.OpenGame(gameId);
   }
 
@@ -252,9 +281,9 @@ public partial class Lobby : Control {
   private void OnMatchReplayReceived(MatchReplayPacket packet) {
     if (packet.Result == GameActionResult.Ok) {
       _replayOverlay.Open(packet);
-      _historyStatusLabel.Text = "";
+      SayOfHistory("");
     }
-    else _historyStatusLabel.Text = $"Replay unavailable: {TechCatalog.ActionResultMessage(packet.Result)}";
+    else SayOfHistory($"Replay unavailable: {TechCatalog.ActionResultMessage(packet.Result)}");
   }
 
   private void OnActiveGamesReceived(ActiveGamesPacket packet) {

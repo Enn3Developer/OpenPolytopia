@@ -216,7 +216,7 @@ public class SecurityAuditTest {
     (await third.EndTurnAsync(dailyId)).Result.ShouldBe(GameActionResult.PlayerEliminated);
 
     // Live mode (timerMode = 0) stale ExpectedTurn == 0 -> InvalidParameters
-    var liveId = await TestGames.StartGameAsync((uint)TurnTimerMode.Live, alice, bob);
+    var liveId = await TestGames.StartAnotherGameAsync((uint)TurnTimerMode.Live, alice, bob);
     (await alice.EndTurnAsync(liveId, 0)).Result.ShouldBe(GameActionResult.InvalidParameters);
 
     // Sending a server-only packet disconnects the sender without corrupting the game

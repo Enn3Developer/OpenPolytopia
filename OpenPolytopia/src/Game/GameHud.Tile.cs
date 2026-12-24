@@ -58,7 +58,7 @@ public partial class GameHud {
     _factsToggle = Ui.IconButton("info", () => _facts.Visible = !_facts.Visible, "Show or hide the details");
     _subjectNote = Ui.Text("", "Caption");
     _subjectStats = Ui.Row(14);
-    var words = Ui.Column(0, Ui.Row(8, _subjectTitle, _subjectTags, _factsToggle), _subjectNote, _subjectStats);
+    var words = Ui.Column(0, Ui.Row(8, _subjectTitle, _subjectTags, Ui.Row(0, _factsToggle, RulesButton())), _subjectNote, _subjectStats);
     words.Alignment = BoxContainer.AlignmentMode.Center;
 
     // The other thing on the same tile: the city below a unit, or the unit above it.
@@ -113,6 +113,7 @@ public partial class GameHud {
       (_subjectHead.Disc, _subjectHead.Portrait) = (tile.Owner > 0 ? TechCatalog.PlayerColor((uint)tile.Owner) : UiTheme.PaperShade, Portraits.Tile(state, pos));
     }
 
+    _subject = SubjectAt(state, pos, !showsUnit);
     ShowUnder(state, pos, hasUnit, ground);
     ShowFacts(!explored ? [] : showsUnit ? UnitFacts(state, pos) : GroundFacts(state, pos));
     if (explored && !state.IsSpectator) DealCards(state, pos, !showsUnit);
@@ -141,7 +142,7 @@ public partial class GameHud {
     var note = state.GetTroopNote(pos);
     var status = state.GetTroopStatus(pos);
     (_subjectHead.Disc, _subjectHead.Portrait) = (color, PortraitStudio.Unit(troop.Type, state.TribeOf(troop.Player), color));
-    _subjectTitle.Text = TechCatalog.TroopDisplayName(troop.Type);
+    _subjectTitle.Text = state.UnitNameAt(pos);
     if (troop.Player != state.MyPlayerId) {
       _subjectNote.Text = PlayerDisplayName(owner);
       _subjectNote.Paint(UiTheme.OnPaper(color));
@@ -294,7 +295,8 @@ public partial class GameHud {
     if (state.GetCityAt(pos) is { Owner: > 0 } city) {
       var stars = Economy.YieldOf(state, (uint)tile.City);
       facts.Add(("Stars", stars > city.Stars ? $"+{stars} every turn, {stars - city.Stars} from its buildings" : $"+{stars} every turn"));
-      facts.Add(("Units", $"{city.Troops} of {Training.CapacityOf(city)}"));
+      // Nobody tells how many units somebody else has: some of them hide for a living.
+      if (state.KnowsUnitsOf((uint)city.Owner)) facts.Add(("Units", $"{city.Troops} of {Training.CapacityOf(city)}"));
       if (city.Capital) facts.Add(("Capital", "the city to protect"));
       else if (city.Connected) facts.Add(("Connected", "it trades with the capital: +1 population in both"));
       if (city.Wall) facts.Add(("City wall", "units inside defend much better"));
@@ -305,6 +307,7 @@ public partial class GameHud {
       facts.Add((TechCatalog.BuildingDisplayName(building), hint));
     if (tile.Ruin) facts.Add(("Ancient Ruin", "a unit that starts its turn here can examine it"));
     if (ResourceName(tile) == "Starfish") facts.Add(("Starfish", "8 stars for a ship that starts its turn here, with Navigation"));
+    if (Construction.HasKelp(tile) && !Construction.IsAquaFarm(tile)) facts.Add(("Kelp", state.TribeOf(state.MyPlayerId) == TribeType.Aquarion ? "room for an Aqua Farm" : "only Aquarion know how to farm it"));
     if (tile.Roads) facts.Add(("Road", "from road to road units move twice as far"));
     if (IsLighthouse(state, pos)) facts.Add(("Lighthouse", "one in every corner: finding it brings people to your capital"));
     if (SeesSpores(state, pos)) facts.Add(("Spores", "fungi grow here, a little taller every turn"));
@@ -409,7 +412,7 @@ public partial class GameHud {
       if (option.DisabledReason is { } reason) tooltip = $"{tooltip}\n{reason}".Trim();
       return new ActionCard(option.Name, Portraits.Building(type, _biome, _color), width, isMonument ? _prizeGround : land,
           option.Available ? () => table.OnBuildPressed?.Invoke(pos, type) : null, tooltip, special: isMonument && option.Available)
-        .Costs(option.Cost).Gives(option.PopulationGain, _color).Earns(option.StarsPerTurn);
+        .Costs(option.Cost).Gives(option.PopulationGain, _color).Earns(option.StarsPerTurn).ReadsAbout(Almanac.IdOf(type));
     }
 
     private ActionCard Train(TrainOption option, float width) {
@@ -418,7 +421,7 @@ public partial class GameHud {
       var tooltip = $"Health {option.Stats.MaxHp}. {TechCatalog.TroopNumbers(option.Stats)}\n{skills}";
       if (option.DisabledReason is { } reason) tooltip += "\n" + reason;
       return new ActionCard(option.Name, PortraitStudio.Unit(type, _tribe, _color), width, _color.Lerp(UiTheme.Paper, 0.62f),
-        option.Available ? () => table.OnTrainPressed?.Invoke(pos, type) : null, tooltip).Costs(option.Stats.Cost);
+        option.Available ? () => table.OnTrainPressed?.Invoke(pos, type) : null, tooltip).Costs(option.Stats.Cost).ReadsAbout(Almanac.IdOf(type));
     }
 
     private ActionCard Action(TileActionOption option, float width) {
@@ -491,7 +494,7 @@ public partial class GameHud {
     var title = PlaceName(state, at);
     var note = "";
     if (troop.IsValid()) {
-      title = TechCatalog.TroopDisplayName(troop.Type);
+      title = state.UnitNameAt(at);
       note = troop.Player == state.MyPlayerId ? "" : $"{PlayerDisplayName(state.GetPlayer(troop.Player))}, ";
       note += $"health {troop.Hp}/{state.MaxHpAt(at)}";
     }
@@ -563,6 +566,7 @@ public partial class GameHud {
     (TileKind.Forest, (int)ForestTileModifier.Animal) => "Animal",
     (TileKind.Water or TileKind.Ocean, (int)WaterTileModifier.Fish) => "Fish",
     (TileKind.Water or TileKind.Ocean, (int)WaterTileModifier.Star) => "Starfish",
+    (TileKind.Ocean, (int)OceanTileModifier.Kelp) => "Kelp",
     _ => null,
   };
 }

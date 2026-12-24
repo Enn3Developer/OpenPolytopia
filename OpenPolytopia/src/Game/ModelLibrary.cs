@@ -133,7 +133,7 @@ public sealed class ModelLibrary {
     }
   }
 
-  private static string SnakeCase(string name) {
+  internal static string SnakeCase(string name) {
     var text = new StringBuilder();
     foreach (var c in name) {
       if (char.IsUpper(c) && text.Length > 0) text.Append('_');
@@ -183,13 +183,16 @@ internal sealed class ModelBatcher(Node3D root, Material paint, Basis view, Vect
 
   private readonly Dictionary<(Mesh Mesh, Material Material, bool Shadow), Batch> _batches = [];
   /// <summary>How far across the screen a shadow falls from every unit of height.</summary>
-  private readonly Vector2 _fall = OnScreen(view, light / -light.Y);
+  private Vector2 _fall = OnScreen(view, light / -light.Y);
   private float[] _picked = [];
   private Rect2? _area;
   private Aabb _bounds;
 
   /// <summary>A point of the board in the plane of the camera, where up is up on the screen.</summary>
   public static Vector2 OnScreen(Basis view, Vector3 place) => new(view.X.Dot(place), view.Y.Dot(place));
+
+  /// <summary>Which way the light goes from now on. It counts for what is added after this.</summary>
+  public void TurnLight(Vector3 light) => _fall = OnScreen(view, light / -light.Y);
 
   public void Begin() {
     foreach (var batch in _batches.Values) batch.Count = 0;

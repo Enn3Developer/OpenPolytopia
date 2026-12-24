@@ -105,7 +105,7 @@ public class WaveFourServerIntegrationTest {
     botSlot.IsBot.ShouldBeTrue();
     botSlot.BotDifficulty.ShouldBe((byte)2);
     botSlot.Ready.ShouldBeTrue();
-    botSlot.Name.ShouldBe("Bot (Normal)");
+    BotCast.Names.ShouldContain(botSlot.Name);
     botSlot.Tribe.ShouldNotBe((uint)TribeType.Imperius);
 
     // Host removes the bot.

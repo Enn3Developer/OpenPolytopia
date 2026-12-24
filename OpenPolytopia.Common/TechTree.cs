@@ -92,9 +92,10 @@ public class TechTreeDefinition {
     if (tribe == null) return new TechTree(this);
     var definition = ForTribe(tribe);
     var techTree = new TechTree(definition);
-    var start = definition.Resolve(tribe.StartingTech ?? this[tribe.StartingBranch][0]);
-    if (!techTree[tribe.StartingBranch].Research(start))
-      throw new ArgumentException($"{start} isn't in the {tribe.StartingBranch} branch", nameof(tribe));
+    if (tribe.StartingBranch is not { } branch) return techTree;
+    var start = definition.Resolve(tribe.StartingTech ?? this[branch][0]);
+    if (!techTree[branch].Research(start))
+      throw new ArgumentException($"{start} isn't in the {branch} branch", nameof(tribe));
     return techTree;
   }
 
@@ -136,6 +137,8 @@ public class TechTree {
     return HasLiteracy ? ((cost * 2) + 2) / 3 : cost;
   }
   public bool Research(string id) => _branches.Values.Any(b => b.Research(id));
+  /// <summary>One for every technology that grows by itself, two or three for those that need others first.</summary>
+  public int Depth => _branches.Values.Sum(branch => branch.Nodes.Where(node => node.Researched).Sum(node => (int)node.Tier + 1));
   public IEnumerable<string> ResearchedIds() =>
     Enum.GetValues<BranchType>().SelectMany(b => this[b].Nodes).Where(n => n.Researched).Select(n => n.Id);
 }

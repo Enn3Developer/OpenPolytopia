@@ -2,7 +2,7 @@ namespace OpenPolytopia.Common.Gameplay;
 
 public enum GameMode : uint { Might = 0, Perfection = 1, Glory = 2 }
 
-public enum MapType : uint { Continents = 0, Dryland = 1, Lakes = 2, Archipelago = 3 }
+public enum MapType : uint { Continents = 0, Dryland = 1, Lakes = 2, Archipelago = 3, Pangea = 4, WaterWorld = 5 }
 
 public class GameSettings {
   public const uint DEFAULT_PERFECTION_TURNS = 30;

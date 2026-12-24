@@ -15,7 +15,7 @@ public class TerrainGenerationNodeTest(Node testScene) : TestClass(testScene) {
     finally { node.Free(); }
   }
 
-  [Test] public Task TestGenerateMap() => WithNodeAsync(async node => {
+  [Test] public async Task TestGenerateMap() => await WithNodeAsync(async node => {
     var emitted = false;
     node.MapGenerated += () => emitted = true;
     await node.GenerateMapAsync();
@@ -27,22 +27,22 @@ public class TerrainGenerationNodeTest(Node testScene) : TestClass(testScene) {
     node.CityManager.Cities.Count(i => node.Grid[i].GetCustomData<CityData>().Capital).ShouldBe(2);
   }, (int)TribeType.Imperius, (int)TribeType.Bardur);
 
-  [Test] public Task TestRegenerate() => WithNodeAsync(async node => {
+  [Test] public async Task TestRegenerate() => await WithNodeAsync(async node => {
     await node.GenerateMapAsync();
     var firstGrid = node.Grid;
     await node.GenerateMapAsync();
     node.Grid.ShouldNotBeSameAs(firstGrid);
   }, (int)TribeType.Imperius);
 
-  [Test] public Task TestQueuedGeneration() => WithNodeAsync(async node => {
+  [Test] public async Task TestQueuedGeneration() => await WithNodeAsync(async node => {
     var generated = 0;
     node.MapGenerated += () => generated++;
     await Task.WhenAll(node.GenerateMapAsync(), node.GenerateMapAsync());
     generated.ShouldBe(2);
   }, (int)TribeType.Imperius);
 
-  [Test] public Task TestInvalidPlayers() => WithNodeAsync(
+  [Test] public async Task TestInvalidPlayers() => await WithNodeAsync(
     node => Should.ThrowAsync<InvalidOperationException>(node.GenerateMapAsync));
-  [Test] public Task TestInvalidTribe() => WithNodeAsync(
+  [Test] public async Task TestInvalidTribe() => await WithNodeAsync(
     node => Should.ThrowAsync<InvalidOperationException>(node.GenerateMapAsync), 40);
 }

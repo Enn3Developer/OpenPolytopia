@@ -1,0 +1,178 @@
+namespace OpenPolytopia;
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Chickensoft.GoDotTest;
+using Common;
+using Common.Gameplay;
+using Common.Network.Packets;
+using Godot;
+using Shouldly;
+
+/// <summary>The small book in the corner of a card, with a mouse that points and clicks like a real one.</summary>
+public partial class CardsTest(Node testScene) : TestClass(testScene) {
+  private static IEnumerable<T> All<T>(Node root) where T : Node => root.GetChildren().SelectMany(child => (child is T found ? [found] : Enumerable.Empty<T>()).Concat(All<T>(child)));
+  private static Button? BookOf(Control card) => All<Button>(card).FirstOrDefault(button => button.TooltipText.StartsWith("Read about it", StringComparison.Ordinal));
+
+  /// <summary>What is drawn over what doesn't depend on the tree alone.</summary>
+  private static int HeightOf(CanvasItem? item) => item == null ? 0 : item.ZIndex + (item.ZAsRelative ? HeightOf(item.GetParent() as CanvasItem) : 0);
+
+  private async Task FramesAsync(int frames) {
+    for (var i = 0; i < frames; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
+  }
+
+  private async Task PointAsync(Vector2 at) {
+    TestScene.GetViewport().PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at, Relative = Vector2.One }, true);
+    await FramesAsync(2);
+  }
+
+  private async Task ClickAsync(Vector2 at, MouseButton button = MouseButton.Left) {
+    await PointAsync(at);
+    foreach (var pressed in (bool[])[true, false]) {
+      TestScene.GetViewport().PushInput(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = button, Pressed = pressed }, true);
+      await FramesAsync(2);
+    }
+  }
+
+  private async Task WithLayerAsync(Func<CanvasLayer, Task> test) {
+    using var eyes = new EyesClosed();
+    var layer = new CanvasLayer();
+    TestScene.AddChild(layer);
+    try { await test(layer); }
+    finally {
+      Rulebook.Instance?.Close();
+      layer.QueueFree();
+      await PointAsync(Vector2.Zero);
+    }
+  }
+
+  /// <summary>Points at a card, and clicks the small book that comes up.</summary>
+  private async Task ReadAboutAsync(Control card) {
+    await PointAsync(card.GetGlobalRect().GetCenter());
+    var book = BookOf(card).ShouldNotBeNull();
+    book.IsVisibleInTree().ShouldBeTrue("The small book is there while the pointer is on the card");
+    await ClickAsync(book.GetGlobalRect().GetCenter());
+    Rulebook.IsOpen.ShouldBeTrue();
+    Rulebook.Instance?.Close();
+    await FramesAsync(2);
+  }
+
+  [Test, Timeout(40_000)]
+  public async Task TestWhoReadsAboutACardDoesNotPlayIt() => await WithLayerAsync(async layer => {
+    var played = 0;
+    var card = Ui.Button("", "CardButton", () => played++);
+    (card.Position, card.Size) = (new Vector2(200f, 200f), new Vector2(160f, 200f));
+    card.Explains(() => Almanac.IdOf(TroopType.Warrior));
+    layer.AddChild(card);
+    await FramesAsync(2);
+    await ClickAsync(new Vector2(230f, 350f));
+    played.ShouldBe(1, "A click on the card plays it");
+    await ReadAboutAsync(card);
+    played.ShouldBe(1);
+  });
+
+  /// <summary>It lies on the corner like a thing would: whatever happens to it, it's always the same size and in the same place.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestTheSmallBookLiesOnTheCorner() => await WithLayerAsync(async layer => {
+    var card = Ui.Button("", "CardButton");
+    (card.Position, card.Size) = (new Vector2(200f, 200f), new Vector2(106f, 122f));
+    card.Explains(() => Almanac.IdOf(TribeType.Bardur));
+    layer.AddChild(card);
+    await FramesAsync(2);
+    var book = BookOf(card).ShouldNotBeNull();
+    book.IsVisibleInTree().ShouldBeFalse("Until somebody points at the card there is nothing on it");
+    var corner = new Rect2(card.GetGlobalRect().End.X + SmallBook.OUT - SmallBook.SIDE, card.GetGlobalRect().Position.Y - SmallBook.OUT, SmallBook.SIDE, SmallBook.SIDE);
+    await PointAsync(card.GetGlobalRect().GetCenter());
+    (book.IsVisibleInTree(), book.GetGlobalRect()).ShouldBe((true, corner));
+    // Also where it's outside of the card.
+    await PointAsync(corner.Position + new Vector2(SmallBook.SIDE - 4f, 4f));
+    (book.IsVisibleInTree(), book.GetGlobalRect()).ShouldBe((true, corner));
+    book.GetChildren().Cast<TextureRect>().ShouldAllBe(layer => layer.Size == corner.Size);
+  });
+
+  [Test, Timeout(60_000)]
+  public async Task TestReadingAboutATechnologyOrATribeIsFree() => await WithLayerAsync(async layer => {
+    var state = new ClientGameState();
+    state.LoadState(new GameStatePacket {
+      Result = GameActionResult.Ok, GameId = 7, WorldSize = 11, Turn = 3, CurrentPlayer = 1, Tiles = new ulong[121], Troops = new uint[121],
+      Players = [new GamePlayerData { PlayerId = 1, AccountId = 1, Name = "Clara", Stars = 50, Alive = true }, new GamePlayerData { PlayerId = 2, AccountId = 2, Name = "Dario", Tribe = 1, Alive = true }],
+    }, 1);
+    var learned = new List<string>();
+    var tree = new TechTreeOverlay();
+    tree.OnResearchRequested += learned.Add;
+    layer.AddChild(tree);
+    tree.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+    tree.Open(state);
+    await FramesAsync(3);
+    // The stars, the title and the way out are in front of the curtain, not behind it.
+    var curtain = All<ColorRect>(tree).First();
+    foreach (var thing in (Control[])[All<Button>(tree).Single(button => button.Text == "Close"), All<Label>(tree).Single(label => label.Text == "50"), All<Label>(tree).Single(label => label.Text == "Technologies")])
+      (HeightOf(thing) >= HeightOf(curtain) && thing.IsGreaterThan(curtain)).ShouldBeTrue($"{thing} is in the dark");
+    await ReadAboutAsync(All<Button>(tree).First(card => !card.Disabled && BookOf(card) != null));
+    tree.Close();
+
+    var picked = new List<TribeType>();
+    var tribes = new TribePicker();
+    tribes.Picked += picked.Add;
+    layer.AddChild(tribes);
+    tribes.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+    tribes.Open([TribeType.Imperius, TribeType.Bardur, TribeType.Oumaji], TribeType.Imperius, Colors.Blue, _ => null);
+    await FramesAsync(3);
+    await ReadAboutAsync(All<Button>(tribes).Where(card => BookOf(card) != null).ElementAt(1));
+    (learned.Count, picked.Count, tribes.Shown).ShouldBe((0, 0, true), "Nobody has decided anything yet");
+  });
+
+  /// <summary>What lights up on a note has to be on its paper.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestButtonsOfANoteStayOnThePaper() => await WithLayerAsync(async layer => {
+    var (dismissed, silenced) = (0, 0);
+    var note = new PaperNote("Your Warrior has been sitting there all morning. Click it to pick it up.", () => dismissed++, () => silenced++);
+    layer.AddChild(note);
+    note.Settle(new Vector2(400f, 300f), null);
+    await FramesAsync(3);
+    var paper = note.GetGlobalRect();
+    var buttons = All<Button>(note).ToList();
+    buttons.Count.ShouldBe(2);
+    foreach (var button in buttons) {
+      paper.Encloses(button.GetGlobalRect()).ShouldBeTrue($"{button.TooltipText}: {button.GetGlobalRect()} isn't on {paper}");
+      await ClickAsync(button.GetGlobalRect().GetCenter());
+      paper.Encloses(button.GetGlobalRect()).ShouldBeTrue();
+    }
+    (dismissed, silenced).ShouldBe((1, 1));
+  });
+
+  /// <summary>These are the ones below the board: a click on them must never get as far as the board.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestCardsOfUnitsNoticeThePointer() => await WithLayerAsync(async layer => {
+    var (trained, strays) = (0, 0);
+    var row = Ui.Row(9);
+    layer.AddChild(row);
+    row.Position = new Vector2(300f, 300f);
+    var unit = new ActionCard("Warrior", UiTheme.Icon("star"), ActionCard.MAX_WIDTH, UiTheme.PaperShade, () => trained++).Costs(2).ReadsAbout(Almanac.IdOf(TroopType.Warrior));
+    row.AddChild(unit);
+    var board = new StrayClicks { Heard = () => strays++ };
+    layer.AddChild(board);
+    await FramesAsync(3);
+    await ReadAboutAsync(unit);
+    trained.ShouldBe(0);
+    await ClickAsync(unit.GetGlobalRect().GetCenter(), MouseButton.Right);
+    Rulebook.IsOpen.ShouldBeTrue("The right button opens it too");
+    Rulebook.Instance?.Close();
+    await FramesAsync(2);
+    await ClickAsync(unit.GetGlobalRect().GetCenter());
+    (trained, strays).ShouldBe((1, 0));
+    await ClickAsync(new Vector2(20f, 600f));
+    strays.ShouldBeGreaterThan(0, "Next to the cards there is the board");
+  });
+
+  /// <summary>Stands in for the board: it gets whatever nobody else has wanted.</summary>
+  private sealed partial class StrayClicks : Node {
+    public Action Heard { get; init; } = () => { };
+
+    public override void _UnhandledInput(InputEvent @event) {
+      if (@event is InputEventMouseButton) Heard();
+    }
+  }
+}

@@ -19,6 +19,8 @@ public class GameManager {
     foreach (var session in _sessions.Take(s => s.PlayerIdOfAccount(accountId) != 0)) session.Rename(accountId, name);
   }
   public GameSession? FindByConnection(uint connectionId) => _sessions.Values.FirstOrDefault(s => s.PlayerIdOf(connectionId) != 0);
+  /// <summary>Whether somebody has a match in front of them, theirs or not.</summary>
+  public bool IsWatching(uint connectionId) => _sessions.Values.Any(s => s.PlayerIdOf(connectionId) != 0 || s.IsSpectator(connectionId));
   public IEnumerable<GameSession> FindByAccount(uint accountId) => _sessions.Values.Where(s => s.PlayerIdOfAccount(accountId) != 0);
   public void Disconnect(uint connectionId) {
     foreach (var session in _sessions.Values) {
@@ -34,14 +36,14 @@ public class GameManager {
   }
 
   public async Task<GameSession> CreateGameAsync(LobbyData lobby, GameData data, int? seed = null,
-    IReadOnlyDictionary<uint, uint>? onlineConnections = null, DateTimeOffset? startedAt = null) {
+    IReadOnlyDictionary<uint, uint>? onlineConnections = null, DateTimeOffset? startedAt = null, uint? turns = null, int? day = null) {
     ArgumentNullException.ThrowIfNull(lobby);
     ArgumentNullException.ThrowIfNull(data);
     if (lobby.Players.Count is < 2 or > 16)
       throw new ArgumentException($"a game needs 2 to 16 players, got {lobby.Players.Count}", nameof(lobby));
     if (lobby.GameMode > 2)
       throw new ArgumentException($"invalid game mode: {lobby.GameMode}", nameof(lobby));
-    if (lobby.MapType > 3)
+    if (!Enum.IsDefined((MapType)lobby.MapType))
       throw new ArgumentException($"invalid map type: {lobby.MapType}", nameof(lobby));
     if (lobby.TribeDraftMode > 2)
       throw new ArgumentException($"invalid tribe draft mode: {lobby.TribeDraftMode}", nameof(lobby));
@@ -71,7 +73,7 @@ public class GameManager {
     var settings = new GameSettings {
       Mode = gameMode,
       MapType = mapType,
-      MaxTurns = gameMode == GameMode.Perfection ? GameSettings.DEFAULT_PERFECTION_TURNS : 0u,
+      MaxTurns = turns ?? (gameMode == GameMode.Perfection ? GameSettings.DEFAULT_PERFECTION_TURNS : 0u),
       MapSeed = lobby.MapSeed,
       TribeDraftMode = lobby.TribeDraftMode,
       FogEnabled = lobby.FogEnabled,
@@ -82,7 +84,7 @@ public class GameManager {
     game.Start();
 
     var session = new GameSession(lobby.Id, game, connections, names) {
-      Name = lobby.Name,
+      Name = lobby.Name, Day = day,
       Clock = new TurnClock((TurnTimerMode)lobby.TimerMode, game.Players.Select(p => p.Id))
     };
     session.Clock.Begin(game.CurrentPlayer, startedAt ?? DateTimeOffset.UtcNow);

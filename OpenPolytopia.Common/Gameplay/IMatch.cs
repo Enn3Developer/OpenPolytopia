@@ -164,6 +164,19 @@ public static class MatchExtensions {
       ? movement.ReachableTiles(from, match.MovementOf(from, overlays, statuses))
       : [];
 
+  /// <summary>The tiles a troop could move to if its whole turn was ahead, as far as somebody else can tell.</summary>
+  /// <param name="match">The match, as they know it.</param>
+  /// <param name="movement">How troops move.</param>
+  /// <param name="from">Where the troop is.</param>
+  /// <param name="overlays">What lies on the tiles.</param>
+  /// <param name="statuses">What has happened to the troops.</param>
+  /// <param name="isKnown">Whether they have seen a tile.</param>
+  public static HashSet<Vector2I> ImagineReach(this IMatch match, TroopMovement movement, Vector2I from, byte[] overlays, byte[] statuses,
+    Func<uint, bool> isKnown) =>
+    match.IsInside(from) && match.Troops[from].IsValid() && !match.GetTroopNote(from).Dragged && !match.GetTroopStatus(from).HasFlag(TroopStatusFlags.Frozen)
+      ? movement.ReachableTiles(from, match.MovementOf(from, overlays, statuses) with { IsExplored = isKnown })
+      : [];
+
   /// <summary>The way a troop takes to a tile that it can reach, step by step.</summary>
   public static List<Vector2I> FindPath(this IMatch match, TroopMovement movement, Vector2I from, Vector2I to,
     byte[] overlays, byte[] statuses) =>

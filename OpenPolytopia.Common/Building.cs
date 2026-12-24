@@ -38,6 +38,8 @@ public enum BuildingType {
   [EnumMember(Value = "towerOfWisdom")] TowerOfWisdom,
   [EnumMember(Value = "mycelium")] Mycelium,
   [EnumMember(Value = "clathrus")] Clathrus,
+  [EnumMember(Value = "aquaFarm")] AquaFarm,
+  [EnumMember(Value = "atoll")] Atoll,
 }
 
 public class Building {

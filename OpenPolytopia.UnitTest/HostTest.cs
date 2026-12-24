@@ -106,8 +106,9 @@ public class HostTest {
   public void TestTheHostChangesBotsAndEmptiesSeats() {
     Sit(GUEST);
     var bot = Bot();
+    var name = _table[bot]!.Name;
     _lobbies.ChangeSeat(new ChangeSeatPacket { LobbyId = _table.Id, PlayerId = bot, Tribe = 3, BotDifficulty = 4 }, HOST, _tribes).ShouldBe(LobbyActionResult.Ok);
-    (_table[bot]!.Tribe, _table[bot]!.BotDifficulty, _table[bot]!.Name, _table[bot]!.Ready).ShouldBe((3u, (byte)4, "Bot (Crazy)", true));
+    (_table[bot]!.Tribe, _table[bot]!.BotDifficulty, _table[bot]!.Name, _table[bot]!.Ready).ShouldBe((3u, (byte)4, name, true), "It's still the same person");
     foreach (var (tribe, difficulty) in ((uint, byte)[])[(9, 1), (1, 0), (1, 5)])
       _lobbies.ChangeSeat(new ChangeSeatPacket { LobbyId = _table.Id, PlayerId = bot, Tribe = tribe, BotDifficulty = difficulty }, HOST, _tribes).ShouldBe(LobbyActionResult.InvalidParameters);
     // The tribe of a person is their own business.
@@ -204,7 +205,7 @@ public class HostTest {
   public void TestNamesOfMatchesAreNotForTables() {
     HashSet<string> asked = [];
     // Somebody is already playing with the first ten.
-    var lobbies = new LobbyManager { IsNameTaken = name => asked.Count < 10 && asked.Add(name) };
+    var lobbies = new LobbyManager { IsNameTaken = name => asked.Contains(name) || (asked.Count < 10 && asked.Add(name)) };
     lobbies.CreateLobby(4, 14, new LobbyPlayerData { PlayerId = HOST }, out var lobby).ShouldBe(LobbyActionResult.Ok);
     asked.Count.ShouldBe(10);
     asked.ShouldNotContain(lobby!.Name);
