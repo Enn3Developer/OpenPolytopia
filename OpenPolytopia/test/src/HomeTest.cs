@@ -45,7 +45,7 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
   }
 
   [Test, Timeout(40_000)]
-  public Task TestANameIsEnoughAndTheMatchIsStillThereTomorrow() => AtHomeAsync(async network => {
+  public async Task TestANameIsEnoughAndTheMatchIsStillThereTomorrow() => await AtHomeAsync(async network => {
     (network.AtHome, network.AccountName, network.Profile!.NeedsPassword).ShouldBe((true, "Clara", false));
     var table = await SetTableAsync(network, 2);
     network.AddBot(table, 2, uint.MaxValue, 0);
@@ -73,7 +73,7 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
   });
 
   [Test, Timeout(40_000)]
-  public Task TestTheComputerGoesFromOnePlayerToTheOther() => AtHomeAsync(async network => {
+  public async Task TestTheComputerGoesFromOnePlayerToTheOther() => await AtHomeAsync(async network => {
     var clara = network.PlayerId;
     var table = await SetTableAsync(network, 2);
     network.SeatFriend(table, "Dario");
