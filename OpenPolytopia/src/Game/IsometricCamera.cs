@@ -1,6 +1,8 @@
 namespace OpenPolytopia;
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 /// <summary>Smooth Polytopia-style orthographic isometric camera rig with pan, zoom, and tile picking.</summary>
@@ -23,6 +25,8 @@ public partial class IsometricCamera : Node3D {
   private const float KEY_PAN_SPEED_FACTOR = 1.05f;
   private const float TRACKPAD_PAN_SCALE = 20f;
   private const float DRAG_THRESHOLD_PX = 7f;
+  /// <summary>Room between a tile and what has just covered it.</summary>
+  private const float BESIDE = 10f;
   private const float CONVERGENCE_EPSILON = 0.0005f;
   private const float CONVERGENCE_EPSILON_SQ = CONVERGENCE_EPSILON * CONVERGENCE_EPSILON;
   private const float SHADOW_ZOOM_EPSILON = 0.05f;
@@ -115,6 +119,29 @@ public partial class IsometricCamera : Node3D {
       _cachedPosition = _targetPosition;
       TellBoard();
     }
+  }
+
+  /// <summary>Slides over the board until a tile comes out from below whatever covers it, as far as it has to and no more.</summary>
+  /// <param name="tile">What somebody wants to see.</param>
+  /// <param name="covers">The parts of the screen where it can't be seen.</param>
+  public void Uncover(Vector2I tile, IReadOnlyCollection<Rect2> covers) {
+    ArgumentNullException.ThrowIfNull(covers);
+    EnsureInitialized();
+    var screen = GetViewport().GetVisibleRect();
+    var scale = screen.Size.Y / _targetSize;
+    var middle = (screen.Size * 0.5f) + (ModelBatcher.OnScreen(View, new Vector3(tile.X * _tileSize, 0f, tile.Y * _tileSize) - _targetPosition) * new Vector2(scale, -scale));
+    // The whole tile, and whoever stands on it.
+    var seen = new Rect2(middle - (new Vector2(0.72f, 0.95f) * scale), new Vector2(1.44f, 1.45f) * scale);
+    if (!covers.Any(cover => cover.Intersects(seen))) return;
+
+    Vector2? best = null;
+    foreach (var cover in covers) {
+      foreach (var way in (Vector2[])[new(0f, cover.Position.Y - seen.End.Y - BESIDE), new(0f, cover.End.Y - seen.Position.Y + BESIDE), new(cover.End.X - seen.Position.X + BESIDE, 0f), new(cover.Position.X - seen.End.X - BESIDE, 0f)]) {
+        var there = new Rect2(seen.Position + way, seen.Size);
+        if ((best == null || way.LengthSquared() < best.Value.LengthSquared()) && screen.Encloses(there) && !covers.Any(other => other.Intersects(there))) best = way;
+      }
+    }
+    if (best is { } shift) PanByScreenVector(-shift);
   }
 
   /// <summary>

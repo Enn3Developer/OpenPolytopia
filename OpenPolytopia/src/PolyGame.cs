@@ -15,6 +15,8 @@ public partial class PolyGame : Node3D {
   private const double REWARD_DELAY = 0.7;
   /// <summary>After this long without an answer the order is considered lost.</summary>
   private const ulong ORDER_TIMEOUT_MS = 3000;
+  /// <summary>For this long after a click the board stays where it is: whoever clicks twice wants to find the same tile there.</summary>
+  private const ulong SECOND_CLICK_MS = 450;
 
   private readonly List<Action> _cleanups = [];
   private readonly ClientGameState _state = new();
@@ -28,6 +30,8 @@ public partial class PolyGame : Node3D {
   private ReplayOverlay _replayOverlay = null!;
 
   private Vector2I? _selectedTile;
+  /// <summary>When something has been selected, until it's certain that it can be seen; 0 after that.</summary>
+  private ulong _selectedAt;
   /// <summary>Whether the selection is about the ground, and not about the unit that stands on it.</summary>
   private bool _looksAtGround;
   private Vector2I? _hoveredTile;
@@ -113,6 +117,7 @@ public partial class PolyGame : Node3D {
 
   public override void _Process(double delta) {
     TellNews(delta);
+    UncoverSelection();
     if (!_hasClock || _state.Over) return;
     var elapsed = (long)(Time.GetTicksMsec() - _clockReceivedAt);
     var left = _clockRemainingMs - elapsed;
@@ -480,7 +485,15 @@ public partial class PolyGame : Node3D {
   private void SelectTile(Vector2I? tile, bool ground = false) {
     if (tile != null && (tile != _selectedTile || ground != _looksAtGround)) SoundManager.Instance?.PlaySelect();
     (_selectedTile, _looksAtGround) = (tile, ground);
+    _selectedAt = tile == null ? 0 : Math.Max(1, Time.GetTicksMsec());
     RecomputeSelectionAndRefresh();
+  }
+
+  /// <summary>The card of a tile can open right over it. Then the board slides a little, unless somebody is moving it already.</summary>
+  private void UncoverSelection() {
+    if (_selectedAt == 0 || Time.GetTicksMsec() - _selectedAt < SECOND_CLICK_MS) return;
+    if (_selectedTile is { } tile && _lastManualPanMs <= _selectedAt && !Input.IsMouseButtonPressed(MouseButton.Left)) _camera.Uncover(tile, [.. _hud.Taken()]);
+    _selectedAt = 0;
   }
 
   private void RecomputeSelectionAndRefresh() {

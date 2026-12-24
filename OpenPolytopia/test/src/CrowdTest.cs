@@ -327,6 +327,42 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
     });
   }
 
+  // What the interface covers -------------------------------------------------------------------------------------------------
+
+  /// <summary>The card of a unit used to open right over the unit.</summary>
+  [Test]
+  public void TestTheBoardSlidesOutFromBelowACard() {
+    var camera = new IsometricCamera();
+    TestScene.AddChild(camera);
+    try {
+      camera.ConfigureBounds(16, BoardRenderer.TILE_SIZE);
+      camera.FocusOnTile(new Vector2I(8, 8), instant: true);
+      var screen = camera.GetViewport().GetVisibleRect().Size;
+      Vector2 PlaceOf(Vector2I tile) => camera.Camera.UnprojectPosition(new Vector3(tile.X, 0.25f, tile.Y) * BoardRenderer.TILE_SIZE);
+      void Settle() {
+        for (var i = 0; i < 40; i++) camera._Process(0.1);
+      }
+      Rect2[] covers = [new(16f, screen.Y - 180f, 560f, 164f), new(16f, 16f, 200f, 60f)];
+      var hidden = new Vector2I(8, 14);
+      covers[0].HasPoint(PlaceOf(hidden)).ShouldBeTrue($"{PlaceOf(hidden)} should be below {covers[0]}: this test looks at the wrong tile");
+
+      var free = new Vector2I(8, 7);
+      var before = PlaceOf(free);
+      camera.Uncover(free, covers);
+      Settle();
+      PlaceOf(free).DistanceTo(before).ShouldBeLessThan(0.5f, "What can be seen stays where it is");
+
+      camera.Uncover(hidden, covers);
+      Settle();
+      covers[0].Grow(8f).HasPoint(PlaceOf(hidden)).ShouldBeFalse();
+      new Rect2(Vector2.Zero, screen).HasPoint(PlaceOf(hidden)).ShouldBeTrue();
+      PlaceOf(free).X.ShouldBe(before.X, 0.5f, "The shortest way is up");
+    }
+    finally {
+      camera.QueueFree();
+    }
+  }
+
   // The card of a city --------------------------------------------------------------------------------------------------------
 
   private static List<T> All<T>(Node root) where T : Node => [.. root.FindChildren("*", typeof(T).Name, true, false).OfType<T>()];
