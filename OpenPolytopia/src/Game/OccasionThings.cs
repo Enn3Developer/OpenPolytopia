@@ -5,18 +5,25 @@ using System;
 using System.Collections.Generic;
 using Godot;
 
-/// <summary>A push, and the snow comes off its branches.</summary>
+/// <summary>It shines when it's dark. A push, and the snow comes off its branches.</summary>
 internal sealed partial class Fir : TableThing {
   private const int FLAKES = 12;
   private const float TALL = 1.9f, WIDE = 0.62f;
+  /// <summary>What its lights do to the cloth around it, and to its own branches.</summary>
+  private static readonly Vector3 _light = new(0.50f, 0.42f, 0.30f);
+  private static readonly Color _glow = new(1f, 0.85f, 0.45f, 0.045f);
 
+  private readonly RoomLight _room = null!;
+  private readonly Node3D _branches = null!;
   private readonly Track _track = null!, _bells = null!;
   private readonly List<(Node3D Flake, Track Track)> _snow = [];
 
   public Fir() { }
 
-  public Fir(ModelLibrary models) {
-    Add(models["occasions/fir"]);
+  public Fir(ModelLibrary models, RoomLight room) {
+    _room = room;
+    _branches = Add(models["occasions/fir"]);
+    AddLight(models["occasions/fir_lights"], material: "fairy_lights");
     (_track, _bells) = (AddTrack(), AddTrack());
     for (var i = 0; i < FLAKES; i++) {
       var flake = models["fx/confetti_a"].Place(Colors.White, castShadow: false);
@@ -25,6 +32,22 @@ internal sealed partial class Fir : TableThing {
       _snow.Add((flake, AddTrack()));
     }
   }
+
+  public override void _EnterTree() => _room.CandleChanged += Glow;
+
+  public override void _Ready() {
+    base._Ready();
+    _room.PutLantern(Position, _light);
+    Glow();
+  }
+
+  public override void _ExitTree() {
+    _room.CandleChanged -= Glow;
+    _room.PutLantern(Position, Vector3.Zero);
+  }
+
+  /// <summary>The candle lights itself when it gets dark, and that's the moment for the fir too.</summary>
+  private void Glow() => Shine(_branches, RoomLight.IsDark ? _glow : Colors.Transparent);
 
   public override void Touch() {
     if (!_track.IsOver) return;
@@ -123,6 +146,7 @@ internal sealed partial class Present : TableThing {
 internal sealed partial class Lantern : TableThing {
   /// <summary>How far in front of it the light falls on the cloth.</summary>
   private const float SPILL = 0.75f;
+  private static readonly Vector3 _glow = new(0.62f, 0.40f, 0.25f);
 
   private readonly RoomLight? _room;
   private readonly Node3D _light = null!;
@@ -136,19 +160,19 @@ internal sealed partial class Lantern : TableThing {
   public Lantern(ModelLibrary models, RoomLight? room) {
     _room = room;
     Add(models["occasions/pumpkin"]);
-    _light = AddLight(models["occasions/pumpkin_light"], Vector3.Zero);
+    _light = AddLight(models["occasions/pumpkin_light"]);
     _smoke = AddWisp(models["fx/wisp"], "smoke", new Vector3(0f, 0.55f, 0.52f));
     (_track, _smoking) = (AddTrack(), AddTrack());
   }
 
   public override void _Ready() {
     base._Ready();
-    Shine();
+    Spill(_light.Visible);
   }
 
-  public override void _ExitTree() => _room?.PutLantern(null);
+  public override void _ExitTree() => Spill(false);
 
-  private void Shine() => _room?.PutLantern(_light.Visible ? Transform * new Vector3(0f, 0f, SPILL) : null);
+  private void Spill(bool burns) => _room?.PutLantern(Transform * new Vector3(0f, 0f, SPILL), burns ? _glow : Vector3.Zero);
 
   public override void Touch() {
     if (!_track.IsOver) return;
@@ -162,7 +186,7 @@ internal sealed partial class Lantern : TableThing {
     }
     else SoundManager.Instance?.PlayRustle(0.35f);
     _light.Visible = !burns;
-    Shine();
+    Spill(!burns);
   }
 }
 

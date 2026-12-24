@@ -9,6 +9,7 @@ public static class Occasions {
   public static IEnumerable<Model> All() {
     // Winter
     yield return new Model("occasions/fir", Fir()) { Reach = .22, Wash = .75 };
+    yield return new Model("occasions/fir_lights", FirLights()) { Grounded = false, Wash = 0 };
     yield return new Model("occasions/gift", Gift()) { Reach = .2 };
     yield return new Model("occasions/gift_lid", GiftLid()) { Grounded = false, Reach = .16 };
     yield return new Model("occasions/parcel", Parcel()) { Reach = .2 };
@@ -92,6 +93,9 @@ public static class Occasions {
     Lathe(7, Gold, 0, (r * .32, r * .90), (r * .28, r * 1.16), (0, r * 1.20)));
 
   /// <summary>Carved in folds, in a painted tub, with everything on it: baubles, a string of beads, and on top a star that nobody has spent yet.</summary>
+  /// <summary>The branches of the fir from the lowest: how wide, how high, where, and turned how much.</summary>
+  private static readonly (double R, double H, double Y, double Turn)[] _branches = [(.690, .700, .500, 0), (.585, .610, .840, .31), (.470, .540, 1.150, .05), (.350, .470, 1.435, .36), (.225, .420, 1.690, .10)];
+
   private static Mesh Fir() {
     var m = Mesh.Of(
       Lathe(14, Crimson, .016, (.215, 0), (.285, .270)).Smooth(false), Lathe(14, Cream, .012, (.310, .262), (.318, .345)).Smooth(false), Lathe(14, Mud, 0, (.290, .330), (0, .350)),
@@ -100,11 +104,11 @@ public static class Occasions {
     for (var i = 0; i < 14; i++) m.Add(Plate([(0, -.050), (.032, 0), (0, .050), (-.032, 0)], .014, Gold, .003).Tip(-14).Move(0, .140, .246).Turn((i + .5) * 360.0 / 14));
     Paint[] colors = [Crimson, Gold, Sky, Crimson, Cream, Gold, Magenta];
     var hung = 0;
-    foreach (var (r, h, y, turn) in ((double, double, double, double)[])[(.690, .700, .500, 0), (.585, .610, .840, .31), (.470, .540, 1.150, .05), (.350, .470, 1.435, .36), (.225, .420, 1.690, .10)]) {
+    foreach (var (r, h, y, turn) in _branches) {
       m.Add(Skirt(r, h, turn).Lift(y));
       for (var i = 0; i < FOLDS; i++) {
         double angle = (i * Math.Tau / FOLDS) + turn, next = angle + (Math.Tau / FOLDS);
-        // The beads go from fold to fold a little higher than the snow.
+        // The beads go from fold to fold a little higher than the snow. There is a light on every fold: see below.
         V3 a = Around(angle, r * .66, y + (h * .34)), b = Around(next, r * .66, y + (h * .34));
         for (var k = 0; k < 3; k++) m.Add(Ball(.021, k == 0 ? Gold.Light : Gold, 6, 4).Move(V3.Lerp(a, b, k / 3.0) + new V3(0, k == 0 ? .012 : -.012, 0)));
         if ((i + hung) % 2 == 0) continue;
@@ -114,6 +118,14 @@ public static class Occasions {
       hung++;
     }
     return m.Add(Lathe(8, Brass, .004, (.040, 2.040), (.030, 2.140)), Plate(Star(5, .195, .090), .064, Gold, .020).Lift(2.260), Plate(Star(5, .104, .048), .084, Gold.Light, .010).Lift(2.260));
+  }
+
+  /// <summary>What shines on it when it's dark: a light on every fold, and the heart of the star.</summary>
+  private static Mesh FirLights() {
+    var m = Plate(Star(5, .108, .050), .090, GlowWindow, .010).Lift(2.260);
+    foreach (var (r, h, y, turn) in _branches)
+      for (var i = 0; i < FOLDS; i++) m.Add(Ball(.030, GlowWindow, 6, 4).Move(Around((i * Math.Tau / FOLDS) + turn, r * .675, y + (h * .34)) + new V3(0, .012, 0)));
+    return m;
   }
 
   private const double SIDE = .56, TALL = .40, LID = .13;

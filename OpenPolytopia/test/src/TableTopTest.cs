@@ -249,6 +249,26 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
   });
 
   [Test]
+  public void TestTheFirShinesWhenItIsDark() {
+    Color GlowOf(TableTop table) => The<Fir>(table).GetChild(0).GetChild(0).GetChildren().OfType<GeometryInstance3D>().First().GetInstanceShaderParameter("flash").AsColor();
+    Vector3 OnTheCloth(RoomLight room) => room.Cloth!.GetShaderParameter("lantern_light").AsVector3();
+    var pools = new List<float>();
+    foreach (var (hour, isDark) in ((int, bool)[])[(12, false), (22, true)]) {
+      WithTable(new DateTime(2026, 12, 24, hour, 30, 0), 11, (table, room) => {
+        room.Cloth = new ShaderMaterial();
+        (GlowOf(table).A > 0f).ShouldBe(isDark, $"At {hour}");
+        pools.Add(OnTheCloth(room).Length());
+        // After the holidays nothing is left of it.
+        TableClock.Set(new DateTime(2027, 1, 20, 22, 30, 0));
+        room.Follow(0f);
+        table.Refresh();
+        OnTheCloth(room).ShouldBe(Vector3.Zero);
+      });
+    }
+    pools[1].ShouldBeGreaterThan(pools[0] * 1.5f, "By day nobody notices what it does to the cloth");
+  }
+
+  [Test]
   public void TestPresentsWaitForTheDay() {
     WithTable(new DateTime(2026, 12, 24, 23, 59, 0), 11, (table, _) => {
       var present = The<Present>(table);

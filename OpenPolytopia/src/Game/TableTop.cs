@@ -205,7 +205,7 @@ public partial class TableTop : Node3D {
 
   private void LayWinter(int presents) {
     var fir = FarRight(0.28f, 2.10f);
-    Put(new Fir(_models) { Name = "fir" }, fir);
+    Put(new Fir(_models, _room) { Name = "fir" }, fir);
     foreach (var (isBox, x, z, yaw, size, paper) in _presents[..presents]) {
       TableThing present = isBox ? new Present(_models, paper) { Name = "present" } : new Trinket(_models["occasions/parcel"], push: Push.Hops, rustles: true) { Name = "parcel" };
       Put(present, fir + new Vector3(x, 0f, z), yaw, size);

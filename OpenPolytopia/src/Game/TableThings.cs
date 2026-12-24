@@ -361,7 +361,6 @@ internal sealed partial class Pencil : TableThing {
 
 /// <summary>It burns when it's dark, unless somebody has blown it out.</summary>
 internal sealed partial class Candle : TableThing {
-  private static readonly StringName _flash = "flash";
   /// <summary>Where the flame starts.</summary>
   private static readonly Vector3 _wick = new(0.018f, 0.955f, 0.006f);
   /// <summary>The flame shines through the wax and on the brass below it.</summary>
@@ -391,8 +390,7 @@ internal sealed partial class Candle : TableThing {
   private void Glow(float flame) {
     _flame.Visible = flame > 0f;
     _flame.Scale = new Vector3(0.5f + (0.5f * flame), Mathf.Max(0.01f, flame), 0.5f + (0.5f * flame));
-    foreach (var child in _stick.GetChildren())
-      (child as GeometryInstance3D)?.SetInstanceShaderParameter(_flash, RoomLight.IsDark ? _glow with { A = _glow.A * Mathf.Min(1f, flame) } : Colors.Transparent);
+    Shine(_stick, RoomLight.IsDark ? _glow with { A = _glow.A * Mathf.Min(1f, flame) } : Colors.Transparent);
   }
 
   private void Burn() {

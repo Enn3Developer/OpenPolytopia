@@ -80,7 +80,9 @@ things that end up in the same place, in the tray, or between the player and the
   `table/compass_case`, the cover of `table/notebook_pages`. The whole compass, coins, cards, meeples and notebook are still
   there for the pictures of the interface.
 - What burns (`table/flame`, `occasions/pumpkin_light`) is painted by `materials/flame.tres`. Alpha is how firm a point is, as
-  for the wind.
+  for the wind. The lights on the fir have the same paint in `materials/fairy_lights.tres`, where each twinkles on its own.
+- None of them is a lamp: the light that falls on the cloth is painted by `table.gdshader`, one pool for the candle and one for
+  the lantern or the fir.
 
 In a match all of it can be touched, and does what one expects. A thing works out its whole movement when it's touched, one
 step after the other, and costs nothing before and after it (`src/Game/TableThing.cs`). Whatever does nothing special is a

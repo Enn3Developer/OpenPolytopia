@@ -39,11 +39,8 @@ public partial class RoomLight : Node3D {
   private MeshInstance3D _veil = null!;
   private ShaderMaterial _veilPaint = null!;
   private Transform3D _lampByDay;
-  /// <summary>What the light of a pumpkin is, compared with the one of a candle.</summary>
-  private static readonly Vector3 _pumpkin = new(0.62f, 0.40f, 0.25f);
-
   private float _span = 14f;
-  private bool _hasLantern;
+  private Vector3 _lantern;
   private (Daylight Outside, bool Lit)? _now;
   private (RoomLook Look, float Flame) _shown;
   private Tween? _change;
@@ -94,14 +91,17 @@ public partial class RoomLight : Node3D {
     if (Settings.Instance is { } settings) settings.Changed -= FollowSettings;
   }
 
-  /// <summary>Tells where the light of a lantern falls on the cloth; null when there is none.</summary>
-  public void PutLantern(Vector3? place) {
-    _hasLantern = place != null;
-    if (place is { } at) Cloth?.SetShaderParameter(_lanternPlace, new Vector2(at.X, at.Z));
+  /// <summary>
+  /// Tells where the light of something else than the candle falls on the cloth when it's dark, and what it's like compared
+  /// with the one of the candle. There is only one.
+  /// </summary>
+  public void PutLantern(Vector3 place, Vector3 light) {
+    _lantern = light;
+    Cloth?.SetShaderParameter(_lanternPlace, new Vector2(place.X, place.Z));
     ApplyLantern(_shown.Look);
   }
 
-  private void ApplyLantern(RoomLook? look) => Cloth?.SetShaderParameter(_lanternLight, _hasLantern && look != null ? look.Candle * _pumpkin : Vector3.Zero);
+  private void ApplyLantern(RoomLook? look) => Cloth?.SetShaderParameter(_lanternLight, look != null ? look.Candle * _lantern : Vector3.Zero);
 
   private void FollowSettings() => Follow(FADE);
 

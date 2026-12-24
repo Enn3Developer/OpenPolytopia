@@ -9,7 +9,9 @@ using Godot;
 /// other, and does nothing at all before and after it.
 /// </summary>
 internal abstract partial class TableThing : Node3D {
-  private const string FLAME_MATERIAL = "res://assets/materials/flame.tres";
+  private const string MATERIALS = "res://assets/materials/";
+
+  private static readonly StringName _flash = "flash";
 
   /// <summary>Everything falls as fast as the die: how long a leap of one takes.</summary>
   protected const float LEAP = 0.738f;
@@ -108,8 +110,8 @@ internal abstract partial class TableThing : Node3D {
   }
 
   /// <summary>Adds something that burns: it makes light, and has no shadow.</summary>
-  protected Node3D AddLight(PieceModel model, Vector3 place) {
-    var light = model.Place(Colors.White, material: GD.Load<Material>(FLAME_MATERIAL), castShadow: false);
+  protected Node3D AddLight(PieceModel model, Vector3 place = default, string material = "flame") {
+    var light = model.Place(Colors.White, material: GD.Load<Material>($"{MATERIALS}{material}.tres"), castShadow: false);
     light.Position = place;
     Whole.AddChild(light);
     return light;
@@ -120,6 +122,11 @@ internal abstract partial class TableThing : Node3D {
     var wisp = new Wisp(model, kind, place);
     AddChild(wisp);
     return wisp;
+  }
+
+  /// <summary>Lets something shine by itself, for what has a light in it or on it.</summary>
+  protected static void Shine(Node3D node, Color glow) {
+    foreach (var child in node.GetChildren()) (child as GeometryInstance3D)?.SetInstanceShaderParameter(_flash, glow);
   }
 
   protected Track AddTrack() {
