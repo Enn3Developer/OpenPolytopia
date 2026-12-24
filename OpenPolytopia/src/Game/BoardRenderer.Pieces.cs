@@ -18,14 +18,11 @@ public partial class BoardRenderer {
   private const int MAX_LABEL_POOL_SIZE = 256;
 
   private const float PICKED_LINE = 4f, FAMILY_LINE = 3.2f;
-  /// <summary>How far behind a piece its line has to be to go around it, and not between its parts.</summary>
-  private const float AROUND = 0.26f;
   /// <summary>How deep pieces stand in the water of flooded land: whose they are is written on the edge of their base.</summary>
   private const float DIP = 0.012f;
 
-  private static readonly StringName _ink = "ink";
-  private static readonly StringName _line = "line";
-  private static readonly StringName _behind = "behind";
+  private static readonly StringName _mark = "mark";
+  private static readonly StringName _width = "width";
   private static readonly StringName _poison = "poison";
   private static readonly Color _readyColor = Color.FromHtml("#FFE9A8");
   private static readonly Color _targetLine = Color.FromHtml("#FF5A4A");
@@ -133,8 +130,9 @@ public partial class BoardRenderer {
     if (foam != null) pivot.AddChild(foam);
 
     var ring = Mathf.Max(1f, _models.RingSize(look.Type));
-    if (look.Ready) Surround(root, "markers/ready", _readyColor, "move", ring);
-    if (look.TeamId is >= 1 and <= 4) Surround(root, "markers/team", TeamColor(look.TeamId), "still", ring);
+    // These two don't shine through the piece as the other markers do: its face is right in front of them.
+    if (look.Ready) Surround(root, "markers/ready", _readyColor, "ready", ring);
+    if (look.TeamId is >= 1 and <= 4) Surround(root, "markers/team", TeamColor(look.TeamId), "team", ring);
     if (ModelLibrary.IsStealthyUnit(look.Type)) Surround(root, "fx/stealth", color, "target");
     if (look.Status.HasFlag(TroopStatusFlags.Frozen)) root.AddChild(_models["fx/frozen"].Place(color));
     if (look.Status.HasFlag(TroopStatusFlags.Poisoned)) Surround(root, "fx/poisoned", color, "bubbles");
@@ -217,11 +215,11 @@ public partial class BoardRenderer {
   }
 
   /// <summary>
-  /// Draws the line around the pieces that matter now in another color: gold for the selected one and for all the units of the
-  /// selected city, red for whoever can be hit. The city that the selected unit comes from gets a golden edge, and its sign lights up.
+  /// Draws a line around the pieces that matter now: in gold for the selected one and for all the units of the selected city, in red
+  /// for whoever can be hit. The city that the selected unit comes from gets a golden edge, and its sign lights up.
   /// </summary>
   private void ShowFamily(ClientGameState state, Vector2I? picked, Vector2I? ground, List<Vector2I> targets) {
-    Dictionary<Vector2I, (Color Ink, float Line)> lines = [];
+    Dictionary<Vector2I, (Color Color, float Width)> lines = [];
     foreach (var target in targets) lines[target] = (_targetLine, FAMILY_LINE);
     var home = picked is { } unit ? state.HomeOf(unit) : null;
     if (home is { } city && city != picked) LayRails(state, city, pos => pos == city);
@@ -243,15 +241,15 @@ public partial class BoardRenderer {
     }
   }
 
-  /// <summary>Draws the line around a piece, or puts back the ink that all of them have.</summary>
-  private static void Trace(Piece piece, (Color Ink, float Line)? line) {
+  /// <summary>Draws the line around a piece, or takes it away.</summary>
+  private void Trace(Piece piece, (Color Color, float Width)? line) {
     if (!IsInstanceValid(piece.Figure)) return;
     var meshes = new List<GeometryInstance3D>();
     CollectMeshes(piece.Figure, meshes);
     foreach (var mesh in meshes) {
-      mesh.SetInstanceShaderParameter(_ink, line?.Ink ?? default(Variant));
-      mesh.SetInstanceShaderParameter(_line, line?.Line ?? default(Variant));
-      mesh.SetInstanceShaderParameter(_behind, line == null ? default(Variant) : AROUND);
+      mesh.MaterialOverlay = line == null ? null : LoadMaterial(MARK_MATERIAL);
+      mesh.SetInstanceShaderParameter(_mark, line?.Color ?? default(Variant));
+      mesh.SetInstanceShaderParameter(_width, line?.Width ?? default(Variant));
     }
   }
 

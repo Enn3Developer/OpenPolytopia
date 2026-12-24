@@ -31,6 +31,7 @@ public partial class BoardRenderer : Node3D {
   private const string TURNING_MATERIAL = "res://assets/materials/paint_turning.tres";
   private const string STEALTH_MATERIAL = "res://assets/materials/paint_stealth.tres";
   private const string FIGURINE_MATERIAL = "res://assets/materials/paint_figurine.tres";
+  private const string MARK_MATERIAL = "res://assets/materials/mark.tres";
   private const string FLAME_MATERIAL = "res://assets/materials/paint_flame.tres";
   private const string BUBBLE_MATERIAL = "res://assets/materials/bubble.tres";
   private const string MARKER_MATERIALS = "res://assets/materials/marker_";
