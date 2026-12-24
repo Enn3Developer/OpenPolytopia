@@ -87,9 +87,10 @@ public partial class Game {
         if (!actor.MetPlayers.Contains(targetId)) return GameActionResult.DiplomacyBlocked;
         if (state == DiplomacyState.War || _embassies.Contains((actorId, targetId)))
           return GameActionResult.DiplomacyBlocked;
-        if (actor.Stars < 5) return GameActionResult.NotEnoughStars;
+        var cost = Economy.EmbassyCost(EmbassiesOf(actorId).Count);
+        if (actor.Stars < cost) return GameActionResult.NotEnoughStars;
 
-        actor.Stars -= 5;
+        actor.Stars -= cost;
         _embassies.Add((actorId, targetId));
         var targetCityId = ResolveCapitalId(targetId);
         if (targetCityId == 0) targetCityId = CityIdsOf(targetId).FirstOrDefault();

@@ -248,9 +248,9 @@ public class WaveThreeServerIntegrationTest {
     await alice.ExpectAsync<TechResearchedPacket>(p => p.GameId == gameId && p.TechId == "diplomacy");
     await bob.ExpectAsync<TechResearchedPacket>(p => p.GameId == gameId && p.TechId == "diplomacy");
 
-    // Advance turns until Alice has at least 5 stars to establish an embassy.
+    // Advance turns until Alice can pay for an embassy.
     aliceStars = (await alice.GetStateAsync(gameId)).Players.Single(p => p.PlayerId == 1u).Stars;
-    while (aliceStars < 5) {
+    while (aliceStars < Economy.EmbassyCost(0)) {
       turn = await AdvanceFullTurnAsync(gameId, turn, alice, bob);
       aliceStars = (await alice.GetStateAsync(gameId)).Players.Single(p => p.PlayerId == 1u).Stars;
     }

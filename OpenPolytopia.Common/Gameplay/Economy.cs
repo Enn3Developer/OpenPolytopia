@@ -17,6 +17,8 @@ public static class Economy {
   public const int TILES_PER_ICE_LEVEL = 20;
   private const int STARS_PER_ICE_LEVEL = 2;
   private const int MAX_ICE_LEVEL = 30;
+  private const int FIRST_EMBASSY = 4;
+  private const int NEXT_EMBASSY = 2;
 
   public static int Income(IMatch match, int playerId) => Breakdown(match, playerId).Total;
 
@@ -62,6 +64,10 @@ public static class Economy {
     }
     return stars;
   }
+
+  /// <summary>What somebody pays for another embassy: every one that they have already makes the next one dearer.</summary>
+  /// <param name="embassies">How many they have.</param>
+  public static int EmbassyCost(int embassies) => FIRST_EMBASSY + (NEXT_EMBASSY * embassies);
 
   /// <summary>What an ice bank gives every turn, wherever it is.</summary>
   public static int IceBankStars(IMatch match) {

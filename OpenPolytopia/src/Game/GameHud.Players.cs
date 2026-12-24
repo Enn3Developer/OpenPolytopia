@@ -183,7 +183,7 @@ public partial class GameHud {
     } else if (state.CanOfferPeace(targetId)) {
       Offer("Offer Peace", "SmallButton", DiplomacyAction.OfferPeace);
     }
-    if (state.CanEstablishEmbassy(targetId)) Offer("Embassy (5✪)", "SmallButton", DiplomacyAction.EstablishEmbassy);
+    if (state.CanEstablishEmbassy(targetId)) Offer($"Embassy ({state.EmbassyCost}✪)", "SmallButton", DiplomacyAction.EstablishEmbassy);
     if (state.CanBreakPeace(targetId)) row.AddChild(Ui.Button("Break Peace", "SmallDangerButton", () => AskBreakPeace(targetId)));
     return row;
   }

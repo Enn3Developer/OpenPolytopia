@@ -92,7 +92,7 @@ internal static class Lessons {
     yield return Lesson(PEACE, "Peace and embassies", "You can also talk. Learn Diplomacy, open Players in the menu, and click on somebody you have met.", "diplomacy treaty ally friend war embassy",
       new Section("What there is to say",
         new Fact("Peace", "if they accept, nobody attacks anybody, and both of you get 2✪ every turn"),
-        new Fact("Embassy", "for 5✪ it brings 2✪ every turn to both of you, and 4✪ in times of peace")),
+        new Fact("Embassy", $"for {Economy.EmbassyCost(0)}✪, and {Economy.EmbassyCost(1) - Economy.EmbassyCost(0)} more for every one you already have, it brings 2✪ every turn to both of you, and 4✪ in times of peace")),
       new Section("When it ends", new Words("If you break the peace your units go home, the embassies close, and you can't attack them for a turn. If somebody attacks, everything is off.")),
       new Section("Where to learn it", new Cards([Learn(TechIds.DIPLOMACY, "For both of them")])));
 

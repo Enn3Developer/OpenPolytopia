@@ -1910,7 +1910,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
 
       buttons.Clear();
       CollectNodes(hud, buttons);
-      var embassyBtn = buttons.Single(b => b.Text == "Embassy (5✪)");
+      var embassyBtn = buttons.Single(b => b.Text == "Embassy (6✪)");
       buttons.Any(b => b.Text == "Offer Peace").ShouldBeTrue();
       buttons.Any(b => b.Text == "Break Peace").ShouldBeTrue();
 

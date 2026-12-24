@@ -63,7 +63,7 @@ public static partial class BotBrain {
     }
     if (isLast || !turn.Bot.MetPlayers.Contains(other.Id) || (game.Turn + me) % DIPLOMACY_ROUND != 0) return null;
     if (game.IsAttackLocked(me, other.Id)) return null;
-    if (state == DiplomacyState.Neutral && !game.HasEmbassy(me, other.Id) && turn.Bot.Stars >= 5 + PLAN_AHEAD_STARS && turn.Nature.Trust > 0.2)
+    if (state == DiplomacyState.Neutral && !game.HasEmbassy(me, other.Id) && turn.Nature.Trust > 0.2 && turn.Bot.Stars >= Economy.EmbassyCost(game.EmbassiesOf(me).Count) + PLAN_AHEAD_STARS)
       return DiplomacyAction.EstablishEmbassy;
     var isStrong = StrengthOf(game, other.Id) > StrengthOf(game, me) * 1.3;
     return Feels(trust * (isStrong ? 0.8 : 0.35)) ? DiplomacyAction.OfferPeace : null;

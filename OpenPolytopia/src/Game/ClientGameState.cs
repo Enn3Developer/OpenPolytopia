@@ -275,11 +275,14 @@ public partial class ClientGameState : IMatch {
   public bool IsAttackLocked(uint attacker, uint target) =>
     GetPlayer(attacker)?.AttackLockedTargets.Contains(target) ?? false;
 
+  /// <summary>What another embassy costs this player.</summary>
+  public int EmbassyCost => Economy.EmbassyCost(MyPlayer?.Embassies.Count ?? 0);
+
   public bool CanEstablishEmbassy(uint targetId) =>
     IsMyTurn && !IsSpectator && MyPlayer is { Alive: true } me && targetId != MyPlayerId &&
     GetPlayer(targetId) is { Alive: true } && !AreTeammates(MyPlayerId, targetId) &&
     Unlocks((int)MyPlayerId, TechIds.DIPLOMACY) && !HasEmbassy(MyPlayerId, targetId) &&
-    !IsAttackLocked(MyPlayerId, targetId) && me.Stars >= 5;
+    !IsAttackLocked(MyPlayerId, targetId) && me.Stars >= EmbassyCost;
 
   public bool CanOfferPeace(uint targetId) =>
     IsMyTurn && !IsSpectator && MyPlayer is { Alive: true } && targetId != MyPlayerId &&
