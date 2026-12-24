@@ -81,7 +81,10 @@ jobs:
         run: |
           mkdir -p out
           cd OpenPolytopia
-          godot --headless --export-release "${PRESET}" "${GITHUB_WORKSPACE}/out/${OUTPUT}"
+          # Godot sometimes crashes on its way out, after it has exported everything: a real problem would be there twice.
+          export_once() { godot --headless --export-release "${PRESET}" "$1"; }
+          export_to() { export_once "$1" || export_once "$1"; }
+          export_to "${GITHUB_WORKSPACE}/out/${OUTPUT}"
           ls -la ../out
 
       # Signed like the release does, or macOS would not even start it.
