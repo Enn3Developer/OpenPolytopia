@@ -58,6 +58,17 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     Rulebook.IsOpen.ShouldBeTrue();
     Press(Key.F1);
     Rulebook.IsOpen.ShouldBeFalse("The key that opens it closes it, too");
+
+    // So does a question mark, which anybody can write without opening anything.
+    screen.GetViewport().GuiReleaseFocus();
+    Press(Key.Question, '?');
+    Rulebook.IsOpen.ShouldBeTrue();
+    Press(Key.Question, '?');
+    Rulebook.IsOpen.ShouldBeFalse();
+    name.GrabFocus();
+    name.CaretColumn = name.Text.Length;
+    Press(Key.Question, '?');
+    (Rulebook.IsOpen, name.Text).ShouldBe((false, "ali?"));
   });
 
   [Test]

@@ -172,6 +172,6 @@ internal sealed class FirstSteps(Steps done = Steps.None) {
   }
 
   private Hint? Read(Vector2I? selected) => Needs(Steps.Read) && !Needs(Steps.EndTurn) && selected != null
-    ? new Hint(Steps.Read, "Everything you pick has its page in the rulebook. This opens it, and so does F1.", Spot.Rulebook)
+    ? new Hint(Steps.Read, "Everything you pick has its page in the rulebook. This opens it, and so do F1 and the question mark.", Spot.Rulebook)
     : null;
 }

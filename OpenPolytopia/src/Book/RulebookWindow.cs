@@ -237,6 +237,7 @@ internal sealed partial class RulebookWindow : Control {
       case Key.Escape or Key.F1:
         if (!key.Echo) Closed?.Invoke();
         return true;
+      case var _ when !writing && !key.Echo && Rulebook.IsItsKey(key): Closed?.Invoke(); return true;
       case Key.Enter or Key.KpEnter:
         if (_chosen < _found.Count && !key.Echo) Follow(_found[_chosen].Id);
         return true;

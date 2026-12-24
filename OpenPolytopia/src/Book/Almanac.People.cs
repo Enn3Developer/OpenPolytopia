@@ -40,6 +40,7 @@ internal sealed partial class Almanac {
       if (SubTreeTech.ParentOf(next) == slot) way.Add(new Link(IdOfTech(tree[branch][next]), "Comes after"));
     }
 
+    var wonders = Wonders.Where(work => NeedOf(Buildings[work]!.Wonder) == (replaces ?? tech)).Select(work => new Link(IdOf(work), "Has to be earned")).ToList();
     var starters = _tribeTypes.Where(type => _tribes[type] is not null && FirstTechOf(type) == tech).ToList();
     var twins = _tribeTypes.SelectMany(type => OwnTechs(type).Where(own => own.Replaces == tech).Select(own => new Link(IdOfTech(own.Id), TechCatalog.TribeName(type)))).ToList();
     return new RuleEntry(IdOfTech(tech), Chapter.Tech, TechCatalog.TechDisplayName(tech), tribe is { } student ? $"Technology of {TechCatalog.TribeName(student)}" : $"Technology, {step} step", TechCatalog.TechStory(tech)) {
@@ -47,6 +48,7 @@ internal sealed partial class Almanac {
       Keywords = "tech research learn",
       Sections = [.. new List<Section?> {
         new("What it gives", [.. given]),
+        wonders.Count == 0 ? null : new Section("Which monument it opens", new Cards(wonders)),
         new("Where it is", new Cards(way)),
         starters.Count == 0 ? null : new Section("Who knows it already", new Cards([.. starters.Select(type => new Link(IdOf(type), "From the start"))])),
         twins.Count == 0 ? null : new Section("What others learn instead", new Cards(twins)) { Aside = true },

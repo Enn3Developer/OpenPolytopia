@@ -75,11 +75,12 @@ internal sealed partial class Almanac {
     if (hint.Length > 0) yield return new Words(hint + ".");
   }
 
+  /// <summary>What one has to know before a deed counts, if anything.</summary>
+  private static string? NeedOf(Wonder wonder) => wonder switch { Wonder.AltarOfPeace => TechIds.MEDITATION, Wonder.EmperorsTomb => TechIds.TRADE, Wonder.TowerOfWisdom => TechIds.PHILOSOPHY, _ => null };
+
   private IEnumerable<Passage> TaskOf(Wonder wonder) {
     yield return new Words($"{TechCatalog.WonderTask(wonder)}. {PlaceOf(Monuments.BuildingOf(wonder))}");
-    // Nobody has done anything yet: what is left is what it asks for.
-    var needs = wonder switch { Wonder.AltarOfPeace => TechIds.MEDITATION, Wonder.EmperorsTomb => TechIds.TRADE, Wonder.TowerOfWisdom => TechIds.PHILOSOPHY, _ => null };
-    if (needs != null) yield return new Cards([ToTech(needs, null)]);
+    if (NeedOf(wonder) is { } needs) yield return new Cards([ToTech(needs, null)]);
     var where = wonder switch { Wonder.EyeOfGod => IdOf(Land.Lighthouse), Wonder.GrandBazaar => Lessons.TRADE, Wonder.ParkOfFortune => Lessons.GROWING, Wonder.GateOfPower => Lessons.FIGHTING, _ => null };
     if (where != null) yield return new Cards([new Link(where)]);
   }

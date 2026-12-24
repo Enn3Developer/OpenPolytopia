@@ -106,8 +106,8 @@ internal static class Lessons {
 
     yield return Lesson(TABLES, "Tables and clocks", "Every match starts at a table. Press New match, change what you like, add some bots, or wait for somebody to sit down.", "lobby clock timer live hours bot team seat host",
       new Section("Two clocks",
-        new Fact("Live", "for those who are all there. You begin with a minute, and every turn adds 8 seconds, 12 for each city and 1 for each unit. Late three times, and you are out"),
-        new Fact("24 hours each", "for those who also have a life. When somebody is late the others can skip the turn, or free the chair")),
+        new Fact("Live", "for those who are all there. You begin with a minute, and every turn adds 8 seconds, 12 for each city and 1 for each unit. Late three times, and you are out."),
+        new Fact("24 hours each", "for those who also have a life. When somebody is late the others can skip the turn, or free the chair.")),
       new Section("While you are away", new Words("The match goes on without you. It waits for you in the lobby, under Your games.")));
   }
 
