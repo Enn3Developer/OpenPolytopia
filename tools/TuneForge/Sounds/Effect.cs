@@ -30,6 +30,29 @@ public static class Booth {
   private const double QUIET = -62;
   private static readonly Seat _seat = new(0.22, 0.62);
 
+  /// <summary>Records the effects into a folder. Those that are already there stay as they are, unless somebody insists.</summary>
+  /// <param name="font">Where the instruments are.</param>
+  /// <param name="folder">Where the files go.</param>
+  /// <param name="force">Whether to record again what is there.</param>
+  /// <param name="only">Parts of the names of those to record, separated by commas; null for all of them.</param>
+  /// <param name="players">Who is to be thanked for the instruments.</param>
+  public static void RecordAll(SoundFont font, string folder, bool force, string? only, string players) {
+    foreach (var effect in Shelf.All(font)) {
+      if (only != null && !only.Split(',').Any(part => effect.Name.Contains(part, StringComparison.OrdinalIgnoreCase))) continue;
+      foreach (var (name, take) in effect.Files.Select((name, i) => (name, i))) {
+        var file = Path.Combine(folder, name + ".wav");
+        if (File.Exists(file) && !force) {
+          Console.WriteLine($"{name}: kept as it is");
+          continue;
+        }
+        var sound = Record(effect, font, take);
+        File.WriteAllBytes(file, Wav.Encode([sound], false, ("INAM", name), ("IART", "OpenPolytopia"), ("ICOP", $"Instruments from {players}")));
+        var (loud, peak) = (Loudness.Loudest(sound, 0.2), Sound.ToDecibels(sound.Max(Math.Abs)));
+        Console.WriteLine($"{name}: {(double)sound.Length / Sound.RATE:F2}s, {loud:F1} LUFS at its loudest, peak {peak:F1} dB");
+      }
+    }
+  }
+
   /// <summary>Records one take, with a single microphone.</summary>
   public static float[] Record(Effect effect, SoundFont font, int number) {
     var take = new Take(font, effect.Seconds, new Dice(effect.Name.Aggregate((uint)number + 1, (hash, c) => (hash * 31) + c)));

@@ -39,19 +39,7 @@ var players = font.Name.StartsWith("MuseScore_General", StringComparison.Ordinal
   : $"{font.Name} ({font.Credits})";
 
 if (isSounds) {
-  foreach (var effect in Shelf.All(font)) {
-    if (only != null && !only.Split(',').Any(part => effect.Name.Contains(part, StringComparison.OrdinalIgnoreCase))) continue;
-    foreach (var (name, take) in effect.Files.Select((name, i) => (name, i))) {
-      var file = Path.Combine(output, name + ".wav");
-      if (File.Exists(file) && !force) {
-        Console.WriteLine($"{name}: kept as it is");
-        continue;
-      }
-      var sound = Booth.Record(effect, font, take);
-      File.WriteAllBytes(file, Wav.Encode([sound], false, ("INAM", name), ("IART", "OpenPolytopia"), ("ICOP", $"Instruments from {players}")));
-      Console.WriteLine($"{name}: {(double)sound.Length / Sound.RATE:F2}s, {Loudness.Loudest(sound, 0.2):F1} LUFS at its loudest, peak {Sound.ToDecibels(sound.Max(Math.Abs)):F1} dB");
-    }
-  }
+  Booth.RecordAll(font, output, force, only, players);
   return 0;
 }
 
