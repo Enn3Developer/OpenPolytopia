@@ -194,6 +194,7 @@ public partial class NetworkNode : Node {
       if (p.Result == GameActionResult.Ok) {
         if (_activeGameClock != null && _activeGameClock.GameId != p.GameId) _activeGameClock = null;
         ActiveGameState = p;
+        if (_gathering != null) _gathering.Now = p;
         (_missed, _gathering) = (_gathering, null);
       }
       OnGameState?.Invoke(p);
@@ -380,11 +381,15 @@ public partial class NetworkNode : Node {
   /// <summary>Whose turn it is in a match that isn't on screen, in a sentence.</summary>
   public string CallFor(YourTurnPacket call) => $"It's {(call.PlayerName.Equals(AccountName, StringComparison.OrdinalIgnoreCase) ? "your" : $"{call.PlayerName}'s")} turn in {call.GameName}";
   public void OpenGame(ulong gameId) => Send(new JoinGamePacket { GameId = gameId });
-  /// <summary>What the player has missed of a match, only once.</summary>
-  public MissedNews? TakeMissed(ulong gameId) {
-    var missed = _missed is { Then: not null } news && news.GameId == gameId ? news : null;
+  /// <summary>
+  /// What the player has missed of a match up to that moment, only once. If the connection comes and goes there can be another
+  /// moment still to come, with a story of its own.
+  /// </summary>
+  public MissedNews? TakeMissed(GameStatePacket now) {
+    ArgumentNullException.ThrowIfNull(now);
+    if (_missed is not { Then: not null } news || news.GameId != now.GameId || (news.Now ?? now) != now) return null;
     _missed = null;
-    return missed;
+    return news;
   }
 
   /// <summary>Gives the computer to another player of the match.</summary>

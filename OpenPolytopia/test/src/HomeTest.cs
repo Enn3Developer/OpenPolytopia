@@ -87,14 +87,14 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
     network.StartLobby(table);
     await Until(() => network.ActiveGameId == table, "The match has to start");
     var hers = network.ActiveGameState!;
-    network.TakeMissed(table).ShouldBeNull("She has just come");
+    network.TakeMissed(network.ActiveGameState!).ShouldBeNull("She has just come");
     network.EndTurn(table, 1);
     network.SitDown(table, 2);
     await Until(() => network.ActiveGameState != hers, "Dario sees the match");
     (network.PlayerId != clara, network.AccountName, network.ActiveGameState!.CurrentPlayer).ShouldBe((true, "Dario", 2u));
-    var missed = network.TakeMissed(table).ShouldNotBeNull("It began without him");
+    var missed = network.TakeMissed(network.ActiveGameState!).ShouldNotBeNull("It began without him");
     (missed.Then!.CurrentPlayer, missed.News.Count).ShouldBe((1u, 1));
-    network.TakeMissed(table).ShouldBeNull("Once is enough");
+    network.TakeMissed(network.ActiveGameState!).ShouldBeNull("Once is enough");
     network.SitBack();
     (network.PlayerId, network.AccountName).ShouldBe((clara, "Clara"));
   });
@@ -111,7 +111,7 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
     network.EndTurn(table, 1);
     network.SitDown(table, 2);
     await Until(() => network.ActiveGameState != hers, "Dario sees the match");
-    network.TakeMissed(table);
+    network.TakeMissed(network.ActiveGameState!);
     NetworkNode.JustSatDown = true;
     var game = GD.Load<PackedScene>("res://src/PolyGame.tscn").Instantiate<PolyGame>();
     TestScene.AddChild(game);

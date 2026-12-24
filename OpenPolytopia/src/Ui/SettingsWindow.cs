@@ -19,7 +19,7 @@ internal sealed partial class SettingsWindow : Control {
     ("P", "Take a picture of the table"),
     ("E", "Throw a token on the table"),
     ("H", "Ask a bot for advice"),
-    ("Alt + click", "Point at a tile for your team"),
+    ("Alt + click", "Point at a tile for the others"),
     ("F1 or ?", "The rulebook"),
     ("M", "Sound on and off"),
     ("F11", "Full screen on and off"),

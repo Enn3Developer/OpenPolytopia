@@ -177,32 +177,31 @@ public partial class SoundManager : Node {
     return takes[_lastTakes[(int)clip] = last];
   }
 
-  /// <summary>Gives a sound to everything that the server tells about the match on screen.</summary>
+  /// <summary>Gives a sound to what the server answers. What happens in the match on screen is heard when it's told, see <see cref="Hear"/>.</summary>
   public void Listen(NetworkNode network) {
     ArgumentNullException.ThrowIfNull(network);
     StopListening();
     _network = network;
-    network.OnTroopMoved += HandleTroopMoved;
-    network.OnCombat += HandleCombat;
-    network.OnTroopTrained += HandleTroopTrained;
-    network.OnTechResearched += HandleTechResearched;
-    network.OnBuildingBuilt += HandleBuildingBuilt;
-    network.OnCityCaptured += HandleCityCaptured;
-    network.OnTurnStarted += HandleTurnStarted;
     network.OnActionResult += HandleActionResult;
   }
 
   public void StopListening() {
     if (_network is not { } network) return;
     _network = null;
-    network.OnTroopMoved -= HandleTroopMoved;
-    network.OnCombat -= HandleCombat;
-    network.OnTroopTrained -= HandleTroopTrained;
-    network.OnTechResearched -= HandleTechResearched;
-    network.OnBuildingBuilt -= HandleBuildingBuilt;
-    network.OnCityCaptured -= HandleCityCaptured;
-    network.OnTurnStarted -= HandleTurnStarted;
     network.OnActionResult -= HandleActionResult;
+  }
+
+  /// <summary>Gives a sound to something that happens in the match on screen, or that has happened while nobody was looking.</summary>
+  public void Hear(IPacket news) {
+    switch (news) {
+      case TroopMovedPacket moved: HandleTroopMoved(moved); break;
+      case CombatPacket combat: HandleCombat(combat); break;
+      case TroopTrainedPacket trained: HandleTroopTrained(trained); break;
+      case TechResearchedPacket researched: HandleTechResearched(researched); break;
+      case BuildingBuiltPacket built: HandleBuildingBuilt(built); break;
+      case CityCapturedPacket captured: HandleCityCaptured(captured); break;
+      case TurnStartedPacket turn: HandleTurnStarted(turn); break;
+    }
   }
 
   private bool IsOtherGame(ulong gameId) =>

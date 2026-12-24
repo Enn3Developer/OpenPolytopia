@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
 using Common.Gameplay;
@@ -317,6 +318,35 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
       });
     }
     finally { story.SetValue(null, null); }
+  }
+
+  /// <summary>There are buttons on the right of the plaque that says whose turn it is, and names can have 32 letters.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestTheClockIsNeverBelowTheButtons() {
+    var hud = new GameHud();
+    TestScene.AddChild(hud);
+    T Part<T>(string field) => (T)typeof(GameHud).GetField(field, ANY)!.GetValue(hud)!;
+    try {
+      foreach (var name in (string[])["Bob", "Master_Of_The_Meeple", "Grandmaster of All Wooden Meeples"]) {
+        foreach (var (turns, mode, left) in ((uint, uint, long)[])[(0, 0, 45_000), (30, 0, 45_000), (30, 1, 90_000_000), (30, 1, 5_400_000)]) {
+          var packet = BuildPacket();
+          (packet.CurrentPlayer, packet.Turn, packet.MaxTurns) = (2, 12, turns);
+          packet.Players.First(player => player.PlayerId == 2).Name = name;
+          var state = new ClientGameState();
+          state.LoadState(packet, 1);
+          hud.RefreshState(state, null);
+          hud.UpdateClock(mode, 2, left, true, false);
+          for (var i = 0; i < 3; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
+          var (plaque, buttons, words) = (Part<PanelContainer>("_turnPlaque").GetGlobalRect(), Part<Button>("_reactionButton").GetGlobalRect(), Part<Label>("_turnLabel"));
+          plaque.End.X.ShouldBeLessThan(buttons.Position.X, $"{name}, {turns} turns, clock {left}");
+          words.Text.ShouldStartWith(name[..Math.Min(name.Length, 8)]);
+          words.Text.ShouldEndWith("'s turn");
+          words.GetThemeFontSize("font_size").ShouldBeGreaterThanOrEqualTo(15);
+        }
+      }
+      Part<Label>("_turnLabel").Text.ShouldContain("…");
+    }
+    finally { hud.QueueFree(); }
   }
 
   [Test]

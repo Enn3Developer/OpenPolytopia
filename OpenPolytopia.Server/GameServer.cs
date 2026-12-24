@@ -435,8 +435,10 @@ public partial class GameServer : IDisposable {
     if (senderPlayerId == 0 || (uint)p.Tile.X >= session.Game.Grid.Size || (uint)p.Tile.Y >= session.Game.Grid.Size) return;
     if (!session.HasExplored(senderPlayerId, p.Tile)) return;
     var outbound = new MapPingPacket { GameId = p.GameId, SenderId = (uint)senderPlayerId, Tile = p.Tile, PingKind = p.PingKind };
+    // In a match with teams what one points at is only for them.
+    var team = session.Game[senderPlayerId]?.TeamId ?? 0;
     foreach (var (pid, connId) in session.Connections) {
-      if (session.HasExplored(pid, p.Tile)) SendTo(connId, outbound);
+      if (session.HasExplored(pid, p.Tile) && (team == 0 || session.Game[pid]?.TeamId == team)) SendTo(connId, outbound);
     }
   }
 
@@ -475,6 +477,10 @@ public partial class GameServer : IDisposable {
       foreach (var (viewerId, connId) in session.Connections)
         SendTo(connId, session.BuildState(viewerId));
       if (session.Game.Turn != prevTurn || session.Game.CurrentPlayer != prevPlayer) {
+        // Who is next has to hear about it, wherever they are.
+        BroadcastGameUpdate(session, (_, update) => new TurnStartedPacket {
+          GameId = session.Id, Turn = session.Game.Turn, PlayerId = (uint)session.Game.CurrentPlayer, Update = update
+        });
         NotifySpectatorsOnTurnAdvance(session);
         ScheduleBotTurnIfNeeded(session);
       }
@@ -702,19 +708,24 @@ public partial class GameServer : IDisposable {
   }
 
   private async Task StartLobbyAsync(LobbyData lobby) {
+    // Whoever is in the middle of another match stays there, and is called when it's their turn like everybody who is away.
     // At home the same person can be in two windows: any of them will do.
     var online = new Dictionary<uint, uint>();
-    foreach (var (connection, account) in _authenticated) online[account] = connection;
+    foreach (var (connection, account) in _authenticated) {
+      if (!_gameManager.IsWatching(connection)) online[account] = connection;
+    }
     var connectionIds = lobby.Players.Where(p => online.ContainsKey(p.PlayerId)).Select(p => online[p.PlayerId]).ToList();
+    var seated = _authenticated.Where(p => lobby[p.Value] != null).Select(p => p.Key).ToList();
     try {
       var session = await _gameManager.CreateGameAsync(lobby, _gameData, onlineConnections: online, startedAt: _timeProvider.GetUtcNow());
       Console.WriteLine($"Starting game for lobby {lobby.Id} with {lobby.PlayersCount} players");
-      BroadcastTo(connectionIds, new GameStartedPacket { LobbyId = lobby.Id, Players = lobby.Players });
+      BroadcastTo(seated, new GameStartedPacket { LobbyId = lobby.Id, Players = lobby.Players });
       foreach (var connId in connectionIds) {
         var viewerId = session.PlayerIdOf(connId);
         SendTo(connId, viewerId != 0 ? session.BuildState(viewerId) : session.BuildState());
       }
       SendClock(session, connectionIds);
+      CallBack(session, session.Game.CurrentPlayer);
       ScheduleBotTurnIfNeeded(session);
     }
     catch (Exception e) {

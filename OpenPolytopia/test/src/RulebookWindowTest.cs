@@ -27,6 +27,8 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
   public void CloseTheStudio() {
     _before = (PortraitStudio.Closed, Leaf.Exposure);
     (PortraitStudio.Closed, Leaf.Exposure) = (true, 0);
+    // Somebody may have read something already.
+    typeof(Rulebook).GetField("_place", ANY)!.SetValue(Shelf, 0);
   }
 
   [CleanupAll]

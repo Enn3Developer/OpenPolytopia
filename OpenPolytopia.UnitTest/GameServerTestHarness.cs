@@ -211,6 +211,7 @@ internal sealed class TempDatabase : IDisposable {
 internal static class TestGames {
   public const uint WORLD_SIZE = 11;
   public const string PASSWORD = "correct horse battery";
+  private static readonly TimeSpan START_TIMEOUT = TimeSpan.FromSeconds(60);
   private static int _counter;
 
   public static string UniqueName(string prefix) => $"{prefix}_{Interlocked.Increment(ref _counter)}";
@@ -218,17 +219,27 @@ internal static class TestGames {
     StartGameAsync(timerMode, host, guest);
 
   public static async Task<ulong> StartGameAsync(uint timerMode, params TestClient[] players) {
+    var id = await SitAndStartAsync(timerMode, players);
+    foreach (var p in players) await p.ExpectAsync<GameStatePacket>(pkt => pkt.GameId == id, START_TIMEOUT);
+    return id;
+  }
+
+  /// <summary>For people who are in the middle of another match: they stay there until they open this one themselves.</summary>
+  public static async Task<ulong> StartAnotherGameAsync(uint timerMode, params TestClient[] players) {
+    var id = await SitAndStartAsync(timerMode, players);
+    foreach (var p in players) (await p.GetStateAsync(id)).Result.ShouldBe(GameActionResult.NotInGame, "Nobody is taken away from a match");
+    foreach (var p in players) await p.JoinGameAsync(id);
+    return id;
+  }
+
+  private static async Task<ulong> SitAndStartAsync(uint timerMode, TestClient[] players) {
     var created = await players[0].CreateLobbyAsync((uint)players.Length, timerMode);
     created.Result.ShouldBe(LobbyActionResult.Ok);
     foreach (var g in players[1..])
       (await g.RequestAsync<JoinLobbyResponsePacket>(new JoinLobbyPacket { LobbyId = created.LobbyId, Tribe = 0 })).Result.ShouldBe(LobbyActionResult.Ok);
     foreach (var p in players)
       (await p.RequestAsync<SetReadyResponsePacket>(new SetReadyPacket { LobbyId = created.LobbyId, Ready = true })).Result.ShouldBe(LobbyActionResult.Ok);
-    var timeout = TimeSpan.FromSeconds(60);
-    foreach (var p in players) {
-      await p.ExpectAsync<GameStartedPacket>(pkt => pkt.LobbyId == created.LobbyId, timeout);
-      await p.ExpectAsync<GameStatePacket>(pkt => pkt.GameId == created.LobbyId, timeout);
-    }
+    foreach (var p in players) await p.ExpectAsync<GameStartedPacket>(pkt => pkt.LobbyId == created.LobbyId, START_TIMEOUT);
     return created.LobbyId;
   }
 

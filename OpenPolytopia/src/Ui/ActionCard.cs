@@ -37,7 +37,8 @@ internal sealed partial class ActionCard : Control {
   /// <param name="special">Whether it stands out among the others.</param>
   public ActionCard(string name, Texture2D picture, float width, Color ground, Action? played, string tooltip = "", bool special = false) {
     (_width, _available) = (width, played != null);
-    MouseFilter = MouseFilterEnum.Pass;
+    // Clicks end here, and don't go on to the board.
+    MouseFilter = MouseFilterEnum.Stop;
     CustomMinimumSize = new Vector2(width, HEIGHT);
     AddChild(_body);
     _body.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -45,6 +46,8 @@ internal sealed partial class ActionCard : Control {
     var card = Ui.Button("", special ? "CardPrimaryButton" : "CardButton", played, tooltip: tooltip);
     card.Disabled = !_available;
     if (!_available) card.MouseDefaultCursorShape = CursorShape.Arrow;
+    // Who is on the button is on the card, too.
+    card.MouseFilter = MouseFilterEnum.Pass;
     _body.AddChild(card);
     card.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 

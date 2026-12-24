@@ -23,6 +23,11 @@ public class BoxLidTest(Node testScene) : TestClass(testScene) {
       lid._Input(Press(Key.Escape));
       (taken, lid.IsDown).ShouldBe((0, true), "Nobody gets rid of it like that");
       lid._Input(Press(Key.Enter));
+      taken.ShouldBe(0, "That was for something else: it's only just there");
+      await FakeServer.UntilAsync(TestScene, () => {
+        if (taken == 0) lid._Input(Press(Key.Enter));
+        return taken > 0;
+      }, "Sooner or later somebody has to be able to take it");
       lid._Input(Press(Key.Enter));
       (taken, lid.IsDown).ShouldBe((1, true), "It waits for the match of who has taken it");
       lid.Open();

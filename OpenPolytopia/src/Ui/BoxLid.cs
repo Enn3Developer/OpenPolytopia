@@ -11,6 +11,8 @@ using Godot;
 public sealed partial class BoxLid : Control {
   private const int PLANKS = 6;
   private const double FALL = 0.36, HOP = 0.20, LIFT = 0.44, PEEK = 0.35;
+  /// <summary>Whoever has just passed the turn may still be pressing keys: for a moment nobody can sit down, not even by mistake.</summary>
+  private const double BREATH = 0.4;
   private const float HOP_HEIGHT = 16f;
 
   private readonly Control _wood = new() { MouseFilter = MouseFilterEnum.Stop };
@@ -67,19 +69,21 @@ public sealed partial class BoxLid : Control {
   public void Ask(string name, TribeType tribe, Color color, uint turn, Action taken, bool falls) {
     (_head.Disc, _head.Portrait) = (color, PortraitStudio.Head(tribe, color));
     (_name.Text, _words.Text) = (name, $"Turn {turn} is yours. Everybody else looks away!");
-    (_ready.Text, _ready.Disabled, _leave.Disabled, _taken) = ($"I'm {name}", false, false, taken);
+    (_ready.Text, _ready.Disabled, _leave.Disabled, _taken) = ($"I'm {name}", true, false, taken);
     _ready.TooltipText = "Enter";
     (IsDown, Visible) = (true, true);
     _move?.Kill();
-    SetHeight(0f);
-    if (!falls) return;
-    SetHeight(1f);
     _move = CreateTween();
-    // Wood on wood: it falls, hops once and stays.
-    _move.TweenMethod(Callable.From<float>(SetHeight), 1f, 0f, FALL).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
-    _move.TweenCallback(Callable.From(() => SoundManager.Instance?.PlayKnock(1f)));
-    _move.TweenMethod(Callable.From<float>(t => _wood.Position = new Vector2(0f, -4f * HOP_HEIGHT * t * (1f - t))), 0f, 1f, HOP);
-    _move.TweenCallback(Callable.From(() => SoundManager.Instance?.PlayKnock(0.4f)));
+    SetHeight(falls ? 1f : 0f);
+    if (falls) {
+      // Wood on wood: it falls, hops once and stays.
+      _move.TweenMethod(Callable.From<float>(SetHeight), 1f, 0f, FALL).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
+      _move.TweenCallback(Callable.From(() => SoundManager.Instance?.PlayKnock(1f)));
+      _move.TweenMethod(Callable.From<float>(t => _wood.Position = new Vector2(0f, -4f * HOP_HEIGHT * t * (1f - t))), 0f, 1f, HOP);
+      _move.TweenCallback(Callable.From(() => SoundManager.Instance?.PlayKnock(0.4f)));
+    }
+    _move.TweenInterval(BREATH);
+    _move.TweenCallback(Callable.From(() => _ready.Disabled = false));
   }
 
   /// <summary>Takes it away.</summary>

@@ -25,7 +25,7 @@ internal static class Lessons {
 
     yield return Lesson(TURN, "Your turn", "Everybody plays in turn. On yours you can do as much as your stars and your units allow, in any order.", "start begin stars money income end",
       new Section("Stars", new Words("Stars pay for everything. At the beginning of your turn every city gives you as many as its level, and the capital one more. What you don't spend stays yours.")),
-      new Section("Units", new Words("Each of them can move and attack once. When nobody has anything left to do the big button turns green: pass the turn on.")),
+      new Section("Units", new Words("Each of them can move once and attack once, but after moving only the ones with Dash can still attack. When nobody has anything left to do the big button turns green: pass the turn on.")),
       new Section("Keys", new Keys(("Space", "Next unit that can act"), ("Enter", "End the turn"))));
 
     yield return Lesson(MOVING, "Moving", "Click a unit to pick it up. The light rings around it are where it can go: click one of them.", "move walk select click unit camera zoom road mountain forest",
@@ -79,7 +79,7 @@ internal static class Lessons {
         new Fact("×1.5", "in forests with Archery, on mountains with Climbing, on water with Aquatism"),
         new Fact("×1.5", "in a city of its own, for units that Fortify"),
         new Fact("×4", "in the same city, with a wall")),
-      new Section("After a victory", new Words("Whoever wins from the next tile takes the place of the loser.")),
+      new Section("After a victory", new Words("Whoever fights hand to hand and wins takes the place of the loser. Those who shoot stay where they are.")),
       new Section("Before it's too late", new Words("Click an enemy to see where it can go, and whom it can reach.")));
 
     yield return Lesson(TRADE, "Roads, ports and trade", "A city that is joined to your capital trades with it: one more person in both.", "road port bridge connect ship embark raft market trade route",
@@ -126,12 +126,13 @@ internal static class Lessons {
         new Fact("Advice", "in a match against bots, one of them tells you what it would do"),
         new Fact("Pictures", "of the table as it is now, on good paper")),
       new Section("What you have missed", new Words("When you come back you see what the others did in the meantime. Space goes straight to now.")),
-      new Section("Keys", new Keys(("E", "Choose a token"), ("H", "Ask for advice"), ("P", "Take a picture"), ("Alt + click", "Point at a tile for your team"))));
+      new Section("Keys", new Keys(("E", "Choose a token"), ("H", "Ask for advice"), ("P", "Take a picture"), ("Alt + click", "Point at a tile for the others"))));
   }
 
   /// <summary>What a score is made of, the small things first.</summary>
   private static IEnumerable<(string Points, string What)> Worth() {
     yield return ($"{ScoreType.DiscoveredTile.ToInt()}", "a tile that you turn over");
+    yield return ($"{ScoreType.TroopSpawned(1, 2).ToInt()}–{ScoreType.TroopSpawned(1, 8).ToInt()}", "a unit, until you lose it");
     yield return ($"{ScoreType.ClaimedTile.ToInt()}", "a tile inside your borders");
     yield return ($"{ScoreType.CityLevelUp(1).ToInt()}", "a level of a city");
     yield return ($"{ScoreType.VillageConquered.ToInt()}", "a village or a city that you take, or a temple");

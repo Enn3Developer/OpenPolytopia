@@ -105,7 +105,7 @@ public partial class PolyGame : Node3D {
 
   /// <summary>Shows the match, starting from where the player left it if something has happened since.</summary>
   private void ShowMatch(GameStatePacket now) {
-    if (_network.TakeMissed(now.GameId) is { } missed && !now.Over) CatchUp(missed, now);
+    if (_network.TakeMissed(now) is { } missed && !now.Over) CatchUp(missed, now);
     else ApplyFullState(now);
     UncoverTheTable(now);
   }
@@ -243,6 +243,7 @@ public partial class PolyGame : Node3D {
     Hear<ReactionPacket>(heard => _network.OnReaction += heard, heard => _network.OnReaction -= heard, OnReaction);
     Sub(() => _network.OnAdvice += OnAdvice, () => _network.OnAdvice -= OnAdvice);
     Sub(() => _network.OnCalledBack += OnCalledBack, () => _network.OnCalledBack -= OnCalledBack);
+    Sub(() => _network.OnGameStarted += OnAnotherGameStarted, () => _network.OnGameStarted -= OnAnotherGameStarted);
     Hear<TurnStartedPacket>(heard => _network.OnTurnStarted += heard, heard => _network.OnTurnStarted -= heard, OnTurnStarted);
     Hear<PlayerEliminatedPacket>(heard => _network.OnPlayerEliminated += heard, heard => _network.OnPlayerEliminated -= heard, OnPlayerEliminated);
     Hear<GameOverPacket>(heard => _network.OnGameOver += heard, heard => _network.OnGameOver -= heard, OnGameOver);
@@ -564,7 +565,7 @@ public partial class PolyGame : Node3D {
     }
     if (_state.GameId != 0 && packet.GameId != _state.GameId) return;
     if (_passing) ChangeSeats();
-    else if (_state.GameId != 0 && _network.TakeMissed(packet.GameId) is { } missed && !packet.Over) CatchUp(missed, packet);
+    else if (_state.GameId != 0 && _network.TakeMissed(packet) is { } missed && !packet.Over) CatchUp(missed, packet);
     else ApplyFullState(packet);
   }
 
@@ -724,6 +725,14 @@ public partial class PolyGame : Node3D {
     Rulebook.Tell(_network.CallFor(call));
     _hud.ShowToast(_network.CallFor(call), UiTheme.Success);
     _hud.AddActivity(_network.CallFor(call), UiTheme.Success);
+  }
+
+  /// <summary>Somebody else has begun a match that the player was waiting for. This one goes on.</summary>
+  private void OnAnotherGameStarted(GameStartedPacket started) {
+    if (started.LobbyId == _state.GameId || _network.Lobbies.FirstOrDefault(table => table.Id == started.LobbyId) is not { } table) return;
+    SoundManager.Instance?.PlaySelect();
+    _hud.ShowToast($"{table.Name} has started", UiTheme.Sea);
+    _hud.AddActivity($"{table.Name} has started", UiTheme.Sea);
   }
 
   private void OnTurnStarted(TurnStartedPacket packet) {

@@ -223,7 +223,7 @@ internal sealed partial class Almanac {
       new Section("When an enemy walks in", new Words("As long as they stand there you get no stars from it. On their next turn it can be theirs.")));
     yield return Write(Land.Ruin, "Place", "Something was here before all of you. Some of it is still inside.", "temple treasure explore examine",
       new Section("What to do with it", new Words("A unit that starts its turn there can look inside. It finds one of these:"),
-        new Fact("Stars", $"{TileActions.RUIN_STARS} of them"), new Fact("Knowledge", "a technology that you could learn next, for free"), new Fact("People", "three more in your capital"), new Fact("An explorer", "who goes and turns over the land around"), new Fact("A veteran", "who has waited there for you")),
+        new Fact("Stars", $"{TileActions.RUIN_STARS} of them"), new Fact("Knowledge", "a technology that you could learn next, for free"), new Fact("People", "three more in your capital"), new Fact("An explorer", "who goes and turns over the land around"), new Fact("A veteran", "who has waited there for you"), new Fact("A sunken city", "at sea, and only for Aquarion: it comes up again, and it's theirs")),
       new Section("Who feels them", new Words("Even below the clouds:"), new Cards([new Link(IdOf(TribeType.Elyrion))])));
     yield return Write(Land.Lighthouse, "Place", "One in each corner of the map. The light is always on, and nobody has ever met the keeper.", "corner explore",
       new Section("What it does", new Words("Finding one brings a new person to your capital, no matter who has been there before."), new Cards([new Link(IdOf(BuildingType.EyeOfGod), "For all four")])),

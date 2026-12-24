@@ -79,7 +79,11 @@ public class TransportSecurityTest {
       using var untrusted = new ClientConnection("localhost", tlsPort, true);
       await Should.ThrowAsync<AuthenticationException>(untrusted.ConnectAsync().WaitAsync(_timeout));
       untrusted.Connected.ShouldBeFalse();
+    }
 
+    // Another server: the first one may count the client that has turned it down a moment later.
+    (tlsServer, tlsPort) = await StartServerAsync(cert);
+    using (tlsServer) {
       var connected = 0;
       tlsServer.OnClientConnected += _ => Interlocked.Increment(ref connected);
       using var plaintext = new ClientConnection("127.0.0.1", tlsPort, false);

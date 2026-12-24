@@ -10,6 +10,8 @@ public sealed class MissedNews(ulong gameId, uint count) {
   public ulong GameId => gameId;
   public GameStatePacket? Then { get; private set; }
   public List<IPacket> News { get; } = [];
+  /// <summary>How the match is after all of them; null as long as it hasn't arrived.</summary>
+  public GameStatePacket? Now { get; internal set; }
 
   /// <summary>Takes the next packet from the server if it belongs here. The first one that doesn't is the match as it is now.</summary>
   internal bool Take(IPacket packet) {

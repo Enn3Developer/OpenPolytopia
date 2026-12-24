@@ -118,7 +118,8 @@ internal sealed partial class StepNotes : Control {
   /// <summary>The board moves under the notes, and buttons come and go: whoever points at something has to follow it.</summary>
   public override void _Process(double delta) {
     if (_note is not { } note || _hint is not { } hint) return;
-    if (TargetOf(hint) is not { } target) {
+    // A note about something that can't be seen would only be in the way.
+    if (TargetOf(hint) is not { } target || !new Rect2(Vector2.Zero, Size).HasPoint(target.GetCenter())) {
       note.Visible = false;
       return;
     }
@@ -160,11 +161,13 @@ internal sealed partial class StepNotes : Control {
       var way = (target.Size * (side.X != 0f && side.Y != 0f ? 0.30f : 0.5f)) + (size * 0.5f) + new Vector2(GAP, GAP);
       return new Rect2(target.GetCenter() - (size * 0.5f) + (side * way), size);
     }
+    // Where there is no room it's pushed back into the screen, and that's where it could cover something.
+    Rect2 Inside(Rect2 place) => place with { Position = place.Position.Clamp(screen.Position, (screen.End - size).Max(screen.Position)) };
     var costs = _sides.Select((side, order) => {
-      var place = At(side);
-      return ((size.X * size.Y) - place.Intersection(screen).Area) * 3f + taken.Sum(part => place.Intersection(part).Area) + (order * 600f);
+      var (wanted, place) = (At(side), Inside(At(side)));
+      return (((size.X * size.Y) - wanted.Intersection(place).Area) * 0.5f) + (taken.Sum(part => place.Intersection(part).Area) * 3f) + (order * 600f);
     }).ToList();
     if (_side is not { } now || costs[now] > costs.Min() + (size.X * size.Y * 0.3f)) _side = costs.IndexOf(costs.Min());
-    return At(_sides[_side.Value]).Position.Clamp(screen.Position, (screen.End - size).Max(screen.Position));
+    return Inside(At(_sides[_side.Value])).Position;
   }
 }

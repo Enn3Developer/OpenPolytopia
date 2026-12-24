@@ -35,8 +35,14 @@ internal static class WaysIn {
   public static void Explains(this Control card, Func<string> subject, float top = 6f, Control? on = null) {
     void Open() => Rulebook.Instance?.Open(subject());
     var mark = Ui.IconButton("book", Open, "Read about it in the rulebook (right click)");
-    // Whoever goes from the card to the mark is still on the card.
+    // Whoever goes from the card to the mark is still on the card. But a button lets a click go on to what is around it, and
+    // whoever wants to read about a card doesn't want to play it.
     (mark.MouseFilter, mark.Visible) = (Control.MouseFilterEnum.Pass, false);
+    mark.GuiInput += input => {
+      if (input is not InputEventMouseButton { ButtonIndex: MouseButton.Left } click) return;
+      mark.AcceptEvent();
+      if (!click.Pressed && new Rect2(Vector2.Zero, mark.Size).HasPoint(click.Position)) mark.EmitSignal(BaseButton.SignalName.Pressed);
+    };
     // Some cards are dark, and it has to be seen on all of them.
     mark.AddThemeStyleboxOverride("normal", new CarvedBox { Face = UiTheme.Paper, Cut = 8f, Bevel = 0f, Depth = 0f });
     (on ?? card).AddChild(mark);

@@ -110,7 +110,8 @@ public class PlaylistTest(Node testScene) : TestClass(testScene) {
         band.OnRound();
         titles.ShouldBe(["Opening the Box", ""], "Back at its beginning it leaves room for the others");
         Hurry();
-        titles[2..].ShouldBe(["Happily Snowed In"]);
+        // Which of the two depends on what somebody has already heard today.
+        titles[2..].ShouldHaveSingleItem().ShouldBeOneOf("Happily Snowed In", "Sleep on It");
       });
     }
     finally {

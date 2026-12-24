@@ -19,6 +19,8 @@ public class GameManager {
     foreach (var session in _sessions.Take(s => s.PlayerIdOfAccount(accountId) != 0)) session.Rename(accountId, name);
   }
   public GameSession? FindByConnection(uint connectionId) => _sessions.Values.FirstOrDefault(s => s.PlayerIdOf(connectionId) != 0);
+  /// <summary>Whether somebody has a match in front of them, theirs or not.</summary>
+  public bool IsWatching(uint connectionId) => _sessions.Values.Any(s => s.PlayerIdOf(connectionId) != 0 || s.IsSpectator(connectionId));
   public IEnumerable<GameSession> FindByAccount(uint accountId) => _sessions.Values.Where(s => s.PlayerIdOfAccount(accountId) != 0);
   public void Disconnect(uint connectionId) {
     foreach (var session in _sessions.Values) {

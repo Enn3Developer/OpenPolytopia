@@ -172,12 +172,13 @@ public partial class GameHud : CanvasLayer {
     _overdueRow.Visible = canResolveOverdue;
 
     // When a turn lasts a whole day, the clock only matters towards the end.
+    var before = _clockLabel.Visible ? _clockLabel.Text.Length : 0;
     _clockLabel.Visible = hasClock && (timerMode == 0 || remainingMs < CLOCK_MATTERS_MS);
-    if (!_clockLabel.Visible) return;
-
     var left = TimeSpan.FromMilliseconds(Math.Max(0L, remainingMs));
-    _clockLabel.Text = remainingMs <= 0 ? "Overdue" : left.TotalHours >= 1.0 ? $"{(int)left.TotalHours}h {left.Minutes:D2}m" : $"{left.Minutes}:{left.Seconds:D2}";
+    _clockLabel.Text = !_clockLabel.Visible ? "" : remainingMs <= 0 ? "Overdue" : left.TotalHours >= 1.0 ? $"{(int)left.TotalHours}h {left.Minutes:D2}m" : $"{left.Minutes}:{left.Seconds:D2}";
     _clockLabel.Paint(remainingMs < 30_000 ? UiTheme.BrassLight : UiTheme.Cream);
+    // It takes room away from the name next to it.
+    if (_clockLabel.Text.Length != before) FitTurn();
   }
 
   // Messages ----------------------------------------------------------------------------------------------------
