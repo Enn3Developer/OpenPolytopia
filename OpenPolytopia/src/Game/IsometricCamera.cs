@@ -316,7 +316,7 @@ public partial class IsometricCamera : Node3D {
   }
 
   private void HandleKeyboardControls(float dt) {
-    if (IsTextInputFocused()) return;
+    if (IsTextInputFocused() || Rulebook.IsOpen) return;
 
     var input = Vector2.Zero;
     bool Pressed(Key letter, Key arrow) => Input.IsKeyPressed(letter) || (PansWithArrows && Input.IsKeyPressed(arrow));

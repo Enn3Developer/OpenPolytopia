@@ -15,6 +15,8 @@ public partial class PortraitStudio : Node {
   private const int FILM = 288;
   private const int BLANK = 96;
   private const int DARK = 2;
+  /// <summary>Big pictures take up a lot of memory: only the last ones are kept for who comes back.</summary>
+  private const int PLATES = 14;
   private const float DISTANCE = 6f;
   private const float FRONT = 45f;
 
@@ -30,6 +32,8 @@ public partial class PortraitStudio : Node {
 
   private static readonly Dictionary<string, ImageTexture> _album = [];
   private static readonly Queue<Order> _orders = [];
+  /// <summary>The big ones, the last one asked for at the end.</summary>
+  private static readonly List<string> _plates = [];
   private static PortraitStudio? _instance;
 
   private readonly ModelLibrary _models = new();
@@ -37,6 +41,12 @@ public partial class PortraitStudio : Node {
 
   /// <summary>Whether some picture has been asked for and is not ready yet.</summary>
   internal static bool Busy => _orders.Count > 0 || (IsInstanceValid(_instance) && _instance!._booths.Exists(booth => booth.Current != null));
+
+  /// <summary>
+  /// Whether nobody takes pictures: whoever asks gets an empty one. Tests that only read what is written don't want to wait
+  /// for hundreds of them, and without a screen there is nothing to see.
+  /// </summary>
+  internal static bool Closed { get; set; } = DisplayServer.GetName() == "headless";
 
   // Orders -----------------------------------------------------------------------------------------------------
 
@@ -75,11 +85,27 @@ public partial class PortraitStudio : Node {
     return letters;
   }, -16f, new Vector2I(1600, 330));
 
+  /// <summary>A big picture of a whole scene, for the pages of a book: as wide and high as the film if there is enough to see.</summary>
+  public static Texture2D Plate(string key, Func<ModelLibrary, Node3D> pose, Vector2I film, float pitch) {
+    key = "plate/" + key;
+    _plates.Remove(key);
+    _plates.Add(key);
+    // Whoever is still showing it keeps it alive.
+    for (; _plates.Count > PLATES; _plates.RemoveAt(0)) _album.Remove(_plates[0]);
+    return Take(key, pose, pitch, film);
+  }
+
+  /// <summary>Lets go of the big pictures: nobody is looking at them any more.</summary>
+  public static void ForgetPlates() {
+    foreach (var key in _plates) _album.Remove(key);
+    _plates.Clear();
+  }
+
   private static ImageTexture Take(string key, Func<ModelLibrary, Node3D> pose, float pitch, Vector2I? film = null) {
     if (_album.TryGetValue(key, out var print)) return print;
     print = ImageTexture.CreateFromImage(Image.CreateEmpty(BLANK, BLANK, false, Image.Format.Rgba8));
+    if (Closed) return print;
     _album[key] = print;
-    if (DisplayServer.GetName() == "headless") return print;
 
     _orders.Enqueue(new Order(print, pose, pitch, film ?? new Vector2I(FILM, FILM)));
     if (_instance == null || !IsInstanceValid(_instance)) {
@@ -115,6 +141,7 @@ public partial class PortraitStudio : Node {
   public override void _ExitTree() {
     _models.Clear();
     _album.Clear();
+    _plates.Clear();
     _orders.Clear();
     if (_instance == this) _instance = null;
   }
@@ -158,14 +185,19 @@ public partial class PortraitStudio : Node {
 
   private static void Measure(Node node, Transform3D parent, Basis toView, ref Vector3 low, ref Vector3 high) {
     var at = node is Node3D spatial ? parent * spatial.Transform : parent;
-    if (node is MeshInstance3D { Mesh: { } mesh }) {
-      var box = mesh.GetAabb();
-      for (var i = 0; i < 8; i++) {
-        var corner = toView * (at * box.GetEndpoint(i));
-        (low, high) = (low.Min(corner), high.Max(corner));
-      }
+    if (node is MeshInstance3D { Mesh: { } mesh }) Measure(mesh, toView, at, ref low, ref high);
+    else if (node is MultiMeshInstance3D { Visible: true, Multimesh: { Mesh: { } copied } many }) {
+      for (var i = 0; i < many.VisibleInstanceCount; i++) Measure(copied, toView, at * many.GetInstanceTransform(i), ref low, ref high);
     }
     foreach (var child in node.GetChildren()) Measure(child, at, toView, ref low, ref high);
+  }
+
+  private static void Measure(Mesh mesh, Basis toView, Transform3D at, ref Vector3 low, ref Vector3 high) {
+    var box = mesh.GetAabb();
+    for (var i = 0; i < 8; i++) {
+      var corner = toView * (at * box.GetEndpoint(i));
+      (low, high) = (low.Min(corner), high.Max(corner));
+    }
   }
 
   private static void Develop(Booth booth) {

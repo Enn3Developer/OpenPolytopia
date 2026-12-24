@@ -92,6 +92,7 @@ public partial class TechTreeOverlay : Control {
       foreach (var card in track.Cards) {
         card.MouseEntered += () => Describe(card);
         card.MouseExited += ShowHint;
+        card.Explains(() => Almanac.IdOfTech(card.Info.Id), top: 32f);
         card.Pressed += () => {
           if (!card.Disabled) OnResearchRequested?.Invoke(card.Info.Id);
         };

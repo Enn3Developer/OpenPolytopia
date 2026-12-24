@@ -149,6 +149,7 @@ public partial class Settings : Node {
     SetProcess(false);
     // Nothing is new for who has just arrived.
     if (_file.Load(FILE) != Error.Ok && Profiles.All.Count == 0) LastIssue = Gazette.ISSUE;
+    GreetNewcomers();
     SetVolumes();
     SetQuality();
     if (_file.GetValue(VIEW, "fullscreen", false).AsBool()) Fullscreen = true;

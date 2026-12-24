@@ -48,6 +48,9 @@ A few things to keep, so that a piece still looks like part of the set:
   keeps them away from what is known by about their size: a wider or taller model needs more room, and a test tells.
 - Tiles are turned over when they are discovered, and are open below: their underside is never seen, because the game
   puts the covered one and the land back to back.
+- `table/page` is the sheet that turns in the rulebook: flat, one unit wide and long, with the spine along Z.
+  `shaders/page.gdshader` bends it and prints a page on each side, and a tab is a smaller piece of the same sheet. It can
+  only bend where it is divided.
 - The line of ink around the units comes from `shaders/outline.gdshader`. Sharp edges have a normal for each face,
   and the line would break there, so the second UV map of `units/` and `heads/` holds the direction in between,
   folded into a square. It is optional: without it the line still works, only with small gaps at the corners.

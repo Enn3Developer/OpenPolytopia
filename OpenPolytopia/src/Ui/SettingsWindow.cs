@@ -20,13 +20,14 @@ internal sealed partial class SettingsWindow : Control {
     ("E", "Throw a token on the table"),
     ("H", "Ask a bot for advice"),
     ("Alt + click", "Point at a tile for your team"),
+    ("F1 or ?", "The rulebook"),
     ("M", "Sound on and off"),
     ("F11", "Full screen on and off"),
     ("Esc", "Go back"),
   ];
 
   private HSlider _music = null!, _effects = null!;
-  private CheckBox _silence = null!, _fullscreen = null!, _lighter = null!, _follow = null!, _botsTalk = null!;
+  private CheckBox _silence = null!, _fullscreen = null!, _lighter = null!, _follow = null!, _botsTalk = null!, _notes = null!;
   private OptionButton _light = null!;
   private Label _playing = null!;
   private Control _stage = null!;
@@ -56,9 +57,11 @@ internal sealed partial class SettingsWindow : Control {
       SoundManager.Instance?.PlayClick();
     };
     _botsTalk = Check("Let the bots talk", on => Settings.Instance!.BotsTalk = on);
+    _notes = Check("Notes for beginners", on => Settings.Instance!.Notes = on);
+    _notes.TooltipText = "A few words next to what can be done, until the end of a match";
     _playing = Ui.Text("", "Caption");
     var music = Ui.Column(2, _music, _playing);
-    var choices = Ui.Column(13, Line("note", "Music", music), Line("bell", "Effects", _effects), Line("torch", "Light", _light), Ui.Rule(), _silence, _fullscreen, _lighter, _follow, _botsTalk);
+    var choices = Ui.Column(13, Line("note", "Music", music), Line("bell", "Effects", _effects), Line("torch", "Light", _light), Ui.Rule(), _silence, _fullscreen, _lighter, _follow, _botsTalk, _notes);
 
     var keys = new GridContainer { Columns = 2, MouseFilter = MouseFilterEnum.Ignore };
     keys.AddThemeConstantOverride("h_separation", 14);
@@ -122,7 +125,7 @@ internal sealed partial class SettingsWindow : Control {
     _reading = true;
     (_music.Value, _effects.Value) = (settings.Music, settings.Effects);
     (_silence.ButtonPressed, _fullscreen.ButtonPressed) = (settings.Muted, settings.Fullscreen);
-    (_lighter.ButtonPressed, _follow.ButtonPressed, _botsTalk.ButtonPressed) = (settings.Lighter, settings.Follow, settings.BotsTalk);
+    (_lighter.ButtonPressed, _follow.ButtonPressed, _botsTalk.ButtonPressed, _notes.ButtonPressed) = (settings.Lighter, settings.Follow, settings.BotsTalk, settings.Notes);
     _light.Select(_light.GetItemIndex((int)settings.Light));
     _reading = false;
   }

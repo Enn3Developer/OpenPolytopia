@@ -123,6 +123,7 @@ internal sealed partial class TribePicker : Control {
     card.TooltipText = owner != null ? $"{owner} plays {TechCatalog.TribeName(tribe)}" : "";
     card.MouseEntered += () => Describe(tribe);
     card.MouseExited += () => Describe(_current);
+    card.Explains(() => Almanac.IdOf(tribe));
 
     var disc = owner != null ? UiTheme.PaperEdge : _color;
     var medallion = new Medallion(HEAD, disc, PortraitStudio.Head(tribe, _color)).Centered();

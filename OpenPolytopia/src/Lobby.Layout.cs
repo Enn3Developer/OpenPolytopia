@@ -82,7 +82,7 @@ public partial class Lobby {
   // Top ---------------------------------------------------------------------------------------------------------
 
   private void BuildHeader() {
-    var name = Ui.Picture(PortraitStudio.Wordmark(), 262f, 56f);
+    var name = Ui.Picture(PortraitStudio.Wordmark(), 236f, 56f);
     _tabPlayButton = Ui.Toggle("Play", "WoodTabButton", _ => { });
     _tabLeaderboardButton = Ui.Toggle("Leaderboard", "WoodTabButton", _ => { });
     _tabHistoryButton = Ui.Toggle("Profile & History", "WoodTabButton", _ => { });
@@ -105,6 +105,7 @@ public partial class Lobby {
     AddChild(header);
     header.SetAnchorsAndOffsetsPreset(LayoutPreset.TopWide);
     (header.OffsetLeft, header.OffsetRight, header.OffsetTop) = (MARGIN - 4f, -MARGIN, 16f);
+    settings.LeaveRulebook();
   }
 
   // Tables --------------------------------------------------------------------------------------------------------

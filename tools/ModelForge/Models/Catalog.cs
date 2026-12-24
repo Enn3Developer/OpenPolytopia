@@ -20,6 +20,7 @@ public static class Catalog {
     .. Markers.All(),
     .. Tokens.All(),
     .. Faces.All(),
+    .. Book.All(),
     .. Wordmark.All(),
   ];
 }

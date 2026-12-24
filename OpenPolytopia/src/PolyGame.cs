@@ -719,6 +719,7 @@ public partial class PolyGame : Node3D {
     (_selectedTile, _looksAtGround) = (null, false);
     _hud.CloseCityRewardModal();
     RecomputeSelectionAndRefresh();
+    Rulebook.Tell(packet.PlayerId == _state.MyPlayerId ? "It's your turn" : "");
 
     var turnSubtitle = _state.MaxTurns > 0 ? $"Turn {packet.Turn} of {_state.MaxTurns}" : $"Turn {packet.Turn}";
     if (packet.PlayerId == _state.MyPlayerId) {
@@ -745,6 +746,7 @@ public partial class PolyGame : Node3D {
   private void OnGameOver(GameOverPacket packet) {
     if (packet.GameId != _state.GameId) return;
     _state.ApplyGameOver(packet);
+    Rulebook.Tell("The match is over");
     var won = packet.Winner != 0 && packet.Winner == _state.MyPlayerId;
     MusicPlayer.Instance?.Play(won ? Mood.Victory : Mood.Defeat);
     // Who plays without music still hears how it ended.

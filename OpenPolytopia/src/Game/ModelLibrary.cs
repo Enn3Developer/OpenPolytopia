@@ -133,7 +133,7 @@ public sealed class ModelLibrary {
     }
   }
 
-  private static string SnakeCase(string name) {
+  internal static string SnakeCase(string name) {
     var text = new StringBuilder();
     foreach (var c in name) {
       if (char.IsUpper(c) && text.Length > 0) text.Append('_');

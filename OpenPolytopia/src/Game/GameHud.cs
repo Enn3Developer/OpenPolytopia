@@ -99,6 +99,7 @@ public partial class GameHud : CanvasLayer {
 
   public override void _Ready() {
     EnsureBuilt();
+    Rulebook.Instance?.Welcome(this);
   }
 
   public override void _Process(double delta) {
@@ -136,6 +137,7 @@ public partial class GameHud : CanvasLayer {
     if (_scoreboardPanel.Visible) RefreshScoreboard(state);
     if (_monumentsPanel.Visible) RefreshMonuments(state);
     if (_mapPanel.Visible) _minimap.Refresh(state, selectedTile);
+    _notes.Look(state, selectedTile, ground);
   }
 
   public void RefreshHover(

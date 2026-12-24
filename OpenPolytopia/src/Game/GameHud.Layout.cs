@@ -104,6 +104,7 @@ public partial class GameHud {
     BuildTopRow();
     BuildTurnButtons();
     BuildSelection();
+    BuildNotes();
     BuildSidePanels();
     BuildMessages();
     BuildVoices();
@@ -166,6 +167,7 @@ public partial class GameHud {
     menu.Dress(PortraitStudio.Model("table/compass", UiTheme.Sea, 45f, -62f), 36);
     _reactionButton = Ui.TokenButton("", "FloatButton", "face_laugh", 34, ToggleReactions, "Tokens to throw, and advice (E)");
     foreach (var button in (Button[])[_reactionButton, tech, menu]) button.CustomMinimumSize = new Vector2(0f, 56f);
+    _techButton = tech;
 
     // Red dot on the corner of the menu while there are messages to read.
     _unreadLabel = Ui.Text("1", "Pill", Colors.White, HorizontalAlignment.Center);
@@ -259,6 +261,10 @@ public partial class GameHud {
       OpenSide(null);
       OnPicturePressed?.Invoke();
     }), "camera", "P");
+    var rulebook = MenuRow(Ui.Button("Rulebook", "RowButton", () => {
+      OpenSide(null);
+      Rulebook.Instance?.Open();
+    }), "rulebook", "F1");
     var settings = MenuRow(Ui.Button("Settings", "RowButton", () => {
       OpenSide(null);
       _settings.Open();
@@ -267,7 +273,7 @@ public partial class GameHud {
     _resignButton = MenuRow(Ui.Button("Resign", "RowButton", AskResign), "flag");
 
     _menuPanel = Ui.Panel("", Ui.Column(0,
-      _playersToggle, _monumentsToggle, _chatToggle, _mapToggle, _logToggle, capital, picture, Ui.Rule(), settings, _lobbyButton, _resignButton));
+      _playersToggle, _monumentsToggle, _chatToggle, _mapToggle, _logToggle, capital, picture, Ui.Rule(), rulebook, settings, _lobbyButton, _resignButton));
     _menuPanel.CustomMinimumSize = new Vector2(290f, 0f);
     _menuPanel.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
     _menuPanel.Visible = false;

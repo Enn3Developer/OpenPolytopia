@@ -20,6 +20,10 @@ internal sealed partial class ActionCard : Control {
   private readonly Control _body = new() { MouseFilter = MouseFilterEnum.Ignore };
   private readonly float _width;
   private readonly bool _available;
+
+  /// <summary>Whether it can be played now.</summary>
+  public bool IsAvailable => _available;
+
   private Tween? _raise;
 
   public ActionCard() : this("", UiTheme.Icon("star"), MAX_WIDTH, UiTheme.PaperShade, null) { }
@@ -81,6 +85,12 @@ internal sealed partial class ActionCard : Control {
 
   /// <summary>A word on the picture, for what cannot be done yet.</summary>
   public ActionCard Says(string text) => Tag(Ui.Text(text, "Pill"));
+
+  /// <summary>Knows its page in the rulebook.</summary>
+  public ActionCard ReadsAbout(string entry) {
+    this.Explains(() => entry, top: 4f, on: _body);
+    return this;
+  }
 
   private ActionCard Tag(Control content) {
     var tag = Ui.Panel("", content);

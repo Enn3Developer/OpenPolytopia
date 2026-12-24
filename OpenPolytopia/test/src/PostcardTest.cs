@@ -43,7 +43,7 @@ public class PostcardTest(Node testScene) : TestClass(testScene) {
     var folder = Path.GetTempPath();
     Path.GetFileName(Postcard.FreeName(folder, "Who? Me: \"never\" / always...")).ShouldBe("Who Me never  always.png");
     Path.GetFileName(Postcard.FreeName(folder, "../../..")).ShouldBe("OpenPolytopia.png");
-    Path.GetFileName(Postcard.FreeName(folder, "L'Ambasciatore è qui")).ShouldBe("L'Ambasciatore è qui.png");
+    Path.GetFileName(Postcard.FreeName(folder, "Who's là")).ShouldBe("Who's là.png");
   }
 
   private async Task WithAnAlbumAsync(Func<Postcard, string, Task> test) {
