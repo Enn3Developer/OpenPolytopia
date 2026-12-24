@@ -180,6 +180,19 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
 
   // The paper ----------------------------------------------------------------------------------------------------------------
 
+  /// <summary>Nobody gets both the notes of a beginner and the news about what has changed.</summary>
+  [Test]
+  public void TestOldFriendsAreNotTakenForBeginners() {
+    foreach (var areNew in (bool[])[true, false]) {
+      var settings = new Settings();
+      settings.Greet(areNew);
+      (settings.Notes, settings.LastIssue == Gazette.ISSUE).ShouldBe((areNew, areNew));
+      settings.Greet(!areNew);
+      settings.Notes.ShouldBe(areNew, "It was decided the first time");
+      settings.Free();
+    }
+  }
+
   [Test]
   public void TestNotesEndWithTheFirstMatch() => WithNotes((hud, notes, settings) => {
     var game = NewMatch();

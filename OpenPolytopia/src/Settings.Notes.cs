@@ -22,8 +22,12 @@ public partial class Settings {
     set => Keep(NOTES, "done", (int)value);
   }
 
-  /// <summary>Somebody who has already set a table with an older version of the game knows how it goes.</summary>
-  private void GreetNewcomers() {
-    if (!_file.HasSection(NOTES)) _file.SetValue(NOTES, "shown", !_file.HasSection(TABLE));
+  /// <summary>
+  /// Whoever has just arrived wants to know how it goes, and nothing is news to them. Whoever has had an older version of the game
+  /// knows how it goes, and gets the gazette.
+  /// </summary>
+  internal void Greet(bool areNew) {
+    if (areNew) LastIssue = Gazette.ISSUE;
+    if (!_file.HasSection(NOTES)) _file.SetValue(NOTES, "shown", areNew);
   }
 }

@@ -150,9 +150,7 @@ public partial class Settings : Node {
   public override void _EnterTree() {
     Instance ??= this;
     SetProcess(false);
-    // Nothing is new for who has just arrived.
-    if (_file.Load(FILE) != Error.Ok && Profiles.All.Count == 0) LastIssue = Gazette.ISSUE;
-    GreetNewcomers();
+    Greet(areNew: _file.Load(FILE) != Error.Ok && Profiles.All.Count == 0);
     SetVolumes();
     SetQuality();
     if (_file.GetValue(VIEW, "fullscreen", false).AsBool()) Fullscreen = true;
