@@ -31,7 +31,8 @@ public sealed record Unit(string Name, string Place, bool HadOld, bool HasNew, l
 /// <param name="Phase">How far it is.</param>
 /// <param name="Units">What changes places, in this order.</param>
 /// <param name="Starter">The process of the new version that is trying to show its first screen; 0 if nobody has started it yet.</param>
-public sealed record Journal(string From, string To, Phase Phase, IReadOnlyList<Unit> Units, int Starter = 0);
+/// <param name="Rescues">How many times somebody was sent to finish what was left half done.</param>
+public sealed record Journal(string From, string To, Phase Phase, IReadOnlyList<Unit> Units, int Starter = 0, int Rescues = 0);
 
 /// <summary>A version that was going to be put in place, and isn't.</summary>
 /// <param name="Version">Which one.</param>

@@ -41,16 +41,25 @@ public sealed class Handover {
     _installer = new Installer(game, _workshop, _log);
   }
 
-  /// <summary>One line in the log. There is nothing to do about it if it can't be written.</summary>
+  /// <summary>One line in the log. Two versions write in it at the same time, and each has to wait for its turn. If it can't be written there is nothing to do about it.</summary>
   public static void Write(string? logFile, string line) {
     if (logFile == null) return;
-    const int longest = 512 * 1024;
-    try {
-      if (new FileInfo(logFile) is { Exists: true, Length: > longest }) File.Delete(logFile);
-      File.AppendAllText(logFile, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [{Environment.ProcessId}] {line}\n");
+    const int longest = 512 * 1024, patience = 50;
+    for (var tries = 0; tries < patience; tries++) {
+      try {
+        using var file = new FileStream(logFile, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+        if (file.Length > longest) file.SetLength(0);
+        file.Seek(0, SeekOrigin.End);
+        file.Write(System.Text.Encoding.UTF8.GetBytes($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [{Environment.ProcessId}] {line}\n"));
+        return;
+      }
+      catch (Exception e) when (e is DirectoryNotFoundException or UnauthorizedAccessException) { return; }
+      catch (IOException) { Thread.Sleep(10); }
     }
-    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
   }
+
+  /// <summary>Everything that is in the log, without getting in the way of whoever writes in it.</summary>
+  public static string ReadLog(string logFile) => Disk.TryRead(logFile) is { } text ? System.Text.Encoding.UTF8.GetString(text) : "";
 
   // The new version is tried -----------------------------------------------------------------------------------------
 
@@ -153,11 +162,14 @@ public sealed class Handover {
     }
   }
 
-  /// <summary>Whoever was doing this isn't there any more. Another one goes on; if nobody can, it's up to us.</summary>
+  /// <summary>
+  /// Whoever was doing this isn't there any more. Another one goes on; if nobody can, or the last one who was sent hasn't done
+  /// anything either, it's up to us.
+  /// </summary>
   private Arrival Finish(Journal journal, IReadOnlyList<string> arguments) {
     _log($"Somebody has left {journal.To} half done ({journal.Phase})");
-    _workshop.Write(journal);
-    if (Send(play: true, arguments)) return Arrival.Leave;
+    _workshop.Write(journal with { Rescues = journal.Rescues + 1 });
+    if (journal.Rescues == 0 && Send(play: true, arguments)) return Arrival.Leave;
     _installer.GoBack(journal);
     Play(arguments).Dispose();
     return Arrival.Leave;
@@ -233,9 +245,7 @@ public sealed class Handover {
       TryGoBack(trouble);
     }
     // Somebody may have come while we were busy, and they are still waiting.
-    if (!play && !_workshop.TakeWish()) return;
-    try { Play(errand.Arguments ?? []).Dispose(); }
-    catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { _log($"The game doesn't start: {e.Message}"); }
+    if (play || _workshop.TakeWish()) TryPlay(errand.Arguments ?? [])?.Dispose();
   }
 
   /// <summary>Returns whether somebody still has to start the game.</summary>
@@ -253,8 +263,8 @@ public sealed class Handover {
       if (journal.Phase is Phase.Ready or Phase.Swapping && !_installer.Swap(journal, WaitUntilFree)) return errand.Play;
       if (journal.Phase != Phase.GoingBack) {
         if (!errand.Play && !_workshop.TakeWish()) return false;
-        using var started = Play(errand.Arguments ?? []);
-        if (Watch(started, errand.Patience)) return false;
+        using var started = TryPlay(errand.Arguments ?? []);
+        if (started != null && Watch(started, errand.Patience)) return false;
       }
     }
     GiveUp();
@@ -317,6 +327,15 @@ public sealed class Handover {
     }
     catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
     return null;
+  }
+
+  /// <summary>Null if the system doesn't even want to start it.</summary>
+  private Process? TryPlay(IReadOnlyList<string> arguments) {
+    try { return Play(arguments); }
+    catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) {
+      _log($"The game doesn't start: {e.Message}");
+      return null;
+    }
   }
 
   /// <summary>Starts the game from its place, like a player would.</summary>

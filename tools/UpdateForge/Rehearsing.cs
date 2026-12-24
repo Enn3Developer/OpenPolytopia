@@ -50,7 +50,7 @@ internal sealed class Rehearsing : IDisposable {
       return 0;
     }
     catch (Exception e) {
-      Console.Error.WriteLine($"::error::The rehearsal of the updates failed: {e.Message}\n{e}\n\nThis is what everybody has written down:\n{(File.Exists(rehearsal.LogFile) ? File.ReadAllText(rehearsal.LogFile) : "nothing")}");
+      Console.Error.WriteLine($"::error::The rehearsal of the updates failed: {e.Message}\n{e}\n\nThis is what everybody has written down:\n{rehearsal.Log}");
       return 1;
     }
   }
@@ -71,7 +71,7 @@ internal sealed class Rehearsing : IDisposable {
     Release(BROKEN, ("rehearsal/changed.txt", "How it never will be"), (Rehearsal.MANNERS, "crash"));
     clock.Restart();
     await PlayAsync(installed, $"DONE {NEW} Returned {BROKEN}", isBlind: true);
-    if (!File.ReadAllText(LogFile).Contains($"{BROKEN} is in place", StringComparison.Ordinal)) throw new InvalidOperationException($"{BROKEN} was never even tried");
+    if (!Log.Contains($"{BROKEN} is in place", StringComparison.Ordinal)) throw new InvalidOperationException($"{BROKEN} was never even tried");
     Compare(installed, next, isRefused: true);
     Console.WriteLine($"[ok] {BROKEN} doesn't work, and {NEW} has come back by itself, {clock.Elapsed.TotalSeconds:0} s");
   }
@@ -86,7 +86,7 @@ internal sealed class Rehearsing : IDisposable {
     for (var end = DateTime.UtcNow + _patience; !Installation.Of(program).IsFree(); await Task.Delay(100)) if (DateTime.UtcNow > end) throw new TimeoutException("The game never closes");
   }
 
-  private string Log => File.Exists(LogFile) ? File.ReadAllText(LogFile) : "";
+  private string Log => Handover.ReadLog(LogFile);
 
   /// <summary>Whether two packages are the same, file by file, and nothing has been left around.</summary>
   private void Compare(string installed, string wanted, bool isRefused = false) {

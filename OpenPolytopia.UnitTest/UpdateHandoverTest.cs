@@ -225,7 +225,7 @@ public sealed class UpdateCrowdTest : UpdateHandoverTests {
     var made = _kit.Release("0.2.0");
     Start().WaitForExit();
     UntilLog("0.2.0 is in place");
-    Until(() => Workshop.TakeKey() is { } key && Dispose(key), () => "Somebody is still there");
+    Until(() => Workshop.TakeKey() is { } key && LetGo(key), () => "Somebody is still there");
     // As if the power had gone in the middle: the program is still the old one, everything else is new.
     var journal = Workshop.ReadJournal()!;
     var program = journal.Units[^1];
@@ -236,10 +236,6 @@ public sealed class UpdateCrowdTest : UpdateHandoverTests {
     UntilLog("PASSED 0.2.0");
     UntilTidy();
     ShouldBe(made);
-    static bool Dispose(IDisposable key) {
-      key.Dispose();
-      return true;
-    }
   }
 
   [Fact]
@@ -251,6 +247,28 @@ public sealed class UpdateCrowdTest : UpdateHandoverTests {
     Start().WaitForExit();
     _kit.Log.ShouldContain("PLAYING 0.9.0");
     UntilTidy();
+  }
+
+  [Fact]
+  public void TestWhoeverIsSentMayNotComeBack() {
+    _kit.Release("0.2.0");
+    Start().WaitForExit();
+    UntilLog("0.2.0 is in place");
+    Until(() => Workshop.TakeKey() is { } key && LetGo(key), () => "Somebody is still there");
+    // The power went, and after that the one who should finish it doesn't work any more either.
+    Workshop.Write(Workshop.ReadJournal()! with { Phase = Phase.Swapping });
+    File.WriteAllText(Path.Combine(Workshop.Runner, "StandIn.dll"), "eaten by mice");
+    Start().WaitForExit();
+    _kit.Log.ShouldNotContain("PLAYING 0.2.0");
+    // The first time somebody else was asked. The second time there is no waiting for them.
+    Start().WaitForExit();
+    UntilLog("CLOSED 0.1.0", 2);
+    Home.ShouldBe(_old);
+  }
+
+  private static bool LetGo(IDisposable key) {
+    key.Dispose();
+    return true;
   }
 
   [Fact]

@@ -26,7 +26,7 @@ internal sealed class UpdateTestKit : IDisposable {
   public string Home => Path.Combine(_root, "Giochi di Zoë");
   public string Program => Path.Combine(Home, _program[0]);
   public string LogFile => Path.Combine(_root, "log.txt");
-  public string Log => File.Exists(LogFile) ? File.ReadAllText(LogFile) : "";
+  public string Log => Handover.ReadLog(LogFile);
   public Feed Feed => Feed.ForTest(Server.Address)!;
   public Keyring Keys => Keyring.Of(Key);
 
