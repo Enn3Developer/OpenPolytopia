@@ -141,7 +141,8 @@ internal static class PictureClipboard {
 
     internal static bool Run(string program, byte[] png, params string[] arguments) {
       try {
-        using var process = Process.Start(new ProcessStartInfo(program, arguments) { RedirectStandardInput = true, UseShellExecute = false });
+        // It stays around when the game is gone. With the output of the game in its hands, whoever had started the game would wait for it.
+        using var process = Process.Start(new ProcessStartInfo(program, arguments) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false });
         if (process == null) return false;
         var since = Stopwatch.StartNew();
         // Somebody who doesn't read would keep whoever writes waiting forever.

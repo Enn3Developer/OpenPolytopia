@@ -15,8 +15,9 @@ using Godot;
 public partial class SelfCheck : Node {
   private const string OPTION = "--self-check", COPY = "--copy";
   private const double PATIENCE = 40.0;
-  /// <summary>Frames until the lamps are on and the camera has arrived.</summary>
-  private const int SETTLED = 60;
+  /// <summary>Seconds until the lamps are on and the camera has arrived. Some computers only draw a few frames in the meantime.</summary>
+  private const double SETTLED = 1.5;
+  private const int FRAMES = 3;
   private const int SAMPLE = 32;
 
   public static bool IsAsked => OS.GetCmdlineUserArgs().Contains(OPTION);
@@ -75,7 +76,7 @@ public partial class SelfCheck : Node {
   private async Task CopyAsync() {
     var (frames, picture) = (0, new Image());
     await Until("The board can be seen", () => {
-      if (++frames < SETTLED) return false;
+      if (++frames < FRAMES || _waited < SETTLED) return false;
       picture = GetViewport().GetTexture().GetImage();
       return HasColors(picture);
     });

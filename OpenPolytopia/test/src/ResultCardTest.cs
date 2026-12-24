@@ -108,6 +108,7 @@ public class ResultCardTest(Node testScene) : TestClass(testScene) {
     PictureClipboard.Linux.Run("/bin/sh", picture, "-c", "exit 1").ShouldBeFalse("It left before it had the whole picture");
     PictureClipboard.Linux.Run("a-program-that-nobody-has", picture).ShouldBeFalse();
     var since = Time.GetTicksMsec();
+    PictureClipboard.Linux.Run("/bin/sh", picture, "-c", "cat > /dev/null; sleep 9 &").ShouldBeTrue("Whoever holds the picture stays behind, and that's fine");
     PictureClipboard.Linux.Run("/bin/sh", picture, "-c", "sleep 9").ShouldBeFalse();
     (Time.GetTicksMsec() - since).ShouldBeLessThan(5000ul);
   }

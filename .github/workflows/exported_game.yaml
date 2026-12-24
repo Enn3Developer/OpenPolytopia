@@ -116,6 +116,7 @@ jobs:
       # With a window this time. What the game copies has to be there for other programs too, also when the game is gone.
       - name: Look
         if: matrix.preset == 'Linux'
+        timeout-minutes: 5
         run: |
           xvfb-run -s "-screen 0 1280x800x24" bash -c '
             out/OpenPolytopia.x86_64 --audio-driver Dummy --rendering-driver vulkan --resolution 1280x800 -- --self-check --copy 2>&1 | tee look.log
@@ -163,6 +164,7 @@ jobs:
 
       # With a window this time. The clipboard has the picture twice: old programs ask for a bitmap, and new ones for a PNG.
       - name: Look
+        timeout-minutes: 5
         run: ./out/OpenPolytopia.exe --audio-driver Dummy --resolution 960x600 -- --self-check --copy 2>&1 | tee look.log
 
       - name: Paste
