@@ -5,9 +5,9 @@ using System.Collections.Generic;
 using Godot;
 
 /// <summary>
-/// How the signs of the cities hang. A city never loses its name: when there is a crowd around it the sign goes up or down, and gets a
-/// little smaller, so that it covers as little as possible of the faces and of the dials of the pieces. Only from far away, where
-/// names would cover each other, the ones of the smaller cities wait until somebody gets closer.
+/// How the signs of the cities hang. A city never loses its name: when there is a crowd around it the sign goes up or down, or a bit to
+/// the side, and gets a little smaller, so that it covers as little as possible of the faces and of the dials of the pieces. Only from
+/// far away, where names would cover each other, the ones of the smaller cities wait until somebody gets closer.
 /// </summary>
 internal sealed partial class BoardBadges {
   /// <summary>The part of a piece that tells what it is.</summary>
@@ -20,27 +20,28 @@ internal sealed partial class BoardBadges {
   private const float BREATH = 1.5f;
 
   /// <summary>How bad it is to cover something completely.</summary>
-  private const float OVER_SIGN = 4f, OVER_FACE = 1f, OVER_NUMBER = 1.2f, OVER_DIAL = 1.1f, OVER_BODY = 0.14f;
+  private const float OVER_SIGN = 4f, OVER_FORECAST = 1.2f, OVER_FACE = 1f, OVER_DIAL = 1.1f, OVER_BODY = 0.14f;
   /// <summary>How bad it is to be smaller, and to move by a whole tile: below its city a sign would look like the name of whoever stands there.</summary>
-  private const float SHRUNK = 0.12f, UPWARDS = 0.26f, DOWNWARDS = 0.50f;
+  private const float SHRUNK = 0.12f, UPWARDS = 0.26f, DOWNWARDS = 0.50f, SIDEWAYS = 0.55f;
+  /// <summary>What is still fine. Beyond that it's worth looking on both sides, too.</summary>
+  private const float ENOUGH = 0.30f;
   /// <summary>How much better another place has to be to go there.</summary>
   private const float HABIT = 0.05f;
   /// <summary>The size of a sign in a crowd.</summary>
   private const float SMALL = 0.84f;
   /// <summary>How far a sign goes, in tiles: from a bit below the corner of its city to the roofs.</summary>
-  private const float LOWEST = -0.18f, HIGHEST = 0.92f, STEP = 0.055f;
+  private const float LOWEST = -0.18f, HIGHEST = 0.92f, STEP = 0.055f, ASIDE = 0.28f, FAR_ASIDE = 0.50f;
   private const float SLIDE_SPEED = 11f;
-  /// <summary>How well names can be seen while somebody reads the numbers of everybody.</summary>
-  private const float FADED = 0.40f;
 
   /// <summary>How a sign hangs.</summary>
   /// <param name="Lift">How far above the corner of its city, in tiles.</param>
+  /// <param name="Shift">How far to the right of it.</param>
   /// <param name="Size">How large, compared with the others.</param>
   /// <param name="Name">How much of the name there is, from 0 to 1.</param>
-  private readonly record struct Spot(float Lift, float Size, float Name) {
+  private readonly record struct Spot(float Lift, float Shift, float Size, float Name) {
     public Spot Towards(Spot goal, float share) {
       static float Go(float from, float to, float share, float enough) => Mathf.Abs(to - from) < enough ? to : Mathf.Lerp(from, to, share);
-      return new Spot(Go(Lift, goal.Lift, share, 0.004f), Go(Size, goal.Size, share, 0.004f), Go(Name, goal.Name, share, 0.01f));
+      return new Spot(Go(Lift, goal.Lift, share, 0.004f), Go(Shift, goal.Shift, share, 0.004f), Go(Size, goal.Size, share, 0.004f), Go(Name, goal.Name, share, 0.01f));
     }
   }
 
@@ -78,30 +79,32 @@ internal sealed partial class BoardBadges {
         var (face, body, dial) = hooks.Outline(piece);
         _around.Add((face.Grow(BREATH), OVER_FACE));
         _around.Add((body, OVER_BODY));
-        if (piece.Share < 1f) _around.Add((dial.Grow(BREATH), OVER_DIAL));
-        if (piece.Tag is { } tag) _around.Add((hooks.AreaOf(piece.Place + new Vector3(0f, piece.Height * CHEST, 0f), tag.Size * hooks.Scale).Grow(BREATH), OVER_NUMBER));
+        if (piece.HasDial) _around.Add((dial.Grow(BREATH), OVER_DIAL));
       }
     }
     foreach (var (tag, tile, anchor) in _forecasts) {
-      if ((tile - entry.Tile).LengthSquared() <= NEAR * NEAR) _around.Add((hooks.AreaOf(anchor, tag.Size).Grow(BREATH), OVER_NUMBER));
+      if ((tile - entry.Tile).LengthSquared() <= NEAR * NEAR) _around.Add((hooks.AreaOf(anchor, tag.Size).Grow(BREATH), OVER_FORECAST));
     }
   }
 
   /// <summary>Where a sign covers the least, without going too far from its city.</summary>
   private Spot FindSpot(CityEntry entry, in Hooks hooks, float name) {
-    var (best, least) = (new Spot(0f, 1f, name), float.PositiveInfinity);
-    foreach (var size in (ReadOnlySpan<float>)[1f, SMALL]) {
-      // Without anybody around there is no reason to go anywhere.
-      if (_around.Count == 0 && size < 1f) break;
-      for (var i = 0; ; i++) {
-        var lift = i == 0 ? 0f : LOWEST + ((i - 1) * STEP);
-        if (lift > HIGHEST || (i > 0 && _around.Count == 0)) break;
-        var spot = new Spot(lift, size, name);
-        var trouble = (size < 1f ? SHRUNK : 0f) + (lift < 0f ? lift * -DOWNWARDS : lift * UPWARDS) - (entry.Goal == spot ? HABIT : 0f);
-        if (trouble >= least) continue;
-        var area = AreaOf(entry, spot, hooks);
-        foreach (var (taken, weight) in _around) trouble += weight * taken.Intersection(area).Area / taken.Area;
-        if (trouble < least) (best, least) = (spot, trouble);
+    var (best, least) = (new Spot(0f, 0f, 1f, name), float.PositiveInfinity);
+    // Without anybody around there is no reason to go anywhere.
+    if (_around.Count == 0) return best;
+    foreach (var shift in (ReadOnlySpan<float>)[0f, -ASIDE, ASIDE, -FAR_ASIDE, FAR_ASIDE]) {
+      if (shift != 0f && least < ENOUGH) break;
+      foreach (var size in (ReadOnlySpan<float>)[1f, SMALL]) {
+        for (var i = 0; ; i++) {
+          var lift = i == 0 ? 0f : LOWEST + ((i - 1) * STEP);
+          if (lift > HIGHEST) break;
+          var spot = new Spot(lift, shift, size, name);
+          var trouble = (size < 1f ? SHRUNK : 0f) + (lift < 0f ? lift * -DOWNWARDS : lift * UPWARDS) + (Mathf.Abs(shift) * SIDEWAYS) - (entry.Goal == spot ? HABIT : 0f);
+          if (trouble >= least) continue;
+          var area = AreaOf(entry, spot, hooks);
+          foreach (var (taken, weight) in _around) trouble += weight * taken.Intersection(area).Area / taken.Area;
+          if (trouble < least) (best, least) = (spot, trouble);
+        }
       }
     }
     return best;
@@ -114,21 +117,18 @@ internal sealed partial class BoardBadges {
     return false;
   }
 
-  private static Rect2 AreaOf(CityEntry entry, Spot spot, in Hooks hooks) => hooks.AreaOf(entry.Anchor, entry.Sign.SizeWith(spot.Name) * hooks.Scale * spot.Size, spot.Lift * hooks.Tile);
+  private static Rect2 AreaOf(CityEntry entry, Spot spot, in Hooks hooks) => hooks.AreaOf(entry.Anchor, entry.Sign.SizeWith(spot.Name) * hooks.Scale * spot.Size, spot.Lift * hooks.Tile, spot.Shift * hooks.Tile);
 
   /// <summary>Hangs the signs where they should be. They slide there, unless they have just appeared.</summary>
   private void HangCities(in Hooks hooks, float delta) {
+    _sliding = false;
     var share = 1f - Mathf.Exp(-SLIDE_SPEED * delta);
-    var strength = _glancing ? FADED : 1f;
-    _strength = Mathf.Abs(strength - _strength) < 0.01f ? strength : Mathf.Lerp(_strength, strength, share);
-    _sliding = _strength != strength;
     foreach (var entry in _cities.Values) {
       var now = entry.Now is { } before ? before.Towards(entry.Goal, share) : entry.Goal;
       entry.Now = now;
       _sliding |= now != entry.Goal;
       entry.Sign.Open(now.Name);
-      entry.Sign.Modulate = new Color(1f, 1f, 1f, _strength);
-      hooks.Hang(entry.Sign, entry.Anchor, hooks.Scale * now.Size, now.Lift * hooks.Tile);
+      hooks.Hang(entry.Sign, entry.Anchor, hooks.Scale * now.Size, now.Lift * hooks.Tile, now.Shift * hooks.Tile);
     }
   }
 }

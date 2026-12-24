@@ -144,7 +144,7 @@ public partial class BoardRenderer {
 
     _troopsRoot.AddChild(root);
     var piece = _pieces[pos] = new Piece(root, pivot, figure, look) { Foam = foam, Dial = dial };
-    _badges?.SetPiece(pos, new BoardBadges.PieceEntry(root, look.Place, _models.UnitHeight(look.Type, look.Tribe) * PIECE_SIZE, ring, troop.Hp, health));
+    _badges?.SetPiece(pos, new BoardBadges.Figure(look.Place, _models.UnitHeight(look.Type, look.Tribe) * PIECE_SIZE, ring, dial != null));
     // Only a wound has to wait for somebody to make it.
     if (dial != null) Settle(piece, now: dial.Goal > dial.Health);
   }
@@ -228,7 +228,8 @@ public partial class BoardRenderer {
     }
     else _pattern = default;
     if (picked is { } one) lines[one] = (_selectColor, PICKED_LINE);
-    _badges?.Light(home);
+    // Gold is for whatever has been selected, and for where it comes from.
+    _badges?.Light(home ?? (ground is { } town && state.GetCityAt(town) != null ? town : null));
 
     foreach (var tile in _traced) {
       if (!lines.ContainsKey(tile) && _pieces.TryGetValue(tile, out var piece)) Trace(piece, null);

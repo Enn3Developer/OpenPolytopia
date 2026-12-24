@@ -115,6 +115,8 @@ public partial class BoardRenderer : Node3D {
     _pieces.Clear();
     _links.Clear();
     _fallen.Clear();
+    _traced.Clear();
+    _pattern = default;
     _veiled.Clear();
     _turning.Clear();
     _clouds.Clear();
@@ -258,10 +260,7 @@ public partial class BoardRenderer : Node3D {
     // With the ground selected the piece on it stays down.
     var picked = selectedCity == 0 ? selectedTile : null;
     LiftPiece(picked);
-    // Whoever thinks about a fight wants to know exactly.
-    List<Vector2I> targets = [.. attackTargets.Select(target => target.Position), .. threat?.Targets ?? []];
-    _badges?.Ask(targets.Count > 0 && picked is { } fighter ? targets.Append(fighter) : targets);
-    ShowFamily(state, picked, selectedCity != 0 ? selectedTile : null, targets);
+    ShowFamily(state, picked, selectedCity != 0 ? selectedTile : null, [.. attackTargets.Select(target => target.Position), .. threat?.Targets ?? []]);
     if (selectedCity != 0) OutlineTerritory(state, selectedCity);
 
     var selected = selectedTile is { } at && state.IsInside(at) ? state.Troops[at] : default;

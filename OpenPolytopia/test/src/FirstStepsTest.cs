@@ -141,7 +141,7 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
     game.Troops.ModifyTroop(Village, (ref TroopData troop) => troop.Hp -= 4);
     hint = Look().ShouldNotBeNull();
     (hint.Step, hint.Spot, hint.Tile).ShouldBe((Steps.Wound, Spot.Tile, Village));
-    hint.Words.ShouldContain("Alt");
+    hint.Words.ShouldContain("ivory band");
     steps.IsOver.ShouldBeFalse();
     game.EndTurn(1);
     Look().ShouldBeNull();

@@ -117,7 +117,7 @@ internal sealed class FirstSteps(Steps done = Steps.None) {
   private Hint? Wound(ClientGameState state) {
     if (!Needs(Steps.Wound) || UnitsOf(state).Where(pos => state.Troops[pos].Hp < state.MaxHpAt(pos)).Take(1).ToList() is not [var place]) return null;
     _toldOfWounds = true;
-    return new Hint(Steps.Wound, $"Your {NameOf(state, place)} is hurt. The ivory band at its feet is the health that is left: hold Alt to see it in numbers.", Spot.Tile, place);
+    return new Hint(Steps.Wound, $"Your {NameOf(state, place)} is hurt. The ivory band at its feet is the health that is left. Rest the pointer on it for the exact number.", Spot.Tile, place);
   }
 
   private Hint? Move(ClientGameState state, Vector2I? unit) {

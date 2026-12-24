@@ -227,7 +227,8 @@ public partial class GameHud {
   /// </summary>
   private void ShowSeats(ClientGameState state, Vector2I pos, CityData city, Color color) {
     var (units, room) = (state.UnitsFrom(pos), Training.CapacityOf(city));
-    var side = Mathf.Min(SEAT, Mathf.Floor(SEATS_WIDTH / Math.Max(room, units.Count)));
+    var taken = Math.Max(units.Count, city.Troops);
+    var side = Mathf.Min(SEAT, Mathf.Floor(SEATS_WIDTH / Math.Max(room, taken)));
     foreach (var unit in units) {
       var troop = state.Troops[unit];
       var seat = Ui.Button("", "QuietButton", () => OnTilePicked?.Invoke(unit, false), tooltip: $"{state.UnitNameAt(unit)}, health {troop.Hp}/{state.MaxHpAt(unit)}: click to go there");
@@ -237,7 +238,7 @@ public partial class GameHud {
       seat.CustomMinimumSize = new Vector2(side, side);
       _seats.AddChild(seat);
     }
-    for (var i = units.Count; i < room; i++) {
+    for (var i = taken; i < room; i++) {
       var stool = Ui.Token("stool", side * 0.72f);
       stool.CustomMinimumSize = new Vector2(side, side * 0.72f);
       stool.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
@@ -245,7 +246,7 @@ public partial class GameHud {
       (stool.MouseFilter, stool.TooltipText) = (Control.MouseFilterEnum.Pass, "Room for another unit");
       _seats.AddChild(stool);
     }
-    var count = Ui.Text($"{city.Troops} of {room} units", "Strong", city.Troops < room ? null : UiTheme.Danger);
+    var count = Ui.Text($"{taken} of {room} units", "Strong", taken < room ? null : UiTheme.Danger);
     (count.MouseFilter, count.TooltipText) = (Control.MouseFilterEnum.Pass, "How many units this city can support: one more with every level");
     _seats.AddChild(Ui.Margin(10, 0, 0, 0, count));
   }

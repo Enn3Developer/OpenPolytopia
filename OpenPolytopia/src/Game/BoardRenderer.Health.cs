@@ -7,7 +7,8 @@ using OpenPolytopia.Common.Gameplay;
 
 /// <summary>
 /// How the pieces are: whoever is hurt has a band of ivory around the front of the stand, like the dials of miniatures. It never
-/// covers anything, however many of them there are; the exact numbers are for those who ask, see <see cref="BoardBadges"/>.
+/// covers anything, however many of them there are. Numbers stay away from the board: they are on the card of a unit, in the note
+/// next to the pointer, and in the forecast of a fight.
 /// </summary>
 public partial class BoardRenderer {
   /// <summary>Points of health between two notches of a dial.</summary>
@@ -77,6 +78,21 @@ public partial class BoardRenderer {
     if (_pieces.TryGetValue(tile, out var piece)) Settle(piece, now: true);
   }
 
+  /// <summary>A dial goes back below the stand that it came from.</summary>
+  private static void SlipAway(HealthDial dial, Tween tween) {
+    tween.TweenProperty(dial.Node, "scale", dial.Node.Scale * new Vector3(0.80f, 1f, 0.80f), 0.22f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.In);
+    tween.TweenCallback(Callable.From(() => dial.Node.Visible = false));
+  }
+
+  /// <summary>When everything is over nobody counts the wounds any more.</summary>
+  private void PutDialsAway() {
+    foreach (var piece in _pieces.Values) {
+      if (piece.Dial is not { Node.Visible: true } dial) continue;
+      dial.Change?.Kill();
+      SlipAway(dial, dial.Change = Animate(dial.Node));
+    }
+  }
+
   /// <summary>Lets the dial of a piece go where it has to: right now if something hits it, or after a while on its own.</summary>
   private void Settle(Piece piece, bool now) {
     if (piece.Dial is not { } dial || !IsInstanceValid(dial.Node) || Mathf.IsEqualApprox(dial.Health, dial.Goal)) return;
@@ -92,10 +108,8 @@ public partial class BoardRenderer {
     var (from, to) = (dial.Health, dial.Goal);
     if (to > from) {
       dial.Change.TweenMethod(Callable.From<float>(health => dial.Show(health, health)), from, to, REFILL).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
-      if (to < 1f) return;
-      // Whoever is as good as new doesn't need it any more: it slips below the stand.
-      dial.Change.TweenProperty(dial.Node, "scale", dial.Node.Scale * new Vector3(0.80f, 1f, 0.80f), 0.22f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.In);
-      dial.Change.TweenCallback(Callable.From(() => dial.Node.Visible = false));
+      // Whoever is as good as new doesn't need it any more.
+      if (to >= 1f) SlipAway(dial, dial.Change);
       return;
     }
 

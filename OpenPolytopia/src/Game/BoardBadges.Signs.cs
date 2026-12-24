@@ -89,25 +89,6 @@ internal sealed partial class BoardBadges {
     }
   }
 
-  /// <summary>The health of a piece in numbers, red when there isn't much left.</summary>
-  private sealed partial class HealthTag : Sign {
-    private const int FONT = 16;
-
-    private string _health = "";
-    private bool _low;
-
-    public void Show(uint health, bool low) {
-      (_health, _low) = ($"{health}", low);
-      Size = new Vector2(Mathf.Max(24f, Mathf.Ceil(TextWidth(_health, FONT)) + 10f), 21f);
-      QueueRedraw();
-    }
-
-    public override void _Draw() {
-      Plate(new Rect2(Vector2.Zero, Size), _low ? UiTheme.Danger : UiTheme.Walnut);
-      Write((Size.X - TextWidth(_health, FONT)) * 0.5f, (Size.Y * 0.5f) - 1.5f, _health, FONT, UiTheme.Cream);
-    }
-  }
-
   /// <summary>Health before and after the attack under the pointer.</summary>
   private sealed partial class ForecastTag : Sign {
     private const int FONT = 21;

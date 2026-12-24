@@ -75,15 +75,14 @@ internal static class Lessons {
       new Section("Rest", new Words("A unit that does nothing all turn gets health back: 4 on your land, 2 anywhere else.")),
       new Section("Veterans", new Words($"After {TileActions.KILLS_TO_PROMOTE} victories a unit can become a veteran: all its health back, {TroopManager.VETERAN_HP} more than before, and a name of its own.")));
 
-    yield return Lesson(FIGHTING, "Fighting", "Red rings mark the enemies in reach. Rest the pointer on one: the numbers say how it would end for both.", "attack defense damage combat war strike retaliation bonus cover health band numbers",
+    yield return Lesson(FIGHTING, "Fighting", "Red rings mark the enemies in reach. Rest the pointer on one: the numbers say how it would end for both.", "attack defense damage combat war strike retaliation bonus cover health band",
       new Section("How hard it hits", new Words($"Attack against defense, and who is hurt does less of both. Whoever survives strikes back, if it can reach. Between two healthy Warriors, the first deals {blow} and gets {back} back.")),
       new Section("What protects",
         new Fact("×1.5", "in forests with Archery, on mountains with Climbing, on water with Aquatism"),
         new Fact("×1.5", "in a city of its own, for units that Fortify"),
         new Fact("×4", "in the same city, with a wall")),
       new Section("After a victory", new Words("Whoever fights hand to hand and wins takes the place of the loser. Those who shoot stay where they are.")),
-      new Section("Before it's too late", new Words("Click an enemy to see where it can go, and whom it can reach. The ivory band at the feet of a unit is the health it has left, with a notch every 5 points. When it turns red, there isn't much.")),
-      new Section("Keys", new Keys(("Alt", "The health of everybody, in numbers"))) { Aside = true });
+      new Section("Before it's too late", new Words("Click an enemy to see where it can go, and whom it can reach. The ivory band at the feet of a unit is the health it has left, with a notch every 5 points. When it turns red, there isn't much.")));
 
     yield return Lesson(TRADE, "Roads, ports and trade", "A city that is joined to your capital trades with it: one more person in both.", "road port bridge connect ship embark raft market trade route",
       new Section("By land", new Words("From road to road units go twice as far, and forests don't stop them. A few tribes have ways of their own."), new Cards([To(BuildingType.Road, Price(BuildingType.Road)), To(BuildingType.Bridge, Price(BuildingType.Bridge))])),

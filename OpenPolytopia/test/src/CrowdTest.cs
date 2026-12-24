@@ -85,10 +85,6 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
   private static List<Vector2I> Traced(BoardRenderer board) => [.. Field<HashSet<Vector2I>>(board, "_traced").OrderBy(at => (at.Y, at.X))];
   private static List<MultiMeshInstance3D> Threads(BoardRenderer board) => [.. board.GetNode("Highlights").GetChildren().OfType<MultiMeshInstance3D>().Where(node => !node.IsQueuedForDeletion())];
 
-  /// <summary>Who has a number written on the chest.</summary>
-  private static List<Vector2I> Numbered(BoardRenderer board) =>
-    [.. Field<Dictionary<Vector2I, BoardBadges.PieceEntry>>(Badges(board), "_pieces").Where(piece => piece.Value.Tag is { Visible: true }).Select(piece => piece.Key).OrderBy(at => (at.Y, at.X))];
-
   private static Control SignOf(BoardRenderer board, Vector2I city) =>
     (Control)Property(Field<IDictionary>(Badges(board), "_cities").Values.Cast<object>().Single(entry => Field<Vector2I>(entry, "Tile") == city), "Sign")!;
 
@@ -184,42 +180,18 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
     });
   }
 
+  /// <summary>Winners jump for joy: a dial would stay on the ground without them.</summary>
   [Test]
-  public async Task TestNumbersAreForThoseWhoAsk() {
-    var state = NewState();
+  public async Task TestNobodyCountsTheWoundsAtTheParty() {
+    NewState();
+    SetHealth(_warrior, 2);
+    SetHealth(_foe, 5);
+    var state = Seen();
     await WithBoard(state, async (board, _) => {
-      await Frame();
-      Numbered(board).ShouldBeEmpty();
-      board.UpdateHighlights(state, _warrior, [], []);
-      await Frame();
-      Numbered(board).ShouldBeEmpty("The card says it already");
-      var targets = state.GetAttackableTargets(_warrior);
-      targets.Select(target => target.Position).ShouldBe([_foe]);
-      board.UpdateHighlights(state, _warrior, [], targets);
-      await Frame();
-      Numbered(board).ShouldBe([_warrior, _foe], "Whoever thinks about a fight wants to know");
-      board.SetAttackPreview(state, targets[0]);
-      await Frame();
-      Numbered(board).ShouldNotContain(_foe, "What would be left is written there already");
-      board.SetAttackPreview(state, null);
-      board.UpdateHighlights(state, null, [], []);
-
-      Hold(Key.Alt, true);
-      try {
-        await Frame();
-        Numbered(board).Count.ShouldBe(5, "Everybody");
-      }
-      finally {
-        Hold(Key.Alt, false);
-      }
-      await Frame();
-      Numbered(board).ShouldBeEmpty();
+      DialOf(board, _warrior)!.Node.Visible.ShouldBeTrue();
+      board.Celebrate(state, ME);
+      await Until(() => !DialOf(board, _warrior)!.Node.Visible && !DialOf(board, _foe)!.Node.Visible, "The dials are still there");
     });
-  }
-
-  private static void Hold(Key key, bool down) {
-    Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = down });
-    Input.FlushBufferedEvents();
   }
 
   // Families ------------------------------------------------------------------------------------------------------------------
@@ -247,6 +219,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
     await WithBoard(state, (board, _) => {
       board.UpdateHighlights(state, _home, [], [], selectedCity: 1);
       Traced(board).ShouldBe([_warrior, _giant]);
+      Field<bool>(SignOf(board, _home), "_lit").ShouldBeTrue();
       var sewn = Threads(board).ShouldHaveSingleItem().Multimesh.InstanceCount;
       sewn.ShouldBeGreaterThan(4, "One thread for each of them");
 
@@ -267,6 +240,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
       // A field in the same land is no city: whoever wants to plow it doesn't need to know.
       board.UpdateHighlights(state, new Vector2I(2, 2), [], [], selectedCity: 1);
       Threads(board).ShouldBeEmpty();
+      Field<bool>(SignOf(board, _home), "_lit").ShouldBeFalse();
       board.UpdateHighlights(state, null, [], []);
       Traced(board).ShouldBeEmpty();
       return Task.CompletedTask;
@@ -295,7 +269,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
       var (first, second) = (Area(SignOf(board, _home)), Area(SignOf(board, _colony)));
       first.Intersects(second).ShouldBeFalse($"{first} and {second}");
       // And everybody around can still be recognized: what a piece is can be seen from its head.
-      foreach (var (at, piece) in Field<Dictionary<Vector2I, BoardBadges.PieceEntry>>(Badges(board), "_pieces")) {
+      foreach (var (at, piece) in Field<Dictionary<Vector2I, BoardBadges.Figure>>(Badges(board), "_pieces")) {
         var head = camera.UnprojectPosition(piece.Place + new Vector3(0f, piece.Height * 0.8f, 0f));
         foreach (var sign in (Rect2[])[first, second]) sign.HasPoint(head).ShouldBeFalse($"The sign {sign} is in front of the face at {at}, {head}");
       }
@@ -303,6 +277,8 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
   }
 
   private static Rect2 Area(Control sign) => new(sign.Position, sign.Size * sign.Scale);
+  /// <summary>Whether the signs have looked for a place since the camera got here, and have got there.</summary>
+  private static bool HaveSettled(BoardRenderer board, Camera3D camera) => Field<float>(Badges(board), "_roomZoom") == camera.Size && !Field<bool>(Badges(board), "_sliding");
 
   /// <summary>From far away there is no room for all the names: the capital keeps its own.</summary>
   [Test]
@@ -311,8 +287,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
     await WithBoard(state, async (board, camera) => {
       foreach (var size in (float[])[9.5f, 16f, 24f, 34f, 48f]) {
         camera.Size = size;
-        await Frame();
-        await Until(() => !Field<bool>(Badges(board), "_sliding"), "The signs never stop");
+        await Until(() => HaveSettled(board, camera), "The signs never stop");
         var signs = ((Vector2I[])[_home, _colony, _theirs, _friends]).Select(city => Area(SignOf(board, city))).ToList();
         for (var i = 0; i < signs.Count; i++) {
           for (var k = i + 1; k < signs.Count; k++) signs[i].Grow(-1.5f).Intersects(signs[k].Grow(-1.5f)).ShouldBeFalse($"{signs[i]} and {signs[k]} at {size}");
@@ -321,8 +296,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
       }
       NameOf(board, _colony).ShouldBe(0f, "There is no room for both");
       camera.Size = 9.5f;
-      await Frame();
-      await Until(() => !Field<bool>(Badges(board), "_sliding"), "The signs never stop");
+      await Until(() => HaveSettled(board, camera), "The signs never stop");
       NameOf(board, _colony).ShouldBe(1f, "Close enough again");
     });
   }
