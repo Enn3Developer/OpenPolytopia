@@ -35,6 +35,7 @@ internal sealed partial class OpenBook : Control {
   public static Vector2 Extent { get; } = new(2f * (BookPage.WIDTH + COVER + TAB), BookPage.HEIGHT + (2f * COVER) + DEPTH);
   private static readonly Vector2 _leafSize = new(BookPage.WIDTH + COVER + TAB, BookPage.HEIGHT);
   private static readonly Vector2 _spine = new(Extent.X * 0.5f, COVER);
+  internal static Rect2 CoverPlace { get; } = new(TAB, 0f, Extent.X - (2f * TAB), Extent.Y);
 
   private readonly Spreads _spreads;
   private readonly Func<int, bool, BookPage> _print;
@@ -81,6 +82,10 @@ internal sealed partial class OpenBook : Control {
   private static Control Side() => new() { MouseFilter = MouseFilterEnum.Ignore };
 
   public override void _Ready() {
+    // Whoever clicks on the paper, or on the cover, doesn't click on what is below the book.
+    var cover = new Control { MouseFilter = MouseFilterEnum.Stop };
+    AddChild(cover);
+    (cover.Position, cover.Size) = (CoverPlace.Position, CoverPlace.Size);
     foreach (var layer in (Control[])[_leftSide, _rightSide, _shadows, _air]) {
       AddChild(layer);
       layer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -310,7 +315,7 @@ internal sealed partial class OpenBook : Control {
     var cover = new CarvedBox {
       Face = _cloth, Light = _cloth.Lightened(0.30f), Side = _cloth.Darkened(0.50f), Caps = Color.FromHtml("#D9A23A"), Shadow = new Color(0.06f, 0.04f, 0.03f, 0.60f), Cut = 20f, Bevel = 2.5f, Depth = DEPTH, ShadowSize = 36f,
     };
-    DrawStyleBox(cover, new Rect2(TAB, 0f, Extent.X - (2f * TAB), Extent.Y));
+    DrawStyleBox(cover, CoverPlace);
     DrawRect(new Rect2(_spine.X - 15f, 2.5f, 30f, Extent.Y - DEPTH - 2.5f), _cloth.Darkened(0.26f));
     // The ribbon hangs out of the spine.
     var (top, foot) = (Extent.Y - DEPTH - COVER - 4f, Extent.Y + 15f);

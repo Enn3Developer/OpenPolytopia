@@ -247,6 +247,40 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
   }
 
   [Test]
+  public async Task TestOnlyClicksNextToTheBookCloseIt() {
+    Shelf.Open("unit/Warrior");
+    await Frames(1);
+    var (window, book) = (Shelf.Window!, Shelf.Window!.Book);
+    // It has just been put down, and is still settling.
+    (book.Position, book.RotationDegrees) = (new Vector2(40f, 80f), 0f);
+    var cover = OpenBook.CoverPlace;
+    foreach (var spot in (Vector2[])[cover.Position + new Vector2(6f, 420f), cover.GetCenter(), cover.GetCenter() + new Vector2(200f, 240f)]) {
+      Click(book.Position + spot);
+      Rulebook.IsOpen.ShouldBeTrue($"The book is there, at {spot}");
+    }
+    Click(book.Position + cover.GetCenter(), MouseButton.WheelDown);
+    window.Place.ShouldBe(Spreads.Shared.PlaceOf("unit/Warrior") + 1, "The wheel turns the pages");
+    Click(new Vector2(3f, 300f));
+    Rulebook.IsOpen.ShouldBeFalse();
+  }
+
+  [Test]
+  public async Task TestASwipeTurnsOnePage() {
+    Shelf.Open("unit/Warrior");
+    await Frames(1);
+    var window = Shelf.Window!;
+    var start = window.Place;
+    void Swipe(params float[] steps) {
+      foreach (var step in steps) window._GuiInput(new InputEventPanGesture { Delta = new Vector2(step, step * 0.3f) });
+    }
+    Swipe(0.2f, 0.3f);
+    window.Place.ShouldBe(start, "The fingers have hardly moved");
+    // Fingers that go on, and then the momentum that they leave behind.
+    Swipe(0.8f, 1.4f, 1.2f, 0.9f, 0.6f, 0.4f, 0.2f, 0.1f);
+    window.Place.ShouldBe(start + 1);
+  }
+
+  [Test]
   public async Task TestNewsArriveWhileOneIsReading() {
     Rulebook.Tell("Nobody is reading: nothing happens");
     Shelf.Open();
@@ -266,6 +300,10 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
 
   private void Press(Key key, char letter = '\0') {
     foreach (var down in (bool[])[true, false]) TestScene.GetViewport().PushInput(new InputEventKey { Keycode = key, PhysicalKeycode = key, Unicode = down ? letter : 0, Pressed = down }, true);
+  }
+
+  private void Click(Vector2 at, MouseButton button = MouseButton.Left) {
+    foreach (var down in (bool[])[true, false]) TestScene.GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = button, Pressed = down, Factor = 1f, Position = at, GlobalPosition = at }, true);
   }
 
   private async Task Frames(int count) {

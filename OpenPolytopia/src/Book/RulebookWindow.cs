@@ -14,9 +14,11 @@ internal sealed partial class RulebookWindow : Control {
   private const float TOP = 74f, MARGIN = 14f;
   private const int MOST_RESULTS = 7;
   private const float RESULTS_WIDTH = 440f;
-  /// <summary>How far two fingers have to go to turn a page. They have to stop for a moment before the next one.</summary>
+  /// <summary>How far two fingers have to go to turn a page, and how long they have to stop before the next one.</summary>
   private const float SWIPE = 2f;
-  private const ulong SWIPE_PAUSE_MS = 120, WHEEL_PAUSE_MS = 260;
+  private const ulong SWIPE_PAUSE_MS = 120;
+  /// <summary>However fast somebody scrolls, pages need this long.</summary>
+  private const ulong WHEEL_PAUSE_MS = 260;
 
   private readonly Spreads _spreads = Spreads.Shared;
   private readonly Printer _printer;
@@ -30,7 +32,7 @@ internal sealed partial class RulebookWindow : Control {
   private Label _newsLabel = null!;
   private List<RuleEntry> _found = [];
   private int _chosen;
-  private float _swiped;
+  private float _swiped, _lastSwipe;
   private bool _hasSwiped;
   private ulong _swipedAt, _wheeledAt;
   private readonly int _begin;
@@ -266,19 +268,23 @@ internal sealed partial class RulebookWindow : Control {
     }
   }
 
-  /// <summary>One page every time, no matter for how long the fingers go on.</summary>
+  /// <summary>
+  /// One page every time, no matter for how long the fingers go on. What comes after they have left only gets weaker: when it
+  /// gets stronger again, it's another swipe.
+  /// </summary>
   private void Swipe(float by) {
     var now = Time.GetTicksMsec();
-    if (now - _swipedAt > SWIPE_PAUSE_MS) (_swiped, _hasSwiped) = (0f, false);
-    _swipedAt = now;
+    var again = _hasSwiped && Mathf.Abs(by) > (Mathf.Abs(_lastSwipe) * 2f) + 0.15f;
+    if (again || now - _swipedAt > SWIPE_PAUSE_MS) (_swiped, _hasSwiped) = (0f, false);
+    (_swipedAt, _lastSwipe) = (now, by);
     _swiped += by;
     if (_hasSwiped || Mathf.Abs(_swiped) < SWIPE) return;
     _hasSwiped = true;
-    _book.Turn(forward: _swiped > 0f);
+    Scroll(_swiped > 0f);
   }
 
   private void Scroll(bool forward) {
-    if (Time.GetTicksMsec() - _wheeledAt < WHEEL_PAUSE_MS) return;
+    if (_wheeledAt != 0 && Time.GetTicksMsec() - _wheeledAt < WHEEL_PAUSE_MS) return;
     _wheeledAt = Time.GetTicksMsec();
     _book.Turn(forward);
   }
@@ -287,7 +293,7 @@ internal sealed partial class RulebookWindow : Control {
   private sealed partial class Corner : Control {
     private const float SIDE = 92f;
 
-    public Corner() : this(new OpenBook(), true) { }
+    public Corner() : this(null!, true) { }
 
     public Corner(OpenBook book, bool forward) {
       (Size, MouseDefaultCursorShape) = (new Vector2(SIDE, SIDE), CursorShape.PointingHand);
