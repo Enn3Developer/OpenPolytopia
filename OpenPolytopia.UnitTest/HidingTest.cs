@@ -15,7 +15,12 @@ public class HidingTest {
   private static readonly Vector2I _mine = new(1, 1), _theirs = new(9, 9), _others = new(9, 1);
 
   /// <summary>Bare fields that everybody knows, with a capital for each player and these units.</summary>
-  private static Game Craft(int players, params (Vector2I At, int Player, TroopType Type)[] units) {
+  private static Game Craft(int players, params (Vector2I At, int Player, TroopType Type)[] units) => Craft(new byte[players], units);
+
+  /// <param name="teams">The team of each player, 0 for those who play alone.</param>
+  /// <param name="units">Who stands where.</param>
+  private static Game Craft(byte[] teams, params (Vector2I At, int Player, TroopType Type)[] units) {
+    var players = teams.Length;
     var grid = new Grid(SIZE);
     for (var i = 0u; i < SIZE * SIZE; i++) grid[i] = new Tile(TileKind.Field);
     var cities = new CityManager(grid);
@@ -27,7 +32,7 @@ public class HidingTest {
       cities.ModifyCity(id, (ref CityData c) => (c.Owner, c.Level, c.Capital) = (owner, 3, true));
     }
     TribeType[] tribes = [TribeType.Imperius, TribeType.Bardur, TribeType.Oumaji];
-    var game = new Game(grid, cities, troops, _data.Tribes, _data.Buildings, _data.TechTreeDefinition, [.. Enumerable.Range(1, players).Select(id => new Player(tribes[id - 1], id))]);
+    var game = new Game(grid, cities, troops, _data.Tribes, _data.Buildings, _data.TechTreeDefinition, [.. Enumerable.Range(1, players).Select(id => new Player(tribes[id - 1], id, teams[id - 1]))]);
     game.Start();
     foreach (var (index, _) in troops.Troops().ToList()) troops.DeleteTroop(grid.IndexToGridPosition(index));
     foreach (var (place, owner) in new[] { (_mine, 1), (_theirs, 2), (_others, 3) }.Take(players)) {
@@ -75,6 +80,27 @@ public class HidingTest {
     UnitsOf(session.FilterUpdateFor(1, update).Tiles.ShouldHaveSingleItem().Tile).ShouldBe(1, "It's their city");
     UnitsOf(session.BuildState(1).Tiles[index]).ShouldBe(1);
     UnitsOf(session.BuildState().Tiles[index]).ShouldBe(1);
+  }
+
+  /// <summary>Which city a unit comes from is for those who live there: the others could tell who is missing.</summary>
+  [Fact]
+  public void TestWhereUnitsComeFromStaysInTheFamily() {
+    var (here, there) = (_mine + Vector2I.One, _mine + new Vector2I(2, 1));
+    var game = Craft([1, 2, 1], (here, 1, TroopType.Warrior));
+    var home = (uint)game.Grid[_mine].City;
+    uint HomeOf(uint troop) => new TroopData { Raw = troop }.City;
+    var session = Watched(game);
+    var index = game.Grid.GridPositionToIndex(here);
+    (HomeOf(session.BuildState(1).Troops[index]), HomeOf(session.BuildState(2).Troops[index]), HomeOf(session.BuildState(3).Troops[index])).ShouldBe((home, 0u, home));
+    var (seen, real) = (new TroopData { Raw = session.BuildState(2).Troops[index] }, game.Troops[here]);
+    (seen.Type, seen.Player, seen.Hp).ShouldBe((real.Type, real.Player, real.Hp), "Everything else is there to see");
+
+    game.MoveTroop(1, here, there).ShouldBe(GameActionResult.Ok);
+    var update = session.TakeUpdate();
+    index = game.Grid.GridPositionToIndex(there);
+    uint HomeFor(int viewer) => HomeOf(session.FilterUpdateFor(viewer, update).Tiles.Single(tile => tile.Index == index).Troop);
+    (HomeFor(1), HomeFor(2), HomeFor(3)).ShouldBe((home, 0u, home));
+    HomeOf(session.BuildState().Troops[index]).ShouldBe(home, "Whoever only watches knows everything");
   }
 
   /// <summary>A cloak that the other one doesn't see goes home for good.</summary>

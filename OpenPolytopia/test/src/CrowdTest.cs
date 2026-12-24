@@ -142,6 +142,8 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
       Change(state, board, _foe, 4);
       var dial = DialOf(board, _foe).ShouldNotBeNull();
       (dial.Node.Visible, dial.Waits, dial.Health).ShouldBe((false, true, 1f), "Nobody has hit it yet");
+      // After a while it would show it anyway. Without that only the blow can do it.
+      dial.Change!.Kill();
       board.AnimateCombat(_warrior, _foe, 6, 0, defenderKilled: false);
       await Until(() => dial.Node.Visible, "The blow never lands");
       (dial.Waits, dial.Health).ShouldBe((false, 0.4f));
@@ -204,17 +206,59 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
     });
   }
 
+  /// <summary>A city with a wounded giant in it gets another one: the first makes room, and the second is as good as new.</summary>
+  [Test]
+  public async Task TestANewcomerDoesNotTakeOverTheWounds() {
+    var aside = _giant + Vector2I.One;
+    NewState();
+    SetHealth(_giant, 9);
+    var state = Seen();
+    await WithBoard(state, (board, _) => {
+      var old = _troops[_giant];
+      _troops.DeleteTroop(_giant);
+      _troops.SpawnTroop(_giant, ME, 1, TroopType.Giant);
+      TileUpdate Now(Vector2I at, uint troop) => new() { Index = _grid.GridPositionToIndex(at), Tile = _grid[at].Raw, Troop = troop };
+      state.ApplyUpdate(new GameUpdate { Players = [.. state.Players], Tiles = [Now(aside, old.Raw), Now(_giant, _troops[_giant].Raw)] });
+      board.RefreshTiles(state, [_grid.GridPositionToIndex(aside), _grid.GridPositionToIndex(_giant)]);
+      board.AnimatePush(_giant, aside);
+      (DialOf(board, _giant)?.Node.Visible ?? false).ShouldBeFalse("It has just been born");
+      DialOf(board, aside).ShouldNotBeNull().Health.ShouldBe(9f / 40f);
+      return Task.CompletedTask;
+    });
+  }
+
+  /// <summary>A Raychi floats, and only the tip of its tail hangs down to where others have their stand.</summary>
+  [Test]
+  public void TestTheBandGoesAroundEverybody() {
+    var models = new ModelLibrary();
+    foreach (var type in Enum.GetValues<TroopType>()) {
+      var model = models[ModelLibrary.UnitFile(type)];
+      var wide = model.Parts.Max(part => (part.Transform * part.Mesh.GetAabb()) is var box ? Mathf.Min(box.Size.X, box.Size.Z) * 0.5f : 0f);
+      // From its middle to the inner edge of the band; whatever is wide hangs over it.
+      (models.RingSize(type) * 0.184f / 0.88f).ShouldBeGreaterThan(Mathf.Min(wide, 0.31f) * 0.62f, $"The band of {type} is inside of it");
+    }
+    models.RingSize(TroopType.Raychi).ShouldBeGreaterThan(1.2f);
+  }
+
   /// <summary>Winners jump for joy: a dial would stay on the ground without them.</summary>
   [Test]
   public async Task TestNobodyCountsTheWoundsAtTheParty() {
     NewState();
     SetHealth(_warrior, 2);
-    SetHealth(_foe, 5);
     var state = Seen();
     await WithBoard(state, async (board, _) => {
-      DialOf(board, _warrior)!.Node.Visible.ShouldBeTrue();
+      // The last blow is still on its way when the match ends.
+      Change(state, board, _foe, 5);
+      board.AnimateCombat(_warrior, _foe, 5, 0, defenderKilled: false);
+      var (old, late) = (DialOf(board, _warrior)!, DialOf(board, _foe)!);
+      (old.Node.Visible, late.Node.Visible, late.Waits).ShouldBe((true, false, true));
       board.Celebrate(state, ME);
-      await Until(() => !DialOf(board, _warrior)!.Node.Visible && !DialOf(board, _foe)!.Node.Visible, "The dials are still there");
+      await Until(() => !old.Node.Visible, "The dial is still there");
+      for (var start = Time.GetTicksMsec(); Time.GetTicksMsec() - start < 250; await Frame()) late.Node.Visible.ShouldBeFalse("Nobody wants to know any more");
+
+      state.ApplyGameOver(new GameOverPacket { GameId = 12, Winner = ME, Players = [.. state.Players] });
+      board.RenderFull(state);
+      DialOf(board, _warrior).ShouldBeNull();
     });
   }
 
@@ -340,21 +384,28 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
       void Settle() {
         for (var i = 0; i < 40; i++) camera._Process(0.1);
       }
-      Rect2[] covers = [new(16f, screen.Y - 180f, 560f, 164f), new(16f, 16f, 200f, 60f)];
-      var hidden = new Vector2I(8, 14);
-      covers[0].HasPoint(PlaceOf(hidden)).ShouldBeTrue($"{PlaceOf(hidden)} should be below {covers[0]}: this test looks at the wrong tile");
-
-      var free = new Vector2I(8, 7);
+      Rect2[] cards = [new(16f, screen.Y - 180f, 560f, 164f)], others = [new(16f, 16f, 200f, 60f)];
+      var (hidden, free) = (new Vector2I(8, 14), new Vector2I(8, 7));
+      cards[0].HasPoint(PlaceOf(hidden)).ShouldBeTrue($"{PlaceOf(hidden)} should be below {cards[0]}: this test looks at the wrong tile");
       var before = PlaceOf(free);
-      camera.Uncover(free, covers);
+      camera.Uncover(free, cards, others).ShouldBeFalse("What can be seen stays where it is");
+      camera.Uncover(hidden, [], cards).ShouldBeFalse("Only what has just opened is worth it");
+      camera.Uncover(hidden, cards, others).ShouldBeTrue();
       Settle();
-      PlaceOf(free).DistanceTo(before).ShouldBeLessThan(0.5f, "What can be seen stays where it is");
-
-      camera.Uncover(hidden, covers);
-      Settle();
-      covers[0].Grow(8f).HasPoint(PlaceOf(hidden)).ShouldBeFalse();
+      cards[0].Grow(8f).HasPoint(PlaceOf(hidden)).ShouldBeFalse();
       new Rect2(Vector2.Zero, screen).HasPoint(PlaceOf(hidden)).ShouldBeTrue();
       PlaceOf(free).X.ShouldBe(before.X, 0.5f, "The shortest way is up");
+
+      // The edge of the screen cuts this one: that's no reason to take the board to the other side of the card.
+      camera.FocusOnTile(new Vector2I(8, 8), instant: true);
+      typeof(IsometricCamera).GetMethod("PanByScreenVector", ANY)!.Invoke(camera, [PlaceOf(hidden) - new Vector2(30f, screen.Y - 90f)]);
+      Settle();
+      before = PlaceOf(hidden);
+      before.X.ShouldBe(30f, 1f);
+      camera.Uncover(hidden, cards, others).ShouldBeTrue();
+      Settle();
+      PlaceOf(hidden).X.ShouldBe(before.X, 0.5f, "Straight up is enough");
+      PlaceOf(hidden).Y.ShouldBeLessThan(cards[0].Position.Y);
     }
     finally {
       camera.QueueFree();
@@ -381,6 +432,12 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
       All<TextureRect>(hud).Count(picture => picture.IsVisibleInTree() && picture.TooltipText == "Room for another unit").ShouldBe(2);
       seats[1].EmitSignal(BaseButton.SignalName.Pressed);
       picked.ShouldBe([(_giant, false)]);
+      // The others go on playing meanwhile: who is about to be clicked can't be replaced by somebody who looks the same.
+      hud.RefreshState(Seen(), _home, ground: true);
+      seats.ShouldAllBe(seat => seat.IsInsideTree() && !seat.IsQueuedForDeletion());
+      SetHealth(_giant, 12);
+      hud.RefreshState(Seen(), _home, ground: true);
+      All<Button>(hud).ShouldContain(button => button.TooltipText.StartsWith("Giant, health 12/40", StringComparison.Ordinal));
 
       // And back again.
       hud.RefreshState(state, _giant);
@@ -419,7 +476,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
       Words(hud).ShouldContain("Nobody can be trained with a guest at the gates");
       Found(_home, ME, 1, 1, units: 2, capital: true);
       hud.RefreshState(Seen(), _home, ground: true);
-      Words(hud).ShouldContain("No room for more units until it grows");
+      Words(hud).ShouldContain("No room for more units");
       Words(hud).ShouldContain("2 of 2 units");
     }
     finally {

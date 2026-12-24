@@ -41,8 +41,8 @@ internal sealed class FirstSteps(Steps done = Steps.None) {
   private sealed record Sight(ulong Game, bool Mine, HashSet<Vector2I> Units, int Cities, int People, int Techs, int Stars);
 
   private Sight? _last;
-  /// <summary>Whether somebody has already been told what the band around the feet is.</summary>
-  private bool _toldOfWounds;
+  /// <summary>What has been on the screen, where somebody could read it.</summary>
+  private Steps _shown;
 
   /// <summary>What needs no more words, because it has been done or because nobody wanted to hear about it.</summary>
   public Steps Done { get; private set; } = done;
@@ -51,6 +51,9 @@ internal sealed class FirstSteps(Steps done = Steps.None) {
   private bool Needs(Steps step) => !Done.HasFlag(step);
 
   public void Finish(Steps step) => Done |= step;
+
+  /// <summary>The note about something hangs there now.</summary>
+  public void Show(Steps step) => _shown |= step;
 
   /// <summary>What to say now, or null when there is nothing to say.</summary>
   /// <param name="state">The match.</param>
@@ -93,7 +96,8 @@ internal sealed class FirstSteps(Steps done = Steps.None) {
       if (hasPaid && now.Units.Count > before.Units.Count) Finish(Steps.Train);
       if (before.Mine && !now.Mine) {
         Finish(Steps.EndTurn);
-        if (_toldOfWounds) Finish(Steps.Wound);
+        // There is nothing to do about this one: whoever has had it in front of them for a turn knows it.
+        if (_shown.HasFlag(Steps.Wound)) Finish(Steps.Wound);
       }
     }
     _last = now;
@@ -113,10 +117,9 @@ internal sealed class FirstSteps(Steps done = Steps.None) {
     return new Hint(Steps.Take, $"Your {NameOf(state, place)} has spent the night here, and nobody complained. Click it.", Spot.Tile, place);
   }
 
-  /// <summary>The first scratch: that's when one wonders what the band is. A turn is enough to read it.</summary>
+  /// <summary>The first scratch: that's when one wonders what the band is.</summary>
   private Hint? Wound(ClientGameState state) {
     if (!Needs(Steps.Wound) || UnitsOf(state).Where(pos => state.Troops[pos].Hp < state.MaxHpAt(pos)).Take(1).ToList() is not [var place]) return null;
-    _toldOfWounds = true;
     return new Hint(Steps.Wound, $"Your {NameOf(state, place)} is hurt. The ivory band at its feet is the health that is left. Rest the pointer on it for the exact number.", Spot.Tile, place);
   }
 

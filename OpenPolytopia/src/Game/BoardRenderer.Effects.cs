@@ -113,6 +113,8 @@ public partial class BoardRenderer {
   /// <summary>Shoves a piece aside: it goes without turning, whichever way it was looking.</summary>
   public void AnimatePush(Vector2I from, Vector2I to) {
     EnsureInitialized();
+    // Whoever has taken its place wasn't there before, however much they look alike.
+    if (_pieces.TryGetValue(from, out var newcomer)) ShowAtOnce(newcomer);
     if (!_pieces.TryGetValue(to, out var piece) || !IsInstanceValid(piece.Root)) return;
     var (root, figure, end) = (piece.Root, piece.Figure, piece.Look.Place);
     var start = _fallen.TryGetValue(from, out var left) ? left.Place : StandingPlace(_lastState, from);

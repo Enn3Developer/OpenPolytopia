@@ -15,8 +15,6 @@ public partial class PolyGame : Node3D {
   private const double REWARD_DELAY = 0.7;
   /// <summary>After this long without an answer the order is considered lost.</summary>
   private const ulong ORDER_TIMEOUT_MS = 3000;
-  /// <summary>For this long after a click the board stays where it is: whoever clicks twice wants to find the same tile there.</summary>
-  private const ulong SECOND_CLICK_MS = 450;
 
   private readonly List<Action> _cleanups = [];
   private readonly ClientGameState _state = new();
@@ -30,8 +28,6 @@ public partial class PolyGame : Node3D {
   private ReplayOverlay _replayOverlay = null!;
 
   private Vector2I? _selectedTile;
-  /// <summary>When something has been selected, until it's certain that it can be seen; 0 after that.</summary>
-  private ulong _selectedAt;
   /// <summary>Whether the selection is about the ground, and not about the unit that stands on it.</summary>
   private bool _looksAtGround;
   private Vector2I? _hoveredTile;
@@ -130,6 +126,7 @@ public partial class PolyGame : Node3D {
   }
 
   public override void _Input(InputEvent @event) {
+    FollowPointer(@event);
     // Whoever has seen enough goes on to the results, but not by mistake: the last order was a click too.
     if (_curtain != null) {
       if (@event is not (InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } or InputEventKey { Pressed: true, Echo: false })) return;
@@ -148,6 +145,7 @@ public partial class PolyGame : Node3D {
         key.Keycode is Key.W or Key.A or Key.S or Key.D or Key.Up or Key.Down or Key.Left or Key.Right &&
         GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit)) {
       _lastManualPanMs = Time.GetTicksMsec();
+      GoOn();
     }
   }
 
@@ -442,6 +440,7 @@ public partial class PolyGame : Node3D {
 
   private void HandleTileClicked(Vector2I tile) {
     if (_hud.IsModalOpen || _replayOverlay.Visible || _state.GameId == 0 || !_state.IsInside(tile)) return;
+    if (_hasSlid && _selectedTile is { } meant) tile = meant;
 
     if (!_state.IsSpectator && Input.IsKeyPressed(Key.Alt)) {
       if (_state.IsTileExplored(tile)) _network.SendMapPing(_state.GameId, tile);
@@ -463,9 +462,12 @@ public partial class PolyGame : Node3D {
     if (_selectedTile != tile) SelectTile(tile);
     else if (!_looksAtGround && _state.IsTileExplored(tile) && _state.Troops[tile].IsValid()) SelectTile(tile, ground: true);
     else SelectTile(null);
+    if (_selectedTile != null) (_clickedAt, _clickedFrom) = (Math.Max(1, Time.GetTicksMsec()), _pressedFrom);
   }
 
   private void HandleTileHovered(Vector2I? tile) {
+    _pointed = tile;
+    if (_hasSlid) tile = _selectedTile;
     if (_hud.IsModalOpen || _replayOverlay.Visible || _state.GameId == 0) {
       if (_hoveredTile != null) {
         _hoveredTile = null;
@@ -484,16 +486,9 @@ public partial class PolyGame : Node3D {
 
   private void SelectTile(Vector2I? tile, bool ground = false) {
     if (tile != null && (tile != _selectedTile || ground != _looksAtGround)) SoundManager.Instance?.PlaySelect();
+    if (tile != _selectedTile) (_clickedAt, _hasSlid) = (0, false);
     (_selectedTile, _looksAtGround) = (tile, ground);
-    _selectedAt = tile == null ? 0 : Math.Max(1, Time.GetTicksMsec());
     RecomputeSelectionAndRefresh();
-  }
-
-  /// <summary>The card of a tile can open right over it. Then the board slides a little, unless somebody is moving it already.</summary>
-  private void UncoverSelection() {
-    if (_selectedAt == 0 || Time.GetTicksMsec() - _selectedAt < SECOND_CLICK_MS) return;
-    if (_selectedTile is { } tile && _lastManualPanMs <= _selectedAt && !Input.IsMouseButtonPressed(MouseButton.Left)) _camera.Uncover(tile, [.. _hud.Taken()]);
-    _selectedAt = 0;
   }
 
   private void RecomputeSelectionAndRefresh() {

@@ -32,6 +32,8 @@ public partial class GameHud {
   private HBoxContainer _subjectStats = null!;
   private Button _homeButton = null!;
   private HBoxContainer _seats = null!;
+  /// <summary>Who sits there now: they are put there again only when that changes.</summary>
+  private (Vector2I City, int Owner, int Taken, int Room, string Units)? _lastSeats;
   private Vector2I _home;
   private Button _factsToggle = null!;
   private Button _underToggle = null!;
@@ -98,14 +100,15 @@ public partial class GameHud {
     var pos = selected!.Value;
     Ui.Clear(_subjectTags);
     Ui.Clear(_subjectStats);
-    Ui.Clear(_seats);
-    _homeButton.Visible = false;
     _subjectNote.Text = "";
     _subjectNote.Paint(UiTheme.InkSoft);
 
     var explored = state.IsTileExplored(pos);
     var hasUnit = explored && state.Troops[pos].IsValid();
     var showsUnit = hasUnit && !ground;
+    // Whatever can be clicked stays there while the others play: a button that goes away for a moment forgets that it was pressed.
+    _homeButton.Visible = showsUnit && state.HomeOf(pos) != null;
+    if (showsUnit || state.GetCityAt(pos) is not { Owner: > 0 } home || !explored || !state.KnowsUnitsOf((uint)home.Owner)) ClearSeats();
     if (!explored) {
       _subjectTitle.Text = "Unexplored Territory";
       _subjectNote.Text = "Bring a unit closer to turn it over";
@@ -168,7 +171,7 @@ public partial class GameHud {
     }
 
     if (state.HomeOf(pos) is { } home) {
-      (_home, _homeButton.Visible) = (home, true);
+      _home = home;
       _homeButton.Text = $"From {state.CityNameAt(home)}";
       _homeButton.Dress(Portraits.Tile(state, home), 30);
     }
@@ -226,14 +229,18 @@ public partial class GameHud {
   /// goes there.
   /// </summary>
   private void ShowSeats(ClientGameState state, Vector2I pos, CityData city, Color color) {
-    var (units, room) = (state.UnitsFrom(pos), Training.CapacityOf(city));
-    var taken = Math.Max(units.Count, city.Troops);
+    var units = state.UnitsFrom(pos).ConvertAll(unit => (At: unit, state.Troops[unit].Type, Tip: $"{state.UnitNameAt(unit)}, health {state.Troops[unit].Hp}/{state.MaxHpAt(unit)}: click to go there"));
+    var (taken, room) = (Math.Max(units.Count, city.Troops), Training.CapacityOf(city));
+    var row = (pos, city.Owner, taken, room, string.Join('\n', units));
+    if (_lastSeats == row) return;
+    ClearSeats();
+    _lastSeats = row;
+
     var side = Mathf.Min(SEAT, Mathf.Floor(SEATS_WIDTH / Math.Max(room, taken)));
-    foreach (var unit in units) {
-      var troop = state.Troops[unit];
-      var seat = Ui.Button("", "QuietButton", () => OnTilePicked?.Invoke(unit, false), tooltip: $"{state.UnitNameAt(unit)}, health {troop.Hp}/{state.MaxHpAt(unit)}: click to go there");
+    foreach (var (unit, type, tip) in units) {
+      var seat = Ui.Button("", "QuietButton", () => OnTilePicked?.Invoke(unit, false), tooltip: tip);
       foreach (var look in (string[])["normal", "hover", "pressed", "hover_pressed"]) seat.AddThemeStyleboxOverride(look, SeatBox(look, 0f));
-      seat.Dress(PortraitStudio.Unit(troop.Type, state.TribeOf(troop.Player), color), Mathf.RoundToInt(side));
+      seat.Dress(PortraitStudio.Unit(type, state.TribeOf((uint)city.Owner), color), Mathf.RoundToInt(side));
       seat.IconAlignment = HorizontalAlignment.Center;
       seat.CustomMinimumSize = new Vector2(side, side);
       _seats.AddChild(seat);
@@ -249,6 +256,12 @@ public partial class GameHud {
     var count = Ui.Text($"{taken} of {room} units", "Strong", taken < room ? null : UiTheme.Danger);
     (count.MouseFilter, count.TooltipText) = (Control.MouseFilterEnum.Pass, "How many units this city can support: one more with every level");
     _seats.AddChild(Ui.Margin(10, 0, 0, 0, count));
+  }
+
+  private void ClearSeats() {
+    if (_lastSeats == null) return;
+    _lastSeats = null;
+    Ui.Clear(_seats);
   }
 
   /// <summary>What there is behind somebody in the row of a city: nothing, until the pointer gets there.</summary>
@@ -418,7 +431,7 @@ public partial class GameHud {
 
     // A city that cannot train says why. When it's full it doesn't help to move whoever is in the way.
     if (state.IsMyTurn && trainOptions.Count > 0 && hand.Trains.Count == 0 && city is { } crowded) {
-      if (crowded.Troops >= Training.CapacityOf(crowded)) _subjectNote.Text = "No room for more units until it grows";
+      if (crowded.Troops >= Training.CapacityOf(crowded)) _subjectNote.Text = "No room for more units";
       else if (state.Troops[pos] is var guest && guest.IsValid()) {
         _subjectNote.Text = guest.Player == state.MyPlayerId ? "Move the unit to train another"
           : state.AreAllies(guest.Player, state.MyPlayerId) ? "Nobody can be trained with a guest at the gates" : "Get the enemy out to train somebody";

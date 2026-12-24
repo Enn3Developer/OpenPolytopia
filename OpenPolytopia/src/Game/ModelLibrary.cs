@@ -33,9 +33,10 @@ public sealed class PieceModel {
   /// How wide it is where it touches the ground, or the water: the radius of a round stand, and something in between for what is
   /// longer than wide. What only hovers over it counts as a whole.
   /// </summary>
-  public float Footprint => _footprint ??= Measure(FEET) is > 0f and var feet ? feet : Measure(float.PositiveInfinity) * HOVERING;
+  public float Footprint => _footprint ??= Measure(FEET) is > SMALLEST_FOOT and var feet ? feet : Measure(float.PositiveInfinity) * HOVERING;
 
-  private const float FEET = 0.075f, HOVERING = 0.75f;
+  /// <summary>How low feet are, and how small: the tip of a tail that hangs down isn't one.</summary>
+  private const float FEET = 0.075f, SMALLEST_FOOT = 0.05f, HOVERING = 0.75f;
 
   private float Measure(float below) {
     var (wide, length) = (0f, 0f);

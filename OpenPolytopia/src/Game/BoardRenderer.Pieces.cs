@@ -139,8 +139,7 @@ public partial class BoardRenderer {
     if (look.Status.HasFlag(TroopStatusFlags.Boosted)) Surround(root, "fx/boosted", color, "dagger");
     if (look.Status.HasFlag(TroopStatusFlags.Bubbled)) root.AddChild(_models["fx/bubble"].Place(color, material: LoadMaterial(BUBBLE_MATERIAL), castShadow: false));
 
-    var health = HealthAt(state, pos, troop);
-    var dial = Dial(look.Type, health, state.MaxHpAt(pos), healthBefore);
+    var dial = state.Over ? null : Dial(look.Type, HealthAt(state, pos, troop), state.MaxHpAt(pos), healthBefore);
     if (dial != null) root.AddChild(dial.Node);
 
     _troopsRoot.AddChild(root);

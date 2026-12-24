@@ -290,6 +290,14 @@ public partial class GameSession {
     return tile.Raw;
   }
 
+  /// <summary>A unit in the eyes of a player: which city it comes from is only for those who live there and their friends, too.</summary>
+  private uint UnitInTheEyesOf(int viewerPlayerId, uint raw) {
+    var troop = new TroopData { Raw = raw };
+    if (!troop.IsValid() || troop.City == 0 || (int)troop.Player == viewerPlayerId || Game.AreTeammates(viewerPlayerId, (int)troop.Player)) return raw;
+    troop.City = 0;
+    return troop.Raw;
+  }
+
   /// <summary>A tile as it is now; <paramref name="hidesTroop"/> leaves out whoever is lurking on it.</summary>
   private TileUpdate ReadTile(uint index, bool hidesTroop = false) => new() {
     Index = index,
@@ -373,9 +381,10 @@ public partial class GameSession {
     for (var i = 0; i < filtered.Tiles.Count; i++) {
       var tile = filtered.Tiles[i];
       // The others get to see the same one: it's not to be written on.
-      if (InTheEyesOf(viewerPlayerId, tile.Tile) is var seen && seen != tile.Tile)
+      var (seen, unit) = (InTheEyesOf(viewerPlayerId, tile.Tile), UnitInTheEyesOf(viewerPlayerId, tile.Troop));
+      if (seen != tile.Tile || unit != tile.Troop)
         filtered.Tiles[i] = new TileUpdate {
-          Index = tile.Index, Tile = seen, Troop = tile.Troop, Overlay = tile.Overlay, TroopStatus = tile.TroopStatus,
+          Index = tile.Index, Tile = seen, Troop = unit, Overlay = tile.Overlay, TroopStatus = tile.TroopStatus,
           TroopNote = tile.TroopNote, BuiltTurn = tile.BuiltTurn
         };
     }
@@ -442,7 +451,7 @@ public partial class GameSession {
       var pos = Game.Grid.IndexToGridPosition(idx);
       var troop = Game.Troops[idx];
       var hidden = Game.IsTroopHiddenFrom(viewerPlayerId, pos);
-      troops[idx] = hidden ? 0u : troop.Raw;
+      troops[idx] = hidden ? 0u : UnitInTheEyesOf(viewerPlayerId, troop.Raw);
       statuses[idx] = hidden ? (byte)0 : (byte)Game.GetTroopStatus(idx);
       notes[idx] = hidden ? 0u : Game.GetTroopNote(idx).Raw;
       built[idx] = Game.GetBuiltTurn(idx);

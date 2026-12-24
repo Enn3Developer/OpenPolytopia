@@ -99,9 +99,11 @@ public partial class BoardRenderer {
   /// <summary>When everything is over nobody counts the wounds any more.</summary>
   private void PutDialsAway() {
     foreach (var piece in _pieces.Values) {
-      if (piece.Dial is not { Node.Visible: true } dial) continue;
+      if (piece.Dial is not { } dial) continue;
       dial.Change?.Kill();
-      SlipAway(dial, dial.Change = Animate(dial.Node));
+      // A blow that hasn't landed yet doesn't matter any more either.
+      (dial.Waits, dial.Goal) = (false, dial.Health);
+      if (dial.Node.Visible) SlipAway(dial, dial.Change = Animate(dial.Node));
     }
   }
 
@@ -126,12 +128,12 @@ public partial class BoardRenderer {
     }
 
     dial.Show(to, from);
+    dial.Change.TweenInterval(LOSS_STAYS);
     if (!dial.Node.Visible) {
       var size = dial.Node.Scale;
       (dial.Node.Visible, dial.Node.Scale) = (true, size * new Vector3(0.80f, 1f, 0.80f));
-      Animate(dial.Node).TweenProperty(dial.Node, "scale", size, 0.20f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+      dial.Change.Parallel().TweenProperty(dial.Node, "scale", size, 0.20f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
     }
-    dial.Change.TweenInterval(LOSS_STAYS);
     dial.Change.TweenMethod(Callable.From<float>(before => dial.Show(to, before)), from, to, LOSS_GOES).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.InOut);
   }
 }

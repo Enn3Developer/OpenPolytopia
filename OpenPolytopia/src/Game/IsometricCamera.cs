@@ -121,19 +121,23 @@ public partial class IsometricCamera : Node3D {
     }
   }
 
-  /// <summary>Slides over the board until a tile comes out from below whatever covers it, as far as it has to and no more.</summary>
+  /// <summary>Slides over the board until a tile comes out from below the card that has opened over it, as far as it has to and no more.</summary>
   /// <param name="tile">What somebody wants to see.</param>
-  /// <param name="covers">The parts of the screen where it can't be seen.</param>
-  public void Uncover(Vector2I tile, IReadOnlyCollection<Rect2> covers) {
-    ArgumentNullException.ThrowIfNull(covers);
+  /// <param name="cards">What has opened.</param>
+  /// <param name="others">Where else it couldn't be seen.</param>
+  /// <returns>Whether the board moves.</returns>
+  public bool Uncover(Vector2I tile, IReadOnlyCollection<Rect2> cards, IReadOnlyCollection<Rect2> others) {
     EnsureInitialized();
     var screen = GetViewport().GetVisibleRect();
     var scale = screen.Size.Y / _targetSize;
     var middle = (screen.Size * 0.5f) + (ModelBatcher.OnScreen(View, new Vector3(tile.X * _tileSize, 0f, tile.Y * _tileSize) - _targetPosition) * new Vector2(scale, -scale));
-    // The whole tile, and whoever stands on it.
-    var seen = new Rect2(middle - (new Vector2(0.72f, 0.95f) * scale), new Vector2(1.44f, 1.45f) * scale);
-    if (!covers.Any(cover => cover.Intersects(seen))) return;
+    // The middle of the tile and whoever stands on it. A card that only touches the edge isn't worth moving everything.
+    var heart = new Rect2(middle - (new Vector2(0.28f, 0.60f) * scale), new Vector2(0.56f, 0.78f) * scale);
+    if (!cards.Any(card => card.Intersects(heart))) return false;
 
+    // What is off the screen already doesn't have to get in.
+    var seen = new Rect2(middle - (new Vector2(0.72f, 0.95f) * scale), new Vector2(1.44f, 1.45f) * scale).Intersection(screen);
+    List<Rect2> covers = [.. cards, .. others];
     Vector2? best = null;
     foreach (var cover in covers) {
       foreach (var way in (Vector2[])[new(0f, cover.Position.Y - seen.End.Y - BESIDE), new(0f, cover.End.Y - seen.Position.Y + BESIDE), new(cover.End.X - seen.Position.X + BESIDE, 0f), new(cover.Position.X - seen.End.X - BESIDE, 0f)]) {
@@ -141,7 +145,10 @@ public partial class IsometricCamera : Node3D {
         if ((best == null || way.LengthSquared() < best.Value.LengthSquared()) && screen.Encloses(there) && !covers.Any(other => other.Intersects(there))) best = way;
       }
     }
-    if (best is { } shift) PanByScreenVector(-shift);
+    if (best is not { } shift) return false;
+    var before = _targetPosition;
+    PanByScreenVector(-shift);
+    return !_targetPosition.IsEqualApprox(before);
   }
 
   /// <summary>
