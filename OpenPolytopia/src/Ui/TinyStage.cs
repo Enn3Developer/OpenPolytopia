@@ -11,6 +11,8 @@ using Godot;
 public abstract partial class TinyStage : Control {
   private const string SET = "res://assets/stage/portrait.tscn";
   private const float YAW = 45f, DISTANCE = 6f;
+  /// <summary>The first pictures come out without shadows: it takes a moment before everything is ready to draw them.</summary>
+  private const double WARMING = 0.3;
 
   /// <summary>Room around the middle of the control, in pixels: what has to be seen of the way.</summary>
   protected readonly record struct Room(float Left, float Right, float Above, float Below);
@@ -25,12 +27,15 @@ public abstract partial class TinyStage : Control {
     Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.PremultAlpha },
   };
   private readonly ModelLibrary _models = new();
-  private readonly Room _room;
   private readonly float _pixels, _aim;
-  private bool _ready;
+  private Room _room;
+  private Camera3D _camera = null!;
+  private bool _ready, _warm;
 
   /// <summary>Where one looks from: X goes to the right of the screen, Y up, Z towards who is looking.</summary>
   protected Basis View { get; }
+  /// <summary>It comes from above, which is right for what lies on a table. Things on a wall can turn it towards them.</summary>
+  protected DirectionalLight3D Lamp { get; private set; } = null!;
   /// <summary>How much higher than usual the picture is.</summary>
   protected float Lift { get; set; }
 
@@ -65,11 +70,10 @@ public abstract partial class TinyStage : Control {
   public override void _Ready() {
     var stage = GD.Load<PackedScene>(SET).Instantiate<Node3D>();
     _set.AddChild(stage);
-    var camera = stage.GetNode<Camera3D>("Camera");
-    var (across, up) = ((_room.Right - _room.Left) * 0.5f / _pixels, (_room.Above - _room.Below) * 0.5f / _pixels);
-    camera.Size = (_room.Above + _room.Below) / _pixels;
-    camera.Transform = new Transform3D(View, (Vector3.Up * _aim) + (View.X * across) + (View.Y * up) + (View.Z * DISTANCE));
-    camera.Far = DISTANCE * 2f;
+    Lamp = stage.GetNode<DirectionalLight3D>("Lamp");
+    _camera = stage.GetNode<Camera3D>("Camera");
+    _camera.Far = DISTANCE * 2f;
+    Frame();
     _picture.Texture = _set.GetTexture();
     AddChild(_set);
     Furnish();
@@ -79,6 +83,34 @@ public abstract partial class TinyStage : Control {
     GetViewport().SizeChanged += Develop;
     Arrange();
     Develop();
+    _set.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+    GetTree().CreateTimer(WARMING).Timeout += () => {
+      if (!IsInstanceValid(this)) return;
+      _warm = true;
+      TakePicture();
+    };
+  }
+
+  /// <summary>One is enough, as long as nothing moves.</summary>
+  private void TakePicture() {
+    if (_warm && !IsProcessing()) _set.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+  }
+
+  /// <summary>Puts the camera where it sees what has to be seen, and no more.</summary>
+  private void Frame() {
+    var (across, up) = ((_room.Right - _room.Left) * 0.5f / _pixels, (_room.Above - _room.Below) * 0.5f / _pixels);
+    _camera.Size = (_room.Above + _room.Below) / _pixels;
+    _camera.Transform = new Transform3D(View, (Vector3.Up * _aim) + (View.X * across) + (View.Y * up) + (View.Z * DISTANCE));
+  }
+
+  /// <summary>There is more to see than before, or less.</summary>
+  protected void Reframe(Room room) {
+    if (room == _room) return;
+    _room = room;
+    if (!_ready) return;
+    Frame();
+    Develop();
+    Arrange();
   }
 
   public override void _ExitTree() {
@@ -95,9 +127,16 @@ public abstract partial class TinyStage : Control {
   internal void Advance(float delta) {
     if (!Move(delta)) {
       SetProcess(false);
-      _set.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+      TakePicture();
     }
     Arrange();
+  }
+
+  /// <summary>Something is different, but nothing moves: one more picture is enough.</summary>
+  protected void Redraw() {
+    if (!_ready) return;
+    Arrange();
+    TakePicture();
   }
 
   /// <summary>Something starts to move.</summary>
@@ -118,6 +157,6 @@ public abstract partial class TinyStage : Control {
     if (!IsVisibleInTree()) return;
     var sharp = Mathf.Clamp(GetViewportTransform().Scale.X, 1f, 4f);
     _set.Size = new Vector2I(Mathf.CeilToInt((_room.Left + _room.Right) * sharp), Mathf.CeilToInt((_room.Above + _room.Below) * sharp));
-    if (!IsProcessing()) _set.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+    TakePicture();
   }
 }

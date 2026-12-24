@@ -152,6 +152,7 @@ public partial class Lobby {
     if (_seen != null && !ReferenceEquals(_seen, table)) TellNews(_seen, table);
     ShowName();
     _die.Visible = decides && !table.Starting;
+    _network.MeetPeople(table.Players.Where(p => !p.IsBot).Select(p => p.PlayerId));
     ShowSeats(table, decides);
     ShowRules(table, decides);
     ShowWaiting(table, decides);
@@ -246,7 +247,7 @@ public partial class Lobby {
     if (table.Teams > 0) words.AddChild(TeamSign(table, player, !table.Starting && (mine || decides)));
     var seat = Ui.Panel(mine ? "InsetMine" : "Inset", words);
     seat.CustomMinimumSize = new Vector2(size.Width, 0f);
-    seat.TooltipText = $"{player.Name}, {TribeName(player.Tribe)}" + (player.IsBot ? $"\n{Temperament(player.Name)}" : "");
+    seat.TooltipText = $"{player.Name}, {TribeName(player.Tribe)}" + (player.IsBot ? $"\n{Temperament(player.Name)}" : Past(player));
     if (player == table.Host) {
       var crown = Ui.Token("crown", size.Crown);
       (crown.MouseFilter, crown.TooltipText) = (MouseFilterEnum.Pass, "Decides about the match");

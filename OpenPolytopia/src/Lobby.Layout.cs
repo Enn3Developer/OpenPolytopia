@@ -86,6 +86,7 @@ public partial class Lobby {
     _tabPlayButton = Ui.Toggle("Play", "WoodTabButton", _ => { });
     _tabLeaderboardButton = Ui.Toggle("Leaderboard", "WoodTabButton", _ => { });
     _tabHistoryButton = Ui.Toggle("Profile & History", "WoodTabButton", _ => { });
+    _tabHistoryButton.AddChild(_newMedals = NewsDot());
     _tabPlayButton.Pressed += () => SwitchTab(TAB_PLAY);
     _tabLeaderboardButton.Pressed += () => SwitchTab(TAB_LEADERBOARD);
     _tabHistoryButton.Pressed += () => SwitchTab(TAB_HISTORY);

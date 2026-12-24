@@ -18,6 +18,7 @@ internal sealed partial class TribePicker : Control {
   /// <summary>More units than these get smaller pictures.</summary>
   private const int FEW_UNITS = 8;
   private const float LAND = 92f;
+  private const float PIN = 30f;
   /// <summary>Time to see what the die has decided.</summary>
   private const double FATE = 1.3;
 
@@ -83,12 +84,13 @@ internal sealed partial class TribePicker : Control {
   /// <param name="color">Color of the player.</param>
   /// <param name="takenBy">Name of who already plays a tribe that nobody else can have, or null.</param>
   /// <param name="owner">Who it is for, if not for the player.</param>
-  public void Open(IEnumerable<TribeType> tribes, TribeType current, Color color, Func<TribeType, string?> takenBy, string? owner = null) {
+  /// <param name="wins">How many times the player has won with a tribe.</param>
+  public void Open(IEnumerable<TribeType> tribes, TribeType current, Color color, Func<TribeType, string?> takenBy, string? owner = null, Func<TribeType, uint>? wins = null) {
     (_current, _color) = (current, color);
     _title.Text = owner != null ? $"A tribe for {owner}" : "Choose your tribe";
     Ui.Clear(_grid);
     _heads.Clear();
-    foreach (var tribe in tribes) _grid.AddChild(_heads[tribe] = Head(tribe, takenBy(tribe)));
+    foreach (var tribe in tribes) _grid.AddChild(_heads[tribe] = Head(tribe, takenBy(tribe), wins?.Invoke(tribe) ?? 0));
     Describe(current);
     _stage.Visible = true;
   }
@@ -113,14 +115,14 @@ internal sealed partial class TribePicker : Control {
     }));
   }
 
-  private Button Head(TribeType tribe, string? owner) {
+  private Button Head(TribeType tribe, string? owner, uint wins) {
     var card = Ui.Button("", tribe == _current ? "CardPrimaryButton" : "CardButton", () => {
       Close();
       if (tribe != _current) Picked?.Invoke(tribe);
     });
     card.CustomMinimumSize = new Vector2(HEAD + 28f, HEAD + 40f);
     card.Disabled = owner != null;
-    card.TooltipText = owner != null ? $"{owner} plays {TechCatalog.TribeName(tribe)}" : "";
+    card.TooltipText = owner != null ? $"{owner} plays {TechCatalog.TribeName(tribe)}" : wins > 0 ? $"You've won with the {TechCatalog.TribeName(tribe)} {(wins == 1 ? "once" : wins == 2 ? "twice" : $"{wins} times")}" : "";
     card.MouseEntered += () => Describe(tribe);
     card.MouseExited += () => Describe(_current);
 
@@ -131,6 +133,12 @@ internal sealed partial class TribePicker : Control {
     card.AddChild(content);
     content.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     content.OffsetTop = 10f;
+    if (wins > 0) {
+      // One of the pins that somebody gets for winning.
+      var pin = Ui.Picture(PortraitStudio.Model("medals/pin", Colors.White, 45f, -8f), PIN, PIN);
+      medallion.AddChild(pin);
+      pin.Position = new Vector2(HEAD - PIN + 5f, -3f);
+    }
     return card;
   }
 
