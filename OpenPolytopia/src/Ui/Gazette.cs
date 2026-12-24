@@ -23,7 +23,7 @@ internal sealed partial class Gazette : Control {
 
   private static readonly Story[] _stories = [
     new(() => PortraitStudio.Token("robot"), "Bots want names, get them", "Old Stump, Dovetail Dora and 34 colleagues have a temper and a tongue. Hard is finally hard, but press H and one of them will even give you advice."),
-    new(() => PortraitStudio.Model("table/calendar", Colors.White, 24f, -24f), "One match a day", "The same land, the same tribe and one try for everybody. Mondays are kind. Saturdays are not."),
+    new(() => DayCalendar.Picture(13), "One match a day", "The same land, the same tribe and one try for everybody. Mondays are kind. Saturdays are not."),
     new(() => PortraitStudio.Token("face_laugh"), "Faces fly across the table", "Laughing, crying, furious, or a duck. When words aren't enough press E, and throw one."),
     new(() => PortraitStudio.Token("hourglass"), "What did I miss?", "Come back to a match and see what they did to you, move by move, from where you left it."),
     new(() => PortraitStudio.Token("book"), "Rules found in the box", "They were under the pieces all the time. Press F1 wherever you are, and read what the piece in front of you can do."),

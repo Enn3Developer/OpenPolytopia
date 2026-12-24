@@ -76,6 +76,19 @@ public partial class DayCalendar : TinyStage {
     return new Spot(right ? APART : -APART, turn);
   }
 
+  /// <summary>A picture of it on a certain day.</summary>
+  public static Texture2D Picture(int day) => PortraitStudio.Scene($"calendar/{day}", models => {
+    var calendar = new Node3D { RotationDegrees = new Vector3(0f, 45f - ASIDE, 0f) };
+    calendar.AddChild(models["table/calendar"].Place(Colors.White));
+    for (var cube = 0; cube < 2; cube++) {
+      var (side, turn) = Place(day, cube);
+      var piece = models[cube == 0 ? "table/day_cube_a" : "table/day_cube_b"].Place(Colors.White);
+      piece.Transform = new Transform3D(new Basis(turn), new Vector3(side, FLOOR + HALF, 0f));
+      calendar.AddChild(piece);
+    }
+    return calendar;
+  }, -20f);
+
   /// <summary>What can be read on it, from the left to the right.</summary>
   internal string Read() {
     var text = "";

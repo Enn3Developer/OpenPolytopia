@@ -176,8 +176,10 @@ public partial class Lobby {
   }
 
   /// <summary>Something from the table and a few words, where a list is empty.</summary>
-  private static Control Nothing(string prop, string text) {
-    var picture = Ui.Picture(PortraitStudio.Model("table/" + prop, MyColor), 96f, 96f);
+  private static Control Nothing(string prop, string text) => Nothing(PortraitStudio.Model("table/" + prop, MyColor), text);
+
+  private static Control Nothing(Texture2D thing, string text) {
+    var picture = Ui.Picture(thing, 96f, 96f);
     var words = Ui.Paragraph(text, "Caption", HorizontalAlignment.Center);
     words.CustomMinimumSize = new Vector2(260f, 0f);
     return Ui.Margin(10, 26, 10, 10, Ui.Column(6, picture, words));

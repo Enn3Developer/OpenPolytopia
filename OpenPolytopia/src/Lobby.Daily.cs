@@ -99,7 +99,7 @@ public partial class Lobby {
   private void ShowDailyBoard(DailyPacket today) {
     Ui.Clear(_leaderboardRows);
     _leaderboardStatusLabel.Text = $"{today.Name}{(today.YesterdayName.Length > 0 ? $". Yesterday the best was {today.YesterdayName}, with {today.YesterdayScore:N0} points" : "")}";
-    if (today.Best.Count == 0) _leaderboardRows.AddChild(Nothing("calendar", $"Nobody has finished \"{today.Name}\" yet. Whoever does is first, at least for a while."));
+    if (today.Best.Count == 0) _leaderboardRows.AddChild(Nothing(DayCalendar.Picture(DateOnly.FromDayNumber(today.Day).Day), $"Nobody has finished \"{today.Name}\" yet. Whoever does is first, at least for a while."));
     for (var i = 0; i < today.Best.Count; i++) {
       var entry = today.Best[i];
       var name = Ui.Text(entry.Name, "Strong").Sized(18).Grow();
