@@ -83,7 +83,8 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
   private static BoardRenderer.HealthDial? DialOf(BoardRenderer board, Vector2I at) => (BoardRenderer.HealthDial?)Property(Field<IDictionary>(board, "_pieces")[at]!, "Dial");
   private static BoardBadges Badges(BoardRenderer board) => Field<BoardBadges>(board, "_badges");
   private static List<Vector2I> Traced(BoardRenderer board) => [.. Field<HashSet<Vector2I>>(board, "_traced").OrderBy(at => (at.Y, at.X))];
-  private static List<MultiMeshInstance3D> Threads(BoardRenderer board) => [.. board.GetNode("Highlights").GetChildren().OfType<MultiMeshInstance3D>().Where(node => !node.IsQueuedForDeletion())];
+  /// <summary>How many things lie on the board to talk to the player.</summary>
+  private static int Marks(BoardRenderer board) => board.GetNode("Highlights").GetChildren().Count(node => !node.IsQueuedForDeletion());
 
   private static Control SignOf(BoardRenderer board, Vector2I city) =>
     (Control)Property(Field<IDictionary>(Badges(board), "_cities").Values.Cast<object>().Single(entry => Field<Vector2I>(entry, "Tile") == city), "Sign")!;
@@ -220,26 +221,26 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
       board.UpdateHighlights(state, _home, [], [], selectedCity: 1);
       Traced(board).ShouldBe([_warrior, _giant]);
       Field<bool>(SignOf(board, _home), "_lit").ShouldBeTrue();
-      var sewn = Threads(board).ShouldHaveSingleItem().Multimesh.InstanceCount;
-      sewn.ShouldBeGreaterThan(4, "One thread for each of them");
 
-      // The other way round: a unit shows its city.
+      board.UpdateHighlights(state, _wanderer, [], []);
+      var alone = Marks(board);
+      Field<bool>(SignOf(board, _home), "_lit").ShouldBeFalse("Nobody waits for it at home");
+
+      // The other way round: a unit shows its city, with a rail on every side and a post at every corner.
       board.UpdateHighlights(state, _giant, [], []);
       Traced(board).ShouldBe([_giant]);
-      Threads(board).Count.ShouldBe(1);
+      (Marks(board) - alone).ShouldBe(4 + 4);
       Field<bool>(SignOf(board, _home), "_lit").ShouldBeTrue();
       Field<bool>(SignOf(board, _colony), "_lit").ShouldBeFalse();
 
-      board.UpdateHighlights(state, _wanderer, [], []);
-      Threads(board).ShouldBeEmpty("Nobody waits for it at home");
       board.UpdateHighlights(state, _foe, [], []);
-      Threads(board).ShouldBeEmpty();
+      Marks(board).ShouldBe(alone, "Where it comes from is its own business");
       Traced(board).ShouldBe([_foe]);
       Field<bool>(SignOf(board, _home), "_lit").ShouldBeFalse();
 
       // A field in the same land is no city: whoever wants to plow it doesn't need to know.
       board.UpdateHighlights(state, new Vector2I(2, 2), [], [], selectedCity: 1);
-      Threads(board).ShouldBeEmpty();
+      Traced(board).ShouldBeEmpty();
       Field<bool>(SignOf(board, _home), "_lit").ShouldBeFalse();
       board.UpdateHighlights(state, null, [], []);
       Traced(board).ShouldBeEmpty();

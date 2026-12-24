@@ -10,7 +10,7 @@ public static class Markers {
   public static IEnumerable<Model> All() {
     foreach (var (name, build) in ((string, Func<Mesh>)[])[
       ("move", Move), ("embark", Embark), ("drench", Drench), ("attack", Attack), ("convert", Convert), ("infiltrate", Infiltrate), ("select", Select), ("hover", Hover),
-      ("ring", () => RingToken(.5, .070, .016)), ("ready", Ready), ("dial", Dial), ("stitch", Stitch), ("team", () => RingToken(.262, .020, .010)), ("land", Land), ("land_edge", LandEdge), ("land_post", LandPost), ("pin", Pin), ("pin_alert", PinAlert),
+      ("ring", () => RingToken(.5, .070, .016)), ("ready", Ready), ("dial", Dial), ("team", () => RingToken(.262, .020, .010)), ("land", Land), ("land_edge", LandEdge), ("land_post", LandPost), ("pin", Pin), ("pin_alert", PinAlert),
     ]) yield return new Model("markers/" + name, build()) { Grounded = false, Wash = .5 };
 
     foreach (var (name, build) in ((string, Func<Mesh>)[])[
@@ -113,14 +113,6 @@ public static class Markers {
     }
     return m.Turn(45);
   }
-
-  /// <summary>
-  /// One stitch of the thread that goes from a unit to the city it comes from: twisted wool, with a dark edge around it to be seen
-  /// on sand and snow, too.
-  /// </summary>
-  private static Mesh Stitch() => Mesh.Of(
-    Slab([.. Enumerable.Range(0, 14).Select(i => { var a = i * Math.Tau / 14; return (Math.Sin(a) * .029, (Math.Cos(a) * .024) + (Math.Sign(Math.Cos(a)) * .060)); })], .004, Walnut.Shade, 0),
-    Tube([(0, .006, -.072), (0, .015, -.054), (0, .021, -.020), (0, .021, .020), (0, .015, .054), (0, .006, .072)], [.006, .013, .016, .016, .013, .006], Tint.Light, 8).Repaint((c, _, p) => Math.Sin(Math.Atan2(c.Y - .016, c.X) + (c.Z * 62)) > .25 ? Tint : p));
 
   private static Mesh Pin() => Mesh.Of(
     Lathe(16, Tint, .004, (0, 0), (.020, .050), (.105, .235), (.150, .330), (.150, .400), (.105, .470), (.045, .498), (0, .502)), Lathe(16, Cream, .004, (.092, 0), (.088, .012)).Tip(90).Turn(45).Move(.098, .365, .098), Plate(Star(5, .062, .029), .016, Gold, .004).Turn(45).Move(.110, .362, .110));

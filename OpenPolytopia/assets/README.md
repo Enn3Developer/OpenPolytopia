@@ -62,9 +62,7 @@ A few things to keep, so that a piece still looks like part of the set:
 
 - `markers/dial` is the band around the front of the stand of a wounded piece. It is flat and has no picture on it: how much of
   it is ivory, and where its notches are, is up to `shaders/dial.gdshader`. The game makes it as wide as each piece is where it
-  touches the ground, so a new unit needs nothing for it.
-- `markers/stitch` is one stitch of the thread between a unit and its city: a bit of wool that lies along Z. `shaders/thread.gdshader`
-  sews them one after the other. Both of them are pulled towards the camera, so that trees don't cover them.
+  touches the ground, so a new unit needs nothing for it. It is pulled towards the camera, so that trees and grass don't cover it.
 
 To repaint the whole game at once, edit `palette.png`.
 

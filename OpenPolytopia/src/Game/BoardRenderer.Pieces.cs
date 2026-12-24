@@ -215,18 +215,16 @@ public partial class BoardRenderer {
 
   /// <summary>
   /// Draws the line around the pieces that matter now in another color: gold for the selected one and for all the units of the
-  /// selected city, red for whoever can be hit. A thread joins units and city, and the sign of the city lights up.
+  /// selected city, red for whoever can be hit. The city that the selected unit comes from gets a golden edge, and its sign lights up.
   /// </summary>
   private void ShowFamily(ClientGameState state, Vector2I? picked, Vector2I? ground, List<Vector2I> targets) {
     Dictionary<Vector2I, (Color Ink, float Line)> lines = [];
     foreach (var target in targets) lines[target] = (_targetLine, FAMILY_LINE);
     var home = picked is { } unit ? state.HomeOf(unit) : null;
-    if (home is { } city) Sew(state, city, [picked!.Value], fromCity: false);
-    else if (ground is { } place && state.UnitsFrom(place) is { Count: > 0 } family) {
-      foreach (var member in family) lines[member] = (_selectColor, FAMILY_LINE);
-      Sew(state, place, family, fromCity: true);
+    if (home is { } city && city != picked) LayRails(state, city, pos => pos == city);
+    if (ground is { } place) {
+      foreach (var member in state.UnitsFrom(place)) lines[member] = (_selectColor, FAMILY_LINE);
     }
-    else _pattern = default;
     if (picked is { } one) lines[one] = (_selectColor, PICKED_LINE);
     // Gold is for whatever has been selected, and for where it comes from.
     _badges?.Light(home ?? (ground is { } town && state.GetCityAt(town) != null ? town : null));
