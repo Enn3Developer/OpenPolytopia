@@ -23,7 +23,7 @@ jobs:
   export:
     name: Export (${{ matrix.preset }})
     runs-on: ${{ matrix.os }}
-    defaults:
+    defaults: &defaults
       run:
         shell: bash
     strategy:
@@ -32,8 +32,7 @@ jobs:
         include:
           - { preset: Linux, os: ubuntu-latest, output: OpenPolytopia.x86_64, artifact: linux }
           - { preset: Windows Desktop, os: ubuntu-latest, output: OpenPolytopia.exe, artifact: windows }
-          - { preset: macOS, os: macos-latest, output: OpenPolytopia.app, artifact: macos }
-    steps:
+    steps: &export
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -142,13 +141,22 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  # Sometimes there is a long queue for a Mac, and nobody else has to stand in it.
+  mac:
+    name: Export (${{ matrix.preset }})
+    runs-on: ${{ matrix.os }}
+    defaults: *defaults
+    strategy:
+      matrix:
+        include:
+          - { preset: macOS, os: macos-latest, output: OpenPolytopia.app, artifact: macos }
+    steps: *export
+
   windows:
     name: Play (Windows)
     needs: export
     runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
+    defaults: *defaults
     steps:
       - name: Get the Windows Game
         uses: actions/download-artifact@v8
