@@ -30,6 +30,23 @@ the old one in a hidden folder right next to it. Like this it costs a few second
 
 In the game itself there is only `src/Post`: the postman, the parcel, and its window.
 
+## The workshop
+
+It's a hidden folder next to the game, `.<name of the game>.update`, and it goes away when there is nothing left to do.
+
+| In it | What it is |
+| --- | --- |
+| `next`, `runner`, `before` | The new version, a copy of it that does the work, and the old version until the new one has shown that it works |
+| `journal.json` | How far it is. It's written before the things that it talks about happen |
+| `refused.json`, `agreed` | A version that has come back, and one that the player has said yes to |
+| `key` | Whoever holds it puts something together or in place |
+| `turn` | Whoever holds it is the only one who goes on from what is in the journal: the old version until it's gone, whoever moves the files, and the new version until its first screen. Everybody else was a second click, and leaves |
+| `seen` | Whoever holds it has seen the first screen. This works on a full disk too |
+| `here-*` | Whoever was sent has said hello |
+
+The last four are locks or signs of life, and not files that one could read. A lock is gone together with the process that has it, however
+that ends, so there is nothing to clean up after a crash.
+
 ## What it doesn't touch
 
 Only the files that are on the note inside the package (`package.json`, next to the libraries). Whatever else is in the folder stays where
