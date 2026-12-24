@@ -78,7 +78,6 @@ public sealed class Workshop {
   public string WordFile => Path.Combine(_folder, "word");
   private string JournalFile => Path.Combine(_folder, "journal.json");
   private string RefusalFile => Path.Combine(_folder, "refused.json");
-  private string WishFile => Path.Combine(_folder, "wanted");
   private string SeenFile => Path.Combine(_folder, "seen");
   private string TurnFile => Path.Combine(_folder, "turn");
   private string HelloFile(int process) => Path.Combine(_folder, $"here-{process}");
@@ -166,17 +165,6 @@ public sealed class Workshop {
   /// <summary>Whether somebody is playing, and has seen the first screen.</summary>
   public bool IsScreenHeld => IsHeld(SeenFile);
 
-  /// <summary>Somebody has started the game while it was being replaced. They don't wait for it: whoever is replacing it looks for wishes.</summary>
-  public bool TryWish() {
-    try {
-      File.WriteAllText(WishFile, "");
-      return true;
-    }
-    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
-  }
-  public bool TakeWish() => TakeFile(WishFile);
-  public bool IsWished => File.Exists(WishFile);
-
   private static bool TakeFile(string path) {
     if (!File.Exists(path)) return false;
     Disk.TryDelete(path);
@@ -200,7 +188,7 @@ public sealed class Workshop {
   public void Clear(bool keepRunner = false) {
     // As long as the journal is there somebody could believe that the rest is there too.
     if (!Disk.TryDelete(JournalFile)) return;
-    foreach (var item in (string[])[Next, Before, IndexFile, WordFile, WishFile, SeenFile, .. Directory.Exists(_folder) ? Directory.GetFiles(_folder, "here-*") : []]) Disk.TryDelete(item);
+    foreach (var item in (string[])[Next, Before, IndexFile, WordFile, SeenFile, .. Directory.Exists(_folder) ? Directory.GetFiles(_folder, "here-*") : []]) Disk.TryDelete(item);
     if (!keepRunner) foreach (var item in (string[])[Runner, AgreementFile]) Disk.TryDelete(item);
   }
 

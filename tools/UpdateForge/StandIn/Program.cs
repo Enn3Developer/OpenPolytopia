@@ -2,7 +2,8 @@ using OpenPolytopia.Updates;
 
 // Plays the part of the game for the tests of the updates: it does what the game does when it starts and when it closes, and it
 // has no engine that would take its time. Its versions are only different in their package. Besides the arguments of a Rehearsal,
-// --stay=<milliseconds> says how long somebody plays with it.
+// --stay=<milliseconds> says how long somebody plays with it, and --late=<milliseconds> how long it thinks about what it is before
+// it looks around.
 
 var game = Installation.Of(Environment.ProcessPath!);
 var version = game.Card?.Version ?? "none";
@@ -23,6 +24,7 @@ if (Errand.In(args) is { } errand) {
 }
 
 if (Rehearsal.In(args) is not { } rehearsal) return 2;
+Thread.Sleep(Number("--late="));
 var hold = game.Hold();
 var handover = new Handover(game, rehearsal.Log);
 if (handover.Arrive(args, LetGo, rehearsal.Patience) == Arrival.Leave) return 0;
@@ -44,11 +46,13 @@ using (var keys = Keyring.Of(rehearsal.Key)) {
   Say(Rehearsal.Verdict(version, updater.Status));
   updater.Leave();
 }
-Thread.Sleep(int.TryParse(args.FirstOrDefault(argument => argument.StartsWith("--stay=", StringComparison.Ordinal))?["--stay=".Length..], out var stay) ? stay : 0);
+Thread.Sleep(Number("--stay="));
 Say($"CLOSED {version}");
 return 0;
 
 void Say(string line) => Handover.Write(rehearsal.Log, line);
+
+int Number(string name) => int.TryParse(args.FirstOrDefault(argument => argument.StartsWith(name, StringComparison.Ordinal))?[name.Length..], out var number) ? number : 0;
 
 void LetGo(bool isFree) {
   hold?.Dispose();

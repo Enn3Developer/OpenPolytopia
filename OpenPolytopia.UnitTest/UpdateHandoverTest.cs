@@ -34,8 +34,9 @@ public abstract class UpdateHandoverTests : IDisposable {
   /// <param name="isNow">Whether it restarts by itself as soon as there is something new. Without this it waits for the next time.</param>
   /// <param name="patience">How many seconds a new version has for its first screen.</param>
   /// <param name="stay">How many milliseconds they play.</param>
-  private protected Process Start(bool isNow = false, int patience = 20, int stay = 0) =>
-    Process.Start(new ProcessStartInfo(_kit.Program, [.. Rehearsal.Write(_kit.Server.Address, _kit.Key, _kit.LogFile, isNow, patience: patience), $"--stay={stay}"]))!;
+  /// <param name="late">How many milliseconds go by between the moment when it finds out what it is and the one when it looks around.</param>
+  private protected Process Start(bool isNow = false, int patience = 20, int stay = 0, int late = 0) =>
+    Process.Start(new ProcessStartInfo(_kit.Program, [.. Rehearsal.Write(_kit.Server.Address, _kit.Key, _kit.LogFile, isNow, patience: patience), $"--stay={stay}", .. late > 0 ? (string[])[$"--late={late}"] : []]))!;
 
   /// <summary>Somebody plays for a while, and the new version is ready when they leave.</summary>
   private protected void PlayUntilReady(string version) {
@@ -336,6 +337,25 @@ public sealed class UpdateCrowdTest : UpdateHandoverTests {
     _kit.Log.Split('\n').Count(line => line.Contains("PLAYING")).ShouldBe(2, $"The first time, and once more now\n{_kit.Log}");
   }
 
+  /// <summary>Somebody clicks in the very moment in which the files change places: they get the old program, and it wakes up among the files of the new one.</summary>
+  [Theory]
+  [InlineData(300), InlineData(700), InlineData(1100), InlineData(2500)]
+  public void TestAnOldVersionThatWakesUpInANewOneDoesNoHarm(int late) {
+    // On Windows nobody can replace a program that is running, and it waits for them.
+    if (OperatingSystem.IsWindows()) return;
+    var made = _kit.Release("0.2.0", more: (MANNERS, Bytes("engine=300 screen=300")));
+    PlayUntilReady("0.2.0");
+    // It knows what it is, and hasn't told anybody yet that it's there: as far as the others can see nobody plays.
+    using var sleepy = Start(late: late);
+    Thread.Sleep(200);
+    using var game = Start(stay: 2000);
+    UntilLog("CLOSED 0.2.0");
+    sleepy.WaitForExit(15000).ShouldBeTrue();
+    UntilTidy();
+    ShouldBe(made);
+    _kit.Log.Split('\n').Count(line => line.Contains("PLAYING")).ShouldBe(2, $"The first time, and once more now\n{_kit.Log}");
+  }
+
   [Fact]
   public void TestWhoeverComesInTheMiddleOfItIsNotForgotten() {
     var workshop = Workshop;
@@ -345,13 +365,11 @@ public sealed class UpdateCrowdTest : UpdateHandoverTests {
       workshop.Write(new Journal("0.1.0", "0.2.0", Phase.Swapping, []));
       // They don't wait in there, where they would be in the way, and it isn't played either.
       Start().WaitForExit(10000).ShouldBeTrue();
-      workshop.IsWished.ShouldBeTrue();
       _kit.Log.ShouldNotContain("PLAYING");
     }
-    // Whoever was at it has nothing to put in place, and goes back. Then they remember who was there.
+    // Whoever was at it has nothing to put in place, and goes back. Then they start the game, once for everybody.
     new Handover(Installation.Of(_kit.Program), _kit.LogFile).Run(new Errand(ErrandKind.Install, _kit.Program, Arguments: [.. Rehearsal.Write(_kit.Server.Address, _kit.Key, _kit.LogFile, isNow: false)]));
     UntilLog("CLOSED 0.1.0");
-    workshop.IsWished.ShouldBeFalse();
     _kit.Log.Split('\n').Count(line => line.Contains("PLAYING")).ShouldBe(1);
   }
 
