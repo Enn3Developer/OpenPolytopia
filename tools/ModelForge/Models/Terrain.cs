@@ -354,15 +354,16 @@ public static class Terrain {
   /// <summary>A pool as wide as the tile lets it be: the land goes on around it, and below it.</summary>
   private static Mesh Flooded() {
     const double SQUARE = 3.6;
-    static (double, double)[] Shore(double k, double wobble) => [.. Enumerable.Range(0, 36).Select(i => {
-      var a = i * Math.Tau / 36;
+    const int SIDES = 24;
+    static (double, double)[] Shore(double k, double wobble) => [.. Enumerable.Range(0, SIDES).Select(i => {
+      var a = (i + .5) * Math.Tau / SIDES;
       var (sin, cos) = Math.SinCos(a);
       var r = k / Math.Pow(Math.Pow(Math.Abs(sin), SQUARE) + Math.Pow(Math.Abs(cos), SQUARE), 1 / SQUARE) * (1 + (wobble * (Math.Sin((a * 3) + 1) + (.6 * Math.Sin((a * 7) + 2)))));
       return (sin * r, cos * r);
     })];
-    var m = Mesh.Of(Slab(Shore(.418, .010), .0045, Snow, .001), Slab(Shore(.398, .012), .0060, Sea.Light, .001), Slab(Shore(.300, .035), .0072, Sea, .001));
+    var m = Mesh.Of(Slab(Shore(.418, .010), .0045, Snow, 0), Slab(Shore(.398, .012), .0060, Sea.Light, 0), Slab(Shore(.300, .035), .0072, Sea, 0));
     // Two sandbanks in opposite corners, and a few strokes where the water moves.
-    foreach (var (x, z, w, d, turn) in ((double, double, double, double, double)[])[(-.262, -.252, .070, .040, 38), (.270, .240, .052, .030, 50)]) m.Add(Slab([.. Enumerable.Range(0, 12).Select(i => { var a = i * Math.Tau / 12; return (Math.Sin(a) * w, Math.Cos(a) * d); })], .0105, Sand.Light, .002).Turn(turn).Move(x, 0, z));
+    foreach (var (x, z, w, d, turn) in ((double, double, double, double, double)[])[(-.262, -.252, .070, .040, 38), (.270, .240, .052, .030, 50)]) m.Add(Slab([.. Enumerable.Range(0, 10).Select(i => { var a = i * Math.Tau / 10; return (Math.Sin(a) * w, Math.Cos(a) * d); })], .0105, Sand.Light, 0).Turn(turn).Move(x, 0, z));
     foreach (var (x, z, w) in ((double, double, double)[])[(.190, -.215, .060), (-.200, .150, .070), (.040, .285, .045)]) m.Add(Slab([(-w, .004), (-w * .3, -.006), (w * .4, -.007), (w, .003), (w * .4, .001), (-w * .3, .002)], .0080, Snow, 0).Turn(-45).Move(x, 0, z));
     return m;
   }

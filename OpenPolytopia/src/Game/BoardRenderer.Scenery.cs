@@ -227,7 +227,9 @@ public partial class BoardRenderer {
       TileOverlay.Spores => "terrain/spores",
       _ => null,
     };
-    if (model != null) Put(site, model, yaw: overlay == TileOverlay.Spores ? 0f : (site.Hash % 4) * 90f, shadow: overlay != TileOverlay.Flooded, seed: overlay == TileOverlay.Flooded ? QuietSeed(0) : null);
+    // A farm hides the whole pool.
+    var isHidden = overlay == TileOverlay.Flooded && site.Tile is { Kind: TileKind.Field, Building: (int)FieldTileBuilding.Farm };
+    if (model != null && !isHidden) Put(site, model, yaw: overlay == TileOverlay.Spores ? 0f : (site.Hash % 4) * 90f, shadow: overlay != TileOverlay.Flooded, seed: overlay == TileOverlay.Flooded ? QuietSeed(0) : null);
     if (overlay == TileOverlay.Flooded) DigCanals(site);
   }
 
