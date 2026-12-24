@@ -85,8 +85,9 @@ public class LobbyManager {
     return LobbyActionResult.Ok;
   }
 
-  private static bool AreValidRules(uint maxPlayers, uint worldSize, uint timerMode, uint gameMode, uint mapType, byte tribeDraftMode, byte teams) =>
-    LobbyRules.IsValidLobby(maxPlayers, worldSize) && timerMode <= (uint)TurnTimerMode.None && gameMode <= 2 && Enum.IsDefined((MapType)mapType) && tribeDraftMode <= 2 && LobbyRules.IsValidTeams(teams);
+  /// <summary>Only who sits in the same room can do without a clock: anywhere else somebody would go away, and nobody could go on.</summary>
+  private bool AreValidRules(uint maxPlayers, uint worldSize, uint timerMode, uint gameMode, uint mapType, byte tribeDraftMode, byte teams) =>
+    LobbyRules.IsValidLobby(maxPlayers, worldSize) && timerMode <= (uint)(IsAtHome() ? TurnTimerMode.None : TurnTimerMode.Daily) && gameMode <= 2 && Enum.IsDefined((MapType)mapType) && tribeDraftMode <= 2 && LobbyRules.IsValidTeams(teams);
 
   /// <summary>
   /// The host changes the rules. Whoever was ready was ready for another match, so they have to say it again; only the

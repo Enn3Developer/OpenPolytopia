@@ -74,7 +74,7 @@ public class HostServerIntegrationTest {
 
   [Fact]
   public async Task TestABotAnswersWhoCallsIt() {
-    await using var server = await TestServer.StartTempAsync();
+    await using var server = await TestServer.StartTempAsync(house: TestGames.PASSWORD);
     using var clara = await server.RegisterAsync("clara");
     var id = await SetTableAsync(clara, 2, 2);
     (await clara.RequestAsync<BotActionResponsePacket>(new AddBotPacket { LobbyId = id, Difficulty = 1, Tribe = 1 })).Result.ShouldBe(LobbyActionResult.Ok);
@@ -94,7 +94,7 @@ public class HostServerIntegrationTest {
   public async Task TestWhoLeavesTheBotsAloneSeesHowItEnded() {
     await using var server = await TestServer.StartTempAsync();
     using var clara = await server.RegisterAsync("resign_clara");
-    var table = await clara.CreateLobbyAsync(maxPlayers: 3, timerMode: 2);
+    var table = await clara.CreateLobbyAsync(maxPlayers: 3);
     for (var i = 0; i < 2; i++) await clara.RequestAsync<BotActionResponsePacket>(new AddBotPacket { LobbyId = table.LobbyId, Difficulty = 1, Tribe = uint.MaxValue });
     await clara.SendAsync(new StartLobbyPacket { LobbyId = table.LobbyId });
     await clara.ExpectAsync<GameStatePacket>(timeout: TimeSpan.FromSeconds(30));
@@ -109,7 +109,7 @@ public class HostServerIntegrationTest {
     var time = new ManualTimeProvider(DateTimeOffset.UnixEpoch.AddYears(56));
     await using var server = await TestServer.StartTempAsync(time);
     using var clara = await server.RegisterAsync("advice_clara");
-    var table = await clara.CreateLobbyAsync(timerMode: 2);
+    var table = await clara.CreateLobbyAsync();
     await clara.RequestAsync<BotActionResponsePacket>(new AddBotPacket { LobbyId = table.LobbyId, Difficulty = 1, Tribe = uint.MaxValue });
     await clara.SendAsync(new StartLobbyPacket { LobbyId = table.LobbyId });
     var before = await clara.ExpectAsync<GameStatePacket>(timeout: TimeSpan.FromSeconds(30));

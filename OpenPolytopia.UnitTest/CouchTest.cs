@@ -138,6 +138,7 @@ public class CouchTest {
     (await match.A.EndTurnAsync(match.Id)).Result.ShouldBe(GameActionResult.Ok, "She is still herself");
     var table = await match.A.CreateLobbyAsync();
     (await match.A.RequestAsync<HostActionResponsePacket>(new SeatFriendPacket { LobbyId = table.LobbyId, Name = "Bea" })).Result.ShouldBe(LobbyActionResult.InvalidParameters);
+    (await match.A.CreateLobbyAsync(timerMode: (uint)TurnTimerMode.None)).Result.ShouldBe(LobbyActionResult.InvalidParameters, "Somebody would go away, and nobody could go on");
   }
 
   [Fact]
