@@ -191,6 +191,15 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     Card("Quetzali").EmitSignal(Control.SignalName.MouseEntered);
     All<Label>(picker).ShouldContain(label => label.Text.StartsWith("Starts with Strategy, a Defender", StringComparison.Ordinal));
 
+    // The die has no say about tribes that somebody else plays, and doesn't waste a throw on the one there is.
+    var die = All<RollingDie>(picker).Single();
+    for (var i = 0; i < 40; i++) {
+      die.Throw();
+      while (die.IsInTheAir) die.Advance(1f / 60f);
+      var chosen = All<Button>(picker).Single(card => card.ThemeTypeVariation == "CardPrimaryButton");
+      All<Label>(chosen).Single().Text.ShouldNotBeOneOf("Bardur", "Vengir");
+    }
+
     Card("Bardur").EmitSignal(BaseButton.SignalName.Pressed);
     picker.Shown.ShouldBeFalse();
     picked.ShouldBeEmpty("It is the tribe the player already has");

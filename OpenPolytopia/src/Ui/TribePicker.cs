@@ -8,7 +8,7 @@ using Godot;
 
 /// <summary>
 /// Window with the heads of all the tribes. The pointer on a head tells what is special about that tribe, a click is
-/// enough to play it.
+/// enough to play it. Who can't make up their mind throws the die.
 /// </summary>
 internal sealed partial class TribePicker : Control {
   private const int COLUMNS = 5;
@@ -18,6 +18,8 @@ internal sealed partial class TribePicker : Control {
   /// <summary>More units than these get smaller pictures.</summary>
   private const int FEW_UNITS = 8;
   private const float LAND = 92f;
+  /// <summary>Time to see what the die has decided.</summary>
+  private const double FATE = 1.3;
 
   private readonly Dictionary<TribeType, Button> _heads = [];
   private readonly TribeManager _tribes = new();
@@ -29,8 +31,10 @@ internal sealed partial class TribePicker : Control {
   private Label _title = null!, _name = null!, _story = null!, _start = null!, _armyTitle = null!;
   private HFlowContainer _army = null!;
   private HBoxContainer _land = null!;
+  private RollingDie _die = null!;
   private TribeType _current;
   private Color _color;
+  private Tween? _fate;
 
   /// <summary>Raised when the player has made up their mind.</summary>
   public event Action<TribeType>? Picked;
@@ -59,9 +63,11 @@ internal sealed partial class TribePicker : Control {
       _story, _land, _armyTitle, _army);
     details.CustomMinimumSize = new Vector2(DETAILS_WIDTH, 0f);
 
+    _die = new RollingDie(() => _fate?.Kill(), "Throw it");
+    _die.Landed += Decide;
     _stage = Ui.Stage(Ui.Panel("Modal", Ui.Column(18,
       Ui.NamePlate(_title = Ui.Text(""), 56f, centered: true, room: 6f),
-      Ui.Row(24, _grid, Ui.Panel("Inset", details)))), Close);
+      Ui.Row(24, Ui.Column(14, _grid, Ui.Row(12, _die, Ui.Text("Or let the die decide", "Caption")).Centered()), Ui.Panel("Inset", details)))), Close);
     AddChild(_stage);
     _stage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
   }
@@ -87,7 +93,25 @@ internal sealed partial class TribePicker : Control {
     _stage.Visible = true;
   }
 
-  public void Close() => _stage.Visible = false;
+  public void Close() {
+    _fate?.Kill();
+    _stage.Visible = false;
+  }
+
+  /// <summary>Any tribe but the one the player had: that would be a waste of a throw.</summary>
+  private void Decide() {
+    var free = _heads.Where(head => head.Key != _current && !head.Value.Disabled).Select(head => head.Key).ToList();
+    if (!Shown || free.Count == 0) return;
+    var tribe = free[Random.Shared.Next(free.Count)];
+    foreach (var (other, card) in _heads) card.ThemeTypeVariation = other == tribe ? "CardPrimaryButton" : "CardButton";
+    Describe(tribe);
+    _fate = CreateTween();
+    _fate.TweenInterval(FATE);
+    _fate.TweenCallback(Callable.From(() => {
+      Close();
+      Picked?.Invoke(tribe);
+    }));
+  }
 
   private Button Head(TribeType tribe, string? owner) {
     var card = Ui.Button("", tribe == _current ? "CardPrimaryButton" : "CardButton", () => {
