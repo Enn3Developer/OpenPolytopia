@@ -74,6 +74,19 @@ public class DailyMatchTest {
     (await clara.RequestAsync<DailyReadyPacket>(new PlayDailyPacket())).GameId.ShouldNotBe(0ul);
   }
 
+  [Fact]
+  public async Task TestADayCanBeFinishedLateButNotForever() {
+    var time = new ManualTimeProvider(_noon);
+    await using var server = await TestServer.StartTempAsync(time);
+    using var clara = await server.RegisterAsync("late_clara");
+    var games = new List<ulong>();
+    for (var day = 0; day < 4; day++) {
+      games.Add((await clara.RequestAsync<DailyReadyPacket>(new PlayDailyPacket())).GameId);
+      (await clara.GetMyGamesAsync()).Games.Select(game => game.GameId).ShouldBe(games.TakeLast(2), ignoreOrder: true, "Today's and yesterday's");
+      time.Advance(TimeSpan.FromDays(1));
+    }
+  }
+
   /// <summary>The bots take a moment to notice that they are alone.</summary>
   private static async Task<DailyPacket> UntilPlayedAsync(TestClient player) {
     DailyPacket? board = null;

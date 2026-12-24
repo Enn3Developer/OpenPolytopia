@@ -40,6 +40,11 @@ public partial class GameServer {
       SendTo(c.Id, new DailyReadyPacket());
       return;
     }
+    // Who is late for a day can still finish it, but not forever: nobody else would ever put those pieces away.
+    foreach (var old in _gameManager.Rows.Take(s => s.Day < today - 1 && !s.Game.Over && s.PlayerIdOfAccount(account) != 0)) {
+      old.Game.Finish();
+      EndGame(old);
+    }
     var match = MatchOf(today);
     var table = match.SetFor(account, _playerNames.GetValueOrDefault(c.Id, ""), _lobbyManager.TakeId());
     var session = await _gameManager.CreateGameAsync(table, _gameData, match.Seed, new Dictionary<uint, uint> { [account] = c.Id }, _timeProvider.GetUtcNow(), match.Turns, today);
