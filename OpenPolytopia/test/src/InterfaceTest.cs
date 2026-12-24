@@ -330,6 +330,33 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   });
 
   [Test]
+  public void TestResultsWaitForTheEndOnTheBoard() => WithMatch(game => {
+    var hud = game.GetNode<GameHud>("GameHud");
+    bool AreShown() => ((Control)typeof(GameHud).GetField("_gameOverOverlay", ANY)!.GetValue(hud)!).Visible;
+    Timer? Curtain() => (Timer?)typeof(PolyGame).GetField("_curtain", ANY)!.GetValue(game);
+    void End(uint winner) => typeof(PolyGame).GetMethod("OnGameOver", ANY)!.Invoke(game, [new GameOverPacket { GameId = 77, Winner = winner, Players = BuildPacket().Players }]);
+    void Click() => game._Input(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
+
+    hud.ToggleMinimap();
+    End(ME);
+    AreShown().ShouldBeFalse("The board has something to say first");
+    ((Control)typeof(GameHud).GetField("_mapPanel", ANY)!.GetValue(hud)!).Visible.ShouldBeFalse("Nothing covers it");
+    var curtain = Curtain().ShouldNotBeNull();
+    curtain.WaitTime.ShouldBeInRange(1.5, 6.0);
+    Click();
+    AreShown().ShouldBeFalse("The last order was a click too");
+    // Whoever has seen enough goes on.
+    curtain.WaitTime += 2.0;
+    Click();
+    (AreShown(), Curtain()).ShouldBe((true, null));
+
+    hud.GetType().GetField("_gameOverOverlay", ANY)!.GetValue(hud).ShouldBeAssignableTo<Control>()!.Visible = false;
+    End(ME);
+    Curtain().ShouldNotBeNull().EmitSignal(Timer.SignalName.Timeout);
+    AreShown().ShouldBeTrue("Or waits until the end");
+  });
+
+  [Test]
   public void TestSelectedCityShowsItsLand() => WithHost(host => {
     var state = BuildState();
     var board = new BoardRenderer();

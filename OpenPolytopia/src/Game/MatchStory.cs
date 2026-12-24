@@ -123,7 +123,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
 
   public void Tell(CityCapturedPacket packet) {
     var wasVillage = state.GetCityAt(packet.Position) is { Owner: 0 };
-    Apply(packet.Update);
+    TakeAway(packet.EliminatedPlayer, packet.Update, packet.Position);
     var color = TechCatalog.PlayerColor(packet.PlayerId);
     board.SpawnFloatingText(packet.Position, wasVillage ? "Founded!" : "Captured!", color);
     board.SpawnBurst(packet.Position, color, 12);
@@ -224,8 +224,18 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   }
 
   public void Tell(PlayerEliminatedPacket packet) {
-    Apply(packet.Update);
+    TakeAway(packet.PlayerId, packet.Update, BoardRenderer.HomeOf(state, packet.PlayerId));
     OnNews?.Invoke($"{PlayerName(packet.PlayerId)} has been eliminated!", UiTheme.Danger, true);
+  }
+
+  /// <summary>Applies an update that takes somebody out of the match: their pieces don't get hurt, they fall over one by one.</summary>
+  /// <param name="player">Who goes, 0 if nobody does.</param>
+  /// <param name="update">What changed.</param>
+  /// <param name="from">Where it happened; if nobody knows, wherever one of their pieces was.</param>
+  private void TakeAway(uint player, GameUpdate update, Vector2I? from) {
+    List<Vector2I> theirs = player == 0 ? [] : [.. state.Troops.Troops().Where(unit => unit.Troop.Player == player).Select(unit => state.Grid.IndexToGridPosition(unit.Index))];
+    Apply(update, [.. theirs]);
+    if (theirs.Count > 0) board.SayGoodbye(player, from ?? theirs[0]);
   }
 
   // What changed because of it --------------------------------------------------------------------------------------

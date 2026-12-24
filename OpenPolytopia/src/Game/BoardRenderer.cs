@@ -118,6 +118,7 @@ public partial class BoardRenderer : Node3D {
       _room.Turned -= FollowLight;
       _room.Glanced -= Things.Refresh;
     }
+    if (_act != null && IsInstanceValid(_act)) _act.Clear();
     (_room, _lamp) = (null, null);
     (_table, _tableMaterial) = (null, null);
     _hoverFrame = null;
@@ -165,6 +166,7 @@ public partial class BoardRenderer : Node3D {
     _links.Clear();
     _fallen.Clear();
     CallExplorerBack();
+    _act?.Clear();
     _clouds.Clear();
     ForgetDiscoveries();
 

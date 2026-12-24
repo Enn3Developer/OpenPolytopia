@@ -16,6 +16,8 @@ public partial class IsometricCamera : Node3D {
   private const float ZOOM_LERP_SPEED = 11f;
   private const float PAN_LERP_SPEED = 12f;
   private const float DRAG_PAN_LERP_SPEED = 26f;
+  /// <summary>How fast it goes when nobody is in a hurry.</summary>
+  private const float STROLL_SPEED = 2.4f;
   private const float KEY_PAN_SPEED_FACTOR = 1.05f;
   private const float TRACKPAD_PAN_SCALE = 20f;
   private const float DRAG_THRESHOLD_PX = 7f;
@@ -43,6 +45,8 @@ public partial class IsometricCamera : Node3D {
   private bool _middlePressed;
   private bool _isDragging;
   private bool _isHand;
+  /// <summary>Whether it's going somewhere on its own. Whoever moves it gets it back.</summary>
+  private bool _isStrolling;
   private Vector2 _leftDownPos;
   private Vector2 _lastPointerPos;
   private Vector2I? _hoveredTile;
@@ -111,23 +115,42 @@ public partial class IsometricCamera : Node3D {
     }
   }
 
+  /// <summary>
+  /// Goes slowly to where the whole board can be seen. If it's too big for that, the pieces on it would be too small: then it
+  /// goes to a tile.
+  /// </summary>
+  public void StepBack(float above, float below, Vector2I tile) {
+    const float farthest = 26f;
+    EnsureInitialized();
+    var (size, middle) = WholeBoard(above, below);
+    _maxZoom = Mathf.Max(_maxZoom, Mathf.Min(size, farthest));
+    _targetSize = Mathf.Max(_targetSize, Mathf.Min(size, farthest));
+    _targetPosition = ClampPosition(size <= farthest ? new Vector3(middle, 0f, middle) : new Vector3(tile.X * _tileSize, 0f, tile.Y * _tileSize));
+    _isStrolling = true;
+  }
+
   /// <summary>Steps back until the whole board is on screen, with some room left free above and below it.</summary>
   public void ShowWholeBoard(float above, float below) {
     EnsureInitialized();
+    var (size, middle) = WholeBoard(above, below);
+    _maxZoom = Mathf.Max(_maxZoom, size);
+    _targetSize = size;
+    SetCameraSize(size);
+    _targetPosition = ClampPosition(new Vector3(middle, 0f, middle));
+    Position = _targetPosition;
+    _cachedPosition = _targetPosition;
+    TellBoard();
+  }
+
+  /// <summary>How big the view has to be for the whole board, and the point on its diagonal that has to be in the middle.</summary>
+  private (float Size, float Middle) WholeBoard(float above, float below) {
     var view = GetViewport().GetVisibleRect().Size;
     // From its corner a board looks like a diamond, as wide as its diagonal.
     var diagonal = ((_worldSize * _tileSize) + 1.2f) * Mathf.Sqrt2;
     var pitch = Mathf.Sin(Mathf.DegToRad(-CAMERA_PITCH_DEGREES));
     var size = Mathf.Max(diagonal * view.Y / view.X, ((diagonal * pitch) + 0.8f) / (1f - above - below));
-    _maxZoom = Mathf.Max(_maxZoom, size);
-    _targetSize = size;
-    SetCameraSize(size);
     // The board goes up on screen when the camera looks at a point closer to it.
-    var middle = ((_worldSize - 1f) * _tileSize * 0.5f) + ((below - above) * 0.5f * size / pitch / Mathf.Sqrt2);
-    _targetPosition = ClampPosition(new Vector3(middle, 0f, middle));
-    Position = _targetPosition;
-    _cachedPosition = _targetPosition;
-    TellBoard();
+    return (size, ((_worldSize - 1f) * _tileSize * 0.5f) + ((below - above) * 0.5f * size / pitch / Mathf.Sqrt2));
   }
 
   public void Shake(float intensity = 0.08f, float duration = 0.16f) {
@@ -146,12 +169,13 @@ public partial class IsometricCamera : Node3D {
     if (dt <= 0f) return;
 
     if (Input.IsAnythingPressed()) {
+      _isStrolling = false;
       HandleKeyboardControls(dt);
     }
 
     _targetSize = Mathf.Clamp(_targetSize, _minZoom, _maxZoom);
     if (Mathf.Abs(_cachedSize - _targetSize) > CONVERGENCE_EPSILON) {
-      var zoomAlpha = 1f - Mathf.Exp(-ZOOM_LERP_SPEED * dt);
+      var zoomAlpha = 1f - Mathf.Exp(-(_isStrolling ? STROLL_SPEED : ZOOM_LERP_SPEED) * dt);
       SetCameraSize(Mathf.Lerp(_cachedSize, _targetSize, zoomAlpha));
     } else if (_cachedSize != _targetSize) {
       SetCameraSize(_targetSize);
@@ -159,7 +183,7 @@ public partial class IsometricCamera : Node3D {
 
     _targetPosition = ClampPosition(_targetPosition);
     if (_cachedPosition.DistanceSquaredTo(_targetPosition) > CONVERGENCE_EPSILON_SQ) {
-      var panLerpSpeed = (_isDragging || _rightPressed || _middlePressed) ? DRAG_PAN_LERP_SPEED : PAN_LERP_SPEED;
+      var panLerpSpeed = _isStrolling ? STROLL_SPEED : (_isDragging || _rightPressed || _middlePressed) ? DRAG_PAN_LERP_SPEED : PAN_LERP_SPEED;
       var panAlpha = 1f - Mathf.Exp(-panLerpSpeed * dt);
       var nextPosition = _cachedPosition.Lerp(_targetPosition, panAlpha);
       Position = nextPosition;
@@ -207,6 +231,7 @@ public partial class IsometricCamera : Node3D {
 
   public override void _UnhandledInput(InputEvent @event) {
     EnsureInitialized();
+    if (@event is InputEventMouseButton or InputEventGesture) _isStrolling = false;
 
     switch (@event) {
       case InputEventMouseButton button:

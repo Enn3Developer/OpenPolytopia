@@ -27,8 +27,12 @@ public partial class RoomLight : Node3D {
   /// <summary>Whether the candle is lit; null when nobody has touched it since dusk or dawn. It's the same table everywhere.</summary>
   private static bool? _candle;
   private static bool _wasDark;
+  /// <summary>
+  /// They are never let go: when the garbage collector throws one away while the next table takes it out of the cache of the
+  /// engine, it's broken for good.
+  /// </summary>
+  private static readonly Dictionary<string, RoomLook> _looks = [];
 
-  private readonly Dictionary<string, RoomLook> _looks = [];
   private DirectionalLight3D _lamp = null!;
   private Godot.Environment _environment = null!;
   private ProceduralSkyMaterial _sky = null!;
@@ -146,12 +150,12 @@ public partial class RoomLight : Node3D {
   /// <summary>Doesn't wait for a change to be over.</summary>
   internal void Hurry() => _change?.CustomStep(FADE * 2f);
 
-  private RoomLook LookOf(Daylight light, bool isLit) {
+  private static RoomLook LookOf(Daylight light, bool isLit) {
     RoomLook Of(DayPart part) => Load(part == DayPart.Night && !isLit ? MOON : part.ToString().ToLowerInvariant());
     return Of(light.From).Towards(Of(light.To), light.Share);
   }
 
-  private RoomLook Load(string name) {
+  private static RoomLook Load(string name) {
     if (!_looks.TryGetValue(name, out var look)) _looks[name] = look = GD.Load<RoomLook>($"{LOOKS}{name}.tres");
     return look;
   }

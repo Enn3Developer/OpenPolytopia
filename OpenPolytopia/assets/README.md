@@ -90,6 +90,13 @@ forget to stop, or take a click that was for the board.
 The cards say one of the lines in `src/Game/Sayings.cs`. Half of them are good advice, and `SayingsTest` wants a proof for each,
 with the real rules.
 
+## How a player goes
+
+The pieces of who is out of the match fall over like the king of who gives up, and the ones of who has won hop for joy under a
+handful of confetti (`src/Game/LastAct.cs`). A piece that falls only knows its stand and its head (`Silhouette`), which is
+enough to lay it on its side: a test does it with every unit and the points of its real model, so a new one that would hang in
+the air makes itself heard.
+
 ## Changing the light
 
 The light on the table follows the hour of the computer. The game goes from one look of the room to the next, and each of
