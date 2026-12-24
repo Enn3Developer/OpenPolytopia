@@ -12,6 +12,8 @@ public class ClientConnection(string address, int port, bool? useTls = null) : I
   private static readonly TimeSpan TIMEOUT = TimeSpan.FromSeconds(30);
   private static readonly TimeSpan TIMEOUT_CHECK_INTERVAL = TimeSpan.FromSeconds(5);
   private static readonly TimeSpan TLS_HANDSHAKE_TIMEOUT = TimeSpan.FromSeconds(10);
+  /// <summary>Left alone, the system waits more than a minute for a computer that is off.</summary>
+  private static readonly TimeSpan CONNECT_TIMEOUT = TimeSpan.FromSeconds(10);
 
   private readonly TcpClient _client = new();
   private readonly CancellationTokenSource _cts = new();
@@ -25,7 +27,10 @@ public class ClientConnection(string address, int port, bool? useTls = null) : I
 
   public async Task ConnectAsync() {
     PacketRegistrar.RegisterAllPackets();
-    await _client.ConnectAsync(address, port, _cts.Token);
+    using (var attempt = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token)) {
+      attempt.CancelAfter(CONNECT_TIMEOUT);
+      await _client.ConnectAsync(address, port, attempt.Token);
+    }
 
     var stream = UsesTls ? await AuthenticateAsync() : null;
     _connection = new NetworkConnection(0, _client, stream);

@@ -35,7 +35,7 @@ only hashes of opaque session tokens are stored. Sessions expire after 30 days.
 The server bounds authentication attempts across connections to limit expensive password work.
 
 `AuthenticationPacket` supplies the stable account id and a session token. The handshake id is not an
-account identity. The client stores the token per server address; it never stores the password.
+account identity. The client keeps a token for each profile (a server and a username); it never stores the password.
 `LogoutPacket` revokes that session. Logging in from another connection detaches the old connection.
 `SetNamePacket` changes the authenticated account's display name; it cannot create or authenticate accounts.
 The protocol version is changed so older clients fail the handshake cleanly.

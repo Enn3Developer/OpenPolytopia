@@ -10,6 +10,7 @@ using Godot;
 /// </summary>
 internal static class Ui {
   private static readonly Dictionary<Color, StyleBoxFlat> _pills = [];
+  private static readonly string[] _pieces = ["meeple", "cat", "bear", "rabbit", "duck", "whale", "turtle", "elephant", "fox"];
 
   // Text --------------------------------------------------------------------------------------------------------
 
@@ -63,6 +64,13 @@ internal static class Ui {
     var token = Picture(PortraitStudio.Token(name, color), size, size);
     token.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
     return token;
+  }
+
+  /// <summary>The wooden piece of a player, always the same one for the same name.</summary>
+  public static Texture2D PieceOf(string name) {
+    var seed = 7u;
+    foreach (var letter in name.ToLowerInvariant()) seed = unchecked((seed * 31) + letter);
+    return PortraitStudio.Token(_pieces[seed % _pieces.Length], TechCatalog.PlayerColor(1 + (seed / (uint)_pieces.Length % 8)));
   }
 
   /// <summary>Miniature followed by a number.</summary>
