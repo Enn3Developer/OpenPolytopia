@@ -12,6 +12,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenPolytopia.PacketGenerat
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenPolytopia.PacketGenerator.Tests", "OpenPolytopia.PacketGenerator.Tests\OpenPolytopia.PacketGenerator.Tests.csproj", "{C10D6B39-6472-44EB-996D-AC5C709B10C6}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenPolytopia.Updates", "OpenPolytopia.Updates\OpenPolytopia.Updates.csproj", "{401A4D9A-6D53-48D4-9DC7-654886A21EC8}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -172,6 +174,30 @@ Global
 		{C10D6B39-6472-44EB-996D-AC5C709B10C6}.Release|x64.Build.0 = Release|Any CPU
 		{C10D6B39-6472-44EB-996D-AC5C709B10C6}.Release|x86.ActiveCfg = Release|Any CPU
 		{C10D6B39-6472-44EB-996D-AC5C709B10C6}.Release|x86.Build.0 = Release|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.Debug|x64.Build.0 = Debug|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.Debug|x86.Build.0 = Debug|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.ExportDebug|Any CPU.ActiveCfg = Debug|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.ExportDebug|Any CPU.Build.0 = Debug|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.ExportDebug|x64.ActiveCfg = ExportDebug|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.ExportDebug|x64.Build.0 = ExportDebug|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.ExportDebug|x86.ActiveCfg = ExportDebug|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.ExportDebug|x86.Build.0 = ExportDebug|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.ExportRelease|Any CPU.ActiveCfg = Debug|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.ExportRelease|Any CPU.Build.0 = Debug|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.ExportRelease|x64.ActiveCfg = ExportRelease|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.ExportRelease|x64.Build.0 = ExportRelease|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.ExportRelease|x86.ActiveCfg = ExportRelease|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.ExportRelease|x86.Build.0 = ExportRelease|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.Release|Any CPU.Build.0 = Release|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.Release|x64.ActiveCfg = Release|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.Release|x64.Build.0 = Release|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.Release|x86.ActiveCfg = Release|Any CPU
+		{401A4D9A-6D53-48D4-9DC7-654886A21EC8}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
