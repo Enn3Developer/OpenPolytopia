@@ -11,7 +11,7 @@ using UpdateForge;
 //   pack <package> --out D                                cuts it into pieces: an index, the pieces, and what to say about them
 //   sign <D> --version V                                  the first word about the release, signed. The last thing to upload
 //
-// And for tests: rehearse <package>, see Rehearsing.cs.
+// And for tests: rehearse <package> [--headless or --window], see Rehearsing.cs.
 const string KEY = "UPDATE_SIGNING_KEY";
 const string HOW = "The updates of the game have to be signed, and there is no key for it. Run tools/UpdateForge/make-key.sh once: it makes one, "
   + "keeps the private half as the secret " + KEY + " of the repository, and writes the public one into OpenPolytopia.Updates/Keys. Commit that, and try again.";
@@ -22,7 +22,7 @@ try {
     case "card": WriteCard(Need(1), Option("--version"), Option("--platform"), Option("--program")); break;
     case "pack": Pack(Need(1), Option("--out")); break;
     case "sign": Sign(Need(1), Option("--version")); break;
-    case "rehearse": return await Rehearsing.RunAsync(Need(1), args.Contains("--headless"));
+    case "rehearse": return await Rehearsing.RunAsync(Need(1), args.Contains("--headless") ? ["--headless", "--"] : args.Contains("--window") ? ["--"] : []);
     default: throw new ArgumentException("check, card, pack, sign or rehearse?");
   }
   return 0;

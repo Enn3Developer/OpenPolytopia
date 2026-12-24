@@ -135,6 +135,17 @@ public partial class TableTop : Node3D {
     return true;
   }
 
+  /// <summary>Something heavy has fallen on the table: who is close feels it, and who is far away doesn't.</summary>
+  /// <param name="place">Where.</param>
+  /// <param name="strength">How hard, from 0 to 1.</param>
+  internal void Shake(Vector3 place, float strength) {
+    const float reach = 7f, highest = 0.06f;
+    foreach (var thing in _things) {
+      var near = 1f - (thing.GlobalPosition.DistanceTo(place) / reach);
+      if (near > 0f) thing.Startle(highest * strength * near);
+    }
+  }
+
   private bool AskForNotebook() {
     NotebookTouched?.Invoke();
     return NotebookTouched != null;

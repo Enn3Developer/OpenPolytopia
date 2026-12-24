@@ -18,11 +18,11 @@ internal sealed class Rehearsing : IDisposable {
   private readonly ECDsa _key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
   private readonly ReleaseServer _server;
   private readonly string _made;
-  private readonly bool _isBundle, _isHeadless;
-  private readonly string[] _entitlements;
+  private readonly bool _isBundle;
+  private readonly string[] _engine, _entitlements;
 
-  private Rehearsing(string made, bool isHeadless) {
-    (_made, _isHeadless, _isBundle) = (Path.TrimEndingDirectorySeparator(Path.GetFullPath(made)), isHeadless, made.TrimEnd('/').EndsWith(".app", StringComparison.Ordinal));
+  private Rehearsing(string made, string[] engine) {
+    (_made, _engine, _isBundle) = (Path.TrimEndingDirectorySeparator(Path.GetFullPath(made)), engine, made.TrimEnd('/').EndsWith(".app", StringComparison.Ordinal));
     _server = new ReleaseServer(Releases);
     _entitlements = _isBundle ? EntitlementsOf(_made) : [];
   }
@@ -41,9 +41,9 @@ internal sealed class Rehearsing : IDisposable {
   }
 
   /// <param name="made">The package: a folder, or an application of macOS. It isn't touched.</param>
-  /// <param name="isHeadless">Whether the game has an engine that has to be told not to open a window.</param>
-  public static async Task<int> RunAsync(string made, bool isHeadless) {
-    using var rehearsal = new Rehearsing(made, isHeadless);
+  /// <param name="engine">What the engine of the game has to be told before the rest. Nothing if there is no engine.</param>
+  public static async Task<int> RunAsync(string made, string[] engine) {
+    using var rehearsal = new Rehearsing(made, engine);
     try {
       await rehearsal.RunAsync();
       Console.WriteLine("REHEARSAL PASSED");
@@ -80,7 +80,8 @@ internal sealed class Rehearsing : IDisposable {
   private async Task PlayAsync(string installed, string verdict, bool isBlind) {
     var program = Path.Combine(installed, PackageCard.FindIn(installed)!.Value.Card.Program);
     var asked = Rehearsal.Write(_server.Address, Convert.ToBase64String(_key.ExportSubjectPublicKeyInfo()), LogFile, isBlind: isBlind);
-    new Handover(Installation.Of(program), LogFile).Play(_isHeadless ? ["--headless", "--", .. asked] : asked).Dispose();
+    // The real server has nothing to do with this: the game finds nobody at the other end, and goes on.
+    new Handover(Installation.Of(program), LogFile).Play([.. _engine, "--server-host=127.0.0.1", "--server-port=9", .. asked]).Dispose();
     for (var end = DateTime.UtcNow + _patience; !Log.Contains(verdict, StringComparison.Ordinal); await Task.Delay(100)) if (DateTime.UtcNow > end) throw new TimeoutException($"Nobody has said '{verdict}'");
     for (var end = DateTime.UtcNow + _patience; !Installation.Of(program).IsFree(); await Task.Delay(100)) if (DateTime.UtcNow > end) throw new TimeoutException("The game never closes");
   }
@@ -100,7 +101,7 @@ internal sealed class Rehearsing : IDisposable {
   }
 
   private static Dictionary<string, string> Look(string package) =>
-    Packer.FilesIn(package).Where(path => !path.StartsWith('.') && path != "holiday.jpg").ToDictionary(path => path, path => $"{(OperatingSystem.IsWindows() ? "" : File.GetUnixFileMode(Path.Combine(package, path)))} {PackageIndex.HashOf(File.ReadAllBytes(Path.Combine(package, path)))}", StringComparer.Ordinal);
+    Packer.FilesIn(package).Where(path => !path.StartsWith('.') && path != "holiday.jpg").ToDictionary(path => path, path => $"{(!OperatingSystem.IsWindows() && File.GetUnixFileMode(Path.Combine(package, path)).HasFlag(UnixFileMode.UserExecute) ? "a program" : "a file")} {PackageIndex.HashOf(File.ReadAllBytes(Path.Combine(package, path)))}", StringComparer.Ordinal);
 
   /// <summary>Another version of the same game: the note inside says which one, and what is special about it is next to the note.</summary>
   private void Make(string package, string version, params (string Path, string Text)[] more) {

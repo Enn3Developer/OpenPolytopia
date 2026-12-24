@@ -12,6 +12,7 @@ public partial class Main : Node2D {
 #endif
 
   public override void _Ready() {
+    if (Postman.IsAtWork) return;
 #if DEBUG
     Environment = TestEnvironment.From(OS.GetCmdlineArgs());
     if (Environment.ShouldRunTests) {

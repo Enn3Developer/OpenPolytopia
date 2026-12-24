@@ -20,6 +20,7 @@ config/icon="res://assets/ui/icon.png"
 
 [autoload]
 
+Postman="*res://src/Post/Postman.cs"
 Settings="*res://src/Settings.cs"
 Sound="*res://src/Game/SoundManager.cs"
 Music="*res://src/Game/MusicPlayer.cs"

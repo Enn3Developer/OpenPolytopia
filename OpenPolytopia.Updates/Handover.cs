@@ -1,6 +1,7 @@
 namespace OpenPolytopia.Updates;
 
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 /// <summary>What to do with a game that has just been started.</summary>
 public enum Arrival {
@@ -201,6 +202,9 @@ public sealed class Handover {
   /// <summary>What the new version does when it has been sent: it puts itself in place, and stays until it has seen that it works.</summary>
   public void Run(Errand errand) {
     ArgumentNullException.ThrowIfNull(errand);
+    // Whoever shuts the computer down has a moment for this: it's never longer than a few files take to change their names.
+    using var end = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context => context.Cancel = true);
+    using var gone = PosixSignalRegistration.Create(PosixSignal.SIGHUP, context => context.Cancel = true);
     using var key = WaitForKey();
     if (key == null) {
       _log("Somebody else is at it");

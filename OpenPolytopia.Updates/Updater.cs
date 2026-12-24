@@ -18,6 +18,8 @@ public enum Stage {
   Resting,
   /// <summary>Somebody is asking.</summary>
   Looking,
+  /// <summary>Somebody is comparing the files of the game with what they should be.</summary>
+  Counting,
   /// <summary>There is a new version, and it waits for a yes.</summary>
   Found,
   /// <summary>It's being put together, from what is here and from what arrives.</summary>
@@ -93,8 +95,10 @@ public sealed class Updater : IAsyncDisposable {
   /// <summary>How much room there is in a folder. Tests don't fill the disk to find out.</summary>
   internal Func<string, long?> RoomIn { get; init; } = Disk.RoomIn;
 
-  /// <summary>Why this copy of the game can't replace itself. Then nothing of the rest happens.</summary>
+  /// <summary>Why this copy of the game can't replace itself.</summary>
   public Obstacle Obstacle { get; }
+  /// <summary>Whether there is a point in asking: also whoever has to do it by hand wants to know that there is something new.</summary>
+  private bool CanLook => Obstacle is not (Obstacle.NotAPackage or Obstacle.SomebodyElses);
   /// <summary>Everything that there is to say. Another one takes its place whenever something changes.</summary>
   public UpdateStatus Status => _status;
   /// <summary>What the player has chosen.</summary>
@@ -118,7 +122,7 @@ public sealed class Updater : IAsyncDisposable {
   }
 
   public void Start() {
-    if (Obstacle == Obstacle.None) _day = Task.Run(SpendTheDayAsync);
+    if (CanLook) _day = Task.Run(SpendTheDayAsync);
   }
 
   /// <summary>Whoever is waiting for a file stops waiting. What has arrived is on the disk.</summary>
@@ -176,12 +180,12 @@ public sealed class Updater : IAsyncDisposable {
 
   /// <summary>Compares every file of the game with what it should be, and gets the broken ones again.</summary>
   public void CountPieces() {
-    _isCounting = true;
+    _isCounting = Obstacle == Obstacle.None;
     Ring();
   }
 
   private void Ring() {
-    if (Obstacle != Obstacle.None) return;
+    if (!CanLook) return;
     try { _bell.Release(); }
     catch (SemaphoreFullException) { }
   }
@@ -211,7 +215,7 @@ public sealed class Updater : IAsyncDisposable {
 
   /// <summary>For rehearsals, where nobody is there to look at the screen.</summary>
   public WhatNow WhatNow => _status switch {
-    _ when Obstacle != Obstacle.None => WhatNow.Leave,
+    _ when Obstacle != Obstacle.None && !(CanLook && _status.Looked == null) => WhatNow.Leave,
     { Stage: Stage.Ready, Trouble: Trouble.None } => WhatNow.Restart,
     { Stage: Stage.Returned or Stage.Resting, Looked: not null } or { Trouble: not (Trouble.None or Trouble.DoesNotStart) } => WhatNow.Leave,
     _ => WhatNow.Wait,
@@ -223,8 +227,10 @@ public sealed class Updater : IAsyncDisposable {
 
   private async Task SpendTheDayAsync() {
     try {
-      _handover.TidyUp();
-      Remember();
+      if (Obstacle == Obstacle.None) {
+        _handover.TidyUp();
+        Remember();
+      }
       await _bell.WaitAsync(FirstLook, _end.Token);
       while (true) {
         using (var round = CancellationTokenSource.CreateLinkedTokenSource(_end.Token)) {
@@ -257,7 +263,7 @@ public sealed class Updater : IAsyncDisposable {
   private void Complain(Exception problem) {
     _log(problem is UpdateException known ? $"{known.Trouble}: {known.Message}" : problem.ToString());
     var (trouble, stage) = (UpdateException.TroubleOf(problem), _status.Stage);
-    if (stage == Stage.Looking) stage = _status.News == null ? Stage.Resting : Stage.Found;
+    if (stage is Stage.Looking or Stage.Counting) stage = _status.News == null ? Stage.Resting : Stage.Found;
     // What doesn't start here today won't start tomorrow either.
     if (trouble == Trouble.DoesNotStart && _status.News is { } news) {
       _workshop.Clear();
@@ -310,18 +316,20 @@ public sealed class Updater : IAsyncDisposable {
       return;
     }
     Say(new UpdateStatus(Stage.Found, news, Looked: DateTime.Now, Count: _status.Count));
-    if (Habit != Habit.OnTheirOwn && _workshop.Agreed != news.Version) return;
+    if (Obstacle != Obstacle.None || Habit != Habit.OnTheirOwn && _workshop.Agreed != news.Version) return;
     await PrepareAsync(news, offer, file, isRepair: false, stop);
   }
 
   private async Task CountAsync(CancellationToken stop) {
+    var before = _status;
+    if (before.Stage is Stage.Resting or Stage.Found) Say(before with { Stage = Stage.Counting, Count = null, Trouble = Trouble.None });
     var file = await _courier.FetchAsync(_feed.NewsOf(_version), ReleaseNews.LARGEST, stop);
     var news = ReleaseNews.Read(file, _keys);
     if (news.Version != _version || !news.Packages.TryGetValue(_game.Card!.Platform, out var offer)) throw new UpdateException(Trouble.Missing, $"The release of {_version} is about something else");
     var index = await FetchIndexAsync(news, offer, stop);
     var broken = Assembler.FindBroken(index, _game.PlaceOf, Breathe, stop);
     _log($"{index.Files.Count} files counted, {broken.Count} broken: {string.Join(", ", broken.Take(5))}");
-    Say(_status with { Count = new PieceCount(index.Files.Count, broken.Count), Trouble = Trouble.None });
+    Say(_status with { Stage = before.Stage, Count = new PieceCount(index.Files.Count, broken.Count), Trouble = Trouble.None });
     // A new version that is on its way brings new ones for all of them.
     if (broken.Count > 0 && _status.Stage is Stage.Resting or Stage.Found) await PrepareAsync(news, offer, file, isRepair: true, stop);
   }

@@ -58,6 +58,7 @@ internal abstract partial class TableThing : Node3D {
   }
 
   private readonly List<Track> _tracks = [];
+  private Track? _startled;
   /// <summary>Everything it's made of, to move it all together.</summary>
   protected Node3D Whole { get; } = new();
 
@@ -93,6 +94,15 @@ internal abstract partial class TableThing : Node3D {
   public virtual void Advance(float delta) {
     foreach (var track in _tracks) track.Advance(delta);
     if (!IsMoving) SetProcess(false);
+  }
+
+  /// <summary>Something heavy has fallen on the table, and everything on it leaps a little.</summary>
+  /// <param name="height">How high.</param>
+  public void Startle(float height) {
+    if (IsMoving || !CanBeTouched) return;
+    _startled ??= AddTrack();
+    Hop(_startled, Whole, height, knock: 0f);
+    Wake();
   }
 
   // What it's made of -------------------------------------------------------------------------------------------

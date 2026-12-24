@@ -238,6 +238,24 @@ public sealed class UpdaterTest : IAsyncLifetime {
   }
 
   [Fact]
+  public async Task TestWhoeverHasToDoItByHandHearsAboutItToo() {
+    if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+    _kit.Release("0.2.0");
+    File.SetUnixFileMode(_kit.Home, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+    try {
+      var updater = Open();
+      updater.Obstacle.ShouldBe(Obstacle.NotWritable);
+      (await UntilAsync(updater, Stage.Found)).News!.Version.ShouldBe("0.2.0");
+      updater.Agree();
+      updater.CountPieces();
+      await Task.Delay(100);
+      (updater.Status.Stage, updater.Leave()).ShouldBe((Stage.Found, false));
+      HasFetched("all.index").ShouldBeFalse("Nothing is brought that can't be used");
+    }
+    finally { File.SetUnixFileMode(_kit.Home, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
+  }
+
+  [Fact]
   public void TestACopyThatCantBeReplacedDoesNothing() {
     _kit.Release("0.2.0");
     File.Delete(Path.Combine(_kit.Home, UpdateTestKit.DATA, PackageCard.NAME));
