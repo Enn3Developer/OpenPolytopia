@@ -36,6 +36,7 @@ public partial class Lobby {
   private Label _chatTitle = null!;
   private LineEdit _chatInput = null!;
   private Question _question = null!;
+  private Gazette _gazette = null!;
   private ReplayOverlay _replayOverlay = null!;
 
   private void BuildUi() {
@@ -58,7 +59,8 @@ public partial class Lobby {
     _tribePicker.Picked += OnTribePicked;
     _settings = new SettingsWindow();
     _question = new Question();
-    foreach (var layer in (Control[])[_replayOverlay, _tribePicker, _settings, _question]) {
+    _gazette = new Gazette();
+    foreach (var layer in (Control[])[_replayOverlay, _tribePicker, _settings, _question, _gazette]) {
       AddChild(layer);
       layer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     }

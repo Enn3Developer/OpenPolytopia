@@ -58,14 +58,21 @@ internal sealed partial class SettingsWindow : Control {
     }
 
     var quit = Ui.Button("Quit the game", "QuietButton", () => GetTree().Quit());
+    var gazette = new Gazette();
+    var news = Ui.Button("What's new", "QuietButton", () => {
+      Close();
+      gazette.Open();
+    }, tooltip: "Read the Gazette again");
     var done = Ui.Button("Done", "PrimaryButton", Close);
     done.CustomMinimumSize = new Vector2(150f, 50f);
     _stage = Ui.Stage(Ui.Panel("Modal", Ui.Column(18,
       Ui.NamePlate(Ui.Text("Settings"), 56f, centered: true, room: 6f),
       Ui.Row(26, choices, Ui.Panel("Inset", keys)),
-      Ui.Row(12, quit, new Control().Grow(), done))), Close);
-    AddChild(_stage);
-    _stage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+      Ui.Row(12, quit, news, new Control().Grow(), done))), Close);
+    foreach (var layer in (Control[])[_stage, gazette]) {
+      AddChild(layer);
+      layer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    }
   }
 
   public override void _Input(InputEvent @event) {

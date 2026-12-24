@@ -186,12 +186,15 @@ internal static class Ui {
     return Panel("Plaque", row);
   }
 
+  /// <summary>Things that move on the interface stick out of their place: whatever covers the screen has to be above them.</summary>
+  public const int ABOVE_THINGS = 10;
+
   /// <summary>Covers the whole screen and puts a window in the middle of it.</summary>
   /// <param name="window">What goes in the middle.</param>
   /// <param name="dismissed">Called by a click outside the window.</param>
   /// <param name="top">Room kept free above the window.</param>
   public static Control Stage(Control window, Action? dismissed = null, float top = 0f) {
-    var stage = new Control { MouseFilter = Control.MouseFilterEnum.Stop, Visible = false };
+    var stage = new Control { MouseFilter = Control.MouseFilterEnum.Stop, Visible = false, ZIndex = ABOVE_THINGS };
     var curtain = new ColorRect { Color = new Color(0.06f, 0.09f, 0.10f, 0.66f), MouseFilter = Control.MouseFilterEnum.Stop };
     var center = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
     center.AddChild(window);

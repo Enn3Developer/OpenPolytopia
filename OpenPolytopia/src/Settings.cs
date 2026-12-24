@@ -82,6 +82,12 @@ public partial class Settings : Node {
     set => Keep(PLAYER, "last_day", value);
   }
 
+  /// <summary>The last issue of the <see cref="Gazette"/> that has been read.</summary>
+  public int LastIssue {
+    get => _file.GetValue(PLAYER, "last_issue", 0).AsInt32();
+    set => Keep(PLAYER, "last_issue", value);
+  }
+
   /// <summary>Who has played at this computer lately, the last one first.</summary>
   public string[] Friends {
     get => _file.GetValue(HOME, "friends", Array.Empty<string>()).AsStringArray();
@@ -134,7 +140,8 @@ public partial class Settings : Node {
   public override void _EnterTree() {
     Instance ??= this;
     SetProcess(false);
-    _file.Load(FILE);
+    // Nothing is new for who has just arrived.
+    if (_file.Load(FILE) != Error.Ok && Profiles.All.Count == 0) LastIssue = Gazette.ISSUE;
     SetVolumes();
     SetQuality();
     if (_file.GetValue(VIEW, "fullscreen", false).AsBool()) Fullscreen = true;

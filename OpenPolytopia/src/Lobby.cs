@@ -75,6 +75,7 @@ public partial class Lobby : Control {
     RefreshLobbies();
     RefreshGames();
     RefreshActiveGames();
+    _gazette.Deliver();
     if (!NetworkNode.PendingRematch) return;
     NetworkNode.PendingRematch = false;
     if (_network.Authenticated) SetTable(NetworkNode.LastTable);
