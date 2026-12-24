@@ -50,7 +50,6 @@ internal sealed partial class StepNotes : Control {
   }
 
   public override void _ExitTree() {
-    _pause?.Kill();
     if (Settings.Instance is { } settings) settings.Changed -= Reconsider;
     if (Rulebook.Instance is { } book) book.Opened -= Read;
   }

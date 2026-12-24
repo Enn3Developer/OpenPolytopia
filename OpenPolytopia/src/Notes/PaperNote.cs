@@ -51,8 +51,6 @@ internal sealed partial class PaperNote : Control {
     Cut();
   }
 
-  public override void _ExitTree() => _tween?.Kill();
-
   /// <summary>Cuts the paper around its words.</summary>
   private void Cut() {
     (_content.Position, _content.Size) = (new Vector2(PAD, HEAD), new Vector2(WIDTH - (PAD * 2f), 0f));

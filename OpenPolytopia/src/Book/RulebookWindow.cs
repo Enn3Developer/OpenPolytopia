@@ -36,7 +36,6 @@ internal sealed partial class RulebookWindow : Control {
   private bool _hasSwiped;
   private ulong _swipedAt, _wheeledAt;
   private readonly int _begin;
-  private Tween? _arrival;
 
   /// <summary>Raised when the reader wants to go back to whatever they were doing.</summary>
   public event Action? Closed;
@@ -90,15 +89,12 @@ internal sealed partial class RulebookWindow : Control {
   private void Arrive() {
     var rest = _book.Position;
     (_book.PivotOffset, _book.Position, _book.RotationDegrees, _book.Modulate) = (OpenBook.Extent * 0.5f, rest + new Vector2(0f, 46f), -1.6f, new Color(1f, 1f, 1f, 0f));
-    _arrival = CreateTween().SetParallel();
-    _arrival.TweenProperty(_book, "modulate:a", 1f, 0.10);
-    _arrival.TweenProperty(_book, "position", rest, 0.24).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
-    _arrival.TweenProperty(_book, "rotation_degrees", 0f, 0.24).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
-    _arrival.Chain().TweenCallback(Callable.From(LookAhead));
+    var tween = CreateTween().SetParallel();
+    tween.TweenProperty(_book, "modulate:a", 1f, 0.10);
+    tween.TweenProperty(_book, "position", rest, 0.24).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+    tween.TweenProperty(_book, "rotation_degrees", 0f, 0.24).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+    tween.Chain().TweenCallback(Callable.From(LookAhead));
   }
-
-  /// <summary>Animations that go on after whoever they move has left the tree can make the game crash when it quits.</summary>
-  public override void _ExitTree() => _arrival?.Kill();
 
   // Around the book ---------------------------------------------------------------------------------------------------------
 
