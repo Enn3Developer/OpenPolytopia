@@ -636,6 +636,7 @@ public partial class PolyGame : Node3D {
     (_selectedTile, _looksAtGround) = (null, false);
     _hud.CloseCityRewardModal();
     RecomputeSelectionAndRefresh();
+    Rulebook.Tell(packet.PlayerId == _state.MyPlayerId ? "It's your turn" : "");
 
     var turnSubtitle = _state.MaxTurns > 0 ? $"Turn {packet.Turn} of {_state.MaxTurns}" : $"Turn {packet.Turn}";
     if (packet.PlayerId == _state.MyPlayerId) {

@@ -21,7 +21,7 @@ internal sealed partial class SettingsWindow : Control {
   ];
 
   private HSlider _music = null!, _effects = null!;
-  private CheckBox _silence = null!, _fullscreen = null!, _lighter = null!, _follow = null!;
+  private CheckBox _silence = null!, _fullscreen = null!, _lighter = null!, _follow = null!, _notes = null!;
   private Label _playing = null!;
   private Control _stage = null!;
   private bool _reading;
@@ -42,9 +42,11 @@ internal sealed partial class SettingsWindow : Control {
     _lighter = Check("Lighter graphics", on => Settings.Instance!.Lighter = on);
     _lighter.TooltipText = "No shadows and rougher edges, for slower computers";
     _follow = Check("Follow what the others do", on => Settings.Instance!.Follow = on);
+    _notes = Check("Notes for beginners", on => Settings.Instance!.Notes = on);
+    _notes.TooltipText = "A few words next to what can be done, until the end of a match";
     _playing = Ui.Text("", "Caption");
     var music = Ui.Column(2, _music, _playing);
-    var choices = Ui.Column(13, Line("note", "Music", music), Line("bell", "Effects", _effects), Ui.Rule(), _silence, _fullscreen, _lighter, _follow);
+    var choices = Ui.Column(13, Line("note", "Music", music), Line("bell", "Effects", _effects), Ui.Rule(), _silence, _fullscreen, _lighter, _follow, _notes);
 
     var keys = new GridContainer { Columns = 2, MouseFilter = MouseFilterEnum.Ignore };
     keys.AddThemeConstantOverride("h_separation", 14);
@@ -101,7 +103,7 @@ internal sealed partial class SettingsWindow : Control {
     _reading = true;
     (_music.Value, _effects.Value) = (settings.Music, settings.Effects);
     (_silence.ButtonPressed, _fullscreen.ButtonPressed) = (settings.Muted, settings.Fullscreen);
-    (_lighter.ButtonPressed, _follow.ButtonPressed) = (settings.Lighter, settings.Follow);
+    (_lighter.ButtonPressed, _follow.ButtonPressed, _notes.ButtonPressed) = (settings.Lighter, settings.Follow, settings.Notes);
     _reading = false;
   }
 

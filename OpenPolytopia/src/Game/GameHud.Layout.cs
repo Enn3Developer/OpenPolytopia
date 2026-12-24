@@ -106,6 +106,7 @@ public partial class GameHud {
     BuildMessages();
     BuildWindows();
     BuildHoverTag();
+    BuildNotes();
     RefreshTurnButtons();
   }
 
@@ -162,6 +163,7 @@ public partial class GameHud {
     var menu = Ui.Button("Menu", "FloatButton", () => OpenSide(_menuPanel.Visible ? null : _menuPanel));
     menu.Dress(PortraitStudio.Model("table/compass", UiTheme.Sea, 45f, -62f), 36);
     foreach (var button in (Button[])[tech, menu]) button.CustomMinimumSize = new Vector2(0f, 56f);
+    _techButton = tech;
 
     // Red dot on the corner of the menu while there are messages to read.
     _unreadLabel = Ui.Text("1", "Pill", Colors.White, HorizontalAlignment.Center);

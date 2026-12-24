@@ -1,13 +1,30 @@
 namespace OpenPolytopia;
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Common;
 using Common.Gameplay;
 using Godot;
 
-/// <summary>What the rulebook opens at from here: whatever is selected, or the window that is open.</summary>
+/// <summary>
+/// For those who don't know yet, or have forgotten: what the rulebook opens at from here, and where the notes of the first
+/// match can hang.
+/// </summary>
 public partial class GameHud : IReader {
   private string? _subject;
+  private Button _techButton = null!, _rulesButton = null!;
+  private StepNotes _notes = null!;
+
+  /// <summary>Below everything else, so that they never cover a button.</summary>
+  private void BuildNotes() {
+    _notes = new StepNotes(this) { Name = "StepNotes" };
+    AddChild(_notes);
+    MoveChild(_notes, 0);
+    _notes.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+  }
+
+  // The rulebook ----------------------------------------------------------------------------------------------------
 
   string? IReader.Subject => true switch {
     _ when !_built => null,
@@ -24,7 +41,7 @@ public partial class GameHud : IReader {
     ? (state.TribeOf(state.MyPlayerId), TechCatalog.PlayerColor(state.MyPlayerId))
     : (Settings.Instance?.Tribe ?? TribeType.Imperius, TechCatalog.PlayerColor(1));
 
-  private Button RulesButton() => Ui.IconButton("book", () => Rulebook.Instance?.Open(_subject), "Read about it in the rulebook (F1)");
+  private Button RulesButton() => _rulesButton = Ui.IconButton("book", () => Rulebook.Instance?.Open(_subject), "Read about it in the rulebook (F1)");
 
   /// <summary>The entry about a tile: the unit on it, or what is on the ground, with the same name that the panel shows.</summary>
   internal static string SubjectAt(ClientGameState state, Vector2I pos, bool ground) {
@@ -46,4 +63,21 @@ public partial class GameHud : IReader {
       _ => Almanac.IdOf(Enum.Parse<Land>(ResourceName(tile) ?? TileKindName(tile.Kind))),
     };
   }
+
+  // Where things are ----------------------------------------------------------------------------------------------------
+
+  /// <summary>The place on the screen of what a note is about; null while it can't be seen.</summary>
+  internal Rect2? PlaceOf(Spot spot) => PlaceOf(spot switch {
+    Spot.Technologies => _techButton,
+    Spot.EndTurn => _endTurnButton,
+    Spot.Rulebook => _rulesButton,
+    Spot.Card => _cards.GetChildren().OfType<ActionCard>().FirstOrDefault(card => card.IsAvailable),
+    _ => null,
+  });
+
+  private static Rect2? PlaceOf(Control? part) => part is { } there && there.IsVisibleInTree() && there.Size.X > 0f ? there.GetGlobalRect() : null;
+
+  /// <summary>What is always better not to cover.</summary>
+  internal IEnumerable<Rect2> Taken() =>
+    ((Control[])[_purse, _turnPlaque, (Control)_techButton.GetParent(), _selection, _cards, _nextUnitButton, _endTurnButton, _side]).Select(PlaceOf).OfType<Rect2>();
 }

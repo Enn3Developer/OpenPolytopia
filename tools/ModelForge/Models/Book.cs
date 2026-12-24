@@ -4,13 +4,14 @@ using static ModelForge.Kit.Shapes;
 
 namespace ModelForge.Models;
 
-/// <summary>The rulebook that comes in the box: the little one that stands for it, and the sheet of paper that turns.</summary>
+/// <summary>The rulebook that comes in the box: the little one that stands for it, the sheet of paper that turns, and the pin of the notes.</summary>
 public static class Book {
   /// <summary>Strips across the sheet: enough to bend it without seeing where.</summary>
   private const int STRIPS = 40, BANDS = 8;
 
   public static IEnumerable<Model> All() {
     yield return new Model("tokens/rulebook", Rulebook()) { Grounded = false, Wash = .35 };
+    yield return new Model("tokens/pin", Pin()) { Grounded = false, Wash = .35 };
     // Flat, one unit wide and long, with the spine along Z at x = 0: shaders/page.gdshader bends it and prints on it.
     yield return new Model("table/page", Page()) { Grounded = false, Wash = 0 };
   }
@@ -38,6 +39,11 @@ public static class Book {
     m.Add(Hull(Crimson, .003, (-.022, -.150, .004), (.022, -.150, .004), (-.022, -.276, .012), (.022, -.250, .012), (0, -.150, .022), (0, -.258, .028)));
     return m.Turn(-10);
   }
+
+  /// <summary>What holds a note: a turned head on a needle, that leans like all those pushed in by hand.</summary>
+  private static Mesh Pin() => Mesh.Of(
+    Lathe(8, Steel.Light, .001, (.005, -.205), (.013, -.150), (.013, .010)),
+    Lathe(16, Crimson, .010, (.118, 0), (.126, .020), (.112, .044), (.060, .058), (.050, .100), (.056, .150), (.104, .176), (.112, .200), (.086, .222), (0, .230))).Tip(18).Roll(-34);
 
   private static Mesh Page() {
     var m = new Mesh();

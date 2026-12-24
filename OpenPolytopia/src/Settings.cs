@@ -108,6 +108,7 @@ public partial class Settings : Node {
     Instance ??= this;
     SetProcess(false);
     _file.Load(FILE);
+    GreetNewcomers();
     SetVolumes();
     SetQuality();
     if (_file.GetValue(VIEW, "fullscreen", false).AsBool()) Fullscreen = true;

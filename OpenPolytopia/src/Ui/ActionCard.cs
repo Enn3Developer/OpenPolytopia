@@ -20,6 +20,10 @@ internal sealed partial class ActionCard : Control {
   private readonly Control _body = new() { MouseFilter = MouseFilterEnum.Ignore };
   private readonly float _width;
   private readonly bool _available;
+
+  /// <summary>Whether it can be played now.</summary>
+  public bool IsAvailable => _available;
+
   private Tween? _raise;
 
   public ActionCard() : this("", UiTheme.Icon("star"), MAX_WIDTH, UiTheme.PaperShade, null) { }

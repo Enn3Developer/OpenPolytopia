@@ -29,6 +29,9 @@ internal sealed partial class Rulebook : CanvasLayer {
   /// <summary>Where it was open the last time.</summary>
   private int _place;
 
+  /// <summary>Raised every time somebody opens it.</summary>
+  public event Action? Opened;
+
   public static Rulebook? Instance { get; private set; }
   public static bool IsOpen => Instance?._window != null;
   internal RulebookWindow? Window => _window;
@@ -80,6 +83,7 @@ internal sealed partial class Rulebook : CanvasLayer {
     AddChild(_window);
     ComeForward();
     SoundManager.Instance?.PlayPage();
+    Opened?.Invoke();
   }
 
   public void Close() {
