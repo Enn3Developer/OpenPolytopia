@@ -245,8 +245,12 @@ public sealed class Handover {
       return Play();
     }
     switch (journal.Phase) {
+      // One has just left and the other one hasn't got their turn yet: it isn't ours.
+      case Phase.Ready or Phase.Swapping or Phase.GoingBack when _workshop.IsSomebodyAtWork:
+        GiveTurnBack();
+        return Arrival.Leave;
       case Phase.Ready when journal.IsWelcome && version == journal.From:
-        return MakeRoom(arguments, letGo, patience) == Trouble.None ? Arrival.Leave : Arrival.Play;
+        return MakeRoom(arguments, letGo, patience) == Trouble.None ? Arrival.Leave : Play();
       case Phase.Swapping or Phase.GoingBack:
         letGo(true);
         return Finish(journal, arguments, letGo, patience);
@@ -255,7 +259,7 @@ public sealed class Handover {
       case Phase.OnTrial when version == journal.To && _born == journal.From && journal.From != journal.To: return StartAgain(arguments, letGo);
       case Phase.OnTrial when version == journal.To: return StandTrial(journal, arguments, letGo, patience);
       // The disk has forgotten the last thing that it was told before the power went.
-      case Phase.OnTrial when !_workshop.IsKeyTaken:
+      case Phase.OnTrial when !_workshop.IsSomebodyAtWork:
         letGo(true);
         return Finish(journal with { Phase = Phase.GoingBack, Trouble = Trouble.Unknown }, arguments, letGo, patience);
       default: return Play();
@@ -269,15 +273,16 @@ public sealed class Handover {
 
   /// <summary>
   /// Somebody else has their turn: this was a second click, because there was nothing to see yet, and one of the two is enough. Whoever
-  /// has the key starts the game, or sees to it that somebody does, and to wait in here for long would only be in their way.
+  /// is at work starts the game, or sees to it that somebody does, and to wait in here for long would only be in their way.
   /// </summary>
   /// <returns>Whether somebody plays, or will in a moment. If not it can be our turn by now.</returns>
   private bool IsOneTooMany(Action<bool> letGo) {
     var looks = 0;
     foreach (var _ in Moments(_patience)) {
-      if ((_turn = _workshop.TakeTurn()) != null || _workshop.ReadJournal() is not { } now || now is { Phase: Phase.Ready, IsWelcome: false } or { Phase: Phase.Settled }) break;
+      if (_workshop.ReadJournal() is not { } now || now is { Phase: Phase.Ready, IsWelcome: false } or { Phase: Phase.Settled }) break;
       // On trial it could be an old version that has just found out that it isn't here any more, and gives its turn back.
-      if (now.Phase is Phase.Swapping or Phase.GoingBack || _workshop.IsKeyTaken && (now.Phase == Phase.Ready || ++looks > 5)) return true;
+      if (now.Phase is Phase.Swapping or Phase.GoingBack || _workshop.IsSomebodyAtWork && (now.Phase == Phase.Ready || ++looks > 5)) return true;
+      if ((_turn = _workshop.TakeTurn()) != null) break;
     }
     if (_workshop.ReadJournal() is not (null or { Phase: Phase.Settled })) return false;
     // While we were waiting the other one has shown that it works, and somebody is playing with it.
@@ -301,7 +306,7 @@ public sealed class Handover {
   private Arrival StartAgain(IReadOnlyList<string> arguments, Action<bool> letGo) {
     _log($"{_born ?? _game.Card?.Version} isn't here any more");
     letGo(true);
-    var isUpToUs = _turn != null && !_workshop.IsKeyTaken && !IsPlayed(_glance);
+    var isUpToUs = _turn != null && !_workshop.IsSomebodyAtWork && !IsPlayed(_glance);
     GiveTurnBack();
     if (isUpToUs) Play(arguments).Dispose();
     return Arrival.Leave;
@@ -312,8 +317,8 @@ public sealed class Handover {
 
   /// <summary>This is a new version, and nobody has seen its first screen yet. It keeps its turn until somebody does.</summary>
   private Arrival StandTrial(Journal journal, IReadOnlyList<string> arguments, Action<bool> letGo, int patience) {
-    // Whoever has started it has the key, and is watching.
-    var isWatched = _workshop.IsKeyTaken;
+    // Whoever has started it is still at work, and watches.
+    var isWatched = _workshop.IsSomebodyAtWork;
     if (journal.WasStarted && !isWatched) {
       _log($"{journal.To} has been started before, and nobody has seen its first screen");
       letGo(true);
@@ -407,9 +412,9 @@ public sealed class Handover {
     void Stay(PosixSignalContext context) => _isNight = context.Cancel = true;
     using var end = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stay);
     using var gone = PosixSignalRegistration.Create(PosixSignal.SIGHUP, Stay);
-    // Whoever has sent us leaves as soon as they hear this, and then the key should already be taken. If somebody else has it, they have
-    // to leave all the same.
+    // Whoever has sent us leaves as soon as they hear the hello, and from then on it has to be plain to see that somebody is at work.
     var play = true;
+    using (_workshop.StartWork())
     using (var first = _workshop.TakeKey(isNew: false)) {
       // Whoever comes to watch can be so late that there is nothing left, not even the workshop.
       if (!_workshop.Exists) return;
@@ -426,9 +431,9 @@ public sealed class Handover {
         var trouble = UpdateException.TroubleOf(e) is not Trouble.NotWritable and var known ? known : OperatingSystem.IsWindows() ? Trouble.Held : Trouble.Forbidden;
         TryGoBack(trouble);
       }
+      finally { GiveTurnBack(); }
     }
-    // Only now, when everybody can see that nobody is at it any more. Whoever has come in the meantime has left again, and counts on us.
-    GiveTurnBack();
+    // Only now, when everybody can see that nobody is at work any more. Whoever has come in the meantime has left again, and counts on us.
     if (play) TryPlay(errand.Arguments ?? [])?.Dispose();
   }
 
@@ -470,8 +475,7 @@ public sealed class Handover {
     if (Moments(_goodbye).Any(_ => IsOurs())) return true;
     using (var hung = FindProcess(sender)) if (hung != null) {
       _log("The old version doesn't find the way out");
-      // We are one of its children, and nobody can do away with their own family.
-      Kill(hung, isFamily: false);
+      Kill(hung);
     }
     if (Moments(_goodbye).Any(_ => IsOurs())) return true;
     _log("Somebody doesn't want to leave");
@@ -522,9 +526,10 @@ public sealed class Handover {
     return true;
   }
 
-  private void Kill(Process process, bool isFamily = true) {
-    try { if (!process.HasExited) process.Kill(entireProcessTree: isFamily); }
-    catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException or AggregateException) { _log($"It doesn't want to go: {e.Message}"); }
+  /// <summary>Only this one, and not whoever it has started: that can be us.</summary>
+  private void Kill(Process process) {
+    try { if (!process.HasExited) process.Kill(); }
+    catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException) { _log($"It doesn't want to go: {e.Message}"); }
   }
 
   private void TryGoBack(Trouble trouble) {

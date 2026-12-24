@@ -101,7 +101,7 @@ public sealed class UpdateHandoverTest : UpdateHandoverTests {
     // Whoever stops playing has nothing to do with it any more: nobody is left behind, and nothing has changed.
     Workshop.ReadJournal()!.IsWelcome.ShouldBeTrue();
     Installation.Of(_kit.Program).IsFree().ShouldBeTrue();
-    Workshop.IsKeyTaken.ShouldBeFalse();
+    Workshop.IsSomebodyAtWork.ShouldBeFalse();
     Home.ShouldBe(_old);
     // The old one is what they start, and the new one is what they get.
     Start().WaitForExit(15000).ShouldBeTrue();
@@ -237,8 +237,10 @@ public sealed class UpdateComebackTest : UpdateHandoverTests {
     PlayUntilReady("0.2.0");
     // Somebody was sent twice, said hello, and was never seen again.
     Workshop.Write(Workshop.ReadJournal()! with { Tries = 2 });
-    Start().WaitForExit();
-    _kit.Log.ShouldContain("DONE 0.1.0 Returned 0.2.0 Held");
+    using var game = Start(stay: 1000);
+    UntilLog("DONE 0.1.0 Returned 0.2.0 Held");
+    // They go on with what they have, and nobody else has to wait for them.
+    (Workshop.IsTurnTaken, game.HasExited).ShouldBe((false, false));
     Home.ShouldBe(_old);
   }
 
@@ -432,6 +434,7 @@ public sealed class UpdateCrowdTest : UpdateHandoverTests {
   public void TestWhoeverComesInTheMiddleOfItIsNotForgotten() {
     var workshop = Workshop;
     workshop.Open();
+    using (workshop.StartWork())
     using (workshop.TakeKey())
     using (workshop.TakeTurn()) {
       workshop.Write(new Journal("0.1.0", "0.2.0", Phase.Swapping, []));
@@ -471,6 +474,17 @@ public sealed class UpdateCrowdTest : UpdateHandoverTests {
     UntilTidy();
     ShouldBe(made);
     _kit.Log.Split('\n').Count(line => line.Contains("PLAYING 0.2.0")).ShouldBe(1, "Whoever watches doesn't start another one");
+  }
+
+  [Fact]
+  public void TestWhoeverWatchesCanEndTheGameThatHasSentThem() {
+    _kit.Release("0.2.0", more: (MANNERS, Bytes("hang")));
+    // The power goes after the swap, and the next day it hangs. The one who watches is its own child.
+    PutInPlace("0.2.0");
+    using var hung = Start(patience: 1);
+    UntilLog("DONE 0.1.0 Returned 0.2.0 DoesNotStart");
+    hung.HasExited.ShouldBeTrue();
+    Home.ShouldBe(_old);
   }
 
   [Fact]

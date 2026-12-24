@@ -80,6 +80,7 @@ public sealed class Workshop {
   private string RefusalFile => Path.Combine(_folder, "refused.json");
   private string SeenFile => Path.Combine(_folder, "seen");
   private string TurnFile => Path.Combine(_folder, "turn");
+  private string WorkFile => Path.Combine(_folder, "work");
   private string SilentFile => Path.Combine(_folder, "silent");
   private string HelloFile(int process) => Path.Combine(_folder, $"here-{process}");
   private string AgreementFile => Path.Combine(_folder, "agreed");
@@ -103,7 +104,15 @@ public sealed class Workshop {
     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
   }
 
-  public bool IsKeyTaken => IsHeld(KeyFile);
+  /// <summary>
+  /// Whoever moves the files, or waits for the first screen, is at work until they are done, and whoever comes in that time counts on
+  /// them. The key isn't enough to know it: somebody who only puts a new version together has it too.
+  /// </summary>
+  public IDisposable? StartWork() {
+    try { return new FileStream(WorkFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+  }
+  public bool IsSomebodyAtWork => IsHeld(WorkFile);
 
   /// <summary>
   /// Only one game at a time has its turn: the old one that makes room, or the new one that has to show its first screen. Whoever

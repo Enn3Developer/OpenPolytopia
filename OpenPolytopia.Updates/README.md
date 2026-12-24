@@ -41,10 +41,11 @@ It's a hidden folder next to the game, `.<name of the game>.update`, and it goes
 | `refused.json`, `agreed` | A version that has come back, and one that the player has said yes to |
 | `key` | Whoever holds it puts something together or in place |
 | `turn` | Whoever holds it is the only one who goes on from what is in the journal: the old version until it's gone, whoever moves the files, and the new version until its first screen. Everybody else was a second click, and leaves |
+| `work` | Whoever holds it moves the files, or waits for the first screen, and starts the game in the end. Everybody else counts on them |
 | `seen` | Whoever holds it has seen the first screen. This works on a full disk too |
 | `here-*` | Whoever was sent has said hello |
 
-The last four are locks or signs of life, and not files that one could read. A lock is gone together with the process that has it, however
+The last five are locks or signs of life, and not files that one could read. A lock is gone together with the process that has it, however
 that ends, so there is nothing to clean up after a crash.
 
 ## What it doesn't touch
