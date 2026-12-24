@@ -193,8 +193,8 @@ mono, as short as possible, and without silence at the beginning. `SoundManagerT
   and plays it a little higher or lower than it is. How many there are is written in `TakesOf`, in `src/Game/SoundManager.cs`.
 - Animations knock by themselves when something bounces, with `PlayKnock` and a strength. That's why a single knock hardly
   bounces: its echoes would never be on time.
-- `move`, `attack`, `kill`, `train`, `card` and `page` follow what is seen: a hop lands after 0.14 seconds, a blow after 0.09, and a card
-  or a page snaps down after 0.6.
+- `move`, `attack`, `kill`, `train`, `card` and `page` follow what is seen: a hop lands after 0.14 seconds, a blow after 0.09, a page
+  snaps down after 0.47, and a card after 0.6.
 - The musicians only use D, E, G and A, which all the tunes have in common: whatever is playing, they aren't out of tune.
   Victory and defeat are free to do what they want, and lead into the tune that comes after them.
 

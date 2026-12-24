@@ -147,9 +147,10 @@ public static class Shelf {
     }) { Room = -15 };
 
     yield return new Effect("page", 4, 1.05, -21, (take, i) => {
-      // The sheet goes through the air, and what is left of it snaps down on the others.
-      if (i == 2) take.Roll("page_3", 0.085, 0.56, above: PAPER).Roll("page_3", 0.735, 1.06, 0.545, above: PAPER);
-      else take.Roll(Pick(i, "page_1", "page_2", "", "page_4"), Pick(i, 0.040, 0.060, 0, 0.060), Pick(i, 0.82, 0.90, 0, 1.0), above: PAPER);
+      // The sheet goes through the air, and what is left of it snaps down on the others: 0.47 seconds later, which is when it gets there.
+      // Whoever turns it has already got hold of it when the recordings begin, and that isn't heard.
+      if (i == 2) take.Roll("page_3", 0.20, 0.53, above: PAPER, rise: 0.03).Roll("page_3", 0.735, 1.06, 0.415, above: PAPER);
+      else take.Roll(Pick(i, "page_1", "page_2", "", "page_4"), Pick(i, 0.170, 0.160, 0, 0.240), Pick(i, 0.82, 0.90, 0, 1.0), above: PAPER, rise: 0.03);
     }) { Room = -16 };
 
     yield return new Effect("book", 3, 0.6, -20, (take, i) =>

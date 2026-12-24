@@ -71,9 +71,11 @@ public sealed class Take(SoundFont font, double seconds, Dice dice) {
   /// <param name="fade">How long before its end it starts to fade: the room where it was recorded can't just stop.</param>
   /// <param name="above">Hertz below which it isn't heard: nobody needs the trucks that went by outside.</param>
   /// <param name="below">Hertz above which it is rounded off.</param>
-  public Take Roll(string name, double from, double to, double at = 0, double loud = 0, double speed = 1, double fade = 0.08, double above = 120, double below = 0) {
+  /// <param name="rise">How long it takes to be there, when the piece begins in the middle of something.</param>
+  public Take Roll(string name, double from, double to, double at = 0, double loud = 0, double speed = 1, double fade = 0.08, double above = 120, double below = 0, double rise = 0) {
     var sound = Resize(Recordings.Open(name, from, to), speed);
     Sound.FadeOut(sound, fade / speed);
+    for (var i = 0; i < Math.Min(sound.Length, Sound.Samples(rise)); i++) sound[i] *= (float)Math.Sin(Math.PI * 0.5 * i / Sound.Samples(rise));
     return Add(sound, at, loud, above: above, below: below);
   }
 
