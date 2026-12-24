@@ -86,6 +86,14 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
     widths.ShouldHaveSingleItem().ShouldBeLessThan(1280f - (2f * MedalColumn.WIDTH), "There is room for the medals next to it");
   }
 
+  /// <summary>Whoever is watching the confetti doesn't care any more about who has learned to fish.</summary>
+  [Test]
+  public void TestOldNewsAreForgottenAtTheEnd() => WithHud(hud => {
+    foreach (var news in (string[])["Bob researched Fishing", "Bob researched Sailing", "Clara captured Verona!", "Bob has been eliminated!"]) hud.ShowToast(news);
+    hud.ClearTheView();
+    Of<Queue<(string Message, Color Accent)>>(hud, "_toastQueue").Select(toast => toast.Message).ShouldBe(["Bob has been eliminated!"]);
+  });
+
   [Test]
   public void TestWhoLosesIsTreatedKindly() => WithHud(hud => {
     void Show(uint winner, Action<GameStatePacket>? change = null) => hud.ShowGameOver(Read(Match(4, winner, change)));

@@ -398,9 +398,10 @@ public partial class GameHud : CanvasLayer {
     _cityRewardOverlay.Visible = false;
   }
 
-  /// <summary>Closes everything that covers the board.</summary>
+  /// <summary>Closes everything that covers the board, and forgets the news that nobody has had the time to read, except for the last.</summary>
   public void ClearTheView() {
     EnsureBuilt();
+    while (_toastQueue.Count > 1) _toastQueue.Dequeue();
     _techTree.Close();
     OpenSide(null);
     _cityRewardOverlay.Visible = false;

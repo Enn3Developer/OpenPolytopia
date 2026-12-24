@@ -76,6 +76,7 @@ public partial class BoardRenderer {
     root.Position = stops[0];
     pivot.Rotation = new Vector3(0f, yaw, 0f);
     piece.IsTraveling = true;
+    ShowAtOnce(piece);
     if (piece.Foam is { } foam) foam.Visible = false;
 
     var time = HOP_TIME * leaps * (glides ? 1.35f : crawls ? 2f : 1f);

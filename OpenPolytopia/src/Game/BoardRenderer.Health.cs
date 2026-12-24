@@ -78,6 +78,18 @@ public partial class BoardRenderer {
     if (_pieces.TryGetValue(tile, out var piece)) Settle(piece, now: true);
   }
 
+  /// <summary>
+  /// Whoever has just come from another tile wasn't hurt here: until a moment ago somebody else stood there, maybe the segment in
+  /// front of it.
+  /// </summary>
+  private static void ShowAtOnce(Piece piece) {
+    if (piece.Dial is not { } dial) return;
+    dial.Change?.Kill();
+    dial.Waits = false;
+    dial.Show(dial.Goal, dial.Goal);
+    dial.Node.Visible = dial.Goal < 1f;
+  }
+
   /// <summary>A dial goes back below the stand that it came from.</summary>
   private static void SlipAway(HealthDial dial, Tween tween) {
     tween.TweenProperty(dial.Node, "scale", dial.Node.Scale * new Vector3(0.80f, 1f, 0.80f), 0.22f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.In);

@@ -181,6 +181,29 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
     });
   }
 
+  /// <summary>Segments of a centipede follow each other from tile to tile: a wound goes with whoever has it.</summary>
+  [Test]
+  public async Task TestAWoundGoesWithWhoeverHasIt() {
+    var behind = _warrior + Vector2I.Left;
+    NewState();
+    _troops.SpawnTroop(behind, ME, 1, TroopType.Warrior);
+    SetHealth(behind, 3);
+    var state = Seen();
+    await WithBoard(state, (board, _) => {
+      // The first one goes on, and the second one takes its place.
+      var (first, second, next) = (_troops[_warrior], _troops[behind], _warrior + Vector2I.Up);
+      TileUpdate Now(Vector2I at, uint troop) => new() { Index = _grid.GridPositionToIndex(at), Tile = _grid[at].Raw, Troop = troop };
+      state.ApplyUpdate(new GameUpdate { Players = [.. state.Players], Tiles = [Now(next, first.Raw), Now(_warrior, second.Raw), Now(behind, 0)] });
+      board.RefreshTiles(state, [_grid.GridPositionToIndex(next), _grid.GridPositionToIndex(_warrior), _grid.GridPositionToIndex(behind)]);
+      board.AnimateTroopMove(_warrior, next);
+      board.AnimateTroopMove(behind, _warrior);
+      DialOf(board, next).ShouldBeNull("It's as well as before");
+      var dial = DialOf(board, _warrior).ShouldNotBeNull();
+      (dial.Health, dial.Node.Visible, dial.Waits).ShouldBe((0.3f, true, false), "Nobody has hit anybody");
+      return Task.CompletedTask;
+    });
+  }
+
   /// <summary>Winners jump for joy: a dial would stay on the ground without them.</summary>
   [Test]
   public async Task TestNobodyCountsTheWoundsAtTheParty() {
