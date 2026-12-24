@@ -41,10 +41,16 @@ public partial class SoundManager : Node {
     Victory,
     Defeat,
     Clink,
+    Glass,
+    Tinkle,
     Rustle,
+    Card,
+    Page,
+    Book,
+    Shut,
+    Match,
     Breath,
     Ring,
-    Page,
   }
 
   private readonly AudioStreamPlayer[] _players = new AudioStreamPlayer[POOL_SIZE];
@@ -57,9 +63,9 @@ public partial class SoundManager : Node {
 
   /// <summary>How many times a sound was recorded: what is heard often is never twice the same.</summary>
   internal static int TakesOf(SoundClip clip) => clip switch {
-    SoundClip.Click or SoundClip.Knock or SoundClip.Move or SoundClip.Attack or SoundClip.Page => 4,
-    SoundClip.Select or SoundClip.Splash or SoundClip.Kill or SoundClip.Build or SoundClip.YourTurn or SoundClip.Clink or SoundClip.Rustle => 3,
-    SoundClip.Train or SoundClip.Tech or SoundClip.LevelUp or SoundClip.Error or SoundClip.Breath => 2,
+    SoundClip.Click or SoundClip.Knock or SoundClip.Move or SoundClip.Attack or SoundClip.Splash or SoundClip.Page => 4,
+    SoundClip.Select or SoundClip.Kill or SoundClip.Build or SoundClip.YourTurn or SoundClip.Clink or SoundClip.Glass or SoundClip.Tinkle or SoundClip.Rustle or SoundClip.Card or SoundClip.Book => 3,
+    SoundClip.Train or SoundClip.Tech or SoundClip.LevelUp or SoundClip.Error or SoundClip.Match or SoundClip.Breath => 2,
     _ => 1,
   };
 
@@ -89,11 +95,32 @@ public partial class SoundManager : Node {
   /// <summary>Plays wood that falls on wood, from 1 for a good knock to almost nothing.</summary>
   public void PlayKnock(float strength) => PlayClip(SoundClip.Knock, 0.06f, Mathf.LinearToDb(strength));
 
-  /// <summary>Plays cups and glasses that touch, from 1 to almost nothing. The smaller they are, the higher.</summary>
+  /// <summary>Plays china that touches wood, from 1 to almost nothing. The smaller it is, the higher.</summary>
   public void PlayClink(float strength, float pitch = 1f) => PlayClip(SoundClip.Clink, 0.03f, Mathf.LinearToDb(strength), pitch);
 
+  /// <summary>Plays two glasses that touch, or two baubles when they are small, from 1 to almost nothing.</summary>
+  public void PlayGlass(float strength, float pitch = 1f) => PlayClip(SoundClip.Glass, 0.02f, Mathf.LinearToDb(strength), pitch);
+
+  /// <summary>Plays a medal that touches something, from 1 to almost nothing.</summary>
+  public void PlayTinkle(float strength) => PlayClip(SoundClip.Tinkle, 0.04f, Mathf.LinearToDb(strength));
+
   /// <summary>Plays paper, straw or needles that are moved, from 1 to almost nothing.</summary>
-  public void PlayRustle(float strength) => PlayClip(SoundClip.Rustle, 0.10f, Mathf.LinearToDb(strength));
+  public void PlayRustle(float strength) => PlayClip(SoundClip.Rustle, 0.05f, Mathf.LinearToDb(strength));
+
+  /// <summary>Plays a card that is taken from the deck, and lands a bit more than half a second later.</summary>
+  public void PlayCard() => PlayClip(SoundClip.Card, 0.02f);
+
+  /// <summary>Plays a sheet of paper that is turned over and falls on the others, from 1 to almost nothing.</summary>
+  public void PlayPage(float strength = 1f) => PlayClip(SoundClip.Page, 0.03f, Mathf.LinearToDb(strength));
+
+  /// <summary>Plays a book, or anything with that many pages, that is put on the table, from 1 to almost nothing.</summary>
+  public void PlayBook(float strength = 1f) => PlayClip(SoundClip.Book, 0.04f, Mathf.LinearToDb(strength));
+
+  /// <summary>Plays a book that is closed.</summary>
+  public void PlayShut() => PlayClip(SoundClip.Shut, 0.04f);
+
+  /// <summary>Plays a match that is struck.</summary>
+  public void PlayMatch() => PlayClip(SoundClip.Match, 0.04f);
 
   /// <summary>Plays a breath that puts out a flame.</summary>
   public void PlayBreath() => PlayClip(SoundClip.Breath, 0.06f);
@@ -148,9 +175,6 @@ public partial class SoundManager : Node {
 
   /// <summary>Plays three notes that go down and a king that tips over, for who hasn't.</summary>
   public void PlayDefeat() => PlayClip(SoundClip.Defeat, 0.0f);
-
-  /// <summary>Plays a sheet of paper that is turned over and falls on the others.</summary>
-  public void PlayPage() => PlayClip(SoundClip.Page, 0.09f);
 
   private void PlayClip(SoundClip clip, float pitchJitter, float volume = 0f, float pitch = 1f) {
     // The first free player, or the one that has been busy for longer.

@@ -175,7 +175,7 @@ public partial class MedalShelf : TinyStage {
       Unmark(place);
       place.Spot.Reveal();
       SoundManager.Instance?.PlayKnock(0.5f);
-      SoundManager.Instance?.PlayClink(0.34f, 1.35f);
+      SoundManager.Instance?.PlayTinkle(0.6f);
       // The whole board feels it, and whoever is closest the most.
       foreach (var other in _places) {
         if (other != place && other is { Medal: { } neighbor, Falling: null }) neighbor.Dangle.Push(Mathf.Sign(other.Hook.X - place.Hook.X) * 0.10f / (0.4f + other.Hook.DistanceTo(place.Hook)));
@@ -188,7 +188,7 @@ public partial class MedalShelf : TinyStage {
   private void Touch(Place place, float speed, bool isClick) {
     if (place is not { Medal: { } medal, Falling: null }) return;
     medal.Dangle.Push(speed, speed * 30f);
-    if (isClick) SoundManager.Instance?.PlayClink(0.3f, 1.35f);
+    if (isClick) SoundManager.Instance?.PlayTinkle(0.5f);
     Wake();
   }
 

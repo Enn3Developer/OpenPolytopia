@@ -404,7 +404,7 @@ internal sealed partial class Candle : TableThing {
     if (_burns) {
       // It takes, flares up, and calms down.
       _fire.Then(0.16f, t => Glow(1.35f * t)).Then(0.30f, t => Glow(Mathf.Lerp(1.35f, 1f, Mathf.SmoothStep(0f, 1f, t))));
-      SoundManager.Instance?.PlayRustle(0.35f);
+      SoundManager.Instance?.PlayMatch();
     }
     else {
       SoundManager.Instance?.PlayBreath();
@@ -532,8 +532,8 @@ internal sealed partial class CardDeck : TableThing {
     }
     At(0f);
     _card.Visible = true;
-    SoundManager.Instance?.PlayRustle(0.55f);
-    _track.Then(0.30f, t => At(0.5f * t)).Then(() => Turned?.Invoke(_paints[_paint])).Then(0.30f, t => At(0.5f + (0.5f * t)), 0.18f);
+    SoundManager.Instance?.PlayCard();
+    _track.Then(0.30f, t => At(0.5f * t)).Then(() => Turned?.Invoke(_paints[_paint])).Then(0.30f, t => At(0.5f + (0.5f * t)));
     _track.Then(() => {
       Paint(_last, _paints[_paint]);
       _card.Visible = false;

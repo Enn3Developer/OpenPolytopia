@@ -21,8 +21,8 @@ public class SoundManagerTest(Node testScene) : TestClass(testScene) {
   private static double LongestOf(SoundClip clip) => clip switch {
     SoundClip.Click => 0.25,
     SoundClip.Knock or SoundClip.Select => 0.5,
-    SoundClip.Move or SoundClip.Attack or SoundClip.Error or SoundClip.Clink => 0.7,
-    SoundClip.Kill or SoundClip.Build or SoundClip.Train or SoundClip.Splash or SoundClip.Rustle or SoundClip.Breath or SoundClip.Page => 1.2,
+    SoundClip.Move or SoundClip.Attack or SoundClip.Error or SoundClip.Clink or SoundClip.Glass or SoundClip.Tinkle or SoundClip.Book or SoundClip.Shut or SoundClip.Breath => 0.7,
+    SoundClip.Kill or SoundClip.Build or SoundClip.Train or SoundClip.Splash or SoundClip.Rustle or SoundClip.Card or SoundClip.Page or SoundClip.Match => 1.2,
     SoundClip.Victory or SoundClip.Defeat => 2.0,
     _ => 1.7,
   };
@@ -55,7 +55,7 @@ public class SoundManagerTest(Node testScene) : TestClass(testScene) {
   public void TestNobodyHearsTheSameTakeTwiceInARow() => WithSounds((sounds, players) => {
     foreach (var (clip, play) in new (SoundClip, Action)[] {
       (SoundClip.Click, sounds.PlayClick), (SoundClip.Knock, () => sounds.PlayKnock(0.5f)), (SoundClip.Move, sounds.PlayMove),
-      (SoundClip.Attack, sounds.PlayAttack), (SoundClip.Page, sounds.PlayPage),
+      (SoundClip.Attack, sounds.PlayAttack), (SoundClip.Splash, sounds.PlaySplash), (SoundClip.Card, sounds.PlayCard), (SoundClip.Page, () => sounds.PlayPage()),
     }) {
       TakesOf(clip).ShouldBeGreaterThan(2);
       var heard = new HashSet<AudioStream>();
@@ -75,7 +75,8 @@ public class SoundManagerTest(Node testScene) : TestClass(testScene) {
       sounds.PlayClick, () => sounds.PlayKnock(1f), sounds.PlaySelect, sounds.PlayMove, sounds.PlaySplash, sounds.PlayAttack, sounds.PlayKill,
       sounds.PlayConvert, sounds.PlayBuild, sounds.PlayTrain, sounds.PlayTech, sounds.PlayCapture, sounds.PlayLevelUp, sounds.PlayRuin,
       sounds.PlayYourTurn, sounds.PlayError, sounds.PlayVictory, sounds.PlayDefeat, () => sounds.PlayClink(1f), () => sounds.PlayRustle(1f),
-      sounds.PlayBreath, sounds.PlayRing, sounds.PlayPage,
+      sounds.PlayBreath, sounds.PlayRing, () => sounds.PlayPage(), () => sounds.PlayGlass(1f), () => sounds.PlayTinkle(1f), sounds.PlayCard, () => sounds.PlayBook(),
+      sounds.PlayShut, sounds.PlayMatch,
     ];
     var heard = all.Select(play => Heard(players, play).ResourcePath).ToArray();
     heard.Distinct().Count().ShouldBe(Enum.GetValues<SoundClip>().Length, "Two different things sound the same");

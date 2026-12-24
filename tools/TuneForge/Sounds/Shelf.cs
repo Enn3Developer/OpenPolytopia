@@ -26,7 +26,7 @@ public static class Shelf {
   // The tip of a finger that slides along a string, and somebody who breathes.
   private static readonly Thing _finger = new(120, 60, 0.6, 0), _breath = new(121, 80, 0.7, 0);
 
-  public static IEnumerable<Effect> All(SoundFont font) => [.. OnTheTable(new Band(font)), .. Around(font), .. InTheMatch(font, new Band(font))];
+  public static IEnumerable<Effect> All(SoundFont font) => [.. OnTheTable(new Band(font)), .. Around(), .. InTheMatch(font, new Band(font))];
 
   /// <summary>What touches the table: wood on wood.</summary>
   private static IEnumerable<Effect> OnTheTable(Band band) {
@@ -112,65 +112,73 @@ public static class Shelf {
 
   }
 
-  /// <summary>What isn't made of wood: water, china, paper, breath and an alarm clock.</summary>
-  private static IEnumerable<Effect> Around(SoundFont font) {
-    yield return new Effect("splash", 3, 1.0, -15.5, (take, i) => take
-      .Add(Foley.Air(0.75, 0.5, take.Dice, t => Math.Min(1, t / 0.006) * Math.Exp(-t / 0.095), t => 2200 - (1750 * Math.Min(1, t / 0.4)), 0.7), 0, 0, above: 220)
-      .Add(Foley.Air(0.5, 0.5, take.Dice, t => Math.Min(1, t / 0.02) * Math.Exp(-t / 0.075), _ => 10_000), 0, -13, above: 5000)
-      .Add(Foley.Air(0.12, 1.2, take.Dice, t => Math.Min(1, t / 0.002) * Math.Exp(-t / 0.022), t => 420 - (1500 * t)), 0, -3)
-      .Add(Foley.Water(0.95, Pick(i, 1.6, 1.8, 1.45), Pick(i, 260, 300, 230), take.Dice), 0, -1, above: 180)) { Room = -12 };
+  /// <summary>A sheet of paper has nothing to say below this. What there is on the recordings are hands, and a street outside.</summary>
+  private const double PAPER = 340;
 
-    yield return new Effect("clink", 3, 0.55, -19.5, (take, i) => {
-      // They touch once, and then twice more, because nobody has such a steady hand.
-      var cup = Pick(i, 1930, 2010, 1860);
-      take.Add(Foley.China(cup, 1.3, take.Dice), 0, 0).Add(Foley.China(cup * 1.27, 1.6, take.Dice), 0.002, -6);
-      take.Add(Foley.China(cup, 1.5, take.Dice), Pick(i, 0.046, 0.058, 0.041), -9).Add(Foley.China(cup * 1.27, 1.8, take.Dice), Pick(i, 0.081, 0.097, 0.070), -14);
-      take.Hit(Side(0.5), 0, -14, 1.2, 0.03, 400, 7000).Hit(Hoop(87, 0.4), 0, -14, 1.2, 0.05, 150, 1500).Shake(-13);
-    }) { Room = -11 };
+  /// <summary>What isn't made of wood, in front of a real microphone: paper, cards, water, dishes, metal, and an alarm clock.</summary>
+  private static IEnumerable<Effect> Around() {
+    yield return new Effect("splash", 4, 1.2, -18.5, (take, i) => {
+      // Something flat goes into the water, and a few drops come back later.
+      var (name, from, to) = (Pick(i, "splash_1", "splash_2", "splash_3", "splash_4"), Pick(i, 0.010, 0.020, 0.040, 0.005), Pick(i, 0.62, 0.85, 0.60, 0.46));
+      take.Roll(name, from, to, fade: 0.14);
+    }) { Room = -15 };
 
-    yield return new Effect("rustle", 3, 0.75, -20, (take, i) => {
-      // A hand takes it, pushes it, and lets go; what is left settles by itself.
-      var push = Pick(i, 0.14, 0.12, 0.155);
-      double Force(double t) => (0.5 * Bump(t, 0.045, 0.03)) + Bump(t, push, 0.05) + (0.65 * Bump(t, push + 0.11, 0.04)) + (0.35 * Bump(t, push + 0.23, 0.05)) + (0.12 * Bump(t, 0.52, 0.06));
-      take.Add(Foley.Paper(0.68, Pick(i, 950, 1100, 850), 3200, 1, take.Dice, Force), 0, 0, above: 500, below: 7500);
-      take.Add(Foley.Paper(0.68, 5000, 1800, 0.3, take.Dice, Force), 0, -4, above: 350, below: 6000);
-      take.Add(Foley.Air(0.68, 0.8, take.Dice, Force, _ => 300, 0.4), 0, -9, above: 130);
-      take.Hit(Hoop(87, 0.4), 0.035, -15, 0.9, 0.06, 100, 1200);
-    }) { Room = -10 };
+    yield return new Effect("clink", 3, 0.6, -20.5, (take, i) =>
+      // Glazed china that is put down on wood by somebody in a hurry.
+      take.Roll(Pick(i, "china_1", "china_3", "china_2"), Pick(i, 0.284, 0.096, 0.150), Pick(i, 0.66, 0.44, 0.50), fade: 0.16).Shake(-14)) { Room = -15 };
 
-    yield return new Effect("page", 4, 1.15, -17.5, (take, i) => {
-      var (lands, wave) = (Pick(i, 0.59, 0.57, 0.61, 0.58), take.Dice.Next() * 6);
-      double Sweep(double t) => (Bump(t, 0.33, 0.17) * (0.72 + (0.28 * Math.Sin((2 * Math.PI * Pick(i, 19, 22, 17, 21) * t) + wave)))) + (0.16 * Bump(t, 0.05, 0.05));
-      double Settle(double t) => Math.Min(1, t / 0.022) * Math.Exp(-t / 0.055);
-      // A finger lifts it, it goes through the air with a wave in it, and it lands with all of its width.
-      take.Add(Foley.Paper(0.30, 2400, 2900, 0.5, take.Dice, t => Bump(t, 0.07, 0.055)), 0, -10, above: 700, below: 6500);
-      take.Add(Foley.Paper(lands, 4200, 2100, 0.5, take.Dice, Sweep), 0, -1, above: 300, below: 7500);
-      take.Add(Foley.Air(lands, 0.7, take.Dice, Sweep, t => 550 + (1300 * Bump(t, 0.38, 0.17)), 0.3), 0, -1, above: 160);
-      take.Add(Foley.Air(0.22, 0.9, take.Dice, t => Math.Min(1, t / 0.014) * Math.Exp(-t / 0.036), _ => 230), lands - 0.014, -7);
-      take.Add(Foley.Paper(0.30, 4600, 1900, 0.45, take.Dice, Settle), lands - 0.02, -6, above: 250, below: 6000);
-      take.Add(Foley.Air(0.40, 0.5, take.Dice, t => Bump(t, 0.12, 0.11), _ => 2600), lands, -20);
-    }) { Room = -12 };
+    yield return new Effect("glass", 3, 0.8, -21, (take, i) =>
+      // Two of them, and no two glasses have the same voice.
+      take.Roll(Pick(i, "glass_1", "glass_2", "glass_1"), Pick(i, 0.086, 0.134, 0.086), 0.80, fade: 0.25, speed: Pick(i, 1, 1, 1.12))
+        .Roll(Pick(i, "glass_2", "glass_1", "glass_2"), Pick(i, 0.134, 0.086, 0.134), 0.80, 0.004, -5, Pick(i, 1.06, 0.94, 0.90), 0.25)) { Room = -14 };
 
-    yield return new Effect("breath", 2, 0.95, -20.5, (take, i) => {
-      double Puff(double t, double holds, double fades) => Math.Pow(Math.Min(1, t / 0.047), 1.5) * (t < holds ? 1 - (0.5 * t) : (1 - (0.5 * holds)) * Math.Exp(-(t - holds) / fades));
-      // Somebody's real breath, and the lips that say "oo" around it. They are close to each other above all in the beginning.
-      take.Hit(_breath, 0, 0, Pick(i, 0.62, 0.59), above: 200, below: 5000, force: t => Puff(t, 0.20, 0.09));
-      take.Add(Foley.Air(0.85, 1.4, take.Dice, t => Puff(t, 0.24, 0.08), t => Pick(i, 520, 500) * Math.Exp(-1.2 * t), 0.4), 0, -4, above: 180);
-      take.Add(Foley.Air(0.85, 1, take.Dice, t => Puff(t, 0.22, 0.07), t => 1250 * Math.Exp(-0.8 * t), 0.4), 0, -10, above: 400);
-      take.Add(Foley.Air(0.6, 0.5, take.Dice, t => Math.Min(1, t / 0.03) * Math.Exp(-t / 0.12), _ => 5500, 0.3), 0, -17, above: 3000);
-    }) { Room = -14 };
+    yield return new Effect("tinkle", 3, 0.6, -21.5, (take, i) =>
+      // Medals are coins that nobody can spend.
+      take.Roll(Pick(i, "coins_2", "coins_1", "coins_2"), Pick(i, 0.030, 0.130, 0.160), Pick(i, 0.16, 0.36, 0.32), fade: 0.08, above: 400)
+        .Roll("bell_1", 0.008, 0.45, 0.003, -9, Pick(i, 1.10, 1.22, 1.02), 0.25, 800)) { Room = -14 };
 
-    yield return new Effect("ring", 1, 1.45, -14.5, (take, _) => {
-      take.Play(new Sampled(font, 124) { IsKit = true }, -3, new Note(0, 0.72, 63.4, 0.7));
+    yield return new Effect("rustle", 3, 0.75, -21.5, (take, i) =>
+      take.Roll(Pick(i, "paper_1", "paper_2", "paper_3"), Pick(i, 0.03, 0.02, 0.02), 0.62, fade: 0.10, above: 180)) { Room = -15 };
+
+    yield return new Effect("card", 3, 0.95, -20.5, (take, i) => {
+      // It is pulled off the deck, turned over in the air, and put down with the others.
+      take.Roll(Pick(i, "card_slide_1", "card_slide_2", "card_slide_3"), Pick(i, 0.165, 0.040, 0.102), Pick(i, 0.40, 0.17, 0.22), 0, -4, fade: 0.06, above: 200);
+      take.Roll(Pick(i, "card_place_1", "card_place_2", "card_place_3"), Pick(i, 0.095, 0.03, 0.245), Pick(i, 0.26, 0.24, 0.42), Pick(i, 0.525, 0.45, 0.515), 0, fade: 0.07);
+    }) { Room = -15 };
+
+    yield return new Effect("page", 4, 1.05, -21, (take, i) => {
+      // The sheet goes through the air, and what is left of it snaps down on the others.
+      if (i == 2) take.Roll("page_3", 0.085, 0.56, above: PAPER).Roll("page_3", 0.735, 1.06, 0.545, above: PAPER);
+      else take.Roll(Pick(i, "page_1", "page_2", "", "page_4"), Pick(i, 0.040, 0.060, 0, 0.060), Pick(i, 0.82, 0.90, 0, 1.0), above: PAPER);
+    }) { Room = -16 };
+
+    yield return new Effect("book", 3, 0.6, -20, (take, i) =>
+      // All of it lands on the table, and its pages a moment later than its cover.
+      take.Roll(Pick(i, "book_1", "book_2", "book_3"), Pick(i, 0.020, 0.030, 0.008), 0.34, 0.075, 0, fade: 0.10, above: 90).Roll("page_2", 0.060, 0.30, 0, -13, fade: 0.12, above: 500).Shake(-8)) { Room = -14 };
+
+    yield return new Effect("shut", 1, 0.5, -21, (take, _) => take.Roll("book_shut", 0.055, 0.22, fade: 0.07, above: 90).Shake(-8)) { Room = -14 };
+
+    yield return new Effect("match", 2, 0.8, -23, (take, i) => {
+      // It scratches along the box, takes, and flares up for a moment.
+      take.Roll("tear", Pick(i, 0.0, 0.10), Pick(i, 0.16, 0.30), 0, 0, Pick(i, 1.15, 0.95), 0.05, 1400);
+      take.Roll("air", 0.0, 0.62, Pick(i, 0.10, 0.13), -7, Pick(i, 0.62, 0.56), 0.45, 300, 3800);
+    }) { Room = -16 };
+
+    yield return new Effect("breath", 2, 0.7, -22, (take, i) => {
+      // Lips that open all at once, and as much air as it takes for one candle.
+      double Puff(double t) => Math.Min(1, t / 0.016) * (t < 0.10 ? 1 - (1.5 * t) : 0.85 * Math.Exp(-(t - 0.10) / Pick(i, 0.075, 0.090)));
+      take.Hit(_breath, 0, 0, Pick(i, 0.74, 0.66), above: 160, below: 4200, force: Puff);
+    }) { Room = -16 };
+
+    yield return new Effect("ring", 1, 1.6, -16.5, (take, _) => {
       // The hammer goes from one bell to the other. It takes a moment to get going, and never hits twice as hard.
-      for (var (i, at) = (0, 0.0); i < 16; i++) {
-        take.Add(Foley.Bell(i % 2 == 0 ? 1400 : 1700, take.Dice), at, -3 + take.Dice.Spread(2.5), below: 5500);
-        take.Hit(new Thing(56, 53, take.Dice.Next()), at, -9 + take.Dice.Spread(3), 1.15, 0.03, 400, 5000);
-        at += (i is < 2 or > 13 ? 0.055 : 0.0445) + take.Dice.Spread(0.004);
+      for (var (i, at) = (0, 0.0); i < 17; i++) {
+        take.Roll("bell_1", 0.006, 0.50, at, take.Dice.Spread(2) - (i < 2 ? 3 : 0), (i % 2 == 0 ? 0.80 : 0.94) + take.Dice.Spread(0.002), 0.30, 500);
+        take.Roll("metal_1", 0.0, 0.12, at, -13 + take.Dice.Spread(3), 1 + take.Dice.Spread(0.05), 0.08, 1500);
+        at += (i is < 2 or > 14 ? 0.056 : 0.0465) + take.Dice.Spread(0.003);
       }
-      take.Shake(-12);
-    }) { Room = -8, Echo = 0.55, HoldsNotes = true };
-
+      take.Shake(-16);
+    }) { Room = -11, HoldsNotes = true };
   }
 
   /// <summary>What happens in the match, told by whoever is playing in the corner.</summary>
@@ -274,6 +282,7 @@ public static class Shelf {
   private static Note Up(this Note note, int semitones) => note with { Pitch = note.Pitch + semitones };
 
   private static double Pick(int take, params double[] choices) => choices[take % choices.Length];
+  private static string Pick(int take, params string[] choices) => choices[take % choices.Length];
   private static int Pick(int take, params int[] choices) => choices[take % choices.Length];
 
   /// <summary>Something that grows and fades around a moment, from 0 to 1.</summary>

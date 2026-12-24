@@ -46,7 +46,7 @@ public static class Booth {
           continue;
         }
         var sound = Record(effect, font, take);
-        File.WriteAllBytes(file, Wav.Encode([sound], false, ("INAM", name), ("IART", "OpenPolytopia"), ("ICOP", $"Instruments from {players}")));
+        File.WriteAllBytes(file, Wav.Encode([sound], false, ("INAM", name), ("IART", "OpenPolytopia"), ("ICOP", $"Instruments from {players}. Real things in tools/TuneForge/Recordings, CC0")));
         var (loud, peak) = (Loudness.Loudest(sound, 0.2), Sound.ToDecibels(sound.Max(Math.Abs)));
         Console.WriteLine($"{name}: {(double)sound.Length / Sound.RATE:F2}s, {loud:F1} LUFS at its loudest, peak {peak:F1} dB");
       }

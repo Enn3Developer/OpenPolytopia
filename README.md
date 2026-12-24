@@ -81,7 +81,9 @@ in the [one about the deployment](deploy/README.md).
 ## Thanks
 
 The instruments come from MuseScore_General by S. Christian Collins, made out of FluidR3 by Frank Wen and FluidR3Mono by
-Michael Cowgill: [the whole story](OpenPolytopia/assets/music/CREDITS.md). The project started from the
+Michael Cowgill: [the whole story](OpenPolytopia/assets/music/CREDITS.md). Pages, water, dishes and coins were recorded by
+Voltiment555, rubberduck and [Kenney](https://kenney.nl), who [gave them to everybody](tools/TuneForge/Recordings/README.md).
+The project started from the
 [Chickensoft](https://chickensoft.games) template for Godot games, and still uses its tools for the tests.
 
 ## License

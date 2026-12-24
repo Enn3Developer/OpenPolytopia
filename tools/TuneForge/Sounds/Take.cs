@@ -61,6 +61,22 @@ public sealed class Take(SoundFont font, double seconds, Dice dice) {
     return Add(sound, 0, loud);
   }
 
+  /// <summary>Lays a piece of a real recording on the tape.</summary>
+  /// <param name="name">Which one, see <see cref="Recordings"/>.</param>
+  /// <param name="from">Where the piece begins, in seconds of the recording.</param>
+  /// <param name="to">Where it ends.</param>
+  /// <param name="at">When it's heard, in seconds.</param>
+  /// <param name="loud">How loud, as in <see cref="Hit"/>.</param>
+  /// <param name="speed">As in <see cref="Hit"/>.</param>
+  /// <param name="fade">How long before its end it starts to fade: the room where it was recorded can't just stop.</param>
+  /// <param name="above">Hertz below which it isn't heard: nobody needs the trucks that went by outside.</param>
+  /// <param name="below">Hertz above which it is rounded off.</param>
+  public Take Roll(string name, double from, double to, double at = 0, double loud = 0, double speed = 1, double fade = 0.08, double above = 120, double below = 0) {
+    var sound = Resize(Recordings.Open(name, from, to), speed);
+    Sound.FadeOut(sound, fade / speed);
+    return Add(sound, at, loud, above: above, below: below);
+  }
+
   /// <summary>Has the table answer to everything that has touched it so far, which is everything on the tape.</summary>
   /// <param name="loud">How loud it is, in decibels.</param>
   public Take Shake(double loud) => Add(Fourier.Convolve(_tape, _table.Answer, loops: false), 0, loud);

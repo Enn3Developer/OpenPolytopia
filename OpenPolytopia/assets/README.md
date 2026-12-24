@@ -185,23 +185,23 @@ dotnet run -c Release --project tools/TuneForge -- --soundfont path/to/MuseScore
 
 ## Changing the sounds
 
-Everything that is heard is something that could be on that table: wood on wood, paper, water, a cup, an alarm clock, and a few
-musicians in the corner for what happens in the match. To change a sound, put another `.wav` in its place, under the same name:
+Everything that is heard is something that could be on that table: wood on wood, paper, cards, water, a cup, an alarm clock, and a
+few musicians in the corner for what happens in the match. To change a sound, put another `.wav` in its place, under the same name:
 mono, as short as possible, and without silence at the beginning. `SoundManagerTest` says when something isn't right.
 
 - What is heard often was recorded more than once (`click_1`, `click_2`…): the game picks a take, never the same one twice in a row,
   and plays it a little higher or lower than it is. How many there are is written in `TakesOf`, in `src/Game/SoundManager.cs`.
 - Animations knock by themselves when something bounces, with `PlayKnock` and a strength. That's why a single knock hardly
   bounces: its echoes would never be on time.
-- `move`, `attack`, `kill`, `train` and `page` follow what is seen: a hop lands after 0.14 seconds, a blow after 0.09, and a page after
-  a bit more than half a second.
+- `move`, `attack`, `kill`, `train`, `card` and `page` follow what is seen: a hop lands after 0.14 seconds, a blow after 0.09, and a card
+  or a page snaps down after 0.6.
 - The musicians only use D, E, G and A, which all the tunes have in common: whatever is playing, they aren't out of tune.
   Victory and defeat are free to do what they want, and lead into the tune that comes after them.
 
-They are recorded by `tools/TuneForge` too, with the same soundfont, whose drums have a lot more in them than drums. Sticks on
-sticks and mallets on hoops are the wood; what nobody has ever recorded for a soundfont (paper, bubbles, breath, china) is worked
-out one crack at a time in `Sounds/Foley.cs`. All of it goes through the same small room, and whatever touches the table makes it
-answer.
+They are put together by `tools/TuneForge` too. The wood comes from the same soundfont, whose drums have a lot more in them than drums:
+sticks on sticks, and mallets on hoops. What isn't wood was recorded for real, by people who gave it to everybody: `tools/TuneForge/Recordings`
+says who. Computing a page or a splash is a waste of time, everybody has heard a real one. All of it goes through the same small room, and
+whatever touches the table makes it answer.
 
 ```bash
 dotnet run -c Release --project tools/TuneForge -- --sounds --soundfont path/to/MuseScore_General.sf2 --force --only knock,page

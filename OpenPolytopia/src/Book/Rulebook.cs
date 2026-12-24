@@ -85,7 +85,7 @@ internal sealed partial class Rulebook : CanvasLayer {
     _window.Closed += Close;
     AddChild(_window);
     ComeForward();
-    SoundManager.Instance?.PlayPage();
+    SoundManager.Instance?.PlayBook();
     Opened?.Invoke();
   }
 
@@ -96,6 +96,7 @@ internal sealed partial class Rulebook : CanvasLayer {
     RemoveChild(window);
     window.QueueFree();
     PortraitStudio.ForgetPlates();
+    SoundManager.Instance?.PlayShut();
     // Whoever was writing goes on writing.
     if (_focus != null && IsInstanceValid(_focus) && _focus.IsInsideTree() && _focus.IsVisibleInTree()) _focus.GrabFocus();
     _focus = null;

@@ -4,8 +4,8 @@ using TuneForge.Instruments;
 using TuneForge.Kit;
 
 /// <summary>
-/// What nobody has ever recorded for a soundfont: paper, water, breath and china. Each is worked out the way it happens, one
-/// crack, one bubble and one ripple at a time, because that is what the ear recognizes them by.
+/// What is only a color in a sound that is made of something else: the air a piece moves, a stone that is dragged, a nail that rings.
+/// Nobody would believe them on their own. What has to be recognized is a real recording, see <see cref="Recordings"/>.
 /// </summary>
 public static class Foley {
   /// <summary>
@@ -64,65 +64,6 @@ public static class Foley {
     }
     return sound;
   }
-
-  /// <summary>
-  /// Water that closes over something: the slap, the large bubble that was dragged under, and the small ones of all the drops
-  /// that fall back. A bubble sings a note that depends on its size alone, and rises as it gets to the surface.
-  /// </summary>
-  /// <param name="seconds">How long until the last drop.</param>
-  /// <param name="size">1 for a pebble, more for what is larger.</param>
-  /// <param name="drops">How many drops fall back.</param>
-  /// <param name="dice">Chance.</param>
-  public static float[] Water(double seconds, double size, int drops, Dice dice) {
-    var sound = new float[Sound.Samples(seconds)];
-    Bubble(sound, 0.030, 0.0058 * size, 0.55, 0.05, dice);
-    Bubble(sound, 0.078 + (0.020 * dice.Next()), 0.0041 * size, 0.40, 0.06, dice);
-    Bubble(sound, 0.150 + (0.040 * dice.Next()), 0.0031 * size, 0.30, 0.07, dice);
-    for (var i = 0; i < drops; i++) {
-      // Most of them fall right away.
-      var at = 0.012 - (Math.Log(1 - (dice.Next() * 0.985)) * seconds * 0.19);
-      var radius = 0.0005 + (0.0019 * Math.Pow(dice.Next(), 1.7));
-      Bubble(sound, at, radius, 1.5 * Math.Pow(dice.Next(), 1.3), 0.03 + (0.09 * dice.Next()), dice);
-    }
-    // The last ones are late, and alone.
-    for (var i = 0; i < 4; i++) Bubble(sound, seconds * (0.50 + (0.12 * i) + (0.07 * dice.Next())), 0.0008 + (0.0010 * dice.Next()), 0.9 - (0.15 * i), 0.08, dice);
-    return sound;
-  }
-
-  /// <param name="sound">Where it goes.</param>
-  /// <param name="at">When it closes.</param>
-  /// <param name="radius">Its size, in meters.</param>
-  /// <param name="level">How strong it is, 1 being a large bubble just under the surface.</param>
-  /// <param name="rise">How fast its note climbs.</param>
-  /// <param name="dice">Chance.</param>
-  private static void Bubble(float[] sound, double at, double radius, double level, double rise, Dice dice) {
-    var hertz = 3 / radius;
-    var fade = (0.13 / radius) + (0.0072 * Math.Pow(radius, -1.5));
-    var gain = level * Math.Pow(radius / 0.004, 1.1);
-    var (start, phase) = (Sound.Samples(at), dice.Next() * 0.6);
-    for (var i = 0; i < Sound.Samples(7 / fade) && start + i < sound.Length; i++) {
-      var t = (double)i / Sound.RATE;
-      sound[start + i] += (float)(gain * Math.Exp(-fade * t) * Math.Min(1, t / 0.0012) * Math.Sin(phase));
-      phase += 2 * Math.PI * hertz * (1 + (rise * fade * t)) / Sound.RATE;
-    }
-  }
-
-  // The notes of a cup, each with how loud it is and how long it lasts. They come in pairs, because the handle is in the way
-  // of one of the two.
-  private static readonly (double Ratio, double Level, double Seconds)[] _cup = [
-    (1, 0.72, 0.42), (1.038, 0.50, 0.36), (1.52, 0.26, 0.26), (1.63, 0.62, 0.30), (2.21, 0.58, 0.24), (2.34, 0.42, 0.21), (2.97, 0.48, 0.17),
-    (3.42, 0.36, 0.14), (3.90, 0.30, 0.11), (4.61, 0.24, 0.08), (5.48, 0.18, 0.06), (6.3, 0.12, 0.05),
-  ];
-
-  /// <summary>Glazed china that is touched by something hard.</summary>
-  /// <param name="hertz">The lowest of its notes.</param>
-  /// <param name="dry">How soon it stops ringing: 1 for an empty cup, more when a hand or a drink is in the way.</param>
-  /// <param name="dice">Chance.</param>
-  public static float[] China(double hertz, double dry, Dice dice) =>
-    Solid.Mix(
-      Solid.Ring(_cup.Select(n => new Mode(hertz * n.Ratio * (1 + dice.Bell(0.004)), n.Level * Math.Exp(dice.Bell(0.35)), n.Seconds / dry)), Sound.Push(0.00016)),
-      Solid.Brush(4300, 0.6, 0.0003, 0.007, 1.3, dice),
-      Solid.Brush(1500, 0.6, 0.0004, 0.012, 0.7, dice));
 
   // A bell the size of an egg, made of steel.
   private static readonly (double Ratio, double Level, double Seconds)[] _bell = [

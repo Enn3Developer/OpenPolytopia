@@ -202,7 +202,7 @@ public sealed partial class MedalColumn : TinyStage {
   /// <summary>It's down: now one can read what it's for.</summary>
   private void Arrive(Item item) {
     item.HasArrived = true;
-    SoundManager.Instance?.PlayClink(0.5f, 1.15f);
+    SoundManager.Instance?.PlayTinkle(0.8f);
     item.Card.Visible = true;
     var unfold = item.Card.CreateTween().SetParallel();
     unfold.TweenProperty(item.Card, "scale", Vector2.One, UNFOLDING).From(new Vector2(0.92f, 0.3f)).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);

@@ -129,9 +129,10 @@ internal sealed partial class Gazette : Control {
     _landing?.Kill();
     _landing = CreateTween();
     // Thrown on the table: it comes from close to the eyes, and lies there a little crooked.
+    SoundManager.Instance?.PlayRustle(0.45f);
     _sheet.Modulate = new Color(1f, 1f, 1f, 0f);
     _landing.TweenMethod(Callable.From<float>(Land), 0f, 1f, 0.34).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
-    _landing.TweenCallback(Callable.From(() => SoundManager.Instance?.PlayKnock(0.35f)));
+    _landing.TweenCallback(Callable.From(() => SoundManager.Instance?.PlayBook(0.8f)));
     _landing.TweenMethod(Callable.From<float>(t => _sheet.Scale = Vector2.One * (1f + (0.012f * Mathf.Sin(t * Mathf.Pi)))), 0f, 1f, 0.16);
   }
 

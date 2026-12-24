@@ -42,6 +42,7 @@ internal sealed partial class SettingsWindow : Control {
     _music.TooltipText = "Instruments from MuseScore_General by S. Christian Collins,\n" +
                          "made out of FluidR3 by Frank Wen and FluidR3Mono by Michael Cowgill";
     _effects = Volume(value => Settings.Instance!.Effects = value);
+    _effects.TooltipText = "Pages, water, dishes and coins recorded by Voltiment555, rubberduck and Kenney";
     // A sample of what has just been chosen.
     _effects.DragEnded += _ => SoundManager.Instance?.PlayTrain();
     _silence = Check("Sound off", on => Settings.Instance!.Muted = on);

@@ -58,7 +58,7 @@ internal sealed partial class Fir : TableThing {
       Whole.Transform = new Transform3D(new Basis(axis, 0.10f * tired * Mathf.Sin(t * 27f)) * new Basis(Vector3.Up, 0.16f * tired * Mathf.Sin(t * 34f)) * rest.Basis, rest.Origin);
     });
     // Two baubles that touch, somewhere in there.
-    if (_bells.IsOver) for (var i = 0; i < 4; i++) _bells.Wait(Chance(0.06f, 0.17f)).Then(() => SoundManager.Instance?.PlayClink(Chance(0.15f, 0.40f), Chance(1.5f, 2.0f)));
+    if (_bells.IsOver) for (var i = 0; i < 4; i++) _bells.Wait(Chance(0.06f, 0.17f)).Then(() => SoundManager.Instance?.PlayGlass(Chance(0.15f, 0.40f), Chance(1.5f, 2.0f)));
     foreach (var (flake, track) in _snow) if (track.IsOver) Drop(flake, track);
   }
 
@@ -184,7 +184,7 @@ internal sealed partial class Lantern : TableThing {
       SoundManager.Instance?.PlayBreath();
       _smoking.Wait(0.1f).Then(Wisp.LIFE, _smoke.Show);
     }
-    else SoundManager.Instance?.PlayRustle(0.35f);
+    else SoundManager.Instance?.PlayMatch();
     _light.Visible = !burns;
     Spill(!burns);
   }
@@ -256,7 +256,7 @@ internal sealed partial class Goblets : TableThing {
         glass.Transform = Turned(rest, rest.Origin + new Vector3(side * FOOT, 0f, 0f), Vector3.Back, -side * Mathf.DegToRad(Mathf.Abs(degrees))).Translated(new Vector3(0f, height, 0f));
       }
       track.Then(0.20f, t => Lean(11f * Mathf.Sin(t * Mathf.Pi * 0.5f), 0.05f * t)).Then(0.17f, t => Lean(Mathf.Lerp(11f, -2.6f, t * t), 0.05f));
-      if (way > 0f) track.Then(() => SoundManager.Instance?.PlayClink(0.8f, 1.25f));
+      if (way > 0f) track.Then(() => SoundManager.Instance?.PlayGlass(0.9f));
       track.Then(0.30f, t => Lean(Mathf.Lerp(-2.6f, 0f, t) + (5f * Arc(t)), 0.05f * (1f - t)), 0.22f);
       track.Then(() => glass.Transform = rest);
     }
