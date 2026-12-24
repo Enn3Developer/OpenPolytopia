@@ -1,0 +1,70 @@
+namespace OpenPolytopia;
+
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Chickensoft.GoDotTest;
+using Common.Network.Packets;
+using Godot;
+using Shouldly;
+
+/// <summary>Playing on this computer: a real server inside the game, with a real database.</summary>
+public class HomeTest(Node testScene) : TestClass(testScene) {
+  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Static;
+
+  private Task Until(Func<bool> done, string what) => FakeServer.UntilAsync(TestScene, done, what);
+
+  [Test]
+  public async Task TestANameIsEnoughAndTheMatchIsStillThereTomorrow() {
+    var (profiles, database) = (Profiles.FilePath, HomeServer.FilePath);
+    var folder = Directory.CreateTempSubdirectory("openpolytopia-home-").FullName;
+    (Profiles.FilePath, HomeServer.FilePath) = (Path.Combine(folder, "profiles.cfg"), Path.Combine(folder, "home.db"));
+    var network = new NetworkNode { AutoConnect = false };
+    TestScene.AddChild(network);
+    try {
+      network.Open(new Profile(ServerAddress.Here, "Clara"));
+      await Until(() => network.Authenticated, "Nobody asks for a password at home");
+      (network.AtHome, network.AccountName, network.Profile!.NeedsPassword).ShouldBe((true, "Clara", false));
+
+      var table = 0ul;
+      network.OnLobbyCreated += (_, id) => table = id;
+      network.CreateLobby(new CreateLobbyPacket { MaxPlayers = 2, WorldSize = 11, TimerMode = 2 });
+      await Until(() => table != 0, "The table has to be set");
+      network.AddBot(table, 2, uint.MaxValue, 0);
+      await Until(() => network.Lobbies.Any(l => l.Id == table && l.PlayersCount == 2), "The bot sits down");
+      network.StartLobby(table);
+      await Until(() => network.ActiveGameId == table, "The match has to start");
+      var state = network.ActiveGameState!;
+      (state.Turn, state.CurrentPlayer, state.Players.Count).ShouldBe((1u, 1u, 2));
+      network.ActiveGameClock.ShouldBeNull("There is no hurry");
+      network.EndTurn(table, 1);
+      await Until(() => network.MyGames.Any(g => g.GameId == table && (g.CurrentPlayer == 2 || g.Turn == 2)) || Ask(network), "The bot takes its turn");
+
+      // Closing the game and opening it again is like leaving the room and coming back.
+      network.Leave();
+      network.Authenticated.ShouldBeFalse();
+      network.Open(Profiles.All.Single());
+      await Until(() => network.Authenticated && network.MyGames.Count == 1, "The match is waiting on the table");
+      (network.MyGames[0].GameId, network.MyGames[0].TimerMode).ShouldBe((table, 2u));
+
+      // The same name on a computer that has forgotten the list finds the same matches.
+      network.Leave();
+      Profiles.Forget(Profiles.All.Single());
+      network.Open(new Profile(ServerAddress.Here, "clara"));
+      await Until(() => network.Authenticated && network.MyGames.Count == 1, "Names are enough");
+    }
+    finally {
+      network.Leave();
+      foreach (var (field, value) in ((string, object?)[])[("_server", ServerAddress.Official), ("_profile", null), ("_away", false)]) typeof(NetworkNode).GetField(field, ANY)!.SetValue(null, value);
+      network.QueueFree();
+      (Profiles.FilePath, HomeServer.FilePath) = (profiles, database);
+    }
+  }
+
+  private static bool Ask(NetworkNode network) {
+    if (Engine.GetProcessFrames() % 30 == 0) network.RefreshMyGames();
+    return false;
+  }
+}

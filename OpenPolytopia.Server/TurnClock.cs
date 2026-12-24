@@ -1,6 +1,6 @@
 namespace OpenPolytopia.Server;
 
-public enum TurnTimerMode { Live, Daily }
+public enum TurnTimerMode { Live, Daily, None }
 public enum TurnClockDecision { None, Completed, TimedOut, Eliminated, Overdue }
 
 public class TurnClockPlayerState {
@@ -49,7 +49,7 @@ public class TurnClock {
         state.Players.Any(p => p.PlayerId is < 1 or > 16 || !double.IsFinite(p.RemainingSeconds) ||
           p.RemainingSeconds < 0 || p.Timeouts < 0) ||
         (state.ActivePlayer == 0 && (state.DeadlineUtc != null || state.TurnStartedUtc != null)) ||
-        (state.ActivePlayer != 0 && (state.DeadlineUtc == null || state.TurnStartedUtc == null ||
+        (state.ActivePlayer != 0 && ((state.DeadlineUtc == null) != (state.Mode == TurnTimerMode.None) || state.TurnStartedUtc == null ||
           state.DeadlineUtc < state.TurnStartedUtc ||
           !state.Players.Any(p => p.PlayerId == state.ActivePlayer && !p.Eliminated))))
       throw new ArgumentException("Invalid saved clock", nameof(state));
@@ -73,7 +73,11 @@ public class TurnClock {
     var start = now.ToUniversalTime();
     ActivePlayer = playerId;
     TurnStartedUtc = start;
-    DeadlineUtc = start + (Mode == TurnTimerMode.Daily ? DailyTurnLength : TimeSpan.FromSeconds(Math.Max(0d, player.RemainingSeconds)));
+    DeadlineUtc = Mode switch {
+      TurnTimerMode.None => null,
+      TurnTimerMode.Daily => start + DailyTurnLength,
+      _ => start + TimeSpan.FromSeconds(Math.Max(0d, player.RemainingSeconds))
+    };
   }
 
   public bool IsExpired(DateTimeOffset now) => DeadlineUtc is { } d && now.ToUniversalTime() >= d;
@@ -85,7 +89,7 @@ public class TurnClock {
 
   public TimeSpan BankOf(int playerId, DateTimeOffset now) {
     var player = PlayerOrThrow(playerId);
-    return Mode == TurnTimerMode.Daily ? TimeSpan.Zero
+    return Mode != TurnTimerMode.Live ? TimeSpan.Zero
       : playerId == ActivePlayer ? Remaining(now) : TimeSpan.FromSeconds(Math.Max(0d, player.RemainingSeconds));
   }
   public TurnClockDecision Complete(int cities, int units, DateTimeOffset now) {
@@ -96,7 +100,7 @@ public class TurnClock {
     var player = RequireExpiredPlayer(now);
     EndTurn(cities, units, now);
     player.Timeouts++;
-    if (Mode == TurnTimerMode.Daily || player.Timeouts < TIMEOUTS_BEFORE_ELIMINATION) return TurnClockDecision.TimedOut;
+    if (Mode != TurnTimerMode.Live || player.Timeouts < TIMEOUTS_BEFORE_ELIMINATION) return TurnClockDecision.TimedOut;
     player.Eliminated = true;
     return TurnClockDecision.Eliminated;
   }

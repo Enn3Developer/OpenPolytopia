@@ -38,7 +38,7 @@ public partial class Lobby {
     ("Perfection", GameMode.Perfection, "The best score after 30 turns wins"),
     ("Glory", GameMode.Glory, "The first to 10,000 points wins"),
   ];
-  private static readonly (string Label, int Id)[] TIMERS = [("Live", TIMER_LIVE), ("24 hours each", TIMER_DAILY)];
+  private static readonly (string Label, int Id)[] TIMERS = [("Live", TIMER_LIVE), ("24 hours each", TIMER_DAILY), ("No clock", TIMER_NONE)];
   private static readonly (string Label, byte Count)[] TEAMS = [("None", 0), ("Two", 2), ("Three", 3), ("Four", 4)];
   private static readonly (string Label, byte Mode)[] DRAFTS = [("Any", DRAFT_FREE), ("All different", DRAFT_UNIQUE), ("Like the host", DRAFT_MIRROR)];
   private static readonly (string Label, byte Difficulty)[] BOTS = [("Easy", 1), ("Normal", 2), ("Hard", 3), ("Crazy", 4)];
@@ -157,6 +157,7 @@ public partial class Lobby {
     _seen = table;
   }
 
+  private static string TimerName(LobbyData table) => TIMERS.FirstOrDefault(timer => timer.Id == table.TimerMode).Label ?? "";
   private static string NameOf(LobbyData table) => table.Host is { } host ? host.Name : "Nobody";
   private static string NameOf(LobbyPlayerData player) => player.IsBot ? $"{BOTS.FirstOrDefault(bot => bot.Difficulty == player.BotDifficulty).Label ?? ""} bot".TrimStart() : player.Name;
 
@@ -172,7 +173,7 @@ public partial class Lobby {
     _readyButton.SetPressedNoSignal(me.Ready);
     (_readyButton.Text, _readyButton.ThemeTypeVariation) = me.Ready ? ("Ready!", "SuccessButton") : ("I'm ready", "PrimaryButton");
     // Only who plays a turn a day has a reason to go away before the match starts.
-    _aloneCheck.Visible = decides && table.TimerMode == TIMER_DAILY && !table.Starting;
+    _aloneCheck.Visible = decides && table.TimerMode != TIMER_LIVE && !table.Starting && !_network.AtHome;
     _aloneCheck.SetPressedNoSignal(me.Ready);
     _addSeatButton.Visible = decides && !table.Starting && table.MaxPlayers < LobbyRules.MaxPlayersFor(table.WorldSize);
   }
@@ -378,7 +379,7 @@ public partial class Lobby {
     }
     Fact("Map", $"{MapTypeName(table.MapType)} {table.WorldSize}×{table.WorldSize}");
     Fact("Mode", $"{GameModeName(table.GameMode)}. {AimOf(table.GameMode)}");
-    Fact("Turns", table.TimerMode == TIMER_LIVE ? "Live" : "24 hours each");
+    Fact("Turns", TimerName(table));
     if (table.Teams > 0) Fact("Teams", TEAMS.First(teams => teams.Count == table.Teams).Label);
     if (table.TribeDraftMode != DRAFT_FREE) Fact("Tribes", DRAFTS.First(draft => draft.Mode == table.TribeDraftMode).Label);
     if (table.MapSeed != 0) Fact("Seed", $"{table.MapSeed}");

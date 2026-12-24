@@ -36,6 +36,7 @@ public partial class GameServer : IDisposable {
   private readonly PacketDispatcher<NetworkConnection> _dispatcher = new();
   private readonly CancellationTokenSource _cts = new();
   private readonly ConcurrentDictionary<ulong, byte> _botRunners = new();
+  private readonly TaskCompletionSource<int> _listening = new(TaskCreationOptions.RunContinuationsAsynchronously);
   private int _activeRequests;
   private int _stopped;
 
@@ -58,7 +59,16 @@ public partial class GameServer : IDisposable {
     _store = new(databasePath ?? Environment.GetEnvironmentVariable("OPENPOLYTOPIA_DATABASE") ?? "openpolytopia.db");
   }
 
+  /// <summary>The port, as soon as there is somebody at the door.</summary>
+  public Task<int> Listening => _listening.Task;
+
   public async Task RunAsync() {
+    try { await ServeAsync(); }
+    catch (Exception e) when (_listening.TrySetException(e)) { throw; }
+    finally { _listening.TrySetCanceled(); }
+  }
+
+  private async Task ServeAsync() {
     if (_cts.IsCancellationRequested) return;
     _server = new ServerConnection(_port, _bindAddress, _certificate);
     RestoreState();
@@ -69,8 +79,12 @@ public partial class GameServer : IDisposable {
     _server.OnClientDisconnected += c => _ = ClientDisconnectedAsync(c);
     foreach (var session in _gameManager.Sessions) ScheduleBotTurnIfNeeded(session);
     var lobbyLoop = StartLobbiesLoopAsync(_cts.Token);
-    Console.WriteLine($"Server listening on {_bindAddress ?? "*"}:{_port}");
-    try { await _server.RunAsync(); }
+    try {
+      var serving = _server.RunAsync();
+      Console.WriteLine($"Server listening on {_bindAddress ?? "*"}:{_server.Port}");
+      _listening.TrySetResult(_server.Port);
+      await serving;
+    }
     finally {
       _cts.Cancel();
       await lobbyLoop;

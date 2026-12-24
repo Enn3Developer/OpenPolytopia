@@ -57,7 +57,7 @@ public partial class Lobby {
     Ui.Clear(_lobbyRows);
     // One's own first, then the ones where there is somebody to play with.
     foreach (var table in _network.Lobbies.OrderByDescending(l => l[_network.PlayerId] != null).ThenByDescending(IsAnybodyThere).ThenBy(l => l.Id)) _lobbyRows.AddChild(TableRow(table));
-    if (_lobbyRows.GetChildCount() == 0) _lobbyRows.AddChild(Nothing("cards", "Nobody has set a table. Press New match: you can play with friends, with bots, or with both."));
+    if (_lobbyRows.GetChildCount() == 0) _lobbyRows.AddChild(Nothing("cards", _network.AtHome ? "The bots are ready when you are. Press New match, and they will sit down." : "Nobody has set a table. Press New match: you can play with friends, with bots, or with both."));
     ShowTable(_tableId);
   }
 
@@ -98,7 +98,7 @@ public partial class Lobby {
 
   /// <summary>Mode and timer, then only what is different from a normal match.</summary>
   private static string Rules(LobbyData table) {
-    var rules = new List<string> { GameModeName(table.GameMode), table.TimerMode == TIMER_LIVE ? "live" : "24 hours each" };
+    var rules = new List<string> { GameModeName(table.GameMode), TimerName(table).ToLowerInvariant() };
     if (table.Teams > 0) rules.Add($"{TEAMS.FirstOrDefault(teams => teams.Count == table.Teams).Label?.ToLowerInvariant()} teams");
     if (table.TribeDraftMode == DRAFT_UNIQUE) rules.Add("all different tribes");
     else if (table.TribeDraftMode == DRAFT_MIRROR) rules.Add("the same tribe for all");

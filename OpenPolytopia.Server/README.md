@@ -89,7 +89,7 @@ must authenticate and open their games again.
 
 ## Turn timers
 
-Lobby creation accepts `TimerMode = 0` for Live or `1` for 24-hour turns (the default).
+Lobby creation accepts `TimerMode = 0` for Live, `1` for 24-hour turns (the default) or `2` for no clock: nobody is ever late.
 Live games start each player with a 60-second bank. Ending a turn adds 8 seconds plus 12 per owned city
 and 1 per owned unit to the unused balance. Only the current player's clock runs. Expiry skips the turn;
 three total live timeouts eliminate that player. Voluntary turns do not erase previous timeouts.

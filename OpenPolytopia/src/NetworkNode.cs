@@ -60,6 +60,8 @@ public partial class NetworkNode : Node {
   private static DateTime _reconnectAt = DateTime.MaxValue;
   private static ulong _resumeAt = ulong.MaxValue;
   private static bool _handshakeDone, _authenticated, _loggingOut, _authInFlight, _retryable, _resuming, _incompatible;
+  /// <summary>What has been tried so far to get in at home, where nobody has to know a password.</summary>
+  private static int _knocks;
   private static uint _connectionId, _accountId;
   private static string _accountName = "";
   /// <summary>Username of whoever is logging in with a password.</summary>
@@ -84,6 +86,8 @@ public partial class NetworkNode : Node {
   public ServerAddress Server => _server ?? ServerAddress.Official;
   /// <summary>Who is playing, or on the way to. Nobody while the player is choosing, or writing the name of a new one.</summary>
   public Profile? Profile => _profile;
+  /// <summary>Whether everything happens on this computer, without anybody else.</summary>
+  public bool AtHome => Server.IsHere;
   /// <summary>Whether it is not even trying to connect, because the player is choosing a profile.</summary>
   public bool Away => _away;
 
@@ -255,6 +259,12 @@ public partial class NetworkNode : Node {
   public void ConnectToServer() {
     if (_connection != null) return;
     var server = Server;
+    if (server.IsHere) {
+      _reconnectAt = DateTime.UtcNow + RECONNECT_DELAY;
+      _connecting = true;
+      _ = ConnectHomeAsync(Interlocked.Increment(ref _connectGeneration));
+      return;
+    }
     var (host, port) = (server.Host, server.Port ?? NetworkConstants.DEFAULT_PORT);
     var allowSrv = server.Port == null && !IsDirectHost(host);
     _reconnectAt = DateTime.UtcNow + (allowSrv ? SRV_TIMEOUT + RECONNECT_DELAY : RECONNECT_DELAY);
@@ -271,6 +281,7 @@ public partial class NetworkNode : Node {
     // Whatever was wrong with the last server has nothing to do with this one.
     (_server, _profile, _away, _incompatible) = (server, profile, false, false);
     DropConnection(DateTime.MaxValue);
+    if (!server.IsHere) HomeServer.Close();
     Interlocked.Exchange(ref _disconnectedFlag, 0);
     ConnectToServer();
   }
@@ -278,6 +289,7 @@ public partial class NetworkNode : Node {
   public void Leave() {
     (_profile, _away) = (null, true);
     Disconnect();
+    HomeServer.Close();
   }
   public void Disconnect() {
     DropConnection(DateTime.MaxValue);
@@ -411,6 +423,8 @@ public partial class NetworkNode : Node {
     _profile = profiles.FirstOrDefault(profile => server == null || profile.Server == server);
     _server = server ?? _profile?.Server ?? ServerAddress.Official;
   }
+  /// <summary>Whether the game was started for a server in particular.</summary>
+  public static bool HasServerOfItsOwn => StartedWith() != null;
   /// <summary>The server of the command line or of the environment, for whoever is working on the game.</summary>
   private static ServerAddress? StartedWith() {
     var (host, port) = (GetSetting(HOST_ARG, HOST_ENV), GetSetting(PORT_ARG, PORT_ENV));
@@ -424,6 +438,20 @@ public partial class NetworkNode : Node {
     OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith($"{arg}=", StringComparison.Ordinal)) is { } match
       ? match[(arg.Length + 1)..]
       : OS.GetEnvironment(env) is var value && !string.IsNullOrWhiteSpace(value) ? value : null;
+
+  /// <summary>Sits down at the table of this computer, opening the room first if nobody is there.</summary>
+  private static async Task ConnectHomeAsync(int generation) {
+    try {
+      var port = await HomeServer.OpenAsync();
+      await ConnectToServerAsync("127.0.0.1", port, false, generation);
+    }
+    catch (Exception e) {
+      GD.PushError($"Can't play on this computer: {e}");
+      if (generation != Volatile.Read(ref _connectGeneration)) return;
+      _connecting = false;
+      Interlocked.Exchange(ref _disconnectedFlag, 1);
+    }
+  }
 
   private static async Task ConnectToServerAsync(string host, int port, bool allowSrv, int generation) {
     Interlocked.Exchange(ref _disconnectedFlag, 0);
@@ -740,6 +768,15 @@ public partial class NetworkNode : Node {
       _resuming = true;
       Send(new ResumeSessionPacket { Token = profile.Token });
     }
+    else if (AtHome) Knock();
+  }
+
+  /// <summary>At home the name is enough. If nobody has used it yet, it's a new account.</summary>
+  private static bool Knock() {
+    if (_profile is not { Server.IsHere: true } me || _knocks++ >= 2) return false;
+    if (_knocks == 1) StartAuth(new LoginPacket { Username = me.Name, Password = HomeServer.PASSWORD });
+    else StartAuth(new RegisterAccountPacket { Username = me.Name, Password = HomeServer.PASSWORD });
+    return true;
   }
 
   private void ManageAuthentication(AuthenticationPacket packet) {
@@ -753,6 +790,7 @@ public partial class NetworkNode : Node {
     _resuming = false;
     if (!packet.Ok) {
       if (resuming && !packet.Retryable) LoseToken();
+      if (!packet.Retryable && Knock()) return;
       if (resuming && packet.Retryable) _resumeAt = Time.GetTicksMsec() + 3000;
       ClearAccountData();
       OnLobbiesChanged?.Invoke();
@@ -761,6 +799,7 @@ public partial class NetworkNode : Node {
       return;
     }
     _authenticated = true;
+    _knocks = 0;
     _accountId = packet.PlayerId;
     _accountName = packet.Name;
     Profiles.Keep(_profile = new Profile(Server, _username ?? (_profile?.Name is { Length: > 0 } known ? known : packet.Name), packet.Token));
@@ -788,6 +827,7 @@ public partial class NetworkNode : Node {
   private static void ResetSessionState() {
     _connecting = _authInFlight = _loggingOut = _handshakeDone = _authenticated = _resuming = false;
     _resumeAt = ulong.MaxValue;
+    _knocks = 0;
     // Whoever comes in next is not the one who was logging in before.
     (_pendingAuth, _username) = (null, null);
     _lobbies.Clear();

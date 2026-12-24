@@ -11,7 +11,7 @@ using Godot;
 /// </summary>
 public partial class Settings : Node {
   private const string FILE = "user://settings.cfg";
-  private const string SOUND = "sound", VIEW = "view", PLAYER = "player", TABLE = "table";
+  private const string SOUND = "sound", VIEW = "view", PLAYER = "player", TABLE = "table", HOME = "home";
   private const float SILENCE_DB = -80f;
   private const float LIGHTER_SCALE = 0.8f;
   /// <summary>Sliders change many times a second, the file only needs the last value.</summary>
@@ -74,10 +74,14 @@ public partial class Settings : Node {
     set => Keep(PLAYER, "tribe", (int)value);
   }
 
+  /// <summary>Whether the player is playing on this computer: one sets the table differently for bots and for friends.</summary>
+  public bool AtHome { get; set; }
+  private string TableSection => AtHome ? HOME : TABLE;
+
   /// <summary>The difficulty of the last bot that the player added.</summary>
   public byte BotDifficulty {
     get => (byte)Number("bots", 2, 1, 4);
-    set => Keep(TABLE, "bots", (int)value);
+    set => Keep(TableSection, "bots", (int)value);
   }
 
   /// <summary>The rules of the last table that the player set: the next one starts from them.</summary>
@@ -85,8 +89,8 @@ public partial class Settings : Node {
     get {
       var rules = new CreateLobbyPacket {
         MapType = Number("map", 0, 0, 3), WorldSize = Number("size", 14, LobbyRules.MIN_WORLD_SIZE, LobbyRules.MAX_WORLD_SIZE), MaxPlayers = Number("seats", 4, LobbyRules.MIN_PLAYERS, 16),
-        GameMode = Number("mode", 0, 0, 2), TimerMode = Number("timer", 0, 0, 1), TribeDraftMode = (byte)Number("draft", 0, 0, 2), Teams = (byte)Number("teams", 0, 0, LobbyRules.MAX_TEAMS),
-        FogEnabled = _file.GetValue(TABLE, "fog", true).AsBool(), AllowSpectators = _file.GetValue(TABLE, "spectators", true).AsBool(),
+        GameMode = Number("mode", 0, 0, 2), TimerMode = Number("timer", AtHome ? 2u : 0u, 0, 2), TribeDraftMode = (byte)Number("draft", 0, 0, 2), Teams = (byte)Number("teams", 0, 0, LobbyRules.MAX_TEAMS),
+        FogEnabled = _file.GetValue(TableSection, "fog", true).AsBool(), AllowSpectators = _file.GetValue(TableSection, "spectators", true).AsBool(),
       };
       rules.MaxPlayers = Math.Min(rules.MaxPlayers, LobbyRules.MaxPlayersFor(rules.WorldSize));
       if (!LobbyRules.IsValidTeams(rules.Teams)) rules.Teams = 0;
@@ -97,12 +101,12 @@ public partial class Settings : Node {
   /// <summary>Remembers the rules that the player has just chosen, but not the seed: the same map every time would be boring.</summary>
   public void KeepTable(ChangeLobbyPacket rules) {
     foreach (var (key, value) in ((string, uint)[])[("map", rules.MapType), ("size", rules.WorldSize), ("seats", rules.MaxPlayers), ("mode", rules.GameMode), ("timer", rules.TimerMode), ("draft", rules.TribeDraftMode), ("teams", rules.Teams)])
-      _file.SetValue(TABLE, key, value);
-    _file.SetValue(TABLE, "fog", rules.FogEnabled);
-    Keep(TABLE, "spectators", rules.AllowSpectators);
+      _file.SetValue(TableSection, key, value);
+    _file.SetValue(TableSection, "fog", rules.FogEnabled);
+    Keep(TableSection, "spectators", rules.AllowSpectators);
   }
 
-  private uint Number(string key, uint usual, uint least, uint most) => _file.GetValue(TABLE, key, usual).AsUInt32() is var value && value >= least && value <= most ? value : usual;
+  private uint Number(string key, uint usual, uint least, uint most) => _file.GetValue(TableSection, key, usual).AsUInt32() is var value && value >= least && value <= most ? value : usual;
 
   public override void _EnterTree() {
     Instance ??= this;

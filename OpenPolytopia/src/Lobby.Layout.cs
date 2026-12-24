@@ -96,6 +96,8 @@ public partial class Lobby {
       GetTree().ChangeSceneToFile("res://src/Game.tscn");
     }, tooltip: _network.Profile is { } profile ? $"Playing as {profile}. Go back to the profiles" : "Go back to the profiles");
     leave.Dress(Ui.PieceOf(_network.Profile?.Name ?? ""), 36);
+    // Alone there is nobody to talk to, and nobody to be better than.
+    _chatToggle.Visible = _tabLeaderboardButton.Visible = !_network.AtHome;
     foreach (var button in (Button[])[_chatToggle, settings, leave]) button.CustomMinimumSize = new Vector2(0f, 56f);
     var header = Ui.Row(10, name, new Control().Grow(), Ui.Panel("Plaque", Ui.Row(2, _tabPlayButton, _tabLeaderboardButton, _tabHistoryButton)), new Control().Grow(), _chatToggle, settings, leave);
     AddChild(header);
@@ -110,7 +112,7 @@ public partial class Lobby {
     _statusLabel.ClipText = true;
     _newMatchButton = Ui.TokenButton("New match", "PrimaryButton", "map", 30, () => SetTable());
     _lobbyRows = Ui.Column(8);
-    _lobbiesView = Ui.Sheet("Open tables", Ui.Column(12, Ui.Row(14, _statusLabel, _newMatchButton), Ui.Scroll(_lobbyRows).Tall()).Tall()).Tall();
+    _lobbiesView = Ui.Sheet(_network.AtHome ? "Your tables" : "Open tables", Ui.Column(12, Ui.Row(14, _statusLabel, _newMatchButton), Ui.Scroll(_lobbyRows).Tall()).Tall()).Tall();
     return _lobbiesView;
   }
 
@@ -135,6 +137,7 @@ public partial class Lobby {
 
     _myGamesTab = Ui.Toggle("Your games", "TabButton", _ => ShowGames(spectate: false));
     _spectateTab = Ui.Toggle("Spectate", "TabButton", _ => ShowGames(spectate: true));
+    _spectateTab.Visible = !_network.AtHome;
     _gameRows = Ui.Column(7);
     _gameStatusLabel = Ui.Paragraph("", "Caption");
     _myGamesView = Ui.Column(8, Ui.Scroll(_gameRows).Tall(), _gameStatusLabel).Tall();

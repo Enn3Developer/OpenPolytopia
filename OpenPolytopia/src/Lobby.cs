@@ -11,7 +11,7 @@ using Godot;
 /// <summary>Where players meet: the tables where matches are being prepared, and the matches this account is playing.</summary>
 public partial class Lobby : Control {
   private const string POLY_GAME_SCENE = "res://src/PolyGame.tscn";
-  private const int TIMER_LIVE = 0, TIMER_DAILY = 1;
+  private const int TIMER_LIVE = 0, TIMER_DAILY = 1, TIMER_NONE = 2;
   private const byte DRAFT_FREE = 0, DRAFT_UNIQUE = 1, DRAFT_MIRROR = 2;
   private const byte BRACKET_1V1 = 0, BRACKET_FFA = 1, BRACKET_TEAM = 2; // cspell:ignore Ffa
   private const int TAB_PLAY = 0, TAB_LEADERBOARD = 1, TAB_HISTORY = 2;
@@ -37,6 +37,7 @@ public partial class Lobby : Control {
 
   public override void _Ready() {
     _network = NetworkNode.Instance!;
+    if (Settings.Instance is { } settings) settings.AtHome = _network.AtHome;
     _tribe = Settings.Instance?.Tribe ?? TribeType.Imperius;
     BuildUi();
     MusicPlayer.Instance?.Play(Mood.Menu);
@@ -113,6 +114,9 @@ public partial class Lobby : Control {
       (rules.MapType, rules.WorldSize, rules.MaxPlayers, rules.GameMode, rules.TimerMode) = (like.MapType, like.WorldSize, like.MaxPlayers, like.GameMode, like.TimerMode);
       (rules.TribeDraftMode, rules.Teams, rules.FogEnabled, rules.AllowSpectators) = (like.TribeDraftMode, like.Teams, like.FogEnabled, like.AllowSpectators);
     }
+    // At home there is nobody else to wait for.
+    else if (_network.AtHome)
+      _oldBots = [.. Enumerable.Range(1, (int)rules.MaxPlayers - 1).Select(_ => new LobbyPlayerData { IsBot = true, BotDifficulty = Settings.Instance?.BotDifficulty ?? 2, Tribe = uint.MaxValue })];
     rules.Tribe = (uint)_tribe;
     _network.CreateLobby(rules);
   }

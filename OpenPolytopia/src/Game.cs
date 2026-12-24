@@ -24,7 +24,7 @@ public partial class Game : Control {
   private VBoxContainer _profileRows = null!;
   private LineEdit _serverEdit = null!, _usernameEdit = null!, _passwordEdit = null!;
   private OptionButton _serverButton = null!;
-  private Button _backButton = null!;
+  private Button _backButton = null!, _newButton = null!;
   private TextureRect _statusDot = null!;
   private Label _title = null!, _statusLabel = null!;
   /// <summary>What it means if the server says no to what the player has just asked.</summary>
@@ -52,7 +52,7 @@ public partial class Game : Control {
     _statusDot = GetNode<TextureRect>("%StatusDot");
     _statusLabel = GetNode<Label>("%StatusLabel");
     _backButton = GetNode<Button>("%BackButton");
-    var newButton = GetNode<Button>("%NewProfileButton");
+    var newButton = _newButton = GetNode<Button>("%NewProfileButton");
     var connectButton = GetNode<Button>("%ConnectButton");
     var loginButton = GetNode<Button>("%LoginButton");
     var registerButton = GetNode<Button>("%RegisterButton");
@@ -70,6 +70,7 @@ public partial class Game : Control {
     newButton.Dress(PortraitStudio.Token("stool"), 38);
     GetNode<TextureRect>("%ServerToken").Texture = PortraitStudio.Token("signpost");
 
+    BuildHome();
     newButton.Pressed += () => ShowForm(null);
     _backButton.Pressed += GoBack;
     _serverButton.ItemSelected += OnServerSelected;
@@ -87,9 +88,10 @@ public partial class Game : Control {
     _network.OnDisconnected += OnNetworkDisconnected;
     if (_network.Profile is { NeedsPassword: false } profile) {
       ShowProfiles();
-      SetStatus($"Joining {profile.Server}...", UiTheme.Brass);
+      SetStatus(Joining(profile), UiTheme.Brass);
     }
-    else if (_network.Profile == null && Profiles.All.Count > 0 && _network.Away) ShowProfiles();
+    // Who has started the game for a server in particular knows where to go.
+    else if (_network.Profile == null && (_network.Away ? Profiles.All.Count > 0 : !NetworkNode.HasServerOfItsOwn)) ShowProfiles();
     else ShowForm(_network.Profile);
     if (_network.Authenticated) OnAuthenticated(true);
   }
@@ -112,23 +114,24 @@ public partial class Game : Control {
   /// <summary>Everybody who plays on this computer.</summary>
   private void ShowProfiles() {
     var profiles = Profiles.All;
-    if (profiles.Count == 0) {
-      ShowForm(null);
-      return;
-    }
-    (_profilesView.Visible, _formView.Visible, _backButton.Visible, _title.Text) = (true, false, false, "Take a seat");
+    (_profilesView.Visible, _formView.Visible, _homeView.Visible, _backButton.Visible, _title.Text) = (true, false, false, false, "Take a seat");
     SetStatus("", UiTheme.Brass);
     Ui.Clear(_profileRows);
     foreach (var profile in profiles) _profileRows.AddChild(Row(profile));
+    if (!profiles.Any(profile => profile.Server.IsHere)) _profileRows.AddChild(WayHome());
+    // Once there is somebody in the list, one more is only a button away.
+    if (profiles.Count == 0) _profileRows.AddChild(WayOut());
+    _newButton.Visible = profiles.Count > 0;
+    var rows = _profileRows.GetChildCount();
     var gap = _profileRows.GetThemeConstant("separation");
-    _profileScroll.CustomMinimumSize = new Vector2(0f, (Mathf.Min(profiles.Count, MOST_ROWS) * (ROW_HEIGHT + gap)) - gap);
+    _profileScroll.CustomMinimumSize = new Vector2(0f, (Mathf.Min(rows, MOST_ROWS) * (ROW_HEIGHT + gap)) - gap);
     // The edges of the cards stick out a little: there is no reason to cut them until something has to scroll.
-    _profileScroll.ClipContents = profiles.Count > MOST_ROWS;
+    _profileScroll.ClipContents = rows > MOST_ROWS;
   }
 
   private HBoxContainer Row(Profile profile) {
     var name = Ui.Text(profile.Name.Length > 0 ? profile.Name : "Your account", "Strong").Sized(20);
-    var server = Ui.Text(profile.NeedsPassword ? $"{profile.Server}, with the password" : profile.Server.ToString(), "Caption");
+    var server = Ui.Text(profile.Server.IsHere ? "On this computer" : profile.NeedsPassword ? $"{profile.Server}, with the password" : profile.Server.ToString(), "Caption");
     (name.ClipText, server.ClipText) = (true, true);
     var words = Ui.Column(-2, name, server).Grow();
     words.Alignment = BoxContainer.AlignmentMode.Center;
@@ -144,17 +147,21 @@ public partial class Game : Control {
   }
 
   private void Open(Profile profile) {
-    if (profile.NeedsPassword) {
+    if (profile.NeedsPassword && !profile.Server.IsHere) {
       ShowForm(profile);
       return;
     }
     (_refusal, _answered) = (null, false);
-    SetStatus($"Joining {profile.Server}...", UiTheme.Brass);
+    SetStatus(Joining(profile), UiTheme.Brass);
     _network.Open(profile);
   }
 
+  private static string Joining(Profile profile) => profile.Server.IsHere ? "Setting the table..." : $"Joining {profile.Server}...";
+
   private void AskToForget(Profile profile) =>
-    _question.Ask("Forget profile", $"{profile} goes away from this list, not from the server: to play with it again you will need the password.", "Forget", () => {
+    _question.Ask("Forget profile", profile.Server.IsHere
+      ? $"{profile.Name} goes away from this list. The matches stay on this computer: with the same name you will find them again."
+      : $"{profile} goes away from this list, not from the server: to play with it again you will need the password.", "Forget", () => {
       if (_network.Profile?.IsSameAccount(profile) == true) _network.Leave();
       Profiles.Forget(profile);
       ShowProfiles();
@@ -168,19 +175,18 @@ public partial class Game : Control {
   // A new profile, or one that needs the password --------------------------------------------------------------------
 
   private void ShowForm(Profile? profile) {
-    var others = Profiles.All.Count > 0;
-    (_profilesView.Visible, _formView.Visible, _backButton.Visible) = (false, true, others);
-    _title.Text = profile == null && others ? "New profile" : "Take a seat";
+    (_profilesView.Visible, _formView.Visible, _homeView.Visible, _backButton.Visible) = (false, true, false, true);
+    _title.Text = profile == null && Profiles.All.Count > 0 ? "New profile" : "Take a seat";
     _serverRow.Visible = false;
     (_usernameEdit.Text, _passwordEdit.Text) = (profile?.Name ?? "", "");
-    Choose(profile?.Server ?? _network.Server);
+    Choose(profile?.Server ?? (_network.AtHome ? ServerAddress.Official : _network.Server));
     (_usernameEdit.Text.Length > 0 ? _passwordEdit : _usernameEdit).GrabFocus();
   }
 
   /// <summary>The server that the game comes with, the ones of the profiles, and the way to any other.</summary>
   private void ListServers() {
     _servers.Clear();
-    _servers.AddRange(Profiles.All.Select(profile => profile.Server).Prepend(ServerAddress.Official).Distinct());
+    _servers.AddRange(Profiles.All.Select(profile => profile.Server).Where(server => !server.IsHere).Prepend(ServerAddress.Official).Distinct());
     if (!_serverRow.Visible && !_servers.Contains(_network.Server)) _servers.Add(_network.Server);
     _serverButton.Clear();
     foreach (var server in _servers) _serverButton.AddItem(server == ServerAddress.Official ? $"{server} (official)" : server.ToString());
@@ -261,7 +267,10 @@ public partial class Game : Control {
   }
 
   private void OnNetworkDisconnected() {
+    // Until somebody has chosen where to play, a server that doesn't answer is nobody's business.
+    if (!_formView.Visible && _network.Profile == null) return;
     if (_network.Incompatible) SetStatus(IncompatibleMessage, UiTheme.Danger);
+    else if (_network.AtHome) SetStatus("Something is wrong with the matches of this computer. Trying again...", UiTheme.Danger);
     // Servers hang up on whoever stays at the door for too long: it is not something to worry about.
     else if (_answered) SetStatus($"Connecting to {_network.Server}...", UiTheme.Brass);
     else SetStatus($"{_network.Server} doesn't answer. Trying again...", UiTheme.Danger);

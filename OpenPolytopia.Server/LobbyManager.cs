@@ -89,7 +89,7 @@ public class LobbyManager {
   }
 
   private static bool AreValidRules(uint maxPlayers, uint worldSize, uint timerMode, uint gameMode, uint mapType, byte tribeDraftMode, byte teams) =>
-    LobbyRules.IsValidLobby(maxPlayers, worldSize) && timerMode <= 1 && gameMode <= 2 && mapType <= 3 && tribeDraftMode <= 2 && LobbyRules.IsValidTeams(teams);
+    LobbyRules.IsValidLobby(maxPlayers, worldSize) && timerMode <= (uint)TurnTimerMode.None && gameMode <= 2 && mapType <= 3 && tribeDraftMode <= 2 && LobbyRules.IsValidTeams(teams);
 
   /// <summary>
   /// The host changes the rules. Whoever was ready was ready for another match, so they have to say it again; only the
