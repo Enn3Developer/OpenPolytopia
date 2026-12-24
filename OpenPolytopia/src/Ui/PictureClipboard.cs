@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using Godot;
 
-// cspell:ignore LPUTF xclip
+// cspell:ignore LPUTF libobjc objc xclip
 /// <summary>
 /// Puts a picture where every other program can paste it from. The engine only knows how to do that with words, so this asks the
 /// computer itself, and every kind of computer in its own way.
