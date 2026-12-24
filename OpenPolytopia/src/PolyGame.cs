@@ -83,8 +83,9 @@ public partial class PolyGame : Node3D {
     SoundManager.Instance?.Listen(_network);
     MusicPlayer.Instance?.Play(Mood.Match);
 
+    BuildLid();
     if (_network.ActiveGameState is { Result: GameActionResult.Ok } active) {
-      ApplyFullState(active);
+      ShowMatch(active);
       if (_network.ActiveGameClock is { } clock && clock.GameId == active.GameId) ApplyClock(clock);
     }
     else {
@@ -99,7 +100,15 @@ public partial class PolyGame : Node3D {
     SoundManager.Instance?.StopListening();
   }
 
+  /// <summary>Shows the match, starting from where the player left it if something has happened since.</summary>
+  private void ShowMatch(GameStatePacket now) {
+    if (_network.TakeMissed(now.GameId) is { } missed && !now.Over) CatchUp(missed, now);
+    else ApplyFullState(now);
+    UncoverTheTable(now);
+  }
+
   public override void _Process(double delta) {
+    TellNews(delta);
     if (!_hasClock || _state.Over) return;
     var elapsed = (long)(Time.GetTicksMsec() - _clockReceivedAt);
     var left = _clockRemainingMs - elapsed;
@@ -129,6 +138,11 @@ public partial class PolyGame : Node3D {
   public override void _UnhandledKeyInput(InputEvent @event) {
     if (@event is not InputEventKey { Pressed: true, Echo: false } key) return;
     if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return;
+    if (IsCatchingUp && key.Keycode is Key.Space or Key.Enter or Key.KpEnter or Key.Escape) {
+      SkipNews();
+      GetViewport().SetInputAsHandled();
+      return;
+    }
     if (_replayOverlay.Visible) {
       if (key.Keycode == Key.Escape) {
         _replayOverlay.Close();
@@ -194,24 +208,24 @@ public partial class PolyGame : Node3D {
   }
 
   private void WireEvents() {
-    Sub(() => _network.OnGameState += OnGameState, () => _network.OnGameState -= OnGameState);
+    Hear<GameStatePacket>(heard => _network.OnGameState += heard, heard => _network.OnGameState -= heard, OnGameState);
     Sub(() => _network.OnGameClock += OnGameClock, () => _network.OnGameClock -= OnGameClock);
-    Sub(() => _network.OnTroopMoved += OnTroopMoved, () => _network.OnTroopMoved -= OnTroopMoved);
-    Sub(() => _network.OnCombat += OnCombat, () => _network.OnCombat -= OnCombat);
-    Sub(() => _network.OnTroopTrained += OnTroopTrained, () => _network.OnTroopTrained -= OnTroopTrained);
-    Sub(() => _network.OnTechResearched += OnTechResearched, () => _network.OnTechResearched -= OnTechResearched);
-    Sub(() => _network.OnBuildingBuilt += OnBuildingBuilt, () => _network.OnBuildingBuilt -= OnBuildingBuilt);
-    Sub(() => _network.OnCityCaptured += OnCityCaptured, () => _network.OnCityCaptured -= OnCityCaptured);
-    Sub(() => _network.OnCityRewardChosen += OnCityRewardChosen, () => _network.OnCityRewardChosen -= OnCityRewardChosen);
-    Sub(() => _network.OnTileActionApplied += OnTileActionApplied, () => _network.OnTileActionApplied -= OnTileActionApplied);
-    Sub(() => _network.DiplomacyActionSucceeded += OnDiplomacyActionSucceeded, () => _network.DiplomacyActionSucceeded -= OnDiplomacyActionSucceeded);
+    Hear<TroopMovedPacket>(heard => _network.OnTroopMoved += heard, heard => _network.OnTroopMoved -= heard, OnTroopMoved);
+    Hear<CombatPacket>(heard => _network.OnCombat += heard, heard => _network.OnCombat -= heard, OnCombat);
+    Hear<TroopTrainedPacket>(heard => _network.OnTroopTrained += heard, heard => _network.OnTroopTrained -= heard, OnTroopTrained);
+    Hear<TechResearchedPacket>(heard => _network.OnTechResearched += heard, heard => _network.OnTechResearched -= heard, OnTechResearched);
+    Hear<BuildingBuiltPacket>(heard => _network.OnBuildingBuilt += heard, heard => _network.OnBuildingBuilt -= heard, OnBuildingBuilt);
+    Hear<CityCapturedPacket>(heard => _network.OnCityCaptured += heard, heard => _network.OnCityCaptured -= heard, OnCityCaptured);
+    Hear<CityRewardChosenPacket>(heard => _network.OnCityRewardChosen += heard, heard => _network.OnCityRewardChosen -= heard, OnCityRewardChosen);
+    Hear<TileActionAppliedPacket>(heard => _network.OnTileActionApplied += heard, heard => _network.OnTileActionApplied -= heard, OnTileActionApplied);
+    Hear<DiplomacyActionSuccessPacket>(heard => _network.DiplomacyActionSucceeded += heard, heard => _network.DiplomacyActionSucceeded -= heard, OnDiplomacyActionSucceeded);
     Sub(() => _network.DiplomacyActionFailed += OnDiplomacyActionFailed, () => _network.DiplomacyActionFailed -= OnDiplomacyActionFailed);
-    Sub(() => _network.OnChatMessage += OnChatMessage, () => _network.OnChatMessage -= OnChatMessage);
+    Hear<ChatMessagePacket>(heard => _network.OnChatMessage += heard, heard => _network.OnChatMessage -= heard, OnChatMessage);
     Sub(() => _network.OnMapPing += OnMapPing, () => _network.OnMapPing -= OnMapPing);
-    Sub(() => _network.OnReaction += OnReaction, () => _network.OnReaction -= OnReaction);
-    Sub(() => _network.OnTurnStarted += OnTurnStarted, () => _network.OnTurnStarted -= OnTurnStarted);
-    Sub(() => _network.OnPlayerEliminated += OnPlayerEliminated, () => _network.OnPlayerEliminated -= OnPlayerEliminated);
-    Sub(() => _network.OnGameOver += OnGameOver, () => _network.OnGameOver -= OnGameOver);
+    Hear<ReactionPacket>(heard => _network.OnReaction += heard, heard => _network.OnReaction -= heard, OnReaction);
+    Hear<TurnStartedPacket>(heard => _network.OnTurnStarted += heard, heard => _network.OnTurnStarted -= heard, OnTurnStarted);
+    Hear<PlayerEliminatedPacket>(heard => _network.OnPlayerEliminated += heard, heard => _network.OnPlayerEliminated -= heard, OnPlayerEliminated);
+    Hear<GameOverPacket>(heard => _network.OnGameOver += heard, heard => _network.OnGameOver -= heard, OnGameOver);
     Sub(() => _network.OnDaily += OnDaily, () => _network.OnDaily -= OnDaily);
     Sub(() => _network.MatchReplayReceived += OnMatchReplayReceived, () => _network.MatchReplayReceived -= OnMatchReplayReceived);
     Sub(() => _network.OnActionResult += OnActionResult, () => _network.OnActionResult -= OnActionResult);
@@ -225,6 +239,8 @@ public partial class PolyGame : Node3D {
     _hud.OnEndTurnPressed += () => {
       Order(() => _network.EndTurn(_state.GameId, _state.Turn));
     };
+    _hud.OnSkipNewsPressed += SkipNews;
+    _hud.OnHurryPressed += () => _network.Hurry(_state.GameId);
     _hud.OnBackToLobbyPressed += ReturnToLobby;
     _hud.OnLeaveSpectatePressed += ReturnToLobby;
     _hud.OnRematchPressed += () => {
@@ -332,6 +348,7 @@ public partial class PolyGame : Node3D {
     }
 
     if (_selectedTile is { } sel && !_state.IsInside(sel)) _selectedTile = null;
+    _hud.IsShared = IsShared;
     RecomputeSelectionAndRefresh();
 
     if (_state.Over) {
@@ -367,7 +384,7 @@ public partial class PolyGame : Node3D {
   /// done, and get a refusal.
   /// </summary>
   private void Order(Action send) {
-    if (!_state.IsMyTurn || IsWaitingForAnswer) return;
+    if (!_state.IsMyTurn || IsWaitingForAnswer || IsCatchingUp) return;
     _orderedAt = Math.Max(1, Time.GetTicksMsec());
     send();
   }
@@ -500,6 +517,7 @@ public partial class PolyGame : Node3D {
       else _network.CloseGame(_state.GameId);
     }
     _network.ClearActiveGame();
+    _network.SitBack();
     GetTree().ChangeSceneToFile("res://src/Lobby.tscn");
   }
 
@@ -511,7 +529,9 @@ public partial class PolyGame : Node3D {
       return;
     }
     if (_state.GameId != 0 && packet.GameId != _state.GameId) return;
-    ApplyFullState(packet);
+    if (_passing) ChangeSeats();
+    else if (_state.GameId != 0 && _network.TakeMissed(packet.GameId) is { } missed && !packet.Over) CatchUp(missed, packet);
+    else ApplyFullState(packet);
   }
 
   private void OnGameClock(GameClockPacket packet) {
@@ -667,6 +687,7 @@ public partial class PolyGame : Node3D {
     }
     else {
       _hud.AddActivity($"Turn {packet.Turn}: {_story.PlayerName(packet.PlayerId)}'s turn", TechCatalog.PlayerColor(packet.PlayerId));
+      MaybePassTheComputer();
     }
   }
 

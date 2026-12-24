@@ -11,6 +11,8 @@ using Godot;
 public partial class Lobby {
   /// <summary>After the brackets that the server knows about.</summary>
   private const byte BRACKET_TODAY = 3;
+  /// <summary>What is left for the name of the match, next to how hard it is.</summary>
+  private const float TITLE_WIDTH = 330f;
 
   private DayCalendar _calendar = null!;
   private Control _daily = null!;
@@ -65,7 +67,7 @@ public partial class Lobby {
     _daily.Visible = true;
     _dailyEnds = (Time.GetTicksMsec() / 1000.0) + today.SecondsLeft + 1;
     var tribe = (TribeType)today.Tribe;
-    _dailyTitle.Text = today.Name;
+    _dailyTitle.Fit(today.Name, TITLE_WIDTH);
     _dailyRules.Text = $"As the {TechCatalog.TribeName(tribe)}, on {MapTypeName(today.MapType)} {today.WorldSize}×{today.WorldSize}, for {today.Turns} turns";
     Ui.Clear(_dailyLevel);
     var (level, tone) = LevelOf(today.Difficulty);

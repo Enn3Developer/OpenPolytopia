@@ -119,6 +119,17 @@ public sealed partial class ServerStore : IDisposable {
     });
   }
 
+  /// <summary>
+  /// Somebody who comes in person where all the accounts have the same password: they are who they say, even if nobody has seen
+  /// them before. Null if that can't be a name, or if somebody else has it with another password.
+  /// </summary>
+  public Account? Meet(string username, string password) {
+    if (!IsValidUsername(username)) return null;
+    var known = WithTransaction(tx => FindAccountByUsername(tx, username.ToLowerInvariant()));
+    return known == null ? Register(username, password).Account
+      : CryptographicOperations.FixedTimeEquals(DeriveKey(password, known.Salt), known.Hash) ? known.Account : null;
+  }
+
   public Account? Resume(string token) {
     if (!TryHashToken(token, out var tokenHash)) return null;
     return WithTransaction(tx => {

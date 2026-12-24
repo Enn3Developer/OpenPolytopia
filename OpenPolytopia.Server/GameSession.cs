@@ -11,7 +11,7 @@ using OpenPolytopia.Common.Network.Packets;
 public sealed record OldReplayFrame(uint Turn, byte[] PackedTiles, int[] Scores);
 
 /// <summary>Wraps a running <see cref="Game"/> with server-side connection and snapshot bookkeeping.</summary>
-public class GameSession {
+public partial class GameSession {
   private readonly Dictionary<int, uint> _connections;
   private readonly Dictionary<int, uint> _accounts;
   private readonly Dictionary<uint, int> _playerIdByConnection;
@@ -199,16 +199,25 @@ public class GameSession {
   internal int RemoveConnection(uint connectionId) {
     if (!_playerIdByConnection.Remove(connectionId, out var playerId)) return 0;
     _connections.Remove(playerId);
+    LookAway(playerId);
     return playerId;
   }
 
-  public bool Join(uint accountId, uint connectionId) {
+  public bool Join(uint accountId, uint connectionId) => Join(accountId, connectionId, out _);
+
+  /// <summary>Puts a player in front of the match.</summary>
+  /// <param name="accountId">Who.</param>
+  /// <param name="connectionId">Where from.</param>
+  /// <param name="missed">What has happened since they looked at it last.</param>
+  public bool Join(uint accountId, uint connectionId, out Absence? missed) {
+    missed = null;
     var playerId = PlayerIdOfAccount(accountId);
     if (playerId == 0) return false;
     RemoveConnection(connectionId);
     if (_connections.TryGetValue(playerId, out var old)) RemoveConnection(old);
     _connections[playerId] = connectionId;
     _playerIdByConnection[connectionId] = playerId;
+    _absences.Remove(playerId, out missed);
     return true;
   }
 
@@ -220,6 +229,7 @@ public class GameSession {
     foreach (var (playerId, connectionId) in players) {
       _connections[playerId] = connectionId;
       _playerIdByConnection[connectionId] = playerId;
+      _absences.Remove(playerId);
     }
     _spectatorConnections.UnionWith(spectators);
   }

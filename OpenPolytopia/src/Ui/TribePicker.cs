@@ -76,10 +76,10 @@ internal sealed partial class TribePicker : Control {
   /// <param name="current">The tribe the player has now.</param>
   /// <param name="color">Color of the player.</param>
   /// <param name="takenBy">Name of who already plays a tribe that nobody else can have, or null.</param>
-  /// <param name="forBot">Whether it is for a bot, and not for the player.</param>
-  public void Open(IEnumerable<TribeType> tribes, TribeType current, Color color, Func<TribeType, string?> takenBy, bool forBot = false) {
+  /// <param name="owner">Who it is for, if not for the player.</param>
+  public void Open(IEnumerable<TribeType> tribes, TribeType current, Color color, Func<TribeType, string?> takenBy, string? owner = null) {
     (_current, _color) = (current, color);
-    _title.Text = forBot ? "A tribe for the bot" : "Choose your tribe";
+    _title.Text = owner != null ? $"A tribe for {owner}" : "Choose your tribe";
     Ui.Clear(_grid);
     _heads.Clear();
     foreach (var tribe in tribes) _grid.AddChild(_heads[tribe] = Head(tribe, takenBy(tribe)));

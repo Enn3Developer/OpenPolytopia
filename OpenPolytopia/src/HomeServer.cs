@@ -35,7 +35,7 @@ public static class HomeServer {
         try { await before; }
         catch (Exception) { }
         try {
-          using var server = new GameServer(0, "127.0.0.1", path);
+          using var server = new GameServer(0, "127.0.0.1", path) { HousePassword = PASSWORD };
           using var end = life.Token.Register(server.Stop);
           var serving = server.RunAsync();
           opened.TrySetResult(await server.Listening);

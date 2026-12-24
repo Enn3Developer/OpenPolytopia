@@ -31,6 +31,8 @@ public partial class Lobby : Control {
   private ulong _joiningId;
   /// <summary>Bots that sit down again as soon as the table for another match is there.</summary>
   private List<LobbyPlayerData> _oldBots = [];
+  /// <summary>The same for who plays at this computer.</summary>
+  private List<LobbyPlayerData> _oldFriends = [];
   private bool _awaitingStartedGame, _switching;
   private int _activeTab = TAB_PLAY;
   private byte _leaderboardBracket = BRACKET_1V1;
@@ -113,6 +115,7 @@ public partial class Lobby : Control {
   private void SetTable(LobbyData? like = null) {
     var rules = Settings.Instance?.Table ?? new CreateLobbyPacket { WorldSize = 14, MaxPlayers = 4, TimerMode = TIMER_LIVE };
     _oldBots = like?.Players.Where(p => p.IsBot).ToList() ?? [];
+    _oldFriends = _network.AtHome ? like?.Players.Where(p => !p.IsBot && p.PlayerId != _network.PlayerId).ToList() ?? [] : [];
     if (like != null) {
       (rules.MapType, rules.WorldSize, rules.MaxPlayers, rules.GameMode, rules.TimerMode) = (like.MapType, like.WorldSize, like.MaxPlayers, like.GameMode, like.TimerMode);
       (rules.TribeDraftMode, rules.Teams, rules.FogEnabled, rules.AllowSpectators) = (like.TribeDraftMode, like.Teams, like.FogEnabled, like.AllowSpectators);
@@ -142,11 +145,11 @@ public partial class Lobby : Control {
   private void ChooseTribe(LobbyPlayerData? player = null, LobbyData? joining = null) {
     var table = joining ?? Table();
     if (table is { Starting: true }) return;
-    (_joiningId, _dressing) = (joining?.Id ?? 0, player is { IsBot: true } ? player.PlayerId : 0);
+    (_joiningId, _dressing) = (joining?.Id ?? 0, player != null && player.PlayerId != _network.PlayerId ? player.PlayerId : 0);
     var color = table != null && player != null ? SeatColor(table, player) : MyColor;
     _tribePicker.Open(_availableTribes, player != null ? (TribeType)player.Tribe : MyTribe, color, tribe => table is { TribeDraftMode: DRAFT_UNIQUE }
       ? table.Players.FirstOrDefault(p => p.Tribe == (uint)tribe && p.PlayerId != (player?.PlayerId ?? _network.PlayerId)) is { } owner ? NameOf(owner) : null
-      : null, forBot: _dressing != 0);
+      : null, _dressing != 0 ? player!.Name : null);
   }
 
   private void OnTribePicked(TribeType tribe) {
@@ -168,7 +171,9 @@ public partial class Lobby : Control {
   private void OnTableJoined(LobbyActionResult result, ulong id) {
     if (!Accepted(result)) return;
     ShowTable(id);
+    foreach (var friend in _oldFriends) _network.SeatFriend(id, friend.Name, friend.Tribe);
     foreach (var bot in _oldBots) _network.AddBot(id, bot.BotDifficulty, bot.Tribe, bot.TeamId);
+    _oldFriends.Clear();
     _oldBots.Clear();
   }
   private void OnTableLeft(LobbyActionResult result, ulong id) {
@@ -248,6 +253,10 @@ public partial class Lobby : Control {
     _requestedGameId = gameId;
     _gameStatusLabel.Text = "Opening the match...";
     if (spectate) _network.SpectateGame(gameId);
+    // At this computer a match opens for whoever has to play.
+    else if (_network.AtHome && _network.MyGames.FirstOrDefault(game => game.GameId == gameId) is { } match &&
+             match.Players.FirstOrDefault(p => p.PlayerId == match.CurrentPlayer) is { IsBot: false, Alive: true } next && next != MeIn(match))
+      _network.SitDown(gameId, next.PlayerId);
     else _network.OpenGame(gameId);
   }
 

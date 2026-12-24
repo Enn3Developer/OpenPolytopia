@@ -2,6 +2,7 @@ namespace OpenPolytopia;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
@@ -20,6 +21,7 @@ public partial class GameHud : CanvasLayer {
   private const float TURN_BANNER_HOLD_SECONDS = 1.1f;
   private const float TURN_BANNER_FADE_OUT_SECONDS = 0.35f;
   private const ulong END_TURN_CONFIRM_MS = 3000;
+  private const ulong HURRY_DELAY_MS = 1500;
   private const ulong HOVER_DELAY_MS = 350;
   private const long CLOCK_MATTERS_MS = 3_600_000;
   private const int MAX_QUEUED_TOASTS = 5;
@@ -35,12 +37,25 @@ public partial class GameHud : CanvasLayer {
   private bool _scoreboardDirty = true;
   private bool _confirmingEndTurn;
   private ulong _confirmEndTurnUntilMs;
+  /// <summary>From when the bots can be told to hurry; never while it's the player's turn.</summary>
+  private ulong _hurryFromMs = ulong.MaxValue;
+  private bool _hasHurried;
   private Vector2I? _lastSelectedTile;
   private ClientGameState? _lastState;
   private int _unreadChatCount;
   private Vector2I _pendingRewardPos;
   private Tween? _toastTween;
   private Tween? _turnBannerTween;
+
+  /// <summary>Whether several people are playing at this computer.</summary>
+  public bool IsShared { get; set; }
+
+  /// <summary>Shows that what happens on the board is not happening now. Meanwhile there is nothing to press.</summary>
+  public void SetCatchingUp(bool on) {
+    EnsureBuilt();
+    _awayPlaque.Visible = on;
+    RefreshTurnButtons();
+  }
 
   public bool IsModalOpen =>
     _built && (_techTree.Visible || _gameOverOverlay.Visible || _cityRewardOverlay.Visible || _settings.Shown || _question.Asking);
@@ -49,6 +64,10 @@ public partial class GameHud : CanvasLayer {
   public Vector2I? OfferingCity => _built && _cityRewardOverlay.Visible ? _pendingRewardPos : null;
 
   public event Action? OnEndTurnPressed;
+  /// <summary>The player doesn't want to see everything that they have missed.</summary>
+  public event Action? OnSkipNewsPressed;
+  /// <summary>The bots can play faster, as far as the player is concerned.</summary>
+  public event Action? OnHurryPressed;
   public event Action? OnNextUnitPressed;
   public event Action? OnBackToLobbyPressed;
   public event Action? OnRematchPressed;
@@ -368,8 +387,10 @@ public partial class GameHud : CanvasLayer {
 
     var winner = state.GetPlayer(state.Winner);
     var iWon = state.Winner != 0 && state.Winner == state.MyPlayerId;
-    _gameOverTitle.Text = iWon ? "Victory" : state.Winner == 0 ? "Game over" : "Defeat";
-    _gameOverSubtitle.Text = iWon ? "You conquered the square." : state.Winner == 0 ? "The match has ended." : $"{PlayerDisplayName(winner)} wins the match.";
+    // Around a computer everybody is looking: it's not about who happens to be sitting there.
+    var together = IsShared && winner != null;
+    _gameOverTitle.Text = together ? $"{winner!.Name} wins" : iWon ? "Victory" : state.Winner == 0 ? "Game over" : "Defeat";
+    _gameOverSubtitle.Text = together ? $"After {state.Turn} turns." : iWon ? "You conquered the square." : state.Winner == 0 ? "The match has ended." : $"{PlayerDisplayName(winner)} wins the match.";
     ((Control)_gameOverHead.GetParent()).Visible = winner != null;
     if (winner != null) {
       var color = TechCatalog.PlayerColor(winner.PlayerId);
@@ -402,6 +423,16 @@ public partial class GameHud : CanvasLayer {
 
   private void HandleEndTurnPressed() {
     SoundManager.Instance?.PlayClick();
+    if (_awayPlaque.Visible) {
+      OnSkipNewsPressed?.Invoke();
+      return;
+    }
+    if (CanHurry) {
+      _hasHurried = true;
+      OnHurryPressed?.Invoke();
+      RefreshTurnButtons();
+      return;
+    }
     if (_lastState is { IsMyTurn: true, UnactedUnitCount: > 0 } && !_confirmingEndTurn) {
       _confirmingEndTurn = true;
       _confirmEndTurnUntilMs = Time.GetTicksMsec() + END_TURN_CONFIRM_MS;
@@ -414,25 +445,41 @@ public partial class GameHud : CanvasLayer {
     OnEndTurnPressed?.Invoke();
   }
 
+  /// <summary>
+  /// Whether the player can tell the bots to get on with it: nobody else is waiting to see what they do. Not right after the end
+  /// of a turn, or the second click of somebody in a hurry would do it.
+  /// </summary>
+  private bool CanHurry =>
+    _lastState is { IsMyTurn: false, IsSpectator: false, Over: false, CurrentPlayer.IsBot: true } state && !_hasHurried &&
+    Time.GetTicksMsec() >= _hurryFromMs && (IsShared || state.Players.All(p => p.IsBot || !p.Alive || p.PlayerId == state.MyPlayerId));
+
   /// <summary>Plain while pieces can still act, green when everybody is done, red when it asks to confirm.</summary>
   private void RefreshTurnButtons() {
     var state = _lastState;
     var playing = state is { IsSpectator: false, Over: false };
     var unacted = state is { IsMyTurn: true } ? state.UnactedUnitCount : 0;
-    _nextUnitButton.Visible = playing && unacted > 0;
+    if (state is { IsMyTurn: true }) (_hurryFromMs, _hasHurried) = (ulong.MaxValue, false);
+    else if (_hurryFromMs == ulong.MaxValue) {
+      _hurryFromMs = Time.GetTicksMsec() + HURRY_DELAY_MS;
+      if (IsInsideTree()) GetTree().CreateTimer(HURRY_DELAY_MS / 1000.0).Timeout += () => { if (IsInstanceValid(this)) RefreshTurnButtons(); };
+    }
+    _nextUnitButton.Visible = playing && unacted > 0 && !_awayPlaque.Visible;
     _nextUnitButton.Text = unacted > 0 ? $"Next Unit ({unacted})" : "Next Unit";
     _nextUnitButton.Disabled = unacted == 0;
 
+    var (skipping, hurrying) = (_awayPlaque.Visible, CanHurry);
     _endTurnButton.Visible = state is not { IsSpectator: true };
-    _endTurnButton.Disabled = !playing || !state!.IsMyTurn;
+    _endTurnButton.Disabled = !skipping && !hurrying && (!playing || !state!.IsMyTurn);
     _endTurnButton.MouseDefaultCursorShape = _endTurnButton.Disabled ? Control.CursorShape.Arrow : Control.CursorShape.PointingHand;
     (_endTurnButton.Text, _endTurnButton.ThemeTypeVariation) = state switch {
+      _ when skipping => ("Skip", "TurnButton"),
+      _ when hurrying => ("Hurry Up", "TurnButton"),
       { Over: true } => ("Game Over", "TurnButton"),
       { IsMyTurn: false, IsSpectator: false } => ("Waiting...", "TurnButton"),
       _ when _confirmingEndTurn => ("Confirm End?", "TurnConfirmButton"),
       _ => ("End Turn", playing && unacted == 0 ? "TurnReadyButton" : "TurnButton"),
     };
     _endTurnButton.AddThemeFontSizeOverride("font_size", _endTurnButton.Text.Length > 9 ? 22 : 29);
-    _endTurnButton.TooltipText = unacted > 0 ? $"{unacted} unit{(unacted == 1 ? "" : "s")} can still act" : "";
+    _endTurnButton.TooltipText = skipping ? "Go to how it is now (Space)" : hurrying ? "The bots can think faster than this" : unacted > 0 ? $"{unacted} unit{(unacted == 1 ? "" : "s")} can still act" : "";
   }
 }

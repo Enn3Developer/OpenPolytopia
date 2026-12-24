@@ -123,7 +123,8 @@ public partial class Lobby {
   }
 
   private GamePlayerInfo? MeIn(MyGameInfo game) => game.Players.FirstOrDefault(p => p.AccountId == _network.PlayerId);
-  private bool IsMyTurn(MyGameInfo game) => MeIn(game) is { Alive: true } me && me.PlayerId == game.CurrentPlayer;
+  /// <summary>At this computer any person is as good as another.</summary>
+  private bool IsMyTurn(MyGameInfo game) => game.Players.FirstOrDefault(p => p.PlayerId == game.CurrentPlayer) is { Alive: true, IsBot: false } current && (_network.AtHome || current == MeIn(game));
 
   /// <summary>A match has the name of its table. It also says who is in it, and whose turn it is.</summary>
   private Control GameRow(MyGameInfo game) {
@@ -133,7 +134,7 @@ public partial class Lobby {
     var head = new Medallion(42f, color, PortraitStudio.Head((TribeType)rival.Tribe, color)) { SizeFlagsVertical = SizeFlags.ShrinkCenter };
     var (title, rivals) = (Ui.Text(game.Name, "Strong"), Ui.Text($"With {Opponents(game)}", "Caption"));
     var current = game.Players.FirstOrDefault(p => p.PlayerId == game.CurrentPlayer);
-    var note = me is not { Alive: true } ? $"You are out, turn {game.Turn}" : mine ? $"Your turn{TimeLeft(game)}" : $"Turn {game.Turn}, {(current is { IsBot: false } ? current.Name : "a bot")} plays{TimeLeft(game)}";
+    var note = mine && current != me ? $"{current!.Name}'s turn" : me is not { Alive: true } ? $"You are out, turn {game.Turn}" : mine ? $"Your turn{TimeLeft(game)}" : $"Turn {game.Turn}, {(current is { IsBot: false } ? current.Name : "a bot")} plays{TimeLeft(game)}";
     var words = Ui.Text(note, "Caption");
     if (mine) words.Paint(UiTheme.OnPaper(UiTheme.Success));
     foreach (var line in (Label[])[title, rivals, words]) (line.ClipText, line.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);

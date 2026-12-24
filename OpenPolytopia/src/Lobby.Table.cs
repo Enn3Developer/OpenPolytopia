@@ -231,7 +231,7 @@ public partial class Lobby {
     var head = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
     head.AddChild(portrait);
     // In a mirror match only the host chooses, and does it for everybody.
-    if (!table.Starting && (table.TribeDraftMode == DRAFT_MIRROR ? mine && Decides(table) : mine || (decides && player.IsBot))) {
+    if (!table.Starting && (table.TribeDraftMode == DRAFT_MIRROR ? mine && Decides(table) : mine || (decides && (player.IsBot || _network.AtHome)))) {
       var change = Corner(Ui.Button("", "SmallButton", () => ChooseTribe(player), "pencil", "Change tribe"), SizeFlags.ShrinkEnd, SizeFlags.ShrinkEnd);
       change.CustomMinimumSize = new Vector2(size.Pencil, size.Pencil - 2f);
       if (size.Pencil < 30f) change.AddThemeConstantOverride("icon_max_width", 13);
@@ -256,8 +256,8 @@ public partial class Lobby {
     return seat;
   }
 
-  private static string StateOf(LobbyData table, LobbyPlayerData player) =>
-    player.IsBot ? NameOf(player) : !player.Online ? "Away" : player == table.Host ? "Host" : player.Ready ? "Ready" : "Not ready";
+  private string StateOf(LobbyData table, LobbyPlayerData player) =>
+    player.IsBot ? NameOf(player) : _network.AtHome ? player == table.Host ? "Host" : "At this computer" : !player.Online ? "Away" : player == table.Host ? "Host" : player.Ready ? "Ready" : "Not ready";
 
   private OptionButton BotLevels(LobbyData table, LobbyPlayerData bot, float width) {
     var levels = Options(BOTS, o => (o.Label, o.Difficulty));
@@ -294,11 +294,26 @@ public partial class Lobby {
     Control words = decides
       ? Ui.Button("+ Add Bot", "SmallPrimaryButton", () => _network.AddBot(table.Id, Settings.Instance?.BotDifficulty ?? 2)).Centered()
       : Ui.Text("Free seat", "Caption", UiTheme.InkFaint, HorizontalAlignment.Center);
+    if (decides && _network.AtHome) words = Ui.Column(6, words, Ui.Button("+ Add Friend", "SmallButton", () => AskFriend(table), tooltip: "Somebody who plays at this computer, one turn each").Centered());
     var seat = Ui.Panel("Inset", Ui.Column(8, Spacer(0f), meeple.Centered(), words));
     seat.CustomMinimumSize = new Vector2(size.Width, size.Head + 72f);
     seat.SelfModulate = new Color(1f, 1f, 1f, 0.5f);
     if (decides && table.MaxPlayers > LobbyRules.MIN_PLAYERS) seat.AddChild(Corner(Ui.IconButton("close", () => SendRules(seats: -1), "Take this seat away"), SizeFlags.ShrinkEnd, SizeFlags.ShrinkBegin));
     return seat;
+  }
+
+  /// <summary>Whoever is in the room can have a seat: at the end of every turn the computer goes to the next one.</summary>
+  private void AskFriend(LobbyData table) {
+    bool IsSitting(string name) => table.Players.Any(p => !p.IsBot && p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+    var known = (Settings.Instance?.Friends ?? []).Concat(Profiles.All.Where(profile => profile.Server.IsHere).Select(profile => profile.Name))
+      .Distinct(StringComparer.OrdinalIgnoreCase).Where(name => name.Length > 0 && !IsSitting(name)).Take(4).ToList();
+    _question.AskName("Who is it?", "Everybody plays at this computer, and passes it on at the end of the turn.", known, "Sit down",
+      name => !NetworkNode.IsValidUsername(name) ? $"{NetworkNode.MIN_USERNAME_LENGTH} to {NetworkNode.MAX_USERNAME_LENGTH} letters, digits and underscores"
+        : IsSitting(name) ? $"{name} is already sitting here" : null,
+      name => {
+        Settings.Instance?.Meet(name);
+        _network.SeatFriend(table.Id, name);
+      });
   }
 
   private static Control Corner(Control control, SizeFlags across, SizeFlags down) {
@@ -307,7 +322,7 @@ public partial class Lobby {
   }
 
   private void FreeUp(LobbyData table, LobbyPlayerData player) {
-    if (player.IsBot || !player.Online) _network.EmptySeat(table.Id, player.PlayerId);
+    if (player.IsBot || !player.Online || _network.AtHome) _network.EmptySeat(table.Id, player.PlayerId);
     else _question.Ask("Free the seat", $"{player.Name} has to leave this table.", "Free the seat", () => _network.EmptySeat(table.Id, player.PlayerId));
   }
 

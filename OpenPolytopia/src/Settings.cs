@@ -1,6 +1,7 @@
 namespace OpenPolytopia;
 
 using System;
+using System.Linq;
 using Common;
 using Common.Network.Packets;
 using Godot;
@@ -13,6 +14,7 @@ public partial class Settings : Node {
   private const string FILE = "user://settings.cfg";
   private const string SOUND = "sound", VIEW = "view", PLAYER = "player", TABLE = "table", HOME = "home";
   private const float SILENCE_DB = -80f;
+  private const int MOST_FRIENDS = 4;
   private const float LIGHTER_SCALE = 0.8f;
   /// <summary>Sliders change many times a second, the file only needs the last value.</summary>
   private const double SAVE_DELAY = 0.5;
@@ -79,6 +81,15 @@ public partial class Settings : Node {
     get => _file.GetValue(PLAYER, "last_day", 0).AsInt32() is var day && day >= 0 && day <= DateOnly.MaxValue.DayNumber ? day : 0;
     set => Keep(PLAYER, "last_day", value);
   }
+
+  /// <summary>Who has played at this computer lately, the last one first.</summary>
+  public string[] Friends {
+    get => _file.GetValue(HOME, "friends", Array.Empty<string>()).AsStringArray();
+    private set => Keep(HOME, "friends", value);
+  }
+
+  /// <summary>Remembers somebody who sat down at this computer: next time their name is already there.</summary>
+  public void Meet(string friend) => Friends = [friend, .. Friends.Where(known => !known.Equals(friend, StringComparison.OrdinalIgnoreCase)).Take(MOST_FRIENDS - 1)];
 
   /// <summary>The tribe played last.</summary>
   public TribeType Tribe {

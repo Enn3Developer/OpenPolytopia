@@ -1,0 +1,114 @@
+namespace OpenPolytopia;
+
+using Common;
+using Common.Gameplay;
+using Common.Network;
+using Common.Network.Packets;
+using Server;
+using Shouldly;
+using Xunit;
+
+/// <summary>Who goes away and comes back, and who shares a computer with others.</summary>
+public class CouchTest {
+  /// <summary>What comes for somebody who opens a match again: how they left it, the news, and how it is now.</summary>
+  private static async Task<(GameStatePacket Then, List<IPacket> News, GameStatePacket Now)> ComeBackAsync(TestClient player, ulong gameId) {
+    await player.SendAsync(new JoinGamePacket { GameId = gameId });
+    return await ReadStoryAsync(player, gameId);
+  }
+
+  private static async Task<(GameStatePacket Then, List<IPacket> News, GameStatePacket Now)> ReadStoryAsync(TestClient player, ulong gameId) {
+    var missed = await player.ExpectAsync<MissedPacket>(p => p.GameId == gameId);
+    var then = await player.ExpectAsync<GameStatePacket>(p => p.GameId == gameId);
+    List<IPacket> news = [];
+    for (var i = 0; i < missed.Count; i++) news.Add(await player.ExpectAsync<IPacket>(p => p is TurnStartedPacket or TroopMovedPacket or ChatMessagePacket or ReactionPacket or TroopTrainedPacket or TechResearchedPacket));
+    return (then, news, await player.ExpectAsync<GameStatePacket>(p => p.GameId == gameId));
+  }
+
+  [Fact]
+  public async Task TestWhoComesBackGetsToSeeWhatTheyMissed() {
+    await using var server = await TestServer.StartTempAsync();
+    using var match = await server.StartMatchAsync("away_clara", "away_dario");
+    await match.B.RequestAsync<MembershipResultPacket>(new LeaveGamePacket { GameId = match.Id });
+
+    // While Dario is out of the room, Clara says something and ends her turn.
+    await match.A.SendAsync(new ChatMessagePacket { GameId = match.Id, Text = "Take your time" });
+    await match.A.ExpectAsync<ChatMessagePacket>();
+    (await match.A.EndTurnAsync(match.Id)).Result.ShouldBe(GameActionResult.Ok);
+    await match.A.ExpectAsync<TurnStartedPacket>();
+
+    var (then, news, now) = await ComeBackAsync(match.B, match.Id);
+    (then.CurrentPlayer, now.CurrentPlayer).ShouldBe((1u, 2u));
+    news.Select(packet => packet.GetType()).ShouldBe([typeof(ChatMessagePacket), typeof(TurnStartedPacket)]);
+    then.Players.Single(p => p.PlayerId == 2).ResearchedTechs.ShouldBe(now.Players.Single(p => p.PlayerId == 2).ResearchedTechs);
+
+    // Now that he is there he has not missed anything.
+    await match.B.SendAsync(new JoinGamePacket { GameId = match.Id });
+    await match.B.ExpectAsync<GameStatePacket>(p => p.GameId == match.Id);
+    (await match.B.TryReceiveAsync<MissedPacket>(null, TimeSpan.FromMilliseconds(100))).ShouldBeNull();
+  }
+
+  [Fact]
+  public async Task TestFriendsShareAComputer() {
+    await using var server = await TestServer.StartTempAsync(house: TestGames.PASSWORD);
+    using var clara = await server.RegisterAsync("couch_clara");
+    var table = await clara.CreateLobbyAsync(maxPlayers: 2, timerMode: 2);
+    async Task<LobbyActionResult> SeatAsync(string name) =>
+      (await clara.RequestAsync<HostActionResponsePacket>(new SeatFriendPacket { LobbyId = table.LobbyId, Name = name, Tribe = uint.MaxValue })).Result;
+    (await SeatAsync("no spaces, please")).ShouldBe(LobbyActionResult.InvalidParameters);
+    (await SeatAsync("Dario")).ShouldBe(LobbyActionResult.Ok);
+    (await SeatAsync("Dario")).ShouldBe(LobbyActionResult.AlreadyJoinedLobby);
+    (await SeatAsync("Bea")).ShouldBe(LobbyActionResult.LobbyFull);
+    var lobby = (await clara.GetLobbiesAsync()).Lobbies.Single();
+    var dario = lobby.Players[1];
+    (dario.Name, dario.Ready, dario.Online, dario.IsBot).ShouldBe(("Dario", true, true, false));
+
+    // Clara puts him in another tribe because he asks her to, and he stays ready.
+    var tribe = (dario.Tribe + 1) % 12;
+    (await clara.RequestAsync<HostActionResponsePacket>(new ChangeSeatPacket { LobbyId = table.LobbyId, PlayerId = dario.PlayerId, Tribe = tribe })).Result.ShouldBe(LobbyActionResult.Ok);
+    (await clara.RequestAsync<HostActionResponsePacket>(new StartLobbyPacket { LobbyId = table.LobbyId })).Result.ShouldBe(LobbyActionResult.Ok);
+    var hers = await clara.ExpectAsync<GameStatePacket>(p => p.GameId == table.LobbyId, TimeSpan.FromSeconds(30));
+    hers.Players[1].Tribe.ShouldBe(tribe);
+    (await clara.EndTurnAsync(table.LobbyId)).Result.ShouldBe(GameActionResult.Ok);
+    (await clara.EndTurnAsync(table.LobbyId)).Result.ShouldBe(GameActionResult.NotYourTurn);
+
+    // It's Dario's turn: he takes the computer, and sees his own land from the beginning.
+    await clara.SendAsync(new SitDownPacket { GameId = table.LobbyId, PlayerId = 2 });
+    var sat = await clara.ExpectAsync<SatDownPacket>();
+    (sat.AccountId, sat.Name).ShouldBe((dario.PlayerId, "Dario"));
+    var (_, news, his) = await ReadStoryAsync(clara, table.LobbyId);
+    news.Single().ShouldBeOfType<TurnStartedPacket>().PlayerId.ShouldBe(2u);
+    his.FogMask.ShouldNotBe(hers.FogMask, "Not what Clara sees");
+    (await clara.EndTurnAsync(table.LobbyId)).Result.ShouldBe(GameActionResult.Ok);
+
+    // Then it's hers again, and in the lobby too.
+    await clara.SendAsync(new SitDownPacket { GameId = table.LobbyId, PlayerId = 1 });
+    (await clara.ExpectAsync<SatDownPacket>()).AccountId.ShouldBe(clara.AccountId);
+    await clara.SendAsync(new SitDownPacket { GameId = table.LobbyId, PlayerId = 2 });
+    await clara.ExpectAsync<SatDownPacket>();
+    await clara.SendAsync(new SitDownPacket());
+    (await clara.ExpectAsync<SatDownPacket>()).Name.ShouldBe(clara.Name);
+  }
+
+  [Fact]
+  public async Task TestNobodyTakesTheSeatOfSomebodyElseOnARealServer() {
+    await using var server = await TestServer.StartTempAsync();
+    using var match = await server.StartMatchAsync("real_clara", "real_dario");
+    await match.A.SendAsync(new SitDownPacket { GameId = match.Id, PlayerId = 2 });
+    (await match.A.TryReceiveAsync<SatDownPacket>(null, TimeSpan.FromMilliseconds(200))).ShouldBeNull();
+    (await match.A.EndTurnAsync(match.Id)).Result.ShouldBe(GameActionResult.Ok, "She is still herself");
+    var table = await match.A.CreateLobbyAsync();
+    (await match.A.RequestAsync<HostActionResponsePacket>(new SeatFriendPacket { LobbyId = table.LobbyId, Name = "Bea" })).Result.ShouldBe(LobbyActionResult.InvalidParameters);
+  }
+
+  [Fact]
+  public void TestALongAbsenceOnlyKeepsTheEnd() {
+    var absence = new Absence([1, 2, 3]);
+    var news = new ChatMessagePacket { Text = new string('x', 200) };
+    var count = 0;
+    while (!absence.IsTooLong) {
+      absence.Add(news);
+      count++;
+    }
+    count.ShouldBeInRange(100, 400);
+  }
+}

@@ -24,6 +24,7 @@ public partial class GameHud {
   private Label _roundLabel = null!;
   private Label _clockLabel = null!;
   private Control _overdueRow = null!;
+  private Control _awayPlaque = null!;
   private PanelContainer _unreadBadge = null!;
   private Label _unreadLabel = null!;
   private Button _nextUnitButton = null!;
@@ -194,8 +195,10 @@ public partial class GameHud {
     _endTurnButton.Pressed += HandleEndTurnPressed;
     _leaveSpectateButton = Ui.TokenButton("Leave", "FloatButton", "door", 36, () => OnLeaveSpectatePressed?.Invoke(), "Return to the lobby");
     _leaveSpectateButton.Visible = false;
-    var turn = Ui.Column(12, _nextUnitButton, _endTurnButton, _leaveSpectateButton);
-    foreach (var button in (Button[])[_nextUnitButton, _endTurnButton, _leaveSpectateButton]) button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
+    _awayPlaque = Ui.Panel("Plaque", Ui.Row(10, Ui.Token("hourglass", 32f), Ui.Text("While you were away", "OnWoodStrong")));
+    _awayPlaque.Visible = false;
+    var turn = Ui.Column(12, _awayPlaque, _nextUnitButton, _endTurnButton, _leaveSpectateButton);
+    foreach (var button in (Control[])[_awayPlaque, _nextUnitButton, _endTurnButton, _leaveSpectateButton]) button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
     Pin(turn, Control.LayoutPreset.BottomRight);
   }
 

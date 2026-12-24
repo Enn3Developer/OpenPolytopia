@@ -15,6 +15,8 @@ public partial class GameServer : IDisposable {
   /// <summary>How long the table of a live match stays there when nobody at it is connected.</summary>
   public static readonly TimeSpan ABANDONED_LOBBY_TIMEOUT = TimeSpan.FromMinutes(5);
   private static readonly TimeSpan BOT_UNSEEN_PAUSE = TimeSpan.FromMilliseconds(25);
+  /// <summary>Between two moves of a bot when nobody wants to wait: still enough to see that something is moving.</summary>
+  private static readonly TimeSpan BOT_HURRIED_PAUSE = TimeSpan.FromMilliseconds(90);
   private static readonly TimeSpan BOT_HURRY = TimeSpan.FromSeconds(15);
   /// <summary>Moves in a turn after which a bot stops taking its time.</summary>
   private const int BOT_PATIENCE = 10;
@@ -48,7 +50,8 @@ public partial class GameServer : IDisposable {
     if (unauthenticatedTimeout is { } timeout && timeout <= TimeSpan.Zero)
       throw new ArgumentOutOfRangeException(nameof(unauthenticatedTimeout), "Timeout must be positive");
     _lobbyManager = new() {
-      IsOnline = _authenticated.ContainsValue,
+      IsOnline = account => HousePassword != null || _authenticated.ContainsValue(account),
+      IsAtHome = () => HousePassword != null,
       IsNameTaken = name => _gameManager.Sessions.Any(match => match.Name == name)
     };
     _port = port;
@@ -147,6 +150,7 @@ public partial class GameServer : IDisposable {
   private void RegisterHandlers() {
     RegisterAccountHandlers();
     RegisterDailyHandlers();
+    RegisterCouchHandlers();
     _dispatcher.Register<SetNamePacket>(ManageSetName);
     _dispatcher.Register<GetLobbiesPacket>((c, _) =>
       SendTo(c.Id, new GetLobbiesResponsePacket { Lobbies = [.. _lobbyManager.Lobbies.Select(_lobbyManager.Look)] }));
@@ -263,6 +267,7 @@ public partial class GameServer : IDisposable {
     _dispatcher.Register<ChatMessagePacket>(ManageChatMessage);
     _dispatcher.Register<MapPingPacket>(ManageMapPing);
     _dispatcher.Register<ReactionPacket>(ManageReaction);
+    _dispatcher.Register<HurryPacket>(ManageHurry);
     OnAction<EndTurnPacket>(p => p.GameId, p => p.ExpectedTurn, r => new EndTurnResponsePacket { Result = r },
       (s, pid, p) => {
         var r = s.Game.EndTurn(pid);
@@ -288,6 +293,9 @@ public partial class GameServer : IDisposable {
       if (buildPacket(playerId, filtered) is not { } packet) continue;
       SendTo(connId, packet);
       isSeen = true;
+    }
+    foreach (var playerId in session.Absent) {
+      if (buildPacket(playerId, session.FilterUpdateFor(playerId, fullUpdate)) is { } missed) session.Miss(playerId, missed);
     }
     var news = buildPacket(0, fullUpdate);
     session.Record(news, fullUpdate);
@@ -333,7 +341,7 @@ public partial class GameServer : IDisposable {
     else {
       var session = FindSession(p.GameId, accountId);
       if (session == null || session.PlayerIdOfAccount(accountId) == 0) return;
-      BroadcastTo(session.ConnectionIds, outbound);
+      TellPlayers(session, outbound);
       if (!session.Game.Over && TalkOf(session).Answer(session, text) is { } answer) _ = LaterAsync(session.Id, match => Speak(match, answer));
     }
   }
@@ -406,6 +414,12 @@ public partial class GameServer : IDisposable {
     SendTo(c.Id, new MembershipResultPacket { GameId = p.GameId, Result = result });
   }
 
+  /// <summary>Something that is said at the table: whoever is away hears it when they come back.</summary>
+  private void TellPlayers(GameSession session, IPacket packet) {
+    BroadcastTo(session.ConnectionIds, packet);
+    foreach (var playerId in session.Absent) session.Miss(playerId, packet);
+  }
+
   private void NotifySpectatorsOnTurnAdvance(GameSession session) {
     if (session.RecordSpectatorSnapshot() && session.IsSpectatorDelayed && session.SpectatorConnections.Count > 0)
       BroadcastTo(session.SpectatorConnections, session.BuildSpectatorState());
@@ -425,8 +439,13 @@ public partial class GameServer : IDisposable {
 
   private void ManageJoinGame(NetworkConnection c, JoinGamePacket p) {
     var session = FindSession(p.GameId, AccountId(c));
-    if (session != null && session.Join(AccountId(c), c.Id)) {
+    if (session != null && session.Join(AccountId(c), c.Id, out var missed)) {
       var viewerId = session.PlayerIdOf(c.Id);
+      if (missed is { News.Count: > 0 }) {
+        SendTo(c.Id, new MissedPacket { GameId = session.Id, Count = (uint)missed.News.Count });
+        SendFrame(c.Id, missed.Then);
+        foreach (var news in missed.News) SendFrame(c.Id, news);
+      }
       SendTo(c.Id, viewerId != 0 ? session.BuildState(viewerId) : session.BuildState());
       SendClock(session, [c.Id]);
     }
@@ -561,6 +580,7 @@ public partial class GameServer : IDisposable {
       : session.ConnectionIds;
     Speak(session, TalkOf(session).SayGoodbye(session));
     _talks.Remove(session.Id);
+    _hurried.Remove(session.Id);
     BroadcastTo(recipients,
       new GameOverPacket { GameId = session.Id, Winner = (uint)session.Game.Winner, Players = last.Players });
   }
@@ -578,6 +598,7 @@ public partial class GameServer : IDisposable {
   /// about to run out. Long turns get faster towards the end.
   /// </summary>
   private TimeSpan PauseAfter(GameSession session, BotTurnContext turn, bool isSeen) {
+    if (_hurried.Contains(session.Id)) return BotPause < BOT_HURRIED_PAUSE ? BotPause : BOT_HURRIED_PAUSE;
     if (!isSeen || (session.Clock is { Mode: TurnTimerMode.Live } clock &&
                     clock.Remaining(_timeProvider.GetUtcNow()) < BOT_HURRY))
       return BotPause < BOT_UNSEEN_PAUSE ? BotPause : BOT_UNSEEN_PAUSE;
@@ -630,6 +651,7 @@ public partial class GameServer : IDisposable {
             NotifySpectatorsOnTurnAdvance(session);
             if (session.Game[session.Game.CurrentPlayer] is not { BotDifficulty: > 0, Alive: true }) {
               _botRunners.TryRemove(gameId, out _);
+              _hurried.Remove(gameId);
               done = true;
             }
           }

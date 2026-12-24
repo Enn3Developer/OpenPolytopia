@@ -161,6 +161,7 @@ public partial class GameServer {
   private void Kick(uint connection) => _outbox.Add(() => _server.Kick(connection));
   private void Broadcast(IPacket packet) => BroadcastTo(_authenticated.Keys, packet);
   private void SendTo(uint connection, IPacket packet) => BroadcastTo([connection], packet);
+  private void SendFrame(uint connection, byte[] frame) => _outbox.Add(() => _server.SendTo(connection, frame));
   private void BroadcastTo(IEnumerable<uint> connections, IPacket packet) {
     var recipients = connections.ToArray();
     var frame = PacketProtocol.FramePacket(packet);

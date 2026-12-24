@@ -16,8 +16,8 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
 
   private Task Until(Func<bool> done, string what) => FakeServer.UntilAsync(TestScene, done, what);
 
-  [Test]
-  public async Task TestANameIsEnoughAndTheMatchIsStillThereTomorrow() {
+  /// <summary>Plays in a home of its own, and leaves everything as it was.</summary>
+  private async Task AtHomeAsync(Func<NetworkNode, Task> play) {
     var (profiles, database) = (Profiles.FilePath, HomeServer.FilePath);
     var folder = Directory.CreateTempSubdirectory("openpolytopia-home-").FullName;
     (Profiles.FilePath, HomeServer.FilePath) = (Path.Combine(folder, "profiles.cfg"), Path.Combine(folder, "home.db"));
@@ -26,34 +26,7 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
     try {
       network.Open(new Profile(ServerAddress.Here, "Clara"));
       await Until(() => network.Authenticated, "Nobody asks for a password at home");
-      (network.AtHome, network.AccountName, network.Profile!.NeedsPassword).ShouldBe((true, "Clara", false));
-
-      var table = 0ul;
-      network.OnLobbyCreated += (_, id) => table = id;
-      network.CreateLobby(new CreateLobbyPacket { MaxPlayers = 2, WorldSize = 11, TimerMode = 2 });
-      await Until(() => table != 0, "The table has to be set");
-      network.AddBot(table, 2, uint.MaxValue, 0);
-      await Until(() => network.Lobbies.Any(l => l.Id == table && l.PlayersCount == 2), "The bot sits down");
-      network.StartLobby(table);
-      await Until(() => network.ActiveGameId == table, "The match has to start");
-      var state = network.ActiveGameState!;
-      (state.Turn, state.CurrentPlayer, state.Players.Count).ShouldBe((1u, 1u, 2));
-      network.ActiveGameClock.ShouldBeNull("There is no hurry");
-      network.EndTurn(table, 1);
-      await Until(() => network.MyGames.Any(g => g.GameId == table && (g.CurrentPlayer == 2 || g.Turn == 2)) || Ask(network), "The bot takes its turn");
-
-      // Closing the game and opening it again is like leaving the room and coming back.
-      network.Leave();
-      network.Authenticated.ShouldBeFalse();
-      network.Open(Profiles.All.Single());
-      await Until(() => network.Authenticated && network.MyGames.Count == 1, "The match is waiting on the table");
-      (network.MyGames[0].GameId, network.MyGames[0].TimerMode).ShouldBe((table, 2u));
-
-      // The same name on a computer that has forgotten the list finds the same matches.
-      network.Leave();
-      Profiles.Forget(Profiles.All.Single());
-      network.Open(new Profile(ServerAddress.Here, "clara"));
-      await Until(() => network.Authenticated && network.MyGames.Count == 1, "Names are enough");
+      await play(network);
     }
     finally {
       network.Leave();
@@ -62,6 +35,63 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
       (Profiles.FilePath, HomeServer.FilePath) = (profiles, database);
     }
   }
+
+  private async Task<ulong> SetTableAsync(NetworkNode network, uint seats) {
+    var table = 0ul;
+    network.OnLobbyCreated += (_, id) => table = id;
+    network.CreateLobby(new CreateLobbyPacket { MaxPlayers = seats, WorldSize = 11, TimerMode = 2 });
+    await Until(() => table != 0, "The table has to be set");
+    return table;
+  }
+
+  [Test]
+  public Task TestANameIsEnoughAndTheMatchIsStillThereTomorrow() => AtHomeAsync(async network => {
+    (network.AtHome, network.AccountName, network.Profile!.NeedsPassword).ShouldBe((true, "Clara", false));
+    var table = await SetTableAsync(network, 2);
+    network.AddBot(table, 2, uint.MaxValue, 0);
+    await Until(() => network.Lobbies.Any(l => l.Id == table && l.PlayersCount == 2), "The bot sits down");
+    network.StartLobby(table);
+    await Until(() => network.ActiveGameId == table, "The match has to start");
+    var state = network.ActiveGameState!;
+    (state.Turn, state.CurrentPlayer, state.Players.Count).ShouldBe((1u, 1u, 2));
+    network.ActiveGameClock.ShouldBeNull("There is no hurry");
+    network.EndTurn(table, 1);
+    await Until(() => network.MyGames.Any(g => g.GameId == table && (g.CurrentPlayer == 2 || g.Turn == 2)) || Ask(network), "The bot takes its turn");
+
+    // Closing the game and opening it again is like leaving the room and coming back.
+    network.Leave();
+    network.Authenticated.ShouldBeFalse();
+    network.Open(Profiles.All.Single());
+    await Until(() => network.Authenticated && network.MyGames.Count == 1, "The match is waiting on the table");
+    (network.MyGames[0].GameId, network.MyGames[0].TimerMode).ShouldBe((table, 2u));
+
+    // The same name on a computer that has forgotten the list finds the same matches.
+    network.Leave();
+    Profiles.Forget(Profiles.All.Single());
+    network.Open(new Profile(ServerAddress.Here, "clara"));
+    await Until(() => network.Authenticated && network.MyGames.Count == 1, "Names are enough");
+  });
+
+  [Test]
+  public Task TestTheComputerGoesFromOnePlayerToTheOther() => AtHomeAsync(async network => {
+    var clara = network.PlayerId;
+    var table = await SetTableAsync(network, 2);
+    network.SeatFriend(table, "Dario");
+    await Until(() => network.Lobbies.Any(l => l.Id == table && l.PlayersCount == 2), "Dario sits down");
+    network.StartLobby(table);
+    await Until(() => network.ActiveGameId == table, "The match has to start");
+    var hers = network.ActiveGameState!;
+    network.TakeMissed(table).ShouldBeNull("She has just come");
+    network.EndTurn(table, 1);
+    network.SitDown(table, 2);
+    await Until(() => network.ActiveGameState != hers, "Dario sees the match");
+    (network.PlayerId != clara, network.AccountName, network.ActiveGameState!.CurrentPlayer).ShouldBe((true, "Dario", 2u));
+    var missed = network.TakeMissed(table).ShouldNotBeNull("It began without him");
+    (missed.Then!.CurrentPlayer, missed.News.Count).ShouldBe((1u, 1));
+    network.TakeMissed(table).ShouldBeNull("Once is enough");
+    network.SitBack();
+    (network.PlayerId, network.AccountName).ShouldBe((clara, "Clara"));
+  });
 
   private static bool Ask(NetworkNode network) {
     if (Engine.GetProcessFrames() % 30 == 0) network.RefreshMyGames();

@@ -14,6 +14,16 @@ public partial class GameServer {
   private readonly Dictionary<uint, DateTimeOffset> _thrown = [];
   private static readonly TimeSpan BETWEEN_TOKENS = TimeSpan.FromSeconds(1.2);
 
+  /// <summary>Matches where nobody wants to wait for the bots, until it's the turn of a person.</summary>
+  private readonly HashSet<ulong> _hurried = [];
+
+  private void ManageHurry(NetworkConnection c, HurryPacket p) {
+    if (_gameManager[p.GameId] is not { } session || session.PlayerIdOf(c.Id) is not (> 0 and var playerId)) return;
+    if (session.Game[session.Game.CurrentPlayer] is not { BotDifficulty: > 0 }) return;
+    // Somebody else may want to see what they do.
+    if (HousePassword != null || session.Game.Players.All(p => p.BotDifficulty > 0 || !p.Alive || p.Id == playerId)) _hurried.Add(p.GameId);
+  }
+
   private BotTalk TalkOf(GameSession session) => _talks.TryGetValue(session.Id, out var talk) ? talk : _talks[session.Id] = new BotTalk();
 
   /// <summary>Everybody at the table hears it, or sees it: sometimes a token says it better.</summary>
@@ -23,13 +33,16 @@ public partial class GameServer {
       Throw(session, said.Bot, token);
       return;
     }
-    BroadcastTo(session.ConnectionIds, new ChatMessagePacket {
+    TellPlayers(session, new ChatMessagePacket {
       GameId = session.Id, SenderId = session.Accounts[said.Bot], SenderName = session.Names.GetValueOrDefault(said.Bot, ""), Text = said.Text
     });
   }
 
-  private void Throw(GameSession session, int playerId, Reaction reaction) =>
-    BroadcastTo(session.ConnectionIds.Concat(session.SpectatorConnections), new ReactionPacket { GameId = session.Id, PlayerId = (uint)playerId, Reaction = reaction });
+  private void Throw(GameSession session, int playerId, Reaction reaction) {
+    var token = new ReactionPacket { GameId = session.Id, PlayerId = (uint)playerId, Reaction = reaction };
+    TellPlayers(session, token);
+    BroadcastTo(session.SpectatorConnections, token);
+  }
 
   private void ManageReaction(NetworkConnection c, ReactionPacket p) {
     if (_gameManager[p.GameId] is not { } session || session.PlayerIdOf(c.Id) is not (> 0 and var playerId) || !Enum.IsDefined(p.Reaction)) return;

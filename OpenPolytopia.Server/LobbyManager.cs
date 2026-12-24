@@ -15,6 +15,8 @@ public class LobbyManager {
 
   /// <summary>Whether an account is connected right now. With nobody to ask, everybody is.</summary>
   public Func<uint, bool> IsOnline { get; init; } = _ => true;
+  /// <summary>Whether everybody is in the same room, where one person sets the table for all.</summary>
+  public Func<bool> IsAtHome { get; init; } = () => false;
   /// <summary>Whether a match has already gone away with a name. Two with the same one would be hard to tell apart.</summary>
   public Func<string, bool> IsNameTaken { get; init; } = _ => false;
 
@@ -105,7 +107,7 @@ public class LobbyManager {
     if (draft != lobby.TribeDraftMode) SettleTribes(lobby, validTribes);
     if (teams != lobby.Teams)
       for (var i = 0; i < lobby.Players.Count; i++) lobby.Players[i].TeamId = lobby.Teams == 0 ? (byte)0 : (byte)((i % lobby.Teams) + 1);
-    if (!same)
+    if (!same && !IsAtHome())
       foreach (var player in lobby.Players.Where(p => !p.IsBot)) player.Ready = false;
     StartIfReady(lobby);
     return LobbyActionResult.Ok;
@@ -126,13 +128,13 @@ public class LobbyManager {
     }
   }
 
-  /// <summary>The host changes the team of anybody, and also the tribe and the difficulty of a bot.</summary>
+  /// <summary>The host changes the team of anybody, and also the tribe and the difficulty of a bot. At home everybody tells the host what they want.</summary>
   public LobbyActionResult ChangeSeat(ChangeSeatPacket seat, uint requesterId, IReadOnlyList<uint> validTribes) {
     if (!TryGetHostedLobby(seat.LobbyId, requesterId, out var lobby, out var error)) return error;
     if (lobby[seat.PlayerId] is not { } player) return LobbyActionResult.NotInLobby;
     if (seat.TeamId > LobbyRules.MAX_TEAMS) return LobbyActionResult.InvalidParameters;
-    if (player.IsBot) {
-      if (seat.BotDifficulty is < 1 or > 4 || !validTribes.Contains(seat.Tribe)) return LobbyActionResult.InvalidParameters;
+    if (player.IsBot || (IsAtHome() && player != lobby.Host)) {
+      if ((player.IsBot ? seat.BotDifficulty is < 1 or > 4 : seat.BotDifficulty != 0) || !validTribes.Contains(seat.Tribe)) return LobbyActionResult.InvalidParameters;
       if (seat.Tribe != player.Tribe) {
         if (lobby.TribeDraftMode == MIRROR_MATCH) return LobbyActionResult.InvalidParameters;
         if (lobby.TribeDraftMode == UNIQUE_TRIBES && lobby.Players.Any(p => p.Tribe == seat.Tribe)) return LobbyActionResult.TribeTaken;
@@ -218,6 +220,13 @@ public class LobbyManager {
     lobby.Players.Add(player);
     return LobbyActionResult.Ok;
   }
+  /// <summary>The tribe that somebody has asked for if they can have it, or else one that nobody at the table plays.</summary>
+  public uint FreeTribe(LobbyData lobby, uint wanted, IReadOnlyList<uint> validTribes) {
+    var free = validTribes.Where(tribe => lobby.Players.All(p => p.Tribe != tribe)).ToList();
+    if (validTribes.Contains(wanted) && (lobby.TribeDraftMode != UNIQUE_TRIBES || free.Contains(wanted))) return wanted;
+    return free.Count > 0 ? free[Random.Shared.Next(free.Count)] : validTribes[Random.Shared.Next(validTribes.Count)];
+  }
+
   public LobbyActionResult SetTeam(ulong lobbyId, uint playerId, byte teamId) {
     if (teamId > LobbyRules.MAX_TEAMS) return LobbyActionResult.InvalidParameters;
     if (!TryGetOpenLobbyPlayer(lobbyId, playerId, out var lobby, out var player, out var error)) return error;

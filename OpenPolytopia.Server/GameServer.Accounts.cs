@@ -58,6 +58,7 @@ public partial class GameServer {
   private void DetachConnection(uint connectionId) {
     _unauthenticatedSince.Remove(connectionId);
     _thrown.Remove(connectionId);
+    _owners.Remove(connectionId);
     var known = _authenticated.Remove(connectionId, out var accountId);
     _playerNames.Remove(connectionId);
     _sessionTokens.Remove(connectionId);
@@ -84,31 +85,10 @@ public partial class GameServer {
       Games = [.. _gameManager.FindByAccount(AccountId(c)).Where(s => !s.Game.Over).Select(Describe)],
       ServerUnixMilliseconds = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds(),
     }));
-    _dispatcher.Register<JoinGamePacket>((c, p) => {
-      var session = FindSession(p.GameId, AccountId(c));
-      if (session != null && session.Join(AccountId(c), c.Id)) {
-        SendTo(c.Id, session.BuildState());
-        SendClock(session, [c.Id]);
-      }
-      else SendTo(c.Id, new GameStatePacket {
-        GameId = p.GameId, Result = session == null ? GameActionResult.GameNotFound : GameActionResult.NotInGame
-      });
-    });
     _dispatcher.Register<LeaveGamePacket>((c, p) => {
       var result = ResolveMember(c, p.GameId, out var session, out _);
       if (result == GameActionResult.Ok) session!.RemoveConnection(c.Id);
       SendTo(c.Id, new MembershipResultPacket { GameId = p.GameId, Result = result });
-    });
-    _dispatcher.Register<ResignGamePacket>((c, p) => {
-      var result = ResolveMember(c, p.GameId, out var session, out var playerId);
-      if (result == GameActionResult.Ok) result = session!.Game.Resign(playerId).Result;
-      SendTo(c.Id, new MembershipResultPacket { GameId = p.GameId, Result = result });
-      if (result != GameActionResult.Ok) return;
-      BroadcastTo(session!.ConnectionIds, new PlayerEliminatedPacket {
-        GameId = session.Id, PlayerId = (uint)playerId, Update = session.TakeUpdate()
-      });
-      if (session.Game.Over) EndGame(session);
-      else BroadcastTo(session.ConnectionIds, session.BuildState());
     });
   }
 

@@ -1,3 +1,4 @@
+// cspell:ignore Slerp
 namespace OpenPolytopia;
 
 using System;

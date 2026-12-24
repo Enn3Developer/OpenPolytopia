@@ -2401,7 +2401,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       host.AddChild(lobby);
       var lobbyButtons = new List<Button>();
       CollectNodes(lobby, lobbyButtons);
-      var playTabBtn = lobbyButtons.Single(b => b.Text == "Play");
+      var playTabBtn = lobbyButtons.Single(b => b.Text == "Play" && b.ToggleMode);
       var lbTabBtn = lobbyButtons.Single(b => b.Text == "Leaderboard");
       var histTabBtn = lobbyButtons.Single(b => b.Text == "Profile & History");
       lbTabBtn.EmitSignal(BaseButton.SignalName.Pressed);
