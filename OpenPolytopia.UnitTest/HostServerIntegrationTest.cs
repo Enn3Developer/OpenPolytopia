@@ -91,6 +91,35 @@ public class HostServerIntegrationTest {
   }
 
   [Fact]
+  public async Task TestABotGivesAdviceWithoutTouchingAnything() {
+    var time = new ManualTimeProvider(DateTimeOffset.UnixEpoch.AddYears(56));
+    await using var server = await TestServer.StartTempAsync(time);
+    using var clara = await server.RegisterAsync("advice_clara");
+    var table = await clara.CreateLobbyAsync(timerMode: 2);
+    await clara.RequestAsync<BotActionResponsePacket>(new AddBotPacket { LobbyId = table.LobbyId, Difficulty = 1, Tribe = uint.MaxValue });
+    await clara.SendAsync(new StartLobbyPacket { LobbyId = table.LobbyId });
+    var before = await clara.ExpectAsync<GameStatePacket>(timeout: TimeSpan.FromSeconds(30));
+    var advice = await clara.RequestAsync<AdvicePacket>(new AskAdvicePacket { GameId = table.LobbyId });
+    (advice.GameId, advice.Adviser).ShouldBe((table.LobbyId, 2u));
+    advice.Advice.ShouldNotBe(Advice.EndTurn, "At the beginning there is always something to do");
+    var after = await clara.GetStateAsync(table.LobbyId);
+    (after.Turn, after.CurrentPlayer, after.Players[0].Stars).ShouldBe((before.Turn, before.CurrentPlayer, before.Players[0].Stars));
+    after.Tiles.ShouldBe(before.Tiles);
+    after.Troops.ShouldBe(before.Troops);
+
+    // Not all the time, and not when it's somebody else's turn.
+    await clara.SendAsync(new AskAdvicePacket { GameId = table.LobbyId });
+    (await clara.TryReceiveAsync<AdvicePacket>(null, TimeSpan.FromMilliseconds(150))).ShouldBeNull();
+    time.Advance(TimeSpan.FromSeconds(1));
+    await clara.RequestAsync<AdvicePacket>(new AskAdvicePacket { GameId = table.LobbyId });
+
+    // People who play against each other have to think with their own heads.
+    using var match = await server.StartMatchAsync("advice_dario", "advice_bea");
+    await match.A.SendAsync(new AskAdvicePacket { GameId = match.Id });
+    (await match.A.TryReceiveAsync<AdvicePacket>(null, TimeSpan.FromMilliseconds(150))).ShouldBeNull();
+  }
+
+  [Fact]
   public async Task TestTokensAreThrownByWhoIsPlayingAndNotAllAtOnce() {
     var time = new ManualTimeProvider(DateTimeOffset.UnixEpoch.AddYears(56));
     await using var server = await TestServer.StartTempAsync(time);

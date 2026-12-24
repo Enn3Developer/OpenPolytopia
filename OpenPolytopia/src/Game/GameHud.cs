@@ -47,6 +47,9 @@ public partial class GameHud : CanvasLayer {
   private Tween? _toastTween;
   private Tween? _turnBannerTween;
 
+  /// <summary>Whether it's the match of the day.</summary>
+  public bool IsToday { get; set; }
+
   /// <summary>Whether several people are playing at this computer.</summary>
   public bool IsShared { get; set; }
 
@@ -83,6 +86,7 @@ public partial class GameHud : CanvasLayer {
   public event Action<Vector2I, uint>? OnCityRewardChosen;
   public event Action<string>? OnChatSubmitted;
   public event Action<Reaction>? OnReactionThrown;
+  public event Action? OnAdviceAsked;
   public event Action<string>? OnResearchPressed;
   public event Action? OnFocusCapitalPressed;
   public event Action<Vector2I>? OnMinimapJump;

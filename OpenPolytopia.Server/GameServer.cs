@@ -268,6 +268,7 @@ public partial class GameServer : IDisposable {
     _dispatcher.Register<MapPingPacket>(ManageMapPing);
     _dispatcher.Register<ReactionPacket>(ManageReaction);
     _dispatcher.Register<HurryPacket>(ManageHurry);
+    _dispatcher.Register<AskAdvicePacket>(ManageAskAdvice);
     OnAction<EndTurnPacket>(p => p.GameId, p => p.ExpectedTurn, r => new EndTurnResponsePacket { Result = r },
       (s, pid, p) => {
         var r = s.Game.EndTurn(pid);

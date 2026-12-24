@@ -52,7 +52,7 @@ public sealed class PlayerSnapshot {
   public required int Id { get; init; }
   public required TribeType Tribe { get; init; }
   public byte TeamId { get; init; }
-  public byte BotDifficulty { get; init; }
+  public byte BotDifficulty { get; set; }
   public required int Stars { get; init; }
   public required int Score { get; init; }
   public required bool Alive { get; init; }

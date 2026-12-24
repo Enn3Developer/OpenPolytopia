@@ -59,6 +59,7 @@ public partial class GameServer {
     _unauthenticatedSince.Remove(connectionId);
     _thrown.Remove(connectionId);
     _owners.Remove(connectionId);
+    _advised.Remove(connectionId);
     var known = _authenticated.Remove(connectionId, out var accountId);
     _playerNames.Remove(connectionId);
     _sessionTokens.Remove(connectionId);

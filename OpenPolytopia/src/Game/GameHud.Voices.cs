@@ -3,6 +3,7 @@ namespace OpenPolytopia;
 using System;
 using Common;
 using Common.Network.Packets;
+using System.Linq;
 using Godot;
 
 /// <summary>
@@ -21,7 +22,7 @@ public partial class GameHud {
 
   private VBoxContainer _voices = null!;
   private Control _reactionsPanel = null!;
-  private Button _reactionButton = null!;
+  private Button _reactionButton = null!, _adviceButton = null!;
 
   private void BuildVoices() {
     _voices = Ui.Column(10);
@@ -41,7 +42,11 @@ public partial class GameHud {
       button.IconAlignment = HorizontalAlignment.Center;
       tokens.AddChild(button);
     }
-    var panel = Ui.Panel("", tokens);
+    _adviceButton = Ui.TokenButton("Ask for advice", "SmallButton", "robot", 26, () => {
+      OpenSide(null);
+      OnAdviceAsked?.Invoke();
+    }, "One of the bots tells you what it would do (H)");
+    var panel = Ui.Panel("", Ui.Column(10, tokens, _adviceButton));
     panel.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
     panel.Visible = false;
     _side.AddChild(panel);
@@ -50,7 +55,22 @@ public partial class GameHud {
 
   public void ToggleReactions() {
     EnsureBuilt();
+    _adviceButton.Visible = CanAskAdvice;
     if (_lastState is { IsSpectator: false }) OpenSide(_reactionsPanel.Visible ? null : _reactionsPanel);
+  }
+
+  /// <summary>
+  /// Whether some bot could help without being unfair to somebody: it has to be the player's turn, with no other people in the
+  /// match, or only the ones around this computer. The match of the day is for one's own head.
+  /// </summary>
+  public bool CanAskAdvice =>
+    _lastState is { IsMyTurn: true } state && !IsToday && state.Players.Any(p => p is { IsBot: true, Alive: true }) &&
+    (IsShared || state.Players.All(p => p.IsBot || !p.Alive || p.PlayerId == state.MyPlayerId));
+
+  /// <summary>What a bot has to say to who has asked: it speaks even when bots have to be quiet.</summary>
+  public void ShowAdvice(GamePlayerData adviser, string words) {
+    EnsureBuilt();
+    ShowVoice(adviser, words);
   }
 
   /// <summary>Somebody has thrown a token on their coaster.</summary>

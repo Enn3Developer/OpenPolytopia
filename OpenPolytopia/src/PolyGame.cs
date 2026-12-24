@@ -171,6 +171,10 @@ public partial class PolyGame : Node3D {
         _hud.ToggleMinimap();
         GetViewport().SetInputAsHandled();
         break;
+      case Key.H:
+        if (_hud.CanAskAdvice) AskAdvice();
+        GetViewport().SetInputAsHandled();
+        break;
       case Key.E:
         _hud.ToggleReactions();
         GetViewport().SetInputAsHandled();
@@ -223,6 +227,7 @@ public partial class PolyGame : Node3D {
     Hear<ChatMessagePacket>(heard => _network.OnChatMessage += heard, heard => _network.OnChatMessage -= heard, OnChatMessage);
     Sub(() => _network.OnMapPing += OnMapPing, () => _network.OnMapPing -= OnMapPing);
     Hear<ReactionPacket>(heard => _network.OnReaction += heard, heard => _network.OnReaction -= heard, OnReaction);
+    Sub(() => _network.OnAdvice += OnAdvice, () => _network.OnAdvice -= OnAdvice);
     Hear<TurnStartedPacket>(heard => _network.OnTurnStarted += heard, heard => _network.OnTurnStarted -= heard, OnTurnStarted);
     Hear<PlayerEliminatedPacket>(heard => _network.OnPlayerEliminated += heard, heard => _network.OnPlayerEliminated -= heard, OnPlayerEliminated);
     Hear<GameOverPacket>(heard => _network.OnGameOver += heard, heard => _network.OnGameOver -= heard, OnGameOver);
@@ -281,6 +286,7 @@ public partial class PolyGame : Node3D {
     _hud.OnReactionThrown += reaction => {
       if (_state.GameId != 0) _network.Throw(_state.GameId, reaction);
     };
+    _hud.OnAdviceAsked += AskAdvice;
     _hud.OnChatSubmitted += text => {
       if (_state.GameId != 0) _network.SendChatMessage(_state.GameId, text);
     };
@@ -349,6 +355,7 @@ public partial class PolyGame : Node3D {
 
     if (_selectedTile is { } sel && !_state.IsInside(sel)) _selectedTile = null;
     _hud.IsShared = IsShared;
+    _hud.IsToday = _network.Daily is { } daily && daily.GameId == _state.GameId;
     RecomputeSelectionAndRefresh();
 
     if (_state.Over) {
@@ -654,6 +661,21 @@ public partial class PolyGame : Node3D {
     if (packet.GameId != _state.GameId || _state.GetPlayer(packet.PlayerId) is not { } player) return;
     if (player.IsBot && Settings.Instance is { BotsTalk: false }) return;
     _hud.ShowReaction(player, packet.Reaction);
+  }
+
+  private void AskAdvice() {
+    if (_state.IsMyTurn && !IsCatchingUp) _network.AskAdvice(_state.GameId);
+  }
+
+  /// <summary>Somebody at the table has an idea: the piece it's about comes up, and the place where it should go is marked.</summary>
+  private void OnAdvice(AdvicePacket packet) {
+    if (packet.GameId != _state.GameId || !_state.IsMyTurn || _state.GetPlayer(packet.Adviser) is not { } adviser) return;
+    _hud.ShowAdvice(adviser, WordsOfAdvice.For(_state, packet));
+    if (packet.Advice is Advice.EndTurn or Advice.Research or Advice.Diplomacy || !_state.IsInside(packet.From) || !_state.IsInside(packet.To)) return;
+    var isAboutUnit = _state.Troops[packet.From].IsValid() && packet.Advice is not (Advice.Train or Advice.Build or Advice.Reward);
+    if (_selectedTile != packet.From || _looksAtGround == isAboutUnit) SelectTile(packet.From, ground: !isAboutUnit);
+    _camera.FocusOnTile(packet.To, instant: false);
+    _board.SpawnMapPing(packet.To, TechCatalog.PlayerColor(adviser.PlayerId), 0);
   }
 
   private void OnMapPing(MapPingPacket packet) {
