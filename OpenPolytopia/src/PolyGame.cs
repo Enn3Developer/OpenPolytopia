@@ -86,6 +86,7 @@ public partial class PolyGame : Node3D {
     MusicPlayer.Instance?.Play(Mood.Match);
 
     BuildLid();
+    BuildCamera();
     if (_network.ActiveGameState is { Result: GameActionResult.Ok } active) {
       ShowMatch(active);
       if (_network.ActiveGameClock is { } clock && clock.GameId == active.GameId) ApplyClock(clock);
@@ -178,6 +179,10 @@ public partial class PolyGame : Node3D {
         break;
       case Key.G:
         _hud.ToggleMinimap();
+        GetViewport().SetInputAsHandled();
+        break;
+      case Key.P:
+        TakePicture();
         GetViewport().SetInputAsHandled();
         break;
       case Key.H:
@@ -306,6 +311,7 @@ public partial class PolyGame : Node3D {
       if (_state.IsMyTurn) _network.SendDiplomacyAction(_state.GameId, _state.Turn, targetId, (byte)action);
     };
     _hud.OnFocusCapitalPressed += FocusCapital;
+    _hud.OnPicturePressed += TakePicture;
     _hud.OnNextUnitPressed += FocusNextUnactedUnit;
     _hud.OnMinimapJump += tile => _camera.FocusOnTile(tile, instant: false);
 

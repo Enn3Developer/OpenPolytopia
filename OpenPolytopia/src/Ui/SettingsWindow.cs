@@ -16,6 +16,7 @@ internal sealed partial class SettingsWindow : Control {
     ("T", "Technologies"),
     ("G", "Map"),
     ("C", "Go to your capital"),
+    ("P", "Take a picture of the table"),
     ("E", "Throw a token on the table"),
     ("H", "Ask a bot for advice"),
     ("Alt + click", "Point at a tile for your team"),

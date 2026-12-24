@@ -89,6 +89,7 @@ public partial class GameHud : CanvasLayer {
   public event Action? OnAdviceAsked;
   public event Action<string>? OnResearchPressed;
   public event Action? OnFocusCapitalPressed;
+  public event Action? OnPicturePressed;
   public event Action<Vector2I>? OnMinimapJump;
   public event Action<uint, DiplomacyAction>? OnDiplomacyActionPressed;
   public event Action? OnLeaveSpectatePressed;
