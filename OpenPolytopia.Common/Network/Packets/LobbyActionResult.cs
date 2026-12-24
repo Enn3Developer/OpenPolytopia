@@ -14,4 +14,11 @@ public enum LobbyActionResult : byte {
   InvalidParameters = 7,
   TooManyLobbies = 8,
   TribeTaken = 9,
+  /// <summary>There are more players at the table than the new rules have room for.</summary>
+  NoRoom = 10,
+  NotEnoughPlayers = 11,
+  NotEverybodyReady = 12,
+  /// <summary>Everybody is on the same side.</summary>
+  OneTeam = 13,
+  NotHost = 14,
 }

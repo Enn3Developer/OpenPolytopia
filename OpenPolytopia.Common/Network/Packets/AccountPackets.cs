@@ -43,6 +43,83 @@ public partial class GetMyGamesPacket : IPacket { }
 [GeneratedPacket]
 public partial class MyGamesPacket : IPacket {
   [PacketField] public ulong[] GameIds = [];
+  /// <summary>What is going on in the ones that are not over.</summary>
+  [PacketField] public List<MyGameInfo> Games { get; set; } = [];
+  [PacketField] public long ServerUnixMilliseconds;
+}
+
+/// <summary>Somebody in a match, as they are told to the others before opening it.</summary>
+public class GamePlayerInfo : INetworkSerializable {
+  public uint PlayerId;
+  public uint AccountId;
+  public string Name = "";
+  public uint Tribe;
+  public byte TeamId;
+  public bool Alive;
+  public bool IsBot;
+
+  public void Serialize(List<byte> bytes) {
+    PlayerId.Serialize(bytes);
+    AccountId.Serialize(bytes);
+    Name.Serialize(bytes);
+    Tribe.Serialize(bytes);
+    TeamId.Serialize(bytes);
+    Alive.Serialize(bytes);
+    IsBot.Serialize(bytes);
+  }
+
+  public void Deserialize(byte[] bytes, ref uint index) {
+    PlayerId.Deserialize(bytes, ref index);
+    AccountId.Deserialize(bytes, ref index);
+    Name = StringSerialization.Read(bytes, ref index);
+    Tribe.Deserialize(bytes, ref index);
+    TeamId.Deserialize(bytes, ref index);
+    Alive.Deserialize(bytes, ref index);
+    IsBot.Deserialize(bytes, ref index);
+  }
+}
+
+/// <summary>A match of the account that is still being played.</summary>
+public class MyGameInfo : INetworkSerializable {
+  public ulong GameId;
+  public string Name = "";
+  public uint Turn;
+  public uint WorldSize;
+  public uint GameMode;
+  public uint MapType;
+  /// <summary>Turn timer: 0 for Live, 1 for 24-hour turns.</summary>
+  public uint TimerMode;
+  /// <summary>Whose turn it is.</summary>
+  public uint CurrentPlayer;
+  /// <summary>When the turn runs out, 0 if it doesn't.</summary>
+  public long DeadlineUnixMilliseconds;
+  public List<GamePlayerInfo> Players = [];
+
+  public void Serialize(List<byte> bytes) {
+    GameId.Serialize(bytes);
+    Turn.Serialize(bytes);
+    WorldSize.Serialize(bytes);
+    GameMode.Serialize(bytes);
+    MapType.Serialize(bytes);
+    TimerMode.Serialize(bytes);
+    CurrentPlayer.Serialize(bytes);
+    DeadlineUnixMilliseconds.Serialize(bytes);
+    Players.Serialize(bytes);
+    Name.Serialize(bytes);
+  }
+
+  public void Deserialize(byte[] bytes, ref uint index) {
+    GameId.Deserialize(bytes, ref index);
+    Turn.Deserialize(bytes, ref index);
+    WorldSize.Deserialize(bytes, ref index);
+    GameMode.Deserialize(bytes, ref index);
+    MapType.Deserialize(bytes, ref index);
+    TimerMode.Deserialize(bytes, ref index);
+    CurrentPlayer.Deserialize(bytes, ref index);
+    DeadlineUnixMilliseconds.Deserialize(bytes, ref index);
+    Players.Deserialize(bytes, ref index);
+    Name = StringSerialization.Read(bytes, ref index);
+  }
 }
 
 /// <summary>Opens an existing game membership and subscribes to updates.</summary>

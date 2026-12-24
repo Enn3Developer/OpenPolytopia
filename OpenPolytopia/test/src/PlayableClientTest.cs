@@ -1546,7 +1546,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       rematchPressed.ShouldBeTrue();
 
       // 4. Lobby Mode & Map selectors
-      var network = new NetworkNode();
+      var network = new NetworkNode { AutoConnect = false };
       host.AddChild(network);
       var lobby = new Lobby();
       host.AddChild(lobby);
@@ -1558,8 +1558,8 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
         .ToHashSet(StringComparer.Ordinal);
 
       allOptionTexts.ShouldContain("Might");
-      allOptionTexts.ShouldContain("Perfection (30T)");
-      allOptionTexts.ShouldContain("Glory (10k)");
+      allOptionTexts.ShouldContain("Perfection");
+      allOptionTexts.ShouldContain("Glory");
       allOptionTexts.ShouldContain("Continents");
       allOptionTexts.ShouldContain("Dryland");
       allOptionTexts.ShouldContain("Lakes");
@@ -1659,7 +1659,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     TestScene.AddChild(host);
     try {
       // Verify Lobby lists all 15 Tribes.
-      var network = new NetworkNode();
+      var network = new NetworkNode { AutoConnect = false };
       host.AddChild(network);
       var lobby = new Lobby();
       host.AddChild(lobby);
@@ -1865,7 +1865,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       submittedChat.ShouldBe("GL HF!");
 
       // Verify Lobby mounts cleanly with Global Chat controls.
-      var network = new NetworkNode();
+      var network = new NetworkNode { AutoConnect = false };
       host.AddChild(network);
       var lobby = new Lobby();
       host.AddChild(lobby);
@@ -2020,23 +2020,13 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       var endTurnBtn = buttons.Single(b => b.Text == "End Turn");
       endTurnBtn.Visible.ShouldBeFalse();
 
-      // 5. Lobby Custom Lobby controls (Draft, Team, Fog, Spec, Seed) & Active Games (Spectate).
-      var network = new NetworkNode();
+      // 5. The lobby has a tab for the matches of the others.
+      var network = new NetworkNode { AutoConnect = false };
       host.AddChild(network);
       var lobby = new Lobby();
       host.AddChild(lobby);
-
-      var lobbyLabels = new List<Label>();
-      CollectNodes(lobby, lobbyLabels);
-      lobbyLabels.Any(l => l.Text == "Draft:").ShouldBeTrue();
-      lobbyLabels.Any(l => l.Text == "Team:").ShouldBeTrue();
-      lobbyLabels.Any(l => l.Text == "Seed:").ShouldBeTrue();
-      lobbyLabels.Any(l => l.Text == "Active Games (Spectate)").ShouldBeTrue();
-
       var lobbyButtons = new List<Button>();
       CollectNodes(lobby, lobbyButtons);
-      lobbyButtons.Any(b => b.Text == "Fog").ShouldBeTrue();
-      lobbyButtons.Any(b => b.Text == "Spec").ShouldBeTrue();
       lobbyButtons.Any(b => b.Text == "Spectate").ShouldBeTrue();
     }
     finally {
@@ -2404,20 +2394,13 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       replayLabels.Single(l => l.Text == "This match was not recorded").Visible.ShouldBeTrue();
       replay.Close();
 
-      // 4. Lobby: 15 tribes, + Add Bot / Remove Bot, Play / Leaderboard / Profile & History tabs.
-      var network = new NetworkNode();
+      // 4. Lobby: Play / Leaderboard / Profile & History tabs.
+      var network = new NetworkNode { AutoConnect = false };
       host.AddChild(network);
       var lobby = new Lobby();
       host.AddChild(lobby);
-
-      var lobbyOptions = new List<OptionButton>();
-      CollectNodes(lobby, lobbyOptions);
-      lobbyOptions.Any(ob => ob.ItemCount == 16).ShouldBeTrue("Bot tribe selector must contain Random + all 15 tribes");
-
       var lobbyButtons = new List<Button>();
       CollectNodes(lobby, lobbyButtons);
-      lobbyButtons.Any(b => b.Text == "+ Add Bot").ShouldBeTrue();
-      lobbyButtons.Any(b => b.Text == "Remove Bot").ShouldBeTrue();
       var playTabBtn = lobbyButtons.Single(b => b.Text == "Play");
       var lbTabBtn = lobbyButtons.Single(b => b.Text == "Leaderboard");
       var histTabBtn = lobbyButtons.Single(b => b.Text == "Profile & History");

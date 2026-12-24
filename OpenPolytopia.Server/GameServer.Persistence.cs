@@ -10,38 +10,84 @@ public partial class GameServer {
   private readonly ServerStore _store;
   private static readonly JsonSerializerOptions _json = new() { IncludeFields = true };
   private readonly List<Action> _outbox = [];
-  private string? _savedState;
+  /// <summary>The only thing that doesn't belong to a lobby or to a match, as the database has it.</summary>
+  private string? _savedServer;
   private readonly Dictionary<uint, string> _pendingRenames = new();
 
   private sealed record SavedSession(ulong Id, GameSnapshot Game, Dictionary<int, uint> Accounts,
     Dictionary<int, string> Names, TurnClockState? Clock, List<OldReplayFrame>? ReplayFrames = null,
-    byte[]? Recording = null);
-  private sealed record SavedServer(int Version, ulong NextLobbyId, List<LobbyData> Lobbies, List<SavedSession> Games);
+    byte[]? Recording = null, string? Name = null);
+  private sealed record SavedServer(int Version, ulong NextLobbyId);
+
+  /// <summary>
+  /// Gets told about lobbies and matches that have changed without anybody saving them. Looking for them costs as much as
+  /// saving everything at every move, so nobody looks unless somebody wants to know: the tests do.
+  /// </summary>
+  public Action<string>? OnForgotten { get; init; }
 
   private static SavedSession SaveSession(GameSession s) => new(s.Id, s.Game.ToSnapshot(), new(s.Accounts), new(s.Names),
-    s.Clock?.ToSnapshot(), Recording: s.Recording);
-  private string CaptureState(bool includeCompleted = true) => JsonSerializer.Serialize(new SavedServer(2,
-    _lobbyManager.LastId, [.. _lobbyManager.Lobbies],
-    [.. _gameManager.Sessions.Where(s => includeCompleted || !s.Game.Over).Select(SaveSession)]), _json);
+    s.Clock?.ToSnapshot(), Recording: s.Recording, Name: s.Name);
+  private static string Write(GameSession session) => JsonSerializer.Serialize(SaveSession(session), _json);
+  private static string Write(LobbyData lobby) => JsonSerializer.Serialize(lobby, _json);
+  private static T Read<T>(string row) => JsonSerializer.Deserialize<T>(row, _json) ?? throw new InvalidDataException("Empty saved state");
 
-  private void RestoreState(string? json) {
-    if (json == null) return;
-    var state = JsonSerializer.Deserialize<SavedServer>(json, _json) ?? throw new InvalidDataException("Empty server state");
-    if (state.Version is not (1 or 2)) throw new InvalidDataException("Unsupported server state version");
-    var nextLobbies = new LobbyManager();
-    nextLobbies.Restore(state.NextLobbyId, state.Lobbies);
-    var nextGames = new GameManager();
-    foreach (var saved in state.Games) nextGames.Restore(RestoreSession(saved, state.Version == 1));
-    _lobbyManager = nextLobbies;
-    _gameManager = nextGames;
-    _savedState = state.Version == 1 ? CaptureState() : json;
+  private void RestoreState() {
+    var stored = _store.LoadState();
+    if (stored.Server == null) return;
+    var server = Read<SavedServer>(stored.Server);
+    if (server.Version is not (1 or 2)) throw new InvalidDataException("Unsupported server state version");
+    _lobbyManager.Restore(server.NextLobbyId, stored.Lobbies.Values.Select(Read<LobbyData>));
+    foreach (var row in stored.Games.Values) {
+      var saved = Read<SavedSession>(row);
+      // The ones of 0.3 don't have a name yet.
+      _gameManager.Restore(RestoreSession(saved with { Name = saved.Name ?? _lobbyManager.NewName() }, server.Version == 1));
+    }
+    _savedServer = stored.Server;
+    _lobbyManager.Rows.Load(stored.Lobbies);
+    _gameManager.Rows.Load(stored.Games);
+  }
+
+  /// <summary>
+  /// Writes whatever is different from what the database says, and nothing else. It goes in all together: if the server dies
+  /// half way through, it's as if the last action had never been.
+  /// </summary>
+  private void Save() {
+    var finishedAt = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
+    var over = _gameManager.Sessions.Where(s => s.Game.Over).ToArray();
+    foreach (var session in over) _gameManager.RemoveGame(session.Id);
+    if (OnForgotten != null) {
+      foreach (var id in _lobbyManager.Rows.Forgotten(Write)) OnForgotten($"lobby {id}");
+      foreach (var id in _gameManager.Rows.Forgotten(Write)) OnForgotten($"game {id}");
+    }
+
+    var server = JsonSerializer.Serialize(new SavedServer(2, _lobbyManager.LastId), _json);
+    var changes = new StateChanges {
+      Server = server == _savedServer ? null : server,
+      Lobbies = _lobbyManager.Rows.Changes(Write),
+      Games = _gameManager.Rows.Changes(Write),
+      Renames = _pendingRenames,
+      // The recording of a finished match has a place of its own.
+      CompletedGames = [.. over.Select(s => new ArchivedGame(s.Id,
+        JsonSerializer.Serialize(SaveSession(s) with { Recording = null }, _json), [.. s.Accounts.Values]))],
+      CompletedMatches = [.. over.Select(s => s.BuildCompletedMatchRecord(finishedAt))]
+    };
+    if (!changes.IsEmpty) _store.SaveState(changes);
+    _savedServer = server;
+    _lobbyManager.Rows.Commit(changes.Lobbies);
+    _gameManager.Rows.Commit(changes.Games);
+  }
+
+  /// <summary>Forgets whatever has happened since the last time that everything was saved.</summary>
+  private void Undo() {
+    _lobbyManager.Undo(Read<SavedServer>(_savedServer!).NextLobbyId, Read<LobbyData>);
+    _gameManager.Rows.Undo(row => RestoreSession(Read<SavedSession>(row)));
   }
 
   private GameSession RestoreSession(SavedSession saved, bool legacy = false) {
     var troops = new TroopManager(saved.Game.GridSize);
     troops.RegisterTroops(_gameData.TroopsSerializedData);
     var game = Game.Restore(saved.Game, troops, _gameData.Tribes, _gameData.Buildings, _gameData.TechTreeDefinition);
-    var session = new GameSession(saved.Id, game, saved.Accounts, saved.Names);
+    var session = new GameSession(saved.Id, game, saved.Accounts, saved.Names) { Name = saved.Name ?? "" };
     session.ResumeRecording(saved.Recording, saved.ReplayFrames);
     if (saved.Clock != null) session.Clock = TurnClock.FromSnapshot(saved.Clock);
     else if (!game.Over) {
@@ -56,16 +102,18 @@ public partial class GameServer {
   private GameSession? FindSession(ulong id, uint accountId) {
     if (_gameManager[id] is { } active) return active;
     if (_store.LoadCompletedGame(id, accountId) is not { } json) return null;
-    var saved = JsonSerializer.Deserialize<SavedSession>(json, _json) ?? throw new InvalidDataException("Empty completed game");
-    var session = RestoreSession(saved);
+    var session = RestoreSession(Read<SavedSession>(json));
     return session.Game.Over ? session : throw new InvalidDataException("Archived game is still active");
   }
 
-  private async Task WithStateAsync(Func<Task> action, bool stateMayChange = true) {
+  /// <summary>
+  /// Everything that happens on the server goes through here, one thing at a time: what it changes is saved, and only then
+  /// anybody hears about it. If something goes wrong, nothing has happened.
+  /// </summary>
+  private async Task WithStateAsync(Func<Task> action) {
     if (_cts.IsCancellationRequested) return;
     await _stateLock.WaitAsync();
     if (_cts.IsCancellationRequested) { _stateLock.Release(); return; }
-    string? before = null;
     var committed = false;
     var names = new Dictionary<uint, string>(_playerNames);
     var accounts = new Dictionary<uint, uint>(_authenticated);
@@ -76,43 +124,25 @@ public partial class GameServer {
     var spectators = _gameManager.Sessions.Where(s => s.SpectatorConnections.Count != 0)
       .ToDictionary(s => s.Id, s => s.SpectatorConnections.ToArray());
     try {
-      before = _savedState ??= CaptureState();
       var now = _timeProvider.GetUtcNow();
-      var changes = stateMayChange || _lobbyManager.Lobbies.Any(l => l.Starting) ||
-        _gameManager.Sessions.Any(s => !s.Game.Over && s.Clock?.Mode == TurnTimerMode.Live && s.Clock.IsExpired(now));
       EvictUnauthenticated(now);
       ProcessTimers(now);
       await action();
       SynchronizeClocks(_timeProvider.GetUtcNow());
-      var finishedAt = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
-      var completedSessions = _gameManager.Sessions.Where(s => s.Game.Over).ToArray();
-      var completed = completedSessions.Select(s =>
-        // The recording of a finished match has a place of its own.
-        new ArchivedGame(s.Id, JsonSerializer.Serialize(SaveSession(s) with { Recording = null }, _json),
-          s.Accounts.Values.ToArray())).ToArray();
-      var completedMatches = completedSessions.Select(s => s.BuildCompletedMatchRecord(finishedAt)).ToArray();
-      var after = changes || completed.Length != 0 ? CaptureState(false) : before;
-      if (after != before || _pendingRenames.Count != 0 || completed.Length != 0)
-        _store.SaveState(after, _pendingRenames, completed, completedMatches);
-      _savedState = after;
+      Save();
       committed = true;
-      foreach (var game in completed) _gameManager.RemoveGame(game.Id);
       foreach (var send in _outbox) send();
     }
     catch {
       if (committed) throw;
-      try { RestoreState(before); }
+      try { Undo(); }
       catch { Stop(); throw; }
       RestoreDict(_authenticated, accounts);
       RestoreDict(_sessionTokens, tokens);
       RestoreDict(_playerNames, names);
       RestoreDict(_unauthenticatedSince, unauthenticated);
-      foreach (var (id, connections) in attachments)
-        foreach (var (playerId, connectionId) in connections)
-          _gameManager[id]!.Join(_gameManager[id]!.Accounts[playerId], connectionId);
-      foreach (var (id, connIds) in spectators)
-        if (_gameManager[id] is { } restored)
-          foreach (var connId in connIds) restored.AddSpectator(connId);
+      foreach (var session in _gameManager.Sessions)
+        session.Reconnect(attachments.GetValueOrDefault(session.Id, []), spectators.GetValueOrDefault(session.Id, []));
       throw;
     }
     finally {

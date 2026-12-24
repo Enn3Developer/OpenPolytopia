@@ -1,7 +1,5 @@
 namespace OpenPolytopia;
 
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
@@ -10,7 +8,6 @@ using Server;
 using Shouldly;
 
 public class MegaQaIntegrationTest {
-  private static readonly JsonSerializerOptions _json = new() { IncludeFields = true };
   private static readonly Vector2I[] _neighbors = [
     new(-1, -1), new(0, -1), new(1, -1),
     new(-1, 0), new(1, 0),
@@ -179,7 +176,7 @@ public class MegaQaIntegrationTest {
 
     // Step B: Replace the persisted game snapshot with a deterministic 11x11 test board.
     var crafted = BuildDeterministicBoard();
-    ReplacePersistedGame(db.Path, gameId, crafted.ToSnapshot());
+    db.ReplaceGame(gameId, crafted.ToSnapshot());
 
     GameStatePacket beforeRestart;
     await using (var second = await TestServer.StartAsync(db.Path)) {
@@ -853,16 +850,6 @@ public class MegaQaIntegrationTest {
       }
     }
     return cityId;
-  }
-
-  private static void ReplacePersistedGame(string dbPath, ulong gameId, GameSnapshot snapshot) {
-    using var store = new ServerStore(dbPath);
-    var jsonText = store.LoadState().ShouldNotBeNull();
-    var root = JsonNode.Parse(jsonText).ShouldNotBeNull();
-    var games = root["Games"]!.AsArray();
-    var match = games.FirstOrDefault(g => g?["Id"]?.GetValue<ulong>() == gameId).ShouldNotBeNull();
-    match["Game"] = JsonSerializer.SerializeToNode(snapshot, _json);
-    store.SaveState(root.ToJsonString(_json));
   }
 
   private static async Task<ulong> CreateTribeMatchAsync(TestClient host, TestClient guest, TribeType hostTribe,

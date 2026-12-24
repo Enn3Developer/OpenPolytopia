@@ -1,7 +1,5 @@
 namespace OpenPolytopia;
 
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
@@ -273,13 +271,7 @@ public class GameServerIntegrationTest {
     crafted[1]!.TechTree.Research("spiritualism").ShouldBeTrue();
     aliceCap = cap1Pos;
 
-    var json = new JsonSerializerOptions { IncludeFields = true };
-    using (var store = new ServerStore(db.Path)) {
-      var root = JsonNode.Parse(store.LoadState().ShouldNotBeNull()).ShouldNotBeNull();
-      var match = root["Games"]!.AsArray().First(g => g?["Id"]?.GetValue<ulong>() == gameId).ShouldNotBeNull();
-      match["Game"] = JsonSerializer.SerializeToNode(crafted.ToSnapshot(), json);
-      store.SaveState(root.ToJsonString(json));
-    }
+    db.ReplaceGame(gameId, crafted.ToSnapshot());
 
     await using (var second = await TestServer.StartAsync(db.Path)) {
       using var alice = await second.ResumeAsync(aliceToken);

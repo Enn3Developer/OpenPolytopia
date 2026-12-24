@@ -304,7 +304,10 @@ public partial class TileActionAppliedPacket : IPacket {
 
 [GeneratedPacket]
 public partial class ChatMessagePacket : IPacket {
+  /// <summary>Match that it is for, or 0.</summary>
   [PacketField] public ulong GameId;
+  /// <summary>Lobby that it is for, or 0. With neither of the two it is for everybody.</summary>
+  [PacketField] public ulong LobbyId;
   [PacketField] public uint SenderId;
   [PacketField] public string SenderName = "";
   [PacketField] public string Text = "";

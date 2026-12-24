@@ -8,17 +8,15 @@ using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
 
-/// <summary>What fills the lobby: rows of lobbies and games, seats, rankings, past matches and messages.</summary>
+/// <summary>What fills the lobby: rows of tables and matches, rankings, past matches and messages.</summary>
 public partial class Lobby {
   private const int HEADS_SHOWN = 6;
-  /// <summary>Up to this many players sit on large chairs.</summary>
-  private const int FEW_PLAYERS = 4;
 
   private Button _bracket1v1Button = null!, _bracketFfaButton = null!, _bracketTeamButton = null!;
   private VBoxContainer _leaderboardRows = null!, _historyRows = null!;
   private Label _leaderboardStatusLabel = null!, _historyStatusLabel = null!;
   private Label _elo1v1Label = null!, _eloFfaLabel = null!, _eloTeamLabel = null!, _recordLabel = null!, _bestScoreLabel = null!;
-  private int _unreadChat;
+  private int _unreadChat, _unreadTalk;
 
   // Tabs ---------------------------------------------------------------------------------------------------------
 
@@ -47,165 +45,129 @@ public partial class Lobby {
         break;
       default:
         _network.RefreshLobbies();
-        _network.RefreshMyGames();
-        _network.RequestActiveGames();
+        AskAboutGames();
         break;
     }
   }
 
-  // Lobbies --------------------------------------------------------------------------------------------------------
+  // Tables --------------------------------------------------------------------------------------------------------
 
   private void RefreshLobbies() {
     _newMatchButton.Disabled = !_network.Authenticated;
     Ui.Clear(_lobbyRows);
-    foreach (var lobby in _network.Lobbies.OrderByDescending(l => l[_network.PlayerId] != null).ThenBy(l => l.Id)) _lobbyRows.AddChild(LobbyRow(lobby));
-    if (_lobbyRows.GetChildCount() == 0) _lobbyRows.AddChild(Nothing("cards", "Nobody is waiting for players. Start a new match and add some bots, or wait for a friend."));
-    ShowRoom(_roomId);
+    // One's own first, then the ones where there is somebody to play with.
+    foreach (var table in _network.Lobbies.OrderByDescending(l => l[_network.PlayerId] != null).ThenByDescending(IsAnybodyThere).ThenBy(l => l.Id)) _lobbyRows.AddChild(TableRow(table));
+    if (_lobbyRows.GetChildCount() == 0) _lobbyRows.AddChild(Nothing("cards", "Nobody has set a table. Press New match: you can play with friends, with bots, or with both."));
+    ShowTable(_tableId);
   }
 
-  private Control LobbyRow(LobbyData lobby) {
-    var mine = lobby[_network.PlayerId] != null;
+  private static bool IsAnybodyThere(LobbyData table) => table.Players.Any(p => !p.IsBot && p.Online);
+
+  private Control TableRow(LobbyData table) {
+    var mine = table[_network.PlayerId] != null;
     var heads = Ui.Row(-9);
-    foreach (var player in lobby.Players.Take(HEADS_SHOWN)) {
-      var head = new Medallion(44f, SeatColor(lobby, player), PortraitStudio.Head((TribeType)player.Tribe, SeatColor(lobby, player)));
+    foreach (var player in table.Players.Take(HEADS_SHOWN)) {
+      var head = new Medallion(44f, SeatColor(table, player), PortraitStudio.Head((TribeType)player.Tribe, SeatColor(table, player)));
+      if (!player.Online) head.Modulate = new Color(1f, 1f, 1f, 0.45f);
       heads.AddChild(head);
     }
-    for (var i = lobby.Players.Count; i < Math.Min(lobby.MaxPlayers, HEADS_SHOWN); i++) {
+    for (var i = table.Players.Count; i < Math.Min(table.MaxPlayers, HEADS_SHOWN); i++) {
       var free = Ui.Token("meeple", 40f, UiTheme.PaperEdge);
       free.Modulate = new Color(1f, 1f, 1f, 0.6f);
       heads.AddChild(free);
     }
     heads.CustomMinimumSize = new Vector2((HEADS_SHOWN * 35f) + 9f, 0f);
 
-    var words = Ui.Column(-1, Ui.Text($"{MapTypeName(lobby.MapType)} {lobby.WorldSize}×{lobby.WorldSize}", "Strong").Sized(18), Ui.Text(Rules(lobby), "Caption")).Grow();
-    foreach (var line in words.GetChildren()) ((Label)line).ClipText = true;
-    var count = Ui.Text($"{lobby.PlayersCount}/{lobby.MaxPlayers}", "Number");
-    var full = lobby.PlayersCount >= lobby.MaxPlayers;
+    var there = IsAnybodyThere(table);
+    var title = Ui.Text(table.Name, "Strong").Sized(18);
+    // Whose it is doesn't depend on who decides while they are away.
+    var owner = table.Players.FirstOrDefault(p => !p.IsBot);
+    var note = Ui.Text($"{(owner == null || owner.PlayerId == _network.PlayerId ? "Your" : $"{owner.Name}'s")} table. {MapTypeName(table.MapType)} {table.WorldSize}×{table.WorldSize}, {Rules(table)}{(there ? "" : ". Nobody is there now")}", "Caption");
+    (title.ClipText, note.ClipText) = (true, true);
+    var full = table.PlayersCount >= table.MaxPlayers;
     var button = mine
-      ? Ui.Button("Enter", "SmallSuccessButton", () => ShowRoom(lobby.Id))
-      : Ui.Button(lobby.Starting ? "Starting" : full ? "Full" : "Join", "SmallPrimaryButton", () => Join(lobby));
-    button.Disabled = !mine && (full || lobby.Starting);
+      ? Ui.Button("Go back", "SmallSuccessButton", () => ShowTable(table.Id))
+      : Ui.Button(table.Starting ? "Starting" : full ? "Full" : "Join", "SmallPrimaryButton", () => Join(table));
+    button.Disabled = !mine && (full || table.Starting);
     button.CustomMinimumSize = new Vector2(92f, 40f);
     button.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-    var row = Ui.Panel(mine ? "InsetMine" : "Inset", Ui.Row(16, heads, words, count, button));
-    row.TooltipText = string.Join("\n", lobby.Players.Select(p => $"{p.Name}, {TribeName(p.Tribe)}"));
+    var row = Ui.Panel(mine ? "InsetMine" : "Inset", Ui.Row(16, heads, Ui.Column(-1, title, note).Grow(), Ui.Text($"{table.PlayersCount}/{table.MaxPlayers}", "Number"), button));
+    row.TooltipText = string.Join("\n", table.Players.Select(p => $"{NameOf(p)}, {TribeName(p.Tribe)}{(p.Online ? "" : ", away")}"));
     return row;
   }
 
   /// <summary>Mode and timer, then only what is different from a normal match.</summary>
-  private static string Rules(LobbyData lobby) {
-    var rules = new List<string> { GameModeName(lobby.GameMode), lobby.TimerMode == TIMER_LIVE ? "live" : "24h turns" };
-    if (lobby.TribeDraftMode == DRAFT_UNIQUE) rules.Add("unique tribes");
-    else if (lobby.TribeDraftMode == DRAFT_MIRROR) rules.Add("mirror match");
-    if (!lobby.FogEnabled) rules.Add("no fog");
-    if (lobby.MapSeed != 0) rules.Add($"seed {lobby.MapSeed}");
+  private static string Rules(LobbyData table) {
+    var rules = new List<string> { GameModeName(table.GameMode), table.TimerMode == TIMER_LIVE ? "live" : "24 hours each" };
+    if (table.Teams > 0) rules.Add($"{TEAMS.FirstOrDefault(teams => teams.Count == table.Teams).Label?.ToLowerInvariant()} teams");
+    if (table.TribeDraftMode == DRAFT_UNIQUE) rules.Add("all different tribes");
+    else if (table.TribeDraftMode == DRAFT_MIRROR) rules.Add("the same tribe for all");
+    if (!table.FogEnabled) rules.Add("no fog");
+    if (table.MapSeed != 0) rules.Add($"seed {table.MapSeed}");
     return string.Join(", ", rules);
   }
 
-  private static Color SeatColor(LobbyData lobby, LobbyPlayerData player) => TechCatalog.PlayerColor((uint)lobby.Players.IndexOf(player) + 1);
-
-  // Seats ------------------------------------------------------------------------------------------------------------
-
-  /// <summary>
-  /// Shows the seats of a lobby the player is in, or the list of lobbies. A lobby just created or joined is not in
-  /// the list yet: its seats open as soon as it gets there.
-  /// </summary>
-  private void ShowRoom(ulong lobbyId) {
-    _roomId = lobbyId;
-    var lobby = Room();
-    (_lobbiesView.Visible, _roomView.Visible) = (lobby == null, lobby != null);
-    _tribeButton.Disabled = lobby is { Starting: true } || (lobby is { TribeDraftMode: DRAFT_MIRROR } && !IsLobbyHost(lobby));
-    _tribeButton.TooltipText = _tribeButton.Disabled && lobby is { Starting: false } ? "In a mirror match everybody plays the tribe of the host" : "";
-    ShowMyTribe();
-    if (lobby == null) return;
-
-    _roomTitle.Text = $"{MapTypeName(lobby.MapType)} {lobby.WorldSize}×{lobby.WorldSize}";
-    _roomNote.Text = lobby.Starting ? "The match is about to start" : $"{Rules(lobby)}. It starts when everybody is ready.";
-    Ui.Clear(_seats);
-    var (width, picture) = lobby.MaxPlayers <= FEW_PLAYERS ? (186f, 140f) : (116f, 84f);
-    foreach (var player in lobby.Players) _seats.AddChild(Seat(lobby, player, width, picture));
-    for (var i = lobby.Players.Count; i < lobby.MaxPlayers; i++) _seats.AddChild(FreeSeat(width, picture));
-
-    var me = lobby[_network.PlayerId]!;
-    _syncingTeam = true;
-    SelectById(_teamButton, me.TeamId);
-    _syncingTeam = false;
-    _readyButton.SetPressedNoSignal(me.Ready);
-    _readyButton.Text = me.Ready ? "Ready!" : "I'm ready";
-    _readyButton.ThemeTypeVariation = me.Ready ? "SuccessButton" : "PrimaryButton";
-    _botRow.Visible = IsLobbyHost(lobby) && !lobby.Starting;
-    _addBotButton.Disabled = lobby.PlayersCount >= lobby.MaxPlayers;
-    _removeBotButton.Visible = lobby.Players.Any(p => p.IsBot);
-  }
-
-  private Control Seat(LobbyData lobby, LobbyPlayerData player, float width, float picture) {
-    var color = SeatColor(lobby, player);
-    var ready = player.Ready || player.IsBot;
-    var head = new Medallion(picture, color, PortraitStudio.Head((TribeType)player.Tribe, color)) { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
-    // The server calls them "Bot (Hard)", and how good they are is written below.
-    var name = Ui.Text(player.IsBot ? player.Name.Split(" (")[0] : player.Name, "Strong", align: HorizontalAlignment.Center);
-    name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-    var note = Ui.Text(player.IsBot ? $"{BotDifficultyLabel(player.BotDifficulty)} bot" : ready ? "Ready" : "Choosing", "Pill", ready ? UiTheme.Success : UiTheme.InkSoft, HorizontalAlignment.Center);
-    var seat = Ui.Panel(player.PlayerId == _network.PlayerId ? "InsetMine" : "Inset", Ui.Column(1, Spacer(0f), head, name, note));
-    seat.CustomMinimumSize = new Vector2(width, 0f);
-    seat.TooltipText = $"{player.Name}, {TribeName(player.Tribe)}";
-    if (player.PlayerId == _network.PlayerId && !_tribeButton.Disabled) {
-      // The own head is a button too: it is the first thing to try.
-      seat.TooltipText += "\nClick to change tribe";
-      seat.MouseDefaultCursorShape = CursorShape.PointingHand;
-      seat.GuiInput += input => {
-        if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) ChooseTribe();
-      };
-    }
-    if (player.TeamId == 0) return seat;
-    var team = Ui.Pill($"T{player.TeamId}", BoardRenderer.TeamColor(player.TeamId));
-    (team.SizeFlagsHorizontal, team.SizeFlagsVertical) = (SizeFlags.ShrinkEnd, SizeFlags.ShrinkBegin);
-    seat.AddChild(team);
-    return seat;
-  }
-
-  private static Control FreeSeat(float width, float picture) {
-    var meeple = Ui.Token("meeple", picture - 14f, UiTheme.PaperEdge);
-    meeple.Modulate = new Color(1f, 1f, 1f, 0.55f);
-    var seat = Ui.Panel("Inset", Ui.Column(4, Spacer(0f), meeple.Centered(), Ui.Text("Free seat", "Caption", UiTheme.InkFaint, HorizontalAlignment.Center)));
-    seat.CustomMinimumSize = new Vector2(width, 0f);
-    seat.SelfModulate = new Color(1f, 1f, 1f, 0.5f);
-    return seat;
-  }
-
-  private void AddBot() {
-    if (Room() is not { } lobby) return;
-    var tribe = _botTribeButton.GetSelectedId();
-    _network.AddBot(lobby.Id, (byte)_botDifficultyButton.GetSelectedId(), tribe < 0 || _botTribeButton.Selected == 0 ? uint.MaxValue : (uint)tribe, (byte)_botTeamButton.GetSelectedId());
-  }
-
-  private void RemoveBot() {
-    if (Room() is { } lobby && lobby.Players.LastOrDefault(p => p.IsBot) is { } bot) _network.RemoveBot(lobby.Id, bot.PlayerId);
-  }
+  private static Color SeatColor(LobbyData table, LobbyPlayerData player) => TechCatalog.PlayerColor((uint)table.Players.IndexOf(player) + 1);
 
   // Games --------------------------------------------------------------------------------------------------------------
 
   private void RefreshGames() {
-    _openGameRow.Visible = _openGameId != 0;
     Ui.Clear(_gameRows);
-    foreach (var id in _network.MyGames.OrderBy(id => id)) {
-      var resign = Ui.IconButton("flag", () => PromptResign(id), "Resign");
-      var open = Ui.Button("Open", "SmallPrimaryButton", () => OpenGame(id));
-      open.CustomMinimumSize = new Vector2(76f, 38f);
-      _gameRows.AddChild(Ui.Panel("Inset", Ui.Row(10, Ui.Token("map", 34f), Ui.Text($"Game {id}", "Strong").Sized(18).Grow(), resign, open)));
-    }
-    if (_gameRows.GetChildCount() == 0) _gameRows.AddChild(Nothing("meeples", "The matches you are playing stay here."));
+    var games = _network.MyGames.OrderByDescending(IsMyTurn).ThenByDescending(game => game.GameId).ToList();
+    foreach (var game in games) _gameRows.AddChild(GameRow(game));
+    var waiting = games.Count(IsMyTurn);
+    _myGamesTab.Text = waiting > 0 ? $"Your games ({waiting})" : "Your games";
+    if (games.Count == 0) _gameRows.AddChild(Nothing("meeples", "The matches you are playing stay here."));
   }
+
+  private GamePlayerInfo? MeIn(MyGameInfo game) => game.Players.FirstOrDefault(p => p.AccountId == _network.PlayerId);
+  private bool IsMyTurn(MyGameInfo game) => MeIn(game) is { Alive: true } me && me.PlayerId == game.CurrentPlayer;
+
+  /// <summary>A match has the name of its table. It also says who is in it, and whose turn it is.</summary>
+  private Control GameRow(MyGameInfo game) {
+    var (me, mine) = (MeIn(game), IsMyTurn(game));
+    var rival = game.Players.Where(p => p != me).OrderBy(p => p.IsBot).FirstOrDefault() ?? game.Players[0];
+    var color = TechCatalog.PlayerColor(rival.PlayerId);
+    var head = new Medallion(42f, color, PortraitStudio.Head((TribeType)rival.Tribe, color)) { SizeFlagsVertical = SizeFlags.ShrinkCenter };
+    var (title, rivals) = (Ui.Text(game.Name, "Strong"), Ui.Text($"With {Opponents(game)}", "Caption"));
+    var current = game.Players.FirstOrDefault(p => p.PlayerId == game.CurrentPlayer);
+    var note = me is not { Alive: true } ? $"You are out, turn {game.Turn}" : mine ? $"Your turn{TimeLeft(game)}" : $"Turn {game.Turn}, {(current is { IsBot: false } ? current.Name : "a bot")} plays{TimeLeft(game)}";
+    var words = Ui.Text(note, "Caption");
+    if (mine) words.Paint(UiTheme.OnPaper(UiTheme.Success));
+    foreach (var line in (Label[])[title, rivals, words]) (line.ClipText, line.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
+    var open = Ui.Button(mine ? "Play" : "Open", mine ? "SmallPrimaryButton" : "SmallButton", () => OpenGame(game.GameId));
+    (open.CustomMinimumSize, open.SizeFlagsVertical) = (new Vector2(66f, 38f), SizeFlags.ShrinkCenter);
+    var row = Ui.Row(9, head, Ui.Column(-2, rivals, words).Grow());
+    if (me is { Alive: true }) row.AddChild(Ui.IconButton("flag", () => PromptResign(game), "Resign"));
+    row.AddChild(open);
+    var panel = Ui.Panel(mine ? "InsetMine" : "Inset", Ui.Column(1, title, row));
+    panel.TooltipText = $"{MapTypeName(game.MapType)} {game.WorldSize}×{game.WorldSize}, {GameModeName(game.GameMode)}\n{string.Join("\n", game.Players.Select(p => $"{(p == me ? "You" : p.Name)}, {TribeName(p.Tribe)}{(p.Alive ? "" : ", out")}"))}";
+    return panel;
+  }
+
+  /// <summary>People by name, bots by number.</summary>
+  private string Opponents(MyGameInfo game) {
+    var others = game.Players.Where(p => p.AccountId != _network.PlayerId).ToList();
+    var bots = others.Count(p => p.IsBot);
+    var names = others.Where(p => !p.IsBot).Select(p => p.Name).ToList();
+    if (bots > 0) names.Add(bots == 1 ? "a bot" : $"{bots} bots");
+    return List(names);
+  }
+
+  private static string TimeLeft(MyGameInfo game) => game.TimerMode != TIMER_DAILY || NetworkNode.TimeLeft(game) is not { } left ? ""
+    : left <= TimeSpan.Zero ? ", out of time" : left.TotalHours >= 1 ? $", {(int)left.TotalHours} h left" : $", {(int)left.TotalMinutes} min left";
 
   private void RefreshActiveGames() {
     Ui.Clear(_activeGameRows);
     foreach (var game in _activeGames.OrderBy(g => g.GameId)) {
-      var watch = Ui.Button("Watch", "SmallButton", () => SpectateGame(game.GameId), "eye");
+      var watch = Ui.Button("Watch", "SmallButton", () => OpenGame(game.GameId, spectate: true), "eye");
       watch.SizeFlagsVertical = SizeFlags.ShrinkCenter;
       var note = $"{GameModeName(game.GameMode)}, turn {game.Turn}, {game.AliveCount}/{game.PlayerCount} alive" + (game.SpectatorDelayed ? ", 2 turns late" : "");
-      var words = Ui.Column(-1, Ui.Text($"{MapTypeName(game.MapType)} {game.WorldSize}×{game.WorldSize}", "Strong"), Ui.Text(note, "Caption")).Grow();
-      foreach (var line in words.GetChildren()) ((Label)line).ClipText = true;
-      _activeGameRows.AddChild(Ui.Panel("Inset", Ui.Row(10, words, watch)));
+      var (title, words) = (Ui.Text(game.Name, "Strong"), Ui.Text(note, "Caption"));
+      foreach (var line in (Label[])[title, words]) (line.ClipText, line.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
+      var row = Ui.Panel("Inset", Ui.Column(0, title, Ui.Row(10, words.Grow(), watch)));
+      row.TooltipText = $"{game.Name}\n{MapTypeName(game.MapType)} {game.WorldSize}×{game.WorldSize}";
+      _activeGameRows.AddChild(row);
     }
     if (_activeGameRows.GetChildCount() == 0) _activeGameRows.AddChild(Nothing("compass", "No match to watch right now."));
   }
@@ -310,8 +272,9 @@ public partial class Lobby {
     _historyStatusLabel.Text = "";
     if (packet.Matches.Count == 0) _historyRows.AddChild(Nothing("notebook", "The matches you finish are written here."));
     foreach (var match in packet.Matches) {
-      var title = Ui.Text($"{GameModeName(match.GameMode)}, {MapTypeName(match.MapType)} {match.WorldSize}×{match.WorldSize}", "Strong").Sized(18);
-      var note = Ui.Text($"{match.Turns} turns" + (string.IsNullOrWhiteSpace(match.Summary) ? "" : $". {match.Summary}"), "Caption");
+      var rules = $"{GameModeName(match.GameMode)}, {MapTypeName(match.MapType)} {match.WorldSize}×{match.WorldSize}";
+      var title = Ui.Text(match.Name.Length > 0 ? match.Name : rules, "Strong").Sized(18);
+      var note = Ui.Text((match.Name.Length > 0 ? $"{rules}, " : "") + $"{match.Turns} turns" + (string.IsNullOrWhiteSpace(match.Summary) ? "" : $". {match.Summary}"), "Caption");
       (title.ClipText, note.ClipText) = (true, true);
       var row = Ui.Row(14, Ui.Token(match is { IsRanked: true, MyEloDelta: > 0 } ? "trophy" : "map", 38f), Ui.Column(-1, title, note).Grow(),
         match.IsRanked ? Ui.Pill($"{match.MyEloDelta:+0;−0;0} Elo", match.MyEloDelta >= 0 ? UiTheme.Success : UiTheme.Danger) : Ui.Pill("Unranked", UiTheme.InkFaint));
@@ -330,20 +293,37 @@ public partial class Lobby {
   // Chat ----------------------------------------------------------------------------------------------------------------------------
 
   private void OnChatMessage(ChatMessagePacket packet) {
-    if (packet.GameId != 0) return;
-    var sender = string.IsNullOrWhiteSpace(packet.SenderName) ? $"Player {packet.SenderId}" : packet.SenderName;
-    var color = packet.SenderId == _network.PlayerId ? MyColor : TechCatalog.PlayerColor((packet.SenderId % 15) + 2);
-    _chatList.AddChild(Ui.Column(-2, Ui.Text(sender, "Strong", UiTheme.OnPaper(color)), Ui.Paragraph(packet.Text)));
-    while (_chatList.GetChildCount() > MAX_CHAT_MESSAGES) {
-      var oldest = _chatList.GetChild(0);
-      _chatList.RemoveChild(oldest);
-      oldest.QueueFree();
+    var talk = packet.LobbyId != 0;
+    if (packet.GameId != 0 || (talk && packet.LobbyId != _tableId)) return;
+    var list = talk ? _talkList : _chatList;
+    list.AddChild(Message(packet));
+    Forget(list);
+    if (packet.SenderId != _network.PlayerId && !(_chatPanel.Visible && list.Visible)) {
+      if (talk) _unreadTalk++;
+      else _unreadChat++;
+      if (talk) SoundManager.Instance?.PlaySelect();
     }
-    if (!_chatPanel.Visible) _chatToggle.Text = $"Chat ({++_unreadChat})";
-    Callable.From(ScrollChatToBottom).CallDeferred();
+    ShowUnread();
+    Callable.From(ScrollChatToEnd).CallDeferred();
   }
 
-  private void ScrollChatToBottom() {
+  private Control Message(ChatMessagePacket packet) {
+    var sender = string.IsNullOrWhiteSpace(packet.SenderName) ? $"Player {packet.SenderId}" : packet.SenderName;
+    var color = Table() is { } table && table[packet.SenderId] is { } seat ? SeatColor(table, seat)
+      : packet.SenderId == _network.PlayerId ? MyColor : TechCatalog.PlayerColor((packet.SenderId % 15) + 2);
+    return Ui.Column(-2, Ui.Text(sender, "Strong", UiTheme.OnPaper(color)), Ui.Paragraph(packet.Text));
+  }
+
+  /// <summary>Nobody reads the beginning of a long conversation.</summary>
+  private static void Forget(VBoxContainer list) {
+    while (list.GetChildCount() > MAX_CHAT_MESSAGES) {
+      var oldest = list.GetChild(0);
+      list.RemoveChild(oldest);
+      oldest.QueueFree();
+    }
+  }
+
+  private void ScrollChatToEnd() {
     if (IsInstanceValid(_chatScroll) && _chatScroll.GetVScrollBar() is { } bar) _chatScroll.ScrollVertical = (int)bar.MaxValue;
   }
 }

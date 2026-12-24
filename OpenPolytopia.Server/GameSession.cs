@@ -35,6 +35,8 @@ public class GameSession {
   private ReplayRecorder _recorder;
 
   public ulong Id { get; }
+  /// <summary>The one of the table where it was prepared.</summary>
+  public string Name { get; init; } = "";
   public Game Game { get; }
   public TurnClock? Clock { get; internal set; }
   public IReadOnlyDictionary<int, uint> Connections => _connections;
@@ -143,7 +145,7 @@ public class GameSession {
       Game.Grid.Size,
       _staticTerrain,
       Recording,
-      players);
+      players) { Name = Name };
   }
 
   public bool AddSpectator(uint connectionId) => _spectatorConnections.Add(connectionId);
@@ -204,6 +206,18 @@ public class GameSession {
     _connections[playerId] = connectionId;
     _playerIdByConnection[connectionId] = playerId;
     return true;
+  }
+
+  /// <summary>Puts everybody back in front of the match, players and spectators, as they were before something went wrong.</summary>
+  internal void Reconnect(IEnumerable<KeyValuePair<int, uint>> players, IEnumerable<uint> spectators) {
+    _connections.Clear();
+    _playerIdByConnection.Clear();
+    _spectatorConnections.Clear();
+    foreach (var (playerId, connectionId) in players) {
+      _connections[playerId] = connectionId;
+      _playerIdByConnection[connectionId] = playerId;
+    }
+    _spectatorConnections.UnionWith(spectators);
   }
 
   public GameUpdate TakeUpdate() {

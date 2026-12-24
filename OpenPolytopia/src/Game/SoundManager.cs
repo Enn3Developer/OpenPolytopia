@@ -66,6 +66,9 @@ public partial class SoundManager : Node {
   /// <summary>Plays a crisp wooden interface tap.</summary>
   public void PlayClick() => PlayClip(SoundClip.Click, 0.025f);
 
+  /// <summary>Plays wood on wood, from 1 for a good knock to almost nothing.</summary>
+  public void PlayKnock(float strength) => PlayClip(SoundClip.Click, 0.06f, Mathf.LinearToDb(strength));
+
   /// <summary>Plays a soft rising two-tone tile selection pop.</summary>
   public void PlaySelect() => PlayClip(SoundClip.Select, 0.0f);
 
@@ -114,7 +117,7 @@ public partial class SoundManager : Node {
   /// <summary>Plays a solemn descending minor chord.</summary>
   public void PlayDefeat() => PlayClip(SoundClip.Defeat, 0.0f);
 
-  private void PlayClip(SoundClip clip, float pitchJitter) {
+  private void PlayClip(SoundClip clip, float pitchJitter, float volume = 0f) {
     if (_clips.Length == 0) return;
     // The first free player, or the one that has been busy for longer.
     var chosen = _nextPlayerIndex;
@@ -128,6 +131,7 @@ public partial class SoundManager : Node {
 
     var player = _players[chosen];
     player.Stream = _clips[(int)clip];
+    player.VolumeDb = volume;
     player.PitchScale = 1f + (((_pitchRandom.NextSingle() * 2f) - 1f) * pitchJitter);
     player.Play();
   }

@@ -26,7 +26,7 @@ internal sealed partial class TribePicker : Control {
   private Control _stage = null!;
   private GridContainer _grid = null!;
   private Medallion _portrait = null!;
-  private Label _name = null!, _story = null!, _start = null!, _armyTitle = null!;
+  private Label _title = null!, _name = null!, _story = null!, _start = null!, _armyTitle = null!;
   private HFlowContainer _army = null!;
   private HBoxContainer _land = null!;
   private TribeType _current;
@@ -60,7 +60,7 @@ internal sealed partial class TribePicker : Control {
     details.CustomMinimumSize = new Vector2(DETAILS_WIDTH, 0f);
 
     _stage = Ui.Stage(Ui.Panel("Modal", Ui.Column(18,
-      Ui.NamePlate(Ui.Text("Choose your tribe"), 56f, centered: true, room: 6f),
+      Ui.NamePlate(_title = Ui.Text(""), 56f, centered: true, room: 6f),
       Ui.Row(24, _grid, Ui.Panel("Inset", details)))), Close);
     AddChild(_stage);
     _stage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -76,8 +76,10 @@ internal sealed partial class TribePicker : Control {
   /// <param name="current">The tribe the player has now.</param>
   /// <param name="color">Color of the player.</param>
   /// <param name="takenBy">Name of who already plays a tribe that nobody else can have, or null.</param>
-  public void Open(IEnumerable<TribeType> tribes, TribeType current, Color color, Func<TribeType, string?> takenBy) {
+  /// <param name="forBot">Whether it is for a bot, and not for the player.</param>
+  public void Open(IEnumerable<TribeType> tribes, TribeType current, Color color, Func<TribeType, string?> takenBy, bool forBot = false) {
     (_current, _color) = (current, color);
+    _title.Text = forBot ? "A tribe for the bot" : "Choose your tribe";
     Ui.Clear(_grid);
     _heads.Clear();
     foreach (var tribe in tribes) _grid.AddChild(_heads[tribe] = Head(tribe, takenBy(tribe)));

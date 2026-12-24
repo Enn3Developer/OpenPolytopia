@@ -1,6 +1,5 @@
 namespace OpenPolytopia;
 
-using System.Text.Json;
 using Common.Gameplay;
 using Common.Network.Packets;
 using Microsoft.Data.Sqlite;
@@ -18,8 +17,7 @@ public class CompletedGameArchiveTest {
       (id, token) = (m.Id, m.A.Token);
       (await m.A.RequestAsync<MembershipResultPacket>(new ResignGamePacket { GameId = id })).Result.ShouldBe(GameActionResult.Ok);
       using var store = new ServerStore(db.Path);
-      using var snapshot = JsonDocument.Parse(store.LoadState()!);
-      snapshot.RootElement.GetProperty("Games").GetArrayLength().ShouldBe(0);
+      store.LoadState().Games.ShouldBeEmpty();
       store.CompletedGameIds(m.A.AccountId).ShouldContain(id);
       store.LoadCompletedGame(id, uint.MaxValue).ShouldBeNull();
       (await m.A.RequestAsync<GameStatePacket>(new JoinGamePacket { GameId = id }, p => p.GameId == id && p.Over)).Result.ShouldBe(GameActionResult.Ok);
@@ -35,24 +33,31 @@ public class CompletedGameArchiveTest {
     using var db = new TempDatabase();
     using var store = new ServerStore(db.Path);
     var auth = store.Register("archive_owner", TestGames.PASSWORD);
-    store.SaveState("before");
+    store.SaveState(new() { Games = { [1] = "before" } });
     db.ExecSql("CREATE TRIGGER refuse_archive BEFORE INSERT ON completed_games BEGIN SELECT RAISE(FAIL, 'injected failure'); END;");
-    Should.Throw<SqliteException>(() => store.SaveState("after",
-      new Dictionary<uint, string> { [auth.Account.Id] = "renamed" }, [new ArchivedGame(ulong.MaxValue, "result", [auth.Account.Id])]));
-    (store.LoadState(), store.Resume(auth.Token)!.DisplayName).ShouldBe(("before", "archive_owner"));
+    var changes = new StateChanges {
+      Games = { [1] = null }, Renames = { [auth.Account.Id] = "renamed" }, CompletedGames = [new(ulong.MaxValue, "result", [auth.Account.Id])]
+    };
+    Should.Throw<SqliteException>(() => store.SaveState(changes));
+    (store.LoadState().Games[1], store.Resume(auth.Token)!.DisplayName).ShouldBe(("before", "archive_owner"));
     store.CompletedGameIds(auth.Account.Id).ShouldBeEmpty();
     db.ExecSql("DROP TRIGGER refuse_archive");
-    store.SaveState("after", completedGames: [new ArchivedGame(ulong.MaxValue, "result", [auth.Account.Id])]);
+    store.SaveState(changes);
     store.LoadCompletedGame(ulong.MaxValue, auth.Account.Id).ShouldBe("result");
+    store.LoadState().Games.ShouldBeEmpty();
   }
 
   [Fact]
   public void VersionOneDatabaseMigratesWithoutLosingState() {
     using var db = new TempDatabase();
-    using (var store = new ServerStore(db.Path)) store.SaveState("legacy");
+    using (var store = new ServerStore(db.Path)) store.SaveState(new() { Server = """{"NextLobbyId":3}""", Lobbies = { [3] = """{"Id":3}""" } });
+    db.PutEverythingInOneRow();
     db.ExecSql("DROP TABLE completed_game_members; DROP TABLE completed_games; PRAGMA user_version = 1;");
     using var migrated = new ServerStore(db.Path);
-    migrated.LoadState().ShouldBe("legacy");
+    var state = migrated.LoadState();
+    state.Server.ShouldBe("""{"NextLobbyId":3}""");
+    state.Lobbies.ShouldBe([new(3, """{"Id":3}""")]);
+    state.Games.ShouldBeEmpty();
     migrated.CompletedGameIds(1).ShouldBeEmpty();
   }
 }

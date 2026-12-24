@@ -5,6 +5,7 @@ using Gameplay;
 /// <summary>Summary of an active game available for spectating.</summary>
 public class ActiveGameInfo : INetworkSerializable {
   public ulong GameId;
+  public string Name = "";
   public uint Turn;
   public uint WorldSize;
   public uint GameMode;
@@ -24,6 +25,7 @@ public class ActiveGameInfo : INetworkSerializable {
     AliveCount.Serialize(bytes);
     FogEnabled.Serialize(bytes);
     SpectatorDelayed.Serialize(bytes);
+    Name.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -36,6 +38,7 @@ public class ActiveGameInfo : INetworkSerializable {
     AliveCount.Deserialize(bytes, ref index);
     FogEnabled.Deserialize(bytes, ref index);
     SpectatorDelayed.Deserialize(bytes, ref index);
+    Name = StringSerialization.Read(bytes, ref index);
   }
 }
 
