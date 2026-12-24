@@ -8,7 +8,7 @@ public static class TableNames {
   /// <summary>What fits on the sign.</summary>
   public const int MAX_LENGTH = 32;
 
-  // cspell:words Rulebook Overcaffeinated Meeples Kickoo Hoodrick Hoodrick's Vengir Cymanti Yadakk Zebasi Quetzali's Elyrion Aquarion Oumaji Bardur's
+  // cspell:words Rulebook Overcaffeinated Meeples Kickoo Hoodrick Hoodrick's Luxidoors Vengir Cymanti Yadakk Zebasi Quetzali's Elyrion Aquarion Oumaji Bardur's
   /// <summary>The ones that somebody had to think of.</summary>
   private static readonly string[] _titles = [
     // Wood
