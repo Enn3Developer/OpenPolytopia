@@ -73,11 +73,12 @@ jobs:
           cd OpenPolytopia
           godot --headless --import || exit 0
 
-      # Only the export of Godot puts the engine, the assets and the C# code in the same package.
+      # Only the export of Godot puts the engine, the assets and the C# code in the same package. It goes through Gradle,
+      # because the packages that come ready with the templates are made for .NET 9. Gradle gets what it misses by itself.
       - name: Export Android Package
         run: |
           mkdir -p out
-          godot --headless --path OpenPolytopia --export-debug Android "${PWD}/out/OpenPolytopia-debug.apk"
+          godot --headless --path OpenPolytopia --install-android-build-template --export-debug Android "${PWD}/out/OpenPolytopia-debug.apk"
           ls -lh out/OpenPolytopia-debug.apk
 
       - name: Check Android Package

@@ -12,3 +12,6 @@ obj/
 /.idea
 
 *.translation
+
+# What Godot installs to export for Android with Gradle
+/android/
