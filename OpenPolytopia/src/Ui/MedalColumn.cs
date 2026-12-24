@@ -32,6 +32,8 @@ public sealed partial class MedalColumn : TinyStage {
   private const float PULL = 46f, BRAKE = 9.5f, HASTE = 15f;
   /// <summary>They are not let down perfectly straight, nor from the same side.</summary>
   private const float ASIDE = 8f, SWAY = 1.0f, TWIRL = 400f;
+  /// <summary>How much faster a hand can make them.</summary>
+  private const float PUSH = 1.3f;
   /// <summary>How far to a side they get.</summary>
   private const float REACH = 152f;
   /// <summary>Between a medal and its card.</summary>
@@ -95,7 +97,21 @@ public sealed partial class MedalColumn : TinyStage {
     return card;
   }
 
+  /// <summary>Nobody can keep their hands off them: a medal goes where the pointer pushes it.</summary>
+  public override void _GuiInput(InputEvent @event) {
+    if (@event is not InputEventMouseMotion { Position: var at, Relative: var way }) return;
+    foreach (var item in _items) {
+      if (item is not { HasArrived: true, Medal: { } medal } || at.Y < item.Ring - Ribbon || at.Y > item.Ring + (TALL * _scale)) continue;
+      var from = at.X - (Size.X * 0.5f) - (medal.Dangle.Ring.X * _scale);
+      if (from * (from - way.X) >= 0f) continue;
+      medal.Dangle.Push(Mathf.Clamp(way.X * 0.05f, -PUSH, PUSH), Mathf.Clamp(way.X * 6f, -TWIRL, TWIRL));
+      Wake();
+    }
+  }
+
   protected override void Furnish() {
+    // Next to the window there is nothing else to touch.
+    MouseFilter = MouseFilterEnum.Stop;
     Lamp.Basis = Basis.LookingAt(_wall.Basis * -_light);
     foreach (var item in _items) {
       AddChild(item.Card);

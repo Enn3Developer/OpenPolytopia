@@ -345,6 +345,21 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
   }, new HungMedal(MedalCatalog.All[3]));
 
   [Test]
+  public void TestAHandMakesThemSwing() => WithColumn((column, cards) => {
+    void Brush(float y) => column._GuiInput(new InputEventMouseMotion { Position = new Vector2((MedalColumn.WIDTH * 0.5f) + 9f, y), Relative = new Vector2(18f, 0f) });
+    while (column.IsProcessing()) column.Advance(STEP);
+    Brush(cards[0].Position.Y + 20f);
+    column.IsStill.ShouldBeTrue("That's the card");
+    Brush(cards[0].Position.Y - 40f);
+    (column.IsStill, column.IsProcessing()).ShouldBe((false, true));
+    for (var time = 0f; column.IsProcessing(); time += STEP) {
+      column.Advance(STEP);
+      time.ShouldBeLessThan(12f);
+    }
+    column.IsStill.ShouldBeTrue();
+  }, new HungMedal(MedalCatalog.All[2]));
+
+  [Test]
   public void TestTheRarestMedalsAreNeverLeftOut() => WithHud(hud => {
     List<HungMedal> New(params (Medal Medal, uint Player)[] medals) =>
       (List<HungMedal>)typeof(GameHud).GetMethod("NewMedals", ANY)!.Invoke(hud, [Ending(4, [.. medals.Select(medal => new MedalEntry { Medal = medal.Medal, AccountId = 100 + medal.Player, GameId = MATCH })]), Read(Match(4))])!;
