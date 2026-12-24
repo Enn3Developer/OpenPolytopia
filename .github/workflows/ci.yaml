@@ -97,8 +97,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          lfs: true
           submodules: 'recursive'
+
+      - name: Fetch Assets
+        uses: ./.github/actions/assets
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
