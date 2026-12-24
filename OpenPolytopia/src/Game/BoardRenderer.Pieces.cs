@@ -62,21 +62,27 @@ public partial class BoardRenderer {
       _fallen[pos] = _pieces[pos].Look;
       RemovePiece(pos);
     }
-
-    foreach (var (index, troop) in state.Troops.Troops()) {
-      var pos = state.Grid.IndexToGridPosition(index);
-      if (!IsShown(state, pos)) continue;
-      var look = Look(state, pos, troop);
-      var before = _pieces.TryGetValue(pos, out var current) && IsInstanceValid(current.Root) ? current : null;
-      if (before?.Look == look) continue;
-      var yaw = before?.Pivot.Rotation.Y ?? look.Yaw;
-      RemovePiece(pos);
-      PlacePiece(state, pos, troop, look);
-      if (!animateArrivals) continue;
-      if (before != null) Turn(_pieces[pos], yaw);
-      else if (look.Type != TroopType.Segment && !CameFromElsewhere(look)) DropIn(_pieces[pos].Figure);
-    }
+    foreach (var (index, _) in state.Troops.Troops()) PutPiece(state, index, animateArrivals, wasThere: false);
     LinkCentipedes(state);
+  }
+
+  /// <summary>Puts the piece of a tile there, unless it is already and looks as it should.</summary>
+  /// <param name="state">The match it belongs to.</param>
+  /// <param name="index">The tile.</param>
+  /// <param name="animate">Whether it can be seen arriving.</param>
+  /// <param name="wasThere">Whether it was on the tile all along, and nobody knew: then it can't have come from the next one.</param>
+  private void PutPiece(ClientGameState state, uint index, bool animate, bool wasThere) {
+    var (pos, troop) = (state.Grid.IndexToGridPosition(index), state.Troops[index]);
+    if (!troop.IsValid() || !IsShown(state, pos) || IsInTheAir(index)) return;
+    var look = Look(state, pos, troop);
+    var before = _pieces.TryGetValue(pos, out var current) && IsInstanceValid(current.Root) ? current : null;
+    if (before?.Look == look) return;
+    var yaw = before?.Pivot.Rotation.Y ?? look.Yaw;
+    RemovePiece(pos);
+    PlacePiece(state, pos, troop, look);
+    if (!animate) return;
+    if (before != null) Turn(_pieces[pos], yaw);
+    else if (look.Type != TroopType.Segment && (wasThere || !CameFromElsewhere(look))) DropIn(_pieces[pos].Figure);
   }
 
   private bool CameFromElsewhere(PieceLook look) {
@@ -257,7 +263,7 @@ public partial class BoardRenderer {
   private void AttachCityLabel(ClientGameState state, uint index) {
     var pos = state.Grid.IndexToGridPosition(index);
     var tile = state.Grid[index];
-    if (tile.Kind != TileKind.Village || !IsShown(state, pos)) return;
+    if (tile.Kind != TileKind.Village || !IsShown(state, pos) || IsInTheAir(index)) return;
 
     var anchor = TileOrigin(pos) + new Vector3(0.50f, LAND_TOP_Y, 0.50f);
     var city = tile.City != 0 ? tile.GetCustomData<CityData>() : default;
