@@ -37,7 +37,7 @@ internal sealed partial class Gazette : Control {
     "PORTRAITS: your table, on good paper. Press P.",
     "WARNING: click an enemy to see where it can go.",
     "LOST: daylight, around five. A candle has been lit.",
-    "PERSONAL: veterans have names now. Use them.",
+    "CORRECTION: turn one had two stars too many. Sorry.",
     "NOTICE: things on the table can be touched.",
     "JOBS: farmers who can hold their breath. Ask Aquarion.",
     "TONIGHT: a tune for late hours, and one for snow.",
