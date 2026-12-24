@@ -10,11 +10,14 @@ using Godot;
 /// <summary>
 /// The game plays the first turns of a match by itself, on this computer, and says how it went. Started with
 /// <c>-- --self-check</c> it tells whether an exported game has everything it needs: the engine, the pieces, and the server
-/// with its database.
+/// with its database. With <c>--copy</c> too it wants a window, and leaves a picture of the board for other programs to paste.
 /// </summary>
 public partial class SelfCheck : Node {
-  private const string OPTION = "--self-check";
+  private const string OPTION = "--self-check", COPY = "--copy";
   private const double PATIENCE = 40.0;
+  /// <summary>Frames until the lamps are on and the camera has arrived.</summary>
+  private const int SETTLED = 60;
+  private const int SAMPLE = 32;
 
   public static bool IsAsked => OS.GetCmdlineUserArgs().Contains(OPTION);
 
@@ -56,6 +59,7 @@ public partial class SelfCheck : Node {
     await Until("A match starts", () => _network.ActiveGameId == table);
     GetTree().ChangeSceneToFile("res://src/PolyGame.tscn");
     await Until("It's on the board", () => GetTree().CurrentScene is PolyGame && !PortraitStudio.Busy);
+    if (OS.GetCmdlineUserArgs().Contains(COPY)) await CopyAsync();
 
     // Every scene has a node of its own for the same connection.
     _network = NetworkNode.Instance!;
@@ -65,6 +69,26 @@ public partial class SelfCheck : Node {
     await Until("The bot has played its turn", () => turn == 2);
     _network.Leave();
     await Until("Everything closes", () => !_network.Authenticated);
+  }
+
+  /// <summary>Only for computers that belong to nobody: whatever had been copied there is gone.</summary>
+  private async Task CopyAsync() {
+    var (frames, picture) = (0, new Image());
+    await Until("The board can be seen", () => {
+      if (++frames < SETTLED) return false;
+      picture = GetViewport().GetTexture().GetImage();
+      return HasColors(picture);
+    });
+    _step = "A picture of it is there for others";
+    if (!PictureClipboard.TryCopy(picture)) throw new InvalidOperationException("it can't be copied here");
+    GD.Print($"[ok] {_step}, {picture.GetWidth()}×{picture.GetHeight()}");
+  }
+
+  /// <summary>Whether there is more on it than the cloth of the table.</summary>
+  private static bool HasColors(Image picture) {
+    var small = (Image)picture.Duplicate();
+    small.Resize(SAMPLE, SAMPLE);
+    return Enumerable.Range(0, SAMPLE * SAMPLE).Select(i => small.GetPixel(i % SAMPLE, i / SAMPLE).ToRgba32()).Distinct().Count() > SAMPLE * SAMPLE / 4;
   }
 
   private async Task Until(string step, Func<bool> done) {

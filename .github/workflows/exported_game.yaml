@@ -1,4 +1,4 @@
-# cspell:words codesign
+# cspell:words codesign xvfb xclip
 name: Exported Game
 
 # What the players download is not what the developers run: it has the assets in a package, and the libraries of one system.
@@ -106,6 +106,35 @@ jobs:
           "${game}" --headless --audio-driver Dummy -- --self-check 2>&1 | tee check.log
           grep -q "SELF CHECK PASSED" check.log
 
+      - name: Install a Screen and a Clipboard
+        if: matrix.preset == 'Linux'
+        uses: awalsh128/cache-apt-pkgs-action@latest
+        with:
+          packages: mesa-vulkan-drivers xvfb xclip
+          version: 1.0
+
+      # With a window this time. What the game copies has to be there for other programs too, also when the game is gone.
+      - name: Look
+        if: matrix.preset == 'Linux'
+        run: |
+          look() {
+            out/OpenPolytopia.x86_64 --audio-driver Dummy --rendering-driver vulkan --resolution 1280x800 -- --self-check --copy 2>&1 | tee look.log
+            xclip -selection clipboard -t image/png -o > pasted.png
+          }
+          export -f look
+          xvfb-run -s "-screen 0 1280x800x24" bash -c look
+          grep -q "SELF CHECK PASSED" look.log
+          file pasted.png | tee pasted.txt
+          grep -q "PNG image data, 1280 x 800" pasted.txt
+
+      - name: Keep the Picture
+        if: matrix.preset == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: board-linux
+          path: pasted.png
+          retention-days: 3
+
       - name: Keep the Windows Game
         if: matrix.preset == 'Windows Desktop'
         uses: actions/upload-artifact@v7
@@ -134,3 +163,28 @@ jobs:
           ls -la out
           ./out/OpenPolytopia.exe --headless --audio-driver Dummy -- --self-check 2>&1 | tee check.log
           grep -q "SELF CHECK PASSED" check.log
+
+      # With a window this time. The clipboard has the picture twice: old programs ask for a bitmap, and new ones for a PNG.
+      - name: Look
+        run: ./out/OpenPolytopia.exe --audio-driver Dummy --resolution 960x600 -- --self-check --copy 2>&1 | tee look.log
+
+      - name: Paste
+        shell: powershell
+        run: |
+          if (-not (Select-String -Quiet "SELF CHECK PASSED" look.log)) { throw "It didn't copy anything" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $bitmap = [System.Windows.Forms.Clipboard]::GetImage()
+          $png = [System.Drawing.Image]::FromStream([System.Windows.Forms.Clipboard]::GetData("PNG"))
+          "A bitmap of $($bitmap.Width)x$($bitmap.Height), and a PNG of $($png.Width)x$($png.Height)"
+          foreach ($spot in 1..50) {
+            $x, $y = (($spot * 37) % $png.Width), (($spot * 23) % $png.Height)
+            if ($bitmap.GetPixel($x, $y).ToArgb() -ne $png.GetPixel($x, $y).ToArgb()) { throw "They are different at $x, $y" }
+          }
+          $bitmap.Save("$pwd\pasted.png", [System.Drawing.Imaging.ImageFormat]::Png)
+
+      - name: Keep the Picture
+        uses: actions/upload-artifact@v7
+        with:
+          name: board-windows
+          path: pasted.png
+          retention-days: 3

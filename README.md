@@ -55,7 +55,7 @@ godot --path OpenPolytopia --run-tests --quit-on-finish
 ```
 
 `godot --path OpenPolytopia -- --self-check` plays the beginning of a match by itself and says whether everything is there; it
-also works with the exported game.
+also works with the exported game. With `--copy` too, it leaves a picture of the board on the clipboard.
 
 ## Run a server
 
