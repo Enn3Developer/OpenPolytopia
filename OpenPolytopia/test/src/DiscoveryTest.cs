@@ -74,7 +74,7 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
       test(board);
     }
     finally {
-      board.QueueFree();
+      board.Free();
     }
   }
 

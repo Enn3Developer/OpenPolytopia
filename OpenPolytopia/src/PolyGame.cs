@@ -47,6 +47,8 @@ public partial class PolyGame : Node3D {
   private ulong _clockReceivedAt;
   private long _lastClockSecond = long.MinValue;
   private bool _lastClockOverdue;
+  /// <summary>Runs while the end of the match can be seen on the board: the results come when it's done.</summary>
+  private Timer? _curtain;
 
   public override void _Ready() {
     _network = NetworkNode.Instance!;
@@ -121,6 +123,13 @@ public partial class PolyGame : Node3D {
   }
 
   public override void _Input(InputEvent @event) {
+    // Whoever has seen enough goes on to the results, but not by mistake: the last order was a click too.
+    if (_curtain != null) {
+      if (@event is not (InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } or InputEventKey { Pressed: true, Echo: false })) return;
+      if (_curtain.TimeLeft < _curtain.WaitTime - 0.8) ShowResults();
+      GetViewport().SetInputAsHandled();
+      return;
+    }
     if (_hud.IsModalOpen || _replayOverlay.Visible) return;
 
     if (@event is InputEventMouseMotion { ButtonMask: not 0 } or InputEventPanGesture) {
@@ -299,6 +308,11 @@ public partial class PolyGame : Node3D {
     _hud.OnFocusCapitalPressed += FocusCapital;
     _hud.OnNextUnitPressed += FocusNextUnactedUnit;
     _hud.OnMinimapJump += tile => _camera.FocusOnTile(tile, instant: false);
+
+    // The notebook and the old map on the table are the ones of the interface.
+    _board.Things.NotebookTouched += _hud.ToggleActivity;
+    _board.Things.MapTouched += _hud.ToggleMinimap;
+    _hud.OnActivityShown += _board.Things.ShowNotebook;
   }
 
   private void ApplyFullState(GameStatePacket packet) {
@@ -363,7 +377,7 @@ public partial class PolyGame : Node3D {
       _lastClockSecond = long.MinValue;
       _lastClockOverdue = false;
       _hud.UpdateClock(0, 0, 0, false, false);
-      ShowEnd();
+      if (_curtain == null) ShowResults();
     }
   }
 
@@ -734,12 +748,27 @@ public partial class PolyGame : Node3D {
     _lastClockSecond = long.MinValue;
     _lastClockOverdue = false;
     _hud.UpdateClock(0, 0, 0, false, false);
-    RecomputeSelectionAndRefresh();
-    ShowEnd();
+    SelectTile(null);
+    PlayTheEnd(packet.Winner);
   }
 
-  /// <summary>How it ended, and how the others did if it was the match of the day.</summary>
-  private void ShowEnd() {
+  /// <summary>Whoever has lost falls, whoever has won hops: everybody can look at the board before the results cover it.</summary>
+  private void PlayTheEnd(uint winner) {
+    var seconds = _board.Celebrate(_state, winner);
+    if (seconds <= 0f) {
+      ShowResults();
+      return;
+    }
+    _hud.ClearTheView();
+    _camera.StepBack(0.12f, 0.05f, BoardRenderer.HomeOf(_state, winner) ?? _state.FindMyCapital() ?? Vector2I.Zero);
+    _curtain?.QueueFree();
+    AddChild(_curtain = new Timer { OneShot = true, Autostart = true, WaitTime = seconds });
+    _curtain.Timeout += ShowResults;
+  }
+
+  private void ShowResults() {
+    _curtain?.QueueFree();
+    _curtain = null;
     _hud.ShowGameOver(_state);
     if (_today || _network.Daily is not { } today || today.GameId != _state.GameId) return;
     _today = true;

@@ -2,6 +2,8 @@
 
 [ext_resource type="Material" path="res://assets/materials/table.tres" id="1"]
 [ext_resource type="PackedScene" path="res://assets/models/table/surface.glb" id="2"]
+[ext_resource type="Script" path="res://src/Game/RoomLight.cs" id="3"]
+[ext_resource type="Shader" path="res://assets/shaders/dusk.gdshader" id="4"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_paint"]
 sky_top_color = Color(0.725, 0.824, 0.918, 1)
@@ -22,7 +24,16 @@ ambient_light_source = 3
 ambient_light_energy = 0.44
 reflected_light_source = 2
 
+[sub_resource type="ShaderMaterial" id="veil"]
+render_priority = 10
+shader = ExtResource("4")
+
+[sub_resource type="QuadMesh" id="screen"]
+size = Vector2(2, 2)
+custom_aabb = AABB(-1000, -1000, -1000, 2000, 2000, 2000)
+
 [node name="Stage" type="Node3D"]
+script = ExtResource("3")
 
 [node name="Room" type="WorldEnvironment" parent="."]
 environment = SubResource("room")
@@ -45,5 +56,11 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.44, 0)
 [node name="surface" parent="Table" index="0"]
 material_override = ExtResource("1")
 cast_shadow = 0
+
+[node name="Dusk" type="MeshInstance3D" parent="."]
+visible = false
+material_override = SubResource("veil")
+cast_shadow = 0
+mesh = SubResource("screen")
 
 [editable path="Table"]

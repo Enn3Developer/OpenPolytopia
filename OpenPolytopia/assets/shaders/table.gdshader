@@ -13,6 +13,14 @@ uniform sampler2D grain : hint_default_white, filter_linear_mipmap, repeat_enabl
 // Set by the game: middle of the board and distance from it to a corner.
 uniform vec2 center = vec2(0.0);
 uniform float reach = 8.0;
+// How far the light of the lamp gets, compared with that.
+uniform float spread = 2.7;
+// Where the candle stands, and what it does to the cloth around it.
+uniform vec2 candle = vec2(0.0);
+uniform vec3 candlelight = vec3(0.0);
+// The same for a pumpkin with a light in it.
+uniform vec2 lantern = vec2(0.0);
+uniform vec3 lantern_light = vec3(0.0);
 
 varying vec3 world;
 
@@ -57,6 +65,12 @@ float prints(vec2 p, float r) {
   return clamp(ring + ticks + rays, 0.0, 1.0);
 }
 
+// The light of a flame: strong at its feet, gone after a few hands, and never still.
+float flicker(float away) {
+  float breath = 1.0 + 0.030 * sin(TIME * 7.3) * sin(TIME * 3.1) + 0.018 * sin(TIME * 13.7 + 1.3);
+  return breath / (1.0 + away * away * 0.075) * (1.0 - smoothstep(9.0, 26.0, away));
+}
+
 void fragment() {
   vec2 p = world.xz - center;
   float r = length(p);
@@ -68,8 +82,10 @@ void fragment() {
   cloth *= 1.0 + fiber * 0.16;
   // The lamp hangs over the board.
   cloth = mix(cloth, cloth * lamp_color, 1.0 - smoothstep(reach * 0.55, reach * 1.55, r));
-  float fade = smoothstep(reach * 0.85, reach * 2.7, r);
+  float fade = smoothstep(reach * 0.85, reach * spread, r);
   ALBEDO = mix(cloth, dark_color, fade);
   EMISSION = ALBEDO * from_window(NORMAL, VIEW_MATRIX);
+  if (candlelight.r > 0.0) EMISSION += cloth * candlelight * flicker(length(world.xz - candle));
+  if (lantern_light.r > 0.0) EMISSION += cloth * lantern_light * flicker(length(world.xz - lantern) * 1.9);
   ROUGHNESS = 1.0;
 }

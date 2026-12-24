@@ -7,8 +7,10 @@ gaming table. Nothing is modelled in code: the game only loads the files in this
 | --- | --- |
 | `models/` | Every piece of the board, one `.glb` each, with `palette.png` (the paints) and `grain.png` (the brush) |
 | `models/tokens/` | The little things used as icons in the interface: coin, heart, sword, book… |
+| `models/table/` | The tray, and what somebody left around it |
+| `models/occasions/` | What comes on the table on some days of the year |
 | `materials/`, `shaders/` | The look: paint, water, table, and the markers that move on the board |
-| `stage/` | Lights and camera of the board (`stage.tscn`) and of the portraits (`portrait.tscn`) |
+| `stage/` | Lights and camera of the board (`stage.tscn`) and of the portraits (`portrait.tscn`), and the looks of the room during the day (`look_*.tres`) |
 | `ui/theme.tres` | Every panel, button and text style of the interface |
 | `ui/icons/`, `ui/controls/`, `ui/fonts/` | Flat symbols, parts of the controls, and the carved font |
 | `music/` | The tunes, one `.wav` each, and who to thank for the instruments (`CREDITS.md`) |
@@ -65,6 +67,50 @@ A board of 30×30 has thousands of pieces on it. What keeps them cheap:
   up covered.
 - `paint_scenery.gdshader` and `paint.gdshader` are the same paint. The second one also knows about tired, hurt and
   poisoned pieces: change them together.
+
+## Things on the table
+
+What lies around the board is put there by `src/Game/TableTop.cs`, always at the same distance from the tray, and the days
+of the year are in `src/Game/Occasion.cs`: the winter holidays (8 December to 6 January, with one more present every four
+days), New Year on top of them, Halloween (24 October to 2 November) and spring (20 March to 30 April). A test looks for
+things that end up in the same place, in the tray, or between the player and the board, on boards of any size.
+
+- Tall things go on the far sides, where there is nothing behind them but the table.
+- Some of them are in pieces, because they move: the hands of `occasions/clock`, the lid of `occasions/gift`, the needle of
+  `table/compass_case`, the cover of `table/notebook_pages`. The whole compass, coins, cards, meeples and notebook are still
+  there for the pictures of the interface.
+- What burns (`table/flame`, `occasions/pumpkin_light`) is painted by `materials/flame.tres`. Alpha is how firm a point is, as
+  for the wind. The lights on the fir have the same paint in `materials/fairy_lights.tres`, where each twinkles on its own.
+- None of them is a lamp: the light that falls on the cloth is painted by `table.gdshader`, one pool for the candle and one for
+  the lantern or the fir.
+
+In a match all of it can be touched, and does what one expects. A thing works out its whole movement when it's touched, one
+step after the other, and costs nothing before and after it (`src/Game/TableThing.cs`). Whatever does nothing special is a
+`Trinket`: it rocks, hops, rattles or spins. Tests touch everything on every kind of day: nothing can go through the table,
+forget to stop, or take a click that was for the board.
+
+The cards say one of the lines in `src/Game/Sayings.cs`. Half of them are good advice, and `SayingsTest` wants a proof for each,
+with the real rules.
+
+## How a player goes
+
+The pieces of who is out of the match fall over like the king of who gives up, and the ones of who has won hop for joy under a
+handful of confetti (`src/Game/LastAct.cs`). A piece that falls only knows its stand and its head (`Silhouette`), which is
+enough to lay it on its side: a test does it with every unit and the points of its real model, so a new one that would hang in
+the air makes itself heard.
+
+## Changing the light
+
+The light on the table follows the hour of the computer. The game goes from one look of the room to the next, and each of
+them is a file to open in the inspector: `stage/look_morning.tres`, `look_day.tres`, `look_evening.tres` and
+`look_night.tres`. `look_moon.tres` is the night when somebody has put the candle out. They hold where the light comes from
+and its color, how dark and soft the shadows are, the sky that fills them, how the cloth looks around the board, and the
+veil that dims what is far from the candle.
+
+The day is the reference: its numbers are the ones of `stage.tscn` and of `table.gdshader`, and a test tells when they aren't.
+Whatever the hour, the colors of the players and of the biomes have to be as easy to tell apart as they are by day.
+
+To see another hour, or another day of the year, start the game with a date: `godot --path OpenPolytopia -- --date=2026-10-31T21:00`.
 
 ## Changing the interface
 

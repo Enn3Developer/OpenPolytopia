@@ -63,6 +63,9 @@ public partial class BoardRenderer : Node3D {
   /// <summary>Somewhat more than the whole board.</summary>
   private Aabb _everywhere;
   private BoardBadges? _badges;
+  /// <summary>What there is on the table around the board.</summary>
+  public TableTop Things { get; private set; } = null!;
+  private RoomLight? _room;
   private DirectionalLight3D? _lamp;
   private Node3D? _table;
   private float _tableSize = 1f;
@@ -113,7 +116,12 @@ public partial class BoardRenderer : Node3D {
     _waiting.Clear();
     _tilesBuiltWithTroop.Clear();
     _refreshScratch.Clear();
-    _lamp = null;
+    if (_room != null && IsInstanceValid(_room)) {
+      _room.Turned -= FollowLight;
+      _room.Glanced -= Things.Refresh;
+    }
+    if (_act != null && IsInstanceValid(_act)) _act.Clear();
+    (_room, _lamp) = (null, null);
     (_table, _tableMaterial) = (null, null);
     _hoverFrame = null;
     _lastState = null;
@@ -124,6 +132,12 @@ public partial class BoardRenderer : Node3D {
 
   private void FollowSettings() {
     if (_lamp != null && IsInstanceValid(_lamp) && Settings.Instance is { } settings) _lamp.ShadowEnabled = !settings.Lighter;
+  }
+
+  /// <summary>Shadows fall on another side: somebody who isn't on screen may cast one there now.</summary>
+  private void FollowLight() {
+    foreach (var batch in (ModelBatcher[])[_scenery, _moving]) batch.TurnLight(_room!.Direction);
+    if (_lastState is { } state) RebuildScenery(state);
   }
 
   /// <summary>Keeps the shadows as sharp as possible: they only need to reach the far end of what is on screen.</summary>
@@ -154,6 +168,7 @@ public partial class BoardRenderer : Node3D {
     _links.Clear();
     _fallen.Clear();
     CallExplorerBack();
+    _act?.Clear();
     _clouds.Clear();
     ForgetDiscoveries();
 
@@ -322,13 +337,13 @@ public partial class BoardRenderer : Node3D {
   private void EnsureInitialized() {
     if (_initialized) return;
 
-    var stage = GetNodeOrNull<Node3D>("Stage");
+    var stage = GetNodeOrNull<RoomLight>("Stage");
     if (stage == null) {
-      stage = GD.Load<PackedScene>(STAGE_SCENE).Instantiate<Node3D>();
+      stage = GD.Load<PackedScene>(STAGE_SCENE).Instantiate<RoomLight>();
       stage.Name = "Stage";
       AddChild(stage);
     }
-    _lamp = stage.GetNode<DirectionalLight3D>("Lamp");
+    (_room, _lamp) = (stage, stage.GetNode<DirectionalLight3D>("Lamp"));
     if (Settings.Instance is { } settings) {
       settings.Changed += FollowSettings;
       FollowSettings();
@@ -336,6 +351,7 @@ public partial class BoardRenderer : Node3D {
     if (stage.GetNode<MeshInstance3D>("Table/surface") is { MaterialOverride: ShaderMaterial cloth } table) {
       _tableMaterial = (ShaderMaterial)cloth.Duplicate();
       table.MaterialOverride = _tableMaterial;
+      _room.Cloth = _tableMaterial;
       (_table, _tableSize) = (stage.GetNode<Node3D>("Table"), table.GetAabb().Size.X);
     }
 
@@ -347,6 +363,11 @@ public partial class BoardRenderer : Node3D {
     _effectsRoot = EmptyGroup("Effects");
     _scenery = new ModelBatcher(_sceneryRoot, LoadMaterial(SCENERY_MATERIAL), IsometricCamera.View, -_lamp.Transform.Basis.Z);
     _moving = new ModelBatcher(EmptyGroup("Moving"), LoadMaterial(SCENERY_MATERIAL), IsometricCamera.View, -_lamp.Transform.Basis.Z);
+    _room.Turned += FollowLight;
+    Things = GetNodeOrNull<TableTop>("Things") ?? new TableTop(_models, _room) { Name = "Things" };
+    if (Things.GetParent() == null) AddChild(Things);
+    _room.Glanced += Things.Refresh;
+    Things.YearBegan += TossForEverybody;
 
     _badges = GetNodeOrNull<BoardBadges>("Badges");
     if (_badges == null) {

@@ -93,6 +93,8 @@ public partial class GameHud : CanvasLayer {
   public event Action<uint, DiplomacyAction>? OnDiplomacyActionPressed;
   public event Action? OnLeaveSpectatePressed;
   public event Action? OnWatchReplayPressed;
+  /// <summary>What happened so far can be read, or can't any more.</summary>
+  public event Action<bool>? OnActivityShown;
 
   public override void _Ready() {
     EnsureBuilt();
@@ -336,6 +338,12 @@ public partial class GameHud : CanvasLayer {
     OpenSide(_mapPanel.Visible ? null : _mapPanel);
   }
 
+  /// <summary>What happened so far, for whoever opens the notebook on the table.</summary>
+  public void ToggleActivity() {
+    EnsureBuilt();
+    OpenSide(_activityPanel.Visible ? null : _activityPanel);
+  }
+
   public void ToggleMenu() {
     EnsureBuilt();
     SoundManager.Instance?.PlayClick();
@@ -381,13 +389,18 @@ public partial class GameHud : CanvasLayer {
     _cityRewardOverlay.Visible = false;
   }
 
-  public void ShowGameOver(ClientGameState state) {
-    ArgumentNullException.ThrowIfNull(state);
+  /// <summary>Closes everything that covers the board.</summary>
+  public void ClearTheView() {
     EnsureBuilt();
-    _lastState = state;
     _techTree.Close();
     OpenSide(null);
     _cityRewardOverlay.Visible = false;
+  }
+
+  public void ShowGameOver(ClientGameState state) {
+    ArgumentNullException.ThrowIfNull(state);
+    ClearTheView();
+    _lastState = state;
 
     var winner = state.GetPlayer(state.Winner);
     var iWon = state.Winner != 0 && state.Winner == state.MyPlayerId;

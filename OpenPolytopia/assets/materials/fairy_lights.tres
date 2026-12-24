@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/flame.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/models/palette.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/models/grain.png" id="3"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1")
+shader_parameter/palette = ExtResource("2")
+shader_parameter/grain = ExtResource("3")
+shader_parameter/brightness = 1.7
+shader_parameter/twinkle = 0.35

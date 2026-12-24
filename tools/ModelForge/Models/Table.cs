@@ -19,9 +19,12 @@ public static class Table {
     yield return new Model("table/calendar", Calendar()) { Grounded = false };
     yield return new Model("table/day_cube_a", DayCube("012345")) { Grounded = false };
     yield return new Model("table/day_cube_b", DayCube("012678")) { Grounded = false };
-    yield return new Model("table/coins", Coins());
-    yield return new Model("table/coin", Coin()) { Grounded = false };
-    yield return new Model("table/pencil", Pencil());
+    yield return new Model("table/coins", Coins(6));
+    // The same without the last one on the tallest pile, which is on its own because it can be flipped.
+    yield return new Model("table/coins_left", Coins(5));
+    yield return new Model("table/coin", FlippingCoin()) { Grounded = false };
+    // It rolls: no side of it is always the one below.
+    yield return new Model("table/pencil", Pencil()) { Grounded = false };
     yield return new Model("table/compass", Compass());
     yield return new Model("table/cards", Cards());
     yield return new Model("table/scroll", Scroll());
@@ -101,21 +104,31 @@ public static class Table {
 
   private static Mesh Coin() => Mesh.Of(Lathe(18, Gold, .008, (.190, 0), (.190, .046)), Lathe(18, Brass, .003, (.150, .044), (.150, .050)), Plate(Star(5, .098, .046), .020, Gold.Light, .005).Tip(-90).Lift(.052));
 
-  private static Mesh Coins() {
+  /// <summary>With its middle at the origin: a star up, for heads, and a crown down, for tails.</summary>
+  private static Mesh FlippingCoin() {
+    var m = Mesh.Of(Lathe(18, Gold, .008, (.190, -.023), (.190, .023)), Lathe(18, Brass, .003, (.150, .021), (.150, .026)), Lathe(18, Brass, .003, (.150, .021), (.150, .026)).Tip(180));
+    m.Add(Plate(Star(5, .098, .046), .020, Gold.Light, .005).Tip(-90).Lift(.027));
+    return m.Add(Plate([(-.082, -.062), (.082, -.062), (.104, .048), (.048, .004), (0, .080), (-.048, .004), (-.104, .048)], .020, Gold.Light, .005).Tip(90).Lift(-.027));
+  }
+
+  private static Mesh Coins(int tallest) {
     var m = new Mesh();
     var dice = new Dice(4);
-    foreach (var (x, z, n) in ((double, double, int)[])[(0, 0, 6), (.42, .10, 3), (.16, .40, 1)]) for (var i = 0; i < n; i++) m.Add(Coin().Turn(dice.Range(0, 360)).Move(x + dice.Jitter(.018), i * .050, z + dice.Jitter(.018)));
+    foreach (var (x, z, n) in ((double, double, int)[])[(.42, .10, 3), (.16, .40, 1), (0, 0, tallest)]) for (var i = 0; i < n; i++) m.Add(Coin().Turn(dice.Range(0, 360)).Move(x + dice.Jitter(.018), i * .050, z + dice.Jitter(.018)));
     return m.Add(Coin().Tip(-62).Turn(-20).Move(-.25, .150, .32));
   }
 
   private static Mesh Pencil() => Mesh.Of(
     Lathe(6, Mustard, 0, (0, 0, Ink), (.018, .050, Birch), (.075, .230, Mustard), (.075, 2.30, Steel), (.078, 2.31, Steel), (.078, 2.45, Rose), (.070, 2.46), (.066, 2.60), (.030, 2.64)).Smooth(false).Tip(90).Lift(.066));
 
-  private static Mesh Compass() {
+  private static Mesh Compass() =>
+    CompassFace().Add(Plate([(0, -.26), (.030, 0), (0, .26), (-.030, 0)], .012, Steel, .004).Tip(90).Turn(28).Lift(.176), Lathe(10, Gold, .003, (.030, .160), (.020, .196)));
+
+  /// <summary>All of it but the needle.</summary>
+  internal static Mesh CompassFace() {
     var m = Mesh.Of(Lathe(28, Brass, .012, (.420, 0), (.450, .040), (.450, .110), (.400, .150)), Lathe(28, Cream, 0, (.385, .152), (0, .153)), Torus(.395, .018, Gold, 28, 6).Lift(.152));
     for (var i = 0; i < 4; i++) m.Add(Plate([(0, .030), (.040, .070), (0, .300), (-.040, .070)], .010, i == 0 ? Crimson : Ink, .002).Tip(90).Turn(i * 90).Lift(.158));
     for (var i = 0; i < 24; i++) m.Add(Shapes.Block(.008, .004, i % 6 == 0 ? .050 : .025, Ink, 0).Move(0, .154, .345).Turn(i * 15));
-    m.Add(Plate([(0, -.26), (.030, 0), (0, .26), (-.030, 0)], .012, Steel, .004).Tip(90).Turn(28).Lift(.176), Lathe(10, Gold, .003, (.030, .160), (.020, .196)));
     return m.Add(Torus(.075, .020, Brass, 14, 6).Tip(90).Turn(90).Move(0, .075, -.510), Peg(.030, .050, Brass, .004, 8).Tip(-90).Move(0, .075, -.430));
   }
 
@@ -141,12 +154,12 @@ public static class Table {
     return m;
   }
 
-  private static Mesh Mug() {
+  internal static Mesh Mug() {
     var m = Mesh.Of(Lathe(18, Sea, .014, (.300, 0), (.330, .040), (.330, .560), (.310, .600), (.280, .590), (.280, .500)), Lathe(18, Walnut.Shade, 0, (.284, .515), (0, .516)), Lathe(18, Cream, .004, (.334, .180), (.334, .230)), Lathe(18, Cream, .004, (.334, .260), (.334, .280)));
     return m.Add(Tube(Curve(4, (0, .470, -.310), (0, .480, -.480), (0, .300, -.540), (0, .130, -.460), (0, .130, -.310)), [.042], Sea, 8));
   }
 
-  private static Mesh Meeple(Paint paint) => Plate([(-.150, 0), (-.045, 0), (0, .075), (.045, 0), (.150, 0), (.110, .150), (.185, .165), (.180, .215), (.075, .235), (.080, .320), (.040, .360), (-.040, .360), (-.080, .320), (-.075, .235), (-.180, .215), (-.185, .165), (-.110, .150)], .110, paint, .018);
+  internal static Mesh Meeple(Paint paint) => Plate([(-.150, 0), (-.045, 0), (0, .075), (.045, 0), (.150, 0), (.110, .150), (.185, .165), (.180, .215), (.075, .235), (.080, .320), (.040, .360), (-.040, .360), (-.080, .320), (-.075, .235), (-.180, .215), (-.185, .165), (-.110, .150)], .110, paint, .018);
   private static Mesh Meeples() => Mesh.Of(Meeple(Crimson).Turn(35), Meeple(Sea).Turn(62).Move(.42, 0, -.12), Meeple(Mustard).Tip(-90).Turn(120).Move(.22, .055, .42));
 
   private static Mesh Notebook() {

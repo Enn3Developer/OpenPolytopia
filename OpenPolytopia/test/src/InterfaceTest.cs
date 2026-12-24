@@ -59,7 +59,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestSettingsWindowFollowsTheSettings() => WithHost(host => {
     var settings = Settings.Instance!;
-    var (music, follow) = (settings.Music, settings.Follow);
+    var (music, follow, light) = (settings.Music, settings.Follow, settings.Light);
     try {
       var window = new SettingsWindow();
       host.AddChild(window);
@@ -73,12 +73,20 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
       slider.Value.ShouldBe(0.8, 0.001);
       All<CheckBox>(window).Single(box => box.Text.StartsWith("Follow", StringComparison.Ordinal)).ButtonPressed = !follow;
       settings.Follow.ShouldBe(!follow);
+
+      var lights = All<OptionButton>(window).ShouldHaveSingleItem();
+      Enumerable.Range(0, lights.ItemCount).Select(lights.GetItemText).ShouldBe(["Like outside", "Day", "Evening", "Night"]);
+      foreach (var choice in Enum.GetValues<TableLight>()) {
+        lights.EmitSignal(OptionButton.SignalName.ItemSelected, lights.GetItemIndex((int)choice));
+        settings.Light.ShouldBe(choice);
+        lights.GetSelectedId().ShouldBe((int)choice);
+      }
       window.Close();
       settings.Music = 0.1f;
       slider.Value.ShouldBe(0.8, 0.001, "A closed window has nothing to follow");
     }
     finally {
-      (settings.Music, settings.Follow) = (music, follow);
+      (settings.Music, settings.Follow, settings.Light) = (music, follow, light);
     }
   });
 
@@ -270,8 +278,8 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     asked.ShouldBe(1);
   });
 
-  [Test]
-  public void TestClicksGoThroughTheLayersOfATile() => WithHost(host => {
+  /// <summary>A whole match on the screen, as if a server had just sent it.</summary>
+  private void WithMatch(Action<PolyGame> test) => WithHost(host => {
     var network = new NetworkNode { AutoConnect = false };
     host.AddChild(network);
     var active = typeof(NetworkNode).GetField("_activeGameState", ANY)!;
@@ -281,29 +289,80 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
       account.SetValue(null, ACCOUNT);
       var game = new PolyGame();
       host.AddChild(game);
-      var click = typeof(PolyGame).GetMethod("HandleTileClicked", ANY)!;
-      (Vector2I? Tile, bool Ground, int Moves) Selection() => (
-        (Vector2I?)typeof(PolyGame).GetField("_selectedTile", ANY)!.GetValue(game),
-        (bool)typeof(PolyGame).GetField("_looksAtGround", ANY)!.GetValue(game)!,
-        ((HashSet<Vector2I>)typeof(PolyGame).GetField("_reachableTiles", ANY)!.GetValue(game)!).Count);
-
-      click.Invoke(game, [_capital]);
-      Selection().ShouldBe((_capital, false, 8));
-      click.Invoke(game, [_capital]);
-      Selection().ShouldBe((_capital, true, 0));
-      click.Invoke(game, [_capital]);
-      Selection().ShouldBe((null, false, 0));
-
-      // Without a unit there is only one layer.
-      click.Invoke(game, [new Vector2I(0, 6)]);
-      Selection().ShouldBe((new Vector2I(0, 6), false, 0));
-      click.Invoke(game, [new Vector2I(0, 6)]);
-      Selection().Tile.ShouldBeNull();
+      test(game);
     }
     finally {
       active.SetValue(null, null);
       account.SetValue(null, 0u);
     }
+  });
+
+  [Test]
+  public void TestClicksGoThroughTheLayersOfATile() => WithMatch(game => {
+    var click = typeof(PolyGame).GetMethod("HandleTileClicked", ANY)!;
+    (Vector2I? Tile, bool Ground, int Moves) Selection() => (
+      (Vector2I?)typeof(PolyGame).GetField("_selectedTile", ANY)!.GetValue(game),
+      (bool)typeof(PolyGame).GetField("_looksAtGround", ANY)!.GetValue(game)!,
+      ((HashSet<Vector2I>)typeof(PolyGame).GetField("_reachableTiles", ANY)!.GetValue(game)!).Count);
+
+    click.Invoke(game, [_capital]);
+    Selection().ShouldBe((_capital, false, 8));
+    click.Invoke(game, [_capital]);
+    Selection().ShouldBe((_capital, true, 0));
+    click.Invoke(game, [_capital]);
+    Selection().ShouldBe((null, false, 0));
+
+    // Without a unit there is only one layer.
+    click.Invoke(game, [new Vector2I(0, 6)]);
+    Selection().ShouldBe((new Vector2I(0, 6), false, 0));
+    click.Invoke(game, [new Vector2I(0, 6)]);
+    Selection().Tile.ShouldBeNull();
+  });
+
+  [Test]
+  public void TestNotebookAndMapOnTheTableOpenTheirPanels() => WithMatch(game => {
+    var (hud, table) = (game.GetNode<GameHud>("GameHud"), game.GetNode<BoardRenderer>("BoardRenderer").Things);
+    var (notebook, scroll) = (All<Notebook>(table).Single(), All<Scroll>(table).Single());
+    (bool Log, bool Map) Open() => (((Control)typeof(GameHud).GetField("_activityPanel", ANY)!.GetValue(hud)!).Visible, ((Control)typeof(GameHud).GetField("_mapPanel", ANY)!.GetValue(hud)!).Visible);
+
+    Open().ShouldBe((false, false));
+    notebook.Poke();
+    (Open(), notebook.IsOpen).ShouldBe(((true, false), true));
+    // Only one panel at a time, and the notebook follows them however they are closed.
+    scroll.Poke();
+    (Open(), notebook.IsOpen).ShouldBe(((false, true), false));
+    notebook.Poke();
+    hud.CloseSidePanel().ShouldBeTrue();
+    (Open(), notebook.IsOpen).ShouldBe(((false, false), false));
+    All<Button>(hud).Single(button => button.Text == "What happened").ButtonPressed = true;
+    notebook.IsOpen.ShouldBeTrue("The menu opens it as well");
+  });
+
+  [Test]
+  public void TestResultsWaitForTheEndOnTheBoard() => WithMatch(game => {
+    var hud = game.GetNode<GameHud>("GameHud");
+    bool AreShown() => ((Control)typeof(GameHud).GetField("_gameOverOverlay", ANY)!.GetValue(hud)!).Visible;
+    Timer? Curtain() => (Timer?)typeof(PolyGame).GetField("_curtain", ANY)!.GetValue(game);
+    void End(uint winner) => typeof(PolyGame).GetMethod("OnGameOver", ANY)!.Invoke(game, [new GameOverPacket { GameId = 77, Winner = winner, Players = BuildPacket().Players }]);
+    void Click() => game._Input(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
+
+    hud.ToggleMinimap();
+    End(ME);
+    AreShown().ShouldBeFalse("The board has something to say first");
+    ((Control)typeof(GameHud).GetField("_mapPanel", ANY)!.GetValue(hud)!).Visible.ShouldBeFalse("Nothing covers it");
+    var curtain = Curtain().ShouldNotBeNull();
+    curtain.WaitTime.ShouldBeInRange(1.5, 6.0);
+    Click();
+    AreShown().ShouldBeFalse("The last order was a click too");
+    // Whoever has seen enough goes on.
+    curtain.WaitTime += 2.0;
+    Click();
+    (AreShown(), Curtain()).ShouldBe((true, null));
+
+    hud.GetType().GetField("_gameOverOverlay", ANY)!.GetValue(hud).ShouldBeAssignableTo<Control>()!.Visible = false;
+    End(ME);
+    Curtain().ShouldNotBeNull().EmitSignal(Timer.SignalName.Timeout);
+    AreShown().ShouldBeTrue("Or waits until the end");
   });
 
   [Test]
