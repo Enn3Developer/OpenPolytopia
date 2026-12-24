@@ -68,6 +68,12 @@ public partial class Settings : Node {
     set => Keep(VIEW, "follow", value);
   }
 
+  /// <summary>Whether the bots are allowed to say something during a match.</summary>
+  public bool BotsTalk {
+    get => _file.GetValue(PLAYER, "bots_talk", true).AsBool();
+    set => Keep(PLAYER, "bots_talk", value);
+  }
+
   /// <summary>The tribe played last.</summary>
   public TribeType Tribe {
     get => (TribeType)_file.GetValue(PLAYER, "tribe", 0).AsInt32() is var tribe && Enum.IsDefined(tribe) ? tribe : TribeType.Imperius;

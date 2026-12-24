@@ -20,14 +20,6 @@ public class LobbyManager {
 
   public static bool IsBotAccountId(uint accountId) => (accountId & BOT_ID_BASE) != 0;
 
-  public static string BotDisplayName(byte difficulty) => difficulty switch {
-    1 => "Bot (Easy)",
-    2 => "Bot (Normal)",
-    3 => "Bot (Hard)",
-    4 => "Bot (Crazy)",
-    _ => "Bot"
-  };
-
   public ulong LastId { get; private set; }
   public SavedRows<LobbyData> Rows => _lobbies;
   /// <summary>All the lobbies, to look at them. To change one, take it by its id: otherwise nobody saves it.</summary>
@@ -143,7 +135,7 @@ public class LobbyManager {
         if (lobby.TribeDraftMode == MIRROR_MATCH) return LobbyActionResult.InvalidParameters;
         if (lobby.TribeDraftMode == UNIQUE_TRIBES && lobby.Players.Any(p => p.Tribe == seat.Tribe)) return LobbyActionResult.TribeTaken;
       }
-      (player.Tribe, player.BotDifficulty, player.Name) = (seat.Tribe, seat.BotDifficulty, BotDisplayName(seat.BotDifficulty));
+      (player.Tribe, player.BotDifficulty) = (seat.Tribe, seat.BotDifficulty);
     }
     PutInTeam(lobby, player, seat.TeamId);
     return LobbyActionResult.Ok;
@@ -311,7 +303,7 @@ public class LobbyManager {
 
     lobby.Players.Add(new LobbyPlayerData {
       PlayerId = slotId,
-      Name = BotDisplayName(difficulty),
+      Name = BotCast.Invite(name => lobby.Players.Any(p => p.Name == name)),
       Tribe = chosenTribe,
       Ready = true,
       IsBot = true,

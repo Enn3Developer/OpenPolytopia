@@ -30,6 +30,8 @@ public class GameSession {
   private readonly Dictionary<int, HashSet<uint>> _knownTiles = [];
   /// <summary>Tiles of the last update that changed for everybody, and not just for who stands on them.</summary>
   private readonly HashSet<uint> _changedLand = [];
+  /// <summary>Who was standing on the tiles of the last update before it.</summary>
+  private readonly Dictionary<uint, uint> _troopsBefore = [];
   /// <summary>The explorer of the last update, if there was one.</summary>
   private ExplorerTrail? _explorer;
   private ReplayRecorder _recorder;
@@ -220,9 +222,14 @@ public class GameSession {
     _spectatorConnections.UnionWith(spectators);
   }
 
+  /// <summary>Whose unit was on a tile before the last update; 0 if nobody's, or if nothing has changed there.</summary>
+  public uint OwnerBefore(Godot.Vector2I position) =>
+    new TroopData { Raw = _troopsBefore.GetValueOrDefault(Game.Grid.GridPositionToIndex(position)) } is { } before && before.IsValid() ? before.Player : 0;
+
   public GameUpdate TakeUpdate() {
     var update = new GameUpdate();
     _changedLand.Clear();
+    _troopsBefore.Clear();
     for (var i = 0u; i < _tileSnapshot.Length; i++) {
       var tile = ReadTile(i);
       if (tile.Tile == _tileSnapshot[i] && tile.Troop == _troopSnapshot[i] && tile.Overlay == _overlaySnapshot[i] &&
@@ -235,6 +242,7 @@ public class GameSession {
           tile.Troop == 0 || !WasHereBefore(_troopSnapshot[i], tile.Troop))
         _changedLand.Add(i);
       _tileSnapshot[i] = tile.Tile;
+      _troopsBefore[i] = _troopSnapshot[i];
       _troopSnapshot[i] = tile.Troop;
       _overlaySnapshot[i] = tile.Overlay;
       _statusSnapshot[i] = tile.TroopStatus;

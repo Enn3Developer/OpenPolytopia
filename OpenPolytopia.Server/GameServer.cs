@@ -289,6 +289,7 @@ public partial class GameServer : IDisposable {
     }
     var news = buildPacket(0, fullUpdate);
     session.Record(news, fullUpdate);
+    if (news != null) Speak(session, TalkOf(session).Hear(session, news));
     if (!session.IsSpectatorDelayed && session.SpectatorConnections.Count > 0 && news != null) {
       BroadcastTo(session.SpectatorConnections, news);
       isSeen = true;
@@ -329,7 +330,9 @@ public partial class GameServer : IDisposable {
     else if (p.GameId == 0) Broadcast(outbound);
     else {
       var session = FindSession(p.GameId, accountId);
-      if (session != null && session.PlayerIdOfAccount(accountId) != 0) BroadcastTo(session.ConnectionIds, outbound);
+      if (session == null || session.PlayerIdOfAccount(accountId) == 0) return;
+      BroadcastTo(session.ConnectionIds, outbound);
+      if (!session.Game.Over && TalkOf(session).Answer(session, text) is { } answer) _ = SpeakLaterAsync(session.Id, answer);
     }
   }
 
@@ -554,6 +557,8 @@ public partial class GameServer : IDisposable {
     var recipients = session.SpectatorConnections.Count > 0
       ? session.ConnectionIds.Concat(session.SpectatorConnections)
       : session.ConnectionIds;
+    Speak(session, TalkOf(session).SayGoodbye(session));
+    _talks.Remove(session.Id);
     BroadcastTo(recipients,
       new GameOverPacket { GameId = session.Id, Winner = (uint)session.Game.Winner, Players = last.Players });
   }

@@ -104,6 +104,7 @@ public partial class GameHud {
     BuildSelection();
     BuildSidePanels();
     BuildMessages();
+    BuildVoices();
     BuildWindows();
     BuildHoverTag();
     RefreshTurnButtons();

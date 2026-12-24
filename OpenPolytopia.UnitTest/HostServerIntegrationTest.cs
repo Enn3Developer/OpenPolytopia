@@ -73,6 +73,24 @@ public class HostServerIntegrationTest {
   }
 
   [Fact]
+  public async Task TestABotAnswersWhoCallsIt() {
+    await using var server = await TestServer.StartTempAsync();
+    using var clara = await server.RegisterAsync("clara");
+    var id = await SetTableAsync(clara, 2, 2);
+    (await clara.RequestAsync<BotActionResponsePacket>(new AddBotPacket { LobbyId = id, Difficulty = 1, Tribe = 1 })).Result.ShouldBe(LobbyActionResult.Ok);
+    var bot = (await clara.ExpectAsync<LobbyUpdatedPacket>(p => p.Lobby.PlayersCount == 2)).Lobby.Players[1];
+    (await clara.RequestAsync<HostActionResponsePacket>(new StartLobbyPacket { LobbyId = id })).Result.ShouldBe(LobbyActionResult.Ok);
+    var state = await clara.ExpectAsync<GameStatePacket>(p => p.GameId == id);
+    state.Players[1].Name.ShouldBe(bot.Name);
+    (await clara.TryReceiveAsync<GameClockPacket>(null, TimeSpan.FromMilliseconds(100))).ShouldBeNull("Without a clock there is nothing to tell");
+    await clara.SendAsync(new ChatMessagePacket { GameId = id, Text = $"Hi {bot.Name}, sleep well?" });
+    (await clara.ExpectAsync<ChatMessagePacket>(p => p.SenderId == clara.AccountId)).GameId.ShouldBe(id);
+    var answer = await clara.ExpectAsync<ChatMessagePacket>(p => p.SenderId == bot.PlayerId);
+    (answer.GameId, answer.SenderName).ShouldBe((id, bot.Name));
+    Server.BotTalk.Lines(Server.BotCast.TemperOf(bot.Name), Server.BotTalk.Topic.Answer).ShouldContain(answer.Text);
+  }
+
+  [Fact]
   public async Task TestWhatIsSaidAtATableStaysThere() {
     await using var server = await TestServer.StartTempAsync();
     using var clara = await server.RegisterAsync("clara");

@@ -614,7 +614,8 @@ public partial class PolyGame : Node3D {
       ? (!string.IsNullOrWhiteSpace(player.Name) ? player.Name : $"Player {player.PlayerId}")
       : (!string.IsNullOrWhiteSpace(packet.SenderName) ? packet.SenderName : "Player");
     var color = player != null ? TechCatalog.PlayerColor(player.PlayerId) : UiTheme.Sea;
-    _hud.AddChatMessage(name, packet.Text, color);
+    if (player is { IsBot: true } && Settings.Instance is { BotsTalk: false }) return;
+    _hud.AddChatMessage(name, packet.Text, color, player);
   }
 
   private void OnMapPing(MapPingPacket packet) {

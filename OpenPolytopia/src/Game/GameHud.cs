@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using Godot;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
+using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>
 /// In-game interface. Only what is needed every turn stays on screen: the stars, whose turn it is and the button
@@ -230,7 +231,11 @@ public partial class GameHud : CanvasLayer {
     }
   }
 
-  public void AddChatMessage(string sender, string text, Color color) {
+  /// <param name="sender">The name of who has written it.</param>
+  /// <param name="text">What it says.</param>
+  /// <param name="color">The color of the name.</param>
+  /// <param name="player">Whose head goes next to it, if they are playing.</param>
+  public void AddChatMessage(string sender, string text, Color color, GamePlayerData? player = null) {
     EnsureBuilt();
     _chatList.AddChild(Ui.Column(-2, Ui.Text(sender, "Strong", UiTheme.OnPaper(color)), Ui.Paragraph(text)));
     while (_chatList.GetChildCount() > MAX_CHAT_MESSAGES) {
@@ -243,8 +248,10 @@ public partial class GameHud : CanvasLayer {
       Callable.From(ScrollChatToBottom).CallDeferred();
       return;
     }
-    CountUnread(_unreadChatCount + 1);
-    ShowToast($"{sender}: {text}", color);
+    // Nobody has to go back and read what the bots were mumbling.
+    if (player is not { IsBot: true }) CountUnread(_unreadChatCount + 1);
+    if (player != null) ShowVoice(player, text);
+    else ShowToast($"{sender}: {text}", color);
   }
 
   private void CountUnread(int count) {

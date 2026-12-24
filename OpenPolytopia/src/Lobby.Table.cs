@@ -8,6 +8,7 @@ using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
+using Server;
 
 /// <summary>
 /// A table where a match is being prepared: the seats on the left, its rules on the right. Whoever decides changes
@@ -159,6 +160,16 @@ public partial class Lobby {
 
   private static string TimerName(LobbyData table) => TIMERS.FirstOrDefault(timer => timer.Id == table.TimerMode).Label ?? "";
   private static string NameOf(LobbyData table) => table.Host is { } host ? host.Name : "Nobody";
+  /// <summary>What everybody at the table knows about a bot.</summary>
+  private static string Temperament(string bot) => BotCast.TemperOf(bot) switch {
+    Temper.Brawler => "Hits first, and asks later",
+    Temper.Builder => "Would rather build than fight",
+    Temper.Explorer => "Wants to see what is under every tile",
+    Temper.Diplomat => "Always has a treaty at hand",
+    Temper.Schemer => "Smiles until you turn around",
+    Temper.Grump => "Wants to be left alone, and makes sure of it",
+    _ => "Nobody knows much about this one",
+  };
   private static string NameOf(LobbyPlayerData player) => player.IsBot ? $"{BOTS.FirstOrDefault(bot => bot.Difficulty == player.BotDifficulty).Label ?? ""} bot".TrimStart() : player.Name;
 
   /// <summary>Says what the table is waiting for, and gives everybody the button that they need.</summary>
@@ -227,7 +238,7 @@ public partial class Lobby {
       head.AddChild(change);
     }
 
-    var name = Ui.Text(player.IsBot ? "Bot" : player.Name, "Strong", align: HorizontalAlignment.Center);
+    var name = Ui.Text(player.Name, "Strong", align: HorizontalAlignment.Center);
     name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
     Control state = decides && player.IsBot ? BotLevels(table, player, size.Levels) : Ui.Text(StateOf(table, player), "Pill", player.Ready ? UiTheme.Success : UiTheme.InkSoft, HorizontalAlignment.Center);
     if (decides) state.CustomMinimumSize = state.CustomMinimumSize with { Y = LEVELS_HEIGHT };
@@ -235,7 +246,7 @@ public partial class Lobby {
     if (table.Teams > 0) words.AddChild(TeamSign(table, player, !table.Starting && (mine || decides)));
     var seat = Ui.Panel(mine ? "InsetMine" : "Inset", words);
     seat.CustomMinimumSize = new Vector2(size.Width, 0f);
-    seat.TooltipText = $"{NameOf(player)}, {TribeName(player.Tribe)}";
+    seat.TooltipText = $"{player.Name}, {TribeName(player.Tribe)}" + (player.IsBot ? $"\n{Temperament(player.Name)}" : "");
     if (player == table.Host) {
       var crown = Ui.Token("crown", size.Crown);
       (crown.MouseFilter, crown.TooltipText) = (MouseFilterEnum.Pass, "Decides about the match");
