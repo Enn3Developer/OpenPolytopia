@@ -98,7 +98,7 @@ jobs:
         run: |
           game=out/OpenPolytopia.x86_64
           [[ "${PRESET}" == macOS ]] && game=out/OpenPolytopia.app/Contents/MacOS/OpenPolytopia
-          "${game}" --headless --audio-driver Dummy --log-file "${PWD}/check.log" -- --self-check
+          "${game}" --headless --audio-driver Dummy -- --self-check 2>&1 | tee check.log
           grep -q "SELF CHECK PASSED" check.log
 
       - name: Keep the Windows Game
@@ -127,7 +127,5 @@ jobs:
       - name: Play
         run: |
           ls -la out
-          # It has no console: what it says is in the log.
-          ./out/OpenPolytopia.exe --headless --audio-driver Dummy --log-file check.log -- --self-check || echo "It ended with an error"
-          cat check.log
+          ./out/OpenPolytopia.exe --headless --audio-driver Dummy -- --self-check 2>&1 | tee check.log
           grep -q "SELF CHECK PASSED" check.log
