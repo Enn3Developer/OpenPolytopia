@@ -2,6 +2,7 @@ namespace OpenPolytopia;
 
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
@@ -19,6 +20,8 @@ public partial class Settings : Node {
   private const float LIGHTER_SCALE = 0.8f;
   /// <summary>Sliders change many times a second, the file only needs the last value.</summary>
   private const double SAVE_DELAY = 0.5;
+  /// <summary>The longest that the game waits for .NET before it closes.</summary>
+  private const int LAST_WAIT = 1000;
 
   private static readonly StringName _musicBus = "Music", _effectsBus = "Effects", _masterBus = "Master";
 
@@ -158,6 +161,11 @@ public partial class Settings : Node {
   public override void _ExitTree() {
     if (IsProcessing()) Save();
     if (Instance == this) Instance = null;
+    // Nobody leaves the game after this. .NET lets go of what has been thrown away in a thread of its own, and if Godot is
+    // gone by then the game crashes on its way out: better to do it now. It never takes long, but a game that doesn't close
+    // would be worse.
+    GC.Collect();
+    Task.Run(GC.WaitForPendingFinalizers).Wait(LAST_WAIT); // cspell:ignore Finalizers
   }
 
   public override void _Process(double delta) {

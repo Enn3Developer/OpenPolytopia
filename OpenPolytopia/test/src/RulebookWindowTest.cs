@@ -30,13 +30,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
   }
 
   [CleanupAll]
-  public void OpenItAgain() {
-    (PortraitStudio.Closed, Leaf.Exposure) = _before;
-    // Hundreds of keys and pages have been thrown away here. Godot can trip over them if the game quits while they are still
-    // being picked up.
-    GC.Collect();
-    GC.WaitForPendingFinalizers(); // cspell:ignore Finalizers
-  }
+  public void OpenItAgain() => (PortraitStudio.Closed, Leaf.Exposure) = _before;
 
   [Cleanup]
   public void PutItBack() => Shelf.Close();
