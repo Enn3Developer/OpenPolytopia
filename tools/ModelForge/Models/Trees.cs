@@ -17,7 +17,7 @@ public static class Trees {
       ("quetzali_a", Kapok), ("quetzali_b", Heliconia), ("yadakk_a", Poplar), ("yadakk_b", SteppeBush),
       ("polaris_a", () => Fir(4, .96, Ice)), ("polaris_b", IceCluster), ("aquarion_a", CoralTree), ("aquarion_b", Kelp),
       ("cymanti_a", GiantToadstools), ("cymanti_b", PodPlant), ("luxidoor_a", Topiary), ("luxidoor_b", Corkscrew),
-    ]) yield return new Model("trees/" + name, build()) { Reach = .24 };
+    ]) yield return new Model("trees/" + name, build()) { Reach = .24, Wades = true };
   }
 
   private static Mesh Trunk(double height, double r, Paint bark, double lean = 0, double bow = 0) => Tube(

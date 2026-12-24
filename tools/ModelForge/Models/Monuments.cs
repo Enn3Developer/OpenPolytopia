@@ -19,7 +19,7 @@ public static class Monuments {
     foreach (var (name, build) in ((string, Func<Mesh>)[])[
       ("altar_of_peace", AltarOfPeace), ("emperors_tomb", EmperorsTomb), ("eye_of_god", EyeOfGod), ("gate_of_power", GateOfPower),
       ("grand_bazaar", GrandBazaar), ("park_of_fortune", ParkOfFortune), ("tower_of_wisdom", TowerOfWisdom), ("cult_of_ciru", CultOfCiru),
-    ]) yield return new Model("buildings/" + name, build().Turn(45));
+    ]) yield return new Model("buildings/" + name, build().Turn(45)) { Wades = true };
     yield return new Model("buildings/lighthouse", Lighthouse().Turn(45)) { Grounded = false };
   }
 

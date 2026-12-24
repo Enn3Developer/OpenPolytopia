@@ -32,7 +32,7 @@ public partial class BoardRenderer {
       var (place, way) = PointOn(tiles, Mathf.Lerp(share, 1f - share, (i + 0.5f) / dashes));
       var tile = new Vector2I(Mathf.RoundToInt(place.X), Mathf.RoundToInt(place.Z));
       if (!state.IsInside(tile) || !IsShown(state, tile)) continue;
-      place.Y = TileTopY(state.Grid[tile].Kind) + OverlayRise(state.GetOverlay(tile));
+      place.Y = TopY(state, tile) + OverlayRise(state.GetOverlay(tile));
       _scenery.Add(_models["terrain/route"], new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(way.X, way.Z)), place), ModelBatcher.Dye(_dashColor, QuietSeed((uint)i)), shadow: false);
     }
   }
@@ -79,7 +79,7 @@ public partial class BoardRenderer {
       var tile = new Vector2I(Mathf.RoundToInt(place.X), Mathf.RoundToInt(place.Z));
       if (!state.IsInside(tile)) return;
       var size = Mathf.Clamp(Mathf.Min(t, 1f - t) * tiles.Count * 2f, 0.01f, 1f);
-      place.Y = TileTopY(state.Grid[tile].Kind) + (atSea ? 0f : 0.10f);
+      place.Y = TopY(state, tile) + (atSea ? 0f : 0.10f);
       merchant.Position = merchant.Visible ? new Vector3(place.X, Mathf.Lerp(merchant.Position.Y, place.Y, 0.3f), place.Z) : place;
       merchant.Rotation = new Vector3(0f, Mathf.Atan2(way.X, way.Z), 0f);
       merchant.Scale = Vector3.One * size;

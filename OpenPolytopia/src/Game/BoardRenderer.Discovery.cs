@@ -28,8 +28,10 @@ public partial class BoardRenderer {
   /// <param name="IsDown">Whether it is back in its place, with the land up.</param>
   private readonly record struct TurningTile(double Start, Vector3 Axis, bool IsDown = false);
 
-  /// <summary>Where the ground of a tile is at this moment, and how long ago it came down.</summary>
-  private readonly record struct Pose(Transform3D Ground, float SinceDown);
+  /// <summary>Where the ground of a tile is at this moment, how long ago it came down, and whether everything on it goes along.</summary>
+  private readonly record struct Pose(Transform3D Ground, float SinceDown, bool CarriesAll = false);
+  /// <summary>Long enough for everything to have come up.</summary>
+  private const float AGES = 60f;
 
   private readonly Dictionary<uint, TurningTile> _turning = [];
   private readonly List<uint> _turningScratch = [];
@@ -100,16 +102,19 @@ public partial class BoardRenderer {
       if (_clock >= tile.Start + TURN_OVER_TIME + GROW_TIME + GROW_SPREAD) _turningScratch.Add(index);
     }
     foreach (var index in _turningScratch) _turning.Remove(index);
-    if (SettleClouds() || _turningScratch.Count > 0) RebuildScenery(state);
+    var isDone = _turningScratch.Count > 0;
+    isDone |= SettleDives(state);
+    if (SettleClouds() || isDone) RebuildScenery(state);
 
     LayMovingThings(state);
-    if (_turning.Count == 0 && _changing.Count == 0) SetProcess(false);
+    if (_turning.Count == 0 && _changing.Count == 0 && _diving.Count == 0) SetProcess(false);
   }
 
   /// <summary>Stops everything where it is, without waiting for the end.</summary>
   private void ForgetDiscoveries() {
     _turning.Clear();
     _changing.Clear();
+    _diving.Clear();
     _waiting.Clear();
     _moving.Begin();
     _moving.Commit(_everywhere);
@@ -137,6 +142,7 @@ public partial class BoardRenderer {
       _pose = new Pose(InTheAir(land, middle, tile.Axis, angle + Mathf.Pi), 0f);
       LayGround(site);
     }
+    foreach (var (index, dive) in _diving) LayDive(state, index, dive);
     _pose = null;
     foreach (var change in _changing.Values) HangCloud(_moving, Halfway(change));
     _moving.Commit(_everywhere);
@@ -166,7 +172,7 @@ public partial class BoardRenderer {
       _scenery.Add(model, place, dye, shadow, material);
       return;
     }
-    if (isGround) {
+    if (isGround || pose.CarriesAll) {
       // Whatever is up in the air has a shadow, even if it doesn't need one when it lies down.
       _moving.Add(model, pose.Ground * place, dye, shadow || pose.SinceDown <= 0f, material);
       return;

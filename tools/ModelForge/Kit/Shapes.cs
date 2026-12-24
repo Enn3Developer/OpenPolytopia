@@ -323,6 +323,32 @@ public static class Shapes {
     return mesh;
   }
 
+  /// <summary>How deep things stand in the water of flooded land. The game lowers them by as much.</summary>
+  public const double WADE = .034;
+
+  /// <summary>The line of foam around something that stands in the water: it follows every outline that it has at that height.</summary>
+  public static Mesh Foam(Mesh mesh, double width = .013) {
+    // Where every face goes through the surface, and which way is out.
+    var cuts = new List<(V3 From, V3 To)>();
+    var ways = new Dictionary<(int, int), V3>();
+    static (int, int) Key(V3 p) => ((int)Math.Round(p.X * 5e3), (int)Math.Round(p.Z * 5e3));
+    foreach (var poly in mesh.Polys) {
+      var ends = new List<V3>();
+      for (var i = 0; i < poly.V.Length; i++) {
+        var (a, b) = (poly.V[i], poly.V[(i + 1) % poly.V.Length]);
+        if (a.Y < WADE != b.Y < WADE) ends.Add(V3.Lerp(a, b, (WADE - a.Y) / (b.Y - a.Y)));
+      }
+      if (ends.Count != 2 || (ends[0] - ends[1]).Length < 1e-3) continue;
+      var way = (poly.Normal with { Y = 0 }).Unit;
+      foreach (var end in ends) ways[Key(end)] = ways.GetValueOrDefault(Key(end)) + way;
+      cuts.Add((ends[0], ends[1]));
+    }
+    var foam = new Mesh();
+    V3 Out(V3 p) => ways[Key(p)] is { Length: > .2 } way ? p + (way.Unit * width) : p;
+    foreach (var (a, b) in cuts) foam.Polys.Add(new Poly([a, b, Out(b), Out(a)], Paints.Snow));
+    return foam.FaceUp().Lift(.0025);
+  }
+
   /// <summary>A shape sawn out of a plank: outline in X and Y, thickness centered on Z, both faces chamfered.</summary>
   public static Mesh Plate((double X, double Y)[] outline, double thickness, Paint paint, double bevel = 0.01) =>
     Slab([.. outline.Select(p => (p.X, -p.Y))], thickness, paint, Math.Min(bevel, thickness * 0.45), bevelBottom: true)

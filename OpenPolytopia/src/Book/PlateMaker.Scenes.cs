@@ -130,7 +130,7 @@ internal sealed partial class PlateMaker {
       Land.Lighthouse => Here("~~", "~.").Put("buildings/lighthouse", 1, 1, size: 1f),
       Land.Fog => Here("??", "?.").Put("terrain/cloud_a", 0, 0, -0.05f, 0f, 20f, 0.9f, 0.10f, Colors.White).Figure("units/explorer", 1, 1, FACING),
       Land.Ice => Here("~i", "ii").Unit(TroopType.BattleSled, 1, 1, SIDEWAYS, TribeType.Polaris, dx: -0.1f, dz: -0.1f, up: Diorama.ON_ICE),
-      Land.Flooded => new Diorama(models, TribeType.Aquarion, color, "f~", "..").Put("terrain/flooded", 1, 1, size: 1f).Put("terrain/flooded", 0, 1, yaw: 90f, size: 1f).Put("terrain/flooded", 0, 0, yaw: 180f, size: 1f).Unit(TroopType.Crab, 1, 1, FACING, dx: -0.05f, dz: -0.05f),
+      Land.Flooded => new Diorama(models, TribeType.Aquarion, color, "k~", "ww").Unit(TroopType.Crab, 1, 1, FACING, dx: -0.05f, dz: -0.05f),
       Land.Spores => new Diorama(models, TribeType.Cymanti, color, "f.", "..").Put("terrain/spores", 1, 1, size: 1f).Put("buildings/fungi_2", 1, 0).Put("terrain/spores", 0, 1, size: 1f),
       _ => throw new ArgumentOutOfRangeException(nameof(land), land, null),
     };
@@ -145,7 +145,7 @@ internal sealed partial class PlateMaker {
     switch (tech) {
       case TechIds.CLIMBING: return new Diorama(models, home, color, "..", ".m").Put("ground/*", 1, 0).Put("ground/*", 0, 1).Unit(TroopType.Warrior, 1, 1, FACING, dx: 0.138f, dz: 0.138f, up: Diorama.ON_LEDGE);
       case TechIds.FOREST_MAGIC: return Of(models, TroopType.Polytaur);
-      case "waterways": return new Diorama(models, home, color, "f.", "..").Put("terrain/flooded", 0, 0, size: 1f).Put("terrain/flooded", 1, 0, yaw: 180f, size: 1f).Put("terrain/flooded", 1, 1, yaw: 90f, size: 1f).Unit(TroopType.Mermaid, 1, 1, FACING, home).Bubble(1, 1);
+      case "waterways": return new Diorama(models, home, color, "kw", ".w").Unit(TroopType.Mermaid, 1, 1, FACING, home).Bubble(1, 1);
       case "recycling": return new Diorama(models, home, color, "..", "..").Put("buildings/fungi_1", 0, 1).Put("buildings/fungi_2", 1, 0).Put("buildings/fungi_3", 1, 1, size: 1.1f);
     }
     // One on the left, one in the middle, one on the right: each on a tile of its own.
@@ -204,8 +204,7 @@ internal sealed partial class PlateMaker {
     // Where the land is nothing special there is just another field.
     var beside = Math.Max(water, Math.Max(forest, mountain)) switch { < 0.95f => '.', var most when most == forest => 'f', var most when most == mountain => 'm', _ => '~' };
     (string Model, float Rate)[] fields = [("fruit/*", data.SpawnRate.FruitRate), ("crops/*", data.SpawnRate.CropRate)];
-    var scene = new Diorama(models, type, color, type == TribeType.Polaris ? ".i" : $".{beside}", "..");
-    if (type == TribeType.Aquarion) scene.Put("terrain/flooded", 0, 1, size: 1f).Put("terrain/flooded", 1, 1, yaw: 90f, size: 1f);
+    var scene = new Diorama(models, type, color, type == TribeType.Polaris ? ".i" : $".{beside}", type == TribeType.Aquarion ? "ww" : "..");
     if (beside == '~' && type != TribeType.Polaris) scene.Put("resources/fish", 1, 0, yaw: 30f, size: 1.1f);
     if (beside == '.') scene.Put(fields.MinBy(field => field.Rate).Model, 1, 0, yaw: 30f, size: 1.2f);
     return scene.City(0, 0, 3, capital: true).Put(fields.MaxBy(field => field.Rate).Model, 0, 1, yaw: 30f, size: 1.2f).Unit(data.StartingUnit, 1, 1, YawOf(data.StartingUnit), type, size: 1.12f);

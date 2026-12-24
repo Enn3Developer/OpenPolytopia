@@ -148,11 +148,12 @@ internal static class Portraits {
         return sea;
       }
 
+      if (cover == TileOverlay.Flooded) return Flooded(models, kind, biome, modifier);
       var tile = models["terrain/land_a"].Place(TechCatalog.BiomeGroundColor(biome));
-      if (cover is TileOverlay.Flooded or TileOverlay.Spores) Put(tile, models[cover == TileOverlay.Flooded ? "terrain/flooded" : "terrain/spores"], Colors.White, Vector3.Zero);
+      if (cover == TileOverlay.Spores) Put(tile, models["terrain/spores"], Colors.White, Vector3.Zero);
       switch (kind) {
         case TileKind.Forest:
-          foreach (var (x, z, size) in ((float, float, float)[])[(-0.26f, -0.24f, 1.1f), (0.20f, -0.28f, 1.15f), (-0.28f, 0.20f, 1.0f), (0.19f, 0.17f, 1.05f)]) {
+          foreach (var (x, z, size) in _grove) {
             if (modifier != 0 && x > 0f && z > 0f) continue;
             Put(tile, models[$"trees/{land}_a"], Colors.White, new Vector3(x, 0f, z), x * 900f, size);
           }
@@ -170,6 +171,23 @@ internal static class Portraits {
       }
       return tile;
     });
+  }
+
+  private static readonly (float X, float Z, float Size)[] _grove = [(-0.26f, -0.24f, 1.1f), (0.20f, -0.28f, 1.15f), (-0.28f, 0.20f, 1.0f), (0.19f, 0.17f, 1.05f)];
+
+  /// <summary>The same land below the sea.</summary>
+  private static Node3D Flooded(ModelLibrary models, TileKind kind, TribeType biome, int modifier) {
+    var scene = new Diorama(models, biome, Colors.White, "w");
+    if (kind == TileKind.Forest) {
+      foreach (var (x, z, size) in _grove) {
+        if (modifier == 0 || x < 0f || z < 0f) scene.Put("trees/*_a", 0, 0, x, z, x * 900f, size);
+      }
+      if (modifier != 0) scene.Put("animals/*", 0, 0, 0.16f, 0.16f, 25f, 1.2f);
+    }
+    else {
+      scene.Put(modifier switch { (int)FieldTileModifier.Fruit => "fruit/*", (int)FieldTileModifier.Crop => "crops/*", _ => "ground/*" }, 0, 0, yaw: 30f, size: 1.35f);
+    }
+    return scene.Finish();
   }
 
   /// <summary>Tile that nobody turned over yet.</summary>

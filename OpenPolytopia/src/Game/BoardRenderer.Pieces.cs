@@ -18,6 +18,8 @@ public partial class BoardRenderer {
   private const int MAX_LABEL_POOL_SIZE = 256;
 
   private const float PICKED_LINE = 4f;
+  /// <summary>How deep pieces stand in the water of flooded land: whose they are is written on the edge of their base.</summary>
+  private const float DIP = 0.012f;
 
   private static readonly StringName _ink = "ink";
   private static readonly StringName _line = "line";
@@ -27,12 +29,17 @@ public partial class BoardRenderer {
 
   /// <summary>Everything that decides how a piece looks; the piece is replaced only when this changes.</summary>
   private readonly record struct PieceLook(
-    ulong Raw, TroopType Type, uint Player, TribeType Tribe, byte TeamId, bool Spent, bool Ready, TroopStatusFlags Status, Vector3 Place, float Yaw, bool Afloat, bool IsTail);
+    ulong Raw, TroopType Type, uint Player, TribeType Tribe, byte TeamId, bool Spent, bool Ready, TroopStatusFlags Status, Vector3 Place, float Yaw, bool Afloat, bool Wades, bool IsTail);
 
   /// <summary>
   /// A piece on the board: <c>Root</c> goes from tile to tile, <c>Pivot</c> turns, <c>Figure</c> hops and tilts on the spot.
   /// </summary>
-  private sealed record Piece(Node3D Root, Node3D Pivot, Node3D Figure, PieceLook Look);
+  private sealed record Piece(Node3D Root, Node3D Pivot, Node3D Figure, PieceLook Look) {
+    /// <summary>Whether it's between two tiles.</summary>
+    public bool IsTraveling { get; set; }
+    /// <summary>The ring in the water around it. It doesn't come along when the piece jumps.</summary>
+    public Node3D? Foam { get; init; }
+  }
 
   private readonly Dictionary<Vector2I, Piece> _pieces = [];
   /// <summary>Pieces taken away by the last refresh, so that a fight can still show them falling.</summary>
@@ -80,6 +87,7 @@ public partial class BoardRenderer {
     var yaw = before?.Pivot.Rotation.Y ?? look.Yaw;
     RemovePiece(pos);
     PlacePiece(state, pos, troop, look);
+    if (_diving.TryGetValue(index, out var dive)) Carry(pos, dive);
     if (!animate) return;
     if (before != null) {
       Turn(_pieces[pos], yaw);
@@ -95,14 +103,15 @@ public partial class BoardRenderer {
     return false;
   }
 
-  private static PieceLook Look(ClientGameState state, Vector2I pos, TroopData troop) {
+  private PieceLook Look(ClientGameState state, Vector2I pos, TroopData troop) {
     var player = state.GetPlayer(troop.Player);
     // Everybody sees which units of the player on the move are done; a segment has nothing left when its head has.
     var playing = !state.Over && troop.Player == state.CurrentPlayerId;
     var spent = playing && !state.HasMovesLeft(state.HeadOf(pos));
     return new PieceLook(
       troop.Raw, troop.Type, troop.Player, state.TribeOf(troop.Player), player?.TeamId ?? 0, spent, playing && !spent && state.IsMyTurn, state.GetTroopStatus(pos),
-      StandingPlace(state, pos), StandingYaw(state, pos, troop.Type), ModelLibrary.IsNavalUnit(troop.Type) && (IsSea(state.Grid[pos].Kind) || state.GetOverlay(pos) == TileOverlay.Flooded),
+      StandingPlace(state, pos), StandingYaw(state, pos, troop.Type), ModelLibrary.IsNavalUnit(troop.Type) && (IsSea(state.Grid[pos].Kind) || IsWet(state, pos)),
+      IsWet(state, pos) && !ModelLibrary.IsNavalUnit(troop.Type) && !ModelLibrary.IsFlyingUnit(troop.Type),
       state.GetTroopNote(pos) is { Dragged: true, Tail: 0 });
   }
 
@@ -112,6 +121,8 @@ public partial class BoardRenderer {
     var root = new Node3D { Name = $"U_{pos.X}_{pos.Y}", Position = look.Place };
     var (pivot, figure) = Figurine(look);
     root.AddChild(pivot);
+    var foam = look.Wades ? Ring(look) : null;
+    if (foam != null) pivot.AddChild(foam);
 
     if (look.Ready) Surround(root, "markers/ready", _readyColor, "move");
     if (look.TeamId is >= 1 and <= 4) Surround(root, "markers/team", TeamColor(look.TeamId), "still");
@@ -122,7 +133,7 @@ public partial class BoardRenderer {
     if (look.Status.HasFlag(TroopStatusFlags.Bubbled)) root.AddChild(_models["fx/bubble"].Place(color, material: LoadMaterial(BUBBLE_MATERIAL), castShadow: false));
 
     _troopsRoot.AddChild(root);
-    _pieces[pos] = new Piece(root, pivot, figure, look);
+    _pieces[pos] = new Piece(root, pivot, figure, look) { Foam = foam };
     var height = _models.UnitHeight(look.Type, look.Tribe) * PIECE_SIZE;
     _badges?.SetPiece(pos, root, height);
 
@@ -143,8 +154,18 @@ public partial class BoardRenderer {
     if (look.Status.HasFlag(TroopStatusFlags.Poisoned)) Sicken(figure);
     figure.Scale = new Vector3(PIECE_SIZE, PIECE_SIZE, PIECE_SIZE);
     var pivot = new Node3D { Rotation = new Vector3(0f, look.Yaw, 0f) };
+    if (look.Wades) pivot.Position = new Vector3(0f, -DIP, 0f);
     pivot.AddChild(figure);
     return (pivot, figure);
+  }
+
+  /// <summary>The foam around the base of a piece that stands in the water.</summary>
+  private Node3D? Ring(PieceLook look) {
+    if (_models[ModelLibrary.UnitFile(look.Type)].Foam is not { } foam) return null;
+    var ring = foam.Place(Colors.White, castShadow: false);
+    ring.Scale = new Vector3(PIECE_SIZE, PIECE_SIZE, PIECE_SIZE);
+    ring.Position = new Vector3(0f, DIP - (WADE * PIECE_SIZE), 0f);
+    return ring;
   }
 
   /// <summary>Poison soaks a piece from the feet up.</summary>
@@ -222,12 +243,12 @@ public partial class BoardRenderer {
   /// Place of a piece on its tile: in front of whatever is built there, on the ledge of mountains, on the deck
   /// of bridges and beside the pier of ports.
   /// </summary>
-  private static Vector3 StandingPlace(ClientGameState? state, Vector2I pos, bool? naval = null) {
+  private Vector3 StandingPlace(ClientGameState? state, Vector2I pos, bool? naval = null) {
     var origin = TileOrigin(pos);
     if (state == null || !state.IsInside(pos)) return origin + new Vector3(0f, LAND_TOP_Y, 0f);
 
     var tile = state.Grid[pos];
-    var top = origin + new Vector3(0f, TileTopY(tile.Kind), 0f);
+    var top = origin + new Vector3(0f, TopY(state, pos), 0f);
     if (Construction.IsPort(tile)) return top + new Vector3(0.27f, 0f, 0.13f).Rotated(Vector3.Up, Mathf.DegToRad(PortYaw(state, pos)));
     switch (tile.Kind) {
       case TileKind.Village:

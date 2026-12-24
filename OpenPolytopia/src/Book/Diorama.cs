@@ -33,7 +33,8 @@ internal sealed class Diorama {
   /// <param name="color">Color of who owns the things on it.</param>
   /// <param name="map">
   /// Space for no tile, <c>.</c> field, <c>f</c> forest, <c>b</c> forest with room in front of the trees, <c>t</c> forest with
-  /// room for a building, <c>m</c> mountain, <c>~</c> water, <c>i</c> ice, <c>o</c> ocean, <c>?</c> covered.
+  /// room for a building, <c>m</c> mountain, <c>w</c> flooded field, <c>k</c> flooded forest, <c>~</c> water, <c>i</c> ice,
+  /// <c>o</c> ocean, <c>?</c> covered.
   /// </param>
   public Diorama(ModelLibrary models, Func<Vector2I, TribeType> biome, Color color, params string[] map) {
     (_models, _biome, _color, _map) = (models, biome, color, map);
@@ -58,7 +59,8 @@ internal sealed class Diorama {
   private char At(Vector2I at) => at.Y < 0 || at.Y >= _map.Length || at.X < 0 || at.X >= _map[at.Y].Length ? ' ' : _map[at.Y][at.X];
   private bool IsSea(Vector2I at) => At(at) is '~' or 'i' or 'o';
   private bool IsLand(Vector2I at) => At(at) is '.' or 'f' or 'b' or 't' or 'm';
-  private float TopOf(Vector2I at) => At(at) switch { '~' or 'i' => WATER, 'o' => OCEAN, _ => LAND };
+  private bool IsWet(Vector2I at) => At(at) is 'w' or 'k';
+  private float TopOf(Vector2I at) => At(at) switch { '~' or 'i' or 'w' or 'k' => WATER, 'o' => OCEAN, _ => LAND };
   private Vector3 Top(Vector2I at) => new(at.X, TopOf(at), at.Y);
   private static float Chance(Vector2I at, int salt) => ((Mathf.Sin((at.X * 12.9898f) + (at.Y * 78.233f) + (salt * 37.719f)) * 43758.547f) % 1f + 1f) % 1f;
 
@@ -75,21 +77,31 @@ internal sealed class Diorama {
         return;
     }
     var biome = _biome(at);
-    var color = TechCatalog.BiomeGroundColor(biome);
-    Lay("terrain/land_" + "abc"[(at.X + at.Y) % 3], Top(at), at.X * 90f, tint: ((at.X + at.Y) & 1) == 0 ? color.Darkened(0.045f) : color, material: ground);
-    LayBeaches(at, TechCatalog.BiomeShoreColor(biome), ground);
+    var color = ((at.X + at.Y) & 1) == 0 ? TechCatalog.BiomeGroundColor(biome).Darkened(0.045f) : TechCatalog.BiomeGroundColor(biome);
+    if (IsWet(at)) LayFlood(at, color);
+    else Lay("terrain/land_" + "abc"[(at.X + at.Y) % 3], Top(at), at.X * 90f, tint: color, material: ground);
+    if (!IsWet(at)) LayBeaches(at, TechCatalog.BiomeShoreColor(biome), ground);
     var file = ModelLibrary.TribeFile(biome);
     if (At(at) == 'm') Lay($"mountains/{file}_a", Top(at), size: 0.95f);
-    var trees = At(at) switch { 'f' => _grove, 'b' => _backGrove, 't' => _backGrove[..2], _ => [] };
+    var trees = At(at) switch { 'f' or 'k' => _grove, 'b' => _backGrove, 't' => _backGrove[..2], _ => [] };
     for (var i = 0; i < trees.Length; i++)
-      Lay($"trees/{file}{(i % 3 == 2 ? "_b" : "_a")}", Top(at) + new Vector3(trees[i].X, 0f, trees[i].Z), Chance(at, i) * 360f, trees[i].Y * (0.94f + (0.14f * Chance(at, i + 7))));
+      Stand($"trees/{file}{(i % 3 == 2 ? "_b" : "_a")}", at, new Vector3(trees[i].X, 0f, trees[i].Z), Chance(at, i) * 360f, trees[i].Y * (0.94f + (0.14f * Chance(at, i + 7))));
+  }
+
+  private void LayFlood(Vector2I at, Color color) {
+    var (dry, sea) = (0, 0);
+    for (var i = 0; i < _around.Length; i++) {
+      if (IsLand(at + _around[i])) dry |= 1 << i;
+      else if (IsSea(at + _around[i])) sea |= 1 << i;
+    }
+    _scenery.Add(_models["terrain/water"], new Transform3D(Basis.Identity, Top(at)), BoardRenderer.Shallows(color, dry, sea), shadow: false, GD.Load<Material>("res://assets/materials/flood.tres"));
   }
 
   private void LaySea(Vector2I at) {
     var (coast, shelf) = (0, 0);
     for (var i = 0; i < _around.Length; i++) {
       if (IsLand(at + _around[i])) coast |= 1 << i;
-      else if (IsSea(at + _around[i]) && (At(at + _around[i]) == 'o') != (At(at) == 'o')) shelf |= 1 << i;
+      else if ((IsSea(at + _around[i]) || IsWet(at + _around[i])) && (At(at + _around[i]) == 'o') != (At(at) == 'o')) shelf |= 1 << i;
     }
     _scenery.Add(_models["terrain/water"], new Transform3D(Basis.Identity, Top(at)), new Color(coast / 255f, At(at) == 'o' ? 1f : 0f, At(at) == 'i' ? 1f : 0f, shelf / 255f), shadow: false, GD.Load<Material>("res://assets/materials/water.tres"));
   }
@@ -97,9 +109,9 @@ internal sealed class Diorama {
   private void LayBeaches(Vector2I at, Color sand, Material ground) {
     for (var i = 0; i < _sides.Length; i++) {
       var (dir, side) = (_sides[i], _sides[(i + 1) % _sides.Length]);
-      if (!IsSea(at + dir)) continue;
+      if (!IsSea(at + dir) && !IsWet(at + dir)) continue;
       Lay("terrain/shore", new Vector3(at.X, TopOf(at + dir), at.Y), i * 90f, tint: sand, material: ground);
-      if (IsSea(at + side) && IsSea(at + dir + side)) Lay("terrain/shore_corner", new Vector3(at.X, TopOf(at + dir + side), at.Y), i * 90f, tint: sand, material: ground);
+      if ((IsSea(at + side) || IsWet(at + side)) && (IsSea(at + dir + side) || IsWet(at + dir + side))) Lay("terrain/shore_corner", new Vector3(at.X, TopOf(at + dir + side), at.Y), i * 90f, tint: sand, material: ground);
     }
   }
 
@@ -111,10 +123,18 @@ internal sealed class Diorama {
     _scenery.Add(piece, new Transform3D(basis, place), ModelBatcher.Dye(tint ?? _color, 0.05f + (0.9f * Chance(new Vector2I((int)(place.X * 10f), (int)(place.Z * 10f)), model.Length))), shadow: material == null, material);
   }
 
+  /// <summary>What stands on flooded land stands in the water, with foam around it.</summary>
+  private void Stand(string model, Vector2I at, Vector3 spot, float yaw, float size, Color? tint = null) {
+    var place = Top(at) + spot - new Vector3(0f, IsWet(at) ? BoardRenderer.WADE * size : 0f, 0f);
+    Lay(model, place, yaw, size, tint);
+    if (!IsWet(at) || _models[model].Foam is not { } foam) return;
+    _scenery.Add(foam, new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(yaw)).Scaled(new Vector3(size, size, size)), place), ModelBatcher.Dye(Colors.White, 0.5f), shadow: false);
+  }
+
   /// <summary>Puts a model on a tile.</summary>
   public Diorama Put(string model, int x, int y, float dx = 0f, float dz = 0f, float yaw = 0f, float size = 0.96f, float up = 0f, Color? tint = null) {
     var at = new Vector2I(x, y);
-    Lay(model.Replace("*", ModelLibrary.TribeFile(_biome(at)), StringComparison.Ordinal), Top(at) + new Vector3(dx, up, dz), yaw, size, tint);
+    Stand(model.Replace("*", ModelLibrary.TribeFile(_biome(at)), StringComparison.Ordinal), at, new Vector3(dx, up, dz), yaw, size, tint);
     return this;
   }
 

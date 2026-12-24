@@ -25,6 +25,7 @@ public partial class BoardRenderer : Node3D {
   /// </summary>
   private const string GROUND_MATERIAL = "res://assets/materials/paint_ground.tres";
   private const string WATER_MATERIAL = "res://assets/materials/water.tres";
+  private const string FLOOD_MATERIAL = "res://assets/materials/flood.tres";
   private const string TURNING_MATERIAL = "res://assets/materials/paint_turning.tres";
   private const string STEALTH_MATERIAL = "res://assets/materials/paint_stealth.tres";
   private const string FIGURINE_MATERIAL = "res://assets/materials/paint_figurine.tres";
@@ -178,6 +179,7 @@ public partial class BoardRenderer : Node3D {
     var cells = state.WorldSize * state.WorldSize;
     if (_lastShown.Length != (int)cells) _lastShown = new bool[cells];
     for (var i = 0u; i < cells; i++) _lastShown[i] = IsShown(state, state.Grid.IndexToGridPosition(i));
+    WatchWater(state, animate: false);
 
     RebuildScenery(state, letGo: false);
     for (var i = 0u; i < cells; i++) AttachCityLabel(state, i);
@@ -221,6 +223,7 @@ public partial class BoardRenderer : Node3D {
       if (state.Troops[index].IsValid()) PutDown(index);
     }
     TurnOver(state, found);
+    WatchWater(state);
 
     foreach (var index in _refreshScratch) {
       ReleaseCityLabel(index);
@@ -451,6 +454,9 @@ public partial class BoardRenderer : Node3D {
 
   private static Vector3 TileOrigin(Vector2I pos) => new(pos.X * TILE_SIZE, 0f, pos.Y * TILE_SIZE);
 
+  /// <summary>How high a tile is: the sea is as high above flooded land as everywhere else.</summary>
+  private float TopY(ClientGameState state, Vector2I pos) => IsWet(state, pos) ? WATER_TOP_Y : TileTopY(state.Grid[pos].Kind);
+
   private static float TileTopY(TileKind kind) => kind switch {
     TileKind.Water => WATER_TOP_Y,
     TileKind.Ocean => OCEAN_TOP_Y,
@@ -462,7 +468,7 @@ public partial class BoardRenderer : Node3D {
     state.IsTileExplored(pos) && !_veiled.Contains(state.Grid.GridPositionToIndex(pos));
 
   private Vector3 TileTop(ClientGameState state, Vector2I pos) =>
-    TileOrigin(pos) + new Vector3(0f, IsShown(state, pos) ? TileTopY(state.Grid[pos].Kind) : LAND_TOP_Y, 0f);
+    TileOrigin(pos) + new Vector3(0f, IsShown(state, pos) ? TopY(state, pos) : LAND_TOP_Y, 0f);
 
   private static bool IsSea(TileKind kind) => kind is TileKind.Water or TileKind.Ocean;
 

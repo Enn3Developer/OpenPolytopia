@@ -63,7 +63,7 @@ internal sealed partial class PlateMaker(Almanac book, TribeType tribe, Color co
     Land.Lighthouse => PortraitStudio.Model("buildings/lighthouse", color),
     Land.Fog => Portraits.Unexplored(),
     Land.Ice => PortraitStudio.Model("terrain/ice", color),
-    Land.Flooded => PortraitStudio.Scene($"flooded/{tribe}", models => new Diorama(models, TribeType.Aquarion, color, ".").Put("terrain/flooded", 0, 0, size: 1f).Finish()),
+    Land.Flooded => PortraitStudio.Scene($"flooded/{tribe}", models => new Diorama(models, TribeType.Aquarion, color, "w").Put("ground/*", 0, 0, size: 1.4f).Finish()),
     Land.Spores => PortraitStudio.Scene($"spores/{tribe}", models => new Diorama(models, TribeType.Cymanti, color, ".").Put("terrain/spores", 0, 0, size: 1f).Finish()),
     _ => throw new ArgumentOutOfRangeException(nameof(land), land, null),
   };

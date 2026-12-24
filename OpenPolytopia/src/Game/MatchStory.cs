@@ -31,6 +31,8 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   /// <summary>Whether it goes by too fast to be listened to.</summary>
   public bool Silent { get; set; }
   private SoundManager? Sounds => Silent ? null : SoundManager.Instance;
+  /// <summary>Water closes over some land, or lets go of it.</summary>
+  public void Splash() => Sounds?.PlaySplash();
 
   public string PlayerName(uint playerId) =>
     state.GetPlayer(playerId) is { } p && !string.IsNullOrWhiteSpace(p.Name) ? p.Name : $"Player {playerId}";
@@ -64,7 +66,10 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     // The way is worked out now: once the unit has arrived nobody can tell how it did.
     var way = mover.IsValid() ? state.FindPath(packet.From, packet.To) : [];
     List<Vector2I> body = mover.IsValid() ? state.BodyFrom(packet.From) : [packet.From];
+    var wasDry = state.GetOverlay(packet.To) != TileOverlay.Flooded;
     Apply(packet.Update, [packet.To, .. body]);
+    // Whoever brings the water along has to get there first.
+    if (mover.IsValid() && wasDry && state.GetOverlay(packet.To) == TileOverlay.Flooded) board.HoldWater(packet.To);
     board.AnimateTroopMove(way.Count > 0 ? [packet.From, .. way] : [packet.From, packet.To], body);
     ShowWelcome(mover, packet.To);
   }
@@ -86,7 +91,10 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     var wasDry = state.GetOverlay(packet.Target) != TileOverlay.Flooded;
     Apply(packet.Update, packet.From, packet.Target, packet.AttackerPosition);
     if (wasDry && state.GetOverlay(packet.Target) == TileOverlay.Flooded) board.HoldWater(packet.Target);
-    board.AnimateCombat(packet.From, packet.Target, defenderHp > packet.DefenderHp ? defenderHp - packet.DefenderHp : 0u,
+    // Whoever only aims at the ground isn't told that somebody hides there: who can see them knows better how they are.
+    var still = state.Troops[packet.Target];
+    var defenderLeft = packet.DefenderKilled || !still.IsValid() ? packet.DefenderHp : still.Hp;
+    board.AnimateCombat(packet.From, packet.Target, defenderHp > defenderLeft ? defenderHp - defenderLeft : 0u,
       attackerHp > packet.AttackerHp ? attackerHp - packet.AttackerHp : 0u, packet.DefenderKilled);
     if (packet.DefenderKilled || packet.AttackerKilled) OnShake?.Invoke(0.09f, 0.18f);
 
@@ -192,7 +200,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       _ => ("", UiTheme.Cream),
     };
     PlayAction(action);
-    if (action is TileActionKind.Flood or TileActionKind.Drain or TileActionKind.HarvestStarfish or TileActionKind.Fertilize) board.SpawnSplash(packet.Position);
+    if (action is TileActionKind.HarvestStarfish or TileActionKind.Fertilize) board.SpawnSplash(packet.Position);
     if (text.Length > 0) board.SpawnFloatingText(packet.Position, text, accent);
     if (action == TileActionKind.Explode) {
       OnShake?.Invoke(0.08f, 0.16f);
@@ -204,7 +212,9 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   /// <summary>Water splashes, ice breaks, plants rustle, and everything else is done with a hammer.</summary>
   private void PlayAction(TileActionKind action) {
     switch (action) {
-      case TileActionKind.Flood or TileActionKind.Drain or TileActionKind.Disembark or TileActionKind.HarvestStarfish: Sounds?.PlaySplash(); break;
+      case TileActionKind.Disembark or TileActionKind.HarvestStarfish: Sounds?.PlaySplash(); break;
+      // The water makes its own noise, when it gets there.
+      case TileActionKind.Flood or TileActionKind.Drain: Sounds?.PlayMove(); break;
       case TileActionKind.BreakIce or TileActionKind.FreezeArea: Sounds?.PlayGlass(0.8f, 0.8f); break;
       case TileActionKind.GrowForest or TileActionKind.Fertilize or TileActionKind.Decompose: Sounds?.PlayRustle(1f); break;
       default: Sounds?.PlayBuild(); break;

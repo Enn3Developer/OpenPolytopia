@@ -17,6 +17,8 @@ public sealed class Model(string path, Mesh mesh) {
   public double Reach { get; init; } = 0.34;
   /// <summary>How strong the baked wash is.</summary>
   public double Wash { get; init; } = 1.0;
+  /// <summary>Whether it can stand on flooded land. Then the foam around it is in the same file, as a mesh called <c>foam</c>.</summary>
+  public bool Wades { get; init; }
   /// <summary>Whether the game draws a line around it, and needs to know which way is out at every corner.</summary>
   public bool Outlined => Path.StartsWith("units/", StringComparison.Ordinal) || Path.StartsWith("heads/", StringComparison.Ordinal);
 
@@ -31,10 +33,11 @@ public static class Glb {
   private const double CREASE = 0.72; // cos(44 degrees)
 
   public static (byte[] File, int Triangles, int Vertices) Write(Model model, string paletteUri) {
-    var (positions, normals, uvs, colors, outwards, indices) = Bake(model);
     var bin = new MemoryStream();
     var views = new JsonArray();
     var accessors = new JsonArray();
+    var meshes = new JsonArray();
+    var (triangles, vertices) = (0, 0);
 
     int View(byte[] data, int target) {
       while (bin.Length % 4 != 0) bin.WriteByte(0);
@@ -45,33 +48,46 @@ public static class Glb {
       return views.Count - 1;
     }
 
-    var min = new[] { double.MaxValue, double.MaxValue, double.MaxValue };
-    var max = new[] { double.MinValue, double.MinValue, double.MinValue };
-    foreach (var p in positions) {
-      var c = new[] { (float)p.X, (float)p.Y, (float)p.Z };
-      for (var i = 0; i < 3; i++) {
-        min[i] = Math.Min(min[i], c[i]);
-        max[i] = Math.Max(max[i], c[i]);
+    int Add(string title, Model part) {
+      var (positions, normals, uvs, colors, outwards, indices) = Bake(part);
+      var first = accessors.Count;
+      var min = new[] { double.MaxValue, double.MaxValue, double.MaxValue };
+      var max = new[] { double.MinValue, double.MinValue, double.MinValue };
+      foreach (var p in positions) {
+        var c = new[] { (float)p.X, (float)p.Y, (float)p.Z };
+        for (var i = 0; i < 3; i++) {
+          min[i] = Math.Min(min[i], c[i]);
+          max[i] = Math.Max(max[i], c[i]);
+        }
       }
-    }
-    accessors.Add(Accessor(View(Floats(positions), 34962), 5126, positions.Count, "VEC3", false));
-    accessors[0]!["min"] = new JsonArray([.. min.Select(v => (JsonNode)v)]);
-    accessors[0]!["max"] = new JsonArray([.. max.Select(v => (JsonNode)v)]);
-    accessors.Add(Accessor(View(Floats(normals), 34962), 5126, normals.Count, "VEC3", false));
-    accessors.Add(Accessor(View([.. uvs.SelectMany(uv => (byte[])[.. Half(uv.U), .. Half(uv.V)])], 34962), 5123, uvs.Count, "VEC2", true));
-    accessors.Add(Accessor(View([.. colors.SelectMany(c => (byte[])[c.Ao, c.Ao, c.Ao, c.Still])], 34962), 5121, colors.Count, "VEC4", true));
-    var wide = positions.Count > 65535;
-    accessors.Add(Accessor(View([.. indices.SelectMany(i => wide ? BitConverter.GetBytes((uint)i) : BitConverter.GetBytes((ushort)i))], 34963),
-      wide ? 5125 : 5123, indices.Count, "SCALAR", false));
+      accessors.Add(Accessor(View(Floats(positions), 34962), 5126, positions.Count, "VEC3", false));
+      accessors[first]!["min"] = new JsonArray([.. min.Select(v => (JsonNode)v)]);
+      accessors[first]!["max"] = new JsonArray([.. max.Select(v => (JsonNode)v)]);
+      accessors.Add(Accessor(View(Floats(normals), 34962), 5126, normals.Count, "VEC3", false));
+      accessors.Add(Accessor(View([.. uvs.SelectMany(uv => (byte[])[.. Half(uv.U), .. Half(uv.V)])], 34962), 5123, uvs.Count, "VEC2", true));
+      accessors.Add(Accessor(View([.. colors.SelectMany(c => (byte[])[c.Ao, c.Ao, c.Ao, c.Still])], 34962), 5121, colors.Count, "VEC4", true));
+      var wide = positions.Count > 65535;
+      accessors.Add(Accessor(View([.. indices.SelectMany(i => wide ? BitConverter.GetBytes((uint)i) : BitConverter.GetBytes((ushort)i))], 34963),
+        wide ? 5125 : 5123, indices.Count, "SCALAR", false));
 
-    var attributes = new JsonObject { ["POSITION"] = 0, ["NORMAL"] = 1, ["TEXCOORD_0"] = 2, ["COLOR_0"] = 3 };
-    if (model.Outlined) {
-      attributes["TEXCOORD_1"] = accessors.Count;
-      accessors.Add(Accessor(View([.. outwards.SelectMany(n => Folded(n) is var (u, v) ? (byte[])[.. Half(u), .. Half(v)] : [])], 34962), 5123, outwards.Count, "VEC2", true));
+      var attributes = new JsonObject { ["POSITION"] = first, ["NORMAL"] = first + 1, ["TEXCOORD_0"] = first + 2, ["COLOR_0"] = first + 3 };
+      if (part.Outlined) {
+        attributes["TEXCOORD_1"] = accessors.Count;
+        accessors.Add(Accessor(View([.. outwards.SelectMany(n => Folded(n) is var (u, v) ? (byte[])[.. Half(u), .. Half(v)] : [])], 34962), 5123, outwards.Count, "VEC2", true));
+      }
+      meshes.Add(new JsonObject {
+        ["name"] = title,
+        ["primitives"] = new JsonArray { new JsonObject {
+          ["attributes"] = attributes, ["indices"] = first + 4, ["material"] = 0,
+        } },
+      });
+      triangles += indices.Count / 3;
+      vertices += positions.Count;
+      return meshes.Count - 1;
     }
 
     var name = model.Path[(model.Path.LastIndexOf('/') + 1)..];
-    var nodes = new JsonArray { new JsonObject { ["name"] = name, ["mesh"] = 0 } };
+    var nodes = new JsonArray { new JsonObject { ["name"] = name, ["mesh"] = Add(name, model) } };
     var roots = new JsonArray { 0 };
     foreach (var (socket, at, scale) in model.Sockets) {
       roots.Add(nodes.Count);
@@ -81,18 +97,17 @@ public static class Glb {
         ["scale"] = new JsonArray(scale, scale, scale),
       });
     }
+    if (model.Wades) {
+      roots.Add(nodes.Count);
+      nodes.Add(new JsonObject { ["name"] = "foam", ["mesh"] = Add("foam", new Model("foam", Shapes.Foam(model.Mesh)) { Grounded = false, Wash = 0 }) });
+    }
     while (bin.Length % 4 != 0) bin.WriteByte(0);
     var json = new JsonObject {
       ["asset"] = new JsonObject { ["version"] = "2.0", ["generator"] = "OpenPolytopia ModelForge" },
       ["scene"] = 0,
       ["scenes"] = new JsonArray { new JsonObject { ["name"] = name, ["nodes"] = roots } },
       ["nodes"] = nodes,
-      ["meshes"] = new JsonArray { new JsonObject {
-        ["name"] = name,
-        ["primitives"] = new JsonArray { new JsonObject {
-          ["attributes"] = attributes, ["indices"] = 4, ["material"] = 0,
-        } },
-      } },
+      ["meshes"] = meshes,
       ["materials"] = new JsonArray { new JsonObject {
         ["name"] = "paint",
         ["pbrMetallicRoughness"] = new JsonObject {
@@ -122,7 +137,7 @@ public static class Glb {
     Word((uint)bin.Length);
     Word(0x004E4942);
     file.Write(bin.ToArray());
-    return (file.ToArray(), indices.Count / 3, positions.Count);
+    return (file.ToArray(), triangles, vertices);
   }
 
   private static JsonObject Accessor(int view, int component, int count, string type, bool normalized) {

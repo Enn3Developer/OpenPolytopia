@@ -132,6 +132,7 @@ public partial class ReplayOverlay : Control {
     _camera.ConfigureBounds(_packet.GridSize, BoardRenderer.TILE_SIZE);
     _story = new MatchStory(_state, _board);
     _story.OnNews += ShowNews;
+    _board.OnSplash += _story.Splash;
     _story.OnShake += (strength, time) => {
       if (Speed < BLUR) _camera?.Shake(strength * 0.7f, time / Speed);
     };

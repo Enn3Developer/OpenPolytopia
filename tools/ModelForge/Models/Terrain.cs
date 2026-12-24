@@ -39,8 +39,6 @@ public static class Terrain {
 
     yield return new Model("terrain/ice", Ice()) { Reach = .1 };
     yield return new Model("terrain/algae", AlgaeMat()) { Reach = .1 };
-    yield return new Model("terrain/flooded", Flooded()) { Reach = .06 };
-    yield return new Model("terrain/canal", Canal()) { Reach = .06 };
     yield return new Model("terrain/spores", Spores()) { Reach = .1 };
     yield return new Model("terrain/reef", Reef()) { Grounded = false, Reach = .1 };
   }
@@ -349,32 +347,6 @@ public static class Terrain {
     }
     foreach (var (x, z, r) in ((double, double, double)[])[(-.28, -.30, .020), (.33, .28, .024), (.10, -.12, .017), (-.06, .22, .020), (.38, -.10, .015)]) m.Add(Ball(r, GlowToxic, 7, 4).Move(x, .020, z));
     return m;
-  }
-
-  /// <summary>A pool as wide as the tile lets it be: the land goes on around it, and below it.</summary>
-  private static Mesh Flooded() {
-    const double SQUARE = 3.6;
-    const int SIDES = 24;
-    static (double, double)[] Shore(double k, double wobble) => [.. Enumerable.Range(0, SIDES).Select(i => {
-      var a = (i + .5) * Math.Tau / SIDES;
-      var (sin, cos) = Math.SinCos(a);
-      var r = k / Math.Pow(Math.Pow(Math.Abs(sin), SQUARE) + Math.Pow(Math.Abs(cos), SQUARE), 1 / SQUARE) * (1 + (wobble * (Math.Sin((a * 3) + 1) + (.6 * Math.Sin((a * 7) + 2)))));
-      return (sin * r, cos * r);
-    })];
-    var m = Mesh.Of(Slab(Shore(.418, .010), .0045, Snow, 0), Slab(Shore(.398, .012), .0060, Sea.Light, 0), Slab(Shore(.300, .035), .0072, Sea, 0));
-    // Two sandbanks in opposite corners, and a few strokes where the water moves.
-    foreach (var (x, z, w, d, turn) in ((double, double, double, double, double)[])[(-.262, -.252, .070, .040, 38), (.270, .240, .052, .030, 50)]) m.Add(Slab([.. Enumerable.Range(0, 10).Select(i => { var a = i * Math.Tau / 10; return (Math.Sin(a) * w, Math.Cos(a) * d); })], .0105, Sand.Light, 0).Turn(turn).Move(x, 0, z));
-    foreach (var (x, z, w) in ((double, double, double)[])[(.190, -.215, .060), (-.200, .150, .070), (.040, .285, .045)]) m.Add(Slab([(-w, .004), (-w * .3, -.006), (w * .4, -.007), (w, .003), (w * .4, .001), (-w * .3, .002)], .0080, Snow, 0).Turn(-45).Move(x, 0, z));
-    return m;
-  }
-
-  /// <summary>
-  /// The canal from the pool of a tile to the edge towards +Z, where the next one begins. Its water is a hair lower than the one of
-  /// the pool, and higher than the foam that it has to cut through.
-  /// </summary>
-  private static Mesh Canal() {
-    static (double, double)[] Bed(double w) => [(w, .300), (w * 1.02, .380), (w * .96, .440), (w, .5), (-w, .5), (-w * 1.04, .440), (-w * .98, .380), (-w, .300)];
-    return Mesh.Of(Slab(Bed(.152), .0040, Snow, 0), Slab(Bed(.132), .0055, Sea.Light, 0), Slab([(.060, .270), (.066, .400), (.058, .5), (-.058, .5), (-.068, .400), (-.060, .270)], .0068, Sea, 0));
   }
 
   /// <summary>

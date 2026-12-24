@@ -59,7 +59,7 @@ public partial class BoardRenderer {
   }
 
   /// <summary>Explorers keep to the side of the tile that pieces leave free.</summary>
-  private static Vector3 StopOf(ClientGameState state, Vector2I pos) =>
+  private Vector3 StopOf(ClientGameState state, Vector2I pos) =>
     StandingPlace(state, pos, naval: false) + (state.Troops[pos].IsValid() ? new Vector3(-0.30f, 0f, 0.22f) : Vector3.Zero);
 
   /// <summary>Turns over the tiles next to the explorer, two steps away from the top of a mountain.</summary>

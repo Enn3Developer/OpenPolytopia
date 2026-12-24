@@ -22,6 +22,9 @@ public sealed class PieceModel {
   /// <summary>Empty nodes called <c>socket_something</c> inside the file: places where other models attach.</summary>
   public required IReadOnlyDictionary<string, Transform3D> Sockets { get; init; }
 
+  /// <summary>What goes around it when it stands in the water: a mesh called <c>foam</c> inside the file.</summary>
+  public PieceModel? Foam { get; init; }
+
   /// <summary>Highest point above the origin.</summary>
   public required float Height { get; init; }
 
@@ -47,6 +50,7 @@ public sealed class PieceModel {
 public sealed class ModelLibrary {
   private const string ROOT = "res://assets/models/";
   private const string SOCKET = "socket_";
+  private const string FOAM = "foam";
 
   private static readonly Dictionary<TroopType, string> _unitFiles = Enum.GetValues<TroopType>().ToDictionary(t => t, t => "units/" + SnakeCase(t.ToString()));
   private static readonly Dictionary<TribeType, string> _tribeFiles = Enum.GetValues<TribeType>().ToDictionary(t => t, t => t.ToString().ToLowerInvariant());
@@ -112,7 +116,7 @@ public sealed class ModelLibrary {
 
   private static PieceModel Load(string name) {
     var path = ROOT + name + ".glb";
-    var parts = new List<ModelPart>();
+    var (parts, foam) = (new List<ModelPart>(), new List<ModelPart>());
     var sockets = new Dictionary<string, Transform3D>();
     if (ResourceLoader.Load<PackedScene>(path) is { } scene) {
       var root = scene.Instantiate<Node>();
@@ -125,12 +129,15 @@ public sealed class ModelLibrary {
 
     var height = 0f;
     foreach (var part in parts) height = Mathf.Max(height, (part.Transform * part.Mesh.GetAabb()).End.Y);
-    return new PieceModel { Name = name, Parts = [.. parts], Sockets = sockets, Height = height };
+    return new PieceModel {
+      Name = name, Parts = [.. parts], Sockets = sockets, Height = height,
+      Foam = foam.Count == 0 ? null : new PieceModel { Name = name + "/" + FOAM, Parts = [.. foam], Sockets = new Dictionary<string, Transform3D>(), Height = 0f },
+    };
 
     void Collect(Node node, Transform3D parent) {
       var at = node is Node3D spatial ? parent * spatial.Transform : parent;
-      if (node is MeshInstance3D { Mesh: { } mesh }) parts.Add(new ModelPart(mesh, at));
       var nodeName = node.Name.ToString();
+      if (node is MeshInstance3D { Mesh: { } mesh }) (nodeName == FOAM ? foam : parts).Add(new ModelPart(mesh, at));
       if (nodeName.StartsWith(SOCKET, StringComparison.Ordinal)) sockets[nodeName[SOCKET.Length..]] = at;
       foreach (var child in node.GetChildren()) Collect(child, at);
     }

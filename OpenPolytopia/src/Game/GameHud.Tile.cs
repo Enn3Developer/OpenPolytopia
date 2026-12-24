@@ -216,7 +216,9 @@ public partial class GameHud {
       if (!here) meeple.Modulate = new Color(1f, 1f, 1f, 0.55f);
       row.AddChild(meeple);
     }
-    (row.MouseFilter, row.TooltipText) = (Control.MouseFilterEnum.Pass, $"{city.Population} of {needed} people to reach level {city.Level + 1}");
+    (row.MouseFilter, row.TooltipText) = (Control.MouseFilterEnum.Pass, city.Population < 0
+      ? $"{-city.Population} missing: what fed them is gone. Until they are back the city earns {-city.Population} less every turn"
+      : $"{city.Population} of {needed} people to reach level {city.Level + 1}");
     return row;
   }
 

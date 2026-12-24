@@ -15,7 +15,7 @@ public static class Buildings {
       ("farm", Farm), ("windmill", Windmill), ("windmill_sails", WindmillSails), ("lumber_hut", LumberHut), ("sawmill", Sawmill), ("mine", Mine), ("forge", Forge),
       ("market", Market), ("sanctuary", Sanctuary), ("field_temple", FieldTemple), ("forest_temple", ForestTemple), ("mountain_temple", MountainTemple),
       ("ruin", Ruin), ("ice_bank", IceBank), ("fungi_1", () => Fungi(1)), ("fungi_2", () => Fungi(2)), ("fungi_3", () => Fungi(3)), ("mycelium", Mycelium), ("embassy", Embassy), ("village", Village),
-    ]) yield return new Model("buildings/" + name, build()) { Grounded = name != "windmill_sails" };
+    ]) yield return new Model("buildings/" + name, build()) { Grounded = name != "windmill_sails", Wades = name is not ("windmill_sails" or "mine" or "mountain_temple" or "embassy" or "village") };
     foreach (var (name, build) in ((string, Func<Mesh>)[])[("port", Port), ("water_temple", WaterTemple), ("ocean_temple", OceanTemple), ("ice_temple", IceTemple), ("outpost", Outpost), ("algae", Algae), ("clathrus", Clathrus), ("aqua_farm", AquaFarm), ("atoll", Atoll)])
       yield return new Model("buildings/" + name, build()) { Grounded = false };
   }

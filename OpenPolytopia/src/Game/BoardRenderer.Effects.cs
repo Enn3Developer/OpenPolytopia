@@ -41,8 +41,10 @@ public partial class BoardRenderer {
 
   private void Walk(IReadOnlyList<Vector2I> path) {
     var (from, to) = (path[0], path[^1]);
-    if (!_pieces.TryGetValue(to, out var piece) && !_pieces.TryGetValue(from, out piece)) return;
-    if (!IsInstanceValid(piece.Root)) return;
+    if ((!_pieces.TryGetValue(to, out var piece) && !_pieces.TryGetValue(from, out piece)) || !IsInstanceValid(piece.Root)) {
+      LetWaterIn(to);
+      return;
+    }
 
     var naval = ModelLibrary.IsNavalUnit(piece.Look.Type);
     var (last, stops, ways) = (from, new List<Vector3> { StandingPlace(_lastState, from, naval) }, new List<float>());
@@ -53,7 +55,7 @@ public partial class BoardRenderer {
       ways.Add(YawTowards(Compass.Towards(last, path[i])));
       last = path[i];
     }
-    Travel(piece, stops, ways, _fallen.TryGetValue(from, out var left) && left.Player == piece.Look.Player ? left.Yaw : ways[0]);
+    LetWaterIn(to, Travel(piece, stops, ways, _fallen.TryGetValue(from, out var left) && left.Player == piece.Look.Player ? left.Yaw : ways[0]));
   }
 
   private static int Distance(Vector2I a, Vector2I b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
@@ -62,8 +64,9 @@ public partial class BoardRenderer {
 
   /// <summary>
   /// Land pieces hop from stop to stop, the ones that swim or fly glide, centipedes crawl. All of them look where they go.
+  /// Returns how long it takes.
   /// </summary>
-  private void Travel(Piece piece, List<Vector3> stops, List<float> ways, float yaw) {
+  private float Travel(Piece piece, List<Vector3> stops, List<float> ways, float yaw) {
     var (root, pivot, figure) = (piece.Root, piece.Pivot, piece.Figure);
     var glides = Glides(piece);
     var crawls = piece.Look.Type is TroopType.Centipede or TroopType.Segment;
@@ -72,7 +75,10 @@ public partial class BoardRenderer {
     var end = stops[^1];
     root.Position = stops[0];
     pivot.Rotation = new Vector3(0f, yaw, 0f);
+    piece.IsTraveling = true;
+    if (piece.Foam is { } foam) foam.Visible = false;
 
+    var time = HOP_TIME * leaps * (glides ? 1.35f : crawls ? 2f : 1f);
     var tween = Animate(root);
     tween.TweenMethod(Callable.From<float>(t => {
       var i = Math.Min((int)t, steps - 1);
@@ -88,14 +94,19 @@ public partial class BoardRenderer {
       }
       root.Position = place;
       pivot.Rotation = new Vector3(0f, Mathf.LerpAngle(i == 0 ? yaw : ways[i - 1], ways[i], Mathf.Min(1f, step * 2.5f)), 0f);
-    }), 0f, (float)steps, HOP_TIME * leaps * (glides ? 1.35f : crawls ? 2f : 1f)).SetTrans(glides || crawls ? Tween.TransitionType.Sine : Tween.TransitionType.Linear).SetEase(Tween.EaseType.InOut);
+    }), 0f, (float)steps, time).SetTrans(glides || crawls ? Tween.TransitionType.Sine : Tween.TransitionType.Linear).SetEase(Tween.EaseType.InOut);
     tween.TweenCallback(Callable.From(() => {
       figure.Rotation = Vector3.Zero;
+      piece.IsTraveling = false;
+      if (piece.Foam is { } ring) ring.Visible = true;
       Turn(piece, ways[^1]);
-      if (crawls) return;
-      if (!glides) Puff(end, 5, 0.55f);
-      Squash(figure);
+      if (!crawls) {
+        if (piece.Look.Wades) Splash(end, 6, 0.6f);
+        else if (!glides) Puff(end, 5, 0.55f);
+        Squash(figure);
+      }
     }));
+    return time;
   }
 
   /// <summary>Shoves a piece aside: it goes without turning, whichever way it was looking.</summary>
@@ -135,23 +146,6 @@ public partial class BoardRenderer {
     tween.TweenProperty(figure, "scale", rest, 0.18f).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
   }
 
-  // Water ----------------------------------------------------------------------------------------------------------
-
-  /// <summary>Tiles that are flooded by now, but not as far as anybody can see: what is going to do it is still in the air.</summary>
-  private readonly HashSet<Vector2I> _stillDry = [];
-
-  private bool IsWaterOnItsWay(Vector2I tile) => _stillDry.Contains(tile);
-
-  /// <summary>Leaves a tile dry until the shot that floods it lands. The next fight that is shown there decides when.</summary>
-  public void HoldWater(Vector2I tile) {
-    if (_lastState is not { } state || !_stillDry.Add(tile)) return;
-    RebuildScenery(state);
-  }
-
-  private void LetWaterIn(Vector2I tile) {
-    if (_stillDry.Remove(tile) && _lastState is { } state) RebuildScenery(state);
-  }
-
   // Fighting -------------------------------------------------------------------------------------------------------
 
   public void AnimateCombat(Vector2I from, Vector2I target, uint damageToDefender, uint damageToAttacker, bool defenderKilled) {
@@ -187,7 +181,7 @@ public partial class BoardRenderer {
     }
 
     tween.TweenCallback(Callable.From(() => {
-      LetWaterIn(target);
+      if (!advanced) LetWaterIn(target);
       if (victim != null) Topple(victim, goal - start);
       else Hurt(target);
       // Whoever aims at the ground only gets it wet.
@@ -205,7 +199,7 @@ public partial class BoardRenderer {
     else if (advanced) {
       tween.TweenInterval(0.10f);
       tween.TweenCallback(Callable.From(() => {
-        if (IsInstanceValid(attacker!.Root)) Travel(attacker, [striker.Position, attacker.Look.Place], [strike], strike);
+        LetWaterIn(target, IsInstanceValid(attacker!.Root) ? Travel(attacker, [striker.Position, attacker.Look.Place], [strike], strike) : 0f);
       }));
     }
     else {
