@@ -58,6 +58,7 @@
   <ItemGroup>
     <ProjectReference Include="..\OpenPolytopia.Common\OpenPolytopia.Common.csproj" />
     <ProjectReference Include="..\OpenPolytopia.Server\OpenPolytopia.Server.csproj" />
+    <ProjectReference Include="..\OpenPolytopia.Updates\OpenPolytopia.Updates.csproj" />
   </ItemGroup>
   <!-- The game only needs its library: the program that starts the server by itself stays out of the exports. -->
   <Target Name="LeaveServerProgramOut" AfterTargets="ComputeResolvedFilesToPublishList">

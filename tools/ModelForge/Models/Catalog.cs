@@ -16,6 +16,7 @@ public static class Catalog {
     .. Terrain.All(),
     .. Table.All(),
     .. TableParts.All(),
+    .. Delivery.All(),
     .. Occasions.All(),
     .. Markers.All(),
     .. Tokens.All(),

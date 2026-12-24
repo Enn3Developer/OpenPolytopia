@@ -7,6 +7,7 @@ using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
+using Updates;
 
 /// <summary>
 /// What the player has chosen for this computer: volumes, window, camera, favorite tribe. Everything is applied as soon
@@ -90,6 +91,12 @@ public partial class Settings : Node {
   public int LastDay {
     get => _file.GetValue(PLAYER, "last_day", 0).AsInt32() is var day && day >= 0 && day <= DateOnly.MaxValue.DayNumber ? day : 0;
     set => Keep(PLAYER, "last_day", value);
+  }
+
+  /// <summary>What to do with new versions of the game.</summary>
+  public Habit Updates {
+    get => (Habit)_file.GetValue(PLAYER, "updates", 0).AsInt32() is var habit && Enum.IsDefined(habit) ? habit : Habit.OnTheirOwn;
+    set => Keep(PLAYER, "updates", (int)value);
   }
 
   /// <summary>The last issue of the <see cref="Gazette"/> that has been read.</summary>
@@ -196,6 +203,8 @@ public partial class Settings : Node {
 
   private void Save() {
     SetProcess(false);
+    // Somebody else is playing meanwhile, and these are their settings.
+    if (Postman.IsAtWork) return;
     if (_file.Save(FILE) is var error && error != Error.Ok) GD.PushWarning($"Cannot save the settings: {error}");
   }
 

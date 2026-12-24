@@ -17,7 +17,12 @@ or Linux, and start it. There are two ways in:
   every turn the lid of the box falls on the table, and the computer goes to the next one.
 - **With other people**: on a server, all together with the clock running, or with a whole day for every turn.
 
-macOS doesn't know who has made the game, and stops it the first time: allow it in *System Settings → Privacy & Security*.
+macOS doesn't know who has made the game, and stops it the first time: allow it in *System Settings → Privacy & Security*, and
+put it into *Applications* with the Finder.
+
+You only have to do this once. New versions arrive on their own, as a parcel on the table: only what has changed is downloaded,
+while you do something else, and it unpacks itself the next time you open the game. If one doesn't work on your computer the old one
+comes back by itself. Whoever prefers to be asked, or to be left alone, says so in the settings.
 
 | | |
 | --- | --- |
@@ -47,7 +52,7 @@ godot --headless --path OpenPolytopia --import
 godot --path OpenPolytopia
 ```
 
-The tests of the rules and of the server, and the ones that run inside the game:
+The tests of the rules, of the server and of the updates, and the ones that run inside the game:
 
 ```sh
 dotnet test OpenPolytopia.UnitTest
@@ -74,9 +79,11 @@ in the [one about the deployment](deploy/README.md).
 | `OpenPolytopia/` | The game: scenes, interface, sounds and [everything one can see](OpenPolytopia/assets/README.md) |
 | `OpenPolytopia.Common/` | The rules, shared by the game and the server, and the packets that they exchange |
 | `OpenPolytopia.Server/` | The server and the bots |
-| `OpenPolytopia.UnitTest/` | The tests of the last two |
+| `OpenPolytopia.Updates/` | How the game [replaces itself](OpenPolytopia.Updates/README.md) with a new version |
+| `OpenPolytopia.UnitTest/` | The tests of the last three |
 | `tools/ModelForge/` | The workshop: every model is carved by code, and comes out as a `.glb` that anybody can edit |
 | `tools/TuneForge/` | The band: every tune is written as code, and played with real instruments |
+| `tools/UpdateForge/` | The post office: it cuts a release into pieces, signs it, and rehearses the update |
 
 ## Thanks
 

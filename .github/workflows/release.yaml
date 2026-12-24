@@ -28,6 +28,8 @@ jobs:
   verify:
     name: Verify Release
     runs-on: ubuntu-latest
+    # Where the key of the updates is, see OpenPolytopia.Updates/Keys/README.md.
+    environment: release
     defaults:
       run:
         shell: bash
@@ -90,6 +92,14 @@ jobs:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
           restore-keys: nuget-${{ runner.os }}-
+
+      # The games install a release by themselves, but only if they believe it. Without a key there is no point in building anything.
+      - name: Check the Key of the Updates
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          UPDATE_SIGNING_KEY_NEXT: ${{ secrets.UPDATE_SIGNING_KEY_NEXT }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: dotnet run --project tools/UpdateForge -c Release -- check --version "${VERSION}"
 
       - name: Restore Unit Tests
         run: dotnet restore OpenPolytopia.UnitTest/OpenPolytopia.UnitTest.csproj
@@ -187,16 +197,19 @@ jobs:
             artifact_suffix: linux-x64
             format: tar.gz
             output_name: OpenPolytopia.x86_64
+            program: OpenPolytopia.x86_64
           - preset: Windows Desktop
             os: ubuntu-latest
             artifact_suffix: win-x64
             format: zip
             output_name: OpenPolytopia.exe
+            program: OpenPolytopia.exe
           - preset: macOS
             os: macos-latest
             artifact_suffix: macos
             format: macos-app
             output_name: OpenPolytopia.app
+            program: Contents/MacOS/OpenPolytopia
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -272,6 +285,9 @@ jobs:
           cd OpenPolytopia
           godot --headless --import || exit 0
 
+      - name: Build Update Forge
+        run: dotnet build tools/UpdateForge/UpdateForge.csproj -c Release -o out/forge
+
       - name: Export Client Release
         env:
           VERSION: ${{ needs.verify.outputs.version }}
@@ -279,9 +295,14 @@ jobs:
           SUFFIX: ${{ matrix.artifact_suffix }}
           FORMAT: ${{ matrix.format }}
           OUTPUT_NAME: ${{ matrix.output_name }}
+          PROGRAM: ${{ matrix.program }}
         run: |
           mkdir -p out/client dist
           repo_root="${PWD}"
+          # Every package has a note inside that says what it is: a game without it never replaces itself. It has to be there
+          # before macOS signs, and the pieces for the updates are cut out of exactly what the players download.
+          describe() { dotnet "${repo_root}/out/forge/UpdateForge.dll" card "$1" --version "${VERSION}" --platform "${SUFFIX}" --program "${PROGRAM}"; }
+          cut_up() { dotnet "${repo_root}/out/forge/UpdateForge.dll" pack "$1" --out "${repo_root}/dist/update"; }
           cd OpenPolytopia
           # Godot sometimes crashes on its way out, after it has exported everything: a real problem would be there twice.
           export_once() { godot --headless --export-release "${PRESET}" "$1"; }
@@ -290,6 +311,7 @@ jobs:
             app_path="${repo_root}/out/client/${OUTPUT_NAME}"
             export_to "${app_path}"
             test -d "${app_path}"
+            describe "${app_path}"
 
             entitlements_plist="${repo_root}/out/entitlements.plist"
             cat > "${entitlements_plist}" <<'PLIST'
@@ -322,8 +344,11 @@ jobs:
             ditto -c -k --sequesterRsrc --keepParent "${app_path}" "${archive}"
             unzip -Z1 "${archive}" > "${repo_root}/out/archive-contents.txt"
             grep -q "^OpenPolytopia.app/Contents/Info.plist$" "${repo_root}/out/archive-contents.txt"
+            cut_up "${app_path}"
           else
             export_to "${repo_root}/out/client/${OUTPUT_NAME}"
+            describe "${repo_root}/out/client"
+            cut_up "${repo_root}/out/client"
             if [[ "${FORMAT}" == "tar.gz" ]]; then
               archive="${repo_root}/dist/OpenPolytopia-Client-${VERSION}-${SUFFIX}.tar.gz"
               tar -czf "${archive}" -C "${repo_root}/out/client" .
@@ -342,6 +367,13 @@ jobs:
           path: dist/OpenPolytopia-Client-*
           if-no-files-found: error
 
+      - name: Upload Update Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: update-${{ matrix.artifact_suffix }}
+          path: dist/update
+          if-no-files-found: error
+
   publish-release:
     name: Publish GitHub Release
     needs:
@@ -350,15 +382,32 @@ jobs:
       - build-client
     if: needs.verify.outputs.publish == 'true'
     runs-on: ubuntu-latest
+    environment: release
     defaults:
       run:
         shell: bash
     steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
       - name: Download Release Artifacts
         uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
+
+      # The first word about the release, for the games that look for one. Whatever comes after it is checked against what it says.
+      - name: Sign the Updates
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          UPDATE_SIGNING_KEY_NEXT: ${{ secrets.UPDATE_SIGNING_KEY_NEXT }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: dotnet run --project tools/UpdateForge -c Release -- sign release-assets --version "${VERSION}"
 
       - name: Generate Checksums
         run: |
@@ -373,18 +422,34 @@ jobs:
           TAG: ${{ needs.verify.outputs.tag }}
           IS_PRERELEASE: ${{ needs.verify.outputs.is_prerelease }}
         run: |
-          args=(
-            release create "${TAG}"
-            --repo "${GITHUB_REPOSITORY}"
-            --title "OpenPolytopia ${TAG}"
-            --generate-notes
-          )
-          if [[ "${EVENT_NAME}" == "push" ]]; then
-            args+=(--verify-tag)
-          else
-            args+=(--target "${GITHUB_SHA}")
+          # It's a draft until everything is there: nobody ever sees half of it, and no game installs it. Another try goes on
+          # with the same draft, but what is out already never changes.
+          draft="$(gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json isDraft --jq .isDraft 2> /dev/null || echo none)"
+          if [[ "${draft}" == "false" ]]; then
+            echo "::error::${TAG} is out already, and somebody may have it. Whatever is wrong with it, it takes another version."
+            exit 1
           fi
-          if [[ "${IS_PRERELEASE}" == "true" ]]; then
-            args+=(--prerelease)
+          if [[ "${draft}" == "none" ]]; then
+            args=(
+              release create "${TAG}"
+              --repo "${GITHUB_REPOSITORY}"
+              --title "OpenPolytopia ${TAG}"
+              --generate-notes
+              --draft
+            )
+            if [[ "${EVENT_NAME}" == "push" ]]; then
+              args+=(--verify-tag)
+            else
+              args+=(--target "${GITHUB_SHA}")
+            fi
+            if [[ "${IS_PRERELEASE}" == "true" ]]; then
+              args+=(--prerelease)
+            fi
+            gh "${args[@]}"
           fi
-          gh "${args[@]}" release-assets/*
+          gh release upload "${TAG}" --repo "${GITHUB_REPOSITORY}" --clobber release-assets/*
+
+          (cd release-assets && find . -type f -printf '%f %s\n' | sort) > here.txt
+          gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[] | "\(.name) \(.size)"' | sort > there.txt
+          diff here.txt there.txt
+          gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --draft=false

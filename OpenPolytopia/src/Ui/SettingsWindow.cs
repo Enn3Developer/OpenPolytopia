@@ -33,7 +33,13 @@ internal sealed partial class SettingsWindow : Control {
   private Control _stage = null!;
   private bool _reading;
 
-  public SettingsWindow() => MouseFilter = MouseFilterEnum.Ignore;
+  /// <summary>Whoever has one already shares it. The others get one when somebody asks for it.</summary>
+  private ParcelWindow? _parcel;
+
+  public SettingsWindow() : this(null) { }
+
+  /// <param name="parcel">The window about new versions, where there is one already.</param>
+  public SettingsWindow(ParcelWindow? parcel) => (MouseFilter, _parcel) = (MouseFilterEnum.Ignore, parcel);
 
   public bool Shown => _stage.Visible;
 
@@ -80,12 +86,22 @@ internal sealed partial class SettingsWindow : Control {
       Close();
       gazette.Open();
     }, tooltip: "Read the Gazette again");
+    var updates = Ui.Button("Updates", "QuietButton", () => {
+      Close();
+      if (_parcel == null) {
+        AddChild(_parcel = new ParcelWindow());
+        _parcel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+      }
+      _parcel.Open();
+    }, tooltip: "Whether new versions arrive on their own, and whether all the pieces are there");
+    // On a phone somebody else looks after that.
+    updates.Visible = !OS.HasFeature("mobile");
     var done = Ui.Button("Done", "PrimaryButton", Close);
     done.CustomMinimumSize = new Vector2(150f, 50f);
     _stage = Ui.Stage(Ui.Panel("Modal", Ui.Column(18,
       Ui.NamePlate(Ui.Text("Settings"), 56f, centered: true, room: 6f),
       Ui.Row(26, choices, Ui.Panel("Inset", keys)),
-      Ui.Row(12, quit, news, new Control().Grow(), done))), Close);
+      Ui.Row(12, quit, news, updates, new Control().Grow(), done))), Close);
     foreach (var layer in (Control[])[_stage, gazette]) {
       AddChild(layer);
       layer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);

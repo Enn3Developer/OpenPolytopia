@@ -69,6 +69,8 @@ public partial class Lobby : Control {
     Sub(() => _network.OnAuthenticated += OnAuthenticated, () => _network.OnAuthenticated -= OnAuthenticated);
     Sub(() => _network.OnDisconnected += OnNetworkDisconnected, () => _network.OnDisconnected -= OnNetworkDisconnected);
     ListenAboutMedals();
+    _offer = new ParcelOffer(_parcel, (words, isBad) => Say(words, isBad));
+    if (Postman.Instance is { } postman) Sub(() => postman.Changed += _offer.Read, () => postman.Changed -= _offer.Read);
     var clock = new Timer { WaitTime = GAMES_INTERVAL, Autostart = true };
     clock.Timeout += AskAboutGames;
     AddChild(clock);
@@ -249,6 +251,7 @@ public partial class Lobby : Control {
     RefreshLobbies();
     RefreshGames();
     Say(_network.Incompatible ? Game.IncompatibleMessage : _network.AtHome ? "The table is changing hands. One moment..." : "The connection is gone. Trying again...", error: !_network.AtHome);
+    if (_network.Incompatible) _offer.TurnedAway(_network.Server);
   }
 
   private static string TribeName(uint tribe) => TechCatalog.TribeName((TribeType)tribe);

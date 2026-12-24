@@ -61,8 +61,8 @@ public partial class Game : Control {
     GetNode<TextureRect>("%Wordmark").Texture = PortraitStudio.Wordmark();
     GetNode<Label>("%VersionLabel").Text = $"Version {Version}";
 
-    var settings = new SettingsWindow();
-    foreach (var layer in (Control[])[settings, _question]) {
+    var settings = new SettingsWindow(_parcelWindow);
+    foreach (var layer in (Control[])[settings, _question, _parcelWindow]) {
       AddChild(layer);
       layer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     }
@@ -98,10 +98,12 @@ public partial class Game : Control {
     else ShowForm(_network.Profile);
     if (_network.IsElsewhere) SetStatus(ELSEWHERE_MESSAGE, UiTheme.Brass);
     if (_network.Authenticated) OnAuthenticated(true);
+    WaitForPost();
   }
 
   public override void _ExitTree() {
     base._ExitTree();
+    if (Postman.Instance is { } postman) postman.Changed -= OnPost;
     _network.OnAuthenticated -= OnAuthenticated;
     _network.OnConnected -= OnNetworkConnected;
     _network.OnDisconnected -= OnNetworkDisconnected;
@@ -278,7 +280,10 @@ public partial class Game : Control {
     }
     // Until somebody has chosen where to play, a server that doesn't answer is nobody's business.
     if (!_formView.Visible && _network.Profile == null) return;
-    if (_network.Incompatible) SetStatus(IncompatibleMessage, UiTheme.Danger);
+    if (_network.Incompatible) {
+      SetStatus(IncompatibleMessage, UiTheme.Danger);
+      _offer.TurnedAway(_network.Server);
+    }
     else if (_network.AtHome) SetStatus("Something is wrong with the matches of this computer. Trying again...", UiTheme.Danger);
     // Servers hang up on whoever stays at the door for too long: it is not something to worry about.
     else if (_answered) SetStatus($"Connecting to {_network.Server}...", UiTheme.Brass);

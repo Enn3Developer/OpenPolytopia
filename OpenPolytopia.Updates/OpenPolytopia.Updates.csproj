@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- the public halves of the keys that sign the releases, see Keys/README.md -->
+  <ItemGroup>
+    <EmbeddedResource Include="Keys\*.pem" LogicalName="OpenPolytopia.Updates.Keys.%(Filename)%(Extension)"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenPolytopia.UnitTest"/>
+  </ItemGroup>
+
+</Project>

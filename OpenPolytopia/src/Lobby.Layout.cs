@@ -37,6 +37,8 @@ public partial class Lobby {
   private LineEdit _chatInput = null!;
   private Question _question = null!;
   private Gazette _gazette = null!;
+  private readonly ParcelWindow _parcel = new();
+  private ParcelOffer _offer = null!;
   private Postcard _postcard = null!;
   private ReplayOverlay _replayOverlay = null!;
 
@@ -58,11 +60,11 @@ public partial class Lobby {
     _replayOverlay = new ReplayOverlay { Name = "ReplayOverlay" };
     _tribePicker = new TribePicker();
     _tribePicker.Picked += OnTribePicked;
-    _settings = new SettingsWindow();
+    _settings = new SettingsWindow(_parcel);
     _question = new Question();
     _gazette = new Gazette();
     _postcard = new Postcard();
-    foreach (var layer in (Control[])[_replayOverlay, _tribePicker, _settings, _question, _gazette, _postcard]) {
+    foreach (var layer in (Control[])[_replayOverlay, _tribePicker, _settings, _question, _gazette, _parcel, _postcard]) {
       AddChild(layer);
       layer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     }
@@ -95,6 +97,7 @@ public partial class Lobby {
     _chatToggle = Ui.Toggle("Chat", "FloatButton", ShowChat);
     _chatToggle.Dress(PortraitStudio.Token("bubble"), 32);
     var settings = Ui.TokenButton("", "FloatButton", "gear", 32, () => _settings.Open(), "Settings");
+    settings.AddChild(new ParcelSign(_parcel));
     // Whoever changes profile is still logged in with this one.
     var leave = Ui.Button("Profiles", "FloatButton", () => {
       _network.Leave();
