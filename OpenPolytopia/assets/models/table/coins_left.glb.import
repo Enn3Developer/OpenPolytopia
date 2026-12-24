@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dtg68j6yn2278"
-path="res://.godot/imported/goblets.glb-f56fce624f1f7fa04dce80a13c696b7b.scn"
+uid="uid://wvgnqahsrdlf"
+path="res://.godot/imported/coins_left.glb-a0a0533caa69e944a5c0c8d33b39d81a.scn"
 
 [deps]
 
-source_file="res://assets/models/occasions/goblets.glb"
-dest_files=["res://.godot/imported/goblets.glb-f56fce624f1f7fa04dce80a13c696b7b.scn"]
+source_file="res://assets/models/table/coins_left.glb"
+dest_files=["res://.godot/imported/coins_left.glb-a0a0533caa69e944a5c0c8d33b39d81a.scn"]
 
 [params]
 

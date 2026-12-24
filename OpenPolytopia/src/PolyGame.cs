@@ -266,6 +266,11 @@ public partial class PolyGame : Node3D {
     _hud.OnFocusCapitalPressed += FocusCapital;
     _hud.OnNextUnitPressed += FocusNextUnactedUnit;
     _hud.OnMinimapJump += tile => _camera.FocusOnTile(tile, instant: false);
+
+    // The notebook and the old map on the table are the ones of the interface.
+    _board.Things.NotebookTouched += _hud.ToggleActivity;
+    _board.Things.MapTouched += _hud.ToggleMinimap;
+    _hud.OnActivityShown += _board.Things.ShowNotebook;
   }
 
   private void ApplyFullState(GameStatePacket packet) {

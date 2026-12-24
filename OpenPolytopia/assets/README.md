@@ -82,6 +82,14 @@ things that end up in the same place, in the tray, or between the player and the
 - What burns (`table/flame`, `occasions/pumpkin_light`) is painted by `materials/flame.tres`. Alpha is how firm a point is, as
   for the wind.
 
+In a match all of it can be touched, and does what one expects. A thing works out its whole movement when it's touched, one
+step after the other, and costs nothing before and after it (`src/Game/TableThing.cs`). Whatever does nothing special is a
+`Trinket`: it rocks, hops, rattles or spins. Tests touch everything on every kind of day: nothing can go through the table,
+forget to stop, or take a click that was for the board.
+
+The cards say one of the lines in `src/Game/Sayings.cs`. Half of them are good advice, and `SayingsTest` wants a proof for each,
+with the real rules.
+
 ## Changing the light
 
 The light on the table follows the hour of the computer. The game goes from one look of the room to the next, and each of

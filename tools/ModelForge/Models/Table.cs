@@ -16,9 +16,12 @@ public static class Table {
     yield return new Model("table/surface", Surface()) { Grounded = false, Wash = 0 };
     // It's thrown in the lobby: any face can be the one below.
     yield return new Model("table/die", Die()) { Grounded = false };
-    yield return new Model("table/coins", Coins());
-    yield return new Model("table/coin", Coin()) { Grounded = false };
-    yield return new Model("table/pencil", Pencil());
+    yield return new Model("table/coins", Coins(6));
+    // The same without the last one on the tallest pile, which is on its own because it can be flipped.
+    yield return new Model("table/coins_left", Coins(5));
+    yield return new Model("table/coin", FlippingCoin()) { Grounded = false };
+    // It rolls: no side of it is always the one below.
+    yield return new Model("table/pencil", Pencil()) { Grounded = false };
     yield return new Model("table/compass", Compass());
     yield return new Model("table/cards", Cards());
     yield return new Model("table/scroll", Scroll());
@@ -76,10 +79,17 @@ public static class Table {
 
   private static Mesh Coin() => Mesh.Of(Lathe(18, Gold, .008, (.190, 0), (.190, .046)), Lathe(18, Brass, .003, (.150, .044), (.150, .050)), Plate(Star(5, .098, .046), .020, Gold.Light, .005).Tip(-90).Lift(.052));
 
-  private static Mesh Coins() {
+  /// <summary>With its middle at the origin: a star up, for heads, and a crown down, for tails.</summary>
+  private static Mesh FlippingCoin() {
+    var m = Mesh.Of(Lathe(18, Gold, .008, (.190, -.023), (.190, .023)), Lathe(18, Brass, .003, (.150, .021), (.150, .026)), Lathe(18, Brass, .003, (.150, .021), (.150, .026)).Tip(180));
+    m.Add(Plate(Star(5, .098, .046), .020, Gold.Light, .005).Tip(-90).Lift(.027));
+    return m.Add(Plate([(-.082, -.062), (.082, -.062), (.104, .048), (.048, .004), (0, .080), (-.048, .004), (-.104, .048)], .020, Gold.Light, .005).Tip(90).Lift(-.027));
+  }
+
+  private static Mesh Coins(int tallest) {
     var m = new Mesh();
     var dice = new Dice(4);
-    foreach (var (x, z, n) in ((double, double, int)[])[(0, 0, 6), (.42, .10, 3), (.16, .40, 1)]) for (var i = 0; i < n; i++) m.Add(Coin().Turn(dice.Range(0, 360)).Move(x + dice.Jitter(.018), i * .050, z + dice.Jitter(.018)));
+    foreach (var (x, z, n) in ((double, double, int)[])[(.42, .10, 3), (.16, .40, 1), (0, 0, tallest)]) for (var i = 0; i < n; i++) m.Add(Coin().Turn(dice.Range(0, 360)).Move(x + dice.Jitter(.018), i * .050, z + dice.Jitter(.018)));
     return m.Add(Coin().Tip(-62).Turn(-20).Move(-.25, .150, .32));
   }
 

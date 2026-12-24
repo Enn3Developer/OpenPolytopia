@@ -18,7 +18,7 @@ public partial class SoundManager : Node {
   private const double SAMPLE_DURATION = 1.0 / SAMPLE_RATE;
   private const double TWO_PI = Math.PI * 2.0;
   private const int POOL_SIZE = 8;
-  private const int CLIP_COUNT = 17;
+  private const int CLIP_COUNT = 21;
   private const double MAX_CLIP_DURATION_SECONDS = 0.92;
   private const double MAX_SAMPLE_SCALE = 32000.0;
 
@@ -42,6 +42,10 @@ public partial class SoundManager : Node {
     Error = 14,
     Victory = 15,
     Defeat = 16,
+    Clink = 17,
+    Rustle = 18,
+    Breath = 19,
+    Ring = 20,
   }
 
   private readonly AudioStreamPlayer[] _players = new AudioStreamPlayer[POOL_SIZE];
@@ -68,6 +72,18 @@ public partial class SoundManager : Node {
 
   /// <summary>Plays wood on wood, from 1 for a good knock to almost nothing.</summary>
   public void PlayKnock(float strength) => PlayClip(SoundClip.Click, 0.06f, Mathf.LinearToDb(strength));
+
+  /// <summary>Plays cups and glasses that touch, from 1 to almost nothing. The smaller they are, the higher.</summary>
+  public void PlayClink(float strength, float pitch = 1f) => PlayClip(SoundClip.Clink, 0.03f, Mathf.LinearToDb(strength), pitch);
+
+  /// <summary>Plays paper, straw or needles that are moved, from 1 to almost nothing.</summary>
+  public void PlayRustle(float strength) => PlayClip(SoundClip.Rustle, 0.10f, Mathf.LinearToDb(strength));
+
+  /// <summary>Plays a breath that puts out a flame.</summary>
+  public void PlayBreath() => PlayClip(SoundClip.Breath, 0.06f);
+
+  /// <summary>Plays the two bells of an alarm clock.</summary>
+  public void PlayRing() => PlayClip(SoundClip.Ring, 0f, -5f);
 
   /// <summary>Plays a soft rising two-tone tile selection pop.</summary>
   public void PlaySelect() => PlayClip(SoundClip.Select, 0.0f);
@@ -117,7 +133,7 @@ public partial class SoundManager : Node {
   /// <summary>Plays a solemn descending minor chord.</summary>
   public void PlayDefeat() => PlayClip(SoundClip.Defeat, 0.0f);
 
-  private void PlayClip(SoundClip clip, float pitchJitter, float volume = 0f) {
+  private void PlayClip(SoundClip clip, float pitchJitter, float volume = 0f, float pitch = 1f) {
     if (_clips.Length == 0) return;
     // The first free player, or the one that has been busy for longer.
     var chosen = _nextPlayerIndex;
@@ -132,7 +148,7 @@ public partial class SoundManager : Node {
     var player = _players[chosen];
     player.Stream = _clips[(int)clip];
     player.VolumeDb = volume;
-    player.PitchScale = 1f + (((_pitchRandom.NextSingle() * 2f) - 1f) * pitchJitter);
+    player.PitchScale = pitch * (1f + (((_pitchRandom.NextSingle() * 2f) - 1f) * pitchJitter));
     player.Play();
   }
 
@@ -291,6 +307,10 @@ public partial class SoundManager : Node {
     clips[(int)SoundClip.Error] = BuildError(scratch);
     clips[(int)SoundClip.Victory] = BuildVictory(scratch);
     clips[(int)SoundClip.Defeat] = BuildDefeat(scratch);
+    clips[(int)SoundClip.Clink] = BuildClink(scratch, random);
+    clips[(int)SoundClip.Rustle] = BuildRustle(scratch, random);
+    clips[(int)SoundClip.Breath] = BuildBreath(scratch, random);
+    clips[(int)SoundClip.Ring] = BuildRing(scratch);
     return clips;
   }
 
@@ -299,6 +319,40 @@ public partial class SoundManager : Node {
     AddTone(buffer, 0.0, 0.055, 680.0, 510.0, 0.78, 0.002, 72.0, 0.30, 0.14, 0.0, 1.9);
     AddFilteredNoise(buffer, random, 0.0, 0.012, 0.32, 0.001, 280.0, 3200.0, 900.0);
     return FinalizeClip(buffer, 0.44, 1.15);
+  }
+
+  private static AudioStreamWav BuildClink(double[] scratch, Random random) {
+    var buffer = PrepareScratch(scratch, 0.26);
+    // Glass and glaze ring in several notes that have nothing to do with each other.
+    AddTone(buffer, 0.0, 0.25, 1870.0, 1862.0, 0.62, 0.001, 19.0, 0.0, 0.0, 0.0, 1.0);
+    AddTone(buffer, 0.0, 0.17, 3010.0, 3002.0, 0.34, 0.001, 30.0, 0.0, 0.0, 0.0, 1.0);
+    AddTone(buffer, 0.0, 0.10, 4630.0, 4620.0, 0.20, 0.001, 48.0, 0.0, 0.0, 0.0, 1.0);
+    AddFilteredNoise(buffer, random, 0.0, 0.008, 0.30, 0.001, 320.0, 6000.0, 1800.0);
+    return FinalizeClip(buffer, 0.42, 1.05);
+  }
+
+  private static AudioStreamWav BuildRustle(double[] scratch, Random random) {
+    var buffer = PrepareScratch(scratch, 0.24);
+    AddFilteredNoise(buffer, random, 0.0, 0.11, 0.55, 0.020, 26.0, 5200.0, 1500.0);
+    AddFilteredNoise(buffer, random, 0.075, 0.15, 0.75, 0.030, 24.0, 6400.0, 1900.0);
+    return FinalizeClip(buffer, 0.34, 1.1);
+  }
+
+  private static AudioStreamWav BuildBreath(double[] scratch, Random random) {
+    var buffer = PrepareScratch(scratch, 0.34);
+    AddFilteredNoise(buffer, random, 0.0, 0.33, 0.80, 0.055, 11.0, 1500.0, 260.0);
+    return FinalizeClip(buffer, 0.40, 1.1);
+  }
+
+  private static AudioStreamWav BuildRing(double[] scratch) {
+    var buffer = PrepareScratch(scratch, 0.90);
+    // The hammer goes from one bell to the other.
+    for (var i = 0; i < 15; i++) {
+      var (start, note) = (i * 0.046, i % 2 == 0 ? 1318.5 : 1568.0);
+      AddTone(buffer, start, 0.90 - start, note, note, 0.30, 0.001, 9.0, 0.20, 0.0, 0.10, 1.6);
+      AddTone(buffer, start, 0.05, note * 2.76, note * 2.76, 0.12, 0.001, 60.0, 0.0, 0.0, 0.0, 1.0);
+    }
+    return FinalizeClip(buffer, 0.50, 1.15);
   }
 
   private static AudioStreamWav BuildSelect(double[] scratch) {

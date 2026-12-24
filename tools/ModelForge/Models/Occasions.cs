@@ -19,7 +19,7 @@ public static class Occasions {
     // New Year
     yield return new Model("occasions/clock", Clock()) { Reach = .2, Wash = .7 };
     yield return new Model("occasions/clock_hand", ClockHand()) { Grounded = false, Wash = 0 };
-    yield return new Model("occasions/goblets", Goblets()) { Reach = .2 };
+    yield return new Model("occasions/goblet", Goblet()) { Reach = .2 };
     yield return new Model("occasions/party_hat", PartyHat()) { Grounded = false, Wash = .4 };
     yield return new Model("occasions/streamer", Streamer()) { Reach = .14 };
     yield return new Model("occasions/scraps", Scraps()) { Wash = .3 };
@@ -261,17 +261,13 @@ public static class Occasions {
   /// <summary>It points up at twelve, one long: the game makes a long one and a short one of it.</summary>
   private static Mesh ClockHand() => Mesh.Of(Plate([(-.050, -.16), (.050, -.16), (.075, .52), (0, 1), (-.075, .52)], .030, Ink, .004), Lathe(10, Gold, 0, (.110, -.020), (.110, .024), (0, .034)).Tip(90));
 
-  private static Mesh Goblets() {
-    static Mesh Goblet() {
-      var m = Mesh.Of(
-        Lathe(20, Paints.Ice, .006, (.165, 0), (.160, .016), (.040, .044), (.026, .080), (.026, .260), (.050, .310), (.150, .380), (.196, .470), (.206, .580), (.192, .584), (.180, .500)),
-        Lathe(20, Gold, 0, (.186, .520), (0, .524)).Repaint((c, _, p) => Math.Sqrt((c.X * c.X) + (c.Z * c.Z)) > .12 ? Gold.Light : Straw.Light), Lathe(12, Brass, .004, (.040, .262), (.040, .284)));
-      var dice = new Dice(3);
-      for (var i = 0; i < 9; i++) m.Add(Ball(dice.Range(.009, .017), Cream.Light, 7, 4).Move(dice.Jitter(.11), .528, dice.Jitter(.11)));
-      return m;
-    }
-    // Leaning on each other, as if somebody had just said something nice.
-    return Mesh.Of(Goblet().Roll(-6).Move(-.235, .016, 0), Goblet().Roll(6).Move(.235, .016, 0), Goblet().Move(.060, 0, -.430));
+  private static Mesh Goblet() {
+    var m = Mesh.Of(
+      Lathe(20, Paints.Ice, .006, (.165, 0), (.160, .016), (.040, .044), (.026, .080), (.026, .260), (.050, .310), (.150, .380), (.196, .470), (.206, .580), (.192, .584), (.180, .500)),
+      Lathe(20, Gold, 0, (.186, .520), (0, .524)).Repaint((c, _, p) => Math.Sqrt((c.X * c.X) + (c.Z * c.Z)) > .12 ? Gold.Light : Straw.Light), Lathe(12, Brass, .004, (.040, .262), (.040, .284)));
+    var dice = new Dice(3);
+    for (var i = 0; i < 9; i++) m.Add(Ball(dice.Range(.009, .017), Cream.Light, 7, 4).Move(dice.Jitter(.11), .528, dice.Jitter(.11)));
+    return m;
   }
 
   /// <summary>For the head of a meeple.</summary>

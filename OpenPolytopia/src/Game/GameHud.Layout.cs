@@ -216,6 +216,7 @@ public partial class GameHud {
 
     _activityList = Ui.Column(8);
     _activityPanel = AddSide("What happened", _activityList);
+    _activityPanel.VisibilityChanged += () => OnActivityShown?.Invoke(_activityPanel.Visible);
     RefreshActivityLog();
 
     _chatList = Ui.Column(10);

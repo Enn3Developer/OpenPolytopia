@@ -16,7 +16,13 @@ public static class TableParts {
     yield return new Model("table/card", Card()) { Grounded = false, Wash = .3 };
     yield return new Model("table/notebook_pages", NotebookPages());
     yield return new Model("table/notebook_cover", NotebookCover()) { Grounded = false, Wash = .4 };
+    yield return new Model("fx/wisp", Wisp()) { Grounded = false, Wash = 0 };
+    foreach (var (name, build) in ((string, Func<Mesh>)[])[("a", () => Slab(Circle(.045, 8), .010, Tint, 0)), ("b", () => Box(.078, .010, .078, Tint, 0)), ("c", () => Box(.130, .010, .040, Tint, 0))])
+      yield return new Model("fx/confetti_" + name, build().Lift(-.005)) { Grounded = false, Wash = 0 };
   }
+
+  /// <summary>Smoke or steam, one high and one wide: <c>wisp.gdshader</c> gives it a shape and takes it up.</summary>
+  private static Mesh Wisp() => Lathe(9, Snow, 0, [.. Enumerable.Range(0, 21).Select(i => new Ring(i is 0 or 20 ? 0 : .5 * Math.Pow(Math.Sin(Math.PI * i / 20), .55), i / 20.0))]);
 
   // Candle ------------------------------------------------------------------------------------------------------
 

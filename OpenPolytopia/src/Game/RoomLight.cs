@@ -22,7 +22,7 @@ public partial class RoomLight : Node3D {
   /// <summary>How much of the night there has to be for somebody to light the candle.</summary>
   private const float DUSK = 0.45f;
 
-  private static readonly StringName _pool = "lamp_color", _dark = "dark_color", _candlelight = "candlelight", _spread = "spread", _candlePlace = "candle", _lanternPlace = "lantern", _lanternLight = "lanternlight", _dusk = "dusk", _source = "source", _near = "near", _far = "far";
+  private static readonly StringName _pool = "lamp_color", _dark = "dark_color", _candlelight = "candlelight", _spread = "spread", _candlePlace = "candle", _lanternPlace = "lantern", _lanternLight = "lantern_light", _dusk = "dusk", _source = "source", _near = "near", _far = "far";
 
   /// <summary>Whether the candle is lit; null when nobody has touched it since dusk or dawn. It's the same table everywhere.</summary>
   private static bool? _candle;

@@ -42,6 +42,7 @@ public partial class IsometricCamera : Node3D {
   private bool _rightPressed;
   private bool _middlePressed;
   private bool _isDragging;
+  private bool _isHand;
   private Vector2 _leftDownPos;
   private Vector2 _lastPointerPos;
   private Vector2I? _hoveredTile;
@@ -348,6 +349,9 @@ public partial class IsometricCamera : Node3D {
             OnTileClicked?.Invoke(tilePos);
             GetViewport().SetInputAsHandled();
           }
+          else if (ResolveBoardRenderer()?.Things.Touch(Camera.ProjectRayOrigin(button.Position), Camera.ProjectRayNormal(button.Position)) == true) {
+            GetViewport().SetInputAsHandled();
+          }
         }
         break;
       }
@@ -379,7 +383,17 @@ public partial class IsometricCamera : Node3D {
       _hoveredTile = hovered;
       OnTileHovered?.Invoke(_hoveredTile);
     }
+    PointAt(hovered == null ? ResolveBoardRenderer()?.Things.ThingAt(Camera.ProjectRayOrigin(motion.Position), Camera.ProjectRayNormal(motion.Position)) : null);
   }
+
+  /// <summary>The pointer becomes a hand over what can be touched on the table, and an arrow again after it.</summary>
+  private void PointAt(TableThing? thing) {
+    if (thing != null == _isHand) return;
+    _isHand = !_isHand;
+    Input.SetDefaultCursorShape(_isHand ? Input.CursorShape.PointingHand : Input.CursorShape.Arrow);
+  }
+
+  public override void _ExitTree() => PointAt(null);
 
   private void PanBetweenScreenPositions(Vector2 fromScreen, Vector2 toScreen) {
     var viewportRect = GetViewport().GetVisibleRect();

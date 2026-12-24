@@ -68,6 +68,8 @@ public partial class GameHud : CanvasLayer {
   public event Action<uint, DiplomacyAction>? OnDiplomacyActionPressed;
   public event Action? OnLeaveSpectatePressed;
   public event Action? OnWatchReplayPressed;
+  /// <summary>What happened so far can be read, or can't any more.</summary>
+  public event Action<bool>? OnActivityShown;
 
   public override void _Ready() {
     EnsureBuilt();
@@ -303,6 +305,12 @@ public partial class GameHud : CanvasLayer {
     EnsureBuilt();
     SoundManager.Instance?.PlayClick();
     OpenSide(_mapPanel.Visible ? null : _mapPanel);
+  }
+
+  /// <summary>What happened so far, for whoever opens the notebook on the table.</summary>
+  public void ToggleActivity() {
+    EnsureBuilt();
+    OpenSide(_activityPanel.Visible ? null : _activityPanel);
   }
 
   public void ToggleMenu() {
