@@ -48,6 +48,7 @@ internal sealed partial class ActionCard : Control {
     if (!_available) card.MouseDefaultCursorShape = CursorShape.Arrow;
     // Who is on the button is on the card, too.
     card.MouseFilter = MouseFilterEnum.Pass;
+    card.WakesUpSlowly();
     _body.AddChild(card);
     card.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 

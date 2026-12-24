@@ -30,10 +30,14 @@ public partial class CardsTest(Node testScene) : TestClass(testScene) {
 
   private async Task ClickAsync(Vector2 at, MouseButton button = MouseButton.Left) {
     await PointAsync(at);
-    foreach (var pressed in (bool[])[true, false]) {
-      TestScene.GetViewport().PushInput(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = button, Pressed = pressed }, true);
-      await FramesAsync(2);
-    }
+    // Nothing gets in between: where somebody is using the computer the window can lose the focus, and the click with it.
+    foreach (var pressed in (bool[])[true, false]) TestScene.GetViewport().PushInput(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = button, Pressed = pressed }, true);
+    await FramesAsync(2);
+  }
+
+  /// <summary>Until a card that has just come up takes clicks.</summary>
+  private async Task WakeAsync(ActionCard card) {
+    while (All<Button>(card).First().MouseFilter == Control.MouseFilterEnum.Ignore) await FramesAsync(1);
   }
 
   private async Task WithLayerAsync(Func<CanvasLayer, Task> test) {
@@ -89,7 +93,8 @@ public partial class CardsTest(Node testScene) : TestClass(testScene) {
     // Also where it's outside of the card.
     await PointAsync(corner.Position + new Vector2(SmallBook.SIDE - 4f, 4f));
     (book.IsVisibleInTree(), book.GetGlobalRect()).ShouldBe((true, corner));
-    book.GetChildren().Cast<TextureRect>().ShouldAllBe(layer => layer.Size == corner.Size);
+    // On a slow computer its tooltip is there by now, too.
+    book.GetChildren().OfType<TextureRect>().ShouldAllBe(layer => layer.Size == corner.Size);
   });
 
   [Test, Timeout(60_000)]
@@ -154,7 +159,7 @@ public partial class CardsTest(Node testScene) : TestClass(testScene) {
     row.AddChild(unit);
     var board = new StrayClicks { Heard = () => strays++ };
     layer.AddChild(board);
-    await FramesAsync(3);
+    await WakeAsync(unit);
     await ReadAboutAsync(unit);
     trained.ShouldBe(0);
     await ClickAsync(unit.GetGlobalRect().GetCenter(), MouseButton.Right);
@@ -165,6 +170,45 @@ public partial class CardsTest(Node testScene) : TestClass(testScene) {
     (trained, strays).ShouldBe((1, 0));
     await ClickAsync(new Vector2(20f, 600f));
     strays.ShouldBeGreaterThan(0, "Next to the cards there is the board");
+  });
+
+  /// <summary>Something comes up below the pointer while somebody is clicking: that was for what was there before, and they get to see it.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestWhatHasJustComeUpIsNotForThatClick() => await WithLayerAsync(async layer => {
+    var (played, strays, closed, spot) = (0, 0, 0, new Vector2(400f, 300f));
+    void Click() {
+      foreach (var down in (bool[])[true, false]) TestScene.GetViewport().PushInput(new InputEventMouseButton { Position = spot, GlobalPosition = spot, ButtonIndex = MouseButton.Left, Pressed = down }, true);
+    }
+    await PointAsync(spot);
+    layer.AddChild(new StrayClicks { Heard = () => strays++ });
+    var card = new ActionCard("Disband", UiTheme.Icon("star"), ActionCard.MAX_WIDTH, UiTheme.PaperShade, () => played++);
+    layer.AddChild(card);
+    card.Position = spot - new Vector2(40f, 60f);
+    Click();
+    (played, strays).ShouldBe((0, 0), "Neither for the card nor for the board below it");
+    await WakeAsync(card);
+    Click();
+    (played, strays).ShouldBe((1, 0));
+
+    // It goes away and comes back.
+    card.Visible = false;
+    card.Visible = true;
+    Click();
+    played.ShouldBe(1);
+    card.QueueFree();
+
+    // A window that opens with two clicks doesn't close with the second one.
+    var stage = Ui.Stage(Ui.Text("Really?"), () => closed++);
+    layer.AddChild(stage);
+    stage.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+    spot = new Vector2(100f, 100f);
+    await FramesAsync(2);
+    stage.Visible = true;
+    Click();
+    closed.ShouldBe(0);
+    for (var begin = Time.GetTicksMsec(); Time.GetTicksMsec() - begin < (Ui.UNSEEN * 1000f) + 50f;) await FramesAsync(1);
+    Click();
+    closed.ShouldBe(1);
   });
 
   /// <summary>Stands in for the board: it gets whatever nobody else has wanted.</summary>

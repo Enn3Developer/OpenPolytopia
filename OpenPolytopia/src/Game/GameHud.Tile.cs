@@ -39,6 +39,8 @@ public partial class GameHud {
   private Button _underToggle = null!;
   private VBoxContainer _facts = null!;
   private HBoxContainer _cards = null!;
+  /// <summary>The card of the tile, and next to it what can be done there.</summary>
+  private HBoxContainer _hand = null!;
   private PanelContainer _hoverTag = null!;
   private Label _hoverTitle = null!;
   private Label _hoverNote = null!;
@@ -85,7 +87,19 @@ public partial class GameHud {
     _selection.Visible = false;
     _cards = Ui.Row(9);
     _cards.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
-    Pin(Ui.Row(22, _selection, _cards), Control.LayoutPreset.BottomLeft);
+    Pin(_hand = Ui.Row(22, _selection, _cards), Control.LayoutPreset.BottomLeft);
+  }
+
+  /// <summary>
+  /// Whether the card of the tile and everything that can be done there let clicks through to the board. They can open right below
+  /// the pointer, and a second click is for the tile: not for the card that sends the unit home.
+  /// </summary>
+  public bool Dozes {
+    get => _built && _hand.MouseBehaviorRecursive == Control.MouseBehaviorRecursiveEnum.Disabled;
+    set {
+      EnsureBuilt();
+      _hand.MouseBehaviorRecursive = value ? Control.MouseBehaviorRecursiveEnum.Disabled : Control.MouseBehaviorRecursiveEnum.Inherited;
+    }
   }
 
   // Selected tile ------------------------------------------------------------------------------------------------
@@ -503,8 +517,9 @@ public partial class GameHud {
       var (table, pos, kind) = (hud, hand.Position, option.Action);
       var isPrize = kind is TileActionKind.ExamineRuin or TileActionKind.Promote or TileActionKind.HarvestStarfish;
       var tooltip = option.DisabledReason is { } reason && !option.Later ? $"{option.Description}\n{reason}" : option.Description;
+      var unit = state.Troops[pos].IsValid() ? state.UnitNameAt(pos) : "";
       var card = new ActionCard(option.Name, Picture(kind), width, isPrize ? _prizeGround : UiTheme.PaperShade,
-        option.Available ? () => table.OnTileActionPressed?.Invoke(pos, kind) : null, tooltip, special: isPrize && option.Available);
+        option.Available ? () => table.Act(unit, pos, option) : null, tooltip, special: isPrize && option.Available);
       if (option.Later) card.Says("Next turn");
       return card.Costs(option.Cost).Earns(option.StarsGained);
     }
@@ -537,6 +552,23 @@ public partial class GameHud {
         _ => "book",
       }),
     };
+  }
+
+  /// <summary>Goes on with something, or asks first: what these two take away never comes back.</summary>
+  private void Act(string unit, Vector2I pos, TileActionOption option) {
+    void Go() => OnTileActionPressed?.Invoke(pos, option.Action);
+    var refund = option.StarsGained;
+    switch (option.Action) {
+      case TileActionKind.Disband:
+        _question.Ask(option.Name, $"Your {unit} goes home for good.{(refund > 0 ? $"\nYou get {refund} coin{(refund == 1 ? "" : "s")} back." : "")}", "Disband", Go);
+        break;
+      case TileActionKind.DestroyBuilding:
+        _question.Ask(option.Name, $"{option.Description}.", "Destroy", Go);
+        break;
+      default:
+        Go();
+        break;
+    }
   }
 
   private float GetViewportWidth() => IsInsideTree() ? GetViewport().GetVisibleRect().Size.X : 1280f;

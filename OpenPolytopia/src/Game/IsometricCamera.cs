@@ -27,6 +27,15 @@ public partial class IsometricCamera : Node3D {
   private const float DRAG_THRESHOLD_PX = 7f;
   /// <summary>Room between a tile and what has just covered it.</summary>
   private const float BESIDE = 10f;
+  /// <summary>
+  /// How far a hand that rests on the mouse may move it: clearly more than during a single click, or the second one would be
+  /// somewhere else.
+  /// </summary>
+  private const float STILL = 16f;
+  /// <summary>When a board is this close to its place, in pixels, nobody notices that it isn't there yet.</summary>
+  private const float ALMOST_THERE = 4f;
+  /// <summary>It takes this long to aim at where something is now, and not at where it was.</summary>
+  private const ulong REACTION_MS = 200;
   private const float CONVERGENCE_EPSILON = 0.0005f;
   private const float CONVERGENCE_EPSILON_SQ = CONVERGENCE_EPSILON * CONVERGENCE_EPSILON;
   private const float SHADOW_ZOOM_EPSILON = 0.05f;
@@ -55,6 +64,18 @@ public partial class IsometricCamera : Node3D {
   private bool _isStrolling;
   private Vector2 _leftDownPos;
   private Vector2 _lastPointerPos;
+  /// <summary>Where the pointer is, also when there is something between it and the board.</summary>
+  private Vector2 _pointer;
+  /// <summary>
+  /// The tile that has been clicked, where the pointer was, and what was on the screen. The board can move without anybody wanting
+  /// it: it slides out from below a card, at the beginning of a match the camera is on its way for a while, and so it is when
+  /// fingers rest on a trackpad. As long as the pointer stays there it means this tile, and not whatever is below it now: nobody
+  /// aims at something else without moving.
+  /// </summary>
+  private (Vector2I Tile, Vector2 At, (Vector3 Place, float Size) Sight)? _held;
+  /// <summary>Whether it goes somewhere without having been asked, and when it was still on its way.</summary>
+  private bool _slides;
+  private ulong _slidAt;
   private Vector2I? _hoveredTile;
   private BoardRenderer? _boardRenderer;
   private bool _initialized;
@@ -76,11 +97,36 @@ public partial class IsometricCamera : Node3D {
 
   public event Action<Vector2I>? OnTileClicked;
   public event Action<Vector2I?>? OnTileHovered;
+  /// <summary>The pointer doesn't mean the tile any more that it had clicked.</summary>
+  public event Action? OnLetGo;
   public event Action<float>? OnZoomChanged;
+
+  /// <summary>As long as this stays the same every tile stays where it is on the screen.</summary>
+  private (Vector3 Place, float Size) Sight => (Camera.GlobalPosition, Camera.Size);
+
+  /// <summary>Whether the board has moved by itself so recently that somebody can still be aiming at where things were before.</summary>
+  public bool HasJustSlid => _slidAt != 0 && Time.GetTicksMsec() - _slidAt < REACTION_MS;
 
   public override void _Ready() {
     EnsureInitialized();
   }
+
+  /// <summary>From now on the pointer means this tile, until it moves.</summary>
+  public void Hold(Vector2I tile) => _held = (tile, _pointer, _held is { } held && held.Tile == tile ? held.Sight : Sight);
+
+  public void LetGo() {
+    if (_held == null) return;
+    _held = null;
+    OnLetGo?.Invoke();
+  }
+
+  private void LetGoFromAfar() {
+    if (_held is { } held && _pointer.DistanceTo(held.At) > STILL) LetGo();
+  }
+
+  /// <summary>Which tile somebody means who points there.</summary>
+  private Vector2I? TileAt(Vector2 place) =>
+    _held is { } held && held.Sight != Sight && place.DistanceTo(held.At) <= STILL ? held.Tile : PickTile(place);
 
   public void ConfigureBounds(uint worldSize, float tileSize) {
     _worldSize = worldSize;
@@ -113,6 +159,8 @@ public partial class IsometricCamera : Node3D {
   }
 
   public void FocusOnTile(Vector2I tilePos, bool instant = false) {
+    if (_held is { } held && held.Tile != tilePos) LetGo();
+    _slides = false;
     _targetPosition = ClampPosition(new Vector3(tilePos.X * _tileSize, 0f, tilePos.Y * _tileSize));
     if (instant) {
       Position = _targetPosition;
@@ -148,7 +196,10 @@ public partial class IsometricCamera : Node3D {
     if (best is not { } shift) return false;
     var before = _targetPosition;
     PanByScreenVector(-shift);
-    return !_targetPosition.IsEqualApprox(before);
+    if (_targetPosition.IsEqualApprox(before)) return false;
+    _slides = true;
+    if (_held is { } held) _held = held with { At = _pointer };
+    return true;
   }
 
   /// <summary>
@@ -172,7 +223,7 @@ public partial class IsometricCamera : Node3D {
     _maxZoom = Mathf.Max(_maxZoom, Mathf.Min(size, FARTHEST));
     SetCameraSize(Mathf.Min(size, FARTHEST));
     Position = _cachedPosition = ClampPosition(size <= FARTHEST ? new Vector3(middle, 0f, middle) : target);
-    (_targetSize, _targetPosition, _isStrolling) = (DEFAULT_ZOOM, ClampPosition(target), true);
+    (_targetSize, _targetPosition, _isStrolling, _slides) = (DEFAULT_ZOOM, ClampPosition(target), true, true);
     TellBoard();
   }
 
@@ -240,6 +291,12 @@ public partial class IsometricCamera : Node3D {
       _cachedPosition = _targetPosition;
     }
 
+    if (_slides) {
+      var left = Mathf.Max(_cachedPosition.DistanceTo(_targetPosition), Mathf.Abs(_cachedSize - _targetSize)) * GetViewport().GetVisibleRect().Size.Y / _cachedSize;
+      if (left > ALMOST_THERE) _slidAt = Math.Max(1, Time.GetTicksMsec());
+      else _slides = false;
+    }
+
     if (_shakeActive) {
       _shakeTimeRemaining -= dt;
       _shakePhase += dt;
@@ -276,6 +333,13 @@ public partial class IsometricCamera : Node3D {
     board.ShowOnly(Camera.Current ? new Rect2(ModelBatcher.OnScreen(View, place) - (size * 0.5f), size) : null);
   }
 
+  /// <summary>It has to know at once when the pointer goes away, before anything that lies over the board hears of it.</summary>
+  public override void _Input(InputEvent @event) {
+    if (@event is not InputEventMouse mouse) return;
+    _pointer = mouse.Position;
+    LetGoFromAfar();
+  }
+
   public override void _UnhandledInput(InputEvent @event) {
     EnsureInitialized();
     if (@event is InputEventMouseButton or InputEventGesture) _isStrolling = false;
@@ -294,10 +358,15 @@ public partial class IsometricCamera : Node3D {
           GetViewport().SetInputAsHandled();
         }
         break;
-      case InputEventPanGesture pan:
-        PanByScreenVector(pan.Delta * TRACKPAD_PAN_SCALE);
+      case InputEventPanGesture pan: {
+        var way = pan.Delta * TRACKPAD_PAN_SCALE;
+        PanByScreenVector(way);
+        // Whoever moves the board that far below the pointer is aiming, too.
+        if (_held is { } held) _held = held with { At = held.At - way };
+        LetGoFromAfar();
         GetViewport().SetInputAsHandled();
         break;
+      }
     }
   }
 
@@ -360,6 +429,7 @@ public partial class IsometricCamera : Node3D {
     if (Pressed(Key.A, Key.Left)) input.X -= 1f;
 
     if (input != Vector2.Zero) {
+      LetGo();
       input = input.Normalized();
       var basis = Camera.GlobalTransform.Basis;
       var right = new Vector3(basis.X.X, 0f, basis.X.Z).Normalized();
@@ -416,7 +486,7 @@ public partial class IsometricCamera : Node3D {
         _leftPressed = false;
         _isDragging = false;
         if (wasClick) {
-          var tile = PickTile(button.Position);
+          var tile = TileAt(button.Position);
           if (tile is { } tilePos) {
             OnTileClicked?.Invoke(tilePos);
             GetViewport().SetInputAsHandled();
@@ -450,7 +520,7 @@ public partial class IsometricCamera : Node3D {
     }
 
     _lastPointerPos = motion.Position;
-    var hovered = PickTile(motion.Position);
+    var hovered = TileAt(motion.Position);
     if (hovered != _hoveredTile) {
       _hoveredTile = hovered;
       OnTileHovered?.Invoke(_hoveredTile);

@@ -360,16 +360,9 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   });
 
   /// <summary>A whole match on the screen, as if a server had just sent it.</summary>
-  private void WithMatch(Action<PolyGame> test) => WithMatchAsync(game => {
-    test(game);
-    return Task.CompletedTask;
-  }).GetAwaiter().GetResult();
-
-  /// <summary>The same for whoever has to wait for something: meanwhile nobody looks at it.</summary>
-  private async Task WithMatchAsync(Func<PolyGame, Task> test) {
-    var host = new Node3D();
-    TestScene.AddChild(host);
-    host.AddChild(new NetworkNode { AutoConnect = false });
+  private void WithMatch(Action<PolyGame> test) => WithHost(host => {
+    var network = new NetworkNode { AutoConnect = false };
+    host.AddChild(network);
     var active = typeof(NetworkNode).GetField("_activeGameState", ANY)!;
     var account = typeof(NetworkNode).GetField("_accountId", ANY)!;
     try {
@@ -377,87 +370,13 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
       account.SetValue(null, ACCOUNT);
       var game = new PolyGame();
       host.AddChild(game);
-      await test(game);
+      test(game);
     }
     finally {
       active.SetValue(null, null);
       account.SetValue(null, 0u);
-      host.QueueFree();
     }
-  }
-
-  /// <summary>
-  /// The card of a unit covers half of its tile, and the board slides away below the pointer. Whoever clicks again wants to see the
-  /// ground, and not to send the unit to whatever is there now.
-  /// </summary>
-  [Test, Timeout(60_000)]
-  public async Task TestASecondClickMeansTheSameTile() {
-    using var eyes = new EyesClosed();
-    await WithMatchAsync(async game => {
-      T Of<T>(string field) => (T)typeof(PolyGame).GetField(field, ANY)!.GetValue(game)!;
-      var (camera, hud, screen) = (game.GetNode<IsometricCamera>("IsometricCamera"), game.GetNode<GameHud>("GameHud"), game.GetViewport().GetVisibleRect().Size);
-      Task Until(Func<bool> done, string what) => FakeServer.UntilAsync(TestScene, done, what);
-      Vector2 PlaceOf(Vector2I tile) => camera.Camera.UnprojectPosition(new Vector3(tile.X, 0.25f, tile.Y) * BoardRenderer.TILE_SIZE);
-      Vector2I? Below(Vector2 spot) => (Vector2I?)typeof(IsometricCamera).GetMethod("PickTile", ANY)!.Invoke(camera, [spot]);
-      void PointAt(Vector2 spot) => game.GetViewport().PushInput(new InputEventMouseMotion { Position = spot, GlobalPosition = spot }, true);
-      void Click(Vector2 spot) {
-        foreach (var down in (bool[])[true, false]) game.GetViewport().PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = spot, GlobalPosition = spot }, true);
-      }
-
-      void Settle() {
-        for (var i = 0; i < 40; i++) camera._Process(0.1);
-      }
-
-      // Where will the card be? Then the capital goes there, with its middle just below the edge.
-      hud.RefreshState(Of<ClientGameState>("_state"), _capital);
-      for (var i = 0; i < 3; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
-      var card = hud.Opened().First();
-      hud.RefreshState(Of<ClientGameState>("_state"), null);
-      typeof(IsometricCamera).GetField("_targetSize", ANY)!.SetValue(camera, 5f);
-      camera.FocusOnTile(_capital, instant: true);
-      Settle();
-      typeof(IsometricCamera).GetMethod("PanByScreenVector", ANY)!.Invoke(camera, [PlaceOf(_capital) - new Vector2(card.GetCenter().X, card.Position.Y + 6f)]);
-      Settle();
-      PlaceOf(_capital).DistanceTo(new Vector2(card.GetCenter().X, card.Position.Y + 6f)).ShouldBeLessThan(2f, "The board is too small to go there");
-      var spot = PlaceOf(_capital) - new Vector2(0f, 20f);
-      Below(spot).ShouldBe(_capital);
-
-      // Whoever moves on at once is already aiming at something: that stays where it is.
-      Click(spot);
-      Of<Vector2I?>("_selectedTile").ShouldBe(_capital);
-      PointAt(spot - new Vector2(40f, 60f));
-      Of<ulong>("_clickedAt").ShouldBe(0ul);
-      PointAt(spot);
-      Click(spot);
-      Click(spot);
-      Of<Vector2I?>("_selectedTile").ShouldBeNull();
-
-      Click(spot);
-      Of<HashSet<Vector2I>>("_reachableTiles").Count.ShouldBe(8);
-      await Until(() => Of<bool>("_hasSlid"), "The board never slides");
-      Settle();
-      var under = Below(spot).ShouldNotBeNull();
-      Of<HashSet<Vector2I>>("_reachableTiles").ShouldContain(under, "It would be an order: this test looks at the wrong place");
-      PointAt(spot + new Vector2(2f, 1f));
-      Of<Vector2I?>("_hoveredTile").ShouldBe(_capital, "A hand that rests on the mouse isn't pointing at anything else");
-      Click(spot);
-      (Of<Vector2I?>("_selectedTile"), Of<bool>("_looksAtGround"), Of<ulong>("_orderedAt")).ShouldBe((_capital, true, 0ul));
-
-      // Away and back again: now it's really about the other one.
-      PointAt(spot - new Vector2(0f, 90f));
-      Of<bool>("_hasSlid").ShouldBeFalse();
-      PointAt(spot);
-      Of<Vector2I?>("_hoveredTile").ShouldBe(under);
-      Click(spot);
-      Of<Vector2I?>("_selectedTile").ShouldBe(under);
-
-      // Fingers touch something else without going there first.
-      typeof(PolyGame).GetField("_hasSlid", ANY)!.SetValue(game, true);
-      var touched = Below(spot - new Vector2(0f, 90f)).ShouldNotBeNull();
-      Click(spot - new Vector2(0f, 90f));
-      (Of<Vector2I?>("_selectedTile"), touched == under).ShouldBe((touched, false));
-    });
-  }
+  });
 
   [Test]
   public void TestClicksGoThroughTheLayersOfATile() => WithMatch(game => {

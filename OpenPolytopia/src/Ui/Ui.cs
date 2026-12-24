@@ -194,6 +194,9 @@ internal static class Ui {
   /// <summary>Things that move on the interface stick out of their place: whatever covers the screen has to be above them.</summary>
   public const int ABOVE_THINGS = 10;
 
+  /// <summary>Seconds that it takes to see that something has come up.</summary>
+  public const float UNSEEN = 0.3f;
+
   /// <summary>Covers the whole screen and puts a window in the middle of it.</summary>
   /// <param name="window">What goes in the middle.</param>
   /// <param name="dismissed">Called by a click outside the window.</param>
@@ -204,8 +207,11 @@ internal static class Ui {
     var center = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
     center.AddChild(window);
     if (dismissed != null) {
+      // Whoever has clicked twice to open it doesn't want it to go away again.
+      var since = Time.GetTicksMsec();
+      stage.VisibilityChanged += () => since = Time.GetTicksMsec();
       curtain.GuiInput += input => {
-        if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) dismissed();
+        if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } && Time.GetTicksMsec() - since > UNSEEN * 1000f) dismissed();
       };
     }
     foreach (var layer in (Control[])[curtain, center]) {
@@ -253,6 +259,25 @@ internal static class Ui {
         pressed();
       };
     }
+    return button;
+  }
+
+  /// <summary>
+  /// What comes up below the pointer doesn't notice it for a moment. A click that was already on its way then was for something
+  /// else, and what a match does can't be taken back.
+  /// </summary>
+  public static Button WakesUpSlowly(this Button button) {
+    var awake = button.MouseFilter;
+    Tween? wait = null;
+    void Doze() {
+      wait?.Kill();
+      if (!button.IsVisibleInTree()) return;
+      button.MouseFilter = Control.MouseFilterEnum.Ignore;
+      wait = button.CreateTween();
+      wait.TweenCallback(Callable.From(() => button.MouseFilter = awake)).SetDelay(UNSEEN);
+    }
+    button.TreeEntered += Doze;
+    button.VisibilityChanged += Doze;
     return button;
   }
 

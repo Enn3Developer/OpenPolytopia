@@ -126,7 +126,6 @@ public partial class PolyGame : Node3D {
   }
 
   public override void _Input(InputEvent @event) {
-    FollowPointer(@event);
     // Whoever has seen enough goes on to the results, but not by mistake: the last order was a click too.
     if (_curtain != null) {
       if (@event is not (InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } or InputEventKey { Pressed: true, Echo: false })) return;
@@ -145,7 +144,6 @@ public partial class PolyGame : Node3D {
         key.Keycode is Key.W or Key.A or Key.S or Key.D or Key.Up or Key.Down or Key.Left or Key.Right &&
         GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit)) {
       _lastManualPanMs = Time.GetTicksMsec();
-      GoOn();
     }
   }
 
@@ -262,6 +260,7 @@ public partial class PolyGame : Node3D {
 
     _camera.OnTileClicked += HandleTileClicked;
     _camera.OnTileHovered += HandleTileHovered;
+    _camera.OnLetGo += StopWaiting;
 
     _hud.OnEndTurnPressed += () => {
       Order(() => _network.EndTurn(_state.GameId, _state.Turn));
@@ -440,7 +439,6 @@ public partial class PolyGame : Node3D {
 
   private void HandleTileClicked(Vector2I tile) {
     if (_hud.IsModalOpen || _replayOverlay.Visible || _state.GameId == 0 || !_state.IsInside(tile)) return;
-    if (_hasSlid && _selectedTile is { } meant) tile = meant;
 
     if (!_state.IsSpectator && Input.IsKeyPressed(Key.Alt)) {
       if (_state.IsTileExplored(tile)) _network.SendMapPing(_state.GameId, tile);
@@ -448,12 +446,14 @@ public partial class PolyGame : Node3D {
     }
 
     if (_selectedTile is { } from && _state.IsMyTurn) {
-      if (_reachableTiles.Contains(tile)) {
-        Order(() => _network.MoveTroop(_state.GameId, _state.Turn, from, tile));
-        return;
-      }
-      if (_attackTargets.Any(t => t.Position == tile)) {
-        Order(() => _network.Attack(_state.GameId, _state.Turn, from, tile));
+      var isStep = _reachableTiles.Contains(tile);
+      if (isStep || _attackTargets.Any(t => t.Position == tile)) {
+        // An order can't be taken back, and this one was aimed at where the board was a moment ago.
+        if (_camera.HasJustSlid) return;
+        Order(() => {
+          if (isStep) _network.MoveTroop(_state.GameId, _state.Turn, from, tile);
+          else _network.Attack(_state.GameId, _state.Turn, from, tile);
+        });
         return;
       }
     }
@@ -462,12 +462,10 @@ public partial class PolyGame : Node3D {
     if (_selectedTile != tile) SelectTile(tile);
     else if (!_looksAtGround && _state.IsTileExplored(tile) && _state.Troops[tile].IsValid()) SelectTile(tile, ground: true);
     else SelectTile(null);
-    if (_selectedTile != null) (_clickedAt, _clickedFrom) = (Math.Max(1, Time.GetTicksMsec()), _pressedFrom);
+    if (_selectedTile is { } picked) WaitForAnotherClick(picked);
   }
 
   private void HandleTileHovered(Vector2I? tile) {
-    _pointed = tile;
-    if (_hasSlid) tile = _selectedTile;
     if (_hud.IsModalOpen || _replayOverlay.Visible || _state.GameId == 0) {
       if (_hoveredTile != null) {
         _hoveredTile = null;
@@ -486,7 +484,7 @@ public partial class PolyGame : Node3D {
 
   private void SelectTile(Vector2I? tile, bool ground = false) {
     if (tile != null && (tile != _selectedTile || ground != _looksAtGround)) SoundManager.Instance?.PlaySelect();
-    if (tile != _selectedTile) (_clickedAt, _hasSlid) = (0, false);
+    if (tile != _selectedTile) _camera.LetGo();
     (_selectedTile, _looksAtGround) = (tile, ground);
     RecomputeSelectionAndRefresh();
   }

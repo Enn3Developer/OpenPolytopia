@@ -84,7 +84,7 @@ public partial class GameHud {
     public Button Button { get; }
 
     public RewardCard(Action chosen) {
-      Button = Ui.Button("", "CardButton", chosen);
+      Button = Ui.Button("", "CardButton", chosen).WakesUpSlowly();
       Button.CustomMinimumSize = new Vector2(270f, 292f);
       Button.AddChild(Ui.Margin(18, 16, 18, 20, Ui.Column(4, _picture, _title, _description)));
       ((Control)Button.GetChild(0)).SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
