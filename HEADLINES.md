@@ -7,7 +7,7 @@ the game tells the whole story afterwards.
 ## 0.4.0
 
 - The server moves into your living room: play without internet, with bots or with friends
-- The Luxidoor arrive, sixteenth and late
+- The Luxidoor arrive, and the special tribes play by all of their own rules
 - Bots get names, a temper and something to say
 - One match a day, the same for everybody
 - Medals, replays and a rulebook that opens where you need it
