@@ -160,7 +160,7 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
     foreach (var check in (Func<Table, Task>[])[
       WhoeverMovesOnIsLeftInPeace, ASecondClickIsForTheSameTile, AHandIsNeverQuiteStill, WhoeverGoesSomewhereMeansWhatIsThere,
       TheCameraIsOnItsWayAtTheBeginning, NobodyAimsAtWhatHasJustMoved, CardsDoNotTakeTheSecondClick, TheTableIsNotInTheWay, WhatIsGoneForGoodAsksFirst,
-      GiftsWaitUntilSomebodyHasSeenThem,
+      GiftsWaitUntilSomebodyHasSeenThem, AHandSlipsOverTheEdge, SmallTilesAreCloseToEachOther, KeysAreFasterThanTheCamera,
     ]) {
       try { await check(table); }
       catch (Exception e) when (e is ShouldAssertException) { throw new ShouldAssertException($"{check.Method.Name}: {e.Message}\n{e.StackTrace}"); }
@@ -375,6 +375,86 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
     finally {
       table.Hud.OnCityRewardChosen -= Note;
       table.Hud.CloseCityRewardModal();
+    }
+  }
+
+  /// <summary>Nothing has moved but the hand, and only a little: that was the second click on the same tile.</summary>
+  private static async Task AHandSlipsOverTheEdge(Table table) {
+    table.Bring(_unit, new Vector2(640f, 300f));
+    var (middle, way) = (table.PlaceOf(_unit), new Vector2(0.84f, -0.54f));
+    var inside = Enumerable.Range(1, 200).Select(i => middle + (way * i)).Last(spot => table.Below(spot) == _unit);
+    table.Click(inside);
+    table.Now.ShouldBe((_unit, false, false));
+    table.ShouldBeTempting(inside + (way * 5f));
+    table.Click(inside + (way * 5f));
+    table.Now.ShouldBe((_unit, true, false));
+
+    // Whoever really goes there gets there.
+    table.Click(inside);
+    table.Click(inside);
+    table.Now.ShouldBe((_unit, false, false));
+    table.PointAt(inside + (way * 40f));
+    table.Hovered.ShouldBe(table.ShouldBeTempting(inside + (way * 40f)));
+    table.Click(inside + (way * 40f));
+    table.Now.ShouldBe((_unit, false, true));
+    await Task.CompletedTask;
+  }
+
+  /// <summary>From far away the next tile is only a few pixels farther, and the camera takes a moment to stop.</summary>
+  private static async Task SmallTilesAreCloseToEachOther(Table table) {
+    table.Bring(_unit, new Vector2(640f, 360f));
+    typeof(IsometricCamera).GetField("_maxZoom", ANY)!.SetValue(table.Camera, 40f);
+    typeof(IsometricCamera).GetField("_targetSize", ANY)!.SetValue(table.Camera, 34f);
+    for (var i = 0; i < 12; i++) table.Camera._Process(0.04);
+    var here = table.PlaceOf(_unit);
+    var next = table.PlaceOf(_unit + Vector2I.Right);
+    next.DistanceTo(here).ShouldBeLessThan(20f);
+    table.Click(here + ((next - here) * 0.35f));
+    table.Now.ShouldBe((_unit, false, false));
+    table.Settle();
+    var spot = table.PlaceOf(_unit + Vector2I.Right);
+    table.ShouldBeTempting(spot).ShouldBe(_unit + Vector2I.Right);
+    table.Click(spot);
+    table.Now.ShouldBe((_unit, false, true));
+    await Task.CompletedTask;
+  }
+
+  /// <summary>
+  /// Space, click, Space, click: the pointer rests beside the middle of the screen, where every unit ends up. A click before the
+  /// camera has arrived is for what is going to be there, and one in the same moment as the key was for the unit before.
+  /// </summary>
+  private static async Task KeysAreFasterThanTheCamera(Table table) {
+    var clicked = new List<Vector2I>();
+    void Space() {
+      foreach (var down in (bool[])[true, false]) table.Push(new InputEventKey { Keycode = Key.Space, PhysicalKeycode = Key.Space, Pressed = down });
+    }
+    table.Camera.OnTileClicked += clicked.Add;
+    try {
+      table.Bring(_unit, new Vector2(300f, 520f));
+      var spot = new Vector2(640f, 360f) + (table.PlaceOf(_unit + Vector2I.Right) - table.PlaceOf(_unit));
+      table.PointAt(spot);
+      table.Game.GetNode<IsometricCamera>("IsometricCamera").SetProcess(false);
+      Space();
+      table.Now.ShouldBe((_unit, false, false));
+      All<ActionCard>(table.Hud).First(card => card.IsAvailable && card.IsVisibleInTree()).WakesIn.ShouldBe(Ui.EXPECTED, "They know which cards come");
+      table.Click(spot);
+      table.Now.Ordered.ShouldBeFalse("That was on its way before the key");
+
+      await table.WaitAsync(150);
+      Space();
+      await table.WaitAsync(150);
+      for (var i = 0; i < 3; i++) table.Camera._Process(0.04);
+      table.PlaceOf(_unit).DistanceTo(new Vector2(640f, 360f)).ShouldBeGreaterThan(40f, "It's still on its way");
+      clicked.Clear();
+      table.Click(spot);
+      (clicked, table.Now).ShouldBe((clicked, (_unit, false, true)));
+      table.Settle();
+      clicked.ShouldBe([_unit + Vector2I.Right]);
+      table.Below(spot).ShouldBe(_unit + Vector2I.Right);
+    }
+    finally {
+      table.Camera.OnTileClicked -= clicked.Add;
+      table.Camera.SetProcess(true);
     }
   }
 

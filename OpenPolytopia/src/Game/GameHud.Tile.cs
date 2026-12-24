@@ -41,6 +41,8 @@ public partial class GameHud {
   private HBoxContainer _cards = null!;
   /// <summary>The card of the tile, and next to it what can be done there.</summary>
   private HBoxContainer _hand = null!;
+  /// <summary>Whether the last thing that somebody did was to press a key. Whoever goes from unit to unit like that knows which cards come.</summary>
+  private bool _hasPressedKey;
   private PanelContainer _hoverTag = null!;
   private Label _hoverTitle = null!;
   private Label _hoverNote = null!;
@@ -88,6 +90,11 @@ public partial class GameHud {
     _cards = Ui.Row(9);
     _cards.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
     Pin(_hand = Ui.Row(22, _selection, _cards), Control.LayoutPreset.BottomLeft);
+  }
+
+  public override void _Input(InputEvent @event) {
+    if (@event is InputEventKey { Pressed: true }) _hasPressedKey = true;
+    else if (@event is InputEventMouseButton { Pressed: true }) _hasPressedKey = false;
   }
 
   /// <summary>
@@ -456,7 +463,10 @@ public partial class GameHud {
     _lastHand = hand;
     Ui.Clear(_cards);
     var cards = new Deck(this, state, hand).Deal();
-    foreach (var card in cards) _cards.AddChild(card);
+    foreach (var card in cards) {
+      card.WakesIn = _hasPressedKey ? Ui.EXPECTED : Ui.UNSEEN;
+      _cards.AddChild(card);
+    }
     _cards.Visible = cards.Count > 0;
   }
 

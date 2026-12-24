@@ -23,6 +23,8 @@ internal sealed partial class ActionCard : Control {
 
   /// <summary>Whether it can be played now.</summary>
   public bool IsAvailable => _available;
+  /// <summary>Seconds until it takes clicks.</summary>
+  public float WakesIn { get; set; } = Ui.UNSEEN;
 
   private Tween? _raise;
 
@@ -48,7 +50,7 @@ internal sealed partial class ActionCard : Control {
     if (!_available) card.MouseDefaultCursorShape = CursorShape.Arrow;
     // Who is on the button is on the card, too.
     card.MouseFilter = MouseFilterEnum.Pass;
-    card.WakesUpSlowly();
+    card.WakesUpSlowly(() => WakesIn);
     _body.AddChild(card);
     card.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 

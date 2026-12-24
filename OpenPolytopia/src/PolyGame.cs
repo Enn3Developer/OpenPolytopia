@@ -448,8 +448,7 @@ public partial class PolyGame : Node3D {
     if (_selectedTile is { } from && _state.IsMyTurn) {
       var isStep = _reachableTiles.Contains(tile);
       if (isStep || _attackTargets.Any(t => t.Position == tile)) {
-        // An order can't be taken back, and this one was aimed at where the board was a moment ago.
-        if (_camera.HasJustSlid) return;
+        if (!CanAim) return;
         Order(() => {
           if (isStep) _network.MoveTroop(_state.GameId, _state.Turn, from, tile);
           else _network.Attack(_state.GameId, _state.Turn, from, tile);
@@ -552,6 +551,7 @@ public partial class PolyGame : Node3D {
     if (!_state.IsMyTurn) return;
     if (_state.FindNextUnactedUnit(_selectedTile) is { } next) {
       SelectTile(next);
+      HoldOrders(AFTER_KEY_MS);
       _camera.FocusOnTile(next, instant: false);
     }
     else {
@@ -720,6 +720,7 @@ public partial class PolyGame : Node3D {
     if (packet.Advice is Advice.EndTurn or Advice.Research or Advice.Diplomacy || !_state.IsInside(packet.From) || !_state.IsInside(packet.To)) return;
     var isAboutUnit = _state.Troops[packet.From].IsValid() && packet.Advice is not (Advice.Train or Advice.Build or Advice.Reward);
     if (_selectedTile != packet.From || _looksAtGround == isAboutUnit) SelectTile(packet.From, ground: !isAboutUnit);
+    HoldOrders(AFTER_ADVICE_MS);
     _camera.FocusOnTile(packet.To, instant: false);
     _board.SpawnMapPing(packet.To, TechCatalog.PlayerColor(adviser.PlayerId), 0);
   }

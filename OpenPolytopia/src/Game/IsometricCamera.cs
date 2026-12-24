@@ -28,10 +28,10 @@ public partial class IsometricCamera : Node3D {
   /// <summary>Room between a tile and what has just covered it.</summary>
   private const float BESIDE = 10f;
   /// <summary>
-  /// How far a hand that rests on the mouse may move it: clearly more than during a single click, or the second one would be
-  /// somewhere else.
+  /// How far a hand that rests on the mouse may move it, in pixels: clearly more than during a single click, or the second one would
+  /// be somewhere else. When tiles are small it's this much of one, or whoever goes to the next tile would never get there.
   /// </summary>
-  private const float STILL = 16f;
+  private const float STILL = 16f, STILL_ON_A_TILE = 0.25f;
   /// <summary>When a board is this close to its place, in pixels, nobody notices that it isn't there yet.</summary>
   private const float ALMOST_THERE = 4f;
   /// <summary>It takes this long to aim at where something is now, and not at where it was.</summary>
@@ -67,12 +67,14 @@ public partial class IsometricCamera : Node3D {
   /// <summary>Where the pointer is, also when there is something between it and the board.</summary>
   private Vector2 _pointer;
   /// <summary>
-  /// The tile that has been clicked, where the pointer was, and what was on the screen. The board can move without anybody wanting
-  /// it: it slides out from below a card, at the beginning of a match the camera is on its way for a while, and so it is when
-  /// fingers rest on a trackpad. As long as the pointer stays there it means this tile, and not whatever is below it now: nobody
-  /// aims at something else without moving.
+  /// The tile that has been clicked, and where the pointer was. As long as it stays there it means this tile, and not whatever is
+  /// below it now: nobody aims at something else without moving. A hand can slip over the edge of a tile, and the board can move
+  /// without anybody wanting it: it slides out from below a card, at the beginning of a match the camera is on its way for a while,
+  /// and so it is when fingers rest on a trackpad.
   /// </summary>
-  private (Vector2I Tile, Vector2 At, (Vector3 Place, float Size) Sight)? _held;
+  private (Vector2I Tile, Vector2 At)? _held;
+  /// <summary>Whether it goes where somebody has sent it.</summary>
+  private bool _isSent;
   /// <summary>Whether it goes somewhere without having been asked, and when it was still on its way.</summary>
   private bool _slides;
   private ulong _slidAt;
@@ -101,8 +103,7 @@ public partial class IsometricCamera : Node3D {
   public event Action? OnLetGo;
   public event Action<float>? OnZoomChanged;
 
-  /// <summary>As long as this stays the same every tile stays where it is on the screen.</summary>
-  private (Vector3 Place, float Size) Sight => (Camera.GlobalPosition, Camera.Size);
+  private float Still => Mathf.Min(STILL, STILL_ON_A_TILE * _tileSize * GetViewport().GetVisibleRect().Size.Y / _cachedSize);
 
   /// <summary>Whether the board has moved by itself so recently that somebody can still be aiming at where things were before.</summary>
   public bool HasJustSlid => _slidAt != 0 && Time.GetTicksMsec() - _slidAt < REACTION_MS;
@@ -112,7 +113,7 @@ public partial class IsometricCamera : Node3D {
   }
 
   /// <summary>From now on the pointer means this tile, until it moves.</summary>
-  public void Hold(Vector2I tile) => _held = (tile, _pointer, _held is { } held && held.Tile == tile ? held.Sight : Sight);
+  public void Hold(Vector2I tile) => _held = (tile, _pointer);
 
   public void LetGo() {
     if (_held == null) return;
@@ -121,12 +122,21 @@ public partial class IsometricCamera : Node3D {
   }
 
   private void LetGoFromAfar() {
-    if (_held is { } held && _pointer.DistanceTo(held.At) > STILL) LetGo();
+    if (_held is { } held && _pointer.DistanceTo(held.At) > Still) LetGo();
   }
 
   /// <summary>Which tile somebody means who points there.</summary>
-  private Vector2I? TileAt(Vector2 place) =>
-    _held is { } held && held.Sight != Sight && place.DistanceTo(held.At) <= STILL ? held.Tile : PickTile(place);
+  private Vector2I? TileAt(Vector2 place) => _held is { } held && place.DistanceTo(held.At) <= Still ? held.Tile : PickTile(Ahead(place));
+
+  /// <summary>
+  /// Whoever sends the camera to the next unit and clicks at once can't aim at what is rushing past: they know where things are going
+  /// to be. That's this place now.
+  /// </summary>
+  private Vector2 Ahead(Vector2 place) {
+    if (!_isSent) return place;
+    var way = ModelBatcher.OnScreen(View, _targetPosition - _cachedPosition) * GetViewport().GetVisibleRect().Size.Y / _cachedSize;
+    return place + new Vector2(way.X, -way.Y);
+  }
 
   public void ConfigureBounds(uint worldSize, float tileSize) {
     _worldSize = worldSize;
@@ -160,7 +170,7 @@ public partial class IsometricCamera : Node3D {
 
   public void FocusOnTile(Vector2I tilePos, bool instant = false) {
     if (_held is { } held && held.Tile != tilePos) LetGo();
-    _slides = false;
+    (_slides, _isSent) = (false, true);
     _targetPosition = ClampPosition(new Vector3(tilePos.X * _tileSize, 0f, tilePos.Y * _tileSize));
     if (instant) {
       Position = _targetPosition;
@@ -430,6 +440,7 @@ public partial class IsometricCamera : Node3D {
 
     if (input != Vector2.Zero) {
       LetGo();
+      _isSent = false;
       input = input.Normalized();
       var basis = Camera.GlobalTransform.Basis;
       var right = new Vector3(basis.X.X, 0f, basis.X.Z).Normalized();
@@ -549,6 +560,7 @@ public partial class IsometricCamera : Node3D {
     var up = new Vector3(basis.Y.X, 0f, basis.Y.Z).Normalized();
     var delta = (right * (-deltaPx.X * unitsPerPixel)) + (up * (deltaPx.Y * unitsPerPixel / pitchSin));
     _targetPosition = ClampPosition(_targetPosition + delta);
+    _isSent = false;
   }
 
   private void PanByScreenVector(Vector2 deltaPx) {

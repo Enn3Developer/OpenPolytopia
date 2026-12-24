@@ -35,9 +35,9 @@ public partial class CardsTest(Node testScene) : TestClass(testScene) {
     await FramesAsync(2);
   }
 
-  /// <summary>Until a card that has just come up takes clicks.</summary>
-  private async Task WakeAsync(ActionCard card) {
-    while (All<Button>(card).First().MouseFilter == Control.MouseFilterEnum.Ignore) await FramesAsync(1);
+  /// <summary>Until something that has just come up takes clicks.</summary>
+  private async Task WakeAsync(Button button) {
+    while (button.MouseFilter == Control.MouseFilterEnum.Ignore) await FramesAsync(1);
   }
 
   private async Task WithLayerAsync(Func<CanvasLayer, Task> test) {
@@ -115,7 +115,14 @@ public partial class CardsTest(Node testScene) : TestClass(testScene) {
     var curtain = All<ColorRect>(tree).First();
     foreach (var thing in (Control[])[All<Button>(tree).Single(button => button.Text == "Close"), All<Label>(tree).Single(label => label.Text == "50"), All<Label>(tree).Single(label => label.Text == "Technologies")])
       (HeightOf(thing) >= HeightOf(curtain) && thing.IsGreaterThan(curtain)).ShouldBeTrue($"{thing} is in the dark");
-    await ReadAboutAsync(All<Button>(tree).First(card => !card.Disabled && BookOf(card) != null));
+    var card = All<Button>(tree).First(card => !card.Disabled && BookOf(card) != null);
+    await WakeAsync(card);
+    await ReadAboutAsync(card);
+    // One hand opens it while the other one is clicking on the board: coins don't come back.
+    tree.Close();
+    tree.Open(state);
+    foreach (var down in (bool[])[true, false]) TestScene.GetViewport().PushInput(new InputEventMouseButton { Position = card.GetGlobalRect().GetCenter(), GlobalPosition = card.GetGlobalRect().GetCenter(), ButtonIndex = MouseButton.Left, Pressed = down }, true);
+    learned.ShouldBeEmpty();
     tree.Close();
 
     var picked = new List<TribeType>();
@@ -159,7 +166,7 @@ public partial class CardsTest(Node testScene) : TestClass(testScene) {
     row.AddChild(unit);
     var board = new StrayClicks { Heard = () => strays++ };
     layer.AddChild(board);
-    await WakeAsync(unit);
+    await WakeAsync(All<Button>(unit).First());
     await ReadAboutAsync(unit);
     trained.ShouldBe(0);
     await ClickAsync(unit.GetGlobalRect().GetCenter(), MouseButton.Right);
@@ -186,7 +193,7 @@ public partial class CardsTest(Node testScene) : TestClass(testScene) {
     card.Position = spot - new Vector2(40f, 60f);
     Click();
     (played, strays).ShouldBe((0, 0), "Neither for the card nor for the board below it");
-    await WakeAsync(card);
+    await WakeAsync(All<Button>(card).First());
     Click();
     (played, strays).ShouldBe((1, 0));
 

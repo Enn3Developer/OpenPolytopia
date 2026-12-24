@@ -194,8 +194,8 @@ internal static class Ui {
   /// <summary>Things that move on the interface stick out of their place: whatever covers the screen has to be above them.</summary>
   public const int ABOVE_THINGS = 10;
 
-  /// <summary>Seconds that it takes to see that something has come up.</summary>
-  public const float UNSEEN = 0.3f;
+  /// <summary>Seconds that it takes to see that something has come up, and when somebody has pressed a key for it and expects it.</summary>
+  public const float UNSEEN = 0.3f, EXPECTED = 0.12f;
 
   /// <summary>Covers the whole screen and puts a window in the middle of it.</summary>
   /// <param name="window">What goes in the middle.</param>
@@ -266,7 +266,7 @@ internal static class Ui {
   /// What comes up below the pointer doesn't notice it for a moment. A click that was already on its way then was for something
   /// else, and what a match does can't be taken back.
   /// </summary>
-  public static Button WakesUpSlowly(this Button button) {
+  public static Button WakesUpSlowly(this Button button, Func<float>? seconds = null) {
     var awake = button.MouseFilter;
     Tween? wait = null;
     void Doze() {
@@ -274,7 +274,7 @@ internal static class Ui {
       if (!button.IsVisibleInTree()) return;
       button.MouseFilter = Control.MouseFilterEnum.Ignore;
       wait = button.CreateTween();
-      wait.TweenCallback(Callable.From(() => button.MouseFilter = awake)).SetDelay(UNSEEN);
+      wait.TweenCallback(Callable.From(() => button.MouseFilter = awake)).SetDelay(seconds?.Invoke() ?? UNSEEN);
     }
     button.TreeEntered += Doze;
     button.VisibilityChanged += Doze;

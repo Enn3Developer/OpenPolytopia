@@ -10,9 +10,22 @@ public partial class PolyGame {
   /// pointer doesn't take it.
   /// </summary>
   private const ulong SECOND_CLICK_MS = 600;
+  /// <summary>
+  /// How long a click on the board is no order when a unit has been selected in another way: with a key, or because somebody at the
+  /// table has given advice. That click was already on its way, for whatever was selected before.
+  /// </summary>
+  private const ulong AFTER_KEY_MS = 120, AFTER_ADVICE_MS = 400;
 
   /// <summary>When the selected tile was clicked. 0 when nobody is waiting for another click.</summary>
   private ulong _clickedAt;
+
+  /// <summary>Until when a click on the board isn't an order.</summary>
+  private ulong _noOrdersUntil;
+
+  /// <summary>Whether a click now was aimed at what is there: an order can't be taken back.</summary>
+  private bool CanAim => !_camera.HasJustSlid && Time.GetTicksMsec() >= _noOrdersUntil;
+
+  private void HoldOrders(ulong milliseconds) => _noOrdersUntil = Time.GetTicksMsec() + milliseconds;
 
   private void WaitForAnotherClick(Vector2I tile) {
     _clickedAt = Math.Max(1, Time.GetTicksMsec());
