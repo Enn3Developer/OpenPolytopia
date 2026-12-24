@@ -252,9 +252,10 @@ public sealed class Handover {
 
   /// <summary>
   /// Whether another version has taken the place of this one since it was started. It takes only a moment, but somebody can click
-  /// right then: this one belongs to files that aren't here any more, and whatever it thought about them would be wrong.
+  /// right then: this one belongs to files that aren't here any more, and whatever it thought about them would be wrong. If there is
+  /// no note to read, there is no other version either.
   /// </summary>
-  private bool IsReplaced() => Installation.Of(_game.Program).Card?.Version != _game.Card?.Version;
+  private bool IsReplaced() => Installation.Of(_game.Program).Card is { } now && now.Version != _game.Card?.Version;
 
   /// <summary>Whoever has put the other version here starts it too. If they are gone, and nobody is playing, it's up to us.</summary>
   private Arrival StartAgain(IReadOnlyList<string> arguments) {
@@ -399,22 +400,15 @@ public sealed class Handover {
     }
     if (journal.Phase == Phase.OnTrial) {
       using var running = FindProcess(errand.Watched);
-      if (Watch(running, errand.Patience)) return false;
-      GiveUp(journal, Trouble.DoesNotStart);
-      return true;
+      return !Watch(running, errand.Patience) && GiveUp(journal, Trouble.DoesNotStart);
     }
-    if (journal.Phase == Phase.GoingBack) {
-      GiveUp(journal, Trouble.Unknown);
-      return true;
-    }
+    if (journal.Phase == Phase.GoingBack) return GiveUp(journal, Trouble.Unknown);
     if (!WaitForTurn() || !WaitUntilFree() || journal.Phase == Phase.Ready && !IsIntact(journal) || _installer.Swap(journal, WaitUntilFree) is not { } swapped) return true;
     _workshop.AskForScreen();
     // Now it's up to the new version.
     GiveTurnBack();
     using var started = TryPlay(errand.Arguments ?? []);
-    if (Watch(started, errand.Patience)) return false;
-    GiveUp(swapped, Trouble.DoesNotStart);
-    return true;
+    return !Watch(started, errand.Patience) && GiveUp(swapped, Trouble.DoesNotStart);
   }
 
   /// <summary>It was complete when it was put together, but that may have been days ago.</summary>
@@ -461,12 +455,21 @@ public sealed class Handover {
     return false;
   }
 
-  /// <summary>Whatever is still running of the new version has to go, and the old one comes back.</summary>
-  private void GiveUp(Journal journal, Trouble trouble) {
-    foreach (var process in Process.GetProcesses()) using (process) if (process.Id != Environment.ProcessId && IsOurs(process)) Kill(process);
-    WaitForTurn();
-    WaitUntilFree();
+  /// <summary>Whatever is still running of the new version has to go, also what somebody starts in this moment, and the old one comes back.</summary>
+  /// <returns>Whether it's back, and somebody has to start it.</returns>
+  private bool GiveUp(Journal journal, Trouble trouble) {
+    var isFree = Moments(_closing).Any(_ => {
+      foreach (var process in Process.GetProcesses()) using (process) if (process.Id != Environment.ProcessId && IsOurs(process)) Kill(process);
+      return (_turn ??= _workshop.TakeTurn()) != null && _game.IsFree();
+    });
+    if (!isFree) {
+      _log("It doesn't want to go. The next time somebody opens the game there is another try");
+      return false;
+    }
+    // Somebody has been faster than us, and has seen that it works after all.
+    if (_workshop.ReadJournal() is { Phase: Phase.Settled }) return !IsPlayed(_glance);
     _installer.GoBack(journal, trouble);
+    return true;
   }
 
   private void Kill(Process process) {
@@ -485,8 +488,8 @@ public sealed class Handover {
       _workshop.Write(new Refusal(journal.To, trouble));
       _workshop.Clear(keepRunner: true);
     }
-    // The journal is still there: the next one who starts the game tries again.
-    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _log($"It can't even go back ({trouble}): {e}"); }
+    // Whatever it is, somebody still has to start the game. The journal is there for the next one, who tries again.
+    catch (Exception e) { _log($"It can't even go back ({trouble}): {e}"); }
   }
 
   /// <summary>Whether this is a game that was started from this copy, and not from one of the folders next to it.</summary>
