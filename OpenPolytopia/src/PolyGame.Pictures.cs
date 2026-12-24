@@ -19,8 +19,13 @@ public partial class PolyGame {
   /// <summary>How the match of the day went, for those who weren't there.</summary>
   private async void ShareResult() {
     if (_postcard.IsBusy || _hud.Result is not { } result) return;
-    var isShared = await _postcard.ShareAsync(result);
-    if (IsInstanceValid(this) && IsInsideTree()) _hud.ShowToast(isShared ? "Now paste it wherever you like" : "Pictures can't be copied here: it's with the others of this computer", UiTheme.BrassLight);
+    var shared = await _postcard.ShareAsync(result);
+    if (shared == Shared.Nothing || !IsInstanceValid(this) || !IsInsideTree()) return;
+    _hud.ShowToast(shared switch {
+      Shared.Picture => "Now paste it wherever you like",
+      Shared.WordsAndFile => "Only the words can be pasted here: the picture is with the others of this computer",
+      _ => "Only the words can be pasted here"
+    }, UiTheme.BrassLight);
   }
 
   private async void TakePicture() {

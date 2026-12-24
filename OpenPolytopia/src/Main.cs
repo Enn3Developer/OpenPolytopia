@@ -28,7 +28,11 @@ public partial class Main : Node2D {
   }
 
 #if DEBUG
-  private void RunTests() => _ = GoTest.RunTests(Assembly.GetExecutingAssembly(), this, Environment);
+  private void RunTests() {
+    // What is on the clipboard belongs to whoever is at this computer, and not to the tests.
+    (Postcard.Copy, Postcard.CopyWords) = (_ => false, _ => { });
+    _ = GoTest.RunTests(Assembly.GetExecutingAssembly(), this, Environment);
+  }
 #endif
 
   private void RunScene() => GetTree().ChangeSceneToFile("res://src/Game.tscn");

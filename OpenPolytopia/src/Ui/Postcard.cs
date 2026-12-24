@@ -6,6 +6,18 @@ using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 
+/// <summary>What has become of the card with the result of the day.</summary>
+internal enum Shared {
+  /// <summary>Whoever wanted it left in the meantime.</summary>
+  Nothing,
+  /// <summary>The card itself can be pasted.</summary>
+  Picture,
+  /// <summary>Only the words can, and the card is with the other pictures.</summary>
+  WordsAndFile,
+  /// <summary>Only the words can, and there is no place for the card either.</summary>
+  Words
+}
+
 /// <summary>
 /// A picture of the table to keep: printed on thick paper with a line below, saved with the other pictures of the computer, and
 /// thrown on the table for a moment so that everybody can see how it came out.
@@ -27,6 +39,8 @@ public sealed partial class Postcard : Control {
 
   /// <summary>How a picture gets to where other programs can paste it from; returns whether it did.</summary>
   internal static Func<Image, bool> Copy { get; set; } = PictureClipboard.TryCopy;
+  /// <summary>The same for words.</summary>
+  internal static Action<string> CopyWords { get; set; } = DisplayServer.ClipboardSet;
 
   /// <summary>Whether one is being made right now.</summary>
   public bool IsBusy { get; private set; }
@@ -57,18 +71,18 @@ public sealed partial class Postcard : Control {
   /// Makes the card with the result of the day, ready to be pasted wherever somebody wants to show it. Where pictures can't be copied
   /// it's kept with the others, and what can be pasted are the words.
   /// </summary>
-  /// <returns>Whether the card itself can be pasted.</returns>
-  internal async Task<bool> ShareAsync(ResultCard.Result result) {
+  internal async Task<Shared> ShareAsync(ResultCard.Result result) {
     IsBusy = true;
     try {
-      if (await ResultCard.PrintAsync(this, result) is not { } card) return false;
+      if (await ResultCard.PrintAsync(this, result) is not { } card) return Shared.Nothing;
       if (Copy(card)) {
         Drop(card);
-        return true;
+        return Shared.Picture;
       }
-      DisplayServer.ClipboardSet(Lobby.DailyResult(result.Today, result.IsAlone));
-      if (Save(card, result.Today.Name) is { } path) Drop(card, path);
-      return false;
+      CopyWords(Lobby.DailyResult(result.Today, result.IsAlone));
+      if (Save(card, result.Today.Name) is not { } path) return Shared.Words;
+      Drop(card, path);
+      return Shared.WordsAndFile;
     }
     finally { IsBusy = false; }
   }

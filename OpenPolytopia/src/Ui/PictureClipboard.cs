@@ -3,8 +3,10 @@ namespace OpenPolytopia;
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using Godot;
 
 // cspell:ignore LPUTF libobjc objc xclip
@@ -25,7 +27,7 @@ internal static class PictureClipboard {
         _ => false
       };
     }
-    catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or Win32Exception or InvalidOperationException or System.IO.IOException) {
+    catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or Win32Exception or InvalidOperationException) {
       GD.PushWarning($"The picture can't be copied here: {e.Message}");
       return false;
     }
@@ -128,24 +130,31 @@ internal static class PictureClipboard {
   }
 
   /// <summary>There whoever has copied something has to stay around until it's pasted: two small programs do that for a living.</summary>
-  private static class Linux {
-    private const int PATIENCE_MS = 1500;
+  internal static class Linux {
+    /// <summary>The game stands still for as long as one of them takes, so they had better be quick.</summary>
+    internal const int PATIENCE_MS = 1000;
 
     internal static bool Copy(byte[] png) {
       var isWayland = !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"));
       return (isWayland && Run("wl-copy", png, "--type", "image/png")) || Run("xclip", png, "-selection", "clipboard", "-t", "image/png", "-i");
     }
 
-    private static bool Run(string program, byte[] png, params string[] arguments) {
+    internal static bool Run(string program, byte[] png, params string[] arguments) {
       try {
         using var process = Process.Start(new ProcessStartInfo(program, arguments) { RedirectStandardInput = true, UseShellExecute = false });
         if (process == null) return false;
-        process.StandardInput.BaseStream.Write(png);
-        process.StandardInput.Close();
-        return process.WaitForExit(PATIENCE_MS) && process.ExitCode == 0;
+        var since = Stopwatch.StartNew();
+        // Somebody who doesn't read would keep whoever writes waiting forever.
+        var pouring = Task.Run(() => {
+          process.StandardInput.BaseStream.Write(png);
+          process.StandardInput.Close();
+        });
+        if (pouring.Wait(PATIENCE_MS) && process.WaitForExit(Math.Max(1, PATIENCE_MS - (int)since.ElapsedMilliseconds))) return process.ExitCode == 0;
+        process.Kill();
+        return false;
       }
-      // It isn't installed.
-      catch (Win32Exception) { return false; }
+      // It isn't installed, or it went away before it had the whole picture.
+      catch (Exception e) when (e is Win32Exception or IOException or AggregateException) { return false; }
     }
   }
 }

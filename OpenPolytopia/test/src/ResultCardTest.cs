@@ -54,24 +54,33 @@ public class ResultCardTest(Node testScene) : TestClass(testScene) {
 
   [Test, Timeout(40_000)]
   public async Task TestWhereItCannotBeCopiedItIsKept() {
-    var (album, copy) = (Path.Combine(Path.GetTempPath(), $"openpolytopia-album-{Guid.NewGuid():N}"), Postcard.Copy);
+    var album = Path.Combine(Path.GetTempPath(), $"openpolytopia-album-{Guid.NewGuid():N}");
+    var (copy, copyWords, words) = (Postcard.Copy, Postcard.CopyWords, "");
     var postcard = new Postcard { Size = new Vector2(1280f, 720f) };
     TestScene.AddChild(postcard);
-    Postcard.Album = album;
+    (Postcard.Album, Postcard.CopyWords) = (album, text => words = text);
     try {
       Image? copied = null;
       Postcard.Copy = picture => (copied = picture) != null;
-      (await postcard.ShareAsync(new ResultCard.Result(Today, false, Tale()))).ShouldBeTrue();
+      (await postcard.ShareAsync(new ResultCard.Result(Today, false, Tale()))).ShouldBe(Shared.Picture);
       copied.ShouldNotBeNull();
+      words.ShouldBeEmpty();
       Directory.Exists(album).ShouldBeFalse("Somebody asked for a copy, and not for one more file");
 
       Postcard.Copy = _ => false;
-      (await postcard.ShareAsync(new ResultCard.Result(Today, false, Tale()))).ShouldBeFalse();
-      Path.GetFileName(Directory.GetFiles(album).ShouldHaveSingleItem()).ShouldBe("Cloak and Stagger.png");
+      (await postcard.ShareAsync(new ResultCard.Result(Today, false, Tale()))).ShouldBe(Shared.WordsAndFile);
+      var file = Directory.GetFiles(album).ShouldHaveSingleItem();
+      Path.GetFileName(file).ShouldBe("Cloak and Stagger.png");
+      words.ShouldContain("Cloak and Stagger");
+
+      // There can't be a folder where there is a file.
+      (Postcard.Album, words) = (Path.Combine(file, "album"), "");
+      (await postcard.ShareAsync(new ResultCard.Result(Today, false, Tale()))).ShouldBe(Shared.Words);
+      words.ShouldContain("Cloak and Stagger");
       postcard.IsBusy.ShouldBeFalse();
     }
     finally {
-      (Postcard.Copy, Postcard.Album) = (copy, null);
+      (Postcard.Copy, Postcard.CopyWords, Postcard.Album) = (copy, copyWords, null);
       postcard.QueueFree();
       if (Directory.Exists(album)) Directory.Delete(album, true);
     }
@@ -88,6 +97,19 @@ public class ResultCardTest(Node testScene) : TestClass(testScene) {
     (BitConverter.ToInt32(bytes, 0), BitConverter.ToInt32(bytes, 4), BitConverter.ToInt32(bytes, 8), BitConverter.ToInt16(bytes, 12), BitConverter.ToInt16(bytes, 14)).ShouldBe((40, 3, 2, (short)1, (short)32));
     bytes[(40 + 8)..(40 + 12)].ShouldBe([255, 0, 0, 255], "The last pixel of the last line comes with the first line");
     bytes[(40 + 12)..(40 + 16)].ShouldBe([0, 0, 255, 255], "The first pixel of the first line comes with the last one");
+  }
+
+  /// <summary>On Linux the picture goes through another program, and the game stands still until it's done with it.</summary>
+  [Test]
+  public void TestNobodyWaitsForAProgramThatDoesNotRead() {
+    if (OS.GetName() == "Windows") return;
+    var picture = new byte[600_000];
+    PictureClipboard.Linux.Run("/bin/sh", picture, "-c", "cat > /dev/null").ShouldBeTrue();
+    PictureClipboard.Linux.Run("/bin/sh", picture, "-c", "exit 1").ShouldBeFalse("It left before it had the whole picture");
+    PictureClipboard.Linux.Run("a-program-that-nobody-has", picture).ShouldBeFalse();
+    var since = Time.GetTicksMsec();
+    PictureClipboard.Linux.Run("/bin/sh", picture, "-c", "sleep 9").ShouldBeFalse();
+    (Time.GetTicksMsec() - since).ShouldBeLessThan(5000ul);
   }
 
   /// <summary>Only on a Mac, and on a pasteboard that nobody else uses.</summary>

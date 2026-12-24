@@ -105,9 +105,9 @@ public partial class Lobby {
     _dailyCopyButton.Disabled = true;
     var ending = await _network.AskForEndingAsync(today.MyGame, PATIENCE);
     if (!IsInstanceValid(this) || !IsInsideTree()) return;
-    var isShared = await _postcard.ShareAsync(new ResultCard.Result(today, _network.AtHome, ending?.Tale));
+    var shared = await _postcard.ShareAsync(new ResultCard.Result(today, _network.AtHome, ending?.Tale));
     if (!IsInstanceValid(this) || !IsInsideTree()) return;
-    (_dailyCopyButton.Disabled, _dailyCopyButton.Text) = (false, isShared ? "Copied!" : "Saved!");
+    (_dailyCopyButton.Disabled, _dailyCopyButton.Text) = (false, shared switch { Shared.Picture => "Copied!", Shared.WordsAndFile => "Saved!", Shared.Words => "Words copied", _ => COPY });
     GetTree().CreateTimer(1.6).Timeout += () => { if (IsInstanceValid(this)) _dailyCopyButton.Text = COPY; };
   }
 

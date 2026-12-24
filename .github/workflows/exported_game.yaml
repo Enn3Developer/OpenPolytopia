@@ -117,12 +117,9 @@ jobs:
       - name: Look
         if: matrix.preset == 'Linux'
         run: |
-          look() {
+          xvfb-run -s "-screen 0 1280x800x24" bash -c '
             out/OpenPolytopia.x86_64 --audio-driver Dummy --rendering-driver vulkan --resolution 1280x800 -- --self-check --copy 2>&1 | tee look.log
-            xclip -selection clipboard -t image/png -o > pasted.png
-          }
-          export -f look
-          xvfb-run -s "-screen 0 1280x800x24" bash -c look
+            xclip -selection clipboard -t image/png -o > pasted.png'
           grep -q "SELF CHECK PASSED" look.log
           file pasted.png | tee pasted.txt
           grep -q "PNG image data, 1280 x 800" pasted.txt
