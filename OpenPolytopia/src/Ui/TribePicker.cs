@@ -120,7 +120,7 @@ internal sealed partial class TribePicker : Control {
       Close();
       if (tribe != _current) Picked?.Invoke(tribe);
     });
-    card.CustomMinimumSize = new Vector2(HEAD + 28f, HEAD + 40f);
+    card.CustomMinimumSize = new Vector2(HEAD + 28f, HEAD + 44f);
     card.Disabled = owner != null;
     card.TooltipText = owner != null ? $"{owner} plays {TechCatalog.TribeName(tribe)}" : wins > 0 ? $"You've won with the {TechCatalog.TribeName(tribe)} {(wins == 1 ? "once" : wins == 2 ? "twice" : $"{wins} times")}" : "";
     card.MouseEntered += () => Describe(tribe);
@@ -129,11 +129,12 @@ internal sealed partial class TribePicker : Control {
 
     var disc = owner != null ? UiTheme.PaperEdge : _color;
     var medallion = new Medallion(HEAD, disc, PortraitStudio.Head(tribe, _color)).Centered();
-    var content = Ui.Column(3, medallion, Ui.Text(TechCatalog.TribeName(tribe), "CardName", align: HorizontalAlignment.Center));
+    var content = Ui.Column(1, medallion, Ui.Text(TechCatalog.TribeName(tribe), "CardName", align: HorizontalAlignment.Center));
     if (owner != null) content.Modulate = new Color(1f, 1f, 1f, 0.5f);
     card.AddChild(content);
     content.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-    content.OffsetTop = 10f;
+    // The name stands on the line that is printed around the card, not across it.
+    content.OffsetTop = 7f;
     if (wins > 0) {
       // One of the pins that somebody gets for winning.
       var pin = Ui.Picture(PortraitStudio.Model("medals/pin", Colors.White, 45f, -8f), PIN, PIN);

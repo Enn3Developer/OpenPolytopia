@@ -97,7 +97,7 @@ internal sealed partial class ActionCard : Control {
 
   /// <summary>Knows its page in the rulebook.</summary>
   public ActionCard ReadsAbout(string entry) {
-    this.Explains(() => entry, top: 4f, on: _body);
+    this.Explains(() => entry, on: _body);
     return this;
   }
 

@@ -287,4 +287,22 @@ internal static class Ui {
     button.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
     return button;
   }
+
+  /// <summary>An icon that takes no more room than it's given, for a corner where a whole button would stick out.</summary>
+  /// <param name="icon">Which one.</param>
+  /// <param name="side">The room there is.</param>
+  /// <param name="face">What it has behind it while the pointer is on it.</param>
+  /// <param name="pressed">What it does.</param>
+  /// <param name="tooltip">What it does, in words.</param>
+  public static Button CornerButton(string icon, float side, Color face, Action pressed, string tooltip) {
+    var button = IconButton(icon, pressed, tooltip);
+    foreach (var (state, color) in ((string, Color)[])[("normal", Colors.Transparent), ("hover", face), ("pressed", face.Darkened(0.12f)), ("hover_pressed", face.Darkened(0.12f))])
+      button.AddThemeStyleboxOverride(state, new CarvedBox { Face = color, Cut = side * 0.24f, Bevel = 0f, Depth = 0f });
+    button.AddThemeConstantOverride("icon_max_width", Mathf.RoundToInt(side * 0.62f));
+    button.IconAlignment = HorizontalAlignment.Center;
+    button.CustomMinimumSize = new Vector2(side, side);
+    // Until it is on the screen it measures itself with the look of any other button, and by itself it never gets smaller.
+    button.Ready += () => button.Size = button.CustomMinimumSize;
+    return button;
+  }
 }

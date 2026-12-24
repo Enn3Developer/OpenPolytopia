@@ -8,12 +8,12 @@ using Godot;
 /// more. Only its two buttons can be clicked: everything else goes through.
 /// </summary>
 internal sealed partial class PaperNote : Control {
-  private const float WIDTH = 268f, PAD = 16f, HEAD = 25f, FOLD = 19f, PIN = 40f;
+  private const float WIDTH = 268f, PAD = 16f, HEAD = 25f, FOLD = 19f, PIN = 40f, CLOSE = 26f;
   /// <summary>How wide the corner that points is, and how far from the corners of the paper it stays.</summary>
   private const float NIB = 13f, SHOULDER = 26f;
   private const float ARRIVAL = 0.17f, FALL = 0.5f, GRAVITY = 1900f;
 
-  private static readonly Color _paper = Color.FromHtml("#FFEFB8"), _light = Color.FromHtml("#FFFBE6"), _dark = Color.FromHtml("#D9BC6E"), _shadow = new(0.06f, 0.04f, 0.03f, 1f);
+  private static readonly Color _paper = Color.FromHtml("#FFEFB8"), _light = Color.FromHtml("#FFFBE6"), _dark = Color.FromHtml("#D9BC6E"), _pressed = Color.FromHtml("#F2D88E"), _shadow = new(0.06f, 0.04f, 0.03f, 1f);
 
   private readonly Label _words;
   private readonly Control _content;
@@ -38,11 +38,22 @@ internal sealed partial class PaperNote : Control {
     _words.AddThemeConstantOverride("line_spacing", -1);
     var enough = Ui.Button("No more notes", "QuietButton", silenced, tooltip: "They can be put back in the settings");
     enough.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+    // What lights up on yellow paper is yellow.
+    foreach (var (state, color) in ((string, Color)[])[("hover", _pressed), ("pressed", _pressed.Darkened(0.12f))]) {
+      var look = (CarvedBox)enough.GetThemeStylebox(state, "QuietButton").Duplicate();
+      look.Face = color;
+      enough.AddThemeStyleboxOverride(state, look);
+    }
     _content = Ui.Column(2, _words, Ui.Margin(-6, 0, 0, 0, enough));
     AddChild(_content);
-    var close = Ui.IconButton("close", dismissed, "Got it");
+    var close = Ui.CornerButton("close", CLOSE, _pressed, dismissed, "Got it");
     AddChild(close);
-    (close.Position, close.Size, close.SelfModulate) = (new Vector2(WIDTH - 32f, 4f), new Vector2(28f, 28f), new Color(1f, 1f, 1f, 0.55f));
+    close.Position = new Vector2(WIDTH - CLOSE - 5f, 5f);
+    // It isn't what one should look at first.
+    var faint = new Color(1f, 1f, 1f, 0.55f);
+    close.SelfModulate = faint;
+    close.MouseEntered += () => close.SelfModulate = Colors.White;
+    close.MouseExited += () => close.SelfModulate = faint;
     var pin = Ui.Token("pin", PIN);
     AddChild(pin);
     // The needle goes in exactly in the middle of the edge.

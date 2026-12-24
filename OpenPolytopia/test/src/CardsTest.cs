@@ -16,6 +16,9 @@ public partial class CardsTest(Node testScene) : TestClass(testScene) {
   private static IEnumerable<T> All<T>(Node root) where T : Node => root.GetChildren().SelectMany(child => (child is T found ? [found] : Enumerable.Empty<T>()).Concat(All<T>(child)));
   private static Button? BookOf(Control card) => All<Button>(card).FirstOrDefault(button => button.TooltipText.StartsWith("Read about it", StringComparison.Ordinal));
 
+  /// <summary>What is drawn over what doesn't depend on the tree alone.</summary>
+  private static int HeightOf(CanvasItem? item) => item == null ? 0 : item.ZIndex + (item.ZAsRelative ? HeightOf(item.GetParent() as CanvasItem) : 0);
+
   private async Task FramesAsync(int frames) {
     for (var i = 0; i < frames; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
   }
@@ -70,6 +73,25 @@ public partial class CardsTest(Node testScene) : TestClass(testScene) {
     played.ShouldBe(1);
   });
 
+  /// <summary>It lies on the corner like a thing would: whatever happens to it, it's always the same size and in the same place.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestTheSmallBookLiesOnTheCorner() => await WithLayerAsync(async layer => {
+    var card = Ui.Button("", "CardButton");
+    (card.Position, card.Size) = (new Vector2(200f, 200f), new Vector2(106f, 122f));
+    card.Explains(() => Almanac.IdOf(TribeType.Bardur));
+    layer.AddChild(card);
+    await FramesAsync(2);
+    var book = BookOf(card).ShouldNotBeNull();
+    book.IsVisibleInTree().ShouldBeFalse("Until somebody points at the card there is nothing on it");
+    var corner = new Rect2(card.GetGlobalRect().End.X + SmallBook.OUT - SmallBook.SIDE, card.GetGlobalRect().Position.Y - SmallBook.OUT, SmallBook.SIDE, SmallBook.SIDE);
+    await PointAsync(card.GetGlobalRect().GetCenter());
+    (book.IsVisibleInTree(), book.GetGlobalRect()).ShouldBe((true, corner));
+    // Also where it's outside of the card.
+    await PointAsync(corner.Position + new Vector2(SmallBook.SIDE - 4f, 4f));
+    (book.IsVisibleInTree(), book.GetGlobalRect()).ShouldBe((true, corner));
+    book.GetChildren().Cast<TextureRect>().ShouldAllBe(layer => layer.Size == corner.Size);
+  });
+
   [Test, Timeout(60_000)]
   public async Task TestReadingAboutATechnologyOrATribeIsFree() => await WithLayerAsync(async layer => {
     var state = new ClientGameState();
@@ -84,6 +106,10 @@ public partial class CardsTest(Node testScene) : TestClass(testScene) {
     tree.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
     tree.Open(state);
     await FramesAsync(3);
+    // The stars, the title and the way out are in front of the curtain, not behind it.
+    var curtain = All<ColorRect>(tree).First();
+    foreach (var thing in (Control[])[All<Button>(tree).Single(button => button.Text == "Close"), All<Label>(tree).Single(label => label.Text == "50"), All<Label>(tree).Single(label => label.Text == "Technologies")])
+      (HeightOf(thing) >= HeightOf(curtain) && thing.IsGreaterThan(curtain)).ShouldBeTrue($"{thing} is in the dark");
     await ReadAboutAsync(All<Button>(tree).First(card => !card.Disabled && BookOf(card) != null));
     tree.Close();
 
@@ -96,6 +122,25 @@ public partial class CardsTest(Node testScene) : TestClass(testScene) {
     await FramesAsync(3);
     await ReadAboutAsync(All<Button>(tribes).Where(card => BookOf(card) != null).ElementAt(1));
     (learned.Count, picked.Count, tribes.Shown).ShouldBe((0, 0, true), "Nobody has decided anything yet");
+  });
+
+  /// <summary>What lights up on a note has to be on its paper.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestButtonsOfANoteStayOnThePaper() => await WithLayerAsync(async layer => {
+    var (dismissed, silenced) = (0, 0);
+    var note = new PaperNote("Your Warrior has been sitting there all morning. Click it to pick it up.", () => dismissed++, () => silenced++);
+    layer.AddChild(note);
+    note.Settle(new Vector2(400f, 300f), null);
+    await FramesAsync(3);
+    var paper = note.GetGlobalRect();
+    var buttons = All<Button>(note).ToList();
+    buttons.Count.ShouldBe(2);
+    foreach (var button in buttons) {
+      paper.Encloses(button.GetGlobalRect()).ShouldBeTrue($"{button.TooltipText}: {button.GetGlobalRect()} isn't on {paper}");
+      await ClickAsync(button.GetGlobalRect().GetCenter());
+      paper.Encloses(button.GetGlobalRect()).ShouldBeTrue();
+    }
+    (dismissed, silenced).ShouldBe((1, 1));
   });
 
   /// <summary>These are the ones below the board: a click on them must never get as far as the board.</summary>
