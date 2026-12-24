@@ -37,8 +37,9 @@ internal sealed partial class StepNotes : Control {
   public StepNotes(GameHud hud) {
     _hud = hud;
     MouseFilter = MouseFilterEnum.Ignore;
-    SetProcess(false);
   }
+
+  public override void _Ready() => SetProcess(_note != null);
 
   public override void _EnterTree() {
     if (Settings.Instance is { } settings) {

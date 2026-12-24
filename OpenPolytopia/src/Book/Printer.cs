@@ -26,6 +26,12 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
   /// <summary>The little picture of an entry.</summary>
   public Texture2D Small(string id) => _plates.Small(id);
 
+  /// <summary>Has the pictures of some pages taken before anybody opens them: while a page turns, the moment it takes would be seen.</summary>
+  public void Prepare(Spread spread) {
+    if (spread.Entry is { } entry) _plates.Big(entry);
+    foreach (var lead in spread.Leads) _plates.Small(lead);
+  }
+
   private static CarvedBox Flat(Color color) => new() { Face = color, Cut = 9f, Bevel = 0f, Depth = 0f };
 
   // Pages ------------------------------------------------------------------------------------------------------------------

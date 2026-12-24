@@ -63,8 +63,8 @@ internal sealed partial class OpenBook : Control {
 
   /// <summary>Raised when somebody clicks on the tab of a chapter.</summary>
   public event Action<Chapter>? ChapterPicked;
-  /// <summary>Raised as soon as other pages are on their way.</summary>
-  public event Action? Turned;
+  /// <summary>Raised as soon as other pages are on their way, and when all the paper is lying down again.</summary>
+  public event Action? Turned, Landed;
 
   public OpenBook() : this(Spreads.Shared, (_, left) => new BookPage(left, 0, UiTheme.Brass, null), 0) { }
 
@@ -76,7 +76,6 @@ internal sealed partial class OpenBook : Control {
     (Size, CustomMinimumSize) = (Extent, Extent);
     MouseFilter = MouseFilterEnum.Ignore;
     _shadows = new Shadows(_leaves);
-    SetProcess(false);
   }
 
   private static Control Side() => new() { MouseFilter = MouseFilterEnum.Ignore };
@@ -101,6 +100,7 @@ internal sealed partial class OpenBook : Control {
     _air.SetAnchorsPreset(LayoutPreset.TopLeft);
     (_air.Position, _air.Size) = (_spine + new Vector2(0f, BookPage.HEIGHT * 0.5f) + region.Position, region.Size);
     LayPages();
+    Rest();
   }
 
   public override void _ExitTree() => _models.Clear();
@@ -256,6 +256,7 @@ internal sealed partial class OpenBook : Control {
     if (_leaves.Count == 0) {
       Rest();
       LayPages();
+      Landed?.Invoke();
       return;
     }
     LayPages();

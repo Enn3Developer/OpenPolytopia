@@ -71,6 +71,7 @@ internal sealed partial class RulebookWindow : Control {
     _book = new OpenBook(_spreads, (place, left) => _printer.Page(_spreads[place], place, left), _begin);
     _book.ChapterPicked += chapter => Visit(_spreads.BeginningOf(chapter));
     _book.Turned += ShowTrail;
+    _book.Landed += LookAhead;
     AddChild(_book);
     foreach (var forward in (bool[])[false, true]) _book.AddChild(new Corner(_book, forward));
     BuildHeader();
@@ -90,6 +91,7 @@ internal sealed partial class RulebookWindow : Control {
     tween.TweenProperty(_book, "modulate:a", 1f, 0.10);
     tween.TweenProperty(_book, "position", rest, 0.24).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
     tween.TweenProperty(_book, "rotation_degrees", 0f, 0.24).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+    tween.Chain().TweenCallback(Callable.From(LookAhead));
   }
 
   // Around the book ---------------------------------------------------------------------------------------------------------
@@ -157,6 +159,13 @@ internal sealed partial class RulebookWindow : Control {
   }
 
   private void ShowTrail() => _back.Visible = _trail.Count > 0;
+
+  /// <summary>Whoever reads a page is likely to turn it.</summary>
+  private void LookAhead() {
+    foreach (var place in (int[])[_book.Place + 1, _book.Place - 1]) {
+      if (place >= 0 && place < _spreads.Count) _printer.Prepare(_spreads[place]);
+    }
+  }
 
   // Looking for something ---------------------------------------------------------------------------------------------------------
 
