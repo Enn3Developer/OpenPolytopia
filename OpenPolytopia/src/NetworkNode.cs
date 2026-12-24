@@ -130,6 +130,7 @@ public partial class NetworkNode : Node {
   public event Action<TroopMovedPacket>? OnTroopMoved;
   public event Action<CombatPacket>? OnCombat;
   public event Action<TroopTrainedPacket>? OnTroopTrained;
+  public event Action<LandChangedPacket>? OnLandChanged;
   public event Action<TechResearchedPacket>? OnTechResearched;
   public event Action<BuildingBuiltPacket>? OnBuildingBuilt;
   public event Action<CityCapturedPacket>? OnCityCaptured;
@@ -221,6 +222,7 @@ public partial class NetworkNode : Node {
     OnGame<CombatPacket>(p => p.GameId, p => OnCombat?.Invoke(p));
     OnGame<TroopTrainedPacket>(p => p.GameId, p => OnTroopTrained?.Invoke(p));
     OnGame<TechResearchedPacket>(p => p.GameId, p => OnTechResearched?.Invoke(p));
+    OnGame<LandChangedPacket>(p => p.GameId, p => OnLandChanged?.Invoke(p));
     OnGame<BuildingBuiltPacket>(p => p.GameId, p => OnBuildingBuilt?.Invoke(p));
     OnGame<CityCapturedPacket>(p => p.GameId, p => OnCityCaptured?.Invoke(p));
     OnGame<TurnStartedPacket>(p => p.GameId, p => OnTurnStarted?.Invoke(p));

@@ -290,14 +290,18 @@ public partial class GameServer : IDisposable {
   private bool BroadcastGameUpdate(GameSession session, Func<int, GameUpdate, IPacket?> buildPacket) {
     var fullUpdate = session.TakeUpdate();
     var isSeen = false;
-    foreach (var (playerId, connId) in session.Connections) {
+    // Whoever isn't told what has happened still sees what it has done to the land in front of them.
+    IPacket? TellTo(int playerId) {
       var filtered = session.FilterUpdateFor(playerId, fullUpdate);
-      if (buildPacket(playerId, filtered) is not { } packet) continue;
+      return buildPacket(playerId, filtered) ?? session.TracesFor(playerId, filtered);
+    }
+    foreach (var (playerId, connId) in session.Connections) {
+      if (TellTo(playerId) is not { } packet) continue;
       SendTo(connId, packet);
       isSeen = true;
     }
     foreach (var playerId in session.Absent) {
-      if (buildPacket(playerId, session.FilterUpdateFor(playerId, fullUpdate)) is { } missed) session.Miss(playerId, missed);
+      if (TellTo(playerId) is { } missed) session.Miss(playerId, missed);
     }
     var news = buildPacket(0, fullUpdate);
     session.Record(news, fullUpdate);

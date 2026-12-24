@@ -59,7 +59,7 @@ public partial class PolyGame {
     CityCapturedPacket or PlayerEliminatedPacket => 1.3,
     ChatMessagePacket or ReactionPacket => 1.1,
     CombatPacket => 0.95,
-    TurnStartedPacket => 0.3,
+    TurnStartedPacket or LandChangedPacket => 0.3,
     GameStatePacket or GameClockPacket => 0.0,
     _ => 0.55
   };

@@ -53,6 +53,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       case DiplomacyActionSuccessPacket packet: Tell(packet); break;
       case TurnStartedPacket packet: Tell(packet); break;
       case PlayerEliminatedPacket packet: Tell(packet); break;
+      case LandChangedPacket packet: Tell(packet); break;
       default: return false;
     }
     return true;
@@ -110,6 +111,9 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     Apply(packet.Update);
     board.SpawnFloatingText(packet.Position, $"+{TechCatalog.TroopDisplayName((TroopType)packet.TroopType)}", TechCatalog.PlayerColor(packet.PlayerId));
   }
+
+  /// <summary>Nobody knows why, but there it is.</summary>
+  public void Tell(LandChangedPacket packet) => Apply(packet.Update);
 
   public void Tell(TechResearchedPacket packet) {
     Apply(packet.Update);

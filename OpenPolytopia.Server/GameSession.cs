@@ -30,6 +30,8 @@ public partial class GameSession {
   private readonly Dictionary<int, HashSet<uint>> _knownTiles = [];
   /// <summary>Tiles of the last update that changed for everybody, and not just for who stands on them.</summary>
   private readonly HashSet<uint> _changedLand = [];
+  /// <summary>Those of them where the land itself is different, or what is built on it.</summary>
+  private readonly HashSet<uint> _changedGround = [];
   /// <summary>Who was standing on the tiles of the last update before it.</summary>
   private readonly Dictionary<uint, uint> _troopsBefore = [];
   /// <summary>The explorer of the last update, if there was one.</summary>
@@ -241,6 +243,7 @@ public partial class GameSession {
   public GameUpdate TakeUpdate() {
     var update = new GameUpdate();
     _changedLand.Clear();
+    _changedGround.Clear();
     _troopsBefore.Clear();
     for (var i = 0u; i < _tileSnapshot.Length; i++) {
       var tile = ReadTile(i);
@@ -249,10 +252,10 @@ public partial class GameSession {
           tile.BuiltTurn == _builtSnapshot[i])
         continue;
       update.Tiles.Add(tile);
+      if (tile.Tile != _tileSnapshot[i] || tile.Overlay != _overlaySnapshot[i] || tile.BuiltTurn != _builtSnapshot[i])
+        _changedGround.Add(i);
       // Somebody unseen gives nothing away, unless they came out of nowhere or left something behind.
-      if (tile.Tile != _tileSnapshot[i] || tile.Overlay != _overlaySnapshot[i] || tile.BuiltTurn != _builtSnapshot[i] ||
-          tile.Troop == 0 || !WasHereBefore(_troopSnapshot[i], tile.Troop))
-        _changedLand.Add(i);
+      if (_changedGround.Contains(i) || tile.Troop == 0 || !WasHereBefore(_troopSnapshot[i], tile.Troop)) _changedLand.Add(i);
       _tileSnapshot[i] = tile.Tile;
       _troopsBefore[i] = _troopSnapshot[i];
       _troopSnapshot[i] = tile.Troop;
@@ -348,6 +351,26 @@ public partial class GameSession {
     else _visibleHiddenTroops.Remove(viewerPlayerId);
 
     return filtered;
+  }
+
+  /// <summary>
+  /// What is left in front of a player of something that they weren't told about: land around a village below the clouds that has a
+  /// new owner, a unit that was hit by a stone from there. Null when there is nothing, or only somebody who wants to stay unseen.
+  /// </summary>
+  /// <param name="viewerPlayerId">Who is looking.</param>
+  /// <param name="filtered">What <see cref="FilterUpdateFor"/> has let through for them.</param>
+  public LandChangedPacket? TracesFor(int viewerPlayerId, GameUpdate filtered) {
+    bool IsSeen(TileUpdate tile) {
+      // Tiles where nothing has changed are here because they can be seen for the first time.
+      if (!_troopsBefore.TryGetValue(tile.Index, out var before) || _changedGround.Contains(tile.Index) || tile.Troop != 0) return true;
+      var gone = new TroopData { Raw = before };
+      return gone.IsValid() && ((int)gone.Player == viewerPlayerId || Game.AreTeammates(viewerPlayerId, (int)gone.Player) ||
+                                !Game.Troops[gone.Type].Skills.HasSkill(Skill.Hide));
+    }
+    var tiles = filtered.Tiles.Where(IsSeen).ToList();
+    return tiles.Count == 0 ? null : new LandChangedPacket {
+      GameId = Id, Update = new GameUpdate { Players = filtered.Players, SensedRuins = filtered.SensedRuins, Tiles = tiles }
+    };
   }
 
   public bool HasExplored(int viewerPlayerId, Godot.Vector2I position) =>

@@ -442,8 +442,11 @@ public partial class BoardRenderer {
 
   // Borders ------------------------------------------------------------------------------------------------------------------------------------------
 
-  private static bool IsForeign(in Site site, Vector2I dir) =>
-    !site.State.IsInside(site.Pos + dir) || site.State.Grid[site.Pos + dir].Owner != site.Tile.Owner;
+  /// <summary>Whether the land ends on that side. What is still covered may well belong to the same people: nobody can tell yet.</summary>
+  private bool IsForeign(in Site site, Vector2I dir) {
+    var next = site.Pos + dir;
+    return !site.State.IsInside(next) || (IsShown(site.State, next) && site.State.Grid[next].Owner != site.Tile.Owner);
+  }
 
   private void LayBorder(in Site site) {
     var sea = IsSea(site.Tile.Kind);

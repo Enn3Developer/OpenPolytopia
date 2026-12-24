@@ -45,7 +45,9 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
         Result = GameActionResult.Ok, GameId = (uint)seed, WorldSize = SIZE, Turn = 3, CurrentPlayer = ME, FogEnabled = true, FogMask = fog,
         // Whoever plays the Elyrion feels some of the ruins.
         SensedRuins = _sensed = [.. Enumerable.Range(0, 4).Select(_ => (uint)random.Next(SIZE * SIZE))],
-        Tiles = [.. Enumerable.Range(0, SIZE * SIZE).Select(i => Grid[(uint)i].Raw)], Troops = [.. Enumerable.Range(0, SIZE * SIZE).Select(i => Troops[(uint)i].Raw)],
+        // The server never says a word about what is still covered.
+        Tiles = [.. Enumerable.Range(0, SIZE * SIZE).Select(i => known(Grid.IndexToGridPosition((uint)i)) ? Grid[(uint)i].Raw : 0ul)],
+        Troops = [.. Enumerable.Range(0, SIZE * SIZE).Select(i => known(Grid.IndexToGridPosition((uint)i)) ? Troops[(uint)i].Raw : 0u)],
         Players = [new() { PlayerId = ME, AccountId = 101, Name = "Alice", Alive = true }, new() { PlayerId = ENEMY, AccountId = 102, Name = "Bob", Alive = true }],
       }, 101);
     }
@@ -124,6 +126,44 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
         });
       });
     }
+  }
+
+  /// <summary>How many sides of tiles have a fence, on land and in the water.</summary>
+  private static int Fences(BoardRenderer board) {
+    var count = 0;
+    foreach (DictionaryEntry entry in Field<IDictionary>(Field<object>(board, "_scenery"), "_batches")) {
+      var (mesh, _, _) = ((Mesh, Material, bool))entry.Key;
+      if (mesh.ResourcePath.Contains("terrain/border.glb", StringComparison.Ordinal) || mesh.ResourcePath.Contains("terrain/border_buoys.glb", StringComparison.Ordinal))
+        count += Field<int>(entry.Value!, "Count");
+    }
+    return count;
+  }
+
+  /// <summary>
+  /// Somebody takes a village that is still covered. The land around it has an owner from then on, and what that looks like doesn't
+  /// change when the village itself is found.
+  /// </summary>
+  [Test]
+  public void TestFencesOnlyStandWhereTheLandIsKnownToEnd() {
+    var village = new Vector2I(6, 6);
+    var world = new World(5, at => at != village);
+    WithBoard(world.State, board => {
+      var before = Fences(board);
+      before.ShouldBeGreaterThan(0, "The cities that are known have one");
+      List<TileUpdate> taken = [];
+      for (var i = 0u; i < SIZE * SIZE; i++) {
+        var at = world.Grid.IndexToGridPosition(i);
+        if (at == village || !Near(at, village, 1)) continue;
+        world.Grid[i] = world.Grid[i] with { Owner = (int)ENEMY, City = 2 };
+        taken.Add(new TileUpdate { Index = i, Tile = world.Grid[i].Raw });
+      }
+      world.State.ApplyUpdate(new GameUpdate { Players = [.. world.State.Players], Tiles = taken });
+      board.RefreshTiles(world.State, taken.Select(tile => tile.Index));
+      Fences(board).ShouldBe(before + 12, "Three on every side, and none around what nobody can see");
+      board.RefreshTiles(world.State, world.Discover(at => at == village));
+      Wait(board, 5.0);
+      Fences(board).ShouldBe(before + 12);
+    });
   }
 
   [Test]
