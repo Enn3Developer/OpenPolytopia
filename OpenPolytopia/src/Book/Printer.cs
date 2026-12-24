@@ -208,7 +208,7 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
 
   /// <summary>Who to look for on the first line, who to avoid on the second.</summary>
   private VBoxContainer Sides(Versus versus) {
-    const float NAME = 58f;
+    const float NAME = 50f;
     HBoxContainer Side(string title, IReadOnlyList<Link> others, string nobody) {
       var name = Ui.Text(title, "Strong");
       name.CustomMinimumSize = new Vector2(NAME, 0f);
