@@ -397,40 +397,6 @@ public partial class GameHud : CanvasLayer {
     _cityRewardOverlay.Visible = false;
   }
 
-  public void ShowGameOver(ClientGameState state) {
-    ArgumentNullException.ThrowIfNull(state);
-    ClearTheView();
-    _lastState = state;
-
-    var winner = state.GetPlayer(state.Winner);
-    var iWon = state.Winner != 0 && state.Winner == state.MyPlayerId;
-    // Around a computer everybody is looking: it's not about who happens to be sitting there.
-    var together = IsShared && winner != null;
-    _gameOverTitle.Text = together ? $"{winner!.Name} wins" : iWon ? "Victory" : state.Winner == 0 ? "Game over" : "Defeat";
-    _gameOverSubtitle.Text = together ? $"After {state.Turn} turns." : iWon ? "You conquered the square." : state.Winner == 0 ? "The match has ended." : $"{PlayerDisplayName(winner)} wins the match.";
-    ((Control)_gameOverHead.GetParent()).Visible = winner != null;
-    if (winner != null) {
-      var color = TechCatalog.PlayerColor(winner.PlayerId);
-      _gameOverHead.Disc = color;
-      _gameOverHead.Portrait = PortraitStudio.Head((TribeType)winner.Tribe, color);
-    }
-
-    Ui.Clear(_gameOverLeaderboard);
-    var ranked = SortedPlayers(state);
-    for (var i = 0; i < ranked.Count; i++) _gameOverLeaderboard.AddChild(BuildStanding(i + 1, ranked[i], ranked[i].PlayerId == state.MyPlayerId));
-    _gameOverOverlay.Visible = true;
-  }
-
-  /// <summary>How the match of the day went, compared to everybody else. It's played once: there is no rematch.</summary>
-  public void ShowDailyResult(DailyPacket today) {
-    ArgumentNullException.ThrowIfNull(today);
-    if (!_built) return;
-    _rematchButton.Visible = false;
-    if (today.MyPlace == 0) return;
-    var streak = today.Streak > 1 ? $", {today.Streak} days in a row" : "";
-    _gameOverSubtitle.Text = today.HowMany == 1 ? $"You're the first one to finish today's match{streak}." : $"{Lobby.Ordinal(today.MyPlace)} of {today.HowMany} in today's match{streak}.";
-  }
-
   // Turn buttons -----------------------------------------------------------------------------------------------------
 
   /// <summary>The same as pressing the token, question included.</summary>

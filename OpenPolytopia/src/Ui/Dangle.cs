@@ -11,11 +11,13 @@ internal sealed class Dangle {
   /// <summary>Weaker than the real one: things this small would swing too fast to be looked at.</summary>
   private const float GRAVITY = 24f;
   private const float STEP = 1f / 240f;
-  /// <summary>What slows it down: the air, and the hook that it rubs against, which is what stops it in the end.</summary>
-  private const float AIR = 2f, RUBBING = 0.16f;
+  /// <summary>It rubs against its hook: that is what stops it in the end.</summary>
+  private const float RUBBING = 0.16f;
   /// <summary>How little a knot of the ribbon weighs, compared to what hangs from it.</summary>
   private const float LIGHT = 0.05f;
   private const int PULLS = 24;
+  /// <summary>How much a ribbon minds being bent: it makes a curve instead of a corner.</summary>
+  private const float STIFF = 0.24f;
   /// <summary>A twisted ribbon wants to be straight again: how much, and how soon it gives up.</summary>
   private const float UNTWISTING = 30f, UNTWISTED = 1.9f;
   private const float STILL = 0.012f, STRAIGHT = 0.4f;
@@ -23,6 +25,7 @@ internal sealed class Dangle {
   /// <summary>The hook, the knots down to the ring, and the middle of what hangs from it.</summary>
   private readonly Vector2[] _at, _speed, _before;
   private readonly float[] _length;
+  private readonly float _air;
   private float _spin, _left;
 
   /// <summary>How many pieces the ribbon bends in.</summary>
@@ -34,7 +37,9 @@ internal sealed class Dangle {
   /// <param name="pieces">In how many pieces the ribbon bends.</param>
   /// <param name="ribbon">How long it is, down to the ring.</param>
   /// <param name="arm">From the ring to the middle of what hangs from it.</param>
-  public Dangle(int pieces, float ribbon, float arm) {
+  /// <param name="air">How much of its speed the air takes away every second.</param>
+  public Dangle(int pieces, float ribbon, float arm, float air = 2f) {
+    _air = air;
     (_at, _speed, _before, _length) = (new Vector2[pieces + 2], new Vector2[pieces + 2], new Vector2[pieces + 2], new float[pieces + 1]);
     Array.Fill(_length, ribbon / pieces);
     _length[^1] = arm;
@@ -106,8 +111,14 @@ internal sealed class Dangle {
   private void Step() {
     for (var i = 1; i < _at.Length; i++) {
       _before[i] = _at[i];
-      var speed = (_speed[i] + new Vector2(0f, -GRAVITY * STEP)) * (1f - (AIR * STEP));
+      var speed = (_speed[i] + new Vector2(0f, -GRAVITY * STEP)) * (1f - (_air * STEP));
       _at[i] += speed.MoveToward(Vector2.Zero, RUBBING * STEP) * STEP;
+    }
+    for (var i = 1; i < Pieces; i++) {
+      var bent = ((_at[i - 1] + _at[i + 1]) * 0.5f) - _at[i];
+      _at[i] += bent * STIFF;
+      _at[i + 1] -= bent * (STIFF * 0.5f);
+      if (i > 1) _at[i - 1] -= bent * (STIFF * 0.5f);
     }
     // A ribbon doesn't get longer: whatever has gone too far is pulled back, the light end more than the heavy one.
     for (var pull = 0; pull < PULLS; pull++) {

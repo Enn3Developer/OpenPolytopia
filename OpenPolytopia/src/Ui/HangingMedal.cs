@@ -11,8 +11,12 @@ internal sealed class HangingMedal {
   private const float ARM = 0.25f;
   /// <summary>The end of the ribbon goes to a point: how far above the ring it begins, and how much of it is under what comes before.</summary>
   private const float POINT = 0.102f, HEM = 0.012f;
+  /// <summary>The longer the ribbon, the longer it swings.</summary>
+  private const float LAZY = 0.95f;
   /// <summary>With a bar on top: where the ribbon begins, and how much of it there is before the point.</summary>
   private const float BAR = 0.056f, SHORT = 0.034f;
+  /// <summary>The pieces of a long ribbon go a little over each other, or one could see through where it bends.</summary>
+  private const float SEAM = 0.022f;
   /// <summary>From the hook to the ring, for a medal with a bar.</summary>
   public const float SHORTEST = BAR + SHORT + POINT - HEM;
 
@@ -31,7 +35,7 @@ internal sealed class HangingMedal {
   /// <param name="pieces">In how many pieces it bends.</param>
   public HangingMedal(MedalSheet sheet, Func<string, Color, Node3D> bring, float ribbon = 0f, int pieces = 1) {
     Sheet = sheet;
-    Dangle = new Dangle(pieces, ribbon > 0f ? ribbon : SHORTEST, ARM);
+    Dangle = ribbon > 0f ? new Dangle(pieces, ribbon, ARM, LAZY) : new Dangle(pieces, SHORTEST, ARM);
     if (ribbon <= 0f) _bar = bring("medals/bar", Colors.White);
     for (var i = 0; i < pieces; i++) _straps.Add(bring($"medals/strap_{sheet.Ribbon}", sheet.Color));
     _tip = bring($"medals/tip_{sheet.Ribbon}", sheet.Color);
@@ -50,7 +54,8 @@ internal sealed class HangingMedal {
       // The ribbon turns with what hangs from it: a little more in every piece.
       var (lean, turn) = (Dangle.Lean(i), Dangle.Turn * (i + 1) / pieces);
       var (from, to) = (i == 0 && _bar != null ? BAR : 0f, Dangle.LengthOf(i) - (i == pieces - 1 ? POINT - HEM : 0f));
-      var start = Dangle.Knot(i).Lerp(Dangle.Knot(i + 1), from / Dangle.LengthOf(i));
+      if (pieces > 1) (from, to) = (from - SEAM, i == pieces - 1 ? to : to + SEAM);
+      var start = Dangle.Knot(i) + ((Dangle.Knot(i + 1) - Dangle.Knot(i)) * (from / Dangle.LengthOf(i)));
       _straps[i].Transform = At(start, lean, turn) * new Transform3D(Basis.FromScale(new Vector3(1f, to - from, 1f)), Vector3.Zero);
     }
     _tip.Transform = At(Dangle.Ring, Dangle.Lean(pieces - 1), Dangle.Turn);

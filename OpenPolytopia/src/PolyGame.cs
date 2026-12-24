@@ -241,6 +241,7 @@ public partial class PolyGame : Node3D {
     Hear<PlayerEliminatedPacket>(heard => _network.OnPlayerEliminated += heard, heard => _network.OnPlayerEliminated -= heard, OnPlayerEliminated);
     Hear<GameOverPacket>(heard => _network.OnGameOver += heard, heard => _network.OnGameOver -= heard, OnGameOver);
     Sub(() => _network.OnDaily += OnDaily, () => _network.OnDaily -= OnDaily);
+    Sub(() => _network.OnEnding += _hud.ShowEnding, () => _network.OnEnding -= _hud.ShowEnding);
     Sub(() => _network.MatchReplayReceived += OnMatchReplayReceived, () => _network.MatchReplayReceived -= OnMatchReplayReceived);
     Sub(() => _network.OnActionResult += OnActionResult, () => _network.OnActionResult -= OnActionResult);
     Sub(() => _network.OnMembershipResult += OnMembershipResult, () => _network.OnMembershipResult -= OnMembershipResult);
@@ -377,6 +378,7 @@ public partial class PolyGame : Node3D {
       _lastClockSecond = long.MinValue;
       _lastClockOverdue = false;
       _hud.UpdateClock(0, 0, 0, false, false);
+      _network.RequestEnding(_state.GameId);
       if (_curtain == null) ShowResults();
     }
   }
@@ -737,7 +739,9 @@ public partial class PolyGame : Node3D {
   private void OnGameOver(GameOverPacket packet) {
     if (packet.GameId != _state.GameId) return;
     _state.ApplyGameOver(packet);
-    var won = packet.Winner != 0 && packet.Winner == _state.MyPlayerId;
+    // The answer is there before the results are.
+    _network.RequestEnding(packet.GameId);
+    var won = packet.Winner != 0 && (packet.Winner == _state.MyPlayerId || _state.AreTeammates(_state.MyPlayerId, packet.Winner));
     MusicPlayer.Instance?.Play(won ? Mood.Victory : Mood.Defeat);
     // Who plays without music still hears how it ended.
     if (Settings.Instance is { Music: <= 0f }) {

@@ -206,7 +206,7 @@ public partial class Lobby {
   }
 
   /// <summary>Clara, Dario and Bea.</summary>
-  private static string List(IReadOnlyList<string> names) => names.Count switch {
+  internal static string List(IReadOnlyList<string> names) => names.Count switch {
     0 => "",
     1 => names[0],
     _ => $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}",

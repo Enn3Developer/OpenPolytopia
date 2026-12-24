@@ -41,7 +41,7 @@ public static class MedalCatalog {
     new(Medal.SevenDayItch, "Seven-Day Itch", "Play the match of the day for seven days in a row.", "Seven days in a row. Don't scratch: it only gets worse.", 'b', _teal),
     new(Medal.PartOfTheFurniture, "Part of the Furniture", "Finish fifty matches.", "Fifty matches. That chair is yours now, and it has your shape.", 'a', _orange),
     new(Medal.IdentityCrisis, "Identity Crisis", "Win with every tribe there is.", "You have won with every tribe. Who are you, really?", 'c', _purple),
-    new(Medal.WoodenSpoon, "The Wooden Spoon", "", "You came last, and stayed until the end. That takes more courage than winning, and one can stir soup with it.", 'b', _red),
+    new(Medal.WoodenSpoon, "The Wooden Spoon", "", "You came last, and stayed until the end. That takes courage, and makes good soup.", 'b', _red),
     new(Medal.Quack, "Quack", "", "You threw ten ducks on the table in one match. Quack.", 'a', _blue),
     new(Medal.NiceRoundNumber, "A Nice Round Number", "", "You finished with a perfectly round number of points. Nobody ever believes it.", 'c', _rose),
   ];
