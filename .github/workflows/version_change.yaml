@@ -74,5 +74,8 @@ jobs:
           branch: version/${{ inputs.version }}
           commit-message: "chore(project): update version to ${{ inputs.version }}"
           title: "chore(project): update version to ${{ inputs.version }}"
-          body: "chore(project): update the version to ${{ inputs.version }}."
+          body: |
+            chore(project): update the version to ${{ inputs.version }}.
+
+            What is new in it? The players see the lines about this version in `HEADLINES.md` on the parcel that arrives with the update.
           delete-branch: true

@@ -86,6 +86,9 @@ jobs:
       - name: Build Tune Forge
         run: dotnet build tools/TuneForge/TuneForge.csproj -c Release
 
+      - name: Build Update Forge
+        run: dotnet build tools/UpdateForge/UpdateForge.csproj -c Release
+
   visual-tests:
     name: Visual Tests
     runs-on: ubuntu-latest
@@ -191,4 +194,4 @@ jobs:
       - name: Run Shell Script Checks
         run: |
           command -v shellcheck >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y shellcheck)
-          shellcheck -x deploy/*.sh
+          shellcheck -x deploy/*.sh tools/UpdateForge/*.sh tools/UpdateForge/StandIn/*.sh

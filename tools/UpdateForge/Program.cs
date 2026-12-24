@@ -6,7 +6,7 @@ using UpdateForge;
 
 // Prepares a release for the games that update themselves. In the order in which the workflow of the release needs it:
 //
-//   check                                                 whether there is a key, and whether the games will trust it
+//   check --version V                                     whether there is a key, whether the games will trust it, and what is new
 //   card <package> --version V --platform P --program F   writes the note that every package has inside, before it's signed
 //   pack <package> --out D                                cuts it into pieces: an index, the pieces, and what to say about them
 //   sign <D> --version V                                  the first word about the release, signed. The last thing to upload
@@ -18,7 +18,7 @@ const string HOW = "The updates of the game have to be signed, and there is no k
 
 try {
   switch (args.FirstOrDefault()) {
-    case "check": Check(); break;
+    case "check": Check(Option("--version")); break;
     case "card": WriteCard(Need(1), Option("--version"), Option("--platform"), Option("--program")); break;
     case "pack": Pack(Need(1), Option("--out")); break;
     case "sign": Sign(Need(1), Option("--version")); break;
@@ -36,23 +36,27 @@ catch (Exception e) when (e is ArgumentException or InvalidOperationException or
 string Need(int place) => args.ElementAtOrDefault(place) is { } value && !value.StartsWith("--", StringComparison.Ordinal) ? value : throw new ArgumentException($"{args[0]} what?");
 string Option(string name) => Array.IndexOf(args, name) is >= 0 and var at && at + 1 < args.Length ? args[at + 1] : throw new ArgumentException($"{args[0]} needs {name}");
 
-static ECDsa PrivateKey() {
-  var pem = Environment.GetEnvironmentVariable(KEY);
-  if (string.IsNullOrWhiteSpace(pem)) throw new InvalidOperationException(HOW);
-  var key = ECDsa.Create();
-  try { key.ImportFromPem(pem); }
-  catch (ArgumentException e) { throw new InvalidOperationException($"The secret {KEY} is not a key in a PEM file. Run tools/UpdateForge/make-key.sh again.", e); }
-  return key;
+// While a key is being changed there are two of them, and a release is signed with both.
+static ECDsa[] PrivateKeys() {
+  if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(KEY))) throw new InvalidOperationException(HOW);
+  return [.. new[] { KEY, KEY + "_NEXT" }.Where(name => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(name))).Select(name => {
+    var key = ECDsa.Create();
+    try { key.ImportFromPem(Environment.GetEnvironmentVariable(name)); }
+    catch (Exception e) when (e is ArgumentException or CryptographicException) { throw new InvalidOperationException($"The secret {name} is not a key in a PEM file. Run tools/UpdateForge/make-key.sh again.", e); }
+    return key;
+  })];
 }
 
-/// <summary>Before anything is built: a release that nobody can install by itself isn't worth the wait.</summary>
-static void Check() {
-  using var key = PrivateKey();
+// Before anything is built: a release that the games don't believe isn't worth the wait.
+static void Check(string version) {
   using var keys = Keyring.OfTheGame();
-  if (keys.IsEmpty) throw new InvalidOperationException($"There is a secret {KEY}, but no public key in OpenPolytopia.Updates/Keys. Run tools/UpdateForge/make-key.sh again, and commit what it writes.");
   var word = RandomNumberGenerator.GetBytes(32);
-  if (!keys.HasSigned(word, key.SignData(word, HashAlgorithmName.SHA256))) throw new InvalidOperationException($"The secret {KEY} doesn't belong to any of the keys in OpenPolytopia.Updates/Keys: the games out there wouldn't believe this release.");
-  Console.WriteLine($"The key is there, and the games trust it. Clients and servers have to agree on {NetworkConstants.VERSION}.");
+  foreach (var key in PrivateKeys()) {
+    if (keys.IsEmpty) throw new InvalidOperationException($"There is a secret {KEY}, but no public key in OpenPolytopia.Updates/Keys. Commit the one that tools/UpdateForge/make-key.sh has written there.");
+    if (!keys.HasSigned(word, key.SignData(word, HashAlgorithmName.SHA256))) throw new InvalidOperationException($"One of the secrets {KEY} and {KEY}_NEXT doesn't belong to any of the keys in OpenPolytopia.Updates/Keys: the games out there wouldn't believe this release.");
+  }
+  Console.WriteLine($"The games trust the key. Clients and servers have to agree on {NetworkConstants.VERSION}. What is new in {version}:");
+  foreach (var line in Headlines.Of(version)) Console.WriteLine($"- {line}");
 }
 
 static void WriteCard(string package, string version, string platform, string program) {
@@ -72,9 +76,8 @@ static void Pack(string package, string output) {
 }
 
 static void Sign(string folder, string version) {
-  using var key = PrivateKey();
   using var keys = Keyring.OfTheGame();
-  var news = Releases.Write(folder, version, NetworkConstants.VERSION, Headlines.Of(version), key);
+  var news = Releases.Write(folder, version, NetworkConstants.VERSION, Headlines.Of(version), PrivateKeys());
   ReleaseNews.Read(File.ReadAllBytes(news), keys);
   Console.WriteLine($"{Path.GetFileName(news)}: {File.ReadAllText(news)}");
 }

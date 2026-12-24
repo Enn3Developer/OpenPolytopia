@@ -120,7 +120,8 @@ internal sealed class Rehearsing : IDisposable {
     var package = PackageIn(Path.Combine(_root, "made", version));
     Make(package, version, more);
     var folder = Path.Combine(Releases, version);
-    UpdateForge.Releases.Pack(package, PackageCard.FindIn(package)!.Value.Card, folder);
+    // Nobody has to wait for the last percent here.
+    UpdateForge.Releases.Pack(package, PackageCard.FindIn(package)!.Value.Card, folder, quality: 2);
     // In a rehearsal everybody speaks the same language, whichever it is.
     UpdateForge.Releases.Write(folder, version, OpenPolytopia.Common.Network.NetworkConstants.VERSION, ["A rehearsal"], _key);
     _server.Latest = version;

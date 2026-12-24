@@ -30,8 +30,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { preset: Linux, os: ubuntu-latest, output: OpenPolytopia.x86_64, artifact: linux }
-          - { preset: Windows Desktop, os: ubuntu-latest, output: OpenPolytopia.exe, artifact: windows }
+          - { preset: Linux, os: ubuntu-latest, output: OpenPolytopia.x86_64, artifact: linux, package: out, platform: linux-x64, program: OpenPolytopia.x86_64 }
+          - { preset: Windows Desktop, os: ubuntu-latest, output: OpenPolytopia.exe, artifact: windows, package: out, platform: win-x64, program: OpenPolytopia.exe }
     steps: &export
       - name: Checkout
         uses: actions/checkout@v7
@@ -86,6 +86,14 @@ jobs:
           export_to "${GITHUB_WORKSPACE}/out/${OUTPUT}"
           ls -la ../out
 
+      # The note that makes a package out of it, like in a release: without it the game never replaces itself.
+      - name: Describe the Package
+        env:
+          PACKAGE: ${{ matrix.package }}
+          PLATFORM: ${{ matrix.platform }}
+          PROGRAM: ${{ matrix.program }}
+        run: dotnet run --project tools/UpdateForge -c Release -- card "${PACKAGE}" --version 1.0.0 --platform "${PLATFORM}" --program "${PROGRAM}"
+
       # Signed like the release does, or macOS would not even start it.
       - name: Sign for macOS
         if: matrix.preset == 'macOS'
@@ -104,6 +112,15 @@ jobs:
           [[ "${PRESET}" == macOS ]] && game=out/OpenPolytopia.app/Contents/MacOS/OpenPolytopia
           "${game}" --headless --audio-driver Dummy -- --self-check 2>&1 | tee check.log
           grep -q "SELF CHECK PASSED" check.log
+
+      # From a small server on the same computer to a higher version, with something changed, something new and something gone;
+      # and then to one that never shows its first screen, and has to come back by itself.
+      - name: Update
+        if: matrix.preset != 'Windows Desktop'
+        timeout-minutes: 8
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: dotnet run --project tools/UpdateForge -c Release -- rehearse "${PACKAGE}" --headless
 
       - name: Install a Screen and a Clipboard
         if: matrix.preset == 'Linux'
@@ -149,7 +166,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - { preset: macOS, os: macos-latest, output: OpenPolytopia.app, artifact: macos }
+          - { preset: macOS, os: macos-latest, output: OpenPolytopia.app, artifact: macos, package: out/OpenPolytopia.app, platform: macos, program: Contents/MacOS/OpenPolytopia }
     steps: *export
 
   windows:
@@ -158,6 +175,14 @@ jobs:
     runs-on: windows-latest
     defaults: *defaults
     steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
       - name: Get the Windows Game
         uses: actions/download-artifact@v8
         with:
@@ -169,6 +194,10 @@ jobs:
           ls -la out
           ./out/OpenPolytopia.exe --headless --audio-driver Dummy -- --self-check 2>&1 | tee check.log
           grep -q "SELF CHECK PASSED" check.log
+
+      - name: Update
+        timeout-minutes: 10
+        run: dotnet run --project tools/UpdateForge -c Release -- rehearse out --headless
 
       # With a window this time. The clipboard has the picture twice: old programs ask for a bitmap, and new ones for a PNG.
       - name: Look

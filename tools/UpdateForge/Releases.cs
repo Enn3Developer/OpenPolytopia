@@ -10,12 +10,12 @@ internal static class Releases {
   private const string OFFER = ".offer.json";
 
   /// <summary>Cuts a package into pieces, and writes down what there is to say about them until it's time to sign.</summary>
-  public static void Pack(string package, PackageCard card, string output) {
+  public static void Pack(string package, PackageCard card, string output, int quality = Packer.USUAL_QUALITY) {
     Directory.CreateDirectory(output);
     var (clock, name) = (Stopwatch.StartNew(), $"OpenPolytopia-Update-{card.Version}-{card.Platform}");
     var (indexFile, piecesFile) = (Path.Combine(output, name + ".index"), Path.Combine(output, name + ".pieces"));
     PackageIndex index;
-    using (var pieces = File.Create(piecesFile)) index = Packer.Pack(package, card.Version, card.Platform, pieces);
+    using (var pieces = File.Create(piecesFile)) index = Packer.Pack(package, card.Version, card.Platform, pieces, quality);
     File.WriteAllBytes(indexFile, index.Write());
     // Whatever a game would refuse must not leave this place.
     PackageIndex.Read(File.ReadAllBytes(indexFile));
@@ -30,7 +30,7 @@ internal static class Releases {
   }
 
   /// <summary>Puts together the first word about a release out of everything that was packed for it. Returns where it is.</summary>
-  public static string Write(string folder, string version, string protocol, IReadOnlyList<string> headlines, ECDsa key) {
+  public static string Write(string folder, string version, string protocol, IReadOnlyList<string> headlines, params ECDsa[] keys) {
     Dictionary<string, PackageOffer> packages = [];
     foreach (var file in Directory.EnumerateFiles(folder, "*" + OFFER).Order(StringComparer.Ordinal)) {
       var offer = JsonSerializer.Deserialize<PackageOffer>(File.ReadAllBytes(file))!;
@@ -41,7 +41,7 @@ internal static class Releases {
     }
     if (packages.Count == 0) throw new InvalidOperationException($"Nothing was packed in {folder}");
     var news = Path.Combine(folder, ReleaseNews.NAME);
-    File.WriteAllBytes(news, new ReleaseNews(ReleaseNews.OUR_REPOSITORY, version, protocol, DateOnly.FromDateTime(DateTime.UtcNow), headlines, packages).Sign(key));
+    File.WriteAllBytes(news, new ReleaseNews(ReleaseNews.OUR_REPOSITORY, version, protocol, DateOnly.FromDateTime(DateTime.UtcNow), headlines, packages).Sign(keys));
     return news;
   }
 }
