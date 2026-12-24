@@ -28,7 +28,7 @@ public partial class PolyGame {
     SoundManager.Instance?.PlayClick();
 
     var name = _network.MyGames.FirstOrDefault(game => game.GameId == _state.GameId)?.Name is { Length: > 0 } known ? known : "OpenPolytopia";
-    var date = System.DateTime.Now.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
+    var date = TableClock.Now.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
     if (await _postcard.MakeAsync(picture, name, $"Turn {_state.Turn}, {date}") is null) _hud.ShowToast("There is no place for this picture", UiTheme.Danger);
     else _hud.AddActivity("The picture is with the others of this computer", UiTheme.Sea);
   }
