@@ -446,9 +446,12 @@ public sealed class Handover {
     }
     if (journal.Phase == Phase.OnTrial) {
       using var running = FindProcess(errand.Watched);
-      return !Watch(running, errand.Patience) && GiveUp(journal, Trouble.DoesNotStart);
+      return !Watch(running, errand.Patience) && GiveUp(journal, Trouble.DoesNotStart, running);
     }
-    if (journal.Phase == Phase.GoingBack) return GiveUp(journal, Trouble.Unknown);
+    if (journal.Phase == Phase.GoingBack) {
+      WaitForTurn(errand.Sender);
+      return GiveUp(journal, Trouble.Unknown);
+    }
     // Whoever is still playing has a game already.
     if (!WaitForTurn(errand.Sender) || !WaitUntilFree()) return !IsPlayed(_glance);
     if (journal.Phase == Phase.Ready && !IsIntact(journal) || _installer.Swap(journal, WaitUntilFree) is not { } swapped) return !IsPlayed(_glance);
@@ -456,7 +459,7 @@ public sealed class Handover {
     // Now it's up to the new version.
     GiveTurnBack();
     using var started = TryPlay(errand.Arguments ?? []);
-    return !Watch(started, errand.Patience) && GiveUp(swapped, Trouble.DoesNotStart);
+    return !Watch(started, errand.Patience) && GiveUp(swapped, Trouble.DoesNotStart, started);
   }
 
   /// <summary>It was complete when it was put together, but that may have been days ago.</summary>
@@ -511,7 +514,8 @@ public sealed class Handover {
 
   /// <summary>Whatever is still running of the new version has to go, also what somebody starts in this moment, and the old one comes back.</summary>
   /// <returns>Whether it's back, and somebody has to start it.</returns>
-  private bool GiveUp(Journal journal, Trouble trouble) {
+  private bool GiveUp(Journal journal, Trouble trouble, Process? known = null) {
+    if (known != null) Kill(known);
     var isFree = Moments(_closing).Any(_ => {
       foreach (var process in Process.GetProcesses()) using (process) if (process.Id != Environment.ProcessId && IsOurs(process)) Kill(process);
       return (_turn ??= _workshop.TakeTurn()) != null && _game.IsFree();
