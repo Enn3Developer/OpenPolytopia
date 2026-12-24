@@ -80,6 +80,8 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     var attacker = state.IsInside(packet.From) ? state.Troops[packet.From] : default;
     var defender = state.IsInside(packet.Target) ? state.Troops[packet.Target] : default;
     var (attackerHp, defenderHp) = (attacker.IsValid() ? attacker.Hp : 0u, defender.IsValid() ? defender.Hp : 0u);
+    // Once they are gone nobody remembers what they were called.
+    var (attackerName, defenderName) = (state.VeteranNameAt(packet.From), state.VeteranNameAt(packet.Target));
     Apply(packet.Update, packet.From, packet.Target, packet.AttackerPosition);
     board.AnimateCombat(packet.From, packet.Target, defenderHp > packet.DefenderHp ? defenderHp - packet.DefenderHp : 0u,
       attackerHp > packet.AttackerHp ? attackerHp - packet.AttackerHp : 0u, packet.DefenderKilled);
@@ -90,16 +92,19 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       board.SpawnFloatingText(packet.Target, "Converted!", UiTheme.Magic);
       OnNews?.Invoke($"{PlayerName(now.Player)} converted {PlayerName(defender.Player)}'s {unit}!", UiTheme.Magic, true);
     }
-    if (packet.DefenderKilled && defender.IsValid()) Defeat(packet.PlayerId, defender);
-    if (packet.AttackerKilled && attacker.IsValid() && defender.IsValid()) Defeat(defender.Player, attacker);
+    if (packet.DefenderKilled && defender.IsValid()) Defeat(packet.PlayerId, defender, defenderName);
+    if (packet.AttackerKilled && attacker.IsValid() && defender.IsValid()) Defeat(defender.Player, attacker, attackerName);
 
     if (packet.PlayerId == state.MyPlayerId && !packet.AttackerKilled && state.IsInside(packet.AttackerPosition) &&
         TileActions.Check(state, (int)state.MyPlayerId, packet.AttackerPosition, TileActionKind.Promote) == GameActionResult.Ok)
       OnNews?.Invoke("Three victories: this unit can become a veteran", _gold, true);
   }
 
-  private void Defeat(uint winner, TroopData loser) =>
-    OnNews?.Invoke($"{PlayerName(winner)} defeated {PlayerName(loser.Player)}'s {TechCatalog.TroopDisplayName(loser.Type)}", TechCatalog.PlayerColor(winner), false);
+  /// <summary>Everybody hears about the end of somebody with a name.</summary>
+  private void Defeat(uint winner, TroopData loser, string? name) {
+    var unit = $"{PlayerName(loser.Player)}'s {TechCatalog.TroopDisplayName(loser.Type)}";
+    OnNews?.Invoke($"{PlayerName(winner)} defeated {(name == null ? unit : $"{name}, {unit}")}", TechCatalog.PlayerColor(winner), name != null);
+  }
 
   public void Tell(TroopTrainedPacket packet) {
     Apply(packet.Update);
@@ -327,9 +332,10 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
 
     if (!old.Veteran && now.Veteran && now.Type == old.Type) {
       Sounds?.PlayLevelUp();
-      board.SpawnFloatingText(snap.Pos, "★ Veteran!", _gold);
+      var name = state.VeteranNameAt(snap.Pos);
+      board.SpawnFloatingText(snap.Pos, $"★ {name ?? "Veteran"}!", _gold);
       board.SpawnBurst(snap.Pos, _gold, 10);
-      OnNews?.Invoke($"{PlayerName(now.Player)}'s {TechCatalog.TroopDisplayName(now.Type)} became a Veteran!", _gold, false);
+      OnNews?.Invoke($"{PlayerName(now.Player)}'s {TechCatalog.TroopDisplayName(now.Type)} {(name == null ? "became a veteran!" : $"has earned a name: {name}")}", _gold, now.Player == state.MyPlayerId);
     }
     else if (now.Type != old.Type) {
       if (state.Troops[old.Type].GrowsInto != now.Type) return;

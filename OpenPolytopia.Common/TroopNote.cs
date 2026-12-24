@@ -15,6 +15,7 @@ public struct TroopNote {
   private const int TAIL_POSITION = 17;
   private const int FACING_POSITION = 22;
   private const int DRAGGED_POSITION = 26;
+  private const int NAME_POSITION = 27;
 
   private const int ONE_BIT = 1;
   private const int FOUR_BITS = 15;
@@ -73,6 +74,13 @@ public struct TroopNote {
     [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, DRAGGED_POSITION) == 1;
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     set => _inner.SetBits(value.ToUInt(), ONE_BIT, DRAGGED_POSITION);
+  }
+
+  /// <summary>Which of the <see cref="VeteranNames"/> it has earned; 0 for none.</summary>
+  public uint Name {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(FIVE_BITS, NAME_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(Math.Min(value, FIVE_BITS), FIVE_BITS, NAME_POSITION);
   }
 
   public uint Raw {

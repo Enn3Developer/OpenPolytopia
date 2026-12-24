@@ -128,6 +128,9 @@ public partial class Game {
     Troops.ModifyTroop(position, (ref TroopData data) => data.Veteran = true);
     var maxHp = this.MaxHpAt(position);
     Troops.ModifyTroop(position, (ref TroopData data) => data.Hp = maxHp);
+    if (this[(int)Troops[position].Player] is not { } owner) return;
+    var name = (owner.Veterans++ % VeteranNames.COUNT) + 1;
+    ModifyTroopNote(position, (ref TroopNote note) => note.Name = name);
   }
 
   private void EnchantAnimal(PlayerState player, Vector2I position) {

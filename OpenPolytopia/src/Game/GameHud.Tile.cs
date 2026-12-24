@@ -141,7 +141,7 @@ public partial class GameHud {
     var note = state.GetTroopNote(pos);
     var status = state.GetTroopStatus(pos);
     (_subjectHead.Disc, _subjectHead.Portrait) = (color, PortraitStudio.Unit(troop.Type, state.TribeOf(troop.Player), color));
-    _subjectTitle.Text = TechCatalog.TroopDisplayName(troop.Type);
+    _subjectTitle.Text = state.UnitNameAt(pos);
     if (troop.Player != state.MyPlayerId) {
       _subjectNote.Text = PlayerDisplayName(owner);
       _subjectNote.Paint(UiTheme.OnPaper(color));
@@ -491,7 +491,7 @@ public partial class GameHud {
     var title = PlaceName(state, at);
     var note = "";
     if (troop.IsValid()) {
-      title = TechCatalog.TroopDisplayName(troop.Type);
+      title = state.UnitNameAt(at);
       note = troop.Player == state.MyPlayerId ? "" : $"{PlayerDisplayName(state.GetPlayer(troop.Player))}, ";
       note += $"health {troop.Hp}/{state.MaxHpAt(at)}";
     }

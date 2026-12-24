@@ -63,6 +63,7 @@ public sealed class PlayerSnapshot {
   public uint Capital { get; init; }
   public uint Kills { get; init; }
   public uint PeacefulTurns { get; init; }
+  public uint Veterans { get; init; }
   public uint LastAttackTurn { get; init; }
   /// <summary>Null in matches saved before lighthouses.</summary>
   public uint? Lighthouses { get; init; }

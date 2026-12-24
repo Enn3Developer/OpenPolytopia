@@ -189,6 +189,32 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
   }
 
   [Test]
+  public void TestVeteransHaveANameAndEverybodyHearsWhenTheyFall() {
+    var table = new Table();
+    var (hero, enemy) = (new Vector2I(4, 4), new Vector2I(5, 4));
+    table.Put(hero, ME, TroopType.Warrior);
+    table.Put(enemy, ENEMY, TroopType.Warrior);
+    table.Troops.ModifyTroop(table.IndexOf(hero), (ref TroopData troop) => troop.Veteran = true);
+    var note = new TroopNote { Raw = table.Notes[table.IndexOf(hero)] };
+    note.Name = 3;
+    table.Notes[table.IndexOf(hero)] = note.Raw;
+    table.CurrentPlayer = ENEMY;
+    var state = table.State();
+    var name = VeteranNames.NameFor(state.TribeOf(ME), 3, ME, 77);
+    (state.VeteranNameAt(hero), state.UnitNameAt(hero), state.UnitNameAt(enemy)).ShouldBe((name, $"{name} the Warrior", "Warrior"));
+    WithBoard(state, board => {
+      var news = new List<(string Text, bool Loud)>();
+      var story = new MatchStory(state, board);
+      story.OnNews += (text, _, loud) => news.Add((text, loud));
+      story.Tell(new CombatPacket {
+        GameId = 77, PlayerId = ENEMY, From = enemy, Target = hero, AttackerPosition = hero, AttackerHp = 10, DefenderKilled = true,
+        Update = new GameUpdate { Tiles = [new TileUpdate { Index = table.IndexOf(hero), Tile = table.Grid[hero].Raw, Troop = state.Troops[enemy].Raw }, new TileUpdate { Index = table.IndexOf(enemy), Tile = table.Grid[enemy].Raw }] }
+      });
+      news.ShouldContain(($"Clara defeated {name}, Alice's Warrior", true));
+    });
+  }
+
+  [Test]
   public void TestTradeRoutesAreOnTheMap() {
     var table = new Table();
     for (var x = 0; x < SIZE; x++) table.Grid[new Vector2I(x, 5)] = new Tile(TileKind.Water);

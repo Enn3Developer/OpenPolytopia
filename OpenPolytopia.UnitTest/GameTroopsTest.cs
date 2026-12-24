@@ -538,6 +538,8 @@ public class GameTroopsTest {
     game.PerformTileAction(1, position, TileActionKind.Promote).ShouldBe(GameActionResult.Ok);
     (game.Troops[position].Veteran, game.Troops[position].Hp).ShouldBe((true, 15u));
     game.PerformTileAction(1, position, TileActionKind.Promote).ShouldBe(GameActionResult.NothingToDo);
+    // It has earned a name, and nobody else of this player will have the same one.
+    (game.GetTroopNote(position).Name, game.GetTroopNote(position).Kills, game[1]!.Veterans).ShouldBe((1u, 3u, 1u));
   }
 
   [Fact]

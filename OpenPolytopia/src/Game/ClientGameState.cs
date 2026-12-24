@@ -342,6 +342,17 @@ public partial class ClientGameState : IMatch {
     return tile.Kind == TileKind.Village && tile.City != 0 ? tile.GetCustomData<CityData>() : null;
   }
 
+  /// <summary>What a unit is called: only veterans have a name.</summary>
+  public string? VeteranNameAt(Vector2I pos) =>
+    IsInside(pos) && Troops[pos] is { Veteran: true } hero && hero.IsValid() && GetTroopNote(pos).Name is > 0 and var number
+      ? VeteranNames.NameFor(TribeOf(hero.Player), number, hero.Player, GameId) : null;
+
+  /// <summary>The kind of a unit, with its name if it has one.</summary>
+  public string UnitNameAt(Vector2I pos) {
+    var kind = TechCatalog.TroopDisplayName(Troops[pos].Type);
+    return VeteranNameAt(pos) is { } name ? $"{name} the {kind}" : kind;
+  }
+
   public string CityNameAt(Vector2I pos) => CityNames.NameFor(Grid[pos].Biome, (uint)Grid[pos].City, GameId);
 
   public CityData? GetCityById(uint cityId) =>
