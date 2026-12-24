@@ -50,7 +50,7 @@ public partial class Lobby {
   private RollingDie _die = null!;
   private Control _sign = null!;
   private Tween? _jolt;
-  private Button _addSeatButton = null!, _startButton = null!, _readyButton = null!;
+  private Button _addSeatButton = null!, _addFriendButton = null!, _startButton = null!, _readyButton = null!;
   private CheckBox _aloneCheck = null!;
 
   private Control _choices = null!, _moreOptions = null!;
@@ -88,6 +88,7 @@ public partial class Lobby {
     _tableStatus = Ui.Text("", "Strong").Sized(19).Grow();
     _tableStatus.ClipText = true;
     _addSeatButton = Ui.Button("+ Add Seat", "SmallButton", () => SendRules(seats: 1));
+    _addFriendButton = Ui.Button("+ Add Friend", "SmallButton", () => { if (Table() is { } table) AskFriend(table); }, tooltip: "One of the bots stands up for them");
     _seats = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore };
     _seats.AddThemeConstantOverride("h_separation", 8);
     _seats.AddThemeConstantOverride("v_separation", 10);
@@ -102,7 +103,7 @@ public partial class Lobby {
 
     _tableView = Ui.Panel("", Ui.Column(12,
       _sign,
-      Ui.Row(12, _tableStatus, _addSeatButton),
+      Ui.Row(8, _tableStatus, _addFriendButton, _addSeatButton),
       Ui.Scroll(_seats).Tall(),
       Ui.Row(10, back, leave, new Control().Grow(), _aloneCheck, _readyButton, _startButton))).Tall();
     _tableView.Visible = false;
@@ -187,6 +188,8 @@ public partial class Lobby {
     _aloneCheck.Visible = decides && table.TimerMode != TIMER_LIVE && !table.Starting && !_network.AtHome;
     _aloneCheck.SetPressedNoSignal(me.Ready);
     _addSeatButton.Visible = decides && !table.Starting && table.MaxPlayers < LobbyRules.MaxPlayersFor(table.WorldSize);
+    // A free chair asks for itself who wants it.
+    _addFriendButton.Visible = decides && !table.Starting && _network.AtHome && table.PlayersCount >= table.MaxPlayers && table.Players.Any(p => p.IsBot);
   }
 
   /// <summary>In one sentence, and whether the host can start.</summary>

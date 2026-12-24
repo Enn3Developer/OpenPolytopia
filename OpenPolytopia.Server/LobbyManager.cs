@@ -155,6 +155,11 @@ public class LobbyManager {
     return LobbyActionResult.Ok;
   }
 
+  /// <summary>If the table is full a bot stands up, the last one that came.</summary>
+  public static void MakeRoom(LobbyData lobby) {
+    if (!lobby.Starting && lobby.PlayersCount >= lobby.MaxPlayers && lobby.Players.LastOrDefault(p => p.IsBot) is { } bot) RemovePlayer(lobby, bot);
+  }
+
   public LobbyActionResult RollName(ulong lobbyId, uint requesterId) {
     if (!TryGetHostedLobby(lobbyId, requesterId, out var lobby, out var error)) return error;
     lobby.Name = NewName();

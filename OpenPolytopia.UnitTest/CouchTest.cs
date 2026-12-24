@@ -90,6 +90,28 @@ public class CouchTest {
   }
 
   [Fact]
+  public async Task TestABotStandsUpForAFriend() {
+    await using var server = await TestServer.StartTempAsync(house: TestGames.PASSWORD);
+    using var clara = await server.RegisterAsync("polite_clara");
+    var table = await clara.CreateLobbyAsync(maxPlayers: 3, timerMode: 2);
+    async Task<LobbyActionResult> SeatAsync(string name) =>
+      (await clara.RequestAsync<HostActionResponsePacket>(new SeatFriendPacket { LobbyId = table.LobbyId, Name = name, Tribe = uint.MaxValue })).Result;
+    async Task<List<LobbyPlayerData>> PlayersAsync() => (await clara.GetLobbiesAsync()).Lobbies.Single().Players;
+    for (var i = 0; i < 2; i++) await clara.SendAsync(new AddBotPacket { LobbyId = table.LobbyId, Difficulty = 2, Tribe = uint.MaxValue });
+    (await SeatAsync("Dario")).ShouldBe(LobbyActionResult.Ok);
+    var players = await PlayersAsync();
+    players.Count.ShouldBe(3);
+    (players[1].IsBot, players[2].Name).ShouldBe((true, "Dario"), "The last one that came");
+
+    // Nobody stands up for who is sitting already, nor for a name that can't be.
+    (await SeatAsync("Dario")).ShouldBe(LobbyActionResult.AlreadyJoinedLobby);
+    (await SeatAsync("not a name")).ShouldBe(LobbyActionResult.InvalidParameters);
+    (await PlayersAsync()).Count(p => p.IsBot).ShouldBe(1);
+    (await SeatAsync("Bea")).ShouldBe(LobbyActionResult.Ok);
+    (await SeatAsync("Tom")).ShouldBe(LobbyActionResult.LobbyFull, "People don't stand up");
+  }
+
+  [Fact]
   public async Task TestNobodyTakesTheSeatOfSomebodyElseOnARealServer() {
     await using var server = await TestServer.StartTempAsync();
     using var match = await server.StartMatchAsync("real_clara", "real_dario");

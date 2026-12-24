@@ -24,10 +24,12 @@ public partial class GameServer {
     var result = LobbyActionResult.InvalidParameters;
     if (HousePassword is { } password && _lobbyManager[p.LobbyId] is { } lobby) {
       if (lobby.Host?.PlayerId != AccountId(c)) result = LobbyActionResult.NotHost;
-      else if (await Task.Run(() => _store.Meet(p.Name, password)) is { } friend)
+      else if (await Task.Run(() => _store.Meet(p.Name, password)) is { } friend) {
+        if (lobby[friend.Id] == null) LobbyManager.MakeRoom(lobby);
         result = _lobbyManager.JoinLobby(p.LobbyId, new LobbyPlayerData {
           PlayerId = friend.Id, Name = friend.DisplayName, Tribe = _lobbyManager.FreeTribe(lobby, p.Tribe, PlayableTribes()), Ready = true
         });
+      }
     }
     AnswerHost(c, p.LobbyId, result);
   }
