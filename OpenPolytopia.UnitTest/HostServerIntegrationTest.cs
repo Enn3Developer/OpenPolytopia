@@ -91,6 +91,27 @@ public class HostServerIntegrationTest {
   }
 
   [Fact]
+  public async Task TestTokensAreThrownByWhoIsPlayingAndNotAllAtOnce() {
+    var time = new ManualTimeProvider(DateTimeOffset.UnixEpoch.AddYears(56));
+    await using var server = await TestServer.StartTempAsync(time);
+    using var match = await server.StartMatchAsync("token_clara", "token_dario");
+    using var stranger = await server.RegisterAsync("token_eve");
+    await stranger.SendAsync(new ReactionPacket { GameId = match.Id, Reaction = Reaction.Angry });
+    await match.B.SendAsync(new ReactionPacket { GameId = match.Id, PlayerId = 1, Reaction = Reaction.Duck });
+    foreach (var player in (TestClient[])[match.A, match.B]) {
+      var seen = await player.ExpectAsync<ReactionPacket>();
+      (seen.GameId, seen.PlayerId, seen.Reaction).ShouldBe((match.Id, 2u, Reaction.Duck), "It was Dario, whatever he says");
+    }
+    await match.B.SendAsync(new ReactionPacket { GameId = match.Id, Reaction = Reaction.Laugh });
+    await match.A.SendAsync(new ReactionPacket { GameId = match.Id, Reaction = (Reaction)99 });
+    (await match.A.TryReceiveAsync<ReactionPacket>(null, TimeSpan.FromMilliseconds(200))).ShouldBeNull("One at a time");
+    time.Advance(TimeSpan.FromSeconds(2));
+    await match.B.SendAsync(new ReactionPacket { GameId = match.Id, Reaction = Reaction.Laugh });
+    (await match.A.ExpectAsync<ReactionPacket>()).Reaction.ShouldBe(Reaction.Laugh);
+    (await stranger.TryReceiveAsync<ReactionPacket>(null, TimeSpan.Zero)).ShouldBeNull();
+  }
+
+  [Fact]
   public async Task TestWhatIsSaidAtATableStaysThere() {
     await using var server = await TestServer.StartTempAsync();
     using var clara = await server.RegisterAsync("clara");

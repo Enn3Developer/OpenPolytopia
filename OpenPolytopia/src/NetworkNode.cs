@@ -127,6 +127,7 @@ public partial class NetworkNode : Node {
   public event Action<TileActionAppliedPacket>? OnTileActionApplied;
   public event Action<ChatMessagePacket>? OnChatMessage;
   public event Action<MapPingPacket>? OnMapPing;
+  public event Action<ReactionPacket>? OnReaction;
   public event Action<LobbyActionResult, ulong>? OnLobbyCreated, OnLobbyJoined, OnLobbyLeft, OnReadySet;
   public event Action<GameStartedPacket>? OnGameStarted;
   public event Action<DiplomacyActionSuccessPacket>? DiplomacyActionSucceeded;
@@ -207,6 +208,7 @@ public partial class NetworkNode : Node {
     OnGame<TileActionAppliedPacket>(p => p.GameId, p => OnTileActionApplied?.Invoke(p));
     On<ChatMessagePacket>(p => OnChatMessage?.Invoke(p));
     On<MapPingPacket>(p => OnMapPing?.Invoke(p));
+    On<ReactionPacket>(p => OnReaction?.Invoke(p));
     OnGame<DiplomacyActionSuccessPacket>(p => p.GameId, p => DiplomacyActionSucceeded?.Invoke(p));
     On<DiplomacyActionFailurePacket>(p => { DiplomacyActionFailed?.Invoke(p); OnActionResult?.Invoke("Diplomacy", p.Result); });
     On<SetTeamResponsePacket>(p => SetTeamResponded?.Invoke(p));
@@ -357,6 +359,7 @@ public partial class NetworkNode : Node {
     if (trimmed.Length == 0) return;
     Send(new ChatMessagePacket { GameId = gameId, LobbyId = lobbyId, Text = trimmed });
   }
+  public void Throw(ulong gameId, Reaction reaction) => Send(new ReactionPacket { GameId = gameId, Reaction = reaction });
   public void SendMapPing(ulong gameId, Vector2I tile, uint pingKind = 0) =>
     Send(new MapPingPacket { GameId = gameId, Tile = tile, PingKind = pingKind });
   public void ResolveOverdueTurn(ulong gameId, uint turn, uint playerId, bool kick) =>

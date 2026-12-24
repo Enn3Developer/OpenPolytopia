@@ -1,3 +1,4 @@
+// cspell:words rulebook Hmpf
 namespace OpenPolytopia.Server;
 
 using OpenPolytopia.Common;
@@ -18,6 +19,9 @@ public sealed class BotTalk {
   /// <summary>How many of them can speak in a turn, whatever happens.</summary>
   private const int VOICES = 2;
 
+  /// <summary>Something that a bot says, and what it's about.</summary>
+  public readonly record struct Remark(int Bot, Topic Topic, string Text);
+
   private readonly Dictionary<int, uint> _spoke = [];
   private readonly HashSet<string> _said = [];
   private readonly HashSet<(int Bot, int Person)> _met = [];
@@ -25,8 +29,29 @@ public sealed class BotTalk {
   private int _voices;
   private bool _started;
 
+  /// <summary>What a bot throws on the table when it has no words.</summary>
+  private static readonly Dictionary<Topic, Reaction[]> _tokens = new() {
+    [Topic.TookCity] = [Reaction.Laugh, Reaction.Trophy], [Topic.LostCity] = [Reaction.Cry, Reaction.Angry, Reaction.Wow], [Topic.Won] = [Reaction.Laugh],
+    [Topic.Lost] = [Reaction.Angry, Reaction.Wow, Reaction.Cry], [Topic.Peace] = [Reaction.Heart], [Topic.Betrayed] = [Reaction.Angry, Reaction.Cry],
+    [Topic.Monument] = [Reaction.Trophy], [Topic.Met] = [Reaction.Wow, Reaction.Duck], [Topic.Victory] = [Reaction.Trophy, Reaction.Laugh], [Topic.Beaten] = [Reaction.Trophy, Reaction.Heart],
+  };
+
+  /// <summary>The token for a topic, if there is one and the bot feels like it.</summary>
+  public static Reaction? TokenFor(Topic topic) => Chance(0.3) && _tokens.TryGetValue(topic, out var tokens) ? tokens[Random.Shared.Next(tokens.Length)] : null;
+
+  /// <summary>Somebody has thrown a token: a bot may throw one back.</summary>
+  public static (int Bot, Reaction Reaction)? ThrowBack(GameSession session, Reaction reaction) {
+    var bots = session.Game.Players.Where(p => p is { Alive: true, BotDifficulty: > 0 }).ToList();
+    if (bots.Count == 0 || !Chance(0.45)) return null;
+    Reaction[] answers = reaction switch {
+      Reaction.Laugh => [Reaction.Laugh, Reaction.Angry], Reaction.Cry => [Reaction.Laugh, Reaction.Heart], Reaction.Angry => [Reaction.Laugh, Reaction.Wow],
+      Reaction.Heart => [Reaction.Heart, Reaction.Wow], Reaction.Duck => [Reaction.Duck], Reaction.Hourglass => [Reaction.Duck, Reaction.Angry], _ => [Reaction.Laugh, Reaction.Heart, Reaction.Wow]
+    };
+    return (bots[Random.Shared.Next(bots.Count)].Id, answers[Random.Shared.Next(answers.Length)]);
+  }
+
   /// <summary>What a bot has to say about some news of its match, if anything.</summary>
-  public (int Bot, string Text)? Hear(GameSession session, IPacket news) {
+  public Remark? Hear(GameSession session, IPacket news) {
     var game = session.Game;
     bool IsBot(uint id) => game[(int)id] is { BotDifficulty: > 0 };
     bool IsPerson(uint id) => game[(int)id] is { BotDifficulty: 0 };
@@ -65,7 +90,7 @@ public sealed class BotTalk {
     }
   }
 
-  private (int, string)? MeetSomebody(GameSession session) {
+  private Remark? MeetSomebody(GameSession session) {
     foreach (var bot in session.Game.Players.Where(p => p is { Alive: true, BotDifficulty: > 0 })) {
       foreach (var id in bot.MetPlayers) {
         if (session.Game[id] is not { BotDifficulty: 0 } || !_met.Add((bot.Id, id))) continue;
@@ -76,7 +101,7 @@ public sealed class BotTalk {
   }
 
   /// <summary>Somebody has said something: one of the bots may feel like answering.</summary>
-  public (int Bot, string Text)? Answer(GameSession session, string text) {
+  public Remark? Answer(GameSession session, string text) {
     var bots = session.Game.Players.Where(p => p is { Alive: true, BotDifficulty: > 0 }).ToList();
     if (bots.Count == 0) return null;
     // Whoever is called by name always answers.
@@ -86,14 +111,14 @@ public sealed class BotTalk {
   }
 
   /// <summary>The match is over: whoever has won says so, or else somebody is a good loser.</summary>
-  public (int Bot, string Text)? SayGoodbye(GameSession session) {
+  public Remark? SayGoodbye(GameSession session) {
     var game = session.Game;
     if (game[game.Winner] is { BotDifficulty: > 0 } winner) return Say(session, winner.Id, Topic.Victory, matters: true);
     var loser = game.Players.Where(p => p.BotDifficulty > 0).OrderByDescending(p => p.Alive).ThenBy(_ => Random.Shared.Next()).FirstOrDefault();
     return loser == null ? null : Say(session, loser.Id, Topic.Beaten, (uint)game.Winner, matters: true);
   }
 
-  private (int, string)? Say(GameSession session, int bot, Topic topic, uint about = 0, bool matters = false) {
+  private Remark? Say(GameSession session, int bot, Topic topic, uint about = 0, bool matters = false) {
     var turn = session.Game.Turn;
     if (_lastTurn != turn) (_lastTurn, _voices) = (turn, 0);
     var spoke = _spoke.TryGetValue(bot, out var last);
@@ -108,7 +133,7 @@ public sealed class BotTalk {
     _spoke[bot] = turn;
     // Answers are for who has asked: they don't take anybody's turn to speak.
     if (topic is not (Topic.Answer or Topic.Victory or Topic.Beaten)) _voices++;
-    return (bot, words.Replace("{name}", session.Names.GetValueOrDefault((int)about, "friend")));
+    return new Remark(bot, topic, words.Replace("{name}", session.Names.GetValueOrDefault((int)about, "friend")));
   }
 
   private static bool Chance(double chance) => Random.Shared.NextDouble() < chance;

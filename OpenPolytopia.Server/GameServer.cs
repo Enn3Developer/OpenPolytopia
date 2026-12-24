@@ -261,6 +261,7 @@ public partial class GameServer : IDisposable {
       });
     _dispatcher.Register<ChatMessagePacket>(ManageChatMessage);
     _dispatcher.Register<MapPingPacket>(ManageMapPing);
+    _dispatcher.Register<ReactionPacket>(ManageReaction);
     OnAction<EndTurnPacket>(p => p.GameId, p => p.ExpectedTurn, r => new EndTurnResponsePacket { Result = r },
       (s, pid, p) => {
         var r = s.Game.EndTurn(pid);
@@ -332,7 +333,7 @@ public partial class GameServer : IDisposable {
       var session = FindSession(p.GameId, accountId);
       if (session == null || session.PlayerIdOfAccount(accountId) == 0) return;
       BroadcastTo(session.ConnectionIds, outbound);
-      if (!session.Game.Over && TalkOf(session).Answer(session, text) is { } answer) _ = SpeakLaterAsync(session.Id, answer);
+      if (!session.Game.Over && TalkOf(session).Answer(session, text) is { } answer) _ = LaterAsync(session.Id, match => Speak(match, answer));
     }
   }
 

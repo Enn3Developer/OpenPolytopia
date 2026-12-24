@@ -162,7 +162,8 @@ public partial class GameHud {
     }, "Technologies (T)");
     var menu = Ui.Button("Menu", "FloatButton", () => OpenSide(_menuPanel.Visible ? null : _menuPanel));
     menu.Dress(PortraitStudio.Model("table/compass", UiTheme.Sea, 45f, -62f), 36);
-    foreach (var button in (Button[])[tech, menu]) button.CustomMinimumSize = new Vector2(0f, 56f);
+    _reactionButton = Ui.TokenButton("", "FloatButton", "face_laugh", 34, ToggleReactions, "Throw a token on the table (E)");
+    foreach (var button in (Button[])[_reactionButton, tech, menu]) button.CustomMinimumSize = new Vector2(0f, 56f);
 
     // Red dot on the corner of the menu while there are messages to read.
     _unreadLabel = Ui.Text("1", "Pill", Colors.White, HorizontalAlignment.Center);
@@ -177,7 +178,7 @@ public partial class GameHud {
     _unreadBadge.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
     _unreadBadge.GrowHorizontal = Control.GrowDirection.Begin;
     (_unreadBadge.OffsetLeft, _unreadBadge.OffsetRight, _unreadBadge.OffsetTop, _unreadBadge.OffsetBottom) = (6f, 6f, -7f, -7f);
-    Pin(Ui.Row(10, tech, menu), Control.LayoutPreset.TopRight, parent: _top);
+    Pin(Ui.Row(10, _reactionButton, tech, menu), Control.LayoutPreset.TopRight, parent: _top);
   }
 
   private void BuildTurnButtons() {
@@ -203,6 +204,7 @@ public partial class GameHud {
     _side = Ui.Column(0);
     Pin(_side, Control.LayoutPreset.TopRight, SIDE_TOP);
     BuildMenu();
+    BuildReactions();
 
     _minimap = new MinimapOverlay();
     _minimap.OnTileSelected += tile => OnMinimapJump?.Invoke(tile);

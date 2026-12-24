@@ -155,6 +155,10 @@ public partial class PolyGame : Node3D {
         _hud.ToggleMinimap();
         GetViewport().SetInputAsHandled();
         break;
+      case Key.E:
+        _hud.ToggleReactions();
+        GetViewport().SetInputAsHandled();
+        break;
       case Key.Tab:
       case Key.N:
       case Key.Space:
@@ -202,6 +206,7 @@ public partial class PolyGame : Node3D {
     Sub(() => _network.DiplomacyActionFailed += OnDiplomacyActionFailed, () => _network.DiplomacyActionFailed -= OnDiplomacyActionFailed);
     Sub(() => _network.OnChatMessage += OnChatMessage, () => _network.OnChatMessage -= OnChatMessage);
     Sub(() => _network.OnMapPing += OnMapPing, () => _network.OnMapPing -= OnMapPing);
+    Sub(() => _network.OnReaction += OnReaction, () => _network.OnReaction -= OnReaction);
     Sub(() => _network.OnTurnStarted += OnTurnStarted, () => _network.OnTurnStarted -= OnTurnStarted);
     Sub(() => _network.OnPlayerEliminated += OnPlayerEliminated, () => _network.OnPlayerEliminated -= OnPlayerEliminated);
     Sub(() => _network.OnGameOver += OnGameOver, () => _network.OnGameOver -= OnGameOver);
@@ -253,6 +258,9 @@ public partial class PolyGame : Node3D {
     };
     _hud.OnTileActionPressed += (pos, action) => {
       Order(() => _network.PerformTileAction(_state.GameId, _state.Turn, pos, action));
+    };
+    _hud.OnReactionThrown += reaction => {
+      if (_state.GameId != 0) _network.Throw(_state.GameId, reaction);
     };
     _hud.OnChatSubmitted += text => {
       if (_state.GameId != 0) _network.SendChatMessage(_state.GameId, text);
@@ -616,6 +624,12 @@ public partial class PolyGame : Node3D {
     var color = player != null ? TechCatalog.PlayerColor(player.PlayerId) : UiTheme.Sea;
     if (player is { IsBot: true } && Settings.Instance is { BotsTalk: false }) return;
     _hud.AddChatMessage(name, packet.Text, color, player);
+  }
+
+  private void OnReaction(ReactionPacket packet) {
+    if (packet.GameId != _state.GameId || _state.GetPlayer(packet.PlayerId) is not { } player) return;
+    if (player.IsBot && Settings.Instance is { BotsTalk: false }) return;
+    _hud.ShowReaction(player, packet.Reaction);
   }
 
   private void OnMapPing(MapPingPacket packet) {

@@ -57,6 +57,7 @@ public partial class GameServer {
     SendTo(connId, new AuthenticationPacket { Ok = true, PlayerId = playerId, Name = name, Token = token });
   private void DetachConnection(uint connectionId) {
     _unauthenticatedSince.Remove(connectionId);
+    _thrown.Remove(connectionId);
     var known = _authenticated.Remove(connectionId, out var accountId);
     _playerNames.Remove(connectionId);
     _sessionTokens.Remove(connectionId);

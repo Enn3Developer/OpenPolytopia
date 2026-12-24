@@ -63,6 +63,7 @@ public partial class GameHud : CanvasLayer {
   public event Action<Vector2I, TileActionKind>? OnTileActionPressed;
   public event Action<Vector2I, uint>? OnCityRewardChosen;
   public event Action<string>? OnChatSubmitted;
+  public event Action<Reaction>? OnReactionThrown;
   public event Action<string>? OnResearchPressed;
   public event Action? OnFocusCapitalPressed;
   public event Action<Vector2I>? OnMinimapJump;

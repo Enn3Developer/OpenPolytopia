@@ -17,6 +17,7 @@ public static class Catalog {
     .. Table.All(),
     .. Markers.All(),
     .. Tokens.All(),
+    .. Faces.All(),
     .. Wordmark.All(),
   ];
 }
