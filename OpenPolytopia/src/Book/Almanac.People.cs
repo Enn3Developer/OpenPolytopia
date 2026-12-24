@@ -49,8 +49,8 @@ internal sealed partial class Almanac {
         new("What it gives", [.. given]),
         new("Where it is", new Cards(way)),
         starters.Count == 0 ? null : new Section("Who knows it already", new Cards([.. starters.Select(type => new Link(IdOf(type), "From the start"))])),
-        twins.Count == 0 ? null : new Section("What others learn instead", new Cards(twins)),
-        tribe is not { } own ? null : new Section("Who learns it", new Cards([new Link(IdOf(own), "The only ones"), new Link(IdOfTech(replaces!), "What the others learn")])),
+        twins.Count == 0 ? null : new Section("What others learn instead", new Cards(twins)) { Aside = true },
+        tribe is not { } own ? null : new Section("Who learns it", new Cards([new Link(IdOf(own), "The only ones"), new Link(IdOfTech(replaces!), "For the others")])) { Aside = true },
       }.OfType<Section>()],
     };
   }
@@ -66,19 +66,22 @@ internal sealed partial class Almanac {
     var tribe = _tribes[type]!;
     var units = UnitsOf(type).Select(unit => new Link(IdOf(unit))).ToList();
     List<Link> works = [.. OwnWorks.Where(work => Buildings[work]!.Tribe == type).Select(work => new Link(IdOf(work)))];
-    var missing = _buildingTypes.Where(work => Buildings[work]?.NotFor?.Contains(type) == true).Select(work => new Link(IdOf(work))).ToList();
+    var missing = _buildingTypes.Where(work => Buildings[work]?.NotFor?.Contains(type) == true).Select(work => TechCatalog.BuildingDisplayName(work).ToLowerInvariant()).ToList();
+    var absence = missing.Count == 0 ? null : new Words($"They have no use for {(missing.Count > 1 ? $"{string.Join(", ", missing.Take(missing.Count - 1).Select(Plural))} or {Plural(missing[^1])}" : Plural(missing[0]))}.");
     return new RuleEntry(IdOf(type), Chapter.Tribes, TechCatalog.TribeName(type), units.Count > 0 ? "Special tribe" : "Tribe", TechCatalog.TribeStory(type) + ".") {
-      Measures = [new Measure("star", "Stars", $"{tribe.StartingStars}")],
       Keywords = "people nation",
       Sections = [.. new List<Section?> {
-        new("How they start", new Cards([new Link(IdOfTech(FirstTechOf(type)), "They know it"), new Link(IdOf(tribe.StartingUnit), "In the capital")])),
-        units.Count == 0 ? new Section("Their units", new Words("The ones that everybody has. It's the land that makes the difference.")) : new Section("Their own units", new Cards(units, Small: true)),
-        works.Count == 0 ? null : new Section("Their own buildings", new Cards(works, Small: true)),
-        missing.Count == 0 ? null : new Section("What they don't build", new Cards(missing, Small: true)),
-        new Section("Their land", [.. LandOf(tribe)]),
+        new($"They start with {tribe.StartingStars}★ and", new Cards([new Link(IdOfTech(FirstTechOf(type)), "Learned already"), new Link(IdOf(tribe.StartingUnit), "In the capital", type)])) { Aside = true },
+        new("Their land", [.. LandOf(tribe)]) { Aside = units.Count > 0 },
+        units.Count > 0 ? new Section("Their own units", new Cards(units, Small: true))
+          : new Section("How to recognize it", new Cards([.. ((Land[])[Land.Field, Land.Forest, Land.Mountain, Land.Fruit, Land.Crop, Land.Animal, Land.Ore, Land.City]).Select(land => new Link(IdOf(land), Of: type))], Small: true)),
+        units.Count > 0 ? null : new Section("Their units", new Words("The same that everybody has. It's the land, and where they begin, that make the difference.")),
+        works.Count > 0 ? new Section("Their own buildings", [.. new Passage?[] { new Cards(works, Small: true), absence }.OfType<Passage>()]) : null,
       }.OfType<Section>()],
     };
   }
+
+  private static string Plural(string name) => name switch { "hunt animal" => "hunting", _ when name.EndsWith('s') => name, _ => name + "s" };
 
   private static IEnumerable<Passage> LandOf(Tribe tribe) {
     (string Name, float Rate)[] rates = [

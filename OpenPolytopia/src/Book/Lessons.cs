@@ -14,7 +14,9 @@ internal static class Lessons {
     TRAINING = "rules/training", FIGHTING = "rules/fighting", TRADE = "rules/trade", PEACE = "rules/peace", MONUMENTS = "rules/monuments", WINNING = "rules/winning", TABLES = "rules/tables";
 
   public static IEnumerable<RuleEntry> All(Almanac book) {
-    static RuleEntry Lesson(string id, string name, string story, string keywords, params Section[] sections) => new(id, Chapter.Rules, name, "How to play", story) { Keywords = keywords, Sections = sections };
+    static RuleEntry Lesson(string id, string name, string story, string keywords, params Section[] sections) => new(id, Chapter.Rules, name, "How to play", story) {
+      Keywords = keywords, Sections = sections, Captions = id == VILLAGES ? ["Walk in", "Wait for a turn", "Take it"] : id == LEARNING ? ["Organization", "Farming", "Construction"] : [],
+    };
     static Link To(BuildingType type, string note = "") => new(Almanac.IdOf(type), note);
     static Link Learn(string tech, string note = "") => new(Almanac.IdOfTech(tech), note);
     string Price(BuildingType type) => $"{book.Buildings[type]!.Cost}★";
@@ -44,8 +46,9 @@ internal static class Lessons {
 
     yield return Lesson(VILLAGES, "Villages and cities", "Walk into a village, wait for your next turn, and take it. Now it's a city of yours, with the land around it.", "capture conquer take city capital lose eliminated siege",
       new Section("Enemy cities", new Words("It works in the same way: beat whoever is inside, walk in, stay for a turn. Meanwhile that city gives them no stars.")),
-      new Section("What it takes", new Words("The whole turn of the unit, which moves in there.")),
-      new Section("The last city", new Words("Whoever loses it is out of the match, with all the units that are left.")));
+      new Section("What it takes", new Words("The unit does nothing else in that turn, and from then on it lives there.")),
+      new Section("The last city", new Words("Whoever loses it is out of the match, with all the units that are left.")),
+      new Section("Read about them", new Cards([new Link(Almanac.IdOf(Land.Village)), new Link(Almanac.IdOf(Land.City))])) { Aside = true });
 
     yield return Lesson(GROWING, "Growing a city", "Everything next to a city belongs to it. What grows there can be harvested, and brings new people in.", "harvest population level people fruit food farm",
       new Section("Harvest", new Cards([To(BuildingType.Fruit, Price(BuildingType.Fruit)), To(BuildingType.Hunting, Price(BuildingType.Hunting)), To(BuildingType.Fishing, Price(BuildingType.Fishing))])),
@@ -62,7 +65,7 @@ internal static class Lessons {
       new Section("What they cost", new Words("4★, and 1, 2 or 3 more for every city you own: the farther down, the dearer. A small tribe learns fast.")),
       new Section("Where to begin", new Words("Look at what grows around your capital, and learn how to eat it."),
         new Cards([Learn("organization", "For fruit"), Learn(TechIds.HUNTING, "For animals"), Learn(TechIds.FISHING, "For fish")])),
-      new Section("Keys", new Keys(("T", "Open the technologies"))));
+      new Section("Keys", new Keys(("T", "Open the technologies"))) { Aside = true });
 
     yield return Lesson(TRAINING, "New units", "Click a city of yours: the cards are the units it can train. A new one has to wait for the next turn.", "train recruit heal health recover veteran capacity room",
       new Section("Room", new Words("A city has room for one unit more than its level, and nobody can be trained while somebody stands in it.")),
@@ -87,7 +90,7 @@ internal static class Lessons {
         new Fact("Peace", "if they accept, nobody attacks anybody, and both of you get 2★ every turn"),
         new Fact("Embassy", "for 5★ it brings 2★ every turn to both of you, and 4★ in times of peace")),
       new Section("When it ends", new Words("If you break the peace your units go home, the embassies close, and you can't attack them for a turn. If somebody attacks, everything is off.")),
-      new Section("Where to learn it", new Cards([Learn(TechIds.DIPLOMACY, "Embassies and peace")])));
+      new Section("Where to learn it", new Cards([Learn(TechIds.DIPLOMACY, "For both of them")])));
 
     yield return Lesson(MONUMENTS, "Monuments", "Seven of them, one for each deed. They cost nothing, and everybody can build each of them once.", "wonder task points",
       new Section($"{book.Buildings[BuildingType.EyeOfGod]!.Population} people and {ScoreType.MonumentsBuilt.ToInt()} points each",

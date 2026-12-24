@@ -11,16 +11,20 @@ using Godot;
 /// <param name="reader">Tribe and color of who is reading.</param>
 /// <param name="follow">Called with the name of the entry when somebody clicks on a link.</param>
 internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reader, Action<string> follow) {
-  private const int GAP = 14;
-  /// <summary>Longer names than this have their meaning after them, and not in a column of its own.</summary>
-  private const int SHORT_NAME = 14;
-  private const int COLUMNS = 5;
-  private const float CHIP_HEIGHT = 54f, CHIP_PICTURE = 46f, CELL_PICTURE = 64f, CELL_HEIGHT = 96f;
+  /// <summary>Between two sections, when there is little to say and when there is a lot.</summary>
+  private const int GAP = 14, NARROW_GAP = 8, MANY_FACTS = 6;
+  /// <summary>Longer names and meanings than this are written one after the other, and not in two columns.</summary>
+  private const int SHORT_NAME = 14, SHORT_MEANING = 90;
+  private const int COLUMNS = 5, BRANCHES = 4;
+  private const float CHIP_HEIGHT = 54f, CHIP_PICTURE = 46f, CELL_PICTURE = 60f, CELL_HEIGHT = 97f, LARGE_CELL = 122f, SHORT_CELL = 80f, FILM_STRIP = 142f;
 
   private static readonly CarvedBox _chip = Flat(UiTheme.PaperShade), _chipHot = Flat(Color.FromHtml("#FBE3A6")), _chipDown = Flat(Color.FromHtml("#F0CF82"));
   private static readonly CarvedBox _cellHot = Flat(Color.FromHtml("#FBE9BC"));
 
   private readonly PlateMaker _plates = new(book, reader.Tribe, reader.Color);
+
+  /// <summary>The little picture of an entry.</summary>
+  public Texture2D Small(string id) => _plates.Small(id);
 
   private static CarvedBox Flat(Color color) => new() { Face = color, Cut = 9f, Bevel = 0f, Depth = 0f };
 
@@ -47,27 +51,38 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
     var name = Ui.Text(entry.Name, "Title").Sized(entry.Name.Length > 18 ? 34 : 40);
     var picture = Ui.Picture(_plates.Big(entry), 0f, 120f).Tall();
     var story = Ui.Paragraph(entry.Story).Sized(19);
-    var page = Ui.Column(8, Ui.Column(-6, Ui.Text(entry.Kind, "Strong", paint), name), picture, story);
+    var page = Ui.Column(8, Ui.Column(-6, Ui.Text(entry.Kind, "Strong", paint), name));
+    if (entry.Captions.Count > 0) {
+      // Pictures in a row leave room below: there they say what they are.
+      (picture.CustomMinimumSize, picture.SizeFlagsVertical) = (new Vector2(0f, FILM_STRIP), Control.SizeFlags.ShrinkBegin);
+      var strip = Ui.Column(4, picture, Ui.Row(0, [.. entry.Captions.Select(caption => Ui.Text(caption, "Strong", align: HorizontalAlignment.Center).Grow())])).Tall();
+      strip.Alignment = BoxContainer.AlignmentMode.Center;
+      foreach (var part in (Control[])[story, strip]) page.AddChild(part);
+    }
+    else foreach (var part in (Control[])[picture, story]) page.AddChild(part);
     if (entry.Measures.Count > 0) page.AddChild(Numbers(entry.Measures));
     foreach (var section in entry.Sections.Where(section => section.Aside)) page.AddChild(Print(section, paint));
     return page;
   }
 
-  private Control Back(RuleEntry entry, Color paint) => Ui.Column(GAP, [.. entry.Sections.Where(section => !section.Aside).Select(section => Print(section, paint))]);
+  private Control Back(RuleEntry entry, Color paint) {
+    var sections = entry.Sections.Where(section => !section.Aside).ToList();
+    return Ui.Column(sections.Sum(section => section.Passages.Count(passage => passage is Fact)) >= MANY_FACTS ? NARROW_GAP : GAP, [.. sections.Select(section => Print(section, paint))]);
+  }
 
   private VBoxContainer Print(Section section, Color paint) {
-    var column = Ui.Column(6);
+    var column = Ui.Column(4);
     if (section.Title.Length > 0) column.AddChild(Head(section.Title, paint));
     var facts = section.Passages.OfType<Fact>().ToList();
     foreach (var passage in section.Passages) {
       if (passage is Fact fact) {
         // They are written all together, one below the other.
-        if (fact == facts[0]) column.AddChild(facts.All(one => one.Name.Length <= SHORT_NAME) ? Table(facts) : List(facts));
+        if (fact == facts[0]) column.AddChild(facts.All(one => one.Name.Length <= SHORT_NAME && one.Meaning.Length <= SHORT_MEANING) ? Table(facts) : List(facts));
         continue;
       }
       column.AddChild(passage switch {
-        Words words => Ui.Paragraph(words.Text),
-        Cards { Small: true } cards => Grid(cards.To.Select(link => Cell(link.Id))),
+        Words words => Tight(Ui.Paragraph(words.Text)),
+        Cards { Small: true } cards => ColumnsFor(cards.To.Count) is var columns ? Grid(cards.To.Select(link => Cell(link.Id, link.Of, columns)), columns) : null!,
         Cards cards => Chips(cards.To),
         Versus versus => Sides(versus),
         Figures figures => Gifts(figures.Of),
@@ -80,15 +95,21 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
 
   // Words --------------------------------------------------------------------------------------------------------------------
 
+  /// <summary>Lines as close to each other as in the tables.</summary>
+  private static Label Tight(Label paragraph) {
+    paragraph.AddThemeConstantOverride("line_spacing", 0);
+    return paragraph;
+  }
+
   private static GridContainer Table(List<Fact> facts) {
     var table = new GridContainer { Columns = 2, MouseFilter = Control.MouseFilterEnum.Ignore };
     table.AddThemeConstantOverride("h_separation", 12);
-    table.AddThemeConstantOverride("v_separation", 4);
+    table.AddThemeConstantOverride("v_separation", 0);
     foreach (var fact in facts) {
       var name = Ui.Text(fact.Name, "Strong");
       name.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
       table.AddChild(name);
-      var meaning = Ui.Paragraph(fact.Meaning);
+      var meaning = Tight(Ui.Paragraph(fact.Meaning));
       meaning.Paint(UiTheme.InkSoft);
       table.AddChild(meaning);
     }
@@ -136,7 +157,7 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
       var words = Ui.Column(-4, name).Grow();
       words.Alignment = BoxContainer.AlignmentMode.Center;
       if (link.Note.Length > 0) words.AddChild(Ui.Text(link.Note, "Caption"));
-      var picture = Ui.Picture(_plates.Small(link.Id), CHIP_PICTURE, CHIP_PICTURE);
+      var picture = Ui.Picture(_plates.Small(link.Id, link.Of), CHIP_PICTURE, CHIP_PICTURE);
       picture.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
       var content = Ui.Margin(6, 0, 6, 0, Ui.Row(8, picture, words));
       var chip = Clickable(link.Id, _chip);
@@ -148,20 +169,31 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
     return grid;
   }
 
-  /// <summary>A picture with its name below: they stand next to each other like pieces in a box.</summary>
-  private Button Cell(string id) {
+  /// <summary>How many next to each other: as few lines as possible, and then as few empty places as possible.</summary>
+  private static int ColumnsFor(params int[] counts) =>
+    Enumerable.Range(COLUMNS - 1, 2).MinBy(columns => counts.Sum(count => (count + columns - 1) / columns) is var lines ? (lines, (lines * columns) - counts.Sum()) : default);
+
+  /// <summary>A picture with its name below, on two lines if it's long: they stand next to each other like pieces in a box.</summary>
+  private Button Cell(string id, TribeType? of, int columns, float height = CELL_HEIGHT) {
     var name = Ui.Paragraph(book[id]?.Name ?? id, "CardName", HorizontalAlignment.Center);
     (name.AutowrapMode, name.VerticalAlignment) = (TextServer.AutowrapMode.Word, VerticalAlignment.Top);
     name.AddThemeConstantOverride("line_spacing", -6);
-    var content = Ui.Column(-2, Ui.Picture(_plates.Small(id), CELL_PICTURE, CELL_PICTURE).Centered(), name);
+    return Cell(id, of, name, CELL_PICTURE + ((height - CELL_HEIGHT) * 0.8f), new Vector2(BookPage.Room.X / columns, height));
+  }
+
+  /// <summary>One with a short name, and not so tall.</summary>
+  private Button ShortCell(string id, float width) => Cell(id, null, Ui.Text(book[id]?.Name ?? id, "Caption", UiTheme.Ink, HorizontalAlignment.Center), SHORT_CELL - 21f, new Vector2(width, SHORT_CELL));
+
+  private Button Cell(string id, TribeType? of, Label name, float side, Vector2 size) {
+    var content = Ui.Column(-2, Ui.Picture(_plates.Small(id, of), side, side).Centered(), name);
     var cell = Clickable(id, null);
-    cell.CustomMinimumSize = new Vector2(BookPage.Room.X / COLUMNS, CELL_HEIGHT);
+    cell.CustomMinimumSize = size;
     cell.AddChild(content);
     content.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
     return cell;
   }
 
-  private static GridContainer Grid(IEnumerable<Button> cells, int columns = COLUMNS) {
+  private static GridContainer Grid(IEnumerable<Button> cells, int columns) {
     var grid = new GridContainer { Columns = columns, MouseFilter = Control.MouseFilterEnum.Ignore };
     foreach (var side in (string[])["h_separation", "v_separation"]) grid.AddThemeConstantOverride(side, 0);
     foreach (var cell in cells) grid.AddChild(cell);
@@ -170,12 +202,13 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
 
   /// <summary>Who to look for on the first line, who to avoid on the second.</summary>
   private VBoxContainer Sides(Versus versus) {
+    const float NAME = 58f;
     HBoxContainer Side(string title, IReadOnlyList<Link> others, string nobody) {
-      var name = Ui.Paragraph(title, "Strong");
-      (name.SizeFlagsHorizontal, name.CustomMinimumSize) = (Control.SizeFlags.ShrinkBegin, new Vector2(BookPage.Room.X - (BookPage.Room.X / COLUMNS * Versus.MOST), 0f));
-      return Ui.Row(0, name, others.Count > 0 ? Grid(others.Select(link => Cell(link.Id)), Versus.MOST) : Ui.Paragraph(nobody, "Caption"));
+      var name = Ui.Text(title, "Strong");
+      name.CustomMinimumSize = new Vector2(NAME, 0f);
+      return Ui.Row(0, name, others.Count > 0 ? Grid(others.Select(link => ShortCell(link.Id, (BookPage.Room.X - NAME) / Versus.MOST)), Versus.MOST) : Ui.Paragraph(nobody, "Caption"));
     }
-    return Ui.Column(0, Side("Good against", versus.Good, "Nobody."), Side("Bad against", versus.Bad, "Nobody, as long as it's one at a time."));
+    return Ui.Column(2, Side("Beats", versus.Good, "Nobody."), Side("Fears", versus.Bad, "Nobody, as long as they come one at a time."));
   }
 
   private HBoxContainer Gifts(IReadOnlyList<Figure> gifts) => Ui.Row(8, [.. gifts.Select(gift => {
@@ -188,7 +221,7 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
 
   private Control Title() {
     var name = Ui.Text("The Rulebook", "Display", align: HorizontalAlignment.Center).Sized(52);
-    var words = Ui.Paragraph("Keep it next to the board, and don't read it all at once.", align: HorizontalAlignment.Center).Sized(19);
+    var words = Ui.Paragraph("Keep it next to the board. It doesn't mind the crumbs.", align: HorizontalAlignment.Center).Sized(18);
     var hint = Ui.Row(8, Ui.Pill("F1", UiTheme.Walnut), Ui.Text("opens it wherever you are")).Centered();
     return Ui.Column(10, new Control { CustomMinimumSize = new Vector2(0f, 6f) }, Ui.Picture(PortraitStudio.Wordmark(), 0f, 70f), name, Ui.Picture(_plates.Cover(), 0f, 200f).Tall(), words, hint);
   }
@@ -210,15 +243,41 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
 
   /// <summary>The beginning of a chapter: everything in it, ready to be picked.</summary>
   private Control Shelves(IReadOnlyList<Shelf> shelves, Chapter chapter, bool left, bool isFirst) {
-    var page = Ui.Column(GAP - 4);
-    if (left && isFirst) page.AddChild(Ui.Row(12, Ui.Token(chapter.TokenOf(), 54f), Ui.Column(-6, Ui.Text(chapter.TitleOf(), "Title").Sized(38), Ui.Text(chapter.PromiseOf(), "Caption"))));
+    var page = Ui.Column(8);
+    if (left && isFirst) page.AddChild(Ui.Row(12, Ui.Token(chapter.TokenOf(), 54f), Ui.Column(-6, Ui.Text(chapter.TitleOf(), "Title").Sized(38), Ui.Paragraph(chapter.PromiseOf(), "Caption")).Grow()));
+    // The fewer they are, the larger.
+    var columns = ColumnsFor([.. shelves.Select(shelf => shelf.Ids.Count)]);
+    var taken = (left && isFirst ? 70f : 0f) + (shelves.Count * 46f);
+    var height = Mathf.Clamp((BookPage.Room.Y - taken) / Math.Max(1, shelves.Sum(shelf => (shelf.Ids.Count + columns - 1) / columns)), CELL_HEIGHT - 2f, LARGE_CELL);
     foreach (var shelf in shelves) {
+      if (shelf.Root is { } root) {
+        page.AddChild(Branch(root, shelf.Ids, chapter.PaintOf()));
+        continue;
+      }
       var column = Ui.Column(2);
       if (shelf.Title.Length > 0) column.AddChild(Head(shelf.Title, chapter.PaintOf()));
-      column.AddChild(chapter == Chapter.Rules ? Lines(shelf.Ids) : Grid(shelf.Ids.Select(Cell)));
+      column.AddChild(chapter == Chapter.Rules ? Lines(shelf.Ids) : Grid(shelf.Ids.Select(id => Cell(id, null, columns, height)), columns));
       page.AddChild(column);
     }
     return page;
+  }
+
+  /// <summary>The technology that a branch begins with, and the two ways that go on from there.</summary>
+  private VBoxContainer Branch(string root, IReadOnlyList<string> steps, Color paint) {
+    var content = Ui.Margin(8, 0, 10, 0, Ui.Row(10, Ui.Picture(_plates.Small(root), 46f, 46f), Head(book[root]!.Name, paint)));
+    var first = Clickable(root, _chip);
+    first.CustomMinimumSize = new Vector2(0f, 50f);
+    first.AddChild(content);
+    content.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+    var next = Grid(steps.Select(id => ShortCell(id, BookPage.Room.X / BRANCHES)), BRANCHES);
+    for (var i = 0; i < steps.Count; i += 2) {
+      var arrow = Ui.Icon("chevron", 18f, UiTheme.InkFaint);
+      next.GetChild(i).AddChild(arrow);
+      arrow.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
+      (arrow.OffsetLeft, arrow.OffsetRight, arrow.OffsetTop, arrow.OffsetBottom) = (-9f, 9f, 22f, 40f);
+      (arrow.PivotOffset, arrow.RotationDegrees) = (new Vector2(9f, 9f), -90f);
+    }
+    return Ui.Column(6, first, next);
   }
 
   /// <summary>Lessons have an order: a number says which one comes next.</summary>

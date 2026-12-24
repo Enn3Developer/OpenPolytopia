@@ -89,6 +89,12 @@ public partial class PortraitStudio : Node {
     return Take(key, pose, pitch, film);
   }
 
+  /// <summary>Lets go of the big pictures: nobody is looking at them any more.</summary>
+  public static void ForgetPlates() {
+    foreach (var key in _plates) _album.Remove(key);
+    _plates.Clear();
+  }
+
   private static ImageTexture Take(string key, Func<ModelLibrary, Node3D> pose, float pitch, Vector2I? film = null) {
     if (_album.TryGetValue(key, out var print)) return print;
     print = ImageTexture.CreateFromImage(Image.CreateEmpty(BLANK, BLANK, false, Image.Format.Rgba8));

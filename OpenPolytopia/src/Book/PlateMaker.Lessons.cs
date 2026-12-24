@@ -33,7 +33,7 @@ internal sealed partial class PlateMaker {
           .Put("resources/fish", 2, 1, yaw: 30f, size: 1.15f).Farm(0, 2).Farm(1, 2).Put("fruit/*", 2, 2, yaw: 40f, size: 1.22f).Border(null, land);
       }
       case Lessons.GIFTS:
-        return Film().City(0, 2, 1).City(1, 1, 3).City(2, 0, 5, wall: true);
+        return On("..", "..").City(0, 0, 5, capital: true, wall: true).City(1, 0, 3).City(0, 1, 1).Put("ground/*", 1, 1);
       case Lessons.LEARNING:
         return Film().Put("fruit/*", 0, 2, yaw: 40f, size: 1.22f).Farm(1, 1).Windmill(2, 0);
       case Lessons.TRAINING:

@@ -133,7 +133,7 @@ internal sealed partial class Almanac {
     var crop = type == BuildingType.Fungi ? BuildingType.Farm : type;
     if (Buildings[type]!.AdjacentTo is { } feeder) {
       next.Add(new Link(IdOf(feeder), "Around it"));
-      if (feeder == BuildingType.Farm) next.Add(new Link(IdOf(BuildingType.Fungi), "Around it"));
+      if (feeder == BuildingType.Farm) next.Add(new Link(IdOf(BuildingType.Fungi), "For Cymanti"));
       next.Add(new Link(IdOf(BuildingType.Market), "Sells the work"));
     }
     next.AddRange(_buildingTypes.Where(other => Buildings[other]?.AdjacentTo == crop).Select(other => new Link(IdOf(other), "Next to it")));
@@ -153,14 +153,14 @@ internal sealed partial class Almanac {
       (own ? one.Tribe == tribe : one.NotFor?.Contains(tribe) == true)).Cast<BuildingType?>().FirstOrDefault();
     if (building.Tribe is { } only) {
       List<Link> cards = [new(IdOf(only), "The only ones")];
-      if (Same(only, own: false) is { } common) cards.Add(new Link(IdOf(common), "What the others have"));
-      return new Section("Who builds it", new Cards(cards));
+      if (Same(only, own: false) is { } common) cards.Add(new Link(IdOf(common), "For the others"));
+      return new Section("Who builds it", new Cards(cards)) { Aside = true };
     }
     if (building.NotFor is not { Length: > 0 } strangers) return null;
     return new Section("What others have instead", new Cards([.. strangers.Select(tribe =>
       Same(tribe, own: true) is { } other ? new Link(IdOf(other), TechCatalog.TribeName(tribe))
       // Elyrion have better plans for the animals.
-      : type == BuildingType.Hunting ? new Link(IdOf(TroopType.Polytaur), TechCatalog.TribeName(tribe)) : new Link(IdOf(tribe), "Nothing"))]));
+      : type == BuildingType.Hunting ? new Link(IdOf(TroopType.Polytaur), TechCatalog.TribeName(tribe)) : new Link(IdOf(tribe), "Nothing"))])) { Aside = true };
   }
 
   // Land ----------------------------------------------------------------------------------------------------------------

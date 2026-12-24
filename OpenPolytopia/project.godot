@@ -23,6 +23,7 @@ config/icon="res://assets/ui/icon.png"
 Settings="*res://src/Settings.cs"
 Sound="*res://src/Game/SoundManager.cs"
 Music="*res://src/Game/MusicPlayer.cs"
+Rulebook="*res://src/Book/Rulebook.cs"
 
 [debug]
 

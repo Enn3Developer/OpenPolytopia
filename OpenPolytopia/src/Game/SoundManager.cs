@@ -18,7 +18,7 @@ public partial class SoundManager : Node {
   private const double SAMPLE_DURATION = 1.0 / SAMPLE_RATE;
   private const double TWO_PI = Math.PI * 2.0;
   private const int POOL_SIZE = 8;
-  private const int CLIP_COUNT = 17;
+  private const int CLIP_COUNT = 18;
   private const double MAX_CLIP_DURATION_SECONDS = 0.92;
   private const double MAX_SAMPLE_SCALE = 32000.0;
 
@@ -42,6 +42,7 @@ public partial class SoundManager : Node {
     Error = 14,
     Victory = 15,
     Defeat = 16,
+    Page = 17,
   }
 
   private readonly AudioStreamPlayer[] _players = new AudioStreamPlayer[POOL_SIZE];
@@ -116,6 +117,9 @@ public partial class SoundManager : Node {
 
   /// <summary>Plays a solemn descending minor chord.</summary>
   public void PlayDefeat() => PlayClip(SoundClip.Defeat, 0.0f);
+
+  /// <summary>Plays a sheet of paper that is turned over and falls on the others.</summary>
+  public void PlayPage() => PlayClip(SoundClip.Page, 0.09f);
 
   private void PlayClip(SoundClip clip, float pitchJitter, float volume = 0f) {
     if (_clips.Length == 0) return;
@@ -291,6 +295,7 @@ public partial class SoundManager : Node {
     clips[(int)SoundClip.Error] = BuildError(scratch);
     clips[(int)SoundClip.Victory] = BuildVictory(scratch);
     clips[(int)SoundClip.Defeat] = BuildDefeat(scratch);
+    clips[(int)SoundClip.Page] = BuildPage(scratch, random);
     return clips;
   }
 
@@ -299,6 +304,15 @@ public partial class SoundManager : Node {
     AddTone(buffer, 0.0, 0.055, 680.0, 510.0, 0.78, 0.002, 72.0, 0.30, 0.14, 0.0, 1.9);
     AddFilteredNoise(buffer, random, 0.0, 0.012, 0.32, 0.001, 280.0, 3200.0, 900.0);
     return FinalizeClip(buffer, 0.44, 1.15);
+  }
+
+  private static AudioStreamWav BuildPage(double[] scratch, Random random) {
+    var buffer = PrepareScratch(scratch, 0.62);
+    // It is pulled up, it brushes through the air, and it lands with all of its width.
+    AddFilteredNoise(buffer, random, 0.0, 0.17, 0.30, 0.055, 15.0, 6800.0, 1900.0);
+    AddFilteredNoise(buffer, random, 0.10, 0.34, 0.24, 0.16, 6.0, 4200.0, 1100.0);
+    AddFilteredNoise(buffer, random, 0.43, 0.16, 0.42, 0.012, 30.0, 2600.0, 260.0);
+    return FinalizeClip(buffer, 0.34, 1.0);
   }
 
   private static AudioStreamWav BuildSelect(double[] scratch) {

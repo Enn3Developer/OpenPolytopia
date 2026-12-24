@@ -27,6 +27,10 @@ internal sealed partial class PlateMaker(Almanac book, TribeType tribe, Color co
 
   // Small ----------------------------------------------------------------------------------------------------------------
 
+  /// <param name="id">What it is a picture of.</param>
+  /// <param name="of">Whose version of it, if it isn't the one of the reader.</param>
+  public Texture2D Small(string id, TribeType? of) => of is { } other ? new PlateMaker(book, other, color).Small(id) : Small(id);
+
   public Texture2D Small(string id) {
     var (shelf, name) = id.Split('/') is [var one, var two] ? (one, two) : ("", id);
     return shelf switch {
@@ -62,13 +66,19 @@ internal sealed partial class PlateMaker(Almanac book, TribeType tribe, Color co
     _ => throw new ArgumentOutOfRangeException(nameof(land), land, null),
   };
 
-  /// <summary>The first thing that it gives, as on its card.</summary>
+  /// <summary>What it gives, as on its card; where there are more things, one that only its tribe has.</summary>
   private Texture2D SmallTech(string id, string tech) => tech switch {
     TechIds.CLIMBING => Portraits.Terrain(TileKind.Mountain, tribe),
     TechIds.FOREST_MAGIC => PortraitStudio.Unit(TroopType.Polytaur, TribeType.Elyrion, color),
     TechIds.DRAGON_TAMING => PortraitStudio.Unit(TroopType.BabyDragon, TribeType.Elyrion, color),
     "polarism" => PortraitStudio.Model("terrain/ice", color),
-    _ => GiftsOf(id).FirstOrDefault() is { } first ? Small(first) : PortraitStudio.Token("book"),
+    _ => GiftsOf(id).OrderByDescending(IsOfOneTribe).FirstOrDefault() is { } gift ? Small(gift) : PortraitStudio.Token("book"),
+  };
+
+  private bool IsOfOneTribe(string gift) => gift.Split('/') switch {
+    ["unit", var name] => book.Troops[Enum.Parse<TroopType>(name)].Tribe != null,
+    ["building", var name] => book.Buildings[Enum.Parse<BuildingType>(name)]!.Tribe != null,
+    _ => false,
   };
 
   private IEnumerable<string> GiftsOf(string tech) => book[tech]?.Sections[0].Passages.OfType<Cards>().SelectMany(cards => cards.To).Select(link => link.Id) ?? [];

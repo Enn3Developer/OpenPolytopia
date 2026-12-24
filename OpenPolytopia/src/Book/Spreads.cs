@@ -5,7 +5,12 @@ using System.Linq;
 using Common;
 
 /// <summary>Entries that stand together on the first pages of a chapter.</summary>
-internal sealed record Shelf(string Title, IReadOnlyList<string> Ids);
+/// <param name="Title">What they have in common.</param>
+/// <param name="Ids">Their names, in order.</param>
+/// <param name="Root">The entry that opens the way to the others, which then come in pairs: a step and the next one.</param>
+internal sealed record Shelf(string Title, IReadOnlyList<string> Ids, string? Root = null) {
+  public IEnumerable<string> Leads => Root is { } root ? Ids.Prepend(root) : Ids;
+}
 
 /// <summary>Two pages that are open at the same time: either about one entry, or with many of them to choose from.</summary>
 /// <param name="Id">The entry, or the chapter as <c>chapter/Units</c>.</param>
@@ -15,7 +20,7 @@ internal sealed record Spread(string Id, Chapter? Chapter) {
   public IReadOnlyList<Shelf> Left { get; init; } = [];
   public IReadOnlyList<Shelf> Right { get; init; } = [];
 
-  public IEnumerable<string> Leads => Entry?.Leads ?? Left.Concat(Right).SelectMany(shelf => shelf.Ids);
+  public IEnumerable<string> Leads => Entry?.Leads ?? Left.Concat(Right).SelectMany(shelf => shelf.Leads);
 }
 
 /// <summary>The rulebook as it is bound: which pages come after which.</summary>
@@ -54,7 +59,11 @@ internal sealed class Spreads {
         [Lands("Places", Land.Village, Land.City, Land.Ruin, Land.Lighthouse, Land.Fog),
          new Shelf("What covers it", [Almanac.IdOf(Land.Ice), Almanac.IdOf(Land.Flooded), Almanac.IdOf(Land.Spores), Almanac.IdOf(BuildingType.Algae), Almanac.IdOf(BuildingType.Fungi)])]));
 
-    Shelf Branch(BranchType branch) => Techs(TechCatalog.TechDisplayName(book.Branch(branch)[0]), book.Branch(branch));
+    Shelf Branch(BranchType branch) {
+      var techs = book.Branch(branch);
+      IEnumerable<string> After(int slot) => Enumerable.Range(0, techs.Count).Where(next => SubTreeTech.ParentOf(next) == slot).SelectMany(next => After(next).Prepend(techs[next]));
+      return Techs(TechCatalog.TechDisplayName(techs[0]), After(0)) with { Root = Almanac.IdOfTech(techs[0]) };
+    }
     Shelf OwnTechs(TribeType tribe) => Techs($"Only {TechCatalog.TribeName(tribe)}", book.OwnTechs(tribe).Select(own => own.Id));
     Begin(book, Chapter.Tech,
       ([Branch(BranchType.Climbing), Branch(BranchType.Fishing), Branch(BranchType.Hunting)], [Branch(BranchType.Riding), Branch(BranchType.Organization)]),

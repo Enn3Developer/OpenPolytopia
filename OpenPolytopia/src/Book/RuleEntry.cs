@@ -1,6 +1,7 @@
 namespace OpenPolytopia;
 
 using System.Collections.Generic;
+using Common;
 
 /// <summary>The chapters of the rulebook, in the order they are bound.</summary>
 internal enum Chapter { Rules, Units, Buildings, Land, Tech, Tribes }
@@ -13,8 +14,8 @@ internal enum Land {
 /// <summary>A number in an entry: the miniature that stands for it, its name, how much it is.</summary>
 internal readonly record struct Measure(string Token, string Name, string Value);
 
-/// <summary>Another entry to go to, with a few words about why.</summary>
-internal readonly record struct Link(string Id, string Note = "");
+/// <summary>Another entry to go to, with a few words about why, and the tribe whose version of it the picture shows.</summary>
+internal readonly record struct Link(string Id, string Note = "", TribeType? Of = null);
 
 /// <summary>One thing said in a section.</summary>
 internal abstract record Passage;
@@ -58,6 +59,8 @@ internal sealed record Section(string Title, params Passage[] Passages) {
 /// <param name="Kind">What kind of thing it is, in a couple of words.</param>
 /// <param name="Story">A sentence or two to get to know it.</param>
 internal sealed record RuleEntry(string Id, Chapter Chapter, string Name, string Kind, string Story) {
+  /// <summary>What is written below the big picture, where it is made of several ones in a row.</summary>
+  public IReadOnlyList<string> Captions { get; init; } = [];
   public IReadOnlyList<Measure> Measures { get; init; } = [];
   public IReadOnlyList<Section> Sections { get; init; } = [];
   /// <summary>Other words that somebody could look for.</summary>

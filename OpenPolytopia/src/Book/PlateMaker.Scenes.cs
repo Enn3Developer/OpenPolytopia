@@ -44,7 +44,7 @@ internal sealed partial class PlateMaker {
       case TroopType.Centipede or TroopType.Segment:
         return Crawl(On("f.", ".."));
       case TroopType.MindBender or TroopType.Siren or TroopType.Shaman:
-        return On("..", "..").Unit(TroopType.Warrior, 1, 0, 200f, TribeType.Bardur, Rival, 0.1f, -0.1f).Put("ground/*", 0, 0, size: 1.3f).Hero(type, 1, 1, yaw, -0.2f, 0.1f);
+        return On("..", "..").Unit(TroopType.Warrior, 1, 0, SIDEWAYS - 24f, TribeType.Bardur, Rival, 0.1f, -0.1f).Put("ground/*", 0, 0, size: 1.3f).Hero(type, 1, 1, yaw, -0.2f, 0.1f);
       case TroopType.LivingIsland:
         return On("~~", "~~").Put("terrain/algae", 0, 0, size: 1f).Hero(type, 1, 1, yaw, -0.3f, -0.3f);
       case TroopType.Polytaur:

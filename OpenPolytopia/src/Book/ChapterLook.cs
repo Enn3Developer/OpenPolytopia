@@ -6,11 +6,11 @@ using Godot;
 internal static class ChapterLook {
   private static readonly (string Tab, string Title, string Token, Color Paint, string Promise)[] _looks = [
     ("Rules", "How to play", "rulebook", Color.FromHtml("#B97A1C"), "From the first turn to the last, a little at a time."),
-    ("Units", "Units", "sword", Color.FromHtml("#B2453A"), "Everybody who can stand on the board, and a few who float."),
+    ("Units", "Units", "sword", Color.FromHtml("#B2453A"), "Everybody on the board, and a few who float."),
     ("Buildings", "Buildings", "hammer", Color.FromHtml("#C0662A"), "What a city can do with its land."),
     ("Land", "Land", "sapling", Color.FromHtml("#4F8037"), "What is under your feet, and what grows on it."),
     ("Tech", "Technologies", "book", Color.FromHtml("#2F6F93"), "What there is to learn, and what it's good for."),
-    ("Tribes", "Tribes", "crown", Color.FromHtml("#7A4F96"), "Who is who, and what they have brought along."),
+    ("Tribes", "Tribes", "crown", Color.FromHtml("#7A4F96"), "Who is who, and what they bring along."),
   ];
 
   public static string TabOf(this Chapter chapter) => _looks[(int)chapter].Tab;
