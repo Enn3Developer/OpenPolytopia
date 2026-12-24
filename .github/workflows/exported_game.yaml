@@ -1,0 +1,133 @@
+# cspell:words codesign
+name: Exported Game
+
+# What the players download is not what the developers run: it has the assets in a package, and the libraries of one system.
+# Here the game is exported for real, and then it plays the beginning of a match by itself, server and database included.
+on:
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: exported-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_NOLOGO: true
+
+jobs:
+  export:
+    name: Export (${{ matrix.preset }})
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { preset: Linux, os: ubuntu-latest, output: OpenPolytopia.x86_64, artifact: linux }
+          - { preset: Windows Desktop, os: ubuntu-latest, output: OpenPolytopia.exe, artifact: windows }
+          - { preset: macOS, os: macos-latest, output: OpenPolytopia.app, artifact: macos }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          lfs: true
+          submodules: 'recursive'
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet Packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore Dependencies
+        run: dotnet restore
+
+      - name: Setup Godot
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: global.json
+          use-dotnet: true
+          include-templates: true
+
+      - name: Generate .NET Bindings
+        run: |
+          cd OpenPolytopia
+          godot --headless --build-solutions --quit || exit 0
+
+      - name: Import Assets
+        run: |
+          cd OpenPolytopia
+          godot --headless --import || exit 0
+
+      - name: Export Game
+        env:
+          PRESET: ${{ matrix.preset }}
+          OUTPUT: ${{ matrix.output }}
+        run: |
+          mkdir -p out
+          cd OpenPolytopia
+          godot --headless --export-release "${PRESET}" "${GITHUB_WORKSPACE}/out/${OUTPUT}"
+          ls -la ../out
+
+      # Signed like the release does, or macOS would not even start it.
+      - name: Sign for macOS
+        if: matrix.preset == 'macOS'
+        run: |
+          find out/OpenPolytopia.app/Contents -type f \( -name "*.dylib" -o -name "*.so" \) -exec codesign --force --sign - {} \;
+          codesign -d --entitlements out/entitlements.plist --xml out/OpenPolytopia.app
+          codesign --force --deep --sign - --entitlements out/entitlements.plist out/OpenPolytopia.app
+          codesign -vvv --deep --strict out/OpenPolytopia.app
+
+      - name: Play
+        if: matrix.preset != 'Windows Desktop'
+        env:
+          PRESET: ${{ matrix.preset }}
+        run: |
+          game=out/OpenPolytopia.x86_64
+          [[ "${PRESET}" == macOS ]] && game=out/OpenPolytopia.app/Contents/MacOS/OpenPolytopia
+          "${game}" --headless --audio-driver Dummy --log-file "${PWD}/check.log" -- --self-check
+          grep -q "SELF CHECK PASSED" check.log
+
+      - name: Keep the Windows Game
+        if: matrix.preset == 'Windows Desktop'
+        uses: actions/upload-artifact@v7
+        with:
+          name: exported-windows
+          path: out
+          retention-days: 1
+          if-no-files-found: error
+
+  windows:
+    name: Play (Windows)
+    needs: export
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Get the Windows Game
+        uses: actions/download-artifact@v8
+        with:
+          name: exported-windows
+          path: out
+
+      - name: Play
+        run: |
+          ls -la out
+          # It has no console: what it says is in the log.
+          ./out/OpenPolytopia.exe --headless --audio-driver Dummy --log-file check.log -- --self-check || echo "It ended with an error"
+          cat check.log
+          grep -q "SELF CHECK PASSED" check.log

@@ -19,6 +19,11 @@ public partial class Main : Node2D {
       return;
     }
 #endif
+    if (SelfCheck.IsAsked) {
+      // It stays there while the scenes come and go.
+      GetTree().Root.CallDeferred(Node.MethodName.AddChild, new SelfCheck { Name = "SelfCheck" });
+      return;
+    }
     CallDeferred(nameof(RunScene));
   }
 
