@@ -30,7 +30,7 @@ public static class Shelf {
 
   /// <summary>What touches the table: wood on wood.</summary>
   private static IEnumerable<Effect> OnTheTable(Band band) {
-    var (guitar, marimba) = (band.Guitar(0.45).Instrument, band.Marimba().Instrument);
+    var guitar = band.Guitar(0.45).Instrument;
 
     yield return new Effect("click", 4, 0.25, -25, (take, i) => take
       .Hit(Stick(Pick(i, 0.1, 0.5, 0.9, 0.3)), 0, -3, Pick(i, 0.80, 0.74, 0.84, 0.70), 0.05, 250, 4500)
@@ -42,12 +42,12 @@ public static class Shelf {
       .Hit(Hoop(87, 0.4), 0.060 + (0.006 * i), -14, 1.2, 0.08, 150, 3500)
       .Shake(-1));
 
-    yield return new Effect("select", 3, 0.40, -19.5, (take, i) => {
+    yield return new Effect("select", 3, 0.42, -19.5, (take, i) => {
       // A finger on a piece, and the piece that comes up.
-      var up = Pick(i, 0.060, 0.065, 0.056);
-      take.Hit(Hoop(87, Pick(i, 0.4, 0.95, 0.4)), 0, -3, 1.10, 0.07, 150, 3000).Hit(Side(0.1), 0, -8, 0.9, 0.04, 250, 3500);
-      take.Hit(Hoop(87, Pick(i, 0.95, 0.4, 0.95)), up, 0, 1.42, 0.06, 200, 3600).Hit(Side(0.5), up, -7, 1.1, 0.04, 250, 4000);
-      take.Shake(-5).Play(new Muffled(marimba, 0.20), -3, N("E4", 0, 0.1, 0.5), N("A4", up, 0.12, Pick(i, 0.62, 0.58, 0.66)));
+      var up = Pick(i, 0.062, 0.067, 0.058);
+      take.Hit(Stick(Pick(i, 0.1, 0.5, 0.9)), 0, -2, Pick(i, 0.55, 0.53, 0.57), 0.06, 200, 3200).Hit(Hoop(87, 0.4), 0, -3, 1, 0.07, 120, 2600);
+      take.Hit(Stick(Pick(i, 0.5, 0.9, 0.1)), up, 0, Pick(i, 0.68, 0.66, 0.70), 0.06, 200, 3600).Hit(Hoop(87, 0.95), up, -2, 1.22, 0.07, 150, 3000);
+      take.Shake(-3);
     }) { Room = -10 };
 
     yield return new Effect("move", 4, 0.55, -20, (take, i) => {
