@@ -86,11 +86,14 @@ public static class Table {
   private static Mesh Pencil() => Mesh.Of(
     Lathe(6, Mustard, 0, (0, 0, Ink), (.018, .050, Birch), (.075, .230, Mustard), (.075, 2.30, Steel), (.078, 2.31, Steel), (.078, 2.45, Rose), (.070, 2.46), (.066, 2.60), (.030, 2.64)).Smooth(false).Tip(90).Lift(.066));
 
-  private static Mesh Compass() {
+  private static Mesh Compass() =>
+    CompassFace().Add(Plate([(0, -.26), (.030, 0), (0, .26), (-.030, 0)], .012, Steel, .004).Tip(90).Turn(28).Lift(.176), Lathe(10, Gold, .003, (.030, .160), (.020, .196)));
+
+  /// <summary>All of it but the needle.</summary>
+  internal static Mesh CompassFace() {
     var m = Mesh.Of(Lathe(28, Brass, .012, (.420, 0), (.450, .040), (.450, .110), (.400, .150)), Lathe(28, Cream, 0, (.385, .152), (0, .153)), Torus(.395, .018, Gold, 28, 6).Lift(.152));
     for (var i = 0; i < 4; i++) m.Add(Plate([(0, .030), (.040, .070), (0, .300), (-.040, .070)], .010, i == 0 ? Crimson : Ink, .002).Tip(90).Turn(i * 90).Lift(.158));
     for (var i = 0; i < 24; i++) m.Add(Shapes.Block(.008, .004, i % 6 == 0 ? .050 : .025, Ink, 0).Move(0, .154, .345).Turn(i * 15));
-    m.Add(Plate([(0, -.26), (.030, 0), (0, .26), (-.030, 0)], .012, Steel, .004).Tip(90).Turn(28).Lift(.176), Lathe(10, Gold, .003, (.030, .160), (.020, .196)));
     return m.Add(Torus(.075, .020, Brass, 14, 6).Tip(90).Turn(90).Move(0, .075, -.510), Peg(.030, .050, Brass, .004, 8).Tip(-90).Move(0, .075, -.430));
   }
 
@@ -121,7 +124,7 @@ public static class Table {
     return m.Add(Tube(Curve(4, (0, .470, -.310), (0, .480, -.480), (0, .300, -.540), (0, .130, -.460), (0, .130, -.310)), [.042], Sea, 8));
   }
 
-  private static Mesh Meeple(Paint paint) => Plate([(-.150, 0), (-.045, 0), (0, .075), (.045, 0), (.150, 0), (.110, .150), (.185, .165), (.180, .215), (.075, .235), (.080, .320), (.040, .360), (-.040, .360), (-.080, .320), (-.075, .235), (-.180, .215), (-.185, .165), (-.110, .150)], .110, paint, .018);
+  internal static Mesh Meeple(Paint paint) => Plate([(-.150, 0), (-.045, 0), (0, .075), (.045, 0), (.150, 0), (.110, .150), (.185, .165), (.180, .215), (.075, .235), (.080, .320), (.040, .360), (-.040, .360), (-.080, .320), (-.075, .235), (-.180, .215), (-.185, .165), (-.110, .150)], .110, paint, .018);
   private static Mesh Meeples() => Mesh.Of(Meeple(Crimson).Turn(35), Meeple(Sea).Turn(62).Move(.42, 0, -.12), Meeple(Mustard).Tip(-90).Turn(120).Move(.22, .055, .42));
 
   private static Mesh Notebook() {

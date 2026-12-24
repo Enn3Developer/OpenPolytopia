@@ -7,6 +7,9 @@ using Godot;
 internal sealed partial class SettingsWindow : Control {
   private const float SLIDER_WIDTH = 190f;
 
+  private static readonly (TableLight Light, string Name)[] _lights = [
+    (TableLight.LikeOutside, "Like outside"), (TableLight.Day, "Day"), (TableLight.Evening, "Evening"), (TableLight.Night, "Night"),
+  ];
   private static readonly (string Key, string Meaning)[] _keys = [
     ("Space", "Next unit that can act"),
     ("Enter", "End the turn"),
@@ -21,6 +24,7 @@ internal sealed partial class SettingsWindow : Control {
 
   private HSlider _music = null!, _effects = null!;
   private CheckBox _silence = null!, _fullscreen = null!, _lighter = null!, _follow = null!;
+  private OptionButton _light = null!;
   private Label _playing = null!;
   private Control _stage = null!;
   private bool _reading;
@@ -41,9 +45,16 @@ internal sealed partial class SettingsWindow : Control {
     _lighter = Check("Lighter graphics", on => Settings.Instance!.Lighter = on);
     _lighter.TooltipText = "No shadows and rougher edges, for slower computers";
     _follow = Check("Follow what the others do", on => Settings.Instance!.Follow = on);
+    _light = new OptionButton { FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand, CustomMinimumSize = new Vector2(SLIDER_WIDTH, 0f) };
+    foreach (var (light, name) in _lights) _light.AddItem(name, (int)light);
+    _light.TooltipText = "The light on the table follows the hour of your computer, or stays as you like it";
+    _light.ItemSelected += item => {
+      Settings.Instance!.Light = (TableLight)_light.GetItemId((int)item);
+      SoundManager.Instance?.PlayClick();
+    };
     _playing = Ui.Text("", "Caption");
     var music = Ui.Column(2, _music, _playing);
-    var choices = Ui.Column(13, Line("note", "Music", music), Line("bell", "Effects", _effects), Ui.Rule(), _silence, _fullscreen, _lighter, _follow);
+    var choices = Ui.Column(13, Line("note", "Music", music), Line("bell", "Effects", _effects), Line("torch", "Light", _light), Ui.Rule(), _silence, _fullscreen, _lighter, _follow);
 
     var keys = new GridContainer { Columns = 2, MouseFilter = MouseFilterEnum.Ignore };
     keys.AddThemeConstantOverride("h_separation", 14);
@@ -101,6 +112,7 @@ internal sealed partial class SettingsWindow : Control {
     (_music.Value, _effects.Value) = (settings.Music, settings.Effects);
     (_silence.ButtonPressed, _fullscreen.ButtonPressed) = (settings.Muted, settings.Fullscreen);
     (_lighter.ButtonPressed, _follow.ButtonPressed) = (settings.Lighter, settings.Follow);
+    _light.Select(_light.GetItemIndex((int)settings.Light));
     _reading = false;
   }
 

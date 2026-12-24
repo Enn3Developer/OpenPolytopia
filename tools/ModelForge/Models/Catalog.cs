@@ -15,6 +15,7 @@ public static class Catalog {
     .. Cities.All(),
     .. Terrain.All(),
     .. Table.All(),
+    .. TableParts.All(),
     .. Markers.All(),
     .. Tokens.All(),
     .. Wordmark.All(),

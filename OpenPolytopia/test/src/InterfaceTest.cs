@@ -59,7 +59,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestSettingsWindowFollowsTheSettings() => WithHost(host => {
     var settings = Settings.Instance!;
-    var (music, follow) = (settings.Music, settings.Follow);
+    var (music, follow, light) = (settings.Music, settings.Follow, settings.Light);
     try {
       var window = new SettingsWindow();
       host.AddChild(window);
@@ -73,12 +73,20 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
       slider.Value.ShouldBe(0.8, 0.001);
       All<CheckBox>(window).Single(box => box.Text.StartsWith("Follow", StringComparison.Ordinal)).ButtonPressed = !follow;
       settings.Follow.ShouldBe(!follow);
+
+      var lights = All<OptionButton>(window).ShouldHaveSingleItem();
+      Enumerable.Range(0, lights.ItemCount).Select(lights.GetItemText).ShouldBe(["Like outside", "Day", "Evening", "Night"]);
+      foreach (var choice in Enum.GetValues<TableLight>()) {
+        lights.EmitSignal(OptionButton.SignalName.ItemSelected, lights.GetItemIndex((int)choice));
+        settings.Light.ShouldBe(choice);
+        lights.GetSelectedId().ShouldBe((int)choice);
+      }
       window.Close();
       settings.Music = 0.1f;
       slider.Value.ShouldBe(0.8, 0.001, "A closed window has nothing to follow");
     }
     finally {
-      (settings.Music, settings.Follow) = (music, follow);
+      (settings.Music, settings.Follow, settings.Light) = (music, follow, light);
     }
   });
 

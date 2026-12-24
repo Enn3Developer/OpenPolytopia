@@ -62,6 +62,12 @@ public partial class Settings : Node {
     }
   }
 
+  /// <summary>Whether it's always the same time of the day on the table, or the one that it is outside.</summary>
+  public TableLight Light {
+    get => (TableLight)_file.GetValue(VIEW, "light", 0).AsInt32() is var light && Enum.IsDefined(light) ? light : TableLight.LikeOutside;
+    set => Keep(VIEW, "light", (int)value);
+  }
+
   /// <summary>Whether the camera goes where the other players act.</summary>
   public bool Follow {
     get => _file.GetValue(VIEW, "follow", true).AsBool();

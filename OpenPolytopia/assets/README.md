@@ -8,7 +8,7 @@ gaming table. Nothing is modelled in code: the game only loads the files in this
 | `models/` | Every piece of the board, one `.glb` each, with `palette.png` (the paints) and `grain.png` (the brush) |
 | `models/tokens/` | The little things used as icons in the interface: coin, heart, sword, book… |
 | `materials/`, `shaders/` | The look: paint, water, table, and the markers that move on the board |
-| `stage/` | Lights and camera of the board (`stage.tscn`) and of the portraits (`portrait.tscn`) |
+| `stage/` | Lights and camera of the board (`stage.tscn`) and of the portraits (`portrait.tscn`), and the looks of the room during the day (`look_*.tres`) |
 | `ui/theme.tres` | Every panel, button and text style of the interface |
 | `ui/icons/`, `ui/controls/`, `ui/fonts/` | Flat symbols, parts of the controls, and the carved font |
 | `music/` | The tunes, one `.wav` each, and who to thank for the instruments (`CREDITS.md`) |
@@ -65,6 +65,19 @@ A board of 30×30 has thousands of pieces on it. What keeps them cheap:
   up covered.
 - `paint_scenery.gdshader` and `paint.gdshader` are the same paint. The second one also knows about tired, hurt and
   poisoned pieces: change them together.
+
+## Changing the light
+
+The light on the table follows the hour of the computer. The game goes from one look of the room to the next, and each of
+them is a file to open in the inspector: `stage/look_morning.tres`, `look_day.tres`, `look_evening.tres` and
+`look_night.tres`. `look_moon.tres` is the night when somebody has put the candle out. They hold where the light comes from
+and its color, how dark and soft the shadows are, the sky that fills them, how the cloth looks around the board, and the
+veil that dims what is far from the candle.
+
+The day is the reference: its numbers are the ones of `stage.tscn` and of `table.gdshader`, and a test tells when they aren't.
+Whatever the hour, the colors of the players and of the biomes have to be as easy to tell apart as they are by day.
+
+To see another hour, or another day of the year, start the game with a date: `godot --path OpenPolytopia -- --date=2026-10-31T21:00`.
 
 ## Changing the interface
 
