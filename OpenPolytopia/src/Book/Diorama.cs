@@ -215,6 +215,14 @@ internal sealed class Diorama {
     return this;
   }
 
+  /// <summary>What is left of a unit that stands there, of all the health that it could have.</summary>
+  public Diorama Dial(TroopType type, int x, int y, uint health, uint of, float dx = 0f, float dz = 0f) {
+    var band = BoardRenderer.MakeDial(_models, type, of, (float)health / of).Node;
+    band.Position = Top(new Vector2I(x, y)) + new Vector3(dx, 0f, dz);
+    _root.AddChild(band);
+    return this;
+  }
+
   /// <summary>One of the signs that the board puts on the ground: where to go, who to attack.</summary>
   public Diorama Mark(string marker, int x, int y, Color color) {
     var mark = _models["markers/" + marker].Place(color, material: GD.Load<Material>("res://assets/materials/marker_still.tres"), castShadow: false);

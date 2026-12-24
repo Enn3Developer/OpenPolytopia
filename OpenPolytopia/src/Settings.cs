@@ -81,6 +81,12 @@ public partial class Settings : Node {
     set => Keep(VIEW, "follow", value);
   }
 
+  /// <summary>Whether the health of every unit is always written on it, and not only for those who ask.</summary>
+  public bool Numbers {
+    get => _file.GetValue(VIEW, "numbers", false).AsBool();
+    set => Keep(VIEW, "numbers", value);
+  }
+
   /// <summary>Whether the bots are allowed to say something during a match.</summary>
   public bool BotsTalk {
     get => _file.GetValue(PLAYER, "bots_talk", true).AsBool();

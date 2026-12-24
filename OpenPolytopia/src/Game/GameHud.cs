@@ -82,6 +82,8 @@ public partial class GameHud : CanvasLayer {
   public event Action<Vector2I>? OnCapturePressed;
   /// <summary>Asks for the other thing on the selected tile: the unit, or the ground below it.</summary>
   public event Action? OnLayerToggled;
+  /// <summary>Asks for something on another tile: the unit there, or the ground.</summary>
+  public event Action<Vector2I, bool>? OnTilePicked;
   public event Action<Vector2I, BuildingType>? OnBuildPressed;
   public event Action<Vector2I, TroopType>? OnTrainPressed;
   public event Action<Vector2I, TileActionKind>? OnTileActionPressed;
@@ -311,6 +313,7 @@ public partial class GameHud : CanvasLayer {
   /// <summary>Opens one panel below the menu button and closes the others; null closes them all.</summary>
   private void OpenSide(Control? panel) {
     foreach (var each in _side.GetChildren()) ((Control)each).Visible = each == panel;
+    _side.OffsetTop = _side.OffsetBottom = panel == _menuPanel ? PLAIN_TOP : SIDE_TOP;
     _playersToggle.SetPressedNoSignal(panel == _scoreboardPanel);
     _monumentsToggle.SetPressedNoSignal(panel == _monumentsPanel);
     _chatToggle.SetPressedNoSignal(panel == _chatPanel);
@@ -373,10 +376,10 @@ public partial class GameHud : CanvasLayer {
     _pendingRewardPos = cityPos;
     _cityRewardTitle.Text = $"{cityName} reached level {level}";
     var (t0, d0, t1, d1) = level switch {
-      2 => ("Workshop", "+1✪ every turn", "Explorer", "Reveals the land around"),
-      3 => ("City Wall", "4× defense in the city", "Resources", "+5✪ right now"),
+      2 => ("Workshop", "+1 coin every turn", "Explorer", "Reveals the land around"),
+      3 => ("City Wall", "4× defense in the city", "Resources", "+5 coins right now"),
       4 => ("Border Growth", "Borders grow to 5×5", "Population", "+3 population right now"),
-      _ => ("Super Unit", $"A {TechCatalog.TroopDisplayName(SuperUnit())} joins you", "Park", "+1✪ every turn, +250 points"),
+      _ => ("Super Unit", $"A {TechCatalog.TroopDisplayName(SuperUnit())} joins you", "Park", "+1 coin every turn, +250 points"),
     };
 
     var tribe = (TribeType)(_lastState?.MyPlayer?.Tribe ?? (uint)TribeType.Imperius);

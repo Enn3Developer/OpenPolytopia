@@ -19,6 +19,7 @@ internal sealed partial class SettingsWindow : Control {
     ("P", "Take a picture of the table"),
     ("E", "Throw a token on the table"),
     ("H", "Ask a bot for advice"),
+    ("Alt", "Read the health of every unit"),
     ("Alt + click", "Point at a tile for the others"),
     ("F1 or ?", "The rulebook"),
     ("M", "Sound on and off"),
@@ -27,7 +28,7 @@ internal sealed partial class SettingsWindow : Control {
   ];
 
   private HSlider _music = null!, _effects = null!;
-  private CheckBox _silence = null!, _fullscreen = null!, _lighter = null!, _follow = null!, _botsTalk = null!, _notes = null!;
+  private CheckBox _silence = null!, _fullscreen = null!, _lighter = null!, _follow = null!, _numbers = null!, _botsTalk = null!, _notes = null!;
   private OptionButton _light = null!;
   private Label _playing = null!;
   private Control _stage = null!;
@@ -56,6 +57,8 @@ internal sealed partial class SettingsWindow : Control {
     _lighter = Check("Lighter graphics", on => Settings.Instance!.Lighter = on);
     _lighter.TooltipText = "No shadows and rougher edges, for slower computers";
     _follow = Check("Follow what the others do", on => Settings.Instance!.Follow = on);
+    _numbers = Check("Health in numbers", on => Settings.Instance!.Numbers = on);
+    _numbers.TooltipText = "Always written on the units, and not only while you hold Alt";
     _light = new OptionButton { FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand, CustomMinimumSize = new Vector2(SLIDER_WIDTH, 0f) };
     foreach (var (light, name) in _lights) _light.AddItem(name, (int)light);
     _light.TooltipText = "The light on the table follows the hour of your computer, or stays as you like it";
@@ -68,7 +71,7 @@ internal sealed partial class SettingsWindow : Control {
     _notes.TooltipText = "A few words next to what can be done, until the end of a match";
     _playing = Ui.Text("", "Caption");
     var music = Ui.Column(2, _music, _playing);
-    var choices = Ui.Column(13, Line("note", "Music", music), Line("bell", "Effects", _effects), Line("torch", "Light", _light), Ui.Rule(), _silence, _fullscreen, _lighter, _follow, _botsTalk, _notes);
+    var choices = Ui.Column(13, Line("note", "Music", music), Line("bell", "Effects", _effects), Line("torch", "Light", _light), Ui.Rule(), _silence, _fullscreen, _lighter, _follow, _numbers, _botsTalk, _notes);
 
     var keys = new GridContainer { Columns = 2, MouseFilter = MouseFilterEnum.Ignore };
     keys.AddThemeConstantOverride("h_separation", 14);
@@ -142,7 +145,8 @@ internal sealed partial class SettingsWindow : Control {
     _reading = true;
     (_music.Value, _effects.Value) = (settings.Music, settings.Effects);
     (_silence.ButtonPressed, _fullscreen.ButtonPressed) = (settings.Muted, settings.Fullscreen);
-    (_lighter.ButtonPressed, _follow.ButtonPressed, _botsTalk.ButtonPressed, _notes.ButtonPressed) = (settings.Lighter, settings.Follow, settings.BotsTalk, settings.Notes);
+    (_lighter.ButtonPressed, _follow.ButtonPressed, _numbers.ButtonPressed) = (settings.Lighter, settings.Follow, settings.Numbers);
+    (_botsTalk.ButtonPressed, _notes.ButtonPressed) = (settings.BotsTalk, settings.Notes);
     _light.Select(_light.GetItemIndex((int)settings.Light));
     _reading = false;
   }

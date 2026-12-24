@@ -2,6 +2,7 @@ namespace OpenPolytopia;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using OpenPolytopia.Common;
 
@@ -62,7 +63,8 @@ public abstract partial class BoardMap : Control {
   protected void Lay(int tiles, Func<int, int, Square> square, IEnumerable<Mark> marks) {
     Tiles = tiles;
     _marks.Clear();
-    _marks.AddRange(marks);
+    // Towns come last: no crowd around them hides them.
+    _marks.AddRange(marks.OrderBy(mark => mark.Town));
     var side = tiles * CELL;
     if (_mosaic == null || _mosaic.GetWidth() != side) {
       _mosaic = Image.CreateEmpty(side, side, false, Image.Format.Rgb8);
@@ -129,8 +131,8 @@ public abstract partial class BoardMap : Control {
         if (mark.Capital) DrawTextureRect(UiTheme.Icon("crown"), plate.Grow(-size * 0.20f), false, UiTheme.TextOn(mark.Color));
       }
       else {
-        var radius = Mathf.Clamp(step * 0.38f, 3.4f, 6f);
-        DrawCircle(at, radius + 1.4f, UiTheme.InkDeep, antialiased: true);
+        var radius = Mathf.Clamp(step * 0.32f, 2.6f, 6f);
+        DrawCircle(at, radius + 1.2f, UiTheme.InkDeep, antialiased: true);
         DrawCircle(at, radius, mark.Color.Lightened(0.15f), antialiased: true);
       }
     }

@@ -18,7 +18,8 @@ internal enum Steps {
   Train = 16,
   EndTurn = 32,
   Read = 64,
-  All = 127,
+  Wound = 128,
+  All = 255,
 }
 
 /// <summary>What a note hangs next to: a tile of the board, or a part of the interface.</summary>
@@ -40,6 +41,8 @@ internal sealed class FirstSteps(Steps done = Steps.None) {
   private sealed record Sight(ulong Game, bool Mine, HashSet<Vector2I> Units, int Cities, int People, int Techs, int Stars);
 
   private Sight? _last;
+  /// <summary>Whether somebody has already been told what the band around the feet is.</summary>
+  private bool _toldOfWounds;
 
   /// <summary>What needs no more words, because it has been done or because nobody wanted to hear about it.</summary>
   public Steps Done { get; private set; } = done;
@@ -61,7 +64,7 @@ internal sealed class FirstSteps(Steps done = Steps.None) {
     var unit = selected is { } at && !ground && IsMine(state, at) ? selected : null;
     // Where there is a unit, what grows below it is out of reach until somebody looks at the ground.
     var land = selected is { } place && (ground || !state.Troops[place].IsValid()) ? selected : null;
-    return Take(state, selected) ?? Move(state, unit) ?? Harvest(state, land) ?? Research(state) ?? Train(state, land) ?? EndTurn(state) ?? Read(selected);
+    return Take(state, selected) ?? Wound(state) ?? Move(state, unit) ?? Harvest(state, land) ?? Research(state) ?? Train(state, land) ?? EndTurn(state) ?? Read(selected);
   }
 
   // What has been done -----------------------------------------------------------------------------------------------------
@@ -88,7 +91,10 @@ internal sealed class FirstSteps(Steps done = Steps.None) {
       if (hasPaid && now.People > before.People) Finish(Steps.Harvest);
       if (hasPaid && now.Techs > before.Techs) Finish(Steps.Research);
       if (hasPaid && now.Units.Count > before.Units.Count) Finish(Steps.Train);
-      if (before.Mine && !now.Mine) Finish(Steps.EndTurn);
+      if (before.Mine && !now.Mine) {
+        Finish(Steps.EndTurn);
+        if (_toldOfWounds) Finish(Steps.Wound);
+      }
     }
     _last = now;
   }
@@ -105,6 +111,13 @@ internal sealed class FirstSteps(Steps done = Steps.None) {
     if (selected is { } at && ready.Contains(at)) return new Hint(Steps.Take, "This card makes it yours, with all the land around it.", Spot.Card);
     var place = ready[0];
     return new Hint(Steps.Take, $"Your {NameOf(state, place)} has spent the night here, and nobody complained. Click it.", Spot.Tile, place);
+  }
+
+  /// <summary>The first scratch: that's when one wonders what the band is. A turn is enough to read it.</summary>
+  private Hint? Wound(ClientGameState state) {
+    if (!Needs(Steps.Wound) || UnitsOf(state).Where(pos => state.Troops[pos].Hp < state.MaxHpAt(pos)).Take(1).ToList() is not [var place]) return null;
+    _toldOfWounds = true;
+    return new Hint(Steps.Wound, $"Your {NameOf(state, place)} is hurt. The ivory band at its feet is the health that is left: hold Alt to see it in numbers.", Spot.Tile, place);
   }
 
   private Hint? Move(ClientGameState state, Vector2I? unit) {

@@ -36,6 +36,8 @@ internal sealed partial class Gazette : Control {
     "THE POST: new versions come to your table on their own.",
     "PORTRAITS: your table, on good paper. Press P.",
     "WARNING: click an enemy to see where it can go.",
+    "DOCTOR: the band at your feet is your health. Hold Alt for numbers.",
+    "CENSUS: click a city, and all its units light up.",
     "LOST: daylight, around five. A candle has been lit.",
     "CORRECTION: turn one had two coins too many. Sorry.",
     "NOTICE: things on the table can be touched.",

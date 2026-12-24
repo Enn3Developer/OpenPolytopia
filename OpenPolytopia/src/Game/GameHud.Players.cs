@@ -9,7 +9,8 @@ using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>Everything about the people at the table: whose turn it is, scores, diplomacy, monuments, final standings.</summary>
 public partial class GameHud {
-  private const float SCOREBOARD_HEIGHT = 400f;
+  /// <summary>Lists that are longer than this scroll: the token that ends the turn stays free.</summary>
+  private const float SCOREBOARD_HEIGHT = 390f;
   private const float MONUMENT_SIZE = 62f;
 
   /// <summary>Player whose diplomacy buttons are showing.</summary>
@@ -189,8 +190,12 @@ public partial class GameHud {
   }
 
   private static void AddTags(HBoxContainer row, GamePlayerData player) {
-    if (player.TeamId is >= 1 and <= 4) row.AddChild(Ui.Pill($"[T{player.TeamId}]", BoardRenderer.TeamColor(player.TeamId), $"Team {player.TeamId}"));
-    if (player.IsBot) row.AddChild(Ui.Text("[BOT]", "Caption", UiTheme.InkFaint));
+    if (player.TeamId is >= 1 and <= 4) row.AddChild(Ui.Pill($"T{player.TeamId}", BoardRenderer.TeamColor(player.TeamId), $"Team {player.TeamId}"));
+    if (!player.IsBot) return;
+    var robot = Ui.Token("robot", 24f);
+    if (!player.Alive) robot.Modulate = new Color(1f, 1f, 1f, 0.5f);
+    (robot.MouseFilter, robot.TooltipText) = (Control.MouseFilterEnum.Pass, "A bot");
+    row.AddChild(robot);
   }
 
   // Final standings -----------------------------------------------------------------------------------------------

@@ -2,6 +2,7 @@ namespace OpenPolytopia;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
@@ -26,6 +27,8 @@ public partial class BoardRenderer : Node3D {
   private const string GROUND_MATERIAL = "res://assets/materials/paint_ground.tres";
   private const string WATER_MATERIAL = "res://assets/materials/water.tres";
   private const string FLOOD_MATERIAL = "res://assets/materials/flood.tres";
+  private const string DIAL_MATERIAL = "res://assets/materials/dial.tres";
+  private const string THREAD_MATERIAL = "res://assets/materials/thread.tres";
   private const string TURNING_MATERIAL = "res://assets/materials/paint_turning.tres";
   private const string STEALTH_MATERIAL = "res://assets/materials/paint_stealth.tres";
   private const string FIGURINE_MATERIAL = "res://assets/materials/paint_figurine.tres";
@@ -253,7 +256,12 @@ public partial class BoardRenderer : Node3D {
     ClearChildren(_highlightsRoot);
     _waiting.Clear();
     // With the ground selected the piece on it stays down.
-    LiftPiece(selectedCity == 0 ? selectedTile : null);
+    var picked = selectedCity == 0 ? selectedTile : null;
+    LiftPiece(picked);
+    // Whoever thinks about a fight wants to know exactly.
+    List<Vector2I> targets = [.. attackTargets.Select(target => target.Position), .. threat?.Targets ?? []];
+    _badges?.Ask(targets.Count > 0 && picked is { } fighter ? targets.Append(fighter) : targets);
+    ShowFamily(state, picked, selectedCity != 0 ? selectedTile : null, targets);
     if (selectedCity != 0) OutlineTerritory(state, selectedCity);
 
     var selected = selectedTile is { } at && state.IsInside(at) ? state.Troops[at] : default;

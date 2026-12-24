@@ -289,6 +289,10 @@ public partial class PolyGame : Node3D {
       _looksAtGround = !_looksAtGround;
       RecomputeSelectionAndRefresh();
     };
+    _hud.OnTilePicked += (pos, ground) => {
+      SelectTile(pos, ground);
+      _camera.FocusOnTile(pos, instant: false);
+    };
     _hud.OnCapturePressed += pos => {
       Order(() => _network.Capture(_state.GameId, _state.Turn, pos));
     };

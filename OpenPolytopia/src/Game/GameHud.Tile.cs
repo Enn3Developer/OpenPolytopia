@@ -15,6 +15,8 @@ public partial class GameHud {
   private const float FACTS_WIDTH = 400f;
   private const float PORTRAIT = 116f;
   private const int UNDER_SIZE = 54;
+  /// <summary>A place in a city, and the room for all of them.</summary>
+  private const float SEAT = 42f, SEATS_WIDTH = 400f;
 
   private static readonly Color _iceTone = Color.FromHtml("#4C9CC4");
   private static readonly Color _poisonTone = Color.FromHtml("#7E9A2C");
@@ -28,6 +30,9 @@ public partial class GameHud {
   private HBoxContainer _subjectTags = null!;
   private Label _subjectNote = null!;
   private HBoxContainer _subjectStats = null!;
+  private Button _homeButton = null!;
+  private HBoxContainer _seats = null!;
+  private Vector2I _home;
   private Button _factsToggle = null!;
   private Button _underToggle = null!;
   private VBoxContainer _facts = null!;
@@ -59,7 +64,10 @@ public partial class GameHud {
     _factsToggle = Ui.IconButton("info", () => _facts.Visible = !_facts.Visible, "Show or hide the details");
     _subjectNote = Ui.Text("", "Caption");
     _subjectStats = Ui.Row(14);
-    var words = Ui.Column(0, Ui.Row(8, _subjectTitle, _subjectTags, Ui.Row(0, _factsToggle, RulesButton())), _subjectNote, _subjectStats);
+    _seats = Ui.Row(0);
+    _homeButton = Ui.Button("", "QuietButton", () => OnTilePicked?.Invoke(_home, true), tooltip: "The city it comes from, and where it takes up a place: click to go there");
+    foreach (var state in (string[])["normal", "hover", "pressed", "hover_pressed"]) _homeButton.AddThemeStyleboxOverride(state, SeatBox(state, 3f));
+    var words = Ui.Column(0, Ui.Row(8, _subjectTitle, _subjectTags, Ui.Row(0, _factsToggle, RulesButton())), Ui.Row(6, _subjectNote, _homeButton), _subjectStats, _seats);
     words.Alignment = BoxContainer.AlignmentMode.Center;
 
     // The other thing on the same tile: the city below a unit, or the unit above it.
@@ -90,6 +98,8 @@ public partial class GameHud {
     var pos = selected!.Value;
     Ui.Clear(_subjectTags);
     Ui.Clear(_subjectStats);
+    Ui.Clear(_seats);
+    _homeButton.Visible = false;
     _subjectNote.Text = "";
     _subjectNote.Paint(UiTheme.InkSoft);
 
@@ -122,6 +132,7 @@ public partial class GameHud {
 
     _subjectNote.Visible = _subjectNote.Text.Length > 0;
     _subjectStats.Visible = _subjectStats.GetChildCount() > 0;
+    _seats.Visible = _seats.GetChildCount() > 0;
   }
 
   /// <summary>Where a unit stands on something, a picture of it leads there; the same picture leads back.</summary>
@@ -156,6 +167,12 @@ public partial class GameHud {
       _subjectNote.Text = $"{TechCatalog.TroopDisplayName(grown)} in {left} turn{(left == 1 ? "" : "s")}";
     }
 
+    if (state.HomeOf(pos) is { } home) {
+      (_home, _homeButton.Visible) = (home, true);
+      _homeButton.Text = $"From {state.CityNameAt(home)}";
+      _homeButton.Dress(Portraits.Tile(state, home), 30);
+    }
+
     if (troop.Veteran) _subjectTags.AddChild(Ui.Token("star", 26f));
     else if (!stats.Skills.NeverPromotes() && note.Kills > 0) _subjectTags.AddChild(Victories(note.Kills));
     if (status.HasFlag(TroopStatusFlags.Frozen)) _subjectTags.AddChild(Ui.Pill("❄ Frozen", _iceTone));
@@ -185,8 +202,6 @@ public partial class GameHud {
     return row;
   }
 
-  internal static Color HealthColor(float ratio) => ratio > 0.55f ? UiTheme.Success : ratio > 0.28f ? UiTheme.Brass : UiTheme.Danger;
-
   private void ShowCity(ClientGameState state, Vector2I pos, CityData city) {
     var tile = state.Grid[pos];
     var color = TechCatalog.PlayerColor((uint)city.Owner);
@@ -203,7 +218,43 @@ public partial class GameHud {
     else {
       _subjectStats.AddChild(Ui.Text(PlayerDisplayName(state.GetPlayer((uint)city.Owner)), "Strong", UiTheme.OnPaper(color)));
     }
+    if (state.KnowsUnitsOf((uint)city.Owner)) ShowSeats(state, pos, city, color);
   }
+
+  /// <summary>
+  /// Who comes from a city, and how many more could: everybody has a place, and the free ones are empty stools. A click on somebody
+  /// goes there.
+  /// </summary>
+  private void ShowSeats(ClientGameState state, Vector2I pos, CityData city, Color color) {
+    var (units, room) = (state.UnitsFrom(pos), Training.CapacityOf(city));
+    var side = Mathf.Min(SEAT, Mathf.Floor(SEATS_WIDTH / Math.Max(room, units.Count)));
+    foreach (var unit in units) {
+      var troop = state.Troops[unit];
+      var seat = Ui.Button("", "QuietButton", () => OnTilePicked?.Invoke(unit, false), tooltip: $"{state.UnitNameAt(unit)}, health {troop.Hp}/{state.MaxHpAt(unit)}: click to go there");
+      foreach (var look in (string[])["normal", "hover", "pressed", "hover_pressed"]) seat.AddThemeStyleboxOverride(look, SeatBox(look, 0f));
+      seat.Dress(PortraitStudio.Unit(troop.Type, state.TribeOf(troop.Player), color), Mathf.RoundToInt(side));
+      seat.IconAlignment = HorizontalAlignment.Center;
+      seat.CustomMinimumSize = new Vector2(side, side);
+      _seats.AddChild(seat);
+    }
+    for (var i = units.Count; i < room; i++) {
+      var stool = Ui.Token("stool", side * 0.72f);
+      stool.CustomMinimumSize = new Vector2(side, side * 0.72f);
+      stool.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
+      stool.Modulate = new Color(1f, 1f, 1f, 0.62f);
+      (stool.MouseFilter, stool.TooltipText) = (Control.MouseFilterEnum.Pass, "Room for another unit");
+      _seats.AddChild(stool);
+    }
+    var count = Ui.Text($"{city.Troops} of {room} units", "Strong", city.Troops < room ? null : UiTheme.Danger);
+    (count.MouseFilter, count.TooltipText) = (Control.MouseFilterEnum.Pass, "How many units this city can support: one more with every level");
+    _seats.AddChild(Ui.Margin(10, 0, 0, 0, count));
+  }
+
+  /// <summary>What there is behind somebody in the row of a city: nothing, until the pointer gets there.</summary>
+  private static CarvedBox SeatBox(string state, float margin) => new() {
+    Face = state switch { "normal" => Colors.Transparent, "hover" => UiTheme.PaperShade, _ => UiTheme.PaperEdge },
+    Cut = 7f, Bevel = 0f, Depth = 0f, ContentMarginLeft = margin, ContentMarginRight = margin * 2f, ContentMarginTop = 0f, ContentMarginBottom = 0f,
+  };
 
   /// <summary>One meeple for everybody the city needs to grow: the missing ones are only an outline of themselves.</summary>
   private static HBoxContainer Growth(CityData city, Color color) {
@@ -249,7 +300,7 @@ public partial class GameHud {
     if (Construction.IsDecaying(tile)) parts.Add("Gone at the end of the turn");
     if (Construction.IsTemple(state, pos)) parts.Add($"Level {Construction.TempleLevel(state, pos)}");
     else if (Construction.LevelOf(state, pos) is > 0 and var level) parts.Add($"Level {level}");
-    if (Construction.StarsAt(state, pos) is > 0 and var stars) parts.Add($"+{stars}✪ every turn");
+    if (Construction.StarsAt(state, pos) is > 0 and var stars) parts.Add($"+{stars} coin{(stars == 1 ? "" : "s")} every turn");
     if (Construction.HasNectar(state, pos)) parts.Add("Fruit");
     if (name != kind) parts.Add(kind);
     if (OverlayName(state.GetOverlay(pos)) is { Length: > 0 } overlay && overlay != name) parts.Add(overlay);
@@ -304,8 +355,6 @@ public partial class GameHud {
     if (state.GetCityAt(pos) is { Owner: > 0 } city) {
       var stars = Economy.YieldOf(state, (uint)tile.City);
       facts.Add(("Coins", stars > city.Stars ? $"+{stars} every turn, {stars - city.Stars} from its buildings" : $"+{stars} every turn"));
-      // Nobody tells how many units somebody else has: some of them hide for a living.
-      if (state.KnowsUnitsOf((uint)city.Owner)) facts.Add(("Units", $"{city.Troops} of {Training.CapacityOf(city)}"));
       if (city.Capital) facts.Add(("Capital", "the city to protect"));
       else if (city.Connected) facts.Add(("Connected", "it trades with the capital: +1 population in both"));
       if (city.Wall) facts.Add(("City wall", "units inside defend much better"));
@@ -366,13 +415,13 @@ public partial class GameHud {
       trainOptions.Where(o => o.Available || OnlyStarsMissing(o.DisabledReason)).OrderByDescending(o => o.Available).ToList(),
       [.. state.GetTileActionOptions(pos).Where(o => TileActions.IsForTroop(o.Action) != ground && (o.Available || o.Later || OnlyStarsMissing(o.DisabledReason)))]);
 
-    // A city that cannot train says why.
-    if (state.IsMyTurn && trainOptions.Count > 0 && hand.Trains.Count == 0) {
-      _subjectNote.Text = trainOptions[0].DisabledReason switch {
-        "City is full" => "No room for more units",
-        "City tile occupied" => "Move the unit to train another",
-        _ => _subjectNote.Text,
-      };
+    // A city that cannot train says why. When it's full it doesn't help to move whoever is in the way.
+    if (state.IsMyTurn && trainOptions.Count > 0 && hand.Trains.Count == 0 && city is { } crowded) {
+      if (crowded.Troops >= Training.CapacityOf(crowded)) _subjectNote.Text = "No room for more units until it grows";
+      else if (state.Troops[pos] is var guest && guest.IsValid()) {
+        _subjectNote.Text = guest.Player == state.MyPlayerId ? "Move the unit to train another"
+          : state.AreAllies(guest.Player, state.MyPlayerId) ? "Nobody can be trained with a guest at the gates" : "Get the enemy out to train somebody";
+      }
     }
 
     if (hand.Equals(_lastHand)) return;
@@ -513,11 +562,14 @@ public partial class GameHud {
     var note = "";
     if (troop.IsValid()) {
       title = state.UnitNameAt(at);
-      note = troop.Player == state.MyPlayerId ? "" : $"{PlayerDisplayName(state.GetPlayer(troop.Player))}, ";
-      note += $"health {troop.Hp}/{state.MaxHpAt(at)}";
+      note = troop.Player == state.MyPlayerId ? "Health" : $"{PlayerDisplayName(state.GetPlayer(troop.Player))}, health";
+      note += $" {troop.Hp}/{state.MaxHpAt(at)}";
+      if (state.HomeOf(at) is { } home) note += $", from {state.CityNameAt(home)}";
     }
     else if (state.GetCityAt(at) is { Owner: > 0 } city) {
       note = city.Owner == (int)state.MyPlayerId ? $"Level {city.Level}" : $"{PlayerDisplayName(state.GetPlayer((uint)city.Owner))}, level {city.Level}";
+      // Nobody tells how many units somebody else has: some of them hide for a living.
+      if (state.KnowsUnitsOf((uint)city.Owner)) note += $", {city.Troops} of {Training.CapacityOf(city)} units";
     }
 
     // What a click would do comes before what is there.
