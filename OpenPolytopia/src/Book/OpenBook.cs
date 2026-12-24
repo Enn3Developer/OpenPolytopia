@@ -48,7 +48,7 @@ internal sealed partial class OpenBook : Control {
   };
   private readonly TextureRect _air = new() {
     MouseFilter = MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, Visible = false,
-    // A viewport leaves colors multiplied by their coverage.
+    // A viewport leaves colors multiplied by their coverage. cspell:ignore Premult
     Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.PremultAlpha },
   };
   /// <summary>Places on a long way that nobody stops at.</summary>

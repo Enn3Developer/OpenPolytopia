@@ -13,6 +13,8 @@ using Common.Gameplay;
 internal sealed partial class Almanac {
   /// <summary>Words of a text that are too short to be looked for in the middle of a page.</summary>
   private const int LEAST_LETTERS = 3;
+  /// <summary>What it's worth to have the words in the name, at least.</summary>
+  private const int NAMED = 60;
 
   private static readonly TribeType[] _tribeTypes = Enum.GetValues<TribeType>();
   private static readonly TroopType[] _troopTypes = Enum.GetValues<TroopType>();
@@ -68,21 +70,21 @@ internal sealed partial class Almanac {
   // Looking for something ------------------------------------------------------------------------------------------------
 
   /// <summary>
-  /// What somebody may be looking for while they are still typing: names first, then other words for the same thing, then
-  /// whatever talks about it.
+  /// What somebody may be looking for while they are still typing: names first, the shortest before the others, then other
+  /// words for the same thing, then whatever talks about it.
   /// </summary>
   public List<RuleEntry> Search(string text, int most = 7) {
     var words = Simple(text).Split(' ', StringSplitOptions.RemoveEmptyEntries);
     if (words.Length == 0) return [];
     return [.. Entries.Select((entry, place) => (entry, place, score: words.Min(word => ScoreOf(entry, word))))
-      .Where(found => found.score > 0).OrderByDescending(found => found.score).ThenBy(found => found.place).Take(most).Select(found => found.entry)];
+      .Where(found => found.score > 0).OrderByDescending(found => found.score).ThenBy(found => found.score >= NAMED ? found.entry.Name.Length : 0).ThenBy(found => found.place).Take(most).Select(found => found.entry)];
   }
 
   private static int ScoreOf(RuleEntry entry, string word) {
     var name = Simple(entry.Name);
     if (name == word) return 100;
     if (name.StartsWith(word, StringComparison.Ordinal)) return 80;
-    if (Begins(name, word)) return 60;
+    if (Begins(name, word)) return NAMED;
     if (Begins(Simple(entry.Keywords), word)) return 45;
     if (Begins(Simple(entry.Kind), word)) return 30;
     if (word.Length < LEAST_LETTERS) return 0;
@@ -123,5 +125,5 @@ internal sealed partial class Almanac {
   };
 
   /// <summary>A Warrior, an Archer.</summary>
-  internal static string A(string name) => "AEIOU".Contains(name[0]) ? $"an {name}" : $"a {name}";
+  internal static string A(string name) => name[0] is 'A' or 'E' or 'I' or 'O' or 'U' ? $"an {name}" : $"a {name}";
 }

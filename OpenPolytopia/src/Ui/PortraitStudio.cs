@@ -42,6 +42,12 @@ public partial class PortraitStudio : Node {
   /// <summary>Whether some picture has been asked for and is not ready yet.</summary>
   internal static bool Busy => _orders.Count > 0 || (IsInstanceValid(_instance) && _instance!._booths.Exists(booth => booth.Current != null));
 
+  /// <summary>
+  /// Whether nobody takes pictures: whoever asks gets an empty one. Tests that only read what is written don't want to wait
+  /// for hundreds of them, and without a screen there is nothing to see.
+  /// </summary>
+  internal static bool Closed { get; set; } = DisplayServer.GetName() == "headless";
+
   // Orders -----------------------------------------------------------------------------------------------------
 
   public static Texture2D Unit(TroopType type, TribeType tribe, Color color) =>
@@ -98,8 +104,8 @@ public partial class PortraitStudio : Node {
   private static ImageTexture Take(string key, Func<ModelLibrary, Node3D> pose, float pitch, Vector2I? film = null) {
     if (_album.TryGetValue(key, out var print)) return print;
     print = ImageTexture.CreateFromImage(Image.CreateEmpty(BLANK, BLANK, false, Image.Format.Rgba8));
+    if (Closed) return print;
     _album[key] = print;
-    if (DisplayServer.GetName() == "headless") return print;
 
     _orders.Enqueue(new Order(print, pose, pitch, film ?? new Vector2I(FILM, FILM)));
     if (_instance == null || !IsInstanceValid(_instance)) {

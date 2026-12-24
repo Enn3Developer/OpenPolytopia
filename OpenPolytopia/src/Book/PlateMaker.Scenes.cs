@@ -17,7 +17,7 @@ internal sealed partial class PlateMaker {
 
   private static float YawOf(TroopType type) => ModelLibrary.IsLongUnit(type) ? SIDEWAYS : FACING;
 
-  private Node3D Scene(ModelLibrary models, RuleEntry entry) {
+  internal Node3D Scene(ModelLibrary models, RuleEntry entry) {
     var (shelf, name) = entry.Id.Split('/') is [var one, var two] ? (one, two) : ("", entry.Id);
     return (shelf switch {
       "unit" => Of(models, Enum.Parse<TroopType>(name)),

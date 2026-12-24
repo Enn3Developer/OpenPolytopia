@@ -16,11 +16,10 @@ public partial class GameHud : IReader {
   private Button _techButton = null!, _rulesButton = null!;
   private StepNotes _notes = null!;
 
-  /// <summary>Below everything else, so that they never cover a button.</summary>
+  /// <summary>They lie on what is always on the screen, and below whatever opens over it.</summary>
   private void BuildNotes() {
     _notes = new StepNotes(this) { Name = "StepNotes" };
     AddChild(_notes);
-    MoveChild(_notes, 0);
     _notes.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
   }
 

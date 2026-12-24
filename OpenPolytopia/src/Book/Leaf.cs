@@ -13,7 +13,7 @@ internal sealed class Leaf {
   private const float LAG = 0.62f, GRIP = 0.20f;
   private const int STEPS = 20;
   /// <summary>A picture is ready this many frames after it has been asked for; without a screen there is nothing to wait for.</summary>
-  private static readonly int _exposure = DisplayServer.GetName() == "headless" ? 0 : 2;
+  internal static int Exposure { get; set; } = DisplayServer.GetName() == "headless" ? 0 : 2;
 
   private readonly SubViewport _frontRoom, _backRoom;
   private readonly ShaderMaterial _paper;
@@ -31,7 +31,7 @@ internal sealed class Leaf {
   public bool IsLanded => _time >= _duration && _to is 0f or 1f;
   public bool IsResting => _time >= _duration;
   /// <summary>Whether its pictures are ready: before that, nobody has to know that it is there.</summary>
-  public bool IsPrinted => _waited >= _exposure;
+  public bool IsPrinted => _waited >= Exposure;
   public Node3D Sheet { get; }
 
   /// <param name="models">Where the sheet of paper is.</param>

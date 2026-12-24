@@ -13,7 +13,7 @@ using Godot;
 internal sealed partial class RulebookWindow : Control {
   private const float TOP = 74f, MARGIN = 14f;
   private const int MOST_RESULTS = 7;
-  private const float RESULTS_WIDTH = 400f;
+  private const float RESULTS_WIDTH = 440f;
   /// <summary>How far two fingers have to go to turn a page. They have to stop for a moment before the next one.</summary>
   private const float SWIPE = 2f;
   private const ulong SWIPE_PAUSE_MS = 120, WHEEL_PAUSE_MS = 260;
@@ -175,7 +175,6 @@ internal sealed partial class RulebookWindow : Control {
     var picture = Ui.Picture(_printer.Small(entry.Id), 42f, 42f);
     var kind = Ui.Text(entry.Kind, "Caption", align: HorizontalAlignment.Right);
     var name = Ui.Text(entry.Name, "Strong").Sized(18).Grow();
-    name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
     var content = Ui.Margin(8, 0, 10, 0, Ui.Row(10, picture, name, kind));
     var row = Ui.Button("", "RowButton", () => Follow(entry.Id));
     row.CustomMinimumSize = new Vector2(0f, 48f);
@@ -246,6 +245,7 @@ internal sealed partial class RulebookWindow : Control {
     if (@event is InputEventKey { Keycode: not Key.F11 }) GetViewport().SetInputAsHandled();
   }
 
+  // cspell:ignore Xbutton
   /// <summary>Two fingers turn the pages, and so does the wheel. Nothing of it reaches the board.</summary>
   public override void _GuiInput(InputEvent @event) {
     AcceptEvent();

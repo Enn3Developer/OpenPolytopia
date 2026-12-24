@@ -17,14 +17,15 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
   private const uint SIZE = 11;
   private const uint ACCOUNT = 101;
 
-  private static readonly Vector2I _capital = new(3, 3), _enemy = new(8, 8), _village = new(5, 3), _fruit = new(2, 3);
+  internal static readonly Vector2I Capital = new(3, 3), Village = new(5, 3), Fruit = new(2, 3);
+  private static readonly Vector2I _enemy = new(8, 8);
 
   /// <summary>Two capitals on a field, with a village not far from the first one and some fruit next to it.</summary>
-  private static Match NewMatch(TribeType tribe = TribeType.Imperius, bool village = true, bool fruit = true) {
+  internal static Match NewMatch(TribeType tribe = TribeType.Imperius, bool village = true, bool fruit = true) {
     var grid = new Grid(SIZE);
     for (var i = 0u; i < SIZE * SIZE; i++) grid[i] = new Tile(TileKind.Field) { Biome = tribe };
     var cities = new CityManager(grid);
-    foreach (var (at, player) in ((Vector2I, int)[])[(_capital, 1), (_enemy, 2)]) {
+    foreach (var (at, player) in ((Vector2I, int)[])[(Capital, 1), (_enemy, 2)]) {
       var id = cities.RegisterCity(at);
       grid.ModifyTile(at, (ref Tile tile) => (tile.Kind, tile.Modifier, tile.Owner) = (TileKind.Village, (int)VillageTileModifier.City, player));
       cities.ModifyCity(id, (ref CityData city) => (city.Capital, city.Owner, city.Level) = (true, player, 1));
@@ -35,10 +36,10 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
       }
     }
     if (village) {
-      cities.RegisterCity(_village);
-      grid.ModifyTile(_village, (ref Tile tile) => tile.Kind = TileKind.Village);
+      cities.RegisterCity(Village);
+      grid.ModifyTile(Village, (ref Tile tile) => tile.Kind = TileKind.Village);
     }
-    if (fruit) grid.ModifyTile(_fruit, (ref Tile tile) => tile.Modifier = (int)FieldTileModifier.Fruit);
+    if (fruit) grid.ModifyTile(Fruit, (ref Tile tile) => tile.Modifier = (int)FieldTileModifier.Fruit);
 
     var (troops, tribes, buildings) = (new TroopManager(SIZE), new TribeManager(), new BuildingManager());
     troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
@@ -50,7 +51,13 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
   }
 
   /// <summary>What the first player knows of it.</summary>
-  private static ClientGameState Seen(Match game) {
+  internal static ClientGameState Seen(Match game) {
+    var state = new ClientGameState();
+    state.LoadState(PacketOf(game), ACCOUNT);
+    return state;
+  }
+
+  internal static GameStatePacket PacketOf(Match game) {
     var cells = SIZE * SIZE;
     var visible = game.GetVisibleTiles(1);
     var packet = new GameStatePacket {
@@ -64,9 +71,7 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
       packet.FogMask[index >> 3] |= (byte)(1 << (int)(index & 7));
       (packet.Tiles[index], packet.Troops[index], packet.TroopNotes[index]) = (game.Grid[index].Raw, game.Troops[index].Raw, game.GetTroopNote(index).Raw);
     }
-    var state = new ClientGameState();
-    state.LoadState(packet, ACCOUNT);
-    return state;
+    return packet;
   }
 
   [Test]
@@ -77,33 +82,33 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
 
     // First of all there is a unit to pick, and the village tells where to take it.
     var hint = Look().ShouldNotBeNull();
-    (hint.Step, hint.Spot, hint.Tile).ShouldBe((Steps.Move, Spot.Tile, _capital));
+    (hint.Step, hint.Spot, hint.Tile).ShouldBe((Steps.Move, Spot.Tile, Capital));
     hint.Words.ShouldContain("Warrior");
-    hint = Look(_capital).ShouldNotBeNull();
+    hint = Look(Capital).ShouldNotBeNull();
     (hint.Step, hint.Spot).ShouldBe((Steps.Move, Spot.Tile));
     hint.Words.ShouldContain("village");
-    MatchExtensions.Distance(hint.Tile, _village).ShouldBe(1, "It has to go towards the village");
-    Look(_capital, ground: true)!.Tile.ShouldBe(_capital, "Somebody who looks at the ground still has the unit to pick");
+    MatchExtensions.Distance(hint.Tile, Village).ShouldBe(1, "It has to go towards the village");
+    Look(Capital, ground: true)!.Tile.ShouldBe(Capital, "Somebody who looks at the ground still has the unit to pick");
 
-    game.MoveTroop(1, _capital, hint.Tile).ShouldBe(GameActionResult.Ok);
+    game.MoveTroop(1, Capital, hint.Tile).ShouldBe(GameActionResult.Ok);
     var guest = hint.Tile;
     hint = Look(guest).ShouldNotBeNull();
     steps.Done.ShouldBe(Steps.Move);
-    (hint.Step, hint.Spot, hint.Tile).ShouldBe((Steps.Harvest, Spot.Tile, _fruit));
-    hint = Look(_fruit).ShouldNotBeNull();
+    (hint.Step, hint.Spot, hint.Tile).ShouldBe((Steps.Harvest, Spot.Tile, Fruit));
+    hint = Look(Fruit).ShouldNotBeNull();
     (hint.Step, hint.Spot).ShouldBe((Steps.Harvest, Spot.Card));
     hint.Words.ShouldContain("2★");
 
-    game.Build(1, _fruit, BuildingType.Fruit).Result.ShouldBe(GameActionResult.Ok);
-    hint = Look(_fruit).ShouldNotBeNull();
+    game.Build(1, Fruit, BuildingType.Fruit).Result.ShouldBe(GameActionResult.Ok);
+    hint = Look(Fruit).ShouldNotBeNull();
     (hint.Step, hint.Spot).ShouldBe((Steps.Research, Spot.Technologies));
     hint.Words.ShouldContain($"{game[1]!.Stars}★");
 
     game.ResearchTech(1, "hunting").ShouldBe(GameActionResult.Ok);
     hint = Look().ShouldNotBeNull();
-    (hint.Step, hint.Spot, hint.Tile).ShouldBe((Steps.Train, Spot.Tile, _capital));
-    (Look(_capital)!.Step, Look(_capital)!.Spot).ShouldBe((Steps.Train, Spot.Card));
-    game.TrainTroop(1, _capital, TroopType.Warrior).ShouldBe(GameActionResult.Ok);
+    (hint.Step, hint.Spot, hint.Tile).ShouldBe((Steps.Train, Spot.Tile, Capital));
+    (Look(Capital)!.Step, Look(Capital)!.Spot).ShouldBe((Steps.Train, Spot.Card));
+    game.TrainTroop(1, Capital, TroopType.Warrior).ShouldBe(GameActionResult.Ok);
 
     hint = Look().ShouldNotBeNull();
     (hint.Step, hint.Spot).ShouldBe((Steps.EndTurn, Spot.EndTurn));
@@ -113,20 +118,20 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
     game.EndTurn(2);
 
     // The unit walks into the village and has to wait there. In the meantime there is a book to know about.
-    game.MoveTroop(1, guest, _village).ShouldBe(GameActionResult.Ok);
-    hint = Look(_capital).ShouldNotBeNull();
+    game.MoveTroop(1, guest, Village).ShouldBe(GameActionResult.Ok);
+    hint = Look(Capital).ShouldNotBeNull();
     (hint.Step, hint.Spot).ShouldBe((Steps.Read, Spot.Rulebook));
     Look().ShouldBeNull("The rulebook is next to whatever is selected");
     steps.Finish(Steps.Read);
-    Look(_capital).ShouldBeNull();
+    Look(Capital).ShouldBeNull();
     game.EndTurn(1);
     game.EndTurn(2);
 
     hint = Look().ShouldNotBeNull();
-    (hint.Step, hint.Spot, hint.Tile).ShouldBe((Steps.Take, Spot.Tile, _village));
-    (Look(_village)!.Step, Look(_village)!.Spot).ShouldBe((Steps.Take, Spot.Card));
-    game.Capture(1, _village).Result.ShouldBe(GameActionResult.Ok);
-    Look(_village).ShouldBeNull();
+    (hint.Step, hint.Spot, hint.Tile).ShouldBe((Steps.Take, Spot.Tile, Village));
+    (Look(Village)!.Step, Look(Village)!.Spot).ShouldBe((Steps.Take, Spot.Card));
+    game.Capture(1, Village).Result.ShouldBe(GameActionResult.Ok);
+    Look(Village).ShouldBeNull();
     steps.IsOver.ShouldBeTrue();
   }
 
@@ -134,10 +139,10 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
   public void TestWaitingInTheVillageIsPartOfTheFirstTurn() {
     var game = NewMatch(TribeType.Oumaji);
     var steps = new FirstSteps(Steps.Harvest | Steps.Research | Steps.Train);
-    var hint = steps.Look(Seen(game), _capital).ShouldNotBeNull();
+    var hint = steps.Look(Seen(game), Capital).ShouldNotBeNull();
     // Riders get there at once.
-    (hint.Step, hint.Tile).ShouldBe((Steps.Move, _village));
-    game.MoveTroop(1, _capital, _village).ShouldBe(GameActionResult.Ok);
+    (hint.Step, hint.Tile).ShouldBe((Steps.Move, Village));
+    game.MoveTroop(1, Capital, Village).ShouldBe(GameActionResult.Ok);
     hint = steps.Look(Seen(game), null).ShouldNotBeNull();
     hint.Step.ShouldBe(Steps.EndTurn);
     hint.Words.ShouldContain("Rider");
@@ -148,25 +153,90 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
   public void TestWithoutVillagesOneGoesWhereNobodyHasBeen() {
     var game = NewMatch(village: false, fruit: false);
     var state = Seen(game);
-    var hint = new FirstSteps().Look(state, _capital).ShouldNotBeNull();
+    var hint = new FirstSteps().Look(state, Capital).ShouldNotBeNull();
     hint.Step.ShouldBe(Steps.Move);
     hint.Words.ShouldNotContain("village");
     hint.Words.ShouldNotContain("turn over", customMessage: "From the capital one sees two tiles away: the first step of a Warrior finds nothing new");
-    hint.Tile.ShouldBe(_capital + Vector2I.One, "Most of the map is there");
+    hint.Tile.ShouldBe(Capital + Vector2I.One, "Most of the map is there");
   }
 
   [Test]
-  public void TestNotesThatNobodyWantsDontComeBack() {
+  public void TestNotesThatNobodyWantsStayAway() {
     var game = NewMatch();
     var steps = new FirstSteps();
     steps.Look(Seen(game), null)!.Step.ShouldBe(Steps.Move);
     steps.Finish(Steps.Move);
     steps.Look(Seen(game), null)!.Step.ShouldBe(Steps.Harvest);
-    steps.Look(Seen(game), _capital)!.Step.ShouldBe(Steps.Harvest);
+    steps.Look(Seen(game), Capital)!.Step.ShouldBe(Steps.Harvest);
     steps.Finish(Steps.Harvest);
     // Nobody is told to pass the turn on while somebody can still do something.
     steps.Finish(Steps.Research);
     steps.Look(Seen(game), null).ShouldBeNull();
-    new FirstSteps(Steps.All).Look(Seen(game), _capital).ShouldBeNull();
+    new FirstSteps(Steps.All).Look(Seen(game), Capital).ShouldBeNull();
+  }
+
+  // The paper ----------------------------------------------------------------------------------------------------------------
+
+  [Test]
+  public void TestNotesEndWithTheFirstMatch() => WithNotes((hud, notes, settings) => {
+    var game = NewMatch();
+    hud.RefreshState(Seen(game), null);
+    notes.Shown!.Step.ShouldBe(Steps.Move);
+    game.MoveTroop(1, Capital, Capital + Vector2I.Right).ShouldBe(GameActionResult.Ok);
+    hud.RefreshState(Seen(game), null);
+    notes.Shown!.Step.ShouldBe(Steps.Harvest);
+    settings.NotesDone.ShouldBe(Steps.Move, "Whoever closes the game doesn't start again from the first one");
+
+    game.Resign(1);
+    game.Over.ShouldBeTrue();
+    hud.RefreshState(Seen(game), null);
+    notes.Shown.ShouldBeNull();
+    settings.Notes.ShouldBeFalse();
+
+    // They come back only for who asks for them.
+    hud.RefreshState(Seen(NewMatch()), null);
+    notes.Shown.ShouldBeNull();
+    settings.Notes = true;
+    settings.NotesDone.ShouldBe(Steps.None);
+    notes.Shown!.Step.ShouldBe(Steps.Move, "Even in the middle of a match");
+  });
+
+  [Test]
+  public void TestNotesGoAwayWhenAsked() => WithNotes((hud, notes, settings) => {
+    var state = Seen(NewMatch());
+    hud.RefreshState(state, null);
+    Button Find(string text) => notes.Paper!.FindChildren("*", "Button", true, false).Cast<Button>().Single(button => button.Text == text || button.TooltipText == text);
+
+    notes.PutUp(notes.Shown!);
+    notes.Paper!.Words.ShouldBe(notes.Shown!.Words);
+    notes.Paper.MouseFilter.ShouldBe(Control.MouseFilterEnum.Ignore, "Clicks go through the paper");
+    Find("Got it").EmitSignal(BaseButton.SignalName.Pressed);
+    settings.NotesDone.ShouldBe(Steps.Move);
+    notes.Shown!.Step.ShouldBe(Steps.Harvest, "Only one of them isn't wanted");
+
+    notes.PutUp(notes.Shown);
+    Find("No more notes").EmitSignal(BaseButton.SignalName.Pressed);
+    settings.Notes.ShouldBeFalse();
+    notes.Shown.ShouldBeNull();
+    hud.RefreshState(state, Capital);
+    notes.Shown.ShouldBeNull();
+  });
+
+  private void WithNotes(Action<GameHud, StepNotes, Settings> test) {
+    var settings = Settings.Instance!;
+    var (shown, done) = (settings.Notes, settings.NotesDone);
+    var host = new Node3D();
+    TestScene.AddChild(host);
+    try {
+      settings.Notes = true;
+      var hud = new GameHud();
+      host.AddChild(hud);
+      test(hud, hud.GetNode<StepNotes>("StepNotes"), settings);
+    }
+    finally {
+      host.QueueFree();
+      settings.Notes = shown;
+      settings.NotesDone = done;
+    }
   }
 }

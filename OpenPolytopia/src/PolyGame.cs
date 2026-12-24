@@ -662,6 +662,7 @@ public partial class PolyGame : Node3D {
   private void OnGameOver(GameOverPacket packet) {
     if (packet.GameId != _state.GameId) return;
     _state.ApplyGameOver(packet);
+    Rulebook.Tell("The match is over");
     var won = packet.Winner != 0 && packet.Winner == _state.MyPlayerId;
     MusicPlayer.Instance?.Play(won ? Mood.Victory : Mood.Defeat);
     // Who plays without music still hears how it ended.

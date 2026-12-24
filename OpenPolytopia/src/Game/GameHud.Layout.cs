@@ -102,11 +102,11 @@ public partial class GameHud {
     BuildTopRow();
     BuildTurnButtons();
     BuildSelection();
+    BuildNotes();
     BuildSidePanels();
     BuildMessages();
     BuildWindows();
     BuildHoverTag();
-    BuildNotes();
     RefreshTurnButtons();
   }
 
