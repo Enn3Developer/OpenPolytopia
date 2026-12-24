@@ -24,6 +24,7 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
 
   /// <summary>Plays in a home of its own, and leaves everything as it was. Tests have to be async themselves: nobody waits for the others.</summary>
   private async Task AtHomeAsync(Func<NetworkNode, Task> play) {
+    using var eyes = new EyesClosed();
     var (profiles, database) = (Profiles.FilePath, HomeServer.FilePath);
     var folder = Directory.CreateTempSubdirectory("openpolytopia-home-").FullName;
     (Profiles.FilePath, HomeServer.FilePath) = (Path.Combine(folder, "profiles.cfg"), Path.Combine(folder, "home.db"));

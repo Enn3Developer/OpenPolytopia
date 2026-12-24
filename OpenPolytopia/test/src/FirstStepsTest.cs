@@ -225,6 +225,29 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
     notes.Shown.ShouldBeNull();
   });
 
+  /// <summary>A note hangs next to what it talks about, and there is nothing to hang it on when that's somewhere else.</summary>
+  [Test]
+  public void TestNotesStayWithWhatTheyTalkAbout() => WithNotes((hud, notes, settings) => {
+    var camera = new Camera3D { Projection = Camera3D.ProjectionType.Orthogonal, Size = 12f, RotationDegrees = new Vector3(-45f, 45f, 0f) };
+    hud.GetParent().AddChild(camera);
+    camera.MakeCurrent();
+    void LookAt(Vector2I tile) {
+      camera.Position = (new Vector3(tile.X, 0f, tile.Y) * BoardRenderer.TILE_SIZE) + (camera.Basis.Z * 40f);
+      notes._Process(0.0);
+    }
+    hud.RefreshState(Seen(NewMatch()), null);
+    notes.Shown!.Tile.ShouldBe(Capital);
+    notes.PutUp(notes.Shown);
+    LookAt(Capital);
+    notes.Paper!.Visible.ShouldBeTrue();
+    var screen = new Rect2(Vector2.Zero, notes.Size);
+    screen.Encloses(notes.Paper.GetRect()).ShouldBeTrue();
+    LookAt(Capital + new Vector2I(40, 40));
+    notes.Paper.Visible.ShouldBeFalse("The capital is somewhere else");
+    LookAt(Capital);
+    notes.Paper.Visible.ShouldBeTrue("There it is again");
+  });
+
   private void WithNotes(Action<GameHud, StepNotes, Settings> test) {
     var settings = Settings.Instance!;
     var (shown, done) = (settings.Notes, settings.NotesDone);

@@ -34,6 +34,7 @@ public partial class CardsTest(Node testScene) : TestClass(testScene) {
   }
 
   private async Task WithLayerAsync(Func<CanvasLayer, Task> test) {
+    using var eyes = new EyesClosed();
     var layer = new CanvasLayer();
     TestScene.AddChild(layer);
     try { await test(layer); }

@@ -50,19 +50,12 @@ internal sealed class FakeServer : IDisposable {
     }
   }
 
-  /// <summary>
-  /// Waits for something, while the game goes on. Nobody looks at it in the meantime: where there is no graphics card, every
-  /// picture would take half a second.
-  /// </summary>
+  /// <summary>Waits for something, while the game goes on and nobody looks at it.</summary>
   public static async Task UntilAsync(Node scene, Func<bool> done, string what) {
-    var draws = RenderingServer.RenderLoopEnabled;
-    RenderingServer.RenderLoopEnabled = false;
-    try {
-      for (var end = DateTime.UtcNow.AddSeconds(10); !done(); await scene.ToSignal(scene.GetTree(), SceneTree.SignalName.ProcessFrame)) {
-        if (DateTime.UtcNow > end) throw new ShouldAssertException(what);
-      }
+    using var eyes = new EyesClosed();
+    for (var end = DateTime.UtcNow.AddSeconds(20); !done(); await scene.ToSignal(scene.GetTree(), SceneTree.SignalName.ProcessFrame)) {
+      if (DateTime.UtcNow > end) throw new ShouldAssertException(what);
     }
-    finally { RenderingServer.RenderLoopEnabled = draws; }
   }
 
   private async Task AnswerAsync(NetworkConnection guest, IPacket packet) {

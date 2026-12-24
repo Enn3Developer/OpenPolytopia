@@ -21,6 +21,7 @@ public class PassingTest(Node testScene) : TestClass(testScene) {
 
   /// <summary>Plays from Clara's first turn, in a home of its own.</summary>
   private async Task AtTheTableAsync(Func<PolyGame, BoxLid, ulong, Task> play) {
+    using var eyes = new EyesClosed();
     var (profiles, database) = (Profiles.FilePath, HomeServer.FilePath);
     var folder = Directory.CreateTempSubdirectory("openpolytopia-passing-").FullName;
     (Profiles.FilePath, HomeServer.FilePath) = (Path.Combine(folder, "profiles.cfg"), Path.Combine(folder, "home.db"));

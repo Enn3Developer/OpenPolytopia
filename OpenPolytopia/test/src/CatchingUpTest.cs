@@ -9,6 +9,7 @@ using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
 using Shouldly;
+using static SoundManager;
 
 /// <summary>The connection goes away while somebody is looking at what they have missed, and comes back with more.</summary>
 public class CatchingUpTest(Node testScene) : TestClass(testScene) {
@@ -23,8 +24,18 @@ public class CatchingUpTest(Node testScene) : TestClass(testScene) {
   };
   private static TurnStartedPacket Starts(uint turn, uint player) => new() { GameId = MATCH, Turn = turn, PlayerId = player };
 
-  /// <returns>The moment that the board shows when there is nothing left to tell.</returns>
-  private async Task<(uint Turn, uint Current)> TellTwoStoriesAsync(bool skips) {
+  private static object? Untold(PolyGame game) => typeof(PolyGame).GetField("_untold", ANY)!.GetValue(game);
+
+  private PolyGame Open(Node host) {
+    var game = GD.Load<PackedScene>("res://src/PolyGame.tscn").Instantiate<PolyGame>();
+    host.AddChild(game);
+    Untold(game).ShouldNotBeNull("There is something to see");
+    return game;
+  }
+
+  /// <summary>Clara, who has an account on a server that says whatever is needed.</summary>
+  private async Task WithClaraAsync(Func<FakeServer, Func<IPacket[], Task>, Node, Task> test) {
+    using var eyes = new EyesClosed();
     using var server = new FakeServer();
     var profiles = Profiles.FilePath;
     Profiles.FilePath = "user://catching_up_test.cfg";
@@ -32,30 +43,14 @@ public class CatchingUpTest(Node testScene) : TestClass(testScene) {
     TestScene.AddChild(host);
     var network = new NetworkNode { AutoConnect = false };
     host.AddChild(network);
-    async Task SendAsync(params IPacket[] packets) {
+    async Task SendAsync(IPacket[] packets) {
       foreach (var packet in packets) await server.SendAsync(packet);
     }
     try {
       network.ConnectTo(server.Address);
       network.Login("Clara", "wooden-meeple-42");
       await Until(() => network.Authenticated, "She gets in");
-      await SendAsync([new MissedPacket { GameId = MATCH, Count = 7 }, State(5, 1), Starts(5, 2),
-        .. Enumerable.Range(0, 6).Select(i => new ChatMessagePacket { GameId = MATCH, SenderId = 2, SenderName = "Dario", Text = $"Hello {i}" }), State(5, 2)]);
-      await Until(() => network.ActiveGameState is { CurrentPlayer: 2 }, "The match is there");
-      var game = GD.Load<PackedScene>("res://src/PolyGame.tscn").Instantiate<PolyGame>();
-      host.AddChild(game);
-      bool IsCatchingUp() => typeof(PolyGame).GetField("_untold", ANY)!.GetValue(game) != null;
-      IsCatchingUp().ShouldBeTrue("There is something to see");
-
-      ((IDisposable)typeof(NetworkNode).GetField("_connection", ANY)!.GetValue(null)!).Dispose();
-      await Until(() => server.Take<JoinGamePacket>() != null, "The game asks for the match again as soon as it can");
-      IsCatchingUp().ShouldBeTrue("It isn't over yet");
-      await SendAsync(new MissedPacket { GameId = MATCH, Count = 1 }, State(5, 2), Starts(6, 1), State(6, 1));
-      await Until(() => NetworkNode.Instance!.ActiveGameState is { Turn: 6 }, "It's her turn now");
-      if (skips) typeof(PolyGame).GetMethod("SkipNews", ANY)!.Invoke(game, []);
-      await Until(() => !IsCatchingUp(), "Everything has been told");
-      var state = (ClientGameState)typeof(PolyGame).GetField("_state", ANY)!.GetValue(game)!;
-      return (state.Turn, state.CurrentPlayerId);
+      await test(server, SendAsync, host);
     }
     finally {
       NetworkNode.Instance?.Leave();
@@ -66,9 +61,58 @@ public class CatchingUpTest(Node testScene) : TestClass(testScene) {
     }
   }
 
+  /// <returns>The moment that the board shows when there is nothing left to tell.</returns>
+  private async Task<(uint Turn, uint Current)> TellTwoStoriesAsync(bool skips) {
+    var shown = (0u, 0u);
+    await WithClaraAsync(async (server, send, host) => {
+      await send([new MissedPacket { GameId = MATCH, Count = 7 }, State(5, 1), Starts(5, 2),
+        .. Enumerable.Range(0, 6).Select(i => new ChatMessagePacket { GameId = MATCH, SenderId = 2, SenderName = "Dario", Text = $"Hello {i}" }), State(5, 2)]);
+      await Until(() => NetworkNode.Instance!.ActiveGameState is { CurrentPlayer: 2 }, "The match is there");
+      var game = Open(host);
+
+      ((IDisposable)typeof(NetworkNode).GetField("_connection", ANY)!.GetValue(null)!).Dispose();
+      await Until(() => server.Take<JoinGamePacket>() != null, "The game asks for the match again as soon as it can");
+      Untold(game).ShouldNotBeNull("It isn't over yet");
+      await send([new MissedPacket { GameId = MATCH, Count = 1 }, State(5, 2), Starts(6, 1), State(6, 1)]);
+      await Until(() => NetworkNode.Instance!.ActiveGameState is { Turn: 6 }, "It's her turn now");
+      if (skips) typeof(PolyGame).GetMethod("SkipNews", ANY)!.Invoke(game, []);
+      await Until(() => {
+        // What matters is how it ends: the rest is told in a hurry.
+        typeof(PolyGame).GetField("_pace", ANY)!.SetValue(game, 0.05);
+        return Untold(game) == null;
+      }, "Everything has been told");
+      var state = (ClientGameState)typeof(PolyGame).GetField("_state", ANY)!.GetValue(game)!;
+      shown = (state.Turn, state.CurrentPlayerId);
+    });
+    return shown;
+  }
+
   [Test, Timeout(60_000)]
   public async Task TestSkippingEndsInThePresent() => (await TellTwoStoriesAsync(skips: true)).ShouldBe((6u, 1u));
 
   [Test, Timeout(60_000)]
   public async Task TestWaitingEndsInThePresentToo() => (await TellTwoStoriesAsync(skips: false)).ShouldBe((6u, 1u));
+
+  /// <summary>What has happened a while ago sounds like what happens now, and once is enough.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestNewsAreHeardWhenTheyAreTold() => await WithClaraAsync(async (_, send, host) => {
+    var players = SoundManager.Instance.ShouldNotBeNull().GetChildren().OfType<AudioStreamPlayer>().ToList();
+    var takes = Enumerable.Range(0, TakesOf(SoundClip.Tech)).Select(take => PathOf(SoundClip.Tech, take)).ToList();
+    int Learned() => players.Count(player => takes.Contains(player.Stream?.ResourcePath ?? ""));
+    void Hush() {
+      foreach (var player in players) player.Stream = null;
+    }
+    TechResearchedPacket Learns(string what) => new() { GameId = MATCH, PlayerId = 2, TechId = what };
+    await send([new MissedPacket { GameId = MATCH, Count = 1 }, State(5, 2), Learns("riding"), State(5, 2)]);
+    await Until(() => NetworkNode.Instance!.ActiveGameState != null, "The match is there");
+    Hush();
+    var game = Open(host);
+    Learned().ShouldBe(0, "Nothing has been told yet");
+    await Until(() => Untold(game) == null, "Everything has been told");
+    Learned().ShouldBe(1);
+    Hush();
+    await send([Learns("hunting")]);
+    await Until(() => Learned() > 0, "Now it happens in front of her");
+    Learned().ShouldBe(1);
+  });
 }

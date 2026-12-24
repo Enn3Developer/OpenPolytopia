@@ -554,6 +554,25 @@ public class WaveThreeServerIntegrationTest {
     delayedSnapshot.IsSpectator.ShouldBeTrue();
   }
 
+  /// <summary>Without clouds everybody can see the tile: that's not a reason to tell the others where one is going.</summary>
+  [Fact]
+  public async Task TestPointingAtATileIsOnlyForTheTeam() {
+    await using var server = await TestServer.StartTempAsync();
+    using var p1 = await server.RegisterAsync("finger_one");
+    using var p2 = await server.RegisterAsync("finger_two");
+    using var p3 = await server.RegisterAsync("finger_three");
+    var gameId = await StartCustomGameAsync([p1, p2, p3], teams: [1, 1, 2], mapSeed: 7777, fogEnabled: false);
+    var target = (await p3.GetStateAsync(gameId)).TroopsOf(3u).First();
+
+    await p1.SendAsync(new MapPingPacket { GameId = gameId, Tile = target, PingKind = 1 });
+    await p1.ExpectAsync<MapPingPacket>(p => p.GameId == gameId && p.Tile == target);
+    await p2.ExpectAsync<MapPingPacket>(p => p.GameId == gameId && p.Tile == target);
+    await p3.SendAsync(new MapPingPacket { GameId = gameId, Tile = target, PingKind = 2 });
+    // The first one that arrives is their own.
+    (await p3.ExpectAsync<MapPingPacket>(p => p.GameId == gameId)).SenderId.ShouldBe(3u);
+    (await p1.TryReceiveAsync<MapPingPacket>(p => p.GameId == gameId, NO_PACKET_TIMEOUT)).ShouldBeNull();
+  }
+
   [Fact]
   public async Task TestMapPingUnexploredTileGuardAndTeamFogOverTcp() {
     await using var server = await TestServer.StartTempAsync();

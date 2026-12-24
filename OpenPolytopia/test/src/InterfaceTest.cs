@@ -323,6 +323,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   /// <summary>There are buttons on the right of the plaque that says whose turn it is, and names can have 32 letters.</summary>
   [Test, Timeout(40_000)]
   public async Task TestTheClockIsNeverBelowTheButtons() {
+    using var eyes = new EyesClosed();
     var hud = new GameHud();
     TestScene.AddChild(hud);
     T Part<T>(string field) => (T)typeof(GameHud).GetField(field, ANY)!.GetValue(hud)!;

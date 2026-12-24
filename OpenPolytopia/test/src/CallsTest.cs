@@ -36,6 +36,7 @@ public class CallsTest(Node testScene) : TestClass(testScene) {
   }
 
   private async Task OnlineAsync(Func<NetworkNode, Guest, Node, Task> play) {
+    using var eyes = new EyesClosed();
     using var server = new GameServer(0, "127.0.0.1", Path.Combine(Directory.CreateTempSubdirectory("openpolytopia-calls-").FullName, "server.db"));
     var serving = server.RunAsync();
     var profiles = Profiles.FilePath;
