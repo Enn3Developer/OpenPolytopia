@@ -47,7 +47,7 @@ public static partial class TechCatalog {
     (TechIds.FORESTRY, "Clear forests (+1★)", null, [TribeType.Elyrion]),
     (TechIds.SPIRITUALISM, "Grow forests", null, []),
     (TechIds.ROADS, "Flood the ground below a unit", TribeType.Aquarion, []),
-    (TechIds.ROADS, "Whoever comes out of flooded land has a bubble: +1 movement", TribeType.Aquarion, []),
+    (TechIds.ROADS, "Units that swim onto flooded land get a bubble: +1 movement", TribeType.Aquarion, []),
     (TechIds.CONSTRUCTION, "Burn forests into crops", null, [TribeType.Elyrion, TribeType.Aquarion, TribeType.Cymanti]),
     (TechIds.CONSTRUCTION, "Fertilize flooded fields: crops, without burning a forest", TribeType.Aquarion, []),
     (TechIds.CONSTRUCTION, "Decompose buildings, and get back all they have cost", TribeType.Cymanti, []),

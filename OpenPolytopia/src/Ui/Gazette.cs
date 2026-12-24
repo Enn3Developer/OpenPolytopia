@@ -25,7 +25,7 @@ internal sealed partial class Gazette : Control {
     new(() => PortraitStudio.Head(TribeType.Luxidoor, UiTheme.Sea), "Sixteenth tribe arrives, late", "The Luxidoor have a palace, an elephant and no education. Asked what took them so long, they said that they were choosing the hat."),
     new(() => PortraitStudio.Token("robot"), "Bots want names, get them", "Old Stump, Dovetail Dora and 34 colleagues have a temper and a tongue. Hard is finally hard, but press H and one of them will even give you advice."),
     new(() => DayCalendar.Picture(13), "One match a day", "The same land, the same tribe and one try for everybody. Mondays are kind. Saturdays are not."),
-    new(() => PortraitStudio.Token("medal"), "Medals for everybody", "There are twenty, and a shelf for them in your profile. Three are a secret, and nobody here will tell you which."),
+    new(() => PortraitStudio.Unit(TroopType.Mermaid, TribeType.Aquarion, UiTheme.Sea), "Ground floor flooded", "Aquarion call it home. Polaris slide, Cymanti recycle, Elyrion build on mountains: four tribes play by rules of their own now."),
     new(() => PortraitStudio.Token("hourglass"), "What did I miss?", "Come back to a match and see what they did to you, move by move, from where you left it."),
     new(() => PortraitStudio.Token("rulebook"), "Rules found in the box", "They were under the pieces all the time. Press F1, or ?, wherever you are, and read what the piece in front of you can do."),
   ];
@@ -39,7 +39,7 @@ internal sealed partial class Gazette : Control {
     "LOST: daylight, around five. A candle has been lit.",
     "CORRECTION: turn one had two stars too many. Sorry.",
     "NOTICE: things on the table can be touched.",
-    "JOBS: farmers who can hold their breath. Ask Aquarion.",
+    "MEDALS: twenty, on a shelf in your profile. Three are secret.",
     "TONIGHT: a tune for late hours, and one for snow.",
   ];
 
