@@ -140,12 +140,12 @@ public class UnitSkillsTest {
     // Six wounds on the egg, six on the dragon that comes out of it.
     (game.Troops[_here].Type, game.Troops[_here].Hp).ShouldBe((TroopType.BabyDragon, 9u));
 
-    // Whoever knows how to tame dragons doesn't wait as long.
-    game[1]!.TechTree.Research(TechIds.DRAGON_TAMING).ShouldBeTrue();
     game.Troops.ModifyTroop(_here, (ref TroopData t) => t.Hp = 15);
-    NextRound(game);
-    game.Troops[_here].Type.ShouldBe(TroopType.BabyDragon);
-    NextRound(game);
+    for (var round = 0; round < 3; round++) {
+      game.Troops[_here].Type.ShouldBe(TroopType.BabyDragon);
+      NextRound(game);
+      game.Troops.ModifyTroop(_here, (ref TroopData t) => t.Moved = true);
+    }
     (game.Troops[_here].Type, game.Troops[_here].Hp).ShouldBe((TroopType.FireDragon, 20u));
 
     SetKind(game, TileKind.Ocean, _there);
@@ -353,7 +353,7 @@ public class UnitSkillsTest {
     game.Troops.DeleteTroop(capital);
     game[1]!.Stars = 20;
     game.TrainTroop(1, capital, TroopType.Shark).ShouldBe(GameActionResult.TechLocked);
-    game[1]!.TechTree.Research(TechIds.SAILING);
+    Teach(game, 1, TechIds.SAILING);
     game.TrainTroop(1, capital, TroopType.Shark).ShouldBe(GameActionResult.WrongTile);
     game.TrainTroop(1, capital, TroopType.Warrior).ShouldBe(GameActionResult.InvalidTroopType);
     SetKind(game, TileKind.Water, P(2, 1));

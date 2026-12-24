@@ -148,7 +148,7 @@ public class WaveFourMechanicsTest {
     game.GetTroopStatus(P(3, 4)).HasFlag(TroopStatusFlags.Frozen).ShouldBeFalse();
     game.GetTroopStatus(P(3, 5)).HasFlag(TroopStatusFlags.Frozen).ShouldBeFalse();
 
-    // BattleSled (Skate) moves 4 tiles across Ice, but gets no further than one tile on land.
+    // However much ice there is, it takes a BattleSled (Skate) one tile further, and on land it gets no further than one.
     var skateGame = NewCustomGame([
       new(TribeType.Polaris, 1),
       new(TribeType.Imperius, 2),
@@ -160,7 +160,8 @@ public class WaveFourMechanicsTest {
     }
     skateGame.Troops.SpawnTroop(P(1, 4), 1, 0, TroopType.BattleSled);
     var iceReach = skateGame.ReachableTiles(1, P(1, 4));
-    iceReach.ShouldContain(P(5, 4));
+    iceReach.ShouldContain(P(4, 4));
+    iceReach.ShouldNotContain(P(5, 4));
 
     skateGame.Troops.SpawnTroop(P(1, 6), 1, 0, TroopType.BattleSled);
     var landReach = skateGame.ReachableTiles(1, P(1, 6));
@@ -269,14 +270,14 @@ public class WaveFourMechanicsTest {
     game.Cities[p2CityId].Level.ShouldBe(2);
     game.Cities[p2CityId].Population.ShouldBe(0);
 
-    // IceBank (20★) is empire-unique and grants +2★/5 Ice tiles, capped at +30★.
+    // IceBank (20★) is empire-unique and grants +2★ for every 20 frozen tiles, wherever they are.
     var largeGame = NewCustomGame([
       new(TribeType.Polaris, 1),
       new(TribeType.Imperius, 2),
     ], size: 12, capitalPositions: [P(1, 1), P(10, 10)]);
     var largeCapId = largeGame.CityIdsOf(1).Single();
     var secondCityId = RegisterOwnedCity(largeGame, P(5, 1), ownerId: 1, level: 1);
-    largeGame[1]!.TechTree.Research("ice_bank").ShouldBeTrue();
+    largeGame[1]!.TechTree.Research(TechIds.TRADE).ShouldBeTrue();
     largeGame[1]!.Stars = 50;
 
     largeGame.Grid.ModifyTile(P(2, 2), (ref Tile t) => {
@@ -291,26 +292,24 @@ public class WaveFourMechanicsTest {
     });
 
     for (var x = 0; x < 10; x++) {
-      largeGame.SetOverlay(P(x, 6), TileOverlay.Ice);
+      foreach (var y in new[] { 6, 7 }) {
+        largeGame.Grid.ModifyTile(P(x, y), (ref Tile t) => t.Kind = TileKind.Water);
+        largeGame.SetOverlay(P(x, y), TileOverlay.Ice);
+      }
     }
 
     var baseIncome = largeGame.Income(1);
     largeGame.Build(1, P(2, 2), BuildingType.IceBank).Result.ShouldBe(GameActionResult.Ok);
     largeGame[1]!.Stars.ShouldBe(30);
     largeGame.Build(1, P(6, 2), BuildingType.IceBank).Result.ShouldBe(GameActionResult.BuildingAlreadyInCity);
-    largeGame.Income(1).ShouldBe(baseIncome + 4);
-
-    // Increase total Ice tiles to 90 -> capped at +30★.
-    var icePlaced = 10;
-    for (var y = 0; y < 12 && icePlaced < 90; y++) {
-      for (var x = 0; x < 12 && icePlaced < 90; x++) {
-        if (largeGame.GetOverlay(P(x, y)) == TileOverlay.Ice) continue;
-        largeGame.SetOverlay(P(x, y), TileOverlay.Ice);
-        icePlaced++;
-      }
+    // Ten more tiles of frozen land and the city itself are not enough for the next level, and twenty are.
+    var frozen = Enumerable.Range(0, 144).Count(i => Construction.IsFrozen(largeGame, largeGame.Grid.IndexToGridPosition((uint)i)));
+    frozen.ShouldBeInRange(20, 39);
+    largeGame.Income(1).ShouldBe(baseIncome + 2);
+    for (var x = 0; x < 12; x++) {
+      foreach (var y in new[] { 3, 4 }) largeGame.Grid.ModifyTile(P(x, y), (ref Tile t) => t.Biome = TribeType.Polaris);
     }
-    icePlaced.ShouldBe(90);
-    largeGame.Income(1).ShouldBe(baseIncome + 30);
+    largeGame.Income(1).ShouldBe(baseIncome + 4);
 
     // Level 5 Super Unit reward spawns Gaami and immediately triggers AutoFreeze.
     var superGame = NewCustomGame([
@@ -343,12 +342,7 @@ public class WaveFourMechanicsTest {
     var p1CapId = game.CityIdsOf(1).Single();
     game.Troops[p1Cap].Type.ShouldBe(TroopType.Mermaid);
     game[1]!.TechTree.ResearchedIds().ShouldBeEmpty();
-    game[1]!.TechTree.Research("waterways").ShouldBeTrue();
-
-    // Adjacent land tiles around Aquarion capital start Flooded.
-    game.GetOverlay(P(0, 0)).ShouldBe(TileOverlay.Flooded);
-    game.GetOverlay(P(1, 0)).ShouldBe(TileOverlay.Flooded);
-    game.GetOverlay(P(2, 1)).ShouldBe(TileOverlay.Flooded);
+    game[1]!.TechTree.Research(TechIds.RIDING).ShouldBeTrue();
 
     // Amphibian enters Water freely without embarking at a Port, and enters Ocean only after Sailing.
     game.Grid.ModifyTile(P(2, 4), (ref Tile t) => t.Kind = TileKind.Water);
@@ -364,19 +358,8 @@ public class WaveFourMechanicsTest {
     game.CarriedTypeAt(P(2, 4)).ShouldBeNull();
 
     game.Troops.ModifyTroop(P(2, 4), (ref TroopData t) => t.Moved = false);
-    game[1]!.TechTree.Research(TechIds.SAILING).ShouldBeTrue();
+    Teach(game, 1, TechIds.SAILING);
     game.ReachableTiles(1, P(2, 4)).ShouldContain(P(3, 4));
-
-    // Flooded gives Aquarion units road-like movement boost.
-    for (var x = 1; x <= 4; x++) {
-      game.Grid.ModifyTile(P(x, 6), (ref Tile t) => t.Kind = TileKind.Field);
-      game.SetOverlay(P(x, 6), TileOverlay.Flooded);
-      game.Grid.ModifyTile(P(x, 7), (ref Tile t) => t.Kind = TileKind.Field);
-    }
-    game.Troops.SpawnTroop(P(1, 6), 1, 0, TroopType.Warrior);
-    game.ReachableTiles(1, P(1, 6)).ShouldContain(P(3, 6));
-    game.Troops.SpawnTroop(P(1, 7), 1, 0, TroopType.Warrior);
-    game.ReachableTiles(1, P(1, 7)).ShouldNotContain(P(3, 7));
 
     // Flooded gives 1.5x DEF once Aquatism is researched.
     var combatNoAquatism = NewCustomGame([
@@ -420,12 +403,12 @@ public class WaveFourMechanicsTest {
     game.MoveTroop(1, P(3, 5), P(4, 5)).ShouldBe(GameActionResult.Ok);
     game.GetOverlay(P(4, 5)).ShouldBe(TileOverlay.Flooded);
 
-    // Tridention trains with tridentions tech, attacks at range 2, and has Persist & Amphibious.
+    // Tridention trains with Spearing, attacks at range 2, and has Persist & Amphibious.
     var tridentCityPos = P(5, 5);
     RegisterOwnedCity(game, tridentCityPos, ownerId: 1, level: 2);
     game[1]!.Stars = 20;
     game.TrainTroop(1, tridentCityPos, TroopType.Tridention).ShouldBe(GameActionResult.TechLocked);
-    game[1]!.TechTree.Research("tridentions").ShouldBeTrue();
+    game[1]!.TechTree.Research("spearing").ShouldBeTrue();
     game.TrainTroop(1, tridentCityPos, TroopType.Tridention).ShouldBe(GameActionResult.Ok);
     game.Troops[tridentCityPos].Type.ShouldBe(TroopType.Tridention);
 
@@ -462,7 +445,7 @@ public class WaveFourMechanicsTest {
     var p1Cap = CapitalPos(game, 1);
     var p1CapId = game.CityIdsOf(1).Single();
     game.Troops[p1Cap].Type.ShouldBe(TroopType.Shaman);
-    game[1]!.TechTree.HasResearched("fungi").ShouldBeTrue();
+    game[1]!.TechTree.HasResearched(TechIds.FARMING).ShouldBeTrue();
 
     // Building Algae costs 5★, sets TileOverlay.Algae, lets Cymanti cross & connect cities, stops non-Cymanti.
     var p1City2Pos = P(5, 1);
@@ -475,14 +458,15 @@ public class WaveFourMechanicsTest {
       });
     }
     game[1]!.Stars = 20;
-    game[1]!.TechTree.Research(TechIds.FISHING);
+    Teach(game, 1, TechIds.FISHING);
     game.Build(1, P(2, 1), BuildingType.Algae).Result.ShouldBe(GameActionResult.Ok);
     game[1]!.Stars.ShouldBe(15);
     game.GetOverlay(P(2, 1)).ShouldBe(TileOverlay.Algae);
     game.Build(1, P(3, 1), BuildingType.Algae).Result.ShouldBe(GameActionResult.Ok);
     game.Build(1, P(4, 1), BuildingType.Algae).Result.ShouldBe(GameActionResult.Ok);
+    // Nobody lives on them, but whatever connects two cities makes both of them grow.
     game.Cities[p1City2Id].Connected.ShouldBeTrue();
-    game.Cities[p1CapId].Level.ShouldBe(2);
+    (game.Cities[p1CapId].Level, game.Cities[p1CapId].Population).ShouldBe((1, 1));
 
     // Cymanti Rider moves straight across Algae without stopping; Imperius Rider stops on Algae.
     foreach (var pos in (Vector2I[])[P(1, 3), P(2, 3), P(3, 3)]) {
@@ -509,11 +493,11 @@ public class WaveFourMechanicsTest {
     });
     game.SetOverlay(fungiPos, TileOverlay.Spores);
     var starsBeforeFungi = game[1]!.Stars;
-    var popBeforeFungi = game.Cities[p1CapId].Level + game.Cities[p1CapId].Population;
+    var popBeforeFungi = PeopleOf(game);
     game.Build(1, fungiPos, BuildingType.Fungi).Result.ShouldBe(GameActionResult.Ok);
     game[1]!.Stars.ShouldBe(starsBeforeFungi - 5);
     game.GetOverlay(fungiPos).ShouldBe(TileOverlay.None);
-    (game.Cities[p1CapId].Level + game.Cities[p1CapId].Population).ShouldBeGreaterThan(popBeforeFungi);
+    PeopleOf(game).ShouldBe(popBeforeFungi + 1);
 
     // Non-Cymanti enemy stepping on Fungi becomes Poisoned; another Cymanti player is immune.
     game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
@@ -569,7 +553,7 @@ public class WaveFourMechanicsTest {
     NextRound(healGame);
     healGame.Troops[P(4, 4)].Hp.ShouldBe(7u);
 
-    // Swarm: the shaman spends its turn to give its neighbors +1 movement and +0.5 attack.
+    // Swarm: the shaman spends its turn to give its neighbors one step more, and not a bit of strength.
     var boostGame = NewCustomGame([
       new(TribeType.Cymanti, 1),
       new(TribeType.Imperius, 2),
@@ -591,8 +575,7 @@ public class WaveFourMechanicsTest {
     var boostedAtk = boostGame.Attack(1, P(4, 4), P(5, 4));
     var normalAtk = boostGame.Attack(1, P(4, 6), P(5, 6));
     (boostedAtk.Result, normalAtk.Result).ShouldBe((GameActionResult.Ok, GameActionResult.Ok));
-    (boostGame.Troops[TroopType.Defender].MaxHp - boostedAtk.DefenderHp)
-      .ShouldBeGreaterThan(boostGame.Troops[TroopType.Defender].MaxHp - normalAtk.DefenderHp);
+    boostedAtk.DefenderHp.ShouldBe(normalAtk.DefenderHp);
 
     // It lasts until somebody attacks the unit, no matter how many turns go by.
     NextRound(boostGame);
@@ -728,7 +711,7 @@ public class WaveFourMechanicsTest {
     ]);
     var p1CapId = persistGame.CityIdsOf(1).Single();
     var p2CapId = persistGame.CityIdsOf(2).Single();
-    persistGame[1]!.TechTree.Research("ice_bank").ShouldBeTrue();
+    persistGame[1]!.TechTree.Research(TechIds.TRADE).ShouldBeTrue();
     persistGame[1]!.Stars = 50;
 
     persistGame.Grid.ModifyTile(P(2, 2), (ref Tile t) => {
@@ -747,7 +730,7 @@ public class WaveFourMechanicsTest {
     persistGame.Build(1, P(2, 1), BuildingType.Outpost).Result.ShouldBe(GameActionResult.Ok);
 
     persistGame.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
-    persistGame[2]!.TechTree.Research("fungi").ShouldBeTrue();
+    persistGame[2]!.TechTree.Unlocks(TechIds.FARMING).ShouldBeTrue();
     persistGame[2]!.Stars = 50;
     persistGame.Grid.ModifyTile(P(5, 2), (ref Tile t) => {
       t.Kind = TileKind.Field;
@@ -783,7 +766,7 @@ public class WaveFourMechanicsTest {
 
     // Ice banks and fungi still do their job.
     var restoredIncomeBeforeIce = restored.Income(1);
-    for (var x = 0; x < 5; x++) restored.SetOverlay(P(x, 7), TileOverlay.Ice);
+    foreach (var i in Enumerable.Range(0, 20)) restored.Grid.ModifyTile(P(i % 8, 5 + (i / 8)), (ref Tile t) => t.Biome = TribeType.Polaris);
     restored.Income(1).ShouldBe(restoredIncomeBeforeIce + 2);
     restored.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
     restored.Grid.ModifyTile(P(1, 2), (ref Tile t) => {

@@ -20,11 +20,12 @@ internal static class Lessons {
     };
     static Link To(BuildingType type, string note = "") => new(Almanac.IdOf(type), note);
     static Link Learn(string tech, string note = "") => new(Almanac.IdOfTech(tech), note);
-    string Price(BuildingType type) => $"{book.Buildings[type]!.Cost}★";
+    string Price(BuildingType type) => $"{book.Buildings[type]!.Cost}✪";
+    static string Task(Wonder wonder) => TechCatalog.WonderTask(wonder) is var task ? char.ToLowerInvariant(task[0]) + task[1..] : "";
     var (blow, back) = new Duels().Blow(TroopType.Warrior, TroopType.Warrior);
 
-    yield return Lesson(TURN, "Your turn", "Everybody plays in turn. On yours you can do as much as your stars and your units allow, in any order.", "start begin stars money income end",
-      new Section("Stars", new Words("Stars pay for everything. From the second turn on, every city gives you as many as its level when your turn begins, and the capital one more. What you don't spend stays yours.")),
+    yield return Lesson(TURN, "Your turn", "Everybody plays in turn. On yours you can do as much as your coins and your units allow, in any order.", "start begin coins stars money income end",
+      new Section("Coins", new Words("Coins pay for everything. From the second turn on, every city gives you as many as its level when your turn begins, and the capital one more. What you don't spend stays yours.")),
       new Section("Units", new Words("Each of them can move once and attack once, but after moving only the ones with Dash can still attack. When nobody has anything left to do the big button turns green: pass the turn on.")),
       new Section("Keys", new Keys(("Space", "Next unit that can act"), ("Enter", "End the turn"))));
 
@@ -41,12 +42,12 @@ internal static class Lessons {
         new Fact("Villages", "waiting for somebody to rule them"),
         new Fact("Ruins", "start a turn on one and look inside"),
         new Fact("Lighthouses", "one in each corner: they bring people to your capital"),
-        new Fact("Other tribes", $"whoever finds them first gets {Points.StarsForMeeting(0)}★, up to {Points.StarsForMeeting(int.MaxValue / 2)}★ if they are doing well")),
+        new Fact("Other tribes", $"whoever finds them first gets {Points.StarsForMeeting(0)}✪, up to {Points.StarsForMeeting(int.MaxValue / 2)}✪ if they are doing well")),
       new Section("Read about them", new Cards([new Link(Almanac.IdOf(Land.Village)), new Link(Almanac.IdOf(Land.Ruin)), new Link(Almanac.IdOf(Land.Lighthouse))], Small: true)),
       new Section("Keys", new Keys(("G", "The whole map"))));
 
     yield return Lesson(VILLAGES, "Villages and cities", "Walk into a village, wait for your next turn, and take it. Now it's a city of yours, with the land around it.", "capture conquer take city capital lose eliminated siege",
-      new Section("Enemy cities", new Words("It works in the same way: beat whoever is inside, walk in, stay for a turn. Meanwhile that city gives them no stars.")),
+      new Section("Enemy cities", new Words("It works in the same way: beat whoever is inside, walk in, stay for a turn. Meanwhile that city gives them no coins.")),
       new Section("What it takes", new Words("The unit does nothing else in that turn, and from then on it lives there.")),
       new Section("The last city", new Words("Whoever loses it is out of the match, with all the units that are left.")),
       new Section("Read about them", new Cards([new Link(Almanac.IdOf(Land.Village)), new Link(Almanac.IdOf(Land.City))])) { Aside = true });
@@ -54,18 +55,19 @@ internal static class Lessons {
     yield return Lesson(GROWING, "Growing a city", "Everything next to a city belongs to it. What grows there can be harvested, and brings new people in.", "harvest population level people fruit food farm",
       new Section("Harvest", new Cards([To(BuildingType.Fruit, Price(BuildingType.Fruit)), To(BuildingType.Hunting, Price(BuildingType.Hunting)), To(BuildingType.Fishing, Price(BuildingType.Fishing))])),
       new Section("Build", new Cards([To(BuildingType.Farm, Price(BuildingType.Farm)), To(BuildingType.Mine, Price(BuildingType.Mine)), To(BuildingType.LumberHut, Price(BuildingType.LumberHut))])),
-      new Section("Levels", new Words("For the next level a city needs one person more than its level is now. Every level brings one more star each turn, room for one more unit, and a gift.")));
+      new Section("Levels", new Words("For the next level a city needs one person more than its level is now. Every level brings one more coin each turn, room for one more unit, and a gift.")),
+      new Section("When people leave", new Words("When what fed them is gone the city keeps its level, but earns a coin less for everybody who is missing.")));
 
     yield return Lesson(GIFTS, "The gifts of a city", "Every time a city grows you choose one of two gifts. If you forget, at the end of the turn you get the first.", "reward workshop explorer wall resources border population super unit giant park level",
-      new Section("Level 2", new Figures([new Figure("gift/2/0", "Workshop", "+1★ every turn"), new Figure("gift/2/1", "Explorer", "Finds new land")])),
-      new Section("Level 3", new Figures([new Figure("gift/3/0", "City wall", "Units defend ×4"), new Figure("gift/3/1", "Resources", "+5★ right now")])),
+      new Section("Level 2", new Figures([new Figure("gift/2/0", "Workshop", "+1✪ every turn"), new Figure("gift/2/1", "Explorer", "Finds new land")])),
+      new Section("Level 3", new Figures([new Figure("gift/3/0", "City wall", "Units defend ×4"), new Figure("gift/3/1", "Resources", "+5✪ right now")])),
       new Section("Level 4", new Figures([new Figure("gift/4/0", "Borders", "5×5 tiles of land"), new Figure("gift/4/1", "Population", "3 more people")])),
-      new Section("Level 5 and more", new Figures([new Figure("gift/5/0", "Super unit", "The biggest you have"), new Figure("gift/5/1", "Park", $"+1★ every turn, {Points.PARK} points")])));
+      new Section("Level 5 and more", new Figures([new Figure("gift/5/0", "Super unit", "The biggest you have"), new Figure("gift/5/1", "Park", $"+1✪ every turn, {Points.PARK} points")])));
 
     yield return Lesson(LEARNING, "Technologies", "Each of them gives you something: units, buildings, new ways to use the land. There are five branches, and every card opens the ones below it.", "tech tree research learn branch price cost",
-      new Section("What they cost", new Words("4★, and 1, 2 or 3 more for every city you own: the farther down, the dearer. A small tribe learns fast.")),
+      new Section("What they cost", new Words("4✪, and 1, 2 or 3 more for every city you own: the farther down, the dearer. A small tribe learns fast. Whoever begins in the middle of a branch can learn what comes before as well.")),
       new Section("Where to begin", new Words("Look at what grows around your capital, and learn how to eat it."),
-        new Cards([Learn("organization", "For fruit"), Learn(TechIds.HUNTING, "For animals"), Learn(TechIds.FISHING, "For fish")])),
+        new Cards([Learn(TechIds.ORGANIZATION, "For fruit"), Learn(TechIds.HUNTING, "For animals"), Learn(TechIds.FISHING, "For fish")])),
       new Section("Keys", new Keys(("T", "Open the technologies"))) { Aside = true });
 
     yield return Lesson(TRAINING, "New units", "Click a city of yours: the cards are the units it can train. A new one has to wait for the next turn.", "train recruit heal health recover veteran capacity room",
@@ -83,20 +85,21 @@ internal static class Lessons {
       new Section("Before it's too late", new Words("Click an enemy to see where it can go, and whom it can reach.")));
 
     yield return Lesson(TRADE, "Roads, ports and trade", "A city that is joined to your capital trades with it: one more person in both.", "road port bridge connect ship embark raft market trade route",
-      new Section("By land", new Words("From road to road units go twice as far, and forests don't stop them."), new Cards([To(BuildingType.Road, Price(BuildingType.Road)), To(BuildingType.Bridge, Price(BuildingType.Bridge))])),
+      new Section("By land", new Words("From road to road units go twice as far, and forests don't stop them. A few tribes have ways of their own."), new Cards([To(BuildingType.Road, Price(BuildingType.Road)), To(BuildingType.Bridge, Price(BuildingType.Bridge))])),
       new Section("By sea", new Words($"Two ports are joined if there are no more than {TradeNetwork.SEA_REACH} tiles of water between them. Units that walk into one go aboard."), new Cards([To(BuildingType.Port, Price(BuildingType.Port)), new Link(Almanac.IdOf(TroopType.Raft))])),
-      new Section("For stars", new Cards([To(BuildingType.Market, Price(BuildingType.Market))])));
+      new Section("For coins", new Cards([To(BuildingType.Market, Price(BuildingType.Market))])));
 
     yield return Lesson(PEACE, "Peace and embassies", "You can also talk. Learn Diplomacy, open Players in the menu, and click on somebody you have met.", "diplomacy treaty ally friend war embassy",
       new Section("What there is to say",
-        new Fact("Peace", "if they accept, nobody attacks anybody, and both of you get 2★ every turn"),
-        new Fact("Embassy", "for 5★ it brings 2★ every turn to both of you, and 4★ in times of peace")),
+        new Fact("Peace", "if they accept, nobody attacks anybody, and both of you get 2✪ every turn"),
+        new Fact("Embassy", $"for {Economy.EmbassyCost(0)}✪, and {Economy.EmbassyCost(1) - Economy.EmbassyCost(0)} more for every one you already have, it brings 2✪ every turn to both of you, and 4✪ in times of peace")),
       new Section("When it ends", new Words("If you break the peace your units go home, the embassies close, and you can't attack them for a turn. If somebody attacks, everything is off.")),
       new Section("Where to learn it", new Cards([Learn(TechIds.DIPLOMACY, "For both of them")])));
 
     yield return Lesson(MONUMENTS, "Monuments", "Seven of them, one for each deed. They cost nothing, and everybody can build each of them once.", "wonder task points",
       new Section($"{book.Buildings[BuildingType.EyeOfGod]!.Population} people and {Points.MONUMENT} points each",
-        [.. Common.Gameplay.Monuments.All.Select(wonder => new Fact(TechCatalog.WonderName(wonder), TechCatalog.WonderTask(wonder) is var task ? char.ToLowerInvariant(task[0]) + task[1..] : ""))]),
+        [.. Common.Gameplay.Monuments.All.Where(wonder => wonder != Wonder.CultOfCiru).Select(wonder => new Fact(TechCatalog.WonderName(wonder), Task(wonder))),
+          new Words($"Cymanti don't believe in peace: they have the {TechCatalog.WonderName(Wonder.CultOfCiru)} instead of the {TechCatalog.WonderName(Wonder.AltarOfPeace)}. The task is to {Task(Wonder.CultOfCiru)}.")]),
       new Section("How far you are", new Words("Monuments, in the menu of the match, says it for each of them.")));
 
     yield return Lesson(WINNING, "How to win", "There are three ways to play. Whoever sets the table chooses one.", "victory mode might perfection glory score points",
@@ -132,7 +135,7 @@ internal static class Lessons {
   /// <summary>What a score is made of, the small things first.</summary>
   private static IEnumerable<(string Points, string What)> Worth() {
     yield return ($"{Points.SEEN_TILE}", "a tile that you have turned over");
-    yield return ($"{Points.STAR_OF_UNIT}", "every star that your units have cost");
+    yield return ($"{Points.STAR_OF_UNIT}", "every coin that your units have cost");
     yield return ($"{Points.OWN_TILE}", "a tile inside your borders");
     yield return ($"{Points.CITY_LEVEL}", "a level of a city, a little for everybody who moves in");
     yield return ($"{Points.CITY}", "a city, or a level of a temple");

@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/flood.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/models/grain.png" id="2"]
+
+[resource]
+render_priority = 1
+shader = ExtResource("1")
+shader_parameter/grain = ExtResource("2")

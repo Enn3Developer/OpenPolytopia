@@ -21,6 +21,8 @@ public class PlayerState {
   public uint Kills { get; internal set; }
   /// <summary>Turns in a row without attacking anybody.</summary>
   public uint PeacefulTurns { get; internal set; }
+  /// <summary>Enemy units that have been talked into changing sides.</summary>
+  public uint Converts { get; internal set; }
   /// <summary>How many of its units have become veterans, whatever happened to them.</summary>
   public uint Veterans { get; internal set; }
   /// <summary>The last turn with an attack; 0 when there was none.</summary>

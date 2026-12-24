@@ -42,7 +42,7 @@ public static class TableNames {
     "The Ice Bank Robbery", "One Flew over the Lighthouse", "The Fog Awakens", "Fog, Sweet Fog", "The Fog Ate My Homework",
     "Objects in Fog Are Closer", "Bridge over Troubled Fog", "Ice Ice Maybe", "Shore Thing", "Barking Up the Tech Tree",
     "Tech Tree Huggers", "Research and Destroy", "The Fruit Is a Lie", "Much Ado About Fruit", "Fruit Salad Diplomacy",
-    "A Fistful of Stars", "For a Few Stars More", "Stars Don't Grow on Trees", "Spore Losers", "Not Mushroom Left",
+    "A Fistful of Coins", "For a Few Coins More", "Coins Don't Grow on Trees", "Spore Losers", "Not Mushroom Left",
     "There's a Fungus Among Us", "The Floor Is Algae",
     // Friends and enemies
     "Trick or Treaty", "War and Peace Treaties", "It Was Only a Peace Treaty", "Peace Was Never an Option",

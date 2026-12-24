@@ -66,7 +66,7 @@ internal sealed partial class Almanac {
   /// <summary>The way to a technology, as a tribe calls it, with what it costs at the beginning.</summary>
   private Link ToTech(string tech, TribeType? tribe) {
     var known = TreeOf(tribe).Resolve(tech);
-    return new Link(IdOfTech(known), $"{PriceOf(known, tribe, 1)}★ with one city");
+    return new Link(IdOfTech(known), $"{PriceOf(known, tribe, 1)}✪ with one city");
   }
 
   // Looking for something ------------------------------------------------------------------------------------------------

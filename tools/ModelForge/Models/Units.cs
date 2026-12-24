@@ -12,8 +12,13 @@ namespace ModelForge.Models;
 public static partial class Units {
   public static IEnumerable<Model> All() => [.. Infantry(), .. Mounted(), .. Naval(), .. Special(), .. Aquarion(), .. Elyrion(), .. Cymanti()];
 
+  /// <summary>Who swims leaves a wake instead, and who flies doesn't get wet.</summary>
+  private static readonly string[] _keepsOut = [
+    "raft", "scout", "rammer", "bomber", "juggernaut", "dinghy", "pirate", "raychi", "shark", "jelly", "puffer", "living_island", "phychi", "moth", "baby_dragon", "fire_dragon", "explorer", "tail", "link",
+  ];
+
   private static Model Unit(string name, Mesh mesh, V3? head = null, double headScale = 1) {
-    var model = new Model("units/" + name, mesh) { Reach = .26 };
+    var model = new Model("units/" + name, mesh) { Reach = .26, Wades = !_keepsOut.Contains(name) };
     return head is { } at ? model.Socket("head", at, headScale) : model;
   }
 

@@ -13,7 +13,6 @@ public readonly record struct RevoltForecast(int Stars, int Rebels, uint Damage)
 
 /// <summary>Who can hit whom, how hard, and what comes back.</summary>
 public static class Combat {
-  private const float BOOSTED_ATTACK = 0.5f;
   /// <summary>What it's worth to know how to fortify in a city, or to stand where the land helps.</summary>
   public const float TERRAIN_BONUS = 1.5f;
   /// <summary>The same behind the walls of a city.</summary>
@@ -23,10 +22,7 @@ public static class Combat {
   private const float REVOLT_ATTACK = 2f;
   private const int MAX_REBELS = 5;
 
-  /// <summary>Attack of a troop, with what a shaman gave it.</summary>
-  public static float AttackOf(IMatch match, Vector2I position) =>
-    match.Troops[match.Troops[position].Type].Attack +
-    (match.GetTroopStatus(position).HasFlag(TroopStatusFlags.Boosted) ? BOOSTED_ATTACK : 0f);
+  public static float AttackOf(IMatch match, Vector2I position) => match.Troops[match.Troops[position].Type].Attack;
 
   /// <summary>How much a troop's defense is multiplied where it stands.</summary>
   public static float DefenseBonus(IMatch match, Vector2I position) {
@@ -71,6 +67,7 @@ public static class Combat {
     }
 
     var defender = match.Troops[target];
+    if (CanDrench(match, playerId, from, target)) return inRange ? GameActionResult.Ok : GameActionResult.OutOfRange;
     if (!defender.IsValid()) return GameActionResult.NoTarget;
     if (defender.Player == attacker.Player) return GameActionResult.NotEnemy;
     // Whoever can't be seen isn't there, as far as the attacker is told.
@@ -80,6 +77,20 @@ public static class Combat {
     if (IsOffLimits(match, playerId, (int)defender.Player)) return GameActionResult.DiplomacyBlocked;
     return inRange ? GameActionResult.Ok : GameActionResult.OutOfRange;
   }
+
+  /// <summary>
+  /// Whether a troop would only wet the ground if it went for a tile: there is land that isn't flooded yet, nobody on it as far as
+  /// its owner can tell, and it doesn't belong to anybody who would mind and can't be attacked.
+  /// </summary>
+  public static bool CanDrench(IMatch match, int playerId, Vector2I from, Vector2I target) =>
+    match.Troops[match.Troops[from].Type].Skills.HasSkill(Skill.Drench) && CanFlood(match, target) &&
+    (!match.Troops[target].IsValid() || match.IsTroopHiddenFrom(playerId, target)) &&
+    !match.AreAtPeace(playerId, match.Grid[target].Owner) && !match.IsAttackLocked(playerId, match.Grid[target].Owner) &&
+    match.ExploredBy(playerId)(match.Grid.GridPositionToIndex(target));
+
+  /// <summary>Whether water would stay on a tile. It runs off mountains, and people keep it out of their cities.</summary>
+  public static bool CanFlood(IMatch match, Vector2I position) =>
+    match.Grid[position].Kind is TileKind.Field or TileKind.Forest && match.GetOverlay(position) != TileOverlay.Flooded;
 
   /// <summary>Whether a troop can attack at all this turn, targets aside.</summary>
   public static GameActionResult CheckReady(IMatch match, int playerId, Vector2I from) {
@@ -96,14 +107,14 @@ public static class Combat {
     return canStrike ? GameActionResult.Ok : GameActionResult.CannotAttack;
   }
 
-  /// <summary>Everything a troop could attack right now.</summary>
+  /// <summary>Everybody a troop could attack right now.</summary>
   public static IEnumerable<Vector2I> TargetsOf(IMatch match, int playerId, Vector2I from) {
     if (!match.IsInside(from) || CheckReady(match, playerId, from) != GameActionResult.Ok) yield break;
     var range = (int)match.Troops[match.Troops[from].Type].Range;
     for (var dy = -range; dy <= range; dy++) {
       for (var dx = -range; dx <= range; dx++) {
         var target = from + new Vector2I(dx, dy);
-        if (match.IsInside(target) && Check(match, playerId, from, target) == GameActionResult.Ok) yield return target;
+        if (match.IsInside(target) && Check(match, playerId, from, target) == GameActionResult.Ok && !CanDrench(match, playerId, from, target)) yield return target;
       }
     }
   }

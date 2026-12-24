@@ -294,17 +294,19 @@ public partial class SoundManager : Node {
   private void HandleCombat(CombatPacket packet) {
     if (IsOtherGame(packet.GameId)) return;
     if (packet.DefenderKilled || packet.AttackerKilled) PlayKill();
-    else if (IsConversion(packet)) PlayConvert();
+    else if (TargetOf(packet) is not { } target) PlayAttack();
+    else if (!target.IsValid()) PlaySplash();
+    else if (target.Player == packet.PlayerId) PlayConvert();
     else PlayAttack();
   }
 
-  /// <summary>Whether the target has changed sides instead of being hurt.</summary>
-  private bool IsConversion(CombatPacket packet) {
-    if (!TryGetTileIndex(packet.Target, _network?.ActiveGameState?.WorldSize ?? 0, out var target)) return false;
+  /// <summary>Whoever is on the target of an attack that nobody has died of: somebody who has changed sides, or nobody when only the ground got wet.</summary>
+  private TroopData? TargetOf(CombatPacket packet) {
+    if (!TryGetTileIndex(packet.Target, _network?.ActiveGameState?.WorldSize ?? 0, out var target)) return null;
     foreach (var update in packet.Update.Tiles) {
-      if (update.Index == target && new TroopData { Raw = update.Troop } is var troop) return troop.IsValid() && troop.Player == packet.PlayerId;
+      if (update.Index == target) return new TroopData { Raw = update.Troop };
     }
-    return false;
+    return null;
   }
 
   private void HandleTroopTrained(TroopTrainedPacket packet) {

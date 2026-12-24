@@ -133,13 +133,15 @@ public sealed class TradeNetwork {
 
   private bool IsHarbor(Vector2I position) {
     var tile = _match.Grid[position];
-    return ((tile.Kind == TileKind.Water && tile.Building == (int)WaterTileBuilding.Port) ||
-            (TroopMovement.IsWater(tile) && tile.Building == (int)WaterTileBuilding.Outpost)) && IsOpen(position);
+    return (Construction.IsPort(tile) || (TroopMovement.IsWater(tile) && tile.Building == (int)WaterTileBuilding.Outpost)) && IsOpen(position);
   }
 
-  private bool IsOpenWater(Vector2I position) =>
-    (_match.Grid[position].Kind == TileKind.Water || (_match.Grid[position].Kind == TileKind.Ocean &&
-      (_canCrossOcean || _match.GetOverlay(position) == TileOverlay.Ice))) && IsOpen(position);
+  /// <summary>Wherever a ship could go: flooded land will do.</summary>
+  private bool IsOpenWater(Vector2I position) => IsOpen(position) && _match.Grid[position].Kind switch {
+    TileKind.Water => true,
+    TileKind.Ocean => _canCrossOcean || _match.GetOverlay(position) == TileOverlay.Ice,
+    _ => _match.GetOverlay(position) == TileOverlay.Flooded,
+  };
 
   private bool IsMycelium(Vector2I position) =>
     Construction.IsMycelium(_match.Grid[position]) && _match.Grid[position].Owner != 0 && IsOpen(position);

@@ -97,6 +97,7 @@ public enum Wonder {
   [EnumMember(Value = "gateOfPower")] GateOfPower = 5,
   [EnumMember(Value = "emperorsTomb")] EmperorsTomb = 6,
   [EnumMember(Value = "eyeOfGod")] EyeOfGod = 7,
+  [EnumMember(Value = "cultOfCiru")] CultOfCiru = 8,
 }
 
 public class TribeSerializedData {

@@ -93,7 +93,7 @@ public static class Awards {
     if (tale.Players.Count > 2 && tale.Players.Where(player => player is { OutAt: > 0, Left: false }).MinBy(player => player.OutAt) is { } first)
       awards.Add(new Award("stool", "First to bed", NameOf(first.PlayerId), $"on turn {first.OutAt}", first.PlayerId, false, 0.6f));
     if (players.Where(player => player.Alive).MaxBy(player => player.Stars) is { Stars: >= 25 } saver)
-      awards.Add(new Award("coin", "Saving for a rainy day", NameOf(saver.PlayerId), $"{saver.Stars} stars left", saver.PlayerId, false, 0.8f));
+      awards.Add(new Award("coin", "Saving for a rainy day", NameOf(saver.PlayerId), $"{saver.Stars} coins left", saver.PlayerId, false, 0.8f));
     if (tale is { IsWhole: true, FirstBlood: > 0 }) awards.Add(new Award("axe", "First blood", NameOf(tale.FirstBlood), $"on turn {tale.FirstBloodTurn}", tale.FirstBlood, true, 0.45f));
 
     // What a match is told for.

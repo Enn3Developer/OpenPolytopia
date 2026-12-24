@@ -502,7 +502,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     var hud = new GameHud();
     host.AddChild(hud);
     hud.RefreshState(BuildState(), null);
-    All<PanelContainer>(hud).ShouldContain(panel => panel.TooltipText.StartsWith("Stars every turn\nCities: +", StringComparison.Ordinal));
+    All<PanelContainer>(hud).ShouldContain(panel => panel.TooltipText.StartsWith("Coins every turn\nCities: +", StringComparison.Ordinal));
   });
 
   // Pieces --------------------------------------------------------------------------------------------------------------

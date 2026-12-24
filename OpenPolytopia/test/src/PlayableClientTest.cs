@@ -544,14 +544,12 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     var forestMagic = techs.Single(t => t.Id == "forest_magic");
     forestMagic.Name.ShouldBe("Forest Magic");
     forestMagic.Researched.ShouldBeTrue();
-    var sanctuary = techs.Single(t => t.Id == "sanctuary");
-    sanctuary.Name.ShouldBe("Sanctuary");
-    sanctuary.CanResearch.ShouldBeTrue();
-    sanctuary.CanAfford.ShouldBeTrue();
-    techs.Single(t => t.Id == "dragon_taming").Name.ShouldBe("Dragon Taming");
+    var forestry = techs.Single(t => t.Id == TechIds.FORESTRY);
+    forestry.Description.ShouldContain("Sanctuary");
+    forestry.Description.ShouldNotContain("Clear forests");
+    forestry.CanResearch.ShouldBeTrue();
+    forestry.CanAfford.ShouldBeTrue();
     techs.Any(t => t.Id == "hunting").ShouldBeFalse();
-    techs.Any(t => t.Id == "forestry").ShouldBeFalse();
-    techs.Any(t => t.Id == "chivalry").ShouldBeFalse();
 
     // Verify Next Unit deterministic cycling across all unacted units
     state.HasUnactedUnits().ShouldBeTrue();
@@ -566,7 +564,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     var host = new Node3D();
     TestScene.AddChild(host);
     try {
-      // Mount TechTreeOverlay directly and validate rendered labels & Sanctuary button press
+      // Mount TechTreeOverlay directly and validate rendered labels & Forestry button press
       var overlay = new TechTreeOverlay();
       host.AddChild(overlay);
       string? requestedTech = null;
@@ -576,22 +574,19 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       var overlayLabels = new List<Label>();
       CollectNodes(overlay, overlayLabels);
       overlayLabels.Any(label => label.Text.Contains("Forest Magic")).ShouldBeTrue();
-      overlayLabels.Any(label => label.Text.Contains("Sanctuary")).ShouldBeTrue();
-      overlayLabels.Any(label => label.Text.Contains("Dragon Taming")).ShouldBeTrue();
+      overlayLabels.Any(label => label.Text.Contains("Forestry")).ShouldBeTrue();
       overlayLabels.Any(label => label.Text.Contains("Hunting", StringComparison.OrdinalIgnoreCase)).ShouldBeFalse();
-      overlayLabels.Any(label => label.Text.Contains("Forestry", StringComparison.OrdinalIgnoreCase)).ShouldBeFalse();
-      overlayLabels.Any(label => label.Text.Contains("Chivalry", StringComparison.OrdinalIgnoreCase)).ShouldBeFalse();
 
       var overlayButtons = new List<Button>();
       CollectNodes(overlay, overlayButtons);
-      var sanctuaryButton = overlayButtons.Single(button => {
+      var forestryButton = overlayButtons.Single(button => {
         var childLabels = new List<Label>();
         CollectNodes(button, childLabels);
-        return childLabels.Any(label => label.Text.Contains("Sanctuary"));
+        return childLabels.Any(label => label.Text.Contains("Forestry"));
       });
-      sanctuaryButton.Disabled.ShouldBeFalse();
-      sanctuaryButton.EmitSignal(BaseButton.SignalName.Pressed);
-      requestedTech.ShouldBe("sanctuary");
+      forestryButton.Disabled.ShouldBeFalse();
+      forestryButton.EmitSignal(BaseButton.SignalName.Pressed);
+      requestedTech.ShouldBe(TechIds.FORESTRY);
 
       // Mount GameHud, verify Tech Tree toggle & labels, inspect tile types, and press Next Unit
       var hud = new GameHud();
@@ -607,11 +602,8 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       var hudLabels = new List<Label>();
       CollectNodes(hud, hudLabels);
       hudLabels.Any(label => label.Text.Contains("Forest Magic")).ShouldBeTrue();
-      hudLabels.Any(label => label.Text.Contains("Sanctuary")).ShouldBeTrue();
-      hudLabels.Any(label => label.Text.Contains("Dragon Taming")).ShouldBeTrue();
+      hudLabels.Any(label => label.Text.Contains("Forestry")).ShouldBeTrue();
       hudLabels.Any(label => label.Text.Contains("Hunting", StringComparison.OrdinalIgnoreCase)).ShouldBeFalse();
-      hudLabels.Any(label => label.Text.Contains("Forestry", StringComparison.OrdinalIgnoreCase)).ShouldBeFalse();
-      hudLabels.Any(label => label.Text.Contains("Chivalry", StringComparison.OrdinalIgnoreCase)).ShouldBeFalse();
       hud.ToggleTechTree(state);
       hud.IsModalOpen.ShouldBeFalse();
 
@@ -644,7 +636,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
           Stars = 50,
           Score = 250,
           Alive = true,
-          ResearchedTechs = ["forest_magic", "sanctuary"],
+          ResearchedTechs = ["forest_magic", "forestry"],
         },
       ],
     });
@@ -662,7 +654,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
           Stars = 50,
           Score = 250,
           Alive = true,
-          ResearchedTechs = ["forest_magic", "sanctuary", "dragon_taming"],
+          ResearchedTechs = ["forest_magic", "forestry", "chivalry"],
         },
       ],
     });
@@ -719,7 +711,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
         Stars = 50,
         Score = 300,
         Alive = true,
-        ResearchedTechs = ["forest_magic", "sanctuary", "fishing", "sailing", "aquatism"],
+        ResearchedTechs = ["forest_magic", "forestry", "fishing", "sailing", "aquatism"],
       },
       new() {
         PlayerId = 2,
@@ -1184,7 +1176,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
 
       // Polaris territory (left)
       SetCity(w4Grid, 2, 2, cityId: 1, owner: 1, level: 3, population: 2, wall: true, capital: true, troops: 3);
-      SetTile(w4Grid, 3, 2, TileKind.Field, owner: 1, building: (int)FieldTileBuilding.Altar, city: 1, biome: TribeType.Polaris); // IceBank
+      SetTile(w4Grid, 3, 2, TileKind.Field, owner: 1, building: (int)FieldTileBuilding.Other, city: 1, biome: TribeType.Polaris); // An ice bank, as the replays of old matches have it
       SetTile(w4Grid, 1, 3, TileKind.Water, owner: 1, building: (int)WaterTileBuilding.Outpost, city: 1, biome: TribeType.Polaris);
       SetTile(w4Grid, 2, 3, TileKind.Water, owner: 1, city: 1, biome: TribeType.Polaris);
       SetTile(w4Grid, 3, 3, TileKind.Ocean, owner: 1, city: 1, biome: TribeType.Polaris);
@@ -1233,17 +1225,17 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
         new() {
           PlayerId = 1, AccountId = 101, Name = "PolarisBot", Tribe = (uint)TribeType.Polaris,
           Stars = 40, Score = 1580, Alive = true, IsBot = true, BotDifficulty = 3,
-          ResearchedTechs = ["frostwork", "sledding", "polarism", "ice_fortress", "ice_bank"],
+          ResearchedTechs = ["frostwork", "sledding", "ice_fishing", "polar_warfare", "trade"],
         },
         new() {
           PlayerId = 2, AccountId = 102, Name = "AquarionBot", Tribe = (uint)TribeType.Aquarion,
           Stars = 28, Score = 1340, Alive = true, IsBot = true, BotDifficulty = 2,
-          ResearchedTechs = ["waterways", "tridentions"],
+          ResearchedTechs = ["riding", "waterways", "spearing"],
         },
         new() {
           PlayerId = 3, AccountId = 103, Name = "CymantiPlayer", Tribe = (uint)TribeType.Cymanti,
           Stars = 35, Score = 1710, Alive = true,
-          ResearchedTechs = ["mycelium", "fungi", "hexapods", "raychi", "doomux"],
+          ResearchedTechs = ["organization", "farming", "riding", "pescetism", "shock_tactics"],
         },
       };
 
@@ -1679,7 +1671,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
         Stars = 30,
         Score = 400,
         Alive = true,
-        ResearchedTechs = ["forest_magic", "sanctuary", "riding", "free_spirit", "dragon_taming"],
+        ResearchedTechs = ["forest_magic", "forestry", "riding", "free_spirit", "chivalry"],
       },
     };
 
@@ -1702,7 +1694,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
 
     state.GetTileActionOptions(farUnexploredPos).ShouldBeEmpty("Unexplored tiles must not expose tile actions");
 
-    // Verify Elyrion with dragon_taming does NOT get BurnForest (chivalry-only).
+    // Verify Elyrion with chivalry does NOT get BurnForest.
     var elyrionGrid = new Grid(worldSize);
     var elyrionTroops = CreateInitializedTroopManager(worldSize);
     SetTile(elyrionGrid, 9, 8, TileKind.Forest, owner: 2, biome: TribeType.Elyrion, city: 2);
@@ -1918,7 +1910,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
 
       buttons.Clear();
       CollectNodes(hud, buttons);
-      var embassyBtn = buttons.Single(b => b.Text == "Embassy (5★)");
+      var embassyBtn = buttons.Single(b => b.Text == "Embassy (6✪)");
       buttons.Any(b => b.Text == "Offer Peace").ShouldBeTrue();
       buttons.Any(b => b.Text == "Break Peace").ShouldBeTrue();
 
@@ -2077,17 +2069,17 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       new() {
         PlayerId = 1, AccountId = 101, Name = "CymantiLead", Tribe = (uint)TribeType.Cymanti,
         Stars = 40, Score = 900, Alive = true,
-        ResearchedTechs = ["fishing", "mycelium", "fungi", "hexapods", "raychi", "doomux"],
+        ResearchedTechs = ["hydrology", "organization", "farming", "riding", "pescetism", "shock_tactics"],
       },
       new() {
         PlayerId = 2, AccountId = 102, Name = "PolarisBot", Tribe = (uint)TribeType.Polaris,
         Stars = 40, Score = 850, Alive = true, IsBot = true, BotDifficulty = 3,
-        ResearchedTechs = ["frostwork", "sledding", "polarism", "ice_fortress", "ice_bank", "hunting", "archery"],
+        ResearchedTechs = ["frostwork", "sledding", "ice_fishing", "polar_warfare", "trade", "hunting", "archery"],
       },
       new() {
         PlayerId = 3, AccountId = 103, Name = "AquarionBot", Tribe = (uint)TribeType.Aquarion,
         Stars = 40, Score = 800, Alive = true, IsBot = true, BotDifficulty = 2,
-        ResearchedTechs = ["waterways", "tridentions"],
+        ResearchedTechs = ["riding", "waterways", "spearing"],
       },
     };
 
@@ -2117,7 +2109,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     cymantiState.GetBuildOptions(fungiField).Any(o => o.Type == BuildingType.Fungi && o.Available).ShouldBeTrue();
     cymantiState.GetBuildOptions(algaeWater).Any(o => o.Type == BuildingType.Algae && o.Available).ShouldBeTrue();
     cymantiState.GetTrainOptions(cymantiCap).Any(o => o.Type == TroopType.Doomux && o.Available).ShouldBeTrue();
-    cymantiState.GetTechTreeForMe().Any(n => n.Id == "mycelium" && n.Researched).ShouldBeTrue();
+    cymantiState.GetTechTreeForMe().Any(n => n.Id == "hydrology" && n.Researched).ShouldBeTrue();
 
     // Polaris build/train/tech options (Outpost on frozen water, IceBank on field, IceArcher trainable)
     var polarisPacket = PackState(gameId: 901, grid, troops, players, currentPlayer: 2);
@@ -2137,7 +2129,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     var aquarionState = new ClientGameState();
     aquarionState.LoadState(aquarionPacket, myAccountId: 103);
     aquarionState.GetTrainOptions(aquarionCap).Any(o => o.Type == TroopType.Tridention && o.Available).ShouldBeTrue();
-    aquarionState.GetTechTreeForMe().Any(n => n.Id == "tridentions" && n.Researched).ShouldBeTrue();
+    aquarionState.GetTechTreeForMe().Any(n => n.Id == "spearing" && n.Researched).ShouldBeTrue();
 
     // 2. GameHud: Skill.Creep -> "Creep" (NOT "Unknown"!), Wave 4 skills, status/overlay pills, [BOT], Watch Replay.
     var hudGrid = new Grid(worldSize);

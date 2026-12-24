@@ -15,17 +15,23 @@ internal static class Portraits {
     var tree = state.TechTreeOf(state.MyPlayerId).Definition;
     if (id == tree.Resolve(TechIds.CLIMBING)) return Terrain(TileKind.Mountain, tribe);
     if (tribe == TribeType.Elyrion && id == TechIds.FOREST_MAGIC) return PortraitStudio.Unit(TroopType.Polytaur, tribe, color);
-    if (tribe == TribeType.Elyrion && id == TechIds.DRAGON_TAMING) return PortraitStudio.Unit(TroopType.BabyDragon, tribe, color);
     var hasPorts = state.Buildings[BuildingType.Port]?.IsFor(tribe) == true;
     foreach (var type in _pieces) {
       if (!state.Troops.IsRegistered(type) || !state.Troops.BelongsTo(tribe, type) || state.Troops[type] is not { RequiredTech: { } tech } troop) continue;
       if ((troop.Cost > 0 || (troop.UpgradeCost > 0 && hasPorts)) && tree.Resolve(tech) == id) return PortraitStudio.Unit(type, tribe, color);
     }
     foreach (var type in _works) {
-      if (state.Buildings[type] is { RequiredTech: { } tech } work && work.IsFor(tribe) && tree.Resolve(tech) == id) return Building(type, tribe, color);
+      if (state.Buildings[type] is { } work && work.IsFor(tribe) && work.TechFor(tribe) is { } tech && tree.Resolve(tech) == id) return Building(type, tribe, color);
     }
-    return id == "polarism" ? PortraitStudio.Model("terrain/ice", color) : PortraitStudio.Token("book");
+    return Craft(tree.OriginalOf(id), tribe, color);
   }
+
+  /// <summary>What stands for a technology that gives nothing to train and nothing to build.</summary>
+  public static Texture2D Craft(string tech, TribeType tribe, Color color) => (tech, tribe) switch {
+    (TechIds.ROADS, TribeType.Aquarion) => PortraitStudio.Token("bucket"),
+    (TechIds.CONSTRUCTION, TribeType.Cymanti) => PortraitStudio.Token("leftovers"),
+    _ => PortraitStudio.Token("book"),
+  };
 
   /// <summary>What a build option puts on the tile, or takes from it.</summary>
   public static Texture2D Building(BuildingType type, TribeType biome, Color color) {
@@ -53,6 +59,7 @@ internal static class Portraits {
       BuildingType.ForestTemple => PortraitStudio.Model("buildings/forest_temple", color),
       BuildingType.MountainTemple => PortraitStudio.Model("buildings/mountain_temple", color),
       BuildingType.WaterTemple => PortraitStudio.Model("buildings/water_temple", color),
+      BuildingType.IceTemple => PortraitStudio.Model("buildings/ice_temple", color),
       BuildingType.Road => PortraitStudio.Scene("road", models => {
         var road = models["terrain/road_hub"].Place(color);
         foreach (var yaw in (float[])[0f, 180f, 270f]) Put(road, models["terrain/road"], color, Vector3.Zero, yaw);
@@ -63,7 +70,11 @@ internal static class Portraits {
       BuildingType.IceBank => PortraitStudio.Model("buildings/ice_bank", color),
       BuildingType.Outpost => PortraitStudio.Model("buildings/outpost", color),
       BuildingType.Fungi => PortraitStudio.Model("buildings/fungi_3", color),
-      BuildingType.Algae => PortraitStudio.Model("buildings/algae", color),
+      BuildingType.Algae => PortraitStudio.Scene("algae/fruit", models => {
+        var pond = models["terrain/algae"].Place(color);
+        Put(pond, models["fruit/cymanti"], color, new Vector3(0f, 0.02f, 0f), 30f, 1.2f);
+        return pond;
+      }),
       BuildingType.Mycelium => PortraitStudio.Model("buildings/mycelium", color),
       BuildingType.Clathrus => PortraitStudio.Model("buildings/clathrus", color),
       BuildingType.AquaFarm => PortraitStudio.Model("buildings/aqua_farm", color),
@@ -87,6 +98,7 @@ internal static class Portraits {
     BuildingType.GrandBazaar => "buildings/grand_bazaar",
     BuildingType.ParkOfFortune => "buildings/park_of_fortune",
     BuildingType.TowerOfWisdom => "buildings/tower_of_wisdom",
+    BuildingType.CultOfCiru => "buildings/cult_of_ciru",
     _ => null,
   };
 
@@ -118,25 +130,30 @@ internal static class Portraits {
     if (Construction.TypeAt(state, pos) is { } building) return Building(building, tile.Biome, color);
     if (TroopMovement.IsBridge(tile)) return Building(BuildingType.Bridge, tile.Biome, color);
     if (tile.Ruin) return PortraitStudio.Model("buildings/ruin", color);
-    return Terrain(tile.Kind, tile.Biome, tile.Modifier);
+    if (TroopMovement.IsWater(tile) && state.GetOverlay(pos) == TileOverlay.Algae)
+      return Construction.HasNectar(state, pos) ? Building(BuildingType.Algae, tile.Biome, color) : PortraitStudio.Model("terrain/algae", color);
+    return Terrain(tile.Kind, tile.Biome, tile.Modifier, state.GetOverlay(pos));
   }
 
-  /// <summary>A loose tile with its trees, mountain or resource.</summary>
-  public static Texture2D Terrain(TileKind kind, TribeType biome, int modifier = 0) {
+  /// <summary>A loose tile with its trees, mountain or resource, and whatever covers it.</summary>
+  public static Texture2D Terrain(TileKind kind, TribeType biome, int modifier = 0, TileOverlay cover = TileOverlay.None) {
     var land = ModelLibrary.TribeFile(biome);
-    return PortraitStudio.Scene($"tile/{kind}/{land}/{modifier}", models => {
+    return PortraitStudio.Scene($"tile/{kind}/{land}/{modifier}/{cover}", models => {
       if (kind is TileKind.Water or TileKind.Ocean) {
         var sea = models["terrain/water"].Place(Colors.White, material: GD.Load<Material>("res://assets/materials/water.tres"));
+        if (cover == TileOverlay.Ice) Put(sea, models["terrain/ice"], Colors.White, Vector3.Zero);
         if (modifier == (int)WaterTileModifier.Fish) Put(sea, models["resources/fish"], Colors.White, Vector3.Zero, 0f, 1.3f);
         if (modifier == (int)WaterTileModifier.Star) Put(sea, models["resources/starfish"], Colors.White, Vector3.Zero, 0f, 1.3f);
         if (kind == TileKind.Ocean && modifier == (int)OceanTileModifier.Kelp) Put(sea, models["resources/kelp"], Colors.White, Vector3.Zero, 0f, 1.3f);
         return sea;
       }
 
+      if (cover == TileOverlay.Flooded) return Flooded(models, kind, biome, modifier);
       var tile = models["terrain/land_a"].Place(TechCatalog.BiomeGroundColor(biome));
+      if (cover == TileOverlay.Spores) Put(tile, models["terrain/spores"], Colors.White, Vector3.Zero);
       switch (kind) {
         case TileKind.Forest:
-          foreach (var (x, z, size) in ((float, float, float)[])[(-0.26f, -0.24f, 1.1f), (0.20f, -0.28f, 1.15f), (-0.28f, 0.20f, 1.0f), (0.19f, 0.17f, 1.05f)]) {
+          foreach (var (x, z, size) in _grove) {
             if (modifier != 0 && x > 0f && z > 0f) continue;
             Put(tile, models[$"trees/{land}_a"], Colors.White, new Vector3(x, 0f, z), x * 900f, size);
           }
@@ -154,6 +171,23 @@ internal static class Portraits {
       }
       return tile;
     });
+  }
+
+  private static readonly (float X, float Z, float Size)[] _grove = [(-0.26f, -0.24f, 1.1f), (0.20f, -0.28f, 1.15f), (-0.28f, 0.20f, 1.0f), (0.19f, 0.17f, 1.05f)];
+
+  /// <summary>The same land below the sea.</summary>
+  private static Node3D Flooded(ModelLibrary models, TileKind kind, TribeType biome, int modifier) {
+    var scene = new Diorama(models, biome, Colors.White, "w");
+    if (kind == TileKind.Forest) {
+      foreach (var (x, z, size) in _grove) {
+        if (modifier == 0 || x < 0f || z < 0f) scene.Put("trees/*_a", 0, 0, x, z, x * 900f, size);
+      }
+      if (modifier != 0) scene.Put("animals/*", 0, 0, 0.16f, 0.16f, 25f, 1.2f);
+    }
+    else {
+      scene.Put(modifier switch { (int)FieldTileModifier.Fruit => "fruit/*", (int)FieldTileModifier.Crop => "crops/*", _ => "ground/*" }, 0, 0, yaw: 30f, size: 1.35f);
+    }
+    return scene.Finish();
   }
 
   /// <summary>Tile that nobody turned over yet.</summary>

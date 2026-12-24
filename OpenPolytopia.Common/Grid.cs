@@ -236,13 +236,16 @@ public enum OceanTileModifier { Normal = 0, Fish = 1, Star = 2, Kelp = 3 }
 public enum VillageTileModifier { Village = 0, City = 1 }
 
 public enum FieldTileBuilding {
-  None = 0, Sawmill = 1, Windmill = 2, Market = 3, Temple = 4, Forge = 5, Altar = 6, Farm = 7,
+  None = 0, Sawmill = 1, Windmill = 2, Market = 3, Temple = 4, Forge = 5, Other = 6, Farm = 7,
 }
-public enum ForestTileBuilding { None = 0, LumberHut = 1, Temple = 2, Sanctuary = 3 }
-public enum MountainTileBuilding { None = 0, Mine = 1, Temple = 2 }
-/// <summary>What Aquarion build is always a reef: an aqua farm where there is kelp, an atoll everywhere else.</summary>
-public enum WaterTileBuilding { None = 0, Port = 1, Temple = 2, Outpost = 3, Algae = 4, Clathrus = 5, Reef = 7 }
-public enum OceanTileBuilding { None = 0, Temple = 2, Outpost = 3, Algae = 4, Clathrus = 5, Reef = 7 }
+public enum ForestTileBuilding { None = 0, LumberHut = 1, Temple = 2, Sanctuary = 3, Other = 6 }
+public enum MountainTileBuilding { None = 0, Mine = 1, Temple = 2, Other = 6 }
+/// <summary>
+/// Atolls and aqua farms are both a reef: a farm where there is kelp, an atoll everywhere else. Algae and clathrus were buildings of
+/// the water until 0.3.0, and are only found in the replays of those matches.
+/// </summary>
+public enum WaterTileBuilding { None = 0, Port = 1, Temple = 2, Outpost = 3, Algae = 4, Clathrus = 5, Other = 6, Reef = 7 }
+public enum OceanTileBuilding { None = 0, Temple = 2, Outpost = 3, Algae = 4, Clathrus = 5, Other = 6, Reef = 7 }
 public enum VillageTileBuilding { None = 0 }
 
 public enum TileOverlay : byte { None = 0, Ice = 1, Algae = 2, Flooded = 3, Spores = 4 }

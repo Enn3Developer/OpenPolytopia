@@ -44,7 +44,7 @@ public struct TroopNote {
     set => _inner.SetBits(Math.Min(value, FOUR_BITS), FOUR_BITS, GROWTH_POSITION);
   }
 
-  /// <summary>Whether a unit that strikes twice has struck once this turn.</summary>
+  /// <summary>Whether a unit that can do something else after a blow, strike again or blow itself up, has struck this turn.</summary>
   public bool StruckOnce {
     [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, SECOND_STRIKE_POSITION) == 1;
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

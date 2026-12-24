@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://ctrhaowk1n4gc"
-path="res://.godot/imported/flooded.glb-b297270976431fe3b0307c858a3bf104.scn"
+uid="uid://cmxkjlvsgki7g"
+path="res://.godot/imported/bucket.glb-a3b3a28dae0ef08cadb308b7d11f9af2.scn"
 
 [deps]
 
-source_file="res://assets/models/terrain/flooded.glb"
-dest_files=["res://.godot/imported/flooded.glb-b297270976431fe3b0307c858a3bf104.scn"]
+source_file="res://assets/models/tokens/bucket.glb"
+dest_files=["res://.godot/imported/bucket.glb-a3b3a28dae0ef08cadb308b7d11f9af2.scn"]
 
 [params]
 

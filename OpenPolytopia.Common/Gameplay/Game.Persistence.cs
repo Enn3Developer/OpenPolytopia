@@ -52,6 +52,7 @@ public partial class Game {
         Capital = _capitalIdByPlayer.GetValueOrDefault(p.Id),
         Kills = p.Kills,
         PeacefulTurns = p.PeacefulTurns,
+        Converts = p.Converts,
         Veterans = p.Veterans,
         LastAttackTurn = p.LastAttackTurn,
         Lighthouses = p.Lighthouses,
@@ -184,7 +185,7 @@ public partial class Game {
         throw new ArgumentException($"player id {ps.Id} is used by more than one player", nameof(snapshot));
       var tribe = tribeManager[ps.Tribe] ??
         throw new ArgumentException($"tribe {ps.Tribe} of player {ps.Id} isn't registered", nameof(snapshot));
-      players.Add(RestorePlayer(ps, tribe, techTreeDefinition));
+      players.Add(RestorePlayer(ps, tribe, techTreeDefinition, snapshot.Version));
     }
 
     var game = new Game(grid, cityManager, troopManager, buildingManager,
@@ -347,6 +348,7 @@ public partial class Game {
       foreach (var (head, segments) in chains) game.RestoreCentipede(head, segments);
     }
 
+    if (snapshot.Version < EVERY_TRIBE_ITS_OWN) game.BringLandUpToDate();
     game.RecallAchievements(snapshot);
     return game;
   }
@@ -393,11 +395,11 @@ public partial class Game {
   }
 
   private static PlayerState RestorePlayer(PlayerSnapshot snapshot, Tribe tribe,
-    TechTreeDefinition techTreeDefinition) {
+    TechTreeDefinition techTreeDefinition, int version) {
     var techTree = new TechTree(techTreeDefinition.ForTribe(tribe));
     foreach (var techId in snapshot.ResearchedTechs) {
       // Since the match was saved, the tribe may have got something of its own in the place of that technology.
-      if (!techTree.Research(techTree.Definition.Resolve(techId)))
+      if (!techTree.Research(techTree.Definition.Resolve(TechNow(version, snapshot.Tribe, techId))))
         throw new ArgumentException($"node {techId} of player {snapshot.Id} isn't in the tech tree", nameof(snapshot));
     }
 
@@ -406,6 +408,7 @@ public partial class Game {
       Alive = snapshot.Alive,
       Kills = snapshot.Kills,
       PeacefulTurns = snapshot.PeacefulTurns,
+      Converts = snapshot.Converts,
       Veterans = snapshot.Veterans,
       LastAttackTurn = snapshot.LastAttackTurn,
       MonumentsReady = snapshot.MonumentsReady,

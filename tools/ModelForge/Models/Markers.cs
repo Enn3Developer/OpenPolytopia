@@ -9,7 +9,7 @@ namespace ModelForge.Models;
 public static class Markers {
   public static IEnumerable<Model> All() {
     foreach (var (name, build) in ((string, Func<Mesh>)[])[
-      ("move", Move), ("embark", Embark), ("attack", Attack), ("convert", Convert), ("infiltrate", Infiltrate), ("select", Select), ("hover", Hover),
+      ("move", Move), ("embark", Embark), ("drench", Drench), ("attack", Attack), ("convert", Convert), ("infiltrate", Infiltrate), ("select", Select), ("hover", Hover),
       ("ring", () => RingToken(.5, .070, .016)), ("ready", Ready), ("team", () => RingToken(.262, .020, .010)), ("land", Land), ("land_edge", LandEdge), ("land_post", LandPost), ("pin", Pin), ("pin_alert", PinAlert),
     ]) yield return new Model("markers/" + name, build()) { Grounded = false, Wash = .5 };
 
@@ -17,7 +17,7 @@ public static class Markers {
       ("arrow", () => Arrow().Tip(90).Move(0, 0, -.15)), ("ice_arrow", IceArrow), ("bolt", Bolt), ("trident", Trident), ("boulder", Boulder), ("cannonball", Cannonball), ("ice_ball", IceBall), ("fireball", Fireball), ("water_ball", WaterBall), ("spell", Spell), ("venom", Venom),
       ("chip", () => Hull(Tint, .006, (-.040, 0, -.020), (.030, .008, -.030), (.042, -.006, .022), (-.026, .004, .034), (-.010, .026, .004), (.012, -.022, -.004))), ("star", () => Plate(Star(5, .075, .036), .030, Gold, .008)), ("heart", Heart),
       ("puff", () => Rock(.10, .086, .10, 26, 4, Snow, .006, .05).Zenith(.5, -.3)),
-      ("frozen", Frozen), ("poisoned", Poisoned), ("boosted", Boosted), ("wake", Wake), ("stealth", Stealth), ("merchant", Merchant),
+      ("frozen", Frozen), ("poisoned", Poisoned), ("boosted", Boosted), ("bubble", () => Ball(.335, GlowFrost, 28, 18).Scale(1, 1.06, 1).Lift(.345)), ("drop", Drop), ("wake", Wake), ("stealth", Stealth), ("merchant", Merchant),
     ]) yield return new Model("fx/" + name, build()) { Grounded = false, Wash = .5 };
   }
 
@@ -45,6 +45,10 @@ public static class Markers {
     m.Add(Slab([(-.128, .035), (-.108, .020), (-.082, .078), (0, .112), (.082, .078), (.108, .020), (.128, .035), (.112, .110), (0, .160), (-.112, .110)], .022, Tint.Light, .005));
     return m;
   }
+
+  /// <summary>A drop in a thin ring: there is nobody here to hit, but the ground can get wet.</summary>
+  private static Mesh Drench() => RingToken(.170, .022, .018).Add(
+    Slab([(0, -.112), (.030, -.056), (.062, -.004), (.070, .042), (.050, .082), (0, .100), (-.050, .082), (-.070, .042), (-.062, -.004), (-.030, -.056)], .024, Tint.Light, .006));
 
   /// <summary>Target drawn with four wedges closing in on the victim.</summary>
   private static Mesh Attack() {
@@ -129,6 +133,9 @@ public static class Markers {
 
   private static Mesh Spell() => Mesh.Of(Ball(.050, GlowMagic, 10, 7), Torus(.085, .008, Gold, 18, 5).Tip(60), Torus(.085, .008, GlowSpirit, 18, 5).Tip(-50).Turn(40));
   private static Mesh Venom() => Mesh.Of(Lathe(9, GlowToxic, 0, (0, -.120), (.020, -.060), (.050, .010), (.040, .050), (0, .070)).Tip(90), Ball(.020, GlowToxic, 7, 5).Move(.05, .03, -.10), Ball(.014, GlowToxic, 7, 5).Move(-.04, -.02, -.14));
+
+  /// <summary>One of many, when something falls into the water.</summary>
+  private static Mesh Drop() => Mesh.Of(Lathe(8, Sea, 0, (0, -.044), (.030, -.030), (.036, -.006, Sky), (.024, .024), (0, .062)), Ball(.010, GlowFrost, 6, 4).Move(.012, .004, .026));
 
   private static Mesh Heart() => Plate([(0, -.075), (.075, .005), (.085, .045), (.058, .072), (.024, .066), (0, .038), (-.024, .066), (-.058, .072), (-.085, .045), (-.075, .005)], .034, Crimson, .010);
 

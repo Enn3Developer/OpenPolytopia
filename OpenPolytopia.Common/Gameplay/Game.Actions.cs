@@ -9,7 +9,9 @@ using Godot;
 public partial class Game {
   private const uint HEAL_OTHERS = 4;
   private const uint RUIN_POPULATION = 3;
-  private const int LOST_CITY_LEVEL = 3;
+  /// <summary>How far a sunken city has to be from all the others, and how many fish it finds on its way up.</summary>
+  private const int LOST_CITY_DISTANCE = 3;
+  private const int LOST_CITY_FISH = 3;
 
   public GameActionResult PerformTileAction(int playerId, Vector2I position, TileActionKind action) =>
     PerformTileAction(playerId, position, action, out _);
@@ -45,7 +47,34 @@ public partial class Game {
         EnchantAnimal(player, position);
         break;
       case TileActionKind.DestroyBuilding:
-        DestroyBuilding(position);
+        if (Grid[position].Ruin) Grid.ModifyTile(position, (ref Tile t) => t.Ruin = false);
+        else DestroyBuilding(position);
+        break;
+      case TileActionKind.Decompose:
+        Grid.ModifyTile(position, (ref Tile t) => {
+          var site = t.GetCustomData<SiteData>();
+          site.IsDecaying = true;
+          t.SetCustomData(site);
+        });
+        break;
+      case TileActionKind.Fertilize:
+        Grid.ModifyTile(position, (ref Tile t) => t.Modifier = (int)FieldTileModifier.Crop);
+        break;
+      case TileActionKind.Flood:
+        Flood(position);
+        SpendTurn(position);
+        break;
+      case TileActionKind.Drain:
+        SetOverlay(position, TileOverlay.None);
+        if (Troops[Troops[position].Type].Skills.HasSkill(Skill.Carry)) {
+          Disembark(player, position);
+          RevealAround(player, position, VisionRadiusAt(position, Troops[position].Type));
+        }
+        SpendTurn(position);
+        break;
+      case TileActionKind.Disembark:
+        Disembark(player, position);
+        RevealAround(player, position, VisionRadiusAt(position, Troops[position].Type));
         break;
       case TileActionKind.BreakIce:
         BreakIce(player, position);
@@ -73,7 +102,8 @@ public partial class Game {
       case TileActionKind.FreezeArea:
         FreezeAround(player, position);
         foreach (var neighbor in this.NeighborsOf(position)) {
-          if (TroopMovement.IsGround(Grid[neighbor]))
+          // The cold stops at the borders of an enemy.
+          if (TroopMovement.IsGround(Grid[neighbor]) && (Grid[neighbor].Owner == 0 || this.AreFriends(playerId, Grid[neighbor].Owner)))
             Grid.ModifyTile(neighbor, (ref Tile t) => t.Biome = TribeType.Polaris);
         }
         SpendTurn(position);
@@ -143,8 +173,7 @@ public partial class Game {
     var actor = TileActions.IceBreakerNear(this, player.Id, position, out _)!.Value;
     SetOverlay(position, TileOverlay.None);
     // Whatever stood on the ice goes down with it.
-    if (Grid[position].Building == (int)WaterTileBuilding.Outpost || Construction.IsIceBank(Grid[position]))
-      Grid.ModifyTile(position, (ref Tile t) => t.Building = 0);
+    if (Construction.TypeAt(this, position) is BuildingType.Outpost or BuildingType.IceBank or BuildingType.IceTemple) DestroyBuilding(position);
     SpendTurn(actor);
   }
 
@@ -202,14 +231,16 @@ public partial class Game {
   }
 
   private List<RuinReward> RuinRewardsFor(PlayerState player, Vector2I position) {
+    // Aquarion know what they are looking for in the water: it was theirs.
+    if (player.Tribe == TribeType.Aquarion && TroopMovement.IsWater(Grid[position]) && Cities.Cities.Count < 255 &&
+        Cities.Cities.All(city => MatchExtensions.Distance(Grid.IndexToGridPosition(city), position) >= LOST_CITY_DISTANCE))
+      return [RuinReward.LostCity];
     List<RuinReward> rewards = [RuinReward.Stars];
     if (ResearchableTechs(player).Count > 0) rewards.Add(RuinReward.Tech);
     if (HeartOf(player) != 0) rewards.Add(RuinReward.Population);
     if (CountUnexploredAround(player, position, 2) > 0) rewards.Add(RuinReward.Explorer);
     if (VeteranFor(player, position) != null && this.FindRoomNextTo(position, player.Id) != null)
       rewards.Add(RuinReward.Veteran);
-    if (player.Tribe == TribeType.Aquarion && Grid[position].Kind == TileKind.Ocean && Cities.Cities.Count < 255)
-      rewards.Add(RuinReward.LostCity);
     return rewards;
   }
 
@@ -238,7 +269,7 @@ public partial class Game {
     Promote(position);
   }
 
-  /// <summary>A sunken city comes back to the surface, walls and all.</summary>
+  /// <summary>A sunken city comes back to the surface, and the sea floor around it as well, with a few fish that didn't expect it.</summary>
   private void RaiseLostCity(PlayerState player, Vector2I position) {
     Grid.ModifyTile(position, (ref Tile t) => {
       t.Kind = TileKind.Village;
@@ -250,10 +281,22 @@ public partial class Game {
     var cityId = Cities.RegisterCity(position);
     Cities.ModifyCity(cityId, (ref CityData city) => {
       city.Owner = player.Id;
-      city.Level = LOST_CITY_LEVEL;
-      city.Wall = true;
+      city.Level = 1;
     });
     ClaimTerritory(position, cityId, player.Id);
+    foreach (var neighbor in this.NeighborsOf(position).Where(at => Grid[at] is { Kind: TileKind.Ocean, Building: 0 })) {
+      Grid.ModifyTile(neighbor, (ref Tile t) => {
+        t.Kind = TileKind.Water;
+        if (t.Modifier == (int)OceanTileModifier.Kelp) t.Modifier = (int)WaterTileModifier.Fish;
+      });
+    }
+    var shallows = this.NeighborsOf(position).Where(at => Grid[at] is { Kind: TileKind.Water, Building: 0, Ruin: false }).ToList();
+    var empty = shallows.Where(at => Grid[at].Modifier == 0).ToList();
+    for (var fish = shallows.Count(at => Grid[at].Modifier == (int)WaterTileModifier.Fish); fish < LOST_CITY_FISH && empty.Count > 0; fish++) {
+      var pick = Random.Next(empty.Count);
+      Grid.ModifyTile(empty[pick], (ref Tile t) => t.Modifier = (int)WaterTileModifier.Fish);
+      empty.RemoveAt(pick);
+    }
     if (Troops[position].IsValid()) MoveIntoCity(position, cityId);
     RevealAround(player, position, radius: 1);
   }

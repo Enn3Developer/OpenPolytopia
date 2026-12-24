@@ -128,7 +128,7 @@ public partial class GameHud {
     _top.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
     _starsLabel = Ui.Text("0", "OnWoodNumber");
     _incomeLabel = Ui.Text("+0", "OnWoodStrong", UiTheme.BrassLight).Sized(20);
-    _purse = Ui.Plaque("star", _starsLabel, _incomeLabel);
+    _purse = Ui.Plaque("coin", _starsLabel, _incomeLabel);
     Pin(_purse, Control.LayoutPreset.TopLeft, parent: _top);
     _purse.OffsetLeft = _purse.OffsetRight = MARGIN + 8f;
 

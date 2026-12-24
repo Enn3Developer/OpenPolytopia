@@ -153,9 +153,9 @@ internal sealed partial class TribePicker : Control {
       var tech = data.TechOverrides?.FirstOrDefault(o => o.Replaces == first)?.Id ?? first;
       var unit = TechCatalog.TroopDisplayName(data.StartingUnit);
       unit = $"{(unit[0] is 'A' or 'E' or 'I' or 'O' or 'U' ? "an" : "a")} {unit}";
-      _start.Text = tech != null ? $"Starts with {TechCatalog.TechDisplayName(tech)}, {unit} and {data.StartingStars} stars"
-        : data.StartingLevel > 1 ? $"Starts with {unit}, {data.StartingStars} stars and a capital of level {data.StartingLevel}, but without technologies"
-        : $"Starts with {unit} and {data.StartingStars} stars, but without technologies";
+      _start.Text = tech != null ? $"Starts with {TechCatalog.TechDisplayName(tech)}, {unit} and {data.StartingStars} coins"
+        : data.StartingLevel > 1 ? $"Starts with {unit}, {data.StartingStars} coins and a capital of level {data.StartingLevel}, but without technologies"
+        : $"Starts with {unit} and {data.StartingStars} coins, but without technologies";
     }
 
     Ui.Clear(_army);

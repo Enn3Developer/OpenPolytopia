@@ -61,7 +61,7 @@ public class PointsTest {
     game.Grid.ModifyTile(place + P(0, 1), (ref Tile tile) => tile.Wonder = Wonder.EmperorsTomb);
     game.EndTurn(2);
     game.EndTurn(3);
-    for (var round = 0; round < 3; round++) NextRound(game, 3);
+    for (var round = 0; round < 2; round++) NextRound(game, 3);
     Construction.TempleLevel(game, place + P(1, 0)).ShouldBe(2u);
     var city = game.Cities[id];
     var worth = 100 + (5 * 50) + (city.Population * 5) + (2 * 250) + (9 * 20) + 200 + 400;

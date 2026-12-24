@@ -40,13 +40,23 @@ public enum BuildingType {
   [EnumMember(Value = "clathrus")] Clathrus,
   [EnumMember(Value = "aquaFarm")] AquaFarm,
   [EnumMember(Value = "atoll")] Atoll,
+  [EnumMember(Value = "iceTemple")] IceTemple,
+  [EnumMember(Value = "cultOfCiru")] CultOfCiru,
+}
+
+/// <summary>The technology that a tribe needs for something that the others learn somewhere else.</summary>
+public class TribeTech {
+  public required TribeType Tribe { get; init; }
+  public required string Tech { get; init; }
 }
 
 public class Building {
   public required TileKind Kind { get; init; }
   public required int TileBuilding { get; init; }
   public required uint Cost { get; init; }
+  /// <summary>What most tribes need for it, see <see cref="TechFor"/>.</summary>
   public string? RequiredTech { get; init; }
+  public List<TribeTech>? TechOf { get; init; }
   public required uint Population { get; init; }
   public ResourceType RequiresResource { get; init; }
   public bool ConsumesResource { get; init; }
@@ -63,6 +73,9 @@ public class Building {
 
   public bool IsFor(TribeType tribe) =>
     (Tribe == null || Tribe == tribe) && (NotFor == null || Array.IndexOf(NotFor, tribe) < 0);
+
+  /// <summary>The technology that a tribe needs to build it.</summary>
+  public string? TechFor(TribeType tribe) => TechOf?.Find(other => other.Tribe == tribe)?.Tech ?? RequiredTech;
 }
 
 public class BuildingSerializedData {

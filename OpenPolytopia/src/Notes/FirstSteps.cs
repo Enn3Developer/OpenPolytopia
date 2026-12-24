@@ -138,7 +138,7 @@ internal sealed class FirstSteps(Steps done = Steps.None) {
     if (!Needs(Steps.Harvest)) return null;
     IEnumerable<BuildOption> Useful(Vector2I pos) => state.GetBuildOptions(pos).Where(option => option is { Available: true, PopulationGain: > 0 });
     if (land is { } here && Useful(here).FirstOrDefault() is { Name: not null } offer)
-      return new Hint(Steps.Harvest, $"For {offer.Cost}★ {(offer.PopulationGain == 1 ? "somebody moves" : $"{offer.PopulationGain} people move")} into your city. When there are enough of them, it grows.", Spot.Card);
+      return new Hint(Steps.Harvest, $"For {offer.Cost}✪ {(offer.PopulationGain == 1 ? "somebody moves" : $"{offer.PopulationGain} people move")} into your city. When there are enough of them, it grows.", Spot.Card);
     var best = CitiesOf(state).SelectMany(city => state.TerritoryOf(city.Id)).Where(pos => !state.Troops[pos].IsValid())
       .SelectMany(pos => Useful(pos).Select(option => (Place: pos, Option: option))).OrderBy(found => found.Option.Cost).Take(1).ToList();
     return best is not [var found] ? null : new Hint(Steps.Harvest, found.Option.Type switch {
@@ -153,7 +153,7 @@ internal sealed class FirstSteps(Steps done = Steps.None) {
 
   private Hint? Research(ClientGameState state) =>
     Needs(Steps.Research) && state.GetTechTreeForMe().Exists(tech => tech is { Researched: false, CanResearch: true, CanAfford: true })
-      ? new Hint(Steps.Research, $"You have {state.MyPlayer!.Stars}★ left, enough to learn something new. Look at what grows around your city, and choose.", Spot.Technologies)
+      ? new Hint(Steps.Research, $"You have {state.MyPlayer!.Stars}✪ left, enough to learn something new. Look at what grows around your city, and choose.", Spot.Technologies)
       : null;
 
   private Hint? Train(ClientGameState state, Vector2I? land) {
@@ -168,7 +168,7 @@ internal sealed class FirstSteps(Steps done = Steps.None) {
     if (!Needs(Steps.EndTurn) || state.HasUnactedUnits()) return null;
     return new Hint(Steps.EndTurn, UnitsOf(state).Where(state.CanCaptureLater).Take(1).ToList() is [var guest]
       ? $"Your {NameOf(state, guest)} needs a night in the village before it can take it. Pass the turn on."
-      : "Nobody has anything left to do. Pass the turn on: it comes back, and with more stars.", Spot.EndTurn);
+      : "Nobody has anything left to do. Pass the turn on: it comes back, and with more coins.", Spot.EndTurn);
   }
 
   private Hint? Read(Vector2I? selected) => Needs(Steps.Read) && !Needs(Steps.EndTurn) && selected != null

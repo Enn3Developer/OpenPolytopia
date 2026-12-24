@@ -197,7 +197,7 @@ public sealed class MatchTale : INetworkSerializable {
       (_tiles[update.Index], _troops[update.Index]) = (update.Tile, update.Troop);
       var (tile, troop) = (new Tile { Raw = update.Tile }, new TroopData { Raw = update.Troop });
       Count(troop, 1);
-      if (tile.Kind == TileKind.Water && tile.Building == (int)WaterTileBuilding.Port && _tales.TryGetValue((uint)tile.Owner, out var harbor)) harbor.Sailed = true;
+      if (Construction.IsPort(tile) && _tales.TryGetValue((uint)tile.Owner, out var harbor)) harbor.Sailed = true;
       if (troop.IsValid() && _pieces[troop.Type].Skills.HasSkill(Skill.Carry) && _tales.TryGetValue(troop.Player, out var sailor)) sailor.Sailed = true;
     }
 

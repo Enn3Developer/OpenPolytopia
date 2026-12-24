@@ -31,6 +31,8 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   /// <summary>Whether it goes by too fast to be listened to.</summary>
   public bool Silent { get; set; }
   private SoundManager? Sounds => Silent ? null : SoundManager.Instance;
+  /// <summary>Water closes over some land, or lets go of it.</summary>
+  public void Splash() => Sounds?.PlaySplash();
 
   public string PlayerName(uint playerId) =>
     state.GetPlayer(playerId) is { } p && !string.IsNullOrWhiteSpace(p.Name) ? p.Name : $"Player {playerId}";
@@ -64,7 +66,10 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     // The way is worked out now: once the unit has arrived nobody can tell how it did.
     var way = mover.IsValid() ? state.FindPath(packet.From, packet.To) : [];
     List<Vector2I> body = mover.IsValid() ? state.BodyFrom(packet.From) : [packet.From];
+    var wasDry = state.GetOverlay(packet.To) != TileOverlay.Flooded;
     Apply(packet.Update, [packet.To, .. body]);
+    // Whoever brings the water along has to get there first.
+    if (mover.IsValid() && wasDry && state.GetOverlay(packet.To) == TileOverlay.Flooded) board.HoldWater(packet.To);
     board.AnimateTroopMove(way.Count > 0 ? [packet.From, .. way] : [packet.From, packet.To], body);
     ShowWelcome(mover, packet.To);
   }
@@ -83,8 +88,13 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     var (attackerHp, defenderHp) = (attacker.IsValid() ? attacker.Hp : 0u, defender.IsValid() ? defender.Hp : 0u);
     // Once they are gone nobody remembers what they were called.
     var (attackerName, defenderName) = (state.VeteranNameAt(packet.From), state.VeteranNameAt(packet.Target));
+    var wasDry = state.GetOverlay(packet.Target) != TileOverlay.Flooded;
     Apply(packet.Update, packet.From, packet.Target, packet.AttackerPosition);
-    board.AnimateCombat(packet.From, packet.Target, defenderHp > packet.DefenderHp ? defenderHp - packet.DefenderHp : 0u,
+    if (wasDry && state.GetOverlay(packet.Target) == TileOverlay.Flooded) board.HoldWater(packet.Target);
+    // Whoever only aims at the ground isn't told that somebody hides there: who can see them knows better how they are.
+    var still = state.Troops[packet.Target];
+    var defenderLeft = packet.DefenderKilled || !still.IsValid() ? packet.DefenderHp : still.Hp;
+    board.AnimateCombat(packet.From, packet.Target, defenderHp > defenderLeft ? defenderHp - defenderLeft : 0u,
       attackerHp > packet.AttackerHp ? attackerHp - packet.AttackerHp : 0u, packet.DefenderKilled);
     if (packet.DefenderKilled || packet.AttackerKilled) OnShake?.Invoke(0.09f, 0.18f);
 
@@ -146,14 +156,14 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   public void Tell(CityRewardChosenPacket packet) {
     Apply(packet.Update);
     var (label, detail) = (packet.Level, packet.Choice) switch {
-      (2, 0) => ("Workshop", "+1★/turn"),
+      (2, 0) => ("Workshop", "+1✪/turn"),
       (2, 1) => ("Explorer", "Fog Scout"),
       (3, 0) => ("City Wall", "4× Defense"),
-      (3, 1) => ("+5★", "+5 Stars"),
+      (3, 1) => ("+5✪", "+5 Coins"),
       (4, 0) => ("Border Growth", "Expanded 5×5"),
       (4, 1) => ("+3 Pop", "+3 Population"),
       (>= 5, 0) => ("Super Unit!", TechCatalog.TroopDisplayName(state.Troops[packet.Position].Type)),
-      (>= 5, 1) => ("Park", "+1★/turn & +250 pts"),
+      (>= 5, 1) => ("Park", "+1✪/turn & +250 pts"),
       _ => ("Reward", "City Upgrade"),
     };
     Sounds?.PlayLevelUp();
@@ -171,26 +181,44 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       TileActionKind.Disband => ("Disbanded", UiTheme.Cream),
       TileActionKind.GrowForest => ("Forest Grown", UiTheme.Cream),
       TileActionKind.BurnForest => ("Forest Burned", UiTheme.Cream),
-      TileActionKind.ClearForest => ("+1★", _gold),
+      TileActionKind.ClearForest => ("+1✪", _gold),
       TileActionKind.DestroyBuilding => ("Destroyed", UiTheme.Cream),
       TileActionKind.BreakIce => ("Ice Broken", UiTheme.Cream),
       TileActionKind.Explode => ("BOOM!", UiTheme.Toxic),
-      TileActionKind.HarvestStarfish => ($"+{TileActions.STARFISH_STARS}★", _gold),
+      TileActionKind.HarvestStarfish => ($"+{TileActions.STARFISH_STARS}✪", _gold),
       TileActionKind.Swarm => ("Boosted!", _gold),
       TileActionKind.EnchantAnimal => ("Enchanted!", UiTheme.Magic),
       TileActionKind.FreezeArea => ("Frozen!", UiTheme.Sea),
+      TileActionKind.Flood => ("Flooded!", UiTheme.Sea),
+      TileActionKind.Drain => ("Dry again", UiTheme.Cream),
+      TileActionKind.Fertilize => ("Fertilized", UiTheme.Cream),
+      TileActionKind.Decompose => ("Decomposing", UiTheme.Toxic),
+      TileActionKind.Disembark => ("Ashore", UiTheme.Cream),
       TileActionKind.UpgradeScout or TileActionKind.UpgradeRammer or TileActionKind.UpgradeBomber =>
         (TechCatalog.TroopDisplayName(TileActions.UpgradeOf(action)), UiTheme.Cream),
       // Health, stars of a promotion and the treasures of ruins speak for themselves.
       _ => ("", UiTheme.Cream),
     };
-    Sounds?.PlayBuild();
+    PlayAction(action);
+    if (action is TileActionKind.HarvestStarfish or TileActionKind.Fertilize) board.SpawnSplash(packet.Position);
     if (text.Length > 0) board.SpawnFloatingText(packet.Position, text, accent);
     if (action == TileActionKind.Explode) {
       OnShake?.Invoke(0.08f, 0.16f);
       board.SpawnBurst(packet.Position, UiTheme.Toxic, 12);
     }
     if (action == TileActionKind.ExamineRuin) TellAboutRuin(packet, knownBefore);
+  }
+
+  /// <summary>Water splashes, ice breaks, plants rustle, and everything else is done with a hammer.</summary>
+  private void PlayAction(TileActionKind action) {
+    switch (action) {
+      case TileActionKind.Disembark or TileActionKind.HarvestStarfish: Sounds?.PlaySplash(); break;
+      // The water makes its own noise, when it gets there.
+      case TileActionKind.Flood or TileActionKind.Drain: Sounds?.PlayMove(); break;
+      case TileActionKind.BreakIce or TileActionKind.FreezeArea: Sounds?.PlayGlass(0.8f, 0.8f); break;
+      case TileActionKind.GrowForest or TileActionKind.Fertilize or TileActionKind.Decompose: Sounds?.PlayRustle(1f); break;
+      default: Sounds?.PlayBuild(); break;
+    }
   }
 
   private void TellAboutRuin(TileActionAppliedPacket packet, List<string> knownBefore) {
@@ -202,7 +230,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     }
     if (reward == RuinReward.Tech && state.MyPlayer?.ResearchedTechs.Except(knownBefore).FirstOrDefault() is { } tech)
       found = $"the secrets of {TechCatalog.TechDisplayName(tech)}";
-    board.SpawnFloatingText(packet.Position, reward == RuinReward.Stars ? $"+{TileActions.RUIN_STARS}★" : "✦", _gold);
+    board.SpawnFloatingText(packet.Position, reward == RuinReward.Stars ? $"+{TileActions.RUIN_STARS}✪" : "✦", _gold);
     OnNews?.Invoke($"In the ruin: {found}!", _gold, true);
   }
 

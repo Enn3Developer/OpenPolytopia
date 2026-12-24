@@ -54,6 +54,29 @@ public class WaveThreeMechanicsTest {
   }
 
   [Fact]
+  public void TestEveryEmbassyMakesTheNextOneDearer() {
+    var game = NewStartedGame(4);
+    foreach (var id in new[] { 1, 2 }) {
+      game[id]!.TechTree.Research("diplomacy").ShouldBeTrue();
+      foreach (var other in new[] { 1, 2, 3, 4 }.Where(other => other != id)) game[id]!.MetPlayers.Add(other);
+    }
+    game[1]!.Stars = 4 + 6 + 7;
+    foreach (var (other, left) in new[] { (2, 6 + 7), (3, 7) }) {
+      game.PerformDiplomacyAction(1, other, DiplomacyAction.EstablishEmbassy).ShouldBe(GameActionResult.Ok);
+      game[1]!.Stars.ShouldBe(left);
+    }
+    game.PerformDiplomacyAction(1, 4, DiplomacyAction.EstablishEmbassy).ShouldBe(GameActionResult.NotEnoughStars);
+    game[1]!.Stars++;
+    game.PerformDiplomacyAction(1, 4, DiplomacyAction.EstablishEmbassy).ShouldBe(GameActionResult.Ok);
+    game[1]!.Stars.ShouldBe(0);
+    // Everybody pays for their own: the ones that others have don't count.
+    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
+    game[2]!.Stars = 4;
+    game.PerformDiplomacyAction(2, 1, DiplomacyAction.EstablishEmbassy).ShouldBe(GameActionResult.Ok);
+    game[2]!.Stars.ShouldBe(0);
+  }
+
+  [Fact]
   public void TestDiplomacyEmbassyIncomeAndCapitalReveal() {
     var game = NewStartedGame(2, explored: false);
     game.PerformDiplomacyAction(1, 2, DiplomacyAction.EstablishEmbassy).ShouldBe(GameActionResult.TechLocked);
@@ -63,7 +86,7 @@ public class WaveThreeMechanicsTest {
 
     game[1]!.MetPlayers.Add(2);
     game[2]!.MetPlayers.Add(1);
-    game[1]!.Stars = 4;
+    game[1]!.Stars = 3;
     game.PerformDiplomacyAction(1, 2, DiplomacyAction.EstablishEmbassy).ShouldBe(GameActionResult.NotEnoughStars);
 
     var p2Cap = CapitalPos(game, 2);
@@ -74,7 +97,7 @@ public class WaveThreeMechanicsTest {
     game[1]!.Stars = 10;
 
     game.PerformDiplomacyAction(1, 2, DiplomacyAction.EstablishEmbassy).ShouldBe(GameActionResult.Ok);
-    game[1]!.Stars.ShouldBe(5);
+    game[1]!.Stars.ShouldBe(6);
     game.HasEmbassy(1, 2).ShouldBeTrue();
     game.HasEmbassy(2, 1).ShouldBeFalse();
     game.EmbassiesOf(1).ShouldBe([2u]);

@@ -76,9 +76,16 @@ public struct CityData : ITileCustomData {
 
   public int MaxPopulation => Level + 1;
 
+  /// <summary>
+  /// The people who are there for the next level. When what fed them is gone there can be less than nobody: a level is never taken
+  /// back, so the city owes them, and whoever comes next only fills the gap. With more people than its level a city would already
+  /// have grown, which is why those numbers are free to stand for the ones below zero.
+  /// </summary>
   public int Population {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (int)_inner.GetBits(FIVE_BITS, POPULATION_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((uint)value, FIVE_BITS, POPULATION_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (int)_inner.GetBits(FIVE_BITS, POPULATION_POSITION) is var people && people > Level ? people - FIVE_BITS - 1 : people;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((uint)Math.Clamp(value, Level - FIVE_BITS, FIVE_BITS) & FIVE_BITS, FIVE_BITS, POPULATION_POSITION);
   }
 
   public int Troops {
@@ -117,15 +124,8 @@ public struct CityData : ITileCustomData {
     set => _inner.SetBits((uint)Math.Clamp(value, 0, 7), THREE_BITS, PENDING_REWARD_POSITION);
   }
 
-  public int Stars => Level > 0 ? Level + Capital.ToInt() + Forge.ToInt() + Parks : 0;
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public bool LevelUp() {
-    if (Population < MaxPopulation) return false;
-    Population -= MaxPopulation;
-    Level += 1;
-    return true;
-  }
+  /// <summary>What it earns every turn: whoever is missing doesn't pay, but nobody has to bring money along.</summary>
+  public int Stars => Level > 0 ? Math.Max(0, Level + Capital.ToInt() + Forge.ToInt() + Parks + Math.Min(0, Population)) : 0;
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void FromULong(ulong value) => _inner = (uint)(value & MAX_BITS);

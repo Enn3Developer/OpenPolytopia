@@ -69,7 +69,7 @@ public partial class GameHud {
 
   /// <summary>Where the stars of every turn come from, one line each.</summary>
   private static string DescribeIncome(IncomeBreakdown income) {
-    var lines = new List<string> { "Stars every turn" };
+    var lines = new List<string> { "Coins every turn" };
     foreach (var (name, stars) in ((string, int)[])[
       ("Cities", income.Cities), ("Markets", income.Markets), ("Sanctuaries", income.Sanctuaries), ("Ice bank", income.IceBank),
       ("Embassies", income.Diplomacy), ("Difficulty", income.Bonus),
@@ -183,7 +183,7 @@ public partial class GameHud {
     } else if (state.CanOfferPeace(targetId)) {
       Offer("Offer Peace", "SmallButton", DiplomacyAction.OfferPeace);
     }
-    if (state.CanEstablishEmbassy(targetId)) Offer("Embassy (5★)", "SmallButton", DiplomacyAction.EstablishEmbassy);
+    if (state.CanEstablishEmbassy(targetId)) Offer($"Embassy ({state.EmbassyCost}✪)", "SmallButton", DiplomacyAction.EstablishEmbassy);
     if (state.CanBreakPeace(targetId)) row.AddChild(Ui.Button("Break Peace", "SmallDangerButton", () => AskBreakPeace(targetId)));
     return row;
   }

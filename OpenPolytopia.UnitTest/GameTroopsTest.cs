@@ -584,7 +584,7 @@ public class GameTroopsTest {
     game.Players[0].Stars = 100;
 
     game.TrainTroop(1, cap, TroopType.Knight).ShouldBe(GameActionResult.TechLocked);
-    game.Players[0].TechTree.Research(TechIds.DRAGON_TAMING).ShouldBeTrue();
+    game.Players[0].TechTree.Research(TechIds.CHIVALRY).ShouldBeTrue();
     game.TrainTroop(1, cap, TroopType.Knight).ShouldBe(GameActionResult.Ok);
     game.Troops[cap].Type.ShouldBe(TroopType.Knight);
   }

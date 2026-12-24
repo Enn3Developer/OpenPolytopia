@@ -19,6 +19,7 @@ public class GamePlayerData : INetworkSerializable {
   public byte BotDifficulty;
   public uint Kills;
   public uint PeacefulTurns;
+  public uint Converts;
   /// <summary>Lighthouses found, one bit for each corner of the map.</summary>
   public uint Lighthouses;
   /// <summary>Monuments earned and built, one bit for each <see cref="Wonder"/>.</summary>
@@ -43,6 +44,7 @@ public class GamePlayerData : INetworkSerializable {
     BotDifficulty.Serialize(bytes);
     Kills.Serialize(bytes);
     PeacefulTurns.Serialize(bytes);
+    Converts.Serialize(bytes);
     Lighthouses.Serialize(bytes);
     MonumentsReady.Serialize(bytes);
     MonumentsBuilt.Serialize(bytes);
@@ -66,6 +68,7 @@ public class GamePlayerData : INetworkSerializable {
     BotDifficulty.Deserialize(bytes, ref index);
     Kills.Deserialize(bytes, ref index);
     PeacefulTurns.Deserialize(bytes, ref index);
+    Converts.Deserialize(bytes, ref index);
     Lighthouses.Deserialize(bytes, ref index);
     MonumentsReady.Deserialize(bytes, ref index);
     MonumentsBuilt.Deserialize(bytes, ref index);

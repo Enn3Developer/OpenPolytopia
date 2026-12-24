@@ -210,7 +210,7 @@ public class SayingsTest(Node testScene) : TestClass(testScene) {
       return (nobody, archers, Cover()) == ((1f, 1f), (1.5f, 1f), (1.5f, 1.5f));
     }),
     // It grows four times after it has been built, and never again.
-    ("temple", _ => Enumerable.Range(1, 60).Where(age => Construction.GrowsNow((uint)age)).SequenceEqual([3, 6, 9, 12])),
+    ("temple", _ => Enumerable.Range(1, 60).Where(age => Construction.GrowsNow((uint)age)).SequenceEqual([2, 4, 6, 8])),
   ];
 
   /// <summary>What the first player earns from the second one when they are at peace.</summary>

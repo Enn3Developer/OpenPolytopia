@@ -25,10 +25,12 @@ public partial class BoardRenderer : Node3D {
   /// </summary>
   private const string GROUND_MATERIAL = "res://assets/materials/paint_ground.tres";
   private const string WATER_MATERIAL = "res://assets/materials/water.tres";
+  private const string FLOOD_MATERIAL = "res://assets/materials/flood.tres";
   private const string TURNING_MATERIAL = "res://assets/materials/paint_turning.tres";
   private const string STEALTH_MATERIAL = "res://assets/materials/paint_stealth.tres";
   private const string FIGURINE_MATERIAL = "res://assets/materials/paint_figurine.tres";
   private const string FLAME_MATERIAL = "res://assets/materials/paint_flame.tres";
+  private const string BUBBLE_MATERIAL = "res://assets/materials/bubble.tres";
   private const string MARKER_MATERIALS = "res://assets/materials/marker_";
   private const float MARKER_OFFSET = 0.012f;
   private const float LAND_MARK_RISE = 0.006f;
@@ -43,6 +45,7 @@ public partial class BoardRenderer : Node3D {
   /// <summary>Where somebody else could go.</summary>
   private static readonly Color _threatColor = Color.FromHtml("#E98A78");
   private static readonly Color _magicColor = Color.FromHtml("#B55CE0");
+  private static readonly Color _waterColor = Color.FromHtml("#4DB4D6");
 
   private static readonly Vector2I[] _cardinalDirs = [new(0, 1), new(1, 0), new(0, -1), new(-1, 0)];
   private static readonly Vector2I[] _allDirs = [
@@ -167,6 +170,7 @@ public partial class BoardRenderer : Node3D {
     _pieces.Clear();
     _links.Clear();
     _fallen.Clear();
+    _stillDry.Clear();
     CallExplorerBack();
     _act?.Clear();
     _clouds.Clear();
@@ -175,6 +179,7 @@ public partial class BoardRenderer : Node3D {
     var cells = state.WorldSize * state.WorldSize;
     if (_lastShown.Length != (int)cells) _lastShown = new bool[cells];
     for (var i = 0u; i < cells; i++) _lastShown[i] = IsShown(state, state.Grid.IndexToGridPosition(i));
+    WatchWater(state, animate: false);
 
     RebuildScenery(state, letGo: false);
     for (var i = 0u; i < cells; i++) AttachCityLabel(state, i);
@@ -218,6 +223,7 @@ public partial class BoardRenderer : Node3D {
       if (state.Troops[index].IsValid()) PutDown(index);
     }
     TurnOver(state, found);
+    WatchWater(state);
 
     foreach (var index in _refreshScratch) {
       ReleaseCityLabel(index);
@@ -267,14 +273,17 @@ public partial class BoardRenderer : Node3D {
         LayMarker("markers/embark", "move", _embarkColor, StandingPlace(state, pos, naval: true), pos);
       }
       else {
-        LayMarker("markers/move", "move", naval && TroopMovement.IsGround(tile) ? _disembarkColor : _moveColor, place, pos);
+        LayMarker("markers/move", "move", naval && TroopMovement.IsGround(tile) && state.GetOverlay(pos) != TileOverlay.Flooded ? _disembarkColor : _moveColor, place, pos);
       }
     }
 
     foreach (var target in attackTargets) {
       if (!state.IsInside(target.Position)) continue;
       var place = StandingPlace(state, target.Position);
-      if (IsInfiltration(state, selected)) {
+      if (target.Drenches) {
+        LayMarker("markers/drench", "still", _waterColor, place, target.Position);
+      }
+      else if (IsInfiltration(state, selected)) {
         LayMarker("markers/infiltrate", "dagger", _magicColor, TileTop(state, target.Position), target.Position);
       }
       else {
@@ -302,7 +311,7 @@ public partial class BoardRenderer : Node3D {
     if (_badges == null) return;
 
     _badges.ClearForecast();
-    if (preview is not { } info || !state.IsInside(info.Position)) return;
+    if (preview is not { Drenches: false } info || !state.IsInside(info.Position)) return;
 
     var from = _selectedTile is { } sel && state.IsInside(sel) ? sel : (Vector2I?)null;
     var attacker = from is { } a ? state.Troops[a] : default;
@@ -445,6 +454,9 @@ public partial class BoardRenderer : Node3D {
 
   private static Vector3 TileOrigin(Vector2I pos) => new(pos.X * TILE_SIZE, 0f, pos.Y * TILE_SIZE);
 
+  /// <summary>How high a tile is: the sea is as high above flooded land as everywhere else.</summary>
+  private float TopY(ClientGameState state, Vector2I pos) => IsWet(state, pos) ? WATER_TOP_Y : TileTopY(state.Grid[pos].Kind);
+
   private static float TileTopY(TileKind kind) => kind switch {
     TileKind.Water => WATER_TOP_Y,
     TileKind.Ocean => OCEAN_TOP_Y,
@@ -456,23 +468,24 @@ public partial class BoardRenderer : Node3D {
     state.IsTileExplored(pos) && !_veiled.Contains(state.Grid.GridPositionToIndex(pos));
 
   private Vector3 TileTop(ClientGameState state, Vector2I pos) =>
-    TileOrigin(pos) + new Vector3(0f, IsShown(state, pos) ? TileTopY(state.Grid[pos].Kind) : LAND_TOP_Y, 0f);
+    TileOrigin(pos) + new Vector3(0f, IsShown(state, pos) ? TopY(state, pos) : LAND_TOP_Y, 0f);
 
   private static bool IsSea(TileKind kind) => kind is TileKind.Water or TileKind.Ocean;
-
-  private static bool IsPort(Tile tile) =>
-    tile.Kind == TileKind.Water && tile.GetTileBuilding<WaterTileBuilding>() == WaterTileBuilding.Port;
 
   /// <summary>Agents slip into enemy cities instead of attacking them.</summary>
   private static bool IsInfiltration(ClientGameState state, TroopData attacker) =>
     attacker.IsValid() && state.Troops[attacker.Type].Skills.HasSkill(Skill.Infiltrate);
 
+  /// <summary>Where the pier of a port begins: on dry land, or on whatever land there is.</summary>
   private static Vector2I? PortLandDirection(ClientGameState state, Vector2I pos) {
+    Vector2I? wet = null;
     foreach (var dir in _cardinalDirs) {
       var next = pos + dir;
-      if (state.IsInside(next) && TroopMovement.IsGround(state.Grid[next])) return dir;
+      if (!state.IsInside(next) || !TroopMovement.IsGround(state.Grid[next])) continue;
+      if (state.GetOverlay(next) != TileOverlay.Flooded) return dir;
+      wet ??= dir;
     }
-    return null;
+    return wet;
   }
 
   /// <summary>Rotation that turns the model's +Z towards a direction of the grid.</summary>

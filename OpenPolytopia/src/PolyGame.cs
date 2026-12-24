@@ -75,6 +75,7 @@ public partial class PolyGame : Node3D {
 
     _story = new MatchStory(_state, _board);
     _story.OnShake += _camera.Shake;
+    _board.OnSplash += _story.Splash;
     _story.OnGifts += OfferReward;
     _story.OnNews += (news, accent, loud) => {
       if (loud) _hud.ShowToast(news, accent);

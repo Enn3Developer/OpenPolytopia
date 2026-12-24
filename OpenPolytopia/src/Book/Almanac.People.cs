@@ -29,7 +29,7 @@ internal sealed partial class Almanac {
     var gifts = TechCatalog.GiftsOf(tech, tribe ?? TribeType.Imperius, tree, Buildings, Troops);
 
     var given = new List<Passage>();
-    List<Link> pieces = [.. gifts.Units.Select(unit => new Link(IdOf(unit.Type), $"{unit.Cost}★")), .. gifts.Works.Select(work => new Link(IdOf(work.Type), $"{work.Building.Cost}★"))];
+    List<Link> pieces = [.. gifts.Units.Select(unit => new Link(IdOf(unit.Type), $"{unit.Cost}✪")), .. gifts.Works.Select(work => new Link(IdOf(work.Type), $"{work.Building.Cost}✪"))];
     if (pieces.Count > 0) given.Add(new Cards(pieces));
     foreach (var gift in gifts.Words) given.Add(new Words(gift + "."));
     if (given.Count == 0) given.Add(new Words("Nothing by itself: it opens the way to what comes next."));
@@ -68,8 +68,8 @@ internal sealed partial class Almanac {
   private RuleEntry Write(TribeType type) {
     var tribe = _tribes[type]!;
     var units = UnitsOf(type).Select(unit => new Link(IdOf(unit))).ToList();
-    List<Link> works = [.. OwnWorks.Where(work => Buildings[work]!.Tribe == type).Select(work => new Link(IdOf(work)))];
-    var missing = _buildingTypes.Where(work => Buildings[work]?.NotFor?.Contains(type) == true).Select(work => TechCatalog.BuildingDisplayName(work).ToLowerInvariant()).ToList();
+    List<Link> works = [.. OwnWorks.Concat(Wonders).Where(work => Buildings[work]!.Tribe == type).Select(work => new Link(IdOf(work)))];
+    var missing = _buildingTypes.Where(work => Buildings[work] is { Wonder: Wonder.None } building && building.NotFor?.Contains(type) == true).Select(work => TechCatalog.BuildingDisplayName(work).ToLowerInvariant()).ToList();
     // Some know something already, some have a head start, and some have only somebody to begin with.
     var start = new List<Link> { new(IdOf(tribe.StartingUnit), "In the capital", type) };
     if (FirstTechOf(type) is { } first) start.Insert(0, new Link(IdOfTech(first), "Learned already"));
@@ -78,7 +78,7 @@ internal sealed partial class Almanac {
     return new RuleEntry(IdOf(type), Chapter.Tribes, TechCatalog.TribeName(type), units.Count > 0 ? "Special tribe" : "Tribe", TechCatalog.TribeStory(type) + ".") {
       Keywords = "people nation",
       Sections = [.. new List<Section?> {
-        new($"They start with {tribe.StartingStars}★ and", new Cards(start)) { Aside = true },
+        new($"They start with {tribe.StartingStars}✪ and", new Cards(start)) { Aside = true },
         new("Their land", [.. LandOf(tribe)]) { Aside = units.Count > 0 },
         units.Count > 0 ? new Section("Their own units", new Cards(units, Small: true))
           : new Section("How to recognize it", new Cards([.. ((Land[])[Land.Field, Land.Forest, Land.Mountain, Land.Fruit, Land.Crop, Land.Animal, Land.Ore, Land.City]).Select(land => new Link(IdOf(land), Of: type))], Small: true)),
