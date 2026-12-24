@@ -454,7 +454,8 @@ public partial class PolyGame : Node3D {
     }
 
     if (_hud.OfferingCity is { } generous && !HasGifts(generous)) _hud.CloseCityRewardModal();
-    _board.UpdateHighlights(_state, _selectedTile, _reachableTiles, _attackTargets, SelectedCity());
+    var threat = _selectedTile is { } enemy && !_looksAtGround ? _state.ImagineThreat(enemy) : null;
+    _board.UpdateHighlights(_state, _selectedTile, _reachableTiles, _attackTargets, SelectedCity(), threat);
     RefreshHud();
   }
 

@@ -166,6 +166,29 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
   }
 
   [Test]
+  public void TestAnEnemyShowsWhatItCouldDoNextTurn() {
+    var table = new Table();
+    var (rider, near, far, defender, close, mate) = (new Vector2I(5, 5), new Vector2I(8, 8), new Vector2I(9, 1), new Vector2I(1, 9), new Vector2I(1, 7), new Vector2I(3, 3));
+    // It has already done everything it could: what counts is what it does next.
+    table.Put(rider, ENEMY, TroopType.Rider, moved: true);
+    table.Put(defender, ENEMY, TroopType.Defender, moved: true);
+    table.Put(near, ME, TroopType.Warrior);
+    table.Put(far, ME, TroopType.Warrior);
+    table.Put(close, ME, TroopType.Warrior);
+    table.Put(mate, MATE, TroopType.Warrior);
+    var state = table.State();
+    var charge = state.ImagineThreat(rider).ShouldNotBeNull();
+    (charge.Reach.Contains(new Vector2I(7, 7)), charge.Reach.Contains(new Vector2I(8, 7))).ShouldBe((true, false), "Two steps");
+    charge.Targets.ShouldBe([near, mate], ignoreOrder: true, "It hits after riding, and doesn't care whose friend it is");
+    var guard = state.ImagineThreat(defender).ShouldNotBeNull();
+    guard.Reach.ShouldContain(new Vector2I(1, 8));
+    guard.Targets.ShouldBeEmpty("It has to stand still before it hits");
+    state.ImagineThreat(near).ShouldBeNull();
+    state.ImagineThreat(mate).ShouldBeNull();
+    state.ImagineThreat(new Vector2I(6, 6)).ShouldBeNull();
+  }
+
+  [Test]
   public void TestTradeRoutesAreOnTheMap() {
     var table = new Table();
     for (var x = 0; x < SIZE; x++) table.Grid[new Vector2I(x, 5)] = new Tile(TileKind.Water);

@@ -104,6 +104,27 @@ public partial class ClientGameState {
     return new AttackTargetInfo(target, forecast.Damage, forecast.Retaliation, forecast.Kills, forecast.Dies, forecast.Converts, Imagined: true);
   }
 
+  /// <summary>
+  /// What an enemy unit could do in its next turn if nobody else moved, as far as I can tell: where it could go, and which of
+  /// my people it could reach. Null for whoever is no danger.
+  /// </summary>
+  public Threat? ImagineThreat(Vector2I from) {
+    if (IsSpectator || MyPlayerId == 0 || !IsInside(from) || !IsTileExplored(from)) return null;
+    var troop = Troops[from];
+    if (!troop.IsValid() || troop.Player == MyPlayerId || this.AreFriends(Me, (int)troop.Player)) return null;
+    var reach = this.ImagineReach(_movement, from, TileOverlays, TroopStatuses, IsTileExplored);
+    var stats = Troops[troop.Type];
+    if (stats.Range == 0 || (stats.Attack <= 0f && !stats.Skills.HasSkill(Skill.Convert))) return new Threat(reach, []);
+    // Only who has dash hits after a walk.
+    List<Vector2I> spots = stats.Skills.HasSkill(Skill.Dash) ? [from, .. reach] : [from];
+    var targets = new List<Vector2I>();
+    foreach (var (index, unit) in Troops.Troops()) {
+      var pos = Grid.IndexToGridPosition(index);
+      if ((unit.Player == MyPlayerId || AreTeammates(unit.Player, MyPlayerId)) && spots.Any(spot => MatchExtensions.Distance(spot, pos) <= (int)stats.Range)) targets.Add(pos);
+    }
+    return new Threat(reach, targets);
+  }
+
   /// <summary>What an agent would get out of an enemy city.</summary>
   public (int StealStars, int RebelCount, string RebelKind)? GetInfiltratePreview(Vector2I attackerPos, Vector2I targetPos) {
     if (!IsMyTurn || !IsInside(attackerPos) || !Troops[attackerPos].IsValid()) return null;

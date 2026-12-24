@@ -20,6 +20,9 @@ public readonly record struct AttackTargetInfo(
   bool Converts = false,
   bool Imagined = false);
 
+/// <summary>What an enemy could do in its next turn: where it could go, and who it could hit.</summary>
+public sealed record Threat(HashSet<Vector2I> Reach, List<Vector2I> Targets);
+
 public readonly record struct BuildOption(
   BuildingType Type,
   string Name,
