@@ -22,19 +22,23 @@ internal sealed partial class Gazette : Control {
   private readonly record struct Story(Func<Texture2D> Picture, string Title, string Words);
 
   private static readonly Story[] _stories = [
+    new(() => PortraitStudio.Head(TribeType.Luxidoor, UiTheme.Sea), "Sixteenth tribe arrives, late", "The Luxidoor have a palace, an elephant and no education. Asked what took them so long, they said that they were choosing the hat."),
     new(() => PortraitStudio.Token("robot"), "Bots want names, get them", "Old Stump, Dovetail Dora and 34 colleagues have a temper and a tongue. Hard is finally hard, but press H and one of them will even give you advice."),
     new(() => DayCalendar.Picture(13), "One match a day", "The same land, the same tribe and one try for everybody. Mondays are kind. Saturdays are not."),
-    new(() => PortraitStudio.Token("face_laugh"), "Faces fly across the table", "Laughing, crying, furious, or a duck. When words aren't enough press E, and throw one."),
+    new(() => PortraitStudio.Token("medal"), "Medals for everybody", "There are twenty, and a shelf for them in your profile. Three are a secret, and nobody here will tell you which."),
     new(() => PortraitStudio.Token("hourglass"), "What did I miss?", "Come back to a match and see what they did to you, move by move, from where you left it."),
     new(() => PortraitStudio.Token("rulebook"), "Rules found in the box", "They were under the pieces all the time. Press F1, or ?, wherever you are, and read what the piece in front of you can do."),
-    new(() => PortraitStudio.Model("table/mug", UiTheme.Sea), "Table comes alive", "It gets dark when it gets dark. Things can be touched, and somebody has decorated for the holidays."),
   ];
 
   private static readonly string[] _classifieds = [
-    "FOR SALE: stool, hardly used. Now with all of its legs.",
-    "FOUND: two new kinds of map, Pangea and Water World. Finders keepers.",
-    "WARNING: click an enemy to see where it could go next. It won't tell you by itself.",
-    "PERSONAL: veterans have a name now. Please use it, while you still can.",
+    "FOR SALE: stool, hardly used. Has all of its legs.",
+    "LESSONS: throwing faces at friends. Press E.",
+    "FOUND: two kinds of map, Pangea and Water World.",
+    "PORTRAITS: your table, on good paper. Press P.",
+    "WARNING: click an enemy to see where it can go.",
+    "LOST: daylight, around five. A candle has been lit.",
+    "PERSONAL: veterans have names now. Use them.",
+    "NOTICE: things on the table can be touched.",
   ];
 
   private readonly Control _stage;
@@ -56,7 +60,9 @@ internal sealed partial class Gazette : Control {
     var done = Ui.Button("Fold it", "PrimaryButton", Close);
     done.CustomMinimumSize = new Vector2(150f, 46f);
     done.SizeFlagsVertical = SizeFlags.ShrinkEnd;
-    var ads = Ui.Column(1);
+    var ads = new GridContainer { Columns = 2, MouseFilter = MouseFilterEnum.Ignore };
+    ads.AddThemeConstantOverride("h_separation", 26);
+    ads.AddThemeConstantOverride("v_separation", 1);
     foreach (var ad in _classifieds) ads.AddChild(Ui.Text(ad, "Caption").Sized(13));
 
     _sheet = new PanelContainer { MouseFilter = MouseFilterEnum.Stop, CustomMinimumSize = new Vector2(WIDTH, 0f) };
