@@ -1,6 +1,7 @@
 namespace OpenPolytopia;
 
 using System;
+using System.Globalization;
 using System.Linq;
 using Common;
 using Common.Gameplay;
@@ -13,13 +14,14 @@ public partial class Lobby {
   private const byte BRACKET_TODAY = 3;
   /// <summary>What is left for the name of the match, next to how hard it is.</summary>
   private const float TITLE_WIDTH = 330f;
+  private const string COPY = "Copy result";
 
   private DayCalendar _calendar = null!;
   private Control _daily = null!;
   private Label _dailyTitle = null!, _dailyRules = null!, _dailyNote = null!;
   private Medallion _dailyHead = null!;
   private HBoxContainer _dailyLevel = null!;
-  private Button _dailyButton = null!, _dailyBoardButton = null!, _bracketTodayButton = null!;
+  private Button _dailyButton = null!, _dailyBoardButton = null!, _dailyCopyButton = null!, _bracketTodayButton = null!;
   private double _dailyEnds;
 
   private Control BuildDaily() {
@@ -33,8 +35,9 @@ public partial class Lobby {
       SelectLeaderboardBracket(BRACKET_TODAY);
       SwitchTab(TAB_LEADERBOARD);
     });
-    foreach (var button in (Button[])[_dailyButton, _dailyBoardButton]) button.CustomMinimumSize = new Vector2(112f, 0f);
-    var buttons = Ui.Column(6, _dailyButton, _dailyBoardButton);
+    _dailyCopyButton = Ui.Button(COPY, "SmallButton", CopyDailyResult, tooltip: "For those who weren't there: paste it wherever you like");
+    foreach (var button in (Button[])[_dailyButton, _dailyBoardButton, _dailyCopyButton]) button.CustomMinimumSize = new Vector2(112f, 0f);
+    var buttons = Ui.Column(6, _dailyButton, _dailyBoardButton, _dailyCopyButton);
     buttons.SizeFlagsVertical = SizeFlags.ShrinkCenter;
     var words = Ui.Column(-1, Ui.Row(12, _dailyTitle, _dailyLevel), _dailyRules, _dailyNote).Grow();
     words.SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -77,8 +80,24 @@ public partial class Lobby {
     var played = today.MyPlace > 0;
     (_dailyButton.Visible, _dailyButton.Disabled, _dailyButton.Text) = (!played, false, today.GameId != 0 ? "Go on" : "Play");
     _dailyBoardButton.Visible = !_network.AtHome;
+    _dailyCopyButton.Visible = played;
     ShowDailyNote();
     if (_leaderboardBracket == BRACKET_TODAY) ShowDailyBoard(today);
+  }
+
+  /// <summary>A result is only half as good without somebody to show it to.</summary>
+  private void CopyDailyResult() {
+    if (_network.Daily is not { MyPlace: > 0 } today) return;
+    DisplayServer.ClipboardSet(DailyResult(today, _network.AtHome));
+    _dailyCopyButton.Text = "Copied!";
+    GetTree().CreateTimer(1.6).Timeout += () => { if (IsInstanceValid(this)) _dailyCopyButton.Text = COPY; };
+  }
+
+  internal static string DailyResult(DailyPacket today, bool alone) {
+    var date = DateOnly.FromDayNumber(today.Day).ToString("d MMMM", CultureInfo.InvariantCulture);
+    var place = alone ? "" : $", {Ordinal(today.MyPlace)} of {today.HowMany}";
+    var streak = today.Streak > 1 ? $", {today.Streak} days in a row" : "";
+    return $"OpenPolytopia, {date}: {today.Name}\nAs the {TribeName(today.Tribe)}, {Points(today.MyScore)} points{place}{streak}";
   }
 
   private void ShowDailyNote() {
@@ -87,10 +106,12 @@ public partial class Lobby {
     var next = left.TotalHours >= 1.5 ? $"{left.TotalHours:0} hours" : $"{Math.Max(1, Math.Ceiling(left.TotalMinutes)):0} minutes";
     var streak = today.Streak > 1 ? $", {today.Streak} days in a row" : "";
     _dailyNote.Text = today.MyPlace > 0
-      ? (_network.AtHome ? $"{today.MyScore:N0} points{streak}" : $"You're {Ordinal(today.MyPlace)} of {today.HowMany} with {today.MyScore:N0} points{streak}") + $". Another one in {next}"
+      ? (_network.AtHome ? $"{Points(today.MyScore)} points{streak}" : $"You're {Ordinal(today.MyPlace)} of {today.HowMany} with {Points(today.MyScore)} points{streak}") + $". Another one in {next}"
       : $"Against {List(today.Rivals.Split(", "))}";
   }
 
+  /// <summary>A score as English writes it, whatever the language of the computer.</summary>
+  private static string Points(int score) => score.ToString("N0", CultureInfo.InvariantCulture);
   private static (string Name, Color Tone) LevelOf(byte difficulty) => (BOTS.FirstOrDefault(level => level.Difficulty == difficulty).Label ?? "", difficulty switch {
     1 => UiTheme.Success, 2 => UiTheme.Sea, 3 => UiTheme.Brass, _ => UiTheme.Danger
   });
@@ -98,14 +119,14 @@ public partial class Lobby {
 
   private void ShowDailyBoard(DailyPacket today) {
     Ui.Clear(_leaderboardRows);
-    _leaderboardStatusLabel.Text = $"{today.Name}{(today.YesterdayName.Length > 0 ? $". Yesterday the best was {today.YesterdayName}, with {today.YesterdayScore:N0} points" : "")}";
+    _leaderboardStatusLabel.Text = $"{today.Name}{(today.YesterdayName.Length > 0 ? $". Yesterday the best was {today.YesterdayName}, with {Points(today.YesterdayScore)} points" : "")}";
     if (today.Best.Count == 0) _leaderboardRows.AddChild(Nothing(DayCalendar.Picture(DateOnly.FromDayNumber(today.Day).Day), $"Nobody has finished \"{today.Name}\" yet. Whoever does is first, at least for a while."));
     for (var i = 0; i < today.Best.Count; i++) {
       var entry = today.Best[i];
       var name = Ui.Text(entry.Name, "Strong").Sized(18).Grow();
       name.ClipText = true;
       _leaderboardRows.AddChild(Ui.Panel(entry.AccountId == _network.PlayerId ? "InsetMine" : "Inset",
-        Ui.Row(12, Rank(i, cup: entry.Score > 0), Ui.Picture(Ui.PieceOf(entry.Name), 46f, 46f), name, Ui.Text(entry.Won ? "Beat the bots" : "", "Caption"), Cell($"{entry.Score:N0}", 110f, "Number"))));
+        Ui.Row(12, Rank(i, cup: entry.Score > 0), Ui.Picture(Ui.PieceOf(entry.Name), 46f, 46f), name, Ui.Text(entry.Won ? "Beat the bots" : "", "Caption"), Cell($"{Points(entry.Score)}", 110f, "Number"))));
     }
   }
 }

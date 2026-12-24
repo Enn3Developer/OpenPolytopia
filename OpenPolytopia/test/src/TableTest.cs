@@ -259,6 +259,32 @@ public class TableTest(Node testScene) : TestClass(testScene) {
   });
 
   [Test, Timeout(40_000)]
+  public async Task TestTheMatchOfTheDayIsPlayedOnceAndTold() => await WithLobby(async (lobby, server) => {
+    DailyPacket Today(ulong game = 0, uint place = 0) => new() {
+      Day = new DateOnly(2026, 12, 24).DayNumber, Name = "Cloak and Stagger", Tribe = (uint)TribeType.Bardur, MapType = 4, WorldSize = 16, Turns = 20, Difficulty = 3, Rivals = "Old Stump, Tim Burr",
+      SecondsLeft = 7200, GameId = game, MyPlace = place, MyScore = place > 0 ? 4210 : 0, HowMany = 8, Streak = 2, Best = [new DailyEntry { AccountId = DARIO, Name = "Dario", Score = 5310, Won = true }, new DailyEntry { AccountId = ME, Name = "Clara", Score = 4210 }],
+    };
+    await server.SendAsync(Today());
+    await Until(() => Says(lobby, "Cloak and Stagger"), "It has a name");
+    (Says(lobby, "As the Bardur, on Pangea 16×16, for 20 turns"), Says(lobby, "Against Old Stump and Tim Burr"), Buttons(lobby, "Copy result").Any()).ShouldBe((true, true, false));
+    Buttons(lobby, "Play").Single(button => !button.ToggleMode).EmitSignal(BaseButton.SignalName.Pressed);
+    await Expect<PlayDailyPacket>(server);
+    await server.SendAsync(new DailyReadyPacket { GameId = 12 });
+    (await Expect<JoinGamePacket>(server)).GameId.ShouldBe(12ul);
+
+    await server.SendAsync(Today(place: 2));
+    await Until(() => Says(lobby, "You're 2nd of 8 with 4,210 points, 2 days in a row. Another one in 2 hours"), "And this is how it went");
+    Buttons(lobby, "Play").ShouldAllBe(button => button.ToggleMode, "Once is enough");
+    Buttons(lobby, "Copy result").Count().ShouldBe(1);
+    Lobby.DailyResult(Today(place: 2), alone: false).ShouldBe("OpenPolytopia, 24 December: Cloak and Stagger\nAs the Bardur, 4,210 points, 2nd of 8, 2 days in a row");
+    Press(lobby, "Scores");
+    await Expect<GetDailyPacket>(server);
+    await server.SendAsync(Today(place: 2));
+    await Until(() => Says(lobby, "5,310"), "Everybody is on the board");
+    Says(lobby, "Beat the bots").ShouldBeTrue();
+  });
+
+  [Test, Timeout(40_000)]
   public async Task TestMatchesHaveTheNameOfTheirTable() => await WithLobby(async (lobby, server) => {
     static MyGameInfo Game(ulong id, uint turnOf, uint timer, long deadline, params (uint Account, string Name, bool Bot)[] players) => new() {
       GameId = id, Name = $"Match {id}", Turn = 12, WorldSize = 14, TimerMode = timer, CurrentPlayer = turnOf, DeadlineUnixMilliseconds = deadline,
