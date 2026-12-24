@@ -227,16 +227,16 @@ public sealed class Updater : IAsyncDisposable {
 
   private async Task SpendTheDayAsync() {
     try {
-      if (Obstacle == Obstacle.None) {
+      if (Obstacle == Obstacle.None) Try(() => {
         _handover.TidyUp();
         Remember();
-      }
+      });
       await _bell.WaitAsync(FirstLook, _end.Token);
       while (true) {
         using (var round = CancellationTokenSource.CreateLinkedTokenSource(_end.Token)) {
           _round = round;
           try { await SpendAWhileAsync(round.Token); }
-          catch (OperationCanceledException) when (!_end.IsCancellationRequested) { PutAway(); }
+          catch (OperationCanceledException) when (!_end.IsCancellationRequested) { Try(PutAway); }
           catch (Exception e) when (!_end.IsCancellationRequested) { Complain(e); }
           _round = null;
         }
@@ -266,11 +266,19 @@ public sealed class Updater : IAsyncDisposable {
     if (stage is Stage.Looking or Stage.Counting) stage = _status.News == null ? Stage.Resting : Stage.Found;
     // What doesn't start here today won't start tomorrow either.
     if (trouble == Trouble.DoesNotStart && _status.News is { } news) {
-      _workshop.Clear();
-      _workshop.Write(new Refusal(news.Version, trouble));
+      Try(() => {
+        _workshop.Clear();
+        _workshop.Write(new Refusal(news.Version, trouble));
+      });
       stage = Stage.Returned;
     }
     Say(_status with { Stage = stage, Trouble = trouble });
+  }
+
+  /// <summary>Something that isn't worth the whole day if it goes wrong: tomorrow there is another one.</summary>
+  private void Try(Action work) {
+    try { work(); }
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _log(e.ToString()); }
   }
 
   /// <summary>What is left from the last time: a version that is ready, or one that has come back.</summary>
@@ -345,6 +353,8 @@ public sealed class Updater : IAsyncDisposable {
   // A new version is put together --------------------------------------------------------------------------------------
 
   private async Task PrepareAsync(ReleaseNews news, PackageOffer offer, byte[] file, bool isRepair, CancellationToken stop) {
+    // On a Mac one can give the game another place while it's open. Next to where it was there is nothing to do.
+    if (!File.Exists(_game.Program)) throw new UpdateException(Trouble.Unknown, $"{_game.Program} isn't there any more");
     using var key = _workshop.TakeKey() ?? throw new UpdateException(Trouble.OpenTwice, "Another copy of the game is already at it");
     // The other copy may have been faster.
     if (!isRepair && _workshop.ReadJournal() is { Phase: Phase.Ready } journal && (journal.From, journal.To) == (_version, news.Version)) {

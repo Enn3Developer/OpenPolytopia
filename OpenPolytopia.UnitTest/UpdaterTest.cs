@@ -189,6 +189,24 @@ public sealed class UpdaterTest : IAsyncLifetime, IDisposable {
   }
 
   [Fact]
+  public async Task TestWhateverHappensThereIsAnAnswer() {
+    _kit.Release("0.2.0");
+    // Somebody has put a file exactly where the updater wants to work, and then takes the whole game away.
+    File.WriteAllText(Workshop.Next[..^"/next".Length], "");
+    var updater = Open();
+    await UntilAsync(updater, status => status.Trouble != Trouble.None);
+    Directory.Delete(_kit.Home, recursive: true);
+    updater.Look();
+    await Task.Delay(100);
+    await UntilAsync(updater, status => status.Trouble != Trouble.None);
+    updater.WhatNow.ShouldBe(WhatNow.Leave);
+    _kit.Server.Latest = "0.0.1";
+    updater.Look();
+    // It's still there, and does what one asks it to do.
+    (await UntilAsync(updater, status => status.Trouble == Trouble.None && status.Looked != null)).Stage.ShouldBe(Stage.Resting);
+  }
+
+  [Fact]
   public async Task TestBrokenPiecesAreCountedAndReplaced() {
     var made = _kit.Release("0.1.0");
     var updater = Open();

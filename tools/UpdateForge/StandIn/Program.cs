@@ -27,7 +27,8 @@ if (handover.Pass()) Say($"PASSED {version}");
 using (var keys = Keyring.Of(rehearsal.Key)) {
   await using var updater = new Updater(game, "1", rehearsal.Feed, keys, Habit.OnTheirOwn, rehearsal.Log) { FirstLook = TimeSpan.Zero, IsBlind = rehearsal.IsBlind };
   updater.Start();
-  while (updater.WhatNow == WhatNow.Wait) Thread.Sleep(20);
+  // Nobody waits for ever, not even in a test.
+  for (var end = DateTime.UtcNow.AddMinutes(1); updater.WhatNow == WhatNow.Wait && DateTime.UtcNow < end;) Thread.Sleep(20);
   if (rehearsal.IsNow && updater.WhatNow == WhatNow.Restart && updater.Restart(args, free => { if (free) hold?.Dispose(); else hold = game.Hold(); }, rehearsal.Patience)) return 0;
   Say(Rehearsal.Verdict(version, updater.Status));
   updater.Leave();
