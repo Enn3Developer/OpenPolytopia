@@ -1,7 +1,8 @@
 shader_type spatial;
 render_mode unshaded, shadows_disabled;
 
-// The flame of a candle: it leans, stretches and shivers, the higher the more. The alpha of the model says how much.
+// The flame of a candle: it leans, stretches and shivers, the higher the more. The alpha of the model says how much: what is
+// firm only gets brighter and darker, like the light in a pumpkin.
 
 #include "paint.gdshaderinc"
 
@@ -20,12 +21,13 @@ void vertex() {
   vec2 draft = vec2(sin(time * 1.3) + 0.5 * sin(time * 3.7 + 1.0), cos(time * 1.1) + 0.5 * sin(time * 4.3));
   vec2 shiver = vec2(sin(time * 9.0 - free * 4.0), cos(time * 11.0 - free * 4.0)) * 0.30;
   VERTEX.xz += (draft + shiver) * free * lean;
-  VERTEX.xz *= 1.0 + 0.07 * sin(time * 8.3 - free * 3.0);
+  VERTEX.xz *= 1.0 + 0.07 * sin(time * 8.3 - free * 3.0) * min(free * 4.0, 1.0);
   VERTEX.y *= 1.0 + stretch * (0.6 * sin(time * 2.3) * sin(time * 5.1) + 0.4 * sin(time * 7.9)) * free;
 }
 
 void fragment() {
   float glow;
   float stroke;
-  ALBEDO = brush(UV, 1.0, glow, stroke) * brightness;
+  float breath = 1.0 + 0.07 * sin(TIME * 7.3) * sin(TIME * 3.1) + 0.04 * sin(TIME * 13.7);
+  ALBEDO = brush(UV, 1.0, glow, stroke) * brightness * breath;
 }

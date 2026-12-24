@@ -119,7 +119,7 @@ public static class Table {
     return m;
   }
 
-  private static Mesh Mug() {
+  internal static Mesh Mug() {
     var m = Mesh.Of(Lathe(18, Sea, .014, (.300, 0), (.330, .040), (.330, .560), (.310, .600), (.280, .590), (.280, .500)), Lathe(18, Walnut.Shade, 0, (.284, .515), (0, .516)), Lathe(18, Cream, .004, (.334, .180), (.334, .230)), Lathe(18, Cream, .004, (.334, .260), (.334, .280)));
     return m.Add(Tube(Curve(4, (0, .470, -.310), (0, .480, -.480), (0, .300, -.540), (0, .130, -.460), (0, .130, -.310)), [.042], Sea, 8));
   }

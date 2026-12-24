@@ -114,7 +114,10 @@ public partial class BoardRenderer : Node3D {
     _waiting.Clear();
     _tilesBuiltWithTroop.Clear();
     _refreshScratch.Clear();
-    if (_room != null && IsInstanceValid(_room)) _room.Turned -= FollowLight;
+    if (_room != null && IsInstanceValid(_room)) {
+      _room.Turned -= FollowLight;
+      _room.Glanced -= Things.Refresh;
+    }
     (_room, _lamp) = (null, null);
     (_table, _tableMaterial) = (null, null);
     _hoverFrame = null;
@@ -354,6 +357,7 @@ public partial class BoardRenderer : Node3D {
     _room.Turned += FollowLight;
     Things = GetNodeOrNull<TableTop>("Things") ?? new TableTop(_models, _room) { Name = "Things" };
     if (Things.GetParent() == null) AddChild(Things);
+    _room.Glanced += Things.Refresh;
 
     _badges = GetNodeOrNull<BoardBadges>("Badges");
     if (_badges == null) {

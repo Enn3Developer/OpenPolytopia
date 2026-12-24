@@ -18,6 +18,9 @@ uniform float spread = 2.7;
 // Where the candle stands, and what it does to the cloth around it.
 uniform vec2 candle = vec2(0.0);
 uniform vec3 candlelight = vec3(0.0);
+// The same for a pumpkin with a light in it.
+uniform vec2 lantern = vec2(0.0);
+uniform vec3 lanternlight = vec3(0.0);
 
 varying vec3 world;
 
@@ -83,5 +86,6 @@ void fragment() {
   ALBEDO = mix(cloth, dark_color, fade);
   EMISSION = ALBEDO * from_window(NORMAL, VIEW_MATRIX);
   if (candlelight.r > 0.0) EMISSION += cloth * candlelight * flicker(length(world.xz - candle));
+  if (lanternlight.r > 0.0) EMISSION += cloth * lanternlight * flicker(length(world.xz - lantern) * 1.9);
   ROUGHNESS = 1.0;
 }

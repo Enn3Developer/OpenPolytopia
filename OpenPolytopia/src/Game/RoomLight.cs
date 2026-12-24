@@ -22,7 +22,7 @@ public partial class RoomLight : Node3D {
   /// <summary>How much of the night there has to be for somebody to light the candle.</summary>
   private const float DUSK = 0.45f;
 
-  private static readonly StringName _pool = "lamp_color", _dark = "dark_color", _candlelight = "candlelight", _spread = "spread", _candlePlace = "candle", _dusk = "dusk", _source = "source", _near = "near", _far = "far";
+  private static readonly StringName _pool = "lamp_color", _dark = "dark_color", _candlelight = "candlelight", _spread = "spread", _candlePlace = "candle", _lanternPlace = "lantern", _lanternLight = "lanternlight", _dusk = "dusk", _source = "source", _near = "near", _far = "far";
 
   /// <summary>Whether the candle is lit; null when nobody has touched it since dusk or dawn. It's the same table everywhere.</summary>
   private static bool? _candle;
@@ -35,13 +35,19 @@ public partial class RoomLight : Node3D {
   private MeshInstance3D _veil = null!;
   private ShaderMaterial _veilPaint = null!;
   private Transform3D _lampByDay;
+  /// <summary>What the light of a pumpkin is, compared with the one of a candle.</summary>
+  private static readonly Vector3 _pumpkin = new(0.62f, 0.40f, 0.25f);
+
   private float _span = 14f;
+  private bool _hasLantern;
   private (Daylight Outside, bool Lit)? _now;
   private (RoomLook Look, float Flame) _shown;
   private Tween? _change;
 
   /// <summary>The light comes from another side: whatever depends on where the shadows fall has to be worked out again.</summary>
   public event Action? Turned;
+  /// <summary>Some time has gone by, and it may be another day.</summary>
+  public event Action? Glanced;
   /// <summary>Somebody has lit the candle, or it has gone out.</summary>
   public event Action? CandleChanged;
 
@@ -74,7 +80,7 @@ public partial class RoomLight : Node3D {
     _veil = GetNode<MeshInstance3D>("Dusk");
     _veil.MaterialOverride = _veilPaint = (ShaderMaterial)_veil.MaterialOverride.Duplicate();
     var glance = new Timer { WaitTime = GLANCE, Autostart = true };
-    glance.Timeout += () => Follow(0f);
+    glance.Timeout += Glance;
     AddChild(glance);
     if (Settings.Instance is { } settings) settings.Changed += FollowSettings;
     Follow(0f);
@@ -84,7 +90,22 @@ public partial class RoomLight : Node3D {
     if (Settings.Instance is { } settings) settings.Changed -= FollowSettings;
   }
 
+  /// <summary>Tells where the light of a lantern falls on the cloth; null when there is none.</summary>
+  public void PutLantern(Vector3? place) {
+    _hasLantern = place != null;
+    if (place is { } at) Cloth?.SetShaderParameter(_lanternPlace, new Vector2(at.X, at.Z));
+    ApplyLantern(_shown.Look);
+  }
+
+  private void ApplyLantern(RoomLook? look) => Cloth?.SetShaderParameter(_lanternLight, _hasLantern && look != null ? look.Candle * _pumpkin : Vector3.Zero);
+
   private void FollowSettings() => Follow(FADE);
+
+  /// <summary>Looks at the clock.</summary>
+  internal void Glance() {
+    Follow(0f);
+    Glanced?.Invoke();
+  }
 
   /// <summary>Tells how large the board is, and where the candle.</summary>
   public void Arrange(float span, Vector3 candle) {
@@ -148,6 +169,7 @@ public partial class RoomLight : Node3D {
     Cloth?.SetShaderParameter(_dark, look.Dark);
     Cloth?.SetShaderParameter(_spread, look.Reach);
     Cloth?.SetShaderParameter(_candlelight, look.Candle * flame);
+    ApplyLantern(look);
     ApplyDusk(look);
   }
 

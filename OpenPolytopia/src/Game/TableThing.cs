@@ -12,6 +12,8 @@ internal abstract partial class TableThing : Node3D {
   /// <summary>A piece of a movement: how long it takes, where things are from 0 to 1 of it, and how hard they knock at the end.</summary>
   private readonly record struct Step(float Time, Action<float> At, float Knock);
 
+  private const string FLAME_MATERIAL = "res://assets/materials/flame.tres";
+
   private readonly Queue<Step> _steps = [];
   private float _elapsed;
 
@@ -55,5 +57,13 @@ internal abstract partial class TableThing : Node3D {
       Body = Body.HasVolume() ? Body.Merge(box) : box;
     }
     return node;
+  }
+
+  /// <summary>Adds something that burns: it makes light, and has no shadow.</summary>
+  protected Node3D AddLight(PieceModel model, Vector3 place) {
+    var light = model.Place(Colors.White, material: GD.Load<Material>(FLAME_MATERIAL), castShadow: false);
+    light.Position = place;
+    AddChild(light);
+    return light;
   }
 }
