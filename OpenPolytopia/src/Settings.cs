@@ -3,6 +3,7 @@ namespace OpenPolytopia;
 using System;
 using System.Linq;
 using Common;
+using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
 
@@ -117,7 +118,7 @@ public partial class Settings : Node {
   public CreateLobbyPacket Table {
     get {
       var rules = new CreateLobbyPacket {
-        MapType = Number("map", 0, 0, 3), WorldSize = Number("size", 14, LobbyRules.MIN_WORLD_SIZE, LobbyRules.MAX_WORLD_SIZE), MaxPlayers = Number("seats", 4, LobbyRules.MIN_PLAYERS, 16),
+        MapType = Number("map", 0, 0, (uint)Enum.GetValues<MapType>().Length - 1), WorldSize = Number("size", 14, LobbyRules.MIN_WORLD_SIZE, LobbyRules.MAX_WORLD_SIZE), MaxPlayers = Number("seats", 4, LobbyRules.MIN_PLAYERS, 16),
         GameMode = Number("mode", 0, 0, 2), TimerMode = Number("timer", AtHome ? 2u : 0u, 0, 2), TribeDraftMode = (byte)Number("draft", 0, 0, 2), Teams = (byte)Number("teams", 0, 0, LobbyRules.MAX_TEAMS),
         FogEnabled = _file.GetValue(TableSection, "fog", true).AsBool(), AllowSpectators = _file.GetValue(TableSection, "spectators", true).AsBool(),
       };

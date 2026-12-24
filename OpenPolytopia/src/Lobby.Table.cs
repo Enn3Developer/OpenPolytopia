@@ -29,10 +29,10 @@ public partial class Lobby {
   private static readonly SeatSize[] SEAT_SIZES = [new(4, 186f, 112f, 100f, 34f, 32f, 108f), new(8, 186f, 92f, 78f, 30f, 32f, 108f), new(int.MaxValue, 118f, 58f, 46f, 22f, 25f, 84f)];
 
   private static readonly (string Label, uint Size)[] WORLD_SIZES = [
-    ("Tiny (11×11)", 11), ("Normal (14×14)", 14), ("Large (18×18)", 18), ("Huge (24×24)", 24), ("Massive (30×30)", 30),
+    ("Tiny (11×11)", 11), ("Small (14×14)", 14), ("Normal (16×16)", 16), ("Large (18×18)", 18), ("Huge (20×20)", 20), ("Giant (24×24)", 24), ("Massive (30×30)", 30),
   ];
   private static readonly (string Label, MapType Type)[] MAP_TYPES = [
-    ("Continents", MapType.Continents), ("Dryland", MapType.Dryland), ("Lakes", MapType.Lakes), ("Archipelago", MapType.Archipelago),
+    ("Dryland", MapType.Dryland), ("Lakes", MapType.Lakes), ("Continents", MapType.Continents), ("Pangea", MapType.Pangea), ("Archipelago", MapType.Archipelago), ("Water World", MapType.WaterWorld),
   ];
   private static readonly (string Label, GameMode Mode, string Aim)[] GAME_MODES = [
     ("Might", GameMode.Might, "The last one standing wins"),

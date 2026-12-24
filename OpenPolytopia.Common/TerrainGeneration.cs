@@ -61,11 +61,16 @@ public partial class TerrainGeneration(
   public float WaterRate { get; init; } = 0.02f;
   public MapType MapType { get; init; } = MapType.Continents;
 
+  /// <summary>Maps where the land comes in large pieces with the sea around them, and some villages are out there.</summary>
+  private bool HasContinents => MapType is MapType.Continents or MapType.Pangea;
+
   private (float InitialLand, float WaterRate, float ContinentalBias, int Smoothing) EffectiveMapParameters() =>
     MapType switch {
       MapType.Dryland => (0.90f, 0.01f, 0.14f, Smoothing),
       MapType.Lakes => (0.72f, 0.08f, 0.16f, Smoothing),
       MapType.Archipelago => (0.38f, 0.06f, 0.06f, Math.Min(Smoothing, 1)),
+      // There is only the land that people stand on.
+      MapType.WaterWorld => (0f, 0f, 0f, 0),
       // Continents have the sea around them, and few ponds inside.
       _ => (InitialLand, WaterRate, 0f, 0),
     };
@@ -90,10 +95,12 @@ public partial class TerrainGeneration(
     }
 
     _generated = true;
-    if (MapType == MapType.Continents) RaiseContinents();
+    if (HasContinents) RaiseContinents();
     else await GenerateLandAsync();
+    if (MapType == MapType.WaterWorld) (_continents = new int[grid.Size * grid.Size]).AsSpan().Fill(SEA);
     await GenerateInitialCitiesAsync();
-    if (MapType == MapType.Continents) await RaiseIsletsAsync();
+    if (HasContinents) await RaiseIsletsAsync();
+    if (MapType == MapType.WaterWorld) await ScatterIslandsAsync();
     await GenerateTerrainAsync();
     await GenerateCitiesAsync();
     await GenerateResourcesAsync();
@@ -197,17 +204,18 @@ public partial class TerrainGeneration(
     var components = ComputeLandComponents(out var largestComponent, out var componentSizes);
     var minPreferredComponentSize = Math.Max(9, (int)(grid.Size * grid.Size) / (Math.Max(1, players.Length) * 4));
 
-    var plan = MapType == MapType.Continents ? PlanCapitalsOnContinents() : [];
+    var plan = HasContinents ? PlanCapitalsOnContinents() : [];
     if (plan.Count == 0) plan = PlanCapitals(components, largestComponent, componentSizes, minPreferredComponentSize);
 
     foreach (var player in players) {
       await Task.Yield();
-      var candidates = CollectCapitalCandidates(components, largestComponent, componentSizes, minPreferredComponentSize);
       var index = plan.Count > _capitals.Count && IsFreeForCapital(plan[_capitals.Count])
         ? plan[_capitals.Count]
-        : FarFrom(candidates, _capitals);
+        : FarFrom(CollectCapitalCandidates(components, largestComponent, componentSizes, minPreferredComponentSize), _capitals);
       _capitals.Add(index);
       _citiesCount++;
+      // In a water world everybody has an island of their own.
+      if (MapType == MapType.WaterWorld) _continents[index] = _capitals.Count;
 
       var cityId = cityManager.RegisterCity(index);
       grid.ModifyTile(index, (ref Tile tile) => {
@@ -305,7 +313,8 @@ public partial class TerrainGeneration(
   /// <summary>Makes sure that there is something to live on around a capital, even in the middle of the sea.</summary>
   private void GrowIsland(uint capital) {
     var land = LandAround(capital);
-    while (land.Count < MIN_CAPITAL_ISLAND) {
+    var least = MapType == MapType.WaterWorld ? WATER_WORLD_HOME : MIN_CAPITAL_ISLAND;
+    while (land.Count < least) {
       // The closest tiles first, or the island would have holes.
       var shore = new List<uint>();
       ForEachInRadius(capital, CAPITAL_ISLAND_RADIUS, tile => {
@@ -387,7 +396,7 @@ public partial class TerrainGeneration(
       var pick = _rng.Next(oceanNeighbors.Count);
       var neighbor = oceanNeighbors[pick];
       oceanNeighbors.RemoveAt(pick);
-      grid.ModifyTile(neighbor, (ref Tile tile) => tile.Kind = TileKind.Field);
+      Raise(neighbor, capitalIndex);
       landCount++;
     }
   }

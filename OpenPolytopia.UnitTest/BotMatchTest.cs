@@ -18,6 +18,8 @@ public class BotMatchTest {
   [InlineData(4, MapType.Lakes, TribeType.Polaris, TribeType.Aquarion, TribeType.Elyrion, TribeType.Hoodrick)]
   [InlineData(5, MapType.Continents, TribeType.XinXi, TribeType.AiMo, TribeType.Quetzali, TribeType.Yadakk)]
   [InlineData(6, MapType.Lakes, TribeType.Cymanti, TribeType.Aquarion)]
+  [InlineData(7, MapType.Pangea, TribeType.Bardur, TribeType.Elyrion, TribeType.Kickoo, TribeType.Hoodrick)]
+  [InlineData(8, MapType.WaterWorld, TribeType.Imperius, TribeType.Polaris, TribeType.Cymanti, TribeType.Oumaji)]
   public async Task TestBotsPlayByTheRules(int seed, MapType map, params TribeType[] tribes) {
     var data = GameData.LoadEmbedded();
     var lobby = new LobbyData { Id = 1, MaxPlayers = (uint)tribes.Length, WorldSize = 14, MapType = (uint)map };

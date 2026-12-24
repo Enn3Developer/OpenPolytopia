@@ -22,7 +22,7 @@ public class DailyMatchTest {
     var year = Enumerable.Range(thursday, 365).Select(day => DailyMatch.Of(day, 7, _tribes)).ToList();
     year.Select(match => match.Seed).Distinct().Count().ShouldBe(365);
     year.Select(match => match.Tribe).Distinct().Count().ShouldBe(_tribes.Length, "Everybody gets their day");
-    year.Select(match => match.Map).Distinct().Count().ShouldBe(4);
+    year.Select(match => match.Map).Distinct().Count().ShouldBe(6);
     foreach (var match in year) {
       match.Rivals.Select(rival => rival.Tribe).Append(match.Tribe).ShouldBeUnique();
       match.Rivals.Select(rival => rival.Name).ShouldBeUnique();

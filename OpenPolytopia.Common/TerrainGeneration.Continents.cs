@@ -1,8 +1,11 @@
 namespace OpenPolytopia.Common;
 
+using OpenPolytopia.Common.Gameplay;
+
 /// <summary>
 /// Continents: pieces of land with the sea between them, about half and half. Everybody starts on one of their own as
-/// long as there are enough, and some villages wait on islets out at sea.
+/// long as there are enough, and some villages wait on islets out at sea. In Pangea there is only one, in the middle, and
+/// everybody starts on its coast; in a water world there is none.
 /// </summary>
 public partial class TerrainGeneration {
   /// <summary>Land of an average continent, and the least that deserves the name.</summary>
@@ -18,6 +21,14 @@ public partial class TerrainGeneration {
   private const float RUGGEDNESS = 1.5f;
   private const float COMPACTNESS = 0.05f;
   private const float EDGE_PENALTY = 0.25f;
+  /// <summary>Pangea has the sea all around.</summary>
+  private const float PANGEA_EDGE_PENALTY = 3f;
+  private const int COAST_LAND = 5, COAST_WATER = 2;
+
+  /// <summary>In a water world, tiles for every village out at sea, and the land around each.</summary>
+  private const int CELLS_PER_ISLAND = 26;
+  private const int MIN_ISLAND = 2, MAX_ISLAND = 4;
+  private const int WATER_WORLD_HOME = 9;
 
   private const int CELLS_PER_ISLET = 100;
   private const int SMALLEST_SIZE_WITH_ISLETS = 14;
@@ -38,7 +49,8 @@ public partial class TerrainGeneration {
     var cells = (int)(grid.Size * grid.Size);
     var land = (int)(cells * Math.Clamp(InitialLand, 0f, 1f) * Vary(LAND_VARIETY)) - (CountIslets() * 2);
     var wanted = Math.Max(players.Length, (int)MathF.Round(land / (float)CONTINENT_SIZE));
-    var hearts = SpreadHearts(Math.Clamp(wanted, 1, Math.Max(1, land / MIN_CONTINENT_SIZE)));
+    var hearts = MapType == MapType.Pangea ? [((grid.Size - 1) * 0.5f, (grid.Size - 1) * 0.5f)]
+      : SpreadHearts(Math.Clamp(wanted, 1, Math.Max(1, land / MIN_CONTINENT_SIZE)));
     var shares = hearts.Select(_ => Vary(SIZE_VARIETY)).ToArray();
     var quotas = shares.Select(share => Math.Max(1, (int)(land * share / shares.Sum()))).ToArray();
 
@@ -94,7 +106,7 @@ public partial class TerrainGeneration {
       var radius = MathF.Sqrt(quotas[continent] / MathF.PI);
       return (RUGGEDNESS * ((coasts.Sample(x, y, size) * 0.7f) + (coves.Sample(x, y, size) * 0.3f))) -
              (MathF.Sqrt(SquaredDistance(hearts[continent], (int)x, (int)y)) / radius) + (COMPACTNESS * around) -
-             (isEdge ? EDGE_PENALTY : 0f);
+             (isEdge ? MapType == MapType.Pangea ? PANGEA_EDGE_PENALTY : EDGE_PENALTY : 0f);
     }
 
     bool IsFree(int continent, uint index) {
@@ -156,7 +168,7 @@ public partial class TerrainGeneration {
       list.Add(i);
     }
     if (spots.Count == 0) return [];
-    foreach (var (continent, list) in spots.ToList()) spots[continent] = [.. RoomiestOf(list)];
+    foreach (var (continent, list) in spots.ToList()) spots[continent] = [.. MapType == MapType.Pangea ? CoastOf(list) : RoomiestOf(list)];
 
     var plans = Enumerable.Range(0, CAPITAL_PLANS).Select(_ => PlanOnce(ChooseHomes(spots))).ToList();
     var best = plans.Max(plan => plan.Nearest);
@@ -204,6 +216,15 @@ public partial class TerrainGeneration {
     return isApart;
   }
 
+  /// <summary>The spots by the sea that still have some land around them, or all of them when there is none.</summary>
+  private List<uint> CoastOf(List<uint> spots) {
+    var coast = spots.Where(spot => {
+      var land = CountLandInRadius(spot, 1);
+      return land >= COAST_LAND && 9 - land >= COAST_WATER;
+    }).ToList();
+    return coast.Count >= players.Length ? coast : spots;
+  }
+
   /// <summary>The spots with land all around them, or the best ones when there is none.</summary>
   private IEnumerable<uint> RoomiestOf(List<uint> spots) {
     int Room(uint spot) => Math.Min(GOOD_CAPITAL_LAND, CountLandInRadius(spot, 1)) * 100 +
@@ -235,5 +256,42 @@ public partial class TerrainGeneration {
         if (isAlone) Raise(beach);
       }
     }
+  }
+
+  /// <summary>
+  /// A water world: villages out at sea, each on an island of its own that is small and has no regular shape. They keep a
+  /// distance from each other, and only stop when there is no room or there are enough.
+  /// </summary>
+  private async Task ScatterIslandsAsync() {
+    for (var left = (int)(grid.Size * grid.Size) / CELLS_PER_ISLAND; left > 0 && _citiesCount < MAX_CITIES; left--) {
+      var spots = new List<uint>();
+      for (var i = 0u; i < grid.Size * grid.Size; i++) {
+        grid.IndexToGridPosition(i, out var x, out var y);
+        if (_zoneMap[i] == ZONE_FREE && x > 0 && y > 0 && x < grid.Size - 1 && y < grid.Size - 1 && CountLandInRadius(i, 1) == 0) spots.Add(i);
+      }
+      if (spots.Count == 0) return;
+      var village = spots[_rng.Next(spots.Count)];
+      await PlaceVillageAsync(village);
+      var island = new List<uint> { village };
+      for (var tiles = _rng.Next(MIN_ISLAND, MAX_ISLAND + 1); island.Count < tiles;) {
+        var shore = new List<uint>();
+        foreach (var tile in island)
+          ForEachInRadius(tile, 1, next => {
+            if (IsBeside(tile, next) && Distance(next, village) <= 2 && !island.Contains(next) && IsLonely(next, island)) shore.Add(next);
+          });
+        if (shore.Count == 0) break;
+        // Tiles with more neighbors are there more than once: islands come out round rather than long.
+        var emerging = shore[_rng.Next(shore.Count)];
+        Raise(emerging);
+        island.Add(emerging);
+      }
+    }
+  }
+
+  /// <summary>Whether a tile of the sea only touches the land of its own island.</summary>
+  private bool IsLonely(uint tile, List<uint> island) {
+    var isLonely = !IsLand(grid[tile].Kind) && grid[tile].Owner == 0;
+    ForEachInRadius(tile, 1, next => isLonely &= !IsLand(grid[next].Kind) || island.Contains(next));
+    return isLonely;
   }
 }

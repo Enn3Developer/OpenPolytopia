@@ -41,7 +41,7 @@ public class GameManager {
       throw new ArgumentException($"a game needs 2 to 16 players, got {lobby.Players.Count}", nameof(lobby));
     if (lobby.GameMode > 2)
       throw new ArgumentException($"invalid game mode: {lobby.GameMode}", nameof(lobby));
-    if (lobby.MapType > 3)
+    if (!Enum.IsDefined((MapType)lobby.MapType))
       throw new ArgumentException($"invalid map type: {lobby.MapType}", nameof(lobby));
     if (lobby.TribeDraftMode > 2)
       throw new ArgumentException($"invalid tribe draft mode: {lobby.TribeDraftMode}", nameof(lobby));
