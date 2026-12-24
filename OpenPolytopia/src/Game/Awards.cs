@@ -38,7 +38,7 @@ public static class Awards {
     // There is something good to say about everybody, and whoever stays until the end of a lost match deserves to hear it.
     if (all.Find(award => award.IsKind && here.Contains(award.Player)) is { } mine) picked.Add(mine);
     else if (here.Count == 1 && !here.Contains(winner) && players.FirstOrDefault(player => here.Contains(player.PlayerId)) is { } loser && tale[loser.PlayerId] is { Left: false } own)
-      picked.Add(new Award("heart", "Good sport", loser.Name, own.OutAt > 0 ? $"held on until turn {own.OutAt}" : "there until the end", loser.PlayerId, true, 0.5f));
+      picked.Add(new Award("medal", "Good sport", loser.Name, own.OutAt > 0 ? $"held on until turn {own.OutAt}" : "there until the end", loser.PlayerId, true, 0.5f));
     foreach (var isPicky in (bool[])[true, false]) {
       foreach (var award in all) {
         if (picked.Count == MOST) break;
