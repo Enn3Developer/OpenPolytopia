@@ -39,10 +39,10 @@ public sealed class Performer(Part part, Tune tune, Clock clock, Dice dice) {
   }
 
   private void PlayPhrase(Stroke[] phrase, List<Note> played) {
-    var starts = phrase.Select(StartOf).ToArray();
+    var starts = phrase.Select((stroke, i) => StartOf(stroke) + Rubato(phrase, i)).ToArray();
     var (first, last) = (phrase[0].Beat, phrase[^1].Beat);
     var height = phrase.Average(s => s.Pitch);
-    var arch = part.Role == Role.Melody ? 0.17 : 0.09;
+    var arch = (part.Role == Role.Melody ? 0.17 : 0.09) * part.Freedom;
     // Not every phrase has its top in the same place.
     var top = 0.62 + dice.Spread(0.12);
     for (var i = 0; i < phrase.Length; i++) {
@@ -54,7 +54,7 @@ public sealed class Performer(Part part, Tune tune, Clock clock, Dice dice) {
       var roll = RollOf(stroke.Notes.Length);
       for (var n = 0; n < stroke.Notes.Length; n++) {
         var note = stroke.Notes[n];
-        var force = note.Force * (part.Holds ? 0.7 : part.SwellAt(note.Beat)) * Accent(note.Beat) * touch * (1 + (_human * dice.Bell(0.035)));
+        var force = note.Force * (n < stroke.Notes.Length - 1 ? part.Under : 1) * (part.Holds ? 0.7 : part.SwellAt(note.Beat)) * Accent(note.Beat) * touch * (1 + (_human * dice.Bell(0.035)));
         var start = starts[i] + (roll * n);
         var end = EndOf(phrase, starts, i, note);
         played.Add(new Note(start, Math.Max(0.05, end - start), note.Pitch, Math.Clamp(NeverTheSame(note.Pitch, force), 0.03, 1)));
@@ -66,10 +66,21 @@ public sealed class Performer(Part part, Tune tune, Clock clock, Dice dice) {
 
   private double StartOf(Stroke stroke) {
     // The hand wanders a little around the beat, and is back on it when a loop starts over.
-    _drift = (_drift * 0.86) + dice.Bell(_hand.Loose * 0.45);
+    _drift = (_drift * 0.86) + dice.Bell(_hand.Loose * part.Freedom * 0.45);
     var edge = tune.Loops ? Math.Clamp(Math.Min(stroke.Beat, tune.Beats - stroke.Beat) / tune.BeatsPerBar, 0, 1) : 1;
-    var off = Math.Clamp(dice.Bell(_hand.Loose * 0.8), -0.016, 0.016) + (_drift * edge) + _hand.Lag;
+    var off = (Math.Clamp(dice.Bell(_hand.Loose * 0.8), -0.016, 0.016) * part.Freedom) + (_drift * edge) + (_hand.Lag * part.Freedom);
     return clock.Seconds(stroke.Beat) + (_human * off);
+  }
+
+  /// <summary>
+  /// Who plays freely runs towards the middle of a phrase and takes the time back at its end, and waits a moment before the
+  /// notes that matter.
+  /// </summary>
+  private double Rubato(Stroke[] phrase, int i) {
+    if (part.Freedom <= 1) return 0;
+    var along = phrase.Length < 2 ? 0 : (phrase[i].Beat - phrase[0].Beat) / (phrase[^1].Beat - phrase[0].Beat);
+    var wait = phrase[i].Notes.Max(n => n.Force) > 1.1 ? 0.016 : 0;
+    return _human * (part.Freedom - 1) * ((0.030 * along * along * along) - (0.022 * Math.Sin(Math.PI * along)) + wait);
   }
 
   /// <summary>Seconds between a note of a chord and the next, from the lowest one up.</summary>
@@ -81,6 +92,7 @@ public sealed class Performer(Part part, Tune tune, Clock clock, Dice dice) {
     // Nobody hurries away from the last chord.
     if (!tune.Loops && note.Beat + note.Length > tune.Beats - 0.6) return end + tune.Fermata;
     if (_human == 0) return end;
+    if (part.Pedal > 0) return LiftOf(phrase, starts, i, note, end);
     if (part.Role != Role.Melody) return end + ((end - starts[i]) * Math.Clamp(dice.Bell(0.035), -0.08, 0.08) * _human);
     // The last note of a phrase leaves room for a breath.
     if (i == phrase.Length - 1) return end - (Math.Min(end - starts[i], 1.2) * (0.05 + (0.07 * dice.Next())));
@@ -89,6 +101,20 @@ public sealed class Performer(Part part, Tune tune, Clock clock, Dice dice) {
     var isRepeated = phrase[i + 1].Notes.Any(n => n.Pitch == note.Pitch);
     return starts[i + 1] + (isRepeated ? -(0.055 + (0.03 * dice.Next())) : 0.004 + (0.02 * dice.Next()));
   }
+
+  /// <summary>
+  /// When a foot lets go of a note: when the chord changes, or as soon as one of its neighbors is played. Leaps ring, steps
+  /// would smear.
+  /// </summary>
+  private double LiftOf(Stroke[] phrase, double[] starts, int i, Written note, double end) {
+    var lift = Math.Max(end, clock.Seconds(Math.Min(note.Beat + note.Length + part.Pedal, ChordEnd(note.Beat))));
+    for (var next = i + 1; next < phrase.Length && starts[next] < lift; next++) {
+      if (phrase[next].Notes.Any(n => Math.Abs(n.Pitch - note.Pitch) is 1 or 2)) return Math.Max(starts[i] + 0.05, starts[next] + 0.02);
+    }
+    return lift;
+  }
+
+  private double ChordEnd(double beat) => tune.Harmony.FirstOrDefault(c => c.Beat + c.Length > beat + 1e-6) is { } chord ? chord.Beat + chord.Length : tune.Beats;
 
   /// <summary>Joins the notes that go on from a chord to the next.</summary>
   private List<Written> Tie(IReadOnlyList<Written> notes) {

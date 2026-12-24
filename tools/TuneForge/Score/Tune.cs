@@ -32,6 +32,8 @@ public sealed class Tune(string title, double tempo, int beatsPerBar, int bars) 
   public double Echo { get; init; } = 1.7;
   /// <summary>Loudness of the finished piece, in LUFS.</summary>
   public double Level { get; init; } = -20;
+  /// <summary>Decibels added above 1000 Hz to a tune that would sound dull after the others, because it is played on low notes.</summary>
+  public double Light { get; init; }
   /// <summary>How late the notes between two beats come, as a part of a beat: a little of it makes the music sway.</summary>
   public double Lilt { get; init; } = 0.025;
   /// <summary>How much the tempo wanders by itself, going faster and slower without anybody noticing.</summary>
