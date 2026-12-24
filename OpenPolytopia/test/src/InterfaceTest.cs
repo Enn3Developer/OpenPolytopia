@@ -447,6 +447,21 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   });
 
   [Test]
+  public void TestOnlyYourOwnCitiesTellHowManyUnitsTheyHave() => WithHost(host => {
+    var state = BuildState();
+    var hud = new GameHud();
+    host.AddChild(hud);
+    bool TellsUnits(Vector2I city) {
+      hud.RefreshState(state, city, ground: true);
+      return All<Label>(hud).Any(label => label.Text == "Units");
+    }
+    TellsUnits(_capital).ShouldBeTrue();
+    TellsUnits(_enemy).ShouldBeFalse();
+    state.ApplyGameOver(new GameOverPacket { GameId = 77, Winner = ME, Players = [.. state.Players] });
+    TellsUnits(_enemy).ShouldBeFalse("The board isn't sent again at the end");
+  });
+
+  [Test]
   public void TestSelectedCityShowsItsLand() => WithHost(host => {
     var state = BuildState();
     var board = new BoardRenderer();

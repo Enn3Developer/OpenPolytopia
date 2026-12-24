@@ -254,8 +254,8 @@ public partial class ClientGameState : IMatch {
     return null;
   }
 
-  /// <summary>Whether the server says how many units the cities of a player have.</summary>
-  public bool KnowsUnitsOf(uint owner) => IsSpectator || Over || owner == MyPlayerId || AreTeammates(owner, MyPlayerId);
+  /// <summary>Whether the server says how many units the cities of a player have. It doesn't tell it at the end either.</summary>
+  public bool KnowsUnitsOf(uint owner) => IsSpectator || owner == MyPlayerId || AreTeammates(owner, MyPlayerId);
 
   public bool AreTeammates(uint a, uint b) =>
     a != b && GetPlayer(a) is { TeamId: > 0 } playerA && GetPlayer(b) is { } playerB &&
