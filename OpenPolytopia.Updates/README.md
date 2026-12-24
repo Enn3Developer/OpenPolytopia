@@ -17,7 +17,7 @@ There is no second program for it, and nothing to press. In a few words:
 
 It would be quicker to do the last part when the game is closed. But then there would be nobody to see how it goes: a version whose
 engine falls over before the first line of the game, because of a graphics card or an antivirus, would do so at every start, with
-the old one in a hidden folder right next to it. Like this it costs two or three seconds, once for every version.
+the old one in a hidden folder right next to it. Like this it costs a few seconds, once for every version.
 
 | File | What it does |
 | --- | --- |

@@ -54,6 +54,38 @@ jobs:
       - name: Run Packet Generator Tests
         run: dotnet test OpenPolytopia.PacketGenerator.Tests/OpenPolytopia.PacketGenerator.Tests.csproj -c Release --no-restore
 
+  # Whoever replaces the files of a program while it's running learns something new on every system. macOS has its turn in the
+  # rehearsal of exported_game.yaml.
+  updates:
+    name: Updates (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet Packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore Unit Tests
+        run: dotnet restore OpenPolytopia.UnitTest/OpenPolytopia.UnitTest.csproj
+
+      - name: Replace a Game That Is Running
+        run: dotnet test OpenPolytopia.UnitTest/OpenPolytopia.UnitTest.csproj -c Release --no-restore --filter "FullyQualifiedName~Update" --logger "console;verbosity=normal"
+
   build-check:
     name: Build Check
     runs-on: ubuntu-latest
