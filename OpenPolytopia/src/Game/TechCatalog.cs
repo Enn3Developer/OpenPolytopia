@@ -9,7 +9,7 @@ using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
 
 /// <summary>Static catalog of colors, display names, descriptions, and error messages for the client UI.</summary>
-public static class TechCatalog {
+public static partial class TechCatalog {
   private static readonly BuildingType[] _buildingTypes = Enum.GetValues<BuildingType>();
   private static readonly TroopType[] _troopTypes = Enum.GetValues<TroopType>();
 
