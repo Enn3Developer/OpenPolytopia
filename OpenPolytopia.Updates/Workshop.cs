@@ -33,8 +33,14 @@ public sealed record Unit(string Name, string Place, bool HadOld, bool HasNew, l
 /// <param name="Starter">The process of the new version that is trying to show its first screen; 0 if nobody has started it yet.</param>
 public sealed record Journal(string From, string To, Phase Phase, IReadOnlyList<Unit> Units, int Starter = 0);
 
-/// <summary>A version that didn't work on this computer.</summary>
-public sealed record Refusal(string Version, bool IsTold = false);
+/// <summary>A version that was going to be put in place, and isn't.</summary>
+/// <param name="Version">Which one.</param>
+/// <param name="Trouble">Why not.</param>
+/// <param name="IsTold">Whether the player knows.</param>
+public sealed record Refusal(string Version, Trouble Trouble, bool IsTold = false) {
+  /// <summary>Whether it would be the same story tomorrow. Everything else was only a bad moment, and is worth another try.</summary>
+  [JsonIgnore] public bool IsFinal => Trouble is Trouble.DoesNotStart or Trouble.Forbidden;
+}
 
 /// <summary>
 /// The folder next to the game where an update is put together, and where everything that is known about it is written down.
@@ -135,14 +141,16 @@ public sealed class Workshop {
   public void Unmake() => Disk.TryDelete(JournalFile);
 
   /// <summary>Throws away an update. Only which one it was is worth remembering, in case it didn't work here.</summary>
-  public void Clear() {
+  /// <param name="keepRunner">Leaves a whole copy of the new version there, because it isn't its fault.</param>
+  public void Clear(bool keepRunner = false) {
     // As long as the journal is there somebody could believe that the rest is there too.
     if (!Disk.TryDelete(JournalFile)) return;
-    foreach (var item in (string[])[Next, Before, Runner, IndexFile, WordFile, WishFile, AgreementFile]) Disk.TryDelete(item);
+    foreach (var item in (string[])[Next, Before, IndexFile, WordFile, WishFile]) Disk.TryDelete(item);
+    if (!keepRunner) foreach (var item in (string[])[Runner, AgreementFile]) Disk.TryDelete(item);
   }
 
   /// <summary>Whether there is still a whole copy of the game in here, that nobody needs.</summary>
-  public bool HasLeftovers => !File.Exists(JournalFile) && (Directory.Exists(Before) || Directory.Exists(Runner));
+  public bool HasLeftovers => !File.Exists(JournalFile) && ReadRefusal() is null or { Trouble: Trouble.DoesNotStart } && (Directory.Exists(Before) || Directory.Exists(Runner));
   public void DropLeftovers() {
     foreach (var copy in (string[])[Before, Runner]) if (HasLeftovers) Disk.TryDelete(copy);
   }

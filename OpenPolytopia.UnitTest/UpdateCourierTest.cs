@@ -1,3 +1,4 @@
+// cspell:ignore xattr
 namespace OpenPolytopia;
 
 using System.Diagnostics;
@@ -143,6 +144,21 @@ public sealed class UpdateCourierTest : IDisposable {
     using var courier = new Courier(_kit.Feed, "0.1.0");
     using var stop = new CancellationTokenSource(50);
     await Should.ThrowAsync<OperationCanceledException>(() => courier.FetchAsync(Pieces, _all, (_, _) => true, stop.Token));
+  }
+
+  /// <summary>Whoever has downloaded the game has already said that they trust it. macOS must not ask again for every version.</summary>
+  [Fact]
+  public async Task TestTheMarkOfTheBrowserStaysBehind() {
+    if (!OperatingSystem.IsMacOS()) return;
+    var rules = Path.Combine(UpdateTestKit.DATA, "rules.txt");
+    Process.Start("/usr/bin/xattr", ["-w", "com.apple.quarantine", "0081;00000000;Safari;", Path.Combine(_kit.Home, rules)]).WaitForExit();
+    await AssembleAsync(Installation.Of(_kit.Program));
+    string Marks(string folder) {
+      using var process = Process.Start(new ProcessStartInfo("/usr/bin/xattr", [Path.Combine(folder, rules)]) { RedirectStandardOutput = true })!;
+      return process.StandardOutput.ReadToEnd();
+    }
+    Marks(_kit.Home).ShouldContain("com.apple.quarantine");
+    Marks(Next).ShouldNotContain("com.apple.quarantine");
   }
 
   [Fact]

@@ -121,7 +121,7 @@ public sealed class UpdateInstallerTest : IDisposable {
           if (scene.Workshop.ReadJournal() is { } journal) scene.Installer().GoBack(journal);
           scene.Look().Where(file => !file.Key.StartsWith("Thanks") && !file.Key.StartsWith("fonts")).ShouldBe(before, $"after step {steps}, and {more} on the way back");
           scene.Look().ShouldBe(before, "Nothing new is left");
-          scene.Workshop.ReadRefusal().ShouldBe(new Refusal("0.2.0"));
+          scene.Workshop.ReadRefusal().ShouldBe(new Refusal("0.2.0", Trouble.DoesNotStart));
           scene.Workshop.HasLeftovers.ShouldBeFalse();
         }
       }

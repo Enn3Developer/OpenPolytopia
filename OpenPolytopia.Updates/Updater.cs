@@ -165,9 +165,14 @@ public sealed class Updater : IAsyncDisposable {
   /// <summary>The player knows that a version has come back. There is no need to say it again.</summary>
   public void Acknowledge() {
     if (_status is not { Stage: Stage.Returned, IsOldNews: false, News: { } news }) return;
-    _workshop.Write(new Refusal(news.Version, IsTold: true));
+    var refusal = new Refusal(news.Version, _status.Trouble, IsTold: true);
+    _workshop.Write(refusal);
     Say(_status with { IsOldNews = true });
+    if (!refusal.IsFinal) Ring();
   }
+
+  /// <summary>The new version, complete and checked, for players who have to put it in place by hand because their system doesn't let the game do it.</summary>
+  public string? ByHand => _status is { Stage: Stage.Returned, Trouble: Trouble.Forbidden } && _workshop.PackageIn(_workshop.Runner) is var package && Directory.Exists(package) ? package : null;
 
   /// <summary>Compares every file of the game with what it should be, and gets the broken ones again.</summary>
   public void CountPieces() {
@@ -193,7 +198,8 @@ public sealed class Updater : IAsyncDisposable {
     ArgumentNullException.ThrowIfNull(letGo);
     if (_status is not { Stage: Stage.Ready, News: { } news }) return false;
     letGo(true);
-    var trouble = !_game.IsFree() ? Trouble.OpenTwice : _handover.Send(play: true, arguments, patience: patience) ? Trouble.None : Trouble.DoesNotStart;
+    // On a Mac somebody can put the game somewhere else while it's open.
+    var trouble = !File.Exists(_game.Program) ? Trouble.Unknown : !_game.IsFree() ? Trouble.OpenTwice : _handover.Send(play: true, arguments, patience: patience) ? Trouble.None : Trouble.DoesNotStart;
     if (trouble == Trouble.None) {
       _log($"Off to {news.Version}");
       return true;
@@ -255,7 +261,7 @@ public sealed class Updater : IAsyncDisposable {
     // What doesn't start here today won't start tomorrow either.
     if (trouble == Trouble.DoesNotStart && _status.News is { } news) {
       _workshop.Clear();
-      _workshop.Write(new Refusal(news.Version));
+      _workshop.Write(new Refusal(news.Version, trouble));
       stage = Stage.Returned;
     }
     Say(_status with { Stage = stage, Trouble = trouble });
@@ -264,7 +270,7 @@ public sealed class Updater : IAsyncDisposable {
   /// <summary>What is left from the last time: a version that is ready, or one that has come back.</summary>
   private void Remember() {
     if (!_workshop.Exists) return;
-    if (_workshop.ReadRefusal() is { } refusal && TryReadNews() is { } refused && refused.Version == refusal.Version) Say(new UpdateStatus(Stage.Returned, refused, Trouble: Trouble.DoesNotStart, IsOldNews: refusal.IsTold));
+    if (_workshop.ReadRefusal() is { } refusal && TryReadNews() is { } refused && refused.Version == refusal.Version) Say(new UpdateStatus(Stage.Returned, refused, Trouble: refusal.Trouble, IsOldNews: refusal.IsTold));
     if (_workshop.ReadJournal() is not { Phase: Phase.Ready } journal) return;
     if (journal.From == _version && TryReadNews() is { } news && news.Version == journal.To) Say(new UpdateStatus(Stage.Ready, news, IsRepair: journal.From == journal.To));
     // The player has got another version from somewhere else in the meantime.
@@ -277,6 +283,8 @@ public sealed class Updater : IAsyncDisposable {
   }
 
   private async Task LookAsync(CancellationToken stop) {
+    // One thing at a time: first the player has to know what has happened to the last one.
+    if (_status is { Stage: Stage.Returned, IsOldNews: false, Trouble: not Trouble.DoesNotStart }) return;
     if (_status.Stage is Stage.Resting or Stage.Found) Say(_status with { Stage = Stage.Looking, Trouble = Trouble.None });
     byte[] file;
     try { file = await _courier.FetchAsync(_feed.News, ReleaseNews.LARGEST, stop); }
@@ -297,8 +305,8 @@ public sealed class Updater : IAsyncDisposable {
       Say(_status with { Looked = DateTime.Now, Trouble = Trouble.None });
       return;
     }
-    if (_workshop.ReadRefusal() is { } refusal && refusal.Version == news.Version && _workshop.Agreed != news.Version) {
-      Say(new UpdateStatus(Stage.Returned, news, Trouble: Trouble.DoesNotStart, Looked: DateTime.Now, IsOldNews: refusal.IsTold));
+    if (_workshop.ReadRefusal() is { IsFinal: true } refusal && refusal.Version == news.Version && _workshop.Agreed != news.Version) {
+      Say(new UpdateStatus(Stage.Returned, news, Trouble: refusal.Trouble, Looked: DateTime.Now, IsOldNews: refusal.IsTold));
       return;
     }
     Say(new UpdateStatus(Stage.Found, news, Looked: DateTime.Now, Count: _status.Count));
@@ -340,11 +348,12 @@ public sealed class Updater : IAsyncDisposable {
     var next = _workshop.PackageIn(_workshop.Next);
     // As long as something is missing there must be nobody who believes that it's complete.
     _workshop.Unmake();
-    Disk.TryDelete(_workshop.Runner);
     MakeRoomFor(index);
     using (var assembler = new Assembler(index, next) { Breathe = Breathe }) {
       var clock = Stopwatch.StartNew();
-      assembler.TakeWhatIsHere(_game.Files(), stop);
+      // A whole copy is left over when the new version couldn't be put in place: then nothing has to come again.
+      var runner = _workshop.PackageIn(_workshop.Runner);
+      assembler.TakeWhatIsHere(_game.Files().Concat(Directory.Exists(runner) ? Packer.FilesIn(runner).Select(path => KeyValuePair.Create(path, Path.Combine(runner, path))) : []), stop);
       var parts = assembler.Missing();
       var (done, total) = (0L, parts.Sum(part => (long)part.Length));
       _log($"{news.Version}: {parts.Count} pieces of {index.Pieces.Count} are missing, {total:N0} bytes; the rest is here ({clock.Elapsed.TotalSeconds:0.0} s)");
@@ -360,6 +369,7 @@ public sealed class Updater : IAsyncDisposable {
     Disk.Write(_workshop.NewsFile, file);
     Say(_status with { Stage = Stage.Trying, Done = _status.Total });
     var units = new Installer(_game, _workshop, _log).Units(CardOf(next));
+    Disk.TryDelete(_workshop.Runner);
     Disk.Copy(_workshop.Next, _workshop.Runner);
     if (!IsBlind) {
       while (IsPlaying) await Task.Delay(TimeSpan.FromSeconds(1), stop);

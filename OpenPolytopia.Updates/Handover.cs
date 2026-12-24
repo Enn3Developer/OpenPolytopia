@@ -180,6 +180,8 @@ public sealed class Handover {
     using (var key = settled == null ? _workshop.TakeKey() : WaitForKey()) {
       if (key == null) return;
       if (settled != null) _installer.CleanUp(settled, PackageCard.FindIn(_workshop.PackageIn(_workshop.Before))?.Card);
+      // Somebody has put that version, or a newer one, in place by hand.
+      if (_workshop.ReadRefusal() is { } refusal && _game.Card is { } card && GameVersion.TryParse(refusal.Version) is { } version && version <= GameVersion.Parse(card.Version)) _workshop.Forget();
       // Windows takes a moment to let go of a program that has just ended.
       for (var tries = 0; tries < 50 && _workshop.HasLeftovers; tries++) {
         if (tries > 0) Thread.Sleep(_glance);
@@ -208,7 +210,9 @@ public sealed class Handover {
     try { play = Work(errand); }
     catch (Exception e) {
       _log($"It didn't work: {e}");
-      TryGoBack(UpdateException.TroubleOf(e));
+      // It could write there a moment ago: it's the system that doesn't want this, or somebody has their hands on the files.
+      var trouble = UpdateException.TroubleOf(e) is not Trouble.NotWritable and var known ? known : OperatingSystem.IsWindows() ? Trouble.Held : Trouble.Forbidden;
+      TryGoBack(trouble);
     }
     // Somebody may have come while we were busy, and they are still waiting.
     if (play || _workshop.TakeWish()) Play(errand.Arguments ?? []).Dispose();
@@ -278,7 +282,7 @@ public sealed class Handover {
 
   private void TryGoBack(Trouble trouble) {
     if (_workshop.ReadJournal() is not { Phase: not Phase.Ready } journal) return;
-    try { _installer.GoBack(journal); }
+    try { _installer.GoBack(journal, trouble); }
     // The journal is still there: the next one who starts the game tries again.
     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _log($"It can't even go back ({trouble}): {e}"); }
   }
@@ -296,7 +300,7 @@ public sealed class Handover {
   }
 
   /// <summary>Starts the game from its place, like a player would.</summary>
-  private Process Play(IReadOnlyList<string> arguments) {
+  public Process Play(IReadOnlyList<string> arguments) {
     _log("The game starts");
     if (_game.IsBundle) {
       // Otherwise macOS would take it for a part of whoever has started it. This one stays as long as the game does.

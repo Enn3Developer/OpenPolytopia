@@ -104,8 +104,9 @@ public sealed class Courier : IDisposable {
     try { await Task.WhenAll(workers); }
     catch (Exception) {
       stop.ThrowIfCancellationRequested();
-      // The first one that failed knows why; the rest only stopped because of it.
-      throw workers.Select(worker => worker.Exception?.InnerException).First(problem => problem is not (null or OperationCanceledException))!;
+      // The one that has given up knows why; the rest only stopped because of it, each in its own way.
+      var problems = workers.Select(worker => worker.Exception?.InnerException).OfType<Exception>().ToList();
+      throw problems.Find(problem => problem is UpdateException or OnlyWholeException) ?? problems[0];
     }
   }
 

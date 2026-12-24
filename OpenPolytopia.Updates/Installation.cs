@@ -74,7 +74,7 @@ public sealed partial class Installation {
   public IDisposable? Hold() => CardFile == null ? null : Lock(CardFile, FileShare.Read);
 
   /// <summary>Whether nobody is playing with this copy.</summary>
-  internal bool IsFree() {
+  public bool IsFree() {
     // In the middle of a swap it can be somewhere else than a moment ago, or nowhere.
     if (Of(Program).CardFile is not { } card || !File.Exists(card)) return true;
     using var all = Lock(card, FileShare.None);

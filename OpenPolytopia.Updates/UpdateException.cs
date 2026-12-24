@@ -1,4 +1,4 @@
-// cspell:ignore EBUSY EDQUOT ENOSPC ETXTBSY
+// cspell:ignore EACCES EBUSY EDQUOT ENOSPC EPERM ETXTBSY
 namespace OpenPolytopia.Updates;
 
 /// <summary>What went wrong, as far as whoever plays is concerned. The game has a sentence for each of them.</summary>
@@ -39,11 +39,15 @@ public sealed class UpdateException(Trouble trouble, string message, Exception? 
     UnauthorizedAccessException => Trouble.NotWritable,
     IOException io when IsFull(io) => Trouble.NoRoom,
     IOException io when IsHeld(io) => Trouble.Held,
+    // Folders have their own way to say it.
+    IOException io when IsDenied(io) => Trouble.NotWritable,
     _ => Trouble.Unknown,
   };
 
   /// <summary>ERROR_DISK_FULL and ERROR_HANDLE_DISK_FULL on Windows, ENOSPC and EDQUOT elsewhere.</summary>
   private static bool IsFull(IOException problem) => OperatingSystem.IsWindows() ? (problem.HResult & 0xFFFF) is 0x70 or 0x27 : problem.HResult is 28 or 69 or 122;
+  /// <summary>ERROR_ACCESS_DENIED on Windows, EPERM and EACCES elsewhere.</summary>
+  private static bool IsDenied(IOException problem) => OperatingSystem.IsWindows() ? (problem.HResult & 0xFFFF) == 0x05 : problem.HResult is 1 or 13;
   /// <summary>ERROR_SHARING_VIOLATION and ERROR_LOCK_VIOLATION on Windows, EBUSY and ETXTBSY elsewhere.</summary>
   private static bool IsHeld(IOException problem) => OperatingSystem.IsWindows() ? (problem.HResult & 0xFFFF) is 0x20 or 0x21 : problem.HResult is 16 or 26;
 }

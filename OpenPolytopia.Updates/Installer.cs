@@ -88,12 +88,14 @@ public sealed class Installer(Installation game, Workshop workshop, Action<strin
   }
 
   /// <summary>Puts everything back as it was before. Nobody may be playing.</summary>
-  public void GoBack(Journal journal) {
+  /// <param name="journal">How far it had got.</param>
+  /// <param name="trouble">Why. If it isn't the fault of the new version, a whole copy of it stays.</param>
+  public void GoBack(Journal journal, Trouble trouble = Trouble.DoesNotStart) {
     ArgumentNullException.ThrowIfNull(journal);
     if (journal.Phase != Phase.GoingBack) Step("It has to go back", () => workshop.Write(journal with { Phase = Phase.GoingBack }));
     foreach (var unit in journal.Units.Reverse()) PutBack(unit);
-    Step($"{journal.From} is back", () => workshop.Write(new Refusal(journal.To)));
-    Step("Everything else goes away", workshop.Clear);
+    Step($"{journal.From} is back", () => workshop.Write(new Refusal(journal.To, trouble)));
+    Step("Everything else goes away", () => workshop.Clear(keepRunner: trouble != Trouble.DoesNotStart));
   }
 
   private void PutBack(Unit unit) {

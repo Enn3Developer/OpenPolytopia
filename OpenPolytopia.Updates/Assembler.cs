@@ -76,22 +76,22 @@ public sealed class Assembler : IDisposable {
   /// Keeps what is right from another time, and takes whatever is the same in the game that is installed: its files can have
   /// changed as much as they like, and come from any version.
   /// </summary>
-  /// <param name="installed">The files of the game by their path in the package, with where they are.</param>
+  /// <param name="here">The files that are here, by their path in a package: the ones of the game, or of an update that has never got in.</param>
   /// <param name="stop">Nobody wants it any more.</param>
-  public void TakeWhatIsHere(IReadOnlyDictionary<string, string> installed, CancellationToken stop) {
-    ArgumentNullException.ThrowIfNull(installed);
+  public void TakeWhatIsHere(IEnumerable<KeyValuePair<string, string>> here, CancellationToken stop) {
+    var places = here.Where(file => File.Exists(file.Value)).ToLookup(file => file.Key, file => file.Value);
     Directory.CreateDirectory(_folder);
     for (var file = 0; file < _open.Length; file++) {
       var path = PathOf(file);
       Directory.CreateDirectory(Path.GetDirectoryName(path)!);
       if (Compare(path, file, stop, i => _slots[i].IsDone = true)) continue;
       // The same file as before: on the disks of macOS a copy of it doesn't even take room.
-      if (!installed.TryGetValue(_index.Files[file].Path, out var same) || !Compare(same, file, stop)) continue;
+      if (places[_index.Files[file].Path].FirstOrDefault(place => Compare(place, file, stop)) is not { } same) continue;
       File.Copy(same, path, overwrite: true);
       Disk.Release(path);
       foreach (ref var slot in _slots.AsSpan(_ofFile[file])) slot.IsDone = true;
     }
-    foreach (var path in Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories).Concat(installed.Values.Where(File.Exists))) {
+    foreach (var path in Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories).Concat(places.SelectMany(place => place))) {
       if (!Enumerable.Range(0, _ofPiece.Length).Any(IsMissing)) return;
       using var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 0, FileOptions.SequentialScan);
       Cutter.Cut(source, (_, data) => {
