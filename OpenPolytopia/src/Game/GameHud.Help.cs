@@ -76,6 +76,9 @@ public partial class GameHud : IReader {
 
   private static Rect2? PlaceOf(Control? part) => part is { } there && there.IsVisibleInTree() && there.Size.X > 0f ? there.GetGlobalRect() : null;
 
+  /// <summary>What has opened because something was selected.</summary>
+  internal IEnumerable<Rect2> Opened() => ((Control[])[_selection, _cards]).Select(PlaceOf).OfType<Rect2>();
+
   /// <summary>What is always better not to cover.</summary>
   internal IEnumerable<Rect2> Taken() =>
     ((Control[])[_purse, _turnPlaque, (Control)_techButton.GetParent(), _selection, _cards, _nextUnitButton, _endTurnButton, _side]).Select(PlaceOf).OfType<Rect2>();

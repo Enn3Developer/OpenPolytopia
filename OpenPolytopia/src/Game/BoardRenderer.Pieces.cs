@@ -17,14 +17,15 @@ public partial class BoardRenderer {
   private const int LABEL_OUTLINE_SIZE = 10;
   private const int MAX_LABEL_POOL_SIZE = 256;
 
-  private const float PICKED_LINE = 4f;
+  private const float PICKED_LINE = 4f, FAMILY_LINE = 3.2f;
   /// <summary>How deep pieces stand in the water of flooded land: whose they are is written on the edge of their base.</summary>
   private const float DIP = 0.012f;
 
-  private static readonly StringName _ink = "ink";
-  private static readonly StringName _line = "line";
+  private static readonly StringName _mark = "mark";
+  private static readonly StringName _width = "width";
   private static readonly StringName _poison = "poison";
   private static readonly Color _readyColor = Color.FromHtml("#FFE9A8");
+  private static readonly Color _targetLine = Color.FromHtml("#FF5A4A");
   private static readonly Color _labelOutline = Color.FromHtml("#2B2024");
 
   /// <summary>Everything that decides how a piece looks; the piece is replaced only when this changes.</summary>
@@ -39,6 +40,8 @@ public partial class BoardRenderer {
     public bool IsTraveling { get; set; }
     /// <summary>The ring in the water around it. It doesn't come along when the piece jumps.</summary>
     public Node3D? Foam { get; init; }
+    /// <summary>How much of it is left, unless it has never been hurt.</summary>
+    public HealthDial? Dial { get; init; }
   }
 
   private readonly Dictionary<Vector2I, Piece> _pieces = [];
@@ -48,6 +51,8 @@ public partial class BoardRenderer {
   private readonly Dictionary<uint, Label3D> _cityLabels = [];
   private readonly Stack<Label3D> _labelPool = [];
   private Vector2I? _pickedUp;
+  /// <summary>Whose line isn't the usual one.</summary>
+  private readonly HashSet<Vector2I> _traced = [];
 
   /// <summary>Color of the four teams, shared with the badges.</summary>
   internal static Color TeamColor(byte teamId) => teamId switch {
@@ -86,14 +91,14 @@ public partial class BoardRenderer {
     if (before?.Look == look) return;
     var yaw = before?.Pivot.Rotation.Y ?? look.Yaw;
     RemovePiece(pos);
-    PlacePiece(state, pos, troop, look);
+    PlacePiece(state, pos, troop, look, animate && before?.Look.Player == look.Player ? before.Dial?.Health ?? 1f : null);
     if (_diving.TryGetValue(index, out var dive)) Carry(pos, dive);
     if (!animate) return;
     if (before != null) {
       Turn(_pieces[pos], yaw);
       if (before.Look.Player == look.Player && before.Look.Status.HasFlag(TroopStatusFlags.Bubbled) && !look.Status.HasFlag(TroopStatusFlags.Bubbled)) Splash(look.Place + new Vector3(0f, 0.30f, 0f), 9, 0.9f);
     }
-    else if (look.Type != TroopType.Segment && (wasThere || !CameFromElsewhere(look))) DropIn(_pieces[pos].Figure);
+    else if (look.Type != TroopType.Segment && (wasThere || !CameFromElsewhere(look))) DropIn(_pieces[pos]);
   }
 
   private bool CameFromElsewhere(PieceLook look) {
@@ -115,8 +120,8 @@ public partial class BoardRenderer {
       state.GetTroopNote(pos) is { Dragged: true, Tail: 0 });
   }
 
-  /// <summary>Puts together the figurine and whatever surrounds it: rings, ice, bubbles, wake.</summary>
-  private void PlacePiece(ClientGameState state, Vector2I pos, TroopData troop, PieceLook look) {
+  /// <summary>Puts together the figurine and whatever surrounds it: rings, ice, bubbles, wake, what is left of it.</summary>
+  private void PlacePiece(ClientGameState state, Vector2I pos, TroopData troop, PieceLook look, float? healthBefore = null) {
     var color = TechCatalog.PlayerColor(look.Player);
     var root = new Node3D { Name = $"U_{pos.X}_{pos.Y}", Position = look.Place };
     var (pivot, figure) = Figurine(look);
@@ -124,22 +129,24 @@ public partial class BoardRenderer {
     var foam = look.Wades ? Ring(look) : null;
     if (foam != null) pivot.AddChild(foam);
 
-    if (look.Ready) Surround(root, "markers/ready", _readyColor, "move");
-    if (look.TeamId is >= 1 and <= 4) Surround(root, "markers/team", TeamColor(look.TeamId), "still");
+    var ring = Mathf.Max(1f, _models.RingSize(look.Type));
+    // These two don't shine through the piece as the other markers do: its face is right in front of them.
+    if (look.Ready) Surround(root, "markers/ready", _readyColor, "ready", ring);
+    if (look.TeamId is >= 1 and <= 4) Surround(root, "markers/team", TeamColor(look.TeamId), "solid", ring);
     if (ModelLibrary.IsStealthyUnit(look.Type)) Surround(root, "fx/stealth", color, "target");
     if (look.Status.HasFlag(TroopStatusFlags.Frozen)) root.AddChild(_models["fx/frozen"].Place(color));
     if (look.Status.HasFlag(TroopStatusFlags.Poisoned)) Surround(root, "fx/poisoned", color, "bubbles");
     if (look.Status.HasFlag(TroopStatusFlags.Boosted)) Surround(root, "fx/boosted", color, "dagger");
     if (look.Status.HasFlag(TroopStatusFlags.Bubbled)) root.AddChild(_models["fx/bubble"].Place(color, material: LoadMaterial(BUBBLE_MATERIAL), castShadow: false));
 
-    _troopsRoot.AddChild(root);
-    _pieces[pos] = new Piece(root, pivot, figure, look) { Foam = foam };
-    var height = _models.UnitHeight(look.Type, look.Tribe) * PIECE_SIZE;
-    _badges?.SetPiece(pos, root, height);
+    var dial = state.Over ? null : Dial(look.Type, HealthAt(state, pos, troop), state.MaxHpAt(pos), healthBefore);
+    if (dial != null) root.AddChild(dial.Node);
 
-    var maxHp = state.MaxHpAt(pos);
-    var health = maxHp > 0 ? Mathf.Clamp((float)troop.Hp / maxHp, 0f, 1f) : 1f;
-    if (health < 1f) _badges?.SetHealth(pos, root, height + BADGE_GAP, troop.Hp, health, look.Status.HasFlag(TroopStatusFlags.Poisoned));
+    _troopsRoot.AddChild(root);
+    var piece = _pieces[pos] = new Piece(root, pivot, figure, look) { Foam = foam, Dial = dial };
+    _badges?.SetPiece(pos, new BoardBadges.Figure(look.Place, _models.UnitHeight(look.Type, look.Tribe) * PIECE_SIZE, ring, dial != null));
+    // Only a wound has to wait for somebody to make it.
+    if (dial != null) Settle(piece, now: dial.Goal > dial.Health);
   }
 
   private (Node3D Pivot, Node3D Figure) Figurine(PieceLook look) {
@@ -175,9 +182,10 @@ public partial class BoardRenderer {
     foreach (var mesh in meshes) mesh.SetInstanceShaderParameter(_poison, 1f);
   }
 
-  private void Surround(Node3D root, string model, Color color, string motion) {
+  private void Surround(Node3D root, string model, Color color, string motion, float size = 1f) {
     var ring = _models[model].Place(color, material: MarkerMaterial(motion), castShadow: false);
     ring.Position = new Vector3(0f, 0.006f, 0f);
+    if (size != 1f) ring.Scale = new Vector3(size, 1f, size);
     root.AddChild(ring);
   }
 
@@ -191,7 +199,6 @@ public partial class BoardRenderer {
   }
 
   private void RemovePiece(Vector2I pos) {
-    _badges?.RemoveHealth(pos);
     _badges?.RemovePiece(pos);
     if (_pieces.Remove(pos, out var piece) && IsInstanceValid(piece.Root)) {
       piece.Root.GetParent()?.RemoveChild(piece.Root);
@@ -199,36 +206,57 @@ public partial class BoardRenderer {
     }
   }
 
-  /// <summary>
-  /// The selected piece gets a golden line around it, and the ones of the player are held a little above the board, as
-  /// if between two fingers.
-  /// </summary>
+  /// <summary>The selected piece of the player is held a little above the board, as if between two fingers.</summary>
   private void LiftPiece(Vector2I? tile) {
-    if (_pickedUp is { } before && before != tile && _pieces.TryGetValue(before, out var old)) {
-      Trace(old, picked: false);
-      Raise(old, 0f);
-    }
+    if (_pickedUp is { } before && before != tile && _pieces.TryGetValue(before, out var old)) Raise(old, 0f);
     _pickedUp = tile;
-    if (tile is not { } pos || !_pieces.TryGetValue(pos, out var piece)) return;
-    Trace(piece, picked: true);
-    if (piece.Look.Player == _lastState?.MyPlayerId) Raise(piece, PICKED_UP);
+    if (tile is { } pos && _pieces.TryGetValue(pos, out var piece) && piece.Look.Player == _lastState?.MyPlayerId) Raise(piece, PICKED_UP);
   }
 
-  /// <summary>Draws the line around a piece in gold, or in the ink that all of them have.</summary>
-  private static void Trace(Piece piece, bool picked) {
+  /// <summary>
+  /// Draws a line around the pieces that matter now: in gold for the selected one and for all the units of the selected city, in red
+  /// for whoever can be hit. The city that the selected unit comes from gets a golden edge, and its sign lights up.
+  /// </summary>
+  private void ShowFamily(ClientGameState state, Vector2I? picked, Vector2I? ground, List<Vector2I> targets) {
+    Dictionary<Vector2I, (Color Color, float Width)> lines = [];
+    foreach (var target in targets) lines[target] = (_targetLine, FAMILY_LINE);
+    var home = picked is { } unit ? state.HomeOf(unit) : null;
+    if (home is { } city && city != picked) LayRails(state, city, pos => pos == city);
+    if (ground is { } place) {
+      foreach (var member in state.UnitsFrom(place)) lines[member] = (_selectColor, FAMILY_LINE);
+    }
+    if (picked is { } one) lines[one] = (_selectColor, PICKED_LINE);
+    // Gold is for whatever has been selected, and for where it comes from.
+    _badges?.Light(home ?? (ground is { } town && state.GetCityAt(town) != null ? town : null));
+
+    foreach (var tile in _traced) {
+      if (!lines.ContainsKey(tile) && _pieces.TryGetValue(tile, out var piece)) Trace(piece, null);
+    }
+    _traced.Clear();
+    foreach (var (tile, line) in lines) {
+      if (!_pieces.TryGetValue(tile, out var piece)) continue;
+      Trace(piece, line);
+      _traced.Add(tile);
+    }
+  }
+
+  /// <summary>Draws the line around a piece, or takes it away.</summary>
+  private void Trace(Piece piece, (Color Color, float Width)? line) {
     if (!IsInstanceValid(piece.Figure)) return;
     var meshes = new List<GeometryInstance3D>();
     CollectMeshes(piece.Figure, meshes);
     foreach (var mesh in meshes) {
-      mesh.SetInstanceShaderParameter(_ink, picked ? _selectColor : default(Variant));
-      mesh.SetInstanceShaderParameter(_line, picked ? PICKED_LINE : default(Variant));
+      mesh.MaterialOverlay = line == null ? null : LoadMaterial(MARK_MATERIAL);
+      mesh.SetInstanceShaderParameter(_mark, line?.Color ?? default(Variant));
+      mesh.SetInstanceShaderParameter(_width, line?.Width ?? default(Variant));
     }
   }
 
   private void Raise(Piece piece, float height) {
     if (!IsInstanceValid(piece.Figure) || Mathf.IsEqualApprox(piece.Figure.Position.Y, height)) return;
-    var tween = Animate(piece.Figure);
+    var tween = Animate(piece.Figure).SetParallel();
     tween.TweenProperty(piece.Figure, "position:y", height, 0.14f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+    if (piece.Dial is { } dial) tween.TweenProperty(dial.Node, "position:y", height, 0.14f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
   }
 
   private float PieceTop(ClientGameState state, Vector2I pos) {

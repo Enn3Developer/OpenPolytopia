@@ -1892,7 +1892,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       board.UpdateHighlights(state, cloakPos, state.GetReachableTiles(cloakPos), targets);
       board.SetAttackPreview(state, target);
 
-      // 3. GameHud Diplomacy drawer, [T1]/[T2] pills, Diplomacy buttons, and Infiltrate banner.
+      // 3. GameHud Diplomacy drawer, T1/T2 pills, Diplomacy buttons, and Infiltrate banner.
       hud.RefreshState(state, cloakPos, cap4, target, state.GetReachableTiles(cloakPos));
       var labels = new List<Label>();
       CollectNodes(hud, labels);
@@ -1905,8 +1905,8 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
 
       labels.Clear();
       CollectNodes(hud, labels);
-      labels.Any(l => l.Text.Contains("[T1]", StringComparison.Ordinal)).ShouldBeTrue();
-      labels.Any(l => l.Text.Contains("[T2]", StringComparison.Ordinal)).ShouldBeTrue();
+      labels.Any(l => l.Text == "T1").ShouldBeTrue();
+      labels.Any(l => l.Text == "T2").ShouldBeTrue();
 
       buttons.Clear();
       CollectNodes(hud, buttons);
@@ -2131,7 +2131,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     aquarionState.GetTrainOptions(aquarionCap).Any(o => o.Type == TroopType.Tridention && o.Available).ShouldBeTrue();
     aquarionState.GetTechTreeForMe().Any(n => n.Id == "spearing" && n.Researched).ShouldBeTrue();
 
-    // 2. GameHud: Skill.Creep -> "Creep" (NOT "Unknown"!), Wave 4 skills, status/overlay pills, [BOT], Watch Replay.
+    // 2. GameHud: Skill.Creep -> "Creep" (NOT "Unknown"!), Wave 4 skills, status/overlay pills, bots, Watch Replay.
     var hudGrid = new Grid(worldSize);
     var hudTroops = CreateInitializedTroopManager(worldSize);
     var hudOverlays = new byte[worldSize * worldSize];
@@ -2225,13 +2225,13 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
         TechCatalog.SkillsOf(hudTroops[type]).Count().ShouldBe(hudTroops[type].Skills.Length, $"{type} has a skill without a name");
       }
 
-      // Players drawer shows [BOT] pill
+      // Players drawer shows who is a bot
       var buttons = new List<Button>();
       CollectNodes(hud, buttons);
       buttons.Single(b => b.Text == "Players").ButtonPressed = true;
-      labels.Clear();
-      CollectNodes(hud, labels);
-      labels.Any(l => l.Text == "[BOT]").ShouldBeTrue();
+      var pictures = new List<TextureRect>();
+      CollectNodes(hud, pictures);
+      pictures.Any(p => p.TooltipText == "A bot").ShouldBeTrue();
 
       // Game Over modal shows Watch Replay button and fires OnWatchReplayPressed
       hudState.ApplyGameOver(new GameOverPacket { GameId = 902, Winner = 1, Players = players });

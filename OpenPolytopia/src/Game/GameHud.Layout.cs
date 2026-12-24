@@ -9,7 +9,11 @@ public partial class GameHud {
   private const float MARGIN = 16f;
   private const float SIDE_WIDTH = 360f;
   private const float SIDE_TOP = 94f;
+  /// <summary>What has no plate with a name on its edge can be a little higher.</summary>
+  private const float PLAIN_TOP = 84f;
   private const float TURN_TOKEN = 138f;
+  /// <summary>All of the menu has to fit above the token that ends the turn.</summary>
+  private const float MENU_ROW = 40f;
 
   // Always on screen
   private PanelContainer _purse = null!;
@@ -80,7 +84,7 @@ public partial class GameHud {
     public Button Button { get; }
 
     public RewardCard(Action chosen) {
-      Button = Ui.Button("", "CardButton", chosen);
+      Button = Ui.Button("", "CardButton", chosen).WakesUpSlowly();
       Button.CustomMinimumSize = new Vector2(270f, 292f);
       Button.AddChild(Ui.Margin(18, 16, 18, 20, Ui.Column(4, _picture, _title, _description)));
       ((Control)Button.GetChild(0)).SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
@@ -277,9 +281,9 @@ public partial class GameHud {
   private static Button MenuToggle(string text, string token, string? key, Action<bool> toggled) => MenuRow(Ui.Toggle(text, "RowButton", toggled), token, key);
 
   private static Button MenuRow(Button row, string token, string? key = null) {
-    row.Dress(PortraitStudio.Token(token), 32);
+    row.Dress(PortraitStudio.Token(token), 30);
     row.Alignment = HorizontalAlignment.Left;
-    row.CustomMinimumSize = new Vector2(0f, 46f);
+    row.CustomMinimumSize = new Vector2(0f, MENU_ROW);
     if (key == null) return row;
     var hint = Ui.Text(key, "Caption", UiTheme.InkFaint, HorizontalAlignment.Right);
     row.AddChild(hint);

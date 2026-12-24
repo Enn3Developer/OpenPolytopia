@@ -39,7 +39,8 @@ internal sealed partial class PlateMaker {
       case Lessons.TRAINING:
         return On("..", "..").City(0, 0, 3).Unit(TroopType.Swordsman, 0, 0, FACING, dx: 0.17f, dz: 0.17f, up: 0.02f).Unit(TroopType.Archer, 1, 0, FACING).Unit(TroopType.Defender, 0, 1, FACING).Unit(TroopType.Warrior, 1, 1, FACING);
       case Lessons.FIGHTING:
-        return On("f.", "..").Unit(TroopType.Swordsman, 0, 1, 118f, dx: 0.12f, dz: -0.12f).Unit(TroopType.Warrior, 1, 0, -28f, RivalTribe, Rival, -0.05f, 0.05f).Mark("select", 0, 1, _picked).Mark("attack", 1, 0, _strike);
+        return On("f.", "..").Unit(TroopType.Swordsman, 0, 1, 118f, dx: 0.12f, dz: -0.12f).Unit(TroopType.Warrior, 1, 0, -28f, RivalTribe, Rival, -0.05f, 0.05f).Mark("select", 0, 1, _picked).Mark("attack", 1, 0, _strike)
+          .Dial(TroopType.Swordsman, 0, 1, 11, book.Troops[TroopType.Swordsman].MaxHp, 0.12f, -0.12f).Dial(TroopType.Warrior, 1, 0, 6, book.Troops[TroopType.Warrior].MaxHp, -0.05f, 0.05f);
       case Lessons.TRADE:
         return On("..~", "..~", "..~").City(0, 0, 3, capital: true).Road(0, 1, (0, -1), (0, 1)).City(0, 2, 2).Road(1, 0, (-1, 0), (1, 0)).Put("buildings/port", 2, 0, yaw: 90f, size: 1f)
           .Unit(TroopType.Raft, 2, 1, 20f, dz: 0.1f).Put("resources/fish", 2, 2, yaw: 30f, size: 1.1f).Put("ground/*", 1, 1).Put("ground/*", 1, 2, yaw: 80f);

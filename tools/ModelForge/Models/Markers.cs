@@ -10,7 +10,7 @@ public static class Markers {
   public static IEnumerable<Model> All() {
     foreach (var (name, build) in ((string, Func<Mesh>)[])[
       ("move", Move), ("embark", Embark), ("drench", Drench), ("attack", Attack), ("convert", Convert), ("infiltrate", Infiltrate), ("select", Select), ("hover", Hover),
-      ("ring", () => RingToken(.5, .070, .016)), ("ready", Ready), ("team", () => RingToken(.262, .020, .010)), ("land", Land), ("land_edge", LandEdge), ("land_post", LandPost), ("pin", Pin), ("pin_alert", PinAlert),
+      ("ring", () => RingToken(.5, .070, .016)), ("ready", Ready), ("dial", Dial), ("team", () => RingToken(.262, .020, .010)), ("land", Land), ("land_edge", LandEdge), ("land_post", LandPost), ("pin", Pin), ("pin_alert", PinAlert),
     ]) yield return new Model("markers/" + name, build()) { Grounded = false, Wash = .5 };
 
     foreach (var (name, build) in ((string, Func<Mesh>)[])[
@@ -90,11 +90,31 @@ public static class Markers {
     return m;
   }
 
-  /// <summary>Small beads around the stand of a piece that can still act.</summary>
+  /// <summary>Small beads around the stand of a piece that can still act. On sand they would be lost without the ink around them.</summary>
   private static Mesh Ready() {
     var m = new Mesh();
-    for (var i = 0; i < 8; i++) m.Add(Slab([(-.030, .010), (0, .034), (.030, .010), (.026, -.012), (0, .008), (-.026, -.012)], .014, Tint, .003).Move(0, 0, .272).Turn(i * 45));
+    for (var i = 0; i < 8; i++) {
+      m.Add(Slab([(-.042, .011), (0, .046), (.042, .011), (.037, -.022), (0, .000), (-.037, -.022)], .005, Walnut.Shade, 0).Move(0, 0, .272).Turn(i * 45));
+      m.Add(Slab([(-.034, .011), (0, .039), (.034, .011), (.030, -.014), (0, .008), (-.030, -.014)], .016, Tint, .003).Move(0, 0, .272).Turn(i * 45));
+    }
     return m;
+  }
+
+  /// <summary>
+  /// The band around the front of the stand of a wounded piece, tilted towards whoever sits at the table, on which one reads how much is
+  /// left of it: miniatures have a dial there too. How far it goes is up to its paint.
+  /// </summary>
+  private static Mesh Dial() {
+    var m = new Mesh();
+    const int N = 48;
+    const double HALF = Math.PI * .53;
+    (double R, double Y) top = (.184, .050), bottom = (.250, .003);
+    for (var i = 0; i < N; i++) {
+      double a = HALF * ((i * 2.0 / N) - 1), c = HALF * (((i + 1) * 2.0 / N) - 1);
+      V3 P(double angle, (double R, double Y) p) => new(Math.Sin(angle) * p.R, p.Y, Math.Cos(angle) * p.R);
+      m.Polys.Add(new Poly([P(a, top), P(a, bottom), P(c, bottom), P(c, top)], Cream));
+    }
+    return m.Turn(45);
   }
 
   private static Mesh Pin() => Mesh.Of(

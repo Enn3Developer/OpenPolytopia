@@ -56,9 +56,14 @@ A few things to keep, so that a piece still looks like part of the set:
 - `table/page` is the sheet that turns in the rulebook: flat, one unit wide and long, with the spine along Z.
   `shaders/page.gdshader` bends it and prints a page on each side, and a tab is a smaller piece of the same sheet. It can
   only bend where it is divided.
-- The line of ink around the units comes from `shaders/outline.gdshader`. Sharp edges have a normal for each face,
-  and the line would break there, so the second UV map of `units/` and `heads/` holds the direction in between,
-  folded into a square. It is optional: without it the line still works, only with small gaps at the corners.
+- The line of ink around the units comes from `shaders/outline.gdshader`, and the colored one around those that matter now from
+  `materials/mark.tres`: a pass that nobody sees keeps the shape of the piece free, and the line goes around it.
+- Sharp edges have a normal for each face, and both lines would break there, so the second UV map of `units/` and `heads/` holds
+  the direction in between, folded into a square. It is optional: without it the line still works, only with small gaps at the corners.
+
+- `markers/dial` is the band around the front of the stand of a wounded piece. It is flat and has no picture on it: how much of
+  it is ivory, and where its notches are, is up to `shaders/dial.gdshader`. The game makes it as wide as each piece is where it
+  touches the ground, so a new unit needs nothing for it. It is pulled towards the camera, so that trees and grass don't cover it.
 
 To repaint the whole game at once, edit `palette.png`.
 

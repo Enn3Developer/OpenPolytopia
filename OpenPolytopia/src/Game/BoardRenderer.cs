@@ -2,6 +2,7 @@ namespace OpenPolytopia;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
@@ -26,9 +27,11 @@ public partial class BoardRenderer : Node3D {
   private const string GROUND_MATERIAL = "res://assets/materials/paint_ground.tres";
   private const string WATER_MATERIAL = "res://assets/materials/water.tres";
   private const string FLOOD_MATERIAL = "res://assets/materials/flood.tres";
+  private const string DIAL_MATERIAL = "res://assets/materials/dial.tres";
   private const string TURNING_MATERIAL = "res://assets/materials/paint_turning.tres";
   private const string STEALTH_MATERIAL = "res://assets/materials/paint_stealth.tres";
   private const string FIGURINE_MATERIAL = "res://assets/materials/paint_figurine.tres";
+  private const string MARK_MATERIAL = "res://assets/materials/mark.tres";
   private const string FLAME_MATERIAL = "res://assets/materials/paint_flame.tres";
   private const string BUBBLE_MATERIAL = "res://assets/materials/bubble.tres";
   private const string MARKER_MATERIALS = "res://assets/materials/marker_";
@@ -112,6 +115,7 @@ public partial class BoardRenderer : Node3D {
     _pieces.Clear();
     _links.Clear();
     _fallen.Clear();
+    _traced.Clear();
     _veiled.Clear();
     _turning.Clear();
     _clouds.Clear();
@@ -253,7 +257,9 @@ public partial class BoardRenderer : Node3D {
     ClearChildren(_highlightsRoot);
     _waiting.Clear();
     // With the ground selected the piece on it stays down.
-    LiftPiece(selectedCity == 0 ? selectedTile : null);
+    var picked = selectedCity == 0 ? selectedTile : null;
+    LiftPiece(picked);
+    ShowFamily(state, picked, selectedCity != 0 ? selectedTile : null, [.. attackTargets.Select(target => target.Position), .. threat?.Targets ?? []]);
     if (selectedCity != 0) OutlineTerritory(state, selectedCity);
 
     var selected = selectedTile is { } at && state.IsInside(at) ? state.Troops[at] : default;
@@ -431,15 +437,23 @@ public partial class BoardRenderer : Node3D {
     bool Belongs(Vector2I pos) => state.IsInside(pos) && IsShown(state, pos) && state.Grid[pos].City == (int)cityId && state.Grid[pos].Owner > 0;
     foreach (var pos in state.TerritoryOf(cityId)) {
       if (!IsShown(state, pos)) continue;
-      var top = TileTop(state, pos);
-      LayLandMark("markers/land", "land", top + new Vector3(0f, LAND_MARK_RISE, 0f), color: _landColor);
-      for (var i = 0; i < 4; i++) {
-        var (dir, side) = (_cardinalDirs[i], _cardinalDirs[(i + 1) % 4]);
-        var (edge, next) = (!Belongs(pos + dir), !Belongs(pos + side));
-        if (edge) LayLandMark("markers/land_edge", "still", top, i * 90f);
-        if ((edge && next) || (!edge && !next && !Belongs(pos + dir + side)))
-          LayLandMark("markers/land_post", "still", top + new Vector3((dir.X + side.X) * RAIL, 0f, (dir.Y + side.Y) * RAIL));
-      }
+      LayLandMark("markers/land", "land", TileTop(state, pos) + new Vector3(0f, LAND_MARK_RISE, 0f), color: _landColor);
+      LayRails(state, pos, Belongs);
+    }
+  }
+
+  /// <summary>
+  /// Golden rails on the sides of a tile where something ends, with posts at the corners. Whatever stands in front covers them: they
+  /// don't shine through it, or they would go across the faces of the pieces.
+  /// </summary>
+  private void LayRails(ClientGameState state, Vector2I pos, Func<Vector2I, bool> belongs) {
+    var top = TileTop(state, pos);
+    for (var i = 0; i < 4; i++) {
+      var (dir, side) = (_cardinalDirs[i], _cardinalDirs[(i + 1) % 4]);
+      var (edge, next) = (!belongs(pos + dir), !belongs(pos + side));
+      if (edge) LayLandMark("markers/land_edge", "solid", top, i * 90f);
+      if ((edge && next) || (!edge && !next && !belongs(pos + dir + side)))
+        LayLandMark("markers/land_post", "solid", top + new Vector3((dir.X + side.X) * RAIL, 0f, (dir.Y + side.Y) * RAIL));
     }
   }
 

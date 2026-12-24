@@ -453,7 +453,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     host.AddChild(hud);
     bool TellsUnits(Vector2I city) {
       hud.RefreshState(state, city, ground: true);
-      return All<Label>(hud).Any(label => label.Text == "Units");
+      return All<Label>(hud).Any(label => label.IsVisibleInTree() && label.Text.EndsWith(" units", StringComparison.Ordinal));
     }
     TellsUnits(_capital).ShouldBeTrue();
     TellsUnits(_enemy).ShouldBeFalse();

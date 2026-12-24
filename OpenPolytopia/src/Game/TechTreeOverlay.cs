@@ -93,6 +93,7 @@ public partial class TechTreeOverlay : Control {
         card.MouseEntered += () => Describe(card);
         card.MouseExited += ShowHint;
         card.Explains(() => Almanac.IdOfTech(card.Info.Id));
+        card.WakesUpSlowly();
         card.Pressed += () => {
           if (!card.Disabled) OnResearchRequested?.Invoke(card.Info.Id);
         };

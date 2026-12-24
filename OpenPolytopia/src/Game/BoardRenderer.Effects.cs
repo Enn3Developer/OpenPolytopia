@@ -76,6 +76,7 @@ public partial class BoardRenderer {
     root.Position = stops[0];
     pivot.Rotation = new Vector3(0f, yaw, 0f);
     piece.IsTraveling = true;
+    ShowAtOnce(piece);
     if (piece.Foam is { } foam) foam.Visible = false;
 
     var time = HOP_TIME * leaps * (glides ? 1.35f : crawls ? 2f : 1f);
@@ -112,6 +113,8 @@ public partial class BoardRenderer {
   /// <summary>Shoves a piece aside: it goes without turning, whichever way it was looking.</summary>
   public void AnimatePush(Vector2I from, Vector2I to) {
     EnsureInitialized();
+    // Whoever has taken its place wasn't there before, however much they look alike.
+    if (_pieces.TryGetValue(from, out var newcomer)) ShowAtOnce(newcomer);
     if (!_pieces.TryGetValue(to, out var piece) || !IsInstanceValid(piece.Root)) return;
     var (root, figure, end) = (piece.Root, piece.Figure, piece.Look.Place);
     var start = _fallen.TryGetValue(from, out var left) ? left.Place : StandingPlace(_lastState, from);
@@ -137,13 +140,17 @@ public partial class BoardRenderer {
   }
 
   /// <summary>New pieces come down from above.</summary>
-  private void DropIn(Node3D figure) {
-    var rest = figure.Scale;
-    figure.Position = new Vector3(0f, 0.9f, 0f);
-    figure.Scale = rest * 0.6f;
-    var tween = Animate(figure).SetParallel();
-    tween.TweenProperty(figure, "position", Vector3.Zero, 0.34f).SetTrans(Tween.TransitionType.Bounce).SetEase(Tween.EaseType.Out);
-    tween.TweenProperty(figure, "scale", rest, 0.18f).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
+  private void DropIn(Piece piece) {
+    var figure = piece.Figure;
+    foreach (var part in (Node3D?[])[figure, piece.Dial?.Node]) {
+      if (part == null) continue;
+      var rest = part.Scale;
+      part.Position = new Vector3(0f, 0.9f, 0f);
+      part.Scale = rest * 0.6f;
+      var tween = Animate(figure).SetParallel();
+      tween.TweenProperty(part, "position", Vector3.Zero, 0.34f).SetTrans(Tween.TransitionType.Bounce).SetEase(Tween.EaseType.Out);
+      tween.TweenProperty(part, "scale", rest, 0.18f).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
+    }
   }
 
   // Fighting -------------------------------------------------------------------------------------------------------
@@ -243,6 +250,7 @@ public partial class BoardRenderer {
 
   private void Hurt(Vector2I tile) {
     if (!_pieces.TryGetValue(tile, out var piece) || !IsInstanceValid(piece.Figure)) return;
+    if (piece.Dial is { Waits: true }) Settle(piece, now: true);
     var figure = piece.Figure;
     var meshes = new List<GeometryInstance3D>();
     CollectMeshes(figure, meshes);

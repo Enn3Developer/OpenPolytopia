@@ -138,6 +138,7 @@ internal sealed partial class StepNotes : Control {
     if (note.Visible) return;
     note.Visible = true;
     note.Arrive();
+    _steps.Show(hint.Step);
   }
 
   private Rect2? TargetOf(Hint hint) {

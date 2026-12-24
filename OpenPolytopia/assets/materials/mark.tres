@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/mark_shape.gdshader" id="1"]
+[ext_resource type="Shader" path="res://assets/shaders/mark_line.gdshader" id="2"]
+
+[sub_resource type="ShaderMaterial" id="line"]
+render_priority = 2
+shader = ExtResource("2")
+
+[resource]
+render_priority = 1
+next_pass = SubResource("line")
+shader = ExtResource("1")

@@ -113,6 +113,7 @@ public partial class PolyGame : Node3D {
 
   public override void _Process(double delta) {
     TellNews(delta);
+    UncoverSelection();
     if (!_hasClock || _state.Over) return;
     var elapsed = (long)(Time.GetTicksMsec() - _clockReceivedAt);
     var left = _clockRemainingMs - elapsed;
@@ -259,6 +260,7 @@ public partial class PolyGame : Node3D {
 
     _camera.OnTileClicked += HandleTileClicked;
     _camera.OnTileHovered += HandleTileHovered;
+    _camera.OnLetGo += StopWaiting;
 
     _hud.OnEndTurnPressed += () => {
       Order(() => _network.EndTurn(_state.GameId, _state.Turn));
@@ -288,6 +290,10 @@ public partial class PolyGame : Node3D {
     _hud.OnLayerToggled += () => {
       _looksAtGround = !_looksAtGround;
       RecomputeSelectionAndRefresh();
+    };
+    _hud.OnTilePicked += (pos, ground) => {
+      SelectTile(pos, ground);
+      _camera.FocusOnTile(pos, instant: false);
     };
     _hud.OnCapturePressed += pos => {
       Order(() => _network.Capture(_state.GameId, _state.Turn, pos));
@@ -440,12 +446,13 @@ public partial class PolyGame : Node3D {
     }
 
     if (_selectedTile is { } from && _state.IsMyTurn) {
-      if (_reachableTiles.Contains(tile)) {
-        Order(() => _network.MoveTroop(_state.GameId, _state.Turn, from, tile));
-        return;
-      }
-      if (_attackTargets.Any(t => t.Position == tile)) {
-        Order(() => _network.Attack(_state.GameId, _state.Turn, from, tile));
+      var isStep = _reachableTiles.Contains(tile);
+      if (isStep || _attackTargets.Any(t => t.Position == tile)) {
+        if (!CanAim) return;
+        Order(() => {
+          if (isStep) _network.MoveTroop(_state.GameId, _state.Turn, from, tile);
+          else _network.Attack(_state.GameId, _state.Turn, from, tile);
+        });
         return;
       }
     }
@@ -454,6 +461,7 @@ public partial class PolyGame : Node3D {
     if (_selectedTile != tile) SelectTile(tile);
     else if (!_looksAtGround && _state.IsTileExplored(tile) && _state.Troops[tile].IsValid()) SelectTile(tile, ground: true);
     else SelectTile(null);
+    if (_selectedTile is { } picked) WaitForAnotherClick(picked);
   }
 
   private void HandleTileHovered(Vector2I? tile) {
@@ -475,6 +483,7 @@ public partial class PolyGame : Node3D {
 
   private void SelectTile(Vector2I? tile, bool ground = false) {
     if (tile != null && (tile != _selectedTile || ground != _looksAtGround)) SoundManager.Instance?.PlaySelect();
+    if (tile != _selectedTile) _camera.LetGo();
     (_selectedTile, _looksAtGround) = (tile, ground);
     RecomputeSelectionAndRefresh();
   }
@@ -542,6 +551,7 @@ public partial class PolyGame : Node3D {
     if (!_state.IsMyTurn) return;
     if (_state.FindNextUnactedUnit(_selectedTile) is { } next) {
       SelectTile(next);
+      HoldOrders(AFTER_KEY_MS);
       _camera.FocusOnTile(next, instant: false);
     }
     else {
@@ -710,6 +720,7 @@ public partial class PolyGame : Node3D {
     if (packet.Advice is Advice.EndTurn or Advice.Research or Advice.Diplomacy || !_state.IsInside(packet.From) || !_state.IsInside(packet.To)) return;
     var isAboutUnit = _state.Troops[packet.From].IsValid() && packet.Advice is not (Advice.Train or Advice.Build or Advice.Reward);
     if (_selectedTile != packet.From || _looksAtGround == isAboutUnit) SelectTile(packet.From, ground: !isAboutUnit);
+    HoldOrders(AFTER_ADVICE_MS);
     _camera.FocusOnTile(packet.To, instant: false);
     _board.SpawnMapPing(packet.To, TechCatalog.PlayerColor(adviser.PlayerId), 0);
   }

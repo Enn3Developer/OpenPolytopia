@@ -74,6 +74,7 @@ public partial class BoardRenderer {
     EnsureInitialized();
     var after = _act != null && IsInstanceValid(_act) ? _act.FallsFor : 0f;
     if (winner == 0) return after;
+    PutDialsAway();
 
     bool HasWon(uint player) => player == winner || state.AreTeammates(player, winner);
     var happy = _pieces.Where(piece => HasWon(piece.Value.Look.Player)).ToList();

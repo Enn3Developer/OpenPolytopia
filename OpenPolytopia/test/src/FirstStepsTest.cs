@@ -135,6 +135,21 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
     hint.Words.ShouldContain($"{game[1]!.Stars}✪");
     game.ResearchTech(1, "hunting").ShouldBe(GameActionResult.Ok);
     Look().ShouldBeNull();
+    steps.Done.ShouldBe(Steps.All & ~Steps.Wound, "Nobody has been hurt so far");
+
+    // The first scratch: whoever has read about it once doesn't need it again.
+    game.Troops.ModifyTroop(Village, (ref TroopData troop) => troop.Hp -= 8);
+    hint = Look().ShouldNotBeNull();
+    (hint.Step, hint.Spot, hint.Tile).ShouldBe((Steps.Wound, Spot.Tile, Village));
+    hint.Words.ShouldContain("ivory band");
+    game.EndTurn(1);
+    Look().ShouldBeNull();
+    steps.IsOver.ShouldBeFalse("It takes a moment to put up a note: nobody has seen this one");
+    game.EndTurn(2);
+    Look().ShouldNotBeNull().Step.ShouldBe(Steps.Wound);
+    steps.Show(Steps.Wound);
+    game.EndTurn(1);
+    Look().ShouldBeNull();
     steps.IsOver.ShouldBeTrue();
   }
 

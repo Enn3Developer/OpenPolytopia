@@ -28,6 +28,29 @@ public sealed class PieceModel {
   /// <summary>Highest point above the origin.</summary>
   public required float Height { get; init; }
 
+  private float? _footprint;
+  /// <summary>
+  /// How wide it is where it touches the ground, or the water: the radius of a round stand, and something in between for what is
+  /// longer than wide. What only hovers over it counts as a whole.
+  /// </summary>
+  public float Footprint => _footprint ??= Measure(FEET) is > SMALLEST_FOOT and var feet ? feet : Measure(float.PositiveInfinity) * HOVERING;
+
+  /// <summary>How low feet are, and how small: the tip of a tail that hangs down isn't one.</summary>
+  private const float FEET = 0.075f, SMALLEST_FOOT = 0.05f, HOVERING = 0.75f;
+
+  private float Measure(float below) {
+    var (wide, length) = (0f, 0f);
+    foreach (var part in Parts) {
+      for (var surface = 0; surface < part.Mesh.GetSurfaceCount(); surface++) {
+        foreach (var vertex in part.Mesh.SurfaceGetArrays(surface)[(int)Mesh.ArrayType.Vertex].AsVector3Array()) {
+          var at = part.Transform * vertex;
+          if (at.Y < below) (wide, length) = (Mathf.Max(wide, Mathf.Abs(at.X)), Mathf.Max(length, Mathf.Abs(at.Z)));
+        }
+      }
+    }
+    return Mathf.Sqrt(wide * length);
+  }
+
   /// <summary>Creates a stand-alone copy, painted with the given player or biome color.</summary>
   public Node3D Place(Color tint, bool spent = false, Material? material = null, bool castShadow = true) {
     var root = new Node3D();
@@ -106,6 +129,11 @@ public sealed class ModelLibrary {
     }
     return figure;
   }
+
+  /// <summary>How big whatever goes around a piece has to be, compared with a warrior: what lies around it must neither cut it nor be somewhere else.</summary>
+  public float RingSize(TroopType type) => Mathf.Clamp(this[UnitFile(type)].Footprint / this[UnitFile(TroopType.Warrior)].Footprint, SMALLEST_RING, BIGGEST_RING);
+
+  private const float SMALLEST_RING = 0.92f, BIGGEST_RING = 1.55f;
 
   /// <summary>Height of the complete figurine above its stand.</summary>
   public float UnitHeight(TroopType type, TribeType tribe) {

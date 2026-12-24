@@ -156,15 +156,15 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   public void Tell(CityRewardChosenPacket packet) {
     Apply(packet.Update);
     var (label, detail) = (packet.Level, packet.Choice) switch {
-      (2, 0) => ("Workshop", "+1✪/turn"),
-      (2, 1) => ("Explorer", "Fog Scout"),
-      (3, 0) => ("City Wall", "4× Defense"),
-      (3, 1) => ("+5✪", "+5 Coins"),
-      (4, 0) => ("Border Growth", "Expanded 5×5"),
-      (4, 1) => ("+3 Pop", "+3 Population"),
+      (2, 0) => ("Workshop", "+1 coin every turn"),
+      (2, 1) => ("Explorer", "new land"),
+      (3, 0) => ("City Wall", "4× defense"),
+      (3, 1) => ("+5✪", "+5 coins"),
+      (4, 0) => ("Border Growth", "5×5"),
+      (4, 1) => ("+3 Pop", "+3 population"),
       (>= 5, 0) => ("Super Unit!", TechCatalog.TroopDisplayName(state.Troops[packet.Position].Type)),
-      (>= 5, 1) => ("Park", "+1✪/turn & +250 pts"),
-      _ => ("Reward", "City Upgrade"),
+      (>= 5, 1) => ("Park", "+1 coin every turn, +250 points"),
+      _ => ("Reward", "a gift"),
     };
     Sounds?.PlayLevelUp();
     board.SpawnFloatingText(packet.Position, $"★ {label}", _gold);
@@ -392,6 +392,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     }
     else if (now.Hp < old.Hp) {
       board.SpawnFloatingText(snap.Pos, $"-{old.Hp - now.Hp}", BoardRenderer.DamageColor);
+      board.ShowHealth(snap.Pos);
     }
   }
 

@@ -259,6 +259,19 @@ public partial class ClientGameState : IMatch {
   /// <summary>Whether the server says how many units the cities of a player have. It doesn't tell it at the end either.</summary>
   public bool KnowsUnitsOf(uint owner) => IsSpectator || owner == MyPlayerId || AreTeammates(owner, MyPlayerId);
 
+  /// <summary>Where the city is that a unit comes from. Some units have none, and about the ones of the others nobody knows.</summary>
+  public Vector2I? HomeOf(Vector2I unit) =>
+    IsInside(unit) && Troops[unit] is var troop && troop.IsValid() && troop.City != 0 && KnowsUnitsOf(troop.Player) && _cityPositions.TryGetValue(troop.City, out var home) &&
+    Grid[home].Owner == (int)troop.Player ? home : null;
+
+  /// <summary>Where the units are that come from the city on a tile, as far as the player may know, the closest first.</summary>
+  public List<Vector2I> UnitsFrom(Vector2I city) {
+    if (GetCityAt(city) is not { Owner: > 0 } home || !KnowsUnitsOf((uint)home.Owner)) return [];
+    var id = (uint)Grid[city].City;
+    return [.. Troops.Troops().Where(unit => unit.Troop.City == id && unit.Troop.Player == (uint)home.Owner)
+      .Select(unit => Grid.IndexToGridPosition(unit.Index)).OrderBy(unit => (unit - city).LengthSquared())];
+  }
+
   public bool AreTeammates(uint a, uint b) =>
     a != b && GetPlayer(a) is { TeamId: > 0 } playerA && GetPlayer(b) is { } playerB &&
     playerA.TeamId == playerB.TeamId;
