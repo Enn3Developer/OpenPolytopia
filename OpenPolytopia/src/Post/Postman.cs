@@ -28,7 +28,7 @@ internal sealed record Delivery(UpdateStatus Update, Habit Habit, Obstacle Obsta
 /// game isn't started to play: a new version is tried without a window, or puts itself in the place of the old one. Everything
 /// that it does for that is in the library, see <see cref="Updater"/> and <see cref="Handover"/>.
 /// </summary>
-public partial class Postman : Node {
+internal sealed partial class Postman : Node {
   /// <summary>Seconds between a look at how far the update is and the next one.</summary>
   private const double GLANCE = 0.2;
   /// <summary>How many frames somebody has to have seen before the first screen counts.</summary>

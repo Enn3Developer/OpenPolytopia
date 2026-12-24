@@ -22,13 +22,18 @@ public sealed class Installer(Installation game, Workshop workshop, Action<strin
   public IReadOnlyList<Unit> Units(PackageCard next) {
     ArgumentNullException.ThrowIfNull(next);
     if (game.IsBundle) return [new Unit(Workshop.BUNDLE, game.NameOf(Workshop.BUNDLE), true, true)];
-    var (old, now) = (game.Card!.Files.Select(PackagePath.UnitOf).ToHashSet(), next.Files.Select(PackagePath.UnitOf).ToHashSet());
+    // On most disks a name in other letters is the same name.
+    var (old, now) = (game.Card!.Files.Select(PackagePath.UnitOf).ToHashSet(StringComparer.OrdinalIgnoreCase), next.Files.Select(PackagePath.UnitOf).ToHashSet(StringComparer.OrdinalIgnoreCase));
     // The program of the new version takes the place of the one that is running, whatever they are called.
-    string PlaceOf(string unit) => unit == next.Program || unit == game.Card.Program ? Path.GetFileName(game.Program) : unit;
-    var units = now.Select(unit => (Unit: unit, HasNew: true)).Concat(old.Where(unit => !now.Contains(unit) && PlaceOf(unit) != Path.GetFileName(game.Program)).Select(unit => (Unit: unit, HasNew: false)))
-      .Select(unit => new Unit(unit.Unit, PlaceOf(unit.Unit), Disk.Exists(Path.Combine(game.Folder, PlaceOf(unit.Unit))), unit.HasNew))
+    var program = Path.GetFileName(game.Program);
+    string NameOf(string unit) => unit == next.Program || unit == game.Card.Program ? program : unit;
+    var units = now.Select(unit => (Unit: unit, HasNew: true)).Concat(old.Where(unit => !now.Contains(unit) && NameOf(unit) != program).Select(unit => (Unit: unit, HasNew: false)))
+      .Select(unit => new Unit(unit.Unit, NameOf(unit.Unit), Disk.Exists(Path.Combine(game.Folder, NameOf(unit.Unit))), unit.HasNew))
       .Where(unit => unit.HasNew || unit.HadOld).ToList();
-    foreach (var unit in units) if (unit.HadOld && !old.Contains(unit.Name) && unit.Name != next.Program) throw new UpdateException(Trouble.InTheWay, $"{unit.Place} isn't of the game, and the new version has one too");
+    foreach (var unit in units.Where(unit => unit.HadOld && unit.HasNew)) {
+      if (!old.Contains(unit.Name) && unit.Name != next.Program) throw new UpdateException(Trouble.InTheWay, $"{unit.Place} isn't of the game, and the new version has one too");
+      if (File.Exists(NextOf(unit)) != File.Exists(PlaceOf(unit))) throw new UpdateException(Trouble.InTheWay, $"{unit.Place} is a file in one version and a folder in the other");
+    }
     return [.. units.OrderBy(unit => unit.Name == next.Program).ThenBy(unit => !unit.HasNew).ThenBy(unit => File.Exists(NextOf(unit))).ThenBy(unit => unit.Name, StringComparer.Ordinal)];
   }
 

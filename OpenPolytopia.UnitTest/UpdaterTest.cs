@@ -5,7 +5,7 @@ using Shouldly;
 using UpdateForge;
 
 /// <summary>What the updater does behind the back of who plays, and what it never does without asking.</summary>
-public sealed class UpdaterTest : IAsyncLifetime {
+public sealed class UpdaterTest : IAsyncLifetime, IDisposable {
   private readonly UpdateTestKit _kit = new();
   private readonly List<Updater> _updaters = [];
 
@@ -16,8 +16,9 @@ public sealed class UpdaterTest : IAsyncLifetime {
 
   public async Task DisposeAsync() {
     foreach (var updater in _updaters) await updater.DisposeAsync();
-    _kit.Dispose();
   }
+
+  public void Dispose() => _kit.Dispose();
 
   private Installation Game => Installation.Of(_kit.Program);
   private Workshop Workshop => new(Game);

@@ -150,6 +150,20 @@ public sealed class UpdateInstallerTest : IDisposable {
     File.WriteAllText(Path.Combine(scene.Folder, "Thanks.txt"), "a letter to grandma");
     var next = PackageCard.TryRead(Path.Combine(scene.Workshop.Next, OURS, PackageCard.NAME))!;
     Should.Throw<UpdateException>(() => scene.Installer().Units(next)).Trouble.ShouldBe(Trouble.InTheWay);
+    File.Delete(Path.Combine(scene.Folder, "Thanks.txt"));
+    scene.Installer().Units(next).Count.ShouldBe(7);
+    // Nobody knows how to go back from a folder to a file without a moment with neither of them.
+    File.Delete(Path.Combine(scene.Folder, "License.txt"));
+    Directory.CreateDirectory(Path.Combine(scene.Folder, "License.txt"));
+    Should.Throw<UpdateException>(() => scene.Installer().Units(next)).Trouble.ShouldBe(Trouble.InTheWay);
+  }
+
+  [Fact]
+  public void TestANameInOtherLettersIsNotSomebodyElses() {
+    var scene = Set(isBundle: false);
+    var next = PackageCard.TryRead(Path.Combine(scene.Workshop.Next, OURS, PackageCard.NAME))!;
+    var units = scene.Installer().Units(next with { Files = [.. next.Files.Select(file => file == "License.txt" ? "LICENSE.txt" : file)] });
+    units.Count(unit => unit.Name.Equals("license.txt", StringComparison.OrdinalIgnoreCase)).ShouldBe(1);
   }
 
   [Fact]

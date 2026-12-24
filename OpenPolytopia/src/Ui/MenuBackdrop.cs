@@ -7,17 +7,18 @@ using Godot;
 /// <summary>The table behind the menus, with a match laid out on it. All the menus share the same one, so going from one to another does not change it.</summary>
 public partial class MenuBackdrop : Node3D {
   private const float DISTANCE = 27f;
-  private const float SWING = 13f;
+  private const float YAW = 45f, SWING = 13f;
   private const float SWING_SECONDS = 70f;
-  /// <summary>With a parcel on the table one doesn't look around that much, or it would go out of sight. It takes a while to calm down.</summary>
-  private const float CALM_SWING = 4f, CALMING = 1.2f;
+  /// <summary>Whoever has a parcel on the table looks that way, and around it a little. It takes some seconds to change one's mind.</summary>
+  private const float PARCEL_VIEW = 49.5f, PARCEL_SWING = 3f, CHANGE_SECONDS = 7f;
   /// <summary>Where a parcel goes: on the cloth in front of the board, below what is written on the left.</summary>
-  private static readonly Vector3 _parcelPlace = new(5.7f, -0.44f, 18.4f);
+  private static readonly Vector3 _parcelPlace = new(6.0f, -0.44f, 18.7f);
   private const float PARCEL_YAW = 27f;
 
   private static Task<ClientGameState>? _match;
   private static double _time;
-  private static float _swing = SWING;
+  /// <summary>From 0 to 1, how much the parcel has to do with where one looks.</summary>
+  private static float _curious;
 
   /// <summary>How far the board is moved from the middle of the screen, to leave room for what is in front.</summary>
   [Export] public Vector2 Offset { get; set; }
@@ -86,9 +87,10 @@ public partial class MenuBackdrop : Node3D {
   /// <summary>Slowly from one side to the other, as if somebody were thinking about their move.</summary>
   public override void _Process(double delta) {
     _time += delta;
-    _swing = Mathf.MoveToward(_swing, _parcel == null ? SWING : CALM_SWING, (float)delta * CALMING);
-    var yaw = Mathf.DegToRad(45f + (Mathf.Sin((float)(_time * Math.Tau / SWING_SECONDS)) * _swing));
-    var view = new Basis(Vector3.Up, yaw) * new Basis(Vector3.Right, Mathf.DegToRad(Pitch));
-    _camera.Transform = new Transform3D(view, _middle + (view * new Vector3(-Offset.X, -Offset.Y, DISTANCE)));
+    _curious = Mathf.MoveToward(_curious, _parcel == null ? 0f : 1f, (float)delta / CHANGE_SECONDS);
+    var (view, swing) = (Mathf.Lerp(YAW, PARCEL_VIEW, _curious), Mathf.Lerp(SWING, PARCEL_SWING, _curious));
+    var yaw = Mathf.DegToRad(view + (Mathf.Sin((float)(_time * Math.Tau / SWING_SECONDS)) * swing));
+    var eyes = new Basis(Vector3.Up, yaw) * new Basis(Vector3.Right, Mathf.DegToRad(Pitch));
+    _camera.Transform = new Transform3D(eyes, _middle + (eyes * new Vector3(-Offset.X, -Offset.Y, DISTANCE)));
   }
 }

@@ -9,45 +9,51 @@ using UpdateForge;
 /// One version hands over to the next one, with real programs that start each other. The one that plays the part of the game is in
 /// <c>tools/UpdateForge/StandIn</c>.
 /// </summary>
-public sealed class UpdateHandoverTest : IDisposable {
-  private const string MANNERS = $"{UpdateTestKit.DATA}/{Rehearsal.MANNERS}";
+public abstract class UpdateHandoverTests : IDisposable {
+  private protected const string MANNERS = $"{UpdateTestKit.DATA}/{Rehearsal.MANNERS}";
 
-  private readonly UpdateTestKit _kit = new();
-  private readonly SortedDictionary<string, string> _old;
+  private protected readonly UpdateTestKit _kit = new();
+  private protected readonly SortedDictionary<string, string> _old;
 
-  public UpdateHandoverTest() {
+  protected UpdateHandoverTests() {
     UpdateTestKit.Make(_kit.Home, "0.1.0", ("old.txt", "0.2.0 doesn't have this any more"u8.ToArray()));
     File.WriteAllText(Path.Combine(_kit.Home, "holiday.jpg"), "not ours");
     _old = UpdateTestKit.Look(_kit.Home);
   }
 
-  public void Dispose() => _kit.Dispose();
+  public void Dispose() {
+    _kit.Dispose();
+    GC.SuppressFinalize(this);
+  }
 
-  private SortedDictionary<string, string> Home => new(UpdateTestKit.Look(_kit.Home).Where(file => !file.Key.StartsWith('.')).ToDictionary(), StringComparer.Ordinal);
-  private Workshop Workshop => new(Installation.Of(_kit.Program));
-  private static byte[] Bytes(string text) => System.Text.Encoding.UTF8.GetBytes(text);
+  private protected SortedDictionary<string, string> Home => new(UpdateTestKit.Look(_kit.Home).Where(file => !file.Key.StartsWith('.')).ToDictionary(), StringComparer.Ordinal);
+  private protected Workshop Workshop => new(Installation.Of(_kit.Program));
+  private protected static byte[] Bytes(string text) => System.Text.Encoding.UTF8.GetBytes(text);
 
   /// <summary>Somebody starts the game.</summary>
   /// <param name="isNow">Whether it restarts by itself as soon as there is something new. Without this it's put in place on the way out.</param>
   /// <param name="patience">How many seconds a new version has for its first screen.</param>
   /// <param name="stay">How many milliseconds they play.</param>
-  private Process Start(bool isNow = false, int patience = 20, int stay = 0) =>
+  private protected Process Start(bool isNow = false, int patience = 20, int stay = 0) =>
     Process.Start(new ProcessStartInfo(_kit.Program, [.. Rehearsal.Write(_kit.Server.Address, _kit.Key, _kit.LogFile, isNow, patience: patience), $"--stay={stay}"]))!;
 
-  private static void Until(Func<bool> isDone, Func<string> otherwise) {
+  private protected static void Until(Func<bool> isDone, Func<string> otherwise) {
     for (var end = DateTime.UtcNow.AddSeconds(25); DateTime.UtcNow < end; Thread.Sleep(20)) if (isDone()) return;
     throw new TimeoutException(otherwise());
   }
 
-  private void UntilLog(string line, int times = 1) => Until(() => _kit.Log.Split('\n').Count(said => said.Contains(line)) >= times, () => $"'{line}' never came:\n{_kit.Log}");
-  private void UntilTidy() => Until(() => !Workshop.Exists, () => $"The workshop is still there: {string.Join(", ", Directory.EnumerateFileSystemEntries(Installation.Of(_kit.Program).Workshop))}\n{_kit.Log}");
+  private protected void UntilLog(string line, int times = 1) => Until(() => _kit.Log.Split('\n').Count(said => said.Contains(line)) >= times, () => $"'{line}' never came:\n{_kit.Log}");
+  private protected void UntilTidy() => Until(() => !Workshop.Exists, () => $"The workshop is still there: {string.Join(", ", Directory.EnumerateFileSystemEntries(Installation.Of(_kit.Program).Workshop))}\n{_kit.Log}");
 
-  private void ShouldBe(string made) {
+  private protected void ShouldBe(string made) {
     var now = Home;
     now.Remove("holiday.jpg").ShouldBeTrue("It wasn't ours");
     now.ShouldBe(UpdateTestKit.Look(made));
   }
+}
 
+/// <summary>Everything goes as it should.</summary>
+public sealed class UpdateHandoverTest : UpdateHandoverTests {
   [Fact]
   public void TestTheNewVersionTakesOverWhenTheGameIsClosed() {
     var made = _kit.Release("0.2.0", more: ("fonts/new.ttf", Bytes("new")));
@@ -81,6 +87,35 @@ public sealed class UpdateHandoverTest : IDisposable {
     ShouldBe(made);
   }
 
+  [Fact]
+  public void TestWhatIsPutInPlaceIsLookedAtOnceMore() {
+    var made = _kit.Release("0.2.0");
+    using var game = Start(stay: 700);
+    UntilLog("DONE 0.1.0 Ready 0.2.0");
+    // An antivirus has taken something away while nobody was looking.
+    File.Delete(Path.Combine(Workshop.Next, "StandIn.dll"));
+    UntilLog("aren't what they were any more");
+    Home.ShouldBe(_old);
+    _kit.Log.ShouldNotContain("The journal is written");
+    // The next time it's put together again, and this time it gets in.
+    Start(isNow: true);
+    UntilLog("CLOSED 0.2.0");
+    UntilTidy();
+    ShouldBe(made);
+  }
+
+  [Fact]
+  public void TestTheLogDoesNotGrowForever() {
+    File.WriteAllText(_kit.LogFile, new string('x', 600_000));
+    Handover.Write(_kit.LogFile, "short again");
+    new FileInfo(_kit.LogFile).Length.ShouldBeLessThan(200);
+    Handover.Write(null, "nobody reads this");
+    Handover.Write(_kit.Home, "a folder isn't a log");
+  }
+}
+
+/// <summary>The new version is no good, or nobody lets it in.</summary>
+public sealed class UpdateComebackTest : UpdateHandoverTests {
   [Theory]
   [InlineData("crash", true), InlineData("crash", false), InlineData("hang", true)]
   public void TestAVersionThatDoesNotWorkComesBack(string manners, bool isNow) {
@@ -118,22 +153,6 @@ public sealed class UpdateHandoverTest : IDisposable {
   }
 
   [Fact]
-  public void TestNothingMovesUntilTheLastCopyIsClosed() {
-    // The first one has looked before there was anything, and is still open.
-    using var other = Start(stay: 2000);
-    UntilLog("DONE 0.1.0 Resting");
-    var made = _kit.Release("0.2.0");
-    // The one who wants to restart finds out while there is still a window to say it in.
-    Start(isNow: true).WaitForExit();
-    _kit.Log.ShouldContain("DONE 0.1.0 Ready 0.2.0 OpenTwice");
-    Home.ShouldBe(_old);
-    // It's put in place on the way out all the same, but only when the other one is gone too.
-    UntilLog("0.2.0 is in place");
-    other.HasExited.ShouldBeTrue();
-    ShouldBe(made);
-  }
-
-  [Fact]
   public void TestWhenTheSystemSaysNoNothingIsLost() {
     if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
     _kit.Release("0.2.0");
@@ -158,6 +177,25 @@ public sealed class UpdateHandoverTest : IDisposable {
     UpdateTestKit.Make(_kit.Home, "0.2.0");
     Start().WaitForExit();
     UntilTidy();
+  }
+}
+
+/// <summary>Somebody else is there, or was there before and has left things half done.</summary>
+public sealed class UpdateCrowdTest : UpdateHandoverTests {
+  [Fact]
+  public void TestNothingMovesUntilTheLastCopyIsClosed() {
+    // The first one has looked before there was anything, and is still open.
+    using var other = Start(stay: 2000);
+    UntilLog("DONE 0.1.0 Resting");
+    var made = _kit.Release("0.2.0");
+    // The one who wants to restart finds out while there is still a window to say it in.
+    Start(isNow: true).WaitForExit();
+    _kit.Log.ShouldContain("DONE 0.1.0 Ready 0.2.0 OpenTwice");
+    Home.ShouldBe(_old);
+    // It's put in place on the way out all the same, but only when the other one is gone too.
+    UntilLog("0.2.0 is in place");
+    other.HasExited.ShouldBeTrue();
+    ShouldBe(made);
   }
 
   [Fact]
@@ -216,11 +254,18 @@ public sealed class UpdateHandoverTest : IDisposable {
   }
 
   [Fact]
-  public void TestTheLogDoesNotGrowForever() {
-    File.WriteAllText(_kit.LogFile, new string('x', 600_000));
-    Handover.Write(_kit.LogFile, "short again");
-    new FileInfo(_kit.LogFile).Length.ShouldBeLessThan(200);
-    Handover.Write(null, "nobody reads this");
-    Handover.Write(_kit.Home, "a folder isn't a log");
+  public void TestWithBadLuckThereIsStillAGame() {
+    var workshop = Workshop;
+    workshop.Open();
+    // The journal says that somebody was at it, and there is nobody left who could go on, nor anything to go on with.
+    workshop.Write(new Journal("0.1.0", "0.2.0", Phase.Swapping, [new Unit("StandIn.dll", "StandIn.dll", true, true)]));
+    Start();
+    UntilLog("CLOSED 0.1.0");
+    Home.ShouldBe(_old);
+    // And a journal that nobody can read is no journal.
+    workshop.Open();
+    File.WriteAllText(Path.Combine(Installation.Of(_kit.Program).Workshop, "journal.json"), "{\"from\":");
+    Start().WaitForExit();
+    UntilLog("CLOSED 0.1.0", 2);
   }
 }

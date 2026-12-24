@@ -19,6 +19,11 @@ public sealed class Handover {
   /// <summary>What every version of the game has to understand to do its errands: the engine starts without a window.</summary>
   private static readonly string[] _quiet = ["--headless", "--"];
   private static readonly TimeSpan _glance = TimeSpan.FromMilliseconds(100);
+  /// <summary>
+  /// On Windows a program inherits the files that its parent has open, and the one that has to replace the game would hold it open
+  /// itself. Only the shell starts programs that inherit nothing.
+  /// </summary>
+  private static readonly bool _isOnItsOwn = OperatingSystem.IsWindows();
   /// <summary>How long somebody who is still playing has to leave.</summary>
   private static readonly TimeSpan _closing = TimeSpan.FromSeconds(60);
 
@@ -94,7 +99,7 @@ public sealed class Handover {
 
   private static Process Start(string program, IReadOnlyList<string> arguments, bool isGentle = false) {
     // Whoever works in a folder is in the way of who wants to move it.
-    var process = Process.Start(new ProcessStartInfo(program, arguments) { WorkingDirectory = Path.GetTempPath(), CreateNoWindow = true })!;
+    var process = Process.Start(new ProcessStartInfo(program, arguments) { WorkingDirectory = Path.GetTempPath(), CreateNoWindow = true, UseShellExecute = _isOnItsOwn })!;
     if (!isGentle) return process;
     try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }
     catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException) { }
@@ -112,6 +117,15 @@ public sealed class Handover {
   /// <param name="patience">How many seconds this version has for its first screen.</param>
   public Arrival Arrive(IReadOnlyList<string> arguments, Action letGo, int patience = Errand.USUAL_PATIENCE) {
     ArgumentNullException.ThrowIfNull(letGo);
+    try { return LookAround(arguments, letGo, patience); }
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) {
+      // Whatever is wrong with the updates, there is a game here that has just started.
+      _log($"Something is in the way: {e}");
+      return Arrival.Play;
+    }
+  }
+
+  private Arrival LookAround(IReadOnlyList<string> arguments, Action letGo, int patience) {
     if (!_workshop.Exists || _workshop.ReadJournal() is not { } journal) return Arrival.Play;
     if (_game.Card?.Version is not { } version || version != journal.From && version != journal.To) {
       // Somebody has put another version here by hand, and the journal is about files that aren't there any more.
@@ -219,7 +233,9 @@ public sealed class Handover {
       TryGoBack(trouble);
     }
     // Somebody may have come while we were busy, and they are still waiting.
-    if (play || _workshop.TakeWish()) Play(errand.Arguments ?? []).Dispose();
+    if (!play && !_workshop.TakeWish()) return;
+    try { Play(errand.Arguments ?? []).Dispose(); }
+    catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { _log($"The game doesn't start: {e.Message}"); }
   }
 
   /// <summary>Returns whether somebody still has to start the game.</summary>
@@ -313,6 +329,6 @@ public sealed class Handover {
       _log($"macOS doesn't open it ({open.ExitCode})");
       open.Dispose();
     }
-    return Process.Start(new ProcessStartInfo(_game.Program, arguments) { WorkingDirectory = _game.Folder })!;
+    return Process.Start(new ProcessStartInfo(_game.Program, arguments) { WorkingDirectory = _game.Folder, UseShellExecute = _isOnItsOwn })!;
   }
 }

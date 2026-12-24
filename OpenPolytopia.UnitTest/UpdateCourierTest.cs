@@ -106,6 +106,18 @@ public sealed class UpdateCourierTest : IDisposable {
     }
   }
 
+  [Fact]
+  public async Task TestTheWholeHasToBeRightToo() {
+    // Every piece is fine, but together they aren't the file that somebody has promised.
+    var liar = _index with { Files = [.. _index.Files.Select((file, i) => i == 0 ? file with { Sha256 = new string('a', 64) } : file)] };
+    using var courier = NewCourier();
+    using var assembler = new Assembler(liar, Next);
+    assembler.TakeWhatIsHere(_nothing, default);
+    Should.Throw<InvalidOperationException>(() => assembler.Finish(default), "Nothing has arrived yet");
+    await courier.FetchAsync(Pieces, assembler.Missing(), assembler.Receive, default);
+    Should.Throw<UpdateException>(() => assembler.Finish(default)).Trouble.ShouldBe(Trouble.Forged);
+  }
+
   [Theory]
   [InlineData(404, false, Trouble.Missing), InlineData(503, false, Trouble.Offline), InlineData(0, true, Trouble.Forged)]
   public async Task TestSomeServersAreHopeless(int status, bool lies, Trouble trouble) {

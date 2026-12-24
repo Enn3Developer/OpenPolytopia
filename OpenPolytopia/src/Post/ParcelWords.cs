@@ -55,7 +55,7 @@ internal static class ParcelWords {
     Trouble.NoRoom => "There is no room for it on the disk. Make some, and it goes on from here.",
     Trouble.NotWritable => "The game may not change anything in its own folder any more. Move it to a folder of yours.",
     Trouble.Held => "Something was holding the files of the game, maybe an antivirus. Nothing has changed, and it will try again.",
-    Trouble.Forbidden => "Your system doesn't let the game replace itself. The new one is ready: drag it over the old one, only this time.",
+    Trouble.Forbidden => "Your system doesn't let the game replace itself. Close it, and put the new one in the place of the old one by hand.",
     Trouble.InTheWay => "In the folder of the game there is something of yours, right where a new piece has to go. Give it another place.",
     Trouble.DoesNotStart => $"{New(delivery)} doesn't start on this computer. You still have {delivery.Version}, and nothing is lost.",
     Trouble.OpenTwice => "The game is open twice. Close the other one first.",

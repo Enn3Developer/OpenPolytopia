@@ -1,0 +1,43 @@
+# How the game updates itself
+
+There is no second program for it, and nothing to press. In a few words:
+
+1. **The first word.** The game asks for one small file at a fixed address of the last release, `OpenPolytopia-Update.json`. It says
+   which version it is, what it speaks with the servers, a few headlines, and what there is for each system. It's signed, and the
+   game only believes the [keys](Keys/README.md) that it knows. Nothing about who plays is sent, only the version of the game.
+2. **The pieces.** A release has an *index* for each system, with every file and the pieces that it's made of, and one file with all the
+   pieces. Files are cut where their content says so: the game cuts its own files in the same way, keeps what is the same, and
+   asks for the rest with HTTP ranges. It doesn't matter which version it comes from, and an interrupted download goes on by itself.
+3. **Next to the game.** The new version is put together in a hidden folder next to the old one, checked file by file, and started once
+   without a window: it has to say a word.
+4. **The handover.** When the game is closed the new version is started from there. It waits until nobody plays any more, swaps the
+   files, starts the game if somebody asked for it, and waits for its first screen. Every step is in a journal, and whoever
+   finds one goes on from there, also after a power cut. If the first screen never comes, everything goes back.
+
+| File | What it does |
+| --- | --- |
+| `Cutter`, `Packer`, `PackageIndex`, `PackageCard` | Cut a package into pieces, describe it, and say what belongs to it |
+| `ReleaseNews`, `Keyring`, `Feed` | The first word: who has signed it, and which addresses may be asked |
+| `Courier`, `Assembler` | Bring what is missing, and put it together with what is here |
+| `Installation`, `Workshop`, `Installer` | Where the game is, what is next to it, and how the files change places |
+| `Handover`, `Errand` | How one version starts the next one, and what it was started for |
+| `Updater` | All of it behind the back of who plays |
+
+In the game itself there is only `src/Post`: the postman, the parcel, and its window.
+
+## What it doesn't touch
+
+Only the files that are on the note inside the package (`package.json`, next to the libraries). Whatever else is in the folder stays where
+it is. A copy without that note, for example one that somebody has built, never replaces itself.
+
+## Try it
+
+A package of the game can rehearse its own update, from a small server on the same computer: once to a version that works, and
+once to one that doesn't. The CI does it with the exported game on all three systems.
+
+```sh
+dotnet run --project tools/UpdateForge -- card out --version 1.0.0 --platform linux-x64 --program OpenPolytopia.x86_64
+dotnet run --project tools/UpdateForge -- rehearse out --headless
+```
+
+What happens is written down in `updates.log`, in the folder where the game keeps its settings.
