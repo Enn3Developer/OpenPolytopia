@@ -30,6 +30,23 @@ public static class Loudness {
     return Level(audible.Where(b => Level(b) > gate).Average());
   }
 
+  /// <summary>
+  /// How loud the loudest moment of a sound is. It has the same unit as <see cref="Measure"/>, which can't say anything about
+  /// what is over in less than half a second.
+  /// </summary>
+  public static double Loudest(float[] sound, double seconds) {
+    var ear = Filter.Ear();
+    var window = Sound.Samples(seconds);
+    var heard = new double[sound.Length];
+    var (sum, top) = (0.0, 0.0);
+    for (var i = 0; i < sound.Length; i++) {
+      heard[i] = Math.Pow(ear[1].Next(ear[0].Next(sound[i])), 2);
+      sum += heard[i] - (i >= window ? heard[i - window] : 0);
+      top = Math.Max(top, sum);
+    }
+    return Level(top / window);
+  }
+
   /// <summary>The highest point of the wave between the samples too, which is where a player would clip it.</summary>
   public static double Peak(params float[][] channels) {
     const int reach = 12;

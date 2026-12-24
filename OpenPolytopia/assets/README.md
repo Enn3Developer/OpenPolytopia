@@ -1,4 +1,4 @@
-# Graphics and music
+# Graphics, music and sounds
 
 Everything on the screen belongs to one set: wooden pieces, carved with a knife and painted by hand, on a
 gaming table. Nothing is modelled in code: the game only loads the files in this folder and puts them in place.
@@ -15,6 +15,7 @@ gaming table. Nothing is modelled in code: the game only loads the files in this
 | `ui/theme.tres` | Every panel, button and text style of the interface |
 | `ui/icons/`, `ui/controls/`, `ui/fonts/` | Flat symbols, parts of the controls, and the carved font |
 | `music/` | The tunes, one `.wav` each, and who to thank for the instruments (`CREDITS.md`) |
+| `sounds/` | What is heard when something happens, one short `.wav` for each take |
 
 ## Changing a model
 
@@ -174,6 +175,30 @@ dotnet run -c Release --project tools/TuneForge -- --soundfont path/to/MuseScore
 ```
 
 `--midi some/folder` also writes the scores, for any music program to open.
+
+## Changing the sounds
+
+Everything that is heard is something that could be on that table: wood on wood, paper, water, a cup, an alarm clock, and a few
+musicians in the corner for what happens in the match. To change a sound, put another `.wav` in its place, under the same name:
+mono, as short as possible, and without silence at the beginning. `SoundManagerTest` says when something isn't right.
+
+- What is heard often was recorded more than once (`click_1`, `click_2`…): the game picks a take, never the same one twice in a row,
+  and plays it a little higher or lower than it is. How many there are is written in `TakesOf`, in `src/Game/SoundManager.cs`.
+- Animations knock by themselves when something bounces, with `PlayKnock` and a strength. That's why a single knock hardly
+  bounces: its echoes would never be on time.
+- `move`, `attack`, `kill`, `train` and `page` follow what is seen: a hop lands after 0.14 seconds, a blow after 0.09, and a page after
+  a bit more than half a second.
+- The musicians only use D, E, G and A, which all the tunes have in common: whatever is playing, they aren't out of tune.
+  Victory and defeat are free to do what they want, and lead into the tune that comes after them.
+
+They are recorded by `tools/TuneForge` too, with the same soundfont, whose drums have a lot more in them than drums. Sticks on
+sticks and mallets on hoops are the wood; what nobody has ever recorded for a soundfont (paper, bubbles, breath, china) is worked
+out one crack at a time in `Sounds/Foley.cs`. All of it goes through the same small room, and whatever touches the table makes it
+answer.
+
+```bash
+dotnet run -c Release --project tools/TuneForge -- --sounds --soundfont path/to/MuseScore_General.sf2 --force --only knock,page
+```
 
 ## The first version of the models
 
