@@ -360,6 +360,7 @@ public partial class BoardRenderer : Node3D {
     Things = GetNodeOrNull<TableTop>("Things") ?? new TableTop(_models, _room) { Name = "Things" };
     if (Things.GetParent() == null) AddChild(Things);
     _room.Glanced += Things.Refresh;
+    Things.YearBegan += TossForEverybody;
 
     _badges = GetNodeOrNull<BoardBadges>("Badges");
     if (_badges == null) {

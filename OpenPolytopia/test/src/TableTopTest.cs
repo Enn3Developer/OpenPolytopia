@@ -291,6 +291,27 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
   });
 
   [Test]
+  public void TestTheNewYearBeginsAtMidnight() {
+    Timer? Countdown(TableTop table) => table.GetChildren().OfType<Timer>().SingleOrDefault();
+    WithTable(new DateTime(2026, 12, 31, 23, 30, 0), 11, (table, _) => {
+      Countdown(table).ShouldBeNull("There is still time");
+      TableClock.Set(new DateTime(2026, 12, 31, 23, 59, 45));
+      table.Refresh();
+      table.Refresh();
+      var countdown = Countdown(table).ShouldNotBeNull();
+      countdown.WaitTime.ShouldBeInRange(13.0, 15.0);
+
+      var began = 0;
+      table.YearBegan += () => began++;
+      TableClock.Set(new DateTime(2027, 1, 1, 0, 0, 0));
+      countdown.EmitSignal(Timer.SignalName.Timeout);
+      (began, The<AlarmClock>(table).IsMoving, The<Goblets>(table).IsMoving).ShouldBe((1, true, true));
+      table.Refresh();
+      table.GetChildren().OfType<Timer>().ShouldAllBe(timer => timer.IsQueuedForDeletion(), "Once a year is enough");
+    });
+  }
+
+  [Test]
   public void TestAFingerFindsWhatIsThere() {
     var way = -IsometricCamera.View.Z;
     foreach (var (name, day) in _days) {

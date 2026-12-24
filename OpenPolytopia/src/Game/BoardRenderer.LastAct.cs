@@ -16,6 +16,7 @@ public partial class BoardRenderer {
   private const float PARTY = 2.9f;
   /// <summary>The cloth, and the edge of the tray.</summary>
   private const float CLOTH_TOP = -0.43f, TRAY_TOP = 0.155f, TRAY_WIDTH = 0.36f;
+  private static readonly Color _birch = Color.FromHtml("#D9B98A");
 
   private LastAct? _act;
   private LastAct Act {
@@ -89,10 +90,16 @@ public partial class BoardRenderer {
     }
 
     var color = TechCatalog.PlayerColor(winner);
-    Act.After(after + 0.1f, () => Act.Rain(root => new Confetti(
-      root, _models, LoadMaterial(SCENERY_MATERIAL), _room?.Direction ?? Vector3.Down, ViewOfTheTable(), HeightOf, [color, color, color.Lightened(0.35f), UiTheme.BrassLight, UiTheme.Cream, Color.FromHtml("#D9B98A")])));
+    Act.After(after + 0.1f, () => Toss(color, color, color.Lightened(0.35f), UiTheme.BrassLight, UiTheme.Cream, _birch));
     return after + PARTY;
   }
+
+  /// <summary>Somebody throws confetti over whatever can be seen of the table.</summary>
+  private void Toss(params Color[] colors) =>
+    Act.Rain(root => new Confetti(root, _models, LoadMaterial(SCENERY_MATERIAL), _room?.Direction ?? Vector3.Down, ViewOfTheTable(), HeightOf, colors));
+
+  /// <summary>A new year is not of one player more than of another.</summary>
+  private void TossForEverybody() => Toss(TechCatalog.PlayerColor(1), TechCatalog.PlayerColor(2), TechCatalog.PlayerColor(3), TechCatalog.PlayerColor(4), UiTheme.BrassLight, UiTheme.Cream);
 
   /// <summary>The capital of a player, or whatever city of theirs is known.</summary>
   internal static Vector2I? HomeOf(IMatch state, uint player) {

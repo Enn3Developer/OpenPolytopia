@@ -35,6 +35,7 @@ public partial class TableTop : Node3D {
   private float _span;
   private bool _isReading;
   private AlarmClock? _clock;
+  private Timer? _midnight;
   private Notebook? _notebook;
   private CardDeck? _cards;
 
@@ -49,6 +50,8 @@ public partial class TableTop : Node3D {
   public event Action? NotebookTouched;
   /// <summary>Somebody has touched the old map.</summary>
   public event Action? MapTouched;
+  /// <summary>The new year has just begun, and everybody at the table makes some noise.</summary>
+  public event Action? YearBegan;
 
   /// <summary>Puts everything around a board, always at the same distance from the tray. Nothing happens if it's already there.</summary>
   public void Lay(uint worldSize) {
@@ -69,12 +72,33 @@ public partial class TableTop : Node3D {
     if (now.Item2.HasFlag(Occasion.Halloween)) LayHalloween();
     if (now.Item2.HasFlag(Occasion.Spring)) LaySpring();
     _notebook?.Show(_isReading);
+    WaitForMidnight();
   }
 
   /// <summary>Has a look at the clock and at the calendar: whoever plays until after midnight finds another table.</summary>
   public void Refresh() {
     if (_laid.WorldSize > 0) Lay(_laid.WorldSize);
     _clock?.Tell(TableClock.Now);
+    WaitForMidnight();
+  }
+
+  /// <summary>Who has waited all year doesn't want to toast some seconds late.</summary>
+  private void WaitForMidnight() {
+    var now = TableClock.Now;
+    var left = (now.Date.AddDays(1) - now).TotalSeconds;
+    if (now is not { Month: 12, Day: 31 } || left > RoomLight.GLANCE * 2.0 || _midnight != null) return;
+    AddChild(_midnight = new Timer { OneShot = true, Autostart = true, WaitTime = Math.Max(0.1, left) });
+    _midnight.Timeout += Toast;
+  }
+
+  /// <summary>The clock rings, the goblets touch and the meeples hop.</summary>
+  private void Toast() {
+    _midnight?.QueueFree();
+    _midnight = null;
+    if (!IsVisibleInTree()) return;
+    _clock?.Tell(TableClock.Now);
+    foreach (var thing in _things) if (thing is AlarmClock or Goblets or Meeples) thing.Poke();
+    YearBegan?.Invoke();
   }
 
   // Hands on the table ------------------------------------------------------------------------------------------
