@@ -1,6 +1,5 @@
 namespace TuneForge.Sounds;
 
-using TuneForge.Instruments;
 using TuneForge.Kit;
 
 /// <summary>What is heard when something happens in the game.</summary>
@@ -10,12 +9,10 @@ using TuneForge.Kit;
 /// <param name="Loud">How loud its loudest fifth of a second is, in LUFS.</param>
 /// <param name="Perform">What is done in each take, counting from 0.</param>
 public sealed record Effect(string Name, int Takes, double Seconds, double Loud, Action<Take, int> Perform) {
-  /// <summary>How loud the table answers, in decibels, for what touches it; null for what doesn't.</summary>
-  public double? Table { get; init; }
   /// <summary>How much of the room is heard, in decibels under what is close to the microphone.</summary>
-  public double Room { get; init; } = -13;
+  public double Room { get; init; } = -9;
   /// <summary>Seconds for the echoes to fade away.</summary>
-  public double Echo { get; init; } = 0.5;
+  public double Echo { get; init; } = 0.45;
   /// <summary>Whether it's played by musicians: chords that are pushed like a blow would growl.</summary>
   public bool IsMusic { get; init; }
 
@@ -33,21 +30,13 @@ public static class Booth {
   private const double QUIET = -62;
   private static readonly Seat _seat = new(0.22, 0.62);
 
-  /// <summary>
-  /// The table. Whatever falls on it shakes all of it, and it answers with its own voice: that of a thick board, a cloth and
-  /// four legs.
-  /// </summary>
-  private static readonly Body _table = new(2026, [
-    (92, 8, 0.6), (131, 10, 1.0), (178, 11, 0.95), (247, 12, 0.8), (305, 13, 0.65), (392, 14, 0.55),
-  ], from: 460, gap: 58, turn: 750, slope: 1.35, sharpness: 13);
-
   /// <summary>Records one take, with a single microphone.</summary>
   public static float[] Record(Effect effect, SoundFont font, int number) {
     var take = new Take(font, effect.Seconds, new Dice(effect.Name.Aggregate((uint)number + 1, (hash, c) => (hash * 31) + c)));
     effect.Perform(take, number);
-    if (effect.Table is { } answer) take.Add(Fourier.Convolve(take.Tape, _table.Answer, loops: false), 0, answer);
     var (near, _) = Room.Place(take.Tape, _seat, loops: false);
     var (far, _) = Room.Echo(take.Tape, take.Tape, effect.Echo, loops: false);
+    Sound.Pass(far, false, Filter.LowPass(effect.IsMusic ? 7500 : 4800).Next);
     var room = effect.Room + Loudness.Loudest(near, 0.2) - Loudness.Loudest(far, 0.2);
     Sound.Add(near, far, 0, Sound.FromDecibels(room), loops: false);
 

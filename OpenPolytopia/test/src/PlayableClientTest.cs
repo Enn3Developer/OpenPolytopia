@@ -759,7 +759,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     try {
       var sound = SoundManager.Instance.ShouldNotBeNull("The sound manager must always be in the tree");
 
-      // All 17 procedural sound clips must play cleanly without throwing in headless mode.
+      // The sounds of a match must play without throwing in headless mode too: SoundManagerTest looks at them one by one.
       sound.PlayClick();
       sound.PlaySelect();
       sound.PlayMove();
@@ -1299,89 +1299,6 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     var error = image.SavePng(path);
     error.ShouldBe(Error.Ok);
     GD.Print($"Saved visual QA screenshot: {path} ({image.GetWidth()}x{image.GetHeight()})");
-  }
-
-  [Test]
-  public void TestAudioQaAllSeventeenSynthesizedClips() {
-    var host = new Node3D();
-    TestScene.AddChild(host);
-    try {
-      var sound = new SoundManager();
-      host.AddChild(sound);
-
-      var players = new List<AudioStreamPlayer>();
-      CollectNodes(sound, players);
-      players.ShouldNotBeEmpty();
-
-      (string Name, Action Play)[] clips = [
-        ("Click", () => sound.PlayClick()),
-        ("Select", () => sound.PlaySelect()),
-        ("Move", () => sound.PlayMove()),
-        ("Splash", () => sound.PlaySplash()),
-        ("Attack", () => sound.PlayAttack()),
-        ("Kill", () => sound.PlayKill()),
-        ("Convert", () => sound.PlayConvert()),
-        ("Build", () => sound.PlayBuild()),
-        ("Train", () => sound.PlayTrain()),
-        ("Tech", () => sound.PlayTech()),
-        ("Capture", () => sound.PlayCapture()),
-        ("LevelUp", () => sound.PlayLevelUp()),
-        ("Ruin", () => sound.PlayRuin()),
-        ("YourTurn", () => sound.PlayYourTurn()),
-        ("Error", () => sound.PlayError()),
-        ("Victory", () => sound.PlayVictory()),
-        ("Defeat", () => sound.PlayDefeat()),
-      ];
-      clips.Length.ShouldBe(17);
-
-      var seenStreams = new HashSet<AudioStreamWav>();
-      foreach (var (name, play) in clips) {
-        foreach (var player in players) {
-          player.Stop();
-          player.Stream = null;
-        }
-
-        play();
-
-        var activePlayer = players.SingleOrDefault(player => player.Stream != null);
-        activePlayer.ShouldNotBeNull($"SoundManager.Play{name}() did not assign a stream to any AudioStreamPlayer");
-        var wav = activePlayer!.Stream.ShouldBeOfType<AudioStreamWav>($"SoundManager.Play{name}() must use AudioStreamWav");
-        seenStreams.Add(wav).ShouldBeTrue($"SoundManager.Play{name}() reused another clip's AudioStreamWav");
-
-        wav.MixRate.ShouldBe(22050, $"{name}: MixRate must be 22050 Hz");
-        wav.Format.ShouldBe(AudioStreamWav.FormatEnum.Format16Bits, $"{name}: Format must be 16-bit PCM");
-        wav.Stereo.ShouldBeFalse($"{name}: clip must be mono");
-
-        var data = wav.Data;
-        data.Length.ShouldBeGreaterThanOrEqualTo(400, $"{name}: PCM data length must be >= 400 bytes");
-        (data.Length % 2).ShouldBe(0, $"{name}: 16-bit PCM byte length must be even");
-
-        var sampleCount = data.Length / 2;
-        double sumSquares = 0.0;
-        var maxAbs = 0;
-        short firstSample = 0;
-        short lastSample = 0;
-        for (var i = 0; i < sampleCount; i++) {
-          var sample = BitConverter.ToInt16(data, i * 2);
-          if (i == 0) firstSample = sample;
-          if (i == sampleCount - 1) lastSample = sample;
-          var abs = Math.Abs((int)sample);
-          if (abs > maxAbs) maxAbs = abs;
-          sumSquares += (double)sample * sample;
-        }
-
-        var rms = Math.Sqrt(sumSquares / sampleCount);
-        rms.ShouldBeGreaterThan(50.0, $"{name}: RMS energy {rms:F2} must be > 50.0");
-        maxAbs.ShouldBeLessThanOrEqualTo(32760, $"{name}: peak {maxAbs} exceeds clipping ceiling 32760");
-        Math.Abs((int)firstSample).ShouldBeLessThan(1200, $"{name}: start sample {firstSample} indicates start click");
-        Math.Abs((int)lastSample).ShouldBeLessThan(1200, $"{name}: end sample {lastSample} indicates end click");
-      }
-
-      seenStreams.Count.ShouldBe(17);
-    }
-    finally {
-      host.QueueFree();
-    }
   }
 
   [Test]

@@ -19,6 +19,14 @@ public sealed class Take(SoundFont font, double seconds, Dice dice) {
   private const double MOMENT = 0.05;
   private const double USUAL = -20;
 
+  /// <summary>
+  /// The table. Whatever falls on it shakes all of it, and it answers with a voice of its own: that of a thick board under a
+  /// cloth, which is low, has no clear note and is over soon.
+  /// </summary>
+  private static readonly Body _table = new(2026, [
+    (68, 4, 0.8), (104, 5, 1.0), (151, 6, 0.85), (207, 7, 0.55), (283, 8, 0.45), (361, 8, 0.40),
+  ], from: 430, gap: 47, turn: 620, slope: 1.2, sharpness: 8);
+
   private readonly float[] _tape = new float[Sound.Samples(seconds)];
   private int _count;
 
@@ -47,6 +55,10 @@ public sealed class Take(SoundFont font, double seconds, Dice dice) {
     instrument.Play(notes, sound, false, dice.Branch(_count++));
     return Add(sound, 0, loud);
   }
+
+  /// <summary>Has the table answer to everything that has touched it so far, which is everything on the tape.</summary>
+  /// <param name="loud">How loud it is, in decibels.</param>
+  public Take Shake(double loud) => Add(Fourier.Convolve(_tape, _table.Answer, loops: false), 0, loud);
 
   /// <summary>Puts any other sound on the tape, with the same knobs as <see cref="Hit"/>.</summary>
   public Take Add(float[] sound, double at, double loud, double lasts = 0, double above = 0, double below = 0) {

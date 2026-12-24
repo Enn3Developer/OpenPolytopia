@@ -84,6 +84,8 @@ public static class Foley {
       var radius = 0.0005 + (0.0019 * Math.Pow(dice.Next(), 1.7));
       Bubble(sound, at, radius, 1.5 * Math.Pow(dice.Next(), 1.3), 0.03 + (0.09 * dice.Next()), dice);
     }
+    // The last ones are late, and alone.
+    for (var i = 0; i < 4; i++) Bubble(sound, seconds * (0.50 + (0.12 * i) + (0.07 * dice.Next())), 0.0008 + (0.0010 * dice.Next()), 0.9 - (0.15 * i), 0.08, dice);
     return sound;
   }
 
