@@ -152,19 +152,26 @@ The tunes follow an evening around the table, from the box to the box:
 | One More Turn | During a match | A marimba that keeps the wheel turning |
 | Firewood | During a match | A guitar, a flute and a cello, late in the evening |
 | The Painted Sea | During a match | Slow circles over long chords, never quite on the ground |
+| Sleep on It | When it's dark, in the menus and during a match | A piano and a guitar around a candle, and a hand that hovers over the board until the last bar |
+| Happily Snowed In | From 8 December to 6 January, in the menus and during a match | A round dance with sleigh bells, for a night when nobody can go home |
 | Splinters | When the player gets into a real fight, until things calm down | The main theme in minor, over a drum like a heartbeat |
 | Last Piece Standing | After a victory | The main theme out loud |
 | Back in the Box | After a defeat | The same theme from the other side of the table |
 
-The three of a match take turns in no special order, with some quiet in between.
+The tunes of a match take turns, with some quiet in between: those of the night and of the holidays go first, the others
+come in no special order, and none is heard again before all the others. Nobody stops in the middle of a tune because it's
+getting dark. It's dark when it is on the table, so whoever stops the clock with *Light* in the settings has stopped it for
+the music too.
 
 To change one, put another `.wav` in its place, under the same name. To add one, or to call it something else, change
-the list at the top of `src/Game/MusicPlayer.cs`. The title that players see in the settings is saved inside the file:
+the list at the top of `src/Game/MusicPlayer.cs`, or the one in `src/Game/Playlist.cs` if it belongs to some hours or to
+some days. The title that players see in the settings is saved inside the file:
 it is the *title* tag, which any audio editor can write.
 
 Opening the Box and Splinters go on until something else is played: they have a loop saved in the file, the way most
-audio editors do, and Godot finds it by itself (*Loop Mode: Detect From WAV* in the import settings). The others have
-none, and simply end. Tunes are about as loud as each other (-20 LUFS): the rest is up to the volume in the settings.
+audio editors do, and Godot finds it by itself (*Loop Mode: Detect From WAV* in the import settings). When there is
+something else to play, at night for example, they go round twice and leave room for it. The others have no loop, and
+simply end. Tunes are about as loud as each other (-20 LUFS): the rest is up to the volume in the settings.
 
 They were written with `tools/TuneForge`, a small program that plays its own scores. Like the one for the models, it is
 not needed by the game and leaves alone the files that exist, unless it gets `--force`. Most of its instruments come

@@ -33,6 +33,17 @@ public sealed class Part(string name, Voice voice, int beatsPerBar, Seat seat, d
   /// swells while it lasts instead of from one note to the next.
   /// </summary>
   public bool Holds { get; init; }
+  /// <summary>Whether its players are the two microphones of a single one: a piano is wider than whoever plays it.</summary>
+  public bool IsWide { get; init; }
+  /// <summary>How freely it plays, 1 being somebody who has the others to follow: from there on it takes its time, see <see cref="Performer"/>.</summary>
+  public double Freedom { get; init; } = 1;
+  /// <summary>How strong the notes of a chord are under the one on top, which is the one that sings.</summary>
+  public double Under { get; init; } = 1;
+  /// <summary>
+  /// Beats for which notes ring on after their time, as under the pedal of a piano: never into the next chord, and never
+  /// over one of their neighbors.
+  /// </summary>
+  public double Pedal { get; init; }
   /// <summary>Whether its notes are part of the harmony; those of a drum are not.</summary>
   public bool IsPitched => Role != Role.Beat;
 
