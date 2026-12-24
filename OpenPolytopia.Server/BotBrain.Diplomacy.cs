@@ -74,13 +74,6 @@ public static partial class BotBrain {
     (game.OwnedCities(playerId) * 5.0) + game.Troops.Troops().Where(e => e.Troop.Player == (uint)playerId)
       .Sum(e => (game.Troops[e.Troop.Type].Cost + 1.0) * e.Troop.Hp / Math.Max(1.0, game.MaxHpAt(game.Grid.IndexToGridPosition(e.Index))));
 
-  /// <summary>The bot's cities with enemies around and nobody inside.</summary>
-  private static List<Vector2I> CitiesInDanger(BotTurn turn) {
-    var game = turn.Game;
-    return [.. game.CityIdsOf(turn.BotId).Select(id => game.Grid.IndexToGridPosition(game.Cities.GetIndex(id)))
-      .Where(city => !(game.Troops[city].IsValid() && game.Troops[city].Player == (uint)turn.BotId) && EnemiesNear(turn, city, NEARBY) > 0)];
-  }
-
   /// <summary>What a unit and an enemy can do to each other as they are now, and from how far away.</summary>
   private readonly record struct Duel(Vector2I Enemy, int Reach, double Gain, double Blow);
 
