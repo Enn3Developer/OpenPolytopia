@@ -39,7 +39,9 @@ internal sealed class Spreads {
 
   public Spreads(Almanac book) {
     var lessons = book.In(Chapter.Rules).Select(entry => entry.Id).ToList();
-    Begin(book, Chapter.Rules, ([new Shelf("", lessons[..(lessons.Count / 2)])], [new Shelf("", lessons[(lessons.Count / 2)..])]));
+    // The title of the chapter takes the room of one of them.
+    var turn = (lessons.Count - 1) / 2;
+    Begin(book, Chapter.Rules, ([new Shelf("", lessons[..turn])], [new Shelf("", lessons[turn..])]));
 
     Shelf Units(string title, IEnumerable<TroopType> types) => new(title, [.. types.Select(Almanac.IdOf)]);
     Shelf Works(string title, IEnumerable<BuildingType> types) => new(title, [.. types.Select(Almanac.IdOf)]);

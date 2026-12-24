@@ -287,7 +287,7 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
   }
 
   /// <summary>Lessons have an order: a number says which one comes next.</summary>
-  private VBoxContainer Lines(IReadOnlyList<string> lessons) => Ui.Column(6, [.. lessons.Select(id => {
+  private VBoxContainer Lines(IReadOnlyList<string> lessons) => Ui.Column(4, [.. lessons.Select(id => {
     var number = Ui.Text($"{Spreads.Shared.PlaceOf(id) - Spreads.Shared.BeginningOf(Chapter.Rules)}", "Number", Chapter.Rules.PaintOf(), HorizontalAlignment.Center);
     number.CustomMinimumSize = new Vector2(30f, 0f);
     var content = Ui.Margin(8, 0, 10, 0, Ui.Row(10, number, Ui.Token(_plates.TokenOf(id), 40f), Ui.Text(book[id]!.Name, "Strong").Sized(19)));

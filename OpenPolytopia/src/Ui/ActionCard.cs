@@ -28,7 +28,13 @@ internal sealed partial class ActionCard : Control {
 
   public ActionCard() : this("", UiTheme.Icon("star"), MAX_WIDTH, UiTheme.PaperShade, null) { }
 
+  /// <param name="name">What it does.</param>
+  /// <param name="picture">What it gives.</param>
+  /// <param name="width">How wide it is: names of cards next to each other share the room.</param>
+  /// <param name="ground">The color behind the picture.</param>
   /// <param name="played">What happens when it is played; null when it cannot be.</param>
+  /// <param name="tooltip">What there is to know about it.</param>
+  /// <param name="special">Whether it stands out among the others.</param>
   public ActionCard(string name, Texture2D picture, float width, Color ground, Action? played, string tooltip = "", bool special = false) {
     (_width, _available) = (width, played != null);
     MouseFilter = MouseFilterEnum.Pass;

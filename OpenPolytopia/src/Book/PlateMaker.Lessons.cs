@@ -58,6 +58,12 @@ internal sealed partial class PlateMaker {
       }
       case Lessons.WINNING:
         return On("..", "..").Put("tokens/trophy", 0, 0, 0.05f, 0.05f, 45f, 2.3f, 0.48f).Unit(TroopType.Knight, 1, 0, SIDEWAYS + 20f).Unit(TroopType.Archer, 0, 1, FACING).Unit(TroopType.Giant, 1, 1, FACING, dx: 0.1f, dz: 0.1f);
+      case Lessons.HOME:
+        return On(" ").Put("tokens/robot", 0, 0, -0.80f, 0.30f, 62f, 2.4f, 0.40f).Put("tokens/robot", 0, 0, 0.30f, -0.80f, 28f, 2.4f, 0.40f).Put("tokens/stool", 0, 0, -0.62f, -0.62f, 45f, 2.5f, 0.52f)
+          .Put("table/cards", 0, 0, 0.55f, 0.35f, 45f, 0.8f).Put("table/mug", 0, 0, -0.10f, 0.80f, 120f, 0.7f);
+      case Lessons.COMPANY:
+        return On(" ").Put("tokens/face_laugh", 0, 0, -0.70f, 0.20f, 52f, 2.4f, 0.42f).Put("tokens/face_wow", 0, 0, 0.20f, -0.70f, 38f, 2.4f, 0.42f).Put("tokens/heart", 0, 0, 0.50f, 0.50f, 45f, 1.7f, 0.32f)
+          .Put("table/meeples", 0, 0, -0.35f, 1.00f, 20f, 1.1f).Put("table/coins", 0, 0, 1.05f, -0.25f, 20f, 0.8f);
       default:
         return On(" ").Put("table/mug", 0, 0, -0.75f, -0.45f, 200f, 0.9f).Put("table/cards", 0, 0, 0.75f, -0.75f, 30f, 0.9f).Put("table/meeples", 0, 0, -0.35f, 0.75f, 20f, 1.15f).Put("table/die", 0, 0, 0.55f, 0.35f, 34f, 0.9f)
           .Put("tokens/hourglass", 0, 0, 0.05f, -0.15f, 45f, 2.4f, 0.46f).Put("table/coins", 0, 0, 1.15f, -0.05f, 20f, 0.8f);

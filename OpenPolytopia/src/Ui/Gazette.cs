@@ -26,7 +26,7 @@ internal sealed partial class Gazette : Control {
     new(() => DayCalendar.Picture(13), "One match a day", "The same land, the same tribe and one try for everybody. Mondays are kind. Saturdays are not."),
     new(() => PortraitStudio.Token("face_laugh"), "Faces fly across the table", "Laughing, crying, furious, or a duck. When words aren't enough press E, and throw one."),
     new(() => PortraitStudio.Token("hourglass"), "What did I miss?", "Come back to a match and see what they did to you, move by move, from where you left it."),
-    new(() => PortraitStudio.Token("book"), "Rules found in the box", "They were under the pieces all the time. Press F1 wherever you are, and read what the piece in front of you can do."),
+    new(() => PortraitStudio.Token("rulebook"), "Rules found in the box", "They were under the pieces all the time. Press F1, or ?, wherever you are, and read what the piece in front of you can do."),
     new(() => PortraitStudio.Model("table/mug", UiTheme.Sea), "Table comes alive", "It gets dark when it gets dark. Things can be touched, and somebody has decorated for the holidays."),
   ];
 

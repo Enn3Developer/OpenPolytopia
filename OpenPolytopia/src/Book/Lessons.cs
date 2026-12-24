@@ -11,7 +11,8 @@ using Common.Gameplay;
 /// </summary>
 internal static class Lessons {
   public const string TURN = "rules/turn", MOVING = "rules/moving", FOG = "rules/fog", VILLAGES = "rules/villages", GROWING = "rules/growing", GIFTS = "rules/gifts", LEARNING = "rules/learning",
-    TRAINING = "rules/training", FIGHTING = "rules/fighting", TRADE = "rules/trade", PEACE = "rules/peace", MONUMENTS = "rules/monuments", WINNING = "rules/winning", TABLES = "rules/tables";
+    TRAINING = "rules/training", FIGHTING = "rules/fighting", TRADE = "rules/trade", PEACE = "rules/peace", MONUMENTS = "rules/monuments", WINNING = "rules/winning", TABLES = "rules/tables",
+    HOME = "rules/home", COMPANY = "rules/company";
 
   public static IEnumerable<RuleEntry> All(Almanac book) {
     static RuleEntry Lesson(string id, string name, string story, string keywords, params Section[] sections) => new(id, Chapter.Rules, name, "How to play", story) {
@@ -70,7 +71,7 @@ internal static class Lessons {
     yield return Lesson(TRAINING, "New units", "Click a city of yours: the cards are the units it can train. A new one has to wait for the next turn.", "train recruit heal health recover veteran capacity room",
       new Section("Room", new Words("A city has room for one unit more than its level, and nobody can be trained while somebody stands in it.")),
       new Section("Rest", new Words("A unit that does nothing all turn gets health back: 4 on your land, 2 anywhere else.")),
-      new Section("Veterans", new Words($"After {TileActions.KILLS_TO_PROMOTE} victories a unit can become a veteran: all its health back, and {TroopManager.VETERAN_HP} more than before.")));
+      new Section("Veterans", new Words($"After {TileActions.KILLS_TO_PROMOTE} victories a unit can become a veteran: all its health back, {TroopManager.VETERAN_HP} more than before, and a name of its own.")));
 
     yield return Lesson(FIGHTING, "Fighting", "Red rings mark the enemies in reach. Rest the pointer on one: the numbers say how it would end for both.", "attack defense damage combat war strike retaliation bonus cover",
       new Section("How hard it hits", new Words($"Attack against defense, and who is hurt does less of both. Whoever survives strikes back, if it can reach. Between two healthy Warriors, the first deals {blow} and gets {back} back.")),
@@ -78,7 +79,8 @@ internal static class Lessons {
         new Fact("×1.5", "in forests with Archery, on mountains with Climbing, on water with Aquatism"),
         new Fact("×1.5", "in a city of its own, for units that Fortify"),
         new Fact("×4", "in the same city, with a wall")),
-      new Section("After a victory", new Words("Whoever wins from the next tile takes the place of the loser.")));
+      new Section("After a victory", new Words("Whoever wins from the next tile takes the place of the loser.")),
+      new Section("Before it's too late", new Words("Click an enemy to see where it can go, and whom it can reach.")));
 
     yield return Lesson(TRADE, "Roads, ports and trade", "A city that is joined to your capital trades with it: one more person in both.", "road port bridge connect ship embark raft market trade route",
       new Section("By land", new Words("From road to road units go twice as far, and forests don't stop them."), new Cards([To(BuildingType.Road, Price(BuildingType.Road)), To(BuildingType.Bridge, Price(BuildingType.Bridge))])),
@@ -105,10 +107,26 @@ internal static class Lessons {
       new Section("What is worth points", [.. Worth().Select(worth => new Fact($"{worth.Points}", worth.What))]));
 
     yield return Lesson(TABLES, "Tables and clocks", "Every match starts at a table. Press New match, change what you like, add some bots, or wait for somebody to sit down.", "lobby clock timer live hours bot team seat host",
-      new Section("Two clocks",
+      new Section("Clocks",
         new Fact("Live", "for those who are all there. You begin with a minute, and every turn adds 8 seconds, 12 for each city and 1 for each unit. Late three times, and you are out."),
-        new Fact("24 hours each", "for those who also have a life. When somebody is late the others can skip the turn, or free the chair.")),
+        new Fact("24 hours each", "for those who also have a life. When somebody is late the others can skip the turn, or free the chair."),
+        new Fact("No clock", "on this computer, where nobody is in a hurry.")),
       new Section("While you are away", new Words("The match goes on without you. It waits for you in the lobby, under Your games.")));
+
+    yield return Lesson(HOME, "On this computer", "No internet, no account, and always a bot who wants to play. Friends are even better, if they fit on the sofa.", "offline alone solo bots friends couch sofa pass chair lid daily today calendar",
+      new Section("Who can sit down",
+        new Fact("Bots", "each has a name, a temper and something to say"),
+        new Fact("Friends", "press Add Friend at a table, and share the chair")),
+      new Section("Passing the chair", new Words("When the turn goes to a friend the lid comes down on the board, so that nobody can peek. Whoever is next lifts it.")),
+      new Section("Today's match", new Words("There is a new one every day, with a map and rivals of its own. You have one try, and Mondays are much kinder than Saturdays. Every server has one too, the same for everybody.")));
+
+    yield return Lesson(COMPANY, "Good company", "Half of a match happens around the board, and nobody keeps the score of that half.", "tokens throw emote reaction laugh advice help hint picture photo screenshot missed news replay skip ping",
+      new Section("What there is to do",
+        new Fact("Tokens", "throw one on the table to say what you think. Bots throw back"),
+        new Fact("Advice", "in a match against bots, one of them tells you what it would do"),
+        new Fact("Pictures", "of the table as it is now, on good paper")),
+      new Section("What you have missed", new Words("When you come back you see what the others did in the meantime. Space goes straight to now.")),
+      new Section("Keys", new Keys(("E", "Choose a token"), ("H", "Ask for advice"), ("P", "Take a picture"), ("Alt + click", "Point at a tile for your team"))));
   }
 
   /// <summary>What a score is made of, the small things first.</summary>
