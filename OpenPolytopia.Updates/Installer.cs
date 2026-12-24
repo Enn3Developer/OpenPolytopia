@@ -104,7 +104,9 @@ public sealed class Installer(Installation game, Workshop workshop, Action<strin
       }
       else Step($"{unit.Place} is kept", () => Disk.Move(place, before));
     }
-    if (unit.HasNew && Disk.Exists(next)) Step($"{unit.Place} is new", () => Disk.Move(next, place, _breath));
+    // Somebody may have clicked on the old program a moment ago, and it takes a while until they see that they have to leave.
+    var isGone = unit.HadOld && !Disk.Exists(place);
+    if (unit.HasNew && Disk.Exists(next)) Step($"{unit.Place} is new", () => Disk.Move(next, place, isGone ? _breath : null));
   }
 
   /// <summary>Lets two folders change places at once, if this disk can do it.</summary>
@@ -155,7 +157,7 @@ public sealed class Installer(Installation game, Workshop workshop, Action<strin
       }
       if (!HaveChanged(unit, place, before, place)) {
         Step($"{unit.Place} goes away", () => GiveAway(place, next));
-        Step($"{unit.Place} is the old one", () => Disk.Move(before, place, _breath));
+        Step($"{unit.Place} is the old one", () => Disk.Move(before, place));
         return;
       }
     }
