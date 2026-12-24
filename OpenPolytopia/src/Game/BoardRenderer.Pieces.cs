@@ -18,11 +18,14 @@ public partial class BoardRenderer {
   private const int MAX_LABEL_POOL_SIZE = 256;
 
   private const float PICKED_LINE = 4f, FAMILY_LINE = 3.2f;
+  /// <summary>How far behind a piece its line has to be to go around it, and not between its parts.</summary>
+  private const float AROUND = 0.26f;
   /// <summary>How deep pieces stand in the water of flooded land: whose they are is written on the edge of their base.</summary>
   private const float DIP = 0.012f;
 
   private static readonly StringName _ink = "ink";
   private static readonly StringName _line = "line";
+  private static readonly StringName _behind = "behind";
   private static readonly StringName _poison = "poison";
   private static readonly Color _readyColor = Color.FromHtml("#FFE9A8");
   private static readonly Color _targetLine = Color.FromHtml("#FF5A4A");
@@ -248,6 +251,7 @@ public partial class BoardRenderer {
     foreach (var mesh in meshes) {
       mesh.SetInstanceShaderParameter(_ink, line?.Ink ?? default(Variant));
       mesh.SetInstanceShaderParameter(_line, line?.Line ?? default(Variant));
+      mesh.SetInstanceShaderParameter(_behind, line == null ? default(Variant) : AROUND);
     }
   }
 
