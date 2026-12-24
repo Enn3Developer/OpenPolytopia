@@ -268,7 +268,9 @@ public sealed class UpdaterTest : IAsyncLifetime, IDisposable {
       updater.Agree();
       updater.CountPieces();
       await Task.Delay(100);
-      (updater.Status.Stage, updater.Leave()).ShouldBe((Stage.Found, false));
+      // Whoever is asked something has another look first, and some computers take their time.
+      (await UntilAsync(updater, status => status.Stage != Stage.Looking)).Stage.ShouldBe(Stage.Found);
+      updater.Leave().ShouldBeFalse();
       HasFetched("all.index").ShouldBeFalse("Nothing is brought that can't be used");
     }
     finally { File.SetUnixFileMode(_kit.Home, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }

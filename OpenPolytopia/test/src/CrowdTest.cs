@@ -345,17 +345,24 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
   }
 
   private static Rect2 Area(Control sign) => new(sign.Position, sign.Size * sign.Scale);
-  /// <summary>Whether the signs have looked for a place since the camera got here, and have got there.</summary>
-  private static bool HaveSettled(BoardRenderer board, Camera3D camera) => Field<float>(Badges(board), "_roomZoom") == camera.Size && !Field<bool>(Badges(board), "_sliding");
+
+  /// <summary>Lets the signs look for a place where the camera is now, and go there. It doesn't wait for frames: the CI has very few of them.</summary>
+  private static void Settle(BoardRenderer board, Camera3D camera) {
+    var badges = Badges(board);
+    for (var start = Time.GetTicksMsec(); Field<float>(badges, "_roomZoom") != camera.Size || Field<bool>(badges, "_sliding");) {
+      badges._Process(0.05);
+      (Time.GetTicksMsec() - start).ShouldBeLessThan(3000ul, "The signs never stop");
+    }
+  }
 
   /// <summary>From far away there is no room for all the names: the capital keeps its own.</summary>
   [Test]
   public async Task TestNamesNeverCoverEachOther() {
     var state = NewState();
-    await WithBoard(state, async (board, camera) => {
+    await WithBoard(state, (board, camera) => {
       foreach (var size in (float[])[9.5f, 16f, 24f, 34f, 48f]) {
         camera.Size = size;
-        await Until(() => HaveSettled(board, camera), "The signs never stop");
+        Settle(board, camera);
         var signs = ((Vector2I[])[_home, _colony, _theirs, _friends]).Select(city => Area(SignOf(board, city))).ToList();
         for (var i = 0; i < signs.Count; i++) {
           for (var k = i + 1; k < signs.Count; k++) signs[i].Grow(-1.5f).Intersects(signs[k].Grow(-1.5f)).ShouldBeFalse($"{signs[i]} and {signs[k]} at {size}");
@@ -364,8 +371,9 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
       }
       NameOf(board, _colony).ShouldBe(0f, "There is no room for both");
       camera.Size = 9.5f;
-      await Until(() => HaveSettled(board, camera), "The signs never stop");
+      Settle(board, camera);
       NameOf(board, _colony).ShouldBe(1f, "Close enough again");
+      return Task.CompletedTask;
     });
   }
 
