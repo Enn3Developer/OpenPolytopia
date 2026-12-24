@@ -83,6 +83,23 @@ public class TribesTest {
   }
 
   [Fact]
+  public void TestDiplomatsAlsoHearOfTheLighthouse() {
+    var pieces = BuildPieces();
+    var corner = P(7, 0);
+    pieces.Cities.ModifyCity(pieces.CapitalIds[1], (ref CityData c) => c.Capital = false);
+    var id = pieces.Cities.RegisterCity(corner);
+    pieces.Grid.ModifyTile(corner, (ref Tile t) => (t.Kind, t.Modifier, t.Owner) = (TileKind.Village, (int)VillageTileModifier.City, 2));
+    pieces.Cities.ModifyCity(id, (ref CityData c) => (c.Capital, c.Owner, c.Level) = (true, 2, 1));
+    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree, [new Player(TribeType.Imperius, 1), new Player(TribeType.Bardur, 2)]);
+    game.Start();
+    var (mine, people) = (game[1]!, PeopleOf(game));
+    mine.MetPlayers.Add(2);
+    Teach(game, 1, TechIds.STRATEGY, TechIds.DIPLOMACY);
+    game.EndTurn(1);
+    (mine.ExploredTiles.Contains(game.Grid.GridPositionToIndex(corner)), System.Numerics.BitOperations.PopCount(mine.Lighthouses), PeopleOf(game)).ShouldBe((true, 1, people + 1));
+  }
+
+  [Fact]
   public void TestElyrionBuildSanctuariesWhereverTheyLike() {
     var game = NewDuel(TribeType.Elyrion);
     game[1]!.TechTree.ResearchedIds().ShouldBe(["forest_magic"]);

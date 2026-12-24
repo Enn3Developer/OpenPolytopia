@@ -141,6 +141,7 @@ public partial class Game {
     });
 
     var claimedTiles = ClaimTerritory(position, cityId, player.Id);
+    if (player.Tribe == TribeType.Cymanti) TakeOverFarms(cityId);
     RevealAround(player, position, radius: 1);
     MoveIntoCity(position, cityId);
     SpendTurn(position);
@@ -155,6 +156,16 @@ public partial class Game {
     }
 
     return new CaptureResult(GameActionResult.Ok, cityId, previousOwnerId, eliminatedPlayer, claimedTiles);
+  }
+
+  /// <summary>What was a farm goes on as fungi. They are as tall as the people that the farm has already brought: those don't come twice.</summary>
+  private void TakeOverFarms(uint cityId) {
+    for (var index = 0u; index < Grid.Size * Grid.Size; index++) {
+      if (Grid[index] is not { Kind: TileKind.Field, Building: (int)FieldTileBuilding.Farm } tile || tile.City != (int)cityId) continue;
+      if (tile.GetCustomData<SiteData>() is not { Level: 0 } site) continue;
+      site.Level = Buildings[BuildingType.Farm]?.Population ?? 1;
+      Grid.ModifyTile(index, (ref Tile t) => t.SetCustomData(site));
+    }
   }
 
   /// <summary>Without Polaris there is nobody left to keep the land around a city frozen.</summary>
@@ -214,10 +225,10 @@ public partial class Game {
     return levelsGained;
   }
 
-  /// <summary>People leave when what fed them is gone; a city never shrinks below its level.</summary>
+  /// <summary>People leave when what fed them is gone. The city keeps its level, and owes the ones that it doesn't have.</summary>
   private void LosePopulation(uint cityId, uint amount) {
     if (amount == 0 || cityId == 0) return;
-    Cities.ModifyCity(cityId, (ref CityData city) => city.Population = Math.Max(0, city.Population - (int)amount));
+    Cities.ModifyCity(cityId, (ref CityData city) => city.Population -= (int)amount);
   }
 
   private void EnqueueCityReward(uint cityId, int rewardTier) {

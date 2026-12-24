@@ -178,6 +178,17 @@ public class WaterwaysTest {
     game.Attack(1, _here, P(5, 3)).Result.ShouldBe(GameActionResult.TroopAlreadyAttacked);
     NextRound(game);
     game.Attack(1, _here, P(5, 4)).Result.ShouldBe(GameActionResult.NoTarget);
+    // Nobody waters the garden of somebody they have promised to leave alone.
+    game.Grid.ModifyTile(P(4, 5), (ref Tile t) => t.Owner = 2);
+    game[1]!.MetPlayers.Add(2);
+    game[2]!.MetPlayers.Add(1);
+    foreach (var id in new[] { 1, 2 }) Teach(game, id, TechIds.CLIMBING, TechIds.HUNTING, TechIds.STRATEGY, TechIds.DIPLOMACY);
+    Combat.CanDrench(game, 1, _here, P(4, 5)).ShouldBeTrue();
+    game.PerformDiplomacyAction(1, 2, DiplomacyAction.OfferPeace).ShouldBe(GameActionResult.Ok);
+    game.EndTurn(1);
+    game.PerformDiplomacyAction(2, 1, DiplomacyAction.AcceptPeace).ShouldBe(GameActionResult.Ok);
+    game.EndTurn(2);
+    game.Attack(1, _here, P(4, 5)).Result.ShouldBe(GameActionResult.NoTarget);
     // Nobody finds out what is in the fog by throwing water at it.
     game[1]!.ExploredTiles.Remove(game.Grid.GridPositionToIndex(P(5, 3)));
     game.Attack(1, _here, P(5, 3)).Result.ShouldNotBe(GameActionResult.Ok);
@@ -201,7 +212,6 @@ public class WaterwaysTest {
     game.Troops[_here].Type.ShouldBe(TroopType.Raft);
     game.PerformTileAction(1, _here, TileActionKind.Disembark).ShouldBe(GameActionResult.TroopAlreadyActed);
     NextRound(game);
-    game.PerformTileAction(1, _here, TileActionKind.Drain).ShouldBe(GameActionResult.WrongTile);
     game.PerformTileAction(1, _here, TileActionKind.Disembark).ShouldBe(GameActionResult.Ok);
     (game.Troops[_here].Type, game.CarriedTypeAt(_here)).ShouldBe((TroopType.Swordsman, null));
     game.PerformTileAction(1, _here, TileActionKind.Disembark).ShouldBe(GameActionResult.InvalidTroopType);
@@ -211,6 +221,19 @@ public class WaterwaysTest {
     game.PerformTileAction(1, P(2, 4), TileActionKind.Disembark).ShouldBe(GameActionResult.WrongTile);
     game.MoveTroop(1, P(2, 4), P(2, 3)).ShouldBe(GameActionResult.Ok);
     game.Troops[P(2, 3)].Type.ShouldBe(TroopType.Warrior);
+  }
+
+  [Fact]
+  public void TestACrewCanPullThePlug() {
+    var game = NewDuel(TribeType.Kickoo, TribeType.Aquarion);
+    Soak(game, _here, _there);
+    game.Troops.SpawnTroop(_here, 1, 0, TroopType.Scout);
+    game.PerformTileAction(1, _here, TileActionKind.Drain).ShouldBe(GameActionResult.Ok);
+    // They get off with their turn behind them.
+    (game.GetOverlay(_here), game.Troops[_here].Type, game.Troops[_here].Moved, game.Troops[_here].Attacked).ShouldBe((TileOverlay.None, TroopType.Warrior, true, true));
+    // Whatever has nobody on board stays where it can swim.
+    game.Troops.SpawnTroop(_there, 1, 0, TroopType.Raychi);
+    game.PerformTileAction(1, _there, TileActionKind.Drain).ShouldBe(GameActionResult.InvalidTroopType);
   }
 
   [Fact]

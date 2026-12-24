@@ -66,6 +66,10 @@ public partial class Game {
         break;
       case TileActionKind.Drain:
         SetOverlay(position, TileOverlay.None);
+        if (Troops[Troops[position].Type].Skills.HasSkill(Skill.Carry)) {
+          Disembark(player, position);
+          RevealAround(player, position, VisionRadiusAt(position, Troops[position].Type));
+        }
         SpendTurn(position);
         break;
       case TileActionKind.Disembark:

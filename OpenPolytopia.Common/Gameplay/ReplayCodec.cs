@@ -153,7 +153,9 @@ internal sealed class ReplayCodec {
       if (changes.HasFlag(PlayerField.Score)) PutSigned(writer, player.Score - old.Score);
       if (changes.HasFlag(PlayerField.Alive)) writer.Write(player.Alive);
       if (changes.HasFlag(PlayerField.Techs)) {
-        var added = player.ResearchedTechs.Except(old.ResearchedTechs).ToList();
+        // Nobody forgets anything, unless the rules have changed in the meantime: then a name that is empty starts the list again.
+        List<string> added = [.. player.ResearchedTechs.Except(old.ResearchedTechs)];
+        if (old.ResearchedTechs.Except(player.ResearchedTechs).Any()) added = ["", .. player.ResearchedTechs];
         Put(writer, (uint)added.Count);
         foreach (var tech in added) writer.Write(tech);
       }
@@ -177,7 +179,10 @@ internal sealed class ReplayCodec {
       if (changes.HasFlag(PlayerField.Score)) player.Score += GetSigned(reader);
       if (changes.HasFlag(PlayerField.Alive)) player.Alive = reader.ReadBoolean();
       if (changes.HasFlag(PlayerField.Techs)) {
-        for (var left = Get(reader); left > 0; left--) player.ResearchedTechs.Add(reader.ReadString());
+        for (var left = Get(reader); left > 0; left--) {
+          if (reader.ReadString() is { Length: > 0 } tech) player.ResearchedTechs.Add(tech);
+          else player.ResearchedTechs.Clear();
+        }
       }
       if (changes.HasFlag(PlayerField.Kills)) player.Kills = Get(reader);
       if (changes.HasFlag(PlayerField.Lighthouses)) player.Lighthouses = Get(reader);

@@ -523,7 +523,9 @@ public partial class Game : IMatch {
       }
       Grid.ModifyTile(position, (ref Tile t) => {
         t.Ruin = false;
-        Construction.Clear(ref t);
+        var site = t.GetCustomData<SiteData>();
+        site.IsDecaying = false;
+        t.SetCustomData(site);
       });
     }
   }
@@ -573,7 +575,8 @@ public partial class Game : IMatch {
   private void LocateCapitals(PlayerState player) {
     if (!player.TechTree.Unlocks(TechIds.DIPLOMACY)) return;
     foreach (var other in player.MetPlayers) {
-      if (_capitalIdByPlayer.TryGetValue(other, out var capital) && capital != 0) player.ExploredTiles.Add(Cities.GetIndex(capital));
+      if (!_capitalIdByPlayer.TryGetValue(other, out var capital) || capital == 0 || !player.ExploredTiles.Add(Cities.GetIndex(capital))) continue;
+      if (LighthouseBit(Grid.IndexToGridPosition(Cities.GetIndex(capital))) is not 0 and var lighthouse) FindLighthouse(player, lighthouse);
     }
   }
 

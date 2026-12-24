@@ -70,8 +70,6 @@ public class FungiTest {
     game.PerformTileAction(1, _field, TileActionKind.DestroyBuilding).ShouldBe(GameActionResult.TechLocked);
     game.PerformTileAction(1, P(2, 1), TileActionKind.Decompose).ShouldBe(GameActionResult.WrongTile);
 
-    // Room for the people who leave: a city never shrinks.
-    game.Cities.ModifyCity(game.CityIdsOf(1).First(), (ref CityData c) => c.Population = 2);
     var (stars, people) = (game[1]!.Stars, PeopleOf(game));
     game.PerformTileAction(1, _field, TileActionKind.Decompose).ShouldBe(GameActionResult.Ok);
     // It takes them until the end of the turn, and until then nothing changes.
@@ -91,6 +89,61 @@ public class FungiTest {
     game.PerformTileAction(1, P(2, 1), TileActionKind.Decompose).ShouldBe(GameActionResult.Ok);
     game.EndTurn(1);
     (game.Grid[P(2, 1)].Ruin, game[1]!.Stars).ShouldBe((false, stars));
+  }
+
+  [Fact]
+  public void TestNobodyGrowsOnMicrobes() {
+    var game = NewMatch();
+    Teach(game, 1, TechIds.CONSTRUCTION);
+    Vector2I[] fields = [P(0, 0), P(1, 0), P(2, 0)];
+    foreach (var at in fields) game.Grid.ModifyTile(at, (ref Tile t) => t.Modifier = (int)FieldTileModifier.Crop);
+    var people = PeopleOf(game);
+    while (game.Turn < 30) {
+      foreach (var at in fields.Where(at => Construction.TypeAt(game, at) == null)) game.Build(1, at, BuildingType.Fungi).Result.ShouldBe(GameActionResult.Ok);
+      if (fields.All(at => Construction.LevelOf(game, at) == 3)) foreach (var at in fields) game.PerformTileAction(1, at, TileActionKind.Decompose).ShouldBe(GameActionResult.Ok);
+      NextRound(game);
+      PeopleOf(game).ShouldBe(people + fields.Sum(at => Construction.LevelOf(game, at)));
+    }
+    game.Cities[game.CityIdsOf(1).First()].Level.ShouldBe(4);
+  }
+
+  [Fact]
+  public void TestACapturedFarmHasAlreadyFedItsCity() {
+    var game = NewMatch();
+    // Another city, or the match is over when the capital falls.
+    var (village, capital) = (game.Cities.RegisterCity(P(4, 6)), CapitalPos(game, 2));
+    game.Grid.ModifyTile(P(4, 6), (ref Tile t) => (t.Kind, t.Modifier, t.Owner) = (TileKind.Village, (int)VillageTileModifier.City, 2));
+    game.Cities.ModifyCity(village, (ref CityData c) => (c.Owner, c.Level) = (2, 1));
+    var farm = P(6, 0);
+    game.Grid.ModifyTile(farm, (ref Tile t) => t.Modifier = (int)FieldTileModifier.Crop);
+    game.EndTurn(1);
+    Teach(game, 2, TechIds.FARMING);
+    game[2]!.Stars = 10;
+    game.Build(2, farm, BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
+    game.EndTurn(2);
+    game.Troops.DeleteTroop(capital);
+    game.Troops.SpawnTroop(capital, 1, 0, TroopType.Mantis);
+    game.Capture(1, capital).Result.ShouldBe(GameActionResult.Ok);
+    var people = PeopleOf(game);
+    int At(Vector2I city) => game.Cities[(uint)game.Grid[city].City] is var it ? it.Population + Enumerable.Range(2, it.Level - 1).Sum() : 0;
+    var fed = At(capital);
+    (Construction.TypeAt(game, farm), Construction.LevelOf(game, farm)).ShouldBe((BuildingType.Fungi, 2));
+    for (var i = 0; i < 3; i++) NextRound(game);
+    (At(capital), PeopleOf(game)).ShouldBe((fed, people));
+  }
+
+  [Fact]
+  public void TestABridgeStaysWhereItIsWhenTheRuinBelowItIsEaten() {
+    var game = NewMatch();
+    Teach(game, 1, TechIds.CONSTRUCTION);
+    game.Grid.ModifyTile(_field, (ref Tile t) => {
+      (t.Kind, t.Ruin, t.Roads) = (TileKind.Water, true, true);
+      t.SetCustomData(new BridgeData { Direction = BridgeDirection.Horizontal });
+    });
+    game.PerformTileAction(1, _field, TileActionKind.Decompose).ShouldBe(GameActionResult.Ok);
+    game.EndTurn(1);
+    (game.Grid[_field].Ruin, game.Grid[_field].Roads, Construction.IsDecaying(game.Grid[_field]), game.Grid[_field].GetCustomData<BridgeData>().Direction)
+      .ShouldBe((false, true, false, BridgeDirection.Horizontal));
   }
 
   [Fact]

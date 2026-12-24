@@ -29,14 +29,14 @@ public partial class Game {
     version < EVERY_TRIBE_ITS_OWN ? _oldTechs.GetValueOrDefault((tribe, tech), tech) : tech;
 
   /// <summary>
-  /// Writes the land down in today's way. Algae are no building any more, a clathrus doesn't live in the water, mountains stay dry,
-  /// and whatever has no number of its own has its name on its tile.
+  /// Writes the land down in today's way. Algae are no building any more, a clathrus doesn't live in the water, mountains and cities
+  /// stay dry, and whatever has no number of its own has its name on its tile.
   /// </summary>
   private void BringLandUpToDate() {
     for (var index = 0u; index < Grid.Size * Grid.Size; index++) {
       var (tile, position) = (Grid[index], Grid.IndexToGridPosition(index));
+      if (tile.Kind is TileKind.Mountain or TileKind.Village && GetOverlay(index) == TileOverlay.Flooded) SetOverlay(position, TileOverlay.None);
       if (tile.Kind == TileKind.Village) continue;
-      if (tile.Kind == TileKind.Mountain && GetOverlay(index) == TileOverlay.Flooded) SetOverlay(position, TileOverlay.None);
 
       var isWater = TroopMovement.IsWater(tile);
       if (isWater && tile.Building is (int)WaterTileBuilding.Algae or (int)WaterTileBuilding.Clathrus) {
@@ -56,6 +56,12 @@ public partial class Game {
         var age = Turn > _builtTurns[index] ? Turn - _builtTurns[index] : 0;
         Grid.ModifyTile(position, (ref Tile t) => t.SetCustomData(new SiteData { Level = Math.Min(OLD_FUNGI_LEVELS, 1 + age) }));
       }
+    }
+    // Cymanti have a cult now where the others have an altar: whoever has earned one and not built it yet gets the other.
+    var (altar, cult) = (Monuments.Bit(Wonder.AltarOfPeace), Monuments.Bit(Wonder.CultOfCiru));
+    foreach (var player in Players) {
+      if (player.Tribe == TribeType.Cymanti && (player.MonumentsReady & ~player.MonumentsBuilt & altar) != 0)
+        player.MonumentsReady = (player.MonumentsReady & ~altar) | cult;
     }
   }
 }

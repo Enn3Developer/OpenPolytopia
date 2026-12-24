@@ -132,6 +132,15 @@ public class ReplayTest {
   }
 
   [Fact]
+  public void NobodyKnowsTwoNamesForTheSameThing() {
+    var recorder = NewRecorder();
+    foreach (var techs in (string[][])[["fungi"], ["fungi", "mycelium"], ["farming", "organization"], ["farming", "organization", "riding"]])
+      recorder.Add(new ReplayFrame { Event = ReplayEvent.Turn, Player = 1, Numbers = [1], Update = new GameUpdate { Players = [new GamePlayerData { PlayerId = 1, Alive = true, ResearchedTechs = [.. techs] }] } });
+    var known = Replay.Read(PacketOf(recorder.ToArray())).ShouldNotBeNull().Frames.SelectMany(frame => frame.Update.Players).Select(player => string.Join(' ', player.ResearchedTechs));
+    known.ShouldBe(["hunting", "fungi", "fungi mycelium", "farming organization", "farming organization riding"]);
+  }
+
+  [Fact]
   public void OldReplaysCanStillBeWatched() {
     var terrain = Enumerable.Range(0, (int)(SIZE * SIZE)).Select(i => (byte)(i % 7 == 0 ? TileKind.Water : TileKind.Field)).ToArray();
     terrain[24] = (byte)TileKind.Village;

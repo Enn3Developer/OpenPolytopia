@@ -61,6 +61,35 @@ public class OldMatchesTest {
   }
 
   [Fact]
+  public void TestCitiesDryUp() {
+    var game = NewDuel(TribeType.Kickoo, TribeType.Aquarion);
+    var (capital, sea) = (CapitalPos(game, 2), P(5, 1));
+    game.Grid.ModifyTile(sea, (ref Tile t) => t.Kind = TileKind.Water);
+    game.Troops.DeleteTroop(capital);
+    game.SetOverlay(capital, TileOverlay.Flooded);
+    game.Troops.SpawnTroop(sea, 1, 0, TroopType.Raft);
+    var restored = Reopen(Before(game));
+    restored.GetOverlay(capital).ShouldBe(TileOverlay.None);
+    // Whoever sails there gets off the ship, as everywhere else.
+    restored.MoveTroop(1, sea, capital).ShouldBe(GameActionResult.Ok);
+    restored.Troops[capital].Type.ShouldBe(TroopType.Warrior);
+  }
+
+  [Theory]
+  [InlineData(TribeType.Cymanti, false, Wonder.CultOfCiru)]
+  [InlineData(TribeType.Cymanti, true, Wonder.AltarOfPeace)]
+  [InlineData(TribeType.Imperius, false, Wonder.AltarOfPeace)]
+  public void TestWhoeverHasEarnedAnAltarGetsWhatTheirPeopleBuildNow(TribeType tribe, bool isBuilt, Wonder expected) {
+    var saved = Before(NewDuel(tribe));
+    var player = saved[nameof(GameSnapshot.Players)]![0]!;
+    player[nameof(PlayerSnapshot.MonumentsReady)] = Monuments.Bit(Wonder.AltarOfPeace);
+    if (isBuilt) player[nameof(PlayerSnapshot.MonumentsBuilt)] = Monuments.Bit(Wonder.AltarOfPeace);
+    var restored = Reopen(saved);
+    restored[1]!.MonumentsReady.ShouldBe(Monuments.Bit(expected));
+    if (!isBuilt) restored.Build(1, P(2, 2), Monuments.BuildingOf(expected)).Result.ShouldBe(GameActionResult.Ok);
+  }
+
+  [Fact]
   public void TestTheLandOfCymantiIsWrittenDownAgain() {
     var game = NewDuel(TribeType.Cymanti);
     var (algae, clathrus, mycelium, fungi) = (P(2, 1), P(2, 0), P(1, 2), P(2, 2));

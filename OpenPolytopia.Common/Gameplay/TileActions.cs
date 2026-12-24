@@ -217,8 +217,10 @@ public static class TileActions {
       TileActionKind.Flood => Combat.CanFlood(match, position) ? GameActionResult.Ok : GameActionResult.WrongTile,
       TileActionKind.Drain => IsSwimmer(match, playerId)
         ? GameActionResult.InvalidParameters
-        : match.GetOverlay(position) == TileOverlay.Flooded && !Construction.IsPort(tile) && !skills.HasSkill(Skill.Water)
-          ? GameActionResult.Ok
+        : match.GetOverlay(position) == TileOverlay.Flooded && !Construction.IsPort(tile)
+          // Ships can do it as well: the crew gets off. Whatever only swims would be left high and dry.
+          ? skills.HasSkill(Skill.Carry) ? CheckDisembark(match, playerId, position, skills)
+          : skills.HasSkill(Skill.Water) ? GameActionResult.InvalidTroopType : GameActionResult.Ok
           : GameActionResult.WrongTile,
       TileActionKind.Disembark => CheckDisembark(match, playerId, position, skills),
       TileActionKind.Promote => CheckPromote(match, position, troop, skills),

@@ -79,12 +79,13 @@ public static class Combat {
   }
 
   /// <summary>
-  /// Whether a troop would only wet the ground if it went for a tile: there is land that isn't flooded yet, and nobody on it as far
-  /// as its owner can tell.
+  /// Whether a troop would only wet the ground if it went for a tile: there is land that isn't flooded yet, nobody on it as far as
+  /// its owner can tell, and it doesn't belong to anybody who would mind and can't be attacked.
   /// </summary>
   public static bool CanDrench(IMatch match, int playerId, Vector2I from, Vector2I target) =>
     match.Troops[match.Troops[from].Type].Skills.HasSkill(Skill.Drench) && CanFlood(match, target) &&
     (!match.Troops[target].IsValid() || match.IsTroopHiddenFrom(playerId, target)) &&
+    !match.AreAtPeace(playerId, match.Grid[target].Owner) && !match.IsAttackLocked(playerId, match.Grid[target].Owner) &&
     match.ExploredBy(playerId)(match.Grid.GridPositionToIndex(target));
 
   /// <summary>Whether water would stay on a tile. It runs off mountains, and people keep it out of their cities.</summary>

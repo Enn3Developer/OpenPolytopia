@@ -481,8 +481,8 @@ public static partial class BotBrain {
       if (skills.HasSkill(Skill.Boost) && EnemiesNear(turn, position, 4) > 0 &&
           CountComrades(turn, position, (_, _) => true) > 0 && TryAct(turn, position, TileActionKind.Swarm, out step))
         return true;
-      // The crew is of more use ashore when there is something to take around the corner.
-      if (skills.HasSkill(Skill.Carry) && game.NeighborsOf(position).Any(near => IsPrize(turn, near) || HoldsVisibleEnemy(turn, near)) &&
+      // The crew is of more use ashore when there is somebody around the corner. Into a village they can sail.
+      if (skills.HasSkill(Skill.Carry) && game.NeighborsOf(position).Any(near => HoldsVisibleEnemy(turn, near)) &&
           TryAct(turn, position, TileActionKind.Disembark, out step))
         return true;
     }

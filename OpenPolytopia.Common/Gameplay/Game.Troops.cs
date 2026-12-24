@@ -161,8 +161,8 @@ public partial class Game {
   }
 
   /// <summary>
-  /// Aquarion who know their waterways come out of flooded land in a bubble. It takes them further until somebody hits it, or until
-  /// they touch dry land.
+  /// Aquarion who know their waterways get a bubble whenever they swim onto flooded land. It takes them further until somebody hits
+  /// it, or until they touch dry land.
   /// </summary>
   private void BlowBubble(PlayerState player, Vector2I position, bool isSoaked) {
     if (TroopMovement.IsGround(Grid[position]) && GetOverlay(position) != TileOverlay.Flooded)
@@ -373,6 +373,7 @@ public partial class Game {
       MoveIntoCity(part, Troops[from].City);
       Troops.ModifyTroop(part, (ref TroopData data) => data.Player = (uint)player.Id);
       SpendTurn(part);
+      ModifyTroopNote(part, (ref TroopNote note) => note.StruckOnce = false);
       RevealAround(player, part, VisionRadiusAt(part, converted.Type));
     }
   }
