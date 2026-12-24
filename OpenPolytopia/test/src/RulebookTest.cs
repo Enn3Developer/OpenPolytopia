@@ -166,6 +166,7 @@ public class RulebookTest(Node testScene) : TestClass(testScene) {
     Rule(typeof(Common.Gameplay.Game), "RUIN_POPULATION").ShouldBe("3", "The page of the ruins says three");
     Says("building/Market", $"up to {Rule(typeof(Economy), "MAX_MARKET_STARS")}✪");
     Says("building/IceBank", $"{Rule(typeof(Economy), "STARS_PER_ICE_LEVEL")}✪ every turn for every {Rule(typeof(Economy), "TILES_PER_ICE_LEVEL")} frozen tiles on the map");
+    new CityData { Level = 3, Population = -2 }.Stars.ShouldBe(1, "The page about growing says one coin less for everybody who is missing");
     Says("building/Fungi", $"up to {Rule(typeof(Construction), "FUNGI_LEVELS")}, or {Construction.FUNGI_LEVELS + 1} with Recycling");
     Rule(typeof(Combat), "MAX_REBELS").ShouldBe("5", "The pages of the rebels say up to five");
     // Four stars, and as many more as the step for every city.

@@ -55,7 +55,8 @@ internal static class Lessons {
     yield return Lesson(GROWING, "Growing a city", "Everything next to a city belongs to it. What grows there can be harvested, and brings new people in.", "harvest population level people fruit food farm",
       new Section("Harvest", new Cards([To(BuildingType.Fruit, Price(BuildingType.Fruit)), To(BuildingType.Hunting, Price(BuildingType.Hunting)), To(BuildingType.Fishing, Price(BuildingType.Fishing))])),
       new Section("Build", new Cards([To(BuildingType.Farm, Price(BuildingType.Farm)), To(BuildingType.Mine, Price(BuildingType.Mine)), To(BuildingType.LumberHut, Price(BuildingType.LumberHut))])),
-      new Section("Levels", new Words("For the next level a city needs one person more than its level is now. Every level brings one more coin each turn, room for one more unit, and a gift.")));
+      new Section("Levels", new Words("For the next level a city needs one person more than its level is now. Every level brings one more coin each turn, room for one more unit, and a gift.")),
+      new Section("When people leave", new Words("When what fed them is gone the city keeps its level, but earns a coin less for everybody who is missing.")));
 
     yield return Lesson(GIFTS, "The gifts of a city", "Every time a city grows you choose one of two gifts. If you forget, at the end of the turn you get the first.", "reward workshop explorer wall resources border population super unit giant park level",
       new Section("Level 2", new Figures([new Figure("gift/2/0", "Workshop", "+1✪ every turn"), new Figure("gift/2/1", "Explorer", "Finds new land")])),
