@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "medal_mark"
+render_priority = 1
+albedo_color = Color(0.208, 0.129, 0.094, 1)
+roughness = 1.0
+metallic_specular = 0.0
