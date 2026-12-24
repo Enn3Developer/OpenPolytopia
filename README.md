@@ -25,7 +25,7 @@ macOS doesn't know who has made the game, and stops it the first time: allow it 
 
 ## What is in the box
 
-- Fifteen tribes, four of them quite unlike the others, and the whole tree of technologies, with roads, ports, monuments,
+- Sixteen tribes, four of them quite unlike the others, and the whole tree of technologies, with roads, ports, monuments,
   ruins and giants.
 - Six kinds of land, from one continent in the middle of the sea to a world that is almost only water, on maps from 11×11 to
   30×30 tiles, for up to sixteen players, alone or in teams.

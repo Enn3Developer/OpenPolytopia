@@ -25,7 +25,7 @@ public static class TableNames {
     "Bardur's Gate", "Polaris Express", "Oumaji Goodness", "Kickoo and the Gang", "Hoodrick's Eleven",
     "Vengir Danger", "The Cymanti Code", "Yadakk Attack", "Ai-Mo Money, Ai-Mo Problems", "Zebasi Come, Zebasi Go",
     "Imperius Business", "Quetzali's Angels", "Elyrion in Wonderland", "It's Not a Bug, It's Cymanti",
-    "Twenty Leagues under Aquarion", "Xin-Xi, Not Sorry",
+    "Twenty Leagues under Aquarion", "Xin-Xi, Not Sorry", "Knocking on Luxidoor", "The Luxidoors of Perception",
     // Units
     "Raft Punk", "Archer Enemies", "Trial and Arrow", "Defender Bender", "Cloak and Stagger", "Crouching Rider, Hidden Cloak",
     "Trust Me, I'm a Cloak", "The Rider Who Cried Fog", "Who Let the Riders Out", "Twelve Angry Riders", "Rider on the Storm",

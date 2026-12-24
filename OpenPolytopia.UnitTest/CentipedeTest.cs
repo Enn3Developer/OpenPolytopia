@@ -62,9 +62,9 @@ public class CentipedeTest {
     reach.ShouldAllBe(to => MatchExtensions.Distance(P(2, 4), to) == 1);
     reach.ShouldNotContain(P(3, 4));
 
-    // Without one it is as free as anybody else.
+    // Without one it is as free as anybody else, but Cymanti never go aboard.
     game.PerformTileAction(1, P(1, 4), TileActionKind.Explode).ShouldBe(GameActionResult.Ok);
-    game.ReachableTiles(1, P(2, 4)).ShouldContain(P(3, 4));
+    game.ReachableTiles(1, P(2, 4)).ShouldNotContain(P(3, 4));
     game.ReachableTiles(1, P(2, 4)).ShouldContain(to => MatchExtensions.Distance(P(2, 4), to) == 3);
   }
 
@@ -76,7 +76,7 @@ public class CentipedeTest {
     game.Troops.SpawnTroop(P(3, 4), 2, 0, TroopType.Raft);
     game.Troops.ModifyTroop(P(3, 4), (ref TroopData t) => t.Hp = 1);
     game.Attack(1, P(2, 4), P(3, 4)).DefenderKilled.ShouldBeTrue();
-    // It would leave a segment behind, and then drag it into the sea.
+    // Cymanti don't go aboard, and what is left behind would be dragged into the sea.
     game.Troops[P(2, 4)].Type.ShouldBe(TroopType.Centipede);
     (game.Troops[P(3, 4)].IsValid(), game.GetCentipedeSegments(P(2, 4)).Count).ShouldBe((false, 0));
   }
