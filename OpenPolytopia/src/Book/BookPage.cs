@@ -74,9 +74,11 @@ internal sealed partial class BookPage : Control {
   public override void _Draw() {
     var paper = Outline(0f, CUT);
     DrawColoredPolygon(paper, UiTheme.Paper);
-    // Light comes from above: the edges on the other side are in the shade.
-    DrawPolyline(paper[..3], Colors.White, 1.5f, antialiased: true);
-    DrawPolyline(paper[2..], UiTheme.PaperEdge.Darkened(0.06f), 1.5f, antialiased: true);
+    // Light comes from above: the edges on the other side are in the shade. All of the line is on the paper, so that a sheet
+    // that turns takes it along.
+    var edge = Outline(1.2f, CUT);
+    DrawPolyline(edge[..3], Colors.White, 1.6f, antialiased: true);
+    DrawPolyline(edge[2..], UiTheme.PaperEdge.Darkened(0.10f), 1.6f, antialiased: true);
     DrawPolyline(Outline(FRAME, CUT * 0.7f), _ink, 1.4f, antialiased: true);
     DrawTailpiece();
     for (var i = 0; i + 1 < _valley.Length; i++) {

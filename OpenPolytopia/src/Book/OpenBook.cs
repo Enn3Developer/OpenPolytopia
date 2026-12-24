@@ -22,7 +22,7 @@ internal sealed partial class OpenBook : Control {
   private const int MOST_LEAVES = 3;
   private const float TURN_TIME = 0.64f, JUMP_TIME = 0.54f, DELAY = 0.085f;
   /// <summary>How high the corner of a page comes up when the pointer is on it.</summary>
-  private const float PEEK = 0.085f, PEEK_TIME = 0.16f;
+  private const float PEEK = 0.25f, PEEK_TIME = 0.20f;
 
   /// <summary>Where the camera is: above the lower half of the book, like whoever reads it.</summary>
   private const float CAMERA_HEIGHT = 27f, CAMERA_DOWN = 1.6f;
@@ -48,8 +48,7 @@ internal sealed partial class OpenBook : Control {
   };
   private readonly TextureRect _air = new() {
     MouseFilter = MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, Visible = false,
-    // A viewport leaves colors multiplied by their coverage. cspell:ignore Premult
-    Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.PremultAlpha },
+    Material = new ShaderMaterial { Shader = GD.Load<Shader>("res://assets/shaders/clear_air.gdshader") },
   };
   /// <summary>Places on a long way that nobody stops at.</summary>
   private readonly HashSet<int> _unread = [];
@@ -193,7 +192,8 @@ internal sealed partial class OpenBook : Control {
     var added = new List<(Leaf, int)>();
     for (var i = 0; i < sheets; i++) {
       var tabs = carried.Where(tab => tab.Sheet == i).Select(tab => tab.Chapter).ToList();
-      var leaf = new Leaf(_models, bounds[i], bounds[i + 1], forward, LeafSide(Page(bounds[i], left: false), tabs, left: false), LeafSide(Page(bounds[i + 1], left: true), tabs, left: true), _leafSize, Sharpness);
+      var leaf = new Leaf(_models, bounds[i], bounds[i + 1], forward, LeafSide(Page(bounds[i], left: false), tabs, left: false), LeafSide(Page(bounds[i + 1], left: true), tabs, left: true), _leafSize,
+        [new Rect2(0f, 0f, BookPage.WIDTH, BookPage.HEIGHT), .. tabs.Select(chapter => new Rect2(BookPage.WIDTH, TabTop(chapter), _leafSize.X - BookPage.WIDTH, TAB_HEIGHT))], Sharpness);
       leaf.Enter(_backstage, _room);
       _leaves.Add(leaf);
       added.Add((leaf, forward ? i : sheets - 1 - i));
@@ -362,7 +362,7 @@ internal sealed partial class OpenBook : Control {
           var (a, b) = (rows[row], rows[row + 1]);
           var (top, bottom) = (_spine.Y + (BookPage.HEIGHT * row / ROWS), _spine.Y + (BookPage.HEIGHT * (row + 1) / ROWS));
           Cast(top, bottom, (a.Right, b.Right), (6f + (a.High * 0.30f), 6f + (b.High * 0.30f)), 0.27f);
-          Cast(top, bottom, (a.Left, b.Left), (-4f - (a.High * 0.20f), -4f - (b.High * 0.20f)), 0.16f);
+          Cast(top, bottom, (a.Left, b.Left), (-7f - (a.High * 0.22f), -7f - (b.High * 0.22f)), 0.20f);
         }
       }
     }

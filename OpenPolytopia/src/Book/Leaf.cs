@@ -1,6 +1,7 @@
 namespace OpenPolytopia;
 
 using System;
+using System.Collections.Generic;
 using Godot;
 
 /// <summary>
@@ -8,7 +9,9 @@ using Godot;
 /// a real sheet of paper bends with them on it.
 /// </summary>
 internal sealed class Leaf {
-  private static readonly StringName _front = "front", _back = "back", _turn = "turn", _forward = "forward";
+  private static readonly StringName _front = "front", _back = "back", _turn = "turn", _forward = "forward", _piece = "piece";
+  /// <summary>How much is left out of every edge: the last pixel of the paper is half air.</summary>
+  private const float TRIM = 0.8f;
   /// <summary>The same numbers as in <c>page.gdshader</c>.</summary>
   private const float LAG = 0.62f, GRIP = 0.20f;
   private const int STEPS = 20;
@@ -16,7 +19,8 @@ internal sealed class Leaf {
   internal static int Exposure { get; set; } = DisplayServer.GetName() == "headless" ? 0 : 2;
 
   private readonly SubViewport _frontRoom, _backRoom;
-  private readonly ShaderMaterial _paper;
+  /// <summary>The paper of the page, and of every tab.</summary>
+  private readonly List<ShaderMaterial> _papers = [];
   private float _from, _to, _time, _duration;
   private Func<float, float> _pace = t => t;
   private int _waited;
@@ -32,7 +36,7 @@ internal sealed class Leaf {
   public bool IsResting => _time >= _duration;
   /// <summary>Whether its pictures are ready: before that, nobody has to know that it is there.</summary>
   public bool IsPrinted => _waited >= Exposure;
-  public Node3D Sheet { get; }
+  public Node3D Sheet { get; } = new();
 
   /// <param name="models">Where the sheet of paper is.</param>
   /// <param name="before">See <see cref="Before"/>.</param>
@@ -41,16 +45,22 @@ internal sealed class Leaf {
   /// <param name="front">What is on the side that shows while it lies on the right.</param>
   /// <param name="back">What is on the other one.</param>
   /// <param name="size">How large it is, tabs included.</param>
+  /// <param name="pieces">What it's made of: the page and its tabs, seen from the side that lies on the right.</param>
   /// <param name="sharp">Pixels of the screen for each of ours.</param>
-  public Leaf(ModelLibrary models, int before, int after, bool fromRight, Control front, Control back, Vector2 size, float sharp) {
+  public Leaf(ModelLibrary models, int before, int after, bool fromRight, Control front, Control back, Vector2 size, IEnumerable<Rect2> pieces, float sharp) {
     (Before, After, Progress) = (before, after, fromRight ? 0f : 1f);
     (_frontRoom, _backRoom) = (Room(front, size, sharp), Room(back, size, sharp));
-    _paper = (ShaderMaterial)GD.Load<ShaderMaterial>("res://assets/materials/page.tres").Duplicate();
-    _paper.SetShaderParameter(_front, _frontRoom.GetTexture());
-    _paper.SetShaderParameter(_back, _backRoom.GetTexture());
-    _paper.SetShaderParameter(_forward, fromRight ? 1f : 0f);
     Forward = fromRight;
-    Sheet = models["table/page"].Place(Colors.White, material: _paper, castShadow: false);
+    foreach (var piece in pieces) {
+      var paper = (ShaderMaterial)GD.Load<ShaderMaterial>("res://assets/materials/page.tres").Duplicate();
+      paper.SetShaderParameter(_front, _frontRoom.GetTexture());
+      paper.SetShaderParameter(_back, _backRoom.GetTexture());
+      paper.SetShaderParameter(_forward, fromRight ? 1f : 0f);
+      // Next to the spine, or to the page, nothing has to be trimmed.
+      paper.SetShaderParameter(_piece, new Vector4(piece.Position.X / size.X, (piece.Position.Y + TRIM) / size.Y, (piece.Size.X - TRIM) / size.X, (piece.Size.Y - (TRIM * 2f)) / size.Y));
+      _papers.Add(paper);
+      Sheet.AddChild(models["table/page"].Place(Colors.White, material: paper, castShadow: false));
+    }
     Sheet.Scale = new Vector3(size.X, size.X, size.Y) * OpenBook.UNIT;
   }
 
@@ -104,7 +114,7 @@ internal sealed class Leaf {
 
   /// <param name="lift">How far above the pages it is: sheets that lie on each other never share the same place.</param>
   public void Show(float lift) {
-    _paper.SetShaderParameter(_turn, Progress);
+    foreach (var paper in _papers) paper.SetShaderParameter(_turn, Progress);
     Sheet.Position = new Vector3(0f, lift, 0f);
   }
 

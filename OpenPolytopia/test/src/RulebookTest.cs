@@ -121,7 +121,7 @@ public class RulebookTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestSearchFindsWhatOneMeans() {
     string First(string text) => Book.Search(text)[0].Id;
-    First("Warrio").ShouldBe("unit/Warrior");
+    First("rid").ShouldBe("unit/Rider");
     First("wa").ShouldBe("land/Water");
     First("GIANT").ShouldBe("unit/Giant");
     foreach (var spelling in (string[])["Xin-Xi", "xinxi", " xin xi "]) First(spelling).ShouldBe("tribe/XinXi");
