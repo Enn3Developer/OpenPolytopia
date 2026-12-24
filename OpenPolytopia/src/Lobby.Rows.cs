@@ -78,14 +78,15 @@ public partial class Lobby {
       free.Modulate = new Color(1f, 1f, 1f, 0.6f);
       heads.AddChild(free);
     }
-    heads.CustomMinimumSize = new Vector2((HEADS_SHOWN * 35f) + 9f, 0f);
+    // The names begin at the same place in every row, as far to the left as the fullest table lets them.
+    heads.CustomMinimumSize = new Vector2((Math.Min(HEADS_SHOWN, _network.Lobbies.Max(other => Math.Max(other.MaxPlayers, (uint)other.Players.Count))) * 35f) + 9f, 0f);
 
     var there = IsAnybodyThere(table);
     var title = Ui.Text(table.Name, "Strong").Sized(18);
     // Whose it is doesn't depend on who decides while they are away.
     var owner = table.Players.FirstOrDefault(p => !p.IsBot);
     var note = Ui.Text($"{(owner == null || owner.PlayerId == _network.PlayerId ? "Your" : $"{owner.Name}'s")} table. {MapTypeName(table.MapType)} {table.WorldSize}×{table.WorldSize}, {Rules(table)}{(there ? "" : ". Nobody is there now")}", "Caption");
-    (title.ClipText, note.ClipText) = (true, true);
+    foreach (var line in (Label[])[title, note]) (line.ClipText, line.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
     var full = table.PlayersCount >= table.MaxPlayers;
     var button = mine
       ? Ui.Button("Go back", "SmallSuccessButton", () => ShowTable(table.Id))
@@ -94,7 +95,7 @@ public partial class Lobby {
     button.CustomMinimumSize = new Vector2(92f, 40f);
     button.SizeFlagsVertical = SizeFlags.ShrinkCenter;
     var row = Ui.Panel(mine ? "InsetMine" : "Inset", Ui.Row(16, heads, Ui.Column(-1, title, note).Grow(), Ui.Text($"{table.PlayersCount}/{table.MaxPlayers}", "Number"), button));
-    row.TooltipText = string.Join("\n", table.Players.Select(p => $"{NameOf(p)}, {TribeName(p.Tribe)}{(p.Online ? "" : ", away")}"));
+    row.TooltipText = $"{note.Text}\n" + string.Join("\n", table.Players.Select(p => $"{NameOf(p)}, {TribeName(p.Tribe)}{(p.Online ? "" : ", away")}"));
     return row;
   }
 
