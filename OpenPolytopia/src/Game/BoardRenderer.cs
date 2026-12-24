@@ -58,6 +58,8 @@ public partial class BoardRenderer : Node3D {
   private Node3D _hoverRoot = null!;
   private Node3D _effectsRoot = null!;
   private ModelBatcher _scenery = null!;
+  /// <summary>Somewhat more than the whole board.</summary>
+  private Aabb _everywhere;
   private BoardBadges? _badges;
   private DirectionalLight3D? _lamp;
   private Node3D? _table;
@@ -84,6 +86,7 @@ public partial class BoardRenderer : Node3D {
   internal void ShowOnly(Rect2? screen) {
     EnsureInitialized();
     _scenery.ShowOnly(screen);
+    _moving.ShowOnly(screen);
   }
 
   public override void _ExitTree() {
@@ -102,6 +105,10 @@ public partial class BoardRenderer : Node3D {
     _links.Clear();
     _fallen.Clear();
     _veiled.Clear();
+    _turning.Clear();
+    _clouds.Clear();
+    _changing.Clear();
+    _waiting.Clear();
     _tilesBuiltWithTroop.Clear();
     _refreshScratch.Clear();
     _lamp = null;
@@ -145,12 +152,14 @@ public partial class BoardRenderer : Node3D {
     _links.Clear();
     _fallen.Clear();
     CallExplorerBack();
+    _clouds.Clear();
+    ForgetDiscoveries();
 
     var cells = state.WorldSize * state.WorldSize;
     if (_lastShown.Length != (int)cells) _lastShown = new bool[cells];
     for (var i = 0u; i < cells; i++) _lastShown[i] = IsShown(state, state.Grid.IndexToGridPosition(i));
 
-    RebuildScenery(state);
+    RebuildScenery(state, letGo: false);
     for (var i = 0u; i < cells; i++) AttachCityLabel(state, i);
     SyncPieces(state, animateArrivals: false);
     SetHoveredTile(_hoveredTile);
@@ -179,16 +188,19 @@ public partial class BoardRenderer : Node3D {
     }
 
     // Tiles that were face down until now are turned over in front of the player.
-    const int maxFlipsPerRefresh = 24;
-    var flips = 0;
+    var found = new List<uint>();
     for (var i = 0u; i < cells; i++) {
-      var pos = state.Grid.IndexToGridPosition(i);
-      var shown = IsShown(state, pos);
+      var shown = IsShown(state, state.Grid.IndexToGridPosition(i));
       if (shown == _lastShown[i]) continue;
       _lastShown[i] = shown;
       _refreshScratch.Add(i);
-      if (shown && flips < maxFlipsPerRefresh) FlipTile(pos, flips++);
+      if (shown) found.Add(i);
     }
+    // Whoever gets to a tile that is still in the air needs it down now.
+    foreach (var index in _refreshScratch) {
+      if (state.Troops[index].IsValid()) PutDown(index);
+    }
+    TurnOver(state, found);
 
     foreach (var index in _refreshScratch) {
       ReleaseCityLabel(index);
@@ -196,6 +208,8 @@ public partial class BoardRenderer : Node3D {
     }
 
     RebuildScenery(state);
+    // Right now: what has just been picked up can't be missing until the next frame.
+    if (IsProcessing()) LayMovingThings(state);
     SyncPieces(state, animateArrivals: true);
     SetHoveredTile(_hoveredTile);
   }
@@ -213,6 +227,7 @@ public partial class BoardRenderer : Node3D {
     _lastState = state;
     _selectedTile = selectedTile;
     ClearChildren(_highlightsRoot);
+    _waiting.Clear();
     // With the ground selected the piece on it stays down.
     LiftPiece(selectedCity == 0 ? selectedTile : null);
     if (selectedCity != 0) OutlineTerritory(state, selectedCity);
@@ -223,7 +238,7 @@ public partial class BoardRenderer : Node3D {
     var converts = selected.IsValid() && state.Troops[selected.Type].Skills.HasSkill(Skill.Convert);
 
     if (selectedTile is { } sel && state.IsInside(sel)) {
-      LayMarker("markers/select", "select", _selectColor, TileTop(state, sel));
+      LayMarker("markers/select", "select", _selectColor, TileTop(state, sel), sel);
     }
 
     foreach (var pos in reachableTiles) {
@@ -231,10 +246,10 @@ public partial class BoardRenderer : Node3D {
       var tile = state.Grid[pos];
       var place = StandingPlace(state, pos, naval);
       if (walks && TroopMovement.IsFriendlyPort(tile, selected.Player, state.AreAllies)) {
-        LayMarker("markers/embark", "move", _embarkColor, StandingPlace(state, pos, naval: true));
+        LayMarker("markers/embark", "move", _embarkColor, StandingPlace(state, pos, naval: true), pos);
       }
       else {
-        LayMarker("markers/move", "move", naval && TroopMovement.IsGround(tile) ? _disembarkColor : _moveColor, place);
+        LayMarker("markers/move", "move", naval && TroopMovement.IsGround(tile) ? _disembarkColor : _moveColor, place, pos);
       }
     }
 
@@ -242,10 +257,10 @@ public partial class BoardRenderer : Node3D {
       if (!state.IsInside(target.Position)) continue;
       var place = StandingPlace(state, target.Position);
       if (IsInfiltration(state, selected)) {
-        LayMarker("markers/infiltrate", "dagger", _magicColor, TileTop(state, target.Position));
+        LayMarker("markers/infiltrate", "dagger", _magicColor, TileTop(state, target.Position), target.Position);
       }
       else {
-        LayMarker(converts ? "markers/convert" : "markers/attack", "target", converts ? _magicColor : _attackColor, place);
+        LayMarker(converts ? "markers/convert" : "markers/attack", "target", converts ? _magicColor : _attackColor, place, target.Position);
       }
     }
   }
@@ -324,6 +339,7 @@ public partial class BoardRenderer : Node3D {
     _hoverRoot = EmptyGroup("Hover");
     _effectsRoot = EmptyGroup("Effects");
     _scenery = new ModelBatcher(_sceneryRoot, LoadMaterial(SCENERY_MATERIAL), IsometricCamera.View, -_lamp.Transform.Basis.Z);
+    _moving = new ModelBatcher(EmptyGroup("Moving"), LoadMaterial(SCENERY_MATERIAL), IsometricCamera.View, -_lamp.Transform.Basis.Z);
 
     _badges = GetNodeOrNull<BoardBadges>("Badges");
     if (_badges == null) {
@@ -361,10 +377,13 @@ public partial class BoardRenderer : Node3D {
 
   private Material MarkerMaterial(string motion) => LoadMaterial($"{MARKER_MATERIALS}{motion}.tres");
 
-  private void LayMarker(string model, string motion, Color color, Vector3 place) {
+  private void LayMarker(string model, string motion, Color color, Vector3 place, Vector2I tile) {
     var marker = _models[model].Place(color, material: MarkerMaterial(motion), castShadow: false);
     marker.Position = place + new Vector3(0f, MARKER_OFFSET, 0f);
     _highlightsRoot.AddChild(marker);
+    if (_lastState is not { } state || !IsInTheAir(state.Grid.GridPositionToIndex(tile))) return;
+    marker.Visible = false;
+    _waiting.Add((state.Grid.GridPositionToIndex(tile), marker));
   }
 
   /// <summary>

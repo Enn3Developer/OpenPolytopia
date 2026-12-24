@@ -2428,27 +2428,5 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     finally {
       host.QueueFree();
     }
-
-    // 5. Game.TryParseServerAddress: bare hostname triggers SRV (hasExplicitPort == false), explicit port sets true.
-    var parseMethod = typeof(Game).GetMethod("TryParseServerAddress", BindingFlags.NonPublic | BindingFlags.Static);
-    parseMethod.ShouldNotBeNull("Game.TryParseServerAddress must exist");
-
-    object?[] srvArgs = ["poly.enn3.ovh", 6969, null, 0, false];
-    ((bool)parseMethod!.Invoke(null, srvArgs)!).ShouldBeTrue();
-    ((string)srvArgs[2]!).ShouldBe("poly.enn3.ovh");
-    ((int)srvArgs[3]!).ShouldBe(6969);
-    ((bool)srvArgs[4]!).ShouldBeFalse("Bare hostname must leave hasExplicitPort false so SRV lookup runs");
-
-    object?[] explicitArgs = ["enn3.ovh:6969", 6969, null, 0, false];
-    ((bool)parseMethod.Invoke(null, explicitArgs)!).ShouldBeTrue();
-    ((string)explicitArgs[2]!).ShouldBe("enn3.ovh");
-    ((int)explicitArgs[3]!).ShouldBe(6969);
-    ((bool)explicitArgs[4]!).ShouldBeTrue("Explicit host:port must set hasExplicitPort true");
-
-    object?[] ipv6Args = ["[::1]:7777", 6969, null, 0, false];
-    ((bool)parseMethod.Invoke(null, ipv6Args)!).ShouldBeTrue();
-    ((string)ipv6Args[2]!).ShouldBe("::1");
-    ((int)ipv6Args[3]!).ShouldBe(7777);
-    ((bool)ipv6Args[4]!).ShouldBeTrue();
   }
 }

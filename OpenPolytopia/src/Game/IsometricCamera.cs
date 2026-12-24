@@ -22,6 +22,8 @@ public partial class IsometricCamera : Node3D {
   private const float CONVERGENCE_EPSILON = 0.0005f;
   private const float CONVERGENCE_EPSILON_SQ = CONVERGENCE_EPSILON * CONVERGENCE_EPSILON;
   private const float SHADOW_ZOOM_EPSILON = 0.05f;
+  /// <summary>How much closer than the pieces on the ground the clouds are.</summary>
+  private const float ROOM_FOR_CLOUDS = 2.4f;
 
   private uint _worldSize;
   private float _tileSize = BoardRenderer.TILE_SIZE;
@@ -257,7 +259,7 @@ public partial class IsometricCamera : Node3D {
   private void SetCameraSize(float size) {
     Camera.Size = size;
     // A tight depth range gives the shadow map to what is actually on screen.
-    Camera.Near = Mathf.Max(1f, CAMERA_DISTANCE - GroundDepth(size));
+    Camera.Near = Mathf.Max(1f, CAMERA_DISTANCE - GroundDepth(size) - ROOM_FOR_CLOUDS);
     _cachedSize = size;
     OnZoomChanged?.Invoke(_cachedSize);
     NotifyShadowFrustum(_cachedSize);

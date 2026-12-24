@@ -20,7 +20,6 @@ public partial class BoardRenderer {
   private const float TABLE_SPAN = 4.4f;
 
   private static readonly Color _fogColor = Color.FromHtml("#4A6A80");
-  private static readonly Color _cloudColor = Colors.White;
 
   /// <summary>Places around the unit, or on an empty tile, where trees grow: x, z and size.</summary>
   private static readonly Vector3[] _openGrove = [new(-0.26f, 1.00f, -0.24f), new(0.20f, 1.06f, -0.29f), new(-0.29f, 0.90f, 0.20f), new(0.17f, 0.96f, 0.14f)];
@@ -37,7 +36,11 @@ public partial class BoardRenderer {
     public Color Owner => TechCatalog.PlayerColor((uint)Tile.Owner);
   }
 
-  private void RebuildScenery(ClientGameState state) {
+  private static Site SiteAt(ClientGameState state, Vector2I pos) => new(state, pos, state.Grid[pos], HashTile(pos.X, pos.Y), state.Troops[pos].IsValid());
+
+  /// <param name="state">The match to lay out.</param>
+  /// <param name="letGo">Whether the clouds that have to go can be seen going.</param>
+  private void RebuildScenery(ClientGameState state, bool letGo = true) {
     _scenery.Begin();
     _tilesBuiltWithTroop.Clear();
     var size = state.WorldSize;
@@ -45,25 +48,27 @@ public partial class BoardRenderer {
       LayTray(size);
       // The closest tiles come first: what they cover doesn't have to be painted.
       for (var i = size * size; i-- > 0;) {
-        var pos = state.Grid.IndexToGridPosition(i);
-        var occupied = state.Troops[pos].IsValid();
-        var site = new Site(state, pos, state.Grid[i], HashTile(pos.X, pos.Y), occupied);
-        if (!IsShown(state, pos)) {
-          LayFaceDown(site);
+        // Somebody else is taking care of the ones that are being turned over.
+        if (_turning.ContainsKey(i)) continue;
+        var site = SiteAt(state, state.Grid.IndexToGridPosition(i));
+        if (!IsShown(state, site.Pos)) {
+          LayCover(site);
           continue;
         }
-        if (occupied) _tilesBuiltWithTroop.Add(i);
+        if (site.Occupied) _tilesBuiltWithTroop.Add(i);
         BuildTile(site);
       }
       LayTradeRoutes(state);
+      LayClouds(state, letGo);
     }
-    _scenery.Commit(new Aabb(new Vector3(-8f, -2f, -8f), new Vector3(size + 16f, 8f, size + 16f)));
+    _everywhere = new Aabb(new Vector3(-8f, -2f, -8f), new Vector3(size + 16f, 8f, size + 16f));
+    _scenery.Commit(_everywhere);
   }
 
   private void BuildTile(in Site site) {
     var tile = site.Tile;
-    if (IsSea(tile.Kind)) LaySea(site);
-    else LayLand(site);
+    LayGround(site);
+    if (!IsSea(tile.Kind)) LayBeaches(site);
     LayOverlay(site);
 
     if (tile.Kind == TileKind.Village) {
@@ -114,7 +119,7 @@ public partial class BoardRenderer {
   private void Put(in Site site, string model, Vector3 spot = default, float yaw = 0f, float size = 1f, Color? tint = null, float? seed = null, bool shadow = true, Material? material = null) {
     var basis = new Basis(Vector3.Up, Mathf.DegToRad(yaw)).Scaled(new Vector3(size, size, size));
     var dye = ModelBatcher.Dye(tint ?? site.Owner, seed ?? 0.05f + (0.9f * Chance(site.Hash, model.Length)));
-    _scenery.Add(_models[model], new Transform3D(basis, site.Top + spot), dye, shadow, material);
+    Lay(_models[model], new Transform3D(basis, site.Top + spot), dye, shadow, material);
   }
 
   /// <summary>Buildings make room when a piece stands on the same tile.</summary>
@@ -163,36 +168,32 @@ public partial class BoardRenderer {
 
   // Tiles -----------------------------------------------------------------------------------------------------------------
 
-  private void LayFaceDown(in Site site) {
+  /// <summary>The back of a tile that nobody has turned over yet.</summary>
+  private void LayCover(in Site site) {
     var hash = site.Hash;
     var shade = ((site.Pos.X + site.Pos.Y) & 1) == 0 ? _fogColor : _fogColor.Darkened(0.05f);
     var place = new Transform3D(new Basis(Vector3.Up, (hash % 4) * Mathf.Pi * 0.5f), TileOrigin(site.Pos) + new Vector3(0f, LAND_TOP_Y, 0f));
-    _scenery.Add(_models[FogModel(hash)], place, ModelBatcher.Dye(shade, QuietSeed(hash)), shadow: false, LoadMaterial(GROUND_MATERIAL));
-
-    if (site.State.SensesRuinAt(site.Pos)) {
-      _scenery.Add(_models["terrain/ruin_flame"], new Transform3D(Basis.Identity, place.Origin), ModelBatcher.Dye(Colors.White, QuietSeed(hash)), shadow: false, LoadMaterial(FLAME_MATERIAL));
-      return;
-    }
-
-    // Clouds gather where the known world ends. They show their front to the player, give or take a little.
-    var frontier = false;
-    foreach (var dir in _allDirs) frontier |= site.State.IsInside(site.Pos + dir) && IsShown(site.State, site.Pos + dir);
-    if (Chance(hash, 3) > (frontier ? 0.30f : 0.13f)) return;
-    var size = 0.92f + (0.34f * Chance(hash, 4));
-    var spot = new Vector3((Chance(hash, 5) - 0.5f) * 0.24f, LAND_TOP_Y + 0.06f, (Chance(hash, 6) - 0.5f) * 0.24f);
-    var basis = new Basis(Vector3.Up, Mathf.DegToRad(45f + ((Chance(hash, 7) - 0.5f) * 36f))).Scaled(new Vector3(size, size, size));
-    _scenery.Add(_models[(hash % 3) switch { 0 => "terrain/cloud_a", 1 => "terrain/cloud_b", _ => "terrain/cloud_c" }], new Transform3D(basis, TileOrigin(site.Pos) + spot), ModelBatcher.Dye(_cloudColor, Chance(hash, 8)));
+    Lay(_models[FogModel(hash)], place, ModelBatcher.Dye(shade, QuietSeed(hash)), shadow: false, LoadMaterial(GROUND_MATERIAL), isGround: true);
+    if (site.State.SensesRuinAt(site.Pos))
+      Lay(_models["terrain/ruin_flame"], new Transform3D(Basis.Identity, place.Origin), ModelBatcher.Dye(Colors.White, QuietSeed(hash)), shadow: false, LoadMaterial(FLAME_MATERIAL));
   }
 
   private static string FogModel(uint hash) => (hash / 7 % 3) switch { 0 => "terrain/fog_a", 1 => "terrain/fog_b", _ => "terrain/fog_c" };
 
-  private void LayLand(in Site site) {
+  /// <summary>The tile itself, bare.</summary>
+  private void LayGround(in Site site) {
+    if (IsSea(site.Tile.Kind)) {
+      LaySea(site);
+      return;
+    }
     var ground = TechCatalog.BiomeGroundColor(site.Tile.Biome);
     if (((site.Pos.X + site.Pos.Y) & 1) == 0) ground = ground.Darkened(0.045f);
     var variant = (site.Hash / 5 % 3) switch { 0 => "terrain/land_a", 1 => "terrain/land_b", _ => "terrain/land_c" };
-    Put(site, variant, yaw: (site.Hash % 4) * 90f, tint: ground, seed: QuietSeed(site.Hash), shadow: false, material: LoadMaterial(GROUND_MATERIAL));
+    Lay(_models[variant], new Transform3D(new Basis(Vector3.Up, (site.Hash % 4) * Mathf.Pi * 0.5f), site.Top), ModelBatcher.Dye(ground, QuietSeed(site.Hash)), shadow: false, LoadMaterial(GROUND_MATERIAL), isGround: true);
+  }
 
-    // Beaches where the land meets the sea.
+  /// <summary>Beaches where the land meets the sea.</summary>
+  private void LayBeaches(in Site site) {
     var sand = TechCatalog.BiomeShoreColor(site.Tile.Biome);
     for (var i = 0; i < 4; i++) {
       var (dir, side) = (_cardinalDirs[i], _cardinalDirs[(i + 1) % 4]);
@@ -219,7 +220,7 @@ public partial class BoardRenderer {
     }
     var frozen = site.State.GetOverlay(site.Pos) == TileOverlay.Ice;
     var info = new Color(coast / 255f, ocean ? 1f : 0f, frozen ? 1f : 0f, shelf / 255f);
-    _scenery.Add(_models["terrain/water"], new Transform3D(Basis.Identity, site.Top), info, shadow: false, LoadMaterial(WATER_MATERIAL));
+    Lay(_models["terrain/water"], new Transform3D(Basis.Identity, site.Top), info, shadow: false, LoadMaterial(WATER_MATERIAL), isGround: true);
   }
 
   private void LayOverlay(in Site site) {

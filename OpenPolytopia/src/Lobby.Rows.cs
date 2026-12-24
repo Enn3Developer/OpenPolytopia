@@ -285,7 +285,16 @@ public partial class Lobby {
     _eloTeamLabel = Stat("Team Elo", "shield");
     _recordLabel = Stat("Won / lost", "trophy");
     _bestScoreLabel = Stat("Best score", "star");
-    var profile = Ui.Sheet("Your profile", numbers);
+    var mine = _network.Profile;
+    var name = Ui.Text(mine?.Name ?? "", "Title").Grow();
+    var server = Ui.Text(mine?.Server.ToString() ?? "", "Caption").Grow();
+    (name.ClipText, server.ClipText) = (true, true);
+    var logout = Ui.Button("Log out", "QuietButton", () => {
+      _network.Logout();
+      GetTree().ChangeSceneToFile("res://src/Game.tscn");
+    }, tooltip: "Next time this profile will need its password");
+    logout.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+    var profile = Ui.Sheet("Your profile", Ui.Column(12, Ui.Row(14, Ui.Picture(Ui.PieceOf(mine?.Name ?? ""), 64f, 64f), Ui.Column(-2, name, server).Grow()), numbers, logout));
     profile.CustomMinimumSize = new Vector2(SIDE_WIDTH, 0f);
     profile.SizeFlagsVertical = SizeFlags.ShrinkBegin;
 

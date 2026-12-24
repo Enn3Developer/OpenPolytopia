@@ -105,10 +105,12 @@ public partial class Lobby {
     _chatToggle.Dress(PortraitStudio.Token("bubble"), 32);
     var refresh = Ui.Button("", "FloatButton", Refresh, "refresh", "Refresh");
     var settings = Ui.TokenButton("", "FloatButton", "gear", 32, () => _settings.Open(), "Settings");
-    var leave = Ui.TokenButton("Logout", "FloatButton", "door", 32, () => {
-      _network.Logout();
+    // Whoever changes profile is still logged in with this one.
+    var leave = Ui.Button("Profiles", "FloatButton", () => {
+      _network.Leave();
       GetTree().ChangeSceneToFile("res://src/Game.tscn");
-    });
+    }, tooltip: _network.Profile is { } profile ? $"Playing as {profile}. Go back to the profiles" : "Go back to the profiles");
+    leave.Dress(Ui.PieceOf(_network.Profile?.Name ?? ""), 36);
     foreach (var button in (Button[])[_chatToggle, refresh, settings, leave]) button.CustomMinimumSize = new Vector2(0f, 56f);
     var header = Ui.Row(10, name, new Control().Grow(), Ui.Panel("Plaque", Ui.Row(2, _tabPlayButton, _tabLeaderboardButton, _tabHistoryButton)), new Control().Grow(), _chatToggle, refresh, settings, leave);
     AddChild(header);

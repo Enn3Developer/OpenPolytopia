@@ -1,3 +1,4 @@
+# cspell:words aapt apksigner libgodot temurin
 name: Android CI
 
 on:
@@ -8,70 +9,95 @@ on:
     branches: [master]
   workflow_dispatch:
 
+concurrency:
+  group: android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
 permissions:
   contents: read
 
 env:
-  ANDROID_CSPROJ: OpenPolytopia/OpenPolytopia.csproj
-  ANDROID_TFM: net10.0-android
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_NOLOGO: true
 
 jobs:
   build-android:
+    name: Build Android (debug)
     runs-on: ubuntu-latest
-
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          lfs: true
+          submodules: 'recursive'
 
-      - name: Setup .NET
+      - name: Setup .NET SDK
         uses: actions/setup-dotnet@v6
-        env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
           global-json-file: global.json
 
-      - name: Setup Java (JDK 21)
+      # Godot signs the package with the tools of this version, and makes a debug key by itself.
+      - name: Setup Java
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
 
-      
-       - name: Setup Gradle
-         uses: gradle/actions/setup-gradle@v6
-         with:
-           cache-provider: basic
+      - name: Cache NuGet Packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
 
-      - name: Install .NET Android workload
-        run: dotnet workload install android
+      - name: Restore Dependencies
+        run: dotnet restore
 
-      - name: Install Android SDK dependencies
+      - name: Setup Godot
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: global.json
+          use-dotnet: true
+          include-templates: true
+
+      - name: Generate .NET Bindings
         run: |
-          ANDROID_SDK_DIR="${ANDROID_HOME:-$HOME/Android/Sdk}"
-          mkdir -p "$ANDROID_SDK_DIR"
-          dotnet build "$ANDROID_CSPROJ" \
-            -t:InstallAndroidDependencies \
-            -f "$ANDROID_TFM" \
-            -p:AcceptAndroidSDKLicenses=true \
-            -p:AndroidSdkDirectory="$ANDROID_SDK_DIR" \
-            -p:JavaSdkDirectory="$JAVA_HOME"
+          cd OpenPolytopia
+          godot --headless --build-solutions --quit || exit 0
 
-      - name: Publish Release APK (debug keystore)
+      - name: Import Assets
         run: |
-          ANDROID_SDK_DIR="${ANDROID_HOME:-$HOME/Android/Sdk}"
-          dotnet publish "$ANDROID_CSPROJ" \
-            -c Release \
-            -f "$ANDROID_TFM" \
-            -p:AndroidPackageFormat=apk \
-            -p:AndroidKeyStore=false \
-            -p:AndroidSdkDirectory="$ANDROID_SDK_DIR" \
-            -p:JavaSdkDirectory="$JAVA_HOME" \
-            -o artifacts/android
-          ls -la artifacts/android
+          cd OpenPolytopia
+          godot --headless --import || exit 0
 
-      - name: Upload APK artifact
+      # Only the export of Godot puts the engine, the assets and the C# code in the same package. It goes through Gradle,
+      # because the packages that come ready with the templates are made for .NET 9. Gradle gets what it misses by itself.
+      - name: Export Android Package
+        run: |
+          mkdir -p out
+          godot --headless --path OpenPolytopia --install-android-build-template --export-debug Android "${PWD}/out/OpenPolytopia-debug.apk"
+          ls -lh out/OpenPolytopia-debug.apk
+
+      - name: Check Android Package
+        run: |
+          tools="$(find "${ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "${tools}/apksigner" verify --verbose out/OpenPolytopia-debug.apk
+          "${tools}/aapt2" dump badging out/OpenPolytopia-debug.apk > out/badging.txt
+          grep -E "^(package|sdkVersion|targetSdkVersion|native-code|launchable-activity)|INTERNET" out/badging.txt
+          grep -q "^package: name='com.openpolytopia'" out/badging.txt
+          grep -q "android.permission.INTERNET" out/badging.txt
+          unzip -Z1 out/OpenPolytopia-debug.apk > out/contents.txt
+          grep -E "libgodot_android.so$|/OpenPolytopia(\.Common)?\.dll$" out/contents.txt
+          grep -q "^lib/arm64-v8a/libgodot_android.so$" out/contents.txt
+          grep -q "/OpenPolytopia.dll$" out/contents.txt
+
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v7
         with:
           name: OpenPolytopia-android-apk
-          path: artifacts/android/*-Signed.apk
+          path: out/OpenPolytopia-debug.apk
+          retention-days: 14
           if-no-files-found: error

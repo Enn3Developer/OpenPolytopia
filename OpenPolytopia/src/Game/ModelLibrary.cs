@@ -201,9 +201,15 @@ internal sealed class ModelBatcher(Node3D root, Material paint, Basis view, Vect
     return new Color(linear.R, linear.G, linear.B, Mathf.Max(seed, 0.001f));
   }
 
+  /// <param name="model">What to copy.</param>
+  /// <param name="at">Where.</param>
+  /// <param name="custom">See <see cref="Dye"/>.</param>
+  /// <param name="shadow">Whether it casts a shadow.</param>
+  /// <param name="material">Instead of the usual paint.</param>
+  /// <param name="roam">How far from its place its material can take it.</param>
   // Called thousands of times whenever anything changes: worth compiling well from the first time.
   [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-  public void Add(PieceModel model, Transform3D at, Color custom, bool shadow = true, Material? material = null) {
+  public void Add(PieceModel model, Transform3D at, Color custom, bool shadow = true, Material? material = null, float roam = SWAY) {
     material ??= paint;
     foreach (var part in model.Parts) {
       var key = (part.Mesh, material, shadow);
@@ -222,7 +228,7 @@ internal sealed class ModelBatcher(Node3D root, Material paint, Basis view, Vect
       (row[12], row[13], row[14], row[15]) = (custom.R, custom.G, custom.B, custom.A);
 
       var size = Mathf.Sqrt(Mathf.Max(x.LengthSquared(), Mathf.Max(y.LengthSquared(), z.LengthSquared())));
-      var (middle, radius) = (place * batch.Middle, (batch.Radius * size) + SWAY);
+      var (middle, radius) = (place * batch.Middle, (batch.Radius * size) + roam);
       var (across, up) = (view.X.Dot(middle), view.Y.Dot(middle));
       var drop = shadow ? _fall * (middle.Y + radius - FLOOR) : Vector2.Zero;
       batch.Places[batch.Count++] = new Extent(

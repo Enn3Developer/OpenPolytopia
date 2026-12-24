@@ -45,7 +45,6 @@ public partial class NetworkNode : Node {
   private const string SRV_PREFIX = "_openpolytopia._tcp.";
   private const string HOST_ENV = "OPENPOLYTOPIA_SERVER_HOST", PORT_ENV = "OPENPOLYTOPIA_SERVER_PORT";
   private const string HOST_ARG = "--server-host", PORT_ARG = "--server-port";
-  private const string SESSION_FILE = "user://sessions.cfg", TOKEN_KEY = "token";
 
   private static ClientConnection? _connection;
   private static readonly List<LobbyData> _lobbies = [];
@@ -53,22 +52,23 @@ public partial class NetworkNode : Node {
   private static readonly HashSet<ulong> _closingGameIds = [];
   private static GameStatePacket? _activeGameState;
   private static GameClockPacket? _activeGameClock;
-  private static string? _overrideHost;
-  private static int? _overridePort;
-  private static bool _portExplicit, _connecting;
+  private static ServerAddress? _server;
+  private static Profile? _profile;
+  /// <summary>Whether the player went back to the profiles: until one of them is chosen, nobody connects.</summary>
+  private static bool _away;
+  private static bool _connecting;
   private static int _connectGeneration;
   private static int _disconnectedFlag;
   private static DateTime _reconnectAt = DateTime.MaxValue;
   private static ulong _resumeAt = ulong.MaxValue;
   private static bool _handshakeDone, _authenticated, _loggingOut, _authInFlight, _retryable, _resuming, _incompatible;
   private static uint _connectionId, _accountId;
-  private static string _accountName = "", _serverKey = "";
-  private static string? _requestedName, _sessionToken;
+  private static string _accountName = "";
+  /// <summary>Username of whoever is logging in with a password.</summary>
+  private static string? _requestedName, _username;
   private static IPacket? _pendingAuth;
   private readonly PacketDispatcher<NetworkNode> _dispatcher = new();
 
-  [Export] public string Host { get; set; } = "enn3.ovh";
-  [Export(PropertyHint.Range, "1,65535")] public int Port { get; set; } = NetworkConstants.DEFAULT_PORT;
   [Export] public bool AutoConnect { get; set; } = true;
 
   public bool AuthenticationRetryable => _retryable;
@@ -78,10 +78,17 @@ public partial class NetworkNode : Node {
   public uint PlayerId => _accountId;
   public string AccountName => _accountName;
   public bool Connected => _handshakeDone;
+  /// <summary>Whether there is a connection, or somebody is trying to get one right now.</summary>
+  public bool Reaching => _connecting || _connection != null;
   public bool Authenticated => _authenticated;
-  public bool HasExplicitPort =>
-    _portExplicit || _overridePort != null || (_overrideHost == null && HasValidPortSetting());
-  public (string Host, int Port) CurrentServerAddress => ResolveServerAddress();
+
+  /// <summary>Where the game connects.</summary>
+  public ServerAddress Server => _server ?? ServerAddress.Official;
+  /// <summary>Who is playing, or on the way to. Nobody while the player is choosing, or writing the name of a new one.</summary>
+  public Profile? Profile => _profile;
+  /// <summary>Whether it is not even trying to connect, because the player is choosing a profile.</summary>
+  public bool Away => _away;
+
   public GameStatePacket? ActiveGameState {
     get => _activeGameState;
     private set => _activeGameState = value;
@@ -203,7 +210,8 @@ public partial class NetworkNode : Node {
   public override void _EnterTree() {
     base._EnterTree();
     Instance = this;
-    if (AutoConnect && _connection == null) ConnectToServer();
+    ChooseServer();
+    if (AutoConnect && _connection == null && !_away) ConnectToServer();
   }
   public override void _ExitTree() {
     base._ExitTree();
@@ -212,10 +220,10 @@ public partial class NetworkNode : Node {
 
   public override void _PhysicsProcess(double delta) {
     if (Instance != this) return;
-    if (_handshakeDone && !_authenticated && !_authInFlight && _sessionToken != null && Time.GetTicksMsec() >= _resumeAt) {
+    if (_handshakeDone && !_authenticated && !_authInFlight && _profile is { NeedsPassword: false } waiting && Time.GetTicksMsec() >= _resumeAt) {
       _resumeAt = ulong.MaxValue;
       _resuming = _authInFlight = true;
-      Send(new ResumeSessionPacket { Token = _sessionToken });
+      Send(new ResumeSessionPacket { Token = waiting.Token });
     }
     var connection = _connection;
     if (connection == null) {
@@ -238,37 +246,30 @@ public partial class NetworkNode : Node {
 
   public void ConnectToServer() {
     if (_connection != null) return;
-    var (host, port, explicitPort) = ResolveServerAddressWithFlags();
-    var allowSrv = !explicitPort && !IsDirectHost(host);
+    var server = Server;
+    var (host, port) = (server.Host, server.Port ?? NetworkConstants.DEFAULT_PORT);
+    var allowSrv = server.Port == null && !IsDirectHost(host);
     _reconnectAt = DateTime.UtcNow + (allowSrv ? SRV_TIMEOUT + RECONNECT_DELAY : RECONNECT_DELAY);
-    var serverKey = $"{host}:{port}";
-    if (serverKey != _serverKey) {
-      _serverKey = serverKey;
-      _sessionToken = LoadSession(serverKey);
-    }
     var generation = Interlocked.Increment(ref _connectGeneration);
     _connecting = true;
     _ = ConnectToServerAsync(host, port, allowSrv, generation);
   }
-  public void ConnectTo(string host, int port) {
-    Host = host;
-    Port = port;
-    _overrideHost = host;
-    _overridePort = port;
-    _portExplicit = true;
+  /// <summary>Goes to the server of a profile, and in with it: there is no need for the password if the token is still good.</summary>
+  public void Open(Profile profile) => Go(profile.Server, profile);
+  /// <summary>Goes to a server without being anybody yet.</summary>
+  public void ConnectTo(ServerAddress server) => Go(server, null);
+
+  private void Go(ServerAddress server, Profile? profile) {
+    // Whatever was wrong with the last server has nothing to do with this one.
+    (_server, _profile, _away, _incompatible) = (server, profile, false, false);
     DropConnection(DateTime.MaxValue);
     Interlocked.Exchange(ref _disconnectedFlag, 0);
     ConnectToServer();
   }
-  public void ConnectToHost(string host) {
-    Host = host;
-    Port = NetworkConstants.DEFAULT_PORT;
-    _overrideHost = host;
-    _overridePort = null;
-    _portExplicit = false;
-    DropConnection(DateTime.MaxValue);
-    Interlocked.Exchange(ref _disconnectedFlag, 0);
-    ConnectToServer();
+  /// <summary>Leaves the server without logging out, to choose another profile.</summary>
+  public void Leave() {
+    (_profile, _away) = (null, true);
+    Disconnect();
   }
   public void Disconnect() {
     DropConnection(DateTime.MaxValue);
@@ -290,7 +291,7 @@ public partial class NetworkNode : Node {
     StartAuth(new LoginPacket { Username = username, Password = password });
   public void Logout() {
     Send(new LogoutPacket());
-    ClearSession();
+    LoseToken();
     _loggingOut = true;
     ClearAccountData();
     _authInFlight = false;
@@ -445,30 +446,26 @@ public partial class NetworkNode : Node {
     _authInFlight = true;
     _resumeAt = ulong.MaxValue;
     _resuming = false;
+    _username = packet switch { LoginPacket login => login.Username, RegisterAccountPacket register => register.Username, _ => null };
     Send(packet);
   }
 
-  private (string Host, int Port) ResolveServerAddress() {
-    var (host, port, _) = ResolveServerAddressWithFlags();
-    return (host, port);
+  /// <summary>Starts from the last profile, unless the game was started for a server in particular.</summary>
+  private static void ChooseServer() {
+    if (_server != null) return;
+    var (server, profiles) = (StartedWith(), Profiles.All);
+    _profile = profiles.FirstOrDefault(profile => server == null || profile.Server == server);
+    _server = server ?? _profile?.Server ?? ServerAddress.Official;
   }
-  private (string Host, int Port, bool ExplicitPort) ResolveServerAddressWithFlags() {
-    var host = _overrideHost ?? GetSetting(HOST_ARG, HOST_ENV) ?? Host;
-    var port = _overridePort ?? Port;
-    var explicitPort = _portExplicit || _overridePort != null;
-    if (_overrideHost == null && _overridePort == null && GetSetting(PORT_ARG, PORT_ENV) is { } portValue) {
-      if (int.TryParse(portValue, out var parsed) && parsed is > 0 and <= ushort.MaxValue) {
-        port = parsed;
-        explicitPort = true;
-      }
-      else GD.PushError($"Invalid server port: {portValue}, using {port}");
-    }
-    return (host, port, explicitPort);
+  /// <summary>The server of the command line or of the environment, for whoever is working on the game.</summary>
+  private static ServerAddress? StartedWith() {
+    var (host, port) = (GetSetting(HOST_ARG, HOST_ENV), GetSetting(PORT_ARG, PORT_ENV));
+    if (host == null && port == null) return null;
+    if (port == null) return new ServerAddress(host!);
+    if (int.TryParse(port, out var number) && number is > 0 and <= ushort.MaxValue) return new ServerAddress(host ?? ServerAddress.Official.Host, number);
+    GD.PushError($"Invalid server port: {port}");
+    return host == null ? null : new ServerAddress(host);
   }
-  private static bool HasValidPortSetting() =>
-    GetSetting(PORT_ARG, PORT_ENV) is { } portValue &&
-    int.TryParse(portValue, out var parsed) &&
-    parsed is > 0 and <= ushort.MaxValue;
   private static string? GetSetting(string arg, string env) =>
     OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith($"{arg}=", StringComparison.Ordinal)) is { } match
       ? match[(arg.Length + 1)..]
@@ -489,9 +486,14 @@ public partial class NetworkNode : Node {
     try {
       _connection = connection;
       _connecting = false;
-      connection.OnDisconnected += () => Interlocked.Exchange(ref _disconnectedFlag, 1);
+      // The end of a connection can be noticed late, when there is already another one.
+      connection.OnDisconnected += () => { if (Volatile.Read(ref _connection) == connection) Interlocked.Exchange(ref _disconnectedFlag, 1); };
       await connection.ConnectAsync();
       await connection.SendPacketAsync(new HandshakePacket { Version = NetworkConstants.VERSION });
+    }
+    // Nobody is waiting for this one any more.
+    catch (Exception) when (generation != Volatile.Read(ref _connectGeneration)) {
+      connection.Dispose();
     }
     catch (Exception e) {
       var label = string.Equals(targetHost, host, StringComparison.OrdinalIgnoreCase) && targetPort == port
@@ -502,7 +504,7 @@ public partial class NetworkNode : Node {
         _connection = null;
         Interlocked.Exchange(ref _disconnectedFlag, 1);
       }
-      if (generation == Volatile.Read(ref _connectGeneration)) _connecting = false;
+      _connecting = false;
       connection.Dispose();
     }
   }
@@ -780,9 +782,9 @@ public partial class NetworkNode : Node {
       _pendingAuth = null;
       Send(pending);
     }
-    else if (_sessionToken != null) {
+    else if (_profile is { NeedsPassword: false } profile) {
       _resuming = true;
-      Send(new ResumeSessionPacket { Token = _sessionToken });
+      Send(new ResumeSessionPacket { Token = profile.Token });
     }
   }
 
@@ -796,7 +798,7 @@ public partial class NetworkNode : Node {
     var resuming = _resuming;
     _resuming = false;
     if (!packet.Ok) {
-      if (resuming && !packet.Retryable) ClearSession();
+      if (resuming && !packet.Retryable) LoseToken();
       if (resuming && packet.Retryable) _resumeAt = Time.GetTicksMsec() + 3000;
       ClearAccountData();
       OnLobbiesChanged?.Invoke();
@@ -807,7 +809,7 @@ public partial class NetworkNode : Node {
     _authenticated = true;
     _accountId = packet.PlayerId;
     _accountName = packet.Name;
-    SaveSession(packet.Token);
+    Profiles.Keep(_profile = new Profile(Server, _username ?? (_profile?.Name is { Length: > 0 } known ? known : packet.Name), packet.Token));
     OnAuthenticated?.Invoke(true);
     RefreshLobbies();
     RefreshMyGames();
@@ -832,7 +834,8 @@ public partial class NetworkNode : Node {
   private static void ResetSessionState() {
     _connecting = _authInFlight = _loggingOut = _handshakeDone = _authenticated = _resuming = false;
     _resumeAt = ulong.MaxValue;
-    _pendingAuth = null;
+    // Whoever comes in next is not the one who was logging in before.
+    (_pendingAuth, _username) = (null, null);
     _lobbies.Clear();
     _myGames.Clear();
     _closingGameIds.Clear();
@@ -840,29 +843,8 @@ public partial class NetworkNode : Node {
     _activeGameClock = null;
   }
 
-  private static ConfigFile? LoadConfig() {
-    var config = new ConfigFile();
-    return config.Load(SESSION_FILE) == Error.Ok ? config : null;
-  }
-  private static string? LoadSession(string serverKey) =>
-    LoadConfig()?.GetValue(serverKey, TOKEN_KEY, "").AsString() is { Length: > 0 } token ? token : null;
-  private static bool SaveConfig(ConfigFile config, string verb) {
-    var err = config.Save(SESSION_FILE);
-    if (err != Error.Ok) GD.PushError($"Cannot {verb} the session token: {err}");
-    return err == Error.Ok;
-  }
-  private static void SaveSession(string token) {
-    _sessionToken = token;
-    var config = LoadConfig() ?? new ConfigFile();
-    config.SetValue(_serverKey, TOKEN_KEY, token);
-    if (!SaveConfig(config, "save") || OperatingSystem.IsWindows()) return;
-    try { File.SetUnixFileMode(ProjectSettings.GlobalizePath(SESSION_FILE), UnixFileMode.UserRead | UnixFileMode.UserWrite); }
-    catch (Exception e) { GD.PushWarning($"Cannot restrict the permissions of the session file: {e.Message}"); }
-  }
-  private static void ClearSession() {
-    _sessionToken = null;
-    if (LoadConfig() is not { } config || !config.HasSection(_serverKey)) return;
-    config.EraseSection(_serverKey);
-    SaveConfig(config, "clear");
+  /// <summary>Whoever is playing will need the password next time.</summary>
+  private static void LoseToken() {
+    if (_profile is { } profile) Profiles.Keep(_profile = profile with { Token = "" });
   }
 }

@@ -135,23 +135,6 @@ public partial class BoardRenderer {
     tween.TweenProperty(figure, "scale", rest, 0.18f).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
   }
 
-  /// <summary>Unexplored tile picked up, turned over and taken away, uncovering what was below.</summary>
-  private void FlipTile(Vector2I pos, int order) {
-    var tile = _models[FogModel(HashTile(pos.X, pos.Y))].Place(_fogColor, castShadow: false);
-    var start = TileOrigin(pos) + new Vector3(0f, LAND_TOP_Y + 0.02f, 0f);
-    tile.Position = start;
-    _effectsRoot.AddChild(tile);
-    var tween = Animate(tile);
-    tween.TweenInterval(order * 0.022f);
-    tween.TweenMethod(Callable.From<float>(t => {
-      var away = 1f - ((1f - t) * (1f - t));
-      tile.Position = start + new Vector3(-0.10f * away, 0.75f * away, -0.10f * away);
-      tile.Rotation = new Vector3(-Mathf.Pi * 0.85f * t, 0f, Mathf.Pi * 0.85f * t);
-      tile.Scale = Vector3.One * Mathf.Max(0.001f, 1f - (t * t * t));
-    }), 0f, 1f, 0.42f);
-    tween.TweenCallback(Callable.From(tile.QueueFree));
-  }
-
   // Fighting -------------------------------------------------------------------------------------------------------
 
   public void AnimateCombat(Vector2I from, Vector2I target, uint damageToDefender, uint damageToAttacker, bool defenderKilled) {

@@ -38,6 +38,14 @@ A few things to keep, so that a piece still looks like part of the set:
   the gaps: they all run along Z at the same height.
 - The bubbles of `fx/poisoned` are moved one by one by `shaders/bubbles.gdshader`: there are six, each in the middle of
   a sixth of the circle, 0.235 from the center and 0.07 from the ground.
+- The wooden pieces of the profiles (`tokens/meeple`, `tokens/cat` and the other animals) are sawn out of a plank, look to
+  the left and are painted with the last row of the palette, so that they can have any color. To add one, put its name in
+  the list at the top of `src/Ui/Ui.cs`.
+- The clouds over what nobody has seen yet are made of one or two of `terrain/cloud_a` and `terrain/cloud_c`, one behind
+  the other: more of them in a row look like a caterpillar. `shaders/paint_cloud.gdshader` moves them around. The board
+  keeps them away from what is known by about their size: a wider or taller model needs more room, and a test tells.
+- Tiles are turned over when they are discovered, and are open below: their underside is never seen, because the game
+  puts the covered one and the land back to back.
 - The line of ink around the units comes from `shaders/outline.gdshader`. Sharp edges have a normal for each face,
   and the line would break there, so the second UV map of `units/` and `heads/` holds the direction in between,
   folded into a square. It is optional: without it the line still works, only with small gaps at the corners.

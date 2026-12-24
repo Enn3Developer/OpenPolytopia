@@ -69,6 +69,9 @@ If Caddy has not issued the certificate yet during the first install, the script
 sudo /usr/local/bin/openpolytopia-cert-sync.sh && sudo systemctl start openpolytopia.service
 ```
 
+Players get there from the first screen of the game: **New profile**, then **+ Add Server**, then the domain. The port is only
+needed when it is not 6969 and the domain has no `_openpolytopia._tcp` SRV record that says it.
+
 ## Rollback and database restore
 
 List available releases and backups:

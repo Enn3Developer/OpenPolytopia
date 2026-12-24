@@ -16,7 +16,8 @@ public static class Tokens {
       ("book", Book), ("map", Map), ("chronicle", Chronicle), ("bubble", Bubble), ("spyglass", Spyglass), ("bell", Bell), ("flag", Flag), ("door", Door),
       ("hourglass", Hourglass), ("trophy", Trophy), ("lock", Lock), ("robot", Robot), ("sapling", Sapling), ("torch", Torch), ("hammer", Hammer), ("ice", Ice), ("bomb", Bomb),
       ("campfire", Campfire), ("medal", Medal), ("potion", Potion), ("horn", Horn), ("magnifier", Magnifier), ("starfish", Starfish), ("axe", Axe), ("snowflake", Snowflake),
-      ("note", Note), ("gear", Gear), ("anchor", Anchor),
+      ("note", Note), ("gear", Gear), ("anchor", Anchor), ("stool", Stool), ("signpost", Signpost),
+      ("cat", Cat), ("bear", Bear), ("rabbit", Rabbit), ("duck", Duck), ("whale", Whale), ("turtle", Turtle), ("elephant", Elephant), ("fox", Fox),
     ]) yield return new Model("tokens/" + name, build()) { Grounded = false, Wash = .35 };
   }
 
@@ -52,6 +53,68 @@ public static class Tokens {
   }
 
   private static Mesh Meeple() => Plate([(-.160, -.180), (-.050, -.180), (0, -.100), (.050, -.180), (.160, -.180), (.112, -.030), (.196, -.010), (.190, .050), (.080, .066), (.086, .150), (.044, .192), (-.044, .192), (-.086, .150), (-.080, .066), (-.190, .050), (-.196, -.010), (-.112, -.030)], .120, Tint, .026);
+
+  // The other pieces of a player: animals sawn out of the same plank as the meeple, looking to the left.
+
+  private static Mesh Animal(params (double, double)[] outline) => Plate(outline, .120, Tint, .020);
+
+  /// <summary>A layer glued on both sides of an animal, a little darker or lighter than the rest.</summary>
+  private static Mesh Layer((double, double)[] outline, Paint paint) => Plate(outline, .164, paint, .016);
+
+  private static Mesh Cat() => Animal(
+    (-.140, -.200), (-.136, -.156), (-.092, -.140), (-.098, -.030), (-.140, .014), (-.186, .040), (-.194, .092), (-.158, .134), (-.150, .222), (-.100, .172), (-.060, .172), (-.022, .216), (-.016, .110), (.010, .054),
+    (.074, .000), (.110, -.076), (.120, -.138), (.150, -.130), (.158, -.050), (.136, .040), (.176, .078), (.222, .000), (.226, -.110), (.196, -.176), (.150, -.200));
+
+  private static Mesh Bear() => Animal(
+    (-.236, -.010), (-.232, .046), (-.186, .076), (-.176, .126), (-.136, .140), (-.108, .104), (-.030, .144), (.080, .140), (.176, .100), (.222, .020), (.220, -.186), (.112, -.186), (.098, -.092), (-.008, -.092),
+    (-.022, -.186), (-.130, -.186), (-.142, -.072), (-.190, -.052));
+
+  private static Mesh Rabbit() => Animal(
+    (-.166, -.200), (-.160, -.156), (-.104, -.146), (-.122, -.064), (-.176, -.030), (-.200, .020), (-.164, .076), (-.124, .092), (-.136, .206), (-.104, .240), (-.066, .206), (-.056, .104), (-.004, .200), (.040, .208), (.044, .164),
+    (-.006, .054), (.090, .020), (.162, -.040), (.188, -.106), (.228, -.092), (.240, -.140), (.200, -.176), (.180, -.200));
+
+  private static Mesh Duck() => Animal(
+    (-.236, .070), (-.230, .104), (-.158, .124), (-.130, .178), (-.076, .204), (-.018, .182), (.010, .120), (-.004, .050), (.076, .014), (.150, .034), (.226, .104), (.228, .010), (.184, -.110), (.104, -.176),
+    (-.090, -.176), (-.170, -.112), (-.176, -.030), (-.132, .034), (-.160, .062))
+    .Add(Layer([(-.050, -.010), (.060, -.040), (.150, -.020), (.112, -.090), (.020, -.116), (-.050, -.080)], Tint.Shade));
+
+  private static Mesh Whale() => Animal(
+    (-.232, -.090), (-.240, .010), (-.196, .084), (-.110, .120), (-.010, .100), (.070, .030), (.128, .004), (.130, .086), (.070, .150), (.112, .188), (.176, .140), (.236, .176), (.262, .132), (.202, .076), (.194, -.036),
+    (.140, -.126), (.030, -.172), (-.130, -.172))
+    .Add(Layer([(-.236, -.076), (-.120, -.064), (.020, -.080), (.106, -.140), (.030, -.170), (-.130, -.170), (-.224, -.100)], Tint.Light), Ball(.020, Ink, 7, 4).Move(-.150, .006, .060), Ball(.020, Ink, 7, 4).Move(-.150, .006, -.060));
+
+  private static Mesh Turtle() => Animal(
+    (-.246, -.024), (-.240, .030), (-.196, .052), (-.150, .024), (-.100, .000), (.160, -.040), (.236, -.082), (.184, -.108), (.182, -.180), (.088, -.180), (.076, -.110), (-.046, -.110), (-.058, -.180), (-.152, -.180), (-.154, -.092), (-.204, -.062))
+    .Add(Layer([(-.160, -.064), (-.140, .040), (-.076, .126), (.020, .156), (.116, .122), (.176, .036), (.196, -.064)], Tint.Shade));
+
+  private static Mesh Elephant() => Animal(
+    (-.236, -.150), (-.190, -.164), (-.166, -.060), (-.128, -.036), (-.126, -.186), (-.026, -.186), (-.016, -.092), (.084, -.092), (.094, -.186), (.194, -.186), (.204, -.010), (.184, .090), (.110, .150), (-.010, .160), (-.066, .134),
+    (-.120, .166), (-.194, .136), (-.226, .050))
+    .Add(Layer([(-.110, .104), (-.030, .110), (.016, .050), (-.004, -.030), (-.060, -.062), (-.112, -.010)], Tint.Shade));
+
+  private static Mesh Fox() => Animal(
+    (-.250, .024), (-.174, .084), (-.168, .172), (-.118, .122), (-.074, .168), (-.060, .070), (.050, .054), (.096, .062), (.106, .140), (.152, .220), (.222, .250), (.266, .172), (.262, .070), (.214, -.014), (.140, -.050), (.146, -.186), (.062, -.186), (.046, -.074),
+    (-.060, -.074), (-.074, -.186), (-.156, -.186), (-.150, -.050), (-.190, -.018))
+    .Add(Layer([(.128, .164), (.158, .214), (.220, .242), (.258, .172), (.256, .124), (.212, .160), (.176, .124)], Tint.Light));
+
+  /// <summary>A seat that is still free.</summary>
+  private static Mesh Stool() {
+    var m = Mesh.Of(Lathe(12, Oak, .014, (.176, .070), (.186, .130)).Smooth(false), Lathe(12, Crimson, .022, (.160, .126), (.168, .176)).Smooth(false));
+    // Four legs, turned so that none of them hides behind another.
+    for (var i = 0; i < 4; i++) {
+      var (sin, cos) = Math.SinCos(((i * 90) + 66) * Math.PI / 180);
+      m.Add(Tube((sin * .118, .080, cos * .118), (sin * .196, -.210, cos * .196), .026, Walnut, 6, .021));
+    }
+    return m.Add(Torus(.150, .014, Walnut.Light, 12, 5).Lift(-.080)).Tip(12);
+  }
+
+  /// <summary>Two boards on a post: there is more than one way to go.</summary>
+  private static Mesh Signpost() {
+    static Mesh Board(Paint paint) => Plate([(-.150, -.048), (.110, -.048), (.176, 0), (.110, .048), (-.150, .048)], .040, paint, .010);
+    return Mesh.Of(
+      Lathe(7, Walnut, .010, (.034, -.220), (.028, .206)).Smooth(false), Ball(.040, Brass, 8, 5).Lift(.226), Lathe(9, Moss, .014, (.136, -.250), (.120, -.214), (.050, -.184)).Smooth(false),
+      Board(Birch).Move(.034, .130, .040), Board(Sea).Mirror().Outward().Move(-.034, .010, .040));
+  }
 
   private static Mesh Crown() {
     var m = Plate([(-.190, -.110), (.190, -.110), (.226, .110), (.112, .010), (0, .160), (-.112, .010), (-.226, .110)], .110, Gold, .022);
