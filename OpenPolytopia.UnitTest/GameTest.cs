@@ -13,14 +13,10 @@ public class GameTest {
   }
 
   [Fact]
-  public void TestStartSpawnsWarriorsAndGrantsIncome() {
+  public void TestEverybodyStartsWithAWarriorAndTheStarsOfTheTribe() {
     var game = NewGame(2);
-    var p1 = game.Players[0];
-    var startingStars = p1.Stars;
+    var stars = game.Players.Select(player => player.Stars).ToArray();
     game.Start();
-
-    var income = game.Cities[game.CityIdsOf(p1.Id).Single()].Stars;
-    (game.Income(p1.Id), p1.Stars).ShouldBe((income, startingStars + income));
 
     foreach (var player in game.Players) {
       var cityId = game.CityIdsOf(player.Id).Single(id => game.Cities[id].Capital);
@@ -28,6 +24,17 @@ public class GameTest {
       (t.IsValid(), t.Type, t.Player, t.Moved, t.Attacked, game.Cities[cityId].Troops)
         .ShouldBe((true, TroopType.Warrior, (uint)player.Id, false, false, 1));
     }
+
+    // Cities pay from the second turn on: what one has on the first is what the tribe has brought along.
+    game.Players.Select(player => player.Stars).ShouldBe(stars);
+    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
+    game.Players.Select(player => player.Stars).ShouldBe(stars);
+    game.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
+    var income = game.Cities[game.CityIdsOf(1).Single()].Stars;
+    (game.Turn, game.Income(1), income).ShouldBe((2u, 2, 2));
+    game.Players.Select(player => player.Stars).ShouldBe([stars[0] + income, stars[1]]);
+    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
+    game.Players.Select(player => player.Stars).ShouldBe([stars[0] + income, stars[1] + income]);
   }
 
   [Fact]
@@ -267,9 +274,7 @@ public class GameTest {
 
     var p1Cap = CapitalPos(game, 1);
     var p2Cap = CapitalPos(game, 2);
-    var p1Income = game.Income(p1.Id);
-    (p1.Score.ScoreValue, p2.Score.ScoreValue, p1.Stars, p2.Stars)
-      .ShouldBe((0, 0, p1StartStars + p1Income, p2StartStars));
+    (p1.Score.ScoreValue, p2.Score.ScoreValue, p1.Stars, p2.Stars).ShouldBe((0, 0, p1StartStars, p2StartStars));
 
     for (var dy = -2; dy <= 2; dy++) {
       for (var dx = -2; dx <= 2; dx++) {

@@ -208,8 +208,8 @@ public class WaveThreeServerIntegrationTest {
     var initial = await alice.GetStateAsync(gameId);
     var turn = initial.Turn;
     turn.ShouldBe(1u);
-    // Imperius starts with 5 stars + 2 capital income applied on turn 1 BeginTurn.
-    initial.Players.Single(p => p.PlayerId == 1u).Stars.ShouldBe(7);
+    var aliceStars = initial.Players.Single(p => p.PlayerId == 1u).Stars;
+    aliceStars.ShouldBe(5);
 
     // Establishing an embassy before researching diplomacy fails with TechLocked.
     var locked = await alice.RequestAsync<DiplomacyActionFailurePacket>(new DiplomacyActionPacket {
@@ -220,7 +220,11 @@ public class WaveThreeServerIntegrationTest {
     }, p => p.GameId == gameId);
     locked.Result.ShouldBe(GameActionResult.TechLocked);
 
-    // Research Strategy (tier 1 in Organization branch, cost 6 stars with 1 city).
+    // Advance turns until Alice has at least 6 stars to research Strategy.
+    while (aliceStars < 6) {
+      turn = await AdvanceFullTurnAsync(gameId, turn, alice, bob);
+      aliceStars = (await alice.GetStateAsync(gameId)).Players.Single(p => p.PlayerId == 1u).Stars;
+    }
     (await alice.RequestAsync<ResearchTechResponsePacket>(new ResearchTechPacket {
       GameId = gameId,
       ExpectedTurn = turn,
@@ -230,7 +234,7 @@ public class WaveThreeServerIntegrationTest {
     await bob.ExpectAsync<TechResearchedPacket>(p => p.GameId == gameId && p.TechId == "strategy");
 
     // Advance turns until Alice has at least 7 stars to research Diplomacy.
-    var aliceStars = (await alice.GetStateAsync(gameId)).Players.Single(p => p.PlayerId == 1u).Stars;
+    aliceStars = (await alice.GetStateAsync(gameId)).Players.Single(p => p.PlayerId == 1u).Stars;
     while (aliceStars < 7) {
       turn = await AdvanceFullTurnAsync(gameId, turn, alice, bob);
       aliceStars = (await alice.GetStateAsync(gameId)).Players.Single(p => p.PlayerId == 1u).Stars;

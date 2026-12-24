@@ -99,26 +99,18 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
     (hint.Step, hint.Spot).ShouldBe((Steps.Harvest, Spot.Card));
     hint.Words.ShouldContain("2★");
 
+    // What is left isn't enough to learn anything, but it's enough for somebody else.
     game.Build(1, Fruit, BuildingType.Fruit).Result.ShouldBe(GameActionResult.Ok);
     hint = Look(Fruit).ShouldNotBeNull();
-    (hint.Step, hint.Spot).ShouldBe((Steps.Research, Spot.Technologies));
-    hint.Words.ShouldContain($"{game[1]!.Stars}★");
-
-    // After that the purse is empty.
-    game.ResearchTech(1, "hunting").ShouldBe(GameActionResult.Ok);
+    (hint.Step, hint.Spot, hint.Tile).ShouldBe((Steps.Train, Spot.Tile, Capital));
+    (Look(Capital)!.Step, Look(Capital)!.Spot).ShouldBe((Steps.Train, Spot.Card));
+    game.TrainTroop(1, Capital, TroopType.Warrior).ShouldBe(GameActionResult.Ok);
     hint = Look().ShouldNotBeNull();
     (hint.Step, hint.Spot).ShouldBe((Steps.EndTurn, Spot.EndTurn));
     game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
     Look().ShouldBeNull("While the others play there is nothing to do");
-    steps.Done.ShouldBe(Steps.Move | Steps.Harvest | Steps.Research | Steps.EndTurn);
+    steps.Done.ShouldBe(Steps.Move | Steps.Harvest | Steps.Train | Steps.EndTurn);
     game.EndTurn(2);
-
-    hint = Look().ShouldNotBeNull();
-    (hint.Step, hint.Spot, hint.Tile).ShouldBe((Steps.Train, Spot.Tile, Capital));
-    (Look(Capital)!.Step, Look(Capital)!.Spot).ShouldBe((Steps.Train, Spot.Card));
-    game.TrainTroop(1, Capital, TroopType.Warrior).ShouldBe(GameActionResult.Ok);
-    Look();
-    steps.Done.ShouldBe(Steps.Move | Steps.Harvest | Steps.Research | Steps.Train | Steps.EndTurn);
 
     // The unit walks into the village and has to wait there. In the meantime there is a book to know about.
     game.MoveTroop(1, guest, Village).ShouldBe(GameActionResult.Ok);
@@ -134,7 +126,15 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
     (hint.Step, hint.Spot, hint.Tile).ShouldBe((Steps.Take, Spot.Tile, Village));
     (Look(Village)!.Step, Look(Village)!.Spot).ShouldBe((Steps.Take, Spot.Card));
     game.Capture(1, Village).Result.ShouldBe(GameActionResult.Ok);
-    Look(Village).ShouldBeNull();
+    Look(Village).ShouldBeNull("With one more city everything there is to learn has become more expensive");
+    game.EndTurn(1);
+    game.EndTurn(2);
+
+    hint = Look().ShouldNotBeNull();
+    (hint.Step, hint.Spot).ShouldBe((Steps.Research, Spot.Technologies));
+    hint.Words.ShouldContain($"{game[1]!.Stars}★");
+    game.ResearchTech(1, "hunting").ShouldBe(GameActionResult.Ok);
+    Look().ShouldBeNull();
     steps.IsOver.ShouldBeTrue();
   }
 

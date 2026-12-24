@@ -607,7 +607,7 @@ public class WaveThreeMechanicsTest {
     game[2]!.MetPlayers.ShouldBe([3, 4], ignoreOrder: true);
     game[3]!.MetPlayers.ShouldBe([1, 2], ignoreOrder: true);
     game[4]!.MetPlayers.ShouldBe([1, 2], ignoreOrder: true);
-    game[1]!.Stars.ShouldBe(startStars[0] + game.Income(1));
+    game[1]!.Stars.ShouldBe(startStars[0]);
     game[2]!.Stars.ShouldBe(startStars[1]);
     game[3]!.Stars.ShouldBe(startStars[2]);
     game[4]!.Stars.ShouldBe(startStars[3]);

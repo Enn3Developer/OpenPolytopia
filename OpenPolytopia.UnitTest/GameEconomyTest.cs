@@ -14,6 +14,7 @@ public class GameEconomyTest {
   [Fact]
   public void TestResearchRulesAndCosts() {
     var game = NewStartedGame();
+    game.Players[0].Stars = 20;
     game.ResearchTech(1, "archery").ShouldBe(GameActionResult.TechLocked);
     var (starsBefore, scoreBefore) = (game.Players[0].Stars, game.Players[0].Score.ScoreValue);
     game.ResearchTech(1, "farming").ShouldBe(GameActionResult.Ok);
@@ -81,6 +82,7 @@ public class GameEconomyTest {
     game.Build(1, P(0, 1), BuildingType.Windmill).Result.ShouldBe(GameActionResult.BuildingAlreadyInCity);
 
     var lg = NewStartedGame();
+    lg.Players[0].Stars = 20;
     var lCapId = lg.CityIdsOf(1).First();
     var scoreBefore = lg.Players[0].Score.ScoreValue;
     SetMod(lg, P(0, 0), FieldTileModifier.Fruit);

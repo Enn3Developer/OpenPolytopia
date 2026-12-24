@@ -466,7 +466,8 @@ public partial class Game : IMatch {
 
   private void BeginTurn(PlayerState player) {
     OnBeginTurnDiplomacy(player);
-    player.Stars += Income(player.Id);
+    // On the first one there is only what the tribe has brought along.
+    if (Turn > 1) player.Stars += Income(player.Id);
     GrowLand(player);
     foreach (var (index, troop) in Troops.Troops()) {
       if (troop.Player != (uint)player.Id) continue;

@@ -24,7 +24,7 @@ internal static class Lessons {
     var (blow, back) = new Duels().Blow(TroopType.Warrior, TroopType.Warrior);
 
     yield return Lesson(TURN, "Your turn", "Everybody plays in turn. On yours you can do as much as your stars and your units allow, in any order.", "start begin stars money income end",
-      new Section("Stars", new Words("Stars pay for everything. At the beginning of your turn every city gives you as many as its level, and the capital one more. What you don't spend stays yours.")),
+      new Section("Stars", new Words("Stars pay for everything. From the second turn on, every city gives you as many as its level when your turn begins, and the capital one more. What you don't spend stays yours.")),
       new Section("Units", new Words("Each of them can move once and attack once, but after moving only the ones with Dash can still attack. When nobody has anything left to do the big button turns green: pass the turn on.")),
       new Section("Keys", new Keys(("Space", "Next unit that can act"), ("Enter", "End the turn"))));
 

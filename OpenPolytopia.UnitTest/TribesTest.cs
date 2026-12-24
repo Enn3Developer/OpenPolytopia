@@ -46,8 +46,7 @@ public class TribesTest {
       var (hers, his) = (CapitalOf(game, 1), CapitalOf(game, 2));
       (hers.Level, hers.Population, hers.PendingRewardLevel, hers.Forge, his.Level).ShouldBe((2, 0, 0, false, 1), "The gift of the second level is gone already");
       (game.Income(1), game.Income(2)).ShouldBe((3, 2));
-      // Stars of the tribe, and the ones of the first turn.
-      game[1]!.Stars.ShouldBe(2 + 3);
+      (game[1]!.Stars, game[2]!.Stars).ShouldBe((2, 5));
       // There is something to do with the first technology, whichever it is.
       var around = game.NeighborsOf(GameTestFixture.CapitalPos(game, 1)).Select(at => game.Grid[at]).ToList();
       new[] {
