@@ -24,6 +24,9 @@ public sealed record CompletedMatchRecord(ulong GameId, uint GameMode, uint MapT
   public string Name { get; init; } = "";
   /// <summary>The day it was the match of, if it was one of those.</summary>
   public int? Day { get; init; }
+  public MatchTale Tale { get; init; } = new();
+  /// <summary>What the people who played it have done, by player.</summary>
+  public IReadOnlyDictionary<int, Feats> Feats { get; init; } = new Dictionary<int, Feats>();
 }
 
 /// <summary>The board of a day: the best ones, and where the player is.</summary>
@@ -48,7 +51,7 @@ public sealed record StateChanges {
 
 /// <summary>Thread-safe SQLite store for accounts, sessions, server snapshots, and completed games.</summary>
 public sealed partial class ServerStore : IDisposable {
-  public const int SCHEMA_VERSION = 6;
+  public const int SCHEMA_VERSION = 7;
   private static readonly JsonSerializerOptions _jsonOptions = new() { IncludeFields = true };
   public const int MIN_USERNAME_LENGTH = 3;
   public const int MAX_USERNAME_LENGTH = 32;
@@ -252,8 +255,10 @@ public sealed partial class ServerStore : IDisposable {
   });
 
   /// <summary>How many days in a row somebody has played. Today still has time: it only counts if it's done.</summary>
-  public uint GetDailyStreak(uint accountId, int today) => WithLock(() => {
-    using var cmd = Command("SELECT day FROM daily_results WHERE account_id = $a AND day <= $d ORDER BY day DESC;", null, ("$a", (long)accountId), ("$d", today));
+  public uint GetDailyStreak(uint accountId, int today) => WithLock(() => StreakOf(null, accountId, today));
+
+  private uint StreakOf(SqliteTransaction? tx, uint accountId, int today) {
+    using var cmd = Command("SELECT day FROM daily_results WHERE account_id = $a AND day <= $d ORDER BY day DESC;", tx, ("$a", (long)accountId), ("$d", today));
     using var reader = cmd.ExecuteReader();
     var (streak, expected) = (0u, today);
     while (reader.Read()) {
@@ -264,7 +269,7 @@ public sealed partial class ServerStore : IDisposable {
       expected--;
     }
     return streak;
-  });
+  }
 
   public MatchHistoryPacket GetMatchHistory(uint accountId, uint limit = 20) => WithLock(() => {
     var clamped = Math.Clamp(limit == 0 ? 20u : limit, 1u, 100u);
@@ -458,6 +463,18 @@ public sealed partial class ServerStore : IDisposable {
         CREATE INDEX daily_results_score ON daily_results(day, score DESC, finished_at);
         PRAGMA user_version = 6;
         """, tx);
+    if (current < 7)
+      Execute("""
+        CREATE TABLE medals (
+          account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+          medal INTEGER NOT NULL,
+          game_id TEXT NOT NULL,
+          earned_at INTEGER NOT NULL,
+          seen INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY(account_id, medal)
+        ) STRICT;
+        PRAGMA user_version = 7;
+        """, tx);
     tx.Commit();
   }
 
@@ -638,6 +655,7 @@ public sealed partial class ServerStore : IDisposable {
         ("$score", p.Score),
         ("$tribe", (long)p.Tribe),
         ("$name", match.Name));
+      GiveMedals(tx, match, p, isWin);
     }
   }
 

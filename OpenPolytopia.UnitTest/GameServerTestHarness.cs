@@ -189,6 +189,7 @@ internal sealed class TempDatabase : IDisposable {
     DROP TABLE lobbies;
     DROP TABLE games;
     DROP TABLE daily_results;
+    DROP TABLE medals;
     PRAGMA user_version = 4;
     """);
 
