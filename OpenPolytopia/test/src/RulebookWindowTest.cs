@@ -246,6 +246,14 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     Shelf.Window!.Book.SheetsInTheAir.ShouldBe(0);
   }
 
+  /// <summary>However small the window is, there are always this many points in it, see <c>project.godot</c>.</summary>
+  [Test]
+  public void TestTheBookFitsTheSmallestWindow() {
+    var smallest = new Vector2(ProjectSettings.GetSetting("display/window/size/viewport_width").AsSingle(), ProjectSettings.GetSetting("display/window/size/viewport_height").AsSingle());
+    var top = (float)typeof(RulebookWindow).GetField("TOP", ANY)!.GetRawConstantValue()!;
+    (OpenBook.Extent.X <= smallest.X && top + OpenBook.Extent.Y <= smallest.Y).ShouldBeTrue($"{OpenBook.Extent} below {top} don't fit in {smallest}");
+  }
+
   [Test]
   public async Task TestOnlyClicksNextToTheBookCloseIt() {
     Shelf.Open("unit/Warrior");

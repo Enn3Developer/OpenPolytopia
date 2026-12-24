@@ -309,10 +309,10 @@ public partial class SoundManager : Node {
   private static AudioStreamWav BuildPage(double[] scratch, Random random) {
     var buffer = PrepareScratch(scratch, 0.62);
     // It is pulled up, it brushes through the air, and it lands with all of its width.
-    AddFilteredNoise(buffer, random, 0.0, 0.17, 0.30, 0.055, 15.0, 6800.0, 1900.0);
-    AddFilteredNoise(buffer, random, 0.10, 0.34, 0.24, 0.16, 6.0, 4200.0, 1100.0);
-    AddFilteredNoise(buffer, random, 0.43, 0.16, 0.42, 0.012, 30.0, 2600.0, 260.0);
-    return FinalizeClip(buffer, 0.34, 1.0);
+    AddFilteredNoise(buffer, random, 0.0, 0.17, 0.38, 0.055, 15.0, 6800.0, 1900.0);
+    AddFilteredNoise(buffer, random, 0.10, 0.34, 0.36, 0.16, 6.0, 4200.0, 1100.0);
+    AddFilteredNoise(buffer, random, 0.43, 0.16, 0.24, 0.012, 30.0, 2600.0, 260.0);
+    return FinalizeClip(buffer, 0.42, 1.0);
   }
 
   private static AudioStreamWav BuildSelect(double[] scratch) {
