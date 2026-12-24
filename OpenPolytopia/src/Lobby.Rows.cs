@@ -277,14 +277,18 @@ public partial class Lobby {
 
   private Control BuildHistory() {
     var numbers = Ui.Column(10);
-    Label Stat(string caption, string token) {
+    Label Stat(string caption, string token, bool counts = true) {
       var value = Ui.Text("0", "Number", align: HorizontalAlignment.Right);
-      numbers.AddChild(Ui.Panel("Inset", Ui.Row(12, Ui.Token(token, 34f), Ui.Text(caption, "Strong").Grow(), value)));
+      var row = Ui.Panel("Inset", Ui.Row(12, Ui.Token(token, 34f), Ui.Text(caption, "Strong").Grow(), value));
+      row.Visible = counts;
+      numbers.AddChild(row);
       return value;
     }
-    _elo1v1Label = Stat("1v1 Elo", "sword");
-    _eloFfaLabel = Stat("FFA Elo", "crown");
-    _eloTeamLabel = Stat("Team Elo", "shield");
+    // Between people in the same room nobody keeps a ranking, and nobody needs a password.
+    var away = !_network.AtHome;
+    _elo1v1Label = Stat("1v1 Elo", "sword", away);
+    _eloFfaLabel = Stat("FFA Elo", "crown", away);
+    _eloTeamLabel = Stat("Team Elo", "shield", away);
     _recordLabel = Stat("Won / lost", "trophy");
     _bestScoreLabel = Stat("Best score", "star");
     _medalsLabel = Stat("Medals", "medal");
@@ -296,7 +300,7 @@ public partial class Lobby {
       _network.Logout();
       GetTree().ChangeSceneToFile("res://src/Game.tscn");
     }, tooltip: "Next time this profile will need its password");
-    logout.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+    (logout.SizeFlagsHorizontal, logout.Visible) = (SizeFlags.ShrinkBegin, away);
     var profile = Ui.Sheet("Your profile", Ui.Column(12, Ui.Row(14, Ui.Picture(Ui.PieceOf(mine?.Name ?? ""), 64f, 64f), Ui.Column(-2, name, server).Grow()), numbers, logout));
     profile.CustomMinimumSize = new Vector2(SIDE_WIDTH, 0f);
     profile.SizeFlagsVertical = SizeFlags.ShrinkBegin;
@@ -315,10 +319,13 @@ public partial class Lobby {
     foreach (var match in packet.Matches) {
       var rules = $"{GameModeName(match.GameMode)}, {MapTypeName(match.MapType)} {match.WorldSize}×{match.WorldSize}";
       var title = Ui.Text(match.Name.Length > 0 ? match.Name : rules, "Strong").Sized(18);
-      var note = Ui.Text((match.Name.Length > 0 ? $"{rules}, " : "") + $"{match.Turns} turns" + (string.IsNullOrWhiteSpace(match.Summary) ? "" : $". {match.Summary}"), "Caption");
-      (title.ClipText, note.ClipText) = (true, true);
-      var row = Ui.Row(14, Ui.Token(match is { IsRanked: true, MyEloDelta: > 0 } ? "trophy" : "map", 38f), Ui.Column(-1, title, note).Grow(),
-        match.IsRanked ? Ui.Pill($"{match.MyEloDelta:+0;−0;0} Elo", match.MyEloDelta >= 0 ? UiTheme.Success : UiTheme.Danger) : Ui.Pill("Unranked", UiTheme.InkFaint));
+      var note = Ui.Text((match.Name.Length > 0 ? $"{rules}, " : "") + $"{match.Turns} turn{(match.Turns == 1 ? "" : "s")}" + (string.IsNullOrWhiteSpace(match.Summary) ? "" : $". {match.Summary}"), "Caption");
+      foreach (var line in (Label[])[title, note]) (line.ClipText, line.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
+      note.TooltipText = match.Summary;
+      note.MouseFilter = MouseFilterEnum.Pass;
+      var row = Ui.Row(14, Ui.Token(match is { IsRanked: true, MyEloDelta: > 0 } ? "trophy" : "map", 38f), Ui.Column(-1, title, note).Grow());
+      if (match.IsRanked) row.AddChild(Ui.Pill($"{match.MyEloDelta:+0;−0;0} Elo", match.MyEloDelta >= 0 ? UiTheme.Success : UiTheme.Danger));
+      else if (!_network.AtHome) row.AddChild(Ui.Pill("Unranked", UiTheme.InkFaint));
       if (match.HasReplay) {
         var watch = Ui.Button("Watch Replay", "SmallButton", () => {
           SayOfHistory("Loading the replay...");

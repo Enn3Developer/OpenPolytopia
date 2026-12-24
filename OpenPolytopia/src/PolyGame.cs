@@ -797,12 +797,12 @@ public partial class PolyGame : Node3D {
     _hud.ShowGameOver(_state);
     if (_today || _network.Daily is not { } today || today.GameId != _state.GameId) return;
     _today = true;
-    _hud.ShowDailyResult(today);
+    _hud.ShowDailyResult(today, _network.AtHome);
     _network.RequestDaily();
   }
 
   private void OnDaily(DailyPacket today) {
-    if (_today) _hud.ShowDailyResult(today);
+    if (_today) _hud.ShowDailyResult(today, _network.AtHome);
   }
 
   private void OnMatchReplayReceived(MatchReplayPacket packet) {

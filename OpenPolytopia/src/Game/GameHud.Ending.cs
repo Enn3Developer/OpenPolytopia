@@ -44,6 +44,7 @@ public partial class GameHud {
 
   private EndingPacket? _ending;
   private DailyPacket? _today;
+  private bool _todayAlone;
   /// <summary>The match that the window tells about: if it's shown again, nothing happens twice.</summary>
   private ulong _endedGame;
 
@@ -91,7 +92,7 @@ public partial class GameHud {
       (_gameOverHead.Disc, _gameOverHead.Portrait) = (color, PortraitStudio.Head((TribeType)winner.Tribe, color));
     }
     _rematchButton.Visible = !IsToday && !state.IsSpectator;
-    if (IsToday && _today != null) ShowDailyResult(_today);
+    if (IsToday && _today != null) ShowDailyResult(_today, _todayAlone);
     ShowStandings(state);
     var isNew = !_gameOverOverlay.Visible;
     _gameOverOverlay.Visible = true;
@@ -108,14 +109,16 @@ public partial class GameHud {
   }
 
   /// <summary>How the match of the day went, compared to everybody else. It's played once: there is no rematch.</summary>
-  public void ShowDailyResult(DailyPacket today) {
+  /// <param name="today">The match, and the best of today.</param>
+  /// <param name="alone">Whether there is nobody else to compare it to.</param>
+  public void ShowDailyResult(DailyPacket today, bool alone = false) {
     ArgumentNullException.ThrowIfNull(today);
     if (!_built) return;
-    _today = today;
+    (_today, _todayAlone) = (today, alone);
     _rematchButton.Visible = false;
     if (today.MyPlace == 0) return;
     var streak = today.Streak > 1 ? $", {today.Streak} days in a row" : "";
-    _gameOverSubtitle.Fit(today.HowMany == 1 ? $"You're the first one to finish today's match{streak}." : $"{Lobby.Ordinal(today.MyPlace)} of {today.HowMany} in today's match{streak}.", INNER_WIDTH, 18);
+    _gameOverSubtitle.Fit(alone ? $"That was today's match{streak}. There is another one tomorrow." : today.HowMany == 1 ? $"You're the first one to finish today's match{streak}." : $"{Lobby.Ordinal(today.MyPlace)} of {today.HowMany} in today's match{streak}.", INNER_WIDTH, 18);
   }
 
   /// <summary>Around a computer everybody is looking: it's not about who happens to be sitting there. Who only watches has nothing to win.</summary>
