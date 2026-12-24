@@ -23,8 +23,8 @@ public static class Shelf {
   // The rest of the corner with the drums.
   private static Thing Snare(double force) => new(48, 38, force);
   private static readonly Thing _cymbals = new(58, 72, 0.5), _tambourine = new(0, 54), _highConga = new(0, 63), _lowConga = new(0, 64), _deskBell = new(0, 34);
-  // The tip of a finger that slides along a string.
-  private static readonly Thing _finger = new(120, 60, 0.6, 0);
+  // The tip of a finger that slides along a string, and somebody who breathes.
+  private static readonly Thing _finger = new(120, 60, 0.6, 0), _breath = new(121, 80, 0.7, 0);
 
   public static IEnumerable<Effect> All(SoundFont font) => [.. OnTheTable(new Band(font)), .. Around(font), .. InTheMatch(font, new Band(font))];
 
@@ -151,14 +151,14 @@ public static class Shelf {
       take.Add(Foley.Air(0.40, 0.5, take.Dice, t => Bump(t, 0.12, 0.11), _ => 2600), lands, -20);
     }) { Room = -12 };
 
-    yield return new Effect("breath", 2, 1.05, -20.5, (take, i) => {
-      double Force(double t, double holds, double fades) => Math.Pow(Math.Sin(Math.PI / 2 * Math.Min(1, t / 0.085)), 1.5) * (t < holds ? 1 : Math.Exp(-(t - holds) / fades));
-      // The mouth says "oo", and closes little by little.
-      take.Add(Foley.Air(1, 1.2, take.Dice, t => Force(t, 0.30, 0.12), t => Pick(i, 640, 590) * Math.Exp(-0.7 * t), 0.4), 0, 0, above: 250)
-        .Add(Foley.Air(1, 1, take.Dice, t => Force(t, 0.29, 0.09), t => Pick(i, 1450, 1350) * Math.Exp(-0.5 * t), 0.4), 0, -4, above: 500)
-        // The lips are close to each other, above all in the beginning.
-        .Add(Foley.Air(0.8, 0.6, take.Dice, t => Force(t, 0.20, 0.10), _ => 3900, 0.35), 0, -7, above: 1800, below: 8000);
-    }) { Room = -13 };
+    yield return new Effect("breath", 2, 0.95, -20.5, (take, i) => {
+      double Puff(double t, double holds, double fades) => Math.Pow(Math.Min(1, t / 0.047), 1.5) * (t < holds ? 1 - (0.5 * t) : (1 - (0.5 * holds)) * Math.Exp(-(t - holds) / fades));
+      // Somebody's real breath, and the lips that say "oo" around it. They are close to each other above all in the beginning.
+      take.Hit(_breath, 0, 0, Pick(i, 0.62, 0.59), above: 200, below: 5000, force: t => Puff(t, 0.20, 0.09));
+      take.Add(Foley.Air(0.85, 1.4, take.Dice, t => Puff(t, 0.24, 0.08), t => Pick(i, 520, 500) * Math.Exp(-1.2 * t), 0.4), 0, -4, above: 180);
+      take.Add(Foley.Air(0.85, 1, take.Dice, t => Puff(t, 0.22, 0.07), t => 1250 * Math.Exp(-0.8 * t), 0.4), 0, -10, above: 400);
+      take.Add(Foley.Air(0.6, 0.5, take.Dice, t => Math.Min(1, t / 0.03) * Math.Exp(-t / 0.12), _ => 5500, 0.3), 0, -17, above: 3000);
+    }) { Room = -14 };
 
     yield return new Effect("ring", 1, 1.45, -14.5, (take, _) => {
       take.Play(new Sampled(font, 124) { IsKit = true }, -3, new Note(0, 0.72, 63.4, 0.7));

@@ -42,11 +42,16 @@ public sealed class Take(SoundFont font, double seconds, Dice dice) {
   /// <param name="lasts">Seconds after which nothing is left of it, for what has to be kept dry; 0 to let it ring.</param>
   /// <param name="above">Hertz below which it isn't heard.</param>
   /// <param name="below">Hertz above which it is rounded off.</param>
-  /// <param name="since">Seconds of the recording to leave out, for what takes a while to get going.</param>
-  public Take Hit(Thing thing, double at, double loud = 0, double speed = 1, double lasts = 0, double above = 0, double below = 0, double since = 0) {
+  /// <param name="force">How much of it is let through at a certain time, from 0 to 1; everything, if nobody says it.</param>
+  public Take Hit(Thing thing, double at, double loud = 0, double speed = 1, double lasts = 0, double above = 0, double below = 0,
+    Func<double, double>? force = null) {
     var sound = new float[Sound.Samples(3)];
     new Sampled(font, thing.Kit, thing.Bank) { IsKit = true }.Play([new Note(0, 2.4, thing.Key, thing.Force)], sound, false, dice.Branch(_count++));
-    return Add(Resize(Trim(sound)[Sound.Samples(since)..], speed), at, loud, lasts, above, below);
+    sound = Resize(Trim(sound), speed);
+    if (force != null) {
+      for (var i = 0; i < sound.Length; i++) sound[i] *= (float)force((double)i / Sound.RATE);
+    }
+    return Add(sound, at, loud, lasts, above, below);
   }
 
   /// <summary>Plays some notes on an instrument.</summary>
