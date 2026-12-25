@@ -82,6 +82,33 @@ public class HidingTest {
     UnitsOf(session.BuildState().Tiles[index]).ShouldBe(1);
   }
 
+  /// <summary>An ice bank knows about ice where nobody has been: that's between the bank and its owner.</summary>
+  [Fact]
+  public void TestTheBooksOfABankStayInTheFamily() {
+    var (bank, lake) = (_mine + Vector2I.One, new Vector2I(5, 5));
+    var game = Craft([1, 2, 1]);
+    var index = game.Grid.GridPositionToIndex(bank);
+    game.Grid.ModifyTile(bank, (ref Tile t) => {
+      (t.Owner, t.City) = (1, game.Grid[_mine].City);
+      Construction.Place(ref t, BuildingType.IceBank, game.Buildings[BuildingType.IceBank]!);
+    });
+    game.Grid.ModifyTile(lake, (ref Tile t) => t.Kind = TileKind.Water);
+    foreach (var player in game.Players) Forget(game, player.Id, lake);
+    var session = Watched(game);
+    uint BooksOf(ulong tile) => new Tile { Raw = tile }.GetCustomData<SiteData>().Frozen;
+
+    // Somebody whom nobody has met yet walks along a lake.
+    game.SetOverlay(lake, TileOverlay.Ice);
+    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
+    var update = session.TakeUpdate();
+    uint? NewsFor(int viewer) => session.FilterUpdateFor(viewer, update).Tiles.Where(tile => tile.Index == index).Select(tile => (uint?)BooksOf(tile.Tile)).SingleOrDefault();
+    (NewsFor(1), NewsFor(3)).ShouldBe((1u, 1u));
+    (NewsFor(2) ?? 0).ShouldBe(0u);
+    session.TracesFor(2, session.FilterUpdateFor(2, update)).ShouldBeNull("There is nothing to see from outside");
+    new[] { 1, 2, 3 }.Select(viewer => BooksOf(session.BuildState(viewer).Tiles[index])).ShouldBe([1u, 0u, 1u]);
+    BooksOf(session.BuildState().Tiles[index]).ShouldBe(1u, "Whoever only watches knows everything");
+  }
+
   /// <summary>Which city a unit comes from is for those who live there: the others could tell who is missing.</summary>
   [Fact]
   public void TestWhereUnitsComeFromStaysInTheFamily() {

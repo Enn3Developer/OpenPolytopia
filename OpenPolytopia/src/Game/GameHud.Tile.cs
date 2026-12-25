@@ -146,6 +146,7 @@ public partial class GameHud {
       _subjectTitle.Text = TileName(state, pos);
       _subjectNote.Text = tile.Kind == TileKind.Village ? "Bring a unit here to found a city" : TileNote(state, pos);
       (_subjectHead.Disc, _subjectHead.Portrait) = (tile.Owner > 0 ? TechCatalog.PlayerColor((uint)tile.Owner) : UiTheme.PaperShade, Portraits.Tile(state, pos));
+      if (Construction.IsIceBank(tile) && state.KnowsUnitsOf((uint)tile.Owner)) ShowIceBank(state);
     }
 
     _subject = SubjectAt(state, pos, !showsUnit);
@@ -244,6 +245,22 @@ public partial class GameHud {
     }
     if (state.KnowsUnitsOf((uint)city.Owner)) ShowSeats(state, pos, city, color);
   }
+
+  /// <summary>How an ice bank is doing, the way a city would tell it: its level, how far it is on the way to the next one, and what it pays.</summary>
+  private void ShowIceBank(ClientGameState state) {
+    var frozen = Economy.FrozenTiles(state);
+    _subjectStats.AddChild(Ui.Text($"Level {Economy.IceBankLevel(frozen)}", "Number"));
+    if (ToNextIceLevel(frozen) is { } progress)
+      _subjectStats.AddChild(Ui.Counter("ice", progress, $"Frozen tiles towards the next level: there are {frozen} on the whole map, land and water"));
+    _subjectStats.AddChild(Ui.Counter("coin", $"+{Economy.IceBankStars(state)}", "Coins every turn"));
+    // The numbers say all of it.
+    _subjectNote.Text = "";
+  }
+
+  /// <summary>How many frozen tiles an ice bank has for its next level, out of how many; null when it has got as big as it can.</summary>
+  private static string? ToNextIceLevel(int frozen) => Economy.TilesToNextIceLevel(frozen) is { } left
+    ? $"{Economy.TILES_PER_ICE_LEVEL - left}/{Economy.TILES_PER_ICE_LEVEL}"
+    : null;
 
   /// <summary>
   /// Who comes from a city, and how many more could: everybody has a place, and the free ones are empty stools. A click on somebody
@@ -627,6 +644,10 @@ public partial class GameHud {
       // Nobody tells how many units somebody else has: some of them hide for a living.
       if (state.KnowsUnitsOf((uint)city.Owner)) note += $", {city.Troops} of {Training.CapacityOf(city)} units";
     }
+    else if (Construction.IsIceBank(tile) && state.KnowsUnitsOf((uint)tile.Owner)) {
+      var frozen = Economy.FrozenTiles(state);
+      note = $"Level {Economy.IceBankLevel(frozen)}{(ToNextIceLevel(frozen) is { } progress ? $", {progress} frozen" : "")}";
+    }
 
     // What a click would do comes before what is there.
     if (selectedTile is { } sel && state.GetInfiltratePreview(sel, at) is { } infiltrate)
@@ -676,7 +697,7 @@ public partial class GameHud {
     var troop = state.Troops[sel];
     if (!troop.IsValid() || troop.Player != state.MyPlayerId) return null;
     var skills = state.Troops[troop.Type].Skills;
-    if (skills.Walks() && TroopMovement.IsFriendlyPort(state.Grid[hovered], state.MyPlayerId, state.AreAllies)) return "Click to go aboard";
+    if (state.EmbarksAt((int)state.MyPlayerId, troop.Type, hovered)) return "Click to go aboard";
     return skills.HasSkill(Skill.Carry) && TroopMovement.IsGround(state.Grid[hovered]) && state.GetOverlay(hovered) != TileOverlay.Flooded ? "Click to land" : null;
   }
 

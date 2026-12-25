@@ -29,6 +29,7 @@ public static class Terrain {
     yield return new Model("terrain/bridge_hub", BridgeHub()) { Grounded = false, Reach = .2 };
 
     yield return new Model("terrain/route", Dash()) { Grounded = false, Wash = 0 };
+    yield return new Model("terrain/sled_track", SledTrack()) { Grounded = false, Wash = 0 };
     yield return new Model("terrain/root", Root(.5)) { Reach = .06 };
     yield return new Model("terrain/root_diagonal", Root(.7071)) { Reach = .06 };
 
@@ -285,6 +286,13 @@ public static class Terrain {
 
   /// <summary>Little plank floating along +Z: many of them in a row are a way over the sea.</summary>
   private static Mesh Dash() => Slab([(.021, -.050), (.021, .050), (0, .068), (-.021, .050), (-.021, -.050), (0, -.068)], .013, Tint, .004);
+
+  /// <summary>Fresh snow along +Z, with what two runners have cut into it: many of these in a row are a way over the ice.</summary>
+  private static Mesh SledTrack() {
+    var m = Slab([(.064, -.125), (.070, 0), (.064, .125), (-.064, .125), (-.070, 0), (-.064, -.125)], .006, Snow, .003);
+    foreach (var s in (int[])[-1, 1]) m.Add(Shapes.Block(.019, .004, .250, Navy, .001).Move(s * .034, .0055, 0));
+    return m;
+  }
 
   /// <summary>Roots of a mycelium, from the middle of the tile towards +Z, half out of the ground.</summary>
   private static Mesh Root(double length) {

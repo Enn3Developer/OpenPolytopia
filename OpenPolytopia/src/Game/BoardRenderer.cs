@@ -264,7 +264,6 @@ public partial class BoardRenderer : Node3D {
 
     var selected = selectedTile is { } at && state.IsInside(at) ? state.Troops[at] : default;
     var naval = selected.IsValid() && ModelLibrary.IsNavalUnit(selected.Type);
-    var walks = selected.IsValid() && state.Troops[selected.Type].Skills.Walks();
     var converts = selected.IsValid() && state.Troops[selected.Type].Skills.HasSkill(Skill.Convert);
 
     if (selectedTile is { } sel && state.IsInside(sel)) {
@@ -275,7 +274,7 @@ public partial class BoardRenderer : Node3D {
       if (!state.IsInside(pos)) continue;
       var tile = state.Grid[pos];
       var place = StandingPlace(state, pos, naval);
-      if (walks && TroopMovement.IsFriendlyPort(tile, selected.Player, state.AreAllies)) {
+      if (selected.IsValid() && state.EmbarksAt((int)selected.Player, selected.Type, pos)) {
         LayMarker("markers/embark", "move", _embarkColor, StandingPlace(state, pos, naval: true), pos);
       }
       else {

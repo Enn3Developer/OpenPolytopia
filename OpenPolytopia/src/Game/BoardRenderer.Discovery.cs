@@ -28,8 +28,11 @@ public partial class BoardRenderer {
   /// <param name="IsDown">Whether it is back in its place, with the land up.</param>
   private readonly record struct TurningTile(double Start, Vector3 Axis, bool IsDown = false);
 
-  /// <summary>Where the ground of a tile is at this moment, how long ago it came down, and whether everything on it goes along.</summary>
-  private readonly record struct Pose(Transform3D Ground, float SinceDown, bool CarriesAll = false);
+  /// <summary>
+  /// Where the ground of a tile is at this moment, how long ago it came down, and whether everything on it goes along, or only what
+  /// somebody has built there.
+  /// </summary>
+  private readonly record struct Pose(Transform3D Ground, float SinceDown, bool CarriesAll = false, bool CarriesWorks = false);
   /// <summary>Long enough for everything to have come up.</summary>
   private const float AGES = 60f;
 
@@ -103,11 +106,11 @@ public partial class BoardRenderer {
     }
     foreach (var index in _turningScratch) _turning.Remove(index);
     var isDone = _turningScratch.Count > 0;
-    isDone |= SettleDives(state);
+    isDone |= SettleDives(state) | SettleFrost(state);
     if (SettleClouds() || isDone) RebuildScenery(state);
 
     LayMovingThings(state);
-    if (_turning.Count == 0 && _changing.Count == 0 && _diving.Count == 0) SetProcess(false);
+    if (_turning.Count == 0 && _changing.Count == 0 && _diving.Count == 0 && _shivering.Count == 0) SetProcess(false);
   }
 
   /// <summary>Stops everything where it is, without waiting for the end.</summary>
@@ -115,6 +118,7 @@ public partial class BoardRenderer {
     _turning.Clear();
     _changing.Clear();
     _diving.Clear();
+    _shivering.Clear();
     _waiting.Clear();
     _moving.Begin();
     _moving.Commit(_everywhere);
@@ -143,6 +147,7 @@ public partial class BoardRenderer {
       LayGround(site);
     }
     foreach (var (index, dive) in _diving) LayDive(state, index, dive);
+    foreach (var (index, tile) in _shivering) LayShiver(state, index, tile);
     _pose = null;
     foreach (var change in _changing.Values) HangCloud(_moving, Halfway(change));
     _moving.Commit(_everywhere);
@@ -167,7 +172,8 @@ public partial class BoardRenderer {
   /// <param name="shadow">Whether it casts a shadow.</param>
   /// <param name="material">Instead of the usual paint.</param>
   /// <param name="isGround">Whether it is the tile itself, and not something on it.</param>
-  private void Lay(PieceModel model, Transform3D place, Color dye, bool shadow = true, Material? material = null, bool isGround = false) {
+  /// <param name="isSheet">Whether it only gets wider when it comes up, and not any thicker.</param>
+  private void Lay(PieceModel model, Transform3D place, Color dye, bool shadow = true, Material? material = null, bool isGround = false, bool isSheet = false) {
     if (_pose is not { } pose) {
       _scenery.Add(model, place, dye, shadow, material);
       return;
@@ -179,7 +185,7 @@ public partial class BoardRenderer {
     }
     var late = Mathf.PosMod((place.Origin.X * 7.3f) + (place.Origin.Z * 4.7f), 1f) * GROW_SPREAD;
     var size = SpringUp((pose.SinceDown - late) / GROW_TIME);
-    if (size > 0f) _moving.Add(model, new Transform3D(place.Basis.Scaled(new Vector3(size, size, size)), place.Origin), dye, shadow, material);
+    if (size > 0f) _moving.Add(model, pose.Ground * new Transform3D(place.Basis.Scaled(new Vector3(size, isSheet ? 1f : size, size)), place.Origin), dye, shadow, material);
   }
 
   /// <summary>From nothing to the right size, going a little over it before settling.</summary>

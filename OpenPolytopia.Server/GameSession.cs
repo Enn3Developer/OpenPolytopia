@@ -279,14 +279,19 @@ public partial class GameSession {
 
   /// <summary>
   /// A tile in the eyes of a player. How many units a city feeds is only for those who live there and their friends: it would tell
-  /// about whoever is hiding.
+  /// about whoever is hiding. So are the books of an ice bank, that know about ice where nobody has been.
   /// </summary>
   private ulong InTheEyesOf(int viewerPlayerId, ulong raw) {
     var tile = new Tile { Raw = raw };
-    if (tile.Kind != TileKind.Village || tile.GetCustomData<CityData>() is not { Troops: > 0 } city || city.Owner == viewerPlayerId ||
-        Game.AreTeammates(viewerPlayerId, city.Owner)) return raw;
-    city.Troops = 0;
-    tile.SetCustomData(city);
+    bool IsPrivate(int owner) => owner != viewerPlayerId && !Game.AreTeammates(viewerPlayerId, owner);
+    if (tile.Kind == TileKind.Village && tile.GetCustomData<CityData>() is { Troops: > 0 } city && IsPrivate(city.Owner)) {
+      city.Troops = 0;
+      tile.SetCustomData(city);
+    }
+    else if (Construction.IsIceBank(tile) && tile.GetCustomData<SiteData>() is { Frozen: > 0 } site && IsPrivate(tile.Owner)) {
+      site.Frozen = 0;
+      tile.SetCustomData(site);
+    }
     return tile.Raw;
   }
 

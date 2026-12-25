@@ -13,6 +13,7 @@ public partial class BoardRenderer {
   private const float FARM_Y = 0.030f;
   private const float DECK_Y = 0.166f;
   private const float ICE_Y = 0.036f;
+  private const string ICE = "terrain/ice";
   private const float ALGAE_Y = 0.022f;
   private const float REEF_Y = 0.050f;
   /// <summary>How deep things stand in the water of flooded land. Their foam is cut at this height.</summary>
@@ -38,12 +39,19 @@ public partial class BoardRenderer {
     /// <summary>Whether it's land below the sea, and how far the water has closed over it.</summary>
     public bool IsWet { get; init; }
     public float Fill { get; init; } = 1f;
+    /// <summary>What lies on it, as far as anybody can see.</summary>
+    public TileOverlay Cover { get; init; }
     public Vector3 Top => TileOrigin(Pos) + new Vector3(0f, IsWet ? WATER_TOP_Y : TileTopY(Tile.Kind), 0f);
     public string Biome => ModelLibrary.TribeFile(Tile.Biome);
     public Color Owner => TechCatalog.PlayerColor((uint)Tile.Owner);
   }
 
-  private Site SiteAt(ClientGameState state, Vector2I pos) => new(state, pos, state.Grid[pos], HashTile(pos.X, pos.Y), state.Troops[pos].IsValid()) { IsWet = IsWet(state, pos) };
+  private Site SiteAt(ClientGameState state, Vector2I pos) {
+    var tile = state.Grid[pos];
+    // The frost isn't there yet.
+    if (_shivering.TryGetValue(state.Grid.GridPositionToIndex(pos), out var warm) && !warm.IsFrozen) tile.Biome = warm.Biome;
+    return new(state, pos, tile, HashTile(pos.X, pos.Y), state.Troops[pos].IsValid()) { IsWet = IsWet(state, pos), Cover = CoverAt(state, pos) };
+  }
 
   /// <param name="state">The match to lay out.</param>
   /// <param name="letGo">Whether the clouds that have to go can be seen going.</param>
@@ -56,7 +64,7 @@ public partial class BoardRenderer {
       // The closest tiles come first: what they cover doesn't have to be painted.
       for (var i = size * size; i-- > 0;) {
         // Somebody else is taking care of the ones that are moving.
-        if (_turning.ContainsKey(i) || _diving.ContainsKey(i)) continue;
+        if (_turning.ContainsKey(i) || _diving.ContainsKey(i) || _shivering.ContainsKey(i)) continue;
         var site = SiteAt(state, state.Grid.IndexToGridPosition(i));
         if (!IsShown(state, site.Pos)) {
           LayCover(site);
@@ -128,8 +136,13 @@ public partial class BoardRenderer {
   private void Put(in Site site, string model, Vector3 spot = default, float yaw = 0f, float size = 1f, Color? tint = null, float? seed = null, bool shadow = true, Material? material = null) {
     var basis = new Basis(Vector3.Up, Mathf.DegToRad(yaw)).Scaled(new Vector3(size, size, size));
     var dye = ModelBatcher.Dye(tint ?? site.Owner, seed ?? 0.05f + (0.9f * Chance(site.Hash, model.Length)));
-    Lay(_models[model], new Transform3D(basis, site.Top + spot), dye, shadow, material);
+    Lay(_models[model], new Transform3D(basis, site.Top + spot), dye, shadow, material, isGround: _pose is { CarriesWorks: true } && IsWork(model), isSheet: model == ICE);
   }
+
+  /// <summary>Whether somebody has put it there, and it didn't come out of the ground.</summary>
+  private static bool IsWork(string model) => model.StartsWith("buildings/", StringComparison.Ordinal) || model.StartsWith("cities/", StringComparison.Ordinal) ||
+    model.StartsWith("terrain/road", StringComparison.Ordinal) || model.StartsWith("terrain/bridge", StringComparison.Ordinal) || model.StartsWith("terrain/border", StringComparison.Ordinal) ||
+    model.StartsWith("terrain/shore", StringComparison.Ordinal);
 
   /// <summary>Puts something on the ground of a tile. When that is below the sea it stands in the water, with foam all around it.</summary>
   private void Stand(in Site site, string model, Vector3 spot = default, float yaw = 0f, float size = 1f, Color? tint = null, float? seed = null, bool shadow = true, Material? material = null) {
@@ -144,7 +157,7 @@ public partial class BoardRenderer {
   private static Vector3 BuildingSpot(in Site site) => site.Occupied ? new Vector3(-0.15f, SurfaceRise(site), -0.15f) : new Vector3(0f, SurfaceRise(site), 0f);
   private static float BuildingSize(in Site site) => site.Occupied ? 0.72f : 0.96f;
 
-  private static float SurfaceRise(in Site site) => OverlayRise(site.State.GetOverlay(site.Pos));
+  private static float SurfaceRise(in Site site) => OverlayRise(site.Cover);
   private static float OverlayRise(TileOverlay overlay) => overlay switch {
     TileOverlay.Ice => ICE_Y,
     TileOverlay.Algae => ALGAE_Y,
@@ -195,7 +208,7 @@ public partial class BoardRenderer {
       LaySea(site);
       return;
     }
-    var ground = TechCatalog.BiomeGroundColor(site.Tile.Biome);
+    var ground = GroundAt(site);
     if (((site.Pos.X + site.Pos.Y) & 1) == 0) ground = ground.Darkened(0.045f);
     if (site.IsWet) {
       LayFlood(site, ground);
@@ -231,15 +244,15 @@ public partial class BoardRenderer {
       if (!IsSea(kind)) coast |= 1 << i;
       else if (kind != site.Tile.Kind) shelf |= 1 << i;
     }
-    var frozen = site.State.GetOverlay(site.Pos) == TileOverlay.Ice;
+    var frozen = site.Cover == TileOverlay.Ice;
     var info = new Color(coast / 255f, ocean ? 1f : 0f, frozen ? 1f : 0f, shelf / 255f);
     Lay(_models["terrain/water"], new Transform3D(Basis.Identity, site.Top), info, shadow: false, LoadMaterial(WATER_MATERIAL), isGround: true);
   }
 
   private void LayOverlay(in Site site) {
-    var overlay = site.State.GetOverlay(site.Pos);
+    var overlay = site.Cover;
     var model = overlay switch {
-      TileOverlay.Ice => "terrain/ice",
+      TileOverlay.Ice => ICE,
       TileOverlay.Algae => "terrain/algae",
       TileOverlay.Spores => "terrain/spores",
       _ => null,
@@ -324,7 +337,7 @@ public partial class BoardRenderer {
 
     var spot = site.Occupied ? new Vector3(-0.24f, 0f, -0.20f) : Vector3.Zero;
     var size = site.Occupied ? 0.80f : 1.15f;
-    if (site.State.GetOverlay(site.Pos) == TileOverlay.Algae && tile is { Roads: false, Ruin: false, Wonder: Wonder.None }) {
+    if (site.Cover == TileOverlay.Algae && tile is { Roads: false, Ruin: false, Wonder: Wonder.None }) {
       if (Construction.HasNectar(site.State, site.Pos)) Put(site, NECTAR, spot + new Vector3(0f, ALGAE_Y, 0f), 25f + (Chance(site.Hash, 11) * 40f), size);
       else Put(site, "buildings/algae", BuildingSpot(site), Chance(site.Hash, 11) * 360f, BuildingSize(site));
     }

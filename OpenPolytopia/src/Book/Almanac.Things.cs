@@ -245,7 +245,7 @@ internal sealed partial class Almanac {
       new Section("How to turn it over", new Fact("Any unit", "sees the tiles next to it, wherever it goes"), new Fact("Mountains", "let it see two tiles away"), new Fact("Scouts", "see two tiles away from everywhere"), new Fact("Explorers", "come out of cities and ruins, and walk where nobody has been")),
       new Section("Where to go next", new Cards([new Link(Lessons.FOG), new Link(IdOf(Land.Ruin)), new Link(IdOf(Land.Lighthouse))])));
 
-    yield return Write(Land.Ice, "Cover", "Water that stands still. Some people have been waiting for it.", "frozen freeze polaris",
+    yield return Write(Land.Ice, "Cover", "Water that stands still. Wherever Polaris settle it's everywhere, and the land freezes with it.", "frozen freeze polaris",
       new Section("What it does", new Fact("On foot", "anybody can cross it"), new Fact("By ship", "nobody gets through"), new Fact("On skates", "one goes a tile farther"), new Fact("With Polarism", "so does everybody else in the tribe")),
       new Section("How to break it", new Words("A unit on it or next to it, with its turn ahead, turns it back into water. Nobody can do it below somebody who would fall in.")),
       new Section("Who brings it", new Cards([new Link(IdOf(TroopType.Mooni)), new Link(IdOf(TroopType.Gaami))])),

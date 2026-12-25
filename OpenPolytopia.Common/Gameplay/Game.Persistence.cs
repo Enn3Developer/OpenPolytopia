@@ -349,6 +349,7 @@ public partial class Game {
     }
 
     if (snapshot.Version < EVERY_TRIBE_ITS_OWN) game.BringLandUpToDate();
+    if (snapshot.Version < LAND_GOES_WITH_ITS_CITY && game is { Started: true, Over: false }) game.HandLandOver();
     game.RecallAchievements(snapshot);
     return game;
   }

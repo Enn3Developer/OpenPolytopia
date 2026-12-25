@@ -32,11 +32,10 @@ public static class Economy {
       else cities += city.Stars;
     }
 
-    var (markets, sanctuaries, hasIceBank, ice) = (0, 0, false, 0);
+    var (markets, sanctuaries, hasIceBank) = (0, 0, false);
     var cells = match.Grid.Size * match.Grid.Size;
     for (var index = 0u; index < cells; index++) {
       var position = match.Grid.IndexToGridPosition(index);
-      if (Construction.IsFrozen(match, position)) ice++;
       var tile = match.Grid[index];
       if (tile.Owner != playerId || tile.Building == 0) continue;
       hasIceBank |= Construction.IsIceBank(tile);
@@ -48,7 +47,7 @@ public static class Economy {
     }
 
     return new IncomeBreakdown(cities, markets, sanctuaries,
-      hasIceBank ? IceBankStars(ice) : 0,
+      hasIceBank ? IceBankStars(match) : 0,
       player.DiplomacyIncome, player.HasCrazyBonus && hasCapital ? CRAZY_BONUS : 0, lost);
   }
 
@@ -69,16 +68,22 @@ public static class Economy {
   /// <param name="embassies">How many they have.</param>
   public static int EmbassyCost(int embassies) => FIRST_EMBASSY + (NEXT_EMBASSY * embassies);
 
-  /// <summary>What an ice bank gives every turn, wherever it is.</summary>
-  public static int IceBankStars(IMatch match) {
-    var ice = 0;
+  /// <summary>How many tiles are frozen, all over the world. What somebody can't see from where they are is in the books of their ice bank.</summary>
+  public static int FrozenTiles(IMatch match) {
+    var written = 0;
     for (var index = 0u; index < match.Grid.Size * match.Grid.Size; index++) {
-      if (Construction.IsFrozen(match, match.Grid.IndexToGridPosition(index))) ice++;
+      if (Construction.IsIceBank(match.Grid[index])) written = Math.Max(written, (int)match.Grid[index].GetCustomData<SiteData>().Frozen);
     }
-    return IceBankStars(ice);
+    return Math.Max(written, Construction.CountFrozen(match));
   }
 
-  private static int IceBankStars(int frozen) => Math.Min(frozen / TILES_PER_ICE_LEVEL, MAX_ICE_LEVEL) * STARS_PER_ICE_LEVEL;
+  public static int IceBankLevel(int frozen) => Math.Min(frozen / TILES_PER_ICE_LEVEL, MAX_ICE_LEVEL);
+
+  /// <summary>What an ice bank gives every turn, wherever it is.</summary>
+  public static int IceBankStars(IMatch match) => IceBankLevel(FrozenTiles(match)) * STARS_PER_ICE_LEVEL;
+
+  /// <summary>How many tiles have still to freeze before an ice bank gets to its next level; null when there is none.</summary>
+  public static int? TilesToNextIceLevel(int frozen) => IceBankLevel(frozen) < MAX_ICE_LEVEL ? TILES_PER_ICE_LEVEL - (frozen % TILES_PER_ICE_LEVEL) : null;
 
   internal static int ClampMarket(int stars) => Math.Min(stars, MAX_MARKET_STARS);
 }

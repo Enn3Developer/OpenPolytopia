@@ -142,10 +142,7 @@ public partial class Game {
     var type = Troops[to].Type;
     var skills = Troops[type].Skills;
     var tile = Grid[to];
-    // Cymanti can get to a port over the algae, but they don't go aboard.
-    if (skills.Walks() && player.Tribe != TribeType.Cymanti && GetOverlay(to) != TileOverlay.Ice &&
-        TroopMovement.IsFriendlyPort(tile, (uint)player.Id, (a, b) => this.AreFriends((int)a, (int)b)))
-      Embark(to);
+    if (this.EmbarksAt(player.Id, type, to)) Embark(to);
     else if (skills.HasSkill(Skill.Carry) && TroopMovement.IsGround(tile) && GetOverlay(to) != TileOverlay.Flooded) Disembark(player, to);
     else if (skills.HasSkill(Skill.Skate) && !(TroopMovement.IsWater(tile) && GetOverlay(to) == TileOverlay.Ice))
       Troops.ModifyTroop(to, (ref TroopData data) => data.Attacked = true);
@@ -341,9 +338,7 @@ public partial class Game {
   }
 
   private bool CanAdvance(PlayerState player, TroopType type, Vector2I target) =>
-    this.CanStand(player.Id, type, target) ||
-    (Troops[type].Skills.Walks() && player.Tribe != TribeType.Cymanti && TroopMovement.IsFriendlyPort(Grid[target], (uint)player.Id,
-      (a, b) => this.AreFriends((int)a, (int)b)));
+    this.CanStand(player.Id, type, target) || this.EmbarksAt(player.Id, type, target);
 
   /// <summary>Takes the ground of a beaten enemy.</summary>
   private void Advance(PlayerState player, Vector2I from, Vector2I target) {

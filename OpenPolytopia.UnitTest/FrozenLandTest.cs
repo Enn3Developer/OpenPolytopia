@@ -1,6 +1,7 @@
 namespace OpenPolytopia;
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Common;
@@ -22,6 +23,26 @@ public class FrozenLandTest {
     foreach (var position in positions) game.SetOverlay(position, TileOverlay.Ice);
   }
 
+  /// <summary>A place that nobody has claimed yet, with a unit of the first player on it that has the whole turn ahead.</summary>
+  private static uint Village(Game game, Vector2I at) {
+    var id = game.Cities.RegisterCity(at);
+    game.Grid.ModifyTile(at, (ref Tile t) => t.Kind = TileKind.Village);
+    game.Troops.SpawnTroop(at, 1, 0, TroopType.Warrior);
+    return id;
+  }
+
+  /// <summary>All the tiles up to a distance from another one.</summary>
+  private static List<Vector2I> Around(Vector2I middle, int distance) =>
+    [.. Enumerable.Range(0, 64).Select(i => P(i % 8, i / 8)).Where(at => MatchExtensions.Distance(at, middle) <= distance)];
+
+  private static bool IsFrozen(Game game, Vector2I at) => Construction.IsFrozen(game, at);
+
+  /// <summary>The borders of a city move out by a tile, as a reward for level 4.</summary>
+  private static void GrowBorders(Game game, int player) {
+    game.Cities.ModifyCity(game.CityIdsOf(player).First(), (ref CityData city) => (city.Level, city.PendingRewardLevel) = (4, 4));
+    game.ChooseCityReward(player, CapitalPos(game, player), 0).ShouldBe(GameActionResult.Ok);
+  }
+
   private static void NextRound(Game game) {
     game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
     game.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
@@ -36,6 +57,72 @@ public class FrozenLandTest {
     game.Start();
     new[] { P(2, 1), P(2, 2), P(3, 1), P(7, 1), P(1, 2) }.Select(game.GetOverlay)
       .ShouldBe([TileOverlay.Ice, TileOverlay.Ice, TileOverlay.None, TileOverlay.None, TileOverlay.None]);
+  }
+
+  [Fact]
+  public void TestWhereverTheySettleItFreezes() {
+    var game = NewDuel(TribeType.Polaris, TribeType.Bardur);
+    var (home, village) = (CapitalPos(game, 1), P(1, 5));
+    var city = Village(game, village);
+    // A strait between the two cities: one tile for each of them, and one that belongs to nobody.
+    SetKind(game, TileKind.Water, P(1, 2), P(1, 3), P(1, 4));
+    SetKind(game, TileKind.Ocean, P(2, 6));
+    game.Grid.ModifyTile(P(0, 4), (ref Tile t) => (t.Kind, t.Modifier) = (TileKind.Forest, (int)ForestTileModifier.Animal));
+    game.SetOverlay(P(1, 2), TileOverlay.Ice);
+    game.Capture(1, village).Result.ShouldBe(GameActionResult.Ok);
+
+    Around(village, 1).ShouldAllBe(at => IsFrozen(game, at));
+    new[] { P(1, 4), P(2, 6) }.Select(game.GetOverlay).ShouldAllBe(overlay => overlay == TileOverlay.Ice);
+    // The cold stops at the border, and doesn't take away what is there.
+    (IsFrozen(game, P(1, 3)), IsFrozen(game, P(3, 5))).ShouldBe((false, false));
+    (game.Grid[P(0, 4)].Kind, game.Grid[P(0, 4)].Modifier, game.Grid[P(0, 4)].Biome).ShouldBe((TileKind.Forest, (int)ForestTileModifier.Animal, TribeType.Polaris));
+
+    // An outpost for each of them, and both cities have grown on their first day.
+    game.Build(1, P(1, 2), BuildingType.Outpost).Result.ShouldBe(GameActionResult.Ok);
+    game.Cities[city].Connected.ShouldBeFalse();
+    game.Build(1, P(1, 4), BuildingType.Outpost).Result.ShouldBe(GameActionResult.Ok);
+    game.Cities[city].Connected.ShouldBeTrue();
+    game.CityIdsOf(1).Select(id => (game.Cities[id].Level, game.Cities[id].Population)).ShouldBe([(2, 0), (2, 0)]);
+    game.CityAt(home).ShouldNotBeNull();
+  }
+
+  [Fact]
+  public void TestNobodyElseBringsTheCold() {
+    var game = NewDuel(TribeType.Bardur, TribeType.Polaris);
+    Village(game, P(1, 5));
+    SetKind(game, TileKind.Water, P(1, 4));
+    game.Capture(1, P(1, 5)).Result.ShouldBe(GameActionResult.Ok);
+    GrowBorders(game, 1);
+    Around(P(1, 5), 1).Concat(Around(P(1, 1), 2)).ShouldAllBe(at => !IsFrozen(game, at));
+  }
+
+  [Fact]
+  public void TestTheirBordersTakeTheColdAlong() {
+    var game = NewDuel(TribeType.Polaris);
+    var home = CapitalPos(game, 1);
+    // Somebody has broken the ice at the gates: it isn't theirs to mend when they only want more land.
+    SetKind(game, TileKind.Water, P(2, 1), P(3, 1), P(1, 3));
+    GrowBorders(game, 1);
+    Around(home, 2).Except(Around(home, 1)).ShouldAllBe(at => IsFrozen(game, at) && game.Grid[at].Owner == 1);
+    (game.GetOverlay(P(2, 1)), game.GetOverlay(P(3, 1)), game.GetOverlay(P(1, 3))).ShouldBe((TileOverlay.None, TileOverlay.Ice, TileOverlay.Ice));
+    IsFrozen(game, P(1, 4)).ShouldBeFalse();
+  }
+
+  [Fact]
+  public void TestACityThatTheyTakeFreezesToItsLastTile() {
+    var game = NewDuel(TribeType.Polaris, TribeType.Kickoo);
+    var enemy = CapitalPos(game, 2);
+    SetKind(game, TileKind.Water, P(4, 1), P(5, 1));
+    game.EndTurn(1);
+    GrowBorders(game, 2);
+    game.EndTurn(2);
+    game.Troops.DeleteTroop(enemy);
+    game.Troops.SpawnTroop(enemy, 1, 0, TroopType.Warrior);
+    var houses = game.Grid[enemy].Biome;
+    game.Capture(1, enemy).Result.ShouldBe(GameActionResult.Ok);
+    Around(enemy, 2).ShouldAllBe(at => IsFrozen(game, at) && game.Grid[at].Owner == 1);
+    // Nobody rebuilds the houses only because the weather has changed.
+    (game.Grid[enemy].Biome, houses).ShouldBe((TribeType.Imperius, TribeType.Imperius));
   }
 
   [Fact]
@@ -64,6 +151,13 @@ public class FrozenLandTest {
     game.TrainTroop(1, capital, TroopType.IceFortress).ShouldBe(GameActionResult.TechLocked);
     Teach(game, 1, TechIds.NAVIGATION);
     game.TrainTroop(1, capital, TroopType.IceFortress).ShouldBe(GameActionResult.Ok);
+  }
+
+  [Fact]
+  public void TestAMooniIsNoFighter() {
+    var mooni = NewDuel(TribeType.Polaris).Troops[TroopType.Mooni];
+    (mooni.MaxHp, mooni.Attack, mooni.Defense, mooni.Movement, mooni.Cost).ShouldBe((10u, 0f, 1f, 1u, 5u));
+    mooni.Skills.NeverPromotes().ShouldBeTrue();
   }
 
   [Fact]
@@ -128,6 +222,54 @@ public class FrozenLandTest {
     (game.Grid[vault].Building, Interest()).ShouldBe((0, 0));
   }
 
+  [Theory]
+  [InlineData(0, 0, 0, 20)]
+  [InlineData(19, 0, 0, 1)]
+  [InlineData(20, 1, 2, 20)]
+  [InlineData(33, 1, 2, 7)]
+  [InlineData(599, 29, 58, 1)]
+  [InlineData(600, 30, 60, null)]
+  [InlineData(899, 30, 60, null)]
+  public void TestLevelsOfABank(int frozen, int level, int stars, int? left) {
+    var game = NewDuel(TribeType.Polaris);
+    var vault = P(2, 2);
+    game.Grid.ModifyTile(vault, (ref Tile t) => {
+      Construction.Place(ref t, BuildingType.IceBank, game.Buildings[BuildingType.IceBank]!);
+      // Its books say more than anybody can see from here.
+      t.SetCustomData(new SiteData { Building = BuildingType.IceBank, Frozen = (uint)Math.Max(frozen, 1) });
+    });
+    foreach (var i in Enumerable.Range(0, 64)) game.Grid.ModifyTile((uint)i, (ref Tile t) => (t.Biome, t.Owner) = (TribeType.Imperius, i == 18 ? 1 : 0));
+    (Economy.FrozenTiles(game) - Math.Max(frozen, 1), Economy.IceBankLevel(frozen), Economy.TilesToNextIceLevel(frozen)).ShouldBe((0, level, left));
+    Economy.Breakdown(game, 1).IceBank.ShouldBe(stars);
+  }
+
+  [Fact]
+  public void TestABankWritesDownWhatIsFrozen() {
+    var game = NewDuel(TribeType.Polaris);
+    var (vault, lake) = (P(2, 2), P(5, 5));
+    Teach(game, 1, TechIds.RIDING, TechIds.ROADS, TechIds.TRADE);
+    uint Books() => game.Grid[vault].GetCustomData<SiteData>().Frozen;
+    game.Build(1, vault, BuildingType.IceBank).Result.ShouldBe(GameActionResult.Ok);
+    Books().ShouldBe((uint)Around(P(0, 0), 7).Count(at => IsFrozen(game, at)));
+
+    // Whatever anybody does to the ice is in there by the time that it's over.
+    var before = Books();
+    SetKind(game, TileKind.Water, lake);
+    game.Troops.SpawnTroop(P(3, 5), 1, 0, TroopType.Mooni);
+    game.MoveTroop(1, P(3, 5), P(4, 5)).ShouldBe(GameActionResult.Ok);
+    Books().ShouldBe(before + 1);
+    game.EndTurn(1);
+    game.Troops.SpawnTroop(P(6, 6), 2, 0, TroopType.Warrior);
+    game.PerformTileAction(2, lake, TileActionKind.BreakIce).ShouldBe(GameActionResult.Ok);
+    Books().ShouldBe(before);
+
+    // Without the bank there are no books.
+    game.EndTurn(2);
+    Teach(game, 1, TechIds.FREE_SPIRIT, TechIds.CHIVALRY);
+    game.PerformTileAction(1, vault, TileActionKind.DestroyBuilding).ShouldBe(GameActionResult.Ok);
+    game.Grid[vault].GetCustomData<SiteData>().ToULong().ShouldBe(0ul);
+  }
+
   [Fact]
   public void TestATempleOfIce() {
     var game = NewDuel(TribeType.Polaris);
@@ -190,6 +332,50 @@ public class FrozenLandTest {
     game.Capture(2, capital).Result.ShouldBe(GameActionResult.Ok);
     game.NeighborsOf(capital).Select(at => game.Grid[at].Biome).ShouldAllBe(biome => biome == TribeType.Bardur);
     (game.GetOverlay(P(2, 1)), game.Grid[P(3, 2)].Biome).ShouldBe((TileOverlay.Ice, TribeType.Polaris));
+  }
+
+  [Fact]
+  public void TestSpringComesToAllOfTheLandThatTheyLose() {
+    var game = NewDuel(TribeType.Polaris, TribeType.Bardur);
+    var home = CapitalPos(game, 1);
+    SetKind(game, TileKind.Water, P(3, 3));
+    foreach (var at in Around(home, 1)) game.Grid.ModifyTile(at, (ref Tile t) => t.Biome = TribeType.Polaris);
+    GrowBorders(game, 1);
+    game.EndTurn(1);
+    game.Troops.DeleteTroop(home);
+    game.Troops.SpawnTroop(home, 2, 0, TroopType.Warrior);
+    game.Capture(2, home).Result.ShouldBe(GameActionResult.Ok);
+    // The ice is still there until somebody breaks it, and so are the houses, but they don't make a bank any richer.
+    Around(home, 2).ShouldAllBe(at => game.Grid[at].Owner == 2 && IsFrozen(game, at) == (at == P(3, 3)));
+    (game.Grid[home].Biome, game.Grid[P(3, 1)].Biome).ShouldBe((TribeType.Polaris, TribeType.Bardur));
+  }
+
+  [Fact]
+  public void TestAGaamiWorksForWhoeverHasItOnTheirSide() {
+    var game = NewDuel(TribeType.Bardur, TribeType.Polaris);
+    SetKind(game, TileKind.Water, P(4, 4));
+    // A friend of theirs lives next door.
+    var town = Village(game, P(2, 5));
+    game.Capture(1, P(2, 5)).Result.ShouldBe(GameActionResult.Ok);
+    game.Grid.ModifyTile(P(2, 5), (ref Tile t) => t.Biome = TribeType.Kickoo);
+    game.Troops.SpawnTroop(P(3, 4), 1, 0, TroopType.Gaami);
+    game.PerformTileAction(1, P(3, 4), TileActionKind.FreezeArea).ShouldBe(GameActionResult.Ok);
+    (game.GetOverlay(P(4, 4)), game.Grid[P(4, 5)].Biome, game.Grid[P(4, 6)].Biome).ShouldBe((TileOverlay.Ice, TribeType.Bardur, TribeType.Imperius));
+    (game.Cities[town].Owner, game.Grid[P(2, 5)].Biome).ShouldBe((1, TribeType.Kickoo));
+  }
+
+  [Fact]
+  public void TestTheyWalkOverTheSeaAndDoNotSailOnIt() {
+    var game = NewDuel(TribeType.Polaris);
+    var port = P(3, 4);
+    game.Grid.ModifyTile(port, (ref Tile t) => (t.Kind, t.Building, t.Owner) = (TileKind.Water, (int)WaterTileBuilding.Port, 1));
+    LearnEverything(game, 1);
+    game.Troops.SpawnTroop(_here, 1, 0, TroopType.Warrior);
+    game.ReachableTiles(1, _here).ShouldNotContain(port);
+    // The harbor of a city that they have taken is only a piece of ice to them.
+    game.SetOverlay(port, TileOverlay.Ice);
+    game.MoveTroop(1, _here, port).ShouldBe(GameActionResult.Ok);
+    game.Troops[port].Type.ShouldBe(TroopType.Warrior);
   }
 
   [Fact]

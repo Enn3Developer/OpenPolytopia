@@ -55,7 +55,9 @@ public partial class BoardRenderer {
       ways.Add(YawTowards(Compass.Towards(last, path[i])));
       last = path[i];
     }
-    LetWaterIn(to, Travel(piece, stops, ways, _fallen.TryGetValue(from, out var left) && left.Player == piece.Look.Player ? left.Yaw : ways[0]));
+    var time = Travel(piece, stops, ways, _fallen.TryGetValue(from, out var left) && left.Player == piece.Look.Player ? left.Yaw : ways[0]);
+    LetWaterIn(to, time);
+    HoldFrost(to, time);
   }
 
   private static int Distance(Vector2I a, Vector2I b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));

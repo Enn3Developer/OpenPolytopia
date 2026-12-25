@@ -126,6 +126,29 @@ public class OldMatchesTest {
     Construction.HasIceBank(restored, 1).ShouldBeTrue();
   }
 
+  /// <summary>Until 0.4.0 only what a city had in the beginning went with it, and Polaris froze nothing but their first home.</summary>
+  [Fact]
+  public void TestEveryCityGetsItsLandAndPolarisGetTheirFrost() {
+    var game = NewDuel(TribeType.Polaris, TribeType.Bardur);
+    var (home, lost, pond, field) = (CapitalPos(game, 1), P(3, 3), P(2, 1), P(1, 2));
+    game.Grid.ModifyTile(pond, (ref Tile t) => t.Kind = TileKind.Water);
+    game.Grid.ModifyTile(lost, (ref Tile t) => (t.Owner, t.City) = (2, game.Grid[home].City));
+    foreach (var at in game.NeighborsOf(home)) game.Grid.ModifyTile(at, (ref Tile t) => t.Biome = TribeType.Kickoo);
+    game[1]!.ExploredTiles.Remove(game.Grid.GridPositionToIndex(lost));
+    var saved = Save(game);
+    saved[nameof(GameSnapshot.Version)] = 3;
+    var restored = Reopen(saved);
+    (restored.Grid[lost].Owner, restored.Grid[lost].Biome, restored.ExploredBy(1)(restored.Grid.GridPositionToIndex(lost))).ShouldBe((1, TribeType.Polaris, true));
+    (restored.GetOverlay(pond), restored.Grid[field].Biome).ShouldBe((TileOverlay.Ice, TribeType.Polaris));
+    // The others don't get any colder, and nobody gets what never belonged to a city.
+    restored.NeighborsOf(CapitalPos(restored, 2)).ShouldAllBe(at => restored.Grid[at].Owner == 2 && !Construction.IsFrozen(restored, at));
+    restored.Grid[P(4, 4)].Owner.ShouldBe(0);
+
+    // It only happens once: ice that somebody breaks later stays broken, however often the server starts again.
+    restored.SetOverlay(pond, TileOverlay.None);
+    Reopen(Save(restored)).GetOverlay(pond).ShouldBe(TileOverlay.None);
+  }
+
   [Fact]
   public void TestTheWaterRunsOffTheMountains() {
     var game = NewDuel(TribeType.Aquarion);

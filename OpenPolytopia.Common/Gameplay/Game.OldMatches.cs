@@ -3,10 +3,12 @@ namespace OpenPolytopia.Common.Gameplay;
 using System;
 using System.Collections.Generic;
 
-/// <summary>Matches that began before the tribes got all of their own rules, brought up to date when they are opened.</summary>
+/// <summary>Matches that began under older rules, brought up to date when they are opened.</summary>
 public partial class Game {
-  /// <summary>The first snapshots that were written with those rules.</summary>
+  /// <summary>The first snapshots from after the tribes got all of their own rules.</summary>
   private const int EVERY_TRIBE_ITS_OWN = 3;
+  /// <summary>The first ones in which a city takes all of its land along, and in which that freezes under Polaris.</summary>
+  private const int LAND_GOES_WITH_ITS_CITY = 4;
   private const uint OLD_FUNGI_LEVELS = 3;
 
   /// <summary>Technologies that had another name, or that were in the place of another one: what they are now called for everybody.</summary>
@@ -27,6 +29,19 @@ public partial class Game {
 
   private static string TechNow(int version, TribeType tribe, string tech) =>
     version < EVERY_TRIBE_ITS_OWN ? _oldTechs.GetValueOrDefault((tribe, tech), tech) : tech;
+
+  /// <summary>
+  /// Gives every city the land that whoever had it before has kept, and lets everything that Polaris own freeze at last. It's done only
+  /// once: where somebody breaks the ice after that, it stays broken.
+  /// </summary>
+  private void HandLandOver() {
+    for (var index = 0u; index < Grid.Size * Grid.Size; index++) {
+      if (FindCity((uint)Grid[index].City) is not { Owner: > 0 and var id } || this[id] is not { } owner) continue;
+      Grid.ModifyTile(index, (ref Tile t) => t.Owner = id);
+      RevealAround(owner, Grid.IndexToGridPosition(index), radius: 0, isStart: true);
+      if (owner.Tribe == TribeType.Polaris) Freeze(Grid.IndexToGridPosition(index));
+    }
+  }
 
   /// <summary>
   /// Writes the land down in today's way. Algae are no building any more, a clathrus doesn't live in the water, mountains and cities

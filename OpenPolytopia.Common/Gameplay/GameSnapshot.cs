@@ -4,7 +4,7 @@ using System.Collections.Generic;
 
 /// <summary>Lossless capture of mutable <see cref="Game"/> state.</summary>
 public sealed class GameSnapshot {
-  public const int CURRENT_VERSION = 3;
+  public const int CURRENT_VERSION = 4;
   /// <summary>The oldest version that can still be restored.</summary>
   public const int OLDEST_VERSION = 1;
 

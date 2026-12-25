@@ -206,7 +206,10 @@ public class WaveThreeMechanicsTest {
     game.Troops.SpawnTroop(P(0, 3), 1, 0, TroopType.Warrior);
     var reachable = game.ReachableTiles(1, P(0, 3));
     reachable.ShouldContain(P(2, 3));
-    reachable.ShouldContain(P(0, 4));
+    // However good a friend is, a landlubber stays ashore.
+    reachable.ShouldNotContain(P(0, 4));
+    Teach(game, 1, TechIds.FISHING);
+    game.ReachableTiles(1, P(0, 3)).ShouldContain(P(0, 4));
     game.MoveTroop(1, P(0, 3), P(0, 4)).ShouldBe(GameActionResult.Ok);
     game.CarriedTypeAt(P(0, 4)).ShouldBe(TroopType.Warrior);
   }
@@ -322,6 +325,7 @@ public class WaveThreeMechanicsTest {
   [Fact]
   public void TestCloakAndDinghyInfiltrationAndEmbarkRoundtrip() {
     var game = NewStartedGame(2);
+    Teach(game, 1, TechIds.FISHING);
     game.Grid.ModifyTile(P(3, 3), (ref Tile t) => {
       t.Kind = TileKind.Water;
       t.Building = (int)WaterTileBuilding.Port;
@@ -540,6 +544,7 @@ public class WaveThreeMechanicsTest {
       t.Owner = 2;
     });
     game.Troops.SpawnTroop(P(0, 3), 1, 0, TroopType.Warrior);
+    Teach(game, 1, TechIds.FISHING);
     var roadReachable = game.ReachableTiles(1, P(0, 3));
     roadReachable.ShouldContain(P(2, 3));
     roadReachable.ShouldContain(P(0, 4));

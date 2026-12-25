@@ -67,6 +67,13 @@ public class BotMatchTest {
           .ShouldBeTrue($"{where} walks on water");
       if (troop.City != 0) game.Cities[troop.City].Owner.ShouldBe((int)troop.Player, $"{where} lives with the enemy");
     }
+    for (var index = 0u; index < game.Grid.Size * game.Grid.Size; index++) {
+      var (tile, position) = (game.Grid[index], game.Grid.IndexToGridPosition(index));
+      if (game.FindCity((uint)tile.City) is not { } city) continue;
+      if (tile.Owner != city.Owner) Assert.Fail($"{position} is part of a city of {city.Owner} and belongs to {tile.Owner}, turn {game.Turn}");
+      if (tile.Owner != 0 && game.TribeOf(tile.Owner) == TribeType.Polaris && TroopMovement.IsGround(tile) && !Construction.IsFrozen(game, position))
+        Assert.Fail($"{position} is too warm for Polaris, turn {game.Turn}");
+    }
     foreach (var player in game.Players) {
       foreach (var cityId in game.CityIdsOf(player.Id)) {
         game.Cities[cityId].Troops.ShouldBe(game.Troops.Troops().Count(e => e.Troop.City == cityId),
