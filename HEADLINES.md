@@ -4,6 +4,14 @@ What is new in every version, in a few words: at most six lines of ninety letter
 update, so they have to make somebody want to open it. The release reads the ones of its own version from here, and the Gazette in
 the game tells the whole story afterwards.
 
+## 0.4.1
+
+- Delivered itself to your table. Your browser gets Christmas off
+- Polaris stopped running out of frost: crackling ice, paw prints, husky sleds
+- Take a city, keep the suburbs: captured cities bring all their land now
+- Can't build ports, can't board ships. Sorry, Polaris, stick to sleds
+- Way faster online: internet lines stop eating Mac replies, trade stops lagging
+
 ## 0.4.0
 
 - The server moves into your living room: play without internet, with bots or with friends
