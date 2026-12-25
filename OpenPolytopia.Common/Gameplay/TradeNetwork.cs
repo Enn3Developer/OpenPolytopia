@@ -29,13 +29,24 @@ public sealed class TradeNetwork {
   /// <summary>How far the currents around an atoll go to find a city, or another atoll.</summary>
   public const int CURRENT_REACH = 3;
 
+  /// <summary>What goods can do with a tile.</summary>
+  [Flags]
+  private enum Use { None = 0, Known = 1, Road = 2, Harbor = 4, OpenWater = 8, City = 16, Mycelium = 32, Soil = 64, Atoll = 128, Wet = 256 }
+
   private readonly IMatch _match;
   private readonly int _player;
   private readonly Func<uint, bool> _isExplored;
   private readonly bool _canCrossOcean;
   private readonly bool _walksOnAlgae;
+  /// <summary>What each tile is good for, as soon as somebody has asked: every harbor looks at the same water as its neighbors.</summary>
+  private readonly Use[] _uses;
+  /// <summary>How many steps away each tile is on the way that is being looked for, or -1.</summary>
+  private readonly int[] _distances;
   private readonly HashSet<uint> _cities = [];
-  private readonly List<TradeRoute> _routes = [];
+  /// <summary>The ways that have been found so far; null when nobody is going to look at them.</summary>
+  private readonly List<TradeRoute>? _routes;
+  /// <summary>The ends of every way there, in both directions.</summary>
+  private readonly HashSet<(TradeWay Way, Vector2I From, Vector2I To)> _joined = [];
 
   /// <summary>The cities that have a way to the capital, and the capital itself; none without a capital.</summary>
   public IReadOnlySet<uint> Cities => _cities;
@@ -43,17 +54,26 @@ public sealed class TradeNetwork {
   /// <summary>The ways that aren't roads. Two places have none to each other when there is a third one between them.</summary>
   public IReadOnlyList<TradeRoute> Routes { get; }
 
-  private TradeNetwork(IMatch match, int player) {
+  private TradeNetwork(IMatch match, int player, bool isForDrawing) {
     (_match, _player, _isExplored) = (match, player, match.ExploredBy(player));
+    if (isForDrawing) _routes = [];
+    var tiles = match.Grid.Size * match.Grid.Size;
+    (_uses, _distances) = (new Use[tiles], new int[tiles]);
     _canCrossOcean = match.Unlocks(player, TechIds.SAILING);
     _walksOnAlgae = match.TribeOf(player) == TribeType.Cymanti;
     var capital = match.CityIdsOf(player).Where(id => match.FindCity(id) is { Capital: true })
       .Select(match.FindCityPosition).FirstOrDefault();
     if (capital is { } heart) Follow(heart);
-    Routes = [.. _routes.Where(route => !HasStopover(route))];
+    Routes = _routes == null ? [] : WithoutStopovers(_routes);
   }
 
-  public static TradeNetwork Of(IMatch match, int player) => new(match, player);
+  public static TradeNetwork Of(IMatch match, int player) => new(match, player, isForDrawing: true);
+
+  /// <summary>
+  /// Only the cities. In a match with a few hundred harbors nearly all of the time goes into drawing the ways between them, and the
+  /// rules ask after every step of everybody.
+  /// </summary>
+  public static IReadOnlySet<uint> CitiesOf(IMatch match, int player) => new TradeNetwork(match, player, isForDrawing: false).Cities;
 
   private void Follow(Vector2I capital) {
     var visited = new HashSet<Vector2I> { capital };
@@ -61,14 +81,14 @@ public sealed class TradeNetwork {
     while (queue.TryDequeue(out var at)) {
       if (_match.CityAt(at) is { } city && city.Owner == _player) _cities.Add((uint)_match.Grid[at].City);
       var next = _match.NeighborsOf(at)
-        .Where(to => (IsRoad(to) || IsHarbor(to)) && (IsRoad(at) || IsHarbor(at)) &&
+        .Where(to => Is(to, Use.Road | Use.Harbor) && Is(at, Use.Road | Use.Harbor) &&
                      TroopMovement.FollowsBridges(_match.Grid[at], _match.Grid[to], to - at));
-      if (IsHarbor(at)) next = next.Concat(Reach(at, TradeWay.Sea, SEA_REACH + 1, IsHarbor, IsOpenWater));
-      if (IsMycelium(at)) next = next.Concat(Reach(at, TradeWay.Roots, ROOT_REACH, to => IsMycelium(to) || IsCity(to), IsSoil));
-      else if (IsAtoll(at)) next = next.Concat(Reach(at, TradeWay.Currents, CURRENT_REACH, to => IsAtoll(to) || IsCity(to), IsWet));
-      else if (IsCity(at)) {
-        next = next.Concat(Reach(at, TradeWay.Roots, ROOT_REACH, IsMycelium, IsSoil))
-          .Concat(Reach(at, TradeWay.Currents, CURRENT_REACH, IsAtoll, IsWet));
+      if (Is(at, Use.Harbor)) next = next.Concat(Reach(at, TradeWay.Sea, SEA_REACH + 1, Use.Harbor, Use.OpenWater));
+      if (Is(at, Use.Mycelium)) next = next.Concat(Reach(at, TradeWay.Roots, ROOT_REACH, Use.Mycelium | Use.City, Use.Soil));
+      else if (Is(at, Use.Atoll)) next = next.Concat(Reach(at, TradeWay.Currents, CURRENT_REACH, Use.Atoll | Use.City, Use.Wet));
+      else if (Is(at, Use.City)) {
+        next = next.Concat(Reach(at, TradeWay.Roots, ROOT_REACH, Use.Mycelium, Use.Soil))
+          .Concat(Reach(at, TradeWay.Currents, CURRENT_REACH, Use.Atoll, Use.Wet));
       }
       foreach (var to in next.ToList()) {
         if (visited.Add(to)) queue.Enqueue(to);
@@ -80,30 +100,35 @@ public sealed class TradeNetwork {
   /// Finds every end that can be reached from a place in some steps, and writes down the straightest of the shortest ways
   /// there.
   /// </summary>
-  private List<Vector2I> Reach(Vector2I from, TradeWay way, int steps, Func<Vector2I, bool> isEnd,
-    Func<Vector2I, bool> isPassable) {
+  private List<Vector2I> Reach(Vector2I from, TradeWay way, int steps, Use goal, Use passage) {
     var ends = new List<Vector2I>();
-    var distances = new Dictionary<Vector2I, int> { [from] = 0 };
+    Array.Fill(_distances, -1);
+    ref int DistanceOf(Vector2I tile) => ref _distances[_match.Grid.GridPositionToIndex(tile)];
+    DistanceOf(from) = 0;
     List<Vector2I> front = [from];
     for (var distance = 1; distance <= steps; distance++) {
       var farther = new List<Vector2I>();
-      foreach (var next in front.SelectMany(at => _match.NeighborsOf(at))) {
-        if (distances.ContainsKey(next)) continue;
-        if (isEnd(next)) ends.Add(next);
-        else if (isPassable(next)) farther.Add(next);
-        else continue;
-        distances[next] = distance;
+      foreach (var at in front) {
+        foreach (var next in _match.NeighborsOf(at)) {
+          if (DistanceOf(next) >= 0) continue;
+          if (Is(next, goal)) ends.Add(next);
+          else if (Is(next, passage)) farther.Add(next);
+          else continue;
+          DistanceOf(next) = distance;
+        }
       }
       front = farther;
     }
 
+    if (_routes == null) return ends;
     foreach (var end in ends) {
-      if (_routes.Exists(route => route.Way == way && route.Joins(from, end))) continue;
+      if (!_joined.Add((way, from, end))) continue;
+      _joined.Add((way, end, from));
       var tiles = new List<Vector2I> { end };
       while (tiles[^1] != from) {
-        var left = distances[tiles[^1]] - 1;
+        var left = DistanceOf(tiles[^1]) - 1;
         tiles.Add(_match.NeighborsOf(tiles[^1])
-          .Where(next => distances.TryGetValue(next, out var distance) && distance == left && !ends.Contains(next))
+          .Where(next => DistanceOf(next) == left && (left == 0 || !Is(next, goal)))
           .MinBy(next => Math.Abs(((end.X - from.X) * (next.Y - from.Y)) - ((end.Y - from.Y) * (next.X - from.X)))));
       }
       tiles.Reverse();
@@ -112,48 +137,47 @@ public sealed class TradeNetwork {
     return ends;
   }
 
-  /// <summary>Whether both ends of a route are closer to some other place than to each other.</summary>
-  private bool HasStopover(TradeRoute route) => _routes.Exists(first =>
-    first.Way == route.Way && first.Tiles.Count < route.Tiles.Count && first.Start != first.End &&
-    (first.Start == route.Start || first.End == route.Start) &&
-    _routes.Exists(second => second.Way == route.Way && second.Tiles.Count < route.Tiles.Count &&
-                             second.Joins(first.Start == route.Start ? first.End : first.Start, route.End)));
-
-  /// <summary>Whether goods may be on a tile at all.</summary>
-  private bool IsOpen(Vector2I position) =>
-    _isExplored(_match.Grid.GridPositionToIndex(position)) &&
-    (_match.Grid[position].Owner == 0 || _match.AreFriends(_player, _match.Grid[position].Owner));
-
-  private bool IsCity(Vector2I position) => _match.CityAt(position) is { Owner: > 0 } && IsOpen(position);
-
-  private bool IsAlgae(Vector2I position) => _match.GetOverlay(position) == TileOverlay.Algae;
-
-  private bool IsRoad(Vector2I position) =>
-    (TroopMovement.IsRoad(_match.Grid[position]) || (_walksOnAlgae && IsAlgae(position))) && IsOpen(position);
-
-  private bool IsHarbor(Vector2I position) {
-    var tile = _match.Grid[position];
-    return (Construction.IsPort(tile) || (TroopMovement.IsWater(tile) && tile.Building == (int)WaterTileBuilding.Outpost)) && IsOpen(position);
+  /// <summary>Leaves out the ways whose ends are both closer to some other place than to each other.</summary>
+  private static List<TradeRoute> WithoutStopovers(List<TradeRoute> routes) {
+    var lengths = new Dictionary<(TradeWay Way, Vector2I Place), Dictionary<Vector2I, int>>();
+    foreach (var route in routes) {
+      foreach (var (from, to) in new[] { (route.Start, route.End), (route.End, route.Start) }) {
+        if (!lengths.TryGetValue((route.Way, from), out var others)) lengths[(route.Way, from)] = others = [];
+        others[to] = route.Tiles.Count;
+      }
+    }
+    return routes.FindAll(route => {
+      var (here, there) = (lengths[(route.Way, route.Start)], lengths[(route.Way, route.End)]);
+      foreach (var (place, length) in here) {
+        if (length < route.Tiles.Count && there.TryGetValue(place, out var rest) && rest < route.Tiles.Count) return false;
+      }
+      return true;
+    });
   }
 
-  /// <summary>Wherever a ship could go: flooded land will do.</summary>
-  private bool IsOpenWater(Vector2I position) => IsOpen(position) && _match.Grid[position].Kind switch {
-    TileKind.Water => true,
-    TileKind.Ocean => _canCrossOcean || _match.GetOverlay(position) == TileOverlay.Ice,
-    _ => _match.GetOverlay(position) == TileOverlay.Flooded,
-  };
+  private bool Is(Vector2I position, Use use) {
+    ref var uses = ref _uses[_match.Grid.GridPositionToIndex(position)];
+    if (uses == Use.None) uses = Use.Known | UsesOf(position);
+    return (uses & use) != 0;
+  }
 
-  private bool IsMycelium(Vector2I position) =>
-    Construction.IsMycelium(_match.Grid[position]) && _match.Grid[position].Owner != 0 && IsOpen(position);
-
-  private bool IsAtoll(Vector2I position) =>
-    Construction.IsAtoll(_match.Grid[position]) && _match.Grid[position].Owner != 0 && IsOpen(position);
-
-  /// <summary>Currents go wherever there is water, deep or not, and through flooded land.</summary>
-  private bool IsWet(Vector2I position) =>
-    (TroopMovement.IsWater(_match.Grid[position]) || _match.GetOverlay(position) == TileOverlay.Flooded) && IsOpen(position);
-
-  /// <summary>Roots find their way below fields and forests, and through algae.</summary>
-  private bool IsSoil(Vector2I position) =>
-    (_match.Grid[position].Kind is TileKind.Field or TileKind.Forest || IsAlgae(position)) && IsOpen(position);
+  /// <summary>Nothing at all, where goods may not be.</summary>
+  private Use UsesOf(Vector2I position) {
+    var tile = _match.Grid[position];
+    if (!_isExplored(_match.Grid.GridPositionToIndex(position)) || (tile.Owner != 0 && !_match.AreFriends(_player, tile.Owner))) return Use.None;
+    var (overlay, isWater) = (_match.GetOverlay(position), TroopMovement.IsWater(tile));
+    var uses = Use.None;
+    if (_match.CityAt(position) is { Owner: > 0 }) uses |= Use.City;
+    if (TroopMovement.IsRoad(tile) || (_walksOnAlgae && overlay == TileOverlay.Algae)) uses |= Use.Road;
+    if (Construction.IsPort(tile) || (isWater && tile.Building == (int)WaterTileBuilding.Outpost)) uses |= Use.Harbor;
+    if (tile.Owner != 0 && Construction.IsMycelium(tile)) uses |= Use.Mycelium;
+    if (tile.Owner != 0 && Construction.IsAtoll(tile)) uses |= Use.Atoll;
+    // Wherever a ship could go: flooded land will do.
+    if (tile.Kind == TileKind.Water || overlay == TileOverlay.Flooded || (tile.Kind == TileKind.Ocean && (_canCrossOcean || overlay == TileOverlay.Ice))) uses |= Use.OpenWater;
+    // Currents go wherever there is water, deep or not, and through flooded land.
+    if (isWater || overlay == TileOverlay.Flooded) uses |= Use.Wet;
+    // Roots find their way below fields and forests, and through algae.
+    if (tile.Kind is TileKind.Field or TileKind.Forest || overlay == TileOverlay.Algae) uses |= Use.Soil;
+    return uses;
+  }
 }
