@@ -140,14 +140,13 @@ public partial class Game {
       t.Biome = player.Tribe;
     });
 
-    var claimedTiles = ClaimTerritory(position, cityId, player.Id);
-    if (player.Tribe == TribeType.Cymanti) TakeOverFarms(cityId);
+    var claimedTiles = ClaimTerritory(position, cityId, player);
+    TakeOverLand(cityId, player, TribeOf(previousOwnerId));
     RevealAround(player, position, radius: 1);
     MoveIntoCity(position, cityId);
     SpendTurn(position);
 
     if (previousOwnerId != 0) TriggerHostileWar(player.Id, previousOwnerId);
-    if (TribeOf(previousOwnerId) == TribeType.Polaris && player.Tribe != TribeType.Polaris) ThawLand(cityId, player.Tribe);
 
     var eliminatedPlayer = 0;
     if (this[previousOwnerId] is { } previousOwner && OwnedCities(previousOwnerId) == 0) {
@@ -158,42 +157,39 @@ public partial class Game {
     return new CaptureResult(GameActionResult.Ok, cityId, previousOwnerId, eliminatedPlayer, claimedTiles);
   }
 
+  /// <summary>
+  /// All the land of a city goes with it, however far its borders have got by now, and nobody owns what they can't see. It freezes under
+  /// Polaris, and without them there is nobody left to keep it frozen; the ice on the water stays until somebody breaks it.
+  /// </summary>
+  private void TakeOverLand(uint cityId, PlayerState player, TribeType before) {
+    for (var index = 0u; index < Grid.Size * Grid.Size; index++) {
+      if (Grid[index].City != (int)cityId) continue;
+      Grid.ModifyTile(index, (ref Tile t) => t.Owner = player.Id);
+      RevealAround(player, Grid.IndexToGridPosition(index), radius: 0);
+      if (player.Tribe == TribeType.Polaris) Freeze(Grid.IndexToGridPosition(index));
+      else if (before == TribeType.Polaris && Grid[index] is { Biome: TribeType.Polaris, Kind: not TileKind.Village })
+        Grid.ModifyTile(index, (ref Tile t) => t.Biome = player.Tribe);
+      if (player.Tribe == TribeType.Cymanti) TakeOverFarm(index);
+    }
+  }
+
   /// <summary>What was a farm goes on as fungi. They are as tall as the people that the farm has already brought: those don't come twice.</summary>
-  private void TakeOverFarms(uint cityId) {
-    for (var index = 0u; index < Grid.Size * Grid.Size; index++) {
-      if (Grid[index] is not { Kind: TileKind.Field, Building: (int)FieldTileBuilding.Farm } tile || tile.City != (int)cityId) continue;
-      if (tile.GetCustomData<SiteData>() is not { Level: 0 } site) continue;
-      site.Level = Buildings[BuildingType.Farm]?.Population ?? 1;
-      Grid.ModifyTile(index, (ref Tile t) => t.SetCustomData(site));
-    }
+  private void TakeOverFarm(uint index) {
+    if (Grid[index] is not { Kind: TileKind.Field, Building: (int)FieldTileBuilding.Farm } tile || tile.GetCustomData<SiteData>() is not { Level: 0 } site) return;
+    site.Level = Buildings[BuildingType.Farm]?.Population ?? 1;
+    Grid.ModifyTile(index, (ref Tile t) => t.SetCustomData(site));
   }
 
-  /// <summary>Without Polaris there is nobody left to keep the land around a city frozen.</summary>
-  private void ThawLand(uint cityId, TribeType tribe) {
-    for (var index = 0u; index < Grid.Size * Grid.Size; index++) {
-      if (Grid[index] is { Biome: TribeType.Polaris, Kind: not TileKind.Village } tile && tile.City == (int)cityId)
-        Grid.ModifyTile(index, (ref Tile t) => t.Biome = tribe);
-    }
-  }
-
-  private uint ClaimTerritory(Vector2I position, uint cityId, int playerId, int radius = 1) {
+  /// <summary>Draws the borders of a city around everything that nobody has claimed yet. Wherever Polaris settle, it freezes.</summary>
+  private uint ClaimTerritory(Vector2I position, uint cityId, PlayerState player, int radius = 1) {
     var claimedTiles = 0u;
     for (var dy = -radius; dy <= radius; dy++) {
       for (var dx = -radius; dx <= radius; dx++) {
         var neighbor = position + new Vector2I(dx, dy);
-        if (!IsInside(neighbor)) continue;
-
-        var tile = Grid[neighbor];
-        if (tile.City == (int)cityId) {
-          Grid.ModifyTile(neighbor, (ref Tile t) => t.Owner = playerId);
-        }
-        else if (tile.Owner == 0 && tile.City == 0 && tile.Kind != TileKind.Village) {
-          Grid.ModifyTile(neighbor, (ref Tile t) => {
-            t.Owner = playerId;
-            t.City = (int)cityId;
-          });
-          claimedTiles++;
-        }
+        if (!IsInside(neighbor) || Grid[neighbor] is not { Owner: 0, City: 0, Kind: not TileKind.Village }) continue;
+        Grid.ModifyTile(neighbor, (ref Tile t) => (t.Owner, t.City) = (player.Id, (int)cityId));
+        if (player.Tribe == TribeType.Polaris) Freeze(neighbor);
+        claimedTiles++;
       }
     }
     return claimedTiles;
@@ -277,7 +273,7 @@ public partial class Game {
         break;
       case 4:
         if (choice == 0) {
-          ClaimTerritory(cityPos, cityId, owner.Id, radius: 2);
+          ClaimTerritory(cityPos, cityId, owner, radius: 2);
           RevealAround(owner, cityPos, radius: 2);
         }
         else {

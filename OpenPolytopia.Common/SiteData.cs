@@ -11,10 +11,12 @@ public struct SiteData : ITileCustomData {
   private const int LEVEL_POSITION = 8;
   private const int DECAY_POSITION = 12;
   private const int NECTAR_POSITION = 13;
+  private const int FROZEN_POSITION = 14;
 
   private const uint ONE_BIT = 1;
   private const uint FOUR_BITS = 15;
   private const uint EIGHT_BITS = 255;
+  private const uint TEN_BITS = 1023;
 
   private uint _inner;
 
@@ -40,6 +42,15 @@ public struct SiteData : ITileCustomData {
   public bool HasNectar {
     [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, NECTAR_POSITION) == 1;
     [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value.ToUInt(), ONE_BIT, NECTAR_POSITION);
+  }
+
+  /// <summary>
+  /// The books of an ice bank: how many tiles are frozen, all over the world. Whoever owns it hasn't been everywhere, and wouldn't know
+  /// otherwise.
+  /// </summary>
+  public uint Frozen {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(TEN_BITS, FROZEN_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value, TEN_BITS, FROZEN_POSITION);
   }
 
   public void FromULong(ulong value) => _inner = (uint)value;

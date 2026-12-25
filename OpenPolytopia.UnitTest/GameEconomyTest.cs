@@ -585,6 +585,33 @@ public class GameEconomyTest {
     game.ReachableTiles(1, CapitalPos(game, 1)).ShouldContain(bridge);
   }
 
+  /// <summary>Whoever takes a city gets everything inside its borders, however far they have got, and sees it.</summary>
+  [Fact]
+  public void TestACityBringsAllOfItsLandAlong() {
+    var game = NewStartedGame(3, explored: false);
+    var (city, mine) = (CapitalPos(game, 2), P(4, 3));
+    var land = Enumerable.Range(0, 16).Select(i => P(4 + (i % 4), i / 4)).ToList();
+    game.EndTurn(1);
+    game.Cities.ModifyCity(game.CityIdsOf(2).First(), (ref CityData c) => (c.Level, c.PendingRewardLevel) = (4, 4));
+    game.ChooseCityReward(2, city, 0).ShouldBe(GameActionResult.Ok);
+    game.Grid.ModifyTile(mine, (ref Tile t) => (t.Kind, t.Modifier, t.Building) = (TileKind.Mountain, (int)MountainTileModifier.Ore, (int)MountainTileBuilding.Mine));
+    game.EndTurn(2);
+    game.EndTurn(3);
+    bool Sees(Vector2I at) => game[1]!.ExploredTiles.Contains(game.Grid.GridPositionToIndex(at));
+    land.ShouldAllBe(at => game.Grid[at].Owner == 2);
+    Sees(mine).ShouldBeFalse();
+
+    game.Troops.DeleteTroop(city);
+    game.Troops.SpawnTroop(city, 1, 0, TroopType.Warrior);
+    game[1]!.Stars = 20;
+    Teach(game, 1, TechIds.CLIMBING, TechIds.MINING, TechIds.SMITHERY);
+    game.Capture(1, city).Result.ShouldBe(GameActionResult.Ok);
+    land.Where(at => game.Grid[at].Owner == 1 && Sees(at)).ShouldBe(land);
+    // What they built is of use to somebody else now.
+    Construction.PopulationOf(game, P(5, 2), BuildingType.Forge).ShouldBe(2u);
+    game.Build(1, P(5, 2), BuildingType.Forge).Result.ShouldBe(GameActionResult.Ok);
+  }
+
   [Fact]
   public void TestTakingACityMovesInAndLosingItLeavesUnitsHomeless() {
     var game = NewStartedGame();

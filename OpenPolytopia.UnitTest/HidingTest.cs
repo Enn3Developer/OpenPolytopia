@@ -75,11 +75,41 @@ public class HidingTest {
     var update = session.TakeUpdate();
     var theirs = session.FilterUpdateFor(2, update);
     session.TracesFor(2, theirs).ShouldBeNull();
-    theirs.Tiles.ShouldAllBe(tile => tile.Troop == 0 && UnitsOf(tile.Tile) == 0);
+    theirs.Tiles.ShouldBeEmpty("Not even that something has happened there");
     UnitsOf(session.BuildState(2).Tiles[index]).ShouldBe(0, "They can't count them when they come back either");
     UnitsOf(session.FilterUpdateFor(1, update).Tiles.ShouldHaveSingleItem().Tile).ShouldBe(1, "It's their city");
     UnitsOf(session.BuildState(1).Tiles[index]).ShouldBe(1);
     UnitsOf(session.BuildState().Tiles[index]).ShouldBe(1);
+  }
+
+  /// <summary>An ice bank knows about ice where nobody has been: that's between the bank and its owner.</summary>
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public void TestTheBooksOfABankStayInTheFamily(bool isGuarded) {
+    var (bank, lake) = (_mine + Vector2I.One, new Vector2I(5, 5));
+    (Vector2I, int, TroopType)[] guards = isGuarded ? [(bank, 1, TroopType.Warrior)] : [];
+    var game = Craft([1, 2, 1], guards);
+    var index = game.Grid.GridPositionToIndex(bank);
+    game.Grid.ModifyTile(bank, (ref Tile t) => {
+      (t.Owner, t.City) = (1, game.Grid[_mine].City);
+      Construction.Place(ref t, BuildingType.IceBank, game.Buildings[BuildingType.IceBank]!);
+    });
+    game.Grid.ModifyTile(lake, (ref Tile t) => t.Kind = TileKind.Water);
+    foreach (var player in game.Players) Forget(game, player.Id, lake);
+    var session = Watched(game);
+    uint BooksOf(ulong tile) => new Tile { Raw = tile }.GetCustomData<SiteData>().Frozen;
+
+    // Somebody whom nobody has met yet walks along a lake.
+    game.SetOverlay(lake, TileOverlay.Ice);
+    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
+    var update = session.TakeUpdate();
+    uint? NewsFor(int viewer) => session.FilterUpdateFor(viewer, update).Tiles.Where(tile => tile.Index == index).Select(tile => (uint?)BooksOf(tile.Tile)).SingleOrDefault();
+    (NewsFor(1), NewsFor(3)).ShouldBe((1u, 1u));
+    NewsFor(2).ShouldBeNull("Not even that something has been written down");
+    session.TracesFor(2, session.FilterUpdateFor(2, update)).ShouldBeNull("There is nothing to see from outside");
+    new[] { 1, 2, 3 }.Select(viewer => BooksOf(session.BuildState(viewer).Tiles[index])).ShouldBe([1u, 0u, 1u]);
+    BooksOf(session.BuildState().Tiles[index]).ShouldBe(1u, "Whoever only watches knows everything");
   }
 
   /// <summary>Which city a unit comes from is for those who live there: the others could tell who is missing.</summary>

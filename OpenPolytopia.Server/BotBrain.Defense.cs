@@ -137,11 +137,8 @@ public static partial class BotBrain {
   private static bool MovesIn(BotTurn turn, Vector2I from, Vector2I target, CombatForecast forecast) {
     var (game, type) = (turn.Game, turn.Game.Troops[from].Type);
     return forecast.Kills && game.Troops[type].Range == 1 &&
-           (game.CanStand(turn.BotId, type, target) || (game.Troops[type].Skills.Walks() && IsPort(turn, target)));
+           (game.CanStand(turn.BotId, type, target) || game.EmbarksAt(turn.BotId, type, target));
   }
-
-  private static bool IsPort(BotTurn turn, Vector2I position) => TroopMovement.IsFriendlyPort(turn.Game.Grid[position],
-    (uint)turn.BotId, (a, b) => turn.Game.AreFriends((int)a, (int)b));
 
   /// <summary>While there are stars for a new guard, the old one can go out and beat whoever is in front of the gates.</summary>
   private static bool TrySortie(BotTurn turn, Vector2I city, out BotStepResult step) {
@@ -217,7 +214,7 @@ public static partial class BotBrain {
         MatchExtensions.Distance(from, target) > StridesOf(game, from) + (int)type.Range)
       return null;
     var stands = game.ReachableTiles(turn.BotId, from).Where(to => MatchExtensions.Distance(to, target) <= (int)type.Range &&
-      !turn.HasFailed($"move:{from}:{to}") && ArrivesReady(turn, type, to)).ToList();
+      !turn.HasFailed($"move:{from}:{to}") && ArrivesReady(turn, game.Troops[from].Type, to)).ToList();
     return stands.Count == 0 ? null : stands.MaxBy(to => (MatchExtensions.Distance(to, target) * 2) - EnemiesNear(turn, to, 1));
   }
 
@@ -226,11 +223,11 @@ public static partial class BotBrain {
     game.GetTroopStatus(position), game.GetTroopNote(position).Tail);
 
   /// <summary>Whether a unit can still fight when it gets to a tile: going aboard, ashore or off the ice takes a whole turn.</summary>
-  private static bool ArrivesReady(BotTurn turn, Troop type, Vector2I to) {
-    var isWater = TroopMovement.IsWater(turn.Game.Grid[to]);
-    if (type.Skills.HasSkill(Skill.Carry)) return isWater;
-    if (type.Skills.HasSkill(Skill.Skate)) return isWater && turn.Game.GetOverlay(to) == TileOverlay.Ice;
-    return !type.Skills.Walks() || !IsPort(turn, to);
+  private static bool ArrivesReady(BotTurn turn, TroopType type, Vector2I to) {
+    var (skills, isWater) = (turn.Game.Troops[type].Skills, TroopMovement.IsWater(turn.Game.Grid[to]));
+    if (skills.HasSkill(Skill.Carry)) return isWater;
+    if (skills.HasSkill(Skill.Skate)) return isWater && turn.Game.GetOverlay(to) == TileOverlay.Ice;
+    return !turn.Game.EmbarksAt(turn.BotId, type, to);
   }
 
   /// <summary>Trains the best guard for a city that can be paid for, and keeps something for the cities that come after it.</summary>

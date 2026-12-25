@@ -212,6 +212,7 @@ public class GamePersistenceTest {
   public void TestRoundtripPreservesFogOfWarFirstContactCarriedTypesAndLegacyNulls() {
     var game = NewStartedGame(explored: false);
     foreach (var index in new[] { 27u, 28u }) game.Players[0].ExploredTiles.Add(index);
+    Teach(game, 1, TechIds.FISHING);
     var p1City = game.CityIdsOf(1).First();
     var land = P(3, 3);
     var port = P(4, 3);

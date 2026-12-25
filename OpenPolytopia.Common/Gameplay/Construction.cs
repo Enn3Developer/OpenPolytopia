@@ -127,10 +127,21 @@ public static class Construction {
   /// <summary>Whether something on a tile will be gone at the end of the turn.</summary>
   public static bool IsDecaying(Tile tile) => tile.Kind != TileKind.Village && tile.GetCustomData<SiteData>().IsDecaying;
 
-  /// <summary>Whether a tile is under the spell of Polaris: frozen water, or land that has become theirs.</summary>
-  public static bool IsFrozen(IMatch match, Vector2I position) => match.Grid[position] is var tile && TroopMovement.IsWater(tile)
-    ? match.GetOverlay(position) == TileOverlay.Ice
-    : tile.Biome == TribeType.Polaris;
+  /// <summary>Whether a tile is under the spell of Polaris: frozen water, land that has become theirs, or a city of theirs, whoever built it.</summary>
+  public static bool IsFrozen(IMatch match, Vector2I position) {
+    var tile = match.Grid[position];
+    if (TroopMovement.IsWater(tile)) return match.GetOverlay(position) == TileOverlay.Ice;
+    return (tile is { Kind: TileKind.Village, Owner: > 0 } ? match.TribeOf(tile.Owner) : tile.Biome) == TribeType.Polaris;
+  }
+
+  /// <summary>How many tiles are frozen, as far as somebody can see.</summary>
+  public static int CountFrozen(IMatch match) {
+    var frozen = 0;
+    for (var index = 0u; index < match.Grid.Size * match.Grid.Size; index++) {
+      if (IsFrozen(match, match.Grid.IndexToGridPosition(index))) frozen++;
+    }
+    return frozen;
+  }
 
   /// <summary>The building that stands on a tile.</summary>
   public static BuildingType? TypeAt(IMatch match, Vector2I position) {
@@ -271,7 +282,7 @@ public static class Construction {
   public static void Clear(ref Tile tile) {
     tile.Building = 0;
     var site = tile.GetCustomData<SiteData>();
-    (site.Building, site.Level, site.IsDecaying) = (null, 0, false);
+    (site.Building, site.Level, site.IsDecaying, site.Frozen) = (null, 0, false, 0);
     tile.SetCustomData(site);
   }
 

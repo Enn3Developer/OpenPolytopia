@@ -84,9 +84,9 @@ internal static class Lessons {
       new Section("After a victory", new Words("Whoever fights hand to hand and wins takes the place of the loser. Those who shoot stay where they are.")),
       new Section("Before it's too late", new Words("Click an enemy to see where it can go, and whom it can reach. The ivory band at the feet of a unit is the health it has left, with a notch every 5 points. When it turns red, there isn't much.")));
 
-    yield return Lesson(TRADE, "Roads, ports and trade", "A city that is joined to your capital trades with it: one more person in both.", "road port bridge connect ship embark raft market trade route",
+    yield return Lesson(TRADE, "Roads, ports and trade", "A city that is joined to your capital trades with it: one more person in both.", "road port outpost bridge connect ship embark raft market trade route",
       new Section("By land", new Words("From road to road units go twice as far, and forests don't stop them. A few tribes have ways of their own."), new Cards([To(BuildingType.Road, Price(BuildingType.Road)), To(BuildingType.Bridge, Price(BuildingType.Bridge))])),
-      new Section("By sea", new Words($"Two ports are joined if there are no more than {TradeNetwork.SEA_REACH} tiles of water between them. Units that walk into one go aboard."), new Cards([To(BuildingType.Port, Price(BuildingType.Port)), new Link(Almanac.IdOf(TroopType.Raft))])),
+      new Section("By sea", new Words($"Two ports are joined if there are no more than {TradeNetwork.SEA_REACH} tiles of water between them. Units that walk into one go aboard. Outposts do the same over the ice, without any ships."), new Cards([To(BuildingType.Port, Price(BuildingType.Port)), To(BuildingType.Outpost, Price(BuildingType.Outpost)), new Link(Almanac.IdOf(TroopType.Raft))])),
       new Section("For coins", new Cards([To(BuildingType.Market, Price(BuildingType.Market))])));
 
     yield return Lesson(PEACE, "Peace and embassies", "You can also talk. Learn Diplomacy, open Players in the menu, and click on somebody you have met.", "diplomacy treaty ally friend war embassy",

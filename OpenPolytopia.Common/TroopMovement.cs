@@ -15,7 +15,7 @@ public sealed record MovementOptions {
   public bool CanSail { get; init; } = true;
   /// <summary>Units that don't skate get further once they are on the ice.</summary>
   public bool CanGlide { get; init; }
-  /// <summary>Walking units can go aboard in friendly ports.</summary>
+  /// <summary>Walking units go aboard in friendly ports: their people know about ships.</summary>
   public bool CanEmbark { get; init; }
   /// <summary>Ships can put their passenger ashore.</summary>
   public bool CanDisembark { get; init; }
@@ -289,9 +289,9 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
     public bool CanCross(Tile from, Tile to, Vector2I direction) =>
       _swims || _flies || _isAmphibious || FollowsBridges(from, to, direction);
 
-    /// <summary>Cymanti have no ships, and don't trust the ones of the others.</summary>
+    /// <summary>Whoever walks into a port goes aboard, unless it's frozen.</summary>
     public bool Embarks(Tile tile, TileOverlay overlay) =>
-      Options.CanEmbark && !_isCymanti && !_swims && !_flies && !_isAmphibious && overlay != TileOverlay.Ice &&
+      Options.CanEmbark && !_swims && !_flies && !_isAmphibious && overlay != TileOverlay.Ice &&
       IsFriendlyPort(tile, _player, Options.AreAllies);
 
     /// <summary>Whether a ship is left behind on the shore. Over flooded land it just goes on, slowly.</summary>

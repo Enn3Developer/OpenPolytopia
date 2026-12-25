@@ -16,7 +16,7 @@ using OpenPolytopia.Common.Network.Packets;
 public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   private static readonly Color _gold = UiTheme.BrassLight;
 
-  private readonly record struct TileSnapshot(Vector2I Pos, Tile OldTile, CityData? OldCity, TroopData OldTroop);
+  private readonly record struct TileSnapshot(Vector2I Pos, Tile OldTile, TileOverlay OldCover, CityData? OldCity, TroopData OldTroop);
 
   /// <summary>What was known before an update.</summary>
   private sealed record Before(GamePlayerData? Me, List<TileSnapshot> Tiles, uint[] Changed, IReadOnlyList<(uint Player, TradeRoute Route)> Routes);
@@ -33,6 +33,8 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   private SoundManager? Sounds => Silent ? null : SoundManager.Instance;
   /// <summary>Water closes over some land, or lets go of it.</summary>
   public void Splash() => Sounds?.PlaySplash();
+  /// <summary>Frost gets to some more tiles.</summary>
+  public void Crackle() => Sounds?.PlayGlass(0.32f, 1.35f);
 
   public string PlayerName(uint playerId) =>
     state.GetPlayer(playerId) is { } p && !string.IsNullOrWhiteSpace(p.Name) ? p.Name : $"Player {playerId}";
@@ -297,7 +299,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       if (index >= cells || !seen.Add(index)) continue;
       var pos = state.Grid.IndexToGridPosition(index);
       // What has just come out of the fog is new to the player, but it did not happen now.
-      if (state.IsTileExplored(index)) snapshots.Add(new TileSnapshot(pos, state.Grid[index], state.GetCityAt(pos), state.Troops[pos]));
+      if (state.IsTileExplored(index)) snapshots.Add(new TileSnapshot(pos, state.Grid[index], state.GetOverlay(pos), state.GetCityAt(pos), state.Troops[pos]));
     }
     return new Before(state.MyPlayer, snapshots, changed, state.TradeRoutes);
   }
@@ -305,6 +307,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   private void ShowChanges(Before before, GameUpdate update, params ReadOnlySpan<Vector2I> told) {
     if (update.ExplorerTrail.Length > 0) SendExplorer(update.ExplorerTrail);
     board.RefreshTiles(state, before.Changed);
+    board.SpreadFrost([.. before.Tiles.Where(FreezesNow).Select(snap => (snap.Pos, snap.OldTile.Biome, snap.OldCover))]);
     foreach (var snap in before.Tiles) {
       ShowGroundChange(snap);
       if (!told.Contains(snap.Pos)) ShowTroopChange(snap, before.Tiles);
@@ -315,6 +318,10 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     }
     if (before.Me != null && state.MyPlayer is { } me) ShowAchievements(before.Me, me);
   }
+
+  /// <summary>Whether a tile was warm until now. Cities stay out of it: they only change hands.</summary>
+  private bool FreezesNow(TileSnapshot snap) => snap.OldTile.Kind != TileKind.Village && Construction.IsFrozen(state, snap.Pos) &&
+    (TroopMovement.IsWater(snap.OldTile) ? snap.OldCover != TileOverlay.Ice : snap.OldTile.Biome != TribeType.Polaris);
 
   /// <summary>Explorers belong to whoever is on the move: the reward and the ruin that they come from are both theirs.</summary>
   private void SendExplorer(uint[] trail) {
@@ -337,6 +344,16 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       OnNews?.Invoke($"{who} reached Level {grown.Level}!", _gold, true);
     }
 
+    // Whoever takes one over reads its books for the first time: that doesn't make it any bigger.
+    if (Construction.IsIceBank(snap.OldTile) && Construction.IsIceBank(tile) && snap.OldTile.Owner == tile.Owner &&
+        BankLevelOf(tile) is var level && level > BankLevelOf(snap.OldTile)) {
+      Sounds?.PlayLevelUp();
+      board.SpawnFloatingText(snap.Pos, $"★ Level {level}!", _gold);
+      board.SpawnBurst(snap.Pos, _gold, 12);
+      var whose = tile.Owner == (int)state.MyPlayerId ? "Your" : $"{PlayerName((uint)tile.Owner)}'s";
+      OnNews?.Invoke($"{whose} ice bank reached level {level}: +{Economy.IceBankStars(state)} coins every turn", _gold, true);
+    }
+
     if (snap.OldCity is { Capital: false } linked && city is { Capital: false } now && now.Owner == linked.Owner && now.Connected != linked.Connected)
       ShowConnection(snap.Pos, now);
 
@@ -346,6 +363,9 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   }
 
   private bool IsMine(CityData city) => state.MyPlayerId != 0 && city.Owner == (int)state.MyPlayerId;
+
+  /// <summary>How big an ice bank is, according to its books. Those of the others are closed.</summary>
+  private static int BankLevelOf(Tile bank) => Economy.IceBankLevel((int)bank.GetCustomData<SiteData>().Frozen);
 
   /// <summary>Roads, ports and roots matter only when they get to the capital: both cities grow then, and shrink when the way is cut.</summary>
   private void ShowConnection(Vector2I pos, CityData city) {

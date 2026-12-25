@@ -17,7 +17,8 @@ public static class Markers {
       ("arrow", () => Arrow().Tip(90).Move(0, 0, -.15)), ("ice_arrow", IceArrow), ("bolt", Bolt), ("trident", Trident), ("boulder", Boulder), ("cannonball", Cannonball), ("ice_ball", IceBall), ("fireball", Fireball), ("water_ball", WaterBall), ("spell", Spell), ("venom", Venom),
       ("chip", () => Hull(Tint, .006, (-.040, 0, -.020), (.030, .008, -.030), (.042, -.006, .022), (-.026, .004, .034), (-.010, .026, .004), (.012, -.022, -.004))), ("star", () => Plate(Star(5, .075, .036), .030, Gold, .008)), ("heart", Heart),
       ("puff", () => Rock(.10, .086, .10, 26, 4, Snow, .006, .05).Zenith(.5, -.3)),
-      ("frozen", Frozen), ("poisoned", Poisoned), ("boosted", Boosted), ("bubble", () => Ball(.335, GlowFrost, 28, 18).Scale(1, 1.06, 1).Lift(.345)), ("drop", Drop), ("wake", Wake), ("stealth", Stealth), ("merchant", Merchant),
+      ("frozen", Frozen), ("poisoned", Poisoned), ("boosted", Boosted), ("bubble", () => Ball(.335, GlowFrost, 28, 18).Scale(1, 1.06, 1).Lift(.345)), ("drop", Drop), ("wake", Wake), ("stealth", Stealth), ("merchant", Merchant), ("merchant_sled", MerchantSled),
+      ("flake", () => Plate(Star(6, .044, .014), .010, Snow, .003)),
     ]) yield return new Model("fx/" + name, build()) { Grounded = false, Wash = .5 };
   }
 
@@ -192,6 +193,29 @@ public static class Markers {
     Shapes.Block(.086, .010, .190, Walnut, .003).Move(0, .046, -.010), Peg(.0065, .200, Walnut, 0, 6).Move(0, .040, .018),
     Hull(Tint, .004, (-.062, .085, .024), (.062, .085, .024), (-.044, .205, .022), (.044, .205, .022), (-.050, .100, .052), (.050, .100, .052), (0, .150, .062)),
     Crate(.042).Move(-.016, .050, -.062), Crate(.032, Birch).Move(.022, .050, -.036), Ball(.010, Gold, 7, 5).Move(0, .245, .018));
+
+  /// <summary>The same merchant where the sea is frozen: a sled with a blanket over the crates, and a dog that knows the way.</summary>
+  private static Mesh MerchantSled() {
+    var m = new Mesh();
+    foreach (var s in (int[])[-1, 1]) {
+      m.Add(Tube(Curve(3, (s * .036, .006, -.130), (s * .036, .005, .010), (s * .034, .038, .062)), [.0065], Birch, 5));
+      foreach (var z in (double[])[-.095, -.020]) m.Add(Peg(.005, .024, Oak, 0, 5).Move(s * .036, .006, z));
+      m.Add(Tube((s * .030, .034, .055), (s * .012, .046, .128), .003, Walnut, 4));
+    }
+    m.Add(Shapes.Block(.092, .010, .160, Walnut, .003).Move(0, .028, -.052));
+    m.Add(Crate(.044).Move(-.018, .034, -.098), Crate(.034, Birch).Move(.022, .034, -.104));
+    m.Add(Hull(Tint, .006, (-.044, .034, -.072), (.044, .034, -.072), (-.044, .034, .018), (.044, .034, .018), (-.034, .092, -.064), (.034, .092, -.064), (-.030, .080, .010), (.030, .080, .010), (0, .106, -.030)));
+    m.Add(Peg(.0055, .175, Walnut, 0, 6).Move(-.030, .034, -.122), Plate([(0, 0), (-.084, .020), (0, .052)], .008, Tint.Light, .002).Turn(-90).Move(-.030, .150, -.124));
+    return m.Add(Husky().Move(0, 0, .150));
+  }
+
+  private static Mesh Husky() {
+    var m = Mesh.Of(Ball(.024, Slate, 9, 7).Scale(.82, .85, 1.55).Lift(.046), Ball(.019, Snow, 8, 6).Scale(.8, .9, 1).Move(0, .042, .022));
+    foreach (var (x, z) in ((int, double)[])[(-1, .024), (1, .024), (-1, -.024), (1, -.024)]) m.Add(Peg(.0052, .034, Snow, 0, 5).Move(x * .011, 0, z));
+    m.Add(Ball(.0185, Slate, 9, 7).Move(0, .078, .040), Ball(.011, Snow, 7, 5).Scale(.85, .8, 1.3).Move(0, .073, .058), Ball(.0036, Ink, 5, 4).Move(0, .075, .072));
+    foreach (var s in (int[])[-1, 1]) m.Add(Hull(Slate.Shade, .001, (s * .005, .092, .036), (s * .017, .088, .036), (s * .012, .110, .034), (s * .010, .091, .044)));
+    return m.Add(Tube(Curve(3, (0, .052, -.034), (0, .078, -.052), (0, .096, -.036), (0, .088, -.022)), [.007, .009, .009, .008, .007, .006, .005, .004, .003], Snow, 5));
+  }
 
   private static Mesh Boosted() {
     var m = RingToken(.290, .022, .012).Repaint((_, _, p) => GlowSpirit with { Step = p.Step });

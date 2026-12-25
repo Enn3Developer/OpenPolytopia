@@ -102,7 +102,7 @@ public partial class Game : IMatch {
         _capitalIdByPlayer.TryAdd(player.Id, cityId);
         var position = Grid.IndexToGridPosition(Cities.GetIndex(cityId));
         if (player.Tribe == TribeType.Polaris) {
-          foreach (var neighbor in this.NeighborsOf(position)) FreezeWater(neighbor);
+          foreach (var neighbor in this.NeighborsOf(position)) Freeze(neighbor);
         }
         Troops.SpawnTroop(position, (uint)player.Id, cityId, startingUnit);
         Cities.ModifyCity(cityId, (ref CityData city) => city.Troops = Math.Min(city.Troops + 1, 31));
@@ -406,6 +406,15 @@ public partial class Game : IMatch {
     }
   }
 
+  /// <summary>
+  /// Puts a tile under a spell of Polaris: water turns to ice, and land into that of whoever they work for, nearly always themselves.
+  /// Whatever is there stays as it is, and nobody rebuilds the houses of a city.
+  /// </summary>
+  private void Freeze(Vector2I position, TribeType tribe = TribeType.Polaris) {
+    FreezeWater(position);
+    if (TroopMovement.IsGround(Grid[position]) && this.CityAt(position) is not { Owner: > 0 }) Grid.ModifyTile(position, (ref Tile t) => t.Biome = tribe);
+  }
+
   private void FreezeWater(Vector2I position) {
     if (!TroopMovement.IsWater(Grid[position])) return;
     if (Construction.HasNectar(this, position)) Grid.ModifyTile(position, (ref Tile t) => SetNectar(ref t, false));
@@ -554,11 +563,25 @@ public partial class Game : IMatch {
     if (this[(int)troop.Player] is { } owner) RevealAround(owner, position, VisionRadiusAt(position, grown));
   }
 
+  /// <summary>Every ice bank writes down how much is frozen: it earns on that, wherever it is.</summary>
+  private void KeepBooks() {
+    uint? frozen = null;
+    for (var index = 0u; index < Grid.Size * Grid.Size; index++) {
+      if (!Construction.IsIceBank(Grid[index])) continue;
+      frozen ??= (uint)Construction.CountFrozen(this);
+      var site = Grid[index].GetCustomData<SiteData>();
+      if (site.Frozen == frozen) continue;
+      site.Frozen = frozen.Value;
+      Grid.ModifyTile(index, (ref Tile t) => t.SetCustomData(site));
+    }
+  }
+
   /// <summary>
   /// What follows from whatever has just happened: goods find a new way to the capital, or lose the one they had, players
   /// earn monuments, and diplomats find out where the others live.
   /// </summary>
   private void Settle() {
+    KeepBooks();
     foreach (var player in Players) {
       if (!player.Alive) continue;
       LocateCapitals(player);

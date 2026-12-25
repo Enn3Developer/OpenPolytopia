@@ -102,9 +102,8 @@ public partial class Game {
       case TileActionKind.FreezeArea:
         FreezeAround(player, position);
         foreach (var neighbor in this.NeighborsOf(position)) {
-          // The cold stops at the borders of an enemy.
-          if (TroopMovement.IsGround(Grid[neighbor]) && (Grid[neighbor].Owner == 0 || this.AreFriends(playerId, Grid[neighbor].Owner)))
-            Grid.ModifyTile(neighbor, (ref Tile t) => t.Biome = TribeType.Polaris);
+          // On land the cold stops at the borders of an enemy.
+          if (Grid[neighbor].Owner == 0 || this.AreFriends(playerId, Grid[neighbor].Owner)) Freeze(neighbor, player.Tribe);
         }
         SpendTurn(position);
         break;
@@ -283,7 +282,7 @@ public partial class Game {
       city.Owner = player.Id;
       city.Level = 1;
     });
-    ClaimTerritory(position, cityId, player.Id);
+    ClaimTerritory(position, cityId, player);
     foreach (var neighbor in this.NeighborsOf(position).Where(at => Grid[at] is { Kind: TileKind.Ocean, Building: 0 })) {
       Grid.ModifyTile(neighbor, (ref Tile t) => {
         t.Kind = TileKind.Water;

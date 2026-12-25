@@ -140,6 +140,7 @@ public class GameTroopsTest {
   /// <summary>A strip from land to land through a port, shallow water and ocean, all on row 3.</summary>
   private static (Game Game, uint City) SetupVoyage() {
     var game = NewStartedGame();
+    Teach(game, 1, TechIds.FISHING);
     game.Grid.ModifyTile(P(4, 3), (ref Tile t) => {
       t.Kind = TileKind.Water;
       t.Building = (int)WaterTileBuilding.Port;
