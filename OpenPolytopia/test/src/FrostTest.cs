@@ -177,6 +177,48 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
     foreach (var (alone, brought) in Waits(isBrought: false).Zip(Waits(isBrought: true))) (brought - alone).ShouldBe(hop, 0.0001);
   }
 
+  /// <summary>The ground still shakes where somebody is going who brings more of the cold. Whenever they get there, they stand upright.</summary>
+  [Test]
+  public void TestNobodyStaysCrooked() {
+    var (from, to) = (new Vector2I(6, 3), new Vector2I(6, 4));
+    for (var wait = 0; wait < 12; wait++) {
+      _state = NewState((from, TroopType.Mooni));
+      var board = NewBoard();
+      try {
+        var story = new MatchStory(_state, board) { Silent = true };
+        story.Tell(new LandChangedPacket { GameId = 9, Update = Freeze([to]) });
+        for (var i = 0; i < 80 && !Field<IDictionary>(board, "_shivering").Values.Cast<object>().Any(tile => (bool)tile.GetType().GetProperty("IsFrozen")!.GetValue(tile)!); i++) board._Process(0.05);
+        board._Process(0.05 * wait);
+
+        var others = TestScene.GetTree().GetProcessedTweens();
+        var sea = Around(to).Where(at => TroopMovement.IsWater(_grid[at]));
+        story.Tell(new TroopMovedPacket { GameId = 9, PlayerId = ME, From = from, To = to, Update = Freeze(sea, (from, 0u), (to, _state.Troops[from].Raw)) });
+        // The first tile is done while it's on its way, and it gets there before the others are.
+        board._Process(0.6);
+        foreach (var walk in TestScene.GetTree().GetProcessedTweens().Except(others).Where(walk => walk.IsValid())) walk.CustomStep(5);
+        Watch(board, "terrain/ice");
+        board.GetNode<Node3D>($"Troops/U_{to.X}_{to.Y}").Basis.ShouldBe(Basis.Identity, $"{wait} steps after the frost");
+      }
+      finally { board.Free(); }
+    }
+  }
+
+  /// <summary>Frost was on its way to a tile, and then the water came: it can't be in both places.</summary>
+  [Test]
+  public void TestWaterIsQuickerThanFrost() {
+    _state = NewState();
+    var board = NewBoard();
+    try {
+      var (story, meadow) = (new MatchStory(_state, board) { Silent = true }, new Vector2I(2, 2));
+      story.Tell(new LandChangedPacket { GameId = 9, Update = Freeze([meadow]) });
+      Field<IDictionary>(board, "_shivering").Contains(IndexOf(meadow)).ShouldBeTrue();
+      _overlays[IndexOf(meadow)] = (byte)TileOverlay.Flooded;
+      story.Tell(new LandChangedPacket { GameId = 9, Update = new GameUpdate { Players = [.. _state.Players], Tiles = [new TileUpdate { Index = IndexOf(meadow), Tile = _grid[meadow].Raw, Overlay = _overlays[IndexOf(meadow)] }] } });
+      (Field<IDictionary>(board, "_shivering").Contains(IndexOf(meadow)), Field<IDictionary>(board, "_diving").Contains(IndexOf(meadow))).ShouldBe((false, true));
+    }
+    finally { board.Free(); }
+  }
+
   [Test]
   public void TestWhoeverIsInAHurryDoesNotWaitForTheFrost() {
     _state = NewState();
@@ -224,10 +266,10 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
   }
 
   /// <summary>What the card of an ice bank says when there are so many frozen tiles in its books.</summary>
-  private (string Card, string Hover) ReadBank(uint owner, uint books) {
+  private (string Card, string Hover) ReadBank(uint owner, uint books, bool isGoing = false) {
     NewState();
     var bank = new Tile(TileKind.Field) { Biome = TribeType.Kickoo, Owner = (int)owner, City = 1, Building = (int)FieldTileBuilding.Other };
-    bank.SetCustomData(new SiteData { Building = BuildingType.IceBank, Frozen = books });
+    bank.SetCustomData(new SiteData { Building = BuildingType.IceBank, Frozen = books, IsDecaying = isGoing });
     _grid[_bank] = bank;
     _state = Load();
     var hud = new GameHud();
@@ -250,6 +292,7 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
     ReadBank(ME, 640).ShouldBe(("Ice Bank | Level 30 | +60", "Ice Bank: Level 30"), "There is no next level");
     // The books of the others are closed.
     ReadBank(ENEMY, 0).Card.ShouldNotContain("/20");
+    ReadBank(ME, 33, isGoing: true).Card.ShouldBe("Ice Bank | Gone at the end of the turn | Level 1 | 13/20 | +2");
   }
 
   [Test]
@@ -260,12 +303,19 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
       var news = new List<string>();
       var story = new MatchStory(_state, board) { Silent = true };
       story.OnNews += (line, _, _) => news.Add(line);
-      void Write(uint books) {
-        _grid.ModifyTile(_bank, (ref Tile t) => t.SetCustomData(new SiteData { Building = BuildingType.IceBank, Frozen = books }));
+      void Write(uint books, uint owner = ME) {
+        _grid.ModifyTile(_bank, (ref Tile t) => {
+          t.Owner = (int)owner;
+          t.SetCustomData(new SiteData { Building = BuildingType.IceBank, Frozen = books });
+        });
         story.Tell(new LandChangedPacket { GameId = 9, Update = new GameUpdate { Players = [.. _state.Players], Tiles = [new TileUpdate { Index = IndexOf(_bank), Tile = _grid[_bank].Raw }] } });
       }
       foreach (var books in (uint[])[40, 41, 38]) Write(books);
       news.ShouldBe(["Your ice bank reached level 2: +4 coins every turn"]);
+      // Somebody takes it away, and gives it back: its books are closed in between, and it's as big as it was.
+      Write(0, ENEMY);
+      Write(60);
+      news.Count.ShouldBe(1, "It hasn't grown, one can only read again how big it is");
     }
     finally { board.Free(); }
   }

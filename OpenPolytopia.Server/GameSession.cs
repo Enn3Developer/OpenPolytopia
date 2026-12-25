@@ -31,7 +31,7 @@ public partial class GameSession {
   /// <summary>Tiles of the last update that changed for everybody, and not just for who stands on them.</summary>
   private readonly HashSet<uint> _changedLand = [];
   /// <summary>What the tiles of the last update were like before it.</summary>
-  private readonly Dictionary<uint, (ulong Tile, byte Overlay, uint BuiltTurn, uint Troop)> _before = [];
+  private readonly Dictionary<uint, (ulong Tile, byte Overlay, uint BuiltTurn, uint Troop, byte TroopStatus, uint TroopNote)> _before = [];
   /// <summary>What the last update changed in the eyes of each player: land they had never seen, and whom they had caught hiding until then.</summary>
   private readonly Dictionary<int, (HashSet<uint> FirstSeen, HashSet<uint> Caught)> _sights = [];
   /// <summary>The explorer of the last update, if there was one.</summary>
@@ -255,7 +255,7 @@ public partial class GameSession {
           tile.BuiltTurn == _builtSnapshot[i])
         continue;
       update.Tiles.Add(tile);
-      _before[i] = (_tileSnapshot[i], _overlaySnapshot[i], _builtSnapshot[i], _troopSnapshot[i]);
+      _before[i] = (_tileSnapshot[i], _overlaySnapshot[i], _builtSnapshot[i], _troopSnapshot[i], _statusSnapshot[i], _noteSnapshot[i]);
       // Somebody unseen gives nothing away, unless they came out of nowhere or left something behind.
       if (tile.Tile != _tileSnapshot[i] || tile.Overlay != _overlaySnapshot[i] || tile.BuiltTurn != _builtSnapshot[i] ||
           tile.Troop == 0 || !WasHereBefore(_troopSnapshot[i], tile.Troop))
@@ -303,6 +303,18 @@ public partial class GameSession {
     return troop.Raw;
   }
 
+  /// <summary>
+  /// Whether a player can't tell that something has changed on a tile. Then they don't hear about it either: that a bank has written
+  /// something down, or that a city feeds somebody else, would already say too much.
+  /// </summary>
+  private bool IsPrivateNews(int viewerPlayerId, TileUpdate tile, bool hidesTroop) {
+    if (!_before.TryGetValue(tile.Index, out var before)) return false;
+    if ((InTheEyesOf(viewerPlayerId, before.Tile), before.Overlay, before.BuiltTurn) != (InTheEyesOf(viewerPlayerId, tile.Tile), tile.Overlay, tile.BuiltTurn)) return false;
+    return hidesTroop
+      ? before.Troop == 0
+      : (UnitInTheEyesOf(viewerPlayerId, before.Troop), before.TroopStatus, before.TroopNote) == (UnitInTheEyesOf(viewerPlayerId, tile.Troop), tile.TroopStatus, tile.TroopNote);
+  }
+
   /// <summary>A tile as it is now; <paramref name="hidesTroop"/> leaves out whoever is lurking on it.</summary>
   private TileUpdate ReadTile(uint index, bool hidesTroop = false) => new() {
     Index = index,
@@ -329,7 +341,7 @@ public partial class GameSession {
       if (!visible.Contains(tile.Index)) continue;
       var pos = Game.Grid.IndexToGridPosition(tile.Index);
       var isHidden = Game.IsTroopHiddenFrom(viewerPlayerId, pos);
-      if (isHidden && !_changedLand.Contains(tile.Index)) continue;
+      if ((isHidden && !_changedLand.Contains(tile.Index)) || IsPrivateNews(viewerPlayerId, tile, isHidden)) continue;
       filtered.Tiles.Add(isHidden
         ? new TileUpdate {
           Index = tile.Index, Tile = tile.Tile, Overlay = tile.Overlay, BuiltTurn = tile.BuiltTurn

@@ -344,7 +344,9 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       OnNews?.Invoke($"{who} reached Level {grown.Level}!", _gold, true);
     }
 
-    if (Construction.IsIceBank(snap.OldTile) && Construction.IsIceBank(tile) && BankLevelOf(tile) is var level && level > BankLevelOf(snap.OldTile)) {
+    // Whoever takes one over reads its books for the first time: that doesn't make it any bigger.
+    if (Construction.IsIceBank(snap.OldTile) && Construction.IsIceBank(tile) && snap.OldTile.Owner == tile.Owner &&
+        BankLevelOf(tile) is var level && level > BankLevelOf(snap.OldTile)) {
       Sounds?.PlayLevelUp();
       board.SpawnFloatingText(snap.Pos, $"★ Level {level}!", _gold);
       board.SpawnBurst(snap.Pos, _gold, 12);

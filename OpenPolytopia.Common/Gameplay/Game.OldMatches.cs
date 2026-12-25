@@ -40,6 +40,7 @@ public partial class Game {
       Grid.ModifyTile(index, (ref Tile t) => t.Owner = id);
       RevealAround(owner, Grid.IndexToGridPosition(index), radius: 0, isStart: true);
       if (owner.Tribe == TribeType.Polaris) Freeze(Grid.IndexToGridPosition(index));
+      if (owner.Tribe == TribeType.Cymanti) TakeOverFarm(index);
     }
   }
 

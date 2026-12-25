@@ -17,6 +17,7 @@ public partial class GameHud {
   private const int UNDER_SIZE = 54;
   /// <summary>A place in a city, and the room for all of them.</summary>
   private const float SEAT = 42f, SEATS_WIDTH = 400f;
+  private const string GONE_SOON = "Gone at the end of the turn";
 
   private static readonly Color _iceTone = Color.FromHtml("#4C9CC4");
   private static readonly Color _poisonTone = Color.FromHtml("#7E9A2C");
@@ -146,7 +147,7 @@ public partial class GameHud {
       _subjectTitle.Text = TileName(state, pos);
       _subjectNote.Text = tile.Kind == TileKind.Village ? "Bring a unit here to found a city" : TileNote(state, pos);
       (_subjectHead.Disc, _subjectHead.Portrait) = (tile.Owner > 0 ? TechCatalog.PlayerColor((uint)tile.Owner) : UiTheme.PaperShade, Portraits.Tile(state, pos));
-      if (Construction.IsIceBank(tile) && state.KnowsUnitsOf((uint)tile.Owner)) ShowIceBank(state);
+      if (Construction.IsIceBank(tile) && state.KnowsUnitsOf((uint)tile.Owner)) ShowIceBank(state, tile);
     }
 
     _subject = SubjectAt(state, pos, !showsUnit);
@@ -247,14 +248,14 @@ public partial class GameHud {
   }
 
   /// <summary>How an ice bank is doing, the way a city would tell it: its level, how far it is on the way to the next one, and what it pays.</summary>
-  private void ShowIceBank(ClientGameState state) {
+  private void ShowIceBank(ClientGameState state, Tile bank) {
     var frozen = Economy.FrozenTiles(state);
     _subjectStats.AddChild(Ui.Text($"Level {Economy.IceBankLevel(frozen)}", "Number"));
     if (ToNextIceLevel(frozen) is { } progress)
       _subjectStats.AddChild(Ui.Counter("ice", progress, $"Frozen tiles towards the next level: there are {frozen} on the whole map, land and water"));
     _subjectStats.AddChild(Ui.Counter("coin", $"+{Economy.IceBankStars(state)}", "Coins every turn"));
-    // The numbers say all of it.
-    _subjectNote.Text = "";
+    // The numbers say all the rest.
+    _subjectNote.Text = Construction.IsDecaying(bank) ? GONE_SOON : "";
   }
 
   /// <summary>How many frozen tiles an ice bank has for its next level, out of how many; null when it has got as big as it can.</summary>
@@ -349,7 +350,7 @@ public partial class GameHud {
     var kind = TileKindName(tile.Kind);
     var name = TileName(state, pos);
     var parts = new List<string>(4);
-    if (Construction.IsDecaying(tile)) parts.Add("Gone at the end of the turn");
+    if (Construction.IsDecaying(tile)) parts.Add(GONE_SOON);
     if (Construction.IsTemple(state, pos)) parts.Add($"Level {Construction.TempleLevel(state, pos)}");
     else if (Construction.LevelOf(state, pos) is > 0 and var level) parts.Add($"Level {level}");
     if (Construction.StarsAt(state, pos) is > 0 and var stars) parts.Add($"+{stars} coin{(stars == 1 ? "" : "s")} every turn");

@@ -75,7 +75,8 @@ public partial class BoardRenderer {
     var (steps, leaps) = (stops.Count - 1, 0f);
     for (var i = 0; i < steps; i++) leaps += Mathf.Max(1f, stops[i].DistanceTo(stops[i + 1]) * 0.75f);
     var end = stops[^1];
-    root.Position = stops[0];
+    // The tile that it leaves may be shaking.
+    root.Transform = new Transform3D(Basis.Identity, stops[0]);
     pivot.Rotation = new Vector3(0f, yaw, 0f);
     piece.IsTraveling = true;
     ShowAtOnce(piece);

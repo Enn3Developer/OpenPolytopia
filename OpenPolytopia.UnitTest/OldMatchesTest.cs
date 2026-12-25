@@ -149,6 +149,17 @@ public class OldMatchesTest {
     Reopen(Save(restored)).GetOverlay(pond).ShouldBe(TileOverlay.None);
   }
 
+  /// <summary>Whoever a farm has already fed doesn't come a second time, just because it belongs to Cymanti now.</summary>
+  [Fact]
+  public void TestFarmsThatComeAlongHaveFedTheirPeople() {
+    var game = NewDuel(TribeType.Cymanti, TribeType.Bardur);
+    var (home, farm) = (CapitalPos(game, 1), P(3, 3));
+    game.Grid.ModifyTile(farm, (ref Tile t) => (t.Owner, t.City) = (2, game.Grid[home].City));
+    var restored = Reopen(Before(game, null, (farm, (int)FieldTileBuilding.Farm, (int)FieldTileModifier.Crop)));
+    (restored.Grid[farm].Owner, Construction.TypeAt(restored, farm)).ShouldBe((1, BuildingType.Fungi));
+    Construction.FungiLevel(restored, farm).ShouldBe(restored.Buildings[BuildingType.Farm]!.Population);
+  }
+
   [Fact]
   public void TestTheWaterRunsOffTheMountains() {
     var game = NewDuel(TribeType.Aquarion);
