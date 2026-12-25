@@ -23,6 +23,13 @@ public class FungiTest {
     game.Build(1, position, BuildingType.Fungi).Result.ShouldBe(GameActionResult.Ok);
   }
 
+  private static uint NewCity(Game game, Vector2I position) {
+    var city = game.Cities.RegisterCity(position);
+    game.Grid.ModifyTile(position, (ref Tile t) => (t.Kind, t.Modifier, t.Owner) = (TileKind.Village, (int)VillageTileModifier.City, 1));
+    game.Cities.ModifyCity(city, (ref CityData c) => (c.Owner, c.Level) = (1, 1));
+    return city;
+  }
+
   private static void SetKind(Game game, TileKind kind, params Vector2I[] positions) {
     foreach (var position in positions) game.Grid.ModifyTile(position, (ref Tile t) => t.Kind = kind);
   }
@@ -237,10 +244,7 @@ public class FungiTest {
   public void TestRootsConnectCities() {
     var game = NewMatch();
     Teach(game, 1, TechIds.ROADS);
-    var far = P(5, 2);
-    var city = game.Cities.RegisterCity(far);
-    game.Grid.ModifyTile(far, (ref Tile t) => (t.Kind, t.Modifier, t.Owner) = (TileKind.Village, (int)VillageTileModifier.City, 1));
-    game.Cities.ModifyCity(city, (ref CityData c) => (c.Owner, c.Level) = (1, 1));
+    var city = NewCity(game, P(5, 2));
     game.Build(1, _field, BuildingType.Mycelium).Result.ShouldBe(GameActionResult.Ok);
     game.Cities[city].Connected.ShouldBeTrue();
     var routes = TradeNetwork.Of(game, 1).Routes;
@@ -250,6 +254,18 @@ public class FungiTest {
     foreach (var y in Enumerable.Range(0, (int)SIZE)) SetKind(game, TileKind.Mountain, P(4, y));
     game.EndTurn(1);
     game.Cities[city].Connected.ShouldBeFalse();
+  }
+
+  [Fact]
+  public void TestRootsGoAroundACityInTheWay() {
+    var game = NewMatch();
+    Teach(game, 1, TechIds.ROADS);
+    var (close, far) = (P(3, 2), P(5, 2));
+    foreach (var place in new[] { close, far }) NewCity(game, place);
+    game.Build(1, _field, BuildingType.Mycelium).Result.ShouldBe(GameActionResult.Ok);
+    var way = TradeNetwork.Of(game, 1).Routes.Single(route => route.Joins(_field, far));
+    way.Tiles.Count.ShouldBe(4);
+    way.Tiles.ShouldNotContain(close);
   }
 
   [Fact]

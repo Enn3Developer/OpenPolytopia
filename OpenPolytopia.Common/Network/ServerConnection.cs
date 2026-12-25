@@ -77,6 +77,8 @@ public class ServerConnection : IDisposable {
 
         string remoteIp;
         try {
+          // Otherwise the second of two small packets waits until the first one has been acknowledged: a round trip for nothing.
+          tcpClient.NoDelay = true;
           remoteIp = GetRemoteIp(tcpClient);
         }
         catch (Exception e) when (e is SocketException or ObjectDisposedException) {
@@ -253,13 +255,7 @@ public class ServerConnection : IDisposable {
   }
 
   private static async Task SenderLoopAsync(Client client, CancellationToken ct) {
-    try {
-      await foreach (var frame in client.Outgoing.Reader.ReadAllAsync(ct)) {
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(SEND_TIMEOUT);
-        await client.Connection.SendFrameAsync(frame, cts.Token);
-      }
-    }
+    try { await client.Connection.SendAllAsync(client.Outgoing.Reader, SEND_TIMEOUT, ct); }
     catch (Exception) { }
     client.Connection.Close();
   }

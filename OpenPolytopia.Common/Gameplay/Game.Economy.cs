@@ -315,7 +315,7 @@ public partial class Game {
   private void UpdateTrade(PlayerState player) {
     var cities = CityIdsOf(player.Id).Where(id => !Cities[id].Capital).ToList();
     if (cities.Count == 0) return;
-    var reached = TradeNetwork.Of(this, player.Id).Cities;
+    var reached = TradeNetwork.CitiesOf(this, player.Id);
     foreach (var cityId in cities) SetTrade(player, cityId, reached.Contains(cityId));
   }
 

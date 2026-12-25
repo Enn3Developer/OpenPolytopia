@@ -1,9 +1,14 @@
 namespace OpenPolytopia;
 
+using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Common;
 using Common.Gameplay;
+using Common.Network.Packets;
 using Godot;
+using Server;
 using Shouldly;
 using static GameTestFixture;
 
@@ -46,7 +51,12 @@ public class TradeNetworkTest {
     return (game, far);
   }
 
-  private static bool Trades(Game game, uint city) => TradeNetwork.Of(game, 1).Cities.Contains(city);
+  /// <summary>Whether goods get to a city; whoever draws the ways has to agree with whoever counts the people.</summary>
+  private static bool Trades(Game game, uint city) {
+    var cities = TradeNetwork.CitiesOf(game, 1);
+    cities.ShouldBe(TradeNetwork.Of(game, 1).Cities, ignoreOrder: true);
+    return cities.Contains(city);
+  }
 
   [Theory]
   [InlineData(0, true)]
@@ -140,5 +150,58 @@ public class TradeNetworkTest {
     game.Grid.ModifyTile(P(6, 4), (ref Tile t) => (t.Owner, t.Building) = (1, (int)WaterTileBuilding.Port));
     var routes = TradeNetwork.Of(game, 1).Routes;
     routes.Select(route => route.Tiles.Count).ShouldBe([4, 4]);
+  }
+
+  /// <summary>The rules ask after every step of everybody, and there may be hundreds of harbors: they only want to know which cities.</summary>
+  [Fact]
+  public void TestTheRulesDoNotDrawTheWays() {
+    var (game, far) = NewSea(3);
+    for (var y = 1; y < SIZE - 1; y += 2) {
+      for (var x = 9; x < SIZE; x += 2) game.Grid.ModifyTile(P(x, y), (ref Tile t) => (t.Owner, t.Building) = (1, (int)WaterTileBuilding.Port));
+    }
+    Trades(game, far).ShouldBeTrue();
+    TradeNetwork.Of(game, 1).Routes.Count.ShouldBeGreaterThan(50);
+
+    static long MemoryFor(Action work) {
+      work();
+      var before = GC.GetAllocatedBytesForCurrentThread();
+      work();
+      return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+    MemoryFor(() => TradeNetwork.CitiesOf(game, 1)).ShouldBeLessThan(MemoryFor(() => TradeNetwork.Of(game, 1)) * 2 / 3);
+  }
+
+  /// <summary>Whole matches: after every step, a city is connected exactly when there is a way to its capital.</summary>
+  [Theory]
+  [InlineData(MapType.WaterWorld, 0, 6)]
+  [InlineData(MapType.WaterWorld, 2, 5)]
+  [InlineData(MapType.Archipelago, 0, 7)]
+  [InlineData(MapType.Continents, 0, 7)]
+  public async Task TestCitiesAreConnectedExactlyWhenThereIsAWay(MapType map, byte teams, int seed) {
+    TribeType[] tribes = [TribeType.Kickoo, TribeType.Cymanti, TribeType.Polaris, TribeType.Imperius, TribeType.Aquarion, TribeType.Bardur];
+    var lobby = new LobbyData { Id = 1, MaxPlayers = (uint)tribes.Length, WorldSize = 16, Teams = teams, MapType = (uint)map };
+    foreach (var (tribe, index) in tribes.Select((tribe, index) => (tribe, index))) {
+      lobby.Players.Add(new LobbyPlayerData {
+        PlayerId = (uint)index + 1, Name = $"Bot {index}", Tribe = (uint)tribe, Ready = true, IsBot = true, BotDifficulty = 4, TeamId = teams == 0 ? (byte)0 : (byte)((index % teams) + 1)
+      });
+    }
+    var session = await new GameManager().CreateGameAsync(lobby, GameData.LoadEmbedded(), seed);
+    var game = session.Game;
+    game.Random = new Random(seed);
+    var traders = new HashSet<uint>();
+    while (!game.Over && game.Turn <= 30) {
+      var (player, context) = (game.CurrentPlayer, new BotTurnContext((int)game.Turn));
+      while (!game.Over && game.CurrentPlayer == player) {
+        BotBrain.ExecuteNextStep(session, player, context);
+        foreach (var owner in game.Players.Where(owner => owner.Alive)) {
+          var reached = TradeNetwork.Of(game, owner.Id).Cities;
+          foreach (var city in game.CityIdsOf(owner.Id).Where(id => !game.Cities[id].Capital)) {
+            if (reached.Contains(city)) traders.Add(city);
+            game.Cities[city].Connected.ShouldBe(reached.Contains(city), $"city {city} of player {owner.Id} on turn {game.Turn}");
+          }
+        }
+      }
+    }
+    traders.Count.ShouldBeGreaterThan(5, "hardly anybody has traded: this match proves nothing");
   }
 }
