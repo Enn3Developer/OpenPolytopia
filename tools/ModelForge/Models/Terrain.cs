@@ -29,7 +29,7 @@ public static class Terrain {
     yield return new Model("terrain/bridge_hub", BridgeHub()) { Grounded = false, Reach = .2 };
 
     yield return new Model("terrain/route", Dash()) { Grounded = false, Wash = 0 };
-    yield return new Model("terrain/sled_track", SledTrack()) { Grounded = false, Wash = 0 };
+    foreach (var (i, seed) in ((string, int)[])[("a", 3), ("b", 8), ("c", 21)]) yield return new Model("terrain/sled_trail_" + i, SledTrail(seed)) { Grounded = false, Wash = 0 };
     yield return new Model("terrain/root", Root(.5)) { Reach = .06 };
     yield return new Model("terrain/root_diagonal", Root(.7071)) { Reach = .06 };
 
@@ -287,10 +287,33 @@ public static class Terrain {
   /// <summary>Little plank floating along +Z: many of them in a row are a way over the sea.</summary>
   private static Mesh Dash() => Slab([(.021, -.050), (.021, .050), (0, .068), (-.021, .050), (-.021, -.050), (0, -.068)], .013, Tint, .004);
 
-  /// <summary>Fresh snow along +Z, with what two runners have cut into it: many of these in a row are a way over the ice.</summary>
-  private static Mesh SledTrack() {
-    var m = Slab([(.064, -.125), (.070, 0), (.064, .125), (-.064, .125), (-.070, 0), (-.064, -.125)], .006, Snow, .003);
-    foreach (var s in (int[])[-1, 1]) m.Add(Shapes.Block(.019, .004, .250, Navy, .001).Move(s * .034, .0055, 0));
+  /// <summary>
+  /// Snow along +Z that a sled has gone over: trodden down between ragged edges, with the paws of whoever pulls it in the middle and
+  /// hardly anything of the runners. Two dark lines side by side would be a railway. Many of these in a row are a way over the ice.
+  /// </summary>
+  private static Mesh SledTrail(int seed) {
+    const double END = .125, SIDE = .067;
+    const int N = 5;
+    var dice = new Dice(seed);
+    (double X, double Z) Edge(int side, int i) => (side * (SIDE + (i is 0 or N ? 0 : dice.Range(-.013, .015))), END - (i * 2 * END / N));
+    var m = Slab([.. Enumerable.Range(0, N + 1).Select(i => Edge(1, i)), .. Enumerable.Range(0, N + 1).Select(i => Edge(-1, N - i))], .009, Snow, .004);
+    // What has been thrown aside, a big heap and a small one.
+    foreach (var size in (double[])[1.35, .75]) {
+      m.Add(Rock(size * dice.Range(.015, .021), size * .012, size * dice.Range(.017, .027), 12, seed + (int)(size * 100), Snow, .002, .15, 0)
+        .Move((dice.Next() < .5 ? 1 : -1) * dice.Range(.062, .076), .003, dice.Range(-.10, .10)));
+    }
+    // The runners only bite here and there.
+    foreach (var s in (int[])[-1, 1]) {
+      var (from, length) = (dice.Range(-.10, -.02), dice.Range(.055, .10));
+      m.Add(Shapes.Block(.007, .003, length, Sky.Shade, .001).Move((s * .041) + dice.Jitter(.003), .0075, from + (length / 2)));
+    }
+    foreach (var (x, z) in ((double, double)[])[(-.018, -.062), (.018, .062)]) m.Add(Paw().Scale(1.3).Turn(dice.Jitter(16)).Move(x + dice.Jitter(.003), .0085, z + dice.Jitter(.006)));
+    return m;
+  }
+
+  private static Mesh Paw() {
+    var m = Ball(.0125, Navy, 8, 5).Scale(1.05, .20, .85);
+    foreach (var (x, z) in ((double, double)[])[(-.0140, .0095), (-.0050, .0165), (.0050, .0165), (.0140, .0095)]) m.Add(Ball(.0053, Navy, 6, 4).Scale(.9, .42, 1.2).Move(x, 0, z));
     return m;
   }
 

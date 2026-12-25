@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://ury7vxic0j8r"
-path="res://.godot/imported/sled_track.glb-a80d155c11e16d733068841bc7d23c58.scn"
+uid="uid://h2dy1ilgupx5"
+path="res://.godot/imported/sled_trail_c.glb-8ed4a085cf8699cb2331131b00871caa.scn"
 
 [deps]
 
-source_file="res://assets/models/terrain/sled_track.glb"
-dest_files=["res://.godot/imported/sled_track.glb-a80d155c11e16d733068841bc7d23c58.scn"]
+source_file="res://assets/models/terrain/sled_trail_c.glb"
+dest_files=["res://.godot/imported/sled_trail_c.glb-8ed4a085cf8699cb2331131b00871caa.scn"]
 
 [params]
 

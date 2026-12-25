@@ -8,13 +8,14 @@ using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
 
 /// <summary>
-/// The ways of trade: a line of dashes from harbor to harbor or around an atoll, as on a nautical chart, the tracks of a sled where
-/// the sea is frozen, and roots below the grass.
+/// The ways of trade: a line of dashes from harbor to harbor or around an atoll, as on a nautical chart, the trail of a sled where the
+/// sea is frozen, and roots below the grass.
 /// </summary>
 public partial class BoardRenderer {
   private const float DASH_GAP = 0.225f;
-  /// <summary>How long the model of the tracks is. Each piece gets as long as it has to be to touch the next one, and a little more.</summary>
-  private const float TRACK_LENGTH = 0.25f, TRACK_OVERLAP = 1.05f;
+  /// <summary>How long the models of the trail are. Each piece gets as long as it has to be to touch the next one, and a little more.</summary>
+  private const float TRAIL_LENGTH = 0.25f, TRAIL_OVERLAP = 1.05f;
+  private static readonly string[] _trail = ["terrain/sled_trail_a", "terrain/sled_trail_b", "terrain/sled_trail_c"];
   /// <summary>Water left free in front of a harbor.</summary>
   private const float MOORING = 0.40f;
   private const float SAIL_TIME = 0.24f;
@@ -29,26 +30,34 @@ public partial class BoardRenderer {
   }
 
   private void LayDashes(ClientGameState state, IReadOnlyList<Vector2I> tiles) {
-    var distance = 0f;
-    for (var i = 1; i < tiles.Count; i++) distance += TileOrigin(tiles[i - 1]).DistanceTo(TileOrigin(tiles[i]));
-    var dashes = Math.Max(1, Mathf.RoundToInt((distance - (MOORING * 2f)) / DASH_GAP));
-    var share = MOORING / distance;
-    for (var i = 0; i < dashes; i++) {
-      var (place, way) = PointOn(tiles, Mathf.Lerp(share, 1f - share, (i + 0.5f) / dashes));
+    var i = 0u;
+    foreach (var (from, to) in Cut(tiles, DASH_GAP)) {
+      var (place, way, turn) = ((from + to) * 0.5f, to - from, i++);
       var tile = new Vector2I(Mathf.RoundToInt(place.X), Mathf.RoundToInt(place.Z));
       if (!state.IsInside(tile) || !IsShown(state, tile)) continue;
       var cover = CoverAt(state, tile);
       place.Y = TopY(state, tile) + OverlayRise(cover);
-      if (cover == TileOverlay.Ice) {
-        var (from, to) = (PointOn(tiles, Mathf.Lerp(share, 1f - share, (float)i / dashes)).Place, PointOn(tiles, Mathf.Lerp(share, 1f - share, (i + 1f) / dashes)).Place);
-        way = to - from;
-        var length = new Vector3(1f, 1f, way.Length() / TRACK_LENGTH * TRACK_OVERLAP);
-        _scenery.Add(_models["terrain/sled_track"], new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(way.X, way.Z)).ScaledLocal(length), ((from + to) * 0.5f) with { Y = place.Y }), ModelBatcher.Dye(Colors.White, QuietSeed(0)), shadow: false);
-      }
-      else {
-        _scenery.Add(_models["terrain/route"], new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(way.X, way.Z)), place), ModelBatcher.Dye(_dashColor, QuietSeed((uint)i)), shadow: false);
-      }
+      var basis = new Basis(Vector3.Up, Mathf.Atan2(way.X, way.Z));
+      if (cover == TileOverlay.Ice)
+        _scenery.Add(_models[_trail[turn % _trail.Length]], new Transform3D(basis.ScaledLocal(new Vector3(1f, 1f, way.Length() / TRAIL_LENGTH * TRAIL_OVERLAP)), place), ModelBatcher.Dye(Colors.White, QuietSeed(0)), shadow: false);
+      else _scenery.Add(_models["terrain/route"], new Transform3D(basis, place), ModelBatcher.Dye(_dashColor, QuietSeed(turn)), shadow: false);
     }
+  }
+
+  /// <summary>Cuts a way into pieces of the same length, more or less the one that is asked for, and leaves the water in front of both harbors out.</summary>
+  private static IEnumerable<(Vector3 From, Vector3 To)> Cut(IReadOnlyList<Vector2I> tiles, float length) {
+    const int finely = 16;
+    var points = Enumerable.Range(0, ((tiles.Count - 1) * finely) + 1).Select(i => PointOn(tiles, (float)i / ((tiles.Count - 1) * finely)).Place).ToList();
+    var walked = new float[points.Count];
+    for (var i = 1; i < points.Count; i++) walked[i] = walked[i - 1] + points[i - 1].DistanceTo(points[i]);
+    Vector3 After(float distance) {
+      var next = 1;
+      while (next < points.Count - 1 && walked[next] < distance) next++;
+      return points[next - 1].Lerp(points[next], (distance - walked[next - 1]) / (walked[next] - walked[next - 1]));
+    }
+    var free = walked[^1] - (MOORING * 2f);
+    var pieces = Math.Max(1, Mathf.RoundToInt(free / length));
+    for (var i = 0; i < pieces; i++) yield return (After(MOORING + (free * i / pieces)), After(MOORING + (free * (i + 1) / pieces)));
   }
 
   private void LayRoots(ClientGameState state, IReadOnlyList<Vector2I> tiles) {

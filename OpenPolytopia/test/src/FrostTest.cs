@@ -208,7 +208,7 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
     try {
       var (_, route) = _state.TradeRoutes.ShouldHaveSingleItem();
       route.Tiles.Count.ShouldBe(7);
-      (Count(board, "terrain/sled_track") > 6, Count(board, "terrain/route") > 6).ShouldBe((true, true));
+      (Count(board, "terrain/sled_trail_") > 6, Count(board, "terrain/route") > 6).ShouldBe((true, true));
       var others = TestScene.GetTree().GetProcessedTweens();
       board.AnimateTrade(route, Colors.Blue);
       var voyage = TestScene.GetTree().GetProcessedTweens().Except(others).ShouldHaveSingleItem();
