@@ -10,7 +10,7 @@ public sealed class Model(string path, Mesh mesh) {
   /// <summary>Path below the models folder, without extension.</summary>
   public string Path { get; } = path;
   public Mesh Mesh { get; } = mesh;
-  public List<(string Name, V3 At, double Scale)> Sockets { get; } = [];
+  public List<(string Name, V3 At, double Scale, V3 Look)> Sockets { get; } = [];
   /// <summary>Bakes the darkening caused by the board under the model.</summary>
   public bool Grounded { get; init; } = true;
   /// <summary>How far baked occlusion looks for neighbors.</summary>
@@ -24,8 +24,12 @@ public sealed class Model(string path, Mesh mesh) {
   /// <summary>Whether the game draws a line around it, and needs to know which way is out at every corner.</summary>
   public bool Outlined => Path.StartsWith("units/", StringComparison.Ordinal) || Path.StartsWith("heads/", StringComparison.Ordinal);
 
-  public Model Socket(string name, V3 at, double scale = 1) {
-    Sockets.Add((name, at, scale));
+  /// <param name="name">What goes there.</param>
+  /// <param name="at">Where its origin comes to be.</param>
+  /// <param name="scale">How large it gets.</param>
+  /// <param name="look">How it is turned, in degrees: rolled around Z first, then tipped around X, then turned around Y.</param>
+  public Model Socket(string name, V3 at, double scale = 1, V3 look = default) {
+    Sockets.Add((name, at, scale, look));
     return this;
   }
 }
@@ -91,13 +95,15 @@ public static class Glb {
     var name = model.Path[(model.Path.LastIndexOf('/') + 1)..];
     var nodes = new JsonArray { new JsonObject { ["name"] = name, ["mesh"] = Add(name, model) } };
     var roots = new JsonArray { 0 };
-    foreach (var (socket, at, scale) in model.Sockets) {
+    foreach (var (socket, at, scale, look) in model.Sockets) {
       roots.Add(nodes.Count);
-      nodes.Add(new JsonObject {
+      var node = new JsonObject {
         ["name"] = $"socket_{socket}",
         ["translation"] = new JsonArray(Math.Round(at.X, 4), Math.Round(at.Y, 4), Math.Round(at.Z, 4)),
         ["scale"] = new JsonArray(scale, scale, scale),
-      });
+      };
+      if (look != V3.Zero) node["rotation"] = Turned(look);
+      nodes.Add(node);
     }
     if (model.Wades) {
       roots.Add(nodes.Count);
@@ -140,6 +146,14 @@ public static class Glb {
     Word(0x004E4942);
     file.Write(bin.ToArray());
     return (file.ToArray(), triangles, vertices);
+  }
+
+  /// <summary>Three turns, one after the other, as a quaternion.</summary>
+  private static JsonArray Turned(V3 look) {
+    var (sx, cx) = Math.SinCos(look.X * Math.PI / 360);
+    var (sy, cy) = Math.SinCos(look.Y * Math.PI / 360);
+    var (sz, cz) = Math.SinCos(look.Z * Math.PI / 360);
+    return [.. ((double[])[(sx * cy * cz) + (cx * sy * sz), (cx * sy * cz) - (sx * cy * sz), (cx * cy * sz) - (sx * sy * cz), (cx * cy * cz) + (sx * sy * sz)]).Select(q => (JsonNode)Math.Round(q, 6))];
   }
 
   private static JsonObject Accessor(int view, int component, int count, string type, bool normalized) {

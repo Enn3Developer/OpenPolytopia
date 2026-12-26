@@ -103,6 +103,8 @@ public static class Paints {
   // else they are walnut, and ice for the people of the ice.
   public static readonly Paint Base = Mix("base", "#808080");
   public static readonly Paint IceBase = Mix("ice-base", "#808080");
+  /// <summary>The color of the player again, but this one glows.</summary>
+  public static readonly Paint Neon = Mix("neon", "#808080");
 
   public const int GLOW_ROW = 13;
   public const int TINT_ROW = 15;

@@ -9,8 +9,8 @@ namespace ModelForge.Models;
 /// changes it on every unit of that tribe. Origin is the neck; faces look up at the player.
 /// </summary>
 public static class Heads {
-  private const double R = .138;
-  private static readonly V3 _center = (0, .120, 0);
+  internal const double R = .138;
+  internal static readonly V3 _center = (0, .120, 0);
 
   public static IEnumerable<Model> All() {
     yield return Head("imperius", Imperius());
@@ -31,20 +31,20 @@ public static class Heads {
     yield return Head("luxidoor", Luxidoor());
   }
 
-  private static Model Head(string tribe, Mesh mesh) =>
+  internal static Model Head(string tribe, Mesh mesh) =>
     new("heads/" + tribe, mesh.Move(-_center).Tip(-17).Move(_center)) { Grounded = false, Reach = .16 };
 
   /// <summary>Point on the skull: azimuth 0 looks forward, positive towards the left hand (+X).</summary>
-  private static V3 On(double azimuth, double elevation, double r = R) {
+  internal static V3 On(double azimuth, double elevation, double r = R) {
     var (sa, ca) = Math.SinCos(azimuth * Math.PI / 180);
     var (se, ce) = Math.SinCos(elevation * Math.PI / 180);
     return _center + (new V3(sa * ce, se, ca * ce) * r);
   }
 
   /// <summary>Attaches a part modelled around the origin, front towards +Z, onto the skull.</summary>
-  private static Mesh Pin(Mesh part, double azimuth, double elevation, double r = R) => part.Tip(-elevation).Turn(azimuth).Move(On(azimuth, elevation, r));
+  internal static Mesh Pin(Mesh part, double azimuth, double elevation, double r = R) => part.Tip(-elevation).Turn(azimuth).Move(On(azimuth, elevation, r));
 
-  private static Mesh Face(Paint skin, bool cheeks = true, double eye = 1, double spread = 22) {
+  internal static Mesh Face(Paint skin, bool cheeks = true, double eye = 1, double spread = 22) {
     var m = Ball(R, skin, 18, 12).Move(_center);
     foreach (var s in (int[])[-1, 1]) {
       m.Add(Pin(Ball(.0195 * eye, Ink, 9, 6).Scale(1, 1.55, .45), s * spread, 2));
@@ -55,7 +55,7 @@ public static class Heads {
   }
 
   /// <summary>Bowl hugging the skull from an elevation upwards, tilted back so it frames the face.</summary>
-  private static Mesh Bowl(Paint paint, double from, double gap, double tilt, double bevel = .006, int sides = 16) {
+  internal static Mesh Bowl(Paint paint, double from, double gap, double tilt, double bevel = .006, int sides = 16) {
     var r = R + gap;
     var profile = new List<Ring>();
     for (var i = 0; i <= 5; i++) {
@@ -65,10 +65,11 @@ public static class Heads {
     return Lathe(sides, paint, bevel, [.. profile]).Tip(-tilt).Move(_center);
   }
 
-  private static Mesh Imperius() {
-    var m = Face(SkinFair);
-    m.Add(Bowl(Mud, -8, .008, 38));
-    m.Add(Bowl(Brass, 16, .018, 16));
+  private static Mesh Imperius() => Face(SkinFair).Add(Bowl(Mud, -8, .008, 38)).Add(Galea());
+
+  /// <summary>The helmet of a legionary, whoever is under it.</summary>
+  internal static Mesh Galea() {
+    var m = Bowl(Brass, 16, .018, 16);
     m.Add(Lathe(18, Brass, .006, (R + .018, 0), (R + .036, .006), (R + .034, .024), (R + .014, .030)).Tip(-16).Move(_center).Lift(.034));
     foreach (var s in (int[])[-1, 1]) m.Add(Pin(Plate([(-.026, .05), (.028, .05), (.022, -.035), (0, -.058), (-.018, -.03)], .022, Brass, .007), s * 72, -8, R + .010));
     // Crest from ear to ear, like a centurion's.

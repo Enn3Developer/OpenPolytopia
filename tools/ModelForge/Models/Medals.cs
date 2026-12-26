@@ -18,7 +18,7 @@ public static class Medals {
       ("out_of_the_box", OutOfTheBox), ("beginners_luck", BeginnersLuck), ("capital_gains", CapitalGains), ("monumental_ego", MonumentalEgo), ("no_hard_feelings", NoHardFeelings),
       ("chopping_board", ChoppingBoard), ("friends_in_high_places", FriendsInHighPlaces), ("no_tile_unturned", NoTileUnturned), ("tech_tree_hugger", TechTreeHugger), ("home_by_dinner", HomeByDinner),
       ("not_a_scratch", NotAScratch), ("nobody_got_hurt", NobodyGotHurt), ("back_to_the_drawing_board", BackToTheDrawingBoard), ("saturday_knight", SaturdayKnight), ("seven_day_itch", SevenDayItch),
-      ("part_of_the_furniture", PartOfTheFurniture), ("identity_crisis", IdentityCrisis), ("wooden_spoon", WoodenSpoon), ("quack", Quack), ("nice_round_number", NiceRoundNumber),
+      ("part_of_the_furniture", PartOfTheFurniture), ("identity_crisis", IdentityCrisis), ("wooden_spoon", WoodenSpoon), ("quack", Quack), ("nice_round_number", NiceRoundNumber), ("key", Boxes.Key),
     ]) yield return new Model("medals/" + name, build().Add(Eye())) { Grounded = false, Wash = .45, Reach = .12 };
 
     yield return new Model("medals/bar", Bar()) { Grounded = false, Wash = .3, Reach = .1 };

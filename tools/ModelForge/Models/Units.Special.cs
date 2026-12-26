@@ -28,7 +28,7 @@ public static partial class Units {
     yield return Unit("tail", Tail());
   }
 
-  private static Mesh IceStand(double r = .215) => Stand(r, IceBase);
+  internal static Mesh IceStand(double r = .215) => Stand(r, IceBase);
 
   private static Mesh Eyes(double x, double y, double z, double r, Paint paint, double tilt = -14) {
     var m = new Mesh();
@@ -148,7 +148,7 @@ public static partial class Units {
     return m;
   }
 
-  private static Mesh Trident(double length, double grip) {
+  internal static Mesh Trident(double length, double grip) {
     var m = Mesh.Of(Peg(.0125, length, Teal, 0, 7).Lift(-grip), Block(.112, .020, .026, Gold, .006).Lift(length - grip));
     foreach (var x in (double[])[-.048, 0, .048]) m.Add(Plate([(-.011, 0), (.011, 0), (.011, .055), (.019, .062), (0, x == 0 ? .135 : .108), (-.019, .062), (-.011, .055)], .020, Gold, .006).Move(x, length - grip + .004, 0));
     return m;
@@ -173,7 +173,7 @@ public static partial class Units {
     return m;
   }
 
-  private static Mesh Leg(V3 hip, V3 knee, V3 foot, double r, Paint paint) => Tube([hip, knee, foot], [r, r * .92, .004], paint, 7);
+  internal static Mesh Leg(V3 hip, V3 knee, V3 foot, double r, Paint paint) => Tube([hip, knee, foot], [r, r * .92, .004], paint, 7);
 
   private static Mesh Crab() {
     var m = Mesh.Of(

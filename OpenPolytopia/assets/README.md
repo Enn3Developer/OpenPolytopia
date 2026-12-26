@@ -153,6 +153,29 @@ something on the back too.
 To add one, put its name at the end of `Medal`, say when it's earned in `MedalJudge` (in the server), write its words in
 `MedalCatalog`, and give it a model with the same name, like `nice_round_number`. Tests look for whatever is missing.
 
+## Special editions
+
+Every tribe has a second set, in a box of its own: a head (`heads/bardur_special`), a hall and a house (`cities/bardur_special_hall`), and a body
+for every unit that it can have (`units/bardur_special/warrior`, and so on). The explorer counts, and so do the ring and the tail of a centipede.
+A file that isn't there is no accident: somebody who has been talked into changing sides stays who they were, and only gets another head.
+
+What is in a box is the oldest story that the tribe tells about itself, and it has to look as if it had been carved on the same bench:
+
+- The same wood, the same paint, nothing modern. No piece is only the usual one in another costume: each has an idea of its own, and needs no words.
+- One has to know at a glance what it is. Whoever has a bow in the usual set has one here, defenders hide behind something large, and a giant is one.
+- One has to know whose it is, too. About half of what is painted with the last row of the palette in the usual set has to be here as well, seen
+  from above, and nothing else that is large may have a strong color: it could be somebody else's. The last four swatches of that row are the color
+  of the player again, but they glow. A lantern or two, not more.
+- Whatever hovers stands on a peg.
+
+A test measures all of that, how far they reach and how many triangles they have, and says which one is wrong.
+
+They walk in ways of their own, from geese to clockwork: `src/Game/Gait.cs`. The names and the words on the leaflets are in
+`src/Workbench/EditionCatalog.cs`, and `src/Workbench/BoxStage.cs` opens the box: `table/box_floor`, the front and three sides on their hinges, the
+lid with the usual head on it, and a lock whose `shackle` jumps open when `medals/key` turns.
+
+They were carved by `tools/ModelForge`, one file for each tribe in `Models/Special`. `--force --only bardur_special` writes all of them again.
+
 ## How a player goes
 
 The pieces of who is out of the match fall over like the king of who gives up, and the ones of who has won hop for joy under a

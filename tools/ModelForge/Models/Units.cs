@@ -17,8 +17,10 @@ public static partial class Units {
     "raft", "scout", "rammer", "bomber", "juggernaut", "dinghy", "pirate", "raychi", "shark", "jelly", "puffer", "living_island", "phychi", "moth", "baby_dragon", "fire_dragon", "explorer", "tail", "link",
   ];
 
+  internal static bool Wades(string name) => !_keepsOut.Contains(name);
+
   private static Model Unit(string name, Mesh mesh, V3? head = null, double headScale = 1) {
-    var model = new Model("units/" + name, mesh) { Reach = .26, Wades = !_keepsOut.Contains(name) };
+    var model = new Model("units/" + name, mesh) { Reach = .26, Wades = Wades(name) };
     return head is { } at ? model.Socket("head", at, headScale) : model;
   }
 
@@ -49,7 +51,7 @@ public static partial class Units {
     return m.Add(Lathe(10, Brass, .004, (.018, 0, Brass), (.018, .050, Walnut), (.024, .054, Brass), (.024, .110)).Tip(74).Move(.150, .305, .105));
   }
 
-  private static Mesh Collar(Paint paint, double r = .068, double y = .374) => Torus(r, .0135, paint, 14, 5).Lift(y);
+  internal static Mesh Collar(Paint paint, double r = .068, double y = .374) => Torus(r, .0135, paint, 14, 5).Lift(y);
 
   private static Mesh Warrior() => Mesh.Of(
     Stand(), Torso(Tint, Walnut), Collar(Cream),
@@ -58,7 +60,7 @@ public static partial class Units {
     Buckler().Turn(18).Move(.186, .236, .155),
     Block(.036, .030, .016, Brass, .005).Move(0, .211, .104));
 
-  private static Mesh Quiver(Paint tip) {
+  internal static Mesh Quiver(Paint tip) {
     var m = Mesh.Of(Lathe(9, Mud, .006, (.036, 0, Mud), (.044, .17, Brass), (.044, .186, Mud)));
     foreach (var (x, z, h) in ((double, double, double)[])[(-.014, .010, .235), (.016, .006, .250), (.0, -.014, .226)]) {
       m.Add(Peg(.0055, .10, Birch, 0, 5).Move(x, h - .10, z));
@@ -84,7 +86,7 @@ public static partial class Units {
     Spear(.70, .28).Tip(-3).Roll(4).Move(-.200, .235, .080),
     TowerShield().Scale(1.08).Turn(14).Tip(-5).Move(.088, .245, .185));
 
-  private static Mesh Cape(Paint paint, double top = .355, double hem = .065, double flare = .175) => Hull(paint, .012,
+  internal static Mesh Cape(Paint paint, double top = .355, double hem = .065, double flare = .175) => Hull(paint, .012,
     (-.088, top, -.052), (.088, top, -.052), (-.074, top + .010, -.100), (.074, top + .010, -.100),
     (-flare, hem, -.092), (flare, hem, -.092), (-flare * .86, hem, -.158), (flare * .86, hem, -.158),
     (-.128, .22, -.128), (.128, .22, -.128));
@@ -121,7 +123,7 @@ public static partial class Units {
   }
 
   /// <summary>Hooded shape without a face, only two eyes. Neck line at y = .36.</summary>
-  private static Mesh Hooded(Paint cloth) {
+  internal static Mesh Hooded(Paint cloth) {
     var m = Mesh.Of(
       Lathe(14, cloth, .007, (.156, .04, Tint), (.158, .085, cloth), (.122, .200), (.112, .292), (.088, .356), (.05, .392)).Front(Tint, 20, .08, .36),
       Torus(.084, .029, Tint, 14, 6).Scale(1, .85, 1).Lift(.374),
@@ -185,7 +187,7 @@ public static partial class Units {
   }
 
   /// <summary>Carved toy horse, hooves on the stand at y = .042.</summary>
-  private static Mesh Horse(Paint coat, Paint mane) {
+  internal static Mesh Horse(Paint coat, Paint mane) {
     var m = Mesh.Of(
       Hull(coat, .016,
         (-.058, .150, -.150), (.058, .150, -.150), (-.066, .240, -.145), (.066, .240, -.145), (-.030, .272, -.120), (.030, .272, -.120),
@@ -209,7 +211,7 @@ public static partial class Units {
   }
 
   /// <summary>Peg rider sitting at the origin.</summary>
-  private static Mesh Seated(Paint cloth, Paint belt) {
+  internal static Mesh Seated(Paint cloth, Paint belt) {
     var m = Lathe(12, cloth, .006, (.082, 0, belt), (.084, .030, cloth), (.092, .140), (.070, .200), (.044, .226));
     foreach (var s in (int[])[-1, 1]) {
       m.Add(Tube([(s * .035, .022, 0), (s * .090, .004, .046), (s * .098, -.092, .036)], [.040, .038, .030], cloth.Shade, 8));
@@ -246,7 +248,7 @@ public static partial class Units {
     return m;
   }
 
-  private static Mesh Wheel(double r, double w = .034) {
+  internal static Mesh Wheel(double r, double w = .034) {
     var m = Lathe(14, Walnut, .005, (r, 0, Iron), (r, w, Walnut), (r * .78, w, Oak), (r * .76, w * .82, Oak));
     m.Add(Lathe(8, Brass, .003, (r * .26, 0), (r * .22, w * 1.35)));
     for (var i = 0; i < 4; i++) m.Add(Block(r * .20, r * 1.55, w * .5, Walnut, .003).Tip(90).Turn(i * 45).Lift(w * .85));
