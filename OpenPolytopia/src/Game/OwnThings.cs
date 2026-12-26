@@ -6,8 +6,7 @@ using Common;
 using Godot;
 
 /// <summary>
-/// Where there is a table with a game on it there is a cat. It sleeps through all the wars of the world, and has something to say when
-/// somebody touches it.
+/// Where there is a table with a game on it there is a cat. It sleeps through all the wars of the world, and purrs when somebody touches it.
 /// </summary>
 internal sealed partial class SleepingCat : TableThing {
   /// <summary>Seconds from one breath to the next, and how much bigger it gets with each of them.</summary>
@@ -68,7 +67,7 @@ internal sealed partial class SleepingCat : TableThing {
       if (_tail.IsOver) Swish(0.9f, 2);
       return;
     }
-    SoundManager.Instance?.PlayMew();
+    SoundManager.Instance?.PlayPurr();
     WakeUp();
   }
 
@@ -76,7 +75,7 @@ internal sealed partial class SleepingCat : TableThing {
     _head.Then(() => Open(eyes: true)).Then(LIFT, t => Raise(Mathf.SmoothStep(0f, 1f, t)));
     var blink = Chance(0.6f, 1.2f);
     _head.Wait(blink).Then(() => Open(eyes: false)).Wait(BLINK).Then(() => Open(eyes: true)).Wait(AWAKE - blink).Then(() => Open(eyes: false));
-    _head.Then(LIFT * 2.6f, t => Raise(1f - Mathf.SmoothStep(0f, 1f, t))).Then(() => SoundManager.Instance?.PlayPurr());
+    _head.Then(LIFT * 2.6f, t => Raise(1f - Mathf.SmoothStep(0f, 1f, t)));
   }
 
   private void Swish(float time, int times) {

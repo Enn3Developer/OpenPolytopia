@@ -19,12 +19,26 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
   /// How much long notes tremble after a while, 1 being a quiet player: a little in height, more in strength and color.
   /// </summary>
   public double Tremble { get; init; }
+  /// <summary>
+  /// How much the height, the trembling and the strength of a note wander while it lasts, 1 being somebody who has other things
+  /// on their mind. The recordings go round and round, and without it one hears that they do.
+  /// </summary>
+  public double Whim { get; init; }
+  /// <summary>How much of the air that goes through it is heard as air, for whatever is blown.</summary>
+  public double Breath { get; init; }
+  /// <summary>
+  /// How many people play or sing every note, each a bit early or late, a bit high or low, and in a voice of their own. A few
+  /// of them hide what a single recording can't: that it is always the same one.
+  /// </summary>
+  public int Crowd { get; init; } = 1;
   /// <summary>How much long notes swell and ease off.</summary>
   public double Swell { get; init; }
   /// <summary>How much brighter strong notes are than soft ones, from 0 to 1, as when more air goes through a flute.</summary>
   public double Bloom { get; init; }
   /// <summary>Seconds that a note starts ahead of its time, for instruments that take a while to be heard.</summary>
   public double Early { get; init; }
+  /// <summary>Seconds that it takes to slide from a height to another: a finger that slips, or a string that is pushed on purpose.</summary>
+  public double Glide { get; init; } = 0.12;
   /// <summary>Whether every note is a different drum, instead of a different height.</summary>
   public bool IsKit { get; init; }
   /// <summary>
@@ -34,6 +48,8 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
   public Func<int, int>? Borrow { get; init; }
   /// <summary>Frequency above which the sound is rounded off, in hertz; 0 to leave it as it was recorded.</summary>
   public double Shade { get; init; }
+  /// <summary>Frequency above which hardly anything gets through, in hertz: a closed mouth, a hand over a bell; 0 for nothing.</summary>
+  public double Muffle { get; init; }
   /// <summary>Decibels added above 2000 Hz: what one hears of an instrument from up close.</summary>
   public double Air { get; init; }
   /// <summary>Decibels taken away from the low middle, around 280 Hz, where everybody plays and long chords turn into wool.</summary>
@@ -57,7 +73,7 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
   public override Instrument Seated(int index, int players) =>
     new Sampled(font, program, bank) {
       Ties = Ties, Tremble = Tremble, Swell = Swell, Bloom = Bloom, Early = Early, IsKit = IsKit, Borrow = Borrow, Shade = Shade, Slim = Slim,
-      Push = Push, Air = Air, Sustain = Sustain, Side = index * 2 < players ? -1 : 1,
+      Push = Push, Air = Air, Sustain = Sustain, Glide = Glide, Whim = Whim, Breath = Breath, Crowd = Crowd, Muffle = Muffle, Side = index * 2 < players ? -1 : 1,
     };
 
   public override void Play(IReadOnlyList<Note> notes, float[] buffer, bool loops, Dice dice) {
@@ -80,6 +96,13 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
       if (!isTied) note = note with { Start = note.Start - Early, Length = note.Length + Early };
       foreach (var region in regions.Where(r => r.Suits(asked, force) && IsHeard(r)))
         voices.Add((region, note, key, force, isTied, isLeft ? 0.09 : 0, levels.GetValueOrDefault(key, 1), dice.Branch(voices.Count)));
+      for (var other = 1; other < Crowd; other++) {
+        // They are used to each other, but not that much.
+        var (late, high, own) = (dice.Bell(0.03), dice.Bell(0.075), asked + ((other + 1) / 2 * (other % 2 == 0 ? 1 : -1)));
+        if (!regions.Any(r => r.Suits(own, force))) own = asked;
+        foreach (var region in regions.Where(r => r.Suits(own, force) && IsHeard(r)))
+          voices.Add((region, note with { Start = note.Start + late, Pitch = note.Pitch + high }, key, force, isTied, isLeft ? 0.09 : 0, levels.GetValueOrDefault(key, 1), dice.Branch(voices.Count)));
+      }
     }
     var sounds = new float[voices.Count][];
     Parallel.For(0, voices.Count, i => {
@@ -88,6 +111,7 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
     });
     for (var i = 0; i < voices.Count; i++) Sound.Add(buffer, sounds[i], Sound.Samples(voices[i].Note.Start), voices[i].Level, loops);
     if (Shade > 0) Sound.Pass(buffer, loops, Filter.HighShelf(Shade, -10).Next);
+    if (Muffle > 0) Sound.Pass(buffer, loops, Filter.LowPass(Muffle, 0.6).Next);
     if (Air > 0) Sound.Pass(buffer, loops, Filter.HighShelf(2000, Air).Next);
     if (Slim > 0) Sound.Pass(buffer, loops, Filter.Peak(280, 0.7, -Slim).Next);
     if (Push > 0) Bend(buffer, loops);
@@ -153,6 +177,8 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
     var (wobble, vibrato) = (new Wave(settings, Region.WOBBLE_DELAY), new Wave(settings, Region.VIBRATO_DELAY));
     var (tremor, turn, pace, depth) = (new Smoother(2.5), dice.Next(), 4.7 + dice.Spread(0.4), Tremble * (0.7 + (0.6 * dice.Next())));
     var (calm, dull) = (0.35 + dice.Spread(0.12), 0.0);
+    var (height, temper) = (new Drift(1.3, dice), new Drift(0.7, dice));
+    var air = Breath > 0 ? Filter.Band(Math.Clamp(Sound.Hertz(note.Pitch) * 4, 1400, 3600), 0.5) : null;
 
     var release = leaves > 0 ? leaves : Math.Min(volume.Release, 6);
     var length = Sound.Samples(note.Length + release + 0.01);
@@ -172,17 +198,18 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
       if (t > note.Length && level >= SILENT) return result[..i];
       var (slow, fast) = (wobble.At(t), vibrato.At(t));
       var settled = Math.Clamp((t - calm) / 0.8, 0, 1) * Math.Clamp((note.Length - 0.5) / 0.7, 0, 1);
-      turn += (pace + (0.8 * settled)) * BLOCK / Sound.RATE;
-      var shake = depth * settled * Math.Sin(2 * Math.PI * turn);
+      var (up, much) = Whim > 0 ? (height.Next() * Whim, temper.Next() * Whim) : (0, 0);
+      turn += (pace + (0.8 * settled)) * (1 + (0.09 * much)) * BLOCK / Sound.RATE;
+      var shake = depth * settled * Math.Max(0, 1 + (0.45 * much)) * Math.Sin(2 * Math.PI * turn);
       var bend = cents + (slow * settings[Region.WOBBLE_TO_PITCH]) + (fast * settings[Region.VIBRATO_TO_PITCH])
-        + (move * settings[Region.SHAPE_TO_PITCH]) + (shake * 4.5);
+        + (move * settings[Region.SHAPE_TO_PITCH]) + (shake * 4.5) + (100 * SlidAt(note, t)) + (3.5 * up);
       ratio = speed * Math.Pow(2, bend / 1200);
       if (!isOpen) filter.Turn(settings[Region.CUTOFF] + (move * settings[Region.SHAPE_TO_CUTOFF]) + (slow * settings[Region.WOBBLE_TO_CUTOFF]),
         settings[Region.RESONANCE] / 10.0);
 
       var along = Math.Clamp(t / Math.Max(note.Length, 0.05), 0, 1);
       var breath = 1 + (Swell * settled * ((Math.Sin(Math.PI * Math.Min(1, along * 1.1)) * 0.8) - 0.4)) + (Swell * tremor.Next(dice.Spread(1)) * 6)
-        + (shake * 0.10);
+        + (shake * 0.10) + (0.06 * (up + much));
       var target = loudness * Math.Pow(10, -(level + (slow * settings[Region.WOBBLE_TO_VOLUME] / 10.0)) / 20) * breath;
       if (kept > 0 && Math.Clamp((t - 0.2) / 0.9, 0, 1) is var back) target *= Sound.FromDecibels(kept * back * back * (3 - (2 * back)));
       if (level >= SILENT) target = 0;
@@ -202,6 +229,7 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
         if (!repeats && at >= end) return Ended(result[..(i + k)]);
         var value = Interpolator.Read(sound.Wave, at, ratio, loopStart, repeats ? loopEnd : 0);
         if (!isOpen) value = filter.Next(value);
+        if (air != null) value += air.Next(dice.Spread(1)) * Breath * (0.5 + Math.Max(0, 0.4 - t));
         dull += (value - dull) * open;
         result[i + k] = (float)((value + ((dull - value) * Bloom)) * (gain + ((target - gain) * (k + 1) / BLOCK)));
         at += ratio;
@@ -214,6 +242,17 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
       Sound.FadeOut(sound, 0.01);
       return sound;
     }
+  }
+
+  /// <summary>How many semitones away from its pitch a note is after some time.</summary>
+  private double SlidAt(Note note, double t) {
+    if (note.Bends.Count == 0) return 0;
+    var height = note.Bends[0].Semitones;
+    foreach (var (at, to) in note.Bends.Skip(1)) {
+      var along = Math.Clamp((t - at) / Glide, 0, 1);
+      height += (to - height) * along * along * (3 - (2 * along));
+    }
+    return height;
   }
 
   private static double Seconds(int timecents) => timecents <= -12000 ? 0 : Math.Pow(2, timecents / 1200.0);
@@ -262,6 +301,17 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
         var floor = 1 - Math.Clamp(_sustain / 100, 0, 1);
         return at < 0 ? 1 : Math.Max(floor, _fall <= 0 ? floor : 1 - (at / _fall));
       }
+    }
+  }
+
+  /// <summary>Wanders around zero, never far from it and never twice the same way.</summary>
+  private sealed class Drift(double hertz, Dice dice) {
+    private readonly double _keep = Math.Exp(-2 * Math.PI * hertz * BLOCK / Sound.RATE);
+    private double _value = double.NaN;
+
+    public double Next() {
+      if (double.IsNaN(_value)) _value = dice.Bell(1);
+      return _value = (_value * _keep) + (dice.Bell(1) * Math.Sqrt(1 - (_keep * _keep)));
     }
   }
 

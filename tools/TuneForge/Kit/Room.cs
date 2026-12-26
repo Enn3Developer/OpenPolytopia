@@ -139,6 +139,8 @@ public static class Room {
         var sway = SWAY * (1 + Math.Sin(2 * Math.PI * ((_swayTurns[i] * at / _loop) + (i * 0.137))));
         var back = _heads[i] - _lengths[i] - 1 + sway;
         if (back < 0) back += line.Length;
+        // A hair below zero becomes exactly the length of the line, which is one step too far.
+        if (back >= line.Length) back = 0;
         var whole = (int)back;
         var next = whole + 1 == line.Length ? 0 : whole + 1;
         var value = line[whole] + ((line[next] - line[whole]) * (back - whole));

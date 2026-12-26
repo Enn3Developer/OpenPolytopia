@@ -52,7 +52,6 @@ public partial class SoundManager : Node {
     Breath,
     Ring,
     Purr,
-    Mew,
     Needle,
     Crank,
   }
@@ -69,7 +68,7 @@ public partial class SoundManager : Node {
   internal static int TakesOf(SoundClip clip) => clip switch {
     SoundClip.Click or SoundClip.Knock or SoundClip.Move or SoundClip.Attack or SoundClip.Splash or SoundClip.Page => 4,
     SoundClip.Select or SoundClip.Kill or SoundClip.Build or SoundClip.YourTurn or SoundClip.Clink or SoundClip.Glass or SoundClip.Tinkle or SoundClip.Rustle or SoundClip.Card or SoundClip.Book => 3,
-    SoundClip.Train or SoundClip.Tech or SoundClip.LevelUp or SoundClip.Error or SoundClip.Match or SoundClip.Breath or SoundClip.Purr or SoundClip.Mew or SoundClip.Needle => 2,
+    SoundClip.Train or SoundClip.Tech or SoundClip.LevelUp or SoundClip.Error or SoundClip.Match or SoundClip.Breath or SoundClip.Purr or SoundClip.Needle => 2,
     _ => 1,
   };
 
@@ -134,9 +133,6 @@ public partial class SoundManager : Node {
 
   /// <summary>Plays a cat that is content with the way things are going.</summary>
   public void PlayPurr() => PlayClip(SoundClip.Purr, 0.05f, -4f);
-
-  /// <summary>Plays a cat that wasn't, for a moment.</summary>
-  public void PlayMew() => PlayClip(SoundClip.Mew, 0.06f, -3f);
 
   /// <summary>Plays the needle that comes down on a record.</summary>
   public void PlayNeedle() => PlayClip(SoundClip.Needle, 0.03f, -4f);
