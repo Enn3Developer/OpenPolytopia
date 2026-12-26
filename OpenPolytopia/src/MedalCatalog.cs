@@ -15,7 +15,7 @@ using Godot;
 /// <param name="Color">The color of its ribbon.</param>
 public sealed record MedalSheet(Medal Medal, string Name, string Hint, string Words, char Ribbon, Color Color) {
   /// <summary>The model, below <c>assets/models</c>.</summary>
-  public string Model { get; } = "medals/" + string.Concat(Medal.ToString().Select((letter, i) => i > 0 && char.IsUpper(letter) ? $"_{letter}" : $"{letter}")).ToLowerInvariant();
+  public string Model { get; init; } = "medals/" + string.Concat(Medal.ToString().Select((letter, i) => i > 0 && char.IsUpper(letter) ? $"_{letter}" : $"{letter}")).ToLowerInvariant();
 }
 
 /// <summary>All the medals, in the order in which they hang. How much is enough for each is in <see cref="MedalRules"/>.</summary>
@@ -46,7 +46,8 @@ public static class MedalCatalog {
     new(Medal.NiceRoundNumber, "A Nice Round Number", "", "A perfectly round number of points. Nobody will ever believe it.", 'c', _rose),
   ];
 
-  public static MedalSheet Of(Medal medal) => All.First(sheet => sheet.Medal == medal);
+  /// <summary>Keys aren't on the list, because they never hang on the shelf.</summary>
+  public static MedalSheet Of(Medal medal) => Editions.IsKey(medal) ? EditionCatalog.KeyTo(Editions.TribeOf(medal)) : All.First(sheet => sheet.Medal == medal);
 
   /// <summary>How far somebody is with the ones that take more than a match; empty for all the others.</summary>
   public static string ProgressOf(Medal medal, MedalsPacket shelf) => medal switch {

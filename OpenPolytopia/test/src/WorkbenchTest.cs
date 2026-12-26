@@ -62,6 +62,7 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
     Drawer(bench, "Stand").Count.ShouldBe(Enum.GetValues<StandWood>().Length);
     Drawer(bench, "Party").Count.ShouldBe(Enum.GetValues<Cheer>().Length);
     Drawer(bench, "Table").Count.ShouldBe(TableLook.CLOTHS.Count + Enum.GetValues<Weave>().Length + Enum.GetValues<Drink>().Length + Enum.GetValues<Plant>().Length + Enum.GetValues<Cat>().Length);
+    Drawer(bench, "Boxes").Count.ShouldBe(Enum.GetValues<TribeType>().Length);
     bench.Close();
     bench.Shown.ShouldBeFalse();
   });

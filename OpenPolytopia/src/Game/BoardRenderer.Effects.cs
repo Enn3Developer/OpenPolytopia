@@ -11,6 +11,8 @@ using OpenPolytopia.Common.Gameplay;
 public partial class BoardRenderer {
   private const float HOP_TIME = 0.17f;
   private const float HOP_HEIGHT = 0.24f;
+  /// <summary>Further than to any of the tiles around.</summary>
+  private const float OVER_A_FRIEND = 1.5f;
 
   private static readonly StringName _flash = "flash";
   internal static readonly Color DamageColor = Color.FromHtml("#FF6B5E");
@@ -89,14 +91,15 @@ public partial class BoardRenderer {
   private static bool Glides(Piece piece) => ModelLibrary.IsNavalUnit(piece.Look.Type) || ModelLibrary.IsFlyingUnit(piece.Look.Type);
 
   /// <summary>
-  /// Land pieces hop from stop to stop, the ones that swim or fly glide, centipedes crawl. All of them look where they go.
-  /// Returns how long it takes.
+  /// Land pieces hop from stop to stop, or whatever else the people of their edition do; the ones that swim or fly glide, centipedes crawl. All of them
+  /// look where they go. Returns how long it takes.
   /// </summary>
   private float Travel(Piece piece, List<Vector3> stops, List<float> ways, float yaw) {
     var (root, pivot, figure) = (piece.Root, piece.Pivot, piece.Figure);
     var glides = Glides(piece);
     var crawls = piece.Look.Type is TroopType.Centipede or TroopType.Segment;
-    var (steps, leaps) = (stops.Count - 1, 0f);
+    var gait = Gait.Of(piece.Look.Type, piece.Look.Edition);
+    var (steps, leaps, foot) = (stops.Count - 1, 0f, 0);
     for (var i = 0; i < steps; i++) leaps += Mathf.Max(1f, stops[i].DistanceTo(stops[i + 1]) * 0.75f);
     var end = stops[^1];
     // The tile that it leaves may be shaking.
@@ -107,33 +110,41 @@ public partial class BoardRenderer {
     if (piece.Foam is { } foam) foam.Visible = false;
     if (piece.Cover is { } cover) cover.Visible = false;
 
-    var time = HOP_TIME * leaps * (glides ? 1.35f : crawls ? 2f : 1f);
+    var time = HOP_TIME * leaps * (glides ? 1.35f : crawls ? 2f : gait.Over(leaps));
     var tween = Animate(root);
     tween.TweenMethod(Callable.From<float>(t => {
       var i = Math.Min((int)t, steps - 1);
       var step = t - i;
-      var place = glides
+      var pose = gait.At(t, steps);
+      var place = glides || (gait.Floats && !crawls)
         ? stops[i].CubicInterpolate(stops[i + 1], stops[Math.Max(0, i - 1)], stops[Math.Min(steps, i + 2)], step)
-        : stops[i].Lerp(stops[i + 1], step);
+        : stops[i].Lerp(stops[i + 1], crawls ? step : pose.Along);
       if (crawls) figure.Rotation = new Vector3(0f, Mathf.Sin(step * Mathf.Tau) * 0.12f, 0f);
       else if (!glides) {
-        // The longer the leap, the higher.
-        place.Y += 4f * step * (1f - step) * HOP_HEIGHT * Mathf.Max(1f, stops[i].DistanceTo(stops[i + 1]) * 0.75f);
-        figure.Rotation = new Vector3(Mathf.Sin(step * Mathf.Tau) * 0.10f, 0f, 0f);
+        // The longer the leap, the higher; and over a friend everybody has to jump.
+        var far = stops[i].DistanceTo(stops[i + 1]);
+        place.Y += Mathf.Max(pose.Height, far > OVER_A_FRIEND ? 4f * step * (1f - step) : 0f) * HOP_HEIGHT * Mathf.Max(1f, far * 0.75f);
+        figure.Rotation = pose.Turn;
+        if (gait.Spring > 0f) figure.Scale = pose.Shape * PIECE_SIZE;
+        if (gait.IsHeavy && gait.Foot(t, steps) is var now && now != foot) {
+          foot = now;
+          Puff(stops[i].Lerp(stops[i + 1], pose.Along), 3, 0.45f);
+        }
       }
       root.Position = place;
       pivot.Rotation = new Vector3(0f, Mathf.LerpAngle(i == 0 ? yaw : ways[i - 1], ways[i], Mathf.Min(1f, step * 2.5f)), 0f);
-    }), 0f, (float)steps, time).SetTrans(glides || crawls ? Tween.TransitionType.Sine : Tween.TransitionType.Linear).SetEase(Tween.EaseType.InOut);
+    }), 0f, (float)steps, time).SetTrans(glides || crawls || gait.Floats ? Tween.TransitionType.Sine : Tween.TransitionType.Linear).SetEase(Tween.EaseType.InOut);
     tween.TweenCallback(Callable.From(() => {
       figure.Rotation = Vector3.Zero;
+      if (gait.Spring > 0f && !glides && !crawls) figure.Scale = Vector3.One * PIECE_SIZE;
       piece.IsTraveling = false;
       if (piece.Foam is { } ring) ring.Visible = true;
       Unfold(piece);
       Turn(piece, ways[^1]);
       if (!crawls) {
         if (piece.Look.Wades) Splash(end, 6, 0.6f);
-        else if (!glides) Puff(end, 5, 0.55f);
-        Squash(figure);
+        else if (!glides && !gait.Floats) Puff(end, gait.IsHeavy ? 8 : 5, gait.IsHeavy ? 0.75f : 0.55f);
+        if (glides || !gait.Floats) Squash(figure);
       }
     }));
     return time;

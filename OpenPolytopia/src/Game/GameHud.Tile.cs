@@ -169,7 +169,7 @@ public partial class GameHud {
     if (!hasUnit) return;
     var troop = state.Troops[pos];
     var color = state.ColorOf(troop.Player);
-    _underToggle.Dress(ground ? PortraitStudio.Unit(troop.Type, state.TribeOf(troop.Player), color) : Portraits.Tile(state, pos), UNDER_SIZE);
+    _underToggle.Dress(ground ? PortraitStudio.Unit(troop.Type, state.EditionOf(troop.Player), color) : Portraits.Tile(state, pos), UNDER_SIZE);
     var name = ground ? TechCatalog.TroopDisplayName(troop.Type) : PlaceName(state, pos);
     _underToggle.TooltipText = name;
   }
@@ -181,7 +181,7 @@ public partial class GameHud {
     var maxHp = state.MaxHpAt(pos);
     var note = state.GetTroopNote(pos);
     var status = state.GetTroopStatus(pos);
-    (_subjectHead.Disc, _subjectHead.Portrait) = (color, PortraitStudio.Unit(troop.Type, state.TribeOf(troop.Player), color));
+    (_subjectHead.Disc, _subjectHead.Portrait) = (color, PortraitStudio.Unit(troop.Type, state.EditionOf(troop.Player), color));
     _subjectTitle.Text = state.UnitNameAt(pos);
     if (troop.Player != state.MyPlayerId) {
       _subjectNote.Text = PlayerDisplayName(owner);
@@ -296,7 +296,7 @@ public partial class GameHud {
     foreach (var (unit, type, tip) in units) {
       var seat = Ui.Button("", "QuietButton", () => OnTilePicked?.Invoke(unit, false), tooltip: tip);
       foreach (var look in (string[])["normal", "hover", "pressed", "hover_pressed"]) seat.AddThemeStyleboxOverride(look, SeatBox(look, 0f));
-      seat.Dress(PortraitStudio.Unit(type, state.TribeOf((uint)city.Owner), color), Mathf.RoundToInt(side));
+      seat.Dress(PortraitStudio.Unit(type, state.EditionOf((uint)city.Owner), color), Mathf.RoundToInt(side));
       seat.IconAlignment = HorizontalAlignment.Center;
       seat.CustomMinimumSize = new Vector2(side, side);
       _seats.AddChild(seat);
@@ -506,6 +506,7 @@ public partial class GameHud {
   private readonly struct Deck(GameHud hud, ClientGameState state, Hand hand) {
     private readonly TribeType _biome = state.Grid[hand.Position].Biome;
     private readonly TribeType _tribe = state.TribeOf(state.MyPlayerId);
+    private readonly Edition _edition = state.EditionOf(state.MyPlayerId);
     private readonly Color _color = state.ColorOf(state.MyPlayerId);
 
     /// <param name="room">How much of it there is next to the sheet: from the last card on, they slide.</param>
@@ -550,7 +551,7 @@ public partial class GameHud {
     private ActionCard Train(TrainOption option, float width) {
       var (table, pos, type) = (hud, hand.Position, option.Type);
       var skills = string.Join(", ", TechCatalog.SkillsOf(option.Stats).Select(skill => skill.Name));
-      return new ActionCard(option.Name, PortraitStudio.Unit(type, _tribe, _color), width, _color.Lerp(UiTheme.Paper, 0.62f),
+      return new ActionCard(option.Name, PortraitStudio.Unit(type, _edition, _color), width, _color.Lerp(UiTheme.Paper, 0.62f),
         option.Available ? () => table.OnTrainPressed?.Invoke(pos, type) : null, skills).Counts(NumbersOf(option.Stats)).Costs(option.Stats.Cost).ReadsAbout(Almanac.IdOf(type));
     }
 
@@ -572,11 +573,11 @@ public partial class GameHud {
     }
 
     private Texture2D Picture(TileActionKind kind) => kind switch {
-      TileActionKind.EnchantAnimal => PortraitStudio.Unit(TroopType.Polytaur, _tribe, _color),
+      TileActionKind.EnchantAnimal => PortraitStudio.Unit(TroopType.Polytaur, _edition, _color),
       TileActionKind.UpgradeScout or TileActionKind.UpgradeRammer or TileActionKind.UpgradeBomber =>
-        PortraitStudio.Unit(TileActions.UpgradeOf(kind), _tribe, _color),
+        PortraitStudio.Unit(TileActions.UpgradeOf(kind), _edition, _color),
       // Whoever has been below deck all this time.
-      TileActionKind.Disembark => PortraitStudio.Unit(state.GetTroopNote(hand.Position).Carried ?? TroopType.Warrior, _tribe, _color),
+      TileActionKind.Disembark => PortraitStudio.Unit(state.GetTroopNote(hand.Position).Carried ?? TroopType.Warrior, _edition, _color),
       _ => PortraitStudio.Token(kind switch {
         TileActionKind.Disband => "flag",
         TileActionKind.GrowForest => "sapling",

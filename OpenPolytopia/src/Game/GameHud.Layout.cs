@@ -78,6 +78,7 @@ public partial class GameHud {
   private SettingsWindow _settings = null!;
   private WorkbenchWindow? _workbench;
   private Button _setButton = null!;
+  private Control _keyNews = null!;
   private readonly List<(Label Hint, Shortcut Shortcut)> _keyHints = [];
   private Question _question = null!;
 
@@ -273,6 +274,7 @@ public partial class GameHud {
       Rulebook.Instance?.Open();
     }), "rulebook", Shortcut.Rulebook);
     _setButton = MenuRow(Ui.Button(WorkbenchWindow.INVITATION, "RowButton", OpenWorkbench), "bucket");
+    _setButton.AddChild(_keyNews = Ui.NewsDot());
     var settings = MenuRow(Ui.Button("Settings", "RowButton", () => {
       OpenSide(null);
       _settings.Open();
@@ -293,6 +295,7 @@ public partial class GameHud {
   /// <summary>Tells which keys do the same as the menu, and what the player paints with: both may have changed since it was open.</summary>
   private void FreshenMenu() {
     _setButton.Icon = WorkbenchWindow.Sign;
+    _keyNews.Visible = WorkbenchWindow.HasNews(NetworkNode.Instance?.Medals);
     foreach (var (hint, shortcut) in _keyHints) hint.Text = Shortcuts.NameOf(shortcut);
   }
 

@@ -30,7 +30,7 @@ public partial class BoardRenderer {
 
   /// <summary>Everything that decides how a piece looks; the piece is replaced only when this changes.</summary>
   private readonly record struct PieceLook(
-    ulong Raw, TroopType Type, uint Player, TribeType Tribe, byte TeamId, bool Spent, bool Ready, TroopStatusFlags Status, Vector3 Place, float Yaw, bool Afloat, bool Wades, bool IsTail, float Cover, StandWood Stand);
+    ulong Raw, TroopType Type, uint Player, Edition Edition, byte TeamId, bool Spent, bool Ready, TroopStatusFlags Status, Vector3 Place, float Yaw, bool Afloat, bool Wades, bool IsTail, float Cover, StandWood Stand);
 
   /// <summary>
   /// A piece on the board: <c>Root</c> goes from tile to tile, <c>Pivot</c> turns, <c>Figure</c> hops and tilts on the spot.
@@ -116,7 +116,7 @@ public partial class BoardRenderer {
     var playing = !state.Over && troop.Player == state.CurrentPlayerId;
     var spent = playing && !state.HasMovesLeft(state.HeadOf(pos));
     return new PieceLook(
-      troop.Raw, troop.Type, troop.Player, state.TribeOf(troop.Player), player?.TeamId ?? 0, spent, playing && !spent && state.IsMyTurn, state.GetTroopStatus(pos),
+      troop.Raw, troop.Type, troop.Player, state.EditionOf(troop.Player), player?.TeamId ?? 0, spent, playing && !spent && state.IsMyTurn, state.GetTroopStatus(pos),
       StandingPlace(state, pos), StandingYaw(state, pos, troop.Type), ModelLibrary.IsNavalUnit(troop.Type) && (IsSea(state.Grid[pos].Kind) || IsWet(state, pos)),
       IsWet(state, pos) && !ModelLibrary.IsNavalUnit(troop.Type) && !ModelLibrary.IsFlyingUnit(troop.Type),
       state.GetTroopNote(pos) is { Dragged: true, Tail: 0 }, state.Over ? 1f : Combat.CoverAt(state, pos), state.KitOf(troop.Player).Stand);
@@ -131,7 +131,7 @@ public partial class BoardRenderer {
     var foam = look.Wades ? Ring(look) : null;
     if (foam != null) pivot.AddChild(foam);
 
-    var ring = Mathf.Max(1f, _models.RingSize(look.Type));
+    var ring = Mathf.Max(1f, _models.RingSize(look.Type, look.Edition));
     // These two don't shine through the piece as the other markers do: its face is right in front of them.
     if (look.Ready) Surround(root, "markers/ready", _readyColor, "ready", ring);
     if (look.TeamId is >= 1 and <= 4) Surround(root, "markers/team", TeamColor(look.TeamId), "solid", ring);
@@ -143,12 +143,12 @@ public partial class BoardRenderer {
     if (look.Status.HasFlag(TroopStatusFlags.Boosted)) Surround(root, "fx/boosted", color, "dagger");
     if (look.Status.HasFlag(TroopStatusFlags.Bubbled)) root.AddChild(_models["fx/bubble"].Place(color, material: LoadMaterial(BUBBLE_MATERIAL), castShadow: false));
 
-    var dial = state.Over ? null : Dial(look.Type, HealthAt(state, pos, troop), state.MaxHpAt(pos), healthBefore);
+    var dial = state.Over ? null : Dial(look.Type, HealthAt(state, pos, troop), state.MaxHpAt(pos), healthBefore, look.Edition);
     if (dial != null) root.AddChild(dial.Node);
 
     _troopsRoot.AddChild(root);
     var piece = _pieces[pos] = new Piece(root, pivot, figure, look) { Foam = foam, Dial = dial, Cover = cover };
-    _badges?.SetPiece(pos, new BoardBadges.Figure(look.Place, _models.UnitHeight(look.Type, look.Tribe) * PIECE_SIZE, ring, dial != null));
+    _badges?.SetPiece(pos, new BoardBadges.Figure(look.Place, _models.UnitHeight(look.Type, look.Edition) * PIECE_SIZE, ring, dial != null));
     // Only a wound has to wait for somebody to make it.
     if (dial != null) Settle(piece, now: dial.Goal > dial.Health);
   }
@@ -164,9 +164,9 @@ public partial class BoardRenderer {
 
   private (Node3D Pivot, Node3D Figure) Figurine(PieceLook look) {
     var material = LoadMaterial(ModelLibrary.IsStealthyUnit(look.Type) ? STEALTH_MATERIAL : FIGURINE_MATERIAL);
-    var figure = _models.PlaceUnit(look.Type, look.Tribe, ColorOf(look.Player), look.Spent, material, Crests.StandOf(new Kit { Stand = look.Stand }));
+    var figure = _models.PlaceUnit(look.Type, look.Edition, ColorOf(look.Player), look.Spent, material, Crests.StandOf(new Kit { Stand = look.Stand }));
     if (look.IsTail) {
-      var tail = _models["units/tail"].Place(ColorOf(look.Player), look.Spent, material);
+      var tail = _models[ModelLibrary.BodyFile("units/tail", look.Edition)].Place(ColorOf(look.Player), look.Spent, material);
       tail.Position = new Vector3(0f, 0f, -SEGMENT_END);
       figure.AddChild(tail);
     }
@@ -181,7 +181,7 @@ public partial class BoardRenderer {
 
   /// <summary>The foam around the base of a piece that stands in the water.</summary>
   private Node3D? Ring(PieceLook look) {
-    if (_models[ModelLibrary.UnitFile(look.Type)].Foam is not { } foam) return null;
+    if (_models[ModelLibrary.UnitFile(look.Type, look.Edition)].Foam is not { } foam) return null;
     var ring = foam.Place(Colors.White, castShadow: false);
     ring.Scale = new Vector3(PIECE_SIZE, PIECE_SIZE, PIECE_SIZE);
     ring.Position = new Vector3(0f, DIP - (WADE * PIECE_SIZE), 0f);
@@ -273,7 +273,7 @@ public partial class BoardRenderer {
   }
 
   private float PieceTop(ClientGameState state, Vector2I pos) {
-    if (_pieces.TryGetValue(pos, out var piece)) return _models.UnitHeight(piece.Look.Type, piece.Look.Tribe) * PIECE_SIZE;
+    if (_pieces.TryGetValue(pos, out var piece)) return _models.UnitHeight(piece.Look.Type, piece.Look.Edition) * PIECE_SIZE;
     var troop = state.IsInside(pos) ? state.Troops[pos] : default;
     return troop.IsValid() ? _models.UnitHeight(troop.Type, TribeType.Imperius) * PIECE_SIZE : 0.55f;
   }

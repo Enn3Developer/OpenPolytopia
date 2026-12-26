@@ -30,6 +30,7 @@ public partial class NetworkNode {
       // Whatever was known about the others is not true any more.
       _versus.Clear();
       OnEnding?.Invoke(packet);
+      if (packet.Medals.Count > 0) RequestMedals();
     });
     _dispatcher.Register<HeadToHeadPacket>((_, packet) => {
       foreach (var versus in packet.Versus) _versus[versus.AccountId] = versus;
@@ -39,6 +40,14 @@ public partial class NetworkNode {
 
   /// <param name="looking">Whether the shelf is in front of the player: the next time nothing that is there now will be new.</param>
   public void RequestMedals(bool looking = false) => Send(new GetMedalsPacket { Looking = looking });
+  /// <summary>Tells the server that the key to the box of a tribe has been turned.</summary>
+  public void OpenBox(TribeType tribe) {
+    if (_medals?.Medals.Find(medal => medal.Medal == Editions.KeyOf(tribe)) is not { } key) return;
+    key.IsNew = false;
+    Send(new OpenBoxPacket { Tribe = (uint)tribe });
+    OnMedals?.Invoke(_medals!);
+  }
+
   /// <summary>Asks how a match that is over went.</summary>
   public void RequestEnding(ulong gameId) => Send(new GetEndingPacket { GameId = gameId });
 

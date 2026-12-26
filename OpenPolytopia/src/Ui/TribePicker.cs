@@ -128,7 +128,7 @@ internal sealed partial class TribePicker : Control {
     card.Explains(() => Almanac.IdOf(tribe));
 
     var disc = owner != null ? UiTheme.PaperEdge : _color;
-    var medallion = new Medallion(HEAD, disc, PortraitStudio.Head(tribe, _color)).Centered();
+    var medallion = new Medallion(HEAD, disc, PortraitStudio.Head(new Edition(tribe, MySet.Kit), _color)).Centered();
     var content = Ui.Column(1, medallion, Ui.Text(TechCatalog.TribeName(tribe), "CardName", align: HorizontalAlignment.Center));
     if (owner != null) content.Modulate = new Color(1f, 1f, 1f, 0.5f);
     card.AddChild(content);
@@ -145,7 +145,7 @@ internal sealed partial class TribePicker : Control {
   }
 
   private void Describe(TribeType tribe) {
-    (_portrait.Disc, _portrait.Portrait) = (_color, PortraitStudio.Head(tribe, _color));
+    (_portrait.Disc, _portrait.Portrait) = (_color, PortraitStudio.Head(new Edition(tribe, MySet.Kit), _color));
     _name.Text = TechCatalog.TribeName(tribe);
     _story.Text = TechCatalog.TribeStory(tribe);
     if (_tribes[tribe] is { } data) {
@@ -172,7 +172,7 @@ internal sealed partial class TribePicker : Control {
   }
 
   private TextureRect Unit(TroopType type, TribeType tribe, float size) {
-    var picture = Ui.Picture(PortraitStudio.Unit(type, tribe, _color), size, size);
+    var picture = Ui.Picture(PortraitStudio.Unit(type, new Edition(tribe, MySet.Kit), _color), size, size);
     (picture.MouseFilter, picture.TooltipText) = (MouseFilterEnum.Pass, TechCatalog.TroopDisplayName(type));
     return picture;
   }

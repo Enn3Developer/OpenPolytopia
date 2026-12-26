@@ -57,6 +57,8 @@ public abstract partial class TinyStage : Control {
   /// <summary>Goes on for a while. Returns whether there is still something moving.</summary>
   protected abstract bool Move(float delta);
 
+  protected PieceModel Model(string name) => _models[name];
+
   protected Node3D Bring(string model, Color color) {
     var piece = _models[model].Place(color);
     _set.AddChild(piece);

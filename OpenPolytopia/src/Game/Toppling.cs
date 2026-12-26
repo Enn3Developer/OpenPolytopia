@@ -27,10 +27,10 @@ internal sealed class Silhouette {
 
   /// <param name="models">Where its model is.</param>
   /// <param name="type">Which unit.</param>
-  /// <param name="tribe">Whose head it wears.</param>
+  /// <param name="edition">Whose head it wears, and whose body it has.</param>
   /// <param name="size">How big the model is on the board.</param>
-  public Silhouette(ModelLibrary models, TroopType type, TribeType tribe, float size) {
-    var body = models[ModelLibrary.UnitFile(type)];
+  public Silhouette(ModelLibrary models, TroopType type, Edition edition, float size) {
+    var body = models[ModelLibrary.UnitFile(type, edition)];
     var box = BoxOf(body, Transform3D.Identity);
     var (stand, half) = (ModelLibrary.IsLongUnit(type) ? _long : _round, box.Size * 0.5f);
     var foot = ModelLibrary.IsNavalUnit(type) ? new Vector2(half.X * 0.7f, half.Z * 0.7f) : stand;
@@ -38,7 +38,7 @@ internal sealed class Silhouette {
 
     Add(box.Position.Y, foot.X, foot.Y);
     if (body.Sockets.TryGetValue("head", out var neck)) {
-      var head = BoxOf(models["heads/" + ModelLibrary.TribeFile(tribe)], neck);
+      var head = BoxOf(models["heads/" + edition.File], neck);
       var (middle, wide) = (head.GetCenter(), head.Size * 0.5f);
       Add(neck.Origin.Y * 0.8f, 0.16f, 0.16f);
       Add(middle.Y, wide.X * 0.88f, wide.Z * 0.88f, middle);
@@ -48,7 +48,7 @@ internal sealed class Silhouette {
       Add(box.Position.Y + (box.Size.Y * 0.5f), half.X * 0.8f, half.Z * 0.8f);
       Add(box.Position.Y + (box.Size.Y * 0.9f), half.X * 0.4f, half.Z * 0.4f);
     }
-    Height = models.UnitHeight(type, tribe) * size;
+    Height = models.UnitHeight(type, edition) * size;
     (Foot, Weight) = (foot.X * size, Height * 0.4f);
   }
 

@@ -411,10 +411,10 @@ public partial class GameHud : CanvasLayer {
       _ => ("Super Unit", $"A {TechCatalog.TroopDisplayName(SuperUnit())} joins you", "Park", "+1 coin every turn, +250 points"),
     };
 
-    var tribe = (TribeType)(_lastState?.MyPlayer?.Tribe ?? (uint)TribeType.Imperius);
+    var edition = _lastState?.EditionOf(_lastState.MyPlayerId) ?? TribeType.Imperius;
     var color = _lastState is { } match ? match.ColorOf(match.MyPlayerId) : MySet.Color;
-    _rewardCards[0].Show(t0, d0, Portraits.Reward(level, 0, tribe, color, SuperUnit()));
-    _rewardCards[1].Show(t1, d1, Portraits.Reward(level, 1, tribe, color));
+    _rewardCards[0].Show(t0, d0, Portraits.Reward(level, 0, edition, color, SuperUnit()));
+    _rewardCards[1].Show(t1, d1, Portraits.Reward(level, 1, edition, color));
     _cityRewardOverlay.Visible = true;
   }
 

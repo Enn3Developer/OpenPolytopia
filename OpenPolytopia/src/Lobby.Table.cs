@@ -234,7 +234,7 @@ public partial class Lobby {
   private Control Seat(LobbyData table, LobbyPlayerData player, bool decides, SeatSize size) {
     var color = SeatColor(table, player);
     var mine = player.PlayerId == _network.PlayerId;
-    var portrait = new Medallion(size.Head, color, PortraitStudio.Head((TribeType)player.Tribe, color));
+    var portrait = new Medallion(size.Head, color, PortraitStudio.Head(Edition.Of(player), color));
     if (!player.Online) portrait.Modulate = new Color(1f, 1f, 1f, 0.45f);
     var head = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
     head.AddChild(portrait);

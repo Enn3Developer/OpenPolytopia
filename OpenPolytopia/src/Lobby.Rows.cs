@@ -70,7 +70,7 @@ public partial class Lobby {
     var mine = table[_network.PlayerId] != null;
     var heads = Ui.Row(-9);
     foreach (var player in table.Players.Take(HEADS_SHOWN)) {
-      var head = new Medallion(44f, SeatColor(table, player), PortraitStudio.Head((TribeType)player.Tribe, SeatColor(table, player)));
+      var head = new Medallion(44f, SeatColor(table, player), PortraitStudio.Head(Edition.Of(player), SeatColor(table, player)));
       if (!player.Online) head.Modulate = new Color(1f, 1f, 1f, 0.45f);
       heads.AddChild(head);
     }

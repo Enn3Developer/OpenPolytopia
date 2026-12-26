@@ -94,7 +94,8 @@ public static class MySet {
   private static (Kit Kit, long ChangedAt)? Newest() {
     var file = Open();
     IEnumerable<(Kit Kit, long ChangedAt)?> all = file.GetSections().Select(owner => Read(file, owner));
-    return all.Where(set => set != null).MaxBy(set => set!.Value.ChangedAt);
+    // Keys stay where they have been earned: what comes along are the paints.
+    return all.Where(set => set != null).MaxBy(set => set!.Value.ChangedAt) is { } newest ? (newest.Kit with { Special = 0 }, newest.ChangedAt) : null;
   }
 
   private static void Keep(Kit kit, long changedAt) {

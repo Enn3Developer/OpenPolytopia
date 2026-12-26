@@ -43,7 +43,7 @@ public partial class BoardRenderer {
       piece.AddChild(Figurine(look).Pivot);
       var isLong = ModelLibrary.IsLongUnit(look.Type) || ModelLibrary.IsNavalUnit(look.Type);
       var roll = (isLong ? 0.22f : Mathf.Lerp(0.8f, 1.7f, chance.NextSingle())) * (chance.Next(2) == 0 ? 1f : -1f);
-      var (shape, way) = (new Silhouette(_models, look.Type, look.Tribe, PIECE_SIZE), WayDown(look, pos, from, isLong, chance));
+      var (shape, way) = (new Silhouette(_models, look.Type, look.Edition, PIECE_SIZE), WayDown(look, pos, from, isLong, chance));
       // From a mountain or from the coast its head ends up lower than its foot.
       var drop = look.Place.Y - HeightOf(look.Place + (way * shape.Height * 0.8f));
       Act.Drop(piece, new Toppling(shape, look.Yaw, way, roll, drop), i * step);

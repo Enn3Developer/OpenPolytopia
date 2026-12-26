@@ -61,13 +61,13 @@ public sealed partial class BoxLid : Control {
 
   /// <summary>Asks for a player, who takes the lid away when nobody else is looking.</summary>
   /// <param name="name">Who has to play.</param>
-  /// <param name="tribe">Their tribe.</param>
+  /// <param name="edition">Their tribe, and which pieces it has.</param>
   /// <param name="color">Their color.</param>
   /// <param name="turn">The turn of the match.</param>
   /// <param name="taken">Called when they are there.</param>
   /// <param name="falls">Whether everybody sees it fall, or it's already there.</param>
-  public void Ask(string name, TribeType tribe, Color color, uint turn, Action taken, bool falls) {
-    (_head.Disc, _head.Portrait) = (color, PortraitStudio.Head(tribe, color));
+  public void Ask(string name, Edition edition, Color color, uint turn, Action taken, bool falls) {
+    (_head.Disc, _head.Portrait) = (color, PortraitStudio.Head(edition, color));
     (_name.Text, _words.Text) = (name, $"Turn {turn} is yours. Everybody else looks away!");
     (_ready.Text, _ready.Disabled, _leave.Disabled, _taken) = ($"I'm {name}", true, false, taken);
     _ready.TooltipText = "Enter";

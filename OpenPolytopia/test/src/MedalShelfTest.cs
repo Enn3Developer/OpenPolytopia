@@ -27,7 +27,7 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestEveryMedalHasItsWordsAndItsModel() {
-    MedalCatalog.All.Select(sheet => sheet.Medal).ShouldBe(Enum.GetValues<Medal>(), "They hang in this order");
+    MedalCatalog.All.Select(sheet => sheet.Medal).ShouldBe(Enum.GetValues<Medal>().Where(medal => !Editions.IsKey(medal)), "They hang in this order");
     MedalCatalog.All.Select(sheet => sheet.Name).ShouldBeUnique();
     foreach (var sheet in MedalCatalog.All) {
       foreach (var model in (string[])[sheet.Model, $"medals/strap_{sheet.Ribbon}", $"medals/tip_{sheet.Ribbon}"]) ResourceLoader.Exists($"res://assets/models/{model}.glb").ShouldBeTrue(model);
@@ -120,7 +120,7 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
   public void TestTheMissingOnesTellHowAndHowFar() => WithShelf((shelf, spot) => {
     shelf.Show(new MedalsPacket { Matches = 12, Streak = 3, Tribes = [new TribeWins { Tribe = 1, Wins = 2 }, new TribeWins { Tribe = 4, Wins = 1 }] });
     shelf.Count.ShouldBe(0);
-    foreach (var medal in Enum.GetValues<Medal>()) {
+    foreach (var medal in MedalCatalog.All.Select(sheet => sheet.Medal)) {
       if (MedalRules.IsSecret(medal)) spot(medal).TooltipText.ShouldNotContain(MedalCatalog.Of(medal).Name);
       else spot(medal).TooltipText.ShouldStartWith($"{MedalCatalog.Of(medal).Name}\n{MedalCatalog.Of(medal).Hint}");
     }
@@ -133,7 +133,7 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
   public void TestEveryPegIsOnTheShelf() => WithShelf((shelf, spot) => {
     foreach (var width in (float[])[620f, 840f, 1200f]) {
       shelf.Size = new Vector2(width, 234f);
-      var spots = Enum.GetValues<Medal>().Select(medal => new Rect2(spot(medal).Position, spot(medal).Size)).ToList();
+      var spots = MedalCatalog.All.Select(sheet => new Rect2(spot(sheet.Medal).Position, spot(sheet.Medal).Size)).ToList();
       foreach (var place in spots) new Rect2(Vector2.Zero, shelf.Size).Grow(1f).Encloses(place).ShouldBeTrue($"{width}: {place}");
       for (var i = 0; i < spots.Count; i++) spots.Skip(i + 1).ShouldAllBe(other => !other.Grow(-2f).Intersects(spots[i]), "The pointer has to know which one it's on");
     }

@@ -30,7 +30,7 @@ public sealed partial class SetStage : TinyStage {
     public float Time { get; set; }
   }
 
-  private readonly TribeType _tribe;
+  private readonly Edition _edition;
   private readonly List<Actor> _actors = [];
   private readonly List<Splash> _splashes = [];
   private Node3D _disc = null!;
@@ -43,7 +43,7 @@ public sealed partial class SetStage : TinyStage {
   public SetStage() : this(TribeType.Imperius, default, Colors.White) { }
 
   public SetStage(TribeType tribe, Kit kit, Color color) : base(new Room(225f, 225f, 264f, 214f), SCALE, PITCH, AIM) {
-    (_tribe, _look) = (tribe, new Look(kit, color));
+    (_edition, _look) = (new Edition(tribe, kit), new Look(kit, color));
     CustomMinimumSize = new Vector2(430f, 424f);
     MouseFilter = MouseFilterEnum.Stop;
     MouseDefaultCursorShape = CursorShape.Drag;
@@ -143,27 +143,6 @@ public sealed partial class SetStage : TinyStage {
 
   // Who is on the table --------------------------------------------------------------------------------------------------------------
 
-  /// <summary>Something that swings around the place where it wants to be, until it comes to rest there. It's the same however often one looks.</summary>
-  /// <param name="pace">How fast it swings.</param>
-  /// <param name="loss">How soon it stops.</param>
-  private struct Spring(float pace, float loss) {
-    public float Value, Speed;
-
-    public void Move(float delta, float goal = 0f) {
-      var way = Value - goal;
-      var (sin, cos) = (Mathf.Sin(pace * delta), Mathf.Cos(pace * delta));
-      var (left, swing) = (Mathf.Exp(-loss * delta), (Speed + (loss * way)) / pace);
-      (Value, Speed) = (goal + (left * ((way * cos) + (swing * sin))), left * ((Speed * cos) - (((loss * swing) + (pace * way)) * sin)));
-    }
-
-    /// <summary>Whether nobody could see it move any more. Then it doesn't.</summary>
-    public bool Rests(float goal = 0f) {
-      if (Mathf.Abs(Value - goal) > 0.002f || Mathf.Abs(Speed) > 0.03f) return false;
-      (Value, Speed) = (goal, 0f);
-      return true;
-    }
-  }
-
   /// <summary>A piece. It looks the way it does until something happens to it.</summary>
   private abstract class Actor(SetStage stage, Vector3 place, float yaw, float size) {
     private Node3D? _drop;
@@ -235,7 +214,7 @@ public sealed partial class SetStage : TinyStage {
 
   private sealed class Hall(SetStage stage, Vector3 place) : Actor(stage, place, 0f, 1.15f) {
     protected override Vector3 Mark => new(0f, 0.53f, 0f);
-    protected override Node3D Make(ModelLibrary models, Look look) => models[$"cities/{ModelLibrary.TribeFile(Stage._tribe)}_hall"].Place(look.Color);
+    protected override Node3D Make(ModelLibrary models, Look look) => models[$"cities/{Stage._edition.File}_hall"].Place(look.Color);
   }
 
   /// <summary>A unit. It jumps to get another stand, and dances when somebody wants to see that.</summary>
@@ -253,7 +232,7 @@ public sealed partial class SetStage : TinyStage {
 
     protected override Vector3 Mark => new(0f, height * 0.8f, 0f);
     protected override Kit Part(Kit kit) => new() { Stand = kit.Stand };
-    protected override Node3D Make(ModelLibrary models, Look look) => models.PlaceUnit(type, Stage._tribe, look.Color, stand: Crests.StandOf(look.Kit));
+    protected override Node3D Make(ModelLibrary models, Look look) => models.PlaceUnit(type, Stage._edition, look.Color, stand: Crests.StandOf(look.Kit));
     public override bool IsBusy => base.IsBusy || _jumps;
 
     protected override void Change() {

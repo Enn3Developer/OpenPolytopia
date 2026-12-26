@@ -45,9 +45,9 @@ public partial class BoardRenderer {
     state.MaxHpAt(pos) is > 0 and var most ? Mathf.Clamp((float)troop.Hp / most, 0f, 1f) : 1f;
 
   /// <summary>A dial that fits around the stand of a kind of unit.</summary>
-  internal static HealthDial MakeDial(ModelLibrary models, TroopType type, uint maxHp, float health) {
+  internal static HealthDial MakeDial(ModelLibrary models, TroopType type, uint maxHp, float health, Edition edition = default) {
     var node = models["markers/dial"].Place(Colors.White, material: GD.Load<Material>(DIAL_MATERIAL), castShadow: false);
-    var size = models.RingSize(type);
+    var size = models.RingSize(type, edition);
     node.Scale = new Vector3(size, 1f, size);
     var bands = new List<GeometryInstance3D>();
     CollectMeshes(node, bands);
@@ -62,10 +62,11 @@ public partial class BoardRenderer {
   /// <param name="health">How much is left.</param>
   /// <param name="maxHp">How much there could be.</param>
   /// <param name="before">What could be seen until now, if anything.</param>
-  private HealthDial? Dial(TroopType type, float health, uint maxHp, float? before) {
+  /// <param name="edition">Which of its bodies it goes around.</param>
+  private HealthDial? Dial(TroopType type, float health, uint maxHp, float? before, Edition edition) {
     var shown = before is { } was && Pace < BLUR ? was : health;
     if (health >= 1f && shown >= 1f) return null;
-    var dial = MakeDial(_models, type, maxHp, shown);
+    var dial = MakeDial(_models, type, maxHp, shown, edition);
     dial.Goal = health;
     // Until the blow lands nobody is hurt.
     dial.Node.Visible = shown < 1f;

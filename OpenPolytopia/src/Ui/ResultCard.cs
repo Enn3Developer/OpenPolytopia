@@ -59,7 +59,7 @@ internal sealed partial class ResultCard : Control {
     Lay(Ui.Text(land, "Strong", UiTheme.InkSoft).Sized(20), new Vector2(INSIDE + 27f, 114f), new Vector2(560f, 28f));
 
     var left = new Vector2(INSIDE + 26f, 164f);
-    Lay(new Medallion(HEAD, color, PortraitStudio.Head(tribe, color)), left, new Vector2(HEAD, HEAD));
+    Lay(new Medallion(HEAD, color, PortraitStudio.Head(new Edition(tribe, MySet.Kit), color)), left, new Vector2(HEAD, HEAD));
     Lay(Ui.Picture(Crests.Picture(MySet.Kit, color), ARMS, ARMS), left + new Vector2(-ARMS * 0.24f, HEAD - (ARMS * 0.98f)), new Vector2(ARMS, ARMS));
     var points = Ui.Text(today.MyScore.ToString("N0", CultureInfo.InvariantCulture), "Display");
     Lay(points, left + new Vector2(HEAD + 16f, 4f), new Vector2(180f, 72f));

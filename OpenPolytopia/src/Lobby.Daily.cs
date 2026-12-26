@@ -89,7 +89,7 @@ public partial class Lobby {
     Ui.Clear(_dailyLevel);
     var (level, tone) = LevelOf(today.Difficulty);
     _dailyLevel.AddChild(Ui.Pill(level, tone));
-    (_dailyHead.Disc, _dailyHead.Portrait) = (MyColor, PortraitStudio.Head(tribe, MyColor));
+    (_dailyHead.Disc, _dailyHead.Portrait) = (MyColor, PortraitStudio.Head(new Edition(tribe, MySet.Kit), MyColor));
     _daily.TooltipText = $"One try each, {today.Turns} turns\n{List(today.Rivals.Split(", "))}";
     var played = today.MyPlace > 0;
     (_dailyButton.Visible, _dailyButton.Disabled, _dailyButton.Text) = (!played, false, today.GameId != 0 ? "Go on" : "Play");

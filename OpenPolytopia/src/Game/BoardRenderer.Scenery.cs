@@ -444,11 +444,14 @@ public partial class BoardRenderer {
     var floor = new Vector3(0f, PLAZA_Y, 0f);
     Put(site, "cities/plaza", tint: color, seed: QuietSeed(site.Hash), shadow: false);
     var hall = Mathf.Min(0.90f + (city.Level * 0.045f), 1.16f);
-    Put(site, $"cities/{site.Biome}_hall", floor + new Vector3(-0.17f, 0f, -0.17f), size: hall, tint: color);
+    // Whoever takes a city from somebody else takes it as it is; at home people live the way they always did.
+    var owner = site.State.EditionOf((uint)city.Owner);
+    var edition = owner.Tribe == site.Tile.Biome ? owner : site.Tile.Biome;
+    Put(site, $"cities/{edition.File}_hall", floor + new Vector3(-0.17f, 0f, -0.17f), size: hall, tint: color);
     var houses = Math.Min(city.Level, _lots.Length);
     for (var i = 0; i < houses; i++) {
       var (x, size, z) = _lots[i];
-      Put(site, $"cities/{site.Biome}_house", floor + new Vector3(x, 0f, z), size: size, tint: color, seed: Chance(site.Hash, 40 + i));
+      Put(site, $"cities/{edition.File}_house", floor + new Vector3(x, 0f, z), size: size, tint: color, seed: Chance(site.Hash, 40 + i));
     }
 
     if (city.Wall) Put(site, "cities/wall", tint: color);

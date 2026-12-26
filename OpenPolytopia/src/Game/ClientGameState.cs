@@ -539,6 +539,9 @@ public partial class ClientGameState : IMatch {
   public uint GetBuiltTurn(Vector2I pos) =>
     IsInside(pos) && Grid.GridPositionToIndex(pos) is var index && index < _builtTurns.Length ? _builtTurns[index] : 0;
 
+  /// <summary>Which pieces a player has.</summary>
+  public Edition EditionOf(uint playerId) => GetPlayer(playerId) is { } player ? Edition.Of(player) : TribeType.Imperius;
+
   public TribeType TribeOf(uint playerId) =>
     GetPlayer(playerId) is { } player ? (TribeType)player.Tribe : TribeType.Imperius;
 
