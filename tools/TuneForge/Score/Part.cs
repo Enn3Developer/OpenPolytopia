@@ -44,20 +44,29 @@ public sealed class Part(string name, Voice voice, int beatsPerBar, Seat seat, d
   /// over one of their neighbors.
   /// </summary>
   public double Pedal { get; init; }
+  /// <summary>Seconds that each of the quick notes before another one takes: less is a cut, more is a sigh.</summary>
+  public double Grace { get; init; } = 0.07;
+  /// <summary>
+  /// Seconds that go by before whoever blows or bows has to start again, which happens after the first long note from there
+  /// on; 0 for those who never have to, because they pluck or strike.
+  /// </summary>
+  public double Breath { get; init; }
   /// <summary>Whether its notes are part of the harmony; those of a drum are not.</summary>
   public bool IsPitched => Role != Role.Beat;
 
-  /// <summary>Writes a line of music that starts on a bar, as described in <see cref="Notation"/>.</summary>
-  public Part Play(int bar, string line, double force = 1) {
-    _notes.AddRange(Notation.Read(line, bar, beatsPerBar).Select(n => n with { Force = n.Force * force }));
+  /// <summary>
+  /// Writes a line of music that starts on a bar, as described in <see cref="Notation"/>. The scale is only there for the runs.
+  /// </summary>
+  public Part Play(int bar, string line, double force = 1, string scale = "") {
+    _notes.AddRange(Notation.Read(line, bar, beatsPerBar, scale).Select(n => n with { Force = n.Force * force }));
     return this;
   }
 
   /// <summary>
   /// Breaks chords into single notes. A pattern such as <c>1 3 4 5 4 3</c> says which note of the chord comes at each step,
-  /// counting from the lowest; <c>.</c> is a rest and several digits are played together. Notes ring until their string is
-  /// needed again or the chord changes, or for one more bar after a <c>~</c>. With more than one pattern, separated by
-  /// <c>|</c>, they take turns.
+  /// counting from the lowest; <c>.</c> is a rest and several digits are played together, from the lowest up or, after a
+  /// <c>^</c>, from the highest down. Notes ring until their string is needed again or the chord changes, or for one more bar
+  /// after a <c>~</c>. With more than one pattern, separated by <c>|</c>, they take turns.
   /// </summary>
   public Part Pick(int bar, int stepsPerBeat, string patterns, string chords, double force = 1) {
     var turns = patterns.Split('|', StringSplitOptions.TrimEntries)
@@ -76,7 +85,7 @@ public sealed class Part(string name, Voice voice, int beatsPerBar, Seat seat, d
           // The thumb is stronger than the fingers, and the last of them brings out the top of the chord.
           var finger = digit == '1' ? 1.06 : digit - '0' == strings.Length ? 0.95 : 0.84;
           var pitch = strings[Math.Min(digit - '1', strings.Length - 1)];
-          _notes.Add(new Written(beat + ((double)i / stepsPerBeat), length, pitch, force * strength * finger));
+          _notes.Add(new Written(beat + ((double)i / stepsPerBeat), length, pitch, force * strength * finger) { IsUpstroke = steps[i].Contains('^') });
         }
       }
       beat += (double)steps.Length / stepsPerBeat;

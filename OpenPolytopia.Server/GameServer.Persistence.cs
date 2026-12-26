@@ -13,10 +13,12 @@ public partial class GameServer {
   /// <summary>The only thing that doesn't belong to a lobby or to a match, as the database has it.</summary>
   private string? _savedServer;
   private readonly Dictionary<uint, string> _pendingRenames = new();
+  private readonly Dictionary<uint, (Kit Kit, long ChangedAt)> _pendingKits = new();
 
   private sealed record SavedSession(ulong Id, GameSnapshot Game, Dictionary<int, uint> Accounts,
     Dictionary<int, string> Names, TurnClockState? Clock, List<OldReplayFrame>? ReplayFrames = null,
-    byte[]? Recording = null, string? Name = null, int? Day = null);
+    byte[]? Recording = null, string? Name = null, int? Day = null, Dictionary<int, byte>? Paints = null, Dictionary<int, Kit>? Kits = null,
+    Dictionary<uint, string>? CityNames = null);
   private sealed record SavedServer(int Version, ulong NextLobbyId, int Box = 0);
 
   /// <summary>
@@ -26,7 +28,7 @@ public partial class GameServer {
   public Action<string>? OnForgotten { get; init; }
 
   private static SavedSession SaveSession(GameSession s) => new(s.Id, s.Game.ToSnapshot(), new(s.Accounts), new(s.Names),
-    s.Clock?.ToSnapshot(), Recording: s.Recording, Name: s.Name, Day: s.Day);
+    s.Clock?.ToSnapshot(), Recording: s.Recording, Name: s.Name, Day: s.Day, Paints: new(s.Paints), Kits: new(s.Kits), CityNames: new(s.CityNames));
   private static string Write(GameSession session) => JsonSerializer.Serialize(SaveSession(session), _json);
   private static string Write(LobbyData lobby) => JsonSerializer.Serialize(lobby, _json);
   private static T Read<T>(string row) => JsonSerializer.Deserialize<T>(row, _json) ?? throw new InvalidDataException("Empty saved state");
@@ -73,6 +75,7 @@ public partial class GameServer {
       Lobbies = _lobbyManager.Rows.Changes(Write),
       Games = _gameManager.Rows.Changes(Write),
       Renames = _pendingRenames,
+      Kits = _pendingKits,
       // The recording of a finished match has a place of its own.
       CompletedGames = [.. over.Select(s => new ArchivedGame(s.Id,
         JsonSerializer.Serialize(SaveSession(s) with { Recording = null }, _json), [.. s.Accounts.Values]))],
@@ -94,7 +97,7 @@ public partial class GameServer {
     var troops = new TroopManager(saved.Game.GridSize);
     troops.RegisterTroops(_gameData.TroopsSerializedData);
     var game = Game.Restore(saved.Game, troops, _gameData.Tribes, _gameData.Buildings, _gameData.TechTreeDefinition);
-    var session = new GameSession(saved.Id, game, saved.Accounts, saved.Names) { Name = saved.Name ?? "", Day = saved.Day };
+    var session = new GameSession(saved.Id, game, saved.Accounts, saved.Names, saved.Paints, saved.Kits, saved.CityNames) { Name = saved.Name ?? "", Day = saved.Day };
     session.ResumeRecording(saved.Recording, saved.ReplayFrames);
     if (saved.Clock != null) session.Clock = TurnClock.FromSnapshot(saved.Clock);
     else if (!game.Over) {
@@ -106,8 +109,12 @@ public partial class GameServer {
     return session;
   }
 
+  /// <summary>
+  /// The match that somebody is talking about. Only whoever plays in it takes it: what was taken goes back to its row when something goes wrong,
+  /// and nobody else may do that to a match.
+  /// </summary>
   private GameSession? FindSession(ulong id, uint accountId) {
-    if (_gameManager[id] is { } active) return active;
+    if (_gameManager.Look(id) is { } active) return active.PlayerIdOfAccount(accountId) == 0 ? active : _gameManager[id];
     if (_store.LoadCompletedGame(id, accountId) is not { } json) return null;
     var session = RestoreSession(Read<SavedSession>(json));
     return session.Game.Over ? session : throw new InvalidDataException("Archived game is still active");
@@ -155,6 +162,7 @@ public partial class GameServer {
     finally {
       _outbox.Clear();
       _pendingRenames.Clear();
+      _pendingKits.Clear();
       _stateLock.Release();
     }
   }

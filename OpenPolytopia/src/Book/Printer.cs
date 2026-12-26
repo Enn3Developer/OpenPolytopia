@@ -16,7 +16,7 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
   /// <summary>Longer names and meanings than this are written one after the other, and not in two columns.</summary>
   private const int SHORT_NAME = 14, SHORT_MEANING = 90;
   private const int COLUMNS = 5, BRANCHES = 4;
-  private const float CHIP_HEIGHT = 54f, CHIP_PICTURE = 46f, CELL_PICTURE = 60f, CELL_HEIGHT = 97f, LARGE_CELL = 122f, SHORT_CELL = 80f, FILM_STRIP = 142f;
+  private const float LESSON = 50f, CHIP_HEIGHT = 54f, CHIP_PICTURE = 46f, CELL_PICTURE = 60f, CELL_HEIGHT = 97f, LARGE_CELL = 122f, SHORT_CELL = 80f, FILM_STRIP = 142f;
 
   private static readonly CarvedBox _chip = Flat(UiTheme.PaperShade), _chipHot = Flat(Color.FromHtml("#FBE3A6")), _chipDown = Flat(Color.FromHtml("#F0CF82"));
   private static readonly CarvedBox _cellHot = Flat(Color.FromHtml("#FBE9BC"));
@@ -137,11 +137,11 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
     return Ui.Column(-3, value, Ui.Text(measure.Name, "Caption", align: HorizontalAlignment.Center)).Grow();
   })]);
 
-  private static HFlowContainer KeyCaps((string Key, string Meaning)[] keys) {
+  private static HFlowContainer KeyCaps((KeyCap Key, string Meaning)[] keys) {
     var row = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
     row.AddThemeConstantOverride("h_separation", 20);
     row.AddThemeConstantOverride("v_separation", 6);
-    foreach (var (key, meaning) in keys) row.AddChild(Ui.Row(8, Ui.Pill(key, UiTheme.Walnut), Ui.Text(meaning)));
+    foreach (var (key, meaning) in keys) row.AddChild(Ui.Row(8, Ui.Pill(key.ToString(), UiTheme.Walnut), Ui.Text(meaning)));
     return row;
   }
 
@@ -228,7 +228,7 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
   private Control Title() {
     var name = Ui.Text("The Rulebook", "Display", align: HorizontalAlignment.Center).Sized(52);
     var words = Ui.Paragraph("Keep it by the board. It doesn't mind crumbs.", align: HorizontalAlignment.Center).Sized(18);
-    var hint = Ui.Row(8, Ui.Pill("F1", UiTheme.Walnut), Ui.Text("or"), Ui.Pill("?", UiTheme.Walnut), Ui.Text("open it wherever you are")).Centered();
+    var hint = Ui.Row(8, Ui.Pill(Shortcuts.NameOf(Shortcut.Rulebook), UiTheme.Walnut), Ui.Text("or"), Ui.Pill("?", UiTheme.Walnut), Ui.Text("open it wherever you are")).Centered();
     return Ui.Column(10, new Control { CustomMinimumSize = new Vector2(0f, 6f) }, Ui.Picture(PortraitStudio.Wordmark(), 0f, 70f), name, Ui.Picture(_plates.Cover(), 0f, 200f).Tall(), words, hint);
   }
 
@@ -290,9 +290,9 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
   private VBoxContainer Lines(IReadOnlyList<string> lessons) => Ui.Column(4, [.. lessons.Select(id => {
     var number = Ui.Text($"{Spreads.Shared.PlaceOf(id) - Spreads.Shared.BeginningOf(Chapter.Rules)}", "Number", Chapter.Rules.PaintOf(), HorizontalAlignment.Center);
     number.CustomMinimumSize = new Vector2(30f, 0f);
-    var content = Ui.Margin(8, 0, 10, 0, Ui.Row(10, number, Ui.Token(_plates.TokenOf(id), 40f), Ui.Text(book[id]!.Name, "Strong").Sized(19)));
+    var content = Ui.Margin(8, 0, 10, 0, Ui.Row(10, number, Ui.Token(_plates.TokenOf(id), 38f), Ui.Text(book[id]!.Name, "Strong").Sized(19)));
     var row = Clickable(id, _chip);
-    row.CustomMinimumSize = new Vector2(0f, 56f);
+    row.CustomMinimumSize = new Vector2(0f, LESSON);
     row.AddChild(content);
     content.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
     return row;

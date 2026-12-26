@@ -25,9 +25,9 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
   /// <summary>Plays in a home of its own, and leaves everything as it was. Tests have to be async themselves: nobody waits for the others.</summary>
   private async Task AtHomeAsync(Func<NetworkNode, Task> play) {
     using var eyes = new EyesClosed();
-    var (profiles, database) = (Profiles.FilePath, HomeServer.FilePath);
+    var (profiles, database, sets) = (Profiles.FilePath, HomeServer.FilePath, MySet.FilePath);
     var folder = Directory.CreateTempSubdirectory("openpolytopia-home-").FullName;
-    (Profiles.FilePath, HomeServer.FilePath) = (Path.Combine(folder, "profiles.cfg"), Path.Combine(folder, "home.db"));
+    (Profiles.FilePath, HomeServer.FilePath, MySet.FilePath) = (Path.Combine(folder, "profiles.cfg"), Path.Combine(folder, "home.db"), Path.Combine(folder, "sets.cfg"));
     var network = new NetworkNode { AutoConnect = false };
     TestScene.AddChild(network);
     try {
@@ -39,7 +39,8 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
       network.Leave();
       foreach (var (field, value) in ((string, object?)[])[("_server", ServerAddress.Official), ("_profile", null), ("_away", false)]) typeof(NetworkNode).GetField(field, ANY)!.SetValue(null, value);
       network.QueueFree();
-      (Profiles.FilePath, HomeServer.FilePath) = (profiles, database);
+      (Profiles.FilePath, HomeServer.FilePath, MySet.FilePath) = (profiles, database, sets);
+      MySet.Leave();
     }
   }
 
@@ -98,6 +99,33 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
     network.TakeMissed(network.ActiveGameState!).ShouldBeNull("Once is enough");
     network.SitBack();
     (network.PlayerId, network.AccountName).ShouldBe((clara, "Clara"));
+  });
+
+  /// <summary>Whoever only comes over to play has pieces of their own, too, and the ones of the owner stay as they are.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestAFriendPaintsTheirOwnPieces() => await AtHomeAsync(async network => {
+    MySet.Paint(new Kit { Paint = 5, Symbol = CrestSymbol.Fox });
+    var hers = MySet.Kit;
+    var table = await SetTableAsync(network, 2);
+    network.SeatFriend(table, "Dario");
+    await Until(() => network.Lobbies.Any(l => l.Id == table && l.PlayersCount == 2), "Dario sits down");
+    network.StartLobby(table);
+    await Until(() => network.ActiveGameId == table, "The match has to start");
+    Kit KitOnTheBoard(uint player) => network.ActiveGameState!.Players.Single(p => p.PlayerId == player).Kit;
+    KitOnTheBoard(1).ShouldBe(hers);
+
+    var seen = network.ActiveGameState!;
+    network.SitDown(table, 2);
+    await Until(() => network.ActiveGameState != seen, "Dario sees the match");
+    MySet.Kit.ShouldBe(default, "He has never painted anything, and hers isn't his");
+    MySet.Paint(new Kit { Paint = 9, Stand = StandWood.Ebony });
+    network.SitBack();
+    await Until(() => MySet.Kit == hers, "Clara finds hers as she has left it");
+
+    seen = network.ActiveGameState!;
+    network.SitDown(table, 2);
+    await Until(() => network.ActiveGameState != seen && MySet.Kit.Stand == StandWood.Ebony, "And Dario finds his");
+    (KitOnTheBoard(1), KitOnTheBoard(2).Stand).ShouldBe((hers, StandWood.Ebony), "Their server has kept them apart, too");
   });
 
   /// <summary>A computer that sleeps loses the connection: whoever was sitting in front of it has to find everything as it was.</summary>

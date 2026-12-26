@@ -31,7 +31,7 @@ public static class MedalCatalog {
     new(Medal.NoHardFeelings, "No Hard Feelings", "Win a match against another person.", "You beat a friend. They say that it's fine. It isn't.", 'b', _navy),
     new(Medal.ChoppingBoard, "Chopping Board", "Take down thirty units in one match.", "Thirty units in one match. The board has seen things.", 'c', _green),
     new(Medal.FriendsInHighPlaces, "Friends in High Places", "Have five giants at the same time, or whatever your tribe has in their place.", "Five giants at once. This is what one sees of them from down here.", 'a', _teal),
-    new(Medal.NoTileUnturned, "No Tile Unturned", "See every single tile of a map that began under the clouds.", "You turned over every single tile. There was nothing under the last one.", 'b', _orange),
+    new(Medal.NoTileUnturned, "No Tile Unturned", "See every single tile of a map that began in the fog.", "You turned over every single tile. There was nothing under the last one.", 'b', _orange),
     new(Medal.TechTreeHugger, "Tech Tree Hugger", "Learn every technology there is in one match.", "You know everything. Please don't explain it to the others.", 'c', _red),
     new(Medal.HomeByDinner, "Home by Dinner", "Conquer everybody within fifteen turns.", "Everybody conquered, and the soup is still warm.", 'a', _navy),
     new(Medal.NotAScratch, "Not a Scratch", "Win without losing a single unit, in a match where you take down at least five.", "You won a war without losing anybody. The varnish is still perfect.", 'c', _gold),

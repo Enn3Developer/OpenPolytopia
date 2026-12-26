@@ -12,7 +12,7 @@ using Common.Network.Packets;
 using Godot;
 using Shouldly;
 
-/// <summary>Tiles that turn over, and the clouds above the ones that wait for it.</summary>
+/// <summary>Tiles that turn over.</summary>
 public class DiscoveryTest(Node testScene) : TestClass(testScene) {
   private const int SIZE = 14;
   private const uint ME = 1, ENEMY = 2;
@@ -59,6 +59,10 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
       return found;
     }
 
+    /// <summary>What the server says when somebody sits down on cities that can't be seen, or gets up again.</summary>
+    public void Smoke(params Vector2I[] cities) =>
+      State.ApplyUpdate(new GameUpdate { Players = [.. State.Players], SensedRuins = _sensed, Smoke = [.. cities.Select(Grid.GridPositionToIndex)] });
+
     /// <summary>What the server says when a piece goes from one tile to another.</summary>
     public List<uint> Move(Vector2I from, Vector2I to) {
       var (left, taken) = (Grid.GridPositionToIndex(from), Grid.GridPositionToIndex(to));
@@ -104,12 +108,40 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
     for (var left = seconds; left > 0 && board.IsProcessing(); left -= 0.05) board._Process(0.05);
   }
 
+  /// <summary>Somebody far away takes a city that nobody here has ever seen: smoke goes up from a tile that is still face down, and clears again.</summary>
+  [Test]
+  public void TestSmokeGoesUpFromTilesThatAreStillCovered() {
+    var (world, town) = (new World(3, at => Near(at, new(2, 2), 2)), new Vector2I(6, 6));
+    WithBoard(world.State, board => {
+      Wait(board, 5.0);
+      var fires = 0;
+      board.OnSmoke += () => fires++;
+      int Cotton(string batcher) => Drawn(board, batcher).Count(line => line.Contains("cotton.tres", StringComparison.Ordinal));
+      void Tell(params Vector2I[] cities) {
+        world.Smoke(cities);
+        board.RefreshTiles(world.State, []);
+      }
+      Tell(town);
+      world.State.SmokesAt(town).ShouldBeTrue();
+      (fires, Cotton("_scenery"), Cotton("_moving"), board.IsProcessing()).ShouldBe((1, 0, 1, true));
+      Wait(board, 5.0);
+      (Cotton("_scenery"), Cotton("_moving"), board.IsProcessing()).ShouldBe((1, 0, false), "The graphics card does the rest");
+      Tell(town);
+      (fires, board.IsProcessing()).ShouldBe((1, false), "Nothing new");
+      Tell();
+      Cotton("_moving").ShouldBe(1, "It doesn't just disappear");
+      Wait(board, 5.0);
+      (Cotton("_scenery"), Cotton("_moving")).ShouldBe((0, 0));
+    });
+  }
+
   [Test]
   public void TestTheBoardIsTheSameOnceEverythingIsDown() {
     for (var seed = 1; seed <= 6; seed++) {
       var world = new World(seed, at => Near(at, new(2, 2), 2));
       WithBoard(world.State, board => {
-        board.IsProcessing().ShouldBeFalse("Nothing moves until something is discovered");
+        Wait(board, 5.0);
+        board.IsProcessing().ShouldBeFalse("Nothing moves until something is discovered, once the rainbows are up");
         // One discovery after the other, the second while the first is still in the air.
         board.RefreshTiles(world.State, world.Discover(at => Near(at, new(4, 4), 3)));
         Wait(board, 0.3);
@@ -120,6 +152,7 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
         board.IsProcessing().ShouldBeFalse("There is nothing left to turn over");
         Drawn(board, "_moving").ShouldBeEmpty();
         WithBoard(world.State, fresh => {
+          Wait(fresh, 5.0);
           Drawn(board, "_scenery").ShouldBe(Drawn(fresh, "_scenery"));
           Pieces(board).ShouldBe(Pieces(fresh));
           Labels(board).ShouldBe(Labels(fresh));
@@ -159,7 +192,7 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
       }
       world.State.ApplyUpdate(new GameUpdate { Players = [.. world.State.Players], Tiles = taken });
       board.RefreshTiles(world.State, taken.Select(tile => tile.Index));
-      Fences(board).ShouldBe(before + 12, "Three on every side, and none around what nobody can see");
+      Fences(board).ShouldBe(before + 16, "Three on every side, and one on each side of what nobody can see yet");
       board.RefreshTiles(world.State, world.Discover(at => at == village));
       Wait(board, 5.0);
       Fences(board).ShouldBe(before + 12);
@@ -257,6 +290,7 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
     // Replays can go too fast to see anything turn.
     world = new World(4, at => Near(at, new(2, 2), 2));
     WithBoard(world.State, board => {
+      Wait(board, 5.0);
       board.Pace = 16f;
       board.RefreshTiles(world.State, world.Discover(_ => true));
       board.IsProcessing().ShouldBeFalse();
@@ -264,99 +298,5 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
     });
   }
 
-  /// <summary>Looks at every corner of every cloud: at what is behind it for the player, and at where its shadow falls.</summary>
-  [Test]
-  public void TestCloudsNeverCoverWhatIsKnown() {
-    var models = new ModelLibrary();
-    var corners = new Dictionary<string, Vector3[]>();
-    Vector3[] CornersOf(string name) {
-      if (!corners.TryGetValue(name, out var all))
-        corners[name] = all = [.. models[name].Parts.SelectMany(part => part.Mesh.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array().Distinct().Select(v => part.Transform * v))];
-      return all;
-    }
-    var light = GD.Load<PackedScene>("res://assets/stage/stage.tscn").Instantiate<Node3D>();
-    var sun = -light.GetNode<Node3D>("Lamp").Transform.Basis.Z;
-    light.Free();
-
-    var hung = 0;
-    for (var seed = 1; seed <= 60; seed++) {
-      var random = new Random(seed);
-      var places = Enumerable.Range(0, 3).Select(_ => new Vector2I(random.Next(SIZE), random.Next(SIZE))).ToList();
-      var world = new World(seed, at => places.Any(place => Near(at, place, 1 + (seed % 2))));
-      WithBoard(world.State, board => {
-        var clouds = Field<IDictionary>(board, "_clouds").Values.Cast<object>().ToList();
-        hung += clouds.Count;
-        foreach (var cloud in clouds) {
-          var (place, size, yaw) = (Property<Vector3>(cloud, "Place"), Property<float>(cloud, "Size"), Property<float>(cloud, "Yaw"));
-          foreach (var wisp in Property<IEnumerable>(cloud, "Wisps").Cast<object>()) {
-            var scale = size * Property<float>(wisp, "Size");
-            var at = new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(yaw + Property<float>(wisp, "Yaw"))).Scaled(new Vector3(scale, scale, scale)), place + (new Basis(Vector3.Up, Mathf.DegToRad(yaw)) * Property<Vector3>(wisp, "Place") * size));
-            foreach (var corner in CornersOf(Property<string>(wisp, "Model"))) {
-              foreach (var (way, drift) in from way in (Vector3[])[-IsometricCamera.View.Z, sun] from drift in _drifts select (way, drift)) {
-                var point = (at * corner) + drift;
-                var spot = point + (way * ((point.Y - GROUND) / -way.Y));
-                var tile = new Vector2I(Mathf.RoundToInt(spot.X), Mathf.RoundToInt(spot.Z));
-                if (!world.State.IsInside(tile)) continue;
-                var what = $"seed {seed}: the cloud at {place} {(way == sun ? "casts its shadow on" : "covers")} {tile}";
-                world.State.IsTileExplored(tile).ShouldBeFalse(what);
-                world.State.SensesRuinAt(tile).ShouldBeFalse(what + ", where there is a ruin to see");
-              }
-            }
-          }
-        }
-      });
-    }
-    hung.ShouldBeGreaterThan(100, "There should be clouds to look at");
-  }
-
-  /// <summary>The wind can take them as far as this.</summary>
-  private static readonly Vector3[] _drifts = [Vector3.Zero, new(0.3f, 0f, 0.3f), new(-0.3f, 0f, 0.3f), new(0.3f, 0f, -0.3f), new(-0.3f, 0f, -0.3f)];
-
   private static T Property<T>(object of, string name) => (T)of.GetType().GetProperty(name, ANY)!.GetValue(of)!;
-
-  [Test]
-  public void TestCloudsWithLessRoomShrinkLittleByLittle() {
-    var shrunk = 0;
-    for (var seed = 1; seed <= 24; seed++) {
-      var world = new World(seed, at => Near(at, new(2, 2), 2));
-      WithBoard(world.State, board => {
-        Dictionary<Vector2I, float> Sizes() => Field<IDictionary>(board, "_clouds") is var clouds ? clouds.Keys.Cast<Vector2I>().ToDictionary(field => field, field => Property<float>(clouds[field]!, "Size")) : [];
-        var changing = Field<IDictionary>(board, "_changing");
-        float SizeNow(Vector2I field) => Property<float>(typeof(BoardRenderer).GetMethod("Halfway", ANY)!.Invoke(board, [changing[field]!])!, "Size");
-        var before = Sizes();
-        board.RefreshTiles(world.State, world.Discover(at => Near(at, new(6 + (seed % 3), 6 + (seed / 3 % 3)), 1)));
-        var smaller = Sizes().Where(cloud => before.TryGetValue(cloud.Key, out var size) && size > cloud.Value).ToDictionary();
-        shrunk += smaller.Count;
-        while (changing.Count > 0) {
-          foreach (var field in smaller.Keys.Where(field => changing.Contains(field))) {
-            var now = SizeNow(field);
-            (before[field] - now).ShouldBeInRange(-0.001f, before[field] * 0.06f, "Nobody should notice from one frame to the next");
-            before[field] = now;
-          }
-          board._Process(0.05);
-        }
-        foreach (var (field, size) in smaller) (before[field] - size).ShouldBeInRange(-0.001f, size * 0.06f);
-      });
-    }
-    shrunk.ShouldBeGreaterThan(3, "Some clouds should have to shrink");
-  }
-
-  [Test]
-  public void TestCloudsMakeWayForGood() {
-    var world = new World(5, at => Near(at, new(2, 2), 2));
-    WithBoard(world.State, board => {
-      var before = Field<IDictionary>(board, "_clouds").Keys.Cast<Vector2I>().ToList();
-      before.ShouldNotBeEmpty();
-      // Nothing new: they stay where they are.
-      board.RefreshTiles(world.State, [0]);
-      Field<IDictionary>(board, "_clouds").Keys.Cast<Vector2I>().ShouldBe(before, ignoreOrder: true);
-
-      board.RefreshTiles(world.State, world.Discover(_ => true));
-      Field<IDictionary>(board, "_clouds").Count.ShouldBe(0);
-      Field<IDictionary>(board, "_changing").Count.ShouldBe(before.Count);
-      Wait(board, 10.0);
-      Field<IDictionary>(board, "_changing").Count.ShouldBe(0);
-      Drawn(board, "_scenery").ShouldNotContain(line => line.Contains("paint_cloud", StringComparison.Ordinal));
-    });
-  }
 }

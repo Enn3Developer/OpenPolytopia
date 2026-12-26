@@ -42,6 +42,8 @@ public enum BuildingType {
   [EnumMember(Value = "atoll")] Atoll,
   [EnumMember(Value = "iceTemple")] IceTemple,
   [EnumMember(Value = "cultOfCiru")] CultOfCiru,
+  /// <summary>Nobody builds it: it has always been there, in the corners of the map.</summary>
+  [EnumMember(Value = "lighthouse")] Lighthouse,
 }
 
 /// <summary>The technology that a tribe needs for something that the others learn somewhere else.</summary>

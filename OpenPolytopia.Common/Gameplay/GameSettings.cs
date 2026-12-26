@@ -17,6 +17,8 @@ public class GameSettings {
   public bool FogEnabled { get; init; } = true;
   public bool AllowSpectators { get; init; } = true;
   public bool SpectatorDelay { get; init; }
+  /// <summary>What the table has agreed on.</summary>
+  public HouseRules House { get; init; }
 
   public uint EffectiveMaxTurns => Mode == GameMode.Perfection && MaxTurns == 0 ? DEFAULT_PERFECTION_TURNS : MaxTurns;
 }

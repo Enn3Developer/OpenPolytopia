@@ -7,14 +7,15 @@ gaming table. Nothing is modelled in code: the game only loads the files in this
 | --- | --- |
 | `models/` | Every piece of the board, one `.glb` each, with `palette.png` (the paints) and `grain.png` (the brush) |
 | `models/tokens/` | The little things used as icons in the interface: coin, heart, sword, book… |
-| `models/table/` | The tray, and what somebody left around it |
+| `models/table/` | The tray, and what somebody left around it: also the cat, the drinks and the gramophone |
+| `models/crest/` | The coats of arms, in parts |
 | `models/occasions/` | What comes on the table on some days of the year |
 | `models/medals/` | What one gets for a match, the ribbons, and the shelf it all ends up on |
 | `materials/`, `shaders/` | The look: paint, water, table, and the markers that move on the board |
 | `stage/` | Lights and camera of the board (`stage.tscn`) and of the portraits (`portrait.tscn`), and the looks of the room during the day (`look_*.tres`) |
 | `ui/theme.tres` | Every panel, button and text style of the interface |
 | `ui/icons/`, `ui/controls/`, `ui/fonts/` | Flat symbols, parts of the controls, and the carved font |
-| `music/` | The tunes, one `.wav` each, and who to thank for the instruments (`CREDITS.md`) |
+| `music/` | The tunes, one file each, and who to thank for the instruments (`CREDITS.md`) |
 | `sounds/` | What is heard when something happens, one short `.wav` for each take |
 
 ## Changing a model
@@ -48,9 +49,19 @@ A few things to keep, so that a piece still looks like part of the set:
 - The wooden pieces of the profiles (`tokens/meeple`, `tokens/cat` and the other animals) are sawn out of a plank, look to
   the left and are painted with the last row of the palette, so that they can have any color. To add one, put its name in
   the list at the top of `src/Ui/Ui.cs`.
-- The clouds over what nobody has seen yet are made of one or two of `terrain/cloud_a` and `terrain/cloud_c`, one behind
-  the other: more of them in a row look like a caterpillar. `shaders/paint_cloud.gdshader` moves them around. The board
-  keeps them away from what is known by about their size: a wider or taller model needs more room, and a test tells.
+- What grows has a file for every size: `buildings/sawmill_1` to `_8`, `windmill`, `forge`, `market` and the others the same way, temples
+  from `_1` to `_5`. The game takes the one for the level, or the largest there is. The sails of a mill hang from `socket_sails`, and
+  `socket_sails_2` if it has a small one, too.
+- While something is built, `fx/scaffold_pole`, `scaffold_plank`, `scaffold_ladder` and `fx/mallet` go up around it, whatever it is
+  (`src/Game/BoardRenderer.Works.cs`): a new building needs nothing for it.
+- A lighthouse is `buildings/lighthouse_foot`, a `lighthouse_floor` for everybody who has found it, in their color, and `lighthouse_top`: each
+  stands on the `socket_next` of the one below. At night `fx/lighthouse_beam` turns around `socket_beam`.
+- Roads are `terrain/way_*`: the middle of a tile, and an arm for every neighbor that has one, from the middle towards +Z. The ones called
+  `_paved` are for where goods travel. Their edges have the color of the ground.
+- `terrain/ice_floe_1` to `_5` are the sheet of `terrain/ice`, broken: together, at the same place, they look exactly like it. `socket_heart`
+  is where each of them tips over.
+- What a unit stands on is painted with swatches 5 to 8 of the last row of the palette: walnut, unless the player has chosen something else.
+  What stands on ice uses the four after them.
 - Tiles are turned over when they are discovered, and are open below: their underside is never seen, because the game
   puts the covered one and the land back to back.
 - `table/page` is the sheet that turns in the rulebook: flat, one unit wide and long, with the spine along Z.
@@ -90,6 +101,12 @@ of the year are in `src/Game/Occasion.cs`: the winter holidays (8 December to 6 
 days), New Year on top of them, Halloween (24 October to 2 November) and spring (20 March to 30 April). A test looks for
 things that end up in the same place, in the tray, or between the player and the board, on boards of any size.
 
+- What the player has chosen (`src/Game/TableLook.cs`: the drink, the plant and the cat) can change while everybody is watching: only that
+  is put down again, from above. A new drink needs a model, with a `socket_steam` if it's hot, a line in `Drink` and one in
+  `src/Game/OwnThings.cs`.
+- The cat is in four parts, because it breathes, lifts its head (`table/cat_head_awake`) and moves its tail (`socket_head`, `socket_tail`). It is
+  the only thing that never stops, and it only takes a transform or two. Its coat is all made of `Tint`.
+- The gramophone turns its `table/record` as long as there is music, and whoever touches it gets to the shelf with all of them.
 - Tall things go on the far sides, where there is nothing behind them but the table.
 - Some of them are in pieces, because they move: the hands of `occasions/clock`, the lid of `occasions/gift`, the needle of
   `table/compass_case`, the cover of `table/notebook_pages`. The whole compass, coins, cards, meeples and notebook are still
@@ -104,8 +121,19 @@ step after the other, and costs nothing before and after it (`src/Game/TableThin
 `Trinket`: it rocks, hops, rattles or spins. Tests touch everything on every kind of day: nothing can go through the table,
 forget to stop, or take a click that was for the board.
 
+The cloth is drawn by `shaders/table.gdshader`. Its colors are in `TableLook.CLOTHS`; what is woven into it is a function of the shader, in the
+same order as `Weave`. All-over patterns lie straight for whoever sits at the table, not for the board, so that nobody takes them for tiles.
+
 The cards say one of the lines in `src/Game/Sayings.cs`. Half of them are good advice, and `SayingsTest` wants a proof for each,
 with the real rules.
+
+## Crests
+
+A coat of arms is laid out of three parts at the same place: a board (`crest/shield`, `round`, `banner`, `hexagon`, `square`), a pattern that fits
+on it (`crest/shield_chevron`) and a symbol (`crest/symbol_fox`), which is the same for all the boards. Each of them has one color, the last row of the
+palette: the player's paint, the second one and the ink. `src/Ui/Crests.cs` puts them together, for the pole over a capital (`cities/capital_pole`,
+`socket_crest`), the portraits and the end of a match. To add one, put its name at the end of `CrestSymbol`, `CrestPattern` or `CrestShape`, and
+carve the files: a test looks for all of them.
 
 ## Medals
 
@@ -168,20 +196,45 @@ The tunes follow an evening around the table, from the box to the box:
 | Last Piece Standing | After a victory | The main theme out loud |
 | Back in the Box | After a defeat | The same theme from the other side of the table |
 
-The tunes of a match take turns, with some quiet in between: those of the night and of the holidays go first, the others
-come in no special order, and none is heard again before all the others. Nobody stops in the middle of a tune because it's
-getting dark. It's dark when it is on the table, so whoever stops the clock with *Light* in the settings has stopped it for
-the music too.
+And every tribe has a tune of its own, with the first notes of the main theme hidden somewhere in it:
 
-To change one, put another `.wav` in its place, under the same name. To add one, or to call it something else, change
-the list at the top of `src/Game/MusicPlayer.cs`, or the one in `src/Game/Playlist.cs` if it belongs to some hours or to
-some days. The title that players see in the settings is saved inside the file:
-it is the *title* tag, which any audio editor can write.
+| Tune | Tribe | What it is |
+| --- | --- | --- |
+| Tea Before Swords | Xin-xi | A long zither tells a story, a bow answers it, and halfway through there is a fight with very good manners |
+| All Roads Lead Here | Imperius | A parade for a few winds and a lyre, who like their ending so much that they play it three times |
+| Bear With Me | Bardur | A song for mugs and one fiddle, in boots; at the end somebody has to agree, and does |
+| Sand in the Dice | Oumaji | A lute at dusk, a scale with a step missing, and dice before the last chord |
+| High Tide, Low Stakes | Kickoo | A steel pan, a guitar with four strings, and a bass that always comes in half a beat late |
+| Mushrooms for Dinner | Hoodrick | A jig for a recorder and a small lute, with a woodpecker that has its own idea of the beat |
+| Purple Is Expensive | Luxidoor | A waltz for oboe and harp, lying down; the last big run on the harp stops halfway, because the money is finished |
+| No Hard Feelings | Vengir | A bassoon and a tuba on tiptoe, a small organ that says sorry, and a bell that is never on time |
+| Sunburn Season | Zebasi | Two thumb pianos fill each other's holes, wooden bars call out, and a flute has the song in the middle |
+| Breathe In, End Turn | Ai-Mo | Singing bowls, a bamboo flute and long horns, with pauses written as carefully as the notes |
+| Feathers on the Stairs | Quetzali | An ocarina goes up the temple stairs two at a time; the way down isn't planned |
+| The Road Is the Point | Yădakk | A gallop from the first bar to the last with a slow fiddle over it; it doesn't arrive, it rides out of earshot |
+| Mind the Water | Aquarion | Five beats in a bar, harp ripples, a cello that floats from note to note, and a bubble now and then |
+| Antlers in the Way | Elyrion | Seven beats in a bar on small bells, until somebody's antlers meet the door frame |
+| Ice Age, Your Move | Polaris | One step, always the same, comes closer every time around until everybody marches; then a foot stays in the air, and a glass lands in its place |
+| Something Moved | Cymanti | Eleven beats in a bar for plucked strings, a bassoon and things that click |
+
+A match begins with the tune of whoever is playing, and everybody else at the table brings theirs along. After that they take
+turns, with some quiet in between: those of the night and of the holidays go first, the others come in no special order, and none is
+heard again before all the others. Nobody stops in the middle of a tune because it's getting dark. It's dark when it is on the table,
+so whoever stops the clock with *Light* in the settings has stopped it for the music too.
+
+All of them stand on the shelf next to the gramophone: a click plays one right now, and the ones that aren't *in the mix* are never played
+unless somebody asks for them.
+
+To change one, put another file in its place, under the same name: `.ogg` or `.wav`, the first one wins. To add one, or to call it
+something else, write it into `src/Game/Records.cs`; when it's played is up to the list at the top of `src/Game/MusicPlayer.cs`, or to the
+one in `src/Game/Playlist.cs` if it belongs to some hours or to some days. The title is also saved inside the file: it is the *title* tag,
+which any audio editor can write, and `PlaylistTest` says when the two don't agree.
 
 Opening the Box and Splinters go on until something else is played: they have a loop saved in the file, the way most
 audio editors do, and Godot finds it by itself (*Loop Mode: Detect From WAV* in the import settings). When there is
 something else to play, at night for example, they go round twice and leave room for it. The others have no loop, and
 simply end. Tunes are about as loud as each other (-20 LUFS): the rest is up to the volume in the settings.
+The ones of the tribes are `.ogg` because there are so many of them: as `.wav` they would be ten times as big.
 
 They were written with `tools/TuneForge`, a small program that plays its own scores. Like the one for the models, it is
 not needed by the game and leaves alone the files that exist, unless it gets `--force`. Most of its instruments come
@@ -195,9 +248,10 @@ dotnet run -c Release --project tools/TuneForge -- --soundfont path/to/MuseScore
 
 ## Changing the sounds
 
-Everything that is heard is something that could be on that table: wood on wood, paper, cards, water, a cup, an alarm clock, and a
-few musicians in the corner for what happens in the match. To change a sound, put another `.wav` in its place, under the same name:
-mono, as short as possible, and without silence at the beginning. `SoundManagerTest` says when something isn't right.
+Everything that is heard is something that could be on that table: wood on wood, paper, cards, water, a cup, an alarm clock, a
+gramophone, a cat, and a few musicians in the corner for what happens in the match. To change a sound, put another `.wav` in its
+place, under the same name: mono, as short as possible, and without silence at the beginning. `SoundManagerTest` says when something
+isn't right.
 
 - What is heard often was recorded more than once (`click_1`, `click_2`…): the game picks a take, never the same one twice in a row,
   and plays it a little higher or lower than it is. How many there are is written in `TakesOf`, in `src/Game/SoundManager.cs`.
@@ -209,8 +263,9 @@ mono, as short as possible, and without silence at the beginning. `SoundManagerT
   Victory and defeat are free to do what they want, and lead into the tune that comes after them.
 
 They are put together by `tools/TuneForge` too. The wood comes from the same soundfont, whose drums have a lot more in them than drums:
-sticks on sticks, and mallets on hoops. What isn't wood was recorded for real, by people who gave it to everybody: `tools/TuneForge/Recordings`
-says who. Computing a page or a splash is a waste of time, everybody has heard a real one. All of it goes through the same small room, and
+sticks on sticks, and mallets on hoops. What isn't wood was recorded for real, by people who gave it to everybody:
+`tools/TuneForge/Recordings` says who. Computing a page or a splash is a waste of time, everybody has heard a real one. The cat is the
+exception, because it wouldn't hold still: its throat is worked out in `Sounds/Cat.cs`. All of it goes through the same small room, and
 whatever touches the table makes it answer.
 
 ```bash

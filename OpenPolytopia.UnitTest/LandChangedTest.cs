@@ -44,7 +44,7 @@ public class LandChangedTest {
 
   private static GameSession Watched(Game game) {
     var names = new Dictionary<int, string> { [1] = "One", [2] = "Two" };
-    var session = (GameSession)Activator.CreateInstance(typeof(GameSession), BindingFlags.Instance | BindingFlags.NonPublic, null, [7ul, game, new Dictionary<int, uint>(), names], null)!;
+    var session = (GameSession)Activator.CreateInstance(typeof(GameSession), BindingFlags.Instance | BindingFlags.NonPublic, null, [7ul, game, new Dictionary<int, uint>(), names, null, null, null], null)!;
     // They look at the board once, and then something happens.
     session.BuildState(2);
     session.TakeUpdate();
@@ -69,6 +69,49 @@ public class LandChangedTest {
     session.Game[2]!.ExploredTiles.Add(session.Game.Grid.GridPositionToIndex(_village));
     Places(session, Traces(session).ShouldNotBeNull()).ShouldBe([_village]);
     Traces(session).ShouldBeNull("Nothing new under the sun");
+  }
+
+  /// <summary>Two others fight over a city that a third one has never seen: they get to see the smoke, and not a word more.</summary>
+  [Fact]
+  public void TestASiegeInTheFogCanBeSeenFromAfar() {
+    var game = GameTestFixture.NewStartedGame(3);
+    var city = GameTestFixture.CapitalPos(game, 2);
+    var (index, camp) = (game.Grid.GridPositionToIndex(city), city + new Vector2I(-1, 1));
+    foreach (var place in Around(city).Append(city)) game[1]!.ExploredTiles.Remove(game.Grid.GridPositionToIndex(place));
+    game.Troops.DeleteTroop(city);
+    game.Troops.SpawnTroop(camp, 3, 0, TroopType.Rider);
+    var names = game.Players.ToDictionary(player => player.Id, player => $"p{player.Id}");
+    var session = (GameSession)Activator.CreateInstance(typeof(GameSession), BindingFlags.Instance | BindingFlags.NonPublic, null, [8ul, game, new Dictionary<int, uint>(), names, null, null, null], null)!;
+    LandChangedPacket? News(GameUpdate? update = null) => session.TracesFor(1, session.FilterUpdateFor(1, update ?? session.TakeUpdate()));
+    void Pass(params int[] players) {
+      foreach (var player in players) game.EndTurn(player);
+    }
+    session.BuildState(1).Smoke.ShouldBeEmpty();
+    Pass(1, 2);
+    News();
+
+    game.MoveTroop(3, camp, city).ShouldBe(GameActionResult.Ok);
+    var siege = session.TakeUpdate();
+    var news = News(siege).ShouldNotBeNull();
+    (news.Update.Tiles.Count, news.Update.Smoke.Length).ShouldBe((0, 1));
+    news.Update.Smoke.ShouldBe([index]);
+    session.FilterUpdateFor(2, siege).Smoke.ShouldBeEmpty("Whoever can see the city doesn't need the smoke");
+    News().ShouldBeNull("It goes on burning, and that's no news");
+    session.BuildState(1).Smoke.ShouldBe([index], "Whoever comes back sees it, too");
+
+    // As soon as it belongs to them they put the fire out.
+    Pass(3, 1, 2);
+    News();
+    game.Capture(3, city).Result.ShouldBe(GameActionResult.Ok);
+    News().ShouldNotBeNull().Update.Smoke.ShouldBeEmpty();
+
+    // Somebody who doesn't want to be seen doesn't light one.
+    game.Troops.DeleteTroop(city);
+    game.Troops.SpawnTroop(city, 2, 0, TroopType.Warrior);
+    game.SmokeInTheFog(1).ShouldBe([index]);
+    game.Troops.DeleteTroop(city);
+    game.Troops.SpawnTroop(city, 2, 0, TroopType.Cloak);
+    game.SmokeInTheFog(1).ShouldBeEmpty();
   }
 
   [Fact]
@@ -101,6 +144,25 @@ public class LandChangedTest {
     game.MoveTroop(1, new Vector2I(6, 6), new Vector2I(7, 5)).ShouldBe(GameActionResult.Ok);
     var left = Traces(session).ShouldNotBeNull().Update.Tiles.ShouldHaveSingleItem();
     (session.Game.Grid.IndexToGridPosition(left.Index), left.Troop).ShouldBe((new Vector2I(6, 6), 0u));
+  }
+
+  /// <summary>A sign can only be read from close by, but then it says what everybody calls the place.</summary>
+  [Fact]
+  public void TestWhoeverFindsACityReadsItsSign() {
+    var session = Watched(Craft());
+    var game = session.Game;
+    game.Capture(1, _village).Result.ShouldBe(GameActionResult.Ok);
+    foreach (var (city, name) in new[] { (_village, "Pizzaville"), (_mine, "Crumbtown") }) session.RenameCity(1, city, name).ShouldBe(GameActionResult.Ok);
+    // For now all they get to know is that the land around it belongs to somebody.
+    var update = session.FilterUpdateFor(2, session.TakeUpdate());
+    update.CityNames.ShouldBeEmpty();
+    session.TracesFor(2, update).ShouldNotBeNull().Update.CityNames.ShouldBeEmpty();
+
+    game[2]!.ExploredTiles.Add(game.Grid.GridPositionToIndex(_village));
+    update = session.FilterUpdateFor(2, session.TakeUpdate());
+    foreach (var names in new[] { update.CityNames, session.TracesFor(2, update).ShouldNotBeNull().Update.CityNames })
+      names.Select(city => (game.Grid.IndexToGridPosition(city.Index), city.Name)).ShouldBe([(_village, "Pizzaville")]);
+    session.FilterUpdateFor(2, session.TakeUpdate()).CityNames.ShouldBeEmpty("Nothing has changed there");
   }
 
   /// <summary>The same through the whole server, for somebody who is looking and for somebody who comes back later.</summary>

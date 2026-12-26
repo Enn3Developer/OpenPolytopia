@@ -1,6 +1,9 @@
 namespace OpenPolytopia;
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using Common;
 using Godot;
 
 /// <summary>What is going on, as far as the music is concerned.</summary>
@@ -35,6 +38,10 @@ public partial class MusicPlayer : Node {
 
   private int _current;
   private int _rounds;
+  /// <summary>The record that somebody has chosen, as long as it isn't over.</summary>
+  private string? _requested;
+  /// <summary>What has to be heard first in a match that has just begun.</summary>
+  private string? _opening;
   private string? _loading;
   private double _break;
   private Tween? _fade;
@@ -46,29 +53,50 @@ public partial class MusicPlayer : Node {
   /// <summary>The name of the tune that is playing; empty while only the board is heard.</summary>
   public string Title { get; private set; } = "";
 
+  /// <summary>The record on the gramophone; null while only the board is heard.</summary>
+  internal Record? Now { get; private set; }
+
   /// <summary>Raised when a tune begins and when it is over.</summary>
   public event Action? TitleChanged;
 
+  /// <summary>Who sits at the table, the player first: every tribe brings its own music.</summary>
+  public IReadOnlyList<TribeType> Company { get; private set; } = [];
+
+  /// <summary>
+  /// Somebody sits down for a match, and everybody else is there: it begins with the music of whoever plays. When the same people only change
+  /// seats, because they share a computer, the band just goes on.
+  /// </summary>
+  public void Welcome(IEnumerable<TribeType> company) {
+    var before = Company;
+    Company = [.. company.Distinct()];
+    if (Mood is Mood.Match or Mood.War && Company.ToHashSet().SetEquals(before)) return;
+    _opening = Company.Count > 0 ? Records.TuneOf(Company[0]) : null;
+  }
+
   /// <summary>
   /// The files that can be played in each mood. A tune that has a loop goes on until the mood changes, or until another one
-  /// is due. Those of the night and of the holidays are in <see cref="Moment"/>.
+  /// is due. Those of the night and of the holidays are in <see cref="Moment"/>. Records that the player has put away are never played
+  /// unless somebody asks for them.
   /// </summary>
-  internal static string[] TunesFor(Mood mood, Moment moment = default) => mood switch {
-    Mood.Menu => [.. moment.Tunes, "opening_the_box"],
-    Mood.Match => [.. moment.Tunes, "one_more_turn", "firewood", "the_painted_sea"],
-    Mood.War => ["splinters"],
-    Mood.Victory => ["last_piece_standing"],
-    Mood.Defeat => ["back_in_the_box"],
-    _ => [],
-  };
+  internal static string[] TunesFor(Mood mood, Moment moment = default, IReadOnlyList<TribeType>? company = null) {
+    string[] tunes = mood switch {
+      Mood.Menu => [.. moment.Tunes, Records.THEME],
+      Mood.Match => [.. moment.Tunes, "one_more_turn", "firewood", "the_painted_sea", .. (company ?? []).Select(Records.TuneOf)],
+      Mood.War => [Records.WAR],
+      Mood.Victory => [Records.VICTORY],
+      Mood.Defeat => [Records.DEFEAT],
+      _ => [],
+    };
+    return Settings.Instance is { PutAway: { Length: > 0 } away } ? [.. tunes.Except(away)] : tunes;
+  }
 
-  internal static string PathOf(string tune) => $"{FOLDER}{tune}.wav";
+  internal static string PathOf(string tune) => ResourceLoader.Exists($"{FOLDER}{tune}.ogg") ? $"{FOLDER}{tune}.ogg" : $"{FOLDER}{tune}.wav";
 
   /// <summary>What a tune calls itself, or the name of its file when it doesn't say.</summary>
-  internal static string TitleOf(AudioStream tune) =>
-    tune is AudioStreamWav wav && wav.Tags.TryGetValue("title", out var title) && title.AsString() is { Length: > 0 } name
-      ? name
-      : tune.ResourcePath.GetFile().GetBaseName().Capitalize();
+  internal static string TitleOf(AudioStream tune) {
+    var tags = tune switch { AudioStreamWav wav => wav.Tags, AudioStreamOggVorbis ogg => ogg.Tags, _ => [] };
+    return tags.TryGetValue("title", out var title) && title.AsString() is { Length: > 0 } name ? name : tune.ResourcePath.GetFile().GetBaseName().Capitalize();
+  }
 
   public override void _EnterTree() => Instance ??= this;
 
@@ -100,15 +128,51 @@ public partial class MusicPlayer : Node {
   public void Play(Mood mood) {
     if (Mood == mood) return;
     Mood = mood;
+    // Whoever has asked for a record wants to hear all of it: only the end of the match is more important.
+    if (_requested != null && mood is not (Mood.Victory or Mood.Defeat or Mood.Silence)) return;
+    // There can be a war without music for it.
+    if (mood == Mood.War && TunesFor(mood).Length == 0) return;
+    _requested = null;
     _break = 0.0;
     PickTune();
   }
 
+  /// <summary>Puts on a record that somebody has chosen.</summary>
+  internal void PutOn(Record record) {
+    (_requested, _break) = (record.Tune, 0.0);
+    _playlist.Hear(record.Tune);
+    Load(record.Tune);
+  }
+
+  /// <summary>Whatever is playing has been heard enough.</summary>
+  public void Skip() {
+    (_requested, _break) = (null, 0.0);
+    // Not every moment has a second record. Then it's any other one that hasn't been put away, except for those that tell how a match has ended.
+    if (Now is { } now && TunesFor(Mood, Moment.Now, Company).All(tune => tune == now.Tune) && Records.ALL.Where(record =>
+          record != now && record.Tune is not (Records.VICTORY or Records.DEFEAT) && Settings.Instance?.PutAway.Contains(record.Tune) != true).ToArray() is { Length: > 0 } others)
+      PutOn(others[Random.Shared.Next(others.Length)]);
+    else PickTune();
+  }
+
   private void PickTune() {
-    if (_playlist.Next(Mood, Moment.Now) is not { } tune) {
-      FadeTo(null);
+    if (Mood == Mood.Match && _opening is { } first) {
+      _opening = null;
+      if (TunesFor(Mood, Moment.Now, Company).Contains(first)) {
+        _playlist.Hear(first);
+        Load(first);
+        return;
+      }
+    }
+    if (_playlist.Next(Mood, Moment.Now, Company) is { } tune) {
+      Load(tune);
       return;
     }
+    // One that is still being fetched comes too late.
+    _loading = null;
+    FadeTo(null);
+  }
+
+  private void Load(string tune) {
     var path = PathOf(tune);
     if (!ResourceLoader.Exists(path)) {
       GD.PushWarning($"Tune not found: {path}");
@@ -145,7 +209,7 @@ public partial class MusicPlayer : Node {
     if (_loading != null || player.Stream is not { } tune) return;
     // The clock of the music and the one of the game never quite agree.
     var (at, length) = (player.GetPlaybackPosition(), tune.GetLength());
-    if (at < length * 0.5 && ++_rounds >= ROUNDS && _playlist.HasMore(Mood, Moment.Now)) {
+    if (at < length * 0.5 && ++_rounds >= ROUNDS && (_requested != null || _playlist.HasMore(Mood, Moment.Now, Company))) {
       FadeTo(null);
       Rest();
     }
@@ -155,15 +219,17 @@ public partial class MusicPlayer : Node {
   private void OnFinished(AudioStreamPlayer player) {
     if (player != _players[_current]) return;
     Announce(null);
-    if (Mood is Mood.Match or Mood.War or Mood.Menu) Rest();
+    if (Mood is Mood.Match or Mood.War or Mood.Menu || _requested != null) Rest();
   }
 
   private void Rest() {
+    _requested = null;
     _break = Mood == Mood.Menu ? MENU_BREAK_SECONDS : BREAK_SECONDS;
     SetProcess(true);
   }
 
   private void Announce(AudioStream? tune) {
+    Now = tune == null ? null : Records.Find(tune.ResourcePath.GetFile().GetBaseName());
     Title = tune == null ? "" : TitleOf(tune);
     TitleChanged?.Invoke();
   }

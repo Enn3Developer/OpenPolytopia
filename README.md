@@ -27,6 +27,7 @@ comes back by itself. Whoever prefers to be asked, or to be left alone, says so 
 | | |
 | --- | --- |
 | ![The lobby, with the match of the day and the open tables](.github/images/lobby.jpg) | ![A match on a winter evening, with a candle and a fir tree](.github/images/evening.jpg) |
+| ![The workbench, where pieces get their paint and their crest](.github/images/workbench.jpg) | ![A board on a checked cloth, with a cat, a gramophone and a cup of tea around it](.github/images/table.jpg) |
 
 ## What is in the box
 
@@ -34,6 +35,10 @@ comes back by itself. Whoever prefers to be asked, or to be left alone, says so 
   ruins and giants.
 - Six kinds of land, from one continent in the middle of the sea to a world that is almost only water, on maps from 11×11 to
   30×30 tiles, for up to sixteen players, alone or in teams.
+- A set that is yours: twenty paints, a crest of your own over your capital, what your units stand on and how they celebrate. The table is
+  yours as well, with the cloth, the drink, the plant and the cat.
+- A tune for every tribe, and a gramophone to play them on.
+- House rules, for tables that find the usual ones too usual, and names for your cities.
 - Bots with a name, a temper and something to say, from easy to unkind. They will even give you advice.
 - A match of the day: the same land and one try for everybody.
 - Replays of every match, a rulebook that opens on what is in front of you, and a newspaper.

@@ -32,7 +32,7 @@ public partial class MinimapOverlay : BoardMap {
     Lay((int)state.WorldSize, (x, y) => {
       var tile = state.Grid[new Vector2I(x, y)];
       return state.IsTileExplored(new Vector2I(x, y)) ? new Square(Land(tile.Kind, tile.Biome), tile.Owner) : Unknown(x, y);
-    }, Marks(state));
+    }, Marks(state), state.ColorOf);
   }
 
   private static IEnumerable<Mark> Marks(ClientGameState state) {
@@ -41,10 +41,10 @@ public partial class MinimapOverlay : BoardMap {
         var pos = new Vector2I(x, y);
         if (!state.IsTileExplored(pos)) continue;
         if (state.GetCityAt(pos) is { } city) {
-          yield return new Mark(pos, TechCatalog.PlayerColor((uint)city.Owner), Town: true, city.Capital ? 1.35f : 1f, city.Capital);
+          yield return new Mark(pos, state.ColorOf((uint)city.Owner), Town: true, city.Capital ? 1.35f : 1f, city.Capital);
         }
         else if (state.Troops[pos] is var troop && troop.IsValid()) {
-          yield return new Mark(pos, TechCatalog.PlayerColor(troop.Player), Town: false);
+          yield return new Mark(pos, state.ColorOf(troop.Player), Town: false);
         }
       }
     }

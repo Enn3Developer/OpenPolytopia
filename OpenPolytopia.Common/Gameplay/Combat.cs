@@ -30,24 +30,44 @@ public static class Combat {
     return match.GetTroopStatus(position).HasFlag(TroopStatusFlags.Poisoned) ? bonus * POISON_PENALTY : bonus;
   }
 
-  private static float CoverAt(IMatch match, Vector2I position) {
+  /// <summary>What the place where a troop stands does for its defense: 1 is nothing.</summary>
+  public static float CoverAt(IMatch match, Vector2I position) {
     var defender = match.Troops[position];
-    var owner = (int)defender.Player;
-    if (match.CityAt(position) is { } city)
-      return city.Owner == owner && match.Troops[defender.Type].Skills.HasSkill(Skill.Fortify)
-        ? city.Wall ? WALL_BONUS : TERRAIN_BONUS
-        : 1f;
+    if (!defender.IsValid()) return 1f;
+    if (match.CityAt(position) is not { } city) return match.IsCovered(position) ? TERRAIN_BONUS : 1f;
+    return city.Owner == (int)defender.Player && match.Troops[defender.Type].Skills.HasSkill(Skill.Fortify)
+      ? city.Wall ? WALL_BONUS : TERRAIN_BONUS
+      : 1f;
+  }
 
-    if (match.GetOverlay(position) == TileOverlay.Flooded && match.TribeOf(owner) == TribeType.Aquarion &&
-        match.Unlocks(owner, TechIds.AQUATISM))
-      return TERRAIN_BONUS;
+  /// <summary>Whether the people of the troop on a tile have learned how to defend themselves on that kind of ground.</summary>
+  public static bool KnowsTheGround(IMatch match, Vector2I position) {
+    var owner = (int)match.Troops[position].Player;
+    if (match.GetOverlay(position) == TileOverlay.Flooded && match.TribeOf(owner) == TribeType.Aquarion && match.Unlocks(owner, TechIds.AQUATISM)) return true;
     var tech = match.Grid[position].Kind switch {
       TileKind.Forest => TechIds.ARCHERY,
       TileKind.Mountain => TechIds.CLIMBING,
       TileKind.Water or TileKind.Ocean => TechIds.AQUATISM,
       _ => null,
     };
-    return tech != null && match.Unlocks(owner, tech) ? TERRAIN_BONUS : 1f;
+    return tech != null && match.Unlocks(owner, tech);
+  }
+
+  /// <summary>
+  /// Whether a player knows what lies between two tiles: nobody shoots across land that they have never seen, even if there is
+  /// somebody behind it that they can see. Where the line runs right between two tiles, one of them is enough.
+  /// </summary>
+  public static bool SeesTheWay(IMatch match, int playerId, Vector2I from, Vector2I target) {
+    var distance = MatchExtensions.Distance(from, target);
+    if (distance < 2) return true;
+    var isExplored = match.ExploredBy(playerId);
+    bool Knows(Vector2 place) => isExplored(match.Grid.GridPositionToIndex(new Vector2I(Mathf.RoundToInt(place.X), Mathf.RoundToInt(place.Y))));
+    var nudge = new Vector2(0.01f, 0.01f);
+    for (var step = 1; step < distance; step++) {
+      var place = (Vector2)from + ((Vector2)(target - from) * step / distance);
+      if (!Knows(place - nudge) && !Knows(place + nudge)) return false;
+    }
+    return true;
   }
 
   /// <summary>Whether a player can order the troop on <paramref name="from"/> to go for <paramref name="target"/>.</summary>
@@ -67,6 +87,7 @@ public static class Combat {
     }
 
     var defender = match.Troops[target];
+    inRange = inRange && SeesTheWay(match, playerId, from, target);
     if (CanDrench(match, playerId, from, target)) return inRange ? GameActionResult.Ok : GameActionResult.OutOfRange;
     if (!defender.IsValid()) return GameActionResult.NoTarget;
     if (defender.Player == attacker.Player) return GameActionResult.NotEnemy;
@@ -136,10 +157,12 @@ public static class Combat {
       match.MaxHpAt(target), out var damage, out var retaliation, DefenseBonus(match, target));
     var kills = damage >= defender.Hp;
     var converts = !kills && skills.HasSkill(Skill.Convert);
-    // Whoever changes sides, freezes on the spot or never saw it coming doesn't strike back.
+    // Whoever changes sides, freezes on the spot or never saw it coming doesn't strike back, and neither does who has no idea of what
+    // there is where the blow came from.
     var strikesBack = !kills && !converts && !skills.HasSkill(Skill.Surprise) && !skills.HasSkill(Skill.Freeze) &&
                       !defenderDef.Skills.HasSkill(Skill.Stiff) &&
                       !match.GetTroopStatus(target).HasFlag(TroopStatusFlags.Frozen) &&
+                      match.ExploredBy((int)defender.Player)(match.Grid.GridPositionToIndex(from)) &&
                       (distance ?? MatchExtensions.Distance(from, target)) <= (int)defenderDef.Range;
     if (!strikesBack) retaliation = 0;
     var dies = retaliation >= attacker.Hp;

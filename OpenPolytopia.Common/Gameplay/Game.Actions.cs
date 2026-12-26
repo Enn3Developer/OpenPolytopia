@@ -77,7 +77,8 @@ public partial class Game {
         RevealAround(player, position, VisionRadiusAt(position, Troops[position].Type));
         break;
       case TileActionKind.BreakIce:
-        BreakIce(player, position);
+        BreakIceAround(position);
+        SpendTurn(position);
         break;
       case TileActionKind.Explode:
         Explode(player, position);
@@ -101,10 +102,6 @@ public partial class Game {
         break;
       case TileActionKind.FreezeArea:
         FreezeAround(player, position);
-        foreach (var neighbor in this.NeighborsOf(position)) {
-          // On land the cold stops at the borders of an enemy.
-          if (Grid[neighbor].Owner == 0 || this.AreFriends(playerId, Grid[neighbor].Owner)) Freeze(neighbor, player.Tribe);
-        }
         SpendTurn(position);
         break;
       case TileActionKind.ExamineRuin:
@@ -168,12 +165,12 @@ public partial class Game {
     SpawnSpent(player, position, TroopType.Polytaur);
   }
 
-  private void BreakIce(PlayerState player, Vector2I position) {
-    var actor = TileActions.IceBreakerNear(this, player.Id, position, out _)!.Value;
-    SetOverlay(position, TileOverlay.None);
-    // Whatever stood on the ice goes down with it.
-    if (Construction.TypeAt(this, position) is BuildingType.Outpost or BuildingType.IceBank or BuildingType.IceTemple) DestroyBuilding(position);
-    SpendTurn(actor);
+  private void BreakIceAround(Vector2I unit) {
+    foreach (var ice in TileActions.IceAround(this, unit).ToList()) {
+      SetOverlay(ice, TileOverlay.None);
+      // Whatever stood on the ice goes down with it.
+      if (Construction.TypeAt(this, ice) is BuildingType.Outpost or BuildingType.IceBank or BuildingType.IceTemple) DestroyBuilding(ice);
+    }
   }
 
   /// <summary>Blows a unit up; a segment sets off all the ones behind it.</summary>

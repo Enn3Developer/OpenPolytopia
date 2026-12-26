@@ -273,8 +273,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     hud.RefreshState(state, _capital, ground: true);
     Texts(hud).ShouldContain("Level 2");
     Texts(hud).ShouldContain("Move the unit to train another");
-    var under = All<Button>(hud).Single(button => button.TooltipText.EndsWith("(click the tile again)", StringComparison.Ordinal));
-    under.TooltipText.ShouldStartWith("Warrior");
+    var under = All<Button>(hud).Single(button => button.TooltipText == "Warrior");
     under.EmitSignal(BaseButton.SignalName.Pressed);
     asked.ShouldBe(1);
   });
@@ -313,7 +312,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
         story.SetValue(null, Missed(3));
         typeof(PolyGame).GetMethod("OnGameState", ANY)!.Invoke(game, [BuildPacket()]);
         (state.Turn, Away()).ShouldBe((1u, true));
-        All<Button>(hud).Single(button => button.TooltipText == "Go to how it is now (Space)").EmitSignal(BaseButton.SignalName.Pressed);
+        All<Button>(hud).Single(button => button is { Text: "Skip", TooltipText: "Space" }).EmitSignal(BaseButton.SignalName.Pressed);
         (state.Turn, Away()).ShouldBe((BuildPacket().Turn, false));
       });
     }
@@ -460,6 +459,70 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     state.ApplyGameOver(new GameOverPacket { GameId = 77, Winner = ME, Players = [.. state.Players] });
     TellsUnits(_enemy).ShouldBeFalse("The board isn't sent again at the end");
   });
+
+  [Test]
+  public void TestWhoeverRulesACityCanNameIt() => WithMatch(game => {
+    var (hud, board) = (game.GetNode<GameHud>("GameHud"), game.GetNode<BoardRenderer>("BoardRenderer"));
+    var state = (ClientGameState)typeof(PolyGame).GetField("_state", ANY)!.GetValue(game)!;
+    var asked = new List<(Vector2I, string)>();
+    hud.OnCityNamed += (city, name) => asked.Add((city, name));
+    void Look(Vector2I city) => hud.RefreshState(state, city, ground: true);
+    Button? Pencil() => All<Button>(hud).SingleOrDefault(button => button.IsVisibleInTree() && button.TooltipText == "Give it a name");
+    Look(_enemy);
+    Pencil().ShouldBeNull("That one belongs to somebody else");
+    Look(_capital);
+    var first = state.CityNameAt(_capital);
+    Pencil().ShouldNotBeNull().EmitSignal(BaseButton.SignalName.Pressed);
+    hud.IsModalOpen.ShouldBeTrue();
+    var field = All<LineEdit>(hud).Single(line => line.IsVisibleInTree());
+    (field.Text, field.MaxLength).ShouldBe((first, CityNames.LONGEST));
+    field.Text = "  Crumbtown ";
+    All<Button>(hud).Single(button => button.Text == "Paint the sign").EmitSignal(BaseButton.SignalName.Pressed);
+    (asked.ShouldHaveSingleItem(), hud.IsModalOpen).ShouldBe(((_capital, "Crumbtown"), false));
+    state.CityNameAt(_capital).ShouldBe(first, "It's called that when the server says so");
+
+    typeof(PolyGame).GetMethod("OnCityRenamed", ANY)!.Invoke(game, [new CityRenamedPacket { GameId = 77, Position = _capital, Name = "Crumbtown" }]);
+    state.CityNameAt(_capital).ShouldBe("Crumbtown");
+    Look(_capital);
+    Texts(hud).ShouldContain("Crumbtown");
+    // The first name is one of the ideas now, and whoever takes it gives the city its own name back.
+    Pencil()!.EmitSignal(BaseButton.SignalName.Pressed);
+    All<Button>(hud).Single(button => button.IsVisibleInTree() && button.Text == first).EmitSignal(BaseButton.SignalName.Pressed);
+    asked[^1].ShouldBe((_capital, ""));
+
+    // Who gets there later reads the new name, too: it comes with the tile. And who has been away reads it on the sign.
+    string SignOf(Vector2I city) {
+      static object Of(object of, string field) => of.GetType().GetField(field, ANY)!.GetValue(of)!;
+      return ((CityBadge)Of(((System.Collections.IDictionary)Of(Of(board, "_badges"), "_cities"))[state.Grid.GridPositionToIndex(city)]!, "Badge")).Name;
+    }
+    var theirs = state.Grid.GridPositionToIndex(_enemy);
+    state.ApplyUpdate(new GameUpdate { Players = [.. state.Players], Tiles = [new TileUpdate { Index = theirs, Tile = state.Grid[theirs].Raw }], CityNames = [new CityName { Index = theirs, Name = "Soggy Bottom" }] });
+    state.CityNameAt(_enemy).ShouldBe("Soggy Bottom");
+    var packet = BuildPacket();
+    packet.CityNames = [new CityName { Index = theirs, Name = "Upper Crust" }];
+    typeof(PolyGame).GetMethod("ApplyFullState", ANY)!.Invoke(game, [packet]);
+    (SignOf(_enemy), SignOf(_capital)).ShouldBe(("Upper Crust", first));
+  });
+
+  /// <summary>Where lessons are cheap nobody sees the full price, or is turned away because of it.</summary>
+  [Test]
+  public void TestLessonsCostLessWhereTheyShould() {
+    List<TechNodeInfo> Lessons(HouseRules house, int coins) {
+      var packet = BuildPacket(me => me.Stars = coins);
+      packet.House = house;
+      var state = new ClientGameState();
+      state.LoadState(packet, ACCOUNT);
+      return [.. state.GetTechTreeForMe().Where(tech => tech is { CanResearch: true, Researched: false }).OrderBy(tech => tech.Id)];
+    }
+    var usual = Lessons(HouseRules.None, 0);
+    usual.Count.ShouldBeGreaterThan(3);
+    foreach (var (full, less) in usual.Zip(Lessons(HouseRules.CheapLessons, 0))) {
+      (less.Id, less.CanAfford).ShouldBe((full.Id, false));
+      less.Cost.ShouldBe(((full.Cost * 2) + 2) / 3, full.Id);
+      less.Cost.ShouldBeLessThan(full.Cost);
+      Lessons(HouseRules.CheapLessons, (int)less.Cost).Single(tech => tech.Id == less.Id).CanAfford.ShouldBeTrue("Whoever has that much can buy it");
+    }
+  }
 
   [Test]
   public void TestSelectedCityShowsItsLand() => WithHost(host => {

@@ -3,7 +3,9 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Chickensoft.GoDotTest;
+using Common;
 using Godot;
 using Shouldly;
 
@@ -122,14 +124,110 @@ public class PlaylistTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestAllTunesAreThereAndTellTheirName() {
-    var tunes = Enum.GetValues<Mood>().SelectMany(mood => MusicPlayer.TunesFor(mood, _winterNight)).Distinct().ToArray();
-    tunes.Length.ShouldBe(9);
-    var streams = tunes.ToDictionary(tune => tune, tune => ResourceLoader.Load<AudioStreamWav>(MusicPlayer.PathOf(tune)).ShouldNotBeNull($"{tune} is missing"));
-    streams.Values.Select(MusicPlayer.TitleOf).Distinct().Count().ShouldBe(tunes.Length);
-    foreach (var (tune, title) in ((string, string)[])[(EVENING, "Sleep on It"), (WINTER, "Happily Snowed In")]) {
-      MusicPlayer.TitleOf(streams[tune]).ShouldBe(title);
-      streams[tune].LoopMode.ShouldBe(AudioStreamWav.LoopModeEnum.Disabled, "It has an ending, and leaves room for the others");
-      streams[tune].GetLength().ShouldBeInRange(60.0, 130.0);
+    var tribes = Enum.GetValues<TribeType>();
+    var tunes = Enum.GetValues<Mood>().SelectMany(mood => MusicPlayer.TunesFor(mood, _winterNight, tribes)).Distinct().ToArray();
+    tunes.ShouldBe(Records.ALL.Select(record => record.Tune), ignoreOrder: true, "Whatever can be played is on the shelf, and the other way round");
+    Records.ALL.Select(record => record.Title).ShouldBeUnique();
+    tribes.Select(Records.TuneOf).ShouldBeUnique("Every tribe has a tune of its own");
+    foreach (var record in Records.ALL) {
+      var stream = ResourceLoader.Load<AudioStream>(MusicPlayer.PathOf(record.Tune)).ShouldNotBeNull($"{record.Tune} is missing");
+      MusicPlayer.TitleOf(stream).ShouldBe(record.Title, "The label and the file have to agree");
+      var isMoment = record.Tribe != null || record.Tune is EVENING or WINTER;
+      if (!isMoment) continue;
+      (stream is AudioStreamWav { LoopMode: not AudioStreamWav.LoopModeEnum.Disabled } or AudioStreamOggVorbis { Loop: true }).ShouldBeFalse($"{record.Title} has an ending, and leaves room for the others");
+      stream.GetLength().ShouldBeInRange(60.0, 200.0, record.Title);
     }
+  }
+
+  /// <summary>Everybody brings their own music along, and whoever plays has theirs first.</summary>
+  [Test]
+  public void TestTribesBringTheirMusic() {
+    var company = (TribeType[])[TribeType.Bardur, TribeType.Kickoo, TribeType.Zebasi];
+    MusicPlayer.TunesFor(Mood.Match, _day, company).ShouldBe([.. MusicPlayer.TunesFor(Mood.Match, _day), "bear_with_me", "high_tide_low_stakes", "sunburn_season"]);
+    MusicPlayer.TunesFor(Mood.War, _day, company).ShouldBe(MusicPlayer.TunesFor(Mood.War, _day), "A war sounds the same for everybody");
+
+    var (band, before) = (MusicPlayer.Instance!, MusicPlayer.Instance!.Mood);
+    var titles = new List<string>();
+    void Write() => titles.Add(band.Title);
+    void Hurry() {
+      for (var i = 0; i < 2000 && band.IsProcessing(); i++) {
+        band._Process(60.0);
+        OS.DelayMsec(2);
+      }
+    }
+    // Whoever wants silence gets it, also when a tune is already on its way.
+    band.Play(Mood.Silence);
+    band.Play(Mood.Menu);
+    band.Play(Mood.Silence);
+    Hurry();
+    (band.Now, band.Title).ShouldBe((null, ""));
+    band.TitleChanged += Write;
+    try {
+      At(_christmasEve, TableLight.LikeOutside, () => {
+        band.Welcome([TribeType.Bardur, TribeType.Kickoo, TribeType.Bardur]);
+        band.Company.ShouldBe([TribeType.Bardur, TribeType.Kickoo]);
+        band.Play(Mood.Match);
+        Hurry();
+        titles[^1].ShouldBe("Bear With Me", "Not even snow comes before that");
+        (band.Now!.Tribe, band.Title).ShouldBe((TribeType.Bardur, "Bear With Me"));
+        band.Skip();
+        Hurry();
+        titles[^1].ShouldNotBe("Bear With Me");
+
+        // At a shared computer it's the turn of the other one: the band doesn't begin anew.
+        band.Welcome([TribeType.Kickoo, TribeType.Bardur]);
+        band.Company[0].ShouldBe(TribeType.Kickoo);
+        typeof(MusicPlayer).GetField("_opening", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(band).ShouldBeNull();
+        band.Welcome([TribeType.Zebasi, TribeType.Bardur]);
+        band.Skip();
+        Hurry();
+        titles[^1].ShouldBe("Sunburn Season", "This is another match");
+
+        // There is only one record for a war, but somebody wants to hear something else.
+        band.Play(Mood.War);
+        Hurry();
+        titles[^1].ShouldBe("Splinters");
+        for (var i = 0; i < 6; i++) {
+          var last = titles[^1];
+          band.Skip();
+          Hurry();
+          titles[^1].ShouldNotBe(last);
+          titles[^1].ShouldNotBeOneOf("Last Piece Standing", "Back in the Box");
+        }
+        band.Play(Mood.Match);
+
+        // Whoever has asked for a record hears all of it, whatever happens on the board, unless it's the end.
+        band.PutOn(Records.Find("sand_in_the_dice")!);
+        Hurry();
+        titles[^1].ShouldBe("Sand in the Dice");
+        band.Play(Mood.War);
+        band.Play(Mood.Match);
+        Hurry();
+        titles[^1].ShouldBe("Sand in the Dice");
+        band.Play(Mood.Victory);
+        Hurry();
+        titles[^1].ShouldBe("Last Piece Standing");
+      });
+    }
+    finally {
+      band.TitleChanged -= Write;
+      band.Welcome([]);
+      band.Play(Mood.Silence);
+      band.Play(before);
+    }
+  }
+
+  [Test]
+  public void TestWhatIsPutAwayStaysThere() {
+    var settings = Settings.Instance!;
+    var before = settings.PutAway;
+    try {
+      settings.PutAway = ["firewood", "splinters", "bear_with_me"];
+      MusicPlayer.TunesFor(Mood.Match, _day, [TribeType.Bardur]).ShouldBe(["one_more_turn", "the_painted_sea"]);
+      MusicPlayer.TunesFor(Mood.War).ShouldBeEmpty();
+      settings.PutAway = [.. Records.ALL.Select(record => record.Tune)];
+      new Playlist().Next(Mood.Match, _winterNight).ShouldBeNull("Some like it quiet");
+    }
+    finally { settings.PutAway = before; }
   }
 }

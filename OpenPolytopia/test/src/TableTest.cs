@@ -90,6 +90,28 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     await Until(() => Says(lobby, words), $"It should say: {words}");
   }
 
+  /// <summary>The workbench is where people are when they feel like painting: next to their portrait, and on their own chair.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestThePaintIsWithinReach() => await WithLobby(async (lobby, server) => {
+    var bench = All<WorkbenchWindow>(lobby).Single();
+    void PaintAndGo(string words) {
+      Press(lobby, words);
+      bench.Shown.ShouldBeTrue();
+      bench.Close();
+    }
+    PaintAndGo(WorkbenchWindow.INVITATION);
+    var side = (Control)typeof(Lobby).GetField("_side", ANY)!.GetValue(lobby)!;
+    side.GetCombinedMinimumSize().X.ShouldBe(side.CustomMinimumSize.X, "Everything about the player fits into its column");
+    await Sit(lobby, server, Table(Person(ME), Person(DARIO), Bot()));
+    side.IsVisibleInTree().ShouldBeFalse();
+    PaintAndGo(WorkbenchWindow.INVITATION);
+    var crowd = Table(Person(ME), Person(DARIO));
+    crowd.MaxPlayers = 12;
+    await server.SendAsync(new LobbyUpdatedPacket { Lobby = crowd });
+    await Until(() => Buttons(lobby, "Paint").Any(), "There is less room on a small chair");
+    PaintAndGo("Paint");
+  });
+
   [Test, Timeout(40_000)]
   public async Task TestTheHostChangesEverythingWhereItIs() => await WithLobby(async (lobby, server) => {
     Settings.Instance!.BotDifficulty = 3;
@@ -334,5 +356,76 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     // The other one with this name is the tab.
     Buttons(lobby, "Play").Single(button => !button.ToggleMode).EmitSignal(BaseButton.SignalName.Pressed);
     (await Expect<JoinGamePacket>(server)).GameId.ShouldBe(3ul, "The one where it is the player's turn comes first");
+  });
+
+  // House rules and paint --------------------------------------------------------------------------------------------------
+
+  [Test, Timeout(40_000)]
+  public async Task TestTheHostDealsTheHouseRules() => await WithLobby(async (lobby, server) => {
+    await Sit(lobby, server, Table(Person(ME), Person(DARIO, ready: true)));
+    Press(lobby, "By the book");
+    Says(lobby, "Medals and rankings are only for matches by the book").ShouldBeTrue();
+    Button Card(string name) => All<Button>(lobby).Single(card => All<Label>(card).Any(label => label.Text == name));
+    foreach (var rule in Lobby.HOUSE_RULES) {
+      Card(rule.Name).IsVisibleInTree().ShouldBeTrue(rule.Name);
+      House.Has(House.ALL, rule.Rule).ShouldBeTrue();
+    }
+    Lobby.HOUSE_RULES.Select(rule => rule.Rule).Aggregate((a, b) => a | b).ShouldBe(House.ALL, "Every rule has a card");
+    Card("Treasure Hunt").EmitSignal(BaseButton.SignalName.Pressed);
+    (await Expect<ChangeLobbyPacket>(server)).House.ShouldBe((uint)HouseRules.TreasureHunt);
+    Card("Open Books").EmitSignal(BaseButton.SignalName.Pressed);
+    (await Expect<ChangeLobbyPacket>(server)).House.ShouldBe((uint)(HouseRules.TreasureHunt | HouseRules.OpenBooks));
+    Card("Treasure Hunt").EmitSignal(BaseButton.SignalName.Pressed);
+    (await Expect<ChangeLobbyPacket>(server)).House.ShouldBe((uint)HouseRules.OpenBooks, "Taken back");
+
+    // The server answers one after the other, and then says what the table looks like.
+    async Task AnswerAsync(HouseRules house, LobbyActionResult result = LobbyActionResult.Ok, string name = "Somewhere") {
+      await server.SendAsync(new HostActionResponsePacket { Result = result, LobbyId = TABLE });
+      if (result != LobbyActionResult.Ok) return;
+      var table = Table(Person(ME), Person(DARIO));
+      (table.House, table.Name) = (house, name);
+      await server.SendAsync(new LobbyUpdatedPacket { Lobby = table });
+    }
+    foreach (var house in (HouseRules[])[HouseRules.TreasureHunt, HouseRules.TreasureHunt | HouseRules.OpenBooks, HouseRules.OpenBooks | HouseRules.SlowMorning]) await AnswerAsync(house);
+    await Until(() => Buttons(lobby, "2 house rules").Any(), "The button says how many there are");
+
+    // Three cards in a row, and the answer to the first of them comes before the last one: nobody turns the others back.
+    Card("Cheap Lessons").EmitSignal(BaseButton.SignalName.Pressed);
+    Card("Crown Jewels").EmitSignal(BaseButton.SignalName.Pressed);
+    await AnswerAsync(HouseRules.OpenBooks | HouseRules.SlowMorning | HouseRules.CheapLessons, name: "The first answer");
+    await Until(() => Says(lobby, "The first answer"), "The answer has to arrive");
+    Buttons(lobby, "4 house rules").Any().ShouldBeTrue("The second one is still on its way");
+    Card("Full Pockets").EmitSignal(BaseButton.SignalName.Pressed);
+    var asked = 0u;
+    while (asked != (uint)(House.ALL & ~HouseRules.TreasureHunt)) asked = (await Expect<ChangeLobbyPacket>(server)).House;
+    // If the server doesn't agree, the table is right after all.
+    await AnswerAsync(HouseRules.OpenBooks | HouseRules.SlowMorning | HouseRules.CheapLessons);
+    await AnswerAsync(HouseRules.None, LobbyActionResult.InvalidParameters);
+    await Until(() => Buttons(lobby, "3 house rules").Any(), "Somebody has said no to that");
+
+    // Escape closes what lies on top, and not the table below it.
+    Says(lobby, "Medals and rankings are only for matches by the book").ShouldBeTrue();
+    foreach (var pressed in (bool[])[true, false]) TestScene.GetViewport().PushInput(new InputEventKey { Keycode = Key.Escape, Pressed = pressed }, true);
+    Says(lobby, "Medals and rankings are only for matches by the book").ShouldBeFalse();
+    Buttons(lobby, "3 house rules").Any().ShouldBeTrue("The table is still there");
+  });
+
+  [Test, Timeout(40_000)]
+  public async Task TestNobodyTakesThePaintOfSomebodyElse() => await WithLobby(async (lobby, server) => {
+    var (me, dario) = (Person(ME), Person(DARIO));
+    (me.Paint, dario.Paint) = (1, 2);
+    var bot = Bot();
+    bot.Paint = 3;
+    await Sit(lobby, server, Table(me, dario, bot));
+    Buttons(lobby, "Take another paint").Count().ShouldBe(2, "Mine, and the one of the bot");
+    Press(lobby, "Take another paint");
+    Says(lobby, "Your paint at this table").ShouldBeTrue();
+    Button Pot(byte paint, string words) => All<Button>(lobby).Single(pot => pot.IsVisibleInTree() && pot.TooltipText == words);
+    Pot(2, "Dario has it").Disabled.ShouldBeTrue();
+    Pot(3, Paints.All[3].Name).Disabled.ShouldBeFalse("A bot looks for something else");
+    Pot(9, Paints.All[9].Name).EmitSignal(BaseButton.SignalName.Pressed);
+    var asked = await Expect<SetPaintPacket>(server);
+    (asked.LobbyId, asked.PlayerId, asked.Paint).ShouldBe((TABLE, ME, (byte)9));
+    Says(lobby, "Your paint at this table").ShouldBeFalse("The pots are back on the shelf");
   });
 }

@@ -29,8 +29,11 @@ public partial class Game {
 
   public bool HasEmbassy(int fromPlayerId, int toPlayerId) => _embassies.Contains((fromPlayerId, toPlayerId));
 
+  /// <summary>Whether it's still too early for anybody to do any harm.</summary>
+  public bool IsMorning => Settings.House.Has(HouseRules.SlowMorning) && Turn <= House.MORNING;
+
   public bool IsAttackLocked(int attackerId, int targetId) =>
-    _attackLocks.TryGetValue(attackerId, out var locked) && locked.Contains(targetId);
+    (IsMorning && attackerId != targetId && targetId != 0) || (_attackLocks.TryGetValue(attackerId, out var locked) && locked.Contains(targetId));
 
   public IReadOnlyList<uint> EmbassiesOf(int playerId) =>
     [.. _embassies.Where(e => e.From == playerId).Select(e => e.To).OrderBy(id => id).Select(id => (uint)id)];
@@ -51,10 +54,7 @@ public partial class Game {
       .OrderBy(id => id)
       .Select(id => (uint)id)];
 
-  public IReadOnlyList<uint> AttackLockedTargetsOf(int playerId) =>
-    _attackLocks.TryGetValue(playerId, out var locked)
-      ? [.. locked.OrderBy(id => id).Select(id => (uint)id)]
-      : [];
+  public IReadOnlyList<uint> AttackLockedTargetsOf(int playerId) => [.. Players.Where(other => IsAttackLocked(playerId, other.Id)).Select(other => (uint)other.Id).OrderBy(id => id)];
 
   public int DiplomacyIncome(int playerId) {
     if (this[playerId] is not { Alive: true }) return 0;

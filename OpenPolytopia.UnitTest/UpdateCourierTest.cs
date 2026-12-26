@@ -144,6 +144,11 @@ public sealed class UpdateCourierTest : IDisposable {
     var file = await courier.FetchAsync(_kit.Feed.News, ReleaseNews.LARGEST, default);
     file.ShouldBe(File.ReadAllBytes(Path.Combine(_kit.Releases, "0.2.0", ReleaseNews.NAME)));
     (await Should.ThrowAsync<UpdateException>(() => courier.FetchAsync(_kit.Feed.News, file.Length - 1, default))).Trouble.ShouldBe(Trouble.Forged);
+    // Whoever has seen it once doesn't forget it because the connection breaks after that.
+    var times = 0;
+    _kit.Server.Feels = (path, _) => path.StartsWith("/assets/") && Interlocked.Increment(ref times) > 1 ? new Mood(Status: 503) : null;
+    (await Should.ThrowAsync<UpdateException>(() => courier.FetchAsync(_kit.Feed.News, file.Length - 1, default))).Trouble.ShouldBe(Trouble.Forged);
+    times.ShouldBeGreaterThan(1);
     _kit.Server.Feels = (path, _) => path.StartsWith("/assets/") ? new Mood(CutAfter: 100) : null;
     (await Should.ThrowAsync<UpdateException>(() => courier.FetchAsync(_kit.Feed.News, ReleaseNews.LARGEST, default))).Trouble.ShouldBe(Trouble.Offline);
     _kit.Server.Dispose();

@@ -47,12 +47,20 @@ public sealed class TradeNetwork {
   private readonly List<TradeRoute>? _routes;
   /// <summary>The ends of every way there, in both directions.</summary>
   private readonly HashSet<(TradeWay Way, Vector2I From, Vector2I To)> _joined = [];
+  /// <summary>Places that belong together because a road leads from one to the other: each knows the next one on the way to whoever speaks for all of them.</summary>
+  private readonly Dictionary<Vector2I, Vector2I> _neighbors = [];
 
   /// <summary>The cities that have a way to the capital, and the capital itself; none without a capital.</summary>
   public IReadOnlySet<uint> Cities => _cities;
 
-  /// <summary>The ways that aren't roads. Two places have none to each other when there is a third one between them.</summary>
+  /// <summary>
+  /// The ways that aren't roads, and no more of them than it takes: whatever trades with the capital hangs together with them, and wherever
+  /// goods can already get in some other way there is no need for another line on the map.
+  /// </summary>
   public IReadOnlyList<TradeRoute> Routes { get; }
+
+  /// <summary>The roads that the goods of every city take to the capital, step by step and in both directions.</summary>
+  public IReadOnlySet<(Vector2I From, Vector2I To)> Highways { get; }
 
   private TradeNetwork(IMatch match, int player, bool isForDrawing) {
     (_match, _player, _isExplored) = (match, player, match.ExploredBy(player));
@@ -64,7 +72,8 @@ public sealed class TradeNetwork {
     var capital = match.CityIdsOf(player).Where(id => match.FindCity(id) is { Capital: true })
       .Select(match.FindCityPosition).FirstOrDefault();
     if (capital is { } heart) Follow(heart);
-    Routes = _routes == null ? [] : WithoutStopovers(_routes);
+    Routes = _routes == null ? [] : Fewest(_routes);
+    Highways = _routes != null && capital is { } home ? RoadsTo(home) : [];
   }
 
   public static TradeNetwork Of(IMatch match, int player) => new(match, player, isForDrawing: true);
@@ -80,9 +89,12 @@ public sealed class TradeNetwork {
     var queue = new Queue<Vector2I>([capital]);
     while (queue.TryDequeue(out var at)) {
       if (_match.CityAt(at) is { } city && city.Owner == _player) _cities.Add((uint)_match.Grid[at].City);
-      var next = _match.NeighborsOf(at)
-        .Where(to => Is(to, Use.Road | Use.Harbor) && Is(at, Use.Road | Use.Harbor) &&
-                     TroopMovement.FollowsBridges(_match.Grid[at], _match.Grid[to], to - at));
+      var next = _match.NeighborsOf(at).Where(to => LeadsTo(at, to));
+      if (_routes != null) {
+        List<Vector2I> byRoad = [.. next];
+        foreach (var to in byRoad) Join(at, to);
+        next = byRoad;
+      }
       if (Is(at, Use.Harbor)) next = next.Concat(Reach(at, TradeWay.Sea, SEA_REACH + 1, Use.Harbor, Use.OpenWater));
       if (Is(at, Use.Mycelium)) next = next.Concat(Reach(at, TradeWay.Roots, ROOT_REACH, Use.Mycelium | Use.City, Use.Soil));
       else if (Is(at, Use.Atoll)) next = next.Concat(Reach(at, TradeWay.Currents, CURRENT_REACH, Use.Atoll | Use.City, Use.Wet));
@@ -137,22 +149,68 @@ public sealed class TradeNetwork {
     return ends;
   }
 
-  /// <summary>Leaves out the ways whose ends are both closer to some other place than to each other.</summary>
-  private static List<TradeRoute> WithoutStopovers(List<TradeRoute> routes) {
-    var lengths = new Dictionary<(TradeWay Way, Vector2I Place), Dictionary<Vector2I, int>>();
-    foreach (var route in routes) {
-      foreach (var (from, to) in new[] { (route.Start, route.End), (route.End, route.Start) }) {
-        if (!lengths.TryGetValue((route.Way, from), out var others)) lengths[(route.Way, from)] = others = [];
-        others[to] = route.Tiles.Count;
+  /// <summary>The shortest ways that keep everything together. The rest would only draw a cobweb over the sea.</summary>
+  private List<TradeRoute> Fewest(List<TradeRoute> routes) => [..
+    routes.OrderBy(route => route.Tiles.Count).ThenBy(Bends).ThenBy(route => (route.Start.Y, route.Start.X, route.End.Y, route.End.X)).Where(route => Join(route.Start, route.End))];
+
+  /// <summary>
+  /// Finds out which roads are worth paving: from every city the shortest way home, on the roads as far as they go and along the ways that
+  /// are drawn over the water.
+  /// </summary>
+  private HashSet<(Vector2I From, Vector2I To)> RoadsTo(Vector2I capital) {
+    const int crossing = 1000, straight = 10, diagonal = 14;
+    var ways = Routes.SelectMany(route => new[] { (route.Start, route.End), (route.End, route.Start) }).ToLookup(way => way.Item1, way => way.Item2);
+    var (before, costs) = (new Dictionary<Vector2I, Vector2I>(), new Dictionary<Vector2I, int> { [capital] = 0 });
+    var queue = new PriorityQueue<Vector2I, (int Cost, int Y, int X)>([(capital, (0, 0, 0))]);
+    var done = new HashSet<Vector2I>();
+    while (queue.TryDequeue(out var at, out _)) {
+      if (!done.Add(at)) continue;
+      void Go(Vector2I to, int step) {
+        var cost = costs[at] + step;
+        if (costs.TryGetValue(to, out var known) && known <= cost) return;
+        (costs[to], before[to]) = (cost, at);
+        queue.Enqueue(to, (cost, to.Y, to.X));
+      }
+      foreach (var next in _match.NeighborsOf(at)) {
+        if (LeadsTo(at, next)) Go(next, next.X != at.X && next.Y != at.Y ? diagonal : straight);
+      }
+      foreach (var end in ways[at]) Go(end, crossing);
+    }
+
+    var roads = new HashSet<(Vector2I From, Vector2I To)>();
+    foreach (var id in _cities) {
+      if (_match.FindCityPosition(id) is not { } place) continue;
+      while (before.TryGetValue(place, out var next)) {
+        if (MatchExtensions.Distance(place, next) == 1 && LeadsTo(next, place) && (!roads.Add((place, next)) | !roads.Add((next, place)))) break;
+        place = next;
       }
     }
-    return routes.FindAll(route => {
-      var (here, there) = (lengths[(route.Way, route.Start)], lengths[(route.Way, route.End)]);
-      foreach (var (place, length) in here) {
-        if (length < route.Tiles.Count && there.TryGetValue(place, out var rest) && rest < route.Tiles.Count) return false;
+    return roads;
+  }
+
+  /// <summary>Whether a road goes from a place to the one next to it.</summary>
+  private bool LeadsTo(Vector2I at, Vector2I to) =>
+    Is(to, Use.Road | Use.Harbor) && Is(at, Use.Road | Use.Harbor) && TroopMovement.FollowsBridges(_match.Grid[at], _match.Grid[to], to - at);
+
+  /// <summary>How far a way is from a straight line.</summary>
+  private static int Bends(TradeRoute route) {
+    var way = route.End - route.Start;
+    return route.Tiles.Sum(tile => Math.Abs((way.X * (tile.Y - route.Start.Y)) - (way.Y * (tile.X - route.Start.X))));
+  }
+
+  /// <summary>Puts two places together, and says whether they weren't yet.</summary>
+  private bool Join(Vector2I one, Vector2I other) {
+    Vector2I SpeakerOf(Vector2I place) {
+      while (_neighbors.TryGetValue(place, out var next)) {
+        if (_neighbors.TryGetValue(next, out var after)) _neighbors[place] = after;
+        place = next;
       }
-      return true;
-    });
+      return place;
+    }
+    var (a, b) = (SpeakerOf(one), SpeakerOf(other));
+    if (a == b) return false;
+    _neighbors[a] = b;
+    return true;
   }
 
   private bool Is(Vector2I position, Use use) {

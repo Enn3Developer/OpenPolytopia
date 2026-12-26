@@ -206,14 +206,11 @@ public partial class ClientGameState {
       var result = TileActions.Check(this, Me, pos, action);
       // Being too late for this turn is worth telling only for what makes a unit wait.
       var isLater = result == GameActionResult.TroopAlreadyActed && action is TileActionKind.ExamineRuin or
-        TileActionKind.HarvestStarfish or TileActionKind.BreakIce or TileActionKind.Explode or TileActionKind.Disembark;
+        TileActionKind.HarvestStarfish or TileActionKind.Explode or TileActionKind.Disembark;
       if (result is not (GameActionResult.Ok or GameActionResult.NotEnoughStars) && !isLater) continue;
       var cost = TileActions.CostOf(this, action);
       var reason = result switch {
-        GameActionResult.TroopAlreadyActed when IsMyTurn => action switch {
-          TileActionKind.BreakIce => "No ready unit nearby",
-          _ => "Next turn",
-        },
+        GameActionResult.TroopAlreadyActed when IsMyTurn => "Next turn",
         _ => Reason(result, cost, null),
       };
       var gained = action switch {

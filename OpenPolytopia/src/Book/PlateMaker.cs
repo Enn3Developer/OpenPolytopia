@@ -17,7 +17,7 @@ internal sealed partial class PlateMaker(Almanac book, TribeType tribe, Color co
   private const float PITCH = -34f;
 
   /// <summary>Somebody to fight against.</summary>
-  private Color Rival => color == TechCatalog.PlayerColor(2) ? TechCatalog.PlayerColor(1) : TechCatalog.PlayerColor(2);
+  private Color Rival => Mathf.Abs(color.H - TechCatalog.SeatColor(2).H) is < 0.09f or > 0.91f && color.S > 0.4f ? TechCatalog.SeatColor(1) : TechCatalog.SeatColor(2);
   /// <summary>Lessons are for everybody: where the reader has units of their own, they show the common ones.</summary>
   private TribeType Common => book.UnitsOf(tribe).Any() ? TribeType.Imperius : tribe;
 
@@ -60,7 +60,7 @@ internal sealed partial class PlateMaker(Almanac book, TribeType tribe, Color co
     Land.Village => PortraitStudio.Model("buildings/village", color),
     Land.City => Portraits.City(tribe, color, 3, wall: false),
     Land.Ruin => PortraitStudio.Model("buildings/ruin", color),
-    Land.Lighthouse => PortraitStudio.Model("buildings/lighthouse", color),
+    Land.Lighthouse => Portraits.Building(BuildingType.Lighthouse, tribe, color),
     Land.Fog => Portraits.Unexplored(),
     Land.Ice => PortraitStudio.Model("terrain/ice", color),
     Land.Flooded => PortraitStudio.Scene($"flooded/{tribe}", models => new Diorama(models, TribeType.Aquarion, color, "w").Put("ground/*", 0, 0, size: 1.4f).Finish()),
@@ -107,6 +107,8 @@ internal sealed partial class PlateMaker(Almanac book, TribeType tribe, Color co
     Lessons.TABLES => "stool",
     Lessons.HOME => "robot",
     Lessons.COMPANY => "face_laugh",
+    Lessons.HOUSE => "door",
+    Lessons.SET => "bucket",
     _ => "rulebook",
   };
 

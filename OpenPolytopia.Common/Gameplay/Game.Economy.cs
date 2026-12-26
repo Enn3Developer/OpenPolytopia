@@ -24,8 +24,11 @@ public partial class Game {
     return GameActionResult.Ok;
   }
 
-  private void LearnTech(PlayerState player, NodeTech node) {
+  private static void LearnTech(PlayerState player, NodeTech node) {
+    var wasRestless = !player.TechTree.Unlocks(TechIds.MEDITATION);
     player.TechTree.Research(node.Id);
+    // The quiet turns before somebody knew about meditation don't count.
+    if (wasRestless && player.TechTree.Unlocks(TechIds.MEDITATION)) player.PeacefulTurns = 0;
   }
 
   public BuildResult Build(int playerId, Vector2I position, BuildingType type) {
@@ -60,14 +63,11 @@ public partial class Game {
     chosenLevel = 0;
     var turnResult = CheckTurn(playerId, out var player);
     if (turnResult != GameActionResult.Ok) return turnResult;
-    if (!IsInside(position)) return GameActionResult.InvalidPosition;
+    var place = this.CheckOwnCity(playerId, position);
+    if (place != GameActionResult.Ok) return place;
 
-    var tile = Grid[position];
-    if (tile.Kind != TileKind.Village || tile.City == 0) return GameActionResult.NotACity;
-
-    var cityId = (uint)tile.City;
+    var cityId = (uint)Grid[position].City;
     var city = Cities[cityId];
-    if (city.Owner != playerId) return GameActionResult.CityNotOwned;
     if (city.PendingRewardLevel < 2 || choice > 1) return GameActionResult.InvalidParameters;
 
     chosenLevel = PopPendingReward(cityId);
@@ -141,7 +141,9 @@ public partial class Game {
     });
 
     var claimedTiles = ClaimTerritory(position, cityId, player);
+    var workshops = WorkshopsAround(cityId);
     TakeOverLand(cityId, player, TribeOf(previousOwnerId));
+    foreach (var (workshop, before) in workshops) Rehire(workshop, before);
     RevealAround(player, position, radius: 1);
     MoveIntoCity(position, cityId);
     SpendTurn(position);
@@ -149,12 +151,35 @@ public partial class Game {
     if (previousOwnerId != 0) TriggerHostileWar(player.Id, previousOwnerId);
 
     var eliminatedPlayer = 0;
-    if (this[previousOwnerId] is { } previousOwner && OwnedCities(previousOwnerId) == 0) {
+    // Whoever is out already, and only has left some cities behind, doesn't go out again.
+    if (this[previousOwnerId] is { Alive: true } previousOwner && (OwnedCities(previousOwnerId) == 0 || (cityData.Capital && Settings.House.Has(HouseRules.CrownJewels)))) {
       Eliminate(previousOwner);
       eliminatedPlayer = previousOwnerId;
     }
 
     return new CaptureResult(GameActionResult.Ok, cityId, previousOwnerId, eliminatedPlayer, claimedTiles);
+  }
+
+  /// <summary>The mills and forges on the land of a city and right behind its borders, with the people that they feed now.</summary>
+  private List<(Vector2I Workshop, uint People)> WorkshopsAround(uint cityId) {
+    var workshops = new List<(Vector2I, uint)>();
+    for (var index = 0u; index < Grid.Size * Grid.Size; index++) {
+      var position = Grid.IndexToGridPosition(index);
+      if (Construction.TypeAt(this, position) is not { } type || Buildings[type] is not { AdjacentTo: not null }) continue;
+      if (Grid[index].City == (int)cityId || this.NeighborsOf(position).Any(next => Grid[next].City == (int)cityId))
+        workshops.Add((position, Construction.PopulationOf(this, position, type)));
+    }
+    return workshops;
+  }
+
+  /// <summary>Counts again who works for a mill or a forge now that some land has changed hands, and tells its city.</summary>
+  private void Rehire(Vector2I workshop, uint before) {
+    if (Construction.TypeAt(this, workshop) is not { } type) return;
+    var now = Construction.PopulationOf(this, workshop, type);
+    var cityId = (uint)Grid[workshop].City;
+    if (cityId == 0 || Cities[cityId].Owner == 0) return;
+    if (now > before) AddPopulation(cityId, now - before);
+    else LosePopulation(cityId, before - now);
   }
 
   /// <summary>
@@ -335,7 +360,7 @@ public partial class Game {
     var product = Construction.ProductOf(type);
     foreach (var neighbor in this.NeighborsOf(position)) {
       if (Construction.TypeAt(this, neighbor) is not { } worker || Buildings[worker] is not { } mill ||
-          mill.AdjacentTo != product || mill.AdjacentPopulation == 0)
+          mill.AdjacentTo != product || mill.AdjacentPopulation == 0 || !Construction.WorkTogether(this, position, neighbor))
         continue;
       var cityId = (uint)Grid[neighbor].City;
       if (cityId != 0 && Cities[cityId].Owner != 0) feed(cityId, mill.AdjacentPopulation);

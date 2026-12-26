@@ -40,6 +40,9 @@ public sealed class Performer(Part part, Tune tune, Clock clock, Dice dice) {
 
   private void PlayPhrase(Stroke[] phrase, List<Note> played) {
     var starts = phrase.Select((stroke, i) => StartOf(stroke) + Rubato(phrase, i)).ToArray();
+    // Whatever comes before a note takes its time from the one that is ending.
+    var leads = phrase.Select((stroke, i) => starts[i] - (part.Grace * stroke.Notes.Max(n => n.Graces.Count))).ToArray();
+    var stops = Stops(starts);
     var (first, last) = (phrase[0].Beat, phrase[^1].Beat);
     var height = phrase.Average(s => s.Pitch);
     var arch = (part.Role == Role.Melody ? 0.17 : 0.09) * part.Freedom;
@@ -55,9 +58,16 @@ public sealed class Performer(Part part, Tune tune, Clock clock, Dice dice) {
       for (var n = 0; n < stroke.Notes.Length; n++) {
         var note = stroke.Notes[n];
         var force = note.Force * (n < stroke.Notes.Length - 1 ? part.Under : 1) * (part.Holds ? 0.7 : part.SwellAt(note.Beat)) * Accent(note.Beat) * touch * (1 + (_human * dice.Bell(0.035)));
-        var start = starts[i] + (roll * n);
-        var end = EndOf(phrase, starts, i, note);
-        played.Add(new Note(start, Math.Max(0.05, end - start), note.Pitch, Math.Clamp(NeverTheSame(note.Pitch, force), 0.03, 1)));
+        var start = starts[i] + (roll * (note.IsUpstroke ? stroke.Notes.Length - 1 - n : n));
+        var end = EndOf(phrase, starts, leads, i, note);
+        if (stops[i]) end = Math.Min(end, leads[i + 1] - Math.Min(0.13 + (0.06 * dice.Next()), (leads[i + 1] - starts[i]) * 0.35));
+        for (var g = 0; g < note.Graces.Count; g++) {
+          var early = part.Grace * (note.Graces.Count - g + dice.Spread(0.12 * _human));
+          played.Add(new Note(start - early, part.Grace * 1.1, note.Graces[g], Math.Clamp(force * (0.7 + dice.Spread(0.06 * _human)), 0.03, 1)));
+        }
+        played.Add(new Note(start, Math.Max(0.05, end - start), note.Pitch, Math.Clamp(NeverTheSame(note.Pitch, force), 0.03, 1)) {
+          Bends = [.. note.Bends.Select(b => (clock.Seconds(note.Beat + b.Beat) - clock.Seconds(note.Beat), b.Semitones))],
+        });
       }
     }
   }
@@ -83,11 +93,25 @@ public sealed class Performer(Part part, Tune tune, Clock clock, Dice dice) {
     return _human * (part.Freedom - 1) * ((0.030 * along * along * along) - (0.022 * Math.Sin(Math.PI * along)) + wait);
   }
 
+  /// <summary>After which notes of a phrase there is no air left.</summary>
+  private bool[] Stops(double[] starts) {
+    const double brief = 0.4;
+    var stops = new bool[starts.Length];
+    var since = starts[0];
+    for (var i = 0; part.Breath > 0 && i < starts.Length - 1; i++) {
+      var (used, length) = (starts[i + 1] - since, starts[i + 1] - starts[i]);
+      // Waiting for a good moment only works for a while.
+      stops[i] = length >= brief && used > part.Breath * (length >= brief * 2 ? 0.75 : 1.2);
+      if (stops[i]) since = starts[i + 1];
+    }
+    return stops;
+  }
+
   /// <summary>Seconds between a note of a chord and the next, from the lowest one up.</summary>
   private double RollOf(int notes) =>
     notes < 2 ? 0 : _human * (0.008 + (0.017 * dice.Next())) * part.Roll * (notes < 4 ? 1.0 / (notes - 1) : 0.5);
 
-  private double EndOf(Stroke[] phrase, double[] starts, int i, Written note) {
+  private double EndOf(Stroke[] phrase, double[] starts, double[] leads, int i, Written note) {
     var end = clock.Seconds(note.Beat + note.Length);
     // Nobody hurries away from the last chord.
     if (!tune.Loops && note.Beat + note.Length > tune.Beats - 0.6) return end + tune.Fermata;
@@ -99,7 +123,7 @@ public sealed class Performer(Part part, Tune tune, Clock clock, Dice dice) {
     if (note.Beat + note.Length < phrase[i + 1].Beat - 1e-6) return end - (0.03 * dice.Next());
     // Inside of it the notes hold hands, except when the same one comes twice.
     var isRepeated = phrase[i + 1].Notes.Any(n => n.Pitch == note.Pitch);
-    return starts[i + 1] + (isRepeated ? -(0.055 + (0.03 * dice.Next())) : 0.004 + (0.02 * dice.Next()));
+    return leads[i + 1] + (isRepeated ? -(0.055 + (0.03 * dice.Next())) : 0.004 + (0.02 * dice.Next()));
   }
 
   /// <summary>
@@ -140,7 +164,8 @@ public sealed class Performer(Part part, Tune tune, Clock clock, Dice dice) {
   private double Accent(double beat) {
     var inBar = beat % tune.BeatsPerBar;
     var isOnBeat = Math.Abs(inBar - Math.Round(inBar)) < 1e-6;
-    var weight = inBar < 1e-6 ? 1 : !isOnBeat ? -1 : tune.BeatsPerBar == 4 && Math.Abs(inBar - 2) < 1e-6 ? 0.45 : -0.1;
+    var isHeavy = tune.Groups.Count > 0 ? tune.StartsGroup(inBar) : tune.BeatsPerBar == 4 && Math.Abs(inBar - 2) < 1e-6;
+    var weight = inBar < 1e-6 ? 1 : !isOnBeat ? -1 : isHeavy ? 0.45 : -0.1;
     return 1 + (part.Pulse * weight);
   }
 

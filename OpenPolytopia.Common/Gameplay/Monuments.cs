@@ -2,6 +2,7 @@ namespace OpenPolytopia.Common.Gameplay;
 
 using System;
 using System.Collections.Generic;
+using Godot;
 
 /// <summary>How far a player is with the task that earns a monument.</summary>
 public readonly record struct MonumentTask(Wonder Wonder, uint Progress, uint Goal, string? RequiredTech, bool Ready,
@@ -35,6 +36,15 @@ public static class Monuments {
   };
 
   public static uint Bit(Wonder wonder) => 1u << (int)wonder;
+
+  /// <summary>
+  /// The lighthouse on a tile, as a bit; 0 where there is none. They are in the four corners of every map that has something to discover.
+  /// </summary>
+  public static uint LighthouseAt(IMatch match, Vector2I position) {
+    var last = (int)match.Grid.Size - 1;
+    if (!match.HasLighthouses || last <= 0 || (position.X != 0 && position.X != last) || (position.Y != 0 && position.Y != last)) return 0;
+    return 1u << ((position.X == 0 ? 0 : 1) + (position.Y == 0 ? 0 : 2));
+  }
 
   public static GameActionResult CheckBuild(IMatch match, int playerId, Wonder wonder) {
     if (match.ProgressOf(playerId) is not { } player) return GameActionResult.NotInGame;

@@ -19,9 +19,18 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   private readonly record struct TileSnapshot(Vector2I Pos, Tile OldTile, TileOverlay OldCover, CityData? OldCity, TroopData OldTroop);
 
   /// <summary>What was known before an update.</summary>
-  private sealed record Before(GamePlayerData? Me, List<TileSnapshot> Tiles, uint[] Changed, IReadOnlyList<(uint Player, TradeRoute Route)> Routes);
+  private sealed record Before(
+    GamePlayerData? Me, List<TileSnapshot> Tiles, uint[] Changed, IReadOnlyList<(uint Player, TradeRoute Route)> Routes, Dictionary<Vector2I, (BuildingType Type, int Level)> Works,
+    Dictionary<uint, uint> Lighthouses);
 
-  /// <summary>Something worth a line, in its color; it is loud when everybody should hear it right away.</summary>
+  /// <summary>Where the people come from who move to a city because of what is being told, and what has just been built there.</summary>
+  private Vector2I? _origin;
+  private BuildingType? _built;
+
+  /// <summary>
+  /// Something worth a line, in its color. It is loud when somebody has to know right away and can't tell from the board: what they have just
+  /// done themselves isn't, and neither is what others do to each other. The notebook has all of it.
+  /// </summary>
   public event Action<string, Color, bool>? OnNews;
   /// <summary>A blow that makes the table tremble: how much, and for how long.</summary>
   public event Action<float, float>? OnShake;
@@ -31,10 +40,27 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   /// <summary>Whether it goes by too fast to be listened to.</summary>
   public bool Silent { get; set; }
   private SoundManager? Sounds => Silent ? null : SoundManager.Instance;
-  /// <summary>Water closes over some land, or lets go of it.</summary>
-  public void Splash() => Sounds?.PlaySplash();
-  /// <summary>Frost gets to some more tiles.</summary>
-  public void Crackle() => Sounds?.PlayGlass(0.32f, 1.35f);
+  /// <summary>What the bellflowers over a ruin are tuned to.</summary>
+  private static readonly float[] _notes = [0.75f, 0.84375f, 1f, 1.125f, 1.265625f, 1.5f, 1.6875f];
+
+  /// <summary>Lets everybody hear what happens on the board: what moves there knows best when it gets where it goes.</summary>
+  public void Listen() {
+    board.OnSplash += () => Sounds?.PlaySplash();
+    board.OnPlunge += () => Sounds?.PlaySplash();
+    board.OnCrack += () => {
+      Sounds?.PlayGlass(0.8f, 0.8f);
+      OnShake?.Invoke(0.05f, 0.14f);
+    };
+    board.OnFrost += () => Sounds?.PlayGlass(0.32f, 1.35f);
+    board.OnHammer += () => Sounds?.PlayBuild();
+    board.OnKnock += strength => Sounds?.PlayKnock(strength);
+    board.OnSprout += () => Sounds?.PlayRustle(1f);
+    // The more of them there are, the happier it sounds.
+    board.OnMovedIn += turn => Sounds?.PlayKnock(0.5f, 1.2f + (0.10f * Math.Min(turn, 8)));
+    // Too far away to hear more than that.
+    board.OnSmoke += () => Sounds?.PlayFarBattle();
+    board.OnBell += bell => Sounds?.PlayTinkle(0.34f, _notes[bell % _notes.Length]);
+  }
 
   public string PlayerName(uint playerId) =>
     state.GetPlayer(playerId) is { } p && !string.IsNullOrWhiteSpace(p.Name) ? p.Name : $"Player {playerId}";
@@ -103,56 +129,50 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     if (!packet.DefenderKilled && defender.IsValid() && state.Troops[packet.Target] is var now && now.IsValid() && now.Player != defender.Player) {
       var unit = TechCatalog.TroopDisplayName(now.Type);
       board.SpawnFloatingText(packet.Target, "Converted!", UiTheme.Magic);
-      OnNews?.Invoke($"{PlayerName(now.Player)} converted {PlayerName(defender.Player)}'s {unit}!", UiTheme.Magic, true);
+      OnNews?.Invoke($"{PlayerName(now.Player)} converted {PlayerName(defender.Player)}'s {unit}!", UiTheme.Magic, IsOurs(defender.Player));
     }
     if (packet.DefenderKilled && defender.IsValid()) Defeat(packet.PlayerId, defender, defenderName);
     if (packet.AttackerKilled && attacker.IsValid() && defender.IsValid()) Defeat(defender.Player, attacker, attackerName);
-
-    if (packet.PlayerId == state.MyPlayerId && !packet.AttackerKilled && state.IsInside(packet.AttackerPosition) &&
-        TileActions.Check(state, (int)state.MyPlayerId, packet.AttackerPosition, TileActionKind.Promote) == GameActionResult.Ok)
-      OnNews?.Invoke("Three victories: this unit can become a veteran", _gold, true);
   }
 
   /// <summary>Everybody hears about the end of somebody with a name.</summary>
   private void Defeat(uint winner, TroopData loser, string? name) {
     var unit = $"{PlayerName(loser.Player)}'s {TechCatalog.TroopDisplayName(loser.Type)}";
-    OnNews?.Invoke($"{PlayerName(winner)} defeated {(name == null ? unit : $"{name}, {unit}")}", TechCatalog.PlayerColor(winner), name != null);
+    OnNews?.Invoke($"{PlayerName(winner)} defeated {(name == null ? unit : $"{name}, {unit}")}", state.ColorOf(winner), name != null && loser.Player == state.MyPlayerId);
   }
 
-  public void Tell(TroopTrainedPacket packet) {
-    Apply(packet.Update);
-    board.SpawnFloatingText(packet.Position, $"+{TechCatalog.TroopDisplayName((TroopType)packet.TroopType)}", TechCatalog.PlayerColor(packet.PlayerId));
-  }
+  public void Tell(TroopTrainedPacket packet) => Apply(packet.Update);
 
   /// <summary>Nobody knows why, but there it is.</summary>
-  public void Tell(LandChangedPacket packet) => Apply(packet.Update);
+  public void Tell(LandChangedPacket packet) {
+    // Whoever has broken it may be out of sight, but ice doesn't just disappear.
+    var ice = SheetsBrokenBy(packet.Update);
+    Apply(packet.Update);
+    board.BreakIce(ice);
+  }
 
   public void Tell(TechResearchedPacket packet) {
     Apply(packet.Update);
-    OnNews?.Invoke($"{Who(packet.PlayerId)} researched {TechCatalog.TechDisplayName(packet.TechId)}", TechCatalog.PlayerColor(packet.PlayerId), true);
+    OnNews?.Invoke($"{Who(packet.PlayerId)} researched {TechCatalog.TechDisplayName(packet.TechId)}", state.ColorOf(packet.PlayerId), false);
   }
 
   public void Tell(BuildingBuiltPacket packet) {
-    Apply(packet.Update);
     var building = (BuildingType)packet.Building;
-    var name = TechCatalog.BuildingDisplayName(building);
-    board.SpawnFloatingText(packet.Position, name, _gold);
-    if (state.Buildings[building] is not { Wonder: not Wonder.None }) return;
-    board.SpawnBurst(packet.Position, _gold, 16);
-    OnNews?.Invoke($"{Who(packet.PlayerId)} built the {name}!", _gold, true);
+    ApplyAt(packet.Position, packet.Update, building);
+    if (state.Buildings[building] is { Wonder: not Wonder.None }) OnNews?.Invoke($"{Who(packet.PlayerId)} built the {TechCatalog.BuildingDisplayName(building)}!", _gold, false);
   }
 
   public void Tell(CityCapturedPacket packet) {
     var wasVillage = state.GetCityAt(packet.Position) is { Owner: 0 };
     TakeAway(packet.EliminatedPlayer, packet.Update, packet.Position);
-    var color = TechCatalog.PlayerColor(packet.PlayerId);
+    var color = state.ColorOf(packet.PlayerId);
     board.SpawnFloatingText(packet.Position, wasVillage ? "Founded!" : "Captured!", color);
     board.SpawnBurst(packet.Position, color, 12);
     OnShake?.Invoke(0.11f, 0.22f);
     var name = state.IsInside(packet.Position) && state.IsTileExplored(packet.Position) ? state.CityNameAt(packet.Position) : "a city";
     var news = $"{Who(packet.PlayerId)} {(wasVillage ? "founded" : "captured")} {name}!";
     if (packet.EliminatedPlayer != 0) news += $" {PlayerName(packet.EliminatedPlayer)} eliminated!";
-    OnNews?.Invoke(news, color, true);
+    OnNews?.Invoke(news, color, packet.EliminatedPlayer != 0 || IsOurs(packet.PreviousOwner));
   }
 
   public void Tell(CityRewardChosenPacket packet) {
@@ -169,7 +189,8 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       _ => ("Reward", "a gift"),
     };
     Sounds?.PlayLevelUp();
-    board.SpawnFloatingText(packet.Position, $"★ {label}", _gold);
+    // Walls, parks and giants can be seen. Coins can't.
+    if (packet is { Level: 3, Choice: 1 }) board.SpawnFloatingText(packet.Position, label, _gold);
     board.SpawnBurst(packet.Position, _gold, 10);
     OnNews?.Invoke($"{Who(packet.PlayerId)} chose Lv.{packet.Level} {label} ({detail})", _gold, false);
   }
@@ -177,32 +198,25 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   public void Tell(TileActionAppliedPacket packet) {
     var action = (TileActionKind)packet.Action;
     var knownBefore = state.MyPlayer?.ResearchedTechs ?? [];
-    Apply(packet.Update);
+    var ice = SheetsBrokenBy(packet.Update);
+    ApplyAt(packet.Position, packet.Update);
 
+    // Only what can't be seen is written over the board: coins, mostly. And explosions deserve it.
     var (text, accent) = action switch {
-      TileActionKind.Disband => ("Disbanded", UiTheme.Cream),
-      TileActionKind.GrowForest => ("Forest Grown", UiTheme.Cream),
-      TileActionKind.BurnForest => ("Forest Burned", UiTheme.Cream),
       TileActionKind.ClearForest => ("+1✪", _gold),
-      TileActionKind.DestroyBuilding => ("Destroyed", UiTheme.Cream),
-      TileActionKind.BreakIce => ("Ice Broken", UiTheme.Cream),
       TileActionKind.Explode => ("BOOM!", UiTheme.Toxic),
       TileActionKind.HarvestStarfish => ($"+{TileActions.STARFISH_STARS}✪", _gold),
-      TileActionKind.Swarm => ("Boosted!", _gold),
-      TileActionKind.EnchantAnimal => ("Enchanted!", UiTheme.Magic),
-      TileActionKind.FreezeArea => ("Frozen!", UiTheme.Sea),
-      TileActionKind.Flood => ("Flooded!", UiTheme.Sea),
-      TileActionKind.Drain => ("Dry again", UiTheme.Cream),
-      TileActionKind.Fertilize => ("Fertilized", UiTheme.Cream),
-      TileActionKind.Decompose => ("Decomposing", UiTheme.Toxic),
-      TileActionKind.Disembark => ("Ashore", UiTheme.Cream),
-      TileActionKind.UpgradeScout or TileActionKind.UpgradeRammer or TileActionKind.UpgradeBomber =>
-        (TechCatalog.TroopDisplayName(TileActions.UpgradeOf(action)), UiTheme.Cream),
-      // Health, stars of a promotion and the treasures of ruins speak for themselves.
       _ => ("", UiTheme.Cream),
     };
     PlayAction(action);
-    if (action is TileActionKind.HarvestStarfish or TileActionKind.Fertilize) board.SpawnSplash(packet.Position);
+    switch (action) {
+      case TileActionKind.HarvestStarfish: board.SpawnSplash(packet.Position); break;
+      case TileActionKind.BreakIce: board.BreakIce(ice, state.Troops[packet.Position].IsValid() ? packet.Position : null); break;
+      case TileActionKind.GrowForest or TileActionKind.BurnForest or TileActionKind.Fertilize: board.Sprout(packet.Position); break;
+      case TileActionKind.ClearForest or TileActionKind.DestroyBuilding or TileActionKind.Disband: board.TearDown(packet.Position); break;
+      case TileActionKind.EnchantAnimal: board.SpawnBurst(packet.Position, UiTheme.Magic, 10); break;
+      case TileActionKind.Swarm: board.SpawnBurst(packet.Position, _gold, 8); break;
+    }
     if (text.Length > 0) board.SpawnFloatingText(packet.Position, text, accent);
     if (action == TileActionKind.Explode) {
       OnShake?.Invoke(0.08f, 0.16f);
@@ -212,12 +226,18 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   }
 
   /// <summary>Water splashes, ice breaks, plants rustle, and everything else is done with a hammer.</summary>
+  /// <summary>The ice that isn't there any more after an update. In the replays of old matches it's a single tile, and nobody stands on it.</summary>
+  private List<BoardRenderer.Sheet> SheetsBrokenBy(GameUpdate update) => [.. update.Tiles.Where(tile => tile.Index < state.Grid.Size * state.Grid.Size && (TileOverlay)tile.Overlay != TileOverlay.Ice)
+    .Select(tile => state.Grid.IndexToGridPosition(tile.Index)).Where(at => state.GetOverlay(at) == TileOverlay.Ice).Select(at => board.SheetAt(state, at))];
+
   private void PlayAction(TileActionKind action) {
     switch (action) {
       case TileActionKind.Disembark or TileActionKind.HarvestStarfish: Sounds?.PlaySplash(); break;
       // The water makes its own noise, when it gets there.
       case TileActionKind.Flood or TileActionKind.Drain: Sounds?.PlayMove(); break;
-      case TileActionKind.BreakIce or TileActionKind.FreezeArea: Sounds?.PlayGlass(0.8f, 0.8f); break;
+      // It cracks when somebody comes down on it, and not before.
+      case TileActionKind.BreakIce: break;
+      case TileActionKind.FreezeArea: Sounds?.PlayGlass(0.8f, 0.8f); break;
       case TileActionKind.GrowForest or TileActionKind.Fertilize or TileActionKind.Decompose: Sounds?.PlayRustle(1f); break;
       default: Sounds?.PlayBuild(); break;
     }
@@ -251,9 +271,10 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       DiplomacyAction.AcceptPeace => ($"{actor} and {target} signed a Peace Treaty!", UiTheme.Success),
       DiplomacyAction.DeclinePeace => ($"{actor} declined Peace from {target}", UiTheme.Brass),
       DiplomacyAction.BreakPeace => ($"{actor} broke Peace with {target}!", UiTheme.Danger),
-      _ => ($"{actor} updated diplomacy with {target}", TechCatalog.PlayerColor(packet.PlayerId)),
+      _ => ($"{actor} updated diplomacy with {target}", state.ColorOf(packet.PlayerId)),
     };
-    OnNews?.Invoke(news, accent, true);
+    // What two others agree on can be read in the list of the players.
+    OnNews?.Invoke(news, accent, packet.PlayerId != state.MyPlayerId && (packet.TargetPlayerId == state.MyPlayerId || state.IsSpectator));
   }
 
   public void Tell(TurnStartedPacket packet) {
@@ -288,6 +309,12 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     ShowChanges(before, update, told);
   }
 
+  /// <summary>Applies the update of something that happened in one place: whoever moves to a city because of it comes from there.</summary>
+  private void ApplyAt(Vector2I origin, GameUpdate update, BuildingType? built = null) {
+    (_origin, _built) = (origin, built);
+    Apply(update);
+  }
+
   private Before Remember(GameUpdate update) {
     var cells = state.Grid.Size * state.Grid.Size;
     var snapshots = new List<TileSnapshot>(update.Tiles.Count);
@@ -301,22 +328,49 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       // What has just come out of the fog is new to the player, but it did not happen now.
       if (state.IsTileExplored(index)) snapshots.Add(new TileSnapshot(pos, state.Grid[index], state.GetOverlay(pos), state.GetCityAt(pos), state.Troops[pos]));
     }
-    return new Before(state.MyPlayer, snapshots, changed, state.TradeRoutes);
+    return new Before(state.MyPlayer, snapshots, changed, state.TradeRoutes, Works(), state.Players.ToDictionary(player => player.PlayerId, player => player.Lighthouses));
+  }
+
+  /// <summary>All the workshops that anybody can see, and how large they are: that depends on what is around them.</summary>
+  private Dictionary<Vector2I, (BuildingType Type, int Level)> Works() {
+    var works = new Dictionary<Vector2I, (BuildingType Type, int Level)>();
+    for (var i = 0u; i < state.Grid.Size * state.Grid.Size; i++) {
+      if (state.Grid[i] is not { Building: not 0, Kind: not TileKind.Village } || !state.IsTileExplored(i)) continue;
+      var pos = state.Grid.IndexToGridPosition(i);
+      if (Construction.TypeAt(state, pos) is { } type && BoardRenderer.LevelAt(state, pos) is > 0 and var level) works[pos] = (type, level);
+    }
+    return works;
   }
 
   private void ShowChanges(Before before, GameUpdate update, params ReadOnlySpan<Vector2I> told) {
     if (update.ExplorerTrail.Length > 0) SendExplorer(update.ExplorerTrail);
     board.RefreshTiles(state, before.Changed);
     board.SpreadFrost([.. before.Tiles.Where(FreezesNow).Select(snap => (snap.Pos, snap.OldTile.Biome, snap.OldCover))]);
+    if (_built is { } what && _origin is { } site) PutUp(what, site);
+    _origin ??= ShowLighthouses(before);
     foreach (var snap in before.Tiles) {
       ShowGroundChange(snap);
       if (!told.Contains(snap.Pos)) ShowTroopChange(snap, before.Tiles);
     }
+    foreach (var (pos, work) in before.Works) {
+      if (Construction.TypeAt(state, pos) == work.Type && BoardRenderer.LevelAt(state, pos) != work.Level) board.Resize(pos, work.Level);
+    }
     foreach (var (player, route) in state.TradeRoutes) {
       if (!before.Routes.Any(old => old.Player == player && old.Route.Way == route.Way && old.Route.Joins(route.Start, route.End)))
-        board.AnimateTrade(route, TechCatalog.PlayerColor(player));
+        board.AnimateTrade(route, state.ColorOf(player));
     }
     if (before.Me != null && state.MyPlayer is { } me) ShowAchievements(before.Me, me);
+    (_origin, _built) = (null, null);
+  }
+
+  /// <summary>Whoever sees something going up hears it, too. What is picked, hunted or built out of sight only makes a noise.</summary>
+  private void PutUp(BuildingType what, Vector2I site) {
+    if (board.PutUp(site, what)) return;
+    switch (what) {
+      case BuildingType.Fruit or BuildingType.Hunting: Sounds?.PlayRustle(1f); break;
+      case BuildingType.Fishing or BuildingType.Algae: Sounds?.PlaySplash(); break;
+      default: Sounds?.PlayBuild(); break;
+    }
   }
 
   /// <summary>Whether a tile was warm until now. Cities stay out of it: they only change hands.</summary>
@@ -336,31 +390,58 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       board.SpawnBurst(snap.Pos, _gold, 10);
     }
 
-    if (snap.OldCity is { Level: > 0 } oldCity && city is { } grown && grown.Level > oldCity.Level) {
-      Sounds?.PlayLevelUp();
-      board.SpawnFloatingText(snap.Pos, $"★ Level {grown.Level}!", _gold);
-      board.SpawnBurst(snap.Pos, _gold, 12);
-      var who = IsMine(grown) ? "Your city" : $"{PlayerName((uint)grown.Owner)}'s city";
-      OnNews?.Invoke($"{who} reached Level {grown.Level}!", _gold, true);
-    }
+    if (snap.OldCity is { Level: > 0 } oldCity && city is { } grown) ShowGrowth(snap.Pos, oldCity, grown);
 
     // Whoever takes one over reads its books for the first time: that doesn't make it any bigger.
     if (Construction.IsIceBank(snap.OldTile) && Construction.IsIceBank(tile) && snap.OldTile.Owner == tile.Owner &&
         BankLevelOf(tile) is var level && level > BankLevelOf(snap.OldTile)) {
       Sounds?.PlayLevelUp();
-      board.SpawnFloatingText(snap.Pos, $"★ Level {level}!", _gold);
       board.SpawnBurst(snap.Pos, _gold, 12);
       var whose = tile.Owner == (int)state.MyPlayerId ? "Your" : $"{PlayerName((uint)tile.Owner)}'s";
-      OnNews?.Invoke($"{whose} ice bank reached level {level}: +{Economy.IceBankStars(state)} coins every turn", _gold, true);
+      OnNews?.Invoke($"{whose} ice bank reached level {level}: +{Economy.IceBankStars(state)} coins every turn", _gold, false);
     }
 
     if (snap.OldCity is { Capital: false } linked && city is { Capital: false } now && now.Owner == linked.Owner && now.Connected != linked.Connected)
       ShowConnection(snap.Pos, now);
-
-    if (state.IsMyTurn && city is { PendingRewardLevel: >= 2 } generous && IsMine(generous) &&
-        (snap.OldCity is not { } prevCity || prevCity.PendingRewardLevel != generous.PendingRewardLevel))
-      OnGifts?.Invoke(snap.Pos);
   }
+
+  /// <summary>People move in, and when the last place has been taken the city gets larger, and has something to give.</summary>
+  private void ShowGrowth(Vector2I pos, CityData before, CityData now) {
+    var gives = state.IsMyTurn && now.PendingRewardLevel >= 2 && IsMine(now) && before.PendingRewardLevel != now.PendingRewardLevel;
+    void Grow() {
+      if (now.Level > before.Level) {
+        Sounds?.PlayLevelUp();
+        board.CheerCity(pos);
+        board.SpawnBurst(pos, _gold, 12);
+      }
+      if (gives) OnGifts?.Invoke(pos);
+    }
+
+    if (now.Level > before.Level) {
+      var who = IsMine(now) ? "Your city" : $"{PlayerName((uint)now.Owner)}'s city";
+      OnNews?.Invoke($"{who} reached Level {now.Level}!", _gold, false);
+    }
+    // How many live in the cities of the others is nobody's business.
+    if (before.Owner == now.Owner && state.KnowsUnitsOf((uint)now.Owner)) board.SendPeople(pos, _origin, before, now, Grow);
+    else Grow();
+  }
+
+  /// <summary>Everybody who has found a lighthouse gets a floor of their own. Returns where the people come from who have seen its light.</summary>
+  private Vector2I? ShowLighthouses(Before before) {
+    Vector2I? found = null;
+    var last = (int)state.WorldSize - 1;
+    foreach (var corner in (Vector2I[])[new(0, 0), new(last, 0), new(0, last), new(last, last)]) {
+      if (last <= 0 || !state.IsTileExplored(corner) || Monuments.LighthouseAt(state, corner) is not (not 0 and var bit)) continue;
+      var finders = state.Players.Where(player => (player.Lighthouses & bit) != 0 && before.Lighthouses.TryGetValue(player.PlayerId, out var old) && (old & bit) == 0).ToList();
+      if (finders.Count == 0) continue;
+      board.AddFloor(corner);
+      if (finders.Exists(player => player.PlayerId == state.MyPlayerId)) found = corner;
+    }
+    return found;
+  }
+
+  /// <summary>Whether something happened to the player, or to a team mate.</summary>
+  private bool IsOurs(uint player) => player != 0 && (player == state.MyPlayerId || state.AreTeammates(player, state.MyPlayerId));
 
   private bool IsMine(CityData city) => state.MyPlayerId != 0 && city.Owner == (int)state.MyPlayerId;
 
@@ -397,7 +478,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       var name = state.VeteranNameAt(snap.Pos);
       board.SpawnFloatingText(snap.Pos, $"★ {name ?? "Veteran"}!", _gold);
       board.SpawnBurst(snap.Pos, _gold, 10);
-      OnNews?.Invoke($"{PlayerName(now.Player)}'s {TechCatalog.TroopDisplayName(now.Type)} {(name == null ? "became a veteran!" : $"has earned a name: {name}")}", _gold, now.Player == state.MyPlayerId);
+      OnNews?.Invoke($"{PlayerName(now.Player)}'s {TechCatalog.TroopDisplayName(now.Type)} {(name == null ? "became a veteran!" : $"has earned a name: {name}")}", _gold, false);
     }
     else if (now.Type != old.Type) {
       if (state.Troops[old.Type].GrowsInto != now.Type) return;
@@ -405,7 +486,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       Sounds?.PlayLevelUp();
       board.SpawnFloatingText(snap.Pos, $"{name}!", _gold);
       board.SpawnBurst(snap.Pos, _gold, 10);
-      if (now.Player == state.MyPlayerId) OnNews?.Invoke($"Your {TechCatalog.TroopDisplayName(old.Type)} grew into a {name}!", _gold, true);
+      if (now.Player == state.MyPlayerId) OnNews?.Invoke($"Your {TechCatalog.TroopDisplayName(old.Type)} grew into a {name}!", _gold, false);
     }
     else if (now.Hp > old.Hp) {
       board.SpawnFloatingText(snap.Pos, $"+{now.Hp - old.Hp}", UiTheme.Success);

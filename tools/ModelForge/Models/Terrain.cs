@@ -7,7 +7,7 @@ namespace ModelForge.Models;
 
 /// <summary>
 /// The board itself. Tiles are one unit wide and have their playing surface at y = 0; pieces that run along an
-/// edge are drawn on the +Z edge of the tile, roads run from the center towards +Z.
+/// edge are drawn on the +Z edge of the tile, roots run from the center towards +Z.
 /// </summary>
 public static class Terrain {
   private const double TILE = .4925;
@@ -18,15 +18,6 @@ public static class Terrain {
     foreach (var (i, emblem) in ((string, Func<Mesh>)[])[("a", Compass), ("b", Swirl), ("c", Knot)]) yield return new Model("terrain/fog_" + i, Fog(emblem())) { Grounded = false, Wash = .55 };
     yield return new Model("terrain/shore", Shore()) { Grounded = false, Wash = .4 };
     yield return new Model("terrain/shore_corner", ShoreCorner()) { Grounded = false, Wash = .4 };
-    foreach (var (i, puffs) in ((string, (double X, double Z, double R)[])[])[("a", _heap), ("b", _bank), ("c", _tuft)]) yield return new Model("terrain/cloud_" + i, Cloud(puffs)) { Grounded = false, Wash = .5 };
-    yield return new Model("terrain/ruin_flame", RuinFlame()) { Grounded = false, Wash = .3 };
-
-    yield return new Model("terrain/road", Road(.5)) { Reach = .1 };
-    yield return new Model("terrain/road_diagonal", Road(.7071)) { Reach = .1 };
-    yield return new Model("terrain/road_hub", RoadHub()) { Reach = .1 };
-    yield return new Model("terrain/bridge", Bridge(.5)) { Grounded = false, Reach = .2 };
-    yield return new Model("terrain/bridge_diagonal", Bridge(.7071)) { Grounded = false, Reach = .2 };
-    yield return new Model("terrain/bridge_hub", BridgeHub()) { Grounded = false, Reach = .2 };
 
     yield return new Model("terrain/route", Dash()) { Grounded = false, Wash = 0 };
     foreach (var (i, seed) in ((string, int)[])[("a", 3), ("b", 8), ("c", 21)]) yield return new Model("terrain/sled_trail_" + i, SledTrail(seed)) { Grounded = false, Wash = 0 };
@@ -39,6 +30,7 @@ public static class Terrain {
     yield return new Model("terrain/border_buoy", Buoy()) { Grounded = false, Reach = .06 };
 
     yield return new Model("terrain/ice", Ice()) { Reach = .1 };
+    for (var i = 0; i < _floes.Length; i++) yield return Floe(i);
     yield return new Model("terrain/algae", AlgaeMat()) { Reach = .1 };
     yield return new Model("terrain/spores", Spores()) { Reach = .1 };
     yield return new Model("terrain/reef", Reef()) { Grounded = false, Reach = .1 };
@@ -167,34 +159,6 @@ public static class Terrain {
     return m.Add(Inlay(Star(6, .044, .022, .5), Tint.Light));
   }
 
-  // A tall one in the middle of smaller ones, or it looks like a caterpillar.
-  private static readonly (double X, double Z, double R)[] _heap = [(0, -.02, .235), (.225, .030, .160), (-.215, .020, .170), (.085, .135, .135), (-.105, .125, .125)];
-  private static readonly (double X, double Z, double R)[] _bank = [(.090, -.02, .225), (-.140, 0, .185), (.310, .035, .130), (-.320, .030, .115), (-.010, .130, .130), (.190, .115, .110)];
-  private static readonly (double X, double Z, double R)[] _tuft = [(0, 0, .195), (.170, .030, .120), (-.165, .025, .130), (.030, .115, .105)];
-
-  /// <summary>Turned balls glued together and planed flat below: a cloud that rests on the unexplored tiles, its front towards +Z.</summary>
-  private static Mesh Cloud((double X, double Z, double R)[] puffs) {
-    var m = new Mesh();
-    foreach (var (x, z, r) in puffs) {
-      // The bigger, the higher it rises; whatever hangs below the table is cut away.
-      m.Add(Ball(r, Snow, 18, 12).Scale(1, .92, 1).Move(x, r * .40, z).Map(p => p with { Y = Math.Max(0, p.Y) }));
-    }
-    return m.Repaint((c, n, p) => c.Y < .050 ? Sky.Light : n.Y < .18 ? Snow : Snow.Light);
-  }
-
-  /// <summary>The colors that Elyrion see dance over a ruin, even through the clouds.</summary>
-  private static Mesh RuinFlame() {
-    var m = Mesh.Of(Lathe(12, GlowPearl, 0, (.105, 0), (.085, .016), (0, .022)));
-    foreach (var (paint, turn, away, size, lean) in ((Paint, double, double, double, double)[])[
-      (GlowFire, 20, .020, 1.00, 6), (GlowMagic, 110, .070, .78, 13), (GlowSpirit, 200, .070, .84, 13), (GlowLava, 290, .070, .70, 13), (GlowFrost, 335, .085, .56, 17), (GlowToxic, 65, .085, .52, 17),
-    ]) {
-      m.Add(Lathe(8, paint, 0, (.012, 0), (.056, .060), (.062, .110), (.046, .190), (.022, .285), (0, .380)).Scale(size)
-        .Map(p => new V3(p.X + (Math.Sin(p.Y * 13) * .018), p.Y, p.Z)).Tip(lean).Move(0, .010, away).Turn(turn).Wind(p => p.Y * 2.4));
-    }
-    foreach (var (x, y, z, paint) in ((double, double, double, Paint)[])[(.090, .330, .030, GlowMagic), (-.075, .390, .050, GlowFire), (.020, .450, -.050, GlowSpirit), (-.110, .260, -.060, GlowFrost)]) m.Add(Ball(.013, paint, 7, 5).Move(x, y, z).Wind(_ => 1));
-    return m;
-  }
-
   // Coast -------------------------------------------------------------------------------------------------------
 
   /// <summary>Low beach along the foot of a tile, reaching into the water. Top at the height of the water (y = 0).</summary>
@@ -227,59 +191,6 @@ public static class Terrain {
       m.Polys.Add(new Poly([At(a, .030, .034), At(a, .092, -.012), At(b, .092, -.012), At(b, .030, .034)], Tint));
     }
     return m.FaceUp();
-  }
-
-  // Roads: flagstones set in the ground ----------------------------------------------------------------------------
-
-  private static Mesh Road(double length) {
-    var dice = new Dice(length > .6 ? 12 : 7);
-    var m = Hull(Sand.Shade, .002, (-.068, 0, .030), (.068, 0, .030), (-.068, 0, length), (.068, 0, length), (-.062, .006, .030), (.062, .006, .030), (-.062, .006, length), (.062, .006, length));
-    var rows = (int)Math.Round((length - .05) / .085);
-    var step = (length - .060) / rows;
-    for (var i = 0; i < rows; i++) {
-      var z = .060 + ((i + .5) * step);
-      var split = dice.Jitter(.022);
-      foreach (var (x0, x1) in ((double, double)[])[(-.060, split - .004), (split + .004, .060)]) {
-        double w = x1 - x0, cx = (x0 + x1) / 2, d = step - .010;
-        m.Add(Box(w, .016 + dice.Jitter(.003), d, dice.Next() < .3 ? Sand.Light : Cream, .004, w * .90, d * .90).Turn(dice.Jitter(3)).Move(cx, .002, z));
-      }
-    }
-    return m;
-  }
-
-  private static Mesh RoadHub() {
-    var m = Lathe(14, Sand.Shade, .002, (.088, 0), (.082, .007)).Smooth(false);
-    m.Add(Lathe(7, Cream, .004, (.036, .002), (.032, .020)).Smooth(false));
-    for (var i = 0; i < 6; i++) m.Add(Hull(i % 2 == 0 ? Sand.Light : Cream, .004, (-.013, .002, .042), (.013, .002, .042), (-.027, .002, .078), (.027, .002, .078), (-.012, .017, .044), (.012, .017, .044), (-.024, .017, .075), (.024, .017, .075)).Turn((i * 60) + 12));
-    return m;
-  }
-
-  // Bridges: the deck is level with the land, .16 above the water -----------------------------------------------------------
-
-  private const double DECK = .160;
-
-  private static Mesh Bridge(double length) {
-    var dice = new Dice(5);
-    var m = new Mesh();
-    var planks = (int)Math.Round((length - .060) / .062);
-    var step = (length - .050) / planks;
-    for (var i = 0; i < planks; i++) m.Add(Box(.172 + dice.Jitter(.006), .018, step - .008, dice.Next() < .4 ? Oak.Light : Oak, .004).Move(dice.Jitter(.003), DECK - .012, .050 + ((i + .5) * step)));
-    foreach (var s in (int[])[-1, 1]) {
-      m.Add(Block2(.018, .022, length - .02, Walnut).Move(s * .066, DECK - .024, (length / 2) + .01));
-      // Posts and rope rail.
-      foreach (var z in (double[])[.110, length - .060]) m.Add(Lathe(7, Walnut, .003, (.014, -.10), (.012, DECK + .058)).Smooth(false).Move(s * .084, 0, z), Ball(.013, Birch, 6, 4).Move(s * .084, DECK + .062, z));
-      m.Add(Tube(Curve(3, (s * .084, DECK + .048, .110), (s * .084, DECK + .030, (.05 + length) / 2), (s * .084, DECK + .048, length - .060)), [.0045], Cream, 4));
-    }
-    return m;
-  }
-
-  private static Mesh Block2(double w, double h, double d, Paint paint) => Shapes.Block(w, h, d, paint, .004);
-
-  private static Mesh BridgeHub() {
-    var m = Lathe(10, Oak, .004, (.106, DECK - .012), (.104, DECK + .006)).Smooth(false);
-    m.Add(Lathe(10, Oak.Light, .003, (.070, DECK), (.067, DECK + .010)).Smooth(false));
-    foreach (var a in (double[])[45, 135, 225, 315]) m.Add(Lathe(7, Walnut, .003, (.016, -.10), (.014, DECK - .006)).Smooth(false).Move(Math.Sin(a * Math.PI / 180) * .080, 0, Math.Cos(a * Math.PI / 180) * .080));
-    return m;
   }
 
   // Trade -------------------------------------------------------------------------------------------------------------------------
@@ -367,6 +278,26 @@ public static class Terrain {
     }
     foreach (var (x, z, r, seed) in ((double, double, double, int)[])[(-.33, .33, .10, 2), (.36, -.38, .085, 4), (.39, .02, .06, 6)]) m.Add(Rock(r, .022, r * .8, 14, seed, Snow, .003, .1, 0).Move(x, .033, z));
     return m;
+  }
+
+  /// <summary>
+  /// The sheet, broken along its cracks: outlines of five floes that lie next to each other exactly as the sheet does, and the drifts of snow that
+  /// each of them takes along.
+  /// </summary>
+  private static readonly ((double X, double Z)[] Outline, (double X, double Z, double R, int Seed)[] Snow)[] _floes = [
+    ([(-.4795, -.26), (-.482, -.33), (-.448, -.462), (-.25, -.480), (-.07, -.475), (-.10, -.34), (-.18, -.12), (-.40, -.22)], []),
+    ([(-.07, -.475), (.12, -.470), (.27, -.4775), (.28, -.30), (.30, -.10), (.17, .10), (-.05, .06), (-.18, -.12), (-.10, -.34)], []),
+    ([(.27, -.4775), (.40, -.484), (.472, -.44), (.484, -.18), (.470, .06), (.482, .30), (.472, .40), (.36, .30), (.17, .10), (.30, -.10), (.28, -.30)], [(.36, -.38, .085, 4), (.39, .02, .06, 6)]),
+    ([(.472, .40), (.468, .442), (.36, .482), (.05, .470), (-.08, .4755), (-.10, .40), (-.14, .24), (-.05, .06), (.17, .10), (.36, .30)], []),
+    ([(-.08, .4755), (-.28, .484), (-.452, .460), (-.484, .30), (-.470, -.02), (-.4795, -.26), (-.40, -.22), (-.18, -.12), (-.05, .06), (-.14, .24), (-.10, .40)], [(-.33, .33, .10, 2)]),
+  ];
+
+  /// <summary>One of the pieces that the sheet of ice breaks into. The game tips it over around its heart.</summary>
+  private static Model Floe(int which) {
+    var (outline, snow) = _floes[which];
+    var m = Slab(outline, .036, Sky.Light, .008, top: Paints.Ice);
+    foreach (var (x, z, r, seed) in snow) m.Add(Rock(r, .022, r * .8, 14, seed, Snow, .003, .1, 0).Move(x, .033, z));
+    return new Model($"terrain/ice_floe_{which + 1}", m) { Reach = .1 }.Socket("heart", (outline.Average(p => p.X), .018, outline.Average(p => p.Z)));
   }
 
   private static Mesh AlgaeMat() {

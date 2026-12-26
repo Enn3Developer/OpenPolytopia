@@ -7,7 +7,10 @@ using TuneForge.Kit;
 /// <param name="Length">Seconds until the player lets go.</param>
 /// <param name="Pitch">Height in semitones, 60 being the C in the middle of a piano.</param>
 /// <param name="Force">From 0, barely touched, to 1, as hard as it makes sense.</param>
-public readonly record struct Note(double Start, double Length, double Pitch, double Force);
+public readonly record struct Note(double Start, double Length, double Pitch, double Force) {
+  /// <summary>Where its height goes, for who can bend a note: seconds from its start, and semitones from its pitch.</summary>
+  public IReadOnlyList<(double At, double Semitones)> Bends { get; init; } = [];
+}
 
 /// <summary>Something that turns notes into sound.</summary>
 public abstract class Instrument {

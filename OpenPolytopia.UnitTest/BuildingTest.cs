@@ -12,7 +12,9 @@ public class BuildingTest {
     var manager = new BuildingManager();
     manager.RegisterBuildings(EmbeddedResources.LoadBuildings().ShouldNotBeNull());
     foreach (var type in Enum.GetValues<BuildingType>()) {
-      manager[type].ShouldNotBeNull($"{type} isn't registered");
+      // Nobody can build a lighthouse.
+      if (type == BuildingType.Lighthouse) manager[type].ShouldBeNull();
+      else manager[type].ShouldNotBeNull($"{type} isn't registered");
     }
 
     var custom = new BuildingManager();

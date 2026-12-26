@@ -156,13 +156,16 @@ public sealed class Courier : IDisposable {
 
   /// <summary>Tries again until it works, or until it has failed too many times without getting anywhere.</summary>
   private async Task<T> InsistAsync<T>(Func<Action, Task<T>> work, CancellationToken stop) {
+    UpdateException? verdict = null;
     for (var failures = 0; ; failures++) {
-      try { return await work(() => failures = 0); }
+      try { return await work(() => (failures, verdict) = (0, null)); }
       // On Windows somebody who hangs up in the middle of a word can also look like a thing that isn't there any more.
       catch (Exception e) when (!stop.IsCancellationRequested && e is HttpRequestException or IOException or ObjectDisposedException or OperationCanceledException or UpdateException { Trouble: Trouble.Forged }) {
         // Whatever was wrong, the next address may be better.
         _forwarded.Clear();
-        if (failures >= Patience.Count) throw e as UpdateException ?? new UpdateException(Trouble.Offline, e.Message, e);
+        // Whoever has seen that something is wrong with it still knows, even if the last try ends with a broken connection.
+        verdict ??= e as UpdateException;
+        if (failures >= Patience.Count) throw verdict ?? new UpdateException(Trouble.Offline, e.Message, e);
         await Task.Delay(Patience[failures], stop);
       }
     }

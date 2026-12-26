@@ -124,14 +124,17 @@ public sealed class Mesh {
   }
 
   /// <summary>Splits long edges so baked shading has vertices to live on. Never opens cracks.</summary>
-  public Mesh Refine(double maxEdge) {
-    for (var pass = 0; pass < 8; pass++) {
+  public Mesh Refine(double maxEdge) => Refine((a, b) => (a - b).Length > maxEdge + 1e-9);
+
+  /// <summary>Splits every edge that is asked for. The answer must not depend on which end comes first.</summary>
+  private Mesh Refine(Func<V3, V3, bool> split, int passes = 8) {
+    for (var pass = 0; pass < passes; pass++) {
       var output = new List<Poly>();
       var changed = false;
       foreach (var poly in Polys) {
         for (var i = 1; i + 1 < poly.V.Length; i++) {
           var tri = poly.V.Length == 3 ? poly : Fan(poly, i);
-          changed |= Split(tri, maxEdge, output);
+          changed |= Split(tri, split, output);
         }
       }
       if (!changed) return this;
@@ -145,10 +148,10 @@ public sealed class Mesh {
     Sway = poly.Sway == null ? null : [poly.Sway[0], poly.Sway[i], poly.Sway[i + 1]],
   };
 
-  private static bool Split(Poly tri, double maxEdge, List<Poly> output) {
+  private static bool Split(Poly tri, Func<V3, V3, bool> split, List<Poly> output) {
     var v = tri.V;
     var s = tri.Sway;
-    bool Long(int a, int b) => (v[a] - v[b]).Length > maxEdge + 1e-9;
+    bool Long(int a, int b) => split(v[a], v[b]);
     V3 Mid(int a, int b) => (v[a] + v[b]) / 2;
     double MidSway(int a, int b) => s == null ? 0 : (s[a] + s[b]) / 2;
     void Emit(V3 a, V3 b, V3 c, double sa, double sb, double sc) =>
@@ -212,6 +215,58 @@ public sealed class Mesh {
   }
 
   public Mesh Repaint(Paint paint) => Repaint((_, _, p) => paint with { Step = p.Step });
+
+  /// <summary>
+  /// Paints through a stencil: whatever lies where it gives more than nothing. Faces are cut along the line, so that it's as smooth as the stencil
+  /// and has no steps.
+  /// </summary>
+  public Mesh Stencil(Func<V3, double> open, Func<Paint, Paint> pick) {
+    // What is narrower than a face would be lost, or drawn as a hair: such faces are divided first.
+    Refine((a, b) => (a - b).Length > .014 && Enumerable.Range(0, 9).Select(i => open(V3.Lerp(a, b, i / 8.0)) > 0).ToArray() is var seen && Enumerable.Range(0, 8).Count(i => seen[i] != seen[i + 1]) > 1, 2);
+    var result = new List<Poly>();
+    foreach (var poly in Polys) {
+      var at = poly.V.Select(open).ToArray();
+      if (at.All(a => a <= 0)) result.Add(poly);
+      else if (at.All(a => a >= 0)) {
+        poly.P = pick(poly.P);
+        result.Add(poly);
+      }
+      else {
+        foreach (var side in (int[])[1, -1]) {
+          var (v, sway) = (new List<V3>(), new List<double>());
+          for (var i = 0; i < at.Length; i++) {
+            var j = (i + 1) % at.Length;
+            if (at[i] * side >= 0) {
+              v.Add(poly.V[i]);
+              sway.Add(poly.Sway?[i] ?? 0);
+            }
+            if (at[i] * at[j] >= 0) continue;
+            var t = Crossing(open, poly.V[i], poly.V[j], at[i], at[j]);
+            v.Add(V3.Lerp(poly.V[i], poly.V[j], t));
+            sway.Add(poly.Sway == null ? 0 : poly.Sway[i] + ((poly.Sway[j] - poly.Sway[i]) * t));
+          }
+          if (v.Count > 2) result.Add(new Poly([.. v], side > 0 ? pick(poly.P) : poly.P, poly.Smooth) { Sway = poly.Sway == null ? null : [.. sway] });
+        }
+      }
+    }
+    Polys.Clear();
+    Polys.AddRange(result);
+    return this;
+  }
+
+  /// <summary>Where a line crosses the edge between two corners, by halving. Both faces at an edge have to get the same answer, whichever way they go around.</summary>
+  private static double Crossing(Func<V3, double> open, V3 a, V3 b, double atA, double atB) {
+    var swapped = a.X != b.X ? a.X > b.X : a.Y != b.Y ? a.Y > b.Y : a.Z > b.Z;
+    if (swapped) (a, b, atA, atB) = (b, a, atB, atA);
+    double low = 0, high = 1;
+    for (var i = 0; i < 12; i++) {
+      var half = (low + high) / 2;
+      if (open(V3.Lerp(a, b, half)) > 0 == atA > 0) low = half;
+      else high = half;
+    }
+    var t = (low + high) / 2;
+    return swapped ? 1 - t : t;
+  }
 
   /// <summary>Zenithal highlight: facets facing the light take the light step, undersides the shade.</summary>
   public Mesh Zenith(double light = 0.62, double shade = -0.25) => Repaint((_, n, p) =>

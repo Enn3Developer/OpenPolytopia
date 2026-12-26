@@ -111,7 +111,7 @@ public class WaveFourMechanicsTest {
     game.Troops[p1Cap].Type.ShouldBe(TroopType.Mooni);
     game[1]!.TechTree.HasResearched("frostwork").ShouldBeTrue();
 
-    // Moving Mooni triggers AutoFreeze on adjacent Water/Ocean and enemies, leaving Field tiles unchanged.
+    // Moving Mooni triggers AutoFreeze on whatever is around it: Water, Ocean, enemies, and land in the colors of Polaris.
     game.Grid.ModifyTile(P(2, 3), (ref Tile t) => t.Kind = TileKind.Water);
     game.Grid.ModifyTile(P(3, 2), (ref Tile t) => t.Kind = TileKind.Ocean);
     game.Grid.ModifyTile(P(4, 3), (ref Tile t) => t.Kind = TileKind.Field);
@@ -125,7 +125,7 @@ public class WaveFourMechanicsTest {
     game.MoveTroop(1, P(2, 2), P(3, 3)).ShouldBe(GameActionResult.Ok);
     game.GetOverlay(P(2, 3)).ShouldBe(TileOverlay.Ice);
     game.GetOverlay(P(3, 2)).ShouldBe(TileOverlay.Ice);
-    game.GetOverlay(P(4, 3)).ShouldBe(TileOverlay.None);
+    (game.GetOverlay(P(4, 3)), game.Grid[P(4, 3)].Biome).ShouldBe((TileOverlay.None, TribeType.Polaris));
     game.GetTroopStatus(P(3, 4)).HasFlag(TroopStatusFlags.Frozen).ShouldBeTrue();
 
     // Frozen enemy cannot retaliate when attacked by adjacent non-frozen Polaris unit.
@@ -173,10 +173,11 @@ public class WaveFourMechanicsTest {
     skateGame.Attack(1, P(2, 6), P(3, 7)).Result.ShouldBe(GameActionResult.TroopAlreadyAttacked);
     skateGame.Troops.DeleteTroop(P(3, 7));
 
-    // Normal land units can walk onto Ice, while pure naval ships (Scout) cannot enter Ice.
+    // Normal land units can walk onto Ice, and those on board of a ship can get off there; the ship itself goes no further.
     skateGame.Grid.ModifyTile(P(2, 5), (ref Tile t) => t.Kind = TileKind.Water);
     skateGame.Troops.SpawnTroop(P(2, 5), 2, 0, TroopType.Scout);
-    skateGame.ReachableTiles(2, P(2, 5)).ShouldNotContain(P(2, 4));
+    skateGame.ReachableTiles(2, P(2, 5)).ShouldContain(P(2, 4));
+    skateGame.ReachableTiles(2, P(2, 5)).ShouldNotContain(P(2, 3));
 
     skateGame.Troops.SpawnTroop(P(3, 5), 2, 0, TroopType.Warrior);
     skateGame.ReachableTiles(2, P(3, 5)).ShouldContain(P(3, 4));
@@ -193,11 +194,11 @@ public class WaveFourMechanicsTest {
     skateGame.Grid[P(2, 2)].Building.ShouldBe((int)WaterTileBuilding.Outpost);
 
     skateGame.Troops.SpawnTroop(P(2, 3), 1, 0, TroopType.Warrior);
-    skateGame.PerformTileAction(1, P(2, 2), TileActionKind.BreakIce).ShouldBe(GameActionResult.InvalidParameters);
+    skateGame.PerformTileAction(1, P(2, 3), TileActionKind.BreakIce).ShouldBe(GameActionResult.InvalidParameters);
 
     skateGame.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
     skateGame.Troops.SpawnTroop(P(3, 2), 2, 0, TroopType.Warrior);
-    skateGame.PerformTileAction(2, P(2, 2), TileActionKind.BreakIce).ShouldBe(GameActionResult.Ok);
+    skateGame.PerformTileAction(2, P(3, 2), TileActionKind.BreakIce).ShouldBe(GameActionResult.Ok);
     skateGame.GetOverlay(P(2, 2)).ShouldBe(TileOverlay.None);
     skateGame.Grid[P(2, 2)].Building.ShouldBe(0);
   }

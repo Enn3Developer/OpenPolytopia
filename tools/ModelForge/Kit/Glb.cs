@@ -17,6 +17,8 @@ public sealed class Model(string path, Mesh mesh) {
   public double Reach { get; init; } = 0.34;
   /// <summary>How strong the baked wash is.</summary>
   public double Wash { get; init; } = 1.0;
+  /// <summary>What will be right next to it in the game: it isn't part of the model, but its washes count with it, so that nothing shows where the two meet.</summary>
+  public Mesh? Neighbor { get; init; }
   /// <summary>Whether it can stand on flooded land. Then the foam around it is in the same file, as a mesh called <c>foam</c>.</summary>
   public bool Wades { get; init; }
   /// <summary>Whether the game draws a line around it, and needs to know which way is out at every corner.</summary>
@@ -170,7 +172,7 @@ public static class Glb {
   private static (List<V3>, List<V3>, List<(double U, double V)>, List<(byte Ao, byte Still)>, List<V3>, List<int>) Bake(Model model) {
     var polys = model.Mesh.Polys.Where(p => p.V.Length > 2 && FaceArea(p) > 1e-10).ToList();
     var normals = CornerNormals(polys);
-    var occlusion = new Occlusion(model.Mesh, model.Grounded, model.Reach, 144);
+    var occlusion = new Occlusion(model.Neighbor is { } neighbor ? Mesh.Of(model.Mesh, neighbor) : model.Mesh, model.Grounded, model.Reach, 144);
 
     var washes = new Dictionary<(long, long, long, long, long, long), (double Sum, int Count)>();
     static (long, long, long, long, long, long) Key(V3 p, V3 n) => (

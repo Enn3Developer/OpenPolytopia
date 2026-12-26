@@ -69,7 +69,7 @@ public partial class TechTreeOverlay : Control {
     _starsLabel.Text = $"{state.MyPlayer?.Stars ?? 0}";
 
     var tribe = (TribeType)(state.MyPlayer?.Tribe ?? (uint)TribeType.Imperius);
-    var color = TechCatalog.PlayerColor(state.MyPlayerId);
+    var color = state.ColorOf(state.MyPlayerId);
     foreach (var info in state.GetTechTreeForMe()) {
       if (!_tracks.TryGetValue(info.Branch, out var track) || info.SlotIndex is < 0 or >= SubTreeTech.MAX_NODES) continue;
       track.Cards[info.SlotIndex].Show(info, Portraits.Tech(info.Id, state, tribe, color), state is { IsMyTurn: true, Over: false });
@@ -152,7 +152,7 @@ public partial class TechTreeOverlay : Control {
     _described = card;
     var info = card.Info;
     var tribe = _state.TribeOf(_state.MyPlayerId);
-    var color = TechCatalog.PlayerColor(_state.MyPlayerId);
+    var color = _state.ColorOf(_state.MyPlayerId);
     var gifts = TechCatalog.GiftsOf(info.Id, tribe, _state.TechTreeOf(_state.MyPlayerId).Definition, _state.Buildings, _state.Troops);
     _aboutName.Text = info.Name;
     Ui.Clear(_aboutGifts);

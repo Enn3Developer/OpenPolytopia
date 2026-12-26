@@ -75,6 +75,8 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
 
   [Test, Timeout(40_000)]
   public async Task TestLobbyKeepsItsWindows() => await WithScene("res://src/Lobby.tscn", async screen => {
+    // Whoever has played before may find a newspaper on the table, and it wants to be read first.
+    All<Gazette>(screen).ForEach(paper => paper.Close());
     var settings = All<SettingsWindow>(screen).Single();
     settings.Open();
     Press(Key.F1);
@@ -379,6 +381,22 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
       await Frames(1);
     }
   }
+
+  /// <summary>Nobody has to look for the paint among the settings, and the menu doesn't cover the button that ends the turn.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestTheMenuOfAMatchHasThePaint() => await WithMatch(async (_, hud) => {
+    hud.ToggleMenu();
+    await Frames(2);
+    var row = All<Button>(hud).Single(button => button.IsVisibleInTree() && button.Text == WorkbenchWindow.INVITATION);
+    var (menu, end) = ((Control)typeof(GameHud).GetField("_menuPanel", ANY)!.GetValue(hud)!, (Control)typeof(GameHud).GetField("_endTurnButton", ANY)!.GetValue(hud)!);
+    menu.GetGlobalRect().Intersects(end.GetGlobalRect()).ShouldBeFalse($"{menu.GetGlobalRect()} is above {end.GetGlobalRect()}");
+    hud.IsModalOpen.ShouldBeFalse();
+    row.EmitSignal(BaseButton.SignalName.Pressed);
+    (hud.IsModalOpen, menu.Visible).ShouldBe((true, false));
+    Press(Key.Escape);
+    hud.IsModalOpen.ShouldBeFalse();
+    await Frames(1);
+  });
 
   private async Task WithMatch(Func<PolyGame, GameHud, Task> test) {
     var host = new Node3D();

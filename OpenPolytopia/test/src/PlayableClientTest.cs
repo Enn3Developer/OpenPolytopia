@@ -1896,7 +1896,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       hud.RefreshState(state, cloakPos, cap4, target, state.GetReachableTiles(cloakPos));
       var labels = new List<Label>();
       CollectNodes(hud, labels);
-      labels.Any(l => l.Text.Contains("Infiltrate — steal", StringComparison.Ordinal)).ShouldBeTrue();
+      labels.Any(l => l.Text == "Infiltrate").ShouldBeTrue();
 
       var buttons = new List<Button>();
       CollectNodes(hud, buttons);
@@ -2097,9 +2097,9 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     cymantiState.GetAttackableTargets(frozenUnitPos).ShouldBeEmpty();
     cymantiState.UnactedUnitCount.ShouldBe(1);
 
-    // BreakIce on adjacent ice tile for non-Polaris ready unit (Doomux at (3,3) is adjacent to (4,2))
-    var iceActions = cymantiState.GetTileActionOptions(iceTile);
-    iceActions.Any(a => a.Action == TileActionKind.BreakIce && a.Available).ShouldBeTrue();
+    // A unit next to some ice can break it (Doomux at (3,3) is adjacent to (4,2)); nobody asks the ice itself.
+    cymantiState.GetTileActionOptions(doomuxPos).Any(a => a.Action == TileActionKind.BreakIce && a.Available).ShouldBeTrue();
+    cymantiState.GetTileActionOptions(iceTile).Any(a => a.Action == TileActionKind.BreakIce).ShouldBeFalse();
 
     // Explode on Doomux (available when unfrozen, blocked when frozen)
     var doomuxActions = cymantiState.GetTileActionOptions(doomuxPos);
@@ -2231,7 +2231,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       buttons.Single(b => b.Text == "Players").ButtonPressed = true;
       var pictures = new List<TextureRect>();
       CollectNodes(hud, pictures);
-      pictures.Any(p => p.TooltipText == "A bot").ShouldBeTrue();
+      pictures.Any(p => p.Texture == PortraitStudio.Token("robot")).ShouldBeTrue();
 
       // Game Over modal shows Watch Replay button and fires OnWatchReplayPressed
       hudState.ApplyGameOver(new GameOverPacket { GameId = 902, Winner = 1, Players = players });

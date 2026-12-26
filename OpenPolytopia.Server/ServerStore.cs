@@ -6,6 +6,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
 using OpenPolytopia.Common.Network.Packets;
 
@@ -17,7 +18,10 @@ public sealed record Account {
 public sealed record AuthResult(Account Account, string Token);
 public sealed record ArchivedGame(ulong Id, string State, IReadOnlyCollection<uint> Accounts);
 public sealed record CompletedMatchPlayer(int PlayerId, uint AccountId, string Name, uint Tribe, byte TeamId,
-  int Score, bool IsBot);
+  int Score, bool IsBot) {
+  public byte Paint { get; init; }
+  public Kit Kit { get; init; }
+}
 public sealed record CompletedMatchRecord(ulong GameId, uint GameMode, uint MapType, uint WorldSize,
   bool FogEnabled, uint Turns, int WinnerPlayerId, byte WinnerTeamId, long FinishedAtUnixMs,
   uint GridSize, byte[] StaticTerrain, byte[] CompressedFrames, IReadOnlyList<CompletedMatchPlayer> Players) {
@@ -27,6 +31,8 @@ public sealed record CompletedMatchRecord(ulong GameId, uint GameMode, uint MapT
   public MatchTale Tale { get; init; } = new();
   /// <summary>What the people who played it have done, by player.</summary>
   public IReadOnlyDictionary<int, Feats> Feats { get; init; } = new Dictionary<int, Feats>();
+  /// <summary>What the table had agreed on: rankings and medals are for matches by the book.</summary>
+  public HouseRules House { get; init; }
 }
 
 /// <summary>The board of a day: the best ones, and where the player is.</summary>
@@ -43,15 +49,17 @@ public sealed record StateChanges {
   public Dictionary<ulong, string?> Games { get; init; } = [];
   /// <summary>New display names, by account.</summary>
   public Dictionary<uint, string> Renames { get; init; } = [];
+  /// <summary>Pieces that somebody has just painted, by account.</summary>
+  public Dictionary<uint, (Kit Kit, long ChangedAt)> Kits { get; init; } = [];
   public List<ArchivedGame> CompletedGames { get; init; } = [];
   public List<CompletedMatchRecord> CompletedMatches { get; init; } = [];
-  public bool IsEmpty => Server == null && Lobbies.Count == 0 && Games.Count == 0 && Renames.Count == 0 &&
+  public bool IsEmpty => Server == null && Lobbies.Count == 0 && Games.Count == 0 && Renames.Count == 0 && Kits.Count == 0 &&
                          CompletedGames.Count == 0 && CompletedMatches.Count == 0;
 }
 
 /// <summary>Thread-safe SQLite store for accounts, sessions, server snapshots, and completed games.</summary>
 public sealed partial class ServerStore : IDisposable {
-  public const int SCHEMA_VERSION = 7;
+  public const int SCHEMA_VERSION = 8;
   private static readonly JsonSerializerOptions _jsonOptions = new() { IncludeFields = true };
   public const int MIN_USERNAME_LENGTH = 3;
   public const int MAX_USERNAME_LENGTH = 32;
@@ -150,6 +158,13 @@ public sealed partial class ServerStore : IDisposable {
     });
   }
 
+  /// <summary>What the pieces of an account look like, and since when; 0 if nobody has ever painted them.</summary>
+  public (Kit Kit, long ChangedAt) GetKit(uint accountId) => WithLock<(Kit, long)>(() => {
+    using var cmd = Command("SELECT kit, kit_changed_at FROM accounts WHERE id = $id;", null, ("$id", (long)accountId));
+    using var reader = cmd.ExecuteReader();
+    return reader.Read() ? (ReadKit(reader.GetString(0)), reader.GetInt64(1)) : default;
+  });
+
   public bool Logout(string token) =>
     TryHashToken(token, out var tokenHash) && WithTransaction(tx => DeleteSession(tx, tokenHash) > 0);
   public StoredState LoadState() => WithLock(() => new StoredState(
@@ -186,6 +201,8 @@ public sealed partial class ServerStore : IDisposable {
         if (Execute("UPDATE accounts SET display_name = $n WHERE id = $id", tx, ("$n", name), ("$id", accountId)) != 1)
           throw new ArgumentException("Unknown account");
       }
+      foreach (var (accountId, painted) in changes.Kits)
+        Execute("UPDATE accounts SET kit = $k, kit_changed_at = $t WHERE id = $id", tx, ("$k", JsonSerializer.Serialize(painted.Kit, _jsonOptions)), ("$t", painted.ChangedAt), ("$id", accountId));
       foreach (var game in changes.CompletedGames) {
         var id = game.Id.ToString(CultureInfo.InvariantCulture);
         Execute("INSERT INTO completed_games (id, state) VALUES ($id, $s) ON CONFLICT(id) DO UPDATE SET state = excluded.state",
@@ -200,7 +217,7 @@ public sealed partial class ServerStore : IDisposable {
 
   /// <summary>
   /// The best players of a bracket. Only matches of that bracket count, and only the ones against other people: nobody
-  /// climbs a leaderboard by beating bots.
+  /// climbs a leaderboard by beating bots. Nor do the ones with house rules.
   /// </summary>
   public List<LeaderboardEntry> GetLeaderboard(byte bracket, uint limit = 25) => WithLock(() => {
     var clamped = Math.Clamp(limit == 0 ? 25u : limit, 1u, 100u);
@@ -208,7 +225,7 @@ public sealed partial class ServerStore : IDisposable {
     using var cmd = Command($"""
       WITH played AS (
         SELECT h.account_id, h.won, h.score, h.tribe FROM match_history h
-        WHERE h.bracket = $bracket AND EXISTS (
+        WHERE h.bracket = $bracket AND h.house = 0 AND EXISTS (
           SELECT 1 FROM match_history o WHERE o.game_id = h.game_id AND o.account_id <> h.account_id)
       )
       SELECT p.account_id, a.display_name, s.{eloColumn}, SUM(p.won), COUNT(*) - SUM(p.won), MAX(p.score),
@@ -486,6 +503,12 @@ public sealed partial class ServerStore : IDisposable {
         ) STRICT;
         PRAGMA user_version = 7;
         """, tx);
+    if (current < 8) {
+      AddColumn(tx, "accounts", "kit TEXT NOT NULL DEFAULT ''");
+      AddColumn(tx, "accounts", "kit_changed_at INTEGER NOT NULL DEFAULT 0");
+      AddColumn(tx, "match_history", "house INTEGER NOT NULL DEFAULT 0");
+      Execute("PRAGMA user_version = 8;", tx);
+    }
     tx.Commit();
   }
 
@@ -543,7 +566,7 @@ public sealed partial class ServerStore : IDisposable {
     var hasReplay = match.StaticTerrain.Length > 0 && match.CompressedFrames.Length > 0;
     if (hasReplay) {
       var playersMeta = match.Players
-        .Select(p => new ReplayPlayerMeta { PlayerId = (uint)p.PlayerId, Name = p.Name, Tribe = p.Tribe, TeamId = p.TeamId })
+        .Select(p => new ReplayPlayerMeta { PlayerId = (uint)p.PlayerId, Name = p.Name, Tribe = p.Tribe, TeamId = p.TeamId, Paint = p.Paint, Kit = p.Kit })
         .ToList();
       var playersJson = JsonSerializer.Serialize(playersMeta, _jsonOptions);
       Execute("""
@@ -563,7 +586,7 @@ public sealed partial class ServerStore : IDisposable {
     var bracket = BracketOf(match.Players.Any(p => p.TeamId > 0), match.Players.Count);
     var eloColumn = BracketColumn(bracket);
     var botsCount = match.Players.Count(p => p.IsBot || LobbyManager.IsBotAccountId(p.AccountId));
-    var isRanked = botsCount == 0 && match.FogEnabled && match.Turns >= 4;
+    var isRanked = botsCount == 0 && match.FogEnabled && match.Turns >= 4 && match.House == HouseRules.None;
 
     List<CompletedMatchPlayer> humans = [];
     foreach (var p in match.Players) {
@@ -630,7 +653,7 @@ public sealed partial class ServerStore : IDisposable {
           {eloColumn} = $elo,
           wins = wins + $win,
           losses = losses + $loss,
-          highest_score = MAX(highest_score, $score),
+          highest_score = CASE WHEN $house = 0 THEN MAX(highest_score, $score) ELSE highest_score END,
           favorite_tribe = $favorite
         WHERE account_id = $a;
         """, tx,
@@ -639,13 +662,14 @@ public sealed partial class ServerStore : IDisposable {
         ("$loss", isWin ? 0 : 1),
         ("$score", p.Score),
         ("$favorite", favoriteTribe),
+        ("$house", (long)match.House),
         ("$a", (long)p.AccountId));
       Execute("""
         INSERT OR IGNORE INTO match_history (
           game_id, account_id, game_mode, map_type, world_size, is_ranked, player_count,
-          turns, winner_player_id, winner_team_id, elo_delta, finished_at, has_replay, summary, bracket, won, score, tribe, name
+          turns, winner_player_id, winner_team_id, elo_delta, finished_at, has_replay, summary, bracket, won, score, tribe, name, house
         ) VALUES ($gameId, $a, $mode, $map, $size, $ranked, $players, $turns, $winnerPlayer, $winnerTeam, $delta, $finished, $replay, $summary,
-          $bracket, $win, $score, $tribe, $name);
+          $bracket, $win, $score, $tribe, $name, $house);
         """, tx,
         ("$gameId", gameIdText),
         ("$a", (long)p.AccountId),
@@ -665,7 +689,8 @@ public sealed partial class ServerStore : IDisposable {
         ("$win", isWin ? 1 : 0),
         ("$score", p.Score),
         ("$tribe", (long)p.Tribe),
-        ("$name", match.Name));
+        ("$name", match.Name),
+        ("$house", (long)match.House));
       GiveMedals(tx, match, p, isWin);
     }
   }
@@ -714,6 +739,8 @@ public sealed partial class ServerStore : IDisposable {
     var account = new Account { Id = (uint)reader.GetInt64(0), Username = reader.GetString(1), DisplayName = reader.GetString(2) };
     return new AccountRecord(account, (byte[])reader.GetValue(3), (byte[])reader.GetValue(4), reader.GetInt32(5));
   }
+
+  private static Kit ReadKit(string json) => json.Length == 0 ? default : JsonSerializer.Deserialize<Kit>(json, _jsonOptions);
 
   private string CreateSession(SqliteTransaction tx, uint accountId) {
     var token = RandomNumberGenerator.GetBytes(TOKEN_SIZE);

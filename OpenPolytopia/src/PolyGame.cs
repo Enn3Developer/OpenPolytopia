@@ -37,6 +37,7 @@ public partial class PolyGame : Node3D {
   /// <summary>When the last order was sent, 0 once the server has answered.</summary>
   private ulong _orderedAt;
   private bool _hasInitialFocus;
+
   private ulong _lastManualPanMs;
   private bool _hasClock;
   /// <summary>Whether the match of the day has just ended here.</summary>
@@ -75,8 +76,7 @@ public partial class PolyGame : Node3D {
 
     _story = new MatchStory(_state, _board);
     _story.OnShake += _camera.Shake;
-    _board.OnSplash += _story.Splash;
-    _board.OnFrost += _story.Crackle;
+    _story.Listen();
     _story.OnGifts += OfferReward;
     _story.OnNews += (news, accent, loud) => {
       if (loud) _hud.ShowToast(news, accent);
@@ -85,6 +85,7 @@ public partial class PolyGame : Node3D {
 
     WireEvents();
     SoundManager.Instance?.Listen(_network);
+    MusicPlayer.Instance?.Welcome((_network.ActiveGameState?.Players ?? []).OrderByDescending(player => player.AccountId == _network.PlayerId).Select(player => (TribeType)player.Tribe));
     MusicPlayer.Instance?.Play(Mood.Match);
 
     BuildLid();
@@ -151,7 +152,7 @@ public partial class PolyGame : Node3D {
   public override void _UnhandledKeyInput(InputEvent @event) {
     if (@event is not InputEventKey { Pressed: true, Echo: false } key) return;
     if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return;
-    if (IsCatchingUp && key.Keycode is Key.Space or Key.Enter or Key.KpEnter or Key.Escape) {
+    if (IsCatchingUp && (key.Keycode is Key.Space or Key.Enter or Key.KpEnter or Key.Escape || Shortcuts.Meant(key) is Shortcut.NextUnit or Shortcut.EndTurn)) {
       SkipNews();
       GetViewport().SetInputAsHandled();
       return;
@@ -171,40 +172,15 @@ public partial class PolyGame : Node3D {
       return;
     }
 
+    var meant = Shortcuts.Meant(key);
+    if (Act(meant)) {
+      GetViewport().SetInputAsHandled();
+      return;
+    }
     switch (key.Keycode) {
-      case Key.T:
-        _hud.ToggleTechTree(_state);
-        GetViewport().SetInputAsHandled();
-        break;
-      case Key.C:
-        FocusCapital();
-        GetViewport().SetInputAsHandled();
-        break;
-      case Key.G:
-        _hud.ToggleMinimap();
-        GetViewport().SetInputAsHandled();
-        break;
-      case Key.P:
-        TakePicture();
-        GetViewport().SetInputAsHandled();
-        break;
-      case Key.H:
-        if (_hud.CanAskAdvice) AskAdvice();
-        GetViewport().SetInputAsHandled();
-        break;
-      case Key.E:
-        _hud.ToggleReactions();
-        GetViewport().SetInputAsHandled();
-        break;
-      case Key.Tab:
-      case Key.N:
-      case Key.Space:
+      // Many are used to these from other games. Whoever has given them something else to do means that.
+      case Key.Tab or Key.N when meant == null:
         FocusNextUnactedUnit();
-        GetViewport().SetInputAsHandled();
-        break;
-      case Key.Enter:
-      case Key.KpEnter:
-        _hud.PressEndTurn();
         GetViewport().SetInputAsHandled();
         break;
       case Key.Escape:
@@ -221,6 +197,22 @@ public partial class PolyGame : Node3D {
         }
         break;
     }
+  }
+
+  /// <summary>Does what a key is for. Returns whether it's something for the match.</summary>
+  private bool Act(Shortcut? shortcut) {
+    switch (shortcut) {
+      case Shortcut.Technologies: _hud.ToggleTechTree(_state); break;
+      case Shortcut.Capital: FocusCapital(); break;
+      case Shortcut.Map: _hud.ToggleMinimap(); break;
+      case Shortcut.Picture: TakePicture(); break;
+      case Shortcut.Advice: if (_hud.CanAskAdvice) AskAdvice(); break;
+      case Shortcut.Token: _hud.ToggleReactions(); break;
+      case Shortcut.NextUnit: FocusNextUnactedUnit(); break;
+      case Shortcut.EndTurn: _hud.PressEndTurn(); break;
+      default: return false;
+    }
+    return true;
   }
 
   private void Sub(Action subscribe, Action unsubscribe) {
@@ -245,6 +237,8 @@ public partial class PolyGame : Node3D {
     Hear<ChatMessagePacket>(heard => _network.OnChatMessage += heard, heard => _network.OnChatMessage -= heard, OnChatMessage);
     Sub(() => _network.OnMapPing += OnMapPing, () => _network.OnMapPing -= OnMapPing);
     Hear<ReactionPacket>(heard => _network.OnReaction += heard, heard => _network.OnReaction -= heard, OnReaction);
+    Sub(() => _network.OnCityRenamed += OnCityRenamed, () => _network.OnCityRenamed -= OnCityRenamed);
+    Sub(() => MySet.Changed += OnPainted, () => MySet.Changed -= OnPainted);
     Sub(() => _network.OnAdvice += OnAdvice, () => _network.OnAdvice -= OnAdvice);
     Sub(() => _network.OnCalledBack += OnCalledBack, () => _network.OnCalledBack -= OnCalledBack);
     Sub(() => _network.OnGameStarted += OnAnotherGameStarted, () => _network.OnGameStarted -= OnAnotherGameStarted);
@@ -311,6 +305,7 @@ public partial class PolyGame : Node3D {
     _hud.OnTileActionPressed += (pos, action) => {
       Order(() => _network.PerformTileAction(_state.GameId, _state.Turn, pos, action));
     };
+    _hud.OnCityNamed += (city, name) => _network.RenameCity(_state.GameId, city, name);
     _hud.OnReactionThrown += reaction => {
       if (_state.GameId != 0) _network.Throw(_state.GameId, reaction);
     };
@@ -332,6 +327,7 @@ public partial class PolyGame : Node3D {
     // The notebook and the old map on the table are the ones of the interface.
     _board.Things.NotebookTouched += _hud.ToggleActivity;
     _board.Things.MapTouched += _hud.ToggleMinimap;
+    _board.Things.MusicTouched += _hud.OpenRecords;
     _hud.OnActivityShown += _board.Things.ShowNotebook;
   }
 
@@ -356,6 +352,7 @@ public partial class PolyGame : Node3D {
         oldStatuses[i] = idx < _state.TroopStatuses.Length ? _state.TroopStatuses[idx] : (byte)0;
         oldExplored[i] = _state.IsTileExplored(_state.Grid.IndexToGridPosition(idx));
       }
+      var oldNames = _state.NewNames.ToDictionary();
 
       _state.LoadState(packet, _network.PlayerId);
 
@@ -369,6 +366,7 @@ public partial class PolyGame : Node3D {
             _state.Troops[idx].Raw != oldTroops[i] ||
             newOverlay != oldOverlays[i] ||
             newStatus != oldStatuses[i] ||
+            _state.NewNames.GetValueOrDefault(idx) != oldNames.GetValueOrDefault(idx) ||
             _state.IsTileExplored(pos) != oldExplored[i]) {
           changed.Add(idx);
         }
@@ -384,7 +382,10 @@ public partial class PolyGame : Node3D {
         _hasInitialFocus = true;
         var start = _state.FindMyCapital() ?? new Vector2I((int)(_state.WorldSize / 2), (int)(_state.WorldSize / 2));
         // A match begins with a look at the whole table.
-        if (_state.Turn <= 1 && !_state.Over) _camera.LeanIn(start);
+        if (_state.Turn <= 1 && !_state.Over) {
+          _camera.LeanIn(start);
+          if (_state.House != HouseRules.None) _hud.ShowToast($"House rules: {string.Join(", ", Lobby.NamesOf(_state.House))}", UiTheme.Brass);
+        }
         else _camera.FocusOnTile(start, instant: true);
       }
     }
@@ -673,6 +674,32 @@ public partial class PolyGame : Node3D {
     };
   }
 
+  /// <summary>
+  /// The player has been at the workbench: the others see it with the next thing that happens, but nobody likes to wait for their own crest. The
+  /// paint of a match stays the one it began with.
+  /// </summary>
+  private void OnPainted() {
+    if (_state.MyPlayer is not { } me || me.AccountId != _network.PlayerId || me.Kit == MySet.Kit) return;
+    me.Kit = MySet.Kit;
+    _board.RenderFull(_state);
+    RecomputeSelectionAndRefresh();
+  }
+
+  /// <summary>Somebody has painted the sign of a city again.</summary>
+  private void OnCityRenamed(CityRenamedPacket packet) {
+    if (packet.GameId != _state.GameId || !_state.IsInside(packet.Position)) return;
+    if (packet.Result != GameActionResult.Ok) {
+      _hud.ShowToast(TechCatalog.ActionResultMessage(packet.Result), UiTheme.Danger);
+      return;
+    }
+    var before = _state.CityNameAt(packet.Position);
+    _state.NameCity(packet.Position, packet.Name);
+    _board.RefreshTiles(_state, [_state.Grid.GridPositionToIndex(packet.Position)]);
+    var who = packet.PlayerId == _state.MyPlayerId ? "You call" : $"{_story.PlayerName(packet.PlayerId)} calls";
+    _hud.AddActivity($"{who} {before} {_state.CityNameAt(packet.Position)} now", _state.ColorOf(packet.PlayerId));
+    RefreshHud();
+  }
+
   private void OnTileActionApplied(TileActionAppliedPacket packet) {
     if (packet.GameId != _state.GameId) return;
     _story.Tell(packet);
@@ -699,7 +726,7 @@ public partial class PolyGame : Node3D {
     var name = player != null
       ? (!string.IsNullOrWhiteSpace(player.Name) ? player.Name : $"Player {player.PlayerId}")
       : (!string.IsNullOrWhiteSpace(packet.SenderName) ? packet.SenderName : "Player");
-    var color = player != null ? TechCatalog.PlayerColor(player.PlayerId) : UiTheme.Sea;
+    var color = player != null ? _state.ColorOf(player.PlayerId) : UiTheme.Sea;
     if (player is { IsBot: true } && Settings.Instance is { BotsTalk: false }) return;
     _hud.AddChatMessage(name, packet.Text, color, player);
   }
@@ -723,7 +750,7 @@ public partial class PolyGame : Node3D {
     if (_selectedTile != packet.From || _looksAtGround == isAboutUnit) SelectTile(packet.From, ground: !isAboutUnit);
     HoldOrders(AFTER_ADVICE_MS);
     _camera.FocusOnTile(packet.To, instant: false);
-    _board.SpawnMapPing(packet.To, TechCatalog.PlayerColor(adviser.PlayerId), 0);
+    _board.SpawnMapPing(packet.To, _state.ColorOf(adviser.PlayerId), 0);
   }
 
   private void OnMapPing(MapPingPacket packet) {
@@ -733,7 +760,7 @@ public partial class PolyGame : Node3D {
     var senderName = player != null
       ? (!string.IsNullOrWhiteSpace(player.Name) ? player.Name : $"Player {player.PlayerId}")
       : _story.PlayerName(packet.SenderId);
-    var color = player != null ? TechCatalog.PlayerColor(player.PlayerId) : TechCatalog.PlayerColor(packet.SenderId);
+    var color = player != null ? _state.ColorOf(player.PlayerId) : _state.ColorOf(packet.SenderId);
     _board.SpawnMapPing(packet.Tile, color, packet.PingKind);
     SoundManager.Instance?.PlaySelect();
     _hud.AddActivity($"{senderName} pinged ({packet.Tile.X}, {packet.Tile.Y})", color);
@@ -775,7 +802,7 @@ public partial class PolyGame : Node3D {
       OfferReward(_state.FindMyCapital() ?? Vector2I.Zero);
     }
     else {
-      _hud.AddActivity($"Turn {packet.Turn}: {_story.PlayerName(packet.PlayerId)}'s turn", TechCatalog.PlayerColor(packet.PlayerId));
+      _hud.AddActivity($"Turn {packet.Turn}: {_story.PlayerName(packet.PlayerId)}'s turn", _state.ColorOf(packet.PlayerId));
       MaybePassTheComputer();
     }
   }
