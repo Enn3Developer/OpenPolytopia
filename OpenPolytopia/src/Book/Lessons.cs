@@ -27,7 +27,7 @@ internal static class Lessons {
     yield return Lesson(TURN, "Your turn", "Everybody plays in turn. On yours you can do as much as your coins and your units allow, in any order.", "start begin coins stars money income end",
       new Section("Coins", new Words("Coins pay for everything. From the second turn on, every city gives you as many as its level when your turn begins, and the capital one more. What you don't spend stays yours.")),
       new Section("Units", new Words("Each of them can move once and attack once, but after moving only the ones with Dash can still attack. When nobody has anything left to do the big button turns green: pass the turn on.")),
-      new Section("Keys", new Keys(("Space", "Next unit that can act"), ("Enter", "End the turn"))));
+      new Section("Keys", new Keys((Shortcut.NextUnit, "Next unit that can act"), (Shortcut.EndTurn, "End the turn"))));
 
     yield return Lesson(MOVING, "Moving", "Click a unit to pick it up. The light rings around it are where it can go: click one of them.", "move walk select click unit camera zoom road mountain forest",
       new Section("What stops a unit",
@@ -36,7 +36,7 @@ internal static class Lessons {
         new Fact("Face-down tiles", "nobody walks through what they can't see"),
         new Fact("Friends", "don't: they step aside")),
       new Section("What is below", new Words("Click the same tile again to see the ground under the unit, or the city it stands in.")),
-      new Section("Keys", new Keys(("W A S D", "Look around"), ("C", "Go to your capital"), ("Esc", "Put the unit down"))));
+      new Section("Keys", new Keys(("W A S D", "Look around"), (Shortcut.Capital, "Go to your capital"), ("Esc", "Put the unit down"))));
 
     yield return Lesson(FOG, "Into the fog", "Most of the tiles begin face down. A unit turns over the ones next to it, and from a mountain the ones two tiles away.", "explore discover hidden clouds map vision",
       new Section("What there is to find",
@@ -45,7 +45,7 @@ internal static class Lessons {
         new Fact("Lighthouses", "one in each corner: they bring people to your capital"),
         new Fact("Other tribes", $"whoever finds them first gets {Points.StarsForMeeting(0)}✪, up to {Points.StarsForMeeting(int.MaxValue / 2)}✪ if they are doing well")),
       new Section("Read about them", new Cards([new Link(Almanac.IdOf(Land.Village)), new Link(Almanac.IdOf(Land.Ruin)), new Link(Almanac.IdOf(Land.Lighthouse))], Small: true)),
-      new Section("Keys", new Keys(("G", "The whole map"))));
+      new Section("Keys", new Keys((Shortcut.Map, "The whole map"))));
 
     yield return Lesson(VILLAGES, "Villages and cities", "Walk into a village, wait for your next turn, and take it. Now it's a city of yours, with the land around it.", "capture conquer take city capital lose eliminated siege",
       new Section("Enemy cities", new Words("It works in the same way: beat whoever is inside, walk in, stay for a turn. Meanwhile that city gives them no coins.")),
@@ -69,7 +69,7 @@ internal static class Lessons {
       new Section("What they cost", new Words("4✪, and 1, 2 or 3 more for every city you own: the farther down, the dearer. A small tribe learns fast. Whoever begins in the middle of a branch can learn what comes before as well.")),
       new Section("Where to begin", new Words("Look at what grows around your capital, and learn how to eat it."),
         new Cards([Learn(TechIds.ORGANIZATION, "For fruit"), Learn(TechIds.HUNTING, "For animals"), Learn(TechIds.FISHING, "For fish")])),
-      new Section("Keys", new Keys(("T", "Open the technologies"))) { Aside = true });
+      new Section("Keys", new Keys((Shortcut.Technologies, "Open the technologies"))) { Aside = true });
 
     yield return Lesson(TRAINING, "New units", "Click a city of yours: the cards are the units it can train. A new one has to wait for the next turn.", "train recruit heal health recover veteran capacity room",
       new Section("Room", new Words("A city has room for one unit more than its level, and nobody can be trained while somebody stands in it. Click the city and its units light up: the empty stools on its card are the places left.")),
@@ -143,7 +143,7 @@ internal static class Lessons {
         new Fact("Advice", "in a match against bots, one of them tells you what it would do"),
         new Fact("Pictures", "of the table as it is now, on good paper")),
       new Section("What you have missed", new Words("When you come back you see what the others did in the meantime. Space goes straight to now.")),
-      new Section("Keys", new Keys(("E", "Choose a token"), ("H", "Ask for advice"), ("P", "Take a picture"), ("Alt + click", "Point at a tile for the others"))));
+      new Section("Keys", new Keys((Shortcut.Token, "Choose a token"), (Shortcut.Advice, "Ask for advice"), (Shortcut.Picture, "Take a picture"), ("Alt + click", "Point at a tile for the others"))));
   }
 
   /// <summary>What a score is made of, the small things first.</summary>

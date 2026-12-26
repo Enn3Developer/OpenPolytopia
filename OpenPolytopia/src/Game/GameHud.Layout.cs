@@ -1,6 +1,7 @@
 namespace OpenPolytopia;
 
 using System;
+using System.Collections.Generic;
 using Godot;
 using OpenPolytopia.Common.Gameplay;
 
@@ -73,6 +74,7 @@ public partial class GameHud {
   private Label _cityRewardTitle = null!;
   private readonly RewardCard[] _rewardCards = new RewardCard[2];
   private SettingsWindow _settings = null!;
+  private readonly List<(Label Hint, Shortcut Shortcut)> _keyHints = [];
   private Question _question = null!;
 
   /// <summary>One of the two gifts for a city that grew.</summary>
@@ -252,17 +254,17 @@ public partial class GameHud {
     _playersToggle = MenuToggle("Players", "meeple", null, on => OpenSide(on ? _scoreboardPanel : null));
     _monumentsToggle = MenuToggle("Monuments", "trophy", null, on => OpenSide(on ? _monumentsPanel : null));
     _chatToggle = MenuToggle("Chat", "bubble", null, on => OpenSide(on ? _chatPanel : null));
-    _mapToggle = MenuToggle("Map", "map", "G", on => OpenSide(on ? _mapPanel : null));
+    _mapToggle = MenuToggle("Map", "map", Shortcut.Map, on => OpenSide(on ? _mapPanel : null));
     _logToggle = MenuToggle("What happened", "chronicle", null, on => OpenSide(on ? _activityPanel : null));
-    var capital = MenuRow(Ui.Button("Go to capital", "RowButton", () => OnFocusCapitalPressed?.Invoke()), "crown", "C");
+    var capital = MenuRow(Ui.Button("Go to capital", "RowButton", () => OnFocusCapitalPressed?.Invoke()), "crown", Shortcut.Capital);
     var picture = MenuRow(Ui.Button("Take a picture", "RowButton", () => {
       OpenSide(null);
       OnPicturePressed?.Invoke();
-    }), "camera", "P");
+    }), "camera", Shortcut.Picture);
     var rulebook = MenuRow(Ui.Button("Rulebook", "RowButton", () => {
       OpenSide(null);
       Rulebook.Instance?.Open();
-    }), "rulebook", "F1");
+    }), "rulebook", Shortcut.Rulebook);
     var settings = MenuRow(Ui.Button("Settings", "RowButton", () => {
       OpenSide(null);
       _settings.Open();
@@ -278,14 +280,20 @@ public partial class GameHud {
     _side.AddChild(_menuPanel);
   }
 
-  private static Button MenuToggle(string text, string token, string? key, Action<bool> toggled) => MenuRow(Ui.Toggle(text, "RowButton", toggled), token, key);
+  private Button MenuToggle(string text, string token, Shortcut? key, Action<bool> toggled) => MenuRow(Ui.Toggle(text, "RowButton", toggled), token, key);
 
-  private static Button MenuRow(Button row, string token, string? key = null) {
+  /// <summary>Tells which keys do the same as the menu: they may have changed since it was open.</summary>
+  private void WriteKeys() {
+    foreach (var (hint, shortcut) in _keyHints) hint.Text = Shortcuts.NameOf(shortcut);
+  }
+
+  private Button MenuRow(Button row, string token, Shortcut? key = null) {
     row.Dress(PortraitStudio.Token(token), 30);
     row.Alignment = HorizontalAlignment.Left;
     row.CustomMinimumSize = new Vector2(0f, MENU_ROW);
-    if (key == null) return row;
-    var hint = Ui.Text(key, "Caption", UiTheme.InkFaint, HorizontalAlignment.Right);
+    if (key is not { } shortcut) return row;
+    var hint = Ui.Text(Shortcuts.NameOf(shortcut), "Caption", UiTheme.InkFaint, HorizontalAlignment.Right);
+    _keyHints.Add((hint, shortcut));
     row.AddChild(hint);
     hint.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
     hint.OffsetRight = -14f;

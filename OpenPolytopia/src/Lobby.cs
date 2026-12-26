@@ -44,6 +44,7 @@ public partial class Lobby : Control {
     if (Settings.Instance is { } settings) settings.AtHome = _network.AtHome;
     _tribe = Settings.Instance?.Tribe ?? TribeType.Imperius;
     BuildUi();
+    MusicPlayer.Instance?.Welcome([]);
     MusicPlayer.Instance?.Play(Mood.Menu);
     Sub(() => _network.OnLobbiesChanged += RefreshLobbies, () => _network.OnLobbiesChanged -= RefreshLobbies);
     Sub(() => _network.OnMyGamesChanged += RefreshGames, () => _network.OnMyGamesChanged -= RefreshGames);

@@ -8,24 +8,26 @@ using Godot;
 
 /// <summary>
 /// Where players paint their set: some pieces on a turntable, and next to it the drawers with the paints, the crests, the woods and the dances.
-/// There is nothing to confirm: whatever is taken out of a drawer is on the pieces right away, and everybody else sees it, too.
+/// In the last one there is everything for their table. There is nothing to confirm: whatever is taken out of a drawer is where it belongs
+/// right away, and everybody else sees the pieces, too.
 /// </summary>
 internal sealed partial class WorkbenchWindow : Control {
   private const float DRAWER_WIDTH = 520f, DRAWER_HEIGHT = 392f;
-  private const float POT = 74f, SMALL = 64f, SYMBOL = 58f, DOT = 30f;
+  private const float POT = 74f, SMALL = 64f, SYMBOL = 58f, DOT = 30f, CUP = 66f, PET = 50f;
   private const int PAINTS_IN_A_ROW = 5, DOTS_IN_A_ROW = 10, SYMBOLS_IN_A_ROW = 8;
 
-  private enum Drawer { Paint, Crest, Symbol, Stand, Party }
+  private enum Drawer { Paint, Crest, Symbol, Stand, Party, Table }
 
   private readonly Dictionary<Drawer, Button> _tabs = [];
-  /// <summary>Everything in the open drawer, and whether it's what the set has now.</summary>
-  private readonly List<(Button Button, Func<Kit, bool> IsTaken)> _things = [];
+  /// <summary>Everything in the open drawer, and whether it's what the player has now.</summary>
+  private readonly List<(Button Button, Func<bool> IsTaken)> _things = [];
   private readonly List<(TextureRect Picture, Func<Texture2D> Take)> _pictures = [];
 
   private Control _stage = null!, _drawer = null!;
   private MarginContainer _table = null!;
-  private Label _name = null!;
+  private Label _name = null!, _title = null!;
   private SetStage? _set;
+  private TableStage? _corner;
   private Drawer _open = Drawer.Paint;
   private TribeType _tribe;
 
@@ -39,6 +41,7 @@ internal sealed partial class WorkbenchWindow : Control {
     _table = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(430f, 424f) };
     _name = Ui.Text("", "Caption", align: HorizontalAlignment.Center);
     _name.CustomMinimumSize = new Vector2(0f, 22f);
+    _title = Ui.Text("");
     foreach (var drawer in Enum.GetValues<Drawer>()) _tabs[drawer] = Ui.Toggle(TitleOf(drawer), "TabButton", _ => OpenDrawer(drawer)).Grow();
     _drawer = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(DRAWER_WIDTH, DRAWER_HEIGHT) };
     var die = new RollingDie(() => { }, "Surprise me");
@@ -46,10 +49,10 @@ internal sealed partial class WorkbenchWindow : Control {
     var done = Ui.Button("Done", "PrimaryButton", Close);
     done.CustomMinimumSize = new Vector2(150f, 46f);
     _stage = Ui.Stage(Ui.Panel("Modal", Ui.Column(16,
-      Ui.NamePlate(Ui.Text("Your set"), 56f, centered: true, room: 6f),
+      Ui.NamePlate(_title, 56f, centered: true, room: 6f),
       Ui.Row(22,
         Ui.Column(6, _table, Ui.Row(10, die, Ui.Text("Or let the die decide", "Caption")).Centered()),
-        Ui.Column(10, Ui.Row(6, [.. _tabs.Values]), Ui.Panel("Inset", Ui.Column(6, _drawer, _name)))),
+        Ui.Column(10, Ui.Row(2, [.. _tabs.Values]), Ui.Panel("Inset", Ui.Column(6, _drawer, _name)))),
       done.Centered())), Close);
     AddChild(_stage);
     _stage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -64,8 +67,6 @@ internal sealed partial class WorkbenchWindow : Control {
   /// <param name="tribe">Whose pieces are on the table.</param>
   public void Open(TribeType tribe) {
     _tribe = tribe;
-    Ui.Clear(_table);
-    _table.AddChild(_set = new SetStage(tribe, MySet.Kit, MySet.Color));
     _stage.Visible = true;
     OpenDrawer(_open);
   }
@@ -74,7 +75,7 @@ internal sealed partial class WorkbenchWindow : Control {
     if (!Shown) return;
     _stage.Visible = false;
     Ui.Clear(_table);
-    _set = null;
+    (_set, _corner) = (null, null);
     Closed?.Invoke();
   }
 
@@ -83,6 +84,7 @@ internal sealed partial class WorkbenchWindow : Control {
     Drawer.Symbol => "Symbol",
     Drawer.Stand => "Stand",
     Drawer.Party => "Party",
+    Drawer.Table => "Table",
     _ => "Paint",
   };
 
@@ -90,6 +92,7 @@ internal sealed partial class WorkbenchWindow : Control {
 
   private void OpenDrawer(Drawer drawer) {
     _open = drawer;
+    Furnish(isTable: drawer == Drawer.Table);
     foreach (var (tab, button) in _tabs) button.SetPressedNoSignal(tab == drawer);
     _things.Clear();
     _pictures.Clear();
@@ -99,9 +102,23 @@ internal sealed partial class WorkbenchWindow : Control {
       Drawer.Symbol => SymbolDrawer(),
       Drawer.Stand => StandDrawer(),
       Drawer.Party => PartyDrawer(),
+      Drawer.Table => TableDrawer(),
       _ => PaintDrawer(),
     });
     Mark();
+  }
+
+  /// <summary>Puts on the left what the open drawer is about: the turntable, or a corner of the table.</summary>
+  private void Furnish(bool isTable) {
+    _title.Text = isTable ? "Your table" : "Your set";
+    if (isTable ? _corner != null : _set != null) return;
+    Ui.Clear(_table);
+    (_set, _corner) = (null, null);
+    if (!isTable) _table.AddChild(_set = new SetStage(_tribe, MySet.Kit, MySet.Color));
+    else {
+      _corner = new TableStage(Settings.Instance?.Look ?? TableLook.Usual, MySet.Color);
+      _table.AddChild(_corner);
+    }
   }
 
   private static GridContainer Shelf(int columns, int gap) {
@@ -162,17 +179,70 @@ internal sealed partial class WorkbenchWindow : Control {
         else Take(MySet.Kit with { Cheer = cheer });
       });
       button.CustomMinimumSize = new Vector2(236f, 74f);
-      _things.Add((button, kit => kit.Cheer == cheer));
+      _things.Add((button, () => MySet.Kit.Cheer == cheer));
       shelf.AddChild(button);
     }
     return shelf;
   }
 
+  /// <summary>Everything around the board: the cloth and what is woven into it, the drinks, the plants and the cats.</summary>
+  private Control TableDrawer() {
+    static TableLook Now() => Settings.Instance?.Look ?? TableLook.Usual;
+    var cloths = Shelf(TableLook.CLOTHS.Count, 9);
+    for (var i = 0; i < TableLook.CLOTHS.Count; i++) {
+      var (which, cloth) = (i, TableLook.CLOTHS[i]);
+      var dot = new PaintDot(cloth.Felt, DOT + 10f);
+      dot.Pressed += () => Set(Now() with { Cloth = which });
+      Names(dot, cloth.Name);
+      _things.Add((dot, () => Now().Cloth == which));
+      cloths.AddChild(dot);
+    }
+    var weaves = Shelf(3, 8);
+    foreach (var weave in Enum.GetValues<Weave>()) {
+      var button = Ui.Button(TechCatalog.Spaced(weave.ToString()), "CardButton", () => Set(Now() with { Weave = weave }));
+      button.CustomMinimumSize = new Vector2(158f, 44f);
+      _things.Add((button, () => Now().Weave == weave));
+      weaves.AddChild(button);
+    }
+    Button Card(string name, float side, Func<Texture2D>? picture, Func<TableLook, bool> isTaken, Func<TableLook, TableLook> take) {
+      var card = Thing(name, new Vector2(side + 14f, side + 12f), picture ?? (() => UiTheme.Icon("close")), picture == null ? 24f : side, () => isTaken(Now()), () => Set(take(Now())));
+      if (picture == null) card.GetChild<TextureRect>(0).Modulate = UiTheme.InkFaint;
+      return card;
+    }
+    var drinks = Shelf(6, 5);
+    foreach (var drink in Enum.GetValues<Drink>()) {
+      drinks.AddChild(Card(NameOf(drink), CUP, drink == Drink.Nothing ? null : () => PortraitStudio.Model(Refreshment.FileOf(drink), Colors.White, drink == Drink.Mug ? 200f : 45f, -26f),
+        look => look.Drink == drink, look => look with { Drink = drink }));
+    }
+    var friends = Shelf(9, 3);
+    foreach (var plant in Enum.GetValues<Plant>()) {
+      friends.AddChild(Card(plant == Plant.None ? "No plant" : plant.ToString(), PET - 6f, plant == Plant.None ? null : () => PortraitStudio.Model(plant == Plant.Cactus ? "table/cactus" : "table/bonsai", MySet.Color, 45f, -14f),
+        look => look.Plant == plant, look => look with { Plant = plant }));
+    }
+    foreach (var cat in Enum.GetValues<Cat>()) {
+      friends.AddChild(Card(NameOf(cat), PET - 6f, cat == Cat.None ? null : () => PortraitStudio.Model("table/cat_head_awake", SleepingCat.ColorOf(cat), 45f, -8f), look => look.Cat == cat, look => look with { Cat = cat }));
+    }
+    return Ui.Column(17, cloths, weaves, Ui.Rule(), drinks, friends);
+  }
+
+  private static string NameOf(Drink drink) => drink switch { Drink.Mug => "A mug of something hot", Drink.Tea => "Tea", Drink.Espresso => "Espresso, with a cookie", Drink.Lemonade => "Lemonade", Drink.Stein => "Something with foam", _ => "Nothing to drink" };
+  private static string NameOf(Cat cat) => cat switch { Cat.None => "No cat", _ => $"A {cat.ToString().ToLowerInvariant()} cat" };
+
+  private void Set(TableLook look) {
+    if (Settings.Instance is not { } settings) return;
+    settings.Look = look;
+    _corner?.Show(look);
+    Mark();
+  }
+
   // What is in them ------------------------------------------------------------------------------------------------------------------------
 
+  private Button Thing(string name, Vector2 size, Func<Texture2D> picture, float width, Func<Kit, bool> isTaken, Func<Kit, Kit> take) =>
+    Thing(name, size, picture, width, () => isTaken(MySet.Kit), () => Take(take(MySet.Kit)));
+
   /// <summary>Something that can be taken out of a drawer: its picture says what it is, and its name is written below when the pointer is on it.</summary>
-  private Button Thing(string name, Vector2 size, Func<Texture2D> picture, float width, Func<Kit, bool> isTaken, Func<Kit, Kit> take) {
-    var button = Ui.Button("", "CardButton", () => Take(take(MySet.Kit)));
+  private Button Thing(string name, Vector2 size, Func<Texture2D> picture, float width, Func<bool> isTaken, Action take) {
+    var button = Ui.Button("", "CardButton", take);
     button.CustomMinimumSize = size;
     var print = Ui.Picture(picture(), width, width);
     button.AddChild(print);
@@ -190,7 +260,7 @@ internal sealed partial class WorkbenchWindow : Control {
     button.MouseExited += () => _name.Text = NameOfTaken();
   }
 
-  private string NameOfTaken() => _things.Find(thing => thing.IsTaken(MySet.Kit)).Button is { } taken && taken.HasMeta("name") ? taken.GetMeta("name").AsString() : "";
+  private string NameOfTaken() => _things.Find(thing => thing.IsTaken()).Button is { } taken && taken.HasMeta("name") ? taken.GetMeta("name").AsString() : "";
 
   /// <summary>All the paints once more, as small as they can be, for the parts of a crest.</summary>
   private Control Dots(Func<Kit, byte> which, Func<Kit, byte, Kit> take) {
@@ -203,7 +273,7 @@ internal sealed partial class WorkbenchWindow : Control {
         Take(take(MySet.Kit, paint));
       };
       Names(dot, Paints.All[paint].Name);
-      _things.Add((dot, kit => which(kit) == paint));
+      _things.Add((dot, () => which(MySet.Kit) == paint));
       shelf.AddChild(dot);
     }
     return shelf;
@@ -217,10 +287,9 @@ internal sealed partial class WorkbenchWindow : Control {
 
   /// <summary>Shows what the set has now.</summary>
   private void Mark() {
-    var kit = MySet.Kit;
     foreach (var (button, isTaken) in _things) {
-      if (button is PaintDot dot) dot.IsTaken = isTaken(kit);
-      else button.ThemeTypeVariation = isTaken(kit) ? "CardPrimaryButton" : "CardButton";
+      if (button is PaintDot dot) dot.IsTaken = isTaken();
+      else button.ThemeTypeVariation = isTaken() ? "CardPrimaryButton" : "CardButton";
     }
     foreach (var (picture, take) in _pictures) picture.Texture = take();
     _name.Text = NameOfTaken();
@@ -228,6 +297,10 @@ internal sealed partial class WorkbenchWindow : Control {
 
   /// <summary>A set that nobody would have thought of, but not one that nobody could look at.</summary>
   private void TakeAnything() {
+    if (_open == Drawer.Table) {
+      LayAnything();
+      return;
+    }
     static T Any<T>() where T : struct, Enum => Enum.GetValues<T>()[Random.Shared.Next(Enum.GetValues<T>().Length)];
     static byte Another(params byte[] others) {
       var free = Enumerable.Range(1, Paints.COUNT).Select(i => (byte)i).Where(paint => !others.Any(other => Paints.AreAlike(paint, other))).ToList();
@@ -240,5 +313,13 @@ internal sealed partial class WorkbenchWindow : Control {
       Paint = paint, SecondPaint = second, Ink = Another(paint, second), Shape = Any<CrestShape>(), Pattern = Any<CrestPattern>(), Symbol = symbols[1 + Random.Shared.Next(symbols.Length - 1)],
       Stand = Any<StandWood>(), Cheer = Any<Cheer>(),
     });
+  }
+
+  /// <summary>Another table: another cloth for sure, and maybe another cat. Nobody loses theirs to a die, though.</summary>
+  private void LayAnything() {
+    var now = Settings.Instance?.Look ?? TableLook.Usual;
+    static int Other(int but, int of, int least = 0) => least + (((but - least) + Random.Shared.Next(1, of - least)) % (of - least));
+    Set(new TableLook(Other(now.Cloth, TableLook.CLOTHS.Count), (Weave)Other((int)now.Weave, Enum.GetValues<Weave>().Length), (Drink)Random.Shared.Next((int)Drink.Nothing),
+      (Plant)Random.Shared.Next(Enum.GetValues<Plant>().Length), now.Cat == Cat.None ? Cat.None : (Cat)Random.Shared.Next(1, Enum.GetValues<Cat>().Length)));
   }
 }

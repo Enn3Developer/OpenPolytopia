@@ -41,6 +41,7 @@ public partial class RoomLight : Node3D {
   private Transform3D _lampByDay;
   private float _span = 14f;
   private Vector3 _lantern;
+  private Color _tint = Colors.White;
   private (Daylight Outside, bool Lit)? _now;
   private (RoomLook Look, float Flame) _shown;
   private Tween? _change;
@@ -60,8 +61,16 @@ public partial class RoomLight : Node3D {
     get;
     set {
       field = value;
+      Spread();
       if (_now != null) Apply(_shown.Look, _shown.Flame);
     }
+  }
+
+  /// <summary>Which cloth it is: the one that the player likes.</summary>
+  private void Spread() {
+    var look = Settings.Instance?.Look ?? TableLook.Usual;
+    _tint = look.ClothOf.Hue;
+    if (Cloth is { } table) look.ClothOf.Dress(table, look.Weave);
   }
 
   private static Daylight Outside => Settings.Instance?.Light switch {
@@ -103,7 +112,14 @@ public partial class RoomLight : Node3D {
 
   private void ApplyLantern(RoomLook? look) => Cloth?.SetShaderParameter(_lanternLight, look != null ? look.Candle * _lantern : Vector3.Zero);
 
-  private void FollowSettings() => Follow(FADE);
+  private void FollowSettings() {
+    Spread();
+    _environment.BackgroundColor = Tinted(_shown.Look.Room);
+    Follow(FADE);
+  }
+
+  /// <summary>The dark behind the table has something of the cloth, too, or one would see where the table ends.</summary>
+  private Color Tinted(Color dark) => new(dark.R * _tint.R, dark.G * _tint.G, dark.B * _tint.B);
 
   /// <summary>Looks at the clock.</summary>
   internal void Glance() {
@@ -168,7 +184,7 @@ public partial class RoomLight : Node3D {
     // Whenever the sky changes the engine works its light out again.
     if ((_sky.SkyTopColor, _sky.SkyHorizonColor, _sky.GroundHorizonColor, _sky.GroundBottomColor) != (look.Zenith, look.Horizon, look.FloorFar, look.Floor))
       (_sky.SkyTopColor, _sky.SkyHorizonColor, _sky.GroundHorizonColor, _sky.GroundBottomColor) = (look.Zenith, look.Horizon, look.FloorFar, look.Floor);
-    (_environment.AmbientLightEnergy, _environment.BackgroundColor) = (look.Ambient, look.Room);
+    (_environment.AmbientLightEnergy, _environment.BackgroundColor) = (look.Ambient, Tinted(look.Room));
     Cloth?.SetShaderParameter(_pool, look.Pool);
     Cloth?.SetShaderParameter(_dark, look.Dark);
     Cloth?.SetShaderParameter(_spread, look.Reach);

@@ -11,6 +11,10 @@ using Godot;
 /// </summary>
 public static class Crests {
   private const string FOLDER = "crest/";
+  /// <summary>
+  /// Where the pole stands in a capital: whoever is on one of the tiles behind it can be seen from there, and so can whoever is in the city.
+  /// </summary>
+  public static readonly Vector3 BESIDE_THE_HALL = new(-0.455f, 0f, 0.030f);
 
   /// <summary>What pieces can stand on, and what it's called on the shelf.</summary>
   private static readonly Dictionary<StandWood, (string Name, Color Color)> _woods = new() {

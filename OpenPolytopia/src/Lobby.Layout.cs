@@ -60,7 +60,7 @@ public partial class Lobby {
     _replayOverlay = new ReplayOverlay { Name = "ReplayOverlay" };
     _tribePicker = new TribePicker();
     _tribePicker.Picked += OnTribePicked;
-    _settings = new SettingsWindow(_parcel);
+    _settings = new SettingsWindow(_parcel) { BenchAsked = () => _workbench.Open(MyTribe) };
     _question = new Question();
     _gazette = new Gazette();
     _postcard = new Postcard();

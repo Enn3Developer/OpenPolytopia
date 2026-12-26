@@ -326,6 +326,7 @@ public partial class GameHud : CanvasLayer {
   private void OpenSide(Control? panel) {
     foreach (var each in _side.GetChildren()) ((Control)each).Visible = each == panel;
     _side.OffsetTop = _side.OffsetBottom = panel == _menuPanel ? PLAIN_TOP : SIDE_TOP;
+    if (panel == _menuPanel) WriteKeys();
     _playersToggle.SetPressedNoSignal(panel == _scoreboardPanel);
     _monumentsToggle.SetPressedNoSignal(panel == _monumentsPanel);
     _chatToggle.SetPressedNoSignal(panel == _chatPanel);
@@ -372,6 +373,13 @@ public partial class GameHud : CanvasLayer {
   }
 
   // Windows -------------------------------------------------------------------------------------------------------
+
+  /// <summary>Somebody has touched the gramophone.</summary>
+  public void OpenRecords() {
+    EnsureBuilt();
+    OpenSide(null);
+    _settings.OpenRecords();
+  }
 
   public void ToggleTechTree(ClientGameState state) {
     ArgumentNullException.ThrowIfNull(state);
@@ -485,6 +493,6 @@ public partial class GameHud : CanvasLayer {
       _ => ("End Turn", playing && unacted == 0 ? "TurnReadyButton" : "TurnButton"),
     };
     _endTurnButton.AddThemeFontSizeOverride("font_size", _endTurnButton.Text.Length > 9 ? 22 : 29);
-    _endTurnButton.TooltipText = _endTurnButton.Disabled ? "" : skipping ? "Space" : "Enter";
+    _endTurnButton.TooltipText = _endTurnButton.Disabled ? "" : Shortcuts.NameOf(skipping ? Shortcut.NextUnit : Shortcut.EndTurn);
   }
 }

@@ -33,6 +33,10 @@ public static class Catalog {
     .. Medals.All(),
     .. Crests.All(),
     .. PaintShop.All(),
+    .. Gramophone.All(),
+    .. Cat.All(),
+    .. Drinks.All(),
+    .. Plants.All(),
     .. Wordmark.All(),
   ];
 }

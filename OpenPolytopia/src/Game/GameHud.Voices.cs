@@ -45,7 +45,7 @@ public partial class GameHud {
     _adviceButton = Ui.TokenButton("Ask for advice", "SmallButton", "robot", 26, () => {
       OpenSide(null);
       OnAdviceAsked?.Invoke();
-    }, "One of the bots tells you what it would do (H)");
+    });
     var panel = Ui.Panel("", Ui.Column(10, tokens, _adviceButton));
     panel.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
     panel.Visible = false;

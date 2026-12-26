@@ -63,8 +63,8 @@ internal sealed partial class Rulebook : CanvasLayer {
 
   private string? Subject => _pointed?.Subject() ?? (_readers.Count > 0 ? _readers[^1].Subject : null);
 
-  /// <summary>F1, or a question mark: on many laptops the first one changes the brightness of the screen.</summary>
-  internal static bool IsItsKey(InputEventKey key) => key.Keycode == Key.F1 || (key.Unicode == '?' && !key.CtrlPressed && !key.MetaPressed);
+  /// <summary>Its own key, or a question mark: on many laptops F1 changes the brightness of the screen.</summary>
+  internal static bool IsItsKey(InputEventKey key) => key.Is(Shortcut.Rulebook) || (key.Unicode == '?' && !key.CtrlPressed && !key.MetaPressed);
 
   public override void _UnhandledKeyInput(InputEvent @event) {
     if (_window != null || @event is not InputEventKey { Pressed: true, Echo: false } key || !IsItsKey(key)) return;

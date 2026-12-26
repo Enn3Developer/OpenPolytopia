@@ -38,6 +38,9 @@ public partial class TableTop : Node3D {
   private Timer? _midnight;
   private Notebook? _notebook;
   private CardDeck? _cards;
+  /// <summary>What the player has chosen, and has been put on the table.</summary>
+  private (TableLook Look, Color Paint)? _own;
+  private TableThing? _drink, _plant, _cat, _gramophone;
 
   public TableTop() { }
 
@@ -50,6 +53,8 @@ public partial class TableTop : Node3D {
   public event Action? NotebookTouched;
   /// <summary>Somebody has touched the old map.</summary>
   public event Action? MapTouched;
+  /// <summary>Somebody has touched the gramophone, and wants to hear something else.</summary>
+  public event Action? MusicTouched;
   /// <summary>The new year has just begun, and everybody at the table makes some noise.</summary>
   public event Action? YearBegan;
 
@@ -65,12 +70,14 @@ public partial class TableTop : Node3D {
     }
     _things.Clear();
     (_clock, _notebook, _cards) = (null, null, null);
+    (_own, _drink, _plant, _cat, _gramophone) = (null, null, null, null, null);
 
     LayUsualThings(now.Item2);
     if (now.Item2.HasFlag(Occasion.Winter)) LayWinter(now.Item3);
     if (now.Item2.HasFlag(Occasion.NewYear)) LayNewYear();
     if (now.Item2.HasFlag(Occasion.Halloween)) LayHalloween();
     if (now.Item2.HasFlag(Occasion.Spring)) LaySpring();
+    LayOwnThings();
     _notebook?.Show(_isReading);
     WaitForMidnight();
   }
@@ -106,11 +113,13 @@ public partial class TableTop : Node3D {
   /// <summary>The first thing on a line that can be touched. Small ones are a little larger than they look.</summary>
   /// <param name="eye">Where the line starts.</param>
   /// <param name="way">Where it goes.</param>
-  internal TableThing? ThingAt(Vector3 eye, Vector3 way) {
+  internal TableThing? ThingAt(Vector3 eye, Vector3 way) => Nearest(_things, eye, way);
+
+  internal static TableThing? Nearest(IEnumerable<TableThing> things, Vector3 eye, Vector3 way) {
     const float finger = 0.06f;
     TableThing? found = null;
     var closest = float.MaxValue;
-    foreach (var thing in _things) {
+    foreach (var thing in things) {
       if (!thing.CanBeTouched) continue;
       var there = thing.GlobalTransform.AffineInverse();
       if (Reach(thing.Body.Grow(finger), there * eye, there.Basis * way) is { } distance && distance < closest) (found, closest) = (thing, distance);
@@ -162,6 +171,16 @@ public partial class TableTop : Node3D {
     _saying.Say(Sayings.Next(), paint, camera.UnprojectPosition(_cards.GlobalPosition));
   }
 
+  public override void _EnterTree() {
+    MySet.Changed += LayOwnThings;
+    if (Settings.Instance is { } settings) settings.Changed += LayOwnThings;
+  }
+
+  public override void _ExitTree() {
+    MySet.Changed -= LayOwnThings;
+    if (Settings.Instance is { } settings) settings.Changed -= LayOwnThings;
+  }
+
   public override void _Notification(int what) {
     if (what == NotificationVisibilityChanged && !IsVisibleInTree()) _saying?.Drop();
   }
@@ -196,13 +215,67 @@ public partial class TableTop : Node3D {
     Put(new Pencil(_models) { Name = "pencil" }, NearLeft(0.20f, 1.02f) + new Vector3(-0.7f, 0f, 0f), 80f);
     Put(MeeplesFor(occasion), NearLeft(0.70f, 1.15f), 0f);
     Put(new Coin(_models) { Name = "coin" }, NearLeft(0.86f, 1.35f), 0f);
-    var mug = new Mug(_models, occasion.HasFlag(Occasion.Winter) ? "occasions/winter_mug" : "table/mug", occasion.HasFlag(Occasion.Halloween) ? "occasions/witch_hat" : null) { Name = "mug" };
-    Put(mug, FarLeft(0.30f, 1.80f), 200f);
     Put(new CompassThing(_models) { Name = "compass" }, FarLeft(0.72f, 1.50f), 60f);
     Put(new Scroll(_models) { Name = "scroll" }, FarRight(0.53f, 1.75f), 8f).Asked += () => MapTouched?.Invoke();
     Put(MeeplesFor(occasion), FarRight(0.86f, 1.25f), 140f);
     _room.Arrange(_span, Put(new Candle(_models, _room) { Name = "candle" }, NearLeft(0.55f, 2.00f), 150f).Position);
   }
+
+  // What the player has chosen ------------------------------------------------------------------------------------------------
+
+  /// <summary>How far from the corners of the board the things there are.</summary>
+  private const float ASIDE = 1.55f;
+  /// <summary>How high everything leaps when somebody pulls the cloth away.</summary>
+  private const float TRICK = 0.07f;
+  private Vector3 TopCorner => new(_edge - ASIDE, CLOTH, _edge - ASIDE);
+  private Vector3 LeftCorner => new(_edge - ASIDE, CLOTH, Far + ASIDE);
+  private Vector3 RightCorner => new(Far + ASIDE, CLOTH, _edge - ASIDE);
+
+  /// <summary>
+  /// Puts on the table what the player likes to have there. Whatever is there already stays as it is; if somebody is watching, the rest
+  /// arrives from above.
+  /// </summary>
+  internal void LayOwnThings() {
+    if (_laid.WorldSize == 0) return;
+    var (now, before) = ((Look: Settings.Instance?.Look ?? TableLook.Usual, Paint: MySet.Color), _own);
+    if (now == before) return;
+    _own = now;
+    var isNew = before == null;
+    T? Swap<T>(TableThing? old, T? thing, Vector3 place, float yaw = FRONT, float size = 1f) where T : TableThing {
+      if (old != null) {
+        _things.Remove(old);
+        RemoveChild(old);
+        old.QueueFree();
+      }
+      if (thing == null) return null;
+      Put(thing, place, yaw, size);
+      if (!isNew && IsVisibleInTree()) thing.Arrive();
+      return thing;
+    }
+    // Somebody has pulled the cloth away from under everything, and very well.
+    if (!isNew && IsVisibleInTree() && (before!.Value.Look.Cloth, before.Value.Look.Weave) != (now.Look.Cloth, now.Look.Weave)) foreach (var thing in _things) thing.Startle(TRICK);
+    if (before?.Look.Drink != now.Look.Drink) _drink = Swap(_drink, DrinkFor(_models, now.Look.Drink, _laid.Occasion), FarLeft(0.30f, 1.80f), now.Look.Drink == Drink.Mug ? 200f : FRONT);
+    if (before?.Look.Plant != now.Look.Plant || (before?.Paint != now.Paint && now.Look.Plant == Plant.Cactus)) _plant = Swap(_plant, PlantFor(_models, now.Look.Plant, now.Paint), RightCorner, FRONT + 20f, 1.12f);
+    if (before?.Look.Cat != now.Look.Cat) _cat = Swap(_cat, CatFor(_models, now.Look.Cat), TopCorner, FRONT, 1.18f);
+    if (before?.Paint == now.Paint) return;
+    var gramophone = Swap((Gramophone?)_gramophone, new Gramophone(_models, now.Paint) { Name = "gramophone" }, LeftCorner, FRONT + 14f, 1.15f)!;
+    gramophone.Asked += () => MusicTouched?.Invoke();
+    _gramophone = gramophone;
+  }
+
+  internal static TableThing? DrinkFor(ModelLibrary models, Drink drink, Occasion occasion) => drink switch {
+    Drink.Nothing => null,
+    Drink.Mug => new Mug(models, occasion.HasFlag(Occasion.Winter) ? "occasions/winter_mug" : "table/mug", occasion.HasFlag(Occasion.Halloween) ? "occasions/witch_hat" : null) { Name = "mug" },
+    _ => new Refreshment(models, drink) { Name = "drink" },
+  };
+
+  internal static TableThing? PlantFor(ModelLibrary models, Plant plant, Color pot) => plant switch {
+    Plant.Cactus => new Trinket(models["table/cactus"], pot, foot: 0.24f) { Name = "cactus" },
+    Plant.Bonsai => new Trinket(models["table/bonsai"], foot: 0.40f) { Name = "bonsai" },
+    _ => null,
+  };
+
+  internal static TableThing? CatFor(ModelLibrary models, Cat cat) => cat == Cat.None ? null : new SleepingCat(models, cat) { Name = "cat" };
 
   private Meeples MeeplesFor(Occasion occasion) =>
     occasion.HasFlag(Occasion.NewYear) ? new Meeples(_models, "occasions/party_hat", _yellow, _purple, _green) { Name = "meeples" } :

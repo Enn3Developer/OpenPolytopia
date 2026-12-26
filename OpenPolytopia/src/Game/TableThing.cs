@@ -98,10 +98,19 @@ internal abstract partial class TableThing : Node3D {
 
   /// <summary>Something heavy has fallen on the table, and everything on it leaps a little.</summary>
   /// <param name="height">How high.</param>
-  public void Startle(float height) {
+  public virtual void Startle(float height) {
     if (IsMoving || !CanBeTouched) return;
     _startled ??= AddTrack();
     Hop(_startled, Whole, height, knock: 0f);
+    Wake();
+  }
+
+  /// <summary>Somebody has just brought it: it comes from above, and is put down where it belongs.</summary>
+  public void Arrive() {
+    var (rest, height, track) = (Whole.Transform, 0.85f, _startled ??= AddTrack());
+    void At(float up) => Whole.Transform = rest with { Origin = rest.Origin + new Vector3(0f, up, 0f) };
+    At(height);
+    track.Then(0.34f, t => At(height * (1f - (t * t))), 0.5f).Then(TimeOf(0.05f), t => At(0.05f * Arc(t)), 0.15f);
     Wake();
   }
 

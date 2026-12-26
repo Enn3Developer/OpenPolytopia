@@ -471,7 +471,7 @@ public static class Cities {
     Lathe(6, Rose, 0, (.012, .024), (.009, .030)).Move(.070, 0, .050), Lathe(6, Gold, 0, (.012, .024), (.009, .030)).Move(-.060, 0, .065), Lathe(6, Crimson, 0, (.012, .024), (.009, .030)).Move(.020, 0, .092));
 
   /// <summary>How high the middle of the coat of arms is on the pole of the capital, how large it is there, and how far it leans back.</summary>
-  private const double CREST_UP = .590, CREST_SIZE = .300, CREST_LEAN = 28;
+  private const double CREST_UP = .465, CREST_SIZE = .300, CREST_LEAN = 28;
 
   /// <summary>
   /// A point on the part of the pole that leans back: so far above the middle of the coat of arms, and so far in front of the wood. The knee is
@@ -484,8 +484,9 @@ public static class Cities {
   }
 
   /// <summary>
-  /// Golden star on a pole that is taller than any roof: this city is the capital, and whose it is hangs below the star. The game puts the plaque
-  /// there. It leans back, because the player looks down on it.
+  /// Golden star on a pole: this city is the capital, and whose it is hangs below the star. The game puts the plaque there. It leans back, because
+  /// the player looks down on it. The pole is only as high as the gap that it has to fit into: at the left edge of the square nothing covers the
+  /// crest, and it covers nobody who stands on the tiles behind. Behind the hall it would hang in front of them like an apron.
   /// </summary>
   private static Mesh CapitalPole() {
     const double BAR = .186, TOP = .236;

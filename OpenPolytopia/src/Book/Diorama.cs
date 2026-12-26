@@ -191,8 +191,8 @@ internal sealed class Diorama {
     for (var i = 0; i < Math.Min(level, _lots.Length); i++) Put("cities/*_house", x, y, _lots[i].X, _lots[i].Z, size: _lots[i].Y, up: PLAZA, tint: tint);
     if (wall) Put("cities/wall", x, y, size: 1f, tint: tint);
     if (!capital) return this;
-    Put("cities/capital_pole", x, y, -0.38f, -0.38f, size: 1f, up: PLAZA, tint: tint);
-    var place = new Transform3D(Basis.Identity, Top(new Vector2I(x, y)) + new Vector3(-0.38f, PLAZA, -0.38f)) * Crests.On(_models["cities/capital_pole"].Sockets["crest"]);
+    Put("cities/capital_pole", x, y, Crests.BESIDE_THE_HALL.X, Crests.BESIDE_THE_HALL.Z, size: 1f, up: PLAZA, tint: tint);
+    var place = new Transform3D(Basis.Identity, Top(new Vector2I(x, y)) + Crests.BESIDE_THE_HALL + new Vector3(0f, PLAZA, 0f)) * Crests.On(_models["cities/capital_pole"].Sockets["crest"]);
     // The reader's own crest is over their own capital.
     foreach (var (model, paint) in Crests.PartsOf(tint == null ? MySet.Kit : default, tint ?? _color)) _scenery.Add(_models[model], place, ModelBatcher.Dye(paint, 0.5f));
     return this;

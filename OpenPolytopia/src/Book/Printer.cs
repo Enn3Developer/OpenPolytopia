@@ -137,11 +137,11 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
     return Ui.Column(-3, value, Ui.Text(measure.Name, "Caption", align: HorizontalAlignment.Center)).Grow();
   })]);
 
-  private static HFlowContainer KeyCaps((string Key, string Meaning)[] keys) {
+  private static HFlowContainer KeyCaps((KeyCap Key, string Meaning)[] keys) {
     var row = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
     row.AddThemeConstantOverride("h_separation", 20);
     row.AddThemeConstantOverride("v_separation", 6);
-    foreach (var (key, meaning) in keys) row.AddChild(Ui.Row(8, Ui.Pill(key, UiTheme.Walnut), Ui.Text(meaning)));
+    foreach (var (key, meaning) in keys) row.AddChild(Ui.Row(8, Ui.Pill(key.ToString(), UiTheme.Walnut), Ui.Text(meaning)));
     return row;
   }
 

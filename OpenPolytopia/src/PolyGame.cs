@@ -86,6 +86,7 @@ public partial class PolyGame : Node3D {
 
     WireEvents();
     SoundManager.Instance?.Listen(_network);
+    MusicPlayer.Instance?.Welcome((_network.ActiveGameState?.Players ?? []).OrderByDescending(player => player.AccountId == _network.PlayerId).Select(player => (TribeType)player.Tribe));
     MusicPlayer.Instance?.Play(Mood.Match);
 
     BuildLid();
@@ -152,7 +153,7 @@ public partial class PolyGame : Node3D {
   public override void _UnhandledKeyInput(InputEvent @event) {
     if (@event is not InputEventKey { Pressed: true, Echo: false } key) return;
     if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return;
-    if (IsCatchingUp && key.Keycode is Key.Space or Key.Enter or Key.KpEnter or Key.Escape) {
+    if (IsCatchingUp && (key.Keycode is Key.Space or Key.Enter or Key.KpEnter or Key.Escape || Shortcuts.Meant(key) is Shortcut.NextUnit or Shortcut.EndTurn)) {
       SkipNews();
       GetViewport().SetInputAsHandled();
       return;
@@ -172,40 +173,14 @@ public partial class PolyGame : Node3D {
       return;
     }
 
+    if (Act(Shortcuts.Meant(key))) {
+      GetViewport().SetInputAsHandled();
+      return;
+    }
     switch (key.Keycode) {
-      case Key.T:
-        _hud.ToggleTechTree(_state);
-        GetViewport().SetInputAsHandled();
-        break;
-      case Key.C:
-        FocusCapital();
-        GetViewport().SetInputAsHandled();
-        break;
-      case Key.G:
-        _hud.ToggleMinimap();
-        GetViewport().SetInputAsHandled();
-        break;
-      case Key.P:
-        TakePicture();
-        GetViewport().SetInputAsHandled();
-        break;
-      case Key.H:
-        if (_hud.CanAskAdvice) AskAdvice();
-        GetViewport().SetInputAsHandled();
-        break;
-      case Key.E:
-        _hud.ToggleReactions();
-        GetViewport().SetInputAsHandled();
-        break;
-      case Key.Tab:
-      case Key.N:
-      case Key.Space:
+      // Many are used to these from other games.
+      case Key.Tab or Key.N:
         FocusNextUnactedUnit();
-        GetViewport().SetInputAsHandled();
-        break;
-      case Key.Enter:
-      case Key.KpEnter:
-        _hud.PressEndTurn();
         GetViewport().SetInputAsHandled();
         break;
       case Key.Escape:
@@ -226,6 +201,22 @@ public partial class PolyGame : Node3D {
         }
         break;
     }
+  }
+
+  /// <summary>Does what a key is for. Returns whether it's something for the match.</summary>
+  private bool Act(Shortcut? shortcut) {
+    switch (shortcut) {
+      case Shortcut.Technologies: _hud.ToggleTechTree(_state); break;
+      case Shortcut.Capital: FocusCapital(); break;
+      case Shortcut.Map: _hud.ToggleMinimap(); break;
+      case Shortcut.Picture: TakePicture(); break;
+      case Shortcut.Advice: if (_hud.CanAskAdvice) AskAdvice(); break;
+      case Shortcut.Token: _hud.ToggleReactions(); break;
+      case Shortcut.NextUnit: FocusNextUnactedUnit(); break;
+      case Shortcut.EndTurn: _hud.PressEndTurn(); break;
+      default: return false;
+    }
+    return true;
   }
 
   private void Sub(Action subscribe, Action unsubscribe) {
@@ -340,6 +331,7 @@ public partial class PolyGame : Node3D {
     // The notebook and the old map on the table are the ones of the interface.
     _board.Things.NotebookTouched += _hud.ToggleActivity;
     _board.Things.MapTouched += _hud.ToggleMinimap;
+    _board.Things.MusicTouched += _hud.OpenRecords;
     _hud.OnActivityShown += _board.Things.ShowNotebook;
   }
 

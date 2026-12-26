@@ -425,7 +425,7 @@ public partial class BoardRenderer {
     }
 
     if (city.Wall) Put(site, "cities/wall", tint: color);
-    if (city.Capital) RaiseCrest(site, floor + new Vector3(-0.38f, 0f, -0.38f), site.State.KitOf((uint)city.Owner), color);
+    if (city.Capital) RaiseCrest(site, floor + Crests.BESIDE_THE_HALL, site.State.KitOf((uint)city.Owner), color);
     // Rewards take the front corners, next to the piece that guards the city.
     if (city.Forge) Put(site, "cities/workshop", floor + new Vector3(-0.32f, 0f, 0.37f), size: 0.72f, tint: color);
     if (city.Parks > 0) Put(site, "cities/park", floor + new Vector3(0.37f, 0f, -0.32f), size: 0.72f, tint: color);
