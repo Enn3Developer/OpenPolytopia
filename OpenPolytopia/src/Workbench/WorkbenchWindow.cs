@@ -296,7 +296,7 @@ internal sealed partial class WorkbenchWindow : Control {
       if (button is PaintDot dot) dot.IsTaken = isTaken();
       else button.ThemeTypeVariation = isTaken() ? "CardPrimaryButton" : "CardButton";
     }
-    foreach (var (picture, take) in _pictures) picture.Texture = take();
+    foreach (var (picture, take) in _pictures) PortraitStudio.Hang(picture, take());
     Say(NameOfTaken());
   }
 

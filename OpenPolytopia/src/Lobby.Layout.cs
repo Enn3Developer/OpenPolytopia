@@ -173,7 +173,7 @@ public partial class Lobby {
     var (tribe, color) = (MyTribe, MyColor);
     (_tribeHead.Disc, _tribeHead.Portrait) = (color, PortraitStudio.Head(tribe, color));
     (_tribeName.Text, _tribeNote.Text) = (TechCatalog.TribeName(tribe), TechCatalog.TribeStory(tribe));
-    _myCrest.Texture = Crests.Picture(MySet.Kit, color);
+    PortraitStudio.Hang(_myCrest, Crests.Picture(MySet.Kit, color));
   }
 
   // Chat ----------------------------------------------------------------------------------------------------------------

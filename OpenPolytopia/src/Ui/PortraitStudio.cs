@@ -37,6 +37,8 @@ public partial class PortraitStudio : Node {
   private static readonly Queue<Order> _orders = [];
   /// <summary>The big ones, and those of what somebody tries on: the last one asked for is at the end.</summary>
   private static readonly List<string> _plates = [], _fittings = [];
+  /// <summary>Those that haven't been taken yet, and the frames where they are going to hang.</summary>
+  private static readonly Dictionary<ImageTexture, List<TextureRect>> _blank = [];
   private static PortraitStudio? _instance;
 
   private readonly ModelLibrary _models = new();
@@ -94,6 +96,17 @@ public partial class PortraitStudio : Node {
   /// <summary>A big picture of a whole scene, for the pages of a book: as wide and high as the film if there is enough to see.</summary>
   public static Texture2D Plate(string key, Func<ModelLibrary, Node3D> pose, Vector2I film, float pitch) => Take(Keep("plate/" + key, _plates, PLATES), pose, pitch, film);
 
+  /// <summary>
+  /// Hangs another picture in a frame as soon as it has been taken. Until then the old one stays there: nobody wants to look at an empty wall
+  /// for a quarter of a second at every change.
+  /// </summary>
+  public static void Hang(TextureRect frame, Texture2D print) {
+    ArgumentNullException.ThrowIfNull(frame);
+    foreach (var waiting in _blank.Values) waiting.Remove(frame);
+    if (frame.Texture != null && print is ImageTexture still && _blank.TryGetValue(still, out var frames)) frames.Add(frame);
+    else frame.Texture = print;
+  }
+
   /// <summary>Puts a picture at the end of a shelf, and takes the ones off that nobody has asked for in a long time.</summary>
   private static string Keep(string key, List<string> shelf, int most) {
     shelf.Remove(key);
@@ -113,7 +126,7 @@ public partial class PortraitStudio : Node {
     if (_album.TryGetValue(key, out var print)) return print;
     print = ImageTexture.CreateFromImage(Image.CreateEmpty(BLANK, BLANK, false, Image.Format.Rgba8));
     if (Closed) return print;
-    _album[key] = print;
+    (_album[key], _blank[print]) = (print, []);
 
     _orders.Enqueue(new Order(print, pose, pitch, film ?? new Vector2I(FILM, FILM)));
     if (_instance == null || !IsInstanceValid(_instance)) {
@@ -151,6 +164,7 @@ public partial class PortraitStudio : Node {
     _album.Clear();
     _plates.Clear();
     _fittings.Clear();
+    _blank.Clear();
     _orders.Clear();
     if (_instance == this) _instance = null;
   }
@@ -182,6 +196,7 @@ public partial class PortraitStudio : Node {
     if (low.X > high.X) {
       // The model is missing, and the library has already said so: the picture stays empty.
       booth.Model.QueueFree();
+      Deliver(order.Print);
       (booth.Model, booth.Current) = (null, null);
       return;
     }
@@ -213,8 +228,15 @@ public partial class PortraitStudio : Node {
   private static void Develop(Booth booth) {
     var image = booth.Room.GetTexture()?.GetImage();
     if (image != null && booth.Current != null) booth.Current.Print.SetImage(Trim(image));
+    if (booth.Current != null) Deliver(booth.Current.Print);
     booth.Model?.QueueFree();
     (booth.Model, booth.Current) = (null, null);
+  }
+
+  /// <summary>Hangs a picture wherever somebody is waiting for it.</summary>
+  private static void Deliver(ImageTexture print) {
+    if (!_blank.Remove(print, out var frames)) return;
+    foreach (var frame in frames) if (IsInstanceValid(frame)) frame.Texture = print;
   }
 
   /// <summary>Cuts the empty space around the subject; a square film gives a square picture.</summary>

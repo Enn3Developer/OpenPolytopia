@@ -20,9 +20,12 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
   /// <summary>A table on some day, with a board of some size on it.</summary>
   private void WithTable(DateTime day, uint size, Action<TableTop, RoomLight> test, TableLook? look = null) {
     var settings = Settings.Instance!;
-    var (light, own) = (settings.Light, settings.Look);
+    var (light, own, band) = (settings.Light, settings.Look, MusicPlayer.Instance!);
     (settings.Light, settings.Look) = (TableLight.LikeOutside, look ?? TableLook.Usual);
     TableClock.Set(day);
+    // As long as there is music the gramophone turns, and somebody else may have left it on.
+    var mood = band.Mood;
+    band.Play(Mood.Silence);
     var room = GD.Load<PackedScene>("res://assets/stage/stage.tscn").Instantiate<RoomLight>();
     TestScene.AddChild(room);
     var table = new TableTop(_models, room);
@@ -36,6 +39,7 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
       room.Free();
       (settings.Light, settings.Look) = (light, own);
       TableClock.Set(null);
+      band.Play(mood);
     }
   }
 

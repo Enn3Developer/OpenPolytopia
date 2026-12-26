@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
 using Godot;
@@ -128,6 +129,36 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
     throwDie.Invoke(bench, null);
     MySet.Kit.ShouldBe(before);
   });
+
+  /// <summary>The shelves don't go blank while the pictures of another paint are being taken.</summary>
+  [Test, Timeout(20_000)]
+  public async Task TestTheOldPictureStaysUntilTheNewOneIsReady() {
+    var before = PortraitStudio.Closed;
+    PortraitStudio.Closed = false;
+    var frame = new TextureRect();
+    TestScene.AddChild(frame);
+    try {
+      static Texture2D Crest(CrestSymbol symbol) => Crests.Picture(new Kit { Symbol = symbol, SecondPaint = 7 }, Colors.Teal);
+      var (first, second, third) = (Crest(CrestSymbol.Owl), Crest(CrestSymbol.Crab), Crest(CrestSymbol.Snail));
+      PortraitStudio.Hang(frame, first);
+      frame.Texture.ShouldBe(first, "There is nothing else to look at");
+      PortraitStudio.Hang(frame, second);
+      PortraitStudio.Hang(frame, third);
+      frame.Texture.ShouldBe(first);
+      var seen = new HashSet<Texture2D>();
+      await FakeServer.UntilAsync(TestScene, () => {
+        seen.Add(frame.Texture);
+        return frame.Texture == third;
+      }, "The last one that was asked for has to hang there");
+      seen.ShouldNotContain(second, "Somebody has changed their mind in the meantime");
+      PortraitStudio.Hang(frame, first);
+      frame.Texture.ShouldBe(first, "That one has been taken long ago");
+    }
+    finally {
+      PortraitStudio.Closed = before;
+      frame.Free();
+    }
+  }
 
   /// <summary>Whoever tries every paint on every crest must not end up with all of them in memory.</summary>
   [Test]

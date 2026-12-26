@@ -163,8 +163,13 @@ public partial class MusicPlayer : Node {
         return;
       }
     }
-    if (_playlist.Next(Mood, Moment.Now, Company) is { } tune) Load(tune);
-    else FadeTo(null);
+    if (_playlist.Next(Mood, Moment.Now, Company) is { } tune) {
+      Load(tune);
+      return;
+    }
+    // One that is still being fetched comes too late.
+    _loading = null;
+    FadeTo(null);
   }
 
   private void Load(string tune) {

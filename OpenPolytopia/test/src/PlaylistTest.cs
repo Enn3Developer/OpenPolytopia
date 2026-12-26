@@ -155,7 +155,12 @@ public class PlaylistTest(Node testScene) : TestClass(testScene) {
         OS.DelayMsec(2);
       }
     }
+    // Whoever wants silence gets it, also when a tune is already on its way.
     band.Play(Mood.Silence);
+    band.Play(Mood.Menu);
+    band.Play(Mood.Silence);
+    Hurry();
+    (band.Now, band.Title).ShouldBe((null, ""));
     band.TitleChanged += Write;
     try {
       At(_christmasEve, TableLight.LikeOutside, () => {
