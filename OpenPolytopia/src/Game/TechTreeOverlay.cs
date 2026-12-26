@@ -68,11 +68,10 @@ public partial class TechTreeOverlay : Control {
     _state = state;
     _starsLabel.Text = $"{state.MyPlayer?.Stars ?? 0}";
 
-    var tribe = (TribeType)(state.MyPlayer?.Tribe ?? (uint)TribeType.Imperius);
-    var color = state.ColorOf(state.MyPlayerId);
+    var (edition, color) = (state.EditionOf(state.MyPlayerId), state.ColorOf(state.MyPlayerId));
     foreach (var info in state.GetTechTreeForMe()) {
       if (!_tracks.TryGetValue(info.Branch, out var track) || info.SlotIndex is < 0 or >= SubTreeTech.MAX_NODES) continue;
-      track.Cards[info.SlotIndex].Show(info, Portraits.Tech(info.Id, state, tribe, color), state is { IsMyTurn: true, Over: false });
+      track.Cards[info.SlotIndex].Show(info, Portraits.Tech(info.Id, state, edition, color), state is { IsMyTurn: true, Over: false });
     }
     foreach (var track in _tracks.Values) track.QueueRedraw();
     if (_described != null) Describe(_described);
@@ -156,7 +155,7 @@ public partial class TechTreeOverlay : Control {
     var gifts = TechCatalog.GiftsOf(info.Id, tribe, _state.TechTreeOf(_state.MyPlayerId).Definition, _state.Buildings, _state.Troops);
     _aboutName.Text = info.Name;
     Ui.Clear(_aboutGifts);
-    foreach (var (type, stats, cost) in gifts.Units) _aboutGifts.AddChild(UnitGift(type, stats, cost, tribe, color));
+    foreach (var (type, stats, cost) in gifts.Units) _aboutGifts.AddChild(UnitGift(type, stats, cost, _state.EditionOf(_state.MyPlayerId), color));
     foreach (var (type, building) in gifts.Works) _aboutGifts.AddChild(WorkGift(type, building, tribe, color));
     _aboutGifts.Visible = _aboutGifts.GetChildCount() > 0;
     _aboutText.Text = gifts.Words.Count > 0 ? string.Join(" · ", gifts.Words) : _aboutGifts.Visible ? "" : "Opens the way to what comes next";
@@ -171,10 +170,10 @@ public partial class TechTreeOverlay : Control {
     };
   }
 
-  private static HBoxContainer UnitGift(TroopType type, Troop stats, uint cost, TribeType tribe, Color color) {
+  private static HBoxContainer UnitGift(TroopType type, Troop stats, uint cost, Edition edition, Color color) {
     var numbers = Ui.Row(9, Number("coin", $"{cost}", 25f), Number("heart", $"{stats.MaxHp}"), Number("sword", TechCatalog.Number(stats.Attack)), Number("shield", TechCatalog.Number(stats.Defense)), Number("boot", $"{stats.Movement}"));
     if (stats.Range > 1) numbers.AddChild(Number("bow", $"{stats.Range}"));
-    return Gift(PortraitStudio.Unit(type, tribe, color), TechCatalog.TroopDisplayName(type), numbers);
+    return Gift(PortraitStudio.Unit(type, edition, color), TechCatalog.TroopDisplayName(type), numbers);
   }
 
   private static HBoxContainer WorkGift(BuildingType type, Building building, TribeType tribe, Color color) {

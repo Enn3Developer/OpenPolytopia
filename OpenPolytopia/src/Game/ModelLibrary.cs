@@ -85,8 +85,11 @@ public sealed class ModelLibrary {
   private const string ROOT = "res://assets/models/";
   private const string SOCKET = "socket_";
   private const string FOAM = "foam";
+  private const string UNITS = "units/";
 
   private static readonly Dictionary<TroopType, string> _unitFiles = Enum.GetValues<TroopType>().ToDictionary(t => t, t => "units/" + SnakeCase(t.ToString()));
+  /// <summary>Which bodies a special edition has of its own: asked once for each.</summary>
+  private static readonly Dictionary<(string Body, TribeType Tribe), string> _ownBodies = [];
   private static readonly Dictionary<TribeType, string> _tribeFiles = Enum.GetValues<TribeType>().ToDictionary(t => t, t => t.ToString().ToLowerInvariant());
 
   private const string SCENERY = "res://assets/materials/paint_scenery.tres";
@@ -143,7 +146,18 @@ public sealed class ModelLibrary {
   public static string SailsFor(string hub, int level) => hub == "sails" && level >= 5 ? "buildings/windmill_sails_big" : "buildings/windmill_sails";
   public static float SailSize(Transform3D hub) => hub.Basis.X.Length();
 
-  public static string UnitFile(TroopType type) => _unitFiles.GetValueOrDefault(type, "units/warrior");
+  public static string UnitFile(TroopType type, Edition edition = default) => BodyFile(_unitFiles.GetValueOrDefault(type, "units/warrior"), edition);
+
+  /// <summary>
+  /// A body the way an edition has it, for example <c>units/explorer</c>. A special one has bodies for everybody its tribe can have. Whoever has been
+  /// talked into changing sides stays who they were, under another head.
+  /// </summary>
+  public static string BodyFile(string body, Edition edition) {
+    if (!edition.IsSpecial) return body;
+    if (_ownBodies.TryGetValue((body, edition.Tribe), out var file)) return file;
+    file = body.Insert(UNITS.Length, edition.File + "/");
+    return _ownBodies[(body, edition.Tribe)] = ResourceLoader.Exists($"{ROOT}{file}.glb") ? file : body;
+  }
 
   /// <summary>Ships and sea creatures: they float on the water and leave a wake.</summary>
   public static bool IsNavalUnit(TroopType type) => type is
@@ -163,15 +177,15 @@ public sealed class ModelLibrary {
     TroopType.Kiton or TroopType.Larva or TroopType.BabyDragon or TroopType.FireDragon);
 
   /// <summary>Builds the complete figurine: the body of the unit wearing the head of its tribe.</summary>
-  public Node3D PlaceUnit(TroopType type, TribeType tribe, Color color, bool spent = false, Material? material = null, Color? stand = null) =>
-    PlaceFigure(UnitFile(type), tribe, color, spent, material, stand);
+  public Node3D PlaceUnit(TroopType type, Edition edition, Color color, bool spent = false, Material? material = null, Color? stand = null) =>
+    PlaceFigure(UnitFile(type), edition, color, spent, material, stand);
 
   /// <summary>The same for a body that belongs to no unit, for example <c>units/explorer</c>.</summary>
-  public Node3D PlaceFigure(string name, TribeType tribe, Color color, bool spent = false, Material? material = null, Color? stand = null) {
-    var body = this[name];
+  public Node3D PlaceFigure(string name, Edition edition, Color color, bool spent = false, Material? material = null, Color? stand = null) {
+    var body = this[BodyFile(name, edition)];
     var figure = body.Place(color, spent, material, stand: stand);
     if (body.Sockets.TryGetValue("head", out var neck)) {
-      var head = this["heads/" + TribeFile(tribe)].Place(color, spent, material);
+      var head = this["heads/" + edition.File].Place(color, spent, material);
       head.Transform = neck;
       figure.AddChild(head);
     }
@@ -179,15 +193,15 @@ public sealed class ModelLibrary {
   }
 
   /// <summary>How big whatever goes around a piece has to be, compared with a warrior: what lies around it must neither cut it nor be somewhere else.</summary>
-  public float RingSize(TroopType type) => Mathf.Clamp(this[UnitFile(type)].Footprint / this[UnitFile(TroopType.Warrior)].Footprint, SMALLEST_RING, BIGGEST_RING);
+  public float RingSize(TroopType type, Edition edition = default) => Mathf.Clamp(this[UnitFile(type, edition)].Footprint / this[UnitFile(TroopType.Warrior)].Footprint, SMALLEST_RING, BIGGEST_RING);
 
   private const float SMALLEST_RING = 0.92f, BIGGEST_RING = 1.55f;
 
   /// <summary>Height of the complete figurine above its stand.</summary>
-  public float UnitHeight(TroopType type, TribeType tribe) {
-    var body = this[UnitFile(type)];
+  public float UnitHeight(TroopType type, Edition edition) {
+    var body = this[UnitFile(type, edition)];
     if (!body.Sockets.TryGetValue("head", out var neck)) return body.Height;
-    return Mathf.Max(body.Height, neck.Origin.Y + (this["heads/" + TribeFile(tribe)].Height * neck.Basis.Scale.Y));
+    return Mathf.Max(body.Height, neck.Origin.Y + (this["heads/" + edition.File].Height * neck.Basis.Scale.Y));
   }
 
   private static PieceModel Load(string name) {

@@ -94,7 +94,7 @@ public partial class GameHud {
       oldest.QueueFree();
     }
     var color = TechCatalog.ColorOf(player.PlayerId, player.Paint);
-    var head = new Medallion(50f, color, PortraitStudio.Head((TribeType)player.Tribe, color)) { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+    var head = new Medallion(50f, color, PortraitStudio.Head(Edition.Of(player), color)) { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
     return (head, color);
   }
 

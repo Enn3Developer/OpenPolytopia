@@ -122,12 +122,13 @@ internal static class Lessons {
       new Section("The cards", [.. Lobby.HOUSE_RULES.Select(card => new Fact(card.Name, char.ToLowerInvariant(card.Meaning[0]) + card.Meaning[1..]))]),
       new Section("What they are worth", new Words("A good time. Medals and rankings are only for matches by the book.")));
 
-    yield return Lesson(SET, "Make it yours", "Nobody should have to play with somebody else's pieces. Press Paint your set, in the lobby or in the menu of a match, and roll up your sleeves.", "paint color crest symbol stand cheer dance name city custom personal",
+    yield return Lesson(SET, "Make it yours", "Nobody should have to play with somebody else's pieces. Press Paint your set, in the lobby or in the menu of a match, and roll up your sleeves.", "paint color crest symbol stand cheer dance name city custom personal box key lock riddle special edition secret",
       new Section("On the workbench",
         new Fact("Paint", "whoever sits down later takes another one if yours is too much like theirs"),
         new Fact("Crest", "it hangs over your capital, for everybody to see"),
         new Fact("Stand", "your units look better on walnut, or on brass, or on marble"),
         new Fact("Party", "what they do when you win")),
+      new Section("Boxes", new Words("There is one for every tribe, and each has a lock and a riddle on it. The key turns up in a match. What's in there isn't written in this book either.")),
       new Section("Names", new Words("Click a city of yours, then the pencil next to its name. Everybody who knows the city learns the new one.")));
 
     yield return Lesson(HOME, "On this computer", "No internet, no account, and always a bot who wants to play. Friends are even better, if they fit on the sofa.", "offline alone solo bots friends couch sofa pass chair lid daily today calendar",

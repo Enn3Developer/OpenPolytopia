@@ -167,7 +167,7 @@ public partial class Lobby : Control {
     var color = table != null && player != null ? SeatColor(table, player) : MyColor;
     _tribePicker.Open(_availableTribes, player != null ? (TribeType)player.Tribe : MyTribe, color, tribe => table is { TribeDraftMode: DRAFT_UNIQUE }
       ? table.Players.FirstOrDefault(p => p.Tribe == (uint)tribe && p.PlayerId != (player?.PlayerId ?? _network.PlayerId)) is { } owner ? NameOf(owner) : null
-      : null, _dressing != 0 ? player!.Name : null, WinsWith);
+      : null, _dressing != 0 ? player!.Name : null, WinsWith, _dressing != 0 ? player!.Kit : null);
   }
 
   private void OnTribePicked(TribeType tribe) {

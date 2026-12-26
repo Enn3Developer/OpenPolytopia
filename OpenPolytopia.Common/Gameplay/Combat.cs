@@ -145,7 +145,8 @@ public static class Combat {
   /// <param name="from">Who attacks.</param>
   /// <param name="target">Who is attacked.</param>
   /// <param name="distance">Tiles between them when the attack comes; as many as there are now if it isn't given.</param>
-  public static CombatForecast Forecast(IMatch match, Vector2I from, Vector2I target, int? distance = null) {
+  /// <param name="roll">What it says on the die, where blows are rolled. Whoever only wants to know what to expect doesn't throw it.</param>
+  public static CombatForecast Forecast(IMatch match, Vector2I from, Vector2I target, int? distance = null, int roll = 0) {
     var attacker = match.Troops[from];
     var defender = match.Troops[target];
     var skills = match.Troops[attacker.Type].Skills;
@@ -155,6 +156,7 @@ public static class Combat {
 
     DamageCalculator.ComputeMeleeDamage(attack, attacker.Hp, match.MaxHpAt(from), defenderDef.Defense, defender.Hp,
       match.MaxHpAt(target), out var damage, out var retaliation, DefenseBonus(match, target));
+    damage = roll switch { House.MISS => 0, House.BULLSEYE => damage * 2, _ => damage };
     var kills = damage >= defender.Hp;
     var converts = !kills && skills.HasSkill(Skill.Convert);
     // Whoever changes sides, freezes on the spot or never saw it coming doesn't strike back, and neither does who has no idea of what
@@ -167,7 +169,7 @@ public static class Combat {
     if (!strikesBack) retaliation = 0;
     var dies = retaliation >= attacker.Hp;
     return new CombatForecast(damage, retaliation, kills, dies, converts,
-      !kills && skills.HasSkill(Skill.Freeze), !kills && skills.HasSkill(Skill.Poison),
+      !kills && roll != House.MISS && skills.HasSkill(Skill.Freeze), !kills && roll != House.MISS && skills.HasSkill(Skill.Poison),
       retaliation > 0 && !dies && defenderDef.Skills.HasSkill(Skill.Poison));
   }
 

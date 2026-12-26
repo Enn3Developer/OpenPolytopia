@@ -15,7 +15,7 @@ public static partial class Units {
   }
 
   /// <summary>What flying pieces rest on: a small stand and a slim peg that holds them up in the air.</summary>
-  private static Mesh FlightStand(double height, double r = .150) => Mesh.Of(
+  internal static Mesh FlightStand(double height, double r = .150) => Mesh.Of(
     Stand(r), Lathe(10, Base, .004, (.034, .040), (.020, .062)), Lathe(8, Birch, 0, (.0115, .055), (.0095, height)));
 
   private static Mesh Polytaur() {
@@ -52,7 +52,7 @@ public static partial class Units {
   }
 
   /// <summary>Crescent blade with its horns up and a light caught in between. Origin at its middle.</summary>
-  private static Mesh Moonblade(double r) {
+  internal static Mesh Moonblade(double r) {
     var edge = new List<(double, double)>();
     for (var i = 0; i <= 10; i++) edge.Add((Math.Sin((-128 + (i * 25.6)) * Math.PI / 180) * r * .62, -Math.Cos((-128 + (i * 25.6)) * Math.PI / 180) * r * .62));
     for (var i = 10; i >= 0; i--) edge.Add((Math.Sin((-112 + (i * 22.4)) * Math.PI / 180) * r * .46, (r * .13) - (Math.Cos((-112 + (i * 22.4)) * Math.PI / 180) * r * .44)));
@@ -98,7 +98,7 @@ public static partial class Units {
   /// Wing of a dragon spreading towards +X from its root at the origin: three fingers, and a skin that hangs in
   /// arches between them.
   /// </summary>
-  private static Mesh DragonWing(double span, Paint skin, Paint bone, double thick = .012) {
+  internal static Mesh DragonWing(double span, Paint skin, Paint bone, double thick = .012) {
     V3 wrist = (span * .34, span * .40, 0), tip = (span, span * .30, 0), second = (span * .80, -span * .10, 0), third = (span * .46, -span * .24, 0);
     var m = Mesh.Of(Plate([
       (0, .010), (wrist.X, wrist.Y), (span * .70, span * .42), (tip.X, tip.Y), (span * .84, span * .08), (second.X, second.Y), (span * .60, span * .00), (third.X, third.Y), (span * .24, -span * .06), (span * .06, -span * .20), (-span * .02, -span * .08),

@@ -1,5 +1,8 @@
 namespace OpenPolytopia.Common;
 
+using System.Collections.Generic;
+using System.Linq;
+
 /// <summary>What can hang on somebody's shelf. The numbers are in every database: new ones go at the end.</summary>
 public enum Medal : byte {
   // For everybody, sooner or later
@@ -10,6 +13,22 @@ public enum Medal : byte {
   SaturdayKnight, SevenDayItch, PartOfTheFurniture, IdentityCrisis,
   // Nobody knows about them until it happens
   WoodenSpoon, Quack, NiceRoundNumber,
+  // Keys, one per tribe and in the order of the tribes: each opens a box on the workbench, and they never hang on the shelf
+  ImperiusKey, BardurKey, OumajiKey, KickooKey, VengirKey, ElyrionKey, XinXiKey, ZebasiKey, HoodrickKey, AiMoKey, QuetzaliKey, YadakkKey, PolarisKey, AquarionKey, CymantiKey, LuxidoorKey,
+}
+
+/// <summary>
+/// The special editions. Every tribe has one: the oldest story that it tells about itself, with a new piece for each of the usual ones. It comes in a
+/// box with a lock, and there is only one way to get the key.
+/// </summary>
+public static class Editions {
+  public static Medal KeyOf(TribeType tribe) => Medal.ImperiusKey + (byte)tribe;
+  public static bool IsKey(Medal medal) => medal is >= Medal.ImperiusKey and <= Medal.LuxidoorKey;
+  /// <summary>Whose box a key opens.</summary>
+  public static TribeType TribeOf(Medal key) => (TribeType)(key - Medal.ImperiusKey);
+
+  /// <summary>The boxes that some medals open, as they are written in a <see cref="Kit"/>: a bit for each tribe.</summary>
+  public static ushort OpenedBy(IEnumerable<Medal> medals) => (ushort)medals.Where(IsKey).Aggregate(0, (open, key) => open | (1 << (int)TribeOf(key)));
 }
 
 /// <summary>How much is enough. The hints on the shelf say the same numbers in words.</summary>

@@ -363,20 +363,23 @@ public class TableTest(Node testScene) : TestClass(testScene) {
   [Test, Timeout(40_000)]
   public async Task TestTheHostDealsTheHouseRules() => await WithLobby(async (lobby, server) => {
     await Sit(lobby, server, Table(Person(ME), Person(DARIO, ready: true)));
-    Press(lobby, "By the book");
-    Says(lobby, "Medals and rankings are only for matches by the book").ShouldBeTrue();
-    Button Card(string name) => All<Button>(lobby).Single(card => All<Label>(card).Any(label => label.Text == name));
+    Press(lobby, Lobby.BY_THE_BOOK);
+    Says(lobby, Lobby.HOUSE_NOTE).ShouldBeTrue();
+    Button Card(HouseRules rule) => All<Button>(lobby).Single(card => All<Label>(card).Any(label => label.Text == Lobby.HOUSE_RULES.Single(one => one.Rule == rule).Name));
     foreach (var rule in Lobby.HOUSE_RULES) {
-      Card(rule.Name).IsVisibleInTree().ShouldBeTrue(rule.Name);
+      Card(rule.Rule).IsVisibleInTree().ShouldBeTrue(rule.Name);
       House.Has(House.ALL, rule.Rule).ShouldBeTrue();
     }
     Lobby.HOUSE_RULES.Select(rule => rule.Rule).Aggregate((a, b) => a | b).ShouldBe(House.ALL, "Every rule has a card");
-    Card("Treasure Hunt").EmitSignal(BaseButton.SignalName.Pressed);
-    (await Expect<ChangeLobbyPacket>(server)).House.ShouldBe((uint)HouseRules.TreasureHunt);
-    Card("Open Books").EmitSignal(BaseButton.SignalName.Pressed);
-    (await Expect<ChangeLobbyPacket>(server)).House.ShouldBe((uint)(HouseRules.TreasureHunt | HouseRules.OpenBooks));
-    Card("Treasure Hunt").EmitSignal(BaseButton.SignalName.Pressed);
-    (await Expect<ChangeLobbyPacket>(server)).House.ShouldBe((uint)HouseRules.OpenBooks, "Taken back");
+    // Whatever is written on a card stays on it.
+    bool Fits(HouseRules rule) => Card(rule).GetGlobalRect() is var card && All<Label>(Card(rule)).All(label => card.Grow(-12f).Encloses(label.GetGlobalRect()) && label.GetVisibleLineCount() == label.GetLineCount());
+    await Until(() => Lobby.HOUSE_RULES.All(rule => Fits(rule.Rule)), "The words have to fit on their card");
+    Card(HouseRules.SpecialDelivery).EmitSignal(BaseButton.SignalName.Pressed);
+    (await Expect<ChangeLobbyPacket>(server)).House.ShouldBe((uint)HouseRules.SpecialDelivery);
+    Card(HouseRules.Fireworks).EmitSignal(BaseButton.SignalName.Pressed);
+    (await Expect<ChangeLobbyPacket>(server)).House.ShouldBe((uint)(HouseRules.SpecialDelivery | HouseRules.Fireworks));
+    Card(HouseRules.SpecialDelivery).EmitSignal(BaseButton.SignalName.Pressed);
+    (await Expect<ChangeLobbyPacket>(server)).House.ShouldBe((uint)HouseRules.Fireworks, "Taken back");
 
     // The server answers one after the other, and then says what the table looks like.
     async Task AnswerAsync(HouseRules house, LobbyActionResult result = LobbyActionResult.Ok, string name = "Somewhere") {
@@ -386,27 +389,27 @@ public class TableTest(Node testScene) : TestClass(testScene) {
       (table.House, table.Name) = (house, name);
       await server.SendAsync(new LobbyUpdatedPacket { Lobby = table });
     }
-    foreach (var house in (HouseRules[])[HouseRules.TreasureHunt, HouseRules.TreasureHunt | HouseRules.OpenBooks, HouseRules.OpenBooks | HouseRules.SlowMorning]) await AnswerAsync(house);
+    foreach (var house in (HouseRules[])[HouseRules.SpecialDelivery, HouseRules.SpecialDelivery | HouseRules.Fireworks, HouseRules.Fireworks | HouseRules.RollForIt]) await AnswerAsync(house);
     await Until(() => Buttons(lobby, "2 house rules").Any(), "The button says how many there are");
 
     // Three cards in a row, and the answer to the first of them comes before the last one: nobody turns the others back.
-    Card("Cheap Lessons").EmitSignal(BaseButton.SignalName.Pressed);
-    Card("Crown Jewels").EmitSignal(BaseButton.SignalName.Pressed);
-    await AnswerAsync(HouseRules.OpenBooks | HouseRules.SlowMorning | HouseRules.CheapLessons, name: "The first answer");
+    Card(HouseRules.BigBrother).EmitSignal(BaseButton.SignalName.Pressed);
+    Card(HouseRules.Checkmate).EmitSignal(BaseButton.SignalName.Pressed);
+    await AnswerAsync(HouseRules.Fireworks | HouseRules.RollForIt | HouseRules.BigBrother, name: "The first answer");
     await Until(() => Says(lobby, "The first answer"), "The answer has to arrive");
     Buttons(lobby, "4 house rules").Any().ShouldBeTrue("The second one is still on its way");
-    Card("Full Pockets").EmitSignal(BaseButton.SignalName.Pressed);
+    Card(HouseRules.FindersKeepers).EmitSignal(BaseButton.SignalName.Pressed);
     var asked = 0u;
-    while (asked != (uint)(House.ALL & ~HouseRules.TreasureHunt)) asked = (await Expect<ChangeLobbyPacket>(server)).House;
+    while (asked != (uint)(House.ALL & ~HouseRules.SpecialDelivery)) asked = (await Expect<ChangeLobbyPacket>(server)).House;
     // If the server doesn't agree, the table is right after all.
-    await AnswerAsync(HouseRules.OpenBooks | HouseRules.SlowMorning | HouseRules.CheapLessons);
+    await AnswerAsync(HouseRules.Fireworks | HouseRules.RollForIt | HouseRules.BigBrother);
     await AnswerAsync(HouseRules.None, LobbyActionResult.InvalidParameters);
     await Until(() => Buttons(lobby, "3 house rules").Any(), "Somebody has said no to that");
 
     // Escape closes what lies on top, and not the table below it.
-    Says(lobby, "Medals and rankings are only for matches by the book").ShouldBeTrue();
+    Says(lobby, Lobby.HOUSE_NOTE).ShouldBeTrue();
     foreach (var pressed in (bool[])[true, false]) TestScene.GetViewport().PushInput(new InputEventKey { Keycode = Key.Escape, Pressed = pressed }, true);
-    Says(lobby, "Medals and rankings are only for matches by the book").ShouldBeFalse();
+    Says(lobby, Lobby.HOUSE_NOTE).ShouldBeFalse();
     Buttons(lobby, "3 house rules").Any().ShouldBeTrue("The table is still there");
   });
 

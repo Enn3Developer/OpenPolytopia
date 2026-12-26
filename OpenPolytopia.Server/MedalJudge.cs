@@ -9,7 +9,8 @@ using OpenPolytopia.Common.Gameplay;
 /// <param name="HasAttacked">Whether they have ever hurt anybody.</param>
 /// <param name="HasMonument">Whether they have built one.</param>
 /// <param name="Ducks">How many of them they have thrown on the table.</param>
-public sealed record Feats(bool SawEverything = false, bool KnowsEverything = false, bool HasAttacked = true, bool HasMonument = false, int Ducks = 0);
+/// <param name="Secret">How far they have got with what their tribe would have to do for its key, see <see cref="KeyJudge"/>.</param>
+public sealed record Feats(bool SawEverything = false, bool KnowsEverything = false, bool HasAttacked = true, bool HasMonument = false, int Ducks = 0, uint Secret = 0);
 
 /// <summary>What somebody has done in all of their matches, the last one included.</summary>
 /// <param name="Matches">How many are over.</param>
@@ -50,6 +51,7 @@ public static class MedalJudge {
       (Medal.WoodenSpoon, match.Players.Count >= MedalRules.A_CROWD && !won && LastOf(match) == player.PlayerId),
       (Medal.Quack, feats.Ducks >= MedalRules.MANY_DUCKS),
       (Medal.NiceRoundNumber, player.Score > 0 && player.Score % MedalRules.ROUND == 0),
+      (Editions.KeyOf((TribeType)player.Tribe), feats.Secret >= KeyJudge.Enough((TribeType)player.Tribe) && (won || !KeyJudge.NeedsVictory((TribeType)player.Tribe))),
     ];
     return [.. verdicts.Where(verdict => verdict.IsDeserved).Select(verdict => verdict.Medal)];
   }

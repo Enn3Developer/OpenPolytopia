@@ -51,7 +51,7 @@ public class MedalsTest {
     match.Tale[1]!.Left = false;
     Judge(match).ShouldBe([Medal.OutOfTheBox, Medal.CapitalGains, Medal.ChoppingBoard]);
     Judge(match with { Turns = 3 }).ShouldBeEmpty("It was over before it began");
-    Judge(match with { House = HouseRules.FullPockets }).ShouldBeEmpty("Whoever makes the rules shouldn't give the medals, too");
+    Judge(match with { House = HouseRules.BigBrother }).ShouldBeEmpty("Whoever makes the rules shouldn't give the medals, too");
   }
 
   [Fact]
@@ -128,7 +128,7 @@ public class MedalsTest {
     Judge(Match(1, 2, Person(1, 7, score: 4500), Bot(2))).ShouldContain(Medal.NiceRoundNumber);
     Judge(Match(1, 2, Person(1, 7, score: 4505), Bot(2))).ShouldNotContain(Medal.NiceRoundNumber);
     Judge(Match(1, 2, Person(1, 7, score: 0), Bot(2))).ShouldNotContain(Medal.NiceRoundNumber, "Nothing is not a number to be proud of");
-    foreach (var medal in Enum.GetValues<Medal>()) MedalRules.IsSecret(medal).ShouldBe(medal >= Medal.WoodenSpoon);
+    foreach (var medal in Enum.GetValues<Medal>()) MedalRules.IsSecret(medal).ShouldBe(medal is >= Medal.WoodenSpoon and <= Medal.NiceRoundNumber);
   }
 
   [Fact]
@@ -180,7 +180,7 @@ public class MedalsTest {
     using var db = new TempDatabase();
     using var store = new ServerStore(db.Path);
     for (var i = 1; i <= 2; i++) store.Register($"player_{i}", TestGames.PASSWORD);
-    var rich = Match(1, 1, Person(1, 1, score: 99000, tribe: 5), Person(2, 2, score: 40)) with { House = HouseRules.FullPockets | HouseRules.CheapLessons };
+    var rich = Match(1, 1, Person(1, 1, score: 99000, tribe: 5), Person(2, 2, score: 40)) with { House = HouseRules.BigBrother | HouseRules.RollForIt };
     store.SaveState(new() { CompletedMatches = [rich] });
     var shelf = store.GetMedals(1, 0, false);
     (shelf.Medals.Count, shelf.Matches, shelf.Tribes.Count).ShouldBe((0, 0u, 0));

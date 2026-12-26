@@ -90,7 +90,7 @@ public partial class Lobby {
     _tabPlayButton = Ui.Toggle("Play", "WoodTabButton", _ => { });
     _tabLeaderboardButton = Ui.Toggle("Leaderboard", "WoodTabButton", _ => { });
     _tabHistoryButton = Ui.Toggle("Profile & History", "WoodTabButton", _ => { });
-    _tabHistoryButton.AddChild(_newMedals = NewsDot());
+    _tabHistoryButton.AddChild(_newMedals = Ui.NewsDot());
     _tabPlayButton.Pressed += () => SwitchTab(TAB_PLAY);
     _tabLeaderboardButton.Pressed += () => SwitchTab(TAB_LEADERBOARD);
     _tabHistoryButton.Pressed += () => SwitchTab(TAB_HISTORY);
@@ -145,6 +145,7 @@ public partial class Lobby {
     portrait.AddChild(_myCrest);
     (_myCrest.Position, _myCrest.Size) = (new Vector2(-16f, 54f), _myCrest.CustomMinimumSize);
     _paintButton = Ui.Button(WorkbenchWindow.INVITATION, "SmallButton", OpenWorkbench).Grow();
+    _paintButton.AddChild(_keyNews = Ui.NewsDot());
     var me = Ui.Sheet("You play as", Ui.Column(12, Ui.Row(16, portrait, words), Ui.Row(8, Ui.Button("Change tribe", "SmallButton", () => ChooseTribe()).Grow(), _paintButton)));
     ShowMyTribe();
 
@@ -172,7 +173,7 @@ public partial class Lobby {
 
   private void ShowMyTribe() {
     var (tribe, color) = (MyTribe, MyColor);
-    (_tribeHead.Disc, _tribeHead.Portrait) = (color, PortraitStudio.Head(tribe, color));
+    (_tribeHead.Disc, _tribeHead.Portrait) = (color, PortraitStudio.Head(new Edition(tribe, MySet.Kit), color));
     (_tribeName.Text, _tribeNote.Text) = (TechCatalog.TribeName(tribe), TechCatalog.TribeStory(tribe));
     PortraitStudio.Hang(_myCrest, Crests.Picture(MySet.Kit, color));
     _paintButton.Dress(WorkbenchWindow.Sign, 24);

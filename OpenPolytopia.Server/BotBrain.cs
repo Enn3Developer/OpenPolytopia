@@ -419,7 +419,7 @@ public static partial class BotBrain {
       ? new CombatPacket {
         GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, From = from, Target = target,
         AttackerHp = r.AttackerHp, DefenderHp = r.DefenderHp, AttackerKilled = r.AttackerKilled,
-        DefenderKilled = r.DefenderKilled, AttackerPosition = r.AttackerPosition, Update = update
+        DefenderKilled = r.DefenderKilled, AttackerPosition = r.AttackerPosition, Roll = r.Roll, Update = update
       }
       : null);
     return true;

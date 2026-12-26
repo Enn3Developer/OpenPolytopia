@@ -24,7 +24,7 @@ public static partial class Units {
   }
 
   /// <summary>Radii along a swept part, evenly spread between a few key values.</summary>
-  private static double[] Taper(int points, params double[] keys) => [.. Enumerable.Range(0, points).Select(i => {
+  internal static double[] Taper(int points, params double[] keys) => [.. Enumerable.Range(0, points).Select(i => {
     var t = (double)i / (points - 1) * (keys.Length - 1);
     var k = Math.Min((int)t, keys.Length - 2);
     return keys[k] + ((keys[k + 1] - keys[k]) * (t - k));
@@ -64,13 +64,13 @@ public static partial class Units {
   }
 
   /// <summary>Forked tail fin pointing up, with its root at the origin.</summary>
-  private static Mesh Fluke(double size, Paint fin) => Mesh.Of(
+  internal static Mesh Fluke(double size, Paint fin) => Mesh.Of(
     Plate([(0, 0), (.026, .030), (.088, .070), (.128, .150), (.060, .128), (0, .088), (-.060, .128), (-.128, .150), (-.088, .070), (-.026, .030)], .018, fin, .006),
     Block(.012, .075, .026, fin.Shade, .003).Move(0, .044, 0),
     Block(.010, .080, .024, fin.Shade, .003).Roll(-46).Move(.052, .070, 0), Block(.010, .080, .024, fin.Shade, .003).Roll(46).Move(-.052, .070, 0)).Scale(size);
 
   /// <summary>Tail of a mermaid: it leaves the waist, coils on the stand and lifts its fin on the right hand side.</summary>
-  private static Mesh FishTail(Paint one, Paint other, Paint fin) {
+  internal static Mesh FishTail(Paint one, Paint other, Paint fin) {
     var path = Curve(3, (0, .245, -.004), (0, .160, .002), (.014, .094, .034), (-.040, .076, .108), (-.128, .078, .086), (-.172, .096, .000), (-.186, .150, -.048));
     var coil = Scales(path, Taper(path.Length, .090, .108, .104, .082, .064, .044, .024), one, other);
     return coil.Add(Fluke(1.0, fin).Tip(-10).Roll(18).Turn(14).Move(-.186, .140, -.050));
@@ -85,7 +85,7 @@ public static partial class Units {
   private static Mesh TideArm(V3 shoulder, V3 hand, Paint sleeve, double r = .036) => Arm(shoulder, hand, sleeve, r).Repaint((_, _, p) => p.Ramp == sleeve.Ramp ? p : SkinTide with { Step = p.Step });
 
   /// <summary>Ribbed scallop shell facing +Z, its hinge at the bottom and the origin in the middle.</summary>
-  private static Mesh Scallop(double r, Paint one, Paint other, int ribs = 7, double spread = 156, double bulge = .34) {
+  internal static Mesh Scallop(double r, Paint one, Paint other, int ribs = 7, double spread = 156, double bulge = .34) {
     var m = new Mesh();
     V3 At(double degrees, double t, double lift) {
       var (sin, cos) = Math.SinCos(degrees * Math.PI / 180);

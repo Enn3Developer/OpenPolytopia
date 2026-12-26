@@ -110,9 +110,16 @@ public partial class BoardRenderer {
     if (!Construction.IsLighthouse(tile) && Monuments.LighthouseAt(site.State, site.Pos) != 0) BuildLighthouse(site);
   }
 
+  /// <summary>How large a parcel is on a tile, compared with the one that somebody finds on their doormat.</summary>
+  private const float PARCEL = 0.32f;
+
   /// <summary>In the mountains a ruin lies on the ledge in front of the rock, or beside it when a piece needs the ledge.</summary>
   private void BuildRuin(in Site site) {
     var yaw = Chance(site.Hash, 1) < 0.5f ? 0f : 90f;
+    if (Construction.IsParcel(site.State, site.Pos)) {
+      Stand(site, "table/delivery", BuildingSpot(site), 20f + (Chance(site.Hash, 2) * 50f), BuildingSize(site) * PARCEL);
+      return;
+    }
     if (site.Tile.Kind != TileKind.Mountain) Stand(site, "buildings/ruin", BuildingSpot(site), yaw, BuildingSize(site));
     else if (site.Occupied) Put(site, "buildings/ruin", new Vector3(0.31f, 0.01f, -0.17f), 0f, 0.44f);
     else Put(site, "buildings/ruin", new Vector3(0.15f, LEDGE_Y * 0.93f, 0.15f), 0f, 0.74f);
@@ -444,11 +451,12 @@ public partial class BoardRenderer {
     var floor = new Vector3(0f, PLAZA_Y, 0f);
     Put(site, "cities/plaza", tint: color, seed: QuietSeed(site.Hash), shadow: false);
     var hall = Mathf.Min(0.90f + (city.Level * 0.045f), 1.16f);
-    Put(site, $"cities/{site.Biome}_hall", floor + new Vector3(-0.17f, 0f, -0.17f), size: hall, tint: color);
+    var edition = site.State.EditionOf(site.Tile);
+    Put(site, $"cities/{edition.File}_hall", floor + new Vector3(-0.17f, 0f, -0.17f), size: hall, tint: color);
     var houses = Math.Min(city.Level, _lots.Length);
     for (var i = 0; i < houses; i++) {
       var (x, size, z) = _lots[i];
-      Put(site, $"cities/{site.Biome}_house", floor + new Vector3(x, 0f, z), size: size, tint: color, seed: Chance(site.Hash, 40 + i));
+      Put(site, $"cities/{edition.File}_house", floor + new Vector3(x, 0f, z), size: size, tint: color, seed: Chance(site.Hash, 40 + i));
     }
 
     if (city.Wall) Put(site, "cities/wall", tint: color);

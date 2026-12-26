@@ -1,5 +1,6 @@
 namespace OpenPolytopia.Common.Gameplay;
 
+using System;
 using Godot;
 using OpenPolytopia.Common.Network;
 using OpenPolytopia.Common.Network.Packets;
@@ -49,7 +50,7 @@ public sealed record ReplayFrame {
       Event = ReplayEvent.Fight, Player = p.PlayerId, From = p.From, To = p.Target, Update = update,
       Numbers = [p.AttackerHp, p.DefenderHp,
         (p.AttackerKilled ? ATTACKER_KILLED : 0) | (p.DefenderKilled ? DEFENDER_KILLED : 0) |
-        (p.AttackerPosition != p.From ? ADVANCED : 0)]
+        (p.AttackerPosition != p.From ? ADVANCED : 0), .. p.Roll > 0 ? [p.Roll] : Array.Empty<uint>()]
     },
     TroopTrainedPacket p => At(ReplayEvent.Train, p.PlayerId, p.Position, update, p.TroopType),
     TechResearchedPacket p => new() {
@@ -81,7 +82,7 @@ public sealed record ReplayFrame {
       ReplayEvent.Fight => new CombatPacket {
         GameId = gameId, PlayerId = Player, From = From, Target = To, AttackerHp = Number(0), DefenderHp = Number(1),
         AttackerKilled = (flags & ATTACKER_KILLED) != 0, DefenderKilled = (flags & DEFENDER_KILLED) != 0,
-        AttackerPosition = (flags & ADVANCED) != 0 ? To : From, Update = Update
+        AttackerPosition = (flags & ADVANCED) != 0 ? To : From, Roll = (byte)Number(3), Update = Update
       },
       ReplayEvent.Train => new TroopTrainedPacket {
         GameId = gameId, PlayerId = Player, Position = From, TroopType = Number(0), Update = Update

@@ -31,24 +31,25 @@ public partial class BoardRenderer {
     }
 
     var root = new Node3D { Name = "Explorer", Position = StopOf(state, stops[0]) };
-    var figure = _models.PlaceFigure("units/explorer", state.TribeOf(playerId), state.ColorOf(playerId), material: LoadMaterial(FIGURINE_MATERIAL));
+    var figure = _models.PlaceFigure("units/explorer", state.EditionOf(playerId), state.ColorOf(playerId), material: LoadMaterial(FIGURINE_MATERIAL));
     figure.Scale = Vector3.One * PIECE_SIZE;
     root.AddChild(figure);
     _effectsRoot.AddChild(root);
     _explorer = root;
 
-    var tween = Animate(root);
+    var (tween, gait) = (Animate(root), Gait.OfExplorer(state.EditionOf(playerId)));
     tween.TweenCallback(Callable.From(() => LookAround(stops[0])));
     tween.TweenInterval(EXPLORER_STEP);
     for (var i = 1; i < stops.Count; i++) {
-      var (last, next) = (stops[i - 1], stops[i]);
+      var (last, next, gone) = (stops[i - 1], stops[i], i - 1);
       var yaw = YawTowards(Compass.Towards(last, next));
       var before = i > 1 ? YawTowards(Compass.Towards(stops[i - 2], last)) : yaw;
       tween.TweenMethod(Callable.From<float>(t => {
-        root.Position = StopOf(state, last).Lerp(StopOf(state, next), t) + new Vector3(0f, 4f * t * (1f - t) * HOP_HEIGHT * 0.7f, 0f);
+        var pose = gait.At(gone + t, stops.Count - 1);
+        root.Position = StopOf(state, last).Lerp(StopOf(state, next), gait.Floats ? t : pose.Along) + new Vector3(0f, pose.Height * HOP_HEIGHT * 0.7f, 0f);
         root.Rotation = new Vector3(0f, Mathf.LerpAngle(before, yaw, Mathf.Min(1f, t * 3f)), 0f);
-        figure.Rotation = new Vector3(Mathf.Sin(t * Mathf.Tau) * 0.10f, 0f, 0f);
-      }), 0f, 1f, EXPLORER_STEP);
+        (figure.Rotation, figure.Scale) = (pose.Turn, pose.Shape * PIECE_SIZE);
+      }), 0f, 1f, EXPLORER_STEP * Mathf.Sqrt(gait.Slowness));
       tween.TweenCallback(Callable.From(() => LookAround(next)));
     }
     tween.TweenInterval(EXPLORER_STEP);

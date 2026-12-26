@@ -220,7 +220,7 @@ public partial class ClientGameState {
         TileActionKind.Decompose when Construction.TypeAt(this, pos) is { } type => Buildings[type]?.Cost ?? 0u,
         _ => 0u,
       };
-      options.Add(new TileActionOption(action, TechCatalog.TileActionName(action), cost,
+      options.Add(new TileActionOption(action, action == TileActionKind.ExamineRuin && Construction.IsParcel(this, pos) ? "Open Parcel" : TechCatalog.TileActionName(action), cost,
         TechCatalog.TileActionHint(this, pos, action), reason == null, reason, gained, isLater && reason == "Next turn"));
     }
     return options;

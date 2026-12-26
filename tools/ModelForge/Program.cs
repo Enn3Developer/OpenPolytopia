@@ -29,7 +29,7 @@ Parallel.ForEach(models, model => {
     Interlocked.Increment(ref skipped);
     return;
   }
-  var (data, tris, _) = Glb.Write(model, "../palette.png");
+  var (data, tris, _) = Glb.Write(model, string.Concat(Enumerable.Repeat("../", model.Path.Count(c => c == '/'))) + "palette.png");
   Directory.CreateDirectory(Path.GetDirectoryName(file)!);
   File.WriteAllBytes(file, data);
   Interlocked.Increment(ref written);

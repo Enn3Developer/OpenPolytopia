@@ -525,7 +525,7 @@ public partial class ClientGameState : IMatch {
     var tribe = player != null ? (TribeType)player.Tribe : TribeType.Imperius;
     if (!_tribeTrees.TryGetValue(tribe, out var definition))
       _tribeTrees[tribe] = definition = TechTreeDefinition.ForTribe(_tribes[tribe]);
-    var tree = new TechTree(definition) { IsCheap = House.Has(HouseRules.CheapLessons) };
+    var tree = new TechTree(definition);
     foreach (var techId in known) tree.Research(techId);
     _techTrees[playerId] = (known.Count, tree);
     return tree;
@@ -538,6 +538,11 @@ public partial class ClientGameState : IMatch {
 
   public uint GetBuiltTurn(Vector2I pos) =>
     IsInside(pos) && Grid.GridPositionToIndex(pos) is var index && index < _builtTurns.Length ? _builtTurns[index] : 0;
+
+  /// <summary>Which pieces a player has.</summary>
+  public Edition EditionOf(uint playerId) => GetPlayer(playerId) is { } player ? Edition.Of(player) : TribeType.Imperius;
+  /// <summary>How people live in a city. Whoever takes one from somebody else takes it as it is; at home they live the way they always did.</summary>
+  public Edition EditionOf(Tile city) => EditionOf((uint)city.Owner) is var owner && owner.Tribe == city.Biome ? owner : city.Biome;
 
   public TribeType TribeOf(uint playerId) =>
     GetPlayer(playerId) is { } player ? (TribeType)player.Tribe : TribeType.Imperius;

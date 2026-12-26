@@ -99,8 +99,10 @@ public sealed class MatchTale : INetworkSerializable {
   }
 
   /// <summary>Reads a recording from the first page to the last.</summary>
-  public static MatchTale Of(MatchReplayPacket recording) =>
-    Replay.Read(recording) is { } replay ? new Reader(replay).Read() : new MatchTale();
+  public static MatchTale Of(MatchReplayPacket recording) => Of(Replay.Read(recording));
+
+  /// <summary>The same for a recording that has been opened already; without one there is nothing to tell.</summary>
+  public static MatchTale Of(Replay? replay) => replay != null ? new Reader(replay).Read() : new MatchTale();
 
   /// <summary>Goes through a match with the board in front, because the recording only says what changes.</summary>
   private sealed class Reader(Replay replay) {

@@ -155,6 +155,7 @@ public partial class GameSession {
         p.BotDifficulty > 0) { Paint = _paints.GetValueOrDefault(p.Id), Kit = _kits.GetValueOrDefault(p.Id) })
       .ToList();
     var winnerTeamId = Game.Winner > 0 && Game[Game.Winner] is { } winner ? winner.TeamId : (byte)0;
+    var replay = ReadRecording();
     return new CompletedMatchRecord(
       Id,
       (uint)Game.Settings.Mode,
@@ -168,7 +169,7 @@ public partial class GameSession {
       Game.Grid.Size,
       _staticTerrain,
       Recording,
-      players) { Name = Name, Day = Day, Tale = TellTale(), Feats = ListFeats(), House = Game.Settings.House };
+      players) { Name = Name, Day = Day, Tale = MatchTale.Of(replay), Feats = ListFeats(replay), House = Game.Settings.House };
   }
 
   public bool AddSpectator(uint connectionId) => _spectatorConnections.Add(connectionId);
@@ -287,6 +288,7 @@ public partial class GameSession {
     foreach (var player in Game.Players) update.Players.Add(BuildPlayerData(player));
     _explorer = Game.TakeExplorerTrail();
     if (_explorer != null) update.ExplorerTrail = [.. _explorer.Tiles.Select(Game.Grid.GridPositionToIndex)];
+    update.Bangs = [.. Game.TakeBangs().Select(Game.Grid.GridPositionToIndex)];
     return update;
   }
 
@@ -342,7 +344,7 @@ public partial class GameSession {
 
   /// <summary>Whether somebody gets to know what another player has researched.</summary>
   public bool KnowsLessonsOf(int viewerPlayerId, int playerId) =>
-    Game.Over || Game.Settings.House.Has(HouseRules.OpenBooks) || Game.AreTeammates(viewerPlayerId, playerId);
+    Game.Over || Game.AreTeammates(viewerPlayerId, playerId);
 
   /// <summary>That somebody has learned something, in the words for a viewer (0 is whoever writes it all down). Opponents have to find out on their own.</summary>
   public TechResearchedPacket? TellOfLesson(int playerId, string techId, int viewerPlayerId, GameUpdate update) =>
@@ -365,7 +367,8 @@ public partial class GameSession {
     var visible = Game.GetVisibleTiles(viewerPlayerId);
     var filtered = new GameUpdate {
       Players = PlayersInTheEyesOf(viewerPlayerId, fullUpdate.Players), SensedRuins = [.. Game.SensedRuins(viewerPlayerId)],
-      Smoke = [.. Game.SmokeInTheFog(viewerPlayerId)], HeldTiles = [.. Game.TilesHeldFromFog(viewerPlayerId)], UnseenUnits = [.. Game.UnseenUnits(viewerPlayerId)]
+      Smoke = [.. Game.SmokeInTheFog(viewerPlayerId)], HeldTiles = [.. Game.TilesHeldFromFog(viewerPlayerId)], UnseenUnits = [.. Game.UnseenUnits(viewerPlayerId)],
+      Bangs = [.. fullUpdate.Bangs.Where(visible.Contains)]
     };
     var hasSmoke = !filtered.Smoke.SequenceEqual(_smoke.GetValueOrDefault(viewerPlayerId, []));
     _smoke[viewerPlayerId] = filtered.Smoke;

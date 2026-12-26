@@ -3,32 +3,34 @@ namespace OpenPolytopia.Common;
 using System;
 
 /// <summary>
-/// Small changes to the rules that a table can agree on. Without them everything goes the way it always does. The numbers are saved with the
-/// matches: new ones go to the end.
+/// What a table can agree on before a match. None of them only changes a number: something happens on the board that doesn't happen by the book. The
+/// numbers are saved with the matches: new ones go to the end.
 /// </summary>
 [Flags]
 public enum HouseRules : uint {
   None = 0,
-  /// <summary>Everybody starts with some more coins.</summary>
-  FullPockets = 1,
-  /// <summary>Everybody can see what the others know.</summary>
-  OpenBooks = 2,
-  /// <summary>Nobody attacks anybody in the first turns.</summary>
-  SlowMorning = 4,
-  /// <summary>There are twice as many ruins.</summary>
-  TreasureHunt = 8,
-  /// <summary>Technologies cost a third less, as if everybody had studied Philosophy.</summary>
-  CheapLessons = 16,
+  /// <summary>Every blow is rolled: a one misses, and a six hits twice as hard.</summary>
+  RollForIt = 1,
+  /// <summary>Whoever falls goes off, and hurts everybody around, friends too.</summary>
+  Fireworks = 2,
+  /// <summary>Whoever is beaten changes sides instead of leaving the board.</summary>
+  FindersKeepers = 4,
+  /// <summary>Every few rounds a parcel falls on the board, for whoever gets there first.</summary>
+  SpecialDelivery = 8,
+  /// <summary>Everybody begins with a super unit.</summary>
+  BigBrother = 16,
   /// <summary>Whoever loses the capital is out, whatever else they have.</summary>
-  CrownJewels = 32,
+  Checkmate = 32,
 }
 
 public static class House {
-  public const HouseRules ALL = HouseRules.FullPockets | HouseRules.OpenBooks | HouseRules.SlowMorning | HouseRules.TreasureHunt | HouseRules.CheapLessons | HouseRules.CrownJewels;
-  /// <summary>Coins on top of what every tribe brings along.</summary>
-  public const int POCKET_MONEY = 10;
-  /// <summary>The last turn in which everybody has to behave.</summary>
-  public const uint MORNING = 5;
+  public const HouseRules ALL = HouseRules.RollForIt | HouseRules.Fireworks | HouseRules.FindersKeepers | HouseRules.SpecialDelivery | HouseRules.BigBrother | HouseRules.Checkmate;
+  /// <summary>What it says on the die when a blow goes wide, and when it couldn't be better.</summary>
+  public const int MISS = 1, BULLSEYE = 6;
+  /// <summary>The health that a piece costs everybody next to it when it goes off.</summary>
+  public const uint BANG = 4;
+  /// <summary>Every how many rounds the post comes.</summary>
+  public const uint POST = 3;
 
   public static bool Has(this HouseRules rules, HouseRules one) => (rules & one) != 0;
   public static bool IsValid(this HouseRules rules) => (rules & ~ALL) == 0;

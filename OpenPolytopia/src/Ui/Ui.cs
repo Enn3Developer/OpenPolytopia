@@ -155,6 +155,15 @@ internal static class Ui {
     return place;
   }
 
+  /// <summary>On the corner of a button, while there is something behind it that has not been seen.</summary>
+  public static TextureRect NewsDot() {
+    var dot = Icon("dot", 17f, UiTheme.Danger);
+    dot.Visible = false;
+    dot.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
+    (dot.OffsetLeft, dot.OffsetRight, dot.OffsetTop, dot.OffsetBottom) = (-15f, 2f, -3f, 14f);
+    return dot;
+  }
+
   public static HSeparator Rule() => new() { MouseFilter = Control.MouseFilterEnum.Ignore };
 
   public static ScrollContainer Scroll(Control content, float height = 0f) {

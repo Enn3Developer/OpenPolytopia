@@ -95,7 +95,7 @@ public partial class GameHud {
     ((Control)_gameOverHead.GetParent()).Visible = winner != null;
     if (winner != null) {
       var color = TechCatalog.ColorOf(winner.PlayerId, winner.Paint);
-      (_gameOverHead.Disc, _gameOverHead.Portrait) = (color, PortraitStudio.Head((TribeType)winner.Tribe, color));
+      (_gameOverHead.Disc, _gameOverHead.Portrait) = (color, PortraitStudio.Head(Edition.Of(winner), color));
       _gameOverArms.Texture = Crests.Picture(winner.Kit, color);
     }
     (_rematchButton.Visible, _shareButton.Visible) = (!IsToday && !state.IsSpectator, false);
@@ -170,7 +170,7 @@ public partial class GameHud {
     place.CustomMinimumSize = new Vector2(size.Font + 7f, 0f);
     var name = Ui.Text(PlayerDisplayName(player), "Strong").Sized(size.Font).Grow();
     (name.ClipText, name.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
-    var content = Ui.Row(9, place, new Medallion(size.Head, color, PortraitStudio.Head((TribeType)player.Tribe, color)), name);
+    var content = Ui.Row(9, place, new Medallion(size.Head, color, PortraitStudio.Head(Edition.Of(player), color)), name);
     if (player.TeamId > 0) content.AddChild(Ui.Pill($"T{player.TeamId}", BoardRenderer.TeamColor(player.TeamId)));
     if (player.IsBot) content.AddChild(Ui.Token("robot", 20f));
     content.AddChild(Ui.Text($"{player.Score}", "Number").Sized(size.Font + 2));

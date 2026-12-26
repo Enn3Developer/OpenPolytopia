@@ -70,7 +70,7 @@ public partial class Lobby {
     var mine = table[_network.PlayerId] != null;
     var heads = Ui.Row(-9);
     foreach (var player in table.Players.Take(HEADS_SHOWN)) {
-      var head = new Medallion(44f, SeatColor(table, player), PortraitStudio.Head((TribeType)player.Tribe, SeatColor(table, player)));
+      var head = new Medallion(44f, SeatColor(table, player), PortraitStudio.Head(Edition.Of(player), SeatColor(table, player)));
       if (!player.Online) head.Modulate = new Color(1f, 1f, 1f, 0.45f);
       heads.AddChild(head);
     }
@@ -159,7 +159,7 @@ public partial class Lobby {
     var (me, mine) = (MeIn(game), IsMyTurn(game));
     var rival = game.Players.Where(p => p != me).OrderBy(p => p.IsBot).FirstOrDefault() ?? game.Players[0];
     var color = TechCatalog.ColorOf(rival.PlayerId, rival.Paint);
-    var head = new Medallion(42f, color, PortraitStudio.Head((TribeType)rival.Tribe, color)) { SizeFlagsVertical = SizeFlags.ShrinkCenter };
+    var head = new Medallion(42f, color, PortraitStudio.Head(Edition.Of(rival), color)) { SizeFlagsVertical = SizeFlags.ShrinkCenter };
     var (title, rivals) = (Ui.Text(game.Name, "Strong"), Ui.Text($"With {Opponents(game)}", "Caption"));
     var current = game.Players.FirstOrDefault(p => p.PlayerId == game.CurrentPlayer);
     var note = mine && current != me ? $"{current!.Name}'s turn" : me is not { Alive: true } ? $"You are out, turn {game.Turn}" : $"{(mine ? "Your" : $"{current?.Name}'s")} turn{TimeLeft(game)}";

@@ -210,7 +210,7 @@ public partial class GameServer : IDisposable {
             ? new CombatPacket {
               GameId = p.GameId, PlayerId = (uint)pid, From = p.From, Target = p.Target, AttackerHp = r.AttackerHp,
               DefenderHp = r.DefenderHp, AttackerKilled = r.AttackerKilled, DefenderKilled = r.DefenderKilled,
-              AttackerPosition = r.AttackerPosition, Update = update
+              AttackerPosition = r.AttackerPosition, Roll = r.Roll, Update = update
             } : null));
       });
     OnSimpleAction<TrainTroopPacket>(p => p.GameId, p => p.ExpectedTurn, r => new TrainTroopResponsePacket { Result = r },

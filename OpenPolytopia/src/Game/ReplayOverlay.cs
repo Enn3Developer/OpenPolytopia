@@ -21,6 +21,8 @@ public partial class ReplayOverlay : Control {
   /// <summary>From here on there is no time to read numbers, and no point in hearing noises.</summary>
   private const float BLUR = 8f;
   private const float NEWS_TIME = 2.6f;
+  /// <summary>Between somebody who gets there and whatever comes next.</summary>
+  private const float BREATH = 0.14f;
   private const ulong BUDGET_USEC = 12_000;
 
   private static readonly float[] _speeds = [1f, 2f, 4f, 8f, 16f];
@@ -33,7 +35,8 @@ public partial class ReplayOverlay : Control {
   private float[] _starts = [0f];
   /// <summary>How many frames have been told so far.</summary>
   private int _told;
-  private float _left;
+  /// <summary>How long the last one stays, and how much of that is left.</summary>
+  private float _stay, _left;
   private int _speed;
   private bool _playing;
   private int? _wanted;
@@ -164,7 +167,7 @@ public partial class ReplayOverlay : Control {
 
   /// <summary>Seconds that a frame needs to be understood.</summary>
   private static float LengthOf(ReplayFrame frame) => frame.Event switch {
-    ReplayEvent.Move => 0.14f + (0.17f * MatchExtensions.Distance(frame.From, frame.To)),
+    ReplayEvent.Move => BREATH + (0.17f * MatchExtensions.Distance(frame.From, frame.To)),
     ReplayEvent.Fight => 0.65f,
     // Whoever goes needs some time to do it.
     ReplayEvent.Capture => frame.ToPacket(0) is CityCapturedPacket { EliminatedPlayer: not 0 } ? 1.90f : 0.90f,
@@ -189,10 +192,13 @@ public partial class ReplayOverlay : Control {
     _left = Mathf.Max(_left - ((float)delta * Speed), -0.25f * Speed);
     var start = Time.GetTicksUsec();
     while (_left <= 0f && _told < _frames.Count && Time.GetTicksUsec() - start < BUDGET_USEC) {
-      _left += LengthOf(_frames[_told]);
+      _stay = LengthOf(_frames[_told]);
       TellNext();
+      // Not everybody walks as fast as wood hops.
+      if (_story!.Walk > 0f) _stay = Mathf.Max(_stay, _story.Walk + BREATH);
+      _left += _stay;
     }
-    _timeline.Moment = (_starts[_told] - Mathf.Max(0f, _left)) / Length;
+    _timeline.Moment = Mathf.Lerp(_starts[_told], _starts[Math.Max(0, _told - 1)], _stay > 0f ? Mathf.Clamp(_left / _stay, 0f, 1f) : 0f) / Length;
     if (_told == _frames.Count && _left <= 0f) SetPlaying(false);
   }
 

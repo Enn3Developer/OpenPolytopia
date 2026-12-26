@@ -24,7 +24,7 @@ public static partial class Workshops {
         var plan = new Model("", new Mesh());
         // A mill has its back to the light: washes as dark as those of the others would make its tower gray.
         var model = new Model($"buildings/{name}_{level}", build(level, plan)) { Wades = true, Wash = name == "windmill" ? .72 : 1 };
-        foreach (var (socket, at, scale) in plan.Sockets) model.Socket(socket, at, scale);
+        foreach (var (socket, at, scale, _) in plan.Sockets) model.Socket(socket, at, scale);
         yield return model;
       }
     }

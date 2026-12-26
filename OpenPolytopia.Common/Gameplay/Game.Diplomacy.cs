@@ -29,11 +29,7 @@ public partial class Game {
 
   public bool HasEmbassy(int fromPlayerId, int toPlayerId) => _embassies.Contains((fromPlayerId, toPlayerId));
 
-  /// <summary>Whether it's still too early for anybody to do any harm.</summary>
-  public bool IsMorning => Settings.House.Has(HouseRules.SlowMorning) && Turn <= House.MORNING;
-
-  public bool IsAttackLocked(int attackerId, int targetId) =>
-    (IsMorning && attackerId != targetId && targetId != 0) || (_attackLocks.TryGetValue(attackerId, out var locked) && locked.Contains(targetId));
+  public bool IsAttackLocked(int attackerId, int targetId) => _attackLocks.TryGetValue(attackerId, out var locked) && locked.Contains(targetId);
 
   public IReadOnlyList<uint> EmbassiesOf(int playerId) =>
     [.. _embassies.Where(e => e.From == playerId).Select(e => e.To).OrderBy(id => id).Select(id => (uint)id)];

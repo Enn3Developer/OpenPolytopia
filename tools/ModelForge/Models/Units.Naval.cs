@@ -17,7 +17,7 @@ public static partial class Units {
   }
 
   /// <summary>Carved hull with a sweeping sheer line, a plank deck and a painted gunwale. Waterline at y = 0.</summary>
-  private static Mesh Boat(double length, double width, double height, Paint side, Paint stripe, double bow = .10, double stern = .05) {
+  internal static Mesh Boat(double length, double width, double height, Paint side, Paint stripe, double bow = .10, double stern = .05) {
     const int STATIONS = 10;
     (double W, double Top, double Keel) Station(double t) {
       var taper = t > 0 ? Math.Pow(Math.Max(0, 1 - Math.Pow(t, 2.3)), .72) : 1 - (.42 * Math.Pow(-t, 2.6));
@@ -42,7 +42,7 @@ public static partial class Units {
   }
 
   /// <summary>Square sail full of wind, bulging towards +Z. Origin at the middle of its foot.</summary>
-  private static Mesh Sail(double w, double h, double belly, Paint cloth, Func<double, double, bool>? stripe = null, Paint? second = null, double taper = .88) {
+  internal static Mesh Sail(double w, double h, double belly, Paint cloth, Func<double, double, bool>? stripe = null, Paint? second = null, double taper = .88) {
     const int NX = 8;
     const int NY = 5;
     var rings = new List<V3[]>();
@@ -61,11 +61,11 @@ public static partial class Units {
     return sail.Wind(p => .22 * Math.Sin(Math.PI * Math.Clamp(p.Y / h, 0, 1)));
   }
 
-  private static Mesh Mast(double height, double r = .016) => Mesh.Of(Lathe(8, Walnut, .003, (r, 0), (r * .7, height)), Ball(r * 1.2, Brass, 8, 5).Lift(height));
-  private static Mesh Yard(double w, double r = .011) => Peg(r, w, Walnut, .003, 7).Lift(-w / 2).Roll(90);
+  internal static Mesh Mast(double height, double r = .016) => Mesh.Of(Lathe(8, Walnut, .003, (r, 0), (r * .7, height)), Ball(r * 1.2, Brass, 8, 5).Lift(height));
+  internal static Mesh Yard(double w, double r = .011) => Peg(r, w, Walnut, .003, 7).Lift(-w / 2).Roll(90);
 
   /// <summary>Helmsman peg; the tribe head goes on top.</summary>
-  private static Mesh Sailor(double scale = .62) => Mesh.Of(Torso(Tint, Walnut).Lift(-.04), Torus(.066, .013, Cream, 12, 5).Lift(.334),
+  internal static Mesh Sailor(double scale = .62) => Mesh.Of(Torso(Tint, Walnut).Lift(-.04), Torus(.066, .013, Cream, 12, 5).Lift(.334),
     Arm((-.10, .290, 0), (-.110, .190, .105), Tint.Shade), Arm((.10, .290, 0), (.110, .190, .105), Tint.Shade)).Scale(scale);
 
   private static Mesh Raft() {

@@ -188,6 +188,7 @@ public partial class Game {
     RemoveTroop(Grid.GridPositionToIndex(position));
     BreakPeacefulStreak(player);
     foreach (var enemy in enemies) {
+      if (!Troops[enemy].IsValid()) continue;
       TriggerHostileWar(player.Id, (int)Troops[enemy].Player);
       if (!Hurt(enemy, Combat.HalfDamage(this, attack, troop.Hp, maxHp, enemy), player))
         AddTroopStatus(enemy, TroopStatusFlags.Poisoned);
@@ -198,6 +199,7 @@ public partial class Game {
   /// <summary>Opens a ruin: one of the things it may hold comes out, all with the same odds.</summary>
   private RuinReward ExamineRuin(PlayerState player, Vector2I position) {
     Grid.ModifyTile(position, (ref Tile t) => t.Ruin = false);
+    _builtTurns[Grid.GridPositionToIndex(position)] = 0;
     SpendTurn(position);
     var rewards = RuinRewardsFor(player, position);
     var reward = rewards[Random.Next(rewards.Count)];

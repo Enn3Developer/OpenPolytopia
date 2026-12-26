@@ -65,12 +65,16 @@ public partial class GameServer {
   /// <summary>Somebody has painted their pieces: at the tables where they sit and in the matches that they play, everybody sees it.</summary>
   private void ManageSetKit(NetworkConnection c, SetKitPacket p) {
     var accountId = AccountId(c);
+    var known = KitOf(accountId);
     // An older set, from a computer that hasn't been here for a while, or something that nobody can paint.
-    if (!p.Kit.IsValid || p.ChangedAt <= KitOf(accountId).ChangedAt || p.ChangedAt > _timeProvider.GetUtcNow().AddDays(1).ToUnixTimeMilliseconds()) return;
-    _pendingKits[accountId] = (p.Kit, p.ChangedAt);
-    foreach (var lobby in _lobbyManager.Repaint(accountId, p.Kit)) BroadcastLobby(lobby);
+    if (!p.Kit.IsValid || p.ChangedAt <= known.ChangedAt || p.ChangedAt > _timeProvider.GetUtcNow().AddDays(1).ToUnixTimeMilliseconds()) return;
+    var kit = _store.WithoutLocked(accountId, p.Kit);
+    // Whoever plays with what was in a box has opened it, even if the line was down when they did.
+    foreach (var tribe in Enum.GetValues<TribeType>()) if (kit.IsSpecial(tribe) && !known.Kit.IsSpecial(tribe)) _store.OpenBox(accountId, tribe);
+    _pendingKits[accountId] = (kit, p.ChangedAt);
+    foreach (var lobby in _lobbyManager.Repaint(accountId, kit)) BroadcastLobby(lobby);
     // In a match the others hear about it with the next thing that happens there.
-    _gameManager.Repaint(accountId, p.Kit);
+    _gameManager.Repaint(accountId, kit);
   }
   private void DetachConnection(uint connectionId) {
     _unauthenticatedSince.Remove(connectionId);
@@ -156,6 +160,7 @@ public partial class GameServer {
       Alive = player.Alive,
       IsBot = player.BotDifficulty > 0,
       Paint = session.Paints.GetValueOrDefault(player.Id),
+      Kit = session.Kits.GetValueOrDefault(player.Id),
     })],
   };
 }

@@ -464,6 +464,33 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
     }
   }
 
+  /// <summary>Whoever opens a box in the middle of a match sees the new pieces wherever there were old ones.</summary>
+  [Test]
+  public void TestNewPiecesAreOnTheCardsRightAway() {
+    var state = NewState();
+    var hud = new GameHud();
+    TestScene.AddChild(hud);
+    try {
+      var color = state.ColorOf(ME);
+      bool Shows(TroopType type, Edition edition) {
+        var picture = PortraitStudio.Unit(type, edition, color);
+        return All<TextureRect>(hud).Any(card => card.IsVisibleInTree() && card.Texture == picture) || All<Button>(hud).Any(seat => seat.IsVisibleInTree() && seat.Icon == picture);
+      }
+      foreach (var isSpecial in (bool[])[false, true, false]) {
+        state.MyPlayer!.Kit = default(Kit).With(TribeType.Imperius, isSpecial);
+        hud.RefreshState(state, _home, ground: true);
+        // Both of them sit on the chairs of the city, and another warrior is on a card.
+        foreach (var type in (TroopType[])[TroopType.Giant, TroopType.Warrior]) (Shows(type, new Edition(TribeType.Imperius, isSpecial)), Shows(type, new Edition(TribeType.Imperius, !isSpecial))).ShouldBe((true, false), $"{type}, special: {isSpecial}");
+        Portraits.Tile(state, _home).ShouldBe(Portraits.City(new Edition(TribeType.Imperius, isSpecial), color, 3, wall: false), "The city on the card is the one on the board");
+        // Whoever takes a city takes it as it is.
+        Portraits.Tile(state, _theirs).ShouldBe(Portraits.City(TribeType.Imperius, state.ColorOf(ENEMY), 2, wall: false));
+      }
+    }
+    finally {
+      hud.QueueFree();
+    }
+  }
+
   /// <summary>Moving somebody out of the way doesn't help when there is no room, and enemies don't move because they are told to.</summary>
   [Test]
   public void TestACitySaysWhyItCannotTrain() {

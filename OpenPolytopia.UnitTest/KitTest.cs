@@ -182,7 +182,7 @@ public class KitTest {
     foreach (var player in (TestClient[])[clara, dario]) await player.SendAsync(new SetReadyPacket { LobbyId = table.LobbyId, Ready = true });
     var match = await dario.ExpectAsync<GameStatePacket>(p => p.GameId == table.LobbyId, TimeSpan.FromSeconds(30));
     match.Players.Select(p => ((int)p.Paint, p.Kit)).ShouldBe([(6, _painted), (19, default)]);
-    (await dario.RequestAsync<MyGamesPacket>(new GetMyGamesPacket())).Games.Single().Players.Select(p => (int)p.Paint).ShouldBe([6, 19]);
+    (await dario.RequestAsync<MyGamesPacket>(new GetMyGamesPacket())).Games.Single().Players.Select(p => ((int)p.Paint, p.Kit)).ShouldBe([(6, _painted), (19, default)]);
 
     // The match goes on: the paint stays, and the rest changes with the next thing that happens.
     await clara.SendAsync(new SetKitPacket { Kit = _painted with { Paint = 2, Symbol = CrestSymbol.Crab }, ChangedAt = Now + 5000 });

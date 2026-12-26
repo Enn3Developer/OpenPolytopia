@@ -37,13 +37,19 @@ public record struct Kit : INetworkSerializable {
   /// <summary>The paint of the symbol.</summary>
   public byte Ink;
   public Cheer Cheer;
+  /// <summary>Tribes whose pieces come out of the box of their special edition, a bit for each. The server only believes it of whoever has the key.</summary>
+  public ushort Special;
+
+  /// <summary>Whether somebody plays a tribe with its special edition.</summary>
+  public readonly bool IsSpecial(TribeType tribe) => (Special & (1 << (int)tribe)) != 0;
+  public readonly Kit With(TribeType tribe, bool isSpecial) => this with { Special = (ushort)(isSpecial ? Special | (1 << (int)tribe) : Special & ~(1 << (int)tribe)) };
 
   /// <summary>Whether everything in it can be found in the box. What comes over the network could be anything.</summary>
   public readonly bool IsValid =>
     Paint <= Paints.COUNT && SecondPaint <= Paints.COUNT && Ink <= Paints.COUNT && Enum.IsDefined(Stand) && Enum.IsDefined(Shape) && Enum.IsDefined(Pattern) &&
     Enum.IsDefined(Symbol) && Enum.IsDefined(Cheer);
 
-  public readonly void Serialize(List<byte> bytes) => bytes.AddRange([Paint, (byte)Stand, (byte)Shape, (byte)Pattern, SecondPaint, (byte)Symbol, Ink, (byte)Cheer]);
+  public readonly void Serialize(List<byte> bytes) => bytes.AddRange([Paint, (byte)Stand, (byte)Shape, (byte)Pattern, SecondPaint, (byte)Symbol, Ink, (byte)Cheer, (byte)Special, (byte)(Special >> 8)]);
 
   public void Deserialize(byte[] bytes, ref uint index) {
     Paint.Deserialize(bytes, ref index);
@@ -54,5 +60,6 @@ public record struct Kit : INetworkSerializable {
     Symbol = (CrestSymbol)ByteSerialization.Read(bytes, ref index);
     Ink.Deserialize(bytes, ref index);
     Cheer = (Cheer)ByteSerialization.Read(bytes, ref index);
+    Special = (ushort)(ByteSerialization.Read(bytes, ref index) | (ByteSerialization.Read(bytes, ref index) << 8));
   }
 }

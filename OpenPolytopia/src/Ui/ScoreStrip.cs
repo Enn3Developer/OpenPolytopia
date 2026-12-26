@@ -67,7 +67,7 @@ public sealed partial class ScoreStrip : Control {
     foreach (var told in tale.Players.OrderBy(player => mine.Contains(player.PlayerId) ? 2 : best.Contains(player.PlayerId) ? 1 : 0)) {
       if (players.FirstOrDefault(player => player.PlayerId == told.PlayerId) is not { } player) continue;
       var (color, isMine) = (TechCatalog.ColorOf(player.PlayerId, player.Paint), mine.Contains(player.PlayerId));
-      var head = new Medallion(isCrowded && !isMine ? SMALL_HEAD : HEAD, color, PortraitStudio.Head((TribeType)player.Tribe, color)) { Visible = false };
+      var head = new Medallion(isCrowded && !isMine ? SMALL_HEAD : HEAD, color, PortraitStudio.Head(Edition.Of(player), color)) { Visible = false };
       AddChild(head);
       var isFaint = tale.Players.Count > MANY && !isMine && !best.Contains(player.PlayerId);
       _lines.Add(new Line(player.PlayerId, color, told.Scores, told.Scores.Length < _turns, isMine, isFaint, isMine ? 3f : isCrowded ? 1.5f : 2.1f, new Vector2[told.Scores.Length], head));

@@ -44,7 +44,7 @@ public static class WordsOfAdvice {
     TileActionKind.Promote => $"Three kills! Make a veteran out of {Your(state, at)}.",
     TileActionKind.HealOthers => $"Let {Your(state, at)} take care of the others.",
     TileActionKind.Swarm => $"{Capital(Your(state, at))} can boost the others. Do it before they leave.",
-    TileActionKind.ExamineRuin => $"There is a ruin under {Your(state, at)}. Aren't you curious?",
+    TileActionKind.ExamineRuin => $"There is a {(Construction.IsParcel(state, at) ? "parcel" : "ruin")} under {Your(state, at)}. Aren't you curious?",
     TileActionKind.HarvestStarfish => "A starfish! Take it, before somebody else does.",
     TileActionKind.Flood => $"Let some water in below {Your(state, at)}. The others will need a towel.",
     TileActionKind.Drain => $"{Capital(Your(state, at))} has wet feet. Get that water out of there.",

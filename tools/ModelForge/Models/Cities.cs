@@ -34,16 +34,16 @@ public static class Cities {
 
   // Shared joinery ----------------------------------------------------------------------------------------------
 
-  private static Mesh Door(double w, double h, Paint? wood = null, Paint? frame = null) =>
+  internal static Mesh Door(double w, double h, Paint? wood = null, Paint? frame = null) =>
     Mesh.Of(Box(w * 1.45, h * 1.12, .014, frame ?? Walnut, .003), Box(w, h, .022, wood ?? Mud.Shade, .003));
-  private static Mesh Arch(double w, double h, Paint fill, Paint frame) {
+  internal static Mesh Arch(double w, double h, Paint fill, Paint frame) {
     static (double, double)[] Outline(double w, double h) => [(-w / 2, 0), (w / 2, 0), (w / 2, h * .62), (w * .32, h * .88), (0, h), (-w * .32, h * .88), (-w / 2, h * .62)];
     return Mesh.Of(Plate(Outline(w * 1.42, h * 1.16), .014, frame, .003), Plate(Outline(w, h), .022, fill, .002));
   }
-  private static Mesh Pane(double w = .030, double h = .036, Paint? glow = null, Paint? frame = null) => Mesh.Of(Block(w * 1.5, h * 1.42, .010, frame ?? Walnut, .002), Block(w, h, .017, glow ?? GlowWindow, .002));
+  internal static Mesh Pane(double w = .030, double h = .036, Paint? glow = null, Paint? frame = null) => Mesh.Of(Block(w * 1.5, h * 1.42, .010, frame ?? Walnut, .002), Block(w, h, .017, glow ?? GlowWindow, .002));
 
   /// <summary>Repeats a front decoration on the +Z and +X faces, the two the player sees.</summary>
-  private static Mesh Fronts(Func<Mesh> part, double z, double y = 0, double x = 0) => Mesh.Of(part().Move(x, y, z), part().Move(x, y, z).Turn(90));
+  internal static Mesh Fronts(Func<Mesh> part, double z, double y = 0, double x = 0) => Mesh.Of(part().Move(x, y, z), part().Move(x, y, z).Turn(90));
 
   // Imperius: marble and columns ----------------------------------------------------------------------------------
 

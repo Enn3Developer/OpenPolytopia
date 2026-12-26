@@ -11,14 +11,14 @@ internal static class Portraits {
   private static readonly BuildingType[] _works = Enum.GetValues<BuildingType>();
 
   /// <summary>The first thing a technology gives: a piece, something to build, or the land it opens.</summary>
-  public static Texture2D Tech(string id, ClientGameState state, TribeType tribe, Color color) {
-    var tree = state.TechTreeOf(state.MyPlayerId).Definition;
+  public static Texture2D Tech(string id, ClientGameState state, Edition edition, Color color) {
+    var (tribe, tree) = (edition.Tribe, state.TechTreeOf(state.MyPlayerId).Definition);
     if (id == tree.Resolve(TechIds.CLIMBING)) return Terrain(TileKind.Mountain, tribe);
-    if (tribe == TribeType.Elyrion && id == TechIds.FOREST_MAGIC) return PortraitStudio.Unit(TroopType.Polytaur, tribe, color);
+    if (tribe == TribeType.Elyrion && id == TechIds.FOREST_MAGIC) return PortraitStudio.Unit(TroopType.Polytaur, edition, color);
     var hasPorts = state.Buildings[BuildingType.Port]?.IsFor(tribe) == true;
     foreach (var type in _pieces) {
       if (!state.Troops.IsRegistered(type) || !state.Troops.BelongsTo(tribe, type) || state.Troops[type] is not { RequiredTech: { } tech } troop) continue;
-      if ((troop.Cost > 0 || (troop.UpgradeCost > 0 && hasPorts)) && tree.Resolve(tech) == id) return PortraitStudio.Unit(type, tribe, color);
+      if ((troop.Cost > 0 || (troop.UpgradeCost > 0 && hasPorts)) && tree.Resolve(tech) == id) return PortraitStudio.Unit(type, edition, color);
     }
     foreach (var type in _works) {
       if (state.Buildings[type] is { } work && work.IsFor(tribe) && work.TechFor(tribe) is { } tech && tree.Resolve(tech) == id) return Building(type, tribe, color);
@@ -113,8 +113,8 @@ internal static class Portraits {
   };
 
   /// <summary>A town of the given level, on its square.</summary>
-  public static Texture2D City(TribeType biome, Color color, int level, bool wall) {
-    var land = ModelLibrary.TribeFile(biome);
+  public static Texture2D City(Edition people, Color color, int level, bool wall) {
+    var land = people.File;
     var houses = Mathf.Clamp(level, 1, 4);
     (float, float)[] lots = [(0.24f, -0.27f), (-0.27f, 0.24f), (0.27f, 0.10f), (0.10f, 0.29f)];
     return PortraitStudio.Scene($"city/{land}/{color.ToHtml()}/{houses}/{wall}", models => {
@@ -134,12 +134,12 @@ internal static class Portraits {
     var color = state.ColorOf((uint)tile.Owner);
     if (tile.Kind == TileKind.Village) {
       return state.GetCityAt(pos) is { Level: > 0 } city
-        ? City(tile.Biome, state.ColorOf((uint)city.Owner), city.Level, city.Wall)
+        ? City(state.EditionOf(tile), state.ColorOf((uint)city.Owner), city.Level, city.Wall)
         : PortraitStudio.Model("buildings/village", color);
     }
     if (Construction.TypeAt(state, pos) is { } building) return Building(building, tile.Biome, color, Math.Max(1, BoardRenderer.LevelAt(state, pos)));
     if (TroopMovement.IsBridge(tile)) return Building(BuildingType.Bridge, tile.Biome, color);
-    if (tile.Ruin) return PortraitStudio.Model("buildings/ruin", color);
+    if (tile.Ruin) return PortraitStudio.Model(Construction.IsParcel(state, pos) ? "table/delivery" : "buildings/ruin", color, 30f);
     if (TroopMovement.IsWater(tile) && state.GetOverlay(pos) == TileOverlay.Algae)
       return Construction.HasNectar(state, pos) ? Building(BuildingType.Algae, tile.Biome, color) : PortraitStudio.Model("terrain/algae", color);
     return Terrain(tile.Kind, tile.Biome, tile.Modifier, state.GetOverlay(pos));
@@ -204,13 +204,13 @@ internal static class Portraits {
   public static Texture2D Unexplored() => PortraitStudio.Scene("unexplored", models => models["terrain/fog_a"].Place(Color.FromHtml("#4A6A80")));
 
   /// <summary>What the two cards of a city that grew offer.</summary>
-  public static Texture2D Reward(int level, uint choice, TribeType tribe, Color color, TroopType superUnit = TroopType.Giant) => (level, choice) switch {
+  public static Texture2D Reward(int level, uint choice, Edition edition, Color color, TroopType superUnit = TroopType.Giant) => (level, choice) switch {
     (2, 0) => PortraitStudio.Model("cities/workshop", color),
     (2, _) => PortraitStudio.Model("table/compass", color, 0f, -38f),
     (3, 0) => PortraitStudio.Model("cities/wall", color),
     (3, _) => PortraitStudio.Model("table/coins", color),
     (4, 0) => PortraitStudio.Scene($"borders/{color.ToHtml()}", models => {
-      var land = models["terrain/land_a"].Place(TechCatalog.BiomeGroundColor(tribe));
+      var land = models["terrain/land_a"].Place(TechCatalog.BiomeGroundColor(edition.Tribe));
       for (var i = 0; i < 4; i++) {
         Put(land, models["terrain/border"], color, Vector3.Zero, i * 90f);
         Put(land, models["terrain/border_post"], color, new Vector3(i is 0 or 1 ? 0.468f : -0.468f, 0f, i is 0 or 3 ? 0.468f : -0.468f), 0f, 1.4f);
@@ -218,7 +218,7 @@ internal static class Portraits {
       return land;
     }),
     (4, _) => PortraitStudio.Model("table/meeples", color, 0f, -34f),
-    (_, 0) => PortraitStudio.Unit(superUnit, tribe, color),
+    (_, 0) => PortraitStudio.Unit(superUnit, edition, color),
     _ => PortraitStudio.Model("cities/park", color),
   };
 

@@ -326,6 +326,7 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestAnyThreeOfThemFitOnAScreen() {
+    var tooLong = new HashSet<string>();
     for (var first = 0; first + MedalColumn.MOST <= MedalCatalog.All.Count; first++) {
       var medals = MedalCatalog.All.Skip(first).Take(MedalColumn.MOST).Select((sheet, i) => new HungMedal(sheet, LONG_NAME, i == MedalColumn.MOST - 1 ? "And 12 more on the shelves" : "")).ToArray();
       WithColumn((column, cards) => {
@@ -334,13 +335,14 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
         foreach (var card in cards.OrderBy(card => card.Position.Y)) {
           card.Position.Y.ShouldBeGreaterThan(above + 60f, "A medal has to fit above it");
           above = card.Position.Y + card.Size.Y;
-          All<Label>(card).ShouldAllBe(text => text.GetLineCount() <= 3, "Cards are for reading, not for studying");
+          tooLong.UnionWith(All<Label>(card).Where(text => text.GetLineCount() > 3).Select(text => text.Text));
           card.Position.X.ShouldBeGreaterThanOrEqualTo(0f);
           (card.Position.X + card.Size.X).ShouldBeLessThanOrEqualTo(MedalColumn.WIDTH);
         }
         above.ShouldBeLessThanOrEqualTo(SCREEN, string.Join(", ", medals.Select(medal => medal.Sheet.Name)));
       }, medals);
     }
+    tooLong.ShouldBeEmpty("Cards are for reading, not for studying");
   }
 
   [Test]

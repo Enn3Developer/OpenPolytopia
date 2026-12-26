@@ -9,7 +9,7 @@ using Godot;
 public partial class Lobby {
   private MedalShelf _shelf = null!;
   private Label _medalsLabel = null!;
-  private Control _newMedals = null!;
+  private Control _newMedals = null!, _keyNews = null!;
 
   /// <summary>The shelf goes above the matches that its medals come from.</summary>
   private Control UnderTheShelf(Control matches) => Ui.Column(36, _shelf = new MedalShelf(), matches.Tall()).Grow();
@@ -21,24 +21,18 @@ public partial class Lobby {
   }
 
   private void OnMedals(MedalsPacket shelf) {
-    _medalsLabel.Text = $"{shelf.Medals.Count} / {MedalCatalog.All.Count}";
+    // Keys don't hang here: they belong to the workbench.
+    var medals = shelf.Medals.Where(medal => !Editions.IsKey(medal.Medal)).ToList();
+    _keyNews.Visible = WorkbenchWindow.HasNews(shelf);
+    _medalsLabel.Text = $"{medals.Count} / {MedalCatalog.All.Count}";
     var isLooking = _activeTab == TAB_HISTORY;
-    _newMedals.Visible = !isLooking && shelf.Medals.Exists(medal => medal.IsNew);
+    _newMedals.Visible = !isLooking && medals.Exists(medal => medal.IsNew);
     // New ones wait for somebody to look at them.
-    _shelf.Show(isLooking ? shelf : new MedalsPacket { Matches = shelf.Matches, Streak = shelf.Streak, Tribes = shelf.Tribes, Medals = [.. shelf.Medals.Where(medal => !medal.IsNew)] });
+    _shelf.Show(new MedalsPacket { Matches = shelf.Matches, Streak = shelf.Streak, Tribes = shelf.Tribes, Medals = [.. medals.Where(medal => isLooking || !medal.IsNew)] });
   }
 
   /// <summary>Under the matches, as long as there is something to say: they need all the room there is.</summary>
   private void SayOfHistory(string words) => (_historyStatusLabel.Text, _historyStatusLabel.Visible) = (words, words.Length > 0);
-
-  /// <summary>On the corner of a button, while there is something behind it that has not been seen.</summary>
-  private static TextureRect NewsDot() {
-    var dot = Ui.Icon("dot", 17f, UiTheme.Danger);
-    dot.Visible = false;
-    dot.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
-    (dot.OffsetLeft, dot.OffsetRight, dot.OffsetTop, dot.OffsetBottom) = (-15f, 2f, -3f, 14f);
-    return dot;
-  }
 
   private void OnVersusChanged() {
     _seatsOnShow = "";

@@ -36,7 +36,7 @@ public partial class GameHud {
     var ground = state.Over ? UiTheme.Walnut : UiTheme.Ground(color);
     _turnPlaque.SelfModulate = ground;
     foreach (var label in (Label[])[_turnLabel, _roundLabel]) label.Paint(UiTheme.TextOn(ground));
-    if (current != null) _turnHead.Portrait = PortraitStudio.Head((TribeType)current.Tribe, color);
+    if (current != null) _turnHead.Portrait = PortraitStudio.Head(Edition.Of(current), color);
     _roundLabel.Text = state.MaxTurns > 0 ? $"Turn {state.Turn} of {state.MaxTurns}" : $"Turn {state.Turn}";
     _onTurn = state.Over || state.IsMyTurn ? null : PlayerDisplayName(current);
     _turnLabel.Text = state.Over ? "Game over" : state.IsMyTurn ? "Your turn" : "";
@@ -130,7 +130,7 @@ public partial class GameHud {
     var id = player.PlayerId;
     var mine = id == state.MyPlayerId;
     var color = state.ColorOf(id);
-    var head = new Medallion(44f, player.Alive ? color : UiTheme.InkFaint, PortraitStudio.Head((TribeType)player.Tribe, color));
+    var head = new Medallion(44f, player.Alive ? color : UiTheme.InkFaint, PortraitStudio.Head(Edition.Of(player), color));
     var name = Ui.Text(PlayerDisplayName(player), "Strong", player.Alive ? UiTheme.Ink : UiTheme.InkFaint).Sized(18);
     name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
     var title = Ui.Row(6, Ui.Picture(Crests.Picture(player.Kit, player.Alive ? color : UiTheme.InkFaint), 22f, 22f), name.Grow());

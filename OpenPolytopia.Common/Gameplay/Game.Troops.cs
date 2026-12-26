@@ -229,10 +229,12 @@ public partial class Game {
                                               !IsAttackLocked(playerId, (int)Troops[p].Player))];
 
   private void Stomp(PlayerState player, Vector2I position, TroopType stomper) {
+    var (hp, maxHp) = (Troops[position].Hp, this.MaxHpAt(position));
     foreach (var enemy in EnemiesAround(player.Id, position)) {
+      if (!Troops[enemy].IsValid()) continue;
       BreakPeacefulStreak(player);
       TriggerHostileWar(player.Id, (int)Troops[enemy].Player);
-      var damage = Combat.HalfDamage(this, Troops[stomper].Attack, Troops[position].Hp, this.MaxHpAt(position), enemy);
+      var damage = Combat.HalfDamage(this, Troops[stomper].Attack, hp, maxHp, enemy);
       Hurt(enemy, damage, player, position);
     }
   }
@@ -276,8 +278,9 @@ public partial class Game {
     var wasPoisoned = GetTroopStatus(target).HasFlag(TroopStatusFlags.Poisoned);
     RemoveTroop(Grid.GridPositionToIndex(target));
     if (wasPoisoned) Rot(target);
-    if (by != null) by.Kills++;
+    if (by != null && by.Id != (int)troop.Player) by.Kills++;
     if (from is { } killer && Troops[killer].IsValid()) ModifyTroopNote(killer, (ref TroopNote note) => note.Kills++);
+    if (Settings.House.Has(HouseRules.Fireworks)) GoOff(target, by);
     return true;
   }
 
@@ -289,38 +292,45 @@ public partial class Game {
   }
 
   private AttackResult ResolveAttack(PlayerState player, Vector2I from, Vector2I target) {
-    var forecast = Combat.Forecast(this, from, target);
     var attacker = Troops[from];
     var definition = Troops[attacker.Type];
     var skills = definition.Skills;
+    var roll = definition.Attack > 0f ? Roll() : (byte)0;
+    var forecast = Combat.Forecast(this, from, target, roll: roll);
     var defender = this[(int)Troops[target].Player];
     var (attack, maxHp) = (Combat.AttackOf(this, from), this.MaxHpAt(from));
     if (definition.Attack > 0f) BreakPeacefulStreak(player);
 
-    var kills = Hurt(target, forecast.Damage, player, from);
+    // Whoever eats their enemies doesn't take them in.
+    var keeps = forecast.Kills && Settings.House.Has(HouseRules.FindersKeepers) && !skills.HasSkill(Skill.Eat);
+    if (keeps) Enlist(player, from, target);
+    var kills = !keeps && Hurt(target, forecast.Damage, player, from);
     if (forecast.Freezes) AddTroopStatus(target, TroopStatusFlags.Frozen);
     if (forecast.Poisons) AddTroopStatus(target, TroopStatusFlags.Poisoned);
-    if (skills.HasSkill(Skill.Drench)) Flood(target);
-    if (skills.HasSkill(Skill.Splash)) {
+    if (roll != House.MISS && skills.HasSkill(Skill.Drench)) Flood(target);
+    if (roll != House.MISS && skills.HasSkill(Skill.Splash)) {
       foreach (var enemy in EnemiesAround(player.Id, target)) {
+        if (!Troops[enemy].IsValid()) continue;
         // Toxic splashes sicken the neighbors, the others hurt them.
         if (skills.HasSkill(Skill.Poison)) AddTroopStatus(enemy, TroopStatusFlags.Poisoned);
         else Hurt(enemy, Combat.HalfDamage(this, attack, attacker.Hp, maxHp, enemy), player, from);
       }
     }
+    // Whoever was too close to somebody who has gone off isn't there any more.
+    if (!Troops[from].IsValid()) return new AttackResult(GameActionResult.Ok, 0, Troops[target].Hp, true, kills, from, roll);
     if (forecast.Converts) Convert(player, from, target);
 
     var defenderHp = Troops[target].Hp;
     if (forecast.Retaliation > 0 && Hurt(from, forecast.Retaliation, defender, target, strikesBack: true))
-      return new AttackResult(GameActionResult.Ok, 0, defenderHp, true, kills, from);
+      return new AttackResult(GameActionResult.Ok, 0, Troops[target].Hp, true, kills || !Troops[target].IsValid(), from, roll);
     if (forecast.PoisonsBack) AddTroopStatus(from, TroopStatusFlags.Poisoned);
 
-    SpendAttack(from, skills, kills);
+    SpendAttack(from, skills, kills || keeps);
     var advances = kills && definition.Range == 1 && CanAdvance(player, from, target);
     if (advances) Advance(player, from, target);
     var position = advances ? target : from;
     return new AttackResult(GameActionResult.Ok, Troops[position].Hp, defenderHp, !Troops[position].IsValid(), kills,
-      position);
+      position, roll);
   }
 
   private void BreakPeacefulStreak(PlayerState player) {
@@ -368,6 +378,10 @@ public partial class Game {
   /// </summary>
   private void Convert(PlayerState player, Vector2I from, Vector2I target) {
     player.Converts++;
+    ChangeSides(player, from, target);
+  }
+
+  private void ChangeSides(PlayerState player, Vector2I from, Vector2I target) {
     foreach (var part in WholeBodyOf(target)) {
       var converted = Troops[part];
       MoveIntoCity(part, Troops[from].City);
@@ -422,4 +436,4 @@ public partial class Game {
 }
 
 public readonly record struct AttackResult(GameActionResult Result, uint AttackerHp, uint DefenderHp,
-  bool AttackerKilled, bool DefenderKilled, Vector2I AttackerPosition);
+  bool AttackerKilled, bool DefenderKilled, Vector2I AttackerPosition, byte Roll = 0);

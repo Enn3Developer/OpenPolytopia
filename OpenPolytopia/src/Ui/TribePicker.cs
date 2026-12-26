@@ -35,6 +35,7 @@ internal sealed partial class TribePicker : Control {
   private RollingDie _die = null!;
   private TribeType _current;
   private Color _color;
+  private Kit _kit;
   private Tween? _fate;
 
   /// <summary>Raised when the player has made up their mind.</summary>
@@ -85,8 +86,9 @@ internal sealed partial class TribePicker : Control {
   /// <param name="takenBy">Name of who already plays a tribe that nobody else can have, or null.</param>
   /// <param name="owner">Who it is for, if not for the player.</param>
   /// <param name="wins">How many times the player has won with a tribe.</param>
-  public void Open(IEnumerable<TribeType> tribes, TribeType current, Color color, Func<TribeType, string?> takenBy, string? owner = null, Func<TribeType, uint>? wins = null) {
-    (_current, _color) = (current, color);
+  /// <param name="kit">The pieces of whoever it is for, if not for the player: what has come out of somebody's boxes stays theirs.</param>
+  public void Open(IEnumerable<TribeType> tribes, TribeType current, Color color, Func<TribeType, string?> takenBy, string? owner = null, Func<TribeType, uint>? wins = null, Kit? kit = null) {
+    (_current, _color, _kit) = (current, color, kit ?? MySet.Kit);
     _title.Text = owner != null ? $"A tribe for {owner}" : "Choose your tribe";
     Ui.Clear(_grid);
     _heads.Clear();
@@ -128,7 +130,7 @@ internal sealed partial class TribePicker : Control {
     card.Explains(() => Almanac.IdOf(tribe));
 
     var disc = owner != null ? UiTheme.PaperEdge : _color;
-    var medallion = new Medallion(HEAD, disc, PortraitStudio.Head(tribe, _color)).Centered();
+    var medallion = new Medallion(HEAD, disc, PortraitStudio.Head(new Edition(tribe, _kit), _color)).Centered();
     var content = Ui.Column(1, medallion, Ui.Text(TechCatalog.TribeName(tribe), "CardName", align: HorizontalAlignment.Center));
     if (owner != null) content.Modulate = new Color(1f, 1f, 1f, 0.5f);
     card.AddChild(content);
@@ -145,7 +147,7 @@ internal sealed partial class TribePicker : Control {
   }
 
   private void Describe(TribeType tribe) {
-    (_portrait.Disc, _portrait.Portrait) = (_color, PortraitStudio.Head(tribe, _color));
+    (_portrait.Disc, _portrait.Portrait) = (_color, PortraitStudio.Head(new Edition(tribe, _kit), _color));
     _name.Text = TechCatalog.TribeName(tribe);
     _story.Text = TechCatalog.TribeStory(tribe);
     if (_tribes[tribe] is { } data) {
@@ -172,7 +174,7 @@ internal sealed partial class TribePicker : Control {
   }
 
   private TextureRect Unit(TroopType type, TribeType tribe, float size) {
-    var picture = Ui.Picture(PortraitStudio.Unit(type, tribe, _color), size, size);
+    var picture = Ui.Picture(PortraitStudio.Unit(type, new Edition(tribe, _kit), _color), size, size);
     (picture.MouseFilter, picture.TooltipText) = (MouseFilterEnum.Pass, TechCatalog.TroopDisplayName(type));
     return picture;
   }

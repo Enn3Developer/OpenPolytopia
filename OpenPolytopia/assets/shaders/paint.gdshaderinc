@@ -2,7 +2,8 @@
 //
 // Palette layout (16 x 16 swatches): rows 0-12 are plain paints, rows 13-14 glow, row 15 is the tint row,
 // where 50% gray becomes exactly the color the game asks for (player color or biome color). Further to the right in the same row there is
-// what pieces stand on, which can be made of another wood: walnut, and the ice below those who come from the cold.
+// what pieces stand on, which can be made of another wood: walnut, and the ice below those who come from the cold. At the end of it is the
+// same color of the player once more, and there it glows.
 // Vertex color: RGB is baked ambient occlusion, A is how still the vertex stands in the wind.
 
 #include "window.gdshaderinc"
@@ -44,6 +45,8 @@ const vec3 VENOM = vec3(0.40, 0.72, 0.09);
 // Where the stands begin in the tint row, and the ones of ice.
 const float STAND_COLUMN = 0.25;
 const float ICE_COLUMN = 0.5;
+// And where the color of the player glows.
+const float NEON_COLUMN = 0.75;
 const vec3 WALNUT = vec3(0.1119, 0.0467, 0.0242);
 const vec3 ICE = vec3(0.5029, 0.7379, 0.8388);
 
@@ -65,9 +68,9 @@ vec3 swing(vec3 vertex, mat4 model, float still, float time) {
 vec3 brush(vec2 uv, float occlusion, out float glow, out float stroke) {
   vec3 paint = texture(palette, uv).rgb;
   float tinted = step(TINT_ROW, uv.y);
-  glow = step(GLOW_ROW, uv.y) * (1.0 - tinted);
+  glow = step(GLOW_ROW, uv.y) * (1.0 - tinted * step(uv.x, NEON_COLUMN));
   vec3 own = dye;
-  if (uv.x > STAND_COLUMN) {
+  if (uv.x > STAND_COLUMN && uv.x < NEON_COLUMN) {
 #ifdef SCENERY
     own = uv.x < ICE_COLUMN ? wood : ICE;
 #else

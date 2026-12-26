@@ -8,15 +8,15 @@ using Godot;
 
 /// <summary>
 /// Where players paint their set: some pieces on a turntable, and next to it the drawers with the paints, the crests, the woods and the dances.
-/// In the last one there is everything for their table. There is nothing to confirm: whatever is taken out of a drawer is where it belongs
+/// In another one there is everything for their table, and in the last one the boxes that they have to earn. There is nothing to confirm: whatever is taken out of a drawer is where it belongs
 /// right away, and everybody else sees the pieces, too.
 /// </summary>
 internal sealed partial class WorkbenchWindow : Control {
   private const float DRAWER_WIDTH = 520f, DRAWER_HEIGHT = 392f;
   private const float POT = 74f, SMALL = 64f, SYMBOL = 58f, DOT = 30f, CUP = 66f, PET = 50f;
-  private const int PAINTS_IN_A_ROW = 5, DOTS_IN_A_ROW = 10, SYMBOLS_IN_A_ROW = 8;
+  private const int TAB_FONT = 18, PAINTS_IN_A_ROW = 5, DOTS_IN_A_ROW = 10, SYMBOLS_IN_A_ROW = 8;
 
-  private enum Drawer { Paint, Crest, Symbol, Stand, Party, Table }
+  private enum Drawer { Paint, Crest, Symbol, Stand, Party, Table, Boxes }
 
   private readonly Dictionary<Drawer, Button> _tabs = [];
   /// <summary>Everything in the open drawer, and whether it's what the player has now.</summary>
@@ -30,6 +30,7 @@ internal sealed partial class WorkbenchWindow : Control {
   private TableStage? _corner;
   private Drawer _open = Drawer.Paint;
   private TribeType _tribe;
+  private Control _tabNews = null!;
 
   public bool Shown => _stage.Visible;
   /// <summary>What is on the door: a pot of the paint that they have at the moment.</summary>
@@ -47,7 +48,8 @@ internal sealed partial class WorkbenchWindow : Control {
     _name = Ui.Text("", "Caption", align: HorizontalAlignment.Center);
     _name.CustomMinimumSize = new Vector2(0f, 22f);
     _title = Ui.Text("");
-    foreach (var drawer in Enum.GetValues<Drawer>()) _tabs[drawer] = Ui.Toggle(TitleOf(drawer), "TabButton", _ => OpenDrawer(drawer)).Grow();
+    foreach (var drawer in Enum.GetValues<Drawer>()) _tabs[drawer] = Ui.Toggle(TitleOf(drawer), "TabButton", _ => OpenDrawer(drawer)).Sized(TAB_FONT).Grow();
+    _tabs[Drawer.Boxes].AddChild(_tabNews = Ui.NewsDot());
     _drawer = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(DRAWER_WIDTH, DRAWER_HEIGHT) };
     var die = new RollingDie(() => { }, "Surprise me");
     die.Landed += TakeAnything;
@@ -61,6 +63,7 @@ internal sealed partial class WorkbenchWindow : Control {
       done.Centered())), Close);
     AddChild(_stage);
     _stage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    ListenAboutKeys();
   }
 
   public override void _Input(InputEvent @event) {
@@ -73,14 +76,18 @@ internal sealed partial class WorkbenchWindow : Control {
   public void Open(TribeType tribe) {
     _tribe = tribe;
     _stage.Visible = true;
-    OpenDrawer(_open);
+    _tabNews.Visible = HasNews(Keys());
+    PickFirst();
+    // Something is knocking, or there may be something that this computer hasn't heard about yet.
+    NetworkNode.Instance?.RequestMedals();
+    OpenDrawer(_tabNews.Visible ? Drawer.Boxes : _open);
   }
 
   public void Close() {
     if (!Shown) return;
     _stage.Visible = false;
     Ui.Clear(_table);
-    (_set, _corner) = (null, null);
+    (_set, _corner, _box, _isOpening) = (null, null, null, false);
     Closed?.Invoke();
   }
 
@@ -90,14 +97,20 @@ internal sealed partial class WorkbenchWindow : Control {
     Drawer.Stand => "Stand",
     Drawer.Party => "Party",
     Drawer.Table => "Table",
+    Drawer.Boxes => "Boxes",
     _ => "Paint",
   };
 
   // Drawers --------------------------------------------------------------------------------------------------------------------------
 
   private void OpenDrawer(Drawer drawer) {
+    // Nobody walks away from a box in the middle of it.
+    if (_isOpening) {
+      foreach (var (tab, button) in _tabs) button.SetPressedNoSignal(tab == _open);
+      return;
+    }
     _open = drawer;
-    Furnish(isTable: drawer == Drawer.Table);
+    Furnish();
     foreach (var (tab, button) in _tabs) button.SetPressedNoSignal(tab == drawer);
     _things.Clear();
     _pictures.Clear();
@@ -108,18 +121,25 @@ internal sealed partial class WorkbenchWindow : Control {
       Drawer.Stand => StandDrawer(),
       Drawer.Party => PartyDrawer(),
       Drawer.Table => TableDrawer(),
+      Drawer.Boxes => BoxDrawer(),
       _ => PaintDrawer(),
     });
     Mark();
   }
 
-  /// <summary>Puts on the left what the open drawer is about: the turntable, or a corner of the table.</summary>
-  private void Furnish(bool isTable) {
-    _title.Text = isTable ? "Your table" : "Your set";
-    if (isTable ? _corner != null : _set != null) return;
+  /// <summary>Puts on the left what the open drawer is about: the turntable, a corner of the table, or a box.</summary>
+  private void Furnish() {
+    _title.Text = _open switch { Drawer.Table => "Your table", Drawer.Boxes => "Special editions", _ => "Your set" };
+    if ((_open switch { Drawer.Table => _corner, Drawer.Boxes => (Control?)_box, _ => _set }) != null) return;
     Ui.Clear(_table);
-    (_set, _corner) = (null, null);
-    if (!isTable) _table.AddChild(_set = new SetStage(_tribe, MySet.Kit, MySet.Color));
+    (_set, _corner, _box) = (null, null, null);
+    if (_open == Drawer.Boxes) {
+      _box = new BoxStage();
+      _box.Opened += OnBoxOpened;
+      _box.Touched += TurnTheKey;
+      _table.AddChild(_box);
+    }
+    else if (_open != Drawer.Table) _table.AddChild(_set = new SetStage(_tribe, MySet.Kit, MySet.Color));
     else {
       _corner = new TableStage(Settings.Instance?.Look ?? TableLook.Usual, MySet.Color);
       _table.AddChild(_corner);
@@ -268,7 +288,7 @@ internal sealed partial class WorkbenchWindow : Control {
   /// <summary>Writes below the drawer what is in somebody's hand.</summary>
   private void Say(string name) => _name.Text = name.Length > 0 && IsLate && _open == Drawer.Paint ? $"{name}, from your next match on" : name;
 
-  private string NameOfTaken() => _things.Find(thing => thing.IsTaken()).Button is { } taken && taken.HasMeta("name") ? taken.GetMeta("name").AsString() : "";
+  private string NameOfTaken() => _open == Drawer.Boxes && StateOf(_picked) != BoxState.Open ? "" : _things.Find(thing => thing.IsTaken()).Button is { } taken && taken.HasMeta("name") ? taken.GetMeta("name").AsString() : "";
 
   /// <summary>All the paints once more, as small as they can be, for the parts of a crest.</summary>
   private Control Dots(Func<Kit, byte> which, Func<Kit, byte, Kit> take) {
@@ -307,8 +327,9 @@ internal sealed partial class WorkbenchWindow : Control {
   private void TakeAnything() {
     // Whoever has closed the window while it was still rolling has thought better of it.
     if (!Shown) return;
-    if (_open == Drawer.Table) {
-      LayAnything();
+    if (_open is Drawer.Table or Drawer.Boxes) {
+      if (_open == Drawer.Table) LayAnything();
+      else PickAny();
       return;
     }
     static T Any<T>() where T : struct, Enum => Enum.GetValues<T>()[Random.Shared.Next(Enum.GetValues<T>().Length)];
@@ -321,7 +342,7 @@ internal sealed partial class WorkbenchWindow : Control {
     var symbols = Enum.GetValues<CrestSymbol>();
     Take(new Kit {
       Paint = paint, SecondPaint = second, Ink = Another(paint, second), Shape = Any<CrestShape>(), Pattern = Any<CrestPattern>(), Symbol = symbols[1 + Random.Shared.Next(symbols.Length - 1)],
-      Stand = Any<StandWood>(), Cheer = Any<Cheer>(),
+      Stand = Any<StandWood>(), Cheer = Any<Cheer>(), Special = MySet.Kit.Special,
     });
   }
 

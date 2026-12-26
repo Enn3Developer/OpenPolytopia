@@ -84,8 +84,7 @@ public sealed partial class ReplayRace : Control {
       _ground = UiTheme.Ground(color);
       MouseFilter = MouseFilterEnum.Ignore;
       Size = new Vector2(WIDTH, row);
-      var tribe = Enum.IsDefined((TribeType)player.Tribe) ? (TribeType)player.Tribe : TribeType.Imperius;
-      var medallion = new Medallion(_head, color, PortraitStudio.Head(tribe, color));
+      var medallion = new Medallion(_head, color, PortraitStudio.Head(Enum.IsDefined((TribeType)player.Tribe) ? Edition.Of(player) : TribeType.Imperius, color));
       AddChild(medallion);
       medallion.Size = new Vector2(_head, _head);
     }
