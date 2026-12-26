@@ -31,6 +31,11 @@ public class KeysTest {
     public Story Then(params TileUpdate[] tiles) => Tell(ReplayEvent.Reward, ME, default, default, [2, 0], tiles);
     public Story TurnOf(uint player) => Tell(ReplayEvent.Turn, player, default, default, [player == ME ? ++_turn : _turn]);
     public Story Round() => TurnOf(OTHER).TurnOf(ME);
+    /// <summary>The board once more, in the middle of a turn: after a pause, or because somebody has left.</summary>
+    public Story Lay(params TileUpdate[] tiles) => Tell(ReplayEvent.Board, ME, default, default, [_turn], tiles);
+    public Story End() => Tell(ReplayEvent.End, ME, default, default, [ME]);
+    /// <summary>What a city gives when it has grown.</summary>
+    public Story Give(Vector2I city, uint level, params TileUpdate[] tiles) => Tell(ReplayEvent.Reward, ME, city, default, [level, 0], tiles);
 
     public Story Move(Vector2I from, Vector2I to, TroopType type, TileKind over = TileKind.Field) => Tell(ReplayEvent.Move, ME, from, to, [], Tile(from), Tile(to, type, kind: over));
     /// <summary>Somebody strikes; whoever falls is gone.</summary>
@@ -144,6 +149,16 @@ public class KeysTest {
   }
 
   [Fact]
+  public void TestEveryTurnCountsOnce() {
+    static Story Begin() => new Story(TribeType.AiMo).Begin([.. Places(4).Select(at => Tile(at, TroopType.Warrior))]);
+    Begin().Round().Lay().Lay().Round().Count().ShouldBe(2u, "However often the board is laid in the middle of it");
+    // The last one isn't followed by another.
+    Begin().Round().End().Count().ShouldBe(2u);
+    Begin().Round().TurnOf(OTHER).End().Count().ShouldBe(2u, "The last turn was somebody else's");
+    Begin().Round().Move(new(1, 1), new(2, 2), TroopType.Warrior).End().Count().ShouldBe(1u);
+  }
+
+  [Fact]
   public void TestTheOneThatStaysShut() {
     var (one, two, enemy) = (new Vector2I(2, 2), new Vector2I(8, 8), new Vector2I(3, 3));
     var story = new Story(TribeType.Quetzali).Begin(Tile(one, TroopType.Defender), Tile(two, TroopType.Defender), Tile(enemy, TroopType.Warrior, OTHER));
@@ -153,6 +168,32 @@ public class KeysTest {
     story.Tell(ReplayEvent.Fight, ME, new(5, 5), new(6, 6), [5, 0, KILLED | ADVANCED], Tile(new(5, 5)), Tile(new(6, 6), TroopType.Defender)).Strike(OTHER, enemy, new(6, 6)).Count().ShouldBe(4u);
     // The last blow is one too many, and whoever comes after it has none.
     story.Strike(OTHER, enemy, new(6, 6), isDeadly: true).Then(Tile(new(6, 6), TroopType.Defender)).Strike(OTHER, enemy, new(6, 6)).Count().ShouldBe(4u);
+  }
+
+  [Fact]
+  public void TestWhoeverMakesRoomKeepsItsDents() {
+    var (home, next, enemy) = (new Vector2I(4, 4), new Vector2I(5, 4), new Vector2I(4, 3));
+    Story Begin(TroopType guard = TroopType.Defender) => new Story(TribeType.Quetzali).Begin(City(home, guard: guard), Tile(new(8, 8), TroopType.Defender), Tile(enemy, TroopType.Warrior, OTHER)).Strike(OTHER, enemy, home).Strike(OTHER, enemy, home);
+    TileUpdate[] Pushed(TroopType guard = TroopType.Defender) => [City(home, guard: TroopType.Giant), Tile(next, guard)];
+
+    // The one that was there goes on from where it was, and the giant from the beginning.
+    foreach (var guard in (TroopType[])[TroopType.Defender, TroopType.Giant]) {
+      Begin(guard).Give(home, 5, Pushed(guard)).Strike(OTHER, enemy, next).Count().ShouldBe(3u, $"{guard}");
+      Begin(guard).Give(home, 5, Pushed(guard)).Strike(OTHER, enemy, home).Count().ShouldBe(2u, $"{guard}");
+    }
+    var late = Begin().Tell(ReplayEvent.Turn, OTHER, default, default, [1], Pushed());
+    late.Strike(OTHER, enemy, home).Count().ShouldBe(2u, "It comes by itself at the end of the turn");
+    late.Strike(OTHER, enemy, next).Count().ShouldBe(3u);
+    Begin().Give(home, 5, City(home, guard: TroopType.Giant)).Strike(OTHER, enemy, home).Count().ShouldBe(2u, "There was no room left for it");
+    // A city also gives things that nobody has to make room for, and trains somebody next to it.
+    Begin().Give(home, 3).Strike(OTHER, enemy, home).Count().ShouldBe(3u);
+    Begin().Tell(ReplayEvent.Train, ME, next, default, [(uint)TroopType.Defender], Tile(next, TroopType.Defender)).Strike(OTHER, enemy, home).Count().ShouldBe(3u);
+    // Out of a ruin comes somebody who looks just like the one who has opened it.
+    var ruin = new Vector2I(8, 8);
+    new Story(TribeType.Quetzali).Begin(Tile(ruin, TroopType.Swordsman)).Strike(OTHER, new(9, 9), ruin).Strike(OTHER, new(9, 9), ruin)
+      .Tell(ReplayEvent.Action, ME, ruin, default, [(uint)TileActionKind.ExamineRuin, 0], Tile(ruin, TroopType.Swordsman), Tile(new(7, 8), TroopType.Swordsman)).Strike(OTHER, new(9, 9), ruin).Count().ShouldBe(2u);
+    // And after a treaty everybody goes home, however far it is.
+    Begin().Strike(OTHER, enemy, new(8, 8)).Tell(ReplayEvent.Diplomacy, ME, default, default, [OTHER, 1, 1], City(home), Tile(new(1, 6), TroopType.Defender)).Strike(OTHER, enemy, new(1, 6)).Strike(OTHER, enemy, new(8, 8)).Count().ShouldBe(3u);
   }
 
   [Fact]
@@ -232,18 +273,22 @@ public class KeysTest {
     }
     using (var store = new ServerStore(db.Path)) {
       store.GetKit(account).Kit.ShouldBe(wish with { Special = 0 });
-      var match = Match(9, TribeType.Zebasi, 99);
-      store.SaveState(new() { CompletedMatches = [match with { Players = [match.Players[0] with { AccountId = account }, match.Players[1]] }] });
+      CompletedMatchRecord Won(ulong id, TribeType tribe) => Match(id, tribe, 99) is var match ? match with { Players = [match.Players[0] with { AccountId = account }, match.Players[1]] } : match;
+      store.SaveState(new() { CompletedMatches = [Won(9, TribeType.Zebasi), Won(10, TribeType.Bardur), Won(11, TribeType.Kickoo)] });
     }
     await using (var server = await TestServer.StartAsync(db.Path)) {
       using var clara = await server.ResumeAsync(token);
-      await clara.SendAsync(new SetKitPacket { Kit = wish, ChangedAt = at + 1 });
-      (await clara.RequestAsync<MedalsPacket>(new GetMedalsPacket())).Medals.ShouldContain(medal => medal.Medal == Medal.ZebasiKey && medal.IsNew);
+      async Task<List<Medal>> Waiting() => [.. (await clara.RequestAsync<MedalsPacket>(new GetMedalsPacket())).Medals.Where(medal => medal.IsNew).Select(medal => medal.Medal).Where(Editions.IsKey)];
+      (await Waiting()).ShouldBe([Medal.BardurKey, Medal.KickooKey, Medal.ZebasiKey], ignoreOrder: true);
       await clara.SendAsync(new OpenBoxPacket { Tribe = (uint)TribeType.Zebasi });
       await clara.SendAsync(new OpenBoxPacket { Tribe = 99 });
-      (await clara.RequestAsync<MedalsPacket>(new GetMedalsPacket())).Medals.ShouldContain(medal => medal.Medal == Medal.ZebasiKey && !medal.IsNew);
+      (await Waiting()).ShouldBe([Medal.BardurKey, Medal.KickooKey], ignoreOrder: true);
+      // One box was opened while the line was down: all that gets here are the pieces.
+      wish = wish.With(TribeType.Kickoo, false);
+      await clara.SendAsync(new SetKitPacket { Kit = wish, ChangedAt = at + 1 });
+      (await Waiting()).ShouldBe([Medal.KickooKey]);
     }
-    using (var store = new ServerStore(db.Path)) store.GetKit(account).Kit.ShouldBe((wish with { Special = 0 }).With(TribeType.Zebasi, true));
+    using (var store = new ServerStore(db.Path)) store.GetKit(account).Kit.ShouldBe((wish with { Special = 0 }).With(TribeType.Zebasi, true).With(TribeType.Bardur, true));
   }
 
   /// <summary>In a match that has really been played, the recording and the match itself have to agree.</summary>

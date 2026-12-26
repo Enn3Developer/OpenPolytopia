@@ -3,6 +3,7 @@ namespace OpenPolytopia.Server;
 using Godot;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
+using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>
 /// Every tribe has a box with a lock on the workbench, and this is who hands out the keys. What it takes to get one is something else for each of
@@ -78,8 +79,9 @@ public static class KeyJudge {
     /// <summary>How many blows every piece has taken, by where it stands.</summary>
     private readonly Dictionary<uint, uint> _blows = [];
     private uint _best, _soFar, _kills;
-    /// <summary>Whether it is their turn, and whether a piece of theirs has gone anywhere in it.</summary>
-    private bool _wasTheirs, _hasMoved;
+    /// <summary>Whose turn it is, and which one; and whether a piece of the player has gone anywhere in it.</summary>
+    private (uint Player, uint Turn) _now;
+    private bool _hasMoved;
 
     public uint Read() {
       foreach (var frame in replay.Frames) {
@@ -95,6 +97,7 @@ public static class KeyJudge {
 
     private void Take(uint count) => _best = Math.Max(_best, count);
     private uint IndexOf(Vector2I at) => (uint)((at.Y * _size) + at.X);
+    private Vector2I PlaceOf(uint index) => new((int)index % _size, (int)index / _size);
     /// <summary>The piece of the player on a tile.</summary>
     private TroopData? Mine(uint index) => _troops[index].IsValid() && _troops[index].Player == me ? _troops[index] : null;
 
@@ -102,13 +105,14 @@ public static class KeyJudge {
     private void Before(ReplayFrame frame) {
       var isTheirs = frame.Player == me;
       switch (frame.Event) {
-        case ReplayEvent.Board or ReplayEvent.Turn:
-          // The turn that ends here, if it was theirs.
-          if (tribe == TribeType.AiMo && _wasTheirs) {
-            _soFar = !_hasMoved && Enumerable.Range(0, _troops.Length).Count(i => Mine((uint)i) != null) >= SOMETHING_TO_MOVE ? _soFar + 1 : 0;
-            Take(_soFar);
-          }
-          (_wasTheirs, _hasMoved) = (isTheirs, false);
+        // The last turn ends together with the match.
+        case ReplayEvent.End:
+          FinishTurn();
+          break;
+        // The board can be laid once more in the middle of a turn.
+        case ReplayEvent.Board or ReplayEvent.Turn when (frame.CurrentPlayer, frame.Turn) != _now:
+          FinishTurn();
+          (_now, _hasMoved) = ((frame.CurrentPlayer, frame.Turn), false);
           if (tribe == TribeType.Vengir) _soFar = 0;
           break;
         case ReplayEvent.Build when isTheirs && tribe == TribeType.Bardur && (BuildingType)frame.Numbers[0] == BuildingType.Hunting:
@@ -130,6 +134,43 @@ public static class KeyJudge {
       _hasMoved |= isTheirs && frame.Event is ReplayEvent.Move or ReplayEvent.Fight or ReplayEvent.Capture;
       if (isTheirs && tribe == TribeType.Quetzali && (frame.Event == ReplayEvent.Move || (frame.Event == ReplayEvent.Fight && (frame.Numbers[2] & ADVANCED) != 0)) && _blows.Remove(IndexOf(frame.From), out var taken))
         _blows[IndexOf(frame.To)] = taken;
+      if (_blows.Count > 0) Follow(frame);
+    }
+
+    /// <summary>What there is to say about a turn that is over, if it was theirs.</summary>
+    private void FinishTurn() {
+      if (tribe != TribeType.AiMo || _now.Player != me) return;
+      _soFar = !_hasMoved && Enumerable.Range(0, _troops.Length).Count(i => Mine((uint)i) != null) >= SOMETHING_TO_MOVE ? _soFar + 1 : 0;
+      Take(_soFar);
+    }
+
+    /// <summary>
+    /// Whoever has to make room for a newcomer, or to go home after a treaty, takes its dents along. Nobody writes down where it goes: it's the one that
+    /// looks the same, on a tile where there was nobody.
+    /// </summary>
+    private void Follow(ReplayFrame frame) {
+      var isTreaty = frame.Event == ReplayEvent.Diplomacy;
+      TileUpdate? Now(uint at) => frame.Update.Tiles.Find(tile => tile.Index == at);
+      var arrivals = frame.Update.Tiles.Where(tile => !_troops[tile.Index].IsValid() && new TroopData { Raw = tile.Troop }.Player == me).ToList();
+      foreach (var at in _blows.Keys.ToList()) {
+        var hasToGo = frame.Event switch {
+          ReplayEvent.Reward or ReplayEvent.Action => at == IndexOf(frame.From),
+          // Whoever didn't choose what a city gives gets it at the end of the turn.
+          ReplayEvent.Turn or ReplayEvent.Board => _tiles[at].Kind == TileKind.Village,
+          _ => isTreaty && Now(at)?.Troop == 0,
+        };
+        if (!hasToGo) continue;
+        var before = _troops[at];
+        int Unlike(TileUpdate tile) => new TroopData { Raw = tile.Troop } is var now && now.Raw == before.Raw ? 0 : now.Type != before.Type ? 3 : now.City != before.City || now.Veteran != before.Veteran ? 2 : 1;
+        int Distance(TileUpdate tile) => MatchExtensions.Distance(PlaceOf(at), PlaceOf(tile.Index));
+        if (arrivals.Where(tile => isTreaty ? Unlike(tile) < 3 : Distance(tile) == 1).OrderBy(Unlike).ThenBy(Distance).FirstOrDefault() is { } place) {
+          arrivals.Remove(place);
+          _blows[place.Index] = _blows[at];
+        }
+        // With nowhere to go it's gone, and the giant in its place has just come out of the box.
+        else if (before.Type == TroopType.Giant || new TroopData { Raw = Now(at)?.Troop ?? 0 }.Type != TroopType.Giant) continue;
+        _blows.Remove(at);
+      }
     }
 
     private void After(ReplayFrame frame) {

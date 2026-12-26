@@ -69,6 +69,8 @@ public class GamePlayerInfo : INetworkSerializable {
   public bool Alive;
   public bool IsBot;
   public byte Paint;
+  /// <summary>What there is to see of their set besides the paint.</summary>
+  public Kit Kit;
 
   public void Serialize(List<byte> bytes) {
     PlayerId.Serialize(bytes);
@@ -79,6 +81,7 @@ public class GamePlayerInfo : INetworkSerializable {
     Alive.Serialize(bytes);
     IsBot.Serialize(bytes);
     Paint.Serialize(bytes);
+    Kit.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -90,6 +93,7 @@ public class GamePlayerInfo : INetworkSerializable {
     Alive.Deserialize(bytes, ref index);
     IsBot.Deserialize(bytes, ref index);
     Paint.Deserialize(bytes, ref index);
+    Kit.Deserialize(bytes, ref index);
   }
 }
 
