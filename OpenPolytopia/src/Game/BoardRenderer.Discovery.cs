@@ -55,6 +55,8 @@ public partial class BoardRenderer {
 
   /// <summary>Gets some tiles ready to be turned over, the closest first.</summary>
   private void TurnOver(ClientGameState state, IReadOnlyCollection<uint> found) {
+    // Too fast to see anything: whatever was still on its way is there.
+    if (Pace >= BLUR) _arching.Clear();
     if (found.Count == 0 || Pace >= BLUR) return;
 
     // They turn away from what was known before.

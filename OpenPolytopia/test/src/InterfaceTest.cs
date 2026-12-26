@@ -273,8 +273,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     hud.RefreshState(state, _capital, ground: true);
     Texts(hud).ShouldContain("Level 2");
     Texts(hud).ShouldContain("Move the unit to train another");
-    var under = All<Button>(hud).Single(button => button.TooltipText.EndsWith("(click the tile again)", StringComparison.Ordinal));
-    under.TooltipText.ShouldStartWith("Warrior");
+    var under = All<Button>(hud).Single(button => button.TooltipText == "Warrior");
     under.EmitSignal(BaseButton.SignalName.Pressed);
     asked.ShouldBe(1);
   });
@@ -313,7 +312,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
         story.SetValue(null, Missed(3));
         typeof(PolyGame).GetMethod("OnGameState", ANY)!.Invoke(game, [BuildPacket()]);
         (state.Turn, Away()).ShouldBe((1u, true));
-        All<Button>(hud).Single(button => button.TooltipText == "Go to how it is now (Space)").EmitSignal(BaseButton.SignalName.Pressed);
+        All<Button>(hud).Single(button => button is { Text: "Skip", TooltipText: "Space" }).EmitSignal(BaseButton.SignalName.Pressed);
         (state.Turn, Away()).ShouldBe((BuildPacket().Turn, false));
       });
     }

@@ -70,7 +70,7 @@ public static partial class TechCatalog {
     (Skill.Fly, "Fly", "flies over everything"),
     (Skill.Amphibious, "Amphibious", "walks and swims, but dry land stops it"),
     (Skill.Water, "Water", "moves on water"),
-    (Skill.Carry, "Carry", "lands on the shore, or on the ice, as the unit on board"),
+    (Skill.Carry, "Carry", "lands on shore or ice as the unit on board"),
     (Skill.Skate, "Skate", "goes a tile farther on ice, and one at a time on land"),
     (Skill.Creep, "Creep", "forests don't stop it, roads don't help it"),
     (Skill.Sneak, "Sneak", "enemies nearby don't stop it"),

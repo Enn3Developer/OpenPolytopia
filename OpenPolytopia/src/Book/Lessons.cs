@@ -12,7 +12,7 @@ using Common.Gameplay;
 internal static class Lessons {
   public const string TURN = "rules/turn", MOVING = "rules/moving", FOG = "rules/fog", VILLAGES = "rules/villages", GROWING = "rules/growing", GIFTS = "rules/gifts", LEARNING = "rules/learning",
     TRAINING = "rules/training", FIGHTING = "rules/fighting", TRADE = "rules/trade", PEACE = "rules/peace", MONUMENTS = "rules/monuments", WINNING = "rules/winning", TABLES = "rules/tables",
-    HOME = "rules/home", COMPANY = "rules/company";
+    HOME = "rules/home", COMPANY = "rules/company", HOUSE = "rules/house", SET = "rules/set";
 
   public static IEnumerable<RuleEntry> All(Almanac book) {
     static RuleEntry Lesson(string id, string name, string story, string keywords, params Section[] sections) => new(id, Chapter.Rules, name, "How to play", story) {
@@ -33,6 +33,7 @@ internal static class Lessons {
       new Section("What stops a unit",
         new Fact("Forests and mountains", "whoever goes in stays there until the next turn"),
         new Fact("Enemies", "nobody runs past them: a unit stops as soon as it's next to one"),
+        new Fact("Face-down tiles", "nobody walks through what they can't see"),
         new Fact("Friends", "don't: they step aside")),
       new Section("What is below", new Words("Click the same tile again to see the ground under the unit, or the city it stands in.")),
       new Section("Keys", new Keys(("W A S D", "Look around"), ("C", "Go to your capital"), ("Esc", "Put the unit down"))));
@@ -80,12 +81,13 @@ internal static class Lessons {
       new Section("What protects",
         new Fact("×1.5", "in forests with Archery, on mountains with Climbing, on water with Aquatism"),
         new Fact("×1.5", "in a city of its own, for units that Fortify"),
-        new Fact("×4", "in the same city, with a wall")),
+        new Fact("×4", "in the same city, with a wall"),
+        new Words("Two small shields next to a unit are the sign.")),
       new Section("After a victory", new Words("Whoever fights hand to hand and wins takes the place of the loser. Those who shoot stay where they are.")),
-      new Section("Before it's too late", new Words("Click an enemy to see where it can go, and whom it can reach. The ivory band at the feet of a unit is the health it has left, with a notch every 5 points. When it turns red, there isn't much.")));
+      new Section("Before it's too late", new Words("Click an enemy to see where it can go, and whom it can reach. The ivory band at its feet is the health it has left, with a notch every 5 points.")));
 
     yield return Lesson(TRADE, "Roads, ports and trade", "A city that is joined to your capital trades with it: one more person in both.", "road port outpost bridge connect ship embark raft market trade route",
-      new Section("By land", new Words("From road to road units go twice as far, and forests don't stop them. A few tribes have ways of their own."), new Cards([To(BuildingType.Road, Price(BuildingType.Road)), To(BuildingType.Bridge, Price(BuildingType.Bridge))])),
+      new Section("By land", new Words("From road to road units go twice as far, and forests don't stop them. Where goods travel to your capital the road is paved."), new Cards([To(BuildingType.Road, Price(BuildingType.Road)), To(BuildingType.Bridge, Price(BuildingType.Bridge))])),
       new Section("By sea", new Words($"Two ports are joined if there are no more than {TradeNetwork.SEA_REACH} tiles of water between them. Units that walk into one go aboard. Outposts do the same over the ice, without any ships."), new Cards([To(BuildingType.Port, Price(BuildingType.Port)), To(BuildingType.Outpost, Price(BuildingType.Outpost)), new Link(Almanac.IdOf(TroopType.Raft))])),
       new Section("For coins", new Cards([To(BuildingType.Market, Price(BuildingType.Market))])));
 
@@ -115,6 +117,18 @@ internal static class Lessons {
         new Fact("24 hours each", "for those who also have a life. When somebody is late the others can skip the turn, or free the chair."),
         new Fact("No clock", "on this computer, where nobody is in a hurry.")),
       new Section("While you are away", new Words("The match goes on without you. It waits for you in the lobby, under Your games.")));
+
+    yield return Lesson(HOUSE, "House rules", "Every family plays it a little differently. The host deals these cards, and everybody sees them before they say that they are ready.", "house rules custom cards option variant coins ruins peace crown",
+      new Section("The cards", [.. Lobby.HOUSE_RULES.Select(card => new Fact(card.Name, char.ToLowerInvariant(card.Meaning[0]) + card.Meaning[1..]))]),
+      new Section("What they are worth", new Words("A good time. Medals and rankings are only for matches by the book.")));
+
+    yield return Lesson(SET, "Make it yours", "Nobody should have to play with somebody else's pieces. Press Paint your set in the lobby, and roll up your sleeves.", "paint color crest symbol stand cheer dance name city custom personal",
+      new Section("On the workbench",
+        new Fact("Paint", "whoever sits down later takes another one if yours is too much like theirs"),
+        new Fact("Crest", "it hangs over your capital, for everybody to see"),
+        new Fact("Stand", "your units look better on walnut, or on brass, or on marble"),
+        new Fact("Party", "what they do when you win")),
+      new Section("Names", new Words("Click a city of yours, then the pencil next to its name. Everybody who knows the city learns the new one.")));
 
     yield return Lesson(HOME, "On this computer", "No internet, no account, and always a bot who wants to play. Friends are even better, if they fit on the sofa.", "offline alone solo bots friends couch sofa pass chair lid daily today calendar",
       new Section("Who can sit down",

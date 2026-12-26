@@ -107,6 +107,8 @@ internal sealed partial class PlateMaker(Almanac book, TribeType tribe, Color co
     Lessons.TABLES => "stool",
     Lessons.HOME => "robot",
     Lessons.COMPANY => "face_laugh",
+    Lessons.HOUSE => "door",
+    Lessons.SET => "bucket",
     _ => "rulebook",
   };
 

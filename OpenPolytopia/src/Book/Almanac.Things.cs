@@ -72,16 +72,34 @@ internal sealed partial class Almanac {
       BuildingType.Market => "A coin every turn for every level of the workshops around it, up to 8✪. A workshop has a level for everything it works for",
       BuildingType.Sanctuary => $"A coin every turn for every animal around it. Every {Construction.SANCTUARY_PERIOD} turns another one comes out of the woods",
       _ when building.IsTemple || IsMonument(type) => "",
-      _ => TechCatalog.BuildingHint(type),
+      _ => HintOf(type),
     };
     if (hint.Length > 0) yield return new Words(hint + ".");
   }
+
+  /// <summary>What a building is good for. A card has room for a few words about it, a page for all of them.</summary>
+  private static string HintOf(BuildingType type) => type switch {
+    BuildingType.Windmill => "One more person for every farm next to it",
+    BuildingType.Sawmill => "One more person for every lumber hut next to it",
+    BuildingType.Forge => "Two more people for every mine next to it",
+    BuildingType.Port => $"Units go aboard here. Two ports with up to {TradeNetwork.SEA_REACH} tiles of water between them connect their cities",
+    BuildingType.Outpost => $"Two outposts with up to {TradeNetwork.SEA_REACH} tiles of ice or water between them connect their cities",
+    BuildingType.Road => "Moving from road to road takes half the movement, and roads connect cities. Where goods travel to the capital they get paved",
+    BuildingType.Bridge => "It crosses the water between two shores",
+    BuildingType.Algae => "Everybody can walk on them, and Cymanti without stopping. A fruit comes with them, and there is room for something else on top",
+    BuildingType.Fungi => $"They grow a level every turn, up to {Construction.FUNGI_LEVELS}, or {Construction.FUNGI_LEVELS + 1} with Recycling: one more person each time. They poison the enemies who walk on them",
+    BuildingType.Mycelium => "Its roots join the cities within 3 tiles; units next to it get 4 health back every turn, and no poison lasts",
+    BuildingType.Clathrus => "A coin every turn for every level of the fungi around it",
+    BuildingType.AquaFarm => "Windmills next to it grind kelp as if it were a crop",
+    BuildingType.Atoll => "Its currents join the cities, and the other atolls, that are no more than 3 tiles of water away",
+    _ => "",
+  };
 
   /// <summary>What one has to know before a deed counts, if anything.</summary>
   private static string? NeedOf(Wonder wonder) => wonder switch { Wonder.AltarOfPeace or Wonder.CultOfCiru => TechIds.MEDITATION, Wonder.EmperorsTomb => TechIds.TRADE, Wonder.TowerOfWisdom => TechIds.PHILOSOPHY, _ => null };
 
   private IEnumerable<Passage> TaskOf(Wonder wonder) {
-    yield return new Words($"{TechCatalog.WonderTask(wonder)}. {PlaceOf(Monuments.BuildingOf(wonder))}");
+    yield return new Words($"{TechCatalog.WonderTask(wonder)}. {(wonder == Wonder.AltarOfPeace ? "They count from when you learn Meditation. " : "")}{PlaceOf(Monuments.BuildingOf(wonder))}");
     if (NeedOf(wonder) is { } needs) yield return new Cards([ToTech(needs, Buildings[Monuments.BuildingOf(wonder)]!.Tribe)]);
     var where = wonder switch { Wonder.EyeOfGod => IdOf(Land.Lighthouse), Wonder.GrandBazaar => Lessons.TRADE, Wonder.ParkOfFortune => Lessons.GROWING, Wonder.GateOfPower => Lessons.FIGHTING, _ => null };
     if (where != null) yield return new Cards([new Link(where)]);
@@ -95,8 +113,11 @@ internal sealed partial class Almanac {
     BuildingType.Mine => "It goes on a mountain with ore, inside your borders.",
     BuildingType.LumberHut or BuildingType.ForestTemple => "It goes in any forest inside your borders.",
     BuildingType.Sanctuary => "It goes on any land inside your borders, up on a mountain too.",
-    BuildingType.Forge => "It goes on any field, or in any forest, inside your borders. Aquarion build it on water as well.",
-    BuildingType.Windmill or BuildingType.Sawmill or BuildingType.Market or BuildingType.Temple => "It goes on any field inside your borders. Aquarion build it on water as well.",
+    BuildingType.Forge => "It goes next to a mine, on a field or in a forest inside your borders. Aquarion build it on water as well.",
+    BuildingType.Windmill => "It goes next to a farm, on a field inside your borders. Aquarion build it on water as well.",
+    BuildingType.Sawmill => "It goes next to a lumber hut, on a field inside your borders. Aquarion build it on water as well.",
+    BuildingType.Market => "It goes next to a workshop, on a field inside your borders. Aquarion build it on water as well.",
+    BuildingType.Temple => "It goes on any field inside your borders. Aquarion build it on water as well.",
     BuildingType.MountainTemple => "It goes on any mountain inside your borders.",
     BuildingType.Port => "It goes on the water next to land, or on a flooded field, inside your borders.",
     BuildingType.WaterTemple => "It goes on any water inside your borders, deep or not.",
@@ -237,16 +258,17 @@ internal sealed partial class Almanac {
     yield return Write(Land.Ruin, "Place", "Something was here before all of you. Some of it is still inside.", "temple treasure explore examine",
       new Section("What to do with it", new Words("A unit that starts its turn there can look inside. It finds one of these:"),
         new Fact("Coins", $"{TileActions.RUIN_STARS} of them"), new Fact("Knowledge", "a technology that you could learn next, for free"), new Fact("People", "three more in your capital"), new Fact("An explorer", "who goes and turns over the land around"), new Fact("A veteran", "who has waited there for you"), new Fact("A sunken city", "always, if Aquarion look into a ruin at sea that is far from other cities: it comes up again, and it's theirs")),
-      new Section("Who feels them", new Words("Even while the tile is face down:"), new Cards([new Link(IdOf(TribeType.Elyrion))])));
+      new Section("Who feels them", new Words("They see a rainbow over it, even while the tile is face down:"), new Cards([new Link(IdOf(TribeType.Elyrion))])));
     yield return Write(Land.Lighthouse, "Place", "One in each corner of the map. The light is always on, and nobody has ever met the keeper.", "corner explore",
-      new Section("What it does", new Words("Finding one brings a new person to your capital, no matter who has been there before."), new Cards([new Link(IdOf(BuildingType.EyeOfGod), "For all four")])),
+      new Section("What it does", new Words("Finding one brings a new person to your capital, no matter who has been there before. Everybody who has found it adds a floor, in their own color."), new Cards([new Link(IdOf(BuildingType.EyeOfGod), "For all four")])),
       new Section("When there are none", new Words("A match without fog has nothing to discover, and no lighthouses.")));
     yield return Write(Land.Fog, "Place", "Tiles that lie face down. Anything could be there.", "clouds hidden unexplored map explore",
+      new Section("What it does", new Words("Nobody walks through what they can't see.")),
       new Section("How to turn it over", new Fact("Any unit", "sees the tiles next to it, wherever it goes"), new Fact("Mountains", "let it see two tiles away"), new Fact("Scouts", "see two tiles away from everywhere"), new Fact("Explorers", "come out of cities and ruins, and walk where nobody has been")),
       new Section("Where to go next", new Cards([new Link(Lessons.FOG), new Link(IdOf(Land.Ruin)), new Link(IdOf(Land.Lighthouse))])));
 
     yield return Write(Land.Ice, "Cover", "Water that stands still. Wherever Polaris settle it's everywhere, and the land freezes with it.", "frozen freeze polaris",
-      new Section("What it does", new Fact("On foot", "anybody can cross it"), new Fact("By ship", "nobody gets through"), new Fact("On skates", "one goes a tile farther"), new Fact("With Polarism", "so does everybody else in the tribe")),
+      new Section("What it does", new Fact("On foot", "anybody can cross it"), new Fact("By ship", "nobody gets through, but the crew can get off on it"), new Fact("On skates", "one goes a tile farther"), new Fact("With Polarism", "so does everybody else in the tribe")),
       new Section("How to break it", new Words("A unit on it or next to it, with its turn ahead, turns it back into water. Nobody can do it below somebody who would fall in.")),
       new Section("Who brings it", new Cards([new Link(IdOf(TroopType.Mooni)), new Link(IdOf(TroopType.Gaami))])),
       new Section("What fits there", new Cards([new Link(IdOf(BuildingType.Outpost)), new Link(IdOf(BuildingType.IceBank)), new Link(IdOf(BuildingType.IceTemple))], Small: true)));

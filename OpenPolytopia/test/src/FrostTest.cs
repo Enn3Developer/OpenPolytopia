@@ -287,8 +287,8 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestAnIceBankSaysWhatIsMissing() {
     // Three numbers, and not a word more than that.
-    ReadBank(ME, 33).ShouldBe(("Ice Bank | Level 1 | 13/20 | +2", "Ice Bank: Level 1, 13/20 frozen"));
-    ReadBank(ME, 40).ShouldBe(("Ice Bank | Level 2 | 0/20 | +4", "Ice Bank: Level 2, 0/20 frozen"));
+    ReadBank(ME, 33).ShouldBe(("Ice Bank | Level 1 | 13/20 | +2", "Ice Bank: Level 1"));
+    ReadBank(ME, 40).ShouldBe(("Ice Bank | Level 2 | 0/20 | +4", "Ice Bank: Level 2"));
     ReadBank(ME, 640).ShouldBe(("Ice Bank | Level 30 | +60", "Ice Bank: Level 30"), "There is no next level");
     // The books of the others are closed.
     ReadBank(ENEMY, 0).Card.ShouldNotContain("/20");

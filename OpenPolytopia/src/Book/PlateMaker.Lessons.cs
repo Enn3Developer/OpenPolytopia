@@ -64,6 +64,13 @@ internal sealed partial class PlateMaker {
       case Lessons.COMPANY:
         return On(" ").Put("tokens/face_laugh", 0, 0, -0.70f, 0.20f, 52f, 2.4f, 0.42f).Put("tokens/face_wow", 0, 0, 0.20f, -0.70f, 38f, 2.4f, 0.42f).Put("tokens/heart", 0, 0, 0.50f, 0.50f, 45f, 1.7f, 0.32f)
           .Put("table/meeples", 0, 0, -0.35f, 1.00f, 20f, 1.1f).Put("table/coins", 0, 0, 1.05f, -0.25f, 20f, 0.8f);
+      case Lessons.HOUSE:
+        return On(" ").Put("table/cards", 0, 0, -0.55f, -0.55f, 45f, 1.15f).Put("tokens/coin", 0, 0, -0.95f, 0.45f, 52f, 2.2f, 0.40f).Put("tokens/crown", 0, 0, 0.45f, -0.95f, 38f, 2.2f, 0.40f).Put("tokens/map", 0, 0, 0.55f, 0.55f, 45f, 2.2f, 0.40f)
+          .Put("table/meeples", 0, 0, -0.45f, 1.15f, 20f, 1f).Put("table/coins", 0, 0, 1.25f, -0.15f, 20f, 0.75f);
+      case Lessons.SET:
+        return On(" ").Put("table/turntable", 0, 0, -0.32f, -0.32f, size: 1.05f).Unit(TroopType.Warrior, 0, 0, FACING, dx: -0.32f, dz: -0.32f, up: 0.16f, size: 1.2f)
+          .Put("table/paint_pot", 0, 0, -0.55f, 0.95f, size: 1.15f).Put("table/paint_pot", 0, 0, 0.35f, 0.85f, size: 1.15f, tint: Color.FromHtml("#F2B02E")).Put("table/paint_pot", 0, 0, 0.95f, 0.15f, size: 1.15f, tint: Color.FromHtml("#E03A46"))
+          .Put("table/brush", 0, 0, 0.72f, 0.72f, 100f, 0.8f, 0.05f, color);
       default:
         return On(" ").Put("table/mug", 0, 0, -0.75f, -0.45f, 200f, 0.9f).Put("table/cards", 0, 0, 0.75f, -0.75f, 30f, 0.9f).Put("table/meeples", 0, 0, -0.35f, 0.75f, 20f, 1.15f).Put("table/die", 0, 0, 0.55f, 0.35f, 34f, 0.9f)
           .Put("tokens/hourglass", 0, 0, 0.05f, -0.15f, 45f, 2.4f, 0.46f).Put("table/coins", 0, 0, 1.15f, -0.05f, 20f, 0.8f);
