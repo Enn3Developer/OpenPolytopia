@@ -36,6 +36,10 @@ public sealed class PieceModel {
   /// </summary>
   public float Footprint => _footprint ??= Measure(FEET) is > SMALLEST_FOOT and var feet ? feet : Measure(float.PositiveInfinity) * HOVERING;
 
+  private Aabb? _box;
+  /// <summary>The box around all of it.</summary>
+  public Aabb Box => _box ??= Parts.Select(part => part.Transform * part.Mesh.GetAabb()).Aggregate((one, other) => one.Merge(other));
+
   /// <summary>How low feet are, and how small: the tip of a tail that hangs down isn't one.</summary>
   private const float FEET = 0.075f, SMALLEST_FOOT = 0.05f, HOVERING = 0.75f;
 

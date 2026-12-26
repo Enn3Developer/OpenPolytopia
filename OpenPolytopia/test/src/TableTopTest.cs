@@ -43,6 +43,30 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
     }
   }
 
+  /// <summary>Whatever stands on the cloth darkens it around its feet, and the less so the higher it is in the air. What only lies on something else doesn't.</summary>
+  [Test]
+  public void TestThingsTouchTheCloth() {
+    static List<MeshInstance3D> ShadesOf(TableThing thing) => [.. thing.GetChildren().OfType<MeshInstance3D>()];
+    static float ShareOf(MeshInstance3D shade) => shade.GetInstanceShaderParameter("share").AsSingle();
+    WithTable(_anyDay, 14, (table, _) => {
+      var things = ThingsOn(table);
+      // The cat has another head for when it's awake.
+      foreach (var thing in things) ShadesOf(thing).Exists(shade => ShareOf(shade) > 0.95f).ShouldBeTrue($"{thing.Name} floats");
+      ShadesOf(things.OfType<CompassThing>().Single()).Count.ShouldBe(1, "The needle is far above the cloth");
+    });
+    var cup = new Refreshment(_models, Drink.Espresso);
+    TestScene.AddChild(cup);
+    try {
+      cup.Arrive();
+      var shade = ShadesOf(cup).Single();
+      ShareOf(shade).ShouldBe(0f, 0.01f, "It comes from above");
+      for (var i = 0; i < 90 && cup.IsProcessing(); i++) cup._Process(FRAME);
+      ShareOf(shade).ShouldBe(1f, 0.01f);
+      shade.Position.Y.ShouldBe(0.004f, 0.0001f);
+    }
+    finally { cup.Free(); }
+  }
+
   private static List<TableThing> ThingsOn(TableTop table) => [.. table.GetChildren().OfType<TableThing>()];
 
   private static IEnumerable<Vector3> Corners(TableThing thing) => Enumerable.Range(0, 8).Select(i => thing.Transform * thing.Body.GetEndpoint(i));
