@@ -45,10 +45,22 @@ public static class MySet {
   /// Somebody has come in: their server says what it knows about their pieces. Returns what it doesn't know yet, if there is anything.
   /// </summary>
   internal static (Kit Kit, long ChangedAt)? Meet(Profile profile, Kit known, long changedAt) {
-    _owner = OwnerOf(profile);
-    var mine = Load(_owner);
+    var owner = OwnerOf(profile);
     // A new account of somebody who has another one already: they don't have to begin from bare wood.
-    if (mine == null && changedAt == 0) mine = Newest();
+    return Meet(owner, Load(owner) ?? (changedAt == 0 ? Newest() : null), known, changedAt);
+  }
+
+  /// <summary>
+  /// Somebody else sits down at the same computer, or its owner is back: from now on it's about their pieces. What the owner has painted is
+  /// none of their business, however bare their own wood is.
+  /// </summary>
+  /// <param name="seat">Who sits there now, as if it was a profile of this computer.</param>
+  /// <param name="known">What the server knows about their pieces.</param>
+  /// <param name="changedAt">Since when.</param>
+  internal static (Kit Kit, long ChangedAt)? SitDown(Profile seat, Kit known, long changedAt) => Meet(OwnerOf(seat), Load(OwnerOf(seat)), known, changedAt);
+
+  private static (Kit Kit, long ChangedAt)? Meet(string owner, (Kit Kit, long ChangedAt)? mine, Kit known, long changedAt) {
+    _owner = owner;
     var isOurs = mine is { } set && set.ChangedAt > changedAt;
     _set = isOurs ? mine : (known, changedAt);
     if (_set.Value.ChangedAt > 0) Keep(_set.Value.Kit, _set.Value.ChangedAt);

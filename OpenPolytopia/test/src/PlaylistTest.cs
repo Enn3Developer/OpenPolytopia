@@ -3,6 +3,7 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Chickensoft.GoDotTest;
 using Common;
 using Godot;
@@ -167,6 +168,28 @@ public class PlaylistTest(Node testScene) : TestClass(testScene) {
         band.Skip();
         Hurry();
         titles[^1].ShouldNotBe("Bear With Me");
+
+        // At a shared computer it's the turn of the other one: the band doesn't begin anew.
+        band.Welcome([TribeType.Kickoo, TribeType.Bardur]);
+        band.Company[0].ShouldBe(TribeType.Kickoo);
+        typeof(MusicPlayer).GetField("_opening", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(band).ShouldBeNull();
+        band.Welcome([TribeType.Zebasi, TribeType.Bardur]);
+        band.Skip();
+        Hurry();
+        titles[^1].ShouldBe("Sunburn Season", "This is another match");
+
+        // There is only one record for a war, but somebody wants to hear something else.
+        band.Play(Mood.War);
+        Hurry();
+        titles[^1].ShouldBe("Splinters");
+        for (var i = 0; i < 6; i++) {
+          var last = titles[^1];
+          band.Skip();
+          Hurry();
+          titles[^1].ShouldNotBe(last);
+          titles[^1].ShouldNotBeOneOf("Last Piece Standing", "Back in the Box");
+        }
+        band.Play(Mood.Match);
 
         // Whoever has asked for a record hears all of it, whatever happens on the board, unless it's the end.
         band.PutOn(Records.Find("sand_in_the_dice")!);

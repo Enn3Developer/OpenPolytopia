@@ -97,9 +97,7 @@ public partial class GameServer {
     var troops = new TroopManager(saved.Game.GridSize);
     troops.RegisterTroops(_gameData.TroopsSerializedData);
     var game = Game.Restore(saved.Game, troops, _gameData.Tribes, _gameData.Buildings, _gameData.TechTreeDefinition);
-    var session = new GameSession(saved.Id, game, saved.Accounts, saved.Names) {
-      Name = saved.Name ?? "", Day = saved.Day, Paints = saved.Paints ?? [], Kits = saved.Kits ?? [], CityNames = saved.CityNames ?? []
-    };
+    var session = new GameSession(saved.Id, game, saved.Accounts, saved.Names, saved.Paints, saved.Kits, saved.CityNames) { Name = saved.Name ?? "", Day = saved.Day };
     session.ResumeRecording(saved.Recording, saved.ReplayFrames);
     if (saved.Clock != null) session.Clock = TurnClock.FromSnapshot(saved.Clock);
     else if (!game.Over) {
@@ -111,8 +109,12 @@ public partial class GameServer {
     return session;
   }
 
+  /// <summary>
+  /// The match that somebody is talking about. Only whoever plays in it takes it: what was taken goes back to its row when something goes wrong,
+  /// and nobody else may do that to a match.
+  /// </summary>
   private GameSession? FindSession(ulong id, uint accountId) {
-    if (_gameManager[id] is { } active) return active;
+    if (_gameManager.Look(id) is { } active) return active.PlayerIdOfAccount(accountId) == 0 ? active : _gameManager[id];
     if (_store.LoadCompletedGame(id, accountId) is not { } json) return null;
     var session = RestoreSession(Read<SavedSession>(json));
     return session.Game.Over ? session : throw new InvalidDataException("Archived game is still active");

@@ -239,6 +239,7 @@ public partial class ClientGameState : IMatch {
         _cityPositions[(uint)newTile.City] = position;
     }
 
+    foreach (var city in update.CityNames) _cityNames[city.Index] = city.Name;
     _sensedRuins = [.. update.SensedRuins];
     ReadHints(update.HeldTiles, update.UnseenUnits);
     UpdatePlayers(update.Players);
@@ -393,6 +394,9 @@ public partial class ClientGameState : IMatch {
 
   public string CityNameAt(Vector2I pos) => _cityNames.TryGetValue(Grid.GridPositionToIndex(pos), out var name) ? name : FirstNameAt(pos);
 
+  /// <summary>The cities that somebody has given another name, by their tiles.</summary>
+  public IReadOnlyDictionary<uint, string> NewNames => _cityNames;
+
   /// <summary>What a city was called before somebody had a better idea.</summary>
   public string FirstNameAt(Vector2I pos) => CityNames.NameFor(Grid[pos].Biome, (uint)Grid[pos].City, GameId);
 
@@ -518,7 +522,7 @@ public partial class ClientGameState : IMatch {
     var tribe = player != null ? (TribeType)player.Tribe : TribeType.Imperius;
     if (!_tribeTrees.TryGetValue(tribe, out var definition))
       _tribeTrees[tribe] = definition = TechTreeDefinition.ForTribe(_tribes[tribe]);
-    var tree = new TechTree(definition);
+    var tree = new TechTree(definition) { IsCheap = House.Has(HouseRules.CheapLessons) };
     foreach (var techId in known) tree.Research(techId);
     _techTrees[playerId] = (known.Count, tree);
     return tree;

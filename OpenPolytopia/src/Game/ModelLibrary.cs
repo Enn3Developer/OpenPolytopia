@@ -85,7 +85,11 @@ public sealed class ModelLibrary {
   private static readonly Dictionary<TroopType, string> _unitFiles = Enum.GetValues<TroopType>().ToDictionary(t => t, t => "units/" + SnakeCase(t.ToString()));
   private static readonly Dictionary<TribeType, string> _tribeFiles = Enum.GetValues<TribeType>().ToDictionary(t => t, t => t.ToString().ToLowerInvariant());
 
+  private const string SCENERY = "res://assets/materials/paint_scenery.tres";
+  private static readonly StringName _wood = "wood";
+
   private readonly Dictionary<string, PieceModel> _models = [];
+  private readonly Dictionary<Color, Material> _woods = [];
 
   public PieceModel this[string name] {
     get {
@@ -94,7 +98,19 @@ public sealed class ModelLibrary {
     }
   }
 
-  public void Clear() => _models.Clear();
+  public void Clear() {
+    _models.Clear();
+    _woods.Clear();
+  }
+
+  /// <summary>The paint of the scenery for something with a rim of another wood. Null when it's walnut, like everything else.</summary>
+  public Material? SceneryOf(Color? wood) {
+    if (wood is not { } color) return null;
+    if (_woods.TryGetValue(color, out var paint)) return paint;
+    var (other, linear) = ((ShaderMaterial)GD.Load<ShaderMaterial>(SCENERY).Duplicate(), color.SrgbToLinear());
+    other.SetShaderParameter(_wood, new Vector3(linear.R, linear.G, linear.B));
+    return _woods[color] = other;
+  }
 
   /// <summary>File name used by everything that comes in one version per tribe.</summary>
   public static string TribeFile(TribeType tribe) => _tribeFiles.GetValueOrDefault(tribe, "imperius");

@@ -109,7 +109,7 @@ how many news there are; then come the match as they left it, the news one by on
 play them out. This is only kept in memory, up to 400 news each: after a restart, or a longer absence, it begins again.
 
 `RenameCityPacket` gives a city of one's own another name, up to 16 letters; an empty one gives it back the first. `CityRenamedPacket` tells it to
-everybody who knows where the city is, and the others find it out when they get there.
+everybody who knows where the city is, and the others find it out when they get there (`GameUpdate.CityNames`).
 
 `ReactionPacket` throws a token (`Reaction`) that everybody at the table sees, one every 1.2 seconds at most. `HurryPacket` tells
 the bots to play as fast as they can until it's the turn of a person; it only counts when nobody else would miss something.

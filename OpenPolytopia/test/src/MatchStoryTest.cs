@@ -343,9 +343,12 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
       state.Troops[new Vector2I(2, 2)].IsValid().ShouldBeFalse();
       Labels(replay).ShouldContain("Alice wins the match!");
 
-      // From any moment, forwards or backwards, the board is always the right one.
+      // From any moment, forwards or backwards, the board is always the right one, and what was in the air a moment ago is gone.
+      var board = replay.GetNode<BoardRenderer>("ReplayTable/BoardRenderer");
+      board.SpawnBurst(at, Colors.Gold);
       typeof(ReplayOverlay).GetMethod("Seek", ANY)!.Invoke(replay, [3]);
       replay._Process(0.001);
+      board.GetNode("Effects").GetChildCount().ShouldBe(0);
       state.Turn.ShouldBe(2u);
       state.Troops[new Vector2I(3, 3)].Player.ShouldBe(ME);
       state.Troops[at].IsValid().ShouldBeFalse();

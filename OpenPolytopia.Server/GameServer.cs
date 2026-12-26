@@ -185,7 +185,7 @@ public partial class GameServer : IDisposable {
     _dispatcher.Register<GetGameStatePacket>((c, p) => {
       if (TryResolveSession(c, p.GameId, out var s, out var playerId, out var check))
         SendTo(c.Id, s.BuildState(playerId));
-      else if (_gameManager[p.GameId] is { } specSession && specSession.IsSpectator(c.Id))
+      else if (_gameManager.Look(p.GameId) is { } specSession && specSession.IsSpectator(c.Id))
         SendTo(c.Id, specSession.BuildSpectatorState());
       else
         SendTo(c.Id, new GameStatePacket { Result = check, GameId = p.GameId });
@@ -225,9 +225,7 @@ public partial class GameServer : IDisposable {
       });
     OnSimpleAction<ResearchTechPacket>(p => p.GameId, p => p.ExpectedTurn, r => new ResearchTechResponsePacket { Result = r },
       (s, pid, p) => p.TechId.Length > 128 ? GameActionResult.TechNotFound : s.Game.ResearchTech(pid, p.TechId),
-      // Opponents have to find out on their own.
-      (s, pid, p, viewerId, update) => viewerId == 0 || viewerId == pid || s.KnowsLessonsOf(viewerId, pid)
-        ? new TechResearchedPacket { GameId = p.GameId, PlayerId = (uint)pid, TechId = p.TechId, Update = update } : null);
+      (s, pid, p, viewerId, update) => s.TellOfLesson(pid, p.TechId, viewerId, update));
     OnSimpleAction<BuildPacket>(p => p.GameId, p => p.ExpectedTurn, r => new BuildResponsePacket { Result = r },
       (s, pid, p) => s.Game.Build(pid, p.Position, (BuildingType)p.Building).Result,
       (s, pid, p, viewerId, update) => viewerId == 0 || viewerId == pid || s.HasExplored(viewerId, p.Position)
@@ -395,7 +393,7 @@ public partial class GameServer : IDisposable {
   }
 
   private void ManageSpectateGame(NetworkConnection c, SpectateGamePacket p) {
-    var session = _gameManager[p.GameId];
+    var session = _gameManager.Look(p.GameId);
     if (session == null) {
       SendTo(c.Id, new GameStatePacket { GameId = p.GameId, Result = GameActionResult.GameNotFound });
       return;
@@ -414,7 +412,7 @@ public partial class GameServer : IDisposable {
   }
 
   private void ManageStopSpectate(NetworkConnection c, StopSpectatePacket p) {
-    var session = _gameManager[p.GameId];
+    var session = _gameManager.Look(p.GameId);
     var result = session == null ? GameActionResult.GameNotFound
       : session.RemoveSpectator(c.Id) ? GameActionResult.Ok
       : GameActionResult.NotInGame;
@@ -562,10 +560,13 @@ public partial class GameServer : IDisposable {
   }
   /// <summary>Whoever can see a city hears what it's called now; the others will, when they get there.</summary>
   private void ManageRenameCity(NetworkConnection c, RenameCityPacket p) {
-    var name = p.Name.Length <= CityNames.LONGEST * 4 ? p.Name.Trim() : p.Name;
-    var result = ResolveMember(c, p.GameId, out var session, out var playerId);
-    if (result == GameActionResult.Ok) result = session!.RenameCity(playerId, p.Position, name);
-    var news = new CityRenamedPacket { Result = result, GameId = p.GameId, PlayerId = (uint)playerId, Position = p.Position, Name = name };
+    // Some spaces around a name are no reason to say no, but nobody reads a whole book to find that out.
+    var name = p.Name.Length <= CityNames.LONGEST * 4 ? p.Name.Trim() : null;
+    var (session, playerId) = ((GameSession?)null, 0);
+    var result = name == null ? GameActionResult.InvalidParameters : ResolveMember(c, p.GameId, out session, out playerId);
+    if (result == GameActionResult.Ok) result = session!.RenameCity(playerId, p.Position, name!);
+    // A name that was refused doesn't go back: it might not even fit in the answer.
+    var news = new CityRenamedPacket { Result = result, GameId = p.GameId, PlayerId = (uint)playerId, Position = p.Position, Name = result == GameActionResult.Ok ? name! : "" };
     if (result != GameActionResult.Ok) {
       SendTo(c.Id, news);
       return;

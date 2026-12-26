@@ -95,15 +95,53 @@ public class HiddenLandTest {
     game.Troops[_here].Hp.ShouldBe(health);
   }
 
+  [Fact]
+  public void TestWhereTheOthersHaveBeenIsTheirOwnBusiness() {
+    var (near, far) = (P(4, 4), P(5, 4));
+    var game = Clouded();
+    Forget(game, 2, _here);
+    uint[] hint = [(game.Grid.GridPositionToIndex(_here) << 16) | 0b10u];
+    game.Troops.SpawnTroop(_here, 1, 0, TroopType.Archer);
+    game.UnseenUnits(1).ShouldBeEmpty("There is nobody to shoot at");
+    game.Troops.SpawnTroop(far, 2, 0, TroopType.Warrior);
+    game.UnseenUnits(1).ShouldBeEmpty("An arrow doesn't get there");
+    game.Troops.MoveTroop(far, near);
+    game.UnseenUnits(1).ShouldBe(hint);
+
+    // Somebody who can't be seen would give away that they are there.
+    Forget(game, 1, near);
+    game.UnseenUnits(1).ShouldBeEmpty();
+    game[1]!.ExploredTiles.Add(game.Grid.GridPositionToIndex(near));
+    game.UnseenUnits(1).ShouldBe(hint);
+    game.Troops.DeleteTroop(near);
+    game.Troops.SpawnTroop(near, 2, 0, TroopType.Cloak);
+    game.IsTroopHiddenFrom(1, near).ShouldBeTrue();
+    game.UnseenUnits(1).ShouldBeEmpty();
+  }
+
+  /// <summary>Orders to all the tiles of the map, one after the other, would tell where everybody lives.</summary>
+  [Fact]
+  public void TestNobodyFindsACityByTrying() {
+    var game = Clouded();
+    var (theirs, field) = (CapitalPos(game, 2), P(3, 4));
+    GameActionResult[] Ask(Vector2I at) => [game.TrainTroop(1, at, TroopType.Warrior), game.ChooseCityReward(1, at, 0)];
+    Ask(theirs).ShouldAllBe(answer => answer == GameActionResult.CityNotOwned);
+    Ask(field).ShouldAllBe(answer => answer == GameActionResult.NotACity);
+
+    Forget(game, 1, theirs, field);
+    foreach (var place in new[] { theirs, field }) Ask(place).ShouldBe(Ask(P(-1, 0)), $"{place} might as well not exist");
+  }
+
   /// <summary>What the fog hides gets to those it matters to, and in one piece.</summary>
   [Fact]
   public void TestHintsTravel() {
-    var update = new GameUpdate { HeldTiles = [3, 77], UnseenUnits = [(12u << 16) | 5u] };
+    var update = new GameUpdate { HeldTiles = [3, 77], UnseenUnits = [(12u << 16) | 5u], CityNames = [new CityName { Index = 40, Name = "Pizzaville" }] };
     var bytes = new System.Collections.Generic.List<byte>();
     update.Serialize(bytes);
     var (read, index) = (new GameUpdate(), 0u);
     read.Deserialize([.. bytes], ref index);
     (index, read.HeldTiles.Length).ShouldBe(((uint)bytes.Count, 2));
     read.UnseenUnits.ShouldBe(update.UnseenUnits);
+    (read.CityNames.Single().Index, read.CityNames.Single().Name).ShouldBe((40u, "Pizzaville"));
   }
 }

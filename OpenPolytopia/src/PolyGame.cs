@@ -176,13 +176,14 @@ public partial class PolyGame : Node3D {
       return;
     }
 
-    if (Act(Shortcuts.Meant(key))) {
+    var meant = Shortcuts.Meant(key);
+    if (Act(meant)) {
       GetViewport().SetInputAsHandled();
       return;
     }
     switch (key.Keycode) {
-      // Many are used to these from other games.
-      case Key.Tab or Key.N:
+      // Many are used to these from other games. Whoever has given them something else to do means that.
+      case Key.Tab or Key.N when meant == null:
         FocusNextUnactedUnit();
         GetViewport().SetInputAsHandled();
         break;
@@ -360,6 +361,7 @@ public partial class PolyGame : Node3D {
         oldStatuses[i] = idx < _state.TroopStatuses.Length ? _state.TroopStatuses[idx] : (byte)0;
         oldExplored[i] = _state.IsTileExplored(_state.Grid.IndexToGridPosition(idx));
       }
+      var oldNames = _state.NewNames.ToDictionary();
 
       _state.LoadState(packet, _network.PlayerId);
 
@@ -373,6 +375,7 @@ public partial class PolyGame : Node3D {
             _state.Troops[idx].Raw != oldTroops[i] ||
             newOverlay != oldOverlays[i] ||
             newStatus != oldStatuses[i] ||
+            _state.NewNames.GetValueOrDefault(idx) != oldNames.GetValueOrDefault(idx) ||
             _state.IsTileExplored(pos) != oldExplored[i]) {
           changed.Add(idx);
         }

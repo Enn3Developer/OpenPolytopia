@@ -12,8 +12,11 @@ using OpenPolytopia.Common.Gameplay;
 /// more until the scaffold falls apart. A workshop that has got more to do pulls itself together, and jumps up one size larger.
 /// </summary>
 public partial class BoardRenderer {
-  /// <summary>What there is to do: something new, something that only has to be planted, a road, or another size of what is already there.</summary>
-  private enum Job { Build, Plant, Pave, Resize }
+  /// <summary>
+  /// What there is to do: something new, something that only has to be planted, a road, algae on the water, or another size of what is already
+  /// there.
+  /// </summary>
+  private enum Job { Build, Plant, Pave, Spread, Resize }
 
   /// <summary>A tile that somebody is working on.</summary>
   /// <param name="Start">Since when, on <see cref="_clock"/>.</param>
@@ -33,8 +36,8 @@ public partial class BoardRenderer {
   private const float SQUEEZE = 0.15f, WOBBLE = 0.75f;
 
   private readonly Dictionary<uint, Work> _working = [];
-  /// <summary>How tall and how wide a building, or a road, is now compared with what it's going to be, on the tile that is being laid.</summary>
-  private (float Tall, float Wide, bool IsRoad)? _stretch;
+  /// <summary>How tall and how wide a building, or whatever lies flat like a road, is now compared with what it's going to be, on the tile that is being laid.</summary>
+  private (float Tall, float Wide, bool IsFlat)? _stretch;
   /// <summary>What that does to a piece of the building that is being laid.</summary>
   private Transform3D? _rise;
   /// <summary>Where the last building that has been laid stands, and its size.</summary>
@@ -51,16 +54,17 @@ public partial class BoardRenderer {
   public bool PutUp(Vector2I tile, BuildingType what) {
     if (_lastState is not { } state || !state.IsInside(tile)) return false;
     if (what is BuildingType.Road or BuildingType.Bridge) return state.Grid[tile].Roads && StartWork(state, tile, new Work(_clock, Job.Pave));
+    if (what == BuildingType.Algae) return state.GetOverlay(tile) == TileOverlay.Algae && StartWork(state, tile, new Work(_clock, Job.Spread));
     return Construction.TypeAt(state, tile) == what && StartWork(state, tile, new Work(_clock, IsPlanted(what) ? Job.Plant : Job.Build));
   }
 
   /// <summary>What comes out of the ground, and needs neither planks nor a mallet.</summary>
   private static bool IsPlanted(BuildingType type) =>
-    type is BuildingType.Farm or BuildingType.Fungi or BuildingType.Algae or BuildingType.Mycelium or BuildingType.AquaFarm or BuildingType.Atoll;
+    type is BuildingType.Farm or BuildingType.Fungi or BuildingType.Mycelium or BuildingType.AquaFarm or BuildingType.Atoll;
 
   /// <summary>How long it takes until whatever is being built on a tile is as tall as it's going to be.</summary>
   private float TimeLeft(uint index) => _working.TryGetValue(index, out var work)
-    ? Mathf.Max(0f, (float)(work.Start - _clock) + (work.Job switch { Job.Build => DONE + (JUMP * 0.6f), Job.Plant => PLANT_TIME * 0.6f, Job.Pave => PAVE_TIME * 0.5f, _ => 0f })) : 0f;
+    ? Mathf.Max(0f, (float)(work.Start - _clock) + (work.Job switch { Job.Build => DONE + (JUMP * 0.6f), Job.Plant => PLANT_TIME * 0.6f, Job.Pave or Job.Spread => PAVE_TIME * 0.5f, _ => 0f })) : 0f;
 
   /// <summary>Lets a workshop get larger or smaller.</summary>
   /// <param name="tile">Where it is.</param>
@@ -76,9 +80,19 @@ public partial class BoardRenderer {
     if (Pace >= BLUR || !IsShown(state, tile) || _turning.ContainsKey(index) || _diving.ContainsKey(index) || _shivering.ContainsKey(index)) return false;
     _working[index] = work;
     SetProcess(true);
+    if (!_laysSoon) Callable.From(LayNow).CallDeferred();
+    _laysSoon = true;
+    return true;
+  }
+
+  /// <summary>Whether everything has to be laid again before anybody sees it: once, however many sites have been opened at the same moment.</summary>
+  private bool _laysSoon;
+
+  private void LayNow() {
+    if (!IsInstanceValid(this) || !_laysSoon || _lastState is not { } state) return;
+    _laysSoon = false;
     RebuildScenery(state);
     LayMovingThings(state);
-    return true;
   }
 
   /// <summary>Goes on with the building sites. Returns whether one of them is done.</summary>
@@ -91,7 +105,7 @@ public partial class BoardRenderer {
     }
     _turningScratch.Clear();
     foreach (var (index, work) in _working) {
-      if (_clock >= work.Start + (work.Job switch { Job.Build => CLEARED, Job.Plant => PLANT_TIME, Job.Pave => PAVE_TIME, _ => SQUEEZE + WOBBLE })) _turningScratch.Add(index);
+      if (_clock >= work.Start + (work.Job switch { Job.Build => CLEARED, Job.Plant => PLANT_TIME, Job.Pave or Job.Spread => PAVE_TIME, _ => SQUEEZE + WOBBLE })) _turningScratch.Add(index);
     }
     foreach (var index in _turningScratch) _working.Remove(index);
     return _turningScratch.Count > 0;
@@ -103,7 +117,7 @@ public partial class BoardRenderer {
     (Job.Build, < 4) => PoleLands(beat),
     (Job.Build, < 4 + BLOWS) => FIRST_BLOW + ((beat - 4) * NEXT_BLOW),
     (Job.Build, 4 + BLOWS) => COLLAPSE + 0.20f,
-    (Job.Pave or Job.Plant, 0) => 0f,
+    (Job.Pave or Job.Plant or Job.Spread, 0) => 0f,
     (Job.Resize, 0) => SQUEEZE,
     _ => null,
   };
@@ -130,6 +144,10 @@ public partial class BoardRenderer {
         OnSprout?.Invoke();
         Throw("fx/dust", place, 7, 0.70f, [Colors.White], 0.45f, gravity: 0.35f, lift: 0.30f);
         break;
+      case Job.Spread:
+        OnSprout?.Invoke();
+        Splash(place, 9, 0.85f);
+        break;
       case Job.Pave:
         OnHammer?.Invoke();
         Throw("fx/dust", place, 7, 0.75f, [Colors.White], 0.50f, gravity: 0.35f, lift: 0.30f);
@@ -151,7 +169,7 @@ public partial class BoardRenderer {
     var t = (float)(_clock - work.Start);
     _pose = new Pose(Transform3D.Identity, AGES, CarriesAll: true);
     var (tall, wide) = SizeOf(work, t);
-    _stretch = (tall, wide, work.Job == Job.Pave);
+    _stretch = (tall, wide, work.Job is Job.Pave or Job.Spread);
     _yard = (site.Top, 1f);
     BuildTile(site);
     _stretch = null;
@@ -161,11 +179,15 @@ public partial class BoardRenderer {
     LayMallet(site.Owner, t);
   }
 
-  /// <summary>Lays a building, as tall as it is at this moment, and remembers where; or a road.</summary>
-  private void LayRising(in Site site, Vector3 spot, float size, Action lay, bool isRoad = false) {
+  /// <summary>Whether that is what is going on right now on the tile that is being laid.</summary>
+  private bool IsUnder(Job job, in Site site) =>
+    _stretch != null && _working.TryGetValue(site.State.Grid.GridPositionToIndex(site.Pos), out var work) && work.Job == job;
+
+  /// <summary>Lays a building, as tall as it is at this moment, and remembers where; or something flat, as wide as it is.</summary>
+  private void LayRising(in Site site, Vector3 spot, float size, Action lay, bool isFlat = false) {
     var foot = site.Top + spot;
-    if (!isRoad) _yard = (foot, size);
-    if (_stretch is { } now && now.IsRoad == isRoad) {
+    if (!isFlat) _yard = (foot, size);
+    if (_stretch is { } now && now.IsFlat == isFlat) {
       if (now.Tall <= 0f) return;
       var scale = new Vector3(now.Wide, Mathf.Max(now.Tall, 0.001f), now.Wide);
       _rise = new Transform3D(Basis.FromScale(scale), foot * (Vector3.One - scale));
@@ -178,6 +200,9 @@ public partial class BoardRenderer {
     switch (work.Job) {
       case Job.Pave:
         return (1f, Mathf.Max(0.001f, SpringUp(t / PAVE_TIME)));
+      case Job.Spread:
+        var part = Mathf.Max(0.001f, SpringUp(t / PAVE_TIME));
+        return (part, part);
       case Job.Plant:
         return (SpringUp(t / PLANT_TIME), 0.9f + (0.1f * Mathf.Min(1f, t / PLANT_TIME)));
       case Job.Resize when t < SQUEEZE:

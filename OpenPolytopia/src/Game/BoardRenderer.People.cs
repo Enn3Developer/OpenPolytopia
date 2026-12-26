@@ -73,6 +73,11 @@ public partial class BoardRenderer {
     _badges?.Expect(index, PeopleOf(now), count, (longest + LAST_LOOK) / Mathf.Max(0.01f, Pace));
   }
 
+  /// <summary>The number on the sign of a city jumps: it has got a level more.</summary>
+  public void CheerCity(Vector2I city) {
+    if (Pace < BLUR && _lastState is { } state && state.IsInside(city)) _badges?.Cheer(state.Grid.GridPositionToIndex(city));
+  }
+
   private static Vector3 DoorOf(Vector2I city) => TileOrigin(city) + new Vector3(-0.02f, LAND_TOP_Y + PLAZA_Y + 0.10f, -0.02f);
 
   /// <summary>All the people that a city has ever had, those who made it grow included.</summary>

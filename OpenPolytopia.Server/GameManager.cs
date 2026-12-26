@@ -11,6 +11,8 @@ public class GameManager {
   /// <summary>All the matches, to look at them. To change one, take it by its id: otherwise nobody saves it.</summary>
   public IReadOnlyCollection<GameSession> Sessions => _sessions.Values;
   public GameSession? this[ulong id] => _sessions[id];
+  /// <summary>A match to look at. What isn't saved with it, like who is watching, can change as well.</summary>
+  public GameSession? Look(ulong id) => _sessions.Look(id);
   internal void Restore(GameSession session) {
     if (!_sessions.TryAdd(session.Id, session)) throw new InvalidDataException("Invalid persisted game id");
   }
@@ -91,10 +93,10 @@ public class GameManager {
 
     // Not everybody comes from a lobby where the paints have been handed out.
     Paints.Settle(lobby.Players);
-    var session = new GameSession(lobby.Id, game, connections, names) {
+    var paints = lobby.Players.Select((player, i) => (Id: i + 1, player.Paint)).ToDictionary(seat => seat.Id, seat => seat.Paint);
+    var kits = lobby.Players.Select((player, i) => (Id: i + 1, player.Kit)).ToDictionary(seat => seat.Id, seat => seat.Kit);
+    var session = new GameSession(lobby.Id, game, connections, names, paints, kits) {
       Name = lobby.Name, Day = day,
-      Paints = lobby.Players.Select((player, i) => (Id: i + 1, player.Paint)).ToDictionary(seat => seat.Id, seat => seat.Paint),
-      Kits = lobby.Players.Select((player, i) => (Id: i + 1, player.Kit)).ToDictionary(seat => seat.Id, seat => seat.Kit),
       Clock = new TurnClock((TurnTimerMode)lobby.TimerMode, game.Players.Select(p => p.Id))
     };
     session.Clock.Begin(game.CurrentPlayer, startedAt ?? DateTimeOffset.UtcNow);

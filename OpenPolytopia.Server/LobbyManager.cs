@@ -249,15 +249,16 @@ public class LobbyManager {
   }
 
   /// <summary>
-  /// Somebody has painted their set again. Where they sit they get their new favorite, if nobody has taken it in the meantime. Returns the tables
-  /// that look different now.
+  /// Somebody has painted their set again. Where they sit they get their new favorite, if nobody has taken it in the meantime; as long as it's
+  /// still the old one, what they have chosen for a table stays. Returns the tables that look different now.
   /// </summary>
   public List<LobbyData> Repaint(uint playerId, Kit kit) {
     var tables = _lobbies.Take(lobby => lobby[playerId] != null && !lobby.Starting);
     foreach (var lobby in tables) {
       var player = lobby[playerId]!;
+      var isNewFavorite = kit.Paint != 0 && kit.Paint != player.Kit.Paint;
       player.Kit = kit;
-      if (kit.Paint != 0 && !lobby.Players.Any(other => other != player && !other.IsBot && Paints.AreAlike(other.Paint, kit.Paint))) player.Paint = kit.Paint;
+      if (isNewFavorite && !lobby.Players.Any(other => other != player && !other.IsBot && Paints.AreAlike(other.Paint, kit.Paint))) player.Paint = kit.Paint;
       Paints.Settle(lobby.Players);
     }
     return tables;

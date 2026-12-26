@@ -228,7 +228,7 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
   private Control Title() {
     var name = Ui.Text("The Rulebook", "Display", align: HorizontalAlignment.Center).Sized(52);
     var words = Ui.Paragraph("Keep it by the board. It doesn't mind crumbs.", align: HorizontalAlignment.Center).Sized(18);
-    var hint = Ui.Row(8, Ui.Pill("F1", UiTheme.Walnut), Ui.Text("or"), Ui.Pill("?", UiTheme.Walnut), Ui.Text("open it wherever you are")).Centered();
+    var hint = Ui.Row(8, Ui.Pill(Shortcuts.NameOf(Shortcut.Rulebook), UiTheme.Walnut), Ui.Text("or"), Ui.Pill("?", UiTheme.Walnut), Ui.Text("open it wherever you are")).Centered();
     return Ui.Column(10, new Control { CustomMinimumSize = new Vector2(0f, 6f) }, Ui.Picture(PortraitStudio.Wordmark(), 0f, 70f), name, Ui.Picture(_plates.Cover(), 0f, 200f).Tall(), words, hint);
   }
 

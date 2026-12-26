@@ -83,6 +83,17 @@ public static class MatchExtensions {
     return tile.Kind == TileKind.Village && tile.City != 0 ? tile.GetCustomData<CityData>() : null;
   }
 
+  /// <summary>
+  /// Whether a city takes orders from a player, and if not, why. About what they haven't seen they only hear that there is no such place:
+  /// otherwise one could find everybody by trying.
+  /// </summary>
+  public static GameActionResult CheckOwnCity(this IMatch match, int playerId, Vector2I position) {
+    var city = match.CityAt(position);
+    if (city is { } own && own.Owner == playerId) return GameActionResult.Ok;
+    if (!match.IsInside(position) || !match.ExploredBy(playerId)(match.Grid.GridPositionToIndex(position))) return GameActionResult.InvalidPosition;
+    return city == null ? GameActionResult.NotACity : GameActionResult.CityNotOwned;
+  }
+
   /// <summary>The most health a troop can have. A ship is as sturdy as whoever is on board.</summary>
   public static uint MaxHpAt(this IMatch match, Vector2I position) {
     var troop = match.Troops[position];

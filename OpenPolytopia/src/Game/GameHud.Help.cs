@@ -40,7 +40,7 @@ public partial class GameHud : IReader {
     ? (state.TribeOf(state.MyPlayerId), state.ColorOf(state.MyPlayerId))
     : (Settings.Instance?.Tribe ?? TribeType.Imperius, MySet.Color);
 
-  private Button RulesButton() => _rulesButton = Ui.IconButton("book", () => Rulebook.Instance?.Open(_subject), "Read about it in the rulebook (F1)");
+  private Button RulesButton() => _rulesButton = Ui.IconButton("book", () => Rulebook.Instance?.Open(_subject), "").TellsKey(Shortcut.Rulebook, "Read about it in the rulebook");
 
   /// <summary>The entry about a tile: the unit on it, or what is on the ground, with the same name that the panel shows.</summary>
   internal static string SubjectAt(ClientGameState state, Vector2I pos, bool ground) {
@@ -71,7 +71,7 @@ public partial class GameHud : IReader {
     Spot.Technologies => _techButton,
     Spot.EndTurn => _endTurnButton,
     Spot.Rulebook => _rulesButton,
-    Spot.Card => _cards.GetChildren().OfType<ActionCard>().FirstOrDefault(card => card.IsAvailable),
+    Spot.Card => _cards.Cards.FirstOrDefault(card => card.IsAvailable),
     _ => null,
   });
 

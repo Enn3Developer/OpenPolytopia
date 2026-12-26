@@ -18,10 +18,32 @@ public partial class BoardRenderer {
   public float Pace { get; set; } = 1f;
   private const float BLUR = 8f;
 
+  /// <summary>What goes on all over the board: nobody takes it away together with a piece.</summary>
+  private readonly List<Tween> _running = [];
+
   private Tween Animate(Node node) {
     var tween = node.CreateTween();
     tween.SetSpeedScale(Pace);
+    if (node == this) {
+      _running.RemoveAll(old => !old.IsValid());
+      _running.Add(tween);
+    }
     return tween;
+  }
+
+  /// <summary>Takes away whatever is still in the air, with everything it was about to do: the board that is laid next is from another moment.</summary>
+  public void Sweep() {
+    EnsureInitialized();
+    foreach (var tween in _running) tween.Kill();
+    _running.Clear();
+    foreach (var thing in _effectsRoot.GetChildren()) {
+      if (thing is Label3D label) {
+        ReleaseLabel(label);
+        continue;
+      }
+      _effectsRoot.RemoveChild(thing);
+      thing.QueueFree();
+    }
   }
 
   // Moving ----------------------------------------------------------------------------------------------------

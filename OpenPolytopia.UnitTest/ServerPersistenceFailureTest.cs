@@ -6,6 +6,54 @@ using Server;
 using Shouldly;
 
 public class ServerPersistenceFailureTest {
+  /// <summary>
+  /// While somebody holds it, it breaks every second time that anybody looks at it. The server looks once before it does something and once
+  /// afterwards, so everything goes wrong when it's already done.
+  /// </summary>
+  private sealed class BrokenClock : TimeProvider {
+    private int _looks;
+    private volatile bool _isHeld;
+    public void Hold(bool isHeld) => (_looks, _isHeld) = (0, isHeld);
+    public override DateTimeOffset GetUtcNow() => _isHeld && Interlocked.Increment(ref _looks) % 2 == 0 ? throw new InvalidOperationException("The clock is broken") : base.GetUtcNow();
+  }
+
+  /// <summary>
+  /// A match that goes back to what was saved last loses what isn't saved: the news for whoever is away, and the past of whoever watches it
+  /// with a delay. Whoever doesn't play in it can't make that happen, whatever they ask for and however badly it ends.
+  /// </summary>
+  [Fact]
+  public async Task TestAStrangerCannotTurnAMatchBack() {
+    var clock = new BrokenClock();
+    await using var server = await TestServer.StartTempAsync(clock);
+    using var match = await server.StartMatchAsync("back_clara", "back_dario");
+    string token;
+    using (var stranger = await server.RegisterAsync("back_mallory")) token = stranger.Token;
+    (await match.A.RequestAsync<MembershipResultPacket>(new LeaveGamePacket { GameId = match.Id })).Result.ShouldBe(GameActionResult.Ok);
+    await match.B.RequestAsync<ChatMessagePacket>(new ChatMessagePacket { GameId = match.Id, Text = "Take your time" });
+
+    var id = match.Id;
+    foreach (var packet in (IPacket[])[
+      new RenameCityPacket { GameId = id, Name = "Mine" }, new ChatMessagePacket { GameId = id, Text = "Hello" }, new MapPingPacket { GameId = id }, new JoinGamePacket { GameId = id },
+      new GetGameStatePacket { GameId = id }, new SpectateGamePacket { GameId = id }, new StopSpectatePacket { GameId = id }, new LeaveGamePacket { GameId = id }, new ResignGamePacket { GameId = id },
+      new HurryPacket { GameId = id }, new ReactionPacket { GameId = id, Reaction = Reaction.Duck }, new AskAdvicePacket { GameId = id }, new EndTurnPacket { GameId = id },
+      new DiplomacyActionPacket { GameId = id, TargetPlayerId = 1 }, new GetEndingPacket { GameId = id }]) {
+      using var stranger = await server.ResumeAsync(token);
+      clock.Hold(true);
+      await stranger.SendAsync(packet);
+      await stranger.ShouldBeDisconnectedAsync();
+      clock.Hold(false);
+
+      await match.A.SendAsync(new JoinGamePacket { GameId = id });
+      (await match.A.ExpectAsync<IPacket>(p => p is MissedPacket or GameStatePacket)).ShouldBeOfType<MissedPacket>($"{packet.GetType().Name} has turned it back").Count.ShouldBe(1u);
+      await match.A.ExpectAsync<ChatMessagePacket>();
+      await match.A.ExpectAsync<GameStatePacket>();
+      await match.A.ExpectAsync<GameStatePacket>();
+      // And once more: she goes away, and he says it again.
+      await match.A.RequestAsync<MembershipResultPacket>(new LeaveGamePacket { GameId = id });
+      await match.B.RequestAsync<ChatMessagePacket>(new ChatMessagePacket { GameId = id, Text = "Take your time" });
+    }
+  }
+
   [Fact]
   public async Task FailedSaveSendsNoSuccessAndRestoresLobbyIdentity() {
     using var db = new TempDatabase();

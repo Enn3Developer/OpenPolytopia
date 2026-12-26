@@ -489,7 +489,40 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     Pencil()!.EmitSignal(BaseButton.SignalName.Pressed);
     All<Button>(hud).Single(button => button.IsVisibleInTree() && button.Text == first).EmitSignal(BaseButton.SignalName.Pressed);
     asked[^1].ShouldBe((_capital, ""));
+
+    // Who gets there later reads the new name, too: it comes with the tile. And who has been away reads it on the sign.
+    string SignOf(Vector2I city) {
+      static object Of(object of, string field) => of.GetType().GetField(field, ANY)!.GetValue(of)!;
+      return ((CityBadge)Of(((System.Collections.IDictionary)Of(Of(board, "_badges"), "_cities"))[state.Grid.GridPositionToIndex(city)]!, "Badge")).Name;
+    }
+    var theirs = state.Grid.GridPositionToIndex(_enemy);
+    state.ApplyUpdate(new GameUpdate { Players = [.. state.Players], Tiles = [new TileUpdate { Index = theirs, Tile = state.Grid[theirs].Raw }], CityNames = [new CityName { Index = theirs, Name = "Soggy Bottom" }] });
+    state.CityNameAt(_enemy).ShouldBe("Soggy Bottom");
+    var packet = BuildPacket();
+    packet.CityNames = [new CityName { Index = theirs, Name = "Upper Crust" }];
+    typeof(PolyGame).GetMethod("ApplyFullState", ANY)!.Invoke(game, [packet]);
+    (SignOf(_enemy), SignOf(_capital)).ShouldBe(("Upper Crust", first));
   });
+
+  /// <summary>Where lessons are cheap nobody sees the full price, or is turned away because of it.</summary>
+  [Test]
+  public void TestLessonsCostLessWhereTheyShould() {
+    List<TechNodeInfo> Lessons(HouseRules house, int coins) {
+      var packet = BuildPacket(me => me.Stars = coins);
+      packet.House = house;
+      var state = new ClientGameState();
+      state.LoadState(packet, ACCOUNT);
+      return [.. state.GetTechTreeForMe().Where(tech => tech is { CanResearch: true, Researched: false }).OrderBy(tech => tech.Id)];
+    }
+    var usual = Lessons(HouseRules.None, 0);
+    usual.Count.ShouldBeGreaterThan(3);
+    foreach (var (full, less) in usual.Zip(Lessons(HouseRules.CheapLessons, 0))) {
+      (less.Id, less.CanAfford).ShouldBe((full.Id, false));
+      less.Cost.ShouldBe(((full.Cost * 2) + 2) / 3, full.Id);
+      less.Cost.ShouldBeLessThan(full.Cost);
+      Lessons(HouseRules.CheapLessons, (int)less.Cost).Single(tech => tech.Id == less.Id).CanAfford.ShouldBeTrue("Whoever has that much can buy it");
+    }
+  }
 
   [Test]
   public void TestSelectedCityShowsItsLand() => WithHost(host => {

@@ -92,7 +92,7 @@ public partial class BoardRenderer {
     else {
       if (tile.Roads) {
         var road = site;
-        LayRising(site, default, 1f, () => LayRoad(road), isRoad: true);
+        LayRising(site, default, 1f, () => LayRoad(road), isFlat: true);
       }
       if (tile.Wonder != Wonder.None) BuildWork(site, Monuments.BuildingOf(tile.Wonder), BuildingSpot(site), BuildingSize(site));
       if (tile.Ruin) BuildRuin(site);
@@ -257,7 +257,14 @@ public partial class BoardRenderer {
       TileOverlay.Spores => "terrain/spores",
       _ => null,
     };
-    if (model != null) Put(site, model, yaw: overlay == TileOverlay.Spores ? 0f : (site.Hash % 4) * 90f);
+    if (model == null) return;
+    var yaw = overlay == TileOverlay.Spores ? 0f : (site.Hash % 4) * 90f;
+    if (!IsUnder(Job.Spread, site)) {
+      Put(site, model, yaw: yaw);
+      return;
+    }
+    var (place, way) = (site, yaw);
+    LayRising(site, default, 1f, () => Put(place, "terrain/algae", yaw: way), isFlat: true);
   }
 
   // Nature --------------------------------------------------------------------------------------------------------------------
@@ -275,6 +282,10 @@ public partial class BoardRenderer {
     switch (resource) {
       case FieldTileModifier.Fruit:
         Stand(site, "fruit/" + site.Biome, spot, 25f + (Chance(site.Hash, 11) * 40f), size);
+        break;
+      case FieldTileModifier.Crop when IsUnder(Job.Plant, site):
+        var (field, corner, width) = (site, spot, size);
+        LayRising(site, spot, size, () => Stand(field, "crops/" + field.Biome, corner, (field.Hash % 4) * 90f, width));
         break;
       case FieldTileModifier.Crop:
         Stand(site, "crops/" + site.Biome, spot, (site.Hash % 4) * 90f, size, shadow: true);
@@ -295,6 +306,18 @@ public partial class BoardRenderer {
 
     var grove = crowded ? _backGrove : _openGrove;
     var count = work != null || site.Tile.Ruin ? 2 : site.Tile.Roads ? 3 : grove.Length;
+    if (work != null || !IsUnder(Job.Plant, site)) LayTrees(site, grove, count);
+    else {
+      var (forest, trees, many) = (site, grove, count);
+      LayRising(site, default, 1f, () => LayTrees(forest, trees, many));
+    }
+
+    if (work == BuildingType.LumberHut) BuildWork(site, work.Value, site.Occupied ? new Vector3(-0.12f, 0f, -0.12f) : new Vector3(0.09f, 0f, 0.09f), site.Occupied ? 0.70f : 0.90f);
+    else if (work is { } building) BuildWork(site, building, BuildingSpot(site), BuildingSize(site));
+    else if (animal) Stand(site, "animals/" + site.Biome, site.Occupied ? new Vector3(-0.17f, 0f, -0.12f) : new Vector3(0.13f, 0f, 0.13f), 18f + (Chance(site.Hash, 9) * 54f), site.Occupied ? 0.90f : 1.18f);
+  }
+
+  private void LayTrees(in Site site, Vector3[] grove, int count) {
     for (var i = 0; i < count; i++) {
       var (x, size, z) = grove[i];
       var salt = 20 + (i * 5);
@@ -302,10 +325,6 @@ public partial class BoardRenderer {
       var tree = Chance(site.Hash, salt + 2) < 0.62f ? "_a" : "_b";
       Stand(site, $"trees/{site.Biome}{tree}", spot, Chance(site.Hash, salt + 3) * 360f, size * (0.92f + (0.18f * Chance(site.Hash, salt + 4))), seed: Chance(site.Hash, salt + 4));
     }
-
-    if (work == BuildingType.LumberHut) BuildWork(site, work.Value, site.Occupied ? new Vector3(-0.12f, 0f, -0.12f) : new Vector3(0.09f, 0f, 0.09f), site.Occupied ? 0.70f : 0.90f);
-    else if (work is { } building) BuildWork(site, building, BuildingSpot(site), BuildingSize(site));
-    else if (animal) Stand(site, "animals/" + site.Biome, site.Occupied ? new Vector3(-0.17f, 0f, -0.12f) : new Vector3(0.13f, 0f, 0.13f), 18f + (Chance(site.Hash, 9) * 54f), site.Occupied ? 0.90f : 1.18f);
   }
 
   private void BuildMountain(in Site site) {
@@ -338,8 +357,11 @@ public partial class BoardRenderer {
     var spot = site.Occupied ? new Vector3(-0.24f, 0f, -0.20f) : Vector3.Zero;
     var size = site.Occupied ? 0.80f : 1.15f;
     if (site.Cover == TileOverlay.Algae && tile is { Roads: false, Ruin: false, Wonder: Wonder.None }) {
-      if (Construction.HasNectar(site.State, site.Pos)) Put(site, NECTAR, spot + new Vector3(0f, ALGAE_Y, 0f), 25f + (Chance(site.Hash, 11) * 40f), size);
-      else Put(site, "buildings/algae", BuildingSpot(site), Chance(site.Hash, 11) * 360f, BuildingSize(site));
+      var (place, corner, width) = (site, spot, size);
+      LayRising(site, default, 1f, () => {
+        if (Construction.HasNectar(place.State, place.Pos)) Put(place, NECTAR, corner + new Vector3(0f, ALGAE_Y, 0f), 25f + (Chance(place.Hash, 11) * 40f), width);
+        else Put(place, "buildings/algae", BuildingSpot(place), Chance(place.Hash, 11) * 360f, BuildingSize(place));
+      }, isFlat: true);
     }
     if (Construction.HasKelp(tile)) {
       Put(site, "resources/kelp", spot, Chance(site.Hash, 9) * 360f, size);
@@ -439,7 +461,8 @@ public partial class BoardRenderer {
     const string pole = "cities/capital_pole";
     Put(site, pole, spot, tint: color);
     var place = new Transform3D(Basis.Identity, site.Top + spot) * Crests.On(_models[pole].Sockets["crest"]);
-    foreach (var (model, paint) in Crests.PartsOf(kit, color)) Lay(_models[model], place, ModelBatcher.Dye(paint, QuietSeed(site.Hash)));
+    var wood = _models.SceneryOf(Crests.StandOf(kit));
+    foreach (var (model, paint) in Crests.PartsOf(kit, color)) Lay(_models[model], place, ModelBatcher.Dye(paint, QuietSeed(site.Hash)), material: wood);
   }
 
   /// <summary>Color of the first player who has an embassy with the owner of a capital.</summary>

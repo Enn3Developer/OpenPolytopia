@@ -66,6 +66,19 @@ public class SavedRowsTest {
   }
 
   [Fact]
+  public void TestLookingIsNotTaking() {
+    var box = _rows.Look(2)!;
+    _rows.Look(99).ShouldBeNull();
+    Save();
+    _written.ShouldBe(0);
+    _rows.Undo(row => new Box(row));
+    _rows.Look(2).ShouldBeSameAs(box);
+    _ = _rows[2];
+    _rows.Undo(row => new Box(row));
+    _rows.Look(2).ShouldNotBeSameAs(box);
+  }
+
+  [Fact]
   public void TestWhatChangesBehindItsBackIsFound() {
     _rows.Forgotten(Write).ShouldBeEmpty();
     _rows.Values.Last().Content = "changed";

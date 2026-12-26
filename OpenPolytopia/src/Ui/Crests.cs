@@ -65,7 +65,7 @@ public static class Crests {
 
   /// <summary>A picture of the crest, seen from the front.</summary>
   public static Texture2D Picture(Kit kit, Color color) =>
-    PortraitStudio.Scene($"crest/{color.ToHtml()}/{(byte)kit.Shape}/{(byte)kit.Pattern}/{kit.SecondPaint}/{(byte)kit.Symbol}/{kit.Ink}/{(byte)kit.Stand}", models => {
+    PortraitStudio.Fitting($"crest/{color.ToHtml()}/{(byte)kit.Shape}/{(byte)kit.Pattern}/{kit.SecondPaint}/{(byte)kit.Symbol}/{kit.Ink}/{(byte)kit.Stand}", models => {
       var crest = Build(models, kit, color);
       crest.RotationDegrees = new Vector3(0f, 45f, 0f);
       return crest;

@@ -31,6 +31,9 @@ instance uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);
 instance uniform float poison : hint_range(0.0, 1.0) = 0.0;
 // What the piece stands on. Without any alpha it's what the model says.
 instance uniform vec4 stand : source_color = vec4(0.0);
+#else
+// The same for everything in a batch, as light and not as sRGB: walnut, unless somebody has chosen another wood for their crest.
+uniform vec3 wood = vec3(0.1119, 0.0467, 0.0242);
 #endif
 
 const float TINT_ROW = 15.0 / 16.0;
@@ -65,9 +68,10 @@ vec3 brush(vec2 uv, float occlusion, out float glow, out float stroke) {
   glow = step(GLOW_ROW, uv.y) * (1.0 - tinted);
   vec3 own = dye;
   if (uv.x > STAND_COLUMN) {
-    own = uv.x < ICE_COLUMN ? WALNUT : ICE;
-#ifndef SCENERY
-    own = mix(own, stand.rgb, step(0.5, stand.a));
+#ifdef SCENERY
+    own = uv.x < ICE_COLUMN ? wood : ICE;
+#else
+    own = mix(uv.x < ICE_COLUMN ? WALNUT : ICE, stand.rgb, step(0.5, stand.a));
 #endif
   }
   vec3 dyed = paint.r < MID_GREY ? own * (paint.r / MID_GREY) : mix(own, vec3(1.0), (paint.r - MID_GREY) / (1.0 - MID_GREY));

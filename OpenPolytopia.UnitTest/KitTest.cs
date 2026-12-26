@@ -96,6 +96,18 @@ public class KitTest {
   }
 
   [Fact]
+  public void TestANewCrestLeavesThePaintOfTheTableAlone() {
+    var lobbies = new LobbyManager();
+    lobbies.CreateLobby(4, 14, Seat(HOST, favorite: 6), out var table).ShouldBe(LobbyActionResult.Ok);
+    lobbies.SetPaint(table!.Id, HOST, HOST, 9).ShouldBe(LobbyActionResult.Ok);
+    var crest = new Kit { Paint = 6, Symbol = CrestSymbol.Crab };
+    lobbies.Repaint(HOST, crest).ShouldBe([table]);
+    (table[HOST]!.Paint, table[HOST]!.Kit).ShouldBe(((byte)9, crest), "It was chosen for this table, and the favorite is still the same");
+    lobbies.Repaint(HOST, crest with { Paint = 2 });
+    table[HOST]!.Paint.ShouldBe((byte)2, "A new favorite is something else");
+  }
+
+  [Fact]
   public void TestAKitGoesThroughTheWire() {
     List<byte> bytes = [];
     _painted.Serialize(bytes);
@@ -180,6 +192,64 @@ public class KitTest {
     (her.Paint, her.Kit.Symbol).ShouldBe(((byte)6, CrestSymbol.Crab));
   }
 
+  /// <summary>Somebody who only gets to see what happened a while ago sees the same pieces, also right after the start and after a restart.</summary>
+  [Fact]
+  public async Task TestWhoeverWatchesLaterSeesTheSamePieces() {
+    using var db = new TempDatabase();
+    ulong id;
+    string token;
+    async Task WatchAsync(TestClient viewer, string[] names) {
+      var match = await viewer.RequestAsync<GameStatePacket>(new SpectateGamePacket { GameId = id });
+      match.SpectatorDelayed.ShouldBeTrue();
+      match.Players.Select(p => ((int)p.Paint, p.Kit)).ShouldBe([(6, _painted), (1, default)]);
+      match.CityNames.Select(city => city.Name).ShouldBe(names);
+    }
+    await using (var server = await TestServer.StartAsync(db.Path)) {
+      using var clara = await server.RegisterAsync("late_clara");
+      using var dario = await server.RegisterAsync("late_dario");
+      using var bea = await server.RegisterAsync("late_bea");
+      token = bea.Token;
+      await clara.SendAsync(new SetKitPacket { Kit = _painted, ChangedAt = Now });
+      id = (await clara.RequestAsync<CreateLobbyResponsePacket>(new CreateLobbyPacket { MaxPlayers = 2, WorldSize = TestGames.WORLD_SIZE, TimerMode = 1, SpectatorDelay = true })).LobbyId;
+      (await dario.RequestAsync<JoinLobbyResponsePacket>(new JoinLobbyPacket { LobbyId = id })).Result.ShouldBe(LobbyActionResult.Ok);
+      foreach (var player in (TestClient[])[clara, dario]) await player.SendAsync(new SetReadyPacket { LobbyId = id, Ready = true });
+      var state = await clara.ExpectAsync<GameStatePacket>(p => p.GameId == id, TimeSpan.FromSeconds(30));
+      await WatchAsync(bea, []);
+      var home = new Grid(state.WorldSize).IndexToGridPosition((uint)Array.FindIndex(state.Tiles, raw => new Tile { Raw = raw } is { Kind: TileKind.Village, Owner: 1 }));
+      (await clara.RequestAsync<CityRenamedPacket>(new RenameCityPacket { GameId = id, Position = home, Name = "Pizzaville" })).Result.ShouldBe(GameActionResult.Ok);
+    }
+    await using (var server = await TestServer.StartAsync(db.Path)) {
+      using var bea = await server.ResumeAsync(token);
+      await WatchAsync(bea, ["Pizzaville"]);
+    }
+  }
+
+  /// <summary>Whoever is out still has cities, until somebody comes for them. They have nothing to say there any more.</summary>
+  [Fact]
+  public async Task TestWhoeverIsOutPaintsNoSigns() {
+    var table = new LobbyData { Id = 1, MaxPlayers = 3, WorldSize = 14, Players = [Seat(HOST), Seat(GUEST), Seat(OTHER)] };
+    var session = await new GameManager().CreateGameAsync(table, GameData.LoadEmbedded(), 5);
+    var home = GameTestFixture.CapitalPos(session.Game, 2);
+    session.RenameCity(2, home, "Dariopolis").ShouldBe(GameActionResult.Ok);
+    session.Game.Resign(2).Result.ShouldBe(GameActionResult.Ok);
+    session.Game.OwnedCities(2).ShouldBe(1u);
+    session.RenameCity(2, home, "It's still mine").ShouldBe(GameActionResult.PlayerEliminated);
+    session.CityNames.Values.ShouldBe(["Dariopolis"]);
+  }
+
+  /// <summary>A name that nobody could read, from somebody who has no business there: the answer has to fit in a packet, and says no.</summary>
+  [Fact]
+  public async Task TestNobodyHearsAgainWhatWasRefused() {
+    await using var server = await TestServer.StartTempAsync();
+    using var match = await server.StartMatchAsync("long_clara", "long_dario");
+    using var stranger = await server.RegisterAsync("long_mallory");
+    foreach (var (who, name) in new[] { (stranger, new string('x', (1024 * 1024) - 26)), (match.A, new string('x', (1024 * 1024) - 26)), (match.A, new string('x', CityNames.LONGEST + 1)), (match.A, "Two\nlines") }) {
+      var answer = await who.RequestAsync<CityRenamedPacket>(new RenameCityPacket { GameId = match.Id, Name = name });
+      (answer.Result, answer.Name).ShouldBe((GameActionResult.InvalidParameters, ""), $"{name.Length} letters");
+    }
+    (await stranger.RequestAsync<CityRenamedPacket>(new RenameCityPacket { GameId = match.Id, Name = "Mine" })).Result.ShouldBe(GameActionResult.NotInGame);
+  }
+
   [Fact]
   public async Task TestACityGetsAnotherName() {
     using var db = new TempDatabase();
@@ -195,7 +265,8 @@ public class KitTest {
       home = grid.IndexToGridPosition((uint)Array.FindIndex(state.Tiles, raw => new Tile { Raw = raw } is { Kind: TileKind.Village, Owner: 1 }));
       async Task<GameActionResult> Call(TestClient who, string name) => (await who.RequestAsync<CityRenamedPacket>(new RenameCityPacket { GameId = id, Position = home, Name = name })).Result;
 
-      (await Call(match.B, "Dariopolis")).ShouldBe(GameActionResult.CityNotOwned);
+      foreach (var place in new[] { home, home + new Godot.Vector2I(1, 0), new Godot.Vector2I(-1, 0) })
+        (await match.B.RequestAsync<CityRenamedPacket>(new RenameCityPacket { GameId = id, Position = place, Name = "Dariopolis" })).Result.ShouldBe(GameActionResult.InvalidPosition, $"He has never been to {place}, and doesn't find out what is there");
       (await Call(match.A, new string('x', CityNames.LONGEST + 1))).ShouldBe(GameActionResult.InvalidParameters);
       (await Call(match.A, "Two\nlines")).ShouldBe(GameActionResult.InvalidParameters);
       (await match.A.RequestAsync<CityRenamedPacket>(new RenameCityPacket { GameId = id, Position = home + new Godot.Vector2I(1, 0), Name = "Nowhere" })).Result.ShouldNotBe(GameActionResult.Ok);

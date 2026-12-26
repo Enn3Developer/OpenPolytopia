@@ -41,6 +41,40 @@ public class LighthouseTest {
     }
   }
 
+  /// <summary>Tables where there is hardly any room: people live closer to each other then, but nobody is sent to a lighthouse.</summary>
+  [Theory]
+  [InlineData(MapType.WaterWorld, 11, 7)]
+  [InlineData(MapType.WaterWorld, 14, 12)]
+  [InlineData(MapType.Archipelago, 14, 16)]
+  [InlineData(MapType.Continents, 11, 9)]
+  [InlineData(MapType.Dryland, 11, 9)]
+  public async Task TestEverybodyStartsWithACity(MapType map, int size, int players) {
+    var tribes = Enum.GetValues<TribeType>();
+    // So many because a corner with land in it, where somebody would like to live, only comes up in the 23rd archipelago.
+    for (var seed = 1; seed <= 24; seed++) {
+      var grid = new Grid((uint)size);
+      var cities = new CityManager(grid);
+      await new TerrainGeneration(grid, cities, BuildPieces().Tribes, [.. Enumerable.Range(1, players).Select(i => new Player(tribes[((i * 3) + seed) % tribes.Length], i))], seed) { MapType = map }.GenerateMapAsync();
+      var corners = CornersOf(grid);
+      for (var id = 1; id <= players; id++) {
+        var (city, home) = (cities[(uint)id], grid.IndexToGridPosition(cities.GetIndex((uint)id)));
+        (city.Owner, city.Capital, grid[home].Kind).ShouldBe((id, true, TileKind.Village), $"{seed}: the capital of {id} on {home}");
+        corners.ShouldNotContain(home, $"{seed}: {id}");
+      }
+      // What somebody starts with isn't there either: nobody could collect it.
+      foreach (var corner in corners) (Construction.IsLighthouse(grid[corner]), grid[corner].Modifier).ShouldBe((true, 0), $"{seed}: {corner}");
+    }
+  }
+
+  [Fact]
+  public void TestACityIsWorthMoreThanALighthouse() {
+    var game = NewDuel(TribeType.Imperius);
+    var home = CapitalPos(game, 1);
+    var before = game.Grid[home];
+    game.Grid.ModifyTile(home, Construction.PlaceLighthouse);
+    game.Grid[home].ShouldBe(before);
+  }
+
   [Fact]
   public async Task TestThereAreNoneWhereEverythingIsKnown() {
     var grid = await MapOf(MapType.Dryland, 4, lighthouses: false);

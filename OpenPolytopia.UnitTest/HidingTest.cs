@@ -51,7 +51,7 @@ public class HidingTest {
   /// <summary>A session where these players have looked at the board once.</summary>
   private static GameSession Watched(Game game) {
     var names = game.Players.ToDictionary(player => player.Id, player => $"Player {player.Id}");
-    var session = (GameSession)Activator.CreateInstance(typeof(GameSession), BindingFlags.Instance | BindingFlags.NonPublic, null, [7ul, game, new Dictionary<int, uint>(), names], null)!;
+    var session = (GameSession)Activator.CreateInstance(typeof(GameSession), BindingFlags.Instance | BindingFlags.NonPublic, null, [7ul, game, new Dictionary<int, uint>(), names, null, null, null], null)!;
     foreach (var player in game.Players) session.BuildState(player.Id);
     session.TakeUpdate();
     return session;

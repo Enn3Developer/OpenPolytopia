@@ -37,6 +37,7 @@ internal sealed partial class BoardBadges {
     private bool _lit;
     private Growth? _growth;
     private (int, int, float, float) _filled;
+    private float _jump;
 
     /// <summary>Shows how many people live there, or doesn't any more.</summary>
     public void Fill(Growth? growth) {
@@ -44,6 +45,13 @@ internal sealed partial class BoardBadges {
       var now = growth == null ? default : (growth.People, growth.Coming, growth.Unfolded, growth.Hop);
       if (_filled == now) return;
       _filled = now;
+      QueueRedraw();
+    }
+
+    /// <summary>Lifts the number off the sign, from 0 to 1.</summary>
+    public void Jump(float height) {
+      if (_jump == height) return;
+      _jump = height;
       QueueRedraw();
     }
 
@@ -106,9 +114,6 @@ internal sealed partial class BoardBadges {
       var shown = _growth?.Now.Level ?? badge.Level;
       var isWaiting = badge.RewardWaiting && shown >= badge.Level;
       Plate(new Rect2(0f, 0f, Size.X, HEIGHT), ground);
-      Plate(new Rect2(-3f, -3f, FACE + 1f, HEIGHT + 3f), isWaiting ? UiTheme.BrassLight : UiTheme.Paper);
-      var level = isWaiting ? "!" : $"{shown}";
-      Write((FACE * 0.5f) - 2.5f - (TextWidth(level, FONT + 2) * 0.5f), middle - 1f, level, FONT + 2, UiTheme.InkDeep);
 
       var x = FACE + 5f;
       if (badge.Capital || badge.Connected) {
@@ -117,9 +122,18 @@ internal sealed partial class BoardBadges {
       }
       // While it folds there would be no room for the last letters.
       if (_open > 0.7f) Write(x, middle, badge.Name, FONT, text with { A = (_open - 0.7f) / 0.3f });
-      if (badge.TeamId is not (>= 1 and <= 4)) return;
-      Plate(new Rect2(Size.X - TEAM - 3f, 4f, 26f, FACE - 7f), UiTheme.Ground(BoardRenderer.TeamColor(badge.TeamId)));
-      Write(Size.X - TEAM + 1f, middle - 1f, $"T{badge.TeamId}", 15, UiTheme.Cream);
+      if (badge.TeamId is >= 1 and <= 4) {
+        Plate(new Rect2(Size.X - TEAM - 3f, 4f, 26f, FACE - 7f), UiTheme.Ground(BoardRenderer.TeamColor(badge.TeamId)));
+        Write(Size.X - TEAM + 1f, middle - 1f, $"T{badge.TeamId}", 15, UiTheme.Cream);
+      }
+
+      // The number comes last: when it jumps it's above everything else.
+      var (heart, size) = (new Vector2((FACE * 0.5f) - 2.5f, middle - 1f), 1f + (0.55f * _jump));
+      if (_jump > 0f) DrawSetTransform((heart * (1f - size)) - new Vector2(0f, 7f * _jump), 0f, Vector2.One * size);
+      Plate(new Rect2(-3f, -3f, FACE + 1f, HEIGHT + 3f), isWaiting || _jump > 0f ? UiTheme.BrassLight : UiTheme.Paper);
+      var level = isWaiting ? "!" : $"{shown}";
+      Write(heart.X - (TextWidth(level, FONT + 2) * 0.5f), heart.Y, level, FONT + 2, UiTheme.InkDeep);
+      if (_jump > 0f) DrawSetTransform(Vector2.Zero);
     }
   }
 

@@ -360,6 +360,24 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     table.House = HouseRules.OpenBooks | HouseRules.SlowMorning;
     await server.SendAsync(new LobbyUpdatedPacket { Lobby = table });
     await Until(() => Buttons(lobby, "2 house rules").Any(), "The button says how many there are");
+
+    // Three cards in a row, and the answer to the first of them comes before the last one: nobody turns the others back.
+    Card("Cheap Lessons").EmitSignal(BaseButton.SignalName.Pressed);
+    Card("Crown Jewels").EmitSignal(BaseButton.SignalName.Pressed);
+    (table.House, table.Name) = (HouseRules.OpenBooks | HouseRules.SlowMorning | HouseRules.CheapLessons, "The first answer");
+    await server.SendAsync(new LobbyUpdatedPacket { Lobby = table });
+    await Until(() => Says(lobby, "The first answer"), "The answer has to arrive");
+    Card("Full Pockets").EmitSignal(BaseButton.SignalName.Pressed);
+    var asked = 0u;
+    while (asked != (uint)(House.ALL & ~HouseRules.TreasureHunt)) asked = (await Expect<ChangeLobbyPacket>(server)).House;
+    // If it never agrees, the table is right after all.
+    await Until(() => Buttons(lobby, "3 house rules").Any(), "Nobody has said yes to that");
+
+    // Escape closes what lies on top, and not the table below it.
+    Says(lobby, "Medals and rankings are only for matches by the book").ShouldBeTrue();
+    foreach (var pressed in (bool[])[true, false]) TestScene.GetViewport().PushInput(new InputEventKey { Keycode = Key.Escape, Pressed = pressed }, true);
+    Says(lobby, "Medals and rankings are only for matches by the book").ShouldBeFalse();
+    Buttons(lobby, "3 house rules").Any().ShouldBeTrue("The table is still there");
   });
 
   [Test, Timeout(40_000)]

@@ -300,17 +300,25 @@ public partial class Game : IMatch {
 
   /// <summary>
   /// Where the units of a player stand on land that others have never seen: they don't strike back at what comes out of the fog. Every
-  /// number is a tile, and in its lower half there is a bit for everybody who doesn't know it.
+  /// number is a tile, and in its lower half there is a bit for everybody who doesn't know it. That is only said of opponents with a unit
+  /// that the player can see, and that this one could hit from where it is: where the others have been is their own business.
   /// </summary>
   public IEnumerable<uint> UnseenUnits(int playerId) {
-    var others = Players.Where(player => player.Id != playerId && player.Alive && !this.AreFriends(playerId, player.Id)).ToList();
-    if (others.Count == 0) yield break;
-    var seen = others.ConvertAll(player => (Bit: 1u << (player.Id - 1), Tiles: GetVisibleTiles(player.Id)));
+    var seen = GetVisibleTiles(playerId);
+    var known = new Dictionary<int, HashSet<uint>>();
     foreach (var (index, troop) in Troops.Troops()) {
       if (troop.Player != (uint)playerId) continue;
+      var (position, range) = (Grid.IndexToGridPosition(index), (int)Troops[troop.Type].Range);
       var blind = 0u;
-      foreach (var (bit, tiles) in seen) {
-        if (!tiles.Contains(index)) blind |= bit;
+      for (var dy = -range; dy <= range; dy++) {
+        for (var dx = -range; dx <= range; dx++) {
+          var at = position + new Vector2I(dx, dy);
+          if (!IsInside(at) || !Troops[at].IsValid() || !seen.Contains(Grid.GridPositionToIndex(at)) || IsTroopHiddenFrom(playerId, at)) continue;
+          var other = (int)Troops[at].Player;
+          if (this.AreFriends(playerId, other)) continue;
+          if (!known.TryGetValue(other, out var tiles)) known[other] = tiles = GetVisibleTiles(other);
+          if (!tiles.Contains(index)) blind |= 1u << (other - 1);
+        }
       }
       if (blind != 0) yield return (index << 16) | blind;
     }
@@ -434,14 +442,14 @@ public partial class Game : IMatch {
 
   /// <summary>
   /// Freezes a tile and whatever is around it: water, land and enemies. On land the cold stops at the borders of an enemy. Whoever does
-  /// this to somebody hasn't been peaceful.
+  /// this to somebody hasn't been peaceful, so it only happens to those who could be attacked just as well.
   /// </summary>
   internal void FreezeAround(PlayerState player, Vector2I center) {
     foreach (var tile in this.NeighborsOf(center).Append(center)) {
       if (Grid[tile].Owner == 0 || this.AreFriends(player.Id, Grid[tile].Owner)) Freeze(tile, player.Tribe);
       else FreezeWater(tile);
     }
-    var victims = this.NeighborsOf(center).Where(at => Troops[at].IsValid() && !this.AreFriends(player.Id, (int)Troops[at].Player)).ToList();
+    var victims = EnemiesAround(player.Id, center);
     foreach (var victim in victims) AddTroopStatus(victim, TroopStatusFlags.Frozen);
     if (victims.Count > 0) BreakPeacefulStreak(player);
   }

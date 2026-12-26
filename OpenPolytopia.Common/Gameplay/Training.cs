@@ -5,9 +5,9 @@ using Godot;
 /// <summary>Which units a city can raise.</summary>
 public static class Training {
   public static GameActionResult Check(IMatch match, int playerId, Vector2I city, TroopType type) {
-    if (!match.IsInside(city)) return GameActionResult.InvalidPosition;
-    if (match.CityAt(city) is not { } data) return GameActionResult.NotACity;
-    if (data.Owner != playerId) return GameActionResult.CityNotOwned;
+    var place = match.CheckOwnCity(playerId, city);
+    if (place != GameActionResult.Ok) return place;
+    var data = match.CityAt(city)!.Value;
     if (match.Troops[city].IsValid()) return GameActionResult.TileOccupied;
     if (!match.Troops.IsRegistered(type)) return GameActionResult.InvalidTroopType;
 

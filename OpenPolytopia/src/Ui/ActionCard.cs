@@ -106,9 +106,12 @@ internal sealed partial class ActionCard : Control {
     return this;
   }
 
-  /// <summary>It isn't being pressed any more, however that ends.</summary>
+  /// <summary>Whoever has pressed it only wants to move it: it isn't played when they let go.</summary>
   public void LetGo() {
-    if (!_face.Disabled) _face.SetPressedNoSignal(false);
+    if (_face.Disabled) return;
+    // A button that is out of order for a moment forgets that anybody has pressed it.
+    _face.Disabled = true;
+    _face.Disabled = false;
   }
 
   /// <summary>Knows its page in the rulebook.</summary>

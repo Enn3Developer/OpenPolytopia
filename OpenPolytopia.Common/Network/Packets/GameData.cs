@@ -145,8 +145,10 @@ public class GameUpdate : INetworkSerializable {
   public uint[] SensedRuins = [];
   /// <summary>Tiles where the units of the receiver have to stop because of somebody in the fog, see <see cref="Gameplay.Game.TilesHeldFromFog"/>.</summary>
   public uint[] HeldTiles = [];
-  /// <summary>Units of the receiver on land that others don't know, see <see cref="Gameplay.Game.UnseenUnits"/>.</summary>
+  /// <summary>Units of the receiver on land that whoever is in front of them doesn't know, see <see cref="Gameplay.Game.UnseenUnits"/>.</summary>
   public uint[] UnseenUnits = [];
+  /// <summary>What people call the cities among the tiles: whoever has just found one reads its sign.</summary>
+  public List<CityName> CityNames = [];
 
   public void Serialize(List<byte> bytes) {
     Tiles.Serialize(bytes);
@@ -155,6 +157,7 @@ public class GameUpdate : INetworkSerializable {
     SensedRuins.Serialize(bytes);
     HeldTiles.Serialize(bytes);
     UnseenUnits.Serialize(bytes);
+    CityNames.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -164,5 +167,6 @@ public class GameUpdate : INetworkSerializable {
     SensedRuins = UIntArraySerialization.Read(bytes, ref index);
     HeldTiles = UIntArraySerialization.Read(bytes, ref index);
     UnseenUnits = UIntArraySerialization.Read(bytes, ref index);
+    CityNames.Deserialize(bytes, ref index);
   }
 }

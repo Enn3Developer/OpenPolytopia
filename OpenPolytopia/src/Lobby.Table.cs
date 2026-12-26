@@ -134,6 +134,7 @@ public partial class Lobby {
       Ui.Clear(_talkList);
       _chatToggle.ButtonPressed = false;
     }
+    if (lobbyId != _tableId) _houseUntil = 0;
     _tableId = lobbyId;
     var table = Table();
     if (table == null && _seen != null && !_awaitingStartedGame) {
@@ -144,6 +145,8 @@ public partial class Lobby {
     (_lobbiesView.Visible, _tableView.Visible) = (table == null, table != null);
     (_side.Visible, _tableSide.Visible) = (table == null, table != null);
     ShowUnread();
+    // Nobody can change anything any more where there is no table, or where the match is about to begin.
+    if (table is not { Starting: false }) (_house.Visible, _pots.Visible) = (false, false);
     if (table == null) {
       ShowMyTribe();
       return;
@@ -402,8 +405,7 @@ public partial class Lobby {
     SelectById(_draftModeButton, table.TribeDraftMode);
     if (!_seedInput.HasFocus()) _seedInput.Text = table.MapSeed == 0 ? "" : $"{table.MapSeed}";
     (_fogCheck.ButtonPressed, _spectatorsCheck.ButtonPressed) = (table.FogEnabled, table.AllowSpectators);
-    _houseRules = table.House;
-    ShowHouse();
+    ReadHouse(table);
     _aim.Text = AimOf(table.GameMode);
     // Sizes that would leave somebody standing.
     for (var i = 0; i < WORLD_SIZES.Length; i++) _worldSizeButton.SetItemDisabled(i, LobbyRules.MaxPlayersFor(WORLD_SIZES[i].Size) < table.PlayersCount);

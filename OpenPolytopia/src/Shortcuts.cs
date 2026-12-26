@@ -41,6 +41,17 @@ internal static class Shortcuts {
 
   public static bool Is(this InputEventKey key, Shortcut shortcut) => Meant(key) == shortcut;
 
+  /// <summary>Tells on a button which key does the same. It looks again whenever the pointer comes: by then it may be another one.</summary>
+  /// <param name="button">The button.</param>
+  /// <param name="shortcut">What it does.</param>
+  /// <param name="words">What else there is to say about it.</param>
+  public static T TellsKey<T>(this T button, Shortcut shortcut, string words = "") where T : Button {
+    void Write() => button.TooltipText = words.Length == 0 ? NameOf(shortcut) : $"{words} ({NameOf(shortcut)})";
+    Write();
+    button.MouseEntered += Write;
+    return button;
+  }
+
   /// <summary>Whoever ends their turn on the number pad ends it, too.</summary>
   public static Key Plain(Key key) => key == Key.KpEnter ? Key.Enter : key;
 

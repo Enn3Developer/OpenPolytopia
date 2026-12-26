@@ -108,7 +108,8 @@ public partial class BoardRenderer {
     }
     foreach (var index in _turningScratch) _turning.Remove(index);
     var isDone = _turningScratch.Count > 0;
-    isDone |= SettleDives(state) | SettleFrost(state) | SettleWorks(state) | SettleRainbows(state);
+    isDone |= SettleDives(state) | SettleFrost(state) | SettleWorks(state) | SettleRainbows(state) | _laysSoon;
+    _laysSoon = false;
     if (isDone) RebuildScenery(state);
 
     LayMovingThings(state);

@@ -44,7 +44,7 @@ public class LandChangedTest {
 
   private static GameSession Watched(Game game) {
     var names = new Dictionary<int, string> { [1] = "One", [2] = "Two" };
-    var session = (GameSession)Activator.CreateInstance(typeof(GameSession), BindingFlags.Instance | BindingFlags.NonPublic, null, [7ul, game, new Dictionary<int, uint>(), names], null)!;
+    var session = (GameSession)Activator.CreateInstance(typeof(GameSession), BindingFlags.Instance | BindingFlags.NonPublic, null, [7ul, game, new Dictionary<int, uint>(), names, null, null, null], null)!;
     // They look at the board once, and then something happens.
     session.BuildState(2);
     session.TakeUpdate();
@@ -101,6 +101,25 @@ public class LandChangedTest {
     game.MoveTroop(1, new Vector2I(6, 6), new Vector2I(7, 5)).ShouldBe(GameActionResult.Ok);
     var left = Traces(session).ShouldNotBeNull().Update.Tiles.ShouldHaveSingleItem();
     (session.Game.Grid.IndexToGridPosition(left.Index), left.Troop).ShouldBe((new Vector2I(6, 6), 0u));
+  }
+
+  /// <summary>A sign can only be read from close by, but then it says what everybody calls the place.</summary>
+  [Fact]
+  public void TestWhoeverFindsACityReadsItsSign() {
+    var session = Watched(Craft());
+    var game = session.Game;
+    game.Capture(1, _village).Result.ShouldBe(GameActionResult.Ok);
+    foreach (var (city, name) in new[] { (_village, "Pizzaville"), (_mine, "Crumbtown") }) session.RenameCity(1, city, name).ShouldBe(GameActionResult.Ok);
+    // For now all they get to know is that the land around it belongs to somebody.
+    var update = session.FilterUpdateFor(2, session.TakeUpdate());
+    update.CityNames.ShouldBeEmpty();
+    session.TracesFor(2, update).ShouldNotBeNull().Update.CityNames.ShouldBeEmpty();
+
+    game[2]!.ExploredTiles.Add(game.Grid.GridPositionToIndex(_village));
+    update = session.FilterUpdateFor(2, session.TakeUpdate());
+    foreach (var names in new[] { update.CityNames, session.TracesFor(2, update).ShouldNotBeNull().Update.CityNames })
+      names.Select(city => (game.Grid.IndexToGridPosition(city.Index), city.Name)).ShouldBe([(_village, "Pizzaville")]);
+    session.FilterUpdateFor(2, session.TakeUpdate()).CityNames.ShouldBeEmpty("Nothing has changed there");
   }
 
   /// <summary>The same through the whole server, for somebody who is looking and for somebody who comes back later.</summary>

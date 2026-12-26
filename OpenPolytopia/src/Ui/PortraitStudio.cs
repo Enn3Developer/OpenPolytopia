@@ -15,8 +15,11 @@ public partial class PortraitStudio : Node {
   private const int FILM = 288;
   private const int BLANK = 96;
   private const int DARK = 2;
-  /// <summary>Big pictures take up a lot of memory: only the last ones are kept for who comes back.</summary>
-  private const int PLATES = 14;
+  /// <summary>
+  /// Big pictures take up a lot of memory, and so do the ones that come in as many versions as there are paints: only the last ones are kept
+  /// for who comes back.
+  /// </summary>
+  private const int PLATES = 14, FITTINGS = 64;
   private const float DISTANCE = 6f;
   private const float FRONT = 45f;
 
@@ -32,8 +35,8 @@ public partial class PortraitStudio : Node {
 
   private static readonly Dictionary<string, ImageTexture> _album = [];
   private static readonly Queue<Order> _orders = [];
-  /// <summary>The big ones, the last one asked for at the end.</summary>
-  private static readonly List<string> _plates = [];
+  /// <summary>The big ones, and those of what somebody tries on: the last one asked for is at the end.</summary>
+  private static readonly List<string> _plates = [], _fittings = [];
   private static PortraitStudio? _instance;
 
   private readonly ModelLibrary _models = new();
@@ -85,14 +88,19 @@ public partial class PortraitStudio : Node {
     return letters;
   }, -16f, new Vector2I(1600, 330));
 
+  /// <summary>Like <see cref="Scene"/>, for what somebody is only trying on: there are too many combinations to keep all of them.</summary>
+  public static Texture2D Fitting(string key, Func<ModelLibrary, Node3D> pose, float pitch = -30f) => Take(Keep("fitting/" + key, _fittings, FITTINGS), pose, pitch);
+
   /// <summary>A big picture of a whole scene, for the pages of a book: as wide and high as the film if there is enough to see.</summary>
-  public static Texture2D Plate(string key, Func<ModelLibrary, Node3D> pose, Vector2I film, float pitch) {
-    key = "plate/" + key;
-    _plates.Remove(key);
-    _plates.Add(key);
+  public static Texture2D Plate(string key, Func<ModelLibrary, Node3D> pose, Vector2I film, float pitch) => Take(Keep("plate/" + key, _plates, PLATES), pose, pitch, film);
+
+  /// <summary>Puts a picture at the end of a shelf, and takes the ones off that nobody has asked for in a long time.</summary>
+  private static string Keep(string key, List<string> shelf, int most) {
+    shelf.Remove(key);
+    shelf.Add(key);
     // Whoever is still showing it keeps it alive.
-    for (; _plates.Count > PLATES; _plates.RemoveAt(0)) _album.Remove(_plates[0]);
-    return Take(key, pose, pitch, film);
+    for (; shelf.Count > most; shelf.RemoveAt(0)) _album.Remove(shelf[0]);
+    return key;
   }
 
   /// <summary>Lets go of the big pictures: nobody is looking at them any more.</summary>
@@ -142,6 +150,7 @@ public partial class PortraitStudio : Node {
     _models.Clear();
     _album.Clear();
     _plates.Clear();
+    _fittings.Clear();
     _orders.Clear();
     if (_instance == this) _instance = null;
   }

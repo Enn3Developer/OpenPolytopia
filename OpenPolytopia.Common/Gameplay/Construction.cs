@@ -133,8 +133,9 @@ public static class Construction {
   /// <summary>Whether a tile belongs to one of the lighthouses: there is room for nothing else.</summary>
   public static bool IsLighthouse(Tile tile) => tile.Kind != TileKind.Village && tile.Building == OTHER && tile.GetCustomData<SiteData>().Building == BuildingType.Lighthouse;
 
-  /// <summary>Gives a tile to a lighthouse, whatever was on it.</summary>
+  /// <summary>Gives a tile to a lighthouse, whatever was on it. Only a city stays: without theirs somebody would be left with nothing.</summary>
   public static void PlaceLighthouse(ref Tile tile) {
+    if (tile.Kind == TileKind.Village) return;
     if (tile.Kind is not (TileKind.Water or TileKind.Ocean)) tile.Kind = TileKind.Field;
     (tile.Modifier, tile.Building, tile.Ruin) = (0, OTHER, false);
     tile.SetCustomData(new SiteData { Building = BuildingType.Lighthouse });

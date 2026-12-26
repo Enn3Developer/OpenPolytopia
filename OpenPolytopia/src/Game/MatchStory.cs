@@ -135,10 +135,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     OnNews?.Invoke($"{PlayerName(winner)} defeated {(name == null ? unit : $"{name}, {unit}")}", state.ColorOf(winner), name != null && loser.Player == state.MyPlayerId);
   }
 
-  public void Tell(TroopTrainedPacket packet) {
-    Apply(packet.Update);
-    board.SpawnFloatingText(packet.Position, $"+{TechCatalog.TroopDisplayName((TroopType)packet.TroopType)}", state.ColorOf(packet.PlayerId));
-  }
+  public void Tell(TroopTrainedPacket packet) => Apply(packet.Update);
 
   /// <summary>Nobody knows why, but there it is.</summary>
   public void Tell(LandChangedPacket packet) => Apply(packet.Update);
@@ -181,7 +178,8 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       _ => ("Reward", "a gift"),
     };
     Sounds?.PlayLevelUp();
-    board.SpawnFloatingText(packet.Position, $"★ {label}", _gold);
+    // Walls, parks and giants can be seen. Coins can't.
+    if (packet is { Level: 3, Choice: 1 }) board.SpawnFloatingText(packet.Position, label, _gold);
     board.SpawnBurst(packet.Position, _gold, 10);
     OnNews?.Invoke($"{Who(packet.PlayerId)} chose Lv.{packet.Level} {label} ({detail})", _gold, false);
   }
@@ -352,7 +350,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     if (board.PutUp(site, what)) return;
     switch (what) {
       case BuildingType.Fruit or BuildingType.Hunting: Sounds?.PlayRustle(1f); break;
-      case BuildingType.Fishing: Sounds?.PlaySplash(); break;
+      case BuildingType.Fishing or BuildingType.Algae: Sounds?.PlaySplash(); break;
       default: Sounds?.PlayBuild(); break;
     }
   }
@@ -380,7 +378,6 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     if (Construction.IsIceBank(snap.OldTile) && Construction.IsIceBank(tile) && snap.OldTile.Owner == tile.Owner &&
         BankLevelOf(tile) is var level && level > BankLevelOf(snap.OldTile)) {
       Sounds?.PlayLevelUp();
-      board.SpawnFloatingText(snap.Pos, $"★ Level {level}!", _gold);
       board.SpawnBurst(snap.Pos, _gold, 12);
       var whose = tile.Owner == (int)state.MyPlayerId ? "Your" : $"{PlayerName((uint)tile.Owner)}'s";
       OnNews?.Invoke($"{whose} ice bank reached level {level}: +{Economy.IceBankStars(state)} coins every turn", _gold, false);
@@ -396,7 +393,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     void Grow() {
       if (now.Level > before.Level) {
         Sounds?.PlayLevelUp();
-        board.SpawnFloatingText(pos, $"★ Level {now.Level}!", _gold);
+        board.CheerCity(pos);
         board.SpawnBurst(pos, _gold, 12);
       }
       if (gives) OnGifts?.Invoke(pos);

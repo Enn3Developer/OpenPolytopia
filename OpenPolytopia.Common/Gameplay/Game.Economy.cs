@@ -63,14 +63,11 @@ public partial class Game {
     chosenLevel = 0;
     var turnResult = CheckTurn(playerId, out var player);
     if (turnResult != GameActionResult.Ok) return turnResult;
-    if (!IsInside(position)) return GameActionResult.InvalidPosition;
+    var place = this.CheckOwnCity(playerId, position);
+    if (place != GameActionResult.Ok) return place;
 
-    var tile = Grid[position];
-    if (tile.Kind != TileKind.Village || tile.City == 0) return GameActionResult.NotACity;
-
-    var cityId = (uint)tile.City;
+    var cityId = (uint)Grid[position].City;
     var city = Cities[cityId];
-    if (city.Owner != playerId) return GameActionResult.CityNotOwned;
     if (city.PendingRewardLevel < 2 || choice > 1) return GameActionResult.InvalidParameters;
 
     chosenLevel = PopPendingReward(cityId);
@@ -154,7 +151,8 @@ public partial class Game {
     if (previousOwnerId != 0) TriggerHostileWar(player.Id, previousOwnerId);
 
     var eliminatedPlayer = 0;
-    if (this[previousOwnerId] is { } previousOwner && (OwnedCities(previousOwnerId) == 0 || (cityData.Capital && Settings.House.Has(HouseRules.CrownJewels)))) {
+    // Whoever is out already, and only has left some cities behind, doesn't go out again.
+    if (this[previousOwnerId] is { Alive: true } previousOwner && (OwnedCities(previousOwnerId) == 0 || (cityData.Capital && Settings.House.Has(HouseRules.CrownJewels)))) {
       Eliminate(previousOwner);
       eliminatedPlayer = previousOwnerId;
     }

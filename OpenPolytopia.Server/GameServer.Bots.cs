@@ -18,7 +18,7 @@ public partial class GameServer {
   private readonly HashSet<ulong> _hurried = [];
 
   private void ManageHurry(NetworkConnection c, HurryPacket p) {
-    if (_gameManager[p.GameId] is not { } session || session.PlayerIdOf(c.Id) is not (> 0 and var playerId)) return;
+    if (_gameManager.Look(p.GameId) is not { } session || session.PlayerIdOf(c.Id) is not (> 0 and var playerId)) return;
     if (session.Game[session.Game.CurrentPlayer] is not { BotDifficulty: > 0 }) return;
     // Somebody else may want to see what they do.
     if (HousePassword != null || session.Game.Players.All(p => p.BotDifficulty > 0 || !p.Alive || p.Id == playerId)) _hurried.Add(p.GameId);
@@ -45,7 +45,7 @@ public partial class GameServer {
   }
 
   private void ManageReaction(NetworkConnection c, ReactionPacket p) {
-    if (_gameManager[p.GameId] is not { } session || session.PlayerIdOf(c.Id) is not (> 0 and var playerId) || !Enum.IsDefined(p.Reaction)) return;
+    if (_gameManager.Look(p.GameId) is not { } session || session.PlayerIdOf(c.Id) is not (> 0 and var playerId) || !Enum.IsDefined(p.Reaction)) return;
     var now = _timeProvider.GetUtcNow();
     if (_thrown.TryGetValue(c.Id, out var last) && now - last < BETWEEN_TOKENS) return;
     _thrown[c.Id] = now;

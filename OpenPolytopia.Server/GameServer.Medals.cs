@@ -22,7 +22,7 @@ public partial class GameServer {
   private void ManageGetEnding(NetworkConnection c, GetEndingPacket p) {
     var ending = new EndingPacket { GameId = p.GameId };
     // As long as somebody is playing, how it's going is nobody's business.
-    if (_gameManager[p.GameId] == null && !IsSpoiler(p.GameId, AccountId(c))) {
+    if (_gameManager.Look(p.GameId) == null && !IsSpoiler(p.GameId, AccountId(c))) {
       var (account, people) = (AccountId(c), _store.PeopleOf(p.GameId));
       ending.Tale = TaleOf(p.GameId);
       if (people.Contains(account)) ending.Versus = _store.GetHeadToHead(account, people);

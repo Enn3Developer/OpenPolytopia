@@ -163,7 +163,7 @@ internal sealed partial class WorkbenchWindow : Control {
   private Control StandDrawer() {
     var shelf = Shelf(4, 10);
     foreach (var wood in Enum.GetValues<StandWood>()) {
-      shelf.AddChild(Thing(Crests.NameOf(wood), new Vector2(112f, 142f), () => PortraitStudio.Scene($"stand/{_tribe}/{MySet.Color.ToHtml()}/{wood}", models => {
+      shelf.AddChild(Thing(Crests.NameOf(wood), new Vector2(112f, 142f), () => PortraitStudio.Fitting($"stand/{_tribe}/{MySet.Color.ToHtml()}/{wood}", models => {
         var figure = models.PlaceUnit(TroopType.Archer, _tribe, MySet.Color, stand: Crests.ColorOf(wood));
         figure.RotationDegrees = new Vector3(0f, 45f, 0f);
         return figure;
@@ -302,6 +302,8 @@ internal sealed partial class WorkbenchWindow : Control {
 
   /// <summary>A set that nobody would have thought of, but not one that nobody could look at.</summary>
   private void TakeAnything() {
+    // Whoever has closed the window while it was still rolling has thought better of it.
+    if (!Shown) return;
     if (_open == Drawer.Table) {
       LayAnything();
       return;

@@ -76,6 +76,7 @@ public partial class ReplayOverlay : Control {
     if (Visible) Close();
     _packet = packet;
     _frames = Replay.Read(packet)?.Frames ?? [];
+    _hasLighthouses = _frames.Any(frame => frame.Update.Players.Any(player => player.Lighthouses != 0));
     Introduce();
     _starts = new float[_frames.Count + 1];
     for (var i = 0; i < _frames.Count; i++) _starts[i + 1] = _starts[i] + (i == 0 ? 0f : LengthOf(_frames[i]));
@@ -233,14 +234,14 @@ public partial class ReplayOverlay : Control {
   }
 
   /// <summary>Only where there was some fog is there a lighthouse to find.</summary>
-  private bool HasLighthouses => field || (field = _frames.Any(frame => frame.Update.Players.Any(player => player.Lighthouses != 0)));
+  private bool _hasLighthouses;
 
   /// <summary>Lays the board as it was after some frames, without telling what happened in between.</summary>
   private void SetBoard(int told) {
     _told = Math.Clamp(told, 1, _frames.Count);
     var cells = _packet.GridSize * _packet.GridSize;
     var packet = new GameStatePacket {
-      Result = GameActionResult.Ok, GameId = _packet.GameId, WorldSize = _packet.GridSize, IsSpectator = true, FogEnabled = HasLighthouses,
+      Result = GameActionResult.Ok, GameId = _packet.GameId, WorldSize = _packet.GridSize, IsSpectator = true, FogEnabled = _hasLighthouses,
       Tiles = new ulong[cells], Troops = new uint[cells], TileOverlays = new byte[cells], TroopStatuses = new byte[cells], TroopNotes = new uint[cells], BuiltTurns = new uint[cells],
     };
     var players = _packet.Players.ToDictionary(player => player.PlayerId, player => new GamePlayerData {
@@ -257,7 +258,8 @@ public partial class ReplayOverlay : Control {
     (packet.Turn, packet.CurrentPlayer, packet.Players) = (last.Turn, last.CurrentPlayer, [.. players.Values]);
     // Nobody is watching with an account of their own: every card is on the table.
     _state.LoadState(packet, uint.MaxValue);
-    _board!.RenderFull(_state);
+    _board!.Sweep();
+    _board.RenderFull(_state);
     _news.Visible = false;
     _timeline.Moment = Length <= 0f ? 1f : _starts[_told] / Length;
     ShowStandings(atOnce: true);

@@ -36,10 +36,12 @@ internal sealed partial class CardHand : Control {
   private float Farthest => Mathf.Max(0f, Width - Room);
 
   public CardHand() {
-    // What happens between two cards isn't for the board behind them.
     MouseFilter = MouseFilterEnum.Ignore;
     SizeFlagsVertical = SizeFlags.ShrinkEnd;
     AddChild(_window);
+    // What happens between two cards isn't for the board behind them.
+    _row.MouseFilter = MouseFilterEnum.Stop;
+    _row.GuiInput += Hear;
     _window.AddChild(_row);
     _back = Stop("back", -1f);
     _forward = Stop("back", 1f);
@@ -54,6 +56,9 @@ internal sealed partial class CardHand : Control {
     stop.CustomMinimumSize = stop.Size = new Vector2(STOP, STOP);
     stop.IconAlignment = HorizontalAlignment.Center;
     stop.Visible = false;
+    stop.GuiInput += input => {
+      if (input is InputEventPanGesture or InputEventMouseButton { ButtonIndex: not MouseButton.Left }) Hear(input);
+    };
     AddChild(stop);
     return stop;
   }
@@ -64,7 +69,10 @@ internal sealed partial class CardHand : Control {
   /// <param name="stays">Whether somebody is in the middle of them, and they are more or less the same.</param>
   public void Deal(IReadOnlyList<ActionCard> cards, float room, bool stays) {
     Ui.Clear(_row);
-    foreach (var card in cards) _row.AddChild(card);
+    foreach (var card in cards) {
+      _row.AddChild(card);
+      card.GuiInput += Hear;
+    }
     Room = room;
     var height = ActionCard.HEIGHT;
     var shown = Mathf.Min(Width, room);
@@ -76,7 +84,7 @@ internal sealed partial class CardHand : Control {
     // Next to the pictures: the names below them can be read all the time.
     _back.Position = new Vector2(-STOP * 0.55f, ActionCard.HEIGHT * 0.18f);
     _forward.Position = new Vector2(shown - (STOP * 0.45f), ActionCard.HEIGHT * 0.18f);
-    _draggedFrom = null;
+    (_draggedFrom, _isDragging) = (null, false);
     _goal = stays ? Mathf.Clamp(_goal, 0f, Farthest) : 0f;
     Place(stays ? Mathf.Clamp(_at, 0f, Farthest) : 0f);
   }
@@ -102,43 +110,34 @@ internal sealed partial class CardHand : Control {
   }
 
   /// <summary>
-  /// It hears of everything before the cards do: they would keep the wheel for themselves, and a card that has been dragged isn't one that
-  /// has been played.
+  /// Hears what happens to the cards, and between them: like anything else on the screen, only as long as nothing lies on top of them. A card
+  /// keeps hearing of the finger that has been put on it, wherever that goes.
   /// </summary>
-  public override void _Input(InputEvent @event) {
-    if (!Slides || !IsVisibleInTree() || @event is not InputEventFromWindow) return;
-    var isInside = @event is InputEventMouse mouse && new Rect2(GlobalPosition - new Vector2(0f, ABOVE), new Vector2(Room, ActionCard.HEIGHT + ABOVE)).HasPoint(mouse.Position);
+  private void Hear(InputEvent @event) {
+    if (!Slides) return;
     switch (@event) {
-      case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelLeft } wheel when isInside:
-        Turn(-NOTCH * Mathf.Max(0.2f, wheel.Factor));
-        break;
-      case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelDown or MouseButton.WheelRight } wheel when isInside:
-        Turn(NOTCH * Mathf.Max(0.2f, wheel.Factor));
-        break;
-      case InputEventPanGesture pan when new Rect2(GlobalPosition, Size).Grow(ABOVE).HasPoint(GetViewport().GetMousePosition()):
-        Turn((Mathf.Abs(pan.Delta.X) > Mathf.Abs(pan.Delta.Y) ? pan.Delta.X : pan.Delta.Y) * NOTCH * 0.25f);
-        break;
-      case InputEventMouseButton { ButtonIndex: MouseButton.Left } press:
-        if (press.Pressed) _draggedFrom = isInside ? press.Position.X : null;
-        else {
-          // Whoever has dragged them lets go of them, and plays none.
-          if (_isDragging) GetViewport().SetInputAsHandled();
-          (_draggedFrom, _isDragging) = (null, false);
+      case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelLeft } wheel: Turn(-NOTCH * Mathf.Max(0.2f, wheel.Factor)); break;
+      case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelDown or MouseButton.WheelRight } wheel: Turn(NOTCH * Mathf.Max(0.2f, wheel.Factor)); break;
+      case InputEventPanGesture pan: Turn((Mathf.Abs(pan.Delta.X) > Mathf.Abs(pan.Delta.Y) ? pan.Delta.X : pan.Delta.Y) * NOTCH * 0.25f); break;
+      case InputEventMouseButton { ButtonIndex: MouseButton.Left } press: (_draggedFrom, _isDragging) = (press.Pressed ? press.GlobalPosition.X : null, false); break;
+      case InputEventMouseMotion motion when _draggedFrom is { } from:
+        var x = motion.GlobalPosition.X;
+        if (!_isDragging) {
+          if (Mathf.Abs(x - from) < DRAG_FROM) return;
+          _isDragging = true;
+          // Whoever drags them plays none of them.
           foreach (var card in Cards) card.LetGo();
         }
-        break;
-      case InputEventMouseMotion motion when _draggedFrom is { } from:
-        if (!_isDragging && Mathf.Abs(motion.Position.X - from) < DRAG_FROM) return;
-        _isDragging = true;
-        _goal = Mathf.Clamp(_goal - motion.Relative.X, 0f, Farthest);
+        _draggedFrom = x;
+        _goal = Mathf.Clamp(_goal + from - x, 0f, Farthest);
         Place(_goal);
-        GetViewport().SetInputAsHandled();
+        _row.AcceptEvent();
         break;
     }
   }
 
   private void Turn(float way) {
     SlideTo(_goal + way);
-    GetViewport().SetInputAsHandled();
+    _row.AcceptEvent();
   }
 }

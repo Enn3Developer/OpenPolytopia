@@ -121,6 +121,21 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
       (next.Cloth == look.Cloth, next.Weave == look.Weave, next.Cat).ShouldBe((false, false, Cat.None), "Whoever doesn't want a cat doesn't get one from a die");
     }
     MySet.Kit.ShouldBe(before, "The pieces have nothing to do with the table");
+
+    // It can still be rolling when somebody closes the window: then they have thought better of it.
+    Drawer(bench, "Paint");
+    bench.Close();
+    throwDie.Invoke(bench, null);
+    MySet.Kit.ShouldBe(before);
+  });
+
+  /// <summary>Whoever tries every paint on every crest must not end up with all of them in memory.</summary>
+  [Test]
+  public void TestPicturesOfWhatIsOnlyTriedOnAreNotKeptForever() => WithBench(bench => {
+    var fittings = (List<string>)typeof(PortraitStudio).GetField("_fittings", ANY)!.GetValue(null)!;
+    foreach (var paint in Paints.All.Skip(1)) Press(Named(Drawer(bench, "Crest"), paint.Name));
+    fittings.Count.ShouldBeInRange(Enum.GetValues<CrestShape>().Length + Enum.GetValues<CrestPattern>().Length, 64);
+    fittings.ShouldBeUnique();
   });
 
   [Test]
@@ -150,6 +165,12 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
     var mine = MySet.Meet(clara, new Kit { Paint = 9 }, 1000).ShouldNotBeNull("This one is newer than what the server has");
     (mine.Kit.Paint, MySet.Kit.Paint).ShouldBe(((byte)4, (byte)4));
     MySet.Meet(clara, new Kit { Paint = 9 }, mine.ChangedAt + 1).ShouldBeNull("She has painted them again on another computer");
+    MySet.Kit.Paint.ShouldBe((byte)9);
+
+    // Who only sits down at her computer begins with bare wood.
+    MySet.SitDown(new Profile(ServerAddress.Here, "Emma"), default, 0).ShouldBeNull();
+    MySet.Kit.ShouldBe(default);
+    MySet.SitDown(clara, new Kit { Paint = 9 }, mine.ChangedAt + 1).ShouldBeNull();
     MySet.Kit.Paint.ShouldBe((byte)9);
 
     // Another account at the same computer begins with the newest one, but doesn't take a set away from anybody.
@@ -205,8 +226,14 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
     Enum.GetValues<Shortcut>().Select(Shortcuts.Of).ShouldBeUnique();
     // The book says the ones that are true now.
     Almanac.Shared["rules/learning"]!.Sections.SelectMany(section => section.Passages).OfType<Keys>().Single().Of[0].Key.ToString().ShouldBe("G");
+    // So does whatever has a key: it looks again when somebody points at it.
+    var button = new Button().TellsKey(Shortcut.Technologies, "Read");
+    button.TooltipText.ShouldBe("Read (G)");
     Shortcuts.Reset();
     Shortcuts.AreUsual.ShouldBeTrue();
+    button.EmitSignal(Control.SignalName.MouseEntered);
+    button.TooltipText.ShouldBe("Read (T)");
+    button.Free();
   });
 
   [Test]

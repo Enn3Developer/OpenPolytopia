@@ -62,9 +62,14 @@ public partial class MusicPlayer : Node {
   /// <summary>Who sits at the table, the player first: every tribe brings its own music.</summary>
   public IReadOnlyList<TribeType> Company { get; private set; } = [];
 
-  /// <summary>Somebody sits down for a match, and everybody else is there: it begins with the music of whoever plays.</summary>
+  /// <summary>
+  /// Somebody sits down for a match, and everybody else is there: it begins with the music of whoever plays. When the same people only change
+  /// seats, because they share a computer, the band just goes on.
+  /// </summary>
   public void Welcome(IEnumerable<TribeType> company) {
+    var before = Company;
     Company = [.. company.Distinct()];
+    if (Mood is Mood.Match or Mood.War && Company.ToHashSet().SetEquals(before)) return;
     _opening = Company.Count > 0 ? Records.TuneOf(Company[0]) : null;
   }
 
@@ -142,7 +147,11 @@ public partial class MusicPlayer : Node {
   /// <summary>Whatever is playing has been heard enough.</summary>
   public void Skip() {
     (_requested, _break) = (null, 0.0);
-    PickTune();
+    // Not every moment has a second record. Then it's any other one that hasn't been put away, except for those that tell how a match has ended.
+    if (Now is { } now && TunesFor(Mood, Moment.Now, Company).All(tune => tune == now.Tune) && Records.ALL.Where(record =>
+          record != now && record.Tune is not (Records.VICTORY or Records.DEFEAT) && Settings.Instance?.PutAway.Contains(record.Tune) != true).ToArray() is { Length: > 0 } others)
+      PutOn(others[Random.Shared.Next(others.Length)]);
+    else PickTune();
   }
 
   private void PickTune() {

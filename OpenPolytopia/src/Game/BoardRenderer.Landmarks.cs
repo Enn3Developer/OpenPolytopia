@@ -61,11 +61,15 @@ public partial class BoardRenderer {
   /// <summary>Somebody else has found a lighthouse: a floor more, and everybody sees it go up.</summary>
   public void AddFloor(Vector2I tile) => Resize(tile, -1);
 
-  /// <summary>When it gets dark the lamps are lit, and the light gets stronger little by little.</summary>
+  private bool _lampsAreLit;
+
+  /// <summary>When it gets dark the lamps are lit, and the light gets stronger little by little. After that the light in the room can turn as it likes.</summary>
   private void LightTheLamps() {
+    if (_lampsAreLit == RoomLight.IsDark) return;
+    _lampsAreLit = RoomLight.IsDark;
+    if (!_lampsAreLit) return;
     var beam = LoadMaterial(BEAM_MATERIAL);
-    if (!RoomLight.IsDark) return;
-    Animate(this).TweenMethod(Callable.From<float>(light => beam.Set("shader_parameter/strength", light)), 0f, BEAM_LIGHT, 1.6f);
+    CreateTween().TweenMethod(Callable.From<float>(light => beam.Set("shader_parameter/strength", light)), 0f, BEAM_LIGHT, 1.6f);
   }
 
   // Rainbows --------------------------------------------------------------------------------------------------------------------------------

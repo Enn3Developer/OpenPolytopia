@@ -128,6 +128,83 @@ public class BuildingSiteTest(Node testScene) : TestClass(testScene) {
   }
 
   [Test]
+  public void TestTheNumberOfACityJumpsWhenItGoesUp() => WithBoard(NewState(farms: 3), board => {
+    var signs = (Node)Field(board, "_badges");
+    float Height() => signs.GetChildren().Where(sign => sign.GetType().Name == "CitySign").Max(sign => (float)Field(sign, "_jump"));
+    Height().ShouldBe(0f);
+    board.CheerCity(_home);
+    signs._Process(0.2);
+    Height().ShouldBeGreaterThan(0.9f);
+    // The sign is taken down and hung up again while it jumps, as with any change.
+    board.RefreshTiles(NewState(farms: 3), [_grid.GridPositionToIndex(_home)]);
+    Height().ShouldBeGreaterThan(0.9f);
+    signs._Process(1.0);
+    Height().ShouldBe(0f);
+    board.GetNode("Effects").GetChildren().OfType<Label3D>().ShouldBeEmpty("The sign says it already");
+  });
+
+  /// <summary>A replay that jumps to another moment leaves nothing in the air: neither people, nor what they would have done on arrival.</summary>
+  [Test]
+  public void TestNothingIsLeftInTheAir() {
+    var (before, now) = (new CityData { Owner = (int)ME, Level = 1, Capital = true }, new CityData { Owner = (int)ME, Level = 2, Capital = true });
+    WithBoard(NewState(farms: 3, city: now), board => {
+      var (effects, grown) = (board.GetNode("Effects"), 0);
+      board.SendPeople(_home, _mill, before, now, () => grown++);
+      board.SpawnFloatingText(_home, "+5", Colors.Gold);
+      board.SpawnBurst(_home, Colors.Gold);
+      effects.GetChildCount().ShouldBeGreaterThan(3);
+      board.Sweep();
+      effects.GetChildCount().ShouldBe(0);
+      for (var i = 0; i < 100; i++) foreach (var tween in TestScene.GetTree().GetProcessedTweens()) tween.CustomStep(0.05);
+      (effects.GetChildCount(), grown).ShouldBe((0, 0));
+      // What is written next begins afresh, although it may get the same label.
+      board.SpawnFloatingText(_home, "+3", Colors.Gold);
+      effects.GetChildren().OfType<Label3D>().Single().Text.ShouldBe("+3");
+    });
+  }
+
+  /// <summary>Turns begin with a lot of temples and fungi that are larger than before, all at once.</summary>
+  [Test]
+  public void TestEverythingThatGrowsAtOnceIsLaidOnce() => WithBoard(NewState(farms: 3), board => {
+    bool IsWaiting() => (bool)Field(board, "_laysSoon");
+    IsWaiting().ShouldBeFalse();
+    board.Resize(_mill, before: 1);
+    foreach (var farm in _farms) board.PutUp(farm, BuildingType.Farm).ShouldBeTrue();
+    (IsWaiting(), Moving(board)).ShouldBe((true, 0), "Whoever opens a site doesn't lay the board");
+    board._Process(STEP);
+    (IsWaiting(), Moving(board) > 0).ShouldBe((false, true));
+    Finish(board).ShouldBeInRange(0.5f, 1.5f);
+  });
+
+  /// <summary>Forests, fields and algae don't just appear.</summary>
+  [Test]
+  public void TestWhatIsPlantedComesOutOfTheGround() {
+    var state = NewState(farms: 1);
+    var (wood, crop, bay) = (new Vector2I(3, 3), new Vector2I(3, 4), new Vector2I(3, 5));
+    _grid.ModifyTile(wood, (ref Tile tile) => tile.Kind = TileKind.Forest);
+    _grid.ModifyTile(crop, (ref Tile tile) => tile.Modifier = (int)FieldTileModifier.Crop);
+    _grid.ModifyTile(bay, (ref Tile tile) => tile.Kind = TileKind.Water);
+    state.ApplyUpdate(new GameUpdate {
+      Players = [.. state.Players], Tiles = [.. ((Vector2I[])[wood, crop, bay]).Select(at => new TileUpdate { Index = _grid.GridPositionToIndex(at), Tile = _grid[at].Raw, Overlay = (byte)(at == bay ? TileOverlay.Algae : TileOverlay.None) })]
+    });
+    WithBoard(state, board => {
+      var (sprouts, hammers) = (0, 0);
+      board.OnSprout += () => sprouts++;
+      board.OnHammer += () => hammers++;
+      board.Sprout(wood);
+      board._Process(STEP);
+      // Two thirds of a second are enough to see it, and too short to wait for it.
+      Finish(board).ShouldBeInRange(0.4f, 0.8f);
+      board.Sprout(crop);
+      Finish(board).ShouldBeInRange(0.4f, 0.8f);
+      board.PutUp(crop, BuildingType.Algae).ShouldBeFalse("Nothing swims there");
+      board.PutUp(bay, BuildingType.Algae).ShouldBeTrue();
+      Finish(board).ShouldBeInRange(0.3f, 0.8f);
+      (sprouts, hammers).ShouldBe((3, 0), "Nobody needs a hammer for algae");
+    });
+  }
+
+  [Test]
   public void TestRainbowsArePutTogetherArchByArch() {
     var state = NewState(farms: 1, sensed: [new Grid(SIZE).GridPositionToIndex(new Vector2I(9, 9)), new Grid(SIZE).GridPositionToIndex(new Vector2I(9, 1))], known: at => at.X < 7);
     var board = new BoardRenderer();

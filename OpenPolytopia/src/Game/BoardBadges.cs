@@ -58,8 +58,11 @@ internal sealed partial class BoardBadges : CanvasLayer {
     }
   }
 
-  private const float UNFOLD_TIME = 0.20f, HOP_TIME = 0.30f;
+  private const float UNFOLD_TIME = 0.20f, HOP_TIME = 0.30f, CHEER_TIME = 0.75f;
   private readonly Dictionary<uint, Growth> _growing = [];
+  /// <summary>Cities whose level has just gone up, and since when, on <see cref="_clock"/>.</summary>
+  private readonly Dictionary<uint, double> _cheering = [];
+  private double _clock;
   private readonly List<uint> _settledScratch = [];
 
   private Transform3D _lastCamera;
@@ -86,6 +89,7 @@ internal sealed partial class BoardBadges : CanvasLayer {
     entry.Sign.Show(badge);
     entry.Sign.Light(tile == _lit);
     entry.Sign.Fill(_growing.GetValueOrDefault(index));
+    entry.Sign.Jump(JumpOf(index));
     _dirty = true;
   }
 
@@ -110,6 +114,25 @@ internal sealed partial class BoardBadges : CanvasLayer {
     if (!_growing.TryGetValue(index, out var growth)) return;
     growth.Coming = Math.Max(0, growth.Coming - people);
     growth.Hop = 0f;
+  }
+
+  /// <summary>The number on the sign of a city jumps for joy, because it has just gone up.</summary>
+  public void Cheer(uint index) => _cheering[index] = _clock;
+
+  /// <summary>How high the number of a city is right now, from 0 to 1: up in no time, and back at its ease.</summary>
+  private float JumpOf(uint index) => _cheering.TryGetValue(index, out var start) && _clock - start < CHEER_TIME
+    ? Mathf.Sin(Mathf.Pi * Mathf.Pow((float)(_clock - start) / CHEER_TIME, 0.55f)) : 0f;
+
+  /// <summary>Goes on with the numbers that are in the air.</summary>
+  private void Jump(double delta) {
+    _clock += delta;
+    if (_cheering.Count == 0) return;
+    foreach (var (index, start) in _cheering) {
+      if (_cities.TryGetValue(index, out var entry)) entry.Sign.Jump(JumpOf(index));
+      if (_clock - start >= CHEER_TIME) _settledScratch.Add(index);
+    }
+    foreach (var index in _settledScratch) _cheering.Remove(index);
+    _settledScratch.Clear();
   }
 
   /// <summary>Goes on with the signs that are being unfolded or folded.</summary>
@@ -139,6 +162,7 @@ internal sealed partial class BoardBadges : CanvasLayer {
   public void ClearCityBadges() {
     _lastSpots.Clear();
     _growing.Clear();
+    _cheering.Clear();
     foreach (var entry in _cities.Values) {
       entry.Sign.Visible = false;
       _signPool.Push(entry.Sign);
@@ -201,6 +225,7 @@ internal sealed partial class BoardBadges : CanvasLayer {
 
   public override void _Process(double delta) {
     Unfold((float)delta);
+    Jump(delta);
     var viewport = GetViewport();
     if (viewport?.GetCamera3D() is not { } camera) return;
 

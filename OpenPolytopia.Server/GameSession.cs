@@ -17,10 +17,10 @@ public partial class GameSession {
   private readonly Dictionary<int, uint> _accounts;
   private readonly Dictionary<uint, int> _playerIdByConnection;
   private readonly Dictionary<int, string> _names;
-  private readonly Dictionary<int, byte> _paints = [];
-  private readonly Dictionary<int, Kit> _kits = [];
+  private readonly Dictionary<int, byte> _paints;
+  private readonly Dictionary<int, Kit> _kits;
   /// <summary>What people call their cities, by tile.</summary>
-  private readonly Dictionary<uint, string> _cityNames = [];
+  private readonly Dictionary<uint, string> _cityNames;
   private readonly ulong[] _tileSnapshot;
   private readonly uint[] _troopSnapshot;
   private readonly byte[] _overlaySnapshot;
@@ -55,26 +55,23 @@ public partial class GameSession {
   public IReadOnlyDictionary<int, uint> Accounts => _accounts;
   public IReadOnlyDictionary<int, string> Names => _names;
   /// <summary>What the pieces of everybody look like. There is nothing about the matches from before 0.5.0.</summary>
-  public IReadOnlyDictionary<int, byte> Paints {
-    get => _paints;
-    init { foreach (var (player, paint) in value) _paints[player] = paint; }
-  }
-  public IReadOnlyDictionary<int, Kit> Kits {
-    get => _kits;
-    init { foreach (var (player, kit) in value) _kits[player] = kit; }
-  }
-  public IReadOnlyDictionary<uint, string> CityNames {
-    get => _cityNames;
-    init { foreach (var (tile, name) in value) _cityNames[tile] = name; }
-  }
+  public IReadOnlyDictionary<int, byte> Paints => _paints;
+  public IReadOnlyDictionary<int, Kit> Kits => _kits;
+  public IReadOnlyDictionary<uint, string> CityNames => _cityNames;
   public IReadOnlyCollection<uint> SpectatorConnections => _spectatorConnections;
   /// <summary>The match so far, see <see cref="Replay"/>.</summary>
   public byte[] Recording => _recorder.ToArray();
   public bool IsSpectatorDelayed => Game.Settings.FogEnabled && Game.Settings.SpectatorDelay && !Game.Over;
 
-  internal GameSession(ulong id, Game game, Dictionary<int, uint> connections, Dictionary<int, string> names) {
+  /// <summary>
+  /// Everything that can be seen of a match has to be here from the beginning: the first picture for those who watch it with a delay is taken
+  /// before anybody else gets hold of it.
+  /// </summary>
+  internal GameSession(ulong id, Game game, Dictionary<int, uint> connections, Dictionary<int, string> names,
+    Dictionary<int, byte>? paints = null, Dictionary<int, Kit>? kits = null, Dictionary<uint, string>? cityNames = null) {
     Id = id;
     Game = game;
+    (_paints, _kits, _cityNames) = (paints ?? [], kits ?? [], cityNames ?? []);
     _connections = new(connections);
     _accounts = new(connections);
     _names = names;
@@ -345,6 +342,11 @@ public partial class GameSession {
   public bool KnowsLessonsOf(int viewerPlayerId, int playerId) =>
     Game.Over || Game.Settings.House.Has(HouseRules.OpenBooks) || Game.AreTeammates(viewerPlayerId, playerId);
 
+  /// <summary>That somebody has learned something, in the words for a viewer (0 is whoever writes it all down). Opponents have to find out on their own.</summary>
+  public TechResearchedPacket? TellOfLesson(int playerId, string techId, int viewerPlayerId, GameUpdate update) =>
+    viewerPlayerId == 0 || viewerPlayerId == playerId || KnowsLessonsOf(viewerPlayerId, playerId)
+      ? new TechResearchedPacket { GameId = Id, PlayerId = (uint)playerId, TechId = techId, Update = update } : null;
+
   /// <summary>A tile as it is now; <paramref name="hidesTroop"/> leaves out whoever is lurking on it.</summary>
   private TileUpdate ReadTile(uint index, bool hidesTroop = false) => new() {
     Index = index,
@@ -436,6 +438,7 @@ public partial class GameSession {
           TroopNote = tile.TroopNote, BuiltTurn = tile.BuiltTurn
         };
     }
+    filtered.CityNames = NamesSeenBy(index => filtered.Tiles.Exists(tile => tile.Index == index));
     return filtered;
   }
 
@@ -458,7 +461,8 @@ public partial class GameSession {
     var tiles = filtered.Tiles.Where(IsSeen).ToList();
     return tiles.Count == 0 ? null : new LandChangedPacket {
       GameId = Id, Update = new GameUpdate {
-        Players = filtered.Players, SensedRuins = filtered.SensedRuins, HeldTiles = filtered.HeldTiles, UnseenUnits = filtered.UnseenUnits, Tiles = tiles
+        Players = filtered.Players, SensedRuins = filtered.SensedRuins, HeldTiles = filtered.HeldTiles, UnseenUnits = filtered.UnseenUnits, Tiles = tiles,
+        CityNames = filtered.CityNames.FindAll(city => tiles.Exists(tile => tile.Index == city.Index))
       }
     };
   }
@@ -484,11 +488,12 @@ public partial class GameSession {
 
   /// <summary>Gives a city another name, or the one it had in the beginning if there is none. Only its owner has a say in it.</summary>
   public GameActionResult RenameCity(int playerId, Vector2I position, string name) {
-    if (Game.Over) return GameActionResult.GameOver;
-    if (!Game.IsInside(position)) return GameActionResult.InvalidPosition;
-    if (Game.CityAt(position) is not { Level: > 0 } city) return GameActionResult.NotACity;
-    if (city.Owner != playerId) return GameActionResult.CityNotOwned;
     if (name.Length > OpenPolytopia.Common.CityNames.LONGEST || name.Any(char.IsControl)) return GameActionResult.InvalidParameters;
+    if (Game.Over) return GameActionResult.GameOver;
+    // The cities of whoever has given up are still theirs, until somebody takes them.
+    if (Game[playerId] is not { Alive: true }) return GameActionResult.PlayerEliminated;
+    var place = Game.CheckOwnCity(playerId, position);
+    if (place != GameActionResult.Ok) return place;
     var index = Game.Grid.GridPositionToIndex(position);
     if (name.Length == 0) _cityNames.Remove(index);
     else _cityNames[index] = name;

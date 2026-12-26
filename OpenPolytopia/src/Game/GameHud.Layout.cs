@@ -163,10 +163,10 @@ public partial class GameHud {
 
     var tech = Ui.TokenButton("Tech", "FloatButton", "book", 36, () => {
       if (_lastState != null) ToggleTechTree(_lastState);
-    }, "T");
+    }).TellsKey(Shortcut.Technologies);
     var menu = Ui.Button("Menu", "FloatButton", () => OpenSide(_menuPanel.Visible ? null : _menuPanel));
     menu.Dress(PortraitStudio.Model("table/compass", UiTheme.Sea, 45f, -62f), 36);
-    _reactionButton = Ui.TokenButton("", "FloatButton", "face_laugh", 34, ToggleReactions, "E");
+    _reactionButton = Ui.TokenButton("", "FloatButton", "face_laugh", 34, ToggleReactions).TellsKey(Shortcut.Token);
     foreach (var button in (Button[])[_reactionButton, tech, menu]) button.CustomMinimumSize = new Vector2(0f, 56f);
     _techButton = tech;
 

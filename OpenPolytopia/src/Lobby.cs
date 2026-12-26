@@ -95,6 +95,13 @@ public partial class Lobby : Control {
     _cleanups.Clear();
   }
 
+  /// <summary>What lies on top of a table is the first to go, whoever has the keyboard below it.</summary>
+  public override void _Input(InputEvent @event) {
+    if (@event is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } || ((Control[])[_house, _pots]).FirstOrDefault(window => window.Visible) is not { } window) return;
+    window.Visible = false;
+    GetViewport().SetInputAsHandled();
+  }
+
   /// <summary>Goes back one step: closes what was opened last, down to the list of tables.</summary>
   public override void _UnhandledKeyInput(InputEvent @event) {
     if (@event is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape }) return;

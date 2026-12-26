@@ -218,6 +218,71 @@ public partial class CardsTest(Node testScene) : TestClass(testScene) {
     closed.ShouldBe(1);
   });
 
+  private void Push(InputEvent @event) => TestScene.GetViewport().PushInput(@event, true);
+
+  /// <summary>More cards than there is room for: the wheel and the hand move them, and nobody is played by mistake.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestTheHandSlidesUnderTheFinger() => await WithLayerAsync(async layer => {
+    var (played, strays) = (new List<int>(), 0);
+    layer.AddChild(new StrayClicks { Heard = () => strays++ });
+    var hand = new CardHand();
+    layer.AddChild(hand);
+    hand.Deal([.. Enumerable.Range(0, 12).Select(i => new ActionCard($"Card {i}", UiTheme.Icon("star"), ActionCard.MIN_WIDTH, UiTheme.PaperShade, () => played.Add(i)) { WakesIn = 0f })], 560f, stays: false);
+    hand.Position = new Vector2(200f, 400f);
+    hand.Slides.ShouldBeTrue();
+    var cards = hand.Cards.ToList();
+    float At() => cards[0].GlobalPosition.X;
+    async Task RestAsync() {
+      do await FramesAsync(1); while (hand.IsProcessing());
+    }
+    async Task RollAsync(Vector2 at, MouseButton wheel) {
+      await PointAsync(at);
+      foreach (var down in (bool[])[true, false]) Push(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = wheel, Pressed = down, Factor = 1f });
+      await RestAsync();
+    }
+    void Hold(Vector2 at, bool down) => Push(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = MouseButton.Left, Pressed = down });
+    async Task DragAsync(Vector2 from, float way) {
+      await PointAsync(from);
+      Hold(from, true);
+      for (var i = 1; i <= 10; i++) Push(new InputEventMouseMotion { Position = from + new Vector2(way * i / 10f, 0f), GlobalPosition = from + new Vector2(way * i / 10f, 0f), ButtonMask = MouseButtonMask.Left });
+      Hold(from + new Vector2(way, 0f), false);
+      await RestAsync();
+    }
+    await FramesAsync(2);
+    var (start, middle) = (At(), new Vector2(460f, 470f));
+    await RollAsync(middle, MouseButton.WheelDown);
+    At().ShouldBe(start - 110f, 1f);
+    await RollAsync(middle, MouseButton.WheelUp);
+    At().ShouldBe(start, 1f);
+
+    // The board gets whatever is above the cards. The other half of a turn of the wheel means nothing to anybody.
+    strays = 0;
+    await RollAsync(new Vector2(460f, 385f), MouseButton.WheelDown);
+    (At(), strays > 0).ShouldBe((start, true));
+
+    // A card that is only moved isn't played, and the pointer still works for the others. The board doesn't hear of any of it.
+    strays = 0;
+    await DragAsync(middle, -150f);
+    At().ShouldBe(start - 150f, 2f);
+    played.ShouldBeEmpty("Whoever drags the cards plays none of them");
+    var gap = new Vector2((cards[4].GetGlobalRect().Position.X + cards[3].GetGlobalRect().End.X) * 0.5f, 480f);
+    await DragAsync(gap, 150f);
+    (Mathf.Abs(At() - start) < 2f, strays, played.Count).ShouldBe((true, 0, 0), "Between two cards it's still the hand");
+    await PointAsync(middle);
+    TestScene.GetViewport().GuiGetHoveredControl().ShouldNotBeNull();
+    var below = cards.FindIndex(card => card.GetGlobalRect().HasPoint(middle));
+    await ClickAsync(middle);
+    played.ShouldBe([below], "A click is a click");
+
+    // Nobody turns the cards below a window.
+    var window = new ColorRect { Size = new Vector2(1000f, 700f), MouseFilter = Control.MouseFilterEnum.Stop };
+    layer.AddChild(window);
+    await FramesAsync(2);
+    await RollAsync(middle, MouseButton.WheelDown);
+    await DragAsync(middle, -150f);
+    (At(), played.Count).ShouldBe((start, 1));
+  });
+
   /// <summary>Stands in for the board: it gets whatever nobody else has wanted.</summary>
   private sealed partial class StrayClicks : Node {
     public Action Heard { get; init; } = () => { };

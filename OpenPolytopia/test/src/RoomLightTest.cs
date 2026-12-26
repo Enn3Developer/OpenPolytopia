@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using Chickensoft.GoDotTest;
 using Godot;
 using Shouldly;
@@ -112,6 +113,31 @@ public class RoomLightTest(Node testScene) : TestClass(testScene) {
     }
     light.Lamp.LightColor.ShouldBe(day);
     turns.ShouldBe(3, "Shadows have to be worked out again only when the light has stopped");
+  });
+
+  /// <summary>The light in the room turns all the time while it gets dark, and at every touch of the candle. The lighthouses don't blink because of that.</summary>
+  [Test]
+  public void TestTheLighthousesAreLitOnce() => WithRoom(new DateTime(2026, 12, 24, 12, 0, 0), light => {
+    const BindingFlags any = BindingFlags.NonPublic | BindingFlags.Instance;
+    var board = new BoardRenderer();
+    TestScene.AddChild(board);
+    try {
+      var follow = typeof(BoardRenderer).GetMethod("LightTheLamps", any)!;
+      int Fades() => TestScene.GetTree().GetProcessedTweens().Count;
+      void Turn() => follow.Invoke(board, null);
+      var before = Fades();
+      Turn();
+      Fades().ShouldBe(before, "Nobody lights them by day");
+      foreach (var _ in (int[])[1, 2]) {
+        TableClock.Set(new DateTime(2026, 12, 24, 22, 0, 0));
+        before = Fades();
+        for (var i = 0; i < 5; i++) Turn();
+        Fades().ShouldBe(before + 1);
+        TableClock.Set(new DateTime(2026, 12, 25, 12, 0, 0));
+        Turn();
+      }
+    }
+    finally { board.Free(); }
   });
 
   [Test]
