@@ -359,6 +359,54 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
     }
   }
 
+  /// <summary>Some need twice as long for a tile as the wooden ones. Whoever watches again sees every one of them arrive.</summary>
+  [Test]
+  public void TestTheReplayWaitsForWhoeverWalks() {
+    const int MOVES = 4;
+    const float STEP = 0.005f;
+    var table = new Table();
+    table.Put(new Vector2I(2, 2), ME, TroopType.Warrior);
+    var recorder = new ReplayRecorder(SIZE, 30, [ME]);
+    TileUpdate Now(Vector2I at) => new() { Index = table.IndexOf(at), Tile = table.Grid[at].Raw, Troop = table.Troops[at].Raw };
+    recorder.Add(new ReplayFrame {
+      Event = ReplayEvent.Board, Player = ME, Numbers = [1],
+      Update = new GameUpdate { Players = [new GamePlayerData { PlayerId = ME, Alive = true }], Tiles = [.. Enumerable.Range(0, (int)(SIZE * SIZE)).Select(i => Now(table.Grid.IndexToGridPosition((uint)i)))] }
+    });
+    for (var x = 2; x < 2 + MOVES; x++) {
+      var (at, next) = (new Vector2I(x, 2), new Vector2I(x + 1, 2));
+      table.Troops.MoveTroop(at, next);
+      recorder.Add(ReplayFrame.Of(new TroopMovedPacket { PlayerId = ME, From = at, To = next }, new GameUpdate { Tiles = [Now(at), Now(next)] })!);
+    }
+    foreach (var (isSpecial, length) in ((bool, float)[])[(false, 0.31f), (true, 0.14f + (0.17f * Gait.OfExplorer(new Edition(TribeType.AiMo, true)).Over(1f)))]) {
+      var replay = new ReplayOverlay();
+      TestScene.AddChild(replay);
+      try {
+        replay.Open(new MatchReplayPacket {
+          Result = GameActionResult.Ok, GameId = 77, GridSize = SIZE, StaticTerrain = new byte[SIZE * SIZE], CompressedFrames = recorder.ToArray(),
+          Players = [new() { PlayerId = ME, Name = "Alice", Tribe = (uint)TribeType.AiMo, Kit = default(Kit).With(TribeType.AiMo, isSpecial) }],
+        });
+        T Of<T>(string field) => (T)typeof(ReplayOverlay).GetField(field, ANY)!.GetValue(replay)!;
+        var timeline = Of<ReplayTimeline>("_timeline");
+        var (told, moment, moves) = (1, 0f, new List<int>());
+        for (var i = 0; i < 1000 && moves.Count < MOVES; i++) {
+          replay._Process(STEP);
+          foreach (var tween in TestScene.GetTree().GetProcessedTweens()) tween.CustomStep(STEP);
+          timeline.Moment.ShouldBeInRange(moment - 0.0001f, moment + 0.02f, "Time never goes back, and doesn't jump");
+          moment = timeline.Moment;
+          if (Of<int>("_told") == told) continue;
+          told = Of<int>("_told");
+          moves.Add(i);
+        }
+        moves.Count.ShouldBe(MOVES);
+        for (var i = 1; i < MOVES; i++) ((moves[i] - moves[i - 1]) * STEP).ShouldBe(length, 0.02f, $"special: {isSpecial}");
+      }
+      finally {
+        replay.Close();
+        replay.QueueFree();
+      }
+    }
+  }
+
   private static List<string> Labels(Node node) => [.. node.GetChildren().SelectMany(Labels), .. node is Label label ? [label.Text] : (string[])[]];
 
   [Test]

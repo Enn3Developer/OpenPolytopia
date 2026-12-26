@@ -37,6 +37,9 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   /// <summary>One of the player's cities has grown, and has something to give.</summary>
   public event Action<Vector2I>? OnGifts;
 
+  /// <summary>How long whoever has set out with the last news needs to get there, in seconds at the usual pace; 0 if nobody has.</summary>
+  public float Walk { get; private set; }
+
   /// <summary>Whether it goes by too fast to be listened to.</summary>
   public bool Silent { get; set; }
   private SoundManager? Sounds => Silent ? null : SoundManager.Instance;
@@ -71,6 +74,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
 
   /// <summary>Tells any news of a match. Returns false for what doesn't change the board.</summary>
   public bool Tell(IPacket news) {
+    Walk = 0f;
     switch (news) {
       case TroopMovedPacket packet: Tell(packet); break;
       case CombatPacket packet: Tell(packet); break;
@@ -98,7 +102,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     Apply(packet.Update, [packet.To, .. body]);
     // Whoever brings the water along has to get there first.
     if (mover.IsValid() && wasDry && state.GetOverlay(packet.To) == TileOverlay.Flooded) board.HoldWater(packet.To);
-    board.AnimateTroopMove(way.Count > 0 ? [packet.From, .. way] : [packet.From, packet.To], body);
+    Walk = board.AnimateTroopMove(way.Count > 0 ? [packet.From, .. way] : [packet.From, packet.To], body);
     ShowWelcome(mover, packet.To);
   }
 

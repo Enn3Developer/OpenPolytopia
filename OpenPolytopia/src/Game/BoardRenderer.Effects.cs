@@ -13,6 +13,8 @@ public partial class BoardRenderer {
   private const float HOP_HEIGHT = 0.24f;
   /// <summary>Further than to any of the tiles around.</summary>
   private const float OVER_A_FRIEND = 1.5f;
+  /// <summary>How many times faster somebody walks who has an enemy waiting for them.</summary>
+  private const float HURRY = 3f;
 
   private static readonly StringName _flash = "flash";
   internal static readonly Color DamageColor = Color.FromHtml("#FF6B5E");
@@ -52,28 +54,45 @@ public partial class BoardRenderer {
 
   // Moving ----------------------------------------------------------------------------------------------------
 
-  public void AnimateTroopMove(Vector2I from, Vector2I to) => AnimateTroopMove([from, to]);
+  /// <summary>A way that a piece is on: if it has to be replaced in the middle of it, the next one goes on from there.</summary>
+  /// <param name="Stops">Where it comes down, both ends included.</param>
+  /// <param name="Ways">Where it looks from each stop to the next one.</param>
+  /// <param name="Yaw">Where it looked before.</param>
+  /// <param name="Time">How long it takes.</param>
+  private sealed record Journey(IReadOnlyList<Vector3> Stops, IReadOnlyList<float> Ways, float Yaw, float Time) {
+    /// <summary>How much of the time has passed, and where that has taken it.</summary>
+    public (float Time, Vector3 Place) Now { get; set; } = (0f, Stops[0]);
+    /// <summary>How many times faster than usual.</summary>
+    public float Haste { get; set; } = 1f;
+    public Tween? Tween { get; set; }
+  }
+
+  public float AnimateTroopMove(Vector2I from, Vector2I to) => AnimateTroopMove([from, to]);
 
   /// <summary>Takes a piece along the way that it has already gone, tile by tile.</summary>
   /// <param name="path">The tiles of the way, both ends included.</param>
   /// <param name="body">Where all the parts of a centipede were, head first: each goes where the one in front of it was.</param>
-  public void AnimateTroopMove(IReadOnlyList<Vector2I> path, IReadOnlyList<Vector2I>? body = null) {
+  /// <returns>How long it takes at the usual pace, or 0 if there is nobody to be seen.</returns>
+  public float AnimateTroopMove(IReadOnlyList<Vector2I> path, IReadOnlyList<Vector2I>? body = null) {
     ArgumentNullException.ThrowIfNull(path);
     EnsureInitialized();
-    if (path.Count < 2) return;
-    Walk(path);
+    if (path.Count < 2) return 0f;
+    var time = Walk(path);
     for (var i = 1; i < body?.Count; i++) Walk([body[i], body[i - 1]]);
+    return time;
   }
 
-  private void Walk(IReadOnlyList<Vector2I> path) {
+  private float Walk(IReadOnlyList<Vector2I> path) {
     var (from, to) = (path[0], path[^1]);
     if ((!_pieces.TryGetValue(to, out var piece) && !_pieces.TryGetValue(from, out piece)) || !IsInstanceValid(piece.Root)) {
       LetWaterIn(to);
-      return;
+      return 0f;
     }
 
     var naval = ModelLibrary.IsNavalUnit(piece.Look.Type);
-    var (last, stops, ways) = (from, new List<Vector3> { StandingPlace(_lastState, from, naval) }, new List<float>());
+    // Whoever hasn't even got to where the way begins leaves from where they are.
+    var start = _onTheWay.TryGetValue(from, out var journey) ? journey.Now.Place : StandingPlace(_lastState, from, naval);
+    var (last, stops, ways) = (from, new List<Vector3> { start }, new List<float>());
     for (var i = 1; i < path.Count; i++) {
       // Whoever walks jumps over the friends on the way.
       if (path[i] != to && !Glides(piece) && _pieces.ContainsKey(path[i])) continue;
@@ -84,6 +103,7 @@ public partial class BoardRenderer {
     var time = Travel(piece, stops, ways, _fallen.TryGetValue(from, out var left) && left.Player == piece.Look.Player ? left.Yaw : ways[0]);
     LetWaterIn(to, time);
     HoldFrost(to, time);
+    return time;
   }
 
   private static int Distance(Vector2I a, Vector2I b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
@@ -95,24 +115,33 @@ public partial class BoardRenderer {
   /// look where they go. Returns how long it takes.
   /// </summary>
   private float Travel(Piece piece, List<Vector3> stops, List<float> ways, float yaw) {
-    var (root, pivot, figure) = (piece.Root, piece.Pivot, piece.Figure);
-    var glides = Glides(piece);
-    var crawls = piece.Look.Type is TroopType.Centipede or TroopType.Segment;
-    var gait = Gait.Of(piece.Look.Type, piece.Look.Edition);
-    var (steps, leaps, foot) = (stops.Count - 1, 0f, 0);
-    for (var i = 0; i < steps; i++) leaps += Mathf.Max(1f, stops[i].DistanceTo(stops[i + 1]) * 0.75f);
-    var end = stops[^1];
-    // The tile that it leaves may be shaking.
-    root.Transform = new Transform3D(Basis.Identity, stops[0]);
-    pivot.Rotation = new Vector3(0f, yaw, 0f);
-    piece.IsTraveling = true;
+    var leaps = 0f;
+    for (var i = 0; i < stops.Count - 1; i++) leaps += Mathf.Max(1f, stops[i].DistanceTo(stops[i + 1]) * 0.75f);
+    var time = HOP_TIME * leaps * (Glides(piece) ? 1.35f : Crawls(piece) ? 2f : Gait.Of(piece.Look.Type, piece.Look.Edition).Over(leaps));
     ShowAtOnce(piece);
+    Go(piece, new Journey(stops, ways, yaw, time));
+    return time;
+  }
+
+  private static bool Crawls(Piece piece) => piece.Look.Type is TroopType.Centipede or TroopType.Segment;
+
+  /// <summary>Sends a piece on its way, or goes on with it from where it is.</summary>
+  private void Go(Piece piece, Journey journey) {
+    var (root, pivot, figure) = (piece.Root, piece.Pivot, piece.Figure);
+    var (stops, ways, yaw, steps, end) = (journey.Stops, journey.Ways, journey.Yaw, journey.Ways.Count, journey.Stops[^1]);
+    var (glides, crawls, gait) = (Glides(piece), Crawls(piece), Gait.Of(piece.Look.Type, piece.Look.Edition));
+    var isSteady = !glides && !crawls && !gait.Floats;
+    float WayAfter(float passed) => steps * (isSteady ? passed / journey.Time : 0.5f - (0.5f * Mathf.Cos(Mathf.Pi * passed / journey.Time)));
+    var foot = gait.Foot(WayAfter(journey.Now.Time), steps);
+    // The tile that it leaves may be shaking.
+    root.Basis = Basis.Identity;
+    foreach (var before in (Journey?[])[piece.Journey, journey]) before?.Tween?.Kill();
+    piece.Journey = journey;
     if (piece.Foam is { } foam) foam.Visible = false;
     if (piece.Cover is { } cover) cover.Visible = false;
 
-    var time = HOP_TIME * leaps * (glides ? 1.35f : crawls ? 2f : gait.Over(leaps));
-    var tween = Animate(root);
-    tween.TweenMethod(Callable.From<float>(t => {
+    void Pass(float passed) {
+      var t = WayAfter(passed);
       var i = Math.Min((int)t, steps - 1);
       var step = t - i;
       var pose = gait.At(t, steps);
@@ -121,9 +150,10 @@ public partial class BoardRenderer {
         : stops[i].Lerp(stops[i + 1], crawls ? step : pose.Along);
       if (crawls) figure.Rotation = new Vector3(0f, Mathf.Sin(step * Mathf.Tau) * 0.12f, 0f);
       else if (!glides) {
-        // The longer the leap, the higher; and over a friend everybody has to jump.
+        // The longer the leap, the higher; and over a friend everybody has to jump. Whoever floats stays as high as they are.
         var far = stops[i].DistanceTo(stops[i + 1]);
-        place.Y += Mathf.Max(pose.Height, far > OVER_A_FRIEND ? 4f * step * (1f - step) : 0f) * HOP_HEIGHT * Mathf.Max(1f, far * 0.75f);
+        var leap = Mathf.Max(1f, far * 0.75f);
+        place.Y += Mathf.Max(pose.Height * (gait.Floats ? 1f : leap), far > OVER_A_FRIEND ? 4f * step * (1f - step) * leap : 0f) * HOP_HEIGHT;
         figure.Rotation = pose.Turn;
         if (gait.Spring > 0f) figure.Scale = pose.Shape * PIECE_SIZE;
         if (gait.IsHeavy && gait.Foot(t, steps) is var now && now != foot) {
@@ -133,13 +163,22 @@ public partial class BoardRenderer {
       }
       root.Position = place;
       pivot.Rotation = new Vector3(0f, Mathf.LerpAngle(i == 0 ? yaw : ways[i - 1], ways[i], Mathf.Min(1f, step * 2.5f)), 0f);
-    }), 0f, (float)steps, time).SetTrans(glides || crawls || gait.Floats ? Tween.TransitionType.Sine : Tween.TransitionType.Linear).SetEase(Tween.EaseType.InOut);
+      journey.Now = (passed, place);
+    }
+
+    Pass(journey.Now.Time);
+    var tween = journey.Tween = Animate(root);
+    tween.SetSpeedScale(Pace * journey.Haste);
+    tween.TweenMethod(Callable.From<float>(Pass), journey.Now.Time, journey.Time, journey.Time - journey.Now.Time);
     tween.TweenCallback(Callable.From(() => {
       figure.Rotation = Vector3.Zero;
       if (gait.Spring > 0f && !glides && !crawls) figure.Scale = Vector3.One * PIECE_SIZE;
-      piece.IsTraveling = false;
-      if (piece.Foam is { } ring) ring.Visible = true;
-      Unfold(piece);
+      piece.Journey = null;
+      // Whoever goes on from here in a moment doesn't settle down.
+      if (end.IsEqualApprox(piece.Look.Place)) {
+        if (piece.Foam is { } ring) ring.Visible = true;
+        Unfold(piece);
+      }
       Turn(piece, ways[^1]);
       if (!crawls) {
         if (piece.Look.Wades) Splash(end, 6, 0.6f);
@@ -147,7 +186,14 @@ public partial class BoardRenderer {
         if (glides || !gait.Floats) Squash(figure);
       }
     }));
-    return time;
+  }
+
+  /// <summary>Somebody who is still on the way has something to do when they get there. Returns how much longer it takes them.</summary>
+  private float Hurry(Piece piece, Journey? journey) {
+    if (journey == null) return 0f;
+    journey.Haste = HURRY;
+    Go(piece, journey);
+    return (journey.Time - journey.Now.Time) / HURRY;
   }
 
   /// <summary>Shoves a piece aside: it goes without turning, whichever way it was looking.</summary>
@@ -222,16 +268,19 @@ public partial class BoardRenderer {
     var (strike, answer) = (YawTowards(Compass.Towards(from, target)), YawTowards(Compass.Towards(target, from)));
     var striker = attacker?.Root ?? (attackerDied ? Ghost(from, strike) : null);
     var victim = defenderKilled && _fallen.ContainsKey(target) ? Ghost(target, answer) : null;
-    if (advanced) Turn(attacker!, _fallen[from].Yaw);
+    // Whoever has been sent into a fight before getting anywhere gets there first.
+    var late = attacker == null ? 0f : Hurry(attacker, advanced ? _onTheWay.GetValueOrDefault(from) : attacker.Journey);
+    if (advanced && late == 0f) Turn(attacker!, _fallen[from].Yaw);
 
     var type = attacker?.Look.Type ?? (_fallen.TryGetValue(from, out var dead) ? dead.Type : TroopType.Warrior);
     var victimColor = ColorOf(
       _fallen.TryGetValue(target, out var lost) ? lost.Player : _pieces.TryGetValue(target, out var standing) ? standing.Look.Player : 0u);
     var start = advanced ? _fallen[from].Place : attacker?.Look.Place ?? StandingPlace(_lastState, from);
     var goal = victim?.Position ?? StandingPlace(_lastState, target);
-    if (advanced && striker != null) striker.Position = start;
+    if (advanced && late == 0f && striker != null) striker.Position = start;
 
     var tween = Animate(this);
+    if (late > 0f) tween.TweenInterval(late);
     if (Distance(from, target) > 1) {
       var missile = _models[MissileModel(type)].Place(ColorOf(attacker?.Look.Player ?? 0u), castShadow: true);
       Shoot(tween, missile, type, start + new Vector3(0f, 0.42f, 0f), goal + new Vector3(0f, 0.32f, 0f), Distance(from, target));
@@ -339,8 +388,9 @@ public partial class BoardRenderer {
   private void Shoot(Tween tween, Node3D missile, TroopType type, Vector3 start, Vector3 goal, int distance) {
     var arc = 0.40f + (distance * 0.16f);
     var tumbles = type is TroopType.Catapult or TroopType.IceFortress or TroopType.Puffer or TroopType.FireDragon;
-    missile.Position = start;
+    (missile.Position, missile.Visible) = (start, false);
     _effectsRoot.AddChild(missile);
+    tween.TweenCallback(Callable.From(missile.Show));
     tween.TweenMethod(Callable.From<float>(t => {
       missile.Position = start.Lerp(goal, t) + new Vector3(0f, 4f * t * (1f - t) * arc, 0f);
       if (tumbles) missile.Rotation = new Vector3(t * 9f, t * 4f, 0f);

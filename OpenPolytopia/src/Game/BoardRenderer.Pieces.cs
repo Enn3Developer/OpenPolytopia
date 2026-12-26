@@ -36,8 +36,10 @@ public partial class BoardRenderer {
   /// A piece on the board: <c>Root</c> goes from tile to tile, <c>Pivot</c> turns, <c>Figure</c> hops and tilts on the spot.
   /// </summary>
   private sealed record Piece(Node3D Root, Node3D Pivot, Node3D Figure, PieceLook Look) {
+    /// <summary>The way that it's still on.</summary>
+    public Journey? Journey { get; set; }
     /// <summary>Whether it's between two tiles.</summary>
-    public bool IsTraveling { get; set; }
+    public bool IsTraveling => Journey != null;
     /// <summary>The ring in the water around it. It doesn't come along when the piece jumps.</summary>
     public Node3D? Foam { get; init; }
     /// <summary>How much of it is left, unless it has never been hurt.</summary>
@@ -49,6 +51,8 @@ public partial class BoardRenderer {
   private readonly Dictionary<Vector2I, Piece> _pieces = [];
   /// <summary>Pieces taken away by the last refresh, so that a fight can still show them falling.</summary>
   private readonly Dictionary<Vector2I, PieceLook> _fallen = [];
+  /// <summary>Those of them that hadn't got there yet.</summary>
+  private readonly Dictionary<Vector2I, Journey> _onTheWay = [];
   private readonly List<Vector2I> _goneScratch = [];
   private readonly Dictionary<uint, Label3D> _cityLabels = [];
   private readonly Stack<Label3D> _labelPool = [];
@@ -67,6 +71,7 @@ public partial class BoardRenderer {
 
   private void SyncPieces(ClientGameState state, bool animateArrivals) {
     _fallen.Clear();
+    _onTheWay.Clear();
     _goneScratch.Clear();
     foreach (var (pos, piece) in _pieces) {
       var troop = state.IsInside(pos) ? state.Troops[pos] : default;
@@ -74,6 +79,7 @@ public partial class BoardRenderer {
     }
     foreach (var pos in _goneScratch) {
       _fallen[pos] = _pieces[pos].Look;
+      if (_pieces[pos].Journey is { } journey) _onTheWay[pos] = journey;
       RemovePiece(pos);
     }
     foreach (var (index, _) in state.Troops.Troops()) PutPiece(state, index, animateArrivals, wasThere: false);
@@ -97,7 +103,9 @@ public partial class BoardRenderer {
     if (_diving.TryGetValue(index, out var dive)) Carry(pos, dive);
     if (!animate) return;
     if (before != null) {
-      Turn(_pieces[pos], yaw);
+      // Whoever hasn't got there yet goes on from where they are, however they look now.
+      if (before.Journey is { } journey && (before.Look.Player, before.Look.Type, before.Look.Place) == (look.Player, look.Type, look.Place)) Go(_pieces[pos], journey);
+      else Turn(_pieces[pos], yaw);
       if (before.Look.Player == look.Player && before.Look.Status.HasFlag(TroopStatusFlags.Bubbled) && !look.Status.HasFlag(TroopStatusFlags.Bubbled)) Splash(look.Place + new Vector3(0f, 0.30f, 0f), 9, 0.9f);
     }
     else if (look.Type != TroopType.Segment && (wasThere || !CameFromElsewhere(look))) DropIn(_pieces[pos]);
