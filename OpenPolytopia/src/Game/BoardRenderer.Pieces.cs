@@ -42,6 +42,8 @@ public partial class BoardRenderer {
     public Node3D? Foam { get; init; }
     /// <summary>How much of it is left, unless it has never been hurt.</summary>
     public HealthDial? Dial { get; init; }
+    /// <summary>What protects it where it stands. It isn't there before the piece is.</summary>
+    public Node3D? Cover { get; init; }
   }
 
   private readonly Dictionary<Vector2I, Piece> _pieces = [];
@@ -133,7 +135,8 @@ public partial class BoardRenderer {
     // These two don't shine through the piece as the other markers do: its face is right in front of them.
     if (look.Ready) Surround(root, "markers/ready", _readyColor, "ready", ring);
     if (look.TeamId is >= 1 and <= 4) Surround(root, "markers/team", TeamColor(look.TeamId), "solid", ring);
-    if (Shelter(look, ring) is { } cover) root.AddChild(cover);
+    var cover = Shelter(look, ring);
+    if (cover != null) root.AddChild(cover);
     if (ModelLibrary.IsStealthyUnit(look.Type)) Surround(root, "fx/stealth", color, "target");
     if (look.Status.HasFlag(TroopStatusFlags.Frozen)) root.AddChild(_models["fx/frozen"].Place(color));
     if (look.Status.HasFlag(TroopStatusFlags.Poisoned)) Surround(root, "fx/poisoned", color, "bubbles");
@@ -144,7 +147,7 @@ public partial class BoardRenderer {
     if (dial != null) root.AddChild(dial.Node);
 
     _troopsRoot.AddChild(root);
-    var piece = _pieces[pos] = new Piece(root, pivot, figure, look) { Foam = foam, Dial = dial };
+    var piece = _pieces[pos] = new Piece(root, pivot, figure, look) { Foam = foam, Dial = dial, Cover = cover };
     _badges?.SetPiece(pos, new BoardBadges.Figure(look.Place, _models.UnitHeight(look.Type, look.Tribe) * PIECE_SIZE, ring, dial != null));
     // Only a wound has to wait for somebody to make it.
     if (dial != null) Settle(piece, now: dial.Goal > dial.Health);

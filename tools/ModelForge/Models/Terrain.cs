@@ -30,6 +30,7 @@ public static class Terrain {
     yield return new Model("terrain/border_buoy", Buoy()) { Grounded = false, Reach = .06 };
 
     yield return new Model("terrain/ice", Ice()) { Reach = .1 };
+    for (var i = 0; i < _floes.Length; i++) yield return Floe(i);
     yield return new Model("terrain/algae", AlgaeMat()) { Reach = .1 };
     yield return new Model("terrain/spores", Spores()) { Reach = .1 };
     yield return new Model("terrain/reef", Reef()) { Grounded = false, Reach = .1 };
@@ -277,6 +278,26 @@ public static class Terrain {
     }
     foreach (var (x, z, r, seed) in ((double, double, double, int)[])[(-.33, .33, .10, 2), (.36, -.38, .085, 4), (.39, .02, .06, 6)]) m.Add(Rock(r, .022, r * .8, 14, seed, Snow, .003, .1, 0).Move(x, .033, z));
     return m;
+  }
+
+  /// <summary>
+  /// The sheet, broken along its cracks: outlines of five floes that lie next to each other exactly as the sheet does, and the drifts of snow that
+  /// each of them takes along.
+  /// </summary>
+  private static readonly ((double X, double Z)[] Outline, (double X, double Z, double R, int Seed)[] Snow)[] _floes = [
+    ([(-.4795, -.26), (-.482, -.33), (-.448, -.462), (-.25, -.480), (-.07, -.475), (-.10, -.34), (-.18, -.12), (-.40, -.22)], []),
+    ([(-.07, -.475), (.12, -.470), (.27, -.4775), (.28, -.30), (.30, -.10), (.17, .10), (-.05, .06), (-.18, -.12), (-.10, -.34)], []),
+    ([(.27, -.4775), (.40, -.484), (.472, -.44), (.484, -.18), (.470, .06), (.482, .30), (.472, .40), (.36, .30), (.17, .10), (.30, -.10), (.28, -.30)], [(.36, -.38, .085, 4), (.39, .02, .06, 6)]),
+    ([(.472, .40), (.468, .442), (.36, .482), (.05, .470), (-.08, .4755), (-.10, .40), (-.14, .24), (-.05, .06), (.17, .10), (.36, .30)], []),
+    ([(-.08, .4755), (-.28, .484), (-.452, .460), (-.484, .30), (-.470, -.02), (-.4795, -.26), (-.40, -.22), (-.18, -.12), (-.05, .06), (-.14, .24), (-.10, .40)], [(-.33, .33, .10, 2)]),
+  ];
+
+  /// <summary>One of the pieces that the sheet of ice breaks into. The game tips it over around its heart.</summary>
+  private static Model Floe(int which) {
+    var (outline, snow) = _floes[which];
+    var m = Slab(outline, .036, Sky.Light, .008, top: Paints.Ice);
+    foreach (var (x, z, r, seed) in snow) m.Add(Rock(r, .022, r * .8, 14, seed, Snow, .003, .1, 0).Move(x, .033, z));
+    return new Model($"terrain/ice_floe_{which + 1}", m) { Reach = .1 }.Socket("heart", (outline.Average(p => p.X), .018, outline.Average(p => p.Z)));
   }
 
   private static Mesh AlgaeMat() {

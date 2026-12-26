@@ -81,6 +81,7 @@ public partial class BoardRenderer {
     piece.IsTraveling = true;
     ShowAtOnce(piece);
     if (piece.Foam is { } foam) foam.Visible = false;
+    if (piece.Cover is { } cover) cover.Visible = false;
 
     var time = HOP_TIME * leaps * (glides ? 1.35f : crawls ? 2f : 1f);
     var tween = Animate(root);
@@ -103,6 +104,7 @@ public partial class BoardRenderer {
       figure.Rotation = Vector3.Zero;
       piece.IsTraveling = false;
       if (piece.Foam is { } ring) ring.Visible = true;
+      Unfold(piece);
       Turn(piece, ways[^1]);
       if (!crawls) {
         if (piece.Look.Wades) Splash(end, 6, 0.6f);
@@ -145,6 +147,12 @@ public partial class BoardRenderer {
   /// <summary>New pieces come down from above.</summary>
   private void DropIn(Piece piece) {
     var figure = piece.Figure;
+    if (piece.Cover is { } cover) {
+      cover.Visible = false;
+      var after = Animate(figure);
+      after.TweenInterval(0.26f);
+      after.TweenCallback(Callable.From(() => Unfold(piece)));
+    }
     foreach (var part in (Node3D?[])[figure, piece.Dial?.Node]) {
       if (part == null) continue;
       var rest = part.Scale;
@@ -154,6 +162,14 @@ public partial class BoardRenderer {
       tween.TweenProperty(part, "position", Vector3.Zero, 0.34f).SetTrans(Tween.TransitionType.Bounce).SetEase(Tween.EaseType.Out);
       tween.TweenProperty(part, "scale", rest, 0.18f).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
     }
+  }
+
+  /// <summary>Shields and walls come up around a piece that has got to its place.</summary>
+  private void Unfold(Piece piece) {
+    if (piece.Cover is not { } cover || !IsInstanceValid(cover)) return;
+    var rest = cover.Scale;
+    (cover.Visible, cover.Scale) = (true, rest * 0.3f);
+    Animate(cover).TweenProperty(cover, "scale", rest, 0.22f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
   }
 
   // Fighting -------------------------------------------------------------------------------------------------------
@@ -319,6 +335,66 @@ public partial class BoardRenderer {
     Throw("fx/chip", place, count, force, [color, color.Lightened(0.35f), Color.FromHtml("#D9B98A")]);
 
   private void Splash(Vector3 place, int count, float force) => Throw("fx/drop", place, count, force, [Colors.White], 1.1f, gravity: 3.0f, lift: 1.6f);
+
+  /// <summary>
+  /// The ice on a tile gives way. It cracks into floes that drift apart, tip over one after the other, and are gone.
+  /// </summary>
+  public void BreakIce(Vector2I tile) {
+    EnsureInitialized();
+    if (Pace >= BLUR || _lastState is not { } state || !IsShown(state, tile)) return;
+    // Exactly where the sheet was, and turned the same way.
+    var site = SiteAt(state, tile);
+    var (place, hash) = (site.Top, HashTile(tile.X, tile.Y));
+    var root = new Node3D { Transform = new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(site.Hash % 4 * 90f)), place) };
+    _effectsRoot.AddChild(root);
+    var floes = new (Node3D Node, Vector3 Heart, Vector3 Axis, float Late, float Tip)[FLOES];
+    for (var i = 0; i < FLOES; i++) {
+      var model = _models[$"{ICE}_floe_{i + 1}"];
+      var node = model.Place(Colors.White);
+      root.AddChild(node);
+      var heart = model.Sockets.TryGetValue("heart", out var socket) ? socket.Origin : Vector3.Zero;
+      // Whatever is on the outside goes down first.
+      var way = (heart with { Y = 0f }).IsZeroApprox() ? Vector3.Right : (heart with { Y = 0f }).Normalized();
+      floes[i] = (node, heart, Vector3.Up.Cross(way), 0.10f + (0.22f * Chance(hash, 60 + i)), 0.55f + (0.45f * Chance(hash, 70 + i)));
+    }
+    var tween = Animate(root);
+    tween.TweenMethod(Callable.From<float>(t => {
+      foreach (var (node, heart, axis, late, tip) in floes) {
+        // A jolt, and then each of them for itself.
+        var jolt = 0.035f * Mathf.Sin(Mathf.Min(t / 0.14f, 1f) * Mathf.Pi);
+        var since = Mathf.Max(0f, t - late);
+        var (drift, bob) = (0.13f * (1f - Mathf.Exp(-3.2f * since)), 0.016f * Mathf.Sin(since * 13f) * Mathf.Exp(-3f * since));
+        var sink = 0.62f * since * since;
+        var turn = new Basis(axis, tip * Mathf.SmoothStep(0.05f, 0.75f, since));
+        node.Transform = new Transform3D(turn, heart - (turn * heart) + ((heart with { Y = 0f }).Normalized() * drift) + new Vector3(0f, jolt + bob - sink, 0f));
+      }
+    }), 0f, 1.05f, 1.05f);
+    tween.TweenCallback(Callable.From(root.QueueFree));
+    Throw("fx/flake", place + new Vector3(0f, 0.08f, 0f), 9, 0.85f, [Colors.White], 1.0f, gravity: 2.0f, lift: 1.5f);
+    var splash = Animate(root);
+    splash.TweenInterval(0.30f);
+    splash.TweenCallback(Callable.From(() => {
+      Splash(place + new Vector3(0f, 0.04f, 0f), 12, 0.95f);
+      OnPlunge?.Invoke();
+    }));
+  }
+  private const int FLOES = 5;
+
+  /// <summary>Something heavy has gone into the water.</summary>
+  public event Action? OnPlunge;
+
+  /// <summary>Something new comes out of the ground: a forest, or a field.</summary>
+  public void Sprout(Vector2I tile) {
+    if (_lastState is { } state && state.IsInside(tile)) StartWork(state, tile, new Work(_clock, Job.Plant));
+  }
+
+  /// <summary>Something has been cut down, torn down, or taken away.</summary>
+  public void TearDown(Vector2I tile) {
+    EnsureInitialized();
+    var place = StandingPlace(_lastState, tile) with { X = tile.X, Z = tile.Y } + new Vector3(0f, 0.08f, 0f);
+    Throw("fx/shaving", place, 12, 0.95f, [Colors.White], 1.25f, gravity: 2.4f, lift: 1.7f);
+    Throw("fx/dust", place, 10, 0.85f, [Colors.White], 0.70f, gravity: 0.35f, lift: 0.30f);
+  }
 
   /// <summary>Drops all over a tile, when water comes or goes.</summary>
   public void SpawnSplash(Vector2I tile, int count = 12) {

@@ -11,7 +11,7 @@ using Godot;
 /// </summary>
 internal sealed partial class Gazette : Control {
   /// <summary>One for every release with something to tell. Whoever has read the last one doesn't get it again.</summary>
-  public const int ISSUE = 4;
+  public const int ISSUE = 5;
 
   private const float WIDTH = 940f, TILT = -0.9f;
   private const string PAPER_NAME = "The Square Gazette", DATE_LINE = "All the news that fits on a tile", PRICE = "Price: 1 coin";
@@ -22,27 +22,27 @@ internal sealed partial class Gazette : Control {
   private readonly record struct Story(Func<Texture2D> Picture, string Title, string Words);
 
   private static readonly Story[] _stories = [
-    new(() => PortraitStudio.Head(TribeType.Luxidoor, UiTheme.Sea), "Sixteenth tribe arrives, late", "The Luxidoor have a palace, an elephant and no education. Asked what took them so long, they said that they were choosing the hat."),
-    new(() => PortraitStudio.Token("robot"), "Bots want names, get them", "Old Stump, Dovetail Dora and 34 colleagues have a temper and a tongue. Hard is finally hard, but press H and one of them will even give you advice."),
-    new(() => DayCalendar.Picture(13), "One match a day", "The same land, the same tribe and one try for everybody. Mondays are kind. Saturdays are not."),
-    new(() => PortraitStudio.Unit(TroopType.Mermaid, TribeType.Aquarion, UiTheme.Sea), "Ground floor flooded", "Aquarion call it home. Polaris slide, Cymanti recycle, Elyrion build on mountains: four tribes play by rules of their own now."),
-    new(() => PortraitStudio.Token("hourglass"), "What did I miss?", "Come back to a match and see what they did to you, move by move, from where you left it."),
-    new(() => PortraitStudio.Token("rulebook"), "Rules found in the box", "They were under the pieces all the time. Press F1, or ?, wherever you are, and read what the piece in front of you can do."),
+    new(() => PortraitStudio.Model("table/paint_pot", TechCatalog.PaintColor(2), 45f, -28f), "Paint finally dry", "Twenty pots, thirty-two symbols and eight kinds of wood are on the workbench. Press Paint your set, and hang your own crest over your capital."),
+    new(() => PortraitStudio.Model("table/cat_head_awake", SleepingCat.ColorOf(Cat.Ginger), 45f, -8f), "Cat found on table", "It has no opinion about your strategy. The cloth below it, the drink and the plant are yours to choose now. So is the cat."),
+    new(() => PortraitStudio.Model("table/gramophone", TechCatalog.PaintColor(1), 60f, -16f), "All tribes buy instruments", "Sixteen new tunes, one for each of them, and yours is played first. Touch the gramophone to hear somebody else's."),
+    new(() => PortraitStudio.Token("door"), "Every house has its rules", "Slow mornings, full pockets, crown jewels: whoever sets the table deals six new cards. Medals are only for matches by the book."),
+    new(() => Portraits.Building(BuildingType.Windmill, TribeType.Bardur, TechCatalog.PaintColor(3), 4), "Building boom explained", "Mills, markets and temples get larger the more they have to do, behind a real scaffold. New people walk into town one by one."),
+    new(() => Portraits.Building(BuildingType.Lighthouse, TribeType.Imperius, TechCatalog.PaintColor(1)), "Lighthouse on solid ground", "All four corners have a tile of their own, and whoever finds one adds a floor in their color. At night they do what lighthouses do."),
   ];
 
   private static readonly string[] _classifieds = [
-    "FOR SALE: stool, hardly used. Has all of its legs.",
-    "LESSONS: throwing faces at friends. Press E.",
-    "THE POST: new versions come to your table on their own.",
-    "PORTRAITS: your table, on good paper. Press P.",
-    "WARNING: click an enemy to see where it can go.",
-    "DOCTOR: the ivory band at your feet is your health. Red is bad.",
-    "CENSUS: click a city, and all its units light up.",
-    "LOST: daylight, around five. A candle has been lit.",
-    "CORRECTION: turn one had two coins too many. Sorry.",
-    "NOTICE: things on the table can be touched.",
-    "MEDALS: twenty, on a shelf in your profile. Three are secret.",
-    "TONIGHT: a tune for late hours, and one for snow.",
+    "FOR SALE: clouds, a whole map of them. Nobody could see a thing.",
+    "SIGNS PAINTED: click your city, then the pencil.",
+    "KEYS CUT: every shortcut can be on another one. See the settings.",
+    "SHIELDS: two at your side mean that you're hard to hit.",
+    "ROADS: paved, wherever goods travel to the capital.",
+    "ICE: ships can land on it, and anybody can break it. Pick one.",
+    "MILLERS: no farm, no mill. The market has a new law, too.",
+    "SPIES: nobody sees what you research any more.",
+    "RAINBOWS: over every hidden ruin. For Elyrion eyes only.",
+    "RECORDS: what isn't in the mix stays in its sleeve.",
+    "ALTARS OF PEACE: the five turns begin with Meditation.",
+    "STILL FOR SALE: stool, hardly used. Price is negotiable.",
   ];
 
   private readonly Control _stage;
@@ -88,10 +88,10 @@ internal sealed partial class Gazette : Control {
 
   private static Control Lead() {
     var words = Ui.Column(4,
-      Ui.Text("Server moves into living room", "Title").Sized(30),
-      Ui.Paragraph("It has always lived far away. Now there is one inside the game as well: choose \"On this computer\" and play with the bots, without internet and without an account. There is room for friends too: give them a seat and pass the computer around. At the end of every turn the lid of the box falls on the table, and nobody has been caught peeking so far.").Sized(16)).Grow();
+      Ui.Text("It's all yours now", "Title").Sized(30),
+      Ui.Paragraph("For years everybody has played with somebody else's pieces. That's over: paint them, carve a crest for them, choose what they stand on and what they do when you win. Give your cities names that you can pronounce. Lay the table the way you like it, and put on your own music. The pieces have been asked for a comment, and did a somersault.").Sized(16)).Grow();
     words.Alignment = BoxContainer.AlignmentMode.Center;
-    return Ui.Row(22, Print(PortraitStudio.Unit(TroopType.Giant, TribeType.Bardur, UiTheme.Sea), 158f, 62f), words);
+    return Ui.Row(22, Print(Crests.Picture(new Kit { Shape = CrestShape.Shield, Pattern = CrestPattern.Quarters, SecondPaint = 18, Symbol = CrestSymbol.Fox, Ink = 17 }, TechCatalog.PaintColor(2)), 158f, 62f), words);
   }
 
   private static Control Piece(Story story) {

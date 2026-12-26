@@ -46,6 +46,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   /// <summary>Lets everybody hear what happens on the board: what moves there knows best when it gets where it goes.</summary>
   public void Listen() {
     board.OnSplash += () => Sounds?.PlaySplash();
+    board.OnPlunge += () => Sounds?.PlaySplash();
     board.OnFrost += () => Sounds?.PlayGlass(0.32f, 1.35f);
     board.OnHammer += () => Sounds?.PlayBuild();
     board.OnKnock += strength => Sounds?.PlayKnock(strength);
@@ -190,30 +191,22 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     var knownBefore = state.MyPlayer?.ResearchedTechs ?? [];
     ApplyAt(packet.Position, packet.Update);
 
+    // Only what can't be seen is written over the board: coins, mostly. And explosions deserve it.
     var (text, accent) = action switch {
-      TileActionKind.Disband => ("Disbanded", UiTheme.Cream),
-      TileActionKind.GrowForest => ("Forest Grown", UiTheme.Cream),
-      TileActionKind.BurnForest => ("Forest Burned", UiTheme.Cream),
       TileActionKind.ClearForest => ("+1✪", _gold),
-      TileActionKind.DestroyBuilding => ("Destroyed", UiTheme.Cream),
-      TileActionKind.BreakIce => ("Ice Broken", UiTheme.Cream),
       TileActionKind.Explode => ("BOOM!", UiTheme.Toxic),
       TileActionKind.HarvestStarfish => ($"+{TileActions.STARFISH_STARS}✪", _gold),
-      TileActionKind.Swarm => ("Boosted!", _gold),
-      TileActionKind.EnchantAnimal => ("Enchanted!", UiTheme.Magic),
-      TileActionKind.FreezeArea => ("Frozen!", UiTheme.Sea),
-      TileActionKind.Flood => ("Flooded!", UiTheme.Sea),
-      TileActionKind.Drain => ("Dry again", UiTheme.Cream),
-      TileActionKind.Fertilize => ("Fertilized", UiTheme.Cream),
-      TileActionKind.Decompose => ("Decomposing", UiTheme.Toxic),
-      TileActionKind.Disembark => ("Ashore", UiTheme.Cream),
-      TileActionKind.UpgradeScout or TileActionKind.UpgradeRammer or TileActionKind.UpgradeBomber =>
-        (TechCatalog.TroopDisplayName(TileActions.UpgradeOf(action)), UiTheme.Cream),
-      // Health, stars of a promotion and the treasures of ruins speak for themselves.
       _ => ("", UiTheme.Cream),
     };
     PlayAction(action);
-    if (action is TileActionKind.HarvestStarfish or TileActionKind.Fertilize) board.SpawnSplash(packet.Position);
+    switch (action) {
+      case TileActionKind.HarvestStarfish: board.SpawnSplash(packet.Position); break;
+      case TileActionKind.BreakIce: board.BreakIce(packet.Position); break;
+      case TileActionKind.GrowForest or TileActionKind.BurnForest or TileActionKind.Fertilize: board.Sprout(packet.Position); break;
+      case TileActionKind.ClearForest or TileActionKind.DestroyBuilding or TileActionKind.Disband: board.TearDown(packet.Position); break;
+      case TileActionKind.EnchantAnimal: board.SpawnBurst(packet.Position, UiTheme.Magic, 10); break;
+      case TileActionKind.Swarm: board.SpawnBurst(packet.Position, _gold, 8); break;
+    }
     if (text.Length > 0) board.SpawnFloatingText(packet.Position, text, accent);
     if (action == TileActionKind.Explode) {
       OnShake?.Invoke(0.08f, 0.16f);
