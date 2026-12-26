@@ -4,6 +4,14 @@ What is new in every version, in a few words: at most six lines of ninety letter
 update, so they have to make somebody want to open it. The release reads the ones of its own version from here, and the Gazette in
 the game tells the whole story afterwards.
 
+## 0.5.0
+
+- Paint your pieces, dress your table, and pet the cat (or ask it to leave)
+- Solve sixteen tribe riddles to unlock 365 carved models, each tribe with its own walk
+- Turn over six house-rule cards when a normal match feels too polite
+- Sixteen tribe tunes on a gramophone, custom city names, and full key remapping
+- Face-down tiles, breakable ice, secret research, siege smoke, and far fewer words
+
 ## 0.4.1
 
 - Delivered itself to your table. Your browser gets Christmas off
