@@ -181,7 +181,7 @@ public partial class BoardRenderer : Node3D {
     if (_lastShown.Length != (int)cells) _lastShown = new bool[cells];
     for (var i = 0u; i < cells; i++) _lastShown[i] = IsShown(state, state.Grid.IndexToGridPosition(i));
     WatchWater(state, animate: false);
-    RaiseRainbows(state);
+    GrowBells(state);
 
     RebuildScenery(state);
     if (IsProcessing()) LayMovingThings(state);

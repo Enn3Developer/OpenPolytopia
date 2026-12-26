@@ -11,7 +11,7 @@ using Common.Network.Packets;
 using Godot;
 using Shouldly;
 
-/// <summary>What happens on the board while cities grow: scaffolds, workshops that get larger, people who move in, and rainbows.</summary>
+/// <summary>What happens on the board while cities grow: scaffolds, workshops that get larger, people who move in, and bellflowers.</summary>
 public class BuildingSiteTest(Node testScene) : TestClass(testScene) {
   private const uint SIZE = 11, ME = 1, ENEMY = 2;
   private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
@@ -205,17 +205,17 @@ public class BuildingSiteTest(Node testScene) : TestClass(testScene) {
   }
 
   [Test]
-  public void TestRainbowsArePutTogetherArchByArch() {
+  public void TestBellflowersOpenOneAfterTheOther() {
     var state = NewState(farms: 1, sensed: [new Grid(SIZE).GridPositionToIndex(new Vector2I(9, 9)), new Grid(SIZE).GridPositionToIndex(new Vector2I(9, 1))], known: at => at.X < 7);
     var board = new BoardRenderer();
     TestScene.AddChild(board);
     try {
       var notes = new List<int>();
-      board.OnArch += notes.Add;
+      board.OnBell += notes.Add;
       board.RenderFull(state);
       board.IsProcessing().ShouldBeTrue("Nobody has seen them yet");
-      Finish(board).ShouldBeInRange(0.8f, 2.5f);
-      notes.ShouldBe([0, 1, 2, 3, 4, 5], "One of them is heard, however many there are");
+      Finish(board).ShouldBeInRange(1.5f, 3.5f);
+      notes.ShouldBe([0, 1, 2, 3, 4, 5, 6], "One ring of them is heard, however many there are");
       (Moving(board), board.IsProcessing()).ShouldBe((0, false));
     }
     finally { board.Free(); }

@@ -16,7 +16,7 @@ public static class Catalog {
     .. Rarities.All(),
     .. Monuments.All(),
     .. Lighthouse.All(),
-    .. Rainbow.All(),
+    .. Bellflowers.All(),
     .. Site.All(),
     .. Cities.All(),
     .. Terrain.All(),

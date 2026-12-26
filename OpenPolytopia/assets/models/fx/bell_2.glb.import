@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://b03amk0er4iqs"
-path="res://.godot/imported/ruin_rainbow.glb-11e05854b49f6fc745d77b8e73cfca23.scn"
+uid="uid://cg40uo62k4r0p"
+path="res://.godot/imported/bell_2.glb-5e9f654af9169885014329c67cb59389.scn"
 
 [deps]
 
-source_file="res://assets/models/terrain/ruin_rainbow.glb"
-dest_files=["res://.godot/imported/ruin_rainbow.glb-11e05854b49f6fc745d77b8e73cfca23.scn"]
+source_file="res://assets/models/fx/bell_2.glb"
+dest_files=["res://.godot/imported/bell_2.glb-5e9f654af9169885014329c67cb59389.scn"]
 
 [params]
 

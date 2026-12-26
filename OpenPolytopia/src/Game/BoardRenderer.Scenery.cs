@@ -195,9 +195,13 @@ public partial class BoardRenderer {
     var shade = ((site.Pos.X + site.Pos.Y) & 1) == 0 ? _fogColor : _fogColor.Darkened(0.05f);
     var place = new Transform3D(new Basis(Vector3.Up, (hash % 4) * Mathf.Pi * 0.5f), TileOrigin(site.Pos) + new Vector3(0f, LAND_TOP_Y, 0f));
     Lay(_models[FogModel(hash)], place, ModelBatcher.Dye(shade, QuietSeed(hash)), shadow: false, LoadMaterial(GROUND_MATERIAL), isGround: true);
-    // In the air, or while its arches hop, somebody else takes care of it.
-    if (site.State.SensesRuinAt(site.Pos) && !_arching.ContainsKey(site.State.Grid.GridPositionToIndex(site.Pos)))
-      Lay(_models["terrain/ruin_rainbow"], new Transform3D(Basis.Identity, place.Origin), ModelBatcher.Dye(Colors.White, QuietSeed(0)));
+    if (!site.State.SensesRuinAt(site.Pos)) return;
+    var (around, dye) = (new Transform3D(Basis.Identity, place.Origin), ModelBatcher.Dye(Colors.White, QuietSeed(0)));
+    Lay(_models["fx/pollen"], around, dye, shadow: false, LoadMaterial(POLLEN_MATERIAL));
+    // While the flowers grow or swing, somebody else takes care of them.
+    if (_ringing.ContainsKey(site.State.Grid.GridPositionToIndex(site.Pos))) return;
+    Lay(_models["fx/bell_light"], around, dye, shadow: false, LoadMaterial(GAPS_MATERIAL));
+    Lay(_models["terrain/ruin_bells"], around, dye, material: LoadMaterial(BELLS_MATERIAL));
   }
 
   private static string FogModel(uint hash) => (hash / 7 % 3) switch { 0 => "terrain/fog_a", 1 => "terrain/fog_b", _ => "terrain/fog_c" };

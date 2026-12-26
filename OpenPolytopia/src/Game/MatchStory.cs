@@ -40,8 +40,8 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   /// <summary>Whether it goes by too fast to be listened to.</summary>
   public bool Silent { get; set; }
   private SoundManager? Sounds => Silent ? null : SoundManager.Instance;
-  /// <summary>The arches of a rainbow are the bars of a xylophone.</summary>
-  private static readonly float[] _notes = [1.5f, 1.6875f, 1.875f, 2.25f, 2.5f, 3f];
+  /// <summary>What the bellflowers over a ruin are tuned to.</summary>
+  private static readonly float[] _notes = [0.75f, 0.84375f, 1f, 1.125f, 1.265625f, 1.5f, 1.6875f];
 
   /// <summary>Lets everybody hear what happens on the board: what moves there knows best when it gets where it goes.</summary>
   public void Listen() {
@@ -57,7 +57,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     board.OnSprout += () => Sounds?.PlayRustle(1f);
     // The more of them there are, the happier it sounds.
     board.OnMovedIn += turn => Sounds?.PlayKnock(0.5f, 1.2f + (0.10f * Math.Min(turn, 8)));
-    board.OnArch += arch => Sounds?.PlayKnock(0.26f, _notes[arch % _notes.Length]);
+    board.OnBell += bell => Sounds?.PlayTinkle(0.34f, _notes[bell % _notes.Length]);
   }
 
   public string PlayerName(uint playerId) =>

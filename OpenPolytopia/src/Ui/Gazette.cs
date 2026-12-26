@@ -39,7 +39,7 @@ internal sealed partial class Gazette : Control {
     "ICE: ships can land on it, and anybody can break it. Pick one.",
     "MILLERS: no farm, no mill. The market has a new law, too.",
     "SPIES: nobody sees what you research any more.",
-    "RAINBOWS: over every hidden ruin. For Elyrion eyes only.",
+    "BELLFLOWERS: around every hidden ruin. For Elyrion ears only.",
     "RECORDS: what isn't in the mix stays in its sleeve.",
     "ALTARS OF PEACE: the five turns begin with Meditation.",
     "STILL FOR SALE: stool, hardly used. Price is negotiable.",

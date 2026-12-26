@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cabqvdb1gqalh"
-path="res://.godot/imported/rainbow_6.glb-584bc4dfb45888e52ea591d01aa9a367.scn"
+uid="uid://3og5uom15mal"
+path="res://.godot/imported/ruin_bells.glb-cbb17439f739bd9eba255d81690deb04.scn"
 
 [deps]
 
-source_file="res://assets/models/fx/rainbow_6.glb"
-dest_files=["res://.godot/imported/rainbow_6.glb-584bc4dfb45888e52ea591d01aa9a367.scn"]
+source_file="res://assets/models/terrain/ruin_bells.glb"
+dest_files=["res://.godot/imported/ruin_bells.glb-cbb17439f739bd9eba255d81690deb04.scn"]
 
 [params]
 

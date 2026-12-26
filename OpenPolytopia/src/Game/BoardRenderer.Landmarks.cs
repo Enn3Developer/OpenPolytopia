@@ -7,7 +7,7 @@ using Godot;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
 
-/// <summary>What shows where to go: the lighthouses in the corners of the map, and the rainbows that Elyrion see over ruins in the fog.</summary>
+/// <summary>What shows where to go: the lighthouses in the corners of the map, and the bellflowers that Elyrion see around ruins in the fog.</summary>
 public partial class BoardRenderer {
   private const string BEAM_MATERIAL = "res://assets/materials/beam.tres";
   /// <summary>However many have found a lighthouse, it doesn't get any taller than with this many floors: they get lower instead.</summary>
@@ -72,87 +72,86 @@ public partial class BoardRenderer {
     CreateTween().TweenMethod(Callable.From<float>(light => beam.Set("shader_parameter/strength", light)), 0f, BEAM_LIGHT, 1.6f);
   }
 
-  // Rainbows --------------------------------------------------------------------------------------------------------------------------------
+  // Bellflowers ------------------------------------------------------------------------------------------------------------------------------
 
-  private const int ARCHES = 6;
-  /// <summary>Between an arch and the next one, how long each of them falls, and from how high.</summary>
-  private const float NEXT_ARCH = 0.115f, ARCH_FALL = 0.17f, ARCH_HEIGHT = 0.95f;
-  /// <summary>How long an arch hops when somebody runs a finger over them, and how high.</summary>
-  private const float ARCH_HOP = 0.30f, STRUM = 0.13f;
+  private const string BELLS_MATERIAL = "res://assets/materials/bells.tres", GAPS_MATERIAL = "res://assets/materials/gaps.tres", POLLEN_MATERIAL = "res://assets/materials/pollen.tres";
+  private const int BELLS = 7;
+  /// <summary>Between a flower and the next one, how long each of them takes to open, and how long it goes on swinging.</summary>
+  private const float NEXT_BELL = 0.11f, BLOOM = 0.46f, SWINGING = 1.3f;
 
-  /// <summary>A rainbow that is being put together, or that somebody has just run a finger over.</summary>
+  /// <summary>Flowers that are only just coming out, or that somebody has just run a finger over.</summary>
   /// <param name="Start">Since when, on <see cref="_clock"/>.</param>
-  /// <param name="IsNew">Whether the arches are only just coming.</param>
-  /// <param name="IsHeard">Whether it is the one that can be heard: a whole forest of them would be too much.</param>
-  /// <param name="Notes">How many of its arches have rung.</param>
-  private readonly record struct Arching(double Start, bool IsNew, bool IsHeard, int Notes = 0);
+  /// <param name="IsNew">Whether they are only just coming.</param>
+  /// <param name="IsHeard">Whether they are the ones that can be heard: a whole meadow of them would be too much.</param>
+  /// <param name="Notes">How many of them have rung.</param>
+  private readonly record struct Ringing(double Start, bool IsNew, bool IsHeard, int Notes = 0);
 
-  private readonly Dictionary<uint, Arching> _arching = [];
+  private readonly Dictionary<uint, Ringing> _ringing = [];
 
-  /// <summary>An arch of a rainbow has landed on the others: which one, counting from the smallest.</summary>
-  public event Action<int>? OnArch;
+  /// <summary>A bellflower rings: which one, on their way around the tile.</summary>
+  public event Action<int>? OnBell;
 
-  /// <summary>Puts all the rainbows together, one after the other.</summary>
-  private void RaiseRainbows(ClientGameState state) {
+  /// <summary>Lets flowers grow around all the tiles with a ruin below them, one after the other.</summary>
+  private void GrowBells(ClientGameState state) {
     if (Pace >= BLUR) return;
     var turn = 0;
     for (var i = 0u; i < state.WorldSize * state.WorldSize; i++) {
       var pos = state.Grid.IndexToGridPosition(i);
       if (IsShown(state, pos) || !state.SensesRuinAt(pos)) continue;
-      _arching[i] = new Arching(_clock + (turn * 0.09), IsNew: true, IsHeard: turn == 0);
+      _ringing[i] = new Ringing(_clock + (turn * 0.09), IsNew: true, IsHeard: turn == 0);
       turn++;
     }
     if (turn > 0) SetProcess(true);
   }
 
-  /// <summary>Somebody runs a finger over a rainbow: its arches hop one after the other.</summary>
+  /// <summary>Somebody runs a finger over the flowers: they swing one after the other.</summary>
   private void Strum(ClientGameState state, Vector2I pos) {
     if (Pace >= BLUR || !state.IsInside(pos) || IsShown(state, pos) || !state.SensesRuinAt(pos)) return;
     var index = state.Grid.GridPositionToIndex(pos);
-    if (!_arching.TryAdd(index, new Arching(_clock, IsNew: false, IsHeard: true))) return;
+    if (!_ringing.TryAdd(index, new Ringing(_clock, IsNew: false, IsHeard: true))) return;
     SetProcess(true);
     RebuildScenery(state);
     LayMovingThings(state);
   }
 
-  /// <summary>Goes on with the rainbows. Returns whether one of them is done.</summary>
-  private bool SettleRainbows(ClientGameState state) {
-    if (_arching.Count == 0) return false;
-    foreach (var (index, rainbow) in _arching.ToList()) {
-      var t = (float)(_clock - rainbow.Start);
-      var notes = rainbow.Notes;
-      while (notes < ARCHES && t >= (notes * NEXT_ARCH) + (rainbow.IsNew ? ARCH_FALL : 0f)) {
-        if (rainbow.IsHeard) OnArch?.Invoke(notes);
+  /// <summary>Goes on with the flowers. Returns whether some of them have come to rest.</summary>
+  private bool SettleBells(ClientGameState state) {
+    if (_ringing.Count == 0) return false;
+    foreach (var (index, flowers) in _ringing.ToList()) {
+      var t = (float)(_clock - flowers.Start);
+      var notes = flowers.Notes;
+      while (notes < BELLS && t >= (notes * NEXT_BELL) + (flowers.IsNew ? BLOOM * 0.6f : 0f)) {
+        if (flowers.IsHeard) OnBell?.Invoke(notes);
         notes++;
       }
-      if (notes != rainbow.Notes) _arching[index] = rainbow with { Notes = notes };
+      if (notes != flowers.Notes) _ringing[index] = flowers with { Notes = notes };
     }
-    var done = _arching.Where(rainbow => _clock >= rainbow.Value.Start + (ARCHES * NEXT_ARCH) + ARCH_FALL + ARCH_HOP || IsShown(state, state.Grid.IndexToGridPosition(rainbow.Key))).Select(rainbow => rainbow.Key).ToList();
-    foreach (var index in done) _arching.Remove(index);
+    var done = _ringing.Where(flowers => _clock >= flowers.Value.Start + (BELLS * NEXT_BELL) + (flowers.Value.IsNew ? BLOOM : 0f) + SWINGING || IsShown(state, state.Grid.IndexToGridPosition(flowers.Key))).Select(flowers => flowers.Key).ToList();
+    foreach (var index in done) _ringing.Remove(index);
     return done.Count > 0;
   }
 
-  /// <summary>Lays a rainbow arch by arch, wherever each of them is now: the small ones first, the others over them.</summary>
-  private void LayArches(ClientGameState state, uint index, Arching rainbow) {
+  /// <summary>Lays the flowers around a tile, wherever each of them is now.</summary>
+  private void LayBells(ClientGameState state, uint index, Ringing flowers) {
     var pos = state.Grid.IndexToGridPosition(index);
-    var (foot, t) = (TileOrigin(pos) + new Vector3(0f, LAND_TOP_Y, 0f), (float)(_clock - rainbow.Start));
-    var dye = ModelBatcher.Dye(Colors.White, QuietSeed(0));
-    var clouds = rainbow.IsNew ? SpringUp((t + 0.02f) / 0.22f) : 1f;
-    if (clouds > 0f) _moving.Add(_models["fx/rainbow_clouds"], new Transform3D(Basis.FromScale(Vector3.One * clouds), foot), dye);
-    for (var arch = 0; arch < ARCHES; arch++) {
-      var since = t - (arch * NEXT_ARCH);
-      var (lift, squash) = (0f, 0f);
-      if (rainbow.IsNew) {
-        if (since < 0f) continue;
-        var fall = Mathf.Min(since / ARCH_FALL, 1f);
-        lift = ARCH_HEIGHT * (1f - (fall * fall));
-        var landed = since - ARCH_FALL;
-        if (landed > 0f) squash = Mathf.Cos(landed * 26f) * Mathf.Exp(-landed * 11f) * 0.13f;
+    var (foot, t) = (TileOrigin(pos) + new Vector3(0f, LAND_TOP_Y, 0f), (float)(_clock - flowers.Start));
+    var (dye, material) = (ModelBatcher.Dye(Colors.White, QuietSeed(0)), LoadMaterial(BELLS_MATERIAL));
+    // The light comes first.
+    var light = flowers.IsNew ? Mathf.SmoothStep(0f, 0.6f, t) : 1f;
+    if (light > 0f) _moving.Add(_models["fx/bell_light"], new Transform3D(Basis.Identity, foot), ModelBatcher.Dye(new Color(light, light, light), QuietSeed(0)), shadow: false, LoadMaterial(GAPS_MATERIAL));
+    for (var i = 0; i < BELLS; i++) {
+      var flower = _models[$"fx/bell_{i + 1}"];
+      var root = flower.Sockets["root"].Origin;
+      var (since, size) = (t - (i * NEXT_BELL), 1f);
+      if (flowers.IsNew) {
+        size = SpringUp(since / BLOOM);
+        if (size <= 0f) continue;
+        since -= BLOOM * 0.6f;
       }
-      else if (since is > 0f and < ARCH_HOP) {
-        lift = STRUM * Mathf.Sin(since / ARCH_HOP * Mathf.Pi);
-      }
-      _moving.Add(_models[$"fx/rainbow_{ARCHES - arch}"], new Transform3D(Basis.FromScale(new Vector3(1f + (squash * 0.6f), 1f - squash, 1f + (squash * 0.6f))), foot + new Vector3(0f, lift, 0f)), dye);
+      // It swings to the middle of the tile and back, and gets tired.
+      var swing = since <= 0f ? 0f : (flowers.IsNew ? 0.24f : 0.46f) * Mathf.Sin(since * 11f) * Mathf.Exp(-since * 3.6f) * (1f - Mathf.SmoothStep(SWINGING * 0.7f, SWINGING, since));
+      var pose = new Basis(Vector3.Up.Cross(-root).Normalized(), swing) * Basis.FromScale(new Vector3(size, size, size));
+      _moving.Add(flower, new Transform3D(pose, foot + root - (pose * root)), dye, material: material);
     }
   }
 }

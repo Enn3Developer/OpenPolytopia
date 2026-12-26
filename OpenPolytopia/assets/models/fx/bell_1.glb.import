@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cctprxhd652t6"
-path="res://.godot/imported/rainbow_5.glb-66a69e96b1eb5bb2de8986179529552f.scn"
+uid="uid://1rjitlxmfg0j"
+path="res://.godot/imported/bell_1.glb-7850f40fd3d9d4a34226e28f77aab930.scn"
 
 [deps]
 
-source_file="res://assets/models/fx/rainbow_5.glb"
-dest_files=["res://.godot/imported/rainbow_5.glb-66a69e96b1eb5bb2de8986179529552f.scn"]
+source_file="res://assets/models/fx/bell_1.glb"
+dest_files=["res://.godot/imported/bell_1.glb-7850f40fd3d9d4a34226e28f77aab930.scn"]
 
 [params]
 

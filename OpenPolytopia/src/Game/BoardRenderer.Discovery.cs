@@ -56,7 +56,7 @@ public partial class BoardRenderer {
   /// <summary>Gets some tiles ready to be turned over, the closest first.</summary>
   private void TurnOver(ClientGameState state, IReadOnlyCollection<uint> found) {
     // Too fast to see anything: whatever was still on its way is there.
-    if (Pace >= BLUR) _arching.Clear();
+    if (Pace >= BLUR) _ringing.Clear();
     if (found.Count == 0 || Pace >= BLUR) return;
 
     // They turn away from what was known before.
@@ -108,12 +108,12 @@ public partial class BoardRenderer {
     }
     foreach (var index in _turningScratch) _turning.Remove(index);
     var isDone = _turningScratch.Count > 0;
-    isDone |= SettleDives(state) | SettleFrost(state) | SettleWorks(state) | SettleRainbows(state) | _laysSoon;
+    isDone |= SettleDives(state) | SettleFrost(state) | SettleWorks(state) | SettleBells(state) | _laysSoon;
     _laysSoon = false;
     if (isDone) RebuildScenery(state);
 
     LayMovingThings(state);
-    if (_turning.Count == 0 && _diving.Count == 0 && _shivering.Count == 0 && _working.Count == 0 && _arching.Count == 0) SetProcess(false);
+    if (_turning.Count == 0 && _diving.Count == 0 && _shivering.Count == 0 && _working.Count == 0 && _ringing.Count == 0) SetProcess(false);
   }
 
   /// <summary>Stops everything where it is, without waiting for the end.</summary>
@@ -122,7 +122,7 @@ public partial class BoardRenderer {
     _diving.Clear();
     _shivering.Clear();
     _working.Clear();
-    _arching.Clear();
+    _ringing.Clear();
     _waiting.Clear();
     _moving.Begin();
     _moving.Commit(_everywhere);
@@ -153,7 +153,7 @@ public partial class BoardRenderer {
     foreach (var (index, dive) in _diving) LayDive(state, index, dive);
     foreach (var (index, tile) in _shivering) LayShiver(state, index, tile);
     foreach (var (index, work) in _working) LaySite(state, index, work);
-    foreach (var (index, start) in _arching) LayArches(state, index, start);
+    foreach (var (index, flowers) in _ringing) LayBells(state, index, flowers);
     _pose = null;
     _moving.Commit(_everywhere);
   }

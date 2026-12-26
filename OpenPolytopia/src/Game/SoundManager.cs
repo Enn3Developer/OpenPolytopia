@@ -105,7 +105,7 @@ public partial class SoundManager : Node {
   public void PlayGlass(float strength, float pitch = 1f) => PlayClip(SoundClip.Glass, 0.02f, Mathf.LinearToDb(strength), pitch);
 
   /// <summary>Plays a medal that touches something, from 1 to almost nothing.</summary>
-  public void PlayTinkle(float strength) => PlayClip(SoundClip.Tinkle, 0.04f, Mathf.LinearToDb(strength));
+  public void PlayTinkle(float strength, float pitch = 1f) => PlayClip(SoundClip.Tinkle, pitch == 1f ? 0.04f : 0f, Mathf.LinearToDb(strength), pitch);
 
   /// <summary>Plays paper, straw or needles that are moved, from 1 to almost nothing.</summary>
   public void PlayRustle(float strength) => PlayClip(SoundClip.Rustle, 0.05f, Mathf.LinearToDb(strength));
