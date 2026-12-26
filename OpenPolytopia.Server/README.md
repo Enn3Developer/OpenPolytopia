@@ -23,6 +23,15 @@ Schema and game snapshot versions reject unsupported formats. Gameplay content m
 with existing snapshots; changes to packed tiles, troops or technology definitions need a migration.
 Completed games remain available to their members.
 
+### Updating from 0.4
+
+The first start of 0.5 upgrades the database to schema 8 by itself: accounts get a place for the set that they paint, and the history
+knows which matches had house rules. Matches in progress and open lobbies go on where they were; whoever has painted nothing keeps the color
+of their seat. There is no way back: 0.4 refuses an upgraded database, so keep a backup. `OldServerTest` does all of this with the database of
+a real 0.4.1.
+
+The protocol is `0.6.0`: clients of version 0.4 are refused at the handshake and have to be updated together with the server.
+
 ### Updating from 0.3
 
 The first start upgrades the database to schema 7 by itself: lobbies and matches get a row and a name each, the matches of the
@@ -54,6 +63,10 @@ account identity. The client keeps a token for each profile (a server and a user
 `SetNamePacket` changes the authenticated account's display name; it cannot create or authenticate accounts.
 The protocol version is changed so older clients fail the handshake cleanly.
 
+Accounts have a set (`Kit`): a paint, a crest, what the units stand on and how they celebrate. `AuthenticationPacket` brings it along, with the
+time when it was painted, and `SetKitPacket` changes it. Whoever has painted last wins, on whatever computer it was. A match keeps the paints that
+it began with; everything else changes while it goes on.
+
 An account can belong to multiple lobbies and games. Lobby operations identify the target lobby explicitly.
 Disconnecting preserves lobby membership and readiness, and everybody is told who is connected (`LobbyPlayerData.Online`).
 The host is the first person who sat down or, while they are away, the next one who is connected. Fully ready lobbies may
@@ -74,6 +87,12 @@ Only the host can use these, and `HostActionResponsePacket` answers all of them:
 The server gives a name to every table (`TableNames`). No other open table or match has the same one, and it stays with the
 match, in the lists and in the history. `LobbyData.Name` is only words: everything goes by the id.
 
+`ChangeLobbyPacket.House` and `CreateLobbyPacket.House` are the house rules of a table (`HouseRules`), 0 for a match by the book. Matches with
+any of them give no medals and count for no ranking.
+
+`SetPaintPacket` takes another paint for a seat: the host decides for the bots, everybody else for themselves. Nobody can have one that looks
+like the one of somebody who has it already (`PaintTaken`, see `Paints.AreAlike`), except that bots make room for people.
+
 `SetTeamPacket` and `SetTribePacket` change the seat of a member until the match starts. Where tribes are unique
 the new one has to be free (`TribeTaken`); in a mirror match only the host can change, and does it for everybody.
 With teams, whoever sits down goes to the smallest one, and a match with everybody on the same side can't start.
@@ -88,6 +107,9 @@ Gameplay requests require an open view and remain subject to the engine's owners
 The server writes down what a player would have seen while their view is closed. When they open it again, a `MissedPacket` says
 how many news there are; then come the match as they left it, the news one by one, and the match as it is now, so that a client can
 play them out. This is only kept in memory, up to 400 news each: after a restart, or a longer absence, it begins again.
+
+`RenameCityPacket` gives a city of one's own another name, up to 16 letters; an empty one gives it back the first. `CityRenamedPacket` tells it to
+everybody who knows where the city is, and the others find it out when they get there (`GameUpdate.CityNames`).
 
 `ReactionPacket` throws a token (`Reaction`) that everybody at the table sees, one every 1.2 seconds at most. `HurryPacket` tells
 the bots to play as fast as they can until it's the turn of a person; it only counts when nobody else would miss something.

@@ -6,12 +6,12 @@ namespace ModelForge.Models;
 
 /// <summary>Shared vocabulary of the figurines: stands, limbs, weapons and flags.</summary>
 public static class Parts {
-  /// <summary>The round stand every land piece is glued to: player-colored rim, dark top.</summary>
-  public static Mesh Stand(double r = .215) => Lathe(20, Tint, .009, (r, 0, Tint), (r, .042, Walnut));
+  /// <summary>The round stand every land piece is glued to: player-colored rim, and a top that can be painted.</summary>
+  public static Mesh Stand(double r = .215, Paint? top = null) => Lathe(20, Tint, .009, (r, 0, Tint), (r, .042, top ?? Base));
 
   /// <summary>Longer stand for mounted pieces.</summary>
   public static Mesh LongStand(double w = .20, double l = .30) =>
-    Slab([.. Circle(1, 20).Select(p => (p.X * w, p.Y * l))], .042, Tint, .009, top: Walnut);
+    Slab([.. Circle(1, 20).Select(p => (p.X * w, p.Y * l))], .042, Tint, .009, top: Base);
 
   public static Mesh Hand(V3 at, double r = .036) => Ball(r, Birch, 9, 6).Move(at);
 

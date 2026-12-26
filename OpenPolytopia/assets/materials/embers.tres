@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/gaps.gdshader" id="1"]
+
+[resource]
+render_priority = 2
+shader = ExtResource("1")
+shader_parameter/one = Color(1, 0.36, 0.1, 1)
+shader_parameter/other = Color(1, 0.7, 0.24, 1)
+shader_parameter/strength = 0.95
+shader_parameter/pace = 4.5

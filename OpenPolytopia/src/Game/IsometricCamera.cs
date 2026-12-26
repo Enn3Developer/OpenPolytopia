@@ -39,8 +39,8 @@ public partial class IsometricCamera : Node3D {
   private const float CONVERGENCE_EPSILON = 0.0005f;
   private const float CONVERGENCE_EPSILON_SQ = CONVERGENCE_EPSILON * CONVERGENCE_EPSILON;
   private const float SHADOW_ZOOM_EPSILON = 0.05f;
-  /// <summary>How much closer than the pieces on the ground the clouds are.</summary>
-  private const float ROOM_FOR_CLOUDS = 2.4f;
+  /// <summary>Room for what stands tall on the board, or is up in the air for a moment.</summary>
+  private const float HEADROOM = 2.4f;
 
   private uint _worldSize;
   private float _tileSize = BoardRenderer.TILE_SIZE;
@@ -329,12 +329,29 @@ public partial class IsometricCamera : Node3D {
     TellBoard();
   }
 
+  /// <summary>How many pixels of the screen there are for every unit that the interface is measured in.</summary>
+  public static float PixelsPerUnit(Viewport viewport) => Mathf.Max(0.1f, viewport.GetStretchTransform().Scale.Y);
+
+  /// <summary>
+  /// The board moves by whole pixels of the screen, however slowly somebody drags it: thin lines don't shimmer, and whatever hangs over
+  /// it can keep up without a tremble. Nobody can see the difference to where it should be.
+  /// </summary>
+  private void StepByWholePixels() {
+    var pixels = GetViewport().GetVisibleRect().Size.Y * PixelsPerUnit(GetViewport());
+    if (pixels < 1f || _shakeActive) return;
+    var (pixel, place) = (_cachedSize / pixels, ModelBatcher.OnScreen(View, GlobalPosition));
+    var off = (place / pixel).Round() * pixel - place;
+    Camera.Position = _baseCameraLocalPos + (View.X * off.X) + (View.Y * off.Y);
+  }
+
   /// <summary>
   /// Lets the board know what is on screen whenever that changes, so that it can leave out the rest. If somebody else is
   /// filming, it must leave out nothing.
   /// </summary>
   private void TellBoard() {
-    if (!IsInsideTree() || ResolveBoardRenderer() is not { } board) return;
+    if (!IsInsideTree()) return;
+    StepByWholePixels();
+    if (ResolveBoardRenderer() is not { } board) return;
     var (place, screen) = (Camera.GlobalPosition, GetViewport().GetVisibleRect().Size);
     var now = (board, place, _cachedSize, screen, Camera.Current);
     if (_told == now || screen.Y < 1f) return;
@@ -411,7 +428,7 @@ public partial class IsometricCamera : Node3D {
   private void SetCameraSize(float size) {
     Camera.Size = size;
     // A tight depth range gives the shadow map to what is actually on screen.
-    Camera.Near = Mathf.Max(1f, CAMERA_DISTANCE - GroundDepth(size) - ROOM_FOR_CLOUDS);
+    Camera.Near = Mathf.Max(1f, CAMERA_DISTANCE - GroundDepth(size) - HEADROOM);
     _cachedSize = size;
     OnZoomChanged?.Invoke(_cachedSize);
     NotifyShadowFrustum(_cachedSize);

@@ -82,6 +82,7 @@ public partial class BoardRenderer {
       _lastWet[i] = wet;
       _diving.Remove(i);
       _shivering.Remove(i);
+      _working.Remove(i);
       // What has just been turned over was like that before.
       if (!animate || Pace >= BLUR || _turning.ContainsKey(i) || !IsShown(state, pos)) continue;
       _diving[i] = new Dive(_clock, wet);

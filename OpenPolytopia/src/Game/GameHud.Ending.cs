@@ -16,6 +16,8 @@ public partial class GameHud {
   private const float ENDING_WIDTH = 792f, STANDINGS_WIDTH = 354f, STORY_HEIGHT = 232f;
   /// <summary>The head of who has won, and how much of it is above the window.</summary>
   private const float WINNER = 136f, WINNER_ABOVE = 86f;
+  /// <summary>Their coat of arms, which leans against it.</summary>
+  private const float ARMS = 66f;
   /// <summary>From the edges of the window to what is in it, and what is left for that.</summary>
   private const float INSIDE = 30f, INNER_WIDTH = ENDING_WIDTH - 76f;
   private const int AWARDS_GAP = 10;
@@ -34,6 +36,7 @@ public partial class GameHud {
 
   private Control _gameOverOverlay = null!;
   private Medallion _gameOverHead = null!;
+  private TextureRect _gameOverArms = null!;
   private Label _gameOverTitle = null!, _gameOverSubtitle = null!, _versusLabel = null!;
   private VBoxContainer _gameOverLeaderboard = null!;
   private ScrollContainer _gameOverScroll = null!;
@@ -50,6 +53,8 @@ public partial class GameHud {
 
   private Control BuildEnding() {
     _gameOverHead = new Medallion(WINNER, UiTheme.PaperShade);
+    _gameOverHead.AddChild(_gameOverArms = Ui.Picture(Crests.Picture(default, UiTheme.PaperShade), ARMS, ARMS));
+    (_gameOverArms.Position, _gameOverArms.Size) = (new Vector2(WINNER - (ARMS * 0.72f), WINNER - (ARMS * 1.02f)), new Vector2(ARMS, ARMS));
     _gameOverTitle = Ui.Text("", "Display", align: HorizontalAlignment.Center);
     _gameOverSubtitle = Ui.Text("", "Caption", align: HorizontalAlignment.Center);
     _versusLabel = Ui.Text("", "Strong", align: HorizontalAlignment.Center);
@@ -64,7 +69,7 @@ public partial class GameHud {
       _awards,
       Ui.Row(12,
         _rematchButton = Ui.Button("Rematch", "PrimaryButton", () => OnRematchPressed?.Invoke()).Grow(),
-        _shareButton = Ui.Button("Copy Result", "PrimaryButton", () => OnShareResultPressed?.Invoke(), tooltip: "A picture for those who weren't there: paste it wherever you like").Grow(),
+        _shareButton = Ui.Button("Copy Result", "PrimaryButton", () => OnShareResultPressed?.Invoke(), tooltip: "As a picture").Grow(),
         Ui.Button("Watch Replay", "Button", () => OnWatchReplayPressed?.Invoke()).Grow(),
         Ui.Button("Back to Lobby", "Button", () => OnBackToLobbyPressed?.Invoke()).Grow())));
     window.CustomMinimumSize = new Vector2(ENDING_WIDTH, 0f);
@@ -89,8 +94,9 @@ public partial class GameHud {
     _gameOverSubtitle.Fit(words, INNER_WIDTH, 18);
     ((Control)_gameOverHead.GetParent()).Visible = winner != null;
     if (winner != null) {
-      var color = TechCatalog.PlayerColor(winner.PlayerId);
+      var color = TechCatalog.ColorOf(winner.PlayerId, winner.Paint);
       (_gameOverHead.Disc, _gameOverHead.Portrait) = (color, PortraitStudio.Head((TribeType)winner.Tribe, color));
+      _gameOverArms.Texture = Crests.Picture(winner.Kit, color);
     }
     (_rematchButton.Visible, _shareButton.Visible) = (!IsToday && !state.IsSpectator, false);
     if (IsToday && _today != null) ShowDailyResult(_today, _todayAlone);
@@ -159,7 +165,7 @@ public partial class GameHud {
 
   /// <summary>When it's over nobody is more out than anybody else: who went out, and when, can be seen in the story.</summary>
   private PanelContainer BuildStanding(int rank, GamePlayerData player, bool mine, RankSize size) {
-    var color = TechCatalog.PlayerColor(player.PlayerId);
+    var color = TechCatalog.ColorOf(player.PlayerId, player.Paint);
     var place = Ui.Text($"{rank}", "Number", UiTheme.InkSoft, HorizontalAlignment.Center).Sized(size.Font + 1);
     place.CustomMinimumSize = new Vector2(size.Font + 7f, 0f);
     var name = Ui.Text(PlayerDisplayName(player), "Strong").Sized(size.Font).Grow();
@@ -224,13 +230,13 @@ public partial class GameHud {
     _strip.CustomMinimumSize = _strip.CustomMinimumSize with { Y = _strip.Visible ? Mathf.Clamp(needed, 190f, STORY_HEIGHT) : 0f };
   }
 
-  private static Control AwardCard(Award award) {
+  private Control AwardCard(Award award) {
     var (title, who, why) = (Ui.Text(award.Title, "Caption").Sized(14), Ui.Text(award.Who, "Strong").Sized(17), Ui.Text(award.Why, "Caption", UiTheme.Ink).Sized(14));
     foreach (var line in (Label[])[title, who, why]) (line.ClipText, line.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
     why.Visible = award.Why.Length > 0;
     var lines = Ui.Column(-4, title, who, why).Grow();
     lines.Alignment = BoxContainer.AlignmentMode.Center;
-    var card = Ui.Panel("Inset", Ui.Row(10, Ui.Token(award.Token, 46f, award.Player == 0 ? UiTheme.Sea : TechCatalog.PlayerColor(award.Player)), lines));
+    var card = Ui.Panel("Inset", Ui.Row(10, Ui.Token(award.Token, 46f, award.Player == 0 ? UiTheme.Sea : _lastState?.ColorOf(award.Player) ?? UiTheme.Sea), lines));
     card.CustomMinimumSize = new Vector2(Mathf.Floor((INNER_WIDTH - (AWARDS_GAP * (Awards.MOST - 1))) / Awards.MOST), 0f);
     card.AddThemeStyleboxOverride("panel", RankStyle(6f, false));
     card.TooltipText = $"{award.Title}\n{award.Who}, {award.Why}";

@@ -36,7 +36,7 @@ public partial class PolyGame {
   }
 
   private void AskFor(GamePlayerData player, uint turn, bool falls) =>
-    _lid.Ask(_story.PlayerName(player.PlayerId), (TribeType)player.Tribe, TechCatalog.PlayerColor(player.PlayerId), turn, () => {
+    _lid.Ask(_story.PlayerName(player.PlayerId), (TribeType)player.Tribe, _state.ColorOf(player.PlayerId), turn, () => {
       if (player.PlayerId == _state.MyPlayerId) _lid.Open();
       else _network.SitDown(_state.GameId, player.PlayerId);
     }, falls);

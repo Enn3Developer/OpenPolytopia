@@ -78,18 +78,17 @@ public class AquacultureTest {
     Construction.TypeAt(game, _deep).ShouldBe(BuildingType.AquaFarm);
   }
 
-  [Theory]
-  [InlineData(true)]
-  [InlineData(false)]
-  public void TestWindmillsGrindKelpToo(bool isMillFirst) {
+  [Fact]
+  public void TestWindmillsGrindKelpToo() {
     var game = NewMatch();
     var mill = P(2, 2);
     foreach (var tech in (string[])["organization", "farming", "construction"]) game[1]!.TechTree.Research(tech).ShouldBeTrue();
     game.Grid.ModifyTile(mill, (ref Tile t) => (t.Kind, t.Modifier) = (TileKind.Field, 0));
     GrowKelp(game, _deep);
     var people = People(game);
-    foreach (var type in isMillFirst ? (BuildingType[])[BuildingType.Windmill, BuildingType.AquaFarm] : [BuildingType.AquaFarm, BuildingType.Windmill])
-      game.Build(1, type == BuildingType.Windmill ? mill : _deep, type).Result.ShouldBe(GameActionResult.Ok);
+    game.Build(1, mill, BuildingType.Windmill).Result.ShouldBe(GameActionResult.MissingResource, "There is nothing to grind yet");
+    game.Build(1, _deep, BuildingType.AquaFarm).Result.ShouldBe(GameActionResult.Ok);
+    game.Build(1, mill, BuildingType.Windmill).Result.ShouldBe(GameActionResult.Ok);
     People(game).ShouldBe(people + 3);
     Construction.LevelOf(game, mill).ShouldBe(1);
   }

@@ -26,7 +26,7 @@ public static class Shelf {
   // The tip of a finger that slides along a string, and somebody who breathes.
   private static readonly Thing _finger = new(120, 60, 0.6, 0), _breath = new(121, 80, 0.7, 0);
 
-  public static IEnumerable<Effect> All(SoundFont font) => [.. OnTheTable(new Band(font)), .. Around(), .. InTheMatch(font, new Band(font))];
+  public static IEnumerable<Effect> All(SoundFont font) => [.. OnTheTable(new Band(font)), .. Around(), .. Company(), .. InTheMatch(font, new Band(font))];
 
   /// <summary>What touches the table: wood on wood.</summary>
   private static IEnumerable<Effect> OnTheTable(Band band) {
@@ -180,6 +180,35 @@ public static class Shelf {
       }
       take.Shake(-16);
     }) { Room = -11, HoldsNotes = true };
+  }
+
+  /// <summary>Who keeps everybody company without playing: a gramophone, and a cat.</summary>
+  private static IEnumerable<Effect> Company() {
+    yield return new Effect("purr", 2, 1.7, -23, (take, i) => take
+      // In, and then out, which takes longer and is lower.
+      .Add(Cat.Purr(Pick(i, 0.64, 0.60), 27, 26, 1.18, 1, 0.4, take.Dice), 0, -3)
+      .Add(Cat.Purr(Pick(i, 0.80, 0.85), 25.5, 22, 0.95, 0.7, 0.3, take.Dice), Pick(i, 0.70, 0.66), 0)) { Room = -18, HoldsNotes = true };
+
+    yield return new Effect("needle", 2, 0.8, -23, (take, i) => {
+      // It is put down with care, which is always a bit too much, and finds the dust in the groove.
+      double Dust(double t) => t < 0.48 ? 1 : Math.Exp(-(t - 0.48) / 0.08);
+      take.Roll("book_shut", 0.055, 0.20, 0, 0, Pick(i, 0.85, 0.79), 0.08, 60, 520).Shake(-7);
+      take.Add(Foley.Paper(0.74, Pick(i, 19, 16), 3400, 0.6, take.Dice, Dust), Pick(i, 0.060, 0.045), -11, above: 800, below: 8000);
+      take.Add(Foley.Paper(0.78, 420, 3000, 0.4, take.Dice, Dust), 0, -23, above: 700, below: 7000);
+      take.Add(Foley.Air(0.78, 0.5, take.Dice, Dust, _ => 2600), 0, -17, above: 300, below: 7000);
+    }) { Room = -20 };
+
+    yield return new Effect("crank", 1, 0.6, -21, (take, _) => {
+      // A piece of wood that falls from a tooth onto the next, and a spring that likes it less every time.
+      double Turn(double t) => 0.35 + (0.65 * Math.Pow(Math.Sin(Math.PI * Math.Min(1, t / 0.36) * 2.15), 2));
+      take.Add(Foley.Paper(0.36, 900, 620, 0.7, take.Dice, Turn), 0, -19, above: 180, below: 2400);
+      foreach (var (at, k) in ((double[])[0, 0.171, 0.322]).Select((at, k) => (at, k))) {
+        take.Hit(Stick(Pick(k, 0.5, 0.9, 0.1)), at, -5 + k, 0.80 + (0.05 * k), 0.05, 300, 5000).Hit(Hoop(Pick(k, 87, 75, 87), Pick(k, 0.4, 0.95, 0.95)), at + 0.002, -2 + k, 1.02 + (0.06 * k), 0.10, 120, 3200);
+        take.Hit(Side(Pick(k, 0.1, 0.5, 0.9)), at + Pick(k, 0.024, 0.029, 0.021), -12 + k, 1.2, 0.03, 350, 4500);
+        take.Roll("metal_1", 0, 0.12, at + 0.001, -23 + k, 1.12 + (0.07 * k), 0.08, 1000, 6000);
+      }
+      take.Shake(-5);
+    }) { Room = -11 };
   }
 
   /// <summary>What happens in the match, told by whoever is playing in the corner.</summary>

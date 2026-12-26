@@ -78,7 +78,7 @@ public sealed partial class ReplayRace : Control {
     public Plank() { }
 
     public Plank(ReplayPlayerMeta player, float row) {
-      var color = TechCatalog.PlayerColor(player.PlayerId);
+      var color = TechCatalog.ColorOf(player.PlayerId, player.Paint);
       (Player, _row, _head, _team) = (player.PlayerId, row, row - 2f, player.TeamId);
       _name = string.IsNullOrWhiteSpace(player.Name) ? $"Player {player.PlayerId}" : player.Name;
       _ground = UiTheme.Ground(color);

@@ -126,6 +126,7 @@ public class TribesTest {
     var game = NewDuel(TribeType.Vengir);
     var spot = P(2, 1);
     game.Grid.ModifyTile(spot, (ref Tile t) => t.Kind = TileKind.Forest);
+    game.Grid.ModifyTile(P(2, 2), (ref Tile t) => (t.Kind, t.Building) = (TileKind.Mountain, (int)MountainTileBuilding.Mine));
     game.Build(1, spot, BuildingType.Forge).Result.ShouldBe(GameActionResult.Ok);
     Construction.TypeAt(game, spot).ShouldBe(BuildingType.Forge);
     // The archers between the trees don't mind.

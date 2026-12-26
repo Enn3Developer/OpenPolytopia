@@ -356,9 +356,7 @@ public static partial class BotBrain {
 
     if (bestTech == null) return false;
     if (game.ResearchTech(turn.BotId, bestTech) != GameActionResult.Ok) return turn.Fail($"tech:{bestTech}");
-    step = turn.Step((_, update) => new TechResearchedPacket {
-      GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, TechId = bestTech, Update = update
-    });
+    step = turn.Step((viewerId, update) => turn.Session.TellOfLesson(turn.BotId, bestTech, viewerId, update));
     return true;
   }
 

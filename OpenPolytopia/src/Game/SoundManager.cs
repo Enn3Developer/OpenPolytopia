@@ -51,6 +51,9 @@ public partial class SoundManager : Node {
     Match,
     Breath,
     Ring,
+    Purr,
+    Needle,
+    Crank,
   }
 
   private readonly AudioStreamPlayer[] _players = new AudioStreamPlayer[POOL_SIZE];
@@ -65,7 +68,7 @@ public partial class SoundManager : Node {
   internal static int TakesOf(SoundClip clip) => clip switch {
     SoundClip.Click or SoundClip.Knock or SoundClip.Move or SoundClip.Attack or SoundClip.Splash or SoundClip.Page => 4,
     SoundClip.Select or SoundClip.Kill or SoundClip.Build or SoundClip.YourTurn or SoundClip.Clink or SoundClip.Glass or SoundClip.Tinkle or SoundClip.Rustle or SoundClip.Card or SoundClip.Book => 3,
-    SoundClip.Train or SoundClip.Tech or SoundClip.LevelUp or SoundClip.Error or SoundClip.Match or SoundClip.Breath => 2,
+    SoundClip.Train or SoundClip.Tech or SoundClip.LevelUp or SoundClip.Error or SoundClip.Match or SoundClip.Breath or SoundClip.Purr or SoundClip.Needle => 2,
     _ => 1,
   };
 
@@ -92,8 +95,8 @@ public partial class SoundManager : Node {
   /// <summary>Plays a fingertip on a small piece of wood: a button.</summary>
   public void PlayClick() => PlayClip(SoundClip.Click, 0.025f);
 
-  /// <summary>Plays wood that falls on wood, from 1 for a good knock to almost nothing.</summary>
-  public void PlayKnock(float strength) => PlayClip(SoundClip.Knock, 0.06f, Mathf.LinearToDb(strength));
+  /// <summary>Plays wood that falls on wood, from 1 for a good knock to almost nothing. The smaller it is, the higher.</summary>
+  public void PlayKnock(float strength, float pitch = 1f) => PlayClip(SoundClip.Knock, pitch == 1f ? 0.06f : 0.01f, Mathf.LinearToDb(strength), pitch);
 
   /// <summary>Plays china that touches wood, from 1 to almost nothing. The smaller it is, the higher.</summary>
   public void PlayClink(float strength, float pitch = 1f) => PlayClip(SoundClip.Clink, 0.03f, Mathf.LinearToDb(strength), pitch);
@@ -102,7 +105,7 @@ public partial class SoundManager : Node {
   public void PlayGlass(float strength, float pitch = 1f) => PlayClip(SoundClip.Glass, 0.02f, Mathf.LinearToDb(strength), pitch);
 
   /// <summary>Plays a medal that touches something, from 1 to almost nothing.</summary>
-  public void PlayTinkle(float strength) => PlayClip(SoundClip.Tinkle, 0.04f, Mathf.LinearToDb(strength));
+  public void PlayTinkle(float strength, float pitch = 1f) => PlayClip(SoundClip.Tinkle, pitch == 1f ? 0.04f : 0f, Mathf.LinearToDb(strength), pitch);
 
   /// <summary>Plays paper, straw or needles that are moved, from 1 to almost nothing.</summary>
   public void PlayRustle(float strength) => PlayClip(SoundClip.Rustle, 0.05f, Mathf.LinearToDb(strength));
@@ -128,6 +131,15 @@ public partial class SoundManager : Node {
   /// <summary>Plays the two bells of an alarm clock.</summary>
   public void PlayRing() => PlayClip(SoundClip.Ring, 0f, -5f);
 
+  /// <summary>Plays a cat that is content with the way things are going.</summary>
+  public void PlayPurr() => PlayClip(SoundClip.Purr, 0.05f, -4f);
+
+  /// <summary>Plays the needle that comes down on a record.</summary>
+  public void PlayNeedle() => PlayClip(SoundClip.Needle, 0.03f, -4f);
+
+  /// <summary>Plays somebody who winds up the gramophone.</summary>
+  public void PlayCrank() => PlayClip(SoundClip.Crank, 0.04f, -4f);
+
   /// <summary>Plays a finger on a piece, and the piece that comes up.</summary>
   public void PlaySelect() => PlayClip(SoundClip.Select, 0.0f);
 
@@ -139,6 +151,9 @@ public partial class SoundManager : Node {
 
   /// <summary>Plays a piece that hits another one.</summary>
   public void PlayAttack() => PlayClip(SoundClip.Attack, 0.025f);
+
+  /// <summary>Plays blows that fall at the other end of the map.</summary>
+  public void PlayFarBattle() => PlayClip(SoundClip.Attack, 0.03f, -15f, 0.62f);
 
   /// <summary>Plays a blow, and the piece that falls over because of it.</summary>
   public void PlayKill() => PlayClip(SoundClip.Kill, 0.0f);
@@ -222,7 +237,6 @@ public partial class SoundManager : Node {
       case CombatPacket combat: HandleCombat(combat); break;
       case TroopTrainedPacket trained: HandleTroopTrained(trained); break;
       case TechResearchedPacket researched: HandleTechResearched(researched); break;
-      case BuildingBuiltPacket built: HandleBuildingBuilt(built); break;
       case CityCapturedPacket captured: HandleCityCaptured(captured); break;
       case TurnStartedPacket turn: HandleTurnStarted(turn); break;
     }
@@ -315,10 +329,6 @@ public partial class SoundManager : Node {
 
   private void HandleTechResearched(TechResearchedPacket packet) {
     if (!IsOtherGame(packet.GameId)) PlayTech();
-  }
-
-  private void HandleBuildingBuilt(BuildingBuiltPacket packet) {
-    if (!IsOtherGame(packet.GameId)) PlayBuild();
   }
 
   private void HandleCityCaptured(CityCapturedPacket packet) {

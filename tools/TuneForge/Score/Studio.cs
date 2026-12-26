@@ -64,10 +64,38 @@ public static class Studio {
       if (tune.Light != 0) Sound.Pass(channel, tune.Loops, Filter.HighShelf(1000, tune.Light).Next);
       if (!tune.Loops) Sound.FadeOut(channel, tune.Tail * 0.5);
     }
+    if (tune.Even > 0) Ride(left, right, tune.Even);
     var gain = (float)Sound.FromDecibels(tune.Level - Loudness.Measure(tune.Loops, left, right));
     for (var i = 0; i < left.Length; i++) (left[i], right[i]) = (left[i] * gain, right[i] * gain);
     Limit(left, right, Sound.FromDecibels(CEILING), tune.Loops);
     return new Recording(left, right, Loudness.Measure(tune.Loops, left, right), Loudness.Peak(left, right));
+  }
+
+  /// <summary>
+  /// Follows the music with a hand on the main fader, a few seconds at a time: slowly enough that nobody hears it move. It
+  /// leaves the silence around the music alone.
+  /// </summary>
+  private static void Ride(float[] left, float[] right, double amount) {
+    const double step = 0.25, reach = 2.5, up = 3, down = 6;
+    var size = Sound.Samples(step);
+    var energy = new double[(left.Length / size) + 1];
+    for (var i = 0; i < left.Length; i++) energy[i / size] += ((left[i] * left[i]) + (right[i] * right[i])) / size;
+    var heard = energy.Where(e => e > 1e-7).DefaultIfEmpty(1).Average();
+    var around = (int)Math.Round(reach / step);
+    var gains = Enumerable.Range(0, energy.Length).Select(i => {
+      var (sum, weights) = (0.0, 0.0);
+      for (var j = Math.Max(0, i - around); j <= Math.Min(energy.Length - 1, i + around); j++) {
+        var weight = 1 + Math.Cos(Math.PI * (j - i) / (around + 1));
+        (sum, weights) = (sum + (energy[j] * weight), weights + weight);
+      }
+      return Sound.FromDecibels(Math.Clamp(-amount * 10 * Math.Log10(Math.Max(sum / weights, 1e-9) / heard), -down, up));
+    }).ToArray();
+    for (var i = 0; i < left.Length; i++) {
+      var at = Math.Max(0, ((double)i / size) - 0.5);
+      var whole = Math.Min((int)at, gains.Length - 2);
+      var gain = (float)(gains[whole] + ((gains[whole + 1] - gains[whole]) * Math.Min(1, at - whole)));
+      (left[i], right[i]) = (left[i] * gain, right[i] * gain);
+    }
   }
 
   /// <summary>

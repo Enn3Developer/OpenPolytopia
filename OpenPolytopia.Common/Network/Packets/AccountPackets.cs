@@ -33,6 +33,17 @@ public partial class AuthenticationPacket : IPacket {
   [PacketField] public uint PlayerId;
   [PacketField] public string Name = "";
   [PacketField] public string Token = "";
+  /// <summary>The pieces that the server knows, and since when; 0 if nobody has ever painted them.</summary>
+  [PacketField] public Kit Kit;
+  [PacketField] public long KitChangedAt;
+}
+
+/// <summary>Tells the server what the pieces of whoever sends it look like now. Everybody at their tables gets to see it.</summary>
+[GeneratedPacket]
+public partial class SetKitPacket : IPacket {
+  [PacketField] public Kit Kit;
+  /// <summary>When it was painted. On another computer, or on another server, the newest one counts.</summary>
+  [PacketField] public long ChangedAt;
 }
 
 /// <summary>Lists games belonging to the authenticated account.</summary>
@@ -57,6 +68,7 @@ public class GamePlayerInfo : INetworkSerializable {
   public byte TeamId;
   public bool Alive;
   public bool IsBot;
+  public byte Paint;
 
   public void Serialize(List<byte> bytes) {
     PlayerId.Serialize(bytes);
@@ -66,6 +78,7 @@ public class GamePlayerInfo : INetworkSerializable {
     TeamId.Serialize(bytes);
     Alive.Serialize(bytes);
     IsBot.Serialize(bytes);
+    Paint.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -76,6 +89,7 @@ public class GamePlayerInfo : INetworkSerializable {
     TeamId.Deserialize(bytes, ref index);
     Alive.Deserialize(bytes, ref index);
     IsBot.Deserialize(bytes, ref index);
+    Paint.Deserialize(bytes, ref index);
   }
 }
 
@@ -145,4 +159,15 @@ public partial class ResignGamePacket : IPacket {
 public partial class MembershipResultPacket : IPacket {
   [PacketField] public ulong GameId;
   [PacketField] public Gameplay.GameActionResult Result;
+}
+
+internal static class PersonalPacketRegistration {
+  [System.Runtime.CompilerServices.ModuleInitializer]
+  internal static void Register() {
+    PacketRegistrar.RegisterAllPackets();
+    PacketRegistrar.RegisterPacket<SetKitPacket>(117);
+    PacketRegistrar.RegisterPacket<SetPaintPacket>(118);
+    PacketRegistrar.RegisterPacket<RenameCityPacket>(119);
+    PacketRegistrar.RegisterPacket<CityRenamedPacket>(120);
+  }
 }

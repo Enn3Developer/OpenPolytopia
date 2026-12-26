@@ -14,8 +14,9 @@ public sealed partial class ServerStore {
         ("$a", (long)player.AccountId), ("$m", (long)medal), ("$g", match.GameId.ToString(CultureInfo.InvariantCulture)), ("$t", match.FinishedAtUnixMs));
   }
 
+  /// <summary>Only matches by the book: with pockets full of coins everybody would be a champion.</summary>
   private Career CareerOf(SqliteTransaction? tx, uint accountId, int? today) {
-    using var cmd = Command("SELECT COUNT(*), COUNT(DISTINCT CASE WHEN won THEN tribe END) FROM match_history WHERE account_id = $a;", tx, ("$a", (long)accountId));
+    using var cmd = Command("SELECT COUNT(*), COUNT(DISTINCT CASE WHEN won THEN tribe END) FROM match_history WHERE account_id = $a AND house = 0;", tx, ("$a", (long)accountId));
     using var reader = cmd.ExecuteReader();
     reader.Read();
     return new Career((uint)reader.GetInt64(0), (uint)reader.GetInt64(1), today is { } day ? StreakOf(tx, accountId, day) : 0);
@@ -28,7 +29,7 @@ public sealed partial class ServerStore {
   public MedalsPacket GetMedals(uint accountId, int today, bool isLooking) => WithTransaction(tx => {
     var career = CareerOf(tx, accountId, today);
     var packet = new MedalsPacket { Matches = career.Matches, Streak = career.Streak, Medals = ReadMedals(tx, accountId) };
-    using (var cmd = Command("SELECT tribe, COUNT(*) FROM match_history WHERE account_id = $a AND won = 1 GROUP BY tribe ORDER BY tribe;", tx, ("$a", (long)accountId))) {
+    using (var cmd = Command("SELECT tribe, COUNT(*) FROM match_history WHERE account_id = $a AND won = 1 AND house = 0 GROUP BY tribe ORDER BY tribe;", tx, ("$a", (long)accountId))) {
       using var reader = cmd.ExecuteReader();
       while (reader.Read()) packet.Tribes.Add(new TribeWins { Tribe = (uint)reader.GetInt64(0), Wins = (uint)reader.GetInt64(1) });
     }

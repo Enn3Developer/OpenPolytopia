@@ -142,6 +142,7 @@ public partial class NetworkNode : Node {
   public event Action<ChatMessagePacket>? OnChatMessage;
   public event Action<MapPingPacket>? OnMapPing;
   public event Action<ReactionPacket>? OnReaction;
+  public event Action<CityRenamedPacket>? OnCityRenamed;
   public event Action<AdvicePacket>? OnAdvice;
   /// <summary>It's the turn of whoever is here, in a match that isn't on screen.</summary>
   public event Action<YourTurnPacket>? OnCalledBack;
@@ -233,6 +234,7 @@ public partial class NetworkNode : Node {
     On<ChatMessagePacket>(p => OnChatMessage?.Invoke(p));
     On<MapPingPacket>(p => OnMapPing?.Invoke(p));
     On<ReactionPacket>(p => OnReaction?.Invoke(p));
+    On<CityRenamedPacket>(p => OnCityRenamed?.Invoke(p));
     On<YourTurnPacket>(p => {
       if (p.GameId == ActiveGameId) return;
       RefreshMyGames();
@@ -265,6 +267,7 @@ public partial class NetworkNode : Node {
       _owner ??= (_accountId, _accountName);
       (_accountId, _accountName) = (p.AccountId, p.Name);
       if (_accountId == _owner.Value.AccountId) _owner = null;
+      if (_profile is { } host && MySet.SitDown(_owner == null ? host : host with { Name = p.Name }, p.Kit, p.KitChangedAt) is { } painted) SendKit(painted.Kit, painted.ChangedAt);
       OnSatDown?.Invoke(p.GameId);
     });
     On<MatchHistoryPacket>(p => MatchHistoryReceived?.Invoke(p));
@@ -343,6 +346,7 @@ public partial class NetworkNode : Node {
   /// <summary>Leaves the server without logging out, to choose another profile.</summary>
   public void Leave() {
     (_profile, _away) = (null, true);
+    MySet.Leave();
     ForgetThePast();
     Disconnect();
     HomeServer.Close();
@@ -459,6 +463,14 @@ public partial class NetworkNode : Node {
   public void SetReady(ulong lobbyId, bool ready) => Send(new SetReadyPacket { LobbyId = lobbyId, Ready = ready });
   public void SetTeam(ulong lobbyId, byte teamId) => Send(new SetTeamPacket { LobbyId = lobbyId, TeamId = teamId });
   public void SetTribe(ulong lobbyId, TribeType tribe) => Send(new SetTribePacket { LobbyId = lobbyId, Tribe = (uint)tribe });
+  /// <summary>Asks for another pot of paint at a table, for oneself or for a bot.</summary>
+  public void SetPaint(ulong lobbyId, uint playerId, byte paint) => Send(new SetPaintPacket { LobbyId = lobbyId, PlayerId = playerId, Paint = paint });
+  /// <summary>Tells the server what the pieces look like now; see <see cref="MySet"/>.</summary>
+  internal void SendKit(Kit kit, long changedAt) {
+    if (_authenticated) Send(new SetKitPacket { Kit = kit, ChangedAt = changedAt });
+  }
+  /// <summary>Gives a city another name, or its old one back.</summary>
+  public void RenameCity(ulong gameId, Vector2I city, string name) => Send(new RenameCityPacket { GameId = gameId, Position = city, Name = name });
   public void SendDiplomacyAction(ulong gameId, uint expectedTurn, uint targetPlayerId, byte action) =>
     Send(new DiplomacyActionPacket { GameId = gameId, ExpectedTurn = expectedTurn, TargetPlayerId = targetPlayerId, Action = action });
   public void SpectateGame(ulong gameId) => Send(new SpectateGamePacket { GameId = gameId });
@@ -890,6 +902,7 @@ public partial class NetworkNode : Node {
     _accountId = packet.PlayerId;
     _accountName = packet.Name;
     Profiles.Keep(_profile = new Profile(Server, _username ?? (_profile?.Name is { Length: > 0 } known ? known : packet.Name), packet.Token));
+    if (MySet.Meet(_profile, packet.Kit, packet.KitChangedAt) is { } painted) SendKit(painted.Kit, painted.ChangedAt);
     OnAuthenticated?.Invoke(true);
     RefreshLobbies();
     RefreshMyGames();

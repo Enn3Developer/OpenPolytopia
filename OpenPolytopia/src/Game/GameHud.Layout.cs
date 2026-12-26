@@ -1,6 +1,7 @@
 namespace OpenPolytopia;
 
 using System;
+using System.Collections.Generic;
 using Godot;
 using OpenPolytopia.Common.Gameplay;
 
@@ -13,7 +14,8 @@ public partial class GameHud {
   private const float PLAIN_TOP = 84f;
   private const float TURN_TOKEN = 138f;
   /// <summary>All of the menu has to fit above the token that ends the turn.</summary>
-  private const float MENU_ROW = 40f;
+  private const float MENU_ROW = 36f;
+  private const int MENU_TOKEN = 27;
 
   // Always on screen
   private PanelContainer _purse = null!;
@@ -48,6 +50,7 @@ public partial class GameHud {
   private MinimapOverlay _minimap = null!;
   private PanelContainer _mapPanel = null!;
   private PanelContainer _scoreboardPanel = null!;
+  private HFlowContainer _houseRow = null!;
   private ScrollContainer _scoreboardScroll = null!;
   private VBoxContainer _scoreboardList = null!;
   private PanelContainer _monumentsPanel = null!;
@@ -73,6 +76,9 @@ public partial class GameHud {
   private Label _cityRewardTitle = null!;
   private readonly RewardCard[] _rewardCards = new RewardCard[2];
   private SettingsWindow _settings = null!;
+  private WorkbenchWindow? _workbench;
+  private Button _setButton = null!;
+  private readonly List<(Label Hint, Shortcut Shortcut)> _keyHints = [];
   private Question _question = null!;
 
   /// <summary>One of the two gifts for a city that grew.</summary>
@@ -152,18 +158,18 @@ public partial class GameHud {
 
     _overdueRow = Ui.Panel("Plaque", Ui.Row(10,
       Ui.Token("hourglass", 32f), Ui.Text("Out of time", "OnWoodStrong"),
-      Ui.Button("Skip", "SmallPrimaryButton", () => OnSkipOverduePressed?.Invoke(), tooltip: "Skip the overdue player's turn"),
-      Ui.Button("Kick", "SmallDangerButton", AskKick, tooltip: "Kick the overdue player from this game")));
+      Ui.Button("Skip", "SmallPrimaryButton", () => OnSkipOverduePressed?.Invoke(), tooltip: "Skip their turn"),
+      Ui.Button("Kick", "SmallDangerButton", AskKick, tooltip: "Out of the match")));
     _overdueRow.Visible = false;
     _overdueRow.Centered();
     Pin(Ui.Column(12, _turnPlaque, _overdueRow), Control.LayoutPreset.CenterTop, parent: _top);
 
     var tech = Ui.TokenButton("Tech", "FloatButton", "book", 36, () => {
       if (_lastState != null) ToggleTechTree(_lastState);
-    }, "Technologies (T)");
+    }).TellsKey(Shortcut.Technologies);
     var menu = Ui.Button("Menu", "FloatButton", () => OpenSide(_menuPanel.Visible ? null : _menuPanel));
     menu.Dress(PortraitStudio.Model("table/compass", UiTheme.Sea, 45f, -62f), 36);
-    _reactionButton = Ui.TokenButton("", "FloatButton", "face_laugh", 34, ToggleReactions, "Tokens to throw, and advice (E)");
+    _reactionButton = Ui.TokenButton("", "FloatButton", "face_laugh", 34, ToggleReactions).TellsKey(Shortcut.Token);
     foreach (var button in (Button[])[_reactionButton, tech, menu]) button.CustomMinimumSize = new Vector2(0f, 56f);
     _techButton = tech;
 
@@ -184,7 +190,7 @@ public partial class GameHud {
   }
 
   private void BuildTurnButtons() {
-    _nextUnitButton = Ui.Button("Next Unit", "FloatPrimaryButton", () => OnNextUnitPressed?.Invoke(), tooltip: "Go to the next unit that can act (Tab)");
+    _nextUnitButton = Ui.Button("Next Unit", "FloatPrimaryButton", () => OnNextUnitPressed?.Invoke(), tooltip: "Tab");
     _nextUnitButton.Disabled = true;
     _nextUnitButton.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
 
@@ -193,7 +199,7 @@ public partial class GameHud {
     _endTurnButton.AutowrapMode = TextServer.AutowrapMode.WordSmart;
     _endTurnButton.CustomMinimumSize = new Vector2(TURN_TOKEN, TURN_TOKEN - 8f);
     _endTurnButton.Pressed += HandleEndTurnPressed;
-    _leaveSpectateButton = Ui.TokenButton("Leave", "FloatButton", "door", 36, () => OnLeaveSpectatePressed?.Invoke(), "Return to the lobby");
+    _leaveSpectateButton = Ui.TokenButton("Leave", "FloatButton", "door", 36, () => OnLeaveSpectatePressed?.Invoke(), "");
     _leaveSpectateButton.Visible = false;
     _awayPlaque = Ui.Panel("Plaque", Ui.Row(10, Ui.Token("hourglass", 32f), Ui.Text("While you were away", "OnWoodStrong")));
     _awayPlaque.Visible = false;
@@ -216,7 +222,10 @@ public partial class GameHud {
 
     _scoreboardList = Ui.Column(8);
     _scoreboardScroll = Ui.Scroll(_scoreboardList);
-    _scoreboardPanel = AddSide("Players", _scoreboardScroll);
+    // What this table has agreed on.
+    _houseRow = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
+    foreach (var side in (string[])["h_separation", "v_separation"]) _houseRow.AddThemeConstantOverride(side, 6);
+    _scoreboardPanel = AddSide("Players", Ui.Column(10, _scoreboardScroll, _houseRow));
 
     _monumentsList = Ui.Column(8);
     _monumentsPanel = AddSide("Monuments", Ui.Scroll(_monumentsList, SCOREBOARD_HEIGHT));
@@ -252,40 +261,48 @@ public partial class GameHud {
     _playersToggle = MenuToggle("Players", "meeple", null, on => OpenSide(on ? _scoreboardPanel : null));
     _monumentsToggle = MenuToggle("Monuments", "trophy", null, on => OpenSide(on ? _monumentsPanel : null));
     _chatToggle = MenuToggle("Chat", "bubble", null, on => OpenSide(on ? _chatPanel : null));
-    _mapToggle = MenuToggle("Map", "map", "G", on => OpenSide(on ? _mapPanel : null));
+    _mapToggle = MenuToggle("Map", "map", Shortcut.Map, on => OpenSide(on ? _mapPanel : null));
     _logToggle = MenuToggle("What happened", "chronicle", null, on => OpenSide(on ? _activityPanel : null));
-    var capital = MenuRow(Ui.Button("Go to capital", "RowButton", () => OnFocusCapitalPressed?.Invoke()), "crown", "C");
+    var capital = MenuRow(Ui.Button("Go to capital", "RowButton", () => OnFocusCapitalPressed?.Invoke()), "crown", Shortcut.Capital);
     var picture = MenuRow(Ui.Button("Take a picture", "RowButton", () => {
       OpenSide(null);
       OnPicturePressed?.Invoke();
-    }), "camera", "P");
+    }), "camera", Shortcut.Picture);
     var rulebook = MenuRow(Ui.Button("Rulebook", "RowButton", () => {
       OpenSide(null);
       Rulebook.Instance?.Open();
-    }), "rulebook", "F1");
+    }), "rulebook", Shortcut.Rulebook);
+    _setButton = MenuRow(Ui.Button(WorkbenchWindow.INVITATION, "RowButton", OpenWorkbench), "bucket");
     var settings = MenuRow(Ui.Button("Settings", "RowButton", () => {
       OpenSide(null);
       _settings.Open();
     }), "gear");
-    _lobbyButton = MenuRow(Ui.Button("Lobby", "RowButton", () => OnBackToLobbyPressed?.Invoke(), tooltip: "The match goes on without you"), "door");
+    _lobbyButton = MenuRow(Ui.Button("Lobby", "RowButton", () => OnBackToLobbyPressed?.Invoke()), "door");
     _resignButton = MenuRow(Ui.Button("Resign", "RowButton", AskResign), "flag");
 
     _menuPanel = Ui.Panel("", Ui.Column(0,
-      _playersToggle, _monumentsToggle, _chatToggle, _mapToggle, _logToggle, capital, picture, Ui.Rule(), rulebook, settings, _lobbyButton, _resignButton));
+      _playersToggle, _monumentsToggle, _chatToggle, _mapToggle, _logToggle, capital, picture, Ui.Rule(), rulebook, _setButton, settings, _lobbyButton, _resignButton));
     _menuPanel.CustomMinimumSize = new Vector2(290f, 0f);
     _menuPanel.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
     _menuPanel.Visible = false;
     _side.AddChild(_menuPanel);
   }
 
-  private static Button MenuToggle(string text, string token, string? key, Action<bool> toggled) => MenuRow(Ui.Toggle(text, "RowButton", toggled), token, key);
+  private Button MenuToggle(string text, string token, Shortcut? key, Action<bool> toggled) => MenuRow(Ui.Toggle(text, "RowButton", toggled), token, key);
 
-  private static Button MenuRow(Button row, string token, string? key = null) {
-    row.Dress(PortraitStudio.Token(token), 30);
+  /// <summary>Tells which keys do the same as the menu, and what the player paints with: both may have changed since it was open.</summary>
+  private void FreshenMenu() {
+    _setButton.Icon = WorkbenchWindow.Sign;
+    foreach (var (hint, shortcut) in _keyHints) hint.Text = Shortcuts.NameOf(shortcut);
+  }
+
+  private Button MenuRow(Button row, string token, Shortcut? key = null) {
+    row.Dress(PortraitStudio.Token(token), MENU_TOKEN);
     row.Alignment = HorizontalAlignment.Left;
     row.CustomMinimumSize = new Vector2(0f, MENU_ROW);
-    if (key == null) return row;
-    var hint = Ui.Text(key, "Caption", UiTheme.InkFaint, HorizontalAlignment.Right);
+    if (key is not { } shortcut) return row;
+    var hint = Ui.Text(Shortcuts.NameOf(shortcut), "Caption", UiTheme.InkFaint, HorizontalAlignment.Right);
+    _keyHints.Add((hint, shortcut));
     row.AddChild(hint);
     hint.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
     hint.OffsetRight = -14f;

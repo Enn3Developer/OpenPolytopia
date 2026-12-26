@@ -90,6 +90,28 @@ public class CouchTest {
   }
 
   [Fact]
+  public async Task TestEverybodyAtTheComputerPaintsTheirOwnSet() {
+    await using var server = await TestServer.StartTempAsync(house: TestGames.PASSWORD);
+    using var clara = await server.RegisterAsync("brush_clara");
+    var table = await clara.CreateLobbyAsync(maxPlayers: 2, timerMode: (uint)TurnTimerMode.None);
+    (await clara.RequestAsync<HostActionResponsePacket>(new SeatFriendPacket { LobbyId = table.LobbyId, Name = "Dario", Tribe = uint.MaxValue })).Result.ShouldBe(LobbyActionResult.Ok);
+    (await clara.RequestAsync<HostActionResponsePacket>(new StartLobbyPacket { LobbyId = table.LobbyId })).Result.ShouldBe(LobbyActionResult.Ok);
+    await clara.ExpectAsync<GameStatePacket>(p => p.GameId == table.LobbyId, TimeSpan.FromSeconds(30));
+    async Task<(Kit, long)> SitAsync(uint player) {
+      await clara.SendAsync(new SitDownPacket { GameId = table.LobbyId, PlayerId = player });
+      var sat = await clara.ExpectAsync<SatDownPacket>();
+      return (sat.Kit, sat.KitChangedAt);
+    }
+
+    var (hers, his, now) = (new Kit { Paint = 3, Symbol = CrestSymbol.Owl }, new Kit { Paint = 9, Symbol = CrestSymbol.Crab }, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+    await clara.SendAsync(new SetKitPacket { Kit = hers, ChangedAt = now });
+    (await SitAsync(2)).ShouldBe((default, 0L), "Dario has never held a brush");
+    await clara.SendAsync(new SetKitPacket { Kit = his, ChangedAt = now - 1 });
+    (await SitAsync(1)).ShouldBe((hers, now));
+    (await SitAsync(2)).ShouldBe((his, now - 1));
+  }
+
+  [Fact]
   public async Task TestWhoIsSomewhereElseIsCalledBack() {
     await using var server = await TestServer.StartTempAsync();
     using var match = await server.StartMatchAsync("busy_clara", "busy_dario");

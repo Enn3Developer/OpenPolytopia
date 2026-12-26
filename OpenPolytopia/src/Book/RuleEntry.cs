@@ -45,7 +45,7 @@ internal readonly record struct Figure(string Picture, string Name, string Note)
 internal sealed record Figures(IReadOnlyList<Figure> Of) : Passage;
 
 /// <summary>Keys worth knowing, with what they do.</summary>
-internal sealed record Keys(params (string Key, string Meaning)[] Of) : Passage;
+internal sealed record Keys(params (KeyCap Key, string Meaning)[] Of) : Passage;
 
 internal sealed record Section(string Title, params Passage[] Passages) {
   /// <summary>Good to know, but not needed: it goes at the bottom of the first page.</summary>

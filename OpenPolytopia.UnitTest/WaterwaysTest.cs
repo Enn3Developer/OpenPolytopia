@@ -46,7 +46,12 @@ public class WaterwaysTest {
     var (lake, sea) = (P(2, 1), P(2, 2));
     SetKind(game, TileKind.Water, lake);
     SetKind(game, TileKind.Ocean, sea);
-    foreach (var type in new[] { BuildingType.Sawmill, BuildingType.Windmill, BuildingType.Forge, BuildingType.Temple }) {
+    // Whatever works for them stands right between the two.
+    foreach (var (type, kind, feeder) in new[] {
+      (BuildingType.Sawmill, TileKind.Forest, (int)ForestTileBuilding.LumberHut), (BuildingType.Forge, TileKind.Mountain, (int)MountainTileBuilding.Mine),
+      (BuildingType.Windmill, TileKind.Field, (int)FieldTileBuilding.Farm), (BuildingType.Temple, TileKind.Field, 0),
+    }) {
+      game.Grid.ModifyTile(P(1, 2), (ref Tile t) => (t.Kind, t.Building) = (kind, feeder));
       Construction.Check(game, 1, lake, type).ShouldBe(GameActionResult.Ok, $"{type}");
       Construction.Check(game, 1, sea, type).ShouldBe(GameActionResult.Ok, $"{type}");
     }
@@ -56,13 +61,13 @@ public class WaterwaysTest {
     foreach (var type in new[] { BuildingType.Road, BuildingType.Bridge, BuildingType.Port })
       game.Buildings[type]!.IsFor(TribeType.Aquarion).ShouldBeFalse($"{type}");
 
+    var people = PeopleOf(game);
+    game.Grid.ModifyTile(P(1, 2), (ref Tile t) => (t.Kind, t.Modifier) = (TileKind.Field, (int)FieldTileModifier.Crop));
+    game.Build(1, P(1, 2), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
     game.Build(1, lake, BuildingType.Windmill).Result.ShouldBe(GameActionResult.Ok);
     Construction.TypeAt(game, lake).ShouldBe(BuildingType.Windmill);
     Construction.Check(game, 1, sea, BuildingType.Windmill).ShouldBe(GameActionResult.BuildingAlreadyInCity);
     // It grinds like any other.
-    var people = PeopleOf(game);
-    game.Grid.ModifyTile(P(1, 2), (ref Tile t) => (t.Kind, t.Modifier) = (TileKind.Field, (int)FieldTileModifier.Crop));
-    game.Build(1, P(1, 2), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
     (PeopleOf(game), Construction.LevelOf(game, lake)).ShouldBe((people + 3, 1));
     // And a market next to it earns its star.
     game.Build(1, sea, BuildingType.Market).Result.ShouldBe(GameActionResult.Ok);

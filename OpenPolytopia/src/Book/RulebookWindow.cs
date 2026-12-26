@@ -43,7 +43,7 @@ internal sealed partial class RulebookWindow : Control {
   public int Place => _book.Place;
   internal OpenBook Book => _book;
 
-  public RulebookWindow() : this((TribeType.Imperius, TechCatalog.PlayerColor(1)), 0) { }
+  public RulebookWindow() : this((TribeType.Imperius, MySet.Color), 0) { }
 
   /// <param name="reader">Tribe and color of the pieces in the pictures.</param>
   /// <param name="place">Where it is open.</param>
@@ -218,7 +218,7 @@ internal sealed partial class RulebookWindow : Control {
   public override void _Input(InputEvent @event) {
     if (@event is not InputEventKey key || !IsVisibleInTree()) return;
     // The whole screen and the sound are up to the reader even while reading.
-    if (key.Keycode == Key.F11) return;
+    if (key.Is(Shortcut.FullScreen) && !_search.HasFocus()) return;
     // The key may be the one that closes the book, which is nowhere after that.
     var viewport = GetViewport();
     if (Handles(key)) viewport.SetInputAsHandled();
@@ -231,7 +231,7 @@ internal sealed partial class RulebookWindow : Control {
     var looking = _search.Text.Length > 0;
     switch (key.Keycode) {
       case Key.Escape when looking: Drop(); return true;
-      case Key.Escape or Key.F1:
+      case Key.Escape:
         if (!key.Echo) Closed?.Invoke();
         return true;
       case var _ when !writing && !key.Echo && Rulebook.IsItsKey(key): Closed?.Invoke(); return true;
@@ -255,7 +255,7 @@ internal sealed partial class RulebookWindow : Control {
   }
 
   public override void _UnhandledKeyInput(InputEvent @event) {
-    if (@event is InputEventKey { Keycode: not Key.F11 }) GetViewport().SetInputAsHandled();
+    if (@event is InputEventKey key && !key.Is(Shortcut.FullScreen)) GetViewport().SetInputAsHandled();
   }
 
   // cspell:ignore Xbutton

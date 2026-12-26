@@ -435,9 +435,9 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
       hud.OnTilePicked += (at, ground) => picked.Add((at, ground));
       hud.RefreshState(state, _home, ground: true);
       Words(hud).ShouldContain("2 of 4 units");
-      var seats = All<Button>(hud).Where(button => button.IsVisibleInTree() && button.TooltipText.Contains("click to go there", StringComparison.Ordinal)).ToList();
-      seats.Select(seat => seat.TooltipText.Split(',')[0]).ShouldBe(["Warrior", "Giant"]);
-      All<TextureRect>(hud).Count(picture => picture.IsVisibleInTree() && picture.TooltipText == "Room for another unit").ShouldBe(2);
+      var seats = All<Button>(hud).Where(button => button.IsVisibleInTree() && button.TooltipText.Contains('/', StringComparison.Ordinal)).ToList();
+      seats.Select(seat => seat.TooltipText.Split(' ')[0]).ShouldBe(["Warrior", "Giant"]);
+      seats[0].GetParent().GetChildren().OfType<TextureRect>().Count().ShouldBe(2, "There are two free stools");
       seats[1].EmitSignal(BaseButton.SignalName.Pressed);
       picked.ShouldBe([(_giant, false)]);
       // The others go on playing meanwhile: who is about to be clicked can't be replaced by somebody who looks the same.
@@ -445,7 +445,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
       seats.ShouldAllBe(seat => seat.IsInsideTree() && !seat.IsQueuedForDeletion());
       SetHealth(_giant, 12);
       hud.RefreshState(Seen(), _home, ground: true);
-      All<Button>(hud).ShouldContain(button => button.TooltipText.StartsWith("Giant, health 12/40", StringComparison.Ordinal));
+      All<Button>(hud).ShouldContain(button => button.TooltipText == "Giant 12/40");
 
       // And back again.
       hud.RefreshState(state, _giant);

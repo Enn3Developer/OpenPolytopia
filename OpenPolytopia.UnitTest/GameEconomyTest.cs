@@ -281,7 +281,7 @@ public class GameEconomyTest {
 
     // Validation errors.
     game.ChooseCityReward(1, P(0, 0), 0).ShouldBe(GameActionResult.NotACity);
-    game.ChooseCityReward(1, enemyCap, 0).ShouldBe(GameActionResult.CityNotOwned);
+    game.ChooseCityReward(1, enemyCap, 0).ShouldBe(GameActionResult.InvalidPosition, "As far as they know there is nothing there");
     game.ChooseCityReward(1, capPos, 0).ShouldBe(GameActionResult.InvalidParameters);
 
     // Lv 2 Choice 1 (Explorer): reveals fog, and meets somebody.

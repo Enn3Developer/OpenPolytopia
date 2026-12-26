@@ -168,6 +168,8 @@ public partial class GameServer : IDisposable {
     _dispatcher.Register<SetReadyPacket>(ManageSetReady);
     _dispatcher.Register<SetTeamPacket>(ManageSetTeam);
     _dispatcher.Register<SetTribePacket>(ManageSetTribe);
+    _dispatcher.Register<SetPaintPacket>((c, p) => AnswerHost(c, p.LobbyId, _lobbyManager.SetPaint(p.LobbyId, AccountId(c), p.PlayerId, p.Paint)));
+    _dispatcher.Register<RenameCityPacket>(ManageRenameCity);
     _dispatcher.Register<DiplomacyActionPacket>(ManageDiplomacyAction);
     _dispatcher.Register<GetLeaderboardPacket>((c, p) =>
       SendTo(c.Id, new LeaderboardPacket { Bracket = p.Bracket, Entries = _store.GetLeaderboard(p.Bracket, p.Limit) }));
@@ -183,7 +185,7 @@ public partial class GameServer : IDisposable {
     _dispatcher.Register<GetGameStatePacket>((c, p) => {
       if (TryResolveSession(c, p.GameId, out var s, out var playerId, out var check))
         SendTo(c.Id, s.BuildState(playerId));
-      else if (_gameManager[p.GameId] is { } specSession && specSession.IsSpectator(c.Id))
+      else if (_gameManager.Look(p.GameId) is { } specSession && specSession.IsSpectator(c.Id))
         SendTo(c.Id, specSession.BuildSpectatorState());
       else
         SendTo(c.Id, new GameStatePacket { Result = check, GameId = p.GameId });
@@ -223,7 +225,7 @@ public partial class GameServer : IDisposable {
       });
     OnSimpleAction<ResearchTechPacket>(p => p.GameId, p => p.ExpectedTurn, r => new ResearchTechResponsePacket { Result = r },
       (s, pid, p) => p.TechId.Length > 128 ? GameActionResult.TechNotFound : s.Game.ResearchTech(pid, p.TechId),
-      (_, pid, p, _, update) => new TechResearchedPacket { GameId = p.GameId, PlayerId = (uint)pid, TechId = p.TechId, Update = update });
+      (s, pid, p, viewerId, update) => s.TellOfLesson(pid, p.TechId, viewerId, update));
     OnSimpleAction<BuildPacket>(p => p.GameId, p => p.ExpectedTurn, r => new BuildResponsePacket { Result = r },
       (s, pid, p) => s.Game.Build(pid, p.Position, (BuildingType)p.Building).Result,
       (s, pid, p, viewerId, update) => viewerId == 0 || viewerId == pid || s.HasExplored(viewerId, p.Position)
@@ -391,7 +393,7 @@ public partial class GameServer : IDisposable {
   }
 
   private void ManageSpectateGame(NetworkConnection c, SpectateGamePacket p) {
-    var session = _gameManager[p.GameId];
+    var session = _gameManager.Look(p.GameId);
     if (session == null) {
       SendTo(c.Id, new GameStatePacket { GameId = p.GameId, Result = GameActionResult.GameNotFound });
       return;
@@ -410,7 +412,7 @@ public partial class GameServer : IDisposable {
   }
 
   private void ManageStopSpectate(NetworkConnection c, StopSpectatePacket p) {
-    var session = _gameManager[p.GameId];
+    var session = _gameManager.Look(p.GameId);
     var result = session == null ? GameActionResult.GameNotFound
       : session.RemoveSpectator(c.Id) ? GameActionResult.Ok
       : GameActionResult.NotInGame;
@@ -510,7 +512,7 @@ public partial class GameServer : IDisposable {
       : _gameData.Tribes[(TribeType)tribe] == null || teamId > LobbyRules.MAX_TEAMS ? LobbyActionResult.InvalidParameters
       : LobbyActionResult.Ok;
     if (error != LobbyActionResult.Ok) return false;
-    player = new LobbyPlayerData { PlayerId = AccountId(c), Name = name!, Tribe = tribe, TeamId = teamId };
+    player = new LobbyPlayerData { PlayerId = AccountId(c), Name = name!, Tribe = tribe, TeamId = teamId, Kit = KitOf(AccountId(c)).Kit };
     return true;
   }
 
@@ -522,7 +524,7 @@ public partial class GameServer : IDisposable {
       : _lobbyManager.LobbiesCount >= MAX_LOBBIES || accountLobbies >= MAX_LOBBIES_PER_ACCOUNT
         ? LobbyActionResult.TooManyLobbies
       : _lobbyManager.CreateLobby(p.MaxPlayers, p.WorldSize, player, out lobby, p.TimerMode, p.GameMode, p.MapType,
-          p.MapSeed, p.TribeDraftMode, p.FogEnabled, p.AllowSpectators, p.SpectatorDelay, p.Teams);
+          p.MapSeed, p.TribeDraftMode, p.FogEnabled, p.AllowSpectators, p.SpectatorDelay, p.Teams, (HouseRules)p.House);
     SendTo(c.Id, new CreateLobbyResponsePacket { Result = result, LobbyId = lobby?.Id ?? 0 });
     if (lobby != null) BroadcastLobby(lobby);
   }
@@ -555,6 +557,22 @@ public partial class GameServer : IDisposable {
     var result = _lobbyManager.SetReady(p.LobbyId, AccountId(c), p.Ready);
     SendTo(c.Id, new SetReadyResponsePacket { Result = result, LobbyId = p.LobbyId });
     BroadcastLobbyIfOk(p.LobbyId, result);
+  }
+  /// <summary>Whoever can see a city hears what it's called now; the others will, when they get there.</summary>
+  private void ManageRenameCity(NetworkConnection c, RenameCityPacket p) {
+    // Some spaces around a name are no reason to say no, but nobody reads a whole book to find that out.
+    var name = p.Name.Length <= CityNames.LONGEST * 4 ? p.Name.Trim() : null;
+    var (session, playerId) = ((GameSession?)null, 0);
+    var result = name == null ? GameActionResult.InvalidParameters : ResolveMember(c, p.GameId, out session, out playerId);
+    if (result == GameActionResult.Ok) result = session!.RenameCity(playerId, p.Position, name!);
+    // A name that was refused doesn't go back: it might not even fit in the answer.
+    var news = new CityRenamedPacket { Result = result, GameId = p.GameId, PlayerId = (uint)playerId, Position = p.Position, Name = result == GameActionResult.Ok ? name! : "" };
+    if (result != GameActionResult.Ok) {
+      SendTo(c.Id, news);
+      return;
+    }
+    BroadcastTo(session!.Connections.Where(online => online.Key == playerId || session.HasExplored(online.Key, p.Position)).Select(online => online.Value), news);
+    if (!session.IsSpectatorDelayed) BroadcastTo(session.SpectatorConnections, news);
   }
   private void ManageSetTeam(NetworkConnection c, SetTeamPacket p) {
     var result = _lobbyManager.SetTeam(p.LobbyId, AccountId(c), p.TeamId);

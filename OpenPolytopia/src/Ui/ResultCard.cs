@@ -19,7 +19,7 @@ internal sealed partial class ResultCard : Control {
   private const float SHORT = 332f;
   /// <summary>Pixels of the picture for each of ours: it's going to be seen on telephones, too.</summary>
   private const int FINE = 2;
-  private const float EDGE = 14f, INSIDE = 30f, HEAD = 122f, TOKEN = 34f;
+  private const float EDGE = 14f, INSIDE = 30f, HEAD = 122f, ARMS = 56f, TOKEN = 34f;
   private const double PATIENCE = 2.5;
   /// <summary>Frames after which everything on it has been drawn.</summary>
   private const int EXPOSURE = 3;
@@ -34,7 +34,7 @@ internal sealed partial class ResultCard : Control {
 
   public ResultCard(Result result) {
     var today = result.Today;
-    var (date, tribe, color) = (DateOnly.FromDayNumber(today.Day), (TribeType)today.Tribe, TechCatalog.PlayerColor(1));
+    var (date, tribe, color) = (DateOnly.FromDayNumber(today.Day), (TribeType)today.Tribe, MySet.Color);
     var hasChart = result.Tale is { Players.Count: > 0 };
     var size = new Vector2(WIDTH, hasChart ? HEIGHT : SHORT);
     (Size, CustomMinimumSize) = (size, size);
@@ -60,6 +60,7 @@ internal sealed partial class ResultCard : Control {
 
     var left = new Vector2(INSIDE + 26f, 164f);
     Lay(new Medallion(HEAD, color, PortraitStudio.Head(tribe, color)), left, new Vector2(HEAD, HEAD));
+    Lay(Ui.Picture(Crests.Picture(MySet.Kit, color), ARMS, ARMS), left + new Vector2(-ARMS * 0.24f, HEAD - (ARMS * 0.98f)), new Vector2(ARMS, ARMS));
     var points = Ui.Text(today.MyScore.ToString("N0", CultureInfo.InvariantCulture), "Display");
     Lay(points, left + new Vector2(HEAD + 16f, 4f), new Vector2(180f, 72f));
     points.Ready += () => points.Fit(points.Text, 178f, 70);

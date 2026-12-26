@@ -13,6 +13,7 @@ public partial class Game {
     Troops = troopManager;
     Buildings = buildingManager;
     Settings = settings;
+    foreach (var player in players) player.TechTree.IsCheap = settings.House.Has(HouseRules.CheapLessons);
     Players = players;
     _playersById = players.ToDictionary(p => p.Id);
     _turnIndexById = players.Select((p, i) => (p.Id, i)).ToDictionary(e => e.Id, e => e.i);
@@ -68,6 +69,7 @@ public partial class Game {
       FogEnabled = Settings.FogEnabled,
       AllowSpectators = Settings.AllowSpectators,
       SpectatorDelay = Settings.SpectatorDelay,
+      House = Settings.House,
       Turn = Turn,
       CurrentPlayer = CurrentPlayer,
       Started = Started,
@@ -201,6 +203,7 @@ public partial class Game {
         FogEnabled = snapshot.FogEnabled ?? true,
         AllowSpectators = snapshot.AllowSpectators ?? true,
         SpectatorDelay = snapshot.SpectatorDelay,
+        House = snapshot.House,
       }, players) {
       Turn = snapshot.Turn,
       CurrentPlayer = snapshot.CurrentPlayer,
@@ -384,7 +387,7 @@ public partial class Game {
         continue;
       }
       foreach (var index in player.ExploredTiles)
-        player.Lighthouses |= LighthouseBit(Grid.IndexToGridPosition(index));
+        player.Lighthouses |= Monuments.LighthouseAt(this, Grid.IndexToGridPosition(index));
     }
     if (!Started || Over) return;
     foreach (var player in Players) {

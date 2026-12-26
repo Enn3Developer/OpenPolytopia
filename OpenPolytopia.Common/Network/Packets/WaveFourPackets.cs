@@ -93,12 +93,16 @@ public class ReplayPlayerMeta : INetworkSerializable {
   public string Name = "";
   public uint Tribe;
   public byte TeamId;
+  public byte Paint;
+  public Kit Kit;
 
   public void Serialize(List<byte> bytes) {
     PlayerId.Serialize(bytes);
     Name.Serialize(bytes);
     Tribe.Serialize(bytes);
     TeamId.Serialize(bytes);
+    Paint.Serialize(bytes);
+    Kit.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -106,6 +110,8 @@ public class ReplayPlayerMeta : INetworkSerializable {
     Name = StringSerialization.Read(bytes, ref index);
     Tribe.Deserialize(bytes, ref index);
     TeamId.Deserialize(bytes, ref index);
+    Paint.Deserialize(bytes, ref index);
+    Kit.Deserialize(bytes, ref index);
   }
 }
 

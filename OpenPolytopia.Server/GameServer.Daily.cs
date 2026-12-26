@@ -46,7 +46,7 @@ public partial class GameServer {
       EndGame(old);
     }
     var match = MatchOf(today);
-    var table = match.SetFor(account, _playerNames.GetValueOrDefault(c.Id, ""), _lobbyManager.TakeId());
+    var table = match.SetFor(account, _playerNames.GetValueOrDefault(c.Id, ""), _lobbyManager.TakeId(), KitOf(account).Kit);
     var session = await _gameManager.CreateGameAsync(table, _gameData, match.Seed, new Dictionary<uint, uint> { [account] = c.Id }, _timeProvider.GetUtcNow(), match.Turns, today);
     SendTo(c.Id, new DailyReadyPacket { GameId = session.Id });
     ScheduleBotTurnIfNeeded(session);

@@ -68,6 +68,8 @@ public class SayingsTest(Node testScene) : TestClass(testScene) {
       return Combat.Forecast(m, new(4, 4), new(4, 5)).Damage < healthy;
     }),
     ("two tiles away", m => {
+      // Nobody strikes back at what they can't see.
+      ShowEverything(m);
       Put(m, new(4, 3), TroopType.Archer);
       Put(m, new(4, 5), TroopType.Swordsman, 2);
       return Combat.Forecast(m, new(4, 3), new(4, 5)) is { Damage: > 0, Retaliation: 0 } && Combat.Forecast(m, new(4, 3), new(4, 5), 1).Retaliation > 0;

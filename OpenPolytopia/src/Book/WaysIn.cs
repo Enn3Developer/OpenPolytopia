@@ -9,7 +9,8 @@ internal static class WaysIn {
 
   /// <summary>Puts the rulebook on the left of a button, as tall as that one.</summary>
   public static Button LeaveRulebook(this Button neighbor, string text = "") {
-    var button = Ui.TokenButton(text, "FloatButton", "rulebook", text.Length > 0 ? 36 : 32, () => Rulebook.Instance?.Open(), "How to play, and everything there is in the box (F1)");
+    var button = Ui.TokenButton(text, "FloatButton", "rulebook", text.Length > 0 ? 36 : 32, () => Rulebook.Instance?.Open())
+      .TellsKey(Shortcut.Rulebook, "How to play, and everything there is in the box");
     button.CustomMinimumSize = new Vector2(0f, neighbor.CustomMinimumSize.Y);
     var place = neighbor.GetParent();
     place.AddChild(button);

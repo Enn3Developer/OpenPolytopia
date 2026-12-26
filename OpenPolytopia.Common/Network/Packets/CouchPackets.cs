@@ -35,6 +35,9 @@ public partial class SatDownPacket : IPacket {
   [PacketField] public ulong GameId;
   [PacketField] public uint AccountId;
   [PacketField] public string Name = "";
+  /// <summary>Their own set, and since when, as in the <see cref="AuthenticationPacket"/>: nobody paints the one of the host by mistake.</summary>
+  [PacketField] public Kit Kit;
+  [PacketField] public long KitChangedAt;
 }
 
 /// <summary>The only person in a match doesn't want to wait: until it's their turn again, the bots play as fast as they can.</summary>

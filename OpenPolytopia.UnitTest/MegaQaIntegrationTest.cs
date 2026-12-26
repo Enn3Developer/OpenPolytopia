@@ -44,7 +44,7 @@ public class MegaQaIntegrationTest {
       p1.Tribe.ShouldBe((uint)TribeType.Elyrion);
       p1.ResearchedTechs.ShouldContain(TechIds.FOREST_MAGIC);
       p2.Tribe.ShouldBe((uint)TribeType.Imperius);
-      p2.ResearchedTechs.ShouldContain("organization");
+      p2.ResearchedTechs.ShouldBeEmpty("What an opponent knows is their own business");
 
       capitalPos = FindCapital(state, 1);
       var capitalCityId = TileAt(state, capitalPos).City;
@@ -193,7 +193,7 @@ public class MegaQaIntegrationTest {
       PlayerOf(state, 1).Tribe.ShouldBe((uint)TribeType.Elyrion);
       PlayerOf(state, 1).ResearchedTechs.ShouldContain(TechIds.FOREST_MAGIC);
       PlayerOf(state, 2).Tribe.ShouldBe((uint)TribeType.Imperius);
-      PlayerOf(state, 2).ResearchedTechs.ShouldContain("organization");
+      PlayerOf(state, 2).ResearchedTechs.ShouldBeEmpty("What an opponent knows is their own business");
 
       // Pre-sanctuary and pre-dragon-taming lock checks.
       (await elyrion.RequestAsync<BuildResponsePacket>(new BuildPacket {
@@ -811,6 +811,8 @@ public class MegaQaIntegrationTest {
     troops.SpawnTroop(new(2, 6), 1, 0, TroopType.Warrior);   // Embarks at (1,5) -> (1,6) -> (1,7).
     troops.SpawnTroop(new(3, 6), 1, 0, TroopType.Warrior);   // Damaged against swordsman at (4,6), healed by mind bender.
     troops.SpawnTroop(new(4, 6), 2, 0, TroopType.Swordsman); // Converted by mind bender at (3,5).
+    // It knows what is around it, or it wouldn't strike back.
+    for (var y = 5; y <= 7; y++) for (var x = 3; x <= 5; x++) game[2]!.ExploredTiles.Add((uint)((y * size) + x));
     troops.SpawnTroop(new(4, 7), 1, 0, TroopType.Warrior);   // Explores ruin at (5,7).
     troops.SpawnTroop(new(7, 7), 1, 0, TroopType.Warrior);   // Kills weakened enemy at (8,7), its third one.
     troops.SpawnTroop(P(8, 7), 2, 0, TroopType.Warrior);
@@ -901,7 +903,6 @@ public class MegaQaIntegrationTest {
       GameId = gameId, ExpectedTurn = turn, TechId = techId
     })).Result.ShouldBe(GameActionResult.Ok);
     await p1.ExpectAsync<TechResearchedPacket>(p => p.GameId == gameId && p.PlayerId == 1u && p.TechId == techId);
-    await p2.ExpectAsync<TechResearchedPacket>(p => p.GameId == gameId && p.PlayerId == 1u && p.TechId == techId);
   }
 
   private static async Task BuildAndExpectAsync(TestClient p1, TestClient p2, ulong gameId, uint turn, Vector2I pos,

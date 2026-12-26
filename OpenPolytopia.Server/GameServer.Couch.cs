@@ -27,7 +27,7 @@ public partial class GameServer {
       else if (await Task.Run(() => _store.Meet(p.Name, password)) is { } friend) {
         if (lobby[friend.Id] == null) LobbyManager.MakeRoom(lobby);
         result = _lobbyManager.JoinLobby(p.LobbyId, new LobbyPlayerData {
-          PlayerId = friend.Id, Name = friend.DisplayName, Tribe = _lobbyManager.FreeTribe(lobby, p.Tribe, PlayableTribes()), Ready = true
+          PlayerId = friend.Id, Name = friend.DisplayName, Tribe = _lobbyManager.FreeTribe(lobby, p.Tribe, PlayableTribes()), Ready = true, Kit = KitOf(friend.Id).Kit
         });
       }
     }
@@ -44,7 +44,7 @@ public partial class GameServer {
 
   private void ManageSitDown(NetworkConnection c, SitDownPacket p) {
     if (HousePassword == null) return;
-    var session = _gameManager[p.GameId];
+    var session = _gameManager.Look(p.GameId);
     var (account, name) = (0u, "");
     if (session?.Game[(int)p.PlayerId] is { BotDifficulty: 0 } player) (account, name) = (session.Accounts[player.Id], session.Names[player.Id]);
     else if (!_owners.TryGetValue(c.Id, out var owner)) (account, name) = (AccountId(c), _playerNames[c.Id]);
@@ -53,7 +53,8 @@ public partial class GameServer {
     _owners.TryAdd(c.Id, (AccountId(c), _playerNames[c.Id]));
     _gameManager.Disconnect(c.Id);
     (_authenticated[c.Id], _playerNames[c.Id]) = (account, name);
-    SendTo(c.Id, new SatDownPacket { GameId = p.GameId, AccountId = account, Name = name });
+    var (kit, changedAt) = KitOf(account);
+    SendTo(c.Id, new SatDownPacket { GameId = p.GameId, AccountId = account, Name = name, Kit = kit, KitChangedAt = changedAt });
     if (session != null) ManageJoinGame(c, new JoinGamePacket { GameId = p.GameId });
   }
 }

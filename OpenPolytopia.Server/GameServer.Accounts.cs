@@ -1,5 +1,6 @@
 namespace OpenPolytopia.Server;
 
+using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
 using OpenPolytopia.Common.Network;
 using OpenPolytopia.Common.Network.Packets;
@@ -53,8 +54,24 @@ public partial class GameServer {
   }
 
   private uint AccountId(NetworkConnection connection) => _authenticated.GetValueOrDefault(connection.Id);
-  private void SendAuthOk(uint connId, uint playerId, string name, string token) =>
-    SendTo(connId, new AuthenticationPacket { Ok = true, PlayerId = playerId, Name = name, Token = token });
+  private void SendAuthOk(uint connId, uint playerId, string name, string token) {
+    var (kit, changedAt) = KitOf(playerId);
+    SendTo(connId, new AuthenticationPacket { Ok = true, PlayerId = playerId, Name = name, Token = token, Kit = kit, KitChangedAt = changedAt });
+  }
+
+  /// <summary>What the pieces of somebody look like. Those who have just been painted aren't in the database yet.</summary>
+  private (Kit Kit, long ChangedAt) KitOf(uint accountId) => _pendingKits.TryGetValue(accountId, out var painted) ? painted : _store.GetKit(accountId);
+
+  /// <summary>Somebody has painted their pieces: at the tables where they sit and in the matches that they play, everybody sees it.</summary>
+  private void ManageSetKit(NetworkConnection c, SetKitPacket p) {
+    var accountId = AccountId(c);
+    // An older set, from a computer that hasn't been here for a while, or something that nobody can paint.
+    if (!p.Kit.IsValid || p.ChangedAt <= KitOf(accountId).ChangedAt || p.ChangedAt > _timeProvider.GetUtcNow().AddDays(1).ToUnixTimeMilliseconds()) return;
+    _pendingKits[accountId] = (p.Kit, p.ChangedAt);
+    foreach (var lobby in _lobbyManager.Repaint(accountId, p.Kit)) BroadcastLobby(lobby);
+    // In a match the others hear about it with the next thing that happens there.
+    _gameManager.Repaint(accountId, p.Kit);
+  }
   private void DetachConnection(uint connectionId) {
     _unauthenticatedSince.Remove(connectionId);
     _thrown.Remove(connectionId);
@@ -74,6 +91,7 @@ public partial class GameServer {
   }
 
   private void RegisterAccountHandlers() {
+    _dispatcher.Register<SetKitPacket>(ManageSetKit);
     _dispatcher.Register<LogoutPacket>((c, _) => {
       if (_sessionTokens.Remove(c.Id, out var token)) _store.Logout(token);
       DetachConnection(c.Id);
@@ -137,6 +155,7 @@ public partial class GameServer {
       TeamId = player.TeamId,
       Alive = player.Alive,
       IsBot = player.BotDifficulty > 0,
+      Paint = session.Paints.GetValueOrDefault(player.Id),
     })],
   };
 }

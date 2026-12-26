@@ -50,6 +50,7 @@ public partial class BoardRenderer {
     foreach (var (tile, biome, cover) in tiles) {
       var index = state.Grid.GridPositionToIndex(tile);
       if (!IsShown(state, tile) || _turning.ContainsKey(index) || _diving.ContainsKey(index)) continue;
+      _working.Remove(index);
       var way = tile - middle;
       var ring = Mathf.Max(Mathf.Abs(way.X), Mathf.Abs(way.Y));
       _shivering[index] = new Shiver(_clock + (ring * CREEP) + (Chance(HashTile(tile.X, tile.Y), 41) * STRAGGLE), biome, cover);

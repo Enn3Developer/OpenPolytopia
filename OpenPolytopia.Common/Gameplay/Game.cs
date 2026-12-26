@@ -53,6 +53,7 @@ public partial class Game : IMatch {
     var playerStates = new List<PlayerState>(players.Count);
     var playersById = new Dictionary<int, PlayerState>(players.Count);
     var turnIndexById = new Dictionary<int, int>(players.Count);
+    var house = settings?.House ?? HouseRules.None;
 
     for (var index = 0; index < players.Count; index++) {
       var player = players[index];
@@ -65,8 +66,9 @@ public partial class Game : IMatch {
       var tribe = tribeManager[player.Tribe] ??
         throw new ArgumentException($"tribe {player.Tribe} of player {player.Id} isn't registered", nameof(players));
 
-      var state = new PlayerState(player.Id, player.Tribe, tribe.StartingStars,
+      var state = new PlayerState(player.Id, player.Tribe, tribe.StartingStars + (house.Has(HouseRules.FullPockets) ? House.POCKET_MONEY : 0),
         techTreeDefinition.CreateTechTree(tribe), player.TeamId, player.BotDifficulty);
+      state.TechTree.IsCheap = house.Has(HouseRules.CheapLessons);
       _startingUnitByTribe[player.Tribe] = tribe.StartingUnit;
       _startingLevelByTribe[player.Tribe] = tribe.StartingLevel;
       playerStates.Add(state);
@@ -152,7 +154,8 @@ public partial class Game : IMatch {
     ThawTroops(playerId);
     ClearDecay(player);
     AutoResolvePendingRewards(player);
-    if (player.LastAttackTurn != Turn) player.PeacefulTurns++;
+    // Nobody counts the turns before they have learned what they are good for.
+    if (player.LastAttackTurn != Turn && player.TechTree.Unlocks(TechIds.MEDITATION)) player.PeacefulTurns++;
     Settle();
     CheckGameOver();
     if (Over) return new EndTurnResult(GameActionResult.Ok, Turn, 0, true, Winner);
@@ -262,12 +265,74 @@ public partial class Game : IMatch {
     return union;
   }
 
-  /// <summary>The ruins that a player can tell from the clouds over them: magic calls to the Elyrion, and to nobody else.</summary>
+  /// <summary>The ruins that a player can tell from the fog over them: magic calls to the Elyrion, and to nobody else.</summary>
   public IEnumerable<uint> SensedRuins(int playerId) {
     if (this[playerId] is not { Tribe: TribeType.Elyrion }) yield break;
     var seen = GetVisibleTiles(playerId);
     for (var index = 0u; index < Grid.Size * Grid.Size; index++) {
       if (Grid[index].Ruin && !seen.Contains(index)) yield return index;
+    }
+  }
+
+  /// <summary>
+  /// Cities in the fog that an enemy is sitting on. The smoke can be seen from the other end of the map, and it's all that a player gets to know: not
+  /// whose city it is, and not who is there. Whoever hides doesn't light a fire.
+  /// </summary>
+  public IEnumerable<uint> SmokeInTheFog(int playerId) {
+    if (this[playerId] is null) yield break;
+    var seen = GetVisibleTiles(playerId);
+    foreach (var index in Cities.Cities) {
+      if (!seen.Contains(index) && this.IsBesieged((uint)Grid[index].City) && !IsTroopHiddenFrom(playerId, Grid.IndexToGridPosition(index))) yield return index;
+    }
+  }
+
+  public bool IsCovered(Vector2I position) => IsInside(position) && Troops[position].IsValid() && Combat.KnowsTheGround(this, position);
+
+  /// <summary>This one knows where everybody is.</summary>
+  public Func<uint, bool>? HeldFromFog(int playerId) => null;
+
+  /// <summary>
+  /// The tiles that a player has seen where their units have to stop, because of somebody next to them who is still in the fog.
+  /// It's all they get to know.
+  /// </summary>
+  public HashSet<uint> TilesHeldFromFog(int playerId) {
+    var held = new HashSet<uint>();
+    if (this[playerId] is null) return held;
+    var seen = GetVisibleTiles(playerId);
+    foreach (var (index, troop) in Troops.Troops()) {
+      if (seen.Contains(index) || troop.Type == TroopType.Segment || this.AreFriends(playerId, (int)troop.Player)) continue;
+      var position = Grid.IndexToGridPosition(index);
+      if (IsTroopHiddenFrom(playerId, position)) continue;
+      foreach (var neighbor in this.NeighborsOf(position)) {
+        if (Grid.GridPositionToIndex(neighbor) is var tile && seen.Contains(tile)) held.Add(tile);
+      }
+    }
+    return held;
+  }
+
+  /// <summary>
+  /// Where the units of a player stand on land that others have never seen: they don't strike back at what comes out of the fog. Every
+  /// number is a tile, and in its lower half there is a bit for everybody who doesn't know it. That is only said of opponents with a unit
+  /// that the player can see, and that this one could hit from where it is: where the others have been is their own business.
+  /// </summary>
+  public IEnumerable<uint> UnseenUnits(int playerId) {
+    var seen = GetVisibleTiles(playerId);
+    var known = new Dictionary<int, HashSet<uint>>();
+    foreach (var (index, troop) in Troops.Troops()) {
+      if (troop.Player != (uint)playerId) continue;
+      var (position, range) = (Grid.IndexToGridPosition(index), (int)Troops[troop.Type].Range);
+      var blind = 0u;
+      for (var dy = -range; dy <= range; dy++) {
+        for (var dx = -range; dx <= range; dx++) {
+          var at = position + new Vector2I(dx, dy);
+          if (!IsInside(at) || !Troops[at].IsValid() || !seen.Contains(Grid.GridPositionToIndex(at)) || IsTroopHiddenFrom(playerId, at)) continue;
+          var other = (int)Troops[at].Player;
+          if (this.AreFriends(playerId, other)) continue;
+          if (!known.TryGetValue(other, out var tiles)) known[other] = tiles = GetVisibleTiles(other);
+          if (!tiles.Contains(index)) blind |= 1u << (other - 1);
+        }
+      }
+      if (blind != 0) yield return (index << 16) | blind;
     }
   }
 
@@ -335,7 +400,7 @@ public partial class Game : IMatch {
         var pos = center + new Vector2I(dx, dy);
         if (!IsInside(pos)) continue;
         var index = Grid.GridPositionToIndex(pos);
-        var lighthouse = LighthouseBit(pos);
+        var lighthouse = Monuments.LighthouseAt(this, pos);
         if ((isStart && lighthouse != 0) || !player.ExploredTiles.Add(index)) continue;
         newlyExplored++;
         if (isStart) continue;
@@ -349,14 +414,6 @@ public partial class Game : IMatch {
       }
     }
     return newlyExplored;
-  }
-
-  /// <summary>The lighthouse of a corner of the map, as a bit; 0 anywhere else.</summary>
-  private uint LighthouseBit(Vector2I position) {
-    if (!HasLighthouses) return 0;
-    var last = (int)Grid.Size - 1;
-    if ((position.X != 0 && position.X != last) || (position.Y != 0 && position.Y != last)) return 0;
-    return 1u << ((position.X == 0 ? 0 : 1) + (position.Y == 0 ? 0 : 2));
   }
 
   /// <summary>Word of the light spreads: the capital grows, and so do the ones of the team mates, who see it too.</summary>
@@ -395,15 +452,18 @@ public partial class Game : IMatch {
     _troopStatuses[fromIdx] = 0;
   }
 
-  /// <summary>Freezes the water and the enemies around a tile.</summary>
+  /// <summary>
+  /// Freezes a tile and whatever is around it: water, land and enemies. On land the cold stops at the borders of an enemy. Whoever does
+  /// this to somebody hasn't been peaceful, so it only happens to those who could be attacked just as well.
+  /// </summary>
   internal void FreezeAround(PlayerState player, Vector2I center) {
-    FreezeWater(center);
-    foreach (var neighbor in this.NeighborsOf(center)) {
-      FreezeWater(neighbor);
-      var other = Troops[neighbor];
-      if (other.IsValid() && !this.AreFriends(player.Id, (int)other.Player))
-        AddTroopStatus(neighbor, TroopStatusFlags.Frozen);
+    foreach (var tile in this.NeighborsOf(center).Append(center)) {
+      if (Grid[tile].Owner == 0 || this.AreFriends(player.Id, Grid[tile].Owner)) Freeze(tile, player.Tribe);
+      else FreezeWater(tile);
     }
+    var victims = EnemiesAround(player.Id, center);
+    foreach (var victim in victims) AddTroopStatus(victim, TroopStatusFlags.Frozen);
+    if (victims.Count > 0) BreakPeacefulStreak(player);
   }
 
   /// <summary>
@@ -599,7 +659,7 @@ public partial class Game : IMatch {
     if (!player.TechTree.Unlocks(TechIds.DIPLOMACY)) return;
     foreach (var other in player.MetPlayers) {
       if (!_capitalIdByPlayer.TryGetValue(other, out var capital) || capital == 0 || !player.ExploredTiles.Add(Cities.GetIndex(capital))) continue;
-      if (LighthouseBit(Grid.IndexToGridPosition(Cities.GetIndex(capital))) is not 0 and var lighthouse) FindLighthouse(player, lighthouse);
+      if (Monuments.LighthouseAt(this, Grid.IndexToGridPosition(Cities.GetIndex(capital))) is not 0 and var lighthouse) FindLighthouse(player, lighthouse);
     }
   }
 

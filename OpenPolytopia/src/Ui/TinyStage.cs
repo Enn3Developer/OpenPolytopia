@@ -63,9 +63,22 @@ public abstract partial class TinyStage : Control {
     return piece;
   }
 
+  /// <summary>Puts something on the stage that has been put together from several models.</summary>
+  protected Node3D Bring(Func<ModelLibrary, Node3D> build) {
+    var piece = build(_models);
+    _set.AddChild(piece);
+    return piece;
+  }
+
   /// <summary>Pixels from the middle of the control to a point of the stage.</summary>
   protected Vector2 OnScreen(Vector3 point) => new Vector2(point.Dot(View.X), -(point - (Vector3.Up * _aim)).Dot(View.Y)) * _pixels;
   protected float Pixels(float units) => units * _pixels;
+
+  /// <summary>The line that goes through a point of the control, away from who is looking.</summary>
+  protected (Vector3 Eye, Vector3 Way) Under(Vector2 point) {
+    var from = (point - (Size * 0.5f)) / _pixels;
+    return ((Vector3.Up * _aim) + (View.X * from.X) - (View.Y * from.Y) + (View.Z * DISTANCE), -View.Z);
+  }
 
   public override void _Ready() {
     var stage = GD.Load<PackedScene>(SET).Instantiate<Node3D>();

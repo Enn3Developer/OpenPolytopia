@@ -23,7 +23,7 @@ internal sealed partial class SmallBook : Button {
 
   /// <param name="opened">What happens when it's clicked.</param>
   public SmallBook(Action opened) {
-    (FocusMode, MouseDefaultCursorShape, TooltipText) = (FocusModeEnum.None, CursorShape.PointingHand, "Read about it in the rulebook (right click)");
+    (FocusMode, MouseDefaultCursorShape, TooltipText) = (FocusModeEnum.None, CursorShape.PointingHand, "Rulebook (right click)");
     foreach (var state in (string[])["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]) AddThemeStyleboxOverride(state, new StyleBoxEmpty());
     Size = CustomMinimumSize = new Vector2(SIDE, SIDE);
     var picture = PortraitStudio.Token("rulebook");

@@ -156,9 +156,9 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
     try {
       picker.Open([TribeType.Bardur, TribeType.Kickoo, TribeType.Vengir, TribeType.Imperius], TribeType.Imperius, Colors.Blue, tribe => tribe == TribeType.Vengir ? "Clara" : null, wins: tribe => tribe switch { TribeType.Bardur => 3, TribeType.Kickoo => 1, TribeType.Vengir => 9, _ => 0 });
       Button Card(string name) => All<Button>(picker).Single(card => All<Label>(card).Any(label => label.Text == name));
-      Card("Bardur").TooltipText.ShouldBe("You've won with the Bardur 3 times");
-      Card("Kickoo").TooltipText.ShouldBe("You've won with the Kickoo once");
-      Card("Vengir").TooltipText.ShouldBe("Clara plays Vengir");
+      Card("Bardur").TooltipText.ShouldBe("Won 3 times");
+      Card("Kickoo").TooltipText.ShouldBe("Won once");
+      Card("Vengir").TooltipText.ShouldBe("Clara");
       Card("Imperius").TooltipText.ShouldBeEmpty();
       int Pictures(string name) => All<TextureRect>(Card(name)).Count();
       Pictures("Bardur").ShouldBe(Pictures("Imperius") + 1);

@@ -21,4 +21,6 @@ public enum LobbyActionResult : byte {
   /// <summary>Everybody is on the same side.</summary>
   OneTeam = 13,
   NotHost = 14,
+  /// <summary>Somebody at the table has that paint, or one that looks the same.</summary>
+  PaintTaken = 15,
 }

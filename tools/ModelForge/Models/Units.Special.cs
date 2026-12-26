@@ -28,7 +28,7 @@ public static partial class Units {
     yield return Unit("tail", Tail());
   }
 
-  private static Mesh IceStand(double r = .215) => Lathe(20, Tint, .009, (r, 0, Tint), (r, .042, Ice));
+  private static Mesh IceStand(double r = .215) => Stand(r, IceBase);
 
   private static Mesh Eyes(double x, double y, double z, double r, Paint paint, double tilt = -14) {
     var m = new Mesh();

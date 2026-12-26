@@ -107,11 +107,12 @@ public partial class Lobby {
     if (table.TribeDraftMode == DRAFT_UNIQUE) rules.Add("all different tribes");
     else if (table.TribeDraftMode == DRAFT_MIRROR) rules.Add("the same tribe for all");
     if (!table.FogEnabled) rules.Add("no fog");
+    rules.AddRange(NamesOf(table.House).Select(name => name.ToLowerInvariant()));
     if (table.MapSeed != 0) rules.Add($"seed {table.MapSeed}");
     return string.Join(", ", rules);
   }
 
-  private static Color SeatColor(LobbyData table, LobbyPlayerData player) => TechCatalog.PlayerColor((uint)table.Players.IndexOf(player) + 1);
+  private static Color SeatColor(LobbyData table, LobbyPlayerData player) => TechCatalog.ColorOf((uint)table.Players.IndexOf(player) + 1, player.Paint);
 
   // Games --------------------------------------------------------------------------------------------------------------
 
@@ -157,7 +158,7 @@ public partial class Lobby {
   private Control GameRow(MyGameInfo game) {
     var (me, mine) = (MeIn(game), IsMyTurn(game));
     var rival = game.Players.Where(p => p != me).OrderBy(p => p.IsBot).FirstOrDefault() ?? game.Players[0];
-    var color = TechCatalog.PlayerColor(rival.PlayerId);
+    var color = TechCatalog.ColorOf(rival.PlayerId, rival.Paint);
     var head = new Medallion(42f, color, PortraitStudio.Head((TribeType)rival.Tribe, color)) { SizeFlagsVertical = SizeFlags.ShrinkCenter };
     var (title, rivals) = (Ui.Text(game.Name, "Strong"), Ui.Text($"With {Opponents(game)}", "Caption"));
     var current = game.Players.FirstOrDefault(p => p.PlayerId == game.CurrentPlayer);
@@ -262,7 +263,7 @@ public partial class Lobby {
     for (var i = 0; i < packet.Entries.Count; i++) {
       var entry = packet.Entries[i];
       var tribe = Enum.IsDefined((TribeType)entry.FavoriteTribe) ? (TribeType)entry.FavoriteTribe : TribeType.Imperius;
-      var color = TechCatalog.PlayerColor((uint)(i % 16) + 1);
+      var color = TechCatalog.SeatColor((uint)(i % 16) + 1);
       var name = Ui.Text(string.IsNullOrWhiteSpace(entry.Name) ? $"Player {entry.AccountId}" : entry.Name, "Strong").Sized(18).Grow();
       name.ClipText = true;
       var head = new Medallion(46f, color, PortraitStudio.Head(tribe, color));
@@ -299,7 +300,7 @@ public partial class Lobby {
     var logout = Ui.Button("Log out", "QuietButton", () => {
       _network.Logout();
       GetTree().ChangeSceneToFile("res://src/Game.tscn");
-    }, tooltip: "Next time this profile will need its password");
+    }, tooltip: "It will ask for the password");
     (logout.SizeFlagsHorizontal, logout.Visible) = (SizeFlags.ShrinkBegin, away);
     var profile = Ui.Sheet("Your profile", Ui.Column(12, Ui.Row(14, Ui.Picture(Ui.PieceOf(mine?.Name ?? ""), 64f, 64f), Ui.Column(-2, name, server).Grow()), numbers, logout));
     profile.CustomMinimumSize = new Vector2(SIDE_WIDTH, 0f);
@@ -358,7 +359,7 @@ public partial class Lobby {
   private Control Message(ChatMessagePacket packet) {
     var sender = string.IsNullOrWhiteSpace(packet.SenderName) ? $"Player {packet.SenderId}" : packet.SenderName;
     var color = Table() is { } table && table[packet.SenderId] is { } seat ? SeatColor(table, seat)
-      : packet.SenderId == _network.PlayerId ? MyColor : TechCatalog.PlayerColor((packet.SenderId % 15) + 2);
+      : packet.SenderId == _network.PlayerId ? MyColor : TechCatalog.SeatColor((packet.SenderId % 15) + 2);
     return Ui.Column(-2, Ui.Text(sender, "Strong", UiTheme.OnPaper(color)), Ui.Paragraph(packet.Text));
   }
 

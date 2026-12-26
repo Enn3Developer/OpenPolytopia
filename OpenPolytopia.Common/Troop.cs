@@ -299,6 +299,11 @@ public enum TroopStatusFlags : byte {
   Boosted = 4,
   /// <summary>Inside of a bubble, which carries it further.</summary>
   Bubbled = 8,
+  /// <summary>
+  /// Protected by the ground it stands on, because its people have learned how. The server writes it down for whoever sees the unit, and
+  /// nowhere else: it doesn't say what they have learned.
+  /// </summary>
+  Covered = 16,
 }
 
 [JsonConverter(typeof(CamelCaseEnumConverter<TroopType>))]

@@ -39,13 +39,13 @@ internal sealed partial class ParcelWindow : Control {
     foreach (var button in (Button[])[_deed, _later]) button.CustomMinimumSize = new Vector2(150f, 50f);
     _habit = new OptionButton { FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand, CustomMinimumSize = new Vector2(176f, 0f) };
     foreach (var (habit, words) in _habits) _habit.AddItem(words, (int)habit);
-    _habit.TooltipText = "On their own: they arrive while you do something else, and unpack themselves the next time you open the game.\nThe ones that not everybody can play with always wait for a yes.";
+    _habit.TooltipText = "They unpack the next time you open the game";
     _habit.ItemSelected += item => {
       SoundManager.Instance?.PlayClick();
       if (Postman.Instance is { } postman) postman.Habit = (Habit)_habit.GetItemId((int)item);
     };
-    _look = Ui.Button("Look now", "QuietButton", () => Postman.Instance?.Look(), tooltip: "Check for updates. GitHub only gets to know which version you have");
-    _count = Ui.Button("Count the pieces", "QuietButton", () => Postman.Instance?.CountPieces(), tooltip: "Verify the files of the game, and replace the broken ones");
+    _look = Ui.Button("Look now", "QuietButton", () => Postman.Instance?.Look(), tooltip: "Check for updates");
+    _count = Ui.Button("Count the pieces", "QuietButton", () => Postman.Instance?.CountPieces(), tooltip: "Verify the files of the game");
     _line.AddThemeFontSizeOverride("font_size", 17);
     _warning.AddThemeFontSizeOverride("font_size", 17);
     _version.AddThemeFontSizeOverride("font_size", 46);

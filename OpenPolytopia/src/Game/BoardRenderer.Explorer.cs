@@ -31,7 +31,7 @@ public partial class BoardRenderer {
     }
 
     var root = new Node3D { Name = "Explorer", Position = StopOf(state, stops[0]) };
-    var figure = _models.PlaceFigure("units/explorer", state.TribeOf(playerId), TechCatalog.PlayerColor(playerId), material: LoadMaterial(FIGURINE_MATERIAL));
+    var figure = _models.PlaceFigure("units/explorer", state.TribeOf(playerId), state.ColorOf(playerId), material: LoadMaterial(FIGURINE_MATERIAL));
     figure.Scale = Vector3.One * PIECE_SIZE;
     root.AddChild(figure);
     _effectsRoot.AddChild(root);

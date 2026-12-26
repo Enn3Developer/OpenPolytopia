@@ -33,6 +33,7 @@ public sealed class GameSnapshot {
   public int MapSeed { get; init; }
   public byte TribeDraftMode { get; init; }
   public bool? FogEnabled { get; init; }
+  public HouseRules House { get; init; }
   public bool? AllowSpectators { get; init; }
   public bool SpectatorDelay { get; init; }
   public IReadOnlyList<DiplomacyPairSnapshot>? DiplomacyPairs { get; init; }

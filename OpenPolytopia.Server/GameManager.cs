@@ -11,12 +11,17 @@ public class GameManager {
   /// <summary>All the matches, to look at them. To change one, take it by its id: otherwise nobody saves it.</summary>
   public IReadOnlyCollection<GameSession> Sessions => _sessions.Values;
   public GameSession? this[ulong id] => _sessions[id];
+  /// <summary>A match to look at. What isn't saved with it, like who is watching, can change as well.</summary>
+  public GameSession? Look(ulong id) => _sessions.Look(id);
   internal void Restore(GameSession session) {
     if (!_sessions.TryAdd(session.Id, session)) throw new InvalidDataException("Invalid persisted game id");
   }
   public void RemoveGame(ulong id) => _sessions.Remove(id);
   public void Rename(uint accountId, string name) {
     foreach (var session in _sessions.Take(s => s.PlayerIdOfAccount(accountId) != 0)) session.Rename(accountId, name);
+  }
+  public void Repaint(uint accountId, Kit kit) {
+    foreach (var session in _sessions.Take(s => s.PlayerIdOfAccount(accountId) != 0)) session.SetKit(accountId, kit);
   }
   public GameSession? FindByConnection(uint connectionId) => _sessions.Values.FirstOrDefault(s => s.PlayerIdOf(connectionId) != 0);
   /// <summary>Whether somebody has a match in front of them, theirs or not.</summary>
@@ -69,7 +74,9 @@ public class GameManager {
     var gameMode = (GameMode)lobby.GameMode;
     var mapType = (MapType)lobby.MapType;
     var effectiveSeed = seed ?? (lobby.MapSeed == 0 ? null : lobby.MapSeed);
-    await new TerrainGeneration(grid, cityManager, data.Tribes, players, effectiveSeed) { MapType = mapType }.GenerateMapAsync();
+    await new TerrainGeneration(grid, cityManager, data.Tribes, players, effectiveSeed) {
+      MapType = mapType, Lighthouses = lobby.FogEnabled, Treasures = lobby.House.Has(HouseRules.TreasureHunt) ? 2 : 1
+    }.GenerateMapAsync();
     var settings = new GameSettings {
       Mode = gameMode,
       MapType = mapType,
@@ -78,12 +85,17 @@ public class GameManager {
       TribeDraftMode = lobby.TribeDraftMode,
       FogEnabled = lobby.FogEnabled,
       AllowSpectators = lobby.AllowSpectators,
-      SpectatorDelay = lobby.SpectatorDelay
+      SpectatorDelay = lobby.SpectatorDelay,
+      House = lobby.House
     };
     var game = new Game(grid, cityManager, troopManager, data.Tribes, data.Buildings, data.TechTreeDefinition, players, settings);
     game.Start();
 
-    var session = new GameSession(lobby.Id, game, connections, names) {
+    // Not everybody comes from a lobby where the paints have been handed out.
+    Paints.Settle(lobby.Players);
+    var paints = lobby.Players.Select((player, i) => (Id: i + 1, player.Paint)).ToDictionary(seat => seat.Id, seat => seat.Paint);
+    var kits = lobby.Players.Select((player, i) => (Id: i + 1, player.Kit)).ToDictionary(seat => seat.Id, seat => seat.Kit);
+    var session = new GameSession(lobby.Id, game, connections, names, paints, kits) {
       Name = lobby.Name, Day = day,
       Clock = new TurnClock((TurnTimerMode)lobby.TimerMode, game.Players.Select(p => p.Id))
     };

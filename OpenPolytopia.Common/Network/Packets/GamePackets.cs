@@ -33,8 +33,13 @@ public partial class GameStatePacket : IPacket {
   public uint[] TroopNotes = [];
   /// <summary>The turn each building went up.</summary>
   public uint[] BuiltTurns = [];
-  /// <summary>Ruins under the clouds that the receiver can feel.</summary>
+  /// <summary>Ruins in the fog that the receiver can feel.</summary>
   public uint[] SensedRuins = [];
+  /// <summary>The same as in a <see cref="GameUpdate"/>.</summary>
+  public uint[] Smoke = [], HeldTiles = [], UnseenUnits = [];
+  public HouseRules House;
+  /// <summary>The cities that somebody has given a name.</summary>
+  public List<CityName> CityNames = [];
 
   public bool IsTileExplored(uint index) =>
     FogMask.Length == 0 || ((int)(index >> 3) < FogMask.Length && (FogMask[index >> 3] & (1 << (int)(index & 7))) != 0);
@@ -60,6 +65,11 @@ public partial class GameStatePacket : IPacket {
     TroopNotes.Serialize(bytes);
     BuiltTurns.Serialize(bytes);
     SensedRuins.Serialize(bytes);
+    Smoke.Serialize(bytes);
+    HeldTiles.Serialize(bytes);
+    UnseenUnits.Serialize(bytes);
+    ((uint)House).Serialize(bytes);
+    CityNames.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -84,6 +94,11 @@ public partial class GameStatePacket : IPacket {
     TroopNotes = UIntArraySerialization.Read(bytes, ref index);
     BuiltTurns = UIntArraySerialization.Read(bytes, ref index);
     SensedRuins = UIntArraySerialization.Read(bytes, ref index);
+    Smoke = UIntArraySerialization.Read(bytes, ref index);
+    HeldTiles = UIntArraySerialization.Read(bytes, ref index);
+    UnseenUnits = UIntArraySerialization.Read(bytes, ref index);
+    House = (HouseRules)UIntSerialization.Read(bytes, ref index);
+    CityNames.Deserialize(bytes, ref index);
   }
 }
 
@@ -334,4 +349,39 @@ internal static class WaveTwoFivePacketRegistration {
     PacketRegistrar.RegisterPacket<ChatMessagePacket>(62);
     PacketRegistrar.RegisterPacket<MapPingPacket>(63);
   }
+}
+
+/// <summary>A city that has a name of its own, and not the one that it was given when the map was made.</summary>
+public class CityName : INetworkSerializable {
+  /// <summary>Its tile.</summary>
+  public uint Index;
+  public string Name = "";
+
+  public void Serialize(List<byte> bytes) {
+    Index.Serialize(bytes);
+    Name.Serialize(bytes);
+  }
+
+  public void Deserialize(byte[] bytes, ref uint index) {
+    Index.Deserialize(bytes, ref index);
+    Name = StringSerialization.Read(bytes, ref index);
+  }
+}
+
+/// <summary>The owner of a city wants to call it something else. Without a name it gets its old one back.</summary>
+[GeneratedPacket]
+public partial class RenameCityPacket : IPacket {
+  [PacketField] public ulong GameId;
+  [PacketField] public Vector2I Position;
+  [PacketField] public string Name = "";
+}
+
+/// <summary>A city has another name; without one it's the old one again. The answer to whoever has asked for it is the same.</summary>
+[GeneratedPacket]
+public partial class CityRenamedPacket : IPacket {
+  [PacketField] public GameActionResult Result;
+  [PacketField] public ulong GameId;
+  [PacketField] public uint PlayerId;
+  [PacketField] public Vector2I Position;
+  [PacketField] public string Name = "";
 }

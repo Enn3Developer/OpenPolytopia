@@ -44,6 +44,7 @@ public partial class Lobby : Control {
     if (Settings.Instance is { } settings) settings.AtHome = _network.AtHome;
     _tribe = Settings.Instance?.Tribe ?? TribeType.Imperius;
     BuildUi();
+    MusicPlayer.Instance?.Welcome([]);
     MusicPlayer.Instance?.Play(Mood.Menu);
     Sub(() => _network.OnLobbiesChanged += RefreshLobbies, () => _network.OnLobbiesChanged -= RefreshLobbies);
     Sub(() => _network.OnMyGamesChanged += RefreshGames, () => _network.OnMyGamesChanged -= RefreshGames);
@@ -69,6 +70,7 @@ public partial class Lobby : Control {
     Sub(() => _network.OnAuthenticated += OnAuthenticated, () => _network.OnAuthenticated -= OnAuthenticated);
     Sub(() => _network.OnDisconnected += OnNetworkDisconnected, () => _network.OnDisconnected -= OnNetworkDisconnected);
     ListenAboutMedals();
+    ListenAboutPaint();
     _offer = new ParcelOffer(_parcel, (words, isBad) => Say(words, isBad));
     if (Postman.Instance is { } postman) Sub(() => postman.Changed += _offer.Read, () => postman.Changed -= _offer.Read);
     var clock = new Timer { WaitTime = GAMES_INTERVAL, Autostart = true };
@@ -91,6 +93,13 @@ public partial class Lobby : Control {
     base._ExitTree();
     foreach (var cleanup in _cleanups) cleanup();
     _cleanups.Clear();
+  }
+
+  /// <summary>What lies on top of a table is the first to go, whoever has the keyboard below it.</summary>
+  public override void _Input(InputEvent @event) {
+    if (@event is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape } || ((Control[])[_house, _pots]).FirstOrDefault(window => window.Visible) is not { } window) return;
+    window.Visible = false;
+    GetViewport().SetInputAsHandled();
   }
 
   /// <summary>Goes back one step: closes what was opened last, down to the list of tables.</summary>
@@ -125,7 +134,7 @@ public partial class Lobby : Control {
     _oldFriends = _network.AtHome ? like?.Players.Where(p => !p.IsBot && p.PlayerId != _network.PlayerId).ToList() ?? [] : [];
     if (like != null) {
       (rules.MapType, rules.WorldSize, rules.MaxPlayers, rules.GameMode, rules.TimerMode) = (like.MapType, like.WorldSize, like.MaxPlayers, like.GameMode, like.TimerMode);
-      (rules.TribeDraftMode, rules.Teams, rules.FogEnabled, rules.AllowSpectators) = (like.TribeDraftMode, like.Teams, like.FogEnabled, like.AllowSpectators);
+      (rules.TribeDraftMode, rules.Teams, rules.FogEnabled, rules.AllowSpectators, rules.House) = (like.TribeDraftMode, like.Teams, like.FogEnabled, like.AllowSpectators, (uint)like.House);
       // The match of the day has no clock, but among people somebody has to keep the time.
       if (rules.TimerMode == TIMER_NONE && !_network.AtHome) rules.TimerMode = TIMER_LIVE;
     }
@@ -192,7 +201,10 @@ public partial class Lobby : Control {
   private void OnSetTeamResponded(SetTeamResponsePacket packet) => Accepted(packet.Result);
   private void OnSetTribeResponded(SetTribeResponsePacket packet) => Accepted(packet.Result);
   private void OnBotActionResponded(BotActionResponsePacket packet) => Accepted(packet.Result);
-  private void OnHostActionResponded(HostActionResponsePacket packet) => Accepted(packet.Result);
+  private void OnHostActionResponded(HostActionResponsePacket packet) {
+    _unanswered = Math.Max(0, _unanswered - 1);
+    Accepted(packet.Result);
+  }
 
   /// <summary>Tells the player if something could not be done, and puts everything back as it is on the server.</summary>
   private bool Accepted(LobbyActionResult result) {
@@ -217,6 +229,7 @@ public partial class Lobby : Control {
     LobbyActionResult.NotEverybodyReady => "Somebody is not ready yet",
     LobbyActionResult.OneTeam => "Everybody is in the same team: somebody has to change",
     LobbyActionResult.NotHost => "Only the host can do that",
+    LobbyActionResult.PaintTaken => "Somebody has just taken that paint",
     _ => $"The server answered: {TechCatalog.Spaced(result.ToString()).ToLowerInvariant()}",
   };
 

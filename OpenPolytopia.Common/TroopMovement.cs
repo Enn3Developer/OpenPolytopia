@@ -17,7 +17,7 @@ public sealed record MovementOptions {
   public bool CanGlide { get; init; }
   /// <summary>Walking units go aboard in friendly ports: their people know about ships.</summary>
   public bool CanEmbark { get; init; }
-  /// <summary>Ships can put their passenger ashore.</summary>
+  /// <summary>Ships can put their passenger ashore, or on the ice.</summary>
   public bool CanDisembark { get; init; }
   public Func<uint, uint, bool>? AreAllies { get; init; }
   /// <summary>Whether two players are at peace: their cities are off limits to each other.</summary>
@@ -29,6 +29,11 @@ public sealed record MovementOptions {
   public Func<uint, bool>? IsExplored { get; init; }
   /// <summary>Whether the troop on a tile is invisible to the mover, who can't plan around it.</summary>
   public Func<uint, bool>? IsHidden { get; init; }
+  /// <summary>
+  /// Whether somebody in the fog makes a unit stop on a tile. Who knows the whole board doesn't need to be told: enemies stop a unit
+  /// wherever they are.
+  /// </summary>
+  public Func<uint, bool>? IsHeldFromFog { get; init; }
   /// <summary>Segments behind a centipede, which slow it down.</summary>
   public uint Tail { get; init; }
 }
@@ -170,7 +175,7 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
       var arrival = new Effort(effort.Cost + stride, effort.Detour + (goal?.DetourOf(nx, ny) ?? 0));
       goal?.Reach(nx, ny, current, arrival);
       if (arrival.Cost >= budget || embarks || disembarks || mover.IsStoppedBy(tile, overlay, onRoad) ||
-          IsHeldAt(mover, (uint)nx, (uint)ny))
+          IsHeldAt(mover, next, (uint)nx, (uint)ny))
         continue;
       if (_visitedStamp[next] == _stamp && _best[next].CompareTo(arrival) <= 0) continue;
 
@@ -181,16 +186,16 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
     }
   }
 
-  /// <summary>Whether an enemy next to the tile makes the unit stop there.</summary>
-  private bool IsHeldAt(in Mover mover, uint x, uint y) {
+  /// <summary>Whether an enemy next to the tile makes the unit stop there. Those in the fog do as well, even if nobody can see why.</summary>
+  private bool IsHeldAt(in Mover mover, uint tile, uint x, uint y) {
     if (mover.SlipsAway) return false;
+    if (mover.Options.IsHeldFromFog?.Invoke(tile) == true) return true;
     var size = gameGrid.Size;
     foreach (var direction in WrapperDirection.Directions) {
       var nx = (int)x + direction.X;
       var ny = (int)y + direction.Y;
       if ((uint)nx >= size || (uint)ny >= size) continue;
       var index = ((uint)ny * size) + (uint)nx;
-      if (!mover.Knows(index)) continue;
       var troop = mover.VisibleTroopAt(troopManager[index], index);
       if (troop.IsValid() && troop.Type != TroopType.Segment && !mover.IsFriend(troop.Player)) return true;
     }
@@ -207,6 +212,9 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
     TileKind.Mountain => canClimb,
     _ => false,
   };
+
+  /// <summary>Whether a crew gets off its ship on a tile: on dry land, and on the ice as well.</summary>
+  public static bool IsLanding(Tile tile, TileOverlay overlay) => IsGround(tile) ? overlay != TileOverlay.Flooded : overlay == TileOverlay.Ice;
 
   public static bool IsFriendlyPort(Tile tile, uint playerId, Func<uint, uint, bool>? areAllies = null) =>
     Gameplay.Construction.IsPort(tile) && tile.Owner > 0 &&
@@ -294,9 +302,9 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
       Options.CanEmbark && !_swims && !_flies && !_isAmphibious && overlay != TileOverlay.Ice &&
       IsFriendlyPort(tile, _player, Options.AreAllies);
 
-    /// <summary>Whether a ship is left behind on the shore. Over flooded land it just goes on, slowly.</summary>
+    /// <summary>Whether a ship is left behind on the shore, or at the edge of the ice. Over flooded land it just goes on, slowly.</summary>
     public bool Disembarks(Tile tile, TileOverlay overlay) =>
-      Options.CanDisembark && _swims && Troop.Skills.HasSkill(Skill.Carry) && overlay != TileOverlay.Flooded && IsLandTile(tile, Options.CanClimb);
+      Options.CanDisembark && _swims && Troop.Skills.HasSkill(Skill.Carry) && IsLanding(tile, overlay) && (!IsGround(tile) || IsLandTile(tile, Options.CanClimb));
 
     /// <summary>A unit doesn't stay in the city of somebody it is at peace with.</summary>
     public bool CanStay(Tile tile) =>

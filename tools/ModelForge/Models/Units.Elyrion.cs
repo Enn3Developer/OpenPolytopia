@@ -16,7 +16,7 @@ public static partial class Units {
 
   /// <summary>What flying pieces rest on: a small stand and a slim peg that holds them up in the air.</summary>
   private static Mesh FlightStand(double height, double r = .150) => Mesh.Of(
-    Stand(r), Lathe(10, Walnut, .004, (.034, .040), (.020, .062)), Lathe(8, Birch, 0, (.0115, .055), (.0095, height)));
+    Stand(r), Lathe(10, Base, .004, (.034, .040), (.020, .062)), Lathe(8, Birch, 0, (.0115, .055), (.0095, height)));
 
   private static Mesh Polytaur() {
     var m = Mesh.Of(LongStand(.205, .320),

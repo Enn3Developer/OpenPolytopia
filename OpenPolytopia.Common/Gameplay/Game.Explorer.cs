@@ -71,7 +71,7 @@ public partial class Game {
         var fog = this.NeighborsOf(tile).Where(next => !IsKnown(next)).ToList();
         if (fog.Count == 0) continue;
         scores[tile] = FOG_SCORE - (FOG_TILE_SCORE * Math.Min(fog.Count, MOST_FOG_TILES)) -
-                       (fog.Exists(next => LighthouseBit(next) != 0) ? LIGHTHOUSE_SCORE : 0);
+                       (fog.Exists(next => Monuments.LighthouseAt(this, next) != 0) ? LIGHTHOUSE_SCORE : 0);
       }
     }
 

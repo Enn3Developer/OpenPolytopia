@@ -152,7 +152,32 @@ internal sealed class Diorama {
     return this;
   }
 
-  public Diorama Windmill(int x, int y) => Put("buildings/windmill", x, y).Put("buildings/windmill_sails", x, y, 0.1291f, 0.1291f, 45f, up: 0.408f);
+  /// <summary>A building that gets larger with what there is to do, or with the years.</summary>
+  public Diorama Work(BuildingType type, int x, int y, int level = 3, float dx = 0f, float dz = 0f, float up = 0f, float size = 0.96f) {
+    var model = ModelLibrary.BuildingFile(type, level);
+    Put(model, x, y, dx, dz, size: size, up: up);
+    foreach (var (name, hub) in _models[model].Sockets) {
+      if (name.StartsWith("sails", StringComparison.Ordinal))
+        Put(ModelLibrary.SailsFor(name, level), x, y, dx + (hub.Origin.X * size), dz + (hub.Origin.Z * size), 45f, size * ModelLibrary.SailSize(hub), up + (hub.Origin.Y * size));
+    }
+    return this;
+  }
+
+  /// <summary>The light of the corner, with a floor in every color.</summary>
+  public Diorama Lighthouse(int x, int y, params Color[] finders) {
+    var at = new Vector2I(x, y);
+    var ground = IsSea(at) ? "terrain/lighthouse_rock" : "terrain/lighthouse_green";
+    Lay(ground, Top(at), tint: TechCatalog.BiomeGroundColor(_biome(at)));
+    var foot = Top(at) + _models[ground].Sockets["tower"].Origin;
+    void Add(string part, Color color) {
+      Lay("buildings/lighthouse_" + part, foot, tint: color);
+      if (_models["buildings/lighthouse_" + part].Sockets.TryGetValue("next", out var next)) foot += next.Origin;
+    }
+    Add("foot", UiTheme.Cream);
+    foreach (var color in finders) Add("floor", color);
+    Add("top", UiTheme.Cream);
+    return this;
+  }
 
   public Diorama Ore(int x, int y) => Put("ore/*", x, y, 0.14f, 0.14f, 45f, 1.15f, LEDGE);
   public Diorama Mine(int x, int y) => Put("buildings/mine", x, y, 0.06f, 0.06f, size: 1f);
@@ -165,15 +190,26 @@ internal sealed class Diorama {
     Put("cities/*_hall", x, y, -0.17f, -0.17f, size: Mathf.Min(0.90f + (level * 0.045f), 1.16f), up: PLAZA, tint: tint);
     for (var i = 0; i < Math.Min(level, _lots.Length); i++) Put("cities/*_house", x, y, _lots[i].X, _lots[i].Z, size: _lots[i].Y, up: PLAZA, tint: tint);
     if (wall) Put("cities/wall", x, y, size: 1f, tint: tint);
-    return capital ? Put("cities/capital_banner", x, y, -0.38f, -0.38f, size: 1f, up: PLAZA, tint: tint) : this;
+    if (!capital) return this;
+    Put("cities/capital_pole", x, y, Crests.BESIDE_THE_HALL.X, Crests.BESIDE_THE_HALL.Z, size: 1f, up: PLAZA, tint: tint);
+    var place = new Transform3D(Basis.Identity, Top(new Vector2I(x, y)) + Crests.BESIDE_THE_HALL + new Vector3(0f, PLAZA, 0f)) * Crests.On(_models["cities/capital_pole"].Sockets["crest"]);
+    // The reader's own crest is over their own capital.
+    var kit = tint == null ? MySet.Kit : default;
+    foreach (var (model, paint) in Crests.PartsOf(kit, tint ?? _color)) _scenery.Add(_models[model], place, ModelBatcher.Dye(paint, 0.5f), material: _models.SceneryOf(Crests.StandOf(kit)));
+    return this;
   }
 
   /// <summary>A road, or a bridge, from the middle of a tile towards its neighbors.</summary>
-  public Diorama Road(int x, int y, params (int X, int Y)[] towards) {
-    var at = new Vector2I(x, y);
-    var kind = IsSea(at) ? "terrain/bridge" : "terrain/road";
-    Lay(kind + "_hub", Top(at));
-    foreach (var (dx, dy) in towards) Lay(dx != 0 && dy != 0 ? kind + "_diagonal" : kind, Top(at), Mathf.RadToDeg(Mathf.Atan2(dx, dy)));
+  public Diorama Road(int x, int y, params (int X, int Y)[] towards) => Road(new Vector2I(x, y), isPaved: false, towards);
+
+  /// <summary>One that carries the goods of a city to the capital.</summary>
+  public Diorama Highway(int x, int y, params (int X, int Y)[] towards) => Road(new Vector2I(x, y), isPaved: true, towards);
+
+  private Diorama Road(Vector2I at, bool isPaved, (int X, int Y)[] towards) {
+    var (arm, hub) = IsSea(at) ? ("terrain/way_bridge", "terrain/way_bridge_hub") : ("terrain/way_arm", "terrain/way_hub");
+    var (finish, ground) = (isPaved ? "_paved" : "", TechCatalog.BiomeGroundColor(_biome(at)));
+    Lay(hub + finish, Top(at), tint: ground);
+    foreach (var (dx, dy) in towards) Lay((dx != 0 && dy != 0 ? arm + "_diagonal" : arm) + finish, Top(at), Mathf.RadToDeg(Mathf.Atan2(dx, dy)), tint: ground);
     return this;
   }
 

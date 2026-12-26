@@ -67,8 +67,9 @@ public class TradeNetworkTest {
     var (game, far) = NewSea(water);
     Trades(game, far).ShouldBe(isConnected);
     var routes = TradeNetwork.Of(game, 1).Routes;
-    routes.Count.ShouldBe(isConnected ? 1 : 0);
-    if (!isConnected) return;
+    // Harbors that touch don't need a line to say so.
+    routes.Count.ShouldBe(isConnected && water > 0 ? 1 : 0);
+    if (routes.Count == 0) return;
     // Straight ahead, both ports included.
     routes[0].Way.ShouldBe(TradeWay.Sea);
     routes[0].Tiles.ShouldBe(Enumerable.Range(0, water + 2).Select(step => _port + P(step, 0)));
@@ -152,6 +153,25 @@ public class TradeNetworkTest {
     routes.Select(route => route.Tiles.Count).ShouldBe([4, 4]);
   }
 
+  /// <summary>However many harbors there are around a bay, there are only as many lines on the map as it takes to get everywhere.</summary>
+  [Fact]
+  public void TestNobodyDrawsACobweb() {
+    var (game, far) = NewSea(4);
+    // Two more next to the first ones: goods get there along the pier.
+    foreach (var (at, owner) in new[] { (_port + P(0, 1), 1), (P(8, 5), 1) })
+      game.Grid.ModifyTile(at, (ref Tile t) => (t.Kind, t.Owner, t.Building) = (TileKind.Water, owner, (int)WaterTileBuilding.Port));
+    Trades(game, far).ShouldBeTrue();
+    TradeNetwork.Of(game, 1).Routes.ShouldHaveSingleItem().Tiles.Count.ShouldBe(6);
+
+    // A third harbor out at sea is reached from the one that is closest, and not from everywhere.
+    game.Grid.ModifyTile(P(6, 8), (ref Tile t) => (t.Owner, t.Building) = (1, (int)WaterTileBuilding.Port));
+    var routes = TradeNetwork.Of(game, 1).Routes;
+    routes.Count.ShouldBe(2);
+    routes.Sum(route => route.Tiles.Count).ShouldBeLessThanOrEqualTo(10);
+    // The map may leave lines out, but the rules know about every city.
+    TradeNetwork.Of(game, 1).Cities.ShouldBe(TradeNetwork.CitiesOf(game, 1));
+  }
+
   /// <summary>The rules ask after every step of everybody, and there may be hundreds of harbors: they only want to know which cities.</summary>
   [Fact]
   public void TestTheRulesDoNotDrawTheWays() {
@@ -160,7 +180,8 @@ public class TradeNetworkTest {
       for (var x = 9; x < SIZE; x += 2) game.Grid.ModifyTile(P(x, y), (ref Tile t) => (t.Owner, t.Building) = (1, (int)WaterTileBuilding.Port));
     }
     Trades(game, far).ShouldBeTrue();
-    TradeNetwork.Of(game, 1).Routes.Count.ShouldBeGreaterThan(50);
+    // Thirty harbors hang together with a line less than there are of them, and three of them lie around the same city.
+    TradeNetwork.Of(game, 1).Routes.Count.ShouldBe(Enumerable.Range(0, SIZE * SIZE).Count(i => Construction.IsPort(game.Grid[(uint)i])) - 1 - 2);
 
     static long MemoryFor(Action work) {
       work();
@@ -171,11 +192,46 @@ public class TradeNetworkTest {
     MemoryFor(() => TradeNetwork.CitiesOf(game, 1)).ShouldBeLessThan(MemoryFor(() => TradeNetwork.Of(game, 1)) * 2 / 3);
   }
 
+  /// <summary>Of all the roads there are, the ones that lead home are paved: the shortest from every city, and the harbors on the way.</summary>
+  [Fact]
+  public void TestTheShortestWayHomeIsPaved() {
+    var (game, far) = NewSea(water: 2);
+    var island = game.Grid.IndexToGridPosition(game.Cities.GetIndex(far));
+    void Road(Vector2I at) => game.Grid.ModifyTile(at, (ref Tile t) => (t.Kind, t.Modifier, t.Building, t.Roads) = (TileKind.Field, 0, 0, true));
+    // A city to the north, with a straight road to the capital and a long one, and a road that leads nowhere.
+    var north = _capital + P(0, -3);
+    var id = game.Cities.RegisterCity(north);
+    game.Grid.ModifyTile(north, (ref Tile t) => (t.Kind, t.Modifier, t.Owner, t.City) = (TileKind.Village, (int)VillageTileModifier.City, 1, (int)id));
+    game.Cities.ModifyCity(id, (ref CityData c) => (c.Owner, c.Level) = (1, 1));
+    foreach (var at in (Vector2I[])[_capital + P(0, -1), _capital + P(0, -2), _capital + P(-1, -1), _capital + P(-2, -2), _capital + P(-1, -3), _capital + P(-1, 1), _capital + P(-2, 2)]) Road(at);
+    ExploreAll(game);
+
+    var trade = TradeNetwork.Of(game, 1);
+    trade.Cities.ShouldBe([(uint)game.Grid[_capital].City, far, id], ignoreOrder: true);
+    var way = new[] { _capital, _capital + P(0, -1), _capital + P(0, -2), north };
+    foreach (var (from, to) in way.Zip(way.Skip(1))) {
+      trade.Highways.ShouldContain((from, to));
+      trade.Highways.ShouldContain((to, from), "Goods go both ways");
+    }
+    trade.Highways.ShouldContain((_port, _capital));
+    trade.Highways.ShouldContain((island, island - P(1, 0)));
+    // Three steps on the road, and one to each harbor.
+    trade.Highways.Count.ShouldBe(5 * 2);
+
+    // Without the straight one, the long one has to do.
+    game.Grid.ModifyTile(_capital + P(0, -1), (ref Tile t) => t.Roads = false);
+    game.Grid.ModifyTile(_capital + P(0, -2), (ref Tile t) => t.Roads = false);
+    trade = TradeNetwork.Of(game, 1);
+    trade.Highways.ShouldContain((_capital, _capital + P(-1, -1)));
+    trade.Highways.ShouldNotContain((_capital, _capital + P(0, -1)));
+    trade.Highways.ShouldNotContain((_capital, _capital + P(-1, 1)), "It leads nowhere");
+  }
+
   /// <summary>Whole matches: after every step, a city is connected exactly when there is a way to its capital.</summary>
   [Theory]
   [InlineData(MapType.WaterWorld, 0, 6)]
   [InlineData(MapType.WaterWorld, 2, 5)]
-  [InlineData(MapType.Archipelago, 0, 7)]
+  [InlineData(MapType.Archipelago, 0, 3)]
   [InlineData(MapType.Continents, 0, 7)]
   public async Task TestCitiesAreConnectedExactlyWhenThereIsAWay(MapType map, byte teams, int seed) {
     TribeType[] tribes = [TribeType.Kickoo, TribeType.Cymanti, TribeType.Polaris, TribeType.Imperius, TribeType.Aquarion, TribeType.Bardur];

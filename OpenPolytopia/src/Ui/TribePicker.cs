@@ -122,7 +122,7 @@ internal sealed partial class TribePicker : Control {
     });
     card.CustomMinimumSize = new Vector2(HEAD + 28f, HEAD + 44f);
     card.Disabled = owner != null;
-    card.TooltipText = owner != null ? $"{owner} plays {TechCatalog.TribeName(tribe)}" : wins > 0 ? $"You've won with the {TechCatalog.TribeName(tribe)} {(wins == 1 ? "once" : wins == 2 ? "twice" : $"{wins} times")}" : "";
+    card.TooltipText = owner != null ? $"{owner}" : wins > 0 ? $"Won {(wins == 1 ? "once" : wins == 2 ? "twice" : $"{wins} times")}" : "";
     card.MouseEntered += () => Describe(tribe);
     card.MouseExited += () => Describe(_current);
     card.Explains(() => Almanac.IdOf(tribe));

@@ -51,7 +51,7 @@ public class HidingTest {
   /// <summary>A session where these players have looked at the board once.</summary>
   private static GameSession Watched(Game game) {
     var names = game.Players.ToDictionary(player => player.Id, player => $"Player {player.Id}");
-    var session = (GameSession)Activator.CreateInstance(typeof(GameSession), BindingFlags.Instance | BindingFlags.NonPublic, null, [7ul, game, new Dictionary<int, uint>(), names], null)!;
+    var session = (GameSession)Activator.CreateInstance(typeof(GameSession), BindingFlags.Instance | BindingFlags.NonPublic, null, [7ul, game, new Dictionary<int, uint>(), names, null, null, null], null)!;
     foreach (var player in game.Players) session.BuildState(player.Id);
     session.TakeUpdate();
     return session;
@@ -217,6 +217,39 @@ public class HidingTest {
     var tiles = session.TracesFor(2, session.FilterUpdateFor(2, session.TakeUpdate())).ShouldNotBeNull().Update.Tiles;
     tiles.Select(tile => tile.Index).ShouldBe([game.Grid.GridPositionToIndex(soldier), game.Grid.GridPositionToIndex(_theirs)], ignoreOrder: true);
     UnitsOf(tiles.Single(tile => tile.Index == game.Grid.GridPositionToIndex(_theirs)).Tile).ShouldBe(1, "There is room for another one now");
+  }
+
+  /// <summary>What somebody has researched is only for themselves and their team mates, until the match is over.</summary>
+  [Fact]
+  public void TestNobodyReadsTheBooksOfAnOpponent() {
+    var game = Craft([1, 1, 0]);
+    var session = Watched(game);
+    List<uint> WhoIsKnownTo(int viewer) => [.. session.BuildState(viewer).Players.Where(player => player.ResearchedTechs.Count > 0).Select(player => player.PlayerId)];
+    WhoIsKnownTo(1).ShouldBe([1u, 2u]);
+    WhoIsKnownTo(3).ShouldBe([3u]);
+    game[1]!.Stars = 50;
+    game.ResearchTech(1, TechIds.CLIMBING).ShouldBe(GameActionResult.Ok);
+    var news = session.TakeUpdate();
+    session.FilterUpdateFor(2, news).Players.Single(player => player.PlayerId == 1).ResearchedTechs.ShouldContain(TechIds.CLIMBING);
+    session.FilterUpdateFor(3, news).Players.Single(player => player.PlayerId == 1).ResearchedTechs.ShouldBeEmpty();
+    game.Finish();
+    WhoIsKnownTo(3).ShouldBe([1u, 2u, 3u]);
+  }
+
+  /// <summary>But everybody can see that a unit has dug itself in: then it's harder to hurt.</summary>
+  [Fact]
+  public void TestCoverCanBeSeenByWhoeverSeesTheUnit() {
+    var hill = new Vector2I(5, 5);
+    var game = Craft(2, (hill, 1, TroopType.Warrior), (new Vector2I(6, 6), 2, TroopType.Warrior));
+    game.Grid.ModifyTile(hill, (ref Tile t) => t.Kind = TileKind.Mountain);
+    var session = Watched(game);
+    game[1]!.Stars = 50;
+    game.ResearchTech(1, TechIds.CLIMBING).ShouldBe(GameActionResult.Ok);
+    var seen = session.TracesFor(2, session.FilterUpdateFor(2, session.TakeUpdate())).ShouldNotBeNull().Update.Tiles.ShouldHaveSingleItem();
+    (seen.Index, (TroopStatusFlags)seen.TroopStatus).ShouldBe((game.Grid.GridPositionToIndex(hill), TroopStatusFlags.Covered));
+    ((TroopStatusFlags)session.BuildState(2).TroopStatuses[seen.Index]).ShouldBe(TroopStatusFlags.Covered);
+    // The rules keep it to themselves: nothing of it is saved.
+    game.GetTroopStatus(hill).ShouldBe(TroopStatusFlags.None);
   }
 
   private static void Burn(Game game, Vector2I dragon, Vector2I target, out GameSession session) {

@@ -23,6 +23,11 @@ public sealed class SavedRows<T> where T : class {
     }
   }
 
+  /// <summary>
+  /// Looks at one without taking it, for those who have no business with it: whatever goes wrong then, <see cref="Undo"/> leaves it alone.
+  /// </summary>
+  public T? Look(ulong id) => _items.GetValueOrDefault(id);
+
   /// <summary>Takes all the ones that are like that.</summary>
   public List<T> Take(Func<T, bool> isOne) {
     List<T> taken = [];

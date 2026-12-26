@@ -9,7 +9,7 @@ using Godot;
 /// </summary>
 internal sealed partial class ActionCard : Control {
   public const float HEIGHT = 146f;
-  public const float MIN_WIDTH = 88f;
+  public const float MIN_WIDTH = 96f;
   public const float MAX_WIDTH = 112f;
 
   private const float ART_HEIGHT = 80f;
@@ -18,6 +18,7 @@ internal sealed partial class ActionCard : Control {
   private const float RAISE = 12f;
 
   private readonly Control _body = new() { MouseFilter = MouseFilterEnum.Ignore };
+  private readonly Face _face;
   private readonly float _width;
   private readonly bool _available;
 
@@ -45,7 +46,7 @@ internal sealed partial class ActionCard : Control {
     AddChild(_body);
     _body.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
-    var card = Ui.Button("", special ? "CardPrimaryButton" : "CardButton", played, tooltip: tooltip);
+    var card = _face = Ui.Button<Face>("", special ? "CardPrimaryButton" : "CardButton", played, tooltip: tooltip);
     card.Disabled = !_available;
     if (!_available) card.MouseDefaultCursorShape = CursorShape.Arrow;
     // Who is on the button is on the card, too.
@@ -98,6 +99,21 @@ internal sealed partial class ActionCard : Control {
   /// <summary>A word on the picture, for what cannot be done yet.</summary>
   public ActionCard Says(string text) => Tag(Ui.Text(text, "Pill"));
 
+  /// <summary>Shows some numbers with their tokens, instead of words, to whoever leaves the pointer on it.</summary>
+  public ActionCard Counts(params (string Token, string Value)[] numbers) {
+    _face.Numbers = numbers;
+    if (_face.TooltipText.Length == 0) _face.TooltipText = " ";
+    return this;
+  }
+
+  /// <summary>Whoever has pressed it only wants to move it: it isn't played when they let go.</summary>
+  public void LetGo() {
+    if (_face.Disabled) return;
+    // A button that is out of order for a moment forgets that anybody has pressed it.
+    _face.Disabled = true;
+    _face.Disabled = false;
+  }
+
   /// <summary>Knows its page in the rulebook.</summary>
   public ActionCard ReadsAbout(string entry) {
     this.Explains(() => entry, on: _body);
@@ -111,6 +127,20 @@ internal sealed partial class ActionCard : Control {
     _body.AddChild(tag);
     tag.Position = new Vector2(_width - FRAME - 3f - tag.GetCombinedMinimumSize().X, FRAME + ART_HEIGHT - 26f);
     return this;
+  }
+
+  /// <summary>The front of the card, which can have more to say than fits on it.</summary>
+  private sealed partial class Face : Button {
+    public (string Token, string Value)[] Numbers { get; set; } = [];
+
+    public override GodotObject? _MakeCustomTooltip(string forText) {
+      if (Numbers.Length == 0) return null;
+      var numbers = Ui.Row(14);
+      foreach (var (token, value) in Numbers) numbers.AddChild(Ui.Counter(token, value, size: 26f));
+      var all = Ui.Column(3, numbers);
+      if (forText.Trim() is { Length: > 0 } words) all.AddChild(Ui.Text(words, "Caption"));
+      return Ui.Panel("Inset", Ui.Margin(4, 3, 8, 4, all));
+    }
   }
 
   private void Raise(bool up) {

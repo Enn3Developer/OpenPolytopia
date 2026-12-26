@@ -7,6 +7,9 @@ using System.Collections.Generic;
 /// in the same match.
 /// </summary>
 public static class CityNames {
+  /// <summary>How long the name can be that somebody gives to a city: it has to fit on a sign.</summary>
+  public const int LONGEST = 16;
+
   /// <summary>How a tribe speaks: a name is a beginning, sometimes something in the middle, and an ending.</summary>
   private sealed record Language(string[] Beginnings, string[] Middles, string[] Endings) {
     /// <summary>One name for every number, up to as many as there are; <paramref name="seed"/> changes all of them.</summary>

@@ -12,7 +12,7 @@ using Common.Gameplay;
 internal static class Lessons {
   public const string TURN = "rules/turn", MOVING = "rules/moving", FOG = "rules/fog", VILLAGES = "rules/villages", GROWING = "rules/growing", GIFTS = "rules/gifts", LEARNING = "rules/learning",
     TRAINING = "rules/training", FIGHTING = "rules/fighting", TRADE = "rules/trade", PEACE = "rules/peace", MONUMENTS = "rules/monuments", WINNING = "rules/winning", TABLES = "rules/tables",
-    HOME = "rules/home", COMPANY = "rules/company";
+    HOME = "rules/home", COMPANY = "rules/company", HOUSE = "rules/house", SET = "rules/set";
 
   public static IEnumerable<RuleEntry> All(Almanac book) {
     static RuleEntry Lesson(string id, string name, string story, string keywords, params Section[] sections) => new(id, Chapter.Rules, name, "How to play", story) {
@@ -27,15 +27,16 @@ internal static class Lessons {
     yield return Lesson(TURN, "Your turn", "Everybody plays in turn. On yours you can do as much as your coins and your units allow, in any order.", "start begin coins stars money income end",
       new Section("Coins", new Words("Coins pay for everything. From the second turn on, every city gives you as many as its level when your turn begins, and the capital one more. What you don't spend stays yours.")),
       new Section("Units", new Words("Each of them can move once and attack once, but after moving only the ones with Dash can still attack. When nobody has anything left to do the big button turns green: pass the turn on.")),
-      new Section("Keys", new Keys(("Space", "Next unit that can act"), ("Enter", "End the turn"))));
+      new Section("Keys", new Keys((Shortcut.NextUnit, "Next unit that can act"), (Shortcut.EndTurn, "End the turn"))));
 
     yield return Lesson(MOVING, "Moving", "Click a unit to pick it up. The light rings around it are where it can go: click one of them.", "move walk select click unit camera zoom road mountain forest",
       new Section("What stops a unit",
         new Fact("Forests and mountains", "whoever goes in stays there until the next turn"),
         new Fact("Enemies", "nobody runs past them: a unit stops as soon as it's next to one"),
+        new Fact("Face-down tiles", "nobody walks through what they can't see"),
         new Fact("Friends", "don't: they step aside")),
       new Section("What is below", new Words("Click the same tile again to see the ground under the unit, or the city it stands in.")),
-      new Section("Keys", new Keys(("W A S D", "Look around"), ("C", "Go to your capital"), ("Esc", "Put the unit down"))));
+      new Section("Keys", new Keys(("W A S D", "Look around"), (Shortcut.Capital, "Go to your capital"), ("Esc", "Put the unit down"))));
 
     yield return Lesson(FOG, "Into the fog", "Most of the tiles begin face down. A unit turns over the ones next to it, and from a mountain the ones two tiles away.", "explore discover hidden clouds map vision",
       new Section("What there is to find",
@@ -44,7 +45,7 @@ internal static class Lessons {
         new Fact("Lighthouses", "one in each corner: they bring people to your capital"),
         new Fact("Other tribes", $"whoever finds them first gets {Points.StarsForMeeting(0)}✪, up to {Points.StarsForMeeting(int.MaxValue / 2)}✪ if they are doing well")),
       new Section("Read about them", new Cards([new Link(Almanac.IdOf(Land.Village)), new Link(Almanac.IdOf(Land.Ruin)), new Link(Almanac.IdOf(Land.Lighthouse))], Small: true)),
-      new Section("Keys", new Keys(("G", "The whole map"))));
+      new Section("Keys", new Keys((Shortcut.Map, "The whole map"))));
 
     yield return Lesson(VILLAGES, "Villages and cities", "Walk into a village, wait for your next turn, and take it. Now it's a city of yours, with the land around it.", "capture conquer take city capital lose eliminated siege",
       new Section("Enemy cities", new Words("It works in the same way: beat whoever is inside, walk in, stay for a turn. Meanwhile that city gives them no coins.")),
@@ -68,7 +69,7 @@ internal static class Lessons {
       new Section("What they cost", new Words("4✪, and 1, 2 or 3 more for every city you own: the farther down, the dearer. A small tribe learns fast. Whoever begins in the middle of a branch can learn what comes before as well.")),
       new Section("Where to begin", new Words("Look at what grows around your capital, and learn how to eat it."),
         new Cards([Learn(TechIds.ORGANIZATION, "For fruit"), Learn(TechIds.HUNTING, "For animals"), Learn(TechIds.FISHING, "For fish")])),
-      new Section("Keys", new Keys(("T", "Open the technologies"))) { Aside = true });
+      new Section("Keys", new Keys((Shortcut.Technologies, "Open the technologies"))) { Aside = true });
 
     yield return Lesson(TRAINING, "New units", "Click a city of yours: the cards are the units it can train. A new one has to wait for the next turn.", "train recruit heal health recover veteran capacity room",
       new Section("Room", new Words("A city has room for one unit more than its level, and nobody can be trained while somebody stands in it. Click the city and its units light up: the empty stools on its card are the places left.")),
@@ -80,12 +81,13 @@ internal static class Lessons {
       new Section("What protects",
         new Fact("×1.5", "in forests with Archery, on mountains with Climbing, on water with Aquatism"),
         new Fact("×1.5", "in a city of its own, for units that Fortify"),
-        new Fact("×4", "in the same city, with a wall")),
+        new Fact("×4", "in the same city, with a wall"),
+        new Words("Two small shields next to a unit are the sign.")),
       new Section("After a victory", new Words("Whoever fights hand to hand and wins takes the place of the loser. Those who shoot stay where they are.")),
-      new Section("Before it's too late", new Words("Click an enemy to see where it can go, and whom it can reach. The ivory band at the feet of a unit is the health it has left, with a notch every 5 points. When it turns red, there isn't much.")));
+      new Section("Before it's too late", new Words("Click an enemy to see where it can go, and whom it can reach. The ivory band at its feet is the health it has left, with a notch every 5 points.")));
 
     yield return Lesson(TRADE, "Roads, ports and trade", "A city that is joined to your capital trades with it: one more person in both.", "road port outpost bridge connect ship embark raft market trade route",
-      new Section("By land", new Words("From road to road units go twice as far, and forests don't stop them. A few tribes have ways of their own."), new Cards([To(BuildingType.Road, Price(BuildingType.Road)), To(BuildingType.Bridge, Price(BuildingType.Bridge))])),
+      new Section("By land", new Words("From road to road units go twice as far, and forests don't stop them. Where goods travel to your capital the road is paved."), new Cards([To(BuildingType.Road, Price(BuildingType.Road)), To(BuildingType.Bridge, Price(BuildingType.Bridge))])),
       new Section("By sea", new Words($"Two ports are joined if there are no more than {TradeNetwork.SEA_REACH} tiles of water between them. Units that walk into one go aboard. Outposts do the same over the ice, without any ships."), new Cards([To(BuildingType.Port, Price(BuildingType.Port)), To(BuildingType.Outpost, Price(BuildingType.Outpost)), new Link(Almanac.IdOf(TroopType.Raft))])),
       new Section("For coins", new Cards([To(BuildingType.Market, Price(BuildingType.Market))])));
 
@@ -116,6 +118,18 @@ internal static class Lessons {
         new Fact("No clock", "on this computer, where nobody is in a hurry.")),
       new Section("While you are away", new Words("The match goes on without you. It waits for you in the lobby, under Your games.")));
 
+    yield return Lesson(HOUSE, "House rules", "Every family plays it a little differently. The host deals these cards, and everybody sees them before they say that they are ready.", "house rules custom cards option variant coins ruins peace crown",
+      new Section("The cards", [.. Lobby.HOUSE_RULES.Select(card => new Fact(card.Name, char.ToLowerInvariant(card.Meaning[0]) + card.Meaning[1..]))]),
+      new Section("What they are worth", new Words("A good time. Medals and rankings are only for matches by the book.")));
+
+    yield return Lesson(SET, "Make it yours", "Nobody should have to play with somebody else's pieces. Press Paint your set, in the lobby or in the menu of a match, and roll up your sleeves.", "paint color crest symbol stand cheer dance name city custom personal",
+      new Section("On the workbench",
+        new Fact("Paint", "whoever sits down later takes another one if yours is too much like theirs"),
+        new Fact("Crest", "it hangs over your capital, for everybody to see"),
+        new Fact("Stand", "your units look better on walnut, or on brass, or on marble"),
+        new Fact("Party", "what they do when you win")),
+      new Section("Names", new Words("Click a city of yours, then the pencil next to its name. Everybody who knows the city learns the new one.")));
+
     yield return Lesson(HOME, "On this computer", "No internet, no account, and always a bot who wants to play. Friends are even better, if they fit on the sofa.", "offline alone solo bots friends couch sofa pass chair lid daily today calendar",
       new Section("Who can sit down",
         new Fact("Bots", "each has a name, a temper and something to say"),
@@ -129,7 +143,7 @@ internal static class Lessons {
         new Fact("Advice", "in a match against bots, one of them tells you what it would do"),
         new Fact("Pictures", "of the table as it is now, on good paper")),
       new Section("What you have missed", new Words("When you come back you see what the others did in the meantime. Space goes straight to now.")),
-      new Section("Keys", new Keys(("E", "Choose a token"), ("H", "Ask for advice"), ("P", "Take a picture"), ("Alt + click", "Point at a tile for the others"))));
+      new Section("Keys", new Keys((Shortcut.Token, "Choose a token"), (Shortcut.Advice, "Ask for advice"), (Shortcut.Picture, "Take a picture"), ("Alt + click", "Point at a tile for the others"))));
   }
 
   /// <summary>What a score is made of, the small things first.</summary>

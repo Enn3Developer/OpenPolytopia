@@ -134,7 +134,9 @@ public class TechTree {
   public bool Unlocks(string id) => HasResearched(id) || HasResearched(Definition.Resolve(id));
   public bool CanResearch(string id) => _branches.Values.Any(b => b.CanResearch(id));
   /// <summary>Whether knowledge comes a third cheaper.</summary>
-  public bool HasLiteracy => Unlocks(TechIds.PHILOSOPHY);
+  public bool HasLiteracy => IsCheap || Unlocks(TechIds.PHILOSOPHY);
+  /// <summary>Whether it does so for everybody at the table, see <see cref="HouseRules.CheapLessons"/>.</summary>
+  public bool IsCheap { get; set; }
   public uint? ComputeCost(string id, uint cities) {
     var cost = _branches.Values.Select(b => b.ComputeCost(id, cities)).FirstOrDefault(c => c != null);
     return HasLiteracy ? ((cost * 2) + 2) / 3 : cost;

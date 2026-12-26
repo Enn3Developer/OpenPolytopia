@@ -22,25 +22,37 @@ public partial class BoardRenderer {
 
   private static readonly Color _dashColor = Color.FromHtml("#FFF3D2");
 
+  /// <summary>How close to a dash of another way the next one can be.</summary>
+  private const float CROWDED = 0.17f;
+
   private void LayTradeRoutes(ClientGameState state) {
+    var dashes = new Dictionary<Vector2I, List<Vector3>>();
     foreach (var (_, route) in state.TradeRoutes) {
       if (route.Way == TradeWay.Roots) LayRoots(state, route.Tiles);
-      else LayDashes(state, route.Tiles);
+      else LayDashes(state, route.Tiles, dashes);
     }
   }
 
-  private void LayDashes(ClientGameState state, IReadOnlyList<Vector2I> tiles) {
+  /// <summary>Draws a way over the water. Where others go already it goes along with them, and leaves them only where it has to.</summary>
+  private void LayDashes(ClientGameState state, IReadOnlyList<Vector2I> tiles, Dictionary<Vector2I, List<Vector3>> others) {
     var i = 0u;
+    var mine = new List<(Vector2I Tile, Vector3 Place)>();
     foreach (var (from, to) in Cut(tiles, DASH_GAP)) {
       var (place, way, turn) = ((from + to) * 0.5f, to - from, i++);
       var tile = new Vector2I(Mathf.RoundToInt(place.X), Mathf.RoundToInt(place.Z));
       if (!state.IsInside(tile) || !IsShown(state, tile)) continue;
+      if (others.TryGetValue(tile, out var there) && there.Exists(other => other.DistanceTo(place) < CROWDED)) continue;
+      mine.Add((tile, place));
       var cover = CoverAt(state, tile);
       place.Y = TopY(state, tile) + OverlayRise(cover);
       var basis = new Basis(Vector3.Up, Mathf.Atan2(way.X, way.Z));
       if (cover == TileOverlay.Ice)
         _scenery.Add(_models[_trail[turn % _trail.Length]], new Transform3D(basis.ScaledLocal(new Vector3(1f, 1f, way.Length() / TRAIL_LENGTH * TRAIL_OVERLAP)), place), ModelBatcher.Dye(Colors.White, QuietSeed(0)), shadow: false);
       else _scenery.Add(_models["terrain/route"], new Transform3D(basis, place), ModelBatcher.Dye(_dashColor, QuietSeed(turn)), shadow: false);
+    }
+    foreach (var (tile, place) in mine) {
+      if (!others.TryGetValue(tile, out var there)) others[tile] = there = [];
+      there.Add(place);
     }
   }
 

@@ -30,7 +30,7 @@ public partial class BoardRenderer {
 
   /// <summary>Everything that decides how a piece looks; the piece is replaced only when this changes.</summary>
   private readonly record struct PieceLook(
-    ulong Raw, TroopType Type, uint Player, TribeType Tribe, byte TeamId, bool Spent, bool Ready, TroopStatusFlags Status, Vector3 Place, float Yaw, bool Afloat, bool Wades, bool IsTail);
+    ulong Raw, TroopType Type, uint Player, TribeType Tribe, byte TeamId, bool Spent, bool Ready, TroopStatusFlags Status, Vector3 Place, float Yaw, bool Afloat, bool Wades, bool IsTail, float Cover, StandWood Stand);
 
   /// <summary>
   /// A piece on the board: <c>Root</c> goes from tile to tile, <c>Pivot</c> turns, <c>Figure</c> hops and tilts on the spot.
@@ -42,6 +42,8 @@ public partial class BoardRenderer {
     public Node3D? Foam { get; init; }
     /// <summary>How much of it is left, unless it has never been hurt.</summary>
     public HealthDial? Dial { get; init; }
+    /// <summary>What protects it where it stands. It isn't there before the piece is.</summary>
+    public Node3D? Cover { get; init; }
   }
 
   private readonly Dictionary<Vector2I, Piece> _pieces = [];
@@ -117,12 +119,12 @@ public partial class BoardRenderer {
       troop.Raw, troop.Type, troop.Player, state.TribeOf(troop.Player), player?.TeamId ?? 0, spent, playing && !spent && state.IsMyTurn, state.GetTroopStatus(pos),
       StandingPlace(state, pos), StandingYaw(state, pos, troop.Type), ModelLibrary.IsNavalUnit(troop.Type) && (IsSea(state.Grid[pos].Kind) || IsWet(state, pos)),
       IsWet(state, pos) && !ModelLibrary.IsNavalUnit(troop.Type) && !ModelLibrary.IsFlyingUnit(troop.Type),
-      state.GetTroopNote(pos) is { Dragged: true, Tail: 0 });
+      state.GetTroopNote(pos) is { Dragged: true, Tail: 0 }, state.Over ? 1f : Combat.CoverAt(state, pos), state.KitOf(troop.Player).Stand);
   }
 
   /// <summary>Puts together the figurine and whatever surrounds it: rings, ice, bubbles, wake, what is left of it.</summary>
   private void PlacePiece(ClientGameState state, Vector2I pos, TroopData troop, PieceLook look, float? healthBefore = null) {
-    var color = TechCatalog.PlayerColor(look.Player);
+    var color = ColorOf(look.Player);
     var root = new Node3D { Name = $"U_{pos.X}_{pos.Y}", Position = look.Place };
     var (pivot, figure) = Figurine(look);
     root.AddChild(pivot);
@@ -133,6 +135,8 @@ public partial class BoardRenderer {
     // These two don't shine through the piece as the other markers do: its face is right in front of them.
     if (look.Ready) Surround(root, "markers/ready", _readyColor, "ready", ring);
     if (look.TeamId is >= 1 and <= 4) Surround(root, "markers/team", TeamColor(look.TeamId), "solid", ring);
+    var cover = Shelter(look, ring);
+    if (cover != null) root.AddChild(cover);
     if (ModelLibrary.IsStealthyUnit(look.Type)) Surround(root, "fx/stealth", color, "target");
     if (look.Status.HasFlag(TroopStatusFlags.Frozen)) root.AddChild(_models["fx/frozen"].Place(color));
     if (look.Status.HasFlag(TroopStatusFlags.Poisoned)) Surround(root, "fx/poisoned", color, "bubbles");
@@ -143,17 +147,26 @@ public partial class BoardRenderer {
     if (dial != null) root.AddChild(dial.Node);
 
     _troopsRoot.AddChild(root);
-    var piece = _pieces[pos] = new Piece(root, pivot, figure, look) { Foam = foam, Dial = dial };
+    var piece = _pieces[pos] = new Piece(root, pivot, figure, look) { Foam = foam, Dial = dial, Cover = cover };
     _badges?.SetPiece(pos, new BoardBadges.Figure(look.Place, _models.UnitHeight(look.Type, look.Tribe) * PIECE_SIZE, ring, dial != null));
     // Only a wound has to wait for somebody to make it.
     if (dial != null) Settle(piece, now: dial.Goal > dial.Health);
   }
 
+  /// <summary>What makes a piece hard to hit where it stands: two shields on its sides, or a wall behind its back.</summary>
+  private Node3D? Shelter(PieceLook look, float ring) {
+    if (look.Cover <= 1f) return null;
+    var cover = _models[look.Cover >= 4f ? "markers/cover_wall" : "markers/cover"].Place(ColorOf(look.Player));
+    cover.Scale = new Vector3(ring, 1f, ring);
+    if (look.Wades) cover.Position = new Vector3(0f, -DIP, 0f);
+    return cover;
+  }
+
   private (Node3D Pivot, Node3D Figure) Figurine(PieceLook look) {
     var material = LoadMaterial(ModelLibrary.IsStealthyUnit(look.Type) ? STEALTH_MATERIAL : FIGURINE_MATERIAL);
-    var figure = _models.PlaceUnit(look.Type, look.Tribe, TechCatalog.PlayerColor(look.Player), look.Spent, material);
+    var figure = _models.PlaceUnit(look.Type, look.Tribe, ColorOf(look.Player), look.Spent, material, Crests.StandOf(new Kit { Stand = look.Stand }));
     if (look.IsTail) {
-      var tail = _models["units/tail"].Place(TechCatalog.PlayerColor(look.Player), look.Spent, material);
+      var tail = _models["units/tail"].Place(ColorOf(look.Player), look.Spent, material);
       tail.Position = new Vector3(0f, 0f, -SEGMENT_END);
       figure.AddChild(tail);
     }
@@ -277,6 +290,8 @@ public partial class BoardRenderer {
 
     var tile = state.Grid[pos];
     var top = origin + new Vector3(0f, TopY(state, pos), 0f);
+    // In front of the lighthouse there is always some room.
+    if (Construction.IsLighthouse(tile)) return top + new Vector3(LANDING, OverlayRise(state.GetOverlay(pos)), LANDING);
     if (Construction.IsPort(tile)) return top + new Vector3(0.27f, 0f, 0.13f).Rotated(Vector3.Up, Mathf.DegToRad(PortYaw(state, pos)));
     switch (tile.Kind) {
       case TileKind.Village:
@@ -325,7 +340,7 @@ public partial class BoardRenderer {
       text = $"{name} Lv.{city.Level} ✪{city.Stars} ({city.Population}/{city.MaxPopulation}){(city.Connected ? " ✦" : "")}{(reward ? " [Lv+!]" : "")}";
       var trades = city.Connected && ((uint)city.Owner == state.MyPlayerId || state.IsSpectator || state.AreTeammates((uint)city.Owner, state.MyPlayerId));
       _badges?.SetCityBadge(index, pos, anchor, new CityBadge(
-        name, TechCatalog.PlayerColor((uint)city.Owner), city.Level, city.Capital, trades, reward, state.GetPlayer((uint)city.Owner)?.TeamId ?? 0));
+        name, state.ColorOf((uint)city.Owner), city.Level, city.Capital, trades, reward, state.GetPlayer((uint)city.Owner)?.TeamId ?? 0));
     }
 
     // The visible sign is a badge on the canvas; the label keeps the same text in the scene tree.

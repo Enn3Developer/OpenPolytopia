@@ -160,7 +160,7 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
     foreach (var check in (Func<Table, Task>[])[
       WhoeverMovesOnIsLeftInPeace, ASecondClickIsForTheSameTile, AHandIsNeverQuiteStill, WhoeverGoesSomewhereMeansWhatIsThere,
       TheCameraIsOnItsWayAtTheBeginning, NobodyAimsAtWhatHasJustMoved, CardsDoNotTakeTheSecondClick, TheTableIsNotInTheWay, WhatIsGoneForGoodAsksFirst,
-      GiftsWaitUntilSomebodyHasSeenThem, AHandSlipsOverTheEdge, SmallTilesAreCloseToEachOther, KeysAreFasterThanTheCamera,
+      GiftsWaitUntilSomebodyHasSeenThem, AHandSlipsOverTheEdge, SmallTilesAreCloseToEachOther, KeysAreFasterThanTheCamera, KeysDoWhatTheyHaveBeenGiven,
     ]) {
       try { await check(table); }
       catch (Exception e) when (e is ShouldAssertException) { throw new ShouldAssertException($"{check.Method.Name}: {e.Message}\n{e.StackTrace}"); }
@@ -456,6 +456,24 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
       table.Camera.OnTileClicked -= clicked.Add;
       table.Camera.SetProcess(true);
     }
+  }
+
+  /// <summary>N goes to the next unit because many are used to it, but not for somebody who has given it something else to do.</summary>
+  private static Task KeysDoWhatTheyHaveBeenGiven(Table table) {
+    var (settings, before) = (Settings.Instance!, Shortcuts.Of(Shortcut.Sound));
+    Vector2I? Press(Key key) {
+      table.Bring(_unit, new Vector2(300f, 520f));
+      foreach (var down in (bool[])[true, false]) table.Push(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = down });
+      return table.Now.Tile;
+    }
+    try {
+      (Press(Key.N), Press(Key.Tab)).ShouldBe((_unit, _unit));
+      Shortcuts.Assign(Shortcut.Sound, Key.N);
+      Press(Key.N).ShouldBeNull("It's for the sound now, and the settings have to hear of it");
+      Press(Key.Tab).ShouldBe(_unit);
+    }
+    finally { settings.KeepKey(Shortcut.Sound, before); }
+    return Task.CompletedTask;
   }
 
   /// <summary>In the first row there is nothing left below the pointer when the board has slid: only the table.</summary>

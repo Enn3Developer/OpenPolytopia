@@ -42,7 +42,7 @@ public partial class Lobby {
       SelectLeaderboardBracket(BRACKET_TODAY);
       SwitchTab(TAB_LEADERBOARD);
     });
-    _dailyCopyButton = Ui.Button(COPY, "SmallButton", CopyDailyResult, tooltip: "A picture for those who weren't there: paste it wherever you like");
+    _dailyCopyButton = Ui.Button(COPY, "SmallButton", CopyDailyResult, tooltip: "As a picture");
     foreach (var button in (Button[])[_dailyButton, _dailyBoardButton, _dailyCopyButton]) button.CustomMinimumSize = new Vector2(112f, 0f);
     var buttons = Ui.Column(6, _dailyButton, _dailyBoardButton, _dailyCopyButton);
     buttons.SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -90,7 +90,7 @@ public partial class Lobby {
     var (level, tone) = LevelOf(today.Difficulty);
     _dailyLevel.AddChild(Ui.Pill(level, tone));
     (_dailyHead.Disc, _dailyHead.Portrait) = (MyColor, PortraitStudio.Head(tribe, MyColor));
-    _daily.TooltipText = $"The same match for everybody, and one try each: what counts is the score after {today.Turns} turns.\nMondays are easy, and then it gets harder until Saturday.\nAt the table: {List(today.Rivals.Split(", "))}";
+    _daily.TooltipText = $"One try each, {today.Turns} turns\n{List(today.Rivals.Split(", "))}";
     var played = today.MyPlace > 0;
     (_dailyButton.Visible, _dailyButton.Disabled, _dailyButton.Text) = (!played, false, today.GameId != 0 ? "Go on" : "Play");
     _dailyBoardButton.Visible = !_network.AtHome;

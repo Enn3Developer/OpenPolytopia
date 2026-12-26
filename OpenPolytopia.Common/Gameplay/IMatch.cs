@@ -41,6 +41,10 @@ public interface IMatch {
   /// <summary>Tells which tiles a player has seen.</summary>
   Func<uint, bool> ExploredBy(int playerId);
   bool IsTroopHiddenFrom(int viewerId, Vector2I position);
+  /// <summary>Whether the people of the unit on a tile know how to make the most of the land there, see <see cref="Combat.CoverAt"/>.</summary>
+  bool IsCovered(Vector2I position);
+  /// <summary>Whether somebody in the fog makes the units of a player stop on a tile; a match that knows everybody doesn't need it.</summary>
+  Func<uint, bool>? HeldFromFog(int playerId);
 
   /// <summary>Whether lighthouses and everything about them are in play; without fog there is nothing to find.</summary>
   bool HasLighthouses { get; }
@@ -79,6 +83,17 @@ public static class MatchExtensions {
     return tile.Kind == TileKind.Village && tile.City != 0 ? tile.GetCustomData<CityData>() : null;
   }
 
+  /// <summary>
+  /// Whether a city takes orders from a player, and if not, why. About what they haven't seen they only hear that there is no such place:
+  /// otherwise one could find everybody by trying.
+  /// </summary>
+  public static GameActionResult CheckOwnCity(this IMatch match, int playerId, Vector2I position) {
+    var city = match.CityAt(position);
+    if (city is { } own && own.Owner == playerId) return GameActionResult.Ok;
+    if (!match.IsInside(position) || !match.ExploredBy(playerId)(match.Grid.GridPositionToIndex(position))) return GameActionResult.InvalidPosition;
+    return city == null ? GameActionResult.NotACity : GameActionResult.CityNotOwned;
+  }
+
   /// <summary>The most health a troop can have. A ship is as sturdy as whoever is on board.</summary>
   public static uint MaxHpAt(this IMatch match, Vector2I position) {
     var troop = match.Troops[position];
@@ -92,6 +107,12 @@ public static class MatchExtensions {
       return false;
     var troop = match.Troops[position];
     return troop.IsValid() && !match.AreFriends(city.Owner, (int)troop.Player);
+  }
+
+  /// <summary>Whether an enemy stands on a tile, as far as a player can see: nobody works the land below their feet.</summary>
+  public static bool IsHeldByEnemy(this IMatch match, int playerId, Vector2I position) {
+    var troop = match.Troops[position];
+    return troop.IsValid() && !match.AreFriends(playerId, (int)troop.Player) && !match.IsTroopHiddenFrom(playerId, position);
   }
 
   /// <summary>Whether a player's troop can take the village or the city it stands on.</summary>
@@ -160,12 +181,17 @@ public static class MatchExtensions {
         return at;
     }
     // A ship runs aground only when there is no water left around it.
-    if (!skills.HasSkill(Skill.Carry)) return null;
-    var passenger = match.GetTroopNote(position).Carried ?? TroopType.Warrior;
     foreach (var at in free) {
-      if (TroopMovement.IsGround(match.Grid[at]) && match.CanStand(player, passenger, at)) return at;
+      if (match.CanLand(position, at)) return at;
     }
     return null;
+  }
+
+  /// <summary>Whether whoever is on board of the ship on a tile could get off on another one, be it land or ice.</summary>
+  public static bool CanLand(this IMatch match, Vector2I ship, Vector2I at) {
+    var troop = match.Troops[ship];
+    return match.Troops[troop.Type].Skills.HasSkill(Skill.Carry) && TroopMovement.IsLanding(match.Grid[at], match.GetOverlay(at)) &&
+           match.CanStand((int)troop.Player, match.GetTroopNote(ship).Carried ?? TroopType.Warrior, at);
   }
 
   public static int Distance(Vector2I a, Vector2I b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
@@ -177,7 +203,10 @@ public static class MatchExtensions {
       ? movement.ReachableTiles(from, match.MovementOf(from, overlays, statuses))
       : [];
 
-  /// <summary>The tiles a troop could move to if its whole turn was ahead, as far as somebody else can tell.</summary>
+  /// <summary>
+  /// The tiles a troop could move to if its whole turn was ahead, as far as somebody else can tell. What its people have learned is their
+  /// own business: whoever has to fear them had better think that they know their way over mountains and water.
+  /// </summary>
   /// <param name="match">The match, as they know it.</param>
   /// <param name="movement">How troops move.</param>
   /// <param name="from">Where the troop is.</param>
@@ -187,7 +216,11 @@ public static class MatchExtensions {
   public static HashSet<Vector2I> ImagineReach(this IMatch match, TroopMovement movement, Vector2I from, byte[] overlays, byte[] statuses,
     Func<uint, bool> isKnown) =>
     match.IsInside(from) && match.Troops[from].IsValid() && !match.GetTroopNote(from).Dragged && !match.GetTroopStatus(from).HasFlag(TroopStatusFlags.Frozen)
-      ? movement.ReachableTiles(from, match.MovementOf(from, overlays, statuses) with { IsExplored = isKnown })
+      ? movement.ReachableTiles(from, match.MovementOf(from, overlays, statuses) with {
+        IsExplored = isKnown, IsHeldFromFog = null, CanClimb = true, CanSail = true,
+        CanGlide = match.TribeOf((int)match.Troops[from].Player) == TribeType.Polaris,
+        CanEmbark = match.Buildings[BuildingType.Port] is { } port && port.IsFor(match.TribeOf((int)match.Troops[from].Player)),
+      })
       : [];
 
   /// <summary>The way a troop takes to a tile that it can reach, step by step.</summary>
@@ -213,6 +246,7 @@ public static class MatchExtensions {
       TroopStatuses = statuses,
       IsExplored = match.ExploredBy(player),
       IsHidden = index => match.IsTroopHiddenFrom(player, match.Grid.IndexToGridPosition(index)),
+      IsHeldFromFog = match.HeldFromFog(player),
       Tail = match.GetTroopNote(from).Tail,
     };
   }

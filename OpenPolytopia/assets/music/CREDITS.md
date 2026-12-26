@@ -9,6 +9,11 @@ The tunes were written for OpenPolytopia. Most of the instruments that play them
 - Temple Blocks instrument provided by Ethan Winer, Copyright (c) 2002
 - Drumline Cymbals provided by Michael Schorsch, Copyright (c) 2016
 
+The tunes of the tribes brought a lot more of them along: koto, shamisen, oud (which is a nylon guitar with slippery fingers),
+steel pan, ukulele, mandolin, dulcimer, ocarina, pan flute, shakuhachi, recorder, oboe, bassoon, clarinet, brass, bells, a
+small organ and a choir. The kalimba, one of the guitars, the shaker and the singing bowls aren't recordings: `tools/TuneForge`
+works them out.
+
 ## License of the instruments
 
 Permission is hereby granted, free of charge, to any person

@@ -27,6 +27,8 @@ public partial class CreateLobbyPacket : IPacket {
   [PacketField] public byte TeamId;
   /// <summary>How many teams there are, 0 when everybody plays alone.</summary>
   [PacketField] public byte Teams;
+  /// <summary>The <see cref="HouseRules"/> of the table.</summary>
+  [PacketField] public uint House;
 }
 
 [GeneratedPacket]
@@ -82,6 +84,14 @@ public partial class SetTribePacket : IPacket {
 public partial class SetTribeResponsePacket : IPacket {
   [PacketField] public LobbyActionResult Result;
   [PacketField] public ulong LobbyId;
+}
+
+/// <summary>Asks for another pot of paint, for this table only: for one's own pieces, or for the ones of a bot.</summary>
+[GeneratedPacket]
+public partial class SetPaintPacket : IPacket {
+  [PacketField] public ulong LobbyId;
+  [PacketField] public uint PlayerId;
+  [PacketField] public byte Paint;
 }
 
 [GeneratedPacket]

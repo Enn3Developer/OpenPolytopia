@@ -11,7 +11,7 @@ using Godot;
 internal abstract partial class TableThing : Node3D {
   private const string MATERIALS = "res://assets/materials/";
 
-  private static readonly StringName _flash = "flash";
+  private static readonly StringName _flash = "flash", _share = "share";
 
   /// <summary>Everything falls as fast as the die: how long a leap of one takes.</summary>
   protected const float LEAP = 0.738f;
@@ -62,6 +62,12 @@ internal abstract partial class TableThing : Node3D {
   /// <summary>Everything it's made of, to move it all together.</summary>
   protected Node3D Whole { get; } = new();
 
+  /// <summary>How high something can leap until there is nothing left of the dark around its feet, and how low feet are.</summary>
+  private const float SHADE_HEIGHT = 0.55f, FEET = 0.05f;
+  private static readonly PlaneMesh _pane = new() { Size = Vector2.One };
+  private readonly List<(Node3D Piece, PieceModel Model, ContactShade Shade, MeshInstance3D Pane, float Low)> _shades = [];
+  private readonly List<(Node3D Piece, PieceModel Model)> _pieces = [];
+
   protected TableThing() => AddChild(Whole);
 
   /// <summary>What has to be hit to touch it, seen from its own place.</summary>
@@ -87,9 +93,15 @@ internal abstract partial class TableThing : Node3D {
   /// <summary>From now on it moves, until everything is over.</summary>
   protected void Wake() => SetProcess(IsMoving);
 
-  public override void _Ready() => Wake();
+  public override void _Ready() {
+    LayShades();
+    Wake();
+  }
 
-  public override void _Process(double delta) => Advance((float)Math.Min(delta, 0.05));
+  public override void _Process(double delta) {
+    Advance((float)Math.Min(delta, 0.05));
+    MoveShades();
+  }
 
   public virtual void Advance(float delta) {
     foreach (var track in _tracks) track.Advance(delta);
@@ -98,11 +110,55 @@ internal abstract partial class TableThing : Node3D {
 
   /// <summary>Something heavy has fallen on the table, and everything on it leaps a little.</summary>
   /// <param name="height">How high.</param>
-  public void Startle(float height) {
+  public virtual void Startle(float height) {
     if (IsMoving || !CanBeTouched) return;
     _startled ??= AddTrack();
     Hop(_startled, Whole, height, knock: 0f);
     Wake();
+  }
+
+  /// <summary>Somebody has just brought it: it comes from above, and is put down where it belongs.</summary>
+  public void Arrive() {
+    var (rest, height, track) = (Whole.Transform, 0.85f, _startled ??= AddTrack());
+    void At(float up) => Whole.Transform = rest with { Origin = rest.Origin + new Vector3(0f, up, 0f) };
+    At(height);
+    MoveShades();
+    track.Then(0.34f, t => At(height * (1f - (t * t))), 0.5f).Then(TimeOf(0.05f), t => At(0.05f * Arc(t)), 0.15f);
+    Wake();
+  }
+
+  // Where it stands ---------------------------------------------------------------------------------------------
+
+  /// <summary>Darkens the cloth around every piece that touches it.</summary>
+  private void LayShades() {
+    foreach (var (piece, model) in _pieces) {
+      var low = (Whole.Transform * piece.Transform * model.Box).Position.Y;
+      if (low > FEET) continue;
+      var shade = ContactShade.Of(model);
+      var pane = new MeshInstance3D { Mesh = _pane, MaterialOverride = shade.Paint, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+      AddChild(pane);
+      _shades.Add((piece, model, shade, pane, low));
+    }
+    _pieces.Clear();
+    MoveShades();
+  }
+
+  /// <summary>Where a piece stands: the middle of its foot, as high as the lowest part of it is. A die has six feet, and any of them will do.</summary>
+  private Vector3 FootOf(Node3D piece, PieceModel model) {
+    var place = Whole.Transform * piece.Transform;
+    var box = place * model.Box;
+    return (place.Basis.Y.Normalized().Y > 0.9f ? place * ContactShade.Of(model).Middle : box.GetCenter()) with { Y = box.Position.Y };
+  }
+
+  /// <summary>The shades go where the pieces go, but they stay on the cloth: the higher something is, the less there is to see of it.</summary>
+  private void MoveShades() {
+    foreach (var (piece, model, shade, pane, low) in _shades) {
+      var place = Whole.Transform * piece.Transform;
+      var (middle, ahead) = (FootOf(piece, model), place.Basis.X with { Y = 0f });
+      if (ahead.LengthSquared() < 0.25f) ahead = (place.Basis.Z with { Y = 0f }).Rotated(Vector3.Up, Mathf.Pi * 0.5f);
+      pane.Transform = new Transform3D(new Basis(Vector3.Up, -Mathf.Atan2(ahead.Z, ahead.X)) * Basis.FromScale(new Vector3(shade.Size.X, 1f, shade.Size.Y)), new Vector3(middle.X, 0.004f, middle.Z));
+      pane.SetInstanceShaderParameter(_share, piece.IsVisibleInTree() || !IsInsideTree() ? 1f - Mathf.SmoothStep(0f, SHADE_HEIGHT, middle.Y - low) : 0f);
+    }
   }
 
   // What it's made of -------------------------------------------------------------------------------------------
@@ -112,6 +168,7 @@ internal abstract partial class TableThing : Node3D {
     var node = model.Place(tint ?? Colors.White);
     node.Transform = new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(yaw)), place);
     Whole.AddChild(node);
+    _pieces.Add((node, model));
     foreach (var part in model.Parts) {
       var box = node.Transform * part.Transform * part.Mesh.GetAabb();
       Body = Body.HasVolume() ? Body.Merge(box) : box;

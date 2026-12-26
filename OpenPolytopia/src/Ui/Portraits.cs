@@ -34,7 +34,11 @@ internal static class Portraits {
   };
 
   /// <summary>What a build option puts on the tile, or takes from it.</summary>
-  public static Texture2D Building(BuildingType type, TribeType biome, Color color) {
+  /// <param name="type">What it is.</param>
+  /// <param name="biome">In which land.</param>
+  /// <param name="color">Of whom.</param>
+  /// <param name="size">The level of whatever gets larger with time, or with what there is to do.</param>
+  public static Texture2D Building(BuildingType type, TribeType biome, Color color, int size = 3) {
     var land = ModelLibrary.TribeFile(biome);
     return type switch {
       BuildingType.Fruit => PortraitStudio.Model("fruit/" + land, color),
@@ -48,26 +52,33 @@ internal static class Portraits {
       BuildingType.Mine => PortraitStudio.Model("buildings/mine", color),
       BuildingType.LumberHut => PortraitStudio.Model("buildings/lumber_hut", color),
       BuildingType.Port => PortraitStudio.Model("buildings/port", color),
-      BuildingType.Windmill => PortraitStudio.Scene($"windmill/{color.ToHtml()}", models => {
-        var mill = models["buildings/windmill"].Place(color);
-        Put(mill, models["buildings/windmill_sails"], color, new Vector3(0.1345f, 0.425f, 0.1345f), 45f);
+      BuildingType.Windmill => PortraitStudio.Scene($"windmill/{size}/{color.ToHtml()}", models => {
+        var mill = models[ModelLibrary.BuildingFile(type, size)].Place(color);
+        foreach (var (name, hub) in models[ModelLibrary.BuildingFile(type, size)].Sockets) {
+          if (name.StartsWith("sails", StringComparison.Ordinal)) Put(mill, models[ModelLibrary.SailsFor(name, size)], color, hub.Origin, 45f, ModelLibrary.SailSize(hub));
+        }
         return mill;
       }),
-      BuildingType.Sawmill => PortraitStudio.Model("buildings/sawmill", color),
-      BuildingType.Forge => PortraitStudio.Model("buildings/forge", color),
-      BuildingType.Temple => PortraitStudio.Model("buildings/field_temple", color),
-      BuildingType.ForestTemple => PortraitStudio.Model("buildings/forest_temple", color),
-      BuildingType.MountainTemple => PortraitStudio.Model("buildings/mountain_temple", color),
-      BuildingType.WaterTemple => PortraitStudio.Model("buildings/water_temple", color),
-      BuildingType.IceTemple => PortraitStudio.Model("buildings/ice_temple", color),
-      BuildingType.Road => PortraitStudio.Scene("road", models => {
-        var road = models["terrain/road_hub"].Place(color);
-        foreach (var yaw in (float[])[0f, 180f, 270f]) Put(road, models["terrain/road"], color, Vector3.Zero, yaw);
+      BuildingType.Sawmill or BuildingType.Forge or BuildingType.Market or BuildingType.Sanctuary or BuildingType.Clathrus or BuildingType.IceBank => PortraitStudio.Model(ModelLibrary.BuildingFile(type, size), color),
+      BuildingType.Temple or BuildingType.ForestTemple or BuildingType.MountainTemple or BuildingType.WaterTemple or BuildingType.IceTemple =>
+        PortraitStudio.Model($"{ModelLibrary.BuildingFile(type)}_{Math.Clamp(size, 1, ModelLibrary.TEMPLE_LEVELS)}", color),
+      BuildingType.Road => PortraitStudio.Scene("road/" + land, models => {
+        var ground = TechCatalog.BiomeGroundColor(biome);
+        var road = models["terrain/way_hub"].Place(ground);
+        foreach (var yaw in (float[])[0f, 180f, 270f]) Put(road, models["terrain/way_arm"], ground, Vector3.Zero, yaw);
         return road;
       }),
-      BuildingType.Market => PortraitStudio.Model("buildings/market", color),
-      BuildingType.Sanctuary => PortraitStudio.Model("buildings/sanctuary", color),
-      BuildingType.IceBank => PortraitStudio.Model("buildings/ice_bank", color),
+      BuildingType.Lighthouse => PortraitStudio.Scene("lighthouse", models => {
+        var ground = models["terrain/lighthouse_green"];
+        var tile = ground.Place(TechCatalog.BiomeGroundColor(biome));
+        var foot = ground.Sockets["tower"].Origin;
+        foreach (var part in (string[])["foot", "floor", "floor", "top"]) {
+          var model = models["buildings/lighthouse_" + part];
+          Put(tile, model, UiTheme.Danger, foot);
+          if (model.Sockets.TryGetValue("next", out var next)) foot += next.Origin;
+        }
+        return tile;
+      }),
       BuildingType.Outpost => PortraitStudio.Model("buildings/outpost", color),
       BuildingType.Fungi => PortraitStudio.Model("buildings/fungi_3", color),
       BuildingType.Algae => PortraitStudio.Scene("algae/fruit", models => {
@@ -76,12 +87,11 @@ internal static class Portraits {
         return pond;
       }),
       BuildingType.Mycelium => PortraitStudio.Model("buildings/mycelium", color),
-      BuildingType.Clathrus => PortraitStudio.Model("buildings/clathrus", color),
       BuildingType.AquaFarm => PortraitStudio.Model("buildings/aqua_farm", color),
       BuildingType.Atoll => PortraitStudio.Model("buildings/atoll", color),
       BuildingType.Bridge => PortraitStudio.Scene("bridge", models => {
-        var bridge = models["terrain/bridge_hub"].Place(color);
-        foreach (var yaw in (float[])[90f, 270f]) Put(bridge, models["terrain/bridge"], color, Vector3.Zero, yaw);
+        var bridge = models["terrain/way_bridge_hub"].Place(color);
+        foreach (var yaw in (float[])[90f, 270f]) Put(bridge, models["terrain/way_bridge"], color, Vector3.Zero, yaw);
         return bridge;
       }),
       _ when MonumentFile(type) is { } monument => PortraitStudio.Model(monument, color),
@@ -121,13 +131,13 @@ internal static class Portraits {
   /// <summary>Picture of whatever is most interesting on a tile, pieces excluded.</summary>
   public static Texture2D Tile(ClientGameState state, Vector2I pos) {
     var tile = state.Grid[pos];
-    var color = TechCatalog.PlayerColor((uint)tile.Owner);
+    var color = state.ColorOf((uint)tile.Owner);
     if (tile.Kind == TileKind.Village) {
       return state.GetCityAt(pos) is { Level: > 0 } city
-        ? City(tile.Biome, TechCatalog.PlayerColor((uint)city.Owner), city.Level, city.Wall)
+        ? City(tile.Biome, state.ColorOf((uint)city.Owner), city.Level, city.Wall)
         : PortraitStudio.Model("buildings/village", color);
     }
-    if (Construction.TypeAt(state, pos) is { } building) return Building(building, tile.Biome, color);
+    if (Construction.TypeAt(state, pos) is { } building) return Building(building, tile.Biome, color, Math.Max(1, BoardRenderer.LevelAt(state, pos)));
     if (TroopMovement.IsBridge(tile)) return Building(BuildingType.Bridge, tile.Biome, color);
     if (tile.Ruin) return PortraitStudio.Model("buildings/ruin", color);
     if (TroopMovement.IsWater(tile) && state.GetOverlay(pos) == TileOverlay.Algae)
@@ -191,11 +201,7 @@ internal static class Portraits {
   }
 
   /// <summary>Tile that nobody turned over yet.</summary>
-  public static Texture2D Unexplored() => PortraitStudio.Scene("unexplored", models => {
-    var tile = models["terrain/fog_a"].Place(Color.FromHtml("#4A6A80"));
-    Put(tile, models["terrain/cloud_a"], Colors.White, new Vector3(-0.08f, 0.06f, -0.05f), 20f, 0.95f);
-    return tile;
-  });
+  public static Texture2D Unexplored() => PortraitStudio.Scene("unexplored", models => models["terrain/fog_a"].Place(Color.FromHtml("#4A6A80")));
 
   /// <summary>What the two cards of a city that grew offer.</summary>
   public static Texture2D Reward(int level, uint choice, TribeType tribe, Color color, TroopType superUnit = TroopType.Giant) => (level, choice) switch {

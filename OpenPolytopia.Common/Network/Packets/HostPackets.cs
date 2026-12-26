@@ -14,6 +14,8 @@ public partial class ChangeLobbyPacket : IPacket {
   [PacketField] public bool FogEnabled = true;
   [PacketField] public bool AllowSpectators = true;
   [PacketField] public byte Teams;
+  /// <summary>The <see cref="HouseRules"/> of the table.</summary>
+  [PacketField] public uint House;
 }
 
 /// <summary>The host changes a seat: the team of whoever is there, and everything else if it is a bot.</summary>

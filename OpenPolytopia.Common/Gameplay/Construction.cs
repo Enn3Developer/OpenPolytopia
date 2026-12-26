@@ -35,12 +35,17 @@ public static class Construction {
       var cityId = (uint)match.Grid[position].City;
       if (type == BuildingType.IceBank && HasIceBank(match, playerId)) return GameActionResult.BuildingAlreadyInCity;
       if (building.UniquePerCity && CityHas(match, cityId, type)) return GameActionResult.BuildingAlreadyInCity;
-      if ((type == BuildingType.Market && MarketStars(match, position) == 0) ||
-          (type == BuildingType.Clathrus && ClathrusStars(match, playerId, position) == 0))
-        return GameActionResult.MissingResource;
+      if (!HasWork(match, playerId, position, type, building)) return GameActionResult.MissingResource;
     }
     return match.StarsOf(playerId) < (int)building.Cost ? GameActionResult.NotEnoughStars : GameActionResult.Ok;
   }
+
+  /// <summary>Whether a workshop would have something to do on a tile: a mill needs a farm next to it, and a market somebody to sell for.</summary>
+  private static bool HasWork(IMatch match, int playerId, Vector2I position, BuildingType type, Building building) => type switch {
+    BuildingType.Market => MarketStars(match, position) > 0,
+    BuildingType.Clathrus => ClathrusStars(match, playerId, position) > 0,
+    _ => building.AdjacentTo is not { } feeder || CountAround(match, position, feeder) > 0,
+  };
 
   /// <summary>Whether the ground suits a building, before asking who owns what.</summary>
   private static bool Suits(IMatch match, int playerId, Vector2I position, BuildingType type, Building building) {
@@ -61,8 +66,7 @@ public static class Construction {
       BuildingType.Outpost or BuildingType.IceTemple => isWater && overlay == TileOverlay.Ice,
       BuildingType.Algae => isWater && overlay is not (TileOverlay.Ice or TileOverlay.Algae),
       BuildingType.IceBank => tile.Kind == building.Kind || (isWater && overlay == TileOverlay.Ice),
-      _ when building.Wonder != Wonder.None =>
-        tile.Kind is TileKind.Field or TileKind.Water && tile.Modifier == 0 && !tile.Roads,
+      _ when building.Wonder != Wonder.None => tile.Kind is TileKind.Field or TileKind.Water && tile.Modifier == 0,
       _ => tile.Kind == building.Kind ||
            (isWater && Array.IndexOf(_afloat, type) >= 0 && match.TribeOf(playerId) == TribeType.Aquarion),
     };
@@ -74,13 +78,15 @@ public static class Construction {
     // Nobody works in the fog, and nobody gets to know what is in there by trying.
     if (type is BuildingType.Road or BuildingType.Bridge && !IsExplored(match, playerId, position))
       return GameActionResult.WrongTile;
-    if (!Suits(match, playerId, position, type, building)) return GameActionResult.WrongTile;
+    if (!Suits(match, playerId, position, type, building) || IsLighthouse(tile)) return GameActionResult.WrongTile;
     if (type is BuildingType.Road or BuildingType.Bridge) {
       if (tile.Roads) return GameActionResult.WrongTile;
-      return tile.Owner == playerId || tile.Owner == 0 ? GameActionResult.Ok : GameActionResult.TileNotOwned;
+      if (tile.Owner != playerId && tile.Owner != 0) return GameActionResult.TileNotOwned;
+      return match.IsHeldByEnemy(playerId, position) ? GameActionResult.TileOccupied : GameActionResult.Ok;
     }
 
     if (tile.Owner != playerId) return GameActionResult.TileNotOwned;
+    if (match.IsHeldByEnemy(playerId, position)) return GameActionResult.TileOccupied;
     if (tile.City == 0 || match.FindCity((uint)tile.City) is not { } city || city.Owner != playerId)
       return GameActionResult.TileNotInCity;
     // Nobody builds on a ruin before somebody has had a look inside.
@@ -123,6 +129,17 @@ public static class Construction {
   public static bool HasNectar(IMatch match, Vector2I position) =>
     match.GetOverlay(position) == TileOverlay.Algae && match.Grid[position] is var tile && TroopMovement.IsWater(tile) &&
     tile.GetCustomData<SiteData>().HasNectar;
+
+  /// <summary>Whether a tile belongs to one of the lighthouses: there is room for nothing else.</summary>
+  public static bool IsLighthouse(Tile tile) => tile.Kind != TileKind.Village && tile.Building == OTHER && tile.GetCustomData<SiteData>().Building == BuildingType.Lighthouse;
+
+  /// <summary>Gives a tile to a lighthouse, whatever was on it. Only a city stays: without theirs somebody would be left with nothing.</summary>
+  public static void PlaceLighthouse(ref Tile tile) {
+    if (tile.Kind == TileKind.Village) return;
+    if (tile.Kind is not (TileKind.Water or TileKind.Ocean)) tile.Kind = TileKind.Field;
+    (tile.Modifier, tile.Building, tile.Ruin) = (0, OTHER, false);
+    tile.SetCustomData(new SiteData { Building = BuildingType.Lighthouse });
+  }
 
   /// <summary>Whether something on a tile will be gone at the end of the turn.</summary>
   public static bool IsDecaying(Tile tile) => tile.Kind != TileKind.Village && tile.GetCustomData<SiteData>().IsDecaying;
@@ -171,6 +188,10 @@ public static class Construction {
     _ => 0,
   };
 
+  /// <summary>Level that a building would have on a tile where there is none yet.</summary>
+  public static int LevelIf(IMatch match, Vector2I position, BuildingType type) =>
+    type == BuildingType.Market ? MarketStars(match, position) : match.Buildings[type]?.AdjacentTo is { } feeder ? CountAround(match, position, feeder) : 0;
+
   /// <summary>Stars a building earns every turn.</summary>
   public static int StarsAt(IMatch match, Vector2I position) => TypeAt(match, position) switch {
     BuildingType.Market => MarketStars(match, position),
@@ -193,7 +214,7 @@ public static class Construction {
   public static int MarketStars(IMatch match, Vector2I position) {
     var stars = 0;
     foreach (var neighbor in match.NeighborsOf(position)) {
-      if (TypeAt(match, neighbor) != BuildingType.Fungi) stars += LevelOf(match, neighbor);
+      if (TypeAt(match, neighbor) != BuildingType.Fungi && WorkTogether(match, position, neighbor)) stars += LevelOf(match, neighbor);
     }
     return Economy.ClampMarket(stars);
   }
@@ -297,15 +318,19 @@ public static class Construction {
   /// <summary>Whether a building that others put on land stands in the water, on something that holds it up.</summary>
   public static bool IsAfloat(Tile tile, BuildingType type) => TroopMovement.IsWater(tile) && Array.IndexOf(_afloat, type) >= 0;
 
-  /// <summary>How many buildings of a kind there are around a tile. Whatever grows is a farm to a mill.</summary>
+  /// <summary>How many buildings of a kind work for whatever stands on a tile. Whatever grows is a farm to a mill.</summary>
   public static int CountAround(IMatch match, Vector2I position, BuildingType? type) {
     if (type == null) return 0;
     var count = 0;
     foreach (var neighbor in match.NeighborsOf(position)) {
-      if (TypeAt(match, neighbor) is { } other && ProductOf(other) == type) count++;
+      if (TypeAt(match, neighbor) is { } other && ProductOf(other) == type && WorkTogether(match, position, neighbor)) count++;
     }
     return count;
   }
+
+  /// <summary>Whether the owners of two tiles share what is made there: nobody saws the wood of an enemy.</summary>
+  public static bool WorkTogether(IMatch match, Vector2I one, Vector2I other) =>
+    match.Grid[one].Owner == match.Grid[other].Owner || match.AreTeammates(match.Grid[one].Owner, match.Grid[other].Owner);
 
   /// <summary>What the workshops around a building make of it: fungi and kelp go to the mill like any other crop.</summary>
   public static BuildingType ProductOf(BuildingType type) =>

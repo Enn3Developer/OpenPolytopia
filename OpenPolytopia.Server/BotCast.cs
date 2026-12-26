@@ -1,5 +1,7 @@
 namespace OpenPolytopia.Server;
 
+using OpenPolytopia.Common;
+
 /// <summary>What a bot is like: it decides what it goes for, how it takes things, and what it says about it.</summary>
 public enum Temper { Even, Brawler, Builder, Explorer, Diplomat, Schemer, Grump }
 
@@ -47,6 +49,34 @@ public static class BotCast {
 
   /// <summary>Whoever the name belongs to. Bots of older matches are nobody in particular.</summary>
   public static Temper TemperOf(string name) => _cast.GetValueOrDefault(name);
+
+  /// <summary>What they like to carve on their crests.</summary>
+  private static readonly Dictionary<Temper, CrestSymbol[]> _symbols = new() {
+    [Temper.Even] = [CrestSymbol.Star, CrestSymbol.Sun, CrestSymbol.Leaf],
+    [Temper.Brawler] = [CrestSymbol.Axe, CrestSymbol.Sword, CrestSymbol.Bear, CrestSymbol.Flame, CrestSymbol.Bow],
+    [Temper.Builder] = [CrestSymbol.Hammer, CrestSymbol.Wheel, CrestSymbol.Key, CrestSymbol.Wheat, CrestSymbol.Tree],
+    [Temper.Explorer] = [CrestSymbol.Ship, CrestSymbol.Anchor, CrestSymbol.Mountain, CrestSymbol.Whale, CrestSymbol.Bird],
+    [Temper.Diplomat] = [CrestSymbol.Heart, CrestSymbol.Cup, CrestSymbol.Flower, CrestSymbol.Crown, CrestSymbol.Tower],
+    [Temper.Schemer] = [CrestSymbol.Fox, CrestSymbol.Moon, CrestSymbol.Die, CrestSymbol.Mushroom, CrestSymbol.Owl],
+    [Temper.Grump] = [CrestSymbol.Snail, CrestSymbol.Crab, CrestSymbol.Fish, CrestSymbol.Tree, CrestSymbol.Wave],
+  };
+
+  /// <summary>The set of a bot: always the same one, and they are proud of it. Which paint they get depends on who else is there.</summary>
+  public static Kit KitOf(string name) {
+    var seed = 17u;
+    foreach (var letter in name) seed = unchecked((seed * 31) + letter);
+    byte Draw(int howMany, int salt) => (byte)((unchecked((seed ^ ((uint)salt * 0x9E3779B1u)) * 0x85EB_CA77u) >> 8) % (uint)howMany);
+    var symbols = _symbols[TemperOf(name)];
+    var second = (byte)(1 + Draw(Paints.COUNT, 1));
+    var ink = (byte)(1 + Draw(Paints.COUNT, 2));
+    // Nobody carves something that can't be seen.
+    while (Paints.AreAlike(ink, second)) ink = (byte)(1 + (ink % Paints.COUNT));
+    return new Kit {
+      Stand = (StandWood)Draw(Enum.GetValues<StandWood>().Length, 3), Shape = (CrestShape)Draw(Enum.GetValues<CrestShape>().Length, 4),
+      Pattern = (CrestPattern)(1 + Draw(Enum.GetValues<CrestPattern>().Length - 1, 5)), SecondPaint = second, Ink = ink,
+      Symbol = symbols[Draw(symbols.Length, 6)], Cheer = (Cheer)Draw(Enum.GetValues<Cheer>().Length, 7)
+    };
+  }
 
   /// <summary>Somebody who isn't sitting there yet.</summary>
   public static string Invite(Func<string, bool> isThere) {

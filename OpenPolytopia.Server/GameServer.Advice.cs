@@ -15,7 +15,7 @@ public partial class GameServer {
 
   private void ManageAskAdvice(NetworkConnection c, AskAdvicePacket p) {
     // Everybody has to do the match of the day with their own head.
-    if (_gameManager[p.GameId] is not { Day: null } session || session.PlayerIdOf(c.Id) is not (> 0 and var playerId)) return;
+    if (_gameManager.Look(p.GameId) is not { Day: null } session || session.PlayerIdOf(c.Id) is not (> 0 and var playerId)) return;
     if (session.Game.Over || session.Game.CurrentPlayer != playerId) return;
     // So do people who play against each other, unless they are sitting next to each other.
     if (HousePassword == null && session.Game.Players.Any(player => player is { Alive: true, BotDifficulty: 0 } && player.Id != playerId)) return;
