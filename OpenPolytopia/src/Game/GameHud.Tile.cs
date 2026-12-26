@@ -35,7 +35,7 @@ public partial class GameHud {
   private Button _homeButton = null!;
   private HBoxContainer _seats = null!;
   /// <summary>Who sits there now: they are put there again only when that changes.</summary>
-  private (Vector2I City, int Owner, int Taken, int Room, string Units)? _lastSeats;
+  private (Vector2I City, int Owner, Edition People, int Taken, int Room, string Units)? _lastSeats;
   private Vector2I _home;
   private Button _factsToggle = null!;
   private Button _underToggle = null!;
@@ -55,11 +55,11 @@ public partial class GameHud {
   private ulong _hoverSince;
 
   /// <summary>Everything that decides which cards are on the table: they are dealt again only when it changes.</summary>
-  private sealed record Hand(Vector2I Position, bool Ground, bool Playing, int Stars, bool Captures, bool CapturesLater,
+  private sealed record Hand(Vector2I Position, bool Ground, bool Playing, Edition People, int Stars, bool Captures, bool CapturesLater,
     int Reward, IReadOnlyList<BuildOption> Builds, IReadOnlyList<TrainOption> Trains, IReadOnlyList<TileActionOption> Actions) {
     public bool Equals(Hand? other) => other != null &&
-      (Position, Ground, Playing, Stars, Captures, CapturesLater, Reward) ==
-      (other.Position, other.Ground, other.Playing, other.Stars, other.Captures, other.CapturesLater, other.Reward) &&
+      (Position, Ground, Playing, People, Stars, Captures, CapturesLater, Reward) ==
+      (other.Position, other.Ground, other.Playing, other.People, other.Stars, other.Captures, other.CapturesLater, other.Reward) &&
       Builds.SequenceEqual(other.Builds) && Trains.SequenceEqual(other.Trains) && Actions.SequenceEqual(other.Actions);
 
     public override int GetHashCode() => HashCode.Combine(Position, Ground, Stars, Builds.Count, Trains.Count, Actions.Count);
@@ -287,7 +287,8 @@ public partial class GameHud {
   private void ShowSeats(ClientGameState state, Vector2I pos, CityData city, Color color) {
     var units = state.UnitsFrom(pos).ConvertAll(unit => (At: unit, state.Troops[unit].Type, Tip: $"{state.UnitNameAt(unit)} {state.Troops[unit].Hp}/{state.MaxHpAt(unit)}"));
     var (taken, room) = (Math.Max(units.Count, city.Troops), Training.CapacityOf(city));
-    var row = (pos, city.Owner, taken, room, string.Join('\n', units));
+    var people = state.EditionOf((uint)city.Owner);
+    var row = (pos, city.Owner, people, taken, room, string.Join('\n', units));
     if (_lastSeats == row) return;
     ClearSeats();
     _lastSeats = row;
@@ -296,7 +297,7 @@ public partial class GameHud {
     foreach (var (unit, type, tip) in units) {
       var seat = Ui.Button("", "QuietButton", () => OnTilePicked?.Invoke(unit, false), tooltip: tip);
       foreach (var look in (string[])["normal", "hover", "pressed", "hover_pressed"]) seat.AddThemeStyleboxOverride(look, SeatBox(look, 0f));
-      seat.Dress(PortraitStudio.Unit(type, state.EditionOf((uint)city.Owner), color), Mathf.RoundToInt(side));
+      seat.Dress(PortraitStudio.Unit(type, people, color), Mathf.RoundToInt(side));
       seat.IconAlignment = HorizontalAlignment.Center;
       seat.CustomMinimumSize = new Vector2(side, side);
       _seats.AddChild(seat);
@@ -471,7 +472,7 @@ public partial class GameHud {
     var city = state.GetCityAt(pos);
     var reward = ground && state.IsMyTurn && city is { } mine && mine.Owner == (int)state.MyPlayerId ? mine.PendingRewardLevel : 0;
     var trainOptions = ground ? state.GetTrainOptions(pos) : [];
-    var hand = new Hand(pos, ground, state.IsMyTurn, state.MyPlayer?.Stars ?? 0,
+    var hand = new Hand(pos, ground, state.IsMyTurn, state.EditionOf(state.MyPlayerId), state.MyPlayer?.Stars ?? 0,
       !ground && state.CanCaptureAt(pos), !ground && state.CanCaptureLater(pos), reward,
       ground ? state.GetBuildOptions(pos).Where(o => o.Available || OnlyStarsMissing(o.DisabledReason)).OrderByDescending(o => o.Available).ToList() : [],
       trainOptions.Where(o => o.Available || OnlyStarsMissing(o.DisabledReason)).OrderByDescending(o => o.Available).ToList(),
@@ -506,7 +507,7 @@ public partial class GameHud {
   private readonly struct Deck(GameHud hud, ClientGameState state, Hand hand) {
     private readonly TribeType _biome = state.Grid[hand.Position].Biome;
     private readonly TribeType _tribe = state.TribeOf(state.MyPlayerId);
-    private readonly Edition _edition = state.EditionOf(state.MyPlayerId);
+    private readonly Edition _edition = hand.People;
     private readonly Color _color = state.ColorOf(state.MyPlayerId);
 
     /// <param name="room">How much of it there is next to the sheet: from the last card on, they slide.</param>

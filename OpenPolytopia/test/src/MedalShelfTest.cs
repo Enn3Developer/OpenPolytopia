@@ -217,6 +217,26 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
     All<Label>(lobby).ShouldContain(label => label.Text == $"2 / {MedalCatalog.All.Count}");
   });
 
+  /// <summary>Whoever sits down at the same computer has a shelf and keys of their own.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestSomebodyElsesKeysAreNoneOfMyBusiness() => await WithLobby(async (network, _, server) => {
+    await Expect<GetMedalsPacket>(server);
+    await server.SendAsync(new MedalsPacket { Medals = [Earned(Editions.KeyOf(TribeType.Bardur), isNew: true)], Matches = 1 });
+    await Until(() => WorkbenchWindow.HasNews(network.Medals), "Something is knocking on her workbench");
+    while (server.Take<GetMedalsPacket>() != null) { }
+    await server.SendAsync(new SatDownPacket { GameId = 0, AccountId = DARIO, Name = "Dario" });
+    await Expect<GetMedalsPacket>(server);
+    network.Medals.ShouldBeNull("And not on his");
+    await server.SendAsync(new MedalsPacket { Matches = 3 });
+    await Until(() => network.Medals != null, "He has a shelf, too");
+    // Nobody has changed places: there is nothing to forget.
+    await server.SendAsync(new SatDownPacket { GameId = 0, AccountId = DARIO, Name = "Dario" });
+    await server.SendAsync(new HeadToHeadPacket { Versus = [new HeadToHead { AccountId = ME, Won = 1, Lost = 2 }] });
+    await Until(() => network.Against(ME) != null, "The last thing that has come in");
+    network.Medals!.Matches.ShouldBe(3u);
+    server.Take<GetMedalsPacket>().ShouldBeNull();
+  });
+
   [Test, Timeout(40_000)]
   public async Task TestATableRemembersWhoBeatsWhom() => await WithLobby(async (_, lobby, server) => {
     var table = new LobbyData { Id = 7, Name = "The League of Sore Winners", MaxPlayers = 3, WorldSize = 14 };

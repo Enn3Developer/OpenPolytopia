@@ -13,6 +13,7 @@ public readonly record struct Edition(TribeType Tribe, bool IsSpecial = false) {
   public static implicit operator Edition(TribeType tribe) => new(tribe);
   public static Edition Of(GamePlayerData player) => new((TribeType)player.Tribe, player.Kit);
   public static Edition Of(LobbyPlayerData player) => new((TribeType)player.Tribe, player.Kit);
+  public static Edition Of(GamePlayerInfo player) => new((TribeType)player.Tribe, player.Kit);
   public static Edition Of(ReplayPlayerMeta player) => new((TribeType)player.Tribe, player.Kit);
 
   /// <summary>What its head, its hall and its houses are called, and the folder with its bodies.</summary>

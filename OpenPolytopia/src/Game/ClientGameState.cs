@@ -541,6 +541,8 @@ public partial class ClientGameState : IMatch {
 
   /// <summary>Which pieces a player has.</summary>
   public Edition EditionOf(uint playerId) => GetPlayer(playerId) is { } player ? Edition.Of(player) : TribeType.Imperius;
+  /// <summary>How people live in a city. Whoever takes one from somebody else takes it as it is; at home they live the way they always did.</summary>
+  public Edition EditionOf(Tile city) => EditionOf((uint)city.Owner) is var owner && owner.Tribe == city.Biome ? owner : city.Biome;
 
   public TribeType TribeOf(uint playerId) =>
     GetPlayer(playerId) is { } player ? (TribeType)player.Tribe : TribeType.Imperius;

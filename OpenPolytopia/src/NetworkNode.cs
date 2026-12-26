@@ -264,10 +264,17 @@ public partial class NetworkNode : Node {
     });
     On<MissedPacket>(p => _gathering = new MissedNews(p.GameId, p.Count));
     On<SatDownPacket>(p => {
+      var isSomebodyElse = p.AccountId != _accountId;
       _owner ??= (_accountId, _accountName);
       (_accountId, _accountName) = (p.AccountId, p.Name);
       if (_accountId == _owner.Value.AccountId) _owner = null;
       if (_profile is { } host && MySet.SitDown(_owner == null ? host : host with { Name = p.Name }, p.Kit, p.KitChangedAt) is { } painted) SendKit(painted.Kit, painted.ChangedAt);
+      if (isSomebodyElse) {
+        // They have keys of their own, and other people to settle a score with.
+        _medals = null;
+        _versus.Clear();
+        RequestMedals();
+      }
       OnSatDown?.Invoke(p.GameId);
     });
     On<MatchHistoryPacket>(p => MatchHistoryReceived?.Invoke(p));

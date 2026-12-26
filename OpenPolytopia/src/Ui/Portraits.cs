@@ -113,8 +113,8 @@ internal static class Portraits {
   };
 
   /// <summary>A town of the given level, on its square.</summary>
-  public static Texture2D City(TribeType biome, Color color, int level, bool wall) {
-    var land = ModelLibrary.TribeFile(biome);
+  public static Texture2D City(Edition people, Color color, int level, bool wall) {
+    var land = people.File;
     var houses = Mathf.Clamp(level, 1, 4);
     (float, float)[] lots = [(0.24f, -0.27f), (-0.27f, 0.24f), (0.27f, 0.10f), (0.10f, 0.29f)];
     return PortraitStudio.Scene($"city/{land}/{color.ToHtml()}/{houses}/{wall}", models => {
@@ -134,7 +134,7 @@ internal static class Portraits {
     var color = state.ColorOf((uint)tile.Owner);
     if (tile.Kind == TileKind.Village) {
       return state.GetCityAt(pos) is { Level: > 0 } city
-        ? City(tile.Biome, state.ColorOf((uint)city.Owner), city.Level, city.Wall)
+        ? City(state.EditionOf(tile), state.ColorOf((uint)city.Owner), city.Level, city.Wall)
         : PortraitStudio.Model("buildings/village", color);
     }
     if (Construction.TypeAt(state, pos) is { } building) return Building(building, tile.Biome, color, Math.Max(1, BoardRenderer.LevelAt(state, pos)));

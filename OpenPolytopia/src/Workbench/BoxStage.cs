@@ -84,7 +84,7 @@ internal sealed partial class BoxStage : TinyStage {
     if (Current is { } now && now.Tribe == edition.Tribe && (now.IsOpening || (now.State == BoxState.Open) == (state == BoxState.Open))) {
       if (!now.IsOpening) now.State = state;
       now.Wear(edition);
-      Wake();
+      Start();
       return;
     }
     Current?.Leave();
@@ -94,15 +94,23 @@ internal sealed partial class BoxStage : TinyStage {
     if (_disc == null) return;
     next.Build();
     LookUp();
-    Wake();
+    Start();
   }
 
-  /// <summary>Turns the key.</summary>
-  public void Open() {
-    if (Current is not { State: BoxState.Ready, IsBusy: false } box) return;
+  /// <summary>Something begins to move. Whatever has just been put there goes to its place, or out of sight, before anybody can see it.</summary>
+  private void Start() {
+    Wake();
+    Arrange();
+  }
+
+  /// <summary>Turns the key. If the box is still on its way down, it waits for it next to the lock.</summary>
+  /// <returns>Whether there is a lock for it.</returns>
+  public bool Open() {
+    if (Current is not { State: BoxState.Ready, IsOpening: false } box) return false;
     box.Unlock();
     LookUp();
-    Wake();
+    Start();
+    return true;
   }
 
   /// <summary>Somebody touches what is on the table.</summary>
@@ -179,6 +187,8 @@ internal sealed partial class BoxStage : TinyStage {
     /// <summary>Since when it is being opened.</summary>
     private float? _opening;
     private float _patience = IMPATIENCE * 0.6f, _leaves = -1f;
+    /// <summary>How high it was when somebody took it away.</summary>
+    private float _height;
     private int _knocks;
     private Vector3 _hang;
     private readonly TroopType[] _front = Cast(edition.Tribe, inFront: true), _back = Cast(edition.Tribe, inFront: false);
@@ -192,7 +202,7 @@ internal sealed partial class BoxStage : TinyStage {
     /// <summary>How far it has come, in seconds; null when it's there.</summary>
     public float? Arrives { get; init; }
     private float? _coming;
-    public bool HasLeft => _leaves * LIFT > DROP_FROM;
+    public bool HasLeft => _leaves >= 0f && Height >= DROP_FROM;
     public bool IsOpening => _opening != null;
     public bool IsBusy => IsOpening || _coming != null || _leaves >= 0f;
 
@@ -202,7 +212,15 @@ internal sealed partial class BoxStage : TinyStage {
       return [.. Enum.GetValues<TroopType>().Where(type => type != TroopType.Segment && _people.Contains(type) == inFront && troops.IsRegistered(type) && troops.BelongsTo(tribe, type)).OrderBy(ModelLibrary.IsNavalUnit)];
     }
 
-    public void Leave() => _leaves = 0f;
+    /// <summary>How far above the table it is.</summary>
+    private float Height => _leaves >= 0f ? _height + (LIFT * _leaves) : _coming is { } falling ? DROP_FROM * (1f - Mathf.Pow(Mathf.Max(0f, falling) / DROP, 2f)) : 0f;
+
+    /// <summary>Wherever it is, somebody takes it away. If it's still locked it stays locked.</summary>
+    public void Leave() {
+      (_height, _coming, _leaves) = (Height, null, 0f);
+      if (State != BoxState.Open) _opening = null;
+    }
+
     public void Remove() {
       foreach (var node in (Node3D[])[_floor, .. _sides, _lid, _bust, _lock, _shackle, _key]) node.QueueFree();
       foreach (var figure in _figures) figure.Node.QueueFree();
@@ -258,9 +276,11 @@ internal sealed partial class BoxStage : TinyStage {
     }
 
     public void Wear(Edition look) {
-      if (State != BoxState.Open) return;
+      if (look == _look) return;
       _look = look;
-      for (var i = 0; i < _figures.Count; i++) _figures[i].Turn(look, _shown, i * 0.10f);
+      // As long as it's closed, nobody sees who changes in there.
+      if (State != BoxState.Open) _figures.ForEach(figure => figure.Dress(look, _shown));
+      else for (var i = 0; i < _figures.Count; i++) _figures[i].Turn(look, _shown, i * 0.10f);
     }
 
     /// <summary>Somebody has knocked on it. If it's open the next two come by, and are glad to be out.</summary>
@@ -292,7 +312,7 @@ internal sealed partial class BoxStage : TinyStage {
       }
       if (_leaves >= 0f) _leaves += delta;
       if (State == BoxState.Ready && !IsBusy) Fidget(delta);
-      if (_opening is { } time) Open(time, _opening.Value + delta, delta);
+      if (_opening is { } time && _coming == null) Open(time, time + delta, delta);
       else if (_parade is { } since) March(since, delta);
       _squash.Move(delta);
       _rock.Move(delta);
@@ -387,8 +407,7 @@ internal sealed partial class BoxStage : TinyStage {
     // Where everything is -------------------------------------------------------------------------------------------------------------
 
     public void Pose(Transform3D table) {
-      if (_coming is { } falling) table = table.Translated(new Vector3(0f, DROP_FROM * (1f - Mathf.Pow(Mathf.Max(0f, falling) / DROP, 2f)), 0f));
-      else if (_leaves > 0f) table = table.Translated(new Vector3(0f, LIFT * _leaves, 0f)).RotatedLocal(Vector3.Back, _leaves * 0.5f);
+      if (Height > 0f) table = table.Translated(new Vector3(0f, Height, 0f)).RotatedLocal(Vector3.Back, Mathf.Max(0f, _leaves) * 0.5f);
       var (wide, tall) = (1f + (0.05f * _squash.Value), 1f - (0.09f * _squash.Value));
       // It rocks on its lower edges, and never goes through the disc.
       var tilt = _rock.Value * 0.10f;

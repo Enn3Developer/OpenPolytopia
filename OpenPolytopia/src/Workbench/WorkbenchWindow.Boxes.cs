@@ -29,9 +29,12 @@ internal sealed partial class WorkbenchWindow {
   internal Func<MedalsPacket?> Keys { get; init; } = () => NetworkNode.Instance?.Medals;
 
   /// <summary>Whether somebody has a key that they haven't tried yet.</summary>
-  public static bool HasNews(MedalsPacket? shelf) => shelf?.Medals.Exists(medal => medal.IsNew && Editions.IsKey(medal.Medal)) == true;
+  public static bool HasNews(MedalsPacket? shelf) => shelf?.Medals.Exists(medal => Editions.IsKey(medal.Medal) && IsUnused(medal)) == true;
 
-  private BoxState StateOf(TribeType tribe) => Keys()?.Medals.Find(medal => medal.Medal == Editions.KeyOf(tribe)) switch { null => BoxState.Locked, { IsNew: true } => BoxState.Ready, _ => BoxState.Open };
+  /// <summary>Whoever plays with what was in a box has turned its key, even if the server hasn't heard about it yet.</summary>
+  private static bool IsUnused(MedalEntry key) => key.IsNew && !MySet.Kit.IsSpecial(Editions.TribeOf(key.Medal));
+
+  private BoxState StateOf(TribeType tribe) => Keys()?.Medals.Find(medal => medal.Medal == Editions.KeyOf(tribe)) is not { } key ? BoxState.Locked : IsUnused(key) ? BoxState.Ready : BoxState.Open;
 
   private void ListenAboutKeys() {
     if (NetworkNode.Instance is { } network) network.OnMedals += OnKeys;
@@ -53,7 +56,10 @@ internal sealed partial class WorkbenchWindow {
     var shelf = Shelf(BOXES_IN_A_ROW, 5);
     _places.Clear();
     foreach (var tribe in Enum.GetValues<TribeType>()) {
-      var button = Thing(TechCatalog.TribeName(tribe), new Vector2(HEAD + 2f, HEAD + 6f), () => HeadOf(tribe), HEAD - 8f, () => _picked == tribe, () => Pick(tribe));
+      var button = Thing(TechCatalog.TribeName(tribe), new Vector2(HEAD + 2f, HEAD + 6f), () => HeadOf(tribe), HEAD - 8f, () => _picked == tribe, () => {
+        // Nobody walks away from a box in the middle of it.
+        if (!_isOpening) Pick(tribe);
+      });
       var key = Ui.Picture(PortraitStudio.Model("medals/key", Colors.White, 45f, -6f), 25f, 25f);
       button.AddChild(key);
       key.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
@@ -78,9 +84,17 @@ internal sealed partial class WorkbenchWindow {
       place.Head.SelfModulate = isOpen ? Colors.White : new Color(0f, 0f, 0f, 0.26f);
       place.Key.Visible = StateOf(place.Tribe) == BoxState.Ready;
     }
-    Ui.Clear(_leaflet);
-    _leaflet.AddChild(state == BoxState.Open ? Leaflet(tribe) : RiddleOf(tribe, state == BoxState.Ready));
+    LayOut(state);
     Mark();
+  }
+
+  /// <summary>Puts below the shelf what there is to read about the box on the table.</summary>
+  private void LayOut(BoxState state) {
+    Ui.Clear(_leaflet);
+    // What was on the leaflet before has gone with it: only the shelf stays.
+    _things.RemoveRange(_places.Count, _things.Count - _places.Count);
+    _pictures.RemoveRange(_places.Count, _pictures.Count - _places.Count);
+    _leaflet.AddChild(state == BoxState.Open ? Leaflet(_picked) : RiddleOf(_picked, state == BoxState.Ready));
   }
 
   private Control RiddleOf(TribeType tribe, bool hasKey) {
@@ -124,12 +138,10 @@ internal sealed partial class WorkbenchWindow {
 
   private void TurnTheKey() {
     if (_isOpening || _box == null || StateOf(_picked) != BoxState.Ready) return;
-    _isOpening = true;
     // Whoever has waited for it that long wants to play with it.
     _box.Show(new Edition(_picked, true), BoxState.Ready, MySet.Kit, MySet.Color);
-    _box.Open();
-    Ui.Clear(_leaflet);
-    _leaflet.AddChild(RiddleOf(_picked, hasKey: true));
+    _isOpening = _box.Open();
+    LayOut(BoxState.Ready);
   }
 
   private void OnBoxOpened() {
