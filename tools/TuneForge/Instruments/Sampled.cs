@@ -69,6 +69,16 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
   /// their time.
   /// </summary>
   public Func<int, double>? Sustain { get; init; }
+  /// <summary>
+  /// How much sooner the overtones of a string die than the string itself, 1 being silk. Some recordings are over in a moment and
+  /// go on as a few turns of the string, always the same ones: without this, all that is left of a long note is a buzzer.
+  /// </summary>
+  public double Mellow { get; init; }
+  /// <summary>
+  /// Seconds after which a string that somebody puts a finger on is silent, when the recording takes its time instead; 0 to leave
+  /// it at that. A string is also stopped by whoever plucks it again, or pushes it a tone up or down from there.
+  /// </summary>
+  public double Hush { get; init; }
   /// <summary>Which of two microphones to listen to, for what was recorded with a pair: -1 the left one, 1 the right one.</summary>
   public int Side { get; init; } = -1;
 
@@ -78,12 +88,13 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
   public override Instrument Seated(int index, int players) =>
     new Sampled(font, program, bank) {
       Ties = Ties, Tremble = Tremble, Swell = Swell, Lean = Lean, Bloom = Bloom, Early = Early, IsKit = IsKit, Borrow = Borrow, Shade = Shade, Slim = Slim,
-      Push = Push, Air = Air, Sustain = Sustain, Glide = Glide, Whim = Whim, Breath = Breath, Crowd = Crowd, Muffle = Muffle, Side = index * 2 < players ? -1 : 1,
+      Push = Push, Air = Air, Sustain = Sustain, Glide = Glide, Whim = Whim, Breath = Breath, Crowd = Crowd, Muffle = Muffle, Mellow = Mellow, Hush = Hush, Side = index * 2 < players ? -1 : 1,
     };
 
   public override void Play(IReadOnlyList<Note> notes, float[] buffer, bool loops, Dice dice) {
     var regions = font.Find(bank, program);
     var ordered = notes.OrderBy(n => n.Start).ToArray();
+    if (Hush > 0) ordered = Hushed(ordered);
     var repeats = new Dictionary<int, int>();
     var levels = Levels(regions, ordered);
     var voices = new List<(Region Region, Note Note, int Key, int Force, bool IsTied, double Leaves, double Level, Dice Dice)>();
@@ -121,6 +132,14 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
     if (Slim > 0) Sound.Pass(buffer, loops, Filter.Peak(280, 0.7, -Slim).Next);
     if (Push > 0) Bend(buffer, loops);
   }
+
+  /// <summary>Lets every note go as soon as its string is needed again, by itself or by a neighbor.</summary>
+  private static Note[] Hushed(Note[] notes) => [.. notes.Select((note, i) => {
+    const double together = 0.03;
+    var end = note.Start + note.Length;
+    var next = Array.FindIndex(notes, i + 1, n => n.Start < end && n.Start > note.Start + together && Math.Abs(n.Pitch - note.Pitch) < 2.5);
+    return next < 0 ? note : note with { Length = Math.Max(0.05, notes[next].Start + 0.01 - note.Start) };
+  })];
 
   /// <summary>
   /// The recordings of a font are not equally loud, and a player who hits one string twice as hard as the next sounds like a
@@ -163,6 +182,7 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
 
   private float[] Sing(Region region, Note note, int key, int force, bool isTied, double leaves, Dice dice) {
     var settings = region.For(key, force);
+    if (Hush > 0) settings[Region.VOLUME + 5] = Math.Min(settings[Region.VOLUME + 5], (int)(1200 * Math.Log2(Hush)));
     var sound = region.Sound;
     var (start, end) = (settings[Region.START] + (settings[Region.START_FAR] << 15), sound.Wave.Length + settings[Region.END] + (settings[Region.END_FAR] << 15));
     var loopStart = sound.LoopStart + settings[Region.LOOP_START] + (settings[Region.LOOP_START_FAR] << 15);
@@ -197,6 +217,8 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
     var kept = Sustain?.Invoke(key) ?? 0;
     var loudness = Math.Pow(10, -Math.Max(0, settings[Region.ATTENUATION]) / 200.0);
     var (gain, ratio) = (0.0, 1.0);
+    // What is lost grows with the time and with the square of the frequency, as in a real string; high strings are thinner.
+    var (silk, near, far) = (Mellow > 0 ? 1400 / Mellow * Math.Pow(Sound.Hertz(note.Pitch) / 440, 0.4) : 0, 0.0, 0.0);
     for (var i = 0; i < length; i += BLOCK) {
       var t = (double)i / Sound.RATE;
       var (level, move) = (volume.Decibels(t), shape.Height(t));
@@ -226,6 +248,8 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
       var strength = Math.Clamp(note.Force * breath * Math.Min(1, t / 0.12), 0, 1.2);
       var open = 1 - Math.Exp(-2 * Math.PI * (700 + (6500 * Math.Pow(strength, 1.6))) / Sound.RATE);
 
+      var passes = Mellow > 0 ? 1 - Math.Exp(-2 * Math.PI * Math.Min(16000, silk / Math.Sqrt(Math.Max(t, 1e-4))) / Sound.RATE) : 1;
+
       if (repeats && mode == 3 && t >= note.Length) {
         // Some recordings go round only while the key is down, and end the way they really did.
         repeats = false;
@@ -236,6 +260,11 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
         var value = Interpolator.Read(sound.Wave, at, ratio, loopStart, repeats ? loopEnd : 0);
         if (!isOpen) value = filter.Next(value);
         if (air != null) value += air.Next(dice.Spread(1)) * Breath * (0.5 + Math.Max(0, 0.4 - t));
+        if (Mellow > 0) {
+          near += (value - near) * passes;
+          far += (near - far) * passes;
+          value = far;
+        }
         dull += (value - dull) * open;
         result[i + k] = (float)((value + ((dull - value) * Bloom)) * (gain + ((target - gain) * (k + 1) / BLOCK)));
         at += ratio;

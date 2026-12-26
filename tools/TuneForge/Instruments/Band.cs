@@ -56,6 +56,12 @@ public sealed class Band(SoundFont font) {
 
   /// <summary>A long zither. Whoever plays it pushes the strings behind the bridge, slowly enough to hear them give in.</summary>
   public Voice Koto() => new(107, 0, new Sampled(font, 107) { Glide = 0.2, Sustain = _ => 8, Shade = 4200 });
+  /// <summary>
+  /// The same zither for who has the whole tune to carry: its strings are of silk. Its recordings last a third of a second at
+  /// most, and then repeat a few turns of the string for as long as one likes.
+  /// </summary>
+  public Voice SilkKoto() => new(107, 0, new Sampled(font, 107) { Glide = 0.2, Sustain = _ => 8, Shade = 4200, Mellow = 1.3, Whim = 0.4, Hush = 0.8 });
+  public Voice SilkShamisen() => new(106, 0, new Sampled(font, 106) { Glide = 0.09, Shade = 3600, Mellow = 1, Hush = 0.8 });
   public Voice Shamisen() => new(106, 0, new Sampled(font, 106) { Glide = 0.09, Shade = 5000 });
   /// <summary>
   /// A lute without frets and with double strings: it is a nylon guitar, whose fingers are allowed to slip. Two players on it

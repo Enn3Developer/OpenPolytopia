@@ -20,7 +20,7 @@ public static class XinXi {
   private const string SWORDS_LATER = "E5*2 (D5)E5/2 G5/2 A5 | G5*1.5 E5/2? D5 B4/3>C5*0.6666667 | D5/2 E5/2 D5/2? C5/2 A4 G4 | (G4)A4*3 -";
 
   public static Tune Write(Band band) {
-    var tune = new Tune("Tea Before Swords", 82, 4, 34) { Seed = 101, Echo = 2.1, Loops = false, Tail = 3, Fermata = 1.4, Lilt = 0.02, Sway = 0.03, Light = 1, Even = 0.4, Human = 1.25 }
+    var tune = new Tune("Tea Before Swords", 82, 4, 34) { Seed = 101, Echo = 2.1, Loops = false, Tail = 3, Fermata = 1.4, Lilt = 0.02, Sway = 0.03, Even = 0.4, Human = 1.25 }
       .Harmonize("""
         Am | Am |
         Am | Am7 | Fmaj7 | Dm7 | Am | C | G7sus4 | Am |
@@ -31,7 +31,7 @@ public static class XinXi {
       .Breathe(0.10, 3, 11, 19).Breathe(0.06, 7, 15, 31).Breathe(0.35, 27).Settle(32, 0.55)
       .Hurry((18, 1), (19, 1.16), (26, 1.2), (27, 0.98));
 
-    tune.Add(new Part("koto", band.Koto(), 4, new Seat(-0.3, 1.0), -21, 0.3) { Role = Role.Melody, Freedom = 1.6, Pulse = 0.06, Grace = 0.075, Pedal = 0.8 })
+    tune.Add(new Part("koto", band.SilkKoto(), 4, new Seat(-0.3, 1.0), -21, 0.3) { Role = Role.Melody, Freedom = 1.6, Pulse = 0.06, Grace = 0.075, Pedal = 0.8 })
       .Play(1, "[A3 E4]*1.5! A5..A3*1.5? - | E5*1.2 E5*0.8? D5*0.6? E5*0.4? D5*0.3? E5*0.2? -/2", 0.85, SCALE)
       .Play(3, TEA_FIRST).Play(7, SWORDS_LATER)
       // While the bow sings it only fills the pauses.
@@ -41,7 +41,7 @@ public static class XinXi {
       .Play(27, SECOND_CUP, 0.8).Play(31, "E5*2 (D5)E5/2 G5/2 A5 | G5*1.5 E5/2? D5 B4/3>C5*0.6666667 | D5/2 E5/2 D5/2? C5/2 A4 G4 | (G4)A4*4", 0.9)
       .Swell((1, 0.6), (3, 0.58), (6, 0.66), (8, 0.74), (10, 0.58), (11, 0.5), (18, 0.58), (19, 0.66), (22, 0.62), (23, 0.72), (25, 0.78), (26, 0.76), (27, 0.5), (32, 0.6), (35, 0.42));
 
-    tune.Add(new Part("koto, low strings", band.Koto(), 4, new Seat(0.55, 1.2), -26, 0.26) { Pulse = 0.16, Freedom = 1.25 })
+    tune.Add(new Part("koto, low strings", band.SilkKoto(), 4, new Seat(0.55, 1.2), -26, 0.26) { Pulse = 0.16, Freedom = 1.25 })
       .Play(2, "A2*4", 0.8)
       .Pick(3, 2, "1 . . 3 2 . 4 . | 1 . . 3 . 2 . 4?", $"{AM} | {AM7} | {FMAJ7} | {DM7} | {AM} | {C} | {G7SUS} | {AM}")
       .Pick(11, 2, "1 3 4 5 4 3 2 3? | 1 3 4 5 4 3 . .", $"{DM7} | {AM7} | F2 C3 F3 A3 C4 | {C} | {DM7} | {FMAJ7} | {EM7} | {E7SUS}")
@@ -58,7 +58,7 @@ public static class XinXi {
 
     // The swords.
     const string cut = "A3/2! E4/4 E4/4 A3/2 C4/2 D4/2! E4/4? E4/4? C4/2 A3/2";
-    tune.Add(new Part("shamisen", band.Shamisen(), 4, new Seat(-1.1, 1.4), -27, 0.24) { Role = Role.Bass, Pulse = 0.22 })
+    tune.Add(new Part("shamisen", band.SilkShamisen(), 4, new Seat(-1.1, 1.4), -27, 0.24) { Role = Role.Bass, Pulse = 0.22 })
       .Play(18, "-*2 E3/2? E3/2 E3/4 E3/4 E3/2", 0.8)
       .Play(19, $"{cut} | F3/2! C4/4 C4/4 F3/2 A3/2 C4/2! D4/4? D4/4? C4/2 A3/2 | D3/2! A3/4 A3/4 D4/2 F4/2 A3/2! D4/4? D4/4? C4/2 A3/2 | E3/2! B3/4 B3/4 E4/2 D4/2 B3/2! D4/4? D4/4? B3/2 G3/2")
       .Play(23, $"{cut} | F3/2! C4/4 C4/4 F3/2 A3/2 C4/2! D4/4? D4/4? C4/2 A3/2 | D3/2! A3/4 A3/4 D4/2 F4/2 A3/2! D4/4? D4/4? C4/2 A3/2 | [E3 B3 E4]*1.5! -*2.5")
