@@ -371,6 +371,9 @@ public class TableTest(Node testScene) : TestClass(testScene) {
       House.Has(House.ALL, rule.Rule).ShouldBeTrue();
     }
     Lobby.HOUSE_RULES.Select(rule => rule.Rule).Aggregate((a, b) => a | b).ShouldBe(House.ALL, "Every rule has a card");
+    // Whatever is written on a card stays on it.
+    bool Fits(HouseRules rule) => Card(rule).GetGlobalRect() is var card && All<Label>(Card(rule)).All(label => card.Grow(-12f).Encloses(label.GetGlobalRect()) && label.GetVisibleLineCount() == label.GetLineCount());
+    await Until(() => Lobby.HOUSE_RULES.All(rule => Fits(rule.Rule)), "The words have to fit on their card");
     Card(HouseRules.SpecialDelivery).EmitSignal(BaseButton.SignalName.Pressed);
     (await Expect<ChangeLobbyPacket>(server)).House.ShouldBe((uint)HouseRules.SpecialDelivery);
     Card(HouseRules.Fireworks).EmitSignal(BaseButton.SignalName.Pressed);

@@ -21,10 +21,10 @@ public partial class Lobby {
     new(HouseRules.FindersKeepers, "Finders Keepers", "Defeated enemies don't die. They join you on the spot at half health.", color => PortraitStudio.Model("table/meeples", color, 0f, -34f)),
     new(HouseRules.SpecialDelivery, "Special Delivery", $"A parcel drops every {House.POST} turns; all see where. Reach it, open it, keep it.", color => PortraitStudio.Model("table/delivery", color, 30f, -30f)),
     new(HouseRules.BigBrother, "Heavy Company", "Every side starts with its biggest unit already waiting by the capital.", color => PortraitStudio.Unit(TroopType.Giant, TribeType.Imperius, color)),
-    new(HouseRules.Checkmate, "Checkmate", "Lose your capital and you're out, however many other cities you hold.", _ => PortraitStudio.Token("crown")),
+    new(HouseRules.Checkmate, "Checkmate", "Lose your capital and you're out, other cities or not.", _ => PortraitStudio.Token("crown")),
   ];
   internal const string BY_THE_BOOK = "By the book", HOUSE_NOTE = "House-rule matches are just for fun: no medals or rankings";
-  private const float RULE_WIDTH = 206f, RULE_HEIGHT = 196f;
+  private const float RULE_WIDTH = 218f, RULE_HEIGHT = 224f;
 
   private readonly Dictionary<HouseRules, Button> _ruleCards = [];
   private Control _house = null!;

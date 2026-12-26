@@ -111,7 +111,7 @@ public partial class BoardRenderer {
   }
 
   /// <summary>How large a parcel is on a tile, compared with the one that somebody finds on their doormat.</summary>
-  private const float PARCEL = 0.9f;
+  private const float PARCEL = 0.32f;
 
   /// <summary>In the mountains a ruin lies on the ledge in front of the rock, or beside it when a piece needs the ledge.</summary>
   private void BuildRuin(in Site site) {
