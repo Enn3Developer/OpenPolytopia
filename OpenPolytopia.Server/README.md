@@ -29,7 +29,7 @@ The first start upgrades the database to schema 7 by itself: lobbies and matches
 day a board of scores, and everybody a shelf for their medals. Matches in progress and open lobbies go on where they were. There is no way back: 0.3 refuses an
 upgraded database, so keep a backup.
 
-The protocol is `0.6.0`: clients of version 0.3 are refused at the handshake and have to be updated together with the server.
+The protocol is `0.5.0`: clients of version 0.3 are refused at the handshake and have to be updated together with the server.
 
 ### Updating from 0.1
 

@@ -53,6 +53,7 @@ public partial class Game : IMatch {
     var playerStates = new List<PlayerState>(players.Count);
     var playersById = new Dictionary<int, PlayerState>(players.Count);
     var turnIndexById = new Dictionary<int, int>(players.Count);
+    var house = settings?.House ?? HouseRules.None;
 
     for (var index = 0; index < players.Count; index++) {
       var player = players[index];
@@ -65,8 +66,9 @@ public partial class Game : IMatch {
       var tribe = tribeManager[player.Tribe] ??
         throw new ArgumentException($"tribe {player.Tribe} of player {player.Id} isn't registered", nameof(players));
 
-      var state = new PlayerState(player.Id, player.Tribe, tribe.StartingStars,
+      var state = new PlayerState(player.Id, player.Tribe, tribe.StartingStars + (house.Has(HouseRules.FullPockets) ? House.POCKET_MONEY : 0),
         techTreeDefinition.CreateTechTree(tribe), player.TeamId, player.BotDifficulty);
+      state.TechTree.IsCheap = house.Has(HouseRules.CheapLessons);
       _startingUnitByTribe[player.Tribe] = tribe.StartingUnit;
       _startingLevelByTribe[player.Tribe] = tribe.StartingLevel;
       playerStates.Add(state);

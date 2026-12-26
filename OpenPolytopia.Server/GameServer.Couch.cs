@@ -27,7 +27,7 @@ public partial class GameServer {
       else if (await Task.Run(() => _store.Meet(p.Name, password)) is { } friend) {
         if (lobby[friend.Id] == null) LobbyManager.MakeRoom(lobby);
         result = _lobbyManager.JoinLobby(p.LobbyId, new LobbyPlayerData {
-          PlayerId = friend.Id, Name = friend.DisplayName, Tribe = _lobbyManager.FreeTribe(lobby, p.Tribe, PlayableTribes()), Ready = true
+          PlayerId = friend.Id, Name = friend.DisplayName, Tribe = _lobbyManager.FreeTribe(lobby, p.Tribe, PlayableTribes()), Ready = true, Kit = KitOf(friend.Id).Kit
         });
       }
     }

@@ -44,6 +44,8 @@ public class LobbyManager {
       if (lobby.Id == 0 || lobby.Id > lastId || !_lobbies.TryAdd(lobby.Id, lobby))
         throw new InvalidDataException("Invalid persisted lobby id");
       if (lobby.Name.Length == 0) lobby.Name = NewName();
+      // Everybody at a table from before 0.5.0 gets some paint, too.
+      Paints.Settle(lobby.Players);
       // Teams used to be only a number next to each player.
       if (lobby.Teams == 0 && lobby.Players.Any(p => p.TeamId > 0)) lobby.Teams = Math.Max((byte)2, lobby.Players.Max(p => p.TeamId));
       foreach (var p in lobby.Players) {
@@ -68,8 +70,8 @@ public class LobbyManager {
   public LobbyActionResult CreateLobby(uint maxPlayers, uint worldSize, LobbyPlayerData creator,
     out LobbyData? lobby, uint timerMode = 1, uint gameMode = 0, uint mapType = 0,
     int mapSeed = 0, byte tribeDraftMode = 0, bool fogEnabled = true, bool allowSpectators = true,
-    bool spectatorDelay = false, byte teams = 0) {
-    if (!AreValidRules(maxPlayers, worldSize, timerMode, gameMode, mapType, tribeDraftMode, teams) || creator.TeamId > LobbyRules.MAX_TEAMS) {
+    bool spectatorDelay = false, byte teams = 0, HouseRules house = HouseRules.None) {
+    if (!house.IsValid() || !AreValidRules(maxPlayers, worldSize, timerMode, gameMode, mapType, tribeDraftMode, teams) || creator.TeamId > LobbyRules.MAX_TEAMS) {
       lobby = null;
       return LobbyActionResult.InvalidParameters;
     }
@@ -79,8 +81,9 @@ public class LobbyManager {
       TimerMode = timerMode, GameMode = gameMode, MapType = mapType,
       MapSeed = mapSeed, TribeDraftMode = tribeDraftMode, FogEnabled = fogEnabled,
       AllowSpectators = allowSpectators, SpectatorDelay = spectatorDelay,
-      Teams = teams > 0 || creator.TeamId == 0 ? teams : Math.Max((byte)2, creator.TeamId)
+      Teams = teams > 0 || creator.TeamId == 0 ? teams : Math.Max((byte)2, creator.TeamId), House = house
     };
+    Paints.Settle(lobby.Players);
     _lobbies.TryAdd(lobby.Id, lobby);
     return LobbyActionResult.Ok;
   }
@@ -97,15 +100,16 @@ public class LobbyManager {
     if (!TryGetHostedLobby(rules.LobbyId, requesterId, out var lobby, out var error)) return error;
     if (LobbyRules.IsValidWorldSize(rules.WorldSize) && lobby.PlayersCount > Math.Min(rules.MaxPlayers, LobbyRules.MaxPlayersFor(rules.WorldSize)))
       return LobbyActionResult.NoRoom;
-    if (!AreValidRules(rules.MaxPlayers, rules.WorldSize, rules.TimerMode, rules.GameMode, rules.MapType, rules.TribeDraftMode, rules.Teams))
+    if (!((HouseRules)rules.House).IsValid() || !AreValidRules(rules.MaxPlayers, rules.WorldSize, rules.TimerMode, rules.GameMode, rules.MapType, rules.TribeDraftMode, rules.Teams))
       return LobbyActionResult.InvalidParameters;
     if (rules.TribeDraftMode == UNIQUE_TRIBES && lobby.PlayersCount > validTribes.Count) return LobbyActionResult.NoRoom;
 
-    var same = (lobby.WorldSize, lobby.TimerMode, lobby.GameMode, lobby.MapType, lobby.MapSeed, lobby.TribeDraftMode, lobby.FogEnabled, lobby.AllowSpectators, lobby.Teams) ==
-               (rules.WorldSize, rules.TimerMode, rules.GameMode, rules.MapType, rules.MapSeed, rules.TribeDraftMode, rules.FogEnabled, rules.AllowSpectators, rules.Teams);
+    var same = (lobby.WorldSize, lobby.TimerMode, lobby.GameMode, lobby.MapType, lobby.MapSeed, lobby.TribeDraftMode, lobby.FogEnabled, lobby.AllowSpectators, lobby.Teams, (uint)lobby.House) ==
+               (rules.WorldSize, rules.TimerMode, rules.GameMode, rules.MapType, rules.MapSeed, rules.TribeDraftMode, rules.FogEnabled, rules.AllowSpectators, rules.Teams, rules.House);
     var (draft, teams) = (lobby.TribeDraftMode, lobby.Teams);
     (lobby.MaxPlayers, lobby.WorldSize, lobby.TimerMode, lobby.GameMode, lobby.MapType) = (rules.MaxPlayers, rules.WorldSize, rules.TimerMode, rules.GameMode, rules.MapType);
     (lobby.MapSeed, lobby.TribeDraftMode, lobby.FogEnabled, lobby.AllowSpectators, lobby.Teams) = (rules.MapSeed, rules.TribeDraftMode, rules.FogEnabled, rules.AllowSpectators, rules.Teams);
+    lobby.House = (HouseRules)rules.House;
     if (draft != lobby.TribeDraftMode) SettleTribes(lobby, validTribes);
     if (teams != lobby.Teams)
       for (var i = 0; i < lobby.Players.Count; i++) lobby.Players[i].TeamId = lobby.Teams == 0 ? (byte)0 : (byte)((i % lobby.Teams) + 1);
@@ -225,7 +229,38 @@ public class LobbyManager {
     if (lobby.Teams > 0 && player.TeamId == 0) player.TeamId = SmallestTeam(lobby);
     player.Online = true;
     lobby.Players.Add(player);
+    Paints.Settle(lobby.Players);
     return LobbyActionResult.Ok;
+  }
+
+  /// <summary>
+  /// Changes the pot of paint of somebody at a table: everybody does it for themselves, and the host for the bots, or for everybody at home. People
+  /// can't take it from each other, but a bot looks for another one.
+  /// </summary>
+  public LobbyActionResult SetPaint(ulong lobbyId, uint requesterId, uint playerId, byte paint) {
+    if (paint is 0 or > Paints.COUNT) return LobbyActionResult.InvalidParameters;
+    if (!TryGetOpenLobbyPlayer(lobbyId, playerId, out var lobby, out var player, out var error)) return error;
+    if (playerId != requesterId && (lobby.Host?.PlayerId != requesterId || !(player.IsBot || IsAtHome()))) return LobbyActionResult.NotHost;
+    if (lobby.Players.Any(other => other != player && (!other.IsBot || player.IsBot) && Paints.AreAlike(other.Paint, paint))) return LobbyActionResult.PaintTaken;
+    player.Paint = paint;
+    // Whoever has just chosen comes first, even before the people who sat down earlier: none of them has anything like it.
+    Paints.Settle(lobby.Players);
+    return LobbyActionResult.Ok;
+  }
+
+  /// <summary>
+  /// Somebody has painted their set again. Where they sit they get their new favorite, if nobody has taken it in the meantime. Returns the tables
+  /// that look different now.
+  /// </summary>
+  public List<LobbyData> Repaint(uint playerId, Kit kit) {
+    var tables = _lobbies.Take(lobby => lobby[playerId] != null && !lobby.Starting);
+    foreach (var lobby in tables) {
+      var player = lobby[playerId]!;
+      player.Kit = kit;
+      if (kit.Paint != 0 && !lobby.Players.Any(other => other != player && !other.IsBot && Paints.AreAlike(other.Paint, kit.Paint))) player.Paint = kit.Paint;
+      Paints.Settle(lobby.Players);
+    }
+    return tables;
   }
   /// <summary>The tribe that somebody has asked for if they can have it, or else one that nobody at the table plays.</summary>
   public uint FreeTribe(LobbyData lobby, uint wanted, IReadOnlyList<uint> validTribes) {
@@ -330,6 +365,8 @@ public class LobbyManager {
       BotDifficulty = difficulty,
       Online = true
     });
+    lobby[slotId]!.Kit = BotCast.KitOf(lobby[slotId]!.Name);
+    Paints.Settle(lobby.Players);
     botSlotId = slotId;
     PutInTeam(lobby, lobby[slotId]!, teamId);
     return LobbyActionResult.Ok;

@@ -51,6 +51,7 @@ public class MedalsTest {
     match.Tale[1]!.Left = false;
     Judge(match).ShouldBe([Medal.OutOfTheBox, Medal.CapitalGains, Medal.ChoppingBoard]);
     Judge(match with { Turns = 3 }).ShouldBeEmpty("It was over before it began");
+    Judge(match with { House = HouseRules.FullPockets }).ShouldBeEmpty("Whoever makes the rules shouldn't give the medals, too");
   }
 
   [Fact]
@@ -172,6 +173,26 @@ public class MedalsTest {
       store.SaveState(new() { CompletedMatches = [Match(++id, 1, Person(1, 1, tribe: (uint)tribe), Bot(2))] });
     }
     store.GetMedals(1, 0, false).Medals.ShouldContain(medal => medal.Medal == Medal.IdentityCrisis);
+  }
+
+  [Fact]
+  public void TestHouseRulesDontCount() {
+    using var db = new TempDatabase();
+    using var store = new ServerStore(db.Path);
+    for (var i = 1; i <= 2; i++) store.Register($"player_{i}", TestGames.PASSWORD);
+    var rich = Match(1, 1, Person(1, 1, score: 99000, tribe: 5), Person(2, 2, score: 40)) with { House = HouseRules.FullPockets | HouseRules.CheapLessons };
+    store.SaveState(new() { CompletedMatches = [rich] });
+    var shelf = store.GetMedals(1, 0, false);
+    (shelf.Medals.Count, shelf.Matches, shelf.Tribes.Count).ShouldBe((0, 0u, 0));
+    store.GetLeaderboard(0).ShouldBeEmpty();
+    var past = store.GetMatchHistory(1);
+    (past.Matches.ShouldHaveSingleItem().IsRanked, past.HighestScore, past.Wins).ShouldBe((false, 0, 1u), "It has been played, though, and won");
+    store.GetHeadToHead(1, [2]).Select(v => (v.Won, v.Lost)).ShouldBe([(1u, 0u)], "The two of them had the same coins");
+
+    store.SaveState(new() { CompletedMatches = [Match(2, 1, Person(1, 1, score: 1200, tribe: 5), Person(2, 2, score: 40))] });
+    shelf = store.GetMedals(1, 0, false);
+    (shelf.Matches, shelf.Tribes.ShouldHaveSingleItem().Wins).ShouldBe((1u, 1u));
+    store.GetLeaderboard(0).Select(e => (e.Name, e.HighestScore, e.Wins)).ShouldBe([("player_1", 1200, 1u), ("player_2", 40, 0u)]);
   }
 
   [Fact]

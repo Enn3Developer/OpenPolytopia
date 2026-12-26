@@ -1,5 +1,6 @@
 namespace OpenPolytopia.Server;
 
+using Godot;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
 using OpenPolytopia.Common.Network;
@@ -16,6 +17,10 @@ public partial class GameSession {
   private readonly Dictionary<int, uint> _accounts;
   private readonly Dictionary<uint, int> _playerIdByConnection;
   private readonly Dictionary<int, string> _names;
+  private readonly Dictionary<int, byte> _paints = [];
+  private readonly Dictionary<int, Kit> _kits = [];
+  /// <summary>What people call their cities, by tile.</summary>
+  private readonly Dictionary<uint, string> _cityNames = [];
   private readonly ulong[] _tileSnapshot;
   private readonly uint[] _troopSnapshot;
   private readonly byte[] _overlaySnapshot;
@@ -49,6 +54,19 @@ public partial class GameSession {
   public IEnumerable<uint> ConnectionIds => _connections.Values;
   public IReadOnlyDictionary<int, uint> Accounts => _accounts;
   public IReadOnlyDictionary<int, string> Names => _names;
+  /// <summary>What the pieces of everybody look like. There is nothing about the matches from before 0.5.0.</summary>
+  public IReadOnlyDictionary<int, byte> Paints {
+    get => _paints;
+    init { foreach (var (player, paint) in value) _paints[player] = paint; }
+  }
+  public IReadOnlyDictionary<int, Kit> Kits {
+    get => _kits;
+    init { foreach (var (player, kit) in value) _kits[player] = kit; }
+  }
+  public IReadOnlyDictionary<uint, string> CityNames {
+    get => _cityNames;
+    init { foreach (var (tile, name) in value) _cityNames[tile] = name; }
+  }
   public IReadOnlyCollection<uint> SpectatorConnections => _spectatorConnections;
   /// <summary>The match so far, see <see cref="Replay"/>.</summary>
   public byte[] Recording => _recorder.ToArray();
@@ -135,7 +153,7 @@ public partial class GameSession {
         (uint)p.Tribe,
         p.TeamId,
         p.Score,
-        p.BotDifficulty > 0))
+        p.BotDifficulty > 0) { Paint = _paints.GetValueOrDefault(p.Id), Kit = _kits.GetValueOrDefault(p.Id) })
       .ToList();
     var winnerTeamId = Game.Winner > 0 && Game[Game.Winner] is { } winner ? winner.TeamId : (byte)0;
     return new CompletedMatchRecord(
@@ -151,7 +169,7 @@ public partial class GameSession {
       Game.Grid.Size,
       _staticTerrain,
       Recording,
-      players) { Name = Name, Day = Day, Tale = TellTale(), Feats = ListFeats() };
+      players) { Name = Name, Day = Day, Tale = TellTale(), Feats = ListFeats(), House = Game.Settings.House };
   }
 
   public bool AddSpectator(uint connectionId) => _spectatorConnections.Add(connectionId);
@@ -190,7 +208,7 @@ public partial class GameSession {
       Players = chosen.Players, Tiles = chosen.Tiles, Troops = chosen.Troops, FogMask = chosen.FogMask,
       FogEnabled = Game.Settings.FogEnabled, IsSpectator = true, SpectatorDelayed = true,
       TileOverlays = chosen.TileOverlays, TroopStatuses = chosen.TroopStatuses, TroopNotes = chosen.TroopNotes,
-      BuiltTurns = chosen.BuiltTurns
+      BuiltTurns = chosen.BuiltTurns, House = chosen.House, CityNames = chosen.CityNames
     };
   }
 
@@ -321,7 +339,11 @@ public partial class GameSession {
 
   /// <summary>The players in the eyes of one of them, who only knows what the own people have researched, and the team mates.</summary>
   private List<GamePlayerData> PlayersInTheEyesOf(int viewerPlayerId, IEnumerable<GamePlayerData> players) =>
-    [.. players.Select(player => (int)player.PlayerId == viewerPlayerId || Game.Over || Game.AreTeammates(viewerPlayerId, (int)player.PlayerId) ? player : player.WithoutSecrets())];
+    [.. players.Select(player => (int)player.PlayerId == viewerPlayerId || KnowsLessonsOf(viewerPlayerId, (int)player.PlayerId) ? player : player.WithoutSecrets())];
+
+  /// <summary>Whether somebody gets to know what another player has researched.</summary>
+  public bool KnowsLessonsOf(int viewerPlayerId, int playerId) =>
+    Game.Over || Game.Settings.House.Has(HouseRules.OpenBooks) || Game.AreTeammates(viewerPlayerId, playerId);
 
   /// <summary>A tile as it is now; <paramref name="hidesTroop"/> leaves out whoever is lurking on it.</summary>
   private TileUpdate ReadTile(uint index, bool hidesTroop = false) => new() {
@@ -454,9 +476,26 @@ public partial class GameSession {
       Over = Game.Over, Winner = (uint)Game.Winner,
       Players = [.. Game.Players.Select(BuildPlayerData)], Tiles = tiles, Troops = troops,
       FogEnabled = Game.Settings.FogEnabled, TileOverlays = overlays, TroopStatuses = statuses, TroopNotes = notes,
-      BuiltTurns = built
+      BuiltTurns = built, House = Game.Settings.House, CityNames = NamesSeenBy(_ => true)
     };
   }
+
+  private List<CityName> NamesSeenBy(Func<uint, bool> knows) => [.. _cityNames.Where(city => knows(city.Key)).Select(city => new CityName { Index = city.Key, Name = city.Value })];
+
+  /// <summary>Gives a city another name, or the one it had in the beginning if there is none. Only its owner has a say in it.</summary>
+  public GameActionResult RenameCity(int playerId, Vector2I position, string name) {
+    if (Game.Over) return GameActionResult.GameOver;
+    if (!Game.IsInside(position)) return GameActionResult.InvalidPosition;
+    if (Game.CityAt(position) is not { Level: > 0 } city) return GameActionResult.NotACity;
+    if (city.Owner != playerId) return GameActionResult.CityNotOwned;
+    if (name.Length > OpenPolytopia.Common.CityNames.LONGEST || name.Any(char.IsControl)) return GameActionResult.InvalidParameters;
+    var index = Game.Grid.GridPositionToIndex(position);
+    if (name.Length == 0) _cityNames.Remove(index);
+    else _cityNames[index] = name;
+    return GameActionResult.Ok;
+  }
+
+  internal void SetKit(uint accountId, Kit kit) => _kits[PlayerIdOfAccount(accountId)] = kit;
 
   public GameStatePacket BuildState(int viewerPlayerId) {
     if (Game.Over || Game[viewerPlayerId] is not { }) return BuildState();
@@ -500,7 +539,8 @@ public partial class GameSession {
       FogEnabled = Game.Settings.FogEnabled, IsSpectator = false, SpectatorDelayed = false,
       TileOverlays = overlays, TroopStatuses = statuses, TroopNotes = notes, BuiltTurns = built,
       SensedRuins = [.. Game.SensedRuins(viewerPlayerId)], HeldTiles = [.. Game.TilesHeldFromFog(viewerPlayerId)],
-      UnseenUnits = [.. Game.UnseenUnits(viewerPlayerId)]
+      UnseenUnits = [.. Game.UnseenUnits(viewerPlayerId)],
+      House = Game.Settings.House, CityNames = NamesSeenBy(index => (fogMask[index >> 3] & (1 << (int)(index & 7))) != 0)
     };
   }
 
@@ -538,6 +578,8 @@ public partial class GameSession {
     Converts = p.Converts,
     Lighthouses = p.Lighthouses,
     MonumentsReady = p.MonumentsReady,
-    MonumentsBuilt = p.MonumentsBuilt
+    MonumentsBuilt = p.MonumentsBuilt,
+    Paint = _paints.GetValueOrDefault(p.Id),
+    Kit = _kits.GetValueOrDefault(p.Id)
   };
 }

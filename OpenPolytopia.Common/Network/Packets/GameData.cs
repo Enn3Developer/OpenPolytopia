@@ -25,6 +25,9 @@ public class GamePlayerData : INetworkSerializable {
   /// <summary>Monuments earned and built, one bit for each <see cref="Wonder"/>.</summary>
   public uint MonumentsReady;
   public uint MonumentsBuilt;
+  /// <summary>The paint of the pieces in this match; 0 in the ones that began before 0.5.0, where it depends on the seat.</summary>
+  public byte Paint;
+  public Kit Kit;
 
   public void Serialize(List<byte> bytes) {
     PlayerId.Serialize(bytes);
@@ -48,6 +51,8 @@ public class GamePlayerData : INetworkSerializable {
     Lighthouses.Serialize(bytes);
     MonumentsReady.Serialize(bytes);
     MonumentsBuilt.Serialize(bytes);
+    Paint.Serialize(bytes);
+    Kit.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -72,6 +77,8 @@ public class GamePlayerData : INetworkSerializable {
     Lighthouses.Deserialize(bytes, ref index);
     MonumentsReady.Deserialize(bytes, ref index);
     MonumentsBuilt.Deserialize(bytes, ref index);
+    Paint.Deserialize(bytes, ref index);
+    Kit.Deserialize(bytes, ref index);
   }
 
   /// <summary>The same player in the eyes of an opponent: what somebody has researched is their own business.</summary>

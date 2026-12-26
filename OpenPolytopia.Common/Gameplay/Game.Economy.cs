@@ -154,7 +154,7 @@ public partial class Game {
     if (previousOwnerId != 0) TriggerHostileWar(player.Id, previousOwnerId);
 
     var eliminatedPlayer = 0;
-    if (this[previousOwnerId] is { } previousOwner && OwnedCities(previousOwnerId) == 0) {
+    if (this[previousOwnerId] is { } previousOwner && (OwnedCities(previousOwnerId) == 0 || (cityData.Capital && Settings.House.Has(HouseRules.CrownJewels)))) {
       Eliminate(previousOwner);
       eliminatedPlayer = previousOwnerId;
     }

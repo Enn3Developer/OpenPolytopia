@@ -64,6 +64,8 @@ public partial class TerrainGeneration(
   public MapType MapType { get; init; } = MapType.Continents;
   /// <summary>Whether there is something to discover: then there is a lighthouse in every corner.</summary>
   public bool Lighthouses { get; init; } = true;
+  /// <summary>How many times as many ruins as usual there are.</summary>
+  public int Treasures { get; init; } = 1;
 
   /// <summary>Maps where the land comes in large pieces with the sea around them, and some villages are out there.</summary>
   private bool HasContinents => MapType is MapType.Continents or MapType.Pangea;
@@ -837,7 +839,7 @@ public partial class TerrainGeneration(
   private async Task GenerateRuinsAsync() {
     await Task.Yield();
     var cells = (int)(grid.Size * grid.Size);
-    var total = cells / RUINS_DIVISOR;
+    var total = cells / RUINS_DIVISOR * Treasures;
     var maxOnWater = total / 3;
 
     int placed = 0, placedOnWater = 0, attempts = total * 30;

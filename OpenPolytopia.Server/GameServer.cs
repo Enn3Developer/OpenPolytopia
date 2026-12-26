@@ -168,6 +168,8 @@ public partial class GameServer : IDisposable {
     _dispatcher.Register<SetReadyPacket>(ManageSetReady);
     _dispatcher.Register<SetTeamPacket>(ManageSetTeam);
     _dispatcher.Register<SetTribePacket>(ManageSetTribe);
+    _dispatcher.Register<SetPaintPacket>((c, p) => AnswerHost(c, p.LobbyId, _lobbyManager.SetPaint(p.LobbyId, AccountId(c), p.PlayerId, p.Paint)));
+    _dispatcher.Register<RenameCityPacket>(ManageRenameCity);
     _dispatcher.Register<DiplomacyActionPacket>(ManageDiplomacyAction);
     _dispatcher.Register<GetLeaderboardPacket>((c, p) =>
       SendTo(c.Id, new LeaderboardPacket { Bracket = p.Bracket, Entries = _store.GetLeaderboard(p.Bracket, p.Limit) }));
@@ -224,7 +226,7 @@ public partial class GameServer : IDisposable {
     OnSimpleAction<ResearchTechPacket>(p => p.GameId, p => p.ExpectedTurn, r => new ResearchTechResponsePacket { Result = r },
       (s, pid, p) => p.TechId.Length > 128 ? GameActionResult.TechNotFound : s.Game.ResearchTech(pid, p.TechId),
       // Opponents have to find out on their own.
-      (s, pid, p, viewerId, update) => viewerId == 0 || viewerId == pid || s.Game.AreTeammates(viewerId, pid)
+      (s, pid, p, viewerId, update) => viewerId == 0 || viewerId == pid || s.KnowsLessonsOf(viewerId, pid)
         ? new TechResearchedPacket { GameId = p.GameId, PlayerId = (uint)pid, TechId = p.TechId, Update = update } : null);
     OnSimpleAction<BuildPacket>(p => p.GameId, p => p.ExpectedTurn, r => new BuildResponsePacket { Result = r },
       (s, pid, p) => s.Game.Build(pid, p.Position, (BuildingType)p.Building).Result,
@@ -512,7 +514,7 @@ public partial class GameServer : IDisposable {
       : _gameData.Tribes[(TribeType)tribe] == null || teamId > LobbyRules.MAX_TEAMS ? LobbyActionResult.InvalidParameters
       : LobbyActionResult.Ok;
     if (error != LobbyActionResult.Ok) return false;
-    player = new LobbyPlayerData { PlayerId = AccountId(c), Name = name!, Tribe = tribe, TeamId = teamId };
+    player = new LobbyPlayerData { PlayerId = AccountId(c), Name = name!, Tribe = tribe, TeamId = teamId, Kit = KitOf(AccountId(c)).Kit };
     return true;
   }
 
@@ -524,7 +526,7 @@ public partial class GameServer : IDisposable {
       : _lobbyManager.LobbiesCount >= MAX_LOBBIES || accountLobbies >= MAX_LOBBIES_PER_ACCOUNT
         ? LobbyActionResult.TooManyLobbies
       : _lobbyManager.CreateLobby(p.MaxPlayers, p.WorldSize, player, out lobby, p.TimerMode, p.GameMode, p.MapType,
-          p.MapSeed, p.TribeDraftMode, p.FogEnabled, p.AllowSpectators, p.SpectatorDelay, p.Teams);
+          p.MapSeed, p.TribeDraftMode, p.FogEnabled, p.AllowSpectators, p.SpectatorDelay, p.Teams, (HouseRules)p.House);
     SendTo(c.Id, new CreateLobbyResponsePacket { Result = result, LobbyId = lobby?.Id ?? 0 });
     if (lobby != null) BroadcastLobby(lobby);
   }
@@ -557,6 +559,19 @@ public partial class GameServer : IDisposable {
     var result = _lobbyManager.SetReady(p.LobbyId, AccountId(c), p.Ready);
     SendTo(c.Id, new SetReadyResponsePacket { Result = result, LobbyId = p.LobbyId });
     BroadcastLobbyIfOk(p.LobbyId, result);
+  }
+  /// <summary>Whoever can see a city hears what it's called now; the others will, when they get there.</summary>
+  private void ManageRenameCity(NetworkConnection c, RenameCityPacket p) {
+    var name = p.Name.Length <= CityNames.LONGEST * 4 ? p.Name.Trim() : p.Name;
+    var result = ResolveMember(c, p.GameId, out var session, out var playerId);
+    if (result == GameActionResult.Ok) result = session!.RenameCity(playerId, p.Position, name);
+    var news = new CityRenamedPacket { Result = result, GameId = p.GameId, PlayerId = (uint)playerId, Position = p.Position, Name = name };
+    if (result != GameActionResult.Ok) {
+      SendTo(c.Id, news);
+      return;
+    }
+    BroadcastTo(session!.Connections.Where(online => online.Key == playerId || session.HasExplored(online.Key, p.Position)).Select(online => online.Value), news);
+    if (!session.IsSpectatorDelayed) BroadcastTo(session.SpectatorConnections, news);
   }
   private void ManageSetTeam(NetworkConnection c, SetTeamPacket p) {
     var result = _lobbyManager.SetTeam(p.LobbyId, AccountId(c), p.TeamId);

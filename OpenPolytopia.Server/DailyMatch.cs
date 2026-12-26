@@ -43,13 +43,14 @@ public sealed record DailyMatch(int Day, int Seed, string Name, TribeType Tribe,
   }
 
   /// <summary>The table, with everybody already sitting at it.</summary>
-  public LobbyData SetFor(uint accountId, string name, ulong id) => new() {
+  public LobbyData SetFor(uint accountId, string name, ulong id, Kit kit = default) => new() {
     Id = id, Name = Name, MaxPlayers = (uint)Rivals.Count + 1, WorldSize = WorldSize, MapType = (uint)Map, GameMode = (uint)GameMode.Perfection, 
     TimerMode = (uint)TurnTimerMode.None, AllowSpectators = false,
     Players = [
-      new LobbyPlayerData { PlayerId = accountId, Name = name, Tribe = (uint)Tribe, Ready = true },
+      new LobbyPlayerData { PlayerId = accountId, Name = name, Tribe = (uint)Tribe, Ready = true, Kit = kit },
       .. Rivals.Select((rival, i) => new LobbyPlayerData {
-        PlayerId = LobbyManager.BOT_ID_BASE | (uint)(i + 1), Name = rival.Name, Tribe = (uint)rival.Tribe, Ready = true, IsBot = true, BotDifficulty = Difficulty
+        PlayerId = LobbyManager.BOT_ID_BASE | (uint)(i + 1), Name = rival.Name, Tribe = (uint)rival.Tribe, Ready = true, IsBot = true, BotDifficulty = Difficulty,
+        Kit = BotCast.KitOf(rival.Name)
       })
     ]
   };

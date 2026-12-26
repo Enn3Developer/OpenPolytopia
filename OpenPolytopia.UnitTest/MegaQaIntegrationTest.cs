@@ -811,6 +811,8 @@ public class MegaQaIntegrationTest {
     troops.SpawnTroop(new(2, 6), 1, 0, TroopType.Warrior);   // Embarks at (1,5) -> (1,6) -> (1,7).
     troops.SpawnTroop(new(3, 6), 1, 0, TroopType.Warrior);   // Damaged against swordsman at (4,6), healed by mind bender.
     troops.SpawnTroop(new(4, 6), 2, 0, TroopType.Swordsman); // Converted by mind bender at (3,5).
+    // It knows what is around it, or it wouldn't strike back.
+    for (var y = 5; y <= 7; y++) for (var x = 3; x <= 5; x++) game[2]!.ExploredTiles.Add((uint)((y * size) + x));
     troops.SpawnTroop(new(4, 7), 1, 0, TroopType.Warrior);   // Explores ruin at (5,7).
     troops.SpawnTroop(new(7, 7), 1, 0, TroopType.Warrior);   // Kills weakened enemy at (8,7), its third one.
     troops.SpawnTroop(P(8, 7), 2, 0, TroopType.Warrior);

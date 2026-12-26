@@ -18,6 +18,9 @@ public class GameManager {
   public void Rename(uint accountId, string name) {
     foreach (var session in _sessions.Take(s => s.PlayerIdOfAccount(accountId) != 0)) session.Rename(accountId, name);
   }
+  public void Repaint(uint accountId, Kit kit) {
+    foreach (var session in _sessions.Take(s => s.PlayerIdOfAccount(accountId) != 0)) session.SetKit(accountId, kit);
+  }
   public GameSession? FindByConnection(uint connectionId) => _sessions.Values.FirstOrDefault(s => s.PlayerIdOf(connectionId) != 0);
   /// <summary>Whether somebody has a match in front of them, theirs or not.</summary>
   public bool IsWatching(uint connectionId) => _sessions.Values.Any(s => s.PlayerIdOf(connectionId) != 0 || s.IsSpectator(connectionId));
@@ -69,7 +72,9 @@ public class GameManager {
     var gameMode = (GameMode)lobby.GameMode;
     var mapType = (MapType)lobby.MapType;
     var effectiveSeed = seed ?? (lobby.MapSeed == 0 ? null : lobby.MapSeed);
-    await new TerrainGeneration(grid, cityManager, data.Tribes, players, effectiveSeed) { MapType = mapType, Lighthouses = lobby.FogEnabled }.GenerateMapAsync();
+    await new TerrainGeneration(grid, cityManager, data.Tribes, players, effectiveSeed) {
+      MapType = mapType, Lighthouses = lobby.FogEnabled, Treasures = lobby.House.Has(HouseRules.TreasureHunt) ? 2 : 1
+    }.GenerateMapAsync();
     var settings = new GameSettings {
       Mode = gameMode,
       MapType = mapType,
@@ -78,13 +83,18 @@ public class GameManager {
       TribeDraftMode = lobby.TribeDraftMode,
       FogEnabled = lobby.FogEnabled,
       AllowSpectators = lobby.AllowSpectators,
-      SpectatorDelay = lobby.SpectatorDelay
+      SpectatorDelay = lobby.SpectatorDelay,
+      House = lobby.House
     };
     var game = new Game(grid, cityManager, troopManager, data.Tribes, data.Buildings, data.TechTreeDefinition, players, settings);
     game.Start();
 
+    // Not everybody comes from a lobby where the paints have been handed out.
+    Paints.Settle(lobby.Players);
     var session = new GameSession(lobby.Id, game, connections, names) {
       Name = lobby.Name, Day = day,
+      Paints = lobby.Players.Select((player, i) => (Id: i + 1, player.Paint)).ToDictionary(seat => seat.Id, seat => seat.Paint),
+      Kits = lobby.Players.Select((player, i) => (Id: i + 1, player.Kit)).ToDictionary(seat => seat.Id, seat => seat.Kit),
       Clock = new TurnClock((TurnTimerMode)lobby.TimerMode, game.Players.Select(p => p.Id))
     };
     session.Clock.Begin(game.CurrentPlayer, startedAt ?? DateTimeOffset.UtcNow);

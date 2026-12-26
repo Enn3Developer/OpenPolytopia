@@ -19,12 +19,12 @@ public readonly record struct Career(uint Matches, uint Tribes, uint Streak);
 
 /// <summary>
 /// Decides who deserves what at the end of a match. It doesn't matter who the others were, people or bots, unless a medal is
-/// about them; whoever walks out before the end takes nothing home.
+/// about them; whoever walks out before the end takes nothing home, and neither does anybody who plays with house rules.
 /// </summary>
 public static class MedalJudge {
   public static List<Medal> Judge(CompletedMatchRecord match, CompletedMatchPlayer player, bool won, Career career) {
     var mine = match.Tale[(uint)player.PlayerId] ?? new PlayerTale();
-    if (match.Turns < MedalRules.SHORTEST_MATCH || mine.Left) return [];
+    if (match.Turns < MedalRules.SHORTEST_MATCH || match.House != HouseRules.None || mine.Left) return [];
     var feats = match.Feats.GetValueOrDefault(player.PlayerId) ?? new Feats();
     var rivals = match.Players.Where(other => other != player && (player.TeamId == 0 || other.TeamId != player.TeamId)).ToList();
     bool WasConquered(CompletedMatchPlayer other) => match.Tale[(uint)other.PlayerId] is { OutAt: > 0, Left: false };

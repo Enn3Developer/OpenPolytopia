@@ -15,6 +15,9 @@ public class LobbyPlayerData : INetworkSerializable {
   public byte BotDifficulty;
   /// <summary>Whether they are connected right now: the server finds out whenever it is needed, and never saves it.</summary>
   [JsonIgnore] public bool Online;
+  /// <summary>The paint that they play with at this table, which isn't always the one they like best.</summary>
+  public byte Paint;
+  public Kit Kit;
 
   public void Serialize(List<byte> bytes) {
     PlayerId.Serialize(bytes);
@@ -25,6 +28,8 @@ public class LobbyPlayerData : INetworkSerializable {
     IsBot.Serialize(bytes);
     BotDifficulty.Serialize(bytes);
     Online.Serialize(bytes);
+    Paint.Serialize(bytes);
+    Kit.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -36,6 +41,8 @@ public class LobbyPlayerData : INetworkSerializable {
     IsBot.Deserialize(bytes, ref index);
     BotDifficulty.Deserialize(bytes, ref index);
     Online.Deserialize(bytes, ref index);
+    Paint.Deserialize(bytes, ref index);
+    Kit.Deserialize(bytes, ref index);
   }
 }
 
@@ -62,6 +69,7 @@ public class LobbyData : INetworkSerializable {
   public bool SpectatorDelay;
   /// <summary>How many teams there are, 0 when everybody plays alone.</summary>
   public byte Teams;
+  public HouseRules House;
   public List<LobbyPlayerData> Players = [];
 
   public uint PlayersCount => (uint)Players.Count;
@@ -91,6 +99,7 @@ public class LobbyData : INetworkSerializable {
     SpectatorDelay.Serialize(bytes);
     Teams.Serialize(bytes);
     Name.Serialize(bytes);
+    ((uint)House).Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -110,5 +119,6 @@ public class LobbyData : INetworkSerializable {
     SpectatorDelay.Deserialize(bytes, ref index);
     Teams.Deserialize(bytes, ref index);
     Name = StringSerialization.Read(bytes, ref index);
+    House = (HouseRules)UIntSerialization.Read(bytes, ref index);
   }
 }
