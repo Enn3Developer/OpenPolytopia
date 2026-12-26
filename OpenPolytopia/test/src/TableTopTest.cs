@@ -525,7 +525,7 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
       Rest(music);
       music.IsMoving.ShouldBeFalse("Nobody is playing");
       var record = music.GetChild(0).GetChild<Node3D>(1);
-      band.PutOn(Records.Find("cold_hands")!);
+      band.PutOn(Records.Find("ice_age_your_move")!);
       for (var i = 0; i < 2000 && band.IsProcessing(); i++) {
         band._Process(1.0);
         OS.DelayMsec(2);

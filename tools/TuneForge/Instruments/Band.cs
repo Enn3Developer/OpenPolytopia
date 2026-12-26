@@ -122,6 +122,20 @@ public sealed class Band(SoundFont font) {
   /// <summary>Half open: "ooh".</summary>
   public Voice Oohs() => new(53, 0, new Sampled(font, 52) { Ties = true, Crowd = 3, Swell = 0.35, Whim = 1.3, Muffle = 1250, Slim = 1, Early = 0.13, Glide = 0.2 });
 
+  // What comes with the ice. Whoever is cold trembles; the cold itself doesn't. It leans on things instead.
+  /// <summary>All the low strings there are, close to the bridge, where there is more edge than body.</summary>
+  public Voice LowStrings(double shade = 2200, double lean = 0) => new(48, 50, new Sampled(font, 48, 50) { Swell = 0.1, Lean = lean, Bloom = lean, Air = 2, Slim = 1, Shade = shade, Early = 0.13 });
+  public Voice ColdViolins(double shade = 4200) => new(48, 20, new Sampled(font, 48, 20) { Swell = 0.1, Lean = 0.6, Bloom = 0.7, Whim = 0.5, Shade = shade, Slim = 4, Early = 0.13 });
+  /// <summary>The horns again, with a lot of breath and all of it for a single note.</summary>
+  public Voice ColdHorns() => new(60, 0, new Sampled(font, 60) { Ties = true, Whim = 0.7, Breath = 0.006, Swell = 0.2, Lean = 0.6, Bloom = 0.9, Early = 0.05, Slim = 2 });
+  /// <summary>A whole row of brass that pushes something heavy.</summary>
+  public Voice Brass(double shade = 1900) => new(61, 0, new Sampled(font, 61) { Ties = true, Whim = 0.6, Swell = 0.15, Lean = 0.8, Bloom = 0.85, Shade = shade, Slim = 1, Early = 0.05 });
+  /// <summary>Two bassoons, and the big one that stands on the floor.</summary>
+  public Voice LowReeds(double shade = 2200) => new(70, 0, new Sampled(font, 70) { Ties = true, Crowd = 2, Tremble = 0.1, Whim = 1.2, Breath = 0.015, Swell = 0.15, Lean = 0.55, Bloom = 0.6, Early = 0.03, Shade = shade });
+  /// <param name="seconds">How long it rings after a blow.</param>
+  public Voice Glass(double seconds = 11) => new(92, 0, new Glass(seconds));
+  public Voice RubbedGlass() => new(92, 0, new RubbedGlass());
+
   // Drums, and whatever else makes noise.
   /// <summary>A big drum with a skin as wide as a table, lower or higher as the note is.</summary>
   public Voice BigDrum() => new(116, 8, new Sampled(font, 116, 8));

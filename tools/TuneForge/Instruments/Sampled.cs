@@ -33,6 +33,11 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
   public int Crowd { get; init; } = 1;
   /// <summary>How much long notes swell and ease off.</summary>
   public double Swell { get; init; }
+  /// <summary>
+  /// How much a note leans forward: it starts held back, is the strongest when it's almost over, and lets go. At 1 it becomes
+  /// three times as strong on the way, and with <see cref="Bloom"/> as much brighter.
+  /// </summary>
+  public double Lean { get; init; }
   /// <summary>How much brighter strong notes are than soft ones, from 0 to 1, as when more air goes through a flute.</summary>
   public double Bloom { get; init; }
   /// <summary>Seconds that a note starts ahead of its time, for instruments that take a while to be heard.</summary>
@@ -72,7 +77,7 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
 
   public override Instrument Seated(int index, int players) =>
     new Sampled(font, program, bank) {
-      Ties = Ties, Tremble = Tremble, Swell = Swell, Bloom = Bloom, Early = Early, IsKit = IsKit, Borrow = Borrow, Shade = Shade, Slim = Slim,
+      Ties = Ties, Tremble = Tremble, Swell = Swell, Lean = Lean, Bloom = Bloom, Early = Early, IsKit = IsKit, Borrow = Borrow, Shade = Shade, Slim = Slim,
       Push = Push, Air = Air, Sustain = Sustain, Glide = Glide, Whim = Whim, Breath = Breath, Crowd = Crowd, Muffle = Muffle, Side = index * 2 < players ? -1 : 1,
     };
 
@@ -210,6 +215,7 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
       var along = Math.Clamp(t / Math.Max(note.Length, 0.05), 0, 1);
       var breath = 1 + (Swell * settled * ((Math.Sin(Math.PI * Math.Min(1, along * 1.1)) * 0.8) - 0.4)) + (Swell * tremor.Next(dice.Spread(1)) * 6)
         + (shake * 0.10) + (0.06 * (up + much));
+      if (Lean > 0) breath *= 1 + (Lean * Math.Clamp((note.Length - 0.25) / 0.6, 0, 1) * LeaningAt(along));
       var target = loudness * Math.Pow(10, -(level + (slow * settings[Region.WOBBLE_TO_VOLUME] / 10.0)) / 20) * breath;
       if (kept > 0 && Math.Clamp((t - 0.2) / 0.9, 0, 1) is var back) target *= Sound.FromDecibels(kept * back * back * (3 - (2 * back)));
       if (level >= SILENT) target = 0;
@@ -242,6 +248,14 @@ public sealed class Sampled(SoundFont font, int program, int bank = 0) : Instrum
       Sound.FadeOut(sound, 0.01);
       return sound;
     }
+  }
+
+  /// <summary>From minus a half to a half and most of the way back.</summary>
+  private static double LeaningAt(double along) {
+    const double top = 0.72;
+    var part = along < top ? along / top : (along - top) / (1 - top);
+    var smooth = part * part * (3 - (2 * part));
+    return along < top ? smooth - 0.5 : 0.5 - (0.75 * smooth);
   }
 
   /// <summary>How many semitones away from its pitch a note is after some time.</summary>

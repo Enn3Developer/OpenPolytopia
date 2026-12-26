@@ -8,7 +8,8 @@ using System.Globalization;
 /// on this game already has one: the movie writer of Godot. So a project of three files plays the tune in front of a black
 /// window, as small as a movie can be, and the pictures are thrown away.
 /// </summary>
-/// <param name="godot">The editor: its program, or the whole <c>.app</c> on a Mac, where it then stays in the background.</param>
+/// <param name="godot">The editor: its program, or the whole <c>.app</c> on a Mac. That is started in the background, and still
+/// comes to the front for a few seconds: nothing to do while somebody is typing.</param>
 public sealed class Tape(string godot) {
   private const int PATIENCE = 180_000;
   private const long ENDLESS = 100_000_000;
@@ -84,16 +85,27 @@ public sealed class Tape(string godot) {
     string[] options = ["--path", folder, "--position", "40,40", "--disable-vsync", "--write-movie", movie];
     // Its home is the same folder: nothing is left behind.
     using var process = Process.Start(isApp
-      ? new ProcessStartInfo("open", ["-g", "-n", "-W", "-a", godot, "--env", $"HOME={folder}", "--args", .. options])
+      ? new ProcessStartInfo("open", ["-g", "-n", "-a", godot, "--env", $"HOME={folder}", "--args", .. options])
       : new ProcessStartInfo(godot, options) { Environment = { ["HOME"] = folder } })!;
     var clock = Stopwatch.StartNew();
-    while (!process.WaitForExit(200)) {
+    // "open" could wait for the end by itself, but every now and then it never comes back. It leaves as soon as Godot is there, and
+    // from then on it takes somebody who looks: no other program has this movie in its command line.
+    while (!process.WaitForExit(200) || (isApp && IsRunning(movie, clock))) {
+      if (process.HasExited) Thread.Sleep(200);
       if (clock.ElapsedMilliseconds < PATIENCE && (!File.Exists(movie) || new FileInfo(movie).Length < ENDLESS)) continue;
-      // What "open" has started doesn't belong to it, and would go on without it.
       if (isApp) Process.Start("pkill", ["-f", "--", movie]).WaitForExit();
-      process.Kill(entireProcessTree: true);
+      if (!process.HasExited) process.Kill(entireProcessTree: true);
       throw new TimeoutException("Godot doesn't come to the end of the movie");
     }
     if (!File.Exists(movie)) throw new FileNotFoundException("Godot has not written a movie: is it 4.5 or newer?", movie);
+  }
+
+  /// <summary>Whether somebody is still busy with a movie. Whoever has just been started may take a moment to show up.</summary>
+  private static bool IsRunning(string movie, Stopwatch clock) {
+    const long moment = 5000;
+    using var search = Process.Start(new ProcessStartInfo("pgrep", ["-f", "--", movie]) { RedirectStandardOutput = true })!;
+    search.StandardOutput.ReadToEnd();
+    search.WaitForExit();
+    return search.ExitCode == 0 || (!File.Exists(movie) && clock.ElapsedMilliseconds < moment);
   }
 }

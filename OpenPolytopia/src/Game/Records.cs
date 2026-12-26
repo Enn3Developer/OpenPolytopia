@@ -32,7 +32,7 @@ internal static class Records {
     Of(TribeType.Yadakk, "the_road_is_the_point", "The Road Is the Point", "#B4475C"),
     Of(TribeType.Aquarion, "mind_the_water", "Mind the Water", "#2C7DB8"),
     Of(TribeType.Elyrion, "antlers_in_the_way", "Antlers in the Way", "#D9609F"),
-    Of(TribeType.Polaris, "cold_hands", "Cold Hands", "#86BFDC"),
+    Of(TribeType.Polaris, "ice_age_your_move", "Ice Age, Your Move", "#86BFDC"),
     Of(TribeType.Cymanti, "something_moved", "Something Moved", "#9DBE3C"),
     new(THEME, "Opening the Box", Color.FromHtml("#D9A441"), "parcel"),
     new("one_more_turn", "One More Turn", Color.FromHtml("#3DA3BC"), "hourglass"),

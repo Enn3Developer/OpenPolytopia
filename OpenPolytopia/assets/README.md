@@ -214,7 +214,7 @@ And every tribe has a tune of its own, with the first notes of the main theme hi
 | The Road Is the Point | Yădakk | A gallop from the first bar to the last with a slow fiddle over it; it doesn't arrive, it rides out of earshot |
 | Mind the Water | Aquarion | Five beats in a bar, harp ripples, a cello that floats from note to note, and a bubble now and then |
 | Antlers in the Way | Elyrion | Seven beats in a bar on small bells, until somebody's antlers meet the door frame |
-| Cold Hands | Polaris | A frosty thumb piano waddles across a white field, and at the end of a phrase everybody shivers |
+| Ice Age, Your Move | Polaris | One step, always the same, comes closer every time around until everybody marches; then a foot stays in the air, and a glass lands in its place |
 | Something Moved | Cymanti | Eleven beats in a bar for plucked strings, a bassoon and things that click |
 
 A match begins with the tune of whoever is playing, and everybody else at the table brings theirs along. After that they take
