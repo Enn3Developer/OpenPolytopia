@@ -75,6 +75,8 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
 
   [Test, Timeout(40_000)]
   public async Task TestLobbyKeepsItsWindows() => await WithScene("res://src/Lobby.tscn", async screen => {
+    // Whoever has played before may find a newspaper on the table, and it wants to be read first.
+    All<Gazette>(screen).ForEach(paper => paper.Close());
     var settings = All<SettingsWindow>(screen).Single();
     settings.Open();
     Press(Key.F1);

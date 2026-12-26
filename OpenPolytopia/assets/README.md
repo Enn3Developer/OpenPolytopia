@@ -7,7 +7,8 @@ gaming table. Nothing is modelled in code: the game only loads the files in this
 | --- | --- |
 | `models/` | Every piece of the board, one `.glb` each, with `palette.png` (the paints) and `grain.png` (the brush) |
 | `models/tokens/` | The little things used as icons in the interface: coin, heart, sword, book… |
-| `models/table/` | The tray, and what somebody left around it |
+| `models/table/` | The tray, and what somebody left around it: also the cat, the drinks and the gramophone |
+| `models/crest/` | The coats of arms, in parts |
 | `models/occasions/` | What comes on the table on some days of the year |
 | `models/medals/` | What one gets for a match, the ribbons, and the shelf it all ends up on |
 | `materials/`, `shaders/` | The look: paint, water, table, and the markers that move on the board |
@@ -48,9 +49,19 @@ A few things to keep, so that a piece still looks like part of the set:
 - The wooden pieces of the profiles (`tokens/meeple`, `tokens/cat` and the other animals) are sawn out of a plank, look to
   the left and are painted with the last row of the palette, so that they can have any color. To add one, put its name in
   the list at the top of `src/Ui/Ui.cs`.
-- The clouds over what nobody has seen yet are made of one or two of `terrain/cloud_a` and `terrain/cloud_c`, one behind
-  the other: more of them in a row look like a caterpillar. `shaders/paint_cloud.gdshader` moves them around. The board
-  keeps them away from what is known by about their size: a wider or taller model needs more room, and a test tells.
+- What grows has a file for every size: `buildings/sawmill_1` to `_8`, `windmill`, `forge`, `market` and the others the same way, temples
+  from `_1` to `_5`. The game takes the one for the level, or the largest there is. The sails of a mill hang from `socket_sails`, and
+  `socket_sails_2` if it has a small one, too.
+- While something is built, `fx/scaffold_pole`, `scaffold_plank`, `scaffold_ladder` and `fx/mallet` go up around it, whatever it is
+  (`src/Game/BoardRenderer.Works.cs`): a new building needs nothing for it.
+- A lighthouse is `buildings/lighthouse_foot`, a `lighthouse_floor` for everybody who has found it, in their color, and `lighthouse_top`: each
+  stands on the `socket_next` of the one below. At night `fx/lighthouse_beam` turns around `socket_beam`.
+- Roads are `terrain/way_*`: the middle of a tile, and an arm for every neighbor that has one, from the middle towards +Z. The ones called
+  `_paved` are for where goods travel. Their edges have the color of the ground.
+- `terrain/ice_floe_1` to `_5` are the sheet of `terrain/ice`, broken: together, at the same place, they look exactly like it. `socket_heart`
+  is where each of them tips over.
+- What a unit stands on is painted with swatches 5 to 8 of the last row of the palette: walnut, unless the player has chosen something else.
+  What stands on ice uses the four after them.
 - Tiles are turned over when they are discovered, and are open below: their underside is never seen, because the game
   puts the covered one and the land back to back.
 - `table/page` is the sheet that turns in the rulebook: flat, one unit wide and long, with the spine along Z.
@@ -90,6 +101,12 @@ of the year are in `src/Game/Occasion.cs`: the winter holidays (8 December to 6 
 days), New Year on top of them, Halloween (24 October to 2 November) and spring (20 March to 30 April). A test looks for
 things that end up in the same place, in the tray, or between the player and the board, on boards of any size.
 
+- What the player has chosen (`src/Game/TableLook.cs`: the drink, the plant and the cat) can change while everybody is watching: only that
+  is put down again, from above. A new drink needs a model, with a `socket_steam` if it's hot, a line in `Drink` and one in
+  `src/Game/OwnThings.cs`.
+- The cat is in four parts, because it breathes, lifts its head (`table/cat_head_awake`) and moves its tail (`socket_head`, `socket_tail`). It is
+  the only thing that never stops, and it only takes a transform or two. Its coat is all made of `Tint`.
+- The gramophone turns its `table/record` as long as there is music, and whoever touches it gets to the shelf with all of them.
 - Tall things go on the far sides, where there is nothing behind them but the table.
 - Some of them are in pieces, because they move: the hands of `occasions/clock`, the lid of `occasions/gift`, the needle of
   `table/compass_case`, the cover of `table/notebook_pages`. The whole compass, coins, cards, meeples and notebook are still
@@ -104,8 +121,19 @@ step after the other, and costs nothing before and after it (`src/Game/TableThin
 `Trinket`: it rocks, hops, rattles or spins. Tests touch everything on every kind of day: nothing can go through the table,
 forget to stop, or take a click that was for the board.
 
+The cloth is drawn by `shaders/table.gdshader`. Its colors are in `TableLook.CLOTHS`; what is woven into it is a function of the shader, in the
+same order as `Weave`. All-over patterns lie straight for whoever sits at the table, not for the board, so that nobody takes them for tiles.
+
 The cards say one of the lines in `src/Game/Sayings.cs`. Half of them are good advice, and `SayingsTest` wants a proof for each,
 with the real rules.
+
+## Crests
+
+A coat of arms is laid out of three parts at the same place: a board (`crest/shield`, `round`, `banner`, `hexagon`, `square`), a pattern that fits
+on it (`crest/shield_chevron`) and a symbol (`crest/symbol_fox`), which is the same for all the boards. Each of them has one color, the last row of the
+palette: the player's paint, the second one and the ink. `src/Ui/Crests.cs` puts them together, for the pole over a capital (`cities/capital_pole`,
+`socket_crest`), the portraits and the end of a match. To add one, put its name at the end of `CrestSymbol`, `CrestPattern` or `CrestShape`, and
+carve the files: a test looks for all of them.
 
 ## Medals
 

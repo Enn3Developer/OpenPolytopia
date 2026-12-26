@@ -58,7 +58,7 @@ public sealed partial class SetStage : TinyStage {
 
   public SetStage() : this(TribeType.Imperius, default, Colors.White) { }
 
-  public SetStage(TribeType tribe, Kit kit, Color color) : base(new Room(225f, 225f, 236f, 214f), SCALE, PITCH, AIM) {
+  public SetStage(TribeType tribe, Kit kit, Color color) : base(new Room(225f, 225f, 264f, 214f), SCALE, PITCH, AIM) {
     (_tribe, _kit, _color) = (tribe, kit, color);
     CustomMinimumSize = new Vector2(430f, 424f);
     MouseFilter = MouseFilterEnum.Stop;
@@ -74,7 +74,7 @@ public sealed partial class SetStage : TinyStage {
     _actors.Add(new Actor((models, kit, color) => models.PlaceUnit(TroopType.Warrior, _tribe, color, stand: Crests.StandOf(kit)), Spot(-0.34f, 0.30f), FACING, 1f, 0.72f, dances: true));
     _actors.Add(new Actor((models, kit, color) => models.PlaceUnit(TroopType.Rider, _tribe, color, stand: Crests.StandOf(kit)), Spot(0.30f, 0.36f), FACING, 1f, 0.80f, dances: true));
     _actors.Add(new Actor((models, _, color) => models[$"cities/{land}_hall"].Place(color), Spot(-0.16f, -0.36f), 0f, 1.15f, 0.66f, dances: false));
-    _actors.Add(new Actor(Flagpole, Spot(0.42f, -0.30f), 0f, 1.45f, 0.70f, dances: false));
+    _actors.Add(new Actor(Flagpole, Spot(0.36f, -0.36f), 0f, 1.64f, 0.80f, dances: false));
     foreach (var actor in _actors) Rebuild(actor);
     Wake();
   }

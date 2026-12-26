@@ -65,7 +65,7 @@ public static class BotCast {
   public static Kit KitOf(string name) {
     var seed = 17u;
     foreach (var letter in name) seed = unchecked((seed * 31) + letter);
-    byte Draw(int howMany, int salt) => (byte)((unchecked((seed ^ ((uint)salt * 0x9E3779B1u)) * 0x85EBCA77u) >> 8) % (uint)howMany);
+    byte Draw(int howMany, int salt) => (byte)((unchecked((seed ^ ((uint)salt * 0x9E3779B1u)) * 0x85EB_CA77u) >> 8) % (uint)howMany);
     var symbols = _symbols[TemperOf(name)];
     var second = (byte)(1 + Draw(Paints.COUNT, 1));
     var ink = (byte)(1 + Draw(Paints.COUNT, 2));

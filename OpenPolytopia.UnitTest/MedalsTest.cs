@@ -176,7 +176,7 @@ public class MedalsTest {
   }
 
   [Fact]
-  public void TestHouseRulesDontCount() {
+  public void TestHouseRulesCountForNothing() {
     using var db = new TempDatabase();
     using var store = new ServerStore(db.Path);
     for (var i = 1; i <= 2; i++) store.Register($"player_{i}", TestGames.PASSWORD);
