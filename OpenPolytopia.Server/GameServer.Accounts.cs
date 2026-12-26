@@ -67,10 +67,11 @@ public partial class GameServer {
     var accountId = AccountId(c);
     // An older set, from a computer that hasn't been here for a while, or something that nobody can paint.
     if (!p.Kit.IsValid || p.ChangedAt <= KitOf(accountId).ChangedAt || p.ChangedAt > _timeProvider.GetUtcNow().AddDays(1).ToUnixTimeMilliseconds()) return;
-    _pendingKits[accountId] = (p.Kit, p.ChangedAt);
-    foreach (var lobby in _lobbyManager.Repaint(accountId, p.Kit)) BroadcastLobby(lobby);
+    var kit = _store.WithoutLocked(accountId, p.Kit);
+    _pendingKits[accountId] = (kit, p.ChangedAt);
+    foreach (var lobby in _lobbyManager.Repaint(accountId, kit)) BroadcastLobby(lobby);
     // In a match the others hear about it with the next thing that happens there.
-    _gameManager.Repaint(accountId, p.Kit);
+    _gameManager.Repaint(accountId, kit);
   }
   private void DetachConnection(uint connectionId) {
     _unauthenticatedSince.Remove(connectionId);

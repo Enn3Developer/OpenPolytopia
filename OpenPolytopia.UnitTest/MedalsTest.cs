@@ -128,7 +128,7 @@ public class MedalsTest {
     Judge(Match(1, 2, Person(1, 7, score: 4500), Bot(2))).ShouldContain(Medal.NiceRoundNumber);
     Judge(Match(1, 2, Person(1, 7, score: 4505), Bot(2))).ShouldNotContain(Medal.NiceRoundNumber);
     Judge(Match(1, 2, Person(1, 7, score: 0), Bot(2))).ShouldNotContain(Medal.NiceRoundNumber, "Nothing is not a number to be proud of");
-    foreach (var medal in Enum.GetValues<Medal>()) MedalRules.IsSecret(medal).ShouldBe(medal >= Medal.WoodenSpoon);
+    foreach (var medal in Enum.GetValues<Medal>()) MedalRules.IsSecret(medal).ShouldBe(medal is >= Medal.WoodenSpoon and <= Medal.NiceRoundNumber);
   }
 
   [Fact]

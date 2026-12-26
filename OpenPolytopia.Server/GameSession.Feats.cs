@@ -10,15 +10,16 @@ public partial class GameSession {
 
   public void CountDuck(int playerId) => _ducks[playerId] = _ducks.GetValueOrDefault(playerId) + 1;
 
-  private Dictionary<int, Feats> ListFeats() {
+  private Dictionary<int, Feats> ListFeats(Replay? replay) {
     var cells = Game.Grid.Size * Game.Grid.Size;
     return Game.Players.Where(player => player.BotDifficulty == 0).ToDictionary(player => player.Id, player => {
       var (known, total) = Game.TechCountOf(player.Id);
-      return new Feats(Game.Settings.FogEnabled && Game.GetVisibleTiles(player.Id).Count == cells, known == total, player.LastAttackTurn > 0, player.MonumentsBuilt != 0, _ducks.GetValueOrDefault(player.Id));
+      return new Feats(Game.Settings.FogEnabled && Game.GetVisibleTiles(player.Id).Count == cells, known == total, player.LastAttackTurn > 0, player.MonumentsBuilt != 0, _ducks.GetValueOrDefault(player.Id), KeyJudge.Count(Game, replay, player.Id));
     });
   }
 
-  private MatchTale TellTale() => MatchTale.Of(new MatchReplayPacket {
+  /// <summary>Everything that has been written down of it.</summary>
+  private Replay? ReadRecording() => Replay.Read(new MatchReplayPacket {
     GridSize = Game.Grid.Size, StaticTerrain = _staticTerrain, CompressedFrames = Recording,
     Players = [.. Game.Players.Select(player => new ReplayPlayerMeta { PlayerId = (uint)player.Id, Tribe = (uint)player.Tribe, TeamId = player.TeamId })]
   });

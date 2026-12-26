@@ -1,5 +1,6 @@
 namespace OpenPolytopia.Server;
 
+using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
 using OpenPolytopia.Common.Network;
 using OpenPolytopia.Common.Network.Packets;
@@ -15,6 +16,9 @@ public partial class GameServer {
 
   private void RegisterMedalHandlers() {
     _dispatcher.Register<GetMedalsPacket>((c, p) => SendTo(c.Id, _store.GetMedals(AccountId(c), Today, p.Looking)));
+    _dispatcher.Register<OpenBoxPacket>((c, p) => {
+      if (Enum.IsDefined((TribeType)p.Tribe)) _store.OpenBox(AccountId(c), (TribeType)p.Tribe);
+    });
     _dispatcher.Register<GetEndingPacket>(ManageGetEnding);
     _dispatcher.Register<GetHeadToHeadPacket>((c, p) => SendTo(c.Id, new HeadToHeadPacket { Versus = _store.GetHeadToHead(AccountId(c), p.AccountIds.Take(MOST_RIVALS)) }));
   }

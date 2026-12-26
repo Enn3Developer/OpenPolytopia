@@ -155,6 +155,7 @@ public partial class GameSession {
         p.BotDifficulty > 0) { Paint = _paints.GetValueOrDefault(p.Id), Kit = _kits.GetValueOrDefault(p.Id) })
       .ToList();
     var winnerTeamId = Game.Winner > 0 && Game[Game.Winner] is { } winner ? winner.TeamId : (byte)0;
+    var replay = ReadRecording();
     return new CompletedMatchRecord(
       Id,
       (uint)Game.Settings.Mode,
@@ -168,7 +169,7 @@ public partial class GameSession {
       Game.Grid.Size,
       _staticTerrain,
       Recording,
-      players) { Name = Name, Day = Day, Tale = TellTale(), Feats = ListFeats(), House = Game.Settings.House };
+      players) { Name = Name, Day = Day, Tale = MatchTale.Of(replay), Feats = ListFeats(replay), House = Game.Settings.House };
   }
 
   public bool AddSpectator(uint connectionId) => _spectatorConnections.Add(connectionId);

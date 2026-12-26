@@ -77,6 +77,12 @@ public partial class GetMedalsPacket : IPacket {
   [PacketField] public bool Looking;
 }
 
+/// <summary>Somebody turns the key in the lock of a box: from now on the edition in it isn't new any more.</summary>
+[GeneratedPacket]
+public partial class OpenBoxPacket : IPacket {
+  [PacketField] public uint Tribe;
+}
+
 [GeneratedPacket]
 public partial class MedalsPacket : IPacket {
   /// <summary>The ones that have been earned, from the first to the last.</summary>
@@ -127,5 +133,6 @@ internal static class MedalPacketRegistration {
     PacketRegistrar.RegisterPacket<EndingPacket>(113);
     PacketRegistrar.RegisterPacket<GetHeadToHeadPacket>(114);
     PacketRegistrar.RegisterPacket<HeadToHeadPacket>(115);
+    PacketRegistrar.RegisterPacket<OpenBoxPacket>(121);
   }
 }

@@ -33,9 +33,18 @@ public sealed partial class ServerStore {
       using var reader = cmd.ExecuteReader();
       while (reader.Read()) packet.Tribes.Add(new TribeWins { Tribe = (uint)reader.GetInt64(0), Wins = (uint)reader.GetInt64(1) });
     }
-    if (isLooking) Execute("UPDATE medals SET seen = 1 WHERE account_id = $a AND seen = 0;", tx, ("$a", (long)accountId));
+    // The keys stay new until their box is open: they don't hang on the shelf.
+    if (isLooking) Execute($"UPDATE medals SET seen = 1 WHERE account_id = $a AND seen = 0 AND medal NOT BETWEEN {(byte)Medal.ImperiusKey} AND {(byte)Medal.LuxidoorKey};", tx, ("$a", (long)accountId));
     return packet;
   });
+
+  /// <summary>Somebody has opened the box of a tribe, if they had the key.</summary>
+  public void OpenBox(uint accountId, TribeType tribe) =>
+    WithLock(() => Execute("UPDATE medals SET seen = 1 WHERE account_id = $a AND medal = $m;", null, ("$a", (long)accountId), ("$m", (long)Editions.KeyOf(tribe))));
+
+  /// <summary>What somebody says their set looks like, without the special editions that they have no key for.</summary>
+  public Kit WithoutLocked(uint accountId, Kit kit) => kit.Special == 0 ? kit
+    : kit with { Special = (ushort)(kit.Special & Editions.OpenedBy(WithLock(() => ReadMedals(null, accountId)).Select(entry => entry.Medal))) };
 
   /// <summary>The medals that a match has given to somebody.</summary>
   public List<MedalEntry> GetMedalsOf(ulong gameId, uint accountId) => WithLock(() => ReadMedals(null, accountId, gameId));
