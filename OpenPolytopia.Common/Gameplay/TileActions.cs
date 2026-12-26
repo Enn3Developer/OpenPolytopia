@@ -68,13 +68,18 @@ public static class TileActions {
     TileActionKind.EnchantAnimal or TileActionKind.BreakIce or TileActionKind.Fertilize or TileActionKind.Decompose);
 
   /// <summary>Whether a player can take an action on a tile, and if not, why.</summary>
-  public static GameActionResult Check(IMatch match, int playerId, Vector2I position, TileActionKind action) {
+  /// <param name="match">The match.</param>
+  /// <param name="playerId">Who wants to.</param>
+  /// <param name="position">Where.</param>
+  /// <param name="action">What.</param>
+  /// <param name="by">The unit that has to break the ice; without it anybody will do.</param>
+  public static GameActionResult Check(IMatch match, int playerId, Vector2I position, TileActionKind action, Vector2I? by = null) {
     if (!match.IsInside(position)) return GameActionResult.InvalidPosition;
     var result = action switch {
       TileActionKind.GrowForest or TileActionKind.BurnForest or TileActionKind.ClearForest or
         TileActionKind.DestroyBuilding or TileActionKind.EnchantAnimal or TileActionKind.Fertilize or
         TileActionKind.Decompose => CheckLand(match, playerId, position, action),
-      TileActionKind.BreakIce => CheckBreakIce(match, playerId, position),
+      TileActionKind.BreakIce => CheckBreakIce(match, playerId, position, by),
       _ when Enum.IsDefined(action) => CheckTroop(match, playerId, position, action),
       _ => GameActionResult.InvalidParameters,
     };
@@ -133,6 +138,7 @@ public static class TileActions {
     if (!isForTribe || !match.Unlocks(playerId, tech)) return GameActionResult.TechLocked;
     var tile = match.Grid[position];
     if (tile.Owner != playerId) return GameActionResult.TileNotOwned;
+    if (match.IsHeldByEnemy(playerId, position)) return GameActionResult.TileOccupied;
 
     var isBare = tile is { Building: 0, Wonder: Wonder.None, Ruin: false };
     var suits = action switch {
@@ -144,7 +150,7 @@ public static class TileActions {
       TileActionKind.Fertilize =>
         isBare && tile is { Kind: TileKind.Field, Modifier: 0 } && match.GetOverlay(position) == TileOverlay.Flooded,
       // Whoever destroys something may just as well do it with a ruin that is in the way.
-      _ => (tile.Building != 0 || tile.Ruin) && tile.Wonder == Wonder.None && tile.Kind != TileKind.Village && !Construction.IsDecaying(tile),
+      _ => (tile.Building != 0 || tile.Ruin) && tile.Wonder == Wonder.None && tile.Kind != TileKind.Village && !Construction.IsDecaying(tile) && !Construction.IsLighthouse(tile),
     };
     if (!suits) return GameActionResult.WrongTile;
     // The new polytaur takes the tile: whoever is on it needs room to step aside.
@@ -154,21 +160,38 @@ public static class TileActions {
       : GameActionResult.Ok;
   }
 
-  private static GameActionResult CheckBreakIce(IMatch match, int playerId, Vector2I position) {
+  /// <summary>The ice that a unit could break right now, on its own tile and around it.</summary>
+  public static IEnumerable<Vector2I> IceAround(IMatch match, int playerId, Vector2I unit) {
+    if (!match.IsInside(unit) || !CanBreakIce(match, playerId, unit)) yield break;
+    if (Check(match, playerId, unit, TileActionKind.BreakIce, unit) == GameActionResult.Ok) yield return unit;
+    foreach (var tile in match.NeighborsOf(unit)) {
+      if (match.ExploredBy(playerId)(match.Grid.GridPositionToIndex(tile)) && Check(match, playerId, tile, TileActionKind.BreakIce, unit) == GameActionResult.Ok) yield return tile;
+    }
+  }
+
+  private static GameActionResult CheckBreakIce(IMatch match, int playerId, Vector2I position, Vector2I? by) {
     if (match.TribeOf(playerId) == TribeType.Polaris) return GameActionResult.InvalidParameters;
     if (match.GetOverlay(position) != TileOverlay.Ice) return GameActionResult.WrongTile;
     // Nobody saws off the ice that somebody is standing on, not even themselves.
     if (match.Troops[position] is var troop && troop.IsValid() &&
         !match.Troops[troop.Type].Skills.CanEnter(match.Grid[position], canClimb: true))
       return GameActionResult.TileOccupied;
+    if (by is { } unit) {
+      return !match.IsInside(unit) || MatchExtensions.Distance(unit, position) > 1 || match.Troops[unit].Player != (uint)playerId ? GameActionResult.NoTroop
+        : CanBreakIce(match, playerId, unit) ? GameActionResult.Ok : GameActionResult.TroopAlreadyActed;
+    }
     if (IceBreakerNear(match, playerId, position, out var sawFriend) != null) return GameActionResult.Ok;
     return sawFriend ? GameActionResult.TroopAlreadyActed : GameActionResult.NoTroop;
   }
 
   /// <summary>
-  /// The unit that would break the ice on a tile: one that stands there or next to it, with its turn ahead. Whoever is quick enough to
-  /// attack after a move can do this as well.
+  /// Whether a unit has the strength left to break some ice: with its whole turn ahead, or after a move if it is quick enough to attack then.
   /// </summary>
+  private static bool CanBreakIce(IMatch match, int playerId, Vector2I unit) =>
+    match.Troops[unit] is var troop && troop.IsValid() && troop.Player == (uint)playerId && troop.Type != TroopType.Segment &&
+    (match.IsFresh(unit) || (!troop.Attacked && match.Troops[troop.Type].Skills.HasSkill(Skill.Dash) && !match.GetTroopStatus(unit).HasFlag(TroopStatusFlags.Frozen)));
+
+  /// <summary>The unit that would break the ice on a tile, when nobody says which: one that stands there or next to it.</summary>
   public static Vector2I? IceBreakerNear(IMatch match, int playerId, Vector2I position, out bool sawFriend) {
     sawFriend = false;
     for (var dy = -1; dy <= 1; dy++) {
@@ -178,9 +201,7 @@ public static class TileActions {
             match.Troops[candidate].Type == TroopType.Segment)
           continue;
         sawFriend = true;
-        if (match.IsFresh(candidate) || (match.Troops[candidate] is { Attacked: false } && match.Troops[match.Troops[candidate].Type].Skills.HasSkill(Skill.Dash) &&
-                                         !match.GetTroopStatus(candidate).HasFlag(TroopStatusFlags.Frozen)))
-          return candidate;
+        if (CanBreakIce(match, playerId, candidate)) return candidate;
       }
     }
     return null;

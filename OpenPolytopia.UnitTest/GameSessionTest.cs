@@ -178,7 +178,7 @@ public class GameSessionTest {
     });
 
     var p1Update = session.FilterUpdateFor(p1.Id, fullUpdate);
-    p1Update.Players.ShouldBe(fullUpdate.Players);
+    p1Update.Players.Select(player => (player.PlayerId, player.Score, player.ResearchedTechs.Count > 0)).ShouldBe(fullUpdate.Players.Select(player => (player.PlayerId, player.Score, player.PlayerId == (uint)p1.Id)));
     p1Update.Tiles.All(t => p1.ExploredTiles.Contains(t.Index)).ShouldBeTrue();
     var p1Indices = p1Update.Tiles.Select(t => t.Index).ToHashSet();
     p1Indices.ShouldContain(p1CapitalIndex);
@@ -186,7 +186,7 @@ public class GameSessionTest {
     p1Indices.ShouldNotContain(p2CapitalIndex);
 
     var p2Update = session.FilterUpdateFor(p2.Id, fullUpdate);
-    p2Update.Players.ShouldBe(fullUpdate.Players);
+    p2Update.Players.Select(player => (player.PlayerId, player.Score, player.ResearchedTechs.Count > 0)).ShouldBe(fullUpdate.Players.Select(player => (player.PlayerId, player.Score, player.PlayerId == (uint)p2.Id)));
     p2Update.Tiles.All(t => p2.ExploredTiles.Contains(t.Index)).ShouldBeTrue();
     p2Update.Tiles.Count.ShouldBe(1);
     p2Update.Tiles[0].Index.ShouldBe(p2CapitalIndex);

@@ -231,7 +231,6 @@ public class WaveThreeServerIntegrationTest {
       TechId = "strategy"
     })).Result.ShouldBe(GameActionResult.Ok);
     await alice.ExpectAsync<TechResearchedPacket>(p => p.GameId == gameId && p.TechId == "strategy");
-    await bob.ExpectAsync<TechResearchedPacket>(p => p.GameId == gameId && p.TechId == "strategy");
 
     // Advance turns until Alice has at least 7 stars to research Diplomacy.
     aliceStars = (await alice.GetStateAsync(gameId)).Players.Single(p => p.PlayerId == 1u).Stars;
@@ -246,7 +245,6 @@ public class WaveThreeServerIntegrationTest {
       TechId = "diplomacy"
     })).Result.ShouldBe(GameActionResult.Ok);
     await alice.ExpectAsync<TechResearchedPacket>(p => p.GameId == gameId && p.TechId == "diplomacy");
-    await bob.ExpectAsync<TechResearchedPacket>(p => p.GameId == gameId && p.TechId == "diplomacy");
 
     // Advance turns until Alice can pay for an embassy.
     aliceStars = (await alice.GetStateAsync(gameId)).Players.Single(p => p.PlayerId == 1u).Stars;

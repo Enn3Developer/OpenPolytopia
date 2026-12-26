@@ -74,6 +74,13 @@ public class GamePlayerData : INetworkSerializable {
     MonumentsBuilt.Deserialize(bytes, ref index);
   }
 
+  /// <summary>The same player in the eyes of an opponent: what somebody has researched is their own business.</summary>
+  public GamePlayerData WithoutSecrets() {
+    var seen = (GamePlayerData)MemberwiseClone();
+    seen.ResearchedTechs = [];
+    return seen;
+  }
+
   private static void SerializeUIntList(List<uint> list, List<byte> bytes) {
     ((uint)list.Count).Serialize(bytes);
     foreach (var value in list) value.Serialize(bytes);
@@ -127,14 +134,20 @@ public class GameUpdate : INetworkSerializable {
   public List<GamePlayerData> Players = [];
   /// <summary>The tiles an explorer has walked on, from the one it came out of; none when there was no explorer.</summary>
   public uint[] ExplorerTrail = [];
-  /// <summary>Ruins under the clouds that the receiver can feel, all of them every time.</summary>
+  /// <summary>Ruins in the fog that the receiver can feel, all of them every time.</summary>
   public uint[] SensedRuins = [];
+  /// <summary>Tiles where the units of the receiver have to stop because of somebody in the fog, see <see cref="Gameplay.Game.TilesHeldFromFog"/>.</summary>
+  public uint[] HeldTiles = [];
+  /// <summary>Units of the receiver on land that others don't know, see <see cref="Gameplay.Game.UnseenUnits"/>.</summary>
+  public uint[] UnseenUnits = [];
 
   public void Serialize(List<byte> bytes) {
     Tiles.Serialize(bytes);
     Players.Serialize(bytes);
     ExplorerTrail.Serialize(bytes);
     SensedRuins.Serialize(bytes);
+    HeldTiles.Serialize(bytes);
+    UnseenUnits.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -142,5 +155,7 @@ public class GameUpdate : INetworkSerializable {
     Players.Deserialize(bytes, ref index);
     ExplorerTrail = UIntArraySerialization.Read(bytes, ref index);
     SensedRuins = UIntArraySerialization.Read(bytes, ref index);
+    HeldTiles = UIntArraySerialization.Read(bytes, ref index);
+    UnseenUnits = UIntArraySerialization.Read(bytes, ref index);
   }
 }

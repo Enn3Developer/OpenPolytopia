@@ -33,8 +33,10 @@ public partial class GameStatePacket : IPacket {
   public uint[] TroopNotes = [];
   /// <summary>The turn each building went up.</summary>
   public uint[] BuiltTurns = [];
-  /// <summary>Ruins under the clouds that the receiver can feel.</summary>
+  /// <summary>Ruins in the fog that the receiver can feel.</summary>
   public uint[] SensedRuins = [];
+  /// <summary>The same as in a <see cref="GameUpdate"/>.</summary>
+  public uint[] HeldTiles = [], UnseenUnits = [];
 
   public bool IsTileExplored(uint index) =>
     FogMask.Length == 0 || ((int)(index >> 3) < FogMask.Length && (FogMask[index >> 3] & (1 << (int)(index & 7))) != 0);
@@ -60,6 +62,8 @@ public partial class GameStatePacket : IPacket {
     TroopNotes.Serialize(bytes);
     BuiltTurns.Serialize(bytes);
     SensedRuins.Serialize(bytes);
+    HeldTiles.Serialize(bytes);
+    UnseenUnits.Serialize(bytes);
   }
 
   public void Deserialize(byte[] bytes, ref uint index) {
@@ -84,6 +88,8 @@ public partial class GameStatePacket : IPacket {
     TroopNotes = UIntArraySerialization.Read(bytes, ref index);
     BuiltTurns = UIntArraySerialization.Read(bytes, ref index);
     SensedRuins = UIntArraySerialization.Read(bytes, ref index);
+    HeldTiles = UIntArraySerialization.Read(bytes, ref index);
+    UnseenUnits = UIntArraySerialization.Read(bytes, ref index);
   }
 }
 
@@ -284,6 +290,8 @@ public partial class TileActionPacket : IPacket {
   [PacketField] public ulong GameId;
   [PacketField] public Vector2I Position;
   [PacketField] public uint Action;
+  /// <summary>The unit that does it, when it isn't the one on the tile and it matters who it is; outside of the map if anybody will do.</summary>
+  [PacketField] public Vector2I By = new(-1, -1);
 }
 
 [GeneratedPacket]

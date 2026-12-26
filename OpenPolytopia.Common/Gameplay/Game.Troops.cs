@@ -26,6 +26,10 @@ public partial class Game {
     if (Troops[to].IsValid()) return GameActionResult.HiddenEnemy;
 
     var isSoaked = path.Exists(step => GetOverlay(step) == TileOverlay.Flooded);
+    // The cold doesn't wait for whoever brings it to arrive somewhere.
+    if (Troops[troop.Type].Skills.HasSkill(Skill.AutoFreeze)) {
+      foreach (var step in path.SkipLast(1)) FreezeAround(player, step);
+    }
     Step(from, to);
     Face(to, to - (path.Count > 1 ? path[^2] : from));
     Arrive(player, from, to);
@@ -132,7 +136,7 @@ public partial class Game {
     Face(room, facing);
     Reattach(position, room);
     if (this[(int)before.Player] is not { } owner) return;
-    if (Troops[before.Type].Skills.HasSkill(Skill.Carry) && TroopMovement.IsGround(Grid[room])) Disembark(owner, room);
+    if (Troops[before.Type].Skills.HasSkill(Skill.Carry) && TroopMovement.IsLanding(Grid[room], GetOverlay(room))) Disembark(owner, room);
     Troops.ModifyTroop(room, (ref TroopData data) => (data.Moved, data.Attacked) = (before.Moved, before.Attacked));
     RevealAround(owner, room, VisionRadiusAt(room, Troops[room].Type));
   }
@@ -143,7 +147,7 @@ public partial class Game {
     var skills = Troops[type].Skills;
     var tile = Grid[to];
     if (this.EmbarksAt(player.Id, type, to)) Embark(to);
-    else if (skills.HasSkill(Skill.Carry) && TroopMovement.IsGround(tile) && GetOverlay(to) != TileOverlay.Flooded) Disembark(player, to);
+    else if (skills.HasSkill(Skill.Carry) && TroopMovement.IsLanding(tile, GetOverlay(to))) Disembark(player, to);
     else if (skills.HasSkill(Skill.Skate) && !(TroopMovement.IsWater(tile) && GetOverlay(to) == TileOverlay.Ice))
       Troops.ModifyTroop(to, (ref TroopData data) => data.Attacked = true);
 
@@ -312,7 +316,7 @@ public partial class Game {
     if (forecast.PoisonsBack) AddTroopStatus(from, TroopStatusFlags.Poisoned);
 
     SpendAttack(from, skills, kills);
-    var advances = kills && definition.Range == 1 && CanAdvance(player, attacker.Type, target);
+    var advances = kills && definition.Range == 1 && CanAdvance(player, from, target);
     if (advances) Advance(player, from, target);
     var position = advances ? target : from;
     return new AttackResult(GameActionResult.Ok, Troops[position].Hp, defenderHp, !Troops[position].IsValid(), kills,
@@ -337,8 +341,9 @@ public partial class Game {
     });
   }
 
-  private bool CanAdvance(PlayerState player, TroopType type, Vector2I target) =>
-    this.CanStand(player.Id, type, target) || this.EmbarksAt(player.Id, type, target);
+  /// <summary>Whether a troop could take the place of whoever it has just beaten. A crew that has won on land goes ashore.</summary>
+  private bool CanAdvance(PlayerState player, Vector2I from, Vector2I target) =>
+    this.CanStand(player.Id, Troops[from].Type, target) || this.EmbarksAt(player.Id, Troops[from].Type, target) || this.CanLand(from, target);
 
   /// <summary>Takes the ground of a beaten enemy.</summary>
   private void Advance(PlayerState player, Vector2I from, Vector2I target) {

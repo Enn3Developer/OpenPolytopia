@@ -315,13 +315,21 @@ public partial class GameSession {
       : (UnitInTheEyesOf(viewerPlayerId, before.Troop), before.TroopStatus, before.TroopNote) == (UnitInTheEyesOf(viewerPlayerId, tile.Troop), tile.TroopStatus, tile.TroopNote);
   }
 
+  /// <summary>How the troop on a tile is doing, with a word about the ground below it.</summary>
+  private byte StatusOf(uint index) =>
+    (byte)(Game.GetTroopStatus(index) | (Game.IsCovered(Game.Grid.IndexToGridPosition(index)) ? TroopStatusFlags.Covered : TroopStatusFlags.None));
+
+  /// <summary>The players in the eyes of one of them, who only knows what the own people have researched, and the team mates.</summary>
+  private List<GamePlayerData> PlayersInTheEyesOf(int viewerPlayerId, IEnumerable<GamePlayerData> players) =>
+    [.. players.Select(player => (int)player.PlayerId == viewerPlayerId || Game.Over || Game.AreTeammates(viewerPlayerId, (int)player.PlayerId) ? player : player.WithoutSecrets())];
+
   /// <summary>A tile as it is now; <paramref name="hidesTroop"/> leaves out whoever is lurking on it.</summary>
   private TileUpdate ReadTile(uint index, bool hidesTroop = false) => new() {
     Index = index,
     Tile = Game.Grid[index].Raw,
     Troop = hidesTroop ? 0u : Game.Troops[index].Raw,
     Overlay = (byte)Game.GetOverlay(index),
-    TroopStatus = hidesTroop ? (byte)0 : (byte)Game.GetTroopStatus(index),
+    TroopStatus = hidesTroop ? (byte)0 : StatusOf(index),
     TroopNote = hidesTroop ? 0u : Game.GetTroopNote(index).Raw,
     BuiltTurn = Game.GetBuiltTurn(index),
   };
@@ -330,7 +338,8 @@ public partial class GameSession {
     if (Game[viewerPlayerId] is not { }) return new GameUpdate { Players = fullUpdate.Players };
     var visible = Game.GetVisibleTiles(viewerPlayerId);
     var filtered = new GameUpdate {
-      Players = fullUpdate.Players, SensedRuins = [.. Game.SensedRuins(viewerPlayerId)]
+      Players = PlayersInTheEyesOf(viewerPlayerId, fullUpdate.Players), SensedRuins = [.. Game.SensedRuins(viewerPlayerId)],
+      HeldTiles = [.. Game.TilesHeldFromFog(viewerPlayerId)], UnseenUnits = [.. Game.UnseenUnits(viewerPlayerId)]
     };
     // Only who sees through the eyes of an explorer gets to know where it went.
     if (_explorer is { } explorer &&
@@ -409,7 +418,7 @@ public partial class GameSession {
   }
 
   /// <summary>
-  /// What is left in front of a player of something that they weren't told about: land around a village below the clouds that has a
+  /// What is left in front of a player of something that they weren't told about: land around a village in the fog that has a
   /// new owner, a unit that was hit by a stone from there. Null when there is nothing, or only somebody who wants to stay unseen.
   /// </summary>
   /// <param name="viewerPlayerId">Who is looking.</param>
@@ -426,7 +435,9 @@ public partial class GameSession {
     }
     var tiles = filtered.Tiles.Where(IsSeen).ToList();
     return tiles.Count == 0 ? null : new LandChangedPacket {
-      GameId = Id, Update = new GameUpdate { Players = filtered.Players, SensedRuins = filtered.SensedRuins, Tiles = tiles }
+      GameId = Id, Update = new GameUpdate {
+        Players = filtered.Players, SensedRuins = filtered.SensedRuins, HeldTiles = filtered.HeldTiles, UnseenUnits = filtered.UnseenUnits, Tiles = tiles
+      }
     };
   }
 
@@ -469,7 +480,7 @@ public partial class GameSession {
       var troop = Game.Troops[idx];
       var hidden = Game.IsTroopHiddenFrom(viewerPlayerId, pos);
       troops[idx] = hidden ? 0u : UnitInTheEyesOf(viewerPlayerId, troop.Raw);
-      statuses[idx] = hidden ? (byte)0 : (byte)Game.GetTroopStatus(idx);
+      statuses[idx] = hidden ? (byte)0 : StatusOf(idx);
       notes[idx] = hidden ? 0u : Game.GetTroopNote(idx).Raw;
       built[idx] = Game.GetBuiltTurn(idx);
       if (!hidden && troop.IsValid() && (int)troop.Player != viewerPlayerId &&
@@ -485,10 +496,11 @@ public partial class GameSession {
       Result = GameActionResult.Ok, GameId = Id, WorldSize = Game.Grid.Size, Turn = Game.Turn,
       CurrentPlayer = (uint)Game.CurrentPlayer, MaxTurns = Game.Settings.MaxTurns,
       Over = Game.Over, Winner = (uint)Game.Winner,
-      Players = [.. Game.Players.Select(BuildPlayerData)], Tiles = tiles, Troops = troops, FogMask = fogMask,
+      Players = PlayersInTheEyesOf(viewerPlayerId, Game.Players.Select(BuildPlayerData)), Tiles = tiles, Troops = troops, FogMask = fogMask,
       FogEnabled = Game.Settings.FogEnabled, IsSpectator = false, SpectatorDelayed = false,
       TileOverlays = overlays, TroopStatuses = statuses, TroopNotes = notes, BuiltTurns = built,
-      SensedRuins = [.. Game.SensedRuins(viewerPlayerId)]
+      SensedRuins = [.. Game.SensedRuins(viewerPlayerId)], HeldTiles = [.. Game.TilesHeldFromFog(viewerPlayerId)],
+      UnseenUnits = [.. Game.UnseenUnits(viewerPlayerId)]
     };
   }
 
@@ -497,12 +509,13 @@ public partial class GameSession {
     var tiles = new ulong[cells];
     var troops = new uint[cells];
     var overlays = Game.CopyTileOverlays();
-    var statuses = Game.CopyTroopStatuses();
+    var statuses = new byte[cells];
     var notes = new uint[cells];
     var built = new uint[cells];
     for (var i = 0u; i < cells; i++) {
       tiles[i] = Game.Grid[i].Raw;
       troops[i] = Game.Troops[i].Raw;
+      statuses[i] = StatusOf(i);
       notes[i] = Game.GetTroopNote(i).Raw;
       built[i] = Game.GetBuiltTurn(i);
     }

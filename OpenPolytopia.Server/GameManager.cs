@@ -69,7 +69,7 @@ public class GameManager {
     var gameMode = (GameMode)lobby.GameMode;
     var mapType = (MapType)lobby.MapType;
     var effectiveSeed = seed ?? (lobby.MapSeed == 0 ? null : lobby.MapSeed);
-    await new TerrainGeneration(grid, cityManager, data.Tribes, players, effectiveSeed) { MapType = mapType }.GenerateMapAsync();
+    await new TerrainGeneration(grid, cityManager, data.Tribes, players, effectiveSeed) { MapType = mapType, Lighthouses = lobby.FogEnabled }.GenerateMapAsync();
     var settings = new GameSettings {
       Mode = gameMode,
       MapType = mapType,

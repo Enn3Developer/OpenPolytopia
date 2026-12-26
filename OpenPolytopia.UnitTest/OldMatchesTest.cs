@@ -75,6 +75,17 @@ public class OldMatchesTest {
     restored.Troops[capital].Type.ShouldBe(TroopType.Warrior);
   }
 
+  /// <summary>Until 0.4.1 the quiet turns were counted from the first one on, and not since somebody knew what they were good for.</summary>
+  [Fact]
+  public void TestTheQuietTurnsBeforeMeditationAreForgotten() {
+    var saved = Before(NewDuel(TribeType.Kickoo));
+    saved[nameof(GameSnapshot.Players)]![0]![nameof(PlayerSnapshot.PeacefulTurns)] = 12;
+    var game = Reopen(saved);
+    game[1]!.Stars = 100;
+    foreach (var tech in new[] { TechIds.CLIMBING, TechIds.MEDITATION }) game.ResearchTech(1, tech).ShouldBe(GameActionResult.Ok);
+    (game[1]!.PeacefulTurns, game[1]!.MonumentsReady & Monuments.Bit(Wonder.AltarOfPeace)).ShouldBe((0u, 0u));
+  }
+
   [Theory]
   [InlineData(TribeType.Cymanti, false, Wonder.CultOfCiru)]
   [InlineData(TribeType.Cymanti, true, Wonder.AltarOfPeace)]

@@ -384,7 +384,7 @@ public partial class Game {
         continue;
       }
       foreach (var index in player.ExploredTiles)
-        player.Lighthouses |= LighthouseBit(Grid.IndexToGridPosition(index));
+        player.Lighthouses |= Monuments.LighthouseAt(this, Grid.IndexToGridPosition(index));
     }
     if (!Started || Over) return;
     foreach (var player in Players) {

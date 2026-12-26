@@ -44,7 +44,7 @@ public class MegaQaIntegrationTest {
       p1.Tribe.ShouldBe((uint)TribeType.Elyrion);
       p1.ResearchedTechs.ShouldContain(TechIds.FOREST_MAGIC);
       p2.Tribe.ShouldBe((uint)TribeType.Imperius);
-      p2.ResearchedTechs.ShouldContain("organization");
+      p2.ResearchedTechs.ShouldBeEmpty("What an opponent knows is their own business");
 
       capitalPos = FindCapital(state, 1);
       var capitalCityId = TileAt(state, capitalPos).City;
@@ -193,7 +193,7 @@ public class MegaQaIntegrationTest {
       PlayerOf(state, 1).Tribe.ShouldBe((uint)TribeType.Elyrion);
       PlayerOf(state, 1).ResearchedTechs.ShouldContain(TechIds.FOREST_MAGIC);
       PlayerOf(state, 2).Tribe.ShouldBe((uint)TribeType.Imperius);
-      PlayerOf(state, 2).ResearchedTechs.ShouldContain("organization");
+      PlayerOf(state, 2).ResearchedTechs.ShouldBeEmpty("What an opponent knows is their own business");
 
       // Pre-sanctuary and pre-dragon-taming lock checks.
       (await elyrion.RequestAsync<BuildResponsePacket>(new BuildPacket {
@@ -901,7 +901,6 @@ public class MegaQaIntegrationTest {
       GameId = gameId, ExpectedTurn = turn, TechId = techId
     })).Result.ShouldBe(GameActionResult.Ok);
     await p1.ExpectAsync<TechResearchedPacket>(p => p.GameId == gameId && p.PlayerId == 1u && p.TechId == techId);
-    await p2.ExpectAsync<TechResearchedPacket>(p => p.GameId == gameId && p.PlayerId == 1u && p.TechId == techId);
   }
 
   private static async Task BuildAndExpectAsync(TestClient p1, TestClient p2, ulong gameId, uint turn, Vector2I pos,

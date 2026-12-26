@@ -223,7 +223,9 @@ public partial class GameServer : IDisposable {
       });
     OnSimpleAction<ResearchTechPacket>(p => p.GameId, p => p.ExpectedTurn, r => new ResearchTechResponsePacket { Result = r },
       (s, pid, p) => p.TechId.Length > 128 ? GameActionResult.TechNotFound : s.Game.ResearchTech(pid, p.TechId),
-      (_, pid, p, _, update) => new TechResearchedPacket { GameId = p.GameId, PlayerId = (uint)pid, TechId = p.TechId, Update = update });
+      // Opponents have to find out on their own.
+      (s, pid, p, viewerId, update) => viewerId == 0 || viewerId == pid || s.Game.AreTeammates(viewerId, pid)
+        ? new TechResearchedPacket { GameId = p.GameId, PlayerId = (uint)pid, TechId = p.TechId, Update = update } : null);
     OnSimpleAction<BuildPacket>(p => p.GameId, p => p.ExpectedTurn, r => new BuildResponsePacket { Result = r },
       (s, pid, p) => s.Game.Build(pid, p.Position, (BuildingType)p.Building).Result,
       (s, pid, p, viewerId, update) => viewerId == 0 || viewerId == pid || s.HasExplored(viewerId, p.Position)
@@ -254,7 +256,7 @@ public partial class GameServer : IDisposable {
       (s, pid, p) => {
         // What somebody unseen does to the land can be seen, but not that it was them.
         var unaware = s.UnawareOf(p.Position);
-        var r = s.Game.PerformTileAction(pid, p.Position, (TileActionKind)p.Action, out var detail);
+        var r = s.Game.PerformTileAction(pid, p.Position, (TileActionKind)p.Action, out var detail, p.By.X < 0 ? null : p.By);
         return (r, () => BroadcastGameUpdate(s, (viewerId, update) =>
           viewerId == 0 || viewerId == pid || (s.HasExplored(viewerId, p.Position) && !unaware.Contains(viewerId))
             ? new TileActionAppliedPacket {

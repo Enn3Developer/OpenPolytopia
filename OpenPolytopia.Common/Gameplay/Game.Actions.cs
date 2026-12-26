@@ -16,12 +16,14 @@ public partial class Game {
   public GameActionResult PerformTileAction(int playerId, Vector2I position, TileActionKind action) =>
     PerformTileAction(playerId, position, action, out _);
 
-  /// <summary>Takes an action on a tile; <paramref name="detail"/> says what was in a ruin.</summary>
-  public GameActionResult PerformTileAction(int playerId, Vector2I position, TileActionKind action, out uint detail) {
+  /// <summary>
+  /// Takes an action on a tile; <paramref name="detail"/> says what was in a ruin, and <paramref name="by"/> which unit has to break the ice.
+  /// </summary>
+  public GameActionResult PerformTileAction(int playerId, Vector2I position, TileActionKind action, out uint detail, Vector2I? by = null) {
     detail = 0;
     var turnResult = CheckTurn(playerId, out var player);
     if (turnResult != GameActionResult.Ok) return turnResult;
-    var check = TileActions.Check(this, playerId, position, action);
+    var check = TileActions.Check(this, playerId, position, action, by);
     if (check != GameActionResult.Ok) return check;
 
     player.Stars -= (int)TileActions.CostOf(this, action);
@@ -77,7 +79,7 @@ public partial class Game {
         RevealAround(player, position, VisionRadiusAt(position, Troops[position].Type));
         break;
       case TileActionKind.BreakIce:
-        BreakIce(player, position);
+        BreakIce(player, position, by);
         break;
       case TileActionKind.Explode:
         Explode(player, position);
@@ -101,10 +103,6 @@ public partial class Game {
         break;
       case TileActionKind.FreezeArea:
         FreezeAround(player, position);
-        foreach (var neighbor in this.NeighborsOf(position)) {
-          // On land the cold stops at the borders of an enemy.
-          if (Grid[neighbor].Owner == 0 || this.AreFriends(playerId, Grid[neighbor].Owner)) Freeze(neighbor, player.Tribe);
-        }
         SpendTurn(position);
         break;
       case TileActionKind.ExamineRuin:
@@ -168,8 +166,8 @@ public partial class Game {
     SpawnSpent(player, position, TroopType.Polytaur);
   }
 
-  private void BreakIce(PlayerState player, Vector2I position) {
-    var actor = TileActions.IceBreakerNear(this, player.Id, position, out _)!.Value;
+  private void BreakIce(PlayerState player, Vector2I position, Vector2I? by) {
+    var actor = by ?? TileActions.IceBreakerNear(this, player.Id, position, out _)!.Value;
     SetOverlay(position, TileOverlay.None);
     // Whatever stood on the ice goes down with it.
     if (Construction.TypeAt(this, position) is BuildingType.Outpost or BuildingType.IceBank or BuildingType.IceTemple) DestroyBuilding(position);

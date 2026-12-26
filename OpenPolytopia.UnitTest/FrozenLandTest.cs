@@ -257,17 +257,57 @@ public class FrozenLandTest {
     SetKind(game, TileKind.Water, lake);
     game.Troops.SpawnTroop(P(3, 5), 1, 0, TroopType.Mooni);
     game.MoveTroop(1, P(3, 5), P(4, 5)).ShouldBe(GameActionResult.Ok);
-    Books().ShouldBe(before + 1);
+    var after = Books();
+    after.ShouldBeGreaterThan(before + 1, "The land around it has frozen, too");
+    after.ShouldBe((uint)Around(P(0, 0), 7).Count(at => IsFrozen(game, at)));
     game.EndTurn(1);
     game.Troops.SpawnTroop(P(6, 6), 2, 0, TroopType.Warrior);
     game.PerformTileAction(2, lake, TileActionKind.BreakIce).ShouldBe(GameActionResult.Ok);
-    Books().ShouldBe(before);
+    Books().ShouldBe(after - 1);
 
     // Without the bank there are no books.
     game.EndTurn(2);
     Teach(game, 1, TechIds.FREE_SPIRIT, TechIds.CHIVALRY);
     game.PerformTileAction(1, vault, TileActionKind.DestroyBuilding).ShouldBe(GameActionResult.Ok);
     game.Grid[vault].GetCustomData<SiteData>().ToULong().ShouldBe(0ul);
+  }
+
+  /// <summary>A Mooni on its walk: whatever is around it freezes, water and land, but not what belongs to somebody else.</summary>
+  [Fact]
+  public void TestAWalkInTheCold() {
+    var game = NewDuel(TribeType.Polaris);
+    var (from, to) = (P(3, 4), P(4, 4));
+    SetKind(game, TileKind.Water, P(5, 3), P(5, 4));
+    SetKind(game, TileKind.Forest, P(4, 3));
+    game.Grid.ModifyTile(P(5, 5), (ref Tile t) => (t.Owner, t.City) = (2, (int)game.CityIdsOf(2).First()));
+    game.Troops.SpawnTroop(from, 1, 0, TroopType.Mooni);
+    game.MoveTroop(1, from, to).ShouldBe(GameActionResult.Ok);
+    Around(to, 1).Where(at => !IsFrozen(game, at)).ShouldBe([P(5, 5)], "All of it, up to the border of the others");
+    game.Grid[P(4, 3)].Kind.ShouldBe(TileKind.Forest);
+  }
+
+  /// <summary>On the ice it gets two tiles far, and leaves no gap behind.</summary>
+  [Fact]
+  public void TestTheColdDoesNotWaitForTheEndOfTheWay() {
+    var game = NewDuel(TribeType.Polaris);
+    var (from, middle, to) = (P(2, 4), P(3, 4), P(4, 4));
+    Freeze(game, middle, to);
+    game.Troops.SpawnTroop(from, 1, 0, TroopType.Mooni);
+    game.MoveTroop(1, from, to).ShouldBe(GameActionResult.Ok);
+    Around(middle, 1).Concat(Around(to, 1)).ShouldAllBe(at => IsFrozen(game, at));
+  }
+
+  [Fact]
+  public void TestFreezingSomebodyIsNoPeace() {
+    var game = NewDuel(TribeType.Polaris);
+    Teach(game, 1, TechIds.CLIMBING, TechIds.MEDITATION);
+    game.Troops.SpawnTroop(_here, 1, 0, TroopType.Mooni);
+    game.MoveTroop(1, _here, P(3, 4)).ShouldBe(GameActionResult.Ok);
+    game.Troops.SpawnTroop(P(5, 4), 2, 0, TroopType.Warrior);
+    NextRound(game);
+    game[1]!.PeacefulTurns.ShouldBe(1u, "Nobody was there to mind");
+    game.MoveTroop(1, P(3, 4), P(4, 4)).ShouldBe(GameActionResult.Ok);
+    (game.GetTroopStatus(P(5, 4)).HasFlag(TroopStatusFlags.Frozen), game[1]!.PeacefulTurns).ShouldBe((true, 0u));
   }
 
   [Fact]
@@ -397,5 +437,31 @@ public class FrozenLandTest {
         }
       }
     }
+  }
+
+  /// <summary>Whoever breaks some ice does it themselves: the unit that has been asked to, and nobody else who happens to be near.</summary>
+  [Fact]
+  public void TestTheOneWhoIsAskedBreaksTheIce() {
+    var game = NewDuel(TribeType.Kickoo);
+    var (mine, other, near, far) = (P(3, 3), P(5, 3), P(4, 3), P(4, 5));
+    foreach (var tile in (Vector2I[])[near, far]) {
+      game.Grid.ModifyTile(tile, (ref Tile t) => t.Kind = TileKind.Water);
+      game.SetOverlay(tile, TileOverlay.Ice);
+    }
+    game.Troops.SpawnTroop(mine, 1, 0, TroopType.Warrior);
+    game.Troops.SpawnTroop(other, 1, 0, TroopType.Warrior);
+    game.Troops.SpawnTroop(P(6, 6), 2, 0, TroopType.Warrior);
+    ExploreAll(game);
+
+    TileActions.IceAround(game, 1, mine).ShouldBe([near]);
+    TileActions.IceAround(game, 1, P(6, 6)).ShouldBeEmpty("They belong to somebody else");
+    game.PerformTileAction(1, far, TileActionKind.BreakIce, out _, mine).ShouldBe(GameActionResult.NoTroop, "It's too far away");
+    game.PerformTileAction(1, near, TileActionKind.BreakIce, out _, P(6, 6)).ShouldBe(GameActionResult.NoTroop);
+    game.PerformTileAction(1, near, TileActionKind.BreakIce, out _, P(40, 40)).ShouldBe(GameActionResult.NoTroop);
+
+    game.PerformTileAction(1, near, TileActionKind.BreakIce, out _, other).ShouldBe(GameActionResult.Ok);
+    game.GetOverlay(near).ShouldBe(TileOverlay.None);
+    (game.IsFresh(mine), game.IsFresh(other)).ShouldBe((true, false), "The other one has done it");
+    TileActions.IceAround(game, 1, other).ShouldBeEmpty();
   }
 }

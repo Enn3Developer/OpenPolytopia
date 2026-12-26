@@ -62,6 +62,8 @@ public partial class TerrainGeneration(
   public int Relief { get; init; } = 4;
   public float WaterRate { get; init; } = 0.02f;
   public MapType MapType { get; init; } = MapType.Continents;
+  /// <summary>Whether there is something to discover: then there is a lighthouse in every corner.</summary>
+  public bool Lighthouses { get; init; } = true;
 
   /// <summary>Maps where the land comes in large pieces with the sea around them, and some villages are out there.</summary>
   private bool HasContinents => MapType is MapType.Continents or MapType.Pangea;
@@ -104,6 +106,7 @@ public partial class TerrainGeneration(
     if (HasContinents) await RaiseIsletsAsync();
     if (MapType == MapType.WaterWorld) await ScatterIslandsAsync();
     await GenerateTerrainAsync();
+    PlaceLighthouses();
     await GenerateCitiesAsync();
     await GenerateResourcesAsync();
     await GenerateRuinsAsync();
@@ -659,7 +662,7 @@ public partial class TerrainGeneration(
       if (i % grid.Size == 0) await Task.Yield();
 
       var zone = _zoneMap[i];
-      if (zone is not ZONE_TERRITORY and not ZONE_BORDER) continue;
+      if (zone is not ZONE_TERRITORY and not ZONE_BORDER || IsCorner(i)) continue;
 
       var mult = zone == ZONE_TERRITORY ? 1f : BORDER_EXPANSION_RATE;
       var tile = grid[i];
@@ -841,7 +844,7 @@ public partial class TerrainGeneration(
     while (placed < total && attempts-- > 0) {
       var index = (uint)_rng.Next(0, cells);
       var tile = grid[index];
-      if (tile.Ruin || tile.Modifier != 0 || tile.Kind == TileKind.Village || _zoneMap[index] >= ZONE_TERRITORY)
+      if (tile.Ruin || tile.Modifier != 0 || tile.Kind == TileKind.Village || _zoneMap[index] >= ZONE_TERRITORY || IsCorner(index))
         continue;
 
       var onWater = tile.Kind is TileKind.Water or TileKind.Ocean;
@@ -857,7 +860,7 @@ public partial class TerrainGeneration(
     }
   }
 
-  /// <summary>Scatters starfish over the sea, away from land that somebody starts on and from each other.</summary>
+  /// <summary>Scatters starfish over the sea, away from land that somebody starts on, from the lighthouses and from each other.</summary>
   private async Task GenerateStarfishAsync() {
     await Task.Yield();
     var cells = grid.Size * grid.Size;
@@ -870,7 +873,8 @@ public partial class TerrainGeneration(
       var pick = _rng.Next(free.Count);
       var index = free[pick];
       free.RemoveAt(pick);
-      var isCrowded = false;
+      var isCrowded = IsCorner(index);
+      ForEachInRadius(index, 1, neighbor => isCrowded |= IsCorner(neighbor));
       ForEachInRadius(index, STARFISH_SPACING, neighbor => isCrowded |=
         grid[neighbor].Kind is TileKind.Water or TileKind.Ocean &&
         grid[neighbor].Modifier == (int)WaterTileModifier.Star);
@@ -887,9 +891,22 @@ public partial class TerrainGeneration(
   private void GrowKelp() {
     if (!Array.Exists(players, player => player.Tribe == TribeType.Aquarion)) return;
     for (var i = 0u; i < grid.Size * grid.Size; i++) {
-      if (_zoneMap[i] is not ZONE_TERRITORY and not ZONE_BORDER || grid[i] is not { Kind: TileKind.Ocean, Modifier: 0, Ruin: false }) continue;
+      if (_zoneMap[i] is not ZONE_TERRITORY and not ZONE_BORDER || IsCorner(i) || grid[i] is not { Kind: TileKind.Ocean, Modifier: 0, Ruin: false }) continue;
       if (_rng.NextSingle() < KELP_RATE) grid.ModifyTile(i, (ref Tile t) => t.SetTileModifier(OceanTileModifier.Kelp));
     }
+  }
+
+  /// <summary>The lighthouses stand in the corners, and nothing else does: neither trees nor mountains, nothing to collect and nothing to find.</summary>
+  private void PlaceLighthouses() {
+    for (var i = 0u; i < grid.Size * grid.Size; i++) {
+      if (IsCorner(i)) grid.ModifyTile(i, Construction.PlaceLighthouse);
+    }
+  }
+
+  private bool IsCorner(uint index) {
+    if (!Lighthouses) return false;
+    grid.IndexToGridPosition(index, out var x, out var y);
+    return (x == 0 || x == grid.Size - 1) && (y == 0 || y == grid.Size - 1);
   }
 
   private void MarkCityZone(uint index) {
