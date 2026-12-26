@@ -32,6 +32,9 @@ internal sealed partial class WorkbenchWindow : Control {
   private TribeType _tribe;
 
   public bool Shown => _stage.Visible;
+  /// <summary>What is on the door: a pot of the paint that they have at the moment.</summary>
+  public static Texture2D Sign => PortraitStudio.Model("table/paint_pot", MySet.Color, 45f, -34f);
+  public const string INVITATION = "Paint your set";
   /// <summary>Whether there is a match going on: its pieces have been painted already.</summary>
   public bool IsLate { get; set; }
   /// <summary>Raised when it goes away.</summary>

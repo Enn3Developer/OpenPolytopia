@@ -38,8 +38,6 @@ public partial class PolyGame : Node3D {
   private ulong _orderedAt;
   private bool _hasInitialFocus;
 
-  /// <summary>The tribe of whoever is playing, if there is a match and they aren't only watching.</summary>
-  public TribeType? MyTribe => _state.MyPlayer is { } me ? (TribeType)me.Tribe : null;
   private ulong _lastManualPanMs;
   private bool _hasClock;
   /// <summary>Whether the match of the day has just ended here.</summary>

@@ -60,7 +60,7 @@ public partial class Lobby {
     _replayOverlay = new ReplayOverlay { Name = "ReplayOverlay" };
     _tribePicker = new TribePicker();
     _tribePicker.Picked += OnTribePicked;
-    _settings = new SettingsWindow(_parcel) { BenchAsked = () => _workbench.Open(MyTribe) };
+    _settings = new SettingsWindow(_parcel);
     _question = new Question();
     _gazette = new Gazette();
     _postcard = new Postcard();
@@ -137,14 +137,15 @@ public partial class Lobby {
     _tribeHead = new Medallion(110f, UiTheme.PaperShade);
     _tribeName = Ui.Text("", "Title");
     _tribeNote = Ui.Paragraph("", "Caption");
-    var words = Ui.Column(4, _tribeName, _tribeNote, Ui.Row(8, Ui.Button("Change tribe", "SmallButton", () => ChooseTribe()), Ui.Button("Paint your set", "SmallButton", () => _workbench.Open(MyTribe)))).Grow();
-    words.CustomMinimumSize = new Vector2(0f, 122f);
+    var words = Ui.Column(4, _tribeName, _tribeNote).Grow();
+    words.CustomMinimumSize = new Vector2(0f, 88f);
     // Their coat of arms leans against the portrait.
     var portrait = Ui.Overhang(_tribeHead, new Vector2(104f, 102f), new Vector2(-6f, -2f));
     _myCrest = Ui.Picture(Crests.Picture(MySet.Kit, MyColor), CREST_AT_HOME, CREST_AT_HOME);
     portrait.AddChild(_myCrest);
     (_myCrest.Position, _myCrest.Size) = (new Vector2(-16f, 54f), _myCrest.CustomMinimumSize);
-    var me = Ui.Sheet("You play as", Ui.Row(16, portrait, words));
+    _paintButton = Ui.Button(WorkbenchWindow.INVITATION, "SmallButton", OpenWorkbench).Grow();
+    var me = Ui.Sheet("You play as", Ui.Column(12, Ui.Row(16, portrait, words), Ui.Row(8, Ui.Button("Change tribe", "SmallButton", () => ChooseTribe()).Grow(), _paintButton)));
     ShowMyTribe();
 
     _myGamesTab = Ui.Toggle("Your games", "TabButton", _ => ShowGames(spectate: false));
@@ -174,6 +175,7 @@ public partial class Lobby {
     (_tribeHead.Disc, _tribeHead.Portrait) = (color, PortraitStudio.Head(tribe, color));
     (_tribeName.Text, _tribeNote.Text) = (TechCatalog.TribeName(tribe), TechCatalog.TribeStory(tribe));
     PortraitStudio.Hang(_myCrest, Crests.Picture(MySet.Kit, color));
+    _paintButton.Dress(WorkbenchWindow.Sign, 24);
   }
 
   // Chat ----------------------------------------------------------------------------------------------------------------

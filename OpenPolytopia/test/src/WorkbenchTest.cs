@@ -191,6 +191,50 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
     }
   });
 
+  /// <summary>
+  /// However fast somebody goes through the drawers: paint is only where a drop has fallen, nobody is suddenly somewhere else, the pole of the
+  /// crest stands still, and in the end all of them look the way they should.
+  /// </summary>
+  [Test]
+  public void TestNothingOnTheTurntableHappensAllAtOnce() => WithBench(bench => {
+    const float frame = 1f / 60f;
+    var stage = Field<SetStage>(bench, "_set");
+    void Rest() {
+      for (var i = 0; stage.IsProcessing() && i < 600; i++) stage.Advance(frame);
+      stage.IsProcessing().ShouldBeFalse();
+    }
+    Rest();
+    var bare = stage.Pieces.Last().Look;
+    stage.Show(bare.Kit with { Shape = CrestShape.Round }, Colors.Green);
+    for (var i = 0; i < 9; i++) stage.Advance(frame);
+    stage.Pieces.ShouldAllBe(piece => piece.Look.Color == bare.Color, "The paint is still in the air");
+
+    var random = new Random(5);
+    T Any<T>() where T : struct, Enum => Enum.GetValues<T>()[random.Next(Enum.GetValues<T>().Length)];
+    Color[] paints = [Colors.Green, Colors.Blue, Colors.Red];
+    var (kit, paint) = (bare.Kit, bare.Color);
+    var before = stage.Pieces.Select(piece => piece.Node.Transform).ToList();
+    for (var i = 0; i < 240; i++) {
+      if (i % 9 == 0) {
+        kit = new Kit { Shape = Any<CrestShape>(), Pattern = Any<CrestPattern>(), Symbol = Any<CrestSymbol>(), Stand = Any<StandWood>(), Cheer = Any<Cheer>() };
+        if (i % 27 == 0) paint = paints[i / 27 % paints.Length];
+        stage.Show(kit, paint);
+      }
+      stage.Advance(frame);
+      var now = stage.Pieces.Select(piece => piece.Node.Transform).ToList();
+      for (var k = 0; k < now.Count; k++) (now[k].Origin - before[k].Origin).Length().ShouldBeLessThan(0.15f, $"Piece {k} at {i}");
+      var (pole, was) = (now[^1], before[^1]);
+      (pole.Basis.Y.Normalized() - Vector3.Up).Length().ShouldBeLessThan(0.001f, "The star stays where it is");
+      // The two sides of a pole can't be told apart.
+      Mathf.Abs(pole.Basis.X.Normalized().Dot(was.Basis.X.Normalized())).ShouldBeGreaterThan(0.85f, $"It turns, but it doesn't jump, at {i}");
+      before = now;
+    }
+    Rest();
+    stage.Pieces.ShouldAllBe(piece => piece.Look.Color == paint);
+    stage.Pieces.Take(2).ShouldAllBe(piece => piece.Look.Kit.Stand == kit.Stand);
+    (stage.Pieces.Last().Look.Kit with { Cheer = default }).ShouldBe(kit with { Cheer = default });
+  });
+
   /// <summary>Which set counts when somebody comes in: whichever has been painted last, here or somewhere else.</summary>
   [Test]
   public void TestTheLastPaintCounts() => Borrowed(() => {

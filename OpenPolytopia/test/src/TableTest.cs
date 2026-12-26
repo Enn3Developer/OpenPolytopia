@@ -90,6 +90,28 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     await Until(() => Says(lobby, words), $"It should say: {words}");
   }
 
+  /// <summary>The workbench is where people are when they feel like painting: next to their portrait, and on their own chair.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestThePaintIsWithinReach() => await WithLobby(async (lobby, server) => {
+    var bench = All<WorkbenchWindow>(lobby).Single();
+    void PaintAndGo(string words) {
+      Press(lobby, words);
+      bench.Shown.ShouldBeTrue();
+      bench.Close();
+    }
+    PaintAndGo(WorkbenchWindow.INVITATION);
+    var side = (Control)typeof(Lobby).GetField("_side", ANY)!.GetValue(lobby)!;
+    side.GetCombinedMinimumSize().X.ShouldBe(side.CustomMinimumSize.X, "Everything about the player fits into its column");
+    await Sit(lobby, server, Table(Person(ME), Person(DARIO), Bot()));
+    side.IsVisibleInTree().ShouldBeFalse();
+    PaintAndGo(WorkbenchWindow.INVITATION);
+    var crowd = Table(Person(ME), Person(DARIO));
+    crowd.MaxPlayers = 12;
+    await server.SendAsync(new LobbyUpdatedPacket { Lobby = crowd });
+    await Until(() => Buttons(lobby, "Paint").Any(), "There is less room on a small chair");
+    PaintAndGo("Paint");
+  });
+
   [Test, Timeout(40_000)]
   public async Task TestTheHostChangesEverythingWhereItIs() => await WithLobby(async (lobby, server) => {
     Settings.Instance!.BotDifficulty = 3;

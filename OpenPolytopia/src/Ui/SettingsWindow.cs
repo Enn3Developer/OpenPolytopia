@@ -38,10 +38,6 @@ internal sealed partial class SettingsWindow : Control {
   private readonly List<KeyButton> _caps = [];
   private Label _keyNote = null!;
   private Button _usualKeys = null!;
-  private WorkbenchWindow? _bench;
-
-  /// <summary>Whoever has a workbench already opens that one. The others get one when somebody asks for it.</summary>
-  public Action? BenchAsked { get; set; }
 
   /// <summary>Whoever has one already shares it. The others get one when somebody asks for it.</summary>
   private ParcelWindow? _parcel;
@@ -51,7 +47,7 @@ internal sealed partial class SettingsWindow : Control {
   /// <param name="parcel">The window about new versions, where there is one already.</param>
   public SettingsWindow(ParcelWindow? parcel) => (MouseFilter, _parcel) = (MouseFilterEnum.Ignore, parcel);
 
-  public bool Shown => _stage.Visible || _shelf.Shown || _bench is { Shown: true };
+  public bool Shown => _stage.Visible || _shelf.Shown;
 
   public override void _Ready() {
     _music = Volume(value => Settings.Instance!.Music = value);
@@ -78,7 +74,7 @@ internal sealed partial class SettingsWindow : Control {
     var records = Ui.Button("Records", "SmallButton", OpenRecords);
     _playing.ClipText = true;
     var music = Ui.Column(2, _music, Ui.Row(8, _playing.Grow(), records));
-    var choices = Ui.Column(17, Line("note", "Music", music), Line("bell", "Effects", _effects), Line("torch", "Light", _light), Line("bucket", "Pieces", Ui.Button("Make them yours", "SmallButton", OpenBench)), Ui.Rule());
+    var choices = Ui.Column(17, Line("note", "Music", music), Line("bell", "Effects", _effects), Line("torch", "Light", _light), Ui.Rule());
     var ticks = new GridContainer { Columns = 2, MouseFilter = MouseFilterEnum.Ignore };
     ticks.AddThemeConstantOverride("h_separation", 22);
     ticks.AddThemeConstantOverride("v_separation", 8);
@@ -151,20 +147,6 @@ internal sealed partial class SettingsWindow : Control {
   public void OpenRecords() {
     Close();
     _shelf.Open();
-  }
-
-  /// <summary>Goes to where pieces are painted, and tables are laid.</summary>
-  private void OpenBench() {
-    Close();
-    if (BenchAsked is { } others) {
-      others();
-      return;
-    }
-    if (_bench == null) {
-      AddChild(_bench = new WorkbenchWindow { IsLate = GetTree().CurrentScene is PolyGame });
-      _bench.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-    }
-    _bench.Open((GetTree().CurrentScene as PolyGame)?.MyTribe ?? Settings.Instance?.Tribe ?? default);
   }
 
   private Control CapOf(KeyCap key) {

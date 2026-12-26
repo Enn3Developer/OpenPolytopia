@@ -249,7 +249,7 @@ public partial class Lobby {
 
     var name = Ui.Text(player.Name, "Strong", align: HorizontalAlignment.Center);
     name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-    Control state = decides && player.IsBot ? BotLevels(table, player, size.Levels) : Ui.Text(StateOf(table, player), "Pill", player.Ready ? UiTheme.Success : UiTheme.InkSoft, HorizontalAlignment.Center);
+    Control state = mine && !table.Starting ? WayToTheWorkbench(size) : decides && player.IsBot ? BotLevels(table, player, size.Levels) : Ui.Text(StateOf(table, player), "Pill", player.Ready ? UiTheme.Success : UiTheme.InkSoft, HorizontalAlignment.Center);
     if (decides) state.CustomMinimumSize = state.CustomMinimumSize with { Y = LEVELS_HEIGHT };
     // Next to their coat of arms.
     var crest = Ui.Picture(Crests.Picture(player.Kit, color), size.Crest, size.Crest);

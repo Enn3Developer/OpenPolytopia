@@ -122,7 +122,7 @@ internal static class Lessons {
       new Section("The cards", [.. Lobby.HOUSE_RULES.Select(card => new Fact(card.Name, char.ToLowerInvariant(card.Meaning[0]) + card.Meaning[1..]))]),
       new Section("What they are worth", new Words("A good time. Medals and rankings are only for matches by the book.")));
 
-    yield return Lesson(SET, "Make it yours", "Nobody should have to play with somebody else's pieces. Press Paint your set in the lobby, and roll up your sleeves.", "paint color crest symbol stand cheer dance name city custom personal",
+    yield return Lesson(SET, "Make it yours", "Nobody should have to play with somebody else's pieces. Press Paint your set, in the lobby or in the menu of a match, and roll up your sleeves.", "paint color crest symbol stand cheer dance name city custom personal",
       new Section("On the workbench",
         new Fact("Paint", "whoever sits down later takes another one if yours is too much like theirs"),
         new Fact("Crest", "it hangs over your capital, for everybody to see"),

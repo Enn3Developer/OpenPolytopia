@@ -11,6 +11,7 @@ public partial class Lobby {
 
   private readonly WorkbenchWindow _workbench = new();
   private TextureRect _myCrest = null!;
+  private Button _paintButton = null!;
   private Control _pots = null!;
   private Label _potsTitle = null!;
   private GridContainer _potShelf = null!;
@@ -20,6 +21,20 @@ public partial class Lobby {
   private void OnPainted() {
     ShowMyTribe();
     RefreshLobbies();
+  }
+
+  private void OpenWorkbench() => _workbench.Open(MyTribe);
+
+  /// <summary>
+  /// Whoever waits for the others has time to paint. Nobody has to tell them on their own chair whether they are ready: they have just said so.
+  /// </summary>
+  private Button WayToTheWorkbench(SeatSize size) {
+    var narrow = size.Levels < 100f;
+    var way = Ui.Button(narrow ? "Paint" : WorkbenchWindow.INVITATION, "SmallButton", OpenWorkbench);
+    way.Dress(WorkbenchWindow.Sign, narrow ? 16 : 19);
+    if (narrow) way.AddThemeFontSizeOverride("font_size", 12);
+    way.CustomMinimumSize = new Vector2(0f, LEVELS_HEIGHT);
+    return way.Centered();
   }
 
   private Control BuildPots() {

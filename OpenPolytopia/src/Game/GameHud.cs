@@ -61,7 +61,7 @@ public partial class GameHud : CanvasLayer {
   }
 
   public bool IsModalOpen =>
-    _built && (_techTree.Visible || _gameOverOverlay.Visible || _cityRewardOverlay.Visible || _settings.Shown || _question.Asking);
+    _built && (_techTree.Visible || _gameOverOverlay.Visible || _cityRewardOverlay.Visible || _settings.Shown || _workbench is { Shown: true } || _question.Asking);
 
   /// <summary>The city whose gifts are on the table, if any.</summary>
   public Vector2I? OfferingCity => _built && _cityRewardOverlay.Visible ? _pendingRewardPos : null;
@@ -325,7 +325,7 @@ public partial class GameHud : CanvasLayer {
   private void OpenSide(Control? panel) {
     foreach (var each in _side.GetChildren()) ((Control)each).Visible = each == panel;
     _side.OffsetTop = _side.OffsetBottom = panel == _menuPanel ? PLAIN_TOP : SIDE_TOP;
-    if (panel == _menuPanel) WriteKeys();
+    if (panel == _menuPanel) FreshenMenu();
     _playersToggle.SetPressedNoSignal(panel == _scoreboardPanel);
     _monumentsToggle.SetPressedNoSignal(panel == _monumentsPanel);
     _chatToggle.SetPressedNoSignal(panel == _chatPanel);
@@ -378,6 +378,16 @@ public partial class GameHud : CanvasLayer {
     EnsureBuilt();
     OpenSide(null);
     _settings.OpenRecords();
+  }
+
+  /// <summary>Goes to where pieces are painted, and tables are laid. Not everybody does that in the middle of a match, so it isn't there before.</summary>
+  private void OpenWorkbench() {
+    OpenSide(null);
+    if (_workbench == null) {
+      AddChild(_workbench = new WorkbenchWindow { IsLate = true });
+      _workbench.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+    }
+    _workbench.Open(_lastState?.MyPlayer is { } me ? (TribeType)me.Tribe : Settings.Instance?.Tribe ?? default);
   }
 
   public void ToggleTechTree(ClientGameState state) {

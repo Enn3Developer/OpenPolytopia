@@ -14,7 +14,8 @@ public partial class GameHud {
   private const float PLAIN_TOP = 84f;
   private const float TURN_TOKEN = 138f;
   /// <summary>All of the menu has to fit above the token that ends the turn.</summary>
-  private const float MENU_ROW = 40f;
+  private const float MENU_ROW = 36f;
+  private const int MENU_TOKEN = 27;
 
   // Always on screen
   private PanelContainer _purse = null!;
@@ -75,6 +76,8 @@ public partial class GameHud {
   private Label _cityRewardTitle = null!;
   private readonly RewardCard[] _rewardCards = new RewardCard[2];
   private SettingsWindow _settings = null!;
+  private WorkbenchWindow? _workbench;
+  private Button _setButton = null!;
   private readonly List<(Label Hint, Shortcut Shortcut)> _keyHints = [];
   private Question _question = null!;
 
@@ -269,6 +272,7 @@ public partial class GameHud {
       OpenSide(null);
       Rulebook.Instance?.Open();
     }), "rulebook", Shortcut.Rulebook);
+    _setButton = MenuRow(Ui.Button(WorkbenchWindow.INVITATION, "RowButton", OpenWorkbench), "bucket");
     var settings = MenuRow(Ui.Button("Settings", "RowButton", () => {
       OpenSide(null);
       _settings.Open();
@@ -277,7 +281,7 @@ public partial class GameHud {
     _resignButton = MenuRow(Ui.Button("Resign", "RowButton", AskResign), "flag");
 
     _menuPanel = Ui.Panel("", Ui.Column(0,
-      _playersToggle, _monumentsToggle, _chatToggle, _mapToggle, _logToggle, capital, picture, Ui.Rule(), rulebook, settings, _lobbyButton, _resignButton));
+      _playersToggle, _monumentsToggle, _chatToggle, _mapToggle, _logToggle, capital, picture, Ui.Rule(), rulebook, _setButton, settings, _lobbyButton, _resignButton));
     _menuPanel.CustomMinimumSize = new Vector2(290f, 0f);
     _menuPanel.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
     _menuPanel.Visible = false;
@@ -286,13 +290,14 @@ public partial class GameHud {
 
   private Button MenuToggle(string text, string token, Shortcut? key, Action<bool> toggled) => MenuRow(Ui.Toggle(text, "RowButton", toggled), token, key);
 
-  /// <summary>Tells which keys do the same as the menu: they may have changed since it was open.</summary>
-  private void WriteKeys() {
+  /// <summary>Tells which keys do the same as the menu, and what the player paints with: both may have changed since it was open.</summary>
+  private void FreshenMenu() {
+    _setButton.Icon = WorkbenchWindow.Sign;
     foreach (var (hint, shortcut) in _keyHints) hint.Text = Shortcuts.NameOf(shortcut);
   }
 
   private Button MenuRow(Button row, string token, Shortcut? key = null) {
-    row.Dress(PortraitStudio.Token(token), 30);
+    row.Dress(PortraitStudio.Token(token), MENU_TOKEN);
     row.Alignment = HorizontalAlignment.Left;
     row.CustomMinimumSize = new Vector2(0f, MENU_ROW);
     if (key is not { } shortcut) return row;
