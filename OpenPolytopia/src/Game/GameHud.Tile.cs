@@ -350,7 +350,7 @@ public partial class GameHud {
     var tile = state.Grid[pos];
     if (tile.Kind == TileKind.Village) return "Village";
     if (Construction.TypeAt(state, pos) is { } building) return TechCatalog.BuildingDisplayName(building);
-    if (tile.Ruin) return "Ancient Ruin";
+    if (tile.Ruin) return Construction.IsParcel(state, pos) ? "Parcel" : "Ancient Ruin";
     if (TroopMovement.IsBridge(tile)) return "Bridge";
     if (TroopMovement.IsWater(tile) && state.GetOverlay(pos) == TileOverlay.Algae) return "Algae";
     return SeesSpores(state, pos) ? "Spores" : ResourceName(tile) ?? TileKindName(tile.Kind);

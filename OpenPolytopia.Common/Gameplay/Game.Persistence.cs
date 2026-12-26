@@ -13,7 +13,6 @@ public partial class Game {
     Troops = troopManager;
     Buildings = buildingManager;
     Settings = settings;
-    foreach (var player in players) player.TechTree.IsCheap = settings.House.Has(HouseRules.CheapLessons);
     Players = players;
     _playersById = players.ToDictionary(p => p.Id);
     _turnIndexById = players.Select((p, i) => (p.Id, i)).ToDictionary(e => e.Id, e => e.i);

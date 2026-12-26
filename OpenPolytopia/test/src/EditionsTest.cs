@@ -135,7 +135,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
     // How much is enough is decided in one place, and written in another.
     foreach (var (tribe, number, enough) in ((TribeType, string, uint)[])[
       (TribeType.Imperius, "six", 7), (TribeType.Bardur, "Eight", 8), (TribeType.Oumaji, "Eight", 8), (TribeType.Kickoo, "Three", 3), (TribeType.Vengir, "four", 4), (TribeType.Elyrion, "two", 2), (TribeType.XinXi, "Ten", 10),
-      (TribeType.Zebasi, "Twelve", 12), (TribeType.Hoodrick, "Five", 5), (TribeType.AiMo, "five", 5), (TribeType.Quetzali, "Seven", 7), (TribeType.Yadakk, "fifth", 5), (TribeType.Polaris, "Half", 60), (TribeType.Aquarion, "five", 5),
+      (TribeType.Zebasi, "Twelve", 12), (TribeType.Hoodrick, "Five", 5), (TribeType.AiMo, "five", 5), (TribeType.Quetzali, "Seven", 7), (TribeType.Yadakk, "five", 5), (TribeType.Polaris, "Half", 60), (TribeType.Aquarion, "five", 5),
       (TribeType.Cymanti, "Four", 4), (TribeType.Luxidoor, "pawn", 1),
     ]) {
       EditionCatalog.Of(tribe).Riddle.ShouldContain(number);

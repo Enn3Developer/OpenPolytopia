@@ -228,7 +228,7 @@ public class KeysTest {
       MedalJudge.Judge(Match(1, tribe, enough), Match(1, tribe, enough).Players[0], true, default).Where(Editions.IsKey).ShouldBe([Editions.KeyOf(tribe)]);
       GetsKey(Match(1, tribe, enough - 1)).ShouldBeFalse($"{tribe}");
       GetsKey(Match(1, tribe, enough, won: false)).ShouldBe(tribe != TribeType.AiMo, $"{tribe}");
-      GetsKey(Match(1, tribe, enough, house: HouseRules.FullPockets)).ShouldBeFalse();
+      GetsKey(Match(1, tribe, enough, house: HouseRules.BigBrother)).ShouldBeFalse();
       GetsKey(Match(1, tribe, enough, turns: 3)).ShouldBeFalse();
     }
   }

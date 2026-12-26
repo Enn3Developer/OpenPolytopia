@@ -148,6 +148,8 @@ public partial class CombatPacket : IPacket {
   [PacketField] public bool AttackerKilled;
   [PacketField] public bool DefenderKilled;
   [PacketField] public Vector2I AttackerPosition;
+  /// <summary>What it said on the die, 0 where nobody rolls one.</summary>
+  [PacketField] public byte Roll;
   [PacketField] public GameUpdate Update = new();
 }
 

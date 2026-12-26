@@ -255,7 +255,13 @@ public partial class BoardRenderer {
 
   // Fighting -------------------------------------------------------------------------------------------------------
 
-  public void AnimateCombat(Vector2I from, Vector2I target, uint damageToDefender, uint damageToAttacker, bool defenderKilled) {
+  /// <param name="from">Who strikes.</param>
+  /// <param name="target">Who is struck.</param>
+  /// <param name="damageToDefender">What it costs one of them.</param>
+  /// <param name="damageToAttacker">And the other one.</param>
+  /// <param name="defenderKilled">Whether that was the end.</param>
+  /// <param name="roll">What it says on the die, 0 where nobody rolls one.</param>
+  public void AnimateCombat(Vector2I from, Vector2I target, uint damageToDefender, uint damageToAttacker, bool defenderKilled, int roll = 0) {
     EnsureInitialized();
 
     // The refresh already happened: whoever lost is gone, and the winner may stand on the tile it conquered, as something else if it has
@@ -280,6 +286,14 @@ public partial class BoardRenderer {
     if (advanced && late == 0f && striker != null) striker.Position = start;
 
     var tween = Animate(this);
+    // First the die, then the blow.
+    if (roll > 0 && Pace < BLUR) {
+      // Next to the two of them, on the side of whoever is looking.
+      var aside = (goal - start).Cross(Vector3.Up).Normalized();
+      if (aside.X + aside.Z < 0f) aside = -aside;
+      RollDie(start.Lerp(goal, 0.5f) + (aside * 0.85f), roll);
+      late += DIE_TIME;
+    }
     if (late > 0f) tween.TweenInterval(late);
     if (Distance(from, target) > 1) {
       var missile = _models[MissileModel(type)].Place(ColorOf(attacker?.Look.Player ?? 0u), castShadow: true);
@@ -297,6 +311,7 @@ public partial class BoardRenderer {
       // Whoever aims at the ground only gets it wet.
       if (victim == null && !_pieces.ContainsKey(target)) Splash(goal + new Vector3(0f, 0.08f, 0f), 12, 1.1f);
       else Chips(goal + new Vector3(0f, 0.30f, 0f), victimColor, defenderKilled ? 12 : 5, 0.8f);
+      if (roll == House.MISS) SpawnFloatingText(target, "Whiff!", Colors.White);
       if (damageToDefender > 0) SpawnFloatingText(target, defenderKilled ? $"-{damageToDefender}!" : $"-{damageToDefender}", DamageColor);
       if (damageToAttacker > 0) SpawnFloatingText(from, $"-{damageToAttacker}", _retaliationColor);
     }));
@@ -315,6 +330,59 @@ public partial class BoardRenderer {
     else {
       tween.TweenProperty(striker, "position", start, 0.16f).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
       if (damageToAttacker > 0) tween.TweenCallback(Callable.From(() => Hurt(from)));
+    }
+  }
+
+  /// <summary>From the hand until the blow: how long the die falls, and how long one has to read it.</summary>
+  private const float DIE_FALL = 0.42f, DIE_TIME = 0.68f;
+  /// <summary>How much later everybody goes off than whoever has set them off.</summary>
+  private const float NEXT_BANG = 0.13f;
+
+  /// <summary>A piece has gone off.</summary>
+  public event Action? OnBang;
+
+  /// <summary>Throws a die between two pieces, and leaves it there until somebody has read it.</summary>
+  private void RollDie(Vector3 place, int pips) {
+    var up = pips switch { 1 => new Basis(Vector3.Right, -Mathf.Pi * 0.5f), 2 => new Basis(Vector3.Right, Mathf.Pi), 3 => new Basis(Vector3.Back, Mathf.Pi * 0.5f), 4 => new Basis(Vector3.Back, -Mathf.Pi * 0.5f), 6 => new Basis(Vector3.Right, Mathf.Pi * 0.5f), _ => Basis.Identity };
+    var die = _models["table/die"].Place(Colors.White, castShadow: true);
+    var (turned, rest) = (new Basis(Vector3.Up, 0.5f) * up, place + new Vector3(0f, DieThrow.HALF * 1.05f, 0f));
+    _effectsRoot.AddChild(die);
+    void Fly(float t) {
+      // It falls, bounces once, and turns until it lies still.
+      var height = t < 0.62f ? 1.5f * (1f - Mathf.Pow(t / 0.62f, 2f)) : 0.32f * Mathf.Sin((t - 0.62f) / 0.38f * Mathf.Pi);
+      var left = Mathf.Pow(1f - t, 1.6f);
+      die.Transform = new Transform3D(new Basis(new Vector3(0.8f, 0.2f, -0.6f).Normalized(), left * 13f) * turned * Basis.FromScale(Vector3.One * 1.05f), rest + new Vector3(0.55f * left, height, -0.55f * left));
+    }
+    Fly(0f);
+    var tween = Animate(die);
+    tween.TweenMethod(Callable.From<float>(Fly), 0f, 1f, DIE_FALL);
+    tween.TweenCallback(Callable.From(() => OnKnock?.Invoke(0.55f)));
+    tween.TweenInterval(DIE_TIME - DIE_FALL + 0.45f);
+    tween.TweenProperty(die, "scale", Vector3.One * 0.01f, 0.16f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.In);
+    tween.TweenCallback(Callable.From(die.QueueFree));
+  }
+
+  /// <summary>Pieces go off, one after the other. The first one has already fallen in front of everybody.</summary>
+  /// <param name="tiles">Where, in that order.</param>
+  /// <param name="roll">Whether there was a die to wait for.</param>
+  public void GoOff(IReadOnlyList<Vector2I> tiles, int roll = 0) {
+    ArgumentNullException.ThrowIfNull(tiles);
+    EnsureInitialized();
+    if (Pace >= BLUR) return;
+    for (var i = 0; i < tiles.Count; i++) {
+      var tile = tiles[i];
+      var isKnown = _fallen.TryGetValue(tile, out var look);
+      var color = isKnown ? ColorOf(look.Player) : Colors.White;
+      var ghost = i > 0 && isKnown ? Ghost(tile, look.Yaw) : null;
+      var place = StandingPlace(_lastState, tile) + new Vector3(0f, 0.35f, 0f);
+      var tween = Animate(this);
+      tween.TweenInterval((roll > 0 ? DIE_TIME : 0f) + 0.16f + (i * NEXT_BANG));
+      tween.TweenCallback(Callable.From(() => {
+        if (ghost != null && IsInstanceValid(ghost)) ghost.QueueFree();
+        Chips(place, color, 14, 1.5f);
+        Throw("fx/star", place, 9, 1.7f, [Colors.White]);
+        OnBang?.Invoke();
+      }));
     }
   }
 

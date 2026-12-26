@@ -130,6 +130,9 @@ public static class Construction {
     match.GetOverlay(position) == TileOverlay.Algae && match.Grid[position] is var tile && TroopMovement.IsWater(tile) &&
     tile.GetCustomData<SiteData>().HasNectar;
 
+  /// <summary>Whether what lies on a tile hasn't always been there, see <see cref="HouseRules.SpecialDelivery"/>.</summary>
+  public static bool IsParcel(IMatch match, Vector2I position) => match.Grid[position].Ruin && match.GetBuiltTurn(position) > 0;
+
   /// <summary>Whether a tile belongs to one of the lighthouses: there is room for nothing else.</summary>
   public static bool IsLighthouse(Tile tile) => tile.Kind != TileKind.Village && tile.Building == OTHER && tile.GetCustomData<SiteData>().Building == BuildingType.Lighthouse;
 

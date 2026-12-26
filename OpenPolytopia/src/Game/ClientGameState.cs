@@ -525,7 +525,7 @@ public partial class ClientGameState : IMatch {
     var tribe = player != null ? (TribeType)player.Tribe : TribeType.Imperius;
     if (!_tribeTrees.TryGetValue(tribe, out var definition))
       _tribeTrees[tribe] = definition = TechTreeDefinition.ForTribe(_tribes[tribe]);
-    var tree = new TechTree(definition) { IsCheap = House.Has(HouseRules.CheapLessons) };
+    var tree = new TechTree(definition);
     foreach (var techId in known) tree.Research(techId);
     _techTrees[playerId] = (known.Count, tree);
     return tree;

@@ -152,7 +152,7 @@ public partial class Game {
 
     var eliminatedPlayer = 0;
     // Whoever is out already, and only has left some cities behind, doesn't go out again.
-    if (this[previousOwnerId] is { Alive: true } previousOwner && (OwnedCities(previousOwnerId) == 0 || (cityData.Capital && Settings.House.Has(HouseRules.CrownJewels)))) {
+    if (this[previousOwnerId] is { Alive: true } previousOwner && (OwnedCities(previousOwnerId) == 0 || (cityData.Capital && Settings.House.Has(HouseRules.Checkmate)))) {
       Eliminate(previousOwner);
       eliminatedPlayer = previousOwnerId;
     }

@@ -288,6 +288,7 @@ public partial class GameSession {
     foreach (var player in Game.Players) update.Players.Add(BuildPlayerData(player));
     _explorer = Game.TakeExplorerTrail();
     if (_explorer != null) update.ExplorerTrail = [.. _explorer.Tiles.Select(Game.Grid.GridPositionToIndex)];
+    update.Bangs = [.. Game.TakeBangs().Select(Game.Grid.GridPositionToIndex)];
     return update;
   }
 
@@ -343,7 +344,7 @@ public partial class GameSession {
 
   /// <summary>Whether somebody gets to know what another player has researched.</summary>
   public bool KnowsLessonsOf(int viewerPlayerId, int playerId) =>
-    Game.Over || Game.Settings.House.Has(HouseRules.OpenBooks) || Game.AreTeammates(viewerPlayerId, playerId);
+    Game.Over || Game.AreTeammates(viewerPlayerId, playerId);
 
   /// <summary>That somebody has learned something, in the words for a viewer (0 is whoever writes it all down). Opponents have to find out on their own.</summary>
   public TechResearchedPacket? TellOfLesson(int playerId, string techId, int viewerPlayerId, GameUpdate update) =>
@@ -366,7 +367,8 @@ public partial class GameSession {
     var visible = Game.GetVisibleTiles(viewerPlayerId);
     var filtered = new GameUpdate {
       Players = PlayersInTheEyesOf(viewerPlayerId, fullUpdate.Players), SensedRuins = [.. Game.SensedRuins(viewerPlayerId)],
-      Smoke = [.. Game.SmokeInTheFog(viewerPlayerId)], HeldTiles = [.. Game.TilesHeldFromFog(viewerPlayerId)], UnseenUnits = [.. Game.UnseenUnits(viewerPlayerId)]
+      Smoke = [.. Game.SmokeInTheFog(viewerPlayerId)], HeldTiles = [.. Game.TilesHeldFromFog(viewerPlayerId)], UnseenUnits = [.. Game.UnseenUnits(viewerPlayerId)],
+      Bangs = [.. fullUpdate.Bangs.Where(visible.Contains)]
     };
     var hasSmoke = !filtered.Smoke.SequenceEqual(_smoke.GetValueOrDefault(viewerPlayerId, []));
     _smoke[viewerPlayerId] = filtered.Smoke;

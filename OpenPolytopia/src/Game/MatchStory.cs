@@ -21,10 +21,12 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   /// <summary>What was known before an update.</summary>
   private sealed record Before(
     GamePlayerData? Me, List<TileSnapshot> Tiles, uint[] Changed, IReadOnlyList<(uint Player, TradeRoute Route)> Routes, Dictionary<Vector2I, (BuildingType Type, int Level)> Works,
-    Dictionary<uint, uint> Lighthouses);
+    Dictionary<uint, uint> Lighthouses, HashSet<Vector2I> Parcels);
 
   /// <summary>Where the people come from who move to a city because of what is being told, and what has just been built there.</summary>
   private Vector2I? _origin;
+  /// <summary>What it says on the die for the blow that is being told.</summary>
+  private int _roll;
   private BuildingType? _built;
 
   /// <summary>
@@ -57,6 +59,11 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     board.OnFrost += () => Sounds?.PlayGlass(0.32f, 1.35f);
     board.OnHammer += () => Sounds?.PlayBuild();
     board.OnKnock += strength => Sounds?.PlayKnock(strength);
+    board.OnBang += () => {
+      Sounds?.PlayKnock(1f, 0.55f);
+      Sounds?.PlayTinkle(0.4f, 1.6f);
+      OnShake?.Invoke(0.07f, 0.16f);
+    };
     board.OnSprout += () => Sounds?.PlayRustle(1f);
     // The more of them there are, the happier it sounds.
     board.OnMovedIn += turn => Sounds?.PlayKnock(0.5f, 1.2f + (0.10f * Math.Min(turn, 8)));
@@ -121,13 +128,15 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     // Once they are gone nobody remembers what they were called.
     var (attackerName, defenderName) = (state.VeteranNameAt(packet.From), state.VeteranNameAt(packet.Target));
     var wasDry = state.GetOverlay(packet.Target) != TileOverlay.Flooded;
+    _roll = packet.Roll;
     Apply(packet.Update, packet.From, packet.Target, packet.AttackerPosition);
     if (wasDry && state.GetOverlay(packet.Target) == TileOverlay.Flooded) board.HoldWater(packet.Target);
     // Whoever only aims at the ground isn't told that somebody hides there: who can see them knows better how they are.
     var still = state.Troops[packet.Target];
     var defenderLeft = packet.DefenderKilled || !still.IsValid() ? packet.DefenderHp : still.Hp;
     board.AnimateCombat(packet.From, packet.Target, defenderHp > defenderLeft ? defenderHp - defenderLeft : 0u,
-      attackerHp > packet.AttackerHp ? attackerHp - packet.AttackerHp : 0u, packet.DefenderKilled);
+      attackerHp > packet.AttackerHp ? attackerHp - packet.AttackerHp : 0u, packet.DefenderKilled, packet.Roll);
+    _roll = 0;
     if (packet.DefenderKilled || packet.AttackerKilled) OnShake?.Invoke(0.09f, 0.18f);
 
     if (!packet.DefenderKilled && defender.IsValid() && state.Troops[packet.Target] is var now && now.IsValid() && now.Player != defender.Player) {
@@ -202,6 +211,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   public void Tell(TileActionAppliedPacket packet) {
     var action = (TileActionKind)packet.Action;
     var knownBefore = state.MyPlayer?.ResearchedTechs ?? [];
+    var isParcel = Construction.IsParcel(state, packet.Position);
     var ice = SheetsBrokenBy(packet.Update);
     ApplyAt(packet.Position, packet.Update);
 
@@ -226,7 +236,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       OnShake?.Invoke(0.08f, 0.16f);
       board.SpawnBurst(packet.Position, UiTheme.Toxic, 12);
     }
-    if (action == TileActionKind.ExamineRuin) TellAboutRuin(packet, knownBefore);
+    if (action == TileActionKind.ExamineRuin) TellAboutRuin(packet, knownBefore, isParcel ? "parcel" : "ruin");
   }
 
   /// <summary>Water splashes, ice breaks, plants rustle, and everything else is done with a hammer.</summary>
@@ -247,17 +257,17 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     }
   }
 
-  private void TellAboutRuin(TileActionAppliedPacket packet, List<string> knownBefore) {
+  private void TellAboutRuin(TileActionAppliedPacket packet, List<string> knownBefore, string what) {
     var reward = (RuinReward)packet.Detail;
     var found = TechCatalog.RuinRewardText(reward);
     if (packet.PlayerId != state.MyPlayerId || packet.PlayerId == 0) {
-      OnNews?.Invoke(state.IsSpectator ? $"{PlayerName(packet.PlayerId)} examined a ruin: {found}" : $"{PlayerName(packet.PlayerId)} examined a ruin", _gold, false);
+      OnNews?.Invoke(state.IsSpectator ? $"{PlayerName(packet.PlayerId)} opened a {what}: {found}" : $"{PlayerName(packet.PlayerId)} opened a {what}", _gold, false);
       return;
     }
     if (reward == RuinReward.Tech && state.MyPlayer?.ResearchedTechs.Except(knownBefore).FirstOrDefault() is { } tech)
       found = $"the secrets of {TechCatalog.TechDisplayName(tech)}";
     board.SpawnFloatingText(packet.Position, reward == RuinReward.Stars ? $"+{TileActions.RUIN_STARS}✪" : "✦", _gold);
-    OnNews?.Invoke($"In the ruin: {found}!", _gold, true);
+    OnNews?.Invoke($"In the {what}: {found}!", _gold, true);
   }
 
   public void Tell(DiplomacyActionSuccessPacket packet) {
@@ -332,8 +342,11 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       // What has just come out of the fog is new to the player, but it did not happen now.
       if (state.IsTileExplored(index)) snapshots.Add(new TileSnapshot(pos, state.Grid[index], state.GetOverlay(pos), state.GetCityAt(pos), state.Troops[pos]));
     }
-    return new Before(state.MyPlayer, snapshots, changed, state.TradeRoutes, Works(), state.Players.ToDictionary(player => player.PlayerId, player => player.Lighthouses));
+    return new Before(state.MyPlayer, snapshots, changed, state.TradeRoutes, Works(), state.Players.ToDictionary(player => player.PlayerId, player => player.Lighthouses), Parcels());
   }
+
+  private HashSet<Vector2I> Parcels() => !state.House.Has(HouseRules.SpecialDelivery) ? []
+    : [.. Enumerable.Range(0, (int)(state.WorldSize * state.WorldSize)).Select(index => state.Grid.IndexToGridPosition((uint)index)).Where(at => Construction.IsParcel(state, at))];
 
   /// <summary>All the workshops that anybody can see, and how large they are: that depends on what is around them.</summary>
   private Dictionary<Vector2I, (BuildingType Type, int Level)> Works() {
@@ -349,12 +362,20 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   private void ShowChanges(Before before, GameUpdate update, params ReadOnlySpan<Vector2I> told) {
     if (update.ExplorerTrail.Length > 0) SendExplorer(update.ExplorerTrail);
     board.RefreshTiles(state, before.Changed);
+    // The first one falls where everybody is looking anyway, and takes the others along.
+    List<Vector2I> bangs = [.. update.Bangs.Where(index => index < state.WorldSize * state.WorldSize).Select(state.Grid.IndexToGridPosition)];
+    if (bangs.Count > 0) board.GoOff(bangs, _roll);
     board.SpreadFrost([.. before.Tiles.Where(FreezesNow).Select(snap => (snap.Pos, snap.OldTile.Biome, snap.OldCover))]);
+    foreach (var parcel in Parcels().Except(before.Parcels)) {
+      board.SpawnBurst(parcel, _gold, 14);
+      Sounds?.PlayKnock(1f, 0.7f);
+      OnNews?.Invoke("A parcel has landed on the board", _gold, true);
+    }
     if (_built is { } what && _origin is { } site) PutUp(what, site);
     _origin ??= ShowLighthouses(before);
     foreach (var snap in before.Tiles) {
       ShowGroundChange(snap);
-      if (!told.Contains(snap.Pos)) ShowTroopChange(snap, before.Tiles);
+      if (!told.Contains(snap.Pos) && bangs.IndexOf(snap.Pos) < 1) ShowTroopChange(snap, before.Tiles);
     }
     foreach (var (pos, work) in before.Works) {
       if (Construction.TypeAt(state, pos) == work.Type && BoardRenderer.LevelAt(state, pos) != work.Level) board.Resize(pos, work.Level);

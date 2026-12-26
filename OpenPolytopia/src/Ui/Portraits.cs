@@ -139,7 +139,7 @@ internal static class Portraits {
     }
     if (Construction.TypeAt(state, pos) is { } building) return Building(building, tile.Biome, color, Math.Max(1, BoardRenderer.LevelAt(state, pos)));
     if (TroopMovement.IsBridge(tile)) return Building(BuildingType.Bridge, tile.Biome, color);
-    if (tile.Ruin) return PortraitStudio.Model("buildings/ruin", color);
+    if (tile.Ruin) return PortraitStudio.Model(Construction.IsParcel(state, pos) ? "table/delivery" : "buildings/ruin", color, 30f);
     if (TroopMovement.IsWater(tile) && state.GetOverlay(pos) == TileOverlay.Algae)
       return Construction.HasNectar(state, pos) ? Building(BuildingType.Algae, tile.Biome, color) : PortraitStudio.Model("terrain/algae", color);
     return Terrain(tile.Kind, tile.Biome, tile.Modifier, state.GetOverlay(pos));

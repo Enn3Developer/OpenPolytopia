@@ -53,7 +53,6 @@ public partial class Game : IMatch {
     var playerStates = new List<PlayerState>(players.Count);
     var playersById = new Dictionary<int, PlayerState>(players.Count);
     var turnIndexById = new Dictionary<int, int>(players.Count);
-    var house = settings?.House ?? HouseRules.None;
 
     for (var index = 0; index < players.Count; index++) {
       var player = players[index];
@@ -66,9 +65,8 @@ public partial class Game : IMatch {
       var tribe = tribeManager[player.Tribe] ??
         throw new ArgumentException($"tribe {player.Tribe} of player {player.Id} isn't registered", nameof(players));
 
-      var state = new PlayerState(player.Id, player.Tribe, tribe.StartingStars + (house.Has(HouseRules.FullPockets) ? House.POCKET_MONEY : 0),
+      var state = new PlayerState(player.Id, player.Tribe, tribe.StartingStars,
         techTreeDefinition.CreateTechTree(tribe), player.TeamId, player.BotDifficulty);
-      state.TechTree.IsCheap = house.Has(HouseRules.CheapLessons);
       _startingUnitByTribe[player.Tribe] = tribe.StartingUnit;
       _startingLevelByTribe[player.Tribe] = tribe.StartingLevel;
       playerStates.Add(state);
@@ -109,6 +107,7 @@ public partial class Game : IMatch {
         Troops.SpawnTroop(position, (uint)player.Id, cityId, startingUnit);
         Cities.ModifyCity(cityId, (ref CityData city) => city.Troops = Math.Min(city.Troops + 1, 31));
         if (_startingLevelByTribe.GetValueOrDefault(player.Tribe) is > 1 and var level) Cities.ModifyCity(cityId, (ref CityData city) => city.Level = level);
+        if (Settings.House.Has(HouseRules.BigBrother)) BringBigBrother(player, position);
         RevealAround(player, position, radius: 2, isStart: true);
       }
 
@@ -714,6 +713,7 @@ public partial class Game : IMatch {
 
     Turn = newTurn;
     CurrentPlayer = Players[nextIndex].Id;
+    if (wrapped) BeginRound();
     BeginTurn(Players[nextIndex]);
     return new EndTurnResult(GameActionResult.Ok, Turn, CurrentPlayer, false, 0);
   }
