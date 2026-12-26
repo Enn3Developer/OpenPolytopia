@@ -461,6 +461,37 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   });
 
   [Test]
+  public void TestWhoeverRulesACityCanNameIt() => WithMatch(game => {
+    var (hud, board) = (game.GetNode<GameHud>("GameHud"), game.GetNode<BoardRenderer>("BoardRenderer"));
+    var state = (ClientGameState)typeof(PolyGame).GetField("_state", ANY)!.GetValue(game)!;
+    var asked = new List<(Vector2I, string)>();
+    hud.OnCityNamed += (city, name) => asked.Add((city, name));
+    void Look(Vector2I city) => hud.RefreshState(state, city, ground: true);
+    Button? Pencil() => All<Button>(hud).SingleOrDefault(button => button.IsVisibleInTree() && button.TooltipText == "Give it a name");
+    Look(_enemy);
+    Pencil().ShouldBeNull("That one belongs to somebody else");
+    Look(_capital);
+    var first = state.CityNameAt(_capital);
+    Pencil().ShouldNotBeNull().EmitSignal(BaseButton.SignalName.Pressed);
+    hud.IsModalOpen.ShouldBeTrue();
+    var field = All<LineEdit>(hud).Single(line => line.IsVisibleInTree());
+    (field.Text, field.MaxLength).ShouldBe((first, CityNames.LONGEST));
+    field.Text = "  Crumbtown ";
+    All<Button>(hud).Single(button => button.Text == "Paint the sign").EmitSignal(BaseButton.SignalName.Pressed);
+    (asked.ShouldHaveSingleItem(), hud.IsModalOpen).ShouldBe(((_capital, "Crumbtown"), false));
+    state.CityNameAt(_capital).ShouldBe(first, "It's called that when the server says so");
+
+    typeof(PolyGame).GetMethod("OnCityRenamed", ANY)!.Invoke(game, [new CityRenamedPacket { GameId = 77, Position = _capital, Name = "Crumbtown" }]);
+    state.CityNameAt(_capital).ShouldBe("Crumbtown");
+    Look(_capital);
+    Texts(hud).ShouldContain("Crumbtown");
+    // The first name is one of the ideas now, and whoever takes it gives the city its own name back.
+    Pencil()!.EmitSignal(BaseButton.SignalName.Pressed);
+    All<Button>(hud).Single(button => button.IsVisibleInTree() && button.Text == first).EmitSignal(BaseButton.SignalName.Pressed);
+    asked[^1].ShouldBe((_capital, ""));
+  });
+
+  [Test]
   public void TestSelectedCityShowsItsLand() => WithHost(host => {
     var state = BuildState();
     var board = new BoardRenderer();

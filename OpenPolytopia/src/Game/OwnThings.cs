@@ -213,7 +213,8 @@ internal sealed partial class Gramophone : TableThing {
   public override void Touch() {
     Asked?.Invoke();
     if (!_box.IsOver) return;
-    Hop(_box, Whole, 0.05f, knock: 0.35f);
+    SoundManager.Instance?.PlayCrank();
+    Hop(_box, Whole, 0.05f, knock: 0f);
   }
 
   public override void Advance(float delta) {

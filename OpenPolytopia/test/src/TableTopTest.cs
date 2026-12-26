@@ -18,10 +18,10 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
   ];
 
   /// <summary>A table on some day, with a board of some size on it.</summary>
-  private void WithTable(DateTime day, uint size, Action<TableTop, RoomLight> test) {
+  private void WithTable(DateTime day, uint size, Action<TableTop, RoomLight> test, TableLook? look = null) {
     var settings = Settings.Instance!;
-    var light = settings.Light;
-    settings.Light = TableLight.LikeOutside;
+    var (light, own) = (settings.Light, settings.Look);
+    (settings.Light, settings.Look) = (TableLight.LikeOutside, look ?? TableLook.Usual);
     TableClock.Set(day);
     var room = GD.Load<PackedScene>("res://assets/stage/stage.tscn").Instantiate<RoomLight>();
     TestScene.AddChild(room);
@@ -34,7 +34,7 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
     finally {
       table.Free();
       room.Free();
-      settings.Light = light;
+      (settings.Light, settings.Look) = (light, own);
       TableClock.Set(null);
     }
   }
@@ -72,6 +72,9 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
     var view = -IsometricCamera.View.Z;
     var wrong = new SortedDictionary<string, SortedSet<int>>();
     void Complain(string about, int size) => (wrong.TryGetValue(about, out var sizes) ? sizes : wrong[about] = []).Add(size);
+    // The largest of everything that one can choose is on the table at least once.
+    TableLook[] looks = [TableLook.Usual, TableLook.Usual with { Drink = Drink.Stein, Plant = Plant.Bonsai }, TableLook.Usual with { Drink = Drink.Tea, Plant = Plant.Cactus, Cat = Cat.Black }, TableLook.Usual with { Drink = Drink.Lemonade }];
+    var turn = 0;
     foreach (var (name, day) in _days) {
       foreach (var size in Enumerable.Range((int)LobbyRules.MIN_WORLD_SIZE, (int)(LobbyRules.MAX_WORLD_SIZE - LobbyRules.MIN_WORLD_SIZE) + 1)) {
         WithTable(day, (uint)size, (table, _) => {
@@ -96,7 +99,7 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
               Complain($"{pair.Item1} and {pair.Item2} are in the same place, {name}", size);
             }
           }
-        });
+        }, looks[turn++ % looks.Length]);
       }
     }
     string.Join("; ", wrong.Select(about => $"{about.Key} ({about.Value.Count} sizes, from {about.Value.Min})")).ShouldBe("");
@@ -140,8 +143,10 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
   public void TestWhateverIsTouchedMovesAndComesToRest() {
     foreach (var (name, day) in _days) {
       WithTable(day, 11, (table, _) => {
-        foreach (var thing in ThingsOn(table)) thing.IsProcessing().ShouldBeFalse($"{thing.Name} costs something while nobody touches it, {name}");
-        foreach (var thing in ThingsOn(table).Where(thing => thing.CanBeTouched)) {
+        // Cats are something else.
+        var things = ThingsOn(table).Where(thing => thing is not SleepingCat).ToList();
+        foreach (var thing in things) thing.IsProcessing().ShouldBeFalse($"{thing.Name} costs something while nobody touches it, {name}");
+        foreach (var thing in things.Where(thing => thing.CanBeTouched)) {
           // Who has touched the first die has thrown the second one too.
           Rest(thing);
           for (var touch = 0; touch < 2; touch++) {
@@ -410,5 +415,104 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
     table.Visible = false;
     saying.IsShown.ShouldBeFalse("Nobody is at the table any more");
     table.Visible = true;
+  });
+
+  // What the player has chosen -----------------------------------------------------------------------------------
+
+  [Test]
+  public void TestTheCatBreathesAndLooksUp() => WithTable(_anyDay, 11, (table, _) => {
+    var cat = The<SleepingCat>(table);
+    var whole = cat.GetChild(0);
+    var (body, asleep, awake) = (whole.GetChild<Node3D>(0), whole.GetChild<Node3D>(1), whole.GetChild<Node3D>(2));
+    void Wait(float seconds) {
+      for (var t = 0f; t < seconds; t += FRAME) cat.Advance(FRAME);
+    }
+    var (smallest, largest) = (float.MaxValue, 0f);
+    for (var i = 0; i < 300; i++) {
+      cat.Advance(FRAME);
+      (smallest, largest) = (Mathf.Min(smallest, body.Scale.Y), Mathf.Max(largest, body.Scale.Y));
+    }
+    (smallest, largest).ShouldSatisfyAllConditions(size => size.smallest.ShouldBe(1f, 0.002f), size => size.largest.ShouldBeInRange(1.012f, 1.03f));
+    (asleep.Visible, awake.Visible, cat.IsProcessing()).ShouldBe((true, false, true));
+
+    var nape = asleep.Transform;
+    cat.Poke();
+    Wait(0.5f);
+    (asleep.Visible, awake.Visible).ShouldBe((false, true), "Somebody has touched it");
+    awake.Transform.IsEqualApprox(nape).ShouldBeFalse("It lifts its head");
+    Wait(6f);
+    (asleep.Visible, awake.Visible, asleep.Transform.IsEqualApprox(nape)).ShouldBe((true, false, true), "It goes back to sleep");
+
+    table.Shake(cat.GlobalPosition + new Vector3(0.5f, 0f, 0f), 0.3f);
+    Wait(0.4f);
+    awake.Visible.ShouldBeFalse("It takes more than that");
+    table.Shake(cat.GlobalPosition + new Vector3(0.5f, 0f, 0f), 1f);
+    Wait(0.4f);
+    awake.Visible.ShouldBeTrue("That was loud");
+  });
+
+  [Test]
+  public void TestOnlyWhatIsChangedIsPutDownAgain() => WithTable(_anyDay, 11, (table, _) => {
+    var settings = Settings.Instance!;
+    var (cat, die, music) = (The<SleepingCat>(table), The<Die>(table), The<Gramophone>(table));
+    ThingsOn(table).ShouldNotContain(thing => thing is Refreshment);
+    settings.Look = settings.Look with { Drink = Drink.Espresso, Plant = Plant.Cactus };
+    var cup = The<Refreshment>(table);
+    (cup.IsMoving, ThingsOn(table).Any(thing => thing is Mug)).ShouldBe((true, false), "It comes from above, and the mug is gone");
+    Rest(cup);
+    cup.GetChild<Node3D>(0).Position.Y.ShouldBe(0f, 0.001f);
+    ThingsOn(table).ShouldContain(thing => thing.Name == "cactus");
+    (The<SleepingCat>(table), The<Die>(table), The<Gramophone>(table)).ShouldBe((cat, die, music), "Nobody touches the others");
+
+    // The oldest trick with a tablecloth.
+    settings.Look = settings.Look with { Cloth = 1, Weave = Weave.Picnic };
+    die.IsMoving.ShouldBeTrue();
+    The<Refreshment>(table).ShouldBe(cup);
+    settings.Look = settings.Look with { Drink = Drink.Nothing, Plant = Plant.None, Cat = Cat.None };
+    ThingsOn(table).ShouldNotContain(thing => thing is Refreshment || thing is SleepingCat || thing.Name == "cactus");
+  });
+
+  [Test]
+  public void TestTheClothIsTheOneThatOneLikes() => WithTable(_anyDay, 11, (_, room) => {
+    var settings = Settings.Instance!;
+    var cloth = room.Cloth = (ShaderMaterial)GD.Load<ShaderMaterial>("res://assets/materials/table.tres").Duplicate();
+    for (var i = 0; i < TableLook.CLOTHS.Count; i++) {
+      settings.Look = settings.Look with { Cloth = i, Weave = (Weave)(i % 6) };
+      cloth.GetShaderParameter("felt_color").AsColor().ShouldBe(TableLook.CLOTHS[i].Felt);
+      cloth.GetShaderParameter("weave").AsInt32().ShouldBe(i % 6);
+    }
+    (TableLook.CLOTHS[0].Hue.IsEqualApprox(Colors.White), TableLook.CLOTHS[0].Calm).ShouldBe((true, 0f), "The first one is what it has always been");
+    TableLook.CLOTHS.Select(one => one.Name).ShouldBeUnique();
+    TableLook.From(99, -1, 77, 3, 8).ShouldBe(TableLook.Usual, "Nobody knows what that is");
+  });
+
+  [Test]
+  public void TestTheGramophoneTurnsWithTheMusic() => WithTable(_anyDay, 11, (table, _) => {
+    var (music, asked) = (The<Gramophone>(table), 0);
+    table.MusicTouched += () => asked++;
+    var band = MusicPlayer.Instance!;
+    var before = band.Mood;
+    try {
+      band.Play(Mood.Silence);
+      Rest(music);
+      music.IsMoving.ShouldBeFalse("Nobody is playing");
+      var record = music.GetChild(0).GetChild<Node3D>(1);
+      band.PutOn(Records.Find("cold_hands")!);
+      for (var i = 0; i < 2000 && band.IsProcessing(); i++) {
+        band._Process(1.0);
+        OS.DelayMsec(2);
+      }
+      for (var i = 0; i < 90; i++) music.Advance(FRAME);
+      var (then, moves) = (record.Transform, music.IsMoving);
+      for (var i = 0; i < 20; i++) music.Advance(FRAME);
+      (moves, record.Transform.IsEqualApprox(then)).ShouldBe((true, false), "The record goes around");
+    }
+    finally {
+      band.Play(Mood.Menu);
+      band.Play(Mood.Silence);
+      band.Play(before);
+    }
+    music.Poke();
+    asked.ShouldBe(1);
   });
 }

@@ -39,6 +39,9 @@ public partial class PolyGame : Node3D {
   /// <summary>When the last order was sent, 0 once the server has answered.</summary>
   private ulong _orderedAt;
   private bool _hasInitialFocus;
+
+  /// <summary>The tribe of whoever is playing, if there is a match and they aren't only watching.</summary>
+  public TribeType? MyTribe => _state.MyPlayer is { } me ? (TribeType)me.Tribe : null;
   private ulong _lastManualPanMs;
   private bool _hasClock;
   /// <summary>Whether the match of the day has just ended here.</summary>
@@ -242,6 +245,7 @@ public partial class PolyGame : Node3D {
     Sub(() => _network.OnMapPing += OnMapPing, () => _network.OnMapPing -= OnMapPing);
     Hear<ReactionPacket>(heard => _network.OnReaction += heard, heard => _network.OnReaction -= heard, OnReaction);
     Sub(() => _network.OnCityRenamed += OnCityRenamed, () => _network.OnCityRenamed -= OnCityRenamed);
+    Sub(() => MySet.Changed += OnPainted, () => MySet.Changed -= OnPainted);
     Sub(() => _network.OnAdvice += OnAdvice, () => _network.OnAdvice -= OnAdvice);
     Sub(() => _network.OnCalledBack += OnCalledBack, () => _network.OnCalledBack -= OnCalledBack);
     Sub(() => _network.OnGameStarted += OnAnotherGameStarted, () => _network.OnGameStarted -= OnAnotherGameStarted);
@@ -384,7 +388,10 @@ public partial class PolyGame : Node3D {
         _hasInitialFocus = true;
         var start = _state.FindMyCapital() ?? new Vector2I((int)(_state.WorldSize / 2), (int)(_state.WorldSize / 2));
         // A match begins with a look at the whole table.
-        if (_state.Turn <= 1 && !_state.Over) _camera.LeanIn(start);
+        if (_state.Turn <= 1 && !_state.Over) {
+          _camera.LeanIn(start);
+          if (_state.House != HouseRules.None) _hud.ShowToast($"House rules: {string.Join(", ", Lobby.NamesOf(_state.House))}", UiTheme.Brass);
+        }
         else _camera.FocusOnTile(start, instant: true);
       }
     }
@@ -706,6 +713,17 @@ public partial class PolyGame : Node3D {
       if (city is not { } place) return;
       _hud.ShowCityRewardModal(place, _state.CityNameAt(place), _state.GetCityAt(place)!.Value.PendingRewardLevel);
     };
+  }
+
+  /// <summary>
+  /// The player has been at the workbench: the others see it with the next thing that happens, but nobody likes to wait for their own crest. The
+  /// paint of a match stays the one it began with.
+  /// </summary>
+  private void OnPainted() {
+    if (_state.MyPlayer is not { } me || me.AccountId != _network.PlayerId || me.Kit == MySet.Kit) return;
+    me.Kit = MySet.Kit;
+    _board.RenderFull(_state);
+    RecomputeSelectionAndRefresh();
   }
 
   /// <summary>Somebody has painted the sign of a city again.</summary>

@@ -49,6 +49,7 @@ public partial class GameHud {
   private MinimapOverlay _minimap = null!;
   private PanelContainer _mapPanel = null!;
   private PanelContainer _scoreboardPanel = null!;
+  private HFlowContainer _houseRow = null!;
   private ScrollContainer _scoreboardScroll = null!;
   private VBoxContainer _scoreboardList = null!;
   private PanelContainer _monumentsPanel = null!;
@@ -218,7 +219,10 @@ public partial class GameHud {
 
     _scoreboardList = Ui.Column(8);
     _scoreboardScroll = Ui.Scroll(_scoreboardList);
-    _scoreboardPanel = AddSide("Players", _scoreboardScroll);
+    // What this table has agreed on.
+    _houseRow = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
+    foreach (var side in (string[])["h_separation", "v_separation"]) _houseRow.AddThemeConstantOverride(side, 6);
+    _scoreboardPanel = AddSide("Players", Ui.Column(10, _scoreboardScroll, _houseRow));
 
     _monumentsList = Ui.Column(8);
     _monumentsPanel = AddSide("Monuments", Ui.Scroll(_monumentsList, SCOREBOARD_HEIGHT));

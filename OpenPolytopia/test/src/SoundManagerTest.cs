@@ -76,7 +76,7 @@ public class SoundManagerTest(Node testScene) : TestClass(testScene) {
       sounds.PlayConvert, sounds.PlayBuild, sounds.PlayTrain, sounds.PlayTech, sounds.PlayCapture, sounds.PlayLevelUp, sounds.PlayRuin,
       sounds.PlayYourTurn, sounds.PlayError, sounds.PlayVictory, sounds.PlayDefeat, () => sounds.PlayClink(1f), () => sounds.PlayRustle(1f),
       sounds.PlayBreath, sounds.PlayRing, () => sounds.PlayPage(), () => sounds.PlayGlass(1f), () => sounds.PlayTinkle(1f), sounds.PlayCard, () => sounds.PlayBook(),
-      sounds.PlayShut, sounds.PlayMatch,
+      sounds.PlayShut, sounds.PlayMatch, sounds.PlayPurr, sounds.PlayMew, sounds.PlayNeedle, sounds.PlayCrank,
     ];
     var heard = all.Select(play => Heard(players, play).ResourcePath).ToArray();
     heard.Distinct().Count().ShouldBe(Enum.GetValues<SoundClip>().Length, "Two different things sound the same");

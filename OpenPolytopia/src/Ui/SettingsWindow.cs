@@ -161,10 +161,10 @@ internal sealed partial class SettingsWindow : Control {
       return;
     }
     if (_bench == null) {
-      AddChild(_bench = new WorkbenchWindow());
+      AddChild(_bench = new WorkbenchWindow { IsLate = GetTree().CurrentScene is PolyGame });
       _bench.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     }
-    _bench.Open(Settings.Instance?.Tribe ?? default);
+    _bench.Open((GetTree().CurrentScene as PolyGame)?.MyTribe ?? Settings.Instance?.Tribe ?? default);
   }
 
   private Control CapOf(KeyCap key) {

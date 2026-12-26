@@ -16,6 +16,8 @@ public partial class GameHud {
   private const float ENDING_WIDTH = 792f, STANDINGS_WIDTH = 354f, STORY_HEIGHT = 232f;
   /// <summary>The head of who has won, and how much of it is above the window.</summary>
   private const float WINNER = 136f, WINNER_ABOVE = 86f;
+  /// <summary>Their coat of arms, which leans against it.</summary>
+  private const float ARMS = 66f;
   /// <summary>From the edges of the window to what is in it, and what is left for that.</summary>
   private const float INSIDE = 30f, INNER_WIDTH = ENDING_WIDTH - 76f;
   private const int AWARDS_GAP = 10;
@@ -34,6 +36,7 @@ public partial class GameHud {
 
   private Control _gameOverOverlay = null!;
   private Medallion _gameOverHead = null!;
+  private TextureRect _gameOverArms = null!;
   private Label _gameOverTitle = null!, _gameOverSubtitle = null!, _versusLabel = null!;
   private VBoxContainer _gameOverLeaderboard = null!;
   private ScrollContainer _gameOverScroll = null!;
@@ -50,6 +53,8 @@ public partial class GameHud {
 
   private Control BuildEnding() {
     _gameOverHead = new Medallion(WINNER, UiTheme.PaperShade);
+    _gameOverHead.AddChild(_gameOverArms = Ui.Picture(Crests.Picture(default, UiTheme.PaperShade), ARMS, ARMS));
+    (_gameOverArms.Position, _gameOverArms.Size) = (new Vector2(WINNER - (ARMS * 0.72f), WINNER - (ARMS * 1.02f)), new Vector2(ARMS, ARMS));
     _gameOverTitle = Ui.Text("", "Display", align: HorizontalAlignment.Center);
     _gameOverSubtitle = Ui.Text("", "Caption", align: HorizontalAlignment.Center);
     _versusLabel = Ui.Text("", "Strong", align: HorizontalAlignment.Center);
@@ -91,6 +96,7 @@ public partial class GameHud {
     if (winner != null) {
       var color = TechCatalog.ColorOf(winner.PlayerId, winner.Paint);
       (_gameOverHead.Disc, _gameOverHead.Portrait) = (color, PortraitStudio.Head((TribeType)winner.Tribe, color));
+      _gameOverArms.Texture = Crests.Picture(winner.Kit, color);
     }
     (_rematchButton.Visible, _shareButton.Visible) = (!IsToday && !state.IsSpectator, false);
     if (IsToday && _today != null) ShowDailyResult(_today, _todayAlone);

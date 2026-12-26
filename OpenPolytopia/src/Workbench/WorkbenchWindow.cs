@@ -32,6 +32,8 @@ internal sealed partial class WorkbenchWindow : Control {
   private TribeType _tribe;
 
   public bool Shown => _stage.Visible;
+  /// <summary>Whether there is a match going on: its pieces have been painted already.</summary>
+  public bool IsLate { get; set; }
   /// <summary>Raised when it goes away.</summary>
   public event Action? Closed;
 
@@ -256,9 +258,12 @@ internal sealed partial class WorkbenchWindow : Control {
 
   private void Names(Button button, string name) {
     button.SetMeta("name", name);
-    button.MouseEntered += () => _name.Text = name;
-    button.MouseExited += () => _name.Text = NameOfTaken();
+    button.MouseEntered += () => Say(name);
+    button.MouseExited += () => Say(NameOfTaken());
   }
+
+  /// <summary>Writes below the drawer what is in somebody's hand.</summary>
+  private void Say(string name) => _name.Text = name.Length > 0 && IsLate && _open == Drawer.Paint ? $"{name}, from your next match on" : name;
 
   private string NameOfTaken() => _things.Find(thing => thing.IsTaken()).Button is { } taken && taken.HasMeta("name") ? taken.GetMeta("name").AsString() : "";
 
@@ -292,7 +297,7 @@ internal sealed partial class WorkbenchWindow : Control {
       else button.ThemeTypeVariation = isTaken() ? "CardPrimaryButton" : "CardButton";
     }
     foreach (var (picture, take) in _pictures) picture.Texture = take();
-    _name.Text = NameOfTaken();
+    Say(NameOfTaken());
   }
 
   /// <summary>A set that nobody would have thought of, but not one that nobody could look at.</summary>

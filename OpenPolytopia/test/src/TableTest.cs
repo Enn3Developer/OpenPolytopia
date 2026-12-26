@@ -335,4 +335,49 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     Buttons(lobby, "Play").Single(button => !button.ToggleMode).EmitSignal(BaseButton.SignalName.Pressed);
     (await Expect<JoinGamePacket>(server)).GameId.ShouldBe(3ul, "The one where it is the player's turn comes first");
   });
+
+  // House rules and paint --------------------------------------------------------------------------------------------------
+
+  [Test, Timeout(40_000)]
+  public async Task TestTheHostDealsTheHouseRules() => await WithLobby(async (lobby, server) => {
+    await Sit(lobby, server, Table(Person(ME), Person(DARIO, ready: true)));
+    Press(lobby, "By the book");
+    Says(lobby, "Medals and rankings are only for matches by the book").ShouldBeTrue();
+    Button Card(string name) => All<Button>(lobby).Single(card => All<Label>(card).Any(label => label.Text == name));
+    foreach (var rule in Lobby.HOUSE_RULES) {
+      Card(rule.Name).IsVisibleInTree().ShouldBeTrue(rule.Name);
+      House.Has(House.ALL, rule.Rule).ShouldBeTrue();
+    }
+    Lobby.HOUSE_RULES.Select(rule => rule.Rule).Aggregate((a, b) => a | b).ShouldBe(House.ALL, "Every rule has a card");
+    Card("Treasure Hunt").EmitSignal(BaseButton.SignalName.Pressed);
+    (await Expect<ChangeLobbyPacket>(server)).House.ShouldBe((uint)HouseRules.TreasureHunt);
+    Card("Open Books").EmitSignal(BaseButton.SignalName.Pressed);
+    (await Expect<ChangeLobbyPacket>(server)).House.ShouldBe((uint)(HouseRules.TreasureHunt | HouseRules.OpenBooks));
+    Card("Treasure Hunt").EmitSignal(BaseButton.SignalName.Pressed);
+    (await Expect<ChangeLobbyPacket>(server)).House.ShouldBe((uint)HouseRules.OpenBooks, "Taken back");
+
+    var table = Table(Person(ME), Person(DARIO));
+    table.House = HouseRules.OpenBooks | HouseRules.SlowMorning;
+    await server.SendAsync(new LobbyUpdatedPacket { Lobby = table });
+    await Until(() => Buttons(lobby, "2 house rules").Any(), "The button says how many there are");
+  });
+
+  [Test, Timeout(40_000)]
+  public async Task TestNobodyTakesThePaintOfSomebodyElse() => await WithLobby(async (lobby, server) => {
+    var (me, dario) = (Person(ME), Person(DARIO));
+    (me.Paint, dario.Paint) = (1, 2);
+    var bot = Bot();
+    bot.Paint = 3;
+    await Sit(lobby, server, Table(me, dario, bot));
+    Buttons(lobby, "Take another paint").Count().ShouldBe(2, "Mine, and the one of the bot");
+    Press(lobby, "Take another paint");
+    Says(lobby, "Your paint at this table").ShouldBeTrue();
+    Button Pot(byte paint, string words) => All<Button>(lobby).Single(pot => pot.IsVisibleInTree() && pot.TooltipText == words);
+    Pot(2, "Dario has it").Disabled.ShouldBeTrue();
+    Pot(3, Paints.All[3].Name).Disabled.ShouldBeFalse("A bot looks for something else");
+    Pot(9, Paints.All[9].Name).EmitSignal(BaseButton.SignalName.Pressed);
+    var asked = await Expect<SetPaintPacket>(server);
+    (asked.LobbyId, asked.PlayerId, asked.Paint).ShouldBe((TABLE, ME, (byte)9));
+    Says(lobby, "Your paint at this table").ShouldBeFalse("The pots are back on the shelf");
+  });
 }
