@@ -41,6 +41,27 @@ internal sealed partial class BoardBadges : CanvasLayer {
   private readonly Stack<CitySign> _signPool = [];
   private readonly List<(ForecastTag Tag, Vector2I Tile, Vector3 Anchor)> _forecasts = [];
 
+  /// <summary>A city that people are moving to, as far as its sign is concerned.</summary>
+  private sealed class Growth {
+    /// <summary>All the people it is going to have, and how many of them are still on their way.</summary>
+    public int People, Coming;
+    /// <summary>How long the lower half of the sign stays out, how far it is, and how far the last one who has moved in is with a hop for joy.</summary>
+    public float Left, Unfolded, Hop = 1f;
+
+    /// <summary>What can be read on the sign now: the level, and the places that are taken on the way to the next one.</summary>
+    public (int Level, int Taken) Now {
+      get {
+        var (here, level) = (People - Coming, 1);
+        while (here >= BoardRenderer.PeopleAt(level + 1)) level++;
+        return (level, here - BoardRenderer.PeopleAt(level));
+      }
+    }
+  }
+
+  private const float UNFOLD_TIME = 0.20f, HOP_TIME = 0.30f;
+  private readonly Dictionary<uint, Growth> _growing = [];
+  private readonly List<uint> _settledScratch = [];
+
   private Transform3D _lastCamera;
   private float _lastZoom = -1f;
   /// <summary>When there was a place for every sign the last time, and how close the camera was.</summary>
@@ -51,7 +72,11 @@ internal sealed partial class BoardBadges : CanvasLayer {
   private bool _sliding;
   private Vector2I? _lit;
 
-  public override void _Ready() => SetProcess(true);
+  public override void _Ready() {
+    SetProcess(true);
+    // The camera has to be where it is going to be in this frame. A sign that looks for its city a frame later swims behind it.
+    ProcessPriority = 1;
+  }
 
   // Cities ----------------------------------------------------------------------------------------------------------
 
@@ -60,7 +85,46 @@ internal sealed partial class BoardBadges : CanvasLayer {
     (entry.Badge, entry.Tile, entry.Anchor) = (badge, tile, anchor);
     entry.Sign.Show(badge);
     entry.Sign.Light(tile == _lit);
+    entry.Sign.Fill(_growing.GetValueOrDefault(index));
     _dirty = true;
+  }
+
+  /// <summary>
+  /// Unfolds the lower half of a sign: there is a place for everybody that the city needs to grow. As long as people are on their way it
+  /// says how things were before they came.
+  /// </summary>
+  /// <param name="index">Which city.</param>
+  /// <param name="people">How many live there once everybody has arrived, see <see cref="BoardRenderer.PeopleAt"/>.</param>
+  /// <param name="coming">How many of them have just left.</param>
+  /// <param name="open">How many seconds it stays open.</param>
+  public void Expect(uint index, int people, int coming, float open) {
+    if (!_growing.TryGetValue(index, out var growth)) _growing[index] = growth = new Growth();
+    growth.People = people;
+    growth.Coming += coming;
+    growth.Left = Mathf.Max(growth.Left, open);
+    if (_cities.TryGetValue(index, out var entry)) entry.Sign.Fill(growth);
+  }
+
+  /// <summary>Some of them have arrived.</summary>
+  public void Arrive(uint index, int people) {
+    if (!_growing.TryGetValue(index, out var growth)) return;
+    growth.Coming = Math.Max(0, growth.Coming - people);
+    growth.Hop = 0f;
+  }
+
+  /// <summary>Goes on with the signs that are being unfolded or folded.</summary>
+  private void Unfold(float delta) {
+    if (_growing.Count == 0) return;
+    foreach (var (index, growth) in _growing) {
+      growth.Left -= delta;
+      growth.Unfolded = Mathf.MoveToward(growth.Unfolded, growth.Left <= 0f ? 0f : 1f, delta / UNFOLD_TIME);
+      growth.Hop = Mathf.Min(1f, growth.Hop + (delta / HOP_TIME));
+      var isDone = growth is { Left: <= 0f, Unfolded: <= 0f };
+      if (_cities.TryGetValue(index, out var entry)) entry.Sign.Fill(isDone ? null : growth);
+      if (isDone) _settledScratch.Add(index);
+    }
+    foreach (var index in _settledScratch) _growing.Remove(index);
+    _settledScratch.Clear();
   }
 
   public void RemoveCityBadge(uint index) {
@@ -74,6 +138,7 @@ internal sealed partial class BoardBadges : CanvasLayer {
 
   public void ClearCityBadges() {
     _lastSpots.Clear();
+    _growing.Clear();
     foreach (var entry in _cities.Values) {
       entry.Sign.Visible = false;
       _signPool.Push(entry.Sign);
@@ -135,6 +200,7 @@ internal sealed partial class BoardBadges : CanvasLayer {
   }
 
   public override void _Process(double delta) {
+    Unfold((float)delta);
     var viewport = GetViewport();
     if (viewport?.GetCamera3D() is not { } camera) return;
 
@@ -143,7 +209,7 @@ internal sealed partial class BoardBadges : CanvasLayer {
     var moved = changed || place != _lastCamera || zoom != _lastZoom;
     (_lastCamera, _lastZoom, _lastViewport, _dirty) = (place, zoom, screen, false);
 
-    var hooks = new Hooks(camera, screen, Mathf.Clamp(Mathf.Pow(REFERENCE_ZOOM / zoom, 1f / 3f), SMALLEST, LARGEST));
+    var hooks = new Hooks(camera, screen, Mathf.Clamp(Mathf.Pow(REFERENCE_ZOOM / zoom, 1f / 3f), SMALLEST, LARGEST), IsometricCamera.PixelsPerUnit(viewport));
     // How signs hang depends on what is around them. While the camera slides over the board that stays the same, and while it gets
     // closer it doesn't change much from one frame to the next.
     var now = Time.GetTicksMsec();
@@ -158,9 +224,10 @@ internal sealed partial class BoardBadges : CanvasLayer {
 
   /// <summary>
   /// Hangs signs by the middle of their bottom from points of the board. All of them move by the same whole pixels while
-  /// the camera does, so that they never tremble against each other.
+  /// the camera does, and so does the board: they never tremble against each other, or against their cities. What counts are the pixels
+  /// of the screen, which can be a lot smaller than the ones that the interface is measured in.
   /// </summary>
-  private readonly record struct Hooks(Camera3D Camera, Vector2 Screen, float Scale) {
+  private readonly record struct Hooks(Camera3D Camera, Vector2 Screen, float Scale, float Pixels) {
     private readonly Vector2 _origin = Camera.UnprojectPosition(Vector3.Zero);
 
     /// <summary>How large a tile is on the screen.</summary>
@@ -176,8 +243,10 @@ internal sealed partial class BoardBadges : CanvasLayer {
       sign.Visible = !Camera.IsPositionBehind(anchor) && area.Grow(EDGE).Intersects(new Rect2(Vector2.Zero, Screen));
       if (!sign.Visible) return;
       sign.Scale = new Vector2(scale, scale);
-      sign.Position = (area.Position - _origin).Round() + _origin.Round();
+      sign.Position = Whole(area.Position - _origin) + Whole(_origin);
     }
+
+    private Vector2 Whole(Vector2 place) => (place * Pixels).Round() / Pixels;
 
     /// <summary>What something as large as that covers when it hangs there.</summary>
     public Rect2 AreaOf(Vector3 anchor, Vector2 size, float lift = 0f, float shift = 0f) =>

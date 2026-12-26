@@ -32,7 +32,7 @@ public partial class GameHud {
     }
 
     var current = state.CurrentPlayer;
-    var color = TechCatalog.PlayerColor(state.CurrentPlayerId);
+    var color = state.ColorOf(state.CurrentPlayerId);
     var ground = state.Over ? UiTheme.Walnut : UiTheme.Ground(color);
     _turnPlaque.SelfModulate = ground;
     foreach (var label in (Label[])[_turnLabel, _roundLabel]) label.Paint(UiTheme.TextOn(ground));
@@ -91,7 +91,7 @@ public partial class GameHud {
       _monumentsList.AddChild(Ui.Paragraph("Only who plays has monuments to earn.", "Caption"));
       return;
     }
-    var color = TechCatalog.PlayerColor(id);
+    var color = state.ColorOf(id);
     var biome = state.TribeOf(id);
     foreach (var task in Monuments.TasksOf(state, (int)id).OrderBy(t => t.Built).ThenByDescending(t => t.Ready).ThenByDescending(t => (float)t.Progress / t.Goal)) {
       var picture = Ui.Picture(Portraits.Building(Monuments.BuildingOf(task.Wonder), biome, color), MONUMENT_SIZE, MONUMENT_SIZE);
@@ -126,11 +126,11 @@ public partial class GameHud {
   private PanelContainer BuildPlayerRow(ClientGameState state, GamePlayerData player) {
     var id = player.PlayerId;
     var mine = id == state.MyPlayerId;
-    var color = TechCatalog.PlayerColor(id);
+    var color = state.ColorOf(id);
     var head = new Medallion(44f, player.Alive ? color : UiTheme.InkFaint, PortraitStudio.Head((TribeType)player.Tribe, color));
     var name = Ui.Text(PlayerDisplayName(player), "Strong", player.Alive ? UiTheme.Ink : UiTheme.InkFaint).Sized(18);
     name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-    var title = Ui.Row(6, name.Grow());
+    var title = Ui.Row(6, Ui.Picture(Crests.Picture(player.Kit, player.Alive ? color : UiTheme.InkFaint), 22f, 22f), name.Grow());
     AddTags(title, player);
     var words = Ui.Column(-1, title).Grow();
     words.Alignment = BoxContainer.AlignmentMode.Center;
@@ -194,7 +194,6 @@ public partial class GameHud {
     if (!player.IsBot) return;
     var robot = Ui.Token("robot", 24f);
     if (!player.Alive) robot.Modulate = new Color(1f, 1f, 1f, 0.5f);
-    (robot.MouseFilter, robot.TooltipText) = (Control.MouseFilterEnum.Pass, "A bot");
     row.AddChild(robot);
   }
 

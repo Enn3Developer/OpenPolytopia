@@ -83,14 +83,14 @@ public partial class BoardRenderer {
     var step = Mathf.Min(NEXT_HOP, ALL_HOPS / Mathf.Max(1f, happy.Count > 0 ? happy.Max(piece => Far(piece.Key)) : 1f));
     foreach (var (pos, piece) in happy) {
       var floats = Glides(piece);
-      Act.Cheer(() => _pieces.TryGetValue(pos, out var now) && IsInstanceValid(now.Figure) ? now.Figure : null, after + (step * Far(pos)), floats ? 0.35f : 1f, floats ? 0.24f : 0.13f);
+      Act.Cheer(() => _pieces.TryGetValue(pos, out var now) && IsInstanceValid(now.Figure) ? now.Figure : null, state.KitOf(piece.Look.Player).Cheer, after + (step * Far(pos)), floats ? 0.35f : 1f);
     }
     IMatch match = state;
     foreach (var id in state.Players.Where(player => HasWon(player.PlayerId)).SelectMany(player => match.CityIdsOf((int)player.PlayerId)).ToList()) {
       if (match.FindCityPosition(id) is { } city && IsShown(state, city)) Act.After(after + (step * Far(city)), () => SpawnBurst(city, UiTheme.BrassLight, 14));
     }
 
-    var color = TechCatalog.PlayerColor(winner);
+    var color = state.ColorOf(winner);
     Act.After(after + 0.1f, () => Toss(color, color, color.Lightened(0.35f), UiTheme.BrassLight, UiTheme.Cream, _birch));
     return after + PARTY;
   }
@@ -100,7 +100,7 @@ public partial class BoardRenderer {
     Act.Rain(root => new Confetti(root, _models, LoadMaterial(SCENERY_MATERIAL), _room?.Direction ?? Vector3.Down, ViewOfTheTable(), HeightOf, colors));
 
   /// <summary>A new year is not of one player more than of another.</summary>
-  private void TossForEverybody() => Toss(TechCatalog.PlayerColor(1), TechCatalog.PlayerColor(2), TechCatalog.PlayerColor(3), TechCatalog.PlayerColor(4), UiTheme.BrassLight, UiTheme.Cream);
+  private void TossForEverybody() => Toss(TechCatalog.SeatColor(1), TechCatalog.SeatColor(2), TechCatalog.SeatColor(3), TechCatalog.SeatColor(4), UiTheme.BrassLight, UiTheme.Cream);
 
   /// <summary>The capital of a player, or whatever city of theirs is known.</summary>
   internal static Vector2I? HomeOf(IMatch state, uint player) {

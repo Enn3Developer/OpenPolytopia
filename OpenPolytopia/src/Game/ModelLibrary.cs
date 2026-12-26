@@ -15,6 +15,7 @@ public readonly record struct ModelPart(Mesh Mesh, Transform3D Transform);
 public sealed class PieceModel {
   private static readonly StringName _tint = "tint";
   private static readonly StringName _spent = "spent";
+  private static readonly StringName _stand = "stand";
 
   public required string Name { get; init; }
   public required ModelPart[] Parts { get; init; }
@@ -52,7 +53,12 @@ public sealed class PieceModel {
   }
 
   /// <summary>Creates a stand-alone copy, painted with the given player or biome color.</summary>
-  public Node3D Place(Color tint, bool spent = false, Material? material = null, bool castShadow = true) {
+  /// <param name="tint">The paint.</param>
+  /// <param name="spent">Whether it has nothing left to do in this turn.</param>
+  /// <param name="material">Instead of the usual finish.</param>
+  /// <param name="castShadow">Whether it casts a shadow.</param>
+  /// <param name="stand">The wood that it stands on, if somebody has chosen another one.</param>
+  public Node3D Place(Color tint, bool spent = false, Material? material = null, bool castShadow = true, Color? stand = null) {
     var root = new Node3D();
     foreach (var part in Parts) {
       var mesh = new MeshInstance3D {
@@ -63,6 +69,7 @@ public sealed class PieceModel {
       };
       mesh.SetInstanceShaderParameter(_tint, tint);
       if (spent) mesh.SetInstanceShaderParameter(_spent, 1f);
+      if (stand is { } wood) mesh.SetInstanceShaderParameter(_stand, wood);
       root.AddChild(mesh);
     }
     return root;
@@ -93,7 +100,28 @@ public sealed class ModelLibrary {
   public static string TribeFile(TribeType tribe) => _tribeFiles.GetValueOrDefault(tribe, "imperius");
 
   /// <summary>File of a building; the ones that come in several sizes or pieces have more than one.</summary>
-  public static string BuildingFile(BuildingType type) => type == BuildingType.Temple ? "buildings/field_temple" : "buildings/" + SnakeCase(type.ToString());
+  /// <param name="type">What it is.</param>
+  /// <param name="level">How large a workshop is: there is a model for every level.</param>
+  public static string BuildingFile(BuildingType type, int level = 1) => type switch {
+    BuildingType.Temple => "buildings/field_temple",
+    BuildingType.Sawmill or BuildingType.Windmill or BuildingType.Forge or BuildingType.Market or BuildingType.Sanctuary or BuildingType.Clathrus =>
+      $"buildings/{SnakeCase(type.ToString())}_{ClampWork(level)}",
+    BuildingType.IceBank => $"buildings/ice_bank_{Math.Clamp(level, 1, BANK_SIZES)}",
+    _ => "buildings/" + SnakeCase(type.ToString()),
+  };
+
+  /// <summary>The largest workshops have work from all sides.</summary>
+  public const int WORK_LEVELS = 8;
+  /// <summary>How many sizes there are of an ice bank, and which one it has at a level.</summary>
+  private const int BANK_SIZES = 5;
+  public static int BankSize(int level) => level switch { < 2 => 1, < 4 => 2, < 7 => 3, < 11 => 4, _ => 5 };
+  /// <summary>Temples are as large as they get after some years.</summary>
+  public const int TEMPLE_LEVELS = 5;
+  public static int ClampWork(int level) => Math.Clamp(level, 1, WORK_LEVELS);
+
+  /// <summary>The sails that go on a hub, and how large they are: a large mill has sails of its own, and not only the same ones blown up.</summary>
+  public static string SailsFor(string hub, int level) => hub == "sails" && level >= 5 ? "buildings/windmill_sails_big" : "buildings/windmill_sails";
+  public static float SailSize(Transform3D hub) => hub.Basis.X.Length();
 
   public static string UnitFile(TroopType type) => _unitFiles.GetValueOrDefault(type, "units/warrior");
 
@@ -115,13 +143,13 @@ public sealed class ModelLibrary {
     TroopType.Kiton or TroopType.Larva or TroopType.BabyDragon or TroopType.FireDragon);
 
   /// <summary>Builds the complete figurine: the body of the unit wearing the head of its tribe.</summary>
-  public Node3D PlaceUnit(TroopType type, TribeType tribe, Color color, bool spent = false, Material? material = null) =>
-    PlaceFigure(UnitFile(type), tribe, color, spent, material);
+  public Node3D PlaceUnit(TroopType type, TribeType tribe, Color color, bool spent = false, Material? material = null, Color? stand = null) =>
+    PlaceFigure(UnitFile(type), tribe, color, spent, material, stand);
 
   /// <summary>The same for a body that belongs to no unit, for example <c>units/explorer</c>.</summary>
-  public Node3D PlaceFigure(string name, TribeType tribe, Color color, bool spent = false, Material? material = null) {
+  public Node3D PlaceFigure(string name, TribeType tribe, Color color, bool spent = false, Material? material = null, Color? stand = null) {
     var body = this[name];
-    var figure = body.Place(color, spent, material);
+    var figure = body.Place(color, spent, material, stand: stand);
     if (body.Sockets.TryGetValue("head", out var neck)) {
       var head = this["heads/" + TribeFile(tribe)].Place(color, spent, material);
       head.Transform = neck;

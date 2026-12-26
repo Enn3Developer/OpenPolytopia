@@ -93,7 +93,7 @@ public partial class ReplayOverlay : Control {
 
     LayTable();
     _race.Show(_packet.Players);
-    _timeline.Show(Samples(), [.. _packet.Players.Select(player => TechCatalog.PlayerColor(player.PlayerId))]);
+    _timeline.Show(Samples(), [.. _packet.Players.Select(player => TechCatalog.ColorOf(player.PlayerId, player.Paint))]);
     SetBoard(1);
     _camera!.ShowWholeBoard(TOP_SHARE, BOTTOM_SHARE);
     SetPlaying(_frames.Count > 1);
@@ -113,11 +113,11 @@ public partial class ReplayOverlay : Control {
 
   public override void _ExitTree() => _covered.Clear();
 
-  /// <summary>The frames only know what changes: names, tribes and teams come with the replay.</summary>
+  /// <summary>The frames only know what changes: names, tribes, teams and paints come with the replay.</summary>
   private void Introduce() {
     var known = _packet.Players.ToDictionary(player => player.PlayerId);
     foreach (var player in _frames.SelectMany(frame => frame.Update.Players)) {
-      if (known.TryGetValue(player.PlayerId, out var meta)) (player.Name, player.Tribe, player.TeamId) = (meta.Name, meta.Tribe, meta.TeamId);
+      if (known.TryGetValue(player.PlayerId, out var meta)) (player.Name, player.Tribe, player.TeamId, player.Paint, player.Kit) = (meta.Name, meta.Tribe, meta.TeamId, meta.Paint, meta.Kit);
     }
   }
 
@@ -132,8 +132,7 @@ public partial class ReplayOverlay : Control {
     _camera.ConfigureBounds(_packet.GridSize, BoardRenderer.TILE_SIZE);
     _story = new MatchStory(_state, _board);
     _story.OnNews += ShowNews;
-    _board.OnSplash += _story.Splash;
-    _board.OnFrost += _story.Crackle;
+    _story.Listen();
     _story.OnShake += (strength, time) => {
       if (Speed < BLUR) _camera?.Shake(strength * 0.7f, time / Speed);
     };
@@ -215,7 +214,7 @@ public partial class ReplayOverlay : Control {
       ShowNews("Nobody won", UiTheme.Cream, true);
       return;
     }
-    var color = TechCatalog.PlayerColor(winner);
+    var color = _state.ColorOf(winner);
     ShowNews($"{_story!.PlayerName(winner)} wins the match!", color, true);
     _newsLeft = float.MaxValue;
     _board!.Celebrate(_state, winner);
@@ -229,21 +228,23 @@ public partial class ReplayOverlay : Control {
       case ReplayEvent.Fight: sounds.PlayAttack(); break;
       case ReplayEvent.Train: sounds.PlayTrain(); break;
       case ReplayEvent.Research: sounds.PlayTech(); break;
-      case ReplayEvent.Build: sounds.PlayBuild(); break;
       case ReplayEvent.Capture: sounds.PlayCapture(); break;
     }
   }
+
+  /// <summary>Only where there was some fog is there a lighthouse to find.</summary>
+  private bool HasLighthouses => field || (field = _frames.Any(frame => frame.Update.Players.Any(player => player.Lighthouses != 0)));
 
   /// <summary>Lays the board as it was after some frames, without telling what happened in between.</summary>
   private void SetBoard(int told) {
     _told = Math.Clamp(told, 1, _frames.Count);
     var cells = _packet.GridSize * _packet.GridSize;
     var packet = new GameStatePacket {
-      Result = GameActionResult.Ok, GameId = _packet.GameId, WorldSize = _packet.GridSize, IsSpectator = true, FogEnabled = false,
+      Result = GameActionResult.Ok, GameId = _packet.GameId, WorldSize = _packet.GridSize, IsSpectator = true, FogEnabled = HasLighthouses,
       Tiles = new ulong[cells], Troops = new uint[cells], TileOverlays = new byte[cells], TroopStatuses = new byte[cells], TroopNotes = new uint[cells], BuiltTurns = new uint[cells],
     };
     var players = _packet.Players.ToDictionary(player => player.PlayerId, player => new GamePlayerData {
-      PlayerId = player.PlayerId, Name = player.Name, Tribe = player.Tribe, TeamId = player.TeamId, Alive = true
+      PlayerId = player.PlayerId, Name = player.Name, Tribe = player.Tribe, TeamId = player.TeamId, Alive = true, Paint = player.Paint, Kit = player.Kit
     });
     for (var i = 0; i < _told; i++) {
       foreach (var tile in _frames[i].Update.Tiles) {
@@ -389,7 +390,7 @@ public partial class ReplayOverlay : Control {
 
     _playButton = Ui.Button("", "FloatPrimaryButton", () => SetPlaying(!_playing), "pause");
     _playButton.CustomMinimumSize = new Vector2(64f, 56f);
-    _speedButton = Ui.Button("1×", "FloatButton", ChangeSpeed, tooltip: "Speed");
+    _speedButton = Ui.Button("1×", "FloatButton", ChangeSpeed);
     _speedButton.CustomMinimumSize = new Vector2(76f, 50f);
     var back = Ui.Button("", "FloatButton", () => SkipTurn(forward: false), "skip_back", "Previous turn (Left)");
     var next = Ui.Button("", "FloatButton", () => SkipTurn(forward: true), "skip", "Next turn (Right)");

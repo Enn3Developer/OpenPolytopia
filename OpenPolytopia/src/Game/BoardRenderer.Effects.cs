@@ -161,10 +161,10 @@ public partial class BoardRenderer {
   public void AnimateCombat(Vector2I from, Vector2I target, uint damageToDefender, uint damageToAttacker, bool defenderKilled) {
     EnsureInitialized();
 
-    // The refresh already happened: whoever lost is gone, and the winner may stand on the tile it conquered.
+    // The refresh already happened: whoever lost is gone, and the winner may stand on the tile it conquered, as something else if it has
+    // left its ship for that.
     var advanced = defenderKilled && _fallen.ContainsKey(target) &&
-      _fallen.TryGetValue(from, out var left) && _pieces.TryGetValue(target, out var winner) &&
-      left.Player == winner.Look.Player && left.Type == winner.Look.Type;
+      _fallen.TryGetValue(from, out var left) && _pieces.TryGetValue(target, out var winner) && left.Player == winner.Look.Player;
     var attacker = _pieces.GetValueOrDefault(advanced ? target : from);
     var attackerDied = attacker == null && _fallen.ContainsKey(from);
     // Both sides look each other in the eye.
@@ -174,7 +174,7 @@ public partial class BoardRenderer {
     if (advanced) Turn(attacker!, _fallen[from].Yaw);
 
     var type = attacker?.Look.Type ?? (_fallen.TryGetValue(from, out var dead) ? dead.Type : TroopType.Warrior);
-    var victimColor = TechCatalog.PlayerColor(
+    var victimColor = ColorOf(
       _fallen.TryGetValue(target, out var lost) ? lost.Player : _pieces.TryGetValue(target, out var standing) ? standing.Look.Player : 0u);
     var start = advanced ? _fallen[from].Place : attacker?.Look.Place ?? StandingPlace(_lastState, from);
     var goal = victim?.Position ?? StandingPlace(_lastState, target);
@@ -182,7 +182,7 @@ public partial class BoardRenderer {
 
     var tween = Animate(this);
     if (Distance(from, target) > 1) {
-      var missile = _models[MissileModel(type)].Place(TechCatalog.PlayerColor(attacker?.Look.Player ?? 0u), castShadow: true);
+      var missile = _models[MissileModel(type)].Place(ColorOf(attacker?.Look.Player ?? 0u), castShadow: true);
       Shoot(tween, missile, type, start + new Vector3(0f, 0.42f, 0f), goal + new Vector3(0f, 0.32f, 0f), Distance(from, target));
     }
     else if (striker != null) {
@@ -222,7 +222,7 @@ public partial class BoardRenderer {
   public void AnimateLoss(Vector2I tile) {
     EnsureInitialized();
     if (!_fallen.TryGetValue(tile, out var look)) return;
-    Chips(look.Place + new Vector3(0f, 0.30f, 0f), TechCatalog.PlayerColor(look.Player), 10, 0.8f);
+    Chips(look.Place + new Vector3(0f, 0.30f, 0f), ColorOf(look.Player), 10, 0.8f);
     Topple(Ghost(tile, look.Yaw), Vector3.Right);
   }
 

@@ -21,7 +21,7 @@ public partial class BoardRenderer {
       if (piece.Look.Type != TroopType.Segment || _links.ContainsKey(pos)) continue;
       if (state.FrontOf(pos) is not { } front || !_pieces.TryGetValue(front, out var ahead)) continue;
       var link = new Links(ahead, piece);
-      for (var i = 0; i < MOST_RINGS; i++) link.AddChild(_models["units/link"].Place(TechCatalog.PlayerColor(piece.Look.Player), piece.Look.Spent, LoadMaterial(FIGURINE_MATERIAL)));
+      for (var i = 0; i < MOST_RINGS; i++) link.AddChild(_models["units/link"].Place(state.ColorOf(piece.Look.Player), piece.Look.Spent, LoadMaterial(FIGURINE_MATERIAL)));
       if (piece.Look.Status.HasFlag(TroopStatusFlags.Poisoned)) Sicken(link);
       _links[pos] = link;
       _troopsRoot.AddChild(link);

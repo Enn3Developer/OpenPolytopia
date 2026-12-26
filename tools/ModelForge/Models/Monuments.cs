@@ -7,9 +7,8 @@ using static ModelForge.Models.Parts;
 namespace ModelForge.Models;
 
 /// <summary>
-/// The wonders a player can earn, and the lighthouses in the corners of the map. They look straight at the
-/// player and all wonders share a base with a step in the color of the owner, so that they feel at home on a meadow
-/// as well as on a platform in the water.
+/// The wonders a player can earn. They look straight at the player, and all of them share a base with a step in the
+/// color of the owner, so that they feel at home on a meadow as well as on a platform in the water.
 /// </summary>
 public static class Monuments {
   /// <summary>Top of the shared base.</summary>
@@ -20,7 +19,6 @@ public static class Monuments {
       ("altar_of_peace", AltarOfPeace), ("emperors_tomb", EmperorsTomb), ("eye_of_god", EyeOfGod), ("gate_of_power", GateOfPower),
       ("grand_bazaar", GrandBazaar), ("park_of_fortune", ParkOfFortune), ("tower_of_wisdom", TowerOfWisdom), ("cult_of_ciru", CultOfCiru),
     ]) yield return new Model("buildings/" + name, build().Turn(45)) { Wades = true };
-    yield return new Model("buildings/lighthouse", Lighthouse().Turn(45)) { Grounded = false };
   }
 
   private static Mesh Plinth(Paint floor) => Mesh.Of(
@@ -289,22 +287,5 @@ public static class Monuments {
     for (var i = 0; i < 5; i++) m.Add(Block(.050, .009, .012, Oak, .002).Move(.206 - (i * .0068), FLOOR + .034 + (i * .038), .187 - (i * .0144)));
     m.Add(Lathe(8, Navy, .004, (.044, 0), (.046, .034), (.022, .048), (.026, .060)).Move(-.232, FLOOR, .150), Frond(.190, .050, Snow, 120, .008).Tip(-16).Roll(-22).Move(-.232, FLOOR + .040, .150), Lathe(9, Cream, .004, (.020, -.075), (.020, .075)).Tip(90).Turn(66).Move(-.090, FLOOR + .020, .262), Lathe(9, Crimson, .002, (.0225, -.010), (.0225, .010)).Tip(90).Turn(66).Move(-.090, FLOOR + .020, .262));
     return m;
-  }
-
-  /// <summary>Lighthouse on its own rocks. It belongs to nobody, so nothing on it is painted by a player.</summary>
-  private static Mesh Lighthouse() {
-    var m = Mesh.Of(Rock(.235, .115, .225, 24, 5, Granite, .012, .10).Lift(.010), Rock(.120, .090, .110, 15, 8, Slate, .009, .12).Move(.170, .000, .090), Rock(.110, .080, .100, 14, 12, Slate, .009, .12).Move(-.170, -.004, .080), Rock(.100, .090, .090, 14, 21, Granite.Shade, .008, .12).Move(.070, -.006, .200), Rock(.080, .050, .070, 12, 31, Slate, .007, .12).Move(-.080, .000, .216), Rock(.110, .080, .110, 14, 17, Slate, .009, .12).Move(-.030, .000, -.180));
-    // Tower: red and white, slimmer towards the top.
-    m.Add(Lathe(12, Granite.Light, .008, (.150, .090), (.142, .132)), Lathe(12, Cream, .004, (.122, .130, Cream), (.112, .236, Crimson), (.103, .336, Cream), (.094, .436, Crimson), (.086, .532, Cream), (.082, .590)));
-    m.Add(Lathe(12, Iron, .005, (.088, .574), (.128, .600), (.130, .618)), Torus(.124, .006, Iron, 14, 4).Lift(.672));
-    for (var i = 0; i < 12; i++) m.Add(Peg(.0055, .056, Iron, 0, 4).Move(0, .616, .124).Turn(i * 30));
-    // The lamp.
-    m.Add(Lathe(8, GlowFire, 0, (.070, .616, GlowLava), (.070, .640, GlowFire), (.070, .656, GlowPearl), (.070, .694, GlowFire), (.070, .724)).Smooth(false), Lathe(8, Iron, .003, (.076, .612), (.076, .632)).Smooth(false));
-    for (var i = 0; i < 8; i++) m.Add(Peg(.0065, .108, Iron, 0, 4).Move(0, .616, .072).Turn(i * 45));
-    m.Add(Lathe(12, Crimson, .006, (.100, .718), (.104, .732), (.070, .778), (.026, .826), (0, .834)), Ball(.020, Brass, 9, 6).Lift(.842), Peg(.005, .070, Iron, 0, 5).Lift(.850), Plate([(-.050, -.006), (.020, -.006), (.020, -.020), (.054, 0), (.020, .020), (.020, .006), (-.050, .006)], .008, Brass, .002).Turn(20).Lift(.896));
-    // Door with steps cut in the rock, two windows, something left on the shore.
-    m.Add(Door(.056, .086, Walnut).Move(0, .130, .114), Window(.030, .038).Move(0, .300, .106), Window(.030, .038).Move(0, .488, .090));
-    for (var i = 0; i < 4; i++) m.Add(Box(.090, .030, .044, Granite.Light, .004).Move(0, .098 - (i * .026), .150 + (i * .032)));
-    return m.Add(Barrel(.026, .056).Move(.128, .096, .050), Crate(.046).Turn(20).Move(-.134, .094, .040));
   }
 }

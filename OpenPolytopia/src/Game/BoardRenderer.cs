@@ -32,7 +32,6 @@ public partial class BoardRenderer : Node3D {
   private const string STEALTH_MATERIAL = "res://assets/materials/paint_stealth.tres";
   private const string FIGURINE_MATERIAL = "res://assets/materials/paint_figurine.tres";
   private const string MARK_MATERIAL = "res://assets/materials/mark.tres";
-  private const string FLAME_MATERIAL = "res://assets/materials/paint_flame.tres";
   private const string BUBBLE_MATERIAL = "res://assets/materials/bubble.tres";
   private const string MARKER_MATERIALS = "res://assets/materials/marker_";
   private const float MARKER_OFFSET = 0.012f;
@@ -49,6 +48,7 @@ public partial class BoardRenderer : Node3D {
   private static readonly Color _threatColor = Color.FromHtml("#E98A78");
   private static readonly Color _magicColor = Color.FromHtml("#B55CE0");
   private static readonly Color _waterColor = Color.FromHtml("#4DB4D6");
+  private static readonly Color _iceColor = Color.FromHtml("#8FE3F5");
 
   private static readonly Vector2I[] _cardinalDirs = [new(0, 1), new(1, 0), new(0, -1), new(-1, 0)];
   private static readonly Vector2I[] _allDirs = [
@@ -118,8 +118,6 @@ public partial class BoardRenderer : Node3D {
     _traced.Clear();
     _veiled.Clear();
     _turning.Clear();
-    _clouds.Clear();
-    _changing.Clear();
     _waiting.Clear();
     _tilesBuiltWithTroop.Clear();
     _refreshScratch.Clear();
@@ -144,6 +142,7 @@ public partial class BoardRenderer : Node3D {
   /// <summary>Shadows fall on another side: somebody who isn't on screen may cast one there now.</summary>
   private void FollowLight() {
     foreach (var batch in (ModelBatcher[])[_scenery, _moving]) batch.TurnLight(_room!.Direction);
+    LightTheLamps();
     if (_lastState is { } state) RebuildScenery(state);
   }
 
@@ -177,15 +176,16 @@ public partial class BoardRenderer : Node3D {
     _stillDry.Clear();
     CallExplorerBack();
     _act?.Clear();
-    _clouds.Clear();
     ForgetDiscoveries();
 
     var cells = state.WorldSize * state.WorldSize;
     if (_lastShown.Length != (int)cells) _lastShown = new bool[cells];
     for (var i = 0u; i < cells; i++) _lastShown[i] = IsShown(state, state.Grid.IndexToGridPosition(i));
     WatchWater(state, animate: false);
+    RaiseRainbows(state);
 
-    RebuildScenery(state, letGo: false);
+    RebuildScenery(state);
+    if (IsProcessing()) LayMovingThings(state);
     for (var i = 0u; i < cells; i++) AttachCityLabel(state, i);
     SyncPieces(state, animateArrivals: false);
     SetHoveredTile(_hoveredTile);
@@ -247,7 +247,8 @@ public partial class BoardRenderer : Node3D {
     HashSet<Vector2I> reachableTiles,
     List<AttackTargetInfo> attackTargets,
     uint selectedCity = 0,
-    Threat? threat = null) {
+    Threat? threat = null,
+    IReadOnlyCollection<Vector2I>? aims = null) {
     ArgumentNullException.ThrowIfNull(state);
     ArgumentNullException.ThrowIfNull(reachableTiles);
     ArgumentNullException.ThrowIfNull(attackTargets);
@@ -278,7 +279,7 @@ public partial class BoardRenderer : Node3D {
         LayMarker("markers/embark", "move", _embarkColor, StandingPlace(state, pos, naval: true), pos);
       }
       else {
-        LayMarker("markers/move", "move", naval && TroopMovement.IsGround(tile) && state.GetOverlay(pos) != TileOverlay.Flooded ? _disembarkColor : _moveColor, place, pos);
+        LayMarker("markers/move", "move", naval && TroopMovement.IsLanding(tile, state.GetOverlay(pos)) ? _disembarkColor : _moveColor, place, pos);
       }
     }
 
@@ -296,6 +297,7 @@ public partial class BoardRenderer : Node3D {
       }
     }
 
+    foreach (var pos in aims ?? []) LayMarker("markers/attack", "target", _iceColor, StandingPlace(state, pos), pos);
     if (threat == null) return;
     foreach (var pos in threat.Reach) LayMarker("markers/move", "move", _threatColor, StandingPlace(state, pos, naval), pos);
     foreach (var pos in threat.Targets) LayMarker(converts ? "markers/convert" : "markers/attack", "target", converts ? _magicColor : _attackColor, StandingPlace(state, pos), pos);
@@ -303,6 +305,7 @@ public partial class BoardRenderer : Node3D {
 
   public void SetHoveredTile(Vector2I? tile) {
     EnsureInitialized();
+    if (tile is { } next && next != _hoveredTile && _lastState is { } state) Strum(state, next);
     _hoveredTile = tile;
     if (_hoverFrame == null || !IsInstanceValid(_hoverFrame)) return;
 
@@ -464,6 +467,9 @@ public partial class BoardRenderer : Node3D {
   }
 
   // Where things are -------------------------------------------------------------------------------------------
+
+  /// <summary>The paint of somebody in the match on the table.</summary>
+  private Color ColorOf(uint player) => _lastState?.ColorOf(player) ?? TechCatalog.SeatColor(player);
 
   private static Vector3 TileOrigin(Vector2I pos) => new(pos.X * TILE_SIZE, 0f, pos.Y * TILE_SIZE);
 

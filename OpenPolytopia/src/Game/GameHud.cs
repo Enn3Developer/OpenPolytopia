@@ -87,6 +87,10 @@ public partial class GameHud : CanvasLayer {
   public event Action<Vector2I, BuildingType>? OnBuildPressed;
   public event Action<Vector2I, TroopType>? OnTrainPressed;
   public event Action<Vector2I, TileActionKind>? OnTileActionPressed;
+  /// <summary>The unit on a tile wants to break some ice, and there may be more than one place for it.</summary>
+  public event Action<Vector2I>? OnBreakIcePressed;
+  /// <summary>A city gets another name, or its first one back if there is none.</summary>
+  public event Action<Vector2I, string>? OnCityNamed;
   public event Action<Vector2I, uint>? OnCityRewardChosen;
   public event Action<string>? OnChatSubmitted;
   public event Action<Reaction>? OnReactionThrown;
@@ -103,7 +107,15 @@ public partial class GameHud : CanvasLayer {
 
   public override void _Ready() {
     EnsureBuilt();
+    (_window = GetViewport()).SizeChanged += DealAgain;
     Rulebook.Instance?.Welcome(this);
+  }
+
+  private Viewport? _window;
+
+  public override void _ExitTree() {
+    if (_window != null) _window.SizeChanged -= DealAgain;
+    _window = null;
   }
 
   public override void _Process(double delta) {
@@ -383,7 +395,7 @@ public partial class GameHud : CanvasLayer {
     };
 
     var tribe = (TribeType)(_lastState?.MyPlayer?.Tribe ?? (uint)TribeType.Imperius);
-    var color = TechCatalog.PlayerColor(_lastState?.MyPlayerId ?? 0);
+    var color = _lastState is { } match ? match.ColorOf(match.MyPlayerId) : MySet.Color;
     _rewardCards[0].Show(t0, d0, Portraits.Reward(level, 0, tribe, color, SuperUnit()));
     _rewardCards[1].Show(t1, d1, Portraits.Reward(level, 1, tribe, color));
     _cityRewardOverlay.Visible = true;
@@ -473,6 +485,6 @@ public partial class GameHud : CanvasLayer {
       _ => ("End Turn", playing && unacted == 0 ? "TurnReadyButton" : "TurnButton"),
     };
     _endTurnButton.AddThemeFontSizeOverride("font_size", _endTurnButton.Text.Length > 9 ? 22 : 29);
-    _endTurnButton.TooltipText = skipping ? "Go to how it is now (Space)" : hurrying ? "The bots can think faster than this" : unacted > 0 ? $"{unacted} unit{(unacted == 1 ? "" : "s")} can still act" : "";
+    _endTurnButton.TooltipText = _endTurnButton.Disabled ? "" : skipping ? "Space" : "Enter";
   }
 }

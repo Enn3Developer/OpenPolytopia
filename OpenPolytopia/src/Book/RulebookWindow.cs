@@ -43,7 +43,7 @@ internal sealed partial class RulebookWindow : Control {
   public int Place => _book.Place;
   internal OpenBook Book => _book;
 
-  public RulebookWindow() : this((TribeType.Imperius, TechCatalog.PlayerColor(1)), 0) { }
+  public RulebookWindow() : this((TribeType.Imperius, MySet.Color), 0) { }
 
   /// <param name="reader">Tribe and color of the pieces in the pictures.</param>
   /// <param name="place">Where it is open.</param>

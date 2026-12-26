@@ -81,7 +81,7 @@ internal sealed partial class Rulebook : CanvasLayer {
     _focus = GetViewport().GuiGetFocusOwner();
     _focus?.ReleaseFocus();
     if (subject != null) _place = Spreads.Shared.PlaceOf(subject);
-    _window = new RulebookWindow(_readers.Count > 0 ? _readers[^1].Pieces : (Settings.Instance?.Tribe ?? TribeType.Imperius, TechCatalog.PlayerColor(1)), _place);
+    _window = new RulebookWindow(_readers.Count > 0 ? _readers[^1].Pieces : (Settings.Instance?.Tribe ?? TribeType.Imperius, MySet.Color), _place);
     _window.Closed += Close;
     AddChild(_window);
     ComeForward();

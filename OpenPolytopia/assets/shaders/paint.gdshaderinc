@@ -1,7 +1,8 @@
 // The one look shared by every piece on the table: palette paint, brush grain, baked washes, varnish.
 //
 // Palette layout (16 x 16 swatches): rows 0-12 are plain paints, rows 13-14 glow, row 15 is the tint row,
-// where 50% gray becomes exactly the color the game asks for (player color or biome color).
+// where 50% gray becomes exactly the color the game asks for (player color or biome color). Further to the right in the same row there is
+// what pieces stand on, which can be made of another wood: walnut, and the ice below those who come from the cold.
 // Vertex color: RGB is baked ambient occlusion, A is how still the vertex stands in the wind.
 
 #include "window.gdshaderinc"
@@ -28,6 +29,8 @@ instance uniform float spent : hint_range(0.0, 1.0) = 0.0;
 instance uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);
 // 1 = the piece is poisoned.
 instance uniform float poison : hint_range(0.0, 1.0) = 0.0;
+// What the piece stands on. Without any alpha it's what the model says.
+instance uniform vec4 stand : source_color = vec4(0.0);
 #endif
 
 const float TINT_ROW = 15.0 / 16.0;
@@ -35,6 +38,11 @@ const float GLOW_ROW = 13.0 / 16.0;
 // Linear value of sRGB 128.
 const float MID_GREY = 0.2159;
 const vec3 VENOM = vec3(0.40, 0.72, 0.09);
+// Where the stands begin in the tint row, and the ones of ice.
+const float STAND_COLUMN = 0.25;
+const float ICE_COLUMN = 0.5;
+const vec3 WALNUT = vec3(0.1119, 0.0467, 0.0242);
+const vec3 ICE = vec3(0.5029, 0.7379, 0.8388);
 
 varying vec3 grain_position;
 varying vec3 grain_normal;
@@ -55,7 +63,14 @@ vec3 brush(vec2 uv, float occlusion, out float glow, out float stroke) {
   vec3 paint = texture(palette, uv).rgb;
   float tinted = step(TINT_ROW, uv.y);
   glow = step(GLOW_ROW, uv.y) * (1.0 - tinted);
-  vec3 dyed = paint.r < MID_GREY ? dye * (paint.r / MID_GREY) : mix(dye, vec3(1.0), (paint.r - MID_GREY) / (1.0 - MID_GREY));
+  vec3 own = dye;
+  if (uv.x > STAND_COLUMN) {
+    own = uv.x < ICE_COLUMN ? WALNUT : ICE;
+#ifndef SCENERY
+    own = mix(own, stand.rgb, step(0.5, stand.a));
+#endif
+  }
+  vec3 dyed = paint.r < MID_GREY ? own * (paint.r / MID_GREY) : mix(own, vec3(1.0), (paint.r - MID_GREY) / (1.0 - MID_GREY));
   paint = mix(paint, dyed, tinted);
 
   vec3 facing = abs(grain_normal);

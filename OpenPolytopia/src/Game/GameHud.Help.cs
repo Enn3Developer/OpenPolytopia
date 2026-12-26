@@ -37,8 +37,8 @@ public partial class GameHud : IReader {
   };
 
   (TribeType Tribe, Color Color) IReader.Pieces => _lastState is { MyPlayerId: > 0 } state
-    ? (state.TribeOf(state.MyPlayerId), TechCatalog.PlayerColor(state.MyPlayerId))
-    : (Settings.Instance?.Tribe ?? TribeType.Imperius, TechCatalog.PlayerColor(1));
+    ? (state.TribeOf(state.MyPlayerId), state.ColorOf(state.MyPlayerId))
+    : (Settings.Instance?.Tribe ?? TribeType.Imperius, MySet.Color);
 
   private Button RulesButton() => _rulesButton = Ui.IconButton("book", () => Rulebook.Instance?.Open(_subject), "Read about it in the rulebook (F1)");
 
@@ -49,10 +49,11 @@ public partial class GameHud : IReader {
     if (state.GetCityAt(pos) is { Owner: > 0 }) return Almanac.IdOf(Land.City);
     var tile = state.Grid[pos];
     if (tile.Kind == TileKind.Village) return Almanac.IdOf(Land.Village);
+    if (Monuments.LighthouseAt(state, pos) != 0) return Almanac.IdOf(Land.Lighthouse);
     if (Construction.TypeAt(state, pos) is { } building) return Almanac.IdOf(building);
     if (TroopMovement.IsBridge(tile)) return Almanac.IdOf(BuildingType.Bridge);
     if (tile.Ruin) return Almanac.IdOf(Land.Ruin);
-    if (IsLighthouse(state, pos)) return Almanac.IdOf(Land.Lighthouse);
+    if (Monuments.LighthouseAt(state, pos) != 0) return Almanac.IdOf(Land.Lighthouse);
     if (SeesSpores(state, pos)) return Almanac.IdOf(Land.Spores);
     return state.GetOverlay(pos) switch {
       TileOverlay.Ice => Almanac.IdOf(Land.Ice),

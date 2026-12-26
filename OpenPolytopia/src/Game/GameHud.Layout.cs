@@ -152,18 +152,18 @@ public partial class GameHud {
 
     _overdueRow = Ui.Panel("Plaque", Ui.Row(10,
       Ui.Token("hourglass", 32f), Ui.Text("Out of time", "OnWoodStrong"),
-      Ui.Button("Skip", "SmallPrimaryButton", () => OnSkipOverduePressed?.Invoke(), tooltip: "Skip the overdue player's turn"),
-      Ui.Button("Kick", "SmallDangerButton", AskKick, tooltip: "Kick the overdue player from this game")));
+      Ui.Button("Skip", "SmallPrimaryButton", () => OnSkipOverduePressed?.Invoke(), tooltip: "Skip their turn"),
+      Ui.Button("Kick", "SmallDangerButton", AskKick, tooltip: "Out of the match")));
     _overdueRow.Visible = false;
     _overdueRow.Centered();
     Pin(Ui.Column(12, _turnPlaque, _overdueRow), Control.LayoutPreset.CenterTop, parent: _top);
 
     var tech = Ui.TokenButton("Tech", "FloatButton", "book", 36, () => {
       if (_lastState != null) ToggleTechTree(_lastState);
-    }, "Technologies (T)");
+    }, "T");
     var menu = Ui.Button("Menu", "FloatButton", () => OpenSide(_menuPanel.Visible ? null : _menuPanel));
     menu.Dress(PortraitStudio.Model("table/compass", UiTheme.Sea, 45f, -62f), 36);
-    _reactionButton = Ui.TokenButton("", "FloatButton", "face_laugh", 34, ToggleReactions, "Tokens to throw, and advice (E)");
+    _reactionButton = Ui.TokenButton("", "FloatButton", "face_laugh", 34, ToggleReactions, "E");
     foreach (var button in (Button[])[_reactionButton, tech, menu]) button.CustomMinimumSize = new Vector2(0f, 56f);
     _techButton = tech;
 
@@ -184,7 +184,7 @@ public partial class GameHud {
   }
 
   private void BuildTurnButtons() {
-    _nextUnitButton = Ui.Button("Next Unit", "FloatPrimaryButton", () => OnNextUnitPressed?.Invoke(), tooltip: "Go to the next unit that can act (Tab)");
+    _nextUnitButton = Ui.Button("Next Unit", "FloatPrimaryButton", () => OnNextUnitPressed?.Invoke(), tooltip: "Tab");
     _nextUnitButton.Disabled = true;
     _nextUnitButton.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
 
@@ -193,7 +193,7 @@ public partial class GameHud {
     _endTurnButton.AutowrapMode = TextServer.AutowrapMode.WordSmart;
     _endTurnButton.CustomMinimumSize = new Vector2(TURN_TOKEN, TURN_TOKEN - 8f);
     _endTurnButton.Pressed += HandleEndTurnPressed;
-    _leaveSpectateButton = Ui.TokenButton("Leave", "FloatButton", "door", 36, () => OnLeaveSpectatePressed?.Invoke(), "Return to the lobby");
+    _leaveSpectateButton = Ui.TokenButton("Leave", "FloatButton", "door", 36, () => OnLeaveSpectatePressed?.Invoke(), "");
     _leaveSpectateButton.Visible = false;
     _awayPlaque = Ui.Panel("Plaque", Ui.Row(10, Ui.Token("hourglass", 32f), Ui.Text("While you were away", "OnWoodStrong")));
     _awayPlaque.Visible = false;
@@ -267,7 +267,7 @@ public partial class GameHud {
       OpenSide(null);
       _settings.Open();
     }), "gear");
-    _lobbyButton = MenuRow(Ui.Button("Lobby", "RowButton", () => OnBackToLobbyPressed?.Invoke(), tooltip: "The match goes on without you"), "door");
+    _lobbyButton = MenuRow(Ui.Button("Lobby", "RowButton", () => OnBackToLobbyPressed?.Invoke()), "door");
     _resignButton = MenuRow(Ui.Button("Resign", "RowButton", AskResign), "flag");
 
     _menuPanel = Ui.Panel("", Ui.Column(0,

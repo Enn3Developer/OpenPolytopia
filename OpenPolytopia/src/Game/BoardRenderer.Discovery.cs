@@ -106,19 +106,20 @@ public partial class BoardRenderer {
     }
     foreach (var index in _turningScratch) _turning.Remove(index);
     var isDone = _turningScratch.Count > 0;
-    isDone |= SettleDives(state) | SettleFrost(state);
-    if (SettleClouds() || isDone) RebuildScenery(state);
+    isDone |= SettleDives(state) | SettleFrost(state) | SettleWorks(state) | SettleRainbows(state);
+    if (isDone) RebuildScenery(state);
 
     LayMovingThings(state);
-    if (_turning.Count == 0 && _changing.Count == 0 && _diving.Count == 0 && _shivering.Count == 0) SetProcess(false);
+    if (_turning.Count == 0 && _diving.Count == 0 && _shivering.Count == 0 && _working.Count == 0 && _arching.Count == 0) SetProcess(false);
   }
 
   /// <summary>Stops everything where it is, without waiting for the end.</summary>
   private void ForgetDiscoveries() {
     _turning.Clear();
-    _changing.Clear();
     _diving.Clear();
     _shivering.Clear();
+    _working.Clear();
+    _arching.Clear();
     _waiting.Clear();
     _moving.Begin();
     _moving.Commit(_everywhere);
@@ -148,8 +149,9 @@ public partial class BoardRenderer {
     }
     foreach (var (index, dive) in _diving) LayDive(state, index, dive);
     foreach (var (index, tile) in _shivering) LayShiver(state, index, tile);
+    foreach (var (index, work) in _working) LaySite(state, index, work);
+    foreach (var (index, start) in _arching) LayArches(state, index, start);
     _pose = null;
-    foreach (var change in _changing.Values) HangCloud(_moving, Halfway(change));
     _moving.Commit(_everywhere);
   }
 
@@ -174,6 +176,7 @@ public partial class BoardRenderer {
   /// <param name="isGround">Whether it is the tile itself, and not something on it.</param>
   /// <param name="isSheet">Whether it only gets wider when it comes up, and not any thicker.</param>
   private void Lay(PieceModel model, Transform3D place, Color dye, bool shadow = true, Material? material = null, bool isGround = false, bool isSheet = false) {
+    if (_rise is { } rise) place = rise * place;
     if (_pose is not { } pose) {
       _scenery.Add(model, place, dye, shadow, material);
       return;

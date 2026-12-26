@@ -13,26 +13,6 @@ public static partial class TechCatalog {
   private static readonly BuildingType[] _buildingTypes = Enum.GetValues<BuildingType>();
   private static readonly TroopType[] _troopTypes = Enum.GetValues<TroopType>();
 
-  private static readonly Color[] _playerColors = [
-    new(0.55f, 0.58f, 0.62f), // 0: Neutral
-    new(0.20f, 0.45f, 0.92f), // 1: Royal Blue
-    new(0.88f, 0.22f, 0.26f), // 2: Crimson Red
-    new(0.16f, 0.72f, 0.38f), // 3: Emerald Green
-    new(0.95f, 0.70f, 0.14f), // 4: Amber Gold
-    new(0.58f, 0.28f, 0.88f), // 5: Violet
-    new(0.12f, 0.78f, 0.86f), // 6: Cyan
-    new(0.96f, 0.44f, 0.18f), // 7: Coral Orange
-    new(0.90f, 0.24f, 0.70f), // 8: Magenta
-    new(0.55f, 0.84f, 0.22f), // 9: Lime
-    new(0.12f, 0.52f, 0.55f), // 10: Deep Teal
-    new(0.76f, 0.20f, 0.42f), // 11: Berry Rose
-    new(0.36f, 0.34f, 0.86f), // 12: Indigo
-    new(0.82f, 0.58f, 0.30f), // 13: Ochre
-    new(0.32f, 0.72f, 0.62f), // 14: Seafoam
-    new(0.72f, 0.44f, 0.96f), // 15: Lavender
-    new(0.96f, 0.58f, 0.66f), // 16: Salmon Pink
-  ];
-
   /// <summary>What a technology gives besides units and buildings.</summary>
   private static readonly (string Tech, string Gift, TribeType? Tribe, TribeType[] NotFor)[] _techGifts = [
     (TechIds.CLIMBING, "Climb mountains, and defend better up there", null, []),
@@ -75,7 +55,7 @@ public static partial class TechCatalog {
     (Skill.Heal, "Heal", "can heal the friendly units around it"),
     (Skill.Boost, "Boost", "can make the friendly units around it faster"),
     (Skill.FreezeArea, "Freeze Area", "can freeze everything around it"),
-    (Skill.AutoFreeze, "Auto-Freeze", "freezes water and enemies around it wherever it goes"),
+    (Skill.AutoFreeze, "Auto-Freeze", "freezes everything around it wherever it goes"),
     (Skill.Freeze, "Freeze", "whoever it attacks is frozen for a turn"),
     (Skill.Poison, "Poison", "whoever it attacks is poisoned"),
     (Skill.Drench, "Drench", "floods the ground it hits, with or without somebody on it"),
@@ -90,7 +70,7 @@ public static partial class TechCatalog {
     (Skill.Fly, "Fly", "flies over everything"),
     (Skill.Amphibious, "Amphibious", "walks and swims, but dry land stops it"),
     (Skill.Water, "Water", "moves on water"),
-    (Skill.Carry, "Carry", "lands on the shore as the unit on board"),
+    (Skill.Carry, "Carry", "lands on the shore, or on the ice, as the unit on board"),
     (Skill.Skate, "Skate", "goes a tile farther on ice, and one at a time on land"),
     (Skill.Creep, "Creep", "forests don't stop it, roads don't help it"),
     (Skill.Sneak, "Sneak", "enemies nearby don't stop it"),
@@ -98,10 +78,17 @@ public static partial class TechCatalog {
     (Skill.Static, "Static", "never becomes a veteran"),
   ];
 
-  public static Color PlayerColor(uint playerId) =>
-    playerId < (uint)_playerColors.Length
-      ? _playerColors[playerId]
-      : _playerColors[(playerId % (uint)(_playerColors.Length - 1)) + 1];
+  /// <summary>
+  /// The color of a seat where nobody has chosen one: in the menus, in the rulebook, and in matches from before there was a shelf full of paint.
+  /// In a match ask <see cref="ClientGameState.ColorOf"/>.
+  /// </summary>
+  public static Color SeatColor(uint seat) => PaintColor((byte)(seat <= SEATS ? seat : (seat % SEATS) + 1));
+  private const uint SEATS = 16;
+
+  /// <summary>The color of a player who may have chosen one, and may not.</summary>
+  public static Color ColorOf(uint seat, byte paint) => paint > 0 ? PaintColor(paint) : SeatColor(seat);
+
+  public static Color PaintColor(byte paint) => Paints.All[Math.Min(paint, Paints.COUNT)] is var pot ? new Color(pot.Red, pot.Green, pot.Blue) : default;
 
   public static Color BiomeGroundColor(TribeType biome) => biome switch {
     TribeType.Imperius => Color.FromHtml("#86B956"),
@@ -206,6 +193,7 @@ public static partial class TechCatalog {
   public static string BuildingDisplayName(BuildingType type) => type switch {
     BuildingType.Fruit => "Harvest Fruit",
     BuildingType.Hunting => "Hunt Animal",
+    BuildingType.Lighthouse => "Lighthouse",
     BuildingType.Fishing => "Fish",
     BuildingType.Farm => "Farm",
     BuildingType.Mine => "Mine",
@@ -227,26 +215,26 @@ public static partial class TechCatalog {
 
   /// <summary>What a building is for, when its card doesn't say it already.</summary>
   public static string BuildingHint(BuildingType type) => type switch {
-    BuildingType.Windmill => "+1 population for every farm around it",
-    BuildingType.Sawmill => "+1 population for every lumber hut around it",
-    BuildingType.Forge => "+2 population for every mine around it",
-    BuildingType.Market => "Coins every turn for the workshops around it",
-    BuildingType.Sanctuary => "Coins every turn for the animals around it, and calls new ones",
-    BuildingType.IceBank => "Coins every turn for everything that is frozen on the whole map, land and water",
-    BuildingType.Port => "Units go aboard here; ports with up to 5 tiles of water between them connect cities",
-    BuildingType.Outpost => "Outposts with up to 5 tiles of ice or water between them connect cities",
-    BuildingType.Road => "Moving from road to road takes half the movement; roads connect cities",
-    BuildingType.Bridge => "Crosses the water between two shores",
-    BuildingType.Algae => "Everybody can walk on them, and Cymanti without stopping. A fruit comes with them, and there is room for something else on top",
-    BuildingType.Fungi => "Grows a level every turn, up to 2, or 3 with Recycling: one more population each time. It poisons the enemies who walk on it",
-    BuildingType.Mycelium => "Its roots join the cities within 3 tiles; units next to it get 4 health back every turn, and no poison lasts",
-    BuildingType.Clathrus => "A coin every turn for every level of the fungi around it",
-    BuildingType.AquaFarm => "Windmills next to it grind kelp as if it were a crop",
-    BuildingType.Atoll => "Its currents join the cities, and the other atolls, that are no more than 3 tiles of water away",
+    BuildingType.Windmill => "+1 person for every farm next to it",
+    BuildingType.Sawmill => "+1 person for every lumber hut next to it",
+    BuildingType.Forge => "+2 people for every mine next to it",
+    BuildingType.Market => "+1 coin for every level of the workshops next to it",
+    BuildingType.Sanctuary => "+1 coin for every wild animal next to it",
+    BuildingType.IceBank => "Coins for everything that is frozen",
+    BuildingType.Port => "Units go aboard. Ships trade up to 5 tiles away",
+    BuildingType.Outpost => "Sleds trade up to 5 tiles away",
+    BuildingType.Road => "Twice as fast, and it connects cities",
+    BuildingType.Bridge => "",
+    BuildingType.Algae => "Can be walked on, and carries a fruit",
+    BuildingType.Fungi => "Grows on its own. Poisons enemies",
+    BuildingType.Mycelium => "Connects cities within 3 tiles, heals who is next to it",
+    BuildingType.Clathrus => "+1 coin for every level of the fungi next to it",
+    BuildingType.AquaFarm => "Feeds windmills",
+    BuildingType.Atoll => "Connects cities within 3 tiles",
     BuildingType.Temple or BuildingType.ForestTemple or BuildingType.MountainTemple or BuildingType.WaterTemple or BuildingType.IceTemple =>
-      "Worth more points the older it gets",
+      "Worth more with every other turn",
     BuildingType.AltarOfPeace or BuildingType.EmperorsTomb or BuildingType.EyeOfGod or BuildingType.GateOfPower or
-      BuildingType.GrandBazaar or BuildingType.ParkOfFortune or BuildingType.TowerOfWisdom or BuildingType.CultOfCiru => "A monument: 400 points",
+      BuildingType.GrandBazaar or BuildingType.ParkOfFortune or BuildingType.TowerOfWisdom or BuildingType.CultOfCiru => "400 points",
     _ => "",
   };
 
@@ -277,32 +265,32 @@ public static partial class TechCatalog {
   public static string TileActionHint(IMatch match, Vector2I position, TileActionKind action) {
     ArgumentNullException.ThrowIfNull(match);
     switch (action) {
-      case TileActionKind.Disband: return "Send the unit home";
-      case TileActionKind.GrowForest: return "Plant a forest on this field";
-      case TileActionKind.BurnForest: return "Turn the forest into a field with crops";
-      case TileActionKind.ClearForest: return "Cut the forest down for a coin";
-      case TileActionKind.DestroyBuilding: return match.Grid[position].Ruin ? "Clear the ruin away, with whatever is inside" : "Tear the building down, with the population it brought";
-      case TileActionKind.Decompose: return "Leave it to the microbes: it's gone at the end of the turn, and everything it has cost comes back";
-      case TileActionKind.Fertilize: return "Crops grow on this flooded field";
-      case TileActionKind.Flood: return "Let the water in below the unit; takes the turn";
-      case TileActionKind.Drain: return "Get the water out from below the unit; takes the turn";
-      case TileActionKind.Disembark: return "Leave the ship here; takes the turn";
-      case TileActionKind.BreakIce: return "Turn the ice back into water; takes the turn of a unit nearby";
-      case TileActionKind.Explode: return "Blow up: hurts and poisons the enemies around. There is always time for it, also after an attack";
+      case TileActionKind.Disband: return "";
+      case TileActionKind.GrowForest: return "";
+      case TileActionKind.BurnForest: return "Leaves a field with crops";
+      case TileActionKind.ClearForest: return "";
+      case TileActionKind.DestroyBuilding: return match.Grid[position].Ruin ? "With whatever is inside" : "The people it brought leave with it";
+      case TileActionKind.Decompose: return "Gone at the end of the turn, and its price comes back";
+      case TileActionKind.Fertilize: return "Crops for this field";
+      case TileActionKind.Flood: return "";
+      case TileActionKind.Drain: return "";
+      case TileActionKind.Disembark: return "";
+      case TileActionKind.BreakIce: return "Back to water";
+      case TileActionKind.Explode: return "Hurts and poisons every enemy next to it";
       case TileActionKind.Recover:
         return match.GetTroopStatus(position).HasFlag(TroopStatusFlags.Poisoned)
-          ? "Rest until the poison is gone; takes the turn"
-          : $"Get {Math.Min(TileActions.RecoveryAt(match, position), match.MaxHpAt(position) - match.Troops[position].Hp)} health back; takes the turn. Units that do nothing all turn recover anyway.";
-      case TileActionKind.Promote: return "Three kills make a veteran: all the health back, and 5 more. Doesn't take the turn";
-      case TileActionKind.HealOthers: return "4 health back to the friendly units around; takes the turn";
-      case TileActionKind.Swarm: return "+1 movement to the friendly units around, until somebody attacks them";
-      case TileActionKind.ExamineRuin: return "Coins, a technology, people, an explorer or a veteran: something is inside";
-      case TileActionKind.HarvestStarfish: return $"{TileActions.STARFISH_STARS} coins; takes the turn";
-      case TileActionKind.EnchantAnimal: return "The animal becomes a Polytaur: 15 health, attack 3, needs no city";
-      case TileActionKind.FreezeArea: return "Freeze the water, the land and the enemies around";
+          ? "No more poison"
+          : $"+{Math.Min(TileActions.RecoveryAt(match, position), match.MaxHpAt(position) - match.Troops[position].Hp)} health";
+      case TileActionKind.Promote: return "All the health back, and 5 more";
+      case TileActionKind.HealOthers: return "+4 health for the units next to it";
+      case TileActionKind.Swarm: return "+1 movement for the units next to it";
+      case TileActionKind.ExamineRuin: return "";
+      case TileActionKind.HarvestStarfish: return "";
+      case TileActionKind.EnchantAnimal: return "A Polytaur takes its place";
+      case TileActionKind.FreezeArea: return "Water, land and enemies next to it";
       case TileActionKind.UpgradeScout or TileActionKind.UpgradeRammer or TileActionKind.UpgradeBomber: {
         var ship = match.Troops[TileActions.UpgradeOf(action)];
-        return $"{TroopNumbers(ship)}. The unit on board keeps its health, and its turn";
+        return TroopNumbers(ship);
       }
       default: return "";
     }

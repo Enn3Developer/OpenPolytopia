@@ -92,8 +92,8 @@ public partial class SoundManager : Node {
   /// <summary>Plays a fingertip on a small piece of wood: a button.</summary>
   public void PlayClick() => PlayClip(SoundClip.Click, 0.025f);
 
-  /// <summary>Plays wood that falls on wood, from 1 for a good knock to almost nothing.</summary>
-  public void PlayKnock(float strength) => PlayClip(SoundClip.Knock, 0.06f, Mathf.LinearToDb(strength));
+  /// <summary>Plays wood that falls on wood, from 1 for a good knock to almost nothing. The smaller it is, the higher.</summary>
+  public void PlayKnock(float strength, float pitch = 1f) => PlayClip(SoundClip.Knock, pitch == 1f ? 0.06f : 0.01f, Mathf.LinearToDb(strength), pitch);
 
   /// <summary>Plays china that touches wood, from 1 to almost nothing. The smaller it is, the higher.</summary>
   public void PlayClink(float strength, float pitch = 1f) => PlayClip(SoundClip.Clink, 0.03f, Mathf.LinearToDb(strength), pitch);
@@ -222,7 +222,6 @@ public partial class SoundManager : Node {
       case CombatPacket combat: HandleCombat(combat); break;
       case TroopTrainedPacket trained: HandleTroopTrained(trained); break;
       case TechResearchedPacket researched: HandleTechResearched(researched); break;
-      case BuildingBuiltPacket built: HandleBuildingBuilt(built); break;
       case CityCapturedPacket captured: HandleCityCaptured(captured); break;
       case TurnStartedPacket turn: HandleTurnStarted(turn); break;
     }
@@ -315,10 +314,6 @@ public partial class SoundManager : Node {
 
   private void HandleTechResearched(TechResearchedPacket packet) {
     if (!IsOtherGame(packet.GameId)) PlayTech();
-  }
-
-  private void HandleBuildingBuilt(BuildingBuiltPacket packet) {
-    if (!IsOtherGame(packet.GameId)) PlayBuild();
   }
 
   private void HandleCityCaptured(CityCapturedPacket packet) {

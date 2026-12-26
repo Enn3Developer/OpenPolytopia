@@ -2,6 +2,7 @@ namespace OpenPolytopia;
 
 using System;
 using System.Collections.Generic;
+using Common;
 using Godot;
 
 /// <summary>
@@ -11,9 +12,6 @@ using Godot;
 internal sealed partial class LastAct : Node3D {
   /// <summary>How long a piece lies there before somebody picks it up, and how long that takes.</summary>
   private const float LIES = 0.30f, TAKEN = 0.42f;
-  /// <summary>The leaps of a happy piece, one after the other.</summary>
-  private static readonly float[] _leaps = [0.42f, 0.30f, 0.15f];
-
   private sealed class Fallen(Node3D piece, Toppling fall, float start) {
     public Node3D Piece => piece;
     public Vector3 Place { get; } = piece.Position;
@@ -22,11 +20,11 @@ internal sealed partial class LastAct : Node3D {
     public int Knocks { get; set; }
   }
 
-  private sealed class Happy(Func<Node3D?> figure, float start, float height, float sway) {
+  private sealed class Happy(Func<Node3D?> figure, Cheer dance, float start, float height) {
     public Func<Node3D?> Figure => figure;
+    public Cheer Dance => dance;
     public float Start => start;
     public float Height => height;
-    public float Sway => sway;
     public int Landed { get; set; }
   }
 
@@ -59,13 +57,13 @@ internal sealed partial class LastAct : Node3D {
     SetProcess(true);
   }
 
-  /// <summary>Lets a piece that is on the board hop. It's asked for again every time: somebody may have put another one there.</summary>
-  /// <param name="figure">What hops, if it's still there.</param>
+  /// <summary>Lets a piece that is on the board celebrate. It's asked for again every time: somebody may have put another one there.</summary>
+  /// <param name="figure">What dances, if it's still there.</param>
+  /// <param name="dance">How.</param>
   /// <param name="delay">Seconds from now.</param>
   /// <param name="height">How much higher than the others.</param>
-  /// <param name="sway">How much it leans to a side and to the other.</param>
-  public void Cheer(Func<Node3D?> figure, float delay, float height, float sway) {
-    _happy.Add(new Happy(figure, _time + delay, height, sway));
+  public void Cheer(Func<Node3D?> figure, Cheer dance, float delay, float height) {
+    _happy.Add(new Happy(figure, dance, _time + delay, height));
     SetProcess(true);
   }
 
@@ -105,7 +103,7 @@ internal sealed partial class LastAct : Node3D {
     _time += delta;
     _falling += delta * Pace;
     for (var i = _fallen.Count - 1; i >= 0; i--) if (!Fall(_fallen[i])) _fallen.RemoveAt(i);
-    for (var i = _happy.Count - 1; i >= 0; i--) if (!Hop(_happy[i])) _happy.RemoveAt(i);
+    for (var i = _happy.Count - 1; i >= 0; i--) if (!Hop(_happy[i], _time)) _happy.RemoveAt(i);
     for (var i = _later.Count - 1; i >= 0; i--) {
       if (_later[i].Time > _time) continue;
       var act = _later[i].Do;
@@ -135,27 +133,21 @@ internal sealed partial class LastAct : Node3D {
     return true;
   }
 
-  private bool Hop(Happy happy) {
-    var time = _time - happy.Start;
+  private static bool Hop(Happy happy, float now) {
+    var time = now - happy.Start;
     if (time <= 0f) return true;
-    for (var i = 0; i < _leaps.Length; i++) {
-      var height = _leaps[i] * happy.Height;
-      var length = 0.738f * Mathf.Sqrt(_leaps[i]);
-      if (time >= length) {
-        time -= length;
-        if (happy.Landed > i) continue;
-        happy.Landed = i + 1;
-        Knock(0.30f * Mathf.Pow(0.6f, i));
-        continue;
-      }
-      if (happy.Figure() is not { } figure) return true;
-      var t = time / length;
-      figure.Position = new Vector3(0f, 4f * t * (1f - t) * height, 0f);
-      figure.Rotation = new Vector3(0f, 0f, Mathf.Sin(t * Mathf.Pi) * happy.Sway * (i % 2 == 0 ? 1f : -1f));
-      return true;
+    var step = Cheers.At(happy.Dance, time, happy.Height);
+    var landings = step?.Landings ?? Cheers.LandingsOf(happy.Dance);
+    if (landings > happy.Landed) {
+      happy.Landed = landings;
+      if (step is { Knock: > 0f } landed) Knock(landed.Knock);
     }
-    Settle(happy);
-    return false;
+    if (step is not { } pose) {
+      Settle(happy);
+      return false;
+    }
+    if (happy.Figure() is { } figure) (figure.Position, figure.Rotation) = (pose.Pose.Origin, pose.Pose.Basis.GetEuler());
+    return true;
   }
 
   private static void Settle(Happy happy) {

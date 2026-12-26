@@ -237,11 +237,11 @@ internal sealed partial class Almanac {
     yield return Write(Land.Ruin, "Place", "Something was here before all of you. Some of it is still inside.", "temple treasure explore examine",
       new Section("What to do with it", new Words("A unit that starts its turn there can look inside. It finds one of these:"),
         new Fact("Coins", $"{TileActions.RUIN_STARS} of them"), new Fact("Knowledge", "a technology that you could learn next, for free"), new Fact("People", "three more in your capital"), new Fact("An explorer", "who goes and turns over the land around"), new Fact("A veteran", "who has waited there for you"), new Fact("A sunken city", "always, if Aquarion look into a ruin at sea that is far from other cities: it comes up again, and it's theirs")),
-      new Section("Who feels them", new Words("Even below the clouds:"), new Cards([new Link(IdOf(TribeType.Elyrion))])));
+      new Section("Who feels them", new Words("Even while the tile is face down:"), new Cards([new Link(IdOf(TribeType.Elyrion))])));
     yield return Write(Land.Lighthouse, "Place", "One in each corner of the map. The light is always on, and nobody has ever met the keeper.", "corner explore",
       new Section("What it does", new Words("Finding one brings a new person to your capital, no matter who has been there before."), new Cards([new Link(IdOf(BuildingType.EyeOfGod), "For all four")])),
       new Section("When there are none", new Words("A match without fog has nothing to discover, and no lighthouses.")));
-    yield return Write(Land.Fog, "Place", "Tiles that lie face down, with a few clouds over them. Anything could be there.", "clouds hidden unexplored map explore",
+    yield return Write(Land.Fog, "Place", "Tiles that lie face down. Anything could be there.", "clouds hidden unexplored map explore",
       new Section("How to turn it over", new Fact("Any unit", "sees the tiles next to it, wherever it goes"), new Fact("Mountains", "let it see two tiles away"), new Fact("Scouts", "see two tiles away from everywhere"), new Fact("Explorers", "come out of cities and ruins, and walk where nobody has been")),
       new Section("Where to go next", new Cards([new Link(Lessons.FOG), new Link(IdOf(Land.Ruin)), new Link(IdOf(Land.Lighthouse))])));
 

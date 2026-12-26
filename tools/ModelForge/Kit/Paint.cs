@@ -23,8 +23,8 @@ public readonly record struct Paint(int Ramp, int Step = 1) {
 
 /// <summary>
 /// The paint box. Every model in the game picks its colors from here, which is what keeps
-/// the whole art set coherent. Rows 13-14 glow, row 15 is replaced at runtime by the tint the
-/// game passes in (player color for pieces, biome color for terrain).
+/// the whole art set coherent. Rows 13-14 glow, row 15 is replaced at runtime by the colors the
+/// game passes in (player color for pieces, biome color for terrain, and what the stands are painted with).
 /// </summary>
 public static class Paints {
   private static readonly List<(string Name, string Hex)> _ramps = [];
@@ -99,6 +99,10 @@ public static class Paints {
   public static readonly Paint GlowPearl = Mix("glow-pearl", "#FFF4DC");
   // Row 15: runtime tint. 50% gray is exactly the color the game asks for.
   public static readonly Paint Tint = Mix("tint", "#808080");
+  // Next to it, in columns 4-7 and 8-11: the tops of the stands, which can have a color of their own. Unless somebody wants something
+  // else they are walnut, and ice for the people of the ice.
+  public static readonly Paint Base = Mix("base", "#808080");
+  public static readonly Paint IceBase = Mix("ice-base", "#808080");
 
   public const int GLOW_ROW = 13;
   public const int TINT_ROW = 15;
@@ -116,7 +120,7 @@ public static class Paints {
       var hex = ramp < _ramps.Count ? _ramps[ramp].Hex : "#808080";
       for (var step = 0; step < Paint.STEPS; step++) {
         var paint = new Paint(ramp, step);
-        var (r, g, b) = paint.Row == TINT_ROW ? TintStep(step) : Color.Step(hex, step);
+        var (r, g, b) = paint.Row != TINT_ROW ? Color.Step(hex, step) : ramp == Base.Ramp ? BaseStep(step) : TintStep(step);
         for (var y = 0; y < cell; y++) {
           for (var x = 0; x < cell; x++) {
             var i = (((paint.Row * cell) + y) * side) + (paint.Column * cell) + x;
@@ -132,6 +136,12 @@ public static class Paints {
 
   private static (byte, byte, byte) TintStep(int step) {
     byte value = step switch { 0 => 98, 1 => 128, 2 => 158, _ => 190 };
+    return (value, value, value);
+  }
+
+  /// <summary>Less light on the edges than on what the players own: like this, walnut comes out as the walnut that it has always been.</summary>
+  private static (byte, byte, byte) BaseStep(int step) {
+    byte value = step switch { 0 => 95, 1 => 128, 2 => 139, _ => 157 };
     return (value, value, value);
   }
 }

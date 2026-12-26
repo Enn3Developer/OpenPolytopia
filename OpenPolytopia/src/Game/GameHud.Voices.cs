@@ -93,7 +93,7 @@ public partial class GameHud {
       _voices.RemoveChild(oldest);
       oldest.QueueFree();
     }
-    var color = TechCatalog.PlayerColor(player.PlayerId);
+    var color = TechCatalog.ColorOf(player.PlayerId, player.Paint);
     var head = new Medallion(50f, color, PortraitStudio.Head((TribeType)player.Tribe, color)) { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
     return (head, color);
   }
@@ -121,7 +121,6 @@ public partial class GameHud {
     var voice = Ui.Row(14, head, bubble);
     voice.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
     voice.MouseFilter = Control.MouseFilterEnum.Stop;
-    voice.TooltipText = "Open the chat";
     voice.GuiInput += ev => {
       if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) OpenSide(_chatPanel);
     };

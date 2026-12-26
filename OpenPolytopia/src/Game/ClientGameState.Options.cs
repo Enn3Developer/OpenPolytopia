@@ -90,6 +90,9 @@ public partial class ClientGameState {
     })];
   }
 
+  /// <summary>The ice that one of my units could break from where it is.</summary>
+  public List<Vector2I> IceAround(Vector2I unit) => IsMyTurn && IsInside(unit) && Troops[unit].Player == MyPlayerId ? [.. TileActions.IceAround(this, Me, unit)] : [];
+
   /// <summary>Land that a unit of mine could flood from where it is.</summary>
   private IEnumerable<Vector2I> DryGroundAround(Vector2I from) {
     if (!Troops[from].IsValid() || !Troops[Troops[from].Type].Skills.HasSkill(Skill.Drench) || Combat.CheckReady(this, Me, from) != GameActionResult.Ok) yield break;

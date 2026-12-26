@@ -82,6 +82,13 @@ public partial class ClientGameState : IMatch {
   private TroopNote[] _troopNotes = [];
   private uint[] _builtTurns = [];
   private HashSet<uint> _sensedRuins = [];
+  /// <summary>Where somebody in the fog makes the units of the player stop.</summary>
+  private HashSet<uint> _heldTiles = [];
+  /// <summary>Units of the player on land that others have never seen: who they are, one bit each.</summary>
+  private Dictionary<uint, uint> _unseenUnits = [];
+  /// <summary>What people call their cities, by tile.</summary>
+  private readonly Dictionary<uint, string> _cityNames = [];
+  private List<(uint Player, TradeNetwork Network)>? _networks;
   private List<(uint Player, TradeRoute Route)>? _tradeRoutes;
   private TroopMovement _movement;
 
@@ -95,6 +102,8 @@ public partial class ClientGameState : IMatch {
   public uint MyAccountId { get; private set; }
   public uint MyPlayerId { get; private set; }
   public bool FogEnabled { get; private set; } = true;
+  /// <summary>What the table has agreed on.</summary>
+  public HouseRules House { get; private set; }
   public bool IsSpectator { get; private set; }
   public bool SpectatorDelayed { get; private set; }
   public int UnactedUnitCount { get; private set; }
@@ -148,6 +157,9 @@ public partial class ClientGameState : IMatch {
     Winner = packet.Winner;
     MyAccountId = myAccountId;
     FogEnabled = packet.FogEnabled;
+    House = packet.House;
+    _cityNames.Clear();
+    foreach (var city in packet.CityNames) _cityNames[city.Index] = city.Name;
     IsSpectator = packet.IsSpectator;
     SpectatorDelayed = packet.SpectatorDelayed;
 
@@ -183,6 +195,7 @@ public partial class ClientGameState : IMatch {
     _builtTurns = new uint[cells];
     Array.Copy(packet.BuiltTurns, _builtTurns, Math.Min((int)cells, packet.BuiltTurns.Length));
     _sensedRuins = [.. packet.SensedRuins];
+    ReadHints(packet.HeldTiles, packet.UnseenUnits);
 
     _players.Clear();
     _techTrees.Clear();
@@ -227,9 +240,13 @@ public partial class ClientGameState : IMatch {
     }
 
     _sensedRuins = [.. update.SensedRuins];
+    ReadHints(update.HeldTiles, update.UnseenUnits);
     UpdatePlayers(update.Players);
     RefreshCachedState();
   }
+
+  /// <summary>What the fog hides from the player, and still has something to say about their units.</summary>
+  private void ReadHints(uint[] held, uint[] unseen) => (_heldTiles, _unseenUnits) = ([.. held], unseen.ToDictionary(entry => entry >> 16, entry => entry & 0xFFFF));
 
   public void ApplyTurnStarted(TurnStartedPacket packet) {
     ArgumentNullException.ThrowIfNull(packet);
@@ -335,7 +352,7 @@ public partial class ClientGameState : IMatch {
   public bool IsTileExplored(Vector2I pos) =>
     IsInside(pos) && IsTileExplored(Grid.GridPositionToIndex(pos));
 
-  /// <summary>Whether there is a ruin below the clouds that the player's tribe can feel.</summary>
+  /// <summary>Whether there is a ruin in the fog that the player's tribe can feel.</summary>
   public bool SensesRuinAt(Vector2I pos) =>
     IsInside(pos) && !IsTileExplored(pos) && _sensedRuins.Contains(Grid.GridPositionToIndex(pos));
 
@@ -374,7 +391,17 @@ public partial class ClientGameState : IMatch {
     return VeteranNameAt(pos) is { } name ? $"{name} the {kind}" : kind;
   }
 
-  public string CityNameAt(Vector2I pos) => CityNames.NameFor(Grid[pos].Biome, (uint)Grid[pos].City, GameId);
+  public string CityNameAt(Vector2I pos) => _cityNames.TryGetValue(Grid.GridPositionToIndex(pos), out var name) ? name : FirstNameAt(pos);
+
+  /// <summary>What a city was called before somebody had a better idea.</summary>
+  public string FirstNameAt(Vector2I pos) => CityNames.NameFor(Grid[pos].Biome, (uint)Grid[pos].City, GameId);
+
+  /// <summary>A city has another name; without one it's the first one again.</summary>
+  public void NameCity(Vector2I pos, string name) {
+    if (!IsInside(pos)) return;
+    if (name.Length == 0) _cityNames.Remove(Grid.GridPositionToIndex(pos));
+    else _cityNames[Grid.GridPositionToIndex(pos)] = name;
+  }
 
   public CityData? GetCityById(uint cityId) =>
     _cityPositions.TryGetValue(cityId, out var pos) ? GetCityAt(pos) : null;
@@ -457,12 +484,22 @@ public partial class ClientGameState : IMatch {
   /// The ways over the sea, and below the ground, that join the cities of the player and of the team mates; whoever only
   /// watches sees everybody's.
   /// </summary>
-  public IReadOnlyList<(uint Player, TradeRoute Route)> TradeRoutes => _tradeRoutes ??= [..
-    _players.Where(player => player.Alive && (IsSpectator || player.PlayerId == MyPlayerId || AreTeammates(player.PlayerId, MyPlayerId)))
-      .SelectMany(player => TradeNetwork.Of(this, (int)player.PlayerId).Routes.Select(route => (player.PlayerId, route)))];
+  public IReadOnlyList<(uint Player, TradeRoute Route)> TradeRoutes => _tradeRoutes ??= [.. Networks.SelectMany(trade => trade.Network.Routes.Select(route => (trade.Player, route)))];
+
+  private List<(uint Player, TradeNetwork Network)> Networks => _networks ??= [..
+    _players.Where(player => player.Alive && KnowsUnitsOf(player.PlayerId)).Select(player => (player.PlayerId, TradeNetwork.Of(this, (int)player.PlayerId)))];
+
+  /// <summary>The paint that somebody plays with. In matches from before 0.5.0 it depends on where they sit.</summary>
+  public Color ColorOf(uint playerId) => TechCatalog.ColorOf(playerId, GetPlayer(playerId)?.Paint ?? 0);
+
+  /// <summary>What the pieces of somebody look like, apart from their paint.</summary>
+  public Kit KitOf(uint playerId) => GetPlayer(playerId)?.Kit ?? default;
+
+  /// <summary>Whether the goods of a city that the player knows about go along the road from a tile to the next one.</summary>
+  public bool IsHighway(Vector2I from, Vector2I to) => Networks.Exists(trade => trade.Network.Highways.Contains((from, to)));
 
   private void RefreshCachedState() {
-    _tradeRoutes = null;
+    (_networks, _tradeRoutes) = (null, null);
     UnactedUnitCount = 0;
     if (!IsMyTurn) return;
     foreach (var (index, troop) in Troops.Troops()) {
@@ -498,7 +535,7 @@ public partial class ClientGameState : IMatch {
   public TribeType TribeOf(uint playerId) =>
     GetPlayer(playerId) is { } player ? (TribeType)player.Tribe : TribeType.Imperius;
 
-  bool IMatch.HasLighthouses => HasFog;
+  bool IMatch.HasLighthouses => FogEnabled;
   TribeType IMatch.TribeOf(int playerId) => TribeOf((uint)playerId);
   int IMatch.StarsOf(int playerId) => GetPlayer((uint)playerId)?.Stars ?? 0;
   CityData? IMatch.FindCity(uint cityId) => GetCityById(cityId);
@@ -509,7 +546,12 @@ public partial class ClientGameState : IMatch {
   /// <summary>Whoever is hiding never gets here: the server keeps it to itself.</summary>
   bool IMatch.IsTroopHiddenFrom(int viewerId, Vector2I position) => false;
   Func<uint, bool> IMatch.ExploredBy(int playerId) =>
-    playerId == (int)MyPlayerId || AreTeammates((uint)playerId, MyPlayerId) ? IsTileExplored : _ => true;
+    playerId == (int)MyPlayerId || AreTeammates((uint)playerId, MyPlayerId)
+      ? IsTileExplored
+      : index => !_unseenUnits.TryGetValue(index, out var blind) || (blind & (1u << (playerId - 1))) == 0;
+
+  public bool IsCovered(Vector2I position) => GetTroopStatus(position).HasFlag(TroopStatusFlags.Covered);
+  Func<uint, bool>? IMatch.HeldFromFog(int playerId) => playerId == (int)MyPlayerId || AreTeammates((uint)playerId, MyPlayerId) ? _heldTiles.Contains : null;
 
   IEnumerable<uint> IMatch.CityIdsOf(int playerId) {
     foreach (var (cityId, pos) in _cityPositions) {
