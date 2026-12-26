@@ -25,8 +25,12 @@ public static class Cities {
     yield return new Model("cities/wall", Wall());
     yield return new Model("cities/workshop", Workshop()) { Reach = .2 };
     yield return new Model("cities/park", Park()) { Reach = .2 };
-    yield return new Model("cities/capital_pole", CapitalPole()) { Reach = .2 }.Socket("crest", Leaning(0, .0165).Rotate((0, 1, 0), 45), CREST_SIZE);
+    yield return CrestPole("cities/capital_pole", CREST_LEAN);
+    // On the workbench it stands up straight: there it turns around itself.
+    yield return CrestPole("table/crest_pole", 0);
   }
+
+  private static Model CrestPole(string path, double lean) => new Model(path, CapitalPole(lean)) { Reach = .2 }.Socket("crest", Leaning(0, .0165, lean).Rotate((0, 1, 0), 45), CREST_SIZE);
 
   // Shared joinery ----------------------------------------------------------------------------------------------
 
@@ -477,8 +481,8 @@ public static class Cities {
   /// A point on the part of the pole that leans back: so far above the middle of the coat of arms, and so far in front of the wood. The knee is
   /// hidden behind the plaque.
   /// </summary>
-  private static V3 Leaning(double up, double front) {
-    var (sin, cos) = Math.SinCos(CREST_LEAN * Math.PI / 180);
+  private static V3 Leaning(double up, double front, double lean) {
+    var (sin, cos) = Math.SinCos(lean * Math.PI / 180);
     const double KNEE = -.170;
     return (0, CREST_UP + (up * cos) + (front * sin), ((KNEE - up) * sin) + (front * cos));
   }
@@ -488,16 +492,18 @@ public static class Cities {
   /// the player looks down on it. The pole is only as high as the gap that it has to fit into: at the left edge of the square nothing covers the
   /// crest, and it covers nobody who stands on the tiles behind. Behind the hall it would hang in front of them like an apron.
   /// </summary>
-  private static Mesh CapitalPole() {
+  private static Mesh CapitalPole(double lean) {
     const double BAR = .186, TOP = .236;
-    var knee = Leaning(-.170, 0);
+    var knee = Leaning(-.170, 0, lean);
     var m = Mesh.Of(
       Lathe(8, Granite, .005, (.052, 0), (.040, .030)).Smooth(false),
-      Tube([(0, .020, 0), (0, knee.Y - .030, 0), Leaning(-.140, 0), Leaning(TOP, 0)], [.0165, .0155, .0150, .0135], Walnut, 8));
+      Tube([(0, .020, 0), (0, knee.Y - .030, 0), Leaning(-.140, 0, lean), Leaning(TOP, 0, lean)], [.0165, .0155, .0150, .0135], Walnut, 8));
     // A yoke with two cords: the plaque hangs from it.
     var top = Mesh.Of(Block(.250, .019, .019, Walnut, .004).Move(0, BAR, .010), Lathe(8, Gold, .002, (.020, TOP - .010), (.020, TOP + .006)).Smooth(false), Peg(.0085, .050, Gold, 0, 6).Lift(TOP), Plate(Star(5, .080, .039), .034, Gold, .009).Lift(TOP + .072));
     foreach (var s in (int[])[-1, 1]) top.Add(Ball(.0140, Gold, 7, 5).Move(s * .128, BAR, .010), Tube([(s * .088, BAR - .004, .012), (s * .088, .108, .015)], [.0045], Cream, 4));
-    m.Add(top.Tip(-CREST_LEAN).Move(Leaning(0, 0)));
+    // On an upright pole a peg holds the lower end of the plaque away from the wood: it still looks up to the player.
+    if (lean == 0) top.Add(Tube([(0, -.032, 0), (0, -.032, .058)], [.0085], Walnut, 7), Ball(.0120, Walnut.Light, 7, 5).Move(0, -.032, .056));
+    m.Add(top.Tip(-lean).Move(Leaning(0, 0, lean)));
     return m.Turn(45);
   }
 }

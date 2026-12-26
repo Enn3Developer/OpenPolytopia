@@ -58,9 +58,11 @@ public static class Crests {
   }
 
   /// <summary>How a crest hangs on the pole of a capital: turned to the player, and leaning back, because everybody looks at the board from above.</summary>
-  public static Transform3D On(Transform3D hook) {
+  /// <param name="hook">Where it hangs, and how large it is there.</param>
+  /// <param name="lean">How far back, in degrees.</param>
+  public static Transform3D On(Transform3D hook, float lean = 28f) {
     var size = hook.Basis.X.Length();
-    return new Transform3D((new Basis(Vector3.Up, Mathf.Pi * 0.25f) * new Basis(Vector3.Right, Mathf.DegToRad(-28f))).Scaled(new Vector3(size, size, size)), hook.Origin);
+    return new Transform3D((new Basis(Vector3.Up, Mathf.Pi * 0.25f) * new Basis(Vector3.Right, Mathf.DegToRad(-lean))).Scaled(new Vector3(size, size, size)), hook.Origin);
   }
 
   /// <summary>A picture of the crest, seen from the front.</summary>
