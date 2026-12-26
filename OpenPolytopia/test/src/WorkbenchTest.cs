@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
 using Godot;
@@ -131,26 +130,27 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
   });
 
   /// <summary>The shelves don't go blank while the pictures of another paint are being taken.</summary>
-  [Test, Timeout(20_000)]
-  public async Task TestTheOldPictureStaysUntilTheNewOneIsReady() {
+  [Test]
+  public void TestTheOldPictureStaysUntilTheNewOneIsReady() {
     var before = PortraitStudio.Closed;
     PortraitStudio.Closed = false;
     var frame = new TextureRect();
     TestScene.AddChild(frame);
     try {
       static Texture2D Crest(CrestSymbol symbol) => Crests.Picture(new Kit { Symbol = symbol, SecondPaint = 7 }, Colors.Teal);
+      // Nobody waits for the studio here: it says when a picture is ready.
+      static void Develop(Texture2D print) => typeof(PortraitStudio).GetMethod("Deliver", ANY)!.Invoke(null, [print]);
       var (first, second, third) = (Crest(CrestSymbol.Owl), Crest(CrestSymbol.Crab), Crest(CrestSymbol.Snail));
       PortraitStudio.Hang(frame, first);
       frame.Texture.ShouldBe(first, "There is nothing else to look at");
       PortraitStudio.Hang(frame, second);
       PortraitStudio.Hang(frame, third);
       frame.Texture.ShouldBe(first);
-      var seen = new HashSet<Texture2D>();
-      await FakeServer.UntilAsync(TestScene, () => {
-        seen.Add(frame.Texture);
-        return frame.Texture == third;
-      }, "The last one that was asked for has to hang there");
-      seen.ShouldNotContain(second, "Somebody has changed their mind in the meantime");
+      Develop(second);
+      frame.Texture.ShouldBe(first, "Somebody has changed their mind in the meantime");
+      Develop(third);
+      Develop(first);
+      frame.Texture.ShouldBe(third);
       PortraitStudio.Hang(frame, first);
       frame.Texture.ShouldBe(first, "That one has been taken long ago");
     }
@@ -163,8 +163,13 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
   /// <summary>Whoever tries every paint on every crest must not end up with all of them in memory.</summary>
   [Test]
   public void TestPicturesOfWhatIsOnlyTriedOnAreNotKeptForever() => WithBench(bench => {
-    var fittings = (List<string>)typeof(PortraitStudio).GetField("_fittings", ANY)!.GetValue(null)!;
-    foreach (var paint in Paints.All.Skip(1)) Press(Named(Drawer(bench, "Crest"), paint.Name));
+    var (fittings, before) = ((List<string>)typeof(PortraitStudio).GetField("_fittings", ANY)!.GetValue(null)!, PortraitStudio.Closed);
+    // Hundreds of pictures that nobody looks at would keep the studio busy for the next tests.
+    PortraitStudio.Closed = true;
+    try {
+      foreach (var paint in Paints.All.Skip(1)) Press(Named(Drawer(bench, "Crest"), paint.Name));
+    }
+    finally { PortraitStudio.Closed = before; }
     fittings.Count.ShouldBeInRange(Enum.GetValues<CrestShape>().Length + Enum.GetValues<CrestPattern>().Length, 64);
     fittings.ShouldBeUnique();
   });

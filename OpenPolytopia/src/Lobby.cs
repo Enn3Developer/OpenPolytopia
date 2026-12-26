@@ -201,7 +201,10 @@ public partial class Lobby : Control {
   private void OnSetTeamResponded(SetTeamResponsePacket packet) => Accepted(packet.Result);
   private void OnSetTribeResponded(SetTribeResponsePacket packet) => Accepted(packet.Result);
   private void OnBotActionResponded(BotActionResponsePacket packet) => Accepted(packet.Result);
-  private void OnHostActionResponded(HostActionResponsePacket packet) => Accepted(packet.Result);
+  private void OnHostActionResponded(HostActionResponsePacket packet) {
+    _unanswered = Math.Max(0, _unanswered - 1);
+    Accepted(packet.Result);
+  }
 
   /// <summary>Tells the player if something could not be done, and puts everything back as it is on the server.</summary>
   private bool Accepted(LobbyActionResult result) {

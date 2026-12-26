@@ -134,7 +134,7 @@ public partial class Lobby {
       Ui.Clear(_talkList);
       _chatToggle.ButtonPressed = false;
     }
-    if (lobbyId != _tableId) _houseUntil = 0;
+    if (lobbyId != _tableId) _unanswered = 0;
     _tableId = lobbyId;
     var table = Table();
     if (table == null && _seen != null && !_awaitingStartedGame) {
@@ -148,6 +148,7 @@ public partial class Lobby {
     // Nobody can change anything any more where there is no table, or where the match is about to begin.
     if (table is not { Starting: false }) (_house.Visible, _pots.Visible) = (false, false);
     if (table == null) {
+      _unanswered = 0;
       ShowMyTribe();
       return;
     }
@@ -393,6 +394,8 @@ public partial class Lobby {
       return;
     }
 
+    // What is on the screen is ahead of the table then: whatever comes in between would turn it back.
+    if (_unanswered > 0) return;
     _reading = true;
     SelectById(_mapTypeButton, (int)table.MapType);
     SelectById(_worldSizeButton, (int)table.WorldSize);
@@ -405,7 +408,8 @@ public partial class Lobby {
     SelectById(_draftModeButton, table.TribeDraftMode);
     if (!_seedInput.HasFocus()) _seedInput.Text = table.MapSeed == 0 ? "" : $"{table.MapSeed}";
     (_fogCheck.ButtonPressed, _spectatorsCheck.ButtonPressed) = (table.FogEnabled, table.AllowSpectators);
-    ReadHouse(table);
+    _houseRules = table.House;
+    ShowHouse();
     _aim.Text = AimOf(table.GameMode);
     // Sizes that would leave somebody standing.
     for (var i = 0; i < WORLD_SIZES.Length; i++) _worldSizeButton.SetItemDisabled(i, LobbyRules.MaxPlayersFor(WORLD_SIZES[i].Size) < table.PlayersCount);
@@ -433,6 +437,9 @@ public partial class Lobby {
 
   private static string AimOf(uint mode) => GAME_MODES.FirstOrDefault(m => m.Mode == (GameMode)mode).Aim ?? "";
 
+  /// <summary>How many times the player has changed something that the server hasn't answered yet. Whoever changes several things in a row is faster than it.</summary>
+  private int _unanswered;
+
   /// <param name="seats">How many seats to add, or to take away.</param>
   private void SendRules(int seats = 0) {
     if (_reading || Table() is not { Starting: false } table || !Decides(table)) return;
@@ -452,6 +459,7 @@ public partial class Lobby {
       House = (uint)_houseRules,
     };
     Settings.Instance?.KeepTable(rules);
+    _unanswered++;
     _network.ChangeLobby(rules);
   }
 

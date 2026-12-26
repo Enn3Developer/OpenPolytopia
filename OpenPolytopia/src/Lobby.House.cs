@@ -20,15 +20,11 @@ public partial class Lobby {
     new(HouseRules.CrownJewels, "Crown Jewels", "Whoever loses the capital is out", "crown"),
   ];
   private const float RULE_WIDTH = 206f, RULE_HEIGHT = 196f;
-  /// <summary>How long the table may take to say what has been asked for last.</summary>
-  private const double ANSWER_TIME = 1.5;
 
   private readonly Dictionary<HouseRules, Button> _ruleCards = [];
   private Control _house = null!;
   private Button _houseButton = null!;
   private HouseRules _houseRules;
-  /// <summary>Until when what the table says can still be from before the last card was turned over.</summary>
-  private ulong _houseUntil;
 
   /// <summary>The names of the rules that count, in the order in which they are dealt.</summary>
   internal static IEnumerable<string> NamesOf(HouseRules rules) => HOUSE_RULES.Where(card => rules.Has(card.Rule)).Select(card => card.Name);
@@ -47,13 +43,8 @@ public partial class Lobby {
   private Button RuleCard(HouseRuleCard card) {
     var button = Ui.Button("", "CardButton", () => {
       _houseRules ^= card.Rule;
-      _houseUntil = Time.GetTicksMsec() + (ulong)(ANSWER_TIME * 1000.0);
       ShowHouse();
       SendRules();
-      // If it never agrees, the table is right.
-      GetTree().CreateTimer(ANSWER_TIME + 0.1).Timeout += () => {
-        if (IsInstanceValid(this) && IsInsideTree() && _houseUntil != 0 && Table() is { } table) ReadHouse(table);
-      };
     });
     button.CustomMinimumSize = new Vector2(RULE_WIDTH, RULE_HEIGHT);
     var meaning = Ui.Paragraph(card.Meaning, "Caption", HorizontalAlignment.Center);
@@ -63,16 +54,6 @@ public partial class Lobby {
     words.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     (words.OffsetLeft, words.OffsetRight, words.OffsetTop, words.OffsetBottom) = (14f, -14f, 10f, -10f);
     return button;
-  }
-
-  /// <summary>
-  /// Reads the rules of a table. Whoever turns over several cards in a row is faster than the answers: those that come in between don't turn
-  /// any of them back.
-  /// </summary>
-  private void ReadHouse(LobbyData table) {
-    if (table.House != _houseRules && Time.GetTicksMsec() < _houseUntil) return;
-    (_houseRules, _houseUntil) = (table.House, 0);
-    ShowHouse();
   }
 
   /// <summary>Turns over the cards of the rules that count, and says how many there are on the button that leads to them.</summary>
