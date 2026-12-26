@@ -2097,9 +2097,9 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     cymantiState.GetAttackableTargets(frozenUnitPos).ShouldBeEmpty();
     cymantiState.UnactedUnitCount.ShouldBe(1);
 
-    // BreakIce on adjacent ice tile for non-Polaris ready unit (Doomux at (3,3) is adjacent to (4,2))
-    var iceActions = cymantiState.GetTileActionOptions(iceTile);
-    iceActions.Any(a => a.Action == TileActionKind.BreakIce && a.Available).ShouldBeTrue();
+    // A unit next to some ice can break it (Doomux at (3,3) is adjacent to (4,2)); nobody asks the ice itself.
+    cymantiState.GetTileActionOptions(doomuxPos).Any(a => a.Action == TileActionKind.BreakIce && a.Available).ShouldBeTrue();
+    cymantiState.GetTileActionOptions(iceTile).Any(a => a.Action == TileActionKind.BreakIce).ShouldBeFalse();
 
     // Explode on Doomux (available when unfrozen, blocked when frozen)
     var doomuxActions = cymantiState.GetTileActionOptions(doomuxPos);

@@ -433,13 +433,8 @@ public partial class NetworkNode : Node {
   public void Hurry(ulong gameId) => Send(new HurryPacket { GameId = gameId });
   public void ChooseCityReward(ulong gameId, uint expectedTurn, Vector2I position, uint choice) =>
     Send(new ChooseCityRewardPacket { GameId = gameId, ExpectedTurn = expectedTurn, Position = position, Choice = choice });
-  /// <param name="gameId">The match.</param>
-  /// <param name="expectedTurn">Its turn.</param>
-  /// <param name="position">Where.</param>
-  /// <param name="action">What.</param>
-  /// <param name="by">Which unit does it, when it isn't the one that stands there.</param>
-  public void PerformTileAction(ulong gameId, uint expectedTurn, Vector2I position, TileActionKind action, Vector2I? by = null) =>
-    Send(new TileActionPacket { GameId = gameId, ExpectedTurn = expectedTurn, Position = position, Action = (uint)action, By = by ?? new Vector2I(-1, -1) });
+  public void PerformTileAction(ulong gameId, uint expectedTurn, Vector2I position, TileActionKind action) =>
+    Send(new TileActionPacket { GameId = gameId, ExpectedTurn = expectedTurn, Position = position, Action = (uint)action });
   /// <param name="gameId">Match to talk to, or 0.</param>
   /// <param name="text">What to say.</param>
   /// <param name="lobbyId">Lobby to talk to, or 0. With neither of the two everybody can read it.</param>

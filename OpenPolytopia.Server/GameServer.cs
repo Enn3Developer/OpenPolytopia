@@ -256,7 +256,7 @@ public partial class GameServer : IDisposable {
       (s, pid, p) => {
         // What somebody unseen does to the land can be seen, but not that it was them.
         var unaware = s.UnawareOf(p.Position);
-        var r = s.Game.PerformTileAction(pid, p.Position, (TileActionKind)p.Action, out var detail, p.By.X < 0 ? null : p.By);
+        var r = s.Game.PerformTileAction(pid, p.Position, (TileActionKind)p.Action, out var detail);
         return (r, () => BroadcastGameUpdate(s, (viewerId, update) =>
           viewerId == 0 || viewerId == pid || (s.HasExplored(viewerId, p.Position) && !unaware.Contains(viewerId))
             ? new TileActionAppliedPacket {

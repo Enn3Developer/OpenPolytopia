@@ -47,6 +47,10 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   public void Listen() {
     board.OnSplash += () => Sounds?.PlaySplash();
     board.OnPlunge += () => Sounds?.PlaySplash();
+    board.OnCrack += () => {
+      Sounds?.PlayGlass(0.8f, 0.8f);
+      OnShake?.Invoke(0.05f, 0.14f);
+    };
     board.OnFrost += () => Sounds?.PlayGlass(0.32f, 1.35f);
     board.OnHammer += () => Sounds?.PlayBuild();
     board.OnKnock += strength => Sounds?.PlayKnock(strength);
@@ -187,6 +191,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   public void Tell(TileActionAppliedPacket packet) {
     var action = (TileActionKind)packet.Action;
     var knownBefore = state.MyPlayer?.ResearchedTechs ?? [];
+    var ice = action == TileActionKind.BreakIce ? MeltedBy(packet.Update).ConvertAll(tile => board.SheetAt(state, tile)) : [];
     ApplyAt(packet.Position, packet.Update);
 
     // Only what can't be seen is written over the board: coins, mostly. And explosions deserve it.
@@ -199,7 +204,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     PlayAction(action);
     switch (action) {
       case TileActionKind.HarvestStarfish: board.SpawnSplash(packet.Position); break;
-      case TileActionKind.BreakIce: board.BreakIce(packet.Position); break;
+      case TileActionKind.BreakIce: board.BreakIce(ice, state.Troops[packet.Position].IsValid() ? packet.Position : null); break;
       case TileActionKind.GrowForest or TileActionKind.BurnForest or TileActionKind.Fertilize: board.Sprout(packet.Position); break;
       case TileActionKind.ClearForest or TileActionKind.DestroyBuilding or TileActionKind.Disband: board.TearDown(packet.Position); break;
       case TileActionKind.EnchantAnimal: board.SpawnBurst(packet.Position, UiTheme.Magic, 10); break;
@@ -214,12 +219,18 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   }
 
   /// <summary>Water splashes, ice breaks, plants rustle, and everything else is done with a hammer.</summary>
+  /// <summary>The ice that isn't there any more after an update. In the replays of old matches it's a single tile, and nobody stands on it.</summary>
+  private List<Vector2I> MeltedBy(GameUpdate update) => [.. update.Tiles.Where(tile => tile.Index < state.Grid.Size * state.Grid.Size && (TileOverlay)tile.Overlay != TileOverlay.Ice)
+    .Select(tile => state.Grid.IndexToGridPosition(tile.Index)).Where(at => state.GetOverlay(at) == TileOverlay.Ice)];
+
   private void PlayAction(TileActionKind action) {
     switch (action) {
       case TileActionKind.Disembark or TileActionKind.HarvestStarfish: Sounds?.PlaySplash(); break;
       // The water makes its own noise, when it gets there.
       case TileActionKind.Flood or TileActionKind.Drain: Sounds?.PlayMove(); break;
-      case TileActionKind.BreakIce or TileActionKind.FreezeArea: Sounds?.PlayGlass(0.8f, 0.8f); break;
+      // It cracks when somebody comes down on it, and not before.
+      case TileActionKind.BreakIce: break;
+      case TileActionKind.FreezeArea: Sounds?.PlayGlass(0.8f, 0.8f); break;
       case TileActionKind.GrowForest or TileActionKind.Fertilize or TileActionKind.Decompose: Sounds?.PlayRustle(1f); break;
       default: Sounds?.PlayBuild(); break;
     }

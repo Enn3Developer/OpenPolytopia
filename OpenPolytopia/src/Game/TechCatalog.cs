@@ -275,7 +275,7 @@ public static partial class TechCatalog {
       case TileActionKind.Flood: return "";
       case TileActionKind.Drain: return "";
       case TileActionKind.Disembark: return "";
-      case TileActionKind.BreakIce: return "Back to water";
+      case TileActionKind.BreakIce: return "All of it, around the unit";
       case TileActionKind.Explode: return "Hurts and poisons every enemy next to it";
       case TileActionKind.Recover:
         return match.GetTroopStatus(position).HasFlag(TroopStatusFlags.Poisoned)

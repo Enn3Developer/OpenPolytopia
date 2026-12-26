@@ -48,7 +48,6 @@ public partial class BoardRenderer : Node3D {
   private static readonly Color _threatColor = Color.FromHtml("#E98A78");
   private static readonly Color _magicColor = Color.FromHtml("#B55CE0");
   private static readonly Color _waterColor = Color.FromHtml("#4DB4D6");
-  private static readonly Color _iceColor = Color.FromHtml("#8FE3F5");
 
   private static readonly Vector2I[] _cardinalDirs = [new(0, 1), new(1, 0), new(0, -1), new(-1, 0)];
   private static readonly Vector2I[] _allDirs = [
@@ -247,8 +246,7 @@ public partial class BoardRenderer : Node3D {
     HashSet<Vector2I> reachableTiles,
     List<AttackTargetInfo> attackTargets,
     uint selectedCity = 0,
-    Threat? threat = null,
-    IReadOnlyCollection<Vector2I>? aims = null) {
+    Threat? threat = null) {
     ArgumentNullException.ThrowIfNull(state);
     ArgumentNullException.ThrowIfNull(reachableTiles);
     ArgumentNullException.ThrowIfNull(attackTargets);
@@ -297,7 +295,6 @@ public partial class BoardRenderer : Node3D {
       }
     }
 
-    foreach (var pos in aims ?? []) LayMarker("markers/attack", "target", _iceColor, StandingPlace(state, pos), pos);
     if (threat == null) return;
     foreach (var pos in threat.Reach) LayMarker("markers/move", "move", _threatColor, StandingPlace(state, pos, naval), pos);
     foreach (var pos in threat.Targets) LayMarker(converts ? "markers/convert" : "markers/attack", "target", converts ? _magicColor : _attackColor, StandingPlace(state, pos), pos);

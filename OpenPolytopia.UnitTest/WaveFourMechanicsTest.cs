@@ -194,11 +194,11 @@ public class WaveFourMechanicsTest {
     skateGame.Grid[P(2, 2)].Building.ShouldBe((int)WaterTileBuilding.Outpost);
 
     skateGame.Troops.SpawnTroop(P(2, 3), 1, 0, TroopType.Warrior);
-    skateGame.PerformTileAction(1, P(2, 2), TileActionKind.BreakIce).ShouldBe(GameActionResult.InvalidParameters);
+    skateGame.PerformTileAction(1, P(2, 3), TileActionKind.BreakIce).ShouldBe(GameActionResult.InvalidParameters);
 
     skateGame.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
     skateGame.Troops.SpawnTroop(P(3, 2), 2, 0, TroopType.Warrior);
-    skateGame.PerformTileAction(2, P(2, 2), TileActionKind.BreakIce).ShouldBe(GameActionResult.Ok);
+    skateGame.PerformTileAction(2, P(3, 2), TileActionKind.BreakIce).ShouldBe(GameActionResult.Ok);
     skateGame.GetOverlay(P(2, 2)).ShouldBe(TileOverlay.None);
     skateGame.Grid[P(2, 2)].Building.ShouldBe(0);
   }

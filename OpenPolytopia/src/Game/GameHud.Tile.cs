@@ -55,11 +55,11 @@ public partial class GameHud {
   private ulong _hoverSince;
 
   /// <summary>Everything that decides which cards are on the table: they are dealt again only when it changes.</summary>
-  private sealed record Hand(Vector2I Position, bool Ground, bool Playing, int Stars, bool Captures, bool CapturesLater, bool BreaksIce,
+  private sealed record Hand(Vector2I Position, bool Ground, bool Playing, int Stars, bool Captures, bool CapturesLater,
     int Reward, IReadOnlyList<BuildOption> Builds, IReadOnlyList<TrainOption> Trains, IReadOnlyList<TileActionOption> Actions) {
     public bool Equals(Hand? other) => other != null &&
-      (Position, Ground, Playing, Stars, Captures, CapturesLater, BreaksIce, Reward) ==
-      (other.Position, other.Ground, other.Playing, other.Stars, other.Captures, other.CapturesLater, other.BreaksIce, other.Reward) &&
+      (Position, Ground, Playing, Stars, Captures, CapturesLater, Reward) ==
+      (other.Position, other.Ground, other.Playing, other.Stars, other.Captures, other.CapturesLater, other.Reward) &&
       Builds.SequenceEqual(other.Builds) && Trains.SequenceEqual(other.Trains) && Actions.SequenceEqual(other.Actions);
 
     public override int GetHashCode() => HashCode.Combine(Position, Ground, Stars, Builds.Count, Trains.Count, Actions.Count);
@@ -472,7 +472,7 @@ public partial class GameHud {
     var reward = ground && state.IsMyTurn && city is { } mine && mine.Owner == (int)state.MyPlayerId ? mine.PendingRewardLevel : 0;
     var trainOptions = ground ? state.GetTrainOptions(pos) : [];
     var hand = new Hand(pos, ground, state.IsMyTurn, state.MyPlayer?.Stars ?? 0,
-      !ground && state.CanCaptureAt(pos), !ground && state.CanCaptureLater(pos), !ground && state.IceAround(pos).Count > 0, reward,
+      !ground && state.CanCaptureAt(pos), !ground && state.CanCaptureLater(pos), reward,
       ground ? state.GetBuildOptions(pos).Where(o => o.Available || OnlyStarsMissing(o.DisabledReason)).OrderByDescending(o => o.Available).ToList() : [],
       trainOptions.Where(o => o.Available || OnlyStarsMissing(o.DisabledReason)).OrderByDescending(o => o.Available).ToList(),
       [.. state.GetTileActionOptions(pos).Where(o => TileActions.IsForTroop(o.Action) != ground && (o.Available || o.Later || OnlyStarsMissing(o.DisabledReason)))]);
@@ -512,7 +512,7 @@ public partial class GameHud {
     public List<ActionCard> Deal(out float room) {
       var (table, pos) = (hud, hand.Position);
       var captures = hand.Captures || hand.CapturesLater;
-      var count = hand.Builds.Count + hand.Trains.Count + hand.Actions.Count + (hand.Reward >= 2 ? 1 : 0) + (captures ? 1 : 0) + (hand.BreaksIce ? 1 : 0);
+      var count = hand.Builds.Count + hand.Trains.Count + hand.Actions.Count + (hand.Reward >= 2 ? 1 : 0) + (captures ? 1 : 0);
       // Cards get narrower when there are many, down to where their names can still be read.
       var sheet = Mathf.Max(330f, hud._selection.GetCombinedMinimumSize().X);
       room = Mathf.Max(ActionCard.MAX_WIDTH * 1.5f, hud.GetViewportWidth() - sheet - TURN_TOKEN - (MARGIN * 4f) - 22f);
@@ -530,7 +530,6 @@ public partial class GameHud {
           ? new ActionCard(name, Portraits.Tile(state, pos), width, _prizeGround, () => table.OnCapturePressed?.Invoke(pos), special: true)
           : new ActionCard(name, Portraits.Tile(state, pos), width, _prizeGround, null, "The unit has just arrived").Says("Next turn"));
       }
-      if (hand.BreaksIce) cards.Add(new ActionCard(TechCatalog.TileActionName(TileActionKind.BreakIce), Picture(TileActionKind.BreakIce), width, UiTheme.PaperShade, () => table.OnBreakIcePressed?.Invoke(pos)));
       foreach (var option in hand.Actions) cards.Add(Action(option, width));
       foreach (var option in hand.Builds) cards.Add(Build(option, width));
       foreach (var option in hand.Trains) cards.Add(Train(option, width));

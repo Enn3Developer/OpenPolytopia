@@ -203,6 +203,57 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
     }
   }
 
+  /// <summary>What the server says when the ice on some tiles is gone, with everything on it.</summary>
+  private GameUpdate Melt(IReadOnlyCollection<Vector2I> tiles) {
+    foreach (var at in tiles) {
+      _overlays[IndexOf(at)] = 0;
+      _grid.ModifyTile(at, (ref Tile t) => t.Building = 0);
+    }
+    return new GameUpdate { Players = [.. _state.Players], Tiles = [.. tiles.Select(at => new TileUpdate { Index = IndexOf(at), Tile = _grid[at].Raw, Troop = _state.Troops[at].Raw })] };
+  }
+
+  /// <summary>
+  /// Somebody breaks the ice around them. Every sheet looks whole until the cracks get there, and what stands on it isn't gone before it has gone
+  /// down. In the replays of old matches it was only a single one, and nobody jumped.
+  /// </summary>
+  [Test]
+  public void TestTheIceBreaksAllAroundAUnit() {
+    var (unit, bank, old) = (new Vector2I(4, 6), new Vector2I(5, 7), new Vector2I(1, 7));
+    _state = NewState();
+    var ring = Around(unit).ToList();
+    foreach (var at in (Vector2I[])[.. ring, unit, old]) _overlays[IndexOf(at)] = (byte)TileOverlay.Ice;
+    _grid.ModifyTile(bank, (ref Tile t) => {
+      (t.Owner, t.Building) = ((int)ENEMY, (int)WaterTileBuilding.Other);
+      t.SetCustomData(new SiteData { Building = BuildingType.IceBank });
+    });
+    _state = Load((unit, TroopType.Warrior));
+    var board = NewBoard();
+    try {
+      var (story, cracks) = (new MatchStory(_state, board) { Silent = true }, 0);
+      board.OnCrack += () => cracks++;
+      List<Node> Effects() => [.. Field<Node3D>(board, "_effectsRoot").GetChildren().Where(thing => !thing.IsQueuedForDeletion())];
+      // A whole one, and the five pieces that it's going to be.
+      List<Node> Sheets() => [.. Effects().Where(thing => thing.GetChildCount() == 6)];
+      void Later() {
+        foreach (var tween in TestScene.GetTree().GetProcessedTweens()) tween.CustomStep(4.0);
+      }
+
+      story.Tell(new TileActionAppliedPacket { GameId = 9, PlayerId = ME, Position = unit, Action = (uint)TileActionKind.BreakIce, Update = Melt(ring) });
+      ring.ShouldAllBe(at => _state.GetOverlay(at) == TileOverlay.None);
+      _state.GetOverlay(unit).ShouldBe(TileOverlay.Ice);
+      (Sheets().Count, Effects().Count, cracks).ShouldBe((ring.Count, ring.Count + 1, 0), "Eight sheets and a bank, and nobody has landed yet");
+      Sheets().ShouldAllBe(sheet => sheet.GetChildren().Cast<Node3D>().Count(part => part.Visible) == 1);
+      Later();
+      cracks.ShouldBe(1);
+      Later();
+      Effects().ShouldBeEmpty();
+
+      story.Tell(new TileActionAppliedPacket { GameId = 9, PlayerId = ME, Position = old, Action = (uint)TileActionKind.BreakIce, Update = Melt([old]) });
+      Sheets().Count.ShouldBe(1);
+    }
+    finally { board.Free(); }
+  }
+
   /// <summary>Frost was on its way to a tile, and then the water came: it can't be in both places.</summary>
   [Test]
   public void TestWaterIsQuickerThanFrost() {

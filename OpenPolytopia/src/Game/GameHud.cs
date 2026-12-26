@@ -88,7 +88,6 @@ public partial class GameHud : CanvasLayer {
   public event Action<Vector2I, TroopType>? OnTrainPressed;
   public event Action<Vector2I, TileActionKind>? OnTileActionPressed;
   /// <summary>The unit on a tile wants to break some ice, and there may be more than one place for it.</summary>
-  public event Action<Vector2I>? OnBreakIcePressed;
   /// <summary>A city gets another name, or its first one back if there is none.</summary>
   public event Action<Vector2I, string>? OnCityNamed;
   public event Action<Vector2I, uint>? OnCityRewardChosen;

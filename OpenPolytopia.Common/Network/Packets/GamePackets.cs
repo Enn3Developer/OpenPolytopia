@@ -297,8 +297,6 @@ public partial class TileActionPacket : IPacket {
   [PacketField] public ulong GameId;
   [PacketField] public Vector2I Position;
   [PacketField] public uint Action;
-  /// <summary>The unit that does it, when it isn't the one on the tile and it matters who it is; outside of the map if anybody will do.</summary>
-  [PacketField] public Vector2I By = new(-1, -1);
 }
 
 [GeneratedPacket]

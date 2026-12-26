@@ -269,7 +269,7 @@ internal sealed partial class Almanac {
 
     yield return Write(Land.Ice, "Cover", "Water that stands still. Wherever Polaris settle it's everywhere, and the land freezes with it.", "frozen freeze polaris",
       new Section("What it does", new Fact("On foot", "anybody can cross it"), new Fact("By ship", "nobody gets through, but the crew can get off on it"), new Fact("On skates", "one goes a tile farther"), new Fact("With Polarism", "so does everybody else in the tribe")),
-      new Section("How to break it", new Words("A unit on it or next to it, with its turn ahead, turns it back into water. Nobody can do it below somebody who would fall in.")),
+      new Section("How to break it", new Words("A unit with its turn ahead breaks all of it at once, on every tile around. It only holds below somebody who would fall in. Polaris don't do that to it.")),
       new Section("Who brings it", new Cards([new Link(IdOf(TroopType.Mooni)), new Link(IdOf(TroopType.Gaami))])),
       new Section("What fits there", new Cards([new Link(IdOf(BuildingType.Outpost)), new Link(IdOf(BuildingType.IceBank)), new Link(IdOf(BuildingType.IceTemple))], Small: true)));
     yield return Write(Land.Flooded, "Cover", "It was dry until somebody with fins walked by. Now it's land and sea at the same time.", "water aquarion bubble drain flood ship",

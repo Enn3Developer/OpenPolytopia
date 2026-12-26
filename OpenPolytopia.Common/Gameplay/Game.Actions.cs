@@ -16,14 +16,12 @@ public partial class Game {
   public GameActionResult PerformTileAction(int playerId, Vector2I position, TileActionKind action) =>
     PerformTileAction(playerId, position, action, out _);
 
-  /// <summary>
-  /// Takes an action on a tile; <paramref name="detail"/> says what was in a ruin, and <paramref name="by"/> which unit has to break the ice.
-  /// </summary>
-  public GameActionResult PerformTileAction(int playerId, Vector2I position, TileActionKind action, out uint detail, Vector2I? by = null) {
+  /// <summary>Takes an action on a tile; <paramref name="detail"/> says what was in a ruin.</summary>
+  public GameActionResult PerformTileAction(int playerId, Vector2I position, TileActionKind action, out uint detail) {
     detail = 0;
     var turnResult = CheckTurn(playerId, out var player);
     if (turnResult != GameActionResult.Ok) return turnResult;
-    var check = TileActions.Check(this, playerId, position, action, by);
+    var check = TileActions.Check(this, playerId, position, action);
     if (check != GameActionResult.Ok) return check;
 
     player.Stars -= (int)TileActions.CostOf(this, action);
@@ -79,7 +77,8 @@ public partial class Game {
         RevealAround(player, position, VisionRadiusAt(position, Troops[position].Type));
         break;
       case TileActionKind.BreakIce:
-        BreakIce(player, position, by);
+        BreakIceAround(position);
+        SpendTurn(position);
         break;
       case TileActionKind.Explode:
         Explode(player, position);
@@ -166,12 +165,12 @@ public partial class Game {
     SpawnSpent(player, position, TroopType.Polytaur);
   }
 
-  private void BreakIce(PlayerState player, Vector2I position, Vector2I? by) {
-    var actor = by ?? TileActions.IceBreakerNear(this, player.Id, position, out _)!.Value;
-    SetOverlay(position, TileOverlay.None);
-    // Whatever stood on the ice goes down with it.
-    if (Construction.TypeAt(this, position) is BuildingType.Outpost or BuildingType.IceBank or BuildingType.IceTemple) DestroyBuilding(position);
-    SpendTurn(actor);
+  private void BreakIceAround(Vector2I unit) {
+    foreach (var ice in TileActions.IceAround(this, unit).ToList()) {
+      SetOverlay(ice, TileOverlay.None);
+      // Whatever stood on the ice goes down with it.
+      if (Construction.TypeAt(this, ice) is BuildingType.Outpost or BuildingType.IceBank or BuildingType.IceTemple) DestroyBuilding(ice);
+    }
   }
 
   /// <summary>Blows a unit up; a segment sets off all the ones behind it.</summary>
