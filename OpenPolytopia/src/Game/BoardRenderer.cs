@@ -182,6 +182,7 @@ public partial class BoardRenderer : Node3D {
     for (var i = 0u; i < cells; i++) _lastShown[i] = IsShown(state, state.Grid.IndexToGridPosition(i));
     WatchWater(state, animate: false);
     GrowBells(state);
+    WatchSmoke(state, animate: false);
 
     RebuildScenery(state);
     if (IsProcessing()) LayMovingThings(state);
@@ -227,6 +228,7 @@ public partial class BoardRenderer : Node3D {
     }
     TurnOver(state, found);
     WatchWater(state);
+    WatchSmoke(state);
 
     foreach (var index in _refreshScratch) {
       ReleaseCityLabel(index);

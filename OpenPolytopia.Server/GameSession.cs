@@ -38,7 +38,9 @@ public partial class GameSession {
   /// <summary>What the tiles of the last update were like before it.</summary>
   private readonly Dictionary<uint, (ulong Tile, byte Overlay, uint BuiltTurn, uint Troop, byte TroopStatus, uint TroopNote)> _before = [];
   /// <summary>What the last update changed in the eyes of each player: land they had never seen, and whom they had caught hiding until then.</summary>
-  private readonly Dictionary<int, (HashSet<uint> FirstSeen, HashSet<uint> Caught)> _sights = [];
+  private readonly Dictionary<int, (HashSet<uint> FirstSeen, HashSet<uint> Caught, bool HasSmoke)> _sights = [];
+  /// <summary>The smoke in the fog that each player knows about.</summary>
+  private readonly Dictionary<int, uint[]> _smoke = [];
   /// <summary>The explorer of the last update, if there was one.</summary>
   private ExplorerTrail? _explorer;
   private ReplayRecorder _recorder;
@@ -363,8 +365,10 @@ public partial class GameSession {
     var visible = Game.GetVisibleTiles(viewerPlayerId);
     var filtered = new GameUpdate {
       Players = PlayersInTheEyesOf(viewerPlayerId, fullUpdate.Players), SensedRuins = [.. Game.SensedRuins(viewerPlayerId)],
-      HeldTiles = [.. Game.TilesHeldFromFog(viewerPlayerId)], UnseenUnits = [.. Game.UnseenUnits(viewerPlayerId)]
+      Smoke = [.. Game.SmokeInTheFog(viewerPlayerId)], HeldTiles = [.. Game.TilesHeldFromFog(viewerPlayerId)], UnseenUnits = [.. Game.UnseenUnits(viewerPlayerId)]
     };
+    var hasSmoke = !filtered.Smoke.SequenceEqual(_smoke.GetValueOrDefault(viewerPlayerId, []));
+    _smoke[viewerPlayerId] = filtered.Smoke;
     // Only who sees through the eyes of an explorer gets to know where it went.
     if (_explorer is { } explorer &&
         (explorer.Player == viewerPlayerId || Game.AreTeammates(explorer.Player, viewerPlayerId)))
@@ -396,7 +400,7 @@ public partial class GameSession {
     }
 
     _visibleHiddenTroops.TryGetValue(viewerPlayerId, out var prevRevealed);
-    _sights[viewerPlayerId] = (firstSeen, prevRevealed ?? []);
+    _sights[viewerPlayerId] = (firstSeen, prevRevealed ?? [], hasSmoke);
     HashSet<uint>? nowRevealed = null;
 
     foreach (var (idx, troop) in Game.Troops.Troops()) {
@@ -444,12 +448,12 @@ public partial class GameSession {
 
   /// <summary>
   /// What is left in front of a player of something that they weren't told about: land around a village in the fog that has a
-  /// new owner, a unit that was hit by a stone from there. Null when there is nothing, or only somebody who wants to stay unseen.
+  /// new owner, a unit that was hit by a stone from there, smoke that goes up far away. Null when there is nothing, or only somebody who wants to stay unseen.
   /// </summary>
   /// <param name="viewerPlayerId">Who is looking.</param>
   /// <param name="filtered">What <see cref="FilterUpdateFor"/> has let through for them.</param>
   public LandChangedPacket? TracesFor(int viewerPlayerId, GameUpdate filtered) {
-    var (firstSeen, caught) = _sights.GetValueOrDefault(viewerPlayerId, ([], []));
+    var (firstSeen, caught, hasSmoke) = _sights.GetValueOrDefault(viewerPlayerId, ([], [], false));
     bool IsSeen(TileUpdate tile) {
       // Where nothing has changed, it's their eyes that have.
       if (tile.Troop != 0 || firstSeen.Contains(tile.Index) || !_before.TryGetValue(tile.Index, out var before)) return true;
@@ -459,9 +463,9 @@ public partial class GameSession {
                                 !Game.Troops[gone.Type].Skills.HasSkill(Skill.Hide) || caught.Contains(tile.Index));
     }
     var tiles = filtered.Tiles.Where(IsSeen).ToList();
-    return tiles.Count == 0 ? null : new LandChangedPacket {
+    return tiles.Count == 0 && !hasSmoke ? null : new LandChangedPacket {
       GameId = Id, Update = new GameUpdate {
-        Players = filtered.Players, SensedRuins = filtered.SensedRuins, HeldTiles = filtered.HeldTiles, UnseenUnits = filtered.UnseenUnits, Tiles = tiles,
+        Players = filtered.Players, SensedRuins = filtered.SensedRuins, Smoke = filtered.Smoke, HeldTiles = filtered.HeldTiles, UnseenUnits = filtered.UnseenUnits, Tiles = tiles,
         CityNames = filtered.CityNames.FindAll(city => tiles.Exists(tile => tile.Index == city.Index))
       }
     };
@@ -543,7 +547,7 @@ public partial class GameSession {
       Players = PlayersInTheEyesOf(viewerPlayerId, Game.Players.Select(BuildPlayerData)), Tiles = tiles, Troops = troops, FogMask = fogMask,
       FogEnabled = Game.Settings.FogEnabled, IsSpectator = false, SpectatorDelayed = false,
       TileOverlays = overlays, TroopStatuses = statuses, TroopNotes = notes, BuiltTurns = built,
-      SensedRuins = [.. Game.SensedRuins(viewerPlayerId)], HeldTiles = [.. Game.TilesHeldFromFog(viewerPlayerId)],
+      SensedRuins = [.. Game.SensedRuins(viewerPlayerId)], Smoke = _smoke[viewerPlayerId] = [.. Game.SmokeInTheFog(viewerPlayerId)], HeldTiles = [.. Game.TilesHeldFromFog(viewerPlayerId)],
       UnseenUnits = [.. Game.UnseenUnits(viewerPlayerId)],
       House = Game.Settings.House, CityNames = NamesSeenBy(index => (fogMask[index >> 3] & (1 << (int)(index & 7))) != 0)
     };

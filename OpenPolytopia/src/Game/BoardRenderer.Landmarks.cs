@@ -76,6 +76,7 @@ public partial class BoardRenderer {
 
   private const string BELLS_MATERIAL = "res://assets/materials/bells.tres", GAPS_MATERIAL = "res://assets/materials/gaps.tres", POLLEN_MATERIAL = "res://assets/materials/pollen.tres";
   private const int BELLS = 7;
+  private const float POLLEN_HEIGHT = 0.7f;
   /// <summary>Between a flower and the next one, how long each of them takes to open, and how long it goes on swinging.</summary>
   private const float NEXT_BELL = 0.11f, BLOOM = 0.46f, SWINGING = 1.3f;
 

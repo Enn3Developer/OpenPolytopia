@@ -274,6 +274,18 @@ public partial class Game : IMatch {
     }
   }
 
+  /// <summary>
+  /// Cities in the fog that an enemy is sitting on. The smoke can be seen from the other end of the map, and it's all that a player gets to know: not
+  /// whose city it is, and not who is there. Whoever hides doesn't light a fire.
+  /// </summary>
+  public IEnumerable<uint> SmokeInTheFog(int playerId) {
+    if (this[playerId] is null) yield break;
+    var seen = GetVisibleTiles(playerId);
+    foreach (var index in Cities.Cities) {
+      if (!seen.Contains(index) && this.IsBesieged((uint)Grid[index].City) && !IsTroopHiddenFrom(playerId, Grid.IndexToGridPosition(index))) yield return index;
+    }
+  }
+
   public bool IsCovered(Vector2I position) => IsInside(position) && Troops[position].IsValid() && Combat.KnowsTheGround(this, position);
 
   /// <summary>This one knows where everybody is.</summary>

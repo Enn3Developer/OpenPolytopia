@@ -239,7 +239,7 @@ internal sealed class ModelBatcher(Node3D root, Material paint, Basis view, Vect
   /// <summary>Lower than anything a shadow can fall on.</summary>
   private const float FLOOR = -0.5f;
   /// <summary>Wind and wheels take the copies a little out of their place.</summary>
-  private const float SWAY = 0.08f;
+  internal const float SWAY = 0.08f;
   /// <summary>Room left around the screen, compared with its height: the camera can move that far before anything has to be picked again.</summary>
   private const float MARGIN = 0.12f;
   /// <summary>How much more than needed can be kept while the camera gets closer.</summary>

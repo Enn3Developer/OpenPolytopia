@@ -143,6 +143,8 @@ public class GameUpdate : INetworkSerializable {
   public uint[] ExplorerTrail = [];
   /// <summary>Ruins in the fog that the receiver can feel, all of them every time.</summary>
   public uint[] SensedRuins = [];
+  /// <summary>Cities in the fog that somebody is about to take, all of them every time, see <see cref="Gameplay.Game.SmokeInTheFog"/>.</summary>
+  public uint[] Smoke = [];
   /// <summary>Tiles where the units of the receiver have to stop because of somebody in the fog, see <see cref="Gameplay.Game.TilesHeldFromFog"/>.</summary>
   public uint[] HeldTiles = [];
   /// <summary>Units of the receiver on land that whoever is in front of them doesn't know, see <see cref="Gameplay.Game.UnseenUnits"/>.</summary>
@@ -155,6 +157,7 @@ public class GameUpdate : INetworkSerializable {
     Players.Serialize(bytes);
     ExplorerTrail.Serialize(bytes);
     SensedRuins.Serialize(bytes);
+    Smoke.Serialize(bytes);
     HeldTiles.Serialize(bytes);
     UnseenUnits.Serialize(bytes);
     CityNames.Serialize(bytes);
@@ -165,6 +168,7 @@ public class GameUpdate : INetworkSerializable {
     Players.Deserialize(bytes, ref index);
     ExplorerTrail = UIntArraySerialization.Read(bytes, ref index);
     SensedRuins = UIntArraySerialization.Read(bytes, ref index);
+    Smoke = UIntArraySerialization.Read(bytes, ref index);
     HeldTiles = UIntArraySerialization.Read(bytes, ref index);
     UnseenUnits = UIntArraySerialization.Read(bytes, ref index);
     CityNames.Deserialize(bytes, ref index);

@@ -81,7 +81,7 @@ public partial class ClientGameState : IMatch {
   private byte[] _fogMask = [];
   private TroopNote[] _troopNotes = [];
   private uint[] _builtTurns = [];
-  private HashSet<uint> _sensedRuins = [];
+  private HashSet<uint> _sensedRuins = [], _smoke = [];
   /// <summary>Where somebody in the fog makes the units of the player stop.</summary>
   private HashSet<uint> _heldTiles = [];
   /// <summary>Units of the player on land that others have never seen: who they are, one bit each.</summary>
@@ -194,7 +194,7 @@ public partial class ClientGameState : IMatch {
     for (var i = 0; i < Math.Min((int)cells, packet.TroopNotes.Length); i++) _troopNotes[i].Raw = packet.TroopNotes[i];
     _builtTurns = new uint[cells];
     Array.Copy(packet.BuiltTurns, _builtTurns, Math.Min((int)cells, packet.BuiltTurns.Length));
-    _sensedRuins = [.. packet.SensedRuins];
+    (_sensedRuins, _smoke) = ([.. packet.SensedRuins], [.. packet.Smoke]);
     ReadHints(packet.HeldTiles, packet.UnseenUnits);
 
     _players.Clear();
@@ -240,7 +240,7 @@ public partial class ClientGameState : IMatch {
     }
 
     foreach (var city in update.CityNames) _cityNames[city.Index] = city.Name;
-    _sensedRuins = [.. update.SensedRuins];
+    (_sensedRuins, _smoke) = ([.. update.SensedRuins], [.. update.Smoke]);
     ReadHints(update.HeldTiles, update.UnseenUnits);
     UpdatePlayers(update.Players);
     RefreshCachedState();
@@ -356,6 +356,9 @@ public partial class ClientGameState : IMatch {
   /// <summary>Whether there is a ruin in the fog that the player's tribe can feel.</summary>
   public bool SensesRuinAt(Vector2I pos) =>
     IsInside(pos) && !IsTileExplored(pos) && _sensedRuins.Contains(Grid.GridPositionToIndex(pos));
+
+  /// <summary>Whether smoke goes up from a tile, because an enemy sits on a city there. In the fog that's all there is to see.</summary>
+  public bool SmokesAt(Vector2I pos) => IsInside(pos) && (IsTileExplored(pos) ? GetCityAt(pos) is { Owner: > 0 } && this.IsBesieged((uint)Grid[pos].City) : _smoke.Contains(Grid.GridPositionToIndex(pos)));
 
   public bool HasUnexploredNeighbor(Vector2I pos, int radius = 2) {
     if (!HasFog || radius < 0 || WorldSize == 0) return false;

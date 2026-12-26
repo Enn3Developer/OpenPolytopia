@@ -152,6 +152,9 @@ public partial class SoundManager : Node {
   /// <summary>Plays a piece that hits another one.</summary>
   public void PlayAttack() => PlayClip(SoundClip.Attack, 0.025f);
 
+  /// <summary>Plays blows that fall at the other end of the map.</summary>
+  public void PlayFarBattle() => PlayClip(SoundClip.Attack, 0.03f, -15f, 0.62f);
+
   /// <summary>Plays a blow, and the piece that falls over because of it.</summary>
   public void PlayKill() => PlayClip(SoundClip.Kill, 0.0f);
 

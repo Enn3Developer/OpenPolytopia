@@ -195,9 +195,10 @@ public partial class BoardRenderer {
     var shade = ((site.Pos.X + site.Pos.Y) & 1) == 0 ? _fogColor : _fogColor.Darkened(0.05f);
     var place = new Transform3D(new Basis(Vector3.Up, (hash % 4) * Mathf.Pi * 0.5f), TileOrigin(site.Pos) + new Vector3(0f, LAND_TOP_Y, 0f));
     Lay(_models[FogModel(hash)], place, ModelBatcher.Dye(shade, QuietSeed(hash)), shadow: false, LoadMaterial(GROUND_MATERIAL), isGround: true);
+    LaySmoke(site);
     if (!site.State.SensesRuinAt(site.Pos)) return;
     var (around, dye) = (new Transform3D(Basis.Identity, place.Origin), ModelBatcher.Dye(Colors.White, QuietSeed(0)));
-    Lay(_models["fx/pollen"], around, dye, shadow: false, LoadMaterial(POLLEN_MATERIAL));
+    Lay(_models["fx/pollen"], around, dye, shadow: false, LoadMaterial(POLLEN_MATERIAL), roam: POLLEN_HEIGHT);
     // While the flowers grow or swing, somebody else takes care of them.
     if (_ringing.ContainsKey(site.State.Grid.GridPositionToIndex(site.Pos))) return;
     Lay(_models["fx/bell_light"], around, dye, shadow: false, LoadMaterial(GAPS_MATERIAL));
@@ -458,6 +459,7 @@ public partial class BoardRenderer {
     if (city.Capital && VisitingEmbassy(site.State, (uint)city.Owner) is { } guest) {
       Put(site, "buildings/embassy", floor + new Vector3(0.36f, 0f, 0.36f), size: 0.72f, tint: guest);
     }
+    LaySmoke(site);
   }
 
   /// <summary>Over every capital there is the coat of arms of whoever rules there.</summary>

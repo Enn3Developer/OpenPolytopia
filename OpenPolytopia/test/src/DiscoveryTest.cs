@@ -59,6 +59,10 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
       return found;
     }
 
+    /// <summary>What the server says when somebody sits down on cities that can't be seen, or gets up again.</summary>
+    public void Smoke(params Vector2I[] cities) =>
+      State.ApplyUpdate(new GameUpdate { Players = [.. State.Players], SensedRuins = _sensed, Smoke = [.. cities.Select(Grid.GridPositionToIndex)] });
+
     /// <summary>What the server says when a piece goes from one tile to another.</summary>
     public List<uint> Move(Vector2I from, Vector2I to) {
       var (left, taken) = (Grid.GridPositionToIndex(from), Grid.GridPositionToIndex(to));
@@ -102,6 +106,33 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
 
   private static void Wait(BoardRenderer board, double seconds) {
     for (var left = seconds; left > 0 && board.IsProcessing(); left -= 0.05) board._Process(0.05);
+  }
+
+  /// <summary>Somebody far away takes a city that nobody here has ever seen: smoke goes up from a tile that is still face down, and clears again.</summary>
+  [Test]
+  public void TestSmokeGoesUpFromTilesThatAreStillCovered() {
+    var (world, town) = (new World(3, at => Near(at, new(2, 2), 2)), new Vector2I(6, 6));
+    WithBoard(world.State, board => {
+      Wait(board, 5.0);
+      var fires = 0;
+      board.OnSmoke += () => fires++;
+      int Cotton(string batcher) => Drawn(board, batcher).Count(line => line.Contains("cotton.tres", StringComparison.Ordinal));
+      void Tell(params Vector2I[] cities) {
+        world.Smoke(cities);
+        board.RefreshTiles(world.State, []);
+      }
+      Tell(town);
+      world.State.SmokesAt(town).ShouldBeTrue();
+      (fires, Cotton("_scenery"), Cotton("_moving"), board.IsProcessing()).ShouldBe((1, 0, 1, true));
+      Wait(board, 5.0);
+      (Cotton("_scenery"), Cotton("_moving"), board.IsProcessing()).ShouldBe((1, 0, false), "The graphics card does the rest");
+      Tell(town);
+      (fires, board.IsProcessing()).ShouldBe((1, false), "Nothing new");
+      Tell();
+      Cotton("_moving").ShouldBe(1, "It doesn't just disappear");
+      Wait(board, 5.0);
+      (Cotton("_scenery"), Cotton("_moving")).ShouldBe((0, 0));
+    });
   }
 
   [Test]

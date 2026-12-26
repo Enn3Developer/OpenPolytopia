@@ -135,7 +135,7 @@ public partial class GameHud {
     if (showsUnit || state.GetCityAt(pos) is not { Owner: > 0 } home || !explored || !state.KnowsUnitsOf((uint)home.Owner)) ClearSeats();
     if (!explored) {
       _subjectTitle.Text = "Unexplored Territory";
-      _subjectNote.Text = "Bring a unit closer to turn it over";
+      _subjectNote.Text = state.SmokesAt(pos) ? "Smoke. Somebody is taking a city here" : state.SensesRuinAt(pos) ? "Something below it hums. A ruin, by the sound of it" : "Bring a unit closer to turn it over";
       (_subjectHead.Disc, _subjectHead.Portrait) = (UiTheme.PaperShade, Portraits.Unexplored());
     }
     else if (showsUnit) {

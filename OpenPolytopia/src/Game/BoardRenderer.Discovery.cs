@@ -108,12 +108,12 @@ public partial class BoardRenderer {
     }
     foreach (var index in _turningScratch) _turning.Remove(index);
     var isDone = _turningScratch.Count > 0;
-    isDone |= SettleDives(state) | SettleFrost(state) | SettleWorks(state) | SettleBells(state) | _laysSoon;
+    isDone |= SettleDives(state) | SettleFrost(state) | SettleWorks(state) | SettleBells(state) | SettleSmoke() | _laysSoon;
     _laysSoon = false;
     if (isDone) RebuildScenery(state);
 
     LayMovingThings(state);
-    if (_turning.Count == 0 && _diving.Count == 0 && _shivering.Count == 0 && _working.Count == 0 && _ringing.Count == 0) SetProcess(false);
+    if (_turning.Count == 0 && _diving.Count == 0 && _shivering.Count == 0 && _working.Count == 0 && _ringing.Count == 0 && _smoldering.Count == 0) SetProcess(false);
   }
 
   /// <summary>Stops everything where it is, without waiting for the end.</summary>
@@ -123,6 +123,7 @@ public partial class BoardRenderer {
     _shivering.Clear();
     _working.Clear();
     _ringing.Clear();
+    _smoldering.Clear();
     _waiting.Clear();
     _moving.Begin();
     _moving.Commit(_everywhere);
@@ -154,6 +155,7 @@ public partial class BoardRenderer {
     foreach (var (index, tile) in _shivering) LayShiver(state, index, tile);
     foreach (var (index, work) in _working) LaySite(state, index, work);
     foreach (var (index, flowers) in _ringing) LayBells(state, index, flowers);
+    LaySmoldering(state);
     _pose = null;
     _moving.Commit(_everywhere);
   }
@@ -178,20 +180,20 @@ public partial class BoardRenderer {
   /// <param name="material">Instead of the usual paint.</param>
   /// <param name="isGround">Whether it is the tile itself, and not something on it.</param>
   /// <param name="isSheet">Whether it only gets wider when it comes up, and not any thicker.</param>
-  private void Lay(PieceModel model, Transform3D place, Color dye, bool shadow = true, Material? material = null, bool isGround = false, bool isSheet = false) {
+  private void Lay(PieceModel model, Transform3D place, Color dye, bool shadow = true, Material? material = null, bool isGround = false, bool isSheet = false, float roam = ModelBatcher.SWAY) {
     if (_rise is { } rise) place = rise * place;
     if (_pose is not { } pose) {
-      _scenery.Add(model, place, dye, shadow, material);
+      _scenery.Add(model, place, dye, shadow, material, roam);
       return;
     }
     if (isGround || pose.CarriesAll) {
       // Whatever is up in the air has a shadow, even if it doesn't need one when it lies down.
-      _moving.Add(model, pose.Ground * place, dye, shadow || pose.SinceDown <= 0f, material);
+      _moving.Add(model, pose.Ground * place, dye, shadow || pose.SinceDown <= 0f, material, roam);
       return;
     }
     var late = Mathf.PosMod((place.Origin.X * 7.3f) + (place.Origin.Z * 4.7f), 1f) * GROW_SPREAD;
     var size = SpringUp((pose.SinceDown - late) / GROW_TIME);
-    if (size > 0f) _moving.Add(model, pose.Ground * new Transform3D(place.Basis.Scaled(new Vector3(size, isSheet ? 1f : size, size)), place.Origin), dye, shadow, material);
+    if (size > 0f) _moving.Add(model, pose.Ground * new Transform3D(place.Basis.Scaled(new Vector3(size, isSheet ? 1f : size, size)), place.Origin), dye, shadow, material, roam);
   }
 
   /// <summary>From nothing to the right size, going a little over it before settling.</summary>

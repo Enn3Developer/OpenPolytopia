@@ -71,6 +71,49 @@ public class LandChangedTest {
     Traces(session).ShouldBeNull("Nothing new under the sun");
   }
 
+  /// <summary>Two others fight over a city that a third one has never seen: they get to see the smoke, and not a word more.</summary>
+  [Fact]
+  public void TestASiegeInTheFogCanBeSeenFromAfar() {
+    var game = GameTestFixture.NewStartedGame(3);
+    var city = GameTestFixture.CapitalPos(game, 2);
+    var (index, camp) = (game.Grid.GridPositionToIndex(city), city + new Vector2I(-1, 1));
+    foreach (var place in Around(city).Append(city)) game[1]!.ExploredTiles.Remove(game.Grid.GridPositionToIndex(place));
+    game.Troops.DeleteTroop(city);
+    game.Troops.SpawnTroop(camp, 3, 0, TroopType.Rider);
+    var names = game.Players.ToDictionary(player => player.Id, player => $"p{player.Id}");
+    var session = (GameSession)Activator.CreateInstance(typeof(GameSession), BindingFlags.Instance | BindingFlags.NonPublic, null, [8ul, game, new Dictionary<int, uint>(), names, null, null, null], null)!;
+    LandChangedPacket? News(GameUpdate? update = null) => session.TracesFor(1, session.FilterUpdateFor(1, update ?? session.TakeUpdate()));
+    void Pass(params int[] players) {
+      foreach (var player in players) game.EndTurn(player);
+    }
+    session.BuildState(1).Smoke.ShouldBeEmpty();
+    Pass(1, 2);
+    News();
+
+    game.MoveTroop(3, camp, city).ShouldBe(GameActionResult.Ok);
+    var siege = session.TakeUpdate();
+    var news = News(siege).ShouldNotBeNull();
+    (news.Update.Tiles.Count, news.Update.Smoke.Length).ShouldBe((0, 1));
+    news.Update.Smoke.ShouldBe([index]);
+    session.FilterUpdateFor(2, siege).Smoke.ShouldBeEmpty("Whoever can see the city doesn't need the smoke");
+    News().ShouldBeNull("It goes on burning, and that's no news");
+    session.BuildState(1).Smoke.ShouldBe([index], "Whoever comes back sees it, too");
+
+    // As soon as it belongs to them they put the fire out.
+    Pass(3, 1, 2);
+    News();
+    game.Capture(3, city).Result.ShouldBe(GameActionResult.Ok);
+    News().ShouldNotBeNull().Update.Smoke.ShouldBeEmpty();
+
+    // Somebody who doesn't want to be seen doesn't light one.
+    game.Troops.DeleteTroop(city);
+    game.Troops.SpawnTroop(city, 2, 0, TroopType.Warrior);
+    game.SmokeInTheFog(1).ShouldBe([index]);
+    game.Troops.DeleteTroop(city);
+    game.Troops.SpawnTroop(city, 2, 0, TroopType.Cloak);
+    game.SmokeInTheFog(1).ShouldBeEmpty();
+  }
+
   [Fact]
   public void TestBordersThatGrowBelowTheClouds() {
     var game = Craft();

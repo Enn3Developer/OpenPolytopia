@@ -264,6 +264,7 @@ internal sealed partial class Almanac {
       new Section("When there are none", new Words("A match without fog has nothing to discover, and no lighthouses.")));
     yield return Write(Land.Fog, "Place", "Tiles that lie face down. Anything could be there.", "clouds hidden unexplored map explore",
       new Section("What it does", new Words("Nobody walks through what they can't see.")),
+      new Section("What gets through", new Fact("Smoke", "an enemy sits in a city there. Whose city, and which enemy, is hard to say from here"), new Fact("Bellflowers", "a ruin, if you have the ears of an Elyrion")),
       new Section("How to turn it over", new Fact("Any unit", "sees the tiles next to it, wherever it goes"), new Fact("Mountains", "let it see two tiles away"), new Fact("Scouts", "see two tiles away from everywhere"), new Fact("Explorers", "come out of cities and ruins, and walk where nobody has been")),
       new Section("Where to go next", new Cards([new Link(Lessons.FOG), new Link(IdOf(Land.Ruin)), new Link(IdOf(Land.Lighthouse))])));
 

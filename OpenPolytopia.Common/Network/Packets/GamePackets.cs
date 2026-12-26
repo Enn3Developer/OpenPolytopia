@@ -36,7 +36,7 @@ public partial class GameStatePacket : IPacket {
   /// <summary>Ruins in the fog that the receiver can feel.</summary>
   public uint[] SensedRuins = [];
   /// <summary>The same as in a <see cref="GameUpdate"/>.</summary>
-  public uint[] HeldTiles = [], UnseenUnits = [];
+  public uint[] Smoke = [], HeldTiles = [], UnseenUnits = [];
   public HouseRules House;
   /// <summary>The cities that somebody has given a name.</summary>
   public List<CityName> CityNames = [];
@@ -65,6 +65,7 @@ public partial class GameStatePacket : IPacket {
     TroopNotes.Serialize(bytes);
     BuiltTurns.Serialize(bytes);
     SensedRuins.Serialize(bytes);
+    Smoke.Serialize(bytes);
     HeldTiles.Serialize(bytes);
     UnseenUnits.Serialize(bytes);
     ((uint)House).Serialize(bytes);
@@ -93,6 +94,7 @@ public partial class GameStatePacket : IPacket {
     TroopNotes = UIntArraySerialization.Read(bytes, ref index);
     BuiltTurns = UIntArraySerialization.Read(bytes, ref index);
     SensedRuins = UIntArraySerialization.Read(bytes, ref index);
+    Smoke = UIntArraySerialization.Read(bytes, ref index);
     HeldTiles = UIntArraySerialization.Read(bytes, ref index);
     UnseenUnits = UIntArraySerialization.Read(bytes, ref index);
     House = (HouseRules)UIntSerialization.Read(bytes, ref index);

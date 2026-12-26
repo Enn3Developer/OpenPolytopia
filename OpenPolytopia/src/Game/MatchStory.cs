@@ -57,6 +57,8 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     board.OnSprout += () => Sounds?.PlayRustle(1f);
     // The more of them there are, the happier it sounds.
     board.OnMovedIn += turn => Sounds?.PlayKnock(0.5f, 1.2f + (0.10f * Math.Min(turn, 8)));
+    // Too far away to hear more than that.
+    board.OnSmoke += () => Sounds?.PlayFarBattle();
     board.OnBell += bell => Sounds?.PlayTinkle(0.34f, _notes[bell % _notes.Length]);
   }
 
