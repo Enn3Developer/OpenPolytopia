@@ -63,6 +63,13 @@ public abstract partial class TinyStage : Control {
     return piece;
   }
 
+  /// <summary>Puts something on the stage that has been put together from several models.</summary>
+  protected Node3D Bring(Func<ModelLibrary, Node3D> build) {
+    var piece = build(_models);
+    _set.AddChild(piece);
+    return piece;
+  }
+
   /// <summary>Pixels from the middle of the control to a point of the stage.</summary>
   protected Vector2 OnScreen(Vector3 point) => new Vector2(point.Dot(View.X), -(point - (Vector3.Up * _aim)).Dot(View.Y)) * _pixels;
   protected float Pixels(float units) => units * _pixels;

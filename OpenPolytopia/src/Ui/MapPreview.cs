@@ -31,7 +31,7 @@ public partial class MapPreview : BoardMap {
     Lay((int)size, (x, y) => {
       var tile = grid[new Vector2I(x, y)];
       return new Square(Land(tile.Kind, tile.Biome), tile.Owner);
-    }, Towns(grid).ToList());
+    }, Towns(grid).ToList(), TechCatalog.SeatColor);
   }
 
   private static async Task<Grid> LayAsync(MapType type, uint size, int players, int seed) {
@@ -46,7 +46,7 @@ public partial class MapPreview : BoardMap {
   private static IEnumerable<Mark> Towns(Grid grid) {
     for (var i = 0u; i < grid.Size * grid.Size; i++) {
       if (grid[i] is not { Kind: TileKind.Village } tile) continue;
-      yield return new Mark(grid.IndexToGridPosition(i), TechCatalog.PlayerColor((uint)tile.Owner), Town: true, tile.Owner != 0 ? 1.25f : 0.85f, tile.Owner != 0);
+      yield return new Mark(grid.IndexToGridPosition(i), TechCatalog.SeatColor((uint)tile.Owner), Town: true, tile.Owner != 0 ? 1.25f : 0.85f, tile.Owner != 0);
     }
   }
 }

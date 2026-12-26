@@ -153,7 +153,8 @@ public partial class PortraitStudio : Node {
       if (booth.Current == null && _orders.TryDequeue(out var order)) Pose(booth, order);
       busy |= booth.Current != null;
     }
-    if (busy) return;
+    // A model that is missing is done at once, and there may be others waiting behind it.
+    if (busy || _orders.Count > 0) return;
     // Until somebody asks for another picture the rooms can do without their light, which takes up video memory.
     foreach (var booth in _booths) booth.Room.Size = new Vector2I(DARK, DARK);
     SetProcess(false);

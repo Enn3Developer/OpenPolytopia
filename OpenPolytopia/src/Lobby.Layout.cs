@@ -64,7 +64,7 @@ public partial class Lobby {
     _question = new Question();
     _gazette = new Gazette();
     _postcard = new Postcard();
-    foreach (var layer in (Control[])[_replayOverlay, _tribePicker, _settings, _question, _gazette, _parcel, _postcard]) {
+    foreach (var layer in (Control[])[_replayOverlay, _tribePicker, _workbench, BuildPots(), BuildHouse(), _settings, _question, _gazette, _parcel, _postcard]) {
       AddChild(layer);
       layer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     }
@@ -102,7 +102,7 @@ public partial class Lobby {
     var leave = Ui.Button("Profiles", "FloatButton", () => {
       _network.Leave();
       GetTree().ChangeSceneToFile("res://src/Game.tscn");
-    }, tooltip: _network.Profile is { } profile ? $"Playing as {profile}. Go back to the profiles" : "Go back to the profiles");
+    });
     leave.Dress(Ui.PieceOf(_network.Profile?.Name ?? ""), 36);
     // Alone there is nobody to talk to, and nobody to be better than.
     _chatToggle.Visible = _tabLeaderboardButton.Visible = !_network.AtHome;
@@ -137,11 +137,14 @@ public partial class Lobby {
     _tribeHead = new Medallion(110f, UiTheme.PaperShade);
     _tribeName = Ui.Text("", "Title");
     _tribeNote = Ui.Paragraph("", "Caption");
-    var change = Ui.Button("Change tribe", "SmallButton", () => ChooseTribe());
-    change.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
-    var words = Ui.Column(4, _tribeName, _tribeNote, change).Grow();
+    var words = Ui.Column(4, _tribeName, _tribeNote, Ui.Row(8, Ui.Button("Change tribe", "SmallButton", () => ChooseTribe()), Ui.Button("Paint your set", "SmallButton", () => _workbench.Open(MyTribe)))).Grow();
     words.CustomMinimumSize = new Vector2(0f, 122f);
-    var me = Ui.Sheet("You play as", Ui.Row(16, Ui.Overhang(_tribeHead, new Vector2(104f, 102f), new Vector2(-6f, -2f)), words));
+    // Their coat of arms leans against the portrait.
+    var portrait = Ui.Overhang(_tribeHead, new Vector2(104f, 102f), new Vector2(-6f, -2f));
+    _myCrest = Ui.Picture(Crests.Picture(MySet.Kit, MyColor), CREST_AT_HOME, CREST_AT_HOME);
+    portrait.AddChild(_myCrest);
+    (_myCrest.Position, _myCrest.Size) = (new Vector2(-16f, 54f), _myCrest.CustomMinimumSize);
+    var me = Ui.Sheet("You play as", Ui.Row(16, portrait, words));
     ShowMyTribe();
 
     _myGamesTab = Ui.Toggle("Your games", "TabButton", _ => ShowGames(spectate: false));
@@ -170,6 +173,7 @@ public partial class Lobby {
     var (tribe, color) = (MyTribe, MyColor);
     (_tribeHead.Disc, _tribeHead.Portrait) = (color, PortraitStudio.Head(tribe, color));
     (_tribeName.Text, _tribeNote.Text) = (TechCatalog.TribeName(tribe), TechCatalog.TribeStory(tribe));
+    _myCrest.Texture = Crests.Picture(MySet.Kit, color);
   }
 
   // Chat ----------------------------------------------------------------------------------------------------------------
@@ -214,7 +218,7 @@ public partial class Lobby {
 
   // Pieces ----------------------------------------------------------------------------------------------------------------
 
-  private static Color MyColor => TechCatalog.PlayerColor(1);
+  private static Color MyColor => MySet.Color;
 
   private static OptionButton Options<T>(IReadOnlyList<T> options, Func<T, (string Label, int Id)> read) {
     var button = new OptionButton { FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand };

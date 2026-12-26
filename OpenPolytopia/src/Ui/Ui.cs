@@ -84,7 +84,7 @@ internal static class Ui {
   public static Texture2D PieceOf(string name) {
     var seed = 7u;
     foreach (var letter in name.ToLowerInvariant()) seed = unchecked((seed * 31) + letter);
-    return PortraitStudio.Token(_pieces[seed % _pieces.Length], TechCatalog.PlayerColor(1 + (seed / (uint)_pieces.Length % 8)));
+    return PortraitStudio.Token(_pieces[seed % _pieces.Length], TechCatalog.SeatColor(1 + (seed / (uint)_pieces.Length % 8)));
   }
 
   /// <summary>Miniature followed by a number.</summary>
@@ -243,8 +243,10 @@ internal static class Ui {
 
   // Buttons --------------------------------------------------------------------------------------------------------
 
-  public static Button Button(string text, string variation, Action? pressed = null, string? icon = null, string? tooltip = null) {
-    var button = new Button {
+  public static Button Button(string text, string variation, Action? pressed = null, string? icon = null, string? tooltip = null) => Button<Button>(text, variation, pressed, icon, tooltip);
+
+  public static T Button<T>(string text, string variation, Action? pressed = null, string? icon = null, string? tooltip = null) where T : Button, new() {
+    var button = new T {
       Text = text,
       ThemeTypeVariation = variation,
       Icon = icon == null ? null : UiTheme.Icon(icon),

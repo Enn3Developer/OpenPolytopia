@@ -60,7 +60,11 @@ public abstract partial class BoardMap : Control {
   }
 
   /// <summary>Lays the mosaic again: colors of the land, washed with the color of the owner, and the borders.</summary>
-  protected void Lay(int tiles, Func<int, int, Square> square, IEnumerable<Mark> marks) {
+  /// <param name="tiles">How many of them a side has.</param>
+  /// <param name="square">What a tile is like.</param>
+  /// <param name="marks">Towns and units.</param>
+  /// <param name="colorOf">The paint of an owner.</param>
+  protected void Lay(int tiles, Func<int, int, Square> square, IEnumerable<Mark> marks, Func<uint, Color> colorOf) {
     Tiles = tiles;
     _marks.Clear();
     // Towns come last: no crowd around them hides them.
@@ -76,7 +80,7 @@ public abstract partial class BoardMap : Control {
       for (var x = 0; x < tiles; x++) {
         var (land, owner) = square(x, y);
         owners[x, y] = owner;
-        if (owner != 0) land = land.Lerp(TechCatalog.PlayerColor((uint)owner), 0.28f);
+        if (owner != 0) land = land.Lerp(colorOf((uint)owner), 0.28f);
         _mosaic.FillRect(new Rect2I(x * CELL, y * CELL, CELL, CELL), land.Darkened(0.16f));
         _mosaic.FillRect(new Rect2I((x * CELL) + 1, (y * CELL) + 1, CELL - 1, CELL - 1), land);
       }
@@ -84,7 +88,7 @@ public abstract partial class BoardMap : Control {
     for (var y = 0; y < tiles; y++) {
       for (var x = 0; x < tiles; x++) {
         if (owners[x, y] == 0) continue;
-        var ink = TechCatalog.PlayerColor((uint)owners[x, y]);
+        var ink = colorOf((uint)owners[x, y]);
         if (x == 0 || owners[x - 1, y] != owners[x, y]) _mosaic.FillRect(new Rect2I(x * CELL, y * CELL, BORDER, CELL), ink);
         if (y == 0 || owners[x, y - 1] != owners[x, y]) _mosaic.FillRect(new Rect2I(x * CELL, y * CELL, CELL, BORDER), ink);
         if (x == tiles - 1 || owners[x + 1, y] != owners[x, y]) _mosaic.FillRect(new Rect2I(((x + 1) * CELL) - BORDER, y * CELL, BORDER, CELL), ink);

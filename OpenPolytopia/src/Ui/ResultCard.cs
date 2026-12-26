@@ -34,7 +34,7 @@ internal sealed partial class ResultCard : Control {
 
   public ResultCard(Result result) {
     var today = result.Today;
-    var (date, tribe, color) = (DateOnly.FromDayNumber(today.Day), (TribeType)today.Tribe, TechCatalog.PlayerColor(1));
+    var (date, tribe, color) = (DateOnly.FromDayNumber(today.Day), (TribeType)today.Tribe, MySet.Color);
     var hasChart = result.Tale is { Players.Count: > 0 };
     var size = new Vector2(WIDTH, hasChart ? HEIGHT : SHORT);
     (Size, CustomMinimumSize) = (size, size);

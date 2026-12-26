@@ -33,6 +33,8 @@ public partial class PolyGame : Node3D {
   private Vector2I? _hoveredTile;
   private HashSet<Vector2I> _reachableTiles = [];
   private List<AttackTargetInfo> _attackTargets = [];
+  /// <summary>The ice that the selected unit could break, as long as the player is choosing.</summary>
+  private List<Vector2I> _iceTargets = [];
 
   /// <summary>When the last order was sent, 0 once the server has answered.</summary>
   private ulong _orderedAt;
@@ -75,8 +77,7 @@ public partial class PolyGame : Node3D {
 
     _story = new MatchStory(_state, _board);
     _story.OnShake += _camera.Shake;
-    _board.OnSplash += _story.Splash;
-    _board.OnFrost += _story.Crackle;
+    _story.Listen();
     _story.OnGifts += OfferReward;
     _story.OnNews += (news, accent, loud) => {
       if (loud) _hud.ShowToast(news, accent);
@@ -211,6 +212,10 @@ public partial class PolyGame : Node3D {
         if (_hud.CloseSidePanel()) {
           GetViewport().SetInputAsHandled();
         }
+        else if (_iceTargets.Count > 0) {
+          StopAiming();
+          GetViewport().SetInputAsHandled();
+        }
         else if (_selectedTile != null) {
           SelectTile(null);
           GetViewport().SetInputAsHandled();
@@ -245,6 +250,7 @@ public partial class PolyGame : Node3D {
     Hear<ChatMessagePacket>(heard => _network.OnChatMessage += heard, heard => _network.OnChatMessage -= heard, OnChatMessage);
     Sub(() => _network.OnMapPing += OnMapPing, () => _network.OnMapPing -= OnMapPing);
     Hear<ReactionPacket>(heard => _network.OnReaction += heard, heard => _network.OnReaction -= heard, OnReaction);
+    Sub(() => _network.OnCityRenamed += OnCityRenamed, () => _network.OnCityRenamed -= OnCityRenamed);
     Sub(() => _network.OnAdvice += OnAdvice, () => _network.OnAdvice -= OnAdvice);
     Sub(() => _network.OnCalledBack += OnCalledBack, () => _network.OnCalledBack -= OnCalledBack);
     Sub(() => _network.OnGameStarted += OnAnotherGameStarted, () => _network.OnGameStarted -= OnAnotherGameStarted);
@@ -311,6 +317,8 @@ public partial class PolyGame : Node3D {
     _hud.OnTileActionPressed += (pos, action) => {
       Order(() => _network.PerformTileAction(_state.GameId, _state.Turn, pos, action));
     };
+    _hud.OnBreakIcePressed += AimAtIce;
+    _hud.OnCityNamed += (city, name) => _network.RenameCity(_state.GameId, city, name);
     _hud.OnReactionThrown += reaction => {
       if (_state.GameId != 0) _network.Throw(_state.GameId, reaction);
     };
@@ -446,6 +454,14 @@ public partial class PolyGame : Node3D {
       return;
     }
 
+    if (_iceTargets.Count > 0) {
+      var isIce = _iceTargets.Contains(tile);
+      if (isIce && !CanAim) return;
+      if (isIce && _selectedTile is { } breaker) BreakIce(breaker, tile);
+      else StopAiming();
+      return;
+    }
+
     if (_selectedTile is { } from && _state.IsMyTurn) {
       var isStep = _reachableTiles.Contains(tile);
       if (isStep || _attackTargets.Any(t => t.Position == tile)) {
@@ -485,6 +501,7 @@ public partial class PolyGame : Node3D {
   private void SelectTile(Vector2I? tile, bool ground = false) {
     if (tile != null && (tile != _selectedTile || ground != _looksAtGround)) SoundManager.Instance?.PlaySelect();
     if (tile != _selectedTile) _camera.LetGo();
+    _iceTargets = [];
     (_selectedTile, _looksAtGround) = (tile, ground);
     RecomputeSelectionAndRefresh();
   }
@@ -500,10 +517,36 @@ public partial class PolyGame : Node3D {
       _attackTargets = [];
     }
 
+    // While somebody chooses which ice to break, a click doesn't mean anything else.
+    if (_iceTargets.Count > 0) {
+      _iceTargets = _selectedTile is { } breaker && !_looksAtGround ? _state.IceAround(breaker) : [];
+      if (_iceTargets.Count > 0) (_reachableTiles, _attackTargets) = ([], []);
+    }
+
     if (_hud.OfferingCity is { } generous && !HasGifts(generous)) _hud.CloseCityRewardModal();
     var threat = _selectedTile is { } enemy && !_looksAtGround ? _state.ImagineThreat(enemy) : null;
-    _board.UpdateHighlights(_state, _selectedTile, _reachableTiles, _attackTargets, SelectedCity(), threat);
+    _board.UpdateHighlights(_state, _selectedTile, _reachableTiles, _attackTargets, SelectedCity(), threat, _iceTargets);
     RefreshHud();
+  }
+
+  /// <summary>Breaks the only ice around a unit, or asks which one if there is more.</summary>
+  private void AimAtIce(Vector2I unit) {
+    var ice = _state.IceAround(unit);
+    if (ice.Count == 1) BreakIce(unit, ice[0]);
+    else {
+      _iceTargets = ice;
+      RecomputeSelectionAndRefresh();
+    }
+  }
+
+  private void BreakIce(Vector2I unit, Vector2I ice) {
+    _iceTargets = [];
+    Order(() => _network.PerformTileAction(_state.GameId, _state.Turn, ice, TileActionKind.BreakIce, unit));
+  }
+
+  private void StopAiming() {
+    _iceTargets = [];
+    RecomputeSelectionAndRefresh();
   }
 
   /// <summary>The city whose land is in question: the one selected, or the one that the selected ground belongs to.</summary>
@@ -673,6 +716,21 @@ public partial class PolyGame : Node3D {
     };
   }
 
+  /// <summary>Somebody has painted the sign of a city again.</summary>
+  private void OnCityRenamed(CityRenamedPacket packet) {
+    if (packet.GameId != _state.GameId || !_state.IsInside(packet.Position)) return;
+    if (packet.Result != GameActionResult.Ok) {
+      _hud.ShowToast(TechCatalog.ActionResultMessage(packet.Result), UiTheme.Danger);
+      return;
+    }
+    var before = _state.CityNameAt(packet.Position);
+    _state.NameCity(packet.Position, packet.Name);
+    _board.RefreshTiles(_state, [_state.Grid.GridPositionToIndex(packet.Position)]);
+    var who = packet.PlayerId == _state.MyPlayerId ? "You call" : $"{_story.PlayerName(packet.PlayerId)} calls";
+    _hud.AddActivity($"{who} {before} {_state.CityNameAt(packet.Position)} now", _state.ColorOf(packet.PlayerId));
+    RefreshHud();
+  }
+
   private void OnTileActionApplied(TileActionAppliedPacket packet) {
     if (packet.GameId != _state.GameId) return;
     _story.Tell(packet);
@@ -699,7 +757,7 @@ public partial class PolyGame : Node3D {
     var name = player != null
       ? (!string.IsNullOrWhiteSpace(player.Name) ? player.Name : $"Player {player.PlayerId}")
       : (!string.IsNullOrWhiteSpace(packet.SenderName) ? packet.SenderName : "Player");
-    var color = player != null ? TechCatalog.PlayerColor(player.PlayerId) : UiTheme.Sea;
+    var color = player != null ? _state.ColorOf(player.PlayerId) : UiTheme.Sea;
     if (player is { IsBot: true } && Settings.Instance is { BotsTalk: false }) return;
     _hud.AddChatMessage(name, packet.Text, color, player);
   }
@@ -723,7 +781,7 @@ public partial class PolyGame : Node3D {
     if (_selectedTile != packet.From || _looksAtGround == isAboutUnit) SelectTile(packet.From, ground: !isAboutUnit);
     HoldOrders(AFTER_ADVICE_MS);
     _camera.FocusOnTile(packet.To, instant: false);
-    _board.SpawnMapPing(packet.To, TechCatalog.PlayerColor(adviser.PlayerId), 0);
+    _board.SpawnMapPing(packet.To, _state.ColorOf(adviser.PlayerId), 0);
   }
 
   private void OnMapPing(MapPingPacket packet) {
@@ -733,7 +791,7 @@ public partial class PolyGame : Node3D {
     var senderName = player != null
       ? (!string.IsNullOrWhiteSpace(player.Name) ? player.Name : $"Player {player.PlayerId}")
       : _story.PlayerName(packet.SenderId);
-    var color = player != null ? TechCatalog.PlayerColor(player.PlayerId) : TechCatalog.PlayerColor(packet.SenderId);
+    var color = player != null ? _state.ColorOf(player.PlayerId) : _state.ColorOf(packet.SenderId);
     _board.SpawnMapPing(packet.Tile, color, packet.PingKind);
     SoundManager.Instance?.PlaySelect();
     _hud.AddActivity($"{senderName} pinged ({packet.Tile.X}, {packet.Tile.Y})", color);
@@ -775,7 +833,7 @@ public partial class PolyGame : Node3D {
       OfferReward(_state.FindMyCapital() ?? Vector2I.Zero);
     }
     else {
-      _hud.AddActivity($"Turn {packet.Turn}: {_story.PlayerName(packet.PlayerId)}'s turn", TechCatalog.PlayerColor(packet.PlayerId));
+      _hud.AddActivity($"Turn {packet.Turn}: {_story.PlayerName(packet.PlayerId)}'s turn", _state.ColorOf(packet.PlayerId));
       MaybePassTheComputer();
     }
   }

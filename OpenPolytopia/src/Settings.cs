@@ -137,6 +137,7 @@ public partial class Settings : Node {
         MapType = Number("map", 0, 0, (uint)Enum.GetValues<MapType>().Length - 1), WorldSize = Number("size", 14, LobbyRules.MIN_WORLD_SIZE, LobbyRules.MAX_WORLD_SIZE), MaxPlayers = Number("seats", 4, LobbyRules.MIN_PLAYERS, 16),
         GameMode = Number("mode", 0, 0, 2), TimerMode = Number("timer", AtHome ? 2u : 0u, 0, AtHome ? 2u : 1u), TribeDraftMode = (byte)Number("draft", 0, 0, 2), Teams = (byte)Number("teams", 0, 0, LobbyRules.MAX_TEAMS),
         FogEnabled = _file.GetValue(TableSection, "fog", true).AsBool(), AllowSpectators = _file.GetValue(TableSection, "spectators", true).AsBool(),
+        House = Number("house", 0, 0, (uint)House.ALL),
       };
       rules.MaxPlayers = Math.Min(rules.MaxPlayers, LobbyRules.MaxPlayersFor(rules.WorldSize));
       if (!LobbyRules.IsValidTeams(rules.Teams)) rules.Teams = 0;
@@ -146,7 +147,7 @@ public partial class Settings : Node {
 
   /// <summary>Remembers the rules that the player has just chosen, but not the seed: the same map every time would be boring.</summary>
   public void KeepTable(ChangeLobbyPacket rules) {
-    foreach (var (key, value) in ((string, uint)[])[("map", rules.MapType), ("size", rules.WorldSize), ("seats", rules.MaxPlayers), ("mode", rules.GameMode), ("timer", rules.TimerMode), ("draft", rules.TribeDraftMode), ("teams", rules.Teams)])
+    foreach (var (key, value) in ((string, uint)[])[("map", rules.MapType), ("size", rules.WorldSize), ("seats", rules.MaxPlayers), ("mode", rules.GameMode), ("timer", rules.TimerMode), ("draft", rules.TribeDraftMode), ("teams", rules.Teams), ("house", rules.House)])
       _file.SetValue(TableSection, key, value);
     _file.SetValue(TableSection, "fog", rules.FogEnabled);
     Keep(TableSection, "spectators", rules.AllowSpectators);

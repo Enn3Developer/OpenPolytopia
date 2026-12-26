@@ -54,18 +54,16 @@ internal sealed partial class SettingsWindow : Control {
     _silence = Check("Sound off", on => Settings.Instance!.Muted = on);
     _fullscreen = Check("Full screen", on => Settings.Instance!.Fullscreen = on);
     _lighter = Check("Lighter graphics", on => Settings.Instance!.Lighter = on);
-    _lighter.TooltipText = "No shadows and rougher edges, for slower computers";
+    _lighter.TooltipText = "For slower computers";
     _follow = Check("Follow what the others do", on => Settings.Instance!.Follow = on);
     _light = new OptionButton { FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand, CustomMinimumSize = new Vector2(SLIDER_WIDTH, 0f) };
     foreach (var (light, name) in _lights) _light.AddItem(name, (int)light);
-    _light.TooltipText = "The light on the table follows the hour of your computer, or stays as you like it";
     _light.ItemSelected += item => {
       Settings.Instance!.Light = (TableLight)_light.GetItemId((int)item);
       SoundManager.Instance?.PlayClick();
     };
     _botsTalk = Check("Let the bots talk", on => Settings.Instance!.BotsTalk = on);
     _notes = Check("Notes for beginners", on => Settings.Instance!.Notes = on);
-    _notes.TooltipText = "A few words next to what can be done, until the end of a match";
     _playing = Ui.Text("", "Caption");
     var music = Ui.Column(2, _music, _playing);
     var choices = Ui.Column(13, Line("note", "Music", music), Line("bell", "Effects", _effects), Line("torch", "Light", _light), Ui.Rule(), _silence, _fullscreen, _lighter, _follow, _botsTalk, _notes);
@@ -85,7 +83,7 @@ internal sealed partial class SettingsWindow : Control {
     var news = Ui.Button("What's new", "QuietButton", () => {
       Close();
       gazette.Open();
-    }, tooltip: "Read the Gazette again");
+    });
     var updates = Ui.Button("Updates", "QuietButton", () => {
       Close();
       if (_parcel == null) {
@@ -93,7 +91,7 @@ internal sealed partial class SettingsWindow : Control {
         _parcel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
       }
       _parcel.Open();
-    }, tooltip: "Whether new versions arrive on their own, and whether all the pieces are there");
+    });
     // On a phone somebody else looks after that.
     updates.Visible = !OS.HasFeature("mobile");
     var done = Ui.Button("Done", "PrimaryButton", Close);

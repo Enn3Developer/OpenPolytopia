@@ -139,7 +139,7 @@ public sealed partial class Postcard : Control {
   /// <param name="path">Where it is, if it has been kept.</param>
   private void Drop(Image card, string path = "") {
     _path = path;
-    (_print.TooltipText, _print.MouseDefaultCursorShape) = path.Length > 0 ? ("Show it in its folder", CursorShape.PointingHand) : ("Paste it wherever you like", CursorShape.Arrow);
+    (_print.TooltipText, _print.MouseDefaultCursorShape) = path.Length > 0 ? ("Show in folder", CursorShape.PointingHand) : ("Paste it anywhere", CursorShape.Arrow);
     // Shown much smaller than it is.
     card.GenerateMipmaps();
     _face.Texture = ImageTexture.CreateFromImage(card);

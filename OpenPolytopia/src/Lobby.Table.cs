@@ -25,8 +25,8 @@ public partial class Lobby {
   /// How large a seat is, so that all of them can be seen: up to how many there are, the card, the head, the piece where
   /// nobody is, the crown, the pencil and the levels of a bot.
   /// </summary>
-  private readonly record struct SeatSize(int Most, float Width, float Head, float Piece, float Crown, float Pencil, float Levels);
-  private static readonly SeatSize[] SEAT_SIZES = [new(4, 186f, 112f, 100f, 34f, 32f, 108f), new(8, 186f, 92f, 78f, 30f, 32f, 108f), new(int.MaxValue, 118f, 58f, 46f, 22f, 25f, 84f)];
+  private readonly record struct SeatSize(int Most, float Width, float Head, float Piece, float Crown, float Pencil, float Levels, float Crest);
+  private static readonly SeatSize[] SEAT_SIZES = [new(4, 186f, 112f, 100f, 34f, 32f, 108f, 27f), new(8, 186f, 92f, 78f, 30f, 32f, 108f, 24f), new(int.MaxValue, 118f, 58f, 46f, 22f, 25f, 84f, 18f)];
 
   private static readonly (string Label, uint Size)[] WORLD_SIZES = [
     ("Tiny (11×11)", 11), ("Small (14×14)", 14), ("Normal (16×16)", 16), ("Large (18×18)", 18), ("Huge (20×20)", 20), ("Giant (24×24)", 24), ("Massive (30×30)", 30),
@@ -88,14 +88,14 @@ public partial class Lobby {
     _tableStatus = Ui.Text("", "Strong").Sized(19).Grow();
     _tableStatus.ClipText = true;
     _addSeatButton = Ui.Button("+ Add Seat", "SmallButton", () => SendRules(seats: 1));
-    _addFriendButton = Ui.Button("+ Add Friend", "SmallButton", () => { if (Table() is { } table) AskFriend(table); }, tooltip: "One of the bots stands up for them");
+    _addFriendButton = Ui.Button("+ Add Friend", "SmallButton", () => { if (Table() is { } table) AskFriend(table); });
     _seats = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore };
     _seats.AddThemeConstantOverride("h_separation", 8);
     _seats.AddThemeConstantOverride("v_separation", 10);
 
     var back = Ui.Button("Back to the lobby", "QuietButton", () => ShowTable(0), "back", "Your seat stays yours");
     var leave = Ui.Button("Leave the table", "QuietButton", () => { if (Table() is { } table) _network.LeaveLobby(table.Id); }, "close");
-    _aloneCheck = new CheckBox { Text = "Start without me", TooltipText = "As soon as every seat is taken and everybody is ready, even if you are not here", FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand };
+    _aloneCheck = new CheckBox { Text = "Start without me", TooltipText = "Once everybody is ready", FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand };
     _aloneCheck.Toggled += on => { if (!_reading && Table() is { } table) _network.SetReady(table.Id, on); };
     _readyButton = Ui.Toggle("I'm ready", "PrimaryButton", ready => { if (Table() is { } table) _network.SetReady(table.Id, ready); }, "check");
     _startButton = Ui.TokenButton("Start match", "PrimaryButton", "map", 30, () => { if (Table() is { } table) _network.StartLobby(table.Id); });
@@ -217,7 +217,7 @@ public partial class Lobby {
 
   private void ShowSeats(LobbyData table, bool decides) {
     // Whoever is choosing something on a card would lose it if the cards were made again for no reason.
-    var state = string.Join("|", table.Players.Select(p => $"{p.PlayerId} {p.Name} {p.Tribe} {p.Ready} {p.TeamId} {p.BotDifficulty} {p.Online}")) + $"|{table.MaxPlayers} {decides} {table.Host?.PlayerId} {table.Starting} {table.Teams} {table.TribeDraftMode}";
+    var state = string.Join("|", table.Players.Select(p => $"{p.PlayerId} {p.Name} {p.Tribe} {p.Ready} {p.TeamId} {p.BotDifficulty} {p.Online} {p.Paint} {p.Kit.GetHashCode()}")) + $"|{table.MaxPlayers} {decides} {table.Host?.PlayerId} {table.Starting} {table.Teams} {table.TribeDraftMode}";
     if (state == _seatsOnShow) return;
     _seatsOnShow = state;
     Ui.Clear(_seats);
@@ -241,19 +241,25 @@ public partial class Lobby {
       if (size.Pencil < 30f) change.AddThemeConstantOverride("icon_max_width", 13);
       head.AddChild(change);
     }
+    head.AddChild(SeatPaint(table, player, !table.Starting && (mine || (decides && (player.IsBot || _network.AtHome))), size.Pencil - 2f));
 
     var name = Ui.Text(player.Name, "Strong", align: HorizontalAlignment.Center);
     name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
     Control state = decides && player.IsBot ? BotLevels(table, player, size.Levels) : Ui.Text(StateOf(table, player), "Pill", player.Ready ? UiTheme.Success : UiTheme.InkSoft, HorizontalAlignment.Center);
     if (decides) state.CustomMinimumSize = state.CustomMinimumSize with { Y = LEVELS_HEIGHT };
-    var words = Ui.Column(2, Spacer(0f), head, name, state);
+    // Next to their coat of arms.
+    var crest = Ui.Picture(Crests.Picture(player.Kit, color), size.Crest, size.Crest);
+    name.ClipText = true;
+    var sign = Ui.Row(4, crest, name);
+    name.CustomMinimumSize = new Vector2(Mathf.Min(name.GetThemeFont("font").GetStringSize(player.Name, fontSize: name.GetThemeFontSize("font_size")).X + 2f, size.Width - size.Crest - 26f), 0f);
+    var words = Ui.Column(2, Spacer(0f), head, sign.Centered(), state);
     if (table.Teams > 0) words.AddChild(TeamSign(table, player, !table.Starting && (mine || decides)));
     var seat = Ui.Panel(mine ? "InsetMine" : "Inset", words);
     seat.CustomMinimumSize = new Vector2(size.Width, 0f);
     seat.TooltipText = $"{player.Name}, {TribeName(player.Tribe)}" + (player.IsBot ? $"\n{Temperament(player.Name)}" : Past(player));
     if (player == table.Host) {
       var crown = Ui.Token("crown", size.Crown);
-      (crown.MouseFilter, crown.TooltipText) = (MouseFilterEnum.Pass, "Decides about the match");
+      (crown.MouseFilter, crown.TooltipText) = (MouseFilterEnum.Pass, "The host");
       seat.AddChild(Corner(crown, SizeFlags.ShrinkBegin, SizeFlags.ShrinkBegin));
     }
     if (decides && !mine) seat.AddChild(Corner(Ui.IconButton("close", () => FreeUp(table, player), player.IsBot ? "Take the bot away" : "Give this seat to somebody else"), SizeFlags.ShrinkEnd, SizeFlags.ShrinkBegin));
@@ -265,7 +271,6 @@ public partial class Lobby {
 
   private OptionButton BotLevels(LobbyData table, LobbyPlayerData bot, float width) {
     var levels = Options(BOTS, o => (o.Label, o.Difficulty));
-    levels.TooltipText = "How good this bot is";
     (levels.FitToLongestItem, levels.CustomMinimumSize, levels.SizeFlagsHorizontal) = (false, new Vector2(width, LEVELS_HEIGHT), SizeFlags.ShrinkCenter);
     var narrow = width < 100f;
     levels.AddThemeFontSizeOverride("font_size", narrow ? 12 : 15);
@@ -284,7 +289,7 @@ public partial class Lobby {
       var next = (byte)((player.TeamId % table.Teams) + 1);
       if (player.PlayerId == _network.PlayerId) _network.SetTeam(table.Id, next);
       else ChangeSeat(table, player, seat => seat.TeamId = next);
-    }, tooltip: canChange ? "Click for the next team" : null);
+    });
     var color = player.TeamId == 0 ? UiTheme.PaperEdge : BoardRenderer.TeamColor(player.TeamId).Darkened(0.12f);
     foreach (var state in (string[])["normal", "hover", "pressed", "disabled"]) sign.AddThemeStyleboxOverride(state, UiTheme.Sign(state == "hover" ? color.Lightened(0.12f) : color));
     foreach (var state in (string[])["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color"]) sign.AddThemeColorOverride(state, Colors.White);
@@ -298,7 +303,7 @@ public partial class Lobby {
     Control words = decides
       ? Ui.Button("+ Add Bot", "SmallPrimaryButton", () => _network.AddBot(table.Id, Settings.Instance?.BotDifficulty ?? 2)).Centered()
       : Ui.Text("Free seat", "Caption", UiTheme.InkFaint, HorizontalAlignment.Center);
-    if (decides && _network.AtHome) words = Ui.Column(6, words, Ui.Button("+ Add Friend", "SmallButton", () => AskFriend(table), tooltip: "Somebody who plays at this computer, one turn each").Centered());
+    if (decides && _network.AtHome) words = Ui.Column(6, words, Ui.Button("+ Add Friend", "SmallButton", () => AskFriend(table)).Centered());
     var seat = Ui.Panel("Inset", Ui.Column(8, Spacer(0f), meeple.Centered(), words));
     seat.CustomMinimumSize = new Vector2(size.Width, size.Head + 72f);
     seat.SelfModulate = new Color(1f, 1f, 1f, 0.5f);
@@ -354,18 +359,19 @@ public partial class Lobby {
       };
     }
     _aim = Ui.Text("", "Caption");
-    _seedInput = new LineEdit { PlaceholderText = "Random", MaxLength = 11, TooltipText = "The same number makes the same map" };
+    _seedInput = new LineEdit { PlaceholderText = "Random", MaxLength = 11, TooltipText = "Same number, same map" };
     _seedInput.TextSubmitted += _ => _seedInput.ReleaseFocus();
     _seedInput.FocusExited += () => SendRules();
     _fogCheck = Check("Fog", "The map is hidden until somebody explores it");
     _spectatorsCheck = Check("Spectators", "Other players can watch the match");
     foreach (var check in (CheckBox[])[_fogCheck, _spectatorsCheck]) check.Toggled += _ => SendRules();
 
+    _houseButton = Ui.Button("", "SmallButton", () => _house.Visible = true);
     _moreOptions = Ui.Column(8, Field("Tribes", _draftModeButton), Field("Seed", _seedInput), Ui.Row(18, Spacer(FIELD_LABEL - 6f), _fogCheck, _spectatorsCheck));
     _moreOptions.Visible = false;
     var more = Ui.Toggle("More options", "QuietButton", open => _moreOptions.Visible = open, "chevron");
     more.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
-    _choices = Ui.Column(8, Field("Map", _mapTypeButton), Field("Size", _worldSizeButton), Field("Mode", _gameModeButton), Ui.Row(12, Spacer(FIELD_LABEL), _aim), Field("Turns", _timerButton), Field("Teams", _teamsButton), more, _moreOptions);
+    _choices = Ui.Column(8, Field("Map", _mapTypeButton), Field("Size", _worldSizeButton), Field("Mode", _gameModeButton), Ui.Row(12, Spacer(FIELD_LABEL), _aim), Field("Turns", _timerButton), Field("Teams", _teamsButton), Field("Rules", _houseButton), more, _moreOptions);
     _facts = Ui.Column(9);
     _tableSide = Ui.Sheet("The match", Ui.Scroll(Ui.Column(10, _mapPreview, _choices, _facts)).Tall()).Tall();
     (_tableSide.Visible, _tableSide.CustomMinimumSize) = (false, new Vector2(SIDE_WIDTH, 0f));
@@ -396,6 +402,8 @@ public partial class Lobby {
     SelectById(_draftModeButton, table.TribeDraftMode);
     if (!_seedInput.HasFocus()) _seedInput.Text = table.MapSeed == 0 ? "" : $"{table.MapSeed}";
     (_fogCheck.ButtonPressed, _spectatorsCheck.ButtonPressed) = (table.FogEnabled, table.AllowSpectators);
+    _houseRules = table.House;
+    ShowHouse();
     _aim.Text = AimOf(table.GameMode);
     // Sizes that would leave somebody standing.
     for (var i = 0; i < WORLD_SIZES.Length; i++) _worldSizeButton.SetItemDisabled(i, LobbyRules.MaxPlayersFor(WORLD_SIZES[i].Size) < table.PlayersCount);
@@ -413,6 +421,7 @@ public partial class Lobby {
     Fact("Map", $"{MapTypeName(table.MapType)} {table.WorldSize}×{table.WorldSize}");
     Fact("Mode", $"{GameModeName(table.GameMode)}. {AimOf(table.GameMode)}");
     Fact("Turns", TimerName(table));
+    if (table.House != HouseRules.None) Fact("House rules", string.Join(", ", NamesOf(table.House)));
     if (table.Teams > 0) Fact("Teams", TEAMS.First(teams => teams.Count == table.Teams).Label);
     if (table.TribeDraftMode != DRAFT_FREE) Fact("Tribes", DRAFTS.First(draft => draft.Mode == table.TribeDraftMode).Label);
     if (table.MapSeed != 0) Fact("Seed", $"{table.MapSeed}");
@@ -438,6 +447,7 @@ public partial class Lobby {
       MapSeed = int.TryParse(_seedInput.Text.Trim(), out var seed) ? seed : 0,
       FogEnabled = _fogCheck.ButtonPressed,
       AllowSpectators = _spectatorsCheck.ButtonPressed,
+      House = (uint)_houseRules,
     };
     Settings.Instance?.KeepTable(rules);
     _network.ChangeLobby(rules);
