@@ -94,8 +94,8 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
   public void TestNewMedalsFallOnTheirPegOneAtATime() => WithShelf((shelf, spot) => {
     shelf.Show(new MedalsPacket { Medals = [Earned(Medal.OutOfTheBox), Earned(Medal.Quack, isNew: true), Earned(Medal.HomeByDinner, isNew: true)], Matches = 3 });
     (shelf.Count, shelf.IsBusy, shelf.IsProcessing()).ShouldBe((3, true, true));
-    spot(Medal.OutOfTheBox).TooltipText.ShouldBe("Out of the Box\nThe lid is off, the pieces are out, and you saw it through. Pull up a chair.\n23 December 2025, in \"Whale, Whale, Whale\"");
-    spot(Medal.HomeByDinner).TooltipText.ShouldContain("within fifteen turns", Case.Sensitive, "It isn't there yet");
+    spot(Medal.OutOfTheBox).TooltipText.ShouldBe("Out of the Box\nThe lid is off, and you saw it through. Pull up a chair.\n23 December 2025, in \"Whale, Whale, Whale\"");
+    spot(Medal.HomeByDinner).TooltipText.ShouldContain("in fifteen turns", Case.Sensitive, "It isn't there yet");
     spot(Medal.Quack).TooltipText.ShouldStartWith("A secret");
 
     var landings = new List<float>();
