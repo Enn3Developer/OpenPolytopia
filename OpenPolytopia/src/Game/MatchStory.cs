@@ -142,7 +142,12 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   public void Tell(TroopTrainedPacket packet) => Apply(packet.Update);
 
   /// <summary>Nobody knows why, but there it is.</summary>
-  public void Tell(LandChangedPacket packet) => Apply(packet.Update);
+  public void Tell(LandChangedPacket packet) {
+    // Whoever has broken it may be out of sight, but ice doesn't just disappear.
+    var ice = SheetsBrokenBy(packet.Update);
+    Apply(packet.Update);
+    board.BreakIce(ice);
+  }
 
   public void Tell(TechResearchedPacket packet) {
     Apply(packet.Update);
@@ -191,7 +196,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
   public void Tell(TileActionAppliedPacket packet) {
     var action = (TileActionKind)packet.Action;
     var knownBefore = state.MyPlayer?.ResearchedTechs ?? [];
-    var ice = action == TileActionKind.BreakIce ? MeltedBy(packet.Update).ConvertAll(tile => board.SheetAt(state, tile)) : [];
+    var ice = SheetsBrokenBy(packet.Update);
     ApplyAt(packet.Position, packet.Update);
 
     // Only what can't be seen is written over the board: coins, mostly. And explosions deserve it.
@@ -220,8 +225,8 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
 
   /// <summary>Water splashes, ice breaks, plants rustle, and everything else is done with a hammer.</summary>
   /// <summary>The ice that isn't there any more after an update. In the replays of old matches it's a single tile, and nobody stands on it.</summary>
-  private List<Vector2I> MeltedBy(GameUpdate update) => [.. update.Tiles.Where(tile => tile.Index < state.Grid.Size * state.Grid.Size && (TileOverlay)tile.Overlay != TileOverlay.Ice)
-    .Select(tile => state.Grid.IndexToGridPosition(tile.Index)).Where(at => state.GetOverlay(at) == TileOverlay.Ice)];
+  private List<BoardRenderer.Sheet> SheetsBrokenBy(GameUpdate update) => [.. update.Tiles.Where(tile => tile.Index < state.Grid.Size * state.Grid.Size && (TileOverlay)tile.Overlay != TileOverlay.Ice)
+    .Select(tile => state.Grid.IndexToGridPosition(tile.Index)).Where(at => state.GetOverlay(at) == TileOverlay.Ice).Select(at => board.SheetAt(state, at))];
 
   private void PlayAction(TileActionKind action) {
     switch (action) {

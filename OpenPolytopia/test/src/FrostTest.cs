@@ -218,10 +218,10 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
   /// </summary>
   [Test]
   public void TestTheIceBreaksAllAroundAUnit() {
-    var (unit, bank, old) = (new Vector2I(4, 6), new Vector2I(5, 7), new Vector2I(1, 7));
+    var (unit, bank, old, far) = (new Vector2I(4, 6), new Vector2I(5, 7), new Vector2I(1, 7), new Vector2I(7, 7));
     _state = NewState();
     var ring = Around(unit).ToList();
-    foreach (var at in (Vector2I[])[.. ring, unit, old]) _overlays[IndexOf(at)] = (byte)TileOverlay.Ice;
+    foreach (var at in (Vector2I[])[.. ring, unit, old, far]) _overlays[IndexOf(at)] = (byte)TileOverlay.Ice;
     _grid.ModifyTile(bank, (ref Tile t) => {
       (t.Owner, t.Building) = ((int)ENEMY, (int)WaterTileBuilding.Other);
       t.SetCustomData(new SiteData { Building = BuildingType.IceBank });
@@ -250,6 +250,8 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
 
       story.Tell(new TileActionAppliedPacket { GameId = 9, PlayerId = ME, Position = old, Action = (uint)TileActionKind.BreakIce, Update = Melt([old]) });
       Sheets().Count.ShouldBe(1);
+      story.Tell(new LandChangedPacket { GameId = 9, Update = Melt([far]) });
+      Sheets().Count.ShouldBe(2, "It can be seen even if nobody can see who has done it");
     }
     finally { board.Free(); }
   }
