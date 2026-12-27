@@ -65,7 +65,7 @@ public sealed class MatchStory {
     switch (news) {
       case TroopMovedPacket packet: Tell(packet); break;
       case CombatPacket packet: Tell(packet); break;
-      case TroopTrainedPacket packet: Apply(packet.Update); break;
+      case TroopTrainedPacket packet: Tell(packet); break;
       case TechResearchedPacket packet: Tell(packet); break;
       case BuildingBuiltPacket packet: Tell(packet); break;
       case CityCapturedPacket packet: Tell(packet); break;
@@ -99,12 +99,18 @@ public sealed class MatchStory {
     // Whoever brings the water along has to get there first.
     if (mover.IsValid() && wasDry && IsFlooded(packet.To)) _board.Tides.Hold(packet.To);
     Walk = _board.Moves.March(way.Count > 0 ? [packet.From, .. way] : [packet.From, packet.To], body);
+    var now = TroopAt(packet.To);
+    _foley.March(swims: (mover.IsValid() && mover.Type.Floats()) || (now.IsValid() && now.Type.Floats()));
 
     // What they have gone through on arrival, tentacles for example.
-    if (!mover.IsValid() || !_state.IsInside(packet.To) || !_state.IsTileExplored(packet.To)) return;
-    var now = _state.Troops[packet.To];
+    if (!mover.IsValid() || !_state.IsTileExplored(packet.To)) return;
     if (!now.IsValid()) _board.Effects.Write(packet.To, $"-{mover.Hp}!", Effects.DAMAGE);
     else if (now.Player == mover.Player && now.Hp < mover.Hp) _board.Effects.Write(packet.To, $"-{mover.Hp - now.Hp}", Effects.DAMAGE);
+  }
+
+  private void Tell(TroopTrainedPacket packet) {
+    Apply(packet.Update);
+    _foley.Train();
   }
 
   private void Tell(CombatPacket packet) {
@@ -120,9 +126,14 @@ public sealed class MatchStory {
     var still = _state.Troops[packet.Target];
     _board.Fights.Strike(packet.From, packet.Target, Lost(defender, packet.DefenderKilled || !still.IsValid() ? packet.DefenderHp : still.Hp),
       Lost(attacker, packet.AttackerHp), packet.DefenderKilled, packet.Roll);
-    if (packet.DefenderKilled || packet.AttackerKilled) _foley.Fall();
 
-    if (!packet.DefenderKilled && defender.IsValid() && still.IsValid() && still.Player != defender.Player) {
+    var isConverted = !packet.DefenderKilled && defender.IsValid() && still.IsValid() && still.Player != defender.Player;
+    if (packet.DefenderKilled || packet.AttackerKilled) _foley.Fall();
+    else if (isConverted) _foley.Convert();
+    else if (!still.IsValid() && _state.IsTileExplored(packet.Target)) _foley.Drench();
+    else _foley.Hit();
+
+    if (isConverted) {
       _board.Effects.Write(packet.Target, Headlines.CONVERTED, UiTheme.Magic);
       Say(_headlines.Converted(still.Player, defender.Player, still.Type), UiTheme.Magic, IsOurs(defender.Player));
     }
@@ -214,6 +225,7 @@ public sealed class MatchStory {
 
   private void Tell(TechResearchedPacket packet) {
     Apply(packet.Update);
+    _foley.Learn();
     Say(_headlines.Researched(packet.PlayerId, packet.TechId), _state.ColorOf(packet.PlayerId));
   }
 
@@ -236,6 +248,7 @@ public sealed class MatchStory {
   private void Tell(TurnStartedPacket packet) {
     var before = new Before(_state, packet.Update);
     _state.ApplyTurnStarted(packet);
+    if (packet.PlayerId != 0 && packet.PlayerId == _state.MyPlayerId) _foley.Call();
     _aftermath.Show(before, packet.Update, default);
   }
 

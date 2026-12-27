@@ -297,6 +297,34 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
     });
   }
 
+  /// <summary>Water is heard when somebody swims, and not when they walk on the ice or fly over it. Whatever nobody could follow isn't heard at all.</summary>
+  [Test]
+  public void TestOnlyWhoSwimsSplashes() {
+    var players = SoundManager.Instance.ShouldNotBeNull().GetChildren().OfType<AudioStreamPlayer>().ToList();
+    var (from, to) = (new Vector2I(4, 4), new Vector2I(5, 4));
+    string? Heard(TroopType type, TroopType? becomes = null, bool isSilent = false) {
+      var table = new Table();
+      (table.Grid[from], table.Grid[to]) = (new Tile(TileKind.Water), new Tile(TileKind.Water));
+      table.Put(from, ENEMY, type);
+      var state = table.State();
+      string? heard = null;
+      WithBoard(state, board => {
+        table.Put(to, ENEMY, becomes ?? type);
+        foreach (var player in players) player.Stream = null;
+        TileUpdate Now(Vector2I at, uint troop) => new() { Index = table.IndexOf(at), Tile = table.Grid[at].Raw, Troop = troop, Overlay = (byte)TileOverlay.Ice };
+        new MatchStory(state, board) { Silent = isSilent }.Tell(new TroopMovedPacket { PlayerId = ENEMY, From = from, To = to, Update = new GameUpdate { Tiles = [Now(from, 0), Now(to, table.Troops[to].Raw)] } });
+        heard = players.Select(player => player.Stream?.ResourcePath.GetFile()).SingleOrDefault(name => name != null);
+      });
+      return heard;
+    }
+    Heard(TroopType.Warrior).ShouldNotBeNull().ShouldStartWith("move");
+    Heard(TroopType.Phychi).ShouldNotBeNull().ShouldStartWith("move");
+    Heard(TroopType.Scout).ShouldNotBeNull().ShouldStartWith("splash");
+    Heard(TroopType.Warrior, becomes: TroopType.Raft).ShouldNotBeNull().ShouldStartWith("splash", customMessage: "It has gone aboard");
+    Heard(TroopType.Raft, becomes: TroopType.Warrior).ShouldNotBeNull().ShouldStartWith("splash", customMessage: "It has come ashore");
+    Heard(TroopType.Scout, isSilent: true).ShouldBeNull();
+  }
+
   [Test]
   public void TestAWholeReplayPlaysOnTheBoard() {
     var table = new Table();

@@ -43,6 +43,25 @@ internal sealed class Foley {
     }
   }
 
+  // What the pieces do ---------------------------------------------------------------------------------------------------------------------
+
+  /// <summary>A piece goes somewhere.</summary>
+  /// <param name="swims">Whether that's through the water.</param>
+  public void March(bool swims) {
+    if (swims) Sounds?.PlaySplash();
+    else Sounds?.PlayMove();
+  }
+
+  public void Train() => Sounds?.PlayTrain();
+  /// <summary>A blow that hurts, one that only leaves a puddle, a song that makes somebody change their mind, and the end of somebody.</summary>
+  public void Hit() => Sounds?.PlayAttack();
+  public void Drench() => Sounds?.PlaySplash();
+  public void Convert() => Sounds?.PlayConvert();
+  public void Fall() {
+    Sounds?.PlayKill();
+    OnShake?.Invoke(0.09f, 0.18f);
+  }
+
   // What somebody does -----------------------------------------------------------------------------------------------------------------
 
   /// <summary>Water splashes, ice breaks, plants rustle, and everything else is done with a hammer.</summary>
@@ -80,6 +99,14 @@ internal sealed class Foley {
     }
   }
 
+  public void Learn() => Sounds?.PlayTech();
+  public void Conquer() {
+    Sounds?.PlayCapture();
+    OnShake?.Invoke(0.11f, 0.22f);
+  }
+  /// <summary>It's the player's turn.</summary>
+  public void Call() => Sounds?.PlayYourTurn();
+
   // What becomes of it -----------------------------------------------------------------------------------------------------------------
 
   /// <summary>Something has become better than it was.</summary>
@@ -87,7 +114,4 @@ internal sealed class Foley {
   /// <summary>Something old has come to light.</summary>
   public void Discover() => Sounds?.PlayRuin();
   public void DropParcel() => Sounds?.PlayKnock(1f, 0.7f);
-  /// <summary>Somebody falls, and a city falls.</summary>
-  public void Fall() => OnShake?.Invoke(0.09f, 0.18f);
-  public void Conquer() => OnShake?.Invoke(0.11f, 0.22f);
 }

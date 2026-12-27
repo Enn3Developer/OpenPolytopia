@@ -66,7 +66,7 @@ public partial class MatchScreen {
 
   private void Tell(IPacket news, bool isQuiet) {
     if (!_told.TryGetValue(news.GetType(), out var happens)) return;
-    if (!isQuiet) SoundManager.Instance?.Hear(news);
+    _story.Silent = isQuiet;
     Commander.Around(news, () => happens(news));
   }
 

@@ -65,7 +65,6 @@ public partial class MatchScreen : Node3D {
     ConnectTheBoard();
     ConnectTheHud();
     Listen();
-    SoundManager.Instance?.Listen(_session);
     MusicPlayer.Instance?.Welcome((_session.Match.State?.Players ?? []).OrderByDescending(player => player.AccountId == _session.PlayerId).Select(player => (TribeType)player.Tribe));
     MusicPlayer.Instance?.Play(Mood.Match);
     foreach (var layer in (Node[])[Couch, _photographer]) AddChild(layer);
@@ -85,7 +84,6 @@ public partial class MatchScreen : Node3D {
   public override void _ExitTree() {
     base._ExitTree();
     _ears.Dispose();
-    SoundManager.Instance?.StopListening();
   }
 
   public override void _Process(double delta) {
@@ -128,7 +126,10 @@ public partial class MatchScreen : Node3D {
   private void ConnectTheHud() {
     Commander.Changed += Refresh;
     Commander.HasDoubts += Hud.Turn.Ask;
-    Commander.Refused += reason => Hud.ShowToast(ActionWords.WhyNot(reason), UiTheme.Danger);
+    Commander.Refused += reason => {
+      SoundManager.Instance?.PlayError();
+      Hud.ShowToast(ActionWords.WhyNot(reason), UiTheme.Danger);
+    };
     Commander.Done += () => {
       // A click that had to wait for this counts now.
       if (Commander.TakeNextClick(Selection.Tile) is { } tile && !Hud.IsModalOpen) Click(tile, isAimed: true);

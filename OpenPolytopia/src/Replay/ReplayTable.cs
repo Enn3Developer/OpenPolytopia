@@ -64,7 +64,6 @@ internal sealed partial class ReplayTable : Node3D {
   }
 
   public void Tell(ReplayFrame frame) {
-    if (IsClear) MakeNoise(frame);
     if (frame.ToPacket(State.GameId) is { } news) {
       _story.Tell(news);
       return;
@@ -74,16 +73,4 @@ internal sealed partial class ReplayTable : Node3D {
   }
 
   public void Celebrate(uint winner) => _board.Endings.Celebrate(State, winner);
-
-  private void MakeNoise(ReplayFrame frame) {
-    if (SoundManager.Instance is not { } sounds) return;
-    switch (frame.Event) {
-      case ReplayEvent.Move when State.IsInside(frame.From) && State.Troops[frame.From].Type.Floats(): sounds.PlaySplash(); break;
-      case ReplayEvent.Move: sounds.PlayMove(); break;
-      case ReplayEvent.Fight: sounds.PlayAttack(); break;
-      case ReplayEvent.Train: sounds.PlayTrain(); break;
-      case ReplayEvent.Research: sounds.PlayTech(); break;
-      case ReplayEvent.Capture: sounds.PlayCapture(); break;
-    }
-  }
 }
