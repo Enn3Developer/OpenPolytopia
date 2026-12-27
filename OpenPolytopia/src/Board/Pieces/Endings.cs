@@ -87,7 +87,7 @@ internal sealed class Endings(BoardRenderer board) : BoardPart(board) {
     float Far(Vector2I pos) => ((Vector2)(pos - home)).Length();
     var step = Mathf.Min(NEXT_HOP, ALL_HOPS / Mathf.Max(1f, happy.Count > 0 ? happy.Max(piece => Far(piece.Key)) : 1f));
     foreach (var (pos, piece) in happy) {
-      var floats = Moves.Glides(piece);
+      var floats = Stride.Glides(piece);
       Act.Cheer(() => Pieces.All.TryGetValue(pos, out var now) && IsInstanceValid(now.Figure) ? now.Figure : null, state.KitOf(piece.Look.Player).Cheer, after + (step * Far(pos)), floats ? 0.35f : 1f);
     }
     IMatch match = state;

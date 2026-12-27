@@ -67,42 +67,37 @@ internal sealed class Markers(BoardRenderer board, Node3D root, Node3D hoverRoot
     if (selectedCity != 0) OutlineTerritory(state, selectedCity);
 
     var selected = selectedTile is { } at && state.IsInside(at) ? state.Troops[at] : default;
-    var naval = selected.IsValid() && selected.Type.Floats();
-    var converts = selected.IsValid() && state.Troops[selected.Type].Skills.HasSkill(Skill.Convert);
-
-    if (selectedTile is { } sel && state.IsInside(sel)) {
-      Lay("markers/select", "select", GOLD, Sight.TileTop(state, sel), sel);
-    }
-
-    foreach (var pos in reachableTiles) {
-      if (!state.IsInside(pos)) continue;
-      var tile = state.Grid[pos];
-      var place = Sight.StandingPlace(state, pos, naval);
-      if (selected.IsValid() && state.EmbarksAt((int)selected.Player, selected.Type, pos)) {
-        Lay("markers/embark", "move", _embarkColor, Sight.StandingPlace(state, pos, naval: true), pos);
-      }
-      else {
-        Lay("markers/move", "move", naval && TroopMovement.IsLanding(tile, state.GetOverlay(pos)) ? _disembarkColor : _moveColor, place, pos);
-      }
-    }
-
-    foreach (var target in attackTargets) {
-      if (!state.IsInside(target.Position)) continue;
-      var place = Sight.StandingPlace(state, target.Position);
-      if (target.Drenches) {
-        Lay("markers/drench", "still", _waterColor, place, target.Position);
-      }
-      else if (IsInfiltration(state, selected)) {
-        Lay("markers/infiltrate", "dagger", _magicColor, Sight.TileTop(state, target.Position), target.Position);
-      }
-      else {
-        Lay(converts ? "markers/convert" : "markers/attack", "target", converts ? _magicColor : _attackColor, place, target.Position);
-      }
-    }
-
+    if (selectedTile is { } sel && state.IsInside(sel)) Lay("markers/select", "select", GOLD, Sight.TileTop(state, sel), sel);
+    foreach (var pos in reachableTiles.Where(state.IsInside)) MarkWay(state, selected, pos);
+    foreach (var target in attackTargets.Where(target => state.IsInside(target.Position))) MarkTarget(state, selected, target.Position, target.Drenches);
     if (threat == null) return;
-    foreach (var pos in threat.Reach) Lay("markers/move", "move", _threatColor, Sight.StandingPlace(state, pos, naval), pos);
-    foreach (var pos in threat.Targets) Lay(converts ? "markers/convert" : "markers/attack", "target", converts ? _magicColor : _attackColor, Sight.StandingPlace(state, pos), pos);
+    foreach (var pos in threat.Reach) Lay("markers/move", "move", _threatColor, Sight.StandingPlace(state, pos, Swims(selected)), pos);
+    foreach (var pos in threat.Targets) MarkBlow(state, selected, pos);
+  }
+
+  private static bool Swims(TroopData unit) => unit.IsValid() && unit.Type.Floats();
+  private static bool Can(ClientGameState state, TroopData unit, Skill skill) => unit.IsValid() && state.Troops[unit.Type].Skills.HasSkill(skill);
+
+  /// <summary>Where a unit can go: aboard, ashore, or just there.</summary>
+  private void MarkWay(ClientGameState state, TroopData unit, Vector2I pos) {
+    if (unit.IsValid() && state.EmbarksAt((int)unit.Player, unit.Type, pos)) {
+      Lay("markers/embark", "move", _embarkColor, Sight.StandingPlace(state, pos, naval: true), pos);
+      return;
+    }
+    var landsThere = Swims(unit) && TroopMovement.IsLanding(state.Grid[pos], state.GetOverlay(pos));
+    Lay("markers/move", "move", landsThere ? _disembarkColor : _moveColor, Sight.StandingPlace(state, pos, Swims(unit)), pos);
+  }
+
+  /// <summary>What a unit can do to a tile. Agents slip into enemy cities instead of attacking them.</summary>
+  private void MarkTarget(ClientGameState state, TroopData unit, Vector2I pos, bool drenches) {
+    if (drenches) Lay("markers/drench", "still", _waterColor, Sight.StandingPlace(state, pos), pos);
+    else if (Can(state, unit, Skill.Infiltrate)) Lay("markers/infiltrate", "dagger", _magicColor, Sight.TileTop(state, pos), pos);
+    else MarkBlow(state, unit, pos);
+  }
+
+  private void MarkBlow(ClientGameState state, TroopData unit, Vector2I pos) {
+    var (model, color) = Can(state, unit, Skill.Convert) ? ("markers/convert", _magicColor) : ("markers/attack", _attackColor);
+    Lay(model, "target", color, Sight.StandingPlace(state, pos), pos);
   }
 
   /// <summary>Shows which pieces have something to do. Whoever isn't among them any more has done it, or doesn't have to.</summary>
@@ -135,7 +130,7 @@ internal sealed class Markers(BoardRenderer board, Node3D root, Node3D hoverRoot
 
     var from = _selectedTile is { } sel && state.IsInside(sel) ? sel : (Vector2I?)null;
     var attacker = from is { } a ? state.Troops[a] : default;
-    if (IsInfiltration(state, attacker)) {
+    if (Can(state, attacker, Skill.Infiltrate)) {
       Forecast(state, info.Position, "Infiltrate", UiTheme.Magic);
       return;
     }
@@ -154,10 +149,6 @@ internal sealed class Markers(BoardRenderer board, Node3D root, Node3D hoverRoot
 
   private void Forecast(ClientGameState state, Vector2I pos, string text, Color color) =>
     Badges.Forecast(pos, Sight.StandingPlace(state, pos) + new Vector3(0f, Pieces.TopOf(state, pos) + 0.12f, 0f), text, color);
-
-  /// <summary>Agents slip into enemy cities instead of attacking them.</summary>
-  private static bool IsInfiltration(ClientGameState state, TroopData attacker) =>
-    attacker.IsValid() && state.Troops[attacker.Type].Skills.HasSkill(Skill.Infiltrate);
 
   public void Lay(string model, string motion, Color color, Vector3 place, Vector2I tile) {
     var marker = Models[model].Place(color, material: Materials.Marker(motion), castShadow: false);

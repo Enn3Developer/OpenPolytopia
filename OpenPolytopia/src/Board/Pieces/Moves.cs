@@ -16,9 +16,6 @@ internal sealed class Moves(BoardRenderer board) : BoardPart(board) {
   public const float HOP_TIME = 0.17f;
   public const float HOP_HEIGHT = 0.24f;
 
-  /// <summary>Further than to any of the tiles around.</summary>
-  private const float OVER_A_FRIEND = 1.5f;
-
   /// <summary>How many times faster somebody walks who has an enemy waiting for them.</summary>
   private const float HURRY = 3f;
 
@@ -51,7 +48,7 @@ internal sealed class Moves(BoardRenderer board) : BoardPart(board) {
     var (last, stops, ways) = (from, new List<Vector3> { start }, new List<float>());
     for (var i = 1; i < path.Count; i++) {
       // Whoever walks jumps over the friends on the way.
-      if (path[i] != to && !Glides(piece) && Pieces.All.ContainsKey(path[i])) continue;
+      if (path[i] != to && !Stride.Glides(piece) && Pieces.All.ContainsKey(path[i])) continue;
       stops.Add(path[i] == to ? Sight.StandingPlace(State, to) : Sight.StandingPlace(State, path[i], naval));
       ways.Add(YawTowards(Compass.Towards(last, path[i])));
       last = path[i];
@@ -69,77 +66,43 @@ internal sealed class Moves(BoardRenderer board) : BoardPart(board) {
   /// </summary>
   public float Travel(Piece piece, List<Vector3> stops, List<float> ways, float yaw) {
     var leaps = 0f;
-    for (var i = 0; i < stops.Count - 1; i++) leaps += Mathf.Max(1f, stops[i].DistanceTo(stops[i + 1]) * 0.75f);
-    var time = HOP_TIME * leaps * (Glides(piece) ? 1.35f : Crawls(piece) ? 2f : Gait.Of(piece.Look.Type, piece.Look.Edition).Over(leaps));
+    for (var i = 0; i < stops.Count - 1; i++) leaps += Stride.LeapsFrom(stops[i], stops[i + 1]);
+    var time = HOP_TIME * leaps * (Stride.Glides(piece) ? 1.35f : Stride.Crawls(piece) ? 2f : Gait.Of(piece.Look.Type, piece.Look.Edition).Over(leaps));
     Dials.ShowAtOnce(piece);
     Go(piece, new Journey(stops, ways, yaw, time));
     return time;
   }
 
-  public static bool Glides(Piece piece) => piece.Look.Type.Floats() || piece.Look.Type.Flies();
-  private static bool Crawls(Piece piece) => piece.Look.Type is TroopType.Centipede or TroopType.Segment;
-
   /// <summary>Sends a piece on its way, or goes on with it from where it is.</summary>
   public void Go(Piece piece, Journey journey) {
-    var (root, pivot, figure) = (piece.Root, piece.Pivot, piece.Figure);
-    var (stops, ways, yaw, steps, end) = (journey.Stops, journey.Ways, journey.Yaw, journey.Ways.Count, journey.Stops[^1]);
-    var (glides, crawls, gait) = (Glides(piece), Crawls(piece), Gait.Of(piece.Look.Type, piece.Look.Edition));
-    var isSteady = !glides && !crawls && !gait.Floats;
-    float WayAfter(float passed) => steps * (isSteady ? passed / journey.Time : 0.5f - (0.5f * Mathf.Cos(Mathf.Pi * passed / journey.Time)));
-    var foot = gait.Foot(WayAfter(journey.Now.Time), steps);
     // The tile that it leaves may be shaking.
-    root.Basis = Basis.Identity;
+    piece.Root.Basis = Basis.Identity;
     foreach (var before in (Journey?[])[piece.Journey, journey]) before?.Tween?.Kill();
     piece.Journey = journey;
-    if (piece.Foam is { } foam) foam.Visible = false;
-    if (piece.Cover is { } cover) cover.Visible = false;
+    foreach (var part in (Node3D?[])[piece.Foam, piece.Cover]) if (part != null) part.Visible = false;
 
-    void Pass(float passed) {
-      var t = WayAfter(passed);
-      var i = Math.Min((int)t, steps - 1);
-      var step = t - i;
-      var pose = gait.At(t, steps);
-      var place = glides || (gait.Floats && !crawls)
-        ? stops[i].CubicInterpolate(stops[i + 1], stops[Math.Max(0, i - 1)], stops[Math.Min(steps, i + 2)], step)
-        : stops[i].Lerp(stops[i + 1], crawls ? step : pose.Along);
-      if (crawls) figure.Rotation = new Vector3(0f, Mathf.Sin(step * Mathf.Tau) * 0.12f, 0f);
-      else if (!glides) {
-        // The longer the leap, the higher; and over a friend everybody has to jump. Whoever floats stays as high as they are.
-        var far = stops[i].DistanceTo(stops[i + 1]);
-        var leap = Mathf.Max(1f, far * 0.75f);
-        place.Y += Mathf.Max(pose.Height * (gait.Floats ? 1f : leap), far > OVER_A_FRIEND ? 4f * step * (1f - step) * leap : 0f) * HOP_HEIGHT;
-        figure.Rotation = pose.Turn;
-        if (gait.Spring > 0f) figure.Scale = pose.Shape * PIECE_SIZE;
-        if (gait.IsHeavy && gait.Foot(t, steps) is var now && now != foot) {
-          foot = now;
-          Effects.Puff(stops[i].Lerp(stops[i + 1], pose.Along), 3, 0.45f);
-        }
-      }
-      root.Position = place;
-      pivot.Rotation = new Vector3(0f, Mathf.LerpAngle(i == 0 ? yaw : ways[i - 1], ways[i], Mathf.Min(1f, step * 2.5f)), 0f);
-      journey.Now = (passed, place);
-    }
-
-    Pass(journey.Now.Time);
-    var tween = journey.Tween = Effects.Animate(root);
+    var stride = new Stride(piece, journey, Effects);
+    stride.Pass(journey.Now.Time);
+    var tween = journey.Tween = Effects.Animate(piece.Root);
     tween.SetSpeedScale(Board.Pace * journey.Haste);
-    tween.TweenMethod(Callable.From<float>(Pass), journey.Now.Time, journey.Time, journey.Time - journey.Now.Time);
-    tween.TweenCallback(Callable.From(() => {
-      figure.Rotation = Vector3.Zero;
-      if (gait.Spring > 0f && !glides && !crawls) figure.Scale = Vector3.One * PIECE_SIZE;
-      piece.Journey = null;
-      // Whoever goes on from here in a moment doesn't settle down.
-      if (end.IsEqualApprox(piece.Look.Place)) {
-        if (piece.Foam is { } ring) ring.Visible = true;
-        Unfold(piece);
-      }
-      Turn(piece, ways[^1]);
-      if (!crawls) {
-        if (piece.Look.Wades) Effects.Splash(end, 6, 0.6f);
-        else if (!glides && !gait.Floats) Effects.Puff(end, gait.IsHeavy ? 8 : 5, gait.IsHeavy ? 0.75f : 0.55f);
-        if (glides || !gait.Floats) Squash(figure);
-      }
-    }));
+    tween.TweenMethod(Callable.From<float>(stride.Pass), journey.Now.Time, journey.Time, journey.Time - journey.Now.Time);
+    tween.TweenCallback(Callable.From(() => Arrive(piece, journey, stride)));
+  }
+
+  private void Arrive(Piece piece, Journey journey, Stride stride) {
+    var end = journey.Stops[^1];
+    stride.Stand();
+    piece.Journey = null;
+    // Whoever goes on from here in a moment doesn't settle down.
+    if (end.IsEqualApprox(piece.Look.Place)) {
+      if (piece.Foam is { } ring) ring.Visible = true;
+      Unfold(piece);
+    }
+    Turn(piece, journey.Ways[^1]);
+    if (Stride.Crawls(piece)) return;
+    if (piece.Look.Wades) Effects.Splash(end, 6, 0.6f);
+    else if (stride.Walks && !stride.Gait.Floats) Effects.Puff(end, stride.Gait.IsHeavy ? 8 : 5, stride.Gait.IsHeavy ? 0.75f : 0.55f);
+    if (!stride.Walks || !stride.Gait.Floats) Squash(piece.Figure);
   }
 
   /// <summary>Somebody who is still on the way has something to do when they get there. Returns how much longer it takes them.</summary>

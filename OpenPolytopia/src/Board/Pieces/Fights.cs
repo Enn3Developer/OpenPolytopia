@@ -19,6 +19,20 @@ internal sealed class Fights(BoardRenderer board) : BoardPart(board) {
   /// <summary>How much later everybody goes off than whoever has set them off.</summary>
   private const float NEXT_BANG = 0.13f;
 
+  /// <summary>Everybody who takes part in a fight, as they are on the board after it.</summary>
+  /// <param name="From">Where the blow comes from.</param>
+  /// <param name="Target">Where it goes.</param>
+  /// <param name="Attacker">Who has struck, if they are still there.</param>
+  /// <param name="Striker">What moves on the board to strike: a piece, or the ghost of one.</param>
+  /// <param name="Victim">The ghost of whoever has lost.</param>
+  /// <param name="Advanced">Whether the winner has taken the place of the loser.</param>
+  /// <param name="Start">Where the striker stands before it.</param>
+  /// <param name="Goal">Where the other one does.</param>
+  /// <param name="Paint">What chips off whoever is struck.</param>
+  private sealed record Duel(Vector2I From, Vector2I Target, Piece? Attacker, Node3D? Striker, Node3D? Victim, bool Advanced, Vector3 Start, Vector3 Goal, Color Paint) {
+    public int Range { get; } = Distance(From, Target);
+  }
+
   /// <param name="from">Who strikes.</param>
   /// <param name="target">Who is struck.</param>
   /// <param name="damageToDefender">What it costs one of them.</param>
@@ -26,78 +40,82 @@ internal sealed class Fights(BoardRenderer board) : BoardPart(board) {
   /// <param name="defenderKilled">Whether that was the end.</param>
   /// <param name="roll">What it says on the die, 0 where nobody rolls one.</param>
   public void Strike(Vector2I from, Vector2I target, uint damageToDefender, uint damageToAttacker, bool defenderKilled, int roll = 0) {
-
-    // The refresh already happened: whoever lost is gone, and the winner may stand on the tile it conquered, as something else if it has
-    // left its ship for that.
-    var advanced = defenderKilled && Pieces.Fallen.ContainsKey(target) &&
-      Pieces.Fallen.TryGetValue(from, out var left) && Pieces.All.TryGetValue(target, out var winner) && left.Player == winner.Look.Player;
-    var attacker = Pieces.All.GetValueOrDefault(advanced ? target : from);
-    var attackerDied = attacker == null && Pieces.Fallen.ContainsKey(from);
-    // Both sides look each other in the eye.
-    var (strike, answer) = (YawTowards(Compass.Towards(from, target)), YawTowards(Compass.Towards(target, from)));
-    var striker = attacker?.Root ?? (attackerDied ? Ghost(from, strike) : null);
-    var victim = defenderKilled && Pieces.Fallen.ContainsKey(target) ? Ghost(target, answer) : null;
-    // Whoever has been sent into a fight before getting anywhere gets there first.
-    var late = attacker == null ? 0f : Moves.Hurry(attacker, advanced ? Pieces.OnTheWay.GetValueOrDefault(from) : attacker.Journey);
-    if (advanced && late == 0f) Moves.Turn(attacker!, Pieces.Fallen[from].Yaw);
-
-    var type = attacker?.Look.Type ?? (Pieces.Fallen.TryGetValue(from, out var dead) ? dead.Type : TroopType.Warrior);
-    var victimColor = Board.ColorOf(
-      Pieces.Fallen.TryGetValue(target, out var lost) ? lost.Player : Pieces.All.TryGetValue(target, out var standing) ? standing.Look.Player : 0u);
-    var start = advanced ? Pieces.Fallen[from].Place : attacker?.Look.Place ?? Sight.StandingPlace(State, from);
-    var goal = victim?.Position ?? Sight.StandingPlace(State, target);
-    if (advanced && late == 0f && striker != null) striker.Position = start;
-
+    var (duel, late) = Cast(from, target, defenderKilled);
     var tween = Effects.Animate();
     // First the die, then the blow.
     if (roll > 0 && !Board.IsTooFast) {
-      // Next to the two of them, on the side of whoever is looking.
-      var aside = (goal - start).Cross(Vector3.Up).Normalized();
-      if (aside.X + aside.Z < 0f) aside = -aside;
-      RollDie(start.Lerp(goal, 0.5f) + (aside * 0.85f), roll);
+      RollDie(duel, roll);
       late += DIE_TIME;
     }
     if (late > 0f) tween.TweenInterval(late);
-    if (Distance(from, target) > 1) {
-      var missile = Models[MissileModel(type)].Place(Board.ColorOf(attacker?.Look.Player ?? 0u), castShadow: true);
-      Shoot(tween, missile, type, start + new Vector3(0f, 0.42f, 0f), goal + new Vector3(0f, 0.32f, 0f), Distance(from, target));
+    if (duel.Range > 1) Shoot(tween, duel);
+    else if (duel.Striker != null) {
+      var reach = duel.Start.Lerp(duel.Goal, 0.42f) + new Vector3(0f, 0.12f, 0f);
+      tween.TweenProperty(duel.Striker, "position", reach, 0.10f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.In);
     }
-    else if (striker != null) {
-      var reach = start.Lerp(goal, 0.42f) + new Vector3(0f, 0.12f, 0f);
-      tween.TweenProperty(striker, "position", reach, 0.10f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.In);
-    }
-
     tween.TweenCallback(Callable.From(() => {
-      if (!advanced) Tides.LetIn(target);
-      if (victim != null) Topple(victim, goal - start);
-      else Hurt(target);
-      // Whoever aims at the ground only gets it wet.
-      if (victim == null && !Pieces.All.ContainsKey(target)) Effects.Splash(goal + new Vector3(0f, 0.08f, 0f), 12, 1.1f);
-      else Effects.Chips(goal + new Vector3(0f, 0.30f, 0f), victimColor, defenderKilled ? 12 : 5, 0.8f);
+      Land(duel, defenderKilled);
       if (roll == House.MISS) Effects.Write(target, "Whiff!", Colors.White);
       if (damageToDefender > 0) Effects.Write(target, defenderKilled ? $"-{damageToDefender}!" : $"-{damageToDefender}", Effects.DAMAGE);
       if (damageToAttacker > 0) Effects.Write(from, $"-{damageToAttacker}", _retaliationColor);
     }));
+    if (duel.Striker != null) ComeBack(tween, duel, duel.Striker, isHurt: damageToAttacker > 0);
+  }
 
-    if (striker == null) return;
-    if (attackerDied) {
-      tween.TweenInterval(0.08f);
-      tween.TweenCallback(Callable.From(() => Topple(striker, start - goal)));
+  /// <summary>
+  /// Finds out who stands where. The board has been refreshed already: whoever lost is gone, and the winner may stand on the tile it conquered, as
+  /// something else if it has left its ship for that.
+  /// </summary>
+  /// <returns>The two of them, and how much later the fight begins because somebody is still on the way.</returns>
+  private (Duel Duel, float Late) Cast(Vector2I from, Vector2I target, bool defenderKilled) {
+    var hasFallen = defenderKilled && Pieces.Fallen.ContainsKey(target);
+    var advanced = hasFallen && Pieces.Fallen.TryGetValue(from, out var left) && Pieces.All.TryGetValue(target, out var winner) && left.Player == winner.Look.Player;
+    var attacker = Pieces.All.GetValueOrDefault(advanced ? target : from);
+    // Both sides look each other in the eye.
+    var striker = attacker?.Root ?? (Pieces.Fallen.ContainsKey(from) ? Ghost(from, YawTowards(Compass.Towards(from, target))) : null);
+    var victim = hasFallen ? Ghost(target, YawTowards(Compass.Towards(target, from))) : null;
+    var start = advanced ? Pieces.Fallen[from].Place : attacker?.Look.Place ?? Sight.StandingPlace(State, from);
+    // Whoever has been sent into a fight before getting anywhere gets there first.
+    var late = attacker == null ? 0f : Moves.Hurry(attacker, advanced ? Pieces.OnTheWay.GetValueOrDefault(from) : attacker.Journey);
+    if (advanced && late == 0f) {
+      Moves.Turn(attacker!, Pieces.Fallen[from].Yaw);
+      striker!.Position = start;
     }
-    else if (advanced) {
+    var struck = Pieces.Fallen.TryGetValue(target, out var lost) ? lost.Player : Pieces.All.TryGetValue(target, out var standing) ? standing.Look.Player : 0u;
+    return (new Duel(from, target, attacker, striker, victim, advanced, start, victim?.Position ?? Sight.StandingPlace(State, target), Board.ColorOf(struck)), late);
+  }
+
+  /// <summary>The blow gets there. Whoever aims at the ground only gets it wet.</summary>
+  private void Land(Duel duel, bool defenderKilled) {
+    if (!duel.Advanced) Tides.LetIn(duel.Target);
+    if (duel.Victim != null) Topple(duel.Victim, duel.Goal - duel.Start);
+    else Hurt(duel.Target);
+    if (duel.Victim == null && !Pieces.All.ContainsKey(duel.Target)) Effects.Splash(duel.Goal + new Vector3(0f, 0.08f, 0f), 12, 1.1f);
+    else Effects.Chips(duel.Goal + new Vector3(0f, 0.30f, 0f), duel.Paint, defenderKilled ? 12 : 5, 0.8f);
+  }
+
+  /// <summary>What becomes of whoever has struck: they fall, they take the place of the loser, or they go back to their own.</summary>
+  private void ComeBack(Tween tween, Duel duel, Node3D striker, bool isHurt) {
+    if (duel.Attacker is not { } attacker) {
+      tween.TweenInterval(0.08f);
+      tween.TweenCallback(Callable.From(() => Topple(striker, duel.Start - duel.Goal)));
+    }
+    else if (duel.Advanced) {
+      var strike = YawTowards(Compass.Towards(duel.From, duel.Target));
       tween.TweenInterval(0.10f);
-      tween.TweenCallback(Callable.From(() => {
-        Tides.LetIn(target, IsInstanceValid(attacker!.Root) ? Moves.Travel(attacker, [striker.Position, attacker.Look.Place], [strike], strike) : 0f);
-      }));
+      tween.TweenCallback(Callable.From(() => Tides.LetIn(duel.Target, IsInstanceValid(attacker.Root) ? Moves.Travel(attacker, [striker.Position, attacker.Look.Place], [strike], strike) : 0f)));
     }
     else {
-      tween.TweenProperty(striker, "position", start, 0.16f).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
-      if (damageToAttacker > 0) tween.TweenCallback(Callable.From(() => Hurt(from)));
+      tween.TweenProperty(striker, "position", duel.Start, 0.16f).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+      if (isHurt) tween.TweenCallback(Callable.From(() => Hurt(duel.From)));
     }
   }
 
-  /// <summary>Throws a die between two pieces, and leaves it there until somebody has read it.</summary>
-  private void RollDie(Vector3 place, int pips) {
+  /// <summary>Throws a die between two pieces, on the side of whoever is looking, and leaves it there until somebody has read it.</summary>
+  private void RollDie(Duel duel, int pips) {
+    var aside = (duel.Goal - duel.Start).Cross(Vector3.Up).Normalized();
+    if (aside.X + aside.Z < 0f) aside = -aside;
+    var place = duel.Start.Lerp(duel.Goal, 0.5f) + (aside * 0.85f);
     var up = pips switch { 1 => new Basis(Vector3.Right, -Mathf.Pi * 0.5f), 2 => new Basis(Vector3.Right, Mathf.Pi), 3 => new Basis(Vector3.Back, Mathf.Pi * 0.5f), 4 => new Basis(Vector3.Back, -Mathf.Pi * 0.5f), 6 => new Basis(Vector3.Right, Mathf.Pi * 0.5f), _ => Basis.Identity };
     var die = Models["table/die"].Place(Colors.White, castShadow: true);
     var (turned, rest) = (new Basis(Vector3.Up, 0.5f) * up, place + new Vector3(0f, DieThrow.HALF * 1.05f, 0f));
@@ -200,8 +218,12 @@ internal sealed class Fights(BoardRenderer board) : BoardPart(board) {
     _ => "fx/bolt",
   };
 
-  private void Shoot(Tween tween, Node3D missile, TroopType type, Vector3 start, Vector3 goal, int distance) {
-    var arc = 0.40f + (distance * 0.16f);
+  /// <summary>Something flies from one to the other, in an arc.</summary>
+  private void Shoot(Tween tween, Duel duel) {
+    var type = duel.Attacker?.Look.Type ?? (Pieces.Fallen.TryGetValue(duel.From, out var dead) ? dead.Type : TroopType.Warrior);
+    var missile = Models[MissileModel(type)].Place(Board.ColorOf(duel.Attacker?.Look.Player ?? 0u), castShadow: true);
+    var (start, goal) = (duel.Start + new Vector3(0f, 0.42f, 0f), duel.Goal + new Vector3(0f, 0.32f, 0f));
+    var arc = 0.40f + (duel.Range * 0.16f);
     var tumbles = type is TroopType.Catapult or TroopType.IceFortress or TroopType.Puffer or TroopType.FireDragon;
     (missile.Position, missile.Visible) = (start, false);
     Effects.Root.AddChild(missile);
@@ -210,7 +232,7 @@ internal sealed class Fights(BoardRenderer board) : BoardPart(board) {
       missile.Position = start.Lerp(goal, t) + new Vector3(0f, 4f * t * (1f - t) * arc, 0f);
       if (tumbles) missile.Rotation = new Vector3(t * 9f, t * 4f, 0f);
       else Aim(missile, goal - start + new Vector3(0f, 4f * (1f - (2f * t)) * arc, 0f));
-    }), 0f, 1f, 0.14f + (distance * 0.05f));
+    }), 0f, 1f, 0.14f + (duel.Range * 0.05f));
     tween.TweenCallback(Callable.From(missile.QueueFree));
   }
 
