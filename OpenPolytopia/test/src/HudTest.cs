@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
 using Common.Gameplay;
+using Common.Network.Packets;
 using Godot;
 using Server;
 using Shouldly;
@@ -122,6 +123,16 @@ public class HudTest(Node testScene) : TestClass(testScene) {
     Words(hud).ShouldContain(text => text.Contains("Unexplored Territory", StringComparison.Ordinal));
   });
 
+  [Test]
+  public void TestACloakReadsWhatItWouldBringHome() => WithHud(hud => {
+    Vector2I cloak = new(5, 4), city = new(6, 4);
+    var state = new HandLaid().Seat(TribeType.Imperius).Seat(TribeType.Vengir).City(_home, owner: 1, isCapital: true).City(city, owner: 2, level: 3, isCapital: true)
+      .Unit(cloak, TroopType.Cloak).Unit(city, TroopType.Swordsman, player: 2).For(1);
+    var loot = state.GetInfiltratePreview(cloak, city).ShouldNotBeNull();
+    hud.RefreshState(state, cloak, city, state.GetAttackableTargets(cloak).Single());
+    Words(hud).ShouldContain($"{loot.StealStars}✪, {loot.RebelCount} Daggers");
+  });
+
   // Windows --------------------------------------------------------------------------------------------------------------------
 
   [Test]
@@ -194,6 +205,29 @@ public class HudTest(Node testScene) : TestClass(testScene) {
           label.GetThemeFont("font").GetStringSize(name, fontSize: label.GetThemeFontSize("font_size")).X.ShouldBeLessThanOrEqualTo(label.Size.X - 8f, name);
         }
       }
+    }
+    finally { hud.QueueFree(); }
+  }
+
+  /// <summary>Whatever two players have agreed on, the list doesn't grow over the board.</summary>
+  [Test]
+  public async Task TestATreatyDoesNotMakeTheListWider() {
+    var hud = new GameHud();
+    TestScene.AddChild(hud);
+    try {
+      var widths = new Dictionary<string, float>();
+      foreach (var (name, agree) in ((string, Action<GamePlayerData>)[])[
+        ("Nothing", _ => { }), ("At peace", me => me.PeaceAllies = [2]), ("Peace offered", me => me.PendingPeaceFrom = [2]), ("Can't attack yet", me => me.AttackLockedTargets = [2])
+      ]) {
+        var state = new HandLaid().Seat(TribeType.Imperius, ["strategy", "diplomacy"], agree)
+          .Seat(TribeType.Bardur, change: bot => (bot.Name, bot.IsBot, bot.BotDifficulty, bot.TeamId, bot.Score) = ("Patty O'Furniture", true, 3, 2, 12_345)).City(_home, owner: 1, isCapital: true).For(1);
+        hud.RefreshState(state, null);
+        Named(hud, "Players").ButtonPressed = true;
+        for (var i = 0; i < 2; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (name != "Nothing") Texts(hud).ShouldContain(name);
+        widths[name] = All<Scoreboard>(hud).Single().Size.X;
+      }
+      widths.Values.Distinct().ShouldHaveSingleItem();
     }
     finally { hud.QueueFree(); }
   }

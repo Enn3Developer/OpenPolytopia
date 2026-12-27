@@ -54,7 +54,7 @@ internal sealed partial class Scoreboard : SidePanel {
     var canTalk = !state.IsSpectator && state.MyPlayerId != 0 && !state.Over && player.Alive && !isMine && !state.AreTeammates(state.MyPlayerId, id);
     if (!canTalk) return card;
 
-    if (RelationWith(state, id) is { } relation) signs.AddChild(Ui.Text(relation.Text, "Caption", UiTheme.OnPaper(relation.Tone)));
+    if (RelationWith(state, id) is { } relation) words.AddChild(Ui.Text(relation.Text, "Caption", UiTheme.OnPaper(relation.Tone)));
     var offers = Offers(state, id);
     if (offers.GetChildCount() == 0) {
       offers.Free();

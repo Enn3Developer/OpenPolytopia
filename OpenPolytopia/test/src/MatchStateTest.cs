@@ -98,6 +98,7 @@ public class MatchStateTest(Node testScene) : TestClass(testScene) {
     (tree["forest_magic"].Name, tree["forest_magic"].Researched).ShouldBe(("Forest Magic", true));
     (tree[TechIds.FORESTRY].CanResearch, tree[TechIds.FORESTRY].CanAfford).ShouldBe((true, true));
     tree[TechIds.FORESTRY].Description.ShouldContain("Sanctuary");
+    tree[TechIds.FORESTRY].Description.ShouldNotContain("clear", Case.Insensitive, "Nobody promises them to clear a forest");
     state.GetBuildOptions(animals).ShouldNotContain(option => option.Type == BuildingType.Hunting);
     Offers(state, animals, TileActionKind.EnchantAnimal).ShouldBeTrue();
     Offers(state, wood, BuildingType.Sanctuary).ShouldBeFalse("Not yet");

@@ -54,7 +54,7 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
     finally { hud.QueueFree(); }
   }
 
-  private static Button Press(GameHud hud, string text) => All<Button>(hud).Single(button => button.Text == text);
+  private static Button ButtonOf(GameHud hud, string text) => All<Button>(hud).Single(button => button.Text == text);
   private static string Title(GameHud hud) => hud.Ending.Title.Text;
   private static string Words(GameHud hud) => hud.Ending.Subtitle.Text;
 
@@ -77,7 +77,7 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
         widths.Add(size.X);
         hud.Ending.Standings.GetChildCount().ShouldBe(players);
         // Nobody has to wait for anything.
-        foreach (var text in (string[])["Rematch", "Watch Replay", "Back to Lobby"]) (Press(hud, text).IsVisibleInTree(), Press(hud, text).Disabled).ShouldBe((true, false), text);
+        foreach (var text in (string[])["Rematch", "Watch Replay", "Back to Lobby"]) (ButtonOf(hud, text).IsVisibleInTree(), ButtonOf(hud, text).Disabled).ShouldBe((true, false), text);
       });
     }
     widths.ShouldHaveSingleItem().ShouldBeLessThan(1280f - (2f * MedalColumn.WIDTH), "There is room for the medals next to it");
@@ -119,11 +119,26 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
     (Title(hud), Words(hud)).ShouldBe(("Dario wins", "Over in 20 turns."));
   });
 
+  /// <summary>As long as the results are there nobody plays on, and every button does what it says.</summary>
+  [Test]
+  public void TestWhatOneCanDoAtTheEnd() => WithHud(hud => {
+    var pressed = new List<string>();
+    hud.OnRematchPressed += () => pressed.Add("Rematch");
+    hud.OnWatchReplayPressed += () => pressed.Add("Watch Replay");
+    hud.OnBackToLobbyPressed += () => pressed.Add("Back to Lobby");
+    hud.IsModalOpen.ShouldBeFalse();
+    hud.ShowGameOver(Read(Match(4)));
+    hud.IsModalOpen.ShouldBeTrue();
+    string[] buttons = ["Rematch", "Watch Replay", "Back to Lobby"];
+    foreach (var text in buttons) Press(ButtonOf(hud, text));
+    pressed.ShouldBe(buttons);
+  });
+
   [Test]
   public void TestWhoWatchesHasNoRematch() => WithHud(hud => {
     hud.ShowGameOver(Read(Match(4, 3, packet => packet.IsSpectator = true)));
     Title(hud).ShouldBe("Bot 3 wins");
-    (Press(hud, "Rematch").Visible, Press(hud, "Watch Replay").Visible).ShouldBe((false, true));
+    (ButtonOf(hud, "Rematch").Visible, ButtonOf(hud, "Watch Replay").Visible).ShouldBe((false, true));
   });
 
   [Test]
@@ -131,12 +146,12 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
     var state = Read(Match(4));
     hud.IsToday = true;
     hud.ShowGameOver(state);
-    Press(hud, "Rematch").Visible.ShouldBeFalse("Even before the place is known");
+    ButtonOf(hud, "Rematch").Visible.ShouldBeFalse("Even before the place is known");
     hud.Ending.Tell(new DailyPacket { GameId = MATCH, MyPlace = 3, HowMany = 12, Streak = 4 }, isAlone: false);
     Words(hud).ShouldBe("3rd of 12 in today's match, 4 days in a row.");
     // The server can say again how things are.
     hud.ShowGameOver(state);
-    (Words(hud), Press(hud, "Rematch").Visible).ShouldBe(("3rd of 12 in today's match, 4 days in a row.", false));
+    (Words(hud), ButtonOf(hud, "Rematch").Visible).ShouldBe(("3rd of 12 in today's match, 4 days in a row.", false));
   });
 
   [Test]
