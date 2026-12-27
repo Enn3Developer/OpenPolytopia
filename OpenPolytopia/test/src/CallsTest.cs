@@ -38,7 +38,8 @@ public class CallsTest(Node testScene) : TestClass(testScene) {
   private async Task OnlineAsync(Func<NetworkNode, Guest, Node, Task> play) {
     using var eyes = new EyesClosed();
     using var server = new GameServer(0, "127.0.0.1", Path.Combine(Directory.CreateTempSubdirectory("openpolytopia-calls-").FullName, "server.db"));
-    var serving = server.RunAsync();
+    // On threads of its own, like in the game: a new scene can keep this one busy for a while, and nobody would answer.
+    var serving = Task.Run(server.RunAsync);
     var profiles = Profiles.FilePath;
     Profiles.FilePath = "user://calls_test.cfg";
     var host = new Node3D();

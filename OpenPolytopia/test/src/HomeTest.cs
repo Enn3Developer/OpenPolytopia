@@ -175,7 +175,8 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
   [Test, Timeout(60_000)]
   public async Task TestOnlyAtHomeAMatchCanDoWithoutAClock() {
     using var server = new GameServer(0, "127.0.0.1", Path.Combine(Directory.CreateTempSubdirectory("openpolytopia-online-").FullName, "server.db"));
-    var serving = server.RunAsync();
+    // On threads of its own, like in the game: a new scene can keep this one busy for a while, and nobody would answer.
+    var serving = Task.Run(server.RunAsync);
     var (profiles, settings) = (Profiles.FilePath, Settings.Instance!);
     Profiles.FilePath = "user://clock_test.cfg";
     var before = settings.AtHome;
