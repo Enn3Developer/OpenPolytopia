@@ -18,7 +18,6 @@ public sealed class Session {
   /// <summary>Nobody holds a button for longer than this, in seconds.</summary>
   internal const double LONGEST_CLICK = 1.0;
 
-  private readonly Line _line;
   private readonly Door _door;
   private readonly List<LobbyData> _lobbies = [];
   private readonly List<MyGameInfo> _myGames = [];
@@ -29,19 +28,21 @@ public sealed class Session {
   private bool _hasServer;
   /// <summary>How far the clock of the server is ahead of the one that counts since the game started.</summary>
   private long _serverClock;
-  private ulong _nextRepair;
+  /// <summary>From when on the whole match may be asked for again.</summary>
+  internal ulong NextRepair { get; set; }
   /// <summary>Whose game this is, while somebody else is sitting in front of the same computer.</summary>
   private (uint AccountId, string Name)? _owner;
 
   public Session() {
-    _line = new Line(() => _door!.Introduce());
-    _door = new Door(_line);
+    Line = new Line(() => _door!.Introduce());
+    _door = new Door(Line);
     Chronicle = new Chronicle(this);
   }
 
   /// <summary>The one that everybody in the game is talking about. Tests begin a new one.</summary>
   public static Session Current { get; internal set; } = new();
 
+  internal Line Line { get; }
   /// <summary>Everything that the server says, for whoever wants to hear it.</summary>
   public News News { get; } = new();
   /// <summary>The match on screen.</summary>
@@ -49,7 +50,7 @@ public sealed class Session {
   public Chronicle Chronicle { get; }
 
   /// <summary>Where the game connects.</summary>
-  public ServerAddress Server => _line.Server;
+  public ServerAddress Server => Line.Server;
   /// <summary>Who is playing, or on the way to. Nobody while the player is choosing, or writing the name of a new one.</summary>
   public Profile? Profile => _door.Profile;
   /// <summary>Whether everything happens on this computer, without anybody else.</summary>
@@ -63,13 +64,13 @@ public sealed class Session {
   public bool IsElsewhere { get; private set; }
 
   /// <summary>Whether the server and the game have greeted each other.</summary>
-  public bool Connected => _line.IsOpen;
+  public bool Connected => Line.IsOpen;
   /// <summary>Whether there is a connection, or somebody is trying to get one right now.</summary>
-  public bool Reaching => _line.IsReaching;
+  public bool Reaching => Line.IsReaching;
   /// <summary>Whether the server refused the last connection because it speaks another version of the game.</summary>
-  public bool Incompatible => _line.IsRefused;
+  public bool Incompatible => Line.IsRefused;
   /// <summary>How long it takes to the server and back, as far as anybody knows.</summary>
-  public TimeSpan? RoundTrip => _line.RoundTrip;
+  public TimeSpan? RoundTrip => Line.RoundTrip;
 
   /// <summary>Whether somebody is playing, and the server knows who.</summary>
   public bool Authenticated => _door.IsIn;
@@ -125,8 +126,8 @@ public sealed class Session {
 
   /// <summary>Asks for the whole match on screen again, because something there isn't as it is on the server.</summary>
   public void Repair() {
-    if (Match.State is not { } match || Time.GetTicksMsec() < _nextRepair) return;
-    _nextRepair = Time.GetTicksMsec() + BETWEEN_REPAIRS_MS;
+    if (Match.State is not { } match || Time.GetTicksMsec() < NextRepair) return;
+    NextRepair = Time.GetTicksMsec() + BETWEEN_REPAIRS_MS;
     if (match.IsSpectator) this.SpectateGame(match.GameId);
     else this.OpenGame(match.GameId);
   }
@@ -134,16 +135,16 @@ public sealed class Session {
   private void Go(ServerAddress server, Profile? profile) {
     (_hasServer, Away, IsElsewhere, _door.Profile) = (true, false, false, profile);
     Chronicle.Forget();
-    _line.Aim(server);
+    Line.Aim(server);
     CloseEverything();
     if (!server.IsHere) HomeServer.Close();
-    _line.Call();
+    Line.Call();
   }
 
   /// <summary>Nobody is anybody any more until the player chooses a profile.</summary>
   private void StepAway() {
     (Away, _door.Profile) = (true, null);
-    _line.HangUp();
+    Line.HangUp();
     CloseEverything();
   }
 
@@ -153,7 +154,7 @@ public sealed class Session {
   /// <param name="calls">Whether it wants somebody on the line right away.</param>
   internal void Begin(bool calls) {
     if (!_hasServer) ChooseServer();
-    if (calls && !Away && !Reaching) _line.Call();
+    if (calls && !Away && !Reaching) Line.Call();
   }
 
   /// <summary>Has a look at the line, once in every frame.</summary>
@@ -161,22 +162,22 @@ public sealed class Session {
   /// <returns>Whether there is somebody to listen to.</returns>
   internal bool Look(bool calls) {
     _door.ComeBack();
-    if (_line.IsConnected) {
-      _line.Watch(Match.Id);
+    if (Line.IsConnected) {
+      Line.Watch(Match.Id);
       return true;
     }
     NoticeWhetherItHasGone();
-    if (calls) _line.CallAgain();
+    if (calls) Line.CallAgain();
     return false;
   }
 
   /// <summary>Takes the next thing that the server has said, and tells it to whoever wants to hear it.</summary>
   /// <returns>Whether there may be more: not if somebody has hung up because of it.</returns>
   internal bool TakeNext() {
-    if (!_line.TryTake(out var packet)) return false;
-    var call = _line.Number;
+    if (!Line.TryTake(out var packet)) return false;
+    var call = Line.Number;
     Take(packet);
-    return _line.Number == call;
+    return Line.Number == call;
   }
 
   /// <summary>The server has said something.</summary>
@@ -240,7 +241,7 @@ public sealed class Session {
   }
 
   private void Greet(HandshakeResponsePacket greeting) {
-    if (!_line.Greet(greeting)) {
+    if (!Line.Greet(greeting)) {
       CloseEverything();
       OnDisconnected?.Invoke();
       return;
@@ -295,7 +296,7 @@ public sealed class Session {
   }
 
   private void NoticeWhetherItHasGone() {
-    if (!_line.HasGone()) return;
+    if (!Line.HasGone()) return;
     CloseEverything();
     OnDisconnected?.Invoke();
   }
@@ -333,7 +334,7 @@ public sealed class Session {
   private void ChooseServer() {
     var (server, profiles) = (ServerAddress.Asked, Profiles.All);
     _door.Profile = profiles.FirstOrDefault(profile => server == null || profile.Server == server);
-    _line.Aim(server ?? Profile?.Server ?? ServerAddress.Official);
+    Line.Aim(server ?? Profile?.Server ?? ServerAddress.Official);
     _hasServer = true;
   }
 
@@ -346,7 +347,7 @@ public sealed class Session {
   /// <summary>The line has gone, and with it everything that somebody could do something with. Who was playing is still known: they come back.</summary>
   private void CloseEverything() {
     _door.Close();
-    _nextRepair = 0;
+    NextRepair = 0;
     ForgetTheTables();
     OnLobbiesChanged?.Invoke();
     OnMyGamesChanged?.Invoke();

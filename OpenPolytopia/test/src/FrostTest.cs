@@ -4,7 +4,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Chickensoft.GoDotTest;
 using Common;
 using Common.Gameplay;
@@ -17,7 +16,6 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
   private const int SIZE = 9;
   private const uint ME = 1, ENEMY = 2;
   private const float LAND = 0.25f;
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
   private static readonly Vector2I _village = new(4, 4), _wood = new(3, 3), _guard = new(5, 4), _bank = new(1, 1);
 
   private readonly Grid _grid = new(SIZE);

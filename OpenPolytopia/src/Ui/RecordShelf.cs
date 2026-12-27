@@ -17,7 +17,8 @@ internal sealed partial class RecordShelf : Dialog {
   private const float SPEED = 33.3f / 60f;
   private const float ASLEEP = 0.34f;
 
-  private readonly Dictionary<Record, (Button Card, TextureRect Disc)> _cards = [];
+  /// <summary>Every record in its sleeve, and the disc that sticks out of it.</summary>
+  internal Dictionary<Record, (Button Card, TextureRect Disc)> Cards { get; } = [];
   private Label _title = null!, _note = null!;
   private CheckBox _isInTheMix = null!;
   private Button _next = null!;
@@ -63,7 +64,7 @@ internal sealed partial class RecordShelf : Dialog {
     Hang(record.Tribe is { } tribe ? PortraitStudio.Head(tribe, record.Paint) : PortraitStudio.Token(record.Token), HEAD, new Vector2(SIDE * 0.74f, SIDE * 0.72f));
     card.MouseEntered += () => Point(record);
     card.MouseExited += () => Point(null);
-    _cards[record] = (card, disc);
+    Cards[record] = (card, disc);
     return card;
   }
 
@@ -82,7 +83,7 @@ internal sealed partial class RecordShelf : Dialog {
   }
 
   public override void _Process(double delta) {
-    if (MusicPlayer.Instance?.Now is { } now && _cards.TryGetValue(now, out var playing)) playing.Disc.Rotation = Mathf.PosMod(playing.Disc.Rotation + (float)(delta * SPEED * Math.Tau), Mathf.Tau);
+    if (MusicPlayer.Instance?.Now is { } now && Cards.TryGetValue(now, out var playing)) playing.Disc.Rotation = Mathf.PosMod(playing.Disc.Rotation + (float)(delta * SPEED * Math.Tau), Mathf.Tau);
   }
 
   private void Follow() {
@@ -118,7 +119,7 @@ internal sealed partial class RecordShelf : Dialog {
   /// <summary>Tells about the record below the pointer, or about the one that is playing.</summary>
   private void Write() {
     var (away, now) = (Settings.Instance?.PutAway ?? [], MusicPlayer.Instance?.Now);
-    foreach (var (record, (card, disc)) in _cards) {
+    foreach (var (record, (card, disc)) in Cards) {
       card.ThemeTypeVariation = record == now ? "CardPrimaryButton" : "CardButton";
       foreach (var child in card.GetChildren()) ((CanvasItem)child).Modulate = new Color(1f, 1f, 1f, away.Contains(record.Tune) ? ASLEEP : 1f);
       if (record != now) disc.Rotation = 0f;

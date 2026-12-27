@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
@@ -16,7 +15,6 @@ using Shouldly;
 
 /// <summary>Who is called when it's their turn. Clara has the whole game, Bob only a connection, and the server is a real one.</summary>
 public class CallsTest(Node testScene) : TestClass(testScene) {
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
 
   private Task Until(Func<bool> done, string what) => FakeServer.UntilAsync(TestScene, done, what);
 

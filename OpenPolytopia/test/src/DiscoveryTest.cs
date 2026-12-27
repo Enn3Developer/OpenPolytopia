@@ -4,7 +4,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Chickensoft.GoDotTest;
 using Common;
 using Common.Gameplay;
@@ -17,7 +16,6 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
   private const int SIZE = 14;
   private const uint ME = 1, ENEMY = 2;
   private const float GROUND = 0.25f;
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
 
   /// <summary>A board with a bit of everything on it, seen by a player who knows a corner of it.</summary>
   private sealed class World {

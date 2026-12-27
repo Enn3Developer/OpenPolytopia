@@ -4,7 +4,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
@@ -18,7 +17,6 @@ public class FloodTest(Node testScene) : TestClass(testScene) {
   private const int SIZE = 8;
   private const uint ME = 1, ENEMY = 2;
   private const float LAND = 0.25f, SEA = 0.09f;
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
   private static readonly Vector2I _here = new(3, 3), _next = new(4, 3), _shore = new(3, 6);
 
   private readonly Grid _grid = new(SIZE);

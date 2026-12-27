@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Chickensoft.GoDotTest;
 using Common;
 using Common.Gameplay;
@@ -18,7 +17,6 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
   private const uint ME = 1;
   private const uint MATE = 2;
   private const uint ENEMY = 3;
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
 
   private sealed class Table {
     public readonly Grid Grid = new(SIZE);

@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common.Network.Packets;
@@ -12,12 +11,9 @@ using Shouldly;
 
 /// <summary>Clara, Dario and a bot around the same computer: when the lid falls, and who can take it away.</summary>
 public class PassingTest(Node testScene) : TestClass(testScene) {
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
 
-  private Task Until(Func<bool> done, string what) => FakeServer.UntilAsync(TestScene, done, what);
-  private static T Of<T>(object from, string field) => (T)from.GetType().GetField(field, ANY)!.GetValue(from)!;
-  private static void PressEnter(BoxLid lid) => lid._Input(new InputEventKey { Keycode = Key.Enter, Pressed = true });
-  private Task UntilReadyAsync(BoxLid lid) => Until(() => lid.IsDown && !Of<Button>(lid, "_ready").Disabled, "Somebody has to be able to sit down");
+  private Task Until(Func<bool> done, string what) => FakeServer.UntilAsync(TestScene, done, what);  private static void PressEnter(BoxLid lid) => lid._Input(new InputEventKey { Keycode = Key.Enter, Pressed = true });
+  private Task UntilReadyAsync(BoxLid lid) => Until(() => lid.IsDown && !lid.Ready.Disabled, "Somebody has to be able to sit down");
 
   /// <summary>Plays from Clara's first turn, in a home of its own.</summary>
   private async Task AtTheTableAsync(Func<MatchScreen, BoxLid, ulong, Task> play) {

@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Chickensoft.GoDotTest;
 using Common;
 using Common.Gameplay;
@@ -15,7 +14,6 @@ using Shouldly;
 public class LastActTest(Node testScene) : TestClass(testScene) {
   private const uint SIZE = 11, ME = 1, ENEMY = 2, OTHER = 3;
   private const float FRAME = 1f / 30f;
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
   private static readonly Vector2I _home = new(2, 2), _enemyHome = new(8, 8);
   private static readonly Vector2I[] _mine = [new(2, 3), new(3, 5), new(6, 2)], _theirs = [new(8, 7), new(7, 5), new(4, 8), new(9, 3)];
 

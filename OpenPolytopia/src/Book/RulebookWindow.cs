@@ -11,9 +11,10 @@ using Godot;
 /// from, and the way out. It takes all the keys as long as it is there.
 /// </summary>
 internal sealed partial class RulebookWindow : Control {
-  private const float TOP = 74f, MARGIN = 14f;
+  internal const float TOP = 74f;
+  private const float MARGIN = 14f;
   private const int MOST_RESULTS = 7;
-  private const float RESULTS_WIDTH = 440f;
+  internal const float RESULTS_WIDTH = 440f;
   /// <summary>How far two fingers have to go to turn a page, and how long they have to stop before the next one.</summary>
   private const float SWIPE = 2f;
   private const ulong SWIPE_PAUSE_MS = 120;
@@ -182,7 +183,7 @@ internal sealed partial class RulebookWindow : Control {
     _results.ResetSize();
   }
 
-  private Button Result(RuleEntry entry) {
+  internal Button Result(RuleEntry entry) {
     var picture = Ui.Picture(_printer.Small(entry.Id), 42f, 42f);
     var kind = Ui.Text(entry.Kind, "Caption", align: HorizontalAlignment.Right);
     var name = Ui.Text(entry.Name, "Strong").Sized(18).Grow();

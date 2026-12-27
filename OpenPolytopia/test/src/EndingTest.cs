@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Chickensoft.GoDotTest;
 using Common;
 using Common.Gameplay;
@@ -19,7 +18,6 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
   private const float SCREEN = 720f;
   private const float STEP = 1f / 60f;
   private const string LONG_NAME = "Somebody_With_A_Very_Long_Name32";
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
 
   // A match that is over ------------------------------------------------------------------------------------------------
 

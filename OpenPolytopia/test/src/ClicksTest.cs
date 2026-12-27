@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
@@ -17,7 +16,6 @@ using Shouldly;
 /// and whatever opens in the meantime.
 /// </summary>
 public class ClicksTest(Node testScene) : TestClass(testScene) {
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance;
   private const uint ME = 1, ACCOUNT = 101, SIZE = 11;
   private const ulong MATCH = 78;
   /// <summary>A unit that can go home for good, and a field that is worth a farm.</summary>

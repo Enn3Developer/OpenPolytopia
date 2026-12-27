@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
@@ -14,7 +13,6 @@ using Shouldly;
 
 /// <summary>Opening the rulebook from every screen, finding the way around in it, and going back to what one was doing.</summary>
 public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
   private const uint ACCOUNT = 101;
   private const float STEP = 0.05f;
 
@@ -28,7 +26,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     _before = (PortraitStudio.Closed, Leaf.Exposure);
     (PortraitStudio.Closed, Leaf.Exposure) = (true, 0);
     // Somebody may have read something already.
-    typeof(Rulebook).GetField("_place", ANY)!.SetValue(Shelf, 0);
+    Shelf.Place = 0;
   }
 
   [CleanupAll]
@@ -187,11 +185,10 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     Shelf.Open();
     await Frames(1);
     var window = Shelf.Window!;
-    var result = typeof(RulebookWindow).GetMethod("Result", ANY)!;
-    var column = Ui.Column(0, [.. Almanac.Shared.Entries.Select(entry => (Control)result.Invoke(window, [entry])!)]);
+    var column = Ui.Column(0, [.. Almanac.Shared.Entries.Select(entry => window.Result(entry))]);
     var empty = Ui.Panel("", new Control());
     foreach (var part in (Control[])[column, empty]) window.AddChild(part);
-    var most = (float)typeof(RulebookWindow).GetField("RESULTS_WIDTH", ANY)!.GetRawConstantValue()! - empty.GetCombinedMinimumSize().X;
+    var most = RulebookWindow.RESULTS_WIDTH - empty.GetCombinedMinimumSize().X;
     foreach (var row in column.GetChildren().Cast<Button>()) ((Control)row.GetChild(0)).GetCombinedMinimumSize().X.ShouldBeLessThanOrEqualTo(most, All<Label>(row).First().Text);
   }
 
@@ -297,7 +294,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestTheBookFitsTheSmallestWindow() {
     var smallest = new Vector2(ProjectSettings.GetSetting("display/window/size/viewport_width").AsSingle(), ProjectSettings.GetSetting("display/window/size/viewport_height").AsSingle());
-    var top = (float)typeof(RulebookWindow).GetField("TOP", ANY)!.GetRawConstantValue()!;
+    const float top = RulebookWindow.TOP;
     (OpenBook.Extent.X <= smallest.X && top + OpenBook.Extent.Y <= smallest.Y).ShouldBeTrue($"{OpenBook.Extent} below {top} don't fit in {smallest}");
   }
 

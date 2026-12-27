@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
@@ -16,7 +15,6 @@ using Shouldly;
 public class MedalShelfTest(Node testScene) : TestClass(testScene) {
   private const uint ME = 1, DARIO = 2;
   private const float STEP = 1f / 60f;
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
 
   private static MedalEntry Earned(Medal medal, bool isNew = false) =>
     new() { Medal = medal, AccountId = ME, GameId = 5, Match = "Whale, Whale, Whale", EarnedAtUnixMs = 1_766_485_800_000, IsNew = isNew };

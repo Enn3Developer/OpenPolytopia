@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Chickensoft.GoDotTest;
 using Common;
 using Godot;
@@ -11,10 +10,7 @@ using Shouldly;
 
 /// <summary>Everything that players can make theirs: the pieces, the table, the records and the keys.</summary>
 public class WorkbenchTest(Node testScene) : TestClass(testScene) {
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
   private static IEnumerable<T> All<T>(Node root) where T : Node => root.GetChildren().SelectMany(child => (child is T found ? [found] : Enumerable.Empty<T>()).Concat(All<T>(child)));
-  private static T Field<T>(object of, string name) => (T)of.GetType().GetField(name, ANY)!.GetValue(of)!;
-
   /// <summary>Somebody else's pieces, table and keys: the ones of whoever runs the tests are back at the end.</summary>
   private static void Borrowed(Action test) {
     var (settings, sets) = (Settings.Instance!, MySet.FilePath);
@@ -139,7 +135,7 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
     try {
       static Texture2D Crest(CrestSymbol symbol) => Crests.Picture(new Kit { Symbol = symbol, SecondPaint = 7 }, Colors.Teal);
       // Nobody waits for the studio here: it says when a picture is ready.
-      static void Develop(Texture2D print) => typeof(PortraitStudio).GetMethod("Deliver", ANY)!.Invoke(null, [print]);
+      static void Develop(Texture2D print) => PortraitStudio.Deliver((ImageTexture)print);
       var (first, second, third) = (Crest(CrestSymbol.Owl), Crest(CrestSymbol.Crab), Crest(CrestSymbol.Snail));
       PortraitStudio.Hang(frame, first);
       frame.Texture.ShouldBe(first, "There is nothing else to look at");
@@ -163,7 +159,7 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
   /// <summary>Whoever tries every paint on every crest must not end up with all of them in memory.</summary>
   [Test]
   public void TestPicturesOfWhatIsOnlyTriedOnAreNotKeptForever() => WithBench(bench => {
-    var (fittings, before) = ((List<string>)typeof(PortraitStudio).GetField("_fittings", ANY)!.GetValue(null)!, PortraitStudio.Closed);
+    var (fittings, before) = (PortraitStudio.Fittings, PortraitStudio.Closed);
     // Hundreds of pictures that nobody looks at would keep the studio busy for the next tests.
     PortraitStudio.Closed = true;
     try {
@@ -356,9 +352,8 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
       window.OpenRecords();
       window.Shown.ShouldBeTrue();
       var shelf = All<RecordShelf>(window).Single();
-      var cards = Field<System.Collections.IDictionary>(shelf, "_cards");
-      cards.Count.ShouldBe(Records.ALL.Count);
-      Button Card(string tune) => (Button)cards[Records.Find(tune)!]!.GetType().GetField("Item1")!.GetValue(cards[Records.Find(tune)!])!;
+      shelf.Cards.Count.ShouldBe(Records.ALL.Count);
+      Button Card(string tune) => shelf.Cards[Records.Find(tune)!].Card;
       Press(Card("firewood"));
       All<Label>(shelf).ShouldContain(label => label.Text == "Firewood");
       var tick = All<CheckBox>(shelf).Single();

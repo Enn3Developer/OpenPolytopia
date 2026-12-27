@@ -44,6 +44,8 @@ internal sealed class FakeServer : IDisposable {
   }
 
   public Task SendAsync(IPacket packet) => _guest!.SendPacketAsync(packet);
+  /// <summary>Everything at once, as it came out of the wire.</summary>
+  public Task SendFrameAsync(byte[] frame) => _guest!.SendFrameAsync(frame);
   /// <summary>Hangs up on whoever is on the line.</summary>
   public void HangUp() => _guest!.Close();
 

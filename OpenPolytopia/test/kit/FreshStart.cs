@@ -2,7 +2,6 @@ namespace OpenPolytopia;
 
 using System;
 using System.IO;
-using System.Reflection;
 using System.Threading.Tasks;
 using Common.Network.Packets;
 using Godot;
@@ -48,10 +47,7 @@ internal sealed class FreshStart : IDisposable {
   }
 
   /// <summary>Somebody trips over the cable.</summary>
-  public void BreakTheLine() {
-    static object? Of(object from, string field) => from.GetType().GetField(field, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(from);
-    ((IDisposable)Of(Of(Session, "_line")!, "_connection")!).Dispose();
-  }
+  public void BreakTheLine() => Session.Line.Connection!.Dispose();
 
   public void Dispose() {
     Session.Leave();

@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
@@ -14,7 +13,6 @@ using Shouldly;
 
 /// <summary>Playing on this computer: a real server inside the game, with a real database.</summary>
 public class HomeTest(Node testScene) : TestClass(testScene) {
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Static;
 
   private Task Until(Func<bool> done, string what) => FakeServer.UntilAsync(TestScene, done, what);
   /// <summary>Whoever has been thrown away is only gone when the frame is over.</summary>

@@ -4,7 +4,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
@@ -18,7 +17,6 @@ public class GaitTest(Node testScene) : TestClass(testScene) {
   private const int SIZE = 16;
   private const uint ENEMY = 20;
   private const float QUICK = 6f, SLOW = 0.15f;
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
   private static readonly TribeType[] _tribes = Enum.GetValues<TribeType>();
 
   private static IEnumerable<(string Name, Gait Gait)> Everybody() {

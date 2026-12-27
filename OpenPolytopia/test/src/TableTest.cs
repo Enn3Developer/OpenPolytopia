@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
@@ -17,7 +16,6 @@ public class TableTest(Node testScene) : TestClass(testScene) {
   private const uint ME = 1, DARIO = 2, BOT = 0x8000_0001u;
   private const ulong TABLE = 7;
   private const string NAME = "We Come in Pieces", OTHER_NAME = "The League of Sore Winners";
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
 
   private static LobbyPlayerData Person(uint id, bool ready = false, bool online = true, byte team = 0) =>
     new() { PlayerId = id, Name = id == ME ? "Clara" : id == DARIO ? "Dario" : $"p{id}", Ready = ready, Online = online, TeamId = team, Tribe = id % 5 };

@@ -2,7 +2,6 @@ namespace OpenPolytopia;
 
 using System;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common.Gameplay;
@@ -13,7 +12,6 @@ using static SoundManager;
 
 /// <summary>The connection goes away while somebody is looking at what they have missed, and comes back with more.</summary>
 public class CatchingUpTest(Node testScene) : TestClass(testScene) {
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
   private const ulong MATCH = 7;
 
   private Task Until(Func<bool> done, string what) => FakeServer.UntilAsync(TestScene, done, what);

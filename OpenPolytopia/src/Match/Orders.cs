@@ -24,18 +24,19 @@ internal sealed record Order(string About, Action Send) {
 /// </summary>
 internal sealed class Orders {
   private readonly Queue<Order> _waiting = [];
-  private ulong _sentAt;
   private bool _isAccepted;
 
   /// <summary>One that had to wait doesn't make sense any more, and nobody has told the server about it.</summary>
   public event Action<Order, GameActionResult>? OnPointless;
 
+  /// <summary>When the server has heard about the last one.</summary>
+  internal ulong SentAt { get; set; }
   /// <summary>The one that the server knows about.</summary>
   public Order? Now { get; private set; }
   public IEnumerable<Order> All => Now is { } now ? _waiting.Prepend(now) : _waiting;
   public bool IsBusy => Now != null || _waiting.Count > 0;
   /// <summary>For how many milliseconds the server hasn't said a word.</summary>
-  public ulong Silence => Now == null ? 0 : Time.GetTicksMsec() - _sentAt;
+  public ulong Silence => Now == null ? 0 : Time.GetTicksMsec() - SentAt;
 
   public bool Has(string about) => All.Any(order => order.About == about);
   public bool Has(Vector2I unit) => All.Any(order => order.Unit == unit);
@@ -84,7 +85,7 @@ internal sealed class Orders {
   }
 
   private void Send(Order order) {
-    (Now, _isAccepted, _sentAt) = (order, false, Time.GetTicksMsec());
+    (Now, _isAccepted, SentAt) = (order, false, Time.GetTicksMsec());
     order.Send();
   }
 }

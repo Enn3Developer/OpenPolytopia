@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
@@ -15,7 +14,6 @@ using Shouldly;
 
 /// <summary>From what the player wants to what the server is told: nothing gets lost on the way, and nothing is said twice.</summary>
 public class OrdersTest(Node testScene) : TestClass(testScene) {
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance;
   private const ulong MATCH = 78;
   private static readonly Vector2I _unit = new(5, 5), _crop = new(4, 6);
 
@@ -87,7 +85,7 @@ public class OrdersTest(Node testScene) : TestClass(testScene) {
     public GameHud Hud => game.Hud;
     public Button Token => Hud.Turn.Token;
     public (string, bool) Says => (Token.Text, Token.Disabled);
-    public void Build() => ((Action<Vector2I, BuildingType>)typeof(GameHud).GetField("OnBuildPressed", ANY)!.GetValue(Hud)!)(_crop, BuildingType.Farm);
+    public void Build() => Commander.Build(_crop, BuildingType.Farm);
 
     private GameUpdate Change(params (Vector2I At, uint Troop)[] tiles) => new() {
       Tiles = [.. tiles.Select(tile => new TileUpdate { Index = State.Grid.GridPositionToIndex(tile.At), Tile = State.Grid[tile.At].Raw, Troop = tile.Troop })], Players = [.. State.Players]
@@ -247,7 +245,7 @@ public class OrdersTest(Node testScene) : TestClass(testScene) {
     await server.SendAsync(now);
     await Until(() => seat.State.Turn == 6 && seat.Says == ("End Turn", false), "It's her turn, and has been for a while");
     // The server doesn't even know that she is looking.
-    void LetItRest() => typeof(Session).GetField("_nextRepair", ANY)!.SetValue(Session.Current, 0ul);
+    void LetItRest() => Session.Current.NextRepair = 0;
     LetItRest();
     await SayAsync(0, 0, isThere: false);
     await Expect<JoinGamePacket>(server);
@@ -257,7 +255,7 @@ public class OrdersTest(Node testScene) : TestClass(testScene) {
     seat.Build();
     await Expect<BuildPacket>(server);
     seat.Hud.Turn.Press();
-    typeof(Orders).GetField("_sentAt", ANY)!.SetValue(seat.Commander.Orders, Time.GetTicksMsec() - 10_000);
+    seat.Commander.Orders.SentAt = Time.GetTicksMsec() - 10_000;
     await Expect<JoinGamePacket>(server);
     await Until(() => !seat.Commander.Orders.IsBusy && !seat.Token.Disabled, "She can go on");
   });
@@ -282,7 +280,7 @@ public class OrdersTest(Node testScene) : TestClass(testScene) {
       List<byte> together = [];
       PacketProtocol.FramePacket(ClicksTest.Match(account: 1), together);
       for (var turn = 6u; turn < 9; turn++) PacketProtocol.FramePacket(new TurnStartedPacket { GameId = MATCH, Turn = turn, PlayerId = 1 }, together);
-      await ((NetworkConnection)typeof(FakeServer).GetField("_guest", ANY)!.GetValue(server)!).SendFrameAsync(together.ToArray());
+      await server.SendFrameAsync(together.ToArray());
       await Until(() => !lobby.IsInsideTree(), "The match opens");
       for (var i = 0; i < 3; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
       ears.On<TurnStartedPacket>(news => turns.Add(news.Turn));

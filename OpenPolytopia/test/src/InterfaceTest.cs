@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
@@ -17,7 +16,6 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   private const uint SIZE = 11;
   private const uint ME = 1;
   private const uint ACCOUNT = 101;
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
 
   private static readonly Vector2I _capital = new(3, 3);
   private static readonly Vector2I _enemy = new(8, 8);
@@ -117,22 +115,21 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestSettingsWindowTellsWhatIsPlaying() => WithHost(host => {
     var band = MusicPlayer.Instance.ShouldNotBeNull();
-    var fade = typeof(MusicPlayer).GetMethod("FadeTo", ANY)!;
     var window = new SettingsWindow();
     host.AddChild(window);
     try {
       window.Open();
       var tune = ResourceLoader.Load<AudioStream>(MusicPlayer.PathOf("splinters"));
-      fade.Invoke(band, [tune]);
+      band.FadeTo(tune);
       var title = MusicPlayer.TitleOf(tune);
       band.Title.ShouldBe(title);
       All<Label>(window).ShouldContain(label => label.Text == title && label.Visible);
-      fade.Invoke(band, [null]);
+      band.FadeTo(null);
       band.Title.ShouldBeEmpty();
       All<Label>(window).ShouldNotContain(label => label.Text == title);
     }
     finally {
-      fade.Invoke(band, [null]);
+      band.FadeTo(null);
       window.Close();
     }
   });

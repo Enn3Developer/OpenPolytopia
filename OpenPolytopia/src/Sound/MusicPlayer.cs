@@ -41,7 +41,7 @@ public partial class MusicPlayer : Node {
   /// <summary>The record that somebody has chosen, as long as it isn't over.</summary>
   private string? _requested;
   /// <summary>What has to be heard first in a match that has just begun.</summary>
-  private string? _opening;
+  internal string? Opening { get; private set; }
   private string? _loading;
   private double _break;
   private Tween? _fade;
@@ -70,7 +70,7 @@ public partial class MusicPlayer : Node {
     var before = Company;
     Company = [.. company.Distinct()];
     if (Mood is Mood.Match or Mood.War && Company.ToHashSet().SetEquals(before)) return;
-    _opening = Company.Count > 0 ? Records.TuneOf(Company[0]) : null;
+    Opening = Company.Count > 0 ? Records.TuneOf(Company[0]) : null;
   }
 
   /// <summary>
@@ -155,8 +155,8 @@ public partial class MusicPlayer : Node {
   }
 
   private void PickTune() {
-    if (Mood == Mood.Match && _opening is { } first) {
-      _opening = null;
+    if (Mood == Mood.Match && Opening is { } first) {
+      Opening = null;
       if (TunesFor(Mood, Moment.Now, Company).Contains(first)) {
         _playlist.Hear(first);
         Load(first);
@@ -184,7 +184,7 @@ public partial class MusicPlayer : Node {
   }
 
   /// <summary>Starts a tune while the one before it goes away; null leaves silence behind.</summary>
-  private void FadeTo(AudioStream? tune) {
+  internal void FadeTo(AudioStream? tune) {
     Announce(tune);
     var (old, next) = (_players[_current], _players[1 - _current]);
     _current = 1 - _current;

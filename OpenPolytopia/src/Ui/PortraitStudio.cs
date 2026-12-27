@@ -36,7 +36,9 @@ public partial class PortraitStudio : Node {
   private static readonly Dictionary<string, ImageTexture> _album = [];
   private static readonly Queue<Order> _orders = [];
   /// <summary>The big ones, and those of what somebody tries on: the last one asked for is at the end.</summary>
-  private static readonly List<string> _plates = [], _fittings = [];
+  private static readonly List<string> _plates = [];
+  /// <summary>Pictures of things that somebody only tries on, the oldest first.</summary>
+  internal static List<string> Fittings { get; } = [];
   /// <summary>Those that haven't been taken yet, and the frames where they are going to hang.</summary>
   private static readonly Dictionary<ImageTexture, List<TextureRect>> _blank = [];
   private static PortraitStudio? _instance;
@@ -91,7 +93,7 @@ public partial class PortraitStudio : Node {
   }, -16f, new Vector2I(1600, 330));
 
   /// <summary>Like <see cref="Scene"/>, for what somebody is only trying on: there are too many combinations to keep all of them.</summary>
-  public static Texture2D Fitting(string key, Func<ModelLibrary, Node3D> pose, float pitch = -30f) => Take(Keep("fitting/" + key, _fittings, FITTINGS), pose, pitch);
+  public static Texture2D Fitting(string key, Func<ModelLibrary, Node3D> pose, float pitch = -30f) => Take(Keep("fitting/" + key, Fittings, FITTINGS), pose, pitch);
 
   /// <summary>A big picture of a whole scene, for the pages of a book: as wide and high as the film if there is enough to see.</summary>
   public static Texture2D Plate(string key, Func<ModelLibrary, Node3D> pose, Vector2I film, float pitch) => Take(Keep("plate/" + key, _plates, PLATES), pose, pitch, film);
@@ -163,7 +165,7 @@ public partial class PortraitStudio : Node {
     _models.Clear();
     _album.Clear();
     _plates.Clear();
-    _fittings.Clear();
+    Fittings.Clear();
     _blank.Clear();
     _orders.Clear();
     if (_instance == this) _instance = null;
@@ -234,7 +236,7 @@ public partial class PortraitStudio : Node {
   }
 
   /// <summary>Hangs a picture wherever somebody is waiting for it.</summary>
-  private static void Deliver(ImageTexture print) {
+  internal static void Deliver(ImageTexture print) {
     if (!_blank.Remove(print, out var frames)) return;
     foreach (var frame in frames) if (IsInstanceValid(frame)) frame.Texture = print;
   }

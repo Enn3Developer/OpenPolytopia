@@ -19,7 +19,10 @@ public sealed partial class BoxLid : Control {
   private readonly Medallion _head = new(190f, UiTheme.PaperShade);
   private readonly Label _name = Ui.Text("", "Display", align: HorizontalAlignment.Center).Sized(60);
   private readonly Label _words = Ui.Text("", "Strong", align: HorizontalAlignment.Center).Sized(20);
-  private readonly Button _ready, _leave;
+  private readonly Button _leave;
+
+  /// <summary>Pressed by whoever has sat down.</summary>
+  internal Button Ready { get; }
   private Action? _taken;
   private Tween? _move;
 
@@ -43,11 +46,11 @@ public sealed partial class BoxLid : Control {
     // The ends of the planks are out of sight.
     (planks.OffsetLeft, planks.OffsetRight, planks.OffsetBottom) = (-12f, 12f, 8f);
 
-    _ready = Ui.Button("", "PrimaryButton", Take);
-    _ready.CustomMinimumSize = new Vector2(230f, 56f);
+    Ready = Ui.Button("", "PrimaryButton", Take);
+    Ready.CustomMinimumSize = new Vector2(230f, 56f);
     _leave = Ui.Button("Back to the lobby", "QuietButton", () => OnLeft?.Invoke());
     var label = Ui.Panel("Modal", Ui.Column(14,
-      Ui.Overhang(_head, new Vector2(190f, 84f), new Vector2(0f, -106f)).Centered(), Ui.Column(-4, _name, _words), _ready.Centered(), _leave.Centered()));
+      Ui.Overhang(_head, new Vector2(190f, 84f), new Vector2(0f, -106f)).Centered(), Ui.Column(-4, _name, _words), Ready.Centered(), _leave.Centered()));
     label.CustomMinimumSize = new Vector2(520f, 0f);
     var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
     center.AddChild(label);
@@ -66,8 +69,8 @@ public sealed partial class BoxLid : Control {
   public void Ask(string name, Edition edition, Color color, uint turn, Action taken, bool falls) {
     (_head.Disc, _head.Portrait) = (color, PortraitStudio.Head(edition, color));
     (_name.Text, _words.Text) = (name, $"Turn {turn} is yours. Everybody else looks away!");
-    (_ready.Text, _ready.Disabled, _leave.Disabled, _taken) = ($"I'm {name}", true, false, taken);
-    _ready.TooltipText = "Enter";
+    (Ready.Text, Ready.Disabled, _leave.Disabled, _taken) = ($"I'm {name}", true, false, taken);
+    Ready.TooltipText = "Enter";
     (IsDown, Visible) = (true, true);
     _move?.Kill();
     _move = CreateTween();
@@ -80,7 +83,7 @@ public sealed partial class BoxLid : Control {
       _move.TweenCallback(Callable.From(() => SoundManager.Instance?.PlayKnock(0.4f)));
     }
     _move.TweenInterval(BREATH);
-    _move.TweenCallback(Callable.From(() => _ready.Disabled = false));
+    _move.TweenCallback(Callable.From(() => Ready.Disabled = false));
   }
 
   /// <summary>Takes it away.</summary>
@@ -98,8 +101,8 @@ public sealed partial class BoxLid : Control {
   private void SetHeight(float height) => _wood.Position = new Vector2(0f, -height * (Size.Y + 40f));
 
   private void Take() {
-    if (!IsDown || _ready.Disabled) return;
-    (_ready.Disabled, _leave.Disabled) = (true, true);
+    if (!IsDown || Ready.Disabled) return;
+    (Ready.Disabled, _leave.Disabled) = (true, true);
     _taken?.Invoke();
   }
 

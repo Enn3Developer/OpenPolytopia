@@ -39,6 +39,8 @@ internal sealed class Line(Func<IPacket?> introduction) {
   /// <summary>The number of the call: with another one, everything that was said before is over.</summary>
   public int Number => Volatile.Read(ref _call);
   public bool IsConnected => _connection != null;
+  /// <summary>What goes through it, as long as somebody is at the other end.</summary>
+  internal ClientConnection? Connection => _connection;
   /// <summary>Whether there is a connection, or somebody is trying to get one right now.</summary>
   public bool IsReaching => _isDialing || _connection != null;
   /// <summary>Whether the two have greeted each other.</summary>
