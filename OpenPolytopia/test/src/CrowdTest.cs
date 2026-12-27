@@ -4,7 +4,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
@@ -21,7 +20,6 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
   private const uint ME = 1, MATE = 2, ENEMY = 3;
   /// <summary>How many times faster than usual, so that nobody has to wait: not fast enough to skip what happens in between.</summary>
   private const float HURRY = 5f;
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
 
   private static readonly Vector2I _home = new(3, 3), _colony = new(5, 3), _theirs = new(8, 8), _friends = new(1, 8);
   private static readonly Vector2I _warrior = new(4, 4), _giant = new(6, 6), _wanderer = new(9, 1), _foe = new(5, 5), _ally = new(2, 7);
@@ -76,18 +74,16 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
     board.RefreshTiles(state, [index]);
   }
 
-  private static T Field<T>(object of, string name) => (T)of.GetType().GetField(name, ANY)!.GetValue(of)!;
-
   private static HealthDial? DialOf(BoardRenderer board, Vector2I at) => board.Pieces.All[at].Dial;
   private static BoardBadges Badges(BoardRenderer board) => board.Badges;
   private static List<Vector2I> Traced(BoardRenderer board) => [.. board.Pieces.Traced.OrderBy(at => (at.Y, at.X))];
   /// <summary>How many things lie on the board to talk to the player.</summary>
   private static int Marks(BoardRenderer board) => board.GetNode("Highlights").GetChildren().Count(node => !node.IsQueuedForDeletion());
 
-  private static Control SignOf(BoardRenderer board, Vector2I city) => board.Badges.SignAt(city)!.Value.Sign;
+  private static CitySign SignOf(BoardRenderer board, Vector2I city) => board.Badges.SignAt(city)!.Value.Sign;
 
   /// <summary>How much of its name a city shows, once its sign has stopped moving.</summary>
-  private static float NameOf(BoardRenderer board, Vector2I city) => Field<float>(SignOf(board, city), "_open");
+  private static float NameOf(BoardRenderer board, Vector2I city) => SignOf(board, city).IsOpen;
 
   private async Task WithBoard(ClientGameState state, Func<BoardRenderer, Camera3D, Task> test) {
     using var eyes = new EyesClosed();
@@ -284,28 +280,28 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
     await WithBoard(state, (board, _) => {
       board.Markers.Show(state, _home, [], [], selectedCity: 1);
       Traced(board).ShouldBe([_warrior, _giant]);
-      Field<bool>(SignOf(board, _home), "_lit").ShouldBeTrue();
+      SignOf(board, _home).IsLit.ShouldBeTrue();
 
       board.Markers.Show(state, _wanderer, [], []);
       var alone = Marks(board);
-      Field<bool>(SignOf(board, _home), "_lit").ShouldBeFalse("Nobody waits for it at home");
+      SignOf(board, _home).IsLit.ShouldBeFalse("Nobody waits for it at home");
 
       // The other way round: a unit shows its city, with a rail on every side and a post at every corner.
       board.Markers.Show(state, _giant, [], []);
       Traced(board).ShouldBe([_giant]);
       (Marks(board) - alone).ShouldBe(4 + 4);
-      Field<bool>(SignOf(board, _home), "_lit").ShouldBeTrue();
-      Field<bool>(SignOf(board, _colony), "_lit").ShouldBeFalse();
+      SignOf(board, _home).IsLit.ShouldBeTrue();
+      SignOf(board, _colony).IsLit.ShouldBeFalse();
 
       board.Markers.Show(state, _foe, [], []);
       Marks(board).ShouldBe(alone, "Where it comes from is its own business");
       Traced(board).ShouldBe([_foe]);
-      Field<bool>(SignOf(board, _home), "_lit").ShouldBeFalse();
+      SignOf(board, _home).IsLit.ShouldBeFalse();
 
       // A field in the same land is no city: whoever wants to plow it doesn't need to know.
       board.Markers.Show(state, new Vector2I(2, 2), [], [], selectedCity: 1);
       Traced(board).ShouldBeEmpty();
-      Field<bool>(SignOf(board, _home), "_lit").ShouldBeFalse();
+      SignOf(board, _home).IsLit.ShouldBeFalse();
       board.Markers.Show(state, null, [], []);
       Traced(board).ShouldBeEmpty();
       return Task.CompletedTask;
@@ -334,7 +330,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
       var (first, second) = (Area(SignOf(board, _home)), Area(SignOf(board, _colony)));
       first.Intersects(second).ShouldBeFalse($"{first} and {second}");
       // And everybody around can still be recognized: what a piece is can be seen from its head.
-      foreach (var (at, piece) in Field<Dictionary<Vector2I, BoardBadges.Figure>>(Badges(board), "_pieces")) {
+      foreach (var (at, piece) in Badges(board).Bystanders) {
         var head = camera.UnprojectPosition(piece.Place + new Vector3(0f, piece.Height * 0.8f, 0f));
         foreach (var sign in (Rect2[])[first, second]) sign.HasPoint(head).ShouldBeFalse($"The sign {sign} is in front of the face at {at}, {head}");
       }
@@ -346,7 +342,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
   /// <summary>Lets the signs look for a place where the camera is now, and go there. It doesn't wait for frames: the CI has very few of them.</summary>
   private static void Settle(BoardRenderer board, Camera3D camera) {
     var badges = Badges(board);
-    for (var start = Time.GetTicksMsec(); Field<float>(badges, "_roomZoom") != camera.Size || Field<bool>(badges, "_sliding");) {
+    for (var start = Time.GetTicksMsec(); !badges.IsSettled(camera.Size);) {
       badges._Process(0.05);
       (Time.GetTicksMsec() - start).ShouldBeLessThan(3000ul, "The signs never stop");
     }

@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Chickensoft.GoDotTest;
 using Common;
 using Common.Gameplay;
@@ -14,7 +13,6 @@ using Shouldly;
 /// <summary>What happens on the board while cities grow: scaffolds, workshops that get larger, people who move in, and bellflowers.</summary>
 public class BuildingSiteTest(Node testScene) : TestClass(testScene) {
   private const uint SIZE = 11, ME = 1, ENEMY = 2;
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
   private const float STEP = 0.02f;
   private static readonly Vector2I _home = new(4, 4), _mill = new(5, 4);
   private static readonly Vector2I[] _farms = [new(5, 3), new(5, 5), new(6, 4)];
@@ -53,7 +51,6 @@ public class BuildingSiteTest(Node testScene) : TestClass(testScene) {
   }
 
   private static int Moving(BoardRenderer board) => board.Moving().Count;
-  private static object Field(object of, string name) => of.GetType().GetField(name, ANY)!.GetValue(of)!;
 
   /// <summary>Lets the board go on until nothing moves, and tells how long it has taken.</summary>
   private static float Finish(BoardRenderer board, Action<float>? every = null) {
@@ -123,7 +120,7 @@ public class BuildingSiteTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestTheNumberOfACityJumpsWhenItGoesUp() => WithBoard(NewState(farms: 3), board => {
     var signs = board.Badges;
-    float Height() => signs.GetChildren().Where(sign => sign.GetType().Name == "CitySign").Max(sign => (float)Field(sign, "_jump"));
+    float Height() => signs.GetChildren().OfType<CitySign>().Max(sign => sign.Leap);
     Height().ShouldBe(0f);
     board.Settlers.Cheer(_home);
     signs._Process(0.2);

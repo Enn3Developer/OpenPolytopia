@@ -42,7 +42,7 @@ internal sealed class Figurines(BoardRenderer board) : BoardPart(board) {
     var dial = state.Over ? null : Dials.DialFor(look.Type, Dials.HealthAt(state, pos, troop), state.MaxHpAt(pos), healthBefore, look.Edition);
     if (dial != null) root.AddChild(dial.Node);
 
-    Badges.SetPiece(pos, new BoardBadges.Figure(look.Place, Models.UnitHeight(look.Type, look.Edition) * PIECE_SIZE, ring, dial != null));
+    Badges.SetPiece(pos, new Bystander(look.Place, Models.UnitHeight(look.Type, look.Edition) * PIECE_SIZE, ring, dial != null));
     return new Piece(root, pivot, figure, look) { Foam = foam, Dial = dial, Cover = cover };
   }
 
