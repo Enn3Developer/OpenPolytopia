@@ -155,9 +155,15 @@ public partial class GameHud {
     _subject = SubjectAt(state, pos, !showsUnit);
     ShowUnder(state, pos, hasUnit, ground);
     ShowFacts(!explored ? [] : showsUnit ? UnitFacts(state, pos) : GroundFacts(state, pos));
+    // The cards get the room that this sheet leaves: it has to be as wide as it's going to be, or the last one ends up on the token.
+    SettleSheet();
     if (explored && !state.IsSpectator) DealCards(state, pos, !showsUnit);
     else ClearCards();
+    SettleSheet();
+  }
 
+  /// <summary>Lines with nothing on them take no room.</summary>
+  private void SettleSheet() {
     _subjectNote.Visible = _subjectNote.Text.Length > 0;
     _subjectStats.Visible = _subjectStats.GetChildCount() > 0;
     _seats.Visible = _seats.GetChildCount() > 0;

@@ -349,6 +349,36 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     finally { hud.QueueFree(); }
   }
 
+  /// <summary>A city that knows how to train everybody has a lot of cards. None of them lies on the token: whoever wanted to end the turn would play it.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestNoCardLiesOnTheToken() {
+    using var eyes = new EyesClosed();
+    var hud = new GameHud();
+    TestScene.AddChild(hud);
+    T Part<T>(string field) => (T)typeof(GameHud).GetField(field, ANY)!.GetValue(hud)!;
+    try {
+      var packet = BuildPacket(me => me.ResearchedTechs = [
+        "organization", "farming", "strategy", "construction", "diplomacy", "riding", "roads", "free_spirit", "trade", "chivalry", "hunting", "archery", "forestry", "mathematics",
+        "spiritualism", "climbing", "mining", "meditation", "smithery", "philosophy",
+      ]);
+      // Nobody is standing in the way.
+      packet.Troops[(_capital.Y * SIZE) + _capital.X] = 0;
+      var state = new ClientGameState();
+      state.LoadState(packet, ACCOUNT);
+      var city = state.Grid[_capital];
+      city.SetCustomData(new CityData { Owner = (int)ME, Level = 7, Capital = true });
+      state.Grid[_capital] = city;
+      // The card of a field is a small one, and then comes the one of the city.
+      hud.RefreshState(state, new Vector2I(0, 6));
+      hud.RefreshState(state, _capital, ground: true);
+      for (var i = 0; i < 3; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
+      Part<CardHand>("_cards").Cards.Count().ShouldBeGreaterThan(6);
+      var (cards, token) = (Part<CardHand>("_cards").GetGlobalRect(), Part<Button>("_endTurnButton").GetGlobalRect());
+      cards.End.X.ShouldBeLessThanOrEqualTo(token.Position.X, "The last card is on the token");
+    }
+    finally { hud.QueueFree(); }
+  }
+
   [Test]
   public void TestAnotherMatchCallsWithoutGettingInTheWay() => WithMatch(game => {
     void Call(string who) => typeof(PolyGame).GetMethod("OnCalledBack", ANY)!.Invoke(game, [new YourTurnPacket { GameId = 78, GameName = "Siege the Day", PlayerName = who }]);
