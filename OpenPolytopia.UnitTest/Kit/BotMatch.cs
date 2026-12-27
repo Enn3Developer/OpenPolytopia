@@ -1,0 +1,65 @@
+namespace OpenPolytopia;
+
+using Common;
+using Common.Gameplay;
+using Common.Network.Packets;
+using Server;
+
+/// <summary>One step of a bot, and everything that has changed because of it.</summary>
+internal readonly record struct BotMove(int Player, GameUpdate Update, BotStepResult Step) {
+  /// <summary>What somebody reads who sees all of the board; null if the bot has only been thinking.</summary>
+  public IPacket? Story => Step.BuildBroadcastPacket?.Invoke(0, Update);
+}
+
+/// <summary>A match between bots. With the same table and the same seed it goes the same way every time, on every computer.</summary>
+internal sealed class BotMatch {
+  private readonly int _seed;
+
+  public GameSession Session { get; }
+  public Game Game => Session.Game;
+
+  private BotMatch(GameSession session, int seed) {
+    (Session, _seed) = (session, seed);
+    Game.Random = new Random(seed);
+  }
+
+  /// <summary>Lays out the match of a table.</summary>
+  /// <param name="table">Who plays, and by which rules.</param>
+  /// <param name="seed">For the map and for the dice of everybody.</param>
+  /// <param name="turns">How many turns it lasts at most, for matches that have to come to an end.</param>
+  public static async Task<BotMatch> OfAsync(LobbyData table, int seed, uint? turns = null) =>
+    new(await new GameManager().CreateGameAsync(table, GameData.LoadEmbedded(), seed, turns: turns), seed);
+
+  /// <summary>A table where only bots sit, one for each of the tribes.</summary>
+  public static LobbyData Table(MapType map, uint size, params ReadOnlySpan<TribeType> tribes) {
+    var table = new LobbyData { Id = 1, Name = "Bots", MaxPlayers = (uint)tribes.Length, WorldSize = size, MapType = (uint)map };
+    foreach (var tribe in tribes) {
+      table.Players.Add(new LobbyPlayerData {
+        PlayerId = (uint)table.Players.Count + 1, Name = BotCast.Names.ElementAt(table.Players.Count), Tribe = (uint)tribe, Ready = true,
+        IsBot = true, BotDifficulty = 3
+      });
+    }
+    return table;
+  }
+
+  /// <summary>Plays until this turn begins, or until somebody has won.</summary>
+  public IEnumerable<BotMove> Until(uint turn) {
+    while (!Game.Over && Game.Turn < turn)
+      foreach (var move in OneTurn()) yield return move;
+  }
+
+  /// <summary>Everything that whoever is next does with their turn.</summary>
+  public IEnumerable<BotMove> OneTurn() {
+    var (player, context) = (Game.CurrentPlayer, new BotTurnContext((_seed * 1000) + (int)Game.Turn));
+    while (!Game.Over && Game.CurrentPlayer == player) {
+      var step = BotBrain.ExecuteNextStep(Session, player, context);
+      yield return new BotMove(player, Session.TakeUpdate(), step);
+    }
+  }
+
+  /// <summary>What a player gets to hear about a step: only once for each of them, because the match remembers what they know.</summary>
+  public IPacket? NewsFor(int viewer, BotMove move) {
+    var seen = Session.FilterUpdateFor(viewer, move.Update);
+    return move.Step.BuildBroadcastPacket?.Invoke(viewer, seen) ?? Session.TracesFor(viewer, seen);
+  }
+}
