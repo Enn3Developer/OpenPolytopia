@@ -4,16 +4,9 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <RootNamespace>OpenPolytopia</RootNamespace>
-    <!-- Catch compiler-mismatch issues with the Introspection generator as early as possible -->
-    <WarningsAsErrors>CS9057</WarningsAsErrors>
     <!-- Required for some nuget packages to work -->
     <!-- godotengine/godot/issues/42271#issuecomment-751423827 -->
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
-    <!-- To show generated files -->
-    <!-- <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles> -->
-    <!--
-          <CompilerGeneratedFilesOutputPath>.generated</CompilerGeneratedFilesOutputPath>
-        -->
     <DebugType Condition="'$(Configuration)' != 'ExportRelease'">portable</DebugType>
     <DebugSymbols Condition="'$(Configuration)' != 'ExportRelease'">true</DebugSymbols>
     <DebugType Condition="'$(Configuration)' == 'ExportRelease'">none</DebugType>
@@ -36,24 +29,9 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup Condition=" '$(Configuration)' == 'Debug' or '$(Configuration)' == 'ExportDebug' ">
-    <!-- Test dependencies go here! -->
-    <!-- Dependencies added here will not be included in release builds. -->
+    <!-- Only for the tests that run inside the game: exports don't have them. -->
     <PackageReference Include="Chickensoft.GoDotTest" />
-    <!-- Used to drive test scenes when testing visual code -->
-    <PackageReference Include="Chickensoft.GodotTestDriver" />
-    <!-- Bring your own assertion library for tests! -->
-    <!-- We're using Shouldly for this example, but you can use anything. -->
     <PackageReference Include="Shouldly" />
-    <!-- LightMock is a mocking library that works without reflection. -->
-    <PackageReference Include="LightMock.Generator" />
-    <!-- LightMoq is a Chickensoft package which makes it more like Moq. -->
-    <PackageReference Include="LightMoq" />
-  </ItemGroup>
-  <ItemGroup>
-    <Compile Remove=".github\**" />
-  </ItemGroup>
-  <ItemGroup>
-    <EmbeddedResource Remove=".github\**" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\OpenPolytopia.Common\OpenPolytopia.Common.csproj" />

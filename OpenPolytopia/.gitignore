@@ -1,8 +1,5 @@
 nupkg/
 
-coverage/*
-!coverage/.gdignore
-
 .godot/
 bin/
 obj/
