@@ -4,6 +4,7 @@ namespace OpenPolytopia;
 using System;
 using System.IO;
 using Common;
+using Common.Gameplay;
 using Shouldly;
 
 /// <summary>The four files that the game is made of, and what happens when somebody makes a mistake in one of them.</summary>
@@ -41,6 +42,13 @@ public class GameDataTest {
     data.Troops.Contains((TroopType)200).ShouldBeFalse();
     data.Troops.Contains((TroopType)(-1)).ShouldBeFalse();
     Should.NotThrow(() => Open());
+  }
+
+  /// <summary>Whoever invents something else to do on a tile has to say who does it: the player to their land, or a unit where it stands.</summary>
+  [Fact]
+  public void TestEverythingThatOneCanDoIsInOneTable() {
+    foreach (var action in TileActions.All)
+      (UnitAction.Of(action) == null).ShouldBe(LandAction.Of(action) != null, $"{action} has to be in one of the two tables, and only in one");
   }
 
   [Fact]

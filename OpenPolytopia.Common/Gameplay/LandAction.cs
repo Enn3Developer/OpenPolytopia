@@ -2,6 +2,7 @@ namespace OpenPolytopia.Common.Gameplay;
 
 using System;
 using System.Collections.Generic;
+using Godot;
 
 /// <summary>Something that people do to their land, without sending a unit there.</summary>
 /// <param name="Tech">What they have to know for it.</param>
@@ -27,6 +28,14 @@ internal sealed record LandAction(string Tech, uint Cost, Func<TribeType, bool> 
 
   /// <summary>Null for everything that is up to a unit.</summary>
   public static LandAction? Of(TileActionKind kind) => _all.GetValueOrDefault(kind);
+
+  /// <summary>Whether a player can do it to a tile, and if not, why.</summary>
+  public GameActionResult Check(IMatch match, int player, Vector2I at) {
+    if (!IsFor(match.TribeOf(player)) || !match.Unlocks(player, Tech)) return GameActionResult.TechLocked;
+    if (match.Grid[at].Owner != player) return GameActionResult.TileNotOwned;
+    if (match.IsHeldByEnemy(player, at)) return GameActionResult.TileOccupied;
+    return Suits(match.Grid[at], match.GetOverlay(at)) ? GameActionResult.Ok : GameActionResult.WrongTile;
+  }
 
   private static bool IsBare(Tile tile) => tile is { Building: 0, Wonder: Wonder.None, Ruin: false };
 

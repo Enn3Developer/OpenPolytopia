@@ -59,7 +59,7 @@ public static class TileActions {
   public static readonly IReadOnlyList<TileActionKind> All = Enum.GetValues<TileActionKind>();
 
   /// <summary>Whether an action is up to the unit on the tile, and not something done to the land.</summary>
-  public static bool IsForTroop(TileActionKind action) => LandAction.Of(action) == null;
+  public static bool IsForTroop(TileActionKind action) => UnitAction.Of(action) != null;
 
   /// <summary>Whether a player can take an action on a tile, and if not, why.</summary>
   /// <param name="match">The match.</param>
@@ -69,9 +69,7 @@ public static class TileActions {
   public static GameActionResult Check(IMatch match, int playerId, Vector2I position, TileActionKind action) {
     if (!match.IsInside(position)) return GameActionResult.InvalidPosition;
     if (!Enum.IsDefined(action)) return GameActionResult.InvalidParameters;
-    var result = LandAction.Of(action) is { } land
-      ? CheckLand(match, playerId, position, land)
-      : CheckTroop(match, playerId, position, action);
+    var result = LandAction.Of(action)?.Check(match, playerId, position) ?? UnitAction.Of(action)!.Check(match, playerId, position);
     // The new polytaur takes the tile: whoever is on it needs room to step aside.
     if (action == TileActionKind.EnchantAnimal && result == GameActionResult.Ok && match.Troops[position].IsValid() &&
         match.FindRoomNextTo(position, playerId) == null)
@@ -82,19 +80,12 @@ public static class TileActions {
       : GameActionResult.Ok;
   }
 
-  public static uint CostOf(IMatch match, TileActionKind action) => action switch {
-    TileActionKind.UpgradeScout or TileActionKind.UpgradeRammer or TileActionKind.UpgradeBomber =>
-      match.Troops[UpgradeOf(action)].UpgradeCost,
-    _ => LandAction.Of(action)?.Cost ?? 0,
-  };
+  public static uint CostOf(IMatch match, TileActionKind action) =>
+    UnitAction.Of(action)?.Ship is { } ship ? match.Troops[ship].UpgradeCost : LandAction.Of(action)?.Cost ?? 0;
 
   /// <summary>The ship a raft becomes with an upgrade.</summary>
-  public static TroopType UpgradeOf(TileActionKind action) => action switch {
-    TileActionKind.UpgradeScout => TroopType.Scout,
-    TileActionKind.UpgradeRammer => TroopType.Rammer,
-    TileActionKind.UpgradeBomber => TroopType.Bomber,
-    _ => throw new ArgumentOutOfRangeException(nameof(action), action, "not an upgrade"),
-  };
+  public static TroopType UpgradeOf(TileActionKind action) =>
+    UnitAction.Of(action)?.Ship ?? throw new ArgumentOutOfRangeException(nameof(action), action, "not an upgrade");
 
   /// <summary>Stars back for a disbanded unit.</summary>
   public static uint RefundOf(IMatch match, Vector2I position) {
@@ -113,13 +104,6 @@ public static class TileActions {
     match.Troops[position].Hp < match.MaxHpAt(position) ||
     match.GetTroopStatus(position).HasFlag(TroopStatusFlags.Poisoned);
 
-  private static GameActionResult CheckLand(IMatch match, int playerId, Vector2I position, LandAction action) {
-    if (!action.IsFor(match.TribeOf(playerId)) || !match.Unlocks(playerId, action.Tech)) return GameActionResult.TechLocked;
-    if (match.Grid[position].Owner != playerId) return GameActionResult.TileNotOwned;
-    if (match.IsHeldByEnemy(playerId, position)) return GameActionResult.TileOccupied;
-    return action.Suits(match.Grid[position], match.GetOverlay(position)) ? GameActionResult.Ok : GameActionResult.WrongTile;
-  }
-
   /// <summary>
   /// The ice that gives way when a unit breaks it: all of it, around the unit and below it. It only holds where somebody stands on it who would
   /// fall in.
@@ -128,113 +112,10 @@ public static class TileActions {
     match.NeighborsOf(unit).Append(unit).Where(tile => match.GetOverlay(tile) == TileOverlay.Ice &&
       (match.Troops[tile] is var troop && !troop.IsValid() || match.Troops[troop.Type].Skills.CanEnter(match.Grid[tile], canClimb: true)));
 
-  private static GameActionResult CheckTroop(IMatch match, int playerId, Vector2I position, TileActionKind action) {
-    if ((action == TileActionKind.Disband && !match.Unlocks(playerId, TechIds.FREE_SPIRIT)) ||
-        (action == TileActionKind.Flood && !(match.TribeOf(playerId).LivesInWater() && match.Unlocks(playerId, TechIds.ROADS))))
-      return GameActionResult.TechLocked;
-    var troop = match.Troops[position];
-    if (!troop.IsValid()) return GameActionResult.NoTroop;
-    if (troop.Player != (uint)playerId) return GameActionResult.NotTroopOwner;
-    // All a segment can do without its head is blow up.
-    if (troop.Type == TroopType.Segment && action != TileActionKind.Explode) return GameActionResult.InvalidTroopType;
-
-    var skills = match.Troops[troop.Type].Skills;
-    var tile = match.Grid[position];
-    // First whether the action makes sense for this unit here, then whether the unit still has it in it.
-    var suits = action switch {
-      TileActionKind.Explode => skills.HasSkill(Skill.Explode) ? GameActionResult.Ok : GameActionResult.CannotAttack,
-      TileActionKind.Recover => Suits(NeedsRest(match, position)),
-      TileActionKind.HealOthers => !skills.HasSkill(Skill.Heal)
-        ? GameActionResult.InvalidParameters
-        : Suits(HasNeighbor(match, position, neighbor => NeedsRest(match, neighbor))),
-      TileActionKind.Swarm => !skills.HasSkill(Skill.Boost)
-        ? GameActionResult.InvalidParameters
-        : Suits(HasNeighbor(match, position,
-          neighbor => !match.GetTroopStatus(neighbor).HasFlag(TroopStatusFlags.Boosted))),
-      TileActionKind.FreezeArea => skills.HasSkill(Skill.FreezeArea)
-        ? GameActionResult.Ok
-        : GameActionResult.InvalidParameters,
-      // Whoever carries the cold along doesn't break it. What is below the unit is no reason to begin.
-      TileActionKind.BreakIce => match.TribeOf(playerId).BringsFrost() || skills.HasSkill(Skill.AutoFreeze)
-        ? GameActionResult.InvalidParameters
-        : Suits(IceAround(match, position).Any(ice => ice != position)),
-      TileActionKind.ExamineRuin => tile.Ruin ? GameActionResult.Ok : GameActionResult.WrongTile,
-      TileActionKind.HarvestStarfish => CheckStarfish(match, playerId, tile),
-      TileActionKind.Flood => Combat.CanFlood(match, position) ? GameActionResult.Ok : GameActionResult.WrongTile,
-      // Aquarion let water in and never out, and with everybody else it's the other way around.
-      TileActionKind.Drain => match.TribeOf(playerId).LivesInWater()
-        ? GameActionResult.InvalidParameters
-        : match.GetOverlay(position) == TileOverlay.Flooded && !Construction.IsPort(tile)
-          // Ships can do it as well: the crew gets off. Whatever only swims would be left high and dry.
-          ? skills.HasSkill(Skill.Carry) ? CheckDisembark(match, playerId, position, skills)
-          : skills.HasSkill(Skill.Water) ? GameActionResult.InvalidTroopType : GameActionResult.Ok
-          : GameActionResult.WrongTile,
-      TileActionKind.Disembark => CheckDisembark(match, playerId, position, skills),
-      TileActionKind.Promote => CheckPromote(match, position, troop, skills),
-      TileActionKind.UpgradeScout or TileActionKind.UpgradeRammer or TileActionKind.UpgradeBomber =>
-        CheckUpgrade(match, playerId, tile, troop, UpgradeOf(action)),
-      _ => GameActionResult.Ok,
-    };
-    if (suits != GameActionResult.Ok) return suits;
-
-    var isFrozen = match.GetTroopStatus(position).HasFlag(TroopStatusFlags.Frozen);
-    var hasTurn = action switch {
-      TileActionKind.Promote or TileActionKind.UpgradeScout or TileActionKind.UpgradeRammer or
-        TileActionKind.UpgradeBomber => true,
-      // There is always strength left for this, also after a blow.
-      TileActionKind.Explode => (!troop.Attacked || match.GetTroopNote(position).StruckOnce) && !isFrozen,
-      // Whoever is quick enough to attack after a move has time for this as well.
-      TileActionKind.BreakIce => match.IsFresh(position) || (!troop.Attacked && !isFrozen && skills.HasSkill(Skill.Dash)),
-      _ => match.IsFresh(position),
-    };
-    return hasTurn ? GameActionResult.Ok : GameActionResult.TroopAlreadyActed;
-  }
-
-  private static GameActionResult Suits(bool isUseful) =>
-    isUseful ? GameActionResult.Ok : GameActionResult.NothingToDo;
-
-  /// <summary>Whether some unit of the same side stands next to a tile and meets a condition.</summary>
-  private static bool HasNeighbor(IMatch match, Vector2I position, Func<Vector2I, bool> condition) {
-    foreach (var neighbor in match.NeighborsOf(position)) {
-      if (IsComrade(match, position, neighbor) && condition(neighbor)) return true;
-    }
-    return false;
-  }
-
   /// <summary>Whether two tiles hold units of the same player or team.</summary>
   public static bool IsComrade(IMatch match, Vector2I position, Vector2I other) {
     var (mine, theirs) = (match.Troops[position], match.Troops[other]);
     return theirs.IsValid() &&
            (mine.Player == theirs.Player || match.AreTeammates((int)mine.Player, (int)theirs.Player));
-  }
-
-  /// <summary>However somebody has got to a starfish, aboard, on the ice or by air, they can pick it up.</summary>
-  private static GameActionResult CheckStarfish(IMatch match, int playerId, Tile tile) {
-    if (!TroopMovement.IsWater(tile) || tile.Modifier != (int)WaterTileModifier.Star) return GameActionResult.WrongTile;
-    return match.Unlocks(playerId, TechIds.NAVIGATION) ? GameActionResult.Ok : GameActionResult.TechLocked;
-  }
-
-  private static GameActionResult CheckDisembark(IMatch match, int playerId, Vector2I position, Skill[] skills) {
-    if (!skills.HasSkill(Skill.Carry)) return GameActionResult.InvalidTroopType;
-    var tile = match.Grid[position];
-    return (TroopMovement.IsGround(tile) || TroopMovement.IsBridge(tile)) &&
-           match.CanStand(playerId, match.GetTroopNote(position).Carried ?? TroopType.Warrior, position)
-      ? GameActionResult.Ok
-      : GameActionResult.WrongTile;
-  }
-
-  private static GameActionResult CheckPromote(IMatch match, Vector2I position, TroopData troop, Skill[] skills) {
-    if (troop.Veteran || skills.NeverPromotes()) return GameActionResult.NothingToDo;
-    return match.GetTroopNote(position).Kills >= KILLS_TO_PROMOTE
-      ? GameActionResult.Ok
-      : GameActionResult.NotEnoughKills;
-  }
-
-  private static GameActionResult CheckUpgrade(IMatch match, int playerId, Tile tile, TroopData troop,
-    TroopType upgrade) {
-    if (troop.Type != TroopType.Raft) return GameActionResult.InvalidTroopType;
-    if (match.Troops[upgrade].RequiredTech is { } tech && !match.Unlocks(playerId, tech))
-      return GameActionResult.TechLocked;
-    return tile.Owner == playerId ? GameActionResult.Ok : GameActionResult.TileNotOwned;
   }
 }

@@ -52,6 +52,10 @@ and the workbench find it by themselves.
 `Words/BuildingWords.cs`, and one model, or one for every size (`ModelFiles.BankSize` and the methods around it). The picture in the rulebook is a
 little scene in `Book/PlateMaker.Scenes.cs`.
 
+**Something to do on a tile** is a member of `TileActionKind`, and a line in the table of those who do it: `LandAction` when a player does it
+to their land, `UnitAction` when a unit does it where it stands. What it does goes into `Game.PerformTileAction`, its words into
+`Words/ActionWords.cs`.
+
 **A technology** is a line in `tech_tree.json`, with its words in `Words/TechWords.cs`. **A tribe** needs all of the above, a line in
 `tribes.json`, a head in `assets/models/heads/`, trees and ground of its own, and a tune. When it plays by other rules,
 ask what is different about it in `TribeCustoms`, and never `if (tribe == ...)` in the middle of something else.
