@@ -13,7 +13,6 @@ public sealed partial class GameServer {
     InTheHall<GetLobbiesPacket>((c, _) =>
       SendTo(c.Id, new GetLobbiesResponsePacket { Lobbies = [.. _lobbyManager.FindFor(AccountOf(c), MOST_TO_CHOOSE).Select(_lobbyManager.Look)] }));
     InTheHall<CreateLobbyPacket>((c, p) => {
-      if (_lobbyManager.MakeRoom() is { } gone) TellAboutTable(gone, new LobbyDeletedPacket { LobbyId = gone.Id });
       var result = _lobbyManager.Create(p.Rules, SeatFor(_guests[c.Id], p.Tribe, p.TeamId), out var table);
       Answer(c, new CreateLobbyResponsePacket { Result = result, LobbyId = table?.Id ?? 0 });
     });

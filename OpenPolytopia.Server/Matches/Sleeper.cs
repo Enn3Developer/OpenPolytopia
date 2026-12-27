@@ -11,5 +11,6 @@ using OpenPolytopia.Common.Network.Packets;
 /// <param name="Day">The day that it's the match of, if it is one of those.</param>
 /// <param name="Missed">What everybody has missed so far.</param>
 /// <param name="Ducks">The ducks that everybody has thrown.</param>
+/// <param name="Talk">Whom the bots have met, and what they have said.</param>
 internal sealed record Sleeper(MyGameInfo About, ActiveGameInfo? ForSpectators, int? Day, IReadOnlyDictionary<int, FoldedAbsence> Missed,
-  IReadOnlyDictionary<int, int> Ducks);
+  IReadOnlyDictionary<int, int> Ducks, BotTalk Talk);

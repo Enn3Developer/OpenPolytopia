@@ -17,7 +17,7 @@ public sealed class GameManager {
   /// <summary>With more of them than this the ones that have been alone for the longest time don't wait until then.</summary>
   private const int MOST_IDLE = 200;
   /// <summary>How many go to bed at once: everybody else has to wait for that.</summary>
-  private const int MOST_AT_ONCE = 50;
+  private const int MOST_AT_ONCE = 200;
 
   private readonly SavedRows<GameSession> _awake = new();
   private readonly ConcurrentDictionary<ulong, Sleeper> _asleep = new();
@@ -46,8 +46,12 @@ public sealed class GameManager {
     }
   }
 
-  /// <summary>Whether there is a match with this number that isn't over yet.</summary>
-  public bool Knows(ulong id) => _awake.Look(id) != null || _asleep.ContainsKey(id);
+  /// <summary>
+  /// Whether there is a match with this number that isn't over yet. It may wake up at this very moment: then it's in both places for a while,
+  /// and whoever looked for it among the sleepers last would find it in none.
+  /// </summary>
+  public bool Knows(ulong id) => IsAsleep(id) || _awake.Look(id) != null;
+  public bool IsAsleep(ulong id) => _asleep.ContainsKey(id);
   /// <summary>
   /// A match to look at, if it's awake: at its own table it always is. What isn't saved with it, like who is watching, can change as well.
   /// </summary>
@@ -57,6 +61,8 @@ public sealed class GameManager {
   public int CountOf(uint account) => _players[account].Length;
   /// <summary>Whether somebody has a match in front of them, theirs or not.</summary>
   public bool IsWatching(uint connection) => _viewers.Has(connection);
+  /// <summary>How many they have in front of them.</summary>
+  public int CountInFrontOf(uint connection) => _viewers[connection].Length;
 
   /// <summary>What there is to say about the matches that somebody plays in, and the day that each of them is the match of.</summary>
   public IEnumerable<(MyGameInfo About, int? Day)> FindByAccount(uint account) {

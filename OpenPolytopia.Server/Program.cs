@@ -55,8 +55,11 @@ internal static class Program {
       runDone.Wait(TimeSpan.FromSeconds(5));
     };
     AppDomain.CurrentDomain.ProcessExit += onProcessExit;
-    try {
-      await gameServer.RunAsync();
+    try { await gameServer.RunAsync(); }
+    catch (Exception e) {
+      // Whoever looks after the server starts it again, but only if it says that it didn't want to stop.
+      Console.Error.WriteLine($"The server has stopped: {e}");
+      Environment.ExitCode = 1;
     }
     finally {
       AppDomain.CurrentDomain.ProcessExit -= onProcessExit;

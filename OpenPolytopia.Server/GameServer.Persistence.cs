@@ -54,8 +54,8 @@ public sealed partial class GameServer {
   /// <summary>Several things can happen at the same time, at different tables: each has its own.</summary>
   private readonly AsyncLocal<DeedInProgress?> _deed = new();
   private readonly Room _room = new();
-  /// <summary>One thing at a time in the hall, too.</summary>
-  private readonly SemaphoreSlim _hall = new(1, 1);
+  /// <summary>One thing at a time in the hall, too, and in the corner.</summary>
+  private readonly SemaphoreSlim _hall = new(1, 1), _corner = new(1, 1);
   /// <summary>One thing at a time at every table.</summary>
   private readonly ConcurrentDictionary<ulong, SemaphoreSlim> _tables = new();
 
@@ -188,11 +188,20 @@ public sealed partial class GameServer {
   private void Undo() {
     UndoTables();
     _guests.Undo();
-    _gameManager.Undo(Restore);
+    _gameManager.Undo(RestoreAnyhow);
   }
 
   private void UndoTables() => _lobbyManager.Undo(Row.Read<SavedServer>(_savedServer!).NextLobbyId, Row.Read<LobbyData>);
   private GameSession Restore(ulong id, string row) => Row.Read<SavedSession>(row).Restore(_gameData, _store.State.LoadRecording(id));
+
+  /// <summary>The same when there has to be a match in the end. It's worth more than its replay, which begins anew if nobody can read it.</summary>
+  private GameSession RestoreAnyhow(ulong id, string row) {
+    try { return Restore(id, row); }
+    catch (Exception e) {
+      Console.Error.WriteLine($"The recording of match {id} can't be read, and begins anew: {e.Message}");
+      return Row.Read<SavedSession>(row).Restore(_gameData);
+    }
+  }
 
   // Taking a match ---------------------------------------------------------------------------------------------------
 
@@ -222,7 +231,11 @@ public sealed partial class GameServer {
   /// Something that happens in a match, and doesn't touch anything else: the other matches go on in the meantime. At the same table it's one thing
   /// at a time. What it changes is saved, and only then anybody hears about it; if something goes wrong, nothing has happened.
   /// </summary>
-  private async Task AtTableAsync(ulong id, string what, Func<Task> action) {
+  /// <param name="id">The match.</param>
+  /// <param name="what">What to call it when it was slow.</param>
+  /// <param name="action">What happens.</param>
+  /// <param name="mayWake">Whether the match wakes up for that if it's asleep. It does when nobody says anything.</param>
+  private async Task AtTableAsync(ulong id, string what, Func<Task> action, Func<bool>? mayWake = null) {
     if (IsStopping) return;
     var asked = Stopwatch.GetTimestamp();
     await _room.EnterAsync();
@@ -231,7 +244,10 @@ public sealed partial class GameServer {
       var table = _tables.GetOrAdd(_gameManager.Knows(id) ? id : READING_CORNER, _ => new SemaphoreSlim(1, 1));
       await table.WaitAsync();
       var begun = Stopwatch.GetTimestamp();
-      try { await ActAsync(id, action); }
+      try {
+        if (_gameManager.IsAsleep(id) && mayWake?.Invoke() != false) _gameManager.Wake(id);
+        await ActAsync(id, action);
+      }
       finally {
         table.Release();
         Complain(what, asked, begun);
@@ -240,7 +256,7 @@ public sealed partial class GameServer {
     finally { _room.Leave(); }
   }
 
-  /// <inheritdoc cref="AtTableAsync(ulong, string, Func{Task})"/>
+  /// <inheritdoc cref="AtTableAsync(ulong, string, Func{Task}, Func{bool})"/>
   internal Task AtTableAsync(ulong id, string what, Action action) => AtTableAsync(id, what, () => {
     action();
     return Task.CompletedTask;
@@ -249,7 +265,6 @@ public sealed partial class GameServer {
   private async Task ActAsync(ulong id, Func<Task> action) {
     if (IsStopping) return;
     var deed = _deed.Value = new DeedInProgress { Table = id };
-    _gameManager.Wake(id);
     var before = _gameManager.Look(id);
     var audience = before?.Audience;
     try {
@@ -259,48 +274,65 @@ public sealed partial class GameServer {
       await SaveTableAsync(id);
     }
     catch {
-      try {
-        if (deed.IsTaken) _gameManager.Undo(id, Restore, audience ?? Audience.Nobody);
+      TakeBack(() => {
+        if (deed.IsTaken) _gameManager.Undo(id, RestoreAnyhow, audience ?? Audience.Nobody);
         else _gameManager.Look(id)?.Reconnect(audience ?? Audience.Nobody);
-      }
-      catch { Stop(); throw; }
+      });
       throw;
     }
     foreach (var send in deed.Outbox) send();
   }
 
+  /// <summary>Makes something undone that has gone wrong. When not even that works there is no way to go on.</summary>
+  private void TakeBack(Action undo) {
+    try { undo(); }
+    catch (Exception e) {
+      GiveUp(e);
+      throw;
+    }
+  }
+
   /// <summary>
-  /// Something about the tables that still need people: one thing at a time there, but whoever plays doesn't have to wait until it's written
-  /// down. What it changes is saved, and only then anybody hears about it; if something goes wrong, nothing has happened.
+  /// One after the other, while all the matches go on. The line is outside of the room: with all of them in there, whoever has to be alone would
+  /// wait until the last one has had their turn, and everybody who plays would stand behind them.
   /// </summary>
-  internal async Task InTheHallAsync(string what, Func<Task> action) {
+  private async Task InLineAsync(SemaphoreSlim line, string what, Func<Task> act) {
     if (IsStopping) return;
     var asked = Stopwatch.GetTimestamp();
-    await _room.EnterAsync();
+    var begun = asked;
+    await line.WaitAsync();
     try {
-      await _hall.WaitAsync();
-      var begun = Stopwatch.GetTimestamp();
-      try {
-        if (IsStopping) return;
-        var deed = _deed.Value = new DeedInProgress { IsInHall = true };
-        try {
-          await action();
-          await SaveTablesAsync(new StateChanges());
-        }
-        catch {
-          try { UndoTables(); }
-          catch { Stop(); throw; }
-          throw;
-        }
-        foreach (var send in deed.Outbox) send();
-      }
-      finally {
-        _hall.Release();
-        Complain(what, asked, begun);
-      }
+      await _room.EnterAsync();
+      begun = Stopwatch.GetTimestamp();
+      try { await act(); }
+      finally { _room.Leave(); }
     }
-    finally { _room.Leave(); }
+    finally {
+      line.Release();
+      Complain(what, asked, begun);
+    }
   }
+
+  /// <summary>Somebody only wants to look something up, see <see cref="READING_CORNER"/>.</summary>
+  private Task InTheCornerAsync(string what, Func<Task> action) => InLineAsync(_corner, what, () => ActAsync(READING_CORNER, action));
+
+  /// <summary>
+  /// Something about the tables that still need people. What it changes is saved, and only then anybody hears about it; if something goes wrong,
+  /// nothing has happened.
+  /// </summary>
+  internal Task InTheHallAsync(string what, Func<Task> action) => InLineAsync(_hall, what, async () => {
+    if (IsStopping) return;
+    var deed = _deed.Value = new DeedInProgress { IsInHall = true };
+    try {
+      await action();
+      await SaveTablesAsync(new StateChanges());
+    }
+    catch {
+      TakeBack(UndoTables);
+      throw;
+    }
+    foreach (var send in deed.Outbox) send();
+  });
 
   /// <inheritdoc cref="InTheHallAsync(string, Func{Task})"/>
   private Task InTheHallAsync(string what, Action action) => InTheHallAsync(what, () => {
@@ -330,8 +362,7 @@ public sealed partial class GameServer {
         await SaveAsync();
       }
       catch {
-        try { Undo(); }
-        catch { Stop(); throw; }
+        TakeBack(Undo);
         throw;
       }
       foreach (var send in deed.Outbox) send();

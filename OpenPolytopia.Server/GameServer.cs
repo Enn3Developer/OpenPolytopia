@@ -13,7 +13,7 @@ using OpenPolytopia.Common.Network.Packets;
 public sealed partial class GameServer : IDisposable {
   public static readonly TimeSpan UnauthenticatedTimeout = TimeSpan.FromSeconds(30);
   /// <summary>What costs more than an order at a table: whatever everybody has to wait for, and what all the others get to hear.</summary>
-  private const int PRICE_OF_THE_ROOM = 5, PRICE_OF_POINTING = 10, PRICE_OF_TALKING = 20;
+  private const int PRICE_OF_THE_ROOM = 5, PRICE_OF_WAKING = 10, PRICE_OF_POINTING = 10, PRICE_OF_TALKING = 20;
   /// <summary>How many people there is room for, unless somebody says something else.</summary>
   public const int MOST_PEOPLE = 2000;
   /// <summary>How many can stand at the door while the house is full, to hear that it is.</summary>
@@ -41,6 +41,8 @@ public sealed partial class GameServer : IDisposable {
   /// <summary>How many things are going on that have to come to an end before the server can.</summary>
   private int _busy;
   private int _stopped;
+  /// <summary>Why nobody can go on, if that's how it is.</summary>
+  private Exception? _disaster;
 
   /// <summary>How many people can be here at the same time. Whoever comes after them hears that the server is busy, and can wait at the door.</summary>
   public int MostPeople { get; init; } = MOST_PEOPLE;
@@ -66,7 +68,7 @@ public sealed partial class GameServer : IDisposable {
     _gameManager = new() { Fetch = Fetch };
     _lobbyManager = new() {
       IsOnline = account => IsAtHome || _guests.IsHere(account), IsAtHome = () => IsAtHome, IsNameTaken = _gameManager.IsNameTaken,
-      MatchesOf = _gameManager.CountOf
+      MatchesOf = _gameManager.CountOf, OnCleared = table => TellAboutTable(table, new LobbyDeletedPacket { LobbyId = table.Id })
     };
     _bots = new BotRunner(this);
   }
@@ -106,12 +108,22 @@ public sealed partial class GameServer : IDisposable {
       await _room.EnterAloneAsync();
       _room.LeaveAlone();
     }
+    if (_disaster is { } reason) throw new InvalidOperationException("The server has given up, because it didn't know any more what is true", reason);
   }
 
   public void Stop() {
     if (Interlocked.Exchange(ref _stopped, 1) == 1) return;
     _cts.Cancel();
     _server?.Stop();
+  }
+
+  /// <summary>
+  /// Something has gone wrong, and so has taking it back: nobody knows any more what is true. It's better to begin again with what is written
+  /// down, and whoever looks after the server has to hear that it didn't want to stop.
+  /// </summary>
+  internal void GiveUp(Exception reason) {
+    Interlocked.CompareExchange(ref _disaster, reason, null);
+    Stop();
   }
 
   public void Dispose() {
@@ -122,6 +134,7 @@ public sealed partial class GameServer : IDisposable {
     _store.Dispose();
     _room.Dispose();
     _hall.Dispose();
+    _corner.Dispose();
   }
 
   /// <summary>Does something that has to come to an end before the server can.</summary>
@@ -175,7 +188,8 @@ public sealed partial class GameServer : IDisposable {
       }
       else if (place == Place.Room) await WithStateAsync(what, () => DispatchPacketAsync(connection, packet));
       else if (place == Place.Hall) await InTheHallAsync(what, () => DispatchPacketAsync(connection, packet));
-      else await AtTableAsync(place.Table, what, () => DispatchPacketAsync(connection, packet));
+      else if (place == Place.Corner) await InTheCornerAsync(what, () => DispatchPacketAsync(connection, packet));
+      else await AtTableAsync(place.Table, what, () => DispatchPacketAsync(connection, packet), () => MayWake(connection, packet));
     }
     catch (OperationCanceledException) when (IsStopping) { }
     catch (Exception e) {
@@ -186,6 +200,16 @@ public sealed partial class GameServer : IDisposable {
 
   /// <summary>Whether somebody is saying who they are. Without that nobody gets any further.</summary>
   private static bool IsIntroduction(IPacket packet) => packet is RegisterAccountPacket or LoginPacket or ResumeSessionPacket;
+
+  /// <summary>
+  /// Whether a match that is asleep has to wake up for this. Not because somebody wants to know whether the line is still good, or for whoever
+  /// hasn't said who they are. It's more work than any order, and costs more, too.
+  /// </summary>
+  private bool MayWake(NetworkConnection connection, IPacket packet) {
+    if (packet is PulsePacket || !_guests[connection.Id].IsKnown) return false;
+    MannersOf(connection).Pay(PRICE_OF_WAKING, Stopwatch.GetElapsedTime(0));
+    return true;
+  }
 
   private static int PriceOf(IPacket packet, Place place) => packet switch {
     ChatMessagePacket => PRICE_OF_TALKING,

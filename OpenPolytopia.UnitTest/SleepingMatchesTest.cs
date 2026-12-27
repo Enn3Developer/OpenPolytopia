@@ -59,6 +59,69 @@ public class SleepingMatchesTest {
     (await match.B.EndTurnAsync(id)).Result.ShouldBe(GameActionResult.Ok);
   }
 
+  /// <summary>
+  /// Waking up a match is work, and takes room. Nobody can do that to all of them who hasn't even said who they are, or who only wants to know
+  /// whether the line is still good.
+  /// </summary>
+  [Fact]
+  public async Task TestStrangersWakeNobody() {
+    var (server, match) = await BeginAsync("quiet");
+    await using var _ = server;
+    using var both = match;
+    foreach (var player in (TestClient[])[match.A, match.B]) await player.RequestAsync<MembershipResultPacket>(new LeaveGamePacket { GameId = match.Id });
+    await WaitForTheNightAsync(server);
+    using var stranger = await server.ConnectAsync();
+    foreach (var somebody in (TestClient[])[stranger, match.A]) {
+      var answer = await somebody.RequestAsync<PulseResponsePacket>(new PulsePacket { Stamp = 7, GameId = match.Id }, p => p.Stamp == 7);
+      (answer.IsThere, server.Inside.MatchesAwake).ShouldBe((false, 0));
+    }
+    await stranger.SendAsync(new JoinGamePacket { GameId = match.Id });
+    await stranger.ShouldBeDisconnectedAsync();
+    server.Inside.MatchesAwake.ShouldBe(0);
+    await match.A.JoinGameAsync(match.Id);
+    server.Inside.MatchesAwake.ShouldBe(1);
+  }
+
+  /// <summary>
+  /// At every moment a match is somewhere, also while it wakes up: whoever asks for it just then would be sent away from its table, and two people
+  /// could do something there at the same time.
+  /// </summary>
+  [Fact]
+  public async Task TestAMatchIsNeverNowhere() {
+    var match = await GameManager.LayAsync(BotMatch.Table(MapType.Continents, 11, TribeType.Imperius, TribeType.Bardur), Field.Data, 5);
+    var written = match;
+    var manager = new GameManager { Fetch = _ => ("a row", written) };
+    manager.Restore(match, "a row", isAsleep: true);
+    var (talk, isOver, nowhere) = (match.Talk, false, 0);
+    // Matches wake up while others are at their tables, but nobody is there when they go to bed.
+    using var room = new ReaderWriterLockSlim();
+    var others = Enumerable.Range(0, 3).Select(_ => Task.Factory.StartNew(() => {
+      while (!Volatile.Read(ref isOver)) {
+        room.EnterReadLock();
+        for (var i = 0; i < 200; i++) if (!manager.Knows(match.Id)) Interlocked.Increment(ref nowhere);
+        room.ExitReadLock();
+      }
+    }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToList();
+    var now = DateTimeOffset.UnixEpoch;
+    for (var night = 0; night < 5000; night++) {
+      room.EnterReadLock();
+      manager.Wake(match.Id);
+      room.ExitReadLock();
+      room.EnterWriteLock();
+      manager.PutToBed(_ => true, now);
+      manager.PutToBed(_ => true, now += GameManager.BEDTIME);
+      room.ExitWriteLock();
+    }
+    Volatile.Write(ref isOver, true);
+    await Task.WhenAll(others);
+    nowhere.ShouldBe(0);
+
+    written = SavedSession.Of(match).Restore(Field.Data);
+    manager.Wake(match.Id);
+    manager.Look(match.Id).ShouldBeSameAs(written);
+    written.Talk.ShouldBeSameAs(talk, "The bots still know whom they have met");
+  }
+
   /// <summary>Names and pieces change wherever somebody plays, also where nobody is looking.</summary>
   [Fact]
   public async Task TestANewNameGetsToAMatchThatIsAsleep() {

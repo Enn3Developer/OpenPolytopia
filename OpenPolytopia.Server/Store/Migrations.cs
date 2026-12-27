@@ -2,6 +2,7 @@
 namespace OpenPolytopia.Server;
 
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using OpenPolytopia.Common;
 
@@ -205,12 +206,21 @@ internal static class Migrations {
       ) STRICT;
       """);
     foreach (var id in db.Query("SELECT id FROM unfolded_games;", row => row.GetInt64(0))) {
-      var match = JsonNode.Parse((string)db.Scalar("SELECT state FROM unfolded_games WHERE id = $id;", ("$id", id))!)!.AsObject();
-      if (match["Recording"] is { } recording)
-        db.Execute("INSERT INTO recordings (game_id, page, is_bound, bytes) VALUES ($id, 0, 1, $bytes);", ("$id", id),
-          ("$bytes", Convert.FromBase64String(recording.GetValue<string>())));
-      match.Remove("Recording");
-      db.Execute("INSERT INTO games (id, state) VALUES ($id, $s);", ("$id", id), ("$s", StateRows.Fold(match.ToJsonString())));
+      var row = (string)db.Scalar("SELECT state FROM unfolded_games WHERE id = $id;", ("$id", id))!;
+      byte[]? recording = null;
+      try {
+        var match = JsonNode.Parse(row)!.AsObject();
+        if (match["Recording"] is { } written) recording = Convert.FromBase64String(written.GetValue<string>());
+        match.Remove("Recording");
+        row = match.ToJsonString();
+      }
+      // It goes along as it is. Whoever starts the server hears about it, and all the others can play.
+      catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException) {
+        Console.Error.WriteLine($"Nobody can read match {id}, and it stays as it is: {e.Message}");
+      }
+      if (recording != null)
+        db.Execute("INSERT INTO recordings (game_id, page, is_bound, bytes) VALUES ($id, 0, 1, $bytes);", ("$id", id), ("$bytes", recording));
+      db.Execute("INSERT INTO games (id, state) VALUES ($id, $s);", ("$id", id), ("$s", StateRows.Fold(row)));
     }
     foreach (var id in db.Query("SELECT id FROM completed_games;", row => row.GetString(0))) {
       var state = (string)db.Scalar("SELECT state FROM completed_games WHERE id = $id;", ("$id", id))!;

@@ -26,10 +26,11 @@ public sealed partial class GameServer {
   /// <summary>Looks up who somebody says that they are. Without an answer they may try again right away, or with something else.</summary>
   private async Task<(AuthResult? Result, bool IsRetryable)> CheckCredentialsAsync(NetworkConnection c, IPacket packet) {
     await _room.EnterAsync(_cts.Token);
-    var (isKnown, isFull) = (_guests[c.Id].IsKnown, _guests.People >= MostPeople);
+    // Somebody new would have an account by the time that they hear that there is no room, and their name would be gone.
+    var (isKnown, isTooMany) = (_guests[c.Id].IsKnown, packet is RegisterAccountPacket && IsFull);
     _room.Leave();
     if (isKnown) return default;
-    if (isFull || !_doorman.MayTry(c.RemoteAddress, Now)) return (null, true);
+    if (isTooMany || !_doorman.MayTry(c.RemoteAddress, Now)) return (null, true);
     if (packet is ResumeSessionPacket resume)
       return (_store.Accounts.Resume(resume.Token) is { } account ? new AuthResult(account, resume.Token) : null, false);
     if (!await StandInLineAsync(c.Id)) return (null, true);
@@ -54,10 +55,18 @@ public sealed partial class GameServer {
     return await turn;
   }
 
+  private bool IsFull => _guests.People >= MostPeople;
+  /// <summary>
+  /// Whether somebody isn't one more: their line has gone, and nobody has noticed yet, or their clock is ticking in a match.
+  /// </summary>
+  private bool HasAChair(uint account) =>
+    _guests.IsHere(account) || _gameManager.FindByAccount(account).Any(match => match.About.TimerMode == (uint)TurnTimerMode.Live);
+
   private void LetIn(NetworkConnection c, AuthResult? result, bool isRetryable) {
     if (!c.Connected) return;
     if (_guests[c.Id].IsKnown) Welcome(c.Id);
-    else if (result == null) SendTo(c.Id, new AuthenticationPacket { Retryable = isRetryable });
+    else if (result == null || (IsFull && !HasAChair(result.Account.Id)))
+      SendTo(c.Id, new AuthenticationPacket { Retryable = isRetryable || result != null });
     else {
       var account = result.Account;
       // Nobody can be in two places.

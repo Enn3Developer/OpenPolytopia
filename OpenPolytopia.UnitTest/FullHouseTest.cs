@@ -26,6 +26,32 @@ public class FullHouseTest {
   }
 
   /// <summary>
+  /// Many people in the hall stand in line outside of the room. With all of them inside, somebody who needs the whole room would wait until the last one
+  /// has had their turn, and whoever plays would stand behind them.
+  /// </summary>
+  [Fact]
+  public async Task TestALongLineInTheHallKeepsNobodyFromPlaying() {
+    await using var server = await TestServer.StartTempAsync(round: TimeSpan.FromHours(1));
+    using var match = await server.StartMatchAsync("line_clara", "line_dario");
+    using var visitor = await server.RegisterAsync("line_visitor");
+    var done = 0;
+    var hall = Enumerable.Range(0, 60).Select(_ => server.Inside.InTheHallAsync("a wish", async () => {
+      await Task.Delay(20);
+      Interlocked.Increment(ref done);
+    })).ToList();
+    for (var turn = 1u; turn <= 2; turn++) {
+      foreach (var player in (TestClient[])[match.A, match.B]) {
+        // It needs the whole room.
+        var mine = visitor.GetMyGamesAsync();
+        (await player.EndTurnAsync(match.Id, turn)).Result.ShouldBe(GameActionResult.Ok);
+        await mine;
+      }
+    }
+    Volatile.Read(ref done).ShouldBeLessThan(45, "They have waited for all of them");
+    await Task.WhenAll(hall);
+  }
+
+  /// <summary>
   /// With a thousand people in their matches, and somebody changing a table every moment, almost everything that the server says would be for
   /// people who don't want to know.
   /// </summary>
@@ -79,9 +105,32 @@ public class FullHouseTest {
       (answer.Ok, answer.Retryable).ShouldBe((false, true), "There is no room, and it's nobody's fault");
       await clara.RequestAsync<AuthenticationPacket>(new LogoutPacket());
       (await dario.RegisterAsync("full_dario")).Ok.ShouldBeTrue("The name is still theirs, and they have been waiting at the door");
+      (await clara.LoginAsync("full_clara")).ShouldSatisfyAllConditions(late => late.Ok.ShouldBeFalse(), late => late.Retryable.ShouldBeTrue());
+
+      using var again = await TestClient.ConnectAsync(port);
+      (await again.ResumeAsync(dario.Token)).Ok.ShouldBeTrue("Their line has gone, and they aren't one more: it's their own chair");
+      await dario.ShouldBeDisconnectedAsync();
     }
     server.Stop();
     await run;
+  }
+
+  /// <summary>When even taking something back goes wrong the server stops, and says that it didn't want to: then somebody starts it again.</summary>
+  [Fact]
+  public async Task TestGivingUpIsNotStopping() {
+    using var db = new TempDatabase();
+    using (var server = new GameServer(0, "127.0.0.1", db.Path)) {
+      var run = server.RunAsync();
+      await server.Listening;
+      server.GiveUp(new IOException("the disk is gone"));
+      (await Should.ThrowAsync<InvalidOperationException>(run.WaitAsync(TimeSpan.FromSeconds(20)))).InnerException.ShouldBeOfType<IOException>();
+    }
+    using (var server = new GameServer(0, "127.0.0.1", db.Path)) {
+      var run = server.RunAsync();
+      await server.Listening;
+      server.Stop();
+      await run.WaitAsync(TimeSpan.FromSeconds(20));
+    }
   }
 
   /// <summary>Somebody writes for a long time, and whoever only wants to look something up doesn't have to wait with them.</summary>

@@ -97,6 +97,55 @@ public class ServerPersistenceFailureTest {
     await TestPolling.UntilAsync(async () => (await clara.JoinGameAsync(game)).CurrentPlayer == 1, TimeSpan.FromSeconds(10), "The bot never wakes up again");
   }
 
+  /// <summary>A match is worth more than its replay. If somebody can't read the recording any more it begins anew, and everybody can go on.</summary>
+  [Theory]
+  [InlineData(true), InlineData(false)]
+  public async Task TestABadRecordingIsOnlyARecording(bool isFromBefore) {
+    using var db = new TempDatabase();
+    string clara;
+    ulong id;
+    await using (var server = await TestServer.StartAsync(db.Path)) {
+      using var match = await server.StartMatchAsync("torn_clara", "torn_dario");
+      (clara, id) = (match.A.Token, match.Id);
+      await TestGames.NextRoundAsync(id, 1, match.A, match.B);
+    }
+    if (isFromBefore) {
+      db.UnfoldMatches();
+      db.ExecSql($"UPDATE games SET state = json_set(state, '$.Recording', '{Convert.ToBase64String([1, 2, 3, 4, 5])}') WHERE id = {id};");
+    }
+    else db.ExecSql($"UPDATE recordings SET bytes = x'0102030405' WHERE game_id = {id} AND page = 0;");
+    await using (var server = await TestServer.StartAsync(db.Path)) {
+      using var player = await server.ResumeAsync(clara);
+      (await player.JoinGameAsync(id)).Turn.ShouldBe(2u);
+      (await player.EndTurnAsync(id)).Result.ShouldBe(GameActionResult.Ok);
+      (await player.RequestAsync<MembershipResultPacket>(new ResignGamePacket { GameId = id })).Result.ShouldBe(GameActionResult.Ok);
+      var replay = Replay.Read(await player.RequestAsync<MatchReplayPacket>(new GetMatchReplayPacket { GameId = id })).ShouldNotBeNull();
+      (replay.Frames[0].Event, replay.Frames[0].Turn, replay.Frames[^1].Event).ShouldBe((ReplayEvent.Board, 2u, ReplayEvent.End), "From here on it's all there");
+    }
+  }
+
+  /// <summary>Whatever somebody has done to a row of the old database, the others move to the new one.</summary>
+  [Fact]
+  public async Task TestABadRowDoesNotKeepAnybodyInTheOldDatabase() {
+    using var db = new TempDatabase();
+    string clara;
+    ulong good, bad;
+    await using (var server = await TestServer.StartAsync(db.Path)) {
+      using var one = await server.StartMatchAsync("moves_clara", "moves_dario");
+      using var two = await server.StartMatchAsync("stays_bea", "stays_fern");
+      (clara, good, bad) = (one.A.Token, one.Id, two.Id);
+    }
+    db.UnfoldMatches();
+    db.ExecSql($"UPDATE games SET state = 'half a ma' WHERE id = {bad};");
+    await using (var server = await TestServer.StartAsync(db.Path)) {
+      using var player = await server.ResumeAsync(clara);
+      await player.JoinGameAsync(good);
+      (await player.EndTurnAsync(good)).Result.ShouldBe(GameActionResult.Ok);
+    }
+    using var store = db.Open();
+    store.State.LoadMatch(bad).ShouldBe("half a ma");
+  }
+
   [Fact]
   public async Task TestOneBadMatchDoesNotKeepEverybodyOut() {
     using var db = new TempDatabase();

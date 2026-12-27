@@ -39,7 +39,8 @@ internal sealed class StateRows(Database db) {
   }
 
   private void Save(ulong match, ReplayPage page) {
-    if (page.IsBound) db.Execute("DELETE FROM recordings WHERE game_id = $id AND page >= $page;", ("$id", match), ("$page", page.Number));
+    // Whatever is there already is loose pages that have been bound, or a recording that nobody could read any more.
+    db.Execute("DELETE FROM recordings WHERE game_id = $id AND page >= $page;", ("$id", match), ("$page", page.Number));
     db.Execute("INSERT INTO recordings (game_id, page, is_bound, bytes) VALUES ($id, $page, $bound, $bytes);", ("$id", match),
       ("$page", page.Number), ("$bound", page.IsBound ? 1 : 0), ("$bytes", page.Bytes));
   }

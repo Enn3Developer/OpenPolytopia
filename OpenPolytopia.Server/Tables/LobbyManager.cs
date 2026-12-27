@@ -10,7 +10,7 @@ public class LobbyManager {
   private const uint ANY_TRIBE = uint.MaxValue;
   private const byte MOST_DIFFICULT = 4;
   /// <summary>How many matches somebody can play at the same time. With more of them they would only be collecting.</summary>
-  private const int MOST_MATCHES_EACH = 100;
+  private const int MOST_MATCHES_EACH = 50;
   /// <summary>How many tables there is room for, and how many of them somebody can have for themselves.</summary>
   private const int MOST_TABLES = 1000, MOST_TABLES_EACH = 10;
 
@@ -28,6 +28,8 @@ public class LobbyManager {
   public Func<bool> IsAtHome { get; init; } = () => false;
   /// <summary>Whether a match has already gone away with a name. Two with the same one would be hard to tell apart.</summary>
   public Func<string, bool> IsNameTaken { get; init; } = _ => false;
+  /// <summary>Hears about a table that has had to make room for another one.</summary>
+  public Action<LobbyData>? OnCleared { get; init; }
   /// <summary>How many matches an account is playing. With nobody to ask, none.</summary>
   public Func<uint, int> MatchesOf { get; init; } = _ => 0;
   /// <summary>The tribes that there are to choose from.</summary>
@@ -82,13 +84,14 @@ public class LobbyManager {
     .ThenByDescending(table => table.Id).Take(most);
 
   /// <summary>
-  /// When there is no room for another table, the one goes away where nobody has been for the longest time. Returns which one that was.
+  /// Whether there is room for another table. If there isn't, the one goes away where nobody has been for the longest time.
   /// </summary>
-  public LobbyData? MakeRoom() {
-    var oldest = LobbiesCount < MOST_TABLES ? null
-      : Lobbies.Where(table => table is { EmptySince: not null, Starting: false }).MinBy(table => table.EmptySince);
-    if (oldest != null) _lobbies.Remove(oldest.Id);
-    return oldest;
+  private bool MakeRoom() {
+    if (LobbiesCount < MOST_TABLES) return true;
+    if (Lobbies.Where(table => table is { EmptySince: not null, Starting: false }).MinBy(table => table.EmptySince) is not { } loneliest) return false;
+    _lobbies.Remove(loneliest.Id);
+    OnCleared?.Invoke(loneliest);
+    return true;
   }
 
   // The table itself -------------------------------------------------------------------------------------------------
@@ -97,7 +100,7 @@ public class LobbyManager {
     lobby = null;
     if (!rules.IsValid(IsAtHome()) || !IsValid(creator)) return LobbyActionResult.InvalidParameters;
     var theirs = _lobbies.Values.Count(table => table.Players.FirstOrDefault()?.PlayerId == creator.PlayerId);
-    if (LobbiesCount >= MOST_TABLES || theirs >= MOST_TABLES_EACH || PlaysTooMuch(creator)) return LobbyActionResult.TooManyLobbies;
+    if (theirs >= MOST_TABLES_EACH || PlaysTooMuch(creator) || !MakeRoom()) return LobbyActionResult.TooManyLobbies;
     // Whoever brings a team along wants to play in teams.
     if (rules.Teams == 0 && creator.TeamId > 0) rules = rules with { Teams = Math.Max((byte)2, creator.TeamId) };
     lobby = new LobbyData { Id = ++LastId, Name = NewName(), Rules = rules, Players = [creator] };

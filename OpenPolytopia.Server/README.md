@@ -57,7 +57,7 @@ is busy, and gets in as soon as there is room. Measured with clients that play r
 | --- | ---: | ---: | ---: | ---: |
 | 1000 people in 266 matches | 6 ms, 99 of 100 within 17 | half a core | 180 MB | 3 Mb/s |
 | the same, and 5000 matches asleep | 5 ms | half a core | 180 MB | 3 Mb/s |
-| 4000 people in 1061 matches | 8 ms, 99 of 100 within 31 | one core | 360 MB | 34 Mb/s |
+| 4000 people in 1061 matches | 8 ms, 99 of 100 within 22 | one core | 360 MB | 34 Mb/s |
 
 Most of the last column are lobbies: everybody who is looking for a match hears about every change. Behind a password are 600,000 rounds of
 PBKDF2, for half of the processors at most; whoever comes while they are busy stands in line for up to 15 seconds.

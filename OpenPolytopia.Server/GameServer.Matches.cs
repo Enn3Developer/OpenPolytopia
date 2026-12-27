@@ -9,6 +9,8 @@ using OpenPolytopia.Common.Network.Packets;
 public sealed partial class GameServer {
   /// <summary>Nobody looks through a longer list than this to find a match to watch.</summary>
   private const int MOST_TO_WATCH = 100;
+  /// <summary>Whoever has this many of them in front of them isn't looking at any.</summary>
+  private const int MOST_IN_FRONT = 10;
 
   private void RegisterMatchHandlers() {
     _dispatcher.Register<GetMyGamesPacket>(ManageGetMyGames);
@@ -240,6 +242,7 @@ public sealed partial class GameServer {
     var match = _gameManager.Look(p.GameId);
     var result = match == null ? GameActionResult.GameNotFound
       : !match.Game.Settings.AllowSpectators || (match.PlayerIdOfAccount(AccountOf(c)) != 0 && !match.Game.Over)
+        || (!match.IsSpectator(c.Id) && _gameManager.CountInFrontOf(c.Id) >= MOST_IN_FRONT)
         ? GameActionResult.SpectatorsNotAllowed : GameActionResult.Ok;
     if (result != GameActionResult.Ok) {
       SendTo(c.Id, new GameStatePacket { GameId = p.GameId, Result = result });

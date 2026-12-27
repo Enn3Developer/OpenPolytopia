@@ -48,7 +48,7 @@ public sealed class GameSession {
   public Game Game { get; }
   public TurnClock? Clock { get; init; }
   /// <summary>What the bots have to say. It's only kept in memory: after a restart they may tell the same joke again.</summary>
-  public BotTalk Talk { get; } = new();
+  public BotTalk Talk { get; private set; } = new();
 
   /// <summary>
   /// Everything that can be seen of a match has to be here from the beginning: the first picture for those who watch it with a delay is
@@ -161,12 +161,13 @@ public sealed class GameSession {
   /// <summary>What has to be remembered while the match is asleep.</summary>
   internal Sleeper FallAsleep() => new(Describe(), Game.Settings.AllowSpectators ? DescribeToSpectators() : null, Day,
     _absences.Where(absence => absence.Value.Count > 0).ToDictionary(absence => absence.Key, absence => absence.Value.Fold()),
-    new Dictionary<int, int>(_ducks));
+    new Dictionary<int, int>(_ducks), Talk);
 
   /// <summary>Somebody has come, and nobody can tell that the match has been asleep.</summary>
   internal void WakeUp(Sleeper note) {
     foreach (var (player, missed) in note.Missed) _absences[player] = Absence.Unfold(missed);
     foreach (var (player, ducks) in note.Ducks) _ducks[player] = ducks;
+    Talk = note.Talk;
   }
 
   // What happens -----------------------------------------------------------------------------------------------------

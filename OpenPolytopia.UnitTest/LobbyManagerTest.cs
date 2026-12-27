@@ -88,7 +88,7 @@ public class LobbyManagerTest {
 
   [Fact]
   public void TestNobodyCollectsMatches() {
-    var matches = 99;
+    var matches = 49;
     var lobbies = new LobbyManager { MatchesOf = id => id == 1 ? matches : 0 };
     lobbies.Create(UsualRules.For(2, WORLD_SIZE), Player(1), out var table).ShouldBe(LobbyActionResult.Ok);
     matches++;
@@ -105,20 +105,22 @@ public class LobbyManagerTest {
   [Fact]
   public void TestTheLoneliestTableMakesRoom() {
     var away = new HashSet<uint>();
-    var lobbies = new LobbyManager { IsOnline = id => !away.Contains(id) };
+    var cleared = new List<uint>();
+    var lobbies = new LobbyManager { IsOnline = id => !away.Contains(id), OnCleared = table => cleared.Add(table.Host!.PlayerId) };
     var daily = UsualRules.For(2, WORLD_SIZE) with { Timer = TurnTimerMode.Daily };
     for (var id = 1u; id <= 1000; id++) lobbies.Create(daily, Player(id), out _).ShouldBe(LobbyActionResult.Ok);
-    lobbies.MakeRoom().ShouldBeNull("Somebody is waiting at every single one");
-    lobbies.Create(daily, Player(2000), out _).ShouldBe(LobbyActionResult.TooManyLobbies);
+    lobbies.Create(daily, Player(2000), out _).ShouldBe(LobbyActionResult.TooManyLobbies, "Somebody is waiting at every single one");
 
     var now = DateTimeOffset.UnixEpoch;
     foreach (var id in (uint[])[700, 300, 500]) {
       away.Add(id);
       lobbies.RemoveAbandoned(now = now.AddHours(1)).ShouldBeEmpty();
     }
-    lobbies.MakeRoom().ShouldNotBeNull().Host!.PlayerId.ShouldBe(700u, "They have been away for the longest time");
-    lobbies.MakeRoom().ShouldBeNull("There is room now");
+    lobbies.Create(daily with { WorldSize = 3 }, Player(2000), out _).ShouldBe(LobbyActionResult.InvalidParameters);
+    cleared.ShouldBeEmpty("Nobody has to go because of a table that nobody can set");
     lobbies.Create(daily, Player(2000), out _).ShouldBe(LobbyActionResult.Ok);
+    cleared.ShouldBe([700u], "They have been away for the longest time");
+    lobbies.LobbiesCount.ShouldBe(1000);
 
     var shown = lobbies.FindFor(300, most: 100).ToList();
     shown.Count.ShouldBe(100);
