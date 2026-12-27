@@ -37,26 +37,19 @@ public class CatchingUpTest(Node testScene) : TestClass(testScene) {
   private async Task WithClaraAsync(Func<FakeServer, Func<IPacket[], Task>, Node, Task> test) {
     using var eyes = new EyesClosed();
     using var server = new FakeServer();
-    var profiles = Profiles.FilePath;
-    Profiles.FilePath = "user://catching_up_test.cfg";
+    using var fresh = new FreshStart();
     var host = new Node3D();
     TestScene.AddChild(host);
-    var network = new NetworkNode { AutoConnect = false };
-    host.AddChild(network);
+    host.AddChild(new NetworkNode { AutoConnect = false });
     async Task SendAsync(IPacket[] packets) {
       foreach (var packet in packets) await server.SendAsync(packet);
     }
     try {
-      network.ConnectTo(server.Address);
-      network.Login("Clara", "wooden-meeple-42");
-      await Until(() => network.Authenticated, "She gets in");
+      await fresh.LoginAsync(TestScene, server.Address);
       await test(server, SendAsync, host);
     }
     finally {
-      NetworkNode.Instance?.Leave();
-      foreach (var (field, value) in ((string, object?)[])[("_server", ServerAddress.Official), ("_profile", null), ("_away", false)]) typeof(NetworkNode).GetField(field, ANY)!.SetValue(null, value);
       host.QueueFree();
-      Profiles.FilePath = profiles;
       for (var i = 0; i < 2; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
     }
   }
@@ -67,14 +60,14 @@ public class CatchingUpTest(Node testScene) : TestClass(testScene) {
     await WithClaraAsync(async (server, send, host) => {
       await send([new MissedPacket { GameId = MATCH, Count = 7 }, State(5, 1), Starts(5, 2),
         .. Enumerable.Range(0, 6).Select(i => new ChatMessagePacket { GameId = MATCH, SenderId = 2, SenderName = "Dario", Text = $"Hello {i}" }), State(5, 2)]);
-      await Until(() => NetworkNode.Instance!.ActiveGameState is { CurrentPlayer: 2 }, "The match is there");
+      await Until(() => Session.Current.Match.State is { CurrentPlayer: 2 }, "The match is there");
       var game = Open(host);
 
-      ((IDisposable)typeof(NetworkNode).GetField("_connection", ANY)!.GetValue(null)!).Dispose();
+      server.HangUp();
       await Until(() => server.Take<JoinGamePacket>() != null, "The game asks for the match again as soon as it can");
       Untold(game).ShouldNotBeNull("It isn't over yet");
       await send([new MissedPacket { GameId = MATCH, Count = 1 }, State(5, 2), Starts(6, 1), State(6, 1)]);
-      await Until(() => NetworkNode.Instance!.ActiveGameState is { Turn: 6 }, "It's her turn now");
+      await Until(() => Session.Current.Match.State is { Turn: 6 }, "It's her turn now");
       if (skips) typeof(MatchScreen).GetMethod("SkipNews", ANY)!.Invoke(game, []);
       await Until(() => {
         // What matters is how it ends: the rest is told in a hurry.
@@ -104,7 +97,7 @@ public class CatchingUpTest(Node testScene) : TestClass(testScene) {
     }
     TechResearchedPacket Learns(string what) => new() { GameId = MATCH, PlayerId = 2, TechId = what };
     await send([new MissedPacket { GameId = MATCH, Count = 1 }, State(5, 2), Learns("riding"), State(5, 2)]);
-    await Until(() => NetworkNode.Instance!.ActiveGameState != null, "The match is there");
+    await Until(() => Session.Current.Match.State != null, "The match is there");
     Hush();
     var game = Open(host);
     Learned().ShouldBe(0, "Nothing has been told yet");

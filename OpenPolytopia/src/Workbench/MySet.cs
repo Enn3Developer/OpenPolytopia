@@ -37,7 +37,7 @@ public static class MySet {
     // Two changes in the same millisecond are still one after the other.
     var now = Math.Max(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), Set.ChangedAt + 1);
     Keep(kit, now);
-    NetworkNode.Instance?.SendKit(kit, now);
+    Session.Current.SendKit(kit, now);
     Changed?.Invoke();
   }
 

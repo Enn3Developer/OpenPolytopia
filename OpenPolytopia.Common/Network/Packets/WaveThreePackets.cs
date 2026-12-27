@@ -61,9 +61,9 @@ public partial class DiplomacyActionSuccessPacket : IPacket {
 }
 
 [GeneratedPacket]
-public partial class DiplomacyActionFailurePacket : IPacket {
+public partial class DiplomacyActionFailurePacket : IAnswer {
   [PacketField] public ulong GameId;
-  [PacketField] public GameActionResult Result;
+  [PacketField] public GameActionResult Result { get; set; }
 }
 
 [GeneratedPacket]

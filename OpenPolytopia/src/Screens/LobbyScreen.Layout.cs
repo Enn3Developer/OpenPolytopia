@@ -100,12 +100,12 @@ public partial class LobbyScreen {
     settings.AddChild(new ParcelSign(_parcel));
     // Whoever changes profile is still logged in with this one.
     var leave = Ui.Button("Profiles", "FloatButton", () => {
-      _network.Leave();
+      _session.Leave();
       GetTree().ChangeSceneToFile("res://src/Screens/StartScreen.tscn");
     });
-    leave.Dress(Ui.PieceOf(_network.Profile?.Name ?? ""), 36);
+    leave.Dress(Ui.PieceOf(_session.Profile?.Name ?? ""), 36);
     // Alone there is nobody to talk to, and nobody to be better than.
-    _chatToggle.Visible = _tabLeaderboardButton.Visible = !_network.AtHome;
+    _chatToggle.Visible = _tabLeaderboardButton.Visible = !_session.AtHome;
     foreach (var button in (Button[])[_chatToggle, settings, leave]) button.CustomMinimumSize = new Vector2(0f, 56f);
     var header = Ui.Row(10, name, new Control().Grow(), Ui.Panel("Plaque", Ui.Row(2, _tabPlayButton, _tabLeaderboardButton, _tabHistoryButton)), new Control().Grow(), _chatToggle, settings, leave);
     AddChild(header);
@@ -121,7 +121,7 @@ public partial class LobbyScreen {
     _statusLabel.ClipText = true;
     _newMatchButton = Ui.TokenButton("New match", "PrimaryButton", "map", 30, () => SetTable());
     _lobbyRows = Ui.Column(8);
-    _lobbiesView = Ui.Column(36, BuildDaily(), Ui.Sheet(_network.AtHome ? "Your tables" : "Open tables", Ui.Column(12, Ui.Row(14, _statusLabel, _newMatchButton), Ui.Scroll(_lobbyRows).Tall()).Tall()).Tall()).Tall();
+    _lobbiesView = Ui.Column(36, BuildDaily(), Ui.Sheet(_session.AtHome ? "Your tables" : "Open tables", Ui.Column(12, Ui.Row(14, _statusLabel, _newMatchButton), Ui.Scroll(_lobbyRows).Tall()).Tall()).Tall()).Tall();
     return _lobbiesView;
   }
 
@@ -151,7 +151,7 @@ public partial class LobbyScreen {
 
     _myGamesTab = Ui.Toggle("Your games", "TabButton", _ => ShowGames(spectate: false));
     _spectateTab = Ui.Toggle("Spectate", "TabButton", _ => ShowGames(spectate: true));
-    _spectateTab.Visible = !_network.AtHome;
+    _spectateTab.Visible = !_session.AtHome;
     _gameRows = Ui.Column(7);
     _gameStatusLabel = Ui.Paragraph("", "Caption");
     _myGamesView = Ui.Column(8, Ui.Scroll(_gameRows).Tall(), _gameStatusLabel).Tall();
@@ -186,7 +186,7 @@ public partial class LobbyScreen {
     _chatScroll = Ui.Scroll(InOnePlace(_chatList, _talkList)).Tall();
     _chatInput = new LineEdit { MaxLength = 200 };
     _chatInput.TextSubmitted += text => {
-      _network.SendChatMessage(0, text, Table()?.Id ?? 0);
+      _session.SendChatMessage(0, text, Table()?.Id ?? 0);
       _chatInput.Clear();
     };
     _chatTitle = Ui.Text("");

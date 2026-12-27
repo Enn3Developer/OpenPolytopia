@@ -19,13 +19,13 @@ public partial class LobbyScreen : Control {
   /// <summary>Tables tell what happens to them, matches have to be asked.</summary>
   private const double GAMES_INTERVAL = 10.0;
 
-  private readonly List<Action> _cleanups = [];
+  private readonly Session _session = Session.Current;
+  private readonly Ears _ears = new(Session.Current.News);
   private readonly List<ActiveGameInfo> _activeGames = [];
   private readonly List<TribeType> _availableTribes = [];
   /// <summary>The tribe to play in the next match; the one of an open table is in its seat.</summary>
   private TribeType _tribe;
 
-  private NetworkNode _network = null!;
   private ulong _requestedGameId, _resignGameId;
   /// <summary>A match that is waiting for whoever is here.</summary>
   private ulong _callingId;
@@ -42,59 +42,57 @@ public partial class LobbyScreen : Control {
   private byte _leaderboardBracket = BRACKET_1V1;
 
   public override void _Ready() {
-    _network = NetworkNode.Instance!;
-    if (Settings.Instance is { } settings) settings.AtHome = _network.AtHome;
+    if (Settings.Instance is { } settings) settings.AtHome = _session.AtHome;
     _tribe = Settings.Instance?.Tribe ?? TribeType.Imperius;
     BuildUi();
     MusicPlayer.Instance?.Welcome([]);
     MusicPlayer.Instance?.Play(Mood.Menu);
-    Sub(() => _network.OnLobbiesChanged += RefreshLobbies, () => _network.OnLobbiesChanged -= RefreshLobbies);
-    Sub(() => _network.OnMyGamesChanged += RefreshGames, () => _network.OnMyGamesChanged -= RefreshGames);
-    Sub(() => _network.OnLobbyCreated += OnTableJoined, () => _network.OnLobbyCreated -= OnTableJoined);
-    Sub(() => _network.OnLobbyJoined += OnTableJoined, () => _network.OnLobbyJoined -= OnTableJoined);
-    Sub(() => _network.OnLobbyLeft += OnTableLeft, () => _network.OnLobbyLeft -= OnTableLeft);
-    Sub(() => _network.OnReadySet += OnReadySet, () => _network.OnReadySet -= OnReadySet);
-    Sub(() => _network.SetTeamResponded += OnSetTeamResponded, () => _network.SetTeamResponded -= OnSetTeamResponded);
-    Sub(() => _network.SetTribeResponded += OnSetTribeResponded, () => _network.SetTribeResponded -= OnSetTribeResponded);
-    Sub(() => _network.BotActionResponded += OnBotActionResponded, () => _network.BotActionResponded -= OnBotActionResponded);
-    Sub(() => _network.HostActionResponded += OnHostActionResponded, () => _network.HostActionResponded -= OnHostActionResponded);
-    Sub(() => _network.ActiveGamesReceived += OnActiveGamesReceived, () => _network.ActiveGamesReceived -= OnActiveGamesReceived);
-    Sub(() => _network.OnDaily += OnDaily, () => _network.OnDaily -= OnDaily);
-    Sub(() => _network.OnDailyReady += OnDailyReady, () => _network.OnDailyReady -= OnDailyReady);
-    Sub(() => _network.LeaderboardReceived += OnLeaderboardReceived, () => _network.LeaderboardReceived -= OnLeaderboardReceived);
-    Sub(() => _network.MatchHistoryReceived += OnMatchHistoryReceived, () => _network.MatchHistoryReceived -= OnMatchHistoryReceived);
-    Sub(() => _network.MatchReplayReceived += OnMatchReplayReceived, () => _network.MatchReplayReceived -= OnMatchReplayReceived);
-    Sub(() => _network.OnGameStarted += OnGameStarted, () => _network.OnGameStarted -= OnGameStarted);
-    Sub(() => _network.OnGameState += OnGameState, () => _network.OnGameState -= OnGameState);
-    Sub(() => _network.OnMembershipResult += OnMembershipResult, () => _network.OnMembershipResult -= OnMembershipResult);
-    Sub(() => _network.OnChatMessage += OnChatMessage, () => _network.OnChatMessage -= OnChatMessage);
-    Sub(() => _network.OnCalledBack += OnCalledBack, () => _network.OnCalledBack -= OnCalledBack);
-    Sub(() => _network.OnAuthenticated += OnAuthenticated, () => _network.OnAuthenticated -= OnAuthenticated);
-    Sub(() => _network.OnDisconnected += OnNetworkDisconnected, () => _network.OnDisconnected -= OnNetworkDisconnected);
+    _ears.To(() => _session.OnLobbiesChanged += RefreshLobbies, () => _session.OnLobbiesChanged -= RefreshLobbies);
+    _ears.To(() => _session.OnMyGamesChanged += RefreshGames, () => _session.OnMyGamesChanged -= RefreshGames);
+    _ears.On<CreateLobbyResponsePacket>(answer => OnTableJoined(answer.Result, answer.LobbyId));
+    _ears.On<JoinLobbyResponsePacket>(answer => OnTableJoined(answer.Result, answer.LobbyId));
+    _ears.On<LeaveLobbyResponsePacket>(answer => OnTableLeft(answer.Result, answer.LobbyId));
+    _ears.On<SetReadyResponsePacket>(answer => OnReadySet(answer.Result, answer.LobbyId));
+    _ears.On<SetTeamResponsePacket>(OnSetTeamResponded);
+    _ears.On<SetTribeResponsePacket>(OnSetTribeResponded);
+    _ears.On<BotActionResponsePacket>(OnBotActionResponded);
+    _ears.On<HostActionResponsePacket>(OnHostActionResponded);
+    _ears.On<ActiveGamesPacket>(OnActiveGamesReceived);
+    _ears.On<DailyPacket>(OnDaily);
+    _ears.On<DailyReadyPacket>(OnDailyReady);
+    _ears.On<LeaderboardPacket>(OnLeaderboardReceived);
+    _ears.On<MatchHistoryPacket>(OnMatchHistoryReceived);
+    _ears.On<MatchReplayPacket>(OnMatchReplayReceived);
+    _ears.On<GameStartedPacket>(OnGameStarted);
+    _ears.On<GameStatePacket>(OnGameState);
+    _ears.On<MembershipResultPacket>(OnMembershipResult);
+    _ears.On<ChatMessagePacket>(OnChatMessage);
+    _ears.On<YourTurnPacket>(OnCalledBack);
+    _ears.To(() => _session.OnAuthenticated += OnAuthenticated, () => _session.OnAuthenticated -= OnAuthenticated);
+    _ears.To(() => _session.OnDisconnected += OnNetworkDisconnected, () => _session.OnDisconnected -= OnNetworkDisconnected);
     ListenAboutMedals();
     ListenAboutPaint();
     _offer = new ParcelOffer(_parcel, (words, isBad) => Say(words, isBad));
-    if (Postman.Instance is { } postman) Sub(() => postman.Changed += _offer.Read, () => postman.Changed -= _offer.Read);
+    if (Postman.Instance is { } postman) _ears.To(() => postman.Changed += _offer.Read, () => postman.Changed -= _offer.Read);
     var clock = new Timer { WaitTime = GAMES_INTERVAL, Autostart = true };
     clock.Timeout += AskAboutGames;
     AddChild(clock);
 
-    _network.RefreshLobbies();
-    _network.RequestDaily();
+    _session.RefreshLobbies();
+    _session.RequestDaily();
     AskAboutGames();
     RefreshLobbies();
     RefreshGames();
     RefreshActiveGames();
     _gazette.Deliver();
-    if (!NetworkNode.PendingRematch) return;
-    NetworkNode.PendingRematch = false;
-    if (_network.Authenticated) SetTable(NetworkNode.LastTable);
+    if (!_session.WantsRematch) return;
+    _session.WantsRematch = false;
+    if (_session.Authenticated) SetTable(_session.LastTable);
   }
 
   public override void _ExitTree() {
     base._ExitTree();
-    foreach (var cleanup in _cleanups) cleanup();
-    _cleanups.Clear();
+    _ears.Dispose();
   }
 
   /// <summary>What lies on top of a table is the first to go, whoever has the keyboard below it.</summary>
@@ -115,15 +113,11 @@ public partial class LobbyScreen : Control {
     GetViewport().SetInputAsHandled();
   }
 
-  private void Sub(Action subscribe, Action unsubscribe) {
-    subscribe();
-    _cleanups.Add(unsubscribe);
-  }
 
   private void AskAboutGames() {
     if (_activeTab != TAB_PLAY) return;
-    _network.RefreshMyGames();
-    _network.RequestActiveGames();
+    _session.RefreshMyGames();
+    _session.RequestActiveGames();
   }
 
   // Going to a table, and away from it ------------------------------------------------------------------------------------
@@ -135,18 +129,18 @@ public partial class LobbyScreen : Control {
     _isSittingDown = true;
     var rules = Settings.Instance?.Table ?? new CreateLobbyPacket { WorldSize = 14, MaxPlayers = 4, TimerMode = TIMER_LIVE };
     _oldBots = like?.Players.Where(p => p.IsBot).ToList() ?? [];
-    _oldFriends = _network.AtHome ? like?.Players.Where(p => !p.IsBot && p.PlayerId != _network.PlayerId).ToList() ?? [] : [];
+    _oldFriends = _session.AtHome ? like?.Players.Where(p => !p.IsBot && p.PlayerId != _session.PlayerId).ToList() ?? [] : [];
     if (like != null) {
       (rules.MapType, rules.WorldSize, rules.MaxPlayers, rules.GameMode, rules.TimerMode) = (like.MapType, like.WorldSize, like.MaxPlayers, like.GameMode, like.TimerMode);
       (rules.TribeDraftMode, rules.Teams, rules.FogEnabled, rules.AllowSpectators, rules.House) = (like.TribeDraftMode, like.Teams, like.FogEnabled, like.AllowSpectators, (uint)like.House);
       // The match of the day has no clock, but among people somebody has to keep the time.
-      if (rules.TimerMode == TIMER_NONE && !_network.AtHome) rules.TimerMode = TIMER_LIVE;
+      if (rules.TimerMode == TIMER_NONE && !_session.AtHome) rules.TimerMode = TIMER_LIVE;
     }
     // At home there is nobody else to wait for.
-    else if (_network.AtHome)
+    else if (_session.AtHome)
       _oldBots = [.. Enumerable.Range(1, (int)rules.MaxPlayers - 1).Select(_ => new LobbyPlayerData { IsBot = true, BotDifficulty = Settings.Instance?.BotDifficulty ?? 2, Tribe = uint.MaxValue })];
     rules.Tribe = (uint)_tribe;
-    _network.CreateLobby(rules);
+    _session.CreateLobby(rules);
   }
 
   /// <summary>Sits down at a table, after choosing another tribe if somebody there already has this one.</summary>
@@ -158,11 +152,11 @@ public partial class LobbyScreen : Control {
   private void Join(ulong table, TribeType tribe) {
     if (_isSittingDown) return;
     _isSittingDown = true;
-    _network.JoinLobby(table, tribe);
+    _session.JoinLobby(table, tribe);
   }
 
   /// <summary>What the player has at the table on screen, or will have at the next one.</summary>
-  private TribeType MyTribe => Table()?[_network.PlayerId] is { } seat ? (TribeType)seat.Tribe : _tribe;
+  private TribeType MyTribe => Table()?[_session.PlayerId] is { } seat ? (TribeType)seat.Tribe : _tribe;
 
   /// <summary>
   /// Opens the window of the tribes. At a table the choice counts right away, and the tribes that nobody else can have
@@ -173,10 +167,10 @@ public partial class LobbyScreen : Control {
   private void ChooseTribe(LobbyPlayerData? player = null, LobbyData? joining = null) {
     var table = joining ?? Table();
     if (table is { Starting: true }) return;
-    (_joiningId, _dressing) = (joining?.Id ?? 0, player != null && player.PlayerId != _network.PlayerId ? player.PlayerId : 0);
+    (_joiningId, _dressing) = (joining?.Id ?? 0, player != null && player.PlayerId != _session.PlayerId ? player.PlayerId : 0);
     var color = table != null && player != null ? SeatColor(table, player) : MyColor;
     _tribePicker.Open(_availableTribes, player != null ? (TribeType)player.Tribe : MyTribe, color, tribe => table is { TribeDraftMode: DRAFT_UNIQUE }
-      ? table.Players.FirstOrDefault(p => p.Tribe == (uint)tribe && p.PlayerId != (player?.PlayerId ?? _network.PlayerId)) is { } owner ? NameOf(owner) : null
+      ? table.Players.FirstOrDefault(p => p.Tribe == (uint)tribe && p.PlayerId != (player?.PlayerId ?? _session.PlayerId)) is { } owner ? NameOf(owner) : null
       : null, _dressing != 0 ? player!.Name : null, WinsWith, _dressing != 0 ? player!.Kit : null);
   }
 
@@ -189,7 +183,7 @@ public partial class LobbyScreen : Control {
     _tribe = tribe;
     if (Settings.Instance is { } settings) settings.Tribe = tribe;
     if (_joiningId != 0) Join(_joiningId, tribe);
-    else if (Table() is { } table) _network.SetTribe(table.Id, tribe);
+    else if (Table() is { } table) _session.SetTribe(table.Id, tribe);
     _joiningId = 0;
     ShowMyTribe();
   }
@@ -200,8 +194,8 @@ public partial class LobbyScreen : Control {
     _isSittingDown = false;
     if (!Accepted(result)) return;
     ShowTable(id);
-    foreach (var friend in _oldFriends) AsHost(() => _network.SeatFriend(id, friend.Name, friend.Tribe));
-    foreach (var bot in _oldBots) _network.AddBot(id, bot.BotDifficulty, bot.Tribe, bot.TeamId);
+    foreach (var friend in _oldFriends) AsHost(() => _session.SeatFriend(id, friend.Name, friend.Tribe));
+    foreach (var bot in _oldBots) _session.AddBot(id, bot.BotDifficulty, bot.Tribe, bot.TeamId);
     _oldFriends.Clear();
     _oldBots.Clear();
   }
@@ -262,16 +256,16 @@ public partial class LobbyScreen : Control {
   private void OnAuthenticated(bool ok) {
     if (ok) {
       Say("");
-      _network.RefreshLobbies();
-      _network.RequestDaily();
-      _network.RequestMedals();
+      _session.RefreshLobbies();
+      _session.RequestDaily();
+      _session.Chronicle.RequestMedals();
       AskAboutGames();
     }
-    else if (!_network.AuthenticationRetryable) GetTree().ChangeSceneToFile("res://src/Screens/StartScreen.tscn");
+    else if (!_session.AuthenticationRetryable) GetTree().ChangeSceneToFile("res://src/Screens/StartScreen.tscn");
   }
 
   private void OnNetworkDisconnected() {
-    if (_network.IsElsewhere) {
+    if (_session.IsElsewhere) {
       GetTree().ChangeSceneToFile("res://src/Screens/StartScreen.tscn");
       return;
     }
@@ -281,8 +275,8 @@ public partial class LobbyScreen : Control {
     (_unanswered, _readyUnheard, _isStarting, _seatsOnShow) = (0, 0, false, "");
     RefreshLobbies();
     RefreshGames();
-    Say(_network.Incompatible ? StartScreen.IncompatibleMessage : _network.AtHome ? "The table is changing hands. One moment..." : "The connection is gone. Trying again...", error: !_network.AtHome);
-    if (_network.Incompatible) _offer.TurnedAway(_network.Server);
+    Say(_session.Incompatible ? StartScreen.IncompatibleMessage : _session.AtHome ? "The table is changing hands. One moment..." : "The connection is gone. Trying again...", error: !_session.AtHome);
+    if (_session.Incompatible) _offer.TurnedAway(_session.Server);
   }
 
   private static string TribeName(uint tribe) => TechCatalog.TribeName((TribeType)tribe);
@@ -299,18 +293,18 @@ public partial class LobbyScreen : Control {
     if (_requestedGameId == gameId) return;
     _requestedGameId = gameId;
     _gameStatusLabel.Text = "Opening the match...";
-    if (spectate) _network.SpectateGame(gameId);
+    if (spectate) _session.SpectateGame(gameId);
     // At this computer a match opens for whoever has to play.
-    else if (_network.AtHome && _network.MyGames.FirstOrDefault(game => game.GameId == gameId) is { } match &&
+    else if (_session.AtHome && _session.MyGames.FirstOrDefault(game => game.GameId == gameId) is { } match &&
              match.Players.FirstOrDefault(p => p.PlayerId == match.CurrentPlayer) is { IsBot: false, Alive: true } next && next != MeIn(match))
-      _network.SitDown(gameId, next.PlayerId);
-    else _network.OpenGame(gameId);
+      _session.SitDown(gameId, next.PlayerId);
+    else _session.OpenGame(gameId);
   }
 
   private void PromptResign(MyGameInfo game) =>
     _question.Ask("Resign", $"You will be out of \"{game.Name}\" right away.", "Resign", () => {
       _resignGameId = game.GameId;
-      _network.ResignGame(game.GameId);
+      _session.ResignGame(game.GameId);
     });
 
   private void OnMatchReplayReceived(MatchReplayPacket packet) {
@@ -328,7 +322,7 @@ public partial class LobbyScreen : Control {
   }
 
   private void OnGameStarted(GameStartedPacket packet) {
-    if (!packet.Players.Any(p => p.PlayerId == _network.PlayerId)) return;
+    if (!packet.Players.Any(p => p.PlayerId == _session.PlayerId)) return;
     _awaitingStartedGame = true;
     CallBack();
   }

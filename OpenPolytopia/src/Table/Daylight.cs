@@ -9,7 +9,6 @@ using Godot;
 /// <c>-- --date=2026-10-31T21:00</c>.
 /// </summary>
 internal static class TableClock {
-  private const string FLAG = "--date=";
   private static TimeSpan _ahead = AskedFor() is { } moment ? moment - DateTime.Now : TimeSpan.Zero;
 
   public static DateTime Now => DateTime.Now + _ahead;
@@ -18,8 +17,7 @@ internal static class TableClock {
   public static void Set(DateTime? moment) => _ahead = moment is { } other ? other - DateTime.Now : TimeSpan.Zero;
 
   private static DateTime? AskedFor() =>
-    OS.GetCmdlineUserArgs().FirstOrDefault(arg => arg.StartsWith(FLAG, StringComparison.Ordinal)) is { } asked &&
-    DateTime.TryParse(asked[FLAG.Length..], System.Globalization.CultureInfo.InvariantCulture, out var moment) ? moment : null;
+    DateTime.TryParse(StartOptions.ValueOf("--date"), System.Globalization.CultureInfo.InvariantCulture, out var moment) ? moment : null;
 }
 
 /// <summary>The four lights of a day; the rest of the time it's between two of them.</summary>

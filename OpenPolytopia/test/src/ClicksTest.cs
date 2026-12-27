@@ -79,8 +79,8 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
       var state = Of<ClientGameState>("_state");
       TileUpdate At(Vector2I tile, uint troop) => new() { Index = state.Grid.GridPositionToIndex(tile), Tile = state.Grid[tile].Raw, Troop = troop };
       var update = new GameUpdate { Tiles = [At(from, 0), At(to, state.Troops[from].Raw)], Players = [.. state.Players] };
-      typeof(MatchScreen).GetMethod("OnActionResult", ANY)!.Invoke(game, ["Move", GameActionResult.Ok]);
-      typeof(MatchScreen).GetMethod("Tell", ANY, [typeof(IPacket)])!.Invoke(game, [new TroopMovedPacket { GameId = MATCH, PlayerId = ME, From = from, To = to, Update = update }]);
+      Session.Current.Take(new MoveTroopResponsePacket { Result = GameActionResult.Ok });
+      Session.Current.Take(new TroopMovedPacket { GameId = MATCH, PlayerId = ME, From = from, To = to, Update = update });
     }
 
     public Task Until(Func<bool> done, string what) => FakeServer.UntilAsync(scene, done, what);
@@ -147,20 +147,15 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
     using var eyes = new EyesClosed();
     var room = new SubViewport { Size = new Vector2I(1280, 720), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
     TestScene.AddChild(room);
+    using var fresh = new FreshStart();
     room.AddChild(new NetworkNode { AutoConnect = false });
-    var (state, account, isIn) = (typeof(NetworkNode).GetField("_activeGameState", ANY)!, typeof(NetworkNode).GetField("_accountId", ANY)!, typeof(NetworkNode).GetField("_authenticated", ANY)!);
     try {
-      state.SetValue(null, Match());
-      account.SetValue(null, ACCOUNT);
-      isIn.SetValue(null, true);
+      fresh.SitDown(ACCOUNT, Match());
       var game = new MatchScreen();
       room.AddChild(game);
       await play(new Table(game, TestScene));
     }
     finally {
-      state.SetValue(null, null);
-      account.SetValue(null, 0u);
-      isIn.SetValue(null, false);
       room.QueueFree();
     }
   }

@@ -22,18 +22,15 @@ public class PassingTest(Node testScene) : TestClass(testScene) {
   /// <summary>Plays from Clara's first turn, in a home of its own.</summary>
   private async Task AtTheTableAsync(Func<MatchScreen, BoxLid, ulong, Task> play) {
     using var eyes = new EyesClosed();
-    var (profiles, database) = (Profiles.FilePath, HomeServer.FilePath);
-    var folder = Directory.CreateTempSubdirectory("openpolytopia-passing-").FullName;
-    (Profiles.FilePath, HomeServer.FilePath) = (Path.Combine(folder, "profiles.cfg"), Path.Combine(folder, "home.db"));
+    using var fresh = new FreshStart();
+    var network = fresh.Session;
     var host = new Node3D();
     TestScene.AddChild(host);
-    var network = new NetworkNode { AutoConnect = false };
-    host.AddChild(network);
+    host.AddChild(new NetworkNode { AutoConnect = false });
     try {
-      network.Open(new Profile(ServerAddress.Here, "Clara"));
-      await Until(() => network.Authenticated, "Nobody asks for a password at home");
+      await fresh.StayHomeAsync(TestScene);
       var table = 0ul;
-      network.OnLobbyCreated += (_, id) => table = id;
+      network.News.On<CreateLobbyResponsePacket>(answer => table = answer.LobbyId);
       network.CreateLobby(new CreateLobbyPacket { MaxPlayers = 3, WorldSize = 11, TimerMode = 2 });
       await Until(() => table != 0, "The table has to be set");
       network.SeatFriend(table, "Dario");
@@ -41,7 +38,7 @@ public class PassingTest(Node testScene) : TestClass(testScene) {
       network.AddBot(table, 2);
       await Until(() => network.Lobbies.Any(l => l.Id == table && l.PlayersCount == 3), "And a bot");
       network.StartLobby(table);
-      await Until(() => network.ActiveGameId == table, "The match has to start");
+      await Until(() => network.Match.Id == table, "The match has to start");
       var game = GD.Load<PackedScene>("res://src/Screens/MatchScreen.tscn").Instantiate<MatchScreen>();
       host.AddChild(game);
       var lid = Of<BoxLid>(game, "_lid");
@@ -52,10 +49,7 @@ public class PassingTest(Node testScene) : TestClass(testScene) {
       await play(game, lid, table);
     }
     finally {
-      (NetworkNode.Instance ?? network).Leave();
-      foreach (var (field, value) in ((string, object?)[])[("_server", ServerAddress.Official), ("_profile", null), ("_away", false)]) typeof(NetworkNode).GetField(field, ANY)!.SetValue(null, value);
       host.QueueFree();
-      (Profiles.FilePath, HomeServer.FilePath) = (profiles, database);
       for (var i = 0; i < 2; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
     }
   }
@@ -64,24 +58,24 @@ public class PassingTest(Node testScene) : TestClass(testScene) {
   [Test, Timeout(60_000)]
   public async Task TestOneKeyTooManyDoesNotSeatAFriend() => await AtTheTableAsync(async (game, lid, match) => {
     var seated = 0;
-    NetworkNode.Instance!.OnSatDown += _ => {
+    Session.Current.News.On<SatDownPacket>(_ => {
       seated++;
       // The match would start over in a scene of its own, but here there is no room for another one.
       typeof(MatchScreen).GetField("_passing", ANY)!.SetValue(game, false);
-    };
-    NetworkNode.Instance.EndTurn(match, 1);
+    });
+    Session.Current.EndTurn(match, 1);
     await Until(() => lid.IsDown, "It's Dario's turn");
     PressEnter(lid);
     await UntilReadyAsync(lid);
     seated.ShouldBe(0, "The lid hadn't even landed");
     PressEnter(lid);
     await Until(() => seated == 1, "Now it's him");
-    NetworkNode.Instance.AccountName.ShouldBe("Dario");
+    Session.Current.AccountName.ShouldBe("Dario");
   });
 
   [Test, Timeout(60_000)]
   public async Task TestTheLidFallsAlsoWhenSomebodyGivesUp() => await AtTheTableAsync(async (game, lid, match) => {
-    NetworkNode.Instance!.ResignGame(match);
+    Session.Current.ResignGame(match);
     await Until(() => Of<ClientGameState>(game, "_state").CurrentPlayerId == 2, "It's Dario's turn");
     await Until(() => lid.IsDown, "And he has to get it");
   });

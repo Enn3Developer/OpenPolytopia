@@ -219,17 +219,18 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestRoomShowsTheTribeOfTheSeat() => WithHost(host => {
-    var network = new NetworkNode { AutoConnect = false };
-    host.AddChild(network);
-    var lobbies = (List<LobbyData>)typeof(NetworkNode).GetField("_lobbies", ANY)!.GetValue(null)!;
-    var account = typeof(NetworkNode).GetField("_accountId", ANY)!;
+    using var fresh = new FreshStart();
     var mine = Settings.Instance!.Tribe;
     try {
-      account.SetValue(null, ACCOUNT);
+      fresh.SitDown(ACCOUNT);
       var room = new LobbyData { Id = 4, MaxPlayers = 3, WorldSize = 11 };
       room.Players.Add(new LobbyPlayerData { PlayerId = 7, Name = "Clara", Tribe = (uint)TribeType.Oumaji });
       room.Players.Add(new LobbyPlayerData { PlayerId = ACCOUNT, Name = "Alice", Tribe = (uint)TribeType.Hoodrick });
-      lobbies.Add(room);
+      void Tell() {
+        fresh.Session.Take(new LobbyUpdatedPacket { Lobby = room });
+        fresh.Session.Finish(0.0);
+      }
+      Tell();
 
       var lobby = new LobbyScreen();
       host.AddChild(lobby);
@@ -239,21 +240,17 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
 
       // The answer of the server changes the seat.
       room.Players[1].Tribe = (uint)TribeType.Kickoo;
-      Raise(network, "OnLobbiesChanged");
+      Tell();
       Sits("Alice, Kickoo").ShouldBeTrue();
 
       // In a mirror match only the host has a choice.
       int Choices() => All<Button>(lobby).Count(button => button.IsVisibleInTree() && button.TooltipText == "Change tribe");
       Choices().ShouldBe(1);
       room.TribeDraftMode = 2;
-      Raise(network, "OnLobbiesChanged");
+      Tell();
       Choices().ShouldBe(0);
     }
-    finally {
-      lobbies.Clear();
-      account.SetValue(null, 0u);
-      Settings.Instance!.Tribe = mine;
-    }
+    finally { Settings.Instance!.Tribe = mine; }
   });
 
   // The board ---------------------------------------------------------------------------------------------------------
@@ -280,43 +277,33 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestWhatWasMissedIsToldFromWhereItWasLeft() {
-    var story = typeof(NetworkNode).GetField("_missed", ANY)!;
     GameStatePacket Left() {
       var then = BuildPacket();
       (then.Turn, then.CurrentPlayer) = (1, 2);
       return then;
     }
-    MissedNews Missed(uint turn) {
-      var missed = new MissedNews(77, 2);
-      missed.Take(Left()).ShouldBeTrue();
-      missed.Take(new ChatMessagePacket { GameId = 77, SenderId = 102, SenderName = "Bob", Text = "Too slow!" }).ShouldBeTrue();
-      missed.Take(new TurnStartedPacket { GameId = 77, Turn = turn, PlayerId = 1, Update = new GameUpdate() }).ShouldBeTrue();
-      missed.Take(BuildPacket()).ShouldBeFalse("That is how it is now");
-      return missed;
-    }
-    try {
-      story.SetValue(null, Missed(2));
-      WithMatch(game => {
-        var state = (ClientGameState)typeof(MatchScreen).GetField("_state", ANY)!.GetValue(game)!;
-        var hud = All<GameHud>(game).Single();
-        void Wait(double seconds) => typeof(MatchScreen).GetMethod("TellNews", ANY)!.Invoke(game, [seconds]);
-        bool Away() => All<Label>(hud).Any(label => label.Text == "While you were away" && label.IsVisibleInTree());
-        (state.Turn, state.CurrentPlayerId, Away()).ShouldBe((1u, 2u, true));
-        Wait(0.9);
-        Texts(hud).ShouldContain("Too slow!");
-        state.Turn.ShouldBe(1u, "One thing at a time");
-        for (var i = 0; i < 20; i++) Wait(0.2);
-        (state.Turn, state.CurrentPlayerId, Away()).ShouldBe((BuildPacket().Turn, BuildPacket().CurrentPlayer, false));
+    IPacket[] Missed(uint turn) => [
+      new MissedPacket { GameId = 77, Count = 2 }, Left(), new ChatMessagePacket { GameId = 77, SenderId = 102, SenderName = "Bob", Text = "Too slow!" },
+      new TurnStartedPacket { GameId = 77, Turn = turn, PlayerId = 1, Update = new GameUpdate() }, BuildPacket(),
+    ];
+    WithMatch(game => {
+      var state = (ClientGameState)typeof(MatchScreen).GetField("_state", ANY)!.GetValue(game)!;
+      var hud = All<GameHud>(game).Single();
+      void Wait(double seconds) => typeof(MatchScreen).GetMethod("TellNews", ANY)!.Invoke(game, [seconds]);
+      bool Away() => All<Label>(hud).Any(label => label.Text == "While you were away" && label.IsVisibleInTree());
+      (state.Turn, state.CurrentPlayerId, Away()).ShouldBe((1u, 2u, true));
+      Wait(0.9);
+      Texts(hud).ShouldContain("Too slow!");
+      state.Turn.ShouldBe(1u, "One thing at a time");
+      for (var i = 0; i < 20; i++) Wait(0.2);
+      (state.Turn, state.CurrentPlayerId, Away()).ShouldBe((BuildPacket().Turn, BuildPacket().CurrentPlayer, false));
 
-        // The connection comes and goes: there is more to tell, and somebody who doesn't want to hear it.
-        story.SetValue(null, Missed(3));
-        typeof(MatchScreen).GetMethod("OnGameState", ANY)!.Invoke(game, [BuildPacket()]);
-        (state.Turn, Away()).ShouldBe((1u, true));
-        All<Button>(hud).Single(button => button is { Text: "Skip", TooltipText: "Space" }).EmitSignal(BaseButton.SignalName.Pressed);
-        (state.Turn, Away()).ShouldBe((BuildPacket().Turn, false));
-      });
-    }
-    finally { story.SetValue(null, null); }
+      // The connection comes and goes: there is more to tell, and somebody who doesn't want to hear it.
+      foreach (var news in Missed(3)) Session.Current.Take(news);
+      (state.Turn, Away()).ShouldBe((1u, true));
+      All<Button>(hud).Single(button => button is { Text: "Skip", TooltipText: "Space" }).EmitSignal(BaseButton.SignalName.Pressed);
+      (state.Turn, Away()).ShouldBe((BuildPacket().Turn, false));
+    }, Missed(2));
   }
 
   /// <summary>There are buttons on the right of the plaque that says whose turn it is, and names can have 32 letters.</summary>
@@ -359,22 +346,12 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   });
 
   /// <summary>A whole match on the screen, as if a server had just sent it.</summary>
-  private void WithMatch(Action<MatchScreen> test) => WithHost(host => {
-    var network = new NetworkNode { AutoConnect = false };
-    host.AddChild(network);
-    var active = typeof(NetworkNode).GetField("_activeGameState", ANY)!;
-    var account = typeof(NetworkNode).GetField("_accountId", ANY)!;
-    try {
-      active.SetValue(null, BuildPacket());
-      account.SetValue(null, ACCOUNT);
-      var game = new MatchScreen();
-      host.AddChild(game);
-      test(game);
-    }
-    finally {
-      active.SetValue(null, null);
-      account.SetValue(null, 0u);
-    }
+  private void WithMatch(Action<MatchScreen> test, params IPacket[] news) => WithHost(host => {
+    using var fresh = new FreshStart();
+    fresh.SitDown(ACCOUNT, news.Length > 0 ? news : [BuildPacket()]);
+    var game = new MatchScreen();
+    host.AddChild(game);
+    test(game);
   });
 
   [Test]
@@ -594,8 +571,6 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
       host.QueueFree();
     }
   }
-
-  private static void Raise(NetworkNode network, string name) => ((Action?)typeof(NetworkNode).GetField(name, ANY)!.GetValue(network))?.Invoke();
 
   private static List<string> Texts(Node root) => [.. All<Label>(root).Where(label => label.IsVisibleInTree()).Select(label => label.Text)];
 

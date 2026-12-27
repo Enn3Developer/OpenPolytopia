@@ -111,8 +111,8 @@ public partial class MoveTroopPacket : IPacket {
 }
 
 [GeneratedPacket]
-public partial class MoveTroopResponsePacket : IPacket {
-  [PacketField] public GameActionResult Result;
+public partial class MoveTroopResponsePacket : IAnswer {
+  [PacketField] public GameActionResult Result { get; set; }
 }
 
 [GeneratedPacket]
@@ -133,8 +133,8 @@ public partial class AttackPacket : IPacket {
 }
 
 [GeneratedPacket]
-public partial class AttackResponsePacket : IPacket {
-  [PacketField] public GameActionResult Result;
+public partial class AttackResponsePacket : IAnswer {
+  [PacketField] public GameActionResult Result { get; set; }
 }
 
 [GeneratedPacket]
@@ -162,8 +162,8 @@ public partial class TrainTroopPacket : IPacket {
 }
 
 [GeneratedPacket]
-public partial class TrainTroopResponsePacket : IPacket {
-  [PacketField] public GameActionResult Result;
+public partial class TrainTroopResponsePacket : IAnswer {
+  [PacketField] public GameActionResult Result { get; set; }
 }
 
 [GeneratedPacket]
@@ -183,8 +183,8 @@ public partial class ResearchTechPacket : IPacket {
 }
 
 [GeneratedPacket]
-public partial class ResearchTechResponsePacket : IPacket {
-  [PacketField] public GameActionResult Result;
+public partial class ResearchTechResponsePacket : IAnswer {
+  [PacketField] public GameActionResult Result { get; set; }
 }
 
 [GeneratedPacket]
@@ -204,8 +204,8 @@ public partial class BuildPacket : IPacket {
 }
 
 [GeneratedPacket]
-public partial class BuildResponsePacket : IPacket {
-  [PacketField] public GameActionResult Result;
+public partial class BuildResponsePacket : IAnswer {
+  [PacketField] public GameActionResult Result { get; set; }
 }
 
 [GeneratedPacket]
@@ -225,8 +225,8 @@ public partial class CapturePacket : IPacket {
 }
 
 [GeneratedPacket]
-public partial class CaptureResponsePacket : IPacket {
-  [PacketField] public GameActionResult Result;
+public partial class CaptureResponsePacket : IAnswer {
+  [PacketField] public GameActionResult Result { get; set; }
 }
 
 [GeneratedPacket]
@@ -246,8 +246,8 @@ public partial class EndTurnPacket : IPacket {
 }
 
 [GeneratedPacket]
-public partial class EndTurnResponsePacket : IPacket {
-  [PacketField] public GameActionResult Result;
+public partial class EndTurnResponsePacket : IAnswer {
+  [PacketField] public GameActionResult Result { get; set; }
 }
 
 [GeneratedPacket]
@@ -281,8 +281,8 @@ public partial class ChooseCityRewardPacket : IPacket {
 }
 
 [GeneratedPacket]
-public partial class ChooseCityRewardResponsePacket : IPacket {
-  [PacketField] public GameActionResult Result;
+public partial class ChooseCityRewardResponsePacket : IAnswer {
+  [PacketField] public GameActionResult Result { get; set; }
 }
 
 [GeneratedPacket]
@@ -304,8 +304,8 @@ public partial class TileActionPacket : IPacket {
 }
 
 [GeneratedPacket]
-public partial class TileActionResponsePacket : IPacket {
-  [PacketField] public GameActionResult Result;
+public partial class TileActionResponsePacket : IAnswer {
+  [PacketField] public GameActionResult Result { get; set; }
 }
 
 [GeneratedPacket]

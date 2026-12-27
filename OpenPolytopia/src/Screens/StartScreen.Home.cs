@@ -2,6 +2,7 @@ namespace OpenPolytopia;
 
 using System;
 using System.Linq;
+using Common;
 using Godot;
 
 /// <summary>The ways into the game for who is not in the list yet: on this computer, or with an account on a server.</summary>
@@ -10,7 +11,7 @@ public partial class StartScreen {
   private LineEdit _homeName = null!;
 
   private void BuildHome() {
-    _homeName = new LineEdit { PlaceholderText = "Your name", MaxLength = NetworkNode.MAX_USERNAME_LENGTH, CustomMinimumSize = new Vector2(0f, 46f) };
+    _homeName = new LineEdit { PlaceholderText = "Your name", MaxLength = AccountRules.MAX_USERNAME_LENGTH, CustomMinimumSize = new Vector2(0f, 46f) };
     _homeName.TextSubmitted += _ => SitDown();
     var sit = Ui.Button("Sit down", "PrimaryButton", SitDown);
     sit.CustomMinimumSize = new Vector2(0f, 50f);
@@ -49,13 +50,13 @@ public partial class StartScreen {
   private static string KnownName() {
     var name = Profiles.All.Select(profile => profile.Name).FirstOrDefault(known => known.Length > 0) ?? System.Environment.UserName;
     name = string.Concat(name.Replace(' ', '_').Replace('-', '_').Replace('.', '_').Where(c => char.IsAsciiLetterOrDigit(c) || c == '_')).Trim('_');
-    return NetworkNode.IsValidUsername(name) ? name : "";
+    return AccountRules.IsUsername(name) ? name : "";
   }
 
   private void SitDown() {
     var name = _homeName.Text.Trim();
-    if (!NetworkNode.IsValidUsername(name)) {
-      SetStatus($"The name must be {NetworkNode.MIN_USERNAME_LENGTH} to {NetworkNode.MAX_USERNAME_LENGTH} letters, digits and underscores", UiTheme.Danger);
+    if (!AccountRules.IsUsername(name)) {
+      SetStatus($"The name must be {AccountRules.MIN_USERNAME_LENGTH} to {AccountRules.MAX_USERNAME_LENGTH} letters, digits and underscores", UiTheme.Danger);
       _homeName.GrabFocus();
       return;
     }

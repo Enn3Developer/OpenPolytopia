@@ -75,14 +75,14 @@ public partial class LobbyScreen {
   /// <summary>Bot that the window of the tribes is open for, or 0.</summary>
   private uint _dressing;
 
-  private LobbyData? Table() => _tableId == 0 ? null : _network.Lobbies.FirstOrDefault(l => l.Id == _tableId && l[_network.PlayerId] != null);
-  private bool Decides(LobbyData table) => table.Host?.PlayerId == _network.PlayerId;
+  private LobbyData? Table() => _tableId == 0 ? null : _session.Lobbies.FirstOrDefault(l => l.Id == _tableId && l[_session.PlayerId] != null);
+  private bool Decides(LobbyData table) => table.Host?.PlayerId == _session.PlayerId;
 
   // The seats ---------------------------------------------------------------------------------------------------------------
 
   private Control BuildTable() {
     _tableTitle = Ui.Text("");
-    _die = new RollingDie(() => { if (Table() is { } table) AsHost(() => _network.RollName(table.Id)); }, "Roll another name");
+    _die = new RollingDie(() => { if (Table() is { } table) AsHost(() => _session.RollName(table.Id)); }, "Roll another name");
     _die.Landed += KnockTheSign;
     _sign = Ui.NamePlate(_tableTitle, SIGN_RISE, room: 2f, before: _die);
     _tableStatus = Ui.Text("", "Strong").Sized(19).Grow();
@@ -94,14 +94,14 @@ public partial class LobbyScreen {
     _seats.AddThemeConstantOverride("v_separation", 10);
 
     var back = Ui.Button("Back to the lobby", "QuietButton", () => ShowTable(0), "back", "Your seat stays yours");
-    var leave = Ui.Button("Leave the table", "QuietButton", () => { if (Table() is { } table) _network.LeaveLobby(table.Id); }, "close");
+    var leave = Ui.Button("Leave the table", "QuietButton", () => { if (Table() is { } table) _session.LeaveLobby(table.Id); }, "close");
     _aloneCheck = new CheckBox { Text = "Start without me", TooltipText = "Once everybody is ready", FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand };
     _aloneCheck.Toggled += on => { if (!_reading) SetReady(on); };
     _readyButton = Ui.Toggle("I'm ready", "PrimaryButton", SetReady, "check");
     _startButton = Ui.TokenButton("Start match", "PrimaryButton", "map", 30, () => {
       if (Table() is not { } table) return;
       _startButton.Disabled = _isStarting = true;
-      AsHost(() => _network.StartLobby(table.Id));
+      AsHost(() => _session.StartLobby(table.Id));
     });
     foreach (var button in (Button[])[_readyButton, _startButton]) button.CustomMinimumSize = new Vector2(196f, 52f);
 
@@ -143,7 +143,7 @@ public partial class LobbyScreen {
     var table = Table();
     if (table == null && _seen != null && !_awaitingStartedGame) {
       // It was not the player who left.
-      Say(_network.Lobbies.Any(l => l.Id == _tableId) ? $"{NameOf(_seen)} has freed your seat" : "That table is not there any more", error: true);
+      Say(_session.Lobbies.Any(l => l.Id == _tableId) ? $"{NameOf(_seen)} has freed your seat" : "That table is not there any more", error: true);
       (_tableId, _seen) = (0, null);
     }
     (_lobbiesView.Visible, _tableView.Visible) = (table == null, table != null);
@@ -161,7 +161,7 @@ public partial class LobbyScreen {
     if (_seen != null && !ReferenceEquals(_seen, table)) TellNews(_seen, table);
     ShowName();
     _die.Visible = decides && !table.Starting;
-    _network.MeetPeople(table.Players.Where(p => !p.IsBot).Select(p => p.PlayerId));
+    _session.Chronicle.MeetPeople(table.Players.Where(p => !p.IsBot).Select(p => p.PlayerId));
     ShowSeats(table, decides);
     ShowRules(table, decides);
     ShowWaiting(table, decides);
@@ -184,7 +184,7 @@ public partial class LobbyScreen {
 
   /// <summary>Says what the table is waiting for, and gives everybody the button that they need.</summary>
   private void ShowWaiting(LobbyData table, bool decides) {
-    var me = table[_network.PlayerId]!;
+    var me = table[_session.PlayerId]!;
     var (words, ready) = Waiting(table, me, decides);
     _tableStatus.Text = _complaint.Length > 0 ? _complaint : words;
     _tableStatus.Paint(_complaint.Length > 0 ? UiTheme.Danger : ready ? UiTheme.Success : UiTheme.Ink);
@@ -194,10 +194,10 @@ public partial class LobbyScreen {
     // Whoever changes their mind is faster than the server, and what it says then is about a moment ago.
     if (_readyUnheard == 0) ShowReady(me.Ready);
     // Only who plays a turn a day has a reason to go away before the match starts.
-    _aloneCheck.Visible = decides && table.TimerMode != TIMER_LIVE && !table.Starting && !_network.AtHome;
+    _aloneCheck.Visible = decides && table.TimerMode != TIMER_LIVE && !table.Starting && !_session.AtHome;
     _addSeatButton.Visible = decides && !table.Starting && table.MaxPlayers < LobbyRules.MaxPlayersFor(table.WorldSize);
     // A free chair asks for itself who wants it.
-    _addFriendButton.Visible = decides && !table.Starting && _network.AtHome && table.PlayersCount >= table.MaxPlayers && table.Players.Any(p => p.IsBot);
+    _addFriendButton.Visible = decides && !table.Starting && _session.AtHome && table.PlayersCount >= table.MaxPlayers && table.Players.Any(p => p.IsBot);
   }
 
   private void ShowReady(bool ready) {
@@ -210,7 +210,7 @@ public partial class LobbyScreen {
     if (Table() is not { } table) return;
     _readyUnheard++;
     ShowReady(ready);
-    _network.SetReady(table.Id, ready);
+    _session.SetReady(table.Id, ready);
   }
 
   /// <summary>In one sentence, and whether the host can start.</summary>
@@ -249,19 +249,19 @@ public partial class LobbyScreen {
 
   private Control Seat(LobbyData table, LobbyPlayerData player, bool decides, SeatSize size) {
     var color = SeatColor(table, player);
-    var mine = player.PlayerId == _network.PlayerId;
+    var mine = player.PlayerId == _session.PlayerId;
     var portrait = new Medallion(size.Head, color, PortraitStudio.Head(Edition.Of(player), color));
     if (!player.Online) portrait.Modulate = new Color(1f, 1f, 1f, 0.45f);
     var head = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
     head.AddChild(portrait);
     // In a mirror match only the host chooses, and does it for everybody.
-    if (!table.Starting && (table.TribeDraftMode == DRAFT_MIRROR ? mine && Decides(table) : mine || (decides && (player.IsBot || _network.AtHome)))) {
+    if (!table.Starting && (table.TribeDraftMode == DRAFT_MIRROR ? mine && Decides(table) : mine || (decides && (player.IsBot || _session.AtHome)))) {
       var change = Corner(Ui.Button("", "SmallButton", () => ChooseTribe(player), "pencil", "Change tribe"), SizeFlags.ShrinkEnd, SizeFlags.ShrinkEnd);
       change.CustomMinimumSize = new Vector2(size.Pencil, size.Pencil - 2f);
       if (size.Pencil < 30f) change.AddThemeConstantOverride("icon_max_width", 13);
       head.AddChild(change);
     }
-    head.AddChild(SeatPaint(table, player, !table.Starting && (mine || (decides && (player.IsBot || _network.AtHome))), size.Pencil - 2f));
+    head.AddChild(SeatPaint(table, player, !table.Starting && (mine || (decides && (player.IsBot || _session.AtHome))), size.Pencil - 2f));
 
     var name = Ui.Text(player.Name, "Strong", align: HorizontalAlignment.Center);
     name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
@@ -287,7 +287,7 @@ public partial class LobbyScreen {
   }
 
   private string StateOf(LobbyData table, LobbyPlayerData player) =>
-    player.IsBot ? NameOf(player) : _network.AtHome ? player == table.Host ? "Host" : "At this computer" : !player.Online ? "Away" : player == table.Host ? "Host" : player.Ready ? "Ready" : "Not ready";
+    player.IsBot ? NameOf(player) : _session.AtHome ? player == table.Host ? "Host" : "At this computer" : !player.Online ? "Away" : player == table.Host ? "Host" : player.Ready ? "Ready" : "Not ready";
 
   private OptionButton BotLevels(LobbyData table, LobbyPlayerData bot, float width) {
     var levels = Options(BOTS, o => (o.Label, o.Difficulty));
@@ -307,7 +307,7 @@ public partial class LobbyScreen {
   private Button TeamSign(LobbyData table, LobbyPlayerData player, bool canChange) {
     var sign = Ui.Button(player.TeamId == 0 ? "Alone" : $"Team {player.TeamId}", "SmallButton", () => {
       var next = (byte)((player.TeamId % table.Teams) + 1);
-      if (player.PlayerId == _network.PlayerId) _network.SetTeam(table.Id, next);
+      if (player.PlayerId == _session.PlayerId) _session.SetTeam(table.Id, next);
       else ChangeSeat(table, player, seat => seat.TeamId = next);
     });
     var color = player.TeamId == 0 ? UiTheme.PaperEdge : BoardRenderer.TeamColor(player.TeamId).Darkened(0.12f);
@@ -321,9 +321,9 @@ public partial class LobbyScreen {
     var meeple = Ui.Token("meeple", size.Piece, UiTheme.PaperEdge);
     meeple.Modulate = new Color(1f, 1f, 1f, 0.55f);
     Control words = decides
-      ? Ui.Button("+ Add Bot", "SmallPrimaryButton", () => _network.AddBot(table.Id, Settings.Instance?.BotDifficulty ?? 2)).OnlyOnce().Centered()
+      ? Ui.Button("+ Add Bot", "SmallPrimaryButton", () => _session.AddBot(table.Id, Settings.Instance?.BotDifficulty ?? 2)).OnlyOnce().Centered()
       : Ui.Text("Free seat", "Caption", UiTheme.InkFaint, HorizontalAlignment.Center);
-    if (decides && _network.AtHome) words = Ui.Column(6, words, Ui.Button("+ Add Friend", "SmallButton", () => AskFriend(table)).Centered());
+    if (decides && _session.AtHome) words = Ui.Column(6, words, Ui.Button("+ Add Friend", "SmallButton", () => AskFriend(table)).Centered());
     var seat = Ui.Panel("Inset", Ui.Column(8, Spacer(0f), meeple.Centered(), words));
     seat.CustomMinimumSize = new Vector2(size.Width, size.Head + 72f);
     seat.SelfModulate = new Color(1f, 1f, 1f, 0.5f);
@@ -337,11 +337,11 @@ public partial class LobbyScreen {
     var known = (Settings.Instance?.Friends ?? []).Concat(Profiles.All.Where(profile => profile.Server.IsHere).Select(profile => profile.Name))
       .Distinct(StringComparer.OrdinalIgnoreCase).Where(name => name.Length > 0 && !IsSitting(name)).Take(4).ToList();
     _question.AskName("Who is it?", "Everybody plays at this computer, and passes it on at the end of the turn.", known, "Sit down",
-      name => !NetworkNode.IsValidUsername(name) ? $"{NetworkNode.MIN_USERNAME_LENGTH} to {NetworkNode.MAX_USERNAME_LENGTH} letters, digits and underscores"
+      name => !AccountRules.IsUsername(name) ? $"{AccountRules.MIN_USERNAME_LENGTH} to {AccountRules.MAX_USERNAME_LENGTH} letters, digits and underscores"
         : IsSitting(name) ? $"{name} is already sitting here" : null,
       name => {
         Settings.Instance?.Meet(name);
-        AsHost(() => _network.SeatFriend(table.Id, name));
+        AsHost(() => _session.SeatFriend(table.Id, name));
       });
   }
 
@@ -351,15 +351,15 @@ public partial class LobbyScreen {
   }
 
   private void FreeUp(LobbyData table, LobbyPlayerData player) {
-    void Free() => AsHost(() => _network.EmptySeat(table.Id, player.PlayerId));
-    if (player.IsBot || !player.Online || _network.AtHome) Free();
+    void Free() => AsHost(() => _session.EmptySeat(table.Id, player.PlayerId));
+    if (player.IsBot || !player.Online || _session.AtHome) Free();
     else _question.Ask("Free the seat", $"{player.Name} has to leave this table.", "Free the seat", Free);
   }
 
   private void ChangeSeat(LobbyData table, LobbyPlayerData player, Action<LobbyPlayerData> change) {
     var seat = new LobbyPlayerData { PlayerId = player.PlayerId, TeamId = player.TeamId, Tribe = player.Tribe, BotDifficulty = player.BotDifficulty };
     change(seat);
-    AsHost(() => _network.ChangeSeat(table.Id, seat));
+    AsHost(() => _session.ChangeSeat(table.Id, seat));
   }
 
   // The match -----------------------------------------------------------------------------------------------------------------
@@ -419,7 +419,7 @@ public partial class LobbyScreen {
     SelectById(_gameModeButton, (int)table.GameMode);
     // Only at home nobody minds if somebody never comes back.
     var none = _timerButton.GetItemIndex(TIMER_NONE);
-    if (none >= 0 && !_network.AtHome) _timerButton.RemoveItem(none);
+    if (none >= 0 && !_session.AtHome) _timerButton.RemoveItem(none);
     SelectById(_timerButton, (int)table.TimerMode);
     SelectById(_teamsButton, table.Teams);
     SelectById(_draftModeButton, table.TribeDraftMode);
@@ -490,7 +490,7 @@ public partial class LobbyScreen {
       House = (uint)_houseRules,
     };
     Settings.Instance?.KeepTable(rules);
-    AsHost(() => _network.ChangeLobby(rules));
+    AsHost(() => _session.ChangeLobby(rules));
   }
 
   // What happens at the table ---------------------------------------------------------------------------------------------------
@@ -499,7 +499,7 @@ public partial class LobbyScreen {
   private void TellNews(LobbyData before, LobbyData now) {
     _complaint = "";
     foreach (var player in now.Players) {
-      if (player.IsBot || player.PlayerId == _network.PlayerId) continue;
+      if (player.IsBot || player.PlayerId == _session.PlayerId) continue;
       if (before[player.PlayerId] is not { } was) {
         Tell($"{player.Name} sits down");
         SoundManager.Instance?.PlaySelect();
@@ -516,7 +516,7 @@ public partial class LobbyScreen {
       SoundManager.Instance?.PlaySelect();
     }
     if (!Decides(now) && before.Name != now.Name) TellAgain(ref _lastName, $"{NameOf(now)} has rolled the die, and now this is \"{now.Name}\"");
-    if (Decides(now) && now[_network.PlayerId] is { } me && !Waiting(before, me, true).Ready && Waiting(now, me, true).Ready && now.Players.Any(p => !p.IsBot && p != me)) {
+    if (Decides(now) && now[_session.PlayerId] is { } me && !Waiting(before, me, true).Ready && Waiting(now, me, true).Ready && now.Players.Any(p => !p.IsBot && p != me)) {
       SoundManager.Instance?.PlayYourTurn();
       CallBack();
     }

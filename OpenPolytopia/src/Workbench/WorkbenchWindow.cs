@@ -79,7 +79,7 @@ internal sealed partial class WorkbenchWindow : Control {
     _tabNews.Visible = HasNews(Keys());
     PickFirst();
     // Something is knocking, or there may be something that this computer hasn't heard about yet.
-    NetworkNode.Instance?.RequestMedals();
+    Session.Current.Chronicle.RequestMedals();
     OpenDrawer(_tabNews.Visible ? Drawer.Boxes : _open);
   }
 

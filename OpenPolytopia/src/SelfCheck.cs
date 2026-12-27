@@ -20,9 +20,9 @@ public partial class SelfCheck : Node {
   private const int FRAMES = 3;
   private const int SAMPLE = 32;
 
-  public static bool IsAsked => OS.GetCmdlineUserArgs().Contains(OPTION);
+  public static bool IsAsked => StartOptions.Has(OPTION);
 
-  private NetworkNode _network = null!;
+  private readonly Session _session = Session.Current;
   private string _step = "";
   private double _waited;
 
@@ -45,31 +45,28 @@ public partial class SelfCheck : Node {
     // Whoever plays on this computer won't find anything of this.
     var folder = Directory.CreateTempSubdirectory("openpolytopia-check-").FullName;
     (Profiles.FilePath, HomeServer.FilePath) = (Path.Combine(folder, "profiles.cfg"), Path.Combine(folder, "home.db"));
-    _network = new NetworkNode { AutoConnect = false };
-    AddChild(_network);
+    AddChild(new NetworkNode { AutoConnect = false });
     var table = 0ul;
-    _network.OnLobbyCreated += (_, id) => table = id;
+    _session.News.On<CreateLobbyResponsePacket>(answer => table = answer.LobbyId);
 
-    _network.Open(new Profile(ServerAddress.Here, "Self_check"));
-    await Until("The server opens inside the game", () => _network.Authenticated);
-    _network.CreateLobby(new CreateLobbyPacket { MaxPlayers = 2, WorldSize = 11, TimerMode = 2 });
+    _session.Open(new Profile(ServerAddress.Here, "Self_check"));
+    await Until("The server opens inside the game", () => _session.Authenticated);
+    _session.CreateLobby(new CreateLobbyPacket { MaxPlayers = 2, WorldSize = 11, TimerMode = 2 });
     await Until("A table is set", () => table != 0);
-    _network.AddBot(table, 2);
-    await Until("A bot sits down", () => _network.Lobbies.Any(lobby => lobby.Id == table && lobby.PlayersCount == 2));
-    _network.StartLobby(table);
-    await Until("A match starts", () => _network.ActiveGameId == table);
+    _session.AddBot(table, 2);
+    await Until("A bot sits down", () => _session.Lobbies.Any(lobby => lobby.Id == table && lobby.PlayersCount == 2));
+    _session.StartLobby(table);
+    await Until("A match starts", () => _session.Match.Id == table);
     GetTree().ChangeSceneToFile("res://src/Screens/MatchScreen.tscn");
     await Until("It's on the board", () => GetTree().CurrentScene is MatchScreen && !PortraitStudio.Busy);
-    if (OS.GetCmdlineUserArgs().Contains(COPY)) await CopyAsync();
+    if (StartOptions.Has(COPY)) await CopyAsync();
 
-    // Every scene has a node of its own for the same connection.
-    _network = NetworkNode.Instance!;
     var turn = 1u;
-    _network.OnTurnStarted += news => turn = Math.Max(turn, news.Turn);
-    _network.EndTurn(table, 1);
+    _session.News.On<TurnStartedPacket>(news => turn = Math.Max(turn, news.Turn));
+    _session.EndTurn(table, 1);
     await Until("The bot has played its turn", () => turn == 2);
-    _network.Leave();
-    await Until("Everything closes", () => !_network.Authenticated);
+    _session.Leave();
+    await Until("Everything closes", () => !_session.Authenticated);
   }
 
   /// <summary>Only for computers that belong to nobody: whatever had been copied there is gone.</summary>

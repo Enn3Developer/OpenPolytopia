@@ -15,9 +15,9 @@ public partial class LobbyScreen {
   private Control UnderTheShelf(Control matches) => Ui.Column(36, _shelf = new MedalShelf(), matches.Tall()).Grow();
 
   private void ListenAboutMedals() {
-    Sub(() => _network.OnMedals += OnMedals, () => _network.OnMedals -= OnMedals);
-    Sub(() => _network.OnVersusChanged += OnVersusChanged, () => _network.OnVersusChanged -= OnVersusChanged);
-    _network.RequestMedals();
+    _ears.On<MedalsPacket>(OnMedals);
+    _ears.On<HeadToHeadPacket>(_ => OnVersusChanged());
+    _session.Chronicle.RequestMedals();
   }
 
   private void OnMedals(MedalsPacket shelf) {
@@ -41,8 +41,8 @@ public partial class LobbyScreen {
 
   /// <summary>How the matches with somebody have gone so far, for whoever is about to play another one.</summary>
   private string Past(LobbyPlayerData player) =>
-    !player.IsBot && _network.Against(player.PlayerId) is { } versus ? $"\nSo far you've won {versus.Won}, and {player.Name} {versus.Lost}" : "";
+    !player.IsBot && _session.Chronicle.Against(player.PlayerId) is { } versus ? $"\nSo far you've won {versus.Won}, and {player.Name} {versus.Lost}" : "";
 
   /// <summary>How many times the player has won with a tribe. When somebody else is choosing, it's nobody's business.</summary>
-  private uint WinsWith(TribeType tribe) => _dressing != 0 ? 0 : _network.Medals?.Tribes.Find(won => won.Tribe == (uint)tribe)?.Wins ?? 0;
+  private uint WinsWith(TribeType tribe) => _dressing != 0 ? 0 : _session.Chronicle.Medals?.Tribes.Find(won => won.Tribe == (uint)tribe)?.Wins ?? 0;
 }

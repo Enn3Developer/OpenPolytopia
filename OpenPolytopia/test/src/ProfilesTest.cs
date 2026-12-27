@@ -14,7 +14,6 @@ using Shouldly;
 /// <summary>Who plays on this computer, and on which servers.</summary>
 public class ProfilesTest(Node testScene) : TestClass(testScene) {
   private const string FILE = "user://profiles_test.cfg";
-  private const string PASSWORD = "wooden-meeple-42";
   private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
 
   private static readonly ServerAddress _friend = new("play.example.com", 7000);
@@ -83,12 +82,12 @@ public class ProfilesTest(Node testScene) : TestClass(testScene) {
   public async Task TestProfilesOpenWithoutAPassword() {
     using var first = new FakeServer();
     using var second = new FakeServer();
+    using var fresh = new FreshStart();
+    var network = fresh.Session;
     var page = GD.Load<PackedScene>("res://src/Screens/StartScreen.tscn").Instantiate<StartScreen>();
     page.LobbyScene = null;
     page.GetNode("Backdrop").Free();
-    var network = page.GetNode<NetworkNode>("NetworkNode");
-    network.AutoConnect = false;
-    Forget();
+    page.GetNode<NetworkNode>("NetworkNode").AutoConnect = false;
     try {
       TestScene.AddChild(page);
       // There are no profiles yet, only the two ways in: at home, and out there.
@@ -107,7 +106,7 @@ public class ProfilesTest(Node testScene) : TestClass(testScene) {
         servers.EmitSignal(OptionButton.SignalName.ItemSelected, servers.ItemCount - 1);
         page.GetNode<LineEdit>("%ServerEdit").Text = door.Address.ToString();
         page.GetNode<LineEdit>("%UsernameEdit").Text = username;
-        page.GetNode<LineEdit>("%PasswordEdit").Text = PASSWORD;
+        page.GetNode<LineEdit>("%PasswordEdit").Text = FreshStart.PASSWORD;
         page.GetNode<Button>(button).EmitSignal(BaseButton.SignalName.Pressed);
         await Until(() => network.Authenticated, $"{username} should be in");
       }
@@ -146,16 +145,7 @@ public class ProfilesTest(Node testScene) : TestClass(testScene) {
       page.GetNode<LineEdit>("%UsernameEdit").Text.ShouldBe("Dario");
       Profiles.All.Single(profile => profile.Name == "Dario").NeedsPassword.ShouldBeTrue();
     }
-    finally {
-      network.Leave();
-      Forget();
-      page.QueueFree();
-    }
-  }
-
-  /// <summary>Starts from nothing, as when the game is opened.</summary>
-  private static void Forget() {
-    foreach (var (field, value) in ((string, object?)[])[("_server", ServerAddress.Official), ("_profile", null), ("_away", false)]) typeof(NetworkNode).GetField(field, ANY)!.SetValue(null, value);
+    finally { page.QueueFree(); }
   }
 
   private static void Call(StartScreen page, string method) => typeof(StartScreen).GetMethod(method, ANY)!.Invoke(page, []);

@@ -16,7 +16,7 @@ public partial class LobbyScreen {
   private Label _potsTitle = null!;
   private GridContainer _potShelf = null!;
 
-  private void ListenAboutPaint() => Sub(() => MySet.Changed += OnPainted, () => MySet.Changed -= OnPainted);
+  private void ListenAboutPaint() => _ears.To(() => MySet.Changed += OnPainted, () => MySet.Changed -= OnPainted);
 
   private void OnPainted() {
     ShowMyTribe();
@@ -48,7 +48,7 @@ public partial class LobbyScreen {
   /// <summary>Lets somebody take another pot, for this table only. The ones that others have, or that look like theirs, are not on the shelf any more.</summary>
   private void ChoosePaint(LobbyData table, LobbyPlayerData player) {
     if (table.Starting) return;
-    _potsTitle.Text = player.PlayerId == _network.PlayerId ? "Your paint at this table" : $"Paint for {player.Name}";
+    _potsTitle.Text = player.PlayerId == _session.PlayerId ? "Your paint at this table" : $"Paint for {player.Name}";
     Ui.Clear(_potShelf);
     for (var i = (byte)1; i <= Paints.COUNT; i++) {
       var paint = i;
@@ -56,7 +56,7 @@ public partial class LobbyScreen {
       var owner = table.Players.FirstOrDefault(other => other != player && (!other.IsBot || player.IsBot) && Paints.AreAlike(other.Paint, paint));
       var pot = Ui.Button("", player.Paint == paint ? "CardPrimaryButton" : "CardButton", () => {
         _pots.Visible = false;
-        if (player.Paint != paint) AsHost(() => _network.SetPaint(table.Id, player.PlayerId, paint));
+        if (player.Paint != paint) AsHost(() => _session.SetPaint(table.Id, player.PlayerId, paint));
       });
       (pot.CustomMinimumSize, pot.Disabled) = (new Vector2(POT + 26f, POT + 14f), owner != null);
       pot.TooltipText = owner == null ? Paints.All[paint].Name : owner.Paint == paint ? $"{owner.Name} has it" : $"Too much like the one of {owner.Name}";

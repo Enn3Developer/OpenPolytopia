@@ -401,19 +401,16 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
   private async Task WithMatch(Func<MatchScreen, GameHud, Task> test) {
     var host = new Node3D();
     TestScene.AddChild(host);
+    using var fresh = new FreshStart();
     host.AddChild(new NetworkNode { AutoConnect = false });
-    var (active, account) = (typeof(NetworkNode).GetField("_activeGameState", ANY)!, typeof(NetworkNode).GetField("_accountId", ANY)!);
     try {
-      active.SetValue(null, FirstStepsTest.PacketOf(FirstStepsTest.NewMatch()));
-      account.SetValue(null, ACCOUNT);
+      fresh.SitDown(ACCOUNT, FirstStepsTest.PacketOf(FirstStepsTest.NewMatch()));
       var game = new MatchScreen();
       host.AddChild(game);
       await test(game, All<GameHud>(game).Single());
     }
     finally {
       Shelf.Close();
-      active.SetValue(null, null);
-      account.SetValue(null, 0u);
       host.QueueFree();
       await Frames(1);
     }

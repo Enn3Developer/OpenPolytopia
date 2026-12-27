@@ -61,7 +61,7 @@ public partial class SoundManager : Node {
   private readonly AudioStream[][] _takes = new AudioStream[Enum.GetValues<SoundClip>().Length][];
   private readonly int[] _lastTakes = new int[Enum.GetValues<SoundClip>().Length];
 
-  private NetworkNode? _network;
+  private Session? _session;
   private int _nextPlayerIndex;
 
   /// <summary>How many times a sound was recorded: what is heard often is never twice the same.</summary>
@@ -217,17 +217,17 @@ public partial class SoundManager : Node {
   }
 
   /// <summary>Gives a sound to what the server answers. What happens in the match on screen is heard when it's told, see <see cref="Hear"/>.</summary>
-  public void Listen(NetworkNode network) {
-    ArgumentNullException.ThrowIfNull(network);
+  public void Listen(Session session) {
+    ArgumentNullException.ThrowIfNull(session);
     StopListening();
-    _network = network;
-    network.OnActionResult += HandleActionResult;
+    _session = session;
+    session.OnAnswer += HandleAnswer;
   }
 
   public void StopListening() {
-    if (_network is not { } network) return;
-    _network = null;
-    network.OnActionResult -= HandleActionResult;
+    if (_session is not { } session) return;
+    _session = null;
+    session.OnAnswer -= HandleAnswer;
   }
 
   /// <summary>Gives a sound to something that happens in the match on screen, or that has happened while nobody was looking.</summary>
@@ -243,11 +243,11 @@ public partial class SoundManager : Node {
   }
 
   private bool IsOtherGame(ulong gameId) =>
-    _network != null && _network.ActiveGameId != 0 && gameId != _network.ActiveGameId;
+    _session != null && _session.Match.Id != 0 && gameId != _session.Match.Id;
 
   private uint ResolveMyPlayerId(List<GamePlayerData>? packetPlayers) {
-    if (_network == null) return 0;
-    var accountId = _network.PlayerId;
+    if (_session == null) return 0;
+    var accountId = _session.PlayerId;
     if (accountId == 0) return 0;
 
     if (packetPlayers != null) {
@@ -257,7 +257,7 @@ public partial class SoundManager : Node {
       }
     }
 
-    var activePlayers = _network.ActiveGameState?.Players;
+    var activePlayers = _session.Match.State?.Players;
     if (activePlayers != null) {
       for (var index = 0; index < activePlayers.Count; index++) {
         var player = activePlayers[index];
@@ -281,7 +281,7 @@ public partial class SoundManager : Node {
   private void HandleTroopMoved(TroopMovedPacket packet) {
     if (IsOtherGame(packet.GameId)) return;
 
-    var worldSize = _network?.ActiveGameState?.WorldSize ?? 0;
+    var worldSize = _session?.Match.State?.WorldSize ?? 0;
     var hasFrom = TryGetTileIndex(packet.From, worldSize, out var fromIndex);
     var hasTo = TryGetTileIndex(packet.To, worldSize, out var toIndex);
 
@@ -316,7 +316,7 @@ public partial class SoundManager : Node {
 
   /// <summary>Whoever is on the target of an attack that nobody has died of: somebody who has changed sides, or nobody when only the ground got wet.</summary>
   private TroopData? TargetOf(CombatPacket packet) {
-    if (!TryGetTileIndex(packet.Target, _network?.ActiveGameState?.WorldSize ?? 0, out var target)) return null;
+    if (!TryGetTileIndex(packet.Target, _session?.Match.State?.WorldSize ?? 0, out var target)) return null;
     foreach (var update in packet.Update.Tiles) {
       if (update.Index == target) return new TroopData { Raw = update.Troop };
     }
@@ -341,7 +341,7 @@ public partial class SoundManager : Node {
     if (myPlayerId != 0 && packet.PlayerId == myPlayerId) PlayYourTurn();
   }
 
-  private void HandleActionResult(string _, GameActionResult result) {
-    if (result != GameActionResult.Ok) PlayError();
+  private void HandleAnswer(IAnswer answer) {
+    if (answer.Result != GameActionResult.Ok) PlayError();
   }
 }

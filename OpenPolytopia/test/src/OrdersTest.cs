@@ -76,7 +76,7 @@ public class OrdersTest(Node testScene) : TestClass(testScene) {
   }
   /// <summary>Whether the game has kept something to itself: what it sends after that has arrived already.</summary>
   private async Task<bool> Nobody<T>(FakeServer server) where T : class, IPacket {
-    NetworkNode.Instance!.SendChatMessage(MATCH, "So far");
+    Session.Current.SendChatMessage(MATCH, "So far");
     await Expect<ChatMessagePacket>(server);
     return server.Take<T>() == null;
   }
@@ -111,18 +111,14 @@ public class OrdersTest(Node testScene) : TestClass(testScene) {
   private async Task PlayAsync(Func<Seat, FakeServer, Task> play) {
     using var eyes = new EyesClosed();
     using var server = new FakeServer();
-    var profiles = Profiles.FilePath;
-    Profiles.FilePath = "user://orders_test.cfg";
+    using var fresh = new FreshStart();
     var host = new Node3D();
     TestScene.AddChild(host);
-    var network = new NetworkNode { AutoConnect = false };
-    host.AddChild(network);
+    host.AddChild(new NetworkNode { AutoConnect = false });
     try {
-      network.ConnectTo(server.Address);
-      network.Login("Clara", "wooden-meeple-42");
-      await Until(() => network.Authenticated, "She gets in");
+      await fresh.LoginAsync(TestScene, server.Address);
       await server.SendAsync(ClicksTest.Match(account: 1));
-      await Until(() => network.ActiveGameState != null, "The match is there");
+      await Until(() => fresh.Session.Match.State != null, "The match is there");
       var game = GD.Load<PackedScene>("res://src/Screens/MatchScreen.tscn").Instantiate<MatchScreen>();
       host.AddChild(game);
       var seat = new Seat(game, server);
@@ -130,11 +126,7 @@ public class OrdersTest(Node testScene) : TestClass(testScene) {
       await play(seat, server);
     }
     finally {
-      (NetworkNode.Instance ?? network).Leave();
-      foreach (var (field, value) in ((string, object?)[])[("_server", ServerAddress.Official), ("_profile", null), ("_away", false)]) typeof(NetworkNode).GetField(field, ANY)!.SetValue(null, value);
       host.QueueFree();
-      DirAccess.RemoveAbsolute(Profiles.FilePath);
-      Profiles.FilePath = profiles;
       for (var i = 0; i < 2; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
     }
   }
@@ -212,18 +204,17 @@ public class OrdersTest(Node testScene) : TestClass(testScene) {
   /// <summary>She has pressed the button and gone to make some tea. The line breaks in that very moment.</summary>
   [Test, Timeout(60_000)]
   public async Task TestTheTurnEndsEvenIfTheLineBreaks() => await PlayAsync(async (seat, server) => {
-    void Break() => ((IDisposable)typeof(NetworkNode).GetField("_connection", ANY)!.GetValue(null)!).Dispose();
     seat.Hud.AskToEndTurn();
     seat.Hud.PressEndTurn();
     await Expect<EndTurnPacket>(server);
-    Break();
+    server.HangUp();
     await Expect<JoinGamePacket>(server);
     (await Nobody<EndTurnPacket>(server)).ShouldBeTrue("Maybe it has ended already");
     await server.SendAsync(ClicksTest.Match(account: 1));
     (await Expect<EndTurnPacket>(server)).ExpectedTurn.ShouldBe(5u);
 
     // It had ended: nobody ends the next one.
-    Break();
+    server.HangUp();
     await Until(() => server.Take<JoinGamePacket>() != null, "She comes back");
     var next = ClicksTest.Match(account: 1);
     next.Turn = 6;
@@ -232,9 +223,11 @@ public class OrdersTest(Node testScene) : TestClass(testScene) {
     (await Nobody<EndTurnPacket>(server)).ShouldBeTrue();
 
     // As long as there is no line the button doesn't pretend.
-    typeof(NetworkNode).GetField("_authenticated", ANY)!.SetValue(null, false);
+    server.IsDeaf = true;
+    server.HangUp();
     await Until(() => seat.Token.Disabled && seat.Token.Text != "End Turn", "Nobody can hear her");
-    typeof(NetworkNode).GetField("_authenticated", ANY)!.SetValue(null, true);
+    server.IsDeaf = false;
+    server.HangUp();
     await Until(() => seat.Says == ("End Turn", false), "Now they can");
   });
 
@@ -255,7 +248,7 @@ public class OrdersTest(Node testScene) : TestClass(testScene) {
     await server.SendAsync(now);
     await Until(() => seat.State.Turn == 6 && seat.Says == ("End Turn", false), "It's her turn, and has been for a while");
     // The server doesn't even know that she is looking.
-    void LetItRest() => typeof(NetworkNode).GetField("_nextRepair", ANY)!.SetValue(null, 0ul);
+    void LetItRest() => typeof(Session).GetField("_nextRepair", ANY)!.SetValue(Session.Current, 0ul);
     LetItRest();
     await SayAsync(0, 0, isThere: false);
     await Expect<JoinGamePacket>(server);
@@ -277,37 +270,30 @@ public class OrdersTest(Node testScene) : TestClass(testScene) {
   [Test, Timeout(60_000)]
   public async Task TestNewsRightBehindTheMatchAreNotLost() {
     using var server = new FakeServer();
-    var profiles = Profiles.FilePath;
-    Profiles.FilePath = "user://orders_test.cfg";
+    using var fresh = new FreshStart();
     var (lobby, match) = (new Node(), new Node());
-    var (first, second) = (new NetworkNode { AutoConnect = false }, new NetworkNode { AutoConnect = false });
-    lobby.AddChild(first);
-    match.AddChild(second);
+    lobby.AddChild(new NetworkNode { AutoConnect = false });
+    match.AddChild(new NetworkNode { AutoConnect = false });
     TestScene.AddChild(lobby);
     var turns = new List<uint>();
     try {
-      first.ConnectTo(server.Address);
-      first.Login("Clara", "wooden-meeple-42");
-      await Until(() => first.Authenticated, "She gets in");
-      first.OnGameState += _ => TestScene.RemoveChild(lobby);
-      second.OnTurnStarted += news => turns.Add(news.Turn);
+      await fresh.LoginAsync(TestScene, server.Address);
+      using var ears = new Ears(fresh.Session.News);
+      ears.On<GameStatePacket>(_ => TestScene.RemoveChild(lobby));
       List<byte> together = [];
       PacketProtocol.FramePacket(ClicksTest.Match(account: 1), together);
       for (var turn = 6u; turn < 9; turn++) PacketProtocol.FramePacket(new TurnStartedPacket { GameId = MATCH, Turn = turn, PlayerId = 1 }, together);
       await ((NetworkConnection)typeof(FakeServer).GetField("_guest", ANY)!.GetValue(server)!).SendFrameAsync(together.ToArray());
       await Until(() => !lobby.IsInsideTree(), "The match opens");
       for (var i = 0; i < 3; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
+      ears.On<TurnStartedPacket>(news => turns.Add(news.Turn));
       TestScene.AddChild(match);
       await Until(() => turns.Count == 3, "Somebody has listened to them who doesn't care");
       turns.ShouldBe([6u, 7u, 8u]);
     }
     finally {
-      (NetworkNode.Instance ?? second).Leave();
-      foreach (var (field, value) in ((string, object?)[])[("_server", ServerAddress.Official), ("_profile", null), ("_away", false)]) typeof(NetworkNode).GetField(field, ANY)!.SetValue(null, value);
       lobby.QueueFree();
       match.QueueFree();
-      DirAccess.RemoveAbsolute(Profiles.FilePath);
-      Profiles.FilePath = profiles;
     }
   }
 }

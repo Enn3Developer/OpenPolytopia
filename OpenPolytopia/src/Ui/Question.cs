@@ -3,6 +3,7 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Common;
 using Godot;
 
 /// <summary>Window that asks before something that cannot be undone, or for a name.</summary>
@@ -36,7 +37,7 @@ internal sealed partial class Question : Control {
   /// <param name="named">Called with the name.</param>
   /// <param name="now">The name there is now.</param>
   /// <param name="longest">How many letters there is room for.</param>
-  public void AskName(string title, string words, IReadOnlyList<string> known, string answer, Func<string, string?> problem, Action<string> named, string now = "", int longest = NetworkNode.MAX_USERNAME_LENGTH) {
+  public void AskName(string title, string words, IReadOnlyList<string> known, string answer, Func<string, string?> problem, Action<string> named, string now = "", int longest = AccountRules.MAX_USERNAME_LENGTH) {
     Drop();
     var input = _input = new LineEdit { Text = now, PlaceholderText = "Name", MaxLength = longest, CustomMinimumSize = new Vector2(0f, 46f) };
     var wrong = Ui.Text("", "Caption", UiTheme.Danger, HorizontalAlignment.Center);

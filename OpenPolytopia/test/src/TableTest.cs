@@ -28,27 +28,20 @@ public class TableTest(Node testScene) : TestClass(testScene) {
   /// <summary>A lobby that is connected to a server, with nothing in it.</summary>
   private async Task WithLobby(Func<LobbyScreen, FakeServer, Task> test) {
     using var server = new FakeServer();
-    var (settings, profiles) = (Settings.Instance!, Profiles.FilePath);
+    using var fresh = new FreshStart();
+    var settings = Settings.Instance!;
     var (rules, bots) = (settings.Table, settings.BotDifficulty);
-    Profiles.FilePath = "user://table_test.cfg";
     var host = new Node3D();
-    var network = new NetworkNode { AutoConnect = false };
     TestScene.AddChild(host);
     try {
-      host.AddChild(network);
-      network.ConnectTo(server.Address);
-      network.Login("Clara", "wooden-meeple-42");
-      await Until(() => network.Authenticated, "The server lets everybody in");
+      host.AddChild(new NetworkNode { AutoConnect = false });
+      await fresh.LoginAsync(TestScene, server.Address);
       var lobby = new LobbyScreen();
       host.AddChild(lobby);
       await test(lobby, server);
     }
     finally {
-      network.Leave();
-      foreach (var (field, value) in ((string, object?)[])[("_server", ServerAddress.Official), ("_profile", null), ("_away", false)]) typeof(NetworkNode).GetField(field, ANY)!.SetValue(null, value);
       host.QueueFree();
-      DirAccess.RemoveAbsolute(Profiles.FilePath);
-      Profiles.FilePath = profiles;
       settings.KeepTable(new ChangeLobbyPacket {
         MapType = rules.MapType, WorldSize = rules.WorldSize, MaxPlayers = rules.MaxPlayers, GameMode = rules.GameMode, TimerMode = rules.TimerMode,
         TribeDraftMode = rules.TribeDraftMode, Teams = rules.Teams, FogEnabled = rules.FogEnabled, AllowSpectators = rules.AllowSpectators,
@@ -166,7 +159,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
 
   /// <summary>Whether the game has kept something to itself: what it sends after that has arrived already.</summary>
   private async Task<bool> Nobody<T>(FakeServer server) where T : class, IPacket {
-    NetworkNode.Instance!.SendChatMessage(0, "So far");
+    Session.Current.SendChatMessage(0, "So far");
     await Expect<ChatMessagePacket>(server);
     return server.Take<T>() == null;
   }
@@ -235,11 +228,10 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     await server.SendAsync(new LobbyUpdatedPacket { Lobby = Table(Person(DARIO)) });
     await Until(() => Buttons(lobby, "Join").Any(), "There is a table");
     var join = Buttons(lobby, "Join").Single();
-    typeof(NetworkNode).GetField("LONGEST_CLICK", ANY).ShouldNotBeNull();
     Finger(down: true);
     try {
       await server.SendAsync(new LobbyUpdatedPacket { Lobby = Table(Person(DARIO), Bot()) });
-      await Until(() => NetworkNode.Instance!.Lobbies.Single().PlayersCount == 2, "The game knows about it");
+      await Until(() => Session.Current.Lobbies.Single().PlayersCount == 2, "The game knows about it");
       GodotObject.IsInstanceValid(join).ShouldBeTrue();
       join.IsVisibleInTree().ShouldBeTrue("It would be gone when the finger comes up");
     }
@@ -324,9 +316,9 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     (table.MaxPlayers, table.MapType, table.WorldSize, table.FogEnabled) = (3, 3, 18, false);
     await Sit(lobby, server, table);
     await server.SendAsync(new GameStartedPacket { LobbyId = TABLE, Players = [new LobbyPlayerData { PlayerId = DARIO }] });
-    await Until(() => NetworkNode.LastTable is { Id: TABLE, MapType: 3 }, "It has to be remembered before it goes away");
+    await Until(() => Session.Current.LastTable is { Id: TABLE, MapType: 3 }, "It has to be remembered before it goes away");
     server.Take<CreateLobbyPacket>();
-    typeof(LobbyScreen).GetMethod("SetTable", ANY)!.Invoke(lobby, [NetworkNode.LastTable]);
+    typeof(LobbyScreen).GetMethod("SetTable", ANY)!.Invoke(lobby, [Session.Current.LastTable]);
     var again = await Expect<CreateLobbyPacket>(server);
     (again.MaxPlayers, again.MapType, again.WorldSize, again.FogEnabled).ShouldBe((3u, 3u, 18u, false));
     server.Take<AddBotPacket>().ShouldBeNull("There is no table to sit at yet");

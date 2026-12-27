@@ -52,7 +52,7 @@ public partial class LobbyScreen {
     _daily.Visible = false;
     var clock = new Timer { WaitTime = 30.0, Autostart = true };
     clock.Timeout += () => {
-      if (_daily.Visible && Time.GetTicksMsec() / 1000.0 > _dailyEnds) _network.RequestDaily();
+      if (_daily.Visible && Time.GetTicksMsec() / 1000.0 > _dailyEnds) _session.RequestDaily();
       else ShowDailyNote();
     };
     AddChild(clock);
@@ -67,12 +67,12 @@ public partial class LobbyScreen {
 
   private void PlayDaily() {
     _dailyButton.Disabled = true;
-    _network.PlayDaily();
+    _session.PlayDaily();
   }
 
   private void OnDailyReady(DailyReadyPacket packet) {
     if (packet.GameId != 0) OpenGame(packet.GameId);
-    else _network.RequestDaily();
+    else _session.RequestDaily();
   }
 
   private void OnDaily(DailyPacket today) {
@@ -93,7 +93,7 @@ public partial class LobbyScreen {
     _daily.TooltipText = $"One try each, {today.Turns} turns\n{List(today.Rivals.Split(", "))}";
     var played = today.MyPlace > 0;
     (_dailyButton.Visible, _dailyButton.Disabled, _dailyButton.Text) = (!played, false, today.GameId != 0 ? "Go on" : "Play");
-    _dailyBoardButton.Visible = !_network.AtHome;
+    _dailyBoardButton.Visible = !_session.AtHome;
     _dailyCopyButton.Visible = played;
     ShowDailyNote();
     if (_leaderboardBracket == BRACKET_TODAY) ShowDailyBoard(today);
@@ -101,11 +101,11 @@ public partial class LobbyScreen {
 
   /// <summary>A result is only half as good without somebody to show it to.</summary>
   private async void CopyDailyResult() {
-    if (_network.Daily is not { MyPlace: > 0 } today || _postcard.IsBusy) return;
+    if (_session.Chronicle.Daily is not { MyPlace: > 0 } today || _postcard.IsBusy) return;
     _dailyCopyButton.Disabled = true;
-    var ending = await _network.AskForEndingAsync(today.MyGame, PATIENCE);
+    var ending = await _session.Chronicle.AskForEndingAsync(today.MyGame, GetTree(), PATIENCE);
     if (!IsInstanceValid(this) || !IsInsideTree()) return;
-    var shared = await _postcard.ShareAsync(new ResultCard.Result(today, _network.AtHome, ending?.Tale));
+    var shared = await _postcard.ShareAsync(new ResultCard.Result(today, _session.AtHome, ending?.Tale));
     if (!IsInstanceValid(this) || !IsInsideTree()) return;
     (_dailyCopyButton.Disabled, _dailyCopyButton.Text) = (false, shared switch { Shared.Picture => "Copied!", Shared.WordsAndFile => "Saved!", Shared.Words => "Words copied", _ => COPY });
     GetTree().CreateTimer(1.6).Timeout += () => { if (IsInstanceValid(this)) _dailyCopyButton.Text = COPY; };
@@ -120,12 +120,12 @@ public partial class LobbyScreen {
   }
 
   private void ShowDailyNote() {
-    if (_network.Daily is not { } today) return;
+    if (_session.Chronicle.Daily is not { } today) return;
     var left = TimeSpan.FromSeconds(Math.Max(0.0, _dailyEnds - (Time.GetTicksMsec() / 1000.0)));
     var next = left.TotalHours >= 1.5 ? $"{left.TotalHours:0} hours" : $"{Math.Max(1, Math.Ceiling(left.TotalMinutes)):0} minutes";
     var streak = today.Streak > 1 ? $", {today.Streak} days in a row" : "";
     _dailyNote.Text = today.MyPlace > 0
-      ? (_network.AtHome ? $"{Points(today.MyScore)} points{streak}" : $"You're {Ordinal(today.MyPlace)} of {today.HowMany} with {Points(today.MyScore)} points{streak}") + $". Another one in {next}"
+      ? (_session.AtHome ? $"{Points(today.MyScore)} points{streak}" : $"You're {Ordinal(today.MyPlace)} of {today.HowMany} with {Points(today.MyScore)} points{streak}") + $". Another one in {next}"
       : $"Against {List(today.Rivals.Split(", "))}";
   }
 
@@ -144,7 +144,7 @@ public partial class LobbyScreen {
       var entry = today.Best[i];
       var name = Ui.Text(entry.Name, "Strong").Sized(18).Grow();
       name.ClipText = true;
-      _leaderboardRows.AddChild(Ui.Panel(entry.AccountId == _network.PlayerId ? "InsetMine" : "Inset",
+      _leaderboardRows.AddChild(Ui.Panel(entry.AccountId == _session.PlayerId ? "InsetMine" : "Inset",
         Ui.Row(12, Rank(i, cup: entry.Score > 0), Ui.Picture(Ui.PieceOf(entry.Name), 46f, 46f), name, Ui.Text(entry.Won ? "Beat the bots" : "", "Caption"), Cell($"{Points(entry.Score)}", 110f, "Number"))));
     }
   }

@@ -19,6 +19,7 @@ internal sealed partial class WorkbenchWindow {
   private sealed record Place(TribeType Tribe, TextureRect Head, Control Key);
 
   private readonly List<Place> _places = [];
+  private readonly Ears _ears = new(Session.Current.News);
   private BoxStage? _box;
   private TribeType _picked;
   private MarginContainer _leaflet = null!;
@@ -26,7 +27,7 @@ internal sealed partial class WorkbenchWindow {
   private bool _isOpening;
 
   /// <summary>What the player has earned, keys and all. The server knows.</summary>
-  internal Func<MedalsPacket?> Keys { get; init; } = () => NetworkNode.Instance?.Medals;
+  internal Func<MedalsPacket?> Keys { get; init; } = () => Session.Current.Chronicle.Medals;
 
   /// <summary>Whether somebody has a key that they haven't tried yet.</summary>
   public static bool HasNews(MedalsPacket? shelf) => shelf?.Medals.Exists(medal => Editions.IsKey(medal.Medal) && IsUnused(medal)) == true;
@@ -37,12 +38,10 @@ internal sealed partial class WorkbenchWindow {
   private BoxState StateOf(TribeType tribe) => Keys()?.Medals.Find(medal => medal.Medal == Editions.KeyOf(tribe)) is not { } key ? BoxState.Locked : IsUnused(key) ? BoxState.Ready : BoxState.Open;
 
   private void ListenAboutKeys() {
-    if (NetworkNode.Instance is { } network) network.OnMedals += OnKeys;
+    _ears.On<MedalsPacket>(OnKeys);
   }
 
-  public override void _ExitTree() {
-    if (NetworkNode.Instance is { } network) network.OnMedals -= OnKeys;
-  }
+  public override void _ExitTree() => _ears.Dispose();
 
   private void OnKeys(MedalsPacket shelf) {
     _tabNews.Visible = HasNews(shelf);
@@ -148,7 +147,7 @@ internal sealed partial class WorkbenchWindow {
     if (!_isOpening) return;
     _isOpening = false;
     var tribe = _picked;
-    NetworkNode.Instance?.OpenBox(tribe);
+    Session.Current.Chronicle.OpenBox(tribe);
     OpenedHere?.Invoke(tribe);
     MySet.Paint(MySet.Kit.With(tribe, true));
     _tabNews.Visible = HasNews(Keys());

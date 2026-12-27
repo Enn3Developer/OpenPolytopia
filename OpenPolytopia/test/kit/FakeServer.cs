@@ -25,6 +25,8 @@ internal sealed class FakeServer : IDisposable {
   public List<string> Asked { get; } = [];
   /// <summary>Whether no token is good any more.</summary>
   public bool Forgets { get; set; }
+  /// <summary>Whether it opens the door and doesn't say a word.</summary>
+  public bool IsDeaf { get; set; }
 
   public FakeServer() {
     PacketRegistrar.RegisterAllPackets();
@@ -43,6 +45,8 @@ internal sealed class FakeServer : IDisposable {
   }
 
   public Task SendAsync(IPacket packet) => _guest!.SendPacketAsync(packet);
+  /// <summary>Hangs up on whoever is on the line.</summary>
+  public void HangUp() => _guest!.Close();
 
   /// <summary>The first packet of a kind that has not been taken yet.</summary>
   public T? Take<T>() where T : class, IPacket {
@@ -66,6 +70,7 @@ internal sealed class FakeServer : IDisposable {
   }
 
   private async Task AnswerAsync(NetworkConnection guest, IPacket packet) {
+    if (IsDeaf) return;
     var (asked, name) = packet switch {
       RegisterAccountPacket register => ($"register {register.Username}", register.Username),
       LoginPacket login => ($"login {login.Username}", login.Username),

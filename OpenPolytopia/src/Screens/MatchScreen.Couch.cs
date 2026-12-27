@@ -14,7 +14,7 @@ public partial class MatchScreen {
   private bool _passing;
 
   /// <summary>Whether there is somebody else at this computer who plays in this match.</summary>
-  private bool IsShared => _network.AtHome && !_state.IsSpectator && _state.Players.Count(p => !p.IsBot) > 1;
+  private bool IsShared => _session.AtHome && !_state.IsSpectator && _state.Players.Count(p => !p.IsBot) > 1;
 
   private void BuildLid() {
     var layer = new CanvasLayer { Name = "LidLayer", Layer = 30 };
@@ -23,7 +23,7 @@ public partial class MatchScreen {
     layer.AddChild(_lid);
     _lid.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
     _lid.OnLeft += ReturnToLobby;
-    Sub(() => _network.OnSatDown += OnSatDown, () => _network.OnSatDown -= OnSatDown);
+    _ears.On<SatDownPacket>(seat => OnSatDown(seat.GameId));
   }
 
   /// <summary>When it's somebody else's turn, and they are here, what is on screen is not for the one who is looking.</summary>
@@ -38,7 +38,7 @@ public partial class MatchScreen {
   private void AskFor(GamePlayerData player, uint turn, bool falls) =>
     _lid.Ask(_story.PlayerName(player.PlayerId), Edition.Of(player), _state.ColorOf(player.PlayerId), turn, () => {
       if (player.PlayerId == _state.MyPlayerId) _lid.Open();
-      else _network.SitDown(_state.GameId, player.PlayerId);
+      else _session.SitDown(_state.GameId, player.PlayerId);
     }, falls);
 
   private void OnSatDown(ulong gameId) {
@@ -47,7 +47,7 @@ public partial class MatchScreen {
 
   /// <summary>Everything about the match starts over, in the eyes of who is there now. The lid stays until it's ready.</summary>
   private void ChangeSeats() {
-    NetworkNode.JustSatDown = true;
+    _session.JustSatDown = true;
     GetTree().ChangeSceneToFile("res://src/Screens/MatchScreen.tscn");
   }
 
@@ -56,8 +56,8 @@ public partial class MatchScreen {
   /// done it sees it go away.
   /// </summary>
   private void UncoverTheTable(GameStatePacket now) {
-    var sure = NetworkNode.JustSatDown;
-    NetworkNode.JustSatDown = false;
+    var sure = _session.JustSatDown;
+    _session.JustSatDown = false;
     if (!IsShared || now.Over || _state.MyPlayer is not { } me) return;
     var asked = now.Players.FirstOrDefault(p => p.PlayerId == now.CurrentPlayer && p is { IsBot: false, Alive: true }) ?? me;
     AskFor(asked, now.Turn, falls: false);

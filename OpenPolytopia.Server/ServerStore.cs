@@ -62,10 +62,6 @@ public sealed record StateChanges {
 public sealed partial class ServerStore : IDisposable {
   public const int SCHEMA_VERSION = 8;
   private static readonly JsonSerializerOptions _jsonOptions = new() { IncludeFields = true };
-  public const int MIN_USERNAME_LENGTH = 3;
-  public const int MAX_USERNAME_LENGTH = 32;
-  public const int MIN_PASSWORD_LENGTH = 12;
-  public const int MAX_PASSWORD_LENGTH = 128;
   public const int PBKDF2_ITERATIONS = 600_000;
   private const int SALT_SIZE = 16;
   private const int HASH_SIZE = 32;
@@ -122,7 +118,7 @@ public sealed partial class ServerStore : IDisposable {
   public AuthResult? Login(string username, string password) {
     ArgumentNullException.ThrowIfNull(username);
     ArgumentNullException.ThrowIfNull(password);
-    if (!IsValidUsername(username) || !IsValidPassword(password)) {
+    if (!AccountRules.IsUsername(username) || !AccountRules.IsPassword(password)) {
       DeriveKey(password.Length == 0 ? "\0" : password, _dummySalt);
       return null;
     }
@@ -143,7 +139,7 @@ public sealed partial class ServerStore : IDisposable {
   /// them before. Null if that can't be a name, or if somebody else has it with another password.
   /// </summary>
   public Account? Meet(string username, string password) {
-    if (!IsValidUsername(username)) return null;
+    if (!AccountRules.IsUsername(username)) return null;
     var known = WithTransaction(tx => FindAccountByUsername(tx, username.ToLowerInvariant()));
     return known == null ? Register(username, password).Account
       : CryptographicOperations.FixedTimeEquals(DeriveKey(password, known.Salt), known.Hash) ? known.Account : null;
@@ -809,19 +805,14 @@ public sealed partial class ServerStore : IDisposable {
     Execute("DELETE FROM sessions WHERE token_hash = $h;", tx, ("$h", tokenHash));
   private static string NormalizeUsername(string username) {
     ArgumentNullException.ThrowIfNull(username);
-    return IsValidUsername(username) ? username.ToLowerInvariant()
-      : throw new ArgumentException($"a username must be {MIN_USERNAME_LENGTH} to {MAX_USERNAME_LENGTH} ASCII letters, digits or underscores", nameof(username));
+    return AccountRules.IsUsername(username) ? username.ToLowerInvariant()
+      : throw new ArgumentException($"a username must be {AccountRules.MIN_USERNAME_LENGTH} to {AccountRules.MAX_USERNAME_LENGTH} ASCII letters, digits or underscores", nameof(username));
   }
   private static void ValidatePassword(string password) {
     ArgumentNullException.ThrowIfNull(password);
-    if (!IsValidPassword(password))
-      throw new ArgumentException($"a password must be {MIN_PASSWORD_LENGTH} to {MAX_PASSWORD_LENGTH} characters long", nameof(password));
+    if (!AccountRules.IsPassword(password))
+      throw new ArgumentException($"a password must be {AccountRules.MIN_PASSWORD_LENGTH} to {AccountRules.MAX_PASSWORD_LENGTH} characters long", nameof(password));
   }
-  private static bool IsValidUsername(string? u) =>
-    u is not null && u.Length is >= MIN_USERNAME_LENGTH and <= MAX_USERNAME_LENGTH &&
-    u.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
-  private static bool IsValidPassword(string? p) =>
-    p is not null && p.Length is >= MIN_PASSWORD_LENGTH and <= MAX_PASSWORD_LENGTH;
   private static byte[] DeriveKey(string password, byte[] salt) =>
     Rfc2898DeriveBytes.Pbkdf2(password, salt, PBKDF2_ITERATIONS, HashAlgorithmName.SHA256, HASH_SIZE);
   private static bool TryHashToken(string? token, out byte[] tokenHash) {

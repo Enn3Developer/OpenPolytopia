@@ -1,6 +1,7 @@
 namespace OpenPolytopia;
 
 using System;
+using Godot;
 
 /// <summary>
 /// Where a server is, the way players write it: a name, then a colon and a port if it is not the usual one. Without the
@@ -15,6 +16,18 @@ public readonly record struct ServerAddress(string Host, int? Port = null) {
   /// <summary>Nowhere else: who plays on this computer has the server inside the game, see <see cref="HomeServer"/>.</summary>
   public static ServerAddress Here { get; } = new("this computer");
   public bool IsHere => this == Here;
+
+  /// <summary>The server that the game was started for, by the command line or by the environment. That's for whoever is working on the game.</summary>
+  public static ServerAddress? Asked {
+    get {
+      var (host, port) = (StartOptions.ValueOf("--server-host", "OPENPOLYTOPIA_SERVER_HOST"), StartOptions.ValueOf("--server-port", "OPENPOLYTOPIA_SERVER_PORT"));
+      if (host == null && port == null) return null;
+      if (port == null) return new ServerAddress(host!);
+      if (int.TryParse(port, out var number) && number is > 0 and <= ushort.MaxValue) return new ServerAddress(host ?? Official.Host, number);
+      GD.PushError($"Invalid server port: {port}");
+      return host == null ? null : new ServerAddress(host);
+    }
+  }
 
   /// <summary>Understands what a player wrote, or copied from somewhere.</summary>
   public static bool TryParse(string? text, out ServerAddress address) {

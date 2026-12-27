@@ -26,13 +26,12 @@ public partial class MatchScreen {
   private bool IsCatchingUp => _untold != null;
 
   /// <summary>Listens to one kind of news from the server.</summary>
-  private void Hear<T>(Action<Action<T>> subscribe, Action<Action<T>> unsubscribe, Action<T> handler) where T : IPacket {
+  private void Hear<T>(Action<T> handler) where T : IPacket {
     _handlers[typeof(T)] = packet => handler((T)packet);
-    void Heard(T packet) {
+    _ears.On<T>(packet => {
       if (_untold != null) _untold.Enqueue(packet);
       else Tell(packet);
-    }
-    Sub(() => subscribe(Heard), () => unsubscribe(Heard));
+    });
   }
 
   private void Tell(IPacket news) => Tell(news, isQuiet: IsCatchingUp && _pace < TOO_FAST);
@@ -49,7 +48,7 @@ public partial class MatchScreen {
     // There may be more, if this comes while another story is being told.
     _untold = new Queue<IPacket>([.. missed.News, now, .. _untold ?? Enumerable.Empty<IPacket>()]);
     var length = _untold.Sum(TimeFor);
-    _pace = Math.Min(1.0, (_network.ActiveGameClock is { TimerMode: 0 } ? LONGEST_STORY_LIVE : LONGEST_STORY) / length);
+    _pace = Math.Min(1.0, (_session.Match.Clock is { TimerMode: 0 } ? LONGEST_STORY_LIVE : LONGEST_STORY) / length);
     _untilNext = FIRST_NEWS_DELAY;
     _hud.SetCatchingUp(true);
   }
@@ -82,7 +81,7 @@ public partial class MatchScreen {
     _untold = null;
     var last = Math.Max(0, rest.FindLastIndex(news => news is GameStatePacket));
     // The connection may have been lost in the meantime, and what came back with it is another story to skip.
-    if (rest.ElementAtOrDefault(last) is GameStatePacket now) _network.TakeMissed(now);
+    if (rest.ElementAtOrDefault(last) is GameStatePacket now) _session.Match.TakeMissed(now);
     foreach (var news in rest.Skip(last)) Tell(news, isQuiet: true);
     BackToThePresent();
   }

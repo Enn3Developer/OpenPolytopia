@@ -301,16 +301,16 @@ public partial class GameHud {
   private void FreshenMenu() {
     MeasureDistance();
     _setButton.Icon = WorkbenchWindow.Sign;
-    _keyNews.Visible = WorkbenchWindow.HasNews(NetworkNode.Instance?.Medals);
+    _keyNews.Visible = WorkbenchWindow.HasNews(Session.Current.Chronicle.Medals);
     foreach (var (hint, shortcut) in _keyHints) hint.Text = Shortcuts.NameOf(shortcut);
   }
 
   /// <summary>How far away the server is, for whoever wonders why things take their time. At home it's in the same room.</summary>
   private void MeasureDistance() {
     _measureAt = Time.GetTicksMsec() + 1000;
-    var (network, distance) = (NetworkNode.Instance, NetworkNode.Instance?.RoundTrip);
-    _distance.Visible = distance != null && !network!.AtHome;
-    if (distance is { } there) _distance.Text = $"{network!.Server.Host}, {there.TotalMilliseconds:F0} ms";
+    var session = Session.Current;
+    _distance.Visible = session is { RoundTrip: not null, AtHome: false };
+    if (session.RoundTrip is { } there) _distance.Text = $"{session.Server.Host}, {there.TotalMilliseconds:F0} ms";
   }
 
   private Button MenuRow(Button row, string token, Shortcut? key = null) {
