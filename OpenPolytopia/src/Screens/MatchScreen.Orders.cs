@@ -48,7 +48,7 @@ public partial class MatchScreen {
   private void WireOrders() {
     _orders.OnPointless += (order, reason) => {
       // The last unit has gone where it was sent, and there it could do something more.
-      if (order.About == END_OF_TURN) _hud.AskToEndTurn();
+      if (order.About == END_OF_TURN) _hud.Turn.Ask();
       else Refuse(reason);
     };
     _hud.OnEndTurnPressed += sure => Give(new Order(END_OF_TURN, () => _session.EndTurn(_state.GameId, _state.Turn)) {
@@ -135,7 +135,7 @@ public partial class MatchScreen {
 
   /// <summary>Lets the player know when it's the server that they are waiting for, and doesn't let them wait forever.</summary>
   private void WatchTheLine() {
-    _hud.Line = !_session.Authenticated ? LineState.Gone : _orders.Silence > SLOW_MS ? LineState.Slow : LineState.Good;
+    _hud.Turn.Line = !_session.Authenticated ? LineState.Gone : _orders.Silence > SLOW_MS ? LineState.Slow : LineState.Good;
     if (_orders.Silence < LOST_MS) return;
     // Whatever has become of it, the server knows how the board looks now.
     ForgetOrders();

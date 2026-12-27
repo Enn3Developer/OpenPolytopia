@@ -39,7 +39,6 @@ public partial class MatchScreen : Node3D {
   /// <summary>Whether the match of the day has just ended here.</summary>
   private bool _today;
   private uint _clockMode;
-  private uint _clockPlayerId;
   private long _clockRemainingMs;
   private ulong _clockReceivedAt;
   private long _lastClockSecond = long.MinValue;
@@ -119,7 +118,7 @@ public partial class MatchScreen : Node3D {
     if (second == _lastClockSecond && overdue == _lastClockOverdue) return;
     _lastClockSecond = second;
     _lastClockOverdue = overdue;
-    _hud.UpdateClock(_clockMode, _clockPlayerId, left, true, overdue);
+    _hud.UpdateClock(_clockMode, left, true, overdue);
   }
 
   public override void _Input(InputEvent @event) {
@@ -204,7 +203,7 @@ public partial class MatchScreen : Node3D {
       case Shortcut.Advice: if (_hud.CanAskAdvice) AskAdvice(); break;
       case Shortcut.Token: _hud.ToggleReactions(); break;
       case Shortcut.NextUnit: FocusNextUnactedUnit(); break;
-      case Shortcut.EndTurn: _hud.PressEndTurn(); break;
+      case Shortcut.EndTurn: _hud.Turn.Press(); break;
       default: return false;
     }
     return true;
@@ -367,7 +366,7 @@ public partial class MatchScreen : Node3D {
       _hasClock = false;
       _lastClockSecond = long.MinValue;
       _lastClockOverdue = false;
-      _hud.UpdateClock(0, 0, 0, false, false);
+      _hud.UpdateClock(0, 0, false, false);
       _session.RequestEnding(_state.GameId);
       if (_curtain == null) ShowResults();
     }
@@ -375,7 +374,6 @@ public partial class MatchScreen : Node3D {
 
   private void ApplyClock(GameClockPacket packet) {
     _clockMode = packet.TimerMode;
-    _clockPlayerId = packet.PlayerId;
     _clockRemainingMs = packet.DeadlineUnixMilliseconds - packet.ServerUnixMilliseconds;
     _clockReceivedAt = Time.GetTicksMsec();
     _hasClock = true;
@@ -383,7 +381,7 @@ public partial class MatchScreen : Node3D {
     var overdue = CanResolveOverdue(_clockRemainingMs);
     _lastClockSecond = sec;
     _lastClockOverdue = overdue;
-    _hud.UpdateClock(_clockMode, _clockPlayerId, _clockRemainingMs, true, overdue);
+    _hud.UpdateClock(_clockMode, _clockRemainingMs, true, overdue);
   }
 
   private bool CanResolveOverdue(long remainingMs) =>
@@ -498,7 +496,7 @@ public partial class MatchScreen : Node3D {
   private void RefreshHud() {
     var hoveredAttack = FindHoveredAttack();
     _board.SetAttackPreview(_state, hoveredAttack);
-    (_hud.UnitsUnderWay, _hud.IsEndingTurn) = (_orders.All.Count(order => order.Unit is { } unit && _state.CanUnitAct(unit)), _orders.Has(END_OF_TURN));
+    (_hud.Turn.UnitsUnderWay, _hud.Turn.IsEnding) = (_orders.All.Count(order => order.Unit is { } unit && _state.CanUnitAct(unit)), _orders.Has(END_OF_TURN));
     _hud.RefreshState(_state, _selectedTile, _hoveredTile, hoveredAttack, _reachableTiles, _looksAtGround);
   }
 
@@ -800,7 +798,7 @@ public partial class MatchScreen : Node3D {
     _hasClock = false;
     _lastClockSecond = long.MinValue;
     _lastClockOverdue = false;
-    _hud.UpdateClock(0, 0, 0, false, false);
+    _hud.UpdateClock(0, 0, false, false);
     SelectTile(null);
     PlayTheEnd(packet.Winner);
   }
@@ -825,12 +823,12 @@ public partial class MatchScreen : Node3D {
     _hud.ShowGameOver(_state);
     if (_today || _session.Chronicle.Daily is not { } today || today.GameId != _state.GameId) return;
     _today = true;
-    _hud.ShowDailyResult(today, _session.AtHome);
+    _hud.Ending.Tell(today, _session.AtHome);
     _session.RequestDaily();
   }
 
   private void OnDaily(DailyPacket today) {
-    if (_today) _hud.ShowDailyResult(today, _session.AtHome);
+    if (_today) _hud.Ending.Tell(today, _session.AtHome);
   }
 
   private void OnMatchReplayReceived(MatchReplayPacket packet) {
@@ -860,7 +858,7 @@ public partial class MatchScreen : Node3D {
     _hasClock = false;
     _lastClockSecond = long.MinValue;
     _lastClockOverdue = false;
-    _hud.UpdateClock(0, 0, 0, false, false);
+    _hud.UpdateClock(0, 0, false, false);
     _hud.ShowToast("The connection is gone. Trying again...", UiTheme.Danger);
   }
 

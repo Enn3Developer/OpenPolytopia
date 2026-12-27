@@ -138,7 +138,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       board.SpawnFloatingText(capital, "+1 Pop", Colors.Gold);
 
       hud.RefreshState(state, capital, capital, null);
-      hud.UpdateClock(0, 1, 55_000, true, false);
+      hud.UpdateClock(0, 55_000, true, false);
       hud.ShowToast("Match ready!", Colors.Green);
       hud.ToggleTechTree(state);
       hud.IsModalOpen.ShouldBeTrue();
@@ -962,7 +962,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       var targets = state.GetAttackableTargets(selected);
       board.UpdateHighlights(state, selected, reachable, targets);
       hud.RefreshState(state, selected, new Vector2I(2, 3), targets.Count > 0 ? targets[0] : null, reachable);
-      hud.UpdateClock(1, 1, 86_000_000, true, false);
+      hud.UpdateClock(1, 86_000_000, true, false);
       camera.FocusOnTile(new Vector2I(4, 3), instant: true);
       camera.Camera.Size = 12.8f;
 

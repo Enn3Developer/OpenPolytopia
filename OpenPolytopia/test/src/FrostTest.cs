@@ -330,9 +330,9 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
     try {
       static IEnumerable<Label> Labels(Node node) => node.GetChildren().SelectMany(child => (child is Label label ? [label] : Enumerable.Empty<Label>()).Concat(Labels(child)));
       hud.RefreshState(_state, _bank, ground: true);
-      var card = string.Join(" | ", Labels(Field<Control>(hud, "_selection")).Where(label => label.Text.Length > 0 && label.IsVisibleInTree()).Select(label => label.Text));
+      var card = string.Join(" | ", Labels(hud.Desk.Card).Where(label => label.Text.Length > 0 && label.IsVisibleInTree()).Select(label => label.Text));
       hud.RefreshState(_state, null, _bank);
-      return (card, $"{Field<Label>(hud, "_hoverTitle").Text}: {Field<Label>(hud, "_hoverNote").Text}");
+      return (card, hud.Hover.Words);
     }
     finally { hud.Free(); }
   }

@@ -177,7 +177,7 @@ public partial class ClientGameState {
         _ => 0,
       };
       options.Add(new BuildOption(type, TechCatalog.BuildingDisplayName(type), building.Cost,
-        Construction.PopulationOf(this, pos, type), reason == null, reason, (uint)stars));
+        Construction.PopulationOf(this, pos, type), reason == null, reason, (uint)stars, IsTooExpensive(result)));
     }
     return options;
   }
@@ -189,12 +189,13 @@ public partial class ClientGameState {
       if (!Troops.IsRegistered(type) || Troops[type] is not { Cost: > 0 } stats ||
           !Troops.BelongsTo(TribeOf(MyPlayerId), type))
         continue;
-      var reason = Training.Check(this, Me, cityPos, type) switch {
+      var result = Training.Check(this, Me, cityPos, type);
+      var reason = result switch {
         GameActionResult.TileOccupied => IsMyTurn ? "City tile occupied" : NOT_YOUR_TURN,
         GameActionResult.WrongTile => "Needs water next to the city",
-        var result => Reason(result, stats.Cost, stats.RequiredTech),
+        _ => Reason(result, stats.Cost, stats.RequiredTech),
       };
-      options.Add(new TrainOption(type, TechCatalog.TroopDisplayName(type), stats, reason == null, reason));
+      options.Add(new TrainOption(type, TechCatalog.TroopDisplayName(type), stats, reason == null, reason, IsTooExpensive(result)));
     }
     return options;
   }
@@ -211,10 +212,7 @@ public partial class ClientGameState {
         TileActionKind.HarvestStarfish or TileActionKind.Explode or TileActionKind.Disembark;
       if (result is not (GameActionResult.Ok or GameActionResult.NotEnoughStars) && !isLater) continue;
       var cost = TileActions.CostOf(this, action);
-      var reason = result switch {
-        GameActionResult.TroopAlreadyActed when IsMyTurn => "Next turn",
-        _ => Reason(result, cost, null),
-      };
+      var reason = isLater && IsMyTurn ? "Next turn" : Reason(result, cost, null);
       var gained = action switch {
         TileActionKind.Disband => TileActions.RefundOf(this, pos),
         TileActionKind.HarvestStarfish => TileActions.STARFISH_STARS,
@@ -223,7 +221,7 @@ public partial class ClientGameState {
         _ => 0u,
       };
       options.Add(new TileActionOption(action, action == TileActionKind.ExamineRuin && Construction.IsParcel(this, pos) ? "Open Parcel" : TechCatalog.TileActionName(action), cost,
-        TechCatalog.TileActionHint(this, pos, action), reason == null, reason, gained, isLater && reason == "Next turn"));
+        TechCatalog.TileActionHint(this, pos, action), reason == null, reason, gained, isLater && IsMyTurn, IsTooExpensive(result)));
     }
     return options;
   }
@@ -253,6 +251,8 @@ public partial class ClientGameState {
       if (Grid[index].City == (int)cityId && Grid[index].Owner > 0) yield return Grid.IndexToGridPosition(index);
     }
   }
+
+  private bool IsTooExpensive(GameActionResult result) => IsMyTurn && result == GameActionResult.NotEnoughStars;
 
   private string? Reason(GameActionResult result, uint cost, string? requiredTech) => result switch {
     _ when !IsMyTurn => NOT_YOUR_TURN,

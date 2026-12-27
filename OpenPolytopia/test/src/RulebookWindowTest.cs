@@ -142,12 +142,12 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
   public void TestEveryTileHasItsPage() {
     var state = FirstStepsTest.Seen(FirstStepsTest.NewMatch());
     var capital = FirstStepsTest.Capital;
-    GameHud.SubjectAt(state, capital, ground: false).ShouldBe("unit/Warrior");
-    GameHud.SubjectAt(state, capital, ground: true).ShouldBe("land/City");
-    GameHud.SubjectAt(state, FirstStepsTest.Village, ground: false).ShouldBe("land/Village");
-    GameHud.SubjectAt(state, FirstStepsTest.Fruit, ground: false).ShouldBe("land/Fruit");
-    GameHud.SubjectAt(state, capital + Vector2I.One, ground: false).ShouldBe("land/Field");
-    GameHud.SubjectAt(state, new Vector2I(9, 9), ground: false).ShouldBe("land/Fog");
+    TileWords.SubjectAt(state, capital, ground: false).ShouldBe("unit/Warrior");
+    TileWords.SubjectAt(state, capital, ground: true).ShouldBe("land/City");
+    TileWords.SubjectAt(state, FirstStepsTest.Village, ground: false).ShouldBe("land/Village");
+    TileWords.SubjectAt(state, FirstStepsTest.Fruit, ground: false).ShouldBe("land/Fruit");
+    TileWords.SubjectAt(state, capital + Vector2I.One, ground: false).ShouldBe("land/Field");
+    TileWords.SubjectAt(state, new Vector2I(9, 9), ground: false).ShouldBe("land/Fog");
     foreach (var kind in Enum.GetValues<TileKind>()) Enum.TryParse<Land>(kind.ToString(), out _).ShouldBeTrue($"{kind} has no page");
   }
 
@@ -388,7 +388,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     hud.ToggleMenu();
     await Frames(2);
     var row = All<Button>(hud).Single(button => button.IsVisibleInTree() && button.Text == WorkbenchWindow.INVITATION);
-    var (menu, end) = ((Control)typeof(GameHud).GetField("_menuPanel", ANY)!.GetValue(hud)!, (Control)typeof(GameHud).GetField("_endTurnButton", ANY)!.GetValue(hud)!);
+    var (menu, end) = (hud.Menu, hud.Turn.Token);
     menu.GetGlobalRect().Intersects(end.GetGlobalRect()).ShouldBeFalse($"{menu.GetGlobalRect()} is above {end.GetGlobalRect()}");
     hud.IsModalOpen.ShouldBeFalse();
     row.EmitSignal(BaseButton.SignalName.Pressed);

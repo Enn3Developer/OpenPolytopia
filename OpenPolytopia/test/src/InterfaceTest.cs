@@ -312,7 +312,6 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     using var eyes = new EyesClosed();
     var hud = new GameHud();
     TestScene.AddChild(hud);
-    T Part<T>(string field) => (T)typeof(GameHud).GetField(field, ANY)!.GetValue(hud)!;
     try {
       foreach (var name in (string[])["Bob", "Master_Of_The_Meeple", "Grandmaster of All Wooden Meeples"]) {
         foreach (var (turns, mode, left) in ((uint, uint, long)[])[(0, 0, 45_000), (30, 0, 45_000), (30, 1, 90_000_000), (30, 1, 5_400_000)]) {
@@ -322,16 +321,41 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
           var state = new ClientGameState();
           state.LoadState(packet, 1);
           hud.RefreshState(state, null);
-          hud.UpdateClock(mode, 2, left, true, false);
+          hud.UpdateClock(mode, left, true, false);
           for (var i = 0; i < 3; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
-          var (plaque, buttons, words) = (Part<PanelContainer>("_turnPlaque").GetGlobalRect(), Part<Button>("_reactionButton").GetGlobalRect(), Part<Label>("_turnLabel"));
+          var (plaque, buttons, words) = (hud.Top.Plaque.GetGlobalRect(), hud.Top.Reactions.GetGlobalRect(), hud.Top.Turn);
           plaque.End.X.ShouldBeLessThan(buttons.Position.X, $"{name}, {turns} turns, clock {left}");
           words.Text.ShouldStartWith(name[..Math.Min(name.Length, 8)]);
           words.Text.ShouldEndWith("'s turn");
           words.GetThemeFontSize("font_size").ShouldBeGreaterThanOrEqualTo(15);
         }
       }
-      Part<Label>("_turnLabel").Text.ShouldContain("…");
+      hud.Top.Turn.Text.ShouldContain("…");
+    }
+    finally { hud.QueueFree(); }
+  }
+
+  /// <summary>A city that knows how to train everybody has a lot of cards. None of them lies on the token: whoever wanted to end the turn would play it.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestNoCardLiesOnTheToken() {
+    using var eyes = new EyesClosed();
+    var hud = new GameHud();
+    TestScene.AddChild(hud);
+    try {
+      var packet = BuildPacket(me => me.ResearchedTechs = [
+        "organization", "farming", "strategy", "construction", "diplomacy", "riding", "roads", "free_spirit", "trade", "chivalry", "hunting", "archery", "forestry", "mathematics",
+        "spiritualism", "climbing", "mining", "meditation", "smithery", "philosophy",
+      ]);
+      // Nobody is standing in the way.
+      packet.Troops[(_capital.Y * SIZE) + _capital.X] = 0;
+      var state = new ClientGameState();
+      state.LoadState(packet, ACCOUNT);
+      hud.RefreshState(state, null);
+      hud.RefreshState(state, _capital, ground: true);
+      for (var i = 0; i < 3; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
+      hud.Desk.Cards.Cards.Count().ShouldBeGreaterThan(6);
+      var (cards, token) = (hud.Desk.Cards.GetGlobalRect(), hud.Turn.Token.GetGlobalRect());
+      cards.End.X.ShouldBeLessThanOrEqualTo(token.Position.X, "The last card is on the token");
     }
     finally { hud.QueueFree(); }
   }
@@ -380,7 +404,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   public void TestNotebookAndMapOnTheTableOpenTheirPanels() => WithMatch(game => {
     var (hud, table) = (game.GetNode<GameHud>("GameHud"), game.GetNode<BoardRenderer>("BoardRenderer").Things);
     var (notebook, scroll) = (All<Notebook>(table).Single(), All<Scroll>(table).Single());
-    (bool Log, bool Map) Open() => (((Control)typeof(GameHud).GetField("_activityPanel", ANY)!.GetValue(hud)!).Visible, ((Control)typeof(GameHud).GetField("_mapPanel", ANY)!.GetValue(hud)!).Visible);
+    (bool Log, bool Map) Open() => (hud.Diary.Visible, hud.Map.Visible);
 
     Open().ShouldBe((false, false));
     notebook.Poke();
@@ -398,7 +422,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestResultsWaitForTheEndOnTheBoard() => WithMatch(game => {
     var hud = game.GetNode<GameHud>("GameHud");
-    bool AreShown() => ((Control)typeof(GameHud).GetField("_gameOverOverlay", ANY)!.GetValue(hud)!).Visible;
+    bool AreShown() => hud.Ending.Visible;
     Timer? Curtain() => (Timer?)typeof(MatchScreen).GetField("_curtain", ANY)!.GetValue(game);
     void End(uint winner) => typeof(MatchScreen).GetMethod("OnGameOver", ANY)!.Invoke(game, [new GameOverPacket { GameId = 77, Winner = winner, Players = BuildPacket().Players }]);
     void Click() => game._Input(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
@@ -406,7 +430,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     hud.ToggleMinimap();
     End(ME);
     AreShown().ShouldBeFalse("The board has something to say first");
-    ((Control)typeof(GameHud).GetField("_mapPanel", ANY)!.GetValue(hud)!).Visible.ShouldBeFalse("Nothing covers it");
+    hud.Map.Visible.ShouldBeFalse("Nothing covers it");
     var curtain = Curtain().ShouldNotBeNull();
     curtain.WaitTime.ShouldBeInRange(1.5, 6.0);
     Click();
@@ -416,7 +440,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     Click();
     (AreShown(), Curtain()).ShouldBe((true, null));
 
-    hud.GetType().GetField("_gameOverOverlay", ANY)!.GetValue(hud).ShouldBeAssignableTo<Control>()!.Visible = false;
+    hud.Ending.Hide();
     End(ME);
     Curtain().ShouldNotBeNull().EmitSignal(Timer.SignalName.Timeout);
     AreShown().ShouldBeTrue("Or waits until the end");

@@ -50,7 +50,7 @@ public partial class MatchScreen {
     var length = _untold.Sum(TimeFor);
     _pace = Math.Min(1.0, (_session.Match.Clock is { TimerMode: 0 } ? LONGEST_STORY_LIVE : LONGEST_STORY) / length);
     _untilNext = FIRST_NEWS_DELAY;
-    _hud.SetCatchingUp(true);
+    _hud.Turn.IsCatchingUp = true;
   }
 
   /// <summary>How long it takes to understand what has happened.</summary>
@@ -88,7 +88,7 @@ public partial class MatchScreen {
 
   private void BackToThePresent() {
     _untold = null;
-    _hud.SetCatchingUp(false);
+    _hud.Turn.IsCatchingUp = false;
     RecomputeSelectionAndRefresh();
     EndTheTurnAfterAll();
     if (_state.IsMyTurn && _state.FindMyCapital() is { } home) OfferReward(home);

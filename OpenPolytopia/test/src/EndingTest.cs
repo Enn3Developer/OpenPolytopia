@@ -55,11 +55,10 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
     finally { hud.QueueFree(); }
   }
 
-  private static T Of<T>(GameHud hud, string field) => (T)typeof(GameHud).GetField(field, ANY)!.GetValue(hud)!;
   private static IEnumerable<T> All<T>(Node root) where T : Node => root.GetChildren().SelectMany(child => (child is T found ? [found] : Enumerable.Empty<T>()).Concat(All<T>(child)));
   private static Button Press(GameHud hud, string text) => All<Button>(hud).Single(button => button.Text == text);
-  private static string Title(GameHud hud) => Of<Label>(hud, "_gameOverTitle").Text;
-  private static string Words(GameHud hud) => Of<Label>(hud, "_gameOverSubtitle").Text;
+  private static string Title(GameHud hud) => hud.Ending.Title.Text;
+  private static string Words(GameHud hud) => hud.Ending.Subtitle.Text;
 
   // The window ----------------------------------------------------------------------------------------------------------
 
@@ -73,12 +72,12 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
         hud.ShowEnding(ending);
         hud.ShowGameOver(Read(Match(players, change: match => match.Players.ForEach(player => player.Name = LONG_NAME))));
 
-        var window = All<PanelContainer>(Of<Control>(hud, "_gameOverOverlay")).Single(panel => panel.ThemeTypeVariation == "Modal");
+        var window = All<PanelContainer>(hud.Ending).Single(panel => panel.ThemeTypeVariation == "Modal");
         var size = window.GetCombinedMinimumSize();
         // The head of the winner sticks out above it.
         (size.Y + 86f).ShouldBeLessThanOrEqualTo(SCREEN, $"With {players} players");
         widths.Add(size.X);
-        Of<VBoxContainer>(hud, "_gameOverLeaderboard").GetChildCount().ShouldBe(players);
+        hud.Ending.Standings.GetChildCount().ShouldBe(players);
         // Nobody has to wait for anything.
         foreach (var text in (string[])["Rematch", "Watch Replay", "Back to Lobby"]) (Press(hud, text).IsVisibleInTree(), Press(hud, text).Disabled).ShouldBe((true, false), text);
       });
@@ -91,7 +90,7 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
   public void TestOldNewsAreForgottenAtTheEnd() => WithHud(hud => {
     foreach (var news in (string[])["Bob researched Fishing", "Bob researched Sailing", "Clara captured Verona!", "Bob has been eliminated!"]) hud.ShowToast(news);
     hud.ClearTheView();
-    Of<Queue<(string Message, Color Accent)>>(hud, "_toastQueue").Select(toast => toast.Message).ShouldBe(["Bob has been eliminated!"]);
+    hud.Toasts.Waiting.ShouldBe(["Bob has been eliminated!"]);
   });
 
   [Test]
@@ -135,7 +134,7 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
     hud.IsToday = true;
     hud.ShowGameOver(state);
     Press(hud, "Rematch").Visible.ShouldBeFalse("Even before the place is known");
-    hud.ShowDailyResult(new DailyPacket { GameId = MATCH, MyPlace = 3, HowMany = 12, Streak = 4 });
+    hud.Ending.Tell(new DailyPacket { GameId = MATCH, MyPlace = 3, HowMany = 12, Streak = 4 }, isAlone: false);
     Words(hud).ShouldBe("3rd of 12 in today's match, 4 days in a row.");
     // The server can say again how things are.
     hud.ShowGameOver(state);
@@ -152,7 +151,7 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
         ending.Versus = [new HeadToHead { AccountId = 100 + FRIEND, Won = won, Lost = lost }];
         hud.ShowEnding(ending);
         hud.ShowGameOver(Read(Match(players, change: packet => packet.Players[1].IsBot = isBot)));
-        var label = Of<Label>(hud, "_versusLabel");
+        var label = hud.Ending.Versus;
         label.Visible.ShouldBe(label.Text.Length > 0);
         words = label.Text;
       });
@@ -184,7 +183,7 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestTheStoryCanComeAfterTheWindow() => WithHud(hud => {
-    bool IsTold() => (Of<Control>(hud, "_strip").Visible, Of<Control>(hud, "_awards").Visible) == (true, true);
+    bool IsTold() => (hud.Ending.Strip.Visible, hud.Ending.Prizes.Visible) == (true, true);
     hud.ShowGameOver(Read(Match(3)));
     IsTold().ShouldBeFalse("There is nothing to tell yet");
     var other = Ending(3);
@@ -199,8 +198,8 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
   public void TestAMatchWithoutARecordingStillEnds() => WithHud(hud => {
     hud.ShowEnding(new EndingPacket { GameId = MATCH });
     hud.ShowGameOver(Read(Match(3)));
-    Of<Control>(hud, "_strip").Visible.ShouldBeFalse();
-    Of<VBoxContainer>(hud, "_gameOverLeaderboard").GetChildCount().ShouldBe(3);
+    hud.Ending.Strip.Visible.ShouldBeFalse();
+    hud.Ending.Standings.GetChildCount().ShouldBe(3);
   });
 
   // How it went ---------------------------------------------------------------------------------------------------------
@@ -367,7 +366,7 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestTheRarestMedalsAreNeverLeftOut() => WithHud(hud => {
     List<HungMedal> New(params (Medal Medal, uint Player)[] medals) =>
-      (List<HungMedal>)typeof(GameHud).GetMethod("NewMedals", ANY)!.Invoke(hud, [Ending(4, [.. medals.Select(medal => new MedalEntry { Medal = medal.Medal, AccountId = 100 + medal.Player, GameId = MATCH })]), Read(Match(4))])!;
+      hud.Ending.NewMedals(Ending(4, [.. medals.Select(medal => new MedalEntry { Medal = medal.Medal, AccountId = 100 + medal.Player, GameId = MATCH })]), Read(Match(4)));
 
     New((Medal.Quack, ME), (Medal.OutOfTheBox, ME)).Select(medal => (medal.Sheet.Medal, medal.Whose, medal.Note)).ShouldBe([(Medal.OutOfTheBox, "", ""), (Medal.Quack, "", "")]);
     var many = New([.. Enum.GetValues<Medal>().Take(8).Select(medal => (medal, ME))]);
@@ -380,7 +379,7 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestMedalsBelongToTheirMatch() => WithHud(hud => {
-    int Columns() => Of<List<MedalColumn>>(hud, "_medalColumns").Count;
+    int Columns() => hud.Ending.Medals.Count;
     hud.ShowEnding(Ending(3, new MedalEntry { Medal = Medal.OutOfTheBox, AccountId = 100 + ME }, new MedalEntry { Medal = Medal.Quack, AccountId = 100 + ME }));
     var state = Read(Match(3));
     hud.ShowGameOver(state);

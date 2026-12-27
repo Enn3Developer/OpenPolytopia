@@ -345,7 +345,7 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
       (IsAsked(), done).ShouldBe((false, done));
       done.ShouldBe([TileActionKind.Disband]);
 
-      void Act(TileActionKind kind) => typeof(GameHud).GetMethod("Act", ANY)!.Invoke(table.Hud, ["", _crop, new TileActionOption(kind, "", 0, "Tear the building down", true, null)]);
+      void Act(TileActionKind kind) => table.Hud.Act(_crop, new TileActionOption(kind, "", 0, "Tear the building down", true, null), "");
       Act(TileActionKind.DestroyBuilding);
       (IsAsked(), done.Count).ShouldBe((true, 1));
       Press("Destroy");

@@ -85,7 +85,7 @@ public class OrdersTest(Node testScene) : TestClass(testScene) {
     public T Of<T>(string field) => (T)typeof(MatchScreen).GetField(field, ANY)!.GetValue(game)!;
     public ClientGameState State => Of<ClientGameState>("_state");
     public GameHud Hud => Of<GameHud>("_hud");
-    public Button Token => (Button)typeof(GameHud).GetField("_endTurnButton", ANY)!.GetValue(Hud)!;
+    public Button Token => Hud.Turn.Token;
     public (string, bool) Says => (Token.Text, Token.Disabled);
     public void Do(string method, params object?[] with) => typeof(MatchScreen).GetMethod(method, ANY)!.Invoke(game, with);
     public void Build() => ((Action<Vector2I, BuildingType>)typeof(GameHud).GetField("OnBuildPressed", ANY)!.GetValue(Hud)!)(_crop, BuildingType.Farm);
@@ -136,10 +136,10 @@ public class OrdersTest(Node testScene) : TestClass(testScene) {
   public async Task TestNobodyWaitsForTheServerBeforeTheTurnEnds() => await PlayAsync(async (seat, server) => {
     var there = _unit + Vector2I.Right;
     seat.Do("Move", _unit, there);
-    seat.Hud.UnitsUnderWay.ShouldBe(1);
+    seat.Hud.Turn.UnitsUnderWay.ShouldBe(1);
     seat.Build();
     seat.Build();
-    seat.Hud.PressEndTurn();
+    seat.Hud.Turn.Press();
     seat.Says.ShouldBe(("Waiting...", true), "She has passed the token on, and she can see it");
     seat.Do("Move", _unit, _unit + Vector2I.Up);
     (await Expect<MoveTroopPacket>(server)).To.ShouldBe(there);
@@ -164,20 +164,20 @@ public class OrdersTest(Node testScene) : TestClass(testScene) {
   [Test, Timeout(60_000)]
   public async Task TestWhoeverCanStillDoSomethingIsNotForgotten() => await PlayAsync(async (seat, server) => {
     seat.Do("Move", _unit, _unit + Vector2I.Right);
-    seat.Hud.PressEndTurn();
+    seat.Hud.Turn.Press();
     await Expect<MoveTroopPacket>(server);
     await seat.MovesAsync(_unit, _unit + Vector2I.Right, isDone: false);
     await Until(() => seat.Says == ("Confirm End?", false), "It could still go somewhere");
     (await Nobody<EndTurnPacket>(server)).ShouldBeTrue();
-    seat.Hud.PressEndTurn();
+    seat.Hud.Turn.Press();
     await Expect<EndTurnPacket>(server);
     // Whoever is sure from the beginning is only asked once.
     await server.SendAsync(new EndTurnResponsePacket { Result = GameActionResult.InvalidParameters });
     await Until(() => seat.Says == ("End Turn", false), "The server doesn't want that");
     seat.Do("Move", _unit + Vector2I.Right, _unit);
     await Expect<MoveTroopPacket>(server);
-    seat.Hud.AskToEndTurn();
-    seat.Hud.PressEndTurn();
+    seat.Hud.Turn.Ask();
+    seat.Hud.Turn.Press();
     await seat.MovesAsync(_unit + Vector2I.Right, _unit, isDone: false);
     await Expect<EndTurnPacket>(server);
   });
@@ -187,7 +187,7 @@ public class OrdersTest(Node testScene) : TestClass(testScene) {
   public async Task TestANoTakesTheRestAlong() => await PlayAsync(async (seat, server) => {
     seat.Do("Move", _unit, _unit + Vector2I.Right);
     seat.Build();
-    seat.Hud.PressEndTurn();
+    seat.Hud.Turn.Press();
     await Expect<MoveTroopPacket>(server);
     await server.SendAsync(new MoveTroopResponsePacket { Result = GameActionResult.HiddenEnemy });
     await Until(() => seat.Says == ("End Turn", false), "It's still her turn");
@@ -204,8 +204,8 @@ public class OrdersTest(Node testScene) : TestClass(testScene) {
   /// <summary>She has pressed the button and gone to make some tea. The line breaks in that very moment.</summary>
   [Test, Timeout(60_000)]
   public async Task TestTheTurnEndsEvenIfTheLineBreaks() => await PlayAsync(async (seat, server) => {
-    seat.Hud.AskToEndTurn();
-    seat.Hud.PressEndTurn();
+    seat.Hud.Turn.Ask();
+    seat.Hud.Turn.Press();
     await Expect<EndTurnPacket>(server);
     server.HangUp();
     await Expect<JoinGamePacket>(server);
@@ -257,7 +257,7 @@ public class OrdersTest(Node testScene) : TestClass(testScene) {
     LetItRest();
     seat.Build();
     await Expect<BuildPacket>(server);
-    seat.Hud.PressEndTurn();
+    seat.Hud.Turn.Press();
     typeof(Orders).GetField("_sentAt", ANY)!.SetValue(seat.Of<Orders>("_orders"), Time.GetTicksMsec() - 10_000);
     await Expect<JoinGamePacket>(server);
     await Until(() => !seat.Of<Orders>("_orders").IsBusy && !seat.Token.Disabled, "She can go on");

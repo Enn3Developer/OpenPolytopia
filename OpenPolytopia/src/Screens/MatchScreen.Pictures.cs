@@ -18,7 +18,7 @@ public partial class MatchScreen {
 
   /// <summary>How the match of the day went, for those who weren't there.</summary>
   private async void ShareResult() {
-    if (_postcard.IsBusy || _hud.Result is not { } result) return;
+    if (_postcard.IsBusy || _hud.Ending.Result is not { } result) return;
     var shared = await _postcard.ShareAsync(result);
     if (shared == Shared.Nothing || !IsInstanceValid(this) || !IsInsideTree()) return;
     _hud.ShowToast(shared switch {

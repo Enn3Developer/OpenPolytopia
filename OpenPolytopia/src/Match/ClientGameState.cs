@@ -25,6 +25,7 @@ public readonly record struct AttackTargetInfo(
 /// <summary>What an enemy could do in its next turn: where it could go, and who it could hit.</summary>
 public sealed record Threat(HashSet<Vector2I> Reach, List<Vector2I> Targets);
 
+/// <summary>Something that can be built, or could be if it weren't for a reason; <c>TooExpensive</c> means that the only thing missing are coins.</summary>
 public readonly record struct BuildOption(
   BuildingType Type,
   string Name,
@@ -32,14 +33,16 @@ public readonly record struct BuildOption(
   uint PopulationGain,
   bool Available,
   string? DisabledReason,
-  uint StarsPerTurn = 0);
+  uint StarsPerTurn = 0,
+  bool TooExpensive = false);
 
 public readonly record struct TrainOption(
   TroopType Type,
   string Name,
   Troop Stats,
   bool Available,
-  string? DisabledReason);
+  string? DisabledReason,
+  bool TooExpensive = false);
 
 /// <summary>Something that can be done on a tile; <c>Later</c> means that it only takes waiting for the next turn.</summary>
 public readonly record struct TileActionOption(
@@ -50,7 +53,8 @@ public readonly record struct TileActionOption(
   bool Available,
   string? DisabledReason,
   uint StarsGained = 0,
-  bool Later = false);
+  bool Later = false,
+  bool TooExpensive = false);
 
 public readonly record struct TechNodeInfo(
   BranchType Branch,
