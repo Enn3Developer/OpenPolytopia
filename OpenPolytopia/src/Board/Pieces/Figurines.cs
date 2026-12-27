@@ -33,7 +33,7 @@ internal sealed class Figurines(BoardRenderer board) : BoardPart(board) {
     if (look.TeamId is >= 1 and <= 4) Surround(root, "markers/team", Palette.OfTeam(look.TeamId), "solid", ring);
     var cover = Shelter(look, ring);
     if (cover != null) root.AddChild(cover);
-    if (ModelLibrary.IsStealthyUnit(look.Type)) Surround(root, "fx/stealth", color, "target");
+    if (look.Type.Hides()) Surround(root, "fx/stealth", color, "target");
     if (look.Status.HasFlag(TroopStatusFlags.Frozen)) root.AddChild(Models["fx/frozen"].Place(color));
     if (look.Status.HasFlag(TroopStatusFlags.Poisoned)) Surround(root, "fx/poisoned", color, "bubbles");
     if (look.Status.HasFlag(TroopStatusFlags.Boosted)) Surround(root, "fx/boosted", color, "dagger");
@@ -56,10 +56,10 @@ internal sealed class Figurines(BoardRenderer board) : BoardPart(board) {
   }
 
   public (Node3D Pivot, Node3D Figure) Figurine(PieceLook look) {
-    var material = ModelLibrary.IsStealthyUnit(look.Type) ? Materials.Stealth : Materials.Figurine;
+    var material = look.Type.Hides() ? Materials.Stealth : Materials.Figurine;
     var figure = Models.PlaceUnit(look.Type, look.Edition, Board.ColorOf(look.Player), look.Spent, material, Crests.StandOf(new Kit { Stand = look.Stand }));
     if (look.IsTail) {
-      var tail = Models[ModelLibrary.BodyFile("units/tail", look.Edition)].Place(Board.ColorOf(look.Player), look.Spent, material);
+      var tail = Models[ModelFiles.OfBody("units/tail", look.Edition)].Place(Board.ColorOf(look.Player), look.Spent, material);
       tail.Position = new Vector3(0f, 0f, -SEGMENT_END);
       figure.AddChild(tail);
     }
@@ -74,7 +74,7 @@ internal sealed class Figurines(BoardRenderer board) : BoardPart(board) {
 
   /// <summary>The foam around the base of a piece that stands in the water.</summary>
   private Node3D? Ring(PieceLook look) {
-    if (Models[ModelLibrary.UnitFile(look.Type, look.Edition)].Foam is not { } foam) return null;
+    if (Models[ModelFiles.OfUnit(look.Type, look.Edition)].Foam is not { } foam) return null;
     var ring = foam.Place(Colors.White, castShadow: false);
     ring.Scale = new Vector3(PIECE_SIZE, PIECE_SIZE, PIECE_SIZE);
     ring.Position = new Vector3(0f, DIP - (WADE * PIECE_SIZE), 0f);

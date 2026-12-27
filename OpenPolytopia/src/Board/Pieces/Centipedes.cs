@@ -28,7 +28,7 @@ internal sealed partial class Centipedes(BoardRenderer board) : BoardPart(board)
       if (piece.Look.Type != TroopType.Segment || _links.ContainsKey(pos)) continue;
       if (state.FrontOf(pos) is not { } front || !Pieces.All.TryGetValue(front, out var ahead)) continue;
       var link = new Links(ahead, piece);
-      for (var i = 0; i < MOST_RINGS; i++) link.AddChild(Models[ModelLibrary.BodyFile("units/link", piece.Look.Edition)].Place(state.ColorOf(piece.Look.Player), piece.Look.Spent, Materials.Figurine));
+      for (var i = 0; i < MOST_RINGS; i++) link.AddChild(Models[ModelFiles.OfBody("units/link", piece.Look.Edition)].Place(state.ColorOf(piece.Look.Player), piece.Look.Spent, Materials.Figurine));
       if (piece.Look.Status.HasFlag(TroopStatusFlags.Poisoned)) Figurines.Sicken(link);
       _links[pos] = link;
       Board.TroopsRoot.AddChild(link);

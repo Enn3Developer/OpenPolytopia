@@ -229,7 +229,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
   public void TestTheBandGoesAroundEverybody() {
     var models = new ModelLibrary();
     foreach (var type in Enum.GetValues<TroopType>()) {
-      var model = models[ModelLibrary.UnitFile(type)];
+      var model = models[ModelFiles.OfUnit(type)];
       var wide = model.Parts.Max(part => (part.Transform * part.Mesh.GetAabb()) is var box ? Mathf.Min(box.Size.X, box.Size.Z) * 0.5f : 0f);
       // From its middle to the inner edge of the band; whatever is wide hangs over it.
       (models.RingSize(type) * 0.184f / 0.88f).ShouldBeGreaterThan(Mathf.Min(wide, 0.31f) * 0.62f, $"The band of {type} is inside of it");

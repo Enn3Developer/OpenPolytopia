@@ -48,7 +48,7 @@ internal sealed class Endings(BoardRenderer board) : BoardPart(board) {
       var (pos, look) = leaving[i];
       var (piece, chance) = (new Node3D { Position = look.Place }, new Random((pos.X * 97) + pos.Y));
       piece.AddChild(Figurines.Figurine(look).Pivot);
-      var isLong = ModelLibrary.IsLongUnit(look.Type) || ModelLibrary.IsNavalUnit(look.Type);
+      var isLong = look.Type.IsLong() || look.Type.Floats();
       var roll = (isLong ? 0.22f : Mathf.Lerp(0.8f, 1.7f, chance.NextSingle())) * (chance.Next(2) == 0 ? 1f : -1f);
       var (shape, way) = (new Silhouette(Models, look.Type, look.Edition, PIECE_SIZE), WayDown(look, pos, from, isLong, chance));
       // From a mountain or from the coast its head ends up lower than its foot.

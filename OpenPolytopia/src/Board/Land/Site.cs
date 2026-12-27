@@ -14,7 +14,7 @@ internal readonly record struct Site(ClientGameState State, Vector2I Pos, Tile T
   public Vector3 Top => TileOrigin(Pos) + new Vector3(0f, IsWet ? WATER_TOP_Y : TileTopY(Tile.Kind), 0f);
   /// <summary>How much higher than that things stand, because of what lies there.</summary>
   public float Rise => OverlayRise(Cover);
-  public string Biome => ModelLibrary.TribeFile(Tile.Biome);
+  public string Biome => ModelFiles.OfTribe(Tile.Biome);
   public Color Owner => State.ColorOf((uint)Tile.Owner);
 
   /// <summary>Where buildings stand, and how large they are: they make room when a piece is on the same tile.</summary>

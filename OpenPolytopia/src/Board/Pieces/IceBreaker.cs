@@ -19,13 +19,8 @@ internal sealed class IceBreaker(BoardRenderer board) : BoardPart(board) {
   /// <param name="state">The match, before the news.</param>
   /// <param name="tile">Where the ice is.</param>
   public Sheet SheetAt(ClientGameState state, Vector2I tile) {
-    var level = Buildings.LevelAt(state, tile);
-    var building = Construction.TypeAt(state, tile) switch {
-      BuildingType.IceTemple => $"{ModelLibrary.BuildingFile(BuildingType.IceTemple)}_{Math.Clamp(level, 1, ModelLibrary.TEMPLE_LEVELS)}",
-      BuildingType.IceBank => ModelLibrary.BuildingFile(BuildingType.IceBank, level),
-      BuildingType.Outpost => ModelLibrary.BuildingFile(BuildingType.Outpost),
-      _ => null,
-    };
+    var building = Construction.TypeAt(state, tile) is { } type and (BuildingType.IceTemple or BuildingType.IceBank or BuildingType.Outpost)
+      ? ModelFiles.OfBuilding(type, Buildings.LevelAt(state, tile)) : null;
     var site = Landscape.SiteAt(state, tile);
     return new Sheet(tile, building, state.ColorOf((uint)state.Grid[tile].Owner), site.BuildingSpot, site.BuildingSize);
   }

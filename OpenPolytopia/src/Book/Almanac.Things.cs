@@ -15,14 +15,14 @@ internal sealed partial class Almanac {
   // Buildings --------------------------------------------------------------------------------------------------------
 
   private static bool IsWay(BuildingType type) => type is BuildingType.Road or BuildingType.Bridge;
-  private bool IsMonument(BuildingType type) => Buildings[type]!.Wonder != Wonder.None;
+  public bool IsMonument(BuildingType type) => Buildings[type] is { Wonder: not Wonder.None };
   /// <summary>What a market sells the work of.</summary>
   private bool IsWorkshop(BuildingType type) => Buildings[type]!.AdjacentTo != null;
 
   /// <summary>First what a city does with its land, then temples and monuments, then what only some tribes build.</summary>
   public IEnumerable<BuildingType> Works => _buildingTypes.Where(type => Buildings[type] is { Tribe: null, IsTemple: false, Wonder: Wonder.None });
   public IEnumerable<BuildingType> Temples => _buildingTypes.Where(type => Buildings[type] is { IsTemple: true, Tribe: null });
-  public IEnumerable<BuildingType> Wonders => _buildingTypes.Where(type => Buildings[type] is not null && IsMonument(type));
+  public IEnumerable<BuildingType> Wonders => _buildingTypes.Where(IsMonument);
   public IEnumerable<BuildingType> OwnWorks => _buildingTypes.Where(type => Buildings[type] is { Tribe: not null, Wonder: Wonder.None }).OrderBy(type => Buildings[type]!.Tribe);
   /// <summary>Everybody has the same number of monuments to earn: a few tribes have one that takes the place of another.</summary>
   private static BuildingType? TwinOf(BuildingType monument) => monument switch { BuildingType.AltarOfPeace => BuildingType.CultOfCiru, BuildingType.CultOfCiru => BuildingType.AltarOfPeace, _ => null };
@@ -105,7 +105,7 @@ internal sealed partial class Almanac {
     if (where != null) yield return new Cards([new Link(where)]);
   }
 
-  private static string PlaceOf(BuildingType type) => type switch {
+  private string PlaceOf(BuildingType type) => type switch {
     BuildingType.Fruit => "It goes on a field with fruit, inside your borders.",
     BuildingType.Hunting => "It takes a forest with an animal, inside your borders.",
     BuildingType.Fishing => "It takes water with fish, inside your borders.",
@@ -131,7 +131,7 @@ internal sealed partial class Almanac {
     BuildingType.Bridge => "It goes over a tile of water between two shores, inside your borders or where nobody rules.",
     BuildingType.Fungi => "They grow where others see crops, and where something poisoned has died, inside your borders.",
     BuildingType.Mycelium => "It goes on an empty field, in an empty forest or on algae, inside your borders.",
-    _ when Portraits.MonumentFile(type) != null => "Then choose an empty field of yours, or shallow water.",
+    _ when IsMonument(type) => "Then choose an empty field of yours, or shallow water.",
     _ => "It goes on any field inside your borders.",
   };
 

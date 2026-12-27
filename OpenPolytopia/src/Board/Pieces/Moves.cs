@@ -45,7 +45,7 @@ internal sealed class Moves(BoardRenderer board) : BoardPart(board) {
       return 0f;
     }
 
-    var naval = ModelLibrary.IsNavalUnit(piece.Look.Type);
+    var naval = piece.Look.Type.Floats();
     // Whoever hasn't even got to where the way begins leaves from where they are.
     var start = Pieces.OnTheWay.TryGetValue(from, out var journey) ? journey.Now.Place : Sight.StandingPlace(State, from, naval);
     var (last, stops, ways) = (from, new List<Vector3> { start }, new List<float>());
@@ -76,7 +76,7 @@ internal sealed class Moves(BoardRenderer board) : BoardPart(board) {
     return time;
   }
 
-  public static bool Glides(Piece piece) => ModelLibrary.IsNavalUnit(piece.Look.Type) || ModelLibrary.IsFlyingUnit(piece.Look.Type);
+  public static bool Glides(Piece piece) => piece.Look.Type.Floats() || piece.Look.Type.Flies();
   private static bool Crawls(Piece piece) => piece.Look.Type is TroopType.Centipede or TroopType.Segment;
 
   /// <summary>Sends a piece on its way, or goes on with it from where it is.</summary>

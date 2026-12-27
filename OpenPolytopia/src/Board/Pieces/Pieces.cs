@@ -116,8 +116,8 @@ internal sealed class Pieces(BoardRenderer board) : BoardPart(board) {
     var spent = playing && !state.HasMovesLeft(state.HeadOf(pos));
     return new PieceLook(
       troop.Raw, troop.Type, troop.Player, state.EditionOf(troop.Player), player?.TeamId ?? 0, spent, playing && !spent && state.IsMyTurn, state.GetTroopStatus(pos),
-      Sight.StandingPlace(state, pos), Sight.StandingYaw(state, pos, troop.Type), ModelLibrary.IsNavalUnit(troop.Type) && (IsSea(state.Grid[pos].Kind) || Sight.IsWet(state, pos)),
-      Sight.IsWet(state, pos) && !ModelLibrary.IsNavalUnit(troop.Type) && !ModelLibrary.IsFlyingUnit(troop.Type),
+      Sight.StandingPlace(state, pos), Sight.StandingYaw(state, pos, troop.Type), troop.Type.Floats() && (IsSea(state.Grid[pos].Kind) || Sight.IsWet(state, pos)),
+      Sight.IsWet(state, pos) && !troop.Type.Floats() && !troop.Type.Flies(),
       state.GetTroopNote(pos) is { Dragged: true, Tail: 0 }, state.Over ? 1f : Combat.CoverAt(state, pos), state.KitOf(troop.Player).Stand);
   }
 

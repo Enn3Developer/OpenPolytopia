@@ -331,7 +331,7 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
         Result = GameActionResult.Ok, GameId = 77, GridSize = SIZE, StaticTerrain = new byte[SIZE * SIZE], CompressedFrames = recorder.ToArray(),
         Players = [new() { PlayerId = ME, Name = "Alice" }, new() { PlayerId = MATE, Name = "Bob" }, new() { PlayerId = ENEMY, Name = "Clara" }],
       });
-      var state = (ClientGameState)typeof(ReplayOverlay).GetField("_state", ANY)!.GetValue(replay)!;
+      var state = replay.Table!.State;
       state.IsSpectator.ShouldBeTrue();
       state.MyPlayerId.ShouldBe(0u);
       state.Turn.ShouldBe(1u);
@@ -345,7 +345,7 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
       // From any moment, forwards or backwards, the board is always the right one, and what was in the air a moment ago is gone.
       var board = replay.GetNode<BoardRenderer>("ReplayTable/BoardRenderer");
       board.Effects.Burst(at, Colors.Gold);
-      typeof(ReplayOverlay).GetMethod("Seek", ANY)!.Invoke(replay, [3]);
+      replay.Seek(3);
       replay._Process(0.001);
       board.GetNode("Effects").GetChildCount().ShouldBe(0);
       state.Turn.ShouldBe(2u);
@@ -384,16 +384,15 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
           Result = GameActionResult.Ok, GameId = 77, GridSize = SIZE, StaticTerrain = new byte[SIZE * SIZE], CompressedFrames = recorder.ToArray(),
           Players = [new() { PlayerId = ME, Name = "Alice", Tribe = (uint)TribeType.AiMo, Kit = default(Kit).With(TribeType.AiMo, isSpecial) }],
         });
-        T Of<T>(string field) => (T)typeof(ReplayOverlay).GetField(field, ANY)!.GetValue(replay)!;
-        var timeline = Of<ReplayTimeline>("_timeline");
+        var (film, timeline) = (replay.Film!, replay.Timeline);
         var (told, moment, moves) = (1, 0f, new List<int>());
         for (var i = 0; i < 1000 && moves.Count < MOVES; i++) {
           replay._Process(STEP);
           foreach (var tween in TestScene.GetTree().GetProcessedTweens()) tween.CustomStep(STEP);
           timeline.Moment.ShouldBeInRange(moment - 0.0001f, moment + 0.02f, "Time never goes back, and doesn't jump");
           moment = timeline.Moment;
-          if (Of<int>("_told") == told) continue;
-          told = Of<int>("_told");
+          if (film.Told == told) continue;
+          told = film.Told;
           moves.Add(i);
         }
         moves.Count.ShouldBe(MOVES);

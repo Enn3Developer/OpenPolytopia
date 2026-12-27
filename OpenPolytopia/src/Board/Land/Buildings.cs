@@ -36,21 +36,11 @@ internal sealed class Buildings(BoardRenderer board) : BoardPart(board) {
 
   private void LayBuilding(in Site site, BuildingType type, Vector3 spot, float size) {
     switch (type) {
-      case BuildingType.Fungi:
-        Placer.Stand(site, $"buildings/fungi_{Math.Clamp(LooksOf(site), 1, 3)}", spot, size: size);
-        break;
       case BuildingType.Farm:
         Placer.Stand(site, "buildings/farm");
         foreach (var (x, z) in ((float, float)[])[(0.21f, -0.21f), (-0.21f, 0.21f), (0.21f, 0.21f), (-0.17f, -0.17f)]) {
           if (site.Occupied && x > 0f && z > 0f) continue;
           Placer.Stand(site, "crops/" + site.Biome, new Vector3(x, FARM_Y, z), size: 1.05f, seed: Chance(site.Hash, (int)((x + (3f * z)) * 100f)), shadow: false);
-        }
-        break;
-      case BuildingType.Windmill:
-        var mill = ModelLibrary.BuildingFile(type, LooksOf(site));
-        Placer.Stand(site, mill, spot, size: size);
-        foreach (var (name, hub) in Models[mill].Sockets) {
-          if (name.StartsWith("sails", StringComparison.Ordinal)) Placer.Stand(site, ModelLibrary.SailsFor(name, LooksOf(site)), spot + (hub.Origin * size), 45f, size * ModelLibrary.SailSize(hub), material: Materials.Turning);
         }
         break;
       case BuildingType.Mine:
@@ -59,17 +49,10 @@ internal sealed class Buildings(BoardRenderer board) : BoardPart(board) {
       case BuildingType.Port:
         Placer.Put(site, "buildings/port", yaw: PortYaw(site.State, site.Pos));
         break;
-      case BuildingType.WaterTemple when site.Tile.Kind == TileKind.Ocean:
-        Placer.Stand(site, $"buildings/ocean_temple_{Math.Clamp(LooksOf(site), 1, ModelLibrary.TEMPLE_LEVELS)}", spot, size: size);
-        break;
-      case BuildingType.Temple or BuildingType.ForestTemple or BuildingType.MountainTemple or BuildingType.WaterTemple or BuildingType.IceTemple:
-        Placer.Stand(site, $"{ModelLibrary.BuildingFile(type)}_{Math.Clamp(LooksOf(site), 1, ModelLibrary.TEMPLE_LEVELS)}", spot, size: size);
-        break;
-      case var _ when Portraits.MonumentFile(type) is { } monument:
-        Placer.Stand(site, monument, spot, size: size);
-        break;
       default:
-        Placer.Stand(site, ModelLibrary.BuildingFile(type, LooksOf(site)), spot, size: size);
+        var looks = LooksOf(site);
+        Placer.Stand(site, ModelFiles.OfBuilding(type, looks, site.Tile.Kind == TileKind.Ocean), spot, size: size);
+        foreach (var (sails, hub, wide) in Models.SailsOn(type, looks)) Placer.Stand(site, sails, spot + (hub * size), 45f, size * wide, material: Materials.Turning);
         break;
     }
   }
@@ -83,7 +66,7 @@ internal sealed class Buildings(BoardRenderer board) : BoardPart(board) {
   /// </summary>
   public static int LevelAt(IMatch match, Vector2I pos) => Construction.TypeAt(match, pos) switch {
     BuildingType.Market or BuildingType.Clathrus or BuildingType.Sanctuary => Math.Max(1, Construction.StarsAt(match, pos)),
-    BuildingType.IceBank => ModelLibrary.BankSize(Economy.IceBankLevel((int)match.Grid[pos].GetCustomData<SiteData>().Frozen)),
+    BuildingType.IceBank => ModelFiles.BankSize(Economy.IceBankLevel((int)match.Grid[pos].GetCustomData<SiteData>().Frozen)),
     _ when Construction.IsTemple(match, pos) => (int)Construction.TempleLevel(match, pos),
     _ => Construction.LevelOf(match, pos),
   };

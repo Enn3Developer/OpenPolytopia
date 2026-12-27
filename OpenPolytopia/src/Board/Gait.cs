@@ -81,7 +81,7 @@ internal sealed record Gait {
 
   /// <summary>How a piece walks. Somebody else's people keep hopping, even under the head of a special edition.</summary>
   public static Gait Of(TroopType type, Edition edition) {
-    if (!edition.IsSpecial || ModelLibrary.UnitFile(type, edition) == ModelLibrary.UnitFile(type)) return Hop;
+    if (!edition.IsSpecial || ModelFiles.OfUnit(type, edition) == ModelFiles.OfUnit(type)) return Hop;
     var gait = OfTribe(edition.Tribe);
     return type switch {
       // One of these machines has legs.

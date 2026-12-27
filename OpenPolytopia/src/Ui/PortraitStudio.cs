@@ -58,13 +58,13 @@ public partial class PortraitStudio : Node {
   public static Texture2D Unit(TroopType type, Edition edition, Color color) =>
     Take($"unit/{type}/{edition.File}/{color.ToHtml()}", models => {
       var figure = models.PlaceUnit(type, edition, color);
-      figure.RotationDegrees = new Vector3(0f, ModelLibrary.IsLongUnit(type) ? 8f : 38f, 0f);
+      figure.RotationDegrees = new Vector3(0f, type.IsLong() ? 8f : 38f, 0f);
       return figure;
     }, -20f);
 
   public static Texture2D Head(Edition edition, Color color) =>
     Take($"head/{edition.File}/{color.ToHtml()}", models => {
-      var head = models["heads/" + edition.File].Place(color);
+      var head = models[ModelFiles.HeadOf(edition)].Place(color);
       head.RotationDegrees = new Vector3(0f, 34f, 0f);
       return head;
     }, -10f);

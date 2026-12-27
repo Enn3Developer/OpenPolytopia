@@ -81,7 +81,7 @@ internal sealed class Diorama {
     if (IsWet(at)) LayFlood(at, color);
     else Lay("terrain/land_" + "abc"[(at.X + at.Y) % 3], Top(at), at.X * 90f, tint: color, material: ground);
     if (!IsWet(at)) LayBeaches(at, Palette.ShoreOf(biome), ground);
-    var file = ModelLibrary.TribeFile(biome);
+    var file = ModelFiles.OfTribe(biome);
     if (At(at) == 'm') Lay($"mountains/{file}_a", Top(at), size: 0.95f);
     var trees = At(at) switch { 'f' or 'k' => _grove, 'b' => _backGrove, 't' => _backGrove[..2], _ => [] };
     for (var i = 0; i < trees.Length; i++)
@@ -134,7 +134,7 @@ internal sealed class Diorama {
   /// <summary>Puts a model on a tile.</summary>
   public Diorama Put(string model, int x, int y, float dx = 0f, float dz = 0f, float yaw = 0f, float size = 0.96f, float up = 0f, Color? tint = null) {
     var at = new Vector2I(x, y);
-    Stand(model.Replace("*", ModelLibrary.TribeFile(_biome(at)), StringComparison.Ordinal), at, new Vector3(dx, up, dz), yaw, size, tint);
+    Stand(model.Replace("*", ModelFiles.OfTribe(_biome(at)), StringComparison.Ordinal), at, new Vector3(dx, up, dz), yaw, size, tint);
     return this;
   }
 
@@ -154,12 +154,8 @@ internal sealed class Diorama {
 
   /// <summary>A building that gets larger with what there is to do, or with the years.</summary>
   public Diorama Work(BuildingType type, int x, int y, int level = 3, float dx = 0f, float dz = 0f, float up = 0f, float size = 0.96f) {
-    var model = ModelLibrary.BuildingFile(type, level);
-    Put(model, x, y, dx, dz, size: size, up: up);
-    foreach (var (name, hub) in _models[model].Sockets) {
-      if (name.StartsWith("sails", StringComparison.Ordinal))
-        Put(ModelLibrary.SailsFor(name, level), x, y, dx + (hub.Origin.X * size), dz + (hub.Origin.Z * size), 45f, size * ModelLibrary.SailSize(hub), up + (hub.Origin.Y * size));
-    }
+    Put(ModelFiles.OfBuilding(type, level), x, y, dx, dz, size: size, up: up);
+    foreach (var (sails, hub, wide) in _models.SailsOn(type, level)) Put(sails, x, y, dx + (hub.X * size), dz + (hub.Z * size), 45f, size * wide, up + (hub.Y * size));
     return this;
   }
 

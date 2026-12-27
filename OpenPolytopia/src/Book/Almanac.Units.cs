@@ -31,7 +31,7 @@ internal sealed partial class Almanac {
     relatives.AddRange(FutureOf(type));
     return new RuleEntry(IdOf(type), Chapter.Units, UnitWords.NameOf(type), unit.Tribe is { } own ? $"{what} of {TribeWords.NameOf(own)}" : what, UnitWords.StoryOf(type)) {
       Measures = measures,
-      Keywords = $"{(ModelLibrary.IsNavalUnit(type) ? "boat ship sea water " : "")}{(unit.Super ? "giant super biggest " : "")}{(unit.Skills.HasSkill(Skill.Fly) ? "flying " : "")}troop soldier",
+      Keywords = $"{(type.Floats() ? "boat ship sea water " : "")}{(unit.Super ? "giant super biggest " : "")}{(unit.Skills.HasSkill(Skill.Fly) ? "flying " : "")}troop soldier",
       Sections = [.. new List<Section?> {
         new("What it can do", [.. UnitWords.SkillsOf(unit).Select(skill => new Fact(skill.Name, skill.Meaning))]),
         new("How to get one", relatives.Count > 0 ? [new Words(origin), new Cards(relatives)] : [new Words(origin)]),

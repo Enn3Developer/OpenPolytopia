@@ -52,7 +52,7 @@ internal sealed partial class PlateMaker {
         foreach (var wonder in book.Wonders.Where(type => book.Buildings[type]!.IsFor(home))) {
           // The two corners on the sides stay free, so that the garden looks like one.
           if (i is 2 or 6) garden.Put("ground/*", i % 3, i++ / 3);
-          garden.Put(Portraits.MonumentFile(wonder)!, i % 3, i++ / 3);
+          garden.Put(ModelFiles.OfBuilding(wonder), i % 3, i++ / 3);
         }
         return garden;
       }

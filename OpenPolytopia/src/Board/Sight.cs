@@ -115,7 +115,7 @@ internal sealed class Sight(BoardRenderer board) : BoardPart(board) {
     }
 
     // Water and ocean.
-    var ship = naval ?? (state.Troops[pos] is var troop && troop.IsValid() && ModelLibrary.IsNavalUnit(troop.Type));
+    var ship = naval ?? (state.Troops[pos] is var troop && troop.IsValid() && troop.Type.Floats());
     top.Y += OverlayRise(state.GetOverlay(pos));
     if (tile.Roads) return top + (ship ? new Vector3(0.24f, 0f, 0.24f) : new Vector3(0f, DECK_Y, 0f));
     if (tile.Building != 0 || tile.Ruin) return top + new Vector3(0.23f, 0f, 0.23f);
@@ -127,5 +127,5 @@ internal sealed class Sight(BoardRenderer board) : BoardPart(board) {
   /// port lie along the pier.
   /// </summary>
   public static float StandingYaw(ClientGameState state, Vector2I pos, TroopType type) =>
-    ModelLibrary.IsNavalUnit(type) && Construction.IsPort(state.Grid[pos]) ? Mathf.DegToRad(PortYaw(state, pos)) : YawTowards(state.FacingAt(pos));
+    type.Floats() && Construction.IsPort(state.Grid[pos]) ? Mathf.DegToRad(PortYaw(state, pos)) : YawTowards(state.FacingAt(pos));
 }

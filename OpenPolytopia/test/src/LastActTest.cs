@@ -92,7 +92,7 @@ public class LastActTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestEveryPieceLiesOnTheBoard() {
-    var types = Enum.GetValues<TroopType>().Where(type => ResourceLoader.Exists($"res://assets/models/{ModelLibrary.UnitFile(type)}.glb")).ToList();
+    var types = Enum.GetValues<TroopType>().Where(type => ResourceLoader.Exists($"res://assets/models/{ModelFiles.OfUnit(type)}.glb")).ToList();
     types.Count.ShouldBeGreaterThan(40);
     var wrong = new List<string>();
     foreach (var type in types) {

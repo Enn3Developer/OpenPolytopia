@@ -30,15 +30,15 @@ internal sealed class Silhouette {
   /// <param name="edition">Whose head it wears, and whose body it has.</param>
   /// <param name="size">How big the model is on the board.</param>
   public Silhouette(ModelLibrary models, TroopType type, Edition edition, float size) {
-    var body = models[ModelLibrary.UnitFile(type, edition)];
+    var body = models[ModelFiles.OfUnit(type, edition)];
     var box = BoxOf(body, Transform3D.Identity);
-    var (stand, half) = (ModelLibrary.IsLongUnit(type) ? _long : _round, box.Size * 0.5f);
-    var foot = ModelLibrary.IsNavalUnit(type) ? new Vector2(half.X * 0.7f, half.Z * 0.7f) : stand;
+    var (stand, half) = (type.IsLong() ? _long : _round, box.Size * 0.5f);
+    var foot = type.Floats() ? new Vector2(half.X * 0.7f, half.Z * 0.7f) : stand;
     void Add(float y, float x, float z, Vector3 middle = default) => _rings.Add(new Ring(new Vector3(middle.X, y, middle.Z) * size, x * size, z * size));
 
     Add(box.Position.Y, foot.X, foot.Y);
-    if (body.Sockets.TryGetValue("head", out var neck)) {
-      var head = BoxOf(models["heads/" + edition.File], neck);
+    if (models.HeadOn(body, edition) is var (hat, neck)) {
+      var head = BoxOf(hat, neck);
       var (middle, wide) = (head.GetCenter(), head.Size * 0.5f);
       Add(neck.Origin.Y * 0.8f, 0.16f, 0.16f);
       Add(middle.Y, wide.X * 0.88f, wide.Z * 0.88f, middle);

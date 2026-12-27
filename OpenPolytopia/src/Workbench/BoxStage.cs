@@ -209,7 +209,7 @@ internal sealed partial class BoxStage : TinyStage {
     /// <summary>Everybody that a tribe can have, in the order in which one gets to know them. A centipede comes without the rest of it.</summary>
     private static TroopType[] Cast(TribeType tribe, bool inFront) {
       var troops = Almanac.Shared.Troops;
-      return [.. Enum.GetValues<TroopType>().Where(type => type != TroopType.Segment && _people.Contains(type) == inFront && troops.IsRegistered(type) && troops.BelongsTo(tribe, type)).OrderBy(ModelLibrary.IsNavalUnit)];
+      return [.. Enum.GetValues<TroopType>().Where(type => type != TroopType.Segment && _people.Contains(type) == inFront && troops.IsRegistered(type) && troops.BelongsTo(tribe, type)).OrderBy(type => type.Floats())];
     }
 
     /// <summary>How far above the table it is.</summary>
@@ -232,7 +232,7 @@ internal sealed partial class BoxStage : TinyStage {
       Node3D Bring(string model) => stage.Bring(model, color);
       (_floor, _lid, _lock, _shackle, _key) = (Bring("table/box_floor"), Bring("table/box_lid"), Bring("table/box_lock"), Bring("table/box_shackle"), Bring("medals/key"));
       for (var i = 0; i < 4; i++) _sides[i] = Bring(i == 0 ? "table/box_front" : "table/box_side");
-      _bust = Bring($"heads/{ModelLibrary.TribeFile(Tribe)}");
+      _bust = Bring($"heads/{ModelFiles.OfTribe(Tribe)}");
       _hang = stage.SocketOf("table/box_front", "lock");
       _figures.Add(new Figure(stage, Spot(-0.42f, 0.10f), 0f, 1.12f, (look, _) => models => models[$"cities/{look.File}_hall"].Place(color)));
       _figures.Add(new Figure(stage, Spot(0.01f, -0.22f), FACING, 1f, (look, which) => models => Stand(models, _back[which % _back.Length], look)));
@@ -243,9 +243,9 @@ internal sealed partial class BoxStage : TinyStage {
 
     /// <summary>A piece on the disc, a bit smaller if it needs more room than there is. Ships stand on their keel.</summary>
     private Node3D Stand(ModelLibrary models, TroopType type, Edition look) {
-      var (piece, box) = (models.PlaceUnit(type, look, color, stand: Crests.StandOf(kit)), models[ModelLibrary.UnitFile(type, look)].Box);
+      var (piece, box) = (models.PlaceUnit(type, look, color, stand: Crests.StandOf(kit)), models[ModelFiles.OfUnit(type, look)].Box);
       var reach = Mathf.Max(Mathf.Max(-box.Position.X, box.End.X), Mathf.Max(-box.Position.Z, box.End.Z));
-      var size = Mathf.Min(1f, (ModelLibrary.IsNavalUnit(type) ? BERTH : ROOM) / reach);
+      var size = Mathf.Min(1f, (type.Floats() ? BERTH : ROOM) / reach);
       piece.Transform = new Transform3D(Basis.FromScale(Vector3.One * size), new Vector3(0f, Mathf.Max(0f, -box.Position.Y) * size, 0f));
       var root = new Node3D();
       root.AddChild(piece);

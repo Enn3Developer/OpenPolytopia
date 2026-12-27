@@ -17,5 +17,5 @@ public readonly record struct Edition(TribeType Tribe, bool IsSpecial = false) {
   public static Edition Of(ReplayPlayerMeta player) => new((TribeType)player.Tribe, player.Kit);
 
   /// <summary>What its head, its hall and its houses are called, and the folder with its bodies.</summary>
-  public string File => ModelLibrary.TribeFile(Tribe) + (IsSpecial ? "_special" : "");
+  public string File => ModelFiles.OfTribe(Tribe) + (IsSpecial ? "_special" : "");
 }

@@ -39,7 +39,7 @@ internal static class Portraits {
   /// <param name="color">Of whom.</param>
   /// <param name="size">The level of whatever gets larger with time, or with what there is to do.</param>
   public static Texture2D Building(BuildingType type, TribeType biome, Color color, int size = 3) {
-    var land = ModelLibrary.TribeFile(biome);
+    var land = ModelFiles.OfTribe(biome);
     return type switch {
       BuildingType.Fruit => PortraitStudio.Model("fruit/" + land, color),
       BuildingType.Hunting => PortraitStudio.Model("animals/" + land, color, 20f),
@@ -49,19 +49,6 @@ internal static class Portraits {
         foreach (var (x, z) in ((float, float)[])[(-0.2f, -0.2f), (0.2f, -0.2f), (-0.2f, 0.2f), (0.2f, 0.2f)]) Put(farm, models["crops/" + land], color, new Vector3(x, 0.03f, z), 0f, 1.05f);
         return farm;
       }),
-      BuildingType.Mine => PortraitStudio.Model("buildings/mine", color),
-      BuildingType.LumberHut => PortraitStudio.Model("buildings/lumber_hut", color),
-      BuildingType.Port => PortraitStudio.Model("buildings/port", color),
-      BuildingType.Windmill => PortraitStudio.Scene($"windmill/{size}/{color.ToHtml()}", models => {
-        var mill = models[ModelLibrary.BuildingFile(type, size)].Place(color);
-        foreach (var (name, hub) in models[ModelLibrary.BuildingFile(type, size)].Sockets) {
-          if (name.StartsWith("sails", StringComparison.Ordinal)) Put(mill, models[ModelLibrary.SailsFor(name, size)], color, hub.Origin, 45f, ModelLibrary.SailSize(hub));
-        }
-        return mill;
-      }),
-      BuildingType.Sawmill or BuildingType.Forge or BuildingType.Market or BuildingType.Sanctuary or BuildingType.Clathrus or BuildingType.IceBank => PortraitStudio.Model(ModelLibrary.BuildingFile(type, size), color),
-      BuildingType.Temple or BuildingType.ForestTemple or BuildingType.MountainTemple or BuildingType.WaterTemple or BuildingType.IceTemple =>
-        PortraitStudio.Model($"{ModelLibrary.BuildingFile(type)}_{Math.Clamp(size, 1, ModelLibrary.TEMPLE_LEVELS)}", color),
       BuildingType.Road => PortraitStudio.Scene("road/" + land, models => {
         var ground = Palette.GroundOf(biome);
         var road = models["terrain/way_hub"].Place(ground);
@@ -79,38 +66,23 @@ internal static class Portraits {
         }
         return tile;
       }),
-      BuildingType.Outpost => PortraitStudio.Model("buildings/outpost", color),
-      BuildingType.Fungi => PortraitStudio.Model("buildings/fungi_3", color),
       BuildingType.Algae => PortraitStudio.Scene("algae/fruit", models => {
         var pond = models["terrain/algae"].Place(color);
         Put(pond, models["fruit/cymanti"], color, new Vector3(0f, 0.02f, 0f), 30f, 1.2f);
         return pond;
       }),
-      BuildingType.Mycelium => PortraitStudio.Model("buildings/mycelium", color),
-      BuildingType.AquaFarm => PortraitStudio.Model("buildings/aqua_farm", color),
-      BuildingType.Atoll => PortraitStudio.Model("buildings/atoll", color),
       BuildingType.Bridge => PortraitStudio.Scene("bridge", models => {
         var bridge = models["terrain/way_bridge_hub"].Place(color);
         foreach (var yaw in (float[])[90f, 270f]) Put(bridge, models["terrain/way_bridge"], color, Vector3.Zero, yaw);
         return bridge;
       }),
-      _ when MonumentFile(type) is { } monument => PortraitStudio.Model(monument, color),
-      _ => PortraitStudio.Model("buildings/ruin", color),
+      _ => PortraitStudio.Scene($"{type}/{size}/{color.ToHtml()}", models => {
+        var work = models[ModelFiles.OfBuilding(type, size)].Place(color);
+        foreach (var (sails, hub, wide) in models.SailsOn(type, size)) Put(work, models[sails], color, hub, 45f, wide);
+        return work;
+      }),
     };
   }
-
-  /// <summary>Model of a monument, or null for everything else.</summary>
-  public static string? MonumentFile(BuildingType type) => type switch {
-    BuildingType.AltarOfPeace => "buildings/altar_of_peace",
-    BuildingType.EmperorsTomb => "buildings/emperors_tomb",
-    BuildingType.EyeOfGod => "buildings/eye_of_god",
-    BuildingType.GateOfPower => "buildings/gate_of_power",
-    BuildingType.GrandBazaar => "buildings/grand_bazaar",
-    BuildingType.ParkOfFortune => "buildings/park_of_fortune",
-    BuildingType.TowerOfWisdom => "buildings/tower_of_wisdom",
-    BuildingType.CultOfCiru => "buildings/cult_of_ciru",
-    _ => null,
-  };
 
   /// <summary>A town of the given level, on its square.</summary>
   public static Texture2D City(Edition people, Color color, int level, bool wall) {
@@ -147,7 +119,7 @@ internal static class Portraits {
 
   /// <summary>A loose tile with its trees, mountain or resource, and whatever covers it.</summary>
   public static Texture2D Terrain(TileKind kind, TribeType biome, int modifier = 0, TileOverlay cover = TileOverlay.None) {
-    var land = ModelLibrary.TribeFile(biome);
+    var land = ModelFiles.OfTribe(biome);
     return PortraitStudio.Scene($"tile/{kind}/{land}/{modifier}/{cover}", models => {
       if (kind is TileKind.Water or TileKind.Ocean) {
         var sea = models["terrain/water"].Place(Colors.White, material: GD.Load<Material>("res://assets/materials/water.tres"));

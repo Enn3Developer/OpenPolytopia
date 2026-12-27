@@ -67,7 +67,7 @@ internal sealed class Markers(BoardRenderer board, Node3D root, Node3D hoverRoot
     if (selectedCity != 0) OutlineTerritory(state, selectedCity);
 
     var selected = selectedTile is { } at && state.IsInside(at) ? state.Troops[at] : default;
-    var naval = selected.IsValid() && ModelLibrary.IsNavalUnit(selected.Type);
+    var naval = selected.IsValid() && selected.Type.Floats();
     var converts = selected.IsValid() && state.Troops[selected.Type].Skills.HasSkill(Skill.Convert);
 
     if (selectedTile is { } sel && state.IsInside(sel)) {

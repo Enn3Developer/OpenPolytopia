@@ -27,7 +27,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
   /// <summary>Everybody that a tribe can have, as the files are called. Those of the ground and the ones that explore count too.</summary>
   private static List<string> CastOf(TribeType tribe) {
     var troops = Almanac.Shared.Troops;
-    var bodies = Enum.GetValues<TroopType>().Where(type => troops.IsRegistered(type) && troops.BelongsTo(tribe, type)).Select(type => ModelLibrary.UnitFile(type)).Append("units/explorer");
+    var bodies = Enum.GetValues<TroopType>().Where(type => troops.IsRegistered(type) && troops.BelongsTo(tribe, type)).Select(type => ModelFiles.OfUnit(type)).Append("units/explorer");
     // Its rings and its tail are pieces of their own.
     return [.. tribe == TribeType.Cymanti ? bodies.Concat(["units/link", "units/tail"]) : bodies];
   }
@@ -36,14 +36,14 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
   public void TestEveryBoxHasAWholeCastInIt() {
     var missing = new List<string>();
     foreach (var tribe in _tribes) {
-      var (usual, special, file) = ((Edition)tribe, new Edition(tribe, true), ModelLibrary.TribeFile(tribe));
+      var (usual, special, file) = ((Edition)tribe, new Edition(tribe, true), ModelFiles.OfTribe(tribe));
       (usual.File, special.File).ShouldBe((file, file + "_special"));
       missing.AddRange(((string[])[$"heads/{special.File}", $"cities/{special.File}_hall", $"cities/{special.File}_house"]).Where(model => !ResourceLoader.Exists($"res://assets/models/{model}.glb")));
       var cast = CastOf(tribe);
       cast.Count.ShouldBeGreaterThan(17, $"{tribe}");
       foreach (var body in cast) {
-        ModelLibrary.BodyFile(body, usual).ShouldBe(body);
-        if (ModelLibrary.BodyFile(body, special) == body) missing.Add($"{body} of {tribe}");
+        ModelFiles.OfBody(body, usual).ShouldBe(body);
+        if (ModelFiles.OfBody(body, special) == body) missing.Add($"{body} of {tribe}");
       }
     }
     missing.ShouldBeEmpty();
@@ -82,7 +82,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
       if (!good) wrong.Add(what);
     }
     foreach (var tribe in _tribes) {
-      var (file, special) = (ModelLibrary.TribeFile(tribe), new Edition(tribe, true));
+      var (file, special) = (ModelFiles.OfTribe(tribe), new Edition(tribe, true));
       foreach (var (part, most, wide) in ((string, int, float)[])[($"heads/{file}", 3600, 0f), ($"cities/{file}_hall", 6200, 0.235f), ($"cities/{file}_house", 1700, 0.131f)]) {
         var name = part.Insert(part.IndexOf('/') + 1 + file.Length, "_special");
         var (before, model) = (_models[part], _models[name]);
@@ -101,7 +101,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
         return (dyed + (Study(head).Dyed * neck.Basis.Scale.X * neck.Basis.Scale.X), triangles, box.Merge(Around(head, neck)), Mathf.Max(height, neck.Origin.Y + (head.Height * neck.Basis.Scale.Y)));
       }
       foreach (var body in CastOf(tribe)) {
-        var name = ModelLibrary.BodyFile(body, special);
+        var name = ModelFiles.OfBody(body, special);
         if (name == body) continue;
         var (old, now) = (Whole(body, tribe), Whole(name, special));
         Check(now.Dyed > old.Dyed * 0.45f || old.Dyed < 0.004f, $"{name}: too little of the color of its owner");
@@ -117,9 +117,9 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
   public void TestWhoeverChangesSidesStaysWhoTheyWere() {
     var geese = new Edition(TribeType.Imperius, true);
     // Nobody has ever told a story about geese with tentacles.
-    ModelLibrary.UnitFile(TroopType.Jelly, geese).ShouldBe("units/jelly");
-    ModelLibrary.UnitFile(TroopType.Polytaur, geese).ShouldBe("units/polytaur");
-    ModelLibrary.UnitFile(TroopType.Warrior, geese).ShouldBe("units/imperius_special/warrior");
+    ModelFiles.OfUnit(TroopType.Jelly, geese).ShouldBe("units/jelly");
+    ModelFiles.OfUnit(TroopType.Polytaur, geese).ShouldBe("units/polytaur");
+    ModelFiles.OfUnit(TroopType.Warrior, geese).ShouldBe("units/imperius_special/warrior");
     var figure = _models.PlaceUnit(TroopType.Polytaur, geese, Colors.Blue);
     var head = _models["heads/imperius_special"].Parts[0].Mesh;
     All<MeshInstance3D>(figure).ShouldContain(mesh => mesh.Mesh == head, "Under another head");
