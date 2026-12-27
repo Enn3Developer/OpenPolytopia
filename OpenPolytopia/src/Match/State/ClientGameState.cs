@@ -165,7 +165,14 @@ public sealed class ClientGameState : IMatch {
 
   // Players ------------------------------------------------------------------------------------------------------------------------------
 
-  public GamePlayerData? GetPlayer(uint playerId) => playerId == 0 ? null : _players.Find(player => player.PlayerId == playerId);
+  public GamePlayerData? GetPlayer(uint playerId) {
+    if (playerId == 0) return null;
+    // Every tile and every piece asks this again and again. A loop leaves nothing behind that somebody has to clean up.
+    foreach (var player in _players) {
+      if (player.PlayerId == playerId) return player;
+    }
+    return null;
+  }
 
   public bool AreTeammates(uint a, uint b) => a != b && GetPlayer(a) is { TeamId: > 0 } one && GetPlayer(b)?.TeamId == one.TeamId;
   public bool AreAllies(uint a, uint b) => a == b || AreTeammates(a, b) || AreAtPeace(a, b);
