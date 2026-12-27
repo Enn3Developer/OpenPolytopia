@@ -158,15 +158,15 @@ public class RulebookTest(Node testScene) : TestClass(testScene) {
   public void TestLessonsKnowTheRules() {
     static string Rule(Type rules, string name) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{rules.GetField(name, BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static)!.GetRawConstantValue()}");
     static void Says(string lesson, string words) => string.Join("\n", TextsOf(Book[lesson]!)).ShouldContain(words, customMessage: $"The rules have changed, and {lesson} doesn't know");
-    Says(Lessons.TRAINING, $"{Rule(typeof(TileActions), "HEAL_AT_HOME")} on your land, {Rule(typeof(TileActions), "HEAL_AWAY")} anywhere else");
+    Says(Lessons.TRAINING, $"{Rule(typeof(TileActions), "HEAL_AT_HOME")} health inside your borders, {Rule(typeof(TileActions), "HEAL_AWAY")} anywhere else");
     Says(Lessons.FIGHTING, $"×{Rule(typeof(Combat), "TERRAIN_BONUS")}");
     Says(Lessons.FIGHTING, $"×{Rule(typeof(Combat), "WALL_BONUS")}");
-    Says(Lessons.FOG, $"whoever finds them first gets {Points.StarsForMeeting(0)}✪, up to {Points.StarsForMeeting(99_999)}✪");
-    Says(Lessons.PEACE, $"for {Rule(typeof(Economy), "FIRST_EMBASSY")}✪, and {Rule(typeof(Economy), "NEXT_EMBASSY")} more for every one you already have");
+    Says(Lessons.FOG, $"meet one first for {Points.StarsForMeeting(0)}✪, or up to {Points.StarsForMeeting(99_999)}✪");
+    Says(Lessons.PEACE, $"costs {Rule(typeof(Economy), "FIRST_EMBASSY")}✪ plus {Rule(typeof(Economy), "NEXT_EMBASSY")}✪ for each embassy you already have");
     Says("land/Ruin", $"{Rule(typeof(TileActions), "RUIN_STARS")} of them");
     Rule(typeof(Common.Gameplay.Game), "RUIN_POPULATION").ShouldBe("3", "The page of the ruins says three");
     Says("building/Market", $"up to {Rule(typeof(Economy), "MAX_MARKET_STARS")}✪");
-    Says("building/IceBank", $"{Rule(typeof(Economy), "STARS_PER_ICE_LEVEL")}✪ every turn for every {Rule(typeof(Economy), "TILES_PER_ICE_LEVEL")} frozen tiles on the map");
+    Says("building/IceBank", $"{Rule(typeof(Economy), "STARS_PER_ICE_LEVEL")}✪ per turn for every {Rule(typeof(Economy), "TILES_PER_ICE_LEVEL")} frozen tiles on the map");
     new CityData { Level = 3, Population = -2 }.Stars.ShouldBe(1, "The page about growing says one coin less for everybody who is missing");
     Says("building/Fungi", $"up to {Rule(typeof(Construction), "FUNGI_LEVELS")}, or {Construction.FUNGI_LEVELS + 1} with Recycling");
     Rule(typeof(Combat), "MAX_REBELS").ShouldBe("5", "The pages of the rebels say up to five");
