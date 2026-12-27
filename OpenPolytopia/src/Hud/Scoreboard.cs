@@ -94,7 +94,7 @@ internal sealed partial class Scoreboard : SidePanel {
       Offer("Decline", "SmallButton", DiplomacyAction.DeclinePeace);
     }
     else if (state.CanOfferPeace(id)) Offer("Offer Peace", "SmallButton", DiplomacyAction.OfferPeace);
-    if (state.CanEstablishEmbassy(id)) Offer($"Embassy ({state.EmbassyCost}✪)", "SmallButton", DiplomacyAction.EstablishEmbassy);
+    if (state.CanEstablishEmbassy(id)) Offer($"Embassy ({state.EmbassyCost()}✪)", "SmallButton", DiplomacyAction.EstablishEmbassy);
     if (state.CanBreakPeace(id)) Offer("Break Peace", "SmallDangerButton", DiplomacyAction.BreakPeace);
     return row;
   }

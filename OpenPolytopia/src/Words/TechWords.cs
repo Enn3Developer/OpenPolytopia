@@ -90,34 +90,28 @@ internal static class TechWords {
   public static string NameOf(string id) => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(string.Join(' ', id.Split(['_', '-', ' '], StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant());
   public static string StoryOf(string id) => _stories.GetValueOrDefault(id, "");
 
-  public static TechGifts GiftsOf(string techId, TribeType tribe, TechTreeDefinition tree, BuildingCatalog buildings, TroopManager troops) {
+  /// <summary>Everything that a technology gives to a tribe.</summary>
+  /// <param name="techId">Which one.</param>
+  /// <param name="tribe">To whom.</param>
+  /// <param name="tree">The tree of that tribe: what the others learn somewhere may have another name there.</param>
+  public static TechGifts GiftsOf(string techId, TribeType tribe, TechTreeDefinition tree) {
+    var (troops, buildings) = (GameData.Current.Troops, GameData.Current.Buildings);
     bool Gives(string? requiredTech) => requiredTech != null && tree.Resolve(requiredTech) == techId;
-    var units = new List<(TroopType, Troop, uint)>();
-    foreach (var type in Enum.GetValues<TroopType>()) {
-      if (!troops.IsRegistered(type) || !troops.BelongsTo(tribe, type) || !Gives(troops[type].RequiredTech)) continue;
-      // Some ships are never trained: another one becomes them, for a price.
-      var troop = troops[type];
-      if (troop.Cost > 0) units.Add((type, troop, troop.Cost));
-      else if (troop.UpgradeCost > 0 && buildings[BuildingType.Port]?.IsFor(tribe) == true) units.Add((type, troop, troop.UpgradeCost));
-    }
-    var works = new List<(BuildingType, Building)>();
-    foreach (var type in Enum.GetValues<BuildingType>()) {
-      if (buildings[type] is { } building && building.IsFor(tribe) && Gives(building.TechFor(tribe))) works.Add((type, building));
-    }
-    var words = new List<string>();
-    foreach (var (tech, gift, only, notFor) in _techGifts) {
-      if (Gives(tech) && (only == null || only == tribe) && Array.IndexOf(notFor, tribe) < 0) words.Add(gift);
-    }
-    return new TechGifts(units, works, words);
+    // Some ships are never trained: another one becomes them, for a price.
+    var hasPorts = buildings[BuildingType.Port]?.IsFor(tribe) == true;
+    var units = Enum.GetValues<TroopType>().Where(type => troops.BelongsTo(tribe, type) && Gives(troops[type].RequiredTech))
+      .Select(type => (Type: type, Troop: troops[type], Cost: troops[type].Cost > 0 ? troops[type].Cost : hasPorts ? troops[type].UpgradeCost : 0)).Where(unit => unit.Cost > 0);
+    var works = Enum.GetValues<BuildingType>().Where(type => buildings[type] is { } building && building.IsFor(tribe) && Gives(building.TechFor(tribe))).Select(type => (type, buildings[type]!));
+    var words = _techGifts.Where(gift => Gives(gift.Tech) && (gift.Tribe == null || gift.Tribe == tribe) && Array.IndexOf(gift.NotFor, tribe) < 0).Select(gift => gift.Gift);
+    return new TechGifts([.. units], [.. works], [.. words]);
   }
 
-  /// <summary>Everything a technology gives to a tribe, in a line.</summary>
-  public static string GiftsInWords(string techId, TribeType tribe, TechTreeDefinition tree, BuildingCatalog buildings, TroopManager troops) {
-    var gifts = GiftsOf(techId, tribe, tree, buildings, troops);
-    var all = new List<string>();
-    foreach (var (type, _, cost) in gifts.Units) all.Add($"{UnitWords.NameOf(type)} ({cost}✪)");
-    foreach (var (type, building) in gifts.Works) all.Add($"{BuildingWords.NameOf(type)} ({building.Cost}✪)");
-    all.AddRange(gifts.Words);
+  /// <summary>The same in a line.</summary>
+  public static string GiftsInWords(string techId, TribeType tribe, TechTreeDefinition tree) {
+    var gifts = GiftsOf(techId, tribe, tree);
+    List<string> all = [
+      .. gifts.Units.Select(unit => $"{UnitWords.NameOf(unit.Type)} ({unit.Cost}✪)"), .. gifts.Works.Select(work => $"{BuildingWords.NameOf(work.Type)} ({work.Building.Cost}✪)"), .. gifts.Words,
+    ];
     return all.Count > 0 ? string.Join(" · ", all) : "Opens the way to what comes next";
   }
 }

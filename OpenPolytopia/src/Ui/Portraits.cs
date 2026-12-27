@@ -7,23 +7,16 @@ using OpenPolytopia.Common.Gameplay;
 
 /// <summary>Which picture stands for which building, resource or tile.</summary>
 internal static class Portraits {
-  private static readonly TroopType[] _pieces = Enum.GetValues<TroopType>();
-  private static readonly BuildingType[] _works = Enum.GetValues<BuildingType>();
-
   /// <summary>The first thing a technology gives: a piece, something to build, or the land it opens.</summary>
   public static Texture2D Tech(string id, ClientGameState state, Edition edition, Color color) {
     var (tribe, tree) = (edition.Tribe, state.TechTreeOf(state.MyPlayerId).Definition);
     if (id == tree.Resolve(TechIds.CLIMBING)) return Terrain(TileKind.Mountain, tribe);
     if (tribe == TribeType.Elyrion && id == TechIds.FOREST_MAGIC) return PortraitStudio.Unit(TroopType.Polytaur, edition, color);
-    var hasPorts = state.Buildings[BuildingType.Port]?.IsFor(tribe) == true;
-    foreach (var type in _pieces) {
-      if (!state.Troops.IsRegistered(type) || !state.Troops.BelongsTo(tribe, type) || state.Troops[type] is not { RequiredTech: { } tech } troop) continue;
-      if ((troop.Cost > 0 || (troop.UpgradeCost > 0 && hasPorts)) && tree.Resolve(tech) == id) return PortraitStudio.Unit(type, edition, color);
-    }
-    foreach (var type in _works) {
-      if (state.Buildings[type] is { } work && work.IsFor(tribe) && work.TechFor(tribe) is { } tech && tree.Resolve(tech) == id) return Building(type, tribe, color);
-    }
-    return Craft(tree.OriginalOf(id), tribe, color);
+    return TechWords.GiftsOf(id, tribe, tree) switch {
+      { Units: [var unit, ..] } => PortraitStudio.Unit(unit.Type, edition, color),
+      { Works: [var work, ..] } => Building(work.Type, tribe, color),
+      _ => Craft(tree.OriginalOf(id), tribe, color),
+    };
   }
 
   /// <summary>What stands for a technology that gives nothing to train and nothing to build.</summary>

@@ -23,7 +23,7 @@ internal sealed partial class Almanac {
 
   private readonly Dictionary<string, RuleEntry> _entries = [];
   private readonly Dictionary<TribeType, TechTreeDefinition> _trees = [];
-  private readonly TribeCatalog _tribes = GameData.Current.Tribes;
+  private readonly GameData _data = GameData.Current;
   /// <summary>In the order of the window where they are chosen.</summary>
   private readonly TribeType[] _tribeTypes;
   /// <summary>A match with nobody in it, for the rules that ask for one.</summary>
@@ -32,16 +32,16 @@ internal sealed partial class Almanac {
   /// <summary>The one that everybody reads: it takes a moment to write.</summary>
   public static Almanac Shared => _shared ??= new Almanac();
 
-  public TroopManager Troops => _table.Troops;
-  public BuildingCatalog Buildings => _table.Buildings;
+  public TroopCatalog Troops => _data.Troops;
+  public BuildingCatalog Buildings => _data.Buildings;
   /// <summary>In the order of the book.</summary>
   public IReadOnlyList<RuleEntry> Entries { get; }
 
   public RuleEntry? this[string id] => _entries.GetValueOrDefault(id);
 
   public Almanac() {
-    _tribeTypes = [.. _tribes.Types];
-    foreach (var tribe in _tribeTypes) _trees[tribe] = _table.TechTreeDefinition.ForTribe(_tribes[tribe]);
+    _tribeTypes = [.. _data.Tribes.Types];
+    foreach (var tribe in _tribeTypes) _trees[tribe] = _data.TechTree.ForTribe(_data.Tribes[tribe]);
     Entries = [.. Lessons.All(this), .. WriteUnits(), .. WriteBuildings(), .. WriteLand(), .. WriteTechs(), .. WriteTribes()];
     foreach (var entry in Entries) _entries.Add(entry.Id, entry);
   }
@@ -56,8 +56,8 @@ internal sealed partial class Almanac {
 
   public IEnumerable<RuleEntry> In(Chapter chapter) => Entries.Where(entry => entry.Chapter == chapter);
 
-  public Tribe? DataOf(TribeType tribe) => _tribes[tribe];
-  public TechTreeDefinition TreeOf(TribeType? tribe) => tribe is { } own ? _trees[own] : _table.TechTreeDefinition;
+  public Tribe? DataOf(TribeType tribe) => _data.Tribes[tribe];
+  public TechTreeDefinition TreeOf(TribeType? tribe) => tribe is { } own ? _trees[own] : _data.TechTree;
 
   /// <summary>What a technology costs to whoever owns some cities.</summary>
   public uint PriceOf(string tech, TribeType? tribe, uint cities) => new TechTree(TreeOf(tribe)).ComputeCost(tech, cities) ?? 0;

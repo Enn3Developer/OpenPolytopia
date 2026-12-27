@@ -45,7 +45,7 @@ public class RulebookTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestEverythingInTheGameHasAnEntry() {
-    foreach (var type in Enum.GetValues<TroopType>().Where(Book.Troops.IsRegistered)) {
+    foreach (var type in Enum.GetValues<TroopType>().Where(Book.Troops.Contains)) {
       var entry = Book[Almanac.IdOf(type)].ShouldNotBeNull($"Nobody has written about {type}");
       var unit = Book.Troops[type];
       entry.Name.ShouldBe(UnitWords.NameOf(type));
@@ -145,7 +145,7 @@ public class RulebookTest(Node testScene) : TestClass(testScene) {
     duels.Of(TroopType.Defender).Good.ShouldContain(TroopType.Warrior);
     duels.Of(TroopType.Warrior).Bad.ShouldContain(TroopType.Defender);
     duels.Of(TroopType.Giant).Bad.ShouldBeEmpty();
-    foreach (var type in Enum.GetValues<TroopType>().Where(Book.Troops.IsRegistered)) {
+    foreach (var type in Enum.GetValues<TroopType>().Where(Book.Troops.Contains)) {
       var (good, bad) = duels.Of(type);
       // Whoever talks enemies over could win or lose with everybody: the page shows who is worth the risk, and who isn't.
       good.Take(Versus.MOST).Intersect(bad.Take(Versus.MOST)).ShouldBeEmpty($"{type} can't be both");

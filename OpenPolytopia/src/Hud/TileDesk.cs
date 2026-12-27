@@ -156,7 +156,7 @@ internal sealed partial class TileDesk : HBoxContainer {
         var name = state.GetCityAt(pos) is { Owner: 0 } ? "Capture Village" : "Capture City";
         cards.Add(hand.Captures
           ? new ActionCard(name, Portraits.Tile(state, pos), width, _prizeGround, () => table.CapturePressed?.Invoke(pos), special: true)
-          : new ActionCard(name, Portraits.Tile(state, pos), width, _prizeGround, null, "The unit has just arrived").Says("Next turn"));
+          : new ActionCard(name, Portraits.Tile(state, pos), width, _prizeGround, null, "The unit has just arrived").Says(ActionWords.NEXT_TURN));
       }
       foreach (var option in hand.Actions) cards.Add(Action(option));
       foreach (var option in hand.Builds) cards.Add(Build(option));
@@ -193,7 +193,7 @@ internal sealed partial class TileDesk : HBoxContainer {
       var unit = state.Troops[pos].IsValid() ? state.UnitNameAt(pos) : "";
       var card = new ActionCard(option.Name, Picture(kind), width, isPrize ? _prizeGround : UiTheme.PaperShade,
         option.Available ? () => table.ActionPressed?.Invoke(pos, option, unit) : null, tooltip, special: isPrize && option.Available);
-      if (option.Later) card.Says("Next turn");
+      if (option.Later) card.Says(ActionWords.NEXT_TURN);
       return card.Costs(option.Cost).Earns(option.StarsGained);
     }
 

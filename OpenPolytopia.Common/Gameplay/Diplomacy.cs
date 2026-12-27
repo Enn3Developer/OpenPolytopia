@@ -90,16 +90,17 @@ public sealed class Diplomacy {
   /// <summary>What a player gets out of it every turn.</summary>
   public int IncomeOf(int player) {
     if (Find(player) is not { Alive: true }) return 0;
-    var income = 0;
-    foreach (var (from, to) in _embassies) {
-      if ((from == player || to == player) && Find(from == player ? to : from) is { Alive: true })
-        income += StateOf(from, to) == DiplomacyState.Peace ? EMBASSY_OF_FRIENDS : EMBASSY;
-    }
-    foreach (var other in _players) {
-      if (other.Alive && StateOf(player, other.Id) == DiplomacyState.Peace) income += PEACE;
-    }
-    return income;
+    var embassies = _embassies.Where(embassy => (embassy.From == player || embassy.To == player) &&
+      Find(embassy.From == player ? embassy.To : embassy.From) is { Alive: true });
+    return WorthOf(embassies.Select(embassy => StateOf(embassy.From, embassy.To) == DiplomacyState.Peace),
+      _players.Count(other => other.Alive && StateOf(player, other.Id) == DiplomacyState.Peace));
   }
+
+  /// <summary>What treaties bring in every turn, whoever keeps the books.</summary>
+  /// <param name="embassies">Whether they are friends, for every embassy that one of them has at the other's.</param>
+  /// <param name="friends">With how many somebody is at peace.</param>
+  public static int WorthOf(IEnumerable<bool> embassies, int friends) =>
+    embassies.Sum(areFriends => areFriends ? EMBASSY_OF_FRIENDS : EMBASSY) + (friends * PEACE);
 
   /// <summary>What it costs to do something; only embassies cost anything.</summary>
   public int CostOf(PlayerState actor, DiplomacyAction action) =>

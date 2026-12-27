@@ -75,7 +75,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
 
     var reachable = state.GetReachableTiles(capital.Value);
     reachable.ShouldNotBeEmpty();
-    state.HasUnactedUnits().ShouldBeTrue();
+    state.UnactedUnitCount.ShouldBeGreaterThan(0);
 
     var techs = state.GetTechTreeForMe();
     techs.Count.ShouldBe(25);
@@ -541,7 +541,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     techs.Any(t => t.Id == "hunting").ShouldBeFalse();
 
     // Verify Next Unit deterministic cycling across all unacted units
-    state.HasUnactedUnits().ShouldBeTrue();
+    state.UnactedUnitCount.ShouldBeGreaterThan(0);
     var first = state.FindNextUnactedUnit(null);
     first.ShouldBe(unitOne);
     var second = state.FindNextUnactedUnit(first);
@@ -720,7 +720,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     elyrionState.CanUnitAct(trappedPos).ShouldBeFalse();
     elyrionState.CanUnitAct(freeUnitPos).ShouldBeTrue();
     elyrionState.UnactedUnitCount.ShouldBe(1);
-    elyrionState.HasUnactedUnits().ShouldBeTrue();
+    elyrionState.UnactedUnitCount.ShouldBeGreaterThan(0);
     elyrionState.FindNextUnactedUnit(null).ShouldBe(freeUnitPos);
 
     var oceanOptions = elyrionState.GetBuildOptions(emptyOceanPos);

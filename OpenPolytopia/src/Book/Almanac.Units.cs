@@ -11,7 +11,7 @@ internal sealed partial class Almanac {
   private readonly Duels _duels = new();
 
   /// <summary>Units that everybody can have, on land and at sea, then the ones of a single tribe.</summary>
-  public IEnumerable<TroopType> UnitsOf(TribeType? tribe) => _troopTypes.Where(type => Troops.IsRegistered(type) && Troops[type].Tribe == tribe);
+  public IEnumerable<TroopType> UnitsOf(TribeType? tribe) => _troopTypes.Where(type => Troops.Contains(type) && Troops[type].Tribe == tribe);
 
   private bool IsShip(TroopType type) => Troops[type].Skills.HasSkill(Skill.Carry);
 
@@ -47,7 +47,7 @@ internal sealed partial class Almanac {
     var needs = unit.RequiredTech is { } tech ? ToTech(tech, unit.Tribe) : (Link?)null;
     var lesson = needs is { } first ? $", once you know {TechWords.NameOf(first.Id.Split('/')[1])}" : ", and there is nothing to learn first";
     List<Link> links = needs is { } known ? [known] : [];
-    TroopType? Which(Func<Troop, bool> does) => _troopTypes.Where(other => Troops.IsRegistered(other) && does(Troops[other])).Cast<TroopType?>().FirstOrDefault();
+    TroopType? Which(Func<Troop, bool> does) => _troopTypes.Where(other => Troops.Contains(other) && does(Troops[other])).Cast<TroopType?>().FirstOrDefault();
     string One(TroopType other) => Capital(A(UnitWords.NameOf(other)));
 
     if (unit.Cost > 0) return ($"{(unit.Skills.HasSkill(Skill.Water) ? "Cities by the water train it" : "Cities train it")} for {unit.Cost}✪{lesson}.", links);
@@ -72,7 +72,7 @@ internal sealed partial class Almanac {
   private List<TroopType> AgentsOf(TroopType rebel) {
     Skill? way = rebel switch { TroopType.InsectEgg => Skill.Fly, TroopType.MermaidDagger => Skill.Amphibious, _ => null };
     if (way == null && rebel is not (TroopType.Dagger or TroopType.Pirate)) return [];
-    return [.. _troopTypes.Where(type => Troops.IsRegistered(type) && !IsShip(type) && Troops[type].Skills is var skills && skills.HasSkill(Skill.Infiltrate) &&
+    return [.. _troopTypes.Where(type => Troops.Contains(type) && !IsShip(type) && Troops[type].Skills is var skills && skills.HasSkill(Skill.Infiltrate) &&
       (way is { } own ? skills.HasSkill(own) : !skills.HasSkill(Skill.Fly) && !skills.HasSkill(Skill.Amphibious)))];
   }
 
@@ -91,7 +91,7 @@ internal sealed partial class Almanac {
     if (unit.BoardsAs is { } ship) yield return new Link(IdOf(ship), "On board");
     if (unit.Skills.HasSkill(Skill.Eat)) yield return new Link(IdOf(TroopType.Segment), "After a meal");
     foreach (var other in _troopTypes) {
-      if (!Troops.IsRegistered(other)) continue;
+      if (!Troops.Contains(other)) continue;
       if (type == TroopType.Raft && Troops[other].UpgradeCost > 0) yield return new Link(IdOf(other), $"For {Troops[other].UpgradeCost}✪");
       if (unit.Skills.HasSkill(Skill.Infiltrate) && AgentsOf(other).Exists(agent => agent == type || Troops[agent].BoardsAs == type)) yield return new Link(IdOf(other), "After a revolt");
     }

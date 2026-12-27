@@ -97,7 +97,7 @@ internal sealed class Commander {
     Give($"{action} with {other}", new DiplomacyActionPacket { TargetPlayerId = other, Action = (byte)action }, () => GameActionResult.Ok);
 
   /// <param name="isSure">Whether that's what they want although somebody could still do something.</param>
-  public void EndTurn(bool isSure) => Give(END_OF_TURN, new EndTurnPacket(), () => isSure || !_state.HasUnactedUnits() ? GameActionResult.Ok : GameActionResult.NothingToDo);
+  public void EndTurn(bool isSure) => Give(END_OF_TURN, new EndTurnPacket(), () => isSure || _state.UnactedUnitCount == 0 ? GameActionResult.Ok : GameActionResult.NothingToDo);
 
   /// <summary>Asks a unit to do something. It has to be the same one when the time comes: somebody else may have taken its place.</summary>
   private void Command(Vector2I unit, Vector2I? target, IOrder order, Func<GameActionResult> check) {

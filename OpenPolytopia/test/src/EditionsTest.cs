@@ -25,7 +25,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
   /// <summary>Everybody that a tribe can have, as the files are called. Those of the ground and the ones that explore count too.</summary>
   private static List<string> CastOf(TribeType tribe) {
     var troops = Almanac.Shared.Troops;
-    var bodies = Enum.GetValues<TroopType>().Where(type => troops.IsRegistered(type) && troops.BelongsTo(tribe, type)).Select(type => ModelFiles.OfUnit(type)).Append("units/explorer");
+    var bodies = Enum.GetValues<TroopType>().Where(type => troops.Contains(type) && troops.BelongsTo(tribe, type)).Select(type => ModelFiles.OfUnit(type)).Append("units/explorer");
     // Its rings and its tail are pieces of their own.
     return [.. tribe == TribeType.Cymanti ? bodies.Concat(["units/link", "units/tail"]) : bodies];
   }
@@ -208,7 +208,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
         if (box.State == BoxState.Open) seen.UnionWith(box.Standing);
       }
       var troops = Almanac.Shared.Troops;
-      seen.ShouldBe(Enum.GetValues<TroopType>().Where(type => type != TroopType.Segment && troops.IsRegistered(type) && troops.BelongsTo(tribe, type)), ignoreOrder: true, $"{tribe}");
+      seen.ShouldBe(Enum.GetValues<TroopType>().Where(type => type != TroopType.Segment && troops.Contains(type) && troops.BelongsTo(tribe, type)), ignoreOrder: true, $"{tribe}");
       box.ShowsTheFirst.ShouldBeTrue("The first ones are back");
 
       // After that whoever knocks sees the next two, and after the last ones it begins again.

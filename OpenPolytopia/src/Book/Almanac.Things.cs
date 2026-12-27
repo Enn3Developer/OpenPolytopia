@@ -289,7 +289,7 @@ internal sealed partial class Almanac {
     new(IdOf(land), Chapter.Land, NameOf(land), kind, story) { Keywords = keywords, Sections = sections };
 
   private RuleEntry Resource(Land land, string story, Func<Tribe, float> rate, Link[] uses) {
-    var lovers = _tribeTypes.Where(tribe => _tribes[tribe] is not null).OrderByDescending(tribe => rate(_tribes[tribe]!)).TakeWhile(tribe => rate(_tribes[tribe]!) >= PLENTY).Take(MOST_TRIBES);
+    var lovers = _tribeTypes.Where(tribe => _data.Tribes[tribe] is not null).OrderByDescending(tribe => rate(_data.Tribes[tribe]!)).TakeWhile(tribe => rate(_data.Tribes[tribe]!) >= PLENTY).Take(MOST_TRIBES);
     return Write(land, "Resource", story, "resource harvest people", new Section("What to do with it", new Cards(uses)), new Section("Who has more of it", new Cards([.. lovers.Select(tribe => new Link(IdOf(tribe)))], Small: true)));
   }
 

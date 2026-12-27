@@ -112,6 +112,10 @@ internal static class UnitWords {
   /// <summary>The skills of a unit with their meaning, in the order of the rule book.</summary>
   public static IEnumerable<(string Name, string Meaning)> SkillsOf(Troop troop) => _skills.Where(skill => troop.Skills.HasSkill(skill.Skill)).Select(skill => (skill.Name, skill.Meaning));
 
+  /// <summary>Who rises up in a city when an agent gets there: it depends on whether the agent flies, or swims.</summary>
+  public static string RebelsOf(Troop agent) =>
+    agent.Skills.HasSkill(Skill.Fly) ? "Insect Eggs" : agent.Skills.HasSkill(Skill.Amphibious) ? "Mermaid Daggers" : agent.Skills.HasSkill(Skill.Water) ? "Pirates" : "Daggers";
+
   /// <summary>The numbers of a unit, spelled out.</summary>
   public static string NumbersOf(Troop troop) => $"Attack {Phrases.Number(troop.Attack)}, defense {Phrases.Number(troop.Defense)}, movement {troop.Movement}, range {troop.Range}";
 }

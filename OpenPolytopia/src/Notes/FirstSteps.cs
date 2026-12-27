@@ -78,7 +78,7 @@ internal sealed class FirstSteps(Steps done = Steps.None) {
     state.Troops.Troops().Where(unit => unit.Troop.Player == state.MyPlayerId).Select(unit => state.Grid.IndexToGridPosition(unit.Index));
 
   private static List<(uint Id, Vector2I Place, CityData City)> CitiesOf(ClientGameState state) => [..
-    ((IMatch)state).CityIdsOf((int)state.MyPlayerId).Select(id => (Id: id, Place: ((IMatch)state).FindCityPosition(id), City: state.GetCityById(id)))
+    ((IMatch)state).CityIdsOf((int)state.MyPlayerId).Select(id => (Id: id, Place: ((IMatch)state).FindCityPosition(id), City: ((IMatch)state).FindCity(id)))
       .Where(city => city is { Place: not null, City: not null }).Select(city => (city.Id, city.Place!.Value, city.City!.Value))];
 
   private void Learn(ClientGameState state) {
@@ -181,7 +181,7 @@ internal sealed class FirstSteps(Steps done = Steps.None) {
   }
 
   private Hint? EndTurn(ClientGameState state) {
-    if (!Needs(Steps.EndTurn) || state.HasUnactedUnits()) return null;
+    if (!Needs(Steps.EndTurn) || state.UnactedUnitCount > 0) return null;
     return new Hint(Steps.EndTurn, UnitsOf(state).Where(state.CanCaptureLater).Take(1).ToList() is [var guest]
       ? $"Your {NameOf(state, guest)} needs a night in the village before it can take it. Pass the turn on."
       : "Nobody has anything left to do. Pass the turn on: it comes back, and with more coins.", Spot.EndTurn);

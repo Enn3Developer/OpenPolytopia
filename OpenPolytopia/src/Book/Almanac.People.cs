@@ -16,7 +16,7 @@ internal sealed partial class Almanac {
   public IReadOnlyList<string> Branch(BranchType branch, TribeType? tribe = null) => TreeOf(tribe)[branch];
 
   /// <summary>The ones that only a tribe learns, each with the one that it takes the place of.</summary>
-  public IEnumerable<(string Id, string Replaces)> OwnTechs(TribeType tribe) => (_tribes[tribe]?.TechOverrides ?? []).Select(own => (own.Id, own.Replaces));
+  public IEnumerable<(string Id, string Replaces)> OwnTechs(TribeType tribe) => (_data.Tribes[tribe]?.TechOverrides ?? []).Select(own => (own.Id, own.Replaces));
 
   private IEnumerable<RuleEntry> WriteTechs() =>
     _branchTypes.SelectMany(branch => Branch(branch).Select(tech => Write(tech, null))).Concat(_tribeTypes.SelectMany(tribe => OwnTechs(tribe).Select(own => Write(own.Id, tribe, own.Replaces))));
@@ -26,7 +26,7 @@ internal sealed partial class Almanac {
     var branch = _branchTypes.First(type => tree[type].Contains(tech));
     var slot = tree[branch].ToList().IndexOf(tech);
     var step = SubTreeTech.TierOf(slot) switch { 0 => "first", 1 => "second", _ => "third" };
-    var gifts = TechWords.GiftsOf(tech, tribe ?? TribeType.Imperius, tree, Buildings, Troops);
+    var gifts = TechWords.GiftsOf(tech, tribe ?? TribeType.Imperius, tree);
 
     var given = new List<Passage>();
     List<Link> pieces = [.. gifts.Units.Select(unit => new Link(IdOf(unit.Type), $"{unit.Cost}✪")), .. gifts.Works.Select(work => new Link(IdOf(work.Type), $"{work.Building.Cost}✪"))];
@@ -41,7 +41,7 @@ internal sealed partial class Almanac {
     }
 
     var wonders = Wonders.Where(work => NeedOf(Buildings[work]!.Wonder) == (replaces ?? tech)).Select(work => new Link(IdOf(work), "Has to be earned")).ToList();
-    var starters = _tribeTypes.Where(type => _tribes[type] is not null && FirstTechOf(type) == tech).ToList();
+    var starters = _tribeTypes.Where(type => _data.Tribes[type] is not null && FirstTechOf(type) == tech).ToList();
     var twins = _tribeTypes.SelectMany(type => OwnTechs(type).Where(own => own.Replaces == tech).Select(own => new Link(IdOfTech(own.Id), TribeWords.NameOf(type)))).ToList();
     return new RuleEntry(IdOfTech(tech), Chapter.Tech, TechWords.NameOf(tech), tribe is { } student ? $"Technology of {TribeWords.NameOf(student)}" : $"Technology, {step} step", TechWords.StoryOf(tech)) {
       Measures = [.. _towns.Select(cities => new Measure("coin", cities == 1 ? "1 city" : $"{cities} cities", $"{PriceOf(tech, tribe, cities)}"))],
@@ -59,14 +59,14 @@ internal sealed partial class Almanac {
 
   /// <summary>What a tribe knows before the first turn, by the name it has there. Null for who knows nothing.</summary>
   private string? FirstTechOf(TribeType type) =>
-    _tribes[type]!.StartingBranch is { } branch ? TreeOf(type).Resolve(_tribes[type]!.StartingTech ?? _table.TechTreeDefinition[branch][0]) : null;
+    _data.Tribes[type]!.StartingBranch is { } branch ? TreeOf(type).Resolve(_data.Tribes[type]!.StartingTech ?? _data.TechTree[branch][0]) : null;
 
   // Tribes ----------------------------------------------------------------------------------------------------------------
 
-  private IEnumerable<RuleEntry> WriteTribes() => _tribeTypes.Where(tribe => _tribes[tribe] is not null).Select(Write);
+  private IEnumerable<RuleEntry> WriteTribes() => _tribeTypes.Where(tribe => _data.Tribes[tribe] is not null).Select(Write);
 
   private RuleEntry Write(TribeType type) {
-    var tribe = _tribes[type]!;
+    var tribe = _data.Tribes[type]!;
     var units = UnitsOf(type).Select(unit => new Link(IdOf(unit))).ToList();
     List<Link> works = [.. OwnWorks.Concat(Wonders).Where(work => Buildings[work]!.Tribe == type).Select(work => new Link(IdOf(work)))];
     var missing = _buildingTypes.Where(work => Buildings[work] is { Wonder: Wonder.None } building && building.NotFor?.Contains(type) == true).Select(work => BuildingWords.NameOf(work).ToLowerInvariant()).ToList();

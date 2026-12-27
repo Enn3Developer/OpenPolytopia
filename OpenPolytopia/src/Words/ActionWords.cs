@@ -7,6 +7,22 @@ using Godot;
 
 /// <summary>What there is to say about what somebody can do, and about what they can't.</summary>
 internal static class ActionWords {
+  /// <summary>Why a card can't be played, in as few words as fit on it.</summary>
+  public const string NOT_YOUR_TURN = "Not your turn", NEXT_TURN = "Next turn", CITY_TAKEN = "City tile occupied", NO_WATER = "Needs water next to the city";
+
+  /// <summary>The same for everything that depends on what the rules say; null if nothing is missing.</summary>
+  /// <param name="result">What they say.</param>
+  /// <param name="cost">What the card costs.</param>
+  /// <param name="tech">Which technology it takes.</param>
+  public static string? Missing(GameActionResult result, uint cost, string? tech) => result switch {
+    GameActionResult.Ok => null,
+    GameActionResult.NotEnoughStars => $"Need {Phrases.Count(cost, "coin")}",
+    GameActionResult.TechLocked when tech != null => $"Requires {TechWords.NameOf(tech)}",
+    GameActionResult.BuildingAlreadyInCity => "Already built in city",
+    GameActionResult.CityFull => "City is full",
+    _ => WhyNot(result),
+  };
+
   public static string NameOf(TileActionKind action) => action switch {
     TileActionKind.HarvestStarfish => "Collect Starfish",
     TileActionKind.Swarm => "Boost Others",
@@ -14,6 +30,10 @@ internal static class ActionWords {
       UnitWords.NameOf(TileActions.UpgradeOf(action)),
     _ => Phrases.Spaced(action.ToString()),
   };
+
+  /// <summary>The same, for a tile where there may be something else than usual.</summary>
+  public static string NameFor(IMatch match, Vector2I position, TileActionKind action) =>
+    action == TileActionKind.ExamineRuin && Construction.IsParcel(match, position) ? "Open Parcel" : NameOf(action);
 
   /// <summary>What an action does, with the numbers of the tile it is for.</summary>
   public static string HintFor(IMatch match, Vector2I position, TileActionKind action) {

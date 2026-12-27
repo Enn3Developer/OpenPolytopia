@@ -151,7 +151,7 @@ public partial class TechTreeOverlay : Control {
     var info = card.Info;
     var tribe = _state.TribeOf(_state.MyPlayerId);
     var color = _state.ColorOf(_state.MyPlayerId);
-    var gifts = TechWords.GiftsOf(info.Id, tribe, _state.TechTreeOf(_state.MyPlayerId).Definition, _state.Buildings, _state.Troops);
+    var gifts = TechWords.GiftsOf(info.Id, tribe, _state.TechTreeOf(_state.MyPlayerId).Definition);
     _aboutName.Text = info.Name;
     Ui.Clear(_aboutGifts);
     foreach (var (type, stats, cost) in gifts.Units) _aboutGifts.AddChild(UnitGift(type, stats, cost, _state.EditionOf(_state.MyPlayerId), color));
