@@ -4,28 +4,34 @@ using System.Globalization;
 using Microsoft.Data.Sqlite;
 
 /// <summary>
-/// The file where everything is written down. One thing at a time: whoever wants to read waits for whoever is writing. What has to be
-/// written all together, or not at all, goes into a <see cref="Transaction{T}"/>.
+/// The file where everything is written down. There are two pens for it, or rather a pen and a pair of glasses: whoever writes waits for the
+/// disk, and nobody who only wants to look something up has to wait with them. What has to be written all together, or not at all, goes into
+/// a <see cref="Transaction{T}"/>.
 /// </summary>
 internal sealed class Database : IDisposable {
   private readonly SqliteConnection _connection;
-  private readonly Lock _lock = new();
+  /// <summary>For looking things up. It sees what has been written completely, and nothing of what somebody is still writing.</summary>
+  private readonly SqliteConnection _reader;
+  private readonly Lock _lock = new(), _readLock = new();
   /// <summary>What is being written right now: whatever is asked for in the meantime is a part of it.</summary>
   private SqliteTransaction? _transaction;
   private bool _isClosed;
 
   public Database(string path) {
     ArgumentException.ThrowIfNullOrWhiteSpace(path);
-    _connection = new SqliteConnection(new SqliteConnectionStringBuilder {
-      DataSource = path, Mode = SqliteOpenMode.ReadWriteCreate, ForeignKeys = true, Pooling = false
+    SqliteConnection To(SqliteOpenMode mode) => new(new SqliteConnectionStringBuilder {
+      DataSource = path, Mode = mode, ForeignKeys = true, Pooling = false
     }.ToString());
+    (_connection, _reader) = (To(SqliteOpenMode.ReadWriteCreate), To(SqliteOpenMode.ReadOnly));
     try {
       _connection.Open();
       Execute("PRAGMA journal_mode = WAL;");
       // Every transaction waits for the disk: what somebody has been told is still true after a power cut.
       Execute("PRAGMA synchronous = FULL;");
+      _reader.Open();
     }
     catch {
+      _reader.Dispose();
       _connection.Dispose();
       throw;
     }
@@ -56,15 +62,19 @@ internal sealed class Database : IDisposable {
   /// <summary>Changes something, and returns how many rows have changed.</summary>
   public int Execute(string sql, params ReadOnlySpan<(string Name, object Value)> args) {
     lock (_lock) {
-      using var command = Command(sql, args);
+      using var command = Command(_connection, sql, args);
       return command.ExecuteNonQuery();
     }
   }
 
+  /// <summary>Whoever is in the middle of writing something reads their own words; everybody else the ones that count.</summary>
+  private (SqliteConnection Connection, Lock Lock) Glasses => _lock.IsHeldByCurrentThread ? (_connection, _lock) : (_reader, _readLock);
+
   /// <summary>A single value; null when there is no row.</summary>
   public object? Scalar(string sql, params ReadOnlySpan<(string Name, object Value)> args) {
-    lock (_lock) {
-      using var command = Command(sql, args);
+    var (connection, mine) = Glasses;
+    lock (mine) {
+      using var command = Command(connection, sql, args);
       return command.ExecuteScalar();
     }
   }
@@ -74,8 +84,9 @@ internal sealed class Database : IDisposable {
 
   /// <summary>All the rows, as something that is easier to work with.</summary>
   public List<T> Query<T>(string sql, Func<SqliteDataReader, T> read, params ReadOnlySpan<(string Name, object Value)> args) {
-    lock (_lock) {
-      using var command = Command(sql, args);
+    var (connection, mine) = Glasses;
+    lock (mine) {
+      using var command = Command(connection, sql, args);
       using var reader = command.ExecuteReader();
       List<T> rows = [];
       while (reader.Read()) rows.Add(read(reader));
@@ -83,10 +94,10 @@ internal sealed class Database : IDisposable {
     }
   }
 
-  private SqliteCommand Command(string sql, ReadOnlySpan<(string Name, object Value)> args) {
+  private SqliteCommand Command(SqliteConnection connection, string sql, ReadOnlySpan<(string Name, object Value)> args) {
     ObjectDisposedException.ThrowIf(_isClosed, this);
-    var command = _connection.CreateCommand();
-    command.Transaction = _transaction;
+    var command = connection.CreateCommand();
+    if (connection == _connection) command.Transaction = _transaction;
     command.CommandText = sql;
     foreach (var (name, value) in args) command.Parameters.AddWithValue(name, value);
     return command;
@@ -98,8 +109,11 @@ internal sealed class Database : IDisposable {
 
   public void Dispose() {
     lock (_lock) {
-      _isClosed = true;
-      _connection.Dispose();
+      lock (_readLock) {
+        _isClosed = true;
+        _reader.Dispose();
+        _connection.Dispose();
+      }
     }
   }
 }

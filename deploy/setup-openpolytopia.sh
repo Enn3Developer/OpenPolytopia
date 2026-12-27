@@ -23,6 +23,7 @@ SOURCE_DIR="${SOURCE_DIR:-${DEFAULT_SOURCE_DIR}}"
 PUBLISH_DIR="${PUBLISH_DIR:-}"
 PORT="${OPENPOLYTOPIA_PORT:-}"
 BIND_ADDRESS="${OPENPOLYTOPIA_BIND_ADDRESS:-}"
+MAX_PLAYERS="${OPENPOLYTOPIA_MAX_PLAYERS:-}"
 KEEP_RELEASES="${KEEP_RELEASES:-${DEFAULT_KEEP_RELEASES}}"
 KEEP_BACKUPS="${KEEP_BACKUPS:-${DEFAULT_KEEP_BACKUPS}}"
 CADDY_CERT_DIR="${CADDY_CERT_DIR:-}"
@@ -57,6 +58,7 @@ Options:
   --publish-dir <path>       Use pre-published server artifacts instead of running dotnet publish
   --port <port>              TCP port to listen on (default: the one it has, or 6969; env: OPENPOLYTOPIA_PORT)
   --bind-address <addr>      Bind IP address (default: the one it has, or 0.0.0.0; env: OPENPOLYTOPIA_BIND_ADDRESS)
+  --max-players <count>      How many can play at the same time (default: the one it has, or 2000; env: OPENPOLYTOPIA_MAX_PLAYERS)
   --keep-releases <count>    Number of releases to retain (default: 5, env: KEEP_RELEASES)
   --keep-backups <count>     Number of database backups to retain (default: 14, env: KEEP_BACKUPS)
   --caddy-cert-dir <path>    Explicit Caddy certificate directory override (env: CADDY_CERT_DIR)
@@ -102,6 +104,11 @@ parse_args() {
         BIND_ADDRESS="$2"
         shift 2
         ;;
+      --max-players)
+        [[ $# -ge 2 ]] || die "--max-players requires a value"
+        MAX_PLAYERS="$2"
+        shift 2
+        ;;
       --keep-releases)
         [[ $# -ge 2 ]] || die "--keep-releases requires a value"
         KEEP_RELEASES="$2"
@@ -143,6 +150,7 @@ remember_last_time() {
   [[ -n "${CADDY_CERT_DIR}" ]] || CADDY_CERT_DIR="$(read_env_value "${CERT_SYNC_ENV_FILE}" "CADDY_CERT_DIR" || true)"
   [[ -n "${PORT}" ]] || PORT="$(read_env_value "${ENV_FILE}" "OPENPOLYTOPIA_PORT" || true)"
   [[ -n "${BIND_ADDRESS}" ]] || BIND_ADDRESS="$(read_env_value "${ENV_FILE}" "OPENPOLYTOPIA_BIND_ADDRESS" || true)"
+  [[ -n "${MAX_PLAYERS}" ]] || MAX_PLAYERS="$(read_env_value "${ENV_FILE}" "OPENPOLYTOPIA_MAX_PLAYERS" || true)"
   PORT="${PORT:-${DEFAULT_PORT}}"
   BIND_ADDRESS="${BIND_ADDRESS:-${DEFAULT_BIND_ADDRESS}}"
 }
@@ -155,6 +163,7 @@ validate_inputs() {
     die "Invalid port: ${PORT}"
   fi
   [[ -n "${BIND_ADDRESS}" && ! "${BIND_ADDRESS}" =~ [[:space:]] ]] || die "Invalid bind address: ${BIND_ADDRESS}"
+  [[ -z "${MAX_PLAYERS}" ]] || is_positive_int "${MAX_PLAYERS}" || die "Invalid --max-players value: ${MAX_PLAYERS}"
   is_positive_int "${KEEP_RELEASES}" || die "Invalid --keep-releases value: ${KEEP_RELEASES}"
   is_positive_int "${KEEP_BACKUPS}" || die "Invalid --keep-backups value: ${KEEP_BACKUPS}"
   [[ "${SELF_CONTAINED}" == "true" || "${SELF_CONTAINED}" == "false" ]] || die "Invalid --self-contained value: ${SELF_CONTAINED}"
@@ -247,6 +256,7 @@ OPENPOLYTOPIA_BIND_ADDRESS=${BIND_ADDRESS}
 OPENPOLYTOPIA_DATABASE=${DB_PATH}
 OPENPOLYTOPIA_TLS_CERTIFICATE=${TLS_PFX}
 OPENPOLYTOPIA_TLS_PASSWORD=${tls_password}
+OPENPOLYTOPIA_MAX_PLAYERS=${MAX_PLAYERS}
 EOF
   chown root:root "${tmp_env}"
   chmod 0600 "${tmp_env}"

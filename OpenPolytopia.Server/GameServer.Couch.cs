@@ -36,8 +36,7 @@ public sealed partial class GameServer {
   /// <summary>Whoever has to play and is doing something else hears about it. At home everybody is at the same computer.</summary>
   private void CallBack(GameSession match, int player) {
     if (match.Connections.ContainsKey(player) || match.Game[player] is not { BotDifficulty: 0 }) return;
-    var called = match.Seats[player].Account;
-    BroadcastTo(_guests.ConnectionsOf(account => IsAtHome || account == called),
+    BroadcastTo(IsAtHome ? _guests.Connections : _guests.ConnectionsOf(match.Seats[player].Account),
       new YourTurnPacket { GameId = match.Id, GameName = match.Name, PlayerName = match.Seats[player].Name });
   }
 
@@ -46,6 +45,7 @@ public sealed partial class GameServer {
     if (!IsAtHome) return;
     var guest = _guests[c.Id];
     var owner = guest.Owner ?? (guest.Account, guest.Name);
+    _gameManager.Wake(p.GameId);
     var match = _gameManager.Look(p.GameId);
     var seat = match?.Game[(int)p.PlayerId] is { BotDifficulty: 0 } player ? match.Seats[player.Id] : null;
     var (account, name) = seat != null ? (seat.Account, seat.Name) : owner;

@@ -192,7 +192,7 @@ public class HostTest {
     _lobbies.RemoveAbandoned(now.AddMinutes(4)).ShouldBeEmpty();
     _away.Add(HOST);
     _lobbies.RemoveAbandoned(now.AddMinutes(6)).ShouldBeEmpty("They were back in the meantime");
-    _lobbies.RemoveAbandoned(now.AddMinutes(11)).ShouldBe([_table.Id]);
+    _lobbies.RemoveAbandoned(now.AddMinutes(11)).ShouldBe([_table]);
     _lobbies.Lobbies.ShouldBe([daily], "Who plays one turn a day doesn't have to stay");
   }
 
@@ -211,7 +211,7 @@ public class HostTest {
     later.RemoveAbandoned(now.AddDays(30)).ShouldBeEmpty("Dario has just looked in, and still wants to play");
     _away.Add(GUEST);
     later.RemoveAbandoned(now.AddDays(31)).ShouldBeEmpty();
-    later.RemoveAbandoned(now.AddDays(61)).ShouldBe([daily.Id]);
+    later.RemoveAbandoned(now.AddDays(61)).ShouldBe([daily]);
     later.LobbiesCount.ShouldBe(0);
   }
 

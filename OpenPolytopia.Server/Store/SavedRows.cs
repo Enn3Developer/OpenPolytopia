@@ -50,15 +50,32 @@ public sealed class SavedRows<T> where T : class {
     }
   }
 
+  /// <summary>Something that the database has known all along is here now, with its row.</summary>
+  public void Bring(ulong id, T item, string row) {
+    lock (_lock) (_items[id], _rows[id]) = (item, row);
+  }
+
+  /// <summary>Nobody needs this one here for now. The database keeps it.</summary>
+  public void PutAway(ulong id) {
+    lock (_lock) {
+      _items.Remove(id);
+      _rows.Remove(id);
+    }
+  }
+
   /// <summary>Puts a single one back as the database has it.</summary>
-  public T? Undo(ulong id, Func<string, T> read) {
-    var item = RowOf(id) is { } row ? read(row) : null;
+  public T? Undo(ulong id, Func<ulong, string, T> read) {
+    var item = RowOf(id) is { } row ? read(id, row) : null;
     lock (_lock) {
       if (item == null) _items.Remove(id);
       else _items[id] = item;
     }
     return item;
   }
+
+  public IReadOnlyCollection<ulong> TakenIds => _taken;
+  /// <summary>The ones that somebody has taken since the last time that everything was saved, as far as they are still here.</summary>
+  public IEnumerable<KeyValuePair<ulong, T>> Taken => _taken.Where(_items.ContainsKey).Select(id => KeyValuePair.Create(id, _items[id]));
 
   /// <summary>Takes all the ones that are like that.</summary>
   public List<T> Take(Func<T, bool> isOne) {
@@ -109,11 +126,12 @@ public sealed class SavedRows<T> where T : class {
   }
 
   /// <summary>Whatever was taken goes back to what the database says. The others stay as they are.</summary>
-  public void Undo(Func<string, T> read) {
+  public void Undo(Func<ulong, string, T> read) {
     foreach (var id in _taken) {
-      if (_rows.TryGetValue(id, out var row)) _items[id] = read(row);
+      if (_rows.TryGetValue(id, out var row)) _items[id] = read(id, row);
       else _items.Remove(id);
     }
+    _taken.Clear();
   }
 
   /// <summary>Who is different from their row without having been taken: nobody would save them.</summary>

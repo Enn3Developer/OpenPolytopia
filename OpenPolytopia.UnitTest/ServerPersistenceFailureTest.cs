@@ -1,5 +1,6 @@
 namespace OpenPolytopia;
 
+using System.Text.Json.Nodes;
 using Common.Gameplay;
 using Common.Network.Packets;
 using Server;
@@ -76,19 +77,22 @@ public class ServerPersistenceFailureTest {
   [Fact]
   public async Task TestABotGoesOnAfterASaveThatFailed() {
     using var db = new TempDatabase();
-    var ends = 0;
+    var (ends, isBusy) = (0, true);
     Outcome Count(GameSession session, int bot, BotTurnContext context) {
       var step = BotBrain.ExecuteNextStep(session, bot, context);
-      if (session.Game.CurrentPlayer == 3) Interlocked.Increment(ref ends);
+      if (session.Game.CurrentPlayer != 3) return step;
+      // Just before it's written down.
+      if (Volatile.Read(ref isBusy)) db.ExecSql("CREATE TRIGGER IF NOT EXISTS busy BEFORE UPDATE ON games BEGIN SELECT RAISE(ABORT, 'busy'); END;");
+      Interlocked.Increment(ref ends);
       return step;
     }
     await using var server = await TestServer.StartAsync(db.Path, brain: Count);
     using var clara = await server.RegisterAsync("stuck_clara");
     var game = (await clara.RequestAsync<DailyReadyPacket>(new PlayDailyPacket())).GameId;
     await clara.JoinGameAsync(game);
-    db.ExecSql("CREATE TRIGGER busy BEFORE UPDATE ON games WHEN json_extract(NEW.state, '$.Game.CurrentPlayer') = 3 BEGIN SELECT RAISE(ABORT, 'busy'); END;");
     (await clara.EndTurnAsync(game)).Result.ShouldBe(GameActionResult.Ok);
     await TestPolling.UntilAsync(() => Task.FromResult(Volatile.Read(ref ends) > 1), TimeSpan.FromSeconds(20), "It doesn't even try again");
+    Volatile.Write(ref isBusy, false);
     db.ExecSql("DROP TRIGGER busy;");
     await TestPolling.UntilAsync(async () => (await clara.JoinGameAsync(game)).CurrentPlayer == 1, TimeSpan.FromSeconds(10), "The bot never wakes up again");
   }
@@ -104,10 +108,10 @@ public class ServerPersistenceFailureTest {
       ((clara, good), (bea, bad)) = ((one.A.Token, one.Id), (two.A.Token, two.Id));
       await server.StopAsync();
     }
-    db.ExecSql($"UPDATE games SET state = json_set(state, '$.Game.Players[0].ResearchedTechs', json('[\"a_technology_that_is_gone\"]')) WHERE id = {bad};");
+    db.ChangeMatch(bad, match => match["Game"]!["Players"]![0]!["ResearchedTechs"] = new JsonArray("a_technology_that_is_gone"));
     string Kept() {
       using var store = db.Open();
-      return store.LoadState().Games[bad];
+      return store.State.LoadMatch(bad).ShouldNotBeNull();
     }
     var before = Kept();
     await using (var server = await TestServer.StartAsync(db.Path)) {

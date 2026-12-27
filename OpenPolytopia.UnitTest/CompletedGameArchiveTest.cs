@@ -34,7 +34,7 @@ public class CompletedGameArchiveTest {
     using var store = db.Open();
     var auth = store.Accounts.Register("archive_owner", TestGames.PASSWORD);
     store.SaveState(new() { Games = { [1] = "before" } });
-    db.ExecSql("CREATE TRIGGER refuse_archive BEFORE INSERT ON completed_games BEGIN SELECT RAISE(FAIL, 'injected failure'); END;");
+    db.ExecSql("CREATE TRIGGER refuse_archive BEFORE INSERT ON finished_games BEGIN SELECT RAISE(FAIL, 'injected failure'); END;");
     var changes = new StateChanges {
       Games = { [1] = null }, Renames = { [auth.Account.Id] = "renamed" }, CompletedGames = [new(ulong.MaxValue, "result", [auth.Account.Id])]
     };

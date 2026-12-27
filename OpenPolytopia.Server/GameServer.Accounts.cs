@@ -6,9 +6,14 @@ using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>Who somebody is, what they are called, and what their pieces look like.</summary>
 public sealed partial class GameServer {
+  /// <summary>How long somebody stands in line before they hear that the server is busy.</summary>
+  private static readonly TimeSpan LONGEST_WAIT = TimeSpan.FromSeconds(15);
+  /// <summary>How often somebody in line hears that nobody has forgotten them. With nobody at the other end they would hang up.</summary>
+  private static readonly TimeSpan BETWEEN_NODS = TimeSpan.FromSeconds(2);
+
   private readonly Doorman _doorman = new();
-  /// <summary>Working out a password keeps a whole processor busy for a moment.</summary>
-  private readonly SemaphoreSlim _passwordWorkers = new(2, 2);
+  /// <summary>Working out a password keeps a whole processor busy for a moment. Whoever plays needs some of them, too.</summary>
+  private readonly SemaphoreSlim _passwordWorkers = new(Math.Clamp(Environment.ProcessorCount / 2, 2, 8));
 
   private void RegisterAccountHandlers() {
     _dispatcher.Register<LogoutPacket>(ManageLogout);
@@ -21,13 +26,13 @@ public sealed partial class GameServer {
   /// <summary>Looks up who somebody says that they are. Without an answer they may try again right away, or with something else.</summary>
   private async Task<(AuthResult? Result, bool IsRetryable)> CheckCredentialsAsync(NetworkConnection c, IPacket packet) {
     await _room.EnterAsync(_cts.Token);
-    var isKnown = _guests[c.Id].IsKnown;
+    var (isKnown, isFull) = (_guests[c.Id].IsKnown, _guests.People >= MostPeople);
     _room.Leave();
     if (isKnown) return default;
-    if (!_doorman.MayTry(c.RemoteAddress, Now)) return (null, true);
+    if (isFull || !_doorman.MayTry(c.RemoteAddress, Now)) return (null, true);
     if (packet is ResumeSessionPacket resume)
       return (_store.Accounts.Resume(resume.Token) is { } account ? new AuthResult(account, resume.Token) : null, false);
-    if (!await _passwordWorkers.WaitAsync(0)) return (null, true);
+    if (!await StandInLineAsync(c.Id)) return (null, true);
     try {
       return (await Task.Run(() => packet switch {
         RegisterAccountPacket r => _store.Accounts.Register(r.Username, r.Password),
@@ -39,6 +44,16 @@ public sealed partial class GameServer {
     finally { _passwordWorkers.Release(); }
   }
 
+  /// <summary>
+  /// Waits until somebody has the time to look at a password. When a new version is out everybody comes at the same time, and nobody should
+  /// have to press the button again and again. Returns whether it's their turn now.
+  /// </summary>
+  private async Task<bool> StandInLineAsync(uint connection) {
+    var turn = _passwordWorkers.WaitAsync(LONGEST_WAIT, _cts.Token);
+    while (await Task.WhenAny(turn, Task.Delay(BETWEEN_NODS)) != turn) _server.SendTo(connection, new KeepAlivePacket());
+    return await turn;
+  }
+
   private void LetIn(NetworkConnection c, AuthResult? result, bool isRetryable) {
     if (!c.Connected) return;
     if (_guests[c.Id].IsKnown) Welcome(c.Id);
@@ -46,7 +61,7 @@ public sealed partial class GameServer {
     else {
       var account = result.Account;
       // Nobody can be in two places.
-      foreach (var elsewhere in _guests.ConnectionsOf(other => other == account.Id)) {
+      foreach (var elsewhere in _guests.ConnectionsOf(account.Id).ToList()) {
         SendTo(elsewhere, new ElsewherePacket());
         Leave(elsewhere);
         Kick(elsewhere);

@@ -15,6 +15,10 @@ public sealed partial class GameServer : IDisposable {
   public static readonly TimeSpan UnauthenticatedTimeout = TimeSpan.FromSeconds(30);
   /// <summary>What costs more than an order at a table: whatever everybody has to wait for, and what all the others get to hear.</summary>
   private const int PRICE_OF_THE_ROOM = 5, PRICE_OF_POINTING = 10, PRICE_OF_TALKING = 20;
+  /// <summary>How many people there is room for, unless somebody says something else.</summary>
+  public const int MOST_PEOPLE = 2000;
+  /// <summary>How many can stand at the door while the house is full, to hear that it is.</summary>
+  private const int AT_THE_DOOR = 256;
 
   private readonly int _port;
   private readonly string? _bindAddress;
@@ -23,12 +27,12 @@ public sealed partial class GameServer : IDisposable {
   private readonly X509Certificate2? _certificate;
   private volatile ServerConnection _server = null!;
   private readonly PacketDispatcher<NetworkConnection> _dispatcher = new();
-  /// <summary>Which match a packet is about, for those that aren't about anything else.</summary>
-  private readonly Dictionary<Type, Func<IPacket, ulong?>> _tableOf = [];
+  /// <summary>Where the packets are dealt with that don't need the whole room.</summary>
+  private readonly Dictionary<Type, Func<IPacket, Place>> _placeOf = [];
 
   private readonly GameData _gameData = GameData.Current;
   private readonly LobbyManager _lobbyManager;
-  private readonly GameManager _gameManager = new();
+  private readonly GameManager _gameManager;
   private readonly Guests _guests = new();
   private readonly ConcurrentDictionary<uint, Manners> _manners = new();
   private readonly BotRunner _bots;
@@ -39,6 +43,8 @@ public sealed partial class GameServer : IDisposable {
   private int _busy;
   private int _stopped;
 
+  /// <summary>How many people can be here at the same time. Whoever comes after them hears that the server is busy, and can wait at the door.</summary>
+  public int MostPeople { get; init; } = MOST_PEOPLE;
   /// <summary>Time between two moves of a bot that somebody can see.</summary>
   public TimeSpan BotPause { get; init; } = TimeSpan.FromMilliseconds(650);
   /// <summary>How often somebody goes around and looks after the tables, see <see cref="LookAroundAsync"/>.</summary>
@@ -58,10 +64,10 @@ public sealed partial class GameServer : IDisposable {
     _unauthenticatedTimeout = unauthenticatedTimeout ?? UnauthenticatedTimeout;
     _certificate = ServerTls.LoadAndValidate(bindAddress);
     _store = new(databasePath ?? Environment.GetEnvironmentVariable("OPENPOLYTOPIA_DATABASE") ?? "openpolytopia.db");
+    _gameManager = new() { Fetch = Fetch };
     _lobbyManager = new() {
-      IsOnline = account => IsAtHome || _guests.IsHere(account),
-      IsAtHome = () => IsAtHome,
-      IsNameTaken = name => _gameManager.Sessions.Any(match => match.Name == name)
+      IsOnline = account => IsAtHome || _guests.IsHere(account), IsAtHome = () => IsAtHome, IsNameTaken = _gameManager.IsNameTaken,
+      MatchesOf = _gameManager.CountOf
     };
     _bots = new BotRunner(this);
   }
@@ -79,7 +85,7 @@ public sealed partial class GameServer : IDisposable {
 
   private async Task ServeAsync() {
     if (IsStopping) return;
-    _server = new ServerConnection(_port, _bindAddress, _certificate);
+    _server = new ServerConnection(_port, _bindAddress, _certificate, MostPeople + AT_THE_DOOR);
     RestoreState();
     await WriteBackAsync();
     if (IsStopping) return;
@@ -116,6 +122,7 @@ public sealed partial class GameServer : IDisposable {
     _certificate?.Dispose();
     _store.Dispose();
     _room.Dispose();
+    _hall.Dispose();
   }
 
   /// <summary>Does something that has to come to an end before the server can.</summary>
@@ -140,30 +147,36 @@ public sealed partial class GameServer : IDisposable {
     RegisterRecordHandlers();
   }
 
-  /// <summary>Somebody wants something at a table. Everybody else can go on in the meantime, as long as they sit at another one.</summary>
-  /// <param name="table">Which match it's about; null if it's about something else after all.</param>
+  /// <summary>Somebody wants something that only concerns some of the others. Everybody else can go on in the meantime.</summary>
+  /// <param name="place">Where that is.</param>
   /// <param name="handler">What to do.</param>
-  private void AtTable<T>(Func<T, ulong?> table, Action<NetworkConnection, T> handler) where T : IPacket {
-    _tableOf[typeof(T)] = packet => table((T)packet);
+  private void In<T>(Func<T, Place> place, Action<NetworkConnection, T> handler) where T : IPacket {
+    _placeOf[typeof(T)] = packet => place((T)packet);
     _dispatcher.Register(handler);
   }
 
+  /// <summary>Somebody wants something in a match.</summary>
+  private void AtTable<T>(Func<T, ulong> match, Action<NetworkConnection, T> handler) where T : IPacket =>
+    In(packet => Place.At(match(packet)), handler);
   /// <summary>Somebody only wants to look something up in the books.</summary>
-  private void InTheCorner<T>(Action<NetworkConnection, T> handler) where T : IPacket => AtTable(_ => READING_CORNER, handler);
+  private void InTheCorner<T>(Action<NetworkConnection, T> handler) where T : IPacket => In(_ => Place.Corner, handler);
+  /// <summary>Somebody is looking for a match, or getting one ready.</summary>
+  private void InTheHall<T>(Action<NetworkConnection, T> handler) where T : IPacket => In(_ => Place.Hall, handler);
 
   private Task ManagePacketAsync(NetworkConnection connection, IPacket packet) => IsStopping ? Task.CompletedTask : BusyAsync(async () => {
     var what = packet.GetType().Name;
     try {
-      var table = _tableOf.GetValueOrDefault(packet.GetType())?.Invoke(packet);
-      var wait = MannersOf(connection).Pay(PriceOf(packet, table), Stopwatch.GetElapsedTime(0));
+      var place = _placeOf.GetValueOrDefault(packet.GetType())?.Invoke(packet) ?? Place.Room;
+      var wait = MannersOf(connection).Pay(PriceOf(packet, place), Stopwatch.GetElapsedTime(0));
       if (wait > TimeSpan.Zero) await WaitAsync(wait);
       if (IsIntroduction(packet) && _server.IsHandshakeDone(connection.Id)) {
         // Working out a password takes a while, and nobody has to wait for that.
         var (result, isRetryable) = await CheckCredentialsAsync(connection, packet);
         await WithStateAsync(what, () => LetIn(connection, result, isRetryable));
       }
-      else if (table is { } id) await AtTableAsync(id, what, () => DispatchPacketAsync(connection, packet));
-      else await WithStateAsync(what, () => DispatchPacketAsync(connection, packet));
+      else if (place == Place.Room) await WithStateAsync(what, () => DispatchPacketAsync(connection, packet));
+      else if (place == Place.Hall) await InTheHallAsync(what, () => DispatchPacketAsync(connection, packet));
+      else await AtTableAsync(place.Table, what, () => DispatchPacketAsync(connection, packet));
     }
     catch (OperationCanceledException) when (IsStopping) { }
     catch (Exception e) {
@@ -175,10 +188,10 @@ public sealed partial class GameServer : IDisposable {
   /// <summary>Whether somebody is saying who they are. Without that nobody gets any further.</summary>
   private static bool IsIntroduction(IPacket packet) => packet is RegisterAccountPacket or LoginPacket or ResumeSessionPacket;
 
-  private static int PriceOf(IPacket packet, ulong? table) => packet switch {
+  private static int PriceOf(IPacket packet, Place place) => packet switch {
     ChatMessagePacket => PRICE_OF_TALKING,
     MapPingPacket => PRICE_OF_POINTING,
-    _ => table == null ? PRICE_OF_THE_ROOM : 1
+    _ => place == Place.Room || place == Place.Hall ? PRICE_OF_THE_ROOM : 1
   };
 
   private async Task DispatchPacketAsync(NetworkConnection connection, IPacket packet) {
@@ -206,7 +219,7 @@ public sealed partial class GameServer : IDisposable {
 
   private void ShowOut(uint connection) => Deed.Outbox.Add(() => _server.CloseConnection(connection));
   private void Kick(uint connection) => Deed.Outbox.Add(() => _server.Kick(connection));
-  private void Broadcast(IPacket packet) => BroadcastTo(_guests.ConnectionsOf(), packet);
+  private void Broadcast(IPacket packet) => BroadcastTo(_guests.Connections, packet);
   private void SendTo(uint connection, IPacket packet) => BroadcastTo([connection], packet);
   private void SendFrame(uint connection, byte[] frame) => Deed.Outbox.Add(() => _server.SendTo(connection, frame));
   private void BroadcastTo(IEnumerable<uint> connections, IPacket packet) {

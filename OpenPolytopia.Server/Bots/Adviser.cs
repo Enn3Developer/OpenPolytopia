@@ -12,7 +12,7 @@ internal static class Adviser {
   /// <param name="bot">Whom they have asked.</param>
   /// <param name="data">What there is in the game.</param>
   public static AdvicePacket Ask(GameSession match, int player, int bot, GameData data) {
-    var saved = SavedSession.Of(match) with { Recording = null };
+    var saved = SavedSession.Of(match);
     saved.Names[player] = match.SeatOf(bot).Name;
     var players = saved.Game.Players.Select(other => other.Id == player ? other with { BotDifficulty = LEVEL } : other);
     var copy = (saved with { Game = saved.Game with { Players = [.. players] } }).Restore(data);

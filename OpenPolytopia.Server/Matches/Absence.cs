@@ -26,6 +26,16 @@ public sealed class Absence(byte[] then) {
   public IEnumerable<byte[]> Parcels => _parcels.Select(parcel => parcel.ToArray());
   public bool IsTooLong => Count >= MOST_NEWS || _size >= MOST_BYTES;
 
+  /// <summary>Puts all of it into as little room as possible, for a match that is asleep.</summary>
+  internal FoldedAbsence Fold() => new(Press.Fold(Then), [.. Parcels.Select(parcel => Press.Fold(parcel))], Count);
+
+  internal static Absence Unfold(FoldedAbsence folded) {
+    var absence = new Absence(Press.Unfold(folded.Then)) { Count = folded.Count };
+    absence._parcels.AddRange(folded.Parcels.Select(parcel => Press.Unfold(parcel).ToList()));
+    absence._size = absence._parcels.Sum(parcel => parcel.Count);
+    return absence;
+  }
+
   public void Add(IPacket news) {
     var frame = PacketProtocol.FramePacket(news);
     if (_parcels.Count == 0 || _parcels[^1].Count >= PARCEL_BYTES) _parcels.Add([]);
@@ -34,3 +44,6 @@ public sealed class Absence(byte[] then) {
     _size += frame.Length;
   }
 }
+
+/// <summary>What somebody misses in a match that is asleep, see <see cref="Absence"/>.</summary>
+internal sealed record FoldedAbsence(byte[] Then, IReadOnlyList<byte[]> Parcels, int Count);

@@ -1,6 +1,5 @@
 namespace OpenPolytopia.Server;
 
-using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
 
 /// <summary>The voice that knows how to get along with the others.</summary>

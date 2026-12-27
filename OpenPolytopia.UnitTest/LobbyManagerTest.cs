@@ -80,10 +80,51 @@ public class LobbyManagerTest {
     var usual = UsualRules.For(2, WORLD_SIZE);
     for (var i = 0; i < 10; i++) NewLobby(2, Player(1));
     _lobbies.Create(usual, Player(1), out _).ShouldBe(LobbyActionResult.TooManyLobbies);
-    for (var id = 2u; _lobbies.LobbiesCount < 100; id++) NewLobby(2, Player(id));
+    for (var id = 2u; _lobbies.LobbiesCount < 1000; id++) NewLobby(2, Player(id));
     _lobbies.Create(usual, Player(99), out _).ShouldBe(LobbyActionResult.TooManyLobbies, "There is no room for one more");
     _lobbies.LeaveLobby(1, 1).ShouldBe(LobbyActionResult.Ok);
     _lobbies.Create(usual, Player(99), out _).ShouldBe(LobbyActionResult.Ok);
+  }
+
+  [Fact]
+  public void TestNobodyCollectsMatches() {
+    var matches = 99;
+    var lobbies = new LobbyManager { MatchesOf = id => id == 1 ? matches : 0 };
+    lobbies.Create(UsualRules.For(2, WORLD_SIZE), Player(1), out var table).ShouldBe(LobbyActionResult.Ok);
+    matches++;
+    lobbies.Create(UsualRules.For(2, WORLD_SIZE), Player(1), out _).ShouldBe(LobbyActionResult.TooManyLobbies);
+    lobbies.Create(UsualRules.For(2, WORLD_SIZE), Player(2), out var other).ShouldBe(LobbyActionResult.Ok);
+    lobbies.JoinLobby(other!.Id, Player(1)).ShouldBe(LobbyActionResult.TooManyLobbies);
+    lobbies.JoinLobby(table!.Id, Player(2)).ShouldBe(LobbyActionResult.Ok);
+  }
+
+  /// <summary>
+  /// Who plays one turn a day may leave a table alone for weeks. When there are more of those than there is room for, the others must still be
+  /// able to set a table.
+  /// </summary>
+  [Fact]
+  public void TestTheLoneliestTableMakesRoom() {
+    var away = new HashSet<uint>();
+    var lobbies = new LobbyManager { IsOnline = id => !away.Contains(id) };
+    var daily = UsualRules.For(2, WORLD_SIZE) with { Timer = TurnTimerMode.Daily };
+    for (var id = 1u; id <= 1000; id++) lobbies.Create(daily, Player(id), out _).ShouldBe(LobbyActionResult.Ok);
+    lobbies.MakeRoom().ShouldBeNull("Somebody is waiting at every single one");
+    lobbies.Create(daily, Player(2000), out _).ShouldBe(LobbyActionResult.TooManyLobbies);
+
+    var now = DateTimeOffset.UnixEpoch;
+    foreach (var id in (uint[])[700, 300, 500]) {
+      away.Add(id);
+      lobbies.RemoveAbandoned(now = now.AddHours(1)).ShouldBeEmpty();
+    }
+    lobbies.MakeRoom().ShouldNotBeNull().Host!.PlayerId.ShouldBe(700u, "They have been away for the longest time");
+    lobbies.MakeRoom().ShouldBeNull("There is room now");
+    lobbies.Create(daily, Player(2000), out _).ShouldBe(LobbyActionResult.Ok);
+
+    var shown = lobbies.FindFor(300, most: 100).ToList();
+    shown.Count.ShouldBe(100);
+    shown[0].Host!.PlayerId.ShouldBe(300u, "Their own table comes first, whoever is there");
+    shown[1].Host!.PlayerId.ShouldBe(2000u, "Then the newest");
+    shown.ShouldNotContain(table => table.Host!.PlayerId == 500, "Nobody is waiting there");
   }
 
   [Fact]

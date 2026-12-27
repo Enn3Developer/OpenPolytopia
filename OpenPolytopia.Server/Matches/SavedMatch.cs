@@ -21,21 +21,23 @@ internal sealed record SavedServer(int Version, ulong NextLobbyId, int Box = 0);
 
 /// <summary>
 /// A match as it's written down. The names of what is in it are in the database of every server, so they stay. Whatever can be null wasn't
-/// there yet in some older version, except for the clock: a match that is over doesn't have one.
+/// there yet in some older version, except for the clock: a match that is over doesn't have one. The recording has pages of its own, see
+/// <see cref="ReplayPage"/>.
 /// </summary>
 internal sealed record SavedSession(ulong Id, GameSnapshot Game, Dictionary<int, uint> Accounts, Dictionary<int, string> Names,
-  TurnClockState? Clock, List<OldReplayFrame>? ReplayFrames = null, byte[]? Recording = null, string? Name = null, int? Day = null,
+  TurnClockState? Clock, List<OldReplayFrame>? ReplayFrames = null, string? Name = null, int? Day = null,
   Dictionary<int, byte>? Paints = null, Dictionary<int, Kit>? Kits = null, Dictionary<uint, string>? CityNames = null) {
   public static SavedSession Of(GameSession match) {
     Dictionary<int, T> Each<T>(Func<Seat, T> what) => match.Seats.ToDictionary(seat => seat.Key, seat => what(seat.Value));
     return new SavedSession(match.Id, match.Game.ToSnapshot(), Each(seat => seat.Account), Each(seat => seat.Name),
-      match.Clock?.ToSnapshot(),
-      Recording: match.Recording, Name: match.Name, Day: match.Day, Paints: Each(seat => seat.Paint), Kits: Each(seat => seat.Kit),
+      match.Clock?.ToSnapshot(), Name: match.Name, Day: match.Day, Paints: Each(seat => seat.Paint), Kits: Each(seat => seat.Kit),
       CityNames: new(match.CityNames));
   }
 
   /// <summary>The match itself, with nobody in front of it yet.</summary>
-  public GameSession Restore(GameData data) {
+  /// <param name="data">What there is in the game.</param>
+  /// <param name="pages">What has been recorded so far. Without any of it the recording begins here.</param>
+  public GameSession Restore(GameData data, IReadOnlyList<ReplayPage>? pages = null) {
     var game = OpenPolytopia.Common.Gameplay.Game.Restore(Game, data);
     if (Clock == null && !game.Over) throw new InvalidDataException("Missing saved turn clock");
     var seats = Accounts.ToDictionary(seat => seat.Key, seat => new Seat(seat.Value, Names.GetValueOrDefault(seat.Key, ""),
@@ -43,7 +45,7 @@ internal sealed record SavedSession(ulong Id, GameSnapshot Game, Dictionary<int,
     var match = new GameSession(Id, game, seats, CityNames) {
       Name = Name ?? "", Day = Day, Clock = Clock == null ? null : TurnClock.FromSnapshot(Clock)
     };
-    match.ResumeRecording(Recording, ReplayFrames);
+    match.ResumeRecording(pages ?? [], ReplayFrames);
     foreach (var player in Accounts.Keys) match.LookAway(player);
     return match;
   }

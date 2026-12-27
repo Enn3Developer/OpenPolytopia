@@ -2,6 +2,7 @@ namespace OpenPolytopia.Server;
 
 using System.Threading.Channels;
 using OpenPolytopia.Common;
+using OpenPolytopia.Common.Gameplay;
 using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>What an action leaves behind. A lobby or a match without a state has nothing more to say, and its row goes away.</summary>
@@ -10,14 +11,16 @@ public sealed record StateChanges {
   public string? Server { get; init; }
   public Dictionary<ulong, string?> Lobbies { get; init; } = [];
   public Dictionary<ulong, string?> Games { get; init; } = [];
+  /// <summary>What has been recorded of some matches since the last time.</summary>
+  public Dictionary<ulong, List<ReplayPage>> Pages { get; init; } = [];
   /// <summary>New display names, by account.</summary>
   public Dictionary<uint, string> Renames { get; init; } = [];
   /// <summary>Pieces that somebody has just painted, by account.</summary>
   public Dictionary<uint, (Kit Kit, long ChangedAt)> Kits { get; init; } = [];
   public List<ArchivedGame> CompletedGames { get; init; } = [];
   public List<CompletedMatchRecord> CompletedMatches { get; init; } = [];
-  public bool IsEmpty => Server == null && Lobbies.Count == 0 && Games.Count == 0 && Renames.Count == 0 && Kits.Count == 0 &&
-                         CompletedGames.Count == 0 && CompletedMatches.Count == 0;
+  public bool IsEmpty => Server == null && Lobbies.Count == 0 && Games.Count == 0 && Pages.Count == 0 && Renames.Count == 0 &&
+                         Kits.Count == 0 && CompletedGames.Count == 0 && CompletedMatches.Count == 0;
 }
 
 /// <summary>
@@ -30,12 +33,13 @@ internal sealed class ServerStore : IDisposable {
   private const uint USUAL_LEADERBOARD = 25, USUAL_HISTORY = 20, LONGEST_LIST = 100;
 
   private readonly Database _db;
-  private readonly StateRows _state;
   private readonly History _history;
   private readonly Channel<(StateChanges Changes, TaskCompletionSource Written)> _toWrite =
     Channel.CreateUnbounded<(StateChanges, TaskCompletionSource)>(new UnboundedChannelOptions { SingleReader = true });
   private readonly Task _writing;
 
+  /// <summary>What is still going on.</summary>
+  public StateRows State { get; }
   public Accounts Accounts { get; }
   public Archive Archive { get; }
   public Rankings Rankings { get; }
@@ -44,7 +48,7 @@ internal sealed class ServerStore : IDisposable {
 
   public ServerStore(string path, TimeProvider? time = null) {
     _db = new Database(path);
-    (_state, _history, Accounts) = (new StateRows(_db), new History(_db), new Accounts(_db, time ?? TimeProvider.System));
+    (State, _history, Accounts) = (new StateRows(_db), new History(_db), new Accounts(_db, time ?? TimeProvider.System));
     (Archive, Rankings, Days) = (new Archive(_db), new Rankings(_db), new DailyResults(_db));
     Medals = new MedalShelf(_db, _history, Days);
     try {
@@ -60,7 +64,8 @@ internal sealed class ServerStore : IDisposable {
 
   // Looking things up ------------------------------------------------------------------------------------------------
 
-  public StoredState LoadState() => _state.Load();
+  /// <summary>All of <see cref="State"/> at once, for whoever has the time and the room.</summary>
+  public StoredState LoadState() => State.Load();
 
   /// <summary>The best players of a bracket. Whoever doesn't say how many they want gets the usual ones.</summary>
   public List<LeaderboardEntry> GetLeaderboard(byte bracket, uint limit = 0) =>
@@ -123,7 +128,7 @@ internal sealed class ServerStore : IDisposable {
   }
 
   private void Write(StateChanges changes) {
-    _state.Save(changes.Server, changes.Lobbies, changes.Games);
+    State.Save(changes);
     foreach (var (account, name) in changes.Renames) Accounts.Rename(account, name);
     foreach (var (account, painted) in changes.Kits) Accounts.Paint(account, painted.Kit, painted.ChangedAt);
     foreach (var match in changes.CompletedGames) Archive.Keep(match);

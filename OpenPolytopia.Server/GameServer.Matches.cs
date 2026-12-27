@@ -7,6 +7,9 @@ using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>What people do in their matches, and who gets to know about it.</summary>
 public sealed partial class GameServer {
+  /// <summary>Nobody looks through a longer list than this to find a match to watch.</summary>
+  private const int MOST_TO_WATCH = 100;
+
   private void RegisterMatchHandlers() {
     _dispatcher.Register<GetMyGamesPacket>(ManageGetMyGames);
     AtTable<PulsePacket>(p => p.GameId, AnswerPulse);
@@ -137,10 +140,9 @@ public sealed partial class GameServer {
 
   private void ManageGetMyGames(NetworkConnection c, GetMyGamesPacket _) {
     var account = AccountOf(c);
-    var mine = _gameManager.FindByAccount(account).ToList();
+    List<MyGameInfo> mine = [.. _gameManager.FindByAccount(account).Select(match => match.About)];
     SendTo(c.Id, new MyGamesPacket {
-      GameIds = [.. mine.Select(match => match.Id).Concat(_store.Archive.IdsOf(account)).Distinct()],
-      Games = [.. mine.Where(match => !match.Game.Over).Select(match => match.Describe())],
+      GameIds = [.. mine.Select(match => match.GameId).Concat(_store.Archive.IdsOf(account)).Distinct()], Games = mine,
       ServerUnixMilliseconds = Now.ToUnixTimeMilliseconds()
     });
   }
@@ -231,10 +233,8 @@ public sealed partial class GameServer {
 
   // Whoever only watches ---------------------------------------------------------------------------------------------
 
-  private void ManageGetActiveGames(NetworkConnection c, GetActiveGamesPacket _) {
-    var matches = _gameManager.Sessions.Where(match => !match.Game.Over && match.Game.Settings.AllowSpectators);
-    SendTo(c.Id, new ActiveGamesPacket { Games = [.. matches.Select(match => match.DescribeToSpectators())] });
-  }
+  private void ManageGetActiveGames(NetworkConnection c, GetActiveGamesPacket _) =>
+    SendTo(c.Id, new ActiveGamesPacket { Games = [.. _gameManager.FindForSpectators().Take(MOST_TO_WATCH)] });
 
   private void ManageSpectateGame(NetworkConnection c, SpectateGamePacket p) {
     var match = _gameManager.Look(p.GameId);

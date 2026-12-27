@@ -26,33 +26,71 @@ internal sealed record Guest {
 /// one can look at them, and that's all.
 /// </summary>
 internal sealed class Guests {
-  private Dictionary<uint, Guest> _guests = [];
+  private readonly Dictionary<uint, Guest> _guests = [];
+  /// <summary>Where the people are whom we know, by their account. At home the same person can be in two windows.</summary>
+  private readonly Dictionary<uint, List<uint>> _places = [];
+  /// <summary>Those who still have to say who they are.</summary>
+  private readonly HashSet<uint> _strangers = [];
+  /// <summary>Who was at the connections where something has changed since <see cref="Begin"/>; null for nobody.</summary>
+  private readonly Dictionary<uint, Guest?> _before = [];
 
   /// <summary>Who is at a connection, or a <see cref="Guest.Stranger"/>.</summary>
   public Guest this[uint connection] => _guests.GetValueOrDefault(connection, Guest.Stranger);
 
-  public bool IsHere(uint account) => _guests.Values.Any(guest => guest.Account == account);
+  /// <summary>How many people are here, whatever they do.</summary>
+  public int People => _places.Count;
+  public bool IsHere(uint account) => _places.ContainsKey(account);
 
-  /// <summary>The connections of everybody whom we know, or only of some of them.</summary>
-  public List<uint> ConnectionsOf(Func<uint, bool>? isOne = null) =>
-    [.. _guests.Where(guest => guest.Value.IsKnown && isOne?.Invoke(guest.Value.Account) != false).Select(guest => guest.Key)];
+  /// <summary>The connections of everybody whom we know.</summary>
+  public IEnumerable<uint> Connections => _places.Values.SelectMany(place => place);
+  /// <summary>The connections of some of them, as far as they are here.</summary>
+  public IEnumerable<uint> ConnectionsOf(params IEnumerable<uint> accounts) =>
+    accounts.SelectMany(account => _places.TryGetValue(account, out var place) ? place : []);
 
   /// <summary>The connections of everybody who is waiting since then, or even longer.</summary>
-  public List<uint> WaitingSince(DateTimeOffset time) =>
-    [.. _guests.Where(guest => guest.Value.WaitingSince <= time).Select(guest => guest.Key)];
+  public List<uint> WaitingSince(DateTimeOffset time) => [.. _strangers.Where(stranger => _guests[stranger].WaitingSince <= time)];
 
   /// <summary>Somebody has come in, and has to say who they are.</summary>
-  public void Arrive(uint connection, DateTimeOffset now) => _guests.TryAdd(connection, new Guest { WaitingSince = now });
+  public void Arrive(uint connection, DateTimeOffset now) {
+    if (!_guests.ContainsKey(connection)) Change(connection, new Guest { WaitingSince = now });
+  }
 
   /// <summary>Now we know who somebody is, or something about them has changed.</summary>
-  public void Know(uint connection, Guest guest) => _guests[connection] = guest;
+  public void Know(uint connection, Guest guest) => Change(connection, guest);
 
   /// <summary>Forgets somebody, and returns who it was.</summary>
-  public Guest Leave(uint connection) => _guests.Remove(connection, out var guest) ? guest : Guest.Stranger;
+  public Guest Leave(uint connection) {
+    var guest = this[connection];
+    Change(connection, null);
+    return guest;
+  }
 
-  /// <summary>Who is here right now, to go back to it with <see cref="Restore"/>.</summary>
-  public IReadOnlyDictionary<uint, Guest> Remember() => new Dictionary<uint, Guest>(_guests);
-  public void Restore(IReadOnlyDictionary<uint, Guest> before) => _guests = new(before);
+  /// <summary>From here on everything can be taken back, see <see cref="Undo"/>.</summary>
+  public void Begin() => _before.Clear();
+
+  /// <summary>Nobody has come or gone since <see cref="Begin"/>.</summary>
+  public void Undo() {
+    foreach (var (connection, guest) in _before) Put(connection, guest);
+    _before.Clear();
+  }
+
+  private void Change(uint connection, Guest? guest) {
+    _before.TryAdd(connection, _guests.GetValueOrDefault(connection));
+    Put(connection, guest);
+  }
+
+  private void Put(uint connection, Guest? guest) {
+    if (this[connection] is { IsKnown: true } before && _places[before.Account] is var old && old.Remove(connection) && old.Count == 0)
+      _places.Remove(before.Account);
+    if (guest == null) _guests.Remove(connection);
+    else _guests[connection] = guest;
+    if (guest is { IsKnown: true }) {
+      if (!_places.TryGetValue(guest.Account, out var place)) _places[guest.Account] = place = [];
+      place.Add(connection);
+    }
+    if (guest?.WaitingSince != null) _strangers.Add(connection);
+    else _strangers.Remove(connection);
+  }
 }
 
 /// <summary>How much somebody has asked for lately. Nobody writes that down, and it's forgotten when they go.</summary>

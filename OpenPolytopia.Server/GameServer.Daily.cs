@@ -11,8 +11,8 @@ public sealed partial class GameServer {
   private int Today => DateOnly.FromDateTime(Now.UtcDateTime).DayNumber;
   /// <summary>The tribes always come in the same order, or it would be another match.</summary>
   private DailyMatch MatchOf(int day) => DailyMatch.Of(day, _box, [.. _gameData.Tribes.Types.Order()]);
-  private GameSession? DailySession(uint account, int day) =>
-    _gameManager.FindByAccount(account).FirstOrDefault(match => match.Day == day && !match.Game.Over);
+  /// <summary>The match of a day that somebody has begun; 0 if they haven't, or if it's over.</summary>
+  private ulong DailyOf(uint account, int day) => _gameManager.FindByAccount(account).FirstOrDefault(match => match.Day == day).About?.GameId ?? 0;
 
   private void RegisterDailyHandlers() {
     _dispatcher.Register<GetDailyPacket>((c, _) => TellAboutToday(c));
@@ -27,7 +27,7 @@ public sealed partial class GameServer {
     SendTo(c.Id, new DailyPacket {
       Day = today, Name = match.Name, Tribe = (uint)match.Tribe, MapType = (uint)match.Map, WorldSize = match.WorldSize,
       Turns = match.Turns, Difficulty = match.Difficulty, Rivals = string.Join(", ", match.Rivals.Select(rival => rival.Name)),
-      SecondsLeft = (uint)(TimeSpan.FromDays(1) - Now.UtcDateTime.TimeOfDay).TotalSeconds, GameId = DailySession(account, today)?.Id ?? 0,
+      SecondsLeft = (uint)(TimeSpan.FromDays(1) - Now.UtcDateTime.TimeOfDay).TotalSeconds, GameId = DailyOf(account, today),
       MyPlace = board.MyPlace, MyScore = board.MyScore, MyGame = board.MyGame, HowMany = board.HowMany,
       Streak = _store.Days.StreakOf(account, today), Best = board.Best, YesterdayName = yesterday?.Name ?? "",
       YesterdayScore = yesterday?.Score ?? 0
@@ -36,18 +36,13 @@ public sealed partial class GameServer {
 
   private async Task ManagePlayDailyAsync(NetworkConnection c, PlayDailyPacket _) {
     var (guest, today) = (_guests[c.Id], Today);
-    if (DailySession(guest.Account, today) is { } open) {
-      SendTo(c.Id, new DailyReadyPacket { GameId = open.Id });
+    if (DailyOf(guest.Account, today) is > 0 and var open) {
+      SendTo(c.Id, new DailyReadyPacket { GameId = open });
       return;
     }
     if (_store.Days.BoardOf(today, guest.Account).MyPlace > 0) {
       SendTo(c.Id, new DailyReadyPacket());
       return;
-    }
-    // Who is late for a day can still finish it, but not forever. Many never come back, so somebody else puts their pieces away.
-    foreach (var old in _gameManager.Rows.Take(match => match.Day < today - 1 && !match.Game.Over)) {
-      old.Game.Finish();
-      EndGame(old);
     }
     var daily = MatchOf(today);
     var table = daily.SetFor(guest.Account, guest.Name, _lobbyManager.TakeId(), KitOf(guest.Account).Kit);
@@ -55,6 +50,15 @@ public sealed partial class GameServer {
     _gameManager.Open(session, new Dictionary<uint, uint> { [guest.Account] = c.Id }, Now);
     SendTo(c.Id, new DailyReadyPacket { GameId = session.Id });
     _bots.Wake(session);
+  }
+
+  /// <summary>
+  /// Who is late for a day can still finish it, but not forever. Many never come back, so somebody else puts their pieces away.
+  /// </summary>
+  private void FinishForgotten(ulong id) {
+    if (Take(id) is not { Game.Over: false } match) return;
+    match.Game.Finish();
+    EndGame(match);
   }
 
   /// <summary>Nobody sees the match of the day before having played it, not even how somebody else has done.</summary>

@@ -10,18 +10,18 @@ public sealed record ArchivedGame(ulong Id, string State, IReadOnlyCollection<ui
 internal sealed class Archive(Database db) {
   public void Keep(ArchivedGame match) {
     var id = Database.TextOf(match.Id);
-    db.Execute("INSERT INTO completed_games (id, state) VALUES ($g, $s) ON CONFLICT(id) DO UPDATE SET state = excluded.state;",
-      ("$g", id), ("$s", match.State));
+    db.Execute("INSERT INTO finished_games (id, state) VALUES ($g, $s) ON CONFLICT(id) DO UPDATE SET state = excluded.state;",
+      ("$g", id), ("$s", StateRows.Fold(match.State)));
     foreach (var account in match.Accounts)
-      db.Execute("INSERT OR IGNORE INTO completed_game_members (game_id, account_id) VALUES ($g, $a);", ("$g", id), ("$a", account));
+      db.Execute("INSERT OR IGNORE INTO finished_game_members (game_id, account_id) VALUES ($g, $a);", ("$g", id), ("$a", account));
   }
 
   /// <summary>A match that is over, for somebody who was there.</summary>
   public string? Load(ulong match, uint account) => db.Scalar(
-    "SELECT state FROM completed_games JOIN completed_game_members ON id = game_id WHERE id = $g AND account_id = $a;",
-    ("$g", Database.TextOf(match)), ("$a", account)) as string;
+    "SELECT state FROM finished_games JOIN finished_game_members ON id = game_id WHERE id = $g AND account_id = $a;",
+    ("$g", Database.TextOf(match)), ("$a", account)) is byte[] folded ? StateRows.Unfold(folded) : null;
 
-  public List<ulong> IdsOf(uint account) => db.Query("SELECT game_id FROM completed_game_members WHERE account_id = $a;",
+  public List<ulong> IdsOf(uint account) => db.Query("SELECT game_id FROM finished_game_members WHERE account_id = $a;",
     row => Database.MatchOf(row.GetString(0)), ("$a", account));
 
   public void KeepRecording(CompletedMatchRecord match) {

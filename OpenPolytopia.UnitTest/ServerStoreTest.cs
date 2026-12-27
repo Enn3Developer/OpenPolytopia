@@ -1,5 +1,6 @@
 namespace OpenPolytopia;
 
+using Common.Gameplay;
 using Server;
 using Shouldly;
 
@@ -191,6 +192,23 @@ public class ServerStoreTest : IDisposable {
     store.GetLeaderboard(0).Select(entry => entry.Name).ShouldBe(["player_1", "Dario"]);
     foreach (var id in (ulong[])[2, 3]) store.SaveState(new() { CompletedMatches = [Match(id, 2, (1, 100, 0, 3), (2, 500, 0, 4))] });
     store.GetLeaderboard(0)[0].Name.ShouldBe("Dario");
+  }
+
+  /// <summary>The recording of a match gets another page with every order, and from time to time the loose ones are bound.</summary>
+  [Fact]
+  public void TestLoosePagesAreBoundAndGoAwayWithTheMatch() {
+    using var store = Open();
+    static ReplayPage Loose(int number) => new(number, [(byte)number], IsBound: false);
+    List<int> Numbers(ulong match) => [.. store.State.LoadRecording(match).Select(page => page.Number)];
+    store.SaveState(new() { Games = { [1] = "a match", [2] = "another" }, Pages = { [1] = [Loose(0), Loose(1)], [2] = [Loose(0)] } });
+    store.SaveState(new() { Pages = { [1] = [Loose(2)] } });
+    Numbers(1).ShouldBe([0, 1, 2]);
+    store.SaveState(new() { Pages = { [1] = [new(0, [7, 7], IsBound: true), Loose(1)] } });
+    var pages = store.State.LoadRecording(1);
+    pages.Select(page => (page.Number, page.IsBound, page.Bytes.Length)).ShouldBe([(0, true, 2), (1, false, 1)]);
+    Numbers(2).ShouldBe([0], "Every match has its own");
+    store.SaveState(new() { Games = { [1] = null } });
+    (Numbers(1).Count, Numbers(2).Count).ShouldBe((0, 1));
   }
 
   [Fact]

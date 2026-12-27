@@ -6,10 +6,14 @@ using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>The tables where people agree on a match, and how it begins.</summary>
 public sealed partial class GameServer {
+  /// <summary>Nobody looks through a longer list than this to find a table.</summary>
+  private const int MOST_TO_CHOOSE = 100;
+
   private void RegisterTableHandlers() {
-    _dispatcher.Register<GetLobbiesPacket>((c, _) =>
-      SendTo(c.Id, new GetLobbiesResponsePacket { Lobbies = [.. _lobbyManager.Lobbies.Select(_lobbyManager.Look)] }));
-    _dispatcher.Register<CreateLobbyPacket>((c, p) => {
+    InTheHall<GetLobbiesPacket>((c, _) =>
+      SendTo(c.Id, new GetLobbiesResponsePacket { Lobbies = [.. _lobbyManager.FindFor(AccountOf(c), MOST_TO_CHOOSE).Select(_lobbyManager.Look)] }));
+    InTheHall<CreateLobbyPacket>((c, p) => {
+      if (_lobbyManager.MakeRoom() is { } gone) TellAboutTable(gone, new LobbyDeletedPacket { LobbyId = gone.Id });
       var result = _lobbyManager.Create(p.Rules, SeatFor(_guests[c.Id], p.Tribe, p.TeamId), out var table);
       Answer(c, new CreateLobbyResponsePacket { Result = result, LobbyId = table?.Id ?? 0 });
     });
@@ -25,11 +29,11 @@ public sealed partial class GameServer {
     OnWish<EmptySeatPacket, HostActionResponsePacket>((who, p) => _lobbyManager.EmptySeat(p.LobbyId, who.Account, p.PlayerId));
     OnWish<RollNamePacket, HostActionResponsePacket>((who, p) => _lobbyManager.RollName(p.LobbyId, who.Account));
     OnWish<StartLobbyPacket, HostActionResponsePacket>((who, p) => _lobbyManager.Start(p.LobbyId, who.Account));
-    _dispatcher.Register<AddBotPacket>((c, p) => {
+    InTheHall<AddBotPacket>((c, p) => {
       var result = _lobbyManager.AddBot(p, AccountOf(c), out var bot);
       Answer(c, new BotActionResponsePacket { Result = result, LobbyId = p.LobbyId, BotSlotId = bot });
     });
-    _dispatcher.Register<RemoveBotPacket>((c, p) => {
+    InTheHall<RemoveBotPacket>((c, p) => {
       var result = _lobbyManager.RemoveBot(p.LobbyId, AccountOf(c), p.BotSlotId);
       Answer(c, new BotActionResponsePacket { Result = result, LobbyId = p.LobbyId, BotSlotId = p.BotSlotId });
     });
@@ -37,7 +41,7 @@ public sealed partial class GameServer {
 
   private void OnWish<TWish, TAnswer>(Func<Guest, TWish, LobbyActionResult> grant)
     where TWish : ITableWish where TAnswer : ITableAnswer, new() =>
-    _dispatcher.Register<TWish>((c, p) => Answer(c, new TAnswer { Result = grant(_guests[c.Id], p), LobbyId = p.LobbyId }));
+    InTheHall<TWish>((c, p) => Answer(c, new TAnswer { Result = grant(_guests[c.Id], p), LobbyId = p.LobbyId }));
 
   /// <summary>
   /// Tells somebody whether they get what they want at a table. If they do, everybody sees what the table looks like now.
@@ -46,14 +50,24 @@ public sealed partial class GameServer {
     SendTo(c.Id, answer);
     if (answer.Result != LobbyActionResult.Ok) return;
     if (_lobbyManager[answer.LobbyId] is { } table) BroadcastTable(table);
-    else Broadcast(new LobbyDeletedPacket { LobbyId = answer.LobbyId });
+    else BroadcastTo(_guests.Connections.Where(IsFree).Union([c.Id]), new LobbyDeletedPacket { LobbyId = answer.LobbyId });
   }
 
   private LobbyPlayerData SeatFor(Guest guest, uint tribe, byte team) => new() {
     PlayerId = guest.Account, Name = guest.Name, Tribe = tribe, TeamId = team, Kit = KitOf(guest.Account).Kit
   };
 
-  private void BroadcastTable(LobbyData table) => Broadcast(new LobbyUpdatedPacket { Lobby = _lobbyManager.Look(table) });
+  /// <summary>Whether somebody has no match in front of them.</summary>
+  private bool IsFree(uint connection) => !_gameManager.IsWatching(connection);
+  private IEnumerable<uint> ConnectionsAt(LobbyData table) => _guests.ConnectionsOf(table.Players.Select(player => player.PlayerId));
+
+  /// <summary>
+  /// News about a table are for whoever is looking for one, and for its own people, wherever they are. In the middle of a match nobody else
+  /// wants to know, and whoever comes back from there asks for all of the tables anyway.
+  /// </summary>
+  private IEnumerable<uint> ListenersOf(LobbyData table) => _guests.Connections.Where(IsFree).Union(ConnectionsAt(table));
+  private void TellAboutTable(LobbyData table, IPacket news) => BroadcastTo(ListenersOf(table), news);
+  private void BroadcastTable(LobbyData table) => TellAboutTable(table, new LobbyUpdatedPacket { Lobby = _lobbyManager.Look(table) });
 
   /// <summary>Tells everybody that somebody has come or gone, if they have a seat somewhere.</summary>
   private void BroadcastPresence(uint account) {
@@ -61,13 +75,6 @@ public sealed partial class GameServer {
   }
 
   // The match begins -------------------------------------------------------------------------------------------------
-
-  /// <summary>The tables whose matches are about to begin, as they are written down.</summary>
-  private async Task<List<string>> StartingTablesAsync() {
-    await _room.EnterAsync(_cts.Token);
-    try { return [.. _lobbyManager.Lobbies.Where(table => table.Starting).Select(Write)]; }
-    finally { _room.Leave(); }
-  }
 
   /// <summary>
   /// Lays out a match, and lets it begin. The first part takes a while, and nobody has to wait for it: at a table that is about to begin
@@ -90,12 +97,12 @@ public sealed partial class GameServer {
 
   /// <summary>Everybody at a table moves on to the match that has been laid out for them.</summary>
   private void SitDown(LobbyData table, GameSession match) {
-    var here = _guests.ConnectionsOf(account => table[account] != null);
+    var here = ConnectionsAt(table).ToList();
     // Whoever is in the middle of another match stays there, and is called when it's their turn like everybody who is away.
     // At home the same person can be in two windows: any of them will do.
     var free = new Dictionary<uint, uint>();
-    foreach (var connection in here.Where(connection => !_gameManager.IsWatching(connection)))
-      free[_guests[connection].Account] = connection;
+    foreach (var connection in here.Where(IsFree)) free[_guests[connection].Account] = connection;
+    var listeners = ListenersOf(table).ToList();
     _gameManager.Open(match, free, Now);
     Console.WriteLine($"Starting game for lobby {table.Id} with {table.PlayersCount} players");
     BroadcastTo(here, new GameStartedPacket { LobbyId = table.Id, Players = table.Players });
@@ -103,6 +110,6 @@ public sealed partial class GameServer {
     SendClock(match, match.ConnectionIds);
     CallBack(match, match.Game.CurrentPlayer);
     _bots.Wake(match);
-    Broadcast(new LobbyDeletedPacket { LobbyId = table.Id });
+    BroadcastTo(listeners, new LobbyDeletedPacket { LobbyId = table.Id });
   }
 }

@@ -24,6 +24,8 @@ internal sealed class Scribe {
 
   public byte[] Land => _land;
   public byte[] Recording => _recorder.ToArray();
+  /// <inheritdoc cref="ReplayRecorder.TakePages"/>
+  public List<ReplayPage> TakePages() => _recorder.TakePages();
 
   private ReplayRecorder Begin() => new(_game.Grid.Size, _game.Settings.MaxTurns, [.. _game.Players.Select(player => (uint)player.Id)]);
   private ReplayFrame Lay(GameUpdate board) => Frame(ReplayEvent.Board, _game.CurrentPlayer, _game.Turn, board);
@@ -47,9 +49,9 @@ internal sealed class Scribe {
   /// Goes on with what somebody has written before. It may be missing, or in the old form: what it doesn't know about the present is added
   /// at the end.
   /// </summary>
-  public void Resume(byte[]? recording, IReadOnlyList<OldReplayFrame>? oldFrames, GameUpdate board) {
-    if (recording == null && oldFrames is not { Count: > 0 }) return;
-    try { _recorder = recording != null ? ReplayRecorder.Resume(recording) : Translate(oldFrames!); }
+  public void Resume(IReadOnlyList<ReplayPage> pages, IReadOnlyList<OldReplayFrame>? oldFrames, GameUpdate board) {
+    if (pages.Count == 0 && oldFrames is not { Count: > 0 }) return;
+    try { _recorder = pages.Count > 0 ? ReplayRecorder.Resume(pages) : Translate(oldFrames!); }
     catch (Exception e) when (e is InvalidDataException or IOException) {
       // A match is worth more than its replay, which starts from here.
       Console.WriteLine($"The recording of a match is lost: {e.Message}");

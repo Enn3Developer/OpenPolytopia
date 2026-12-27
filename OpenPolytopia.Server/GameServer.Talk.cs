@@ -12,7 +12,7 @@ public sealed partial class GameServer {
 
   private void RegisterTalkHandlers() {
     // What is said before a match is for everybody, or for a table that still has to be set.
-    AtTable<ChatMessagePacket>(p => p.LobbyId != 0 || p.GameId == 0 ? null : p.GameId, ManageChatMessage);
+    In<ChatMessagePacket>(p => p.LobbyId != 0 || p.GameId == 0 ? Place.Hall : Place.At(p.GameId), ManageChatMessage);
     AtTable<MapPingPacket>(p => p.GameId, ManageMapPing);
     AtTable<ReactionPacket>(p => p.GameId, ManageReaction);
     AtTable<HurryPacket>(p => p.GameId, ManageHurry);
@@ -30,7 +30,7 @@ public sealed partial class GameServer {
     };
     if (p.LobbyId != 0) {
       if (_lobbyManager[p.LobbyId] is { } table && table[guest.Account] != null)
-        BroadcastTo(_guests.ConnectionsOf(account => table[account] != null), message);
+        BroadcastTo(ConnectionsAt(table), message);
     }
     else if (p.GameId == 0) Broadcast(message);
     else if (ResolveMember(c, p.GameId, out var match, out _) == GameActionResult.Ok) {

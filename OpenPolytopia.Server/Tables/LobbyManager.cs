@@ -9,8 +9,10 @@ public class LobbyManager {
   /// <summary>What somebody asks for who doesn't mind which tribe a bot plays.</summary>
   private const uint ANY_TRIBE = uint.MaxValue;
   private const byte MOST_DIFFICULT = 4;
+  /// <summary>How many matches somebody can play at the same time. With more of them they would only be collecting.</summary>
+  private const int MOST_MATCHES_EACH = 100;
   /// <summary>How many tables there is room for, and how many of them somebody can have for themselves.</summary>
-  private const int MOST_TABLES = 100, MOST_TABLES_EACH = 10;
+  private const int MOST_TABLES = 1000, MOST_TABLES_EACH = 10;
 
   /// <summary>Live matches need people: how long a table waits when all of them have left without a word.</summary>
   public static readonly TimeSpan PATIENCE_LIVE = TimeSpan.FromMinutes(5);
@@ -26,6 +28,8 @@ public class LobbyManager {
   public Func<bool> IsAtHome { get; init; } = () => false;
   /// <summary>Whether a match has already gone away with a name. Two with the same one would be hard to tell apart.</summary>
   public Func<string, bool> IsNameTaken { get; init; } = _ => false;
+  /// <summary>How many matches an account is playing. With nobody to ask, none.</summary>
+  public Func<uint, int> MatchesOf { get; init; } = _ => 0;
   /// <summary>The tribes that there are to choose from.</summary>
   public IReadOnlyList<uint> Tribes { get; init; } = [.. GameData.Current.Tribes.Types.Select(tribe => (uint)tribe).Order()];
 
@@ -62,12 +66,30 @@ public class LobbyManager {
   /// <summary>Goes back to what the database says.</summary>
   internal void Undo(ulong lastId, Func<string, LobbyData> read) {
     LastId = lastId;
-    _lobbies.Undo(read);
+    _lobbies.Undo((_, row) => read(row));
   }
 
   /// <summary>An id for a match that nobody has to prepare.</summary>
   public ulong TakeId() => ++LastId;
   public string NewName() => TableNames.Draw(name => IsNameTaken(name) || _lobbies.Values.Any(lobby => lobby.Name == name));
+
+  /// <summary>
+  /// The tables for somebody who is looking for one: all of them, unless there are more than anybody would read. Then first their own, and
+  /// those where somebody is waiting, the newest before the others.
+  /// </summary>
+  public IEnumerable<LobbyData> FindFor(uint account, int most) => LobbiesCount <= most ? Lobbies : Lobbies
+    .OrderByDescending(table => table[account] != null).ThenByDescending(table => table.EmptySince == null)
+    .ThenByDescending(table => table.Id).Take(most);
+
+  /// <summary>
+  /// When there is no room for another table, the one goes away where nobody has been for the longest time. Returns which one that was.
+  /// </summary>
+  public LobbyData? MakeRoom() {
+    var oldest = LobbiesCount < MOST_TABLES ? null
+      : Lobbies.Where(table => table is { EmptySince: not null, Starting: false }).MinBy(table => table.EmptySince);
+    if (oldest != null) _lobbies.Remove(oldest.Id);
+    return oldest;
+  }
 
   // The table itself -------------------------------------------------------------------------------------------------
 
@@ -75,7 +97,7 @@ public class LobbyManager {
     lobby = null;
     if (!rules.IsValid(IsAtHome()) || !IsValid(creator)) return LobbyActionResult.InvalidParameters;
     var theirs = _lobbies.Values.Count(table => table.Players.FirstOrDefault()?.PlayerId == creator.PlayerId);
-    if (LobbiesCount >= MOST_TABLES || theirs >= MOST_TABLES_EACH) return LobbyActionResult.TooManyLobbies;
+    if (LobbiesCount >= MOST_TABLES || theirs >= MOST_TABLES_EACH || PlaysTooMuch(creator)) return LobbyActionResult.TooManyLobbies;
     // Whoever brings a team along wants to play in teams.
     if (rules.Teams == 0 && creator.TeamId > 0) rules = rules with { Teams = Math.Max((byte)2, creator.TeamId) };
     lobby = new LobbyData { Id = ++LastId, Name = NewName(), Rules = rules, Players = [creator] };
@@ -130,6 +152,7 @@ public class LobbyManager {
   }
 
   private bool IsValid(LobbyPlayerData player) => Tribes.Contains(player.Tribe) && player.TeamId <= LobbyRules.MAX_TEAMS;
+  private bool PlaysTooMuch(LobbyPlayerData player) => !IsAtHome() && MatchesOf(player.PlayerId) >= MOST_MATCHES_EACH;
   private static uint AnyOf(IReadOnlyList<uint> tribes) => tribes[Random.Shared.Next(tribes.Count)];
 
   public LobbyActionResult RollName(ulong lobbyId, uint requesterId) {
@@ -139,19 +162,18 @@ public class LobbyManager {
   }
 
   /// <summary>
-  /// Clears away the tables that everybody has left without a word, and returns which ones they were. There is only room for so many:
-  /// without this, one day nobody could set a new one.
+  /// Clears away the tables that everybody has left without a word, and returns which ones they were.
   /// </summary>
-  public List<ulong> RemoveAbandoned(DateTimeOffset now) {
-    List<ulong> gone = [];
+  public List<LobbyData> RemoveAbandoned(DateTimeOffset now) {
+    List<LobbyData> gone = [];
     foreach (var lobby in _lobbies.Values) {
       var isEmpty = !lobby.Starting && !lobby.Players.Any(p => !p.IsBot && IsOnline(p.PlayerId));
       if (isEmpty && lobby.EmptySince is { } since) {
-        if (now - since >= (lobby.Rules.Timer == TurnTimerMode.Live ? PATIENCE_LIVE : PATIENCE_DAILY)) gone.Add(lobby.Id);
+        if (now - since >= (lobby.Rules.Timer == TurnTimerMode.Live ? PATIENCE_LIVE : PATIENCE_DAILY)) gone.Add(lobby);
       }
       else if (isEmpty != (lobby.EmptySince != null)) _lobbies[lobby.Id]!.EmptySince = isEmpty ? now : null;
     }
-    foreach (var id in gone) _lobbies.Remove(id);
+    foreach (var table in gone) _lobbies.Remove(table.Id);
     return gone;
   }
 
@@ -198,6 +220,7 @@ public class LobbyManager {
 
   public LobbyActionResult JoinLobby(ulong lobbyId, LobbyPlayerData player) {
     if (!IsValid(player)) return LobbyActionResult.InvalidParameters;
+    if (PlaysTooMuch(player)) return LobbyActionResult.TooManyLobbies;
     if (!TryGetOpenLobby(lobbyId, out var lobby, out var error)) return error;
     if (lobby[player.PlayerId] != null) return LobbyActionResult.AlreadyJoinedLobby;
     if (lobby.PlayersCount >= lobby.MaxPlayers) return LobbyActionResult.LobbyFull;

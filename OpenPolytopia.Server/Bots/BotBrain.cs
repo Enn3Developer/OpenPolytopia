@@ -1,6 +1,5 @@
 namespace OpenPolytopia.Server;
 
-using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
 
 /// <summary>Whoever decides what a bot does next, and does it.</summary>

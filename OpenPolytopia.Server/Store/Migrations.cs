@@ -2,6 +2,7 @@
 namespace OpenPolytopia.Server;
 
 using System.Globalization;
+using System.Text.Json.Nodes;
 using OpenPolytopia.Common;
 
 /// <summary>
@@ -10,11 +11,11 @@ using OpenPolytopia.Common;
 /// </summary>
 internal static class Migrations {
   /// <summary>How many steps there are.</summary>
-  public const int VERSION = 8;
+  public const int VERSION = 9;
 
   private static readonly Action<Database>[] _steps = [
     CreateAccounts, CreateArchive, CreateHistory, SortHistoryIntoBrackets, GiveEverythingARow, CreateDailyResults, CreateMedals,
-    AddKitsAndHouseRules
+    AddKitsAndHouseRules, FoldMatches
   ];
 
   public static void Run(Database db) => db.Transaction(() => {
@@ -179,5 +180,47 @@ internal static class Migrations {
     var name = definition[..definition.IndexOf(' ')];
     if (!db.Has("SELECT 1 FROM pragma_table_info($t) WHERE name = $n;", ("$t", table), ("$n", name)))
       db.Execute($"ALTER TABLE {table} ADD COLUMN {definition};");
+  }
+
+  /// <summary>
+  /// Matches used to be written out in full, and everything that had ever happened in them once more after every order. Now they are folded,
+  /// and the recordings have their own pages.
+  /// </summary>
+  private static void FoldMatches(Database db) {
+    db.Execute("""
+      ALTER TABLE games RENAME TO unfolded_games;
+      CREATE TABLE games (id INTEGER PRIMARY KEY, state BLOB NOT NULL) STRICT;
+      CREATE TABLE recordings (
+        game_id INTEGER NOT NULL,
+        page INTEGER NOT NULL,
+        is_bound INTEGER NOT NULL,
+        bytes BLOB NOT NULL,
+        PRIMARY KEY(game_id, page)
+      ) STRICT, WITHOUT ROWID;
+      CREATE TABLE finished_games (id TEXT PRIMARY KEY, state BLOB NOT NULL) STRICT;
+      CREATE TABLE finished_game_members (
+        game_id TEXT NOT NULL REFERENCES finished_games(id),
+        account_id INTEGER NOT NULL,
+        PRIMARY KEY(account_id, game_id)
+      ) STRICT;
+      """);
+    foreach (var id in db.Query("SELECT id FROM unfolded_games;", row => row.GetInt64(0))) {
+      var match = JsonNode.Parse((string)db.Scalar("SELECT state FROM unfolded_games WHERE id = $id;", ("$id", id))!)!.AsObject();
+      if (match["Recording"] is { } recording)
+        db.Execute("INSERT INTO recordings (game_id, page, is_bound, bytes) VALUES ($id, 0, 1, $bytes);", ("$id", id),
+          ("$bytes", Convert.FromBase64String(recording.GetValue<string>())));
+      match.Remove("Recording");
+      db.Execute("INSERT INTO games (id, state) VALUES ($id, $s);", ("$id", id), ("$s", StateRows.Fold(match.ToJsonString())));
+    }
+    foreach (var id in db.Query("SELECT id FROM completed_games;", row => row.GetString(0))) {
+      var state = (string)db.Scalar("SELECT state FROM completed_games WHERE id = $id;", ("$id", id))!;
+      db.Execute("INSERT INTO finished_games (id, state) VALUES ($id, $s);", ("$id", id), ("$s", StateRows.Fold(state)));
+    }
+    db.Execute("""
+      INSERT INTO finished_game_members (game_id, account_id) SELECT game_id, account_id FROM completed_game_members;
+      DROP TABLE completed_game_members;
+      DROP TABLE completed_games;
+      DROP TABLE unfolded_games;
+      """);
   }
 }

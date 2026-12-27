@@ -15,6 +15,12 @@ to add something.
 
 A match against bots at home is the same thing: the game opens a server for itself and talks to it.
 
+**On the server one thing at a time happens in the same place**, and there are four of them: a match (`AtTable`), the hall where people agree
+on one (`InTheHall`), a corner for looking things up (`InTheCorner`), and for everything else the whole room, where everybody has to wait
+(`WithStateAsync`). A handler says where it belongs when it's registered. Only take the whole room if it's about who is there, or about more than one
+match. A match where nobody is and nothing can happen goes to sleep (`GameManager`), so don't expect to find all of them in the memory. Everything is
+written down before anybody hears about it, and if that goes wrong it has never happened.
+
 **The rules only exist once.** The server has a `Game`, the client a `ClientGameState`, and both are an `IMatch`. Whatever asks a question
 about a match (can this be built, how much would that hurt, what does this city earn) takes an `IMatch` and lives in
 `OpenPolytopia.Common/Gameplay`. Please don't answer such a question again in the client.

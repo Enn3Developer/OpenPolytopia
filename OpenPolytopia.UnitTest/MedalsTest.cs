@@ -224,6 +224,7 @@ public class MedalsTest {
       store.Accounts.Register("player_1", TestGames.PASSWORD);
       store.SaveState(new() { CompletedMatches = [Match(1, 1, Person(1, 1, tribe: 4), Bot(2)) with { Day = _saturday }] });
     }
+    db.UnfoldMatches();
     db.ExecSql("DROP TABLE medals; PRAGMA user_version = 6;");
     using var migrated = db.Open();
     var shelf = migrated.Medals.Show(1, _saturday, false);

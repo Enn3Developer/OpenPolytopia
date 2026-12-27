@@ -141,10 +141,17 @@ internal sealed class TestClient : IDisposable {
   public string Name { get; private set; } = "";
   public bool Connected => _connection.Connected;
 
-  private TestClient(TestServer server) => (Server, _connection) = (server, new ClientConnection("127.0.0.1", server.Port));
+  private TestClient(TestServer server, int port) => (Server, _connection) = (server, new ClientConnection("127.0.0.1", port));
 
   public static async Task<TestClient> ConnectAsync(TestServer server) {
-    var client = new TestClient(server);
+    var client = new TestClient(server, server.Port);
+    await client.GreetAsync();
+    return client;
+  }
+
+  /// <summary>Somebody at a server that a test has set up in its own way.</summary>
+  public static async Task<TestClient> ConnectAsync(int port) {
+    var client = new TestClient(null!, port);
     await client.GreetAsync();
     return client;
   }
@@ -263,32 +270,88 @@ internal sealed class TempDatabase : IDisposable {
     return (long)cmd.ExecuteScalar()!;
   }
 
+  /// <summary>Matches as they were before schema 9: written out in full, and everything that has happened in them, too.</summary>
+  public void UnfoldMatches() {
+    using var conn = new SqliteConnection($"Data Source={Path};Pooling=False");
+    void Do(string sql, params (string Name, object Value)[] args) {
+      using var command = conn.CreateCommand();
+      command.CommandText = sql;
+      foreach (var (name, value) in args) command.Parameters.AddWithValue(name, value);
+      command.ExecuteNonQuery();
+    }
+    var games = new Dictionary<ulong, string>();
+    using (var store = Open()) {
+      foreach (var (id, row) in store.LoadState().Games) {
+        var match = JsonNode.Parse(row)!;
+        match["Recording"] = JsonValue.Create(ReplayRecorder.Resume(store.State.LoadRecording(id)).ToArray());
+        games[id] = match.ToJsonString();
+      }
+    }
+    conn.Open();
+    Do("""
+      DROP TABLE recordings;
+      DROP TABLE games;
+      CREATE TABLE games (id INTEGER PRIMARY KEY, state TEXT NOT NULL) STRICT;
+      CREATE TABLE completed_games (id TEXT PRIMARY KEY, state TEXT NOT NULL) STRICT;
+      CREATE TABLE completed_game_members (
+        game_id TEXT NOT NULL REFERENCES completed_games(id), account_id INTEGER NOT NULL, PRIMARY KEY(account_id, game_id)
+      ) STRICT;
+      """);
+    foreach (var (id, row) in games) Do("INSERT INTO games VALUES ($id, $s);", ("$id", id), ("$s", row));
+    foreach (var (id, folded) in Finished(conn)) Do("INSERT INTO completed_games VALUES ($id, $s);", ("$id", id), ("$s", StateRows.Unfold(folded)));
+    Do("""
+      INSERT INTO completed_game_members (game_id, account_id) SELECT game_id, account_id FROM finished_game_members;
+      DROP TABLE finished_game_members;
+      DROP TABLE finished_games;
+      PRAGMA user_version = 8;
+      """);
+  }
+
   /// <summary>Lobbies and matches as they were before schema 5: all in one row.</summary>
-  public void PutEverythingInOneRow() => ExecSql("""
-    UPDATE server_state SET state = json_set(state,
-      '$.Lobbies', json((SELECT json_group_array(json(state)) FROM lobbies)),
-      '$.Games', json((SELECT json_group_array(json(state)) FROM games)));
-    DROP TABLE lobbies;
-    DROP TABLE games;
-    DROP TABLE daily_results;
-    DROP TABLE medals;
-    PRAGMA user_version = 4;
-    """);
+  public void PutEverythingInOneRow() {
+    UnfoldMatches();
+    ExecSql("""
+      UPDATE server_state SET state = json_set(state,
+        '$.Lobbies', json((SELECT json_group_array(json(state)) FROM lobbies)),
+        '$.Games', json((SELECT json_group_array(json(state)) FROM games)));
+      DROP TABLE lobbies;
+      DROP TABLE games;
+      DROP TABLE daily_results;
+      DROP TABLE medals;
+      PRAGMA user_version = 4;
+      """);
+  }
+
+  private static List<(string Id, byte[] Folded)> Finished(SqliteConnection conn) {
+    using var command = conn.CreateCommand();
+    command.CommandText = "SELECT id, state FROM finished_games;";
+    using var reader = command.ExecuteReader();
+    var all = new List<(string, byte[])>();
+    while (reader.Read()) all.Add((reader.GetString(0), reader.GetFieldValue<byte[]>(1)));
+    return all;
+  }
 
   /// <summary>Opens it like a server does.</summary>
   public ServerStore Open(TimeProvider? time = null) => new(Path, time) { Accounts = { PasswordRounds = TestServer.PASSWORD_ROUNDS } };
+
+  /// <summary>Somebody has written something else into the row of a match.</summary>
+  public void ChangeMatch(ulong id, Action<JsonNode> change) => ChangeMatch(Path, id, change);
+
+  private static void ChangeMatch(string path, ulong id, Action<JsonNode> change) {
+    using var store = new ServerStore(path);
+    var match = JsonNode.Parse(store.State.LoadMatch(id).ShouldNotBeNull())!;
+    change(match);
+    store.SaveState(new() { Games = { [id] = match.ToJsonString(_json) } });
+  }
+
+  private static readonly JsonSerializerOptions _json = new() { IncludeFields = true };
 
   /// <summary>Puts another board under a match that was saved.</summary>
   public void ReplaceGame(ulong gameId, GameSnapshot snapshot) => ReplaceGame(Path, gameId, snapshot);
 
   /// <inheritdoc cref="ReplaceGame(ulong, GameSnapshot)"/>
-  public static void ReplaceGame(string path, ulong gameId, GameSnapshot snapshot) {
-    var json = new JsonSerializerOptions { IncludeFields = true };
-    using var store = new ServerStore(path);
-    var match = JsonNode.Parse(store.LoadState().Games[gameId])!;
-    match["Game"] = JsonSerializer.SerializeToNode(snapshot, json);
-    store.SaveState(new() { Games = { [gameId] = match.ToJsonString(json) } });
-  }
+  public static void ReplaceGame(string path, ulong gameId, GameSnapshot snapshot) =>
+    ChangeMatch(path, gameId, match => match["Game"] = JsonSerializer.SerializeToNode(snapshot, _json));
 
   public void Dispose() {
     try { Directory.Delete(_dir, true); }

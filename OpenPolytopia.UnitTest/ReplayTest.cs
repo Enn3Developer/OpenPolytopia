@@ -113,7 +113,7 @@ public class ReplayTest {
       whole.Add(Frame(i));
       before.Add(Frame(i));
     }
-    var after = ReplayRecorder.Resume(before.ToArray());
+    var after = ReplayRecorder.Resume([new ReplayPage(0, before.ToArray(), IsBound: true)]);
     after.ToArray().ShouldBe(before.ToArray());
     after.Turn.ShouldBe(before.Turn);
     for (var i = 40u; i < 9000; i++) {
@@ -184,6 +184,39 @@ public class ReplayTest {
     Replay.Read(PacketOf(output.ToArray())).ShouldBeNull();
   }
 
+  /// <summary>
+  /// The server writes down only what is new after every order. Whoever puts the pages together again has all of it, wherever the server has
+  /// stopped in the meantime, and there are never many of them.
+  /// </summary>
+  [Fact]
+  public void TestPagesMakeAWholeRecording() {
+    var (whole, recorder, shelf) = (NewRecorder(), NewRecorder(), new SortedDictionary<int, ReplayPage>());
+    var (most, written) = (0, 0L);
+    for (var i = 1u; i < 6000; i++) {
+      var frame = new ReplayFrame {
+        Event = ReplayEvent.Turn, Player = 1 + (i % 2), Numbers = [1 + (i / 2)],
+        Update = new GameUpdate { Tiles = [TileAt(i % 100, i * 31), TileAt((i * 7) % 100, i, i)] }
+      };
+      whole.Add(frame);
+      recorder.Add(frame);
+      foreach (var page in recorder.TakePages()) {
+        if (page.IsBound) foreach (var old in shelf.Keys.Where(number => number >= page.Number).ToList()) shelf.Remove(old);
+        shelf.Add(page.Number, page);
+        written += page.Bytes.Length;
+      }
+      recorder.TakePages().ShouldBeEmpty("Nothing has happened since then");
+      most = Math.Max(most, shelf.Count);
+      if (i % 700 == 0) recorder = ReplayRecorder.Resume([.. shelf.Values]);
+    }
+    var (one, two) = (Replay.Read(PacketOf(whole.ToArray())).ShouldNotBeNull(), Replay.Read(PacketOf(recorder.ToArray())).ShouldNotBeNull());
+    (one.Frames.Count, two.Frames.Count).ShouldBe((6000 - 1 + one.Frames.Count - 5999, one.Frames.Count));
+    for (var i = 0; i < one.Frames.Count; i++)
+      two.Frames[i].Update.Tiles.Select(tile => (tile.Index, tile.Tile, tile.Troop)).ShouldBe(one.Frames[i].Update.Tiles.Select(tile => (tile.Index, tile.Tile, tile.Troop)));
+    recorder.ToArray().ShouldBe(whole.ToArray(), "It doesn't matter how often the server has been away");
+    shelf.Values.Count(page => page.IsBound).ShouldBeGreaterThan(2);
+    most.ShouldBeLessThan(6000 / 2);
+  }
+
   /// <summary>Whoever watches a replay to the end has to see the board exactly as the players left it.</summary>
   [Fact]
   public async Task ReplayOfAWholeMatchEndsLikeTheMatch() {
@@ -191,7 +224,7 @@ public class ReplayTest {
     var session = match.Session;
     var steps = match.Record(until: 8).Count();
     // Halfway the server goes down and comes back.
-    session.ResumeRecording(session.Recording, null);
+    session.ResumeRecording(session.TakePages(), null);
     steps += match.Record(until: 16).Count();
 
     var replay = BotMatch.ReplayOf(session);

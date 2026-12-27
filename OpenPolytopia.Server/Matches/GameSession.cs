@@ -86,6 +86,8 @@ public sealed class GameSession {
 
   // Who is looking ---------------------------------------------------------------------------------------------------
 
+  /// <summary>Where it's written down who is looking at which match. Nobody does that for a match that isn't on the server.</summary>
+  internal MatchIndex? Viewers { get; set; }
   /// <summary>The players who have the match in front of them, and their connections.</summary>
   public IReadOnlyDictionary<int, uint> Connections => _connections;
   public IEnumerable<uint> ConnectionIds => _connections.Values;
@@ -101,19 +103,30 @@ public sealed class GameSession {
   /// <summary>Which player is at a connection; 0 for nobody.</summary>
   public int PlayerIdOf(uint connection) => _connections.FirstOrDefault(online => online.Value == connection).Key;
   public bool IsSpectator(uint connection) => _gallery.Has(connection);
-  public bool AddSpectator(uint connection) => _gallery.Add(connection);
-  public bool RemoveSpectator(uint connection) => _gallery.Remove(connection);
+  public bool AddSpectator(uint connection) {
+    Viewers?.Add(connection, Id);
+    return _gallery.Add(connection);
+  }
+  public bool RemoveSpectator(uint connection) {
+    if (!_gallery.Remove(connection)) return false;
+    Viewers?.Remove(connection, Id);
+    return true;
+  }
 
   /// <summary>Puts a player in front of the match, and returns what they have missed since they looked at it last.</summary>
   internal Absence? Join(int player, uint connection) {
     if (PlayerIdOf(connection) != player) RemoveConnection(connection);
+    if (_connections.TryGetValue(player, out var before)) Viewers?.Remove(before, Id);
     _connections[player] = connection;
+    Viewers?.Add(connection, Id);
     return _absences.Remove(player, out var missed) ? missed : null;
   }
 
   internal void RemoveConnection(uint connection) {
     var player = PlayerIdOf(connection);
-    if (player != 0 && _connections.Remove(player)) LookAway(player);
+    if (player == 0 || !_connections.Remove(player)) return;
+    Viewers?.Remove(connection, Id);
+    LookAway(player);
   }
 
   /// <summary>Somebody isn't looking any more. Bots don't miss anything.</summary>
@@ -133,9 +146,27 @@ public sealed class GameSession {
 
   /// <summary>Puts everybody back in front of the match as they were before something went wrong.</summary>
   internal void Reconnect(Audience before) {
+    ForgetViewers();
     _connections.Clear();
     foreach (var (player, connection) in before.Players) Join(player, connection);
     _gallery.Restore(before.Spectators);
+    foreach (var spectator in before.Spectators) Viewers?.Add(spectator, Id);
+  }
+
+  /// <summary>From here on nobody is looking at this one any more, whatever it says itself.</summary>
+  internal void ForgetViewers() {
+    foreach (var viewer in ConnectionIds.Concat(SpectatorConnections)) Viewers?.Remove(viewer, Id);
+  }
+
+  /// <summary>What has to be remembered while the match is asleep.</summary>
+  internal Sleeper FallAsleep() => new(Describe(), Game.Settings.AllowSpectators ? DescribeToSpectators() : null, Day,
+    _absences.Where(absence => absence.Value.Count > 0).ToDictionary(absence => absence.Key, absence => absence.Value.Fold()),
+    new Dictionary<int, int>(_ducks));
+
+  /// <summary>Somebody has come, and nobody can tell that the match has been asleep.</summary>
+  internal void WakeUp(Sleeper note) {
+    foreach (var (player, missed) in note.Missed) _absences[player] = Absence.Unfold(missed);
+    foreach (var (player, ducks) in note.Ducks) _ducks[player] = ducks;
   }
 
   // What happens -----------------------------------------------------------------------------------------------------
@@ -197,6 +228,8 @@ public sealed class GameSession {
 
   /// <summary>The match so far, see <see cref="Replay"/>.</summary>
   public byte[] Recording => _scribe.Recording;
+  /// <inheritdoc cref="ReplayRecorder.TakePages"/>
+  internal List<ReplayPage> TakePages() => _scribe.TakePages();
   /// <summary>What kind of land there was in the beginning.</summary>
   internal byte[] Land => _scribe.Land;
   /// <inheritdoc cref="Scribe.Write"/>
@@ -204,8 +237,8 @@ public sealed class GameSession {
   /// <inheritdoc cref="Scribe.Finish"/>
   public void RecordEnd(GameUpdate update) => _scribe.Finish(update);
   /// <inheritdoc cref="Scribe.Resume"/>
-  public void ResumeRecording(byte[]? recording, IReadOnlyList<OldReplayFrame>? oldFrames) =>
-    _scribe.Resume(recording, oldFrames, WholeBoard());
+  public void ResumeRecording(IReadOnlyList<ReplayPage> pages, IReadOnlyList<OldReplayFrame>? oldFrames) =>
+    _scribe.Resume(pages, oldFrames, WholeBoard());
 
   /// <summary>Every tile as if it had just changed.</summary>
   private GameUpdate WholeBoard() => new() {

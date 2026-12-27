@@ -89,15 +89,17 @@ public class GameManagerTest {
     second.Players[1].PlayerId = 102;
     var sessions = new[] { await CreateGameAsync(first), await CreateGameAsync(second) };
     const uint clara = 100, dario = 101;
-    _gameManager.FindByAccount(clara).ShouldBe(sessions, ignoreOrder: true);
+    _gameManager.FindByAccount(clara).Select(match => match.About.GameId).ShouldBe([first.Id, second.Id], ignoreOrder: true);
 
     _gameManager.Disconnect(clara);
     (_gameManager.IsWatching(clara), _gameManager.IsWatching(dario), sessions[0].PlayerIdOf(clara)).ShouldBe((false, true, 0));
     _gameManager.FindByAccount(clara).Count().ShouldBe(2, "They can come back whenever they want");
     sessions[0].ConnectionIds.ShouldBe([dario]);
 
-    foreach (var session in sessions) _gameManager.RemoveGame(session.Id);
-    _gameManager[first.Id].ShouldBeNull();
+    _gameManager.RemoveGame(first.Id);
+    _gameManager.Commit(second.Id, null);
+    (_gameManager[first.Id], _gameManager.Knows(second.Id)).ShouldBe((null, false));
     _gameManager.IsWatching(dario).ShouldBeFalse();
+    _gameManager.CountOf(clara).ShouldBe(0, "Nothing is left of a match that is over, or one day the server would be full of them");
   }
 }

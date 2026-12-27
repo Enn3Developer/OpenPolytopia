@@ -1,12 +1,12 @@
 namespace OpenPolytopia;
 
-using Server;
 using Shouldly;
 
 public class ServerStoreTransactionTest {
   [Fact]
   public void RenameAndSnapshotCommitTogether() {
-    using var store = new ServerStore(":memory:");
+    using var db = new TempDatabase();
+    using var store = db.Open();
     var login = store.Accounts.Register("alice", "correct horse battery");
     store.SaveState(new() { Lobbies = { [7] = "updated" }, Renames = { [login.Account.Id] = "New name" } });
     store.Accounts.Resume(login.Token)!.DisplayName.ShouldBe("New name");
@@ -15,7 +15,8 @@ public class ServerStoreTransactionTest {
 
   [Fact]
   public void FailedRenameRollsBackSnapshot() {
-    using var store = new ServerStore(":memory:");
+    using var db = new TempDatabase();
+    using var store = db.Open();
     store.SaveState(new() { Server = "before", Lobbies = { [7] = "a table", [8] = "another" }, Games = { [6] = "a match" } });
     // A table becomes a match, another one changes and a match ends: none of it without the rest.
     Should.Throw<ArgumentException>(() => store.SaveState(new() {
