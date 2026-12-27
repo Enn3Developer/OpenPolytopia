@@ -184,7 +184,7 @@ internal static class Migrations {
 
   /// <summary>
   /// Matches used to be written out in full, and everything that had ever happened in them once more after every order. Now they are folded,
-  /// and the recordings have their own pages.
+  /// and the recordings have their own pages. Whoever looks for the best players finds them in order.
   /// </summary>
   private static void FoldMatches(Database db) {
     db.Execute("""
@@ -221,6 +221,9 @@ internal static class Migrations {
       DROP TABLE completed_game_members;
       DROP TABLE completed_games;
       DROP TABLE unfolded_games;
+      CREATE INDEX player_stats_1v1 ON player_stats(elo_1v1 DESC);
+      CREATE INDEX player_stats_ffa ON player_stats(elo_ffa DESC);
+      CREATE INDEX player_stats_team ON player_stats(elo_team DESC);
       """);
   }
 }

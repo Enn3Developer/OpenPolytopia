@@ -54,6 +54,9 @@ internal sealed class Rankings(Database db) {
 
   /// <summary>The leaderboards that somebody has asked for, until they may have changed.</summary>
   private readonly Dictionary<(Bracket Bracket, uint Limit), List<LeaderboardEntry>> _known = [];
+  private readonly Lock _lock = new();
+  /// <summary>How often they have changed.</summary>
+  private int _changes;
 
   private static string ColumnOf(Bracket bracket) => bracket switch {
     Bracket.FreeForAll => "elo_ffa",
@@ -61,35 +64,54 @@ internal sealed class Rankings(Database db) {
     _ => "elo_1v1"
   };
 
-  /// <summary>Something has changed that is on the leaderboards.</summary>
-  public void Forget() => _known.Clear();
+  /// <summary>Something has been written that is on the leaderboards.</summary>
+  public void Forget() {
+    lock (_lock) {
+      _known.Clear();
+      _changes++;
+    }
+  }
 
   /// <summary>
   /// The best players of a bracket. Only matches of that bracket count, and only the ones against other people: nobody climbs a leaderboard
   /// by beating bots. Nor do the ones with house rules.
   /// </summary>
-  public List<LeaderboardEntry> BestOf(Bracket bracket, uint limit) => db.Transaction(() => {
-    // It takes a while to work out, and meanwhile nobody can save anything.
-    if (_known.TryGetValue((bracket, limit), out var known)) return known;
-    return _known[(bracket, limit)] = db.Query($"""
-      WITH played AS (
-        SELECT h.account_id, h.won, h.score, h.tribe FROM match_history h
-        WHERE h.bracket = $bracket AND h.house = 0 AND EXISTS (
-          SELECT 1 FROM match_history o WHERE o.game_id = h.game_id AND o.account_id <> h.account_id)
-      )
-      SELECT p.account_id, a.display_name, s.{ColumnOf(bracket)}, SUM(p.won), COUNT(*) - SUM(p.won), MAX(p.score),
-        (SELECT f.tribe FROM played f WHERE f.account_id = p.account_id GROUP BY f.tribe ORDER BY COUNT(*) DESC, f.tribe ASC LIMIT 1)
-      FROM played p
-      JOIN player_stats s ON s.account_id = p.account_id
-      JOIN accounts a ON a.id = p.account_id
-      GROUP BY p.account_id
-      ORDER BY s.{ColumnOf(bracket)} DESC, SUM(p.won) DESC, p.account_id ASC
-      LIMIT $limit;
-      """, row => new LeaderboardEntry {
-      AccountId = (uint)row.GetInt64(0), Name = row.GetString(1), Elo = row.GetInt32(2), Wins = (uint)row.GetInt64(3),
-      Losses = (uint)row.GetInt64(4), HighestScore = row.GetInt32(5), FavoriteTribe = (uint)row.GetInt64(6)
-    }, ("$bracket", (long)bracket), ("$limit", limit));
-  });
+  public List<LeaderboardEntry> BestOf(Bracket bracket, uint limit) {
+    int changes;
+    lock (_lock) {
+      if (_known.TryGetValue((bracket, limit), out var known)) return known;
+      changes = _changes;
+    }
+    var best = FindBest(bracket, limit);
+    lock (_lock) {
+      // Somebody may have won something while this one was being worked out.
+      if (changes == _changes) _known[(bracket, limit)] = best;
+    }
+    return best;
+  }
+
+  /// <summary>
+  /// Goes down the ranks until there are enough of them, and only counts the matches of those. Whoever counts all the matches that there have
+  /// ever been needs more time for it with every one of them.
+  /// </summary>
+  private List<LeaderboardEntry> FindBest(Bracket bracket, uint limit) => db.Query($"""
+    WITH played AS NOT MATERIALIZED (
+      SELECT h.account_id, h.won, h.score, h.tribe FROM match_history h
+      WHERE h.bracket = $bracket AND h.house = 0 AND EXISTS (
+        SELECT 1 FROM match_history o WHERE o.game_id = h.game_id AND o.account_id <> h.account_id)
+    ), best AS MATERIALIZED (
+      SELECT s.account_id, s.{ColumnOf(bracket)} AS elo, (SELECT SUM(p.won) FROM played p WHERE p.account_id = s.account_id) AS wins
+      FROM player_stats s WHERE EXISTS (SELECT 1 FROM played p WHERE p.account_id = s.account_id)
+      ORDER BY s.{ColumnOf(bracket)} DESC, wins DESC, s.account_id ASC LIMIT $limit
+    )
+    SELECT b.account_id, a.display_name, b.elo, b.wins, (SELECT COUNT(*) FROM played p WHERE p.account_id = b.account_id) - b.wins,
+      (SELECT MAX(p.score) FROM played p WHERE p.account_id = b.account_id),
+      (SELECT p.tribe FROM played p WHERE p.account_id = b.account_id GROUP BY p.tribe ORDER BY COUNT(*) DESC, p.tribe ASC LIMIT 1)
+    FROM best b JOIN accounts a ON a.id = b.account_id ORDER BY b.elo DESC, b.wins DESC, b.account_id ASC;
+    """, row => new LeaderboardEntry {
+    AccountId = (uint)row.GetInt64(0), Name = row.GetString(1), Elo = row.GetInt32(2), Wins = (uint)row.GetInt64(3),
+    Losses = (uint)row.GetInt64(4), HighestScore = row.GetInt32(5), FavoriteTribe = (uint)row.GetInt64(6)
+  }, ("$bracket", (long)bracket), ("$limit", limit));
 
   /// <summary>What there is to say about somebody, apart from the matches themselves.</summary>
   public MatchHistoryPacket StatsOf(uint account) => db.Query(

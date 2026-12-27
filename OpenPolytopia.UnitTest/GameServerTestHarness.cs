@@ -289,6 +289,9 @@ internal sealed class TempDatabase : IDisposable {
     }
     conn.Open();
     Do("""
+      DROP INDEX player_stats_1v1;
+      DROP INDEX player_stats_ffa;
+      DROP INDEX player_stats_team;
       DROP TABLE recordings;
       DROP TABLE games;
       CREATE TABLE games (id INTEGER PRIMARY KEY, state TEXT NOT NULL) STRICT;

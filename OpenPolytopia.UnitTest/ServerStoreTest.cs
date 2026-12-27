@@ -1,5 +1,6 @@
 namespace OpenPolytopia;
 
+using Common;
 using Common.Gameplay;
 using Server;
 using Shouldly;
@@ -177,6 +178,44 @@ public class ServerStoreTest : IDisposable {
     // A player's own page still tells the whole story.
     var history = store.GetMatchHistory(4);
     (history.Wins, history.Losses, history.HighestScore, history.Matches.Count).ShouldBe((2u, 0u, 9999, 2));
+  }
+
+  /// <summary>However the server finds the best players, it has to be those that anybody would find who counts everything by hand.</summary>
+  [Fact]
+  public void TestTheBestAreTheBest() {
+    using var store = Open();
+    var dice = new Random(7);
+    for (var i = 1; i <= 40; i++) store.Accounts.Register($"player_{i}", PASSWORD);
+    List<CompletedMatchRecord> matches = [];
+    for (var id = 1ul; id <= 400; id++) {
+      // The last ones have an account and have never played with anybody, and whoever has a high number is a bot.
+      var people = Enumerable.Range(1, 34).OrderBy(_ => dice.Next()).Take(dice.Next(1, 5)).ToList();
+      var hasTeams = people.Count == 4 && dice.Next(2) == 0;
+      var seats = people.Select((person, i) => ((uint)person, dice.Next(20) * 100, (byte)(hasTeams ? (i / 2) + 1 : 0), (uint)dice.Next(16))).ToList();
+      if (people.Count == 1) seats.Add((100, 50, 0, 2u));
+      matches.Add(Match(id, 1 + dice.Next(seats.Count), [.. seats]) with { House = dice.Next(6) == 0 ? HouseRules.RollForIt : HouseRules.None });
+    }
+    foreach (var some in matches.Chunk(50)) store.SaveState(new() { CompletedMatches = [.. some] });
+
+    int EloOf(uint account, byte bracket) {
+      var stats = store.GetMatchHistory(account);
+      return bracket switch { 0 => stats.Elo1v1, 1 => stats.EloFfa, _ => stats.EloTeam };
+    }
+    for (byte bracket = 0; bracket < 3; bracket++) {
+      var ofPeople = from match in matches
+                     where match.House == HouseRules.None && match.Bracket == (Bracket)bracket && match.Players.Count(player => !player.IsBot) > 1
+                     from player in match.Players
+                     where !player.IsBot
+                     select (player.AccountId, HasWon: match.HasWon(player), player.Score, player.Tribe);
+      var byHand = ofPeople.GroupBy(played => played.AccountId).Select(all => (Account: all.Key, Wins: (uint)all.Count(one => one.HasWon),
+        Losses: (uint)all.Count(one => !one.HasWon), Best: all.Max(one => one.Score),
+        Tribe: all.GroupBy(one => one.Tribe).OrderByDescending(tribe => tribe.Count()).ThenBy(tribe => tribe.Key).First().Key,
+        Elo: EloOf(all.Key, bracket)));
+      var expected = byHand.OrderByDescending(one => one.Elo).ThenByDescending(one => one.Wins).ThenBy(one => one.Account).ToList();
+      expected.Count.ShouldBeGreaterThan(20);
+      foreach (var limit in (uint[])[3, 10, 100])
+        store.GetLeaderboard(bracket, limit).Select(e => (e.AccountId, e.Wins, e.Losses, e.HighestScore, e.FavoriteTribe, e.Elo)).ShouldBe(expected.Take((int)limit));
+    }
   }
 
   [Fact]

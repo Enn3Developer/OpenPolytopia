@@ -17,12 +17,23 @@ that can't be saved doesn't get in the way of the others. In the code, a lobby o
 with `SavedRows.Take`, before it's changed; `GameServer.OnForgotten` hears about whoever doesn't, and the integration tests
 listen to it.
 
+A match is one JSON document, folded with Brotli (`Press`): all of its tiles change together, nobody ever looks for a single one, and
+whatever a later version adds is simply missing in the old ones. Its recording is in the table `recordings`, a page for every order;
+from time to time the loose pages are bound to one. An order writes about 9 KB on a board of 16×16. To look into a match from outside,
+use `StateRows.Unfold`.
+
+A match where nobody is, and where nothing can happen before somebody comes back, goes to sleep after a minute (`GameManager.PutToBed`):
+the database has it, and in the memory is only a note of a few KB with what somebody may ask about it, and with what everybody has missed.
+Whoever sits down at its table wakes it up. Matches with a clock that ticks, with a bot that has to play, or with spectators who see
+everything late, stay awake. After a start only those are.
+
 Every match is a table of its own (`GameServer.AtTableAsync`): one thing at a time happens there, and the others go on in the
-meantime. Whatever is about everybody, like logging in, the lobbies or somebody who leaves, waits until nobody is busy and
-happens alone (`WithStateAsync`). `Room` is the door between the two, and whoever waits to be alone is next. Where a packet
-belongs is said when its handler is registered: `AtTable`, `InTheCorner` for those who only look something up, or neither.
-At a table nobody may touch anything but that match. Those who have something to save at the same time go to the disk
-together, and nobody hears about anything before it's there.
+meantime. So do the lobbies, all of them together, in the hall (`InTheHallAsync`). Whatever is about everybody, like logging in or
+somebody who leaves, waits until nobody is busy and happens alone (`WithStateAsync`). `Room` is the door between them, and whoever
+waits to be alone is next. Where a packet belongs is said when its handler is registered: `AtTable`, `InTheHall`, `InTheCorner` for
+those who only look something up, or none of them. At a table nobody may touch anything but that match, and in the hall no match at
+all. Those who have something to save at the same time go to the disk together, and nobody hears about anything before it's there.
+Reading has a connection of its own to the database, and waits for nobody.
 
 `Slow: EndTurnPacket took 412 ms, and 390 of them were waiting for somebody else` in the log is about anything that takes more
 than a quarter of a second. If most of it was waiting, look for another line at the same moment: that one is to blame.
@@ -32,6 +43,27 @@ before copying the database; copying only the main file during live writes can m
 Schema and game snapshot versions reject unsupported formats. Gameplay content must remain compatible
 with existing snapshots; changes to packed tiles, troops or technology definitions need a migration.
 Completed games remain available to their members.
+
+### How many people
+
+`OPENPOLYTOPIA_MAX_PLAYERS` says how many can be connected at the same time, 2000 if it doesn't. Everybody after them hears that the server
+is busy, and gets in as soon as there is room. Measured with clients that play real matches, on a MacBook Air M5 with a disk that takes
+5 ms to write something down:
+
+| At the same time | An order is answered after | Processor | Memory | To the network |
+| --- | ---: | ---: | ---: | ---: |
+| 1000 people in 266 matches | 6 ms, 99 of 100 within 17 | half a core | 180 MB | 3 Mbit/s |
+| the same, and 5000 matches asleep | 5 ms | half a core | 180 MB | 3 Mbit/s |
+| 4000 people in 1061 matches | 8 ms, 99 of 100 within 31 | one core | 360 MB | 34 Mbit/s |
+
+Most of the last column are lobbies: everybody who is looking for a match hears about every change. Behind a password are 600,000 rounds of
+PBKDF2, for half of the processors at most; whoever comes while they are busy stands in line for up to 15 seconds.
+
+### Updating from 0.5
+
+The first start upgrades the database to schema 9 by itself: matches are folded, and their recordings move to a table of their own. That
+takes a few seconds for thousands of them. Matches in progress and open lobbies go on where they were. There is no way back: 0.5 refuses an
+upgraded database, so keep a backup. The protocol stays the same.
 
 ### Updating from 0.4
 
@@ -90,6 +122,9 @@ and comes back. Servers before 0.5.1 don't know the question and leave it alone;
 
 An account can belong to multiple lobbies and games. Lobby operations identify the target lobby explicitly.
 Disconnecting preserves lobby membership and readiness, and everybody is told who is connected (`LobbyPlayerData.Online`).
+News about a lobby go to its own people, wherever they are, and to everybody who has no match in front of them; whoever comes back from
+one asks for all of them again. There is room for 1000 lobbies, then the one goes away where nobody has been for the longest time.
+`GetLobbiesPacket` and `GetActiveGamesPacket` answer with 100 at most, the ones where somebody is first.
 The host is the first person who sat down or, while they are away, the next one who is connected. Fully ready lobbies may
 start while members are offline. A live lobby that all of its people have left goes away after five minutes, one with
 24-hour turns after thirty days (`LobbyManager.PATIENCE_LIVE` and `PATIENCE_DAILY`). When the map of a match can't be laid out, the lobby is

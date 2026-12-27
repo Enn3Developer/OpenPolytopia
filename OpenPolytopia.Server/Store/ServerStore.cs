@@ -21,6 +21,8 @@ public sealed record StateChanges {
   public List<CompletedMatchRecord> CompletedMatches { get; init; } = [];
   public bool IsEmpty => Server == null && Lobbies.Count == 0 && Games.Count == 0 && Pages.Count == 0 && Renames.Count == 0 &&
                          Kits.Count == 0 && CompletedGames.Count == 0 && CompletedMatches.Count == 0;
+  /// <summary>Whether somebody may have another place on a leaderboard now, or another name.</summary>
+  public bool IsOnLeaderboards => CompletedMatches.Count > 0 || Renames.Count > 0;
 }
 
 /// <summary>
@@ -87,7 +89,10 @@ internal sealed class ServerStore : IDisposable {
   // Writing things down ----------------------------------------------------------------------------------------------
 
   /// <summary>Writes everything that an action has changed, or nothing at all if any of it can't be written.</summary>
-  public void SaveState(StateChanges changes) => _db.Transaction(() => Write(changes));
+  public void SaveState(StateChanges changes) {
+    _db.Transaction(() => Write(changes));
+    if (changes.IsOnLeaderboards) Rankings.Forget();
+  }
 
   /// <summary>
   /// The same, and it's done when it's on the disk. Going there is what takes the time: whoever comes while somebody else is on the way
@@ -123,6 +128,7 @@ internal sealed class ServerStore : IDisposable {
       });
     }
     catch (Exception) { return false; }
+    if (together.Exists(one => one.Changes.IsOnLeaderboards)) Rankings.Forget();
     foreach (var one in together) one.Written.SetResult();
     return true;
   }
@@ -133,7 +139,6 @@ internal sealed class ServerStore : IDisposable {
     foreach (var (account, painted) in changes.Kits) Accounts.Paint(account, painted.Kit, painted.ChangedAt);
     foreach (var match in changes.CompletedGames) Archive.Keep(match);
     foreach (var match in changes.CompletedMatches) Record(match);
-    if (changes.CompletedMatches.Count > 0 || changes.Renames.Count > 0) Rankings.Forget();
   }
 
   /// <summary>Everything that a match leaves behind for the people who have played it.</summary>
