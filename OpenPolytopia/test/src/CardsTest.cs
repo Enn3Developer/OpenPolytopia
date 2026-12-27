@@ -10,10 +10,10 @@ using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
 using Shouldly;
+using static Nodes;
 
 /// <summary>The small book in the corner of a card, with a mouse that points and clicks like a real one.</summary>
 public partial class CardsTest(Node testScene) : TestClass(testScene) {
-  private static IEnumerable<T> All<T>(Node root) where T : Node => root.GetChildren().SelectMany(child => (child is T found ? [found] : Enumerable.Empty<T>()).Concat(All<T>(child)));
   private static Button? BookOf(Control card) => All<Button>(card).FirstOrDefault(button => button.TooltipText.StartsWith("Rulebook", StringComparison.Ordinal));
 
   /// <summary>What is drawn over what doesn't depend on the tree alone.</summary>

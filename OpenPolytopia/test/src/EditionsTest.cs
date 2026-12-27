@@ -10,14 +10,13 @@ using Common.Network.Packets;
 using Godot;
 using Server;
 using Shouldly;
+using static Nodes;
 
 /// <summary>The special editions: who is in them, the boxes that they come in, and the drawer with the riddles.</summary>
 public class EditionsTest(Node testScene) : TestClass(testScene) {
   private const float FRAME = 1f / 60f;
   private static readonly TribeType[] _tribes = Enum.GetValues<TribeType>();
   private readonly ModelLibrary _models = new();
-
-  private static IEnumerable<T> All<T>(Node root) where T : Node => root.GetChildren().SelectMany(child => (child is T found ? [found] : Enumerable.Empty<T>()).Concat(All<T>(child)));
 
   // Who is in there ---------------------------------------------------------------------------------------------------------------------------
 
@@ -409,11 +408,10 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
   private static Button Tab(WorkbenchWindow bench, string name) => All<Button>(bench).Single(button => button.Text == name && button.ToggleMode);
   private static string Leaflet(WorkbenchWindow bench) => string.Join(" ", All<Label>(bench.Boxes.Leaflet).Where(label => !label.IsQueuedForDeletion()).Select(label => label.Text));
   private static MedalEntry KeyTo(TribeType tribe, bool isNew) => new() { Medal = Editions.KeyOf(tribe), IsNew = isNew };
-  private static void Press(Button button) => button.EmitSignal(BaseButton.SignalName.Pressed);
 
   [Test]
   public void TestALockedBoxHasNothingButARiddle() => WithDrawer(new MedalsPacket { Medals = [new MedalEntry { Medal = Medal.Quack, IsNew = true }] }, (bench, find) => {
-    All<Button>(bench.Inside).Count().ShouldBe(_tribes.Length);
+    All<Button>(bench.Inside).Count.ShouldBe(_tribes.Length);
     foreach (var tribe in _tribes) {
       Press(find(TribeWords.NameOf(tribe)));
       var words = Leaflet(bench);

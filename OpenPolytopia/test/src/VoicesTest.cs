@@ -6,10 +6,10 @@ using Chickensoft.GoDotTest;
 using Common.Network.Packets;
 using Godot;
 using Shouldly;
+using static Nodes;
 
 /// <summary>What is said and thrown during a match, and how it goes away.</summary>
 public class VoicesTest(Node testScene) : TestClass(testScene) {
-  private static IEnumerable<T> All<T>(Node root) where T : Node => root.GetChildren().SelectMany(child => (child is T found ? [found] : Enumerable.Empty<T>()).Concat(All<T>(child)));
   private static GamePlayerData Player(uint id, bool bot = false) => new() { PlayerId = id, AccountId = id, Name = id == 1 ? "Clara" : "Old Stump", IsBot = bot, Tribe = id };
 
   [Test]
@@ -22,9 +22,9 @@ public class VoicesTest(Node testScene) : TestClass(testScene) {
       hud.AddChatMessage("Clara", "Hello?", Colors.Blue, Player(1));
       All<Button>(hud).ShouldContain(button => button.Text == "Chat (1)");
       foreach (var reaction in System.Enum.GetValues<Reaction>()) hud.ShowReaction(Player(1), reaction);
-      All<TossedToken>(hud).Count().ShouldBe(3);
+      All<TossedToken>(hud).Count.ShouldBe(3);
       hud.ShowReaction(Player(1), (Reaction)99);
-      All<TossedToken>(hud).Count().ShouldBe(3, "Whatever that is, it isn't a token");
+      All<TossedToken>(hud).Count.ShouldBe(3, "Whatever that is, it isn't a token");
     }
     finally { hud.QueueFree(); }
   }

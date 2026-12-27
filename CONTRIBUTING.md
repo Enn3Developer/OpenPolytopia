@@ -105,6 +105,9 @@ godot --path OpenPolytopia --run-tests --quit-on-finish
 godot --path OpenPolytopia --run-tests=WordsTest --quit-on-finish   # only one class
 ```
 
+- **Kits.** Nobody has to build a match tile by tile. For the client `HandLaid` lays out a small one, `FakeServer` says whatever a server would
+  say, and `Nodes` finds things on the screen (`OpenPolytopia/test/kit`). For the rules there are `Field` and `GameTestFixture`, and `BotMatch`
+  lets bots play a whole one (`OpenPolytopia.UnitTest/Kit`).
 - **Golden files.** Whole matches, maps and packets are compared with how they were, to the last byte. When you change them on purpose, run
   the unit tests once with `ACCEPT_GOLDEN=1`, look at which lines are different, and say why in the commit.
 - **Saved matches** have to survive an update. Whatever changes what is saved needs a step in `OldMatches` or `Migrations`, and `OldServerTest` tries

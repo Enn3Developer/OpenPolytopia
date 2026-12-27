@@ -10,6 +10,7 @@ using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
 using Shouldly;
+using static Nodes;
 
 /// <summary>
 /// A click can send a unit somewhere, or home for good. It has to be about what somebody was pointing at, however the board moves
@@ -24,7 +25,6 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
   private static readonly Vector2 _belowTheCard = new(280f, 580f);
 
   private static bool IsAwake(Control control) => control.MouseFilter != Control.MouseFilterEnum.Ignore;
-  private static IEnumerable<T> All<T>(Node root) where T : Node => root.GetChildren().SelectMany(child => (child is T found ? [found] : Enumerable.Empty<T>()).Concat(All<T>(child)));
 
   internal static GameStatePacket Match(uint account = ACCOUNT) {
     var grid = new Grid(SIZE);

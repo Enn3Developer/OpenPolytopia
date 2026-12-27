@@ -9,6 +9,7 @@ using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
 using Shouldly;
+using static Nodes;
 
 /// <summary>The end of a match: who has won, how it went, what is worth a word, and the medals that come down.</summary>
 public class EndingTest(Node testScene) : TestClass(testScene) {
@@ -53,7 +54,6 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
     finally { hud.QueueFree(); }
   }
 
-  private static IEnumerable<T> All<T>(Node root) where T : Node => root.GetChildren().SelectMany(child => (child is T found ? [found] : Enumerable.Empty<T>()).Concat(All<T>(child)));
   private static Button Press(GameHud hud, string text) => All<Button>(hud).Single(button => button.Text == text);
   private static string Title(GameHud hud) => hud.Ending.Title.Text;
   private static string Words(GameHud hud) => hud.Ending.Subtitle.Text;

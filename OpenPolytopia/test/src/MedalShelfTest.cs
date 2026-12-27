@@ -9,6 +9,7 @@ using Common;
 using Common.Network.Packets;
 using Godot;
 using Shouldly;
+using static Nodes;
 
 /// <summary>The medals after the match: what there is to say about them, the shelf where they hang, and what the lobby knows of the past.</summary>
 public class MedalShelfTest(Node testScene) : TestClass(testScene) {
@@ -17,8 +18,6 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
 
   private static MedalEntry Earned(Medal medal, bool isNew = false) =>
     new() { Medal = medal, AccountId = ME, GameId = 5, Match = "Whale, Whale, Whale", EarnedAtUnixMs = 1_766_485_800_000, IsNew = isNew };
-
-  private static IEnumerable<T> All<T>(Node root) where T : Node => root.GetChildren().SelectMany(child => (child is T found ? [found] : Enumerable.Empty<T>()).Concat(All<T>(child)));
 
   // What there is to say ------------------------------------------------------------------------------------------------
 
@@ -157,7 +156,7 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
       Card("Kickoo").TooltipText.ShouldBe("Won once");
       Card("Vengir").TooltipText.ShouldBe("Clara");
       Card("Imperius").TooltipText.ShouldBeEmpty();
-      int Pictures(string name) => All<TextureRect>(Card(name)).Count();
+      int Pictures(string name) => All<TextureRect>(Card(name)).Count;
       Pictures("Bardur").ShouldBe(Pictures("Imperius") + 1);
     }
     finally { picker.QueueFree(); }

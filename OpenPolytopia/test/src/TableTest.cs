@@ -10,6 +10,7 @@ using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
 using Shouldly;
+using static Nodes;
 
 /// <summary>The table where a match is prepared: what everybody sees of it, and what every click asks the server for.</summary>
 public class TableTest(Node testScene) : TestClass(testScene) {
@@ -52,7 +53,6 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     return packet!;
   }
 
-  private static IEnumerable<T> All<T>(Node root) where T : Node => root.GetChildren().SelectMany(child => (child is T found ? [found] : Enumerable.Empty<T>()).Concat(All<T>(child)));
   private static IEnumerable<Button> Buttons(Node root, string text) => All<Button>(root).Where(b => b.IsVisibleInTree() && (b.Text == text || b.TooltipText == text));
   private static void Press(Node root, string text, int which = 0) {
     var button = Buttons(root, text).ElementAt(which);

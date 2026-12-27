@@ -7,10 +7,10 @@ using Chickensoft.GoDotTest;
 using Common;
 using Godot;
 using Shouldly;
+using static Nodes;
 
 /// <summary>Everything that players can make theirs: the pieces, the table, the records and the keys.</summary>
 public class WorkbenchTest(Node testScene) : TestClass(testScene) {
-  private static IEnumerable<T> All<T>(Node root) where T : Node => root.GetChildren().SelectMany(child => (child is T found ? [found] : Enumerable.Empty<T>()).Concat(All<T>(child)));
   /// <summary>Somebody else's pieces, table and keys: the ones of whoever runs the tests are back at the end.</summary>
   private static void Borrowed(Action test) {
     var (settings, sets) = (Settings.Instance!, MySet.FilePath);
@@ -44,7 +44,6 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
     return [.. All<Button>(bench.Inside)];
   }
 
-  private static void Press(Button button) => button.EmitSignal(BaseButton.SignalName.Pressed);
   private static Button Named(IEnumerable<Button> things, string name) => things.First(thing => thing.Text == name || (thing.HasMeta("name") && thing.GetMeta("name").AsString() == name));
 
   // Pieces ----------------------------------------------------------------------------------------------------------------------

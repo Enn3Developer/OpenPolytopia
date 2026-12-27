@@ -8,6 +8,7 @@ using Chickensoft.GoDotTest;
 using Common;
 using Godot;
 using Shouldly;
+using static Nodes;
 
 /// <summary>Opening the rulebook from every screen, finding the way around in it, and going back to what one was doing.</summary>
 public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
@@ -409,15 +410,5 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
       host.QueueFree();
       await Frames(1);
     }
-  }
-
-  private static List<T> All<T>(Node root) where T : Node {
-    var found = new List<T>();
-    void Look(Node node) {
-      if (node is T match && !node.IsQueuedForDeletion()) found.Add(match);
-      foreach (var child in node.GetChildren()) Look(child);
-    }
-    Look(root);
-    return found;
   }
 }

@@ -10,6 +10,7 @@ using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
 using Shouldly;
+using static Nodes;
 
 /// <summary>
 /// What can be read on a board full of pieces: who is hurt, who comes from which city, and what the cities are called.
@@ -414,7 +415,6 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
 
   // The card of a city --------------------------------------------------------------------------------------------------------
 
-  private static List<T> All<T>(Node root) where T : Node => [.. root.FindChildren("*", typeof(T).Name, true, false).OfType<T>()];
   private static List<string> Words(Node root) => [.. All<Label>(root).Where(label => label.IsVisibleInTree()).Select(label => label.Text)];
 
   [Test]

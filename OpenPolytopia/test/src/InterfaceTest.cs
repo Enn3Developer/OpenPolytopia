@@ -10,6 +10,7 @@ using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
 using Shouldly;
+using static Nodes;
 
 /// <summary>What the player can do with the interface: choices, layers of a tile, windows, keys.</summary>
 public class InterfaceTest(Node testScene) : TestClass(testScene) {
@@ -248,6 +249,20 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
       Choices().ShouldBe(0);
     }
     finally { Settings.Instance!.Tribe = mine; }
+  });
+
+  [Test]
+  public void TestTheLobbyHasEverything() => WithHost(host => {
+    using var fresh = new FreshStart();
+    fresh.SitDown(ACCOUNT);
+    var lobby = new LobbyScreen();
+    host.AddChild(lobby);
+    foreach (var tab in (string[])["Spectate", "Leaderboard", "Profile & History", "Play"]) Press(All<Button>(lobby).Single(button => button.Text == tab && button.ToggleMode));
+    var choices = All<OptionButton>(lobby).SelectMany(box => Enumerable.Range(0, box.ItemCount).Select(box.GetItemText)).ToList();
+    foreach (var choice in (string[])["Might", "Perfection", "Glory", "Continents", "Dryland", "Lakes", "Archipelago"]) choices.ShouldContain(choice);
+    Press(All<Button>(lobby).Single(button => button.Text == "Change tribe"));
+    All<Label>(lobby).Where(label => label.ThemeTypeVariation == "CardName").Select(label => label.Text)
+      .ShouldBe(Enum.GetValues<TribeType>().Select(TribeWords.NameOf), ignoreOrder: true);
   });
 
   // The board ---------------------------------------------------------------------------------------------------------
@@ -621,17 +636,5 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     finally {
       host.QueueFree();
     }
-  }
-
-  private static List<string> Texts(Node root) => [.. All<Label>(root).Where(label => label.IsVisibleInTree()).Select(label => label.Text)];
-
-  private static List<T> All<T>(Node root) where T : Node {
-    var found = new List<T>();
-    void Look(Node node) {
-      if (node is T match) found.Add(match);
-      foreach (var child in node.GetChildren()) Look(child);
-    }
-    Look(root);
-    return found;
   }
 }
