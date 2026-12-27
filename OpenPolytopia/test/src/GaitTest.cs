@@ -129,7 +129,7 @@ public class GaitTest(Node testScene) : TestClass(testScene) {
     }
   }
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestAllOfThemGetThere() => await WithEverybodyAsync(async (board, _, _) => {
     board.Pace = QUICK;
     var marching = _tribes.Select(tribe => At(board, tribe, WayOf((int)tribe)[^1])).ToList();
@@ -147,7 +147,7 @@ public class GaitTest(Node testScene) : TestClass(testScene) {
   });
 
   /// <summary>Over a friend everybody has to jump. Whoever floats goes on as high as before.</summary>
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestNobodyFallsDownBehindAFriend() => await WithEverybodyAsync((board, state, indexOf) => {
     const float STEP = 0.004f;
     var friends = _tribes.Select(tribe => (At: WayOf((int)tribe)[1], Troop: new TroopData { Type = TroopType.Archer, Player = (uint)tribe + 1, Hp = 10 })).ToList();
@@ -170,7 +170,7 @@ public class GaitTest(Node testScene) : TestClass(testScene) {
   });
 
   /// <summary>Whoever ends the turn while a piece is still walking changes how it looks, and not where it is.</summary>
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestWhoeverChangesOnTheWayGoesOnFromThere() => await WithEverybodyAsync(async (board, state, indexOf) => {
     var ends = _tribes.ToDictionary(tribe => tribe, tribe => WayOf((int)tribe)[^1]);
     var before = await HalfwayAsync(board);
@@ -189,7 +189,7 @@ public class GaitTest(Node testScene) : TestClass(testScene) {
   });
 
   /// <summary>Orders come faster than anybody can walk: they get to where the fight begins on their own feet, and quickly.</summary>
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestWhoeverIsSentIntoAFightGetsThereFirst() {
     foreach (var isDeadly in (bool[])[false, true]) await WithEverybodyAsync(async (board, state, indexOf) => {
       var before = await HalfwayAsync(board);

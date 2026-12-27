@@ -112,7 +112,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
 
   // Health --------------------------------------------------------------------------------------------------------------------
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestOnlyWhoeverIsHurtHasADial() {
     NewState();
     SetHealth(_warrior, 6);
@@ -128,7 +128,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
   }
 
   /// <summary>What is known before it can be seen would spoil the fight.</summary>
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestADialWaitsForTheBlow() {
     var state = NewState();
     await WithBoard(state, async (board, _) => {
@@ -156,7 +156,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
     });
   }
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestWhoeverHasRestedPutsTheDialAway() {
     NewState();
     SetHealth(_warrior, 6);
@@ -177,7 +177,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
   }
 
   /// <summary>Segments of a centipede follow each other from tile to tile: a wound goes with whoever has it.</summary>
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestAWoundGoesWithWhoeverHasIt() {
     var behind = _warrior + Vector2I.Left;
     NewState();
@@ -200,7 +200,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
   }
 
   /// <summary>A city with a wounded giant in it gets another one: the first makes room, and the second is as good as new.</summary>
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestANewcomerDoesNotTakeOverTheWounds() {
     var aside = _giant + Vector2I.One;
     NewState();
@@ -234,7 +234,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
   }
 
   /// <summary>Winners jump for joy: a dial would stay on the ground without them.</summary>
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestNobodyCountsTheWoundsAtTheParty() {
     NewState();
     SetHealth(_warrior, 2);
@@ -274,7 +274,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
     watched.UnitsFrom(_theirs).ShouldBe([_foe]);
   }
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestACityLightsUpItsUnits() {
     var state = NewState();
     await WithBoard(state, (board, _) => {
@@ -311,7 +311,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
   // Signs ---------------------------------------------------------------------------------------------------------------------
 
   /// <summary>The name of a city used to go away as soon as somebody stood next to it.</summary>
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestACityKeepsItsNameInACrowd() {
     NewState();
     for (var y = 2; y <= 5; y++) {
@@ -349,7 +349,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
   }
 
   /// <summary>From far away there is no room for all the names: the capital keeps its own.</summary>
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestNamesNeverCoverEachOther() {
     var state = NewState();
     await WithBoard(state, (board, camera) => {

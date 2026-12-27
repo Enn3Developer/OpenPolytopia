@@ -348,7 +348,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
     for (var time = 0f; time < seconds; time += FRAME) bench.Boxes.Stage!.Advance(FRAME);
   }
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestTheChoiceIsMarkedEveryTime() => await WithDrawerAsync(new MedalsPacket { Medals = [KeyTo(TribeType.Imperius, isNew: true), KeyTo(TribeType.Bardur, isNew: true), KeyTo(TribeType.Kickoo, isNew: false)] }, async (bench, find, wait) => {
     bool IsMarked(string name) => find(name).ThemeTypeVariation == "CardPrimaryButton";
     async Task Click(string name) {
@@ -375,7 +375,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
     bench.Boxes.Count.ShouldBe(_tribes.Length + 2);
   });
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestNobodyRunsAwayFromAnOpeningBox() => await WithDrawerAsync(new MedalsPacket { Medals = [KeyTo(TribeType.Imperius, isNew: true), KeyTo(TribeType.Bardur, isNew: true)] }, async (bench, find, wait) => {
     Press(find(TribeWords.NameOf(TribeType.Bardur)));
     // It hasn't even landed.

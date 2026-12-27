@@ -126,7 +126,7 @@ public class FloodTest(Node testScene) : TestClass(testScene) {
     finally { board.Free(); }
   }
 
-  [Test]
+  [Test, Timeout(40_000)]
   public async Task TestTheWaterComesWithWhoeverBringsIt() {
     _state = NewState();
     var board = NewBoard();
