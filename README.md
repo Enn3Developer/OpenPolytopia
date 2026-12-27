@@ -104,4 +104,4 @@ The project started from the
 
 ## License
 
-[GPL-3.0](LICENSE). *The Battle of Polytopia* belongs to Midjiwan AB.
+[GPL-3.0](LICENSE), © 2024 Enn3DevPlayer, GamerPlayer888, Remoxx. *The Battle of Polytopia* belongs to Midjiwan AB.
