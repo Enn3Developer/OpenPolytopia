@@ -209,7 +209,7 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
         GameId = 77, PlayerId = ENEMY, From = enemy, Target = hero, AttackerPosition = hero, AttackerHp = 10, DefenderKilled = true,
         Update = new GameUpdate { Tiles = [new TileUpdate { Index = table.IndexOf(hero), Tile = table.Grid[hero].Raw, Troop = state.Troops[enemy].Raw }, new TileUpdate { Index = table.IndexOf(enemy), Tile = table.Grid[enemy].Raw }] }
       });
-      news.ShouldContain(($"Clara defeated {name}, Alice's Warrior", true));
+      news.ShouldContain(($"Clara defeated {name}, your Warrior", true));
     });
   }
 

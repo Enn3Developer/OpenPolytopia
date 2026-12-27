@@ -52,8 +52,7 @@ public static class Awards {
   internal static List<Award> Find(MatchTale tale, IReadOnlyList<GamePlayerData> players, uint winner) {
     var awards = new List<Award>();
     if (tale.Players.Count < 2) return awards;
-    var names = players.ToDictionary(player => player.PlayerId, player => player.Name.Length > 0 ? player.Name : $"Player {player.PlayerId}");
-    string NameOf(uint id) => names.GetValueOrDefault(id, $"Player {id}");
+    string NameOf(uint id) => People.NameOf(players.FirstOrDefault(player => player.PlayerId == id)?.Name, id);
     var turns = tale.Players.Max(player => player.Scores.Length) - 1;
 
     // Whoever has the most of something, if it's enough to talk about and nobody else has as much.
