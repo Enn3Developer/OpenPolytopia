@@ -4,6 +4,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
+using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
@@ -102,5 +103,30 @@ public class CatchingUpTest(Node testScene) : TestClass(testScene) {
     await send([Learns("hunting")]);
     await Until(() => Learned() > 0, "Now it happens in front of her");
     Learned().ShouldBe(1);
+  });
+
+  /// <summary>Whoever skips the news doesn't want to hear them. The board itself makes its noises again right away.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestTheBellsRingAfterSkipping() => await WithClaraAsync(async (_, send, host) => {
+    var players = SoundManager.Instance.ShouldNotBeNull().GetChildren().OfType<AudioStreamPlayer>().ToList();
+    var ruin = new Vector2I(9, 5);
+    var index = new Grid(11).GridPositionToIndex(ruin);
+    GameStatePacket Foggy(uint turn, uint current) {
+      var (state, seen) = (State(turn, current), new byte[16]);
+      foreach (var tile in Enumerable.Range(0, 121).Where(tile => tile != index)) seen[tile >> 3] |= (byte)(1 << (tile & 7));
+      (state.FogEnabled, state.FogMask, state.SensedRuins) = (true, seen, [index]);
+      return state;
+    }
+    await send([new MissedPacket { GameId = MATCH, Count = 1 }, Foggy(5, 1), Starts(5, 2), Foggy(6, 1)]);
+    await Until(() => Session.Current.Match.State is { Turn: 6 }, "The match is there");
+    var game = Open(host);
+    game.Past.Skip();
+    game.State.SensesRuinAt(ruin).ShouldBeTrue("There is something in the fog, and flowers grow above it");
+    await Until(() => {
+      // A finger that goes over them again and again.
+      game.Board.Markers.Hover(null);
+      game.Board.Markers.Hover(ruin);
+      return players.Any(player => player.Stream?.ResourcePath.Contains("tinkle", StringComparison.Ordinal) == true);
+    }, "The flowers ring when somebody touches them");
   });
 }

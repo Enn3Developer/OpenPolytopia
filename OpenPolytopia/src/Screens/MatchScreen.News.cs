@@ -171,6 +171,8 @@ public partial class MatchScreen {
   }
 
   private void BackToThePresent() {
+    // The end of the story may have gone by without a sound. What the board does from here on can be heard.
+    _story.Silent = false;
     Refresh();
     Commander.EndTheTurnAfterAll();
     if (State.IsMyTurn && State.FindMyCapital() is { } home) OfferGifts(home);
