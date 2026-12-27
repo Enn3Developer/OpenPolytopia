@@ -35,7 +35,7 @@ internal sealed partial class Postman : Node {
   private const int SEEN = 3, UNSEEN = 30;
   private const string DOWNLOADS = "https://github.com/" + ReleaseNews.OUR_REPOSITORY + "/releases/latest";
 
-  private static readonly string[] _scenes = ["res://src/Game.tscn", "res://src/Lobby.tscn", "res://src/PolyGame.tscn"];
+  private static readonly string[] _scenes = ["res://src/Screens/StartScreen.tscn", "res://src/Screens/LobbyScreen.tscn", "res://src/Screens/MatchScreen.tscn"];
 
   public static Postman? Instance { get; private set; }
 
@@ -162,7 +162,7 @@ internal sealed partial class Postman : Node {
 
   private void Read() {
     if (_updater is not { } updater || _isPretending) return;
-    updater.IsPlaying = GetTree().CurrentScene is PolyGame;
+    updater.IsPlaying = GetTree().CurrentScene is MatchScreen;
     var now = new Delivery(updater.Status, updater.Habit, updater.Obstacle, _game!.Card!.Version, updater.IsWelcome, updater.IsAnotherProtocol, updater.IsPlaying);
     if (now == _delivery) return;
     _delivery = now;

@@ -79,7 +79,7 @@ public sealed partial class Postcard : Control {
         Drop(card);
         return Shared.Picture;
       }
-      CopyWords(Lobby.DailyResult(result.Today, result.IsAlone));
+      CopyWords(LobbyScreen.DailyResult(result.Today, result.IsAlone));
       if (Save(card, result.Today.Name) is not { } path) return Shared.Words;
       Drop(card, path);
       return Shared.WordsAndFile;

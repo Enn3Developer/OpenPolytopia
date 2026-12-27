@@ -11,7 +11,7 @@ using Godot;
 /// What happened while the player was away is played out on the board, from how they left it, before the match goes on.
 /// Whatever comes in the meantime waits for its turn.
 /// </summary>
-public partial class PolyGame {
+public partial class MatchScreen {
   private const double FIRST_NEWS_DELAY = 0.8;
   /// <summary>However much there is to see, it doesn't take longer than this; less when the clock is ticking.</summary>
   private const double LONGEST_STORY = 24.0, LONGEST_STORY_LIVE = 5.0;

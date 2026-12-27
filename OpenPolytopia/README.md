@@ -57,9 +57,9 @@ On CI/CD, software graphics drivers from [mesa] emulate a virtual graphics devic
 
 The `Main.tscn` and `Main.cs` scene and script file are the entry point of your game. In general, you probably won't need to modify these unless you're doing something highly custom.
 
-If the game is running a release build, the `Main.cs` file will just immediately change the scene to `src/Game.tscn`. If the game is running in debug mode *and* GoDotTest has received the correct command line arguments to begin testing, the game will switch to the testing scene and hand off control to GoDotTest to run the game's tests.
+If the game is running a release build, the `Main.cs` file will just immediately change the scene to `src/Screens/StartScreen.tscn`. If the game is running in debug mode *and* GoDotTest has received the correct command line arguments to begin testing, the game will switch to the testing scene and hand off control to GoDotTest to run the game's tests.
 
-In general, prefer editing `src/Game.tscn` over `src/Main.tscn`.
+In general, prefer editing `src/Screens/StartScreen.tscn` over `src/Main.tscn`.
 
 The provided debug configurations in `.vscode/launch.json` allow you to easily debug tests (or just the currently open test, provided its filename matches its class name).
 

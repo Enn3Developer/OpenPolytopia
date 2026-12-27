@@ -125,7 +125,7 @@ public partial class GameHud {
     (_rematchButton.Visible, _shareButton.Visible) = (false, today.MyPlace > 0);
     if (today.MyPlace == 0) return;
     var streak = today.Streak > 1 ? $", {today.Streak} days in a row" : "";
-    _gameOverSubtitle.Fit(alone ? $"That was today's match{streak}. There is another one tomorrow." : today.HowMany == 1 ? $"You're the first one to finish today's match{streak}." : $"{Lobby.Ordinal(today.MyPlace)} of {today.HowMany} in today's match{streak}.", INNER_WIDTH, 18);
+    _gameOverSubtitle.Fit(alone ? $"That was today's match{streak}. There is another one tomorrow." : today.HowMany == 1 ? $"You're the first one to finish today's match{streak}." : $"{LobbyScreen.Ordinal(today.MyPlace)} of {today.HowMany} in today's match{streak}.", INNER_WIDTH, 18);
   }
 
   /// <summary>What there is to show around once the match of the day is over.</summary>
@@ -267,7 +267,7 @@ public partial class GameHud {
   private List<HungMedal> NewMedals(EndingPacket ending, ClientGameState state) {
     string NameOf(MedalEntry entry) => PlayerDisplayName(state.Players.FirstOrDefault(player => player.AccountId == entry.AccountId));
     var medals = ending.Medals.GroupBy(entry => entry.Medal).OrderBy(same => same.Key)
-      .Select(same => new HungMedal(MedalCatalog.Of(same.Key), IsShared ? Lobby.List([.. same.Select(NameOf)]) : "")).ToList();
+      .Select(same => new HungMedal(MedalCatalog.Of(same.Key), IsShared ? LobbyScreen.List([.. same.Select(NameOf)]) : "")).ToList();
     var left = medals.Count - (2 * MedalColumn.MOST);
     if (left <= 0) return medals;
     medals.RemoveRange(0, left);

@@ -14,7 +14,7 @@ using Godot;
 internal sealed record HouseRuleCard(HouseRules Rule, string Name, string Meaning, Func<Color, Texture2D> Picture);
 
 /// <summary>The house rules of a table: a hand of cards, and whichever is turned over counts.</summary>
-public partial class Lobby {
+public partial class LobbyScreen {
   internal static readonly IReadOnlyList<HouseRuleCard> HOUSE_RULES = [
     new(HouseRules.RollForIt, "Roll to Hit", "Every attack rolls a die: 1 misses (still hit back), 6 deals double.", _ => PortraitStudio.Model("table/die", Colors.White, 28f, -30f)),
     new(HouseRules.Fireworks, "Short Fuse", $"Slain units explode: neighbors lose {House.BANG} health, friends too. Blasts chain.", _ => PortraitStudio.Token("bomb")),

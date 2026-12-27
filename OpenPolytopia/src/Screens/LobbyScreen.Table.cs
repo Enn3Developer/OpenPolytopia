@@ -14,7 +14,7 @@ using Server;
 /// A table where a match is being prepared: the seats on the left, its rules on the right. Whoever decides changes
 /// everything where it is, while the others are already sitting down.
 /// </summary>
-public partial class Lobby {
+public partial class LobbyScreen {
   private const float FIELD_LABEL = 62f;
   private const float SIGN_RISE = 38f;
   private const float MAP_WIDTH = 250f;

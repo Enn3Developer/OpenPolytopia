@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://badtuu46ibki5"]
 
-[ext_resource type="Script" uid="uid://5y8x70doldk0" path="res://src/Lobby.cs" id="1_lobby"]
-[ext_resource type="Script" uid="uid://dcn2kq8wfxg0v" path="res://src/NetworkNode.cs" id="2_network"]
+[ext_resource type="Script" uid="uid://5y8x70doldk0" path="res://src/Screens/LobbyScreen.cs" id="1_lobby"]
+[ext_resource type="Script" uid="uid://dcn2kq8wfxg0v" path="res://src/Net/NetworkNode.cs" id="2_network"]
 [ext_resource type="Script" path="res://src/Ui/MenuBackdrop.cs" id="3_backdrop"]
 
 [node name="Lobby" type="Control"]

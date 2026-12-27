@@ -20,7 +20,7 @@ public class PassingTest(Node testScene) : TestClass(testScene) {
   private Task UntilReadyAsync(BoxLid lid) => Until(() => lid.IsDown && !Of<Button>(lid, "_ready").Disabled, "Somebody has to be able to sit down");
 
   /// <summary>Plays from Clara's first turn, in a home of its own.</summary>
-  private async Task AtTheTableAsync(Func<PolyGame, BoxLid, ulong, Task> play) {
+  private async Task AtTheTableAsync(Func<MatchScreen, BoxLid, ulong, Task> play) {
     using var eyes = new EyesClosed();
     var (profiles, database) = (Profiles.FilePath, HomeServer.FilePath);
     var folder = Directory.CreateTempSubdirectory("openpolytopia-passing-").FullName;
@@ -42,7 +42,7 @@ public class PassingTest(Node testScene) : TestClass(testScene) {
       await Until(() => network.Lobbies.Any(l => l.Id == table && l.PlayersCount == 3), "And a bot");
       network.StartLobby(table);
       await Until(() => network.ActiveGameId == table, "The match has to start");
-      var game = GD.Load<PackedScene>("res://src/PolyGame.tscn").Instantiate<PolyGame>();
+      var game = GD.Load<PackedScene>("res://src/Screens/MatchScreen.tscn").Instantiate<MatchScreen>();
       host.AddChild(game);
       var lid = Of<BoxLid>(game, "_lid");
       lid.IsDown.ShouldBeTrue("It opens with the lid on");
@@ -67,7 +67,7 @@ public class PassingTest(Node testScene) : TestClass(testScene) {
     NetworkNode.Instance!.OnSatDown += _ => {
       seated++;
       // The match would start over in a scene of its own, but here there is no room for another one.
-      typeof(PolyGame).GetField("_passing", ANY)!.SetValue(game, false);
+      typeof(MatchScreen).GetField("_passing", ANY)!.SetValue(game, false);
     };
     NetworkNode.Instance.EndTurn(match, 1);
     await Until(() => lid.IsDown, "It's Dario's turn");

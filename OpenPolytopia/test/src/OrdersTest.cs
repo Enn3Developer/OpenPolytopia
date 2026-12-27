@@ -81,13 +81,13 @@ public class OrdersTest(Node testScene) : TestClass(testScene) {
     return server.Take<T>() == null;
   }
 
-  private sealed class Seat(PolyGame game, FakeServer server) {
-    public T Of<T>(string field) => (T)typeof(PolyGame).GetField(field, ANY)!.GetValue(game)!;
+  private sealed class Seat(MatchScreen game, FakeServer server) {
+    public T Of<T>(string field) => (T)typeof(MatchScreen).GetField(field, ANY)!.GetValue(game)!;
     public ClientGameState State => Of<ClientGameState>("_state");
     public GameHud Hud => Of<GameHud>("_hud");
     public Button Token => (Button)typeof(GameHud).GetField("_endTurnButton", ANY)!.GetValue(Hud)!;
     public (string, bool) Says => (Token.Text, Token.Disabled);
-    public void Do(string method, params object?[] with) => typeof(PolyGame).GetMethod(method, ANY)!.Invoke(game, with);
+    public void Do(string method, params object?[] with) => typeof(MatchScreen).GetMethod(method, ANY)!.Invoke(game, with);
     public void Build() => ((Action<Vector2I, BuildingType>)typeof(GameHud).GetField("OnBuildPressed", ANY)!.GetValue(Hud)!)(_crop, BuildingType.Farm);
 
     private GameUpdate Change(params (Vector2I At, uint Troop)[] tiles) => new() {
@@ -123,7 +123,7 @@ public class OrdersTest(Node testScene) : TestClass(testScene) {
       await Until(() => network.Authenticated, "She gets in");
       await server.SendAsync(ClicksTest.Match(account: 1));
       await Until(() => network.ActiveGameState != null, "The match is there");
-      var game = GD.Load<PackedScene>("res://src/PolyGame.tscn").Instantiate<PolyGame>();
+      var game = GD.Load<PackedScene>("res://src/Screens/MatchScreen.tscn").Instantiate<MatchScreen>();
       host.AddChild(game);
       var seat = new Seat(game, server);
       await Until(() => seat.Says == ("End Turn", false), "It's her turn");

@@ -5,7 +5,7 @@ using Common;
 using Godot;
 
 /// <summary>The pieces of the player: the way to the workbench where they are painted, and the pots of paint that go around at a table.</summary>
-public partial class Lobby {
+public partial class LobbyScreen {
   private const float POT = 70f, CREST_AT_HOME = 62f;
   private const int POTS_IN_A_ROW = 5;
 

@@ -7,7 +7,7 @@ using Common.Gameplay;
 using Godot;
 
 /// <summary>How the lobby is laid out: tables on the left, the player and their matches on the right.</summary>
-public partial class Lobby {
+public partial class LobbyScreen {
   private const int MARGIN = 24;
   private const int BODY_TOP = 112;
   private const float SIDE_WIDTH = 372f;
@@ -101,7 +101,7 @@ public partial class Lobby {
     // Whoever changes profile is still logged in with this one.
     var leave = Ui.Button("Profiles", "FloatButton", () => {
       _network.Leave();
-      GetTree().ChangeSceneToFile("res://src/Game.tscn");
+      GetTree().ChangeSceneToFile("res://src/Screens/StartScreen.tscn");
     });
     leave.Dress(Ui.PieceOf(_network.Profile?.Name ?? ""), 36);
     // Alone there is nobody to talk to, and nobody to be better than.

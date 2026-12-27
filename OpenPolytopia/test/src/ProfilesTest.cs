@@ -83,7 +83,7 @@ public class ProfilesTest(Node testScene) : TestClass(testScene) {
   public async Task TestProfilesOpenWithoutAPassword() {
     using var first = new FakeServer();
     using var second = new FakeServer();
-    var page = GD.Load<PackedScene>("res://src/Game.tscn").Instantiate<Game>();
+    var page = GD.Load<PackedScene>("res://src/Screens/StartScreen.tscn").Instantiate<StartScreen>();
     page.LobbyScene = null;
     page.GetNode("Backdrop").Free();
     var network = page.GetNode<NetworkNode>("NetworkNode");
@@ -158,10 +158,10 @@ public class ProfilesTest(Node testScene) : TestClass(testScene) {
     foreach (var (field, value) in ((string, object?)[])[("_server", ServerAddress.Official), ("_profile", null), ("_away", false)]) typeof(NetworkNode).GetField(field, ANY)!.SetValue(null, value);
   }
 
-  private static void Call(Game page, string method) => typeof(Game).GetMethod(method, ANY)!.Invoke(page, []);
-  private static IEnumerable<Button> Seats(Game page) => page.GetNode("%ProfileRows").GetChildren().Where(row => row is not Button).Select(row => row.GetChild<Button>(0));
-  private static Button Seat(Game page, string name) => Seats(page).Single(seat => seat.TooltipText.StartsWith($"Play as {name} on", StringComparison.Ordinal));
-  private static List<string> Rows(Game page) => [.. Seats(page).Select(seat => seat.TooltipText.Split(' ')[2])];
+  private static void Call(StartScreen page, string method) => typeof(StartScreen).GetMethod(method, ANY)!.Invoke(page, []);
+  private static IEnumerable<Button> Seats(StartScreen page) => page.GetNode("%ProfileRows").GetChildren().Where(row => row is not Button).Select(row => row.GetChild<Button>(0));
+  private static Button Seat(StartScreen page, string name) => Seats(page).Single(seat => seat.TooltipText.StartsWith($"Play as {name} on", StringComparison.Ordinal));
+  private static List<string> Rows(StartScreen page) => [.. Seats(page).Select(seat => seat.TooltipText.Split(' ')[2])];
 
   private Task Until(Func<bool> done, string what) => FakeServer.UntilAsync(TestScene, done, what);
 }

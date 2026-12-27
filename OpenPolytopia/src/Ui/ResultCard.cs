@@ -67,9 +67,9 @@ internal sealed partial class ResultCard : Control {
     Lay(Ui.Text("points", "Title", UiTheme.InkSoft).Sized(24), left + new Vector2(HEAD + 18f, 70f), new Vector2(180f, 32f));
 
     var facts = Ui.Column(hasChart ? 7 : 20);
-    var bots = $"{today.Rivals.Split(", ", StringSplitOptions.RemoveEmptyEntries).Length} {Lobby.LevelOf(today.Difficulty).Name} bots";
+    var bots = $"{today.Rivals.Split(", ", StringSplitOptions.RemoveEmptyEntries).Length} {LobbyScreen.LevelOf(today.Difficulty).Name} bots";
     facts.AddChild(HasWon(result) ? Fact("crown", $"Beat {bots}") : Fact("robot", $"Against {bots}"));
-    if (!result.IsAlone && today.MyPlace > 0) facts.AddChild(Fact("trophy", today.HowMany == 1 ? "First to finish today" : $"{Lobby.Ordinal(today.MyPlace)} of {today.HowMany} today"));
+    if (!result.IsAlone && today.MyPlace > 0) facts.AddChild(Fact("trophy", today.HowMany == 1 ? "First to finish today" : $"{LobbyScreen.Ordinal(today.MyPlace)} of {today.HowMany} today"));
     if (result.Tale?[1] is { OutAt: > 0 } gone) facts.AddChild(Fact("flag", $"Out on turn {gone.OutAt}"));
     if (today.Streak > 1) facts.AddChild(Fact("campfire", $"{today.Streak} days in a row"));
     // Without a chart there is room next to the head.

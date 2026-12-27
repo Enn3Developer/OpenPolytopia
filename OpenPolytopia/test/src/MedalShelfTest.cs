@@ -167,7 +167,7 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
   }
 
   /// <summary>A lobby that is connected to a server, with nothing in it.</summary>
-  private async Task WithLobby(Func<NetworkNode, Lobby, FakeServer, Task> test) {
+  private async Task WithLobby(Func<NetworkNode, LobbyScreen, FakeServer, Task> test) {
     using var server = new FakeServer();
     var profiles = Profiles.FilePath;
     Profiles.FilePath = "user://medal_test.cfg";
@@ -179,7 +179,7 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
       network.ConnectTo(server.Address);
       network.Login("Clara", "wooden-meeple-42");
       await Until(() => network.Authenticated, "The server lets everybody in");
-      var lobby = new Lobby();
+      var lobby = new LobbyScreen();
       host.AddChild(lobby);
       await test(network, lobby, server);
     }
@@ -201,7 +201,7 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
 
   [Test, Timeout(40_000)]
   public async Task TestNewMedalsWaitForSomebodyToLook() => await WithLobby(async (_, lobby, server) => {
-    var (shelf, dot) = (All<MedalShelf>(lobby).Single(), (Control)typeof(Lobby).GetField("_newMedals", ANY)!.GetValue(lobby)!);
+    var (shelf, dot) = (All<MedalShelf>(lobby).Single(), (Control)typeof(LobbyScreen).GetField("_newMedals", ANY)!.GetValue(lobby)!);
     MedalsPacket Shelf(bool isNew) => new() { Medals = [Earned(Medal.OutOfTheBox), Earned(Medal.Quack, isNew)], Matches = 1 };
     (await Expect<GetMedalsPacket>(server)).Looking.ShouldBeFalse();
     await server.SendAsync(Shelf(isNew: true));

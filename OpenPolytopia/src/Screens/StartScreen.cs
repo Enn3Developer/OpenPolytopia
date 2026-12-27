@@ -9,7 +9,7 @@ using Godot;
 /// First screen: the profiles of this computer, or the form for a new one. As soon as the server recognizes the player it
 /// leaves for the lobby.
 /// </summary>
-public partial class Game : Control {
+public partial class StartScreen : Control {
   private const float ROW_HEIGHT = 68f;
   /// <summary>With more profiles than this the list scrolls: half a row says that it goes on.</summary>
   private const float MOST_ROWS = 3.5f;

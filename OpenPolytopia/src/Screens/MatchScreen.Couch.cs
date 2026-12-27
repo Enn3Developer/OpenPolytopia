@@ -6,7 +6,7 @@ using Common.Network.Packets;
 using Godot;
 
 /// <summary>Several people at the same computer: at the end of a turn the lid of the box falls, and the next one takes it away.</summary>
-public partial class PolyGame {
+public partial class MatchScreen {
   private const double PASS_DELAY = 0.9;
 
   private BoxLid _lid = null!;
@@ -48,7 +48,7 @@ public partial class PolyGame {
   /// <summary>Everything about the match starts over, in the eyes of who is there now. The lid stays until it's ready.</summary>
   private void ChangeSeats() {
     NetworkNode.JustSatDown = true;
-    GetTree().ChangeSceneToFile("res://src/PolyGame.tscn");
+    GetTree().ChangeSceneToFile("res://src/Screens/MatchScreen.tscn");
   }
 
   /// <summary>

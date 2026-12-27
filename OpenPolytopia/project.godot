@@ -22,8 +22,8 @@ config/icon="res://assets/ui/icon.png"
 
 Postman="*res://src/Post/Postman.cs"
 Settings="*res://src/Settings.cs"
-Sound="*res://src/Game/SoundManager.cs"
-Music="*res://src/Game/MusicPlayer.cs"
+Sound="*res://src/Sound/SoundManager.cs"
+Music="*res://src/Sound/MusicPlayer.cs"
 Rulebook="*res://src/Book/Rulebook.cs"
 
 [debug]

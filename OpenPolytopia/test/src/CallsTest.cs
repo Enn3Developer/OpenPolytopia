@@ -94,11 +94,11 @@ public class CallsTest(Node testScene) : TestClass(testScene) {
     network.StartLobby(hers);
     await Until(() => network.ActiveGameId == hers, "Her match starts");
     var name = network.Lobbies.First(l => l.Id == theirs).Name;
-    var game = GD.Load<PackedScene>("res://src/PolyGame.tscn").Instantiate<PolyGame>();
+    var game = GD.Load<PackedScene>("res://src/Screens/MatchScreen.tscn").Instantiate<MatchScreen>();
     host.AddChild(game);
     var calls = 0;
     NetworkNode.Instance!.OnCalledBack += _ => calls++;
-    var log = (List<(string Message, Color)>)typeof(GameHud).GetField("_activityLog", ANY)!.GetValue(typeof(PolyGame).GetField("_hud", ANY)!.GetValue(game))!;
+    var log = (List<(string Message, Color)>)typeof(GameHud).GetField("_activityLog", ANY)!.GetValue(typeof(MatchScreen).GetField("_hud", ANY)!.GetValue(game))!;
 
     await bob.SendAsync(new StartLobbyPacket { LobbyId = theirs });
     await Until(() => log.Any(line => line.Message == $"{name} has started"), "She hears that they have begun");

@@ -142,11 +142,11 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
     await Until(() => network.ActiveGameState != hers, "Dario sees the match");
     network.TakeMissed(network.ActiveGameState!);
     NetworkNode.JustSatDown = true;
-    var game = GD.Load<PackedScene>("res://src/PolyGame.tscn").Instantiate<PolyGame>();
+    var game = GD.Load<PackedScene>("res://src/Screens/MatchScreen.tscn").Instantiate<MatchScreen>();
     TestScene.AddChild(game);
     try {
       var now = NetworkNode.Instance!;
-      FieldInfo Field(string name) => typeof(PolyGame).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!;
+      FieldInfo Field(string name) => typeof(MatchScreen).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!;
       var (state, lid) = ((ClientGameState)Field("_state").GetValue(game)!, (BoxLid)Field("_lid").GetValue(game)!);
       await Until(() => !lid.IsDown, "He takes the lid away");
       state.MyPlayerId.ShouldBe(2u);
@@ -196,12 +196,12 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
       settings.AtHome = true;
       settings.Table.TimerMode.ShouldBe(2u);
 
-      var lobby = new Lobby();
+      var lobby = new LobbyScreen();
       host.AddChild(lobby);
-      typeof(Lobby).GetMethod("SetTable", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(lobby, [new LobbyData { WorldSize = 11, MaxPlayers = 2, TimerMode = 2 }]);
+      typeof(LobbyScreen).GetMethod("SetTable", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(lobby, [new LobbyData { WorldSize = 11, MaxPlayers = 2, TimerMode = 2 }]);
       await Until(() => network.Lobbies.Count == 1, "Another try at the match of the day is a table with a clock");
       network.Lobbies[0].TimerMode.ShouldBe(0u);
-      var clock = (OptionButton)typeof(Lobby).GetField("_timerButton", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(lobby)!;
+      var clock = (OptionButton)typeof(LobbyScreen).GetField("_timerButton", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(lobby)!;
       await Until(() => clock.IsVisibleInTree(), "She can change the rules");
       Enumerable.Range(0, clock.ItemCount).Select(clock.GetItemText).ShouldBe(["Live", "24 hours each"]);
       settings.KeepTable(Rules(usual.TimerMode));

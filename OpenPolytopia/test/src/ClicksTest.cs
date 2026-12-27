@@ -53,12 +53,12 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
   }
 
   /// <summary>A match with somebody who has a mouse. The room is its own: whoever uses this computer meanwhile has one, too.</summary>
-  private sealed class Table(PolyGame game, Node scene) {
+  private sealed class Table(MatchScreen game, Node scene) {
     public IsometricCamera Camera { get; } = game.GetNode<IsometricCamera>("IsometricCamera");
     public GameHud Hud { get; } = game.GetNode<GameHud>("GameHud");
-    public PolyGame Game => game;
+    public MatchScreen Game => game;
 
-    public T Of<T>(string field) => (T)typeof(PolyGame).GetField(field, ANY)!.GetValue(game)!;
+    public T Of<T>(string field) => (T)typeof(MatchScreen).GetField(field, ANY)!.GetValue(game)!;
     public (Vector2I? Tile, bool Ground, bool Ordered) Now => (Of<Vector2I?>("_selectedTile"), Of<bool>("_looksAtGround"), Of<Orders>("_orders").IsBusy);
     public HashSet<Vector2I> Reach => Of<HashSet<Vector2I>>("_reachableTiles");
     public Vector2I? Hovered => Of<Vector2I?>("_hoveredTile");
@@ -79,8 +79,8 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
       var state = Of<ClientGameState>("_state");
       TileUpdate At(Vector2I tile, uint troop) => new() { Index = state.Grid.GridPositionToIndex(tile), Tile = state.Grid[tile].Raw, Troop = troop };
       var update = new GameUpdate { Tiles = [At(from, 0), At(to, state.Troops[from].Raw)], Players = [.. state.Players] };
-      typeof(PolyGame).GetMethod("OnActionResult", ANY)!.Invoke(game, ["Move", GameActionResult.Ok]);
-      typeof(PolyGame).GetMethod("Tell", ANY, [typeof(IPacket)])!.Invoke(game, [new TroopMovedPacket { GameId = MATCH, PlayerId = ME, From = from, To = to, Update = update }]);
+      typeof(MatchScreen).GetMethod("OnActionResult", ANY)!.Invoke(game, ["Move", GameActionResult.Ok]);
+      typeof(MatchScreen).GetMethod("Tell", ANY, [typeof(IPacket)])!.Invoke(game, [new TroopMovedPacket { GameId = MATCH, PlayerId = ME, From = from, To = to, Update = update }]);
     }
 
     public Task Until(Func<bool> done, string what) => FakeServer.UntilAsync(scene, done, what);
@@ -106,7 +106,7 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
 
     /// <summary>Nothing is selected, and the middle of a tile is where this test needs it.</summary>
     public void Bring(Vector2I tile, Vector2 place) {
-      typeof(PolyGame).GetMethod("SelectTile", ANY)!.Invoke(game, [null, false]);
+      typeof(MatchScreen).GetMethod("SelectTile", ANY)!.Invoke(game, [null, false]);
       Of<Orders>("_orders").Forget();
       typeof(IsometricCamera).GetField("_targetSize", ANY)!.SetValue(Camera, 5f);
       PointAt(new Vector2(640f, 200f));
@@ -153,7 +153,7 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
       state.SetValue(null, Match());
       account.SetValue(null, ACCOUNT);
       isIn.SetValue(null, true);
-      var game = new PolyGame();
+      var game = new MatchScreen();
       room.AddChild(game);
       await play(new Table(game, TestScene));
     }

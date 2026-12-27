@@ -40,7 +40,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
   // Every screen ----------------------------------------------------------------------------------------------------------
 
   [Test, Timeout(40_000)]
-  public async Task TestFirstScreenGoesOnWhereItWas() => await WithScene("res://src/Game.tscn", async screen => {
+  public async Task TestFirstScreenGoesOnWhereItWas() => await WithScene("res://src/Screens/StartScreen.tscn", async screen => {
     All<Button>(screen).ShouldContain(button => button.Text == "Rulebook");
     // On a computer where somebody plays there are the profiles first.
     if (!screen.GetNode<Control>("%FormView").Visible) screen.GetNode<Button>("%NewProfileButton").EmitSignal(BaseButton.SignalName.Pressed);
@@ -74,7 +74,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
   });
 
   [Test, Timeout(40_000)]
-  public async Task TestLobbyKeepsItsWindows() => await WithScene("res://src/Lobby.tscn", async screen => {
+  public async Task TestLobbyKeepsItsWindows() => await WithScene("res://src/Screens/LobbyScreen.tscn", async screen => {
     // Whoever has played before may find a newspaper on the table, and it wants to be read first.
     All<Gazette>(screen).ForEach(paper => paper.Close());
     var settings = All<SettingsWindow>(screen).Single();
@@ -104,8 +104,8 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
 
   [Test, Timeout(40_000)]
   public async Task TestMatchGoesOnBehindIt() => await WithMatch(async (game, hud) => {
-    void Select(Vector2I tile) => typeof(PolyGame).GetMethod("SelectTile", ANY)!.Invoke(game, [tile, false]);
-    Vector2I? Selected() => (Vector2I?)typeof(PolyGame).GetField("_selectedTile", ANY)!.GetValue(game);
+    void Select(Vector2I tile) => typeof(MatchScreen).GetMethod("SelectTile", ANY)!.Invoke(game, [tile, false]);
+    Vector2I? Selected() => (Vector2I?)typeof(MatchScreen).GetField("_selectedTile", ANY)!.GetValue(game);
     var tree = All<TechTreeOverlay>(hud).Single();
 
     Select(FirstStepsTest.Capital);
@@ -398,7 +398,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     await Frames(1);
   });
 
-  private async Task WithMatch(Func<PolyGame, GameHud, Task> test) {
+  private async Task WithMatch(Func<MatchScreen, GameHud, Task> test) {
     var host = new Node3D();
     TestScene.AddChild(host);
     host.AddChild(new NetworkNode { AutoConnect = false });
@@ -406,7 +406,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     try {
       active.SetValue(null, FirstStepsTest.PacketOf(FirstStepsTest.NewMatch()));
       account.SetValue(null, ACCOUNT);
-      var game = new PolyGame();
+      var game = new MatchScreen();
       host.AddChild(game);
       await test(game, All<GameHud>(game).Single());
     }

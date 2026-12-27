@@ -2,7 +2,7 @@
 
 [ext_resource type="Material" path="res://assets/materials/table.tres" id="1"]
 [ext_resource type="PackedScene" path="res://assets/models/table/surface.glb" id="2"]
-[ext_resource type="Script" path="res://src/Game/RoomLight.cs" id="3"]
+[ext_resource type="Script" path="res://src/Table/RoomLight.cs" id="3"]
 [ext_resource type="Shader" path="res://assets/shaders/dusk.gdshader" id="4"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_paint"]

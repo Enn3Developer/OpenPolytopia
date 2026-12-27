@@ -119,7 +119,7 @@ public partial class GameHud {
     Ui.Clear(_scoreboardList);
     foreach (var player in SortedPlayers(state)) _scoreboardList.AddChild(BuildPlayerRow(state, player));
     Ui.Clear(_houseRow);
-    foreach (var card in Lobby.HOUSE_RULES.Where(card => state.House.Has(card.Rule))) _houseRow.AddChild(Ui.Pill(card.Name, UiTheme.Brass, card.Meaning));
+    foreach (var card in LobbyScreen.HOUSE_RULES.Where(card => state.House.Has(card.Rule))) _houseRow.AddChild(Ui.Pill(card.Name, UiTheme.Brass, card.Meaning));
     _houseRow.Visible = _houseRow.GetChildCount() > 0;
 
     // The list scrolls instead of growing over the bottom of the screen.

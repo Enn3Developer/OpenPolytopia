@@ -231,7 +231,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
       room.Players.Add(new LobbyPlayerData { PlayerId = ACCOUNT, Name = "Alice", Tribe = (uint)TribeType.Hoodrick });
       lobbies.Add(room);
 
-      var lobby = new Lobby();
+      var lobby = new LobbyScreen();
       host.AddChild(lobby);
       All<Button>(lobby).Single(button => button.Text == "Go back").EmitSignal(BaseButton.SignalName.Pressed);
       bool Sits(string seat) => All<PanelContainer>(lobby).Any(panel => panel.IsVisibleInTree() && panel.TooltipText == seat);
@@ -297,9 +297,9 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     try {
       story.SetValue(null, Missed(2));
       WithMatch(game => {
-        var state = (ClientGameState)typeof(PolyGame).GetField("_state", ANY)!.GetValue(game)!;
+        var state = (ClientGameState)typeof(MatchScreen).GetField("_state", ANY)!.GetValue(game)!;
         var hud = All<GameHud>(game).Single();
-        void Wait(double seconds) => typeof(PolyGame).GetMethod("TellNews", ANY)!.Invoke(game, [seconds]);
+        void Wait(double seconds) => typeof(MatchScreen).GetMethod("TellNews", ANY)!.Invoke(game, [seconds]);
         bool Away() => All<Label>(hud).Any(label => label.Text == "While you were away" && label.IsVisibleInTree());
         (state.Turn, state.CurrentPlayerId, Away()).ShouldBe((1u, 2u, true));
         Wait(0.9);
@@ -310,7 +310,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
 
         // The connection comes and goes: there is more to tell, and somebody who doesn't want to hear it.
         story.SetValue(null, Missed(3));
-        typeof(PolyGame).GetMethod("OnGameState", ANY)!.Invoke(game, [BuildPacket()]);
+        typeof(MatchScreen).GetMethod("OnGameState", ANY)!.Invoke(game, [BuildPacket()]);
         (state.Turn, Away()).ShouldBe((1u, true));
         All<Button>(hud).Single(button => button is { Text: "Skip", TooltipText: "Space" }).EmitSignal(BaseButton.SignalName.Pressed);
         (state.Turn, Away()).ShouldBe((BuildPacket().Turn, false));
@@ -351,7 +351,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestAnotherMatchCallsWithoutGettingInTheWay() => WithMatch(game => {
-    void Call(string who) => typeof(PolyGame).GetMethod("OnCalledBack", ANY)!.Invoke(game, [new YourTurnPacket { GameId = 78, GameName = "Siege the Day", PlayerName = who }]);
+    void Call(string who) => typeof(MatchScreen).GetMethod("OnCalledBack", ANY)!.Invoke(game, [new YourTurnPacket { GameId = 78, GameName = "Siege the Day", PlayerName = who }]);
     var hud = All<GameHud>(game).Single();
     Call("Dario");
     Texts(hud).ShouldContain("It's Dario's turn in Siege the Day");
@@ -359,7 +359,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   });
 
   /// <summary>A whole match on the screen, as if a server had just sent it.</summary>
-  private void WithMatch(Action<PolyGame> test) => WithHost(host => {
+  private void WithMatch(Action<MatchScreen> test) => WithHost(host => {
     var network = new NetworkNode { AutoConnect = false };
     host.AddChild(network);
     var active = typeof(NetworkNode).GetField("_activeGameState", ANY)!;
@@ -367,7 +367,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     try {
       active.SetValue(null, BuildPacket());
       account.SetValue(null, ACCOUNT);
-      var game = new PolyGame();
+      var game = new MatchScreen();
       host.AddChild(game);
       test(game);
     }
@@ -379,11 +379,11 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestClicksGoThroughTheLayersOfATile() => WithMatch(game => {
-    var click = typeof(PolyGame).GetMethod("HandleTileClicked", ANY)!;
+    var click = typeof(MatchScreen).GetMethod("HandleTileClicked", ANY)!;
     (Vector2I? Tile, bool Ground, int Moves) Selection() => (
-      (Vector2I?)typeof(PolyGame).GetField("_selectedTile", ANY)!.GetValue(game),
-      (bool)typeof(PolyGame).GetField("_looksAtGround", ANY)!.GetValue(game)!,
-      ((HashSet<Vector2I>)typeof(PolyGame).GetField("_reachableTiles", ANY)!.GetValue(game)!).Count);
+      (Vector2I?)typeof(MatchScreen).GetField("_selectedTile", ANY)!.GetValue(game),
+      (bool)typeof(MatchScreen).GetField("_looksAtGround", ANY)!.GetValue(game)!,
+      ((HashSet<Vector2I>)typeof(MatchScreen).GetField("_reachableTiles", ANY)!.GetValue(game)!).Count);
 
     click.Invoke(game, [_capital]);
     Selection().ShouldBe((_capital, false, 8));
@@ -422,8 +422,8 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   public void TestResultsWaitForTheEndOnTheBoard() => WithMatch(game => {
     var hud = game.GetNode<GameHud>("GameHud");
     bool AreShown() => ((Control)typeof(GameHud).GetField("_gameOverOverlay", ANY)!.GetValue(hud)!).Visible;
-    Timer? Curtain() => (Timer?)typeof(PolyGame).GetField("_curtain", ANY)!.GetValue(game);
-    void End(uint winner) => typeof(PolyGame).GetMethod("OnGameOver", ANY)!.Invoke(game, [new GameOverPacket { GameId = 77, Winner = winner, Players = BuildPacket().Players }]);
+    Timer? Curtain() => (Timer?)typeof(MatchScreen).GetField("_curtain", ANY)!.GetValue(game);
+    void End(uint winner) => typeof(MatchScreen).GetMethod("OnGameOver", ANY)!.Invoke(game, [new GameOverPacket { GameId = 77, Winner = winner, Players = BuildPacket().Players }]);
     void Click() => game._Input(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
 
     hud.ToggleMinimap();
@@ -463,7 +463,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestWhoeverRulesACityCanNameIt() => WithMatch(game => {
     var (hud, board) = (game.GetNode<GameHud>("GameHud"), game.GetNode<BoardRenderer>("BoardRenderer"));
-    var state = (ClientGameState)typeof(PolyGame).GetField("_state", ANY)!.GetValue(game)!;
+    var state = (ClientGameState)typeof(MatchScreen).GetField("_state", ANY)!.GetValue(game)!;
     var asked = new List<(Vector2I, string)>();
     hud.OnCityNamed += (city, name) => asked.Add((city, name));
     void Look(Vector2I city) => hud.RefreshState(state, city, ground: true);
@@ -481,7 +481,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     (asked.ShouldHaveSingleItem(), hud.IsModalOpen).ShouldBe(((_capital, "Crumbtown"), false));
     state.CityNameAt(_capital).ShouldBe(first, "It's called that when the server says so");
 
-    typeof(PolyGame).GetMethod("OnCityRenamed", ANY)!.Invoke(game, [new CityRenamedPacket { GameId = 77, Position = _capital, Name = "Crumbtown" }]);
+    typeof(MatchScreen).GetMethod("OnCityRenamed", ANY)!.Invoke(game, [new CityRenamedPacket { GameId = 77, Position = _capital, Name = "Crumbtown" }]);
     state.CityNameAt(_capital).ShouldBe("Crumbtown");
     Look(_capital);
     Texts(hud).ShouldContain("Crumbtown");
@@ -500,7 +500,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     state.CityNameAt(_enemy).ShouldBe("Soggy Bottom");
     var packet = BuildPacket();
     packet.CityNames = [new CityName { Index = theirs, Name = "Upper Crust" }];
-    typeof(PolyGame).GetMethod("ApplyFullState", ANY)!.Invoke(game, [packet]);
+    typeof(MatchScreen).GetMethod("ApplyFullState", ANY)!.Invoke(game, [packet]);
     (SignOf(_enemy), SignOf(_capital)).ShouldBe(("Upper Crust", first));
   });
 

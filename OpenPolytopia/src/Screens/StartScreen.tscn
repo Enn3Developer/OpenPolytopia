@@ -1,8 +1,8 @@
 [gd_scene format=3 uid="uid://cywpu6lxdjhuu"]
 
-[ext_resource type="Script" uid="uid://bnycq21rdq54b" path="res://src/Game.cs" id="1_game"]
-[ext_resource type="PackedScene" uid="uid://badtuu46ibki5" path="res://src/Lobby.tscn" id="2_lobby"]
-[ext_resource type="Script" uid="uid://dcn2kq8wfxg0v" path="res://src/NetworkNode.cs" id="3_network"]
+[ext_resource type="Script" uid="uid://bnycq21rdq54b" path="res://src/Screens/StartScreen.cs" id="1_game"]
+[ext_resource type="PackedScene" uid="uid://badtuu46ibki5" path="res://src/Screens/LobbyScreen.tscn" id="2_lobby"]
+[ext_resource type="Script" uid="uid://dcn2kq8wfxg0v" path="res://src/Net/NetworkNode.cs" id="3_network"]
 [ext_resource type="Script" path="res://src/Ui/MenuBackdrop.cs" id="4_backdrop"]
 [ext_resource type="Texture2D" path="res://assets/ui/icons/dot.svg" id="5_dot"]
 [ext_resource type="Texture2D" path="res://assets/ui/icons/back.svg" id="6_back"]

@@ -58,8 +58,8 @@ public partial class SelfCheck : Node {
     await Until("A bot sits down", () => _network.Lobbies.Any(lobby => lobby.Id == table && lobby.PlayersCount == 2));
     _network.StartLobby(table);
     await Until("A match starts", () => _network.ActiveGameId == table);
-    GetTree().ChangeSceneToFile("res://src/PolyGame.tscn");
-    await Until("It's on the board", () => GetTree().CurrentScene is PolyGame && !PortraitStudio.Busy);
+    GetTree().ChangeSceneToFile("res://src/Screens/MatchScreen.tscn");
+    await Until("It's on the board", () => GetTree().CurrentScene is MatchScreen && !PortraitStudio.Busy);
     if (OS.GetCmdlineUserArgs().Contains(COPY)) await CopyAsync();
 
     // Every scene has a node of its own for the same connection.

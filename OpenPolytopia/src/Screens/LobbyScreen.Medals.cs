@@ -6,7 +6,7 @@ using Common.Network.Packets;
 using Godot;
 
 /// <summary>What remains of the matches that are over: the shelf with the medals, and what one knows about the others at a table.</summary>
-public partial class Lobby {
+public partial class LobbyScreen {
   private MedalShelf _shelf = null!;
   private Label _medalsLabel = null!;
   private Control _newMedals = null!, _keyNews = null!;

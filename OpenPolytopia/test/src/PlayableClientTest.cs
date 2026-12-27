@@ -1457,7 +1457,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       // 4. Lobby Mode & Map selectors
       var network = new NetworkNode { AutoConnect = false };
       host.AddChild(network);
-      var lobby = new Lobby();
+      var lobby = new LobbyScreen();
       host.AddChild(lobby);
 
       var optionButtons = new List<OptionButton>();
@@ -1570,7 +1570,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       // Verify Lobby lists all 15 Tribes.
       var network = new NetworkNode { AutoConnect = false };
       host.AddChild(network);
-      var lobby = new Lobby();
+      var lobby = new LobbyScreen();
       host.AddChild(lobby);
 
       var lobbyButtons = new List<Button>();
@@ -1776,7 +1776,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       // Verify Lobby mounts cleanly with Global Chat controls.
       var network = new NetworkNode { AutoConnect = false };
       host.AddChild(network);
-      var lobby = new Lobby();
+      var lobby = new LobbyScreen();
       host.AddChild(lobby);
       var lobbyEdits = new List<LineEdit>();
       CollectNodes(lobby, lobbyEdits);
@@ -1932,7 +1932,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       // 5. The lobby has a tab for the matches of the others.
       var network = new NetworkNode { AutoConnect = false };
       host.AddChild(network);
-      var lobby = new Lobby();
+      var lobby = new LobbyScreen();
       host.AddChild(lobby);
       var lobbyButtons = new List<Button>();
       CollectNodes(lobby, lobbyButtons);
@@ -2306,7 +2306,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       // 4. Lobby: Play / Leaderboard / Profile & History tabs.
       var network = new NetworkNode { AutoConnect = false };
       host.AddChild(network);
-      var lobby = new Lobby();
+      var lobby = new LobbyScreen();
       host.AddChild(lobby);
       var lobbyButtons = new List<Button>();
       CollectNodes(lobby, lobbyButtons);

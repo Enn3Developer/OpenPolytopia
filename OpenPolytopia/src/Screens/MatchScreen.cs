@@ -9,7 +9,7 @@ using Common.Network.Packets;
 using Godot;
 
 /// <summary>Main playable 3D match scene connecting NetworkNode, ClientGameState, BoardRenderer, IsometricCamera, and GameHud.</summary>
-public partial class PolyGame : Node3D {
+public partial class MatchScreen : Node3D {
   private const uint TIMER_DAILY = 1;
   private const ulong MANUAL_PAN_GRACE_MS = 2500;
   private const double REWARD_DELAY = 0.7;
@@ -91,7 +91,7 @@ public partial class PolyGame : Node3D {
       if (_network.ActiveGameClock is { } clock && clock.GameId == active.GameId) ApplyClock(clock);
     }
     else {
-      GetTree().ChangeSceneToFile("res://src/Lobby.tscn");
+      GetTree().ChangeSceneToFile("res://src/Screens/LobbyScreen.tscn");
     }
   }
 
@@ -358,7 +358,7 @@ public partial class PolyGame : Node3D {
         // A match begins with a look at the whole table.
         if (_state.Turn <= 1 && !_state.Over) {
           _camera.LeanIn(start);
-          if (_state.House != HouseRules.None) _hud.ShowToast($"House rules: {string.Join(", ", Lobby.NamesOf(_state.House))}", UiTheme.Brass);
+          if (_state.House != HouseRules.None) _hud.ShowToast($"House rules: {string.Join(", ", LobbyScreen.NamesOf(_state.House))}", UiTheme.Brass);
         }
         else _camera.FocusOnTile(start, instant: true);
       }
@@ -546,7 +546,7 @@ public partial class PolyGame : Node3D {
     }
     _network.ClearActiveGame();
     _network.SitBack();
-    GetTree().ChangeSceneToFile("res://src/Lobby.tscn");
+    GetTree().ChangeSceneToFile("res://src/Screens/LobbyScreen.tscn");
   }
 
   // --- Network event handlers ---
@@ -857,7 +857,7 @@ public partial class PolyGame : Node3D {
   private void OnDisconnected() {
     // Nobody is trying again: whoever comes to the door hears why.
     if (_network.IsElsewhere || _network.Incompatible) {
-      GetTree().ChangeSceneToFile("res://src/Game.tscn");
+      GetTree().ChangeSceneToFile("res://src/Screens/StartScreen.tscn");
       return;
     }
     _turnToEnd = _orders.Now?.About == END_OF_TURN ? _state.Turn : 0;
@@ -872,7 +872,7 @@ public partial class PolyGame : Node3D {
 
   private void OnAuthenticated(bool ok) {
     // Without a password nobody gets in any more, and here nobody asks for it.
-    if (!ok && !_network.AuthenticationRetryable) GetTree().ChangeSceneToFile("res://src/Game.tscn");
+    if (!ok && !_network.AuthenticationRetryable) GetTree().ChangeSceneToFile("res://src/Screens/StartScreen.tscn");
     if (!ok || _state.GameId == 0) return;
     _hud.ShowToast("Back at the table", UiTheme.Sea);
     // The server has seen the owner of the computer come in, but it may be a friend who was sitting there.

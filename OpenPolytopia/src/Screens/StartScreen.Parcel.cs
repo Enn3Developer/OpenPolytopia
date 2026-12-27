@@ -4,7 +4,7 @@ using Godot;
 using Updates;
 
 /// <summary>The parcel on the table of the first screen, and when it's time to open it.</summary>
-public partial class Game {
+public partial class StartScreen {
   private readonly ParcelWindow _parcelWindow = new();
   /// <summary>The table. Somebody who only wants to see the profiles can do without it.</summary>
   private MenuBackdrop? _backdrop;

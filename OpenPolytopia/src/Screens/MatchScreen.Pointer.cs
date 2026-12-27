@@ -4,7 +4,7 @@ using System;
 using Godot;
 
 /// <summary>What happens after a click on a tile, as long as another one may be on its way.</summary>
-public partial class PolyGame {
+public partial class MatchScreen {
   /// <summary>
   /// For this long after a click the next one is for the same tile: the board stays where it is, and what has opened below the
   /// pointer doesn't take it.

@@ -5,7 +5,7 @@ using System.Linq;
 using Godot;
 
 /// <summary>Pictures of the table, without anything in front of it.</summary>
-public partial class PolyGame {
+public partial class MatchScreen {
   private Postcard _postcard = null!;
 
   private void BuildCamera() {

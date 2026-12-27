@@ -9,7 +9,7 @@ using Common.Network.Packets;
 using Godot;
 
 /// <summary>What fills the lobby: rows of tables and matches, rankings, past matches and messages.</summary>
-public partial class Lobby {
+public partial class LobbyScreen {
   private const int HEADS_SHOWN = 6;
 
   private Button _bracket1v1Button = null!, _bracketFfaButton = null!, _bracketTeamButton = null!;
@@ -299,7 +299,7 @@ public partial class Lobby {
     (name.ClipText, server.ClipText) = (true, true);
     var logout = Ui.Button("Log out", "QuietButton", () => {
       _network.Logout();
-      GetTree().ChangeSceneToFile("res://src/Game.tscn");
+      GetTree().ChangeSceneToFile("res://src/Screens/StartScreen.tscn");
     }, tooltip: "It will ask for the password");
     (logout.SizeFlagsHorizontal, logout.Visible) = (SizeFlags.ShrinkBegin, away);
     var profile = Ui.Sheet("Your profile", Ui.Column(12, Ui.Row(14, Ui.Picture(Ui.PieceOf(mine?.Name ?? ""), 64f, 64f), Ui.Column(-2, name, server).Grow()), numbers, logout));

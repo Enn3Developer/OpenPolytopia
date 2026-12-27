@@ -5,7 +5,7 @@ using System.Linq;
 using Godot;
 
 /// <summary>The ways into the game for who is not in the list yet: on this computer, or with an account on a server.</summary>
-public partial class Game {
+public partial class StartScreen {
   private Control _homeView = null!;
   private LineEdit _homeName = null!;
 

@@ -9,7 +9,7 @@ using Common.Network.Packets;
 using Godot;
 
 /// <summary>The match of the day: above all the tables, with its own board of scores.</summary>
-public partial class Lobby {
+public partial class LobbyScreen {
   /// <summary>After the brackets that the server knows about.</summary>
   private const byte BRACKET_TODAY = 3;
   /// <summary>What is left for the name of the match, next to how hard it is.</summary>

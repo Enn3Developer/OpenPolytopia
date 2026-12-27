@@ -7,7 +7,7 @@ using Common.Network.Packets;
 using Godot;
 
 /// <summary>From what the player wants to what the server is told, and what can be seen of it in the meantime.</summary>
-public partial class PolyGame {
+public partial class MatchScreen {
   private const string END_OF_TURN = "the end of the turn";
   /// <summary>When the server hasn't said a word for this long, the player should know that it isn't because of them.</summary>
   private const ulong SLOW_MS = 1200;

@@ -24,10 +24,10 @@ public class CatchingUpTest(Node testScene) : TestClass(testScene) {
   };
   private static TurnStartedPacket Starts(uint turn, uint player) => new() { GameId = MATCH, Turn = turn, PlayerId = player };
 
-  private static object? Untold(PolyGame game) => typeof(PolyGame).GetField("_untold", ANY)!.GetValue(game);
+  private static object? Untold(MatchScreen game) => typeof(MatchScreen).GetField("_untold", ANY)!.GetValue(game);
 
-  private PolyGame Open(Node host) {
-    var game = GD.Load<PackedScene>("res://src/PolyGame.tscn").Instantiate<PolyGame>();
+  private MatchScreen Open(Node host) {
+    var game = GD.Load<PackedScene>("res://src/Screens/MatchScreen.tscn").Instantiate<MatchScreen>();
     host.AddChild(game);
     Untold(game).ShouldNotBeNull("There is something to see");
     return game;
@@ -75,13 +75,13 @@ public class CatchingUpTest(Node testScene) : TestClass(testScene) {
       Untold(game).ShouldNotBeNull("It isn't over yet");
       await send([new MissedPacket { GameId = MATCH, Count = 1 }, State(5, 2), Starts(6, 1), State(6, 1)]);
       await Until(() => NetworkNode.Instance!.ActiveGameState is { Turn: 6 }, "It's her turn now");
-      if (skips) typeof(PolyGame).GetMethod("SkipNews", ANY)!.Invoke(game, []);
+      if (skips) typeof(MatchScreen).GetMethod("SkipNews", ANY)!.Invoke(game, []);
       await Until(() => {
         // What matters is how it ends: the rest is told in a hurry.
-        typeof(PolyGame).GetField("_pace", ANY)!.SetValue(game, 0.05);
+        typeof(MatchScreen).GetField("_pace", ANY)!.SetValue(game, 0.05);
         return Untold(game) == null;
       }, "Everything has been told");
-      var state = (ClientGameState)typeof(PolyGame).GetField("_state", ANY)!.GetValue(game)!;
+      var state = (ClientGameState)typeof(MatchScreen).GetField("_state", ANY)!.GetValue(game)!;
       shown = (state.Turn, state.CurrentPlayerId);
     });
     return shown;

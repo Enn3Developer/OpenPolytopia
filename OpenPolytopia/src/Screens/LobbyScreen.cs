@@ -9,8 +9,8 @@ using Common.Network.Packets;
 using Godot;
 
 /// <summary>Where players meet: the tables where matches are being prepared, and the matches this account is playing.</summary>
-public partial class Lobby : Control {
-  private const string POLY_GAME_SCENE = "res://src/PolyGame.tscn";
+public partial class LobbyScreen : Control {
+  private const string POLY_GAME_SCENE = "res://src/Screens/MatchScreen.tscn";
   private const int TIMER_LIVE = 0, TIMER_DAILY = 1, TIMER_NONE = 2;
   private const byte DRAFT_FREE = 0, DRAFT_UNIQUE = 1, DRAFT_MIRROR = 2;
   private const byte BRACKET_1V1 = 0, BRACKET_FFA = 1, BRACKET_TEAM = 2; // cspell:ignore Ffa
@@ -267,12 +267,12 @@ public partial class Lobby : Control {
       _network.RequestMedals();
       AskAboutGames();
     }
-    else if (!_network.AuthenticationRetryable) GetTree().ChangeSceneToFile("res://src/Game.tscn");
+    else if (!_network.AuthenticationRetryable) GetTree().ChangeSceneToFile("res://src/Screens/StartScreen.tscn");
   }
 
   private void OnNetworkDisconnected() {
     if (_network.IsElsewhere) {
-      GetTree().ChangeSceneToFile("res://src/Game.tscn");
+      GetTree().ChangeSceneToFile("res://src/Screens/StartScreen.tscn");
       return;
     }
     _activeGames.Clear();
@@ -281,7 +281,7 @@ public partial class Lobby : Control {
     (_unanswered, _readyUnheard, _isStarting, _seatsOnShow) = (0, 0, false, "");
     RefreshLobbies();
     RefreshGames();
-    Say(_network.Incompatible ? Game.IncompatibleMessage : _network.AtHome ? "The table is changing hands. One moment..." : "The connection is gone. Trying again...", error: !_network.AtHome);
+    Say(_network.Incompatible ? StartScreen.IncompatibleMessage : _network.AtHome ? "The table is changing hands. One moment..." : "The connection is gone. Trying again...", error: !_network.AtHome);
     if (_network.Incompatible) _offer.TurnedAway(_network.Server);
   }
 
