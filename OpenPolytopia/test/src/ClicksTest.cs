@@ -54,14 +54,14 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
 
   /// <summary>A match with somebody who has a mouse. The room is its own: whoever uses this computer meanwhile has one, too.</summary>
   private sealed class Table(MatchScreen game, Node scene) {
-    public IsometricCamera Camera { get; } = game.GetNode<IsometricCamera>("IsometricCamera");
-    public GameHud Hud { get; } = game.GetNode<GameHud>("GameHud");
+    public IsometricCamera Camera { get; } = game.Camera;
+    public GameHud Hud { get; } = game.Hud;
     public MatchScreen Game => game;
 
-    public T Of<T>(string field) => (T)typeof(MatchScreen).GetField(field, ANY)!.GetValue(game)!;
-    public (Vector2I? Tile, bool Ground, bool Ordered) Now => (Of<Vector2I?>("_selectedTile"), Of<bool>("_looksAtGround"), Of<Orders>("_orders").IsBusy);
-    public HashSet<Vector2I> Reach => Of<HashSet<Vector2I>>("_reachableTiles");
-    public Vector2I? Hovered => Of<Vector2I?>("_hoveredTile");
+    public Orders Orders => game.Commander.Orders;
+    public (Vector2I? Tile, bool Ground, bool Ordered) Now => (game.Selection.Tile, game.Selection.IsGround, Orders.IsBusy);
+    public HashSet<Vector2I> Reach => game.Selection.Reach;
+    public Vector2I? Hovered => game.Selection.Hovered;
 
     public Vector2 PlaceOf(Vector2I tile) => Camera.Camera.UnprojectPosition(new Vector3(tile.X, 0.25f, tile.Y) * BoardRenderer.TILE_SIZE);
     public Vector2I? Below(Vector2 spot) => (Vector2I?)typeof(IsometricCamera).GetMethod("PickTile", ANY)!.Invoke(Camera, [spot]);
@@ -76,7 +76,7 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
 
     /// <summary>The server nods, and the unit goes. It could go on from there.</summary>
     public void Answer(Vector2I from, Vector2I to) {
-      var state = Of<ClientGameState>("_state");
+      var state = game.State;
       TileUpdate At(Vector2I tile, uint troop) => new() { Index = state.Grid.GridPositionToIndex(tile), Tile = state.Grid[tile].Raw, Troop = troop };
       var update = new GameUpdate { Tiles = [At(from, 0), At(to, state.Troops[from].Raw)], Players = [.. state.Players] };
       Session.Current.Take(new MoveTroopResponsePacket { Result = GameActionResult.Ok });
@@ -106,8 +106,8 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
 
     /// <summary>Nothing is selected, and the middle of a tile is where this test needs it.</summary>
     public void Bring(Vector2I tile, Vector2 place) {
-      typeof(MatchScreen).GetMethod("SelectTile", ANY)!.Invoke(game, [null, false]);
-      Of<Orders>("_orders").Forget();
+      game.Select(null);
+      Orders.Forget();
       typeof(IsometricCamera).GetField("_targetSize", ANY)!.SetValue(Camera, 5f);
       PointAt(new Vector2(640f, 200f));
       Camera.FocusOnTile(tile, instant: true);
@@ -416,7 +416,7 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
     // The server is slow, but the unit can go on from where it is then.
     table.Answer(_unit, there);
     table.Now.ShouldBe((there, false, true), "That was the next order");
-    table.Of<Orders>("_orders").Now.ShouldNotBeNull().Target.ShouldBe(next);
+    table.Orders.Now.ShouldNotBeNull().Target.ShouldBe(next);
     table.Answer(there, _unit);
     await Task.CompletedTask;
   }

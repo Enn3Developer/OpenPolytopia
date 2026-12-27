@@ -24,12 +24,10 @@ public class CatchingUpTest(Node testScene) : TestClass(testScene) {
   };
   private static TurnStartedPacket Starts(uint turn, uint player) => new() { GameId = MATCH, Turn = turn, PlayerId = player };
 
-  private static object? Untold(MatchScreen game) => typeof(MatchScreen).GetField("_untold", ANY)!.GetValue(game);
-
   private MatchScreen Open(Node host) {
     var game = GD.Load<PackedScene>(Scenes.MATCH).Instantiate<MatchScreen>();
     host.AddChild(game);
-    Untold(game).ShouldNotBeNull("There is something to see");
+    game.Past.IsGoingOn.ShouldBeTrue("There is something to see");
     return game;
   }
 
@@ -65,17 +63,16 @@ public class CatchingUpTest(Node testScene) : TestClass(testScene) {
 
       server.HangUp();
       await Until(() => server.Take<JoinGamePacket>() != null, "The game asks for the match again as soon as it can");
-      Untold(game).ShouldNotBeNull("It isn't over yet");
+      game.Past.IsGoingOn.ShouldBeTrue("It isn't over yet");
       await send([new MissedPacket { GameId = MATCH, Count = 1 }, State(5, 2), Starts(6, 1), State(6, 1)]);
       await Until(() => Session.Current.Match.State is { Turn: 6 }, "It's her turn now");
-      if (skips) typeof(MatchScreen).GetMethod("SkipNews", ANY)!.Invoke(game, []);
+      if (skips) game.Past.Skip();
       await Until(() => {
         // What matters is how it ends: the rest is told in a hurry.
-        typeof(MatchScreen).GetField("_pace", ANY)!.SetValue(game, 0.05);
-        return Untold(game) == null;
+        game.Past.Pace = 0.05;
+        return !game.Past.IsGoingOn;
       }, "Everything has been told");
-      var state = (ClientGameState)typeof(MatchScreen).GetField("_state", ANY)!.GetValue(game)!;
-      shown = (state.Turn, state.CurrentPlayerId);
+      shown = (game.State.Turn, game.State.CurrentPlayerId);
     });
     return shown;
   }
@@ -101,7 +98,7 @@ public class CatchingUpTest(Node testScene) : TestClass(testScene) {
     Hush();
     var game = Open(host);
     Learned().ShouldBe(0, "Nothing has been told yet");
-    await Until(() => Untold(game) == null, "Everything has been told");
+    await Until(() => !game.Past.IsGoingOn, "Everything has been told");
     Learned().ShouldBe(1);
     Hush();
     await send([Learns("hunting")]);

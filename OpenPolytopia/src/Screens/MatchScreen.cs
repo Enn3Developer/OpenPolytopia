@@ -2,94 +2,83 @@ namespace OpenPolytopia;
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
 
-/// <summary>A match: what the server says goes to the board and to whatever is written around it, and what the player does goes back.</summary>
+/// <summary>
+/// A match: what the server says goes to the board and to whatever is written around it, and what the player does goes back. Everything that takes more
+/// than passing it on is a part of its own, see <c>src/Match</c>.
+/// </summary>
 public partial class MatchScreen : Node3D {
-  private const uint TIMER_DAILY = 1;
-  private const ulong MANUAL_PAN_GRACE_MS = 2500;
-  private const double REWARD_DELAY = 0.7;
+  private const int REPLAY_LAYER = 20;
+  /// <summary>Whoever has just moved the camera wants to look at something else than the others do.</summary>
+  private const ulong LOOKING_AROUND_MS = 2500;
+  /// <summary>Seconds in which everybody can see what made a city grow.</summary>
+  private const double GIFT_DELAY = 0.7;
 
   private readonly Session _session = Session.Current;
   private readonly Ears _ears = new(Session.Current.News);
-  private readonly ClientGameState _state = new();
   private readonly WarDrums _drums = new();
+  private readonly MatchClock _clock = new();
+  private readonly MatchStory _story;
+  private readonly Pointer _pointer;
+  private readonly Photographer _photographer = new();
+  private readonly ReplayOverlay _replay = new() { Name = "ReplayOverlay" };
 
-  private BoardRenderer _board = null!;
-  private IsometricCamera _camera = null!;
-  private GameHud _hud = null!;
-  private MatchStory _story = null!;
-  private ReplayOverlay _replayOverlay = null!;
-
-  private Vector2I? _selectedTile;
-  /// <summary>Whether the selection is about the ground, and not about the unit that stands on it.</summary>
-  private bool _looksAtGround;
-  private Vector2I? _hoveredTile;
-  private HashSet<Vector2I> _reachableTiles = [];
-  private List<AttackTargetInfo> _attackTargets = [];
-
-  private bool _hasInitialFocus;
-
-  private ulong _lastManualPanMs;
-  private bool _hasClock;
+  private bool _hasLookedAround;
+  private ulong _lookedAroundAt;
   /// <summary>Whether the match of the day has just ended here.</summary>
-  private bool _today;
-  private uint _clockMode;
-  private long _clockRemainingMs;
-  private ulong _clockReceivedAt;
-  private long _lastClockSecond = long.MinValue;
-  private bool _lastClockOverdue;
-  /// <summary>Runs while the end of the match can be seen on the board: the results come when it's done.</summary>
-  private Timer? _curtain;
+  private bool _isTodaysEnd;
+
+  /// <summary>Whether somebody else at this computer is sitting down: what comes next is for them.</summary>
+  internal bool IsPassing { get; set; }
+  internal ClientGameState State { get; } = new();
+  internal BoardRenderer Board { get; } = new() { Name = "BoardRenderer" };
+  internal IsometricCamera Camera { get; } = new() { Name = "IsometricCamera" };
+  internal GameHud Hud { get; } = new() { Name = "GameHud" };
+  internal Selection Selection { get; }
+  internal Retelling Past { get; }
+  internal Commander Commander { get; }
+  internal Couch Couch { get; }
+  internal Finale Finale { get; } = new() { Name = "Finale" };
+
+  private uint Me => State.MyPlayerId;
+
+  public MatchScreen() {
+    _story = new MatchStory(State, Board);
+    _pointer = new Pointer(Camera, Hud);
+    Selection = new Selection(State);
+    Past = new Retelling(_session.Match, Tell);
+    Commander = new Commander(State, Past);
+    Couch = new Couch(State);
+  }
 
   public override void _Ready() {
-
-    _board = new BoardRenderer { Name = "BoardRenderer" };
-    AddChild(_board);
-
-    _camera = new IsometricCamera { Name = "IsometricCamera" };
-    AddChild(_camera);
-
-    _hud = new GameHud { Name = "GameHud" };
-    AddChild(_hud);
-
-    var replayLayer = new CanvasLayer { Name = "ReplayLayer", Layer = 20 };
-    AddChild(replayLayer);
-    _replayOverlay = new ReplayOverlay { Name = "ReplayOverlay" };
-    replayLayer.Cover(_replayOverlay);
-    _replayOverlay.OnToggled += open => {
-      _board.Visible = _hud.Visible = !open;
-      _board.ShowLabels(!open);
-      _camera.ProcessMode = open ? ProcessModeEnum.Disabled : ProcessModeEnum.Inherit;
-    };
-
-    _story = new MatchStory(_state, _board);
-    _story.OnShake += _camera.Shake;
-    _story.Listen();
-    _story.OnGifts += OfferReward;
-    _story.OnNews += (news, accent, loud) => {
-      if (loud) _hud.ShowToast(news, accent);
-      _hud.AddActivity(news, accent);
-    };
-
-    WireEvents();
+    var overlay = new CanvasLayer { Name = "ReplayLayer", Layer = REPLAY_LAYER };
+    overlay.Cover(_replay);
+    foreach (var part in (Node[])[Board, Camera, Hud, overlay, Finale]) AddChild(part);
+    ConnectTheBoard();
+    ConnectTheHud();
+    Listen();
     SoundManager.Instance?.Listen(_session);
     MusicPlayer.Instance?.Welcome((_session.Match.State?.Players ?? []).OrderByDescending(player => player.AccountId == _session.PlayerId).Select(player => (TribeType)player.Tribe));
     MusicPlayer.Instance?.Play(Mood.Match);
+    foreach (var layer in (Node[])[Couch, _photographer]) AddChild(layer);
 
-    BuildLid();
-    BuildCamera();
-    if (_session.Match.State is { Result: GameActionResult.Ok } active) {
-      ShowMatch(active);
-      if (_session.Match.Clock is { } clock && clock.GameId == active.GameId) ApplyClock(clock);
-    }
-    else {
+    if (_session.Match.State is not { Result: GameActionResult.Ok } match) {
       this.GoTo(Scenes.LOBBY);
+      return;
     }
+    // It starts from where the player left it, if something has happened since.
+    if (_session.Match.TakeMissed(match) is { } missed && !match.Over) CatchUp(missed, match);
+    else Show(match);
+    Couch.Uncover(match);
+    if (_session.Match.Clock is { } clock && clock.GameId == match.GameId) _clock.Set(clock);
+    ShowClock();
   }
 
   public override void _ExitTree() {
@@ -98,777 +87,314 @@ public partial class MatchScreen : Node3D {
     SoundManager.Instance?.StopListening();
   }
 
-  /// <summary>Shows the match, starting from where the player left it if something has happened since.</summary>
-  private void ShowMatch(GameStatePacket now) {
-    if (_session.Match.TakeMissed(now) is { } missed && !now.Over) CatchUp(missed, now);
-    else ApplyFullState(now);
-    UncoverTheTable(now);
+  public override void _Process(double delta) {
+    // Nobody is looking yet.
+    if (!Couch.IsCovered) Past.Tick(delta);
+    _pointer.Uncover(Selection.Tile);
+    Hud.Turn.Line = Commander.Watch();
+    ShowClock();
   }
 
-  public override void _Process(double delta) {
-    TellNews(delta);
-    UncoverSelection();
-    WatchTheLine();
-    if (!_hasClock || _state.Over) return;
-    var elapsed = (long)(Time.GetTicksMsec() - _clockReceivedAt);
-    var left = _clockRemainingMs - elapsed;
-    var second = left <= 0 ? 0L : (left + 999) / 1000;
-    var overdue = CanResolveOverdue(left);
-    if (second == _lastClockSecond && overdue == _lastClockOverdue) return;
-    _lastClockSecond = second;
-    _lastClockOverdue = overdue;
-    _hud.UpdateClock(_clockMode, left, true, overdue);
+  private void ShowClock() {
+    if (_clock.Look(State) is { } now) Hud.UpdateClock(now.Mode, now.Left, now.IsRunning, now.IsOverdue);
   }
+
+  // Everything that belongs to the match ---------------------------------------------------------------------------------------------
+
+  private void ConnectTheBoard() {
+    _story.OnShake += Camera.Shake;
+    _story.Listen();
+    _story.OnGifts += OfferGifts;
+    _story.OnNews += (news, accent, isLoud) => {
+      if (isLoud) Hud.ShowToast(news, accent);
+      Hud.AddActivity(news, accent);
+    };
+    Camera.OnTileClicked += HandleTileClicked;
+    Camera.OnTileHovered += HandleTileHovered;
+    Camera.OnLetGo += _pointer.StopWaiting;
+    // The notebook and the old map on the table are the ones of the interface.
+    Board.Things.NotebookTouched += Hud.ToggleActivity;
+    Board.Things.MapTouched += Hud.ToggleMinimap;
+    Board.Things.MusicTouched += Hud.OpenRecords;
+    Hud.OnActivityShown += Board.Things.ShowNotebook;
+    _replay.OnToggled += isOpen => {
+      Board.Visible = Hud.Visible = !isOpen;
+      Board.ShowLabels(!isOpen);
+      Camera.ProcessMode = isOpen ? ProcessModeEnum.Disabled : ProcessModeEnum.Inherit;
+    };
+  }
+
+  private void ConnectTheHud() {
+    Commander.Changed += Refresh;
+    Commander.HasDoubts += Hud.Turn.Ask;
+    Commander.Refused += reason => Hud.ShowToast(TechCatalog.ActionResultMessage(reason), UiTheme.Danger);
+    Commander.Done += () => {
+      // A click that had to wait for this counts now.
+      if (Commander.TakeNextClick(Selection.Tile) is { } tile && !Hud.IsModalOpen) Click(tile, isAimed: true);
+    };
+    Past.Ended += BackToThePresent;
+    Couch.Left += ReturnToLobby;
+    Finale.Ended += ShowResults;
+
+    Hud.OnEndTurnPressed += Commander.EndTurn;
+    Hud.OnCapturePressed += Commander.Capture;
+    Hud.OnBuildPressed += Commander.Build;
+    Hud.OnTrainPressed += Commander.Train;
+    Hud.OnCityRewardChosen += Commander.ChooseGift;
+    Hud.OnTileActionPressed += Commander.Act;
+    Hud.OnResearchPressed += Commander.Research;
+    Hud.OnDiplomacyActionPressed += Commander.Negotiate;
+
+    Hud.OnSkipNewsPressed += Past.Skip;
+    Hud.OnHurryPressed += () => _session.Hurry(State.GameId);
+    Hud.OnSkipOverduePressed += () => _session.ResolveOverdueTurn(State.GameId, State.Turn, State.CurrentPlayerId, false);
+    Hud.OnKickOverdueConfirmed += () => _session.ResolveOverdueTurn(State.GameId, State.Turn, State.CurrentPlayerId, true);
+    Hud.OnResignConfirmed += () => _session.ResignGame(State.GameId);
+    Hud.OnWatchReplayPressed += () => _session.RequestMatchReplay(State.GameId);
+    Hud.OnCityNamed += (city, name) => _session.RenameCity(State.GameId, city, name);
+    Hud.OnReactionThrown += reaction => _session.Throw(State.GameId, reaction);
+    Hud.OnChatSubmitted += text => _session.SendChatMessage(State.GameId, text);
+    Hud.OnAdviceAsked += AskAdvice;
+
+    Hud.OnBackToLobbyPressed += ReturnToLobby;
+    Hud.OnLeaveSpectatePressed += ReturnToLobby;
+    Hud.OnRematchPressed += () => {
+      _session.RememberTable(State);
+      _session.WantsRematch = true;
+      ReturnToLobby();
+    };
+    Hud.OnShareResultPressed += ShareResult;
+    Hud.OnPicturePressed += TakePicture;
+
+    Hud.OnLayerToggled += () => {
+      Selection.TurnOver();
+      Refresh();
+    };
+    Hud.OnTilePicked += (tile, isGround) => {
+      Select(tile, isGround);
+      Camera.FocusOnTile(tile, instant: false);
+    };
+    Hud.OnMinimapJump += tile => Camera.FocusOnTile(tile, instant: false);
+    Hud.OnFocusCapitalPressed += FocusCapital;
+    Hud.OnNextUnitPressed += SelectNextUnit;
+  }
+
+  /// <summary>Shows the match as it is now, all of it at once.</summary>
+  internal void Show(GameStatePacket packet) {
+    if (State.Reload(packet, _session.PlayerId) is { } changed) {
+      if (changed.Count > 0) Board.RefreshTiles(State, changed);
+    }
+    else {
+      Camera.ConfigureBounds(State.WorldSize, BoardRenderer.TILE_SIZE);
+      Board.RenderFull(State);
+    }
+    if (!_hasLookedAround) LookAtTheTable();
+    Hud.IsShared = Couch.IsShared;
+    Hud.IsToday = _session.Chronicle.Daily is { } daily && daily.GameId == State.GameId;
+    Refresh();
+    if (!State.Over) return;
+    _clock.Stop();
+    ShowClock();
+    _session.RequestEnding(State.GameId);
+    if (!Finale.IsGoingOn) ShowResults();
+  }
+
+  /// <summary>A match begins with a look at the whole table.</summary>
+  private void LookAtTheTable() {
+    _hasLookedAround = true;
+    var home = State.FindMyCapital() ?? new Vector2I((int)(State.WorldSize / 2), (int)(State.WorldSize / 2));
+    if (State.Turn > 1 || State.Over) {
+      Camera.FocusOnTile(home, instant: true);
+      return;
+    }
+    Camera.LeanIn(home);
+    if (State.House != HouseRules.None) Hud.ShowToast($"House rules: {string.Join(", ", HouseCards.NamesOf(State.House))}", UiTheme.Brass);
+  }
+
+  /// <summary>Shows everything that depends on what is selected, and on what can be done.</summary>
+  private void Refresh() {
+    Selection.Refresh(State.IsMyTurn && !Commander.IsUnderWay(Selection.Tile) && !Commander.IsEnding);
+    if (Hud.OfferingCity is { } generous && !State.HasGifts(generous)) Hud.CloseCityRewardModal();
+    Board.UpdateHighlights(State, Selection.Tile, Selection.Reach, Selection.Targets, Selection.City, Selection.Threat);
+    Board.ShowOrders(State, [.. Commander.Marches]);
+    var attack = Selection.Attack;
+    Board.SetAttackPreview(State, attack);
+    (Hud.Turn.UnitsUnderWay, Hud.Turn.IsEnding, Hud.Turn.IsCatchingUp) = (Commander.UnitsUnderWay, Commander.IsEnding, Past.IsGoingOn);
+    Hud.RefreshState(State, Selection.Tile, Selection.Hovered, attack, Selection.Reach, Selection.IsGround);
+  }
+
+  // The player -------------------------------------------------------------------------------------------------------------------------
+
+  private bool IsBoardCovered => Hud.IsModalOpen || _replay.Visible || State.GameId == 0;
 
   public override void _Input(InputEvent @event) {
-    // Whoever has seen enough goes on to the results, but not by mistake: the last order was a click too.
-    if (_curtain != null) {
+    // Whoever has seen enough goes on to the results.
+    if (Finale.IsGoingOn) {
       if (@event is not (InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } or InputEventKey { Pressed: true, Echo: false })) return;
-      if (_curtain.TimeLeft < _curtain.WaitTime - 0.8) ShowResults();
+      Finale.Skip();
       GetViewport().SetInputAsHandled();
-      return;
     }
-    if (_hud.IsModalOpen || _replayOverlay.Visible) return;
-
-    if (@event is InputEventMouseMotion { ButtonMask: not 0 } or InputEventPanGesture) {
-      _lastManualPanMs = Time.GetTicksMsec();
-      return;
-    }
-
-    if (@event is InputEventKey { Pressed: true } key &&
-        key.Keycode is Key.W or Key.A or Key.S or Key.D or Key.Up or Key.Down or Key.Left or Key.Right &&
-        GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit)) {
-      _lastManualPanMs = Time.GetTicksMsec();
-    }
+    else if (!Hud.IsModalOpen && !_replay.Visible && LooksAround(@event)) _lookedAroundAt = Time.GetTicksMsec();
   }
 
-  public override void _UnhandledKeyInput(InputEvent @event) {
-    if (@event is not InputEventKey { Pressed: true, Echo: false } key) return;
-    if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit) return;
-    if (IsCatchingUp && (key.Keycode is Key.Space or Key.Enter or Key.KpEnter or Key.Escape || Shortcuts.Meant(key) is Shortcut.NextUnit or Shortcut.EndTurn)) {
-      SkipNews();
-      GetViewport().SetInputAsHandled();
-      return;
-    }
-    if (_replayOverlay.Visible) {
-      if (key.Keycode == Key.Escape) {
-        _replayOverlay.Close();
-        GetViewport().SetInputAsHandled();
-      }
-      return;
-    }
-    if (_hud.IsModalOpen) {
-      if (key.Keycode == Key.Escape) {
-        _hud.CloseCityRewardModal();
-        GetViewport().SetInputAsHandled();
-      }
-      return;
-    }
+  private bool LooksAround(InputEvent @event) => @event is InputEventMouseMotion { ButtonMask: not 0 } or InputEventPanGesture
+    || (@event is InputEventKey { Pressed: true, Keycode: Key.W or Key.A or Key.S or Key.D or Key.Up or Key.Down or Key.Left or Key.Right } && !IsWriting);
 
-    var meant = Shortcuts.Meant(key);
-    if (Act(meant)) {
-      GetViewport().SetInputAsHandled();
-      return;
+  private bool IsWriting => GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit;
+
+  public override void _UnhandledKeyInput(InputEvent @event) {
+    if (@event is InputEventKey { Pressed: true, Echo: false } key && !IsWriting && Press(key)) GetViewport().SetInputAsHandled();
+  }
+
+  /// <returns>Whether that key was for the match.</returns>
+  private bool Press(InputEventKey key) {
+    var (isEscape, meant) = (key.Keycode == Key.Escape, Shortcuts.Meant(key));
+    if (Past.IsGoingOn && (isEscape || key.Keycode is Key.Space or Key.Enter or Key.KpEnter || meant is Shortcut.NextUnit or Shortcut.EndTurn)) Past.Skip();
+    else if (_replay.Visible) {
+      if (!isEscape) return false;
+      _replay.Close();
     }
-    switch (key.Keycode) {
-      // Many are used to these from other games. Whoever has given them something else to do means that.
-      case Key.Tab or Key.N when meant == null:
-        FocusNextUnactedUnit();
-        GetViewport().SetInputAsHandled();
-        break;
-      case Key.Escape:
-        if (_hud.CloseSidePanel()) {
-          GetViewport().SetInputAsHandled();
-        }
-        else if (_selectedTile != null) {
-          SelectTile(null);
-          GetViewport().SetInputAsHandled();
-        }
-        else {
-          _hud.ToggleMenu();
-          GetViewport().SetInputAsHandled();
-        }
-        break;
+    else if (Hud.IsModalOpen) {
+      if (!isEscape) return false;
+      Hud.CloseCityRewardModal();
     }
+    else if (Act(meant)) return true;
+    // Many are used to these from other games. Whoever has given them something else to do means that.
+    else if (key.Keycode is Key.Tab or Key.N && meant == null) SelectNextUnit();
+    else if (isEscape) GoBack();
+    else return false;
+    return true;
+  }
+
+  /// <summary>Closes what was opened last, and at the end opens the menu.</summary>
+  private void GoBack() {
+    if (Hud.CloseSidePanel()) return;
+    if (Selection.Tile != null) Select(null);
+    else Hud.ToggleMenu();
   }
 
   /// <summary>Does what a key is for. Returns whether it's something for the match.</summary>
   private bool Act(Shortcut? shortcut) {
     switch (shortcut) {
-      case Shortcut.Technologies: _hud.ToggleTechTree(_state); break;
+      case Shortcut.Technologies: Hud.ToggleTechTree(State); break;
       case Shortcut.Capital: FocusCapital(); break;
-      case Shortcut.Map: _hud.ToggleMinimap(); break;
+      case Shortcut.Map: Hud.ToggleMinimap(); break;
       case Shortcut.Picture: TakePicture(); break;
-      case Shortcut.Advice: if (_hud.CanAskAdvice) AskAdvice(); break;
-      case Shortcut.Token: _hud.ToggleReactions(); break;
-      case Shortcut.NextUnit: FocusNextUnactedUnit(); break;
-      case Shortcut.EndTurn: _hud.Turn.Press(); break;
+      case Shortcut.Advice: if (Hud.CanAskAdvice) AskAdvice(); break;
+      case Shortcut.Token: Hud.ToggleReactions(); break;
+      case Shortcut.NextUnit: SelectNextUnit(); break;
+      case Shortcut.EndTurn: Hud.Turn.Press(); break;
       default: return false;
     }
     return true;
   }
 
-
-  private void WireEvents() {
-    Hear<GameStatePacket>(OnGameState);
-    _ears.On<GameClockPacket>(OnGameClock);
-    Hear<TroopMovedPacket>(OnTroopMoved);
-    Hear<CombatPacket>(OnCombat);
-    Hear<TroopTrainedPacket>(OnTroopTrained);
-    Hear<LandChangedPacket>(OnLandChanged);
-    Hear<TechResearchedPacket>(OnTechResearched);
-    Hear<BuildingBuiltPacket>(OnBuildingBuilt);
-    Hear<CityCapturedPacket>(OnCityCaptured);
-    Hear<CityRewardChosenPacket>(OnCityRewardChosen);
-    Hear<TileActionAppliedPacket>(OnTileActionApplied);
-    Hear<DiplomacyActionSuccessPacket>(OnDiplomacyActionSucceeded);
-    Hear<ChatMessagePacket>(OnChatMessage);
-    _ears.On<MapPingPacket>(OnMapPing);
-    Hear<ReactionPacket>(OnReaction);
-    _ears.On<CityRenamedPacket>(OnCityRenamed);
-    _ears.To(() => MySet.Changed += OnPainted, () => MySet.Changed -= OnPainted);
-    _ears.On<AdvicePacket>(OnAdvice);
-    _ears.On<YourTurnPacket>(OnCalledBack);
-    _ears.On<GameStartedPacket>(OnAnotherGameStarted);
-    Hear<TurnStartedPacket>(OnTurnStarted);
-    Hear<PlayerEliminatedPacket>(OnPlayerEliminated);
-    Hear<GameOverPacket>(OnGameOver);
-    _ears.On<DailyPacket>(OnDaily);
-    _ears.On<EndingPacket>(_hud.ShowEnding);
-    _ears.On<MatchReplayPacket>(OnMatchReplayReceived);
-    _ears.To(() => _session.OnAnswer += OnAnswer, () => _session.OnAnswer -= OnAnswer);
-    _ears.On<PulseResponsePacket>(OnPulse);
-    _ears.On<MembershipResultPacket>(OnMembershipResult);
-    _ears.To(() => _session.OnDisconnected += OnDisconnected, () => _session.OnDisconnected -= OnDisconnected);
-    _ears.To(() => _session.OnAuthenticated += OnAuthenticated, () => _session.OnAuthenticated -= OnAuthenticated);
-
-    _camera.OnTileClicked += HandleTileClicked;
-    _camera.OnTileHovered += HandleTileHovered;
-    _camera.OnLetGo += StopWaiting;
-
-    WireOrders();
-    _hud.OnSkipNewsPressed += SkipNews;
-    _hud.OnHurryPressed += () => _session.Hurry(_state.GameId);
-    _hud.OnBackToLobbyPressed += ReturnToLobby;
-    _hud.OnLeaveSpectatePressed += ReturnToLobby;
-    _hud.OnRematchPressed += () => {
-      _session.RememberTable(_state);
-      _session.WantsRematch = true;
-      ReturnToLobby();
-    };
-    _hud.OnShareResultPressed += ShareResult;
-    _hud.OnWatchReplayPressed += () => {
-      if (_state.GameId != 0) _session.RequestMatchReplay(_state.GameId);
-    };
-    _hud.OnResignConfirmed += () => {
-      if (_state.GameId != 0) _session.ResignGame(_state.GameId);
-    };
-    _hud.OnSkipOverduePressed += () => {
-      if (_state.GameId != 0) _session.ResolveOverdueTurn(_state.GameId, _state.Turn, _state.CurrentPlayerId, false);
-    };
-    _hud.OnKickOverdueConfirmed += () => {
-      if (_state.GameId != 0) _session.ResolveOverdueTurn(_state.GameId, _state.Turn, _state.CurrentPlayerId, true);
-    };
-    _hud.OnLayerToggled += () => {
-      _looksAtGround = !_looksAtGround;
-      RecomputeSelectionAndRefresh();
-    };
-    _hud.OnTilePicked += (pos, ground) => {
-      SelectTile(pos, ground);
-      _camera.FocusOnTile(pos, instant: false);
-    };
-    _hud.OnCityNamed += (city, name) => _session.RenameCity(_state.GameId, city, name);
-    _hud.OnReactionThrown += reaction => {
-      if (_state.GameId != 0) _session.Throw(_state.GameId, reaction);
-    };
-    _hud.OnAdviceAsked += AskAdvice;
-    _hud.OnChatSubmitted += text => {
-      if (_state.GameId != 0) _session.SendChatMessage(_state.GameId, text);
-    };
-    _hud.OnFocusCapitalPressed += FocusCapital;
-    _hud.OnPicturePressed += TakePicture;
-    _hud.OnNextUnitPressed += FocusNextUnactedUnit;
-    _hud.OnMinimapJump += tile => _camera.FocusOnTile(tile, instant: false);
-
-    // The notebook and the old map on the table are the ones of the interface.
-    _board.Things.NotebookTouched += _hud.ToggleActivity;
-    _board.Things.MapTouched += _hud.ToggleMinimap;
-    _board.Things.MusicTouched += _hud.OpenRecords;
-    _hud.OnActivityShown += _board.Things.ShowNotebook;
-  }
-
-  private void ApplyFullState(GameStatePacket packet) {
-    var isIncrementalRefresh = _hasInitialFocus &&
-      _state.GameId == packet.GameId &&
-      _state.WorldSize == packet.WorldSize &&
-      _state.WorldSize > 0;
-
-    if (isIncrementalRefresh) {
-      var cells = (int)(_state.WorldSize * _state.WorldSize);
-      var oldTiles = new ulong[cells];
-      var oldTroops = new uint[cells];
-      var oldOverlays = new byte[cells];
-      var oldStatuses = new byte[cells];
-      var oldExplored = new bool[cells];
-      for (var i = 0; i < cells; i++) {
-        var idx = (uint)i;
-        oldTiles[i] = _state.Grid[idx].Raw;
-        oldTroops[i] = _state.Troops[idx].Raw;
-        oldOverlays[i] = idx < _state.TileOverlays.Length ? _state.TileOverlays[idx] : (byte)0;
-        oldStatuses[i] = idx < _state.TroopStatuses.Length ? _state.TroopStatuses[idx] : (byte)0;
-        oldExplored[i] = _state.IsTileExplored(_state.Grid.IndexToGridPosition(idx));
-      }
-      var oldNames = _state.NewNames.ToDictionary();
-
-      _state.LoadState(packet, _session.PlayerId);
-
-      var changed = new List<uint>();
-      for (var i = 0; i < cells; i++) {
-        var idx = (uint)i;
-        var pos = _state.Grid.IndexToGridPosition(idx);
-        var newOverlay = idx < _state.TileOverlays.Length ? _state.TileOverlays[idx] : (byte)0;
-        var newStatus = idx < _state.TroopStatuses.Length ? _state.TroopStatuses[idx] : (byte)0;
-        if (_state.Grid[idx].Raw != oldTiles[i] ||
-            _state.Troops[idx].Raw != oldTroops[i] ||
-            newOverlay != oldOverlays[i] ||
-            newStatus != oldStatuses[i] ||
-            _state.NewNames.GetValueOrDefault(idx) != oldNames.GetValueOrDefault(idx) ||
-            _state.IsTileExplored(pos) != oldExplored[i]) {
-          changed.Add(idx);
-        }
-      }
-      if (changed.Count > 0)
-        _board.RefreshTiles(_state, changed);
-    } else {
-      _state.LoadState(packet, _session.PlayerId);
-      _camera.ConfigureBounds(_state.WorldSize, BoardRenderer.TILE_SIZE);
-      _board.RenderFull(_state);
-
-      if (!_hasInitialFocus) {
-        _hasInitialFocus = true;
-        var start = _state.FindMyCapital() ?? new Vector2I((int)(_state.WorldSize / 2), (int)(_state.WorldSize / 2));
-        // A match begins with a look at the whole table.
-        if (_state.Turn <= 1 && !_state.Over) {
-          _camera.LeanIn(start);
-          if (_state.House != HouseRules.None) _hud.ShowToast($"House rules: {string.Join(", ", HouseCards.NamesOf(_state.House))}", UiTheme.Brass);
-        }
-        else _camera.FocusOnTile(start, instant: true);
-      }
-    }
-
-    if (_selectedTile is { } sel && !_state.IsInside(sel)) _selectedTile = null;
-    _hud.IsShared = IsShared;
-    _hud.IsToday = _session.Chronicle.Daily is { } daily && daily.GameId == _state.GameId;
-    RecomputeSelectionAndRefresh();
-
-    if (_state.Over) {
-      _hasClock = false;
-      _lastClockSecond = long.MinValue;
-      _lastClockOverdue = false;
-      _hud.UpdateClock(0, 0, false, false);
-      _session.RequestEnding(_state.GameId);
-      if (_curtain == null) ShowResults();
-    }
-  }
-
-  private void ApplyClock(GameClockPacket packet) {
-    _clockMode = packet.TimerMode;
-    _clockRemainingMs = packet.DeadlineUnixMilliseconds - packet.ServerUnixMilliseconds;
-    _clockReceivedAt = Time.GetTicksMsec();
-    _hasClock = true;
-    var sec = _clockRemainingMs <= 0 ? 0L : (_clockRemainingMs + 999) / 1000;
-    var overdue = CanResolveOverdue(_clockRemainingMs);
-    _lastClockSecond = sec;
-    _lastClockOverdue = overdue;
-    _hud.UpdateClock(_clockMode, _clockRemainingMs, true, overdue);
-  }
-
-  private bool CanResolveOverdue(long remainingMs) =>
-    _hasClock && _clockMode == TIMER_DAILY && !_state.Over &&
-    _state.CurrentPlayerId != _state.MyPlayerId &&
-    (_state.MyPlayer?.Alive ?? false) &&
-    remainingMs <= 0;
-
-  /// <summary>Whether one of the player's cities has grown and waits to know what to give.</summary>
-  private bool HasGifts(Vector2I pos) => _state.GetCityAt(pos) is { PendingRewardLevel: >= 2 } city && city.Owner == (int)_state.MyPlayerId;
-
-  private void HandleTileClicked(Vector2I tile) {
-    if (_hud.IsModalOpen || _replayOverlay.Visible || _state.GameId == 0 || !_state.IsInside(tile)) return;
-
-    if (!_state.IsSpectator && Input.IsKeyPressed(Key.Alt)) {
-      if (_state.IsTileExplored(tile)) _session.SendMapPing(_state.GameId, tile);
+  internal void HandleTileClicked(Vector2I tile) {
+    if (IsBoardCovered || !State.IsInside(tile)) return;
+    if (!State.IsSpectator && Input.IsKeyPressed(Key.Alt)) {
+      if (State.IsTileExplored(tile)) _session.SendMapPing(State.GameId, tile);
       return;
     }
 
     // A finger that comes down twice has given one order.
-    if (_camera.IsSameClick) return;
-    if (_selectedTile is { } busy && IsUnderWay(busy) && !IsMine(tile)) {
+    if (Camera.IsSameClick) return;
+    if (Selection.Tile is { } busy && Commander.IsUnderWay(busy) && !IsMine(tile)) {
       // That is about what the unit does next, from wherever it will be then.
-      if (CanAim && !_orders.All.Any(order => order.Unit == busy && (tile == busy || tile == order.Target))) _nextClick = tile;
+      if (_pointer.CanAim) Commander.KeepNextClick(busy, tile);
       return;
     }
-    Click(tile, CanAim);
+    Click(tile, _pointer.CanAim);
   }
 
-  private bool IsMine(Vector2I tile) => (_state.Troops[tile] is var unit && unit.IsValid() && unit.Player == _state.MyPlayerId && !IsUnderWay(tile)) || _state.GetCityAt(tile)?.Owner == Me;
+  private bool IsMine(Vector2I tile) => (State.Troops[tile] is var unit && unit.IsValid() && unit.Player == Me && !Commander.IsUnderWay(tile)) || State.GetCityAt(tile)?.Owner == (int)Me;
 
   /// <param name="tile">What has been clicked.</param>
   /// <param name="isAimed">Whether somebody could see what is there: only then it can be an order.</param>
-  private void Click(Vector2I tile, bool isAimed = true) {
-    if (_selectedTile is { } from && _state.IsMyTurn) {
-      var isStep = _reachableTiles.Contains(tile);
-      if (isStep || _attackTargets.Any(t => t.Position == tile)) {
+  private void Click(Vector2I tile, bool isAimed) {
+    if (Selection.Tile is { } from && State.IsMyTurn) {
+      var isStep = Selection.Reach.Contains(tile);
+      if (isStep || Selection.CanHit(tile)) {
         if (!isAimed) return;
-        _camera.CountClick();
-        if (isStep) Move(from, tile);
-        else Attack(from, tile);
+        Camera.CountClick();
+        if (isStep) Commander.Move(from, tile);
+        else Commander.Attack(from, tile);
         return;
       }
     }
 
     // The first click is for the unit, the second for what is below it, the third puts everything back.
-    if (_selectedTile != tile) SelectTile(tile);
-    else if (!_looksAtGround && _state.IsTileExplored(tile) && _state.Troops[tile].IsValid()) SelectTile(tile, ground: true);
-    else SelectTile(null);
-    if (_selectedTile is { } picked) WaitForAnotherClick(picked);
+    if (Selection.Tile != tile) Select(tile);
+    else if (!Selection.IsGround && State.IsTileExplored(tile) && State.Troops[tile].IsValid()) Select(tile, isGround: true);
+    else Select(null);
+    if (Selection.Tile is { } picked) _pointer.WaitForAnotherClick(picked);
   }
 
   private void HandleTileHovered(Vector2I? tile) {
-    if (_hud.IsModalOpen || _replayOverlay.Visible || _state.GameId == 0) {
-      if (_hoveredTile != null) {
-        _hoveredTile = null;
-        _board.SetHoveredTile(null);
-      }
-      _board.SetAttackPreview(_state, null);
+    var isCovered = IsBoardCovered;
+    if (isCovered) Board.SetAttackPreview(State, null);
+    var hovered = !isCovered && tile is { } at && State.IsInside(at) ? tile : null;
+    if (!Selection.Point(hovered)) return;
+    Board.SetHoveredTile(hovered);
+    if (isCovered) return;
+    var attack = Selection.Attack;
+    Board.SetAttackPreview(State, attack);
+    Hud.RefreshHover(State, Selection.Tile, hovered, attack, Selection.Reach);
+  }
+
+  internal void Select(Vector2I? tile, bool isGround = false) {
+    if (tile != null && (tile != Selection.Tile || isGround != Selection.IsGround)) SoundManager.Instance?.PlaySelect();
+    if (tile != Selection.Tile) Camera.LetGo();
+    Selection.Pick(tile, isGround);
+    Refresh();
+  }
+
+  private void SelectNextUnit() {
+    if (!State.IsMyTurn) return;
+    if (State.FindNextUnactedUnit(Selection.Tile, unit => !Commander.IsUnderWay(unit)) is not { } next) {
+      Hud.ShowToast("All units have acted this turn!", UiTheme.Success);
       return;
     }
-
-    var validTile = tile is { } t && _state.IsInside(t) ? t : (Vector2I?)null;
-    if (validTile == _hoveredTile) return;
-    _hoveredTile = validTile;
-    _board.SetHoveredTile(_hoveredTile);
-    RefreshHover();
-  }
-
-  private void SelectTile(Vector2I? tile, bool ground = false) {
-    if (tile != null && (tile != _selectedTile || ground != _looksAtGround)) SoundManager.Instance?.PlaySelect();
-    if (tile != _selectedTile) _camera.LetGo();
-    (_selectedTile, _looksAtGround) = (tile, ground);
-    RecomputeSelectionAndRefresh();
-  }
-
-  private void RecomputeSelectionAndRefresh() {
-    if (_selectedTile is { } at && !_state.Troops[at].IsValid()) _looksAtGround = false;
-    if (_selectedTile is { } sel && !_looksAtGround && _state.IsMyTurn && !IsUnderWay(sel) && !_orders.Has(END_OF_TURN)) {
-      _reachableTiles = _state.GetReachableTiles(sel);
-      _attackTargets = _state.GetAttackableTargets(sel);
-    }
-    else {
-      _reachableTiles = [];
-      _attackTargets = [];
-    }
-
-    if (_hud.OfferingCity is { } generous && !HasGifts(generous)) _hud.CloseCityRewardModal();
-    var threat = _selectedTile is { } enemy && !_looksAtGround ? _state.ImagineThreat(enemy) : null;
-    _board.UpdateHighlights(_state, _selectedTile, _reachableTiles, _attackTargets, SelectedCity(), threat);
-    _board.ShowOrders(_state, [.. _orders.All.Where(order => order.Unit != null && order.Target != null).Select(order => (order.Unit!.Value, order.Target!.Value))]);
-    RefreshHud();
-  }
-
-  /// <summary>The city whose land is in question: the one selected, or the one that the selected ground belongs to.</summary>
-  private uint SelectedCity() {
-    if (_selectedTile is not { } sel || !_state.IsTileExplored(sel)) return 0;
-    if (_state.Troops[sel].IsValid() && !_looksAtGround) return 0;
-    var tile = _state.Grid[sel];
-    return tile.Owner > 0 ? (uint)tile.City : 0;
-  }
-
-  /// <summary>The attack below the pointer, or what would come out of it if the selected unit could.</summary>
-  private AttackTargetInfo? FindHoveredAttack() {
-    if (_hoveredTile is not { } hov) return null;
-    foreach (var target in _attackTargets) {
-      if (target.Position == hov) return target;
-    }
-    return _selectedTile is { } sel && !_looksAtGround && !_reachableTiles.Contains(hov) ? _state.ImagineDuel(sel, hov) : null;
-  }
-
-  private void RefreshHud() {
-    var hoveredAttack = FindHoveredAttack();
-    _board.SetAttackPreview(_state, hoveredAttack);
-    (_hud.Turn.UnitsUnderWay, _hud.Turn.IsEnding) = (_orders.All.Count(order => order.Unit is { } unit && _state.CanUnitAct(unit)), _orders.Has(END_OF_TURN));
-    _hud.RefreshState(_state, _selectedTile, _hoveredTile, hoveredAttack, _reachableTiles, _looksAtGround);
-  }
-
-  private void RefreshHover() {
-    var hoveredAttack = FindHoveredAttack();
-    _board.SetAttackPreview(_state, hoveredAttack);
-    _hud.RefreshHover(_state, _selectedTile, _hoveredTile, hoveredAttack, _reachableTiles);
-  }
-
-  private void MaybeFollowOpponentAction(uint actingPlayerId, Vector2I tile) {
-    if (Settings.Instance is { Follow: false } || _state.IsMyTurn || actingPlayerId == _state.MyPlayerId ||
-        !_state.IsInside(tile) || !_state.IsTileExplored(tile))
-      return;
-    if (_lastManualPanMs != 0 && Time.GetTicksMsec() - _lastManualPanMs < MANUAL_PAN_GRACE_MS)
-      return;
-    _camera.FocusOnTile(tile, instant: false);
+    Select(next);
+    _pointer.HoldOrders(Pointer.AFTER_KEY_MS);
+    Camera.FocusOnTile(next, instant: false);
   }
 
   private void FocusCapital() {
-    if (_state.FindMyCapital() is { } cap) _camera.FocusOnTile(cap, instant: false);
+    if (State.FindMyCapital() is { } capital) Camera.FocusOnTile(capital, instant: false);
   }
 
-  private void FocusNextUnactedUnit() {
-    if (!_state.IsMyTurn) return;
-    if (_state.FindNextUnactedUnit(_selectedTile, unit => !IsUnderWay(unit)) is { } next) {
-      SelectTile(next);
-      HoldOrders(AFTER_KEY_MS);
-      _camera.FocusOnTile(next, instant: false);
-    }
-    else {
-      _hud.ShowToast("All units have acted this turn!", UiTheme.Success);
-    }
+  private void AskAdvice() {
+    if (State.IsMyTurn && !Past.IsGoingOn) _session.AskAdvice(State.GameId);
   }
 
   private void ReturnToLobby() {
-    if (_state.GameId != 0) {
-      if (_state.IsSpectator) _session.StopSpectate(_state.GameId);
-      else _session.CloseGame(_state.GameId);
+    if (State.GameId != 0) {
+      if (State.IsSpectator) _session.StopSpectate(State.GameId);
+      else _session.CloseGame(State.GameId);
     }
     _session.Match.Clear();
     _session.SitBack();
     this.GoTo(Scenes.LOBBY);
   }
 
-  // --- Network event handlers ---
-
-  private void OnGameState(GameStatePacket packet) {
-    if (packet.Result != GameActionResult.Ok) {
-      _hud.ShowToast(TechCatalog.ActionResultMessage(packet.Result), UiTheme.Danger);
-      return;
-    }
-    if (_state.GameId != 0 && packet.GameId != _state.GameId) return;
-    if (_passing) ChangeSeats();
-    else if (_state.GameId != 0 && _session.Match.TakeMissed(packet) is { } missed && !packet.Over) CatchUp(missed, packet);
-    else {
-      ApplyFullState(packet);
-      EndTheTurnAfterAll();
-    }
+  private async void ShareResult() {
+    if (_photographer.IsBusy || Hud.Ending.Result is not { } result) return;
+    var shared = await _photographer.ShareAsync(result);
+    if (shared == Shared.Nothing || !IsInstanceValid(this) || !IsInsideTree()) return;
+    Hud.ShowToast(shared switch {
+      Shared.Picture => "Now paste it wherever you like",
+      Shared.WordsAndFile => "Only the words can be pasted here: the picture is with the others of this computer",
+      _ => "Only the words can be pasted here",
+    }, UiTheme.BrassLight);
   }
 
-  private void OnGameClock(GameClockPacket packet) {
-    if (_state.GameId != 0 && packet.GameId != _state.GameId) return;
-    ApplyClock(packet);
-  }
-
-  private void OnTroopMoved(TroopMovedPacket packet) {
-    if (packet.GameId != _state.GameId) return;
-    _story.Tell(packet);
-    MaybeFollowOpponentAction(packet.PlayerId, packet.To);
-    if (_selectedTile == packet.From) (_selectedTile, _looksAtGround) = (packet.To, false);
-    RecomputeSelectionAndRefresh();
-  }
-
-  /// <summary>Fights that the player is in decide when the music changes.</summary>
-  private void HearFight(int weight) {
-    _drums.Fight(weight);
-    if (_drums.War) MusicPlayer.Instance?.Play(Mood.War);
-  }
-
-  private void OnCombat(CombatPacket packet) {
-    if (packet.GameId != _state.GameId) return;
-    var defender = _state.IsInside(packet.Target) ? _state.Troops[packet.Target] : default;
-    if (packet.PlayerId == _state.MyPlayerId || defender.Player == _state.MyPlayerId) HearFight(1);
-    _story.Tell(packet);
-    MaybeFollowOpponentAction(packet.PlayerId, packet.Target);
-    if (_selectedTile == packet.From) (_selectedTile, _looksAtGround) = (packet.AttackerKilled ? null : packet.AttackerPosition, false);
-    RecomputeSelectionAndRefresh();
-  }
-
-  private void OnTroopTrained(TroopTrainedPacket packet) {
-    if (packet.GameId != _state.GameId) return;
-    _story.Tell(packet);
-    MaybeFollowOpponentAction(packet.PlayerId, packet.Position);
-    RecomputeSelectionAndRefresh();
-  }
-
-  private void OnLandChanged(LandChangedPacket packet) {
-    if (packet.GameId != _state.GameId) return;
-    _story.Tell(packet);
-    RecomputeSelectionAndRefresh();
-  }
-
-  private void OnTechResearched(TechResearchedPacket packet) {
-    if (packet.GameId != _state.GameId) return;
-    _story.Tell(packet);
-    RecomputeSelectionAndRefresh();
-  }
-
-  private void OnBuildingBuilt(BuildingBuiltPacket packet) {
-    if (packet.GameId != _state.GameId) return;
-    _story.Tell(packet);
-    MaybeFollowOpponentAction(packet.PlayerId, packet.Position);
-    RecomputeSelectionAndRefresh();
-  }
-
-  private void OnCityCaptured(CityCapturedPacket packet) {
-    if (packet.GameId != _state.GameId) return;
-    var loser = _state.IsInside(packet.Position) ? _state.GetCityAt(packet.Position)?.Owner ?? 0 : 0;
-    if (loser != 0 && (loser == (int)_state.MyPlayerId || packet.PlayerId == _state.MyPlayerId)) HearFight(3);
-    _story.Tell(packet);
-    MaybeFollowOpponentAction(packet.PlayerId, packet.Position);
-    RecomputeSelectionAndRefresh();
-  }
-
-  private void OnCityRewardChosen(CityRewardChosenPacket packet) {
-    if (packet.GameId != _state.GameId) return;
-    _story.Tell(packet);
-    RecomputeSelectionAndRefresh();
-    if (packet.PlayerId == _state.MyPlayerId) OfferReward(packet.Position);
-  }
-
-  /// <summary>
-  /// Lets the player choose between the gifts of a city that has grown, once what made it grow has been seen. When that
-  /// one has nothing left to give, it is the turn of another.
-  /// </summary>
-  private void OfferReward(Vector2I first) {
-    GetTree().CreateTimer(REWARD_DELAY).Timeout += () => {
-      if (!IsInstanceValid(this) || !IsInsideTree() || !_state.IsMyTurn || _hud.IsModalOpen) return;
-      if (_orders.IsBusy) {
-        // The order that is on its way may be the choice of this very gift.
-        OfferReward(first);
-        return;
-      }
-      IMatch match = _state;
-      var city = HasGifts(first) ? first : match.CityIdsOf((int)_state.MyPlayerId).Select(match.FindCityPosition).FirstOrDefault(pos => pos is { } at && HasGifts(at));
-      if (city is not { } place) return;
-      _hud.ShowCityRewardModal(place, _state.CityNameAt(place), _state.GetCityAt(place)!.Value.PendingRewardLevel);
-    };
-  }
-
-  /// <summary>
-  /// The player has been at the workbench: the others see it with the next thing that happens, but nobody likes to wait for their own crest. The
-  /// paint of a match stays the one it began with.
-  /// </summary>
-  private void OnPainted() {
-    if (_state.MyPlayer is not { } me || me.AccountId != _session.PlayerId || me.Kit == MySet.Kit) return;
-    me.Kit = MySet.Kit;
-    _board.RenderFull(_state);
-    RecomputeSelectionAndRefresh();
-  }
-
-  /// <summary>Somebody has painted the sign of a city again.</summary>
-  private void OnCityRenamed(CityRenamedPacket packet) {
-    if (packet.GameId != _state.GameId || !_state.IsInside(packet.Position)) return;
-    if (packet.Result != GameActionResult.Ok) {
-      _hud.ShowToast(TechCatalog.ActionResultMessage(packet.Result), UiTheme.Danger);
-      return;
-    }
-    var before = _state.CityNameAt(packet.Position);
-    _state.NameCity(packet.Position, packet.Name);
-    _board.RefreshTiles(_state, [_state.Grid.GridPositionToIndex(packet.Position)]);
-    var who = packet.PlayerId == _state.MyPlayerId ? "You call" : $"{_story.PlayerName(packet.PlayerId)} calls";
-    _hud.AddActivity($"{who} {before} {_state.CityNameAt(packet.Position)} now", _state.ColorOf(packet.PlayerId));
-    RefreshHud();
-  }
-
-  private void OnTileActionApplied(TileActionAppliedPacket packet) {
-    if (packet.GameId != _state.GameId) return;
-    _story.Tell(packet);
-    MaybeFollowOpponentAction(packet.PlayerId, packet.Position);
-    RecomputeSelectionAndRefresh();
-  }
-
-  private void OnDiplomacyActionSucceeded(DiplomacyActionSuccessPacket packet) {
-    if (packet.GameId != _state.GameId) return;
-    _story.Tell(packet);
-    RecomputeSelectionAndRefresh();
-  }
-
-  private void OnChatMessage(ChatMessagePacket packet) {
-    if (packet.GameId != _state.GameId) return;
-    var player = _state.Players.FirstOrDefault(p => p.AccountId == packet.SenderId) ??
-      _state.Players.FirstOrDefault(p => p.PlayerId == packet.SenderId);
-    var name = player != null
-      ? (!string.IsNullOrWhiteSpace(player.Name) ? player.Name : $"Player {player.PlayerId}")
-      : (!string.IsNullOrWhiteSpace(packet.SenderName) ? packet.SenderName : "Player");
-    var color = player != null ? _state.ColorOf(player.PlayerId) : UiTheme.Sea;
-    if (player is { IsBot: true } && Settings.Instance is { BotsTalk: false }) return;
-    _hud.AddChatMessage(name, packet.Text, color, player);
-  }
-
-  private void OnReaction(ReactionPacket packet) {
-    if (packet.GameId != _state.GameId || _state.GetPlayer(packet.PlayerId) is not { } player) return;
-    if (player.IsBot && Settings.Instance is { BotsTalk: false }) return;
-    _hud.ShowReaction(player, packet.Reaction);
-  }
-
-  private void AskAdvice() {
-    if (_state.IsMyTurn && !IsCatchingUp) _session.AskAdvice(_state.GameId);
-  }
-
-  /// <summary>Somebody at the table has an idea: the piece it's about comes up, and the place where it should go is marked.</summary>
-  private void OnAdvice(AdvicePacket packet) {
-    if (packet.GameId != _state.GameId || !_state.IsMyTurn || _state.GetPlayer(packet.Adviser) is not { } adviser) return;
-    _hud.ShowAdvice(adviser, WordsOfAdvice.For(_state, packet));
-    if (packet.Advice is Advice.EndTurn or Advice.Research or Advice.Diplomacy || !_state.IsInside(packet.From) || !_state.IsInside(packet.To)) return;
-    var isAboutUnit = _state.Troops[packet.From].IsValid() && packet.Advice is not (Advice.Train or Advice.Build or Advice.Reward);
-    if (_selectedTile != packet.From || _looksAtGround == isAboutUnit) SelectTile(packet.From, ground: !isAboutUnit);
-    HoldOrders(AFTER_ADVICE_MS);
-    _camera.FocusOnTile(packet.To, instant: false);
-    _board.SpawnMapPing(packet.To, _state.ColorOf(adviser.PlayerId), 0);
-  }
-
-  private void OnMapPing(MapPingPacket packet) {
-    if (packet.GameId != _state.GameId || !_state.IsInside(packet.Tile)) return;
-    var player = _state.Players.FirstOrDefault(p => p.PlayerId == packet.SenderId) ??
-      _state.Players.FirstOrDefault(p => p.AccountId == packet.SenderId);
-    var senderName = player != null
-      ? (!string.IsNullOrWhiteSpace(player.Name) ? player.Name : $"Player {player.PlayerId}")
-      : _story.PlayerName(packet.SenderId);
-    var color = player != null ? _state.ColorOf(player.PlayerId) : _state.ColorOf(packet.SenderId);
-    _board.SpawnMapPing(packet.Tile, color, packet.PingKind);
-    SoundManager.Instance?.PlaySelect();
-    _hud.AddActivity($"{senderName} pinged ({packet.Tile.X}, {packet.Tile.Y})", color);
-  }
-
-  /// <summary>There are other matches in the world.</summary>
-  private void OnCalledBack(YourTurnPacket call) {
-    SoundManager.Instance?.PlayYourTurn();
-    if (!DisplayServer.WindowIsFocused()) DisplayServer.WindowRequestAttention();
-    Rulebook.Tell(Calls.Of(call, _session.AccountName));
-    _hud.ShowToast(Calls.Of(call, _session.AccountName), UiTheme.Success);
-    _hud.AddActivity(Calls.Of(call, _session.AccountName), UiTheme.Success);
-  }
-
-  /// <summary>Somebody else has begun a match that the player was waiting for. This one goes on.</summary>
-  private void OnAnotherGameStarted(GameStartedPacket started) {
-    if (started.LobbyId == _state.GameId || _session.Lobbies.FirstOrDefault(table => table.Id == started.LobbyId) is not { } table) return;
-    SoundManager.Instance?.PlaySelect();
-    _hud.ShowToast($"{table.Name} has started", UiTheme.Sea);
-    _hud.AddActivity($"{table.Name} has started", UiTheme.Sea);
-  }
-
-  private void OnTurnStarted(TurnStartedPacket packet) {
-    if (packet.GameId != _state.GameId) return;
-    _story.Tell(packet);
-    // Whoever has run out of time can't do anything more.
-    if (!_state.IsMyTurn) ForgetOrders();
-    (_selectedTile, _looksAtGround) = (null, false);
-    _hud.CloseCityRewardModal();
-    RecomputeSelectionAndRefresh();
-    Rulebook.Tell(packet.PlayerId == _state.MyPlayerId ? "It's your turn" : "");
-
-    var turnSubtitle = _state.MaxTurns > 0 ? $"Turn {packet.Turn} of {_state.MaxTurns}" : $"Turn {packet.Turn}";
-    if (packet.PlayerId == _state.MyPlayerId) {
-      _drums.NewTurn();
-      if (!_drums.War) MusicPlayer.Instance?.Play(Mood.Match);
-      _hud.ShowTurnBanner("Your turn", turnSubtitle, UiTheme.Success);
-      DisplayServer.WindowRequestAttention();
-      _hud.AddActivity($"Turn {packet.Turn}: your turn", UiTheme.Success);
-      // Gifts put off until later, or won while the others were playing.
-      OfferReward(_state.FindMyCapital() ?? Vector2I.Zero);
-    }
-    else {
-      _hud.AddActivity($"Turn {packet.Turn}: {_story.PlayerName(packet.PlayerId)}'s turn", _state.ColorOf(packet.PlayerId));
-      MaybePassTheComputer();
-    }
-  }
-
-  private void OnPlayerEliminated(PlayerEliminatedPacket packet) {
-    if (packet.GameId != _state.GameId) return;
-    _story.Tell(packet);
-    RecomputeSelectionAndRefresh();
-  }
-
-  private void OnGameOver(GameOverPacket packet) {
-    if (packet.GameId != _state.GameId) return;
-    _state.ApplyGameOver(packet);
-    Rulebook.Tell("The match is over");
-    // The answer is there before the results are.
-    _session.RequestEnding(packet.GameId);
-    var won = packet.Winner != 0 && (packet.Winner == _state.MyPlayerId || _state.AreTeammates(_state.MyPlayerId, packet.Winner));
-    MusicPlayer.Instance?.Play(won ? Mood.Victory : Mood.Defeat);
-    // Who plays without music still hears how it ended.
-    if (Settings.Instance is { Music: <= 0f }) {
-      if (won) SoundManager.Instance?.PlayVictory();
-      else SoundManager.Instance?.PlayDefeat();
-    }
-    _hasClock = false;
-    _lastClockSecond = long.MinValue;
-    _lastClockOverdue = false;
-    _hud.UpdateClock(0, 0, false, false);
-    SelectTile(null);
-    PlayTheEnd(packet.Winner);
-  }
-
-  /// <summary>Whoever has lost falls, whoever has won hops: everybody can look at the board before the results cover it.</summary>
-  private void PlayTheEnd(uint winner) {
-    var seconds = _board.Celebrate(_state, winner);
-    if (seconds <= 0f) {
-      ShowResults();
-      return;
-    }
-    _hud.ClearTheView();
-    _camera.StepBack(0.12f, 0.05f, BoardRenderer.HomeOf(_state, winner) ?? _state.FindMyCapital() ?? Vector2I.Zero);
-    _curtain?.QueueFree();
-    AddChild(_curtain = new Timer { OneShot = true, Autostart = true, WaitTime = seconds });
-    _curtain.Timeout += ShowResults;
-  }
-
-  private void ShowResults() {
-    _curtain?.QueueFree();
-    _curtain = null;
-    _hud.ShowGameOver(_state);
-    if (_today || _session.Chronicle.Daily is not { } today || today.GameId != _state.GameId) return;
-    _today = true;
-    _hud.Ending.Tell(today, _session.AtHome);
-    _session.RequestDaily();
-  }
-
-  private void OnDaily(DailyPacket today) {
-    if (_today) _hud.Ending.Tell(today, _session.AtHome);
-  }
-
-  private void OnMatchReplayReceived(MatchReplayPacket packet) {
-    if (packet.GameId != _state.GameId) return;
-    if (packet.Result == GameActionResult.Ok)
-      _replayOverlay.Open(packet);
-    else
-      _hud.ShowToast($"Replay unavailable: {TechCatalog.ActionResultMessage(packet.Result)}", UiTheme.Danger);
-  }
-
-  private void OnMembershipResult(MembershipResultPacket packet) {
-    if (packet.GameId != _state.GameId) return;
-    if (packet.Result != GameActionResult.Ok) {
-      _hud.ShowToast(TechCatalog.ActionResultMessage(packet.Result), UiTheme.Danger);
-    }
-  }
-
-  private void OnDisconnected() {
-    // Nobody is trying again: whoever comes to the door hears why.
-    if (_session.IsElsewhere || _session.Incompatible) {
-      this.GoTo(Scenes.START);
-      return;
-    }
-    _turnToEnd = _orders.Now?.About == END_OF_TURN ? _state.Turn : 0;
-    ForgetOrders();
-    RecomputeSelectionAndRefresh();
-    _hasClock = false;
-    _lastClockSecond = long.MinValue;
-    _lastClockOverdue = false;
-    _hud.UpdateClock(0, 0, false, false);
-    _hud.ShowToast("The connection is gone. Trying again...", UiTheme.Danger);
-  }
-
-  private void OnAuthenticated(bool ok) {
-    // Without a password nobody gets in any more, and here nobody asks for it.
-    if (!ok && !_session.AuthenticationRetryable) this.GoTo(Scenes.START);
-    if (!ok || _state.GameId == 0) return;
-    _hud.ShowToast("Back at the table", UiTheme.Sea);
-    // The server has seen the owner of the computer come in, but it may be a friend who was sitting there.
-    if (_state.IsSpectator) _session.SpectateGame(_state.GameId);
-    else if (IsShared && !_state.Over && _state.MyPlayerId != 0) _session.SitDown(_state.GameId, _state.MyPlayerId);
-    else _session.OpenGame(_state.GameId);
+  private async void TakePicture() {
+    // What somebody else can't see must not end up in a picture either.
+    if (_photographer.IsBusy || Couch.IsCovered || State.GameId == 0) return;
+    var name = _session.MyGames.FirstOrDefault(game => game.GameId == State.GameId)?.Name is { Length: > 0 } known ? known : "OpenPolytopia";
+    var isKept = await _photographer.TakeAsync(Hud, name, $"Turn {State.Turn}, {TableClock.Now.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)}");
+    if (isKept == null || !IsInstanceValid(this) || !IsInsideTree()) return;
+    if (isKept == true) Hud.AddActivity("The picture is with the others of this computer", UiTheme.Sea);
+    else Hud.ShowToast("There is no place for this picture", UiTheme.Danger);
   }
 }

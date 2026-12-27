@@ -222,7 +222,7 @@ public partial class ReplayOverlay : Control {
       return;
     }
     var color = _state.ColorOf(winner);
-    ShowNews($"{_story!.PlayerName(winner)} wins the match!", color, true);
+    ShowNews($"{People.NameOf(_state, winner)} wins the match!", color, true);
     _newsLeft = float.MaxValue;
     _board!.Celebrate(_state, winner);
   }

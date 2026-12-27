@@ -72,9 +72,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     board.OnBell += bell => Sounds?.PlayTinkle(0.34f, _notes[bell % _notes.Length]);
   }
 
-  public string PlayerName(uint playerId) =>
-    state.GetPlayer(playerId) is { } p && !string.IsNullOrWhiteSpace(p.Name) ? p.Name : $"Player {playerId}";
-
+  private string PlayerName(uint playerId) => People.NameOf(state, playerId);
   private string Who(uint playerId) => playerId == state.MyPlayerId && playerId != 0 ? "You" : PlayerName(playerId);
 
   // What happened --------------------------------------------------------------------------------------------------
@@ -239,11 +237,11 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     if (action == TileActionKind.ExamineRuin) TellAboutRuin(packet, knownBefore, isParcel ? "parcel" : "ruin");
   }
 
-  /// <summary>Water splashes, ice breaks, plants rustle, and everything else is done with a hammer.</summary>
   /// <summary>The ice that isn't there any more after an update. In the replays of old matches it's a single tile, and nobody stands on it.</summary>
   private List<BoardRenderer.Sheet> SheetsBrokenBy(GameUpdate update) => [.. update.Tiles.Where(tile => tile.Index < state.Grid.Size * state.Grid.Size && (TileOverlay)tile.Overlay != TileOverlay.Ice)
     .Select(tile => state.Grid.IndexToGridPosition(tile.Index)).Where(at => state.GetOverlay(at) == TileOverlay.Ice).Select(at => board.SheetAt(state, at))];
 
+  /// <summary>Water splashes, ice breaks, plants rustle, and everything else is done with a hammer.</summary>
   private void PlayAction(TileActionKind action) {
     switch (action) {
       case TileActionKind.Disembark or TileActionKind.HarvestStarfish: Sounds?.PlaySplash(); break;

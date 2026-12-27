@@ -136,8 +136,7 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
     var game = GD.Load<PackedScene>(Scenes.MATCH).Instantiate<MatchScreen>();
     TestScene.AddChild(game);
     try {
-      FieldInfo Field(string name) => typeof(MatchScreen).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!;
-      var (state, lid) = ((ClientGameState)Field("_state").GetValue(game)!, (BoxLid)Field("_lid").GetValue(game)!);
+      var (state, lid) = (game.State, game.Couch.Lid);
       await Until(() => !lid.IsDown, "He takes the lid away");
       state.MyPlayerId.ShouldBe(2u);
 
@@ -145,7 +144,7 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
       // The match would start over in a scene of its own, but here there is no room for another one.
       network.News.On<SatDownPacket>(_ => {
         seated.Add(network.AccountName);
-        Field("_passing").SetValue(game, false);
+        game.IsPassing = false;
       });
       var seen = network.Match.State;
       fresh.BreakTheLine();

@@ -93,7 +93,7 @@ public class CallsTest(Node testScene) : TestClass(testScene) {
     host.AddChild(game);
     var calls = 0;
     Session.Current.News.On<YourTurnPacket>(_ => calls++);
-    var log = game.GetNode<GameHud>("GameHud").Diary.Log;
+    var log = game.Hud.Diary.Log;
 
     await bob.SendAsync(new StartLobbyPacket { LobbyId = theirs });
     await Until(() => log.Any(line => line.Message == $"{name} has started"), "She hears that they have begun");

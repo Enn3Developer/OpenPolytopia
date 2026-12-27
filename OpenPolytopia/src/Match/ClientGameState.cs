@@ -149,6 +149,24 @@ public partial class ClientGameState : IMatch {
     _movement = new TroopMovement(Troops, Grid);
   }
 
+  /// <summary>Everything about a tile that can be seen from outside.</summary>
+  private readonly record struct TileLook(ulong Tile, uint Troop, byte Cover, byte Status, string? Name, bool IsExplored);
+
+  private TileLook LookOf(uint index) => new(Grid[index].Raw, Troops[index].Raw, TileOverlays.ElementAtOrDefault((int)index), TroopStatuses.ElementAtOrDefault((int)index), _cityNames.GetValueOrDefault(index), IsTileExplored(index));
+
+  /// <summary>Loads how a match is now.</summary>
+  /// <returns>The tiles that look different than a moment ago; nothing if it was another match, or none, and all of it is new.</returns>
+  public IReadOnlyList<uint>? Reload(GameStatePacket packet, uint myAccountId) {
+    if (WorldSize == 0 || (GameId, WorldSize) != (packet.GameId, packet.WorldSize)) {
+      LoadState(packet, myAccountId);
+      return null;
+    }
+    var before = new TileLook[WorldSize * WorldSize];
+    for (var i = 0u; i < before.Length; i++) before[i] = LookOf(i);
+    LoadState(packet, myAccountId);
+    return [.. Enumerable.Range(0, before.Length).Select(index => (uint)index).Where(index => LookOf(index) != before[index])];
+  }
+
   public void LoadState(GameStatePacket packet, uint myAccountId) {
     ArgumentNullException.ThrowIfNull(packet);
 
@@ -438,16 +456,11 @@ public partial class ClientGameState : IMatch {
     return null;
   }
 
-  public Vector2I? FindPendingRewardCity() {
-    if (IsSpectator || MyPlayerId == 0) return null;
+  /// <summary>Whether a city of the player has grown, and waits to know what to give.</summary>
+  public bool HasGifts(Vector2I pos) => MyPlayerId != 0 && GetCityAt(pos) is { PendingRewardLevel: >= 2 } city && city.Owner == (int)MyPlayerId;
 
-    foreach (var pos in _cityPositions.Values) {
-      if (GetCityAt(pos) is { } city && city.Owner == (int)MyPlayerId && city.PendingRewardLevel >= 2)
-        return pos;
-    }
-
-    return null;
-  }
+  /// <summary>A city with something to give: that one if it's one of them, or any other.</summary>
+  public Vector2I? FindGifts(Vector2I first) => HasGifts(first) ? first : _cityPositions.Values.Where(HasGifts).Cast<Vector2I?>().FirstOrDefault();
 
   public uint OwnedCities(uint playerId) => (uint)((IMatch)this).CityIdsOf((int)playerId).Count();
 

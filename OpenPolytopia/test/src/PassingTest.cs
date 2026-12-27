@@ -41,7 +41,7 @@ public class PassingTest(Node testScene) : TestClass(testScene) {
       await Until(() => network.Match.Id == table, "The match has to start");
       var game = GD.Load<PackedScene>(Scenes.MATCH).Instantiate<MatchScreen>();
       host.AddChild(game);
-      var lid = Of<BoxLid>(game, "_lid");
+      var lid = game.Couch.Lid;
       lid.IsDown.ShouldBeTrue("It opens with the lid on");
       await UntilReadyAsync(lid);
       PressEnter(lid);
@@ -61,7 +61,7 @@ public class PassingTest(Node testScene) : TestClass(testScene) {
     Session.Current.News.On<SatDownPacket>(_ => {
       seated++;
       // The match would start over in a scene of its own, but here there is no room for another one.
-      typeof(MatchScreen).GetField("_passing", ANY)!.SetValue(game, false);
+      game.IsPassing = false;
     });
     Session.Current.EndTurn(match, 1);
     await Until(() => lid.IsDown, "It's Dario's turn");
@@ -76,7 +76,7 @@ public class PassingTest(Node testScene) : TestClass(testScene) {
   [Test, Timeout(60_000)]
   public async Task TestTheLidFallsAlsoWhenSomebodyGivesUp() => await AtTheTableAsync(async (game, lid, match) => {
     Session.Current.ResignGame(match);
-    await Until(() => Of<ClientGameState>(game, "_state").CurrentPlayerId == 2, "It's Dario's turn");
+    await Until(() => game.State.CurrentPlayerId == 2, "It's Dario's turn");
     await Until(() => lid.IsDown, "And he has to get it");
   });
 }

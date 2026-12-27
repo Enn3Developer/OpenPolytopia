@@ -104,8 +104,8 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
 
   [Test, Timeout(40_000)]
   public async Task TestMatchGoesOnBehindIt() => await WithMatch(async (game, hud) => {
-    void Select(Vector2I tile) => typeof(MatchScreen).GetMethod("SelectTile", ANY)!.Invoke(game, [tile, false]);
-    Vector2I? Selected() => (Vector2I?)typeof(MatchScreen).GetField("_selectedTile", ANY)!.GetValue(game);
+    void Select(Vector2I tile) => game.Select(tile);
+    Vector2I? Selected() => game.Selection.Tile;
     var tree = All<TechTreeOverlay>(hud).Single();
 
     Select(FirstStepsTest.Capital);

@@ -51,6 +51,7 @@ internal sealed partial class TurnToken : VBoxContainer {
   public bool IsCatchingUp {
     get => _away.Visible;
     set {
+      if (value == _away.Visible) return;
       _away.Visible = value;
       Refresh();
     }

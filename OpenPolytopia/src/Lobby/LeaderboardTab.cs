@@ -59,7 +59,7 @@ internal sealed partial class LeaderboardTab : PanelContainer {
       var entry = board.Entries[i];
       var tribe = Enum.IsDefined((TribeType)entry.FavoriteTribe) ? (TribeType)entry.FavoriteTribe : TribeType.Imperius;
       var color = TechCatalog.SeatColor((uint)(i % 16) + 1);
-      _rows.AddChild(Row(entry.AccountId, Rank(i), new Medallion(46f, color, PortraitStudio.Head(tribe, color)), string.IsNullOrWhiteSpace(entry.Name) ? $"Player {entry.AccountId}" : entry.Name,
+      _rows.AddChild(Row(entry.AccountId, Rank(i), new Medallion(46f, color, PortraitStudio.Head(tribe, color)), People.NameOf(entry.Name, entry.AccountId),
         Cell($"{entry.Wins} / {entry.Losses}", RECORD, "Strong"), Cell($"{entry.HighestScore}", RECORD, "Strong"), Cell($"{entry.Elo}", ELO, "Number")));
       ((Control)_rows.GetChild(-1)).TooltipText = $"Favorite tribe: {TableWords.TribeOf(entry.FavoriteTribe)}";
     }

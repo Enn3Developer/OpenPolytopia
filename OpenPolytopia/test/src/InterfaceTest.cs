@@ -287,9 +287,8 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
       new TurnStartedPacket { GameId = 77, Turn = turn, PlayerId = 1, Update = new GameUpdate() }, BuildPacket(),
     ];
     WithMatch(game => {
-      var state = (ClientGameState)typeof(MatchScreen).GetField("_state", ANY)!.GetValue(game)!;
-      var hud = All<GameHud>(game).Single();
-      void Wait(double seconds) => typeof(MatchScreen).GetMethod("TellNews", ANY)!.Invoke(game, [seconds]);
+      var (state, hud) = (game.State, game.Hud);
+      void Wait(double seconds) => game.Past.Tick(seconds);
       bool Away() => All<Label>(hud).Any(label => label.Text == "While you were away" && label.IsVisibleInTree());
       (state.Turn, state.CurrentPlayerId, Away()).ShouldBe((1u, 2u, true));
       Wait(0.9);
@@ -366,7 +365,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestAnotherMatchCallsWithoutGettingInTheWay() => WithMatch(game => {
-    void Call(string who) => typeof(MatchScreen).GetMethod("OnCalledBack", ANY)!.Invoke(game, [new YourTurnPacket { GameId = 78, GameName = "Siege the Day", PlayerName = who }]);
+    void Call(string who) => game.OnCalled(new YourTurnPacket { GameId = 78, GameName = "Siege the Day", PlayerName = who });
     var hud = All<GameHud>(game).Single();
     Call("Dario");
     Texts(hud).ShouldContain("It's Dario's turn in Siege the Day");
@@ -384,29 +383,25 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestClicksGoThroughTheLayersOfATile() => WithMatch(game => {
-    var click = typeof(MatchScreen).GetMethod("HandleTileClicked", ANY)!;
-    (Vector2I? Tile, bool Ground, int Moves) Selection() => (
-      (Vector2I?)typeof(MatchScreen).GetField("_selectedTile", ANY)!.GetValue(game),
-      (bool)typeof(MatchScreen).GetField("_looksAtGround", ANY)!.GetValue(game)!,
-      ((HashSet<Vector2I>)typeof(MatchScreen).GetField("_reachableTiles", ANY)!.GetValue(game)!).Count);
+    (Vector2I? Tile, bool Ground, int Moves) Selection() => (game.Selection.Tile, game.Selection.IsGround, game.Selection.Reach.Count);
 
-    click.Invoke(game, [_capital]);
+    game.HandleTileClicked(_capital);
     Selection().ShouldBe((_capital, false, 8));
-    click.Invoke(game, [_capital]);
+    game.HandleTileClicked(_capital);
     Selection().ShouldBe((_capital, true, 0));
-    click.Invoke(game, [_capital]);
+    game.HandleTileClicked(_capital);
     Selection().ShouldBe((null, false, 0));
 
     // Without a unit there is only one layer.
-    click.Invoke(game, [new Vector2I(0, 6)]);
+    game.HandleTileClicked(new Vector2I(0, 6));
     Selection().ShouldBe((new Vector2I(0, 6), false, 0));
-    click.Invoke(game, [new Vector2I(0, 6)]);
+    game.HandleTileClicked(new Vector2I(0, 6));
     Selection().Tile.ShouldBeNull();
   });
 
   [Test]
   public void TestNotebookAndMapOnTheTableOpenTheirPanels() => WithMatch(game => {
-    var (hud, table) = (game.GetNode<GameHud>("GameHud"), game.GetNode<BoardRenderer>("BoardRenderer").Things);
+    var (hud, table) = (game.Hud, game.Board.Things);
     var (notebook, scroll) = (All<Notebook>(table).Single(), All<Scroll>(table).Single());
     (bool Log, bool Map) Open() => (hud.Diary.Visible, hud.Map.Visible);
 
@@ -425,10 +420,10 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestResultsWaitForTheEndOnTheBoard() => WithMatch(game => {
-    var hud = game.GetNode<GameHud>("GameHud");
+    var hud = game.Hud;
     bool AreShown() => hud.Ending.Visible;
-    Timer? Curtain() => (Timer?)typeof(MatchScreen).GetField("_curtain", ANY)!.GetValue(game);
-    void End(uint winner) => typeof(MatchScreen).GetMethod("OnGameOver", ANY)!.Invoke(game, [new GameOverPacket { GameId = 77, Winner = winner, Players = BuildPacket().Players }]);
+    Timer? Curtain() => game.Finale.Curtain;
+    void End(uint winner) => game.OnGameOver(new GameOverPacket { GameId = 77, Winner = winner, Players = BuildPacket().Players });
     void Click() => game._Input(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
 
     hud.ToggleMinimap();
@@ -467,8 +462,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestWhoeverRulesACityCanNameIt() => WithMatch(game => {
-    var (hud, board) = (game.GetNode<GameHud>("GameHud"), game.GetNode<BoardRenderer>("BoardRenderer"));
-    var state = (ClientGameState)typeof(MatchScreen).GetField("_state", ANY)!.GetValue(game)!;
+    var (hud, board, state) = (game.Hud, game.Board, game.State);
     var asked = new List<(Vector2I, string)>();
     hud.OnCityNamed += (city, name) => asked.Add((city, name));
     void Look(Vector2I city) => hud.RefreshState(state, city, ground: true);
@@ -486,7 +480,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     (asked.ShouldHaveSingleItem(), hud.IsModalOpen).ShouldBe(((_capital, "Crumbtown"), false));
     state.CityNameAt(_capital).ShouldBe(first, "It's called that when the server says so");
 
-    typeof(MatchScreen).GetMethod("OnCityRenamed", ANY)!.Invoke(game, [new CityRenamedPacket { GameId = 77, Position = _capital, Name = "Crumbtown" }]);
+    game.OnCityRenamed(new CityRenamedPacket { GameId = 77, Position = _capital, Name = "Crumbtown" });
     state.CityNameAt(_capital).ShouldBe("Crumbtown");
     Look(_capital);
     Texts(hud).ShouldContain("Crumbtown");
@@ -505,7 +499,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     state.CityNameAt(_enemy).ShouldBe("Soggy Bottom");
     var packet = BuildPacket();
     packet.CityNames = [new CityName { Index = theirs, Name = "Upper Crust" }];
-    typeof(MatchScreen).GetMethod("ApplyFullState", ANY)!.Invoke(game, [packet]);
+    game.Show(packet);
     (SignOf(_enemy), SignOf(_capital)).ShouldBe(("Upper Crust", first));
   });
 
