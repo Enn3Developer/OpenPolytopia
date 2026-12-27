@@ -75,7 +75,7 @@ internal sealed partial class ProfileTab : HBoxContainer {
 
   public void Show(MatchHistoryPacket history) {
     (_duels.Text, _crowds.Text, _teams.Text) = ($"{history.Elo1v1}", $"{history.EloFfa}", $"{history.EloTeam}");
-    (_record.Text, _bestScore.Text) = ($"{history.Wins} / {history.Losses}", $"{history.HighestScore}");
+    (_record.Text, _bestScore.Text) = ($"{history.Wins} / {history.Losses}", Phrases.Points(history.HighestScore));
     Ui.Clear(_rows);
     Say("");
     if (history.Matches.Count == 0) _rows.AddChild(LobbyParts.Nothing("notebook", "Finished matches are kept here."));

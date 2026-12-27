@@ -19,8 +19,8 @@ internal static class TableWords {
   ];
   public static readonly (string Label, GameMode Mode, string Aim)[] MODES = [
     ("Might", GameMode.Might, "Last one standing wins"),
-    ("Perfection", GameMode.Perfection, "Most points after 30 turns wins"),
-    ("Glory", GameMode.Glory, "First to 10,000 points wins"),
+    ("Perfection", GameMode.Perfection, $"Most points after {GameSettings.DEFAULT_PERFECTION_TURNS} turns wins"),
+    ("Glory", GameMode.Glory, $"First to {Phrases.Points(GameSettings.DEFAULT_GLORY_SCORE_TARGET)} points wins"),
   ];
   public static readonly (string Label, TurnTimerMode Timer)[] TIMERS = [("Live", TurnTimerMode.Live), ("24 hours a turn", TurnTimerMode.Daily), ("No clock", TurnTimerMode.None)];
   public static readonly (string Label, byte Count)[] TEAMS = [("None", 0), ("Two", 2), ("Three", 3), ("Four", 4)];

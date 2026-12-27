@@ -178,7 +178,7 @@ internal sealed partial class EndingWindow : Control {
     var content = Ui.Row(9, place, new Medallion(size.Head, color, PortraitStudio.Head(Edition.Of(player), color)), name);
     if (player.TeamId > 0) content.AddChild(Ui.Pill($"T{player.TeamId}", Palette.OfTeam(player.TeamId)));
     if (player.IsBot) content.AddChild(Ui.Token("robot", 20f));
-    content.AddChild(Ui.Text($"{player.Score}", "Number").Sized(size.Font + 2));
+    content.AddChild(Ui.Text(Phrases.Points(player.Score), "Number").Sized(size.Font + 2));
     var row = Ui.Panel("Inset", content);
     row.AddThemeStyleboxOverride("panel", RankStyle(size.Room, isMine));
     row.TooltipText = Describe(player);

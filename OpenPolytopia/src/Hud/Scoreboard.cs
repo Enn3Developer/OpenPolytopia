@@ -49,7 +49,7 @@ internal sealed partial class Scoreboard : SidePanel {
     AddTags(title, player);
     var words = Ui.Column(-1, title).Grow();
     words.Alignment = BoxContainer.AlignmentMode.Center;
-    var row = Ui.Row(11, head, words, Ui.Text(player.Alive ? $"{player.Score}" : "Out", "Number", ink));
+    var row = Ui.Row(11, head, words, Ui.Text(player.Alive ? Phrases.Points(player.Score) : "Out", "Number", ink));
     var card = Ui.Panel(isMine ? "InsetMine" : "Inset", Ui.Column(9, row));
     card.TooltipText = TribeWords.NameOf((TribeType)player.Tribe);
 

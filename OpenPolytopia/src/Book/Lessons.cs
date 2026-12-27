@@ -110,7 +110,7 @@ internal static class Lessons {
       new Section("The three ways",
         new Fact("Might", "last player standing wins"),
         new Fact("Perfection", $"highest score after {GameSettings.DEFAULT_PERFECTION_TURNS} turns wins"),
-        new Fact("Glory", $"first to reach {Thousands(GameSettings.DEFAULT_GLORY_SCORE_TARGET)} points wins")),
+        new Fact("Glory", $"first to reach {Phrases.Points(GameSettings.DEFAULT_GLORY_SCORE_TARGET)} points wins")),
       new Section("Where points come from", [.. Worth().Select(worth => new Fact($"{worth.Points}", worth.What))]));
 
     yield return Lesson(TABLES, "Tables and clocks", "Matches start at a table in the lobby. Press New match, pick your settings, add bots, or wait for players to sit down.", "lobby clock timer live hours bot team seat host",
@@ -161,5 +161,4 @@ internal static class Lessons {
     yield return ($"{Points.MONUMENT}", "a monument");
   }
 
-  private static string Thousands(int number) => number.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
 }
