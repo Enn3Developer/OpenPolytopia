@@ -136,6 +136,7 @@ public sealed class Carving(string path) {
         (float[] Values, int Wide)? Row(string name) => attributes.TryGetProperty(name, out var index) ? Numbers(index.GetInt32()) : null;
         var (places, facing, paint, way, color) = (Row("POSITION")!.Value.Values, Row("NORMAL")?.Values, Row("TEXCOORD_0")?.Values, Row("TEXCOORD_1")?.Values, Row("COLOR_0"));
         var order = what.TryGetProperty("indices", out var which) ? Numbers(which.GetInt32()).Values.Select(v => (int)v).ToArray() : [.. Enumerable.Range(0, places.Length / 3)];
+        if (order.Length == 0) throw new InvalidDataException("there is nothing in one of its meshes");
         var turned = at.GetDeterminant() < 0;
         for (var i = 0; i < order.Length; i++) {
           // In a mirror triangles go around the other way.

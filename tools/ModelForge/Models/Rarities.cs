@@ -80,7 +80,9 @@ public static class Rarities {
   /// <summary>It hatches out of an egg like all stinkhorns, spreads its arms, closes them into a cage, and pays in gold for being fed.</summary>
   private static Mesh Clathrus(int level) {
     var r = At(level, .290, .305, .320, .335, .345, .355);
-    var m = Mesh.Of(Lathe(11, Mud, .008, (r + .008, -.014), (r - .035, .022, Olive)).Smooth(false).Whittle(.010, level >= 6 ? 5 : 4), Tuft(Moss, .070, 5, 8).Move(-.215, .016, .100));
+    // High enough for a road to go through below.
+    const double UP = .010;
+    var m = Mesh.Of(Lathe(11, Mud, .008, (r + .008, -.014 - UP), (r - .035, .022, Olive)).Smooth(false).Whittle(.010, level >= 6 ? 5 : 4), Tuft(Moss, .070, 5, 8).Move(-.215, .016, .100));
     foreach (var (R, h, x, z, seed) in (((double, double, double, double, int)[])[(.046, .080, -.240, -.160, 33), (.052, .092, .255, .120, 31), (.036, .064, .175, .255, 32), (.032, .056, .220, -.210, 34), (.040, .072, -.290, .010, 35)])[..At(level, 1, 2, 3, 4, 4, 5)]) m.Add(Toadstool(R, h, Magenta, Cream, seed, 4).Move(x * r / .350, .014, z * r / .350));
 
     // The egg that it came out of, the core, and the arms.
@@ -115,7 +117,7 @@ public static class Rarities {
     }
     foreach (var (x, up, z) in (((double, double, double)[])[(.170, .300, .120), (-.170, .360, .100), (.060, .470, .050), (.220, .420, -.040), (-.200, .240, -.120), (-.060, .520, -.080), (.140, .540, .060), (-.240, .460, .020)])[..level]) m.Add(Ball(.013, GlowToxic, 7, 5).Move(x * cage / .188, up * y / .245, z * cage / .188));
     // Whose it is has never been easy to see. The wind blows away from the smell.
-    return m.Add(Flag(At(level, .230, .250, .270, .290, .310, .330, .350, .370), .125, .080).Turn(-135).Move(-.268 * r / .350, .016, .084 * r / .350));
+    return m.Add(Flag(At(level, .230, .250, .270, .290, .310, .330, .350, .370), .125, .080).Turn(-135).Move(-.268 * r / .350, .016, .084 * r / .350)).Lift(UP);
   }
 
   // Polaris -------------------------------------------------------------------------------------------------------------------------------------

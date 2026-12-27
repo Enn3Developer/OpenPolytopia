@@ -105,9 +105,9 @@ public static class Glb {
       if (look != V3.Zero) node["rotation"] = Turned(look);
       nodes.Add(node);
     }
-    if (model.Wades) {
+    if (model.Wades && Shapes.Foam(model.Mesh) is { Polys.Count: > 0 } foam) {
       roots.Add(nodes.Count);
-      nodes.Add(new JsonObject { ["name"] = "foam", ["mesh"] = Add("foam", new Model("foam", Shapes.Foam(model.Mesh)) { Grounded = false, Wash = 0 }) });
+      nodes.Add(new JsonObject { ["name"] = "foam", ["mesh"] = Add("foam", new Model("foam", foam) { Grounded = false, Wash = 0 }) });
     }
     while (bin.Length % 4 != 0) bin.WriteByte(0);
     var json = new JsonObject {

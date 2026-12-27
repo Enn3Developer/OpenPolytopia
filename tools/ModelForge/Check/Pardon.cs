@@ -28,7 +28,6 @@ public sealed record Pardon(string Models, Flaw What, double Most, string Why) {
     new("units/tail units/cymanti_special/tail", Flaw.Hovers, .06, "the last ring is carried by the one before"),
     // Things that one can look into: how large the hole is across.
     new("terrain/shore terrain/shore_corner", Flaw.Hole, .25, "they lean on the land, which hides their back"),
-    new("terrain/way_arm* terrain/way_end*", Flaw.Hole, .010, "they end under the middle of the road"),
     new("table/tray_edge medals/shelf", Flaw.Hole, .4, "cut from the bolt: a corner or an end goes on both sides"),
     new("markers/dial", Flaw.Hole, .25, "its shader shows both sides"),
     new("fx/bell_light fx/lighthouse_beam", Flaw.Hole, 1, "light has no other side"),

@@ -12,11 +12,11 @@ namespace ModelForge.Models;
 public static partial class Workshops {
   private static Mesh Forge(int level, Model plan) {
     var m = new Mesh();
-    if (level == 1) m.Add(Slab([.. Circle(1, 11).Select((p, i) => (p.X * (.290 + (i % 3 * .016)), p.Y * (.255 + (i % 2 * .020))))], .012, Mud, .004));
+    if (level == 1) m.Add(Slab([.. Circle(1, 11).Select((p, i) => (p.X * (.290 + (i % 3 * .016)), p.Y * (.255 + (i % 2 * .020))))], .026, Mud, .004));
     else m.Add(Box(At(level, 0, .500, .640, .680, .760, .790), .030, At(level, 0, .460, .560, .600, .700, .740), Granite, .009).Move(At(level, 0, .010, 0, .010, .015), 0, .010));
 
     var (fx, fz) = (-.130, -.120);
-    if (level == 1) m.Add(FirePit().Move(-.090, .010, -.060), Windscreen());
+    if (level == 1) m.Add(FirePit().Move(-.090, .024, -.060), Windscreen());
     else {
       var (k, top) = (At(level, 0, .80, 1.0, 1.04, 1.06), At(level, 0, .430, .550, .610, .640, .660, .690, .740));
       m.Add(Furnace(k, top).Move(fx, .028, fz));
@@ -35,9 +35,9 @@ public static partial class Workshops {
     if (level is 3 or 4) m.Add(Box(.110, .100, .190, Oak, .007).Move(.215, .028, -.110), Sword(.200, .044).Tip(84).Turn(8).Move(.212, .142, -.200));
 
     // The anvil is the heart of it, whatever happens around it.
-    m.Add(Anvil(At(level, 1.10, 1.15, 1.20, 1.25, 1.25)).Move(At(level, .115, .080, .085, .085), At(level, .010, .028), At(level, .090, .200, .205, .235, .260, .265)));
-    m.Add(Heap(Ink, .040 + (level * .006), 3).Move(At(level, -.225, -.190, -.265, -.290, -.290, -.185), At(level, .006, .026), At(level, .085, .165, .200, .215, .200, .300)));
-    m.Add(Tub().Move(At(level, -.055, -.060, -.120, -.130, .325), At(level, .008, .028), At(level, .185, .195, .215, .245, .290)));
+    m.Add(Anvil(At(level, 1.10, 1.15, 1.20, 1.25, 1.25)).Move(At(level, .115, .080, .085, .085), At(level, .024, .028), At(level, .090, .200, .205, .235, .260, .265)));
+    m.Add(Heap(Ink, .040 + (level * .006), 3).Move(At(level, -.225, -.190, -.265, -.290, -.290, -.185), At(level, .020, .026), At(level, .085, .165, .200, .215, .200, .300)));
+    m.Add(Tub().Move(At(level, -.055, -.060, -.120, -.130, .325), At(level, .022, .028), At(level, .185, .195, .215, .245, .290)));
     if (level >= 3) m.Add(Ingots(At(level, 0, 0, 2, 3, 3, 4, 5, 5)).Move(At(level, 0, 0, .250, .255, .215, .215), .028, At(level, 0, 0, .185, .215, .300, .305)));
 
     if (level >= 4) m.Add(Bellows().Move(At(level, 0, 0, 0, -.330, -.330, -.338), .028, At(level, 0, 0, 0, -.030, -.055, -.115)));

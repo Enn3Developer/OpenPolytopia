@@ -147,7 +147,9 @@ public static class Buildings {
 
   /// <summary>A patch of mushrooms that gets taller, and more crowded, at every level.</summary>
   private static Mesh Fungi(int level) {
-    var m = Mesh.Of(Lathe(10, Mud, .008, (.378, -.014), (.345, .024, Olive)).Smooth(false).Whittle(.010, 6), Tuft(Moss, .080, 5, 3).Move(.040, .020, .080));
+    // High enough for a road to go through below.
+    const double UP = .010;
+    var m = Mesh.Of(Lathe(10, Mud, .008, (.378, -.014 - UP), (.345, .024, Olive)).Smooth(false).Whittle(.010, 6), Tuft(Moss, .080, 5, 3).Move(.040, .020, .080));
     var k = level switch { 1 => .62, 2 => .82, _ => 1 };
     (double R, double H, Paint Cap, Paint Spots, int Seed, int Dots, double X, double Z)[] patch = [
       (.165, .320, Plum, GlowToxic, 11, 7, -.120, -.120), (.115, .220, Magenta, Cream, 12, 6, .150, -.170), (.100, .180, Plum, GlowToxic, 13, 5, -.215, .110),
@@ -158,7 +160,7 @@ public static class Buildings {
     foreach (var (_, _, cap, _, _, _, x, z) in patch[(level * 2)..]) m.Add(Dome(.030, cap, 9, 4).Move(x, .014, z));
     (double X, double Y, double Z)[] spores = [(.030, .320, .020), (.200, .310, -.060), (-.260, .270, .020), (.090, .250, .080), (-.010, .210, .120)];
     foreach (var (x, y, z) in spores[..((level * 2) - 1)]) m.Add(Ball(.012, GlowToxic, 7, 5).Move(x, y * k, z));
-    return m;
+    return m.Lift(UP);
   }
 
   /// <summary>The heart of a web of roots, which join the cities around and soothe whoever rests on them.</summary>

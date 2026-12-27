@@ -328,10 +328,13 @@ public static class Shapes {
   /// <summary>How deep things stand in the water of flooded land. The game lowers them by as much.</summary>
   public const double WADE = .034;
 
-  /// <summary>The line of foam around something that stands in the water: it follows every outline that it has at that height.</summary>
+  /// <summary>
+  /// The line of foam around something that stands in the water: it follows every outline that it has at that height. Grass
+  /// lets the water through, and gets none: around things that are thinner than the line and bend there would only be shreds.
+  /// </summary>
   public static Mesh Foam(Mesh mesh, double width = .013) {
     // Where every face goes through the surface, and which way is out.
-    var cuts = new List<(V3 From, V3 To)>();
+    List<(V3 From, V3 To)> cuts = [], bending = [];
     var ways = new Dictionary<(int, int), V3>();
     static (int, int) Key(V3 p) => ((int)Math.Round(p.X * 5e3), (int)Math.Round(p.Z * 5e3));
     foreach (var poly in mesh.Polys) {
@@ -344,11 +347,33 @@ public static class Shapes {
       var way = (poly.Normal with { Y = 0 }).Unit;
       foreach (var end in ends) ways[Key(end)] = ways.GetValueOrDefault(Key(end)) + way;
       cuts.Add((ends[0], ends[1]));
+      if (poly.Sway != null) bending.Add(cuts[^1]);
     }
     var foam = new Mesh();
+    var grass = Thin(bending, width);
     V3 Out(V3 p) => ways[Key(p)] is { Length: > .2 } way ? p + (way.Unit * width) : p;
-    foreach (var (a, b) in cuts) foam.Polys.Add(new Poly([a, b, Out(b), Out(a)], Paints.Snow));
+    foreach (var (a, b) in cuts.Where(cut => !grass.Contains(cut))) foam.Polys.Add(new Poly([a, b, Out(b), Out(a)], Paints.Snow));
     return foam.FaceUp().Lift(.0025);
+  }
+
+  /// <summary>Follows cuts that go on from each other, and picks those of outlines that aren't as wide as this anywhere.</summary>
+  private static HashSet<(V3 From, V3 To)> Thin(List<(V3 From, V3 To)> cuts, double width) {
+    const double HAIR = .002;
+    var thin = new HashSet<(V3 From, V3 To)>();
+    var left = cuts.ToList();
+    while (left.Count > 0) {
+      List<(V3 From, V3 To)> outline = [left[^1]];
+      left.RemoveAt(left.Count - 1);
+      for (var i = 0; i < outline.Count; i++) {
+        var (from, to) = outline[i];
+        bool GoesOn((V3 From, V3 To) cut) => Math.Min(Math.Min((cut.From - from).Length, (cut.From - to).Length), Math.Min((cut.To - from).Length, (cut.To - to).Length)) < HAIR;
+        outline.AddRange(left.Where(GoesOn));
+        left.RemoveAll(GoesOn);
+      }
+      var ends = outline.SelectMany(cut => (V3[])[cut.From, cut.To]).ToList();
+      if (ends.Max(p => p.X) - ends.Min(p => p.X) < width && ends.Max(p => p.Z) - ends.Min(p => p.Z) < width) thin.UnionWith(outline);
+    }
+    return thin;
   }
 
   /// <summary>A shape sawn out of a plank: outline in X and Y, thickness centered on Z, both faces chamfered.</summary>

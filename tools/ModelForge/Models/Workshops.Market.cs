@@ -12,13 +12,13 @@ namespace ModelForge.Models;
 public static partial class Workshops {
   private static Mesh Market(int level, Model plan) {
     var m = new Mesh();
-    // The square: sand at first, then flagstones.
-    if (level < 3) m.Add(Slab([.. Circle(1, 12).Select((p, i) => (p.X * (At(level, .300, .360) + (i % 3 * .014)), p.Y * (At(level, .270, .330) + (i % 2 * .018))))], .012, Sand, .004).Move(.010, 0, .010));
+    // The square: sand at first, then flagstones. A road goes through below it.
+    if (level < 3) m.Add(Slab([.. Circle(1, 12).Select((p, i) => (p.X * (At(level, .300, .360) + (i % 3 * .014)), p.Y * (At(level, .270, .330) + (i % 2 * .018))))], .024, Sand, .004).Move(.010, 0, .010));
     else {
       m.Add(Box(.820, .024, At(level, 0, 0, .740, .780, .820), Sand, .007));
       foreach (var (x, z) in ((double, double)[])[(-.27, .26), (-.10, .32), (.05, .22), (.24, .31), (.33, .10), (.30, -.32), (-.33, .02)]) m.Add(Box(.100, .006, .080, Sand.Light, 0).Turn(x * 40).Move(x, .021, z));
     }
-    var floor = level < 3 ? .010 : .022;
+    const double floor = .022;
 
     // The first stall never moves far; the second looks the other way.
     var hall = level >= 5;
