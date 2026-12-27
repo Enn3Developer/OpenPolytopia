@@ -360,6 +360,25 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     finally { hud.QueueFree(); }
   }
 
+  /// <summary>Somebody opens a match while a bot is thinking. They don't have to wait until it has done something.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestWhoeverHasJustSatDownCanTellABotToHurry() {
+    using var eyes = new EyesClosed();
+    var hud = new GameHud();
+    TestScene.AddChild(hud);
+    try {
+      var packet = BuildPacket();
+      (packet.CurrentPlayer, packet.Players[1].IsBot, packet.Players[1].AccountId) = (2, true, 0);
+      var state = new ClientGameState();
+      state.LoadState(packet, ACCOUNT);
+      hud.RefreshState(state, null);
+      (hud.Turn.Token.Text, hud.Turn.Token.Disabled).ShouldBe(("Waiting...", true));
+      await FakeServer.UntilAsync(TestScene, () => hud.Turn.Token.Text == "Hurry Up", "The token says so by itself");
+      hud.Turn.Token.Disabled.ShouldBeFalse();
+    }
+    finally { hud.QueueFree(); }
+  }
+
   [Test]
   public void TestAnotherMatchCallsWithoutGettingInTheWay() => WithMatch(game => {
     void Call(string who) => game.OnCalled(new YourTurnPacket { GameId = 78, GameName = "Siege the Day", PlayerName = who });

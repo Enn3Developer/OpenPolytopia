@@ -23,6 +23,8 @@ internal sealed partial class TurnToken : VBoxContainer {
   private ulong _confirmUntil;
   /// <summary>From when the bots can be told to hurry; never while it's the player's turn.</summary>
   private ulong _hurryFrom = ulong.MaxValue;
+  /// <summary>Whether that's still to come.</summary>
+  private bool _isPatient;
   private bool _hasHurried;
 
   /// <summary>The turn is over, as far as the player is concerned; and whether they are sure of it, although somebody could still do something.</summary>
@@ -93,9 +95,12 @@ internal sealed partial class TurnToken : VBoxContainer {
     return sign;
   }
 
+  /// <summary>Some things change without anybody doing something: a question goes away, and there comes a moment in which bots can be told to hurry.</summary>
   public override void _Process(double delta) {
-    if (!_isConfirming || Time.GetTicksMsec() < _confirmUntil) return;
-    _isConfirming = false;
+    var now = Time.GetTicksMsec();
+    if (_isConfirming && now >= _confirmUntil) _isConfirming = false;
+    else if (_isPatient && now >= _hurryFrom) _isPatient = false;
+    else return;
     Refresh();
   }
 
@@ -163,10 +168,7 @@ internal sealed partial class TurnToken : VBoxContainer {
   };
 
   private void WaitBeforeHurrying() {
-    if (_state is { IsMyTurn: true }) (_hurryFrom, _hasHurried) = (ulong.MaxValue, false);
-    else if (_hurryFrom == ulong.MaxValue) {
-      _hurryFrom = Time.GetTicksMsec() + HURRY_DELAY_MS;
-      if (IsInsideTree()) GetTree().CreateTimer(HURRY_DELAY_MS / 1000.0).Timeout += () => { if (IsInstanceValid(this)) Refresh(); };
-    }
+    if (_state is { IsMyTurn: true }) (_hurryFrom, _isPatient, _hasHurried) = (ulong.MaxValue, false, false);
+    else if (_hurryFrom == ulong.MaxValue) (_hurryFrom, _isPatient) = (Time.GetTicksMsec() + HURRY_DELAY_MS, true);
   }
 }
