@@ -350,7 +350,11 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
       packet.Troops[(_capital.Y * SIZE) + _capital.X] = 0;
       var state = new ClientGameState();
       state.LoadState(packet, ACCOUNT);
-      hud.RefreshState(state, null);
+      var city = state.Grid[_capital];
+      city.SetCustomData(new CityData { Owner = (int)ME, Level = 7, Capital = true });
+      state.Grid[_capital] = city;
+      // The card of a field is a small one, and then comes the one of the city.
+      hud.RefreshState(state, new Vector2I(0, 6));
       hud.RefreshState(state, _capital, ground: true);
       for (var i = 0; i < 3; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
       hud.Desk.Cards.Cards.Count().ShouldBeGreaterThan(6);
