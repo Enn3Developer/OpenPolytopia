@@ -124,7 +124,7 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
     state.FrontOf(body[0]).ShouldBeNull();
 
     WithBoard(state, board => {
-      int Links() => ((System.Collections.IDictionary)typeof(BoardRenderer).GetField("_links", ANY)!.GetValue(board)!).Count;
+      int Links() => board.Centipedes.Count;
       Links().ShouldBe(3);
       var after = new Table { CurrentPlayer = MATE };
       Vector2I[] now = [new(6, 6), .. body[..3]];
@@ -253,7 +253,7 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
     player.ShouldBe(ME);
     (route.Start, route.End).ShouldBe((new Vector2I(2, 5), new Vector2I(7, 5)));
     WithBoard(state, board => {
-      board.AnimateTrade(route, Colors.Blue);
+      board.Trade.Sail(route, Colors.Blue);
       var dashes = board.GetNode("Scenery").GetChildren().OfType<MultiMeshInstance3D>().ToList();
       dashes.ShouldNotBeEmpty();
     });
@@ -281,7 +281,7 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
     for (var y = 0; y < 3; y++) for (var x = 0; x < 3; x++) Reveal(new Vector2I(x, y));
     var state = table.State();
     WithBoard(state, board => {
-      bool IsShown(Vector2I at) => (bool)typeof(BoardRenderer).GetMethod("IsShown", ANY)!.Invoke(board, [state, at])!;
+      bool IsShown(Vector2I at) => board.Sight.IsShown(state, at);
       var trail = Enumerable.Range(1, 6).Select(i => new Vector2I(i, i)).ToList();
       var found = trail.SelectMany(at => Enumerable.Range(0, 9).Select(i => at + new Vector2I((i % 3) - 1, (i / 3) - 1))).Where(at => !state.IsTileExplored(at)).Distinct().ToList();
       new MatchStory(state, board).Tell(new CityRewardChosenPacket {
@@ -345,7 +345,7 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
 
       // From any moment, forwards or backwards, the board is always the right one, and what was in the air a moment ago is gone.
       var board = replay.GetNode<BoardRenderer>("ReplayTable/BoardRenderer");
-      board.SpawnBurst(at, Colors.Gold);
+      board.Effects.Burst(at, Colors.Gold);
       typeof(ReplayOverlay).GetMethod("Seek", ANY)!.Invoke(replay, [3]);
       replay._Process(0.001);
       board.GetNode("Effects").GetChildCount().ShouldBe(0);

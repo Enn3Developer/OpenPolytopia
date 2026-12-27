@@ -288,6 +288,10 @@ internal sealed class ModelBatcher(Node3D root, Material paint, Basis view, Vect
   private Rect2? _area;
   private Aabb _bounds;
 
+  /// <summary>Every single copy that there is, whether it's on screen or not.</summary>
+  internal IEnumerable<(Mesh Mesh, Material Material, bool HasShadow, float[] Data)> Copies => _batches.SelectMany(batch =>
+    Enumerable.Range(0, batch.Value.Count).Select(copy => (batch.Key.Mesh, batch.Key.Material, batch.Key.Shadow, batch.Value.Data[(copy * FLOATS)..((copy + 1) * FLOATS)])));
+
   /// <summary>A point of the board in the plane of the camera, where up is up on the screen.</summary>
   public static Vector2 OnScreen(Basis view, Vector3 place) => new(view.X.Dot(place), view.Y.Dot(place));
 

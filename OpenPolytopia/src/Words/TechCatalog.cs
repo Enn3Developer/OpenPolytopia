@@ -90,6 +90,15 @@ public static partial class TechCatalog {
 
   public static Color PaintColor(byte paint) => Paints.All[Math.Min(paint, Paints.COUNT)] is var pot ? new Color(pot.Red, pot.Green, pot.Blue) : default;
 
+  /// <summary>Color of the four teams, on the board and on the signs.</summary>
+  public static Color TeamColor(byte team) => team switch {
+    1 => Color.FromHtml("#3FA7D6"),
+    2 => Color.FromHtml("#E9A23B"),
+    3 => Color.FromHtml("#4DB37E"),
+    4 => Color.FromHtml("#DE6480"),
+    _ => Colors.White,
+  };
+
   public static Color BiomeGroundColor(TribeType biome) => biome switch {
     TribeType.Imperius => Color.FromHtml("#86B956"),
     TribeType.Bardur => Color.FromHtml("#9BB08F"),

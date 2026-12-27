@@ -2,6 +2,7 @@ namespace OpenPolytopia;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 /// <summary>What the sign of a city says.</summary>
@@ -52,8 +53,8 @@ internal sealed partial class BoardBadges : CanvasLayer {
     public (int Level, int Taken) Now {
       get {
         var (here, level) = (People - Coming, 1);
-        while (here >= BoardRenderer.PeopleAt(level + 1)) level++;
-        return (level, here - BoardRenderer.PeopleAt(level));
+        while (here >= Settlers.PeopleAt(level + 1)) level++;
+        return (level, here - Settlers.PeopleAt(level));
       }
     }
   }
@@ -83,6 +84,11 @@ internal sealed partial class BoardBadges : CanvasLayer {
 
   // Cities ----------------------------------------------------------------------------------------------------------
 
+  /// <summary>What is written on all the signs.</summary>
+  internal IEnumerable<(Vector2I City, CityBadge Badge)> Signs => _cities.Values.Select(entry => (entry.Tile, entry.Badge));
+  /// <summary>What is on the sign of a city, and the sign itself.</summary>
+  internal (CityBadge Badge, Control Sign)? SignAt(Vector2I city) => _cities.Values.FirstOrDefault(entry => entry.Tile == city) is { } known ? (known.Badge, known.Sign) : null;
+
   public void SetCityBadge(uint index, Vector2I tile, Vector3 anchor, CityBadge badge) {
     if (!_cities.TryGetValue(index, out var entry)) _cities[index] = entry = new CityEntry { Sign = Take(_signPool), Badge = badge, Now = _lastSpots.GetValueOrDefault(tile) };
     (entry.Badge, entry.Tile, entry.Anchor) = (badge, tile, anchor);
@@ -98,7 +104,7 @@ internal sealed partial class BoardBadges : CanvasLayer {
   /// says how things were before they came.
   /// </summary>
   /// <param name="index">Which city.</param>
-  /// <param name="people">How many live there once everybody has arrived, see <see cref="BoardRenderer.PeopleAt"/>.</param>
+  /// <param name="people">How many live there once everybody has arrived, see <see cref="Settlers.PeopleAt"/>.</param>
   /// <param name="coming">How many of them have just left.</param>
   /// <param name="open">How many seconds it stays open.</param>
   public void Expect(uint index, int people, int coming, float open) {

@@ -63,7 +63,7 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
     public HashSet<Vector2I> Reach => game.Selection.Reach;
     public Vector2I? Hovered => game.Selection.Hovered;
 
-    public Vector2 PlaceOf(Vector2I tile) => Camera.Camera.UnprojectPosition(new Vector3(tile.X, 0.25f, tile.Y) * BoardRenderer.TILE_SIZE);
+    public Vector2 PlaceOf(Vector2I tile) => Camera.Camera.UnprojectPosition(new Vector3(tile.X, 0.25f, tile.Y) * BoardSpace.TILE_SIZE);
     public Vector2I? Below(Vector2 spot) => (Vector2I?)typeof(IsometricCamera).GetMethod("PickTile", ANY)!.Invoke(Camera, [spot]);
 
     public void Push(InputEvent @event) => game.GetViewport().PushInput(@event, true);

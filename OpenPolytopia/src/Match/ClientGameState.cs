@@ -435,19 +435,21 @@ public partial class ClientGameState : IMatch {
   public CityData? GetCityById(uint cityId) =>
     _cityPositions.TryGetValue(cityId, out var pos) ? GetCityAt(pos) : null;
 
+  /// <summary>The capital of a player, or whatever city of theirs is known.</summary>
+  public Vector2I? CapitalOf(uint player) {
+    Vector2I? home = null;
+    foreach (var pos in _cityPositions.Values) {
+      if (GetCityAt(pos) is not { } city || city.Owner != (int)player) continue;
+      if (city.Capital) return pos;
+      home ??= pos;
+    }
+    return home;
+  }
+
+  /// <summary>Where the player is at home: without a city it's any land of theirs.</summary>
   public Vector2I? FindMyCapital() {
     if (MyPlayerId == 0) return null;
-
-    Vector2I? fallbackCity = null;
-    foreach (var pos in _cityPositions.Values) {
-      var city = GetCityAt(pos);
-      if (city is not { } c || c.Owner != (int)MyPlayerId) continue;
-      if (c.Capital) return pos;
-      fallbackCity ??= pos;
-    }
-
-    if (fallbackCity != null) return fallbackCity;
-
+    if (CapitalOf(MyPlayerId) is { } home) return home;
     var cells = Grid.Size * Grid.Size;
     for (var i = 0u; i < cells; i++) {
       if (Grid[i].Owner == (int)MyPlayerId) return Grid.IndexToGridPosition(i);

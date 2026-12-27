@@ -45,7 +45,7 @@ public partial class IsometricCamera : Node3D {
   private const float HEADROOM = 2.4f;
 
   private uint _worldSize;
-  private float _tileSize = BoardRenderer.TILE_SIZE;
+  private float _tileSize = BoardSpace.TILE_SIZE;
   private float _minZoom = MIN_ZOOM;
   private float _maxZoom = 18f;
   private float _targetSize = DEFAULT_ZOOM;
@@ -151,7 +151,7 @@ public partial class IsometricCamera : Node3D {
 
   public void ConfigureBounds(uint worldSize, float tileSize) {
     _worldSize = worldSize;
-    _tileSize = tileSize > 0f ? tileSize : BoardRenderer.TILE_SIZE;
+    _tileSize = tileSize > 0f ? tileSize : BoardSpace.TILE_SIZE;
     _minZoom = MIN_ZOOM;
     _maxZoom = Mathf.Max(18f, _worldSize * _tileSize * 1.15f);
     _targetSize = Mathf.Clamp(_targetSize, _minZoom, _maxZoom);
@@ -603,36 +603,36 @@ public partial class IsometricCamera : Node3D {
 
     var board = ResolveBoardRenderer();
     if (board != null) {
-      var landHit = PickTileOnPlane(screenPos, BoardRenderer.LAND_TOP_Y);
+      var landHit = PickTileOnPlane(screenPos, BoardSpace.LAND_TOP_Y);
       if (landHit is { } landTile &&
-          board.TryGetTileSurfaceY(landTile, out var landY) &&
-          Mathf.IsEqualApprox(landY, BoardRenderer.LAND_TOP_Y)) {
+          board.Sight.TryGetSurface(landTile, out var landY) &&
+          Mathf.IsEqualApprox(landY, BoardSpace.LAND_TOP_Y)) {
         return landTile;
       }
 
-      var waterHit = PickTileOnPlane(screenPos, BoardRenderer.WATER_TOP_Y);
+      var waterHit = PickTileOnPlane(screenPos, BoardSpace.WATER_TOP_Y);
       if (waterHit is { } waterTile &&
-          board.TryGetTileSurfaceY(waterTile, out var waterY) &&
-          Mathf.IsEqualApprox(waterY, BoardRenderer.WATER_TOP_Y)) {
+          board.Sight.TryGetSurface(waterTile, out var waterY) &&
+          Mathf.IsEqualApprox(waterY, BoardSpace.WATER_TOP_Y)) {
         return waterTile;
       }
 
-      var oceanHit = PickTileOnPlane(screenPos, BoardRenderer.OCEAN_TOP_Y);
+      var oceanHit = PickTileOnPlane(screenPos, BoardSpace.OCEAN_TOP_Y);
       if (oceanHit is { } oceanTile &&
-          board.TryGetTileSurfaceY(oceanTile, out var oceanY) &&
-          Mathf.IsEqualApprox(oceanY, BoardRenderer.OCEAN_TOP_Y)) {
+          board.Sight.TryGetSurface(oceanTile, out var oceanY) &&
+          Mathf.IsEqualApprox(oceanY, BoardSpace.OCEAN_TOP_Y)) {
         return oceanTile;
       }
 
       // Clicking a coastal land cliff face: pick the land tile whose vertical edge was hit
       if (waterHit is { } cliffTile &&
-          board.TryGetTileSurfaceY(cliffTile, out var cliffY) &&
-          cliffY > BoardRenderer.WATER_TOP_Y) {
+          board.Sight.TryGetSurface(cliffTile, out var cliffY) &&
+          cliffY > BoardSpace.WATER_TOP_Y) {
         return cliffTile;
       }
       if (oceanHit is { } deepCliffTile &&
-          board.TryGetTileSurfaceY(deepCliffTile, out var deepCliffY) &&
-          deepCliffY > BoardRenderer.OCEAN_TOP_Y) {
+          board.Sight.TryGetSurface(deepCliffTile, out var deepCliffY) &&
+          deepCliffY > BoardSpace.OCEAN_TOP_Y) {
         return deepCliffTile;
       }
 

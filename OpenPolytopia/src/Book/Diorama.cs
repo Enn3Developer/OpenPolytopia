@@ -10,7 +10,7 @@ using Godot;
 /// closest.
 /// </summary>
 internal sealed class Diorama {
-  private const float LAND = BoardRenderer.LAND_TOP_Y, WATER = BoardRenderer.WATER_TOP_Y, OCEAN = BoardRenderer.OCEAN_TOP_Y;
+  private const float LAND = BoardSpace.LAND_TOP_Y, WATER = BoardSpace.WATER_TOP_Y, OCEAN = BoardSpace.OCEAN_TOP_Y;
   private const float LEDGE = 0.13f, PLAZA = 0.020f, FARM = 0.030f, RAIL = 0.468f;
   private const float PIECE = 0.88f, HERO = 1.02f;
 
@@ -94,7 +94,7 @@ internal sealed class Diorama {
       if (IsLand(at + _around[i])) dry |= 1 << i;
       else if (IsSea(at + _around[i])) sea |= 1 << i;
     }
-    _scenery.Add(_models["terrain/water"], new Transform3D(Basis.Identity, Top(at)), BoardRenderer.Shallows(color, dry, sea), shadow: false, GD.Load<Material>("res://assets/materials/flood.tres"));
+    _scenery.Add(_models["terrain/water"], new Transform3D(Basis.Identity, Top(at)), Landscape.Shallows(color, dry, sea), shadow: false, GD.Load<Material>("res://assets/materials/flood.tres"));
   }
 
   private void LaySea(Vector2I at) {
@@ -125,7 +125,7 @@ internal sealed class Diorama {
 
   /// <summary>What stands on flooded land stands in the water, with foam around it.</summary>
   private void Stand(string model, Vector2I at, Vector3 spot, float yaw, float size, Color? tint = null) {
-    var place = Top(at) + spot - new Vector3(0f, IsWet(at) ? BoardRenderer.WADE * size : 0f, 0f);
+    var place = Top(at) + spot - new Vector3(0f, IsWet(at) ? BoardSpace.WADE * size : 0f, 0f);
     Lay(model, place, yaw, size, tint);
     if (!IsWet(at) || _models[model].Foam is not { } foam) return;
     _scenery.Add(foam, new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(yaw)).Scaled(new Vector3(size, size, size)), place), ModelBatcher.Dye(Colors.White, 0.5f), shadow: false);
@@ -253,7 +253,7 @@ internal sealed class Diorama {
 
   /// <summary>What is left of a unit that stands there, of all the health that it could have.</summary>
   public Diorama Dial(TroopType type, int x, int y, uint health, uint of, float dx = 0f, float dz = 0f) {
-    var band = BoardRenderer.MakeDial(_models, type, of, (float)health / of).Node;
+    var band = Dials.Make(_models, type, of, (float)health / of).Node;
     band.Position = Top(new Vector2I(x, y)) + new Vector3(dx, 0f, dz);
     _root.AddChild(band);
     return this;

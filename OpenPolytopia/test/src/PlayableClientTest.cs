@@ -129,13 +129,13 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       host.AddChild(camera);
       host.AddChild(hud);
 
-      camera.ConfigureBounds(state.WorldSize, BoardRenderer.TILE_SIZE);
+      camera.ConfigureBounds(state.WorldSize, BoardSpace.TILE_SIZE);
       camera.FocusOnTile(capital, instant: true);
 
       board.RenderFull(state);
-      board.UpdateHighlights(state, capital, state.GetReachableTiles(capital), state.GetAttackableTargets(capital));
-      board.SetHoveredTile(capital);
-      board.SpawnFloatingText(capital, "+1 Pop", Colors.Gold);
+      board.Markers.Show(state, capital, state.GetReachableTiles(capital), state.GetAttackableTargets(capital));
+      board.Markers.Hover(capital);
+      board.Effects.Write(capital, "+1 Pop", Colors.Gold);
 
       hud.RefreshState(state, capital, capital, null);
       hud.UpdateClock(0, 55_000, true, false);
@@ -413,9 +413,9 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       host.AddChild(hud);
 
       // Verify exact elevation constants
-      BoardRenderer.LAND_TOP_Y.ShouldBe(0.25f);
-      BoardRenderer.WATER_TOP_Y.ShouldBe(0.09f);
-      BoardRenderer.OCEAN_TOP_Y.ShouldBe(0.02f);
+      BoardSpace.LAND_TOP_Y.ShouldBe(0.25f);
+      BoardSpace.WATER_TOP_Y.ShouldBe(0.09f);
+      BoardSpace.OCEAN_TOP_Y.ShouldBe(0.02f);
 
       board.RenderFull(state);
       board.RefreshTiles(state, [
@@ -427,43 +427,43 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       ]);
 
       // Verify TryGetTileSurfaceY across all terrain kinds and out-of-bounds positions
-      board.TryGetTileSurfaceY(new Vector2I(0, 2), out var fieldY).ShouldBeTrue();
-      fieldY.ShouldBe(BoardRenderer.LAND_TOP_Y);
-      board.TryGetTileSurfaceY(new Vector2I(1, 3), out var forestY).ShouldBeTrue();
-      forestY.ShouldBe(BoardRenderer.LAND_TOP_Y);
-      board.TryGetTileSurfaceY(new Vector2I(1, 4), out var mountainY).ShouldBeTrue();
-      mountainY.ShouldBe(BoardRenderer.LAND_TOP_Y);
-      board.TryGetTileSurfaceY(new Vector2I(1, 1), out var villageY).ShouldBeTrue();
-      villageY.ShouldBe(BoardRenderer.LAND_TOP_Y);
-      board.TryGetTileSurfaceY(new Vector2I(3, 0), out var waterY).ShouldBeTrue();
-      waterY.ShouldBe(BoardRenderer.WATER_TOP_Y);
-      board.TryGetTileSurfaceY(new Vector2I(9, 0), out var oceanY).ShouldBeTrue();
-      oceanY.ShouldBe(BoardRenderer.OCEAN_TOP_Y);
-      board.TryGetTileSurfaceY(new Vector2I(-1, 0), out _).ShouldBeFalse();
-      board.TryGetTileSurfaceY(new Vector2I(11, 11), out _).ShouldBeFalse();
+      board.Sight.TryGetSurface(new Vector2I(0, 2), out var fieldY).ShouldBeTrue();
+      fieldY.ShouldBe(BoardSpace.LAND_TOP_Y);
+      board.Sight.TryGetSurface(new Vector2I(1, 3), out var forestY).ShouldBeTrue();
+      forestY.ShouldBe(BoardSpace.LAND_TOP_Y);
+      board.Sight.TryGetSurface(new Vector2I(1, 4), out var mountainY).ShouldBeTrue();
+      mountainY.ShouldBe(BoardSpace.LAND_TOP_Y);
+      board.Sight.TryGetSurface(new Vector2I(1, 1), out var villageY).ShouldBeTrue();
+      villageY.ShouldBe(BoardSpace.LAND_TOP_Y);
+      board.Sight.TryGetSurface(new Vector2I(3, 0), out var waterY).ShouldBeTrue();
+      waterY.ShouldBe(BoardSpace.WATER_TOP_Y);
+      board.Sight.TryGetSurface(new Vector2I(9, 0), out var oceanY).ShouldBeTrue();
+      oceanY.ShouldBe(BoardSpace.OCEAN_TOP_Y);
+      board.Sight.TryGetSurface(new Vector2I(-1, 0), out _).ShouldBeFalse();
+      board.Sight.TryGetSurface(new Vector2I(11, 11), out _).ShouldBeFalse();
 
       // Highlights (attack pulsing markers, Mind Bender convert reticle, naval embark/disembark)
       var riderPosition = new Vector2I(1, 3);
       var attackTargets = state.GetAttackableTargets(riderPosition);
       attackTargets.ShouldNotBeEmpty();
-      board.UpdateHighlights(state, riderPosition, state.GetReachableTiles(riderPosition), attackTargets);
-      board.SetHoveredTile(new Vector2I(2, 3));
+      board.Markers.Show(state, riderPosition, state.GetReachableTiles(riderPosition), attackTargets);
+      board.Markers.Hover(new Vector2I(2, 3));
 
       var mindBenderPosition = new Vector2I(5, 1);
-      board.UpdateHighlights(state, mindBenderPosition, state.GetReachableTiles(mindBenderPosition), state.GetAttackableTargets(mindBenderPosition));
+      board.Markers.Show(state, mindBenderPosition, state.GetReachableTiles(mindBenderPosition), state.GetAttackableTargets(mindBenderPosition));
 
       var scoutPosition = new Vector2I(3, 0);
-      board.UpdateHighlights(state, scoutPosition, state.GetReachableTiles(scoutPosition), state.GetAttackableTargets(scoutPosition));
+      board.Markers.Show(state, scoutPosition, state.GetReachableTiles(scoutPosition), state.GetAttackableTargets(scoutPosition));
 
       // Re-apply Rider highlights so pulsing attack markers are active during _Process
-      board.UpdateHighlights(state, riderPosition, state.GetReachableTiles(riderPosition), attackTargets);
-      board.AnimateTroopMove(new Vector2I(3, 1), new Vector2I(4, 1));
-      board.AnimateCombat(riderPosition, new Vector2I(2, 3), damageToDefender: 6, damageToAttacker: 2, defenderKilled: false);
-      board.SpawnFloatingText(riderPosition, "+1 Star", Colors.Gold);
+      board.Markers.Show(state, riderPosition, state.GetReachableTiles(riderPosition), attackTargets);
+      board.Moves.March([new Vector2I(3, 1), new Vector2I(4, 1)]);
+      board.Fights.Strike(riderPosition, new Vector2I(2, 3), damageToDefender: 6, damageToAttacker: 2, defenderKilled: false);
+      board.Effects.Write(riderPosition, "+1 Star", Colors.Gold);
       board._Process(0.016);
 
       // Camera bounds and focusing across land, mountain, water, and ocean tiles
-      camera.ConfigureBounds(state.WorldSize, BoardRenderer.TILE_SIZE);
+      camera.ConfigureBounds(state.WorldSize, BoardSpace.TILE_SIZE);
       camera.FocusOnTile(new Vector2I(0, 2), instant: true);
       camera.FocusOnTile(new Vector2I(1, 4), instant: true);
       camera.FocusOnTile(new Vector2I(3, 0), instant: true);
@@ -745,7 +745,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     imperiusForestOptions.Any(option => option.Type == BuildingType.Sanctuary).ShouldBeFalse();
     imperiusForestOptions.Single(option => option.Type == BuildingType.LumberHut).Available.ShouldBeTrue();
 
-    // 3. Runtime checks for SoundManager, BoardRenderer (MultiMesh + Label3D pool + _ExitTree), and GameHud.
+    // 3. Runtime checks for SoundManager, BoardRenderer (MultiMesh + signs + _ExitTree), and GameHud.
     var host = new Node3D();
     TestScene.AddChild(host);
     try {
@@ -770,7 +770,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       sound.PlayVictory();
       sound.PlayDefeat();
 
-      // BoardRenderer MultiMesh batching, Label3D pooling across refreshes, and _ExitTree cleanup.
+      // BoardRenderer MultiMesh batching, signs of the cities across refreshes, and _ExitTree cleanup.
       var board = new BoardRenderer();
       host.AddChild(board);
       board.RenderFull(elyrionState);
@@ -779,9 +779,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       CollectNodes(board, multiMeshes);
       multiMeshes.ShouldNotBeEmpty();
 
-      var labels = new List<Label3D>();
-      CollectNodes(board, labels);
-      labels.ShouldNotBeEmpty();
+      board.Badges.Signs.ShouldNotBeEmpty();
 
       board.RefreshTiles(elyrionState, [
         grid.GridPositionToIndex(3, 3),
@@ -789,12 +787,12 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
         grid.GridPositionToIndex(oceanTemplePos.X, oceanTemplePos.Y),
       ]);
       board.RenderFull(elyrionState);
-      board.TryGetTileSurfaceY(oceanTemplePos, out var oceanY).ShouldBeTrue();
-      oceanY.ShouldBe(BoardRenderer.OCEAN_TOP_Y);
+      board.Sight.TryGetSurface(oceanTemplePos, out var oceanY).ShouldBeTrue();
+      oceanY.ShouldBe(BoardSpace.OCEAN_TOP_Y);
 
       // Trigger _ExitTree() explicitly and confirm state cleanup.
       host.RemoveChild(board);
-      board.TryGetTileSurfaceY(oceanTemplePos, out _).ShouldBeFalse();
+      board.Sight.TryGetSurface(oceanTemplePos, out _).ShouldBeFalse();
       board.QueueFree();
 
       // GameHud RefreshHover (Sanctuary + Ocean WaterTemple).
@@ -952,7 +950,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       host.AddChild(camera);
       host.AddChild(hud);
 
-      camera.ConfigureBounds(state.WorldSize, BoardRenderer.TILE_SIZE);
+      camera.ConfigureBounds(state.WorldSize, BoardSpace.TILE_SIZE);
       camera.SetProcess(false);
       board.RenderFull(state);
 
@@ -960,7 +958,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       var selected = new Vector2I(1, 3);
       var reachable = state.GetReachableTiles(selected);
       var targets = state.GetAttackableTargets(selected);
-      board.UpdateHighlights(state, selected, reachable, targets);
+      board.Markers.Show(state, selected, reachable, targets);
       hud.RefreshState(state, selected, new Vector2I(2, 3), targets.Count > 0 ? targets[0] : null, reachable);
       hud.UpdateClock(1, 86_000_000, true, false);
       camera.FocusOnTile(new Vector2I(4, 3), instant: true);
@@ -973,7 +971,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       // Shot 2: Zoomed-in close-up of units on cities, forests, mountains, ports, and diagonal roads
       camera.FocusOnTile(new Vector2I(2, 2), instant: true);
       camera.Camera.Size = 4.8f;
-      board.UpdateHighlights(state, null, [], []);
+      board.Markers.Show(state, null, [], []);
       hud.RefreshState(state, null, new Vector2I(1, 1), null);
 
       await WaitFramesAsync(3);
@@ -1025,7 +1023,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       board.RenderFull(fogState);
       var fogSelected = new Vector2I(4, 3);
       var fogReachable = fogState.GetReachableTiles(fogSelected);
-      board.UpdateHighlights(fogState, fogSelected, fogReachable, fogState.GetAttackableTargets(fogSelected));
+      board.Markers.Show(fogState, fogSelected, fogReachable, fogState.GetAttackableTargets(fogSelected));
       hud.RefreshState(fogState, fogSelected, new Vector2I(7, 7), null, fogReachable);
       hud.ToggleMinimap();
       camera.FocusOnTile(new Vector2I(4, 4), instant: true);
@@ -1067,8 +1065,8 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       board.RenderFull(pingState);
       camera.FocusOnTile(new Vector2I(3, 2), instant: true);
       camera.Camera.Size = 6.2f;
-      board.SpawnMapPing(new Vector2I(2, 2), new Color(0.24f, 0.88f, 1.0f), 0);
-      board.SpawnMapPing(new Vector2I(3, 1), new Color(1.0f, 0.42f, 0.24f), 1);
+      board.Effects.Ping(new Vector2I(2, 2), new Color(0.24f, 0.88f, 1.0f), 0);
+      board.Effects.Ping(new Vector2I(3, 1), new Color(1.0f, 0.42f, 0.24f), 1);
       hud.RefreshState(pingState, new Vector2I(2, 2), new Vector2I(2, 2), null);
       hud.AddChatMessage("Alice", "Watch the central bridge!", new Color(0.26f, 0.62f, 0.98f));
       hud.AddChatMessage("Bob", "Sending reinforcements north.", new Color(0.95f, 0.34f, 0.34f));
@@ -1152,8 +1150,8 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       var cloakReachable = w3State.GetReachableTiles(cloakPos);
       var cloakTargets = w3State.GetAttackableTargets(cloakPos);
       var infiltrateTarget = cloakTargets.Single(t => t.Position == enemyCityPos);
-      board.UpdateHighlights(w3State, cloakPos, cloakReachable, cloakTargets);
-      board.SetAttackPreview(w3State, infiltrateTarget);
+      board.Markers.Show(w3State, cloakPos, cloakReachable, cloakTargets);
+      board.Markers.Preview(w3State, infiltrateTarget);
       hud.RefreshState(w3State, cloakPos, enemyCityPos, infiltrateTarget, cloakReachable);
       camera.FocusOnTile(new Vector2I(5, 4), instant: true);
       camera.Camera.Size = 5.0f;
@@ -1245,9 +1243,9 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       var w4State = new ClientGameState();
       w4State.LoadState(w4Packet, myAccountId: 103);
       board.RenderFull(w4State);
-      board.SetAttackPreview(w4State, null);
+      board.Markers.Preview(w4State, null);
       var centipedePos = new Vector2I(6, 3);
-      board.UpdateHighlights(w4State, centipedePos, w4State.GetReachableTiles(centipedePos), w4State.GetAttackableTargets(centipedePos));
+      board.Markers.Show(w4State, centipedePos, w4State.GetReachableTiles(centipedePos), w4State.GetAttackableTargets(centipedePos));
       hud.RefreshState(w4State, centipedePos, centipedePos, null, w4State.GetReachableTiles(centipedePos));
       camera.FocusOnTile(new Vector2I(4, 3), instant: true);
       camera.Camera.Size = 7.2f;
@@ -1370,27 +1368,25 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
 
       var expectedCapitalName = CityNames.NameFor(TribeType.Elyrion, 1, 501);
       expectedCapitalName.ShouldNotBeNullOrWhiteSpace();
-      var boardLabels = new List<Label3D>();
-      CollectNodes(board, boardLabels);
-      boardLabels.Any(label => label.Text.Contains(expectedCapitalName, StringComparison.Ordinal)).ShouldBeTrue();
+      board.Badges.Signs.ShouldContain(sign => sign.Badge.Name == expectedCapitalName);
 
       var reachable = state.GetReachableTiles(riderPos);
       var targets = state.GetAttackableTargets(riderPos);
       targets.ShouldNotBeEmpty();
-      board.UpdateHighlights(state, riderPos, reachable, targets);
+      board.Markers.Show(state, riderPos, reachable, targets);
 
       var highlightMeshes = new List<MeshInstance3D>();
       CollectNodes(board, highlightMeshes);
       highlightMeshes.Any(mesh => mesh.MaterialOverride is ShaderMaterial).ShouldBeTrue("Attack reticles must use GPU ShaderMaterial");
 
       board.UpdateShadowFrustum(10.0f);
-      board.SetAttackPreview(state, targets[0]);
-      board.SetAttackPreview(state, null);
-      board.SpawnBurst(riderPos, Colors.Gold, 8);
+      board.Markers.Preview(state, targets[0]);
+      board.Markers.Preview(state, null);
+      board.Effects.Burst(riderPos, Colors.Gold, 8);
       board.IsProcessing().ShouldBeFalse();
 
       // 2. IsometricCamera.Shake verification
-      camera.ConfigureBounds(state.WorldSize, BoardRenderer.TILE_SIZE);
+      camera.ConfigureBounds(state.WorldSize, BoardSpace.TILE_SIZE);
       camera.FocusOnTile(capitalPos, instant: true);
       camera.Shake(0.10f, 0.16f);
       camera._Process(0.05);
@@ -1713,8 +1709,8 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       host.AddChild(hud);
 
       board.RenderFull(state);
-      board.SpawnMapPing(cityPos, Colors.Cyan, 0);
-      board.SpawnMapPing(forestPos, Colors.OrangeRed, 1);
+      board.Effects.Ping(cityPos, Colors.Cyan, 0);
+      board.Effects.Ping(forestPos, Colors.OrangeRed, 1);
 
       // City Reward Modal levels 2..5 + choice event firing.
       (Vector2I Pos, uint Choice)? chosenReward = null;
@@ -1889,8 +1885,8 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       board.RenderFull(state);
       var targets = state.GetAttackableTargets(cloakPos);
       var target = targets.Single(t => t.Position == cap4);
-      board.UpdateHighlights(state, cloakPos, state.GetReachableTiles(cloakPos), targets);
-      board.SetAttackPreview(state, target);
+      board.Markers.Show(state, cloakPos, state.GetReachableTiles(cloakPos), targets);
+      board.Markers.Preview(state, target);
 
       // 3. GameHud Diplomacy drawer, T1/T2 pills, Diplomacy buttons, and Infiltrate banner.
       hud.RefreshState(state, cloakPos, cap4, target, state.GetReachableTiles(cloakPos));

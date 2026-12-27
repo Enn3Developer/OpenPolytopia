@@ -78,16 +78,14 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
   }
 
   private static T Field<T>(object of, string name) => (T)of.GetType().GetField(name, ANY)!.GetValue(of)!;
-  private static object? Property(object of, string name) => of.GetType().GetProperty(name, ANY)!.GetValue(of);
 
-  private static BoardRenderer.HealthDial? DialOf(BoardRenderer board, Vector2I at) => (BoardRenderer.HealthDial?)Property(Field<IDictionary>(board, "_pieces")[at]!, "Dial");
-  private static BoardBadges Badges(BoardRenderer board) => Field<BoardBadges>(board, "_badges");
-  private static List<Vector2I> Traced(BoardRenderer board) => [.. Field<HashSet<Vector2I>>(board, "_traced").OrderBy(at => (at.Y, at.X))];
+  private static HealthDial? DialOf(BoardRenderer board, Vector2I at) => board.Pieces.All[at].Dial;
+  private static BoardBadges Badges(BoardRenderer board) => board.Badges;
+  private static List<Vector2I> Traced(BoardRenderer board) => [.. board.Pieces.Traced.OrderBy(at => (at.Y, at.X))];
   /// <summary>How many things lie on the board to talk to the player.</summary>
   private static int Marks(BoardRenderer board) => board.GetNode("Highlights").GetChildren().Count(node => !node.IsQueuedForDeletion());
 
-  private static Control SignOf(BoardRenderer board, Vector2I city) =>
-    (Control)Property(Field<IDictionary>(Badges(board), "_cities").Values.Cast<object>().Single(entry => Field<Vector2I>(entry, "Tile") == city), "Sign")!;
+  private static Control SignOf(BoardRenderer board, Vector2I city) => board.Badges.SignAt(city)!.Value.Sign;
 
   /// <summary>How much of its name a city shows, once its sign has stopped moving.</summary>
   private static float NameOf(BoardRenderer board, Vector2I city) => Field<float>(SignOf(board, city), "_open");
@@ -99,7 +97,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
     TestScene.AddChild(board);
     TestScene.AddChild(camera);
     camera.MakeCurrent();
-    camera.Position = (new Vector3(4.5f, 0f, 4.5f) * BoardRenderer.TILE_SIZE) + (camera.Basis.Z * 40f);
+    camera.Position = (new Vector3(4.5f, 0f, 4.5f) * BoardSpace.TILE_SIZE) + (camera.Basis.Z * 40f);
     try {
       board.RenderFull(state);
       await test(board, camera);
@@ -144,7 +142,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
       (dial.Node.Visible, dial.Waits, dial.Health).ShouldBe((false, true, 1f), "Nobody has hit it yet");
       // After a while it would show it anyway. Without that only the blow can do it.
       dial.Change!.Kill();
-      board.AnimateCombat(_warrior, _foe, 6, 0, defenderKilled: false);
+      board.Fights.Strike(_warrior, _foe, 6, 0, defenderKilled: false);
       await Until(() => dial.Node.Visible, "The blow never lands");
       (dial.Waits, dial.Health).ShouldBe((false, 0.4f));
 
@@ -158,7 +156,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
       Change(state, board, _warrior, 1);
       dial = DialOf(board, _warrior).ShouldNotBeNull();
       (dial.Health, dial.Node.Visible).ShouldBe((0.3f, true));
-      board.ShowHealth(_warrior);
+      board.Dials.Show(_warrior);
       dial.Health.ShouldBe(0.1f);
     });
   }
@@ -197,8 +195,8 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
       TileUpdate Now(Vector2I at, uint troop) => new() { Index = _grid.GridPositionToIndex(at), Tile = _grid[at].Raw, Troop = troop };
       state.ApplyUpdate(new GameUpdate { Players = [.. state.Players], Tiles = [Now(next, first.Raw), Now(_warrior, second.Raw), Now(behind, 0)] });
       board.RefreshTiles(state, [_grid.GridPositionToIndex(next), _grid.GridPositionToIndex(_warrior), _grid.GridPositionToIndex(behind)]);
-      board.AnimateTroopMove(_warrior, next);
-      board.AnimateTroopMove(behind, _warrior);
+      board.Moves.March([_warrior, next]);
+      board.Moves.March([behind, _warrior]);
       DialOf(board, next).ShouldBeNull("It's as well as before");
       var dial = DialOf(board, _warrior).ShouldNotBeNull();
       (dial.Health, dial.Node.Visible, dial.Waits).ShouldBe((0.3f, true, false), "Nobody has hit anybody");
@@ -220,7 +218,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
       TileUpdate Now(Vector2I at, uint troop) => new() { Index = _grid.GridPositionToIndex(at), Tile = _grid[at].Raw, Troop = troop };
       state.ApplyUpdate(new GameUpdate { Players = [.. state.Players], Tiles = [Now(aside, old.Raw), Now(_giant, _troops[_giant].Raw)] });
       board.RefreshTiles(state, [_grid.GridPositionToIndex(aside), _grid.GridPositionToIndex(_giant)]);
-      board.AnimatePush(_giant, aside);
+      board.Moves.Push(_giant, aside);
       (DialOf(board, _giant)?.Node.Visible ?? false).ShouldBeFalse("It has just been born");
       DialOf(board, aside).ShouldNotBeNull().Health.ShouldBe(9f / 40f);
       return Task.CompletedTask;
@@ -249,10 +247,10 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
     await WithBoard(state, async (board, _) => {
       // The last blow is still on its way when the match ends.
       Change(state, board, _foe, 5);
-      board.AnimateCombat(_warrior, _foe, 5, 0, defenderKilled: false);
+      board.Fights.Strike(_warrior, _foe, 5, 0, defenderKilled: false);
       var (old, late) = (DialOf(board, _warrior)!, DialOf(board, _foe)!);
       (old.Node.Visible, late.Node.Visible, late.Waits).ShouldBe((true, false, true));
-      board.Celebrate(state, ME);
+      board.Endings.Celebrate(state, ME);
       await Until(() => !old.Node.Visible, "The dial is still there");
       for (var start = Time.GetTicksMsec(); Time.GetTicksMsec() - start < 250; await Frame()) late.Node.Visible.ShouldBeFalse("Nobody wants to know any more");
 
@@ -285,31 +283,31 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
   public async Task TestACityLightsUpItsUnits() {
     var state = NewState();
     await WithBoard(state, (board, _) => {
-      board.UpdateHighlights(state, _home, [], [], selectedCity: 1);
+      board.Markers.Show(state, _home, [], [], selectedCity: 1);
       Traced(board).ShouldBe([_warrior, _giant]);
       Field<bool>(SignOf(board, _home), "_lit").ShouldBeTrue();
 
-      board.UpdateHighlights(state, _wanderer, [], []);
+      board.Markers.Show(state, _wanderer, [], []);
       var alone = Marks(board);
       Field<bool>(SignOf(board, _home), "_lit").ShouldBeFalse("Nobody waits for it at home");
 
       // The other way round: a unit shows its city, with a rail on every side and a post at every corner.
-      board.UpdateHighlights(state, _giant, [], []);
+      board.Markers.Show(state, _giant, [], []);
       Traced(board).ShouldBe([_giant]);
       (Marks(board) - alone).ShouldBe(4 + 4);
       Field<bool>(SignOf(board, _home), "_lit").ShouldBeTrue();
       Field<bool>(SignOf(board, _colony), "_lit").ShouldBeFalse();
 
-      board.UpdateHighlights(state, _foe, [], []);
+      board.Markers.Show(state, _foe, [], []);
       Marks(board).ShouldBe(alone, "Where it comes from is its own business");
       Traced(board).ShouldBe([_foe]);
       Field<bool>(SignOf(board, _home), "_lit").ShouldBeFalse();
 
       // A field in the same land is no city: whoever wants to plow it doesn't need to know.
-      board.UpdateHighlights(state, new Vector2I(2, 2), [], [], selectedCity: 1);
+      board.Markers.Show(state, new Vector2I(2, 2), [], [], selectedCity: 1);
       Traced(board).ShouldBeEmpty();
       Field<bool>(SignOf(board, _home), "_lit").ShouldBeFalse();
-      board.UpdateHighlights(state, null, [], []);
+      board.Markers.Show(state, null, [], []);
       Traced(board).ShouldBeEmpty();
       return Task.CompletedTask;
     });
@@ -385,10 +383,10 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
     var camera = new IsometricCamera();
     TestScene.AddChild(camera);
     try {
-      camera.ConfigureBounds(16, BoardRenderer.TILE_SIZE);
+      camera.ConfigureBounds(16, BoardSpace.TILE_SIZE);
       camera.FocusOnTile(new Vector2I(8, 8), instant: true);
       var screen = camera.GetViewport().GetVisibleRect().Size;
-      Vector2 PlaceOf(Vector2I tile) => camera.Camera.UnprojectPosition(new Vector3(tile.X, 0.25f, tile.Y) * BoardRenderer.TILE_SIZE);
+      Vector2 PlaceOf(Vector2I tile) => camera.Camera.UnprojectPosition(new Vector3(tile.X, 0.25f, tile.Y) * BoardSpace.TILE_SIZE);
       void Settle() {
         for (var i = 0; i < 40; i++) camera._Process(0.1);
       }

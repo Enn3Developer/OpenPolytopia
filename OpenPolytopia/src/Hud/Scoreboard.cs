@@ -100,7 +100,7 @@ internal sealed partial class Scoreboard : SidePanel {
   }
 
   private static void AddTags(HBoxContainer row, GamePlayerData player) {
-    if (player.TeamId is >= 1 and <= 4) row.AddChild(Ui.Pill($"T{player.TeamId}", BoardRenderer.TeamColor(player.TeamId), $"Team {player.TeamId}"));
+    if (player.TeamId is >= 1 and <= 4) row.AddChild(Ui.Pill($"T{player.TeamId}", TechCatalog.TeamColor(player.TeamId), $"Team {player.TeamId}"));
     if (!player.IsBot) return;
     var robot = Ui.Token("robot", 24f);
     if (!player.Alive) robot.Modulate = new Color(1f, 1f, 1f, 0.5f);

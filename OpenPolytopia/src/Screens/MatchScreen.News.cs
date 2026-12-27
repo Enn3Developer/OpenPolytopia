@@ -218,13 +218,13 @@ public partial class MatchScreen {
     ShowClock();
     Select(null);
     // Whoever has lost falls, whoever has won hops: everybody can look at the board before the results cover it.
-    var seconds = Board.Celebrate(State, end.Winner);
+    var seconds = Board.Endings.Celebrate(State, end.Winner);
     if (seconds <= 0f) {
       ShowResults();
       return;
     }
     Hud.ClearTheView();
-    Camera.StepBack(0.12f, 0.05f, BoardRenderer.HomeOf(State, end.Winner) ?? State.FindMyCapital() ?? Vector2I.Zero);
+    Camera.StepBack(0.12f, 0.05f, State.CapitalOf(end.Winner) ?? State.FindMyCapital() ?? Vector2I.Zero);
     Finale.Begin(seconds);
   }
 
@@ -259,14 +259,14 @@ public partial class MatchScreen {
     if (Selection.Tile != idea.From || Selection.IsGround == isAboutUnit) Select(idea.From, isGround: !isAboutUnit);
     _pointer.HoldOrders(Pointer.AFTER_ADVICE_MS);
     Camera.FocusOnTile(idea.To, instant: false);
-    Board.SpawnMapPing(idea.To, State.ColorOf(adviser.PlayerId), 0);
+    Board.Effects.Ping(idea.To, State.ColorOf(adviser.PlayerId), 0);
   }
 
   private void OnPing(MapPingPacket ping) {
     if (!State.IsInside(ping.Tile)) return;
     var player = State.GetPlayer(ping.SenderId) ?? State.Players.FirstOrDefault(one => one.AccountId == ping.SenderId);
     var color = State.ColorOf(player?.PlayerId ?? ping.SenderId);
-    Board.SpawnMapPing(ping.Tile, color, ping.PingKind);
+    Board.Effects.Ping(ping.Tile, color, ping.PingKind);
     SoundManager.Instance?.PlaySelect();
     Hud.AddActivity($"{People.NameOf(player?.Name, player?.PlayerId ?? ping.SenderId)} pinged ({ping.Tile.X}, {ping.Tile.Y})", color);
   }

@@ -133,7 +133,7 @@ public partial class ReplayOverlay : Control {
     _camera = new IsometricCamera { Name = "IsometricCamera", PansWithArrows = false };
     _table.AddChild(_board);
     _table.AddChild(_camera);
-    _camera.ConfigureBounds(_packet.GridSize, BoardRenderer.TILE_SIZE);
+    _camera.ConfigureBounds(_packet.GridSize, BoardSpace.TILE_SIZE);
     _story = new MatchStory(_state, _board);
     _story.OnNews += ShowNews;
     _story.Listen();
@@ -224,7 +224,7 @@ public partial class ReplayOverlay : Control {
     var color = _state.ColorOf(winner);
     ShowNews($"{People.NameOf(_state, winner)} wins the match!", color, true);
     _newsLeft = float.MaxValue;
-    _board!.Celebrate(_state, winner);
+    _board!.Endings.Celebrate(_state, winner);
   }
 
   private void MakeNoise(ReplayFrame frame) {
@@ -264,7 +264,7 @@ public partial class ReplayOverlay : Control {
     (packet.Turn, packet.CurrentPlayer, packet.Players) = (last.Turn, last.CurrentPlayer, [.. players.Values]);
     // Nobody is watching with an account of their own: every card is on the table.
     _state.LoadState(packet, uint.MaxValue);
-    _board!.Sweep();
+    _board!.Effects.Sweep();
     _board.RenderFull(_state);
     _news.Visible = false;
     _timeline.Moment = Length <= 0f ? 1f : _starts[_told] / Length;

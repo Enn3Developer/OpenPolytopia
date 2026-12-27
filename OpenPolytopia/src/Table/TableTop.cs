@@ -63,7 +63,7 @@ public partial class TableTop : Node3D {
     var today = TableClock.Now;
     var now = (worldSize, Occasions.On(today), Occasions.Presents(today));
     if (now == _laid) return;
-    (_laid, _span) = (now, worldSize * BoardRenderer.TILE_SIZE);
+    (_laid, _span) = (now, worldSize * BoardSpace.TILE_SIZE);
     foreach (var thing in _things) {
       RemoveChild(thing);
       thing.QueueFree();
@@ -188,10 +188,10 @@ public partial class TableTop : Node3D {
   // The four sides of the tray, as they are seen from where the player sits. Things go some way along one, from its far
   // end to the near one, and some distance away from the board.
 
-  private float Far => _span - (BoardRenderer.TILE_SIZE * 0.5f);
+  private float Far => _span - (BoardSpace.TILE_SIZE * 0.5f);
   private Vector3 NearLeft(float along, float away) => new(_span * along, CLOTH, Far + away);
   private Vector3 NearRight(float along, float away) => new(Far + away, CLOTH, _span * along);
-  private static readonly float _edge = -BoardRenderer.TILE_SIZE * 0.5f;
+  private static readonly float _edge = -BoardSpace.TILE_SIZE * 0.5f;
   private Vector3 FarLeft(float along, float away) => new(_edge - away, CLOTH, _span * along);
   private Vector3 FarRight(float along, float away) => new(_span * along, CLOTH, _edge - away);
 

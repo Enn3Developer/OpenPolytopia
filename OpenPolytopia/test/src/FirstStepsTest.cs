@@ -260,7 +260,7 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
     hud.GetParent().AddChild(camera);
     camera.MakeCurrent();
     void LookAt(Vector2I tile) {
-      camera.Position = (new Vector3(tile.X, 0f, tile.Y) * BoardRenderer.TILE_SIZE) + (camera.Basis.Z * 40f);
+      camera.Position = (new Vector3(tile.X, 0f, tile.Y) * BoardSpace.TILE_SIZE) + (camera.Basis.Z * 40f);
       notes._Process(0.0);
     }
     hud.RefreshState(Seen(NewMatch()), null);

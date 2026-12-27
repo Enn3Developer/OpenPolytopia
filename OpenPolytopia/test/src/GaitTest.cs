@@ -80,17 +80,16 @@ public class GaitTest(Node testScene) : TestClass(testScene) {
   // On the board ---------------------------------------------------------------------------------------------------------------------------
 
   /// <summary>Somebody on their way, and the place where they are going to stand.</summary>
-  private sealed record Walker(TribeType Tribe, object Piece) {
-    private static T Of<T>(object piece, string name) => (T)piece.GetType().GetProperty(name, ANY)!.GetValue(piece)!;
-    public Node3D Root => Of<Node3D>(Piece, "Root");
-    public Node3D Figure => Of<Node3D>(Piece, "Figure");
-    public bool IsTraveling => Of<bool>(Piece, "IsTraveling");
+  private sealed record Walker(TribeType Tribe, Piece Piece) {
+    public Node3D Root => Piece.Root;
+    public Node3D Figure => Piece.Figure;
+    public bool IsTraveling => Piece.IsTraveling;
     /// <summary>Where it belongs.</summary>
-    public Vector3 Place => Of<Vector3>(Of<object>(Piece, "Look"), "Place");
+    public Vector3 Place => Piece.Look.Place;
   }
 
   private static Vector2I[] WayOf(int row) => [.. Enumerable.Range(2, 4).Select(x => new Vector2I(x, row))];
-  private static Walker At(BoardRenderer board, TribeType tribe, Vector2I tile) => new(tribe, ((IDictionary)typeof(BoardRenderer).GetField("_pieces", ANY)!.GetValue(board)!)[tile]!);
+  private static Walker At(BoardRenderer board, TribeType tribe, Vector2I tile) => new(tribe, board.Pieces.All[tile]);
 
   /// <summary>Sixteen peoples, each in a row of its own and at the end of its way, and behind that somebody who isn't happy to see them.</summary>
   private async Task WithEverybodyAsync(Func<BoardRenderer, ClientGameState, Func<Vector2I, uint>, Task> test) {
@@ -138,7 +137,7 @@ public class GaitTest(Node testScene) : TestClass(testScene) {
     board.Pace = QUICK;
     var marching = _tribes.Select(tribe => At(board, tribe, WayOf((int)tribe)[^1])).ToList();
     foreach (var one in marching) {
-      board.AnimateTroopMove(WayOf((int)one.Tribe)).ShouldBeInRange(0.5f, 1.4f, "It says how long it's going to take");
+      board.Moves.March(WayOf((int)one.Tribe)).ShouldBeInRange(0.5f, 1.4f, "It says how long it's going to take");
       one.Root.Position.DistanceTo(one.Place).ShouldBeGreaterThan(1f, $"{one.Tribe} starts where it was");
     }
     await Arrive(marching, one => (one.Root.Position.Y - one.Place.Y).ShouldBeInRange(-0.001f, 0.6f, $"{one.Tribe} is in the ground or in the clouds"));
@@ -158,7 +157,7 @@ public class GaitTest(Node testScene) : TestClass(testScene) {
     state.ApplyUpdate(new GameUpdate { Tiles = [.. friends.Select(friend => new TileUpdate { Index = indexOf(friend.At), Tile = state.Grid[friend.At].Raw, Troop = friend.Troop.Raw })] });
     board.RefreshTiles(state, friends.Select(friend => indexOf(friend.At)));
     var walkers = _tribes.Select(tribe => At(board, tribe, WayOf((int)tribe)[^1])).ToList();
-    walkers.ForEach(one => board.AnimateTroopMove(WayOf((int)one.Tribe)));
+    walkers.ForEach(one => board.Moves.March(WayOf((int)one.Tribe)));
     var (heights, highest) = (walkers.ToDictionary(one => one.Tribe, one => one.Root.Position.Y), _tribes.ToDictionary(tribe => tribe, _ => 0f));
     for (var time = 0f; walkers.Exists(one => one.IsTraveling); time += STEP) {
       time.ShouldBeLessThan(3f, "Somebody never gets there");
@@ -207,13 +206,12 @@ public class GaitTest(Node testScene) : TestClass(testScene) {
           new TileUpdate { Index = indexOf(from), Tile = state.Grid[from].Raw, Troop = isDeadly ? 0u : fighter.Raw },
           new TileUpdate { Index = indexOf(target), Tile = state.Grid[target].Raw, Troop = (isDeadly ? fighter : state.Troops[target] with { Hp = 4 }).Raw }] });
         board.RefreshTiles(state, [indexOf(from), indexOf(target)]);
-        board.AnimateCombat(from, target, 5, 0, isDeadly);
+        board.Fights.Strike(from, target, 5, 0, isDeadly);
       }
       var after = _tribes.Select(tribe => At(board, tribe, stands[tribe])).ToList();
       foreach (var one in after) one.Root.Position.DistanceTo(before[one.Tribe].Place).ShouldBeLessThan(0.001f, $"{one.Tribe} has jumped");
       // First they get there, then they strike, and whoever has won goes on to where the other one was.
-      var blows = (List<Tween>)typeof(BoardRenderer).GetField("_running", ANY)!.GetValue(board)!;
-      for (var end = Time.GetTicksMsec() + 8000; after.Exists(one => one.IsTraveling) || blows.Exists(blow => blow.IsRunning());) {
+      for (var end = Time.GetTicksMsec() + 8000; after.Exists(one => one.IsTraveling) || board.Effects.IsBusy;) {
         await NextFrame();
         Time.GetTicksMsec().ShouldBeLessThan(end, "It never ends");
       }
@@ -222,10 +220,10 @@ public class GaitTest(Node testScene) : TestClass(testScene) {
   }
 
   /// <summary>Sends everybody on their way, slowly, and says where they are after a while.</summary>
-  private async Task<Dictionary<TribeType, (object Piece, Vector3 Place)>> HalfwayAsync(BoardRenderer board) {
+  private async Task<Dictionary<TribeType, (Piece Piece, Vector3 Place)>> HalfwayAsync(BoardRenderer board) {
     board.Pace = SLOW;
     var walkers = _tribes.Select(tribe => At(board, tribe, WayOf((int)tribe)[^1])).ToList();
-    foreach (var one in walkers) board.AnimateTroopMove(WayOf((int)one.Tribe));
+    foreach (var one in walkers) board.Moves.March(WayOf((int)one.Tribe));
     var starts = walkers.ToDictionary(one => one.Tribe, one => one.Root.Position);
     for (var end = Time.GetTicksMsec() + 8000; walkers.Exists(one => one.Root.Position.DistanceTo(starts[one.Tribe]) < 0.3f);) {
       await NextFrame();

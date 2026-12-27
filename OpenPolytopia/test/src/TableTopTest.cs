@@ -112,8 +112,8 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
           foreach (var thing in things) {
             foreach (var corner in Corners(thing)) {
               // What each of its corners hides from the player.
-              var hidden = corner + (view * ((corner.Y - BoardRenderer.LAND_TOP_Y) / -view.Y));
-              if (corner.Y > BoardRenderer.LAND_TOP_Y && hidden.X > low && hidden.X < high && hidden.Z > low && hidden.Z < high) Complain($"{thing.Name} hides the board, {name}", size);
+              var hidden = corner + (view * ((corner.Y - BoardSpace.LAND_TOP_Y) / -view.Y));
+              if (corner.Y > BoardSpace.LAND_TOP_Y && hidden.X > low && hidden.X < high && hidden.Z > low && hidden.Z < high) Complain($"{thing.Name} hides the board, {name}", size);
               if (corner.X > low - 0.34f && corner.X < high + 0.34f && corner.Z > low - 0.34f && corner.Z < high + 0.34f) Complain($"{thing.Name} is in the tray, {name}", size);
             }
           }
@@ -375,7 +375,7 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
           if (found != thing) Footprint(found).Average(p => p.X + p.Y).ShouldBeGreaterThan(Footprint(thing).Average(p => p.X + p.Y), $"{found.Name} is behind {thing.Name}, {name}");
         }
         for (var x = 0; x < 16; x++) for (var y = 0; y < 16; y++)
-          table.ThingAt(new Vector3(x, BoardRenderer.LAND_TOP_Y, y) - (way * 40f), way).ShouldBeNull($"The board belongs to the match: ({x}, {y}), {name}");
+          table.ThingAt(new Vector3(x, BoardSpace.LAND_TOP_Y, y) - (way * 40f), way).ShouldBeNull($"The board belongs to the match: ({x}, {y}), {name}");
       });
     }
   }
@@ -389,7 +389,7 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
     try {
       root.AddChild(board);
       root.AddChild(camera);
-      camera.ConfigureBounds(11, BoardRenderer.TILE_SIZE);
+      camera.ConfigureBounds(11, BoardSpace.TILE_SIZE);
       camera.FocusOnTile(new Vector2I(10, 5), instant: true);
       board.Things.Lay(11);
       var coin = The<Coin>(board.Things);
@@ -400,7 +400,7 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
 
       camera._UnhandledInput(new InputEventMouseMotion { Position = spot });
       IsHand().ShouldBeTrue("The pointer says what can be touched");
-      camera._UnhandledInput(new InputEventMouseMotion { Position = On(new Vector3(5f, BoardRenderer.LAND_TOP_Y, 5f)) });
+      camera._UnhandledInput(new InputEventMouseMotion { Position = On(new Vector3(5f, BoardSpace.LAND_TOP_Y, 5f)) });
       IsHand().ShouldBeFalse();
 
       Press(spot, down: true);

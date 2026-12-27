@@ -123,7 +123,7 @@ internal sealed partial class BoardBadges {
       // While it folds there would be no room for the last letters.
       if (_open > 0.7f) Write(x, middle, badge.Name, FONT, text with { A = (_open - 0.7f) / 0.3f });
       if (badge.TeamId is >= 1 and <= 4) {
-        Plate(new Rect2(Size.X - TEAM - 3f, 4f, 26f, FACE - 7f), UiTheme.Ground(BoardRenderer.TeamColor(badge.TeamId)));
+        Plate(new Rect2(Size.X - TEAM - 3f, 4f, 26f, FACE - 7f), UiTheme.Ground(TechCatalog.TeamColor(badge.TeamId)));
         Write(Size.X - TEAM + 1f, middle - 1f, $"T{badge.TeamId}", 15, UiTheme.Cream);
       }
 

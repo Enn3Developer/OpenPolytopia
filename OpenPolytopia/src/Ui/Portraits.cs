@@ -137,7 +137,7 @@ internal static class Portraits {
         ? City(state.EditionOf(tile), state.ColorOf((uint)city.Owner), city.Level, city.Wall)
         : PortraitStudio.Model("buildings/village", color);
     }
-    if (Construction.TypeAt(state, pos) is { } building) return Building(building, tile.Biome, color, Math.Max(1, BoardRenderer.LevelAt(state, pos)));
+    if (Construction.TypeAt(state, pos) is { } building) return Building(building, tile.Biome, color, Math.Max(1, Buildings.LevelAt(state, pos)));
     if (TroopMovement.IsBridge(tile)) return Building(BuildingType.Bridge, tile.Biome, color);
     if (tile.Ruin) return PortraitStudio.Model(Construction.IsParcel(state, pos) ? "table/delivery" : "buildings/ruin", color, 30f);
     if (TroopMovement.IsWater(tile) && state.GetOverlay(pos) == TileOverlay.Algae)

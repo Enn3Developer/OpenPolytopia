@@ -197,7 +197,7 @@ public partial class RoomLight : Node3D {
   private void ApplyDusk(RoomLook look) {
     _veil.Visible = look.Dusk.A > 0f;
     if (!_veil.Visible) return;
-    var (middle, side) = ((_span - BoardRenderer.TILE_SIZE) * 0.5f, new Vector2(look.From.X, look.From.Z).Normalized());
+    var (middle, side) = ((_span - BoardSpace.TILE_SIZE) * 0.5f, new Vector2(look.From.X, look.From.Z).Normalized());
     _veilPaint.SetShaderParameter(_dusk, look.Dusk);
     _veilPaint.SetShaderParameter(_source, new Vector2(middle, middle) + (side * look.Away * _span));
     _veilPaint.SetShaderParameter(_near, (look.Away - 0.3f) * _span);

@@ -155,8 +155,8 @@ public class LastActTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestTheWinnersHopFromTheCapitalOn() => WithBoard((board, state) => {
-    board.Celebrate(state, winner: 0).ShouldBe(0f, "Nobody has won");
-    var seconds = board.Celebrate(state, ME);
+    board.Endings.Celebrate(state, winner: 0).ShouldBe(0f, "Nobody has won");
+    var seconds = board.Endings.Celebrate(state, ME);
     seconds.ShouldBeInRange(2f, 4f);
     var act = ActOf(board);
     var (highest, first) = (_mine.ToDictionary(at => at, _ => 0f), new Dictionary<Vector2I, float>());
@@ -181,10 +181,10 @@ public class LastActTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestThePartyWaitsForWhoIsFalling() => WithBoard((board, state) => {
-    var alone = board.Celebrate(state, ME);
+    var alone = board.Endings.Celebrate(state, ME);
     board.RenderFull(state);
     new MatchStory(state, board).Tell(new PlayerEliminatedPacket { GameId = 77, PlayerId = ENEMY, Update = WithoutTheEnemy(state) });
-    board.Celebrate(state, ME).ShouldBeGreaterThan(alone + Toppling.HIT);
+    board.Endings.Celebrate(state, ME).ShouldBeGreaterThan(alone + Toppling.HIT);
     var act = ActOf(board);
     while (act.FallsFor > 0.05f) {
       act.Advance(FRAME);
@@ -195,7 +195,7 @@ public class LastActTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestGoingBackInTimePutsEverythingInItsPlace() => WithBoard((board, state) => {
     new MatchStory(state, board).Tell(new PlayerEliminatedPacket { GameId = 77, PlayerId = ENEMY, Update = WithoutTheEnemy(state) });
-    board.Celebrate(state, ME);
+    board.Endings.Celebrate(state, ME);
     var act = ActOf(board);
     for (var i = 0; i < 60; i++) act.Advance(FRAME);
     act.IsOver.ShouldBeFalse();

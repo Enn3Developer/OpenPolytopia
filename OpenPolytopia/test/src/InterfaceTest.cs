@@ -399,6 +399,23 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     Selection().Tile.ShouldBeNull();
   });
 
+  /// <summary>Whoever points at a tile sees which one it is, as high as the tile lies.</summary>
+  [Test]
+  public void TestTheTileBelowThePointerHasAFrame() => WithMatch(game => {
+    var frame = game.Board.GetNode("Hover").GetChildren().ShouldHaveSingleItem().ShouldBeAssignableTo<Node3D>()!;
+    frame.Visible.ShouldBeFalse("Nobody points at anything");
+    foreach (var tile in (Vector2I[])[_capital, new(0, 6)]) {
+      game.Board.Markers.Hover(tile);
+      frame.Visible.ShouldBeTrue();
+      frame.Position.DistanceTo(game.Board.Sight.TileTop(game.State, tile)).ShouldBeLessThan(0.02f);
+    }
+    game.Board.Markers.Hover(new Vector2I(-1, 3));
+    frame.Visible.ShouldBeFalse("There is no tile there");
+    game.Board.Markers.Hover(_capital);
+    game.Board.Markers.Hover(null);
+    frame.Visible.ShouldBeFalse();
+  });
+
   [Test]
   public void TestNotebookAndMapOnTheTableOpenTheirPanels() => WithMatch(game => {
     var (hud, table) = (game.Hud, game.Board.Things);
@@ -490,10 +507,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     asked[^1].ShouldBe((_capital, ""));
 
     // Who gets there later reads the new name, too: it comes with the tile. And who has been away reads it on the sign.
-    string SignOf(Vector2I city) {
-      static object Of(object of, string field) => of.GetType().GetField(field, ANY)!.GetValue(of)!;
-      return ((CityBadge)Of(((System.Collections.IDictionary)Of(Of(board, "_badges"), "_cities"))[state.Grid.GridPositionToIndex(city)]!, "Badge")).Name;
-    }
+    string SignOf(Vector2I city) => board.Badges.SignAt(city)!.Value.Badge.Name;
     var theirs = state.Grid.GridPositionToIndex(_enemy);
     state.ApplyUpdate(new GameUpdate { Players = [.. state.Players], Tiles = [new TileUpdate { Index = theirs, Tile = state.Grid[theirs].Raw }], CityNames = [new CityName { Index = theirs, Name = "Soggy Bottom" }] });
     state.CityNameAt(_enemy).ShouldBe("Soggy Bottom");
@@ -511,12 +525,12 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     board.RenderFull(state);
     int Marks() => board.GetNode("Highlights").GetChildCount();
 
-    board.UpdateHighlights(state, _capital, [], []);
+    board.Markers.Show(state, _capital, [], []);
     var plain = Marks();
-    board.UpdateHighlights(state, _capital, [], [], selectedCity: 1);
+    board.Markers.Show(state, _capital, [], [], selectedCity: 1);
     // Three tiles on each side, and four corners.
     (Marks() - plain).ShouldBeGreaterThanOrEqualTo(12 + 4);
-    board.UpdateHighlights(state, null, [], []);
+    board.Markers.Show(state, null, [], []);
     Marks().ShouldBe(0);
   });
 

@@ -185,7 +185,7 @@ public partial class MatchScreen : Node3D {
       if (changed.Count > 0) Board.RefreshTiles(State, changed);
     }
     else {
-      Camera.ConfigureBounds(State.WorldSize, BoardRenderer.TILE_SIZE);
+      Camera.ConfigureBounds(State.WorldSize, BoardSpace.TILE_SIZE);
       Board.RenderFull(State);
     }
     if (!_hasLookedAround) LookAtTheTable();
@@ -215,10 +215,10 @@ public partial class MatchScreen : Node3D {
   private void Refresh() {
     Selection.Refresh(State.IsMyTurn && !Commander.IsUnderWay(Selection.Tile) && !Commander.IsEnding);
     if (Hud.OfferingCity is { } generous && !State.HasGifts(generous)) Hud.CloseCityRewardModal();
-    Board.UpdateHighlights(State, Selection.Tile, Selection.Reach, Selection.Targets, Selection.City, Selection.Threat);
-    Board.ShowOrders(State, [.. Commander.Marches]);
+    Board.Markers.Show(State, Selection.Tile, Selection.Reach, Selection.Targets, Selection.City, Selection.Threat);
+    Board.Markers.ShowOrders(State, [.. Commander.Marches]);
     var attack = Selection.Attack;
-    Board.SetAttackPreview(State, attack);
+    Board.Markers.Preview(State, attack);
     (Hud.Turn.UnitsUnderWay, Hud.Turn.IsEnding, Hud.Turn.IsCatchingUp) = (Commander.UnitsUnderWay, Commander.IsEnding, Past.IsGoingOn);
     Hud.RefreshState(State, Selection.Tile, Selection.Hovered, attack, Selection.Reach, Selection.IsGround);
   }
@@ -331,13 +331,13 @@ public partial class MatchScreen : Node3D {
 
   private void HandleTileHovered(Vector2I? tile) {
     var isCovered = IsBoardCovered;
-    if (isCovered) Board.SetAttackPreview(State, null);
+    if (isCovered) Board.Markers.Preview(State, null);
     var hovered = !isCovered && tile is { } at && State.IsInside(at) ? tile : null;
     if (!Selection.Point(hovered)) return;
-    Board.SetHoveredTile(hovered);
+    Board.Markers.Hover(hovered);
     if (isCovered) return;
     var attack = Selection.Attack;
-    Board.SetAttackPreview(State, attack);
+    Board.Markers.Preview(State, attack);
     Hud.RefreshHover(State, Selection.Tile, hovered, attack, Selection.Reach);
   }
 

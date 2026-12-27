@@ -52,10 +52,7 @@ public class BuildingSiteTest(Node testScene) : TestClass(testScene) {
     finally { board.Free(); }
   }
 
-  private static int Moving(BoardRenderer board) {
-    var batches = (System.Collections.IDictionary)Field(Field(board, "_moving"), "_batches");
-    return batches.Values.Cast<object>().Sum(batch => (int)Field(batch, "Count"));
-  }
+  private static int Moving(BoardRenderer board) => board.Moving().Count;
   private static object Field(object of, string name) => of.GetType().GetField(name, ANY)!.GetValue(of)!;
 
   /// <summary>Lets the board go on until nothing moves, and tells how long it has taken.</summary>
@@ -70,12 +67,10 @@ public class BuildingSiteTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestABuildingGoesUpWithThreeBlows() => WithBoard(NewState(farms: 1), board => {
-    var (knocks, hammers) = (0, new List<float>());
-    var now = 0f;
-    board.OnKnock += _ => knocks++;
-    board.OnHammer += () => hammers.Add(now);
-    board.PutUp(_mill, BuildingType.Sawmill).ShouldBeFalse("That isn't what stands there");
-    board.PutUp(_mill, BuildingType.Windmill).ShouldBeTrue();
+    var (knocks, hammers, now) = (board.Listen(Noise.Knock), new List<float>(), 0f);
+    board.Heard += (noise, _) => { if (noise == Noise.Hammer) hammers.Add(now); };
+    board.Works.PutUp(_mill, BuildingType.Sawmill).ShouldBeFalse("That isn't what stands there");
+    board.Works.PutUp(_mill, BuildingType.Windmill).ShouldBeTrue();
     board.IsProcessing().ShouldBeTrue();
     var most = 0;
     var took = Finish(board, time => {
@@ -85,26 +80,25 @@ public class BuildingSiteTest(Node testScene) : TestClass(testScene) {
     took.ShouldBeInRange(1.2f, 2.2f);
     hammers.Count.ShouldBe(1, "One recording has all three blows in it");
     hammers[0].ShouldBeInRange(0.48f, 0.60f, "The mallet comes down when it's heard");
-    knocks.ShouldBe(5, "Four poles, and the scaffold in the end");
+    knocks.Count.ShouldBe(5, "Four poles, and the scaffold in the end");
     most.ShouldBeGreaterThan(10, "There is a scaffold around it");
     Moving(board).ShouldBe(0, "Somebody has cleaned up");
   });
 
   [Test]
   public void TestAWorkshopGrowsWithItsWork() {
-    foreach (var (farms, level) in ((int, int)[])[(1, 1), (2, 2), (3, 3)]) BoardRenderer.LevelAt(NewState(farms), _mill).ShouldBe(level);
+    foreach (var (farms, level) in ((int, int)[])[(1, 1), (2, 2), (3, 3)]) Buildings.LevelAt(NewState(farms), _mill).ShouldBe(level);
     WithBoard(NewState(farms: 3), board => {
-      var knocks = new List<float>();
-      board.OnKnock += knocks.Add;
-      board.Resize(_mill, before: 2);
+      var knocks = board.Listen(Noise.Knock);
+      board.Works.Resize(_mill, before: 2);
       Finish(board).ShouldBeInRange(0.5f, 1.5f);
-      board.Resize(_mill, before: 5);
+      board.Works.Resize(_mill, before: 5);
       Finish(board);
       knocks.Count.ShouldBe(2);
       knocks[0].ShouldBeGreaterThan(knocks[1], "It is quieter when it gets smaller");
       // Replays can be too fast to see anything of it.
       board.Pace = 16f;
-      board.PutUp(_mill, BuildingType.Windmill).ShouldBeFalse();
+      board.Works.PutUp(_mill, BuildingType.Windmill).ShouldBeFalse();
       board.IsProcessing().ShouldBeFalse();
     });
   }
@@ -113,26 +107,25 @@ public class BuildingSiteTest(Node testScene) : TestClass(testScene) {
   public void TestPeopleMoveInOneByOne() {
     var (before, now) = (new CityData { Owner = (int)ME, Level = 1, Capital = true }, new CityData { Owner = (int)ME, Level = 2, Population = 1, Capital = true });
     WithBoard(NewState(farms: 3, city: now), board => {
-      var (arrived, grown) = (new List<int>(), 0);
-      board.OnMovedIn += arrived.Add;
-      board.SendPeople(_home, _mill, before, now, () => grown++);
+      var (arrived, grown) = (board.Listen(Noise.MovedIn), 0);
+      board.Settlers.Send(_home, _mill, before, now, () => grown++);
       (arrived.Count, grown).ShouldBe((0, 0), "They are still on their way");
       for (var i = 0; i < 200 && arrived.Count < 3; i++) foreach (var tween in TestScene.GetTree().GetProcessedTweens()) tween.CustomStep(0.05);
       arrived.ShouldBe([0, 1, 2], "Two of them make it a city of level 2, and the third is the first of the next level");
       grown.ShouldBe(1);
 
-      board.SendPeople(_home, _mill, now, before, () => grown++);
+      board.Settlers.Send(_home, _mill, now, before, () => grown++);
       grown.ShouldBe(2, "When people leave there is nobody to wait for");
     });
-    (BoardRenderer.PeopleAt(1), BoardRenderer.PeopleAt(2), BoardRenderer.PeopleAt(3), BoardRenderer.PeopleAt(5)).ShouldBe((0, 2, 5, 14));
+    (Settlers.PeopleAt(1), Settlers.PeopleAt(2), Settlers.PeopleAt(3), Settlers.PeopleAt(5)).ShouldBe((0, 2, 5, 14));
   }
 
   [Test]
   public void TestTheNumberOfACityJumpsWhenItGoesUp() => WithBoard(NewState(farms: 3), board => {
-    var signs = (Node)Field(board, "_badges");
+    var signs = board.Badges;
     float Height() => signs.GetChildren().Where(sign => sign.GetType().Name == "CitySign").Max(sign => (float)Field(sign, "_jump"));
     Height().ShouldBe(0f);
-    board.CheerCity(_home);
+    board.Settlers.Cheer(_home);
     signs._Process(0.2);
     Height().ShouldBeGreaterThan(0.9f);
     // The sign is taken down and hung up again while it jumps, as with any change.
@@ -149,16 +142,16 @@ public class BuildingSiteTest(Node testScene) : TestClass(testScene) {
     var (before, now) = (new CityData { Owner = (int)ME, Level = 1, Capital = true }, new CityData { Owner = (int)ME, Level = 2, Capital = true });
     WithBoard(NewState(farms: 3, city: now), board => {
       var (effects, grown) = (board.GetNode("Effects"), 0);
-      board.SendPeople(_home, _mill, before, now, () => grown++);
-      board.SpawnFloatingText(_home, "+5", Colors.Gold);
-      board.SpawnBurst(_home, Colors.Gold);
+      board.Settlers.Send(_home, _mill, before, now, () => grown++);
+      board.Effects.Write(_home, "+5", Colors.Gold);
+      board.Effects.Burst(_home, Colors.Gold);
       effects.GetChildCount().ShouldBeGreaterThan(3);
-      board.Sweep();
+      board.Effects.Sweep();
       effects.GetChildCount().ShouldBe(0);
       for (var i = 0; i < 100; i++) foreach (var tween in TestScene.GetTree().GetProcessedTweens()) tween.CustomStep(0.05);
       (effects.GetChildCount(), grown).ShouldBe((0, 0));
       // What is written next begins afresh, although it may get the same label.
-      board.SpawnFloatingText(_home, "+3", Colors.Gold);
+      board.Effects.Write(_home, "+3", Colors.Gold);
       effects.GetChildren().OfType<Label3D>().Single().Text.ShouldBe("+3");
     });
   }
@@ -166,10 +159,10 @@ public class BuildingSiteTest(Node testScene) : TestClass(testScene) {
   /// <summary>Turns begin with a lot of temples and fungi that are larger than before, all at once.</summary>
   [Test]
   public void TestEverythingThatGrowsAtOnceIsLaidOnce() => WithBoard(NewState(farms: 3), board => {
-    bool IsWaiting() => (bool)Field(board, "_laysSoon");
+    bool IsWaiting() => board.Works.LaysSoon;
     IsWaiting().ShouldBeFalse();
-    board.Resize(_mill, before: 1);
-    foreach (var farm in _farms) board.PutUp(farm, BuildingType.Farm).ShouldBeTrue();
+    board.Works.Resize(_mill, before: 1);
+    foreach (var farm in _farms) board.Works.PutUp(farm, BuildingType.Farm).ShouldBeTrue();
     (IsWaiting(), Moving(board)).ShouldBe((true, 0), "Whoever opens a site doesn't lay the board");
     board._Process(STEP);
     (IsWaiting(), Moving(board) > 0).ShouldBe((false, true));
@@ -188,19 +181,17 @@ public class BuildingSiteTest(Node testScene) : TestClass(testScene) {
       Players = [.. state.Players], Tiles = [.. ((Vector2I[])[wood, crop, bay]).Select(at => new TileUpdate { Index = _grid.GridPositionToIndex(at), Tile = _grid[at].Raw, Overlay = (byte)(at == bay ? TileOverlay.Algae : TileOverlay.None) })]
     });
     WithBoard(state, board => {
-      var (sprouts, hammers) = (0, 0);
-      board.OnSprout += () => sprouts++;
-      board.OnHammer += () => hammers++;
-      board.Sprout(wood);
+      var (sprouts, hammers) = (board.Listen(Noise.Sprout), board.Listen(Noise.Hammer));
+      board.Works.Sprout(wood);
       board._Process(STEP);
       // Two thirds of a second are enough to see it, and too short to wait for it.
       Finish(board).ShouldBeInRange(0.4f, 0.8f);
-      board.Sprout(crop);
+      board.Works.Sprout(crop);
       Finish(board).ShouldBeInRange(0.4f, 0.8f);
-      board.PutUp(crop, BuildingType.Algae).ShouldBeFalse("Nothing swims there");
-      board.PutUp(bay, BuildingType.Algae).ShouldBeTrue();
+      board.Works.PutUp(crop, BuildingType.Algae).ShouldBeFalse("Nothing swims there");
+      board.Works.PutUp(bay, BuildingType.Algae).ShouldBeTrue();
       Finish(board).ShouldBeInRange(0.3f, 0.8f);
-      (sprouts, hammers).ShouldBe((3, 0), "Nobody needs a hammer for algae");
+      (sprouts.Count, hammers.Count).ShouldBe((3, 0), "Nobody needs a hammer for algae");
     });
   }
 
@@ -210,8 +201,7 @@ public class BuildingSiteTest(Node testScene) : TestClass(testScene) {
     var board = new BoardRenderer();
     TestScene.AddChild(board);
     try {
-      var notes = new List<int>();
-      board.OnBell += notes.Add;
+      var notes = board.Listen(Noise.Bell);
       board.RenderFull(state);
       board.IsProcessing().ShouldBeTrue("Nobody has seen them yet");
       Finish(board).ShouldBeInRange(1.5f, 3.5f);

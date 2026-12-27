@@ -118,13 +118,11 @@ public class RoomLightTest(Node testScene) : TestClass(testScene) {
   /// <summary>The light in the room turns all the time while it gets dark, and at every touch of the candle. The lighthouses don't blink because of that.</summary>
   [Test]
   public void TestTheLighthousesAreLitOnce() => WithRoom(new DateTime(2026, 12, 24, 12, 0, 0), light => {
-    const BindingFlags any = BindingFlags.NonPublic | BindingFlags.Instance;
     var board = new BoardRenderer();
     TestScene.AddChild(board);
     try {
-      var follow = typeof(BoardRenderer).GetMethod("LightTheLamps", any)!;
       int Fades() => TestScene.GetTree().GetProcessedTweens().Count;
-      void Turn() => follow.Invoke(board, null);
+      void Turn() => board.Buildings.LightTheLamps();
       var before = Fades();
       Turn();
       Fades().ShouldBe(before, "Nobody lights them by day");
