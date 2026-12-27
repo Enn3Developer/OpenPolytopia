@@ -8,6 +8,9 @@ using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
 using OpenPolytopia.Common.Network.Packets;
 
+/// <summary>How well the server can be reached: it answers, it takes its time, or there is no line at all.</summary>
+public enum LineState { Good, Slow, Gone }
+
 /// <summary>
 /// In-game interface. Only what is needed every turn stays on screen: the stars, whose turn it is and the button
 /// that ends it. Everything else shows up when a tile is selected or when it is asked for, one thing at a time.
@@ -37,6 +40,7 @@ public partial class GameHud : CanvasLayer {
   private bool _scoreboardDirty = true;
   private bool _confirmingEndTurn;
   private ulong _confirmEndTurnUntilMs;
+  private LineState _line;
   /// <summary>From when the bots can be told to hurry; never while it's the player's turn.</summary>
   private ulong _hurryFromMs = ulong.MaxValue;
   private bool _hasHurried;
@@ -53,6 +57,25 @@ public partial class GameHud : CanvasLayer {
   /// <summary>Whether several people are playing at this computer.</summary>
   public bool IsShared { get; set; }
 
+  /// <summary>Units that have been told what to do and are about to do it. Nobody has to worry about them any more.</summary>
+  public int UnitsUnderWay { get; set; }
+  /// <summary>Whether the player has passed the token on, and the server is about to hear of it.</summary>
+  public bool IsEndingTurn { get; set; }
+
+  /// <summary>How well the server can be reached. It can only be seen when something is wrong.</summary>
+  public LineState Line {
+    get => _line;
+    set {
+      if (value == _line) return;
+      _line = value;
+      EnsureBuilt();
+      _linePlaque.Visible = value == LineState.Slow;
+      RefreshTurnButtons();
+    }
+  }
+
+  private int UnactedUnits => _lastState is { IsMyTurn: true } state ? Math.Max(0, state.UnactedUnitCount - UnitsUnderWay) : 0;
+
   /// <summary>Shows that what happens on the board is not happening now. Meanwhile there is nothing to press.</summary>
   public void SetCatchingUp(bool on) {
     EnsureBuilt();
@@ -66,7 +89,8 @@ public partial class GameHud : CanvasLayer {
   /// <summary>The city whose gifts are on the table, if any.</summary>
   public Vector2I? OfferingCity => _built && _cityRewardOverlay.Visible ? _pendingRewardPos : null;
 
-  public event Action? OnEndTurnPressed;
+  /// <summary>The turn is over, as far as the player is concerned; and whether they are sure of it, although somebody could still do something.</summary>
+  public event Action<bool>? OnEndTurnPressed;
   /// <summary>The player doesn't want to see everything that they have missed.</summary>
   public event Action? OnSkipNewsPressed;
   /// <summary>The bots can play faster, as far as the player is concerned.</summary>
@@ -119,6 +143,7 @@ public partial class GameHud : CanvasLayer {
 
   public override void _Process(double delta) {
     FollowPointer();
+    if (_menuPanel.Visible && Time.GetTicksMsec() >= _measureAt) MeasureDistance();
     if (!_confirmingEndTurn || Time.GetTicksMsec() < _confirmEndTurnUntilMs) return;
 
     _confirmingEndTurn = false;
@@ -145,7 +170,7 @@ public partial class GameHud : CanvasLayer {
     RefreshTopRow(state);
     ShowSelection(state, selectedTile, ground);
     ShowHover(state, selectedTile, hoveredTile, hoveredAttack, reachableTiles);
-    if (state.IsSpectator || !state.IsMyTurn || state.UnactedUnitCount == 0) _confirmingEndTurn = false;
+    if (state.IsSpectator || UnactedUnits == 0) _confirmingEndTurn = false;
     RefreshTurnButtons();
 
     _scoreboardDirty = true;
@@ -455,16 +480,22 @@ public partial class GameHud : CanvasLayer {
       RefreshTurnButtons();
       return;
     }
-    if (_lastState is { IsMyTurn: true, UnactedUnitCount: > 0 } && !_confirmingEndTurn) {
-      _confirmingEndTurn = true;
-      _confirmEndTurnUntilMs = Time.GetTicksMsec() + END_TURN_CONFIRM_MS;
-      RefreshTurnButtons();
+    if (UnactedUnits > 0 && !_confirmingEndTurn) {
+      AskToEndTurn();
       return;
     }
 
+    var isSure = _confirmingEndTurn;
     _confirmingEndTurn = false;
     RefreshTurnButtons();
-    OnEndTurnPressed?.Invoke();
+    OnEndTurnPressed?.Invoke(isSure);
+  }
+
+  /// <summary>Somebody could still do something: one more click, and the turn is over anyway.</summary>
+  public void AskToEndTurn() {
+    _confirmingEndTurn = true;
+    _confirmEndTurnUntilMs = Time.GetTicksMsec() + END_TURN_CONFIRM_MS;
+    RefreshTurnButtons();
   }
 
   /// <summary>
@@ -479,25 +510,27 @@ public partial class GameHud : CanvasLayer {
   private void RefreshTurnButtons() {
     var state = _lastState;
     var playing = state is { IsSpectator: false, Over: false };
-    var unacted = state is { IsMyTurn: true } ? state.UnactedUnitCount : 0;
+    var (unacted, isGone) = (UnactedUnits, playing && Line == LineState.Gone);
     if (state is { IsMyTurn: true }) (_hurryFromMs, _hasHurried) = (ulong.MaxValue, false);
     else if (_hurryFromMs == ulong.MaxValue) {
       _hurryFromMs = Time.GetTicksMsec() + HURRY_DELAY_MS;
       if (IsInsideTree()) GetTree().CreateTimer(HURRY_DELAY_MS / 1000.0).Timeout += () => { if (IsInstanceValid(this)) RefreshTurnButtons(); };
     }
-    _nextUnitButton.Visible = playing && unacted > 0 && !_awayPlaque.Visible;
+    _nextUnitButton.Visible = playing && unacted > 0 && !_awayPlaque.Visible && !IsEndingTurn;
     _nextUnitButton.Text = unacted > 0 ? $"Next Unit ({unacted})" : "Next Unit";
     _nextUnitButton.Disabled = unacted == 0;
 
     var (skipping, hurrying) = (_awayPlaque.Visible, CanHurry);
     _endTurnButton.Visible = state is not { IsSpectator: true };
-    _endTurnButton.Disabled = !skipping && !hurrying && (!playing || !state!.IsMyTurn);
+    _endTurnButton.Disabled = !skipping && !hurrying && (!playing || !state!.IsMyTurn || IsEndingTurn || isGone);
     _endTurnButton.MouseDefaultCursorShape = _endTurnButton.Disabled ? Control.CursorShape.Arrow : Control.CursorShape.PointingHand;
     (_endTurnButton.Text, _endTurnButton.ThemeTypeVariation) = state switch {
       _ when skipping => ("Skip", "TurnButton"),
       _ when hurrying => ("Hurry Up", "TurnButton"),
       { Over: true } => ("Game Over", "TurnButton"),
+      _ when isGone => ("Rejoining the table...", "TurnButton"),
       { IsMyTurn: false, IsSpectator: false } => ("Waiting...", "TurnButton"),
+      _ when IsEndingTurn => ("Waiting...", "TurnButton"),
       _ when _confirmingEndTurn => ("Confirm End?", "TurnConfirmButton"),
       _ => ("End Turn", playing && unacted == 0 ? "TurnReadyButton" : "TurnButton"),
     };

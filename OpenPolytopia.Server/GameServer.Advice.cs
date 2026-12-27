@@ -1,5 +1,6 @@
 namespace OpenPolytopia.Server;
 
+using System.Collections.Concurrent;
 using OpenPolytopia.Common.Network;
 using OpenPolytopia.Common.Network.Packets;
 
@@ -11,7 +12,7 @@ public partial class GameServer {
   private const byte ADVISER_LEVEL = 3;
   private static readonly TimeSpan BETWEEN_ADVICES = TimeSpan.FromSeconds(0.8);
 
-  private readonly Dictionary<uint, DateTimeOffset> _advised = [];
+  private readonly ConcurrentDictionary<uint, DateTimeOffset> _advised = new();
 
   private void ManageAskAdvice(NetworkConnection c, AskAdvicePacket p) {
     // Everybody has to do the match of the day with their own head.

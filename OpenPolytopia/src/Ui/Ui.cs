@@ -292,6 +292,12 @@ internal static class Ui {
     return button;
   }
 
+  /// <summary>Once is enough: until somebody lays it out again there is nothing more to press.</summary>
+  public static Button OnlyOnce(this Button button) {
+    button.Pressed += () => button.Disabled = true;
+    return button;
+  }
+
   /// <summary>Button with a miniature instead of a flat icon.</summary>
   public static Button TokenButton(string text, string variation, string token, int size, Action? pressed = null, string? tooltip = null, Color? color = null) {
     var button = Button(text, variation, pressed, tooltip: tooltip);

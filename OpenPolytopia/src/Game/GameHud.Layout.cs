@@ -30,7 +30,7 @@ public partial class GameHud {
   private Label _roundLabel = null!;
   private Label _clockLabel = null!;
   private Control _overdueRow = null!;
-  private Control _awayPlaque = null!;
+  private Control _awayPlaque = null!, _linePlaque = null!;
   private PanelContainer _unreadBadge = null!;
   private Label _unreadLabel = null!;
   private Button _nextUnitButton = null!;
@@ -78,6 +78,8 @@ public partial class GameHud {
   private SettingsWindow _settings = null!;
   private WorkbenchWindow? _workbench;
   private Button _setButton = null!;
+  private Label _distance = null!;
+  private ulong _measureAt;
   private Control _keyNews = null!;
   private readonly List<(Label Hint, Shortcut Shortcut)> _keyHints = [];
   private Question _question = null!;
@@ -204,8 +206,10 @@ public partial class GameHud {
     _leaveSpectateButton.Visible = false;
     _awayPlaque = Ui.Panel("Plaque", Ui.Row(10, Ui.Token("hourglass", 32f), Ui.Text("While you were away", "OnWoodStrong")));
     _awayPlaque.Visible = false;
-    var turn = Ui.Column(12, _awayPlaque, _nextUnitButton, _endTurnButton, _leaveSpectateButton);
-    foreach (var button in (Control[])[_awayPlaque, _nextUnitButton, _endTurnButton, _leaveSpectateButton]) button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
+    _linePlaque = Ui.Panel("Plaque", Ui.Row(10, Ui.Token("hourglass", 32f), Ui.Text("Nothing lost, just a wait", "OnWoodStrong")));
+    _linePlaque.Visible = false;
+    var turn = Ui.Column(12, _awayPlaque, _linePlaque, _nextUnitButton, _endTurnButton, _leaveSpectateButton);
+    foreach (var button in (Control[])[_awayPlaque, _linePlaque, _nextUnitButton, _endTurnButton, _leaveSpectateButton]) button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
     Pin(turn, Control.LayoutPreset.BottomRight);
   }
 
@@ -282,8 +286,9 @@ public partial class GameHud {
     _lobbyButton = MenuRow(Ui.Button("Lobby", "RowButton", () => OnBackToLobbyPressed?.Invoke()), "door");
     _resignButton = MenuRow(Ui.Button("Resign", "RowButton", AskResign), "flag");
 
+    _distance = Ui.Text("", "Caption", UiTheme.InkFaint, HorizontalAlignment.Right);
     _menuPanel = Ui.Panel("", Ui.Column(0,
-      _playersToggle, _monumentsToggle, _chatToggle, _mapToggle, _logToggle, capital, picture, Ui.Rule(), rulebook, _setButton, settings, _lobbyButton, _resignButton));
+      _playersToggle, _monumentsToggle, _chatToggle, _mapToggle, _logToggle, capital, picture, Ui.Rule(), rulebook, _setButton, settings, _lobbyButton, _resignButton, Ui.Margin(0, 6, 14, 2, _distance)));
     _menuPanel.CustomMinimumSize = new Vector2(290f, 0f);
     _menuPanel.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
     _menuPanel.Visible = false;
@@ -294,9 +299,18 @@ public partial class GameHud {
 
   /// <summary>Tells which keys do the same as the menu, and what the player paints with: both may have changed since it was open.</summary>
   private void FreshenMenu() {
+    MeasureDistance();
     _setButton.Icon = WorkbenchWindow.Sign;
     _keyNews.Visible = WorkbenchWindow.HasNews(NetworkNode.Instance?.Medals);
     foreach (var (hint, shortcut) in _keyHints) hint.Text = Shortcuts.NameOf(shortcut);
+  }
+
+  /// <summary>How far away the server is, for whoever wonders why things take their time. At home it's in the same room.</summary>
+  private void MeasureDistance() {
+    _measureAt = Time.GetTicksMsec() + 1000;
+    var (network, distance) = (NetworkNode.Instance, NetworkNode.Instance?.RoundTrip);
+    _distance.Visible = distance != null && !network!.AtHome;
+    if (distance is { } there) _distance.Text = $"{network!.Server.Host}, {there.TotalMilliseconds:F0} ms";
   }
 
   private Button MenuRow(Button row, string token, Shortcut? key = null) {

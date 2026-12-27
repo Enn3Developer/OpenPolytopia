@@ -40,7 +40,7 @@ public partial class PolyGame {
   private void Tell(IPacket news, bool isQuiet) {
     if (!_handlers.TryGetValue(news.GetType(), out var handler)) return;
     if (!isQuiet) SoundManager.Instance?.Hear(news);
-    handler(news);
+    TellAnswer(news, handler);
   }
 
   /// <summary>Opens a match where the player left it, and goes on from there.</summary>
@@ -91,6 +91,7 @@ public partial class PolyGame {
     _untold = null;
     _hud.SetCatchingUp(false);
     RecomputeSelectionAndRefresh();
+    EndTheTurnAfterAll();
     if (_state.IsMyTurn && _state.FindMyCapital() is { } home) OfferReward(home);
     MaybePassTheComputer();
   }

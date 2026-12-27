@@ -56,7 +56,7 @@ public partial class Lobby {
       var owner = table.Players.FirstOrDefault(other => other != player && (!other.IsBot || player.IsBot) && Paints.AreAlike(other.Paint, paint));
       var pot = Ui.Button("", player.Paint == paint ? "CardPrimaryButton" : "CardButton", () => {
         _pots.Visible = false;
-        if (player.Paint != paint) _network.SetPaint(table.Id, player.PlayerId, paint);
+        if (player.Paint != paint) AsHost(() => _network.SetPaint(table.Id, player.PlayerId, paint));
       });
       (pot.CustomMinimumSize, pot.Disabled) = (new Vector2(POT + 26f, POT + 14f), owner != null);
       pot.TooltipText = owner == null ? Paints.All[paint].Name : owner.Paint == paint ? $"{owner.Name} has it" : $"Too much like the one of {owner.Name}";

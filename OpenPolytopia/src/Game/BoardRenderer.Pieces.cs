@@ -72,14 +72,18 @@ public partial class BoardRenderer {
   private void SyncPieces(ClientGameState state, bool animateArrivals) {
     _fallen.Clear();
     _onTheWay.Clear();
+    _heights.Clear();
     _goneScratch.Clear();
     foreach (var (pos, piece) in _pieces) {
       var troop = state.IsInside(pos) ? state.Troops[pos] : default;
       if (!troop.IsValid() || !IsShown(state, pos) || troop.Player != piece.Look.Player || troop.Type != piece.Look.Type) _goneScratch.Add(pos);
     }
     foreach (var pos in _goneScratch) {
-      _fallen[pos] = _pieces[pos].Look;
-      if (_pieces[pos].Journey is { } journey) _onTheWay[pos] = journey;
+      var gone = _pieces[pos];
+      // Whoever knew where to go was already looking there.
+      _fallen[pos] = _sent.ContainsKey(pos) && IsInstanceValid(gone.Root) ? gone.Look with { Yaw = gone.Pivot.Rotation.Y } : gone.Look;
+      if (IsInstanceValid(gone.Root)) _heights[pos] = gone.Figure.Position.Y;
+      if (gone.Journey is { } journey) _onTheWay[pos] = journey;
       RemovePiece(pos);
     }
     foreach (var (index, _) in state.Troops.Troops()) PutPiece(state, index, animateArrivals, wasThere: false);
@@ -97,12 +101,16 @@ public partial class BoardRenderer {
     var look = Look(state, pos, troop);
     var before = _pieces.TryGetValue(pos, out var current) && IsInstanceValid(current.Root) ? current : null;
     if (before?.Look == look) return;
-    var yaw = before?.Pivot.Rotation.Y ?? look.Yaw;
+    var (yaw, height) = (before?.Pivot.Rotation.Y ?? look.Yaw, before?.Figure.Position.Y ?? 0f);
     RemovePiece(pos);
     PlacePiece(state, pos, troop, look, animate && before?.Look.Player == look.Player ? before.Dial?.Health ?? 1f : null);
     if (_diving.TryGetValue(index, out var dive)) Carry(pos, dive);
     if (!animate) return;
     if (before != null) {
+      if (height > 0.01f && !_diving.ContainsKey(index)) {
+        Hold(_pieces[pos], height);
+        Raise(_pieces[pos], HeightOf(pos));
+      }
       // Whoever hasn't got there yet goes on from where they are, however they look now.
       if (before.Journey is { } journey && (before.Look.Player, before.Look.Type, before.Look.Place) == (look.Player, look.Type, look.Place)) Go(_pieces[pos], journey);
       else Turn(_pieces[pos], yaw);
@@ -211,8 +219,10 @@ public partial class BoardRenderer {
   }
 
   /// <summary>Turns a piece from where it looked to where it looks now, the shorter way round.</summary>
-  private void Turn(Piece piece, float from) {
-    var (pivot, to) = (piece.Pivot, piece.Look.Yaw);
+  private void Turn(Piece piece, float from) => Turn(piece, from, piece.Look.Yaw);
+
+  private void Turn(Piece piece, float from, float to) {
+    var pivot = piece.Pivot;
     if (Mathf.Abs(Mathf.AngleDifference(from, to)) < 0.01f) return;
     pivot.Rotation = new Vector3(0f, from, 0f);
     Animate(pivot).TweenMethod(Callable.From<float>(t => pivot.Rotation = new Vector3(0f, Mathf.LerpAngle(from, to, t), 0f)), 0f, 1f, TURN_TIME)
@@ -229,9 +239,10 @@ public partial class BoardRenderer {
 
   /// <summary>The selected piece of the player is held a little above the board, as if between two fingers.</summary>
   private void LiftPiece(Vector2I? tile) {
-    if (_pickedUp is { } before && before != tile && _pieces.TryGetValue(before, out var old)) Raise(old, 0f);
+    var before = _pickedUp;
     _pickedUp = tile;
-    if (tile is { } pos && _pieces.TryGetValue(pos, out var piece) && piece.Look.Player == _lastState?.MyPlayerId) Raise(piece, PICKED_UP);
+    if (before is { } last && last != tile && _pieces.TryGetValue(last, out var old)) Raise(old, HeightOf(last));
+    if (tile is { } pos && _pieces.TryGetValue(pos, out var piece) && piece.Look.Player == _lastState?.MyPlayerId) Raise(piece, HeightOf(pos));
   }
 
   /// <summary>
@@ -273,11 +284,11 @@ public partial class BoardRenderer {
     }
   }
 
-  private void Raise(Piece piece, float height) {
+  private void Raise(Piece piece, float height, float time = 0.14f, Tween.TransitionType way = Tween.TransitionType.Back) {
     if (!IsInstanceValid(piece.Figure) || Mathf.IsEqualApprox(piece.Figure.Position.Y, height)) return;
     var tween = Animate(piece.Figure).SetParallel();
-    tween.TweenProperty(piece.Figure, "position:y", height, 0.14f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
-    if (piece.Dial is { } dial) tween.TweenProperty(dial.Node, "position:y", height, 0.14f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+    tween.TweenProperty(piece.Figure, "position:y", height, time).SetTrans(way).SetEase(Tween.EaseType.Out);
+    if (piece.Dial is { } dial) tween.TweenProperty(dial.Node, "position:y", height, time).SetTrans(way).SetEase(Tween.EaseType.Out);
   }
 
   private float PieceTop(ClientGameState state, Vector2I pos) {

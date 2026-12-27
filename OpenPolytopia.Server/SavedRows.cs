@@ -4,12 +4,15 @@ namespace OpenPolytopia.Server;
 /// Things that have a row of their own in the database. Whoever takes one by its id may be about to change it: when the
 /// time comes to save, the ones that were taken are compared with their rows, and nobody looks at the others. So
 /// <see cref="Values"/> is only for reading.
+/// <para>All of that is for whoever is alone. While many are busy, each with one of them, <see cref="Look"/>, <see cref="RowOf"/> and what
+/// commits or undoes a single one are the only things that they may touch.</para>
 /// </summary>
 public sealed class SavedRows<T> where T : class {
   private readonly Dictionary<ulong, T> _items = [];
   /// <summary>What the database says about each of them.</summary>
   private readonly Dictionary<ulong, string> _rows = [];
   private readonly HashSet<ulong> _taken = [];
+  private readonly Lock _lock = new();
 
   public IReadOnlyCollection<T> Values => _items.Values;
   public bool Contains(ulong id) => _items.ContainsKey(id);
@@ -26,7 +29,36 @@ public sealed class SavedRows<T> where T : class {
   /// <summary>
   /// Looks at one without taking it, for those who have no business with it: whatever goes wrong then, <see cref="Undo"/> leaves it alone.
   /// </summary>
-  public T? Look(ulong id) => _items.GetValueOrDefault(id);
+  public T? Look(ulong id) {
+    lock (_lock) return _items.GetValueOrDefault(id);
+  }
+
+  /// <summary>What the database says about one of them.</summary>
+  public string? RowOf(ulong id) {
+    lock (_lock) return _rows.GetValueOrDefault(id);
+  }
+
+  /// <summary>Now the database knows about this one. Without a row there is nothing more to say about it, and it goes away.</summary>
+  public void Commit(ulong id, string? row) {
+    lock (_lock) {
+      if (row != null) {
+        _rows[id] = row;
+        return;
+      }
+      _rows.Remove(id);
+      _items.Remove(id);
+    }
+  }
+
+  /// <summary>Puts a single one back as the database has it.</summary>
+  public T? Undo(ulong id, Func<string, T> read) {
+    var item = RowOf(id) is { } row ? read(row) : null;
+    lock (_lock) {
+      if (item == null) _items.Remove(id);
+      else _items[id] = item;
+    }
+    return item;
+  }
 
   /// <summary>Takes all the ones that are like that.</summary>
   public List<T> Take(Func<T, bool> isOne) {
