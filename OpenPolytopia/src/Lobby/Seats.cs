@@ -152,7 +152,7 @@ internal sealed partial class Seats : HFlowContainer {
       if (_mine.IsMe(player)) _session.SetTeam(table.Id, next);
       else _mine.ChangeSeat(player, seat => seat.TeamId = next);
     });
-    var color = player.TeamId == 0 ? UiTheme.PaperEdge : TechCatalog.TeamColor(player.TeamId).Darkened(0.12f);
+    var color = player.TeamId == 0 ? UiTheme.PaperEdge : Palette.OfTeam(player.TeamId).Darkened(0.12f);
     foreach (var state in (string[])["normal", "hover", "pressed", "disabled"]) sign.AddThemeStyleboxOverride(state, UiTheme.Sign(state == "hover" ? color.Lightened(0.12f) : color));
     foreach (var state in (string[])["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color"]) sign.AddThemeColorOverride(state, Colors.White);
     (sign.Disabled, sign.CustomMinimumSize) = (!canChange, new Vector2(86f, 28f));

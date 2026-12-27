@@ -51,9 +51,9 @@ public partial class MatchScreen {
     HearNow<SatDownPacket>(_ => IsPassing = true);
     HearNow<MatchReplayPacket>(replay => {
       if (replay.Result == GameActionResult.Ok) _replay.Open(replay);
-      else Hud.ShowToast($"Replay unavailable: {TechCatalog.ActionResultMessage(replay.Result)}", UiTheme.Danger);
+      else Hud.ShowToast($"Replay unavailable: {ActionWords.WhyNot(replay.Result)}", UiTheme.Danger);
     });
-    HearNow<MembershipResultPacket>(answer => { if (answer.Result != GameActionResult.Ok) Hud.ShowToast(TechCatalog.ActionResultMessage(answer.Result), UiTheme.Danger); });
+    HearNow<MembershipResultPacket>(answer => { if (answer.Result != GameActionResult.Ok) Hud.ShowToast(ActionWords.WhyNot(answer.Result), UiTheme.Danger); });
     _ears.On<EndingPacket>(Hud.ShowEnding);
     _ears.On<DailyPacket>(today => { if (_isTodaysEnd) Hud.Ending.Tell(today, _session.AtHome); });
     _ears.On<YourTurnPacket>(OnCalled);
@@ -149,7 +149,7 @@ public partial class MatchScreen {
   /// <summary>How everything is, because somebody has asked, or because the line was gone.</summary>
   private void OnState(GameStatePacket now) {
     if (now.Result != GameActionResult.Ok) {
-      Hud.ShowToast(TechCatalog.ActionResultMessage(now.Result), UiTheme.Danger);
+      Hud.ShowToast(ActionWords.WhyNot(now.Result), UiTheme.Danger);
       return;
     }
     // Everything about the match starts over, in the eyes of who is there now. The lid stays until it's ready.
@@ -190,7 +190,7 @@ public partial class MatchScreen {
   internal void OnCityRenamed(CityRenamedPacket city) {
     if (!State.IsInside(city.Position)) return;
     if (city.Result != GameActionResult.Ok) {
-      Hud.ShowToast(TechCatalog.ActionResultMessage(city.Result), UiTheme.Danger);
+      Hud.ShowToast(ActionWords.WhyNot(city.Result), UiTheme.Danger);
       return;
     }
     var before = State.CityNameAt(city.Position);

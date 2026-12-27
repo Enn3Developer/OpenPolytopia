@@ -105,7 +105,7 @@ internal sealed class Endings(BoardRenderer board) : BoardPart(board) {
     Act.Rain(root => new Confetti(root, Models, Materials.Scenery, Board.Room.Direction, ViewOfTheTable(), Sight.HeightAt, colors));
 
   /// <summary>A new year is not of one player more than of another.</summary>
-  public void TossForEverybody() => Toss(TechCatalog.SeatColor(1), TechCatalog.SeatColor(2), TechCatalog.SeatColor(3), TechCatalog.SeatColor(4), UiTheme.BrassLight, UiTheme.Cream);
+  public void TossForEverybody() => Toss(Palette.OfSeat(1), Palette.OfSeat(2), Palette.OfSeat(3), Palette.OfSeat(4), UiTheme.BrassLight, UiTheme.Cream);
 
   /// <summary>What can be seen of the table now: its middle, and how far it goes to the right and up from there.</summary>
   private (Vector3 Middle, Vector3 Right, Vector3 Up) ViewOfTheTable() {

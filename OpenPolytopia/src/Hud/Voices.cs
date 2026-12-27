@@ -65,7 +65,7 @@ internal sealed partial class Voices : VBoxContainer {
       RemoveChild(oldest);
       oldest.QueueFree();
     }
-    var color = TechCatalog.ColorOf(player.PlayerId, player.Paint);
+    var color = Palette.Of(player.PlayerId, player.Paint);
     return (new Medallion(HEAD, color, PortraitStudio.Head(Edition.Of(player), color)) { SizeFlagsVertical = SizeFlags.ShrinkCenter }, color);
   }
 

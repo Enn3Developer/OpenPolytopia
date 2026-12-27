@@ -108,7 +108,7 @@ internal sealed partial class TribePicker : Dialog {
 
     var disc = owner != null ? UiTheme.PaperEdge : _color;
     var medallion = new Medallion(HEAD, disc, PortraitStudio.Head(new Edition(tribe, _kit), _color)).Centered();
-    var content = Ui.Column(1, medallion, Ui.Text(TechCatalog.TribeName(tribe), "CardName", align: HorizontalAlignment.Center));
+    var content = Ui.Column(1, medallion, Ui.Text(TribeWords.NameOf(tribe), "CardName", align: HorizontalAlignment.Center));
     if (owner != null) content.Modulate = new Color(1f, 1f, 1f, 0.5f);
     // The name stands on the line that is printed around the card, not across it.
     card.Cover(content).OffsetTop = 7f;
@@ -123,14 +123,14 @@ internal sealed partial class TribePicker : Dialog {
 
   private void Describe(TribeType tribe) {
     (_portrait.Disc, _portrait.Portrait) = (_color, PortraitStudio.Head(new Edition(tribe, _kit), _color));
-    _name.Text = TechCatalog.TribeName(tribe);
-    _story.Text = TechCatalog.TribeStory(tribe);
+    _name.Text = TribeWords.NameOf(tribe);
+    _story.Text = TribeWords.StoryOf(tribe);
     if (_tribes[tribe] is { } data) {
       var first = data.StartingTech ?? data.StartingBranch?.ToString().ToLowerInvariant();
       var tech = data.TechOverrides?.FirstOrDefault(o => o.Replaces == first)?.Id ?? first;
-      var unit = TechCatalog.TroopDisplayName(data.StartingUnit);
+      var unit = UnitWords.NameOf(data.StartingUnit);
       unit = $"{(unit[0] is 'A' or 'E' or 'I' or 'O' or 'U' ? "an" : "a")} {unit}";
-      _start.Text = tech != null ? $"Starts with {TechCatalog.TechDisplayName(tech)}, {unit} and {data.StartingStars} coins"
+      _start.Text = tech != null ? $"Starts with {TechWords.NameOf(tech)}, {unit} and {data.StartingStars} coins"
         : data.StartingLevel > 1 ? $"Starts with {unit}, {data.StartingStars} coins and a capital of level {data.StartingLevel}, but without technologies"
         : $"Starts with {unit} and {data.StartingStars} coins, but without technologies";
     }
@@ -150,7 +150,7 @@ internal sealed partial class TribePicker : Dialog {
 
   private TextureRect Unit(TroopType type, TribeType tribe, float size) {
     var picture = Ui.Picture(PortraitStudio.Unit(type, new Edition(tribe, _kit), _color), size, size);
-    (picture.MouseFilter, picture.TooltipText) = (MouseFilterEnum.Pass, TechCatalog.TroopDisplayName(type));
+    (picture.MouseFilter, picture.TooltipText) = (MouseFilterEnum.Pass, UnitWords.NameOf(type));
     return picture;
   }
 }

@@ -54,7 +54,7 @@ internal sealed partial class WorkbenchWindow {
     var shelf = Shelf(BOXES_IN_A_ROW, 5);
     _places.Clear();
     foreach (var tribe in Enum.GetValues<TribeType>()) {
-      var button = Thing(TechCatalog.TribeName(tribe), new Vector2(HEAD + 2f, HEAD + 6f), () => HeadOf(tribe), HEAD - 8f, () => _picked == tribe, () => {
+      var button = Thing(TribeWords.NameOf(tribe), new Vector2(HEAD + 2f, HEAD + 6f), () => HeadOf(tribe), HEAD - 8f, () => _picked == tribe, () => {
         // Nobody walks away from a box in the middle of it.
         if (!_isOpening) Pick(tribe);
       });
@@ -97,8 +97,8 @@ internal sealed partial class WorkbenchWindow {
 
   private Control RiddleOf(TribeType tribe, bool hasKey) {
     var riddle = Paper($"\u201C{EditionCatalog.Of(tribe).Riddle}\u201D", 20);
-    var name = Ui.Text(TechCatalog.TribeName(tribe), "Title", align: HorizontalAlignment.Center);
-    if (!hasKey) return Around(Ui.Column(10, name, riddle, Paper($"The key turns up in a match as the {TechCatalog.TribeName(tribe)}.", 15, "Caption")));
+    var name = Ui.Text(TribeWords.NameOf(tribe), "Title", align: HorizontalAlignment.Center);
+    if (!hasKey) return Around(Ui.Column(10, name, riddle, Paper($"The key turns up in a match as the {TribeWords.NameOf(tribe)}.", 15, "Caption")));
     var open = Ui.Button("Turn the key", "PrimaryButton", TurnTheKey);
     open.CustomMinimumSize = new Vector2(190f, 48f);
     open.Disabled = _isOpening;

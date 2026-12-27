@@ -84,7 +84,7 @@ internal static class Ui {
   public static Texture2D PieceOf(string name) {
     var seed = 7u;
     foreach (var letter in name.ToLowerInvariant()) seed = unchecked((seed * 31) + letter);
-    return PortraitStudio.Token(_pieces[seed % _pieces.Length], TechCatalog.SeatColor(1 + (seed / (uint)_pieces.Length % 8)));
+    return PortraitStudio.Token(_pieces[seed % _pieces.Length], Palette.OfSeat(1 + (seed / (uint)_pieces.Length % 8)));
   }
 
   /// <summary>Miniature followed by a number.</summary>

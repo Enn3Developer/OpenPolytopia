@@ -27,7 +27,7 @@ public static class MySet {
   /// <summary>Whether they have ever painted anything.</summary>
   public static bool IsPainted => Set.ChangedAt > 0;
   /// <summary>The paint of the pieces where there is no match that says something else.</summary>
-  public static Color Color => Kit.Paint > 0 ? TechCatalog.PaintColor(Kit.Paint) : TechCatalog.SeatColor(1);
+  public static Color Color => Kit.Paint > 0 ? Palette.OfPaint(Kit.Paint) : Palette.OfSeat(1);
 
   private static (Kit Kit, long ChangedAt) Set => _set ??= Load(_owner ?? OwnerOf(Profiles.All.FirstOrDefault())) ?? default;
 

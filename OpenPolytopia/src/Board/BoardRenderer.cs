@@ -169,7 +169,7 @@ public partial class BoardRenderer : Node3D {
   public void ShowLabels(bool isShown) => Badges.Visible = isShown;
 
   /// <summary>The paint of somebody in the match on the table.</summary>
-  internal Color ColorOf(uint player) => State?.ColorOf(player) ?? TechCatalog.SeatColor(player);
+  internal Color ColorOf(uint player) => State?.ColorOf(player) ?? Palette.OfSeat(player);
 
   internal void Make(Noise noise, float value = 0f) => Heard?.Invoke(noise, value);
 

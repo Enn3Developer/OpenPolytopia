@@ -22,12 +22,12 @@ internal sealed partial class Gazette : Dialog {
   private readonly record struct Story(Func<Texture2D> Picture, string Title, string Words);
 
   private static readonly Story[] _stories = [
-    new(() => PortraitStudio.Model("table/paint_pot", TechCatalog.PaintColor(2), 45f, -28f), "Paint finally dry", "Twenty pots, thirty-two symbols and eight kinds of wood are on the workbench. Press Paint your set, and hang your own crest over your capital."),
+    new(() => PortraitStudio.Model("table/paint_pot", Palette.OfPaint(2), 45f, -28f), "Paint finally dry", "Twenty pots, thirty-two symbols and eight kinds of wood are on the workbench. Press Paint your set, and hang your own crest over your capital."),
     new(() => PortraitStudio.Model("table/cat_head_awake", SleepingCat.ColorOf(Cat.Ginger), 45f, -8f), "Cat found on table", "It has no opinion about your strategy. The cloth below it, the drink and the plant are yours to choose now. So is the cat."),
-    new(() => PortraitStudio.Model("table/gramophone", TechCatalog.PaintColor(1), 60f, -16f), "All tribes buy instruments", "Sixteen new tunes, one for each of them, and yours is played first. Touch the gramophone to hear somebody else's."),
+    new(() => PortraitStudio.Model("table/gramophone", Palette.OfPaint(1), 60f, -16f), "All tribes buy instruments", "Sixteen new tunes, one for each of them, and yours is played first. Touch the gramophone to hear somebody else's."),
     new(() => PortraitStudio.Token("door"), "Every house has its rules", "Slow mornings, full pockets, crown jewels: whoever sets the table deals six new cards. Medals are only for matches by the book."),
-    new(() => Portraits.Building(BuildingType.Windmill, TribeType.Bardur, TechCatalog.PaintColor(3), 4), "Building boom explained", "Mills, markets and temples get larger the more they have to do, behind a real scaffold. New people walk into town one by one."),
-    new(() => Portraits.Building(BuildingType.Lighthouse, TribeType.Imperius, TechCatalog.PaintColor(1)), "Lighthouse on solid ground", "All four corners have a tile of their own, and whoever finds one adds a floor in their color. At night they do what lighthouses do."),
+    new(() => Portraits.Building(BuildingType.Windmill, TribeType.Bardur, Palette.OfPaint(3), 4), "Building boom explained", "Mills, markets and temples get larger the more they have to do, behind a real scaffold. New people walk into town one by one."),
+    new(() => Portraits.Building(BuildingType.Lighthouse, TribeType.Imperius, Palette.OfPaint(1)), "Lighthouse on solid ground", "All four corners have a tile of their own, and whoever finds one adds a floor in their color. At night they do what lighthouses do."),
   ];
 
   private static readonly string[] _classifieds = [
@@ -79,7 +79,7 @@ internal sealed partial class Gazette : Dialog {
       Ui.Text("It's all yours now", "Title").Sized(30),
       Ui.Paragraph("For years everybody has played with somebody else's pieces. That's over: paint them, carve a crest for them, choose what they stand on and what they do when you win. Give your cities names that you can pronounce. Lay the table the way you like it, and put on your own music. The pieces have been asked for a comment, and did a somersault.").Sized(16)).Grow();
     words.Alignment = BoxContainer.AlignmentMode.Center;
-    return Ui.Row(22, Print(Crests.Picture(new Kit { Shape = CrestShape.Shield, Pattern = CrestPattern.Quarters, SecondPaint = 18, Symbol = CrestSymbol.Fox, Ink = 17 }, TechCatalog.PaintColor(2)), 158f, 62f), words);
+    return Ui.Row(22, Print(Crests.Picture(new Kit { Shape = CrestShape.Shield, Pattern = CrestPattern.Quarters, SecondPaint = 18, Symbol = CrestSymbol.Fox, Ink = 17 }, Palette.OfPaint(2)), 158f, 62f), words);
   }
 
   private static Control Piece(Story story) {

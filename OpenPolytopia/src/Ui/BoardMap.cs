@@ -47,8 +47,8 @@ public abstract partial class BoardMap : Control {
     TileKind.Ocean => _ocean,
     TileKind.Water => _water,
     TileKind.Mountain => _mountain,
-    TileKind.Forest => TechCatalog.BiomeForestColor(biome ?? TribeType.Imperius),
-    _ => TechCatalog.BiomeGroundColor(biome ?? TribeType.Imperius),
+    TileKind.Forest => Palette.ForestOf(biome ?? TribeType.Imperius),
+    _ => Palette.GroundOf(biome ?? TribeType.Imperius),
   };
 
   protected static Square Unknown(int x, int y) => new(((x + y) & 1) == 0 ? _unknown : _unknown.Darkened(0.08f), 0);

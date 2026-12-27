@@ -110,9 +110,9 @@ internal sealed class Frost(BoardRenderer board) : BoardPart(board), ITileShow {
 
   /// <summary>The color of the land: what it was before goes away little by little.</summary>
   public Color GroundAt(in Site site) {
-    var color = TechCatalog.BiomeGroundColor(site.Tile.Biome);
+    var color = Palette.GroundOf(site.Tile.Biome);
     if (_shivering.Count == 0 || !_shivering.TryGetValue(site.State.Grid.GridPositionToIndex(site.Pos), out var tile) || !tile.IsFrozen) return color;
-    return TechCatalog.BiomeGroundColor(tile.Biome).Lerp(color, Mathf.SmoothStep(0f, 1f, Mathf.Clamp((float)(Board.Clock - tile.Start) / FADE_TIME, 0f, 1f)));
+    return Palette.GroundOf(tile.Biome).Lerp(color, Mathf.SmoothStep(0f, 1f, Mathf.Clamp((float)(Board.Clock - tile.Start) / FADE_TIME, 0f, 1f)));
   }
 
   public void Lay(ClientGameState state) {

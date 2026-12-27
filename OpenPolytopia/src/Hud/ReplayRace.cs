@@ -78,7 +78,7 @@ public sealed partial class ReplayRace : Control {
     public Plank() { }
 
     public Plank(ReplayPlayerMeta player, float row) {
-      var color = TechCatalog.ColorOf(player.PlayerId, player.Paint);
+      var color = Palette.Of(player.PlayerId, player.Paint);
       (Player, _row, _head, _team) = (player.PlayerId, row, row - 2f, player.TeamId);
       _name = People.NameOf(player.Name, player.PlayerId);
       _ground = UiTheme.Ground(color);
@@ -110,7 +110,7 @@ public sealed partial class ReplayRace : Control {
       var room = plank.End.X - _head - 14f - (_team > 0 ? 30f : 0f);
       DrawString(font, new Vector2(_head + 6f, baseline), Fit(font, _name, room), HorizontalAlignment.Left, -1, FONT, UiTheme.TextOn(_ground));
       if (_team > 0) {
-        DrawStyleBox(UiTheme.Sign(UiTheme.Ground(TechCatalog.TeamColor(_team))), new Rect2(plank.End.X - 33f, top + 5f, 26f, tall - 12f));
+        DrawStyleBox(UiTheme.Sign(UiTheme.Ground(Palette.OfTeam(_team))), new Rect2(plank.End.X - 33f, top + 5f, 26f, tall - 12f));
         DrawString(font, new Vector2(plank.End.X - 29f, baseline - 1f), $"T{_team}", HorizontalAlignment.Left, -1, FONT - 3, UiTheme.Cream);
       }
       var points = Alive ? $"{Mathf.RoundToInt(_score)}" : "out";

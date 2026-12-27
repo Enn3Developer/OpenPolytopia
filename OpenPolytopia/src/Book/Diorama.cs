@@ -77,10 +77,10 @@ internal sealed class Diorama {
         return;
     }
     var biome = _biome(at);
-    var color = ((at.X + at.Y) & 1) == 0 ? TechCatalog.BiomeGroundColor(biome).Darkened(0.045f) : TechCatalog.BiomeGroundColor(biome);
+    var color = ((at.X + at.Y) & 1) == 0 ? Palette.GroundOf(biome).Darkened(0.045f) : Palette.GroundOf(biome);
     if (IsWet(at)) LayFlood(at, color);
     else Lay("terrain/land_" + "abc"[(at.X + at.Y) % 3], Top(at), at.X * 90f, tint: color, material: ground);
-    if (!IsWet(at)) LayBeaches(at, TechCatalog.BiomeShoreColor(biome), ground);
+    if (!IsWet(at)) LayBeaches(at, Palette.ShoreOf(biome), ground);
     var file = ModelLibrary.TribeFile(biome);
     if (At(at) == 'm') Lay($"mountains/{file}_a", Top(at), size: 0.95f);
     var trees = At(at) switch { 'f' or 'k' => _grove, 'b' => _backGrove, 't' => _backGrove[..2], _ => [] };
@@ -167,7 +167,7 @@ internal sealed class Diorama {
   public Diorama Lighthouse(int x, int y, params Color[] finders) {
     var at = new Vector2I(x, y);
     var ground = IsSea(at) ? "terrain/lighthouse_rock" : "terrain/lighthouse_green";
-    Lay(ground, Top(at), tint: TechCatalog.BiomeGroundColor(_biome(at)));
+    Lay(ground, Top(at), tint: Palette.GroundOf(_biome(at)));
     var foot = Top(at) + _models[ground].Sockets["tower"].Origin;
     void Add(string part, Color color) {
       Lay("buildings/lighthouse_" + part, foot, tint: color);
@@ -207,7 +207,7 @@ internal sealed class Diorama {
 
   private Diorama Road(Vector2I at, bool isPaved, (int X, int Y)[] towards) {
     var (arm, hub) = IsSea(at) ? ("terrain/way_bridge", "terrain/way_bridge_hub") : ("terrain/way_arm", "terrain/way_hub");
-    var (finish, ground) = (isPaved ? "_paved" : "", TechCatalog.BiomeGroundColor(_biome(at)));
+    var (finish, ground) = (isPaved ? "_paved" : "", Palette.GroundOf(_biome(at)));
     Lay(hub + finish, Top(at), tint: ground);
     foreach (var (dx, dy) in towards) Lay((dx != 0 && dy != 0 ? arm + "_diagonal" : arm) + finish, Top(at), Mathf.RadToDeg(Mathf.Atan2(dx, dy)), tint: ground);
     return this;

@@ -40,7 +40,7 @@ internal sealed partial class GiftWindow : Control {
       2 => (("Workshop", "+1 coin every turn"), ("Explorer", "Reveals the land around")),
       3 => (("City Wall", "4× defense in the city"), ("Resources", "+5 coins right now")),
       4 => (("Border Growth", "Borders grow to 5×5"), ("Population", "+3 population right now")),
-      _ => (("Super Unit", $"A {TechCatalog.TroopDisplayName(giant)} joins you"), ("Park", "+1 coin every turn, +250 points")),
+      _ => (("Super Unit", $"A {UnitWords.NameOf(giant)} joins you"), ("Park", "+1 coin every turn, +250 points")),
     };
     (Edition Edition, Color Color) mine = state == null ? (TribeType.Imperius, MySet.Color) : (state.EditionOf(state.MyPlayerId), state.ColorOf(state.MyPlayerId));
     _gifts[0].Show(first, Portraits.Reward(level, 0, mine.Edition, mine.Color, giant));

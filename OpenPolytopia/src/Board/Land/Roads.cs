@@ -48,7 +48,7 @@ internal sealed class Roads(BoardRenderer board) : BoardPart(board) {
 
   /// <summary>The color of the ground: the grass at the side of a road is trodden down, but it's still the same grass.</summary>
   private static Color GroundOf(in Site site) {
-    var ground = TechCatalog.BiomeGroundColor(site.Tile.Biome);
+    var ground = Palette.GroundOf(site.Tile.Biome);
     return ((site.Pos.X + site.Pos.Y) & 1) == 0 ? ground.Darkened(0.045f) : ground;
   }
 

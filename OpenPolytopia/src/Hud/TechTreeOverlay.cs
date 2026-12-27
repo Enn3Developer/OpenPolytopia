@@ -139,7 +139,7 @@ public partial class TechTreeOverlay : Control {
     Ui.Clear(_aboutGifts);
     _aboutGifts.Visible = false;
     _aboutText.Text = _state?.TechTreeOf(_state.MyPlayerId) is { HasLiteracy: true } tree
-      ? $"{TechCatalog.TechDisplayName(tree.Definition.Resolve(TechIds.PHILOSOPHY))} takes a third off every price. Every city you own adds to it."
+      ? $"{TechWords.NameOf(tree.Definition.Resolve(TechIds.PHILOSOPHY))} takes a third off every price. Every city you own adds to it."
       : "Every city you own makes technologies cost more.";
     _aboutState.Text = "";
   }
@@ -151,7 +151,7 @@ public partial class TechTreeOverlay : Control {
     var info = card.Info;
     var tribe = _state.TribeOf(_state.MyPlayerId);
     var color = _state.ColorOf(_state.MyPlayerId);
-    var gifts = TechCatalog.GiftsOf(info.Id, tribe, _state.TechTreeOf(_state.MyPlayerId).Definition, _state.Buildings, _state.Troops);
+    var gifts = TechWords.GiftsOf(info.Id, tribe, _state.TechTreeOf(_state.MyPlayerId).Definition, _state.Buildings, _state.Troops);
     _aboutName.Text = info.Name;
     Ui.Clear(_aboutGifts);
     foreach (var (type, stats, cost) in gifts.Units) _aboutGifts.AddChild(UnitGift(type, stats, cost, _state.EditionOf(_state.MyPlayerId), color));
@@ -170,15 +170,15 @@ public partial class TechTreeOverlay : Control {
   }
 
   private static HBoxContainer UnitGift(TroopType type, Troop stats, uint cost, Edition edition, Color color) {
-    var numbers = Ui.Row(9, Number("coin", $"{cost}", 25f), Number("heart", $"{stats.MaxHp}"), Number("sword", TechCatalog.Number(stats.Attack)), Number("shield", TechCatalog.Number(stats.Defense)), Number("boot", $"{stats.Movement}"));
+    var numbers = Ui.Row(9, Number("coin", $"{cost}", 25f), Number("heart", $"{stats.MaxHp}"), Number("sword", Phrases.Number(stats.Attack)), Number("shield", Phrases.Number(stats.Defense)), Number("boot", $"{stats.Movement}"));
     if (stats.Range > 1) numbers.AddChild(Number("bow", $"{stats.Range}"));
-    return Gift(PortraitStudio.Unit(type, edition, color), TechCatalog.TroopDisplayName(type), numbers);
+    return Gift(PortraitStudio.Unit(type, edition, color), UnitWords.NameOf(type), numbers);
   }
 
   private static HBoxContainer WorkGift(BuildingType type, Building building, TribeType tribe, Color color) {
     var numbers = Ui.Row(9, Number("coin", $"{building.Cost}", 25f));
     if (building.Population > 0) numbers.AddChild(Number("meeple", $"+{building.Population}"));
-    return Gift(Portraits.Building(type, tribe, color), TechCatalog.BuildingDisplayName(type), numbers);
+    return Gift(Portraits.Building(type, tribe, color), BuildingWords.NameOf(type), numbers);
   }
 
   private static HBoxContainer Gift(Texture2D picture, string name, HBoxContainer numbers) {

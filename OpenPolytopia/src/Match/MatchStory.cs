@@ -141,7 +141,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     if (packet.DefenderKilled || packet.AttackerKilled) OnShake?.Invoke(0.09f, 0.18f);
 
     if (!packet.DefenderKilled && defender.IsValid() && state.Troops[packet.Target] is var now && now.IsValid() && now.Player != defender.Player) {
-      var unit = TechCatalog.TroopDisplayName(now.Type);
+      var unit = UnitWords.NameOf(now.Type);
       board.Effects.Write(packet.Target, "Converted!", UiTheme.Magic);
       OnNews?.Invoke($"{PlayerName(now.Player)} converted {PlayerName(defender.Player)}'s {unit}!", UiTheme.Magic, IsOurs(defender.Player));
     }
@@ -151,7 +151,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
 
   /// <summary>Everybody hears about the end of somebody with a name.</summary>
   private void Defeat(uint winner, TroopData loser, string? name) {
-    var unit = $"{PlayerName(loser.Player)}'s {TechCatalog.TroopDisplayName(loser.Type)}";
+    var unit = $"{PlayerName(loser.Player)}'s {UnitWords.NameOf(loser.Type)}";
     OnNews?.Invoke($"{PlayerName(winner)} defeated {(name == null ? unit : $"{name}, {unit}")}", state.ColorOf(winner), name != null && loser.Player == state.MyPlayerId);
   }
 
@@ -167,13 +167,13 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
 
   public void Tell(TechResearchedPacket packet) {
     Apply(packet.Update);
-    OnNews?.Invoke($"{Who(packet.PlayerId)} researched {TechCatalog.TechDisplayName(packet.TechId)}", state.ColorOf(packet.PlayerId), false);
+    OnNews?.Invoke($"{Who(packet.PlayerId)} researched {TechWords.NameOf(packet.TechId)}", state.ColorOf(packet.PlayerId), false);
   }
 
   public void Tell(BuildingBuiltPacket packet) {
     var building = (BuildingType)packet.Building;
     ApplyAt(packet.Position, packet.Update, building);
-    if (state.Buildings[building] is { Wonder: not Wonder.None }) OnNews?.Invoke($"{Who(packet.PlayerId)} built the {TechCatalog.BuildingDisplayName(building)}!", _gold, false);
+    if (state.Buildings[building] is { Wonder: not Wonder.None }) OnNews?.Invoke($"{Who(packet.PlayerId)} built the {BuildingWords.NameOf(building)}!", _gold, false);
   }
 
   public void Tell(CityCapturedPacket packet) {
@@ -198,7 +198,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       (3, 1) => ("+5✪", "+5 coins"),
       (4, 0) => ("Border Growth", "5×5"),
       (4, 1) => ("+3 Pop", "+3 population"),
-      (>= 5, 0) => ("Super Unit!", TechCatalog.TroopDisplayName(state.Troops[packet.Position].Type)),
+      (>= 5, 0) => ("Super Unit!", UnitWords.NameOf(state.Troops[packet.Position].Type)),
       (>= 5, 1) => ("Park", "+1 coin every turn, +250 points"),
       _ => ("Reward", "a gift"),
     };
@@ -260,13 +260,13 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
 
   private void TellAboutRuin(TileActionAppliedPacket packet, List<string> knownBefore, string what) {
     var reward = (RuinReward)packet.Detail;
-    var found = TechCatalog.RuinRewardText(reward);
+    var found = ActionWords.RewardOf(reward);
     if (packet.PlayerId != state.MyPlayerId || packet.PlayerId == 0) {
       OnNews?.Invoke(state.IsSpectator ? $"{PlayerName(packet.PlayerId)} opened a {what}: {found}" : $"{PlayerName(packet.PlayerId)} opened a {what}", _gold, false);
       return;
     }
     if (reward == RuinReward.Tech && state.MyPlayer?.ResearchedTechs.Except(knownBefore).FirstOrDefault() is { } tech)
-      found = $"the secrets of {TechCatalog.TechDisplayName(tech)}";
+      found = $"the secrets of {TechWords.NameOf(tech)}";
     board.Effects.Write(packet.Position, reward == RuinReward.Stars ? $"+{TileActions.RUIN_STARS}✪" : "✦", _gold);
     OnNews?.Invoke($"In the {what}: {found}!", _gold, true);
   }
@@ -504,15 +504,15 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
       var name = state.VeteranNameAt(snap.Pos);
       board.Effects.Write(snap.Pos, $"★ {name ?? "Veteran"}!", _gold);
       board.Effects.Burst(snap.Pos, _gold, 10);
-      OnNews?.Invoke($"{PlayerName(now.Player)}'s {TechCatalog.TroopDisplayName(now.Type)} {(name == null ? "became a veteran!" : $"has earned a name: {name}")}", _gold, false);
+      OnNews?.Invoke($"{PlayerName(now.Player)}'s {UnitWords.NameOf(now.Type)} {(name == null ? "became a veteran!" : $"has earned a name: {name}")}", _gold, false);
     }
     else if (now.Type != old.Type) {
       if (state.Troops[old.Type].GrowsInto != now.Type) return;
-      var name = TechCatalog.TroopDisplayName(now.Type);
+      var name = UnitWords.NameOf(now.Type);
       Sounds?.PlayLevelUp();
       board.Effects.Write(snap.Pos, $"{name}!", _gold);
       board.Effects.Burst(snap.Pos, _gold, 10);
-      if (now.Player == state.MyPlayerId) OnNews?.Invoke($"Your {TechCatalog.TroopDisplayName(old.Type)} grew into a {name}!", _gold, false);
+      if (now.Player == state.MyPlayerId) OnNews?.Invoke($"Your {UnitWords.NameOf(old.Type)} grew into a {name}!", _gold, false);
     }
     else if (now.Hp > old.Hp) {
       board.Effects.Write(snap.Pos, $"+{now.Hp - old.Hp}", UiTheme.Success);
@@ -546,7 +546,7 @@ public sealed class MatchStory(ClientGameState state, BoardRenderer board) {
     foreach (var wonder in Monuments.All) {
       if ((me.MonumentsReady & ~before.MonumentsReady & Monuments.Bit(wonder)) == 0) continue;
       Sounds?.PlayLevelUp();
-      OnNews?.Invoke($"You earned the {TechCatalog.WonderName(wonder)}: build it for free on empty land of yours", _gold, true);
+      OnNews?.Invoke($"You earned the {BuildingWords.NameOf(wonder)}: build it for free on empty land of yours", _gold, true);
     }
   }
 }

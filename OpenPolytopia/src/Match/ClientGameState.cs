@@ -395,7 +395,7 @@ public partial class ClientGameState : IMatch {
 
   /// <summary>The kind of a unit, with its name if it has one.</summary>
   public string UnitNameAt(Vector2I pos) {
-    var kind = TechCatalog.TroopDisplayName(Troops[pos].Type);
+    var kind = UnitWords.NameOf(Troops[pos].Type);
     return VeteranNameAt(pos) is { } name ? $"{name} the {kind}" : kind;
   }
 
@@ -492,7 +492,7 @@ public partial class ClientGameState : IMatch {
     _players.Where(player => player.Alive && KnowsUnitsOf(player.PlayerId)).Select(player => (player.PlayerId, TradeNetwork.Of(this, (int)player.PlayerId)))];
 
   /// <summary>The paint that somebody plays with. In matches from before 0.5.0 it depends on where they sit.</summary>
-  public Color ColorOf(uint playerId) => TechCatalog.ColorOf(playerId, GetPlayer(playerId)?.Paint ?? 0);
+  public Color ColorOf(uint playerId) => Palette.Of(playerId, GetPlayer(playerId)?.Paint ?? 0);
 
   /// <summary>What the pieces of somebody look like, apart from their paint.</summary>
   public Kit KitOf(uint playerId) => GetPlayer(playerId)?.Kit ?? default;

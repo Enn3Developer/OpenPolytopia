@@ -58,8 +58,8 @@ internal static class TableWords {
   /// <summary>Whoever decides about a table.</summary>
   public static string HostOf(LobbyData table) => table.Host?.Name ?? "Nobody";
   public static string NameOf(LobbyPlayerData player) => player.IsBot ? $"{LevelOf(player.BotDifficulty).Name} bot".TrimStart() : player.Name;
-  public static Color ColorOf(LobbyData table, LobbyPlayerData player) => TechCatalog.ColorOf((uint)table.Players.IndexOf(player) + 1, player.Paint);
-  public static string TribeOf(uint tribe) => TechCatalog.TribeName((TribeType)tribe);
+  public static Color ColorOf(LobbyData table, LobbyPlayerData player) => Palette.Of((uint)table.Players.IndexOf(player) + 1, player.Paint);
+  public static string TribeOf(uint tribe) => TribeWords.NameOf((TribeType)tribe);
 
   /// <summary>What everybody at the table knows about a bot.</summary>
   public static string TemperOf(string bot) => BotCast.TemperOf(bot) switch {
@@ -103,6 +103,6 @@ internal static class TableWords {
     LobbyActionResult.OneTeam => "Everybody is in the same team: somebody has to change",
     LobbyActionResult.NotHost => "Only the host can do that",
     LobbyActionResult.PaintTaken => "Somebody has just taken that paint",
-    _ => $"The server answered: {TechCatalog.Spaced(result.ToString()).ToLowerInvariant()}",
+    _ => $"The server answered: {Phrases.Spaced(result.ToString()).ToLowerInvariant()}",
   };
 }

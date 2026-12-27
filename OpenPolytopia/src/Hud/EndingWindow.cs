@@ -99,7 +99,7 @@ internal sealed partial class EndingWindow : Control {
     Subtitle.Fit(words, INNER_WIDTH, WORDS);
     ((Control)_head.GetParent()).Visible = winner != null;
     if (winner != null) {
-      var color = TechCatalog.ColorOf(winner.PlayerId, winner.Paint);
+      var color = Palette.Of(winner.PlayerId, winner.Paint);
       (_head.Disc, _head.Portrait) = (color, PortraitStudio.Head(Edition.Of(winner), color));
       _arms.Texture = Crests.Picture(winner.Kit, color);
     }
@@ -170,13 +170,13 @@ internal sealed partial class EndingWindow : Control {
 
   /// <summary>When it's over nobody is more out than anybody else: who went out, and when, can be seen in the story.</summary>
   private PanelContainer Standing(int rank, GamePlayerData player, bool isMine, RankSize size) {
-    var color = TechCatalog.ColorOf(player.PlayerId, player.Paint);
+    var color = Palette.Of(player.PlayerId, player.Paint);
     var place = Ui.Text($"{rank}", "Number", UiTheme.InkSoft, HorizontalAlignment.Center).Sized(size.Font + 1);
     place.CustomMinimumSize = new Vector2(size.Font + 7f, 0f);
     var name = Ui.Text(People.NameOf(player), "Strong").Sized(size.Font).Grow();
     (name.ClipText, name.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
     var content = Ui.Row(9, place, new Medallion(size.Head, color, PortraitStudio.Head(Edition.Of(player), color)), name);
-    if (player.TeamId > 0) content.AddChild(Ui.Pill($"T{player.TeamId}", TechCatalog.TeamColor(player.TeamId)));
+    if (player.TeamId > 0) content.AddChild(Ui.Pill($"T{player.TeamId}", Palette.OfTeam(player.TeamId)));
     if (player.IsBot) content.AddChild(Ui.Token("robot", 20f));
     content.AddChild(Ui.Text($"{player.Score}", "Number").Sized(size.Font + 2));
     var row = Ui.Panel("Inset", content);
@@ -188,7 +188,7 @@ internal sealed partial class EndingWindow : Control {
   /// <summary>What there is to know about a player when it's over: what they were, how it ended for them, and what came before it.</summary>
   private string Describe(GamePlayerData player) {
     var name = People.NameOf(player);
-    var lines = new List<string> { $"{name}, {TechCatalog.TribeName((TribeType)player.Tribe)}{(player.IsBot ? ", a bot" : "")}{(player.TeamId > 0 ? $", team {player.TeamId}" : "")}" };
+    var lines = new List<string> { $"{name}, {TribeWords.NameOf((TribeType)player.Tribe)}{(player.IsBot ? ", a bot" : "")}{(player.TeamId > 0 ? $", team {player.TeamId}" : "")}" };
     if (Ending?.Tale[player.PlayerId] is { OutAt: > 0 } tale) lines.Add(tale.Left ? $"Left on turn {tale.OutAt}" : $"Out on turn {tale.OutAt}");
     if (VersusOf(player) is { } versus && _state?.MyPlayer is { } me) lines.Add($"So far {(IsShared ? People.NameOf(me) : "you've")} won {versus.Won}, and {name} {versus.Lost}");
     return string.Join("\n", lines);

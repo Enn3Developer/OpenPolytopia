@@ -154,7 +154,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
     foreach (var tribe in _tribes) {
       var sheet = MedalCatalog.Of(Editions.KeyOf(tribe));
       (sheet.Medal, sheet.Model).ShouldBe((Editions.KeyOf(tribe), "medals/key"));
-      foreach (var secret in (string[])[TechCatalog.TribeName(tribe), EditionCatalog.Of(tribe).Name]) $"{sheet.Name} {sheet.Words}".ShouldNotContain(secret);
+      foreach (var secret in (string[])[TribeWords.NameOf(tribe), EditionCatalog.Of(tribe).Name]) $"{sheet.Name} {sheet.Words}".ShouldNotContain(secret);
     }
     MedalCatalog.All.ShouldNotContain(sheet => Editions.IsKey(sheet.Medal));
   }
@@ -365,7 +365,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
       await wait();
     }
     foreach (var tribe in (TribeType[])[TribeType.Imperius, TribeType.Bardur]) {
-      var (name, special) = (TechCatalog.TribeName(tribe), EditionCatalog.Of(tribe).Name);
+      var (name, special) = (TribeWords.NameOf(tribe), EditionCatalog.Of(tribe).Name);
       await Click(name);
       await Click("Turn the key");
       Pass(bench, 3f);
@@ -374,11 +374,11 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
       await Click("Wood");
       (MySet.Kit.IsSpecial(tribe), IsMarked(special), IsMarked("Wood")).ShouldBe((false, false, true), $"{tribe}");
       // Somewhere else and back again.
-      await Click(TechCatalog.TribeName(TribeType.Kickoo));
+      await Click(TribeWords.NameOf(TribeType.Kickoo));
       await Click(name);
       await Click(special);
       (MySet.Kit.IsSpecial(tribe), IsMarked(special), IsMarked("Wood")).ShouldBe((true, true, false), $"{tribe}");
-      await Click(TechCatalog.TribeName(TribeType.Kickoo));
+      await Click(TribeWords.NameOf(TribeType.Kickoo));
     }
     // Nothing that has gone is remembered: the shelf, and the two choices of the box on the table.
     Field<System.Collections.ICollection>(bench, "_things").Count.ShouldBe(_tribes.Length + 2);
@@ -387,18 +387,18 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public async Task TestNobodyRunsAwayFromAnOpeningBox() => await WithDrawerAsync(new MedalsPacket { Medals = [KeyTo(TribeType.Imperius, isNew: true), KeyTo(TribeType.Bardur, isNew: true)] }, async (bench, find, wait) => {
-    Press(find(TechCatalog.TribeName(TribeType.Bardur)));
+    Press(find(TribeWords.NameOf(TribeType.Bardur)));
     // It hasn't even landed.
     Press(find("Turn the key"));
     foreach (var other in (TribeType[])[TribeType.Imperius, TribeType.Kickoo]) for (var i = 0; i < 4; i++) {
-      Press(find(TechCatalog.TribeName(other)));
+      Press(find(TribeWords.NameOf(other)));
       Pass(bench, 0.2f);
       await wait();
       Field<TribeType>(bench, "_picked").ShouldBe(TribeType.Bardur);
     }
     Pass(bench, 2f);
     (MySet.Kit.Special, Field<bool>(bench, "_isOpening")).ShouldBe((new Kit().With(TribeType.Bardur, true).Special, false), "Only the one that the key was for");
-    Press(find(TechCatalog.TribeName(TribeType.Imperius)));
+    Press(find(TribeWords.NameOf(TribeType.Imperius)));
     find("Turn the key").Disabled.ShouldBeFalse("That key is still waiting");
   });
 
@@ -411,7 +411,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
     WorkbenchWindow.HasNews(_waiting).ShouldBeTrue();
     MySet.Paint(MySet.Kit.With(TribeType.Kickoo, true));
     WorkbenchWindow.HasNews(_waiting).ShouldBeFalse();
-    Press(find(TechCatalog.TribeName(TribeType.Kickoo)));
+    Press(find(TribeWords.NameOf(TribeType.Kickoo)));
     Leaflet(bench).ShouldContain(EditionCatalog.Of(TribeType.Kickoo).Words);
     Press(find("Wood"));
     MySet.Kit.Special.ShouldBe((ushort)0);
@@ -426,7 +426,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
   public void TestALockedBoxHasNothingButARiddle() => WithDrawer(new MedalsPacket { Medals = [new MedalEntry { Medal = Medal.Quack, IsNew = true }] }, (bench, find) => {
     All<Button>(Field<Control>(bench, "_drawer")).Count().ShouldBe(_tribes.Length);
     foreach (var tribe in _tribes) {
-      Press(find(TechCatalog.TribeName(tribe)));
+      Press(find(TribeWords.NameOf(tribe)));
       var words = Leaflet(bench);
       words.ShouldContain(EditionCatalog.Of(tribe).Riddle);
       foreach (var secret in (string[])[EditionCatalog.Of(tribe).Name, EditionCatalog.Of(tribe).Words]) words.ShouldNotContain(secret);
@@ -459,7 +459,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
     Press(find("Wood"));
     MySet.Kit.IsSpecial(TribeType.Imperius).ShouldBeFalse();
     Press(find(EditionCatalog.Of(TribeType.Imperius).Name));
-    Press(find(TechCatalog.TribeName(TribeType.Bardur)));
+    Press(find(TribeWords.NameOf(TribeType.Bardur)));
     Press(find(EditionCatalog.Of(TribeType.Bardur).Name));
     (MySet.Kit.Special, box.Now!.Value.State).ShouldBe(((ushort)3, BoxState.Open), "One doesn't have anything to do with the other");
     // The die of the other drawers leaves it alone.

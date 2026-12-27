@@ -26,7 +26,7 @@ internal sealed partial class Almanac {
     var branch = _branchTypes.First(type => tree[type].Contains(tech));
     var slot = tree[branch].ToList().IndexOf(tech);
     var step = SubTreeTech.TierOf(slot) switch { 0 => "first", 1 => "second", _ => "third" };
-    var gifts = TechCatalog.GiftsOf(tech, tribe ?? TribeType.Imperius, tree, Buildings, Troops);
+    var gifts = TechWords.GiftsOf(tech, tribe ?? TribeType.Imperius, tree, Buildings, Troops);
 
     var given = new List<Passage>();
     List<Link> pieces = [.. gifts.Units.Select(unit => new Link(IdOf(unit.Type), $"{unit.Cost}✪")), .. gifts.Works.Select(work => new Link(IdOf(work.Type), $"{work.Building.Cost}✪"))];
@@ -42,8 +42,8 @@ internal sealed partial class Almanac {
 
     var wonders = Wonders.Where(work => NeedOf(Buildings[work]!.Wonder) == (replaces ?? tech)).Select(work => new Link(IdOf(work), "Has to be earned")).ToList();
     var starters = _tribeTypes.Where(type => _tribes[type] is not null && FirstTechOf(type) == tech).ToList();
-    var twins = _tribeTypes.SelectMany(type => OwnTechs(type).Where(own => own.Replaces == tech).Select(own => new Link(IdOfTech(own.Id), TechCatalog.TribeName(type)))).ToList();
-    return new RuleEntry(IdOfTech(tech), Chapter.Tech, TechCatalog.TechDisplayName(tech), tribe is { } student ? $"Technology of {TechCatalog.TribeName(student)}" : $"Technology, {step} step", TechCatalog.TechStory(tech)) {
+    var twins = _tribeTypes.SelectMany(type => OwnTechs(type).Where(own => own.Replaces == tech).Select(own => new Link(IdOfTech(own.Id), TribeWords.NameOf(type)))).ToList();
+    return new RuleEntry(IdOfTech(tech), Chapter.Tech, TechWords.NameOf(tech), tribe is { } student ? $"Technology of {TribeWords.NameOf(student)}" : $"Technology, {step} step", TechWords.StoryOf(tech)) {
       Measures = [.. _towns.Select(cities => new Measure("coin", cities == 1 ? "1 city" : $"{cities} cities", $"{PriceOf(tech, tribe, cities)}"))],
       Keywords = "tech research learn",
       Sections = [.. new List<Section?> {
@@ -69,13 +69,13 @@ internal sealed partial class Almanac {
     var tribe = _tribes[type]!;
     var units = UnitsOf(type).Select(unit => new Link(IdOf(unit))).ToList();
     List<Link> works = [.. OwnWorks.Concat(Wonders).Where(work => Buildings[work]!.Tribe == type).Select(work => new Link(IdOf(work)))];
-    var missing = _buildingTypes.Where(work => Buildings[work] is { Wonder: Wonder.None } building && building.NotFor?.Contains(type) == true).Select(work => TechCatalog.BuildingDisplayName(work).ToLowerInvariant()).ToList();
+    var missing = _buildingTypes.Where(work => Buildings[work] is { Wonder: Wonder.None } building && building.NotFor?.Contains(type) == true).Select(work => BuildingWords.NameOf(work).ToLowerInvariant()).ToList();
     // Some know something already, some have a head start, and some have only somebody to begin with.
     var start = new List<Link> { new(IdOf(tribe.StartingUnit), "In the capital", type) };
     if (FirstTechOf(type) is { } first) start.Insert(0, new Link(IdOfTech(first), "Learned already"));
     else if (tribe.StartingLevel > 1) start.Insert(0, new Link(IdOf(Land.City), $"Level {tribe.StartingLevel}", type));
     var absence = missing.Count == 0 ? null : new Words($"They have no use for {(missing.Count > 1 ? $"{string.Join(", ", missing.Take(missing.Count - 1).Select(Plural))} or {Plural(missing[^1])}" : Plural(missing[0]))}.");
-    return new RuleEntry(IdOf(type), Chapter.Tribes, TechCatalog.TribeName(type), units.Count > 0 ? "Special tribe" : "Tribe", TechCatalog.TribeStory(type) + ".") {
+    return new RuleEntry(IdOf(type), Chapter.Tribes, TribeWords.NameOf(type), units.Count > 0 ? "Special tribe" : "Tribe", TribeWords.StoryOf(type) + ".") {
       Keywords = "people nation",
       Sections = [.. new List<Section?> {
         new($"They start with {tribe.StartingStars}✪ and", new Cards(start)) { Aside = true },

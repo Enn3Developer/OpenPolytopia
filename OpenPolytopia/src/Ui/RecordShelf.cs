@@ -39,7 +39,7 @@ internal sealed partial class RecordShelf : Dialog {
   }
 
   /// <summary>Whom a record is about, or when it's played.</summary>
-  private static string NoteOf(Record record) => record.Tribe is { } tribe ? TechCatalog.TribeName(tribe) : record.Tune switch {
+  private static string NoteOf(Record record) => record.Tribe is { } tribe ? TribeWords.NameOf(tribe) : record.Tune switch {
     Records.THEME => "Before a match",
     Records.EVENING => "After dark",
     Records.WINTER => "In winter",

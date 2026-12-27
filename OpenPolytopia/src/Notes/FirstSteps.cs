@@ -105,7 +105,7 @@ internal sealed class FirstSteps(Steps done = Steps.None) {
 
   // What comes next ----------------------------------------------------------------------------------------------------------
 
-  private static string NameOf(ClientGameState state, Vector2I unit) => TechCatalog.TroopDisplayName(state.Troops[unit].Type);
+  private static string NameOf(ClientGameState state, Vector2I unit) => UnitWords.NameOf(state.Troops[unit].Type);
 
   /// <summary>Somebody has waited long enough where nobody rules.</summary>
   private Hint? Take(ClientGameState state, Vector2I? selected) {

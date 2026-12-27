@@ -138,7 +138,7 @@ internal sealed partial class WorkbenchWindow : Dialog {
     var shelf = Shelf(PAINTS_IN_A_ROW, 8);
     for (var i = (byte)1; i <= Paints.COUNT; i++) {
       var paint = i;
-      shelf.AddChild(Thing(Paints.All[paint].Name, new Vector2(POT + 18f, POT + 12f), () => PortraitStudio.Model("table/paint_pot", TechCatalog.PaintColor(paint), 45f, -34f), POT,
+      shelf.AddChild(Thing(Paints.All[paint].Name, new Vector2(POT + 18f, POT + 12f), () => PortraitStudio.Model("table/paint_pot", Palette.OfPaint(paint), 45f, -34f), POT,
         kit => kit.Paint == paint || (kit.Paint == 0 && paint == 1), kit => kit with { Paint = paint }));
     }
     return shelf;
@@ -150,7 +150,7 @@ internal sealed partial class WorkbenchWindow : Dialog {
       shapes.AddChild(Thing(shape.ToString(), new Vector2(SMALL + 24f, SMALL + 14f), () => Crests.Picture(MySet.Kit with { Shape = shape }, MySet.Color), SMALL, kit => kit.Shape == shape, kit => kit with { Shape = shape }));
     var patterns = Shelf(5, 8);
     foreach (var pattern in Enum.GetValues<CrestPattern>()) {
-      patterns.AddChild(Thing(TechCatalog.Spaced(pattern.ToString()), new Vector2(SMALL + 24f, SMALL + 8f), () => Crests.Picture(MySet.Kit with { Pattern = pattern }, MySet.Color), SMALL - 4f,
+      patterns.AddChild(Thing(Phrases.Spaced(pattern.ToString()), new Vector2(SMALL + 24f, SMALL + 8f), () => Crests.Picture(MySet.Kit with { Pattern = pattern }, MySet.Color), SMALL - 4f,
         kit => kit.Pattern == pattern, kit => kit with { Pattern = pattern }));
     }
     return Ui.Column(12, shapes, Ui.Rule(), patterns, Dots(kit => kit.SecondPaint, (kit, paint) => kit with { SecondPaint = paint, Pattern = kit.Pattern == CrestPattern.Plain ? CrestPattern.Half : kit.Pattern }));
@@ -159,7 +159,7 @@ internal sealed partial class WorkbenchWindow : Dialog {
   private Control SymbolDrawer() {
     var shelf = Shelf(SYMBOLS_IN_A_ROW, 5);
     foreach (var symbol in Enum.GetValues<CrestSymbol>().Where(symbol => symbol != CrestSymbol.None)) {
-      shelf.AddChild(Thing(TechCatalog.Spaced(symbol.ToString()), new Vector2(SYMBOL, SYMBOL + 2f), () => PortraitStudio.Model($"crest/symbol_{symbol.ToString().ToLowerInvariant()}", UiTheme.InkDeep, 45f, -4f), SYMBOL - 18f,
+      shelf.AddChild(Thing(Phrases.Spaced(symbol.ToString()), new Vector2(SYMBOL, SYMBOL + 2f), () => PortraitStudio.Model($"crest/symbol_{symbol.ToString().ToLowerInvariant()}", UiTheme.InkDeep, 45f, -4f), SYMBOL - 18f,
         kit => kit.Symbol == symbol, kit => kit with { Symbol = kit.Symbol == symbol && kit.Pattern != CrestPattern.Plain ? CrestSymbol.None : symbol }));
     }
     return Ui.Column(12, shelf, Dots(kit => kit.Ink, (kit, paint) => kit with { Ink = paint, Symbol = kit.Symbol == CrestSymbol.None ? CrestSymbol.Star : kit.Symbol }));
@@ -206,7 +206,7 @@ internal sealed partial class WorkbenchWindow : Dialog {
     }
     var weaves = Shelf(3, 8);
     foreach (var weave in Enum.GetValues<Weave>()) {
-      var button = Ui.Button(TechCatalog.Spaced(weave.ToString()), "CardButton", () => Set(Now() with { Weave = weave }));
+      var button = Ui.Button(Phrases.Spaced(weave.ToString()), "CardButton", () => Set(Now() with { Weave = weave }));
       button.CustomMinimumSize = new Vector2(158f, 44f);
       _things.Add((button, () => Now().Weave == weave));
       weaves.AddChild(button);
@@ -277,7 +277,7 @@ internal sealed partial class WorkbenchWindow : Dialog {
     var shelf = Shelf(DOTS_IN_A_ROW, 7);
     for (var i = (byte)1; i <= Paints.COUNT; i++) {
       var paint = i;
-      var dot = new PaintDot(TechCatalog.PaintColor(paint), DOT);
+      var dot = new PaintDot(Palette.OfPaint(paint), DOT);
       dot.Pressed += () => {
         SoundManager.Instance?.PlayClick();
         Take(take(MySet.Kit, paint));

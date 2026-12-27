@@ -21,7 +21,7 @@ internal static class Lessons {
     static Link To(BuildingType type, string note = "") => new(Almanac.IdOf(type), note);
     static Link Learn(string tech, string note = "") => new(Almanac.IdOfTech(tech), note);
     string Price(BuildingType type) => $"{book.Buildings[type]!.Cost}✪";
-    static string Task(Wonder wonder) => TechCatalog.WonderTask(wonder) is var task ? char.ToLowerInvariant(task[0]) + task[1..] : "";
+    static string Task(Wonder wonder) => BuildingWords.TaskOf(wonder) is var task ? char.ToLowerInvariant(task[0]) + task[1..] : "";
     var (blow, back) = new Duels().Blow(TroopType.Warrior, TroopType.Warrior);
 
     yield return Lesson(TURN, "Your turn", "Everybody plays in turn. On yours you can do as much as your coins and your units allow, in any order.", "start begin coins stars money income end",
@@ -100,8 +100,8 @@ internal static class Lessons {
 
     yield return Lesson(MONUMENTS, "Monuments", "Seven of them, one for each deed. They cost nothing, and everybody can build each of them once.", "wonder task points",
       new Section($"{book.Buildings[BuildingType.EyeOfGod]!.Population} people and {Points.MONUMENT} points each",
-        [.. Common.Gameplay.Monuments.All.Where(wonder => wonder != Wonder.CultOfCiru).Select(wonder => new Fact(TechCatalog.WonderName(wonder), Task(wonder))),
-          new Words($"Cymanti don't believe in peace: they have the {TechCatalog.WonderName(Wonder.CultOfCiru)} instead of the {TechCatalog.WonderName(Wonder.AltarOfPeace)}. The task is to {Task(Wonder.CultOfCiru)}.")]),
+        [.. Common.Gameplay.Monuments.All.Where(wonder => wonder != Wonder.CultOfCiru).Select(wonder => new Fact(BuildingWords.NameOf(wonder), Task(wonder))),
+          new Words($"Cymanti don't believe in peace: they have the {BuildingWords.NameOf(Wonder.CultOfCiru)} instead of the {BuildingWords.NameOf(Wonder.AltarOfPeace)}. The task is to {Task(Wonder.CultOfCiru)}.")]),
       new Section("How far you are", new Words("Monuments, in the menu of the match, says it for each of them.")));
 
     yield return Lesson(WINNING, "How to win", "There are three ways to play. Whoever sets the table chooses one.", "victory mode might perfection glory score points",

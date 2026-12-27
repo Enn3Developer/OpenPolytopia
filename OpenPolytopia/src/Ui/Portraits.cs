@@ -63,14 +63,14 @@ internal static class Portraits {
       BuildingType.Temple or BuildingType.ForestTemple or BuildingType.MountainTemple or BuildingType.WaterTemple or BuildingType.IceTemple =>
         PortraitStudio.Model($"{ModelLibrary.BuildingFile(type)}_{Math.Clamp(size, 1, ModelLibrary.TEMPLE_LEVELS)}", color),
       BuildingType.Road => PortraitStudio.Scene("road/" + land, models => {
-        var ground = TechCatalog.BiomeGroundColor(biome);
+        var ground = Palette.GroundOf(biome);
         var road = models["terrain/way_hub"].Place(ground);
         foreach (var yaw in (float[])[0f, 180f, 270f]) Put(road, models["terrain/way_arm"], ground, Vector3.Zero, yaw);
         return road;
       }),
       BuildingType.Lighthouse => PortraitStudio.Scene("lighthouse", models => {
         var ground = models["terrain/lighthouse_green"];
-        var tile = ground.Place(TechCatalog.BiomeGroundColor(biome));
+        var tile = ground.Place(Palette.GroundOf(biome));
         var foot = ground.Sockets["tower"].Origin;
         foreach (var part in (string[])["foot", "floor", "floor", "top"]) {
           var model = models["buildings/lighthouse_" + part];
@@ -159,7 +159,7 @@ internal static class Portraits {
       }
 
       if (cover == TileOverlay.Flooded) return Flooded(models, kind, biome, modifier);
-      var tile = models["terrain/land_a"].Place(TechCatalog.BiomeGroundColor(biome));
+      var tile = models["terrain/land_a"].Place(Palette.GroundOf(biome));
       if (cover == TileOverlay.Spores) Put(tile, models["terrain/spores"], Colors.White, Vector3.Zero);
       switch (kind) {
         case TileKind.Forest:
@@ -210,7 +210,7 @@ internal static class Portraits {
     (3, 0) => PortraitStudio.Model("cities/wall", color),
     (3, _) => PortraitStudio.Model("table/coins", color),
     (4, 0) => PortraitStudio.Scene($"borders/{color.ToHtml()}", models => {
-      var land = models["terrain/land_a"].Place(TechCatalog.BiomeGroundColor(edition.Tribe));
+      var land = models["terrain/land_a"].Place(Palette.GroundOf(edition.Tribe));
       for (var i = 0; i < 4; i++) {
         Put(land, models["terrain/border"], color, Vector3.Zero, i * 90f);
         Put(land, models["terrain/border_post"], color, new Vector3(i is 0 or 1 ? 0.468f : -0.468f, 0f, i is 0 or 3 ? 0.468f : -0.468f), 0f, 1.4f);

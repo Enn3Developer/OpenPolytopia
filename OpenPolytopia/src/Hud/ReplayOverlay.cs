@@ -97,7 +97,7 @@ public partial class ReplayOverlay : Control {
 
     LayTable();
     _race.Show(_packet.Players);
-    _timeline.Show(Samples(), [.. _packet.Players.Select(player => TechCatalog.ColorOf(player.PlayerId, player.Paint))]);
+    _timeline.Show(Samples(), [.. _packet.Players.Select(player => Palette.Of(player.PlayerId, player.Paint))]);
     SetBoard(1);
     _camera!.ShowWholeBoard(TOP_SHARE, BOTTOM_SHARE);
     SetPlaying(_frames.Count > 1);

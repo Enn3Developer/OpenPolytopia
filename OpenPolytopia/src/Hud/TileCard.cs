@@ -101,7 +101,7 @@ internal sealed partial class TileCard : PanelContainer {
     if (!hasUnit) return;
     var troop = state.Troops[pos];
     _under.Dress(ground ? PortraitStudio.Unit(troop.Type, state.EditionOf(troop.Player), state.ColorOf(troop.Player)) : Portraits.Tile(state, pos), UNDER_SIZE);
-    _under.TooltipText = ground ? TechCatalog.TroopDisplayName(troop.Type) : TileWords.PlaceAt(state, pos);
+    _under.TooltipText = ground ? UnitWords.NameOf(troop.Type) : TileWords.PlaceAt(state, pos);
   }
 
   private void ShowFacts(List<(string Name, string Meaning)> facts) {
@@ -129,10 +129,10 @@ internal sealed partial class TileCard : PanelContainer {
       _note.Text = People.NameOf(state.GetPlayer(troop.Player));
       _note.Paint(UiTheme.OnPaper(color));
     }
-    else if (note.Carried is { } passenger) _note.Text = $"{TechCatalog.TroopDisplayName(passenger)} on board";
+    else if (note.Carried is { } passenger) _note.Text = $"{UnitWords.NameOf(passenger)} on board";
     else if (stats.GrowsInto is { } grown) {
       var left = Math.Max(1, (int)stats.GrowthTurns - (int)note.Growth);
-      _note.Text = $"{TechCatalog.TroopDisplayName(grown)} in {left} turn{(left == 1 ? "" : "s")}";
+      _note.Text = $"{UnitWords.NameOf(grown)} in {left} turn{(left == 1 ? "" : "s")}";
     }
 
     if (state.HomeOf(pos) is { } home) {
@@ -153,8 +153,8 @@ internal sealed partial class TileCard : PanelContainer {
     var health = Ui.Counter("heart", $"{troop.Hp}/{maxHp}", "Health");
     if (troop.Hp < maxHp) ((Label)health.GetChild(1)).Paint(UiTheme.Danger);
     _stats.AddChild(health);
-    _stats.AddChild(Ui.Counter("sword", TechCatalog.Number(Combat.AttackOf(state, pos)), "Attack"));
-    _stats.AddChild(Ui.Counter("shield", TechCatalog.Number(stats.Defense), "Defense", color));
+    _stats.AddChild(Ui.Counter("sword", Phrases.Number(Combat.AttackOf(state, pos)), "Attack"));
+    _stats.AddChild(Ui.Counter("shield", Phrases.Number(stats.Defense), "Defense", color));
     _stats.AddChild(Ui.Counter("boot", $"{TroopMovement.PointsOf(stats, status, note.Tail)}", "Tiles per turn"));
     if (stats.Range > 1) _stats.AddChild(Ui.Counter("bow", $"{stats.Range}", "Range"));
   }

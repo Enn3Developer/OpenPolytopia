@@ -91,7 +91,7 @@ internal sealed partial class LobbyChat : PanelContainer {
   private VBoxContainer Message(ChatMessagePacket message) {
     var sender = People.NameOf(message.SenderName, message.SenderId);
     var color = _mine.Now is { } table && table[message.SenderId] is { } seat ? TableWords.ColorOf(table, seat)
-      : message.SenderId == _mine.Me ? MySet.Color : TechCatalog.SeatColor((message.SenderId % 15) + 2);
+      : message.SenderId == _mine.Me ? MySet.Color : Palette.OfSeat((message.SenderId % 15) + 2);
     return Ui.Column(-2, Ui.Text(sender, "Strong", UiTheme.OnPaper(color)), Ui.Paragraph(message.Text));
   }
 

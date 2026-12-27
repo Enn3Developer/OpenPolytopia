@@ -35,7 +35,7 @@ internal sealed partial class PaintWindow : Dialog {
       if (player.Paint != paint) Taken?.Invoke(player, paint);
     }, tooltip: owner == null ? Paints.All[paint].Name : owner.Paint == paint ? $"{owner.Name} has it" : $"Too much like the one of {owner.Name}");
     (pot.CustomMinimumSize, pot.Disabled) = (new Vector2(POT + 26f, POT + 14f), owner != null);
-    var picture = Ui.Picture(PortraitStudio.Model("table/paint_pot", TechCatalog.PaintColor(paint), 45f, -34f), POT, POT);
+    var picture = Ui.Picture(PortraitStudio.Model("table/paint_pot", Palette.OfPaint(paint), 45f, -34f), POT, POT);
     if (owner != null) picture.Modulate = new Color(1f, 1f, 1f, 0.28f);
     pot.AddChild(picture);
     picture.SetAnchorsAndOffsetsPreset(LayoutPreset.Center);

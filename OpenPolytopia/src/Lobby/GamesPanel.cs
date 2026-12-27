@@ -76,7 +76,7 @@ internal sealed partial class GamesPanel : PanelContainer {
   private PanelContainer Row(MyGameInfo game) {
     var (me, isMine, current) = (MeIn(game), IsMyTurn(game), CurrentIn(game));
     var rival = game.Players.Where(player => player != me).OrderBy(player => player.IsBot).FirstOrDefault() ?? game.Players[0];
-    var color = TechCatalog.ColorOf(rival.PlayerId, rival.Paint);
+    var color = Palette.Of(rival.PlayerId, rival.Paint);
     var head = new Medallion(42f, color, PortraitStudio.Head(Edition.Of(rival), color)) { SizeFlagsVertical = SizeFlags.ShrinkCenter };
     var note = isMine && current != me ? $"{current!.Name}'s turn"
       : me is not { Alive: true } ? $"You are out, turn {game.Turn}"

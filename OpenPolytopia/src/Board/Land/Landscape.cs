@@ -124,7 +124,7 @@ internal sealed class Landscape(BoardRenderer board) : BoardPart(board) {
 
   /// <summary>Beaches where the land meets the sea.</summary>
   private void LayBeaches(in Site site) {
-    var sand = TechCatalog.BiomeShoreColor(site.Tile.Biome);
+    var sand = Palette.ShoreOf(site.Tile.Biome);
     for (var i = 0; i < 4; i++) {
       var (dir, side) = (CARDINALS[i], CARDINALS[(i + 1) % 4]);
       if (Sight.SeaLevel(site.State, site.Pos + dir) is not { } level) continue;

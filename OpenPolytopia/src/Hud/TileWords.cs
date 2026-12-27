@@ -16,7 +16,7 @@ internal static class TileWords {
   public static string NameOf(ClientGameState state, Vector2I pos) {
     var tile = state.Grid[pos];
     if (tile.Kind == TileKind.Village) return "Village";
-    if (Construction.TypeAt(state, pos) is { } building) return TechCatalog.BuildingDisplayName(building);
+    if (Construction.TypeAt(state, pos) is { } building) return BuildingWords.NameOf(building);
     if (tile.Ruin) return Construction.IsParcel(state, pos) ? "Parcel" : "Ancient Ruin";
     if (TroopMovement.IsBridge(tile)) return "Bridge";
     if (TroopMovement.IsWater(tile) && state.GetOverlay(pos) == TileOverlay.Algae) return "Algae";
@@ -94,7 +94,7 @@ internal static class TileWords {
     if (troop.Veteran) facts.Add(("Veteran", $"+{TroopManager.VETERAN_HP} health"));
     if (state.GetTroopNote(pos).Tail is > 0 and var tail) facts.Add(("Tail", $"{tail} segment{(tail == 1 ? "" : "s")} behind it, and no more than one tile per turn"));
     if (CoverAt(state, pos) is { } cover) facts.Add(cover);
-    facts.AddRange(TechCatalog.SkillsOf(state.Troops[troop.Type]));
+    facts.AddRange(UnitWords.SkillsOf(state.Troops[troop.Type]));
     return facts;
   }
 
@@ -111,7 +111,7 @@ internal static class TileWords {
         TileKind.Water or TileKind.Ocean => "At sea",
         _ => "On flooded land",
       };
-    return (place, $"defense ×{TechCatalog.Number(bonus)}");
+    return (place, $"defense ×{Phrases.Number(bonus)}");
   }
 
   public static List<(string Name, string Meaning)> FactsAboutGround(ClientGameState state, Vector2I pos) {
@@ -119,11 +119,11 @@ internal static class TileWords {
     var tile = state.Grid[pos];
     var isAquarion = state.TribeOf(state.MyPlayerId) == TribeType.Aquarion;
     if (state.GetCityAt(pos) is { Owner: > 0 } city) facts.AddRange(FactsAboutCity(state, tile, city));
-    if (Construction.TypeAt(state, pos) is { } building && TechCatalog.BuildingHint(building) is { Length: > 0 } hint) facts.Add((TechCatalog.BuildingDisplayName(building), hint));
+    if (Construction.TypeAt(state, pos) is { } building && BuildingWords.HintOf(building) is { Length: > 0 } hint) facts.Add((BuildingWords.NameOf(building), hint));
     if (Construction.IsDecaying(tile)) facts.Add(("Decomposing", "gone at the end of the turn, and everything it has cost comes back"));
     if (tile.Ruin) facts.Add(("Ancient Ruin", "a unit that starts its turn here can examine it"));
     if (ResourceOf(tile) == "Starfish") {
-      var needed = TechCatalog.TechDisplayName(state.TechTreeOf(state.MyPlayerId).Definition.Resolve(TechIds.NAVIGATION));
+      var needed = TechWords.NameOf(state.TechTreeOf(state.MyPlayerId).Definition.Resolve(TechIds.NAVIGATION));
       facts.Add(("Starfish", $"{TileActions.STARFISH_STARS} coins for a unit that starts its turn here, with {needed}"));
     }
     if (Construction.HasKelp(tile) && !Construction.IsAquaFarm(tile)) facts.Add(("Kelp", isAquarion ? "room for an Aqua Farm" : "only Aquarion know how to farm it"));

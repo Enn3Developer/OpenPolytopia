@@ -166,22 +166,22 @@ internal sealed partial class TileDesk : HBoxContainer {
 
     private ActionCard Build(BuildOption option) {
       var (table, pos, type) = (desk, hand.Position, option.Type);
-      var land = TechCatalog.BiomeGroundColor(_biome).Lerp(UiTheme.Paper, 0.45f);
+      var land = Palette.GroundOf(_biome).Lerp(UiTheme.Paper, 0.45f);
       var isMonument = state.Buildings[type]?.Wonder != Wonder.None;
       return new ActionCard(option.Name, Portraits.Building(type, _biome, _color, Math.Max(1, Construction.LevelIf(state, pos, type))), width, isMonument ? _prizeGround : land,
-          option.Available ? () => table.BuildPressed?.Invoke(pos, type) : null, $"{TechCatalog.BuildingHint(type)}\n{option.DisabledReason}".Trim(), special: isMonument && option.Available)
+          option.Available ? () => table.BuildPressed?.Invoke(pos, type) : null, $"{BuildingWords.HintOf(type)}\n{option.DisabledReason}".Trim(), special: isMonument && option.Available)
         .Costs(option.Cost).Gives(option.PopulationGain, _color).Earns(option.StarsPerTurn).ReadsAbout(Almanac.IdOf(type));
     }
 
     private ActionCard Train(TrainOption option) {
       var (table, pos, type) = (desk, hand.Position, option.Type);
-      var skills = string.Join(", ", TechCatalog.SkillsOf(option.Stats).Select(skill => skill.Name));
+      var skills = string.Join(", ", UnitWords.SkillsOf(option.Stats).Select(skill => skill.Name));
       return new ActionCard(option.Name, PortraitStudio.Unit(type, hand.People, _color), width, _color.Lerp(UiTheme.Paper, 0.62f),
         option.Available ? () => table.TrainPressed?.Invoke(pos, type) : null, skills).Counts(NumbersOf(option.Stats)).Costs(option.Stats.Cost).ReadsAbout(Almanac.IdOf(type));
     }
 
     private static (string Token, string Value)[] NumbersOf(Troop unit) {
-      List<(string, string)> numbers = [("heart", $"{unit.MaxHp}"), ("sword", TechCatalog.Number(unit.Attack)), ("shield", TechCatalog.Number(unit.Defense)), ("boot", $"{unit.Movement}")];
+      List<(string, string)> numbers = [("heart", $"{unit.MaxHp}"), ("sword", Phrases.Number(unit.Attack)), ("shield", Phrases.Number(unit.Defense)), ("boot", $"{unit.Movement}")];
       if (unit.Range > 1) numbers.Add(("bow", $"{unit.Range}"));
       return [.. numbers];
     }

@@ -34,11 +34,11 @@ internal sealed partial class Almanac {
     var kind = IsMonument(type) ? "Monument" : building.IsTemple ? "Temple" : building.ConsumesResource ? "Harvest" : IsWay(type) ? "Way" : "Building";
     var measures = new List<Measure> { new("coin", "Price", IsMonument(type) ? "Free" : $"{building.Cost}") };
     if (building.Population > 0) measures.Add(new Measure("meeple", "People", type == BuildingType.Fungi ? $"+{building.Population}–{building.Population * (Construction.FUNGI_LEVELS + 1)}" : $"+{building.Population}"));
-    if (building.AdjacentPopulation > 0) measures.Add(new Measure("meeple", $"For each {TechCatalog.BuildingDisplayName(building.AdjacentTo!.Value).ToLowerInvariant()}", $"+{building.AdjacentPopulation}"));
+    if (building.AdjacentPopulation > 0) measures.Add(new Measure("meeple", $"For each {BuildingWords.NameOf(building.AdjacentTo!.Value).ToLowerInvariant()}", $"+{building.AdjacentPopulation}"));
     if (building.IsTemple) measures.Add(new Measure("trophy", "Points", $"{Points.TEMPLE_LEVEL}+"));
     if (IsMonument(type)) measures.Add(new Measure("trophy", "Points", $"{Points.MONUMENT}"));
 
-    return new RuleEntry(IdOf(type), Chapter.Buildings, TechCatalog.BuildingDisplayName(type), building.Tribe is { } own ? $"{kind} of {TechCatalog.TribeName(own)}" : kind, TechCatalog.BuildingStory(type)) {
+    return new RuleEntry(IdOf(type), Chapter.Buildings, BuildingWords.NameOf(type), building.Tribe is { } own ? $"{kind} of {TribeWords.NameOf(own)}" : kind, BuildingWords.StoryOf(type)) {
       Measures = measures,
       Keywords = $"{(IsMonument(type) ? "wonder points " : "")}{(building.IsTemple ? "points " : "")}{type switch {
         BuildingType.Port => "ship boat harbor sea",
@@ -50,7 +50,7 @@ internal sealed partial class Almanac {
         new("What it does", [.. DeedsOf(type)]),
         IsMonument(type)
           ? new Section("How to earn it", [.. TaskOf(building.Wonder)])
-          : new Section("What it takes", new Words($"{PlaceOf(type)}{(building.UniquePerCity ? type == BuildingType.IceBank ? " One is enough for a whole tribe." : " One for each city." : "")}"), new Cards([ToTech(building.RequiredTech!, building.Tribe), .. (building.TechOf ?? []).Select(other => ToTech(other.Tech, other.Tribe) with { Note = $"For {TechCatalog.TribeName(other.Tribe)}" }), .. GroundsOf(type)])),
+          : new Section("What it takes", new Words($"{PlaceOf(type)}{(building.UniquePerCity ? type == BuildingType.IceBank ? " One is enough for a whole tribe." : " One for each city." : "")}"), new Cards([ToTech(building.RequiredTech!, building.Tribe), .. (building.TechOf ?? []).Select(other => ToTech(other.Tech, other.Tribe) with { Note = $"For {TribeWords.NameOf(other.Tribe)}" }), .. GroundsOf(type)])),
         Partners(type),
         Builders(type),
       }.OfType<Section>()],
@@ -99,7 +99,7 @@ internal sealed partial class Almanac {
   private static string? NeedOf(Wonder wonder) => wonder switch { Wonder.AltarOfPeace or Wonder.CultOfCiru => TechIds.MEDITATION, Wonder.EmperorsTomb => TechIds.TRADE, Wonder.TowerOfWisdom => TechIds.PHILOSOPHY, _ => null };
 
   private IEnumerable<Passage> TaskOf(Wonder wonder) {
-    yield return new Words($"{TechCatalog.WonderTask(wonder)}. {(wonder == Wonder.AltarOfPeace ? "They count from when you learn Meditation. " : "")}{PlaceOf(Monuments.BuildingOf(wonder))}");
+    yield return new Words($"{BuildingWords.TaskOf(wonder)}. {(wonder == Wonder.AltarOfPeace ? "They count from when you learn Meditation. " : "")}{PlaceOf(Monuments.BuildingOf(wonder))}");
     if (NeedOf(wonder) is { } needs) yield return new Cards([ToTech(needs, Buildings[Monuments.BuildingOf(wonder)]!.Tribe)]);
     var where = wonder switch { Wonder.EyeOfGod => IdOf(Land.Lighthouse), Wonder.GrandBazaar => Lessons.TRADE, Wonder.ParkOfFortune => Lessons.GROWING, Wonder.GateOfPower => Lessons.FIGHTING, _ => null };
     if (where != null) yield return new Cards([new Link(where)]);
@@ -195,12 +195,12 @@ internal sealed partial class Almanac {
     }
     if (building.NotFor is not { Length: > 0 } strangers) return null;
     return new Section("What others have instead", new Cards([.. strangers.Select(tribe =>
-      (TwinOf(type) ?? Same(tribe, own: true)) is { } other ? new Link(IdOf(other), TechCatalog.TribeName(tribe))
+      (TwinOf(type) ?? Same(tribe, own: true)) is { } other ? new Link(IdOf(other), TribeWords.NameOf(tribe))
       : type switch {
         // Elyrion have better plans for the animals, and Aquarion have never needed a boat.
-        BuildingType.Hunting => new Link(IdOf(TroopType.Polytaur), TechCatalog.TribeName(tribe)),
-        BuildingType.Port => new Link(IdOf(BuildingType.Atoll), TechCatalog.TribeName(tribe)),
-        BuildingType.Road or BuildingType.Bridge => new Link(IdOf(Land.Flooded), TechCatalog.TribeName(tribe)),
+        BuildingType.Hunting => new Link(IdOf(TroopType.Polytaur), TribeWords.NameOf(tribe)),
+        BuildingType.Port => new Link(IdOf(BuildingType.Atoll), TribeWords.NameOf(tribe)),
+        BuildingType.Road or BuildingType.Bridge => new Link(IdOf(Land.Flooded), TribeWords.NameOf(tribe)),
         _ => new Link(IdOf(tribe), "Nothing"),
       })])) { Aside = true };
   }
@@ -214,7 +214,7 @@ internal sealed partial class Almanac {
   };
 
   private IEnumerable<RuleEntry> WriteLand() {
-    string Cover(string tech) => $"units there defend ×{TechCatalog.Number(1.5f)}, once you know {TechCatalog.TechDisplayName(tech)}";
+    string Cover(string tech) => $"units there defend ×{Phrases.Number(1.5f)}, once you know {TechWords.NameOf(tech)}";
     yield return Write(Land.Field, "Ground", "Flat and open. Nothing hides here, nobody has to stop, and almost everything can be built.", "grass plain",
       new Section("What grows there", new Cards([new Link(IdOf(Land.Fruit)), new Link(IdOf(Land.Crop))])),
       new Section("What fits there", new Cards(BuiltOn(TileKind.Field), Small: true), new Words("Monuments too, if the field is empty.")));

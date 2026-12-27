@@ -18,7 +18,7 @@ public static class WordsOfAdvice {
       Advice.Build => Build((BuildingType)advice.Subject),
       Advice.Capture when state.GetCityAt(to) is { Owner: > 0 } => $"{state.CityNameAt(to)} isn't going to take itself.",
       Advice.Capture => $"{Capital(Your(state, from))} is standing on a village. What are you waiting for?",
-      Advice.Research => Any($"If I were you I'd learn {TechCatalog.TechDisplayName(advice.Tech)}.", $"{TechCatalog.TechDisplayName(advice.Tech)}. Everybody needs it, sooner or later."),
+      Advice.Research => Any($"If I were you I'd learn {TechWords.NameOf(advice.Tech)}.", $"{TechWords.NameOf(advice.Tech)}. Everybody needs it, sooner or later."),
       Advice.Reward => $"{Place(state, to)} has grown, and wants to give you something. I'd take the {(advice.Subject == 0 ? "first" : "second")} gift.",
       Advice.Act => Act(state, from, (TileActionKind)advice.Subject),
       Advice.Diplomacy => Diplomacy(state.GetPlayer(advice.Target)?.Name ?? "them", (DiplomacyAction)advice.Subject),
@@ -27,7 +27,7 @@ public static class WordsOfAdvice {
   }
 
   private static string Build(BuildingType building) {
-    var name = TechCatalog.BuildingDisplayName(building);
+    var name = BuildingWords.NameOf(building);
     return building switch {
       BuildingType.Fruit => Any("Pick that fruit before it goes bad.", "Fruit makes a city grow. Pick it."),
       BuildingType.Hunting => Any("Dinner is walking around right there. Hunt it.", "Hunt that animal: your city is hungry."),
@@ -52,7 +52,7 @@ public static class WordsOfAdvice {
     TileActionKind.Fertilize => "That field is asking for crops. Fertilize it.",
     TileActionKind.Decompose => "Nobody needs that any more. Leave it to the microbes, and take the coins.",
     TileActionKind.ClearForest => "Cut that forest down. A coin is a coin.",
-    _ => $"\"{TechCatalog.TileActionName(action)}\", right there. That's what I'd do.",
+    _ => $"\"{ActionWords.NameOf(action)}\", right there. That's what I'd do.",
   };
 
   private static string Diplomacy(string name, DiplomacyAction action) => action switch {
@@ -62,10 +62,10 @@ public static class WordsOfAdvice {
     _ => $"I wouldn't trust {name}.",
   };
 
-  private static string Unit(AdvicePacket advice) => TechCatalog.TroopDisplayName((TroopType)advice.Subject);
+  private static string Unit(AdvicePacket advice) => UnitWords.NameOf((TroopType)advice.Subject);
   /// <summary>Veterans are called by their name.</summary>
   private static string Call(ClientGameState state, Vector2I pos, string article) =>
-    !state.IsInside(pos) || !state.Troops[pos].IsValid() ? $"{article} unit" : state.VeteranNameAt(pos) ?? $"{article} {TechCatalog.TroopDisplayName(state.Troops[pos].Type)}";
+    !state.IsInside(pos) || !state.Troops[pos].IsValid() ? $"{article} unit" : state.VeteranNameAt(pos) ?? $"{article} {UnitWords.NameOf(state.Troops[pos].Type)}";
   private static string The(ClientGameState state, Vector2I pos) => Call(state, pos, "the");
   private static string Your(ClientGameState state, Vector2I pos) => Call(state, pos, "your");
   private static string Place(ClientGameState state, Vector2I pos) => state.IsInside(pos) ? state.CityNameAt(pos) : "Your city";

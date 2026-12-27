@@ -127,7 +127,7 @@ public partial class MatchScreen : Node3D {
   private void ConnectTheHud() {
     Commander.Changed += Refresh;
     Commander.HasDoubts += Hud.Turn.Ask;
-    Commander.Refused += reason => Hud.ShowToast(TechCatalog.ActionResultMessage(reason), UiTheme.Danger);
+    Commander.Refused += reason => Hud.ShowToast(ActionWords.WhyNot(reason), UiTheme.Danger);
     Commander.Done += () => {
       // A click that had to wait for this counts now.
       if (Commander.TakeNextClick(Selection.Tile) is { } tile && !Hud.IsModalOpen) Click(tile, isAimed: true);

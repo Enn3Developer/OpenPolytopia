@@ -176,7 +176,7 @@ public partial class ClientGameState {
         BuildingType.IceBank => Economy.IceBankStars(this),
         _ => 0,
       };
-      options.Add(new BuildOption(type, TechCatalog.BuildingDisplayName(type), building.Cost,
+      options.Add(new BuildOption(type, BuildingWords.NameOf(type), building.Cost,
         Construction.PopulationOf(this, pos, type), reason == null, reason, (uint)stars, IsTooExpensive(result)));
     }
     return options;
@@ -195,7 +195,7 @@ public partial class ClientGameState {
         GameActionResult.WrongTile => "Needs water next to the city",
         _ => Reason(result, stats.Cost, stats.RequiredTech),
       };
-      options.Add(new TrainOption(type, TechCatalog.TroopDisplayName(type), stats, reason == null, reason, IsTooExpensive(result)));
+      options.Add(new TrainOption(type, UnitWords.NameOf(type), stats, reason == null, reason, IsTooExpensive(result)));
     }
     return options;
   }
@@ -220,8 +220,8 @@ public partial class ClientGameState {
         TileActionKind.Decompose when Construction.TypeAt(this, pos) is { } type => Buildings[type]?.Cost ?? 0u,
         _ => 0u,
       };
-      options.Add(new TileActionOption(action, action == TileActionKind.ExamineRuin && Construction.IsParcel(this, pos) ? "Open Parcel" : TechCatalog.TileActionName(action), cost,
-        TechCatalog.TileActionHint(this, pos, action), reason == null, reason, gained, isLater && IsMyTurn, IsTooExpensive(result)));
+      options.Add(new TileActionOption(action, action == TileActionKind.ExamineRuin && Construction.IsParcel(this, pos) ? "Open Parcel" : ActionWords.NameOf(action), cost,
+        ActionWords.HintFor(this, pos, action), reason == null, reason, gained, isLater && IsMyTurn, IsTooExpensive(result)));
     }
     return options;
   }
@@ -235,8 +235,8 @@ public partial class ClientGameState {
       for (var slot = 0; slot < tree[branch].Nodes.Count; slot++) {
         var node = tree[branch].Nodes[slot];
         var cost = tree.ComputeCost(node.Id, cities) ?? 0u;
-        nodes.Add(new TechNodeInfo(branch, slot, node.Tier, node.Id, TechCatalog.TechDisplayName(node.Id),
-          TechCatalog.TechDescription(node.Id, TribeOf(MyPlayerId), tree.Definition, Buildings, Troops), cost, node.Researched,
+        nodes.Add(new TechNodeInfo(branch, slot, node.Tier, node.Id, TechWords.NameOf(node.Id),
+          TechWords.GiftsInWords(node.Id, TribeOf(MyPlayerId), tree.Definition, Buildings, Troops), cost, node.Researched,
           tree.CanResearch(node.Id), stars >= (int)cost, tree[branch].ComputeCost(node.Id, cities) ?? 0u));
       }
     }
@@ -259,9 +259,9 @@ public partial class ClientGameState {
     GameActionResult.Ok => null,
     GameActionResult.NotEnoughStars => $"Need {cost} coins",
     GameActionResult.TechLocked when requiredTech != null =>
-      $"Requires {TechCatalog.TechDisplayName(TechTreeOf(MyPlayerId).Definition.Resolve(requiredTech))}",
+      $"Requires {TechWords.NameOf(TechTreeOf(MyPlayerId).Definition.Resolve(requiredTech))}",
     GameActionResult.BuildingAlreadyInCity => "Already built in city",
     GameActionResult.CityFull => "City is full",
-    _ => TechCatalog.ActionResultMessage(result),
+    _ => ActionWords.WhyNot(result),
   };
 }

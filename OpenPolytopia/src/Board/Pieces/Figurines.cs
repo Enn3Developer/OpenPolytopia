@@ -30,7 +30,7 @@ internal sealed class Figurines(BoardRenderer board) : BoardPart(board) {
     var ring = Mathf.Max(1f, Models.RingSize(look.Type, look.Edition));
     // These two don't shine through the piece as the other markers do: its face is right in front of them.
     if (look.Ready) Surround(root, "markers/ready", _readyColor, "ready", ring);
-    if (look.TeamId is >= 1 and <= 4) Surround(root, "markers/team", TechCatalog.TeamColor(look.TeamId), "solid", ring);
+    if (look.TeamId is >= 1 and <= 4) Surround(root, "markers/team", Palette.OfTeam(look.TeamId), "solid", ring);
     var cover = Shelter(look, ring);
     if (cover != null) root.AddChild(cover);
     if (ModelLibrary.IsStealthyUnit(look.Type)) Surround(root, "fx/stealth", color, "target");

@@ -30,7 +30,7 @@ internal sealed partial class PlayerSheet : PanelContainer {
 
   public void Show(TribeType tribe) {
     (_head.Disc, _head.Portrait) = (MySet.Color, PortraitStudio.Head(new Edition(tribe, MySet.Kit), MySet.Color));
-    (_name.Text, _note.Text) = (TechCatalog.TribeName(tribe), TechCatalog.TribeStory(tribe));
+    (_name.Text, _note.Text) = (TribeWords.NameOf(tribe), TribeWords.StoryOf(tribe));
     PortraitStudio.Hang(_crest, Crests.Picture(MySet.Kit, MySet.Color));
     _paint.Dress(WorkbenchWindow.Sign, 24);
   }

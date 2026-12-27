@@ -55,7 +55,7 @@ internal sealed partial class ResultCard : Control {
     var title = Ui.Text("", "Title");
     Lay(title, new Vector2(INSIDE + 26f, 72f), new Vector2(560f, 48f));
     title.Ready += () => title.Fit(today.Name, 560f, 40);
-    var land = $"{date.ToString("d MMMM", CultureInfo.InvariantCulture)}, {today.Turns} turns as the {TechCatalog.TribeName(tribe)}";
+    var land = $"{date.ToString("d MMMM", CultureInfo.InvariantCulture)}, {today.Turns} turns as the {TribeWords.NameOf(tribe)}";
     Lay(Ui.Text(land, "Strong", UiTheme.InkSoft).Sized(20), new Vector2(INSIDE + 27f, 114f), new Vector2(560f, 28f));
 
     var left = new Vector2(INSIDE + 26f, 164f);

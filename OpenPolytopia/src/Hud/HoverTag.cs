@@ -85,7 +85,7 @@ internal sealed partial class HoverTag : PanelContainer {
       _ => $"-{duel.ExpectedDamage}",
     };
     var taken = duel.KillsAttacker ? ", and dies" : duel.RetaliationDamage > 0 ? $", takes {duel.RetaliationDamage}" : "";
-    return $"If the {TechCatalog.TroopDisplayName(state.Troops[fighter].Type)} attacked: {given}{taken}";
+    return $"If the {UnitWords.NameOf(state.Troops[fighter].Type)} attacked: {given}{taken}";
   }
 
   /// <summary>Between land and sea a unit becomes something else.</summary>

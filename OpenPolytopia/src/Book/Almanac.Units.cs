@@ -23,17 +23,17 @@ internal sealed partial class Almanac {
     var what = unit.Super ? "Super unit" : IsShip(type) ? "Ship" : "Unit";
     var price = unit.Cost > 0 ? unit.Cost : unit.UpgradeCost;
     List<Measure> measures = [
-      new("heart", "Health", $"{unit.MaxHp}"), new("sword", "Attack", TechCatalog.Number(unit.Attack)), new("shield", "Defense", TechCatalog.Number(unit.Defense)),
+      new("heart", "Health", $"{unit.MaxHp}"), new("sword", "Attack", Phrases.Number(unit.Attack)), new("shield", "Defense", Phrases.Number(unit.Defense)),
       new("boot", "Moves", $"{unit.Movement}"), new("bow", "Range", $"{unit.Range}"),
     ];
     if (price > 0) measures.Insert(0, new Measure("coin", "Price", $"{price}"));
     var (origin, relatives) = OriginOf(type);
     relatives.AddRange(FutureOf(type));
-    return new RuleEntry(IdOf(type), Chapter.Units, TechCatalog.TroopDisplayName(type), unit.Tribe is { } own ? $"{what} of {TechCatalog.TribeName(own)}" : what, TechCatalog.TroopStory(type)) {
+    return new RuleEntry(IdOf(type), Chapter.Units, UnitWords.NameOf(type), unit.Tribe is { } own ? $"{what} of {TribeWords.NameOf(own)}" : what, UnitWords.StoryOf(type)) {
       Measures = measures,
       Keywords = $"{(ModelLibrary.IsNavalUnit(type) ? "boat ship sea water " : "")}{(unit.Super ? "giant super biggest " : "")}{(unit.Skills.HasSkill(Skill.Fly) ? "flying " : "")}troop soldier",
       Sections = [.. new List<Section?> {
-        new("What it can do", [.. TechCatalog.SkillsOf(unit).Select(skill => new Fact(skill.Name, skill.Meaning))]),
+        new("What it can do", [.. UnitWords.SkillsOf(unit).Select(skill => new Fact(skill.Name, skill.Meaning))]),
         new("How to get one", relatives.Count > 0 ? [new Words(origin), new Cards(relatives)] : [new Words(origin)]),
         Fights(type),
         Owners(type),
@@ -45,10 +45,10 @@ internal sealed partial class Almanac {
   private (string Words, List<Link> Links) OriginOf(TroopType type) {
     var unit = Troops[type];
     var needs = unit.RequiredTech is { } tech ? ToTech(tech, unit.Tribe) : (Link?)null;
-    var lesson = needs is { } first ? $", once you know {TechCatalog.TechDisplayName(first.Id.Split('/')[1])}" : ", and there is nothing to learn first";
+    var lesson = needs is { } first ? $", once you know {TechWords.NameOf(first.Id.Split('/')[1])}" : ", and there is nothing to learn first";
     List<Link> links = needs is { } known ? [known] : [];
     TroopType? Which(Func<Troop, bool> does) => _troopTypes.Where(other => Troops.IsRegistered(other) && does(Troops[other])).Cast<TroopType?>().FirstOrDefault();
-    string One(TroopType other) => Capital(A(TechCatalog.TroopDisplayName(other)));
+    string One(TroopType other) => Capital(A(UnitWords.NameOf(other)));
 
     if (unit.Cost > 0) return ($"{(unit.Skills.HasSkill(Skill.Water) ? "Cities by the water train it" : "Cities train it")} for {unit.Cost}✪{lesson}.", links);
     if (unit.UpgradeCost > 0) return ($"A Raft in your own waters becomes one for {unit.UpgradeCost}✪{lesson}.", [.. links, new Link(IdOf(TroopType.Raft), "What it was before")]);
@@ -106,9 +106,9 @@ internal sealed partial class Almanac {
       return new Section("Who has it", new Cards(cards)) { Aside = true };
     }
     var others = _tribeTypes.Select(tribe => (Tribe: tribe, Own: Troops.VariantFor(tribe, type))).Where(variant => variant.Own != type).ToList();
-    if (others.Count > 0) return new Section("What others have instead", new Cards([.. others.Select(variant => new Link(IdOf(variant.Own), TechCatalog.TribeName(variant.Tribe)))])) { Aside = true };
+    if (others.Count > 0) return new Section("What others have instead", new Cards([.. others.Select(variant => new Link(IdOf(variant.Own), TribeWords.NameOf(variant.Tribe)))])) { Aside = true };
     return IsShip(type) && Buildings[BuildingType.Port]?.NotFor is { Length: > 0 } landlubbers
-      ? new Section("Who has it", new Words($"Whoever builds ports: not {string.Join(", not ", landlubbers.Select(TechCatalog.TribeName))}.")) { Aside = true }
+      ? new Section("Who has it", new Words($"Whoever builds ports: not {string.Join(", not ", landlubbers.Select(TribeWords.NameOf))}.")) { Aside = true }
       : null;
   }
 

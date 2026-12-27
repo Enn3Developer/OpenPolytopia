@@ -44,17 +44,17 @@ internal sealed partial class MonumentsPanel : SidePanel {
     var id = state.MyPlayerId;
     var picture = Ui.Picture(Portraits.Building(Monuments.BuildingOf(task.Wonder), state.TribeOf(id), state.ColorOf(id)), PICTURE, PICTURE);
     if (!task.Ready) picture.Modulate = new Color(0.62f, 0.60f, 0.58f, 0.75f);
-    var words = Ui.Column(2, Ui.Text(TechCatalog.WonderName(task.Wonder), "Strong")).Grow();
+    var words = Ui.Column(2, Ui.Text(BuildingWords.NameOf(task.Wonder), "Strong")).Grow();
     if (task.Built) words.AddChild(Ui.Text("Built", "Caption", UiTheme.Success));
     else if (task.Ready) words.AddChild(Ui.Paragraph("Ready: choose an empty field of yours, or shallow water", "Caption"));
     else {
-      words.AddChild(Ui.Paragraph(TechCatalog.WonderTask(task.Wonder), "Caption"));
+      words.AddChild(Ui.Paragraph(BuildingWords.TaskOf(task.Wonder), "Caption"));
       var bar = new ProgressBar {
         MaxValue = task.Goal, Value = task.Progress, ShowPercentage = false, CustomMinimumSize = new Vector2(0f, 9f), MouseFilter = MouseFilterEnum.Ignore, SizeFlagsVertical = SizeFlags.ShrinkCenter,
       };
       words.AddChild(Ui.Row(9, bar.Grow(), Ui.Text($"{task.Progress} / {task.Goal}", "Pill")));
       if (task.RequiredTech is { } tech && !state.Unlocks((int)id, tech))
-        words.AddChild(Ui.Text($"It needs {TechCatalog.TechDisplayName(state.TechTreeOf(id).Definition.Resolve(tech))}", "Caption", UiTheme.Danger));
+        words.AddChild(Ui.Text($"It needs {TechWords.NameOf(state.TechTreeOf(id).Definition.Resolve(tech))}", "Caption", UiTheme.Danger));
     }
     return Ui.Panel(task is { Ready: true, Built: false } ? "InsetMine" : "Inset", Ui.Row(12, picture, words));
   }

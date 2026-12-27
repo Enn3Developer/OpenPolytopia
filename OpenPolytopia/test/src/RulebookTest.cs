@@ -48,11 +48,11 @@ public class RulebookTest(Node testScene) : TestClass(testScene) {
     foreach (var type in Enum.GetValues<TroopType>().Where(Book.Troops.IsRegistered)) {
       var entry = Book[Almanac.IdOf(type)].ShouldNotBeNull($"Nobody has written about {type}");
       var unit = Book.Troops[type];
-      entry.Name.ShouldBe(TechCatalog.TroopDisplayName(type));
+      entry.Name.ShouldBe(UnitWords.NameOf(type));
       var numbers = entry.Measures.ToDictionary(measure => measure.Name, measure => measure.Value);
       (numbers["Health"], numbers["Moves"], numbers["Range"]).ShouldBe(($"{unit.MaxHp}", $"{unit.Movement}", $"{unit.Range}"));
       numbers.GetValueOrDefault("Price").ShouldBe(unit.Cost > 0 ? $"{unit.Cost}" : unit.UpgradeCost > 0 ? $"{unit.UpgradeCost}" : null, $"{type}");
-      entry.Sections.SelectMany(section => section.Passages).OfType<Fact>().Count().ShouldBe(TechCatalog.SkillsOf(unit).Count(), $"A skill of {type} is missing");
+      entry.Sections.SelectMany(section => section.Passages).OfType<Fact>().Count().ShouldBe(UnitWords.SkillsOf(unit).Count(), $"A skill of {type} is missing");
       if (unit.Tribe is { } tribe) entry.Leads.ShouldContain(Almanac.IdOf(tribe));
       if (unit.RequiredTech is { } tech) entry.Leads.ShouldContain(Almanac.IdOfTech(Book.TreeOf(unit.Tribe).Resolve(tech)), $"{type} doesn't say what to learn");
     }

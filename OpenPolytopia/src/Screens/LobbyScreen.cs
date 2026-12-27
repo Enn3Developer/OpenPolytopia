@@ -214,7 +214,7 @@ public partial class LobbyScreen : Control {
     _ears.On<MembershipResultPacket>(answer => {
       if (answer.GameId != _resigning) return;
       _resigning = 0;
-      _games.Say(answer.Result == GameActionResult.Ok ? "You are out of that match" : TechCatalog.ActionResultMessage(answer.Result));
+      _games.Say(answer.Result == GameActionResult.Ok ? "You are out of that match" : ActionWords.WhyNot(answer.Result));
     });
   }
 
@@ -477,7 +477,7 @@ public partial class LobbyScreen : Control {
 
   private void OnReplay(MatchReplayPacket replay) {
     if (replay.Result == GameActionResult.Ok) _replay.Open(replay);
-    Profile.Say(replay.Result == GameActionResult.Ok ? "" : $"Replay unavailable: {TechCatalog.ActionResultMessage(replay.Result)}");
+    Profile.Say(replay.Result == GameActionResult.Ok ? "" : $"Replay unavailable: {ActionWords.WhyNot(replay.Result)}");
   }
 
   private void OnGameStarted(GameStartedPacket match) {
@@ -490,7 +490,7 @@ public partial class LobbyScreen : Control {
     if (match.GameId != _opening && !_isMatchStarting) return;
     _opening = 0;
     if (match.Result != GameActionResult.Ok) {
-      _games.Say($"The match can't be opened: {TechCatalog.ActionResultMessage(match.Result)}");
+      _games.Say($"The match can't be opened: {ActionWords.WhyNot(match.Result)}");
       return;
     }
     if (_isLeaving) return;

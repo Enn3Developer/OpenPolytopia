@@ -1560,7 +1560,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       var names = new List<Label>();
       CollectNodes(lobby, names);
       foreach (var tribeType in Enum.GetValues<TribeType>()) {
-        names.ShouldContain(label => label.ThemeTypeVariation == "CardName" && label.Text == TechCatalog.TribeName(tribeType));
+        names.ShouldContain(label => label.ThemeTypeVariation == "CardName" && label.Text == TribeWords.NameOf(tribeType));
       }
 
       // Mount BoardRenderer, GameHud, and MinimapOverlay with fog state.
@@ -2203,7 +2203,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       // Every skill that some unit has is explained in words.
       foreach (var type in Enum.GetValues<TroopType>()) {
         if (!hudTroops.IsRegistered(type)) continue;
-        TechCatalog.SkillsOf(hudTroops[type]).Count().ShouldBe(hudTroops[type].Skills.Length, $"{type} has a skill without a name");
+        UnitWords.SkillsOf(hudTroops[type]).Count().ShouldBe(hudTroops[type].Skills.Length, $"{type} has a skill without a name");
       }
 
       // Players drawer shows who is a bot

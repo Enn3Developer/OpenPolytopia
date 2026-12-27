@@ -74,7 +74,7 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
     MySet.Changed += Hear;
     try {
       Press(Named(Drawer(bench, "Paint"), Paints.All[7].Name));
-      (MySet.Kit.Paint, MySet.Color, heard).ShouldBe(((byte)7, TechCatalog.PaintColor(7), 1));
+      (MySet.Kit.Paint, MySet.Color, heard).ShouldBe(((byte)7, Palette.OfPaint(7), 1));
       Press(Named(Drawer(bench, "Paint"), Paints.All[7].Name));
       heard.ShouldBe(1, "It's the same paint");
 

@@ -67,7 +67,7 @@ internal sealed partial class DailySheet : PanelContainer {
     (Visible, _ends) = (true, Now + today.SecondsLeft + 1);
     var tribe = (TribeType)today.Tribe;
     _title.Fit(today.Name, TITLE_WIDTH);
-    Rules.Text = $"As the {TechCatalog.TribeName(tribe)}, on {TableWords.MapOf(today.MapType, today.WorldSize)}, {today.Turns} turns";
+    Rules.Text = $"As the {TribeWords.NameOf(tribe)}, on {TableWords.MapOf(today.MapType, today.WorldSize)}, {today.Turns} turns";
     FitRules();
     Ui.Clear(_level);
     var (level, tone) = TableWords.LevelOf(today.Difficulty);
@@ -114,6 +114,6 @@ internal sealed partial class DailySheet : PanelContainer {
   internal static string Describe(DailyPacket today, bool isAlone) {
     var date = DateOnly.FromDayNumber(today.Day).ToString("d MMMM", CultureInfo.InvariantCulture);
     var place = isAlone ? "" : $", {Phrases.Ordinal(today.MyPlace)} of {today.HowMany}";
-    return $"OpenPolytopia, {date}: {today.Name}\nAs the {TechCatalog.TribeName((TribeType)today.Tribe)}, {Phrases.Points(today.MyScore)} points{place}{StreakOf(today)}";
+    return $"OpenPolytopia, {date}: {today.Name}\nAs the {TribeWords.NameOf((TribeType)today.Tribe)}, {Phrases.Points(today.MyScore)} points{place}{StreakOf(today)}";
   }
 }
