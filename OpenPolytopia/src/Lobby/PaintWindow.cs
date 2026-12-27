@@ -29,7 +29,7 @@ internal sealed partial class PaintWindow : Dialog {
 
   private Button Pot(LobbyData table, LobbyPlayerData player, byte paint) {
     // Bots look for something else when a person wants what they have.
-    var owner = table.Players.FirstOrDefault(other => other != player && (!other.IsBot || player.IsBot) && Paints.AreAlike(other.Paint, paint));
+    var owner = table.Players.FirstOrDefault(other => other.PlayerId != player.PlayerId && (!other.IsBot || player.IsBot) && Paints.AreAlike(other.Paint, paint));
     var pot = Ui.Button("", player.Paint == paint ? "CardPrimaryButton" : "CardButton", () => {
       Close();
       if (player.Paint != paint) Taken?.Invoke(player, paint);

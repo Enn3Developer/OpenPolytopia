@@ -492,15 +492,22 @@ public class TableTest(Node testScene) : TestClass(testScene) {
 
   [Test, Timeout(40_000)]
   public async Task TestNobodyTakesThePaintOfSomebodyElse() => await WithLobby(async (lobby, server) => {
-    var (me, dario) = (Person(ME), Person(DARIO));
-    (me.Paint, dario.Paint) = (1, 2);
-    var bot = Bot();
-    bot.Paint = 3;
-    await Sit(lobby, server, Table(me, dario, bot));
+    LobbyData WithPaint() {
+      var (me, dario, bot) = (Person(ME), Person(DARIO), Bot());
+      (me.Paint, dario.Paint, bot.Paint) = (1, 2, 3);
+      return Table(me, dario, bot);
+    }
+    await Sit(lobby, server, WithPaint());
     Buttons(lobby, "Pick another paint").Count().ShouldBe(2, "Mine, and the one of the bot");
+    // Another map in the meantime: the server says who is there once more, and on the chairs nothing changes.
+    var larger = WithPaint();
+    larger.WorldSize = 18;
+    await server.SendAsync(new LobbyUpdatedPacket { Lobby = larger });
+    await Until(() => Session.Current.Lobbies.Any(table => table.Id == TABLE && table.WorldSize == 18), "It has arrived");
     Press(lobby, "Pick another paint");
     Says(lobby, "Your paint for this table").ShouldBeTrue();
     Button Pot(byte paint, string words) => All<Button>(lobby).Single(pot => pot.IsVisibleInTree() && pot.TooltipText == words);
+    Pot(1, Paints.All[1].Name).Disabled.ShouldBeFalse("Nobody takes something from themselves");
     Pot(2, "Taken by Dario").Disabled.ShouldBeTrue();
     Pot(3, Paints.All[3].Name).Disabled.ShouldBeFalse("A bot looks for something else");
     Pot(9, Paints.All[9].Name).EmitSignal(BaseButton.SignalName.Pressed);
