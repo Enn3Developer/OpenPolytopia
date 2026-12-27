@@ -88,7 +88,8 @@ public sealed class Luxidoor() : Edition("luxidoor") {
       if (gears) m.Add(Cog(.036, .014, 8, Brass, Tint).Turn(90).Move(s * .139, .118, .004));
       m.Add(Torus(.0165, .0055, Gold, 9, 4).Roll(90).Move(s * (gears ? .146 : .131), .068, .004));
       // The jaw comes off for cleaning.
-      m.Add(Tube([(s * .031, .056, .1325), (s * .034, .028, .1200)], [.0032], Walnut, 4));
+      V3 On(double x, double y) => (x, y, Math.Sqrt((R * R) - (x * x) - Math.Pow(y - _center.Y, 2)) - .0010);
+      m.Add(Tube([On(s * .031, .056), On(s * .034, .028)], [.0036], Walnut, 4));
     }
     return m.Add(Pin(Tube(Curve(2, (-.027, .007, 0), (0, -.004, .004), (.027, .007, 0)), [.0030, .0050, .0054, .0050, .0030], Walnut, 5), 0, -18, R + .002));
   }
@@ -100,7 +101,7 @@ public sealed class Luxidoor() : Edition("luxidoor") {
     m.Add(Lathe(12, Tint.Light, (.074, 0), (.058, .026), (.030, .040), (0, .043)).Tip(-20).Move(_center).Move(0, .158, -.044));
     // Set into the lowest turn, which is also the oldest.
     var stones = Mesh.Of(Spun(10, Gold, (.037, -.006), (.037, .002), (.029, .010), (0, .010)).Smooth(false).Tip(90).Move(0, 0, .158), Hull(GlowSpirit, .003, (0, .027, 0), (.020, 0, .003), (-.020, 0, .003), (0, -.027, 0), (0, 0, .019)).Move(0, 0, .167));
-    foreach (var s in _sides) stones.Add(Drop(.0120, Gold, 7, 1, .7).Move(0, 0, .1600).Turn(s * 30), Drop(.0085, Gold, 6, 1, .7).Move(0, 0, .1600).Turn(s * 48));
+    foreach (var s in _sides) stones.Add(Drop(.0120, Gold, 7, 1, .7, back: true).Move(0, 0, .1600).Turn(s * 30), Drop(.0085, Gold, 6, 1, .7, back: true).Move(0, 0, .1600).Turn(s * 48));
     m.Add(stones.Roll(7).Tip(-20).Move(_center).Move(0, .076, -.024));
     return key ? m.Add(Key(1.18, fine: true).Tip(-16).Move(0, .312, -.066)) : m;
   }
@@ -108,9 +109,9 @@ public sealed class Luxidoor() : Edition("luxidoor") {
   /// <summary>As large as a thumb, and with a job of its own: from its feet at the origin, .30 high.</summary>
   private static Mesh Small(Paint? cloth = null) {
     var c = cloth ?? Tint;
-    var m = Mesh.Of(Spun(8, Gold, (.070, 0), (.072, .012, c), (.052, .066, Gold), (.046, .074, c), (.058, .110), (.044, .138, Brass), (.024, .148)).Smooth(false), Ball(.062, Brass, 8, 6).Move(0, .194, 0), Drop(.053, _ivory, 9, 2, .5).Move(0, .190, .041));
-    foreach (var s in _sides) m.Add(Drop(.0095, Ink, 6, 1, .6).Scale(1, 1.35, 1).Move(s * .020, .194, .0650), Drop(.0085, Rose, 5, 1, .3).Move(s * .033, .176, .0565));
-    return m.Add(Tube([(-.010, .168, .0650), (.010, .168, .0650)], [.0030], Walnut, 3), Torus(.047, .021, Tint, 9, 4).Tip(-14).Move(0, .232, -.006), Lathe(8, Tint.Light, 0, (.040, 0), (.026, .020), (0, .028)).Tip(-14).Move(0, .240, -.008), Ball(.0110, Gold, 5, 4).Move(0, .272, -.014));
+    var m = Mesh.Of(Spun(8, Gold, (.070, 0), (.072, .012, c), (.052, .066, Gold), (.046, .074, c), (.058, .110), (.044, .138, Brass), (.024, .148)).Smooth(false), Ball(.062, Brass, 8, 6).Move(0, .194, 0), Drop(.053, _ivory, 9, 2, .62, back: true).Move(0, .190, .0320));
+    foreach (var s in _sides) m.Add(Drop(.0095, Ink, 6, 1, .6, back: true).Scale(1, 1.35, 1).Move(s * .020, .194, .0610), Drop(.0085, Rose, 5, 1, .4, back: true).Move(s * .033, .176, .0540));
+    return m.Add(Tube([(-.010, .168, .0618), (.010, .168, .0618)], [.0032], Walnut, 3), Torus(.047, .021, Tint, 9, 4).Tip(-14).Move(0, .232, -.006), Lathe(8, Tint.Light, 0, (.040, 0), (.026, .020), (0, .028)).Tip(-14).Move(0, .240, -.008), Ball(.0110, Gold, 5, 4).Move(0, .272, -.014));
   }
 
   // Bodies ---------------------------------------------------------------------------------------------------------------------------------
@@ -126,7 +127,7 @@ public sealed class Luxidoor() : Edition("luxidoor") {
   /// </summary>
   private static Mesh Body(double wide = 1, bool key = true, bool empty = false, bool wheels = true) {
     var m = Spun(16, Gold, (.104, .068), (.130, .068), (.134, .076, Tint), (.126, .118), (.108, .170, Gold), (.110, .178), (.104, .190, Brass), (.064, .202), (.060, .214), (.072, .226, Gold), (.098, .238), (.102, .246, Tint), (.117, .300), (.113, .322), (.088, .356, Gold), (.082, .364, Brass), (.056, .376), (.050, .388));
-    for (var i = 0; i < 10; i++) m.Add(Layer(Petal(.030, .062, .62), .0030, i % 2 == 0 ? _ivory : Gold, 0).Tip(-13).Move(0, .086, .1325).Turn((i * 36) + 18));
+    for (var i = 0; i < 10; i++) m.Add(Layer(Petal(.030, .062, .62), .0030, i % 2 == 0 ? _ivory : Gold, 0, back: true).Tip(-13).Move(0, .086, .1325).Turn((i * 36) + 18));
     m.Add(Works(.032, empty).Tip(-5).Move(0, .288, .1125));
     m.Scale(wide, 1, wide);
     if (wheels) foreach (var s in _sides) foreach (var z in (double[])[-.066, .072]) m.Add(Spun(10, Walnut, (.027, -.009), (.027, .009, Brass), (.018, .010), (0, .010)).Roll(s * -90).Move(s * .078 * wide, .069, z * wide));
@@ -155,7 +156,7 @@ public sealed class Luxidoor() : Edition("luxidoor") {
     V3 right = (-.194, .236, .104), left = (.168, .232, .114);
     var m = Mesh.Of(Stand(), Body(empty: true), Arm((-.106, .318, 0), right), Arm((.106, .318, 0), left), Scimitar().Tip(-5).Roll(10).Move(right));
     var shield = Mesh.Of(Gear(.120, .026, 10, Brass), Spun(16, Gold, (.090, .010), (.090, .018, Tint), (.066, .024), (.034, .028, Gold), (.030, .036), (0, .037)).Tip(90));
-    for (var i = 0; i < 5; i++) shield.Add(Drop(.0125, _ivory, 7, 1, .5).Move(0, .068, .0225).Roll(i * 72));
+    for (var i = 0; i < 5; i++) shield.Add(Drop(.0125, _ivory, 7, 1, .6).Move(0, .068, .0198).Roll(i * 72));
     m.Add(shield.Turn(17).Move(left + new V3(.020, .002, .030)));
     // Something is still coming out.
     m.Add(Spring(.0125, .062, 3, Steel, .0036).Tip(72).Turn(-18).Move(0, .288, .114), Cog(.026, .008, 7, Gold, Brass).Tip(-90).Move(-.050, .047, .166), Lathe(6, Steel, 0, (.0045, 0), (.0045, .016), (.0085, .016), (.0085, .021)).Smooth(false).Tip(84).Turn(60).Move(.020, .047, .186));
@@ -177,7 +178,7 @@ public sealed class Luxidoor() : Edition("luxidoor") {
     var drum = Mesh.Of(Spun(14, Gold, (.060, 0), (.066, .006, Tint), (.066, .150, Gold), (.068, .168), (.040, .172, Ink), (0, .172)), Lathe(8, Brass, 0, (.020, .170), (.016, .186)).Smooth(false));
     for (var i = 0; i < 8; i++) {
       var (sin, cos) = Math.SinCos(i * Math.Tau / 8);
-      if (i % 2 == 0) drum.Add(Layer(Petal(.034, .112, .5), .0030, _ivory, 0).Move(0, .020, .0645).Turn((i * 45) + 12.857));
+      if (i % 2 == 0) drum.Add(Layer(Petal(.034, .112, .5), .0030, _ivory, 0, back: true).Move(0, .020, .0645).Turn((i * 45) + 12.857));
       drum.Add(Peg(.0050, .064, Birch, 0, 5).Move(sin * .050, .168, cos * .050), Plate([(-.014, 0), (.014, 0), (.014, .034), (0, .046), (-.014, .034)], .006, i % 2 == 0 ? Tint.Light : _ivory, 0).Turn(i * 45).Move(sin * .050, .200, cos * .050));
     }
     return m.Add(drum.Roll(-16).Tip(-8).Move(-.016, .176, -.166), Block(.030, .100, .050, Walnut, .004).Tip(-6).Move(0, .272, -.110));
@@ -195,7 +196,7 @@ public sealed class Luxidoor() : Edition("luxidoor") {
     clock.Add(Ball(.0055, Gold, 5, 4).Move(-.046, -.066, .023), Block(.042, .054, .006, Walnut, .001).Move(.021, 0, 0).Turn(-108).Move(.081, -.066, .022));
     clock.Add(Tube((.060, -.076, .010), (.060, -.076, .056), .0050, Brass, 5), Bird(Gold, 1.05).Move(.060, -.074, .062));
     m.Add(clock.Turn(12).Tip(-4).Move(.066, .254, .196));
-    return m.Add(Mesh.Of(Peg(.0125, .620, Walnut, 0, 7).Lift(-.280), Lathe(8, Gold, 0, (.018, .300), (.022, .308), (.016, .330)).Smooth(false), Torus(.0230, .0068, Gold, 11, 5).Tip(90).Move(0, .356, 0), Drop(.012, Tint, 7, 2, .6).Move(0, .356, -.002), Plate([(-.010, .374), (.010, .374), (.026, .412), (.006, .500), (0, .526), (-.006, .500), (-.026, .412)], .018, Steel, .005)).Tip(-3).Roll(4).Move(right));
+    return m.Add(Mesh.Of(Peg(.0125, .535, Walnut, 0, 7).Lift(-.195), Lathe(8, Gold, 0, (.018, .300), (.022, .308), (.016, .330)).Smooth(false), Torus(.0230, .0068, Gold, 11, 5).Tip(90).Move(0, .356, 0), Ball(.0125, Tint, 7, 4).Scale(1, 1, .6).Move(0, .356, 0), Plate([(-.010, .374), (.010, .374), (.026, .412), (.006, .500), (0, .526), (-.006, .500), (-.026, .412)], .018, Steel, .005)).Tip(-3).Roll(4).Move(right));
   }
 
   /// <summary>Two blades and two rings, the right one in his hand. One snip, and it's over.</summary>
@@ -220,7 +221,7 @@ public sealed class Luxidoor() : Edition("luxidoor") {
     V3 right = (-.184, .236, .130), left = (.172, .212, .110);
     var m = Mesh.Of(Stand(), Body(1.04, key: false), Arm((-.112, .318, .010), right, .036), Arm((.112, .318, .010), left, .036), Scissors().Tip(-6).Roll(14).Move(right));
     for (var i = 0; i < 11; i++) m.Add(Quill(.302 - (Math.Abs(i - 5) * .003), i % 2 == 0).Tip(-9).Move(0, .018, 0).Roll((i - 5) * -19).Move(0, .236, -.140 - (i % 2 * .008)));
-    m.Add(Cog(.074, .018, 10, Brass, Gold).Tip(-6).Move(0, .238, -.160), Key(1.20).Turn(34).Tip(-94).Move(0, .238, -.166));
+    m.Add(Tube((0, .238, -.080), (0, .238, -.158), .0200, Brass, 8), Cog(.074, .018, 10, Brass, Gold).Tip(-6).Move(0, .238, -.160), Key(1.20).Turn(34).Tip(-94).Move(0, .238, -.166));
     foreach (var s in _sides) m.Add(Mesh.Of(Dome(.062, Gold, 10, 3, .8), Dome(.042, Tint, 9, 2, 1.0).Lift(.020)).Roll(s * -52).Move(s * .108, .318, .008));
     // A neck in rings, a small head, and a very high opinion.
     var head = Mesh.Of(Spun(12, Gold, (.070, -.010), (.074, .000, Tint), (.066, .030, Gold), (.066, .036, Tint.Light), (.060, .062, Gold), (.060, .068, Tint)), Ball(.104, Tint, 16, 11).Move(0, .140, .004));
@@ -251,7 +252,7 @@ public sealed class Luxidoor() : Edition("luxidoor") {
     V3 right = (-.196, .262, .090), left = (.188, .290, .108);
     var m = Mesh.Of(Stand(), Spun(14, Gold, (.146, .042), (.152, .046), (.154, .058, Tint), (.140, .120), (.120, .210, Gold), (.121, .218), (.116, .228, Tint), (.114, .300), (.092, .352, Gold), (.086, .360, Brass), (.054, .380)), Dagged(.146, .322, .062, .388, 9, Tint.Light, .014, .30));
     // Every star that he has discovered. The king has given them his own name, all of them.
-    foreach (var (a, y, r) in ((double, double, double)[])[(-30, .096, .024), (8, .150, .019), (38, .090, .021), (74, .140, .018), (112, .098, .023), (150, .150, .018), (186, .092, .023), (224, .146, .019), (262, .100, .022), (300, .150, .018)]) m.Add(Layer(Star(5, r, r * .44), .0035, (int)a % 4 == 0 ? _ivory : Gold, 0).Tip(-13).Move(0, y, .1530 - ((y - .058) * .235)).Turn(a));
+    foreach (var (a, y, r) in ((double, double, double)[])[(-30, .096, .024), (8, .150, .019), (38, .090, .021), (74, .140, .018), (112, .098, .023), (150, .150, .018), (186, .092, .023), (224, .146, .019), (262, .100, .022), (300, .150, .018)]) m.Add(Layer(Star(5, r, r * .44), .0035, (int)a % 4 == 0 ? _ivory : Gold, 0, back: true).Tip(-13).Move(0, y, .1530 - ((y - .058) * .235)).Turn(a));
     foreach (var (s, hand) in ((int, V3)[])[(-1, right), (1, left)]) {
       V3 shoulder = (s * .098, .322, 0), wrist = V3.Lerp(shoulder, hand, .88);
       m.Add(Tube([shoulder, V3.Lerp(shoulder, hand, .45) + new V3(0, .004, 0), wrist], [.036, .044, .062], Tint.Shade, 9), Cuff(shoulder, hand, .85, .066, Gold, .012, 9), Ball(.033, Gold, 9, 6).Move(hand));
@@ -299,7 +300,7 @@ public sealed class Luxidoor() : Edition("luxidoor") {
     m.Add(Layer(Star(8, .026, .014), .004, Gold, 0).Move(0, .088, .0945), Spun(12, Gold, (.044, .126), (.044, .134), (.012, .138, Steel), (.009, .170), (0, .170)), Key(.95).Turn(20).Roll(-90).Move(.118, .088, -.010));
     // On one leg, and on that one since the year she was made.
     m.Add(Rod((0, .166, 0), (.004, .286, 0), .0130, .0230, _ivory), Lathe(7, Tint, 0, (.0100, .150), (.0190, .160), (.0170, .184)).Smooth(false), Rod((.014, .290, 0), (.092, .262, .034), .0240, .0200, _ivory), Ball(.0205, Brass, 8, 5).Move(.092, .262, .034), Rod((.092, .262, .034), (.030, .222, .040), .0170, .0130, _ivory, 7), Ball(.0165, Tint, 7, 5).Move(.028, .220, .040));
-    m.Add(Dagged(.150, .280, .046, .318, 11, Tint, .008, .30), Dagged(.126, .300, .044, .328, 10, _ivory.Down, .007, .30), Spun(12, Gold, (.046, .318), (.050, .324, Tint), (.060, .362), (.058, .378, Gold), (.044, .392, _ivory), (.020, .404)));
+    m.Add(Dagged(.150, .280, .046, .318, 11, Tint, .008, .30), Dagged(.126, .304, .044, .332, 10, _ivory.Down, .007, .30), Spun(12, Gold, (.046, .318), (.050, .324, Tint), (.060, .362), (.058, .378, Gold), (.044, .392, _ivory), (.020, .404)));
     foreach (var (shoulder, elbow, hand, tip, roll) in ((V3, V3, V3, double, double)[])[((-.052, .378, 0), (-.128, .412, .010), (-.124, .498, .044), -10, 24), ((.052, .378, 0), (.120, .354, .050), (.170, .352, .116), 58, -34)])
       m.Add(Arm(shoulder, hand, .0215, elbow), Scimitar(.158).Scale(hand.X < 0 ? 1 : -1, 1, 1).Outward().Tip(tip).Roll(roll).Move(hand));
     var head = Mask(16, gears: false).Add(Bowl(Walnut, 12, .010, 34, 0, 13), Ball(.050, Walnut, 8, 6).Move(0, .282, -.056), Torus(.036, .010, Tint, 10, 5).Tip(-24).Move(0, .254, -.046));
@@ -314,8 +315,8 @@ public sealed class Luxidoor() : Edition("luxidoor") {
     var m = Mesh.Of(Stand(.295), Spun(18, Brass, (.120, .150), (.196, .188, Gold), (.208, .200), (.212, .216, Tint), (.232, .330), (.228, .410, Gold), (.226, .426), (.218, .436, _ivory), (.196, .508, Gold), (.186, .524), (.150, .552, Brass), (.100, .590), (.092, .606)));
     foreach (var s in _sides) {
       m.Add(Lathe(10, _ivory, 0, (.062, .086), (.061, .108), (.058, .140), (.056, .180)).Smooth(false).Move(s * .100, 0, 0), Spun(10, Brass, (.070, .150), (.076, .160), (.066, .186)).Smooth(false).Move(s * .100, 0, 0), Twin(Brass, .010, (.062, 0, -.080), (.068, 0, .098), (.054, .062, -.070), (.054, .054, .062)).Turn(s * 8).Move(s * .104, .042, .012));
-      foreach (var x in (double[])[-.034, 0, .034]) m.Add(Drop(.0125, Gold, 7, 1, .7).Move(x, .026, .100).Turn(s * 8).Move(s * .104, .042, .012));
-      for (var i = 0; i < 5; i++) m.Add(Drop(.0120, Gold, 6, 1, .6).Tip(-6).Move(0, .236, .2170).Turn(s * (46 + (i * 28))));
+      foreach (var x in (double[])[-.034, 0, .034]) m.Add(Drop(.0125, Gold, 7, 1, .7).Tip(-34).Move(x, .026, .0815).Turn(s * 8).Move(s * .104, .042, .012));
+      for (var i = 0; i < 5; i++) m.Add(Drop(.0120, Gold, 6, 1, .75).Tip(-6).Move(0, .236, .2118).Turn(s * (46 + (i * 28))));
     }
     // The door is open, because it's warm in there.
     m.Add(Spun(16, Gold, (.104, -.030), (.104, .014), (.086, .022), (.080, .006, Ink), (0, .004)).Tip(86).Move(0, .322, .216));
@@ -323,7 +324,7 @@ public sealed class Luxidoor() : Edition("luxidoor") {
     m.Add(Small().Scale(.50).Turn(16).Move(-.030, .256, .222), Mesh.Of(Tube((0, -.040, 0), (0, .078, 0), .0042, Birch, 5), Plate([(-.016, 0), (.016, 0), (.018, -.034), (-.018, -.034)], .006, Iron, 0).Lift(-.034), Rock(.010, .008, .009, 9, 3, Ink, 0).Move(0, -.050, .006)).Roll(34).Tip(-16).Move(.018, .300, .252));
     m.Add(Mesh.Of(Spun(16, Gold, (.098, -.008), (.098, .008), (.084, .014, Tint), (.030, .018, Gold), (0, .020)).Tip(90), Block(.044, .010, .010, Gold, 0).Move(-.040, 0, .018)).Move(.098, 0, 0).Turn(-62).Move(.104, .322, .204));
     // Shoulders that can be lifted off with a crane.
-    foreach (var s in _sides) m.Add(Mesh.Of(Cog(.108, .034, 11, Brass, Gold).Tip(-90), Dome(.076, Tint, 12, 3, .72).Lift(.012), Ball(.018, Gold, 8, 5).Lift(.070)).Roll(s * -42).Move(s * .188, .492, 0));
+    foreach (var s in _sides) m.Add(Mesh.Of(Cog(.104, .034, 11, Brass, Gold).Tip(-90), Dome(.076, Tint, 12, 3, .72).Lift(.012), Ball(.018, Gold, 8, 5).Lift(.070)).Roll(s * -42).Move(s * .188, .492, 0));
     V3 right = (-.274, .306, .162), left = (.268, .274, .134);
     foreach (var (s, hand) in ((int, V3)[])[(-1, right), (1, left)]) {
       V3 shoulder = (s * .190, .470, 0), elbow = (s * .306, .388, .026);
@@ -356,7 +357,7 @@ public sealed class Luxidoor() : Edition("luxidoor") {
     var m = LongStand(.205, .300);
     m.Add(Twin(Brass, .014, (.062, .160, -.150), (.070, .244, -.145), (.034, .276, -.120), (.074, .150, 0), (.052, .266, 0), (.062, .160, .125), (.066, .246, .125), (.032, .278, .110)), Twin(Brass, .012, (.046, .215, .070), (.046, .200, .150), (.030, .400, .118), (.032, .345, .195)), Twin(_ivory, .010, (.036, .432, .120), (.036, .355, .150), (.027, .330, .270), (.025, .285, .262), (.032, .420, .170)));
     for (var i = 0; i < 6; i++) m.Add(Plate(Petal(.036, .070), .018, i % 2 == 0 ? Tint : Tint.Light, .004).Turn(90).Tip(-20 - (i * 9)).Move(0, .432 - (i * .034), .108 - (i * .011)));
-    m.Add(Tube(Curve(3, (0, .252, -.145), (0, .280, -.205), (0, .190, -.250), (0, .130, -.226)), [.014, .018, .024, .029, .031, .029, .024, .017, .010, .002], Tint, 7), Lathe(8, Gold, .002, (.021, 0), (.021, .018)).Tip(-66).Move(0, .252, -.150));
+    m.Add(Tube(Curve(3, (0, .248, -.130), (0, .280, -.205), (0, .190, -.250), (0, .130, -.226)), [.014, .018, .024, .029, .031, .029, .024, .017, .010, .002], Tint, 7), Lathe(8, Gold, .002, (.021, 0), (.021, .018)).Tip(-66).Move(0, .252, -.150));
     foreach (var s in _sides) {
       m.Add(Hull(Gold, .004, (s * .014, .428, .128), (s * .038, .428, .128), (s * .026, .428, .150), (s * .028, .480, .132)), Eye((s * .0350, .388, .186), s * 66, 8, .60, -s), Ball(.0050, Walnut, 5, 4).Move(s * .015, .318, .2660));
       m.Add(Works(.034).Turn(s * 90).Move(s * .0730, .196, .012));
@@ -421,7 +422,7 @@ public sealed class Luxidoor() : Edition("luxidoor") {
     head.Add(Tube(Curve(3, (0, .000, .062), (0, -.062, .092), (0, -.100, .124), (0, -.074, .158), (0, -.026, .160)), [.034, .032, .029, .027, .025, .023, .021, .020, .019, .018, .017, .016, .017], hide, 8).Banded(8, hide, hide, hide.Light), Twin(Tint, .004, (.034, .066, .046), (.010, .046, .076), (.036, .088, -.020), (.022, .088, .026)), Hull(Gold, .002, (0, .072, .060), (.013, .054, .070), (-.013, .054, .070), (0, .034, .080), (0, .056, .086)));
     m.Add(head.Move(0, .256, .132));
     // The tower, the axle, and the animal that has been told to hold on to that ball until the hour is full.
-    m.Add(Box(.132, .020, .150, Walnut, .004).Move(0, .304, -.034), Box(.142, .010, .160, Gold, .002).Move(0, .300, -.034));
+    m.Add(Box(.132, .020, .150, Walnut, .004).Move(0, .304, -.034), Box(.142, .010, .160, Gold, .002).Move(0, .3018, -.034));
     foreach (var s in _sides) m.Add(Hull(Walnut, .004, (s * .050, .320, -.092), (s * .066, .320, -.092), (s * .050, .320, .030), (s * .066, .320, .030), (s * .050, .430, -.048), (s * .066, .430, -.048), (s * .050, .430, -.016), (s * .066, .430, -.016)), Cog(.040, .012, 9, Brass, Gold).Turn(90).Move(s * .078, .412, -.032));
     m.Add(Tube((-.086, .412, -.032), (.086, .412, -.032), .0095, Gold, 7));
     V3[] back = Curve(3, (0, .346, .058), (0, .366, .020), (0, .412, -.032), (0, .470, -.086), (0, .534, -.120));
@@ -452,9 +453,8 @@ public sealed class Luxidoor() : Edition("luxidoor") {
   /// <summary>Square, with a wheel on it that turns nothing.</summary>
   private static Mesh Sail(double w, double h, double belly, double r) {
     var m = Units.Sail(w, h, belly, Tint, (_, v) => v is < .2 or > .8);
-    double Bulge(V3 p) => belly * (1 - (Math.Pow(p.X / (w * .47), 2) * .85)) * Math.Sin(Math.PI * ((p.Y / h * .86) + .07));
-    var emblem = Mesh.Of(Cog(r, .006, 10, _ivory, _ivory).Move(0, 0, .004), Layer(Circle(r * .52, 12), .0075, Tint, 0), Layer(Star(6, r * .40, r * .20), .0095, Gold, 0));
-    return m.Add(emblem.Move(0, h * .49, 0).Map(p => p + new V3(0, 0, Bulge(p) + .0015)).Wind(_ => .2));
+    var emblem = Mesh.Of(Cog(r, .006, 10, _ivory, _ivory).Move(0, 0, .004), Layer(Circle(r * .52, 12), .0075, Tint, 0), Layer(Star(6, r * .40, r * .20), .0118, Gold, 0));
+    return m.Add(emblem.Move(0, h * .49, .0015).OnSail(w, h, belly));
   }
 
   private static Mesh Raft() {
@@ -464,7 +464,7 @@ public sealed class Luxidoor() : Edition("luxidoor") {
     (double X, double Z)[] rim = Edge(.200, .238, .066);
     m.Add(Sweep([.. rim.Append(rim[0]).Select(p => new V3(p.X, .030, p.Z))], 5, (_, _) => .0125, Gold));
     foreach (var s in _sides) m.Add(Tube(Curve(3, (s * .196, .034, -.066), (s * .236, .066, -.040), (s * .236, .066, .040), (s * .196, .034, .066)), [.0095], Gold, 6));
-    for (var i = 0; i < 8; i++) m.Add(Layer(Petal(.044, .100, .5), .0025, i % 2 == 0 ? Gold : _ivory, 0).Tip(-90).Move(0, 0, -.018).Turn(i * 45).Move(0, .0236, 0));
+    for (var i = 0; i < 8; i++) m.Add(Layer(Petal(.044, .100, .5), .0025, i % 2 == 0 ? Gold : _ivory, 0).Tip(-90).Move(0, 0, -.018).Turn(i * 45).Move(0, .0236 + (i % 2 * .0009), 0));
     // The pot, two glasses, and sugar.
     m.Add(Mesh.Of(Spun(12, Brass, (.026, 0), (.030, .006), (.050, .030), (.054, .052, Gold), (.048, .072, Brass), (.028, .092, Gold), (.030, .098, Tint), (.020, .112), (.006, .120, Gold), (.011, .130), (0, .140)), Tube(Curve(2, (.044, .040, 0), (.076, .062, 0), (.084, .100, 0)), [.0125, .0110, .0095, .0080, .0070], Brass, 7), Tube(Curve(2, (-.046, .076, 0), (-.086, .078, 0), (-.080, .036, 0), (-.050, .032, 0)), [.0060], Gold, 5)).Turn(-150).Move(.104, .020, -.046));
     foreach (var (x, z) in ((double, double)[])[(.112, .076), (.060, .132)]) m.Add(Spun(9, Gold, (.027, 0), (.029, .005), (.014, .006, Terracotta), (.012, .008), (.015, .034, Ice), (.017, .044), (.014, .044, Terracotta.Light), (0, .036)).Move(x, .022, z));
@@ -476,7 +476,7 @@ public sealed class Luxidoor() : Edition("luxidoor") {
     var skin = Lathe(panels, Tint, (.186, 0), (.150, .036), (.086, .060), (0, .070)).Smooth(false).Repaint((c, _, p) => (int)Math.Round((Math.Atan2(c.X, c.Z) / Math.Tau * panels) + panels) % 3 == 0 ? _ivory : p);
     skin.Map(p => p.Y > .001 || Math.Abs(p.X) + Math.Abs(p.Z) < .01 ? p : p with { Y = -.012 * (1 - Math.Abs(Math.Cos(Math.Atan2(p.X, p.Z) * panels / 2))) });
     skin.Polys.RemoveAll(p => p.Normal.Y < -.9);
-    shade.Add(skin, skin.Copy().Flip().Repaint((_, _, p) => p.Shade).Move(0, -.004, 0), Tube((0, -.086, 0), (0, .088, 0), .0065, Walnut, 6), Cone(.010, .028, Gold, 6).Lift(.076), Tube(Curve(2, (0, -.084, 0), (0, -.112, 0), (.018, -.126, 0), (.032, -.110, 0)), [.0072], Gold, 5));
+    shade.Add(skin.Lined(p => p - new V3(0, .004, 0), p => p.Light, p => p.Shade), Tube((0, -.086, 0), (0, .088, 0), .0065, Walnut, 6), Cone(.010, .028, Gold, 6).Lift(.076), Tube(Curve(2, (0, -.084, 0), (0, -.112, 0), (.018, -.126, 0), (.032, -.110, 0)), [.0072], Gold, 5));
     for (var i = 0; i < 6; i++) shade.Add(Tube((0, .016, 0), (0, .026, .142), .0026, Gold, 4).Turn(i * 60), Ball(.0075, Gold, 5, 4).Move(0, -.002, .186).Turn(i * 60));
     m.Add(shade.Tip(78).Turn(6).Move(.036, .428, -.168).Wind(_ => .12), Torus(.0170, .0050, Straw, 8, 4).Move(.036, .418, -.204), Pennant(.12, .07).Move(.042, .572, -.204));
     V3 right = (-.196, .200, .100);
@@ -498,17 +498,17 @@ public sealed class Luxidoor() : Edition("luxidoor") {
     // The tail fin steers. The key does the rest.
     var tail = Plate([(0, -.016), (0, .016), (.036, .062), (.108, .112), (.092, .060), (.112, .022), (.090, -.008), (.100, -.052), (.036, -.036)], .012, Tint, .003);
     for (var i = 0; i < 3; i++) tail.Add(Block(.066, .0045, .0155, Gold, 0).Move(.048, 0, 0).Roll(-30 + (i * 32)));
-    m.Add(tail.Turn(90).Move(0, .062, -.256), Key(1.18).Turn(90).Tip(-14).Move(0, .092, -.140));
-    m.Add(Spun(12, Gold, (.072, .096), (.076, .106), (.066, .112)).Smooth(false).Scale(1, 1, 1.12).Move(0, 0, .040));
+    m.Add(tail.Turn(90).Move(0, .062, -.256), Key(1.18).Turn(90).Tip(-14).Move(0, .092, -.170));
+    m.Add(Spun(12, Gold, (.072, .096), (.076, .106), (.066, .112)).Smooth(false).Scale(1, 1, 1.12).Move(0, 0, .070));
     m.Add(Peg(.0130, .560, Brass, .003, 8).Move(0, .090, -.076), Ball(.0170, Gold, 8, 5).Move(0, .664, -.076));
     // The other fin.
     (double X, double Y)[] tips = [(.286, .046), (.262, .150), (.206, .254), (.128, .350), (.030, .452)];
     var fin = new List<(double, double)> { (.018, .008) };
     for (var i = 0; i < tips.Length; i++) { fin.Add(tips[i]); if (i + 1 < tips.Length) fin.Add(((tips[i].X + tips[i + 1].X) * .46, .008 + ((tips[i].Y + tips[i + 1].Y) * .46))); }
     var sail = Plate([.. fin], .012, Tint, .003);
-    foreach (var (x, y) in tips) sail.Add(Tube([(.018, .012, 0), (x * .60, .010 + (y * .60), 0), (x * 1.02, .006 + (y * 1.02), 0)], [.0090, .0082, .0040], Gold, 5), Ball(.0080, _ivory, 6, 4).Move(x * 1.03, .006 + (y * 1.03), 0));
+    foreach (var (x, y) in tips) sail.Add(Tube([(.018, .012, 0), (x * .60, .010 + (y * .60), 0), (x * 1.02, .006 + (y * 1.02), 0)], [.0095, .0090, .0086], Gold, 5), Ball(.0105, _ivory, 6, 4).Move(x * 1.03, .006 + (y * 1.03), 0));
     m.Add(sail.Turn(62).Move(0, .176, -.076).Wind(_ => .16), Pennant(.15, .07).Turn(35).Move(0, .584, -.076));
-    return m.Add(Mate(Mirrored(_steer), _steer, .62).Move(0, .094, .040));
+    return m.Add(Mate(Mirrored(_steer), _steer, .62).Move(0, .094, .070));
   }
 
   private static Mesh Rammer() {
@@ -516,13 +516,13 @@ public sealed class Luxidoor() : Edition("luxidoor") {
     Paint skin = Stone.Light;
     var m = Units.Boat(.60, .138, .108, skin, Tint, .04, .06).Repaint((c, n, p) => p.Ramp == Birch.Ramp ? Oak : n.Y < -.35 ? _ivory : p);
     m.Add(Ball(.098, skin, 14, 10).Scale(1.02, .92, 1.16).Stencil(p => -p.Y - .030 + (p.Z * .10), _ => _ivory).Move(0, .052, .250), Tube([(-.052, .024, .334), (0, .014, .360), (.052, .024, .334)], [.0036], Ink, 4));
-    foreach (var s in _sides) m.Add(Eye((s * .0800, .070, .296), s * 60, 10, 1.05, -s), Plate([(0, 0), (.034, .020), (.090, -.004), (.076, -.030), (.024, -.036)], .012, skin.Shade, .003).Tip(-80).Scale(s, 1, 1).Outward().Roll(s * -20).Move(s * .082, .016, .212));
+    foreach (var s in _sides) m.Add(Eye((s * .0812, .070, .2966), s * 60, 10, 1.05, -s), Plate([(0, 0), (.034, .020), (.090, -.004), (.076, -.030), (.024, -.036)], .012, skin.Shade, .003).Tip(-80).Scale(s, 1, 1).Outward().Roll(s * -20).Move(s * .082, .016, .212));
     foreach (var (x, z, k) in ((double, double, double)[])[(-.040, .286, .014), (.030, .306, .011), (.052, .264, .013)]) m.Add(Drop(k, skin.Shade, 7, 1, .15).Tip(-72).Move(x, .1385 - (Math.Abs(z - .262) * .46) - (Math.Abs(x) * .22), z));
     // Three hundred turns to the inch.
     m.Add(Spun(10, Gold, (.042, -.010), (.046, .008), (.038, .020)).Smooth(false).Tip(64).Move(0, .118, .306), Sweep([.. Enumerable.Range(0, 13).Select(i => new V3(0, .120 + (i * .0078), .312 + (i * .0150)))], 4, (i, k) => (.034 - (i * .0026)) * (k % 2 == 0 ? 1 : .78), Gold, 32, false).Repaint((c, n, p) => Math.Abs(n.X) > .5 ? Brass : p));
     m.Add(Plate([(0, -.018), (0, .018), (.044, .036), (.076, .100), (.098, .092), (.088, .030), (.080, 0), (.088, -.030), (.098, -.092), (.076, -.100), (.044, -.036)], .016, skin, .004).Tip(-90).Tip(-24).Turn(90).Move(0, .110, -.300));
     // The engine, and the whole crew.
-    m.Add(Cog(.060, .016, 10, Brass, Gold).Turn(90).Move(-.034, .166, .148), Cog(.042, .016, 8, Gold, Tint).Turn(90).Roll(0).Move(-.034, .172, .236), Block(.020, .110, .046, Walnut, .003).Move(-.056, .150, .150), Tube((-.060, .166, .148), (.052, .166, .148), .0080, Steel, 6), Tube([(.052, .166, .148), (.052, .204, .120)], [.0070], Steel, 5), Ball(.0130, Walnut, 7, 5).Move(.064, .206, .120));
+    m.Add(Cog(.060, .016, 10, Brass, Gold).Turn(90).Move(-.034, .166, .148), Cog(.042, .016, 8, Gold, Tint).Turn(90).Move(-.0355, .172, .236), Block(.020, .110, .046, Walnut, .003).Move(-.056, .150, .150), Tube((-.060, .166, .148), (.052, .166, .148), .0080, Steel, 6), Tube([(.052, .166, .148), (.052, .204, .120)], [.0070], Steel, 5), Ball(.0130, Walnut, 7, 5).Move(.064, .206, .120));
     m.Add(Units.Mast(.54, .016).Move(0, .09, -.170), Units.Yard(.36).Move(0, .590, -.158), Sail(.34, .290, .046, .076).Move(0, .292, -.150), Pennant(.16, .08).Move(.006, .642, -.170));
     foreach (var s in _sides) {
       m.Add(Tube((s * .146, .104, -.178), (s * .146, .104, .110), .0070, Gold, 6));
@@ -538,7 +538,7 @@ public sealed class Luxidoor() : Edition("luxidoor") {
   /// <summary>It has been looking at them for so long that a few have come down.</summary>
   private static Mesh Moon(double r) {
     var m = Ball(r, _ivory, 11, 8);
-    foreach (var (a, e, k) in ((double, double, double)[])[(-28, 24, .30), (24, -12, .22), (4, 48, .18), (-40, -22, .16)]) { var (sa, ca) = Math.SinCos(a * Math.PI / 180); var (se, ce) = Math.SinCos(e * Math.PI / 180); m.Add(Drop(r * k, Birch, 7, 1, .16).Tip(-e).Turn(a).Move(new V3(sa * ce, se, ca * ce) * (r * .965))); }
+    foreach (var (a, e, k) in ((double, double, double)[])[(-28, 24, .30), (24, -12, .22), (4, 48, .18), (-40, -22, .16)]) { var (sa, ca) = Math.SinCos(a * Math.PI / 180); var (se, ce) = Math.SinCos(e * Math.PI / 180); m.Add(Drop(r * k, Birch, 7, 1, .16, back: true).Tip(-e).Turn(a).Move(new V3(sa * ce, se, ca * ce) * (r * .965))); }
     return m;
   }
 
@@ -570,7 +570,7 @@ public sealed class Luxidoor() : Edition("luxidoor") {
     foreach (var s in _sides) for (var i = 0; i < 5; i++) {
       var z = -.24 + (i * .110);
       var w = .204 * (z > 0 ? Math.Pow(Math.Max(0, 1 - Math.Pow(z / .43, 2.3)), .72) : 1 - (.42 * Math.Pow(-z / .43, 2.6)));
-      m.Add(Drop(.0200, Gold, 8, 1, .3).Tip(16).Turn(s * 90).Move(s * w * .935, .070, z), Drop(.0095, _ivory, 6, 1, .6).Tip(16).Turn(s * 90).Move(s * ((w * .935) + .005), .069, z));
+      m.Add(Drop(.0200, Gold, 8, 1, .3, back: true).Tip(16).Turn(s * 90).Move(s * (w -= z < -.2 ? .007 : 0) * .935, .070, z), Drop(.0095, _ivory, 6, 1, .6, back: true).Tip(16).Turn(s * 90).Move(s * ((w * .935) + .005), .069, z));
     }
     // The palace, as much of it as one takes along.
     m.Add(Box(.290, .156, .200, _ivory, .006).Move(0, .140, -.232), Box(.318, .016, .230, Gold, .003).Move(0, .292, -.232), Box(.306, .022, .218, Tint, .004).Move(0, .306, -.232));
@@ -605,7 +605,7 @@ public sealed class Luxidoor() : Edition("luxidoor") {
       V3 from = (s * .144, .092, .044), hand = (s * .204, .150, .070);
       m.Add(Lathe(8, Gold, 0, (.026, 0), (.022, .008)).Smooth(false).Roll(s * -90).Move(s * .142, .090, .044), Rod(from, hand, .0150, .0150, _ivory, 7), Ball(.0220, Gold, 8, 6).Move(hand), Mesh.Of(Tube((0, .070, 0), (0, -.170, 0), .0080, Walnut, 6), Cog(.036, .012, 9, Brass, Tint).Move(0, -.186, 0)).Turn(s * 30).Roll(s * 42).Tip(8).Move(hand));
     }
-    return m.Add(Torus(.030, .0065, Gold, 10, 5).Tip(90).Move(0, .066, .122), Pennant(.12, .07).Move(-.128, .330, -.090), Tube((-.128, .120, -.090), (-.128, .410, -.090), .0065, Walnut, 5), Ball(.0100, Gold, 6, 4).Move(-.128, .412, -.090));
+    return m.Add(Torus(.030, .0065, Gold, 10, 5).Tip(90).Move(0, .066, .1115), Pennant(.12, .07).Move(-.128, .330, -.090), Tube((-.128, .120, -.090), (-.128, .410, -.090), .0065, Walnut, 5), Ball(.0100, Gold, 6, 4).Move(-.128, .412, -.090));
   }
 
   private static Mesh Pirate() {
@@ -622,11 +622,11 @@ public sealed class Luxidoor() : Edition("luxidoor") {
     for (var i = 0; i < 4; i++) m.Add(Tube((-.0105 + (i * .007), .1475, .357), (-.021 + (i * .014), .1040, .030), .0017, Gold.Light, 3));
     m.Add(Units.Mast(.60, .016).Move(0, .06, -.216), Units.Yard(.38).Move(0, .616, -.204), Units.Sail(.36, .330, .044, Ink).Move(0, .280, -.196), Pennant(.16, .08).Move(.006, .666, -.216));
     // Somebody has painted the captain. He was a good likeness before he fell apart.
-    var skull = Mesh.Of(Layer([(-.034, -.066), (.034, -.066), (.038, -.034), (.064, -.014), (.072, .028), (.056, .066), (.022, .086), (-.022, .086), (-.056, .066), (-.072, .028), (-.064, -.014), (-.038, -.034)], .005, Tint, 0).Refine(.06));
+    var skull = Mesh.Of(Layer([(-.034, -.066), (.034, -.066), (.038, -.034), (.064, -.014), (.072, .028), (.056, .066), (.022, .086), (-.022, .086), (-.056, .066), (-.072, .028), (-.064, -.014), (-.038, -.034)], .005, Tint, 0, back: true).Refine(.06));
     foreach (var s in _sides) skull.Add(Cog(.0240, .006, 8, Ink, Tint).Move(s * .030, .018, .006));
-    skull.Add(Layer([(0, .002), (.010, -.018), (-.010, -.018)], .008, Ink, 0));
+    skull.Add(Layer([(0, .002), (.010, -.018), (-.010, -.018)], .008, Ink, 0, back: true));
     for (var i = -1; i <= 1; i++) skull.Add(Block(.0040, .026, .004, Ink, 0).Move(i * .016, -.052, .0055));
-    m.Add(skull.Scale(1.16).Map(p => p + new V3(0, 0, .044 * (1 - (Math.Pow(p.X / .18, 2) * .85)))).Move(0, .502, -.1945).Wind(_ => .2));
+    m.Add(skull.Scale(1.16).Move(0, .222, .0015).OnSail(.36, .330, .044).Move(0, .280, -.196));
     foreach (var x in (double[])[-.130, -.050, .034, .118]) m.Add(Hull(Ink, .002, (x - .034, .286, -.176), (x + .034, .286, -.176), (x, .224, -.182), (x - .03, .290, -.190), (x + .03, .290, -.190)));
     // The captain. Everything that could be spared has been spared.
     var captain = Mesh.Of(Spun(12, Gold, (.112, 0), (.116, .008, Ink), (.100, .110, Gold), (.100, .118, Brass), (.050, .134), (.050, .150), (.080, .166, Gold), (.086, .174, Ink), (.108, .240), (.086, .300, Gold), (.050, .332)), Arm((-.096, .264, 0), Mirrored(_steer), .028, tube: Ink.Light), Arm((.096, .264, 0), _steer, .028, tube: Ink.Light), Works(.036).Tip(-5).Move(0, .216, .1000));
@@ -634,14 +634,14 @@ public sealed class Luxidoor() : Edition("luxidoor") {
     foreach (var s in _sides) face.Add(Ball(.034, Ink, 10, 7).Scale(1, 1.08, .55).Turn(s * 22).Move(s * .048, .134, .1080), Ball(.0110, GlowFire, 7, 5).Move(s * .050, .134, .1290), Cog(.034, .012, 8, Brass, Tint).Turn(90).Move(s * .124, .126, .004));
     for (var i = -2; i <= 2; i++) face.Add(Block(.0040, .040, .004, Ink, 0).Tip(3).Move(i * .0155, .044, .1165));
     face.Add(Block(.078, .0045, .004, Ink, 0).Move(0, .046, .1170), Torus(.108, .032, Tint, 14, 6).Roll(9).Tip(-20).Move(0, .204, -.022), Torus(.090, .032, Tint.Shade, 13, 6).Roll(-8).Tip(-20).Move(0, .236, -.032), Lathe(10, Tint, (.078, 0), (.050, .026), (0, .036)).Tip(-20).Move(0, .250, -.036), Tube(Curve(2, (.090, .210, -.070), (.124, .150, -.100), (.118, .060, -.110)), [.020, .022, .020, .016, .004], Tint, 6), Key(1.1).Tip(-16).Move(0, .280, -.048));
-    return m.Add(captain.Add(face.Tip(-8).Move(0, .330, 0)).Scale(.62).Move(0, .076, -.036));
+    return m.Add(captain.Add(face.Tip(-8).Move(0, .317, 0)).Scale(.62).Move(0, .076, -.036));
   }
 
   private static Mesh Explorer() {
     // One wheel, one stick, one map. He is the map.
     V3 right = (-.186, .216, .112), left = (.094, .164, .200);
     var m = Spun(16, Gold, (.092, .112), (.124, .112), (.128, .120, Tint), (.108, .166, Gold), (.108, .174, Brass), (.062, .186), (.060, .196), (.074, .208, Gold), (.098, .220), (.102, .228, Tint), (.116, .282), (.112, .304), (.088, .338, Gold), (.082, .346, Brass), (.056, .358), (.050, .370));
-    for (var i = 0; i < 10; i++) m.Add(Layer(Petal(.026, .040, .62), .0030, i % 2 == 0 ? _ivory : Gold, 0).Tip(-23).Move(0, .124, .1265).Turn((i * 36) + 18));
+    for (var i = 0; i < 10; i++) m.Add(Layer(Petal(.026, .040, .62), .0030, i % 2 == 0 ? _ivory : Gold, 0, back: true).Tip(-23).Move(0, .124, .1265).Turn((i * 36) + 18));
     m.Add(Spun(16, Walnut, (.080, -.017), (.080, .017, Gold), (.066, .019, Walnut), (.062, .012), (.020, .016, Gold), (.016, .026), (0, .026)).Smooth(false).Roll(90).Move(0, .080, 0));
     foreach (var s in _sides) {
       m.Add(Hull(Brass, .003, (s * .030, .066, -.010), (s * .040, .066, -.010), (s * .030, .066, .010), (s * .040, .066, .010), (s * .030, .124, -.020), (s * .040, .124, -.020), (s * .030, .124, .020), (s * .040, .124, .020)), Lathe(7, Gold, 0, (.013, 0), (.010, .008)).Smooth(false).Roll(s * -90).Move(s * .040, .080, 0));
@@ -653,14 +653,27 @@ public sealed class Luxidoor() : Edition("luxidoor") {
     V3[] strip = Curve(3, (0, .262, .104), (.006, .258, .150), (.020, .222, .182), (.030, .164, .196), (.036, .104, .206), (.040, .066, .236), (.042, .082, .262));
     const double half = .052;
     m.Add(Block(.122, .020, .016, Gold, .003).Move(0, .262, .1090), Block(.108, .008, .020, Ink, 0).Move(0, .262, .1090));
+    // A sheet has two sides, and edges.
+    V3 w = (half, 0, -.006);
+    V3 Behind(int i) => strip[i] + ((strip[Math.Min(i + 1, strip.Length - 1)] - strip[Math.Max(i - 1, 0)]).Cross(w).Unit * -.0026);
+    m.Polys.Add(new Poly([strip[0] + w, Behind(0) + w, Behind(0) - w, strip[0] - w], Cream.Shade));
+    m.Polys.Add(new Poly([strip[^1] - w, Behind(strip.Length - 1) - w, Behind(strip.Length - 1) + w, strip[^1] + w], Cream.Shade));
     for (var i = 0; i + 1 < strip.Length; i++) {
-      V3 a = strip[i], b = strip[i + 1], w = (half, 0, -.006), off = (b - a).Cross(w).Unit * -.0026;
+      V3 a = strip[i], b = strip[i + 1], c = Behind(i), d = Behind(i + 1), off = (b - a).Cross(w).Unit * -.0026;
       m.Polys.Add(new Poly([a - w, b - w, b + w, a + w], _ivory));
-      m.Polys.Add(new Poly([a + w + off, b + w + off, b - w + off, a - w + off], Cream.Shade));
+      m.Polys.Add(new Poly([c + w, d + w, d - w, c - w], Cream.Shade));
+      m.Polys.Add(new Poly([c - w, d - w, b - w, a - w], _ivory));
+      m.Polys.Add(new Poly([a + w, b + w, d + w, c + w], _ivory));
       if (i is > 3 and < 16 && i % 2 == 0) { V3 up = off * -.5, side = (.010 + (Math.Sin(i * .9) * .022), 0, 0); m.Polys.Add(new Poly([a + side - new V3(.0045, 0, 0) + up, b + side - new V3(.0045, 0, 0) + up, b + side + new V3(.0045, 0, 0) + up, a + side + new V3(.0045, 0, 0) + up], Tint)); }
     }
     var spot = strip[13];
-    foreach (var turn in (double[])[45, -45]) m.Add(Block(.036, .0070, .0036, Crimson, 0).Roll(turn).Tip(-8).Move(spot + new V3(-.018, -.010, .0050)));
+    // The cross lies on the paper, also where that has already rolled up again.
+    double Deep(double y) {
+      var i = 0;
+      while (i + 2 < strip.Length && strip[i + 1].Y > y) i++;
+      return strip[i].Z + ((strip[i + 1].Z - strip[i].Z) * (strip[i].Y - y) / (strip[i].Y - strip[i + 1].Y));
+    }
+    foreach (var turn in (double[])[45, -45]) m.Add(Block(.036, .0070, .0036, Crimson, 0).Roll(turn).Refine(.014).Move(-.018, spot.Y - .010, 0).Map(p => new V3(p.X + spot.X, p.Y, p.Z + Deep(p.Y) + (w.Z / half * p.X) + .0012)));
     // Everything has its drawer. The one with the socks is open.
     var chest = Mesh.Of(Box(.206, .238, .110, Walnut, .006), Box(.218, .012, .122, Gold, .003).Lift(-.004), Box(.218, .012, .122, Gold, .003).Lift(.232));
     for (var row = 0; row < 3; row++) foreach (var s in _sides) {
@@ -689,7 +702,7 @@ public sealed class Luxidoor() : Edition("luxidoor") {
     // Whoever has nothing to hide has the works outside.
     foreach (var turned in (bool[])[false, true]) {
       var front = Mesh.Of(Keyhole(.058, .104, turned ? GlowWindow : Tint.Shade).Move(turned ? -.034 : .034, 0, .1270));
-      front.Add(Cog(.046, .012, 11, Brass, Gold).Move(turned ? .062 : -.062, .086, .1350), Cog(.030, .012, 8, Gold, Tint).Roll(12).Move(turned ? .108 : -.108, .040, .1350), Cog(.020, .010, 7, Steel, Iron).Move(turned ? .014 : -.014, .124, .1340));
+      front.Add(Cog(.046, .012, 11, Brass, Gold).Move(turned ? .062 : -.062, .086, .1350), Cog(.030, .012, 8, Gold, Tint).Roll(12).Move(turned ? .108 : -.108, .040, .1335), Cog(.020, .010, 7, Steel, Iron).Move(turned ? .014 : -.014, .124, .1340));
       m.Add(front.Turn(turned ? 90 : 0).Lift(y));
     }
     // It takes eight people and a song.

@@ -51,7 +51,7 @@ public sealed class Polaris() : Edition("polaris") {
   /// <summary>Somebody has put a hand there, 20,000 years ago or this morning.</summary>
   private static Mesh Print(double k, Paint paint) {
     var m = Hull(paint, .001, (-.022 * k, -.020 * k, 0), (.020 * k, -.022 * k, 0), (-.024 * k, .016 * k, 0), (.024 * k, .014 * k, 0), (0, -.030 * k, 0), (-.020 * k, -.018 * k, .005), (.018 * k, -.020 * k, .005), (-.022 * k, .014 * k, .005), (.022 * k, .012 * k, .005), (0, -.027 * k, .005));
-    foreach (var (x, y, a, l) in ((double, double, double, double)[])[(-.019, .014, 16, .036), (-.007, .018, 5, .042), (.006, .018, -5, .040), (.018, .012, -16, .034), (-.026, -.006, 62, .028)]) m.Add(Block(.0095 * k, l * k, .005, paint, 0).Move(0, l * k * .5, .0025).Roll(a).Move(x * k, y * k, 0));
+    foreach (var (x, y, a, l) in ((double, double, double, double)[])[(-.019, .014, 16, .036), (-.007, .018, 5, .042), (.006, .018, -5, .040), (.018, .012, -16, .034), (-.026, -.006, 62, .028)]) m.Add(Block(.0095 * k, l * k, .010, paint, 0).Move(0, l * k * .5, 0).Roll(a).Move(x * k, y * k, 0));
     return m;
   }
 
@@ -94,8 +94,8 @@ public sealed class Polaris() : Edition("polaris") {
 
   private static Mesh Warrior() {
     V3 right = (-.190, .230, .102), left = (.166, .232, .114);
-    var m = Mesh.Of(Ice_(), Boots(), Body(), Arm_((-.105, .328, 0), right), Arm_((.105, .328, 0), left), IceBlade(.330, .070).Tip(-4).Roll(13).Move(right), Shield().Turn(16).Move(left + new V3(.020, .006, .036)));
-    foreach (var (x, y, z) in ((double, double, double)[])[(-.040, .250, .112), (0, .240, .118), (.040, .250, .112)]) m.Add(Cone(.010, .036, Cream, 5).Tip(172).Move(x, y, z));
+    var m = Mesh.Of(Ice_(), Boots(), Body(), Arm_((-.105, .328, 0), right), Arm_((.105, .328, 0), left), IceBlade(.330, .070).Tip(-4).Roll(13).Move(right), Shield().Turn(16).Move(left + new V3(.019, .006, .030)));
+    foreach (var (x, y, z) in ((double, double, double)[])[(-.040, .250, .112), (0, .240, .112), (.040, .250, .112)]) m.Add(Cone(.010, .036, Cream, 5).Tip(172).Move(x, y, z));
     return m;
   }
 
@@ -117,16 +117,16 @@ public sealed class Polaris() : Edition("polaris") {
 
   private static Mesh Defender() {
     V3 right = (-.204, .235, .080), left = (.132, .236, .118);
-    var m = Mesh.Of(Ice_(), Boots(), Body(1.08), Arm_((-.112, .320, 0), right, .038), Arm_((.112, .320, 0), left, .038), Pelt(.098, .352, .110, 9, 14, Snow, Granite, 24));
-    m.Add(Mesh.Of(Peg(.0135, .62, Walnut, 0, 7).Lift(-.28), Hull(Ice, .004, (-.034, .020, 0), (.034, .020, 0), (0, .020, .014), (0, .020, -.014), (0, .150, 0), (0, -.010, 0)).Lift(.330), Torus(.018, .007, Mud, 8, 5).Lift(.326), Torus(.017, .006, Mud, 8, 5).Lift(.308)).Tip(-3).Roll(4).Move(right));
+    var m = Mesh.Of(Ice_(), Boots(), Body(1.08), Arm_((-.112, .320, 0), right, .038), Arm_((.112, .320, 0), left, .038), Pelt(.098, .334, .110, 9, 14, Snow, Granite, 24));
+    m.Add(Mesh.Of(Peg(.0135, .535, Walnut, 0, 7).Lift(-.195), Hull(Ice, .004, (-.034, .020, 0), (.034, .020, 0), (0, .020, .014), (0, .020, -.014), (0, .150, 0), (0, -.010, 0)).Lift(.330), Torus(.018, .007, Mud, 8, 5).Lift(.326), Torus(.017, .006, Mud, 8, 5).Lift(.308)).Tip(-3).Roll(4).Move(right));
     // The shield came with a Roman in it. He was as surprised as everybody else.
     var block = Mesh.Of(Hull(Ice, .014, (-.122, -.196, -.020), (.126, -.190, -.020), (-.134, .100, -.022), (.130, .120, -.022), (-.090, .196, -.018), (.074, .204, -.018), (-.114, -.188, .024), (.116, -.182, .026), (-.124, .096, .028), (.120, .112, .028), (-.082, .184, .024), (.068, .190, .024), (0, -.020, .038)));
     var face = Mesh.Of(Lathe(16, SkinFair, .003, (.070, 0), (.066, .010)).Scale(1, 1, 1.06).Tip(90), Lathe(14, Sky, 0, (.080, -.004), (.080, .004)).Scale(1, 1, 1.06).Tip(90));
     foreach (var s in _sides) face.Add(Ball(.0125, Snow, 8, 5).Scale(1, 1.2, .4).Move(s * .026, .010, .011), Ball(.0060, Ink, 6, 4).Move(s * .024, .008, .0155), Ball(.010, Rose, 6, 4).Scale(1, .8, .3).Move(s * .044, -.018, .010));
-    face.Add(Ball(.0125, Ink, 8, 5).Scale(.9, 1.2, .35).Move(0, -.030, .011), Plate([(-.074, .040), (.074, .040), (.062, .070), (.030, .086), (-.030, .086), (-.062, .070)], .020, Brass, .004), Block(.164, .012, .026, Brass.Light, .003).Move(0, .040, 0));
+    face.Add(Ball(.0125, Ink, 8, 5).Scale(.9, 1.2, .35).Move(0, -.030, .011), Plate([(-.074, .040), (.074, .040), (.062, .070), (.030, .086), (-.030, .086), (-.062, .070)], .0235, Brass, .004), Block(.164, .012, .026, Brass.Light, .003).Move(0, .040, 0));
     block.Add(face.Move(-.004, .052, .030));
     foreach (var s in _sides) block.Add(Ball(.022, SkinFair, 8, 5).Scale(1, 1.15, .45).Move(s * .074, -.056, .036), Tube([(s * .074, -.078, .031), (s * .056, -.124, .028)], [.013, .015], Crimson, 6));
-    block.Add(Hull(Snow, .003, (-.104, -.160, .026), (-.090, -.166, .028), (-.116, .040, .030), (-.106, .050, .032)), Hull(Snow, .003, (.050, .150, .027), (.062, .146, .028), (.092, .072, .031), (.104, .080, .030)));
+    block.Add(Hull(Snow, .003, (-.104, -.160, .026), (-.090, -.166, .028), (-.116, .040, .030), (-.106, .050, .032)), Hull(Snow, .003, (.050, .150, .030), (.062, .146, .031), (.092, .072, .034), (.104, .080, .033), (.076, .110, .024)));
     // What stuck out at the top still does.
     var crest = new List<(double, double)>();
     for (var i = 0; i <= 8; i++) crest.Add((Math.Cos(Math.PI * i / 8) * .070, Math.Sin(Math.PI * i / 8) * .070));
@@ -139,11 +139,11 @@ public sealed class Polaris() : Edition("polaris") {
   private static Mesh Swordsman() {
     V3 right = (-.182, .240, .130), left = (.160, .206, .110);
     var m = Mesh.Of(Ice_(), Boots(), Body(1.08), Arm_((-.115, .312, .01), right, .038), Arm_((.115, .312, .01), left, .038), Cape(Tint.Shade, .362, .062, .184));
-    m.Add(Torus(.094, .036, Snow, 12, 6).Whittle(.010, 5).Scale(1.05, .9, 1).Lift(.352), Print(1.7, Cream).Turn(180).Tip(-14).Move(0, .200, -.146));
+    m.Add(Torus(.094, .036, Snow, 12, 6).Whittle(.010, 5).Scale(1.05, .9, 1).Lift(.352), Print(1.7, Cream).Turn(180).Tip(10).Move(0, .200, -.1345));
     foreach (var s in _sides) {
       // Two heads that he has brought along so that somebody watches the flanks.
       m.Add(Saber(.60, false).Turn(s * 62).Tip(8).Move(s * .112, .312, -.004));
-      m.Add(Hull(Cream, .006, (s * .018, .200, .098), (s * .024, .230, .102), (s * .088, .216, .074), (s * .090, .244, .078), (s * .020, .204, .114), (s * .088, .222, .092)), Hull(Cream, .006, (s * .018, .254, .104), (s * .022, .280, .108), (s * .092, .270, .076), (s * .092, .294, .080), (s * .020, .258, .120), (s * .092, .274, .094)));
+      m.Add(Hull(Cream, .006, (s * .018, .200, .098), (s * .024, .230, .102), (s * .088, .216, .074), (s * .090, .244, .078), (s * .020, .204, .114), (s * .088, .222, .092)).Move(0, 0, .009), Hull(Cream, .006, (s * .018, .254, .104), (s * .022, .280, .108), (s * .092, .270, .076), (s * .092, .294, .080), (s * .020, .258, .120), (s * .092, .274, .094)).Move(0, 0, .006));
     }
     // Whoever this tooth belonged to must have had a problem with doors.
     m.Add(Mesh.Of(Tooth([(0, .030, 0), (-.026, .200, 0), (-.010, .380, 0), (.066, .530, 0)], .044, Cream).Scale(1, 1, .56), Lathe(8, Mud, .005, (.034, -.010), (.040, .044)).Scale(1, 1, .8), Bone(.110, .015).Lift(-.040)).Tip(-6).Roll(17).Move(right));
@@ -152,7 +152,7 @@ public sealed class Polaris() : Edition("polaris") {
 
   /// <summary>What there is to tell, as it's written on the walls at home: a beast, and somebody small with a stick.</summary>
   private static Mesh Beast(double k, Paint paint) {
-    var m = Plate([.. ((double X, double Y)[])[(-.060, -.030), (-.046, -.030), (-.042, -.006), (.004, -.006), (.008, -.030), (.022, -.030), (.026, .002), (.036, .006), (.040, -.020), (.050, -.014), (.050, .020), (.034, .040), (.010, .036), (-.020, .044), (-.052, .028), (-.064, .004)] is var o ? o.Select(p => (p.X * k, p.Y * k)) : []], .006, paint, 0);
+    var m = Plate([.. ((double X, double Y)[])[(-.060, -.030), (-.046, -.030), (-.042, -.006), (.004, -.006), (.008, -.030), (.022, -.030), (.026, .002), (.036, .006), (.040, -.020), (.050, -.014), (.050, .020), (.034, .040), (.010, .036), (-.020, .044), (-.052, .028), (-.064, .004)] is var o ? o.Select(p => (p.X * k, p.Y * k)) : []], .012, paint, 0).Move(0, 0, -.003);
     return m.Add(Tube([(.038 * k, .000, .002), (.060 * k, -.004 * k, .002), (.070 * k, .016 * k, .002)], [.004 * k, .0036 * k, .001], paint, 4));
   }
 
@@ -204,7 +204,7 @@ public sealed class Polaris() : Edition("polaris") {
     h.Stencil(p => p.Z < .02 ? -1 : .032 - Math.Abs(p.Y - .128 - (Math.Abs(p.X) * .10)), _ => Ink);
     foreach (var s in _sides) h.Add(Pin(Hull(GlowFrost, .002, (-.022, -.008, 0), (.022, -.004, 0), (-.020, .006, 0), (.024, .016, 0), (0, .002, .010)).Scale(s, 1, 1).Outward(), s * 22, 5, R + .001));
     // There's still some of it on the hood.
-    h.Add(Bowl(Tint, -20, .018, 44, .006, 14), Rock(.100, .040, .092, 18, 6, Snow, .006, .08, -.02).Tip(-20).Move(0, .252, -.040), Pin(Print(1.4, Cream), 180, 8, R + .018));
+    h.Add(Bowl(Tint, -20, .018, 44, .006, 14), Rock(.100, .040, .092, 18, 6, Snow, .006, .08, -.02).Tip(-20).Move(0, .252, -.040), Pin(Print(1.4, Cream).Map(p => p - new V3(0, 0, ((p.X * p.X) + (p.Y * p.Y)) * 3.1)), 180, 8, R + .018));
     for (var i = -2; i <= 2; i++) h.Add(Crystal(.0085, .036 + (i % 2 == 0 ? .012 : 0), Ice, 5).Tip(180).Move(i * .034, .206 - (Math.Abs(i) * .010), .118 - (Math.Abs(i) * .010)));
     return m.Add(h.Tip(-8).Move(0, .316, .020));
   }
@@ -217,7 +217,7 @@ public sealed class Polaris() : Edition("polaris") {
       Hull(fur, .014, (-.054, .146, -.150), (.054, .146, -.150), (-.062, .236, -.146), (.062, .236, -.146), (-.030, .262, -.120), (.030, .262, -.120), (-.070, .136, .070), (.070, .136, .070), (-.078, .258, .070), (.078, .258, .070), (-.044, .294, .064), (.044, .294, .064), (-.058, .150, .136), (.058, .150, .136), (-.060, .250, .138), (.060, .250, .138)),
       Hull(fur, .012, (-.056, .250, .120), (.056, .250, .120), (-.068, .330, .124), (.068, .330, .124), (-.042, .372, .140), (.042, .372, .140), (-.054, .262, .206), (.054, .262, .206), (-.050, .344, .204), (.050, .344, .204)),
       Hull(Cream, .009, (-.042, .256, .196), (.042, .256, .196), (-.036, .312, .200), (.036, .312, .200), (-.032, .260, .262), (.032, .260, .262), (-.026, .300, .258), (.026, .300, .258)), Hull(Ink, .004, (-.014, .298, .256), (.014, .298, .256), (0, .284, .266), (-.010, .302, .264), (.010, .302, .264)),
-      Tube([(0, .244, -.146), (0, .256, -.196), (0, .216, -.224)], [.022, .018, .010], fur, 7));
+      Tube([(0, .240, -.134), (0, .256, -.196), (0, .216, -.224)], [.022, .018, .010], fur, 7));
     foreach (var s in _sides) {
       m.Add(Tooth([(s * .024, .272, .246), (s * .030, .226, .262), (s * .030, .170, .256), (s * .026, .132, .236)], .0130), Hull(dark, .004, (s * .026, .366, .150), (s * .060, .350, .150), (s * .030, .362, .172), (s * .056, .346, .170), (s * .054, .404, .148)));
       m.Add(Hull(GlowFrost, .001, (s * .030, .322, .204), (s * .050, .326, .196), (s * .032, .334, .204), (s * .052, .342, .194), (s * .042, .330, .212)));
@@ -232,7 +232,7 @@ public sealed class Polaris() : Edition("polaris") {
 
   private static Mesh Rider() {
     V3 right = (-.168, .398, .058), left = (.088, .398, .072);
-    return Mesh.Of(LongIce(.195, .290), Smilodon(), Hull(Tint, .010, (-.084, .172, -.100), (.084, .172, -.100), (-.086, .172, .044), (.086, .172, .044), (-.054, .286, -.100), (.054, .286, -.100), (-.056, .302, .044), (.056, .302, .044)), Seated(Tint, Walnut).Move(0, .292, -.035), Torus(.060, .022, Snow, 11, 5).Whittle(.005, 6).Move(0, .506, -.035),
+    return Mesh.Of(LongIce(.195, .290), Smilodon(), Hull(Tint, .010, (-.084, .172, -.100), (.084, .172, -.100), (-.086, .172, .044), (.086, .172, .044), (-.054, .286, -.100), (.054, .286, -.100), (-.056, .302, .044), (.056, .302, .044)), Seated(Tint, Walnut).Move(0, .292, -.035),
       Arm_((-.080, .460, -.030), right, .031), Arm_((.080, .460, -.030), left, .031), Mesh.Of(Peg(.0125, .56, Walnut, 0, 7).Lift(-.30), Hull(Ice, .003, (-.030, .016, 0), (.030, .016, 0), (0, .016, .012), (0, .016, -.012), (0, .130, 0), (0, -.008, 0)).Lift(.262), Torus(.017, .006, Mud, 8, 5).Lift(.256)).Tip(13).Roll(6).Move(right),
       Tube(Curve(3, left, (.070, .360, .130), (.054, .320, .180)), [.0050], Walnut, 4));
   }
@@ -261,8 +261,8 @@ public sealed class Polaris() : Edition("polaris") {
       for (var i = 0; i < 7; i++) m.Add(Cone(.011, .034, Cream, 5).Tip(180).Move(s * .121, .090, -.170 + (i * .040)));
     }
     m.Add(Seated(Mud, Walnut).Move(0, .350, -.045), Torus(.064, .024, Snow, 11, 5).Whittle(.005, 8).Move(0, .562, -.045), Arm_((-.088, .514, -.04), right, .032), Arm_((.088, .514, -.04), left, .032));
-    m.Add(Mesh.Of(Lathe(8, Walnut, .004, (.014, -.24, Walnut), (.016, -.05, Tint), (.034, -.01, Tint), (.021, .05, Cream), (.019, .180, Cream.Shade), (.018, .240, Cream), (.016, .330, Cream.Shade), (.014, .390, Cream), (.010, .500, Cream.Light), (0, .62)), Banner(.13, .085).Turn(180).Move(-.012, .28, 0)).Tip(24).Roll(5).Move(right));
-    return m.Add(Shield(.100).Turn(38).Move(left + new V3(.030, .004, .028)));
+    m.Add(Mesh.Of(Lathe(8, Walnut, .004, (.014, -.24, Walnut), (.016, -.05, Tint), (.041, -.012, Tint), (.038, .016), (.021, .05, Cream), (.019, .180, Cream.Shade), (.018, .240, Cream), (.016, .330, Cream.Shade), (.014, .390, Cream), (.010, .500, Cream.Light), (0, .62)), Banner(.13, .085).Turn(180).Move(-.012, .28, 0)).Tip(24).Roll(5).Move(right));
+    return m.Add(Shield(.100).Turn(38).Move(left + new V3(.023, .004, .019)));
   }
 
   /// <summary>A mammoth's skull: a wall with two windows, and tusks as long as the way home.</summary>
@@ -270,7 +270,7 @@ public sealed class Polaris() : Edition("polaris") {
     var m = Mesh.Of(Hull(Cream, .012, (-.100, .000, -.060), (.100, .000, -.060), (-.112, .130, -.070), (.112, .130, -.070), (-.074, .236, -.050), (.074, .236, -.050), (-.080, .000, .070), (.080, .000, .070), (-.104, .120, .064), (.104, .120, .064), (-.066, .222, .040), (.066, .222, .040), (-.060, -.040, .060), (.060, -.040, .060)), Hull(Cream.Light, .008, (-.034, .110, .070), (.034, .110, .070), (-.050, -.030, .074), (.050, -.030, .074), (-.030, .100, .094), (.030, .100, .094), (-.046, -.036, .104), (.046, -.036, .104)));
     m.Add(Hull(Ink, .003, (-.022, .140, .058), (.022, .140, .058), (-.030, .172, .052), (.030, .172, .052), (-.020, .144, .072), (.020, .144, .072), (0, .172, .070)));
     foreach (var s in _sides) {
-      m.Add(Hull(Ink, .004, (s * .046, .072, .066), (s * .096, .076, .058), (s * .050, .120, .064), (s * .098, .114, .054), (s * .070, .094, .080)), Rock(.017, .017, .012, 12, 5, GlowFrost, .001).Move(s * .072, .094, .080));
+      m.Add(Hull(Ink, .004, (s * .046, .072, .066), (s * .088, .076, .058), (s * .050, .120, .064), (s * .089, .114, .054), (s * .070, .094, .080)), Rock(.017, .017, .012, 12, 5, GlowFrost, .001).Move(s * .072, .094, .080));
       m.Add(Tooth([(s * .046, -.022, .084), (s * (.046 + (.060 * tusk)), -.080 * tusk, .084 + (.100 * tusk)), (s * (.046 + (.110 * tusk)), -.030 * tusk, .084 + (.210 * tusk)), (s * (.046 + (.074 * tusk)), .076 * tusk, .084 + (.250 * tusk)), (s * (.046 + (.012 * tusk)), .120 * tusk, .084 + (.224 * tusk))], .031), Torus(.033, .009, Tint, 10, 5).Tip(58).Turn(s * 26).Move(s * (.046 + (.026 * tusk)), -.022 - (.030 * tusk), .084 + (.034 * tusk)));
     }
     foreach (var i in (int[])[-1, 1]) m.Add(Hull(Tint, .001, ((i * .026) - .010, .226, .020), ((i * .026) + .010, .226, .020), ((i * .026) - .010, .238, .014), ((i * .026) + .010, .238, .014), ((i * .030) - .010, .180, .064), ((i * .030) + .010, .180, .064), ((i * .030) - .010, .184, .072), ((i * .030) + .010, .184, .072)));
@@ -284,12 +284,13 @@ public sealed class Polaris() : Edition("polaris") {
       m.Add(Tooth([(s * .128, .026, -.250), (s * .132, .018, -.060), (s * .130, .022, .130), (s * .124, .086, .236), (s * .112, .176, .238)], .026, Cream));
       foreach (var z in (double[])[-.150, .090]) m.Add(Bone(.100, .013).Move(s * .118, .078, z));
       m.Add(Block(.040, .040, .400, Walnut, .009).Move(s * .106, .136, -.020), Tube((s * .100, .146, .110), (s * .074, .400, .000), .017, Cream, 7), Tube((s * .100, .146, -.110), (s * .074, .400, .000), .017, Cream, 7), Ball(.026, Cream, 8, 5).Move(s * .074, .406, 0));
-      m.Add(Plate([(-.110, 0), (.110, 0), (.084, .116), (.030, .100), (-.030, .122), (-.086, .104)], .018, Tint, .006).Turn(s * 90).Move(s * .130, .154, -.020), Print(1.15, Cream).Turn(s * 90).Move(s * .1395, .200, -.020));
+      m.Add(Plate([(-.110, 0), (.110, 0), (.084, .116), (.030, .100), (-.030, .122), (-.086, .104)], .018, Tint, .006).Turn(s * 90).Move(s * .130, .146, -.020), Print(1.15, Cream).Turn(s * 90).Move(s * .1395, .200, -.020));
     }
     foreach (var z in (double[])[-.180, .140]) m.Add(Bone(.230, .017).Roll(90).Move(0, .140, z));
     m.Add(Bone(.190, .016).Roll(90).Move(0, .404, 0));
     // The arm is a spine. It still remembers how to bend.
     V3 low = (0, .230, .130), high = (0, .520, -.150);
+    m.Add(Tube(low, high, .0145, Mud, 6));
     for (var i = 0; i < 9; i++) { var at = V3.Lerp(low, high, i / 8.0); m.Add(Lathe(7, Cream, .003, (.024, -.019), (.024, .019)).Smooth(false).Aim(high - low).Move(at), Cone(.010, .034, Cream.Light, 4).Aim(new V3(0, .7, .7)).Move(at + new V3(0, .012, .014))); }
     for (var i = 0; i < 5; i++) m.Add(Tooth([(0, -.010, .012), (0, .012, .062), (0, .058, .080), (0, .100, .066)], .0125, Cream).Turn(i * 72).Tip(-26).Move(0, .530, -.170));
     m.Add(Rock(.062, .060, .062, 20, 12, Ice, .006).Move(0, .588, -.200), Crystal(.018, .056, GlowFrost, 5).Tip(-20).Move(.010, .632, -.214));
@@ -299,7 +300,7 @@ public sealed class Polaris() : Edition("polaris") {
 
   /// <summary>It hums. Where it hums, nothing grows for a while.</summary>
   private static Mesh Mooni() {
-    var m = Mesh.Of(Ice_(.19), Lathe(12, Snow, .006, (.100, .050, Granite), (.112, .100, Snow), (.110, .200), (.120, .300), (.128, .400), (.100, .490), (.050, .530)));
+    var m = Mesh.Of(Ice_(.19), Lathe(12, Snow, .006, (.100, .038, Granite), (.112, .100, Snow), (.110, .200), (.120, .300), (.128, .400), (.100, .490), (.050, .530)));
     foreach (var (y, r, h, n, seed) in ((double, double, double, int, int)[])[(.170, .112, .118, 11, 51), (.270, .114, .120, 11, 52), (.350, .122, .100, 11, 53)]) m.Add(Pelt(r, y, h, n, seed, Snow, Granite.Light, 10));
     m.Add(Lathe(12, Tint, .005, (.122, .286), (.132, .292), (.130, .318), (.120, .322)));
     // Two eyes in all that fur, and they have never blinked at the same time.
@@ -320,7 +321,7 @@ public sealed class Polaris() : Edition("polaris") {
     // On the runners there are ribs, and in the ribs there's somebody in a hurry.
     foreach (var s in _sides) {
       m.Add(Tooth([(s * .114, .024, -.280), (s * .120, .018, -.060), (s * .118, .022, .180), (s * .108, .096, .292), (s * .094, .200, .270)], .024, Cream));
-      for (var i = 0; i < 6; i++) { var z = -.220 + (i * .070); m.Add(Tooth([(s * .010, .096, z), (s * .082, .092, z), (s * .134, .150, z + .004), (s * .118, .250 - (Math.Abs(i - 2) * .010), z + .010)], .0150, Cream)); m.Add(Tube((s * .114, .030, z), (s * .092, .094, z), .0105, Walnut, 6)); }
+      for (var i = 0; i < 6; i++) { var z = -.220 + (i * .070); m.Add(Tooth([(s * .010, .096, z), (s * .082, .092, z), (s * .130, .150, z + .004), (s * .118, .250 - (Math.Abs(i - 2) * .010), z + .010)], .0150, Cream)); m.Add(Tube((s * .114, .030, z), (s * .092, .094, z), .0105, Walnut, 6)); }
       m.Add(Hull(Tint, .008, (s * .122, .150, -.250), (s * .140, .150, -.250), (s * .126, .150, .110), (s * .144, .150, .110), (s * .122, .232, -.262), (s * .138, .232, -.262), (s * .118, .206, .110), (s * .134, .206, .110)), Print(1.0, Cream).Turn(s * 90).Move(s * .1410, .184, -.060));
     }
     m.Add(Lathe(7, Cream, .004, (.020, -.260), (.024, .200)).Smooth(false).Tip(90).Move(0, .092, 0), Block(.170, .016, .300, Mud, .005).Move(0, .110, -.070));
@@ -329,7 +330,7 @@ public sealed class Polaris() : Edition("polaris") {
     m.Add(Lathe(12, Tint, .007, (.100, .118, Tint.Shade), (.104, .150, Tint), (.088, .260, Walnut), (.090, .280, Tint), (.096, .340), (.070, .398), (.040, .420)).Smooth(false).Move(0, 0, -.120), Torus(.070, .026, Snow, 11, 5).Whittle(.006, 9).Move(0, .412, -.120));
     V3 right = (-.170, .330, -.010), left = (.100, .316, .000);
     m.Add(Arm_((-.088, .372, -.115), right, .031), Arm_((.088, .372, -.115), left, .031), Mesh.Of(Peg(.0125, .56, Walnut, 0, 7).Lift(-.24), Hull(Ice, .003, (-.030, .016, 0), (.030, .016, 0), (0, .016, .012), (0, .016, -.012), (0, .130, 0), (0, -.008, 0)).Lift(.322), Torus(.017, .006, Mud, 8, 5).Lift(.316)).Tip(16).Roll(6).Move(right));
-    foreach (var s in _sides) m.Add(Tube(Curve(3, left, (s * .060, .280, .090), (s * .086, .214, .190)), [.0045], Walnut, 4));
+    foreach (var s in _sides) m.Add(Tube(Curve(3, left, (s * .060, .280, .090), (s * .078, .214, .186)), [.0045], Walnut, 4));
     return m;
   }
 
@@ -340,7 +341,7 @@ public sealed class Polaris() : Edition("polaris") {
     // One skull. People have lived in it since they moved out of the cave, and it's warmer than it looks. No, it isn't.
     m.Add(Mammoth(1.62, .44).Move(0, .176, -.010));
     m.Add(Hull(Tint, .010, (-.150, .440, -.130), (.150, .440, -.130), (-.146, .444, .020), (.146, .444, .020), (-.116, .552, -.104), (.116, .552, -.104), (-.112, .546, .010), (.112, .546, .010)));
-    for (var i = 0; i < 6; i++) foreach (var s in _sides) m.Add(Plate(Petal(.046, .080, .35), .014, i % 2 == 0 ? Tint : Tint.Shade, .004).Tip(190).Turn(s * 90).Move(s * .150, .450, -.116 + (i * .027)));
+    for (var i = 0; i < 6; i++) foreach (var s in _sides) m.Add(Plate(Petal(.046, .080, .35), .014, i % 2 == 0 ? Tint : Tint.Shade, .004).Tip(190).Turn(s * 90).Move(s * (.1595 + (i % 2 * .0014)), .450, -.116 + (i * .027)));
     m.Add(Box(.250, .020, .170, Oak, .006).Move(0, .546, -.050));
     // Up there is a rib with a string on it, and in front of it there had better be nobody.
     m.Add(Lathe(8, Walnut, .005, (.046, 0), (.038, .050)).Move(0, .562, -.040), Block(.034, .030, .300, Oak, .006).Tip(-12).Move(0, .636, -.010));
@@ -361,13 +362,13 @@ public sealed class Polaris() : Edition("polaris") {
     m.Add(Hull(fur, .020, (-.160, .220, -.200), (.160, .220, -.200), (-.170, .220, .130), (.170, .220, .130), (-.150, .420, -.180), (.150, .420, -.180), (-.160, .470, .080), (.160, .470, .080), (-.080, .530, .020), (.080, .530, .020), (-.090, .460, -.200), (.090, .460, -.200)));
     // Wool in rows, down to where the snow begins.
     foreach (var s in _sides) {
-      for (var row = 0; row < 2; row++) for (var i = 0; i < 6; i++) m.Add(Plate(Petal(.078, .170 - (row * .030), .4), .020, (i + row) % 2 == 0 ? wool : fur, .006).Tip(184).Turn(s * 90).Move(s * (.166 + (row * .004)), .300 + (row * .072), -.170 + (i * .058) + (row * .012)));
+      for (var row = 0; row < 2; row++) for (var i = 0; i < 6; i++) m.Add(Plate(Petal(.078, .170 - (row * .030), .4), .020, (i + row) % 2 == 0 ? wool : fur, .006).Tip(184).Turn(s * 90).Move(s * (.166 + (row * .004) + (i % 2 * .0016)), .300 + (row * .072), -.170 + (i * .058) + (row * .012)));
       for (var i = 0; i < 4; i++) m.Add(Cone(.014, .042, Cream, 5).Tip(180).Move(s * .184, .376, -.092 + (i * .040)));
     }
-    for (var i = 0; i < 4; i++) m.Add(Plate(Petal(.084, .180, .4), .020, i % 2 == 0 ? wool : fur, .006).Tip(174).Move((i - 1.5) * .076, .330, -.206));
+    for (var i = 0; i < 4; i++) m.Add(Plate(Petal(.084, .180, .4), .020, i % 2 == 0 ? wool : fur, .006).Tip(174).Move((i - 1.5) * .076, .330, -.206 - (i % 2 * .0016)));
     // The hide of whoever owns it, or thinks so.
     m.Add(Hull(Tint, .010, (-.176, .366, -.120), (.176, .366, -.120), (-.180, .372, .050), (.180, .372, .050), (-.152, .490, -.120), (.152, .490, -.120), (-.158, .514, .046), (.158, .514, .046), (-.080, .560, -.050), (.080, .560, -.050), (-.084, .566, .026), (.084, .566, .026)));
-    foreach (var s in _sides) m.Add(Print(2.0, Cream).Tip(-14).Turn(s * 90).Move(s * .176, .438, -.036));
+    foreach (var s in _sides) m.Add(Print(2.0, Cream).Tip(-14).Turn(s * 90).Move(s * .171, .438, -.036));
     foreach (var (x, z, h, a, r) in ((double, double, double, double, double)[])[(0, -.020, .190, 0, .038), (-.064, -.050, .130, 22, .030), (.068, -.030, .140, -24, .032), (.020, -.120, .120, -8, .028), (-.034, -.140, .100, 14, .024)]) m.Add(Crystal(r, h, GlowFrost, 5).Tip(-12).Roll(a).Move(x, .534 - (Math.Abs(z + .02) * .40), z));
     // The head is mostly the skull, because the rest had thawed.
     var h2 = Mesh.Of(Hull(fur, .018, (-.120, -.020, -.070), (.120, -.020, -.070), (-.126, .130, -.080), (.126, .130, -.080), (-.084, .230, -.060), (.084, .230, -.060), (-.100, -.010, .050), (.100, -.010, .050), (-.112, .130, .046), (.112, .130, .046), (-.078, .220, .024), (.078, .220, .024)), Mammoth(1.06, .74).Move(0, .008, .034));
@@ -396,16 +397,16 @@ public sealed class Polaris() : Edition("polaris") {
   private static Mesh Hide(double w, double h, double belly, double beast = 0) {
     var m = Sail(w, h, belly, Tint);
     for (var i = 0; i < 5; i++) m.Add(Block(.022, .005, .006, Cream, 0).Roll(i % 2 == 0 ? 26 : -26).Move(w * .30, h * (.18 + (i * .16)), (belly * .70 * Math.Sin(Math.PI * (((.18 + (i * .16)) * .86) + .07))) + .004));
-    return beast > 0 ? m.Add(Beast(beast, Cream).Move(-w * .06, h * .52, belly + .004)) : m;
+    return beast > 0 ? m.Add(Beast(beast, Cream).Move(-w * .06, h * .52, .003).OnSail(w, h, belly)) : m;
   }
 
   private static Mesh Raft() {
     var m = Mesh.Of(Floe(.205, .255, .060, 3), Rock(.050, .034, .044, 12, 4, Snow, .005, .1, -.01).Move(.110, .070, .130));
-    m.Add(Mast_(.52).Move(0, .060, -.130), Yard_(.32).Move(0, .548, -.120), Hide(.29, .290, .055, 1.35).Move(0, .246, -.112), Crew(.78).Move(0, .064, .050));
+    m.Add(Mast_(.52).Move(0, .060, -.150), Yard_(.32).Move(0, .548, -.140), Hide(.29, .290, .050, 1.35).Move(0, .246, -.132), Crew(.78).Move(0, .064, .076));
     foreach (var (x, z, h) in ((double, double, double)[])[(-.150, -.120, .100), (-.120, -.164, .070), (.150, -.090, .080)]) m.Add(Crystal(.024, h, Ice, 5).Roll(x < 0 ? 10 : -12).Move(x, .060, z));
     // Fish, in the state in which everything is around here.
     m.Add(Hull(Slate, .005, (.060, .076, -.060), (.074, .076, -.030), (.120, .076, -.070), (.066, .100, -.044), (.120, .094, -.066), (.134, .084, -.052)), Plate([(0, 0), (.030, -.016), (.030, .016)], .010, Slate.Shade, .002).Tip(90).Turn(24).Move(.126, .086, -.062));
-    return m.Add(Mesh.Of(Bone(.36, .011).Lift(.190), Plate([(-.030, .020), (.030, .020), (.052, -.050), (.026, -.110), (-.026, -.110), (-.052, -.050)], .016, Cream, .006)).Roll(-34).Tip(8).Move(-.250, .040, .170), Pennant_(.12).Move(.006, .560, -.130));
+    return m.Add(Mesh.Of(Bone(.36, .011).Lift(.190), Plate([(-.030, .020), (.030, .020), (.052, -.050), (.026, -.110), (-.026, -.110), (-.052, -.050)], .016, Cream, .006)).Roll(-34).Tip(8).Move(-.250, .040, .170), Pennant_(.12).Move(.006, .560, -.150));
   }
 
   private static Mesh Kayak(double length, double width, double height, Paint hide, double lift = .10) {
@@ -419,7 +420,7 @@ public sealed class Polaris() : Edition("polaris") {
     var m = Kayak(.58, .120, .096, Mud);
     m.Add(Saber(.52).Tip(4).Move(0, .176, .248), Tooth([(0, .150, -.270), (0, .230, -.330), (0, .310, -.310)], .020, Cream), Mast_(.60).Move(0, .08, -.070));
     var sail = Mesh.Of(Plate([(.020, .010), (.300, .055), (.232, .140), (.200, .215), (.100, .340), (.020, .470)], .018, Tint, .006), Beast(1.5, Cream).Move(.126, .124, .008), Beast(1.5, Cream).Scale(1, 1, -1).Outward().Move(.126, .124, -.008));
-    m.Add(sail.Turn(62).Move(0, .160, -.070).Wind(p => .18), Tube((0, .172, -.070), (.150, .215, -.345), .010, Cream, 6), Pennant_().Turn(35).Move(.0, .630, -.070));
+    m.Add(sail.Turn(62).Move(0, .160, -.070).Wind(p => .18), Tube((0, .172, -.070), (.1471, .215, -.3466), .0115, Cream, 6), Pennant_().Turn(35).Move(.0, .630, -.070));
     return m.Add(Crew(.66).Move(0, .086, .066), Bone(.300, .010).Tip(64).Turn(70).Move(.116, .140, .020), Hull(Ice, .003, (.246, .196, .060), (.262, .230, .066), (.258, .206, .078), (.330, .236, .096)));
   }
 
@@ -447,11 +448,11 @@ public sealed class Polaris() : Edition("polaris") {
     foreach (var s in _sides) for (var i = 0; i < 5; i++) m.Add(Tooth([(s * .120, .070, -.200 + (i * .100)), (s * .188, .090, -.200 + (i * .100)), (s * .196, .170, -.196 + (i * .100))], .0145, Cream));
     foreach (var s in _sides) m.Add(Tube([(s * .194, .150, -.215), (s * .198, .154, 0), (s * .194, .150, .215)], [.011], Tint, 6));
     // The horn of something that must have been hard to argue with. It's hollow, and that's all it needs.
-    m.Add(Mesh.Of(Lathe(9, Cream, .007, (.040, -.080, Cream), (.056, -.020, Cream.Shade), (.060, -.008, Cream), (.066, .060, Cream.Shade), (.069, .072, Cream), (.074, .150, Tint), (.077, .168, Cream), (.082, .220, Walnut), (.084, .236, Walnut), (.064, .236, Ink), (.056, .150, Ink), (0, .150, Ink)).Smooth(false), Rock(.050, .046, .050, 18, 4, Ice, .005).Lift(.222), Crystal(.014, .050, GlowFrost, 5).Lift(.256)).Tip(40).Move(0, .176, .070));
+    m.Add(Mesh.Of(Lathe(9, Cream, .007, (.040, -.080, Cream), (.056, -.020, Cream.Shade), (.060, -.008, Cream), (.066, .060, Cream.Shade), (.069, .072, Cream), (.074, .150, Tint), (.077, .168, Cream), (.082, .220, Walnut), (.084, .236, Walnut), (.064, .236, Ink), (.056, .150, Ink), (0, .150, Ink)).Smooth(false), Rock(.054, .046, .054, 18, 4, Ice, .005).Lift(.222), Crystal(.014, .050, GlowFrost, 5).Lift(.256)).Tip(40).Move(0, .170, .070));
     foreach (var s in _sides) m.Add(Bone(.140, .015).Roll(s * -16).Move(s * .086, .140, .080), Bone(.140, .015).Roll(s * -16).Move(s * .086, .140, .010));
     foreach (var (x, y, z, seed) in ((double, double, double, int)[])[(-.108, .104, -.070, 1), (-.060, .104, -.110, 2), (-.104, .104, -.140, 3), (-.086, .150, -.108, 4)]) m.Add(Rock(.034, .032, .034, 14, seed, Ice, .004).Move(x, y, z));
-    m.Add(Mast_(.54, .016).Move(0, .08, -.235), Yard_(.34).Move(0, .590, -.222), Hide(.32, .290, .062, 1.45).Move(0, .295, -.215), Pennant_(.15).Move(.006, .640, -.235));
-    return m.Add(Crew(.68).Move(.096, .082, -.110));
+    m.Add(Mast_(.54, .016).Move(0, .08, -.280), Yard_(.34).Move(0, .590, -.267), Hide(.32, .290, .040, 1.45).Move(0, .295, -.260), Pennant_(.15).Move(.006, .640, -.280));
+    return m.Add(Crew(.68).Move(.096, .082, -.076));
   }
 
   private static Mesh Juggernaut() {
@@ -459,12 +460,12 @@ public sealed class Polaris() : Edition("polaris") {
     var m = Mesh.Of(Hull(Ice, .020, (-.180, -.055, -.360), (.170, -.055, -.370), (-.215, .080, -.330), (.210, .070, -.340), (-.215, -.055, .100), (.215, -.055, .090), (-.225, .090, .080), (.222, .100, .070), (-.090, -.055, .360), (.090, -.055, .360), (-.110, .110, .330), (.108, .110, .330), (0, .060, .420)),
       Hull(Snow, .014, (-.190, .070, -.310), (.186, .070, -.320), (-.200, .090, .060), (.196, .096, .050), (-.104, .110, .310), (.100, .110, .310), (-.150, .150, -.280), (.150, .146, -.290), (-.150, .150, .020), (.150, .150, .010), (-.070, .150, .260), (.070, .150, .260)),
       Hull(Ice, .016, (-.150, .140, -.360), (-.040, .140, -.380), (-.160, .140, -.220), (-.030, .140, -.200), (-.110, .420, -.300), (-.080, .400, -.250), (-.130, .330, -.260)), Hull(Ice, .014, (.060, .140, -.360), (.150, .140, -.340), (.070, .140, -.250), (.160, .140, -.240), (.110, .320, -.310), (.130, .280, -.290)));
-    m.Add(Hull(Snow, .006, (-.126, .340, -.290), (-.070, .336, -.280), (-.128, .330, -.262), (-.076, .330, -.246), (-.108, .430, -.298), (-.082, .410, -.254)), Mammoth(1.12, .66).Move(0, .176, .250));
+    m.Add(Hull(Snow, .006, (-.126, .340, -.290), (-.070, .336, -.280), (-.128, .330, -.262), (-.076, .330, -.246), (-.108, .430, -.298), (-.082, .410, -.254)), Mammoth(1.12, .66).Move(0, .167, .250));
     // A tent, because it does get drafty, and a rug, because one has some manners.
     m.Add(Tent(.130, .200, 7).Move(.010, .140, -.170), Box(.250, .012, .150, Tint, .004).Move(0, .148, .112), Box(.190, .010, .096, Cream, .003).Move(0, .154, .112), Box(.150, .010, .062, Tint.Light, .002).Move(0, .158, .112));
     foreach (var s in _sides) m.Add(Bone(.300, .011).Move(s * .150, .290, -.110), Banner(.15, .10).Move((s * .150) + .008, .330, -.110));
-    m.Add(Mast_(.54, .022).Move(0, .14, .020), Yard_(.47).Move(0, .650, .036), Hide(.45, .300, .095, 2.05).Move(0, .345, .046), Mast_(.34, .017).Move(0, .30, .230), Yard_(.29).Move(0, .612, .244), Sail(.27, .170, .050, Tint).Move(0, .434, .250), Print(1.7, Cream).Move(0, .515, .304));
-    foreach (var (x, z, h, a) in ((double, double, double, double)[])[(-.190, -.100, .110, 12), (.190, -.060, .130, -14), (-.170, .130, .090, 10), (.170, .150, .080, -10), (0, -.350, .120, 0)]) m.Add(Crystal(.026, h, GlowFrost, 5).Roll(a).Move(x, .100, z));
+    m.Add(Mast_(.54, .022).Move(0, .14, .020), Yard_(.47).Move(0, .650, .036), Hide(.45, .300, .095, 2.05).Move(0, .345, .046), Mast_(.34, .017).Move(0, .30, .230), Yard_(.29).Move(0, .612, .244), Sail(.27, .170, .050, Tint).Move(0, .434, .250), Print(1.7, Cream).Move(0, .081, 0).OnSail(.27, .170, .050).Move(0, .434, .250));
+    foreach (var (x, z, h, a) in ((double, double, double, double)[])[(-.190, -.100, .110, 12), (.190, -.060, .130, -14), (-.170, .130, .090, 10), (.170, .150, .080, -10), (0, -.326, .120, 0)]) m.Add(Crystal(.026, h, GlowFrost, 5).Roll(a).Move(x, .100, z));
     return m.Add(Pennant_(.18).Move(.006, .690, .020), Pennant_(.15).Move(.006, .646, .230));
   }
 
@@ -480,7 +481,7 @@ public sealed class Polaris() : Edition("polaris") {
     var m = Kayak(.62, .144, .112, Ink, .14);
     m.Add(Saber(.62).Repaint((_, _, p) => p.Ramp == Cream.Ramp ? Ink.Light with { Step = p.Step } : p).Tip(4).Move(0, .204, .260));
     foreach (var s in _sides) m.Add(Tooth([(s * .120, .110, .160), (s * .180, .110, .240), (s * .172, .170, .320)], .022, Ink.Light));
-    m.Add(Mast_(.58, .017).Repaint(Ink.Light).Move(0, .09, -.120), Bone(.36, .011).Roll(90).Repaint(Ink.Light).Move(0, .620, -.106), Sail(.35, .320, .075, Ink).Move(0, .285, -.100), Print(2.3, Tint).Tip(-3).Move(0, .450, -.026));
+    m.Add(Mast_(.58, .017).Repaint(Ink.Light).Move(0, .09, -.120), Bone(.36, .011).Roll(90).Repaint(Ink.Light).Move(0, .620, -.106), Sail(.35, .325, .075, Ink).Move(0, .285, -.100), Print(2.3, Tint).Move(0, .165, 0).OnSail(.35, .325, .075).Move(0, .285, -.100));
     foreach (var x in (double[])[-.13, -.055, .035, .115]) m.Add(Hull(Ink, .003, (x - .034, .290, -.076), (x + .034, .290, -.076), (x, .215, -.082), (x - .03, .295, -.090), (x + .03, .295, -.090)));
     m.Add(Drift(8).Scale(.70).Move(0, .064, .070), Pennant_(.17).Move(.006, .680, -.120));
     foreach (var (x, z, h, a) in ((double, double, double, double)[])[(-.080, -.200, .090, 12), (.090, -.180, .110, -12), (.060, -.240, .070, -4)]) m.Add(Crystal(.020, h, Ink.Light, 5).Roll(a).Move(x, .110, z));
@@ -497,7 +498,7 @@ public sealed class Polaris() : Edition("polaris") {
     m.Add(Bone(.60, .0125).Tip(-6).Roll(6).Move(-.190, .330, .108), Crystal(.018, .080, GlowFrost, 5).Tip(-6).Roll(6).Move(-.222, .640, .078));
     // The bag is full, and none of it will go off.
     m.Add(Box(.176, .180, .105, Walnut, .014).Move(0, .150, -.135), Pelt(.040, .336, .050, 5, 73, Tint, Tint.Shade, 40).Scale(2.0, 1, 1.2).Move(0, 0, -.120), Lathe(9, Tint, .006, (.038, -.110, Cream), (.040, -.075, Tint), (.040, .075, Cream), (.038, .110)).Smooth(false).Roll(90).Move(0, .376, -.140));
-    m.Add(Hull(Slate, .006, (.066, .300, -.150), (.096, .306, -.160), (.074, .440, -.160), (.112, .430, -.166), (.080, .360, -.130), (.110, .366, -.136), (.092, .470, -.162)), Ball(.005, Ink, 5, 4).Move(.094, .446, -.143), Plate([(0, 0), (-.026, -.036), (.026, -.036)], .010, Slate.Shade, .002).Move(.082, .306, -.156));
+    m.Add(Hull(Slate, .006, (.066, .300, -.150), (.096, .306, -.160), (.074, .440, -.160), (.112, .430, -.166), (.080, .360, -.130), (.110, .366, -.136), (.092, .470, -.162)), Ball(.005, Ink, 5, 4).Move(.094, .446, -.1555), Plate([(0, 0), (-.026, -.036), (.026, -.036)], .010, Slate.Shade, .002).Move(.082, .306, -.156));
     return m;
   }
 

@@ -180,7 +180,7 @@ public static class Ways {
       m.Add(Shapes.Block(.020, .026, length - .02, Walnut, .003).Move(s * .062, DECK - .028, (length / 2) + .01));
       double[] posts = length > .6 ? [.140, .400, length - .050] : [.140, length - .050];
       foreach (var z in posts) {
-        m.Add(Lathe(7, Walnut, .003, (.0150, -.10), (.0125, DECK + .062)).Smooth(false).Move(s * .086, 0, z), Lathe(7, paved ? Gold : Birch, .002, (.0165, DECK + .058), (.0165, DECK + .068), (.004, DECK + .080)).Smooth(false).Move(s * .086, 0, z));
+        m.Add(Lathe(7, Walnut, .003, (.0150, -.10), (.0125, DECK + .062)).Smooth(false).Move(s * .0872, 0, z), Lathe(7, paved ? Gold : Birch, .002, (.0165, DECK + .058), (.0165, DECK + .068), (.004, DECK + .080)).Smooth(false).Move(s * .086, 0, z));
       }
       for (var i = 0; i + 1 < posts.Length; i++) m.Add(Tube(Curve(3, (s * .086, DECK + .048, posts[i]), (s * .087, DECK + .034, (posts[i] + posts[i + 1]) / 2), (s * .086, DECK + .048, posts[i + 1])), [.0055], Cream, 4));
       // A brace from the last post to the beam.

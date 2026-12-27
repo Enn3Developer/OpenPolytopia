@@ -58,7 +58,7 @@ public static class Lighthouse {
   /// <summary>A round terrace on dry land: a low wall at the back, flagstones around the tower, and grass where nobody walks.</summary>
   private static Mesh Green() {
     const double R = .432, TOP = .026, ARC = .398;
-    var m = Lathe(20, Granite, .006, (R, 0, Granite), (R - .004, TOP, Granite.Light)).Smooth(false);
+    var m = Lathe(20, Granite, .006, (R + .008, 0, Granite), (R + .004, TOP, Granite.Light)).Smooth(false);
     var dice = new Dice(11);
     foreach (var (r, count) in ((double, int)[])[(.262, 13), (.344, 17), (.426, 21), (.508, 25)]) {
       for (var i = 0; i < count; i++) {
@@ -81,7 +81,7 @@ public static class Lighthouse {
     foreach (var (x, z, seed) in ((double, double, int)[])[(-.440, .395, 3), (-.395, .440, 4), (.430, -.405, 6), (.392, -.446, 8), (.440, .400, 9), (-.440, -.420, 12), (-.180, .418, 14), (.415, -.150, 15)]) m.Add(Tufts(x, 0, z, seed));
     foreach (var (x, z, p) in ((double, double, Paint)[])[(-.408, .404, Crimson), (.408, -.420, Mustard), (-.425, -.385, Snow), (.420, .428, Rose), (.400, -.400, Crimson)]) m.Add(Peg(.003, .042, Leaf, 0, 4).Move(x, 0, z), Ball(.0125, p, 6, 4).Move(x, .044, z));
     // Somebody comes here every evening to look at the sea.
-    return m.Add(Mesh.Of(Shapes.Block(.150, .013, .048, Oak, .003).Lift(.048), Shapes.Block(.150, .040, .010, Oak.Light, .003).Tip(-12).Move(0, .084, -.026), Box(.016, .046, .042, Walnut, 0).Move(-.055, 0, 0), Box(.016, .046, .042, Walnut, 0).Move(.055, 0, 0)).Turn(80).Move(-.310, TOP - .002, .130));
+    return m.Add(Mesh.Of(Shapes.Block(.150, .013, .048, Oak, .003).Lift(.048), Shapes.Block(.150, .040, .010, Oak.Light, .003).Tip(-12).Move(0, .073, -.024), Box(.016, .046, .042, Walnut, 0).Move(-.055, 0, 0), Box(.016, .046, .042, Walnut, 0).Move(.055, 0, 0)).Turn(80).Move(-.310, TOP - .002, .130));
   }
 
   private static Mesh Tufts(double x, double y, double z, int seed) {

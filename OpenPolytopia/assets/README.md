@@ -307,3 +307,18 @@ dotnet run --project tools/ModelForge -- --force --only units/rider  # writes th
 
 `--force` also rewrites the palette, the grain and the font, and with no `--only` **every** model: whatever was
 changed by hand would be lost.
+
+### Is anything wrong with a model?
+
+```bash
+dotnet run --project tools/ModelForge -c Release -- --check                     # all of them, in a few seconds
+dotnet run --project tools/ModelForge -c Release -- --check --only units/rider  # just the Rider
+```
+
+`--check` writes nothing. It reads the files as they are, also those that come out of Blender, turns every model around like somebody at
+the table does, and tells what one can see from there: a hole, or a face that looks the wrong way; two paints in the same plane, which
+flicker as soon as the camera moves; a part that touches nothing, or doesn't reach the ground; a spear that comes out below its stand. It
+also finds what one would only see in the game: a color between two colors of the palette, a normal that makes a face black, a seam that the
+wind opens, a gap in the line of ink around a piece. CI does the same, and doesn't let a broken model in.
+
+What looks wrong and is meant to be like that is in `tools/ModelForge/Check/Pardon.cs`, one line for each, with its reason.

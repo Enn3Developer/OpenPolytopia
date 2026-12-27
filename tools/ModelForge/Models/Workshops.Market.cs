@@ -81,7 +81,7 @@ public static partial class Workshops {
       double z0 = -.112 + (i * .044), z1 = z0 + .044;
       m.Add(Loft([Arc(z0), Arc(z1)], i % 2 == 0 ? Tint : Cream));
     }
-    foreach (var x in (int[])[-1, 1]) foreach (var z in (double[])[-.070, .076]) m.Add(Lathe(10, Walnut, .003, (.048, 0), (.046, .014)).Roll(x * -90).Move(x * .066, .048, z), Lathe(6, Brass, 0, (.014, 0), (.012, .020)).Roll(x * -90).Move(x * .066, .048, z));
+    foreach (var x in (int[])[-1, 1]) foreach (var z in (double[])[-.070, .076]) m.Add(Lathe(10, Walnut, .003, (.048, 0), (.046, .014)).Roll(x * -90).Move(x * .066, .048, z), Lathe(6, Brass, 0, (.014, .004), (.012, .020)).Roll(x * -90).Move(x * .066, .048, z));
     foreach (var x in (int[])[-1, 1]) m.Add(Beam((x * .040, .062, .110), (x * .030, .020, .210), .012, Walnut, 0));
     return m.Add(Crate(.050).Move(-.022, .098, .086), Sack(.8).Move(.034, .098, .088));
 
@@ -95,7 +95,7 @@ public static partial class Workshops {
     foreach (var (x, z) in ((double, double)[])[(-.5, .5), (0, .5), (.5, .5), (.5, 0), (.5, -.5), (-.5, -.5)]) m.Add(Box(.050, ARCH, .050, Granite.Light, .006).Move(x * (W - .050), 0, z * (D - .050)), Box(.062, .022, .062, Granite, .004).Move(x * (W - .050), 0, z * (D - .050)));
     m.Add(Box(W - .120, ARCH - .020, D - .120, Mud, 0).Move(-.010, 0, -.010), Box(W + .010, .034, D + .010, Granite, .006).Lift(ARCH - .010));
     // Something glows between the pillars: it's open until late.
-    foreach (var s in (int[])[-1, 1]) m.Add(Block(.086, .080, .010, GlowWindow, 0).Move((s * .088) - .006, .078, (D / 2) - .066), Block(.010, .080, .076, GlowWindow, 0).Move((W / 2) - .066, .078, (s * .078) - .006));
+    foreach (var s in (int[])[-1, 1]) m.Add(Block(.086, .080, .010, GlowWindow, 0).Move((s * .088) - .006, .078, (D / 2) - .066), Block(.010, .080, .072, GlowWindow, 0).Move((W / 2) - .066, .078, (s * .078) - .006));
     var y = ARCH + .022;
     if (level >= 6) {
       // The floor for those who count.

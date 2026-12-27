@@ -72,7 +72,7 @@ public static class Cities {
 
   private static Mesh BardurHouse() => Mesh.Of(
     Box(.240, .014, .230, Slate, .005), Aframe(.225, .225, .210, Tint).Lift(.012), Door(.042, .080).Move(0, .012, .094), Pane(.022, .026).Move(0, .135, .096),
-    Tube([(-.034, .230, .108), (.020, .290, .112)], [.009, .006], Birch, 5), Tube([(.034, .230, .108), (-.020, .290, .112)], [.009, .006], Birch, 5));
+    Tube([(-.031, .186, .104), (.020, .290, .110)], [.009, .006], Birch, 5), Tube([(.031, .186, .104), (-.020, .290, .110)], [.009, .006], Birch, 5));
 
   private static Mesh BardurHall() {
     var m = Mesh.Of(Box(.360, .022, .360, Slate, .008), Box(.270, .120, .290, Oak, .008).Lift(.022));
@@ -82,9 +82,9 @@ public static class Cities {
     foreach (var s in (int[])[-1, 1]) {
       m.Add(Lathe(7, Walnut, .003, (.016, .022), (.013, .150)).Move(s * .100, 0, .160), Pane().Turn(90).Move(.137, .090, s * .070));
       // Crossed prows on the ridge.
-      m.Add(Tube(Curve(2, (s * .050, .440, .184), (s * -.020, .515, .190), (s * -.052, .545, .210)), [.012, .011, .010, .008, .003], Birch, 6));
+      m.Add(Tube(Curve(2, (s * .046, .388, .178), (s * -.020, .515, .190), (s * -.052, .545, .210)), [.012, .011, .010, .008, .003], Birch, 6));
     }
-    return m.Add(Box(.050, .110, .050, Stone, .007).Move(.085, .270, -.090), Box(.060, .016, .060, Snow, .004).Move(.085, .378, -.090), Lathe(6, Brass, .002, (.012, .125), (.015, .132, GlowFire), (.015, .156, Brass), (.004, .170)).Smooth(false).Move(.060, 0, .172));
+    return m.Add(Box(.050, .110, .050, Stone, .007).Move(.085, .270, -.090), Box(.060, .016, .060, Snow, .004).Move(.085, .378, -.090), Lathe(6, Brass, .002, (.012, .125), (.015, .132, GlowFire), (.015, .156, Brass), (.004, .170)).Smooth(false).Move(.060, 0, .162));
   }
 
   // Oumaji: adobe and domes --------------------------------------------------------------------------------------------
@@ -97,7 +97,7 @@ public static class Cities {
     foreach (var (x, z) in ((double, double)[])[(.092, .082), (.092, -.082), (-.092, .082)]) m.Add(Box(.026, .026, .026, Adobe.Light, .005).Move(x, .140, z));
     m.Add(Arch(.046, .088, Mud.Shade, Cream).Move(.030, .0, .098), Pane(.024, .032, null, Cream).Move(-.050, .090, .098), Pane(.024, .032, null, Cream).Turn(90).Move(.106, .085, 0));
     // Rug airing on the parapet.
-    return m.Add(Hull(Tint, .003, (.020, .146, .086), (.070, .146, .086), (.020, .146, .104), (.070, .146, .104), (.020, .110, .106), (.070, .110, .106)), Tube((-.070, .120, .112), (-.070, .120, .070), .006, Walnut, 5));
+    return m.Add(Hull(Tint, .003, (.020, .142, .084), (.070, .142, .084), (.020, .142, .101), (.070, .142, .101), (.020, .110, .1045), (.070, .110, .1045)), Tube((-.070, .120, .112), (-.070, .120, .070), .006, Walnut, 5));
   }
 
   private static Mesh OumajiHall() {
@@ -177,18 +177,18 @@ public static class Cities {
     m.Add(PetalRoof(.120, .190, Tint, .405), Ball(.018, GlowSpirit, 8, 5).Move(.060, .592, 0));
     foreach (var (a, y, k) in ((double, double, double)[])[(40, .175, 1.0), (165, .255, .82), (-60, .275, .78)]) {
       var (sin, cos) = Math.SinCos(a * Math.PI / 180);
-      m.Add(Mesh.Of(Lathe(9, Cream, .005, (.030, -.030), (.062, .0), (.060, .055), (.044, .075)), PetalRoof(.074, .125, Tint, .060), Lathe(7, GlowSpirit, 0, (.015, 0), (.012, .006)).Tip(90).Move(0, .032, .060)).Scale(k).Turn(a).Move(sin * .125, y, cos * .125));
+      m.Add(Mesh.Of(Lathe(9, Cream, .005, (.030, -.030), (.062, .0), (.060, .055), (.044, .075)), PetalRoof(.074, .125, Tint, .060), Lathe(7, GlowSpirit, 0, (.015, 0), (.012, .006)).Tip(90).Move(0, .032, .060)).Scale(k).Turn(a).Move(sin * (a == 165 ? .110 : .125), y, cos * (a == 165 ? .110 : .125)));
     }
-    m.Add(Arch(.054, .105, Violet.Shade, Lilac).Turn(45).Move(.078, .014, .078), Lathe(8, GlowSpirit, 0, (.020, 0), (.016, .008)).Tip(90).Turn(45).Move(.058, .345, .058));
+    m.Add(Arch(.054, .105, Violet.Shade, Lilac).Turn(45).Move(.078, .014, .078), Lathe(8, GlowSpirit, 0, (.020, 0), (.016, .008)).Tip(90).Turn(45).Move(.0215, .345, .0380));
     return m.Add(Toadstool(.030, .060, Lilac, GlowSpirit, 5, 4).Move(.150, .012, -.060));
   }
 
   // XinXi: pagodas -----------------------------------------------------------------------------------------------------------------------
 
-  /// <summary>Square roof whose corners sweep upwards.</summary>
-  private static Mesh Eaves(double w, double h, Paint roof, double curl = .030, double top = .30) {
+  /// <summary>Square roof whose corners sweep upwards. The steeper they do, the more it needs an edge, or its underside comes out on top.</summary>
+  private static Mesh Eaves(double w, double h, Paint roof, double curl = .030, double top = .30, double edge = 0) {
     var rings = new List<V3[]>();
-    foreach (var (k, y, c) in ((double, double, double)[])[(1.0, 0, curl), (.80, h * .22, curl * .35), (.55, h * .60, 0), (top, h, 0)]) {
+    foreach (var (k, y, c) in ((double, double, double)[])[.. edge > 0 ? [(.95, -edge, curl)] : (IEnumerable<(double, double, double)>)[], (1.0, 0, curl), (.80, h * .22, curl * .35), (.55, h * .60, 0), (top, h, 0)]) {
       var ring = new List<V3>();
       for (var side = 0; side < 4; side++) {
         for (var i = 0; i < 4; i++) {
@@ -216,11 +216,11 @@ public static class Cities {
       foreach (var (x, z) in ((int, int)[])[(1, 1), (-1, 1), (1, -1)]) m.Add(Peg(.012, h, Brick, 0, 6).Move(x * w * .5, y, z * w * .5));
       m.Add(Fronts(() => Block(w + .01, .011, .011, Brick, .002), w * .505, y + (h * .55)));
       foreach (var x in (int[])[-1, 1]) m.Add(Fronts(() => Pane(.024, .034, null, Brick), w * .5, y + (h * .62), x * w * .27));
-      m.Add(Eaves(r, .075, Tint, .034, .40).Lift(y + h - .004));
+      m.Add(Eaves(r, .075, Tint, .034, .40, .010).Lift(y + h - .004));
       y += h + .060;
     }
     m.Add(Arch(.060, .090, Brick.Shade, Brick).Move(0, .042, .108), Lathe(8, Gold, .003, (.026, y - .002), (.014, y + .020), (.022, y + .034), (.008, y + .060), (.014, y + .074), (0, y + .120)));
-    foreach (var x in (int[])[-1, 1]) m.Add(Tube((x * .150, .165, .160), (x * .150, .130, .160), .003, Walnut, 4), Lathe(7, Crimson, .002, (.010, .092), (.018, .100, GlowFire), (.018, .122, Crimson), (.010, .132)).Move(x * .150, 0, .160));
+    foreach (var x in (int[])[-1, 1]) m.Add(Tube((x * .150, .176, .160), (x * .150, .130, .160), .003, Walnut, 4), Lathe(7, Crimson, .002, (.010, .092), (.018, .100, GlowFire), (.018, .122, Crimson), (.010, .132)).Move(x * .150, 0, .160));
     return m;
   }
 
@@ -228,7 +228,7 @@ public static class Cities {
 
   private static Mesh Rondavel(double r, double h, double roof, Paint band) {
     var m = Mesh.Of(Lathe(12, Clay, .005, (r * 1.02, 0, Clay), (r, h * .30, band), (r * .99, h * .46, Clay), (r * .97, h)), Lathe(12, Tint, .007, (r * 1.38, h - .012), (r * 1.34, h), (r * .72, h + (roof * .52)), (r * .10, h + roof)), Lathe(12, Straw, .003, (r * 1.40, h - .020), (r * 1.40, h - .008)), Lathe(8, Straw, .003, (r * .20, h + (roof * .86)), (r * .15, h + roof + .010), (0, h + roof + .040)));
-    for (var i = 0; i < 12; i++) m.Add(Hull(Cream, 0, (-r * .12, h * .33, 0), (r * .12, h * .33, 0), (0, h * .44, 0), (0, h * .36, .004)).Move(0, 0, r * 1.0).Turn(i * 30));
+    for (var i = 0; i < 12; i++) m.Add(Hull(Cream, 0, (-r * .12, h * .33, 0), (r * .12, h * .33, 0), (0, h * .44, 0), (0, h * .36, .004)).Move(0, 0, r * .966).Turn(i * 30));
     return m;
   }
 
@@ -265,8 +265,8 @@ public static class Cities {
     m.Add(Lathe(12, Cream, .004, (.100, .216), (.096, .256)).Smooth(false).Move(-.014, 0, -.014), Onion(.112, Tint, 16).Move(-.014, .256, -.014));
     foreach (var (x, z, h) in ((double, double, double)[])[(-.142, -.142, .330), (.142, -.142, .300), (-.142, .142, .300), (.142, .142, .250)]) m.Add(Minaret(h).Move(x, .038, z));
     foreach (var turned in (bool[])[false, true]) {
-      var front = Mesh.Of(Keyhole(.070, .124, Violet.Shade).Move(0, .040, .108));
-      foreach (var s in (int[])[-1, 1]) front.Add(Keyhole(.028, .050, GlowWindow).Move(s * .078, .100, .108));
+      var front = Mesh.Of(Keyhole(.070, .124, Violet.Shade).Move(0, .040, .121));
+      foreach (var s in (int[])[-1, 1]) front.Add(Keyhole(.028, .050, GlowWindow).Move(s * .078, .100, .121));
       m.Add(front.Turn(turned ? 90 : 0).Move(-.014, 0, -.014));
     }
     // A pool in front of the door, because there was room for one.
@@ -316,7 +316,7 @@ public static class Cities {
     var m = Mesh.Of(Box(.360, .040, .360, Stone, .010, .345, .345), Cloister(.300, .130, .290, 4).Lift(.036), Cloister(.215, .110, .205, 3).Move(-.020, .180, -.020), Eaves(.265, .055, Tint, .022, .56).Move(-.020, .300, -.020), Cloister(.120, .060, .115, 1).Move(-.020, .350, -.020), Eaves(.190, .100, Tint, .026, .10).Move(-.020, .418, -.020));
     m.Add(Lathe(8, Gold, .003, (.020, .514), (.010, .532), (.018, .548), (0, .585)).Move(-.020, 0, -.020), Door(.052, .088, Brick, Gold).Move(0, .036, .146));
     foreach (var x in (int[])[-1, 1]) m.Add(Lathe(8, Gold, .003, (.018, .176), (.018, .206), (.010, .222)).Move(x * .125, 0, .120));
-    for (var i = 0; i < 3; i++) m.Add(Box(.120 - (i * .012), .014, .030, Granite, .004).Move(0, i * .013, .196 - (i * .016)));
+    for (var i = 0; i < 3; i++) m.Add(Box(.120 - (i * .012), .014, .030, Granite, .004).Move(0, i * .0122, .196 - (i * .016)));
     return m;
   }
 
@@ -330,7 +330,7 @@ public static class Cities {
     var m = new Mesh();
     for (var i = 0; i < 4; i++) {
       var w = .360 - (i * .066);
-      m.Add(Box(w, .062, w, Adobe, .009, w * .94, w * .94).Lift(i * .060), Box(w * .955, .012, w * .955, Jungle, .003).Lift((i * .060) + .050));
+      m.Add(Box(w, .062, w, Adobe, .009, w * .94, w * .94).Lift(i * .060), Box(w * .955, .012, w * .955, Jungle, .003).Lift((i * .060) + .0485));
     }
     // Stairs on the two visible sides.
     foreach (var turned in (bool[])[false, true]) {
@@ -342,7 +342,7 @@ public static class Cities {
     m.Add(Box(.125, .080, .125, Cream, .007).Lift(.240), Hull(Tint, .009, (-.090, .316, -.090), (.090, .316, -.090), (-.090, .316, .090), (.090, .316, .090), (-.052, .390, -.024), (.052, .390, -.024), (-.052, .390, .024), (.052, .390, .024)));
     m.Add(Arch(.044, .062, GlowFire, Jungle).Move(0, .240, .062), Arch(.044, .062, GlowFire, Jungle).Turn(90).Move(.062, .240, 0));
     // Feather crest on the roof.
-    for (var i = 0; i < 5; i++) m.Add(Plate([(-.011, 0), (.011, 0), (.018, .060), (0, .095), (-.018, .060)], .010, i % 2 == 0 ? Tint.Light : Gold, .003).Roll((i - 2) * -20).Turn(45).Move((i - 2) * .009, .384, (i - 2) * -.009));
+    for (var i = 0; i < 5; i++) m.Add(Plate([(-.011, 0), (.011, 0), (.018, .060), (0, .095), (-.018, .060)], i % 2 == 0 ? .010 : .0125, i % 2 == 0 ? Tint.Light : Gold, .003).Roll((i - 2) * -20).Turn(45).Move((i - 2) * .009, .384, (i - 2) * -.009));
     return m;
   }
 
@@ -401,7 +401,7 @@ public static class Cities {
     return Lathe(10, shell, 0, [.. profile]).Smooth(false).Map(p => new V3(p.X + (p.Y * p.Y * .35), p.Y, p.Z).Rotate((0, 1, 0), p.Y * 120));
   }
 
-  private static Mesh AquarionHouse() => Mesh.Of(Lathe(10, Sand, .004, (.120, 0), (.112, .010)).Smooth(false), Turret(.100, .240, Cream, Tint).Lift(.006), Arch(.044, .072, Teal.Shade, Tint).Move(0, .006, .092), Lathe(8, GlowPearl, 0, (.015, 0), (.012, .007)).Tip(90).Turn(70).Move(.086, .075, .032),
+  private static Mesh AquarionHouse() => Mesh.Of(Lathe(10, Sand, .004, (.120, 0), (.112, .010)).Smooth(false), Turret(.100, .240, Cream, Tint).Lift(.006), Arch(.044, .072, Teal.Shade, Tint).Move(0, .006, .092), Lathe(8, GlowPearl, 0, (.015, 0), (.012, .007)).Tip(90).Turn(70).Move(.0785, .075, .0292),
     Tube([(-.100, 0, .060), (-.104, .060, .062)], [.012, .009], Coral, 6), Ball(.012, Coral.Light, 6, 4).Move(-.104, .064, .062), Tube([(-.100, .020, .060), (-.126, .050, .064)], [.009, .007], Coral, 5), Ball(.009, GlowPearl, 6, 4).Move(.095, .012, .080));
 
   private static Mesh AquarionHall() {
@@ -409,7 +409,7 @@ public static class Cities {
     foreach (var (x, z, r, h) in ((double, double, double, double)[])[(.095, -.095, .052, .210), (-.110, .100, .050, .180)]) m.Add(Lathe(10, Mint, .004, (r, .020), (r * .84, h * .72)).Move(x, 0, z), Lathe(10, Tint, .004, (r * 1.02, h * .70), (r * 1.06, h * .80), (r * .80, h * 1.02), (r * .30, h * 1.16), (0, h * 1.20)).Move(x, 0, z), Ball(.014, GlowPearl, 7, 5).Move(x, h * 1.23, z), Block(.014, .036, .012, GlowPearl, .002).Turn(45).Move(x + (r * .68), h * .48, z + (r * .68)));
     m.Add(Arch(.066, .108, Teal.Shade, Gold).Turn(45).Move(.064, .022, .064));
     // Scallop fan over the door.
-    for (var i = -2; i <= 2; i++) m.Add(Hull(i % 2 == 0 ? Tint : Cream, .004, (-.008, 0, 0), (.008, 0, 0), (-.020, .072, 0), (.020, .072, 0), (-.018, .070, .014), (.018, .070, .014), (0, .084, .004), (0, 0, .012)).Roll(i * -26).Tip(8).Turn(45).Move(.072, .138, .072));
+    for (var i = -2; i <= 2; i++) m.Add(Hull(i % 2 == 0 ? Tint : Cream, .004, (-.008, 0, 0), (.008, 0, 0), (-.020, .072, 0), (.020, .072, 0), (-.018, .070, .014), (.018, .070, .014), (0, .084, .004), (0, 0, .012)).Roll(i * -26).Tip(8).Move(0, 0, i % 2 == 0 ? .0015 : 0).Turn(45).Move(.068, .132, .068));
     foreach (var (x, z, h) in ((double, double, double)[])[(.150, .040, .11), (.030, .155, .09), (-.160, -.050, .13)]) m.Add(Tube([(x, .010, z), (x + .004, h, z)], [.014, .010], Coral, 6), Tube([(x, h * .45, z), (x + .030, h * .88, z)], [.010, .008], Coral, 5), Ball(.013, Coral.Light, 6, 4).Move(x + .004, h, z), Ball(.010, Coral.Light, 6, 4).Move(x + .031, h * .90, z));
     return m;
   }
@@ -418,16 +418,16 @@ public static class Cities {
 
   private static Mesh Gourd(double r, double h, int seed) {
     var m = Mesh.Of(Lathe(9, Olive, .005, (r * .72, 0, Olive), (r, h * .28), (r * .90, h * .60, Mud), (r * .70, h * .82)).Smooth(false).Whittle(r * .04, seed), Lathe(10, Tint, .006, (r * .66, h * .78, Cream.Shade), (r * 1.34, h * .80, Tint), (r * 1.36, h * .90), (r * .96, h * 1.14), (r * .42, h * 1.30), (0, h * 1.34)));
-    foreach (var (a, k) in ((double, double)[])[(20, .82), (95, .70), (165, .85), (240, .72), (310, .80)]) m.Add(Ball(r * .17, GlowToxic, 7, 4).Scale(1, .4, 1).Aim((Math.Sin(a * Math.PI / 180) * k, .9, Math.Cos(a * Math.PI / 180) * k)).Move(Math.Sin(a * Math.PI / 180) * r * 1.30 * k, h * (1.30 - (k * k * .42)), Math.Cos(a * Math.PI / 180) * r * 1.30 * k));
+    foreach (var (a, k) in ((double, double)[])[(20, .82), (95, .70), (165, .85), (240, .72), (310, .80)]) m.Add(Ball(r * .17, GlowToxic, 7, 4).Scale(1, .4, 1).Aim((Math.Sin(a * Math.PI / 180) * k, .9, Math.Cos(a * Math.PI / 180) * k)).Move(Math.Sin(a * Math.PI / 180) * r * 1.30 * k, h * (1.345 - (k * k * .42)), Math.Cos(a * Math.PI / 180) * r * 1.30 * k));
     return m;
   }
 
   private static Mesh CymantiHouse() => Mesh.Of(Lathe(9, Moss, .004, (.116, 0), (.108, .008)).Smooth(false), Gourd(.084, .170, 3).Lift(.004), Arch(.040, .066, GlowToxic, Plum).Move(0, .006, .080), Lathe(7, GlowToxic, 0, (.015, 0), (.012, .006)).Tip(90).Turn(68).Move(.076, .080, .031), Toadstool(.024, .044, Magenta, Cream, 5, 3).Move(-.092, .004, .072));
 
   private static Mesh CymantiHall() {
-    var m = Mesh.Of(Lathe(10, Moss, .006, (.195, 0), (.184, .018)).Smooth(false).Whittle(.005, 4), Gourd(.122, .340, 7).Move(-.020, .012, -.020), Gourd(.060, .190, 9).Move(.115, .012, -.090), Gourd(.056, .160, 11).Move(-.115, .012, .105));
+    var m = Mesh.Of(Lathe(10, Moss, .006, (.199, -.008), (.184, .018)).Smooth(false).Whittle(.005, 4), Gourd(.122, .340, 7).Move(-.020, .012, -.020), Gourd(.060, .190, 9).Move(.115, .012, -.090), Gourd(.056, .160, 11).Move(-.115, .012, .105));
     m.Add(Arch(.062, .105, GlowToxic, Plum).Turn(45).Move(.062, .014, .062));
-    foreach (var (a, y) in ((double, double)[])[(20, .180), (75, .205), (48, .245)]) m.Add(Lathe(7, Plum, 0, (.024, 0), (.020, .008, GlowToxic), (.016, .006, GlowToxic)).Smooth(false).Tip(90).Turn(a).Move((Math.Sin(a * Math.PI / 180) * .112) - .020, y, (Math.Cos(a * Math.PI / 180) * .112) - .020));
+    foreach (var (a, y, r) in ((double, double, double)[])[(20, .180, .112), (75, .205, .106), (48, .245, .099)]) m.Add(Lathe(7, Plum, 0, (.024, 0), (.020, .008, GlowToxic), (.016, .006, GlowToxic)).Smooth(false).Tip(90).Turn(a).Move((Math.Sin(a * Math.PI / 180) * r) - .020, y, (Math.Cos(a * Math.PI / 180) * r) - .020));
     // Stinger horns guarding the gate.
     foreach (var s in (int[])[-1, 1]) m.Add(Tube(Curve(3, (s * .062, .006, .135), (s * .092, .080, .150), (s * .050, .150, .165)), [.018, .017, .015, .013, .010, .006, .001], Cream, 6).Turn(45));
     return m.Add(Toadstool(.034, .060, Magenta, Cream, 6, 4).Move(.140, .014, .060));
@@ -440,10 +440,17 @@ public static class Cities {
     static (double, double)[] Square(double s, double c) => [(s, c), (c, s), (-c, s), (-s, c), (-s, -c), (-c, -s), (c, -s), (s, -c)];
     var m = Mesh.Of(Slab(Square(.462, .40), .014, Tint, .005), Slab(Square(.424, .37), .020, Granite, .005));
     var dice = new Dice(6);
+    var laid = new List<(double X, double Z, double W, double D, int Up)>();
     for (var i = 0; i < 30; i++) {
       double x = dice.Range(-.37, .37), z = dice.Range(-.37, .37);
       if (Math.Abs(x) + Math.Abs(z) > .70) continue;
-      m.Add(Box(dice.Range(.05, .10), .0045, dice.Range(.04, .07), i % 3 == 0 ? Granite.Shade : Granite.Light, .002).Turn(dice.Next() < .5 ? 0 : 90).Move(x, .0195, z));
+      double w = dice.Range(.05, .10), d = dice.Range(.04, .07);
+      var straight = dice.Next() < .5;
+      // Whoever has laid them wasn't in the mood for measuring: where there is one already, the next one lies on top of it.
+      var (wide, deep) = straight ? (w, d) : (d, w);
+      var up = laid.Where(o => Math.Abs(o.X - x) < (o.W + wide) / 2 && Math.Abs(o.Z - z) < (o.D + deep) / 2).Select(o => o.Up + 1).DefaultIfEmpty(0).Max();
+      laid.Add((x, z, wide, deep, up));
+      m.Add(Box(w, .0045, d, i % 3 == 0 ? Granite.Shade : Granite.Light, .002).Turn(straight ? 0 : 90).Move(x, .0195 + (up * .0012), z));
     }
     return m;
   }
@@ -470,9 +477,11 @@ public static class Cities {
       Plate(gear, .022, Brass, .004).Turn(90).Move(.104, .100, .010), Lathe(8, Iron, .002, (.018, 0), (.015, .018)).Tip(90).Turn(90).Move(.108, .100, .010), Arch(.050, .070, GlowFire, Stone).Move(.0, 0, .076));
   }
 
+  private static Mesh Bloom(Paint petals) => Lathe(6, Moss, 0, (.0040, .010, Moss), (.0030, .0225, petals), (.012, .024, petals), (.009, .030));
+
   private static Mesh Park() => Mesh.Of(Lathe(12, Granite, .005, (.120, 0), (.114, .014, Leaf)).Smooth(false), Lathe(10, Granite.Light, .004, (.052, .012), (.048, .034), (.040, .034, Sea), (.038, .028)), Lathe(8, Granite.Light, .003, (.012, .026), (.010, .064), (.026, .074), (.024, .080)), Ball(.012, Sky, 7, 5).Lift(.090),
     Peg(.007, .050, Mud, 0, 5).Move(-.075, .012, -.040), Rock(.040, .038, .040, 16, 3, Leaf, .003).Soften().Move(-.075, .085, -.040), Peg(.006, .040, Mud, 0, 5).Move(.070, .012, -.055), Rock(.032, .034, .032, 16, 5, Moss, .003).Soften().Move(.070, .072, -.055),
-    Lathe(6, Rose, 0, (.012, .024), (.009, .030)).Move(.070, 0, .050), Lathe(6, Gold, 0, (.012, .024), (.009, .030)).Move(-.060, 0, .065), Lathe(6, Crimson, 0, (.012, .024), (.009, .030)).Move(.020, 0, .092));
+    Bloom(Rose).Move(.070, 0, .050), Bloom(Gold).Move(-.060, 0, .065), Bloom(Crimson).Move(.020, 0, .092));
 
   /// <summary>How high the middle of the coat of arms is on the pole of the capital, how large it is there, and how far it leans back.</summary>
   private const double CREST_UP = .465, CREST_SIZE = .300, CREST_LEAN = 28;

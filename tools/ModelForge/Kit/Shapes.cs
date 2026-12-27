@@ -303,6 +303,8 @@ public static class Shapes {
     var pts = outline.Select(p => (X: p.X, Y: -p.Z)).ToList();
     if (Area(pts) < 0) pts.Reverse();
     var inner = bevel > 0 ? Inset(pts, bevel) : pts;
+    // At a tip that is thinner than its two chamfers together, they would come out on the other side. There they get as much wood as there is.
+    if (bevel > 0 && Tangled(pts, inner)) inner = [.. Cutout.Broken([.. pts], bevel, [[.. pts]])];
     var mesh = new Mesh();
     V3 At((double X, double Y) p, double y) => new(p.X, y, -p.Y);
     void Band(List<(double X, double Y)> a, double ya, List<(double X, double Y)> b, double yb, Paint band) {
@@ -375,6 +377,22 @@ public static class Shapes {
       sum += (ax * by) - (bx * ay);
     }
     return sum / 2;
+  }
+
+  /// <summary>Whether an outline has got into its own way when something was taken off: an edge goes backwards, or two of them cross.</summary>
+  private static bool Tangled(List<(double X, double Y)> before, List<(double X, double Y)> after) {
+    var n = before.Count;
+    static double Side((double X, double Y) a, (double X, double Y) b, (double X, double Y) p) => ((b.X - a.X) * (p.Y - a.Y)) - ((b.Y - a.Y) * (p.X - a.X));
+    for (var i = 0; i < n; i++) {
+      var j = (i + 1) % n;
+      if (((before[j].X - before[i].X) * (after[j].X - after[i].X)) + ((before[j].Y - before[i].Y) * (after[j].Y - after[i].Y)) < -1e-12) return true;
+      for (var k = i + 2; k < n; k++) {
+        var l = (k + 1) % n;
+        if (l == i) continue;
+        if (Side(after[i], after[j], after[k]) * Side(after[i], after[j], after[l]) < -1e-15 && Side(after[k], after[l], after[i]) * Side(after[k], after[l], after[j]) < -1e-15) return true;
+      }
+    }
+    return false;
   }
 
   private static List<(double X, double Y)> Inset(List<(double X, double Y)> p, double w) {
@@ -470,11 +488,27 @@ public static class Shapes {
     foreach (var (ring, last) in ((V3[], bool)[])[(rings[0], false), (rings[^1], true)]) {
       var center = ring.Aggregate(V3.Zero, (sum, p) => sum + p) / n;
       if (ring.Max(p => (p - center).Length) < 1e-3) continue;
+      if (Hollow(ring, center) is { } corners) {
+        foreach (var (a, b, c) in Triangulate(corners)) mesh.Polys.Add(new Poly(last ? [ring[a], ring[b], ring[c]] : [ring[c], ring[b], ring[a]], paint, smooth));
+        continue;
+      }
       for (var i = 0; i < n; i++) {
         var j = (i + 1) % n;
         mesh.Polys.Add(new Poly(last ? [ring[i], ring[j], center] : [ring[j], ring[i], center], paint, smooth));
       }
     }
     return mesh.Outward();
+  }
+
+  /// <summary>
+  /// An outline whose middle isn't inside of it, like that of a sail full of wind, laid flat; or nothing, when all of it can be seen from the middle.
+  /// </summary>
+  private static List<(double X, double Y)>? Hollow(V3[] ring, V3 center) {
+    var normal = new Poly(ring, default).Normal;
+    var inside = Enumerable.Range(0, ring.Length).All(i => normal.Dot((ring[i] - center).Cross(ring[(i + 1) % ring.Length] - center)) > -1e-9);
+    if (inside) return null;
+    var side = (Math.Abs(normal.Y) < .9 ? V3.Up : new V3(1, 0, 0)).Cross(normal).Unit;
+    var up = normal.Cross(side);
+    return [.. ring.Select(p => (side.Dot(p), up.Dot(p)))];
   }
 }

@@ -60,7 +60,7 @@ public static class Gramophone {
   private static Mesh Works() {
     var m = Mesh.Of(
       Lathe(32, Brass, .005, (.352, DECK - .002), (.372, DECK + .008), (.372, DECK + .020)).Move(_record.X, 0, _record.Z), Lathe(32, Moss.Shade, 0, (.360, DECK + .019), (.356, DECK + .0245)).Move(_record.X, 0, _record.Z),
-      Peg(.0125, .040, Steel, .003, 8).Move(_record));
+      Peg(.0125, .054, Steel, .003, 8).Move(_record - new V3(0, .014, 0)));
     // The arm comes from under the horn, and its needle is in the groove.
     V3 needle = (.170, _record.Y + .010, .205);
     m.Add(Lathe(14, Brass, .006, (.085, DECK - .002), (.085, DECK + .018), (.052, DECK + .030), (.046, DECK + .125)).Move(0, 0, -.375));
@@ -113,15 +113,18 @@ public static class Gramophone {
     const int HALF = 5, COLUMNS = PETALS * HALF * 2;
     // Which part of its petal a column is in, counted from the middle.
     static int Part(int column) => column % (HALF * 2) is var c && c < HALF ? c : (HALF * 2) - 1 - c;
-    var rings = _bell.Select(ring => {
+    var rings = _bell.Select((ring, k) => {
       var ((at, way), across) = (Along(ring.At), Across(ring.At));
       V3 up = (0, way.Z, -way.Y);
+      // The sheet is as thick as it is across itself. Where the horn opens, that is no longer towards its middle, but towards whoever listens.
+      var (before, after) = (_bell[Math.Max(k - 1, 0)], _bell[Math.Min(k + 1, _bell.Length - 1)]);
+      double on = (after.At - before.At) * LONG, wider = after.R - before.R, both = Math.Sqrt((on * on) + (wider * wider));
       V3[] Ring(double less) => [.. Enumerable.Range(0, COLUMNS).Select(i => {
         var (petal, c) = Math.DivRem(i, HALF * 2);
         var u = c <= HALF ? across[c] : 2 - across[(HALF * 2) - c];
         var (sin, cos) = Math.SinCos((petal + (u / 2)) * Math.Tau / PETALS);
-        var far = (ring.R * (1 - (ring.Cut * (1 - Math.Pow(Math.Abs(Math.Cos(u * Math.PI / 2)), .55))))) - less;
-        return at + new V3(sin * far, 0, 0) + (up * (cos * far));
+        var far = (ring.R * (1 - (ring.Cut * (1 - Math.Pow(Math.Abs(Math.Cos(u * Math.PI / 2)), .55))))) - (less * on / both);
+        return at + (way * (less * wider / both)) + new V3(sin * far, 0, 0) + (up * (cos * far));
       })];
       return (Outside: Ring(0), Inside: Ring(.0085), ring.At);
     }).ToArray();

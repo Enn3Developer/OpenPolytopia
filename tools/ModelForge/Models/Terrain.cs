@@ -107,8 +107,8 @@ public static class Terrain {
     var m = Block(5, Tint, Tint.Light, Tint.Shade, Birch, Clay);
     // Printed frame.
     foreach (var (s, w) in ((double, double)[])[(.415, .010)]) {
-      for (var i = 0; i < 4; i++) m.Add(Hull(Tint.Light, 0, (-s + .055, .0002, s - w), (s - .055, .0002, s - w), (-s + .055, .0002, s), (s - .055, .0002, s), (0, .0022, s - (w / 2))).Turn(i * 90));
-      for (var i = 0; i < 4; i++) m.Add(Hull(Tint.Light, 0, (s - .055, .0002, s - w), (s - .055, .0002, s), (s - w, .0002, s - .055), (s, .0002, s - .055), (s - .03, .0022, s - .03)).Turn(i * 90));
+      for (var i = 0; i < 4; i++) m.Add(Hull(Tint.Light, 0, (-s + .055, -.0012, s - w), (s - .055, -.0012, s - w), (-s + .055, -.0012, s), (s - .055, -.0012, s), (-s + .055, .0022, s - (w / 2)), (s - .055, .0022, s - (w / 2))).Turn(i * 90));
+      for (var i = 0; i < 4; i++) m.Add(Hull(Tint.Light, 0, (s - .055, -.0012, s - w), (s - .055, -.0012, s), (s - w, -.0012, s - .055), (s, -.0012, s - .055), (s - .055, .0022, s - (w / 2)), (s - (w / 2), .0022, s - .055)).Turn(i * 90));
     }
     return m.Add(emblem.Lift(.0005));
   }
@@ -216,7 +216,7 @@ public static class Terrain {
     // The runners only bite here and there.
     foreach (var s in (int[])[-1, 1]) {
       var (from, length) = (dice.Range(-.10, -.02), dice.Range(.055, .10));
-      m.Add(Shapes.Block(.007, .003, length, Sky.Shade, .001).Move((s * .041) + dice.Jitter(.003), .0075, from + (length / 2)));
+      m.Add(Shapes.Block(.007, .003, length, Sky.Shade, .001).Move((s * .041) + dice.Jitter(.003), .0085, from + (length / 2)));
     }
     foreach (var (x, z) in ((double, double)[])[(-.018, -.062), (.018, .062)]) m.Add(Paw().Scale(1.3).Turn(dice.Jitter(16)).Move(x + dice.Jitter(.003), .0085, z + dice.Jitter(.006)));
     return m;
@@ -246,7 +246,7 @@ public static class Terrain {
   /// <summary>Painted rail on a pale strip along the +Z edge of the tile.</summary>
   private static Mesh BorderRail() => Mesh.Of(
     Hull(Cream, 0, (-.500, 0, RAIL - .031), (.500, 0, RAIL - .031), (-.500, 0, RAIL + .031), (.500, 0, RAIL + .031), (-.500, .008, RAIL - .031), (.500, .008, RAIL - .031), (-.500, .008, RAIL + .031), (.500, .008, RAIL + .031)),
-    Hull(Tint, .005, (-.500, 0, RAIL - .022), (.500, 0, RAIL - .022), (-.500, 0, RAIL + .022), (.500, 0, RAIL + .022), (-.500, .034, RAIL - .016), (.500, .034, RAIL - .016), (-.500, .034, RAIL + .016), (.500, .034, RAIL + .016)),
+    Hull(Tint, .005, (-.5004, 0, RAIL - .022), (.5004, 0, RAIL - .022), (-.5004, 0, RAIL + .022), (.5004, 0, RAIL + .022), (-.5004, .034, RAIL - .016), (.5004, .034, RAIL - .016), (-.5004, .034, RAIL + .016), (.5004, .034, RAIL + .016)),
     BorderPin(-.250), BorderPin(.250));
 
   private static Mesh BorderPin(double x) => Lathe(8, Tint.Light, .003, (.014, .028), (.012, .044)).Smooth(false).Move(x, 0, RAIL);
@@ -272,11 +272,13 @@ public static class Terrain {
     // Cracks and drifts of snow.
     foreach (var path in (V3[][])[[(-.40, 0, -.22), (-.18, 0, -.12), (-.05, 0, .06), (.17, 0, .10), (.36, 0, .30)], [(-.05, 0, .06), (-.14, 0, .24), (-.10, 0, .40)], [(-.18, 0, -.12), (-.10, 0, -.34)], [(.17, 0, .10), (.30, 0, -.10), (.28, 0, -.30)]]) {
       for (var i = 0; i + 1 < path.Length; i++) {
-        V3 d = (path[i + 1] - path[i]).Unit, side = new V3(d.Z, 0, -d.X) * .0045;
-        m.Add(Hull(Sky.Shade, 0, path[i] - side + new V3(0, .0355, 0), path[i] + side + new V3(0, .0355, 0), path[i + 1] - side + new V3(0, .0355, 0), path[i + 1] + side + new V3(0, .0355, 0), V3.Lerp(path[i], path[i + 1], .5) + new V3(0, .0372, 0)));
+        // As high at both ends as in the middle: what comes out of the ice bit by bit flickers when one looks at it from afar.
+        V3 d = (path[i + 1] - path[i]).Unit, side = new V3(d.Z, 0, -d.X) * .0045, low = (0, .0345, 0), high = (0, .0371, 0);
+        m.Add(Hull(Sky.Shade, 0, path[i] - side + low, path[i] + side + low, path[i + 1] - side + low, path[i + 1] + side + low, path[i] - (side * .7) + high, path[i] + (side * .7) + high, path[i + 1] - (side * .7) + high, path[i + 1] + (side * .7) + high));
       }
     }
-    foreach (var (x, z, r, seed) in ((double, double, double, int)[])[(-.33, .33, .10, 2), (.36, -.38, .085, 4), (.39, .02, .06, 6)]) m.Add(Rock(r, .022, r * .8, 14, seed, Snow, .003, .1, 0).Move(x, .033, z));
+    // The top is one large face: a drift on one of its corners would throw a shadow over half of the sheet.
+    foreach (var (x, z, r, seed) in ((double, double, double, int)[])[(-.33, .33, .10, 2), (.36, -.38, .085, 4), (.37, -.06, .06, 6)]) m.Add(Rock(r, .022, r * .8, 14, seed, Snow, .003, .1, 0).Move(x, .033, z));
     return m;
   }
 
@@ -287,7 +289,7 @@ public static class Terrain {
   private static readonly ((double X, double Z)[] Outline, (double X, double Z, double R, int Seed)[] Snow)[] _floes = [
     ([(-.4795, -.26), (-.482, -.33), (-.448, -.462), (-.25, -.480), (-.07, -.475), (-.10, -.34), (-.18, -.12), (-.40, -.22)], []),
     ([(-.07, -.475), (.12, -.470), (.27, -.4775), (.28, -.30), (.30, -.10), (.17, .10), (-.05, .06), (-.18, -.12), (-.10, -.34)], []),
-    ([(.27, -.4775), (.40, -.484), (.472, -.44), (.484, -.18), (.470, .06), (.482, .30), (.472, .40), (.36, .30), (.17, .10), (.30, -.10), (.28, -.30)], [(.36, -.38, .085, 4), (.39, .02, .06, 6)]),
+    ([(.27, -.4775), (.40, -.484), (.472, -.44), (.484, -.18), (.470, .06), (.482, .30), (.472, .40), (.36, .30), (.17, .10), (.30, -.10), (.28, -.30)], [(.36, -.38, .085, 4), (.37, -.06, .06, 6)]),
     ([(.472, .40), (.468, .442), (.36, .482), (.05, .470), (-.08, .4755), (-.10, .40), (-.14, .24), (-.05, .06), (.17, .10), (.36, .30)], []),
     ([(-.08, .4755), (-.28, .484), (-.452, .460), (-.484, .30), (-.470, -.02), (-.4795, -.26), (-.40, -.22), (-.18, -.12), (-.05, .06), (-.14, .24), (-.10, .40)], [(-.33, .33, .10, 2)]),
   ];
@@ -303,9 +305,10 @@ public static class Terrain {
   private static Mesh AlgaeMat() {
     var dice = new Dice(9);
     var m = new Mesh();
-    foreach (var (x, z, r, p) in ((double, double, double, Paint)[])[(-.16, -.14, .27, Moss), (.20, .10, .25, Moss), (-.20, .25, .20, Leaf), (.24, -.26, .18, Leaf), (.02, .02, .16, Lime), (-.36, .02, .11, Lime), (.06, .36, .11, Lime)]) {
+    // No two mats are as thick as each other, unless they are too far apart to meet.
+    foreach (var (x, z, r, thick, p) in ((double, double, double, double, Paint)[])[(-.16, -.14, .27, .0120, Moss), (.20, .10, .25, .0131, Moss), (-.20, .25, .20, .0152, Leaf), (.24, -.26, .18, .0220, Leaf), (.02, .02, .16, .0239, Lime), (-.36, .02, .11, .0220, Lime), (.06, .36, .11, .0220, Lime)]) {
       var phase = dice.Range(0, 9);
-      m.Add(Slab([.. Enumerable.Range(0, 13).Select(i => { var a = i * Math.Tau / 13; var k = r * (1 + (.16 * Math.Sin((a * 3) + phase)) + dice.Jitter(.07)); return (Math.Sin(a) * k, Math.Cos(a) * k); })], .012 + (r < .19 ? .010 : 0), p, .004).Move(x, r < .12 ? .006 : 0, z));
+      m.Add(Slab([.. Enumerable.Range(0, 13).Select(i => { var a = i * Math.Tau / 13; var k = r * (1 + (.16 * Math.Sin((a * 3) + phase)) + dice.Jitter(.07)); return (Math.Sin(a) * k, Math.Cos(a) * k); })], thick, p, .004).Move(x, r < .12 ? .006 : 0, z));
     }
     foreach (var (x, z, r) in ((double, double, double)[])[(-.28, -.30, .020), (.33, .28, .024), (.10, -.12, .017), (-.06, .22, .020), (.38, -.10, .015)]) m.Add(Ball(r, GlowToxic, 7, 4).Move(x, .020, z));
     return m;
@@ -317,7 +320,7 @@ public static class Terrain {
   /// </summary>
   private static Mesh Reef() {
     const double TOP = .050;
-    var m = Mesh.Of(Torus(.448, .012, Snow, 28, 5).Scale(1, .6, 1).Lift(.002), Lathe(11, Coral.Shade, .010, (.400, -.090), (.436, -.010, Coral), (.428, .026, Sand), (.402, TOP, Sand.Light)).Smooth(false).Whittle(.010, 6));
+    var m = Mesh.Of(Torus(.448, .012, Snow, 28, 5).Scale(1, .6, 1).Lift(.002), Lathe(11, Coral.Shade, .010, (.400, -.090), (.436, -.010, Coral), (.428, .026, Sand), (.402, TOP, Sand.Light), (.330, TOP, Sand.Light)).Smooth(false).Whittle(.010, 6));
     foreach (var (a, h, p) in ((double, double, Paint)[])[(28, .085, Magenta), (118, .110, Coral), (152, .070, Magenta), (232, .095, Coral), (300, .080, Magenta)]) {
       var (sin, cos) = Math.SinCos(a * Math.PI / 180);
       double x = sin * .418, z = cos * .418;

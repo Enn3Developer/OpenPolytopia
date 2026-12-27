@@ -24,6 +24,9 @@ public sealed class Aquarion() : Edition("aquarion") {
     return m;
   }
 
+  /// <summary>The same for a body whose side isn't quite where one thinks.</summary>
+  private static Mesh Lights(double r, Mesh body, params V3[] near) => Lights(r, [.. near.Select(body.Closest)]);
+
   /// <summary>A stalk with a lamp at its end.</summary>
   private static Mesh Lure(double k, params V3[] through) {
     var path = Curve(4, through);
@@ -38,7 +41,7 @@ public sealed class Aquarion() : Edition("aquarion") {
       var u = (2.0 * i / (spines - 1)) - 1;
       var tip = At(u, 1);
       outline.Add(tip);
-      bones.Add(Tube((0, .006, 0), (tip.X * .985, tip.Y * .985, 0), thick * .62, skin.Shade, 5, thick * .40));
+      bones.Add(Tube((0, .006, 0), (tip.X * .985, tip.Y * .985, 0), thick * .47, skin.Shade, 5, thick * .40));
       if (i + 1 < spines) outline.Add(At(u + (1.0 / (spines - 1)), .84));
     }
     return Mesh.Of(Plate([.. outline], thick, skin, .003), bones);
@@ -67,7 +70,7 @@ public sealed class Aquarion() : Edition("aquarion") {
 
   /// <summary>From the belt down there's an eel. It lies in a coil and lifts the end of its tail, on the right-hand side.</summary>
   private static Mesh Coil() {
-    var path = Curve(4, (0, .245, -.004), (0, .160, .002), (.014, .094, .034), (-.040, .076, .108), (-.128, .078, .086), (-.172, .096, .000), (-.192, .150, -.048), (-.200, .204, -.052));
+    var path = Curve(4, (0, .245, -.004), (0, .160, .002), (.014, .106, .034), (-.040, .082, .108), (-.128, .078, .086), (-.172, .096, .000), (-.192, .150, -.048), (-.200, .204, -.052));
     double[] thick = Taper(path.Length, .090, .108, .104, .082, .064, .046, .030, .012);
     var m = Tube(path, thick, _skin, 13);
     m.Stencil(p => Wax.Along(path, p) is var (at, off) && at > .26 ? -.38 - off.Unit.Y : -1, _ => _pale);
@@ -114,10 +117,10 @@ public sealed class Aquarion() : Edition("aquarion") {
 
   private static Mesh Defender() {
     V3 right = (-.200, .240, .078), left = (.120, .244, .118);
-    var m = Mesh.Of(Stand(), Coil(), Bust(1.08), Reach((-.110, .324, 0), right, .036), Reach((.110, .324, 0), left, .036));
+    var m = Mesh.Of(Stand(), Coil(), Bust(1.08), Reach((-.110, .324, 0), right, .034), Reach((.110, .324, 0), left, .036));
     foreach (var s in _sides) m.Add(Lathe(7, Granite, .004, (.052, 0), (.030, .036), (.014, .052, Ink), (0, .046)).Smooth(false).Roll(s * -58).Move(s * .106, .320, 0));
     // A harpoon that somebody has lost, on a rope that somebody has let go.
-    m.Add(Mesh.Of(Peg(.0125, .62, Walnut, 0, 7).Lift(-.28), Plate([(-.010, 0), (.010, 0), (.010, .070), (.034, .060), (0, .150), (-.034, .060), (-.010, .070)], .020, Steel.Shade, .006).Lift(.330), Torus(.016, .006, Cream.Shade, 8, 4).Lift(.318), Torus(.016, .006, Cream.Shade, 8, 4).Lift(.304), Tube(Curve(3, (.014, .310, .004), (.050, .200, .020), (.030, .090, .030), (.012, .020, .012)), [.0052], Cream.Shade, 5)).Tip(-3).Roll(4).Move(right));
+    m.Add(Mesh.Of(Peg(.0125, .535, Walnut, 0, 7).Lift(-.195), Plate([(-.010, 0), (.010, 0), (.010, .070), (.034, .060), (0, .150), (-.034, .060), (-.010, .070)], .020, Steel.Shade, .006).Lift(.330), Torus(.016, .006, Cream.Shade, 8, 4).Lift(.318), Torus(.016, .006, Cream.Shade, 8, 4).Lift(.304), Tube(Curve(3, (.014, .310, .004), (.050, .200, .020), (.030, .090, .030), (.012, .020, .012)), [.0052], Cream.Shade, 5)).Tip(-3).Roll(4).Move(right));
     // The lid of a chest. What was in it is on it now, because gold holds rather well.
     var lid = new Mesh();
     var arch = new List<(double, double)>();
@@ -188,6 +191,8 @@ public sealed class Aquarion() : Edition("aquarion") {
     // Lips. Everybody has some, and theirs show whose they are.
     foreach (var top in (bool[])[false, true]) for (var i = 0; i < 9; i++) { var a = (i - 4) * 19.0; var at = Lip(r, a, .93, top ? .002 : .004); m.Add(Ball(r * .170, i % 2 == 0 ? Tint : Tint.Light, 7, 4).Scale(1, .55, .8).Turn(a).Move(top ? Up(at) : at)); }
     V3[] low = [.. Enumerable.Range(0, 7).Select(i => Lip(r, (i - 3) * 27, .84, -.002)), Lip(r, 0, .10, -.002)], high = [.. Enumerable.Range(0, 7).Select(i => Up(Lip(r, (i - 3) * 27, .84, .000))), Up(Lip(r, 0, .10, .000))];
+    // Wide open, one would see that there is nothing between the two.
+    if (open > 60) m.Add(Tube((-r * .24, .003, r * .02), (r * .24, .003, r * .02), r * .17, Granite.Shade, 7));
     if (!home) m.Add(Hull(Ink, .002, [.. low, .. low.Select(p => p + new V3(0, .006, 0))]), Hull(Blossom.Light, .002, [.. high, .. high.Select(p => p + (Up((0, 1, 0)) - Up((0, 0, 0))).Unit * -.006)]));
     else {
       m.Add(Hull(Ink.Shade, .003, [.. low, .. high]));
@@ -198,10 +203,11 @@ public sealed class Aquarion() : Edition("aquarion") {
 
   private static Mesh Scuba() {
     // It has been a perfectly ordinary clam since the day it moved. There's an octopus that really does this, on two legs and with half a coconut.
-    var m = Mesh.Of(Stand(), Clam(34).Tip(4).Move(0, .300, 0), Barnacles(50, (.124, .350, -.070), (.140, .336, -.044), (-.140, .270, .030)), Weed(.110).Move(-.104, .350, -.070));
+    var home = Clam(34).Tip(4).Move(0, .300, 0);
+    var m = Mesh.Of(Stand(), home, Barnacles(50, home.Closest((.124, .350, -.070)), home.Closest((.140, .336, -.044)), (-.140, .270, .030)), Weed(.110).Move(-.104, .350, -.070));
     foreach (var s in _sides) {
-      m.Add(Tube(Curve(3, (s * .046, .230, .010), (s * .078, .150, s * .034), (s * .066, .076, s * .060), (s * .100, .056, s * .098 + .010)), [.040, .038, .035, .031, .027, .024, .021, .017, .012, .008], Tint, 8));
-      m.Add(Tube(Curve(3, (s * .040, .230, -.040), (s * .090, .150, -.090), (s * .100, .070, -.110), (s * .140, .066, -.090)), [.028, .026, .024, .021, .018, .015, .012, .010, .007, .004], Tint.Shade, 7));
+      m.Add(Tube(Curve(3, (s * .046, .230, .010), (s * .078, .150, s * .034), (s * .066, .070, s * .060), (s * .100, .048, s * .098 + .010)), [.040, .038, .035, .031, .027, .024, .021, .017, .012, .008], Tint, 8));
+      m.Add(Tube(Curve(3, (s * .040, .230, -.040), (s * .090, .150, -.090), (s * .100, .058, -.110), (s * .140, .044, -.090)), [.028, .026, .024, .021, .018, .015, .012, .010, .007, .004], Tint.Shade, 7));
       V3 hand = (s * .200, .336, .110);
       m.Add(Tube(Curve(3, (s * .096, .262, .060), (s * .170, .238, .104), (s * .214, .280, .120), hand), [.028, .027, .026, .025, .024, .022, .020, .018, .016, .014], Tint, 7), Dagger().Tip(18).Roll(s * -12).Move(hand));
     }
@@ -213,7 +219,7 @@ public sealed class Aquarion() : Edition("aquarion") {
     var m = Mesh.Of(Stand(), Clam(84, false).Move(0, .136, -.010));
     m.Add(Ball(.094, Tint, 14, 10).Scale(1.04, 1.16, 1.04).Tip(-8).Move(0, .338, .012), Ball(.070, Tint, 11, 7).Scale(1.1, .8, 1).Move(0, .232, .024));
     foreach (var (x, y, z, r) in ((double, double, double, double)[])[(-.052, .412, .040, .016), (.044, .420, .020, .019), (.004, .440, -.010, .013), (-.044, .406, -.050, .017), (.062, .372, -.040, .014)]) m.Add(Ball(r, Tint.Light, 7, 4).Scale(1, .5, 1).Aim((x, (y - .338) * .8, z - .012)).Move(x, y, z));
-    foreach (var s in _sides) m.Add(Ball(.030, Snow, 11, 8).Scale(1, 1.1, .6).Turn(s * 22).Move(s * .044, .318, .098), Ball(.0135, Ink, 8, 6).Scale(1.4, .8, .5).Turn(s * 22).Move(s * .044, .316, .1165), Block(.052, .016, .018, Tint.Shade, .004).Roll(s * -18).Turn(s * 22).Move(s * .044, .352, .104), Lights(.0070, (s * .078, .280, .076), (s * .084, .266, .062)));
+    foreach (var s in _sides) m.Add(Ball(.030, Snow, 11, 8).Scale(1, 1.1, .6).Turn(s * 22).Move(s * .044, .318, .098), Ball(.0135, Ink, 8, 6).Scale(1.4, .8, .5).Turn(s * 22).Move(s * .044, .316, .1165), Block(.052, .016, .018, Tint.Shade, .004).Roll(s * -18).Turn(s * 22).Move(s * .044, .352, .104), Lights(.0070, m, (s * .078, .280, .076), (s * .084, .266, .062)));
     foreach (var (a, k) in ((double, double)[])[(36, 1), (-42, 1), (92, .94), (-96, .94)]) {
       var (sin, cos) = Math.SinCos(a * Math.PI / 180);
       m.Add(Tube(Curve(3, (sin * .050, .222, .016 + (cos * .046)), (sin * .126 * k, .190, .010 + (cos * .126 * k)), (sin * .184 * k, .128, .006 + (cos * .184 * k)), (sin * .212 * k, .156, .004 + (cos * .204 * k))), [.029, .028, .027, .025, .022, .019, .015, .012, .009, .005], a > 0 ? Tint : Tint.Shade, 7));
@@ -239,9 +245,9 @@ public sealed class Aquarion() : Edition("aquarion") {
       m.Add(Tube([(s * .112, .160, .050), (s * .152, .102, .076), (s * .142, .062, .104)], [.036, .030, .026], _skin, 7));
       for (var i = -1; i <= 1; i++) m.Add(Tube([(s * .142, .062, .104), (s * (.142 + (i * .030)), .050, .154 - (Math.Abs(i) * .012))], [.020, .012], _pale, 6));
       m.Add(Tube([(s * .100, .130, -.090), (s * .130, .070, -.120), (s * .134, .050, -.080)], [.028, .022, .014], _skin, 6), Fin(116, .112, 4, Tint).Roll(s * -72).Turn(s * 14).Move(s * .124, .220, -.020));
-      m.Add(Lights(.0095, (s * .142, .180, .090), (s * .150, .186, .050), (s * .146, .192, .010), (s * .134, .196, -.030)));
+      m.Add(Lights(.0095, m, (s * .142, .180, .090), (s * .150, .186, .050), (s * .146, .192, .010), (s * .134, .196, -.030)));
     }
-    m.Add(Fin(140, .150, 7, Tint, .020).Turn(90).Tip(-12).Move(0, .292, -.040), Fin(120, .130, 5, Tint.Light, .018).Turn(90).Tip(-76).Move(0, .200, -.140), Lure(.95, (0, .300, .060), (0, .384, .100), (0, .430, .160), (0, .400, .206)));
+    m.Add(Fin(140, .150, 7, Tint, .020).Turn(90).Tip(-12).Move(0, .292, -.040), Fin(120, .130, 5, Tint.Light, .018).Turn(90).Tip(-76).Move(0, .200, -.140), Lure(.95, m.Closest((0, .300, .060)), (0, .384, .100), (0, .430, .160), (0, .400, .206)));
     return m.Add(Tube([(-.120, .206, .040), (-.176, .186, .070), right], [.030, .027, .024], _skin, 7), Ball(.031, _pale, 9, 6).Move(right), Mesh.Of(Peg(.0125, .62, Walnut, 0, 7).Lift(-.170), Tube(Curve(3, (0, .440, 0), (0, .520, 0), (.044, .540, 0), (.060, .490, 0)), [.012, .012, .0115, .011, .010, .009, .008, .006, .002], Iron, 6), Cone(.013, .090, Iron, 6).Lift(.500), Torus(.017, .006, Cream.Shade, 8, 4).Lift(.440)).Tip(-3).Roll(6).Move(right));
   }
 
@@ -274,8 +280,8 @@ public sealed class Aquarion() : Edition("aquarion") {
     // It needed a new shell. The captain wasn't asked.
     var m = Mesh.Of(Hull(_skin, .020, (-.160, .130, -.130), (.160, .130, -.130), (-.190, .170, .040), (.190, .170, .040), (-.150, .120, .140), (.150, .120, .140), (-.130, .236, -.090), (.130, .236, -.090), (-.140, .240, .090), (.140, .240, .090), (-.090, .180, .190), (.090, .180, .190)), Hull(_pale, .010, (-.120, .112, .100), (.120, .112, .100), (-.080, .110, .182), (.080, .110, .182), (-.110, .150, .150), (.110, .150, .150), (0, .150, .200), (0, .100, -.080)));
     foreach (var s in _sides) {
-      m.Add(Tube([(s * .054, .220, .150), (s * .062, .292, .196)], [.013, .010], _pale, 6), Ball(.031, Straw.Light, 11, 8).Move(s * .064, .306, .202), Ball(.0145, Ink, 8, 6).Scale(1, 1.2, .6).Move(s * .062, .308, .2290));
-      for (var i = 0; i < 4; i++) { var z = -.110 + (i * .060); m.Add(Tube([(s * .160, .170, z), (s * (.300 + (i % 2 * .014)), .300, z * 1.5)], [.027, .022], Tint, 7), Tube([(s * (.300 + (i % 2 * .014)), .300, z * 1.5), (s * (.384 + (i % 2 * .018)), .150, z * 1.9), (s * (.420 + (i % 2 * .016)), .002, z * 2.1)], [.023, .017, .003], i % 2 == 0 ? _skin : _pale, 7), Lights(.0085, (s * (.300 + (i % 2 * .014)), .322, z * 1.5))); }
+      m.Add(Tube([(s * .053, .196, .138), (s * .062, .292, .196)], [.013, .010], _pale, 6), Ball(.031, Straw.Light, 11, 8).Move(s * .064, .306, .202), Ball(.0145, Ink, 8, 6).Scale(1, 1.2, .6).Move(s * .062, .308, .2290));
+      for (var i = 0; i < 4; i++) { var z = -.110 + (i * .060); m.Add(Tube([(s * .160, .170, z), (s * (.300 + (i % 2 * .014)), .300, z * 1.5)], [.027, .022], Tint, 7), Tube([(s * (.300 + (i % 2 * .014)), .300, z * 1.5), (s * (.384 + (i % 2 * .018)), .150, z * 1.9), (s * (.420 + (i % 2 * .016)), .002, z * 2.1)], [.023, .017, .003], i % 2 == 0 ? _skin : _pale, 7), Lights(.0085, (s * (.300 + (i % 2 * .014)), .313, z * 1.5))); }
       // Claws: one for cutting, and one for ringing the bell.
       m.Add(Tube([(s * .150, .180, .110), (s * .270, .200, .190), (s * .280, .290, .290)], [.034, .032, .040], _skin, 8));
       m.Add(Hull(Tint, .012, (s * .226, .280, .260), (s * .334, .280, .260), (s * .220, .390, .294), (s * .338, .380, .294), (s * .242, .300, .340), (s * .322, .300, .340), (s * .262, .470, .350), (s * .290, .500, .330)), Hull(_pale, .008, (s * .240, .310, .334), (s * .302, .310, .334), (s * .248, .340, .380), (s * .292, .340, .380), (s * .266, .430, .396)));
@@ -303,7 +309,7 @@ public sealed class Aquarion() : Edition("aquarion") {
     for (var i = -4; i <= 4; i++) { double a = i * 19 * Math.PI / 180, x = Math.Sin(a) * .134, z = .120 + (Math.Cos(a) * .140); m.Add(Cone(.0135, .080 - (Math.Abs(i) % 2 * .034), Cream.Light, 5).Tip(-6).Move(x, .008, z)); if (Math.Abs(i) < 4) m.Add(Cone(.0125, .058 - (Math.Abs(i) % 2 * .024), Cream.Light, 5).Tip(180).Move(Math.Sin(a) * .118, .160, .098 + (Math.Cos(a) * .118))); }
     foreach (var s in _sides) {
       m.Add(Ball(.037, Straw.Light, 12, 8).Move(s * .124, .212, .110), Ball(.0165, Ink, 8, 6).Scale(1, 1.1, .7).Turn(s * 40).Move(s * .146, .212, .1375), Ball(.041, _skin.Light, 11, 7).Scale(1, .60, 1).Move(s * .123, .236, .104));
-      m.Add(Fin(118, .190, 5, Tint, .018).Roll(s * -84).Turn(s * 30).Move(s * .150, .064, -.060), Lights(.0110, (s * .180, .092, .030), (s * .170, .098, -.044), (s * .150, .102, -.120), (s * .124, .106, -.196), (s * .096, .108, -.270)));
+      m.Add(Fin(118, .190, 5, Tint, .018).Roll(s * -84).Turn(s * 30).Move(s * .150, .064, -.060), Lights(.0110, m, (s * .180, .092, .030), (s * .170, .098, -.044), (s * .150, .102, -.120), (s * .124, .106, -.196), (s * .096, .108, -.270)));
     }
     m.Add(Fin(150, .150, 8, Tint, .022).Turn(90).Tip(-16).Move(0, .246, -.090), Fin(120, .120, 6, Tint, .020).Turn(90).Tip(-88).Move(0, .100, -.376));
     return m.Add(Lure(1.7, (0, .250, .040), (0, .400, .080), (0, .444, .210), (0, .356, .300)));
@@ -361,11 +367,7 @@ public sealed class Aquarion() : Edition("aquarion") {
     return m;
   }
 
-  private static Mesh Rags(double w, double y, double z, double belly, int count, Paint cloth, int seed) {
-    var (m, dice) = (new Mesh(), new Dice(seed));
-    for (var i = 0; i < count; i++) m.Add(Plate(Petal(w / count * 1.12, dice.Range(.040, .090), .3), .014, cloth, .003).Tip(176).Move((-w / 2) + ((i + .5) * w / count), y, z + (belly * .7 * (1 - Math.Pow(((i + .5) / count * 2) - 1, 2)))).Wind(p => Math.Clamp((y - p.Y) * 6, 0, .6)));
-    return m;
-  }
+  private static Mesh Rags(double w, double h, double belly, int count, Paint cloth, int seed) => Tatters(w, h, belly, count, cloth, seed, .046, .096);
 
   private static Mesh Lantern(double k = 1) => Mesh.Of(Lathe(8, Brass, .003, (.026, 0), (.030, .010), (.010, .012)).Smooth(false), Lathe(8, Neon.Light, 0, (.018, .010), (.023, .032), (.018, .054), (0, .055)).Smooth(false), Lathe(8, Brass, .003, (.031, .052), (.025, .064), (.008, .080), (0, .084)).Smooth(false)).Scale(k);
 
@@ -377,7 +379,7 @@ public sealed class Aquarion() : Edition("aquarion") {
     for (var i = -2; i <= 2; i++) m.Add(Block(.005, .004, .450, Walnut, 0).Move(i * .066, .0955, 0));
     foreach (var z in (double[])[-.150, .150]) m.Add(Block(.396, .012, .034, Iron, .003).Move(0, .097, z));
     m.Add(Ball(.016, Brass, 8, 5).Move(.160, .104, .020), Barnacles(81, (.186, .070, -.100), (.190, .060, -.070), (-.192, .070, .040)), Weed(.090).Tip(180).Move(-.180, .086, .200), Weed(.080).Tip(184).Move(.190, .086, .110));
-    m.Add(Mast(.50).Move(0, .090, -.140), Yard(.34).Move(0, .572, -.130), Sail(.30, .220, .055, Tint, (u, v) => Math.Abs(u - .3) < .22 && v is > .3 and < .7).Move(0, .346, -.122), Rags(.300, .352, -.112, .055, 6, Tint, 82));
+    m.Add(Mast(.50).Move(0, .090, -.140), Yard(.34).Move(0, .572, -.130), Sail(.30, .220, .055, Tint, (u, v) => Math.Abs(u - .3) < .22 && v is > .3 and < .7).Move(0, .346, -.122), Rags(.300, .220, .055, 6, Tint, 82).Move(0, .346, -.122));
     m.Add(Crew(.76).Move(0, .094, .060), Lantern().Move(-.150, .094, .180));
     // The oar goes through the right hand and into the water.
     V3 hand = (-.085, .238, .141), way = new V3(-.150, -.215, .046).Unit;
@@ -388,9 +390,9 @@ public sealed class Aquarion() : Edition("aquarion") {
     var m = Wreck(.58, .122, .098, .12, .08, 91);
     m.Add(Mast(.60).Move(0, .08, -.070));
     var sail = Mesh.Of(Plate([(.020, .010), (.090, -.010), (.130, .026), (.200, .010), (.300, .055), (.190, .235), (.020, .470)], .018, Tint, .006), Plate([(.090, .130), (.150, .120), (.156, .180), (.096, .186)], .026, Cream, .003));
-    m.Add(sail.Turn(62).Move(0, .160, -.070).Wind(p => .18), Tube((0, .172, -.070), (.150, .215, -.345), .009, Walnut, 6), Pennant(.16, .075).Turn(35).Move(.0, .675, -.070));
+    m.Add(sail.Turn(62).Move(0, .160, -.070).Wind(p => .18), Tube((0, .172, -.070), (.1471, .215, -.3466), .0115, Walnut, 6), Pennant(.16, .075).Turn(35).Move(.0, .675, -.070));
     // Its own light goes ahead.
-    m.Add(Tube(Curve(3, (0, .200, .246), (0, .320, .266), (0, .356, .326), (0, .318, .362)), [.015, .014, .013, .012, .011, .010, .009, .008, .007, .006], Walnut, 6), Lantern(1.1).Move(0, .214, .362), Tube((0, .318, .362), (0, .302, .362), .004, Iron, 4));
+    m.Add(Tube(Curve(3, (0, .184, .237), (0, .320, .266), (0, .356, .326), (0, .318, .362)), [.015, .014, .013, .012, .011, .010, .009, .008, .007, .006], Walnut, 6), Lantern(1.1).Move(0, .214, .362), Tube((0, .318, .362), (0, .302, .362), .004, Iron, 4));
     return m.Add(Crew(.64).Move(0, .088, .060));
   }
 
@@ -409,7 +411,7 @@ public sealed class Aquarion() : Edition("aquarion") {
       m.Add(Ball(.024, Straw.Light, 10, 7).Scale(.6, 1, 1).Move(s * .044, .058, .322), Ball(.0115, Ink, 7, 5).Scale(.5, 1.1, 1).Move(s * .057, .058, .326), Ball(.026, _skin.Light, 9, 6).Scale(.7, .55, 1).Move(s * .043, .075, .320), Fin(110, .100, 4, Tint).Roll(s * -82).Turn(s * 26).Move(s * .054, .024, .270));
       for (var i = 0; i < 4; i++) m.Add(Lathe(10, i % 2 == 0 ? Tint : Cream, .005, (.041, 0), (.036, .016)).Roll(s * -90).Move(s * (.141 - (.030 * Math.Pow(((-.205 + (i * .098)) + .02) / .3, 2))), .118, -.205 + (i * .098)));
     }
-    m.Add(Oars(3, -.156, .098, .118), Mast(.58, .018).Move(0, .09, -.090), Yard(.40).Move(0, .600, -.076), Sail(.38, .260, .080, Tint, (u, _) => Math.Abs(u) is > .24 and < .55).Move(0, .340, -.068), Rags(.380, .348, -.060, .080, 7, Tint, 93), Pennant(.17, .08).Move(.006, .680, -.090));
+    m.Add(Oars(3, -.156, .098, .118), Mast(.58, .018).Move(0, .09, -.106), Yard(.40).Move(0, .600, -.092), Sail(.38, .260, .072, Tint, (u, _) => Math.Abs(u) is > .24 and < .55).Move(0, .340, -.084), Rags(.380, .260, .072, 7, Tint, 93).Move(0, .340, -.084), Pennant(.17, .08).Move(.006, .680, -.106));
     return m.Add(Crew(.66).Move(0, .100, .110), Lantern(1.1).Move(0, .240, -.310));
   }
 
@@ -422,8 +424,8 @@ public sealed class Aquarion() : Edition("aquarion") {
     foreach (var s in _sides) m.Add(Ball(.0140, Snow, 8, 6).Scale(1, 1.1, .6).Turn(-20 + (s * 20)).Move(-.112 + (s * .020), .214, -.032), Ball(.0065, Ink, 6, 4).Move(-.112 + (s * .020), .214, -.0235));
     foreach (var (a, h) in ((double, double)[])[(30, .0), (100, .0), (170, .0), (240, .0)]) { var (sin, cos) = Math.SinCos(a * Math.PI / 180); m.Add(Tube(Curve(2, (-.108, .184, -.080), (-.108 + (sin * .060), .160 + h, -.080 + (cos * .060)), (-.108 + (sin * .084), .146, -.080 + (cos * .084))), [.018, .016, .013, .010, .005], Tint.Shade, 6)); }
     m.Add(Tube(Curve(3, (-.110, .220, -.080), (-.080, .280, -.040), (-.044, .300, .000)), [.017, .016, .015, .014, .012, .011, .010], Tint, 6), Ball(.030, Ink.Light, 9, 6).Move(-.036, .318, .008));
-    m.Add(Mast(.56, .017).Move(0, .11, -.215), Yard(.34).Move(0, .605, -.202), Sail(.32, .220, .062, Tint, (_, v) => v is > .36 and < .62).Move(0, .385, -.195), Rags(.320, .392, -.186, .062, 6, Tint, 95), Pennant(.15, .075).Move(.006, .665, -.215));
-    return m.Add(Crew(.66).Move(.088, .124, -.110));
+    m.Add(Mast(.56, .017).Move(0, .11, -.280), Yard(.34).Move(0, .605, -.267), Sail(.32, .220, .040, Tint, (_, v) => v is > .36 and < .62).Move(0, .385, -.260), Rags(.320, .220, .040, 6, Tint, 95).Move(0, .385, -.260), Pennant(.15, .075).Move(.006, .665, -.280));
+    return m.Add(Crew(.66).Move(.088, .124, -.076));
   }
 
   private static Mesh Juggernaut() {
@@ -433,7 +435,7 @@ public sealed class Aquarion() : Edition("aquarion") {
     foreach (var x in (double[])[-.088, 0, .088]) m.Add(Block(.042, .058, .014, Neon.Light, .003).Move(x, .290, -.212), Block(.054, .070, .008, Walnut, .002).Move(x, .290, -.2145), Block(.046, .062, .014, Neon.Light, .003).Move(x, .276, -.436));
     foreach (var x in _sides) m.Add(Block(.036, .040, .012, Neon.Light, .003).Move(x * .046, .424, -.284), Lantern(1.3).Move(x * .130, .368, -.424));
     // Six arms around the hull. It doesn't hold on to the ship: the ship holds on to it.
-    foreach (var (s, z, h, seed) in ((int, double, double, double)[])[(1, .210, .30, 0), (-1, .180, .36, 1), (1, -.040, .24, 2), (-1, -.070, .28, 3), (1, -.250, .20, 4), (-1, -.290, .22, 5)]) {
+    foreach (var (s, z, h, seed) in ((int, double, double, double)[])[(1, .210, .30, 0), (-1, .180, .36, 1), (1, -.040, .24, 2), (-1, -.070, .28, 3), (1, -.250, .225, 4), (-1, -.290, .22, 5)]) {
       var w = .212 * (z > 0 ? Math.Pow(Math.Max(0, 1 - Math.Pow(z / .42, 2.3)), .72) : 1 - (.42 * Math.Pow(-z / .42, 2.6)));
       var path = Curve(4, (s * (w * .40), -.044, z), (s * (w + .066), -.022, z + .010), (s * (w + .056), .120, z + .020), (s * (w + .030), h * .72, z - .020), (s * (w - .034), h, z + .020), (s * (w - .070), h - .030, z + .060));
       m.Add(Tube(path, Taper(path.Length, .048, .046, .040, .030, .020, .006), seed % 2 == 0 ? _skin : _pale, 8));
@@ -443,7 +445,7 @@ public sealed class Aquarion() : Edition("aquarion") {
     // And that is only the forehead.
     m.Add(Ball(.110, _skin, 16, 10).Scale(1.15, .78, 1).Move(0, .012, .430));
     foreach (var s in _sides) m.Add(Ball(.040, Neon.Light, 12, 8).Scale(.8, 1, .8).Move(s * .078, .040, .490), Ball(.0190, Ink, 9, 6).Scale(1.5, .5, .6).Move(s * .088, .042, .516), Hull(_skin, .008, (s * .030, .070, .470), (s * .116, .060, .450), (s * .036, .064, .526), (s * .114, .056, .506), (s * .070, .096, .470)));
-    m.Add(Mast(.50, .024).Move(0, .16, .010), Yard(.48, .014).Move(0, .625, .030), Sail(.45, .230, .095, Tint, (u, _) => Math.Abs(u) < .22).Move(0, .390, .040), Rags(.450, .398, .050, .095, 8, Tint, 97), Mast(.34, .018).Move(0, .20, .230), Yard(.30, .011).Move(0, .510, .245), Sail(.27, .140, .058, Cream.Shade).Move(0, .366, .251), Rags(.270, .372, .260, .058, 5, Cream.Shade, 98));
+    m.Add(Mast(.50, .024).Move(0, .16, .010), Yard(.48, .014).Move(0, .625, .030), Sail(.45, .230, .095, Tint, (u, _) => Math.Abs(u) < .22).Move(0, .390, .040), Rags(.450, .230, .095, 8, Tint, 97).Move(0, .390, .040), Mast(.34, .018).Move(0, .20, .230), Yard(.30, .011).Move(0, .510, .245), Sail(.27, .140, .058, Cream.Shade).Move(0, .366, .251), Rags(.270, .140, .058, 5, Cream.Shade, 98).Move(0, .366, .251));
     return m.Add(Pennant(.18, .09).Move(.006, .665, .010), Pennant(.15, .075).Move(.006, .545, .230));
   }
 
@@ -459,11 +461,11 @@ public sealed class Aquarion() : Edition("aquarion") {
 
   private static Mesh Pirate() {
     var m = Wreck(.62, .142, .112, .13, .13, 99, Ink);
-    m.Add(Mast(.60, .017).Repaint(Ink.Light).Move(0, .09, -.120), Yard(.38).Repaint(Ink.Light).Move(0, .610, -.106), Sail(.36, .260, .075, Ink).Move(0, .345, -.100), Rags(.360, .352, -.092, .075, 7, Ink, 100));
+    m.Add(Mast(.60, .017).Repaint(Ink.Light).Move(0, .09, -.120), Yard(.38).Repaint(Ink.Light).Move(0, .610, -.106), Sail(.36, .260, .075, Ink).Move(0, .345, -.100), Rags(.360, .260, .075, 7, Ink, 100).Move(0, .345, -.100));
     // A grin and a lamp. Whoever is close enough to see the grin has followed the lamp.
-    foreach (var s in _sides) m.Add(Lathe(12, Neon, 0, (.021, 0), (.021, .010)).Tip(90).Move(s * .044, .520, -.026));
-    m.Add(Tube(Curve(3, (0, .560, -.026), (-.010, .592, -.022), (.034, .598, -.020), (.050, .574, -.020)), [.0050], Neon, 4), Ball(.013, Neon.Light, 8, 5).Move(.052, .566, -.020));
-    m.Add(Plate([(-.086, .030), (-.066, .004), (-.050, .024), (-.032, -.006), (-.014, .020), (.004, -.008), (.022, .020), (.040, -.006), (.056, .022), (.070, .002), (.086, .030), (.056, -.030), (0, -.046), (-.056, -.030)], .016, Tint, .003).Tip(-3).Move(0, .444, -.020));
+    var grin = Mesh.Of(Tube(Curve(3, (0, .215, 0), (-.010, .247, 0), (.034, .253, 0), (.050, .229, 0)), [.0055], Neon, 4), Ball(.013, Neon.Light, 8, 5).Move(.052, .221, 0));
+    foreach (var s in _sides) grin.Add(Lathe(12, Neon, 0, (.021, -.005), (.021, .006)).Tip(90).Move(s * .044, .175, 0));
+    m.Add(grin.Add(Plate([(-.086, .030), (-.066, .004), (-.050, .024), (-.032, -.006), (-.014, .020), (.004, -.008), (.022, .020), (.040, -.006), (.056, .022), (.070, .002), (.086, .030), (.056, -.030), (0, -.046), (-.056, -.030)], .016, Tint, .003).Move(0, .099, 0)).OnSail(.36, .260, .075).Move(0, .345, -.100));
     m.Add(Tube(Curve(3, (0, .220, .270), (0, .345, .290), (0, .372, .350), (0, .330, .388)), [.015, .014, .013, .012, .011, .010, .009, .008, .007, .006], Ink.Light, 6), Lantern(1.2).Move(0, .220, .388), Tube((0, .330, .388), (0, .314, .388), .004, Iron, 4));
     return m.Add(Clam(34, r: .118).Move(0, .200, .060), Barrel(.060, .080, Mud).Move(0, .084, .050), Pennant(.17, .085).Move(.006, .690, -.120));
   }

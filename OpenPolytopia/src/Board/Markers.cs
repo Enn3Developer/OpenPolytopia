@@ -67,7 +67,7 @@ internal sealed class Markers(BoardRenderer board, Node3D root, Node3D hoverRoot
     if (selectedCity != 0) OutlineTerritory(state, selectedCity);
 
     var selected = selectedTile is { } at && state.IsInside(at) ? state.Troops[at] : default;
-    if (selectedTile is { } sel && state.IsInside(sel)) Lay("markers/select", "select", GOLD, Sight.TileTop(state, sel), sel);
+    if (selectedTile is { } sel && state.IsInside(sel)) Lay("markers/select", "select", GOLD, Sight.SurfaceOf(state, sel), sel);
     foreach (var pos in reachableTiles.Where(state.IsInside)) MarkWay(state, selected, pos);
     foreach (var target in attackTargets.Where(target => state.IsInside(target.Position))) MarkTarget(state, selected, target.Position, target.Drenches);
     if (threat == null) return;
@@ -105,7 +105,7 @@ internal sealed class Markers(BoardRenderer board, Node3D root, Node3D hoverRoot
     Pieces.KeepSent(orders);
     foreach (var (from, to) in orders) {
       if (state.Troops[to].IsValid()) Lay("markers/attack", "target", _attackColor, Sight.StandingPlace(state, to), to);
-      else Lay("markers/select", "select", GOLD, Sight.TileTop(state, to), to);
+      else Lay("markers/select", "select", GOLD, Sight.SurfaceOf(state, to), to);
       Pieces.SendOut(from, to);
     }
   }
@@ -114,7 +114,7 @@ internal sealed class Markers(BoardRenderer board, Node3D root, Node3D hoverRoot
     if (tile is { } next && next != _hoveredTile && State is { } state) Bells.Strum(state, next);
     _hoveredTile = tile;
     _hoverFrame.Visible = tile is { } pos && State != null && State.IsInside(pos);
-    if (_hoverFrame.Visible) _hoverFrame.Position = Sight.TileTop(State!, tile!.Value) + new Vector3(0f, MARKER_OFFSET, 0f);
+    if (_hoverFrame.Visible) _hoverFrame.Position = Sight.SurfaceOf(State!, tile!.Value) + new Vector3(0f, MARKER_OFFSET, 0f);
   }
 
   public void ShowWaiting() => _waiting.RemoveAll(waiting => {
@@ -174,7 +174,7 @@ internal sealed class Markers(BoardRenderer board, Node3D root, Node3D hoverRoot
     bool Belongs(Vector2I pos) => state.IsInside(pos) && Sight.IsShown(state, pos) && state.Grid[pos].City == (int)cityId && state.Grid[pos].Owner > 0;
     foreach (var pos in state.TerritoryOf(cityId)) {
       if (!Sight.IsShown(state, pos)) continue;
-      LayLandMark("markers/land", "land", Sight.TileTop(state, pos) + new Vector3(0f, LAND_MARK_RISE, 0f), color: _landColor);
+      LayLandMark("markers/land", "land", Sight.SurfaceOf(state, pos) + new Vector3(0f, LAND_MARK_RISE, 0f), color: _landColor);
       LayRails(state, pos, Belongs);
     }
   }
@@ -184,7 +184,7 @@ internal sealed class Markers(BoardRenderer board, Node3D root, Node3D hoverRoot
   /// don't shine through it, or they would go across the faces of the pieces.
   /// </summary>
   public void LayRails(ClientGameState state, Vector2I pos, Func<Vector2I, bool> belongs) {
-    var top = Sight.TileTop(state, pos);
+    var top = Sight.SurfaceOf(state, pos);
     for (var i = 0; i < 4; i++) {
       var (dir, side) = (CARDINALS[i], CARDINALS[(i + 1) % 4]);
       var (edge, next) = (!belongs(pos + dir), !belongs(pos + side));

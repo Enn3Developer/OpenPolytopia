@@ -120,7 +120,7 @@ public sealed class Cymanti() : Edition("cymanti") {
   private static Mesh Shaman() {
     // The oldest part of it, as far as it remembers. It remembers the ice coming, and has seen better.
     V3 right = (-.194, .262, .094), left = (.186, .254, .110);
-    var m = Mesh.Of(Stand(), Lathe(16, Tint, .006, (.150, .058, Tint.Shade), (.152, .082, Tint), (.118, .200), (.092, .310), (.066, .394, _stem)).Map(p => { double a = Math.Atan2(p.X, p.Z), t = Math.Clamp((.32 - p.Y) / .26, 0, 1), k = 1 + (.050 * t * Math.Cos(8 * a)); return (p.X * k, p.Y, p.Z * k); }));
+    var m = Mesh.Of(Stand(), Lathe(16, Tint, .006, (.150, .040, Tint.Shade), (.152, .078, Tint), (.118, .200), (.092, .310), (.066, .394, _stem)).Map(p => { double a = Math.Atan2(p.X, p.Z), t = Math.Clamp((.32 - p.Y) / .26, 0, 1), k = 1 + (.050 * t * Math.Cos(8 * a)); return (p.X * k, p.Y, p.Z * k); }));
     foreach (var (at, s) in ((V3, int)[])[(right, -1), (left, 1)]) m.Add(Tube([(s * .080, .330, 0), V3.Lerp((s * .080, .330, 0), at, .5) + new V3(0, .006, 0), V3.Lerp((s * .080, .330, 0), at, .92)], [.030, .040, .054], Tint.Shade, 9), Ball(.029, _root.Light, 8, 6).Move(at));
     // A beard of threads. Whoever wants to know how old it is may count them.
     for (var row = 0; row < 3; row++) for (var i = 0; i < 9 - row; i++) { double a = (i - ((8 - row) / 2.0)) * 15, l = (.150 - (row * .030)) * (1 - (Math.Abs(a) * .0056)); var way = Way(a, 0); m.Add(Tube([way * (.118 - (row * .010)) + new V3(0, .418 + (row * .016), .010), way * (.128 + (row * .010)) + new V3(0, .418 - (l * .5), .012), way * (.112 + (row * .012)) + new V3(0, .418 - l, .010)], [.0125, .0100, .0015], row == 1 ? Cream : Cream.Light, 5)); }
@@ -137,16 +137,18 @@ public sealed class Cymanti() : Edition("cymanti") {
     .Map(p => p + new V3(Math.Pow(Math.Max(0, p.Y / .28), 2) * .046, Math.Sin((3 * Math.Atan2(p.X, p.Z)) + 2) * .016 * Math.Pow(Math.Sqrt((p.X * p.X) + (p.Z * p.Z)) / .2, 3), Math.Pow(Math.Max(0, p.Y / .28), 2) * -.030)).Tip(-13).Move(0, .180, -.022));
 
   /// <summary>A net around an axis, with six corners in every mesh. The surface is given for a part of the way around and a part of the way up.</summary>
-  private static Mesh Net(int around, int rows, double r, Paint paint, Func<double, double, V3> at) {
+  /// <param name="solid">So many rows are too close to something, or too thin, to look into.</param>
+  private static Mesh Net(int around, int rows, double r, Paint paint, Func<double, double, V3> at, int solid = 0) {
     var m = new Mesh();
     V3 P(int j, int k) => at(k / (2.0 * around), Math.Clamp((j + ((k + j) % 2 == 0 ? -.17 : .17)) / rows, 0, 1));
-    void Strut(V3 a, V3 b) {
+    void Strut(V3 a, V3 b, int row) {
       if ((b - a).Length < 1e-4) return;
       var tube = Tube([a, b], [r], paint, 4);
-      tube.Polys.RemoveAll(p => Math.Abs(p.Normal.Dot((b - a).Unit)) > .9);
+      // Where three of them meet there is a gap that shows their ends, unless there is something right behind them.
+      if (row < solid) tube.Polys.RemoveAll(p => Math.Abs(p.Normal.Dot((b - a).Unit)) > .9);
       m.Add(tube);
     }
-    for (var j = 0; j <= rows; j++) for (var k = 0; k < 2 * around; k++) { Strut(P(j, k), P(j, k + 1)); if (j < rows && (k + j) % 2 == 1) Strut(P(j, k), P(j + 1, k)); }
+    for (var j = 0; j <= rows; j++) for (var k = 0; k < 2 * around; k++) { Strut(P(j, k), P(j, k + 1), j); if (j < rows && (k + j) % 2 == 1) Strut(P(j, k), P(j + 1, k), j); }
     return m;
   }
 
@@ -187,7 +189,7 @@ public sealed class Cymanti() : Edition("cymanti") {
       var path = Curve(3, P(0, .040, .140), P(-14, .120, .086 + up), P(-4, .204, .026 + (up * 1.2)), P(22, .270, .004 + (up * .9)));
       m.Add(Tube(path, Taper(path.Length, .034, .029, .020, .005), _root, 7), Tube([path[5], P(20, .200, .030 + up), P(34, .236, .006 + up)], [.016, .011, .002], _root, 5));
     }
-    return m.Add(Stare((0, .200, .078), .082, 1.05, 27, 26), Hull(_stem, .010, (-.030, .152, .128), (.030, .152, .128), (-.022, .176, .150), (.022, .176, .150), (0, .142, .140)));
+    return m.Add(Stare((0, .200, .078), .073, 1.05, 27, 26), Hull(_stem, .010, (-.030, .152, .128), (.030, .152, .128), (-.022, .176, .150), (.022, .176, .150), (0, .142, .140)));
   }
 
   private static Mesh Raychi() {
@@ -200,7 +202,8 @@ public sealed class Cymanti() : Edition("cymanti") {
     (double K, double Y, Paint P)[] bands = [(.30, .068, _gill), (.97, .094, _gill), (1, .104, Cream), (.90, .124, Tint.Light), (.78, .142, Tint), (.66, .160, Tint.Shade), (.55, .176, Tint.Light), (.44, .192, Tint), (.31, .210, Tint.Shade), (.17, .224, Tint)];
     var m = new Mesh();
     for (var b = 0; b + 1 < bands.Length; b++) m.Add(Loft([[.. Enumerable.Range(0, N).Select(i => Rim(i, bands[b].K, bands[b].Y))], [.. Enumerable.Range(0, N).Select(i => Rim(i, bands[b + 1].K, bands[b + 1].Y))]], bands[b].P));
-    m.Polys.RemoveAll(p => p.V.Length == 3);
+    // Between two years there is nothing to see. Below the first one there is.
+    m.Polys.RemoveAll(p => p.V.Length == 3 && p.Center.Y > .080);
     m.Add(Ball(.060, Tint, 10, 6).Scale(1, .5, 1).Move(0, .220, -.004));
     foreach (var s in _sides) m.Add(Tube(Curve(3, (s * .040, .132, .216), (s * .064, .150, .290), (s * .040, .150, .340)), [.022, .021, .019, .016, .013, .009, .004], Tint.Light, 7), Ball(.031, Ink, 10, 7).Scale(1, 1, .8).Move(s * .068, .178, .150), Ball(.0120, Neon.Light, 7, 5).Move(s * .070, .190, .173));
     return m.Add(Tube(Curve(4, (0, .150, -.190), (0, .150, -.310), (.034, .186, -.400), (.010, .230, -.450)), [.026, .024, .022, .020, .018, .016, .014, .012, .010, .0085, .007, .0055, .004], _root, 7), Button(.034, .034, 5, Tint.Light, 0, 10).Tip(-24).Move(.074, .186, -.060), Button(.026, .028, 6, Tint.Light, 0, 8).Tip(-10).Roll(14).Move(-.084, .180, -.020));
@@ -261,7 +264,7 @@ public sealed class Cymanti() : Edition("cymanti") {
     return m;
   }
 
-  private static Mesh Link() => Mesh.Of(Cord(.118, (0, .184, -.108), (0, .190, 0), (0, .184, .108)), Holds(.074, .126, .290, .030, -.050, .050), Button(.092, .056, 3, Tint, 5, 14).Move(.008, .280, 0), Button(.044, .036, 4, Tint.Light, 0, 10).Roll(46).Move(-.084, .244, .040));
+  private static Mesh Link() => Mesh.Of(Cord(.118, (0, .184, -.108), (0, .190, 0), (0, .184, .108)), Holds(.074, .126, .290, .030, -.050, .050), Button(.092, .056, 3, Tint, 5, 14).Move(.008, .274, 0), Button(.044, .036, 4, Tint.Light, 0, 10).Roll(46).Move(-.084, .244, .040));
 
   private static Mesh Tail() {
     var m = Rope(.118, t => 1 - (t * .80), Curve(3, (0, .172, .010), (0, .170, -.070), (0, .146, -.160), (0, .100, -.230)));
@@ -282,6 +285,10 @@ public sealed class Cymanti() : Edition("cymanti") {
       m.Polys.Add(new Poly([At(i + 1, 1, 0), At(i, 1, 0), At(i, .93, -thick * .5), At(i + 1, .93, -thick * .5)], Cream, false));
       m.Polys.Add(new Poly([At(i + 1, .93, -thick * .5), At(i, .93, -thick * .5), At(i, .30, -thick * 1.7), At(i + 1, .30, -thick * 1.7)], i % 2 == 0 ? _gill : Birch, false));
     }
+    // Where it has grown out of something. That something isn't always as wide as it is.
+    V3[] half = [.. rings.Select(ring => At(N, ring.K, ring.Y * r))], cut = [At(N, .30, -thick * 1.7), At(N, .93, -thick * .5), .. half, .. half.Reverse().Select(p => p with { X = -p.X }), At(0, .93, -thick * .5), At(0, .30, -thick * 1.7)];
+    for (var i = 0; i < cut.Length; i++) m.Polys.Add(new Poly([(0, 0, cut[0].Z), cut[(i + 1) % cut.Length], cut[i]], Cream.Shade));
+    m.Polys.Add(new Poly([.. Enumerable.Range(0, N + 1).Reverse().Select(i => At(i, .30, -thick * 1.7))], _gill));
     return m;
   }
 
@@ -319,7 +326,7 @@ public sealed class Cymanti() : Edition("cymanti") {
     m.Add(Stare((0, .140, .034), .172, 1.30, 21, 3));
     // The arm, with a bubble full of water under the hat. One doesn't want to be in front of it when it's full. It's full.
     var arm = Curve(5, (0, .220, -.070), (0, .360, -.190), (0, .520, -.215), (0, .640, -.130), (0, .690, -.010));
-    m.Add(Tube(arm, Taper(arm.Length, .056, .040, .034, .034, .038, .064, .082, .060), Straw.Light, 12), Lathe(14, Tint, .005, (.040, -.008, Ink), (.088, .002, Ink), (.092, .020, Tint), (.070, .062), (.030, .082), (0, .086)).Aim((0, .42, 1)).Move(0, .690, .006), Ball(.034, Neon.Light, 9, 6).Scale(1, .5, 1).Aim((0, .42, 1)).Move(0, .728, .088));
+    m.Add(Tube(arm, Taper(arm.Length, .056, .040, .034, .034, .038, .064, .082, .060), Straw.Light, 12), Lathe(14, Tint, .005, (.040, -.008, Ink), (.088, .002, Ink), (.092, .020, Tint), (.070, .062), (.030, .082), (0, .086)).Aim((0, .42, 1)).Move(0, .688, .001), Ball(.034, Neon.Light, 9, 6).Scale(1, .5, 1).Aim((0, .42, 1)).Move(0, .728, .088));
     foreach (var (i, a, r) in ((int, double, double)[])[(8, 60, .0125), (11, -50, .0110), (12, 80, .0140), (14, -80, .0120), (6, -70, .0110)]) m.Add(Ball(r, Paints.Ice, 7, 5).Move(arm[i] + (new V3(Math.Sin(a * Math.PI / 180), .1, 0) * .040)));
     foreach (var (x, z, h, lean) in ((double, double, double, double)[])[(.100, -.110, .150, .060), (-.108, -.090, .130, -.070), (.060, -.190, .110, .040), (-.050, -.196, .140, -.030)]) m.Add(Tube(Curve(2, (x, .200, z), (x + (lean * .5), .220 + (h * .6), z - .020), (x + lean, .220 + h, z)), [.013, .012, .013, .020, .016], Straw.Light, 7), Lathe(9, Tint, 0, (.014, -.004, Ink), (.025, .004, Tint), (.014, .022), (0, .026)).Roll(-lean * 260).Move(x + lean, .220 + h, z));
     return m;
@@ -346,7 +353,9 @@ public sealed class Cymanti() : Edition("cymanti") {
     // The veiled lady. She comes out of the ground in one night, all of her, and one had better not lift the veil.
     var m = Mesh.Of(Stand(), Peg(.0110, .130, Birch, 0, 7).Lift(.040), Lathe(12, Ink, .004, (.030, .150, Ink), (.078, .180, Ink), (.084, .300), (.070, .420), (.062, .500)));
     V3 At(double u, double v) { var r = .092 + (.128 * Math.Pow(1 - v, 1.35)); var way = Way(u * 360, 0); var fold = 1 + (.05 * (1 - v) * Math.Cos(u * Math.Tau * 6)); return way * (r * fold) + new V3(0, .150 + (.300 * v), 0); }
-    m.Add(Net(11, 6, .0052, Cream.Light, At));
+    m.Add(Net(11, 6, .0052, Cream.Light, At, 7));
+    // The veil hangs from six threads that nobody sees, and that is why she stands so still.
+    for (var i = 0; i < 6; i++) m.Add(Tube((Way(i * 60, 0) * .050) + new V3(0, .454, 0), (Way(i * 60, 0) * .092) + new V3(0, .451, 0), .0042, Cream.Shade, 5));
     m.Add(Tube([.. Enumerable.Range(0, 23).Select(k => At(k / 22.0, 0) + new V3(0, -.002, 0))], [.0095], Tint, 6), Tube([.. Enumerable.Range(0, 23).Select(k => At(k / 22.0, 1))], [.0110], Tint.Light, 6));
     V3 face = (0, .530, .004);
     m.Add(Ball(.098, Ink.Shade, 14, 10).Move(face));
@@ -393,7 +402,7 @@ public sealed class Cymanti() : Edition("cymanti") {
       m.Add(spot);
     }
     // The face of somebody who shouldn't have had the last one.
-    foreach (var s in _sides) m.Add(Ball(.034, Snow, 12, 8).Scale(1, 1.1, .5).Turn(s * 21).Move(middle + new V3(0, .010, 0) + (Way(s * 21, 6) * .184)), Ball(.0150, Ink, 8, 6).Scale(1, 1.1, .5).Turn(s * 19).Move(middle + new V3(0, .010, 0) + (Way(s * 19, 5) * .2000)), Block(.072, .018, .024, Ink, .004).Roll(s * 20).Turn(s * 21).Move(middle + new V3(0, .058, 0) + (Way(s * 20, 10) * .186)), Ball(.032, Rose, 9, 6).Scale(1, .75, .35).Turn(s * 45).Move(middle + (Way(s * 45, -12) * .186)));
+    foreach (var s in _sides) m.Add(Ball(.034, Snow, 12, 8).Scale(1, 1.1, .5).Turn(s * 21).Move(middle + new V3(0, .010, 0) + (Way(s * 21, 6) * .184)), Ball(.0150, Ink, 8, 6).Scale(1, 1.1, .5).Turn(s * 19).Move(middle + new V3(0, .010, 0) + (Way(s * 19, 5) * .2000)), Block(.072, .018, .024, Ink, .004).Roll(s * 20).Turn(s * 21).Move(middle + new V3(0, .058, 0) + (Way(s * 20, 10) * .180)), Ball(.032, Rose, 9, 6).Scale(1, .75, .35).Turn(s * 45).Move(middle + (Way(s * 45, -12) * .186)));
     m.Add(Block(.086, .030, .020, Ink, .006).Move(middle + new V3(0, -.062, .176)));
     for (var i = -1; i <= 1; i++) m.Add(Block(.024, .022, .014, Cream.Light, .003).Move(middle + new V3(i * .026, -.062, .184)));
     // Where it'll happen.
@@ -413,7 +422,7 @@ public sealed class Cymanti() : Edition("cymanti") {
     const int SIDES = 22;
     var m = Lathe(SIDES, skin, 0, (0, -deep, skin.Shade), (r * .46, -deep * .84, skin.Shade), (r * .84, -deep * .16, skin), (r * .985, rim * .62, skin), (r, rim, Cream.Light), (r * .955, rim + .012, Cream), (r * .90, rim - .006, _gill), (r * .22, rim * .42, _gill), (0, rim * .42, _gill));
     m.Repaint((c, _, p) => p.Ramp == _gill.Ramp && (int)Math.Floor((Math.Atan2(c.X, c.Z) * SIDES / Math.Tau) + 100) % 2 == 0 ? Birch : p);
-    for (var i = 0; i < warts; i++) { double a = face ? 46 + ((i + .5) * 268 / warts) : (i + .5) * 360 / warts, k = i % 2 == 0 ? .020 : .015; var way = Way(a, 0); m.Add(Lathe(5, Cream.Light, 0, (k, -k * .3), (k * .7, k * .3), (0, k * .45)).Smooth(false).Turn(i * 31).Aim(way + new V3(0, -.42, 0)).Move(way * r * (i % 2 == 0 ? .955 : .925) + new V3(0, rim * (i % 2 == 0 ? .44 : .16), 0))); }
+    for (var i = 0; i < warts; i++) { double a = face ? 46 + ((i + .5) * 268 / warts) : (i + .5) * 360 / warts, k = i % 2 == 0 ? .020 : .015; var way = Way(a, 0); m.Add(Lathe(5, Cream.Light, 0, (k, -k * .3), (k * .7, k * .3), (0, k * .45)).Smooth(false).Turn(i * 31).Aim(way + new V3(0, -.42, 0)).Move(way * r * (i % 2 == 0 ? .945 : .915) + new V3(0, rim * (i % 2 == 0 ? .44 : .16), 0))); }
     return m.Map(p => { double t = p.Z / r, a = Math.Atan2(p.X, p.Z), far = Math.Sqrt((p.X * p.X) + (p.Z * p.Z)) / r; return new V3(p.X * (1 - (.20 * Math.Max(0, t) * Math.Max(0, t))), p.Y + (Math.Clamp((p.Y + deep) / (rim + deep), 0, 1) * ((bow * Math.Pow(Math.Max(0, t), 2)) + (bow * .4 * Math.Pow(Math.Max(0, -t), 2)) + (.008 * far * Math.Sin((5 * a) + seed)))), p.Z * stretch); });
   }
 
@@ -428,35 +437,35 @@ public sealed class Cymanti() : Edition("cymanti") {
     for (var i = 0; i < 4; i++) m.Add(Tube([(-.130 + (i * .088), .082, -.220 + (i % 2 * .030)), (-.140 + (i * .090), .086, 0), (-.124 + (i * .086), .082, .200 - (i % 3 * .020))], [.012, .016, .011], Walnut.Light, 5));
     foreach (var (x, z, a, r) in ((double, double, double, double)[])[(-.180, .090, -90, .090), (-.180, -.070, -90, .076), (.182, .010, 90, .086), (.176, -.150, 90, .070)]) m.Add(Bracket(r, .018, (int)(r * 900)).Turn(a).Move(x, .044, z));
     m.Add(Button(.050, .046, 3, Tint, 4, 12).Move(-.130, .080, .170), Button(.034, .036, 4, Tint.Light, 0, 10).Move(-.084, .080, .206), Spores(.0125, ((.150, .084, .170), (.158, .150, .176)), ((.150, .084, .170), (.186, .130, .186)), ((.150, .084, .170), (.126, .136, .190))));
-    m.Add(Pole(.500, .0190, Tint.Light).Move(0, .080, -.140), Yard(.34).Move(0, .500, -.122), Sail(.30, .230, .055, Tint, (u, _) => Math.Abs(u) < .26, Tint.Light).Move(0, .270, -.112), Pennant(.12, .07).Move(.006, .610, -.140), Peg(.008, .12, _root, 0, 6).Move(0, .560, -.140));
-    V3 hand = (-.092, .222, .146), way = new V3(-.150, -.200, .046).Unit;
-    return m.Add(Crew(.76).Move(0, .084, .060), Tube(hand - (way * .070), hand + (way * .290), .0105, _root, 7), Plate([(-.016, -.010), (.016, -.010), (.034, .050), (.026, .115), (-.026, .115), (-.034, .050)], .016, Moss, .005).Aim(way).Move(hand + (way * .280)));
+    m.Add(Pole(.500, .0190, Tint.Light).Move(0, .080, -.176), Yard(.34).Move(0, .500, -.158), Sail(.30, .230, .055, Tint, (u, _) => Math.Abs(u) < .26, Tint.Light).Move(0, .270, -.148), Pennant(.12, .07).Move(.006, .610, -.176), Peg(.008, .12, _root, 0, 6).Move(0, .560, -.176));
+    V3 hand = (-.092, .222, .174), way = new V3(-.150, -.200, .046).Unit;
+    return m.Add(Crew(.76).Move(0, .084, .088), Tube(hand - (way * .070), hand + (way * .290), .0105, _root, 7), Plate([(-.016, -.010), (.016, -.010), (.034, .050), (.026, .115), (-.026, .115), (-.034, .050)], .016, Moss, .005).Aim(way).Move(hand + (way * .280)));
   }
 
   private static Mesh Scout() {
     var m = Mesh.Of(Bowl(.140, 2.05, .104, .050, Tint, .070, 10, 2), Pole(.560, .0180, Tint.Light).Move(0, .046, -.080));
     m.Add(Mesh.Of(Plate([(.020, .010), (.100, -.006), (.190, .014), (.290, .066), (.262, .170), (.186, .290), (.100, .390), (.020, .452)], .018, Tint, .006), Tube([(.020, .020, .010), (.140, .070, .012), (.284, .072, .010)], [.008, .007, .003], Tint.Light, 5), Tube([(.020, .110, .010), (.130, .180, .012), (.232, .200, .010)], [.007, .006, .003], Tint.Light, 5), Tube([(.020, .220, .010), (.090, .290, .012), (.150, .310, .010)], [.007, .006, .003], Tint.Light, 5)).Turn(62).Move(0, .170, -.080).Wind(_ => .18));
-    m.Add(Tube((0, .180, -.080), (.150, .225, -.350), .009, _root, 6), Pennant(.16, .075).Turn(35).Move(0, .660, -.080), Peg(.007, .10, _root, 0, 6).Move(0, .600, -.080));
+    m.Add(Tube((0, .180, -.080), (.1450, .225, -.3527), .0115, _root, 6), Pennant(.16, .075).Turn(35).Move(0, .660, -.080), Peg(.007, .10, _root, 0, 6).Move(0, .600, -.080));
     return m.Add(Spores(.0190, ((0, .150, .250), (0, .250, .316)), ((0, .150, .250), (.036, .220, .310)), ((0, .150, .250), (-.036, .216, .306))), Crew(.64).Move(0, .058, .060));
   }
 
   private static Mesh Juggernaut() {
     var m = Mesh.Of(Bowl(.232, 1.76, .184, .055, Tint, .110, 12, 3, true));
     // The mast is its own stem. Nobody has built this ship; it was asked to come.
-    m.Add(Pole(.560, .0340, Tint.Light).Move(0, .080, -.020), Yard(.50, .015).Move(0, .560, .010), Sail(.47, .240, .100, Tint, (u, _) => Math.Abs(u) < .26, Tint.Light).Move(0, .316, .020), Peg(.010, .12, _root, 0, 6).Move(0, .620, -.020), Pennant(.18, .09).Move(.006, .690, -.020));
+    m.Add(Pole(.560, .0340, Tint.Light).Move(0, .080, -.066), Yard(.50, .015).Move(0, .560, -.036), Sail(.47, .240, .078, Tint, (u, _) => Math.Abs(u) < .26, Tint.Light).Move(0, .316, -.026), Peg(.010, .12, _root, 0, 6).Move(0, .620, -.066), Pennant(.18, .09).Move(.006, .690, -.066));
     // The castle at the stern, with everybody at home.
     foreach (var (x, z, r, h, seed) in ((double, double, double, double, int)[])[(0, -.270, .135, .200, 4), (-.120, -.200, .080, .120, 5), (.122, -.196, .086, .140, 6)]) {
       m.Add(Lathe(10, _stem, .004, (r * .62, 0, Cream.Shade), (r * .52, h * .30), (r * .46, h)).Move(x, .130, z), Cap(r, r * .74, seed == 4 ? Tint : Tint.Light, seed, 7, .10, 16).Move(x, .130 + h - .008, z));
       m.Add(Block(r * .26, r * .34, .014, Neon.Light, .003).Move(x, .130 + (h * .60), z + (r * .50)), Block(r * .26, r * .34, .014, Neon.Light, .003).Move(x, .130 + (h * .60), z - (r * .50)));
     }
     foreach (var s in _sides) {
-      m.Add(Spores(.0190, ((s * .150, .200, .180), (s * .170, .290, .190)), ((s * .150, .200, .180), (s * .200, .260, .200)), ((s * .150, .200, .180), (s * .130, .270, .216))));
+      m.Add(Spores(.0190, ((s * .150, .186, .180), (s * .170, .290, .190)), ((s * .150, .186, .180), (s * .200, .260, .200)), ((s * .150, .186, .180), (s * .130, .270, .216))));
       // It has eyes, of course. It wants to know where it's going.
       m.Add(Ball(.034, Ink, 11, 8).Scale(1, 1.45, .55).Turn(s * 32).Move(s * .078, .112, .342), Ball(.0130, Neon.Light, 8, 6).Turn(s * 32).Move(s * .084, .122, .360));
     }
     // Behind it, the roots that it had when it still stood somewhere.
     foreach (var (x, l) in ((double, double)[])[(-.110, .10), (-.040, .14), (.036, .12), (.106, .15)]) m.Add(Tube(Curve(3, (x, .040, -.330), (x * 1.3, .020, -.390), (x * 1.1, .006, -.390 - (l * .5)), (x * 1.6, .020, -.390 - l)), Taper(10, .030, .024, .016, .004), _root, 6));
-    return m.Add(Crew(.62).Move(0, .110, .190));
+    return m.Add(Crew(.62).Move(0, .110, .206));
   }
 
   private static Mesh Dinghy() {
@@ -476,8 +485,9 @@ public sealed class Cymanti() : Edition("cymanti") {
     var m = Mesh.Of(Bowl(.164, 1.82, .124, .050, Ink.Light, .080, 0, 6).Repaint((_, _, p) => p.Ramp == Cream.Ramp ? Tint.Light : p.Ramp == Birch.Ramp ? Tint.Shade : p.Ramp == _gill.Ramp ? Tint : p).Stencil(p => p.Y < .108 ? .030 - Math.Abs(p.Y - .070 - (.080 * Math.Pow(Math.Max(0, p.Z / .30), 2) * .6)) : -1, p => p.Ramp == Ink.Ramp ? Tint : p), Pole(.580, .0200, Ink.Light).Repaint((_, _, p) => p.Ramp == Cream.Ramp ? Ink.Light : p).Move(0, .054, -.110));
     m.Add(Yard(.38).Repaint(Ink.Light).Move(0, .590, -.092), Sail(.36, .270, .075, Ink).Move(0, .320, -.086), Peg(.008, .12, Ink.Light, 0, 6).Move(0, .640, -.110), Pennant(.17, .085).Move(.006, .690, -.110));
     // What one sees of it, when one sees it.
-    m.Add(Plate([(-.074, .000), (.074, .000), (.066, .034), (.036, .066), (0, .076), (-.036, .066), (-.066, .034)], .016, Neon, .003).Tip(-3).Move(0, .486, -.012), Plate([(-.034, -.006), (.034, -.006), (.028, -.066), (-.028, -.066)], .016, Neon, .003).Tip(-3).Move(0, .486, -.012));
-    foreach (var s in _sides) m.Add(Lathe(9, Ink, 0, (.0105, 0), (.0105, .010)).Scale(1, 1, 1.4).Tip(90).Move(s * .014, .456, -.008), Lathe(9, Ink, 0, (.0090, 0), (.0090, .010)).Tip(90).Move(s * .034, .518, -.010));
+    var sign = Mesh.Of(Plate([(-.074, .000), (.074, .000), (.066, .034), (.036, .066), (0, .076), (-.036, .066), (-.066, .034)], .016, Neon, .003), Plate([(-.034, -.006), (.034, -.006), (.028, -.066), (-.028, -.066)], .016, Neon, .003));
+    foreach (var s in _sides) sign.Add(Lathe(9, Ink, 0, (.0105, 0), (.0105, .011)).Scale(1, 1, 1.4).Tip(90).Move(s * .014, -.030, 0), Lathe(9, Ink, 0, (.0090, 0), (.0090, .011)).Tip(90).Move(s * .034, .032, 0));
+    m.Add(sign.Move(0, .166, 0).OnSail(.36, .270, .075).Move(0, .320, -.086));
     foreach (var (x, z, r, h) in ((double, double, double, double)[])[(0, .050, .090, .150), (-.066, .130, .052, .100), (.070, .118, .056, .112)]) { m.Add(Lathe(8, Ink.Light, 0, (r * .50, 0), (r * .40, h)).Move(x, .060, z), Cap(r, r * .80, Ink.Light, 3, 5, .10, 14, Tint).Tip(-10).Move(x, .060 + h - .006, z)); foreach (var s in _sides) m.Add(Ball(r * .120, Neon.Light, 7, 5).Move(x + (s * r * .20), .060 + (h * .72), z + (r * .40))); }
     return m.Add(Spores(.0190, ((0, .170, .280), (0, .270, .330)), ((0, .170, .280), (.036, .240, .326)), ((0, .170, .280), (-.036, .236, .322))));
   }
@@ -535,9 +545,9 @@ public sealed class Cymanti() : Edition("cymanti") {
     // A morel. Every room has a window, no room has a corner, and the tenants on the ninth floor say that it's still growing.
     var m = Mesh.Of(Lathe(12, Moss.Shade, .008, (.200, 0, Mud), (.194, .018, Moss.Shade), (.120, .034, Moss), (0, .036, Moss)).Smooth(false), Lathe(14, _stem, .006, (.112, .020, Cream.Shade), (.086, .070), (.074, .160), (.080, .220)));
     V3 At(double u, double v, double r) { double y = .200 + (.330 * v), k = Math.Sin(Math.PI * (.16 + (v * .80))); return Way(u * 360, 0) * (r * Math.Pow(k, .72)) + new V3(0, y, 0); }
-    m.Add(Lathe(16, Mud.Shade, 0, [.. Enumerable.Range(0, 11).Select(i => { var p = At(0, i / 10.0, .118); return new Ring(i is 0 or 10 ? 0.0001 : p.Z, p.Y, Mud.Shade); })]), Net(8, 5, .0150, Tint, (u, v) => At(u, v, .131)), Cone(.036, .060, Tint, 8).Move(0, .512, 0));
+    m.Add(Lathe(16, Mud.Shade, 0, [.. Enumerable.Range(0, 11).Select(i => { var p = At(0, i / 10.0, .118); return new Ring(i is 0 or 10 ? 0.0001 : p.Z, p.Y, Mud.Shade); })]), Net(8, 5, .0150, Tint, (u, v) => At(u, v, .131), 4), Cone(.036, .060, Tint, 8).Move(0, .512, 0));
     // Somebody is always up.
-    for (var j = 0; j < 5; j++) for (var i = 0; i < 8; i++) if ((i * 3 + (j * 5)) % 4 != 0) { var u = (i + (j % 2 == 0 ? 0 : .5)) / 8; m.Add(Drop(.0230, GlowWindow, 6, 1, .30).Scale(1, 1.2, 1).Turn(u * 360).Move(At(u, (j + .5) / 5, .1195))); }
+    for (var j = 0; j < 5; j++) for (var i = 0; i < 8; i++) if ((i * 3 + (j * 5)) % 4 != 0) { var u = (i + (j % 2 == 0 ? 0 : .5)) / 8; m.Add(Drop(.0230, GlowWindow, 6, 1, .30, back: j == 4).Scale(1, 1.2, 1).Turn(u * 360).Move(At(u, (j + .5) / 5, .1195))); }
     // Up the stairs, which are brackets, and past the neighbors.
     foreach (var (a, y, r) in ((double, double, double)[])[(100, .060, .062), (140, .096, .058), (180, .130, .054), (222, .164, .050)]) m.Add(Bracket(r, .014, (int)a).Move(0, 0, .070).Turn(a).Lift(y));
     m.Add(Cities.Arch(.062, .100, Walnut, Tint.Light).Move(0, .026, .098).Turn(45));
@@ -545,7 +555,7 @@ public sealed class Cymanti() : Edition("cymanti") {
       m.Add(Button(r, h, seed, seed % 2 == 0 ? Tint : Tint.Light, 6, 14).Move(x, .024, z));
       if (seed < 7) m.Add(Block(.018, .024, .010, GlowWindow, .002).Turn(45).Move(x + (r * .24), .024 + (h * .55), z + (r * .24)));
     }
-    return m.Add(Spores(.0130, ((.060, .030, .176), (.066, .100, .180)), ((.060, .030, .176), (.094, .080, .184)), ((-.176, .026, .040), (-.186, .092, .046))));
+    return m.Add(Spores(.0130, ((.060, .018, .176), (.066, .100, .180)), ((.060, .018, .176), (.094, .080, .184)), ((-.176, .018, .040), (-.186, .092, .046))));
   }
 
   public override Mesh House() {

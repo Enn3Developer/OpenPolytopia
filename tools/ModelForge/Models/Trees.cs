@@ -66,7 +66,7 @@ public static class Trees {
         var next = s % 2 == 0 ? .58 : .80;
         V3 P(double a, double f) => new(Math.Sin(a) * r * f, y + (h * (1 - f) * 1.03) + .014, Math.Cos(a) * r * f);
         double a0 = (s + .5) * Math.Tau / 8, a1 = (s + 1.5) * Math.Tau / 8;
-        snow.Polys.Add(new Poly([P(a0, reach), P(a1, next), (0, y + (h * 1.06) + .006, 0)], frozen ? Snow.Light : Snow));
+        snow.Polys.Add(new Poly([P(a0, reach), P(a1, next), (0, y + (h * 1.06) + .012, 0)], frozen ? Snow.Light : Snow));
         snow.Polys.Add(new Poly([P(a0, reach) - new V3(0, .014, 0), P(a1, next) - new V3(0, .014, 0), P(a1, next), P(a0, reach)], Snow.Shade));
       }
       m.Add(snow.Turn(i * 21));
@@ -99,7 +99,7 @@ public static class Trees {
     m.Add(Tube([(.03, .150, 0), (.105, .155, 0), (.115, .185, 0)], [.028, .030, .031], Jungle, 8, smooth: false), Column(.032, .125).Move(.116, .175, 0));
     m.Add(Tube([(-.03, .105, .01), (-.090, .108, .01), (-.100, .130, .01)], [.024, .026, .027], Jungle, 8, smooth: false), Column(.028, .095).Move(-.100, .122, .01));
     for (var i = 0; i < 5; i++) m.Add(Hull(Rose, .003, (0, 0, .004), (.012, .012, .024), (-.012, .012, .024), (0, .030, .030), (0, .01, .008)).Turn(i * 72).Move(0, .352, 0));
-    foreach (var (x, y, z, a) in ((double, double, double, double)[])[(0, .24, .052, 0), (.03, .10, .044, 30), (-.038, .20, .036, -45), (.116, .25, .034, 10)]) m.Add(Cone(.006, .022, Cream, 4).Tip(90).Turn(a).Move(x, y, z));
+    foreach (var (x, y, z, a) in ((double, double, double, double)[])[(0, .24, .046, 0), (.0265, .10, .0388, 30), (-.034, .20, .032, -45), (.116, .25, .034, 10)]) m.Add(Cone(.006, .022, Cream, 4).Tip(90).Turn(a).Move(x, y, z));
     m.Add(Rock(.060, .026, .045, 12, 3, Adobe, .004, .1, 0).Move(.080, 0, .070));
     return m;
   }
@@ -142,7 +142,7 @@ public static class Trees {
   private static Mesh DreamTree() {
     var m = Mesh.Of(Trunk(.26, .026, Birch, .030, -.030),
       Crown(.170, .062, .170, 3, Magenta, 26).Move(.02, .270, 0), Crown(.128, .060, .128, 7, Lilac).Move(.03, .355, 0), Crown(.082, .070, .082, 11, Violet).Move(.03, .435, 0));
-    foreach (var (a, y, r) in ((double, double, double)[])[(30, .245, .150), (150, .240, .140), (265, .242, .150)]) m.Add(Ball(.018, GlowSpirit, 8, 5).Move(Math.Sin(a * Math.PI / 180) * r, y - .012, Math.Cos(a * Math.PI / 180) * r).Wind(_ => .6));
+    foreach (var (a, y, r) in ((double, double, double)[])[(30, .245, .150), (150, .240, .140), (265, .242, .142)]) m.Add(Ball(.018, GlowSpirit, 8, 5).Move(Math.Sin(a * Math.PI / 180) * r, y - .012, Math.Cos(a * Math.PI / 180) * r).Wind(_ => .6));
     return m;
   }
 
@@ -251,7 +251,7 @@ public static class Trees {
       m.Add(Plate(outline, .014, paint, .004).Refine(h * .22).Map(p => new V3(p.X, p.Y, p.Z + (Math.Sin(p.Y * 17) * .022))).Turn(turn).Move(x, -.01, z));
     }
     m.Wind(p => p.Y * 2.2);
-    return m.Add(Rock(.080, .030, .075, 14, 7, Sand, .004, .1, 0), Lathe(8, Magenta, .003, (.012, 0), (.030, .035), (.034, .060), (.026, .058)).Move(.085, .01, -.040));
+    return m.Add(Rock(.080, .030, .075, 14, 7, Sand, .004, .1, 0), Lathe(8, Magenta, .003, (.012, 0), (.030, .035), (.034, .060), (.026, .058)).Move(.085, 0, -.040));
   }
 
   private static Mesh GiantToadstools() => Mesh.Of(

@@ -28,7 +28,7 @@ internal static class Props {
     for (var i = 0; i < tiers; i++) {
       double r = h * (.300 - (i * .175 / tiers)), y = h * (.20 + (i * .56 / tiers)), up = h * .36;
       m.Add(Lathe(sides, i % 2 == 0 ? Pine : Pine.Light, 0, (r * .30, y + (h * .04)), (r, y), (r * .90, y + (h * .035)), (r * .06, y + up)).Smooth(false).Turn(i * 25));
-      if (snow) m.Add(Lathe(sides, Snow, 0, (r * .46, y + (up * .52)), (r * .52, y + (up * .50)), (r * .05, y + (up * 1.06))).Smooth(false).Turn(i * 25));
+      if (snow) m.Add(Lathe(sides, Snow, 0, (r * .46, y + (up * .52)), (r * .57, y + (up * .49)), (r * .07, y + (up * 1.06))).Smooth(false).Turn(i * 25));
     }
     return m;
   }
@@ -103,12 +103,17 @@ internal static class Props {
 
   /// <summary>
   /// Cloth around somebody, whose lower edge has been cut into <paramref name="points"/>: a skirt, a cowl or an awning, from <paramref name="r"/> at the
-  /// hem to <paramref name="top"/>. Every other fold is a little lighter.
+  /// hem to <paramref name="top"/>. Every other fold is a little lighter, and it's lined, because one can look into it between the points.
   /// </summary>
-  internal static Mesh Dagged(double r, double low, double top, double high, int points, Paint paint, double deep = .016, double belly = .35) {
+  /// <param name="belted">Whether there is something around its upper edge, so that nobody ever sees that one.</param>
+  internal static Mesh Dagged(double r, double low, double top, double high, int points, Paint paint, double deep = .016, double belly = .35, bool belted = false) {
     var sides = points * 2;
     int At(V3 p, double shift) => (int)Math.Round((((Math.Atan2(p.X, p.Z) / Math.Tau) + 1) * sides) - shift);
-    return Lathe(sides, paint, (r, low), (r + ((top - r) * belly), low + ((high - low) * .5)), (top, high)).Open().Smooth(false).Repaint((c, _, _) => At(c, 0) % 2 == 0 ? paint : paint.Up)
+    var m = Lathe(sides, paint, (r, low), (r + ((top - r) * belly), low + ((high - low) * .5)), (top, high)).Open().Smooth(false).Repaint((c, _, _) => At(c, 0) % 2 == 0 ? paint : paint.Up)
       .Map(p => Math.Abs(p.Y - low) > 1e-6 ? p : At(p, .5) % 2 == 0 ? p with { Y = low - deep } : new V3(p.X * .975, low + deep, p.Z * .975));
+    var thin = 1 - (.007 / r);
+    m.Lined(p => new V3(p.X * thin, p.Y, p.Z * thin), p => p.Up, _ => paint.Shade);
+    if (belted) m.Polys.RemoveAll(p => p.V.All(v => v.Y > high - 1e-6));
+    return m;
   }
 }

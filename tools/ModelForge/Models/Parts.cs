@@ -37,7 +37,7 @@ public static class Parts {
   public static Mesh Dagger(Paint? blade = null) => Mesh.Of(
     Plate([(-.017, .02), (.017, .02), (.015, .10), (0, .15), (-.015, .10)], .018, blade ?? Steel, .006),
     Block(.062, .017, .026, Brass, .005).Lift(.020),
-    Peg(.012, .05, Walnut, 0, 7).Lift(-.03));
+    Peg(.012, .062, Walnut, 0, 7).Lift(-.042));
 
   public static Mesh Spear(double length = .62, double grip = .24, Paint? head = null) => Mesh.Of(
     Peg(.0125, length, Oak, 0, 7).Lift(-grip),
@@ -66,8 +66,8 @@ public static class Parts {
   public static Mesh Arrow(Paint? tip = null) => Mesh.Of(
     Peg(.0065, .26, Birch, 0, 5),
     Cone(.017, .045, tip ?? Steel, 6).Lift(.255),
-    Plate([(-.020, 0), (.020, 0), (.020, .035), (0, .055), (-.020, .035)], .007, Cream, .002),
-    Plate([(-.020, 0), (.020, 0), (.020, .035), (0, .055), (-.020, .035)], .007, Tint, .002).Turn(90));
+    Plate([(-.020, 0), (.020, 0), (.020, .035), (0, .055), (-.020, .035)], .007, Cream, .002).Lift(.002),
+    Plate([(-.020, 0), (.020, 0), (.020, .035), (0, .055), (-.020, .035)], .007, Tint, .002).Turn(90).Lift(.003));
 
   /// <summary>Round shield facing +Z.</summary>
   public static Mesh Buckler(double r = .112) => Mesh.Of(

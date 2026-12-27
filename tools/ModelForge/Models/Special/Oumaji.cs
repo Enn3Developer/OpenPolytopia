@@ -15,12 +15,12 @@ public sealed class Oumaji() : Edition("oumaji") {
   public override Mesh Head() {
     var m = Ball(R, _skin, 18, 12).Move(_center).Add(Eyes(22, 2));
     foreach (var s in _sides) {
-      m.Add(Pin(Hull(Ink, .004, (-.034, .000, 0), (.030, .008, 0), (-.030, .016, 0), (.034, .026, 0), (0, .008, .012), (-.030, .006, .010), (.028, .018, .010)).Scale(s, 1, 1).Outward(), s * 24, 20, R + .002));
+      m.Add(Pin(Hull(Ink, .004, (-.034, .000, 0), (.030, .008, 0), (-.030, .016, 0), (.034, .026, 0), (0, .008, .012), (-.030, .006, .010), (.028, .018, .010)).Scale(s, 1, 1).Outward(), s * 24, 20, R - .003));
       m.Add(Tube(Curve(3, (s * .004, .078, .142), (s * .044, .066, .134), (s * .078, .082, .112), (s * .074, .108, .112)), [.010, .011, .011, .010, .009, .007, .005, .003, .002, .001], Ink, 6));
       m.Add(Hull(_skin, .006, (s * .130, .150, .004), (s * .130, .098, .004), (s * .134, .122, -.026), (s * .190, .160, -.030), (s * .150, .122, .012)), Torus(.021, .007, Gold, 12, 6).Roll(90).Move(s * .146, .080, .004));
     }
     // A beard that was combed with a lamp.
-    m.Add(Tube(Curve(3, (0, .006, .108), (0, -.052, .142), (0, -.070, .186), (0, -.036, .206)), [.026, .025, .023, .020, .017, .014, .011, .008, .005, .002], Ink, 7));
+    m.Add(Tube(Curve(3, (0, .018, .088), (0, -.052, .142), (0, -.070, .186), (0, -.036, .206)), [.026, .025, .023, .020, .017, .014, .011, .008, .005, .002], Ink, 7));
     m.Add(Bowl(Cream, 22, .012, 22));
     foreach (var (r, tube, lift, back, roll, cloth) in ((double, double, double, double, double, Paint)[])[(.126, .036, .074, -.026, 7, Cream), (.110, .037, .112, -.034, -8, Cream.Light), (.080, .036, .146, -.042, 6, Cream)]) m.Add(Torus(r, tube, cloth, 20, 8).Roll(roll).Tip(-20).Move(_center).Move(0, lift, back));
     m.Add(Lathe(10, Gold, .004, (.040, 0), (.034, .014)).Smooth(false).Tip(66).Move(0, .232, .114), Hull(GlowSpirit, .003, (0, .026, 0), (.020, 0, .004), (-.020, 0, .004), (0, -.026, 0), (0, 0, .018)).Tip(-24).Move(0, .237, .128));
@@ -38,7 +38,7 @@ public sealed class Oumaji() : Edition("oumaji") {
     List<Ring> rings = [new(.36, 0, Brass), new(.40, .06), new(.22, .12, Brass.Shade), new(.22, .16, Brass), new(.46, .26), new(.545, .36, Tint), new(.555, .45, Brass), new(.48, .54), new(.35, .59, Gold), new(.36, .64)];
     rings.AddRange(lid ? [new(.31, .65, Brass), new(.27, .72), new(.13, .81), new(.07, .85), new(.105, .92), new(0, 1.0)] : [new(.27, .64, Ink), new(.24, .52, Ink)]);
     var m = Spun(sides, Brass, [.. rings]);
-    m.Add(Tube(Curve(2, (0, .30, .34), (0, .30, .62), (0, .42, .86), (0, .62, .98)), [.20, .165, .130, .105, .090, .090, .112], Brass, sides * 2 / 3), Drop(.088, Ink, sides * 2 / 3, 1, .1).Tip(-60).Move(0, .634, .988));
+    m.Add(Tube(Curve(2, (0, .30, .34), (0, .30, .62), (0, .42, .86), (0, .62, .98)), [.20, .165, .130, .105, .090, .090, .112], Brass, sides * 2 / 3), Drop(.088, Ink, sides * 2 / 3, 1, .1, back: true).Tip(-60).Move(0, .634, .988));
     m.Add(Tube(Curve(2, (0, .46, -.46), (0, .64, -.70), (0, .56, -.98), (0, .30, -.90), (0, .24, -.54), (0, .28, -.44)), [.055, .054, .052, .050, .048], Brass, sides / 2));
     return m.Scale(size);
   }
@@ -129,15 +129,15 @@ public sealed class Oumaji() : Edition("oumaji") {
     m.Add(arrow.Tip(62).Turn(-18).Move(right + new V3(.008, .004, -.046)));
     var quiver = Mesh.Of(Spun(10, Gold, (.034, 0), (.037, .010, Tint), (.042, .130, Gold), (.047, .150), (.047, .160), (.036, .160, Ink), (.034, .140)), Torus(.0400, .0050, Gold, 10, 4).Lift(.070));
     foreach (var (x, z, up) in ((double, double, double)[])[(-.020, .012, .206), (.022, .006, .222), (0, -.020, .194)]) quiver.Add(Peg(.0055, .090, Birch, 0, 5).Move(x, up - .090, z), Ball(.0190, Tint.Light, 8, 5).Move(x, up, z), Ball(.0130, Tint.Light, 7, 5).Move(x + .010, up + .020, z));
-    return m.Add(quiver.Roll(-22).Tip(-10).Move(-.030, .214, -.128));
+    return m.Add(quiver.Roll(-22).Tip(-10).Move(-.030, .214, -.116));
   }
 
   private static Mesh Defender() {
-    V3 right = (-.204, .272, .082), left = (.126, .262, .134);
+    V3 right = (-.204, .272, .082), left = (.126, .262, .150);
     var m = Mesh.Of(Stand(), Lamp(.150, lid: false).Turn(150).Move(0, .042, -.030), Whirl((0, .122, -.022), _belt, .040, .084, 3), Wisp(.022, (-.040, .170, -.060), (-.120, .150, -.070), (-.150, .090, -.010), (-.120, .064, .060)));
     m.Add(Genie(_belt, right, left));
     // A halberd: an axe, a spear and a hook. He couldn't decide either.
-    var pole = Mesh.Of(Lathe(8, Walnut, .003, (.014, -.300), (.0125, .330)), Lathe(8, Gold, .002, (.019, .322), (.021, .336), (.016, .350)), Plate([(-.012, .344), (.012, .344), (.032, .382), (0, .470), (-.032, .382)], .020, Steel, .007), Ball(.018, Gold, 7, 5).Lift(-.302));
+    var pole = Mesh.Of(Lathe(8, Walnut, .003, (.014, -.218), (.0125, .330)), Lathe(8, Gold, .002, (.019, .322), (.021, .336), (.016, .350)), Plate([(-.012, .344), (.012, .344), (.032, .382), (0, .470), (-.032, .382)], .020, Steel, .007), Ball(.018, Gold, 7, 5).Lift(-.216));
     pole.Add(Plate([(-.010, .252), (-.060, .222), (-.092, .216), (-.104, .270), (-.092, .324), (-.060, .318), (-.010, .288)], .018, Steel, .006), Plate([(.010, .286), (.044, .282), (.062, .250), (.036, .260), (.010, .258)], .016, Steel, .005), Lathe(8, Gold, .002, (.019, .246), (.019, .294)), Lathe(7, Tint, 0, (.026, .186), (.018, .232), (.012, .246)).Smooth(false));
     m.Add(pole.Tip(-3).Roll(3).Move(right));
     // The gate of the palace. The palace is still looking for it.
@@ -166,7 +166,7 @@ public sealed class Oumaji() : Edition("oumaji") {
     m.Add(Arm_((-.098, .366, 0), right, .98, (-.176, .330, .014)), Arm_((.098, .366, 0), left, .98, (.176, .330, .014)));
     m.Add(Arm_((-.092, .300, .004), low, .92, (-.166, .262, .040)), Arm_((.092, .300, .004), cup, .92, (.170, .254, .058)));
     m.Add(Scimitar(.40, 1.25, 38).Tip(-6).Roll(-7).Move(right), Scimitar(.40, 1.25, 38).Scale(-1, 1, 1).Tip(-6).Roll(7).Move(left));
-    m.Add(Lathe(10, Cream, .002, (.013, .024), (.024, .034), (.027, .062, Gold), (.027, .068, Cream), (.022, .068, Mud), (.020, .060, Mud)).Move(cup), Torus(.0110, .0038, Cream, 8, 4).Tip(90).Turn(50).Move(cup + new V3(.022, .048, .024)), Puffs(Cream.Light, (cup + new V3(.004, .082, 0), .010), (cup + new V3(-.004, .098, .002), .012), (cup + new V3(.006, .114, 0), .009)));
+    m.Add(Lathe(10, Cream, .002, (.013, .024), (.024, .034), (.027, .062, Gold), (.027, .068, Cream), (.022, .068, Mud), (.020, .060, Mud)).Move(cup), Torus(.0110, .0038, Cream, 8, 4).Tip(90).Turn(50).Move(cup + new V3(.022, .048, .024)), Puffs(Cream.Light, (cup + new V3(.004, .069, 0), .010), (cup + new V3(-.004, .085, .002), .012), (cup + new V3(.006, .101, 0), .009)));
     return m.Add(Ball(.030, _skin, 9, 6).Move(low));
   }
 
@@ -178,7 +178,7 @@ public sealed class Oumaji() : Edition("oumaji") {
       foreach (var s in _sides) m.Add(Tube([(s * .092, .346, 0), (s * .140, .310, .060), (s * .070, .300, .134)], [.036, .034, .030], _skin, 6), Hull(Cream, 0, (s * .030, .216, .086), (s * .094, .216, .040), (s * .094, .216, -.050), (s * .030, .216, -.090), (s * .040, .370, .076), (s * .098, .350, .030), (s * .098, .350, -.040), (s * .040, .370, -.080)));
     }
     var head = Mesh.Of(Ball(R, _skin, least ? 8 : 12, least ? 6 : 8).Move(_center), Lathe(least ? 7 : 12, Cream, 0, (.120, .150), (.168, .190), (.150, .234), (.130, .238), (.128, .270), (.070, .300), (0, .304)).Tip(-14), Tube([(0, .290, -.060), (0, .390, -.090), (0, .350, -.170)], [.028, .032, .002], Ink, 5), Tube([(0, .010, .108), (0, -.050, .150), (0, -.040, .200)], [.028, .022, .002], Ink, 5));
-    foreach (var s in _sides) head.Add(Pin(Drop(.026, Ink, 6, 1, .4).Scale(1, 1.4, 1), s * 22, 2));
+    foreach (var s in _sides) head.Add(Pin(Drop(.026, Ink, 6, 1, .4, back: true).Scale(1, 1.4, 1), s * 22, 2));
     if (!least) foreach (var s in _sides) head.Add(Tube([(s * .004, .078, .142), (s * .060, .068, .130), (s * .084, .104, .108)], [.012, .013, .003], Ink, 5));
     return m.Add(head.OnHead((0, .392, 0))).Scale(k);
   }
@@ -348,7 +348,7 @@ public sealed class Oumaji() : Edition("oumaji") {
     m.Add(Lathe(12, Tint, 0, (.060, .262), (.092, .272), (.092, .296), (.078, .322)).Move(0, 0, -.030), Chest(Gold.Shade).Move(belt), Arm_(belt + new V3(-.096, .146, 0), right), Arm_(belt + new V3(.096, .146, 0), left));
     foreach (var s in _sides) m.Add(Dome(.052, Gold, 10, 3, .85).Roll(s * -54).Move(s * .098, .468, -.032));
     m.Add(Lance(Gold).Tip(24).Roll(5).Move(right));
-    return m.Add(Spun(14, Gold, (.084, 0), (.092, .004), (.092, .014, Tint), (.076, .024), (.030, .032, Gold), (0, .040)).Smooth(false).Tip(90).Turn(34).Move(left + new V3(.024, 0, .030)));
+    return m.Add(Spun(14, Gold, (.084, 0), (.092, .004), (.092, .014, Tint), (.076, .024), (.030, .032, Gold), (0, .040)).Smooth(false).Tip(90).Turn(34).Move(left + new V3(.020, 0, .025)));
   }
 
   private static Mesh Catapult() {
@@ -449,7 +449,7 @@ public sealed class Oumaji() : Edition("oumaji") {
   private static Mesh Rammer() {
     var m = Units.Boat(.70, .140, .110, Walnut, Tint, .15, .13);
     m.Add(Ram().Scale(1.10).Move(0, .046, .358), Lathe(9, Brass, .004, (.074, 0), (.072, .022)).Smooth(false).Tip(90).Move(0, .040, .284));
-    m.Add(Units.Mast(.58, .018).Move(0, .09, -.090), Units.Yard(.40).Move(0, .600, -.076), Units.Sail(.38, .330, .080, Tint, (u, _) => Math.Abs(u) is > .24 and < .55).Move(0, .270, -.068), Plate(Star(8, .056, .034), .012, Gold, .003).Tip(-5).Move(0, .444, .016));
+    m.Add(Units.Mast(.58, .018).Move(0, .09, -.090), Units.Yard(.40).Move(0, .600, -.076), Units.Sail(.38, .330, .080, Tint, (u, _) => Math.Abs(u) is > .24 and < .55).Move(0, .270, -.068), Plate(Star(8, .056, .034), .012, Gold, .003).Move(0, .174, .001).OnSail(.38, .330, .080).Move(0, .270, -.068));
     for (var i = 0; i < 4; i++) {
       var z = -.185 + (i * .098);
       foreach (var s in _sides) {
@@ -478,9 +478,9 @@ public sealed class Oumaji() : Edition("oumaji") {
     foreach (var s in _sides) m.Add(Hull(Walnut, .007, (s * .108, .150, .020), (s * .108, .150, .130), (s * .130, .150, .020), (s * .130, .150, .130), (s * .118, .232, .046), (s * .134, .232, .046), (s * .118, .232, .092), (s * .134, .232, .092)));
     // A brazier with the rest of the evening in it.
     m.Add(Spun(10, Brass, (.030, .130), (.018, .150), (.050, .180), (.056, .196, Gold), (.056, .204), (.046, .200, Ink)).Move(-.106, 0, -.090), Fireball(.028).Move(-.114, .214, -.082), Fireball(.022).Move(-.088, .212, -.102));
-    m.Add(Units.Mast(.56, .017).Move(0, .11, -.215), Units.Yard(.34).Move(0, .605, -.202), Units.Sail(.32, .290, .062, Tint, (_, v) => v is > .36 and < .62).Move(0, .315, -.195), Pennant(.15, .075).Move(.006, .665, -.215));
-    V3 at = (.072, .134, -.102), right = (.022, .262, -.012), left = (.176, .268, -.020);
-    return m.Add(Crew(at, .70, right, left), Rock(.030, .016, .034, 12, 4, Cream, .003).Tip(-20).Move(.016, .256, .014));
+    m.Add(Units.Mast(.56, .017).Move(0, .11, -.290), Units.Yard(.34).Move(0, .605, -.277), Units.Sail(.32, .290, .034, Tint, (_, v) => v is > .36 and < .62).Move(0, .315, -.271), Pennant(.15, .075).Move(.006, .665, -.290));
+    V3 at = (.072, .134, -.042), right = (.022, .262, .048), left = (.176, .268, .040);
+    return m.Add(Crew(at, .66, right, left), Rock(.030, .016, .034, 12, 4, Cream, .003).Tip(-20).Move(.016, .256, .074));
   }
 
   /// <summary>A dome like an onion, with a finial. The origin is where it stands.</summary>
@@ -501,18 +501,18 @@ public sealed class Oumaji() : Edition("oumaji") {
     m.Repaint((c, _, p) => c.Y < .012 && c.Z > .02 ? Cream : p);
     foreach (var s in _sides) {
       m.Add(Tube(Curve(3, (0, .046, .520), (s * .106, .040, .474), (s * .176, .044, .370), (s * .204, .066, .282)), [.0070], Ink, 5));
-      m.Add(Ball(.026, Cream.Light, 10, 7).Scale(.62, 1, 1.1).Move(s * .202, .100, .248), Ball(.0140, Ink, 8, 6).Scale(.7, 1.1, 1).Move(s * .214, .098, .254), Hull(skin.Light, .004, (s * .188, .106, .214), (s * .188, .106, .284), (s * .224, .108, .218), (s * .224, .108, .280), (s * .196, .134, .222), (s * .196, .134, .276)));
+      m.Add(Ball(.026, Cream.Light, 10, 7).Scale(.62, 1, 1.1).Move(s * .202, .100, .248), Ball(.0140, Ink, 8, 6).Scale(.7, 1.1, 1).Move(s * .214, .098, .254), Hull(skin.Light, .004, (s * .188, .106, .214), (s * .188, .106, .284), (s * .227, .108, .218), (s * .227, .108, .280), (s * .200, .136, .222), (s * .200, .136, .276)));
       m.Add(Hull(skin, .010, (s * .190, .020, .060), (s * .190, .020, .160), (s * .196, .044, .076), (s * .196, .044, .150), (s * .300, -.020, .010), (s * .296, -.020, .074), (s * .290, -.002, .020)));
       m.Add(Hull(skin.Light, .009, (0, .072, -.460), (0, .110, -.440), (0, .086, -.510), (s * .070, .150, -.520), (s * .150, .196, -.500), (s * .140, .174, -.560), (s * .040, .134, -.570)));
     }
     // Sand, palms, and everything else that a coast needs.
-    m.Add(Rock(.186, .030, .300, 26, 13, Sand, .006, .06, 0).Move(0, .154, -.070), Rock(.050, .030, .044, 14, 5, Stone, .005).Move(.134, .176, .130), Rock(.034, .022, .034, 12, 7, Granite, .005).Move(-.124, .176, .164));
-    foreach (var (x, z, h, turn, lean) in ((double, double, double, double, double)[])[(-.146, -.030, .270, 200, .040), (.150, .020, .230, 40, .034)]) m.Add(Palm(h, .014, 7, lean).Turn(turn).Move(x, .168, z));
+    m.Add(Rock(.186, .030, .300, 26, 13, Sand, .006, .06, 0).Move(0, .154, -.070), Rock(.156, .040, .126, 18, 21, Sand, .006, .06, 0).Move(0, .136, -.334), Rock(.050, .030, .044, 14, 5, Stone, .005).Move(.134, .176, .130), Rock(.034, .022, .034, 12, 7, Granite, .005).Move(-.124, .176, .164));
+    foreach (var (x, z, h, turn, lean) in ((double, double, double, double, double)[])[(-.160, .156, .200, -70, .020), (.158, .160, .180, 70, .018)]) m.Add(Palm(h, .014, 7, lean).Turn(turn).Move(x, .162, z));
     // The palace came with the bay. It has a door towards the sea, and now it has one on every side.
     m.Add(Box(.250, .150, .200, Cream, .010, .240, .190).Move(0, .166, -.320), Box(.272, .024, .222, Gold, .005).Move(0, .310, -.320), Keyhole(.062, .104, Walnut, Tint).Move(0, .170, -.222));
     foreach (var s in _sides) {
       m.Add(Keyhole(.028, .050, GlowWindow, Tint).Move(s * .076, .206, -.224), Keyhole(.028, .050, GlowWindow, Tint).Turn(s * 90).Move(s * .124, .206, -.320));
-      m.Add(Lathe(8, Cream, .003, (.034, .166), (.029, .392)).Smooth(false).Move(s * .134, 0, -.404), Lathe(8, Gold, .002, (.037, .386), (.037, .396)).Smooth(false).Move(s * .134, 0, -.404), Onion(.034, Tint, 8).Move(s * .134, .398, -.404));
+      m.Add(Lathe(8, Cream, .003, (.034, .164), (.029, .392)).Smooth(false).Move(s * .134, 0, -.404), Lathe(8, Gold, .002, (.037, .386), (.037, .396)).Smooth(false).Move(s * .134, 0, -.404), Onion(.034, Tint, 8).Move(s * .134, .398, -.404));
       for (var i = 0; i < 3; i++) m.Add(Box(.030, .030, .020, Cream, .004).Move(s * (.026 + (i * .044)), .332, -.222));
     }
     m.Add(Units.Mast(.500, .024).Move(0, .170, .010), Units.Yard(.48, .014).Move(0, .610, .030), Units.Sail(.45, .290, .095, Tint, (u, _) => Math.Abs(u) < .22).Move(0, .322, .040), Pennant(.18, .080).Move(.010, .634, .010), Units.Mast(.360, .018).Move(0, .170, .225), Units.Yard(.30, .011).Move(0, .504, .240), Units.Sail(.27, .205, .058, Cream).Move(0, .300, .246));
@@ -544,11 +544,11 @@ public sealed class Oumaji() : Edition("oumaji") {
     foreach (var x in (double[])[-.13, -.055, .035, .115]) m.Add(Hull(Ink, .003, (x - .034, .280, -.076), (x + .034, .280, -.076), (x, .215, -.082), (x - .03, .285, -.090), (x + .03, .285, -.090)));
     // On the sail: what they have stolen, and what they have stolen it with.
     Mesh Saber() => Mesh.Of(Plate([(-.008, -.040), (.009, -.040), (.015, .000), (.030, .040), (.034, .076), (.022, .112), (.012, .076), (.002, .040), (-.008, .000)], .012, Tint, .003), Block(.040, .010, .014, Tint.Light, .002).Move(.001, -.044, 0), Block(.013, .030, .013, Tint.Light, .002).Move(.001, -.064, 0));
-    m.Add(Saber().Roll(50).Tip(-3).Move(.030, .462, -.022), Saber().Scale(-1, 1, 1).Outward().Roll(-50).Tip(-3).Move(-.030, .462, -.016));
-    m.Add(Mesh.Of(Plate([(-.040, .006), (-.018, -.012), (.018, -.012), (.034, .002), (.058, .020), (.052, .026), (.032, .016), (.018, .020), (.006, .024), (.004, .034), (-.004, .034), (-.006, .024), (-.022, .020)], .014, Tint.Light, .003)).Scale(1.25).Tip(-3).Move(-.010, .552, -.029));
+    var loot = Mesh.Of(Saber().Roll(50).Move(.030, .187, 0), Saber().Scale(-1, 1, 1).Roll(-50).Move(-.030, .187, .005), Mesh.Of(Plate([(-.040, .006), (-.018, -.012), (.018, -.012), (.034, .002), (.058, .020), (.052, .026), (.032, .016), (.018, .020), (.006, .024), (.004, .034), (-.004, .034), (-.006, .024), (-.022, .020)], .014, Tint.Light, .003)).Scale(1.25).Move(-.010, .277, 0));
+    m.Add(loot.OnSail(.36, .330, .075).Move(0, .275, -.100));
     // The one at the front was poured out by accident. He has never forgiven them.
     var shadow = Mesh.Of(Whirl((0, .010, -.030), (0, .110, .010), .030, .066, 3, 10).Repaint((_, _, p) => Ink with { Step = p.Step }), Lathe(10, Ink.Light, 0, (.060, .110), (.076, .160), (.078, .210), (.056, .250), (.030, .262)).Move(0, 0, .010), Ball(.064, Ink.Light, 12, 8).Move(0, .312, .022), Tube(Curve(2, (0, .366, .004), (0, .410, -.010), (0, .404, -.056)), [.016, .020, .018, .012, .001], Ink, 6));
-    foreach (var s in _sides) shadow.Add(Tube([(s * .066, .226, .010), (s * .116, .230, .060), (s * .100, .262, .112)], [.026, .023, .017], Ink.Light, 7), Block(.020, .0095, .010, GlowMagic, .002).Roll(s * -16).Move(s * .023, .318, .0830), Cone(.0070, .026, Cream, 5).Tip(70).Move(s * .092, .272, .126), Cone(.0070, .026, Cream, 5).Tip(70).Move(s * .110, .268, .126));
+    foreach (var s in _sides) shadow.Add(Tube([(s * .066, .226, .010), (s * .116, .230, .060), (s * .100, .262, .112)], [.026, .023, .017], Ink.Light, 7), Block(.020, .0095, .010, GlowMagic, .002).Roll(s * -16).Move(s * .023, .318, .0830), Cone(.0070, .026, Cream, 5).Tip(70).Move(s * .094, .268, .119), Cone(.0070, .026, Cream, 5).Tip(70).Move(s * .108, .264, .119));
     m.Add(shadow.Scale(.90).Tip(8).Move(0, .150, .262));
     // The captain is number one of the forty.
     m.Add(Jar().Scale(.66).Move(0, .098, .050), Lid().Scale(.66).Tip(-9).Move(0, .330, .044), Lathe(12, Gold, 0, (.0150, 0), (.0175, .004), (.0120, .004, Ink), (.0110, .002)).Tip(82).Turn(24).Move(.0245, .318, .1060));
@@ -569,7 +569,7 @@ public sealed class Oumaji() : Edition("oumaji") {
     var m = Lamp(.290, lid: false).Turn(135);
     m.Add(Puffs(Tint.Light, [.. Enumerable.Range(0, 10).Select(i => { var (sin, cos) = Math.SinCos((i * Math.Tau / 10) + .2); return ((V3)(sin * .088, .198 + (i % 3 * .008), cos * .088), .036 + (i % 2 * .009)); })]));
     // A door in the belly, for guests who can't come through the spout.
-    m.Add(Keyhole(.058, .106, Walnut, Cream).Tip(14).Move(0, .040, .128), Ball(.0060, Gold, 6, 4).Move(.012, .086, .152), Box(.086, .030, .050, Cream, .005).Move(0, 0, .146), Box(.070, .014, .030, Cream.Light, .004).Move(0, .028, .136));
+    m.Add(Keyhole(.058, .106, Walnut, Cream).Tip(14).Move(0, .040, .131), Ball(.0060, Gold, 6, 4).Move(.012, .086, .155), Box(.086, .030, .050, Cream, .005).Move(0, 0, .146), Box(.070, .014, .030, Cream.Light, .004).Move(0, .028, .136));
     m.Add(Keyhole(.030, .050, GlowWindow, Cream).Tip(4).Move(0, .092, .154).Turn(58), Keyhole(.030, .050, GlowWindow, Cream).Tip(4).Move(0, .092, .154).Turn(96));
     m.Add(Lathe(12, Cream, .004, (.086, .196), (.078, .330)).Smooth(false), Spun(12, Gold, (.084, .322), (.094, .330), (.094, .342), (.080, .346)).Smooth(false), Lathe(12, Cream, .003, (.070, .344), (.068, .372)).Smooth(false), Onion(.082, Tint, 14).Lift(.376));
     foreach (var a in (double[])[0, 45, 90]) m.Add(Keyhole(.032, .056, GlowWindow, Gold).Tip(-3).Move(0, .254, .0800).Turn(a));

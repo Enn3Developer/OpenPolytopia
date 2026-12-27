@@ -69,6 +69,9 @@ internal sealed class Sight(BoardRenderer board) : BoardPart(board) {
   public Vector3 TileTop(ClientGameState state, Vector2I pos) =>
     TileOrigin(pos) + new Vector3(0f, IsShown(state, pos) ? TopY(state, pos) : LAND_TOP_Y, 0f);
 
+  /// <summary>The same with whatever lies there: a mark on frozen water lies on the ice, and not below it.</summary>
+  public Vector3 SurfaceOf(ClientGameState state, Vector2I pos) => TileTop(state, pos) + new Vector3(0f, IsShown(state, pos) ? OverlayRise(CoverAt(state, pos)) : 0f, 0f);
+
   public float? SeaLevel(ClientGameState state, Vector2I pos) =>
     state.IsInside(pos) && IsShown(state, pos) && (IsSea(state.Grid[pos].Kind) || IsWet(state, pos)) ? TopY(state, pos) : null;
 

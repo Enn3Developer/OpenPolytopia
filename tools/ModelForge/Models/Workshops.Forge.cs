@@ -92,7 +92,7 @@ public static partial class Workshops {
   private static Mesh Anvil(double k) => Mesh.Of(
     Lathe(9, Mud, .005, (.060, 0), (.052, .070)).Repaint((_, n, p) => n.Y > .9 ? Birch : p), Box(.070, .030, .050, Iron, .005, .052, .038).Lift(.070),
     Hull(Iron.Light, .006, (-.062, .098, -.030), (-.062, .098, .030), (.050, .098, -.030), (.050, .098, .030), (-.062, .130, -.030), (-.062, .130, .030), (.050, .130, -.030), (.050, .130, .030), (.116, .124, 0)),
-    Block(.022, .012, .120, GlowFire, 0).Turn(32).Move(-.008, .138, 0), Mesh.Of(Peg(.008, .112, Oak, 0, 5), Block(.056, .032, .032, Iron, .004).Lift(.112)).Turn(20).Roll(-33).Move(-.122, 0, .040)).Scale(k);
+    Block(.022, .012, .120, GlowFire, 0).Turn(32).Move(-.008, .1345, 0), Mesh.Of(Peg(.008, .112, Oak, 0, 5), Block(.056, .032, .032, Iron, .004).Lift(.112)).Turn(20).Roll(-33).Move(-.122, 0, .040)).Scale(k);
 
   private static Mesh Tub() => Mesh.Of(Barrel(.044, .080), Lathe(8, Sea, 0, (.034, .082), (0, .084)));
 
@@ -134,7 +134,7 @@ public static partial class Workshops {
     if (level == LEVELS) {
       // A golden anvil on the ridge: this is where the best swords come from.
       var sign = Plate([(-.060, 0), (.060, 0), (.052, .022), (.026, .030), (.026, .052), (.066, .060), (.128, .092), (.062, .104), (-.074, .104), (-.074, .072), (-.028, .052), (-.028, .030), (-.052, .022)], .042, Gold, .008);
-      m.Add(sign.Scale(1.15).Turn(38).Move(.004, eaves + .156, (length / 2) - .060), Streamer(.180, .130, .070).Move(0, eaves + .140, -(length / 2) + .020));
+      m.Add(sign.Scale(1.15).Turn(38).Move(.004, eaves + .150, (length / 2) - .060), Streamer(.180, .130, .070).Move(0, eaves + .140, -(length / 2) + .020));
     }
     return m.Move(X, 0, Z);
   }
@@ -158,7 +158,7 @@ public static partial class Workshops {
       foreach (var a in (double[])[18, 54]) m.Add(Block(.026, .040, .014, GlowLava, 0).Move(0, h * .69, .098).Turn(a));
       return m;
     }
-    m.Add(Mesh.Of(Block(.112, .016, .020, Gold, .003), Plate([(-.046, 0), (.046, 0), (.046, -.210), (0, -.252), (-.046, -.210)], .012, Tint, .003), Plate(Star(5, .034, .016), .020, Gold, .003).Move(0, -.090, 0)).Tip(-6).Move(0, h * .86, .108).Turn(45));
+    m.Add(Mesh.Of(Block(.112, .016, .020, Gold, .003), Plate([(-.046, 0), (.046, 0), (.046, -.210), (0, -.252), (-.046, -.210)], .012, Tint, .003), Plate(Star(5, .034, .016), .020, Gold, .003).Move(0, -.090, 0)).Tip(-6).Move(0, h * .86, .097).Turn(45));
     for (var i = 0; i < 6; i++) m.Add(Box(.036, .034, .026, Stone.Light, .004).Move(0, h - .004, .084).Turn((i * 60) + 15));
     return m;
   }

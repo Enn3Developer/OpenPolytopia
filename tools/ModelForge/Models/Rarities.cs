@@ -80,7 +80,7 @@ public static class Rarities {
   /// <summary>It hatches out of an egg like all stinkhorns, spreads its arms, closes them into a cage, and pays in gold for being fed.</summary>
   private static Mesh Clathrus(int level) {
     var r = At(level, .290, .305, .320, .335, .345, .355);
-    var m = Mesh.Of(Lathe(11, Mud, .008, (r, 0), (r - .035, .022, Olive)).Smooth(false).Whittle(.010, 4), Tuft(Moss, .070, 5, 8).Move(-.215, .016, .100));
+    var m = Mesh.Of(Lathe(11, Mud, .008, (r + .008, -.014), (r - .035, .022, Olive)).Smooth(false).Whittle(.010, level >= 6 ? 5 : 4), Tuft(Moss, .070, 5, 8).Move(-.215, .016, .100));
     foreach (var (R, h, x, z, seed) in (((double, double, double, double, int)[])[(.046, .080, -.240, -.160, 33), (.052, .092, .255, .120, 31), (.036, .064, .175, .255, 32), (.032, .056, .220, -.210, 34), (.040, .072, -.290, .010, 35)])[..At(level, 1, 2, 3, 4, 4, 5)]) m.Add(Toadstool(R, h, Magenta, Cream, seed, 4).Move(x * r / .350, .014, z * r / .350));
 
     // The egg that it came out of, the core, and the arms.
@@ -111,7 +111,7 @@ public static class Rarities {
     (double X, double Z)[] piles = [(-.110, .240), (-.040, .272), (-.180, .186), (.045, .262)];
     for (var i = 0; i < level * 2; i++) {
       var (x, z) = piles[i % At(level, 1, 2, 2, 3, 3, 4)];
-      m.Add(Lathe(10, i % 3 == 0 ? Gold.Light : Gold, .003, (.030, 0), (.030, .012)).Turn(i * 30).Move((x * r / .350) + (i * 5 % 3 * .003), .022 + (i / At(level, 1, 2, 2, 3, 3, 4) * .0125), z * r / .350));
+      m.Add(Lathe(10, i % 3 == 0 ? Gold.Light : Gold, .003, (.030, 0), (.030, .012)).Turn(i * 30).Move((x * r / .350) + (i * 5 % 3 * .003), .019 + (i / At(level, 1, 2, 2, 3, 3, 4) * .0125), z * r / .350));
     }
     foreach (var (x, up, z) in (((double, double, double)[])[(.170, .300, .120), (-.170, .360, .100), (.060, .470, .050), (.220, .420, -.040), (-.200, .240, -.120), (-.060, .520, -.080), (.140, .540, .060), (-.240, .460, .020)])[..level]) m.Add(Ball(.013, GlowToxic, 7, 5).Move(x * cage / .188, up * y / .245, z * cage / .188));
     // Whose it is has never been easy to see. The wind blows away from the smell.
@@ -132,7 +132,7 @@ public static class Rarities {
     void Vault(double radius, double foot, V3 at) {
       for (var ring = 0; ring < 4; ring++) {
         double e0 = ring * 20 * Math.PI / 180, e1 = (ring + 1) * 20 * Math.PI / 180;
-        m.Add(Lathe(10, ring % 2 == 0 ? Paints.Ice : Snow, .006, (radius * Math.Cos(e0), (radius * Math.Sin(e0)) + foot), ((radius * Math.Cos(e1)) + .004, (radius * Math.Sin(e1)) + foot - .004)).Smooth(false).Turn(ring * 18).Move(at));
+        m.Add(Lathe(10, ring % 2 == 0 ? Paints.Ice : Snow, .006, (radius * Math.Cos(e0), (radius * Math.Sin(e0)) + foot), ((radius * Math.Cos(e1)) + .004, (radius * Math.Sin(e1)) + foot)).Smooth(false).Turn(ring * 18).Move(at));
       }
       var k = radius / .232;
       m.Add(Lathe(10, Tint, .006, (.088 * k, (.226 * k) + foot - .016), (.070 * k, (.226 * k) + foot + .016), (.018 * k, (.226 * k) + foot + .040)).Smooth(false).Move(at));
@@ -143,7 +143,7 @@ public static class Rarities {
 
     // Round vault door with a star.
     var (d, y, z) = (At(size, .066, .088, .112, .118, .124), At(size, .094, .118, .138, .146, .156), At(size, .130, .168, .205, .226, .234));
-    var door = Mesh.Of(Lathe(14, Iron, .007, (d, 0), (d * .964, .040)).Tip(90), Lathe(14, Steel, .005, (d * .786, 0), (d * .750, .052)).Tip(90), Plate(Star(5, d * .50, d * .241), .018, Gold, .005).Move(0, 0, .059));
+    var door = Mesh.Of(Lathe(14, Iron, .007, (d, 0), (d * .964, .040)).Tip(90), Lathe(14, Steel, .005, (d * .786, .006), (d * .750, .052)).Tip(90), Plate(Star(5, d * .50, d * .241), .018, Gold, .005).Move(0, 0, .059));
     for (var i = 0; i < 6; i++) door.Add(Ball(.010, Brass, 6, 4).Move(Math.Sin(i * 1.047) * d * .884, Math.Cos(i * 1.047) * d * .884, .041));
     m.Add(door.Move(0, y, z));
 

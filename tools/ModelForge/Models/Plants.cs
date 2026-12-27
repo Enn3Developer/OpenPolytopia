@@ -120,7 +120,7 @@ public static class Plants {
       m.Add(Tube(Curve(3, (0, .105, .040), (0, .058, .088), (0, .020, length)), [.036, .034, .032, .029, .025, .018, .008], Mud.Shade, 6, smooth: false).Scale(r / .036, 1, 1).Turn(turn).Move(-.165, RIM + .006, -.030));
     }
     // Branches, and what grows at the end of them: flat clouds, one above the other.
-    foreach (var (from, bend, to, r) in ((int, V3, V3, double)[])[(9, (.180, .610, -.020), (.300, .640, .010), .030), (15, (.150, .720, -.080), (.200, .800, -.070), .022), (19, (-.190, .740, -.010), (-.300, .735, .020), .030)]) {
+    foreach (var (from, bend, to, r) in ((int, V3, V3, double)[])[(9, (.180, .610, -.020), (.300, .640, .010), .030), (15, (.150, .720, -.080), (.198, .824, -.074), .022), (19, (-.190, .740, -.010), (-.300, .735, .020), .030)]) {
       m.Add(Tube([trunk[from], bend, to], [r, r * .8, r * .5], Mud, 6, smooth: false));
     }
     foreach (var (at, w, h, d, seed) in ((V3, double, double, double, int)[])[

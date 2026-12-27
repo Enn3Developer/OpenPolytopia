@@ -45,7 +45,7 @@ public sealed class Hoodrick() : Edition("hoodrick") {
   /// <summary>White, with something black in it, for eyes that look out of a mask.</summary>
   private static Mesh Peepers(double spread, double up, double r = R, double k = 1) {
     var m = new Mesh();
-    foreach (var s in _sides) m.Add(Pin(Drop(.0225 * k, Snow, 11, 3, .50).Scale(1, 1.28, 1), s * spread, up, r - .003), Pin(Drop(.0155 * k, Ink, 9, 2, .50).Scale(1, 1.36, 1), s * (spread - 1), up - .5, r + (.0045 * k)), Pin(Drop(.0055 * k, Snow.Edge, 6, 1, .5), (s * (spread - 1)) + 3, up + 5.5, r + (.0095 * k)));
+    foreach (var s in _sides) m.Add(Pin(Drop(.0225 * k, Snow, 11, 3, .50, back: true).Scale(1, 1.28, 1), s * spread, up, r - .004), Pin(Drop(.0155 * k, Ink, 9, 2, .50, back: true).Scale(1, 1.36, 1), s * (spread - 1), up - .5, r + (.0040 * k)), Pin(Drop(.0055 * k, Snow.Edge, 6, 1, .5, back: true), (s * (spread - 1)) + 3, up + 5.5, r + (.0095 * k)));
     return m;
   }
 
@@ -75,12 +75,13 @@ public sealed class Hoodrick() : Edition("hoodrick") {
     // Everything behind the rim, which runs from the top of the head to under the chin.
     var shell = Lathe(16, c, [.. Enumerable.Range(0, 7).Select(i => { var e = (-24 + (i * 19)) * Math.PI / 180; return new Ring(i == 6 ? 0 : (R + .016) * Math.Cos(e), (R + .016) * Math.Sin(e)); })]).Open();
     shell.Add(Lathe(16, c, (0, R + .016), ((R + .016) * Math.Cos(71 * Math.PI / 180), (R + .016) * Math.Sin(71 * Math.PI / 180))).Flip().Outward());
+    shell.Lined(p => p * ((R - .004) / (R + .016)), p => p.Light);
     return Mesh.Of(shell.Tip(-111).Move(_center), Tube(Curve(3, (0, .176, -.052), (0, .232, -.112), (0, .238, -.176), (0, .184, -.224)), [.108, .100, .090, .078, .064, .051, .039, .027, .014, .001], c, 12), Torus(.1345, .0140, c.Light, 20, 6).Tip(68).Move(_center).Move(0, .032, .048));
   }
 
   /// <summary>The last thing that the pheasant has given to the poor.</summary>
   private static Mesh Plume(double l = .215) => Mesh.Of(Plate([(0, 0), (.020, l * .24), (.030, l * .58), (.018, l * .86), (0, l), (-.016, l * .84), (-.022, l * .56), (-.014, l * .24)], .010, Cream, .003), Plate([(-.0035, -.01), (.0035, -.01), (.002, l * .92), (-.002, l * .92)], .0145, Walnut, 0),
-    Plate([(-.021, l * .60), (.029, l * .60), (.024, l * .74), (-.019, l * .74)], .0125, Walnut, 0), Plate([(-.016, l * .84), (.018, l * .86), (0, l)], .0125, Tint.Shade, 0));
+    Plate([(-.0232, l * .60), (.0312, l * .60), (.0260, l * .74), (-.0212, l * .74)], .0125, Walnut, 0), Plate([(-.0180, l * .835), (.0200, l * .855), (0, l * 1.012)], .0125, Tint.Shade, 0));
 
   /// <summary>A mask with a face behind it, for everybody else.</summary>
   private static Func<V3, double> Domino(double wide, double tall, double up) => p => p.Z < .0 ? -1 : Math.Max(Oval(Math.Abs(p.X) - (wide * .46), p.Y - _center.Y - up, wide * .60, tall, 16), .014 - Math.Max(Math.Abs(p.X) - .04, Math.Abs(p.Y - _center.Y - up)));
@@ -139,11 +140,11 @@ public sealed class Hoodrick() : Edition("hoodrick") {
 
   /// <summary>A leather jerkin, a skirt that has been through brambles, a belt, and a cowl over the shoulders. The neck is at .384.</summary>
   private static Mesh Body(double wide = 1, bool cowl = true, bool tail = true, Paint? feet = null, Paint? leg = null) {
-    var m = Mesh.Of(Spun(14, Mud, (.100, .112), (.101, .192, Walnut.Edge), (.110, .197, Walnut), (.110, .217, Walnut.Edge), (.106, .222, Mud), (.117, .300, Mud.Light), (.088, .364), (.052, .388)), Dagged(.138, .102, .106, .200, 9, Tint), Block(.036, .034, .014, Brass, .004).Move(0, .208, .109), Block(.019, .017, .018, Walnut, 0).Move(0, .208, .109));
+    var m = Mesh.Of(Spun(14, Mud, (.100, .112), (.101, .192, Walnut.Edge), (.110, .197, Walnut), (.110, .217, Walnut.Edge), (.106, .222, Mud), (.117, .300, Mud.Light), (.088, .364), (.052, .388)), Dagged(.138, .102, .106, .200, 9, Tint, belted: true), Block(.036, .034, .014, Brass, .004).Move(0, .208, .109), Block(.019, .017, .018, Walnut, 0).Move(0, .208, .109));
     // Laces, in a color that shows whose jerkin it is now.
     foreach (var y in (double[])[.242, .266]) m.Add(Block(.034, .0055, .004, Tint.Light, 0).Roll(24).Move(0, y, .112), Block(.034, .0055, .004, Tint.Light, 0).Roll(-24).Move(0, y, .1125));
     if (cowl) m.Add(Dagged(.148, .314, .058, .392, 8, Tint.Shade, .019, .30));
-    foreach (var s in _sides) m.Add(Lathe(7, leg ?? Walnut, 0, (.036, .062), (.044, .124)).Open().Smooth(false).Move(s * .055, 0, .004), Foot(feet ?? Ink).Turn(s * 10).Move(s * .057, .042, .024));
+    foreach (var s in _sides) m.Add(Lathe(7, leg ?? Walnut, 0, (.036, .062), (.044, .124)).Smooth(false).Move(s * .055, 0, .004), Foot(feet ?? Ink).Turn(s * 10).Move(s * .057, .042, .024));
     m.Scale(wide, 1, wide);
     return tail ? m.Add(Tail((0, .130, -.100 * wide))) : m;
   }
@@ -173,7 +174,7 @@ public sealed class Hoodrick() : Edition("hoodrick") {
   /// <summary>Standing on the ground, tied with a string of a color that somebody will recognize.</summary>
   private static Mesh Sack(double r, double h, Paint? cloth = null, Paint? rope = null) {
     var c = cloth ?? Sand;
-    return Mesh.Of(Lathe(9, c, 0, (r * .72, 0), (r, h * .20), (r * .98, h * .46), (r * .66, h * .70), (r * .30, h * .80)).Smooth(false).Whittle(r * .05, 3), Lathe(8, rope ?? Tint, 0, (r * .30, h * .77), (r * .37, h * .80), (r * .30, h * .83)).Open().Smooth(false), Lathe(9, c.Light, 0, (r * .26, h * .81), (r * .52, h), (r * .44, h * .98), (0, h * .90)).Smooth(false).Whittle(r * .06, 5));
+    return Mesh.Of(Lathe(9, c, 0, (r * .72, 0), (r, h * .20), (r * .98, h * .46), (r * .66, h * .70), (r * .30, h * .80)).Smooth(false).Whittle(r * .05, 3), Lathe(8, rope ?? Tint, 0, (r * .14, h * .75), (r * .39, h * .80), (r * .14, h * .83)).Open().Smooth(false), Lathe(9, c.Light, 0, (r * .26, h * .81), (r * .52, h), (r * .44, h * .98), (0, h * .90)).Smooth(false).Whittle(r * .06, 5));
   }
 
   /// <summary>Hangs from a belt, and was on another one this morning.</summary>
@@ -185,7 +186,7 @@ public sealed class Hoodrick() : Edition("hoodrick") {
 
   private static Mesh Mug() => Mesh.Of(Spun(9, Oak, (.021, 0), (.023, .009, Iron), (.0235, .015, Oak.Light), (.022, .034, Iron), (.0225, .040, Cream.Light), (.0250, .047), (.0160, .056), (0, .057)), Torus(.0130, .0038, Iron, 8, 4).Tip(90).Move(.027, .025, 0));
 
-  private static Mesh Chest(double k = 1) => Mesh.Of(Box(.150, .072, .096, Oak, .005), Block(.158, .012, .104, Iron, .002).Lift(.066), Block(.016, .074, .102, Iron, 0).Move(-.048, .037, 0), Block(.016, .074, .102, Iron, 0).Move(.048, .037, 0), Heap(.062, .040, 7).Scale(1.05, 1, .72).Lift(.066),
+  private static Mesh Chest(double k = 1) => Mesh.Of(Box(.150, .072, .096, Oak, .005), Block(.158, .012, .104, Iron, .002).Lift(.067), Block(.016, .074, .102, Iron, 0).Move(-.048, .0364, 0), Block(.016, .074, .102, Iron, 0).Move(.048, .0364, 0), Heap(.062, .040, 7).Scale(1.05, 1, .72).Lift(.066),
     Mesh.Of(Hull(Oak.Light, .005, (-.075, 0, 0), (.075, 0, 0), (-.075, 0, .096), (.075, 0, .096), (-.075, .026, .010), (.075, .026, .010), (-.075, .026, .086), (.075, .026, .086)), Block(.016, .032, .100, Iron, 0).Move(-.048, .014, .048), Block(.016, .032, .100, Iron, 0).Move(.048, .014, .048)).Tip(-104).Move(0, .074, -.048), Block(.022, .026, .010, Brass, .002).Move(0, .056, .052)).Scale(k);
 
   /// <summary>On its way out of somebody's kitchen.</summary>
@@ -199,7 +200,7 @@ public sealed class Hoodrick() : Edition("hoodrick") {
   }
 
   /// <summary>For carving. Nobody has said what. The grip is at the origin, the edge towards -X.</summary>
-  private static Mesh Knife() => Mesh.Of(Plate([(.016, .036), (-.034, .036), (-.044, .070), (-.046, .170), (-.030, .252), (.002, .306), (.016, .312)], .016, Steel, .005), Plate([(.009, .040), (.016, .040), (.016, .300), (.009, .300)], .0195, Iron, 0), Lathe(7, Walnut, .002, (.0150, -.056, Brass), (.0165, -.048, Walnut), (.0140, .000), (.0165, .024, Brass), (.0180, .040)), Block(.030, .010, .034, Brass, .002).Lift(.036));
+  private static Mesh Knife() => Mesh.Of(Plate([(.016, .036), (-.034, .036), (-.044, .070), (-.046, .170), (-.030, .252), (.002, .306), (.016, .312)], .016, Steel, .005), Plate([(.009, .040), (.0170, .040), (.0170, .300), (.009, .300)], .0195, Iron, 0), Lathe(7, Walnut, .002, (.0150, -.056, Brass), (.0165, -.048, Walnut), (.0140, .000), (.0165, .024, Brass), (.0180, .040)), Block(.030, .010, .034, Brass, .002).Lift(.036));
 
   /// <summary>Of a pot, facing +Z. It's still warm.</summary>
   private static Mesh Lid(double r) => Spun(16, Iron, (r * .98, 0), (r, .004, Steel), (r, .012, Steel.Light), (r * .90, .018, Tint), (r * .62, .036, Steel.Light), (r * .54, .040, Tint), (r * .22, .050, Brass), (.013, .054), (.012, .064), (.027, .072, Brass.Light), (.025, .084), (0, .090)).Tip(90);
@@ -263,7 +264,7 @@ public sealed class Hoodrick() : Edition("hoodrick") {
   private static Mesh Defender() {
     // Dinner had just been served.
     V3 right = (-.200, .238, .078);
-    var m = Mesh.Of(Stand(), Body(1.02), Arm((-.108, .326, 0), right, .036), Arm((.108, .326, 0), (.082, .240, .136), .036));
+    var m = Mesh.Of(Stand(), Body(1.02), Arm((-.108, .326, 0), right, .036), Arm((.108, .326, 0), (.082, .240, .136), .0405));
     (double, double)[] Top(double w, double h, double c) => [(-w + c, -h), (w - c, -h), (w, -h + c), (w, h - c), (w - c, h), (-w + c, h), (-w, h - c), (-w, -h + c)];
     var table = Mesh.Of(Plate(Top(.132, .204, .030), .022, Oak, .006));
     foreach (var x in (double[])[-.100, -.066, .066, .100]) table.Add(Block(.0035, .380, .0240, Walnut, 0).Move(x, 0, 0));
@@ -271,7 +272,7 @@ public sealed class Hoodrick() : Edition("hoodrick") {
     table.Add(Plate(Top(.058, .206, .001), .0275, Tint, 0));
     foreach (var s in _sides) {
       for (var i = -1; i <= 1; i++) table.Add(Layer([(-.0190, 0), (.0190, 0), (0, s * -.024)], .0155, Cream, 0).Move(i * .038, s * .200, 0));
-      table.Add(Block(.116, .010, .0290, Cream, 0).Move(0, s * .150, 0));
+      table.Add(Block(.118, .010, .0290, Cream, 0).Move(0, s * .150, 0));
     }
     foreach (var (x, y) in ((double, double)[])[(-.106, -.170), (.106, -.170), (-.106, .170), (.106, .170)]) table.Add(Tube((x, y, -.008), (x * 1.06, y * 1.03, -.070), .0145, Walnut, 6, .010));
     table.Add(Spun(14, Cream.Light, (.040, .012), (.064, .020, Tint.Light), (.060, .023, Cream.Light), (.036, .018), (0, .018)).Tip(90).Move(-.006, -.056, 0), Roast(.80).Tip(66).Move(-.006, -.058, .054));
@@ -279,7 +280,7 @@ public sealed class Hoodrick() : Edition("hoodrick") {
     table.Add(Hull(Plum, 0, (-.094, .064, .011), (-.072, .064, .011), (-.094, .064, .014), (-.072, .064, .014), (-.090, -.020, .011), (-.078, -.020, .011), (-.084, -.030, .011), (-.084, -.016, .016)), Block(.009, .074, .003, Steel, 0).Move(.088, -.064, .0125), Ball(.012, Steel, 7, 4).Scale(1, 1.4, .4).Move(.088, -.022, .0135));
     m.Add(table.Turn(12).Tip(-5).Move(.068, .250, .200));
     // A broom, a kitchen knife and some string. The sheriff has the other kind.
-    return m.Add(Mesh.Of(Tube((0, -.150, 0), (0, .400, 0), .0120, Birch, 7), Lathe(8, Straw, 0, (.044, -.196, Straw.Shade), (.034, -.140, Tint), (.030, -.128, Straw), (.014, -.092)).Smooth(false).Whittle(.004, 2), Plate([(-.017, 0), (.015, 0), (.015, .130), (-.004, .124), (-.017, .084)], .012, Steel, .003).Lift(.386), Lathe(7, Tint, 0, (.0150, .356), (.0180, .364, Tint), (.0180, .392, Tint), (.0140, .400)).Smooth(false)).Tip(-3).Roll(4).Move(right));
+    return m.Add(Mesh.Of(Tube((0, -.150, 0), (0, .396, 0), .0120, Birch, 7), Lathe(8, Straw, 0, (.044, -.196, Straw.Shade), (.034, -.140, Tint), (.030, -.128, Straw), (.014, -.092)).Smooth(false).Whittle(.004, 2), Plate([(-.017, 0), (.015, 0), (.015, .130), (-.004, .124), (-.017, .084)], .012, Steel, .003).Lift(.386), Lathe(7, Tint, 0, (.0150, .356), (.0180, .364, Tint), (.0180, .392, Tint), (.0140, .400)).Smooth(false)).Tip(-3).Roll(4).Move(right));
   }
 
   private static Mesh Swordsman() {
@@ -293,7 +294,7 @@ public sealed class Hoodrick() : Edition("hoodrick") {
     m.Add(Spun(14, Walnut, (.098, .346), (.106, .352, Brass), (.100, .368, Walnut), (.066, .384)).Open());
     m.Add(Spit().Tip(-6).Roll(15).Move(right));
     var head = Badger();
-    head.Add(Mesh.Of(Lathe(16, Iron, .004, (.142, 0, Steel), (.144, .014, Iron), (.138, .082), (.122, .096), (0, .100)), Tube([(0, .066, -.130), (0, .078, -.200), (0, .070, -.262)], [.0135, .0120, .0140], Walnut, 7), Torus(.013, .0040, Iron, 8, 4).Tip(20).Move(0, .066, -.284)).Tip(-20).Move(0, .200, -.022));
+    head.Add(Mesh.Of(Lathe(16, Iron, .004, (.142, 0, Steel), (.144, .014, Iron), (.138, .082), (.122, .096), (0, .100)), Tube([(0, .066, -.130), (0, .078, -.200), (0, .070, -.262)], [.0135, .0120, .0140], Walnut, 7), Torus(.013, .0040, Iron, 8, 4).Tip(20).Move(0, .066, -.274)).Tip(-20).Move(0, .200, -.022));
     return m.Add(head.Move(-_center).Tip(-12).Move(_center).Move(0, .378, 0));
   }
 
@@ -310,7 +311,7 @@ public sealed class Hoodrick() : Edition("hoodrick") {
       m.Polys.Add(new Poly([P(a, c, .010), P(b, c, .010), P(b, d, .010), P(a, d, .010)], paint));
       m.Polys.Add(new Poly([P(a, d, 0), P(b, d, 0), P(b, c, 0), P(a, c, 0)], Tint.Shade));
     }
-    void Rim(double u0, double v0, double u1, double v1) => m.Polys.Add(new Poly([P(u0, v0, 0), P(u1, v1, 0), P(u1, v1, .010), P(u0, v0, .010)], Tint.Edge));
+    void Rim(double u0, double v0, double u1, double v1) => m.Polys.Add(new Poly([P(u0, v0, .010), P(u1, v1, .010), P(u1, v1, 0), P(u0, v0, 0)], Tint.Edge));
     for (var i = 0; i < nx; i++) { Rim((i + 1.0) / nx, 0, (double)i / nx, 0); Rim((double)i / nx, 1, (i + 1.0) / nx, 1); }
     for (var j = 0; j < ny; j++) { Rim(0, (double)j / ny, 0, (j + 1.0) / ny); Rim(1, (j + 1.0) / ny, 1, (double)j / ny); }
     return m;
@@ -367,7 +368,7 @@ public sealed class Hoodrick() : Edition("hoodrick") {
     m.Add(Tube([(-.050, .130, .016), (-.056, .084, .058), (-.054, .070, .064)], [.036, .030, .027], Stone, 7), Foot(Ink).Turn(-8).Move(-.056, .042, .078), Tube([(.052, .130, -.010), (.062, .106, -.066), (.064, .100, -.086)], [.036, .030, .026], Stone, 7), Foot(Ink).Tip(58).Turn(8).Move(.064, .092, -.108));
     // A scarf, so that nobody can say that he wasn't dressed.
     m.Add(Dagged(.150, .268, .112, .312, 8, Tint, .012, .30).Tip(7).Move(0, .006, -.030), Cover().Scale(.92).Tip(-13).Roll(8).Move(.002, .494, -.026));
-    return m.Add(Tail((0, .150, -.118), .74, 1));
+    return m.Add(Tail((0, .150, -.110), .74, 1));
   }
 
   // The large one --------------------------------------------------------------------------------------------------------------------------
@@ -443,7 +444,7 @@ public sealed class Hoodrick() : Edition("hoodrick") {
     m.Add(Ball(.076, skin, 13, 9).Scale(1, .96, .94).Move(0, .226, .172), Lathe(10, Rose.Light, .005, (.036, -.020), (.034, .022)).Tip(94).Move(0, .212, .232), Tube(Curve(2, (-.036, .178, .212), (0, .164, .226), (.036, .178, .212)), [.0030], Ink, 4), Hull(Coral, 0, (-.010, .168, .218), (.012, .168, .219), (.004, .146, .232), (.016, .148, .231), (.004, .160, .236)));
     foreach (var s in _sides) {
       m.Add(Ball(.0075, Ink, 6, 4).Scale(.8, 1.3, .5).Move(s * .013, .212, .2550), Eye((s * .036, .250, .232), s * 24, 14, .74), Hull(s > 0 ? Mud : skin, .003, (s * .030, .288, .160), (s * .066, .270, .150), (s * .036, .284, .184), (s * .064, .270, .176), (s * .076, .250, .214), (s * .060, .254, .222), (s * .060, .292, .176)));
-      foreach (var z in (double[])[-.120, .080]) m.Add(Lathe(8, skin, 0, (.026, .062, Walnut), (.027, .068, skin), (.036, .130)).Open().Smooth(false).Move(s * .062, 0, z), Lathe(8, Walnut, .002, (.029, .042), (.026, .066)).Smooth(false).Move(s * .062, 0, z));
+      foreach (var z in (double[])[-.120, .080]) m.Add(Lathe(8, skin, 0, (.026, .062, Walnut), (.027, .068, skin), (.036, .130), (.022, .152)).Smooth(false).Move(s * .062, 0, z), Lathe(8, Walnut, .002, (.029, .042), (.026, .066)).Smooth(false).Move(s * .062, 0, z));
     }
     return m.Add(Tube([.. Enumerable.Range(0, 13).Select(i => { var (sin, cos) = Math.SinCos(i * .95); return new V3(sin * .016, .206 + (cos * .016), -.196 - (i * .0040)); })], [.0085, .0085, .0080, .0075, .0070, .0065, .0060, .0055, .0050, .0045, .0040, .0030, .0010], skin.Shade, 5));
   }
@@ -496,7 +497,8 @@ public sealed class Hoodrick() : Edition("hoodrick") {
     Side(A(1, false), B(1, false), B(1, true), A(1, true), 6, 4, 0);
     Side(B(1, false), B(-1, false), B(-1, true), B(1, true), 4, 4, 0);
     Side(B(-1, false), A(-1, false), A(-1, true), B(-1, true), 6, 4, 0);
-    return m.Add(Twin(Tint, .006, (w1 - .001, y1 - .006, back + lean), (w1 - .001, y1 - .006, front - lean), (w1 * .5, y1 + .026, back + .046), (w1 * .5, y1 + .026, front - .040)));
+    m.Lined(p => new V3(p.X * .93, p.Y, ((p.Z - ((back + front) / 2)) * .96) + ((back + front) / 2)), _ => Tint.Edge, _ => Tint.Shade);
+    return m.Add(Twin(Tint, .006, (w1 + .004, y1 - .010, back + lean - .005), (w1 + .004, y1 - .010, front - lean + .005), (w1 * .5, y1 + .026, back + .046), (w1 * .5, y1 + .026, front - .040)));
   }
 
   private static Mesh Knight() {
@@ -504,11 +506,11 @@ public sealed class Hoodrick() : Edition("hoodrick") {
     var m = Mesh.Of(LongStand(.205, .305), Stag(), Tablecloth(.114, .074, .076, .272, -.180, .136), Mug().Scale(1.25).Turn(120).Tip(-6).Move(-.004, .292, -.134));
     // A lid for the forehead, and on the antlers what else he has found: a ladle and a small pan.
     m.Add(Lid(.040).Scale(1, 1, .7).Tip(-38).Move(0, .454, .194));
-    m.Add(Mesh.Of(Tube((0, .004, 0), (0, -.092, 0), .0050, Oak, 5), Ball(.0225, Oak.Light, 9, 6).Scale(1, 1, .8).Move(0, -.106, .006), Drop(.0160, Walnut, 8, 1, .2).Move(0, -.104, .0230)).Move(-.156, .498, .146), Mesh.Of(Tube((0, .004, 0), (0, -.052, 0), .0052, Iron, 5), Spun(12, Iron, (.028, 0), (.034, .012, Steel), (.029, .013, Iron.Shade), (.026, .004), (0, .004)).Tip(90).Move(0, -.082, 0)).Turn(8).Move(.158, .498, .150));
+    m.Add(Mesh.Of(Tube((0, .004, 0), (0, -.092, 0), .0050, Oak, 5), Ball(.0225, Oak.Light, 9, 6).Scale(1, 1, .8).Move(0, -.106, .006), Drop(.0160, Walnut, 8, 1, .2, back: true).Move(0, -.104, .0230)).Move(-.156, .498, .146), Mesh.Of(Tube((0, .004, 0), (0, -.052, 0), .0052, Iron, 5), Spun(12, Iron, (.028, 0), (.034, .012, Steel), (.029, .013, Iron.Shade), (.026, .004), (0, .004)).Tip(90).Move(0, -.082, 0)).Turn(8).Move(.158, .498, .150));
     m.Add(Perched().Move(0, .306, -.055));
     foreach (var s in _sides) m.Add(Lid(.054).Tip(-90).Roll(s * -50).Move(s * .078, .486, -.052));
     V3 right = (-.164, .392, .058), left = (.112, .378, .062);
-    m.Add(Arm((-.090, .470, -.050), right, .031), Arm((.090, .470, -.050), left, .031), Lance().Tip(22).Roll(5).Move(right));
+    m.Add(Arm((-.090, .470, -.050), right, .028), Arm((.090, .470, -.050), left, .031), Lance().Tip(22).Roll(5).Move(right));
     foreach (var s in _sides) m.Add(Tube(Curve(2, left, (.066 + (s * .034), .360, .140), (s * .032, .376, .240)), [.0042], Walnut, 4));
     return m;
   }
@@ -526,7 +528,7 @@ public sealed class Hoodrick() : Edition("hoodrick") {
     foreach (var z in (double[])[-.205, .205]) m.Add(Block(.232, .030, .026, Walnut, .005).Move(0, .130, z));
     m.Add(Peg(.0150, .206, Walnut, .003, 8).Lift(-.103).Roll(90).Move(0, .372, .020));
     // The ladle comes from an inn where they cooked for eighty.
-    V3 low = (0, .214, .156), high = (0, .474, -.140);
+    V3 low = (0, .214, .156), high = (0, .482, -.152);
     m.Add(Tube(low, high, .0215, Birch, 7, .0165), Mesh.Of(Lathe(12, Birch, .004, (.030, -.030), (.062, -.006), (.080, .034, Birch.Light), (.072, .036, Oak), (.054, .006), (0, -.010))).Tip(-24).Move(0, .496, -.182));
     // Even the pumpkin doesn't want to be recognized.
     var pumpkin = Ball(.070, Pumpkin, 14, 9).Map(p => { var (r, a) = (Math.Sqrt((p.X * p.X) + (p.Z * p.Z)), Math.Atan2(p.X, p.Z)); var k = 1 + (.05 * Math.Cos(a * 7)); return new V3(p.X * k * 1.06, p.Y * .88, p.Z * k * 1.06); });
@@ -553,7 +555,7 @@ public sealed class Hoodrick() : Edition("hoodrick") {
     var m = Units.Sail(w, h, belly, Tint, (_, v) => v < .2, Tint.Light);
     foreach (var (u, v, size, cloth) in patches) {
       double Bulge(double vv) => belly * (1 - (u * u * .85)) * Math.Sin(Math.PI * ((vv * .86) + .07));
-      var patch = Layer([(-size * .5, -size * .46), (size * .46, -size * .5), (size * .5, size * .48), (-size * .44, size * .5)], .0050, cloth, 0);
+      var patch = Layer([(-size * .5, -size * .46), (size * .46, -size * .5), (size * .5, size * .48), (-size * .44, size * .5)], .0050, cloth, 0, back: true);
       foreach (var s in _sides) for (var i = -1; i <= 1; i++) patch.Add(Block(.0040, size * .26, .0030, Walnut, 0).Move(i * size * .30, s * size * .48, .0060), Block(size * .26, .0040, .0030, Walnut, 0).Move(s * size * .47, i * size * .30, .0060));
       m.Add(patch.Tip((Bulge(v + .1) - Bulge(v - .1)) / (.2 * h) * 57).Turn(u * belly * 640).Move(u * w * .5 * (1 - (.12 * v)), (v * h) - (.035 * h * (1 - v) * (1 - (u * u))), Bulge(v) + .0020).Wind(_ => .20));
     }
@@ -564,7 +566,7 @@ public sealed class Hoodrick() : Edition("hoodrick") {
     // There was a house behind this door. Now they have a draught, and we have a ship.
     var m = new Mesh();
     foreach (var x in (double[])[-.138, .138]) foreach (var z in (double[])[-.150, .150]) m.Add(Barrel(.062, .190).Lift(-.095).Tip(90).Move(x, .000, z));
-    foreach (var z in (double[])[-.196, -.100, .100, .196]) foreach (var x in (double[])[-.138, .138]) m.Add(Lathe(9, Straw, 0, (.0605, -.008), (.0665, -.005), (.0665, .005), (.0605, .008)).Open().Smooth(false).Tip(90).Move(x, .000, z));
+    foreach (var z in (double[])[-.196, -.100, .100, .196]) foreach (var x in (double[])[-.138, .138]) m.Add(Lathe(9, Straw, 0, (.0550, -.008), (.0665, -.005), (.0665, .005), (.0550, .008)).Open().Smooth(false).Tip(90).Move(x, .000, z));
     for (var i = 0; i < 5; i++) m.Add(Block(.069, .024, .500, i % 2 == 0 ? Oak : Oak.Light, .005).Move((i - 2) * .072, .078, 0));
     foreach (var z in (double[])[-.170, .170]) m.Add(Block(.330, .008, .034, Iron, .002).Move(.010, .094, z), Lathe(8, Iron, .002, (.022, 0), (.020, .010)).Smooth(false).Move(.166, .090, z));
     foreach (var z in (double[])[-.170, .170]) for (var i = 0; i < 3; i++) m.Add(Drop(.0080, Iron.Light, 6, 1, .6).Tip(-90).Move(-.110 + (i * .092), .098, z));
@@ -573,8 +575,12 @@ public sealed class Hoodrick() : Edition("hoodrick") {
     m.Add(Units.Mast(.500).Move(.030, .086, -.168), Units.Yard(.42).Move(.030, .566, -.156));
     // Somebody's shirt. He must be enormous, and rather cold.
     var shirt = Mesh.Of(Plate([(-.118, 0), (.118, 0), (.110, .176), (.176, .124), (.208, .166), (.128, .282), (.046, .296), (0, .268), (-.046, .296), (-.128, .282), (-.208, .166), (-.176, .124), (-.110, .176)], .014, Tint, .004), Plate([(-.056, .300), (0, .262), (.056, .300), (.040, .306), (0, .282), (-.040, .306)], .022, Cream, .002));
-    foreach (var s in _sides) shirt.Add(Plate([(s * .176, .124), (s * .208, .166), (s * .197, .182), (s * .163, .140)], .019, Cream, .001), Plate([(s * .040, .004), (s * .062, .004), (s * .060, .270), (s * .040, .284)], .0165, Tint.Light, 0));
-    for (var i = 0; i < 4; i++) shirt.Add(Mesh.Of(Drop(.0085, Cream, 7, 1, .5)).Move(0, .036 + (i * .062), .0070));
+    foreach (var s in _sides) shirt.Add(Plate([(s * .1778, .1226), (s * .2098, .1646), (s * .199, .184), (s * .163, .140)], .0205, Cream, .001), Plate([(s * .040, .004), (s * .062, .004), (s * .060, .270), (s * .040, .284)], .0165, Tint.Light, 0));
+    for (var i = 0; i < 4; i++) {
+      // The cloth only bends where it has a corner. The buttons lie on it, and not where it would be if it were softer.
+      double y = .036 + (i * .062), lies = y < .176 ? y / .176 * .0327 : .0327 - ((y - .176) / .092 * .0215);
+      shirt.Add(Drop(.0085, Cream, 7, 1, .5).Move(0, y, .0070 + lies - (.034 * Math.Sin(Math.PI * y / .30))));
+    }
     shirt.Add(Plate([(.074, .040), (.108, .044), (.104, .082), (.070, .078)], .0185, Straw, 0));
     m.Add(shirt.Map(p => p + new V3(0, 0, .034 * Math.Sin(Math.PI * Math.Clamp(p.Y / .30, 0, 1)))).Move(.030, .268, -.144).Wind(p => Math.Clamp((.56 - p.Y) * .7, 0, .25)));
     foreach (var x in (double[])[-.130, -.052, .052, .130]) m.Add(Block(.010, .034, .024, Birch.Light, .002).Move(.030 + x, .560, -.150));
@@ -603,7 +609,7 @@ public sealed class Hoodrick() : Edition("hoodrick") {
     var cloth = Mesh.Of(Plate([(.018, .006), (.292, .056), (.020, .470)], .016, Tint, .004));
     foreach (var (x, y) in ((double, double)[])[(.060, .060), (.130, .076), (.192, .082), (.052, .140), (.120, .158), (.056, .222), (.108, .240), (.050, .304), (.048, .374), (.186, .160)]) cloth.Add(Plate(Circle(.0165, 8), .0215, Cream, 0).Move(x, y, 0));
     cloth.Add(Hull(Tint.Light, .003, (.276, .046, -.010), (.296, .066, -.010), (.276, .046, .010), (.296, .066, .010), (.328, .034, 0), (.314, .020, 0)), Hull(Tint, .003, (.280, .056, -.012), (.300, .060, -.012), (.280, .056, .012), (.300, .060, .012), (.322, .096, 0), (.306, .100, 0)));
-    m.Add(cloth.Turn(62).Move(0, .176, -.106).Wind(_ => .18), Tube((0, .186, -.106), (.134, .232, -.352), .0085, Walnut, 6), Pennant(.15, .07).Turn(35).Move(0, .628, -.106));
+    m.Add(cloth.Turn(62).Move(0, .176, -.106).Wind(_ => .18), Tube((0, .186, -.106), (.1315, .232, -.3532), .0105, Walnut, 6), Pennant(.15, .07).Turn(35).Move(0, .628, -.106));
     // His own bath brush.
     V3 left = (.176, .226, .070);
     m.Add(Mate(Mirrored(_steer), left, .62).Move(0, .082, -.010));
@@ -616,7 +622,7 @@ public sealed class Hoodrick() : Edition("hoodrick") {
     var gate = Mesh.Of(Plate([(-.142, -.096), (.142, -.096), (.142, .110), (.100, .170), (0, .196), (-.100, .170), (-.142, .110)], .034, Stone, .007), Plate([(-.108, -.076), (.108, -.076), (.108, .100), (.074, .142), (0, .160), (-.074, .142), (-.108, .100)], .046, Walnut, .003));
     for (var i = 0; i < 4; i++) gate.Add(Block(.004, .180, .050, Ink, 0).Move((i - 1.5) * .053, .034, 0));
     foreach (var y in (double[])[-.046, .088]) {
-      gate.Add(Block(.216, .020, .052, Iron, .002).Move(0, y, 0));
+      gate.Add(Block(.219, .020, .052, Iron, .002).Move(0, y, 0));
       for (var i = 0; i < 4; i++) gate.Add(Drop(.0090, Iron.Light, 6, 1, .7).Move((i - 1.5) * .053, y, .0255));
     }
     foreach (var x in (double[])[-.120, 0, .120]) gate.Add(Box(.054, .048, .050, Stone, .006).Move(x, x == 0 ? .188 : .152, 0));
@@ -631,7 +637,7 @@ public sealed class Hoodrick() : Edition("hoodrick") {
       m.Add(Tube(from, to, .0080, Birch, 6));
       var tool = ((i * 2) + (s > 0 ? 1 : 0)) switch {
         0 or 5 => Spun(8, Tint, (.012, -.010), (.028, .010), (.030, .018, Straw), (.042, .066, Straw.Shade), (0, .066)).Smooth(false).Scale(1, 1, .6),
-        1 or 4 => Mesh.Of(Ball(.031, Birch.Light, 9, 6).Scale(1, 1.32, .42).Lift(.030), Drop(.021, Oak, 8, 1, .1).Scale(1, 1.3, 1).Move(0, .030, .0120)),
+        1 or 4 => Mesh.Of(Ball(.031, Birch.Light, 9, 6).Scale(1, 1.32, .42).Lift(.030), Drop(.021, Oak, 8, 1, .1, back: true).Scale(1, 1.3, 1).Move(0, .030, .0120)),
         _ => Mesh.Of(Plate([(-.024, 0), (.024, 0), (.030, .062), (0, .078), (-.030, .062)], .012, Iron, .003)),
       };
       m.Add(tool.Turn(s * 70).Aim(way).Move(to));
@@ -679,12 +685,12 @@ public sealed class Hoodrick() : Edition("hoodrick") {
       foreach (var z in (double[])[-.186, .186]) coach.Add(Lathe(8, Gold, .002, (.016, 0), (.010, .014), (.018, .026), (.010, .042), (0, .058)).Move(s * .150, .254, z));
       // Four wheels. They go around by themselves in this current, and that's how it moves.
       foreach (var z in (double[])[-.200, .180]) {
-        var wheel = Mesh.Of(Lathe(16, Gold, 0, (.082, -.012), (.104, -.012, Gold.Shade), (.104, .012, Gold), (.082, .012), (.082, -.0119)).Open().Smooth(false), Lathe(9, Gold, .002, (.024, -.018), (.024, .018), (.012, .028)).Smooth(false));
+        var wheel = Mesh.Of(Lathe(16, Gold, 0, (.082, -.012), (.104, -.012, Gold.Shade), (.104, .012, Gold), (.082, .012), (.082, -.012)).Open().Smooth(false), Lathe(9, Gold, .002, (.024, -.018), (.024, .018), (.012, .028)).Smooth(false));
         for (var i = 0; i < 4; i++) wheel.Add(Block(.170, .012, .014, Gold.Light, 0).Turn(i * 45));
         for (var i = 0; i < 8; i++) wheel.Add(Block(.030, .030, .044, Birch, 0).Move(.106, 0, 0).Turn((i * 45) + 22.5));
         m.Add(wheel.Roll(s * -90).Move(s * .214, .060, z));
       }
-      coach.Add(Block(.016, .022, .016, Iron, 0).Move(s * .112, .150, .196), Lathe(6, GlowFire, 0, (.015, 0), (.019, .034)).Smooth(false).Move(s * .112, .160, .206), Lathe(6, Iron, 0, (.024, .032), (.008, .050), (0, .052)).Smooth(false).Move(s * .112, .160, .206));
+      coach.Add(Block(.016, .022, .026, Iron, 0).Move(s * .112, .150, .191), Lathe(6, GlowFire, 0, (.015, 0), (.019, .034)).Smooth(false).Move(s * .112, .160, .206), Lathe(6, Iron, 0, (.024, .032), (.008, .050), (0, .052)).Smooth(false).Move(s * .112, .160, .206));
     }
     coach.Add(Block(.150, .070, .012, Tint, .003).Move(0, .066, .162).Tip(0), Block(.084, .056, .016, Gold, .002).Move(0, .176, .1830), Block(.066, .040, .020, GlowWindow, 0).Move(0, .176, .1830));
     m.Add(coach.Move(0, .128, -.020));
@@ -709,7 +715,7 @@ public sealed class Hoodrick() : Edition("hoodrick") {
       V3 hand = (s * .178, .124, .050);
       m.Add(Lathe(9, Ink.Shade, 0, (.032, 0), (.032, .010)).Roll(s * -78).Move(s * .112, .076, .010), Tube([(s * .108, .076, .010), (s * .146, .100, .030), V3.Lerp((s * .146, .100, .030), hand, .84)], [.028, .026, .024], Stone, 7), Paw(hand, Ink, .026));
       // Soup spoons, for a very calm sea.
-      m.Add(Mesh.Of(Tube((0, .090, 0), (0, -.150, 0), .0082, Birch, 6), Ball(.034, Birch.Light, 9, 6).Scale(1, 1.36, .46).Lift(-.184), Drop(.024, Oak, 8, 1, .12).Scale(1, 1.3, 1).Move(0, -.184, .0145)).Turn(s * 40).Roll(s * 50).Tip(8).Move(hand));
+      m.Add(Mesh.Of(Tube((0, .090, 0), (0, -.150, 0), .0082, Birch, 6), Ball(.034, Birch.Light, 9, 6).Scale(1, 1.36, .46).Lift(-.184), Drop(.024, Oak, 8, 1, .12, back: true).Scale(1, 1.3, 1).Move(0, -.184, .0145)).Turn(s * 40).Roll(s * 50).Tip(8).Move(hand));
     }
     return m;
   }
@@ -724,7 +730,7 @@ public sealed class Hoodrick() : Edition("hoodrick") {
     m.Add(Pin(Hull(Cream.Light, .007, (-.046, .020, -.02), (.046, .020, -.02), (-.040, -.036, -.02), (.040, -.036, -.02), (-.013, .008, .078), (.013, .008, .078), (-.012, -.014, .072), (.012, -.014, .072)), 0, -14, R), Pin(Hull(fur, .004, (-.030, .026, -.02), (.030, .026, -.02), (-.012, .010, .070), (.012, .010, .070), (0, .022, .02)), 0, -13, R + .002), Pin(Ball(.0140, Ink, 8, 6), 0, -11, R + .078), Peepers(23, 6, R, .84));
     foreach (var s in _sides) m.Add(Hull(fur, .005, (s * .052, .222, .012), (s * .116, .182, .000), (s * .056, .224, -.026), (s * .112, .186, -.036), (s * .112, .318, -.020)), Hull(Ink, 0, (s * .064, .230, .012), (s * .106, .204, .006), (s * .108, .296, -.010), (s * .085, .220, -.004)));
     // Wide, black, and pushed back so that one sees who it is that one can't recognize.
-    m.Add(Mesh.Of(Lathe(16, Ink, .003, (.188, .000), (.196, .006), (.110, .010), (.104, .070), (.090, .092), (0, .094)).Map(p => { var r = Math.Sqrt((p.X * p.X) + (p.Z * p.Z)); return r < .12 ? p : p + new V3(0, .034 * Math.Pow(Math.Abs(p.X) / .19, 2), 0); }), Spun(14, Tint, (.108, .012), (.114, .016), (.111, .034), (.104, .036)).Open(), Plume(.230).Tip(-56).Turn(20).Move(.104, .030, -.010)).Tip(-34).Move(0, .216, -.066));
+    m.Add(Mesh.Of(Lathe(16, Ink, .003, (.108, -.002), (.188, .000), (.196, .006), (.110, .010), (.104, .070), (.090, .092), (0, .094)).Map(p => { var r = Math.Sqrt((p.X * p.X) + (p.Z * p.Z)); return r < .12 ? p : p + new V3(0, .034 * Math.Pow(Math.Abs(p.X) / .19, 2), 0); }), Spun(14, Tint, (.108, .012), (.114, .016), (.111, .034), (.104, .036)).Open(), Plume(.230).Tip(-56).Turn(20).Move(.104, .030, -.010)).Tip(-34).Move(0, .216, -.066));
     return m;
   }
 
@@ -742,9 +748,9 @@ public sealed class Hoodrick() : Edition("hoodrick") {
     m.Add(Tube(Curve(3, (0, .200, -.344), (0, .280, -.378), (0, .312, -.340), (0, .280, -.318)), [.020, .019, .018, .016, .014, .012, .010, .008, .006, .002], Ink, 6));
     m.Add(Units.Mast(.62, .016).Move(0, .06, -.150), Units.Yard(.38).Move(0, .626, -.138), Units.Sail(.36, .340, .050, Ink).Move(0, .282, -.130), Pennant(.16, .08).Move(.006, .676, -.150));
     // The only honest portrait of him.
-    var mask = Layer([(0, .020), (.040, .040), (.088, .052), (.134, .078), (.122, .030), (.106, -.018), (.070, -.040), (.030, -.030), (0, -.004), (-.030, -.030), (-.070, -.040), (-.106, -.018), (-.122, .030), (-.134, .078), (-.088, .052), (-.040, .040)], .005, Tint, 0).Refine(.05);
+    var mask = Layer([(0, .020), (.040, .040), (.088, .052), (.134, .078), (.122, .030), (.106, -.018), (.070, -.040), (.030, -.030), (0, -.004), (-.030, -.030), (-.070, -.040), (-.106, -.018), (-.122, .030), (-.134, .078), (-.088, .052), (-.040, .040)], .005, Tint, 0, back: true).Refine(.05);
     foreach (var s in _sides) mask.Add(Layer([(s * .030, .002), (s * .056, .022), (s * .088, .020), (s * .078, -.008), (s * .050, -.014)], .008, Cream.Light, 0), Layer(Circle(.0085, 7), .0095, Ink, 0).Move(s * .060, .004, 0));
-    m.Add(mask.Map(p => p + new V3(0, 0, .050 * (1 - (Math.Pow(p.X / .18, 2) * .85)))).Move(0, .506, -.1285).Wind(_ => .2));
+    m.Add(mask.Move(0, .224, .0015).OnSail(.36, .340, .050).Move(0, .282, -.130));
     foreach (var x in (double[])[-.130, -.050, .034, .118]) m.Add(Hull(Ink, .002, (x - .034, .288, -.106), (x + .034, .288, -.106), (x, .226, -.112), (x - .03, .292, -.120), (x + .03, .292, -.120)));
     m.Add(Magpie(1.05).Turn(30).Move(-.134, .636, -.138));
     // The captain's cape is as black as everything else, and has the only warm lining on board.
@@ -804,10 +810,10 @@ public sealed class Hoodrick() : Edition("hoodrick") {
     m.Add(Lathe(staves, Oak, 0, (.080, .008), (.096, .060), (.100, .092), (.094, .140), (.086, .164, Oak.Edge), (.078, .165, Ink), (.074, .140, Ink), (0, .140, Ink)).Smooth(false).Repaint((c, n, p) => p.Ramp == Oak.Ramp && Math.Abs(n.Y) < .6 && (int)Math.Floor((Math.Atan2(c.X, c.Z) / Math.Tau * staves) + staves) % 2 == 0 ? Oak.Light : p));
     foreach (var (r, y) in ((double, double)[])[(.0905, .030), (.0975, .138)]) m.Add(Lathe(staves, Iron, 0, (r - .006, y - .008), (r + .002, y - .007), (r + .002, y + .007), (r - .006, y + .008)).Open().Smooth(false));
     // The roof is a lid, and it's never quite closed.
-    m.Add(Mesh.Of(Dagged(.124, -.006, .076, .040, 9, Tint, .008, .40), Spun(18, Tint, (.088, .034), (.040, .068), (.012, .084, Straw), (.015, .094), (0, .098)).Smooth(false), Lathe(12, Walnut, 0, (.098, .000), (.098, .006)).Smooth(false)).Tip(-13).Turn(45).Move(0, .196, 0));
+    m.Add(Mesh.Of(Dagged(.124, -.006, .076, .040, 9, Tint, .008, .40), Spun(18, Tint, (.088, .034), (.040, .068), (.012, .084, Straw), (.015, .094), (0, .098)).Smooth(false), Lathe(12, Walnut, 0, (.098, .000), (.098, .006)).Smooth(false)).Tip(-13).Turn(45).Move(0, .1885, 0));
     foreach (var s in _sides) m.Add(Ball(.0125, Snow, 8, 5).Scale(1, 1.2, .6).Move(s * .021, .1745, .0760).Turn(45), Ball(.0078, Ink, 7, 4).Scale(1, 1.3, .6).Move(s * .020, .1745, .0830).Turn(45), Ball(.0110, Ink, 7, 5).Move(s * .044, .1660, .0790).Turn(45));
     m.Add(Cities.Arch(.044, .080, Mud, Walnut).Move(0, .008, .0930), Lathe(8, GlowWindow, 0, (.0085, 0), (.0085, .0140)).Tip(90).Move(0, .064, .0920), Lathe(8, Iron, .001, (.0225, 0), (.0225, .008)).Tip(90).Turn(90).Move(.0935, .088, 0), Lathe(8, GlowWindow, 0, (.0170, 0), (.0170, .0105)).Tip(90).Turn(90).Move(.0935, .088, 0));
     // The tap still works.
-    return m.Add(Tube([(.086, .040, .052), (.108, .044, .064)], [.0060], Brass, 6), Tube((.105, .044, .062), (.105, .030, .062), .0050, Brass, 5), Block(.016, .005, .005, Brass, 0).Turn(-60).Move(.101, .056, .060), Tail((0, .172, -.074), .34));
+    return m.Add(Tube([(.072, .038, .044), (.108, .044, .064)], [.0060], Brass, 6), Tube((.105, .044, .062), (.105, .030, .062), .0050, Brass, 5), Block(.016, .005, .005, Brass, 0).Turn(-60).Move(.101, .0505, .060), Tail((0, .172, -.074), .34));
   }
 }

@@ -93,7 +93,7 @@ public sealed class Quetzali() : Edition("quetzali") {
     for (var i = 0; i < (path.Length - 1) * 8; i++) if (i / 8 % 2 == 1) m.Polys[i].P = stripe;
     if (!fan) return m;
     var way = path[^1] - path[^2];
-    for (var i = -1; i <= 1; i++) m.Add(Quill(.044, .100 - (Math.Abs(i) * .014), i == 0 ? Gold : Tint.Light).Turn(90).Tip(i * 26).Aim(way).Move(path[^1] - (way.Unit * .012)));
+    for (var i = -1; i <= 1; i++) m.Add(Quill(.044, .100 - (Math.Abs(i) * .014), i == 0 ? Gold : Tint.Light, i == 0 ? .0165 : .014).Turn(90).Tip(i * 26).Aim(way).Move(path[^1] - (way.Unit * .012)));
     return m;
   }
 
@@ -103,7 +103,7 @@ public sealed class Quetzali() : Edition("quetzali") {
     var m = Lathe(14, c, .005, (.064, .100, c.Shade), (.110, .134, c), (.124, .190), (.116, .250), (.101, .310), (neck ? .078 : .072, .358), neck ? (.058, .394) : (0, .372)).Front(Cream, 30, .10, .37);
     m.Repaint((p, _, paint) => paint.Ramp == Cream.Ramp && paint.Step == 1 && p.Y is (> .19 and < .25) or (> .31 and < .358) ? Cream.Light : paint);
     // The collar that everybody gets for not having died out.
-    if (neck) m.Add(Spun(14, Gold.Shade, (.108, .294), (.120, .296, Gold.Edge), (.121, .303, Gold), (.112, .324, Mint), (.102, .342, Gold), (.088, .360, Gold.Edge), (.080, .366)).Open());
+    if (neck) m.Add(Spun(14, Gold.Shade, (.108, .294), (.120, .296, Gold.Edge), (.121, .303, Gold), (.112, .324, Mint), (.102, .342, Gold), (.088, .360, Gold.Edge), (.080, .366), (.064, .370)).Open());
     m.Add(Spun(14, Mud, (.118, .172), (.128, .177), (.128, .194), (.120, .198)).Open());
     m.Add(Mesh.Of(Plate([(-.034, 0), (.034, 0), (.040, -.092), (0, -.112), (-.040, -.092)], .012, Sand, .004),
       Plate([(-.027, -.084), (.027, -.084), (.027, -.070), (.018, -.070), (.018, -.056), (.009, -.056), (.009, -.042), (-.009, -.042), (-.009, -.056), (-.018, -.056), (-.018, -.070), (-.027, -.070)], .016, Tint, 0)).Tip(-3).Move(0, .186, .131));
@@ -152,7 +152,7 @@ public sealed class Quetzali() : Edition("quetzali") {
 
   private static Mesh Warrior() {
     V3 right = (-.190, .236, .102), left = (.166, .232, .116);
-    return Mesh.Of(Stand(), Body(), Arms(right, left), Macuahuitl().Tip(-6).Roll(15).Move(right), Chimalli().Turn(16).Move(left + new V3(.020, .006, .036)));
+    return Mesh.Of(Stand(), Body(), Arms(right, left), Macuahuitl().Tip(-6).Roll(15).Move(right), Chimalli().Turn(16).Move(left + new V3(.019, .006, .032)));
   }
 
   /// <summary>One of the quiet ones: bill, big eyes, and a horn on the back of the head that can be heard in the next valley.</summary>
@@ -250,7 +250,7 @@ public sealed class Quetzali() : Edition("quetzali") {
     // Feathers around the shoulders, because it's cold where the future comes from.
     for (var i = 0; i < 14; i++) m.Add(Quill(.056, .112, (i % 3) switch { 0 => Gold, 1 => Tint, _ => Tint.Light }, .012).Tip(143).Move(0, .378, .070).Turn((i + .5) * 360.0 / 14));
     foreach (var (shoulder, hand) in ((V3, V3)[])[((-.092, .318, 0), right), ((.092, .318, 0), left)]) m.Add(Tube([shoulder, V3.Lerp(shoulder, hand, .45) + new V3(0, .004, 0), V3.Lerp(shoulder, hand, .88)], [.036, .042, .056], Cream.Shade, 9), Cuff(shoulder, hand, .86, .0590, Tint, .016), Ball(.034, Tint.Light, 9, 6).Move(hand));
-    m.Add(Mesh.Of(Staff(.60, .22), Lathe(8, Gold, .003, (.022, 0), (.026, .018), (.016, .026)).Lift(.366), Ammonite(.062).Lift(.446), Ball(.0165, GlowPearl, 8, 5).Move(0, .446, .010), Ball(.0165, GlowPearl, 8, 5).Move(0, .446, -.010), Quill(.036, .080, Tint).Roll(150).Move(-.018, .372, .014), Quill(.036, .080, Gold).Roll(-150).Move(.018, .372, .014)).Move(right));
+    m.Add(Mesh.Of(Staff(.60, .22), Lathe(8, Gold, .003, (.022, 0), (.026, .018), (.016, .026)).Lift(.366), Ammonite(.062).Lift(.436), Ball(.0165, GlowPearl, 8, 5).Move(0, .436, .010), Ball(.0165, GlowPearl, 8, 5).Move(0, .436, -.010), Quill(.036, .080, Tint).Roll(150).Move(-.018, .372, .014), Quill(.036, .080, Gold).Roll(-150).Move(.018, .372, .014)).Move(right));
     // Something small has stopped above his hand. He knows. He has always known.
     V3 star = left + new V3(.012, .118, .010);
     m.Add(Peg(.0045, .100, Birch, 0, 5).Move(left + new V3(.012, .020, .010)), Rock(.036, .034, .036, 18, 7, Basalt, .003).Move(star));
@@ -342,7 +342,7 @@ public sealed class Quetzali() : Edition("quetzali") {
     m.Add(Twin(Tint, .010, (.110, .330, -.070), (.116, .360, .110), (.112, .500, .120), (.096, .560, -.040), (.086, .600, .080)));
     m.Add(Twin(Tint, .010, (.086, .530, -.040), (.080, .540, .096), (.074, .700, -.040), (.070, .700, .070)));
     m.Add(Twin(Cream, .010, (.076, .260, .080), (.084, .400, .130), (.070, .540, .124), (.050, .660, .086), (.060, .262, .030), (.040, .660, .030)));
-    for (var i = 0; i < 6; i++) m.Add(Block(.150 - (Math.Abs(i - 2.5) * .014), .007, .010, Birch, .002).Tip(-6).Move(0, .310 + (i * .052), .1185 + (i < 3 ? i * .0055 : (.0165 - ((i - 3) * .0085)))));
+    foreach (var (z, i) in ((double[])[.1010, .1190, .1305, .1310, .1275, .1180]).Select((z, i) => (z, i))) m.Add(Block(.150 - (Math.Abs(i - 2.5) * .014), .007, .010, Birch, .002).Tip(-6).Move(0, .310 + (i * .052), z));
     m.Soften();
     V3[] tail = [(0, .350, -.150), (.010, .285, -.225), (.050, .225, -.290), (.120, .180, -.320), (.195, .160, -.300), (.250, .160, -.250)];
     m.Add(Tail(tail, [.108, .086, .066, .048, .032, .012], Tint, Tint));
@@ -358,9 +358,9 @@ public sealed class Quetzali() : Edition("quetzali") {
       V3 hand = (s * .102, .404, .206);
       m.Add(Tube([(s * .100, .470, .090), (s * .128, .424, .140), hand], [.030, .025, .021], Tint, 7), Ball(.024, Tint.Light, 8, 6).Move(hand), Quill(.034, .062, Gold, .010).Turn(90 - (s * 16)).Tip(200).Move(s * .128, .418, .132), Torus(.040, .012, Gold, 10, 5).Scale(.95, 1.2, 1.1).Move(s * .124, .118, -.050));
     }
-    m.Add(Macuahuitl(.230).Scale(.66).Tip(8).Roll(8).Move(-.104, .408, .214), Chimalli().Scale(.47).Turn(8).Move(.108, .404, .236));
+    m.Add(Macuahuitl(.230).Scale(.66).Tip(8).Roll(8).Move(-.104, .408, .214), Chimalli().Scale(.47).Turn(8).Move(.108, .404, .227));
     for (var i = -3; i <= 3; i++) m.Add(Plate(Petal(.060, .200 - (Math.Abs(i) * .018), .62), .018, i % 2 == 0 ? Tint.Light : Math.Abs(i) == 1 ? Gold : Cream, .006).Roll(i * -23).Tip(-24).Move(i * .012, .842 - (Math.Abs(i) * .008), -.040));
-    m.Add(Twin(Gold, .006, (.100, .816, -.050), (.100, .846, -.056), (.076, .856, .016), (.074, .878, -.004)), Hull(Mint, .003, (0, .888, .010), (.018, .868, .018), (-.018, .868, .018), (0, .850, .022), (0, .868, .030)));
+    m.Add(Twin(Gold, .006, (.100, .816, -.050), (.100, .846, -.056), (.076, .856, .016), (.074, .878, -.004)), Hull(Mint, .003, (0, .888, -.002), (.018, .868, .006), (-.018, .868, .006), (0, .850, .010), (0, .868, .020)));
     return m.Add(RexHead().Soften().Move(0, .690, .026));
   }
 
@@ -510,8 +510,9 @@ public sealed class Quetzali() : Edition("quetzali") {
   /// <summary>Square, with a sun of feathers on it.</summary>
   private static Mesh Sail(double w, double h, double belly, double sun = 1) {
     var m = Units.Sail(w, h, belly, Tint, (_, v) => v is < .16 or > .86);
-    for (var i = -2; i <= 2; i++) m.Add(Quill(.046 * sun, .100 * sun, i % 2 == 0 ? Gold : Cream, .012).Move(0, .020 * sun, 0).Roll(i * -34).Move(0, (h * .44) - (.012 * sun), belly + .004));
-    return m.Add(Lathe(9, Gold, .002, (.028 * sun, 0), (.022 * sun, .010)).Tip(90).Move(0, (h * .44) - (.012 * sun), belly + .004));
+    var rays = Lathe(9, Gold, .002, (.028 * sun, 0), (.022 * sun, .010)).Tip(90);
+    for (var i = -2; i <= 2; i++) rays.Add(Quill(.046 * sun, .100 * sun, i % 2 == 0 ? Gold : Cream, i % 2 == 0 ? .0135 : .012).Move(0, .020 * sun, 0).Roll(i * -34));
+    return m.Add(rays.Move(0, (h * .44) - (.012 * sun), .003).OnSail(w, h, belly));
   }
 
   /// <summary>An egg that isn't going to say anything yet.</summary>
@@ -523,7 +524,7 @@ public sealed class Quetzali() : Edition("quetzali") {
     var dice = new Dice(seed);
     for (var i = 0; i < twigs; i++) {
       var (a, t, l) = (dice.Range(0, 360), dice.Range(.10, 1.08), dice.Range(.22, .38) * r);
-      m.Add(Hull(((Paint[])[Oak, Walnut, Birch, Mud.Light])[i % 4], 0, (-l, 0, 0), (l, 0, -.004), (0, .0065, .009), (0, -.0060, .008), (0, 0, -.004)).Tip(dice.Jitter(30)).Roll(dice.Jitter(18)).Move(0, t * h, r * (t < .45 ? .70 + (t * .667) : 1.00 - ((t - .45) * .16))).Turn(a));
+      m.Add(Hull(((Paint[])[Oak, Walnut, Birch, Mud.Light])[i % 4], 0, (-l, 0, 0), (l, 0, -.004), (0, .0065, .009), (0, -.0060, .008), (0, 0, -.004)).Tip(dice.Jitter(30)).Roll(dice.Jitter(18)).Move(0, Math.Min(t, 1) * h, r * (t < .45 ? .70 + (t * .667) : 1.00 - ((t - .45) * .16))).Turn(a));
     }
     return m;
   }
@@ -565,10 +566,10 @@ public sealed class Quetzali() : Edition("quetzali") {
     // Nobody had to explain to him what the front end is for.
     Paint skin = Slate, belly = Cream;
     var m = Mesh.Of(Twin(skin, .016, (.070, .000, -.180), (.052, .096, -.170), (.112, .000, .000), (.086, .122, .000), (.032, .140, .010), (.082, .000, .160), (.062, .110, .150), (.040, .010, .260), (.032, .080, .244)), Twin(belly, .012, (.096, .006, .000), (.060, .002, -.170), (.070, .004, .160), (.050, -.054, .000), (.030, -.036, -.150), (.036, -.036, .150), (.030, .006, .250)));
-    m.Add(Tube([(0, .046, -.150), (0, .042, -.250), (0, .060, -.330)], [.070, .042, .020], skin, 8).Smooth(false), Plate([(-.010, .040), (.030, .020), (.116, .150), (.060, .120), (.026, .080), (.060, -.030), (.110, -.062), (.040, -.020)], .022, skin.Shade, .006).Turn(90).Move(0, .010, -.310));
+    m.Add(Tube([(0, .046, -.150), (0, .042, -.250), (0, .060, -.330)], [.070, .042, .020], skin, 8).Smooth(false), Plate([(-.010, .040), (.034, -.034), (.110, -.062), (.060, -.030), (.030, .020), (.116, .150), (.060, .120), (.026, .080)], .022, skin.Shade, .006).Turn(90).Move(0, .010, -.310));
     // The beak, with a shoe of bronze.
     m.Add(Twin(skin, .008, (.036, .034, .230), (.030, .070, .226), (.017, .034, .380), (.013, .054, .376)), Twin(belly, .006, (.032, .012, .220), (.034, .030, .226), (.014, .014, .370), (.016, .030, .376)), Lathe(8, Brass, .003, (.026, 0), (.024, .034), (.015, .070), (0, .108)).Smooth(false).Tip(90).Move(0, .035, .362), Teeth((.031, .036, .252), (.019, .036, .356), 6, .018));
-    m.Add(SideEyes((.0720, .070, .196), 74, 6, 1.0));
+    m.Add(SideEyes((.0565, .070, .196), 69, 6, 1.0));
     foreach (var s in _sides) {
       m.Add(Flipper(.150, .090, skin).Turn(26).Roll(-18).Move(.094, .030, .110).Scale(s, 1, 1));
       for (var i = 0; i < 3; i++) {
@@ -599,12 +600,12 @@ public sealed class Quetzali() : Edition("quetzali") {
     foreach (var (a, h) in ((double, double)[])[(20, .070), (110, .050), (200, .062), (300, .056)]) m.Add(Hull(GlowLava, 0, (-.010, .158, .048), (.010, .158, .048), (0, .162, .036), (-.012, .150 - (h * .6), .064 + (h * .20)), (.010, .150 - h, .066 + (h * .30))).Turn(a).Tip(30).Move(0, .160, .074));
     m.Add(Rock(.036, .036, .036, 14, 9, GlowFire, .003).Tip(30).Move(0, .312, .162));
     foreach (var (x, y, z) in ((double, double, double)[])[(-.100, .160, -.060), (-.050, .172, -.080), (-.084, .160, -.122), (-.078, .204, -.088)]) m.Add(Rock(.027, .026, .027, 12, (int)(x * 1000), Basalt, .002).Move(x, y, z));
-    m.Add(Mast(.46, .017).Move(0, .14, -.205), Units.Yard(.34).Move(0, .572, -.192), Sail(.32, .250, .056, .9).Move(0, .320, -.184), Pennant(.15, .075).Move(.006, .618, -.205));
-    return m.Add(Mate(_steer with { X = -.104 }, _steer, .62).Move(.082, .140, -.090));
+    m.Add(Mast(.55, .017).Move(0, .05, -.244), Units.Yard(.34).Move(0, .572, -.231), Sail(.32, .250, .036, .9).Move(0, .320, -.224), Pennant(.15, .075).Move(.006, .618, -.244));
+    return m.Add(Mate(_steer with { X = -.104 }, _steer, .62).Move(.086, .140, -.056));
   }
 
   /// <summary>A step of a pyramid, with a painted border.</summary>
-  private static Mesh Step(double w, double d, double h, Paint stone) => Mesh.Of(Box(w, h, d, stone, .006, w * .94, d * .94), Box(w * .965, h * .20, d * .965, Tint, .003).Lift(h * .80));
+  private static Mesh Step(double w, double d, double h, Paint stone) => Mesh.Of(Box(w, h, d, stone, .006, w * .94, d * .94), Box(w * .965, h * .20, d * .965, Tint, .003).Lift((h * .80) - .002));
 
   private static Mesh Juggernaut() {
     // Forty tons, a temple, two sails. He has only been told about the temple.
@@ -652,13 +653,15 @@ public sealed class Quetzali() : Edition("quetzali") {
       var (z, k) = (-.190 + (i * .072), 1 - (Math.Pow((i - 2.4) / 3.2, 2) * .34));
       foreach (var s in _sides) m.Add(Tube(Curve(2, (0, -.060, z), (s * .118 * k, .000, z), (s * .138 * k, .130, z - .008), (s * .086 * k, .240, z - .020)), [.017, .016, .015, .014, .013, .010, .003], Cream, 5));
     }
-    V3[] spine = Curve(3, (0, .060, .230), (0, .100, .300), (0, .180, .326), (0, .250, .330));
+    // Bone by bone, and the wire that keeps them in line.
+    V3[] spine = Curve(3, (0, .060, .230), (0, .100, .300), (0, .180, .326), (0, .250, .330)), rump = Curve(3, (0, .070, -.250), (0, .120, -.330), (0, .220, -.350), (0, .300, -.310));
+    m.Add(Tube(spine, [.0065], Walnut, 5), Tube(rump, [.0065], Walnut, 5));
     foreach (var (at, i) in spine.Select((p, i) => (p, i))) m.Add(Hull(i % 2 == 0 ? Cream : Cream.Shade, 0, (-.026, -.010, -.016), (.026, -.010, -.016), (-.026, .010, -.016), (.026, .010, -.016), (-.020, 0, .020), (.020, 0, .020), (0, 0, -.036)).Tip(-70 + (Math.Min(i, 5) * 12)).Move(at));
-    foreach (var (at, i) in Curve(3, (0, .070, -.250), (0, .120, -.330), (0, .220, -.350), (0, .300, -.310)).Select((p, i) => (p, i))) m.Add(Hull(i % 2 == 0 ? Cream : Cream.Shade, 0, (-.021 + (i * .0016), -.009, 0), (.021 - (i * .0016), -.009, 0), (-.018 + (i * .0014), .009, 0), (.018 - (i * .0014), .009, 0), (0, 0, .020), (0, 0, -.020)).Tip(40 - (i * 12)).Move(at));
+    foreach (var (at, i) in rump.Select((p, i) => (p, i))) m.Add(Hull(i % 2 == 0 ? Cream : Cream.Shade, 0, (-.021 + (i * .0016), -.009, 0), (.021 - (i * .0016), -.009, 0), (-.018 + (i * .0014), .009, 0), (.018 - (i * .0014), .009, 0), (0, 0, .020), (0, 0, -.020)).Tip(40 - (i * 12)).Move(at));
     m.Add(Skull().Scale(.62).Tip(8).Move(0, .214, .322));
     m.Add(Mast(.58, .017).Move(0, .08, -.110), Units.Yard(.38).Move(0, .612, -.096), Units.Sail(.36, .310, .070, Ink).Move(0, .298, -.090), Pennant(.17, .085).Move(.006, .670, -.110));
     // Signed, with the whole hand.
-    for (var i = -1; i <= 1; i++) m.Add(Plate([(-.012, -.074), (.010, -.040), (.017, .030), (.010, .082), (-.004, .040), (-.010, -.020)], .014, Tint, .004).Roll(-16).Tip(-4).Move((i * .058) + .006, .474 - (Math.Abs(i) * .010), -.018 - (Math.Abs(i) * .006)));
+    for (var i = -1; i <= 1; i++) m.Add(Plate([(-.012, -.074), (.010, -.040), (.017, .030), (.010, .082), (-.004, .040), (-.010, -.020)], .014, Tint, .004).Roll(-16).Move((i * .058) + .006, .176 - (Math.Abs(i) * .010), 0).OnSail(.36, .310, .070).Move(0, .298, -.090));
     foreach (var x in (double[])[-.13, -.055, .035, .115]) m.Add(Hull(Ink, .003, (x - .034, .302, -.068), (x + .034, .302, -.068), (x, .236, -.074), (x - .03, .307, -.082), (x + .03, .307, -.082)));
     return m.Add(Unhatched(Ink.Light).Scale(.50).Move(0, .056, .070));
   }
@@ -676,7 +679,7 @@ public sealed class Quetzali() : Edition("quetzali") {
     front.Add(Twin(Mud.Shade, 0, (.052, .000, .206), (.052, .084, .206), (.052, .000, .190), (.052, .084, .190)), Twin(GlowWindow, 0, (.042, .018, .2085), (.042, .080, .2085), (.042, .018, .195), (.042, .080, .195)));
     m.Add(front.Turn(45));
     // The temple, and what is worshipped in it, on top of it, where everybody can count them.
-    m.Add(Lathe(8, Cream, .004, (.092, .182, Cream), (.090, .262)).Smooth(false));
+    m.Add(Lathe(8, Cream, .004, (.092, .182, Cream), (.090, .262)).Smooth(false), Spun(8, Mud.Shade, (.080, .258), (.050, .338)).Smooth(false));
     foreach (var a in (double[])[0, 90]) m.Add(Mesh.Of(Block(.046, .060, .010, Mud, .002), Block(.030, .046, .016, GlowWindow, 0)).Move(0, .222, .086).Turn(a));
     for (var row = 0; row < 2; row++) for (var i = 0; i < 16; i++) m.Add(Quill(.060 - (row * .010), .100, ((i + row) % 4) switch { 0 => Tint.Light, 1 or 3 => Tint, _ => row == 0 ? Gold : Tint.Light }, .011).Tip(122 + (row * 4)).Move(0, .316 + (row * .034), .052 - (row * .020)).Turn((i + (row * .5)) * 22.5));
     m.Add(Nest(.062, .044, 5, 16).Lift(.336), PlainEgg(.092).Move(.000, .356, -.020), PlainEgg(.084, Gold).Roll(12).Move(-.028, .356, .016), PlainEgg(.080).Roll(-14).Move(.028, .356, .014));
@@ -686,6 +689,6 @@ public sealed class Quetzali() : Edition("quetzali") {
   public override Mesh House() {
     var m = Mesh.Of(Nest(.106, .034, 3, 14), Eggshell(.236, 0, 1, sides: 14).Lift(.010), Cities.Arch(.042, .074, Mud.Shade, Gold).Move(0, .022, .087), Lathe(8, Gold, .002, (.023, 0), (.023, .010)).Tip(90).Turn(90).Move(.086, .096, 0), Lathe(8, GlowWindow, 0, (.015, 0), (.015, .013)).Tip(90).Turn(90).Move(.086, .096, 0));
     for (var row = 0; row < 2; row++) for (var i = 0; i < 10; i++) m.Add(Quill(.070 - (row * .014), .092 - (row * .012), (i + row) % 2 == 0 ? Tint : row == 0 ? Tint.Light : Gold, .010).Tip(132 + (row * 5)).Move(0, .236 + (row * .030), .040 - (row * .024)).Turn((i + (row * .5)) * 36));
-    return m.Add(Ball(.018, Gold, 8, 5).Lift(.274));
+    return m.Add(Ball(.026, Gold, 8, 5).Lift(.272));
   }
 }

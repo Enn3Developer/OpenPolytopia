@@ -157,7 +157,7 @@ public static class Cat {
     m.Add(Hull(Rose, .004, nose + new V3(-.030, .018, -.012), nose + new V3(.030, .018, -.012), nose + new V3(-.027, .016, .011), nose + new V3(.027, .016, .011), nose + new V3(0, -.018, .013), nose + new V3(0, -.018, -.012)));
     m.Map(p => (Turned(p) * LARGE) + _skull);
     // It has a neck of its own, so that nothing opens when it's lifted.
-    return m.Add(Skin(p => Sausage(p, (0, 0, 0), _skull * .62, .160, .160), (-.360, -.200, -.200), (.200, .280, .340), .055, Tint));
+    return m.Add(Skin(p => Sausage(p, (0, 0, 0), _skull * .62, .160, .160), (-.360, -.255, -.255), (.200, .280, .340), .055, Tint));
   }
 
   // Tail -------------------------------------------------------------------------------------------------------------------

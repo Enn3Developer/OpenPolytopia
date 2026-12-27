@@ -38,7 +38,7 @@ public static class Drinks {
     m.Add(Tube(Curve(5, Around(82, .285, .318), Around(80, .385, .350), Around(79, .452, .268), Around(80, .388, .172), Around(84, .235, .150)), [.024, .025, .026, .027, .028, .028, .029, .030, .030, .030, .030, .029, .028, .028, .027, .026, .026, .026, .027, .028, .030], Cream, 9));
     // The bag has come up again, and its string hangs over the edge with a leaf on the label.
     m.Add(Hull(Clay, .009, Sand, (-.080, -.016, -.056), (.080, -.016, -.056), (-.080, -.016, .056), (.080, -.016, .056), (-.052, .022, -.036), (.052, .022, -.036), (-.066, .016, .046), (.030, .016, .046)).Turn(-34).Move(-.074, .374, .044));
-    m.Add(Tube(Curve(4, (-.104, .386, .088), Around(-38, .235, .398), Around(-38, .308, .420), Around(-38, .322, .372), Around(-38, .300, .280)), [.0062], Snow, 5));
+    m.Add(Tube(Curve(4, (-.104, .386, .088), Around(-38, .235, .398), Around(-38, .308, .420), Around(-38, .322, .372), Around(-38, .315, .286)), [.0062], Snow, 5));
     var label = Mesh.Of(Plate([(-.062, -.150), (.062, -.150), (.062, -.028), (.030, 0), (-.030, 0), (-.062, -.028)], .012, Snow, .003), Plate([(0, -.128), (.030, -.092), (.022, -.056), (0, -.034), (-.022, -.056), (-.030, -.092)], .018, Leaf, .003), Block(.004, .084, .021, Moss.Light, 0).Lift(-.084));
     m.Add(label.Tip(-24).Move(0, .292, .320).Turn(-38));
     // One lump each.
@@ -55,13 +55,13 @@ public static class Drinks {
       Lathe(30, Adobe, 0, (.167, .254, Mud), (.156, .258, Clay), (.142, .2585, Adobe), (0, .2595)));
     // Like on the back of a tiger.
     foreach (var (r, from, to) in ((double, double, double)[])[(.112, 10, 150), (.070, 80, 230), (.114, 196, 330), (.066, 262, 400), (.026, 20, 200)]) {
-      m.Add(Tube([.. Enumerable.Range(0, 9).Select(i => Around(from + ((to - from) * i / 8), r - (.018 * Math.Sin(i * Math.PI / 8)), .2585))], [.001, .006, .009, .011, .011, .011, .009, .006, .001], Clay, 4).Map(p => p with { Y = .2585 + ((p.Y - .2585) * .30) }));
+      m.Add(Tube([.. Enumerable.Range(0, 9).Select(i => Around(from + ((to - from) * i / 8), r - (.018 * Math.Sin(i * Math.PI / 8)), .2585))], [.001, .006, .009, .011, .011, .011, .009, .006, .001], Clay, 4).Map(p => p with { Y = .2597 + ((p.Y - .2585) * .30) }));
     }
     m.Add(Tube(Curve(4, Around(88, .178, .232), Around(86, .262, .246), Around(85, .292, .188), Around(87, .240, .128), Around(90, .160, .118)), [.019, .020, .020, .021, .021, .021, .022, .022, .022, .021, .021, .020, .020, .020, .020, .020, .020], Crimson, 8));
     // Spoon, on the edge of the saucer in front.
     var spoon = Mesh.Of(Ball(.050, Steel, 14, 8).Scale(1, .34, 1.46).Repaint((c, n, p) => n.Y > .5 && c.Length < .056 ? Steel.Light : p),
       Tube(Curve(4, (0, .004, .060), (0, .014, .120), (0, .024, .230), (0, .018, .350), (0, .016, .400)), [.012, .011, .0105, .010, .010, .010, .010, .0105, .011, .012, .013, .014, .016, .019, .021, .021, .014], Steel, 7).Scale(1, .7, 1));
-    m.Add(spoon.Tip(-4).Turn(58).Move(-.040, .070, .262));
+    m.Add(spoon.Tip(-4).Turn(58).Move(-.040, .064, .262));
     // The cookie that comes with it.
     var cookie = Lathe(13, Sand, .010, (.092, 0, Adobe), (.104, .016, Sand), (.098, .034), (.060, .044), (0, .046)).Whittle(.004, 5);
     foreach (var (x, z, r) in ((double, double, double)[])[(-.045, .030, .016), (.030, .048, .014), (.052, -.018, .016), (-.012, -.052, .015), (.004, .004, .013), (-.066, -.026, .012)]) cookie.Add(Rock(r, r * .7, r, 10, (int)(x * 1000) + 90, Walnut, .002).Move(x, .044 - ((x * x) + (z * z)) * 1.5, z));
@@ -79,7 +79,7 @@ public static class Drinks {
     for (var i = 0; i < 7; i++) m.Add(Plate(Star(8, .042, .024), .010, Gold, .002).Tip(6.5).Move(0, .332, .2445).Turn((i + .5) * 360.0 / 7));
     // Ice, and a leaf of mint.
     foreach (var (x, z, turn, tip) in ((double, double, double, double)[])[(-.075, -.085, 22, 14), (.090, -.030, 58, -18), (.010, .105, 8, 10)]) m.Add(Block(.112, .100, .112, Paints.Ice, .016).Tip(tip).Turn(turn).Move(x, LEVEL + .014, z));
-    foreach (var (x, z, turn) in ((double, double, double)[])[(-.128, .070, -64), (-.098, .118, -20)]) m.Add(Hull(Jungle, .003, (0, 0, -.052), (.030, .012, 0), (-.030, .012, 0), (0, .006, .058), (0, .020, 0)).Turn(turn).Move(x, LEVEL + .016, z));
+    foreach (var (x, z, turn) in ((double, double, double)[])[(-.128, .070, -64), (-.098, .118, -20)]) m.Add(Hull(Jungle, .003, (0, 0, -.052), (.030, .012, 0), (-.030, .012, 0), (0, .006, .058), (0, .020, 0)).Turn(turn).Move(x, LEVEL + .002, z));
     // Straw: striped like a sweet, and it has a knee.
     var straw = Curve(6, (.060, LEVEL - .020, .060), (-.030, LEVEL + .170, -.060), (-.110, LEVEL + .345, -.170), (-.085, LEVEL + .425, -.230), (.050, LEVEL + .470, -.250));
     m.Add(Tube(straw, [.0225], Cream, 10).Stencil(p => {

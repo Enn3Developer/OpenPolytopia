@@ -148,7 +148,7 @@ public static class Table {
     var m = Slab([(.95, .52), (-.95, .52), (-.95, -.52), (.95, -.52)], .010, Straw, .002);
     foreach (var s in (int[])[-1, 1]) m.Add(Lathe(12, Cream, .006, (.095, -.54), (.095, .54)).Tip(90).Move(s * .98, .092, 0), Lathe(10, Oak, .006, (.040, -.64), (.030, -.60), (.030, .60), (.040, .64)).Tip(90).Move(s * .98, .092, 0));
     m.Add(Slab([(-.62, .30), (-.40, .42), (-.12, .34), (.02, .12), (-.10, -.12), (-.38, -.20), (-.66, -.06)], .005, Moss, .001).Lift(.009), Slab([(.25, -.05), (.48, .10), (.72, .02), (.76, -.22), (.52, -.38), (.28, -.28)], .005, Moss, .001).Lift(.009));
-    foreach (var (x, z) in ((double, double)[])[(.10, .22), (.18, .17), (.26, .13), (.34, .06), (.40, -.02)]) m.Add(Slab([(.022, .010), (-.022, .010), (-.022, -.010), (.022, -.010)], .005, Brick, 0).Turn(-28).Move(x, .009, z));
+    foreach (var (x, z) in ((double, double)[])[(.10, .22), (.18, .17), (.26, .13), (.34, .06), (.40, -.02)]) m.Add(Slab([(.022, .010), (-.022, .010), (-.022, -.010), (.022, -.010)], .005, Brick, 0).Turn(-28).Move(x, .0105, z));
     foreach (var a in (double[])[45, -45]) m.Add(Slab([(.075, .012), (-.075, .012), (-.075, -.012), (.075, -.012)], .006, Crimson, 0).Turn(a).Move(.50, .014, -.12));
     foreach (var (x, z) in ((double, double)[])[(-.42, .12), (-.32, .16), (-.36, .06)]) m.Add(Cone(.045, .10, Granite, 5).Scale(1, .3, 1).Move(x, .013, z));
     return m;
@@ -163,7 +163,7 @@ public static class Table {
   private static Mesh Meeples() => Mesh.Of(Meeple(Crimson).Turn(35), Meeple(Sea).Turn(62).Move(.42, 0, -.12), Meeple(Mustard).Tip(-90).Turn(120).Move(.22, .055, .42));
 
   private static Mesh Notebook() {
-    var m = Mesh.Of(Box(1.10, .030, .78, Brick, .010), Box(1.02, .070, .72, Cream, .006).Lift(.028), Box(1.10, .026, .78, Brick, .010).Lift(.096), Box(.050, .126, .78, Brick.Shade, .010).Move(-.540, 0, 0));
+    var m = Mesh.Of(Box(1.10, .030, .78, Brick, .010), Box(1.02, .070, .72, Cream, .006).Lift(.028), Box(1.10, .026, .78, Brick, .010).Lift(.096), Box(.050, .126, .785, Brick.Shade, .010).Move(-.540, 0, 0));
     m.Add(Plate(Star(8, .19, .085), .010, Gold, .003).Tip(-90).Lift(.124), Box(.040, .008, .79, Gold, .002).Move(.38, .120, 0));
     return m;
   }

@@ -52,15 +52,16 @@ public static class Site {
   private static Mesh Shaving() {
     const int STEPS = 14;
     var m = new Mesh();
-    V3 At(int i, double side, double thick) {
+    V3 At(int i, double side) {
       var t = i / (double)STEPS;
       var (sin, cos) = Math.SinCos(t * Math.PI * 3.1);
-      var r = .046 - (.024 * t) + thick;
+      var r = .046 - (.024 * t);
       return new V3((side * .018 * (1 - (.35 * t))) + (t * .020) - .010, cos * r, sin * r);
     }
+    // So thin that both sides are at the same place: one only ever sees one of them.
     for (var i = 0; i < STEPS; i++) {
-      m.Polys.Add(new Poly([At(i, -1, .001), At(i, 1, .001), At(i + 1, 1, .001), At(i + 1, -1, .001)], i % 5 == 4 ? Birch : Cream, smooth: true));
-      m.Polys.Add(new Poly([At(i, -1, -.001), At(i + 1, -1, -.001), At(i + 1, 1, -.001), At(i, 1, -.001)], Birch, smooth: true));
+      m.Polys.Add(new Poly([At(i, -1), At(i + 1, -1), At(i + 1, 1), At(i, 1)], i % 5 == 4 ? Birch : Cream, smooth: true));
+      m.Polys.Add(new Poly([At(i, -1), At(i, 1), At(i + 1, 1), At(i + 1, -1)], Birch, smooth: true));
     }
     return m;
   }

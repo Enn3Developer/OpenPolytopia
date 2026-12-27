@@ -86,7 +86,7 @@ public static partial class Workshops {
     const double FLOOR = .060, WALL = .116;
     var (lw, ld) = (w * .54, d * .50);
     var m = Mesh.Of(Box(lw, FLOOR + WALL, ld, Birch, .006), Block(lw + .010, .016, ld + .010, Walnut, .003).Lift(FLOOR + WALL - .010));
-    for (var i = 0; i < 3; i++) m.Add(Block(.014, WALL, ld + .008, Walnut, 0).Move((i - 1) * (lw - .014) / 2, FLOOR + (WALL / 2), 0));
+    for (var i = 0; i < 3; i++) m.Add(Block(.014, WALL, ld + .008, Walnut, 0).Move((i - 1) * (lw - .010) / 2, FLOOR + (WALL / 2), 0));
     foreach (var s in (int[])[-1, 1]) m.Add(Pane(.052, .052).Move(s * lw * .25, FLOOR + .056, ld / 2));
     m.Add(Pane(.052, .052).Turn(90).Move(lw / 2, FLOOR + .056, 0));
     m.Add(StripedRoof(lw + .070, .105, ld + .070, 2).Lift(FLOOR + WALL));
