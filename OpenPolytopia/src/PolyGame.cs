@@ -13,8 +13,6 @@ public partial class PolyGame : Node3D {
   private const uint TIMER_DAILY = 1;
   private const ulong MANUAL_PAN_GRACE_MS = 2500;
   private const double REWARD_DELAY = 0.7;
-  /// <summary>After this long without an answer the order is considered lost.</summary>
-  private const ulong ORDER_TIMEOUT_MS = 3000;
 
   private readonly List<Action> _cleanups = [];
   private readonly ClientGameState _state = new();
@@ -34,8 +32,6 @@ public partial class PolyGame : Node3D {
   private HashSet<Vector2I> _reachableTiles = [];
   private List<AttackTargetInfo> _attackTargets = [];
 
-  /// <summary>When the last order was sent, 0 once the server has answered.</summary>
-  private ulong _orderedAt;
   private bool _hasInitialFocus;
 
   private ulong _lastManualPanMs;
@@ -116,6 +112,7 @@ public partial class PolyGame : Node3D {
   public override void _Process(double delta) {
     TellNews(delta);
     UncoverSelection();
+    WatchTheLine();
     if (!_hasClock || _state.Over) return;
     var elapsed = (long)(Time.GetTicksMsec() - _clockReceivedAt);
     var left = _clockRemainingMs - elapsed;
@@ -233,7 +230,6 @@ public partial class PolyGame : Node3D {
     Hear<CityRewardChosenPacket>(heard => _network.OnCityRewardChosen += heard, heard => _network.OnCityRewardChosen -= heard, OnCityRewardChosen);
     Hear<TileActionAppliedPacket>(heard => _network.OnTileActionApplied += heard, heard => _network.OnTileActionApplied -= heard, OnTileActionApplied);
     Hear<DiplomacyActionSuccessPacket>(heard => _network.DiplomacyActionSucceeded += heard, heard => _network.DiplomacyActionSucceeded -= heard, OnDiplomacyActionSucceeded);
-    Sub(() => _network.DiplomacyActionFailed += OnDiplomacyActionFailed, () => _network.DiplomacyActionFailed -= OnDiplomacyActionFailed);
     Hear<ChatMessagePacket>(heard => _network.OnChatMessage += heard, heard => _network.OnChatMessage -= heard, OnChatMessage);
     Sub(() => _network.OnMapPing += OnMapPing, () => _network.OnMapPing -= OnMapPing);
     Hear<ReactionPacket>(heard => _network.OnReaction += heard, heard => _network.OnReaction -= heard, OnReaction);
@@ -249,6 +245,7 @@ public partial class PolyGame : Node3D {
     Sub(() => _network.OnEnding += _hud.ShowEnding, () => _network.OnEnding -= _hud.ShowEnding);
     Sub(() => _network.MatchReplayReceived += OnMatchReplayReceived, () => _network.MatchReplayReceived -= OnMatchReplayReceived);
     Sub(() => _network.OnActionResult += OnActionResult, () => _network.OnActionResult -= OnActionResult);
+    Sub(() => _network.OnPulse += OnPulse, () => _network.OnPulse -= OnPulse);
     Sub(() => _network.OnMembershipResult += OnMembershipResult, () => _network.OnMembershipResult -= OnMembershipResult);
     Sub(() => _network.OnDisconnected += OnDisconnected, () => _network.OnDisconnected -= OnDisconnected);
     Sub(() => _network.OnAuthenticated += OnAuthenticated, () => _network.OnAuthenticated -= OnAuthenticated);
@@ -257,9 +254,7 @@ public partial class PolyGame : Node3D {
     _camera.OnTileHovered += HandleTileHovered;
     _camera.OnLetGo += StopWaiting;
 
-    _hud.OnEndTurnPressed += () => {
-      Order(() => _network.EndTurn(_state.GameId, _state.Turn));
-    };
+    WireOrders();
     _hud.OnSkipNewsPressed += SkipNews;
     _hud.OnHurryPressed += () => _network.Hurry(_state.GameId);
     _hud.OnBackToLobbyPressed += ReturnToLobby;
@@ -290,21 +285,6 @@ public partial class PolyGame : Node3D {
       SelectTile(pos, ground);
       _camera.FocusOnTile(pos, instant: false);
     };
-    _hud.OnCapturePressed += pos => {
-      Order(() => _network.Capture(_state.GameId, _state.Turn, pos));
-    };
-    _hud.OnBuildPressed += (pos, building) => {
-      Order(() => _network.Build(_state.GameId, _state.Turn, pos, building));
-    };
-    _hud.OnTrainPressed += (city, troop) => {
-      Order(() => _network.TrainTroop(_state.GameId, _state.Turn, city, troop));
-    };
-    _hud.OnCityRewardChosen += (pos, choice) => {
-      Order(() => _network.ChooseCityReward(_state.GameId, _state.Turn, pos, choice));
-    };
-    _hud.OnTileActionPressed += (pos, action) => {
-      Order(() => _network.PerformTileAction(_state.GameId, _state.Turn, pos, action));
-    };
     _hud.OnCityNamed += (city, name) => _network.RenameCity(_state.GameId, city, name);
     _hud.OnReactionThrown += reaction => {
       if (_state.GameId != 0) _network.Throw(_state.GameId, reaction);
@@ -312,12 +292,6 @@ public partial class PolyGame : Node3D {
     _hud.OnAdviceAsked += AskAdvice;
     _hud.OnChatSubmitted += text => {
       if (_state.GameId != 0) _network.SendChatMessage(_state.GameId, text);
-    };
-    _hud.OnResearchPressed += techId => {
-      Order(() => _network.ResearchTech(_state.GameId, _state.Turn, techId));
-    };
-    _hud.OnDiplomacyActionPressed += (targetId, action) => {
-      if (_state.IsMyTurn) _network.SendDiplomacyAction(_state.GameId, _state.Turn, targetId, (byte)action);
     };
     _hud.OnFocusCapitalPressed += FocusCapital;
     _hud.OnPicturePressed += TakePicture;
@@ -424,18 +398,6 @@ public partial class PolyGame : Node3D {
     (_state.MyPlayer?.Alive ?? false) &&
     remainingMs <= 0;
 
-  /// <summary>
-  /// Sends an order, one at a time: the second click of somebody in a hurry would ask for something that has just been
-  /// done, and get a refusal.
-  /// </summary>
-  private void Order(Action send) {
-    if (!_state.IsMyTurn || IsWaitingForAnswer || IsCatchingUp) return;
-    _orderedAt = Math.Max(1, Time.GetTicksMsec());
-    send();
-  }
-
-  private bool IsWaitingForAnswer => _orderedAt != 0 && Time.GetTicksMsec() - _orderedAt < ORDER_TIMEOUT_MS;
-
   /// <summary>Whether one of the player's cities has grown and waits to know what to give.</summary>
   private bool HasGifts(Vector2I pos) => _state.GetCityAt(pos) is { PendingRewardLevel: >= 2 } city && city.Owner == (int)_state.MyPlayerId;
 
@@ -447,14 +409,28 @@ public partial class PolyGame : Node3D {
       return;
     }
 
+    // A finger that comes down twice has given one order.
+    if (_camera.IsSameClick) return;
+    if (_selectedTile is { } busy && IsUnderWay(busy) && !IsMine(tile)) {
+      // That is about what the unit does next, from wherever it will be then.
+      if (CanAim && !_orders.All.Any(order => order.Unit == busy && (tile == busy || tile == order.Target))) _nextClick = tile;
+      return;
+    }
+    Click(tile, CanAim);
+  }
+
+  private bool IsMine(Vector2I tile) => (_state.Troops[tile] is var unit && unit.IsValid() && unit.Player == _state.MyPlayerId && !IsUnderWay(tile)) || _state.GetCityAt(tile)?.Owner == Me;
+
+  /// <param name="tile">What has been clicked.</param>
+  /// <param name="isAimed">Whether somebody could see what is there: only then it can be an order.</param>
+  private void Click(Vector2I tile, bool isAimed = true) {
     if (_selectedTile is { } from && _state.IsMyTurn) {
       var isStep = _reachableTiles.Contains(tile);
       if (isStep || _attackTargets.Any(t => t.Position == tile)) {
-        if (!CanAim) return;
-        Order(() => {
-          if (isStep) _network.MoveTroop(_state.GameId, _state.Turn, from, tile);
-          else _network.Attack(_state.GameId, _state.Turn, from, tile);
-        });
+        if (!isAimed) return;
+        _camera.CountClick();
+        if (isStep) Move(from, tile);
+        else Attack(from, tile);
         return;
       }
     }
@@ -492,7 +468,7 @@ public partial class PolyGame : Node3D {
 
   private void RecomputeSelectionAndRefresh() {
     if (_selectedTile is { } at && !_state.Troops[at].IsValid()) _looksAtGround = false;
-    if (_selectedTile is { } sel && !_looksAtGround && _state.IsMyTurn) {
+    if (_selectedTile is { } sel && !_looksAtGround && _state.IsMyTurn && !IsUnderWay(sel) && !_orders.Has(END_OF_TURN)) {
       _reachableTiles = _state.GetReachableTiles(sel);
       _attackTargets = _state.GetAttackableTargets(sel);
     }
@@ -504,6 +480,7 @@ public partial class PolyGame : Node3D {
     if (_hud.OfferingCity is { } generous && !HasGifts(generous)) _hud.CloseCityRewardModal();
     var threat = _selectedTile is { } enemy && !_looksAtGround ? _state.ImagineThreat(enemy) : null;
     _board.UpdateHighlights(_state, _selectedTile, _reachableTiles, _attackTargets, SelectedCity(), threat);
+    _board.ShowOrders(_state, [.. _orders.All.Where(order => order.Unit != null && order.Target != null).Select(order => (order.Unit!.Value, order.Target!.Value))]);
     RefreshHud();
   }
 
@@ -527,6 +504,7 @@ public partial class PolyGame : Node3D {
   private void RefreshHud() {
     var hoveredAttack = FindHoveredAttack();
     _board.SetAttackPreview(_state, hoveredAttack);
+    (_hud.UnitsUnderWay, _hud.IsEndingTurn) = (_orders.All.Count(order => order.Unit is { } unit && _state.CanUnitAct(unit)), _orders.Has(END_OF_TURN));
     _hud.RefreshState(_state, _selectedTile, _hoveredTile, hoveredAttack, _reachableTiles, _looksAtGround);
   }
 
@@ -551,7 +529,7 @@ public partial class PolyGame : Node3D {
 
   private void FocusNextUnactedUnit() {
     if (!_state.IsMyTurn) return;
-    if (_state.FindNextUnactedUnit(_selectedTile) is { } next) {
+    if (_state.FindNextUnactedUnit(_selectedTile, unit => !IsUnderWay(unit)) is { } next) {
       SelectTile(next);
       HoldOrders(AFTER_KEY_MS);
       _camera.FocusOnTile(next, instant: false);
@@ -581,7 +559,10 @@ public partial class PolyGame : Node3D {
     if (_state.GameId != 0 && packet.GameId != _state.GameId) return;
     if (_passing) ChangeSeats();
     else if (_state.GameId != 0 && _network.TakeMissed(packet) is { } missed && !packet.Over) CatchUp(missed, packet);
-    else ApplyFullState(packet);
+    else {
+      ApplyFullState(packet);
+      EndTheTurnAfterAll();
+    }
   }
 
   private void OnGameClock(GameClockPacket packet) {
@@ -662,7 +643,7 @@ public partial class PolyGame : Node3D {
   private void OfferReward(Vector2I first) {
     GetTree().CreateTimer(REWARD_DELAY).Timeout += () => {
       if (!IsInstanceValid(this) || !IsInsideTree() || !_state.IsMyTurn || _hud.IsModalOpen) return;
-      if (IsWaitingForAnswer) {
+      if (_orders.IsBusy) {
         // The order that is on its way may be the choice of this very gift.
         OfferReward(first);
         return;
@@ -711,12 +692,6 @@ public partial class PolyGame : Node3D {
     if (packet.GameId != _state.GameId) return;
     _story.Tell(packet);
     RecomputeSelectionAndRefresh();
-  }
-
-  private void OnDiplomacyActionFailed(DiplomacyActionFailurePacket packet) {
-    if (packet.GameId != _state.GameId) return;
-    SoundManager.Instance?.PlayError();
-    _hud.ShowToast(TechCatalog.ActionResultMessage(packet.Result), UiTheme.Danger);
   }
 
   private void OnChatMessage(ChatMessagePacket packet) {
@@ -786,6 +761,8 @@ public partial class PolyGame : Node3D {
   private void OnTurnStarted(TurnStartedPacket packet) {
     if (packet.GameId != _state.GameId) return;
     _story.Tell(packet);
+    // Whoever has run out of time can't do anything more.
+    if (!_state.IsMyTurn) ForgetOrders();
     (_selectedTile, _looksAtGround) = (null, false);
     _hud.CloseCityRewardModal();
     RecomputeSelectionAndRefresh();
@@ -870,12 +847,6 @@ public partial class PolyGame : Node3D {
       _hud.ShowToast($"Replay unavailable: {TechCatalog.ActionResultMessage(packet.Result)}", UiTheme.Danger);
   }
 
-  private void OnActionResult(string action, GameActionResult result) {
-    _orderedAt = 0;
-    if (result == GameActionResult.Ok) return;
-    _hud.ShowToast($"{action}: {TechCatalog.ActionResultMessage(result)}", UiTheme.Danger);
-  }
-
   private void OnMembershipResult(MembershipResultPacket packet) {
     if (packet.GameId != _state.GameId) return;
     if (packet.Result != GameActionResult.Ok) {
@@ -884,11 +855,14 @@ public partial class PolyGame : Node3D {
   }
 
   private void OnDisconnected() {
-    if (_network.IsElsewhere) {
+    // Nobody is trying again: whoever comes to the door hears why.
+    if (_network.IsElsewhere || _network.Incompatible) {
       GetTree().ChangeSceneToFile("res://src/Game.tscn");
       return;
     }
-    _orderedAt = 0;
+    _turnToEnd = _orders.Now?.About == END_OF_TURN ? _state.Turn : 0;
+    ForgetOrders();
+    RecomputeSelectionAndRefresh();
     _hasClock = false;
     _lastClockSecond = long.MinValue;
     _lastClockOverdue = false;
@@ -897,10 +871,13 @@ public partial class PolyGame : Node3D {
   }
 
   private void OnAuthenticated(bool ok) {
+    // Without a password nobody gets in any more, and here nobody asks for it.
+    if (!ok && !_network.AuthenticationRetryable) GetTree().ChangeSceneToFile("res://src/Game.tscn");
     if (!ok || _state.GameId == 0) return;
     _hud.ShowToast("Back at the table", UiTheme.Sea);
     // The server has seen the owner of the computer come in, but it may be a friend who was sitting there.
-    if (IsShared && !_state.Over && _state.MyPlayerId != 0) _network.SitDown(_state.GameId, _state.MyPlayerId);
+    if (_state.IsSpectator) _network.SpectateGame(_state.GameId);
+    else if (IsShared && !_state.Over && _state.MyPlayerId != 0) _network.SitDown(_state.GameId, _state.MyPlayerId);
     else _network.OpenGame(_state.GameId);
   }
 }

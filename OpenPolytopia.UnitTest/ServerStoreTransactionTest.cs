@@ -26,4 +26,29 @@ public class ServerStoreTransactionTest {
     state.Lobbies.ShouldBe([new(7, "a table"), new(8, "another")]);
     state.Games.ShouldBe([new(6, "a match")]);
   }
+
+  /// <summary>Many matches are written down at the same time. They go to the disk together, but nobody pays for somebody else's mistake.</summary>
+  [Fact]
+  public async Task TestThoseWhoArriveTogetherAreWrittenTogether() {
+    using var db = new TempDatabase();
+    var store = new ServerStore(db.Path);
+    var written = Enumerable.Range(1, 200).Select(i => (Id: (ulong)i, Done: store.SaveStateAsync(i % 50 == 0
+      ? new() { Games = { [(ulong)i] = "never" }, Renames = { [999] = "Nobody" } }
+      : new() { Games = { [(ulong)i] = $"match {i}" } }))).ToList();
+    foreach (var (id, done) in written) {
+      if (id % 50 == 0) await Should.ThrowAsync<ArgumentException>(done);
+      else await done.WaitAsync(TimeSpan.FromSeconds(20));
+    }
+    store.LoadState().Games.Count.ShouldBe(196);
+    store.LoadState().Games[7].ShouldBe("match 7");
+
+    // Whoever has handed something in before the door closes finds it there the next day.
+    var last = store.SaveStateAsync(new() { Games = { [1] = "the last word" } });
+    store.Dispose();
+    last.IsCompletedSuccessfully.ShouldBeTrue();
+    await Should.ThrowAsync<ObjectDisposedException>(store.SaveStateAsync(new() { Games = { [1] = "too late" } }));
+    store.Dispose();
+    using var again = new ServerStore(db.Path);
+    again.LoadState().Games[1].ShouldBe("the last word");
+  }
 }

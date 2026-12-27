@@ -42,6 +42,13 @@ public class GameManager {
 
   public async Task<GameSession> CreateGameAsync(LobbyData lobby, GameData data, int? seed = null,
     IReadOnlyDictionary<uint, uint>? onlineConnections = null, DateTimeOffset? startedAt = null, uint? turns = null, int? day = null) {
+    var session = await LayAsync(lobby, data, seed, turns, day);
+    Open(session, onlineConnections, startedAt);
+    return session;
+  }
+
+  /// <summary>Lays out a match that nobody has seen yet. The bigger the map, the longer it takes, and nobody else has anything to do with it.</summary>
+  public static async Task<GameSession> LayAsync(LobbyData lobby, GameData data, int? seed = null, uint? turns = null, int? day = null) {
     ArgumentNullException.ThrowIfNull(lobby);
     ArgumentNullException.ThrowIfNull(data);
     if (lobby.Players.Count is < 2 or > 16)
@@ -52,8 +59,7 @@ public class GameManager {
       throw new ArgumentException($"invalid map type: {lobby.MapType}", nameof(lobby));
     if (lobby.TribeDraftMode > 2)
       throw new ArgumentException($"invalid tribe draft mode: {lobby.TribeDraftMode}", nameof(lobby));
-    if (_sessions.Contains(lobby.Id) || lobby.Players.Select(p => p.PlayerId).Distinct().Count() != lobby.Players.Count)
-      throw new InvalidOperationException("duplicate game or participant");
+    if (lobby.Players.Select(p => p.PlayerId).Distinct().Count() != lobby.Players.Count) throw new InvalidOperationException("duplicate participant");
 
     var grid = new Grid(lobby.WorldSize);
     var cityManager = new CityManager(grid);
@@ -95,18 +101,23 @@ public class GameManager {
     Paints.Settle(lobby.Players);
     var paints = lobby.Players.Select((player, i) => (Id: i + 1, player.Paint)).ToDictionary(seat => seat.Id, seat => seat.Paint);
     var kits = lobby.Players.Select((player, i) => (Id: i + 1, player.Kit)).ToDictionary(seat => seat.Id, seat => seat.Kit);
-    var session = new GameSession(lobby.Id, game, connections, names, paints, kits) {
+    return new GameSession(lobby.Id, game, connections, names, paints, kits) {
       Name = lobby.Name, Day = day,
       Clock = new TurnClock((TurnTimerMode)lobby.TimerMode, game.Players.Select(p => p.Id))
     };
-    session.Clock.Begin(game.CurrentPlayer, startedAt ?? DateTimeOffset.UtcNow);
+  }
+
+  /// <summary>Lets everybody sit down in front of a match that has been laid out. Its clock begins to tick.</summary>
+  public void Open(GameSession session, IReadOnlyDictionary<uint, uint>? onlineConnections = null, DateTimeOffset? startedAt = null) {
+    ArgumentNullException.ThrowIfNull(session);
+    if (_sessions.Contains(session.Id)) throw new InvalidOperationException("duplicate game");
+    session.Clock!.Begin(session.Game.CurrentPlayer, startedAt ?? DateTimeOffset.UtcNow);
     if (onlineConnections != null) {
       foreach (var id in session.ConnectionIds.ToArray()) session.RemoveConnection(id);
-      foreach (var accountId in connections.Values)
+      foreach (var accountId in session.Accounts.Values)
         if (onlineConnections.TryGetValue(accountId, out var connId)) session.Join(accountId, connId);
     }
-    _sessions.TryAdd(lobby.Id, session);
-    Console.WriteLine($"Created game {lobby.Id} with {players.Length} players on a {lobby.WorldSize}x{lobby.WorldSize} world");
-    return session;
+    _sessions.TryAdd(session.Id, session);
+    Console.WriteLine($"Created game {session.Id} with {session.Game.Players.Count} players on a {session.Game.Grid.Size}x{session.Game.Grid.Size} world");
   }
 }

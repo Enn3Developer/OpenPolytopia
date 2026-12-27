@@ -101,6 +101,7 @@ public partial class BoardRenderer {
       last = path[i];
     }
     var time = Travel(piece, stops, ways, _fallen.TryGetValue(from, out var left) && left.Player == piece.Look.Player ? left.Yaw : ways[0]);
+    SetOut(piece, from);
     LetWaterIn(to, time);
     HoldFrost(to, time);
     return time;

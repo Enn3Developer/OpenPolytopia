@@ -36,6 +36,8 @@ public partial class IsometricCamera : Node3D {
   private const float ALMOST_THERE = 4f;
   /// <summary>It takes this long to aim at where something is now, and not at where it was.</summary>
   private const ulong REACTION_MS = 200;
+  /// <summary>Two clicks in the same place that are closer to each other than this are a double click.</summary>
+  private const ulong DOUBLE_CLICK_MS = 400;
   private const float CONVERGENCE_EPSILON = 0.0005f;
   private const float CONVERGENCE_EPSILON_SQ = CONVERGENCE_EPSILON * CONVERGENCE_EPSILON;
   private const float SHADOW_ZOOM_EPSILON = 0.05f;
@@ -73,6 +75,8 @@ public partial class IsometricCamera : Node3D {
   /// and so it is when fingers rest on a trackpad.
   /// </summary>
   private (Vector2I Tile, Vector2 At)? _held;
+  /// <summary>Where and when the last click was that has given an order.</summary>
+  private (Vector2 At, ulong When)? _counted;
   /// <summary>Whether it goes where somebody has sent it.</summary>
   private bool _isSent;
   /// <summary>Whether it goes somewhere without having been asked, and when it was still on its way.</summary>
@@ -115,6 +119,12 @@ public partial class IsometricCamera : Node3D {
   /// <summary>From now on the pointer means this tile, until it moves.</summary>
   public void Hold(Vector2I tile) => _held = (tile, _pointer);
 
+  /// <summary>The click that has just been made was an order.</summary>
+  public void CountClick() => _counted = (_pointer, Math.Max(1, Time.GetTicksMsec()));
+
+  /// <summary>Whether a click now would be the other half of the one that has just given an order.</summary>
+  public bool IsSameClick => _counted is { } counted && Time.GetTicksMsec() - counted.When < DOUBLE_CLICK_MS;
+
   public void LetGo() {
     if (_held == null) return;
     _held = null;
@@ -122,6 +132,7 @@ public partial class IsometricCamera : Node3D {
   }
 
   private void LetGoFromAfar() {
+    if (_counted is { } counted && _pointer.DistanceTo(counted.At) > Still) _counted = null;
     if (_held is { } held && _pointer.DistanceTo(held.At) > Still) LetGo();
   }
 

@@ -17,6 +17,16 @@ that can't be saved doesn't get in the way of the others. In the code, a lobby o
 with `SavedRows.Take`, before it's changed; `GameServer.OnForgotten` hears about whoever doesn't, and the integration tests
 listen to it.
 
+Every match is a table of its own (`GameServer.AtTableAsync`): one thing at a time happens there, and the others go on in the
+meantime. Whatever is about everybody, like logging in, the lobbies or somebody who leaves, waits until nobody is busy and
+happens alone (`WithStateAsync`). `Room` is the door between the two, and whoever waits to be alone is next. Where a packet
+belongs is said when its handler is registered: `AtTable`, `InTheCorner` for those who only look something up, or neither.
+At a table nobody may touch anything but that match. Those who have something to save at the same time go to the disk
+together, and nobody hears about anything before it's there.
+
+`Slow: EndTurnPacket took 412 ms, and 390 of them were waiting for somebody else` in the log is about anything that takes more
+than a quarter of a second. If most of it was waiting, look for another line at the same moment: that one is to blame.
+
 The SQLite store uses WAL and transactional writes. Back up using SQLite's backup API, or stop the server
 before copying the database; copying only the main file during live writes can miss the WAL.
 Schema and game snapshot versions reject unsupported formats. Gameplay content must remain compatible
@@ -66,6 +76,11 @@ The protocol version is changed so older clients fail the handshake cleanly.
 Accounts have a set (`Kit`): a paint, a crest, what the units stand on and how they celebrate. `AuthenticationPacket` brings it along, with the
 time when it was painted, and `SetKitPacket` changes it. Whoever has painted last wins, on whatever computer it was. A match keeps the paints that
 it began with; everything else changes while it goes on.
+
+Clients ask every other second whether anybody is there (`PulsePacket`), also before they log in. `PulseResponsePacket` brings
+their stamp back, so that they know how long it takes, and says whose turn it is in the match on their screen: whoever sees
+something else has missed something, and opens the match again. A client that has heard nothing for seven seconds hangs up
+and comes back. Servers before 0.5.1 don't know the question and leave it alone; clients give them thirty seconds.
 
 An account can belong to multiple lobbies and games. Lobby operations identify the target lobby explicitly.
 Disconnecting preserves lobby membership and readiness, and everybody is told who is connected (`LobbyPlayerData.Online`).

@@ -28,7 +28,7 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
   private static bool IsAwake(Control control) => control.MouseFilter != Control.MouseFilterEnum.Ignore;
   private static IEnumerable<T> All<T>(Node root) where T : Node => root.GetChildren().SelectMany(child => (child is T found ? [found] : Enumerable.Empty<T>()).Concat(All<T>(child)));
 
-  private static GameStatePacket Match() {
+  internal static GameStatePacket Match(uint account = ACCOUNT) {
     var grid = new Grid(SIZE);
     var troops = new TroopManager(SIZE);
     troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
@@ -46,7 +46,7 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
       Result = GameActionResult.Ok, GameId = MATCH, WorldSize = SIZE, Turn = 5, CurrentPlayer = ME,
       Tiles = [.. Enumerable.Range(0, (int)(SIZE * SIZE)).Select(i => grid[(uint)i].Raw)], Troops = [.. Enumerable.Range(0, (int)(SIZE * SIZE)).Select(i => troops[(uint)i].Raw)],
       Players = [
-        new GamePlayerData { PlayerId = ME, AccountId = ACCOUNT, Name = "Clara", Tribe = (uint)TribeType.Imperius, Stars = 50, Alive = true, ResearchedTechs = ["organization", "farming", "free_spirit"] },
+        new GamePlayerData { PlayerId = ME, AccountId = account, Name = "Clara", Tribe = (uint)TribeType.Imperius, Stars = 50, Alive = true, ResearchedTechs = ["organization", "farming", "free_spirit"] },
         new GamePlayerData { PlayerId = 2, AccountId = 102, Name = "Bob", Tribe = (uint)TribeType.Bardur, Stars = 5, Alive = true, ResearchedTechs = ["hunting"] },
       ],
     };
@@ -59,7 +59,7 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
     public PolyGame Game => game;
 
     public T Of<T>(string field) => (T)typeof(PolyGame).GetField(field, ANY)!.GetValue(game)!;
-    public (Vector2I? Tile, bool Ground, bool Ordered) Now => (Of<Vector2I?>("_selectedTile"), Of<bool>("_looksAtGround"), Of<ulong>("_orderedAt") != 0);
+    public (Vector2I? Tile, bool Ground, bool Ordered) Now => (Of<Vector2I?>("_selectedTile"), Of<bool>("_looksAtGround"), Of<Orders>("_orders").IsBusy);
     public HashSet<Vector2I> Reach => Of<HashSet<Vector2I>>("_reachableTiles");
     public Vector2I? Hovered => Of<Vector2I?>("_hoveredTile");
 
@@ -72,6 +72,15 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
     public void Click(Vector2 spot) {
       Press(spot, true);
       Press(spot, false);
+    }
+
+    /// <summary>The server nods, and the unit goes. It could go on from there.</summary>
+    public void Answer(Vector2I from, Vector2I to) {
+      var state = Of<ClientGameState>("_state");
+      TileUpdate At(Vector2I tile, uint troop) => new() { Index = state.Grid.GridPositionToIndex(tile), Tile = state.Grid[tile].Raw, Troop = troop };
+      var update = new GameUpdate { Tiles = [At(from, 0), At(to, state.Troops[from].Raw)], Players = [.. state.Players] };
+      typeof(PolyGame).GetMethod("OnActionResult", ANY)!.Invoke(game, ["Move", GameActionResult.Ok]);
+      typeof(PolyGame).GetMethod("Tell", ANY, [typeof(IPacket)])!.Invoke(game, [new TroopMovedPacket { GameId = MATCH, PlayerId = ME, From = from, To = to, Update = update }]);
     }
 
     public Task Until(Func<bool> done, string what) => FakeServer.UntilAsync(scene, done, what);
@@ -98,7 +107,7 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
     /// <summary>Nothing is selected, and the middle of a tile is where this test needs it.</summary>
     public void Bring(Vector2I tile, Vector2 place) {
       typeof(PolyGame).GetMethod("SelectTile", ANY)!.Invoke(game, [null, false]);
-      typeof(PolyGame).GetField("_orderedAt", ANY)!.SetValue(game, 0ul);
+      Of<Orders>("_orders").Forget();
       typeof(IsometricCamera).GetField("_targetSize", ANY)!.SetValue(Camera, 5f);
       PointAt(new Vector2(640f, 200f));
       Camera.FocusOnTile(tile, instant: true);
@@ -139,10 +148,11 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
     var room = new SubViewport { Size = new Vector2I(1280, 720), OwnWorld3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
     TestScene.AddChild(room);
     room.AddChild(new NetworkNode { AutoConnect = false });
-    var (state, account) = (typeof(NetworkNode).GetField("_activeGameState", ANY)!, typeof(NetworkNode).GetField("_accountId", ANY)!);
+    var (state, account, isIn) = (typeof(NetworkNode).GetField("_activeGameState", ANY)!, typeof(NetworkNode).GetField("_accountId", ANY)!, typeof(NetworkNode).GetField("_authenticated", ANY)!);
     try {
       state.SetValue(null, Match());
       account.SetValue(null, ACCOUNT);
+      isIn.SetValue(null, true);
       var game = new PolyGame();
       room.AddChild(game);
       await play(new Table(game, TestScene));
@@ -150,6 +160,7 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
     finally {
       state.SetValue(null, null);
       account.SetValue(null, 0u);
+      isIn.SetValue(null, false);
       room.QueueFree();
     }
   }
@@ -160,7 +171,7 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
     foreach (var check in (Func<Table, Task>[])[
       WhoeverMovesOnIsLeftInPeace, ASecondClickIsForTheSameTile, AHandIsNeverQuiteStill, WhoeverGoesSomewhereMeansWhatIsThere,
       TheCameraIsOnItsWayAtTheBeginning, NobodyAimsAtWhatHasJustMoved, CardsDoNotTakeTheSecondClick, TheTableIsNotInTheWay, WhatIsGoneForGoodAsksFirst,
-      GiftsWaitUntilSomebodyHasSeenThem, AHandSlipsOverTheEdge, SmallTilesAreCloseToEachOther, KeysAreFasterThanTheCamera, KeysDoWhatTheyHaveBeenGiven,
+      GiftsWaitUntilSomebodyHasSeenThem, TwoClicksAreOneOrder, WhatComesNextWaitsForTheUnit, AHandSlipsOverTheEdge, SmallTilesAreCloseToEachOther, KeysAreFasterThanTheCamera, KeysDoWhatTheyHaveBeenGiven,
     ]) {
       try { await check(table); }
       catch (Exception e) when (e is ShouldAssertException) { throw new ShouldAssertException($"{check.Method.Name}: {e.Message}\n{e.StackTrace}"); }
@@ -376,6 +387,43 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
       table.Hud.OnCityRewardChosen -= Note;
       table.Hud.CloseCityRewardModal();
     }
+  }
+
+  /// <summary>A finger that comes down twice has given one order, however fast the server answers in between.</summary>
+  private static async Task TwoClicksAreOneOrder(Table table) {
+    table.Bring(_unit, new Vector2(640f, 300f));
+    var (spot, there) = (table.PlaceOf(_unit + Vector2I.Right), _unit + Vector2I.Right);
+    table.Click(table.PlaceOf(_unit));
+    table.PointAt(spot);
+    table.Click(spot);
+    table.Now.ShouldBe((_unit, false, true));
+    table.Reach.ShouldBeEmpty("It has been told where to go");
+    table.Answer(_unit, there);
+    table.Now.ShouldBe((there, false, false), "The board moves on with it");
+    table.Click(spot);
+    table.Now.ShouldBe((there, false, false), "It's the other half of the same click");
+    await table.WaitAsync(450);
+    table.Click(spot);
+    table.Now.ShouldBe((there, true, false), "And this is another one");
+    table.Answer(there, _unit);
+  }
+
+  /// <summary>Whoever knows what a unit should do next doesn't wait until it has got there.</summary>
+  private static async Task WhatComesNextWaitsForTheUnit(Table table) {
+    table.Bring(_unit, new Vector2(640f, 300f));
+    var (there, next) = (_unit + Vector2I.Right, _unit + (Vector2I.Right * 2));
+    table.Click(table.PlaceOf(_unit));
+    table.PointAt(table.PlaceOf(there));
+    table.Click(table.PlaceOf(there));
+    table.PointAt(table.PlaceOf(next));
+    table.Click(table.PlaceOf(next));
+    table.Now.ShouldBe((_unit, false, true), "It's still busy");
+    // The server is slow, but the unit can go on from where it is then.
+    table.Answer(_unit, there);
+    table.Now.ShouldBe((there, false, true), "That was the next order");
+    table.Of<Orders>("_orders").Now.ShouldNotBeNull().Target.ShouldBe(next);
+    table.Answer(there, _unit);
+    await Task.CompletedTask;
   }
 
   /// <summary>Nothing has moved but the hand, and only a little: that was the second click on the same tile.</summary>

@@ -1,18 +1,9 @@
 namespace OpenPolytopia;
 
 using System;
-using System.Buffers.Binary;
 using System.Collections.Generic;
-using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Net;
-using System.Net.Http;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Common;
@@ -33,14 +24,16 @@ public partial class NetworkNode : Node {
   public const int MIN_USERNAME_LENGTH = 3, MAX_USERNAME_LENGTH = 32;
   public const int MIN_PASSWORD_LENGTH = 12, MAX_PASSWORD_LENGTH = 128;
 
-  private static readonly TimeSpan RECONNECT_DELAY = TimeSpan.FromSeconds(3);
-  private static readonly TimeSpan SRV_TIMEOUT = TimeSpan.FromMilliseconds(2500);
-  private static readonly IPAddress[] FALLBACK_DNS_SERVERS = [
-    IPAddress.Parse("1.1.1.1"),
-    IPAddress.Parse("8.8.8.8"),
-  ];
-  private static readonly System.Net.Http.HttpClient SRV_HTTP_CLIENT = new() { Timeout = Timeout.InfiniteTimeSpan };
-  private const string SRV_PREFIX = "_openpolytopia._tcp.";
+  /// <summary>
+  /// How many seconds it waits before it tries again: not at all when a line that was good has just gone, and longer every time that nobody is
+  /// there.
+  /// </summary>
+  private static readonly double[] RETRIES = [0.0, 0.5, 1.0, 2.0, 3.0];
+  /// <summary>The whole match comes again when something was wrong with what is on screen, but not all the time.</summary>
+  private const ulong BETWEEN_REPAIRS_MS = 4000;
+  private const double LONGEST_CLICK = 1.0;
+  /// <summary>A line that has held for this long was good.</summary>
+  private static readonly TimeSpan GOOD_LINE = TimeSpan.FromSeconds(8);
   private const string HOST_ENV = "OPENPOLYTOPIA_SERVER_HOST", PORT_ENV = "OPENPOLYTOPIA_SERVER_PORT";
   private const string HOST_ARG = "--server-host", PORT_ARG = "--server-port";
 
@@ -67,7 +60,12 @@ public partial class NetworkNode : Node {
   private static int _connectGeneration;
   private static int _disconnectedFlag;
   private static DateTime _reconnectAt = DateTime.MaxValue;
-  private static ulong _resumeAt = ulong.MaxValue;
+  /// <summary>How many times in a row it has tried, and since when there has been a line.</summary>
+  private static int _tries;
+  private static DateTime _connectedAt = DateTime.MaxValue;
+  /// <summary>The server that has understood the last greeting.</summary>
+  private static ServerAddress? _greeted;
+  private static ulong _resumeAt = ulong.MaxValue, _nextRepair;
   private static bool _handshakeDone, _authenticated, _loggingOut, _authInFlight, _retryable, _resuming, _incompatible;
   /// <summary>What has been tried so far to get in at home, where nobody has to know a password.</summary>
   private static int _knocks;
@@ -77,6 +75,9 @@ public partial class NetworkNode : Node {
   private static string? _requestedName, _username;
   private static IPacket? _pendingAuth;
   private readonly PacketDispatcher<NetworkNode> _dispatcher = new();
+  /// <summary>Whether there is something new on the lists of tables and of matches that nobody has been told about yet.</summary>
+  private bool _lobbiesMoved, _gamesMoved;
+  private double _held;
 
   [Export] public bool AutoConnect { get; set; } = true;
 
@@ -92,6 +93,8 @@ public partial class NetworkNode : Node {
   /// <summary>Whether there is a connection, or somebody is trying to get one right now.</summary>
   public bool Reaching => _connecting || _connection != null;
   public bool Authenticated => _authenticated;
+  /// <summary>How long it takes to the server and back, as far as anybody knows.</summary>
+  public TimeSpan? RoundTrip => _connection?.RoundTrip;
 
   /// <summary>Where the game connects.</summary>
   public ServerAddress Server => _server ?? ServerAddress.Official;
@@ -162,8 +165,12 @@ public partial class NetworkNode : Node {
   public event Action<DailyReadyPacket>? OnDailyReady;
   public event Action<MatchHistoryPacket>? MatchHistoryReceived;
   public event Action<MatchReplayPacket>? MatchReplayReceived;
+  /// <summary>How the match on screen is going, according to the server.</summary>
+  public event Action<PulseResponsePacket>? OnPulse;
 
   public NetworkNode() {
+    // Whatever has come counts from this frame on, for everybody else.
+    ProcessPriority = -1000;
     void On<T>(Action<T> handler) where T : IPacket => _dispatcher.Register<T>((_, p) => handler(p));
     void OnGame<T>(Func<T, ulong> id, Action<T> notify) where T : IPacket => On<T>(p => {
       notify(p);
@@ -175,13 +182,13 @@ public partial class NetworkNode : Node {
       if (p.Ok) _accountName = _requestedName ?? _accountName;
       OnNameSet?.Invoke(p.Ok);
     });
-    On<GetLobbiesResponsePacket>(p => ReplaceList(_lobbies, p.Lobbies, OnLobbiesChanged));
+    On<GetLobbiesResponsePacket>(p => ReplaceList(_lobbies, p.Lobbies, () => _lobbiesMoved = true));
     On<CreateLobbyResponsePacket>(p => OnLobbyCreated?.Invoke(p.Result, p.LobbyId));
     On<JoinLobbyResponsePacket>(p => OnLobbyJoined?.Invoke(p.Result, p.LobbyId));
     On<LeaveLobbyResponsePacket>(p => OnLobbyLeft?.Invoke(p.Result, p.LobbyId));
     On<SetReadyResponsePacket>(p => OnReadySet?.Invoke(p.Result, p.LobbyId));
     On<LobbyUpdatedPacket>(ManageLobbyUpdated);
-    On<LobbyDeletedPacket>(p => { if (_lobbies.RemoveAll(l => l.Id == p.LobbyId) > 0) OnLobbiesChanged?.Invoke(); });
+    On<LobbyDeletedPacket>(p => _lobbiesMoved |= _lobbies.RemoveAll(l => l.Id == p.LobbyId) > 0);
     On<GameStartedPacket>(p => {
       LastTable = _lobbies.FirstOrDefault(lobby => lobby.Id == p.LobbyId) ?? LastTable;
       OnGameStarted?.Invoke(p);
@@ -190,7 +197,7 @@ public partial class NetworkNode : Node {
     On<AuthenticationPacket>(ManageAuthentication);
     On<MyGamesPacket>(p => {
       _serverClock = p.ServerUnixMilliseconds - (long)Time.GetTicksMsec();
-      ReplaceList(_myGames, p.Games, OnMyGamesChanged);
+      ReplaceList(_myGames, p.Games, () => _gamesMoved = true);
     });
     On<GameStatePacket>(p => {
       if (p.Result == GameActionResult.Ok) {
@@ -279,6 +286,7 @@ public partial class NetworkNode : Node {
     });
     On<MatchHistoryPacket>(p => MatchHistoryReceived?.Invoke(p));
     On<MatchReplayPacket>(p => MatchReplayReceived?.Invoke(p));
+    On<PulseResponsePacket>(p => OnPulse?.Invoke(p));
     ListenAboutMedals();
   }
 
@@ -293,7 +301,7 @@ public partial class NetworkNode : Node {
     if (Instance == this) Instance = null;
   }
 
-  public override void _PhysicsProcess(double delta) {
+  public override void _Process(double delta) {
     if (Instance != this) return;
     if (_handshakeDone && !_authenticated && !_authInFlight && _profile is { NeedsPassword: false } waiting && Time.GetTicksMsec() >= _resumeAt) {
       _resumeAt = ulong.MaxValue;
@@ -306,35 +314,78 @@ public partial class NetworkNode : Node {
         ResetSessionState();
         OnDisconnected?.Invoke();
       }
-      if (AutoConnect && DateTime.UtcNow >= _reconnectAt) ConnectToServer();
+      if (AutoConnect && !_connecting && DateTime.UtcNow >= _reconnectAt) ConnectToServer();
       return;
     }
-    while (connection.IncomingPackets.TryDequeue(out var packet)) {
+    connection.Watching = ActiveGameId;
+    // A scene that goes away takes this node along. Whatever comes after that is for the next one, and has to wait for it.
+    while (Instance == this && connection.IncomingPackets.TryDequeue(out var packet)) {
       if (_gathering?.Take(packet) == true) continue;
-      if (!_dispatcher.Dispatch(this, packet)) GD.PushError($"Unhandled {packet.GetType().Name} from the server");
+      Deliver(packet);
       if (_connection != connection) return;
     }
+    if (Instance != this) return;
+    TellAboutLists(delta);
     if (Volatile.Read(ref _disconnectedFlag) != 0 && Interlocked.Exchange(ref _disconnectedFlag, 0) == 1) {
-      DropConnection(DateTime.UtcNow + RECONNECT_DELAY);
+      // A line that was good is worth another one right away.
+      if (DateTime.UtcNow - _connectedAt > GOOD_LINE) _tries = 0;
+      DropConnection(NextTry());
       OnDisconnected?.Invoke();
     }
   }
 
+  /// <summary>
+  /// Tells about new lists, unless somebody has a finger on a button: they are laid out again then, and whatever was pressed has to be there when
+  /// the finger comes up. Nobody holds a button forever, though.
+  /// </summary>
+  private void TellAboutLists(double delta) {
+    _held = Input.IsMouseButtonPressed(MouseButton.Left) ? _held + delta : 0.0;
+    if (_held is > 0.0 and < LONGEST_CLICK) return;
+    if (_lobbiesMoved) {
+      _lobbiesMoved = false;
+      OnLobbiesChanged?.Invoke();
+    }
+    if (!_gamesMoved) return;
+    _gamesMoved = false;
+    OnMyGamesChanged?.Invoke();
+  }
+
+  /// <summary>
+  /// Hands a packet over to whoever waits for it. One that goes wrong doesn't take the others along, and what it should have changed comes again
+  /// with the whole match.
+  /// </summary>
+  private void Deliver(IPacket packet) {
+    try {
+      if (!_dispatcher.Dispatch(this, packet)) GD.PushError($"Unhandled {packet.GetType().Name} from the server");
+    }
+    catch (Exception e) {
+      GD.PushError($"{packet.GetType().Name} from the server went wrong: {e}");
+      Repair();
+    }
+  }
+
+  /// <summary>Asks for the whole match on screen again, because something there isn't as it is on the server.</summary>
+  public void Repair() {
+    if (ActiveGameState is not { } active || Time.GetTicksMsec() < _nextRepair) return;
+    _nextRepair = Time.GetTicksMsec() + BETWEEN_REPAIRS_MS;
+    if (active.IsSpectator) SpectateGame(active.GameId);
+    else OpenGame(active.GameId);
+  }
+
+  private static DateTime NextTry() => DateTime.UtcNow + TimeSpan.FromSeconds(RETRIES[Math.Min(_tries++, RETRIES.Length - 1)]);
+
   public void ConnectToServer() {
     if (_connection != null) return;
     var server = Server;
+    _reconnectAt = NextTry();
+    _connecting = true;
+    var generation = Interlocked.Increment(ref _connectGeneration);
     if (server.IsHere) {
-      _reconnectAt = DateTime.UtcNow + RECONNECT_DELAY;
-      _connecting = true;
-      _ = ConnectHomeAsync(Interlocked.Increment(ref _connectGeneration));
+      _ = ConnectHomeAsync(generation);
       return;
     }
     var (host, port) = (server.Host, server.Port ?? NetworkConstants.DEFAULT_PORT);
-    var allowSrv = server.Port == null && !IsDirectHost(host);
-    _reconnectAt = DateTime.UtcNow + (allowSrv ? SRV_TIMEOUT + RECONNECT_DELAY : RECONNECT_DELAY);
-    var generation = Interlocked.Increment(ref _connectGeneration);
-    _connecting = true;
-    _ = ConnectToServerAsync(host, port, allowSrv, generation);
+    _ = ConnectToServerAsync(host, port, server.Port == null && !IsDirectHost(host), generation);
   }
   /// <summary>Goes to the server of a profile, and in with it: there is no need for the password if the token is still good.</summary>
   public void Open(Profile profile) => Go(profile.Server, profile);
@@ -346,6 +397,7 @@ public partial class NetworkNode : Node {
     (_server, _profile, _away, _incompatible, _elsewhere) = (server, profile, false, false, false);
     ForgetThePast();
     DropConnection(DateTime.MaxValue);
+    _tries = 0;
     if (!server.IsHere) HomeServer.Close();
     Interlocked.Exchange(ref _disconnectedFlag, 0);
     ConnectToServer();
@@ -559,45 +611,56 @@ public partial class NetworkNode : Node {
     }
   }
 
-  private static async Task ConnectToServerAsync(string host, int port, bool allowSrv, int generation) {
+  private static async Task ConnectToServerAsync(string host, int port, bool looksAround, int generation) {
     Interlocked.Exchange(ref _disconnectedFlag, 0);
-    var targetHost = host;
-    var targetPort = port;
-    if (allowSrv && !IsDirectHost(host)) {
-      if (await TryResolveSrvAsync(host, SRV_TIMEOUT) is { } resolved) {
-        targetHost = resolved.Host;
-        targetPort = resolved.Port;
-      }
-    }
-    if (generation != Volatile.Read(ref _connectGeneration)) return;
-    var connection = new ClientConnection(targetHost, targetPort);
+    var place = new ServiceLookup.Place(host, port);
+    ClientConnection? connection = null;
     try {
-      _connection = connection;
+      // All of this is many small steps, and here each of them would wait for the next frame.
+      if (looksAround) place = await Task.Run(() => FindAsync(host)) ?? place;
+      if (generation != Volatile.Read(ref _connectGeneration)) return;
+      var made = _connection = connection = new ClientConnection(place.Host, place.Port);
       _connecting = false;
       // The end of a connection can be noticed late, when there is already another one.
-      connection.OnDisconnected += () => { if (Volatile.Read(ref _connection) == connection) Interlocked.Exchange(ref _disconnectedFlag, 1); };
-      await connection.ConnectAsync();
-      await connection.SendPacketAsync(new HandshakePacket { Version = NetworkConstants.VERSION });
+      made.OnDisconnected += () => { if (Volatile.Read(ref _connection) == made) Interlocked.Exchange(ref _disconnectedFlag, 1); };
+      await Task.Run(made.ConnectAsync);
+      await made.SendPacketAsync(new HandshakePacket { Version = NetworkConstants.VERSION });
+      if (_connection == made) Introduce(made);
     }
     // Nobody is waiting for this one any more.
-    catch (Exception) when (generation != Volatile.Read(ref _connectGeneration)) {
-      connection.Dispose();
-    }
+    catch (Exception) when (generation != Volatile.Read(ref _connectGeneration)) { connection?.Dispose(); }
     catch (Exception e) {
-      var label = string.Equals(targetHost, host, StringComparison.OrdinalIgnoreCase) && targetPort == port
+      // The server may have moved.
+      ServiceLookup.Shared.Forget(host);
+      var label = string.Equals(place.Host, host, StringComparison.OrdinalIgnoreCase) && place.Port == port
         ? $"{host}:{port}"
-        : $"{targetHost}:{targetPort} (via {host})";
+        : $"{place.Host}:{place.Port} (via {host})";
       GD.PushError($"Error while connecting to {label}: {e}");
       if (_connection == connection) {
         _connection = null;
         Interlocked.Exchange(ref _disconnectedFlag, 1);
       }
       _connecting = false;
-      connection.Dispose();
+      connection?.Dispose();
     }
   }
 
-  private readonly record struct SrvRecord(ushort Priority, ushort Weight, int Port, string Target);
+  private static Task<ServiceLookup.Place?> FindAsync(string host) {
+    // The system remembers the address, which will be needed right after this. If there is none, that's when it will be told.
+    _ = Dns.GetHostAddressesAsync(host);
+    return ServiceLookup.Shared.FindAsync(host);
+  }
+
+  /// <summary>
+  /// Where the greeting has been understood before, the token goes along with it, and nobody has to wait for the answer in between. Only once: if
+  /// there is another server now, it can say in peace that it doesn't speak this language any more.
+  /// </summary>
+  private static void Introduce(ClientConnection connection) {
+    if (_greeted != _server || _greeted == null || _authInFlight || _pendingAuth != null || _profile is not { NeedsPassword: false } profile) return;
+    _greeted = null;
+    _resuming = _authInFlight = true;
+    _ = SendAsync(connection, new ResumeSessionPacket { Token = profile.Token });
+  }
 
   private static bool IsDirectHost(string host) {
     if (string.IsNullOrWhiteSpace(host)) return true;
@@ -606,230 +669,6 @@ public partial class NetworkNode : Node {
     if (string.Equals(trimmed, "localhost", StringComparison.OrdinalIgnoreCase) ||
         trimmed.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)) return true;
     return IPAddress.TryParse(trimmed, out _);
-  }
-
-  private static async Task<(string Host, int Port)?> TryResolveSrvAsync(string host, TimeSpan timeout) {
-    var srvName = SRV_PREFIX + host.Trim().TrimEnd('.');
-    using var cts = new CancellationTokenSource(timeout);
-    try {
-      var udpRecords = await QuerySrvViaUdpAsync(srvName, cts.Token);
-      if (SelectSrvRecord(udpRecords) is { } udpChoice) return udpChoice;
-    }
-    catch (OperationCanceledException) {
-      return null;
-    }
-    catch { }
-
-    try {
-      var dohRecords = await QuerySrvViaHttpsAsync(srvName, cts.Token);
-      return SelectSrvRecord(dohRecords);
-    }
-    catch {
-      return null;
-    }
-  }
-
-  private static (string Host, int Port)? SelectSrvRecord(IEnumerable<SrvRecord> records) {
-    SrvRecord? best = null;
-    foreach (var record in records) {
-      var target = record.Target.Trim().TrimEnd('.');
-      if (target.Length == 0 || record.Port is <= 0 or > ushort.MaxValue) continue;
-      if (best == null ||
-          record.Priority < best.Value.Priority ||
-          (record.Priority == best.Value.Priority && record.Weight > best.Value.Weight)) {
-        best = record with { Target = target };
-      }
-    }
-    return best is { } chosen ? (chosen.Target, chosen.Port) : null;
-  }
-
-  private static List<IPAddress> GetDnsServers() {
-    var servers = new List<IPAddress>();
-    try {
-      foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces()) {
-        if (adapter.OperationalStatus != OperationalStatus.Up) continue;
-        foreach (var address in adapter.GetIPProperties().DnsAddresses) {
-          if (address.AddressFamily is AddressFamily.InterNetwork or AddressFamily.InterNetworkV6 &&
-              !servers.Contains(address)) {
-            servers.Add(address);
-          }
-        }
-      }
-    }
-    catch { }
-    foreach (var fallback in FALLBACK_DNS_SERVERS) {
-      if (!servers.Contains(fallback)) servers.Add(fallback);
-    }
-    return servers;
-  }
-
-  private static async Task<List<SrvRecord>> QuerySrvViaUdpAsync(string srvName, CancellationToken ct) {
-    var query = BuildDnsSrvQuery(srvName, out var queryId);
-    if (query == null) return [];
-    foreach (var server in GetDnsServers()) {
-      ct.ThrowIfCancellationRequested();
-      try {
-        using var udp = new UdpClient(server.AddressFamily);
-        using var attempt = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        attempt.CancelAfter(TimeSpan.FromMilliseconds(1000));
-        await udp.SendAsync(query, new IPEndPoint(server, 53), attempt.Token);
-        var received = await udp.ReceiveAsync(attempt.Token);
-        var records = ParseDnsSrvResponse(received.Buffer, queryId);
-        if (records.Count > 0) return records;
-      }
-      catch (OperationCanceledException) when (ct.IsCancellationRequested) {
-        throw;
-      }
-      catch { }
-    }
-    return [];
-  }
-
-  private static byte[]? BuildDnsSrvQuery(string domainName, out ushort queryId) {
-    queryId = BinaryPrimitives.ReadUInt16BigEndian(System.Security.Cryptography.RandomNumberGenerator.GetBytes(2));
-    var labels = new List<byte[]>();
-    var nameBytes = 1; // trailing zero byte
-    try {
-      var ascii = new IdnMapping().GetAscii(domainName); // cspell:ignore Idn
-      foreach (var part in ascii.Split('.', StringSplitOptions.RemoveEmptyEntries)) {
-        var encoded = Encoding.ASCII.GetBytes(part);
-        if (encoded.Length is 0 or > 63) return null;
-        nameBytes += 1 + encoded.Length;
-        if (nameBytes > 255) return null;
-        labels.Add(encoded);
-      }
-    }
-    catch {
-      return null;
-    }
-
-    var packet = new byte[12 + nameBytes + 4];
-    var span = packet.AsSpan();
-    BinaryPrimitives.WriteUInt16BigEndian(span, queryId);
-    BinaryPrimitives.WriteUInt16BigEndian(span[2..], 0x0100); // recursion desired
-    BinaryPrimitives.WriteUInt16BigEndian(span[4..], 1); // one question
-    var offset = 12;
-    foreach (var label in labels) {
-      packet[offset++] = (byte)label.Length;
-      label.CopyTo(span[offset..]);
-      offset += label.Length;
-    }
-    packet[offset++] = 0;
-    BinaryPrimitives.WriteUInt16BigEndian(span[offset..], 33); // SRV record type
-    BinaryPrimitives.WriteUInt16BigEndian(span[(offset + 2)..], 1); // IN class
-    return packet;
-  }
-
-  private static List<SrvRecord> ParseDnsSrvResponse(byte[] message, ushort expectedQueryId) {
-    var records = new List<SrvRecord>();
-    if (message.Length < 12) return records;
-    var span = message.AsSpan();
-    if (BinaryPrimitives.ReadUInt16BigEndian(span) != expectedQueryId) return records;
-    var flags = BinaryPrimitives.ReadUInt16BigEndian(span[2..]);
-    if ((flags & 0x8000) == 0) return records; // not a response
-    if ((flags & 0x0200) != 0) return records; // truncated response
-    if ((flags & 0x000F) != 0) return records; // error response code
-
-    var questionCount = BinaryPrimitives.ReadUInt16BigEndian(span[4..]);
-    var answerCount = BinaryPrimitives.ReadUInt16BigEndian(span[6..]);
-    var offset = 12;
-
-    for (var i = 0; i < questionCount; i++) {
-      if (!TryReadDnsName(message, ref offset, message.Length, out _)) return records;
-      if (offset + 4 > message.Length) return records;
-      offset += 4;
-    }
-
-    for (var i = 0; i < answerCount; i++) {
-      if (!TryReadDnsName(message, ref offset, message.Length, out _)) return records;
-      if (offset + 10 > message.Length) return records;
-      var recordType = BinaryPrimitives.ReadUInt16BigEndian(span[offset..]);
-      var recordClass = BinaryPrimitives.ReadUInt16BigEndian(span[(offset + 2)..]);
-      var dataLength = BinaryPrimitives.ReadUInt16BigEndian(span[(offset + 8)..]);
-      offset += 10;
-      var dataEnd = offset + dataLength;
-      if (dataEnd > message.Length) return records;
-      if (recordType == 33 && recordClass == 1 && dataLength >= 7) {
-        var priority = BinaryPrimitives.ReadUInt16BigEndian(span[offset..]);
-        var weight = BinaryPrimitives.ReadUInt16BigEndian(span[(offset + 2)..]);
-        var port = BinaryPrimitives.ReadUInt16BigEndian(span[(offset + 4)..]);
-        var targetOffset = offset + 6;
-        if (TryReadDnsName(message, ref targetOffset, dataEnd, out var target)) {
-          records.Add(new SrvRecord(priority, weight, port, target));
-        }
-      }
-      offset = dataEnd;
-    }
-    return records;
-  }
-
-  private static bool TryReadDnsName(byte[] message, ref int offset, int limit, out string name) {
-    name = "";
-    var labels = new List<string>();
-    var cursor = offset;
-    var jumped = false;
-    var jumps = 0;
-    var totalLength = 0;
-    var visited = new HashSet<int>();
-
-    while (cursor < (jumped ? message.Length : limit)) {
-      var length = message[cursor];
-      if (length == 0) {
-        if (!jumped) offset = cursor + 1;
-        name = string.Join('.', labels);
-        return true;
-      }
-      if ((length & 0xC0) == 0xC0) {
-        if (cursor + 1 >= (jumped ? message.Length : limit)) return false;
-        var pointer = ((length & 0x3F) << 8) | message[cursor + 1];
-        if (pointer >= message.Length || pointer >= cursor || ++jumps > 16 || !visited.Add(pointer)) return false;
-        if (!jumped) {
-          offset = cursor + 2;
-          jumped = true;
-        }
-        cursor = pointer;
-        continue;
-      }
-      if ((length & 0xC0) != 0) return false;
-      cursor++;
-      if (cursor + length > (jumped ? message.Length : limit)) return false;
-      totalLength += length + 1;
-      if (totalLength > 255) return false;
-      labels.Add(Encoding.ASCII.GetString(message, cursor, length));
-      cursor += length;
-    }
-    return false;
-  }
-
-  private static async Task<List<SrvRecord>> QuerySrvViaHttpsAsync(string srvName, CancellationToken ct) {
-    var records = new List<SrvRecord>();
-    var url = $"https://cloudflare-dns.com/dns-query?name={Uri.EscapeDataString(srvName)}&type=SRV";
-    using var request = new HttpRequestMessage(HttpMethod.Get, url);
-    request.Headers.Accept.ParseAdd("application/dns-json");
-    using var response = await SRV_HTTP_CLIENT.SendAsync(request, ct);
-    if (!response.IsSuccessStatusCode) return records;
-    await using var stream = await response.Content.ReadAsStreamAsync(ct);
-    using var document = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
-    if (!document.RootElement.TryGetProperty("Answer", out var answers) || answers.ValueKind != JsonValueKind.Array) {
-      return records;
-    }
-    foreach (var entry in answers.EnumerateArray()) {
-      if (!entry.TryGetProperty("type", out var typeProp) || !typeProp.TryGetInt32(out var type) || type != 33) {
-        continue;
-      }
-      if (!entry.TryGetProperty("data", out var dataProp) || dataProp.ValueKind != JsonValueKind.String) {
-        continue;
-      }
-      var data = dataProp.GetString();
-      if (string.IsNullOrWhiteSpace(data)) continue;
-      var parts = data.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-      if (parts.Length < 4) continue;
-      if (!ushort.TryParse(parts[0], out var priority)) continue;
-      if (!ushort.TryParse(parts[1], out var weight)) continue;
-      if (!int.TryParse(parts[2], out var port)) continue;
-      records.Add(new SrvRecord(priority, weight, port, parts[3]));
-    }
-    return records;
   }
 
   private static bool IsAccountPacket(IPacket packet) =>
@@ -857,6 +696,7 @@ public partial class NetworkNode : Node {
 
   private void ManageHandshakeResponse(HandshakeResponsePacket packet) {
     if (!packet.Ok) {
+      _greeted = null;
       _incompatible = true;
       Disconnect();
       OnDisconnected?.Invoke();
@@ -865,11 +705,15 @@ public partial class NetworkNode : Node {
     _connectionId = packet.PlayerId;
     _incompatible = false;
     _handshakeDone = true;
+    (_greeted, _connectedAt) = (_server, DateTime.UtcNow);
+    _connection!.Pulses = true;
     OnConnected?.Invoke();
     if (_pendingAuth is { } pending) {
       _pendingAuth = null;
       Send(pending);
     }
+    // The token may be on its way already.
+    else if (_resuming) return;
     else if (_profile is { NeedsPassword: false } profile) {
       _resuming = true;
       Send(new ResumeSessionPacket { Token = profile.Token });
@@ -919,7 +763,7 @@ public partial class NetworkNode : Node {
     var oldIndex = _lobbies.FindIndex(l => l.Id == packet.Lobby.Id);
     if (oldIndex >= 0) _lobbies[oldIndex] = packet.Lobby;
     else _lobbies.Add(packet.Lobby);
-    OnLobbiesChanged?.Invoke();
+    _lobbiesMoved = true;
   }
   private static void ClearAccountData() {
     _authenticated = false;
@@ -935,7 +779,7 @@ public partial class NetworkNode : Node {
   }
   private static void ResetSessionState() {
     _connecting = _authInFlight = _loggingOut = _handshakeDone = _authenticated = _resuming = false;
-    _resumeAt = ulong.MaxValue;
+    (_resumeAt, _nextRepair, _connectedAt) = (ulong.MaxValue, 0, DateTime.MaxValue);
     _knocks = 0;
     // Whoever comes in next is not the one who was logging in before.
     (_pendingAuth, _username) = (null, null);

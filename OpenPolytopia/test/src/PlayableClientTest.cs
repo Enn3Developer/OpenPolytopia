@@ -1423,7 +1423,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       CollectNodes(hud, hudButtons);
       var endTurnButton = hudButtons.Single(button => button.Text == "End Turn");
       var endTurnCount = 0;
-      hud.OnEndTurnPressed += () => endTurnCount++;
+      hud.OnEndTurnPressed += _ => endTurnCount++;
 
       endTurnButton.EmitSignal(BaseButton.SignalName.Pressed);
       endTurnCount.ShouldBe(0, "First click on End Turn must arm misclick guard when unacted units remain");

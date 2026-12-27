@@ -36,6 +36,8 @@ public partial class Lobby : Control {
   /// <summary>The same for who plays at this computer.</summary>
   private List<LobbyPlayerData> _oldFriends = [];
   private bool _awaitingStartedGame, _switching;
+  /// <summary>Whether the server is still busy finding a table for the player: whoever presses twice doesn't want two of them.</summary>
+  private bool _isSittingDown;
   private int _activeTab = TAB_PLAY;
   private byte _leaderboardBracket = BRACKET_1V1;
 
@@ -129,6 +131,8 @@ public partial class Lobby : Control {
   /// <summary>Sets a table right away: everything about it can be changed while the others sit down.</summary>
   /// <param name="like">Another table to do it like; otherwise, like the last one.</param>
   private void SetTable(LobbyData? like = null) {
+    if (_isSittingDown) return;
+    _isSittingDown = true;
     var rules = Settings.Instance?.Table ?? new CreateLobbyPacket { WorldSize = 14, MaxPlayers = 4, TimerMode = TIMER_LIVE };
     _oldBots = like?.Players.Where(p => p.IsBot).ToList() ?? [];
     _oldFriends = _network.AtHome ? like?.Players.Where(p => !p.IsBot && p.PlayerId != _network.PlayerId).ToList() ?? [] : [];
@@ -148,7 +152,13 @@ public partial class Lobby : Control {
   /// <summary>Sits down at a table, after choosing another tribe if somebody there already has this one.</summary>
   private void Join(LobbyData table) {
     if (table.TribeDraftMode == DRAFT_UNIQUE && table.Players.Any(p => p.Tribe == (uint)_tribe)) ChooseTribe(joining: table);
-    else _network.JoinLobby(table.Id, _tribe);
+    else Join(table.Id, _tribe);
+  }
+
+  private void Join(ulong table, TribeType tribe) {
+    if (_isSittingDown) return;
+    _isSittingDown = true;
+    _network.JoinLobby(table, tribe);
   }
 
   /// <summary>What the player has at the table on screen, or will have at the next one.</summary>
@@ -178,7 +188,7 @@ public partial class Lobby : Control {
     }
     _tribe = tribe;
     if (Settings.Instance is { } settings) settings.Tribe = tribe;
-    if (_joiningId != 0) _network.JoinLobby(_joiningId, tribe);
+    if (_joiningId != 0) Join(_joiningId, tribe);
     else if (Table() is { } table) _network.SetTribe(table.Id, tribe);
     _joiningId = 0;
     ShowMyTribe();
@@ -187,9 +197,10 @@ public partial class Lobby : Control {
   // Answers of the server ------------------------------------------------------------------------------------------------------
 
   private void OnTableJoined(LobbyActionResult result, ulong id) {
+    _isSittingDown = false;
     if (!Accepted(result)) return;
     ShowTable(id);
-    foreach (var friend in _oldFriends) _network.SeatFriend(id, friend.Name, friend.Tribe);
+    foreach (var friend in _oldFriends) AsHost(() => _network.SeatFriend(id, friend.Name, friend.Tribe));
     foreach (var bot in _oldBots) _network.AddBot(id, bot.BotDifficulty, bot.Tribe, bot.TeamId);
     _oldFriends.Clear();
     _oldBots.Clear();
@@ -197,12 +208,16 @@ public partial class Lobby : Control {
   private void OnTableLeft(LobbyActionResult result, ulong id) {
     if (Accepted(result) && _tableId == id) ShowTable(0);
   }
-  private void OnReadySet(LobbyActionResult result, ulong id) => Accepted(result);
+  private void OnReadySet(LobbyActionResult result, ulong id) {
+    _readyUnheard = Math.Max(0, _readyUnheard - 1);
+    Accepted(result);
+  }
   private void OnSetTeamResponded(SetTeamResponsePacket packet) => Accepted(packet.Result);
   private void OnSetTribeResponded(SetTribeResponsePacket packet) => Accepted(packet.Result);
   private void OnBotActionResponded(BotActionResponsePacket packet) => Accepted(packet.Result);
   private void OnHostActionResponded(HostActionResponsePacket packet) {
     _unanswered = Math.Max(0, _unanswered - 1);
+    if (_unanswered == 0) (_isStarting, _seatsAsked) = (false, 0);
     Accepted(packet.Result);
   }
 
@@ -214,6 +229,8 @@ public partial class Lobby : Control {
     }
     Say(Refusal(result), error: true);
     SoundManager.Instance?.PlayError();
+    // Whatever has been pressed can be pressed again.
+    _seatsOnShow = "";
     RefreshLobbies();
     return false;
   }
@@ -260,7 +277,8 @@ public partial class Lobby : Control {
     }
     _activeGames.Clear();
     RefreshActiveGames();
-    (_requestedGameId, _awaitingStartedGame, _seen) = (0, false, null);
+    (_requestedGameId, _awaitingStartedGame, _isSittingDown, _seen) = (0, false, false, null);
+    (_unanswered, _readyUnheard, _isStarting, _seatsOnShow) = (0, 0, false, "");
     RefreshLobbies();
     RefreshGames();
     Say(_network.Incompatible ? Game.IncompatibleMessage : _network.AtHome ? "The table is changing hands. One moment..." : "The connection is gone. Trying again...", error: !_network.AtHome);
@@ -278,6 +296,7 @@ public partial class Lobby : Control {
   // Matches ------------------------------------------------------------------------------------------------------------------------
 
   private void OpenGame(ulong gameId, bool spectate = false) {
+    if (_requestedGameId == gameId) return;
     _requestedGameId = gameId;
     _gameStatusLabel.Text = "Opening the match...";
     if (spectate) _network.SpectateGame(gameId);

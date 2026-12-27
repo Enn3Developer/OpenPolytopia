@@ -115,6 +115,8 @@ public partial class BoardRenderer : Node3D {
     _links.Clear();
     _fallen.Clear();
     _onTheWay.Clear();
+    _heights.Clear();
+    _sent.Clear();
     _traced.Clear();
     _veiled.Clear();
     _turning.Clear();
@@ -174,6 +176,8 @@ public partial class BoardRenderer : Node3D {
     _links.Clear();
     _fallen.Clear();
     _onTheWay.Clear();
+    _heights.Clear();
+    _sent.Clear();
     _stillDry.Clear();
     CallExplorerBack();
     _act?.Clear();

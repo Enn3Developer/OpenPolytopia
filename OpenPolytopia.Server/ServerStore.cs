@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Threading.Channels;
 using Microsoft.Data.Sqlite;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
@@ -77,6 +78,12 @@ public sealed partial class ServerStore : IDisposable {
   private readonly Lock _lock = new();
   private bool _disposed;
 
+  /// <summary>As many as fit into one go to the disk.</summary>
+  private const int MOST_TOGETHER = 32;
+  private readonly Channel<(StateChanges Changes, TaskCompletionSource Written)> _toWrite =
+    Channel.CreateUnbounded<(StateChanges, TaskCompletionSource)>(new UnboundedChannelOptions { SingleReader = true });
+  private readonly Task _writing;
+
   public ServerStore(string databasePath, TimeProvider? timeProvider = null) {
     ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
     _timeProvider = timeProvider ?? TimeProvider.System;
@@ -93,6 +100,7 @@ public sealed partial class ServerStore : IDisposable {
       _connection.Dispose();
       throw;
     }
+    _writing = Task.Run(WriteTogetherAsync);
   }
 
   public AuthResult Register(string username, string password) {
@@ -191,28 +199,72 @@ public sealed partial class ServerStore : IDisposable {
   public void SaveState(StateChanges changes) {
     ArgumentNullException.ThrowIfNull(changes);
     WithTransaction(tx => {
-      if (changes.Server != null)
-        Execute("INSERT INTO server_state (id, state) VALUES (0, $s) ON CONFLICT(id) DO UPDATE SET state = excluded.state;",
-          tx, ("$s", changes.Server));
-      SaveRows(tx, "lobbies", changes.Lobbies);
-      SaveRows(tx, "games", changes.Games);
-      foreach (var (accountId, name) in changes.Renames) {
-        if (name.Length is < 1 or > 32 || name.Any(char.IsControl)) throw new ArgumentException("Invalid display name");
-        if (Execute("UPDATE accounts SET display_name = $n WHERE id = $id", tx, ("$n", name), ("$id", accountId)) != 1)
-          throw new ArgumentException("Unknown account");
-      }
-      foreach (var (accountId, painted) in changes.Kits)
-        Execute("UPDATE accounts SET kit = $k, kit_changed_at = $t WHERE id = $id", tx, ("$k", JsonSerializer.Serialize(painted.Kit, _jsonOptions)), ("$t", painted.ChangedAt), ("$id", accountId));
-      foreach (var game in changes.CompletedGames) {
-        var id = game.Id.ToString(CultureInfo.InvariantCulture);
-        Execute("INSERT INTO completed_games (id, state) VALUES ($id, $s) ON CONFLICT(id) DO UPDATE SET state = excluded.state",
-          tx, ("$id", id), ("$s", game.State));
-        foreach (var account in game.Accounts)
-          Execute("INSERT OR IGNORE INTO completed_game_members (game_id, account_id) VALUES ($id, $a)", tx, ("$id", id), ("$a", account));
-      }
-      foreach (var match in changes.CompletedMatches) RecordCompletedMatch(tx, match);
+      Write(tx, changes);
       return 0;
     });
+  }
+
+  /// <summary>
+  /// The same, and it's done when it's on the disk. Going there is what takes the time: whoever comes while somebody else is on the way goes with
+  /// the next one, and all of them arrive together.
+  /// </summary>
+  public Task SaveStateAsync(StateChanges changes) {
+    ArgumentNullException.ThrowIfNull(changes);
+    var written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    return _toWrite.Writer.TryWrite((changes, written)) ? written.Task : Task.FromException(new ObjectDisposedException(nameof(ServerStore)));
+  }
+
+  private async Task WriteTogetherAsync() {
+    List<(StateChanges Changes, TaskCompletionSource Written)> together = [];
+    while (await _toWrite.Reader.WaitToReadAsync()) {
+      together.Clear();
+      while (together.Count < MOST_TOGETHER && _toWrite.Reader.TryRead(out var next)) together.Add(next);
+      if (together.Count > 1 && TryWrite(together)) continue;
+      // Alone, whoever can't be written doesn't keep the others from it.
+      foreach (var one in together) {
+        try { SaveState(one.Changes); }
+        catch (Exception e) {
+          one.Written.SetException(e);
+          continue;
+        }
+        one.Written.SetResult();
+      }
+    }
+  }
+
+  private bool TryWrite(List<(StateChanges Changes, TaskCompletionSource Written)> together) {
+    try {
+      WithTransaction(tx => {
+        foreach (var one in together) Write(tx, one.Changes);
+        return 0;
+      });
+    }
+    catch (Exception) { return false; }
+    foreach (var one in together) one.Written.SetResult();
+    return true;
+  }
+
+  private void Write(SqliteTransaction tx, StateChanges changes) {
+    if (changes.Server != null)
+      Execute("INSERT INTO server_state (id, state) VALUES (0, $s) ON CONFLICT(id) DO UPDATE SET state = excluded.state;",
+        tx, ("$s", changes.Server));
+    SaveRows(tx, "lobbies", changes.Lobbies);
+    SaveRows(tx, "games", changes.Games);
+    foreach (var (accountId, name) in changes.Renames) {
+      if (name.Length is < 1 or > 32 || name.Any(char.IsControl)) throw new ArgumentException("Invalid display name");
+      if (Execute("UPDATE accounts SET display_name = $n WHERE id = $id", tx, ("$n", name), ("$id", accountId)) != 1)
+        throw new ArgumentException("Unknown account");
+    }
+    foreach (var (accountId, painted) in changes.Kits)
+      Execute("UPDATE accounts SET kit = $k, kit_changed_at = $t WHERE id = $id", tx, ("$k", JsonSerializer.Serialize(painted.Kit, _jsonOptions)), ("$t", painted.ChangedAt), ("$id", accountId));
+    foreach (var game in changes.CompletedGames) {
+      var id = game.Id.ToString(CultureInfo.InvariantCulture);
+      Execute("INSERT INTO completed_games (id, state) VALUES ($id, $s) ON CONFLICT(id) DO UPDATE SET state = excluded.state",
+        tx, ("$id", id), ("$s", game.State));
+      foreach (var account in game.Accounts)
+        Execute("INSERT OR IGNORE INTO completed_game_members (game_id, account_id) VALUES ($id, $a)", tx, ("$id", id), ("$a", account));
+    }
+    foreach (var match in changes.CompletedMatches) RecordCompletedMatch(tx, match);
   }
 
   /// <summary>
@@ -381,6 +433,8 @@ public sealed partial class ServerStore : IDisposable {
   });
 
   public void Dispose() {
+    _toWrite.Writer.TryComplete();
+    _writing.Wait();
     lock (_lock) {
       if (_disposed) return;
       _disposed = true;

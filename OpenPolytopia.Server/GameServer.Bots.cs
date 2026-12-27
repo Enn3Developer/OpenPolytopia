@@ -1,5 +1,6 @@
 namespace OpenPolytopia.Server;
 
+using System.Collections.Concurrent;
 using OpenPolytopia.Common.Network;
 using OpenPolytopia.Common.Network.Packets;
 
@@ -8,23 +9,23 @@ public partial class GameServer {
   /// <summary>Nobody answers before they have finished reading.</summary>
   private static readonly TimeSpan THINKING_TIME = TimeSpan.FromSeconds(1.6);
 
-  private readonly Dictionary<ulong, BotTalk> _talks = [];
+  private readonly ConcurrentDictionary<ulong, BotTalk> _talks = new();
 
   /// <summary>When each connection has thrown its last token.</summary>
-  private readonly Dictionary<uint, DateTimeOffset> _thrown = [];
+  private readonly ConcurrentDictionary<uint, DateTimeOffset> _thrown = new();
   private static readonly TimeSpan BETWEEN_TOKENS = TimeSpan.FromSeconds(1.2);
 
   /// <summary>Matches where nobody wants to wait for the bots, until it's the turn of a person.</summary>
-  private readonly HashSet<ulong> _hurried = [];
+  private readonly ConcurrentDictionary<ulong, byte> _hurried = new();
 
   private void ManageHurry(NetworkConnection c, HurryPacket p) {
     if (_gameManager.Look(p.GameId) is not { } session || session.PlayerIdOf(c.Id) is not (> 0 and var playerId)) return;
     if (session.Game[session.Game.CurrentPlayer] is not { BotDifficulty: > 0 }) return;
     // Somebody else may want to see what they do.
-    if (HousePassword != null || session.Game.Players.All(p => p.BotDifficulty > 0 || !p.Alive || p.Id == playerId)) _hurried.Add(p.GameId);
+    if (HousePassword != null || session.Game.Players.All(p => p.BotDifficulty > 0 || !p.Alive || p.Id == playerId)) _hurried[p.GameId] = 0;
   }
 
-  private BotTalk TalkOf(GameSession session) => _talks.TryGetValue(session.Id, out var talk) ? talk : _talks[session.Id] = new BotTalk();
+  private BotTalk TalkOf(GameSession session) => _talks.GetOrAdd(session.Id, _ => new BotTalk());
 
   /// <summary>Everybody at the table hears it, or sees it: sometimes a token says it better.</summary>
   private void Speak(GameSession session, BotTalk.Remark? remark) {
@@ -59,8 +60,8 @@ public partial class GameServer {
     Interlocked.Increment(ref _activeRequests);
     try {
       await Task.Delay(BotPause == TimeSpan.Zero ? BotPause : THINKING_TIME, _cts.Token);
-      await WithStateAsync(() => {
-        if (_gameManager[gameId] is { Game.Over: false } session) act(session);
+      await AtTableAsync(gameId, "the answer of a bot", () => {
+        if (Take(gameId) is { Game.Over: false } session) act(session);
         return Task.CompletedTask;
       });
     }

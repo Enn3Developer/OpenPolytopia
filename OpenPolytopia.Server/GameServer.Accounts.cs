@@ -13,13 +13,13 @@ public partial class GameServer {
   private readonly SemaphoreSlim _passwordWorkers = new(2, 2);
 
   private async Task<(AuthResult? Result, bool Retryable)> CheckCredentialsAsync(NetworkConnection c, IPacket packet) {
-    await _stateLock.WaitAsync(_cts.Token);
+    await _room.EnterAsync(_cts.Token);
     try {
       if (_authenticated.TryGetValue(c.Id, out var id))
         return (new AuthResult(new Account { Id = id, Username = "", DisplayName = _playerNames[c.Id] },
           _sessionTokens[c.Id]), false);
     }
-    finally { _stateLock.Release(); }
+    finally { _room.Leave(); }
     if (!TryAllowLogin(c.RemoteAddress)) return (null, true);
     if (packet is ResumeSessionPacket resume)
       return (_store.Resume(resume.Token) is { } account ? new AuthResult(account, resume.Token) : null, false);
@@ -60,7 +60,7 @@ public partial class GameServer {
   }
 
   /// <summary>What the pieces of somebody look like. Those who have just been painted aren't in the database yet.</summary>
-  private (Kit Kit, long ChangedAt) KitOf(uint accountId) => _pendingKits.TryGetValue(accountId, out var painted) ? painted : _store.GetKit(accountId);
+  private (Kit Kit, long ChangedAt) KitOf(uint accountId) => Now.Kits.TryGetValue(accountId, out var painted) ? painted : _store.GetKit(accountId);
 
   /// <summary>Somebody has painted their pieces: at the tables where they sit and in the matches that they play, everybody sees it.</summary>
   private void ManageSetKit(NetworkConnection c, SetKitPacket p) {
@@ -71,16 +71,16 @@ public partial class GameServer {
     var kit = _store.WithoutLocked(accountId, p.Kit);
     // Whoever plays with what was in a box has opened it, even if the line was down when they did.
     foreach (var tribe in Enum.GetValues<TribeType>()) if (kit.IsSpecial(tribe) && !known.Kit.IsSpecial(tribe)) _store.OpenBox(accountId, tribe);
-    _pendingKits[accountId] = (kit, p.ChangedAt);
+    Now.Kits[accountId] = (kit, p.ChangedAt);
     foreach (var lobby in _lobbyManager.Repaint(accountId, kit)) BroadcastLobby(lobby);
     // In a match the others hear about it with the next thing that happens there.
     _gameManager.Repaint(accountId, kit);
   }
   private void DetachConnection(uint connectionId) {
     _unauthenticatedSince.Remove(connectionId);
-    _thrown.Remove(connectionId);
+    _thrown.TryRemove(connectionId, out _);
     _owners.Remove(connectionId);
-    _advised.Remove(connectionId);
+    _advised.TryRemove(connectionId, out _);
     var known = _authenticated.Remove(connectionId, out var accountId);
     _playerNames.Remove(connectionId);
     _sessionTokens.Remove(connectionId);
@@ -108,7 +108,7 @@ public partial class GameServer {
       Games = [.. _gameManager.FindByAccount(AccountId(c)).Where(s => !s.Game.Over).Select(Describe)],
       ServerUnixMilliseconds = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds(),
     }));
-    _dispatcher.Register<LeaveGamePacket>((c, p) => {
+    AtTable<LeaveGamePacket>(p => p.GameId, (c, p) => {
       var result = ResolveMember(c, p.GameId, out var session, out _);
       if (result == GameActionResult.Ok) session!.RemoveConnection(c.Id);
       SendTo(c.Id, new MembershipResultPacket { GameId = p.GameId, Result = result });

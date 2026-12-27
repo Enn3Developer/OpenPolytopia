@@ -1,6 +1,7 @@
 namespace OpenPolytopia.Common.Network;
 
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -9,8 +10,6 @@ using Packets;
 
 /// <summary>Client-side connection to the game server (TLS by default for non-loopback addresses).</summary>
 public class ClientConnection(string address, int port, bool? useTls = null) : IDisposable {
-  private static readonly TimeSpan TIMEOUT = TimeSpan.FromSeconds(30);
-  private static readonly TimeSpan TIMEOUT_CHECK_INTERVAL = TimeSpan.FromSeconds(5);
   private static readonly TimeSpan TLS_HANDSHAKE_TIMEOUT = TimeSpan.FromSeconds(10);
   /// <summary>Left alone, the system waits more than a minute for a computer that is off.</summary>
   private static readonly TimeSpan CONNECT_TIMEOUT = TimeSpan.FromSeconds(10);
@@ -21,11 +20,21 @@ public class ClientConnection(string address, int port, bool? useTls = null) : I
   private TcpClient? _client;
   private NetworkConnection? _connection;
   private int _disposed;
+  private int _roundTrip = -1;
+  private ulong _watching;
 
   public bool UsesTls { get; } = useTls ?? !IsLoopback(address);
   public ConcurrentQueue<IPacket> IncomingPackets { get; } = new();
   public event Action? OnDisconnected;
   public bool Connected => _connection?.Connected ?? false;
+  /// <summary>How often it looks whether the server is still there. Tests are in more of a hurry than people.</summary>
+  public TimeSpan CheckInterval { get; init; } = TimeSpan.FromSeconds(1);
+  /// <summary>Whether it asks the server from time to time if it's still there, once the two have greeted each other.</summary>
+  public bool Pulses { get; set; }
+  /// <summary>The match on screen, or 0: the server says how it's going with every pulse.</summary>
+  public ulong Watching { get => Volatile.Read(ref _watching); set => Volatile.Write(ref _watching, value); }
+  /// <summary>How long it takes to the server and back; null as long as nobody has answered a pulse.</summary>
+  public TimeSpan? RoundTrip => Volatile.Read(ref _roundTrip) is >= 0 and var ms ? TimeSpan.FromMilliseconds(ms) : null;
 
   public async Task ConnectAsync() {
     PacketRegistrar.RegisterAllPackets();
@@ -40,12 +49,15 @@ public class ClientConnection(string address, int port, bool? useTls = null) : I
     }
 
     var stream = UsesTls ? await AuthenticateAsync(_client) : null;
-    _connection = new NetworkConnection(0, _client, stream);
-    _connection.OnPacketReceived += PacketReceivedAsync;
-    _connection.OnDisconnected += _ => OnDisconnected?.Invoke();
+    var connection = _connection = new NetworkConnection(0, _client, stream);
+    connection.OnPacketReceived += PacketReceivedAsync;
+    connection.OnDisconnected += _ => OnDisconnected?.Invoke();
 
-    _ = _connection.RunAsync(_cts.Token);
-    _ = TimeoutLoopAsync(_connection, _cts.Token);
+    // Not on the thread of whoever connects: in the game that one draws. As long as it's busy, with a new scene for example, nobody would
+    // read or answer anything.
+    var life = _cts.Token;
+    _ = Task.Run(() => connection.RunAsync(life), CancellationToken.None);
+    _ = Task.Run(() => WatchAsync(connection, life), CancellationToken.None);
   }
 
   public async Task SendPacketAsync(IPacket packet) {
@@ -109,17 +121,23 @@ public class ClientConnection(string address, int port, bool? useTls = null) : I
     return ssl;
   }
 
-  private static async Task TimeoutLoopAsync(NetworkConnection connection, CancellationToken ct) {
-    using var timer = new PeriodicTimer(TIMEOUT_CHECK_INTERVAL);
+  private static uint Now => (uint)(Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency);
+
+  /// <summary>Asks whether the server is still there, and hangs up when it isn't.</summary>
+  private async Task WatchAsync(NetworkConnection connection, CancellationToken ct) {
+    using var timer = new PeriodicTimer(CheckInterval);
+    var vigil = new Vigil(connection.LastReceived);
     try {
       while (await timer.WaitForNextTickAsync(ct)) {
-        if (DateTime.UtcNow - connection.LastReceived > TIMEOUT) {
+        var (isOver, asks) = vigil.Look(connection.LastReceived, DateTime.UtcNow, RoundTrip != null);
+        if (isOver) {
           connection.Close();
           return;
         }
+        if (asks && Pulses) await connection.SendPacketAsync(new PulsePacket { Stamp = Now, GameId = Watching }, ct);
       }
     }
-    catch (OperationCanceledException) { }
+    catch (Exception e) when (e is OperationCanceledException or IOException or ObjectDisposedException or SocketException) { }
   }
 
   private async Task PacketReceivedAsync(NetworkConnection connection, IPacket packet) {
@@ -127,6 +145,9 @@ public class ClientConnection(string address, int port, bool? useTls = null) : I
       await connection.SendPacketAsync(keepAlive, _cts.Token);
       return;
     }
+    // One that was slow doesn't mean that the line is.
+    if (packet is PulseResponsePacket pulse && unchecked((int)(Now - pulse.Stamp)) is >= 0 and var took)
+      Volatile.Write(ref _roundTrip, _roundTrip < 0 ? took : ((_roundTrip * 3) + took) / 4);
     IncomingPackets.Enqueue(packet);
   }
 

@@ -60,14 +60,16 @@ public partial class ClientGameState {
     return pos;
   }
 
-  public Vector2I? FindNextUnactedUnit(Vector2I? afterPos) {
+  /// <param name="afterPos">The one before.</param>
+  /// <param name="isFree">Whether somebody is interested in it; everybody is, if it's null.</param>
+  public Vector2I? FindNextUnactedUnit(Vector2I? afterPos, Func<Vector2I, bool>? isFree = null) {
     if (!IsMyTurn) return null;
     var after = afterPos is { } p && IsInside(p) ? (long)Grid.GridPositionToIndex(p) : -1L;
     Vector2I? firstMatch = null;
     foreach (var (index, troop) in Troops.Troops()) {
       if (troop.Player != MyPlayerId) continue;
       var pos = Grid.IndexToGridPosition(index);
-      if (!CanUnitAct(pos)) continue;
+      if (isFree?.Invoke(pos) == false || !CanUnitAct(pos)) continue;
       if (index > after) return pos;
       firstMatch ??= pos;
     }

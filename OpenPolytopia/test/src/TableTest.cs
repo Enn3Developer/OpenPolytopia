@@ -132,8 +132,15 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     Press(lobby, "+ Add Seat");
     var rules = await Expect<ChangeLobbyPacket>(server);
     (rules.LobbyId, rules.MaxPlayers, rules.WorldSize, rules.MapType).ShouldBe((TABLE, 5u, 14u, 0u));
+    // Whoever clicks fast is ahead of the server, and every click counts.
+    Press(lobby, "+ Add Seat");
+    (await Expect<ChangeLobbyPacket>(server)).MaxPlayers.ShouldBe(6u);
     Press(lobby, "Take this seat away");
-    (await Expect<ChangeLobbyPacket>(server)).MaxPlayers.ShouldBe(3u);
+    (await Expect<ChangeLobbyPacket>(server)).MaxPlayers.ShouldBe(5u);
+    for (var i = 0; i < 3; i++) await server.SendAsync(new HostActionResponsePacket { LobbyId = TABLE });
+    await Until(() => (int)typeof(Lobby).GetField("_unanswered", ANY)!.GetValue(lobby)! == 0, "Everything has been answered");
+    Press(lobby, "Take this seat away");
+    (await Expect<ChangeLobbyPacket>(server)).MaxPlayers.ShouldBe(3u, "The table still has four of them");
     Choose(lobby, "Crazy");
     var seat = await Expect<ChangeSeatPacket>(server);
     (seat.PlayerId, seat.BotDifficulty, seat.Tribe, seat.TeamId).ShouldBe((BOT, (byte)4, 3u, (byte)0));
@@ -155,6 +162,89 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     await Change(lobby, server, Table(Person(ME), Person(DARIO, ready: true), Bot()), "Everybody is ready. The free seats stay empty");
     Press(lobby, "Start match");
     (await Expect<StartLobbyPacket>(server)).LobbyId.ShouldBe(TABLE);
+  });
+
+  /// <summary>Whether the game has kept something to itself: what it sends after that has arrived already.</summary>
+  private async Task<bool> Nobody<T>(FakeServer server) where T : class, IPacket {
+    NetworkNode.Instance!.SendChatMessage(0, "So far");
+    await Expect<ChatMessagePacket>(server);
+    return server.Take<T>() == null;
+  }
+
+  /// <summary>The server takes a moment to answer. Whoever presses once more in the meantime doesn't want everything twice.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestOnceIsEnough() => await WithLobby(async (lobby, server) => {
+    Press(lobby, "New match");
+    Press(lobby, "New match");
+    await Expect<CreateLobbyPacket>(server);
+    (await Nobody<CreateLobbyPacket>(server)).ShouldBeTrue("Two tables are one too many");
+    await Sit(lobby, server, Table(Person(ME)));
+
+    Press(lobby, "+ Add Bot");
+    Buttons(lobby, "+ Add Bot").First().Disabled.ShouldBeTrue();
+    await Expect<AddBotPacket>(server);
+    // The answer is no: now it can be tried again.
+    await server.SendAsync(new BotActionResponsePacket { LobbyId = TABLE, Result = LobbyActionResult.NoRoom });
+    await Until(() => !Buttons(lobby, "+ Add Bot").First().Disabled, "Nobody can try again");
+
+    await Change(lobby, server, Table(Person(ME), Bot()), "Everybody is ready. The free seats stay empty");
+    Press(lobby, "Start match");
+    Buttons(lobby, "Start match").Single().Disabled.ShouldBeTrue();
+    await Expect<StartLobbyPacket>(server);
+    // Somebody else's news don't bring it back.
+    await Change(lobby, server, Table(Person(ME), Person(DARIO, ready: true), Bot()), "Everybody is ready. The free seats stay empty");
+    Buttons(lobby, "Start match").Single().Disabled.ShouldBeTrue();
+    await server.SendAsync(new HostActionResponsePacket { LobbyId = TABLE, Result = LobbyActionResult.NotEverybodyReady });
+    await Until(() => !Buttons(lobby, "Start match").Single().Disabled, "The match can't be started any more");
+  });
+
+  /// <summary>Whoever changes their mind is faster than the server. What it says about a moment ago doesn't press any buttons.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestReadyDoesNotBounce() => await WithLobby(async (lobby, server) => {
+    async Task AnswerAsync(bool ready) {
+      await server.SendAsync(new SetReadyResponsePacket { LobbyId = TABLE });
+      await server.SendAsync(new LobbyUpdatedPacket { Lobby = Table(Person(DARIO), Person(ME, ready), Bot()) });
+    }
+    await Sit(lobby, server, Table(Person(DARIO), Person(ME), Bot()));
+    var button = Buttons(lobby, "I'm ready").Single();
+    Press(lobby, "I'm ready");
+    button.Text.ShouldBe("Ready!", "Nobody has to wait for that");
+    Press(lobby, "Ready!");
+    (await Expect<SetReadyPacket>(server)).Ready.ShouldBeTrue();
+    (await Expect<SetReadyPacket>(server)).Ready.ShouldBeFalse();
+    var seen = new List<bool>();
+    button.Toggled += seen.Add;
+    await AnswerAsync(true);
+    await Until(() => Says(lobby, "Waiting for Dario to start"), "He sees it");
+    (button.Text, button.ButtonPressed).ShouldBe(("I'm ready", false), "That was a moment ago");
+    await AnswerAsync(false);
+    await Until(() => Says(lobby, "Press the button when you are ready"), "And now this");
+    (button.Text, button.ButtonPressed, seen.Count).ShouldBe(("I'm ready", false, 0));
+    // From now on the server is right again.
+    await server.SendAsync(new LobbyUpdatedPacket { Lobby = Table(Person(DARIO), Person(ME, true), Bot()) });
+    await Until(() => button.Text == "Ready!", "Nobody listens to it any more");
+  });
+
+  /// <summary>Lists are laid out again when something changes. Whatever somebody has their finger on stays there until they lift it.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestNothingMovesBelowAFinger() => await WithLobby(async (lobby, server) => {
+    void Finger(bool down) {
+      Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = new Vector2(-90f, -90f), GlobalPosition = new Vector2(-90f, -90f) });
+      Input.FlushBufferedEvents();
+    }
+    await server.SendAsync(new LobbyUpdatedPacket { Lobby = Table(Person(DARIO)) });
+    await Until(() => Buttons(lobby, "Join").Any(), "There is a table");
+    var join = Buttons(lobby, "Join").Single();
+    typeof(NetworkNode).GetField("LONGEST_CLICK", ANY).ShouldNotBeNull();
+    Finger(down: true);
+    try {
+      await server.SendAsync(new LobbyUpdatedPacket { Lobby = Table(Person(DARIO), Bot()) });
+      await Until(() => NetworkNode.Instance!.Lobbies.Single().PlayersCount == 2, "The game knows about it");
+      GodotObject.IsInstanceValid(join).ShouldBeTrue();
+      join.IsVisibleInTree().ShouldBeTrue("It would be gone when the finger comes up");
+    }
+    finally { Finger(down: false); }
+    await Until(() => Says(lobby, "2/4"), "Now everybody can see it");
   });
 
   [Test, Timeout(40_000)]
