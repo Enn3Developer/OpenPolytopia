@@ -34,8 +34,9 @@ public sealed record DailyMatch(int Day, int Seed, string Name, TribeType Tribe,
     };
     var hands = tribes.OrderBy(_ => random.Next()).Take(rivals + 1).ToList();
     var cast = BotCast.Names.Order(StringComparer.Ordinal).OrderBy(_ => random.Next()).Take(rivals).ToList();
-    return new DailyMatch(day, random.Next(1, int.MaxValue), TableNames.Draw(random), hands[0],
-      (MapType)random.Next(Enum.GetValues<MapType>().Length), size, turns, difficulty, [.. cast.Select((name, i) => (name, hands[i + 1]))]);
+    var (seed, map) = (random.Next(1, int.MaxValue), (MapType)random.Next(Enum.GetValues<MapType>().Length));
+    // The name comes last: whoever thinks of new ones must not change the land of a day that has already begun.
+    return new DailyMatch(day, seed, TableNames.Draw(random), hands[0], map, size, turns, difficulty, [.. cast.Select((name, i) => (name, hands[i + 1]))]);
   }
 
   /// <summary>Days that follow each other must not look like each other. <see cref="HashCode"/> changes every time it runs.</summary>

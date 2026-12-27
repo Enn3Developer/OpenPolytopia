@@ -177,11 +177,10 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
       await Until(() => network.Authenticated, "She has an account");
       settings.AtHome = false;
       var usual = settings.Table;
-      ChangeLobbyPacket Rules(uint timer) => new() { MapType = usual.MapType, WorldSize = usual.WorldSize, MaxPlayers = usual.MaxPlayers, GameMode = usual.GameMode, TimerMode = timer, TribeDraftMode = usual.TribeDraftMode, Teams = usual.Teams, FogEnabled = usual.FogEnabled, AllowSpectators = usual.AllowSpectators };
-      settings.KeepTable(Rules(2));
-      settings.Table.TimerMode.ShouldBe(0u);
+      settings.KeepTable(usual with { Timer = TurnTimerMode.None });
+      settings.Table.Timer.ShouldBe(TurnTimerMode.Live);
       settings.AtHome = true;
-      settings.Table.TimerMode.ShouldBe(2u);
+      settings.Table.Timer.ShouldBe(TurnTimerMode.None);
 
       var lobby = new LobbyScreen();
       host.AddChild(lobby);
@@ -191,7 +190,7 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
       var clock = lobby.Clock;
       await Until(() => clock.IsVisibleInTree(), "She can change the rules");
       Enumerable.Range(0, clock.ItemCount).Select(clock.GetItemText).ShouldBe(["Live", "24 hours a turn"]);
-      settings.KeepTable(Rules(usual.TimerMode));
+      settings.KeepTable(usual);
     }
     finally {
       settings.AtHome = before;

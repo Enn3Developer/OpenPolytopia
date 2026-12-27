@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Common;
+using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
 
@@ -90,7 +91,7 @@ internal sealed partial class GamesPanel : PanelContainer {
     if (me is { Alive: true }) row.AddChild(Ui.IconButton("flag", () => ResignPressed?.Invoke(game), "Resign"));
     row.AddChild(open);
     var panel = Ui.Panel(isMine ? "InsetMine" : "Inset", Ui.Column(1, title, row));
-    panel.TooltipText = $"{TableWords.MapOf(game.MapType, game.WorldSize)}, {TableWords.ModeName(game.GameMode)}, turn {game.Turn}\n"
+    panel.TooltipText = $"{TableWords.MapOf((MapType)game.MapType, game.WorldSize)}, {TableWords.ModeName((GameMode)game.GameMode)}, turn {game.Turn}\n"
                         + string.Join("\n", game.Players.Select(player => $"{(player == me ? "You" : player.Name)}, {TableWords.TribeOf(player.Tribe)}{(player.Alive ? "" : ", out")}"));
     return panel;
   }
@@ -104,7 +105,7 @@ internal sealed partial class GamesPanel : PanelContainer {
     return Phrases.List(names);
   }
 
-  private string TimeLeft(MyGameInfo game) => game.TimerMode != TableWords.TIMER_DAILY || _session.TimeLeft(game) is not { } left ? ""
+  private string TimeLeft(MyGameInfo game) => game.TimerMode != (uint)TurnTimerMode.Daily || _session.TimeLeft(game) is not { } left ? ""
     : left <= TimeSpan.Zero ? ", time's up" : left.TotalHours >= 1 ? $", {(int)left.TotalHours} h left" : $", {(int)left.TotalMinutes} min left";
 
   public void ShowOthers(IEnumerable<ActiveGameInfo> games) {
@@ -112,11 +113,11 @@ internal sealed partial class GamesPanel : PanelContainer {
     foreach (var game in games.OrderBy(game => game.GameId)) {
       var watch = Ui.Button("Watch", "SmallButton", () => OpenPressed?.Invoke(game.GameId, true), "eye");
       watch.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-      var note = $"{TableWords.ModeName(game.GameMode)}, turn {game.Turn}, {game.AliveCount}/{game.PlayerCount} alive{(game.SpectatorDelayed ? ", 2-turn delay" : "")}";
+      var note = $"{TableWords.ModeName((GameMode)game.GameMode)}, turn {game.Turn}, {game.AliveCount}/{game.PlayerCount} alive{(game.SpectatorDelayed ? ", 2-turn delay" : "")}";
       var (title, words) = (Ui.Text(game.Name, "Strong"), Ui.Text(note, "Caption"));
       LobbyParts.Clip(title, words);
       var row = Ui.Panel("Inset", Ui.Column(0, title, Ui.Row(10, words.Grow(), watch)));
-      row.TooltipText = $"{game.Name}\n{TableWords.MapOf(game.MapType, game.WorldSize)}";
+      row.TooltipText = $"{game.Name}\n{TableWords.MapOf((MapType)game.MapType, game.WorldSize)}";
       _others.AddChild(row);
     }
     if (_others.GetChildCount() == 0) _others.AddChild(LobbyParts.Nothing("compass", "No matches to watch right now."));

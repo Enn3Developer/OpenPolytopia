@@ -330,7 +330,7 @@ public partial class LobbyScreen : Control {
 
   /// <summary>Sits down at a table, after choosing another tribe if somebody there already has this one.</summary>
   private void Join(LobbyData table) {
-    if (table.TribeDraftMode == TableWords.DRAFT_UNIQUE && table.Players.Any(player => player.Tribe == (uint)_tribe)) ChooseTribe(joining: table);
+    if (table.Rules.Draft == TribeDraft.Unique && table.Players.Any(player => player.Tribe == (uint)_tribe)) ChooseTribe(joining: table);
     else _usher.Join(table.Id, _tribe);
   }
 
@@ -401,7 +401,7 @@ public partial class LobbyScreen : Control {
     var other = player != null && !_mine.IsMe(player) ? player : null;
     (_joining, _dressing) = (joining?.Id ?? 0, other?.PlayerId ?? 0);
     var color = table != null && player != null ? TableWords.ColorOf(table, player) : MySet.Color;
-    string? TakenBy(TribeType tribe) => table is { TribeDraftMode: TableWords.DRAFT_UNIQUE }
+    string? TakenBy(TribeType tribe) => table is { Rules.Draft: TribeDraft.Unique }
       && table.Players.FirstOrDefault(one => one.Tribe == (uint)tribe && one.PlayerId != (player?.PlayerId ?? _mine.Me)) is { } owner ? TableWords.NameOf(owner) : null;
     // When somebody else is choosing, it's nobody's business how often the player has won.
     uint WinsWith(TribeType tribe) => other != null ? 0 : _session.Chronicle.Medals?.Tribes.Find(won => won.Tribe == (uint)tribe)?.Wins ?? 0;

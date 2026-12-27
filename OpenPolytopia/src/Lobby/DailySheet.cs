@@ -3,6 +3,7 @@ namespace OpenPolytopia;
 using System;
 using System.Globalization;
 using Common;
+using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
 
@@ -67,7 +68,7 @@ internal sealed partial class DailySheet : PanelContainer {
     (Visible, _ends) = (true, Now + today.SecondsLeft + 1);
     var tribe = (TribeType)today.Tribe;
     _title.Fit(today.Name, TITLE_WIDTH);
-    Rules.Text = $"{TribeWords.NameOf(tribe)}, {TableWords.MapOf(today.MapType, today.WorldSize)}, {today.Turns} turns";
+    Rules.Text = $"{TribeWords.NameOf(tribe)}, {TableWords.MapOf((MapType)today.MapType, today.WorldSize)}, {today.Turns} turns";
     FitRules();
     Ui.Clear(_level);
     var (level, tone) = TableWords.LevelOf(today.Difficulty);

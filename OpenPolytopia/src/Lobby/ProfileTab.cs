@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Common;
+using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
 
@@ -82,7 +83,7 @@ internal sealed partial class ProfileTab : HBoxContainer {
   }
 
   private PanelContainer Row(MatchHistoryEntry match) {
-    var rules = $"{TableWords.ModeName(match.GameMode)}, {TableWords.MapOf(match.MapType, match.WorldSize)}";
+    var rules = $"{TableWords.ModeName((GameMode)match.GameMode)}, {TableWords.MapOf((MapType)match.MapType, match.WorldSize)}";
     List<string> notes = [match.Name.Length > 0 ? $"{rules}, {Phrases.Count(match.Turns, "turn")}" : Phrases.Count(match.Turns, "turn")];
     if (!string.IsNullOrWhiteSpace(match.Summary)) notes.Add(match.Summary);
     var (title, note) = (Ui.Text(match.Name.Length > 0 ? match.Name : rules, "Strong").Sized(18), Ui.Text(string.Join(". ", notes), "Caption"));

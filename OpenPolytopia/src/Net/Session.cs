@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Common;
+using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
 
@@ -316,9 +317,12 @@ public sealed class Session {
     if (LastTable?.Id == state.GameId) return;
     var (match, usual) = (_myGames.Find(game => game.GameId == state.GameId), Settings.Instance?.Table);
     LastTable = new LobbyData {
-      Id = state.GameId, WorldSize = state.WorldSize, MaxPlayers = (uint)state.Players.Count, FogEnabled = state.FogEnabled,
-      GameMode = match?.GameMode ?? (state.MaxTurns > 0 ? 1u : 0u), MapType = match?.MapType ?? usual?.MapType ?? 0u, TimerMode = match?.TimerMode ?? usual?.TimerMode ?? 1u,
-      Teams = (byte)state.Players.Select(player => player.TeamId).Where(team => team > 0).Distinct().Count(),
+      Id = state.GameId,
+      Rules = new TableRules {
+        WorldSize = state.WorldSize, MaxPlayers = (uint)state.Players.Count, HasFog = state.FogEnabled, AllowsSpectators = usual?.AllowsSpectators ?? true, House = state.House,
+        Mode = (GameMode?)match?.GameMode ?? (state.MaxTurns > 0 ? GameMode.Perfection : GameMode.Might), Map = (MapType?)match?.MapType ?? usual?.Map ?? MapType.Dryland,
+        Timer = (TurnTimerMode?)match?.TimerMode ?? usual?.Timer ?? TurnTimerMode.Daily, Teams = (byte)state.Players.Select(player => player.TeamId).Where(team => team > 0).Distinct().Count(),
+      },
       Players = [.. state.Players.Select(player => new LobbyPlayerData {
         PlayerId = player.AccountId, Name = player.Name, Tribe = player.Tribe, TeamId = player.TeamId, IsBot = player.IsBot, BotDifficulty = player.BotDifficulty,
       })],

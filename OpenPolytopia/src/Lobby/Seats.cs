@@ -79,7 +79,7 @@ internal sealed partial class Seats : HFlowContainer {
     var head = Ui.InOnePlace(portrait).Centered();
     var canChange = !table.Starting && _mine.SpeaksFor(table, player);
     // In a mirror match only the host chooses, and does it for everybody.
-    if (canChange && (table.TribeDraftMode != TableWords.DRAFT_MIRROR || player == table.Host)) {
+    if (canChange && (table.Rules.Draft != TribeDraft.Mirror || player == table.Host)) {
       var change = Ui.Button("", "SmallButton", () => TribePressed?.Invoke(player), "pencil", "Change tribe").Corner(SizeFlags.ShrinkEnd, SizeFlags.ShrinkEnd);
       change.CustomMinimumSize = new Vector2(size.Pencil, size.Pencil - 2f);
       if (size.IsNarrow) change.AddThemeConstantOverride("icon_max_width", 13);

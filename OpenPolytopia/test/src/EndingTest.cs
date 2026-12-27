@@ -170,11 +170,12 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestARematchIsWithTheSamePeople() {
     var session = new Session();
-    session.RememberTable(Read(Match(4, change: packet => packet.Players[2].BotDifficulty = 3)));
+    session.RememberTable(Read(Match(4, change: packet => (packet.Players[2].BotDifficulty, packet.House) = (3, HouseRules.RollForIt))));
     var table = session.LastTable.ShouldNotBeNull();
     (table.Id, table.WorldSize, table.MaxPlayers, table.GameMode, table.Teams).ShouldBe((MATCH, 11u, 4u, 1u, (byte)0));
     table.Players.Select(player => (player.PlayerId, player.Name, player.IsBot)).ShouldBe([(101u, "Clara", false), (102u, "Dario", false), (103u, "Bot 3", true), (104u, "Bot 4", true)]);
     table.Players[2].BotDifficulty.ShouldBe((byte)3);
+    table.House.ShouldBe(HouseRules.RollForIt, "They have agreed on that, too");
     // Whoever has been there since the beginning knows better.
     table.MapType = 5;
     session.RememberTable(Read(Match(3)));

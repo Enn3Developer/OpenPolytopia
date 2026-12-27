@@ -39,9 +39,9 @@ internal sealed partial class RulesSheet : PanelContainer {
     _mapType = Choice(TableWords.MAPS, map => (int)map);
     _size = Choice(TableWords.SIZES, size => (int)size);
     _mode = Choice([.. TableWords.MODES.Select(mode => (mode.Label, mode.Mode))], mode => (int)mode);
-    Clock = Choice(TableWords.TIMERS, timer => timer);
+    Clock = Choice(TableWords.TIMERS, timer => (int)timer);
     _teams = Choice(TableWords.TEAMS, teams => teams);
-    _draft = Choice(TableWords.DRAFTS, draft => draft);
+    _draft = Choice(TableWords.DRAFTS, draft => (int)draft);
     _seed.TextSubmitted += _ => _seed.ReleaseFocus();
     _seed.FocusExited += () => Send();
     _fog = Ui.Check("Fog", _ => Send(), "Keeps the map hidden until you explore it");
@@ -81,7 +81,7 @@ internal sealed partial class RulesSheet : PanelContainer {
     _size.Choose((int)table.WorldSize);
     _mode.Choose((int)table.GameMode);
     // Only at home nobody minds if somebody never comes back.
-    var none = Clock.GetItemIndex(TableWords.TIMER_NONE);
+    var none = Clock.GetItemIndex((int)TurnTimerMode.None);
     if (none >= 0 && !_session.AtHome) Clock.RemoveItem(none);
     Clock.Choose((int)table.TimerMode);
     _teams.Choose(table.Teams);
@@ -90,7 +90,7 @@ internal sealed partial class RulesSheet : PanelContainer {
     (_fog.ButtonPressed, _spectators.ButtonPressed) = (table.FogEnabled, table.AllowSpectators);
     _house.Rules = table.House;
     _houseButton.Text = _house.Summary;
-    _aim.Text = TableWords.AimOf(table.GameMode);
+    _aim.Text = TableWords.AimOf(table.Rules.Mode);
     // Sizes that would leave somebody standing.
     for (var i = 0; i < TableWords.SIZES.Length; i++) _size.SetItemDisabled(i, LobbyRules.MaxPlayersFor(TableWords.SIZES[i].Size) < table.PlayersCount);
     _isReading = false;
@@ -101,22 +101,21 @@ internal sealed partial class RulesSheet : PanelContainer {
   public void Send(int seats = 0) {
     if (_isReading || _mine.Now is not { Starting: false } table || !_mine.Decides(table)) return;
     var size = (uint)_size.GetSelectedId();
-    var rules = new ChangeLobbyPacket {
-      LobbyId = table.Id,
+    var rules = new TableRules {
       MaxPlayers = _mine.Seats(table, seats, size),
       WorldSize = size,
-      MapType = (uint)_mapType.GetSelectedId(),
-      GameMode = (uint)_mode.GetSelectedId(),
-      TimerMode = (uint)Clock.GetSelectedId(),
+      Map = (MapType)_mapType.GetSelectedId(),
+      Mode = (GameMode)_mode.GetSelectedId(),
+      Timer = (TurnTimerMode)Clock.GetSelectedId(),
       Teams = (byte)_teams.GetSelectedId(),
-      TribeDraftMode = (byte)_draft.GetSelectedId(),
+      Draft = (TribeDraft)_draft.GetSelectedId(),
       MapSeed = int.TryParse(_seed.Text.Trim(), out var seed) ? seed : 0,
-      FogEnabled = _fog.ButtonPressed,
-      AllowSpectators = _spectators.ButtonPressed,
-      House = (uint)_house.Rules,
+      HasFog = _fog.ButtonPressed,
+      AllowsSpectators = _spectators.ButtonPressed,
+      House = _house.Rules,
     };
     Settings.Instance?.KeepTable(rules);
-    _mine.Ask(() => _session.ChangeLobby(rules));
+    _mine.Ask(() => _session.ChangeLobby(new ChangeLobbyPacket { LobbyId = table.Id, Rules = rules }));
   }
 
   /// <summary>The rules, for those who can only read them: what is as usual is left out.</summary>
@@ -127,14 +126,15 @@ internal sealed partial class RulesSheet : PanelContainer {
       (label.CustomMinimumSize, label.SizeFlagsVertical) = (new Vector2(LobbyParts.FIELD_LABEL, 0f), SizeFlags.ShrinkBegin);
       _facts.AddChild(Ui.Row(12, label, Ui.Paragraph(value, "Strong")));
     }
-    Fact("Map", TableWords.MapOf(table.MapType, table.WorldSize));
-    Fact("Mode", $"{TableWords.ModeName(table.GameMode)}. {TableWords.AimOf(table.GameMode)}");
-    Fact("Turns", TableWords.TimerName(table.TimerMode));
-    if (table.House != HouseRules.None) Fact("House rules", string.Join(", ", HouseCards.NamesOf(table.House)));
-    if (table.Teams > 0) Fact("Teams", TableWords.TeamsName(table.Teams));
-    if (table.TribeDraftMode != TableWords.DRAFT_FREE) Fact("Tribes", TableWords.DraftName(table.TribeDraftMode));
-    if (table.MapSeed != 0) Fact("Seed", $"{table.MapSeed}");
-    if (!table.FogEnabled) Fact("Fog", "None, you see the whole map");
-    if (!table.AllowSpectators) Fact("Watching", "Players only");
+    var rules = table.Rules;
+    Fact("Map", TableWords.MapOf(rules.Map, rules.WorldSize));
+    Fact("Mode", $"{TableWords.ModeName(rules.Mode)}. {TableWords.AimOf(rules.Mode)}");
+    Fact("Turns", TableWords.TimerName(rules.Timer));
+    if (rules.House != HouseRules.None) Fact("House rules", string.Join(", ", HouseCards.NamesOf(rules.House)));
+    if (rules.Teams > 0) Fact("Teams", TableWords.TeamsName(rules.Teams));
+    if (rules.Draft != TribeDraft.Free) Fact("Tribes", TableWords.DraftName(rules.Draft));
+    if (rules.MapSeed != 0) Fact("Seed", $"{rules.MapSeed}");
+    if (!rules.HasFog) Fact("Fog", "None, you see the whole map");
+    if (!rules.AllowsSpectators) Fact("Watching", "Players only");
   }
 }

@@ -7,7 +7,7 @@ using Common.Network.Packets;
 
 /// <summary>Leads the player to a table: one that they set themselves, or somebody else's.</summary>
 internal sealed class Usher(MyTable mine) {
-  private static readonly CreateLobbyPacket _usual = new() { WorldSize = 14, MaxPlayers = 4, TimerMode = TableWords.TIMER_LIVE };
+  private static readonly TableRules _usual = new() { WorldSize = 14, MaxPlayers = 4, HasFog = true, AllowsSpectators = true };
   private const byte USUAL_LEVEL = 2;
 
   private readonly Session _session = Session.Current;
@@ -28,18 +28,17 @@ internal sealed class Usher(MyTable mine) {
     if (like != null) {
       _bots = [.. like.Players.Where(player => player.IsBot)];
       if (_session.AtHome) _friends = [.. like.Players.Where(player => !player.IsBot && !mine.IsMe(player))];
-      (rules.MapType, rules.WorldSize, rules.MaxPlayers, rules.GameMode, rules.TimerMode) = (like.MapType, like.WorldSize, like.MaxPlayers, like.GameMode, like.TimerMode);
-      (rules.TribeDraftMode, rules.Teams, rules.FogEnabled, rules.AllowSpectators, rules.House) = (like.TribeDraftMode, like.Teams, like.FogEnabled, like.AllowSpectators, (uint)like.House);
+      // Everything as it was, only on another map.
+      rules = like.Rules with { MapSeed = 0 };
       // The match of the day has no clock, but among people somebody has to keep the time.
-      if (rules.TimerMode == TableWords.TIMER_NONE && !_session.AtHome) rules.TimerMode = TableWords.TIMER_LIVE;
+      if (rules.Timer == TurnTimerMode.None && !_session.AtHome) rules = rules with { Timer = TurnTimerMode.Live };
     }
     // At home there is nobody else to wait for.
     else if (_session.AtHome) {
       var level = Settings.Instance?.BotDifficulty ?? USUAL_LEVEL;
       _bots = [.. Enumerable.Range(1, (int)rules.MaxPlayers - 1).Select(_ => new LobbyPlayerData { IsBot = true, BotDifficulty = level, Tribe = uint.MaxValue })];
     }
-    rules.Tribe = (uint)tribe;
-    _session.CreateLobby(rules);
+    _session.CreateLobby(new CreateLobbyPacket { Tribe = (uint)tribe, Rules = rules });
   }
 
   public void Join(ulong table, TribeType tribe) {

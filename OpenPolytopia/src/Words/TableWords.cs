@@ -11,9 +11,6 @@ using Server;
 
 /// <summary>How everything that can be decided about a match is called, and how a table is described to who hasn't sat down yet.</summary>
 internal static class TableWords {
-  public const int TIMER_LIVE = 0, TIMER_DAILY = 1, TIMER_NONE = 2;
-  public const byte DRAFT_FREE = 0, DRAFT_UNIQUE = 1, DRAFT_MIRROR = 2;
-
   public static readonly (string Label, uint Size)[] SIZES = [
     ("Tiny (11×11)", 11), ("Small (14×14)", 14), ("Normal (16×16)", 16), ("Large (18×18)", 18), ("Huge (20×20)", 20), ("Giant (24×24)", 24), ("Massive (30×30)", 30),
   ];
@@ -25,34 +22,34 @@ internal static class TableWords {
     ("Perfection", GameMode.Perfection, "Most points after 30 turns wins"),
     ("Glory", GameMode.Glory, "First to 10,000 points wins"),
   ];
-  public static readonly (string Label, int Id)[] TIMERS = [("Live", TIMER_LIVE), ("24 hours a turn", TIMER_DAILY), ("No clock", TIMER_NONE)];
+  public static readonly (string Label, TurnTimerMode Timer)[] TIMERS = [("Live", TurnTimerMode.Live), ("24 hours a turn", TurnTimerMode.Daily), ("No clock", TurnTimerMode.None)];
   public static readonly (string Label, byte Count)[] TEAMS = [("None", 0), ("Two", 2), ("Three", 3), ("Four", 4)];
-  public static readonly (string Label, byte Mode)[] DRAFTS = [("Any", DRAFT_FREE), ("All different", DRAFT_UNIQUE), ("Same as host", DRAFT_MIRROR)];
+  public static readonly (string Label, TribeDraft Draft)[] DRAFTS = [("Any", TribeDraft.Free), ("All different", TribeDraft.Unique), ("Same as host", TribeDraft.Mirror)];
   public static readonly (string Label, byte Difficulty)[] LEVELS = [("Easy", 1), ("Normal", 2), ("Hard", 3), ("Crazy", 4)];
 
-  public static string MapName(uint map) => MAPS.FirstOrDefault(known => known.Type == (MapType)map).Label ?? $"Map {map}";
-  public static string ModeName(uint mode) => MODES.FirstOrDefault(known => known.Mode == (GameMode)mode).Label ?? $"Mode {mode}";
-  public static string AimOf(uint mode) => MODES.FirstOrDefault(known => known.Mode == (GameMode)mode).Aim ?? "";
-  public static string TimerName(uint timer) => TIMERS.FirstOrDefault(known => known.Id == timer).Label ?? "";
+  public static string MapName(MapType map) => MAPS.FirstOrDefault(known => known.Type == map).Label ?? $"Map {map}";
+  public static string ModeName(GameMode mode) => MODES.FirstOrDefault(known => known.Mode == mode).Label ?? $"Mode {mode}";
+  public static string AimOf(GameMode mode) => MODES.FirstOrDefault(known => known.Mode == mode).Aim ?? "";
+  public static string TimerName(TurnTimerMode timer) => TIMERS.FirstOrDefault(known => known.Timer == timer).Label ?? "";
   public static string TeamsName(byte teams) => TEAMS.FirstOrDefault(known => known.Count == teams).Label ?? "";
-  public static string DraftName(byte draft) => DRAFTS.FirstOrDefault(known => known.Mode == draft).Label ?? "";
+  public static string DraftName(TribeDraft draft) => DRAFTS.FirstOrDefault(known => known.Draft == draft).Label ?? "";
   public static (string Name, Color Tone) LevelOf(byte difficulty) => (LEVELS.FirstOrDefault(known => known.Difficulty == difficulty).Label ?? "", difficulty switch {
     1 => UiTheme.Success, 2 => UiTheme.Sea, 3 => UiTheme.Brass, _ => UiTheme.Danger,
   });
 
   /// <summary>Pangea 14×14.</summary>
-  public static string MapOf(uint map, uint size) => $"{MapName(map)} {size}×{size}";
+  public static string MapOf(MapType map, uint size) => $"{MapName(map)} {size}×{size}";
 
   /// <summary>Mode and timer, then only what is different from a normal match.</summary>
-  public static string RulesOf(LobbyData table) {
-    var rules = new List<string> { ModeName(table.GameMode), TimerName(table.TimerMode).ToLowerInvariant() };
-    if (table.Teams > 0) rules.Add($"{TeamsName(table.Teams).ToLowerInvariant()} teams");
-    if (table.TribeDraftMode == DRAFT_UNIQUE) rules.Add("no two tribes the same");
-    else if (table.TribeDraftMode == DRAFT_MIRROR) rules.Add("same tribe for everyone");
-    if (!table.FogEnabled) rules.Add("no fog");
-    rules.AddRange(HouseCards.NamesOf(table.House).Select(name => name.ToLowerInvariant()));
-    if (table.MapSeed != 0) rules.Add($"seed {table.MapSeed}");
-    return string.Join(", ", rules);
+  public static string RulesOf(TableRules rules) {
+    var words = new List<string> { ModeName(rules.Mode), TimerName(rules.Timer).ToLowerInvariant() };
+    if (rules.Teams > 0) words.Add($"{TeamsName(rules.Teams).ToLowerInvariant()} teams");
+    if (rules.Draft == TribeDraft.Unique) words.Add("no two tribes the same");
+    else if (rules.Draft == TribeDraft.Mirror) words.Add("same tribe for everyone");
+    if (!rules.HasFog) words.Add("no fog");
+    words.AddRange(HouseCards.NamesOf(rules.House).Select(name => name.ToLowerInvariant()));
+    if (rules.MapSeed != 0) words.Add($"seed {rules.MapSeed}");
+    return string.Join(", ", words);
   }
 
   /// <summary>Whoever decides about a table.</summary>

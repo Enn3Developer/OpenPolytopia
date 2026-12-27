@@ -40,5 +40,5 @@ internal sealed record TableNews(IReadOnlyList<(TableTopic Topic, string Words)>
     return new TableNews(lines, hasCompany || hasOtherRules, hasCompany || isReady, isReady);
   }
 
-  private static string RulesOf(LobbyData table) => $"{TableWords.MapOf(table.MapType, table.WorldSize)}, {TableWords.RulesOf(table)}";
+  private static string RulesOf(LobbyData table) => $"{TableWords.MapOf(table.Rules.Map, table.WorldSize)}, {TableWords.RulesOf(table.Rules)}";
 }

@@ -42,10 +42,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     }
     finally {
       host.QueueFree();
-      settings.KeepTable(new ChangeLobbyPacket {
-        MapType = rules.MapType, WorldSize = rules.WorldSize, MaxPlayers = rules.MaxPlayers, GameMode = rules.GameMode, TimerMode = rules.TimerMode,
-        TribeDraftMode = rules.TribeDraftMode, Teams = rules.Teams, FogEnabled = rules.FogEnabled, AllowSpectators = rules.AllowSpectators,
-      });
+      settings.KeepTable(rules);
       settings.BotDifficulty = bots;
     }
   }
@@ -380,7 +377,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
         var other = Today();
         (other.Tribe, other.MapType) = ((uint)tribe, (uint)map);
         lobby.Daily.Show(other);
-        rules.Text.ShouldContain(TableWords.MapName((uint)map));
+        rules.Text.ShouldContain(TableWords.MapName(map));
         rules.GetThemeFont("font").GetStringSize(rules.Text, fontSize: rules.GetThemeFontSize("font_size")).X.ShouldBeLessThanOrEqualTo(rules.Size.X, rules.Text);
         rules.GetThemeFontSize("font_size").ShouldBeGreaterThanOrEqualTo(12, rules.Text);
       }

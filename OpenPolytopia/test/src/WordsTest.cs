@@ -36,8 +36,8 @@ public class WordsTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestEverythingThatOneCanChooseHasAName() {
-    foreach (var mode in Enum.GetValues<GameMode>()) (TableWords.ModeName((uint)mode).Any(char.IsDigit), TableWords.AimOf((uint)mode).Length > 0).ShouldBe((false, true), mode.ToString());
-    foreach (var map in Enum.GetValues<MapType>()) TableWords.MapName((uint)map).Any(char.IsDigit).ShouldBeFalse(map.ToString());
+    foreach (var mode in Enum.GetValues<GameMode>()) (TableWords.ModeName(mode).Any(char.IsDigit), TableWords.AimOf(mode).Length > 0).ShouldBe((false, true), mode.ToString());
+    foreach (var map in Enum.GetValues<MapType>()) TableWords.MapName(map).Any(char.IsDigit).ShouldBeFalse(map.ToString());
     foreach (var size in TableWords.SIZES) size.Label.ShouldContain($"{size.Size}×{size.Size}");
     foreach (var temper in Enum.GetValues<HouseRules>().Where(rule => rule != HouseRules.None && House.ALL.HasFlag(rule))) HouseCards.Of(temper).Count().ShouldBe(1, temper.ToString());
   }

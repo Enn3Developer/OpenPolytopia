@@ -93,7 +93,7 @@ internal sealed partial class TableSheet : PanelContainer {
     // Whoever changes their mind is faster than the server, and what it says then is about a moment ago.
     if (_mine.KnowsWhoIsReady) ShowReady(me.Ready);
     // Only who plays a turn a day has a reason to go away before the match starts.
-    _alone.Visible = decides && isOpen && table.TimerMode != TableWords.TIMER_LIVE && !_session.AtHome;
+    _alone.Visible = decides && isOpen && table.Rules.Timer != TurnTimerMode.Live && !_session.AtHome;
     _addSeat.Visible = decides && isOpen && table.MaxPlayers < LobbyRules.MaxPlayersFor(table.WorldSize);
     // A free chair asks for itself who wants it.
     _addFriend.Visible = decides && isOpen && _session.AtHome && table.PlayersCount >= table.MaxPlayers && table.Players.Any(player => player.IsBot);
