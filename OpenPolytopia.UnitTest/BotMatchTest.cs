@@ -4,11 +4,13 @@ using System.Linq;
 using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
+using Server;
 using Shouldly;
 
 /// <summary>Bots play whole matches with every tribe, while the rules are checked after each of their steps.</summary>
 public class BotMatchTest {
   private const int TURNS = 40;
+  private const long MOST_KILOBYTES = 75;
 
   [Theory]
   [InlineData(1, MapType.Continents, TribeType.Imperius, TribeType.Bardur, TribeType.Oumaji, TribeType.Kickoo)]
@@ -34,6 +36,26 @@ public class BotMatchTest {
   [InlineData(1), InlineData(2), InlineData(3), InlineData(4), InlineData(5), InlineData(6), InlineData(7), InlineData(8)]
   [InlineData(276), InlineData(957), InlineData(100331), InlineData(100370)]
   public async Task TestAnyMatchHoldsTogether(int seed) => PlayAndCheck(await BotMatch.OfAsync(BotMatch.AnyTable(seed), seed), 34);
+
+  /// <summary>
+  /// Whatever a bot throws away while it thinks has to be cleaned up, and the whole server waits for that. The same seeds always make the
+  /// same mess: it doesn't matter how fast a computer is, or how busy.
+  /// </summary>
+  [Fact]
+  public async Task TestBotsClearAwayMostOfWhatTheyNeed() {
+    var match = await BotMatch.OfAsync(BotMatch.Table(MapType.Continents, 11, TribeType.Imperius, TribeType.Bardur), seed: 1);
+    var (game, mess, steps) = (match.Game, 0L, 0);
+    while (!game.Over && game.Turn <= 25) {
+      var (bot, context) = (game.CurrentPlayer, new BotTurnContext((int)game.Turn));
+      while (!game.Over && game.CurrentPlayer == bot) {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        BotBrain.ExecuteNextStep(match.Session, bot, context);
+        mess += GC.GetAllocatedBytesForCurrentThread() - before;
+        steps++;
+      }
+    }
+    (mess / steps / 1024).ShouldBeLessThan(MOST_KILOBYTES, "KB for each step: somebody makes lists of things that could just be counted");
+  }
 
   private static void PlayAndCheck(BotMatch match, uint last) {
     var (session, game) = (match.Session, match.Game);

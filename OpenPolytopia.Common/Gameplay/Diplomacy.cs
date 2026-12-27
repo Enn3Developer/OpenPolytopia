@@ -87,20 +87,31 @@ public sealed class Diplomacy {
   public IReadOnlyList<uint> LockedTargetsOf(int player) =>
     InOrder(_players.Where(other => IsLocked(player, other.Id)).Select(other => other.Id));
 
-  /// <summary>What a player gets out of it every turn.</summary>
+  /// <summary>
+  /// What a player gets out of it every turn. Bots ask again and again while they think, so there are no lists here that somebody has to
+  /// clean up.
+  /// </summary>
   public int IncomeOf(int player) {
     if (Find(player) is not { Alive: true }) return 0;
-    var embassies = _embassies.Where(embassy => (embassy.From == player || embassy.To == player) &&
-      Find(embassy.From == player ? embassy.To : embassy.From) is { Alive: true });
-    return WorthOf(embassies.Select(embassy => StateOf(embassy.From, embassy.To) == DiplomacyState.Peace),
-      _players.Count(other => other.Alive && StateOf(player, other.Id) == DiplomacyState.Peace));
+    var (income, friends) = (0, 0);
+    foreach (var (from, to) in _embassies) {
+      if ((from == player || to == player) && Find(from == player ? to : from) is { Alive: true })
+        income += WorthOf(StateOf(from, to) == DiplomacyState.Peace);
+    }
+    foreach (var other in _players) {
+      if (other.Alive && StateOf(player, other.Id) == DiplomacyState.Peace) friends++;
+    }
+    return income + (friends * PEACE);
   }
+
+  /// <summary>What an embassy brings in for both of them.</summary>
+  private static int WorthOf(bool areFriends) => areFriends ? EMBASSY_OF_FRIENDS : EMBASSY;
 
   /// <summary>What treaties bring in every turn, whoever keeps the books.</summary>
   /// <param name="embassies">Whether they are friends, for every embassy that one of them has at the other's.</param>
   /// <param name="friends">With how many somebody is at peace.</param>
   public static int WorthOf(IEnumerable<bool> embassies, int friends) =>
-    embassies.Sum(areFriends => areFriends ? EMBASSY_OF_FRIENDS : EMBASSY) + (friends * PEACE);
+    embassies.Sum(WorthOf) + (friends * PEACE);
 
   /// <summary>What it costs to do something; only embassies cost anything.</summary>
   public int CostOf(PlayerState actor, DiplomacyAction action) =>
