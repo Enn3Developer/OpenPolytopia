@@ -12,6 +12,7 @@ public static class Inspection {
   public static bool Run(string folder, Func<string, bool> chosen) {
     var clock = Stopwatch.StartNew();
     var found = new ConcurrentDictionary<string, List<Finding>>();
+    var roads = Roads.In(folder);
     var all = Directory.EnumerateFiles(folder, "*.glb", SearchOption.AllDirectories).Select(file => Path.GetRelativePath(folder, file).Replace('\\', '/')[..^".glb".Length]).ToList();
     var files = all.Where(chosen).ToList();
     if (files.Count == 0) {
@@ -19,7 +20,7 @@ public static class Inspection {
       return false;
     }
     Parallel.ForEach(files, () => new Inspector(), (path, _, inspector) => {
-      found[path] = Look(inspector, folder, path);
+      found[path] = Look(inspector, folder, path, roads);
       return inspector;
     }, _ => { });
 
@@ -57,14 +58,18 @@ public static class Inspection {
     return other != null && File.Exists(Path.Combine(folder, other + ".glb")) ? Carving.Of(path, model, Read(folder, other).At(at)) : model;
   }
 
-  private static Carving Read(string folder, string path) => Carving.Read(File.ReadAllBytes(Path.Combine(folder, path + ".glb")), path);
+  internal static Carving Read(string folder, string path) => Carving.Read(File.ReadAllBytes(Path.Combine(folder, path + ".glb")), path);
 
-  private static List<Finding> Look(Inspector inspector, string folder, string path) {
+  private static List<Finding> Look(Inspector inspector, string folder, string path, Roads? roads) {
     try {
-      return inspector.Look(Whole(folder, path));
+      return inspector.Look(Whole(folder, path), roads?.Below(path) ?? []);
     }
-    catch (Exception e) when (e is InvalidDataException or KeyNotFoundException or System.Text.Json.JsonException or IndexOutOfRangeException or ArgumentException or InvalidOperationException) {
+    catch (Exception e) when (IsAboutTheFile(e)) {
       return [new Finding(Flaw.Broken, 1, $"it can't be read: {e.Message}")];
     }
   }
+
+  /// <summary>Whether something has gone wrong because of what is in a file, and not because of us.</summary>
+  internal static bool IsAboutTheFile(Exception e) =>
+    e is InvalidDataException or KeyNotFoundException or System.Text.Json.JsonException or IndexOutOfRangeException or ArgumentException or InvalidOperationException;
 }

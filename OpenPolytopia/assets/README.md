@@ -58,7 +58,8 @@ A few things to keep, so that a piece still looks like part of the set:
   stands on the `socket_next` of the one below. At night `fx/lighthouse_beam` turns around `socket_beam`.
 - Roads are `terrain/way_*`: the middle of a tile, and an arm for every neighbor that has one, from the middle towards +Z. The ones called
   `_paved` are for where goods travel. Their edges have the color of the ground. They are up to 0.015 high and go through below whatever
-  stands there, so no building has a ground lower than 0.024: it gets smaller when a piece stands next to it.
+  stands there, so no building has a ground lower than 0.024: it gets smaller when a piece stands next to it. `--check` lays all of them below
+  every building, and says when one comes out of its floor.
 - `terrain/ice_floe_1` to `_5` are the sheet of `terrain/ice`, broken: together, at the same place, they look exactly like it. `socket_heart`
   is where each of them tips over.
 - What a unit stands on is painted with swatches 5 to 8 of the last row of the palette: walnut, unless the player has chosen something else.

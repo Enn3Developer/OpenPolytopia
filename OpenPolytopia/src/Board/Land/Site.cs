@@ -17,7 +17,10 @@ internal readonly record struct Site(ClientGameState State, Vector2I Pos, Tile T
   public string Biome => ModelFiles.OfTribe(Tile.Biome);
   public Color Owner => State.ColorOf((uint)Tile.Owner);
 
-  /// <summary>Where buildings stand, and how large they are: they make room when a piece is on the same tile.</summary>
+  /// <summary>
+  /// Where buildings stand, and how large they are: they make room when a piece is on the same tile. Roads go through below them, and
+  /// <c>ModelForge --check</c> looks whether one comes out: whoever changes these numbers changes them in its <c>Roads.cs</c>, too.
+  /// </summary>
   public Vector3 BuildingSpot => Occupied ? new Vector3(-0.15f, Rise, -0.15f) : new Vector3(0f, Rise, 0f);
   public float BuildingSize => Occupied ? 0.72f : 0.96f;
 }

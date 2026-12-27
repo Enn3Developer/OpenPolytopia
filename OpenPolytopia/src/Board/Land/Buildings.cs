@@ -73,6 +73,7 @@ internal sealed class Buildings(BoardRenderer board) : BoardPart(board) {
 
   public void BuildCity(in Site site) {
     if (site.Tile.City == 0 || site.Tile.GetCustomData<CityData>() is not { Level: > 0 } city) {
+      // The check of the models knows how large it is, like that of all the other buildings: see Site.BuildingSize.
       Placer.Put(site, "buildings/village", site.Occupied ? new Vector3(-0.10f, 0f, -0.10f) : default, size: site.Occupied ? 0.80f : 0.96f);
       return;
     }

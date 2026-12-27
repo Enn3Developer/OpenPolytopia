@@ -80,7 +80,7 @@ public static class Joints {
   }
 
   /// <summary>Things that are together with each other, and with whom.</summary>
-  private sealed class Sets(int count) {
+  internal sealed class Sets(int count) {
     private readonly int[] _next = [.. Enumerable.Range(0, count)];
 
     public int Of(int i) {

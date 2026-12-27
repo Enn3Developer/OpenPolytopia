@@ -99,8 +99,8 @@ public static class Ways {
   /// <summary>Never two of the same color next to each other, and as many of each: a patch of one color would come back on every tile.</summary>
   private static Paint StonePaint(int row, int across) => (((row * 3) + (across * 2)) % 5) switch { 0 => Granite.Light, 1 => Sand, 2 => Cream.Shade, 3 => Granite, _ => Sand.Light };
   private static Paint FlagPaint(Dice dice) => dice.Next() switch { < .40 => Cream, < .80 => Cream.Light, < .92 => Cream.Shade, _ => Sand.Light };
-  /// <summary>Round, like the money that goes by.</summary>
-  private static Mesh Stud(double z, double on = CROWN) => Lathe(8, Gold, .0022, (.0185, on), (.0170, on + .0092)).Smooth(false).Move(0, 0, z);
+  /// <summary>Round, like the money that goes by. Between slabs they hardly stand out: in a village without a city there is sand right above them.</summary>
+  private static Mesh Stud(double z, double on = CROWN, double high = .0084) => Lathe(8, Gold, .0022, (.0185, on), (.0170, on + high)).Smooth(false).Move(0, 0, z);
 
   private static Mesh Arm(double length, bool paved) {
     var m = Bed(length, Clay, length > .6 ? 12 : 7);
@@ -184,7 +184,7 @@ public static class Ways {
     for (var i = 0; i < planks; i++) {
       var wood = paved ? (i % 2 == 0 ? Birch : Birch.Light) : dice.Next() switch { < .35 => Oak.Light, < .55 => Clay, _ => Oak };
       m.Add(Bent(Box(.176 + dice.Jitter(.006), .018, step - .006, wood, .0035).Refine(.09).Move(dice.Jitter(.003), DECK - .018, .040 + ((i + .5) * step)), ARCH));
-      if (paved && i % 2 == 1) m.Add(Stud(.040 + ((i + .5) * step), ARCH).Lift(DECK + .0005 - ARCH));
+      if (paved && i % 2 == 1) m.Add(Stud(.040 + ((i + .5) * step), ARCH, .0092).Lift(DECK + .0005 - ARCH));
     }
     foreach (var s in (int[])[-1, 1]) {
       // Beams below, and a rail that sags a little from post to post.

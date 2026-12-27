@@ -130,7 +130,8 @@ public static class Buildings {
   }
 
   private static Mesh Ruin() {
-    var m = Mesh.Of(Lathe(9, Granite, .010, (.360, -.030), (.335, .024)).Smooth(false).Whittle(.010, 3), Rock(.120, .030, .100, 14, 5, Moss, .004, .1, .0).Move(-.170, .015, .200));
+    // Rough, but also at its lowest corner there is room for a road below.
+    var m = Mesh.Of(Lathe(9, Granite, .010, (.360, -.030), (.335, .024)).Smooth(false).Whittle(.010, 3).Lift(.004), Rock(.120, .030, .100, 14, 5, Moss, .004, .1, .0).Move(-.170, .015, .200));
     // Broken columns of different heights.
     foreach (var (x, z, h, tilt) in ((double, double, double, double)[])[(-.215, -.165, .340, 3), (.010, -.250, .230, -4), (.215, -.170, .130, 2)]) {
       m.Add(Mesh.Of(Box(.094, .026, .094, Granite, .005), Lathe(8, Cream.Shade, .004, (.036, .026), (.032, h)).Smooth(false).Map(p => p.Y > h - .001 ? p + new V3(0, (p.X * .8) - (p.Z * .5), 0) : p)).Roll(tilt).Move(x, .020, z));

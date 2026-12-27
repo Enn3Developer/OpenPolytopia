@@ -25,15 +25,25 @@ public sealed class Inspector {
   /// <summary>The tiles themselves: at the edge of the board one sees how thick they are.</summary>
   private static readonly string[] _tiles = ["terrain/land_", "terrain/fog_", "terrain/water", "terrain/shore"];
 
-  private readonly Eye _eye = new();
+  /// <summary>Where players look from: like the camera of the game, and from above.</summary>
+  private static readonly (float Around, float Above)[] _player = [(45, 40), (0, 90)];
+
+  /// <summary>How far a face has to look up to be a floor. The slope at the edge of a mound isn't one, and roads may go in there.</summary>
+  private const float LEVEL = .97f;
+  /// <summary>How large a floor is at least. A road may also lie over a step or a board: they are only on the ground, and nobody lives on them.</summary>
+  private const float ROOM = .03f;
+
+  private readonly Eye _eye = new(), _other = new();
   /// <summary>What is wrong with every point of the picture.</summary>
   private Marks[] _marks = [];
   private readonly Stack<int> _next = new();
 
   [Flags]
-  private enum Marks : byte { None, Hole = 1, Flicker = 2, Shade = 4 }
+  private enum Marks : byte { None, Hole = 1, Flicker = 2, Shade = 4, Road = 8 }
 
-  public List<Finding> Look(Carving model) {
+  /// <param name="model">What to look at.</param>
+  /// <param name="roads">What may lie below it.</param>
+  public List<Finding> Look(Carving model, IReadOnlyList<Roads.Bed> roads) {
     if (Numbers(model) is { } broken) return [broken];
     var found = new List<Finding>();
     var folder = model.Path.Split('/')[0];
@@ -42,6 +52,7 @@ public sealed class Inspector {
     Seams(model, found);
     Turn(model, planted, !planted || _tiles.Any(tile => model.Path.StartsWith(tile, StringComparison.Ordinal)) ? float.MinValue : 0, found);
     Stance(model, planted, folder == "units", found);
+    Cross(model, roads, found);
     return found;
   }
 
@@ -138,6 +149,43 @@ public sealed class Inspector {
     if (hole.Text != null) found.Add(new Finding(Flaw.Hole, hole.Size, hole.Text));
     if (flicker.Text != null) found.Add(new Finding(Flaw.Flicker, flicker.Size, flicker.Text));
     if (shade.Text != null) found.Add(new Finding(Flaw.Shade, shade.Size, shade.Text));
+  }
+
+  /// <summary>Looks at it twice, without a road and with one: where there was a floor before, there has to be a floor.</summary>
+  private void Cross(Carving model, IReadOnlyList<Roads.Bed> roads, List<Finding> found) {
+    if (roads.Count == 0) return;
+    var floor = Floor(model);
+    // Most of them are high enough, and one doesn't have to look.
+    var lowest = Enumerable.Range(0, model.Points.Length).Where(i => floor[i / 3]).Select(i => model.Points[i].Y).DefaultIfEmpty(float.MaxValue).Min();
+    (float Size, string Text) worst = default;
+    foreach (var road in roads.Where(road => road.Top > lowest)) {
+      var both = (Vector3[])[.. model.Points, .. road.Points];
+      foreach (var (around, above) in _player) {
+        _other.Look(both, Eye.From(around, above), POINT, drawn: model.Count);
+        _eye.Look(both, Eye.From(around, above), POINT);
+        var before = _other.Picture;
+        var now = _eye.Picture;
+        if (_marks.Length < now.Length) _marks = new Marks[now.Length];
+        for (var i = 0; i < now.Length; i++) _marks[i] = now[i].FirstFace >= model.Count && before[i].FirstFace is >= 0 and var face && floor[face] ? Marks.Road : Marks.None;
+        if (Largest(Marks.Road) is var (size, place) && size > MathF.Max(worst.Size, SMALL))
+          worst = (size, $"{road.Text} comes out of its floor, {size:0.000} across, at {At(place)}, from {around:0}° around and {above:0}° above");
+      }
+    }
+    if (worst.Text != null) found.Add(new Finding(Flaw.Road, worst.Size, worst.Text));
+  }
+
+  /// <summary>Which faces are part of a floor.</summary>
+  private static bool[] Floor(Carving model) {
+    var (joined, room, level) = (new Joints.Sets(model.Points.Length), new Dictionary<int, float>(), new float[model.Count]);
+    for (var f = 0; f < level.Length; f++) {
+      var (i, face) = (f * 3, Vector3.Cross(model.Points[(f * 3) + 1] - model.Points[f * 3], model.Points[(f * 3) + 2] - model.Points[f * 3]));
+      if (face.Y <= face.Length() * LEVEL) continue;
+      level[f] = face.Y / 2;
+      joined.Join(model.Spots[i], model.Spots[i + 1]);
+      joined.Join(model.Spots[i], model.Spots[i + 2]);
+    }
+    for (var f = 0; f < level.Length; f++) if (level[f] > 0) room[joined.Of(model.Spots[f * 3])] = room.GetValueOrDefault(joined.Of(model.Spots[f * 3])) + level[f];
+    return [.. level.Select((size, f) => size > 0 && room[joined.Of(model.Spots[f * 3])] > ROOM)];
   }
 
   /// <summary>Marks all the points of the picture that something is wrong with, and counts them.</summary>

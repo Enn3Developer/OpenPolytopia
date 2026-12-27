@@ -14,6 +14,8 @@ public enum Flaw {
   Hovers,
   /// <summary>Something goes all the way through the stand.</summary>
   Through,
+  /// <summary>The road below it comes out of its floor.</summary>
+  Road,
   /// <summary>The light on a face comes from behind it.</summary>
   Shade,
   /// <summary>A color that isn't on the palette, or lies between two of them.</summary>

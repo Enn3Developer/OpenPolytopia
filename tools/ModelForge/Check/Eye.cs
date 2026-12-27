@@ -52,7 +52,8 @@ public sealed class Eye {
   /// <param name="way">Which way to look.</param>
   /// <param name="size">How large a point is.</param>
   /// <param name="most">The longest side that the picture can have, in points: they get larger if it has to.</param>
-  public void Look(ReadOnlySpan<Vector3> points, Vector3 way, float size, int most = 2048) {
+  /// <param name="drawn">How many of the triangles to draw. For the others there is room in the picture, so that one can compare it with another one.</param>
+  public void Look(ReadOnlySpan<Vector3> points, Vector3 way, float size, int most = 2048, int drawn = int.MaxValue) {
     Way = Vector3.Normalize(way);
     Right = Vector3.Normalize(Vector3.Cross(Way, MathF.Abs(Way.Y) > .999f ? Vector3.UnitZ * MathF.Sign(Way.Y) : Vector3.UnitY));
     Up = Vector3.Cross(Right, Way);
@@ -70,7 +71,7 @@ public sealed class Eye {
     (Wide, High) = ((int)((high.X - low.X) / Size) + 4, (int)((high.Y - low.Y) / Size) + 4);
     if (_picture.Length < Wide * High) _picture = new Sight[Wide * High];
     _picture.AsSpan(0, Wide * High).Fill(_nothing);
-    for (var i = 0; i + 2 < points.Length; i += 3) Draw(_seen[i], _seen[i + 1], _seen[i + 2], i / 3);
+    for (var i = 0; i + 2 < points.Length && i / 3 < drawn; i += 3) Draw(_seen[i], _seen[i + 1], _seen[i + 2], i / 3);
   }
 
   private void Draw(Vector3 a, Vector3 b, Vector3 c, int face) {
