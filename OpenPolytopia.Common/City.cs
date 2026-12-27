@@ -5,14 +5,18 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Godot;
 
-/// <summary>Manages cities registered in a <see cref="Grid"/> (1-based city IDs, max 255).</summary>
+/// <summary>The cities and villages of a board. The first one has the number 1.</summary>
 public class CityManager(Grid grid) {
+  /// <summary>A tile has eight bits for the number of its city, and 0 is nobody's land.</summary>
+  public const int MAX_CITIES = 255;
+
   private readonly List<uint> _cities = [];
 
   public IReadOnlyList<uint> Cities => _cities;
 
   public CityData this[uint id] {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => grid[_cities[(int)(id - 1)]].GetCustomData<CityData>();
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => grid[_cities[(int)(id - 1)]].GetCustomData<CityData>();
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     set => grid.ModifyTile(_cities[(int)(id - 1)], (ref Tile tile) => tile.SetCustomData(value));
   }
@@ -23,8 +27,8 @@ public class CityManager(Grid grid) {
   public uint RegisterCity(Vector2I position) => RegisterCity(grid.GridPositionToIndex(position));
 
   public uint RegisterCity(uint index) {
-    if (_cities.Count == 255)
-      throw new ArgumentOutOfRangeException(nameof(index), index, "reached maximum cities possible; max is 255");
+    if (_cities.Count == MAX_CITIES)
+      throw new ArgumentOutOfRangeException(nameof(index), index, $"there is no room for more than {MAX_CITIES} cities");
     _cities.Add(index);
     grid.ModifyTile(index, (ref Tile tile) => {
       tile.City = _cities.Count;
@@ -39,13 +43,13 @@ public class CityManager(Grid grid) {
     callback(ref cityData);
     grid.ModifyTile(_cities[(int)(id - 1)], (ref Tile tile) => tile.SetCustomData(cityData));
   }
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void SetCapital(uint id) => ModifyCity(id, (ref CityData cityData) => cityData.Capital = true);
 }
 
 /// <summary>Bit-packed 32-bit custom tile data for a city or village.</summary>
 public struct CityData : ITileCustomData {
+  /// <summary>There is no room for more levels, and none for more units or parks either: what is above that is lost.</summary>
+  public const int MOST = FIVE_BITS;
+
   private const int OWNER_POSITION = 27;
   private const int LEVEL_POSITION = 22;
   private const int POPULATION_POSITION = 17;
@@ -65,13 +69,17 @@ public struct CityData : ITileCustomData {
   private uint _inner;
 
   public int Owner {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (int)_inner.GetBits(FIVE_BITS, OWNER_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((uint)value, FIVE_BITS, OWNER_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (int)_inner.GetBits(FIVE_BITS, OWNER_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((uint)value, FIVE_BITS, OWNER_POSITION);
   }
 
   public int Level {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (int)_inner.GetBits(FIVE_BITS, LEVEL_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((uint)value, FIVE_BITS, LEVEL_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (int)_inner.GetBits(FIVE_BITS, LEVEL_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((uint)Math.Clamp(value, 0, MOST), FIVE_BITS, LEVEL_POSITION);
   }
 
   public int MaxPopulation => Level + 1;
@@ -89,37 +97,50 @@ public struct CityData : ITileCustomData {
   }
 
   public int Troops {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (int)_inner.GetBits(FIVE_BITS, TROOPS_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((uint)value, FIVE_BITS, TROOPS_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (int)_inner.GetBits(FIVE_BITS, TROOPS_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((uint)Math.Clamp(value, 0, MOST), FIVE_BITS, TROOPS_POSITION);
   }
 
   public int Parks {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (int)_inner.GetBits(FIVE_BITS, PARKS_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((uint)value, FIVE_BITS, PARKS_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (int)_inner.GetBits(FIVE_BITS, PARKS_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((uint)Math.Clamp(value, 0, MOST), FIVE_BITS, PARKS_POSITION);
   }
 
   public bool Wall {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, WALL_POSITION) == 1;
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value.ToUInt(), ONE_BIT, WALL_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(ONE_BIT, WALL_POSITION) == 1;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(value.ToUInt(), ONE_BIT, WALL_POSITION);
   }
 
   public bool Forge {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, FORGE_POSITION) == 1;
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value.ToUInt(), ONE_BIT, FORGE_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(ONE_BIT, FORGE_POSITION) == 1;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(value.ToUInt(), ONE_BIT, FORGE_POSITION);
   }
 
   public bool Capital {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, CAPITAL_POSITION) == 1;
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value.ToUInt(), ONE_BIT, CAPITAL_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(ONE_BIT, CAPITAL_POSITION) == 1;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(value.ToUInt(), ONE_BIT, CAPITAL_POSITION);
   }
 
   public bool Connected {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, CONNECTED_POSITION) == 1;
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value.ToUInt(), ONE_BIT, CONNECTED_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(ONE_BIT, CONNECTED_POSITION) == 1;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(value.ToUInt(), ONE_BIT, CONNECTED_POSITION);
   }
 
   public int PendingRewardLevel {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (int)_inner.GetBits(THREE_BITS, PENDING_REWARD_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (int)_inner.GetBits(THREE_BITS, PENDING_REWARD_POSITION);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     set => _inner.SetBits((uint)Math.Clamp(value, 0, 7), THREE_BITS, PENDING_REWARD_POSITION);
   }

@@ -1,6 +1,7 @@
 namespace OpenPolytopia;
 
 using System.Text.Json.Nodes;
+using Common;
 using Common.Network.Packets;
 using Server;
 using Shouldly;
@@ -26,7 +27,7 @@ public class TimerMigrationTest {
       using var alice = await server.ResumeAsync(token);
       var clock = await alice.RequestAsync<GameClockPacket>(new JoinGamePacket { GameId = id }, p => p.GameId == id);
       (clock.TimerMode, clock.DeadlineUnixMilliseconds).ShouldBe(((uint)TurnTimerMode.Daily, deadline));
-      using var store = new ServerStore(db.Path);
+      using var store = db.Open();
       JsonNode.Parse(store.LoadState().Server!)!["Version"]!.GetValue<int>().ShouldBe(2);
       time.Advance(TimeSpan.FromHours(1));
     }

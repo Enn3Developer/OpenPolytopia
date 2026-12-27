@@ -1,5 +1,6 @@
 namespace OpenPolytopia;
 
+using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
 using Server;
@@ -10,7 +11,6 @@ public class GameServerTimerIntegrationTest {
   private const uint LIVE = (uint)TurnTimerMode.Live;
   private const uint DAILY = (uint)TurnTimerMode.Daily;
   private static readonly TimeSpan INITIAL_BANK = TimeSpan.FromSeconds(TurnClock.INITIAL_BANK_SECONDS);
-  private static readonly TimeSpan QUIET = TimeSpan.FromSeconds(3);
 
   [Fact]
   public async Task TestLiveDeadlineSurvivesAReconnectAndARestart() {
@@ -43,7 +43,8 @@ public class GameServerTimerIntegrationTest {
     (state.CurrentPlayer, state.Over).ShouldBe((1u, false));
     var restored = await ClockAsync(restarted, gameId, 1, time.UnixMilliseconds);
     (restored.DeadlineUnixMilliseconds, restored.DeadlineUnixMilliseconds - restored.ServerUnixMilliseconds).ShouldBe((deadline, 20_000));
-    (await restarted.TryReceiveAsync<TurnStartedPacket>(null, QUIET)).ShouldBeNull();
+    await second.LookAroundAsync();
+    await restarted.ShouldNotHearAsync<TurnStartedPacket>(gameId);
     (await restarted.GetStateAsync(gameId)).CurrentPlayer.ShouldBe(1u);
   }
 
@@ -101,7 +102,8 @@ public class GameServerTimerIntegrationTest {
     using var m = await server.StartMatchAsync("afk_alice", "afk_bob", LIVE);
     time.Advance(INITIAL_BANK);
     (await m.B.ExpectAsync<TurnStartedPacket>(p => p.GameId == m.Id)).PlayerId.ShouldBe(2u);
-    (await m.B.TryReceiveAsync<PlayerEliminatedPacket>(null, QUIET)).ShouldBeNull();
+    await server.LookAroundAsync();
+    await m.B.ShouldNotHearAsync<PlayerEliminatedPacket>(m.Id);
     (await m.B.GetStateAsync(m.Id)).Players.ShouldAllBe(p => p.Alive);
 
     time.Advance(TimeSpan.FromHours(2));
@@ -110,7 +112,8 @@ public class GameServerTimerIntegrationTest {
     (await m.B.ExpectAsync<PlayerEliminatedPacket>(p => p.GameId == m.Id)).PlayerId.ShouldBe(1u);
     var over = await m.B.ExpectAsync<GameOverPacket>(p => p.GameId == m.Id);
     (over.Winner, over.Players.Single(p => p.PlayerId == 1).Alive, over.Players.Single(p => p.PlayerId == 2).Alive).ShouldBe((2u, false, true));
-    (await m.B.TryReceiveAsync<TurnStartedPacket>(null, QUIET)).ShouldBeNull();
+    await server.LookAroundAsync();
+    await m.B.ShouldNotHearAsync<TurnStartedPacket>(m.Id);
     var final = await m.A.GetStateAsync(m.Id);
     (final.Over, final.Winner).ShouldBe((true, 2u));
   }
@@ -164,9 +167,10 @@ public class GameServerTimerIntegrationTest {
     using var m = await server.StartMatchAsync("kick_alice", "kick_bob", DAILY);
     var before = await m.A.GetStateAsync(m.Id);
     time.Advance(TurnClock.DailyTurnLength + TimeSpan.FromHours(12));
-    (await m.B.TryReceiveAsync<TurnStartedPacket>(null, QUIET)).ShouldBeNull();
-    (await m.B.TryReceiveAsync<PlayerEliminatedPacket>(null, TimeSpan.Zero)).ShouldBeNull();
-    (await m.B.TryReceiveAsync<GameOverPacket>(null, TimeSpan.Zero)).ShouldBeNull();
+    await server.LookAroundAsync();
+    await m.B.ShouldNotHearAsync<TurnStartedPacket>(m.Id);
+    await m.B.ShouldNotHearAsync<PlayerEliminatedPacket>(m.Id);
+    await m.B.ShouldNotHearAsync<GameOverPacket>(m.Id);
     var idle = await m.B.GetStateAsync(m.Id);
     (idle.Turn, idle.CurrentPlayer, idle.Over).ShouldBe((before.Turn, before.CurrentPlayer, false));
 
@@ -179,7 +183,8 @@ public class GameServerTimerIntegrationTest {
     var final = await m.A.GetStateAsync(m.Id);
     (final.Over, final.Winner).ShouldBe((true, 2u));
     (await ResolveAsync(m.B, m.Id, true, before.Turn, 1)).ShouldBe(GameActionResult.GameOver);
-    (await m.B.TryReceiveAsync<GameClockPacket>(p => p.ServerUnixMilliseconds >= time.UnixMilliseconds, QUIET)).ShouldBeNull();
+    await server.LookAroundAsync();
+    await m.B.ShouldNotHearAsync<GameClockPacket>(m.Id, p => p.ServerUnixMilliseconds >= time.UnixMilliseconds);
   }
 
   private static async Task<GameActionResult> ResolveAsync(TestClient client, ulong gameId, bool kick, uint turn,

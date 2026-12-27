@@ -52,7 +52,7 @@ internal sealed partial class PlateMaker {
         foreach (var wonder in book.Wonders.Where(type => book.Buildings[type]!.IsFor(home))) {
           // The two corners on the sides stay free, so that the garden looks like one.
           if (i is 2 or 6) garden.Put("ground/*", i % 3, i++ / 3);
-          garden.Put(Portraits.MonumentFile(wonder)!, i % 3, i++ / 3);
+          garden.Put(ModelFiles.OfBuilding(wonder), i % 3, i++ / 3);
         }
         return garden;
       }
@@ -88,7 +88,7 @@ internal sealed partial class PlateMaker {
       (TroopType.Catapult, TribeType.Imperius, 0, 1, 1, 70f), (TroopType.FireDragon, TribeType.Elyrion, 1, 1, 5, SIDEWAYS), (TroopType.Defender, TribeType.Quetzali, 2, 1, 6, FACING),
       (TroopType.Archer, TribeType.Hoodrick, 0, 2, 7, FACING), (TroopType.Crab, TribeType.Aquarion, 1, 2, 10, FACING), (TroopType.Warrior, tribe == TribeType.Bardur ? TribeType.Imperius : Common, 2, 2, 1, FACING),
     ];
-    foreach (var (type, head, x, y, paint, yaw) in company) scene.Unit(type, x, y, yaw, head, TechCatalog.SeatColor(paint));
+    foreach (var (type, head, x, y, paint, yaw) in company) scene.Unit(type, x, y, yaw, head, Palette.OfSeat(paint));
     return scene.Finish();
   }
 }

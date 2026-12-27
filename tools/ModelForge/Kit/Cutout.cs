@@ -67,7 +67,7 @@ public static class Cutout {
   }
 
   /// <summary>The same for the edge of a cutout: towards a tip, where there isn't enough wood left, the strip gets thinner.</summary>
-  private static Outline Broken(Outline p, double w, Outline[] contours) {
+  internal static Outline Broken(Outline p, double w, Outline[] contours) {
     var full = Shrink(p, w);
     var result = new (double, double)[p.Length];
     for (var i = 0; i < p.Length; i++) {

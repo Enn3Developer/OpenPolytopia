@@ -25,7 +25,10 @@ public class MatchTaleTest {
   }
 
   private static GameUpdate Update(TileUpdate[] tiles, params (uint Player, int Score, uint Kills, bool Alive)[] players) => new() {
-    Tiles = [.. tiles], Players = [.. players.Select(p => new GamePlayerData { PlayerId = p.Player, Score = p.Score, Kills = p.Kills, Alive = p.Alive, ResearchedTechs = p.Player == 1 ? ["hunting", "archery"] : ["riding"] })]
+    Tiles = [.. tiles], Players = [.. players.Select(p => new GamePlayerData {
+      PlayerId = p.Player, Score = p.Score, Kills = p.Kills, Alive = p.Alive,
+      ResearchedTechs = p.Player == 1 ? [TechIds.HUNTING, TechIds.ARCHERY] : [TechIds.RIDING]
+    })]
   };
 
   private static MatchTale Tell(params ReplayFrame[] frames) {
@@ -40,9 +43,11 @@ public class MatchTaleTest {
   [Fact]
   public void TestTheNumbersOfAMatchComeFromItsRecording() {
     var tale = Tell(
-      new() { Event = ReplayEvent.Board, Player = 1, Numbers = [1], Update = Update([
+      new() {
+        Event = ReplayEvent.Board, Player = 1, Numbers = [1], Update = Update([
         Tile(1, 1, TroopType.Warrior, 1, cityOwner: 1, capital: true), Tile(5, 5, TroopType.Warrior, 2, cityOwner: 2, capital: true), Tile(9, 9, TroopType.Giant, 3, cityOwner: 3, capital: true),
-      ], (1, 0, 0, true), (2, 0, 0, true), (3, 0, 0, true)) },
+      ], (1, 0, 0, true), (2, 0, 0, true), (3, 0, 0, true))
+      },
       new() { Event = ReplayEvent.Move, Player = 1, From = new(1, 1), To = new(4, 3), Update = Update([Tile(1, 1, cityOwner: 1, capital: true), Tile(4, 3, TroopType.Warrior, 1)], (1, 40, 0, true)) },
       new() { Event = ReplayEvent.Train, Player = 1, From = new(1, 1), Numbers = [(uint)TroopType.Giant], Update = Update([Tile(1, 1, TroopType.Giant, 1, cityOwner: 1, capital: true)]) },
       new() { Event = ReplayEvent.Build, Player = 1, From = new(2, 1), Numbers = [(uint)BuildingType.Farm] },
@@ -85,23 +90,12 @@ public class MatchTaleTest {
   /// <summary>The numbers of a real match have to agree with what the match itself has counted.</summary>
   [Fact]
   public async Task TestTheTaleOfAMatchAgreesWithTheMatch() {
-    var lobby = new LobbyData { Id = 5, MaxPlayers = 3, WorldSize = 11, GameMode = (uint)GameMode.Perfection };
-    foreach (var tribe in (TribeType[])[TribeType.Bardur, TribeType.Kickoo, TribeType.Cymanti])
-      lobby.Players.Add(new LobbyPlayerData { PlayerId = (uint)tribe + 1, Name = $"{tribe}", Tribe = (uint)tribe, Ready = true, IsBot = true, BotDifficulty = 3 });
-    var session = await new GameManager().CreateGameAsync(lobby, GameData.LoadEmbedded(), 3, turns: 18);
-    var game = session.Game;
-    game.Random = new Random(3);
-    while (!game.Over) {
-      var (player, context) = (game.CurrentPlayer, new BotTurnContext((int)game.Turn));
-      while (!game.Over && game.CurrentPlayer == player) {
-        var step = BotBrain.ExecuteNextStep(session, player, context);
-        var update = session.TakeUpdate();
-        session.Record(step.BuildBroadcastPacket?.Invoke(0, update), update);
-      }
-    }
-    session.RecordEnd(session.TakeUpdate());
+    var table = BotMatch.Table(MapType.Continents, 11, TribeType.Bardur, TribeType.Kickoo, TribeType.Cymanti);
+    var match = await BotMatch.OfAsync(table, 3, turns: 18);
+    var (session, game) = (match.Session, match.Game);
+    match.Record().Count().ShouldBeGreaterThan(0);
 
-    var tale = session.BuildCompletedMatchRecord(1).Tale;
+    var tale = Epilogue.Of(session, 1).Tale;
     tale.IsWhole.ShouldBeTrue();
     foreach (var player in game.Players) {
       var told = tale[(uint)player.Id].ShouldNotBeNull();

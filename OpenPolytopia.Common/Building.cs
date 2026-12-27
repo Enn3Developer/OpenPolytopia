@@ -2,6 +2,7 @@ namespace OpenPolytopia.Common;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.Serialization;
 using System.Text.Json.Serialization;
 
@@ -95,44 +96,15 @@ public class BuildingsSerializedData {
 [JsonSerializable(typeof(BuildingsSerializedData))]
 public partial class BuildingGenerationContext : JsonSerializerContext;
 
-public class BuildingManager {
-  private readonly Dictionary<BuildingType, Building> _buildings = new(32);
+/// <summary>Every kind of building there is, and everything else that people do to their land with the same button.</summary>
+public sealed class BuildingCatalog {
+  private readonly Dictionary<BuildingType, Building> _buildings;
 
+  /// <summary>Null for what nobody can build.</summary>
   public Building? this[BuildingType type] => _buildings.GetValueOrDefault(type);
 
-  public void RegisterBuilding(BuildingType type, Building building) {
-    ArgumentNullException.ThrowIfNull(building);
-    if (!Enum.IsDefined(type))
-      throw new ArgumentException($"{type} isn't a valid building type", nameof(type));
-    if (!_buildings.TryAdd(type, building))
-      throw new ArgumentException($"building {type} is registered more than once", nameof(type));
-  }
-
-  public void RegisterBuildings(BuildingsSerializedData data) {
+  public BuildingCatalog(BuildingsSerializedData data) {
     ArgumentNullException.ThrowIfNull(data);
-    ArgumentNullException.ThrowIfNull(data.Buildings);
-    foreach (var b in data.Buildings) {
-      ArgumentNullException.ThrowIfNull(b);
-      RegisterBuilding(b.Type, b.Building);
-    }
-  }
-
-  public static bool TryGetResourceTile(ResourceType resource, out TileKind kind, out int modifier) {
-    var mapped = resource switch {
-      ResourceType.Fruit => (TileKind.Field, (int)FieldTileModifier.Fruit),
-      ResourceType.Crop => (TileKind.Field, (int)FieldTileModifier.Crop),
-      ResourceType.Animal => (TileKind.Forest, (int)ForestTileModifier.Animal),
-      ResourceType.Fish => (TileKind.Water, (int)WaterTileModifier.Fish),
-      ResourceType.Mineral => (TileKind.Mountain, (int)MountainTileModifier.Ore),
-      _ => ((TileKind, int)?)null,
-    };
-    if (mapped is (var k, var m)) {
-      kind = k;
-      modifier = m;
-      return true;
-    }
-    kind = default;
-    modifier = 0;
-    return false;
+    _buildings = GameData.ByName(data.Buildings.Select(entry => (entry.Type, entry.Building)));
   }
 }

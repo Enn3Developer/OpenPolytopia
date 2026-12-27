@@ -48,8 +48,12 @@ public sealed class Imperius() : Edition("imperius") {
     var side = Math.Sign(shoulder.X);
     var bend = elbow ?? (V3.Lerp(shoulder, hand, .5) + new V3(side * .022, .004, -.012));
     var m = Mesh.Of(Tube([shoulder, bend, V3.Lerp(bend, hand, .84)], [r * 1.15, r * 1.02, r * .92], sleeve ?? Snow, 8), Ball(r * .96, Snow, 9, 6).Move(hand));
-    foreach (var (t, h) in ((double, double)[])[(.22, .100), (.50, .088), (.76, .070)])
-      m.Add(Plate(Petal(.046, h * r / .038), .018, t is > .4 and < .6 ? Snow.Light : Snow, .006).Turn(90 - (side * 14)).Tip(206).Move(V3.Lerp(bend, hand, t) + new V3(side * .004, -.012, -.010)));
+    // All three hang in one plane, wherever the hand is, and the one in the middle lies on the other two.
+    V3 face = new V3(0, 0, 1).Rotate((0, 1, 0), 90 - (side * 14)).Rotate((1, 0, 0), 206), middle = V3.Lerp(bend, hand, .50);
+    foreach (var (t, h) in ((double, double)[])[(.22, .100), (.50, .088), (.76, .070)]) {
+      var at = V3.Lerp(bend, hand, t);
+      m.Add(Plate(Petal(.046, h * r / .038), t is .50 ? .0205 : .018, t is .50 ? Snow.Light : Snow, .006).Turn(90 - (side * 14)).Tip(206).Move(at - (face * face.Dot(at - middle)) + new V3(side * .004, -.012, -.010)));
+    }
     return m;
   }
 
@@ -88,7 +92,7 @@ public sealed class Imperius() : Edition("imperius") {
   private static Mesh Warrior() => Mesh.Of(
     Stand(), Body(Tint, Mud), Feet(.056, .098), Tail(.128, -.092), Bands(), Block(.036, .030, .016, Brass, .005).Move(0, .203, .112),
     Wing((-.108, .315, 0), (-.190, .226, .100)), Wing((.108, .315, 0), (.168, .228, .115)),
-    Sword().Tip(-4).Roll(13).Move(-.194, .228, .108), Buckler().Turn(18).Move(.189, .236, .157));
+    Sword().Tip(-4).Roll(13).Move(-.194, .228, .108), Buckler().Turn(18).Move(.187, .236, .149));
 
   private static Mesh Archer() {
     var m = Mesh.Of(Stand(), Body(Tint, Mud, .96), Feet(.056, .098),
@@ -119,7 +123,7 @@ public sealed class Imperius() : Edition("imperius") {
     Stand(), Body(Tint, Iron, 1.08), Feet(.060, .100), Tail(.128, -.100),
     Lathe(14, Iron, .007, (.116, .240), (.132, .296), (.104, .346), (.076, .362)), Dome(.058, Iron, 10, 3).Roll(62).Move(-.106, .306, 0), Dome(.058, Iron, 10, 3).Roll(-62).Move(.106, .306, 0),
     Wing((-.112, .312, 0), (-.200, .235, .080), .040), Wing((.112, .312, 0), (.130, .240, .130), .040),
-    Spear(.70, .28).Tip(-3).Roll(4).Move(-.204, .235, .085), Scutum().Turn(12).Tip(-5).Move(.082, .252, .200),
+    Spear(.615, .195).Tip(-3).Roll(4).Move(-.204, .235, .085), Scutum().Turn(12).Tip(-5).Move(.082, .252, .200),
     // Some have come along to learn something.
     Gosling(-24).Scale(.84).Turn(-16).Move(-.106, .042, .128));
 
@@ -204,12 +208,12 @@ public sealed class Imperius() : Edition("imperius") {
     m.Add(Lathe(10, Gold, .004, (.030, 0), (.030, .014)).Smooth(false).Tip(64).Turn(-52).Move(-.158, .506, .100));
     foreach (var s in _sides) {
       V3 shoulder = (s * .156, .456, 0), hand = s < 0 ? (-.292, .300, .150) : (.268, .262, .108), bend = s < 0 ? (-.290, .380, .040) : (.330, .350, .000);
-      m.Add(Tube([shoulder, bend, hand], [.076, .068, .056], Snow, 10), Ball(.082, Snow, 10, 7).Move(shoulder), Ball(.071, Snow, 9, 6).Move(bend), Ball(.062, Snow, 10, 7).Move(hand));
+      m.Add(Tube([shoulder, V3.Lerp(shoulder, bend, .5), bend, V3.Lerp(bend, hand, .5), hand], [.076, .072, .068, .062, .056], Snow, 10), Ball(.082, Snow, 10, 7).Move(shoulder), Ball(.076, Snow, 9, 6).Move(bend), Ball(.062, Snow, 10, 7).Move(hand));
       foreach (var (t, h) in ((double, double)[])[(.05, .190), (.35, .180), (.65, .150)]) m.Add(Plate(Petal(.080, h), .026, t is > .2 and < .5 ? Snow.Shade : Snow, .009).Turn(90 - (s * 16)).Tip(204).Move(V3.Lerp(bend, hand, t) + new V3(s * .006, -.024, -.016)));
     }
     // It used to hold up a roof.
     var column = Mesh.Of(Lathe(10, Cream, .008, (.056, -.150, Cream), (.056, -.118, Cream), (.040, -.100), (.050, .360), (.054, .400)).Smooth(false), Lathe(10, Cream, .008, (.052, .380), (.074, .412), (.078, .440)).Smooth(false), Box(.176, .036, .150, Cream, .010).Lift(.436), Rock(.060, .040, .056, 12, 9, Cream.Shade, .006).Move(.040, .486, .014), Rock(.040, .030, .040, 10, 12, Cream, .005).Move(-.044, .482, -.020));
-    foreach (var s in _sides) column.Add(Lathe(10, Gold, .004, (.030, 0), (.030, .150)).Smooth(false).Tip(90).Move(s * .074, .424, -.075));
+    foreach (var s in _sides) column.Add(Lathe(10, Gold, .004, (.030, 0), (.030, .154)).Smooth(false).Tip(90).Move(s * .074, .424, -.077));
     return m.Add(column.Tip(-14).Roll(20).Move(-.292, .300, .150));
   }
 
@@ -259,7 +263,7 @@ public sealed class Imperius() : Edition("imperius") {
 
   private static Mesh Knight() {
     var m = Mesh.Of(LongStand(.205, .300), Swan(),
-      Hull(Cream, .008, (-.116, .062, -.180), (.116, .062, -.180), (-.110, .062, .130), (.110, .062, .130), (-.110, .090, -.176), (.110, .090, -.176), (-.105, .090, .126), (.105, .090, .126), (0, .062, .176), (0, .090, .172)),
+      Hull(Cream, .008, (-.116, .040, -.180), (.116, .040, -.180), (-.110, .040, .130), (.110, .040, .130), (-.110, .090, -.176), (.110, .090, -.176), (-.105, .090, .126), (.105, .090, .126), (0, .040, .176), (0, .090, .172)),
       Hull(Tint, .010, (-.110, .088, -.176), (.110, .088, -.176), (-.105, .088, .126), (.105, .088, .126), (0, .088, .170), (-.092, .246, -.150), (.092, .246, -.150), (-.096, .250, .080), (.096, .250, .080), (-.056, .296, -.110), (.056, .296, -.110), (-.056, .296, .060), (.056, .296, .060), (0, .236, .162)));
     // Folded wings on both sides of the saddle.
     foreach (var s in _sides) for (var i = 0; i < 4; i++) m.Add(Plate(Petal(.074, .220 - (i * .030), .5), .022, i % 2 == 0 ? Snow : Snow.Shade, .007).Turn(90).Tip(-76 - (i * 7)).Roll(s * -4).Move(s * (.106 + (i * .004)), .206 + (i * .024), .050 - (i * .012)));
@@ -279,11 +283,11 @@ public sealed class Imperius() : Edition("imperius") {
       m.Add(Mesh.Of(Plate([(-.098, 0), (.098, 0), (.098, .128), (-.098, .128)], .020, Brass, .006), Plate([(-.086, .010), (.086, .010), (.086, .118), (-.086, .118)], .026, Tint, .004), Egg(.020).Move(0, .062, .014)).Turn(s * 90).Move(s * .134, .146, .010));
       foreach (var k in _sides) for (var i = 0; i < 2; i++) m.Add(Plate(Petal(.022, .062 - (i * .012)), .008, Gold, .002).Roll(k * -(56 + (i * 38))).Move(k * .018, .066 - (i * .012), .0135).Turn(s * 90).Move(s * .134, .146, .010));
     }
-    foreach (var z in (double[])[-.195, .195]) m.Add(Block(.25, .040, .040, Walnut, .008).Move(0, .118, z));
+    foreach (var z in (double[])[-.195, .195]) m.Add(Block(.25, .040, .040, Walnut, .008).Move(0, .1165, z));
     m.Add(Peg(.017, .240, Walnut, .004, 8).Lift(-.120).Roll(90).Move(0, .372, .010));
     // What others would call a spoon is a nest, and nobody has asked whether they may.
     V3 low = (0, .200, .150), high = (0, .505, -.150);
-    m.Add(Tube(low, high, .024, Birch, 7, .018), Nest(.074, 21).Tip(-32).Move(0, .528, -.166), Egg(.058).Tip(-32).Move(0, .574, -.192));
+    m.Add(Tube(low, high, .024, Birch, 7, .018), Nest(.074, 21).Tip(-32).Move(0, .522, -.162), Egg(.058).Tip(-32).Move(0, .568, -.188));
     m.Add(Tube((0, .470, -.120), (0, .140, -.185), .006, Cream, 4), Lathe(10, Straw, .005, (.054, .096), (.066, .160), (.062, .166)).Smooth(false).Move(-.030, 0, -.110));
     foreach (var (x, z, y) in ((double, double, double)[])[(-.054, -.098, .166), (-.012, -.124, .168), (-.030, -.090, .190)]) m.Add(Egg(.026).Move(x, y, z));
     // The one who may pull the lever today.
@@ -310,7 +314,7 @@ public sealed class Imperius() : Edition("imperius") {
     m.Add(Mast(.54).Move(0, .064, -.130), Yard(.34).Move(0, .560, -.120));
     // Somebody's toga, on pegs. He'll look for it tomorrow.
     m.Add(Sail(.30, .290, .055, Tint, (_, v) => v is < .10).Move(0, .262, -.112));
-    foreach (var x in (double[])[-.105, 0, .105]) m.Add(Box(.012, .034, .022, Birch, .002).Move(x, .538, -.110));
+    foreach (var x in (double[])[-.105, 0, .105]) m.Add(Box(.012, .034, .032, Birch, .002).Move(x, .538, -.112));
     m.Add(Block(.200, .014, .170, Oak, .004).Move(0, .094, .060), Crew(.76).Move(0, .098, .070));
     return m.Add(Mesh.Of(Peg(.011, .40, Birch, 0, 6), Plate([(-.018, 0), (.018, 0), (.034, -.055), (.024, -.115), (-.024, -.115), (-.034, -.055)], .018, Birch, .006)).Roll(-34).Tip(8).Move(-.250, .060, .170), Pennant(.12, .07).Move(.006, .580, -.130));
   }
@@ -325,10 +329,10 @@ public sealed class Imperius() : Edition("imperius") {
 
   private static Mesh Scout() {
     var m = Boat(.52, .118, .096, Oak, Tint, .05, .04).Add(Prow(.94, Cream.Light, Pumpkin).Move(0, .080, .190));
-    foreach (var a in (double[])[-24, 0, 24]) m.Add(Plate(Petal(.062, .150), .022, a == 0 ? Cream.Light : Cream, .007).Roll(a).Tip(-34).Move(0, .112, -.232));
+    foreach (var a in (double[])[-24, 0, 24]) m.Add(Plate(Petal(.062, .150), a == 0 ? .025 : .022, a == 0 ? Cream.Light : Cream, .007).Roll(a).Tip(-34).Move(0, .112, -.232));
     m.Add(Mast(.60).Move(0, .08, -.070));
     var sail = Mesh.Of(Plate([(.020, .010), (.300, .055), (.190, .235), (.020, .470)], .018, Tint, .006), Plate([(.055, .085), (.262, .098), (.205, .190), (.058, .182)], .026, Cream, .004));
-    m.Add(sail.Turn(62).Move(0, .150, -.070).Wind(p => .18), Tube((0, .162, -.070), (.150, .205, -.345), .009, Walnut, 6));
+    m.Add(sail.Turn(62).Move(0, .150, -.070).Wind(p => .18), Tube((0, .162, -.070), (.1471, .205, -.3466), .0115, Walnut, 6));
     m.Add(Lathe(9, Walnut, .004, (.030, 0), (.046, .040), (.036, .042)).Move(0, .560, -.070), Pennant(.16, .075).Turn(35).Move(.0, .675, -.070));
     return m.Add(Crew(.62).Move(0, .086, .070));
   }
@@ -351,20 +355,20 @@ public sealed class Imperius() : Edition("imperius") {
       for (var i = 0; i < 4; i++) m.Add(Lathe(10, i % 2 == 0 ? Tint : Cream, .005, (.041, 0), (.036, .016)).Roll(s * -90).Move(s * (.139 - (.030 * Math.Pow(((-.205 + (i * .098)) + .02) / .3, 2))), .118, -.205 + (i * .098)));
     }
     m.Add(Oars(3, -.156, .098, .118), Mast(.58, .018).Move(0, .09, -.090), Yard(.40).Move(0, .600, -.076), Sail(.38, .330, .080, Tint, (u, _) => Math.Abs(u) is > .24 and < .55).Move(0, .270, -.068), Pennant(.17, .08).Move(.006, .680, -.090));
-    foreach (var a in (double[])[-24, 0, 24]) m.Add(Plate(Petal(.070, .170), .024, a == 0 ? Tint.Light : Tint, .008).Roll(a).Tip(-22).Move(0, .200, -.300));
+    foreach (var a in (double[])[-24, 0, 24]) m.Add(Plate(Petal(.070, .170), a == 0 ? .027 : .024, a == 0 ? Tint.Light : Tint, .008).Roll(a).Tip(-22).Move(0, .200, -.300));
     return m.Add(Crew(.64).Move(0, .100, .140));
   }
 
   private static Mesh Bomber() {
     var m = Boat(.62, .182, .118, Oak, Tint, .06, .06);
     // The whole deck is a nest, and whoever comes close gets to know why.
-    m.Add(Torus(.166, .040, Straw, 18, 6).Whittle(.010, 31).Scale(.98, 1, 1.42).Move(0, .140, .010), Torus(.140, .032, Straw.Shade, 16, 5).Whittle(.008, 32).Scale(.98, 1, 1.42).Move(0, .176, .010));
+    m.Add(Torus(.166, .046, Straw, 18, 6).Whittle(.010, 31).Scale(1, 1, 1.42).Move(0, .144, .010), Torus(.140, .032, Straw.Shade, 16, 5).Whittle(.008, 32).Scale(.98, 1, 1.42).Move(0, .176, .010));
     m.Add(Lathe(14, Walnut, .007, (.108, 0), (.100, .030)).Move(0, .128, .085));
-    m.Add(Lathe(12, Brass, .008, (.052, -.05, Brass), (.068, 0, Brass), (.058, .090, Brass.Light), (.060, .112, Brass), (.066, .185, Brass.Light), (.072, .200, Brass), (.072, .225, Ink), (.050, .223, Ink), (.048, .170, Ink)).Tip(38).Move(0, .200, .060), Egg(.045).Tip(38).Move(0, .382, .202));
+    m.Add(Lathe(12, Brass, .008, (.052, -.05, Brass), (.068, 0, Brass), (.058, .090, Brass.Light), (.060, .112, Brass), (.066, .185, Brass.Light), (.072, .200, Brass), (.072, .225, Ink), (.050, .223, Ink), (.048, .170, Ink)).Tip(38).Move(0, .200, .060), Egg(.045).Tip(38).Move(0, .372, .194));
     foreach (var s in _sides) m.Add(Hull(Walnut, .007, (s * .060, .150, .020), (s * .060, .150, .135), (s * .084, .150, .020), (s * .084, .150, .135), (s * .060, .250, .060), (s * .084, .250, .060), (s * .060, .250, .095), (s * .084, .250, .095)));
     foreach (var (x, y, z) in ((double, double, double)[])[(-.108, .212, -.020), (-.104, .210, -.090), (-.060, .210, -.120), (-.092, .250, -.066)]) m.Add(Egg(.034).Tip(16).Move(x, y, z));
-    m.Add(Mast(.56, .017).Move(0, .11, -.215), Yard(.34).Move(0, .605, -.202), Sail(.32, .290, .062, Tint, (_, v) => v is > .36 and < .62).Move(0, .315, -.195), Pennant(.15, .075).Move(.006, .665, -.215));
-    return m.Add(Crew(.66).Move(.082, .136, -.100));
+    m.Add(Mast(.56, .017).Move(0, .11, -.280), Yard(.34).Move(0, .605, -.267), Sail(.32, .290, .040, Tint, (_, v) => v is > .36 and < .62).Move(0, .315, -.260), Pennant(.15, .075).Move(.006, .665, -.280));
+    return m.Add(Crew(.66).Move(.082, .136, -.070));
   }
 
   private static Mesh Juggernaut() {
@@ -381,7 +385,7 @@ public sealed class Imperius() : Edition("imperius") {
     // A temple at the stern, because one never knows.
     m.Add(Box(.300, .030, .240, Granite, .008).Move(0, .194, -.300), Box(.180, .150, .140, Cream, .006).Move(0, .220, -.320), Arch(.056, .110, Walnut, Granite).Move(0, .222, -.246));
     foreach (var x in (double[])[-.120, -.060, .060, .120]) foreach (var z in (double[])[-.205, -.395]) m.Add(Lathe(8, Cream.Light, .002, (.015, .222), (.012, .366), (.018, .378)).Move(x, 0, z));
-    m.Add(Box(.300, .022, .240, Cream, .006).Move(0, .376, -.300), Gable(.322, .092, .262, Tint, .011).Move(0, .398, -.300), Egg(.022).Move(0, .430, -.160), Nest(.050, 44).Move(0, .496, -.300), Egg(.042).Move(0, .536, -.300));
+    m.Add(Box(.300, .022, .240, Cream, .006).Move(0, .376, -.300), Gable(.322, .092, .262, Tint, .011).Move(0, .398, -.300), Egg(.022).Move(0, .430, -.171), Nest(.050, 44).Move(0, .496, -.300), Egg(.042).Move(0, .536, -.300));
     m.Add(Mast(.54, .024).Move(0, .16, .000), Yard(.48, .014).Move(0, .640, .020), Sail(.45, .310, .095, Tint, (u, _) => Math.Abs(u) < .22).Move(0, .325, .030), Mast(.36, .018).Move(0, .17, .200), Yard(.30, .011).Move(0, .500, .215), Sail(.27, .210, .058, Cream).Move(0, .285, .222));
     return m.Add(Pennant(.18, .09).Move(.006, .695, .000), Pennant(.15, .075).Move(.006, .540, .200));
   }
@@ -409,16 +413,16 @@ public sealed class Imperius() : Edition("imperius") {
     // A patch, although both eyes are fine.
     m.Add(Lathe(10, Tint, .003, (.020, 0), (.018, .008)).Smooth(false).Roll(-90).Turn(-24).Move(.0415, .440, .318), Torus(.056, .0055, Tint, 14, 4).Tip(58).Move(0, .438, .286));
     foreach (var s in _sides) for (var i = 0; i < 4; i++) m.Add(Plate(Petal(.086, .250 - (i * .036), .5), .022, i % 2 == 0 ? Ink : Ink.Light, .007).Turn(90).Tip(-64 - (i * 9)).Roll(s * -14).Move(s * (.128 + (i * .006)), .110 + (i * .022), .080 - (i * .026)));
-    foreach (var a in (double[])[-26, 0, 26]) m.Add(Plate(Petal(.070, .150), .022, a == 0 ? Tint : Ink.Light, .007).Roll(a).Tip(-44).Move(0, .130, -.240));
+    foreach (var a in (double[])[-26, 0, 26]) m.Add(Plate(Petal(.070, .150), a == 0 ? .025 : .022, a == 0 ? Tint : Ink.Light, .007).Roll(a).Tip(-44).Move(0, .130, -.240));
     m.Add(Mast(.58, .017).Move(0, .09, -.120), Yard(.38).Move(0, .600, -.106), Sail(.36, .320, .075, Ink).Move(0, .275, -.100));
-    m.Add(Plate([(-.085, 0), (-.045, .036), (0, .048), (.045, .036), (.085, 0), (.045, -.036), (0, -.048), (-.045, -.036)], .016, Tint, .005).Tip(-3).Move(0, .470, -.024), Plate(Circle(.024, 8), .018, Ink, .004).Move(0, .470, -.017));
+    m.Add(Plate([(-.085, 0), (-.045, .036), (0, .048), (.045, .036), (.085, 0), (.045, -.036), (0, -.048), (-.045, -.036)], .016, Tint, .005).Move(0, .195, 0).OnSail(.36, .320, .075).Move(0, .275, -.100), Plate(Circle(.024, 8), .018, Ink, .004).Move(0, .195, .004).OnSail(.36, .320, .075).Move(0, .275, -.100));
     foreach (var x in (double[])[-.13, -.055, .035, .115]) m.Add(Hull(Ink, .003, (x - .034, .280, -.076), (x + .034, .280, -.076), (x, .215, -.082), (x - .03, .285, -.090), (x + .03, .285, -.090)));
-    return m.Add(Hooded(Basalt).Lift(-.04).Scale(.60).Move(0, .100, .070), Beak(4).Scale(.37).Tip(-8).Move(0, .362, .146), Pennant(.17, .085).Move(.006, .680, -.120));
+    return m.Add(Hooded(Basalt).Lift(-.04).Scale(.60).Move(0, .100, .106), Beak(4).Scale(.37).Tip(-8).Move(0, .362, .182), Pennant(.17, .085).Move(.006, .680, -.120));
   }
 
   /// <summary>Somebody who has retired twice, and now travels. In sandals.</summary>
   private static Mesh Explorer() {
-    var m = Mesh.Of(Body(Sand, Walnut, .94), Torus(.070, .024, Tint, 14, 6).Lift(.368), Plate([(0, 0), (.036, .004), (.050, -.130), (.006, -.120)], .016, Tint, .005).Turn(-20).Move(.040, .366, .066).Wind(p => Math.Clamp((.37 - p.Y) * 5, 0, 1)), Tail(.126, -.082, .8));
+    var m = Mesh.Of(Body(Sand, Walnut, .94), Torus(.070, .024, Tint, 14, 6).Lift(.368), Plate([(0, 0), (.036, .004), (.050, -.130), (.006, -.120)], .016, Tint, .005).Turn(-20).Move(.040, .366, .066).Wind(p => Math.Clamp((.37 - p.Y) * 5, 0, 1)));
     foreach (var s in _sides) m.Add(Peg(.016, .060, Pumpkin.Shade, 0, 7).Move(s * .054, .016, .044), Foot().Scale(1.1).Turn(s * 10).Move(s * .058, .010, .060), Block(.074, .012, .118, Walnut, .003).Turn(s * 10).Move(s * .060, .006, .072), Tube(Curve(2, ((s * .058) - .034, .010, .082), (s * .060, .032, .088), ((s * .058) + .036, .010, .080)), [.006], Mud, 5));
     V3 right = (-.180, .240, .118), left = (.150, .286, .120);
     m.Add(Wing((-.100, .312, 0), right, .034), Wing((.100, .312, 0), left, .034), Staff(.60, .225).Tip(-6).Roll(6).Move(right + new V3(-.004, .004, .004)));
@@ -450,8 +454,8 @@ public sealed class Imperius() : Edition("imperius") {
     m.Add(Arch(.080, .150, GlowWindow, Granite).Move(-.020, .046, .100), Arch(.080, .150, GlowWindow, Granite).Turn(90).Move(.100, .046, -.020));
     // On the gable, where others have a god, there's an egg between two wings.
     foreach (var turned in (double[])[0]) {
-      m.Add(Egg(.026).Scale(1, 1, .6).Move(0, .322, .184).Turn(turned));
-      foreach (var s in _sides) for (var i = 0; i < 2; i++) m.Add(Plate(Petal(.022, .072 - (i * .014)), .010, Gold, .003).Roll(s * -(62 + (i * 24))).Move(s * .020, .322 - (i * .006), .184).Turn(turned));
+      m.Add(Egg(.026).Scale(1, 1, .6).Move(0, .322, .177).Turn(turned));
+      foreach (var s in _sides) for (var i = 0; i < 2; i++) m.Add(Plate(Petal(.022, .072 - (i * .014)), .010, Gold, .003).Roll(s * -(62 + (i * 24))).Move(s * .020, .322 - (i * .006), .177).Turn(turned));
     }
     // And on top is what it's all about.
     m.Add(Nest(.092, 7).Move(0, .414, 0), Egg(.072).Move(0, .486, 0));

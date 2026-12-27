@@ -4,7 +4,6 @@ using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
-using Server;
 using Shouldly;
 
 public class GameServerIntegrationTest {
@@ -105,8 +104,9 @@ public class GameServerIntegrationTest {
     (await stranger.RequestAsync<MembershipResultPacket>(new ResignGamePacket { GameId = m.Id })).Result.ShouldBe(GameActionResult.NotInGame);
     (await stranger.GetMyGamesAsync()).GameIds.ShouldBeEmpty();
 
-    (await m.A.TryReceiveAsync<GameOverPacket>(null, TimeSpan.FromSeconds(7))).ShouldBeNull();
-    (await m.A.TryReceiveAsync<TurnStartedPacket>(null, TimeSpan.Zero)).ShouldBeNull();
+    await server.LookAroundAsync();
+    await m.A.ShouldNotHearAsync<GameOverPacket>(m.Id);
+    await m.A.ShouldNotHearAsync<TurnStartedPacket>(m.Id);
     (await m.A.GetStateAsync(m.Id)).Turn.ShouldBe(state.Turn);
   }
 
@@ -209,7 +209,8 @@ public class GameServerIntegrationTest {
       foreach (var bad in new[] { "", "   ", "bad\ntext", new string('x', 201) }) {
         await alice.SendAsync(new ChatMessagePacket { GameId = 0, Text = bad });
       }
-      (await bob.TryReceiveAsync<ChatMessagePacket>(p => p.GameId == 0, TimeSpan.FromMilliseconds(200))).ShouldBeNull();
+      await alice.CatchUpAsync();
+      await bob.ShouldNotHearAsync<ChatMessagePacket>(predicate: p => p.GameId == 0);
 
       gameId = await TestGames.StartGameAsync(alice, bob);
 
@@ -219,8 +220,7 @@ public class GameServerIntegrationTest {
         var msg = await member.ExpectAsync<ChatMessagePacket>(p => p.GameId == gameId);
         (msg.SenderId, msg.SenderName, msg.Text).ShouldBe((alice.AccountId, alice.Name, "good game"));
       }
-      (await outsider.TryReceiveAsync<ChatMessagePacket>(p => p.GameId == gameId, TimeSpan.FromMilliseconds(200)))
-        .ShouldBeNull();
+      await outsider.ShouldNotHearAsync<ChatMessagePacket>(gameId, p => p.GameId == gameId);
 
       // Tactical MapPing is fog-filtered to players who have explored the tile.
       var aliceState = await alice.GetStateAsync(gameId);
@@ -232,11 +232,11 @@ public class GameServerIntegrationTest {
       await alice.SendAsync(new MapPingPacket { GameId = gameId, Tile = fogTile, PingKind = 2 });
       var ping = await alice.ExpectAsync<MapPingPacket>(p => p.GameId == gameId && p.Tile == fogTile);
       (ping.SenderId, ping.PingKind).ShouldBe((1u, 2u));
-      (await bob.TryReceiveAsync<MapPingPacket>(p => p.GameId == gameId, TimeSpan.FromMilliseconds(200))).ShouldBeNull();
+      await bob.ShouldNotHearAsync<MapPingPacket>(gameId);
 
       // Out-of-bounds ping is silently dropped.
       await alice.SendAsync(new MapPingPacket { GameId = gameId, Tile = new Vector2I(99, 99), PingKind = 1 });
-      (await alice.TryReceiveAsync<MapPingPacket>(p => p.GameId == gameId, TimeSpan.FromMilliseconds(150))).ShouldBeNull();
+      await alice.ShouldNotHearAsync<MapPingPacket>(gameId);
 
       // Test ChooseCityRewardPacket and TileActionPacket over TCP against a deterministic persisted state.
       aliceCap = Enumerable.Range(0, aliceState.Tiles.Length)
@@ -249,27 +249,14 @@ public class GameServerIntegrationTest {
     }
 
     // Seed a deterministic board with a pending Lv 2 reward and Spiritualism researched.
-    var data = GameData.LoadEmbedded();
-    const uint boardSize = 11;
-    var grid = new Grid(boardSize);
-    var cities = new CityManager(grid);
-    var troops = new TroopManager(boardSize);
-    troops.RegisterTroops(data.TroopsSerializedData);
-    var cap1Pos = new Vector2I(2, 2);
-    var cap2Pos = new Vector2I(8, 8);
-    var cap1Id = cities.RegisterCity(cap1Pos);
-    var cap2Id = cities.RegisterCity(cap2Pos);
-    grid.ModifyTile(cap1Pos, (ref Tile t) => { t.Kind = TileKind.Village; t.Modifier = (int)VillageTileModifier.City; t.Owner = 1; });
-    grid.ModifyTile(cap2Pos, (ref Tile t) => { t.Kind = TileKind.Village; t.Modifier = (int)VillageTileModifier.City; t.Owner = 2; });
-    cities.ModifyCity(cap1Id, (ref CityData c) => { c.Owner = 1; c.Level = 2; c.Capital = true; c.PendingRewardLevel = 2; });
-    cities.ModifyCity(cap2Id, (ref CityData c) => { c.Owner = 2; c.Level = 1; c.Capital = true; });
-    grid.ModifyTile(growTile, (ref Tile t) => { t.Kind = TileKind.Field; t.Owner = 1; t.City = (int)cap1Id; });
-    var crafted = new Game(grid, cities, troops, data.Tribes, data.Buildings, data.TechTreeDefinition,
-      [new Player(TribeType.Imperius, 1), new Player(TribeType.Imperius, 2)]);
-    crafted.Start();
+    var field = new Field(11);
+    aliceCap = new Vector2I(2, 2);
+    var home = field.City(aliceCap, 1, level: 2, isCapital: true);
+    field.City(new Vector2I(8, 8), 2, isCapital: true);
+    field.Cities.ModifyCity(home, (ref CityData c) => c.PendingRewardLevel = 2);
+    var crafted = field.Start(TribeType.Imperius, TribeType.Imperius);
     crafted[1]!.Stars = 50;
-    crafted[1]!.TechTree.Research("spiritualism").ShouldBeTrue();
-    aliceCap = cap1Pos;
+    crafted[1]!.TechTree.Research(TechIds.SPIRITUALISM).ShouldBeTrue();
 
     db.ReplaceGame(gameId, crafted.ToSnapshot());
 
@@ -325,8 +312,9 @@ public class GameServerIntegrationTest {
         if (observerState.IsTileExplored(fromIdx) || observerState.IsTileExplored(toIdx)) {
           var seen = await observer.ExpectAsync<TroopMovedPacket>(p => p.GameId == gameId);
           (seen.PlayerId, seen.From, seen.To).ShouldBe((1u, from, to));
-        } else {
-          (await observer.TryReceiveAsync<TroopMovedPacket>(p => p.GameId == gameId, TimeSpan.FromMilliseconds(200))).ShouldBeNull();
+        }
+        else {
+          await observer.ShouldNotHearAsync<TroopMovedPacket>(gameId);
         }
         (await mover.GetStateAsync(gameId)).TroopAt(to).Player.ShouldBe(1u);
         return to;

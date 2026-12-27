@@ -74,10 +74,7 @@ public class WorkshopsTest {
 
   [Fact]
   public void TestTeamMatesShareTheWork() {
-    var pieces = BuildPieces();
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree,
-      [new Player(TribeType.Kickoo, 1, 1), new Player(TribeType.Hoodrick, 2, 1)]);
-    game.Start();
+    var game = Field.WithCapitals().Start([new Player(TribeType.Kickoo, 1, 1), new Player(TribeType.Hoodrick, 2, 1)]);
     ExploreAll(game);
     LearnEverything(game, 1);
     game[1]!.Stars = 50;

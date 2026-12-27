@@ -14,20 +14,17 @@ public class BotCastTest {
     var lobby = new LobbyData { Id = 1, MaxPlayers = 3, WorldSize = 11, TimerMode = 2 };
     foreach (var (name, level) in ((string, byte)[])[("Clara", 0), (bot, difficulty), (other, difficulty)])
       lobby.Players.Add(new LobbyPlayerData { PlayerId = (uint)lobby.Players.Count + 1, Name = name, Tribe = (uint)lobby.Players.Count, Ready = true, IsBot = level > 0, BotDifficulty = level });
-    return await new GameManager().CreateGameAsync(lobby, GameData.LoadEmbedded(), 5);
+    return await GameManager.LayAsync(lobby, Field.Data, 5);
   }
 
   /// <summary>Lets the bots play until it's Clara's turn again.</summary>
   private static void PassTheTurn(GameSession session, BotTalk? talk = null, List<string>? heard = null) {
     var game = session.Game;
     game.EndTurn(CLARA).Result.ShouldBe(GameActionResult.Ok);
+    var bots = new BotMatch(session, (int)game.Turn);
     while (!game.Over && game.CurrentPlayer != CLARA) {
-      var (player, context) = (game.CurrentPlayer, new BotTurnContext((int)game.Turn));
-      while (!game.Over && game.CurrentPlayer == player) {
-        var step = BotBrain.ExecuteNextStep(session, player, context);
-        var update = session.TakeUpdate();
-        if (talk != null && step.BuildBroadcastPacket?.Invoke(0, update) is { } news && talk.Hear(session, news) is { } said) heard!.Add(said.Text);
-      }
+      foreach (var move in bots.OneTurn())
+        if (talk != null && move.Story is { } news && talk.Hear(session, news) is { } said) heard!.Add(said.Text);
     }
   }
 
@@ -65,13 +62,14 @@ public class BotCastTest {
         var session = await StartAsync(bot);
         var game = session.Game;
         game[CLARA]!.Stars = 100;
-        foreach (var tech in (string[])["climbing", "meditation", "philosophy", "strategy", "diplomacy"]) game[CLARA]!.TechTree.Research(tech);
+        string[] techs = [TechIds.CLIMBING, TechIds.MEDITATION, TechIds.PHILOSOPHY, TechIds.STRATEGY, TechIds.DIPLOMACY];
+        foreach (var tech in techs) game[CLARA]!.TechTree.Research(tech);
         game[CLARA]!.MetPlayers.Add(BOT);
         game[BOT]!.MetPlayers.Add(CLARA);
         game.PerformDiplomacyAction(CLARA, BOT, DiplomacyAction.OfferPeace).ShouldBe(GameActionResult.Ok);
         PassTheTurn(session);
-        game.GetDiplomacyState(CLARA, BOT).ShouldNotBe(DiplomacyState.PeacePending, "Everybody gets an answer");
-        if (game.GetDiplomacyState(CLARA, BOT) == DiplomacyState.Peace) yes++;
+        game.Diplomacy.StateOf(CLARA, BOT).ShouldNotBe(DiplomacyState.PeacePending, "Everybody gets an answer");
+        if (game.Diplomacy.StateOf(CLARA, BOT) == DiplomacyState.Peace) yes++;
       }
       return yes;
     }
@@ -82,8 +80,9 @@ public class BotCastTest {
   public async Task TestTheLastTwoDoNotShareTheTable() {
     var session = await StartAsync("Olive Branch");
     var game = session.Game;
-    game[CLARA]!.TechTree.Research("climbing");
-    foreach (var tech in (string[])["meditation", "philosophy", "strategy", "diplomacy"]) game[CLARA]!.TechTree.Research(tech);
+    game[CLARA]!.TechTree.Research(TechIds.CLIMBING);
+    foreach (var tech in (string[])[TechIds.MEDITATION, TechIds.PHILOSOPHY, TechIds.STRATEGY, TechIds.DIPLOMACY])
+      game[CLARA]!.TechTree.Research(tech);
     game[CLARA]!.MetPlayers.Add(BOT);
     game.PerformDiplomacyAction(CLARA, BOT, DiplomacyAction.OfferPeace).ShouldBe(GameActionResult.Ok);
     game.EndTurn(CLARA);
@@ -91,7 +90,7 @@ public class BotCastTest {
     game.EndTurn(BOT);
     game.Resign(OTHER).Result.ShouldBe(GameActionResult.Ok);
     PassTheTurn(session);
-    game.GetDiplomacyState(CLARA, BOT).ShouldBe(DiplomacyState.War, "Somebody has to win");
+    game.Diplomacy.StateOf(CLARA, BOT).ShouldBe(DiplomacyState.War, "Somebody has to win");
   }
 
   [Fact]

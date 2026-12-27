@@ -1,6 +1,5 @@
 namespace OpenPolytopia;
 
-using Common;
 using Common.Network.Packets;
 using Shouldly;
 
@@ -82,7 +81,7 @@ public class HostServerIntegrationTest {
     (await clara.RequestAsync<HostActionResponsePacket>(new StartLobbyPacket { LobbyId = id })).Result.ShouldBe(LobbyActionResult.Ok);
     var state = await clara.ExpectAsync<GameStatePacket>(p => p.GameId == id);
     state.Players[1].Name.ShouldBe(bot.Name);
-    (await clara.TryReceiveAsync<GameClockPacket>(null, TimeSpan.FromMilliseconds(100))).ShouldBeNull("Without a clock there is nothing to tell");
+    await clara.ShouldNotHearAsync<GameClockPacket>(id, because: "Without a clock there is nothing to tell");
     await clara.SendAsync(new ChatMessagePacket { GameId = id, Text = $"Hi {bot.Name}, sleep well?" });
     (await clara.ExpectAsync<ChatMessagePacket>(p => p.SenderId == clara.AccountId)).GameId.ShouldBe(id);
     var answer = await clara.ExpectAsync<ChatMessagePacket>(p => p.SenderId == bot.PlayerId);
@@ -123,14 +122,14 @@ public class HostServerIntegrationTest {
 
     // Not all the time, and not when it's somebody else's turn.
     await clara.SendAsync(new AskAdvicePacket { GameId = table.LobbyId });
-    (await clara.TryReceiveAsync<AdvicePacket>(null, TimeSpan.FromMilliseconds(150))).ShouldBeNull();
+    await clara.ShouldNotHearAsync<AdvicePacket>(table.LobbyId);
     time.Advance(TimeSpan.FromSeconds(1));
     await clara.RequestAsync<AdvicePacket>(new AskAdvicePacket { GameId = table.LobbyId });
 
     // People who play against each other have to think with their own heads.
     using var match = await server.StartMatchAsync("advice_dario", "advice_bea");
     await match.A.SendAsync(new AskAdvicePacket { GameId = match.Id });
-    (await match.A.TryReceiveAsync<AdvicePacket>(null, TimeSpan.FromMilliseconds(150))).ShouldBeNull();
+    await match.A.ShouldNotHearAsync<AdvicePacket>(match.Id);
   }
 
   [Fact]
@@ -147,11 +146,12 @@ public class HostServerIntegrationTest {
     }
     await match.B.SendAsync(new ReactionPacket { GameId = match.Id, Reaction = Reaction.Laugh });
     await match.A.SendAsync(new ReactionPacket { GameId = match.Id, Reaction = (Reaction)99 });
-    (await match.A.TryReceiveAsync<ReactionPacket>(null, TimeSpan.FromMilliseconds(200))).ShouldBeNull("One at a time");
+    await match.B.CatchUpAsync(match.Id);
+    await match.A.ShouldNotHearAsync<ReactionPacket>(match.Id, because: "One at a time");
     time.Advance(TimeSpan.FromSeconds(2));
     await match.B.SendAsync(new ReactionPacket { GameId = match.Id, Reaction = Reaction.Laugh });
     (await match.A.ExpectAsync<ReactionPacket>()).Reaction.ShouldBe(Reaction.Laugh);
-    (await stranger.TryReceiveAsync<ReactionPacket>(null, TimeSpan.Zero)).ShouldBeNull();
+    await stranger.ShouldNotHearAsync<ReactionPacket>(match.Id);
   }
 
   [Fact]
@@ -167,7 +167,7 @@ public class HostServerIntegrationTest {
       var said = await player.ExpectAsync<ChatMessagePacket>();
       (said.LobbyId, said.GameId, said.SenderName, said.Text).ShouldBe((id, 0ul, dario.Name, "ciao"));
     }
-    (await stranger.TryReceiveAsync<ChatMessagePacket>(null, TimeSpan.FromMilliseconds(200))).ShouldBeNull();
+    await stranger.ShouldNotHearAsync<ChatMessagePacket>();
   }
 
   [Fact]
@@ -179,13 +179,10 @@ public class HostServerIntegrationTest {
     var (live, daily) = (await SetTableAsync(clara, 2, 0), await SetTableAsync(clara, 2, 1));
     clara.Dispose();
     await dario.ExpectAsync<LobbyUpdatedPacket>(p => p.Lobby.Id == live && !p.Lobby.Players[0].Online);
-    // The server looks around once a second, and its time starts running when it notices.
-    LobbyDeletedPacket? gone = null;
-    for (var i = 0; gone == null && i < 10; i++) {
-      time.Advance(Server.GameServer.ABANDONED_LOBBY_TIMEOUT);
-      gone = await dario.TryReceiveAsync<LobbyDeletedPacket>(null, TimeSpan.FromSeconds(2));
-    }
-    gone.ShouldNotBeNull().LobbyId.ShouldBe(live);
+    // The time starts running when somebody notices.
+    await server.LookAroundAsync();
+    time.Advance(Server.LobbyManager.PATIENCE_LIVE);
+    (await dario.ExpectAsync<LobbyDeletedPacket>()).LobbyId.ShouldBe(live);
     (await dario.GetLobbiesAsync()).Lobbies.Select(l => l.Id).ShouldBe([daily]);
   }
 }

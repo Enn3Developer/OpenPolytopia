@@ -2,6 +2,7 @@ namespace OpenPolytopia;
 
 using System.Net;
 using System.Net.Sockets;
+using Common;
 using Common.Gameplay;
 using Common.Network;
 using Common.Network.Packets;
@@ -22,6 +23,8 @@ public class SecurityAuditTest {
     return [.. frame];
   }
 
+  private static uint NumberOf<T>() where T : IPacket, new() => new T().Id;
+
   private static async Task<IPacket?> ReadPacketAsync(byte[] frame) {
     using var stream = new MemoryStream(frame);
     return await PacketProtocol.ReadPacketAsync(stream);
@@ -35,27 +38,24 @@ public class SecurityAuditTest {
     int maxConnections = ServerConnection.DEFAULT_MAX_CONNECTIONS,
     int maxConnectionsPerIp = ServerConnection.DEFAULT_MAX_CONNECTIONS_PER_IP,
     int maxPendingHandshakes = ServerConnection.DEFAULT_MAX_PENDING_HANDSHAKES) {
-    var port = TestServer.FreePort();
-    var server = new ServerConnection(port, "127.0.0.1", maxConnections: maxConnections,
+    var server = new ServerConnection(0, "127.0.0.1", maxConnections: maxConnections,
       maxConnectionsPerIp: maxConnectionsPerIp, maxPendingHandshakes: maxPendingHandshakes);
     _ = server.RunAsync();
-    return (server, port);
+    return (server, server.Port);
   }
 
   [Fact]
   public async Task TestMalformedFramesThrowProtocolViolationAndKeepServerHealthy() {
-    PacketRegistrar.RegisterAllPackets();
-
-    var trailingBytes = FrameRaw(PacketRegistrar.GetPacketId(new KeepAlivePacket()), b => b.Add(0x42));
+    var trailingBytes = FrameRaw(NumberOf<KeepAlivePacket>(), b => b.Add(0x42));
     await Should.ThrowAsync<ProtocolViolationException>(() => ReadPacketAsync(trailingBytes));
 
-    var truncatedString = FrameRaw(PacketRegistrar.GetPacketId(new SetNamePacket()), b => 100u.Serialize(b));
+    var truncatedString = FrameRaw(NumberOf<SetNamePacket>(), b => 100u.Serialize(b));
     await Should.ThrowAsync<ProtocolViolationException>(() => ReadPacketAsync(truncatedString));
 
-    var negativeStringLength = FrameRaw(PacketRegistrar.GetPacketId(new SetNamePacket()), b => 0x80000000u.Serialize(b));
+    var negativeStringLength = FrameRaw(NumberOf<SetNamePacket>(), b => 0x80000000u.Serialize(b));
     await Should.ThrowAsync<ProtocolViolationException>(() => ReadPacketAsync(negativeStringLength));
 
-    var hugeStringLength = FrameRaw(PacketRegistrar.GetPacketId(new SetNamePacket()), b => uint.MaxValue.Serialize(b));
+    var hugeStringLength = FrameRaw(NumberOf<SetNamePacket>(), b => uint.MaxValue.Serialize(b));
     await Should.ThrowAsync<ProtocolViolationException>(() => ReadPacketAsync(hugeStringLength));
 
     List<byte> oversized = [];
@@ -77,7 +77,6 @@ public class SecurityAuditTest {
 
   [Fact]
   public async Task TestUnknownPacketIdDoesNotRefreshLastReceived() {
-    PacketRegistrar.RegisterAllPackets();
     using var listener = new TcpListener(IPAddress.Loopback, 0);
     listener.Start();
     var port = ((IPEndPoint)listener.LocalEndpoint).Port;
@@ -117,6 +116,7 @@ public class SecurityAuditTest {
     Should.Throw<ArgumentOutOfRangeException>(() => new ServerConnection(0, "127.0.0.1", maxConnections: 0));
     Should.Throw<ArgumentOutOfRangeException>(() => new ServerConnection(0, "127.0.0.1", maxConnectionsPerIp: 0));
     Should.Throw<ArgumentOutOfRangeException>(() => new ServerConnection(0, "127.0.0.1", maxPendingHandshakes: 0));
+    Should.Throw<ArgumentOutOfRangeException>(() => new ServerConnection(0, "127.0.0.1", maxPendingHandshakesPerIp: 0));
 
     var (server, port) = StartRawServer(maxConnections: 2, maxConnectionsPerIp: 10);
     using (server) {
@@ -238,7 +238,7 @@ public class SecurityAuditTest {
 
   [Fact]
   public async Task TestGracefulStopIsIdempotentAndPreservesStateAcrossRestart() {
-    using (var preStopped = new GameServer(TestServer.FreePort(), "127.0.0.1", ":memory:")) {
+    using (var preStopped = new GameServer(0, "127.0.0.1", ":memory:")) {
       preStopped.Stop();
       preStopped.Stop();
       await preStopped.RunAsync().WaitAsync(TIMEOUT);

@@ -79,10 +79,12 @@ public sealed class UpdateCourierTest : IDisposable {
 
   [Fact]
   public async Task TestAnotherDayGoesOnFromThere() {
-    using (var courier = NewCourier()) using (var assembler = new Assembler(_index, Next)) {
-      assembler.TakeWhatIsHere(_nothing, default);
-      await courier.FetchAsync(Pieces, [.. _all.Take(_all.Count / 2)], assembler.Receive, default);
-      // The computer dies here: nothing is written down anywhere.
+    using (var courier = NewCourier()) {
+      using (var assembler = new Assembler(_index, Next)) {
+        assembler.TakeWhatIsHere(_nothing, default);
+        await courier.FetchAsync(Pieces, [.. _all.Take(_all.Count / 2)], assembler.Receive, default);
+        // The computer dies here: nothing is written down anywhere.
+      }
     }
     (await AssembleAsync()).ShouldBe(_all.Skip(_all.Count / 2).Sum(part => (long)part.Length));
   }

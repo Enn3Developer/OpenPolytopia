@@ -55,7 +55,7 @@ public static class Bellflowers {
 
   /// <summary>Five petals grown together, open below, with the light inside and a drop of it for a clapper.</summary>
   private static Mesh Bell(Paint light, Paint leaf) {
-    var m = Lathe(10, light, 0, (0, -.040, GlowPearl), (.022, -.046, GlowPearl), (.036, -.086, GlowPearl), (.060, -.122, light.Light), (.0425, -.088, light), (.0385, -.048, light), (.027, -.018, light.Shade), (0, -.002))
+    var m = Lathe(10, light, 0, (0, -.040, GlowPearl), (.022, -.046, GlowPearl), (.0240, -.0880, GlowPearl), (.060, -.122, light.Light), (.0425, -.088, light), (.0385, -.048, light), (.027, -.018, light.Shade), (0, -.002))
       .Map(p => {
         var (r, angle) = (Math.Sqrt((p.X * p.X) + (p.Z * p.Z)), Math.Atan2(p.X, p.Z));
         // The lip is cut in five, and every tip turns up.

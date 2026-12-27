@@ -15,26 +15,13 @@ public class ExplorerTest {
 
   /// <summary>One player in the middle of a wide field, with everything within some tiles already seen.</summary>
   private static Game NewField(int seen, TileKind kind = TileKind.Field, int seed = 1) {
-    var grid = new Grid(SIZE);
-    for (var i = 0u; i < SIZE * SIZE; i++) grid.ModifyTile(i, (ref Tile t) => t.Kind = kind);
-    var pieces = BuildPieces();
-    var cities = new CityManager(grid);
-    foreach (var (position, owner) in new[] { (_city, 1), (P(1, 1), 2) }) {
-      var id = cities.RegisterCity(position);
-      grid.ModifyTile(position, (ref Tile t) => (t.Kind, t.Modifier, t.Owner) = (TileKind.Village, (int)VillageTileModifier.City, owner));
-      cities.ModifyCity(id, (ref CityData c) => (c.Owner, c.Level, c.Capital) = (owner, 1, true));
-    }
-    var troops = new TroopManager(SIZE);
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
-    var game = new Game(grid, cities, troops, pieces.Tribes, pieces.Buildings, pieces.TechTree, pieces.Players) {
-      Random = new Random(seed)
-    };
-    game.Start();
-    for (var y = 0; y < SIZE; y++) {
-      for (var x = 0; x < SIZE; x++) {
-        if (MatchExtensions.Distance(P(x, y), _city) <= seen) game[1]!.ExploredTiles.Add(grid.GridPositionToIndex(x, y));
-      }
-    }
+    var field = new Field(SIZE, kind);
+    field.City(_city, 1, isCapital: true, land: 0);
+    field.City(P(1, 1), 2, isCapital: true, land: 0);
+    var game = field.Start(TribeType.Imperius, TribeType.Imperius);
+    game.Random = new Random(seed);
+    for (var i = 0u; i < SIZE * SIZE; i++)
+      if (MatchExtensions.Distance(game.Grid.IndexToGridPosition(i), _city) <= seen) game[1]!.ExploredTiles.Add(i);
     return game;
   }
 

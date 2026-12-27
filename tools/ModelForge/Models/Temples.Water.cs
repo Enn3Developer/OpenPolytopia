@@ -122,7 +122,7 @@ public static partial class Temples {
       m.Add(Ball(.020 * flake, GlowPearl, 8, 5).Move(0, middle, .088));
     }
     foreach (var (x, z, r, h, tip) in (((double, double, double, double, double)[])[(-.290, .085, .034, .150, 9), (.296, .060, .030, .130, -10), (-.240, .205, .024, .090, 8), (.232, .212, .026, .100, -7)])[..At(level, 2, 3, 4)]) m.Add(Crystal(r, h * At(level, .8, .9, 1, 1.35, 1.7), Sky, 6).Zenith(.3, -.3).Roll(tip).Move(x * k, .012, z * k));
-    if (level >= 2) foreach (var s in (int[])[-1, 1]) m.Add(Rock(.024, .034, .024, 13, 6 + s, GlowFrost, .002).Move(s * .172 * k, .118, .168 * k), Lathe(7, Slate, .003, (.024, .090), (.014, .100), (.027, .116)).Smooth(false).Move(s * .172 * k, 0, .168 * k));
+    if (level >= 2) foreach (var s in (int[])[-1, 1]) m.Add(Rock(.024, .034, .024, 13, 6 + s, GlowFrost, .002).Move(s * .172 * k, .128, .168 * k), Lathe(7, Slate, .003, (.024, .084), (.014, .100), (.031, .116)).Smooth(false).Move(s * .172 * k, 0, .168 * k));
     return m.Turn(45);
   }
 }

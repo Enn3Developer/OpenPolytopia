@@ -4,18 +4,14 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
-using Common.Network;
 using Godot;
 using Shouldly;
 
 /// <summary>Who plays on this computer, and on which servers.</summary>
 public class ProfilesTest(Node testScene) : TestClass(testScene) {
   private const string FILE = "user://profiles_test.cfg";
-  private const string PASSWORD = "wooden-meeple-42";
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
 
   private static readonly ServerAddress _friend = new("play.example.com", 7000);
 
@@ -83,12 +79,12 @@ public class ProfilesTest(Node testScene) : TestClass(testScene) {
   public async Task TestProfilesOpenWithoutAPassword() {
     using var first = new FakeServer();
     using var second = new FakeServer();
-    var page = GD.Load<PackedScene>("res://src/Game.tscn").Instantiate<Game>();
+    using var fresh = new FreshStart();
+    var network = fresh.Session;
+    var page = GD.Load<PackedScene>(Scenes.START).Instantiate<StartScreen>();
     page.LobbyScene = null;
     page.GetNode("Backdrop").Free();
-    var network = page.GetNode<NetworkNode>("NetworkNode");
-    network.AutoConnect = false;
-    Forget();
+    page.GetNode<NetworkNode>("NetworkNode").AutoConnect = false;
     try {
       TestScene.AddChild(page);
       // There are no profiles yet, only the two ways in: at home, and out there.
@@ -107,7 +103,7 @@ public class ProfilesTest(Node testScene) : TestClass(testScene) {
         servers.EmitSignal(OptionButton.SignalName.ItemSelected, servers.ItemCount - 1);
         page.GetNode<LineEdit>("%ServerEdit").Text = door.Address.ToString();
         page.GetNode<LineEdit>("%UsernameEdit").Text = username;
-        page.GetNode<LineEdit>("%PasswordEdit").Text = PASSWORD;
+        page.GetNode<LineEdit>("%PasswordEdit").Text = FreshStart.PASSWORD;
         page.GetNode<Button>(button).EmitSignal(BaseButton.SignalName.Pressed);
         await Until(() => network.Authenticated, $"{username} should be in");
       }
@@ -115,12 +111,12 @@ public class ProfilesTest(Node testScene) : TestClass(testScene) {
       Profiles.All.ShouldBe([new Profile(first.Address, "Clara", "token of Clara")]);
       servers.GetItemText(servers.Selected).ShouldBe(first.Address.ToString());
 
-      Call(page, "GoBack");
+      page.GoBack();
       Rows(page).ShouldBe(["Clara"]);
       network.Connected.ShouldBeFalse();
       page.GetNode<Button>("%NewProfileButton").EmitSignal(BaseButton.SignalName.Pressed);
       await Join(second, "Dario", "%LoginButton");
-      Call(page, "GoBack");
+      page.GoBack();
       Rows(page).ShouldBe(["Dario", "Clara"]);
 
       // One click, no password, and everybody keeps their own name.
@@ -132,36 +128,26 @@ public class ProfilesTest(Node testScene) : TestClass(testScene) {
       // Logging out is something else: the profile stays, but it needs the password.
       network.Logout();
       Profiles.All[0].ShouldBe(new Profile(first.Address, "Clara"));
-      Call(page, "GoBack");
+      page.GoBack();
       Seat(page, "Clara").EmitSignal(BaseButton.SignalName.Pressed);
       page.GetNode<Control>("%FormView").Visible.ShouldBeTrue();
       page.GetNode<LineEdit>("%UsernameEdit").Text.ShouldBe("Clara");
       network.Server.ShouldBe(first.Address);
 
       // So does a token that the server doesn't accept any more.
-      Call(page, "GoBack");
+      page.GoBack();
       second.Forgets = true;
       Seat(page, "Dario").EmitSignal(BaseButton.SignalName.Pressed);
       await Until(() => page.GetNode<Control>("%FormView").Visible, "Only the password can help now");
       page.GetNode<LineEdit>("%UsernameEdit").Text.ShouldBe("Dario");
       Profiles.All.Single(profile => profile.Name == "Dario").NeedsPassword.ShouldBeTrue();
     }
-    finally {
-      network.Leave();
-      Forget();
-      page.QueueFree();
-    }
+    finally { page.QueueFree(); }
   }
 
-  /// <summary>Starts from nothing, as when the game is opened.</summary>
-  private static void Forget() {
-    foreach (var (field, value) in ((string, object?)[])[("_server", ServerAddress.Official), ("_profile", null), ("_away", false)]) typeof(NetworkNode).GetField(field, ANY)!.SetValue(null, value);
-  }
-
-  private static void Call(Game page, string method) => typeof(Game).GetMethod(method, ANY)!.Invoke(page, []);
-  private static IEnumerable<Button> Seats(Game page) => page.GetNode("%ProfileRows").GetChildren().Where(row => row is not Button).Select(row => row.GetChild<Button>(0));
-  private static Button Seat(Game page, string name) => Seats(page).Single(seat => seat.TooltipText.StartsWith($"Play as {name} on", StringComparison.Ordinal));
-  private static List<string> Rows(Game page) => [.. Seats(page).Select(seat => seat.TooltipText.Split(' ')[2])];
+  private static IEnumerable<Button> Seats(StartScreen page) => page.GetNode("%ProfileRows").GetChildren().Where(row => row is not Button).Select(row => row.GetChild<Button>(0));
+  private static Button Seat(StartScreen page, string name) => Seats(page).Single(seat => seat.TooltipText.StartsWith($"Play as {name} on", StringComparison.Ordinal));
+  private static List<string> Rows(StartScreen page) => [.. Seats(page).Select(seat => seat.TooltipText.Split(' ')[2])];
 
   private Task Until(Func<bool> done, string what) => FakeServer.UntilAsync(TestScene, done, what);
 }

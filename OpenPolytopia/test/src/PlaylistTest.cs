@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Chickensoft.GoDotTest;
 using Common;
 using Godot;
@@ -177,7 +176,7 @@ public class PlaylistTest(Node testScene) : TestClass(testScene) {
         // At a shared computer it's the turn of the other one: the band doesn't begin anew.
         band.Welcome([TribeType.Kickoo, TribeType.Bardur]);
         band.Company[0].ShouldBe(TribeType.Kickoo);
-        typeof(MusicPlayer).GetField("_opening", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(band).ShouldBeNull();
+        band.Opening.ShouldBeNull();
         band.Welcome([TribeType.Zebasi, TribeType.Bardur]);
         band.Skip();
         Hurry();

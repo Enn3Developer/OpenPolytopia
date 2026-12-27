@@ -19,7 +19,7 @@ public static partial class Workshops {
 
     // A trodden place first, stone when it's worth it.
     if (level >= 3) m.Add(Box(w + .050, .028, d + .170, Granite, .008).Move(x0, 0, z0 + .065));
-    else m.Add(Slab([.. Circle(1, 11).Select((p, i) => (p.X * w * (.56 + (i % 3 * .05)), p.Y * (d + .100) * (.52 + (i % 2 * .06))))], .012, Mud.Light, .004).Move(x0, 0, z0 + .055));
+    else m.Add(Slab([.. Circle(1, 11).Select((p, i) => (p.X * w * (.56 + (i % 3 * .05)), p.Y * (d + .100) * (.52 + (i % 2 * .06))))], .026, Mud.Light, .004).Move(x0, 0, z0 + .055));
 
     if (level == 1) {
       // A bit of cloth on four sticks.
@@ -47,7 +47,7 @@ public static partial class Workshops {
     m.Add(Logs(At(level, 1, 2, 3, 3, 3, 4), At(level, .200, .200, .200, .200, .210, .220, .230), At(level, .034, .034, .031)).Turn(90).Move(-.320, 0, At(level, .110, .150, .215, .225, .230, .235)));
     m.Add(Boards(At(level, 2, 3, 4, 5, 6, 6, 7, 8), .270, .070, seed: 4).Move(At(level, .020, .010, -.020, -.020, -.010, -.030), 0, At(level, .130, .185, .250, .265, .275, .285)));
     if (level >= 5) m.Add(Boards(level - 2, .190, .066, seed: 9).Turn(84).Move(.225, 0, .255));
-    m.Add(Rock(.042 + (level * .003), .016 + (level * .004), .040 + (level * .003), 12, 4, Birch, .003, .1, 0).Move(x0 + At(level, .120, .150, .215), level < 3 ? .008 : .026, bench + At(level, .020, .030, .010)));
+    m.Add(Rock(.042 + (level * .003), .016 + (level * .004), .040 + (level * .003), 12, 4, Birch, .003, .1, 0).Move(x0 + At(level, .120, .150, .215), level < 3 ? .022 : .026, bench + At(level, .020, .030, .010)));
 
     if (level >= 4) m.Add(LogCrane(At(level, 0, 0, 0, .560, .580, .600)).Move(-.385, 0, -.010));
     if (level >= 5) m.Add(Attic(level, w, d).Move(x0, eaves + .008, z0));
@@ -86,7 +86,7 @@ public static partial class Workshops {
     const double FLOOR = .060, WALL = .116;
     var (lw, ld) = (w * .54, d * .50);
     var m = Mesh.Of(Box(lw, FLOOR + WALL, ld, Birch, .006), Block(lw + .010, .016, ld + .010, Walnut, .003).Lift(FLOOR + WALL - .010));
-    for (var i = 0; i < 3; i++) m.Add(Block(.014, WALL, ld + .008, Walnut, 0).Move((i - 1) * (lw - .014) / 2, FLOOR + (WALL / 2), 0));
+    for (var i = 0; i < 3; i++) m.Add(Block(.014, WALL, ld + .008, Walnut, 0).Move((i - 1) * (lw - .010) / 2, FLOOR + (WALL / 2), 0));
     foreach (var s in (int[])[-1, 1]) m.Add(Pane(.052, .052).Move(s * lw * .25, FLOOR + .056, ld / 2));
     m.Add(Pane(.052, .052).Turn(90).Move(lw / 2, FLOOR + .056, 0));
     m.Add(StripedRoof(lw + .070, .105, ld + .070, 2).Lift(FLOOR + WALL));

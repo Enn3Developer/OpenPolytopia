@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text.Json;
 using OpenPolytopia.Common.Network;
 using OpenPolytopia.Updates;
 using UpdateForge;
@@ -7,7 +6,8 @@ using UpdateForge;
 // Prepares a release for the games that update themselves. In the order in which the workflow of the release needs it:
 //
 //   check --version V                                     whether there is a key, whether the games will trust it, and what is new
-//   card <package> --version V --platform P --program F   writes the note that every package has inside, before it's signed
+//   inspect <folder>                                      whether our own code in there is as fast as it can be
+//   card <package> --version V --platform P --program F   inspects it, and writes the note that it has inside, before it's signed
 //   pack <package> --out D                                cuts it into pieces: an index, the pieces, and what to say about them
 //   sign <D> --version V                                  the first word about the release, signed. The last thing to upload
 //
@@ -19,11 +19,12 @@ const string HOW = "The updates of the game have to be signed, and there is no k
 try {
   switch (args.FirstOrDefault()) {
     case "check": Check(Option("--version")); break;
+    case "inspect": Inspect(Need(1)); break;
     case "card": WriteCard(Need(1), Option("--version"), Option("--platform"), Option("--program")); break;
     case "pack": Pack(Need(1), Option("--out")); break;
     case "sign": Sign(Need(1), Option("--version")); break;
     case "rehearse": return await Rehearsing.RunAsync(Need(1), args.Contains("--headless") ? ["--headless", "--"] : args.Contains("--window") ? ["--"] : []);
-    default: throw new ArgumentException("check, card, pack, sign or rehearse?");
+    default: throw new ArgumentException("check, inspect, card, pack, sign or rehearse?");
   }
   return 0;
 }
@@ -59,8 +60,13 @@ static void Check(string version) {
   foreach (var line in Headlines.Of(version)) Console.WriteLine($"- {line}");
 }
 
+static void Inspect(string folder) {
+  foreach (var file in Workmanship.Inspect(folder)) Console.WriteLine($"{Path.GetRelativePath(folder, file)} is optimized");
+}
+
 static void WriteCard(string package, string version, string platform, string program) {
   if (!File.Exists(Path.Combine(package, program))) throw new InvalidOperationException($"There is no {program} in {package}");
+  Inspect(package);
   var place = PackageCard.PlaceIn(package);
   File.Delete(Path.Combine(package, place));
   // macOS signs afterwards, and what it adds isn't here: a signature can't be in a note that is signed.

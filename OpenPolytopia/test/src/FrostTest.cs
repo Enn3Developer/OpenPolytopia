@@ -1,10 +1,8 @@
 namespace OpenPolytopia;
 
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Chickensoft.GoDotTest;
 using Common;
 using Common.Gameplay;
@@ -17,7 +15,6 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
   private const int SIZE = 9;
   private const uint ME = 1, ENEMY = 2;
   private const float LAND = 0.25f;
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
   private static readonly Vector2I _village = new(4, 4), _wood = new(3, 3), _guard = new(5, 4), _bank = new(1, 1);
 
   private readonly Grid _grid = new(SIZE);
@@ -39,8 +36,7 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
   }
 
   private ClientGameState Load(params (Vector2I At, TroopType Type)[] units) {
-    var troops = new TroopManager(SIZE);
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
+    var troops = new TroopManager(SIZE, GameData.Current.Troops);
     foreach (var (at, type) in units) troops.SpawnTroop(at, ME, 0, type);
     var state = new ClientGameState();
     state.LoadState(new GameStatePacket {
@@ -76,24 +72,10 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
     return board;
   }
 
-  private static T Field<T>(object of, string name) => (T)of.GetType().GetField(name, ANY)!.GetValue(of)!;
-  private static bool IsMoving(BoardRenderer board) => Field<IDictionary>(board, "_shivering").Count > 0;
+  private static bool IsMoving(BoardRenderer board) => board.Frost.IsBusy;
   private static float HeightOf(BoardRenderer board, Vector2I at) => board.GetNode<Node3D>($"Troops/U_{at.X}_{at.Y}").Position.Y;
 
-  private static List<string> Drawn(BoardRenderer board, params string[] batchers) {
-    var all = new List<string>();
-    foreach (var batcher in batchers) {
-      foreach (DictionaryEntry entry in Field<IDictionary>(Field<object>(board, batcher), "_batches")) {
-        var (mesh, _, _) = ((Mesh, Material, bool))entry.Key;
-        var (count, data) = (Field<int>(entry.Value!, "Count"), Field<float[]>(entry.Value!, "Data"));
-        for (var i = 0; i < count; i++) all.Add($"{mesh.ResourcePath} {string.Join(' ', data.Skip(i * 16).Take(16).Select(f => f.ToString("0.000")))}");
-      }
-    }
-    all.Sort(StringComparer.Ordinal);
-    return all;
-  }
-
-  private static int Count(BoardRenderer board, string model) => Drawn(board, "_scenery", "_moving").Count(line => line.Contains(model, StringComparison.Ordinal));
+  private static int Count(BoardRenderer board, string model) => board.All().Count(model);
 
   /// <summary>Lets it go on until nothing shivers any more. Returns how much of a model there was after every step.</summary>
   private static List<int> Watch(BoardRenderer board, string model, Action? step = null) {
@@ -112,8 +94,7 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
     _state = NewState((_guard, TroopType.Warrior), (_village, TroopType.Warrior));
     var board = NewBoard();
     try {
-      var (story, crackles) = (new MatchStory(_state, board) { Silent = true }, 0);
-      board.OnFrost += () => crackles++;
+      var (story, crackles) = (new MatchStory(_state, board) { Silent = true }, board.Listen(Noise.Frost));
       var land = Around(_village).ToList();
       var trees = Count(board, "trees/kickoo");
       foreach (var at in land.Append(_village)) _grid.ModifyTile(at, (ref Tile t) => (t.Owner, t.City) = ((int)ME, 1));
@@ -138,16 +119,16 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
       ice.Zip(ice.Skip(1)).ShouldAllBe(pair => pair.Second >= pair.First);
       (ice[0], ice[^1]).ShouldBe((0, 3));
       ice.Distinct().Count().ShouldBeGreaterThan(2, "Not all of it at once");
-      crackles.ShouldBeInRange(2, 5, "One can hear it, and that's enough");
+      crackles.Count.ShouldBeInRange(2, 5, "One can hear it, and that's enough");
       highest.ShouldBeGreaterThan(LAND + 0.03f, "A tile that jumps takes whoever stands there along");
       // Exactly where it was, and not almost.
       var place = board.GetNode<Node3D>($"Troops/U_{_guard.X}_{_guard.Y}").Transform;
       (place.Basis, place.Origin).ShouldBe((Basis.Identity, new Vector3(_guard.X, LAND, _guard.Y)));
 
       // From here on it's as if it had always been like that.
-      Drawn(board, "_moving").ShouldBeEmpty();
+      board.Moving().ShouldBeEmpty();
       var fresh = NewBoard();
-      try { Drawn(board, "_scenery").ShouldBe(Drawn(fresh, "_scenery")); }
+      try { board.Still().ShouldBe(fresh.Still()); }
       finally { fresh.Free(); }
     }
     finally { board.Free(); }
@@ -167,13 +148,13 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
         story.Tell(isBrought
           ? new TroopMovedPacket { GameId = 9, PlayerId = ME, From = from, To = to, Update = Freeze(sea, (from, 0u), (to, mooni)) }
           : new LandChangedPacket { GameId = 9, Update = Freeze(sea) });
-        var waits = Field<IDictionary>(board, "_shivering").Values.Cast<object>().Select(tile => (double)tile.GetType().GetProperty("Start")!.GetValue(tile)! - Field<double>(board, "_clock")).Order().ToList();
+        var waits = board.Frost.Arrivals.Order().ToList();
         Watch(board, "terrain/ice")[^1].ShouldBe(3);
         return waits;
       }
       finally { board.Free(); }
     }
-    var hop = (float)typeof(BoardRenderer).GetField("HOP_TIME", ANY | BindingFlags.Static)!.GetRawConstantValue()!;
+    var hop = Moves.HOP_TIME;
     foreach (var (alone, brought) in Waits(isBrought: false).Zip(Waits(isBrought: true))) (brought - alone).ShouldBe(hop, 0.0001);
   }
 
@@ -187,7 +168,7 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
       try {
         var story = new MatchStory(_state, board) { Silent = true };
         story.Tell(new LandChangedPacket { GameId = 9, Update = Freeze([to]) });
-        for (var i = 0; i < 80 && !Field<IDictionary>(board, "_shivering").Values.Cast<object>().Any(tile => (bool)tile.GetType().GetProperty("IsFrozen")!.GetValue(tile)!); i++) board._Process(0.05);
+        for (var i = 0; i < 80 && !board.Frost.HasArrived; i++) board._Process(0.05);
         board._Process(0.05 * wait);
 
         var others = TestScene.GetTree().GetProcessedTweens();
@@ -216,6 +197,30 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
   /// Somebody breaks the ice around them. Every sheet looks whole until the cracks get there, and what stands on it isn't gone before it has gone
   /// down. In the replays of old matches it was only a single one, and nobody jumped.
   /// </summary>
+  /// <summary>Of leaves one wants to see the green, so the color of the land stays below them. Everything else lies on top, or the ice would hide it.</summary>
+  [Test]
+  public void TestMarksLieOnTheIce() {
+    Vector2I ice = new(4, 5), leaves = new(3, 5), open = new(5, 5);
+    _state = NewState();
+    foreach (var at in Around(_village).Append(_village)) _grid.ModifyTile(at, (ref Tile t) => (t.Owner, t.City) = ((int)ME, 1));
+    (_overlays[IndexOf(ice)], _overlays[IndexOf(leaves)]) = ((byte)TileOverlay.Ice, (byte)TileOverlay.Algae);
+    _state = Load();
+    var board = NewBoard();
+    try {
+      float WhereIs(string model, Vector2I at) => board.GetNode("Highlights").GetChildren().OfType<Node3D>()
+        .First(mark => mark.GetChild<MeshInstance3D>(0).Mesh == board.Models[$"markers/{model}"].Parts[0].Mesh && new Vector2(mark.Position.X, mark.Position.Z).IsEqualApprox(at)).Position.Y;
+      board.Markers.Show(_state, ice, [], [], selectedCity: 1);
+      var water = WhereIs("land", open);
+      (WhereIs("land", ice) - water).ShouldBe(BoardSpace.ICE_Y, .0001f, "The color of the land");
+      (WhereIs("land", leaves) - water).ShouldBe(0f, .0001f, "Below the leaves");
+      WhereIs("select", ice).ShouldBeGreaterThan(water + (BoardSpace.ICE_Y / 2));
+      var rail = WhereIs("land_edge", open);
+      (WhereIs("land_edge", ice) - rail).ShouldBe(BoardSpace.ICE_Y, .0001f, "The rails");
+      (WhereIs("land_edge", leaves) - rail).ShouldBe(BoardSpace.ALGAE_Y, .0001f, "The rails lie on the leaves, too");
+    }
+    finally { board.Free(); }
+  }
+
   [Test]
   public void TestTheIceBreaksAllAroundAUnit() {
     var (unit, bank, old, far) = (new Vector2I(4, 6), new Vector2I(5, 7), new Vector2I(1, 7), new Vector2I(7, 7));
@@ -229,9 +234,8 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
     _state = Load((unit, TroopType.Warrior));
     var board = NewBoard();
     try {
-      var (story, cracks) = (new MatchStory(_state, board) { Silent = true }, 0);
-      board.OnCrack += () => cracks++;
-      List<Node> Effects() => [.. Field<Node3D>(board, "_effectsRoot").GetChildren().Where(thing => !thing.IsQueuedForDeletion())];
+      var (story, cracks) = (new MatchStory(_state, board) { Silent = true }, board.Listen(Noise.Crack));
+      List<Node> Effects() => [.. board.Effects.Root.GetChildren().Where(thing => !thing.IsQueuedForDeletion())];
       // A whole one, and the five pieces that it's going to be.
       List<Node> Sheets() => [.. Effects().Where(thing => thing.GetChildCount() == 6)];
       void Later() {
@@ -241,10 +245,10 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
       story.Tell(new TileActionAppliedPacket { GameId = 9, PlayerId = ME, Position = unit, Action = (uint)TileActionKind.BreakIce, Update = Melt(ring) });
       ring.ShouldAllBe(at => _state.GetOverlay(at) == TileOverlay.None);
       _state.GetOverlay(unit).ShouldBe(TileOverlay.Ice);
-      (Sheets().Count, Effects().Count, cracks).ShouldBe((ring.Count, ring.Count + 1, 0), "Eight sheets and a bank, and nobody has landed yet");
+      (Sheets().Count, Effects().Count, cracks.Count).ShouldBe((ring.Count, ring.Count + 1, 0), "Eight sheets and a bank, and nobody has landed yet");
       Sheets().ShouldAllBe(sheet => sheet.GetChildren().Cast<Node3D>().Count(part => part.Visible) == 1);
       Later();
-      cracks.ShouldBe(1);
+      cracks.Count.ShouldBe(1);
       Later();
       Effects().ShouldBeEmpty();
 
@@ -264,10 +268,10 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
     try {
       var (story, meadow) = (new MatchStory(_state, board) { Silent = true }, new Vector2I(2, 2));
       story.Tell(new LandChangedPacket { GameId = 9, Update = Freeze([meadow]) });
-      Field<IDictionary>(board, "_shivering").Contains(IndexOf(meadow)).ShouldBeTrue();
+      board.Frost.Holds(IndexOf(meadow)).ShouldBeTrue();
       _overlays[IndexOf(meadow)] = (byte)TileOverlay.Flooded;
       story.Tell(new LandChangedPacket { GameId = 9, Update = new GameUpdate { Players = [.. _state.Players], Tiles = [new TileUpdate { Index = IndexOf(meadow), Tile = _grid[meadow].Raw, Overlay = _overlays[IndexOf(meadow)] }] } });
-      (Field<IDictionary>(board, "_shivering").Contains(IndexOf(meadow)), Field<IDictionary>(board, "_diving").Contains(IndexOf(meadow))).ShouldBe((false, true));
+      (board.Frost.Holds(IndexOf(meadow)), board.Tides.Holds(IndexOf(meadow))).ShouldBe((false, true));
     }
     finally { board.Free(); }
   }
@@ -305,7 +309,7 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
       route.Tiles.Count.ShouldBe(7);
       (Count(board, "terrain/sled_trail_") > 6, Count(board, "terrain/route") > 6).ShouldBe((true, true));
       var others = TestScene.GetTree().GetProcessedTweens();
-      board.AnimateTrade(route, Colors.Blue);
+      board.Trade.Sail(route, Colors.Blue);
       var voyage = TestScene.GetTree().GetProcessedTweens().Except(others).ShouldHaveSingleItem();
       var merchant = board.GetNode("Effects").GetChildren().OfType<Node3D>().Last();
       var seen = new HashSet<(bool Boat, bool Sled)>();
@@ -330,9 +334,9 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
     try {
       static IEnumerable<Label> Labels(Node node) => node.GetChildren().SelectMany(child => (child is Label label ? [label] : Enumerable.Empty<Label>()).Concat(Labels(child)));
       hud.RefreshState(_state, _bank, ground: true);
-      var card = string.Join(" | ", Labels(Field<Control>(hud, "_selection")).Where(label => label.Text.Length > 0 && label.IsVisibleInTree()).Select(label => label.Text));
+      var card = string.Join(" | ", Labels(hud.Desk.Card).Where(label => label.Text.Length > 0 && label.IsVisibleInTree()).Select(label => label.Text));
       hud.RefreshState(_state, null, _bank);
-      return (card, $"{Field<Label>(hud, "_hoverTitle").Text}: {Field<Label>(hud, "_hoverNote").Text}");
+      return (card, hud.Hover.Words);
     }
     finally { hud.Free(); }
   }
@@ -345,7 +349,7 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
     ReadBank(ME, 640).ShouldBe(("Ice Bank | Level 30 | +60", "Ice Bank: Level 30"), "There is no next level");
     // The books of the others are closed.
     ReadBank(ENEMY, 0).Card.ShouldNotContain("/20");
-    ReadBank(ME, 33, isGoing: true).Card.ShouldBe("Ice Bank | Gone at the end of the turn | Level 1 | 13/20 | +2");
+    ReadBank(ME, 33, isGoing: true).Card.ShouldBe("Ice Bank | Gone when the turn ends | Level 1 | 13/20 | +2");
   }
 
   [Test]
@@ -364,7 +368,7 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
         story.Tell(new LandChangedPacket { GameId = 9, Update = new GameUpdate { Players = [.. _state.Players], Tiles = [new TileUpdate { Index = IndexOf(_bank), Tile = _grid[_bank].Raw }] } });
       }
       foreach (var books in (uint[])[40, 41, 38]) Write(books);
-      news.ShouldBe(["Your ice bank reached level 2: +4 coins every turn"]);
+      news.ShouldBe(["Your Ice Bank reached level 2: +4 coins per turn"]);
       // Somebody takes it away, and gives it back: its books are closed in between, and it's as big as it was.
       Write(0, ENEMY);
       Write(60);

@@ -1,7 +1,6 @@
 namespace OpenPolytopia;
 
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using Common;
 using Common.Gameplay;
@@ -14,29 +13,6 @@ public class UnitSkillsTest {
   private static readonly Vector2I _here = P(3, 4);
   private static readonly Vector2I _there = P(4, 4);
 
-  private static Game NewMatch(TribeType first, TribeType second = TribeType.Imperius) {
-    var pieces = BuildPieces();
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree,
-      [new Player(first, 1), new Player(second, 2)]);
-    game.Start();
-    ExploreAll(game);
-    return game;
-  }
-
-  private static void NextRound(Game game) {
-    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
-    game.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
-  }
-
-  private static void Put(Game game, Vector2I position, uint player, TroopType type, uint? hp = null) {
-    game.Troops.SpawnTroop(position, player, 0, type);
-    if (hp is { } value) game.Troops.ModifyTroop(position, (ref TroopData t) => t.Hp = value);
-  }
-
-  private static void SetKind(Game game, TileKind kind, params Vector2I[] positions) {
-    foreach (var position in positions) game.Grid.ModifyTile(position, (ref Tile t) => t.Kind = kind);
-  }
-
   [Theory]
   [InlineData(TroopType.Rider)]
   [InlineData(TroopType.Amphibian)]
@@ -46,7 +22,7 @@ public class UnitSkillsTest {
     Put(game, P(2, 4), 1, type);
     // Frozen, so that nobody dies here.
     Put(game, _there, 2, TroopType.Giant);
-    game.SetTroopStatus(_there, TroopStatusFlags.Frozen);
+    game.Board.SetTroopStatus(_there, TroopStatusFlags.Frozen);
     game.MoveTroop(1, P(2, 4), _here).ShouldBe(GameActionResult.Ok);
     game.MoveTroop(1, _here, P(2, 4)).ShouldBe(GameActionResult.TroopAlreadyMoved);
     game.Attack(1, _here, _there).Result.ShouldBe(GameActionResult.Ok);
@@ -216,7 +192,7 @@ public class UnitSkillsTest {
     game.GetTroopNote(_here).Kills.ShouldBe(1u);
 
     // Not when it is frozen stiff.
-    game.SetTroopStatus(_here, TroopStatusFlags.Frozen);
+    game.Board.SetTroopStatus(_here, TroopStatusFlags.Frozen);
     Put(game, P(5, 3), 2, TroopType.Warrior);
     game.MoveTroop(2, P(5, 3), _there).ShouldBe(GameActionResult.Ok);
     game.Troops[_there].Hp.ShouldBe(10u);
@@ -364,17 +340,10 @@ public class UnitSkillsTest {
 
   [Fact]
   public void TestEveryUnitHasSomethingToFightOrLiveFor() {
-    var troops = NewMatch(TribeType.Imperius).Troops;
+    Skill[] uses = [Skill.Convert, Skill.Infiltrate, Skill.AutoFreeze, Skill.Grow];
     foreach (var type in Enum.GetValues<TroopType>()) {
-      troops.IsRegistered(type).ShouldBeTrue($"{type} has no data");
-      var troop = troops[type];
-      troop.MaxHp.ShouldBeGreaterThan(0u);
-      if (troop.GrowsInto != null) troop.GrowthTurns.ShouldBeGreaterThan(0u, $"{type} would grow at once");
-      if (troop.Attack == 0f && troop.Range > 0) {
-        var isUseful = new[] { Skill.Convert, Skill.Infiltrate, Skill.AutoFreeze, Skill.Grow }
-          .Any(skill => troop.Skills.HasSkill(skill));
-        isUseful.ShouldBeTrue($"{type} can't do anything");
-      }
+      var troop = GameData.Current.Troops[type];
+      if (troop is { Attack: 0f, Range: > 0 }) uses.ShouldContain(skill => troop.Skills.HasSkill(skill), $"{type} can't do anything");
     }
   }
 }

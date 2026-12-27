@@ -86,9 +86,13 @@ in the [one about the deployment](deploy/README.md).
 | `OpenPolytopia.Server/` | The server and the bots |
 | `OpenPolytopia.Updates/` | How the game [replaces itself](OpenPolytopia.Updates/README.md) with a new version |
 | `OpenPolytopia.UnitTest/` | The tests of the last three |
+| `OpenPolytopia.PacketGenerator/` | Writes the code that packets need to go over the wire, while everything else compiles, with its tests next to it |
 | `tools/ModelForge/` | The workshop: every model is carved by code, and comes out as a `.glb` that anybody can edit |
 | `tools/TuneForge/` | The band: every tune is written as code, and played with real instruments |
 | `tools/UpdateForge/` | The post office: it cuts a release into pieces, signs it, and rehearses the update |
+
+How all of it plays together, and what to touch when you want to add a unit, a building or a drawer, is in
+[Working on OpenPolytopia](CONTRIBUTING.md).
 
 ## Thanks
 
@@ -100,4 +104,4 @@ The project started from the
 
 ## License
 
-[GPL-3.0](LICENSE). *The Battle of Polytopia* belongs to Midjiwan AB.
+[GPL-3.0](LICENSE), © 2024 Enn3DevPlayer, GamerPlayer888, Remoxx. *The Battle of Polytopia* belongs to Midjiwan AB.

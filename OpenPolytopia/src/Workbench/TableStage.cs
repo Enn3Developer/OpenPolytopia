@@ -1,6 +1,5 @@
 namespace OpenPolytopia;
 
-using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -32,9 +31,6 @@ internal sealed partial class TableStage : TinyStage {
     (SizeFlagsHorizontal, SizeFlagsVertical) = (SizeFlags.ShrinkCenter, SizeFlags.ShrinkCenter);
     (MouseFilter, MouseDefaultCursorShape) = (MouseFilterEnum.Stop, CursorShape.PointingHand);
   }
-
-  /// <summary>A place on the cloth, for who looks at it: how far to the right, and how far to the front.</summary>
-  private static Vector3 Spot(float right, float front) => new Vector3(right + front, 0f, front - right) * 0.7071f;
 
   protected override void Furnish() {
     Bring(models => {

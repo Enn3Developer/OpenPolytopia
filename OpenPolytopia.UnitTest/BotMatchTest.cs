@@ -10,6 +10,7 @@ using Shouldly;
 /// <summary>Bots play whole matches with every tribe, while the rules are checked after each of their steps.</summary>
 public class BotMatchTest {
   private const int TURNS = 40;
+  private const long MOST_KILOBYTES = 75;
 
   [Theory]
   [InlineData(1, MapType.Continents, TribeType.Imperius, TribeType.Bardur, TribeType.Oumaji, TribeType.Kickoo)]
@@ -22,34 +23,53 @@ public class BotMatchTest {
   [InlineData(8, MapType.WaterWorld, TribeType.Imperius, TribeType.Polaris, TribeType.Cymanti, TribeType.Oumaji)]
   [InlineData(9, MapType.Lakes, TribeType.Luxidoor, TribeType.AiMo, TribeType.Luxidoor, TribeType.Vengir)]
   public async Task TestBotsPlayByTheRules(int seed, MapType map, params TribeType[] tribes) {
-    var data = GameData.LoadEmbedded();
-    var lobby = new LobbyData { Id = 1, MaxPlayers = (uint)tribes.Length, WorldSize = 14, MapType = (uint)map };
-    foreach (var (tribe, index) in tribes.Select((t, i) => (t, i))) {
-      lobby.Players.Add(new LobbyPlayerData {
-        PlayerId = (uint)index + 1, Name = $"{tribe}", Tribe = (uint)tribe, Ready = true, IsBot = true, BotDifficulty = 3
-      });
-    }
-    var session = await new GameManager().CreateGameAsync(lobby, data, seed);
-    var game = session.Game;
-    game.Random = new Random(seed);
-    var mirrors = game.Players.ToDictionary(p => p.Id, p => session.BuildState(p.Id));
+    var match = await BotMatch.OfAsync(BotMatch.Table(map, 14, tribes), seed);
+    PlayAndCheck(match, TURNS);
+    match.Game.Players.Max(player => player.Score).ShouldBeGreaterThan(1000);
+  }
 
-    while (!game.Over && game.Turn <= TURNS) {
-      var context = new BotTurnContext((seed * 1000) + (int)game.Turn);
-      var player = game.CurrentPlayer;
-      while (!game.Over && game.CurrentPlayer == player) {
-        BotBrain.ExecuteNextStep(session, player, context);
+  /// <summary>
+  /// Whatever people agree on, and whoever sits at the table. The large numbers are matches where something went wrong once: a centipede
+  /// went to sea with its tail, and a city rose from the sea with a ship on top.
+  /// </summary>
+  [Theory]
+  [InlineData(1), InlineData(2), InlineData(3), InlineData(4), InlineData(5), InlineData(6), InlineData(7), InlineData(8)]
+  [InlineData(276), InlineData(957), InlineData(100331), InlineData(100370)]
+  public async Task TestAnyMatchHoldsTogether(int seed) => PlayAndCheck(await BotMatch.OfAsync(BotMatch.AnyTable(seed), seed), 34);
+
+  /// <summary>
+  /// Whatever a bot throws away while it thinks has to be cleaned up, and the whole server waits for that. The same seeds always make the
+  /// same mess: it doesn't matter how fast a computer is, or how busy.
+  /// </summary>
+  [Fact]
+  public async Task TestBotsClearAwayMostOfWhatTheyNeed() {
+    var match = await BotMatch.OfAsync(BotMatch.Table(MapType.Continents, 11, TribeType.Imperius, TribeType.Bardur), seed: 1);
+    var (game, mess, steps) = (match.Game, 0L, 0);
+    while (!game.Over && game.Turn <= 25) {
+      var (bot, context) = (game.CurrentPlayer, new BotTurnContext((int)game.Turn));
+      while (!game.Over && game.CurrentPlayer == bot) {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        BotBrain.ExecuteNextStep(match.Session, bot, context);
+        mess += GC.GetAllocatedBytesForCurrentThread() - before;
+        steps++;
+      }
+    }
+    (mess / steps / 1024).ShouldBeLessThan(MOST_KILOBYTES, "KB for each step: somebody makes lists of things that could just be counted");
+  }
+
+  private static void PlayAndCheck(BotMatch match, uint last) {
+    var (session, game) = (match.Session, match.Game);
+    var mirrors = game.Players.ToDictionary(p => p.Id, p => session.BuildState(p.Id));
+    while (!game.Over && game.Turn <= last) {
+      foreach (var move in match.OneTurn()) {
         CheckBoard(game);
-        var update = session.TakeUpdate();
-        foreach (var (viewer, mirror) in mirrors) Apply(mirror, session.FilterUpdateFor(viewer, update));
+        foreach (var (viewer, mirror) in mirrors) Apply(mirror, session.FilterUpdateFor(viewer, move.Update));
       }
       foreach (var (viewer, mirror) in mirrors) {
         if (!game.Over) CheckMirror(mirror, session.BuildState(viewer), game);
       }
     }
-
-    CheckSnapshot(game, data);
-    game.Players.Max(p => p.Score).ShouldBeGreaterThan(1000);
+    CheckSnapshot(game);
   }
 
   private static void CheckBoard(Game game) {
@@ -106,16 +126,16 @@ public class BotMatchTest {
     }
   }
 
-  private static void CheckSnapshot(Game game, GameData data) {
+  private static void CheckSnapshot(Game game) {
     var snapshot = game.ToSnapshot();
-    var troops = new TroopManager(snapshot.GridSize);
-    troops.RegisterTroops(data.TroopsSerializedData);
-    var again = Game.Restore(snapshot, troops, data.Tribes, data.Buildings, data.TechTreeDefinition).ToSnapshot();
+    var again = Field.Reopen(snapshot).ToSnapshot();
     again.Tiles.ShouldBe(snapshot.Tiles);
     again.Troops.ShouldBe(snapshot.Troops);
     again.TroopNotes.ShouldBe(snapshot.TroopNotes);
     again.BuiltTurns.ShouldBe(snapshot.BuiltTurns);
     again.TileOverlays.ShouldBe(snapshot.TileOverlays);
     again.TroopStatuses.ShouldBe(snapshot.TroopStatuses);
+    (again.CentipedeChains?.Count ?? 0).ShouldBe(snapshot.CentipedeChains?.Count ?? 0, "A centipede has fallen apart");
+    foreach (var (player, before) in again.Players.Zip(snapshot.Players)) player.Score.ShouldBe(before.Score);
   }
 }

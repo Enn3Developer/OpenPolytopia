@@ -12,7 +12,7 @@ using Godot;
 public interface IMatch {
   Grid Grid { get; }
   TroopManager Troops { get; }
-  BuildingManager Buildings { get; }
+  BuildingCatalog Buildings { get; }
   uint Turn { get; }
 
   TileOverlay GetOverlay(Vector2I position);
@@ -76,6 +76,16 @@ public static class MatchExtensions {
     }
   }
 
+  /// <summary>All the tiles up to some steps away from another one, and that one as well, row by row.</summary>
+  public static IEnumerable<Vector2I> TilesAround(this IMatch match, Vector2I center, int radius) {
+    for (var dy = -radius; dy <= radius; dy++) {
+      for (var dx = -radius; dx <= radius; dx++) {
+        var tile = center + new Vector2I(dx, dy);
+        if (match.IsInside(tile)) yield return tile;
+      }
+    }
+  }
+
   /// <summary>The city standing on a tile, if there is one; neutral villages count.</summary>
   public static CityData? CityAt(this IMatch match, Vector2I position) {
     if (!match.IsInside(position)) return null;
@@ -95,11 +105,8 @@ public static class MatchExtensions {
   }
 
   /// <summary>The most health a troop can have. A ship is as sturdy as whoever is on board.</summary>
-  public static uint MaxHpAt(this IMatch match, Vector2I position) {
-    var troop = match.Troops[position];
-    var type = match.GetTroopNote(position).Carried ?? troop.Type;
-    return match.Troops[type].MaxHp + (troop.Veteran ? TroopManager.VETERAN_HP : 0u);
-  }
+  public static uint MaxHpAt(this IMatch match, Vector2I position) =>
+    match.Troops.MaxHpOf(match.Troops[position], match.GetTroopNote(position).Carried);
 
   /// <summary>Whether an enemy unit sits on the city, cutting it off.</summary>
   public static bool IsBesieged(this IMatch match, uint cityId) {
@@ -144,13 +151,21 @@ public static class MatchExtensions {
              match.Unlocks(playerId, TechIds.SAILING), match.GetOverlay(position));
   }
 
+  /// <summary>Whether the people of a player have ships at all: Polaris walk over the ice, and others fly or swim.</summary>
+  public static bool HasShips(this IMatch match, int playerId) =>
+    match.Buildings[BuildingType.Port]?.IsFor(match.TribeOf(playerId)) ?? false;
+
   /// <summary>
-  /// Whether the people of a player know their way around a port, whoever it belongs to: only those who could build one do. Polaris
-  /// walk over the ice, and Cymanti have no ships.
+  /// Whether the people of a player know their way around a port, whoever it belongs to: only those who could build one do.
   /// </summary>
-  public static bool CanEmbark(this IMatch match, int playerId) =>
-    match.Buildings[BuildingType.Port] is { } port && port.IsFor(match.TribeOf(playerId)) &&
-    (port.TechFor(match.TribeOf(playerId)) is not { } tech || match.Unlocks(playerId, tech));
+  public static bool CanEmbark(this IMatch match, int playerId) => match.HasShips(playerId) &&
+    (match.Buildings[BuildingType.Port]!.TechFor(match.TribeOf(playerId)) is not { } tech || match.Unlocks(playerId, tech));
+
+  /// <summary>
+  /// Whether a troop would find room on board. A centipede doesn't, with everything that it drags behind it and whoever it belongs to by
+  /// now: its tail would be pulled through the sea.
+  /// </summary>
+  public static bool FitsOnAShip(this IMatch match, Vector2I position) => match.GetTroopNote(position).Tail == 0;
 
   /// <summary>Whether a unit of a player goes aboard on a tile. In a frozen port it only stands on the ice.</summary>
   public static bool EmbarksAt(this IMatch match, int playerId, TroopType type, Vector2I position) =>
@@ -217,9 +232,12 @@ public static class MatchExtensions {
     Func<uint, bool> isKnown) =>
     match.IsInside(from) && match.Troops[from].IsValid() && !match.GetTroopNote(from).Dragged && !match.GetTroopStatus(from).HasFlag(TroopStatusFlags.Frozen)
       ? movement.ReachableTiles(from, match.MovementOf(from, overlays, statuses) with {
-        IsExplored = isKnown, IsHeldFromFog = null, CanClimb = true, CanSail = true,
-        CanGlide = match.TribeOf((int)match.Troops[from].Player) == TribeType.Polaris,
-        CanEmbark = match.Buildings[BuildingType.Port] is { } port && port.IsFor(match.TribeOf((int)match.Troops[from].Player)),
+        IsExplored = isKnown,
+        IsHeldFromFog = null,
+        CanClimb = true,
+        CanSail = true,
+        CanGlide = match.TribeOf((int)match.Troops[from].Player).Glides(),
+        CanEmbark = match.FitsOnAShip(from) && match.HasShips((int)match.Troops[from].Player),
       })
       : [];
 
@@ -236,8 +254,8 @@ public static class MatchExtensions {
     return new MovementOptions {
       CanClimb = match.Unlocks(player, TechIds.CLIMBING),
       CanSail = match.Unlocks(player, TechIds.SAILING),
-      CanGlide = match.TribeOf(player) == TribeType.Polaris && match.Unlocks(player, TechIds.AQUATISM),
-      CanEmbark = match.CanEmbark(player),
+      CanGlide = match.TribeOf(player).Glides() && match.Unlocks(player, TechIds.AQUATISM),
+      CanEmbark = match.CanEmbark(player) && match.FitsOnAShip(from),
       CanDisembark = true,
       AreAllies = (a, b) => match.AreFriends((int)a, (int)b),
       AreAtPeace = (a, b) => match.AreAtPeace((int)a, (int)b),

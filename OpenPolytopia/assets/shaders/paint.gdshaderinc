@@ -81,8 +81,14 @@ vec3 brush(vec2 uv, float occlusion, out float glow, out float stroke) {
   paint = mix(paint, dyed, tinted);
 
   vec3 facing = abs(grain_normal);
-  vec2 along = facing.y > max(facing.x, facing.z) ? grain_position.xz : facing.x > facing.z ? grain_position.zy : grain_position.xy;
-  stroke = (texture(grain, along * grain_scale).r - 0.5) * (1.0 - glow);
+  // On something round the grain jumps where the surface begins to look another way. The card would take the pixels on both sides for very
+  // far apart, and use the smallest size of the texture there: a row of dots. So it's told how far apart they really are.
+  bool lies = facing.y > max(facing.x, facing.z), stands = facing.x > facing.z;
+  vec3 aside = dFdx(grain_position), below = dFdy(grain_position);
+  vec2 along = lies ? grain_position.xz : stands ? grain_position.zy : grain_position.xy;
+  vec2 step_aside = lies ? aside.xz : stands ? aside.zy : aside.xy;
+  vec2 step_below = lies ? below.xz : stands ? below.zy : below.xy;
+  stroke = (textureGrad(grain, along * grain_scale, step_aside * grain_scale, step_below * grain_scale).r - 0.5) * (1.0 - glow);
   paint *= (1.0 + stroke * grain_strength * 2.0) * shade_jitter;
   paint *= mix(wash_color, vec3(1.0), mix(occlusion, 1.0, glow));
 

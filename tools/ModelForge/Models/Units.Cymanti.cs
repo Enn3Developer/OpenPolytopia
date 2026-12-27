@@ -59,7 +59,7 @@ public static partial class Units {
   /// <summary>Membrane wing pointing along +X, veined, with its root at the origin.</summary>
   private static Mesh InsectWing(double length, double width, Paint skin, Paint vein) => Mesh.Of(
     Plate([(0, -.010), (length * .30, -width * .42), (length * .72, -width * .50), (length * .96, -width * .20), (length, width * .12), (length * .80, width * .40), (length * .36, width * .34), (0, .012)], .010, skin, .003),
-    Tube([(0, 0, 0), (length * .50, width * .12, 0), (length * .92, width * .06, 0)], [.0085, .007, .003], vein, 4), Tube([(length * .16, 0, 0), (length * .60, -width * .28, 0)], [.006, .003], vein, 4));
+    Tube([(0, 0, 0), (length * .50, width * .12, 0), (length * .92, width * .06, 0)], [.0095, .0085, .0078], vein, 4), Tube([(length * .16, 0, 0), (length * .60, -width * .28, 0)], [.0082, .0076], vein, 4));
 
   private static Mesh Phychi() {
     var m = Mesh.Of(FlightStand(.420, .150),
@@ -67,7 +67,7 @@ public static partial class Units {
       // Striped abdomen hanging back, with a sting as long as an arrow.
       Lathe(12, Tint, .004, (.030, 0, Ink), (.060, .030, Tint), (.074, .066, Ink), (.075, .092, Tint), (.066, .130, Ink), (.056, .152, Tint), (.036, .188, Ink), (.012, .214)).Tip(-126).Move(0, .438, -.050), Cone(.0125, .092, GlowToxic, 6).Tip(-130).Move(0, .312, -.222),
       // Big-eyed head.
-      Hull(Ink, .014, (-.066, .470, .050), (.066, .470, .050), (-.074, .530, .070), (.074, .530, .070), (-.044, .574, .050), (.044, .574, .050), (-.040, .462, .120), (.040, .462, .120), (-.044, .520, .140), (.044, .520, .140), (0, .490, .150)));
+      Hull(Ink, .014, (-.066, .470, .040), (.066, .470, .040), (-.074, .530, .070), (.074, .530, .070), (-.044, .574, .050), (.044, .574, .050), (-.040, .462, .120), (.040, .462, .120), (-.044, .520, .140), (.044, .520, .140), (0, .490, .150)));
     foreach (var s in (int[])[-1, 1]) {
       m.Add(Ball(.040, GlowToxic, 11, 7).Scale(.72, 1.15, .8).Turn(s * 30).Move(s * .062, .528, .104), Ball(.010, Snow.Edge, 6, 4).Move(s * .072, .552, .134));
       m.Add(Feeler(s, .0075, Lime, (.024, .570, .070), (.060, .640, .080), (.116, .656, .130)));
@@ -88,7 +88,7 @@ public static partial class Units {
       // Head low, with nippers.
       Hull(Tint, .014, (-.074, .125, .120), (.074, .125, .120), (-.082, .205, .120), (.082, .205, .120), (-.052, .120, .220), (.052, .120, .220), (-.048, .186, .226), (.048, .186, .226)), Eyes(.050, .186, .214, .023, GlowFire, -24));
     // The tail is the throwing arm of a catapult: rings that get smaller, then a cup with something nasty in it.
-    var arm = Curve(4, (0, .215, -.170), (0, .345, -.275), (0, .505, -.275), (0, .615, -.170), (0, .640, -.050));
+    var arm = Curve(4, (0, .208, -.160), (0, .345, -.275), (0, .505, -.275), (0, .615, -.170), (0, .640, -.050));
     var radii = Taper(arm.Length, .066, .058, .048, .038, .030);
     for (var i = 0; i + 1 < arm.Length; i += 2) {
       V3 from = arm[i], to = arm[Math.Min(i + 2, arm.Length - 1)];
@@ -105,7 +105,7 @@ public static partial class Units {
     foreach (var s in (int[])[-1, 1]) {
       m.Add(Tube(Curve(3, (s * .050, .145, .200), (s * .112, .140, .270), (s * .034, .132, .330)), Taper(7, .026, .024, .003), Cream, 7));
       m.Add(Feeler(s, .0085, GlowToxic, (.036, .200, .190), (.080, .280, .230), (.150, .290, .290)));
-      m.Add(Cone(.020, .054, Cream, 6).Roll(s * -58).Move(s * .124, .205, -.050));
+      m.Add(Cone(.020, .054, Cream, 6).Roll(s * -58).Move(s * .118, .205, -.050));
     }
     return m;
   }
@@ -132,7 +132,7 @@ public static partial class Units {
     // Triangular head, all eyes.
     m.Add(Hull(Lime, .012, (-.088, .580, .040), (.088, .580, .040), (-.076, .614, .060), (.076, .614, .060), (-.080, .556, .090), (.080, .556, .090), (0, .604, .110), (-.022, .474, .116), (.022, .474, .116), (-.018, .484, .060), (.018, .484, .060)));
     foreach (var s in (int[])[-1, 1]) m.Add(Ball(.044, GlowToxic, 12, 8).Scale(.8, 1.1, .9).Roll(s * -24).Move(s * .080, .588, .084), Ball(.012, Ink, 7, 5).Move(s * .080, .590, .124));
-    return m.Add(Hull(Ink, .003, (-.014, .480, .114), (.014, .480, .114), (0, .454, .122), (0, .484, .130)));
+    return m.Add(Hull(Ink, .003, (-.014, .480, .106), (.014, .480, .106), (0, .454, .114), (0, .484, .124)));
   }
 
   private static Mesh Moth() {
@@ -221,8 +221,8 @@ public static partial class Units {
       // The shell is coming apart at the seam.
       var half = Ball(.188, Tint, 18, 12);
       half.Polys.RemoveAll(p => p.Center.X < .010 || p.Center.Z > .108 || p.Center.Y < -.100);
-      var inside = half.Copy().Scale(.90).Flip().Repaint(Tint.Shade);
-      m.Add(Mesh.Of(half, inside).Scale(s, 1, 1).Roll(s * -13).Move(s * .030, Y + .004, -.022));
+      half.Lined(p => p * .84, p => p.Light, p => p.Shade);
+      m.Add(half.Scale(s, 1, 1).Roll(s * -13).Move(s * .030, Y + .004, -.022));
       foreach (var (a, e, r) in ((double, double, double)[])[(62, 40, .034), (104, 12, .030), (140, 46, .028), (70, -4, .022)]) {
         var (sa, ca) = Math.SinCos(a * Math.PI / 180);
         var (se, ce) = Math.SinCos(e * Math.PI / 180);

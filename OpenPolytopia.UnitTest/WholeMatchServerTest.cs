@@ -1,0 +1,705 @@
+namespace OpenPolytopia;
+
+using Common;
+using Common.Gameplay;
+using Common.Network.Packets;
+using Godot;
+using Shouldly;
+
+/// <summary>Long matches between two people, move by move, with a server that goes away in between.</summary>
+public class WholeMatchServerTest {
+  private static readonly Vector2I[] _neighbors = [
+    new(-1, -1), new(0, -1), new(1, -1),
+    new(-1, 0), new(1, 0),
+    new(-1, 1), new(0, 1), new(1, 1),
+  ];
+
+  [Fact]
+  public async Task TestElyrionAgainstImperius() {
+    using var db = new TempDatabase();
+    ulong gameId;
+    string elyrionToken, imperiusToken;
+    Vector2I capitalPos;
+    GameStatePacket beforeRestart;
+    GameStatePacket beforeRestartImperius;
+    var enchantedAnimal = false;
+    var builtSanctuary = false;
+    var builtLumberHut = false;
+    Vector2I? enchantedPos = null;
+    Vector2I? sanctuaryPos = null;
+    Vector2I? lumberHutPos = null;
+
+    await using (var first = await TestServer.StartAsync(db.Path)) {
+      using var elyrion = await first.RegisterAsync("elyrion_qa");
+      using var imperius = await first.RegisterAsync("imperius_qa");
+      (elyrionToken, imperiusToken) = (elyrion.Token, imperius.Token);
+
+      gameId = await TestGames.StartMatchAsync([elyrion, imperius], new(), [TribeType.Elyrion, TribeType.Imperius]);
+      var state = await elyrion.GetStateAsync(gameId);
+      state.Result.ShouldBe(GameActionResult.Ok);
+      state.CurrentPlayer.ShouldBe(1u);
+
+      var p1 = PlayerOf(state, 1);
+      var p2 = PlayerOf(state, 2);
+      p1.Tribe.ShouldBe((uint)TribeType.Elyrion);
+      p1.ResearchedTechs.ShouldContain(TechIds.FOREST_MAGIC);
+      p2.Tribe.ShouldBe((uint)TribeType.Imperius);
+      p2.ResearchedTechs.ShouldBeEmpty("What an opponent knows is their own business");
+
+      capitalPos = FindCapital(state, 1);
+      var capitalCityId = TileAt(state, capitalPos).City;
+      var turn = state.Turn;
+
+      // Research sanctuary, riding, free spirit, and dragon taming using real turn income.
+      turn = await EnsureStarsAsync(elyrion, imperius, gameId, turn, 6);
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.FORESTRY);
+
+      // Enchant an animal if there is one, build a sanctuary and a lumber hut on owned forest tiles.
+      state = await elyrion.GetStateAsync(gameId);
+      var ownedForests = Enumerable.Range(0, state.Tiles.Length)
+        .Select(i => new Vector2I(i % (int)state.WorldSize, i / (int)state.WorldSize))
+        .Where(pos => {
+          var t = TileAt(state, pos);
+          return t.Kind == TileKind.Forest && t.Owner == 1 && t.City == capitalCityId && t.Building == 0;
+        })
+        .ToList();
+
+      var animalForest = ownedForests.FirstOrDefault(pos => TileAt(state, pos).Modifier == (int)ForestTileModifier.Animal, new(-1, -1));
+      if (animalForest.X >= 0) {
+        turn = await EnsureStarsAsync(elyrion, imperius, gameId, turn, 3);
+        await ActAndExpectAsync(elyrion, gameId, turn, animalForest, TileActionKind.EnchantAnimal);
+        (await elyrion.GetStateAsync(gameId)).TroopAt(animalForest).Type.ShouldBe(TroopType.Polytaur);
+        enchantedAnimal = true;
+        enchantedPos = animalForest;
+        ownedForests.Remove(animalForest);
+      }
+
+      if (ownedForests.Count >= 1) {
+        turn = await EnsureStarsAsync(elyrion, imperius, gameId, turn, 5);
+        sanctuaryPos = ownedForests[0];
+        await BuildAndExpectAsync(elyrion, imperius, gameId, turn, sanctuaryPos.Value, BuildingType.Sanctuary);
+        builtSanctuary = true;
+        ownedForests.RemoveAt(0);
+      }
+
+      if (ownedForests.Count >= 1) {
+        turn = await EnsureStarsAsync(elyrion, imperius, gameId, turn, 3);
+        lumberHutPos = ownedForests[0];
+        await BuildAndExpectAsync(elyrion, imperius, gameId, turn, lumberHutPos.Value, BuildingType.LumberHut);
+        builtLumberHut = true;
+      }
+
+      // Dragon taming sits at slot 4 of the riding branch, requiring riding and free spirit first.
+      turn = await EnsureStarsAsync(elyrion, imperius, gameId, turn, 5);
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.RIDING);
+      turn = await EnsureStarsAsync(elyrion, imperius, gameId, turn, 6);
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.FREE_SPIRIT);
+      turn = await EnsureStarsAsync(elyrion, imperius, gameId, turn, 7);
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.CHIVALRY);
+
+      // Move Elyrion's starting warrior off its capital, then train a knight on the capital.
+      state = await elyrion.GetStateAsync(gameId);
+      var movedWarrior = false;
+      foreach (var delta in _neighbors) {
+        var dest = capitalPos + delta;
+        if (!IsInside(dest, (int)state.WorldSize)) continue;
+        var reply = await elyrion.RequestAsync<MoveTroopResponsePacket>(new MoveTroopPacket {
+          GameId = gameId, ExpectedTurn = turn, From = capitalPos, To = dest
+        });
+        if (reply.Result != GameActionResult.Ok) continue;
+        await elyrion.ExpectAsync<TroopMovedPacket>(p => p.GameId == gameId && p.From == capitalPos && p.To == dest);
+        var imperiusView = await imperius.GetStateAsync(gameId);
+        var capIdx = (uint)((capitalPos.Y * (int)state.WorldSize) + capitalPos.X);
+        var destIdx = (uint)((dest.Y * (int)state.WorldSize) + dest.X);
+        if (!imperiusView.IsTileExplored(capIdx) && !imperiusView.IsTileExplored(destIdx)) {
+          await imperius.ShouldNotHearAsync<TroopMovedPacket>(gameId, p => p.From == capitalPos && p.To == dest);
+        }
+        movedWarrior = true;
+        break;
+      }
+      movedWarrior.ShouldBeTrue("Elyrion starting warrior should have at least one reachable adjacent tile");
+
+      turn = await EnsureStarsAsync(elyrion, imperius, gameId, turn, 8);
+      await TrainAndExpectAsync(elyrion, imperius, gameId, turn, capitalPos, TroopType.Knight);
+
+      beforeRestart = await elyrion.GetStateAsync(gameId);
+      beforeRestartImperius = await imperius.GetStateAsync(gameId);
+      beforeRestart.TroopAt(capitalPos).Type.ShouldBe(TroopType.Knight);
+      beforeRestart.TroopAt(capitalPos).Player.ShouldBe(1u);
+      var elyrionBefore = PlayerOf(beforeRestart, 1);
+      elyrionBefore.ResearchedTechs.ShouldContain(TechIds.FOREST_MAGIC);
+      elyrionBefore.ResearchedTechs.ShouldContain(TechIds.FORESTRY);
+      elyrionBefore.ResearchedTechs.ShouldContain(TechIds.CHIVALRY);
+    }
+
+    // Restart a second server on the same database and verify full persistence.
+    await using var second = await TestServer.StartAsync(db.Path);
+    using var elyrionAfter = await second.ResumeAsync(elyrionToken);
+    using var imperiusAfter = await second.ResumeAsync(imperiusToken);
+
+    var rejoinedElyrion = await elyrionAfter.JoinGameAsync(gameId);
+    var rejoinedImperius = await imperiusAfter.JoinGameAsync(gameId);
+
+    AssertStatesIdentical(beforeRestart, rejoinedElyrion);
+    AssertStatesIdentical(beforeRestartImperius, rejoinedImperius);
+    rejoinedElyrion.FogMask.ShouldNotBeEmpty();
+    rejoinedImperius.FogMask.ShouldNotBeEmpty();
+
+    var restoredElyrion = PlayerOf(rejoinedElyrion, 1);
+    restoredElyrion.ResearchedTechs.ShouldContain(TechIds.FOREST_MAGIC);
+    restoredElyrion.ResearchedTechs.ShouldContain(TechIds.FORESTRY);
+    restoredElyrion.ResearchedTechs.ShouldContain(TechIds.CHIVALRY);
+    rejoinedElyrion.TroopAt(capitalPos).Type.ShouldBe(TroopType.Knight);
+    if (enchantedAnimal && enchantedPos is { } ep) rejoinedElyrion.TroopAt(ep).Type.ShouldBe(TroopType.Polytaur);
+    if (builtSanctuary && sanctuaryPos is { } sp) TileAt(rejoinedElyrion, sp).Building.ShouldBe(3);
+    if (builtLumberHut && lumberHutPos is { } lp) TileAt(rejoinedElyrion, lp).Building.ShouldBe((int)ForestTileBuilding.LumberHut);
+  }
+
+  [Fact]
+  public async Task TestABitOfEverything() {
+    using var db = new TempDatabase();
+    ulong gameId;
+    string elyrionToken, imperiusToken;
+    var city1Pos = new Vector2I(2, 2);
+    var city2Pos = new Vector2I(2, 5);
+    var villagePos = new Vector2I(9, 5);
+
+    // Step A: Register accounts and start a real two-player match so database rows and clock exist.
+    await using (var first = await TestServer.StartAsync(db.Path)) {
+      using var elyrion = await first.RegisterAsync("elyrion_full");
+      using var imperius = await first.RegisterAsync("imperius_full");
+      (elyrionToken, imperiusToken) = (elyrion.Token, imperius.Token);
+      gameId = await TestGames.StartMatchAsync([elyrion, imperius], new(), [TribeType.Elyrion, TribeType.Imperius]);
+    }
+
+    // Step B: Replace the persisted game snapshot with a deterministic 11x11 test board.
+    var crafted = BuildDeterministicBoard();
+    db.ReplaceGame(gameId, crafted.ToSnapshot());
+
+    GameStatePacket beforeRestart;
+    await using (var second = await TestServer.StartAsync(db.Path)) {
+      using var elyrion = await second.ResumeAsync(elyrionToken);
+      using var imperius = await second.ResumeAsync(imperiusToken);
+
+      var state = await elyrion.JoinGameAsync(gameId);
+      await imperius.JoinGameAsync(gameId);
+      state.Result.ShouldBe(GameActionResult.Ok);
+      state.WorldSize.ShouldBe(11u);
+      var turn = state.Turn;
+
+      // Verify starting tribes and tech overrides.
+      PlayerOf(state, 1).Tribe.ShouldBe((uint)TribeType.Elyrion);
+      PlayerOf(state, 1).ResearchedTechs.ShouldContain(TechIds.FOREST_MAGIC);
+      PlayerOf(state, 2).Tribe.ShouldBe((uint)TribeType.Imperius);
+      PlayerOf(state, 2).ResearchedTechs.ShouldBeEmpty("What an opponent knows is their own business");
+
+      // Pre-sanctuary and pre-dragon-taming lock checks.
+      (await elyrion.RequestAsync<BuildResponsePacket>(new BuildPacket {
+        GameId = gameId, ExpectedTurn = turn, Position = new(2, 1), Building = (uint)BuildingType.Sanctuary
+      })).Result.ShouldBe(GameActionResult.TechLocked);
+      (await elyrion.RequestAsync<BuildResponsePacket>(new BuildPacket {
+        GameId = gameId, ExpectedTurn = turn, Position = new(3, 1), Building = (uint)BuildingType.LumberHut
+      })).Result.ShouldBe(GameActionResult.TechLocked);
+      (await elyrion.RequestAsync<TrainTroopResponsePacket>(new TrainTroopPacket {
+        GameId = gameId, ExpectedTurn = turn, City = city1Pos, TroopType = (uint)TroopType.Knight
+      })).Result.ShouldBe(GameActionResult.TechLocked);
+
+      // Capture neutral village via real TCP packet.
+      var captureBroadcast = await CaptureAndExpectAsync(elyrion, imperius, gameId, turn, villagePos);
+      captureBroadcast.PreviousOwner.ShouldBe(0u);
+      state = await elyrion.GetStateAsync(gameId);
+      CityAt(state, villagePos).Owner.ShouldBe(1);
+      CityAt(state, villagePos).Level.ShouldBe(1);
+
+      // A sanctuary next to a wild animal earns a star every turn.
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.FORESTRY);
+      await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(2, 1), BuildingType.Sanctuary);
+      state = await elyrion.GetStateAsync(gameId);
+      TileAt(state, new(2, 1)).Building.ShouldBe(3);
+      (CityAt(state, city1Pos).Level, CityAt(state, city1Pos).Population).ShouldBe((1, 1));
+
+      // Forest magic turns the animal into a polytaur, and the trees are free for a lumber hut -> Lv.2 workshop.
+      (await elyrion.RequestAsync<BuildResponsePacket>(new BuildPacket {
+        GameId = gameId, ExpectedTurn = turn, Position = new(1, 1), Building = (uint)BuildingType.Hunting
+      })).Result.ShouldBe(GameActionResult.TechLocked);
+      await ActAndExpectAsync(elyrion, gameId, turn, new(1, 1), TileActionKind.EnchantAnimal);
+      state = await elyrion.GetStateAsync(gameId);
+      TileAt(state, new(1, 1)).Modifier.ShouldBe(0);
+      state.TroopAt(new(1, 1)).Type.ShouldBe(TroopType.Polytaur);
+      await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(1, 1), BuildingType.LumberHut);
+      await ChooseRewardAndExpectAsync(elyrion, imperius, gameId, turn, city1Pos, 0u, 2u);
+      state = await elyrion.GetStateAsync(gameId);
+      CityAt(state, city1Pos).Level.ShouldBe(2);
+      CityAt(state, city1Pos).Population.ShouldBe(0);
+      CityAt(state, city1Pos).Forge.ShouldBeTrue();
+
+      // Build lumber hut on (3,1) -> Lv.2 pop 1.
+      await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(3, 1), BuildingType.LumberHut);
+      state = await elyrion.GetStateAsync(gameId);
+      TileAt(state, new(3, 1)).Building.ShouldBe((int)ForestTileBuilding.LumberHut);
+      CityAt(state, city1Pos).Population.ShouldBe(1);
+
+      // Research riding, free spirit, dragon taming, and train a knight on city 1.
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.RIDING);
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.FREE_SPIRIT);
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.CHIVALRY);
+      await TrainAndExpectAsync(elyrion, imperius, gameId, turn, city1Pos, TroopType.Knight);
+      state = await elyrion.GetStateAsync(gameId);
+      state.TroopAt(city1Pos).Type.ShouldBe(TroopType.Knight);
+
+      // Research mathematics and build sawmill adjacent to lumber hut -> Lv.2 pop 2.
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.MATHEMATICS);
+      await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(3, 2), BuildingType.Sawmill);
+      state = await elyrion.GetStateAsync(gameId);
+      CityAt(state, city1Pos).Population.ShouldBe(2);
+
+      // Research roads, build road through forest (2,3) and field (2,4) to connect city 2 to capital.
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.ROADS);
+      await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(2, 3), BuildingType.Road);
+      state = await elyrion.GetStateAsync(gameId);
+      TileAt(state, new(2, 3)).Kind.ShouldBe(TileKind.Forest);
+      TileAt(state, new(2, 3)).Roads.ShouldBeTrue();
+      CityAt(state, city2Pos).Connected.ShouldBeFalse();
+
+      await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(2, 4), BuildingType.Road);
+      await ChooseRewardAndExpectAsync(elyrion, imperius, gameId, turn, city1Pos, 0u, 3u);
+      state = await elyrion.GetStateAsync(gameId);
+      CityAt(state, city2Pos).Connected.ShouldBeTrue();
+      CityAt(state, city2Pos).Population.ShouldBe(1);
+      // Capital gained +1 pop from connection -> Lv.3 with city wall.
+      CityAt(state, city1Pos).Level.ShouldBe(3);
+      CityAt(state, city1Pos).Population.ShouldBe(0);
+      CityAt(state, city1Pos).Wall.ShouldBeTrue();
+
+      // Verify warrior (movement 1) crosses 2 tiles onto forest road in a single move packet.
+      await MoveAndExpectAsync(elyrion, imperius, gameId, turn, city2Pos, new(2, 3));
+      state = await elyrion.GetStateAsync(gameId);
+      state.TroopAt(new(2, 3)).Type.ShouldBe(TroopType.Warrior);
+      state.TroopAt(new(2, 3)).Player.ShouldBe(1u);
+
+      // A market next to the sawmill earns as much as the sawmill is worth; another lumber hut makes both grow.
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.TRADE);
+      await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(3, 3), BuildingType.Market);
+      state = await elyrion.GetStateAsync(gameId);
+      TileAt(state, new(3, 3)).Building.ShouldBe((int)FieldTileBuilding.Market);
+      CityAt(state, city1Pos).Population.ShouldBe(0);
+      await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(2, 3), BuildingType.LumberHut);
+      state = await elyrion.GetStateAsync(gameId);
+      CityAt(state, city1Pos).Population.ShouldBe(2);
+
+      // Lv.3 -> Lv.4 via farm at (1,3) (+2 pop) -> 5x5 borders claimed including (0,1) and (0,2).
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.ORGANIZATION);
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.FARMING);
+      await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(1, 3), BuildingType.Farm);
+      await ChooseRewardAndExpectAsync(elyrion, imperius, gameId, turn, city1Pos, 0u, 4u);
+      state = await elyrion.GetStateAsync(gameId);
+      CityAt(state, city1Pos).Level.ShouldBe(4);
+      CityAt(state, city1Pos).Population.ShouldBe(0);
+      TileAt(state, new(0, 1)).Owner.ShouldBe(1);
+      TileAt(state, new(0, 2)).Owner.ShouldBe(1);
+
+      // The third kill earns a promotion, and the promotion brings all the health back, and some more.
+      var vetCombat = await AttackAndExpectAsync(elyrion, imperius, gameId, turn, new(7, 7), new(8, 7));
+      vetCombat.DefenderKilled.ShouldBeTrue();
+      vetCombat.AttackerPosition.ShouldBe(new(8, 7));
+      state = await elyrion.GetStateAsync(gameId);
+      (state.TroopAt(new(8, 7)).Veteran, NoteAt(state, new(8, 7)).Kills, PlayerOf(state, 1).Kills)
+        .ShouldBe((false, 3u, 1u));
+      await ActAndExpectAsync(elyrion, gameId, turn, new(8, 7), TileActionKind.Promote);
+      state = await elyrion.GetStateAsync(gameId);
+      state.TroopAt(new(8, 7)).Veteran.ShouldBeTrue();
+      state.TroopAt(new(8, 7)).Hp.ShouldBe(15u);
+
+      // Move knight off city 1 to (3,3) and place warrior on city 1 so that the Lv.5 dragon egg pushes the warrior.
+      turn = await CompleteRoundTripAsync(elyrion, imperius, gameId, turn);
+      await MoveAndExpectAsync(elyrion, imperius, gameId, turn, city1Pos, new(3, 3));
+      await MoveAndExpectAsync(elyrion, imperius, gameId, turn, new(2, 3), city1Pos);
+
+      // Lv.4 -> Lv.5 via mine (+2), farm (+2), and fruit (+1) -> dragon egg laid on the capital, warrior pushed adjacent.
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.CLIMBING);
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.MINING);
+      await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(1, 2), BuildingType.Mine);
+      await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(0, 1), BuildingType.Farm);
+      await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(0, 2), BuildingType.Fruit);
+      await ChooseRewardAndExpectAsync(elyrion, imperius, gameId, turn, city1Pos, 0u, 5u);
+      state = await elyrion.GetStateAsync(gameId);
+      CityAt(state, city1Pos).Level.ShouldBe(5);
+      CityAt(state, city1Pos).Population.ShouldBe(0);
+      state.TroopAt(city1Pos).Type.ShouldBe(TroopType.DragonEgg);
+      state.TroopAt(city1Pos).Player.ShouldBe(1u);
+      _neighbors.Select(d => city1Pos + d)
+        .Any(pos => state.TroopAt(pos).IsValid() && state.TroopAt(pos).Type == TroopType.Warrior && state.TroopAt(pos).Player == 1u)
+        .ShouldBeTrue("existing warrior should have been pushed to a neighbor when the egg was laid");
+
+      // Naval port: embark on a raft, cross water, disembark back to land unit.
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.FISHING);
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.SAILING);
+      await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(1, 5), BuildingType.Port);
+      state = await elyrion.GetStateAsync(gameId);
+      TileAt(state, new(1, 5)).Building.ShouldBe((int)WaterTileBuilding.Port);
+
+      await MoveAndExpectAsync(elyrion, imperius, gameId, turn, new(2, 6), new(1, 5));
+      state = await elyrion.GetStateAsync(gameId);
+      state.TroopAt(new(1, 5)).Type.ShouldBe(TroopType.Raft);
+
+      turn = await CompleteRoundTripAsync(elyrion, imperius, gameId, turn);
+      await MoveAndExpectAsync(elyrion, imperius, gameId, turn, new(1, 5), new(1, 6));
+      state = await elyrion.GetStateAsync(gameId);
+      TileAt(state, new(1, 6)).Kind.ShouldBe(TileKind.Water);
+      state.TroopAt(new(1, 6)).Type.ShouldBe(TroopType.Raft);
+
+      turn = await CompleteRoundTripAsync(elyrion, imperius, gameId, turn);
+      await MoveAndExpectAsync(elyrion, imperius, gameId, turn, new(1, 6), new(1, 7));
+      state = await elyrion.GetStateAsync(gameId);
+      TileAt(state, new(1, 7)).Kind.ShouldBe(TileKind.Field);
+      state.TroopAt(new(1, 7)).Type.ShouldBe(TroopType.Warrior);
+
+      // Research ramming and turn the raft of a second land unit into a rammer.
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.RAMMING);
+      await TrainAndExpectAsync(elyrion, imperius, gameId, turn, city2Pos, TroopType.Warrior);
+      turn = await CompleteRoundTripAsync(elyrion, imperius, gameId, turn);
+      await MoveAndExpectAsync(elyrion, imperius, gameId, turn, city2Pos, new(1, 5));
+      await ActAndExpectAsync(elyrion, gameId, turn, new(1, 5), TileActionKind.UpgradeRammer);
+      state = await elyrion.GetStateAsync(gameId);
+      state.TroopAt(new(1, 5)).Type.ShouldBe(TroopType.Rammer);
+
+      // A ruin is examined on the turn after getting there, and the answer says what was inside.
+      await MoveAndExpectAsync(elyrion, imperius, gameId, turn, new(4, 7), new(5, 7));
+      (await elyrion.RequestAsync<TileActionResponsePacket>(new TileActionPacket {
+        GameId = gameId, ExpectedTurn = turn, Position = new(5, 7), Action = (uint)TileActionKind.ExamineRuin
+      })).Result.ShouldBe(GameActionResult.TroopAlreadyActed);
+      turn = await CompleteRoundTripAsync(elyrion, imperius, gameId, turn);
+      TileAt(await elyrion.GetStateAsync(gameId), new(5, 7)).Ruin.ShouldBeTrue();
+      var found = await ActAndExpectAsync(elyrion, gameId, turn, new(5, 7), TileActionKind.ExamineRuin);
+      ((RuinReward)found.Detail).ShouldBeOneOf(RuinReward.Stars, RuinReward.Tech, RuinReward.Population,
+        RuinReward.Veteran);
+      state = await elyrion.GetStateAsync(gameId);
+      TileAt(state, new(5, 7)).Ruin.ShouldBeFalse();
+
+      // Mind bender: research meditation + philosophy (if not already granted by the ruin), train on city 2, heal and convert.
+      if (!PlayerOf(state, 1).ResearchedTechs.Contains(TechIds.MEDITATION))
+        await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.MEDITATION);
+      if (!PlayerOf(state, 1).ResearchedTechs.Contains(TechIds.PHILOSOPHY))
+        await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.PHILOSOPHY);
+      await TrainAndExpectAsync(elyrion, imperius, gameId, turn, city2Pos, TroopType.MindBender);
+      turn = await CompleteRoundTripAsync(elyrion, imperius, gameId, turn);
+
+      await MoveAndExpectAsync(elyrion, imperius, gameId, turn, city2Pos, new(3, 5));
+      // Damage friendly warrior at (3,6) against enemy swordsman at (4,6): after a fight there is no rest.
+      var healSetupCombat = await AttackAndExpectAsync(elyrion, imperius, gameId, turn, new(3, 6), new(4, 6));
+      healSetupCombat.AttackerKilled.ShouldBeFalse();
+      healSetupCombat.DefenderKilled.ShouldBeFalse();
+      var damagedHp = healSetupCombat.AttackerHp;
+      damagedHp.ShouldBeLessThan(10u);
+
+      turn = await CompleteRoundTripAsync(elyrion, imperius, gameId, turn);
+      state = await elyrion.GetStateAsync(gameId);
+      state.TroopAt(new(3, 6)).Hp.ShouldBe(damagedHp);
+      await ActAndExpectAsync(elyrion, gameId, turn, new(3, 5), TileActionKind.HealOthers);
+      state = await elyrion.GetStateAsync(gameId);
+      state.TroopAt(new(3, 6)).Hp.ShouldBe(Math.Min(damagedHp + 4u, 10u));
+
+      turn = await CompleteRoundTripAsync(elyrion, imperius, gameId, turn);
+      var convertCombat = await AttackAndExpectAsync(elyrion, imperius, gameId, turn, new(3, 5), new(4, 6));
+      convertCombat.DefenderKilled.ShouldBeFalse();
+      convertCombat.AttackerKilled.ShouldBeFalse();
+
+      // Verify opponent (Imperius, who has NOT explored Elyrion's base) never received fogged build/train/move packets.
+      var imperiusFogState = await imperius.GetStateAsync(gameId);
+      var cap1Idx = (uint)((city1Pos.Y * (int)state.WorldSize) + city1Pos.X);
+      var sanctuaryIdx = (uint)((1 * (int)state.WorldSize) + 2);
+      imperiusFogState.IsTileExplored(cap1Idx).ShouldBeFalse();
+      imperiusFogState.IsTileExplored(sanctuaryIdx).ShouldBeFalse();
+      await imperius.ShouldNotHearAsync<BuildingBuiltPacket>(gameId, p => p.Position == new Vector2I(2, 1));
+      await imperius.ShouldNotHearAsync<TroopTrainedPacket>(gameId, p => p.Position == city1Pos);
+      await imperius.ShouldNotHearAsync<TroopMovedPacket>(gameId, p => p.From == city2Pos && p.To == new Vector2I(2, 3));
+
+      beforeRestart = await elyrion.GetStateAsync(gameId);
+      beforeRestart.TroopAt(new(4, 6)).Player.ShouldBe(1u);
+      beforeRestart.TroopAt(new(4, 6)).Type.ShouldBe(TroopType.Swordsman);
+    }
+
+    // Step D: Restart a third server on the same database and verify every tile, troop, city, and player matches.
+    await using var third = await TestServer.StartAsync(db.Path);
+    using var elyrionRestored = await third.ResumeAsync(elyrionToken);
+    using var imperiusRestored = await third.ResumeAsync(imperiusToken);
+
+    var afterRestart = await elyrionRestored.JoinGameAsync(gameId);
+    await imperiusRestored.JoinGameAsync(gameId);
+    AssertStatesIdentical(beforeRestart, afterRestart);
+
+    TileAt(afterRestart, new(2, 1)).Building.ShouldBe(3);
+    TileAt(afterRestart, new(3, 3)).Building.ShouldBe((int)FieldTileBuilding.Market);
+    TileAt(afterRestart, new(2, 3)).Kind.ShouldBe(TileKind.Forest);
+    TileAt(afterRestart, new(2, 3)).Roads.ShouldBeTrue();
+    CityAt(afterRestart, city2Pos).Connected.ShouldBeTrue();
+    var finalCity1 = CityAt(afterRestart, city1Pos);
+    (finalCity1.Level >= 5, finalCity1.Wall, finalCity1.Forge, finalCity1.Parks).ShouldBe((true, true, true, 0));
+    afterRestart.TroopAt(new(8, 7)).Veteran.ShouldBeTrue();
+    afterRestart.TroopAt(new(8, 7)).Hp.ShouldBe(15u);
+    afterRestart.TroopAt(new(1, 5)).Type.ShouldBe(TroopType.Rammer);
+    afterRestart.TroopAt(new(1, 7)).Type.ShouldBe(TroopType.Warrior);
+    NoteAt(afterRestart, new(1, 5)).Carried.ShouldBe(TroopType.Warrior);
+    afterRestart.TroopAt(new(3, 3)).Type.ShouldBe(TroopType.Knight);
+    afterRestart.TroopAt(new(1, 1)).Type.ShouldBe(TroopType.Polytaur);
+    // The egg has had time to hatch, and the dragon to grow up.
+    afterRestart.TroopAt(city1Pos).Type.ShouldBe(TroopType.FireDragon);
+    afterRestart.TroopAt(new(3, 5)).Type.ShouldBe(TroopType.MindBender);
+    afterRestart.TroopAt(new(4, 6)).Player.ShouldBe(1u);
+    var p1After = PlayerOf(afterRestart, 1);
+    p1After.ResearchedTechs.ShouldContain(TechIds.FOREST_MAGIC);
+    p1After.ResearchedTechs.ShouldContain(TechIds.FORESTRY);
+    p1After.ResearchedTechs.ShouldContain(TechIds.CHIVALRY);
+
+    // Confirm gameplay continues cleanly with another turn transition after restart.
+    var nextTurn = await EndTurnAndExpectAsync(elyrionRestored, imperiusRestored, gameId, afterRestart.Turn, 2u);
+    nextTurn.Turn.ShouldBe(afterRestart.Turn);
+  }
+
+  [Fact]
+  public async Task TestTheOtherCapitalIsInTheFog() {
+    await using var server = await TestServer.StartTempAsync();
+    using var p1 = await server.RegisterAsync("oumaji_fog");
+    using var p2 = await server.RegisterAsync("hoodrick_fog");
+    var gameId = await TestGames.StartMatchAsync([p1, p2], new(), [TribeType.Oumaji, TribeType.Hoodrick]);
+
+    var state1 = await p1.GetStateAsync(gameId);
+    var state2 = await p2.GetStateAsync(gameId);
+    state1.FogMask.ShouldNotBeEmpty();
+    state2.FogMask.ShouldNotBeEmpty();
+
+    var cap1Pos = FindCapital(state1, 1);
+    var cap2Pos = FindCapital(state2, 2);
+    var cap1Index = (uint)((cap1Pos.Y * (int)state1.WorldSize) + cap1Pos.X);
+    var cap2Index = (uint)((cap2Pos.Y * (int)state1.WorldSize) + cap2Pos.X);
+
+    state1.IsTileExplored(cap1Index).ShouldBeTrue();
+    state1.TroopAt(cap1Pos).Type.ShouldBe(TroopType.Rider);
+    state2.IsTileExplored(cap2Index).ShouldBeTrue();
+    state2.TroopAt(cap2Pos).Type.ShouldBe(TroopType.Archer);
+
+    // Opponent's distant capital must be fog-masked for Player 1 (raw tile & troop hidden as 0).
+    if (Math.Max(Math.Abs(cap1Pos.X - cap2Pos.X), Math.Abs(cap1Pos.Y - cap2Pos.Y)) > 2) {
+      state1.IsTileExplored(cap2Index).ShouldBeFalse();
+      state1.Tiles[cap2Index].ShouldBe(0UL);
+      state1.Troops[cap2Index].ShouldBe(0u);
+    }
+  }
+
+  private static Game BuildDeterministicBoard() {
+    const uint size = 11;
+    var field = new Field(size);
+    var (grid, cities, troops) = (field.Grid, field.Cities, field.Troops);
+
+    // City 1: Elyrion capital at (2,2).
+    var city1Id = field.City(P(2, 2), 1, isCapital: true, biome: TribeType.Elyrion);
+    // City 2: Elyrion second city at (2,5).
+    field.City(P(2, 5), 1, biome: TribeType.Elyrion);
+    // City 3: Imperius capital at (9,9).
+    var city3Id = field.City(P(9, 9), 2, isCapital: true);
+    // City 4: Neutral village at (9,5) for capture test.
+    field.City(P(9, 5), owner: 0);
+
+    // City 1 inner tiles (x=1..3, y=1..3).
+    grid.ModifyTile(P(1, 1), (ref Tile t) => { t.Kind = TileKind.Forest; t.Modifier = (int)ForestTileModifier.Animal; });
+    grid.ModifyTile(P(2, 1), (ref Tile t) => t.Kind = TileKind.Forest);
+    grid.ModifyTile(P(3, 1), (ref Tile t) => t.Kind = TileKind.Forest);
+    grid.ModifyTile(P(1, 2), (ref Tile t) => { t.Kind = TileKind.Mountain; t.Modifier = (int)MountainTileModifier.Ore; });
+    grid.ModifyTile(P(3, 2), (ref Tile t) => t.Kind = TileKind.Field);
+    grid.ModifyTile(P(1, 3), (ref Tile t) => { t.Kind = TileKind.Field; t.Modifier = (int)FieldTileModifier.Crop; });
+    grid.ModifyTile(P(2, 3), (ref Tile t) => t.Kind = TileKind.Forest);
+    grid.ModifyTile(P(3, 3), (ref Tile t) => t.Kind = TileKind.Field);
+
+    // Outer neutral tiles claimed when city 1 grows to Lv.4 (radius 2).
+    grid.ModifyTile(P(0, 1), (ref Tile t) => { t.Kind = TileKind.Field; t.Modifier = (int)FieldTileModifier.Crop; });
+    grid.ModifyTile(P(0, 2), (ref Tile t) => { t.Kind = TileKind.Field; t.Modifier = (int)FieldTileModifier.Fruit; });
+
+    // Road gap between city 1 (2,2) and city 2 (2,5).
+    grid.ModifyTile(P(2, 4), (ref Tile t) => t.Kind = TileKind.Field);
+
+    // Water corridor for port embarkation, crossing, and disembarking.
+    grid.ModifyTile(P(1, 5), (ref Tile t) => t.Kind = TileKind.Water);
+    grid.ModifyTile(P(1, 6), (ref Tile t) => t.Kind = TileKind.Water);
+    grid.ModifyTile(P(1, 7), (ref Tile t) => t.Kind = TileKind.Field);
+
+    // Ruin tile for exploration test (closest to city 2 if pop reward triggers).
+    grid.ModifyTile(P(5, 7), (ref Tile t) => { t.Kind = TileKind.Field; t.Ruin = true; });
+
+    var game = field.Start(TribeType.Elyrion, TribeType.Imperius);
+
+    // Clear auto-spawned capital warriors so troop placement and city troop counts are exact.
+    troops.DeleteTroop(new(2, 2));
+    troops.DeleteTroop(new(9, 9));
+    cities.ModifyCity(city1Id, (ref CityData c) => c.Troops = 0);
+    cities.ModifyCity(city3Id, (ref CityData c) => c.Troops = 0);
+
+    // Player 1 knows the whole map: units only walk where somebody has been.
+    for (var i = 0u; i < size * size; i++) game[1]!.ExploredTiles.Add(i);
+    cities.ModifyCity(city1Id, (ref CityData c) => c.Population = 1);
+
+    // Grant generous stars for full tech, building, and unit coverage.
+    game[1]!.Stars = 1000;
+    game[2]!.Stars = 1000;
+
+    // Place deterministic test troops (independent City = 0 so city troop caps stay predictable).
+    troops.SpawnTroop(new(2, 5), 1, 0, TroopType.Warrior);   // Forest road 2x movement -> (2,3) -> (2,2) -> pushed by the egg.
+    troops.SpawnTroop(new(2, 6), 1, 0, TroopType.Warrior);   // Embarks at (1,5) -> (1,6) -> (1,7).
+    troops.SpawnTroop(new(3, 6), 1, 0, TroopType.Warrior);   // Damaged against swordsman at (4,6), healed by mind bender.
+    troops.SpawnTroop(new(4, 6), 2, 0, TroopType.Swordsman); // Converted by mind bender at (3,5).
+    // It knows what is around it, or it wouldn't strike back.
+    for (var y = 5; y <= 7; y++) for (var x = 3; x <= 5; x++) game[2]!.ExploredTiles.Add((uint)((y * size) + x));
+    troops.SpawnTroop(new(4, 7), 1, 0, TroopType.Warrior);   // Explores ruin at (5,7).
+    troops.SpawnTroop(new(7, 7), 1, 0, TroopType.Warrior);   // Kills weakened enemy at (8,7), its third one.
+    troops.SpawnTroop(P(8, 7), 2, 0, TroopType.Warrior);
+    troops.ModifyTroop(P(8, 7), (ref TroopData d) => d.Hp = 1);
+    game.Board.ModifyTroopNote(P(7, 7), (ref TroopNote note) => note.Kills = 2);
+    troops.SpawnTroop(new(9, 5), 1, 0, TroopType.Warrior);   // Captures neutral village at (9,5).
+    troops.SpawnTroop(new(9, 9), 2, city3Id, TroopType.Warrior);
+    cities.ModifyCity(city3Id, (ref CityData c) => c.Troops = 1);
+
+    return game;
+  }
+
+  private static async Task<uint> EnsureStarsAsync(TestClient p1, TestClient p2, ulong gameId, uint turn, int needed) {
+    while (PlayerOf(await p1.GetStateAsync(gameId), 1).Stars < needed)
+      turn = await CompleteRoundTripAsync(p1, p2, gameId, turn);
+    return turn;
+  }
+
+  private static async Task<uint> CompleteRoundTripAsync(TestClient p1, TestClient p2, ulong gameId, uint turn) {
+    var p2Turn = await EndTurnAndExpectAsync(p1, p2, gameId, turn, 2u);
+    var p1Turn = await EndTurnAndExpectAsync(p2, p1, gameId, p2Turn.Turn, 1u);
+    return p1Turn.Turn;
+  }
+
+  private static async Task<TurnStartedPacket> EndTurnAndExpectAsync(TestClient mover, TestClient observer, ulong gameId,
+    uint expectedTurn, uint expectedNextPlayer) {
+    (await mover.EndTurnAsync(gameId, expectedTurn)).Result.ShouldBe(GameActionResult.Ok);
+    var b1 = await mover.ExpectAsync<TurnStartedPacket>(p => p.GameId == gameId && p.PlayerId == expectedNextPlayer);
+    var b2 = await observer.ExpectAsync<TurnStartedPacket>(p => p.GameId == gameId && p.PlayerId == expectedNextPlayer);
+    b1.Turn.ShouldBe(b2.Turn);
+    return b1;
+  }
+
+  private static async Task ResearchAndExpectAsync(TestClient p1, TestClient p2, ulong gameId, uint turn, string techId) {
+    (await p1.RequestAsync<ResearchTechResponsePacket>(new ResearchTechPacket {
+      GameId = gameId, ExpectedTurn = turn, TechId = techId
+    })).Result.ShouldBe(GameActionResult.Ok);
+    await p1.ExpectAsync<TechResearchedPacket>(p => p.GameId == gameId && p.PlayerId == 1u && p.TechId == techId);
+  }
+
+  private static async Task BuildAndExpectAsync(TestClient p1, TestClient p2, ulong gameId, uint turn, Vector2I pos,
+    BuildingType building) {
+    _ = p2;
+    (await p1.RequestAsync<BuildResponsePacket>(new BuildPacket {
+      GameId = gameId, ExpectedTurn = turn, Position = pos, Building = (uint)building
+    })).Result.ShouldBe(GameActionResult.Ok);
+    await p1.ExpectAsync<BuildingBuiltPacket>(p => p.GameId == gameId && p.Position == pos && p.Building == (uint)building);
+  }
+
+  private static async Task<TileActionAppliedPacket> ActAndExpectAsync(TestClient p1, ulong gameId, uint turn,
+    Vector2I pos, TileActionKind action) {
+    (await p1.RequestAsync<TileActionResponsePacket>(new TileActionPacket {
+      GameId = gameId, ExpectedTurn = turn, Position = pos, Action = (uint)action
+    })).Result.ShouldBe(GameActionResult.Ok);
+    return await p1.ExpectAsync<TileActionAppliedPacket>(
+      p => p.GameId == gameId && p.Position == pos && p.Action == (uint)action);
+  }
+
+  private static async Task MoveAndExpectAsync(TestClient p1, TestClient p2, ulong gameId, uint turn, Vector2I from,
+    Vector2I to) {
+    _ = p2;
+    (await p1.RequestAsync<MoveTroopResponsePacket>(new MoveTroopPacket {
+      GameId = gameId, ExpectedTurn = turn, From = from, To = to
+    })).Result.ShouldBe(GameActionResult.Ok);
+    await p1.ExpectAsync<TroopMovedPacket>(p => p.GameId == gameId && p.From == from && p.To == to);
+  }
+
+  private static async Task TrainAndExpectAsync(TestClient p1, TestClient p2, ulong gameId, uint turn, Vector2I city,
+    TroopType troopType) {
+    _ = p2;
+    (await p1.RequestAsync<TrainTroopResponsePacket>(new TrainTroopPacket {
+      GameId = gameId, ExpectedTurn = turn, City = city, TroopType = (uint)troopType
+    })).Result.ShouldBe(GameActionResult.Ok);
+    await p1.ExpectAsync<TroopTrainedPacket>(p => p.GameId == gameId && p.Position == city && p.TroopType == (uint)troopType);
+  }
+
+  private static async Task<CombatPacket> AttackAndExpectAsync(TestClient p1, TestClient p2, ulong gameId, uint turn,
+    Vector2I from, Vector2I target) {
+    _ = p2;
+    (await p1.RequestAsync<AttackResponsePacket>(new AttackPacket {
+      GameId = gameId, ExpectedTurn = turn, From = from, Target = target
+    })).Result.ShouldBe(GameActionResult.Ok);
+    return await p1.ExpectAsync<CombatPacket>(p => p.GameId == gameId && p.From == from && p.Target == target);
+  }
+
+  private static async Task<CityCapturedPacket> CaptureAndExpectAsync(TestClient p1, TestClient p2, ulong gameId,
+    uint turn, Vector2I pos) {
+    _ = p2;
+    (await p1.RequestAsync<CaptureResponsePacket>(new CapturePacket {
+      GameId = gameId, ExpectedTurn = turn, Position = pos
+    })).Result.ShouldBe(GameActionResult.Ok);
+    return await p1.ExpectAsync<CityCapturedPacket>(p => p.GameId == gameId && p.Position == pos);
+  }
+
+  private static async Task<CityRewardChosenPacket> ChooseRewardAndExpectAsync(TestClient p1, TestClient p2, ulong gameId,
+    uint turn, Vector2I pos, uint choice, uint expectedLevel) {
+    _ = p2;
+    (await p1.RequestAsync<ChooseCityRewardResponsePacket>(new ChooseCityRewardPacket {
+      GameId = gameId, ExpectedTurn = turn, Position = pos, Choice = choice
+    })).Result.ShouldBe(GameActionResult.Ok);
+    var chosen = await p1.ExpectAsync<CityRewardChosenPacket>(p => p.GameId == gameId && p.Position == pos);
+    (chosen.PlayerId, chosen.Level, chosen.Choice).ShouldBe((1u, expectedLevel, choice));
+    return chosen;
+  }
+
+  private static void AssertStatesIdentical(GameStatePacket expected, GameStatePacket actual) {
+    actual.GameId.ShouldBe(expected.GameId);
+    actual.WorldSize.ShouldBe(expected.WorldSize);
+    actual.Turn.ShouldBe(expected.Turn);
+    actual.CurrentPlayer.ShouldBe(expected.CurrentPlayer);
+    actual.MaxTurns.ShouldBe(expected.MaxTurns);
+    actual.Over.ShouldBe(expected.Over);
+    actual.Winner.ShouldBe(expected.Winner);
+    actual.Tiles.ShouldBe(expected.Tiles);
+    actual.Troops.ShouldBe(expected.Troops);
+    actual.TroopNotes.ShouldBe(expected.TroopNotes);
+    actual.BuiltTurns.ShouldBe(expected.BuiltTurns);
+    actual.FogMask.ShouldBe(expected.FogMask);
+    actual.Players.Count.ShouldBe(expected.Players.Count);
+    for (var i = 0; i < expected.Players.Count; i++) {
+      var ep = expected.Players[i];
+      var ap = actual.Players[i];
+      (ap.PlayerId, ap.AccountId, ap.Name, ap.Tribe, ap.Stars, ap.Score, ap.Alive)
+        .ShouldBe((ep.PlayerId, ep.AccountId, ep.Name, ep.Tribe, ep.Stars, ep.Score, ep.Alive));
+      ap.ResearchedTechs.ShouldBe(ep.ResearchedTechs);
+    }
+  }
+
+  private static Vector2I FindCapital(GameStatePacket state, int playerId) {
+    var size = (int)state.WorldSize;
+    for (var i = 0; i < state.Tiles.Length; i++) {
+      var t = new Tile { Raw = state.Tiles[i] };
+      if (t.Kind == TileKind.Village && t.Owner == playerId && t.GetCustomData<CityData>().Capital)
+        return new Vector2I(i % size, i / size);
+    }
+    throw new Xunit.Sdk.XunitException($"capital not found for player {playerId}");
+  }
+
+  private static Tile TileAt(GameStatePacket state, Vector2I pos) =>
+    new() { Raw = state.Tiles[(pos.Y * (int)state.WorldSize) + pos.X] };
+
+  private static TroopNote NoteAt(GameStatePacket state, Vector2I pos) =>
+    new() { Raw = state.TroopNotes[(pos.Y * (int)state.WorldSize) + pos.X] };
+
+  private static CityData CityAt(GameStatePacket state, Vector2I pos) =>
+    TileAt(state, pos).GetCustomData<CityData>();
+
+  private static GamePlayerData PlayerOf(GameStatePacket state, uint playerId) =>
+    state.Players.Single(p => p.PlayerId == playerId);
+
+  private static Vector2I P(int x, int y) => new(x, y);
+
+  private static bool IsInside(Vector2I pos, int size) =>
+    pos.X >= 0 && pos.Y >= 0 && pos.X < size && pos.Y < size;
+}

@@ -58,7 +58,7 @@ public partial class MenuBackdrop : Node3D {
     board.RenderFull(match);
     board.ShowLabels(false);
     board.UpdateShadowFrustum(DISTANCE);
-    _middle = new Vector3(match.WorldSize - 1f, 0f, match.WorldSize - 1f) * 0.5f * BoardRenderer.TILE_SIZE;
+    _middle = new Vector3(match.WorldSize - 1f, 0f, match.WorldSize - 1f) * 0.5f * BoardSpace.TILE_SIZE;
   }
 
   // A parcel ------------------------------------------------------------------------------------------------------------
@@ -78,7 +78,7 @@ public partial class MenuBackdrop : Node3D {
       _parcel.Landed += strength => _board?.Things.Shake(_parcelPlace, strength);
     }
     _parcel.Address(version);
-    if (isNew && lands) _parcel.Arrive();
+    if (isNew && lands) _parcel.Deliver();
   }
 
   /// <summary>Somebody has touched it.</summary>

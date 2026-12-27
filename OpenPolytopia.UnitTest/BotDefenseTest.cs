@@ -2,7 +2,6 @@ namespace OpenPolytopia;
 
 using Common;
 using Common.Gameplay;
-using Common.Network;
 using Common.Network.Packets;
 using Godot;
 using Server;
@@ -43,7 +42,7 @@ public class BotDefenseTest {
       var lobby = new LobbyData { Id = 1, MaxPlayers = 2, WorldSize = SIZE, TimerMode = 2, FogEnabled = false };
       lobby.Players.Add(new LobbyPlayerData { PlayerId = CLARA, Name = "Clara", Tribe = (uint)TribeType.Bardur, Ready = true });
       lobby.Players.Add(new LobbyPlayerData { PlayerId = BOT, Name = "Nobody", Tribe = (uint)TribeType.Imperius, Ready = true, IsBot = true, BotDifficulty = level });
-      return new Table(await new GameManager().CreateGameAsync(lobby, GameData.LoadEmbedded(), 3));
+      return new Table(await GameManager.LayAsync(lobby, Field.Data, 3));
     }
 
     /// <summary>A tile seen from the capital of the bot, towards the middle of the map.</summary>
@@ -78,12 +77,7 @@ public class BotDefenseTest {
     public List<IPacket> Play(int stars, int seed) {
       Game.EndTurn(CLARA).Result.ShouldBe(GameActionResult.Ok);
       Game[BOT]!.Stars = stars;
-      var (news, context) = (new List<IPacket>(), new BotTurnContext(seed));
-      while (Game is { Over: false, CurrentPlayer: BOT }) {
-        var step = BotBrain.ExecuteNextStep(Session, BOT, context);
-        if (step.BuildBroadcastPacket?.Invoke(0, Session.TakeUpdate()) is { } packet) news.Add(packet);
-      }
-      return news;
+      return [.. new BotMatch(Session, seed).OneTurn(seed).Select(move => move.Story).OfType<IPacket>()];
     }
 
     public int HolderOf(Vector2I position) => Game.Troops[position].IsValid() ? (int)Game.Troops[position].Player : 0;
@@ -361,15 +355,12 @@ public class BotDefenseTest {
           Tribe = (uint)((seed + (i * 3)) % 12), Ready = true, IsBot = true, BotDifficulty = (byte)(i + 1)
         });
       }
-      var session = await new GameManager().CreateGameAsync(lobby, GameData.LoadEmbedded(), seed);
-      var game = session.Game;
-      game.Random = new Random(seed);
+      var match = await BotMatch.OfAsync(lobby, seed);
+      var game = match.Game;
       while (!game.Over && game.Turn <= 40) {
-        var (player, turn, context, news) = (game.CurrentPlayer, game.Turn, new BotTurnContext((seed * 1000) + (int)game.Turn), new List<IPacket>());
+        var (player, turn) = (game.CurrentPlayer, game.Turn);
         var kept = CitiesOf(game, player).Where(city => IsHeld(game, player, city.Position) || (city.IsCapital && CanTrain(game, player, city.Position))).ToList();
-        while (!game.Over && game.CurrentPlayer == player) {
-          if (BotBrain.ExecuteNextStep(session, player, context).BuildBroadcastPacket?.Invoke(0, session.TakeUpdate()) is { } packet) news.Add(packet);
-        }
+        List<IPacket> news = [.. match.OneTurn().Select(move => move.Story).OfType<IPacket>()];
         foreach (var (city, isCapital) in kept.Where(city => !game.Over && IsInDanger(game, player, city.Position))) {
           tries++;
           if (!IsHeld(game, player, city))
@@ -399,10 +390,97 @@ public class BotDefenseTest {
     try {
       return game.Troops.Troops().Where(e => e.Troop.Type != TroopType.Segment && seen.Contains(e.Index) && !game.AreFriends(player, (int)e.Troop.Player) && !game.IsAttackLocked((int)e.Troop.Player, player))
         .Select(e => game.Grid.IndexToGridPosition(e.Index)).Where(position => !game.IsTroopHiddenFrom(player, position))
-        .Any(position => game.ImagineReach(movement, position, game.CopyTileOverlays(), game.CopyTroopStatuses(), seen.Contains).Contains(city));
+        .Any(position => game.ImagineReach(movement, position, game.Board.Overlays, game.Board.Statuses, seen.Contains).Contains(city));
     }
     finally {
       game.Troops.SetRaw(index, inside);
     }
+  }
+
+  [Fact]
+  public async Task TestNobodyAttacksWhatTheyCannotSee() {
+    const uint size = 16;
+    var lobby = new LobbyData {
+      Id = 42,
+      MaxPlayers = 2,
+      WorldSize = size,
+      TimerMode = 1,
+      FogEnabled = true,
+      Players = [
+        new LobbyPlayerData { PlayerId = 1, Name = "Human", Tribe = (uint)TribeType.Imperius, Ready = true },
+        new LobbyPlayerData {
+          PlayerId = LobbyManager.BOT_ID_BASE | 1u, Name = "Bot (Hard)", Tribe = (uint)TribeType.Bardur,
+          Ready = true, IsBot = true, BotDifficulty = 3
+        }
+      ]
+    };
+
+    var manager = new GameManager();
+    var session = await GameManager.LayAsync(lobby, Field.Data, seed: 2026);
+    var game = session.Game;
+
+    // Place a hidden enemy Cloak far from all bot units and a bot Catapult at distance 2 on a Mountain
+    // (so the Cloak tile IS inside the bot's visible set and Catapult attack range, yet remains hidden).
+    var botUnits = game.Troops.Troops()
+      .Where(t => t.Troop.IsValid() && t.Troop.Player == 2u)
+      .Select(t => game.Grid.IndexToGridPosition(t.Index))
+      .ToList();
+
+    Vector2I cloakPos = default;
+    Vector2I catapultPos = default;
+    var found = false;
+    for (var y = 0; y < (int)size && !found; y++) {
+      for (var x = 0; x + 2 < (int)size && !found; x++) {
+        var c = new Vector2I(x, y);
+        var m = new Vector2I(x + 2, y);
+        if (game.Troops[c].IsValid() || game.Troops[m].IsValid()) continue;
+        if (botUnits.Any(u => Math.Max(Math.Abs(u.X - c.X), Math.Abs(u.Y - c.Y)) <= 4)) continue;
+        cloakPos = c;
+        catapultPos = m;
+        found = true;
+      }
+    }
+    found.ShouldBeTrue();
+
+    game.Grid.ModifyTile(cloakPos, (ref Tile t) => {
+      t.Kind = TileKind.Field;
+      t.Modifier = 0;
+      t.Building = 0;
+      t.Ruin = false;
+      t.Owner = 0;
+      t.City = 0;
+    });
+    game.Grid.ModifyTile(catapultPos, (ref Tile t) => {
+      t.Kind = TileKind.Mountain;
+      t.Modifier = 0;
+      t.Building = 0;
+      t.Ruin = false;
+      t.Owner = 0;
+      t.City = 0;
+    });
+
+    game.Troops.SpawnTroop(cloakPos, 1u, 0u, TroopType.Cloak);
+    game.Troops.SpawnTroop(catapultPos, 2u, 0u, TroopType.Catapult);
+    var cloakMaxHp = game.Troops[TroopType.Cloak].MaxHp;
+    var cloakIdx = game.Grid.GridPositionToIndex(cloakPos);
+    var catapultIdx = game.Grid.GridPositionToIndex(catapultPos);
+    game.Players[0].ExploredTiles.Add(cloakIdx);
+    game.Players[1].ExploredTiles.Add(cloakIdx);
+    game.Players[1].ExploredTiles.Add(catapultIdx);
+
+    // Advance from Player 1 to Player 2 (bot).
+    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
+    game.CurrentPlayer.ShouldBe(2);
+
+    game.GetVisibleTiles(2).Contains(cloakIdx).ShouldBeTrue();
+    game.IsTroopHiddenFrom(2, cloakPos).ShouldBeTrue();
+
+    var fights = new BotMatch(session, 123).OneTurn().Select(move => move.Story).OfType<CombatPacket>().ToList();
+    fights.ShouldNotContain(fight => fight.Target == cloakPos);
+    var cloakAfter = game.Troops[cloakPos];
+    cloakAfter.IsValid().ShouldBeTrue();
+    cloakAfter.Player.ShouldBe(1u);
+    cloakAfter.Type.ShouldBe(TroopType.Cloak);
+    cloakAfter.Hp.ShouldBe(cloakMaxHp);
   }
 }

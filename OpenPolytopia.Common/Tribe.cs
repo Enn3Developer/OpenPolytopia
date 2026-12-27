@@ -1,31 +1,28 @@
 namespace OpenPolytopia.Common;
 
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.Serialization;
 using System.Text.Json.Serialization;
 
-public class TribeManager {
-  public Dictionary<TribeType, Tribe> Tribes { get; } = new(16);
-  public Tribe? this[TribeType type] => Tribes.GetValueOrDefault(type);
+/// <summary>Every tribe there is.</summary>
+public sealed class TribeCatalog {
+  private readonly Dictionary<TribeType, Tribe> _tribes;
 
-  public void RegisterTribe(TribeType type, Tribe tribe) {
-    ArgumentNullException.ThrowIfNull(tribe);
-    if (tribe.StartingBranch is { } branch && !Enum.IsDefined(branch))
-      throw new ArgumentException($"tribe {type} starts on {tribe.StartingBranch}, which isn't a valid branch",
-        nameof(tribe));
-    if (!Tribes.TryAdd(type, tribe))
-      throw new ArgumentException($"tribe {type} is registered more than once", nameof(type));
-  }
+  /// <summary>In the order of the file, which is also the one in which people get to choose them.</summary>
+  public IReadOnlyList<TribeType> Types { get; }
 
-  public void RegisterTribes(TribesSerializedData tribes) {
-    ArgumentNullException.ThrowIfNull(tribes);
-    ArgumentNullException.ThrowIfNull(tribes.Tribes);
-    foreach (var tribe in tribes.Tribes) {
-      ArgumentNullException.ThrowIfNull(tribe);
-      RegisterTribe(tribe.TribeType, tribe.Tribe);
-    }
+  public Tribe? this[TribeType type] => _tribes.GetValueOrDefault(type);
+
+  public TribeCatalog(TribesSerializedData data) {
+    ArgumentNullException.ThrowIfNull(data);
+    _tribes = GameData.ByName(data.Tribes.Select(entry => (entry.TribeType, entry.Tribe)));
+    Types = [.. data.Tribes.Select(entry => entry.TribeType)];
   }
 }
 
+/// <summary>What people bring along to the first turn, and what the land around their capital looks like.</summary>
 public class Tribe {
   /// <summary>Where its first technology is. Who has none begins with nothing to build, and with a bigger capital.</summary>
   public BranchType? StartingBranch { get; init; }
@@ -38,9 +35,10 @@ public class Tribe {
   public required SpawnRate SpawnRate { get; init; }
   public required TerrainRate TerrainRate { get; init; }
   public required int StartingStars { get; init; }
-  /// <summary>How big the capital is at the beginning. The gifts of the levels before that are gone.</summary>
-  public int StartingLevel { get; init; } = 1;
-  public TroopType StartingUnit { get; init; } = TroopType.Warrior;
+  /// <summary>How big the capital is at the beginning, if it isn't brand new. The gifts of the levels before that are gone.</summary>
+  public int? StartingLevel { get; init; }
+  /// <summary>Whoever says nothing begins with a warrior.</summary>
+  public TroopType StartingUnit { get; init; }
 }
 
 public class SpawnRate {

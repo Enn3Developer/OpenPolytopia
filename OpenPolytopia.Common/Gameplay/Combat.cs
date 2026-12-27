@@ -43,7 +43,8 @@ public static class Combat {
   /// <summary>Whether the people of the troop on a tile have learned how to defend themselves on that kind of ground.</summary>
   public static bool KnowsTheGround(IMatch match, Vector2I position) {
     var owner = (int)match.Troops[position].Player;
-    if (match.GetOverlay(position) == TileOverlay.Flooded && match.TribeOf(owner) == TribeType.Aquarion && match.Unlocks(owner, TechIds.AQUATISM)) return true;
+    if (match.GetOverlay(position) == TileOverlay.Flooded && match.TribeOf(owner).LivesInWater() && match.Unlocks(owner, TechIds.AQUATISM))
+      return true;
     var tech = match.Grid[position].Kind switch {
       TileKind.Forest => TechIds.ARCHERY,
       TileKind.Mountain => TechIds.CLIMBING,

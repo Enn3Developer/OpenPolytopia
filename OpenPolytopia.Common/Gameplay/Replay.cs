@@ -111,6 +111,12 @@ public sealed record Replay(uint GridSize, uint MaxTurns, IReadOnlyList<ReplayPl
   }
 }
 
+/// <summary>A part of a recording that isn't finished yet, for whoever keeps it in the meantime.</summary>
+/// <param name="Number">Where it goes. If there is something at that place already, this takes the place of it and of everything behind it.</param>
+/// <param name="Bytes">What is written on it.</param>
+/// <param name="IsBound">Whether many loose pages have been pressed together to this one.</param>
+public sealed record ReplayPage(int Number, byte[] Bytes, bool IsBound);
+
 /// <summary>Writes a match down while it is being played.</summary>
 #pragma warning disable CA1001 // Its streams are nothing but memory.
 public sealed class ReplayRecorder {
@@ -125,6 +131,12 @@ public sealed class ReplayRecorder {
   private readonly BinaryWriter _writer;
   private readonly ReplayCodec _codec;
   private byte[]? _whole;
+  /// <summary>What has been bound and not given away yet, see <see cref="TakePages"/>.</summary>
+  private readonly List<ReplayPage> _bound = [];
+  /// <summary>The numbers of the next page, and of the first one that is still loose.</summary>
+  private int _next, _firstLoose;
+  /// <summary>How much of what is loose has been given away.</summary>
+  private long _given;
 
   public uint Turn => _codec.Turn;
   public uint CurrentPlayer => _codec.CurrentPlayer;
@@ -142,16 +154,27 @@ public sealed class ReplayRecorder {
     _writer = new BinaryWriter(_loose);
   }
 
-  /// <summary>Goes on from where another recorder was.</summary>
-  public static ReplayRecorder Resume(byte[] recording) {
-    using var reader = new BinaryReader(Replay.Unpack(recording));
+  /// <summary>Goes on from the pages that another recorder has given away.</summary>
+  public static ReplayRecorder Resume(IReadOnlyList<ReplayPage> pages) {
+    ArgumentNullException.ThrowIfNull(pages);
+    using var pressed = new MemoryStream();
+    using var loose = new MemoryStream();
+    foreach (var page in pages) (page.IsBound ? pressed : loose).Write(page.Bytes);
+    using var all = pressed.Length > 0 ? Replay.Unpack(pressed.ToArray()) : new MemoryStream();
+    all.Position = all.Length;
+    loose.WriteTo(all);
+    all.Position = 0;
+
+    using var reader = new BinaryReader(all);
     if (reader.ReadUInt32() != Replay.MAGIC) throw new InvalidDataException("Not a recording");
     var (gridSize, _, players) = Replay.ReadHeader(reader);
     if (gridSize is 0 or > Replay.MAX_GRID_SIZE) throw new InvalidDataException("A replay of an impossible board");
     var recorder = new ReplayRecorder(gridSize, players);
-    while (reader.BaseStream.Position < reader.BaseStream.Length) recorder._codec.Read(reader);
-    recorder._pressed.Write(recording);
-    recorder._whole = recording;
+    while (all.Position < all.Length) recorder._codec.Read(reader);
+    pressed.WriteTo(recorder._pressed);
+    loose.WriteTo(recorder._loose);
+    (recorder._given, recorder._next) = (loose.Length, pages[^1].Number + 1);
+    recorder._firstLoose = pages.FirstOrDefault(page => !page.IsBound)?.Number ?? recorder._next;
     return recorder;
   }
 
@@ -163,8 +186,23 @@ public sealed class ReplayRecorder {
     _whole = null;
     _codec.Write(_writer, frame);
     if (_loose.Length < PILE) return;
-    _pressed.Write(Press(CompressionLevel.SmallestSize));
+    var pile = Press(CompressionLevel.SmallestSize);
+    _pressed.Write(pile);
     _loose.SetLength(0);
+    _bound.Add(new ReplayPage(_firstLoose, pile, IsBound: true));
+    (_next, _firstLoose, _given) = (_firstLoose + 1, _firstLoose + 1, 0);
+  }
+
+  /// <summary>
+  /// Everything that has been written since the last time that somebody asked. Whoever puts the pages together, see <see cref="ReplayPage"/>,
+  /// has the whole recording without writing all of it again after every step.
+  /// </summary>
+  public List<ReplayPage> TakePages() {
+    List<ReplayPage> pages = [.. _bound];
+    _bound.Clear();
+    if (_loose.Length > _given) pages.Add(new ReplayPage(_next++, _loose.GetBuffer()[(int)_given..(int)_loose.Length], IsBound: false));
+    _given = _loose.Length;
+    return pages;
   }
 
   /// <summary>Everything so far.</summary>

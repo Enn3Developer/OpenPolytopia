@@ -32,25 +32,25 @@ public class TransportSecurityTest {
 
     var path = Path.Combine(Path.GetTempPath(), $"openpolytopia-tls-{Guid.NewGuid():N}.pfx");
     using var source = CreateSelfSignedCertificate();
-    Should.NotThrow(() => ServerTls.Validate(null, source));
-    Should.NotThrow(() => ServerTls.Validate("0.0.0.0", source));
+    Should.NotThrow(() => ServerTls.Validate(null, new ServerIdentity(source, [])));
+    Should.NotThrow(() => ServerTls.Validate("0.0.0.0", new ServerIdentity(source, [])));
     File.WriteAllBytes(path, source.Export(X509ContentType.Pfx, CERT_PASS));
     var (oldPath, oldPass) = (Environment.GetEnvironmentVariable(ServerTls.CERTIFICATE_PATH_ENV), Environment.GetEnvironmentVariable(ServerTls.CERTIFICATE_PASSWORD_ENV));
     try {
       Environment.SetEnvironmentVariable(ServerTls.CERTIFICATE_PATH_ENV, null);
-      ServerTls.LoadCertificate().ShouldBeNull();
+      ServerTls.LoadIdentity().ShouldBeNull();
       Should.Throw<InvalidOperationException>(() => new GameServer(0, "0.0.0.0"));
       using (var local = new GameServer(0, "127.0.0.1", ":memory:")) { }
 
       Environment.SetEnvironmentVariable(ServerTls.CERTIFICATE_PATH_ENV, path);
       Environment.SetEnvironmentVariable(ServerTls.CERTIFICATE_PASSWORD_ENV, CERT_PASS);
-      using var loaded = ServerTls.LoadCertificate().ShouldNotBeNull();
-      (loaded.Subject, loaded.HasPrivateKey).ShouldBe((source.Subject, true));
+      using var loaded = ServerTls.LoadIdentity().ShouldNotBeNull();
+      (loaded.Certificate.Subject, loaded.Certificate.HasPrivateKey, loaded.Chain.Count).ShouldBe((source.Subject, true, 0));
 
       Environment.SetEnvironmentVariable(ServerTls.CERTIFICATE_PASSWORD_ENV, "wrong");
-      Should.Throw<InvalidOperationException>(() => ServerTls.LoadCertificate());
+      Should.Throw<InvalidOperationException>(() => ServerTls.LoadIdentity());
       Environment.SetEnvironmentVariable(ServerTls.CERTIFICATE_PATH_ENV, $"{path}.missing");
-      Should.Throw<FileNotFoundException>(() => ServerTls.LoadCertificate());
+      Should.Throw<FileNotFoundException>(() => ServerTls.LoadIdentity());
     }
     finally {
       Environment.SetEnvironmentVariable(ServerTls.CERTIFICATE_PATH_ENV, oldPath);
@@ -61,7 +61,7 @@ public class TransportSecurityTest {
 
   [Fact]
   public async Task TestPlaintextAndTlsServerConnectionBehavior() {
-    var (plainServer, plainPort) = await StartServerAsync();
+    var (plainServer, plainPort) = StartServer();
     using (plainServer) {
       plainServer.TlsEnabled.ShouldBeFalse();
       var received = new TaskCompletionSource<IPacket>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -73,7 +73,7 @@ public class TransportSecurityTest {
     }
 
     using var cert = CreateSelfSignedCertificate();
-    var (tlsServer, tlsPort) = await StartServerAsync(cert);
+    var (tlsServer, tlsPort) = StartServer(cert);
     using (tlsServer) {
       tlsServer.TlsEnabled.ShouldBeTrue();
       using var untrusted = new ClientConnection("localhost", tlsPort, true);
@@ -82,14 +82,14 @@ public class TransportSecurityTest {
     }
 
     // Another server: the first one may count the client that has turned it down a moment later.
-    (tlsServer, tlsPort) = await StartServerAsync(cert);
+    (tlsServer, tlsPort) = StartServer(cert);
     using (tlsServer) {
       var connected = 0;
       tlsServer.OnClientConnected += _ => Interlocked.Increment(ref connected);
       using var plaintext = new ClientConnection("127.0.0.1", tlsPort, false);
       await plaintext.ConnectAsync();
       await plaintext.SendPacketAsync(new SetNamePacket { Name = "clear" });
-      await TestPolling.WaitForPortAsync(tlsPort, _timeout, $"Nothing listening on {tlsPort}");
+      await TestPolling.UntilAsync(() => Task.FromResult(!plaintext.Connected), _timeout, "It listens to people who shout");
       connected.ShouldBe(0);
     }
   }
@@ -98,14 +98,15 @@ public class TransportSecurityTest {
   public async Task TestTlsHandshakeTimeoutAndEncryptedRoundTrip() {
     using (var silent = new TcpListener(IPAddress.Loopback, 0)) {
       silent.Start();
-      using var client = new ClientConnection("127.0.0.1", ((IPEndPoint)silent.LocalEndpoint).Port, true);
+      using var client = new ClientConnection("127.0.0.1", ((IPEndPoint)silent.LocalEndpoint).Port, true) {
+        HandshakeTimeout = TimeSpan.FromMilliseconds(100)
+      };
       var connecting = client.ConnectAsync();
       using var peer = await silent.AcceptTcpClientAsync().WaitAsync(_timeout);
       await Should.ThrowAsync<OperationCanceledException>(connecting.WaitAsync(TimeSpan.FromSeconds(20)));
       client.Connected.ShouldBeFalse();
     }
 
-    PacketRegistrar.RegisterAllPackets();
     using var cert = CreateSelfSignedCertificate();
     using var listener = new TcpListener(IPAddress.Loopback, 0);
     listener.Start();
@@ -128,12 +129,93 @@ public class TransportSecurityTest {
     (await received.Task.WaitAsync(_timeout)).ShouldBeOfType<SetNamePacket>().Name.ShouldBe("encrypted");
   }
 
-  private static async Task<(ServerConnection Server, int Port)> StartServerAsync(X509Certificate2? cert = null) {
-    var port = TestServer.FreePort();
-    var server = new ServerConnection(port, "127.0.0.1", cert);
+  /// <summary>
+  /// The certificate of a real server isn't signed by an authority that everybody knows, but by somebody in between. Whoever comes in has to see
+  /// all of the chain, and it's in the same file: nobody should have to look for it somewhere else.
+  /// </summary>
+  [Fact]
+  public async Task TestWhoeverComesInSeesTheWholeChain() {
+    var now = DateTimeOffset.UtcNow;
+    X509Certificate2 Sign(string name, ECDsa key, X509Certificate2? issuer, bool isAuthority) {
+      var request = new CertificateRequest(name, key, HashAlgorithmName.SHA256);
+      request.CertificateExtensions.Add(new X509BasicConstraintsExtension(isAuthority, false, 0, true));
+      using var signed = issuer == null ? request.CreateSelfSigned(now.AddDays(-1), now.AddDays(2)) : request.Create(issuer, now.AddDays(-1), now.AddDays(1), [1, 2, 3, (byte)name.Length]);
+      return signed.HasPrivateKey ? new X509Certificate2(signed) : signed.CopyWithPrivateKey(key);
+    }
+    using var oneKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    using var anotherKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    using var myKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    using var authority = Sign("CN=Somebody everybody knows", oneKey, null, isAuthority: true);
+    using var between = Sign("CN=Somebody in between", anotherKey, authority, isAuthority: true);
+    using var mine = Sign("CN=localhost", myKey, between, isAuthority: false);
+    var path = Path.Combine(Path.GetTempPath(), $"openpolytopia-chain-{Guid.NewGuid():N}.pfx");
+    using var publicPart = X509CertificateLoader.LoadCertificate(between.RawData);
+    await File.WriteAllBytesAsync(path, new X509Certificate2Collection { mine, publicPart }.Export(X509ContentType.Pfx, CERT_PASS)!);
+    var (oldPath, oldPass) = (Environment.GetEnvironmentVariable(ServerTls.CERTIFICATE_PATH_ENV), Environment.GetEnvironmentVariable(ServerTls.CERTIFICATE_PASSWORD_ENV));
+    try {
+      Environment.SetEnvironmentVariable(ServerTls.CERTIFICATE_PATH_ENV, path);
+      Environment.SetEnvironmentVariable(ServerTls.CERTIFICATE_PASSWORD_ENV, CERT_PASS);
+      using var identity = ServerTls.LoadIdentity().ShouldNotBeNull();
+      identity.Certificate.Subject.ShouldBe("CN=localhost");
+      identity.Chain.ShouldHaveSingleItem().Subject.ShouldBe("CN=Somebody in between");
+
+      using var server = new ServerConnection(0, "127.0.0.1", identity.Certificate, chain: identity.Chain);
+      _ = server.RunAsync();
+      using var client = new TcpClient();
+      await client.ConnectAsync(IPAddress.Loopback, server.Port);
+      List<string> seen = [];
+      await using var line = new SslStream(client.GetStream(), false, (_, _, chain, _) => {
+        seen.AddRange(chain!.ChainPolicy.ExtraStore.Select(one => one.Subject));
+        return true;
+      });
+      await line.AuthenticateAsClientAsync("localhost").WaitAsync(_timeout);
+      seen.ShouldContain("CN=Somebody in between");
+    }
+    finally {
+      Environment.SetEnvironmentVariable(ServerTls.CERTIFICATE_PATH_ENV, oldPath);
+      Environment.SetEnvironmentVariable(ServerTls.CERTIFICATE_PASSWORD_ENV, oldPass);
+      File.Delete(path);
+    }
+  }
+
+  /// <summary>
+  /// Whoever knocks and never says a word has a place at the door until the server gives up. From one address there are only a few of them, or
+  /// two computers would be enough to keep everybody else outside.
+  /// </summary>
+  [Theory]
+  [InlineData(100, 2, 2)]
+  [InlineData(3, 16, 3)]
+  public async Task TestSilentCallersDoNotTakeTheWholeDoor(int most, int mostPerAddress, int places) {
+    using var cert = CreateSelfSignedCertificate();
+    using var server = new ServerConnection(0, "127.0.0.1", cert, maxPendingHandshakes: most, maxPendingHandshakesPerIp: mostPerAddress);
     _ = server.RunAsync();
-    await TestPolling.WaitForPortAsync(port, _timeout, $"Nothing started listening on port {port}");
-    return (server, port);
+    var callers = new List<TcpClient>();
+    async Task<Task> KnockAsync() {
+      var caller = new TcpClient();
+      callers.Add(caller);
+      await caller.ConnectAsync(IPAddress.Loopback, server.Port);
+      // It only ends when the server hangs up.
+      return caller.GetStream().ReadAsync(new byte[1]).AsTask().ContinueWith(_ => { }, TaskScheduler.Default);
+    }
+    var waiting = new List<Task>();
+    for (var i = 0; i < places; i++) waiting.Add(await KnockAsync());
+    await (await KnockAsync()).WaitAsync(_timeout);
+    waiting.ShouldAllBe(caller => !caller.IsCompleted, "The others are still at the door");
+
+    callers[0].Dispose();
+    var isIn = false;
+    await TestPolling.UntilAsync(async () => {
+      var next = await KnockAsync();
+      return isIn = await Task.WhenAny(next, Task.Delay(100)) != next;
+    }, _timeout, "Nobody takes the place that is free now");
+    isIn.ShouldBeTrue();
+    foreach (var caller in callers) caller.Dispose();
+  }
+
+  private static (ServerConnection Server, int Port) StartServer(X509Certificate2? cert = null) {
+    var server = new ServerConnection(0, "127.0.0.1", cert);
+    _ = server.RunAsync();
+    return (server, server.Port);
   }
 
   private static X509Certificate2 CreateSelfSignedCertificate() {

@@ -43,8 +43,7 @@ internal sealed partial class ActionCard : Control {
     // Clicks end here, and don't go on to the board.
     MouseFilter = MouseFilterEnum.Stop;
     CustomMinimumSize = new Vector2(width, HEIGHT);
-    AddChild(_body);
-    _body.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    this.Cover(_body);
 
     var card = _face = Ui.Button<Face>("", special ? "CardPrimaryButton" : "CardButton", played, tooltip: tooltip);
     card.Disabled = !_available;
@@ -52,8 +51,7 @@ internal sealed partial class ActionCard : Control {
     // Who is on the button is on the card, too.
     card.MouseFilter = MouseFilterEnum.Pass;
     card.WakesUpSlowly(() => WakesIn);
-    _body.AddChild(card);
-    card.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    _body.Cover(card);
 
     var art = new Panel { MouseFilter = MouseFilterEnum.Ignore, Position = new Vector2(FRAME, FRAME), Size = new Vector2(width - (FRAME * 2f), ART_HEIGHT) };
     art.AddThemeStyleboxOverride("panel", new CarvedBox { Face = ground, Cut = 9f, Bevel = 0f, Depth = 0f });

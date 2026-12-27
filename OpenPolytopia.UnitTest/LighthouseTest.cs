@@ -12,11 +12,8 @@ using static GameTestFixture;
 /// <summary>The lighthouses in the corners of the map: each of them has a tile, and nobody else has any business there.</summary>
 public class LighthouseTest {
   private static async Task<Grid> MapOf(MapType map, int seed, bool lighthouses = true) {
-    var grid = new Grid(16);
-    await new TerrainGeneration(grid, new CityManager(grid), BuildPieces().Tribes, [new Player(TribeType.Aquarion, 1), new Player(TribeType.Bardur, 2), new Player(TribeType.Elyrion, 3)], seed) {
-      MapType = map, Lighthouses = lighthouses
-    }.GenerateMapAsync();
-    return grid;
+    var players = Field.PlayersOf(TribeType.Aquarion, TribeType.Bardur, TribeType.Elyrion);
+    return Field.OfMap(map, 16, seed, players, lighthouses).Grid;
   }
 
   private static Vector2I[] CornersOf(Grid grid) {
@@ -48,13 +45,13 @@ public class LighthouseTest {
   [InlineData(MapType.Archipelago, 14, 16)]
   [InlineData(MapType.Continents, 11, 9)]
   [InlineData(MapType.Dryland, 11, 9)]
-  public async Task TestEverybodyStartsWithACity(MapType map, int size, int players) {
+  public void TestEverybodyStartsWithACity(MapType map, int size, int players) {
     var tribes = Enum.GetValues<TribeType>();
     // So many because a corner with land in it, where somebody would like to live, only comes up in the 23rd archipelago.
     for (var seed = 1; seed <= 24; seed++) {
-      var grid = new Grid((uint)size);
-      var cities = new CityManager(grid);
-      await new TerrainGeneration(grid, cities, BuildPieces().Tribes, [.. Enumerable.Range(1, players).Select(i => new Player(tribes[((i * 3) + seed) % tribes.Length], i))], seed) { MapType = map }.GenerateMapAsync();
+      var chosen = Enumerable.Range(1, players).Select(i => tribes[((i * 3) + seed) % tribes.Length]).ToArray();
+      var field = Field.OfMap(map, (uint)size, seed, chosen);
+      var (grid, cities) = (field.Grid, field.Cities);
       var corners = CornersOf(grid);
       for (var id = 1; id <= players; id++) {
         var (city, home) = (cities[(uint)id], grid.IndexToGridPosition(cities.GetIndex((uint)id)));

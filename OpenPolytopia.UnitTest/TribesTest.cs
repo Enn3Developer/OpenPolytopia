@@ -11,7 +11,6 @@ using static GameTestFixture;
 
 /// <summary>Every tribe begins as in the original game, see https://wiki.polytopia.com/wiki/tribes.</summary>
 public class TribesTest {
-  private static readonly GameData _data = GameData.LoadEmbedded();
 
   [Theory]
   [InlineData(TribeType.XinXi, "climbing", TroopType.Warrior, 7)]
@@ -31,9 +30,9 @@ public class TribesTest {
   [InlineData(TribeType.Polaris, "frostwork", TroopType.Mooni, 5)]
   [InlineData(TribeType.Cymanti, "farming", TroopType.Shaman, 5)]
   public void TestWhatEverybodyBeginsWith(TribeType type, string? tech, TroopType unit, int stars) {
-    var tribe = _data.Tribes[type].ShouldNotBeNull();
+    var tribe = Field.Data.Tribes[type].ShouldNotBeNull();
     (tribe.StartingUnit, tribe.StartingStars).ShouldBe((unit, stars));
-    var known = _data.TechTreeDefinition.CreateTechTree(tribe).ResearchedIds().ToList();
+    var known = Field.Data.TechTree.CreateTechTree(tribe).ResearchedIds().ToList();
     known.ShouldBe(tech == null ? [] : [tech]);
   }
 
@@ -43,7 +42,7 @@ public class TribesTest {
       Id = 1, MaxPlayers = 2, WorldSize = 11, Players = [new LobbyPlayerData { PlayerId = 1, Name = "Clara", Tribe = (uint)TribeType.Luxidoor }, new LobbyPlayerData { PlayerId = 2, Name = "Dario", Tribe = (uint)TribeType.Imperius }]
     };
     for (var seed = 1; seed <= 6; seed++) {
-      var game = (await new GameManager().CreateGameAsync(lobby, _data, seed)).Game;
+      var game = (await GameManager.LayAsync(lobby, Field.Data, seed)).Game;
       var (hers, his) = (CapitalOf(game, 1), CapitalOf(game, 2));
       (hers.Level, hers.Population, hers.PendingRewardLevel, hers.Forge, his.Level).ShouldBe((2, 0, 0, false, 1), "The gift of the second level is gone already");
       (game.Income(1), game.Income(2)).ShouldBe((3, 2));
@@ -63,9 +62,7 @@ public class TribesTest {
 
   [Fact]
   public void TestDiplomatsKnowWhereEverybodyLives() {
-    var pieces = BuildPieces(3);
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree, pieces.Players);
-    game.Start();
+    var game = NewStartedGame(3, explored: false);
     var (mine, theirs) = (game[1]!, CapitalPos(game, 2));
     bool Knows(Vector2I at) => mine.ExploredTiles.Contains(game.Grid.GridPositionToIndex(at));
     mine.MetPlayers.Add(2);
@@ -84,14 +81,11 @@ public class TribesTest {
 
   [Fact]
   public void TestDiplomatsAlsoHearOfTheLighthouse() {
-    var pieces = BuildPieces();
-    var corner = P(7, 0);
-    pieces.Cities.ModifyCity(pieces.CapitalIds[1], (ref CityData c) => c.Capital = false);
-    var id = pieces.Cities.RegisterCity(corner);
-    pieces.Grid.ModifyTile(corner, (ref Tile t) => (t.Kind, t.Modifier, t.Owner) = (TileKind.Village, (int)VillageTileModifier.City, 2));
-    pieces.Cities.ModifyCity(id, (ref CityData c) => (c.Capital, c.Owner, c.Level) = (true, 2, 1));
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree, [new Player(TribeType.Imperius, 1), new Player(TribeType.Bardur, 2)]);
-    game.Start();
+    var (field, corner) = (new Field(), P(7, 0));
+    field.City(P(1, 1), 1, isCapital: true);
+    field.City(P(6, 1), 2);
+    field.City(corner, 2, isCapital: true);
+    var game = field.Start(TribeType.Imperius, TribeType.Bardur);
     var (mine, people) = (game[1]!, PeopleOf(game));
     mine.MetPlayers.Add(2);
     Teach(game, 1, TechIds.STRATEGY, TechIds.DIPLOMACY);
@@ -133,5 +127,22 @@ public class TribesTest {
     Teach(game, 1, TechIds.HUNTING, TechIds.ARCHERY);
     game.Troops.SpawnTroop(spot, 1, 0, TroopType.Warrior);
     Combat.DefenseBonus(game, spot).ShouldBe(Combat.TERRAIN_BONUS);
+  }
+
+  [Fact]
+  public void TestSomeBeginWithAnotherUnit() {
+    foreach (var (t1, u1, t2, u2) in new[] {
+      (TribeType.Oumaji, TroopType.Rider, TribeType.Vengir, TroopType.Swordsman),
+      (TribeType.Hoodrick, TroopType.Archer, TribeType.Quetzali, TroopType.Defender),
+    }) {
+      var field = new Field(11);
+      var cap1 = P(2, 2);
+      var cap2 = P(8, 8);
+      field.City(cap1, 1, isCapital: true, biome: t1);
+      field.City(cap2, 2, isCapital: true, biome: t2);
+      var game = field.Start(t1, t2);
+      game.Troops[cap1].Type.ShouldBe(u1);
+      game.Troops[cap2].Type.ShouldBe(u2);
+    }
   }
 }

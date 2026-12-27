@@ -2,6 +2,7 @@ namespace OpenPolytopia;
 
 using System;
 using System.Globalization;
+using System.Linq;
 using Godot;
 using Updates;
 
@@ -9,10 +10,10 @@ using Updates;
 /// What is in the parcel, how much of it is still on its way, and the one button that makes sense now. Below that is what the
 /// player can choose about new versions in general: it's also the window that the settings open.
 /// </summary>
-internal sealed partial class ParcelWindow : Control {
+internal sealed partial class ParcelWindow : Dialog {
   private const float WIDTH = 580f, PICTURE = 132f;
 
-  private static readonly (Habit Habit, string Name)[] _habits = [(Habit.OnTheirOwn, "On their own"), (Habit.AskFirst, "Ask me first"), (Habit.Never, "Never")];
+  private static readonly (Habit Habit, string Name)[] _habits = [(Habit.OnTheirOwn, "Automatic"), (Habit.AskFirst, "Ask me first"), (Habit.Never, "Never")];
 
   private readonly Label _title = Ui.Text("", "OnWood"), _version = Ui.Text("", "Display"), _date = Ui.Text("", "Caption"), _line = Ui.Paragraph(""), _warning = Ui.Paragraph("");
   private readonly TextureRect _picture = Ui.Picture(PortraitStudio.Scene("delivery", Parcel.Pose, -26f), PICTURE, PICTURE);
@@ -20,16 +21,13 @@ internal sealed partial class ParcelWindow : Control {
   private readonly ProgressBar _progress = new() { ShowPercentage = false, CustomMinimumSize = new Vector2(0f, 14f), MouseFilter = MouseFilterEnum.Ignore };
   private readonly Button _deed, _later, _look, _count;
   private readonly OptionButton _habit;
-  private readonly Control _stage, _choices;
+  private readonly Control _choices;
   private Delivery? _shown;
   private string? _reason;
   /// <summary>Whether the new version is ready, but stays packed without a yes.</summary>
   private bool _canWait;
 
-  public bool Shown => _stage.Visible;
-
   public ParcelWindow() {
-    MouseFilter = MouseFilterEnum.Ignore;
     _deed = Ui.Button("", "PrimaryButton", Do);
     _later = Ui.Button("Later", "Button", () => {
       // "Next time" is a yes too.
@@ -37,15 +35,12 @@ internal sealed partial class ParcelWindow : Control {
       Close();
     });
     foreach (var button in (Button[])[_deed, _later]) button.CustomMinimumSize = new Vector2(150f, 50f);
-    _habit = new OptionButton { FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand, CustomMinimumSize = new Vector2(176f, 0f) };
-    foreach (var (habit, words) in _habits) _habit.AddItem(words, (int)habit);
-    _habit.TooltipText = "They unpack the next time you open the game";
-    _habit.ItemSelected += item => {
-      SoundManager.Instance?.PlayClick();
-      if (Postman.Instance is { } postman) postman.Habit = (Habit)_habit.GetItemId((int)item);
-    };
-    _look = Ui.Button("Look now", "QuietButton", () => Postman.Instance?.Look(), tooltip: "Check for updates");
-    _count = Ui.Button("Count the pieces", "QuietButton", () => Postman.Instance?.CountPieces(), tooltip: "Verify the files of the game");
+    _habit = Ui.Choice(_habits.Select(habit => (habit.Name, (int)habit.Habit)), habit => {
+      if (Postman.Instance is { } postman) postman.Habit = (Habit)habit;
+    }, 176f);
+    _habit.TooltipText = "Updates install next time you open the game";
+    _look = Ui.Button("Look now", "QuietButton", () => Postman.Instance?.Look(), tooltip: "Look for updates");
+    _count = Ui.Button("Check game files", "QuietButton", () => Postman.Instance?.CountPieces(), tooltip: "Make sure no file is damaged");
     _line.AddThemeFontSizeOverride("font_size", 17);
     _warning.AddThemeFontSizeOverride("font_size", 17);
     _version.AddThemeFontSizeOverride("font_size", 46);
@@ -53,16 +48,13 @@ internal sealed partial class ParcelWindow : Control {
 
     var name = Ui.Column(-6, _version, _date).Grow();
     name.Alignment = BoxContainer.AlignmentMode.Center;
-    _choices = Ui.Column(12, Ui.Rule(), Ui.Row(10, Ui.Text("New versions arrive", "Strong"), _habit, new Control().Grow(), _look, _count));
-    var window = Ui.Panel("Modal", Ui.Column(14,
-      Ui.NamePlate(_title, 56f, centered: true, room: 6f),
+    _choices = Ui.Column(12, Ui.Rule(), Ui.Row(10, Ui.Text("When updates arrive", "Strong"), _habit, new Control().Grow(), _look, _count));
+    Furnish(_title, 14,
       Ui.Row(18, name, Ui.Overhang(_picture, new Vector2(PICTURE, 78f), new Vector2(0f, -46f))),
       _headlines, _progress, _line, _warning,
-      Ui.Row(12, _deed, _later).Centered(), _choices));
-    window.CustomMinimumSize = new Vector2(WIDTH, 0f);
-    _stage = Ui.Stage(window, Close);
-    AddChild(_stage);
-    _stage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+      Ui.Row(12, _deed, _later).Centered(), _choices).CustomMinimumSize = new Vector2(WIDTH, 0f);
+    // Whoever has read that something didn't work doesn't have to read it again.
+    Closed += () => Postman.Instance?.Acknowledge();
   }
 
   public override void _EnterTree() {
@@ -70,22 +62,16 @@ internal sealed partial class ParcelWindow : Control {
   }
 
   public override void _ExitTree() {
+    base._ExitTree();
     if (Postman.Instance is { } postman) postman.Changed -= Read;
   }
 
   /// <param name="reason">Why it opens, if nobody has asked for it.</param>
   public void Open(string? reason = null) {
     _reason = reason;
-    _stage.Visible = true;
+    Appear();
     _shown = null;
     Read();
-  }
-
-  /// <summary>Whoever has read that something didn't work doesn't have to read it again.</summary>
-  public void Close() {
-    if (!Shown) return;
-    _stage.Visible = false;
-    Postman.Instance?.Acknowledge();
   }
 
   private void Do() {
@@ -115,9 +101,9 @@ internal sealed partial class ParcelWindow : Control {
     if (!Shown || Postman.Instance?.Delivery is not { } delivery || delivery == _shown) return;
     _shown = delivery;
     var (update, news) = (delivery.Update, delivery.HasParcel ? delivery.Update.News : null);
-    _title.Text = news == null ? "Updates" : update.Stage == Stage.Returned ? "Back to the sender" : "A parcel for you";
+    _title.Text = news == null ? "Updates" : update.Stage == Stage.Returned ? "Delivery failed" : "Update at the door";
     _version.Text = news?.Version ?? delivery.Version;
-    _date.Text = news == null ? "The version you have" : string.Create(CultureInfo.InvariantCulture, $"Sent on {news.Date:d MMMM}. You have {delivery.Version}");
+    _date.Text = news == null ? "Your current version" : string.Create(CultureInfo.InvariantCulture, $"Sent {news.Date:d MMMM}, you have {delivery.Version}");
     _picture.GetParent<Control>().Visible = news != null;
     Ui.Clear(_headlines);
     if (update.Stage != Stage.Returned) foreach (var line in news?.Headlines ?? []) _headlines.AddChild(Ui.Row(9, Ui.Token("star", 20f), Ui.Paragraph(line, "Strong").Sized(16)));
@@ -133,15 +119,9 @@ internal sealed partial class ParcelWindow : Control {
     (_deed.Visible, _deed.Text, _deed.Disabled) = (deed != ParcelDeed.None, text, false);
     _canWait = update.Stage == Stage.Ready && !delivery.IsWelcome;
     _later.Text = _canWait ? "Next time" : deed == ParcelDeed.None ? "Fine" : deed == ParcelDeed.TryAgain ? "Leave it" : "Later";
-    _habit.Select(_habit.GetItemIndex((int)delivery.Habit));
+    _habit.Choose((int)delivery.Habit);
     _choices.Visible = delivery.Obstacle is Obstacle.None;
     _look.Disabled = update.Stage is Stage.Looking or Stage.Counting or Stage.Trying || update is { Stage: Stage.Arriving, Trouble: Trouble.None };
     _count.Disabled = _look.Disabled;
-  }
-
-  public override void _Input(InputEvent @event) {
-    if (!Shown || @event is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape }) return;
-    Close();
-    GetViewport().SetInputAsHandled();
   }
 }

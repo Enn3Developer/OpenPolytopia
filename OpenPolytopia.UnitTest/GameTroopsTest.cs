@@ -152,11 +152,6 @@ public class GameTroopsTest {
     return (game, game.CityIdsOf(1).First());
   }
 
-  private static void NextRound(Game game) {
-    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
-    game.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
-  }
-
   [Fact]
   public void TestVoyageKeepsThePassengerAsItWas() {
     var (game, city) = SetupVoyage();
@@ -170,12 +165,12 @@ public class GameTroopsTest {
     var raft = game.Troops[port];
     (raft.Type, raft.Player, raft.City, raft.Veteran, raft.Hp, raft.Moved, raft.Attacked)
       .ShouldBe((TroopType.Raft, 1u, city, true, 18u, true, true));
-    (game.CarriedTypeAt(port), game.MaxHpAt(port)).ShouldBe((TroopType.Defender, 20u));
+    (game.GetTroopNote(port).Carried, game.MaxHpAt(port)).ShouldBe((TroopType.Defender, 20u));
 
     NextRound(game);
     game.MoveTroop(1, port, ocean).ShouldBe(GameActionResult.Unreachable);
     game.MoveTroop(1, port, water).ShouldBe(GameActionResult.Ok);
-    (game.CarriedTypeAt(port), game.CarriedTypeAt(water)).ShouldBe((null, TroopType.Defender));
+    (game.GetTroopNote(port).Carried, game.GetTroopNote(water).Carried).ShouldBe((null, TroopType.Defender));
 
     game.Players[0].TechTree.Research(TechIds.SAILING).ShouldBeTrue();
     NextRound(game);
@@ -185,7 +180,7 @@ public class GameTroopsTest {
     var landed = game.Troops[shore];
     (landed.Type, landed.Player, landed.City, landed.Veteran, landed.Hp, landed.Moved, landed.Attacked)
       .ShouldBe((TroopType.Defender, 1u, city, true, 18u, true, true));
-    game.CarriedTypeAt(shore).ShouldBeNull();
+    game.GetTroopNote(shore).Carried.ShouldBeNull();
   }
 
   [Fact]
@@ -197,7 +192,7 @@ public class GameTroopsTest {
              }) {
       game.Troops.SpawnTroop(P(3, 3), 1, city, passenger);
       game.MoveTroop(1, P(3, 3), P(4, 3)).ShouldBe(GameActionResult.Ok);
-      (game.Troops[P(4, 3)].Type, game.CarriedTypeAt(P(4, 3))).ShouldBe((ship, passenger));
+      (game.Troops[P(4, 3)].Type, game.GetTroopNote(P(4, 3)).Carried).ShouldBe((ship, passenger));
       NextRound(game);
       game.MoveTroop(1, P(4, 3), P(3, 3)).ShouldBe(GameActionResult.Ok);
       game.Troops[P(3, 3)].Type.ShouldBe(passenger);
@@ -224,7 +219,7 @@ public class GameTroopsTest {
 
     // Even right after boarding: a refit doesn't take a turn, and doesn't heal.
     game.PerformTileAction(1, port, TileActionKind.UpgradeScout).ShouldBe(GameActionResult.Ok);
-    (game.Troops[port].Type, game.Troops[port].Hp, game.CarriedTypeAt(port), game[1]!.Stars)
+    (game.Troops[port].Type, game.Troops[port].Hp, game.GetTroopNote(port).Carried, game[1]!.Stars)
       .ShouldBe((TroopType.Scout, 6u, TroopType.Warrior, 1));
     game.PerformTileAction(1, port, TileActionKind.UpgradeBomber).ShouldBe(GameActionResult.InvalidTroopType);
 
@@ -235,46 +230,11 @@ public class GameTroopsTest {
 
   [Fact]
   public void TestFogOfWarVisionRadiusPermanentExplorationAndFirstContact() {
-    const uint size = 12;
-    var grid = new Grid(size);
-    var (cities, troops, tribes, buildings) = (new CityManager(grid), new TroopManager(size), new TribeManager(), new BuildingManager());
-    troops.RegisterTroops(EmbeddedResources.LoadTroops().ShouldNotBeNull());
-    tribes.RegisterTribes(EmbeddedResources.LoadTribes().ShouldNotBeNull());
-    buildings.RegisterBuildings(EmbeddedResources.LoadBuildings().ShouldNotBeNull());
-    var techTree = TechTreeDefinition.FromSerializedData(EmbeddedResources.LoadTechTree().ShouldNotBeNull());
-
-    void RegisterCap(Vector2I pos, int owner) {
-      var id = cities.RegisterCity(pos);
-      grid.ModifyTile(pos, (ref Tile t) => {
-        t.Kind = TileKind.Village;
-        t.Modifier = (int)VillageTileModifier.City;
-        t.Owner = owner;
-        t.Biome = TribeType.Imperius;
-      });
-      cities.ModifyCity(id, (ref CityData c) => {
-        c.Capital = true;
-        c.Owner = owner;
-        c.Level = 1;
-      });
-      for (var dy = -1; dy <= 1; dy++) {
-        for (var dx = -1; dx <= 1; dx++) {
-          var n = pos + P(dx, dy);
-          if (n.X is >= 0 and < (int)size && n.Y is >= 0 and < (int)size) {
-            grid.ModifyTile(n, (ref Tile t) => {
-              if (t.Owner == 0 && t.Kind != TileKind.Village) {
-                t.Owner = owner;
-                t.City = (int)id;
-              }
-            });
-          }
-        }
-      }
-    }
-
-    RegisterCap(P(1, 1), 1);
-    RegisterCap(P(10, 10), 2);
-    var game = new Game(grid, cities, troops, tribes, buildings, techTree, [new Player(TribeType.Imperius, 1), new Player(TribeType.Imperius, 2)]);
-    game.Start();
+    var field = new Field(12);
+    var (grid, troops) = (field.Grid, field.Troops);
+    field.City(P(1, 1), 1, isCapital: true);
+    field.City(P(10, 10), 2, isCapital: true);
+    var game = field.Start(TribeType.Imperius, TribeType.Imperius);
 
     var p1 = game.Players[0];
     var p2 = game.Players[1];
@@ -369,9 +329,11 @@ public class GameTroopsTest {
 
   [Fact]
   public void TestForestMagicAllowsHuntingAnimals() {
-    var pieces = BuildPieces();
-    var elyrionTech = pieces.TechTree.Override([new TechOverride { Replaces = TechIds.HUNTING, Id = TechIds.FOREST_MAGIC }]);
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, elyrionTech, pieces.Players);
+    var field = Field.WithCapitals();
+    var magic = new TechOverride { Replaces = TechIds.HUNTING, Id = TechIds.FOREST_MAGIC };
+    var everybody = Field.Data with { TechTree = Field.Data.TechTree.Override([magic]) };
+    var board = new Board(field.Grid, field.Cities, field.Troops);
+    var game = new Game(board, everybody, Field.PlayersOf(TribeType.Imperius, TribeType.Imperius));
     game.Start();
 
     var cap = CapitalPos(game, 1);
@@ -460,7 +422,7 @@ public class GameTroopsTest {
     game.Troops.SpawnTroop(ruin, 1, 0, TroopType.Raft);
     game.PerformTileAction(1, ruin, TileActionKind.ExamineRuin, out var reward).ShouldBe(GameActionResult.Ok);
     var ship = game.Troops[ruin];
-    ((RuinReward)reward, ship.Type, ship.Veteran, ship.Hp, game.CarriedTypeAt(ruin))
+    ((RuinReward)reward, ship.Type, ship.Veteran, ship.Hp, game.GetTroopNote(ruin).Carried)
       .ShouldBe((RuinReward.Veteran, TroopType.Rammer, true, 15u, TroopType.Warrior));
     game.Troops[P(4, 4)].Type.ShouldBe(TroopType.Raft);
   }
@@ -550,16 +512,16 @@ public class GameTroopsTest {
     (charge.Result, charge.AttackerKilled, charge.DefenderKilled).ShouldBe((GameActionResult.Ok, true, false));
     (game.GetTroopNote(d).Kills, game[2]!.Kills, game[1]!.Kills).ShouldBe((1u, 1u, 0u));
 
-    game.ModifyTroopNote(d, (ref TroopNote note) => note.Kills = 5);
+    game.Board.ModifyTroopNote(d, (ref TroopNote note) => note.Kills = 5);
     game.EndTurn(1);
     game.PerformTileAction(2, d, TileActionKind.Promote).ShouldBe(GameActionResult.NothingToDo);
   }
 
   [Theory]
-  [InlineData(TileKind.Forest, "archery")]
+  [InlineData(TileKind.Forest, TechIds.ARCHERY)]
   [InlineData(TileKind.Mountain, TechIds.CLIMBING)]
-  [InlineData(TileKind.Water, "aquatism")]
-  [InlineData(TileKind.Ocean, "aquatism")]
+  [InlineData(TileKind.Water, TechIds.AQUATISM)]
+  [InlineData(TileKind.Ocean, TechIds.AQUATISM)]
   public void TestTerrainDefenseBonuses(TileKind tileKind, string techId) {
     var (noTechGame, a1, d1) = SetupDuel(TroopType.Warrior, TroopType.Swordsman, defTile: tileKind);
     var withoutTech = noTechGame.Attack(1, a1, d1);
@@ -575,10 +537,7 @@ public class GameTroopsTest {
 
   [Fact]
   public void TestElyrionDragonTamingOverrideAllowsTrainingKnight() {
-    var pieces = BuildPieces();
-    var players = new Player[] { new(TribeType.Elyrion, 1), new(TribeType.Imperius, 2) };
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree, players);
-    game.Start();
+    var game = Field.WithCapitals().Start(TribeType.Elyrion, TribeType.Imperius);
 
     var cap = CapitalPos(game, 1);
     game.MoveTroop(1, cap, cap + P(1, 0)).ShouldBe(GameActionResult.Ok);

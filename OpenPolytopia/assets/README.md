@@ -53,11 +53,13 @@ A few things to keep, so that a piece still looks like part of the set:
   from `_1` to `_5`. The game takes the one for the level, or the largest there is. The sails of a mill hang from `socket_sails`, and
   `socket_sails_2` if it has a small one, too.
 - While something is built, `fx/scaffold_pole`, `scaffold_plank`, `scaffold_ladder` and `fx/mallet` go up around it, whatever it is
-  (`src/Game/BoardRenderer.Works.cs`): a new building needs nothing for it.
+  (`src/Board/BoardRenderer.Works.cs`): a new building needs nothing for it.
 - A lighthouse is `buildings/lighthouse_foot`, a `lighthouse_floor` for everybody who has found it, in their color, and `lighthouse_top`: each
   stands on the `socket_next` of the one below. At night `fx/lighthouse_beam` turns around `socket_beam`.
 - Roads are `terrain/way_*`: the middle of a tile, and an arm for every neighbor that has one, from the middle towards +Z. The ones called
-  `_paved` are for where goods travel. Their edges have the color of the ground.
+  `_paved` are for where goods travel. Their edges have the color of the ground. They are up to 0.015 high and go through below whatever
+  stands there, so no building has a ground lower than 0.024: it gets smaller when a piece stands next to it. `--check` lays all of them below
+  every building, and says when one comes out of its floor.
 - `terrain/ice_floe_1` to `_5` are the sheet of `terrain/ice`, broken: together, at the same place, they look exactly like it. `socket_heart`
   is where each of them tips over.
 - What a unit stands on is painted with swatches 5 to 8 of the last row of the palette: walnut, unless the player has chosen something else.
@@ -96,14 +98,14 @@ A board of 30×30 has thousands of pieces on it. What keeps them cheap:
 
 ## Things on the table
 
-What lies around the board is put there by `src/Game/TableTop.cs`, always at the same distance from the tray, and the days
-of the year are in `src/Game/Occasion.cs`: the winter holidays (8 December to 6 January, with one more present every four
+What lies around the board is put there by `src/Table/TableTop.cs`, always at the same distance from the tray, and the days
+of the year are in `src/Table/Occasion.cs`: the winter holidays (8 December to 6 January, with one more present every four
 days), New Year on top of them, Halloween (24 October to 2 November) and spring (20 March to 30 April). A test looks for
 things that end up in the same place, in the tray, or between the player and the board, on boards of any size.
 
-- What the player has chosen (`src/Game/TableLook.cs`: the drink, the plant and the cat) can change while everybody is watching: only that
+- What the player has chosen (`src/Table/TableLook.cs`: the drink, the plant and the cat) can change while everybody is watching: only that
   is put down again, from above. A new drink needs a model, with a `socket_steam` if it's hot, a line in `Drink` and one in
-  `src/Game/OwnThings.cs`.
+  `src/Table/OwnThings.cs`.
 - The cat is in four parts, because it breathes, lifts its head (`table/cat_head_awake`) and moves its tail (`socket_head`, `socket_tail`). It is
   the only thing that never stops, and it only takes a transform or two. Its coat is all made of `Tint`.
 - The gramophone turns its `table/record` as long as there is music, and whoever touches it gets to the shelf with all of them.
@@ -117,14 +119,14 @@ things that end up in the same place, in the tray, or between the player and the
   the lantern or the fir.
 
 In a match all of it can be touched, and does what one expects. A thing works out its whole movement when it's touched, one
-step after the other, and costs nothing before and after it (`src/Game/TableThing.cs`). Whatever does nothing special is a
+step after the other, and costs nothing before and after it (`src/Table/TableThing.cs`). Whatever does nothing special is a
 `Trinket`: it rocks, hops, rattles or spins. Tests touch everything on every kind of day: nothing can go through the table,
 forget to stop, or take a click that was for the board.
 
 The cloth is drawn by `shaders/table.gdshader`. Its colors are in `TableLook.CLOTHS`; what is woven into it is a function of the shader, in the
 same order as `Weave`. All-over patterns lie straight for whoever sits at the table, not for the board, so that nobody takes them for tiles.
 
-The cards say one of the lines in `src/Game/Sayings.cs`. Half of them are good advice, and `SayingsTest` wants a proof for each,
+The cards say one of the lines in `src/Words/Sayings.cs`. Half of them are good advice, and `SayingsTest` wants a proof for each,
 with the real rules.
 
 ## Crests
@@ -144,7 +146,7 @@ something on the back too.
 
 - `strap_a`, `strap_b` and `strap_c` are one unit of ribbon, from the origin down: the game makes them as long as it takes. `tip_*` is
   where a ribbon ends, around the ring, and `bar` what holds a short one on its `peg`. They are painted with the last row of the
-  palette, and `src/MedalCatalog.cs` says in which color.
+  palette, and `src/Words/MedalCatalog.cs` says in which color.
 - `shelf` is a slice of the board one unit wide, which gets as wide as there is room for. `shelf_end` is its right end: the left one is
   the same in a mirror.
 - `pin` marks the tribes one has won with.
@@ -170,7 +172,7 @@ What is in a box is the oldest story that the tribe tells about itself, and it h
 
 A test measures all of that, how far they reach and how many triangles they have, and says which one is wrong.
 
-They walk in ways of their own, from geese to clockwork: `src/Game/Gait.cs`. The names and the words on the leaflets are in
+They walk in ways of their own, from geese to clockwork: `src/Board/Gait.cs`. The names and the words on the leaflets are in
 `src/Workbench/EditionCatalog.cs`, and `src/Workbench/BoxStage.cs` opens the box: `table/box_floor`, the front and three sides on their hinges, the
 lid with the usual head on it, and a lock whose `shackle` jumps open when `medals/key` turns.
 
@@ -179,7 +181,7 @@ They were carved by `tools/ModelForge`, one file for each tribe in `Models/Speci
 ## How a player goes
 
 The pieces of who is out of the match fall over like the king of who gives up, and the ones of who has won hop for joy under a
-handful of confetti (`src/Game/LastAct.cs`). A piece that falls only knows its stand and its head (`Silhouette`), which is
+handful of confetti (`src/Board/LastAct.cs`). A piece that falls only knows its stand and its head (`Silhouette`), which is
 enough to lay it on its side: a test does it with every unit and the points of its real model, so a new one that would hang in
 the air makes itself heard.
 
@@ -249,8 +251,8 @@ All of them stand on the shelf next to the gramophone: a click plays one right n
 unless somebody asks for them.
 
 To change one, put another file in its place, under the same name: `.ogg` or `.wav`, the first one wins. To add one, or to call it
-something else, write it into `src/Game/Records.cs`; when it's played is up to the list at the top of `src/Game/MusicPlayer.cs`, or to the
-one in `src/Game/Playlist.cs` if it belongs to some hours or to some days. The title is also saved inside the file: it is the *title* tag,
+something else, write it into `src/Sound/Records.cs`; when it's played is up to the list at the top of `src/Sound/MusicPlayer.cs`, or to the
+one in `src/Sound/Playlist.cs` if it belongs to some hours or to some days. The title is also saved inside the file: it is the *title* tag,
 which any audio editor can write, and `PlaylistTest` says when the two don't agree.
 
 Opening the Box and Splinters go on until something else is played: they have a loop saved in the file, the way most
@@ -277,7 +279,7 @@ place, under the same name: mono, as short as possible, and without silence at t
 isn't right.
 
 - What is heard often was recorded more than once (`click_1`, `click_2`…): the game picks a take, never the same one twice in a row,
-  and plays it a little higher or lower than it is. How many there are is written in `TakesOf`, in `src/Game/SoundManager.cs`.
+  and plays it a little higher or lower than it is. How many there are is written in `TakesOf`, in `src/Sound/SoundManager.cs`.
 - Animations knock by themselves when something bounces, with `PlayKnock` and a strength. That's why a single knock hardly
   bounces: its echoes would never be on time.
 - `move`, `attack`, `kill`, `train`, `card` and `page` follow what is seen: a hop lands after 0.14 seconds, a blow after 0.09, a page
@@ -307,3 +309,18 @@ dotnet run --project tools/ModelForge -- --force --only units/rider  # writes th
 
 `--force` also rewrites the palette, the grain and the font, and with no `--only` **every** model: whatever was
 changed by hand would be lost.
+
+### Is anything wrong with a model?
+
+```bash
+dotnet run --project tools/ModelForge -c Release -- --check                     # all of them, in a few seconds
+dotnet run --project tools/ModelForge -c Release -- --check --only units/rider  # just the Rider
+```
+
+`--check` writes nothing. It reads the files as they are, also those that come out of Blender, turns every model around like somebody at
+the table does, and tells what one can see from there: a hole, or a face that looks the wrong way; two paints in the same plane, which
+flicker as soon as the camera moves; a part that touches nothing, or doesn't reach the ground; a spear that comes out below its stand. It
+also finds what one would only see in the game: a color between two colors of the palette, a normal that makes a face black, a seam that the
+wind opens, a gap in the line of ink around a piece. CI does the same, and doesn't let a broken model in.
+
+What looks wrong and is meant to be like that is in `tools/ModelForge/Check/Pardon.cs`, one line for each, with its reason.

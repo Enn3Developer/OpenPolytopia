@@ -17,13 +17,7 @@ public class OldMatchesTest {
   /// <summary>What a server has written down about a match.</summary>
   private static JsonNode Save(Game game) => JsonSerializer.SerializeToNode(game.ToSnapshot())!;
 
-  private static Game Reopen(JsonNode saved) {
-    var copy = saved.Deserialize<GameSnapshot>()!;
-    var pieces = BuildPieces();
-    var troops = new TroopManager((uint)copy.GridSize);
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
-    return Game.Restore(copy, troops, pieces.Tribes, pieces.Buildings, pieces.TechTree);
-  }
+  private static Game Reopen(JsonNode saved) => Field.Reopen(saved.Deserialize<GameSnapshot>()!);
 
   /// <summary>A match as an older version would have written it down: with its technologies, and with its own numbers on the tiles.</summary>
   private static JsonNode Before(Game game, IEnumerable<string>? techs = null, params (Vector2I At, int Building, int Modifier)[] tiles) {
@@ -66,7 +60,7 @@ public class OldMatchesTest {
     var (capital, sea) = (CapitalPos(game, 2), P(5, 1));
     game.Grid.ModifyTile(sea, (ref Tile t) => t.Kind = TileKind.Water);
     game.Troops.DeleteTroop(capital);
-    game.SetOverlay(capital, TileOverlay.Flooded);
+    game.Board.SetOverlay(capital, TileOverlay.Flooded);
     game.Troops.SpawnTroop(sea, 1, 0, TroopType.Raft);
     var restored = Reopen(Before(game));
     restored.GetOverlay(capital).ShouldBe(TileOverlay.None);
@@ -105,7 +99,7 @@ public class OldMatchesTest {
     var game = NewDuel(TribeType.Cymanti);
     var (algae, clathrus, mycelium, fungi) = (P(2, 1), P(2, 0), P(1, 2), P(2, 2));
     foreach (var water in new[] { algae, clathrus }) game.Grid.ModifyTile(water, (ref Tile t) => t.Kind = TileKind.Water);
-    game.SetOverlay(algae, TileOverlay.Algae);
+    game.Board.SetOverlay(algae, TileOverlay.Algae);
     game[1]!.Stars = 7;
     for (var round = 0; round < 2; round++) {
       game.EndTurn(1);
@@ -156,7 +150,7 @@ public class OldMatchesTest {
     restored.Grid[P(4, 4)].Owner.ShouldBe(0);
 
     // It only happens once: ice that somebody breaks later stays broken, however often the server starts again.
-    restored.SetOverlay(pond, TileOverlay.None);
+    restored.Board.SetOverlay(pond, TileOverlay.None);
     Reopen(Save(restored)).GetOverlay(pond).ShouldBe(TileOverlay.None);
   }
 
@@ -175,7 +169,7 @@ public class OldMatchesTest {
   public void TestTheWaterRunsOffTheMountains() {
     var game = NewDuel(TribeType.Aquarion);
     game.Grid.ModifyTile(P(0, 0), (ref Tile t) => t.Kind = TileKind.Mountain);
-    foreach (var at in new[] { P(0, 0), P(0, 1) }) game.SetOverlay(at, TileOverlay.Flooded);
+    foreach (var at in new[] { P(0, 0), P(0, 1) }) game.Board.SetOverlay(at, TileOverlay.Flooded);
     var restored = Reopen(Before(game));
     (restored.GetOverlay(P(0, 0)), restored.GetOverlay(P(0, 1))).ShouldBe((TileOverlay.None, TileOverlay.Flooded));
     // The land that was dry in the old match doesn't go under just because somebody opens it.

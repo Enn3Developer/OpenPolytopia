@@ -3,18 +3,15 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
-using Common.Gameplay;
-using Common.Network.Packets;
 using Godot;
 using Shouldly;
+using static Nodes;
 
 /// <summary>Opening the rulebook from every screen, finding the way around in it, and going back to what one was doing.</summary>
 public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
   private const uint ACCOUNT = 101;
   private const float STEP = 0.05f;
 
@@ -28,7 +25,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     _before = (PortraitStudio.Closed, Leaf.Exposure);
     (PortraitStudio.Closed, Leaf.Exposure) = (true, 0);
     // Somebody may have read something already.
-    typeof(Rulebook).GetField("_place", ANY)!.SetValue(Shelf, 0);
+    Shelf.Place = 0;
   }
 
   [CleanupAll]
@@ -40,7 +37,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
   // Every screen ----------------------------------------------------------------------------------------------------------
 
   [Test, Timeout(40_000)]
-  public async Task TestFirstScreenGoesOnWhereItWas() => await WithScene("res://src/Game.tscn", async screen => {
+  public async Task TestFirstScreenGoesOnWhereItWas() => await WithScene(Scenes.START, async screen => {
     All<Button>(screen).ShouldContain(button => button.Text == "Rulebook");
     // On a computer where somebody plays there are the profiles first.
     if (!screen.GetNode<Control>("%FormView").Visible) screen.GetNode<Button>("%NewProfileButton").EmitSignal(BaseButton.SignalName.Pressed);
@@ -74,7 +71,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
   });
 
   [Test, Timeout(40_000)]
-  public async Task TestLobbyKeepsItsWindows() => await WithScene("res://src/Lobby.tscn", async screen => {
+  public async Task TestLobbyKeepsItsWindows() => await WithScene(Scenes.LOBBY, async screen => {
     // Whoever has played before may find a newspaper on the table, and it wants to be read first.
     All<Gazette>(screen).ForEach(paper => paper.Close());
     var settings = All<SettingsWindow>(screen).Single();
@@ -104,8 +101,8 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
 
   [Test, Timeout(40_000)]
   public async Task TestMatchGoesOnBehindIt() => await WithMatch(async (game, hud) => {
-    void Select(Vector2I tile) => typeof(PolyGame).GetMethod("SelectTile", ANY)!.Invoke(game, [tile, false]);
-    Vector2I? Selected() => (Vector2I?)typeof(PolyGame).GetField("_selectedTile", ANY)!.GetValue(game);
+    void Select(Vector2I tile) => game.Select(tile);
+    Vector2I? Selected() => game.Selection.Tile;
     var tree = All<TechTreeOverlay>(hud).Single();
 
     Select(FirstStepsTest.Capital);
@@ -142,12 +139,12 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
   public void TestEveryTileHasItsPage() {
     var state = FirstStepsTest.Seen(FirstStepsTest.NewMatch());
     var capital = FirstStepsTest.Capital;
-    GameHud.SubjectAt(state, capital, ground: false).ShouldBe("unit/Warrior");
-    GameHud.SubjectAt(state, capital, ground: true).ShouldBe("land/City");
-    GameHud.SubjectAt(state, FirstStepsTest.Village, ground: false).ShouldBe("land/Village");
-    GameHud.SubjectAt(state, FirstStepsTest.Fruit, ground: false).ShouldBe("land/Fruit");
-    GameHud.SubjectAt(state, capital + Vector2I.One, ground: false).ShouldBe("land/Field");
-    GameHud.SubjectAt(state, new Vector2I(9, 9), ground: false).ShouldBe("land/Fog");
+    TileWords.SubjectAt(state, capital, ground: false).ShouldBe("unit/Warrior");
+    TileWords.SubjectAt(state, capital, ground: true).ShouldBe("land/City");
+    TileWords.SubjectAt(state, FirstStepsTest.Village, ground: false).ShouldBe("land/Village");
+    TileWords.SubjectAt(state, FirstStepsTest.Fruit, ground: false).ShouldBe("land/Fruit");
+    TileWords.SubjectAt(state, capital + Vector2I.One, ground: false).ShouldBe("land/Field");
+    TileWords.SubjectAt(state, new Vector2I(9, 9), ground: false).ShouldBe("land/Fog");
     foreach (var kind in Enum.GetValues<TileKind>()) Enum.TryParse<Land>(kind.ToString(), out _).ShouldBeTrue($"{kind} has no page");
   }
 
@@ -187,11 +184,10 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     Shelf.Open();
     await Frames(1);
     var window = Shelf.Window!;
-    var result = typeof(RulebookWindow).GetMethod("Result", ANY)!;
-    var column = Ui.Column(0, [.. Almanac.Shared.Entries.Select(entry => (Control)result.Invoke(window, [entry])!)]);
+    var column = Ui.Column(0, [.. Almanac.Shared.Entries.Select(entry => window.Result(entry))]);
     var empty = Ui.Panel("", new Control());
     foreach (var part in (Control[])[column, empty]) window.AddChild(part);
-    var most = (float)typeof(RulebookWindow).GetField("RESULTS_WIDTH", ANY)!.GetRawConstantValue()! - empty.GetCombinedMinimumSize().X;
+    var most = RulebookWindow.RESULTS_WIDTH - empty.GetCombinedMinimumSize().X;
     foreach (var row in column.GetChildren().Cast<Button>()) ((Control)row.GetChild(0)).GetCombinedMinimumSize().X.ShouldBeLessThanOrEqualTo(most, All<Label>(row).First().Text);
   }
 
@@ -233,12 +229,12 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     window.Follow("tribe/Bardur");
     book.SheetsInTheAir.ShouldBeInRange(2, 3);
     Settle();
-    Tabs(book, "_leftSide").ShouldBe(Enum.GetValues<Chapter>().Select(chapter => chapter.TabOf()));
-    Tabs(book, "_rightSide").ShouldBeEmpty();
+    Tabs(book.Sides.Left).ShouldBe(Enum.GetValues<Chapter>().Select(chapter => chapter.TabOf()));
+    Tabs(book.Sides.Right).ShouldBeEmpty();
     Press(Key.Home);
     Settle();
     window.Place.ShouldBe(0);
-    Tabs(book, "_leftSide").ShouldBeEmpty();
+    Tabs(book.Sides.Left).ShouldBeEmpty();
     Press(Key.Left);
     window.Place.ShouldBe(0, "There is nothing before the first page");
 
@@ -297,7 +293,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestTheBookFitsTheSmallestWindow() {
     var smallest = new Vector2(ProjectSettings.GetSetting("display/window/size/viewport_width").AsSingle(), ProjectSettings.GetSetting("display/window/size/viewport_height").AsSingle());
-    var top = (float)typeof(RulebookWindow).GetField("TOP", ANY)!.GetRawConstantValue()!;
+    const float top = RulebookWindow.TOP;
     (OpenBook.Extent.X <= smallest.X && top + OpenBook.Extent.Y <= smallest.Y).ShouldBeTrue($"{OpenBook.Extent} below {top} don't fit in {smallest}");
   }
 
@@ -340,18 +336,18 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     Rulebook.Tell("Nobody is reading: nothing happens");
     Shelf.Open();
     await Frames(1);
-    Rulebook.Tell("It's your turn");
-    All<Label>(Shelf.Window!).ShouldContain(label => label.Text == "It's your turn" && label.IsVisibleInTree());
+    Rulebook.Tell("Your turn!");
+    All<Label>(Shelf.Window!).ShouldContain(label => label.Text == "Your turn!" && label.IsVisibleInTree());
     Rulebook.Tell("");
-    All<Label>(Shelf.Window!).ShouldNotContain(label => label.Text == "It's your turn");
+    All<Label>(Shelf.Window!).ShouldNotContain(label => label.Text == "Your turn!");
   }
 
   // Pieces -------------------------------------------------------------------------------------------------------------------------
 
-  private static (int, int) Shown(OpenBook book) => ((int, int))typeof(OpenBook).GetField("_shown", ANY)!.GetValue(book)!;
+  private static (int, int) Shown(OpenBook book) => book.Shown;
 
-  private static List<string> Tabs(OpenBook book, string side) =>
-    [.. ((Node)typeof(OpenBook).GetField(side, ANY)!.GetValue(book)!).GetChildren().Where(child => child is Button && !child.IsQueuedForDeletion()).Select(tab => All<Label>(tab).Single().Text)];
+  private static List<string> Tabs(Control side) =>
+    [.. side.GetChildren().Where(child => child is Button && !child.IsQueuedForDeletion()).Select(tab => All<Label>(tab).Single().Text)];
 
   private void Press(Key key, char letter = '\0') {
     foreach (var down in (bool[])[true, false]) TestScene.GetViewport().PushInput(new InputEventKey { Keycode = key, PhysicalKeycode = key, Unicode = down ? letter : 0, Pressed = down }, true);
@@ -388,7 +384,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     hud.ToggleMenu();
     await Frames(2);
     var row = All<Button>(hud).Single(button => button.IsVisibleInTree() && button.Text == WorkbenchWindow.INVITATION);
-    var (menu, end) = ((Control)typeof(GameHud).GetField("_menuPanel", ANY)!.GetValue(hud)!, (Control)typeof(GameHud).GetField("_endTurnButton", ANY)!.GetValue(hud)!);
+    var (menu, end) = (hud.Menu, hud.Turn.Token);
     menu.GetGlobalRect().Intersects(end.GetGlobalRect()).ShouldBeFalse($"{menu.GetGlobalRect()} is above {end.GetGlobalRect()}");
     hud.IsModalOpen.ShouldBeFalse();
     row.EmitSignal(BaseButton.SignalName.Pressed);
@@ -398,34 +394,21 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     await Frames(1);
   });
 
-  private async Task WithMatch(Func<PolyGame, GameHud, Task> test) {
+  private async Task WithMatch(Func<MatchScreen, GameHud, Task> test) {
     var host = new Node3D();
     TestScene.AddChild(host);
+    using var fresh = new FreshStart();
     host.AddChild(new NetworkNode { AutoConnect = false });
-    var (active, account) = (typeof(NetworkNode).GetField("_activeGameState", ANY)!, typeof(NetworkNode).GetField("_accountId", ANY)!);
     try {
-      active.SetValue(null, FirstStepsTest.PacketOf(FirstStepsTest.NewMatch()));
-      account.SetValue(null, ACCOUNT);
-      var game = new PolyGame();
+      fresh.SitDown(ACCOUNT, FirstStepsTest.PacketOf(FirstStepsTest.NewMatch()));
+      var game = new MatchScreen();
       host.AddChild(game);
       await test(game, All<GameHud>(game).Single());
     }
     finally {
       Shelf.Close();
-      active.SetValue(null, null);
-      account.SetValue(null, 0u);
       host.QueueFree();
       await Frames(1);
     }
-  }
-
-  private static List<T> All<T>(Node root) where T : Node {
-    var found = new List<T>();
-    void Look(Node node) {
-      if (node is T match && !node.IsQueuedForDeletion()) found.Add(match);
-      foreach (var child in node.GetChildren()) Look(child);
-    }
-    Look(root);
-    return found;
   }
 }

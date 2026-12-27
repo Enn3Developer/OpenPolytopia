@@ -59,7 +59,7 @@ public class SavedRowsTest {
     _rows.Remove(3);
     _rows.TryAdd(4, new Box("new"));
 
-    _rows.Undo(row => new Box(row));
+    _rows.Undo((_, row) => new Box(row));
     _rows.Values.Select(box => box.Content).ShouldBe(["box 1", "box 2", "box 3"], ignoreOrder: true);
     _rows[1].ShouldBeSameAs(untouched);
     Save().ShouldBeEmpty();
@@ -71,11 +71,32 @@ public class SavedRowsTest {
     _rows.Look(99).ShouldBeNull();
     Save();
     _written.ShouldBe(0);
-    _rows.Undo(row => new Box(row));
+    _rows.Undo((_, row) => new Box(row));
     _rows.Look(2).ShouldBeSameAs(box);
     _ = _rows[2];
-    _rows.Undo(row => new Box(row));
+    _rows.Undo((_, row) => new Box(row));
     _rows.Look(2).ShouldNotBeSameAs(box);
+  }
+
+  /// <summary>While many are busy, each with one of them, everybody only answers for their own.</summary>
+  [Fact]
+  public void TestOneCanBeSavedOrPutBackWithoutTheOthers() {
+    _rows.RowOf(1).ShouldBe("box 1");
+    _rows.RowOf(99).ShouldBeNull();
+    _rows.Look(1)!.Content = "changed";
+    _rows.Commit(1, "changed");
+    _rows.RowOf(1).ShouldBe("changed");
+
+    var untouched = _rows.Look(3);
+    _rows.Look(2)!.Content = "a mistake";
+    _rows.Undo(2, (_, row) => new Box(row))!.Content.ShouldBe("box 2");
+    _rows.Look(2)!.Content.ShouldBe("box 2");
+    _rows.Look(3).ShouldBeSameAs(untouched);
+    _rows.Undo(99, (_, row) => new Box(row)).ShouldBeNull();
+
+    _rows.Commit(3, null);
+    (_rows.Look(3), _rows.RowOf(3), _rows.Contains(3)).ShouldBe((null, null, false), "It's over");
+    Save().ShouldBeEmpty();
   }
 
   [Fact]

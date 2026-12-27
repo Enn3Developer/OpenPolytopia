@@ -3,17 +3,10 @@
 set -euo pipefail
 umask 027
 
-readonly SERVICE_NAME="openpolytopia.service"
-readonly SERVICE_USER="openpolytopia"
-readonly SERVICE_GROUP="openpolytopia"
-readonly INSTALL_ROOT="/opt/openpolytopia"
-readonly RELEASES_DIR="${INSTALL_ROOT}/releases"
-readonly CURRENT_LINK="${INSTALL_ROOT}/current"
-readonly DATA_DIR="/var/lib/openpolytopia"
-readonly DB_PATH="${DATA_DIR}/openpolytopia.db"
-readonly BACKUP_DIR="${DATA_DIR}/backups"
-readonly ENV_FILE="/etc/openpolytopia/env"
-readonly DEFAULT_PORT="6969"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+[[ -f "${SCRIPT_DIR}/common.sh" ]] || { echo "common.sh has to be next to $0" >&2; exit 1; }
+# shellcheck source=deploy/common.sh
+source "${SCRIPT_DIR}/common.sh"
 
 ACTION="rollback"
 TARGET_RELEASE=""
@@ -36,49 +29,6 @@ Options:
   --yes                   Skip interactive confirmation prompt
   -h, --help              Show this help message and exit
 EOF
-}
-
-log() {
-  printf '[openpolytopia-rollback] %s\n' "$*"
-}
-
-warn() {
-  printf '[openpolytopia-rollback] WARNING: %s\n' "$*" >&2
-}
-
-die() {
-  printf '[openpolytopia-rollback] ERROR: %s\n' "$*" >&2
-  exit 1
-}
-
-read_env_value() {
-  local file="$1"
-  local key="$2"
-  local line value
-  [[ -f "${file}" ]] || return 1
-  line="$(grep -E "^${key}=" "${file}" | tail -n 1 || true)"
-  [[ -n "${line}" ]] || return 1
-  value="${line#*=}"
-  if [[ "${value}" == \"*\" && "${value}" == *\" ]]; then
-    value="${value#\"}"
-    value="${value%\"}"
-  elif [[ "${value}" == \'*\' && "${value}" == *\' ]]; then
-    value="${value#\'}"
-    value="${value%\'}"
-  fi
-  printf '%s' "${value}"
-}
-
-selinux_enabled() {
-  if command -v selinuxenabled >/dev/null 2>&1; then
-    selinuxenabled
-    return $?
-  fi
-  if command -v getenforce >/dev/null 2>&1; then
-    [[ "$(getenforce)" != "Disabled" ]]
-    return $?
-  fi
-  return 1
 }
 
 parse_args() {
@@ -276,43 +226,8 @@ restore_database() {
   fi
 }
 
-verify_service() {
-  local port attempt listening=false
-  port="$(read_env_value "${ENV_FILE}" "OPENPOLYTOPIA_PORT" || true)"
-  [[ -n "${port}" ]] || port="${DEFAULT_PORT}"
-
-  for (( attempt = 1; attempt <= 10; attempt++ )); do
-    if systemctl is-active --quiet "${SERVICE_NAME}"; then
-      if command -v ss >/dev/null 2>&1; then
-        if grep -Eq ":${port}$" < <(ss -ltnH | awk '{print $4}'); then
-          listening=true
-          break
-        fi
-      else
-        listening=true
-        break
-      fi
-    fi
-    sleep 1
-  done
-
-  if ! systemctl is-active --quiet "${SERVICE_NAME}"; then
-    warn "${SERVICE_NAME} failed to start after rollback. Recent logs:"
-    journalctl -u "${SERVICE_NAME}" -n 50 --no-pager >&2 || true
-    exit 1
-  fi
-
-  if [[ "${listening}" != "true" ]]; then
-    warn "${SERVICE_NAME} is active, but TCP port ${port} is not listening yet. Recent logs:"
-    journalctl -u "${SERVICE_NAME}" -n 50 --no-pager >&2 || true
-    exit 1
-  fi
-
-  log "Verified ${SERVICE_NAME} is active and listening on port ${port}."
-}
-
 main() {
-  local current_real="" target_dir backup_file reply
+  local current_real="" target_dir backup_file reply port
 
   parse_args "$@"
   [[ "${EUID}" -eq 0 ]] || die "This script must be run as root."
@@ -365,7 +280,8 @@ main() {
 
   log "Starting ${SERVICE_NAME}"
   systemctl start "${SERVICE_NAME}"
-  verify_service
+  port="$(read_env_value "${ENV_FILE}" "OPENPOLYTOPIA_PORT" || true)"
+  wait_for_service "${port:-${DEFAULT_PORT}}" || die "${SERVICE_NAME} doesn't work with ${target_dir} either."
 
   log "Rollback complete: active release is ${target_dir}"
 }

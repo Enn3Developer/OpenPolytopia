@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Chickensoft.GoDotTest;
 using Common;
 using Common.Gameplay;
@@ -15,15 +14,13 @@ using Shouldly;
 public class LastActTest(Node testScene) : TestClass(testScene) {
   private const uint SIZE = 11, ME = 1, ENEMY = 2, OTHER = 3;
   private const float FRAME = 1f / 30f;
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
   private static readonly Vector2I _home = new(2, 2), _enemyHome = new(8, 8);
   private static readonly Vector2I[] _mine = [new(2, 3), new(3, 5), new(6, 2)], _theirs = [new(8, 7), new(7, 5), new(4, 8), new(9, 3)];
 
   private readonly ModelLibrary _models = new();
 
   private static GameStatePacket Match(uint cities = 3) {
-    var (grid, troops, cells) = (new Grid(SIZE), new TroopManager(SIZE), (int)(SIZE * SIZE));
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
+    var (grid, troops, cells) = (new Grid(SIZE), new TroopManager(SIZE, GameData.Current.Troops), (int)(SIZE * SIZE));
     for (var i = 0u; i < cells; i++) grid[i] = new Tile(TileKind.Field);
     foreach (var (at, player) in ((Vector2I, uint)[])[(_home, ME), (_enemyHome, ENEMY)]) {
       if ((cities & player) == 0) continue;
@@ -93,7 +90,7 @@ public class LastActTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestEveryPieceLiesOnTheBoard() {
-    var types = Enum.GetValues<TroopType>().Where(type => ResourceLoader.Exists($"res://assets/models/{ModelLibrary.UnitFile(type)}.glb")).ToList();
+    var types = Enum.GetValues<TroopType>().Where(type => ResourceLoader.Exists($"res://assets/models/{ModelFiles.OfUnit(type)}.glb")).ToList();
     types.Count.ShouldBeGreaterThan(40);
     var wrong = new List<string>();
     foreach (var type in types) {
@@ -119,7 +116,7 @@ public class LastActTest(Node testScene) : TestClass(testScene) {
     story.OnNews += (text, _, _) => news.Add(text);
     story.Tell(new PlayerEliminatedPacket { GameId = 77, PlayerId = ENEMY, Update = WithoutTheEnemy(state) });
 
-    news.ShouldBe(["Bob has been eliminated!"]);
+    news.ShouldBe(["Bob is out of the match"]);
     Standing(board).ShouldBe([.. _mine, new Vector2I(5, 9)], ignoreOrder: true);
     Numbers(board).ShouldBe(0, "Nobody has hurt them");
     var act = ActOf(board);
@@ -155,8 +152,8 @@ public class LastActTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestTheWinnersHopFromTheCapitalOn() => WithBoard((board, state) => {
-    board.Celebrate(state, winner: 0).ShouldBe(0f, "Nobody has won");
-    var seconds = board.Celebrate(state, ME);
+    board.Endings.Celebrate(state, winner: 0).ShouldBe(0f, "Nobody has won");
+    var seconds = board.Endings.Celebrate(state, ME);
     seconds.ShouldBeInRange(2f, 4f);
     var act = ActOf(board);
     var (highest, first) = (_mine.ToDictionary(at => at, _ => 0f), new Dictionary<Vector2I, float>());
@@ -181,10 +178,10 @@ public class LastActTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestThePartyWaitsForWhoIsFalling() => WithBoard((board, state) => {
-    var alone = board.Celebrate(state, ME);
+    var alone = board.Endings.Celebrate(state, ME);
     board.RenderFull(state);
     new MatchStory(state, board).Tell(new PlayerEliminatedPacket { GameId = 77, PlayerId = ENEMY, Update = WithoutTheEnemy(state) });
-    board.Celebrate(state, ME).ShouldBeGreaterThan(alone + Toppling.HIT);
+    board.Endings.Celebrate(state, ME).ShouldBeGreaterThan(alone + Toppling.HIT);
     var act = ActOf(board);
     while (act.FallsFor > 0.05f) {
       act.Advance(FRAME);
@@ -195,7 +192,7 @@ public class LastActTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestGoingBackInTimePutsEverythingInItsPlace() => WithBoard((board, state) => {
     new MatchStory(state, board).Tell(new PlayerEliminatedPacket { GameId = 77, PlayerId = ENEMY, Update = WithoutTheEnemy(state) });
-    board.Celebrate(state, ME);
+    board.Endings.Celebrate(state, ME);
     var act = ActOf(board);
     for (var i = 0; i < 60; i++) act.Advance(FRAME);
     act.IsOver.ShouldBeFalse();

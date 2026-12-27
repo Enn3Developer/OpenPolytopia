@@ -10,7 +10,7 @@ using Godot;
 /// Window with the heads of all the tribes. The pointer on a head tells what is special about that tribe, a click is
 /// enough to play it. Who can't make up their mind throws the die.
 /// </summary>
-internal sealed partial class TribePicker : Control {
+internal sealed partial class TribePicker : Dialog {
   private const int COLUMNS = 4;
   private const float HEAD = 78f;
   private const float DETAILS_WIDTH = 412f;
@@ -23,10 +23,9 @@ internal sealed partial class TribePicker : Control {
   private const double FATE = 1.3;
 
   private readonly Dictionary<TribeType, Button> _heads = [];
-  private readonly TribeManager _tribes = new();
-  private readonly TroopManager _troops = new(1);
+  private readonly TribeCatalog _tribes = GameData.Current.Tribes;
+  private readonly TroopCatalog _troops = GameData.Current.Troops;
 
-  private Control _stage = null!;
   private GridContainer _grid = null!;
   private Medallion _portrait = null!;
   private Label _title = null!, _name = null!, _story = null!, _start = null!, _armyTitle = null!;
@@ -41,24 +40,14 @@ internal sealed partial class TribePicker : Control {
   /// <summary>Raised when the player has made up their mind.</summary>
   public event Action<TribeType>? Picked;
 
-  public TribePicker() => MouseFilter = MouseFilterEnum.Ignore;
-
-  public bool Shown => _stage.Visible;
-
   public override void _Ready() {
-    if (EmbeddedResources.LoadTribes() is { } tribes) _tribes.RegisterTribes(tribes);
-    if (EmbeddedResources.LoadTroops() is { } troops) _troops.RegisterTroops(troops);
-
-    _grid = new GridContainer { Columns = COLUMNS, MouseFilter = MouseFilterEnum.Ignore };
-    foreach (var side in (string[])["h_separation", "v_separation"]) _grid.AddThemeConstantOverride(side, 8);
-
+    _grid = Ui.Grid(COLUMNS, 8, 8);
     _portrait = new Medallion(118f, UiTheme.PaperShade);
     _name = Ui.Text("", "Title");
     _start = Ui.Paragraph("", "Caption");
     _story = Ui.Paragraph("");
-    _armyTitle = Ui.Text("Units of its own", "Strong");
-    _army = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore };
-    foreach (var side in (string[])["h_separation", "v_separation"]) _army.AddThemeConstantOverride(side, 4);
+    _armyTitle = Ui.Text("Unique units", "Strong");
+    _army = Ui.Flow(4, 4);
     _land = Ui.Row(12);
     var details = Ui.Column(10,
       Ui.Row(16, Ui.Overhang(_portrait, new Vector2(112f, 104f), new Vector2(-4f, -6f)), Ui.Column(0, _name, _start).Grow()),
@@ -67,17 +56,8 @@ internal sealed partial class TribePicker : Control {
 
     _die = new RollingDie(() => _fate?.Kill(), "Throw it");
     _die.Landed += Decide;
-    _stage = Ui.Stage(Ui.Panel("Modal", Ui.Column(18,
-      Ui.NamePlate(_title = Ui.Text(""), 56f, centered: true, room: 6f),
-      Ui.Row(24, Ui.Column(14, _grid, Ui.Row(12, _die, Ui.Text("Or let the die decide", "Caption")).Centered()), Ui.Panel("Inset", details)))), Close);
-    AddChild(_stage);
-    _stage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-  }
-
-  public override void _Input(InputEvent @event) {
-    if (!Shown || @event is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape }) return;
-    Close();
-    GetViewport().SetInputAsHandled();
+    Furnish(_title = Ui.Text(""), 18,
+      Ui.Row(24, Ui.Column(14, _grid, Ui.Row(12, _die, Ui.Text("Or roll for a tribe", "Caption")).Centered()), Ui.Panel("Inset", details)));
   }
 
   /// <param name="tribes">What there is to choose from.</param>
@@ -89,18 +69,15 @@ internal sealed partial class TribePicker : Control {
   /// <param name="kit">The pieces of whoever it is for, if not for the player: what has come out of somebody's boxes stays theirs.</param>
   public void Open(IEnumerable<TribeType> tribes, TribeType current, Color color, Func<TribeType, string?> takenBy, string? owner = null, Func<TribeType, uint>? wins = null, Kit? kit = null) {
     (_current, _color, _kit) = (current, color, kit ?? MySet.Kit);
-    _title.Text = owner != null ? $"A tribe for {owner}" : "Choose your tribe";
+    _title.Text = owner != null ? $"Tribe for {owner}" : "Pick your tribe";
     Ui.Clear(_grid);
     _heads.Clear();
     foreach (var tribe in tribes) _grid.AddChild(_heads[tribe] = Head(tribe, takenBy(tribe), wins?.Invoke(tribe) ?? 0));
     Describe(current);
-    _stage.Visible = true;
+    Appear();
   }
 
-  public void Close() {
-    _fate?.Kill();
-    _stage.Visible = false;
-  }
+  protected override void OnVanished() => _fate?.Kill();
 
   /// <summary>Any tribe but the one the player had: that would be a waste of a throw.</summary>
   private void Decide() {
@@ -131,12 +108,10 @@ internal sealed partial class TribePicker : Control {
 
     var disc = owner != null ? UiTheme.PaperEdge : _color;
     var medallion = new Medallion(HEAD, disc, PortraitStudio.Head(new Edition(tribe, _kit), _color)).Centered();
-    var content = Ui.Column(1, medallion, Ui.Text(TechCatalog.TribeName(tribe), "CardName", align: HorizontalAlignment.Center));
+    var content = Ui.Column(1, medallion, Ui.Text(TribeWords.NameOf(tribe), "CardName", align: HorizontalAlignment.Center));
     if (owner != null) content.Modulate = new Color(1f, 1f, 1f, 0.5f);
-    card.AddChild(content);
-    content.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     // The name stands on the line that is printed around the card, not across it.
-    content.OffsetTop = 7f;
+    card.Cover(content).OffsetTop = 7f;
     if (wins > 0) {
       // One of the pins that somebody gets for winning.
       var pin = Ui.Picture(PortraitStudio.Model("medals/pin", Colors.White, 45f, -8f), PIN, PIN);
@@ -148,20 +123,20 @@ internal sealed partial class TribePicker : Control {
 
   private void Describe(TribeType tribe) {
     (_portrait.Disc, _portrait.Portrait) = (_color, PortraitStudio.Head(new Edition(tribe, _kit), _color));
-    _name.Text = TechCatalog.TribeName(tribe);
-    _story.Text = TechCatalog.TribeStory(tribe);
+    _name.Text = TribeWords.NameOf(tribe);
+    _story.Text = TribeWords.StoryOf(tribe);
     if (_tribes[tribe] is { } data) {
       var first = data.StartingTech ?? data.StartingBranch?.ToString().ToLowerInvariant();
       var tech = data.TechOverrides?.FirstOrDefault(o => o.Replaces == first)?.Id ?? first;
-      var unit = TechCatalog.TroopDisplayName(data.StartingUnit);
+      var unit = UnitWords.NameOf(data.StartingUnit);
       unit = $"{(unit[0] is 'A' or 'E' or 'I' or 'O' or 'U' ? "an" : "a")} {unit}";
-      _start.Text = tech != null ? $"Starts with {TechCatalog.TechDisplayName(tech)}, {unit} and {data.StartingStars} coins"
-        : data.StartingLevel > 1 ? $"Starts with {unit}, {data.StartingStars} coins and a capital of level {data.StartingLevel}, but without technologies"
-        : $"Starts with {unit} and {data.StartingStars} coins, but without technologies";
+      _start.Text = tech != null ? $"Starts with {TechWords.NameOf(tech)}, {unit}, and {data.StartingStars} coins"
+        : data.StartingLevel > 1 ? $"Starts with {unit}, {data.StartingStars} coins, and a level {data.StartingLevel} capital, but no technology"
+        : $"Starts with {unit} and {data.StartingStars} coins, but no technology";
     }
 
     Ui.Clear(_army);
-    var own = Enum.GetValues<TroopType>().Where(type => _troops.IsRegistered(type) && _troops[type].Tribe == tribe).ToList();
+    var own = Enum.GetValues<TroopType>().Where(type => _troops[type].Tribe == tribe).ToList();
     foreach (var type in own) _army.AddChild(Unit(type, tribe, own.Count > FEW_UNITS ? SMALL_UNIT : UNIT));
     _armyTitle.Visible = _army.Visible = own.Count > 0;
 
@@ -175,7 +150,7 @@ internal sealed partial class TribePicker : Control {
 
   private TextureRect Unit(TroopType type, TribeType tribe, float size) {
     var picture = Ui.Picture(PortraitStudio.Unit(type, new Edition(tribe, _kit), _color), size, size);
-    (picture.MouseFilter, picture.TooltipText) = (MouseFilterEnum.Pass, TechCatalog.TroopDisplayName(type));
+    (picture.MouseFilter, picture.TooltipText) = (MouseFilterEnum.Pass, UnitWords.NameOf(type));
     return picture;
   }
 }

@@ -3,35 +3,27 @@
 set -euo pipefail
 umask 027
 
-readonly SERVICE_NAME="openpolytopia.service"
-readonly SERVICE_USER="openpolytopia"
-readonly SERVICE_GROUP="openpolytopia"
-readonly INSTALL_ROOT="/opt/openpolytopia"
-readonly RELEASES_DIR="${INSTALL_ROOT}/releases"
-readonly CURRENT_LINK="${INSTALL_ROOT}/current"
-readonly DATA_DIR="/var/lib/openpolytopia"
-readonly DB_PATH="${DATA_DIR}/openpolytopia.db"
-readonly BACKUP_DIR="${DATA_DIR}/backups"
-readonly CONFIG_DIR="/etc/openpolytopia"
-readonly ENV_FILE="${CONFIG_DIR}/env"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+[[ -f "${SCRIPT_DIR}/common.sh" ]] || { echo "common.sh has to be next to $0" >&2; exit 1; }
+# shellcheck source=deploy/common.sh
+source "${SCRIPT_DIR}/common.sh"
+
 readonly CERT_SYNC_ENV_FILE="${CONFIG_DIR}/cert-sync.env"
 readonly TLS_PFX="${CONFIG_DIR}/tls.pfx"
 readonly CERT_SYNC_SCRIPT="/usr/local/bin/openpolytopia-cert-sync.sh"
 readonly CERT_SYNC_SERVICE="openpolytopia-cert-sync.service"
 readonly CERT_SYNC_TIMER="openpolytopia-cert-sync.timer"
-readonly DEFAULT_PORT="6969"
-readonly DEFAULT_BIND_ADDRESS="0.0.0.0"
 readonly DEFAULT_KEEP_RELEASES="5"
 readonly DEFAULT_KEEP_BACKUPS="14"
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEFAULT_SOURCE_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 DOMAIN="${OPENPOLYTOPIA_DOMAIN:-${DOMAIN:-}}"
 SOURCE_DIR="${SOURCE_DIR:-${DEFAULT_SOURCE_DIR}}"
 PUBLISH_DIR="${PUBLISH_DIR:-}"
-PORT="${OPENPOLYTOPIA_PORT:-${DEFAULT_PORT}}"
-BIND_ADDRESS="${OPENPOLYTOPIA_BIND_ADDRESS:-${DEFAULT_BIND_ADDRESS}}"
+PORT="${OPENPOLYTOPIA_PORT:-}"
+BIND_ADDRESS="${OPENPOLYTOPIA_BIND_ADDRESS:-}"
+MAX_PLAYERS="${OPENPOLYTOPIA_MAX_PLAYERS:-}"
 KEEP_RELEASES="${KEEP_RELEASES:-${DEFAULT_KEEP_RELEASES}}"
 KEEP_BACKUPS="${KEEP_BACKUPS:-${DEFAULT_KEEP_BACKUPS}}"
 CADDY_CERT_DIR="${CADDY_CERT_DIR:-}"
@@ -64,45 +56,15 @@ Options:
   --domain <hostname>        TLS hostname matching the Caddy certificate (required on first install)
   --source-dir <path>        Repository root containing OpenPolytopia.Server (default: repo root)
   --publish-dir <path>       Use pre-published server artifacts instead of running dotnet publish
-  --port <port>              TCP port to listen on (default: 6969, env: OPENPOLYTOPIA_PORT)
-  --bind-address <addr>      Bind IP address (default: 0.0.0.0, env: OPENPOLYTOPIA_BIND_ADDRESS)
+  --port <port>              TCP port to listen on (default: the one it has, or 6969; env: OPENPOLYTOPIA_PORT)
+  --bind-address <addr>      Bind IP address (default: the one it has, or 0.0.0.0; env: OPENPOLYTOPIA_BIND_ADDRESS)
+  --max-players <count>      How many can play at the same time (default: the one it has, or 2000; env: OPENPOLYTOPIA_MAX_PLAYERS)
   --keep-releases <count>    Number of releases to retain (default: 5, env: KEEP_RELEASES)
   --keep-backups <count>     Number of database backups to retain (default: 14, env: KEEP_BACKUPS)
   --caddy-cert-dir <path>    Explicit Caddy certificate directory override (env: CADDY_CERT_DIR)
   --self-contained [bool]    Publish self-contained linux-x64 build (default: false)
   -h, --help                 Show this help message and exit
 EOF
-}
-
-log() {
-  printf '[openpolytopia-setup] %s\n' "$*" >&2
-}
-
-warn() {
-  printf '[openpolytopia-setup] WARNING: %s\n' "$*" >&2
-}
-
-die() {
-  printf '[openpolytopia-setup] ERROR: %s\n' "$*" >&2
-  exit 1
-}
-
-read_env_value() {
-  local file="$1"
-  local key="$2"
-  local line value
-  [[ -f "${file}" ]] || return 1
-  line="$(grep -E "^${key}=" "${file}" | tail -n 1 || true)"
-  [[ -n "${line}" ]] || return 1
-  value="${line#*=}"
-  if [[ "${value}" == \"*\" && "${value}" == *\" ]]; then
-    value="${value#\"}"
-    value="${value%\"}"
-  elif [[ "${value}" == \'*\' && "${value}" == *\' ]]; then
-    value="${value#\'}"
-    value="${value%\'}"
-  fi
-  printf '%s' "${value}"
 }
 
 is_positive_int() {
@@ -112,18 +74,6 @@ is_positive_int() {
 is_loopback_address() {
   local addr="$1"
   [[ "${addr}" == "127.0.0.1" || "${addr}" == "::1" || "${addr}" == "localhost" || "${addr}" =~ ^127\. ]]
-}
-
-selinux_enabled() {
-  if command -v selinuxenabled >/dev/null 2>&1; then
-    selinuxenabled
-    return $?
-  fi
-  if command -v getenforce >/dev/null 2>&1; then
-    [[ "$(getenforce)" != "Disabled" ]]
-    return $?
-  fi
-  return 1
 }
 
 parse_args() {
@@ -152,6 +102,11 @@ parse_args() {
       --bind-address)
         [[ $# -ge 2 ]] || die "--bind-address requires a value"
         BIND_ADDRESS="$2"
+        shift 2
+        ;;
+      --max-players)
+        [[ $# -ge 2 ]] || die "--max-players requires a value"
+        MAX_PLAYERS="$2"
         shift 2
         ;;
       --keep-releases)
@@ -189,16 +144,18 @@ parse_args() {
   done
 }
 
+# Whoever has said something once doesn't have to say it again at every update: what isn't given stays as it is on this machine.
+remember_last_time() {
+  [[ -n "${DOMAIN}" ]] || DOMAIN="$(read_env_value "${CERT_SYNC_ENV_FILE}" "DOMAIN" || true)"
+  [[ -n "${CADDY_CERT_DIR}" ]] || CADDY_CERT_DIR="$(read_env_value "${CERT_SYNC_ENV_FILE}" "CADDY_CERT_DIR" || true)"
+  [[ -n "${PORT}" ]] || PORT="$(read_env_value "${ENV_FILE}" "OPENPOLYTOPIA_PORT" || true)"
+  [[ -n "${BIND_ADDRESS}" ]] || BIND_ADDRESS="$(read_env_value "${ENV_FILE}" "OPENPOLYTOPIA_BIND_ADDRESS" || true)"
+  [[ -n "${MAX_PLAYERS}" ]] || MAX_PLAYERS="$(read_env_value "${ENV_FILE}" "OPENPOLYTOPIA_MAX_PLAYERS" || true)"
+  PORT="${PORT:-${DEFAULT_PORT}}"
+  BIND_ADDRESS="${BIND_ADDRESS:-${DEFAULT_BIND_ADDRESS}}"
+}
+
 validate_inputs() {
-  [[ "${EUID}" -eq 0 ]] || die "This script must be run as root."
-
-  if [[ -z "${DOMAIN}" && -f "${CERT_SYNC_ENV_FILE}" ]]; then
-    DOMAIN="$(read_env_value "${CERT_SYNC_ENV_FILE}" "DOMAIN" || true)"
-  fi
-  if [[ -z "${CADDY_CERT_DIR}" && -f "${CERT_SYNC_ENV_FILE}" ]]; then
-    CADDY_CERT_DIR="$(read_env_value "${CERT_SYNC_ENV_FILE}" "CADDY_CERT_DIR" || true)"
-  fi
-
   [[ -n "${DOMAIN}" ]] || die "Domain is required. Pass --domain <hostname> or set OPENPOLYTOPIA_DOMAIN."
   [[ "${DOMAIN}" =~ ^[A-Za-z0-9.-]+$ ]] || die "Invalid domain name: ${DOMAIN}"
 
@@ -206,6 +163,7 @@ validate_inputs() {
     die "Invalid port: ${PORT}"
   fi
   [[ -n "${BIND_ADDRESS}" && ! "${BIND_ADDRESS}" =~ [[:space:]] ]] || die "Invalid bind address: ${BIND_ADDRESS}"
+  [[ -z "${MAX_PLAYERS}" ]] || is_positive_int "${MAX_PLAYERS}" || die "Invalid --max-players value: ${MAX_PLAYERS}"
   is_positive_int "${KEEP_RELEASES}" || die "Invalid --keep-releases value: ${KEEP_RELEASES}"
   is_positive_int "${KEEP_BACKUPS}" || die "Invalid --keep-backups value: ${KEEP_BACKUPS}"
   [[ "${SELF_CONTAINED}" == "true" || "${SELF_CONTAINED}" == "false" ]] || die "Invalid --self-contained value: ${SELF_CONTAINED}"
@@ -298,6 +256,7 @@ OPENPOLYTOPIA_BIND_ADDRESS=${BIND_ADDRESS}
 OPENPOLYTOPIA_DATABASE=${DB_PATH}
 OPENPOLYTOPIA_TLS_CERTIFICATE=${TLS_PFX}
 OPENPOLYTOPIA_TLS_PASSWORD=${tls_password}
+OPENPOLYTOPIA_MAX_PLAYERS=${MAX_PLAYERS}
 EOF
   chown root:root "${tmp_env}"
   chmod 0600 "${tmp_env}"
@@ -634,42 +593,12 @@ configure_firewall() {
   firewall-cmd --reload
 }
 
-verify_service() {
-  local attempt listening=false
-  for (( attempt = 1; attempt <= 10; attempt++ )); do
-    if systemctl is-active --quiet "${SERVICE_NAME}"; then
-      if command -v ss >/dev/null 2>&1; then
-        if grep -Eq ":${PORT}$" < <(ss -ltnH | awk '{print $4}'); then
-          listening=true
-          break
-        fi
-      else
-        listening=true
-        break
-      fi
-    fi
-    sleep 1
-  done
-
-  if ! systemctl is-active --quiet "${SERVICE_NAME}"; then
-    warn "${SERVICE_NAME} failed to stay active. Recent logs:"
-    journalctl -u "${SERVICE_NAME}" -n 50 --no-pager >&2 || true
-    die "Deployment verification failed. Roll back with: sudo ${SCRIPT_DIR}/rollback-openpolytopia.sh"
-  fi
-
-  if [[ "${listening}" != "true" ]]; then
-    warn "${SERVICE_NAME} is active, but TCP port ${PORT} was not detected listening yet. Recent logs:"
-    journalctl -u "${SERVICE_NAME}" -n 50 --no-pager >&2 || true
-    die "Socket verification failed. Roll back with: sudo ${SCRIPT_DIR}/rollback-openpolytopia.sh"
-  fi
-
-  log "Verified ${SERVICE_NAME} is active and listening on port ${PORT}."
-}
-
 main() {
   local timestamp release_dir prev_release=""
 
   parse_args "$@"
+  [[ "${EUID}" -eq 0 ]] || die "This script must be run as root."
+  remember_last_time
   validate_inputs
 
   timestamp="$(date -u +%Y%m%d-%H%M%S)"
@@ -708,7 +637,7 @@ main() {
   if [[ -f "${TLS_PFX}" ]] || is_loopback_address "${BIND_ADDRESS}"; then
     log "Starting ${SERVICE_NAME}"
     systemctl restart "${SERVICE_NAME}"
-    verify_service
+    wait_for_service "${PORT}" || die "Deployment verification failed. Roll back with: sudo ${SCRIPT_DIR}/rollback-openpolytopia.sh"
   else
     warn "No TLS certificate at ${TLS_PFX} and bind address ${BIND_ADDRESS} is non-loopback."
     warn "Skipping ${SERVICE_NAME} start because the server refuses remote plaintext connections."

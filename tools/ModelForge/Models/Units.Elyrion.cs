@@ -32,7 +32,7 @@ public static partial class Units {
       m.Add(Hull(Lilac, .012, (s * .022, .290, -.262), (s * .094, .280, -.250), (s * .024, .290, -.130), (s * .092, .280, -.140), (s * .036, .150, -.250), (s * .080, .150, -.250), (s * .036, .150, -.196), (s * .080, .150, -.196)));
       m.Add(Tube([(s * .058, .178, -.226), (s * .060, .130, -.262), (s * .058, .068, -.232)], [.029, .022, .018], Lilac.Shade, 7), Box(.046, .036, .056, Violet, .008, .036, .042).Move(s * .058, .040, -.226));
       if (s < 0) {
-        m.Add(Tube([(s * .062, .250, .130), (s * .068, .196, .222), (s * .064, .128, .188)], [.038, .027, .019], Lilac.Shade, 7), Box(.044, .036, .050, Violet, .008, .034, .040).Tip(26).Move(s * .064, .088, .168));
+        m.Add(Tube([(s * .062, .250, .130), (s * .068, .196, .222), (s * .064, .128, .188)], [.038, .027, .019], Lilac.Shade, 7), Box(.044, .036, .050, Violet, .008, .034, .040).Tip(26).Move(s * .064, .097, .172));
       }
       else {
         m.Add(Tube([(s * .060, .250, .118), (s * .064, .160, .136), (s * .060, .068, .122)], [.038, .025, .019], Lilac.Shade, 7), Box(.046, .036, .056, Violet, .008, .036, .042).Move(s * .060, .040, .128));
@@ -104,7 +104,7 @@ public static partial class Units {
       (0, .010), (wrist.X, wrist.Y), (span * .70, span * .42), (tip.X, tip.Y), (span * .84, span * .08), (second.X, second.Y), (span * .60, span * .00), (third.X, third.Y), (span * .24, -span * .06), (span * .06, -span * .20), (-span * .02, -span * .08),
     ], thick, skin, thick * .3));
     m.Add(Tube([(0, 0, 0), wrist], [span * .046, span * .034], bone, 7), Ball(span * .044, bone, 8, 5).Move(wrist));
-    foreach (var finger in (V3[])[tip, second, third]) m.Add(Tube([wrist, V3.Lerp(wrist, finger, .5) + new V3(0, span * .030, .002), finger], [span * .028, span * .022, span * .008], bone, 6));
+    foreach (var finger in (V3[])[tip, second, third]) m.Add(Tube([wrist, V3.Lerp(wrist, finger, .5) + new V3(0, span * .030, 0), finger], [span * .028, Math.Max(span * .022, thick * .63), Math.Max(span * .008, thick * .63)], bone, 6));
     return m.Add(Cone(span * .026, span * .100, Cream, 6).Aim((.2, 1, .35)).Move(wrist));
   }
 
@@ -130,7 +130,7 @@ public static partial class Units {
     // Tail with a painted spade, and a row of soft spikes.
     var tail = Curve(4, (0, .330, -.110), (.020, .270, -.190), (.110, .238, -.230), (.180, .290, -.200));
     m.Add(Tube(tail, Taper(tail.Length, .062, .044, .028, .014), Lilac, 9), Plate([(-.014, 0), (.014, 0), (.050, .040), (0, .096), (-.050, .040)], .020, Tint, .006).Roll(-34).Move(.176, .284, -.200));
-    foreach (var (y, z, k) in ((double, double, double)[])[(.716, -.050, 1), (.668, -.100, 1.1), (.520, -.115, 1), (.450, -.160, 1), (.375, -.165, .8)]) m.Add(Hull(Tint.Light, .003, (-.010 * k, y, z + (.026 * k)), (.010 * k, y, z + (.026 * k)), (-.010 * k, y - (.020 * k), z - (.014 * k)), (.010 * k, y - (.020 * k), z - (.014 * k)), (0, y + (.034 * k), z - (.030 * k))));
+    foreach (var (y, z, k) in ((double, double, double)[])[(.702, -.038, 1), (.664, -.090, 1.1), (.505, -.080, 1), (.450, -.102, 1), (.375, -.150, .8)]) m.Add(Hull(Tint.Light, .003, (-.010 * k, y, z + (.026 * k)), (.010 * k, y, z + (.026 * k)), (-.010 * k, y - (.020 * k), z - (.014 * k)), (.010 * k, y - (.020 * k), z - (.014 * k)), (0, y + (.034 * k), z - (.030 * k))));
     return m;
   }
 
@@ -158,8 +158,8 @@ public static partial class Units {
       m.Add(Block(girth[i] * 1.30, step.Length * 1.12, girth[i] * .60, i % 2 == 0 ? Gold : Gold.Light, .010).Tip(-Math.Atan2(front.Y, front.Z) * 180 / Math.PI).Move(V3.Lerp(neck[i], neck[i + 1], .5) + (front * girth[i] * .78)));
     }
     foreach (var s in (int[])[-1, 1]) {
-      m.Add(Hull(GlowFire, .002, (s * .056, .752, .218), (s * .070, .766, .176), (s * .058, .776, .206), (s * .074, .748, .196)), Hull(Violet.Light, .006, (s * .040, .786, .232), (s * .078, .770, .218), (s * .050, .800, .160), (s * .086, .782, .150), (s * .066, .796, .190)));
-      m.Add(Tube(Curve(4, (s * .050, .790, .138), (s * .092, .830, .076), (s * .096, .842, -.004), (s * .122, .880, -.062)), Taper(13, .025, .020, .013, .003), Cream, 8));
+      m.Add(Hull(GlowFire, .002, (s * .056, .752, .218), (s * .070, .766, .176), (s * .058, .776, .206), (s * .074, .748, .196)), Hull(Violet.Light, .006, (s * .040, .774, .232), (s * .078, .758, .218), (s * .050, .788, .160), (s * .086, .770, .150), (s * .066, .784, .190)));
+      m.Add(Tube(Curve(4, (s * .050, .776, .142), (s * .092, .830, .076), (s * .096, .842, -.004), (s * .122, .880, -.062)), Taper(13, .025, .020, .013, .003), Cream, 8));
       m.Add(Hull(Tint, .005, (s * .068, .740, .130), (s * .074, .772, .130), (s * .066, .720, .150), (s * .160, .768, .052), (s * .130, .716, .078), (s * .070, .744, .110)));
       m.Add(Ball(.008, Ink, 6, 4).Move(s * .020, .746, .342));
       foreach (var (x, y, z) in ((double, double, double)[])[(.026, .708, .336), (.034, .708, .300), (.042, .708, .262)]) m.Add(Cone(.0085, .026, Snow, 4).Tip(180).Move(s * x, y, z));
@@ -171,7 +171,7 @@ public static partial class Units {
       m.Add(DragonWing(.440, Tint, Plum, .014).Roll(14).Scale(s, 1, 1).Turn(s * 16).Tip(-28).Move(s * .070, .494, -.040));
     }
     // Spikes from the head to the tail.
-    foreach (var (y, z, k) in ((double, double, double)[])[(.812, .118, .8), (.758, .070, 1), (.680, .050, 1.1), (.594, .046, 1.2), (.520, -.020, 1.3), (.500, -.100, 1.2), (.462, -.190, 1.1), (.384, -.276, .9)]) m.Add(Hull(Tint.Light, .004, (-.012 * k, y, z + (.030 * k)), (.012 * k, y, z + (.030 * k)), (-.012 * k, y - (.030 * k), z - (.020 * k)), (.012 * k, y - (.030 * k), z - (.020 * k)), (0, y + (.044 * k), z - (.044 * k))));
+    foreach (var (y, z, k) in ((double, double, double)[])[(.790, .124, .8), (.752, .104, 1), (.680, .050, 1.1), (.594, .046, 1.2), (.520, -.020, 1.3), (.500, -.100, 1.2), (.462, -.190, 1.1), (.384, -.276, .9)]) m.Add(Hull(Tint.Light, .004, (-.012 * k, y, z + (.030 * k)), (.012 * k, y, z + (.030 * k)), (-.012 * k, y - (.030 * k), z - (.020 * k)), (.012 * k, y - (.030 * k), z - (.020 * k)), (0, y + (.044 * k), z - (.044 * k))));
     // The biggest thing in the sky: scaled up around the peg that holds it.
     return FlightStand(.390, .215).Add(m.Scale(1.15).Lift(-.020));
   }

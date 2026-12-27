@@ -56,8 +56,9 @@ internal static class Handiwork {
     var edge = r < .05 ? 0 : .002;
     var (m, dice) = (Hull(Neon.Light, edge, (-r * .5, 0, -r * .5), (r * .5, 0, -r * .5), (-r * .5, 0, r * .5), (r * .5, 0, r * .5), (r * .1, h * .72, 0), (0, h * .3, r * .5), (0, h * .3, -r * .5), (r * .5, h * .28, 0), (-r * .5, h * .28, 0)), new Dice(seed));
     for (var i = 0; i < tongues; i++) {
-      double a = (i * 360.0 / tongues) + dice.Jitter(16), k = dice.Range(.62, 1);
-      m.Add(Hull(i % 2 == 0 ? Neon : Neon.Shade, edge, (-r * .36, 0, r * .30), (r * .36, 0, r * .30), (0, 0, r), (-r * .30, h * k * .42, r * .74), (r * .24, h * k * .46, r * .70), (0, h * k * .36, r * 1.12), (r * .16, h * k, r * .62)).Turn(a));
+      // No two paints end at the same height: most fires hang in the air, and one can look at them from below.
+      double a = (i * 360.0 / tongues) + dice.Jitter(16), k = dice.Range(.62, 1), low = r * .03 * (1 + (i % 2));
+      m.Add(Hull(i % 2 == 0 ? Neon : Neon.Shade, edge, (-r * .36, low, r * .30), (r * .36, low, r * .30), (0, low, r), (-r * .30, h * k * .42, r * .74), (r * .24, h * k * .46, r * .70), (0, h * k * .36, r * 1.12), (r * .16, h * k, r * .62)).Turn(a));
     }
     return m.Wind(p => Math.Clamp(p.Y / h, 0, 1) * .8);
   }
@@ -65,20 +66,23 @@ internal static class Handiwork {
   /// <summary>A wheel with teeth, looking towards +Z.</summary>
   internal static Mesh Gear(double r, double thick, int teeth, Paint paint) {
     var outline = new List<(double, double)>();
-    for (var i = 0; i < teeth; i++) foreach (var (t, k) in ((double, double)[])[(.0, .82), (.22, .82), (.32, 1), (.66, 1), (.76, .82)]) {
-      var (sin, cos) = Math.SinCos((i + t) * Math.Tau / teeth);
-      outline.Add((sin * r * k, cos * r * k));
+    for (var i = 0; i < teeth; i++) {
+      foreach (var (t, k) in ((double, double)[])[(.0, .82), (.22, .82), (.32, 1), (.66, 1), (.76, .82)]) {
+        var (sin, cos) = Math.SinCos((i + t) * Math.Tau / teeth);
+        outline.Add((sin * r * k, cos * r * k));
+      }
     }
     return Mesh.Of(Plate([.. outline], thick, paint, r * .05), Lathe(8, Walnut, 0, (r * .26, -.001), (r * .24, (thick / 2) + .004)).Tip(90));
   }
 
   /// <summary>A hoop that one can look through, lying flat: <paramref name="wide"/> from the inside to the outside, and <paramref name="tall"/>.</summary>
   internal static Mesh Hoop(double r, double wide, double tall, Paint paint, Paint? tire = null, int sides = 16) => Lathe(sides, paint, Math.Min(wide, tall) * .22,
-    (r - wide, -tall / 2, paint), (r - (tall * .18), -tall / 2, tire ?? paint), (r, 0, tire ?? paint), (r - (tall * .18), tall / 2, paint), (r - wide, tall / 2, paint), (r - wide, (-tall / 2) + .001)).Open().Smooth(false);
+    (r - wide, -tall / 2, paint), (r - (tall * .18), -tall / 2, tire ?? paint), (r, 0, tire ?? paint), (r - (tall * .18), tall / 2, paint), (r - wide, tall / 2, paint), (r - wide, -tall / 2)).Open().Smooth(false);
 
   /// <summary>The long lance of the riders in armor; origin in the grip, pointing up.</summary>
   internal static Mesh Lance(Paint? tip = null) => Mesh.Of(
-    Lathe(8, Cream, .004, (.014, -.24, Cream), (.016, -.05, Tint), (.034, -.01, Tint), (.021, .05, Cream), (.018, .20, Tint), (.016, .34, Cream), (.012, .50, tip ?? Steel), (0, .62)), Parts.Banner(.13, .085).Turn(180).Move(-.012, .36, 0));
+    // There is a whole hand in the guard.
+    Lathe(8, Cream, .004, (.014, -.24, Cream), (.016, -.05, Tint), (.041, -.012, Tint), (.038, .016), (.021, .05, Cream), (.018, .20, Tint), (.016, .34, Cream), (.012, .50, tip ?? Steel), (0, .62)), Parts.Banner(.13, .085).Turn(180).Move(-.012, .36, 0));
 
   // Shapes ---------------------------------------------------------------------------------------------------------------------------------
 
@@ -152,17 +156,20 @@ internal static class Handiwork {
     return turned;
   }
 
-  /// <summary>Something laid on top of something else, with its face towards +Z: the side that nobody ever sees isn't there.</summary>
-  internal static Mesh Layer(IEnumerable<(double X, double Y)> outline, double thick, Paint paint, double bevel) {
+  /// <summary>
+  /// Something laid on top of something else, with its face towards +Z: the side that nobody ever sees isn't there. What stands off, or is larger than
+  /// what it lies on, needs a <paramref name="back"/>.
+  /// </summary>
+  internal static Mesh Layer(IEnumerable<(double X, double Y)> outline, double thick, Paint paint, double bevel, bool back = false) {
     var m = Shapes.Slab([.. outline.Select(p => (p.X, -p.Y))], thick, paint, bevel);
-    m.Polys.RemoveAll(p => p.Normal.Y < -.9);
+    if (!back) m.Polys.RemoveAll(p => p.Normal.Y < -.9);
     return m.Tip(90);
   }
 
   /// <summary>A drop, a button or an eye that lies on whatever faces +Z, as high as <paramref name="squash"/> of its radius.</summary>
-  internal static Mesh Drop(double r, Paint paint, int sides = 9, int rings = 2, double squash = .4) {
+  internal static Mesh Drop(double r, Paint paint, int sides = 9, int rings = 2, double squash = .4, bool back = false) {
     var m = Shapes.Dome(r, paint, sides, rings, squash);
-    m.Polys.RemoveAll(p => p.Normal.Y < -.9);
+    if (!back) m.Polys.RemoveAll(p => p.Normal.Y < -.9);
     return m.Tip(90);
   }
 
@@ -172,15 +179,29 @@ internal static class Handiwork {
     return Shapes.Tube(path, [.. path.Select((_, i) => r * (.30 + (.70 * Math.Pow(Math.Sin(Math.PI * i / (path.Length - 1)), .7))))], paint, 5);
   }
 
+  /// <summary>
+  /// The lower edge of a sail that has seen worse. Every tatter begins inside of the cloth, wherever the wind has blown it, so it goes to the same place as
+  /// the sail, which has the same width, height and belly.
+  /// </summary>
+  internal static Mesh Tatters(double w, double h, double belly, int count, Paint cloth, int seed, double shortest = .050, double longest = .110) {
+    var (m, dice) = (new Mesh(), new Dice(seed));
+    for (var i = 0; i < count; i++) {
+      var u = ((i + .5) / count * 2) - 1;
+      m.Add(Shapes.Plate(Petal(w / count * 1.12, dice.Range(shortest, longest), .3), .013, cloth, .003).Tip(176)
+        .Move(u * w / 2, .012 - (.035 * h * (1 - (u * u))), (belly * (1 - (u * u * .85)) * Math.Sin(Math.PI * .11)) - .008).Wind(p => Math.Clamp((.008 - p.Y) * 6, 0, .6)));
+    }
+    return m;
+  }
+
   /// <summary>Without the faces that are under the skin of a head.</summary>
   internal static Mesh Worn(this Mesh mesh) {
     mesh.Polys.RemoveAll(p => p.V.All(v => (v - Heads._center).Length < Heads.R - .004));
     return mesh;
   }
 
-  /// <summary>Without the faces that lie on the table.</summary>
-  internal static Mesh Standing(this Mesh mesh) {
-    mesh.Polys.RemoveAll(p => p.V.All(v => v.Y < 1e-4));
+  /// <summary>Without the faces that lie on the table, or on whatever is <paramref name="ground"/> high.</summary>
+  internal static Mesh Standing(this Mesh mesh, double ground = 1e-4) {
+    mesh.Polys.RemoveAll(p => p.V.All(v => v.Y < ground));
     return mesh;
   }
 

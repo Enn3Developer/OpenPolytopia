@@ -92,6 +92,7 @@ public class DailyMatchTest {
     var games = new List<ulong>();
     for (var day = 0; day < 4; day++) {
       games.Add((await clara.RequestAsync<DailyReadyPacket>(new PlayDailyPacket())).GameId);
+      await server.LookAroundAsync();
       (await clara.GetMyGamesAsync()).Games.Select(game => game.GameId).ShouldBe(games.TakeLast(2), ignoreOrder: true, "Today's and yesterday's");
       // Whoever never asks for another one doesn't leave their pieces on the table either.
       (await visitor.GetMyGamesAsync()).Games.Count.ShouldBe(day < 2 ? 1 : 0);

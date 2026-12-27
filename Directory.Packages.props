@@ -1,0 +1,28 @@
+<Project>
+  <!-- The versions of everything that comes from somewhere else. The projects only say what they need. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Godot brings a second source for packages along to every computer where it's installed, and that's fine. -->
+    <NoWarn>$(NoWarn);NU1507</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup Label="The rules and the server">
+    <!-- The game itself gets the one that belongs to its SDK, see global.json. Both have to be the same. -->
+    <PackageVersion Include="GodotSharp" Version="4.7.2" Condition="'$(UsingGodotNETSdk)' != 'true'"/>
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0"/>
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.11"/>
+    <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5"/>
+  </ItemGroup>
+
+  <ItemGroup Label="Tests">
+    <PackageVersion Include="coverlet.collector" Version="6.0.4"/>
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1"/>
+    <PackageVersion Include="Shouldly" Version="4.3.0"/>
+    <PackageVersion Include="xunit" Version="2.9.3"/>
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.4"/>
+  </ItemGroup>
+
+  <ItemGroup Label="Tests of the game">
+    <PackageVersion Include="Chickensoft.GoDotTest" Version="2.0.46"/>
+  </ItemGroup>
+</Project>

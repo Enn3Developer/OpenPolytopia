@@ -1,120 +1,141 @@
 namespace OpenPolytopia.Common.Network.Packets;
 
-[GeneratedPacket]
-public partial class GetLobbiesPacket : IPacket { }
+using Gameplay;
 
-[GeneratedPacket]
+[Packet(5)]
+public partial class GetLobbiesPacket : IPacket;
+
+[Packet(6)]
 public partial class GetLobbiesResponsePacket : IPacket {
-  [PacketField] public List<LobbyData> Lobbies { get; set; } = [];
+  public List<LobbyData> Lobbies { get; set; } = [];
 }
 
-[GeneratedPacket]
+[Packet(7)]
 public partial class CreateLobbyPacket : IPacket {
-  /// <summary>Turn timer: 0 for Live, 1 for 24-hour turns.</summary>
-  [PacketField] public uint TimerMode = 1;
-  [PacketField] public uint MaxPlayers;
-  [PacketField] public uint WorldSize;
-  [PacketField] public uint Tribe;
-  /// <summary>Game mode: 0 for Might, 1 for Perfection, 2 for Glory.</summary>
-  [PacketField] public uint GameMode;
-  /// <summary>Map type: 0 for Continents, 1 for Dryland, 2 for Lakes, 3 for Archipelago, 4 for Pangea, 5 for Water World.</summary>
-  [PacketField] public uint MapType;
-  [PacketField] public int MapSeed;
-  [PacketField] public byte TribeDraftMode;
-  [PacketField] public bool FogEnabled = true;
-  [PacketField] public bool AllowSpectators = true;
-  [PacketField] public bool SpectatorDelay;
-  [PacketField] public byte TeamId;
+  /// <summary>One of <see cref="TurnTimerMode"/>.</summary>
+  public uint TimerMode = 1;
+  public uint MaxPlayers;
+  public uint WorldSize;
+  public uint Tribe;
+  /// <summary>One of <see cref="Gameplay.GameMode"/>.</summary>
+  public uint GameMode;
+  /// <summary>One of <see cref="Gameplay.MapType"/>.</summary>
+  public uint MapType;
+  public int MapSeed;
+  public byte TribeDraftMode;
+  public bool FogEnabled = true;
+  public bool AllowSpectators = true;
+  public bool SpectatorDelay;
+  public byte TeamId;
   /// <summary>How many teams there are, 0 when everybody plays alone.</summary>
-  [PacketField] public byte Teams;
+  public byte Teams;
   /// <summary>The <see cref="HouseRules"/> of the table.</summary>
-  [PacketField] public uint House;
+  public uint House;
+
+  /// <summary>All of it together.</summary>
+  [NotOnTheWire]
+  public TableRules Rules {
+    get => new() {
+      MaxPlayers = MaxPlayers, WorldSize = WorldSize, Timer = (TurnTimerMode)TimerMode, Mode = (GameMode)GameMode, Map = (MapType)MapType,
+      MapSeed = MapSeed, Draft = (TribeDraft)TribeDraftMode, HasFog = FogEnabled, AllowsSpectators = AllowSpectators,
+      DelaysSpectators = SpectatorDelay, Teams = Teams, House = (HouseRules)House
+    };
+    set {
+      (MaxPlayers, WorldSize, TimerMode, GameMode) = (value.MaxPlayers, value.WorldSize, (uint)value.Timer, (uint)value.Mode);
+      (MapType, MapSeed, TribeDraftMode, Teams) = ((uint)value.Map, value.MapSeed, (byte)value.Draft, value.Teams);
+      (FogEnabled, AllowSpectators) = (value.HasFog, value.AllowsSpectators);
+      (SpectatorDelay, House) = (value.DelaysSpectators, (uint)value.House);
+    }
+  }
 }
 
-[GeneratedPacket]
-public partial class CreateLobbyResponsePacket : IPacket {
-  [PacketField] public LobbyActionResult Result;
-  [PacketField] public ulong LobbyId;
+[Packet(8)]
+public partial class CreateLobbyResponsePacket : ITableAnswer {
+  public LobbyActionResult Result { get; set; }
+  public ulong LobbyId { get; set; }
 }
 
-[GeneratedPacket]
-public partial class JoinLobbyPacket : IPacket {
-  [PacketField] public ulong LobbyId;
-  [PacketField] public uint Tribe;
-  [PacketField] public byte TeamId;
+[Packet(9)]
+public partial class JoinLobbyPacket : ITableWish {
+  public ulong LobbyId { get; set; }
+  public uint Tribe;
+  public byte TeamId;
 }
 
-[GeneratedPacket]
-public partial class JoinLobbyResponsePacket : IPacket {
-  [PacketField] public LobbyActionResult Result;
-  [PacketField] public ulong LobbyId;
+[Packet(10)]
+public partial class JoinLobbyResponsePacket : ITableAnswer {
+  public LobbyActionResult Result { get; set; }
+  public ulong LobbyId { get; set; }
 }
 
-[GeneratedPacket]
-public partial class LeaveLobbyPacket : IPacket {
-  [PacketField] public ulong LobbyId;
+[Packet(11)]
+public partial class LeaveLobbyPacket : ITableWish {
+  public ulong LobbyId { get; set; }
 }
 
-[GeneratedPacket]
-public partial class LeaveLobbyResponsePacket : IPacket {
-  [PacketField] public LobbyActionResult Result;
-  [PacketField] public ulong LobbyId;
+[Packet(12)]
+public partial class LeaveLobbyResponsePacket : ITableAnswer {
+  public LobbyActionResult Result { get; set; }
+  public ulong LobbyId { get; set; }
 }
 
-[GeneratedPacket]
-public partial class SetReadyPacket : IPacket {
-  [PacketField] public ulong LobbyId;
-  [PacketField] public bool Ready;
+[Packet(13)]
+public partial class SetReadyPacket : ITableWish {
+  public ulong LobbyId { get; set; }
+  public bool Ready;
 }
 
-[GeneratedPacket]
-public partial class SetReadyResponsePacket : IPacket {
-  [PacketField] public LobbyActionResult Result;
-  [PacketField] public ulong LobbyId;
+[Packet(14)]
+public partial class SetReadyResponsePacket : ITableAnswer {
+  public LobbyActionResult Result { get; set; }
+  public ulong LobbyId { get; set; }
 }
 
 /// <summary>Asks for another tribe without leaving the lobby.</summary>
-[GeneratedPacket]
-public partial class SetTribePacket : IPacket {
-  [PacketField] public ulong LobbyId;
-  [PacketField] public uint Tribe;
+[Packet(82)]
+public partial class SetTribePacket : ITableWish {
+  public ulong LobbyId { get; set; }
+  public uint Tribe;
 }
 
-[GeneratedPacket]
-public partial class SetTribeResponsePacket : IPacket {
-  [PacketField] public LobbyActionResult Result;
-  [PacketField] public ulong LobbyId;
+[Packet(83)]
+public partial class SetTribeResponsePacket : ITableAnswer {
+  public LobbyActionResult Result { get; set; }
+  public ulong LobbyId { get; set; }
+}
+
+[Packet(67)]
+public partial class SetTeamPacket : ITableWish {
+  public ulong LobbyId { get; set; }
+  public byte TeamId;
+}
+
+[Packet(68)]
+public partial class SetTeamResponsePacket : ITableAnswer {
+  public LobbyActionResult Result { get; set; }
+  public ulong LobbyId { get; set; }
 }
 
 /// <summary>Asks for another pot of paint, for this table only: for one's own pieces, or for the ones of a bot.</summary>
-[GeneratedPacket]
-public partial class SetPaintPacket : IPacket {
-  [PacketField] public ulong LobbyId;
-  [PacketField] public uint PlayerId;
-  [PacketField] public byte Paint;
+[Packet(118)]
+public partial class SetPaintPacket : ITableWish {
+  public ulong LobbyId { get; set; }
+  public uint PlayerId;
+  public byte Paint;
 }
 
-[GeneratedPacket]
+[Packet(15)]
 public partial class LobbyUpdatedPacket : IPacket {
-  [PacketField] public LobbyData Lobby { get; set; } = new();
+  public LobbyData Lobby { get; set; } = new();
 }
 
-[GeneratedPacket]
+[Packet(16)]
 public partial class LobbyDeletedPacket : IPacket {
-  [PacketField] public ulong LobbyId;
+  public ulong LobbyId;
 }
 
-[GeneratedPacket]
+[Packet(17)]
 public partial class GameStartedPacket : IPacket {
-  [PacketField] public ulong LobbyId;
-  [PacketField] public List<LobbyPlayerData> Players = [];
-}
-
-internal static class TribeChangePacketRegistration {
-  [System.Runtime.CompilerServices.ModuleInitializer]
-  internal static void Register() {
-    PacketRegistrar.RegisterAllPackets();
-    PacketRegistrar.RegisterPacket<SetTribePacket>(82);
-    PacketRegistrar.RegisterPacket<SetTribeResponsePacket>(83);
-  }
+  public ulong LobbyId;
+  public List<LobbyPlayerData> Players = [];
 }

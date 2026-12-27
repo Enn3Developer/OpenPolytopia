@@ -1,15 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="DotNext.Threading" Version="6.6.5"/>
-    <PackageReference Include="GodotSharp" Version="4.7.2"/>
+    <PackageReference Include="GodotSharp"/>
   </ItemGroup>
 
   <ItemGroup>
@@ -24,6 +20,10 @@
     <EmbeddedResource Include="..\OpenPolytopia\resources\tribes.json" LogicalName="OpenPolytopia.Common.resources.tribes.json"/>
     <EmbeddedResource Include="..\OpenPolytopia\resources\tech_tree.json" LogicalName="OpenPolytopia.Common.resources.tech_tree.json"/>
     <EmbeddedResource Include="..\OpenPolytopia\resources\buildings.json" LogicalName="OpenPolytopia.Common.resources.buildings.json"/>
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenPolytopia.UnitTest"/>
   </ItemGroup>
 
 </Project>

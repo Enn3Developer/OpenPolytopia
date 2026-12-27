@@ -100,13 +100,14 @@ public static partial class Temples {
       }
       var up = top / .455;
       m.Add(Tube(Curve(4, (s * .215, .050, 0), (s * .245, .200 * up, .010), (s * .185, .370 * up, 0), (s * .040, .455 * up, -.005), (s * -.060, .430 * up, 0)), [.. Taper(17, .056, .040, .034, .026, .004).Select(t => t * (level == LEVELS ? 1.25 : level == 4 ? 1.10 : 1))], Mud, 7, smooth: false));
-      m.Add(Rock(.110 * up, .080 * up, .100 * up, 20, 5 + s, Leaf, .006).Soften().Move(s * .200, .430 * up, -.010), Rock(.070 * up, .055 * up, .070 * up, 16, 9 + s, Moss, .005).Soften().Move(s * .275, .335 * up, .030));
+      var crown = Mesh.Of(Rock(.110 * up, .080 * up, .100 * up, 20, 5 + s, Leaf, .006).Soften().Move(s * .200, .430 * up, -.010), Rock(.070 * up, .055 * up, .070 * up, 16, 9 + s, Moss, .005).Soften().Move(s * .275, .335 * up, .030));
+      m.Add(crown);
       m.Add(Hull(Mud, .005, (s * .200, .040, .040), (s * .270, .040, .020), (s * .300, .038, .110), (s * .240, .038, .130), (s * .235, .100, .040)));
       m.Add(Tube([(s * .105, .440 * up, .010), (s * .110, (.440 * up) - .110, .015)], [.004], Walnut, 4), Lathe(6, Tint, .003, (.018, .268), (.030, .280, GlowWindow), (.030, .312, Tint), (.012, .332)).Smooth(false).Move(s * .110, (.440 * up) - .440, .015));
       if (level < 4) continue;
       // Two more lamps, blossoms, and a root to sit on.
       m.Add(Tube([(s * .212, .380 * up, .040), (s * .216, (.380 * up) - .090, .046)], [.0035], Walnut, 4), Lathe(6, Tint, .003, (.015, .240), (.025, .250, GlowWindow), (.025, .276, Tint), (.010, .292)).Smooth(false).Move(s * .216, (.380 * up) - .380, .046));
-      foreach (var (x, y, z, p) in ((double, double, double, Paint)[])[(.170, .480, .075, Blossom), (.245, .440, .055, Rose), (.285, .372, .078, Blossom), (.120, .500, .060, Rose), (.225, .500, .020, Blossom)]) m.Add(Ball(.021, p, 6, 4).Move(s * x, y * up, z));
+      foreach (var (x, y, z, p) in ((double, double, double, Paint)[])[(.170, .480, .075, Blossom), (.245, .440, .055, Rose), (.285, .372, .078, Blossom), (.120, .500, .060, Rose), (.225, .516, .020, Blossom)]) m.Add(Ball(.021, p, 6, 4).Move(s * x, y * up, z));
     }
     var stone = At(level, .034, .042, .050, .058, .070);
     var high = At(level, .150, .205, .262, .285, .325);
@@ -124,7 +125,7 @@ public static partial class Temples {
     if (level == LEVELS) {
       // The crown has become a wood of its own, and what glows has begun to wander.
       foreach (var (x, y, z, k, seed) in ((double, double, double, double, int)[])[(-.115, .735, -.030, .120, 14), (.115, .725, -.030, .115, 15), (0, .800, -.040, .125, 16), (0, .690, .070, .085, 17)]) m.Add(Rock(k, k * .74, k * .94, 18, seed, seed % 2 == 0 ? Leaf : Moss, .006).Soften().Move(x, y, z));
-      foreach (var (x, y, z, p) in ((double, double, double, Paint)[])[(.020, .895, .010, Blossom), (-.120, .810, .050, Rose), (.130, .795, .050, Blossom), (.040, .765, .125, Rose), (-.050, .745, .140, Blossom)]) m.Add(Ball(.023, p, 6, 4).Move(x, y, z));
+      foreach (var (x, y, z, p) in ((double, double, double, Paint)[])[(.020, .895, .010, Blossom), (-.120, .810, .050, Rose), (.121, .785, .044, Blossom), (.038, .757, .114, Rose), (-.050, .745, .140, Blossom)]) m.Add(Ball(.023, p, 6, 4).Move(x, y, z));
       foreach (var (x, y, z) in ((double, double, double)[])[(-.170, .240, .130), (.150, .200, .180), (.060, .430, .150), (-.080, .480, .120), (.250, .330, .150), (-.270, .180, .180)]) m.Add(Ball(.0125, GlowSpirit, 7, 5).Move(x, y, z));
     }
     foreach (var (x, z) in (((double, double)[])[(.120, .250), (-.150, .230), (.265, .150)])[..At(level, 1, 2, 3)]) m.Add(Toadstool(.028, .055, Crimson, Cream, (int)(x * 100) + 40, 4).Move(x * r / .350, .036, z * r / .350));
@@ -157,6 +158,7 @@ public static partial class Temples {
     foreach (var ((w, y), i) in roofs.Select((roof, i) => (roof, i))) {
       // The last ones have rooms between them, and somebody lives there.
       if (level == LEVELS && i > 0) m.Add(Box(w * .62, .060, .084, Cream, .004).Lift(y - .034), Block(w * .30, .026, .092, GlowWindow, 0).Lift(y - .008));
+      else if (i > 0) m.Add(Block(w * .52, .034, .056, Brick, 0).Lift(y));
       m.Add(Hull(Tint, .007, (-w * .5, y + .012, -.075), (w * .5, y + .012, -.075), (-w * .5, y + .012, .075), (w * .5, y + .012, .075), (-w * .36, y + .062, 0), (w * .36, y + .062, 0), (-w * .36, y, -.060), (w * .36, y, -.060), (-w * .36, y, .060), (w * .36, y, .060)));
       foreach (var s in (int[])[-1, 1]) m.Add(Tube([(s * w * .44, y + .018, 0), (s * w * .53, y + .036, 0)], [.014, .003], Gold, 6));
     }

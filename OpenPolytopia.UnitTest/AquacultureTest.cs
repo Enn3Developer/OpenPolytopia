@@ -16,12 +16,7 @@ public class AquacultureTest {
 
   /// <summary>A capital of Aquarion in the corner of the map, with the ocean on one side and shallow water on another.</summary>
   private static Game NewMatch(bool knowsAquaculture = true, TribeType second = TribeType.Imperius) {
-    var pieces = BuildPieces();
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree,
-      [new Player(TribeType.Aquarion, 1), new Player(second, 2)]);
-    game.Start();
-    ExploreAll(game);
-    game[1]!.Stars = 100;
+    var game = NewDuel(TribeType.Aquarion, second);
     Flood(game, _deep, TileKind.Ocean);
     Flood(game, _shallow, TileKind.Water);
     if (knowsAquaculture) Learn(game);
@@ -30,11 +25,11 @@ public class AquacultureTest {
 
   private static void Flood(Game game, Vector2I position, TileKind kind) {
     game.Grid.ModifyTile(position, (ref Tile t) => (t.Kind, t.Modifier) = (kind, 0));
-    game.SetOverlay(position, TileOverlay.None);
+    game.Board.SetOverlay(position, TileOverlay.None);
   }
 
   private static void Learn(Game game) {
-    game[1]!.TechTree.Research("fishing").ShouldBeTrue();
+    game[1]!.TechTree.Research(TechIds.FISHING).ShouldBeTrue();
     game[1]!.TechTree.Research("aquaculture").ShouldBeTrue();
   }
 
@@ -82,7 +77,8 @@ public class AquacultureTest {
   public void TestWindmillsGrindKelpToo() {
     var game = NewMatch();
     var mill = P(2, 2);
-    foreach (var tech in (string[])["organization", "farming", "construction"]) game[1]!.TechTree.Research(tech).ShouldBeTrue();
+    foreach (var tech in (string[])[TechIds.ORGANIZATION, TechIds.FARMING, TechIds.CONSTRUCTION])
+      game[1]!.TechTree.Research(tech).ShouldBeTrue();
     game.Grid.ModifyTile(mill, (ref Tile t) => (t.Kind, t.Modifier) = (TileKind.Field, 0));
     GrowKelp(game, _deep);
     var people = People(game);
@@ -109,8 +105,7 @@ public class AquacultureTest {
 
   [Fact]
   public void TestNobodyElseBuildsThem() {
-    var tribes = BuildPieces().Tribes;
-    var buildings = BuildPieces().Buildings;
+    var (tribes, buildings) = (Field.Data.Tribes, Field.Data.Buildings);
     foreach (var tribe in Enum.GetValues<TribeType>()) {
       buildings[BuildingType.Atoll]!.IsFor(tribe).ShouldBe(tribe == TribeType.Aquarion);
       buildings[BuildingType.AquaFarm]!.IsFor(tribe).ShouldBe(tribe == TribeType.Aquarion);
@@ -122,26 +117,13 @@ public class AquacultureTest {
 
   /// <summary>Two cities of the same player on an ocean, <paramref name="distance"/> tiles from each other, and an atoll between them.</summary>
   private static (Game Game, uint Far) NewOcean(int distance, Vector2I atoll) {
-    var grid = new Grid(16);
-    for (var i = 0u; i < 256; i++) grid.ModifyTile(i, (ref Tile t) => t.Kind = TileKind.Ocean);
-    var pieces = BuildPieces();
-    var cities = new CityManager(grid);
-    uint Settle(Vector2I position, int owner, bool capital) {
-      var id = cities.RegisterCity(position);
-      grid.ModifyTile(position, (ref Tile t) => (t.Kind, t.Modifier, t.Owner, t.City) = (TileKind.Village, (int)VillageTileModifier.City, owner, (int)id));
-      cities.ModifyCity(id, (ref CityData c) => (c.Owner, c.Level, c.Capital) = (owner, 1, capital));
-      return id;
-    }
-    Settle(P(2, 4), 1, capital: true);
-    Settle(P(2, 13), 2, capital: true);
-    var far = Settle(P(2 + distance, 4), 1, capital: false);
-    var troops = new TroopManager(16);
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
-    var game = new Game(grid, cities, troops, pieces.Tribes, pieces.Buildings, pieces.TechTree,
-      [new Player(TribeType.Aquarion, 1), new Player(TribeType.Imperius, 2)]);
-    game.Start();
+    var field = new Field(16, TileKind.Ocean);
+    field.City(P(2, 4), 1, isCapital: true, land: 0);
+    field.City(P(2, 13), 2, isCapital: true, land: 0);
+    var far = field.City(P(2 + distance, 4), 1, land: 0);
+    var game = field.Start(TribeType.Aquarion, TribeType.Imperius);
     ExploreAll(game);
-    grid.ModifyTile(atoll, (ref Tile t) => (t.Owner, t.Building) = (1, (int)OceanTileBuilding.Reef));
+    game.Grid.ModifyTile(atoll, (ref Tile t) => (t.Owner, t.Building) = (1, (int)OceanTileBuilding.Reef));
     return (game, far);
   }
 
@@ -169,7 +151,7 @@ public class AquacultureTest {
     // A wall of dry land stops them, until somebody floods it.
     for (var y = 0; y < 16; y++) game.Grid.ModifyTile(P(7, y), (ref Tile t) => t.Kind = TileKind.Field);
     TradeNetwork.Of(game, 1).Cities.ShouldNotContain(far);
-    game.SetOverlay(P(7, 4), TileOverlay.Flooded);
+    game.Board.SetOverlay(P(7, 4), TileOverlay.Flooded);
     TradeNetwork.Of(game, 1).Cities.ShouldContain(far);
 
     // An atoll that somebody else has taken only works for them.
@@ -178,12 +160,8 @@ public class AquacultureTest {
   }
 
   private static async Task<(Grid Grid, CityManager Cities)> NewMapAsync(MapType map, int seed, params TribeType[] tribes) {
-    var pieces = BuildPieces();
-    var grid = new Grid(18);
-    var cities = new CityManager(grid);
-    IPlayer[] players = [.. tribes.Select((tribe, i) => new Player(tribe, i + 1))];
-    await new TerrainGeneration(grid, cities, pieces.Tribes, players, seed) { MapType = map }.GenerateMapAsync();
-    return (grid, cities);
+    var field = Field.OfMap(map, 18, seed, tribes);
+    return (field.Grid, field.Cities);
   }
 
   [Theory]
@@ -232,10 +210,7 @@ public class AquacultureTest {
     var saved = JsonSerializer.Serialize(NewMatch().ToSnapshot());
     saved.ShouldContain("aquaculture");
     var snapshot = JsonSerializer.Deserialize<GameSnapshot>(saved.Replace("aquaculture", TechIds.RAMMING, StringComparison.Ordinal))!;
-    var pieces = BuildPieces();
-    var troops = new TroopManager((uint)snapshot.GridSize);
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
-    var restored = Game.Restore(snapshot, troops, pieces.Tribes, pieces.Buildings, pieces.TechTree);
+    var restored = Field.Reopen(snapshot);
     restored[1]!.TechTree.HasResearched("aquaculture").ShouldBeTrue();
   }
 }

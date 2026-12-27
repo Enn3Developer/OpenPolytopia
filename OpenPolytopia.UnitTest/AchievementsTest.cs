@@ -3,10 +3,8 @@ namespace OpenPolytopia;
 using System;
 using System.Linq;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Common;
 using Common.Gameplay;
-using Godot;
 using Shouldly;
 using static GameTestFixture;
 
@@ -15,18 +13,13 @@ public class AchievementsTest {
   private static MonumentTask TaskOf(Game game, Wonder wonder, int player = 1) =>
     Monuments.TasksOf(game, player).Single(t => t.Wonder == wonder);
 
-  private static void NextRound(Game game) {
-    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
-    game.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
-  }
-
   [Fact]
   public void TestMonumentsAreEarnedAndBuiltOnce() {
     var game = NewStartedGame();
     var site = P(0, 0);
     game.Build(1, site, BuildingType.EmperorsTomb).Result.ShouldBe(GameActionResult.TechLocked);
     game[1]!.Stars = 100;
-    game[1]!.TechTree.Research("riding");
+    game[1]!.TechTree.Research(TechIds.RIDING);
     game.EndTurn(1);
     TaskOf(game, Wonder.EmperorsTomb).ShouldBe(new MonumentTask(Wonder.EmperorsTomb, 100, 100, TechIds.TRADE, false, false));
 
@@ -109,10 +102,8 @@ public class AchievementsTest {
 
   [Fact]
   public void TestTeamMatesShareTheirLighthouses() {
-    var pieces = BuildPieces(3);
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree,
+    var game = Field.WithCapitals(3).Start(
       [new Player(TribeType.Imperius, 1, 1), new Player(TribeType.Bardur, 2, 1), new Player(TribeType.Oumaji, 3, 2)]);
-    game.Start();
     int People(int player) => game.Cities[game.CityIdsOf(player).First()].Population;
     game.Troops.DeleteTroop(P(1, 1));
     game.Troops.SpawnTroop(P(2, 2), 1, 0, TroopType.Warrior);
@@ -124,12 +115,10 @@ public class AchievementsTest {
     game.Cities.ModifyCity(game.CityIdsOf(2).First(), (ref CityData c) => c.Population = 0);
     var json = JsonSerializer.Serialize(game.ToSnapshot());
     var second = json.IndexOf("\"Id\":2", StringComparison.Ordinal);
-    json = json[..second] + new Regex("\"Lighthouses\":1").Replace(json[second..], "\"Lighthouses\":0", 1);
+    var seen = json.IndexOf("\"Lighthouses\":1", second, StringComparison.Ordinal);
+    json = json[..seen] + json[seen..].Replace("\"Lighthouses\":1", "\"Lighthouses\":0");
     for (var time = 0; time < 2; time++) {
-      var snapshot = time == 0 ? JsonSerializer.Deserialize<GameSnapshot>(json)! : game.ToSnapshot();
-      var troops = new TroopManager(snapshot.GridSize);
-      troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
-      game = Game.Restore(snapshot, troops, pieces.Tribes, pieces.Buildings, pieces.TechTree);
+      game = Field.Reopen(time == 0 ? JsonSerializer.Deserialize<GameSnapshot>(json)! : game.ToSnapshot());
       (game[2]!.Lighthouses, People(2), People(1)).ShouldBe((1u, 1, 1));
     }
   }

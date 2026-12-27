@@ -7,9 +7,7 @@ using Shouldly;
 using static GameTestFixture;
 
 public class TroopMovementTest {
-  private readonly TroopManager _troops = new(10);
-
-  public TroopMovementTest() => _troops.RegisterTroops(EmbeddedResources.LoadTroops().ShouldNotBeNull());
+  private readonly TroopManager _troops = new(10, GameData.Current.Troops);
 
   private HashSet<Vector2I> Reachable(Grid grid, Vector2I pos, bool canClimb = false) =>
     new TroopMovement(_troops, grid).ReachableTiles(pos, new() { CanClimb = canClimb });

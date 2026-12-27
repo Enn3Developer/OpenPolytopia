@@ -13,31 +13,15 @@ public class FungiTest {
 
   private static Game NewMatch(TribeType second = TribeType.Imperius) => NewDuel(TribeType.Cymanti, second);
 
-  private static void NextRound(Game game) {
-    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
-    game.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
-  }
-
   private static void Plant(Game game, Vector2I position) {
     game.Grid.ModifyTile(position, (ref Tile t) => t.Modifier = (int)FieldTileModifier.Crop);
     game.Build(1, position, BuildingType.Fungi).Result.ShouldBe(GameActionResult.Ok);
   }
 
-  private static uint NewCity(Game game, Vector2I position) {
-    var city = game.Cities.RegisterCity(position);
-    game.Grid.ModifyTile(position, (ref Tile t) => (t.Kind, t.Modifier, t.Owner) = (TileKind.Village, (int)VillageTileModifier.City, 1));
-    game.Cities.ModifyCity(city, (ref CityData c) => (c.Owner, c.Level) = (1, 1));
-    return city;
-  }
-
-  private static void SetKind(Game game, TileKind kind, params Vector2I[] positions) {
-    foreach (var position in positions) game.Grid.ModifyTile(position, (ref Tile t) => t.Kind = kind);
-  }
-
   [Fact]
   public void TestCymantiStartWithFungi() {
     var game = NewMatch();
-    game[1]!.TechTree.ResearchedIds().ShouldBe(["farming"]);
+    game[1]!.TechTree.ResearchedIds().ShouldBe([TechIds.FARMING]);
     // A shaman comes along, but the next one takes some rituals.
     var capital = CapitalPos(game, 1);
     game.Troops[capital].Type.ShouldBe(TroopType.Shaman);
@@ -158,7 +142,7 @@ public class FungiTest {
     var game = NewMatch();
     SetKind(game, TileKind.Forest, _field);
     Construction.Check(game, 1, _field, BuildingType.Fungi).ShouldBe(GameActionResult.WrongTile);
-    game.SetOverlay(_field, TileOverlay.Spores);
+    game.Board.SetOverlay(_field, TileOverlay.Spores);
     game.Build(1, _field, BuildingType.Fungi).Result.ShouldBe(GameActionResult.Ok);
     (game.Grid[_field].Kind, game.GetOverlay(_field)).ShouldBe((TileKind.Field, TileOverlay.None));
     Construction.TypeAt(game, _field).ShouldBe(BuildingType.Fungi);
@@ -210,11 +194,11 @@ public class FungiTest {
     // Not when it can't move a leg, and not in the turn it was trained in.
     foreach (var isFrozen in new[] { true, false }) {
       game.Troops.SpawnTroop(P(3, 4), 1, 0, TroopType.Doomux);
-      if (isFrozen) game.SetTroopStatus(P(3, 4), TroopStatusFlags.Frozen);
+      if (isFrozen) game.Board.SetTroopStatus(P(3, 4), TroopStatusFlags.Frozen);
       else game.Troops.ModifyTroop(P(3, 4), (ref TroopData t) => (t.Moved, t.Attacked) = (true, true));
       game.PerformTileAction(1, P(3, 4), TileActionKind.Explode).ShouldBe(GameActionResult.TroopAlreadyActed);
       game.Troops.DeleteTroop(P(3, 4));
-      game.SetTroopStatus(P(3, 4), TroopStatusFlags.None);
+      game.Board.SetTroopStatus(P(3, 4), TroopStatusFlags.None);
     }
   }
 
@@ -234,7 +218,7 @@ public class FungiTest {
     foreach (var hurt in new[] { P(3, 3), P(3, 2), P(5, 5) }) {
       game.Troops.ModifyTroop(hurt, (ref TroopData t) => (t.Hp, t.Moved) = (3, true));
     }
-    game.SetTroopStatus(P(3, 2), TroopStatusFlags.Poisoned);
+    game.Board.SetTroopStatus(P(3, 2), TroopStatusFlags.Poisoned);
     game.EndTurn(1);
     (game.Troops[P(3, 3)].Hp, game.Troops[P(3, 2)].Hp, game.Troops[P(5, 5)].Hp).ShouldBe((7u, 3u, 3u));
     game.GetTroopStatus(P(3, 2)).ShouldBe(TroopStatusFlags.None);
@@ -244,7 +228,7 @@ public class FungiTest {
   public void TestRootsConnectCities() {
     var game = NewMatch();
     Teach(game, 1, TechIds.ROADS);
-    var city = NewCity(game, P(5, 2));
+    var city = Found(game, P(5, 2), owner: 1);
     game.Build(1, _field, BuildingType.Mycelium).Result.ShouldBe(GameActionResult.Ok);
     game.Cities[city].Connected.ShouldBeTrue();
     var routes = TradeNetwork.Of(game, 1).Routes;
@@ -261,7 +245,7 @@ public class FungiTest {
     var game = NewMatch();
     Teach(game, 1, TechIds.ROADS);
     var (close, far) = (P(3, 2), P(5, 2));
-    foreach (var place in new[] { close, far }) NewCity(game, place);
+    foreach (var place in new[] { close, far }) Found(game, place, owner: 1);
     game.Build(1, _field, BuildingType.Mycelium).Result.ShouldBe(GameActionResult.Ok);
     var way = TradeNetwork.Of(game, 1).Routes.Single(route => route.Joins(_field, far));
     way.Tiles.Count.ShouldBe(4);

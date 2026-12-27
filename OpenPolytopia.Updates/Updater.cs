@@ -156,7 +156,10 @@ public sealed class Updater : IAsyncDisposable {
     if (habit == Habit) return;
     Habit = habit;
     // Whoever doesn't want it any more doesn't want the rest of it either.
-    if (habit != Habit.OnTheirOwn && _status is { IsRepair: false, News: { } news } && _workshop.Agreed != news.Version) _round?.Cancel();
+    if (habit != Habit.OnTheirOwn && _status is { IsRepair: false, News: { } news } && _workshop.Agreed != news.Version) {
+      try { _round?.Cancel(); }
+      catch (ObjectDisposedException) { /* It has just come to its end by itself. */ }
+    }
     WriteDownWhetherItIsWelcome();
     Ring();
   }
@@ -230,12 +233,11 @@ public sealed class Updater : IAsyncDisposable {
   }
 
   /// <summary>For rehearsals, where nobody is there to look at the screen.</summary>
-  public WhatNow WhatNow => _status switch {
-    _ when Obstacle != Obstacle.None && !(CanLook && _status.Looked == null) => WhatNow.Leave,
-    { Stage: Stage.Ready, Trouble: Trouble.None } => WhatNow.Restart,
-    { Stage: Stage.Returned or Stage.Resting, Looked: not null } or { Trouble: not (Trouble.None or Trouble.DoesNotStart) } => WhatNow.Leave,
-    _ => WhatNow.Wait,
-  };
+  public WhatNow WhatNow =>
+    Obstacle != Obstacle.None && !(CanLook && _status.Looked == null) ? WhatNow.Leave
+    : _status is { Stage: Stage.Ready, Trouble: Trouble.None } ? WhatNow.Restart
+    : _status is { Stage: Stage.Returned or Stage.Resting, Looked: not null } or { Trouble: not (Trouble.None or Trouble.DoesNotStart) } ? WhatNow.Leave
+    : WhatNow.Wait;
 
   // The day of an updater ---------------------------------------------------------------------------------------------
 

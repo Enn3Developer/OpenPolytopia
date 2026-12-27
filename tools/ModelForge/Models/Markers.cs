@@ -42,7 +42,7 @@ public static class Markers {
 
   private static Mesh Embark() {
     var m = RingToken(.250, .040, .024);
-    m.Add(Shapes.Block(.028, .020, .250, Tint.Light, .005).Move(0, .012, .005), Shapes.Block(.130, .020, .028, Tint.Light, .005).Move(0, .012, -.062), RingToken(.042, .018, .022).Move(0, 0, -.140));
+    m.Add(Shapes.Block(.028, .020, .250, Tint.Light, .005).Move(0, .012, .005), Shapes.Block(.130, .020, .028, Tint.Light, .005).Move(0, .012, -.062), RingToken(.042, .018, .0236).Move(0, 0, -.140));
     m.Add(Slab([(-.128, .035), (-.108, .020), (-.082, .078), (0, .112), (.082, .078), (.108, .020), (.128, .035), (.112, .110), (0, .160), (-.112, .110)], .022, Tint.Light, .005));
     return m;
   }
@@ -77,16 +77,17 @@ public static class Markers {
   private static Mesh Land() => Slab([(.5, -.5), (.5, .5), (-.5, .5), (-.5, -.5)], .004, Tint, 0);
 
   /// <summary>Rail on the +Z side of a tile, thick enough to be seen over the one that marks the owner.</summary>
-  private static Mesh LandEdge() => Slab([(.5, .440), (.5, .500), (-.5, .500), (-.5, .440)], .044, Tint, .012);
+  private static Mesh LandEdge() => Slab([(.5, .436), (.5, .5012), (-.5, .5012), (-.5, .436)], .0455, Tint, .012);
 
-  private static Mesh LandPost() => Lathe(8, Tint, .006, (.056, 0, Tint.Shade), (.052, .050), (.036, .066), (.036, .080), (0, .104, Tint.Light)).Smooth(false);
+  /// <summary>It goes over the post of the owner like a hat, and all of it has to fit in.</summary>
+  private static Mesh LandPost() => Lathe(8, Tint, .006, (.056, 0, Tint.Shade), (.052, .050), (.040, .066), (.038, .092), (0, .118, Tint.Light)).Smooth(false);
 
   private static Mesh Hover() {
     var m = new Mesh();
     const double A = .486, B = .458;
     for (var i = 0; i < 4; i++) {
-      m.Add(Slab([(A, -.440), (A, .440), (B, .430), (B, -.430)], .016, Tint, .004).Turn(i * 90));
-      m.Add(Slab([(A, .440), (.440, A), (.430, B), (B, .430)], .016, Tint, .004).Turn(i * 90));
+      m.Add(Slab([(A, -.440), (A, .440), (B, .430), (B, -.430)], .017, Tint, .004).Turn(i * 90));
+      m.Add(Slab([(A, .440), (.440, A), (.430, B), (B, .430)], .017, Tint, .004).Turn(i * 90));
     }
     return m;
   }
@@ -127,10 +128,10 @@ public static class Markers {
   // Projectiles fly towards +Z ----------------------------------------------------------------------------------------
 
   private static Mesh IceArrow() => Mesh.Of(Lathe(6, GlowFrost, 0, (.004, -.16), (.012, -.05), (.012, .08), (.032, .09), (0, .20)).Smooth(false), Crystal(.012, .06, GlowFrost, 4).Roll(120).Lift(-.10), Crystal(.012, .06, GlowFrost, 4).Roll(-120).Lift(-.10)).Tip(90);
-  private static Mesh Bolt() => Mesh.Of(Peg(.012, .22, Walnut, 0, 6).Lift(-.12), Cone(.028, .080, Steel, 5).Lift(.095), Plate([(-.026, 0), (.026, 0), (.018, .060), (-.018, .060)], .008, Tint, .002).Lift(-.12), Plate([(-.026, 0), (.026, 0), (.018, .060), (-.018, .060)], .008, Tint, .002).Turn(90).Lift(-.12)).Tip(90);
+  private static Mesh Bolt() => Mesh.Of(Peg(.012, .22, Walnut, 0, 6).Lift(-.12), Cone(.028, .080, Steel, 5).Lift(.095), Plate([(-.026, 0), (.026, 0), (.018, .060), (-.018, .060)], .008, Tint, .002).Lift(-.1185), Plate([(-.026, 0), (.026, 0), (.018, .060), (-.018, .060)], .008, Tint, .002).Turn(90).Lift(-.1165)).Tip(90);
   private static Mesh Trident() => Mesh.Of(Peg(.012, .34, Gold, 0, 7).Lift(-.18), Shapes.Block(.100, .018, .020, Gold, .004).Lift(.150), Cone(.014, .105, Gold, 5).Lift(.155), Cone(.012, .080, Gold, 5).Move(-.042, .155, 0), Cone(.012, .080, Gold, 5).Move(.042, .155, 0)).Tip(90);
   private static Mesh Boulder() => Rock(.090, .084, .088, 16, 5, Granite, .010, .1);
-  private static Mesh Cannonball() => Mesh.Of(Ball(.072, Iron, 12, 8), Lathe(7, GlowFire, 0, (.030, -.070), (.050, -.110), (.022, -.200), (0, -.270)).Smooth(false).Tip(90));
+  private static Mesh Cannonball() => Mesh.Of(Ball(.072, Iron, 12, 8), Lathe(7, GlowFire, 0, (0, -.270), (.022, -.200), (.050, -.110), (.030, -.070)).Smooth(false).Tip(90));
   private static Mesh IceBall() => Mesh.Of(Rock(.090, .090, .090, 20, 3, GlowFrost, .008, .1), Rock(.055, .055, .10, 12, 4, Snow, .004, .1).Move(0, 0, -.10));
 
   /// <summary>Ball of fire whose tongues all curl the same way, so that it looks right while it tumbles.</summary>
@@ -210,7 +211,7 @@ public static class Markers {
   }
 
   private static Mesh Husky() {
-    var m = Mesh.Of(Ball(.024, Slate, 9, 7).Scale(.82, .85, 1.55).Lift(.046), Ball(.019, Snow, 8, 6).Scale(.8, .9, 1).Move(0, .042, .022));
+    var m = Mesh.Of(Ball(.024, Slate, 9, 7).Scale(.82, .85, 1.55).Lift(.046), Ball(.019, Snow, 8, 6).Scale(.8, .9, 1).Move(0, .046, .024));
     foreach (var (x, z) in ((int, double)[])[(-1, .024), (1, .024), (-1, -.024), (1, -.024)]) m.Add(Peg(.0052, .034, Snow, 0, 5).Move(x * .011, 0, z));
     m.Add(Ball(.0185, Slate, 9, 7).Move(0, .078, .040), Ball(.011, Snow, 7, 5).Scale(.85, .8, 1.3).Move(0, .073, .058), Ball(.0036, Ink, 5, 4).Move(0, .075, .072));
     foreach (var s in (int[])[-1, 1]) m.Add(Hull(Slate.Shade, .001, (s * .005, .092, .036), (s * .017, .088, .036), (s * .012, .110, .034), (s * .010, .091, .044)));

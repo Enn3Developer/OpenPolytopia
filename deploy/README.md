@@ -33,11 +33,12 @@ Production deployment, rollback, and operations runbook for `OpenPolytopia.Serve
 
 The server reads these variables from `/etc/openpolytopia/env`:
 
-- `OPENPOLYTOPIA_PORT` — TCP port (default `6969`)
-- `OPENPOLYTOPIA_BIND_ADDRESS` — listen address (default `0.0.0.0`)
+- `OPENPOLYTOPIA_PORT` — TCP port (default `6969`, preserved across upgrades)
+- `OPENPOLYTOPIA_BIND_ADDRESS` — listen address (default `0.0.0.0`, preserved across upgrades)
 - `OPENPOLYTOPIA_DATABASE` — absolute path to SQLite DB (`/var/lib/openpolytopia/openpolytopia.db`)
 - `OPENPOLYTOPIA_TLS_CERTIFICATE` — path to PKCS#12 PFX file (`/etc/openpolytopia/tls.pfx`)
 - `OPENPOLYTOPIA_TLS_PASSWORD` — PFX password (auto-generated on first install, preserved across upgrades)
+- `OPENPOLYTOPIA_MAX_PLAYERS` — how many people can play at the same time (default 2000, preserved across upgrades). Everybody after them hears that the server is busy
 
 Non-loopback bindings require a valid TLS certificate with a private key; the server refuses remote plaintext connections.
 
@@ -61,7 +62,7 @@ Deploy from pre-published CI artifacts:
 sudo ./deploy/setup-openpolytopia.sh --domain play.example.com --publish-dir ./artifacts/server
 ```
 
-On upgrades, `--domain` is optional (loaded from `/etc/openpolytopia/cert-sync.env`), `OPENPOLYTOPIA_TLS_PASSWORD` is preserved in `/etc/openpolytopia/env`, the running service is stopped before backing up the database, SELinux labels are applied, `/opt/openpolytopia/current` is flipped atomically, old releases/backups are pruned, and the service socket is verified.
+On upgrades, `--domain`, `--port`, `--bind-address` and `--max-players` are optional: whatever isn't given stays as it is in `/etc/openpolytopia`. `OPENPOLYTOPIA_TLS_PASSWORD` is preserved in `/etc/openpolytopia/env`, the running service is stopped before backing up the database, SELinux labels are applied, `/opt/openpolytopia/current` is flipped atomically, old releases/backups are pruned, and the service socket is verified: the server gets up to a minute to read its matches before it listens.
 
 If Caddy has not issued the certificate yet during the first install, the script installs all units, enables the daily timer, prints a warning, and leaves `openpolytopia.service` stopped. Once Caddy issues the certificate:
 

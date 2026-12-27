@@ -2,7 +2,6 @@ namespace OpenPolytopia;
 
 using System.Net;
 using System.Net.Sockets;
-using System.Threading.Channels;
 using Common.Gameplay;
 using Common.Network;
 using Common.Network.Packets;
@@ -23,19 +22,18 @@ public class LatencyTest {
 
   [Fact]
   public async Task TestAnAnswerAndItsNewsLeaveInOneWrite() {
-    PacketRegistrar.RegisterAllPackets();
     IPacket[] action = [new MoveTroopResponsePacket { Result = GameActionResult.Ok }, new TroopMovedPacket { GameId = 7, PlayerId = 2 }, new GameClockPacket { GameId = 7 }];
-    var queue = Channel.CreateUnbounded<byte[]>();
-    foreach (var packet in action) queue.Writer.TryWrite(PacketProtocol.FramePacket(packet));
+    var queue = new Backlog();
+    foreach (var packet in action) queue.TryAdd(PacketProtocol.FramePacket(packet));
     // Something as big as this goes alone.
-    queue.Writer.TryWrite(PacketProtocol.FramePacket(new ChatMessagePacket { Text = new string('x', 40_000) }));
-    queue.Writer.TryWrite(PacketProtocol.FramePacket(new KeepAlivePacket()));
-    queue.Writer.Complete();
+    queue.TryAdd(PacketProtocol.FramePacket(new ChatMessagePacket { Text = new string('x', 40_000) }));
+    queue.TryAdd(PacketProtocol.FramePacket(new KeepAlivePacket()));
+    queue.Close();
 
     using var stream = new PieceCounter();
     using var nobody = new TcpClient();
     using var connection = new NetworkConnection(1, nobody, stream);
-    await connection.SendAllAsync(queue.Reader, _timeout);
+    await connection.SendAllAsync(queue, _timeout);
     stream.Pieces.Count.ShouldBe(3, "the second of two small writes would wait for a whole round trip");
     stream.Pieces[0].ShouldBe(action.Sum(packet => PacketProtocol.FramePacket(packet).Length));
 

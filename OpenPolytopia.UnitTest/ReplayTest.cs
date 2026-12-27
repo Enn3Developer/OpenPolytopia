@@ -10,7 +10,6 @@ using Godot;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
 using OpenPolytopia.Common.Network.Packets;
-using OpenPolytopia.Server;
 using Shouldly;
 
 public class ReplayTest {
@@ -35,7 +34,7 @@ public class ReplayTest {
       Event = ReplayEvent.Board, Player = 1, Numbers = [1],
       Update = new GameUpdate {
         Tiles = [.. Enumerable.Range(0, (int)(SIZE * SIZE)).Select(i => TileAt((uint)i, (ulong)i * 977))],
-        Players = [new GamePlayerData { PlayerId = 1, Alive = true, Stars = 5, ResearchedTechs = ["hunting"] }]
+        Players = [new GamePlayerData { PlayerId = 1, Alive = true, Stars = 5, ResearchedTechs = [TechIds.HUNTING] }]
       }
     });
     return recorder;
@@ -47,7 +46,7 @@ public class ReplayTest {
     var update = new GameUpdate {
       Tiles = [TileAt(12, 99, 42), TileAt(3, 5)], ExplorerTrail = [3, 4, 5],
       Players = [new GamePlayerData {
-        PlayerId = 1, Alive = true, Stars = 2, Score = 340, ResearchedTechs = ["hunting", "archery"], Embassies = [2]
+        PlayerId = 1, Alive = true, Stars = 2, Score = 340, ResearchedTechs = [TechIds.HUNTING, TechIds.ARCHERY], Embassies = [2]
       }]
     };
     List<IPacket> news = [
@@ -64,7 +63,7 @@ public class ReplayTest {
       new TroopTrainedPacket {
         GameId = 7, PlayerId = 1, Position = new(0, 1), TroopType = (uint)TroopType.Rider, Update = update
       },
-      new TechResearchedPacket { GameId = 7, PlayerId = 1, TechId = "archery", Update = update },
+      new TechResearchedPacket { GameId = 7, PlayerId = 1, TechId = TechIds.ARCHERY, Update = update },
       new BuildingBuiltPacket {
         GameId = 7, PlayerId = 1, Position = new(3, 0), Building = (uint)BuildingType.Farm, Update = update
       },
@@ -97,7 +96,7 @@ public class ReplayTest {
     first.Update.ExplorerTrail.ShouldBe([3u, 4u, 5u]);
     var alice = first.Update.Players.ShouldHaveSingleItem();
     (alice.Stars, alice.Score, alice.Alive).ShouldBe((2, 340, true));
-    alice.ResearchedTechs.ShouldBe(["hunting", "archery"]);
+    alice.ResearchedTechs.ShouldBe([TechIds.HUNTING, TechIds.ARCHERY]);
     alice.Embassies.ShouldBe([2u]);
     replay.Frames.Skip(2).ShouldAllBe(frame => frame.Update.Tiles.Count == 0 && frame.Update.Players.Count == 0);
     replay.Frames.Skip(1).ShouldAllBe(frame => frame.Turn == 2 && frame.CurrentPlayer == 2);
@@ -114,7 +113,7 @@ public class ReplayTest {
       whole.Add(Frame(i));
       before.Add(Frame(i));
     }
-    var after = ReplayRecorder.Resume(before.ToArray());
+    var after = ReplayRecorder.Resume([new ReplayPage(0, before.ToArray(), IsBound: true)]);
     after.ToArray().ShouldBe(before.ToArray());
     after.Turn.ShouldBe(before.Turn);
     for (var i = 40u; i < 9000; i++) {
@@ -134,10 +133,12 @@ public class ReplayTest {
   [Fact]
   public void NobodyKnowsTwoNamesForTheSameThing() {
     var recorder = NewRecorder();
-    foreach (var techs in (string[][])[["fungi"], ["fungi", "mycelium"], ["farming", "organization"], ["farming", "organization", "riding"]])
+    string[][] learned = [["fungi"], ["fungi", "mycelium"], [TechIds.FARMING, TechIds.ORGANIZATION],
+      [TechIds.FARMING, TechIds.ORGANIZATION, TechIds.RIDING]];
+    foreach (var techs in learned)
       recorder.Add(new ReplayFrame { Event = ReplayEvent.Turn, Player = 1, Numbers = [1], Update = new GameUpdate { Players = [new GamePlayerData { PlayerId = 1, Alive = true, ResearchedTechs = [.. techs] }] } });
     var known = Replay.Read(PacketOf(recorder.ToArray())).ShouldNotBeNull().Frames.SelectMany(frame => frame.Update.Players).Select(player => string.Join(' ', player.ResearchedTechs));
-    known.ShouldBe(["hunting", "fungi", "fungi mycelium", "farming organization", "farming organization riding"]);
+    known.ShouldBe([TechIds.HUNTING, "fungi", "fungi mycelium", "farming organization", "farming organization riding"]);
   }
 
   [Fact]
@@ -183,37 +184,50 @@ public class ReplayTest {
     Replay.Read(PacketOf(output.ToArray())).ShouldBeNull();
   }
 
+  /// <summary>
+  /// The server writes down only what is new after every order. Whoever puts the pages together again has all of it, wherever the server has
+  /// stopped in the meantime, and there are never many of them.
+  /// </summary>
+  [Fact]
+  public void TestPagesMakeAWholeRecording() {
+    var (whole, recorder, shelf) = (NewRecorder(), NewRecorder(), new SortedDictionary<int, ReplayPage>());
+    var (most, written) = (0, 0L);
+    for (var i = 1u; i < 6000; i++) {
+      var frame = new ReplayFrame {
+        Event = ReplayEvent.Turn, Player = 1 + (i % 2), Numbers = [1 + (i / 2)],
+        Update = new GameUpdate { Tiles = [TileAt(i % 100, i * 31), TileAt((i * 7) % 100, i, i)] }
+      };
+      whole.Add(frame);
+      recorder.Add(frame);
+      foreach (var page in recorder.TakePages()) {
+        if (page.IsBound) foreach (var old in shelf.Keys.Where(number => number >= page.Number).ToList()) shelf.Remove(old);
+        shelf.Add(page.Number, page);
+        written += page.Bytes.Length;
+      }
+      recorder.TakePages().ShouldBeEmpty("Nothing has happened since then");
+      most = Math.Max(most, shelf.Count);
+      if (i % 700 == 0) recorder = ReplayRecorder.Resume([.. shelf.Values]);
+    }
+    var (one, two) = (Replay.Read(PacketOf(whole.ToArray())).ShouldNotBeNull(), Replay.Read(PacketOf(recorder.ToArray())).ShouldNotBeNull());
+    (one.Frames.Count, two.Frames.Count).ShouldBe((6000 - 1 + one.Frames.Count - 5999, one.Frames.Count));
+    for (var i = 0; i < one.Frames.Count; i++)
+      two.Frames[i].Update.Tiles.Select(tile => (tile.Index, tile.Tile, tile.Troop)).ShouldBe(one.Frames[i].Update.Tiles.Select(tile => (tile.Index, tile.Tile, tile.Troop)));
+    recorder.ToArray().ShouldBe(whole.ToArray(), "It doesn't matter how often the server has been away");
+    shelf.Values.Count(page => page.IsBound).ShouldBeGreaterThan(2);
+    most.ShouldBeLessThan(6000 / 2);
+  }
+
   /// <summary>Whoever watches a replay to the end has to see the board exactly as the players left it.</summary>
   [Fact]
   public async Task ReplayOfAWholeMatchEndsLikeTheMatch() {
-    var lobby = new LobbyData { Id = 31, MaxPlayers = 3, WorldSize = 14, MapType = (uint)MapType.Archipelago };
-    TribeType[] tribes = [TribeType.Kickoo, TribeType.Cymanti, TribeType.Polaris];
-    for (var i = 0; i < tribes.Length; i++) {
-      lobby.Players.Add(new LobbyPlayerData {
-        PlayerId = (uint)(101 + i), Name = $"Bot {i}", Tribe = (uint)tribes[i], IsBot = true, Ready = true, BotDifficulty = 3
-      });
-    }
-    var session = await new GameManager().CreateGameAsync(lobby, GameData.LoadEmbedded(), seed: 5);
-    var game = session.Game;
-    game.Random = new Random(5);
-    var steps = 0;
-    while (!game.Over && game.Turn < 16) {
-      var bot = game.CurrentPlayer;
-      var context = new BotTurnContext((int)game.Turn);
-      while (!game.Over && game.CurrentPlayer == bot) {
-        var step = BotBrain.ExecuteNextStep(session, bot, context);
-        var update = session.TakeUpdate();
-        session.Record(step.BuildBroadcastPacket?.Invoke(0, update), update);
-        steps++;
-      }
-      // Halfway the server goes down and comes back.
-      if (game.Turn == 8 && game.CurrentPlayer == 1) session.ResumeRecording(session.Recording, null);
-    }
+    var match = await BotMatch.OfAsync(BotMatch.Table(MapType.Archipelago, 14, TribeType.Kickoo, TribeType.Cymanti, TribeType.Polaris), 5);
+    var session = match.Session;
+    var steps = match.Record(until: 8).Count();
+    // Halfway the server goes down and comes back.
+    session.ResumeRecording(session.TakePages(), null);
+    steps += match.Record(until: 16).Count();
 
-    var replay = Replay.Read(new MatchReplayPacket {
-      GridSize = 14, Players = [.. tribes.Select((tribe, i) => new ReplayPlayerMeta { PlayerId = (uint)i + 1, Tribe = (uint)tribe })],
-      CompressedFrames = session.Recording
-    }).ShouldNotBeNull();
+    var replay = BotMatch.ReplayOf(session);
     replay.Frames.Count.ShouldBeInRange(steps / 2, steps + 40);
     var board = new TileUpdate[14 * 14];
     var stars = new Dictionary<uint, GamePlayerData>();

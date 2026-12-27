@@ -12,11 +12,11 @@ namespace ModelForge.Models;
 public static partial class Workshops {
   private static Mesh Forge(int level, Model plan) {
     var m = new Mesh();
-    if (level == 1) m.Add(Slab([.. Circle(1, 11).Select((p, i) => (p.X * (.290 + (i % 3 * .016)), p.Y * (.255 + (i % 2 * .020))))], .012, Mud, .004));
+    if (level == 1) m.Add(Slab([.. Circle(1, 11).Select((p, i) => (p.X * (.290 + (i % 3 * .016)), p.Y * (.255 + (i % 2 * .020))))], .026, Mud, .004));
     else m.Add(Box(At(level, 0, .500, .640, .680, .760, .790), .030, At(level, 0, .460, .560, .600, .700, .740), Granite, .009).Move(At(level, 0, .010, 0, .010, .015), 0, .010));
 
     var (fx, fz) = (-.130, -.120);
-    if (level == 1) m.Add(FirePit().Move(-.090, .010, -.060), Windscreen());
+    if (level == 1) m.Add(FirePit().Move(-.090, .024, -.060), Windscreen());
     else {
       var (k, top) = (At(level, 0, .80, 1.0, 1.04, 1.06), At(level, 0, .430, .550, .610, .640, .660, .690, .740));
       m.Add(Furnace(k, top).Move(fx, .028, fz));
@@ -35,9 +35,9 @@ public static partial class Workshops {
     if (level is 3 or 4) m.Add(Box(.110, .100, .190, Oak, .007).Move(.215, .028, -.110), Sword(.200, .044).Tip(84).Turn(8).Move(.212, .142, -.200));
 
     // The anvil is the heart of it, whatever happens around it.
-    m.Add(Anvil(At(level, 1.10, 1.15, 1.20, 1.25, 1.25)).Move(At(level, .115, .080, .085, .085), At(level, .010, .028), At(level, .090, .200, .205, .235, .260, .265)));
-    m.Add(Heap(Ink, .040 + (level * .006), 3).Move(At(level, -.225, -.190, -.265, -.290, -.290, -.185), At(level, .006, .026), At(level, .085, .165, .200, .215, .200, .300)));
-    m.Add(Tub().Move(At(level, -.055, -.060, -.120, -.130, .325), At(level, .008, .028), At(level, .185, .195, .215, .245, .290)));
+    m.Add(Anvil(At(level, 1.10, 1.15, 1.20, 1.25, 1.25)).Move(At(level, .115, .080, .085, .085), At(level, .024, .028), At(level, .090, .200, .205, .235, .260, .265)));
+    m.Add(Heap(Ink, .040 + (level * .006), 3).Move(At(level, -.225, -.190, -.265, -.290, -.290, -.185), At(level, .020, .026), At(level, .085, .165, .200, .215, .200, .300)));
+    m.Add(Tub().Move(At(level, -.055, -.060, -.120, -.130, .325), At(level, .022, .028), At(level, .185, .195, .215, .245, .290)));
     if (level >= 3) m.Add(Ingots(At(level, 0, 0, 2, 3, 3, 4, 5, 5)).Move(At(level, 0, 0, .250, .255, .215, .215), .028, At(level, 0, 0, .185, .215, .300, .305)));
 
     if (level >= 4) m.Add(Bellows().Move(At(level, 0, 0, 0, -.330, -.330, -.338), .028, At(level, 0, 0, 0, -.030, -.055, -.115)));
@@ -92,7 +92,7 @@ public static partial class Workshops {
   private static Mesh Anvil(double k) => Mesh.Of(
     Lathe(9, Mud, .005, (.060, 0), (.052, .070)).Repaint((_, n, p) => n.Y > .9 ? Birch : p), Box(.070, .030, .050, Iron, .005, .052, .038).Lift(.070),
     Hull(Iron.Light, .006, (-.062, .098, -.030), (-.062, .098, .030), (.050, .098, -.030), (.050, .098, .030), (-.062, .130, -.030), (-.062, .130, .030), (.050, .130, -.030), (.050, .130, .030), (.116, .124, 0)),
-    Block(.022, .012, .120, GlowFire, 0).Turn(32).Move(-.008, .138, 0), Mesh.Of(Peg(.008, .112, Oak, 0, 5), Block(.056, .032, .032, Iron, .004).Lift(.112)).Turn(20).Roll(-33).Move(-.122, 0, .040)).Scale(k);
+    Block(.022, .012, .120, GlowFire, 0).Turn(32).Move(-.008, .1345, 0), Mesh.Of(Peg(.008, .112, Oak, 0, 5), Block(.056, .032, .032, Iron, .004).Lift(.112)).Turn(20).Roll(-33).Move(-.122, 0, .040)).Scale(k);
 
   private static Mesh Tub() => Mesh.Of(Barrel(.044, .080), Lathe(8, Sea, 0, (.034, .082), (0, .084)));
 
@@ -134,7 +134,7 @@ public static partial class Workshops {
     if (level == LEVELS) {
       // A golden anvil on the ridge: this is where the best swords come from.
       var sign = Plate([(-.060, 0), (.060, 0), (.052, .022), (.026, .030), (.026, .052), (.066, .060), (.128, .092), (.062, .104), (-.074, .104), (-.074, .072), (-.028, .052), (-.028, .030), (-.052, .022)], .042, Gold, .008);
-      m.Add(sign.Scale(1.15).Turn(38).Move(.004, eaves + .156, (length / 2) - .060), Streamer(.180, .130, .070).Move(0, eaves + .140, -(length / 2) + .020));
+      m.Add(sign.Scale(1.15).Turn(38).Move(.004, eaves + .150, (length / 2) - .060), Streamer(.180, .130, .070).Move(0, eaves + .140, -(length / 2) + .020));
     }
     return m.Move(X, 0, Z);
   }
@@ -158,7 +158,7 @@ public static partial class Workshops {
       foreach (var a in (double[])[18, 54]) m.Add(Block(.026, .040, .014, GlowLava, 0).Move(0, h * .69, .098).Turn(a));
       return m;
     }
-    m.Add(Mesh.Of(Block(.112, .016, .020, Gold, .003), Plate([(-.046, 0), (.046, 0), (.046, -.210), (0, -.252), (-.046, -.210)], .012, Tint, .003), Plate(Star(5, .034, .016), .020, Gold, .003).Move(0, -.090, 0)).Tip(-6).Move(0, h * .86, .108).Turn(45));
+    m.Add(Mesh.Of(Block(.112, .016, .020, Gold, .003), Plate([(-.046, 0), (.046, 0), (.046, -.210), (0, -.252), (-.046, -.210)], .012, Tint, .003), Plate(Star(5, .034, .016), .020, Gold, .003).Move(0, -.090, 0)).Tip(-6).Move(0, h * .86, .097).Turn(45));
     for (var i = 0; i < 6; i++) m.Add(Box(.036, .034, .026, Stone.Light, .004).Move(0, h - .004, .084).Turn((i * 60) + 15));
     return m;
   }

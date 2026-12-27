@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Common;
-using Common.Gameplay;
 using Godot;
 
 /// <summary>
@@ -17,7 +16,7 @@ internal sealed partial class PlateMaker(Almanac book, TribeType tribe, Color co
   private const float PITCH = -34f;
 
   /// <summary>Somebody to fight against.</summary>
-  private Color Rival => Mathf.Abs(color.H - TechCatalog.SeatColor(2).H) is < 0.09f or > 0.91f && color.S > 0.4f ? TechCatalog.SeatColor(1) : TechCatalog.SeatColor(2);
+  private Color Rival => Mathf.Abs(color.H - Palette.OfSeat(2).H) is < 0.09f or > 0.91f && color.S > 0.4f ? Palette.OfSeat(1) : Palette.OfSeat(2);
   /// <summary>Lessons are for everybody: where the reader has units of their own, they show the common ones.</summary>
   private TribeType Common => book.UnitsOf(tribe).Any() ? TribeType.Imperius : tribe;
 
@@ -51,9 +50,9 @@ internal sealed partial class PlateMaker(Almanac book, TribeType tribe, Color co
     Land.Water => Portraits.Terrain(TileKind.Water, tribe),
     Land.Ocean => PortraitStudio.Scene("sea/deep", models => new Diorama(models, tribe, color, "o").Finish()),
     Land.Fruit => Portraits.Building(BuildingType.Fruit, tribe, color),
-    Land.Crop => PortraitStudio.Model("crops/" + ModelLibrary.TribeFile(tribe), color),
+    Land.Crop => PortraitStudio.Model("crops/" + ModelFiles.OfTribe(tribe), color),
     Land.Animal => Portraits.Building(BuildingType.Hunting, tribe, color),
-    Land.Ore => PortraitStudio.Model("ore/" + ModelLibrary.TribeFile(tribe), color, 45f),
+    Land.Ore => PortraitStudio.Model("ore/" + ModelFiles.OfTribe(tribe), color, 45f),
     Land.Fish => PortraitStudio.Model("resources/fish", color),
     Land.Starfish => PortraitStudio.Model("resources/starfish", color),
     Land.Kelp => PortraitStudio.Model("resources/kelp", color),

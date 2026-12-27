@@ -1,4 +1,4 @@
-# cspell:words codesign czf dtd dyld dylib macos pathlib plist prerelease rsrc sha256sum sha256sums subn vvv
+# cspell:words prerelease sha256sum sha256sums
 name: Release
 
 on:
@@ -24,15 +24,16 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_NOLOGO: true
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   verify:
     name: Verify Release
     runs-on: ubuntu-latest
     # Where the key of the updates is, see OpenPolytopia.Updates/Keys/README.md.
     environment: release
-    defaults:
-      run:
-        shell: bash
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
@@ -79,19 +80,10 @@ jobs:
           } >> "${GITHUB_OUTPUT}"
 
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Setup .NET SDK
-        uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
-
-      - name: Cache NuGet Packages
-        uses: actions/cache@v6
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
+      - name: Setup .NET
+        uses: ./.github/actions/dotnet
 
       # The games install a release by themselves, but only if they believe it. Without a key there is no point in building anything.
       - name: Check the Key of the Updates
@@ -101,25 +93,16 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: dotnet run --project tools/UpdateForge -c Release -- check --version "${VERSION}"
 
-      - name: Restore Unit Tests
-        run: dotnet restore OpenPolytopia.UnitTest/OpenPolytopia.UnitTest.csproj
-
       - name: Run Unit Tests
-        run: dotnet test OpenPolytopia.UnitTest/OpenPolytopia.UnitTest.csproj -c Release --no-restore
-
-      - name: Restore Packet Generator Tests
-        run: dotnet restore OpenPolytopia.PacketGenerator.Tests/OpenPolytopia.PacketGenerator.Tests.csproj
+        run: dotnet test OpenPolytopia.UnitTest/OpenPolytopia.UnitTest.csproj -c Release
 
       - name: Run Packet Generator Tests
-        run: dotnet test OpenPolytopia.PacketGenerator.Tests/OpenPolytopia.PacketGenerator.Tests.csproj -c Release --no-restore
+        run: dotnet test OpenPolytopia.PacketGenerator.Tests/OpenPolytopia.PacketGenerator.Tests.csproj -c Release
 
   build-server:
     name: Build Server (${{ matrix.rid }})
     needs: verify
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        shell: bash
     strategy:
       fail-fast: false
       matrix:
@@ -130,19 +113,10 @@ jobs:
           - osx-arm64
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Setup .NET SDK
-        uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
-
-      - name: Cache NuGet Packages
-        uses: actions/cache@v6
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
+      - name: Setup .NET
+        uses: ./.github/actions/dotnet
 
       - name: Publish Server
         env:
@@ -156,26 +130,22 @@ jobs:
             "/p:Version=${VERSION}" \
             -o out/server
 
+      - name: Check That It Is Optimized
+        run: dotnet run --project tools/UpdateForge -c Release -- inspect out/server
+
       - name: Package Server Archive
         env:
           VERSION: ${{ needs.verify.outputs.version }}
           RID: ${{ matrix.rid }}
         run: |
-          mkdir -p dist
           if [[ "${RID}" == linux-* ]]; then
             mkdir -p out/server/deploy
-            cp deploy/setup-openpolytopia.sh deploy/rollback-openpolytopia.sh deploy/README.md out/server/deploy/
-            archive="dist/OpenPolytopia-Server-${VERSION}-${RID}.tar.gz"
-            tar -czf "${archive}" -C out/server .
-          else
-            archive="dist/OpenPolytopia-Server-${VERSION}-${RID}.zip"
-            (cd out/server && zip -r "../../${archive}" .)
+            cp deploy/*.sh deploy/README.md out/server/deploy/
           fi
-          test -s "${archive}"
-          ls -lh "${archive}"
+          .github/scripts/archive.sh out/server "dist/OpenPolytopia-Server-${VERSION}-${RID}"
 
       - name: Upload Server Artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: server-${{ matrix.rid }}
           path: dist/OpenPolytopia-Server-*
@@ -185,192 +155,66 @@ jobs:
     name: Build Client (${{ matrix.preset }})
     needs: verify
     runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
     strategy:
       fail-fast: false
       matrix:
         include:
-          - preset: Linux
-            os: ubuntu-latest
-            artifact_suffix: linux-x64
-            format: tar.gz
-            output_name: OpenPolytopia.x86_64
-            program: OpenPolytopia.x86_64
-          - preset: Windows Desktop
-            os: ubuntu-latest
-            artifact_suffix: win-x64
-            format: zip
-            output_name: OpenPolytopia.exe
-            program: OpenPolytopia.exe
-          - preset: macOS
-            os: macos-latest
-            artifact_suffix: macos
-            format: macos-app
-            output_name: OpenPolytopia.app
-            program: Contents/MacOS/OpenPolytopia
+          - { preset: Linux, os: ubuntu-latest, output: out/client/OpenPolytopia.x86_64, package: out/client, platform: linux-x64, program: OpenPolytopia.x86_64 }
+          - { preset: Windows Desktop, os: ubuntu-latest, output: out/client/OpenPolytopia.exe, package: out/client, platform: win-x64, program: OpenPolytopia.exe }
+          - { preset: macOS, os: macos-latest, output: out/client/OpenPolytopia.app, package: out/client/OpenPolytopia.app, platform: macos, program: Contents/MacOS/OpenPolytopia }
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          submodules: 'recursive'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Fetch Assets
         uses: ./.github/actions/assets
 
-      - name: Setup .NET SDK
-        uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
-
-      - name: Cache NuGet Packages
-        uses: actions/cache@v6
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
+      - name: Setup .NET
+        uses: ./.github/actions/dotnet
 
       - name: Stamp Release Version
         env:
           VERSION: ${{ needs.verify.outputs.version }}
-        run: |
-          python3 - <<'PY'
-          import os
-          import pathlib
-          import re
-
-          version = os.environ["VERSION"]
-
-          props_path = pathlib.Path("Directory.Build.props")
-          props_text = props_path.read_text(encoding="utf-8")
-          props_updated, props_count = re.subn(
-              r"(<Version>)[^<]*(</Version>)",
-              lambda m: f"{m.group(1)}{version}{m.group(2)}",
-              props_text,
-          )
-          assert props_count == 1, f"Expected 1 <Version> tag in {props_path}, found {props_count}"
-          props_path.write_text(props_updated, encoding="utf-8")
-          assert f"<Version>{version}</Version>" in props_path.read_text(encoding="utf-8")
-
-          godot_path = pathlib.Path("OpenPolytopia/project.godot")
-          godot_text = godot_path.read_text(encoding="utf-8")
-          godot_updated, godot_count = re.subn(
-              r'(?m)^(config/version=")[^"]*(")$',
-              lambda m: f"{m.group(1)}{version}{m.group(2)}",
-              godot_text,
-          )
-          assert godot_count == 1, f"Expected 1 config/version line in {godot_path}, found {godot_count}"
-          godot_path.write_text(godot_updated, encoding="utf-8")
-          assert f'config/version="{version}"' in godot_path.read_text(encoding="utf-8")
-          PY
-
-      - name: Restore Dependencies
-        run: dotnet restore
+        run: python3 .github/scripts/set-version.py "${VERSION}"
 
       - name: Setup Godot
-        uses: chickensoft-games/setup-godot@v2
+        uses: ./.github/actions/godot
         with:
-          version: global.json
-          use-dotnet: true
-          include-templates: true
-
-      - name: Generate .NET Bindings
-        run: |
-          cd OpenPolytopia
-          godot --headless --build-solutions --quit || exit 0
-
-      - name: Import Assets
-        run: |
-          cd OpenPolytopia
-          godot --headless --import || exit 0
-
-      - name: Build Update Forge
-        run: dotnet build tools/UpdateForge/UpdateForge.csproj -c Release -o out/forge
+          templates: 'true'
 
       - name: Export Client Release
+        uses: ./.github/actions/export
+        with:
+          preset: ${{ matrix.preset }}
+          output: ${{ matrix.output }}
+          package: ${{ matrix.package }}
+          platform: ${{ matrix.platform }}
+          program: ${{ matrix.program }}
+          version: ${{ needs.verify.outputs.version }}
+
+      # From here on nobody touches the package: the pieces for the updates are cut out of exactly what the players download.
+      - name: Cut It Into Pieces for the Updates
         env:
-          VERSION: ${{ needs.verify.outputs.version }}
-          PRESET: ${{ matrix.preset }}
-          SUFFIX: ${{ matrix.artifact_suffix }}
-          FORMAT: ${{ matrix.format }}
-          OUTPUT_NAME: ${{ matrix.output_name }}
-          PROGRAM: ${{ matrix.program }}
-        run: |
-          mkdir -p out/client dist
-          repo_root="${PWD}"
-          # Every package has a note inside that says what it is: a game without it never replaces itself. It has to be there
-          # before macOS signs, and the pieces for the updates are cut out of exactly what the players download.
-          describe() { dotnet "${repo_root}/out/forge/UpdateForge.dll" card "$1" --version "${VERSION}" --platform "${SUFFIX}" --program "${PROGRAM}"; }
-          cut_up() { dotnet "${repo_root}/out/forge/UpdateForge.dll" pack "$1" --out "${repo_root}/dist/update"; }
-          cd OpenPolytopia
-          # Godot sometimes crashes on its way out, after it has exported everything: a real problem would be there twice.
-          export_once() { godot --headless --export-release "${PRESET}" "$1"; }
-          export_to() { export_once "$1" || export_once "$1"; }
-          if [[ "${FORMAT}" == "macos-app" ]]; then
-            app_path="${repo_root}/out/client/${OUTPUT_NAME}"
-            export_to "${app_path}"
-            test -d "${app_path}"
-            describe "${app_path}"
+          GAME: ${{ matrix.package }}
+        run: dotnet run --project tools/UpdateForge -c Release -- pack "${GAME}" --out dist/update
 
-            entitlements_plist="${repo_root}/out/entitlements.plist"
-            cat > "${entitlements_plist}" <<'PLIST'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>com.apple.security.cs.allow-jit</key>
-            <true/>
-            <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
-            <true/>
-            <key>com.apple.security.cs.allow-dyld-environment-variables</key>
-            <true/>
-            <key>com.apple.security.cs.disable-library-validation</key>
-            <true/>
-          </dict>
-          </plist>
-          PLIST
-
-            find "${app_path}/Contents" -type f \( -name "*.dylib" -o -name "*.so" \) -print0 | while IFS= read -r -d '' lib; do
-              /usr/bin/codesign --force --sign - "${lib}"
-            done
-            /usr/bin/codesign --force --deep --sign - --entitlements "${entitlements_plist}" "${app_path}"
-
-            /usr/bin/codesign -vvv --deep --strict "${app_path}"
-            /usr/bin/codesign -d --entitlements - "${app_path}" | tee "${repo_root}/out/entitlements-verified.txt"
-            grep -q "com.apple.security.cs.allow-jit" "${repo_root}/out/entitlements-verified.txt"
-
-            archive="${repo_root}/dist/OpenPolytopia-Client-${VERSION}-${SUFFIX}.zip"
-            ditto -c -k --sequesterRsrc --keepParent "${app_path}" "${archive}"
-            unzip -Z1 "${archive}" > "${repo_root}/out/archive-contents.txt"
-            grep -q "^OpenPolytopia.app/Contents/Info.plist$" "${repo_root}/out/archive-contents.txt"
-            cut_up "${app_path}"
-          else
-            export_to "${repo_root}/out/client/${OUTPUT_NAME}"
-            describe "${repo_root}/out/client"
-            cut_up "${repo_root}/out/client"
-            if [[ "${FORMAT}" == "tar.gz" ]]; then
-              archive="${repo_root}/dist/OpenPolytopia-Client-${VERSION}-${SUFFIX}.tar.gz"
-              tar -czf "${archive}" -C "${repo_root}/out/client" .
-            else
-              archive="${repo_root}/dist/OpenPolytopia-Client-${VERSION}-${SUFFIX}.zip"
-              (cd "${repo_root}/out/client" && zip -r "${archive}" .)
-            fi
-          fi
-          test -s "${archive}"
-          ls -lh "${archive}"
+      - name: Put It Into an Archive
+        env:
+          GAME: ${{ matrix.package }}
+          ARCHIVE: dist/OpenPolytopia-Client-${{ needs.verify.outputs.version }}-${{ matrix.platform }}
+        run: .github/scripts/archive.sh "${GAME}" "${ARCHIVE}"
 
       - name: Upload Client Artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: client-${{ matrix.artifact_suffix }}
+          name: client-${{ matrix.platform }}
           path: dist/OpenPolytopia-Client-*
           if-no-files-found: error
 
       - name: Upload Update Artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: update-${{ matrix.artifact_suffix }}
+          name: update-${{ matrix.platform }}
           path: dist/update
           if-no-files-found: error
 
@@ -383,20 +227,15 @@ jobs:
     if: needs.verify.outputs.publish == 'true'
     runs-on: ubuntu-latest
     environment: release
-    defaults:
-      run:
-        shell: bash
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Setup .NET SDK
-        uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
+      - name: Setup .NET
+        uses: ./.github/actions/dotnet
 
       - name: Download Release Artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: release-assets
           merge-multiple: true

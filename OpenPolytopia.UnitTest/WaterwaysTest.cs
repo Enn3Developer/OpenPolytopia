@@ -12,29 +12,18 @@ public class WaterwaysTest {
   private static readonly Vector2I _here = P(3, 4);
   private static readonly Vector2I _there = P(4, 4);
 
-  private static void NextRound(Game game) {
-    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
-    game.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
-  }
-
-  private static void SetKind(Game game, TileKind kind, params Vector2I[] positions) {
-    foreach (var position in positions) game.Grid.ModifyTile(position, (ref Tile t) => t.Kind = kind);
-  }
-
   private static void Soak(Game game, params Vector2I[] positions) {
-    foreach (var position in positions) game.SetOverlay(position, TileOverlay.Flooded);
+    foreach (var position in positions) game.Board.SetOverlay(position, TileOverlay.Flooded);
   }
 
   [Fact]
   public void TestTheLandOfAquarionIsUnderWater() {
-    var pieces = BuildPieces();
+    var board = Field.WithCapitals();
     var (field, forest, mountain, theirs) = (P(4, 4), P(4, 5), P(4, 6), P(5, 4));
     foreach (var (at, kind) in new[] { (field, TileKind.Field), (forest, TileKind.Forest), (mountain, TileKind.Mountain) })
-      pieces.Grid.ModifyTile(at, (ref Tile t) => (t.Kind, t.Biome) = (kind, TribeType.Aquarion));
-    pieces.Grid.ModifyTile(theirs, (ref Tile t) => t.Biome = TribeType.Bardur);
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree,
-      [new Player(TribeType.Aquarion, 1), new Player(TribeType.Bardur, 2)]);
-    game.Start();
+      board.Grid.ModifyTile(at, (ref Tile t) => (t.Kind, t.Biome) = (kind, TribeType.Aquarion));
+    board.Grid.ModifyTile(theirs, (ref Tile t) => t.Biome = TribeType.Bardur);
+    var game = board.Start(TribeType.Aquarion, TribeType.Bardur);
     new[] { field, forest, mountain, theirs }.Select(game.GetOverlay)
       .ShouldBe([TileOverlay.Flooded, TileOverlay.Flooded, TileOverlay.None, TileOverlay.None]);
   }
@@ -134,9 +123,9 @@ public class WaterwaysTest {
     NextRound(game);
     game.ReachableTiles(1, _there).ShouldContain(P(2, 4));
     // Two kinds of hurry don't add up.
-    game.SetTroopStatus(_there, TroopStatusFlags.Bubbled | TroopStatusFlags.Boosted);
+    game.Board.SetTroopStatus(_there, TroopStatusFlags.Bubbled | TroopStatusFlags.Boosted);
     game.ReachableTiles(1, _there).ShouldNotContain(P(1, 4));
-    game.SetTroopStatus(_there, TroopStatusFlags.Bubbled);
+    game.Board.SetTroopStatus(_there, TroopStatusFlags.Bubbled);
 
     // It goes with the unit through open water, and bursts on dry land.
     SetKind(game, TileKind.Water, P(4, 5));
@@ -147,7 +136,7 @@ public class WaterwaysTest {
     game.GetTroopStatus(P(4, 6)).ShouldBe(TroopStatusFlags.None);
 
     // It bursts when somebody hits it, too.
-    game.SetTroopStatus(P(4, 6), TroopStatusFlags.Bubbled);
+    game.Board.SetTroopStatus(P(4, 6), TroopStatusFlags.Bubbled);
     game.Troops.SpawnTroop(P(5, 6), 2, 0, TroopType.Warrior);
     game.EndTurn(1);
     game.Attack(2, P(5, 6), P(4, 6)).Result.ShouldBe(GameActionResult.Ok);
@@ -218,7 +207,7 @@ public class WaterwaysTest {
     game.PerformTileAction(1, _here, TileActionKind.Disembark).ShouldBe(GameActionResult.TroopAlreadyActed);
     NextRound(game);
     game.PerformTileAction(1, _here, TileActionKind.Disembark).ShouldBe(GameActionResult.Ok);
-    (game.Troops[_here].Type, game.CarriedTypeAt(_here)).ShouldBe((TroopType.Swordsman, null));
+    (game.Troops[_here].Type, game.GetTroopNote(_here).Carried).ShouldBe((TroopType.Swordsman, null));
     game.PerformTileAction(1, _here, TileActionKind.Disembark).ShouldBe(GameActionResult.InvalidTroopType);
 
     // At sea there is nowhere to go, and on dry land nobody asks.
@@ -341,6 +330,16 @@ public class WaterwaysTest {
     var around = game.NeighborsOf(ruin).Select(at => game.Grid[at]).ToList();
     around.ShouldAllBe(tile => tile.Kind == TileKind.Water && tile.Owner == 1);
     around.Count(tile => tile.Modifier == (int)WaterTileModifier.Fish).ShouldBe(3);
+
+    // Somebody has come on a ship that used to belong to others. They get off as the town comes up below them.
+    var afloat = NewDuel(TribeType.Aquarion);
+    SetKind(afloat, TileKind.Ocean, [.. afloat.NeighborsOf(ruin), ruin]);
+    afloat.Grid.ModifyTile(ruin, (ref Tile t) => t.Ruin = true);
+    afloat.Troops.SpawnTroop(ruin, 1, 0, TroopType.Raft);
+    afloat.Board.ModifyTroopNote(ruin, (ref TroopNote note) => note.Carried = TroopType.Rider);
+    afloat.PerformTileAction(1, ruin, TileActionKind.ExamineRuin).ShouldBe(GameActionResult.Ok);
+    (afloat.Troops[ruin].Type, afloat.GetTroopNote(ruin).Carried).ShouldBe((TroopType.Rider, null));
+    afloat.Troops[ruin].City.ShouldBe((uint)afloat.Grid[ruin].City);
 
     // It wouldn't have been lost next to another one, and nobody else knows what to look for.
     foreach (var (tribe, at) in new[] { (TribeType.Aquarion, P(3, 1)), (TribeType.Kickoo, ruin) }) {

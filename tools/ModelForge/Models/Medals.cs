@@ -71,7 +71,7 @@ public static class Medals {
       var leaf = Around(_heart, 0, .092, .53);
       m.Add(Flat(leaf, .062, turn % 180 == 0 ? Leaf : Leaf.Light, .014).Roll(turn).Lift(-.215), Flat(Around(_heart, 0, .092, .30), .074, turn % 180 == 0 ? Moss : Moss.Light, .006).Roll(turn).Lift(-.215));
     }
-    return m.Add(Disc(.026, .092, Gold, .008, 10).Lift(-.215));
+    return m.Add(Disc(.026, .092, Gold, .008, 10).Lift(-.215), Block(.030, .046, .034, Brass, .006).Lift(-.064));
   }
 
   private static Mesh CapitalGains() {
@@ -126,7 +126,7 @@ public static class Medals {
   /// <summary>All that one gets to see of a giant, from below.</summary>
   private static Mesh FriendsInHighPlaces() {
     var m = Mesh.Of(Flat([(-.052, DEEP), (.034, DEEP), (.074, -.426), (.082, -.372), (.076, -.318), (.106, -.262), (.124, -.206), (.098, -.166), (.020, -.146), (-.066, -.150), (-.118, -.184), (-.132, -.238), (-.112, -.296), (-.090, -.352), (-.094, -.420)], .086, SkinTan, .022));
-    foreach (var (x, y, r) in ((double, double, double)[])[(-.092, -.108, .049), (-.012, -.082, .036), (.052, -.096, .032), (.104, -.126, .029), (.144, -.166, .025)]) m.Add(Disc(r, .084, SkinTan, .018, 10).Move(x, y, 0), Disc(r * .58, .098, SkinFair, .008, 8).Move(x, y - (r * .1), 0));
+    foreach (var (x, y, r) in ((double, double, double)[])[(-.092, -.108, .049), (-.012, -.082, .036), (.052, -.096, .032), (.104, -.126, .029), (.134, -.171, .025)]) m.Add(Disc(r, .084, SkinTan, .018, 10).Move(x, y, 0), Disc(r * .58, .098, SkinFair, .008, 8).Move(x, y - (r * .1), 0));
     m.Add(Flat(Around(Circle(1, 12), -.006, -.408, .052, 0), .100, SkinFair, .008), Flat([(-.100, -.200), (-.020, -.172), (.080, -.190), (.094, -.222), (.060, -.262), (-.030, -.246), (-.096, -.262)], .100, SkinFair, .008));
     // Somebody was standing there.
     return m.Add(Flat(Around(_meeple, .020, -.330, .22, -28), .112, Sea, .006), Block(.016, .060, .020, Brass, .004).Lift(-.040));
@@ -151,7 +151,7 @@ public static class Medals {
       Lathe(9, Oak, .008, (.098, DEEP), (.056, DEEP + .036), (.044, -.330), (.052, -.240)).Smooth(false),
       Rock(.150, .118, .092, 26, 4, Leaf, .010, .06).Lift(-.150), Rock(.104, .086, .080, 18, 9, Leaf, .008, .06).Move(-.112, -.196, .004), Rock(.104, .086, .080, 18, 5, Leaf, .008, .06).Move(.112, -.196, -.004), Rock(.086, .064, .074, 16, 6, Moss, .008, .06).Move(.030, -.092, .010));
     // What grows on it: one of them is still a bit green.
-    foreach (var (x, y, r) in ((double, double, double)[])[(-.128, -.196, .040), (.010, -.180, .046), (.128, -.176, .038), (-.052, -.104, .034)]) foreach (var s in (int[])[-1, 1]) m.Add(Cog(r).Move(x, y, s * (.090 - (Math.Abs(x) * .14))));
+    foreach (var (x, y, r) in ((double, double, double)[])[(-.128, -.196, .040), (.010, -.180, .046), (.128, -.176, .038), (-.052, -.104, .034)]) foreach (var s in (int[])[-1, 1]) m.Add(Cog(r).Move(x, y, s * (.096 - (Math.Abs(x) * .09))));
     // And whoever loves it.
     foreach (var s in (int[])[-1, 1]) m.Add(Tube(Curve(4, (s * .052, -.336, -.040), (s * .070, -.338, .020), (s * .030, -.344, .066)), [.022, .022, .021, .021, .020, .020, .019, .019, .018], Crimson, 7), Ball(.021, Birch, 8, 5).Move(s * .016, -.346, .068));
     return m;
@@ -194,16 +194,16 @@ public static class Medals {
     }
     m.Add(Tube(Curve(3, (-.190, -.222, .010), (-.182, -.280, .030), (-.150, -.336, .034)), [.007], Olive, 5));
     foreach (var (x, y, turn) in ((double, double, double)[])[(-.206, -.262, 60), (-.156, -.268, -56), (-.190, -.304, 46), (-.132, -.310, -62), (-.136, -.352, -20)]) m.Add(Flat([(0, -.032), (.015, 0), (0, .034), (-.015, 0)], .016, Leaf, .004).Roll(turn).Move(x, y, .032));
-    return m.Add(Tube((0, -.024, 0), (.010, -.080, 0), .008, Brass, 6));
+    return m.Add(Tube((0, -.024, 0), (.004, -.216, 0), .008, Brass, 6));
   }
 
   /// <summary>Plans for a better capital, with a better wall.</summary>
   private static Mesh BackToTheDrawingBoard() {
-    var m = Mesh.Of(Flat(Rounded(.392, .300, .012), .036, Oak, .010), Flat([(-.172, -.126), (.142, -.126), (.176, -.092), (.176, .126), (-.172, .126)], .046, Deep, .003), Flat([(.142, -.126), (.176, -.092), (.144, -.096)], .054, Ice, .002));
+    var m = Mesh.Of(Flat(Rounded(.392, .300, .012), .036, Oak, .010), Flat([(-.172, -.126), (.142, -.126), (.176, -.092), (.176, .126), (-.172, .126)], .046, Deep, .003), Flat([(.1428, -.1232), (.1738, -.0922), (.144, -.096)], .054, Ice, .002));
     void Line(double x, double y, double w, double h) => m.Add(Block(w, h, .054, Ice, 0).Move(x, y, 0));
     foreach (var (x, y, w, h) in ((double, double, double, double)[])[(-.018, -.080, .240, .011), (-.130, -.036, .011, .096), (.094, -.036, .011, .096), (-.018, .006, .235, .011), (-.018, .048, .011, .076), (-.104, .022, .042, .030), (.068, .022, .042, .030), (-.018, -.050, .044, .054), (.140, .020, .008, .130), (.140, .086, .026, .008), (.140, -.046, .026, .008)]) Line(x, y, w, h);
     m.Add(Flat([(-.012, .086), (.052, .068), (-.012, .050)], .054, Ice, .002));
-    foreach (var (x, y) in ((double, double)[])[(-.160, .114), (.164, .114), (-.160, -.114)]) m.Add(Disc(.013, .062, Crimson, .004, 8).Move(x, y, 0));
+    foreach (var (x, y) in ((double, double)[])[(-.156, .110), (.160, .110), (-.156, -.110)]) m.Add(Disc(.013, .062, Crimson, .004, 8).Move(x, y, 0));
     var pencil = Lathe(6, Mustard, 0, (0, 0, Ink), (.010, .026, Birch), (.030, .080, Mustard), (.030, .300, Steel), (.032, .302, Steel), (.032, .330, Rose), (.028, .366)).Smooth(false);
     return m.Add(pencil.Roll(-38).Move(-.070, -.148, .060)).Lift(-.226).Add(Block(.090, .030, .046, Brass, .006).Lift(-.076), Block(.020, .050, .024, Brass, .004).Lift(-.046));
   }
@@ -256,7 +256,7 @@ public static class Medals {
       m.Add(Flat([(.092, -.012), (.106, -.042), (.092, -.058), (.078, -.042)], .016, Sky, .003).Move(0, 0, z), Disc(.024, .014, Rose, .004, 10).Move(-.132, -.030, z));
     }
     foreach (var s in (int[])[-1, 1]) m.Add(Flat([(s * .168, .070), (s * .214, .040), (s * .200, -.044), (s * .222, -.110), (s * .176, -.078), (s * .166, .000)], .022, Crimson, .005).Move(0, 0, -.018));
-    return m.Lift(-.226).Add(Block(.030, .040, .036, Brass, .006).Lift(-.044));
+    return m.Lift(-.226).Add(Block(.030, .058, .036, Brass, .006).Lift(-.053));
   }
 
   /// <summary>A stroke around a point, from an angle to another: <paramref name="up"/> or down it's the lid of an eye.</summary>
@@ -294,6 +294,8 @@ public static class Medals {
     var glaze = Torus(R, TUBE * 1.05, Rose, 40, 26).Tip(90);
     // The icing runs down a little here and there.
     glaze.Polys.RemoveAll(poly => poly.Center is var c && c.Z < .030 + (.018 * Math.Sin(5 * Math.Atan2(c.Y, c.X))) + (.012 * Math.Sin(9 * Math.Atan2(c.Y, c.X))));
+    // It's as thick as icing has to be, also where it ends.
+    glaze.Lined(p => { var ring = new V3(p.X, p.Y, 0).Unit * R; return ring + ((p - ring) * .93); }, p => p.Light);
     var m = Mesh.Of(Torus(R, TUBE, Adobe, 30, 12).Tip(90), glaze);
     var dice = new Dice(12);
     Paint[] colors = [Cream, Sea, Gold, Leaf.Light, Crimson];
@@ -364,8 +366,8 @@ public static class Medals {
     Paint[] woods = [Walnut, Walnut.Shade, Walnut, Walnut.Shade];
     for (var i = 0; i + 1 < seams.Length; i++) Plank(seams[i], seams[i + 1], -.150, -.076, woods[i], .008);
     Plank(0, -.050, -.150, .064, Walnut, .010);
-    Plank(-.050, -.072, -.150, -.020, Brass, .004);
-    Plank(-TALL + .052, -TALL, -.150, -.030, Walnut, .010);
+    Plank(-.050, -.072, -.146, -.020, Brass, .004);
+    Plank(-TALL + .052, -TALL, -.146, -.030, Walnut, .010);
     return m;
   }
 

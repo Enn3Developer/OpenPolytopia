@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System.Diagnostics;
 using OpenPolytopia.Updates;
 using Shouldly;
-using UpdateForge;
 
 /// <summary>
 /// One version hands over to the next one, with real programs that start each other. The one that plays the part of the game is in
@@ -11,6 +10,8 @@ using UpdateForge;
 /// </summary>
 public abstract class UpdateHandoverTests : IDisposable {
   private protected const string MANNERS = $"{UpdateTestKit.DATA}/{Rehearsal.MANNERS}";
+  /// <summary>Instead of a time: they play until somebody calls them, see <see cref="Call"/>. No computer is too slow for that.</summary>
+  private protected const int UNTIL_CALLED = -1;
 
   private protected readonly UpdateTestKit _kit = new();
   private protected readonly SortedDictionary<string, string> _old;
@@ -33,10 +34,16 @@ public abstract class UpdateHandoverTests : IDisposable {
   /// <summary>Somebody starts the game.</summary>
   /// <param name="isNow">Whether it restarts by itself as soon as there is something new. Without this it waits for the next time.</param>
   /// <param name="patience">How many seconds a new version has for its first screen.</param>
-  /// <param name="stay">How many milliseconds they play.</param>
+  /// <param name="stay">How many milliseconds they play, or <see cref="UNTIL_CALLED"/>.</param>
   /// <param name="late">How many milliseconds go by between the moment when it finds out what it is and the one when it looks around.</param>
   private protected Process Start(bool isNow = false, int patience = 20, int stay = 0, int late = 0) =>
-    Process.Start(new ProcessStartInfo(_kit.Program, [.. Rehearsal.Write(_kit.Server.Address, _kit.Key, _kit.LogFile, isNow, patience: patience), $"--stay={stay}", .. late > 0 ? (string[])[$"--late={late}"] : []]))!;
+    Process.Start(new ProcessStartInfo(_kit.Program, [
+      .. Rehearsal.Write(_kit.Server.Address, _kit.Key, _kit.LogFile, isNow, patience: patience),
+      $"--stay={(stay == UNTIL_CALLED ? "called" : stay)}", $"--late={late}"
+    ]))!;
+
+  /// <summary>Everybody who is waiting for it can go on.</summary>
+  private protected void Call() => File.WriteAllText($"{_kit.LogFile}.called", "");
 
   /// <summary>Gives the old version some manners.</summary>
   private protected void Behave(string manners) {
@@ -321,12 +328,12 @@ public sealed class UpdateComebackTest : UpdateHandoverTests {
   }
 }
 
-/// <summary>Somebody else is there, or was there before and has left things half done.</summary>
+/// <summary>Somebody else is there, and has no business there any more.</summary>
 public sealed class UpdateCrowdTest : UpdateHandoverTests {
   [Fact]
   public void TestNothingMovesUntilTheLastCopyIsClosed() {
     // The first one has looked before there was anything, and is still open.
-    using var other = Start(stay: 6000);
+    using var other = Start(stay: UNTIL_CALLED);
     UntilLog("DONE 0.1.0 Resting");
     var made = _kit.Release("0.2.0");
     // The one who wants to restart finds out while there is still a window to say it in.
@@ -337,6 +344,7 @@ public sealed class UpdateCrowdTest : UpdateHandoverTests {
     UntilLog("CLOSED 0.1.0", 2);
     other.HasExited.ShouldBeFalse();
     Home.ShouldBe(_old);
+    Call();
     other.WaitForExit();
     Start();
     UntilLog("0.2.0 works");
@@ -346,15 +354,20 @@ public sealed class UpdateCrowdTest : UpdateHandoverTests {
 
   [Fact]
   public void TestWhoeverClicksTwiceGetsOneGame() {
-    var made = _kit.Release("0.2.0", more: (MANNERS, Bytes("engine=400 screen=400")));
+    var made = _kit.Release("0.2.0", more: (MANNERS, Bytes("engine=400 screen=called")));
     PlayUntilReady("0.2.0");
     // Everything is slow the first time, because an antivirus looks at all of it, and nobody knows whether the first click was heard.
-    var clicks = new List<Process> { Start(stay: 1500) };
+    var clicks = new List<Process> { Start() };
     Until(() => Workshop.IsTurnTaken || Workshop.ReadJournal() is not { Phase: Phase.Ready }, () => _kit.Log);
     foreach (var pause in (int[])[0, 100, 200, 300]) {
       Thread.Sleep(pause);
-      clicks.Add(Start(stay: 1500));
+      clicks.Add(Start());
     }
+    // As long as there is nothing to see, whoever comes finds out that somebody is at it, and leaves again.
+    UntilLog("PLAYING 0.2.0");
+    foreach (var click in clicks.Where(click => !_kit.Log.Contains($"[{click.Id}] PLAYING")))
+      click.WaitForExit(15000).ShouldBeTrue(_kit.Log);
+    Call();
     UntilLog("CLOSED 0.2.0");
     foreach (var click in clicks) using (click) click.WaitForExit(15000).ShouldBeTrue();
     UntilTidy();
@@ -362,6 +375,54 @@ public sealed class UpdateCrowdTest : UpdateHandoverTests {
     _kit.Log.Split('\n').Count(line => line.Contains("PLAYING")).ShouldBe(2, $"The first time, and once more now\n{_kit.Log}");
   }
 
+  [Fact]
+  public void TestWhoeverHangsOnTheWayOutDoesNotKeepEverybodyOut() {
+    Behave("leave=600000");
+    var made = _kit.Release("0.2.0");
+    PlayUntilReady("0.2.0");
+    // It has said goodbye, and never closes.
+    using var hung = Start(patience: 5);
+    UntilLog("The old version doesn't find the way out");
+    UntilLog("0.2.0 works");
+    UntilTidy();
+    ShouldBe(made);
+    hung.HasExited.ShouldBeTrue();
+  }
+
+  [Fact]
+  public void TestSomebodyWhoIsNeverComingBackDoesNotKeepEverybodyOut() {
+    _kit.Release("0.2.0");
+    PlayUntilReady("0.2.0");
+    // Somebody has their turn, and nobody looks after them.
+    using (Workshop.TakeTurn()) {
+      Start().WaitForExit(15000).ShouldBeTrue();
+      UntilLog("CLOSED 0.1.0", 2);
+    }
+    Start();
+    UntilLog("0.2.0 works");
+  }
+
+  [Fact]
+  public void TestWhoeverComesInTheMiddleOfItIsNotForgotten() {
+    var workshop = Workshop;
+    workshop.Open();
+    using (workshop.StartWork())
+    using (workshop.TakeKey())
+    using (workshop.TakeTurn()) {
+      workshop.Write(new Journal("0.1.0", "0.2.0", Phase.Swapping, []));
+      // They don't wait in there, where they would be in the way, and it isn't played either.
+      Start().WaitForExit(10000).ShouldBeTrue();
+      _kit.Log.ShouldNotContain("PLAYING");
+    }
+    // Whoever was at it has nothing to put in place, and goes back. Then they start the game, once for everybody.
+    new Handover(Installation.Of(_kit.Program), _kit.LogFile).Run(new Errand(ErrandKind.Install, _kit.Program, Arguments: [.. Rehearsal.Write(_kit.Server.Address, _kit.Key, _kit.LogFile, isNow: false)]));
+    UntilLog("CLOSED 0.1.0");
+    _kit.Log.Split('\n').Count(line => line.Contains("PLAYING")).ShouldBe(1);
+  }
+}
+
+/// <summary>Somebody starts the game in the very moment in which it changes.</summary>
+public sealed class UpdateRaceTest : UpdateHandoverTests {
   /// <summary>
   /// The new version falls over in its engine, and that is what somebody watches for. A second click right before the swap has started
   /// the old program, that finds the files of the new version and works very well with them: it must not pass in the name of the other one.
@@ -384,34 +445,10 @@ public sealed class UpdateCrowdTest : UpdateHandoverTests {
     _kit.Log.ShouldNotContain("when it was started");
   }
 
-  [Fact]
-  public void TestWhoeverHangsOnTheWayOutDoesNotKeepEverybodyOut() {
-    Behave("leave=600000");
-    var made = _kit.Release("0.2.0");
-    PlayUntilReady("0.2.0");
-    // It has said goodbye, and never closes.
-    using var hung = Start();
-    UntilLog("The old version doesn't find the way out");
-    UntilLog("0.2.0 works");
-    UntilTidy();
-    ShouldBe(made);
-    hung.HasExited.ShouldBeTrue();
-  }
-
-  [Fact]
-  public void TestSomebodyWhoIsNeverComingBackDoesNotKeepEverybodyOut() {
-    _kit.Release("0.2.0");
-    PlayUntilReady("0.2.0");
-    // Somebody has their turn, and nobody looks after them.
-    using (Workshop.TakeTurn()) {
-      Start().WaitForExit(15000).ShouldBeTrue();
-      UntilLog("CLOSED 0.1.0", 2);
-    }
-    Start();
-    UntilLog("0.2.0 works");
-  }
-
-  /// <summary>Somebody clicks in the very moment in which the files change places: they get the old program, and it wakes up among the files of the new one.</summary>
+  /// <summary>
+  /// Somebody clicks in the very moment in which the files change places: they get the old program, and it wakes up among the files of the
+  /// new one.
+  /// </summary>
   [Theory]
   [InlineData(300), InlineData(700), InlineData(1100), InlineData(2500)]
   public void TestAnOldVersionThatWakesUpInANewOneDoesNoHarm(int late) {
@@ -422,32 +459,19 @@ public sealed class UpdateCrowdTest : UpdateHandoverTests {
     // It knows what it is, and hasn't told anybody yet that it's there: as far as the others can see nobody plays.
     using var sleepy = Start(late: late);
     Thread.Sleep(200);
-    using var game = Start(stay: 2000);
-    UntilLog("CLOSED 0.2.0");
+    using var game = Start(stay: UNTIL_CALLED);
+    UntilLog("PLAYING 0.2.0");
     sleepy.WaitForExit(15000).ShouldBeTrue();
+    Call();
+    UntilLog("CLOSED 0.2.0");
     UntilTidy();
     ShouldBe(made);
     _kit.Log.Split('\n').Count(line => line.Contains("PLAYING")).ShouldBe(2, $"The first time, and once more now\n{_kit.Log}");
   }
+}
 
-  [Fact]
-  public void TestWhoeverComesInTheMiddleOfItIsNotForgotten() {
-    var workshop = Workshop;
-    workshop.Open();
-    using (workshop.StartWork())
-    using (workshop.TakeKey())
-    using (workshop.TakeTurn()) {
-      workshop.Write(new Journal("0.1.0", "0.2.0", Phase.Swapping, []));
-      // They don't wait in there, where they would be in the way, and it isn't played either.
-      Start().WaitForExit(10000).ShouldBeTrue();
-      _kit.Log.ShouldNotContain("PLAYING");
-    }
-    // Whoever was at it has nothing to put in place, and goes back. Then they start the game, once for everybody.
-    new Handover(Installation.Of(_kit.Program), _kit.LogFile).Run(new Errand(ErrandKind.Install, _kit.Program, Arguments: [.. Rehearsal.Write(_kit.Server.Address, _kit.Key, _kit.LogFile, isNow: false)]));
-    UntilLog("CLOSED 0.1.0");
-    _kit.Log.Split('\n').Count(line => line.Contains("PLAYING")).ShouldBe(1);
-  }
-
+/// <summary>The power went, or something like that, and somebody has to find out where things were left.</summary>
+public sealed class UpdatePowerCutTest : UpdateHandoverTests {
   [Fact]
   public void TestSomebodyFinishesWhatWasLeftHalfDone() {
     var made = _kit.Release("0.2.0");

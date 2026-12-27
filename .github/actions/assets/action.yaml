@@ -12,7 +12,7 @@ runs:
       run: echo "key=$(git lfs ls-files --long | cut -d ' ' -f 1 | sort | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
 
     - name: Cache Assets
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: .git/lfs
         key: assets-${{ steps.needed.outputs.key }}

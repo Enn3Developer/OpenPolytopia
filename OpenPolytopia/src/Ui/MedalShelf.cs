@@ -26,9 +26,9 @@ public partial class MedalShelf : TinyStage {
   private const float FALL = 0.48f, HOP = 0.16f, HOP_HEIGHT = 0.035f, BETWEEN = 0.70f, IN_FRONT = 0.24f;
 
   /// <summary>A peg, and what belongs there.</summary>
-  private sealed class Place(MedalSheet sheet, Spot spot, Node3D peg) {
+  private sealed class Place(MedalSheet sheet, MedalSpot spot, Node3D peg) {
     public MedalSheet Sheet { get; } = sheet;
-    public Spot Spot { get; } = spot;
+    public MedalSpot Spot { get; } = spot;
     public Node3D Peg { get; } = peg;
     public Vector2 Hook;
     public Node3D? Mark;
@@ -61,7 +61,7 @@ public partial class MedalShelf : TinyStage {
     _board = Bring("medals/shelf", Colors.White);
     for (var i = 0; i < 2; i++) _ends[i] = Bring("medals/shelf_end", Colors.White);
     foreach (var sheet in MedalCatalog.All) {
-      var spot = new Spot(sheet);
+      var spot = new MedalSpot(sheet);
       AddChild(spot);
       var place = new Place(sheet, spot, Bring("medals/peg", Colors.White));
       spot.Touched += (speed, isClick) => Touch(place, speed, isClick);
@@ -193,7 +193,7 @@ public partial class MedalShelf : TinyStage {
   }
 
   /// <summary>Where the pointer finds a medal, or the place of one: it tells what it's for.</summary>
-  public sealed partial class Spot : Control {
+  public sealed partial class MedalSpot : Control {
     private const float WORDS = 250f;
     private readonly MedalSheet _sheet;
     private MedalEntry? _entry;
@@ -203,9 +203,9 @@ public partial class MedalShelf : TinyStage {
     /// <summary>Somebody has touched it, going to the right for positive numbers, or has clicked it.</summary>
     public event Action<float, bool>? Touched;
 
-    public Spot() : this(MedalCatalog.All[0]) { }
+    public MedalSpot() : this(MedalCatalog.All[0]) { }
 
-    public Spot(MedalSheet sheet) {
+    public MedalSpot(MedalSheet sheet) {
       _sheet = sheet;
       MouseFilter = MouseFilterEnum.Pass;
       MouseEntered += () => Touched?.Invoke(Input.GetLastMouseVelocity().X is var way && way < 0f ? -0.4f : 0.4f, false);
@@ -231,7 +231,7 @@ public partial class MedalShelf : TinyStage {
     private void Write() => TooltipText = string.Join("\n", ((string[])[Title, Words, Note]).Where(line => line.Length > 0));
 
     private string Title => IsSecret ? "A secret" : _sheet.Name;
-    private string Words => IsSecret ? "Nobody talks about this one. You'll know it when it happens." : _isKnown ? _sheet.Words : _sheet.Hint;
+    private string Words => IsSecret ? "No hints on this one. You'll know it when it happens." : _isKnown ? _sheet.Words : _sheet.Hint;
     private string Note => !_isKnown ? IsSecret ? "" : _progress
       : DateTimeOffset.FromUnixTimeMilliseconds(_entry!.EarnedAtUnixMs).ToLocalTime().ToString("d MMMM yyyy", CultureInfo.InvariantCulture) + (_entry.Match.Length > 0 ? $", in \"{_entry.Match}\"" : "");
 

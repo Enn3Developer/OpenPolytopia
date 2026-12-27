@@ -150,9 +150,9 @@ public static class Heads {
       m.Add(Tube([(s * .090, .277, -.02), (s * .145, .315, -.01)], [.010, .003], Birch, 6));
       m.Add(Tube([(s * .092, .315, -.027), (s * .055, .345, -.012)], [.008, .003], Birch, 6));
       m.Add(Ball(.013, GlowSpirit, 7, 5).Move(s * .147, .320, -.01));
-      for (var i = 0; i < 3; i++) m.Add(Pin(Hull(Tint, .004, (0, .030, 0), (.017, 0, .006), (-.017, 0, .006), (0, -.018, 0), (0, 0, -.010)).Roll(s * -(28 + (i * 14))), s * (20 + (i * 22)), 40 - (i * 3), R + .020));
+      for (var i = 0; i < 3; i++) m.Add(Pin(Hull(Tint, .004, (0, .030, 0), (.017, 0, .006), (-.017, 0, .006), (0, -.018, 0), (0, 0, -.010)).Roll(s * -(28 + (i * 14))), s * (20 + (i * 22)), 40 - (i * 3), R + .014));
     }
-    m.Add(Pin(Hull(GlowSpirit, .003, (0, .026, 0), (.017, 0, 0), (-.017, 0, 0), (0, -.026, 0), (0, 0, .017)), 0, 38, R + .016));
+    m.Add(Pin(Hull(GlowSpirit, .003, (0, .026, 0), (.017, 0, 0), (-.017, 0, 0), (0, -.026, 0), (0, 0, .017)), 0, 38, R + .007));
     return m;
   }
 
@@ -169,7 +169,7 @@ public static class Heads {
     foreach (var (a, e, k) in ((double, double, double)[])[(62, 38, 1.0), (84, 24, .78), (70, 16, .62)]) {
       var flower = new Mesh();
       for (var i = 0; i < 5; i++) flower.Add(Lathe(7, Blossom, .003, (.020, 0), (.026, .008), (.008, .013)).Tip(90).Move(0, .026, 0).Roll(i * 72));
-      m.Add(Pin(flower.Add(Ball(.011, Gold, 7, 4).Move(0, 0, .013)).Scale(k), a, e, R + .024));
+      m.Add(Pin(flower.Add(Ball(.011, Gold, 7, 4).Move(0, 0, .013)).Scale(k), a, e, R + .014));
     }
     foreach (var s in (int[])[-1, 1]) m.Add(Plate([(-.016, 0), (.016, 0), (.026, -.20), (0, -.175), (-.026, -.20)], .010, Tint, .003).Tip(20).Turn(180).Roll(s * 13).Move(s * .024, .285, -.095).Wind(p => Math.Clamp((.28 - p.Y) * 4, 0, 1)));
     return m;
@@ -185,7 +185,7 @@ public static class Heads {
     for (var i = -3; i <= 3; i++) m.Add(Tube([On(i * 24, 30, R + .012), On(i * 26, 52, R + .020), On(i * 34, 74, R + .022)], [.013, .017, .013], Ink, 6), Ball(.013, i % 2 == 0 ? Gold : Tint, 7, 5).Move(On(i * 24, 29, R + .016)));
     m.Add(Torus(.137, .012, Tint, 18, 5).Tip(-12).Move(_center).Move(0, .040, -.012));
     foreach (var s in (int[])[-1, 1]) {
-      m.Add(Torus(.027, .008, Gold, 12, 6).Tip(90).Turn(90).Move(s * .146, .058, .018));
+      m.Add(Torus(.027, .008, Gold, 12, 6).Tip(90).Turn(90).Move(s * .138, .058, .018));
       for (var i = 0; i < 3; i++) m.Add(Pin(Ball(.0075, Cream, 6, 4).Scale(1, 1, .5), s * (34 + (i * 8)), -13 + (i * 3), R + .001));
     }
     m.Add(Pin(Hull(Gold, .004, (0, .026, 0), (.018, 0, 0), (-.018, 0, 0), (0, -.022, 0), (0, 0, .016)), 0, 24, R + .012));
@@ -251,8 +251,8 @@ public static class Heads {
     ], Gold), Hull(Ink, .005, (-.028, -.040, .109), (.028, -.040, .109), (.018, .013, .111), (-.018, .013, .111), (0, -.062, .134), (0, -.034, .142)));
     m.Add(beak.Tip(-34).Move(0, .262, .070));
     foreach (var s in (int[])[-1, 1]) {
-      m.Add(Lathe(12, Cream, .004, (.033, 0), (.030, .012)).Aim((s * .72, .42, .58)).Move(s * .092, .262, .052));
-      m.Add(Ball(.016, Ink, 8, 5).Move(s * .103, .270, .062));
+      m.Add(Lathe(12, Cream, .004, (.033, 0), (.030, .012)).Aim((s * .72, .42, .58)).Move(s * .083, .257, .045));
+      m.Add(Ball(.016, Ink, 8, 5).Move(s * .094, .265, .055));
       m.Add(Lathe(10, Mint, .004, (.030, 0), (.030, .016)).Aim((s, 0, 0)).Move(s * .134, .080, .010));
       m.Add(Pin(Block(.030, .008, .008, Mint, .002).Roll(s * 20), s * 38, -12, R + .001));
     }
@@ -302,7 +302,7 @@ public static class Heads {
       var tall = i % 2 == 0;
       var branch = Mesh.Of(Tube(Curve(2, (0, 0, 0), (.008, .060, 0), (0, tall ? .150 : .105, 0)), [.017, .016, .015, .014, .013], Coral, 6), Ball(.017, Coral.Light, 7, 5).Lift(tall ? .152 : .106),
         Tube([(.004, .055, 0), (.040, tall ? .108 : .082, .006)], [.012, .010], Coral, 6), Ball(.014, Coral.Light, 7, 5).Move(.041, tall ? .110 : .084, .006));
-      m.Add(branch.Scale(i < 0 ? -1 : 1, 1, 1).Roll(i * -15).Move(Math.Sin(i * .62) * .115, .215, (Math.Cos(i * .62) * .100) - .030));
+      m.Add(branch.Scale(i < 0 ? -1 : 1, 1, 1).Roll(i * -15).Move(Math.Sin(i * .62) * .115, Math.Abs(i) == 3 ? .204 : .215, (Math.Cos(i * .62) * .100) - .030));
     }
     m.Add(Pin(Ball(.024, GlowPearl, 10, 6), 0, 36, R + .012));
     foreach (var s in (int[])[-1, 1]) m.Add(Pin(Hull(Tint, .004, (0, .030, 0), (.018, 0, 0), (-.018, 0, 0), (0, -.024, 0), (0, 0, .014)), s * 20, 36, R + .014));

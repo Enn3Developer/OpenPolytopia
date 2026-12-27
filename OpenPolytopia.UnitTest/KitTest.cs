@@ -3,10 +3,10 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
 using System.Threading.Tasks;
 using Common;
 using Common.Gameplay;
+using Common.Network;
 using Common.Network.Packets;
 using Server;
 using Shouldly;
@@ -55,9 +55,9 @@ public class KitTest {
   [Fact]
   public void TestEverybodyPaintsTheirOwnPieces() {
     var lobbies = new LobbyManager();
-    lobbies.CreateLobby(4, 14, Seat(HOST, favorite: 7), out var table).ShouldBe(LobbyActionResult.Ok);
+    lobbies.Create(UsualRules.For(players: 4, size: 14), Seat(HOST, favorite: 7), out var table).ShouldBe(LobbyActionResult.Ok);
     lobbies.JoinLobby(table!.Id, Seat(GUEST, favorite: 7)).ShouldBe(LobbyActionResult.Ok);
-    lobbies.AddBot(table.Id, HOST, 2, 0, 0, [0, 1, 2, 3], out var bot).ShouldBe(LobbyActionResult.Ok);
+    lobbies.AddBot(new AddBotPacket { LobbyId = table.Id, Difficulty = 2 }, HOST, out var bot).ShouldBe(LobbyActionResult.Ok);
     (table[HOST]!.Paint, table[GUEST]!.Paint, table[bot]!.Paint).ShouldBe(((byte)7, (byte)1, (byte)2));
 
     lobbies.SetPaint(table.Id, GUEST, GUEST, 7).ShouldBe(LobbyActionResult.PaintTaken);
@@ -76,7 +76,7 @@ public class KitTest {
   [Fact]
   public void TestTheFriendsAtHomeTellTheHost() {
     var lobbies = new LobbyManager { IsAtHome = () => true };
-    lobbies.CreateLobby(3, 14, Seat(HOST), out var table).ShouldBe(LobbyActionResult.Ok);
+    lobbies.Create(UsualRules.For(players: 3, size: 14), Seat(HOST), out var table).ShouldBe(LobbyActionResult.Ok);
     lobbies.JoinLobby(table!.Id, Seat(GUEST)).ShouldBe(LobbyActionResult.Ok);
     lobbies.SetPaint(table.Id, HOST, GUEST, 9).ShouldBe(LobbyActionResult.Ok);
     table[GUEST]!.Paint.ShouldBe((byte)9);
@@ -85,7 +85,7 @@ public class KitTest {
   [Fact]
   public void TestANewCoatOfPaintGetsToTheTable() {
     var lobbies = new LobbyManager();
-    lobbies.CreateLobby(4, 14, Seat(HOST), out var table).ShouldBe(LobbyActionResult.Ok);
+    lobbies.Create(UsualRules.For(players: 4, size: 14), Seat(HOST), out var table).ShouldBe(LobbyActionResult.Ok);
     lobbies.JoinLobby(table!.Id, Seat(GUEST, favorite: 9)).ShouldBe(LobbyActionResult.Ok);
     lobbies.Repaint(HOST, _painted).ShouldBe([table]);
     (table[HOST]!.Paint, table[HOST]!.Kit).ShouldBe(((byte)6, _painted));
@@ -98,7 +98,7 @@ public class KitTest {
   [Fact]
   public void TestANewCrestLeavesThePaintOfTheTableAlone() {
     var lobbies = new LobbyManager();
-    lobbies.CreateLobby(4, 14, Seat(HOST, favorite: 6), out var table).ShouldBe(LobbyActionResult.Ok);
+    lobbies.Create(UsualRules.For(players: 4, size: 14), Seat(HOST, favorite: 6), out var table).ShouldBe(LobbyActionResult.Ok);
     lobbies.SetPaint(table!.Id, HOST, HOST, 9).ShouldBe(LobbyActionResult.Ok);
     var crest = new Kit { Paint = 6, Symbol = CrestSymbol.Crab };
     lobbies.Repaint(HOST, crest).ShouldBe([table]);
@@ -114,7 +114,7 @@ public class KitTest {
     var (read, index) = (new Kit(), 0u);
     read.Deserialize([.. bytes], ref index);
     (read, index).ShouldBe((_painted, (uint)bytes.Count));
-    JsonSerializer.Deserialize<Kit>(JsonSerializer.Serialize(_painted, new JsonSerializerOptions { IncludeFields = true }), new JsonSerializerOptions { IncludeFields = true }).ShouldBe(_painted);
+    Row.Read<Kit>(Row.Write(_painted)).ShouldBe(_painted);
 
     default(Kit).IsValid.ShouldBeTrue("Whoever has never painted anything has one, too");
     _painted.IsValid.ShouldBeTrue();
@@ -228,7 +228,7 @@ public class KitTest {
   [Fact]
   public async Task TestWhoeverIsOutPaintsNoSigns() {
     var table = new LobbyData { Id = 1, MaxPlayers = 3, WorldSize = 14, Players = [Seat(HOST), Seat(GUEST), Seat(OTHER)] };
-    var session = await new GameManager().CreateGameAsync(table, GameData.LoadEmbedded(), 5);
+    var session = await GameManager.LayAsync(table, Field.Data, 5);
     var home = GameTestFixture.CapitalPos(session.Game, 2);
     session.RenameCity(2, home, "Dariopolis").ShouldBe(GameActionResult.Ok);
     session.Game.Resign(2).Result.ShouldBe(GameActionResult.Ok);
@@ -243,11 +243,16 @@ public class KitTest {
     await using var server = await TestServer.StartTempAsync();
     using var match = await server.StartMatchAsync("long_clara", "long_dario");
     using var stranger = await server.RegisterAsync("long_mallory");
-    foreach (var (who, name) in new[] { (stranger, new string('x', (1024 * 1024) - 26)), (match.A, new string('x', (1024 * 1024) - 26)), (match.A, new string('x', CityNames.LONGEST + 1)), (match.A, "Two\nlines") }) {
+    var endless = new string('x', (int)NetworkConstants.MAX_REQUEST_SIZE - 26);
+    var tooLong = endless[..(CityNames.LONGEST + 1)];
+    foreach (var (who, name, why) in ((TestClient, string, GameActionResult)[])[
+      (stranger, "Mine", GameActionResult.NotInGame), (stranger, endless, GameActionResult.NotInGame),
+      (match.A, endless, GameActionResult.InvalidParameters), (match.A, tooLong, GameActionResult.InvalidParameters),
+      (match.A, "Two\nlines", GameActionResult.InvalidParameters)
+    ]) {
       var answer = await who.RequestAsync<CityRenamedPacket>(new RenameCityPacket { GameId = match.Id, Name = name });
-      (answer.Result, answer.Name).ShouldBe((GameActionResult.InvalidParameters, ""), $"{name.Length} letters");
+      (answer.Result, answer.Name).ShouldBe((why, ""), $"{name.Length} letters");
     }
-    (await stranger.RequestAsync<CityRenamedPacket>(new RenameCityPacket { GameId = match.Id, Name = "Mine" })).Result.ShouldBe(GameActionResult.NotInGame);
   }
 
   [Fact]
@@ -272,7 +277,7 @@ public class KitTest {
       (await match.A.RequestAsync<CityRenamedPacket>(new RenameCityPacket { GameId = id, Position = home + new Godot.Vector2I(1, 0), Name = "Nowhere" })).Result.ShouldNotBe(GameActionResult.Ok);
       (await Call(match.A, "  Pizzaville ")).ShouldBe(GameActionResult.Ok);
       // Whoever has never been there doesn't hear about it.
-      (await match.B.TryReceiveAsync<CityRenamedPacket>(p => p.Result == GameActionResult.Ok, TimeSpan.FromMilliseconds(150))).ShouldBeNull();
+      await match.B.ShouldNotHearAsync<CityRenamedPacket>(id, p => p.Result == GameActionResult.Ok);
       (await match.B.RequestAsync<GameStatePacket>(new GetGameStatePacket { GameId = id })).CityNames.ShouldBeEmpty();
     }
     await using (var server = await TestServer.StartAsync(db.Path)) {

@@ -45,9 +45,11 @@ internal sealed class UpdateTestKit : IDisposable {
     Server.Dispose();
     _key.Dispose();
     // Whoever is still doing something in there has nothing to do any more.
-    foreach (var process in Process.GetProcessesByName("StandIn")) using (process) {
-      try { if (process.MainModule?.FileName.Contains(Path.GetFileName(_root), StringComparison.Ordinal) == true) process.Kill(); }
-      catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+    foreach (var process in Process.GetProcessesByName("StandIn")) {
+      using (process) {
+        try { if (process.MainModule?.FileName.Contains(Path.GetFileName(_root), StringComparison.Ordinal) == true) process.Kill(); }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+      }
     }
     for (var tries = 0; tries < 20 && Directory.Exists(_root); tries++) {
       try { Directory.Delete(_root, recursive: true); }

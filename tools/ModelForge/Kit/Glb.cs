@@ -105,9 +105,9 @@ public static class Glb {
       if (look != V3.Zero) node["rotation"] = Turned(look);
       nodes.Add(node);
     }
-    if (model.Wades) {
+    if (model.Wades && Shapes.Foam(model.Mesh) is { Polys.Count: > 0 } foam) {
       roots.Add(nodes.Count);
-      nodes.Add(new JsonObject { ["name"] = "foam", ["mesh"] = Add("foam", new Model("foam", Shapes.Foam(model.Mesh)) { Grounded = false, Wash = 0 }) });
+      nodes.Add(new JsonObject { ["name"] = "foam", ["mesh"] = Add("foam", new Model("foam", foam) { Grounded = false, Wash = 0 }) });
     }
     while (bin.Length % 4 != 0) bin.WriteByte(0);
     var json = new JsonObject {
@@ -184,25 +184,13 @@ public static class Glb {
   }
 
   private static (List<V3>, List<V3>, List<(double U, double V)>, List<(byte Ao, byte Still)>, List<V3>, List<int>) Bake(Model model) {
-    var polys = model.Mesh.Polys.Where(p => p.V.Length > 2 && FaceArea(p) > 1e-10).ToList();
-    var normals = CornerNormals(polys);
+    var polys = model.Mesh.Polys.Where(p => p.V.Length > 2 && FaceArea(p) > 1e-10).SelectMany(Unfolded).ToList();
+    var spots = new Spots(polys);
+    var normals = CornerNormals(polys, spots);
     var occlusion = new Occlusion(model.Neighbor is { } neighbor ? Mesh.Of(model.Mesh, neighbor) : model.Mesh, model.Grounded, model.Reach, 144);
 
-    var washes = new Dictionary<(long, long, long, long, long, long), (double Sum, int Count)>();
-    static (long, long, long, long, long, long) Key(V3 p, V3 n) => (
-      (long)Math.Round(p.X * 2e3), (long)Math.Round(p.Y * 2e3), (long)Math.Round(p.Z * 2e3),
-      (long)Math.Round(n.X * 20), (long)Math.Round(n.Y * 20), (long)Math.Round(n.Z * 20));
-    for (var f = 0; f < polys.Count; f++) {
-      var center = polys[f].Center;
-      for (var i = 0; i < polys[f].V.Length; i++) {
-        var key = Key(polys[f].V[i], normals[f][i]);
-        var open = occlusion.At(V3.Lerp(polys[f].V[i], center, 0.12), normals[f][i]);
-        var (sum, count) = washes.GetValueOrDefault(key);
-        washes[key] = (sum + open, count + 1);
-      }
-    }
-
-    var ways = model.Outlined ? Outwards(polys) : [];
+    var light = Light(polys, normals, spots, occlusion);
+    var ways = model.Outlined ? Outwards(polys, spots) : [];
     List<V3> outP = [], outN = [], outW = [];
     List<(double, double)> outUv = [];
     List<(byte, byte)> outC = [];
@@ -213,8 +201,7 @@ public static class Glb {
       var corner = new int[poly.V.Length];
       for (var i = 0; i < poly.V.Length; i++) {
         V3 p = poly.V[i], n = normals[f][i];
-        var (sum, count) = washes[Key(p, n)];
-        var open = Math.Clamp(1 - ((1 - Math.Pow(sum / count, 1.25)) * model.Wash), 0.16, 1);
+        var open = Math.Clamp(1 - ((1 - Math.Pow(light[LightKey(p, n)], 1.25)) * model.Wash), 0.16, 1);
         var ao = (byte)Math.Round(open * 255);
         var still = (byte)Math.Round((1 - (poly.Sway?[i] ?? 0)) * 255);
         var key = ((float)p.X, (float)p.Y, (float)p.Z, (int)Math.Round(n.X * 500), (int)Math.Round(n.Y * 500), (int)Math.Round(n.Z * 500), poly.P, ao, still);
@@ -224,24 +211,116 @@ public static class Glb {
           outN.Add(n);
           outUv.Add(poly.P.Uv);
           outC.Add((ao, still));
-          if (model.Outlined) outW.Add(ways[Spot(p)]);
+          if (model.Outlined) outW.Add(ways[spots.Of(p)]);
         }
       }
-      for (var i = 1; i + 1 < corner.Length; i++) outI.AddRange([corner[0], corner[i], corner[i + 1]]);
+      // Corners that aren't in one plane can be joined in several ways, and some of them fold the face back on itself.
+      var from = Folds(poly, 0) ? Enumerable.Range(1, corner.Length - 1).FirstOrDefault(i => !Folds(poly, i)) : 0;
+      for (var i = 1; i + 1 < corner.Length; i++) outI.AddRange([corner[from], corner[from + i], corner[(from + i + 1) % corner.Length]]);
     }
     return (outP, outN, outUv, outC, outW, outI);
   }
 
-  private static (long, long, long) Spot(V3 p) => ((long)Math.Round(p.X * 2e4), (long)Math.Round(p.Y * 2e4), (long)Math.Round(p.Z * 2e4));
+  /// <summary>The faces that meet at a corner and look the same way share their light, so that no edge shows between them.</summary>
+  private static (long, long, long, long, long, long) LightKey(V3 p, V3 n) => (
+    (long)Math.Round(p.X * 2e3), (long)Math.Round(p.Y * 2e3), (long)Math.Round(p.Z * 2e3),
+    (long)Math.Round(n.X * 20), (long)Math.Round(n.Y * 20), (long)Math.Round(n.Z * 20));
+
+  /// <summary>How open to the light every corner is.</summary>
+  private static Dictionary<(long, long, long, long, long, long), double> Light(List<Poly> polys, V3[][] normals, Spots spots, Occlusion occlusion) {
+    var sums = new Dictionary<(long, long, long, long, long, long), (double Sum, int Count)>();
+    var meetings = new Dictionary<(long, long, long), List<(V3 Normal, (long, long, long, long, long, long) Key)>>();
+    for (var f = 0; f < polys.Count; f++) {
+      var center = polys[f].Center;
+      for (var i = 0; i < polys[f].V.Length; i++) {
+        V3 p = polys[f].V[i], n = normals[f][i];
+        var key = LightKey(p, n);
+        var (sum, count) = sums.GetValueOrDefault(key);
+        sums[key] = (sum + occlusion.At(V3.Lerp(p, center, 0.12), n), count + 1);
+        var spot = spots.Of(p);
+        if (!meetings.TryGetValue(spot, out var faces)) meetings[spot] = faces = [];
+        if (!faces.Any(face => face.Key == key)) faces.Add((n, key));
+      }
+    }
+    var light = sums.ToDictionary(sum => sum.Key, sum => sum.Value.Sum / sum.Value.Count);
+    // What is a hair apart can still end up in two cells. Then the light would jump at the edge, and one face look like two.
+    foreach (var faces in meetings.Values.Where(faces => faces.Count > 1)) {
+      while (faces.Count > 0) {
+        // One of them, whatever goes on from there, and whatever goes on from that.
+        var same = new List<(V3 Normal, (long, long, long, long, long, long) Key)> { faces[^1] };
+        faces.RemoveAt(faces.Count - 1);
+        for (var i = 0; i < same.Count; i++) {
+          var normal = same[i].Normal;
+          same.AddRange(faces.Where(face => face.Normal.Dot(normal) > .998));
+          faces.RemoveAll(face => face.Normal.Dot(normal) > .998);
+        }
+        if (same.Max(face => light[face.Key]) - same.Min(face => light[face.Key]) < .02) continue;
+        var open = same.Sum(face => sums[face.Key].Sum) / same.Sum(face => sums[face.Key].Count);
+        foreach (var (_, key) in same) light[key] = open;
+      }
+    }
+    return light;
+  }
+
+  /// <summary>A face that is folded back on itself however one cuts it up is several faces, each of them with a light of its own.</summary>
+  private static IEnumerable<Poly> Unfolded(Poly poly) {
+    var n = poly.V.Length;
+    if (n < 4 || Enumerable.Range(0, n).Any(from => !Folds(poly, from))) return [poly];
+    return Enumerable.Range(1, n - 2).Select(i => new Poly([poly.V[0], poly.V[i], poly.V[i + 1]], poly.P, poly.Smooth) { Sway = poly.Sway is { } sway ? [sway[0], sway[i], sway[i + 1]] : null }).Where(part => FaceArea(part) > 1e-10);
+  }
+
+  /// <summary>Whether one of the triangles looks the other way when a face is cut up from one of its corners.</summary>
+  private static bool Folds(Poly poly, int from) {
+    var (n, normal) = (poly.V.Length, poly.Normal);
+    V3 At(int i) => poly.V[(from + i) % n];
+    for (var i = 1; i + 1 < n; i++) if ((At(i) - At(0)).Cross(At(i + 1) - At(0)).Dot(normal) < -1e-10) return true;
+    return false;
+  }
+
+  /// <summary>
+  /// Gives one name to all the corners that are at the same place but for a hair: those in one small cell of space, and those in two cells
+  /// that lie right on both sides of the wall between them.
+  /// </summary>
+  private sealed class Spots {
+    private const double FINE = 2e4, HAIR = 2.4e-5;
+    private readonly Dictionary<(long, long, long), (long, long, long)> _names = [];
+
+    public Spots(List<Poly> polys) {
+      var cells = polys.SelectMany(poly => poly.V).Distinct().GroupBy(Cell).ToDictionary(cell => cell.Key, cell => cell.ToList());
+      foreach (var cell in cells.Keys) _names[cell] = cell;
+      foreach (var (cell, corners) in cells) {
+        foreach (var p in corners) {
+          // Only the neighbors on the side of the cell where the corner is.
+          static long Side(double v, long cell) => cell + Math.Sign((v * FINE) - cell);
+          foreach (var x in (long[])[cell.Item1, Side(p.X, cell.Item1)]) {
+            foreach (var y in (long[])[cell.Item2, Side(p.Y, cell.Item2)]) {
+              foreach (var z in (long[])[cell.Item3, Side(p.Z, cell.Item3)]) {
+                if ((x, y, z) != cell && cells.TryGetValue((x, y, z), out var there) && there.Any(q => (q - p).Length < HAIR)) _names[Name((x, y, z))] = Name(cell);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    public (long, long, long) Of(V3 p) => Name(Cell(p));
+
+    private static (long, long, long) Cell(V3 p) => ((long)Math.Round(p.X * FINE), (long)Math.Round(p.Y * FINE), (long)Math.Round(p.Z * FINE));
+
+    private (long, long, long) Name((long, long, long) cell) {
+      while (_names[cell] != cell) cell = _names[cell];
+      return cell;
+    }
+  }
 
   /// <summary>For every point, the direction in the middle of all the faces that meet there.</summary>
-  private static Dictionary<(long, long, long), V3> Outwards(List<Poly> polys) {
+  private static Dictionary<(long, long, long), V3> Outwards(List<Poly> polys, Spots spots) {
     var ways = new Dictionary<(long, long, long), V3>();
     foreach (var poly in polys) {
       var normal = poly.Normal;
       for (var i = 0; i < poly.V.Length; i++) {
         V3 a = (poly.V[(i + 1) % poly.V.Length] - poly.V[i]).Unit, b = (poly.V[(i + poly.V.Length - 1) % poly.V.Length] - poly.V[i]).Unit;
-        var spot = Spot(poly.V[i]);
+        var spot = spots.Of(poly.V[i]);
         ways[spot] = ways.GetValueOrDefault(spot) + (normal * Math.Acos(Math.Clamp(a.Dot(b), -1, 1)));
       }
     }
@@ -254,7 +333,7 @@ public static class Glb {
     return sum.Length / 2;
   }
 
-  private static V3[][] CornerNormals(List<Poly> polys) {
+  private static V3[][] CornerNormals(List<Poly> polys, Spots spots) {
     var flat = polys.Select(p => p.Normal).ToArray();
     var around = new Dictionary<(long, long, long), List<(int Face, double Weight)>>();
     for (var f = 0; f < polys.Count; f++) {
@@ -263,7 +342,8 @@ public static class Glb {
       for (var i = 0; i < v.Length; i++) {
         V3 a = (v[(i + 1) % v.Length] - v[i]).Unit, b = (v[(i + v.Length - 1) % v.Length] - v[i]).Unit;
         var angle = Math.Acos(Math.Clamp(a.Dot(b), -1, 1));
-        if (!around.TryGetValue(Spot(v[i]), out var list)) around[Spot(v[i])] = list = [];
+        var spot = spots.Of(v[i]);
+        if (!around.TryGetValue(spot, out var list)) around[spot] = list = [];
         list.Add((f, angle));
       }
     }
@@ -277,7 +357,7 @@ public static class Glb {
           continue;
         }
         var sum = V3.Zero;
-        foreach (var (face, weight) in around[Spot(v[i])]) {
+        foreach (var (face, weight) in around[spots.Of(v[i])]) {
           if (flat[face].Dot(flat[f]) > CREASE) sum += flat[face] * weight;
         }
         result[f][i] = sum.Unit;

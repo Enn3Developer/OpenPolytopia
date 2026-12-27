@@ -117,7 +117,7 @@ public static class Occasions {
       }
       hung++;
     }
-    return m.Add(Lathe(8, Brass, .004, (.040, 2.040), (.030, 2.140)), Plate(Star(5, .195, .090), .064, Gold, .020).Lift(2.260), Plate(Star(5, .104, .048), .084, Gold.Light, .010).Lift(2.260));
+    return m.Add(Lathe(8, Brass, .004, (.040, 2.040), (.028, 2.186)), Plate(Star(5, .195, .090), .064, Gold, .020).Lift(2.260), Plate(Star(5, .104, .048), .084, Gold.Light, .010).Lift(2.260));
   }
 
   /// <summary>What shines on it when it's dark: a light on every fold, and the heart of the star.</summary>
@@ -226,7 +226,7 @@ public static class Occasions {
   /// <summary>The usual mug in its winter clothes: knitted by somebody's aunt, with cocoa, three marshmallows and a cane to stir them.</summary>
   private static Mesh WinterMug() {
     var m = Table.Mug();
-    m.Add(Lathe(24, Crimson, .010, (.336, .120), (.352, .128), (.354, .440), (.338, .450)), Lathe(24, Cream, .008, (.356, .118), (.358, .158)), Lathe(24, Cream, .008, (.356, .410), (.358, .450)));
+    m.Add(Lathe(24, Crimson, .010, (.336, .120), (.352, .128), (.354, .440), (.338, .450)), Lathe(24, Cream, .008, (.356, .118), (.358, .158)), Lathe(24, Cream, .008, (.356, .410), (.358, .4520)));
     // Two rows of little firs between the hems, as on every sweater of that aunt. The handle comes out between them.
     const int STITCHES = 18;
     for (var i = 0; i < STITCHES; i++) {
@@ -263,11 +263,11 @@ public static class Occasions {
       m.Add(Block(quarter ? .026 : .014, quarter ? .064 : .036, .012, quarter ? Ink : Walnut, .003).Lift(.268).Roll(i * 30).Move(0, _axis.Y, .122));
     }
     foreach (var s in (int[])[-1, 1]) {
-      m.Add(Lathe(10, Brass, .006, (.030, 0), (.044, .030), (.030, .190)).Roll(s * -26).Move(s * .240, .020, 0));
+      m.Add(Lathe(10, Brass, .006, (.030, 0), (.044, .030), (.030, .200)).Roll(s * 26).Move(s * .240, .0115, 0));
       m.Add(Mesh.Of(Dome(.150, Brass, 16, 5, .82), Ball(.026, Gold, 8, 5).Lift(.136), Peg(.016, .070, Iron, 0, 7).Lift(-.060)).Roll(s * -30).Move(s * .205, .800, 0));
     }
     // The hammer between the bells, and the handle over them.
-    return m.Add(Peg(.014, .130, Iron, 0, 7).Lift(.840), Ball(.034, Iron, 9, 6).Lift(.985), Tube(Curve(6, (-.140, .960, 0), (-.110, 1.090, 0), (0, 1.140, 0), (.110, 1.090, 0), (.140, .960, 0)), [.020], Brass, 8), Lathe(8, Brass, .004, (.040, -.130), (.040, -.100)).Tip(90).Lift(_axis.Y));
+    return m.Add(Peg(.014, .130, Iron, 0, 7).Lift(.840), Ball(.034, Iron, 9, 6).Lift(.985), Tube(Curve(6, (-.166, .912, 0), (-.112, 1.090, 0), (0, 1.140, 0), (.112, 1.090, 0), (.166, .912, 0)), [.020], Brass, 8), Lathe(8, Brass, .004, (.040, -.130), (.040, -.100)).Tip(90).Lift(_axis.Y));
   }
 
   /// <summary>It points up at twelve, one long: the game makes a long one and a short one of it.</summary>
@@ -364,7 +364,8 @@ public static class Occasions {
     var m = new Mesh();
     void Cut((double X, double Y) at, params (double X, double Y)[] outline) {
       var grown = outline.Select(p => ((p.X * k) + at.X, (p.Y * k) + at.Y)).ToArray();
-      m.Add(Slab([.. grown.Select(p => (p.Item1, -p.Item2))], .006, paint, 0).Tip(90).Refine(.055));
+      // It reaches into the pumpkin, or one could look under it.
+      m.Add(Slab([.. grown.Select(p => (p.Item1, -p.Item2))], rise + .012, paint, 0).Tip(90).Refine(.055));
     }
     Cut((-.190, .590), (-.100, -.060), (.105, -.045), (.030, .105));
     Cut((.190, .590), (-.105, -.045), (.100, -.060), (-.030, .105));
@@ -373,13 +374,13 @@ public static class Occasions {
       (.225, -.058), (.120, -.108), (.090, -.062), (.010, -.070), (-.004, -.126), (-.120, -.108), (-.225, -.058));
     return m.Map(p => {
       var angle = p.X / PUMPKIN_R;
-      return Around(angle, Skin(angle, Math.Clamp(p.Y, .02, PUMPKIN_H - .02)) + rise + p.Z, p.Y);
+      return Around(angle, Skin(angle, Math.Clamp(p.Y, .02, PUMPKIN_H - .02)) + p.Z - .006, p.Y);
     });
   }
 
   private static Mesh Gourd() {
     static Mesh One(Paint skin, Paint stripe, double k) => Mesh.Of(
-      Lathe(16, skin, 0, (0, .010), (.110, .012), (.176, .070), (.186, .130), (.150, .205), (.090, .270), (.066, .330), (.062, .372), (.030, .396), (0, .398)).Repaint((c, _, p) => (int)Math.Floor((Math.Atan2(c.X, c.Z) / Math.Tau * 16) + 16) % 4 == 0 ? stripe : p),
+      Lathe(16, skin, 0, (0, 0), (.110, .002), (.176, .066), (.186, .130), (.150, .205), (.090, .270), (.066, .330), (.062, .372), (.030, .396), (0, .398)).Repaint((c, _, p) => (int)Math.Floor((Math.Atan2(c.X, c.Z) / Math.Tau * 16) + 16) % 4 == 0 ? stripe : p),
       Tube(Curve(3, (0, .390, 0), (.012, .440, 0), (.050, .476, 0)), [.020, .017, .014, .013], Olive, 6)).Scale(k);
     return Mesh.Of(One(Moss, Straw, 1), One(Mustard, Pumpkin, .84).Tip(84).Turn(-40).Move(.330, .150, -.060), One(Straw.Light, Moss, .70).Turn(60).Move(.150, 0, .300));
   }
@@ -440,7 +441,7 @@ public static class Occasions {
     .Add(Row(7, .100, Cream, [.. Circle(.021, 8)]), Row(9, .030, Gold, [.. Circle(.017, 8)]), Row(8, -.050, Cream, [.. Circle(.026, 8)]), Row(8, -.120, Crimson, [.. Circle(.018, 8)]));
 
   private static Mesh Nest() {
-    var (m, dice) = (Mesh.Of(Torus(.262, .072, Mud, 20, 8).Lift(.070), Lathe(16, Mud.Shade, 0, (.250, .030), (0, .020))), new Dice(9));
+    var (m, dice) = (Mesh.Of(Torus(.262, .072, Mud, 20, 8).Lift(.070), Lathe(16, Mud.Shade, 0, (.250, .010), (.250, .030), (0, .020))), new Dice(9));
     for (var i = 0; i < 150; i++) {
       // Twigs all around the ring, on the outside of it, over it and a little inside.
       double a = i * 137.5, b = dice.Range(-.5, 2.6), r = .262 + (Math.Cos(b) * .076);
@@ -460,7 +461,7 @@ public static class Occasions {
     static V3 Reach(double turn, double lean, double h) => Around(turn * Math.PI / 180, lean, h);
     static Mesh Tulip(Paint paint) {
       var cup = new Mesh();
-      for (var i = 0; i < 6; i++) cup.Add(Hull(i % 2 == 0 ? paint : paint.Light, .004, (-.030, .010, .020), (.030, .010, .020), (-.044, .080, .052), (.044, .080, .052), (0, .168, .034), (0, .070, .072), (0, 0, 0)).Turn(i * 60));
+      for (var i = 0; i < 6; i++) cup.Add(Hull(i % 2 == 0 ? paint : paint.Light, .004, (-.030, .010, .020), (.030, .010, .020), (-.044, .080, .052), (.044, .080, .052), (0, .168, .034), (0, .070, .072), (0, 0, 0)).Scale(i % 2 == 0 ? 1 : .955, 1, i % 2 == 0 ? 1 : .955).Turn(i * 60));
       return cup;
     }
     static Mesh Bloom() {
@@ -486,13 +487,14 @@ public static class Occasions {
       m.Add(Ball(.019, Ink, 9, 6).Move(s * .058, .452, .166), Ball(.006, Snow, 5, 3).Move((s * .058) - .004, .460, .184), Ball(.024, Blossom, 8, 5).Scale(1, .7, .4).Move(s * .088, .410, .154));
       m.Add(Ball(.100, Gold, 12, 7).Scale(.42, .82, 1.15).Tip(16).Turn(s * -8).Move(s * .158, .222, -.018));
       foreach (var a in (int[])[-26, 0, 26]) m.Add(Box(.020, .016, .078, Pumpkin, .004).Move(0, 0, .040).Turn(a).Move(s * .070, 0, .020));
+      m.Add(Peg(.012, .066, Pumpkin, 0, 6).Move(s * .070, .004, .030));
     }
     foreach (var a in (int[])[-24, 0, 24]) m.Add(Cone(.016, .070, Gold, 6).Roll(a).Move(0, .545, .050));
     return m;
   }
 
   private static Mesh Daisy() {
-    var m = Mesh.Of(Ball(.042, Gold, 12, 7).Scale(1, .62, 1).Lift(.058));
+    var m = Mesh.Of(Ball(.042, Gold, 12, 7).Scale(1, .62, 1).Lift(.058), Lathe(8, Leaf, 0, (.016, .002), (.026, .042)));
     for (var i = 0; i < 10; i++) m.Add(Plate([(-.015, .030), (.015, .030), (.028, .104), (0, .136), (-.028, .104)], .013, i % 2 == 0 ? Cream.Light : Snow, .004).Tip(84 + (i % 2 * 6)).Turn(i * 36).Lift(.042));
     foreach (var a in (int[])[30, 160, 285]) m.Add(Plate([(0, 0), (.040, .060), (.030, .130), (0, .180), (-.030, .130), (-.040, .060)], .012, a == 160 ? Moss : Leaf, .004).Bend(120).Tip(80).Turn(a).Lift(.004));
     return m;

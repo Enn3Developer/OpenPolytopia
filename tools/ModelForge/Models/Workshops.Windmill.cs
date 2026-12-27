@@ -12,7 +12,7 @@ public static partial class Workshops {
   private static Mesh Windmill(int level, Model plan) {
     var m = new Mesh();
     // How high the hub is, how far in front, and how large the sails are: they have to pass over the gallery.
-    var hub = At(level, .292, .368, .436, .520, .560, .585, .610, .690);
+    var hub = At(level, .96 * HUB, .368, .436, .520, .560, .585, .610, .690);
     var sails = At(level, .62, .80, 1.0, 1.06, .90, .93, .97, 1.12);
     void Place(string name, V3 at, double scale) => plan.Socket(name, at.Rotate((0, 1, 0), 45), scale);
 
@@ -75,17 +75,19 @@ public static partial class Workshops {
     var mill = new Mesh();
     // Crossed beams on the ground, and what holds the post up.
     foreach (var a in (double[])[45, 135]) mill.Add(Block(.026, .026, .256, Oak, .003).Lift(.013).Turn(a));
-    for (var i = 0; i < 4; i++) mill.Add(Beam((0, .016, .112), (0, .112, .014), .026, Oak.Light, 0).Turn(45 + (i * 90)));
+    for (var i = 0; i < 4; i++) mill.Add(Beam((0, .016, .112), (0, .112, .014), .0235, Oak.Light, 0).Turn(45 + (i * 90)));
     mill.Add(Peg(.027, .140, Walnut, 0, 7));
     mill.Add(Box(.204, .200, .190, Cream, .008).Lift(.124), Block(.216, .018, .202, Walnut, .003).Lift(.132));
-    foreach (var s in (int[])[-1, 1]) mill.Add(Box(.017, .196, .016, Walnut, 0).Move(s * .098, .126, .092));
+    foreach (var s in (int[])[-1, 1]) mill.Add(Box(.017, .196, .016, Walnut, 0).Move(s * .098, .126, .0935));
     foreach (var y in (double[])[.190, .252]) mill.Add(Block(.206, .010, .008, Oak, 0).Move(0, y, .096), Block(.008, .010, .190, Oak, 0).Move(.103, y, 0));
     // Roof with its gable towards the wind.
     mill.Add(Gable(.246, .112, .250, Tint, .011).Turn(90).Lift(.318), Block(.026, .020, .264, Walnut, .003).Lift(.430), Pane(.044, .044).Turn(90).Move(.103, .222, .010), Pane(.040, .040).Move(-.050, .222, .097));
     mill.Add(Lathe(8, Walnut, .002, (.022, 0), (.020, SHAFT - .076)).Tip(90).Move(0, HUB, .090));
     if (stairs) {
-      foreach (var s in (int[])[-1, 1]) mill.Add(Beam((.216, .002, -.030 + (s * .034)), (.098, .140, -.030 + (s * .034)), .014, Oak, 0));
-      for (var i = 0; i < 4; i++) mill.Add(Block(.032, .010, .070, Oak.Light, 0).Move(.198 - (i * .027), .024 + (i * .031), -.030));
+      // Next to the mound, down to the ground.
+      var deep = foot / k;
+      foreach (var s in (int[])[-1, 1]) mill.Add(Beam((.216 + (deep * .855), .002 - deep, -.030 + (s * .034)), (.098, .140, -.030 + (s * .034)), .014, Oak, 0));
+      for (var i = -(int)(deep / .031); i < 4; i++) mill.Add(Block(.032, .010, .070, Oak.Light, 0).Move(.198 - (i * .027), .024 + (i * .031), -.030));
     }
     var m = mill.Scale(k).Lift(foot);
     return stairs && foot > .02 ? m.Add(Lathe(8, Granite, .006, (.160, 0), (.150, foot + .004)).Smooth(false)) : m;

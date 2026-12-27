@@ -1,10 +1,8 @@
 namespace OpenPolytopia;
 
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using Common;
-using Common.Gameplay;
 using Godot;
 
 /// <summary>What is laid out in front of the camera for each entry.</summary>
@@ -16,7 +14,7 @@ internal sealed partial class PlateMaker {
   private static readonly TribeType[] _lands = [TribeType.Imperius, TribeType.XinXi, TribeType.Oumaji, TribeType.Bardur];
   private static TribeType Land4(Vector2I at) => _lands[((at.Y * 2) + at.X) % _lands.Length];
 
-  private static float YawOf(TroopType type) => ModelLibrary.IsLongUnit(type) ? SIDEWAYS : FACING;
+  private static float YawOf(TroopType type) => type.IsLong() ? SIDEWAYS : FACING;
 
   internal Node3D Scene(ModelLibrary models, RuleEntry entry) {
     var (shelf, name) = entry.Id.Split('/') is [var one, var two] ? (one, two) : ("", entry.Id);
@@ -58,7 +56,7 @@ internal sealed partial class PlateMaker {
   }
 
   /// <summary>A centipede after a good meal.</summary>
-  private Diorama Crawl(Diorama ground) {
+  private static Diorama Crawl(Diorama ground) {
     ground.Unit(TroopType.Centipede, 1, 1, 90f, dx: 0.55f).Unit(TroopType.Segment, 1, 1, 90f, dx: -0.28f).Unit(TroopType.Segment, 0, 1, 90f, dx: -0.02f);
     foreach (var (x, size) in ((float, float)[])[(1.13f, 0.88f), (0.98f, 0.88f), (0.40f, 0.88f), (0.24f, 0.88f)]) ground.Put("units/link", 0, 1, x, yaw: 90f, size: size);
     return ground.Put("units/tail", 0, 1, -0.19f, yaw: 90f, size: 0.88f);
@@ -97,7 +95,7 @@ internal sealed partial class PlateMaker {
       BuildingType.Clathrus => On("..", "..").Put("buildings/fungi_1", 0, 0).Put("buildings/fungi_3", 1, 0).Put("buildings/fungi_2", 0, 1).Work(BuildingType.Clathrus, 1, 1, 6),
       BuildingType.AquaFarm => On("~o", "oo").Put("resources/kelp", 1, 0, yaw: 60f, size: 1.15f).Put("resources/kelp", 0, 1, yaw: 200f, size: 1.15f).Put("buildings/aqua_farm", 1, 1),
       BuildingType.Atoll => On(".~", "~~").City(0, 0, 2).Put("buildings/atoll", 1, 1),
-      _ when Portraits.MonumentFile(type) is { } monument => On("f.", "..").Put("ground/*", 1, 0).Put("ground/*", 0, 1, yaw: 90f).Put(monument, 1, 1, size: 1.15f),
+      _ when book.IsMonument(type) => On("f.", "..").Put("ground/*", 1, 0).Put("ground/*", 0, 1, yaw: 90f).Put(ModelFiles.OfBuilding(type), 1, 1, size: 1.15f),
       _ => On(".").Put("buildings/ruin", 0, 0),
     };
   }
@@ -168,7 +166,7 @@ internal sealed partial class PlateMaker {
     _ => '.',
   };
 
-  private void Set(Diorama scene, string gift, int x, int y, TribeType home) {
+  private static void Set(Diorama scene, string gift, int x, int y, TribeType home) {
     var name = gift.Split('/')[1];
     if (gift.StartsWith("unit/", StringComparison.Ordinal)) {
       var type = Enum.Parse<TroopType>(name);
@@ -182,16 +180,13 @@ internal sealed partial class PlateMaker {
       BuildingType.Fishing => scene.Put("resources/fish", x, y, yaw: 30f, size: 1.15f),
       BuildingType.Farm => scene.Farm(x, y),
       BuildingType.Mine => scene.Mine(x, y),
-      BuildingType.LumberHut => scene.Put("buildings/lumber_hut", x, y, 0.09f, 0.09f, size: 0.92f),
-      BuildingType.Port => scene.Put("buildings/port", x, y, size: 1f),
-      BuildingType.Sawmill or BuildingType.Windmill or BuildingType.Forge or BuildingType.Market or BuildingType.Sanctuary or BuildingType.Clathrus or BuildingType.IceBank => scene.Work(building, x, y),
+      BuildingType.LumberHut => scene.Work(building, x, y, dx: 0.09f, dz: 0.09f, size: 0.92f),
+      BuildingType.Port => scene.Work(building, x, y, size: 1f),
       BuildingType.Road => scene.Road(x, y, (0, 1), (0, -1), (1, 0), (-1, 0)),
       BuildingType.Bridge => scene.Road(x, y, (1, 0), (-1, 0)),
-      BuildingType.MountainTemple => scene.Put("buildings/mountain_temple_3", x, y, 0.14f, 0.14f, size: 0.92f, up: Diorama.ON_LEDGE),
-      BuildingType.Fungi => scene.Put("buildings/fungi_3", x, y),
+      BuildingType.MountainTemple => scene.Work(building, x, y, dx: 0.14f, dz: 0.14f, size: 0.92f, up: Diorama.ON_LEDGE),
       BuildingType.Algae => scene.Put("terrain/algae", x, y, size: 1f).Put("fruit/cymanti", x, y, yaw: 40f, size: 1.2f, up: ON_ALGAE),
-      BuildingType.Temple or BuildingType.ForestTemple or BuildingType.WaterTemple or BuildingType.IceTemple => scene.Put($"{ModelLibrary.BuildingFile(building)}_3", x, y),
-      _ => scene.Put("buildings/" + ModelLibrary.SnakeCase(building.ToString()), x, y),
+      _ => scene.Work(building, x, y),
     };
   }
 

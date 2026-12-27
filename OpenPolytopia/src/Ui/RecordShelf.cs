@@ -3,62 +3,49 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Common;
 using Godot;
 
 /// <summary>
 /// The shelf with all the records. A click puts one on; the ones that the player doesn't want to hear are put away, and come out only when
 /// somebody asks for them.
 /// </summary>
-internal sealed partial class RecordShelf : Control {
+internal sealed partial class RecordShelf : Dialog {
   private const float SIDE = 106f, DISC = 94f, HEAD = 56f;
   private const int IN_A_ROW = 9;
   /// <summary>Turns of the disc that is playing, in a second.</summary>
   private const float SPEED = 33.3f / 60f;
   private const float ASLEEP = 0.34f;
 
-  private readonly Dictionary<Record, (Button Card, TextureRect Disc)> _cards = [];
-  private Control _stage = null!;
+  /// <summary>Every record in its sleeve, and the disc that sticks out of it.</summary>
+  internal Dictionary<Record, (Button Card, TextureRect Disc)> Cards { get; } = [];
   private Label _title = null!, _note = null!;
   private CheckBox _isInTheMix = null!;
   private Button _next = null!;
   private Record? _pointed, _chosen;
   private bool _reading;
 
-  public RecordShelf() => MouseFilter = MouseFilterEnum.Ignore;
-
-  public bool Shown => _stage.Visible;
-
   public override void _Ready() {
-    var shelf = new GridContainer { Columns = IN_A_ROW, MouseFilter = MouseFilterEnum.Ignore };
-    foreach (var side in (string[])["h_separation", "v_separation"]) shelf.AddThemeConstantOverride(side, 7);
-    foreach (var record in Records.ALL) shelf.AddChild(Sleeve(record));
-
+    var shelf = Ui.Grid(IN_A_ROW, 7, 7, [.. Records.ALL.Select(Sleeve)]);
     (_title, _note) = (Ui.Text("", "Title").Sized(30), Ui.Text("", "Caption"));
-    _isInTheMix = new CheckBox { Text = "In the mix", FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand, TooltipText = "Whether it comes up on its own" };
-    _isInTheMix.Toggled += Mix;
+    _isInTheMix = Ui.Check("In rotation", Mix, "Let this track play on its own");
     _next = Ui.Button("Something else", "SmallButton", () => MusicPlayer.Instance?.Skip());
-    var done = Ui.Button("Done", "PrimaryButton", Close);
-    done.CustomMinimumSize = new Vector2(150f, 48f);
+    var done = Done(48f);
     var words = Ui.Column(-4, _title, _note).Grow();
     words.CustomMinimumSize = new Vector2(0f, 62f);
     words.Alignment = BoxContainer.AlignmentMode.Center;
-    foreach (var control in (Control[])[_isInTheMix, _next]) control.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-    done.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-    _stage = Ui.Stage(Ui.Panel("Modal", Ui.Column(14, Ui.NamePlate(Ui.Text("Records"), 56f, centered: true, room: 6f), shelf, Ui.Row(18, words, _isInTheMix, _next, done))), Close);
-    AddChild(_stage);
-    _stage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    foreach (var control in (Control[])[_isInTheMix, _next, done]) control.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+    Furnish(Ui.Text("Records"), 14, shelf, Ui.Row(18, words, _isInTheMix, _next, done));
     SetProcess(false);
   }
 
   /// <summary>Whom a record is about, or when it's played.</summary>
-  private static string NoteOf(Record record) => record.Tribe is { } tribe ? TechCatalog.TribeName(tribe) : record.Tune switch {
+  private static string NoteOf(Record record) => record.Tribe is { } tribe ? TribeWords.NameOf(tribe) : record.Tune switch {
     Records.THEME => "Before a match",
     Records.EVENING => "After dark",
     Records.WINTER => "In winter",
-    Records.WAR => "For a war",
-    Records.VICTORY => "For who wins",
-    Records.DEFEAT => "For who doesn't",
+    Records.WAR => "At war",
+    Records.VICTORY => "When you win",
+    Records.DEFEAT => "After a loss",
     _ => "Any time",
   };
 
@@ -76,38 +63,26 @@ internal sealed partial class RecordShelf : Control {
     Hang(record.Tribe is { } tribe ? PortraitStudio.Head(tribe, record.Paint) : PortraitStudio.Token(record.Token), HEAD, new Vector2(SIDE * 0.74f, SIDE * 0.72f));
     card.MouseEntered += () => Point(record);
     card.MouseExited += () => Point(null);
-    _cards[record] = (card, disc);
+    Cards[record] = (card, disc);
     return card;
-  }
-
-  public override void _Input(InputEvent @event) {
-    if (!Shown || @event is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape }) return;
-    Close();
-    GetViewport().SetInputAsHandled();
   }
 
   public void Open() {
     if (Shown || MusicPlayer.Instance is not { } band) return;
     (_chosen, _pointed) = (band.Now, null);
     band.TitleChanged += Follow;
-    _stage.Visible = true;
+    Appear();
     SetProcess(true);
     Write();
   }
 
-  public void Close() {
-    if (!Shown) return;
-    _stage.Visible = false;
+  protected override void OnVanished() {
     SetProcess(false);
     if (MusicPlayer.Instance is { } band) band.TitleChanged -= Follow;
   }
 
-  public override void _ExitTree() {
-    if (_stage != null) Close();
-  }
-
   public override void _Process(double delta) {
-    if (MusicPlayer.Instance?.Now is { } now && _cards.TryGetValue(now, out var playing)) playing.Disc.Rotation = Mathf.PosMod(playing.Disc.Rotation + (float)(delta * SPEED * Math.Tau), Mathf.Tau);
+    if (MusicPlayer.Instance?.Now is { } now && Cards.TryGetValue(now, out var playing)) playing.Disc.Rotation = Mathf.PosMod(playing.Disc.Rotation + (float)(delta * SPEED * Math.Tau), Mathf.Tau);
   }
 
   private void Follow() {
@@ -143,7 +118,7 @@ internal sealed partial class RecordShelf : Control {
   /// <summary>Tells about the record below the pointer, or about the one that is playing.</summary>
   private void Write() {
     var (away, now) = (Settings.Instance?.PutAway ?? [], MusicPlayer.Instance?.Now);
-    foreach (var (record, (card, disc)) in _cards) {
+    foreach (var (record, (card, disc)) in Cards) {
       card.ThemeTypeVariation = record == now ? "CardPrimaryButton" : "CardButton";
       foreach (var child in card.GetChildren()) ((CanvasItem)child).Modulate = new Color(1f, 1f, 1f, away.Contains(record.Tune) ? ASLEEP : 1f);
       if (record != now) disc.Rotation = 0f;

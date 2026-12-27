@@ -1,6 +1,5 @@
 namespace OpenPolytopia;
 
-using System.Linq;
 using Common;
 using Common.Gameplay;
 using Godot;
@@ -16,7 +15,7 @@ public class LandingTest {
     var game = NewDuel(TribeType.Kickoo);
     for (var y = 3; y <= 5; y++) game.Grid.ModifyTile(P(3, y), (ref Tile t) => t.Kind = TileKind.Water);
     game.Troops.SpawnTroop(_sea, 1, 0, ship);
-    game.ModifyTroopNote(_sea, (ref TroopNote note) => note.Carried = crew);
+    game.Board.ModifyTroopNote(_sea, (ref TroopNote note) => note.Carried = crew);
     game.Troops.ModifyTroop(_sea, (ref TroopData troop) => troop.Hp = 12);
     return game;
   }
@@ -24,7 +23,7 @@ public class LandingTest {
   private static void Freeze(Game game, params Vector2I[] tiles) {
     foreach (var tile in tiles) {
       game.Grid.ModifyTile(tile, (ref Tile t) => t.Kind = TileKind.Water);
-      game.SetOverlay(tile, TileOverlay.Ice);
+      game.Board.SetOverlay(tile, TileOverlay.Ice);
     }
   }
 
@@ -79,7 +78,7 @@ public class LandingTest {
     var game = Sailing();
     var other = P(3, 5);
     game.Troops.SpawnTroop(other, 2, 0, TroopType.Raft);
-    game.ModifyTroopNote(other, (ref TroopNote note) => note.Carried = TroopType.Warrior);
+    game.Board.ModifyTroopNote(other, (ref TroopNote note) => note.Carried = TroopType.Warrior);
     game.Troops.ModifyTroop(other, (ref TroopData troop) => troop.Hp = 1);
     game.Attack(1, _sea, other).AttackerPosition.ShouldBe(other);
     (game.Troops[other].Type, game.GetTroopNote(other).Carried).ShouldBe((TroopType.Rammer, TroopType.Defender));

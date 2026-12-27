@@ -32,28 +32,32 @@ public struct TroopNote {
 
   /// <summary>Enemies it has taken down, up to 15.</summary>
   public uint Kills {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(FOUR_BITS, KILLS_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(FOUR_BITS, KILLS_POSITION);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     set => _inner.SetBits(Math.Min(value, FOUR_BITS), FOUR_BITS, KILLS_POSITION);
   }
 
   /// <summary>Turns spent growing into the next form.</summary>
   public uint Growth {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(FOUR_BITS, GROWTH_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(FOUR_BITS, GROWTH_POSITION);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     set => _inner.SetBits(Math.Min(value, FOUR_BITS), FOUR_BITS, GROWTH_POSITION);
   }
 
   /// <summary>Whether a unit that can do something else after a blow, strike again or blow itself up, has struck this turn.</summary>
   public bool StruckOnce {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, SECOND_STRIKE_POSITION) == 1;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(ONE_BIT, SECOND_STRIKE_POSITION) == 1;
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     set => _inner.SetBits(value.ToUInt(), ONE_BIT, SECOND_STRIKE_POSITION);
   }
 
   /// <summary>Segments behind a part of a centipede.</summary>
   public uint Tail {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(FIVE_BITS, TAIL_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(FIVE_BITS, TAIL_POSITION);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     set => _inner.SetBits(Math.Min(value, FIVE_BITS), FIVE_BITS, TAIL_POSITION);
   }
@@ -71,20 +75,24 @@ public struct TroopNote {
 
   /// <summary>Whether it is a segment that goes wherever the part in front of it goes, and nowhere else.</summary>
   public bool Dragged {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, DRAGGED_POSITION) == 1;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(ONE_BIT, DRAGGED_POSITION) == 1;
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     set => _inner.SetBits(value.ToUInt(), ONE_BIT, DRAGGED_POSITION);
   }
 
   /// <summary>Which of the <see cref="VeteranNames"/> it has earned; 0 for none.</summary>
   public uint Name {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(FIVE_BITS, NAME_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(FIVE_BITS, NAME_POSITION);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     set => _inner.SetBits(Math.Min(value, FIVE_BITS), FIVE_BITS, NAME_POSITION);
   }
 
   public uint Raw {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner;
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner = value;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner = value;
   }
 }

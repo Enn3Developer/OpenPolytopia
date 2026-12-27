@@ -268,7 +268,8 @@ public static class Letters {
         }
       }
       return p;
-    });
+    }
+    );
     yield return ('☣', 800, p => {
       Dot(p, 400, 340, 78);
       foreach (var a in (double[])[90, 210, 330]) {
@@ -277,7 +278,8 @@ public static class Letters {
         p.Line(Cut.Square, Cut.Square, (400 + (c * 60), 340 + (s * 60), 34), (400 + (c * 200), 330 + (s * 200), 40));
       }
       return p;
-    });
+    }
+    );
     yield return ('⚔', 860, p => {
       foreach (var way in (int[])[-1, 1]) {
         (double, double) M(double x, double y) => (430 + (way * x), y);
@@ -286,7 +288,8 @@ public static class Letters {
         p.Fill(M(-250, 130), M(-190, 70), M(-300, -50), M(-370, 20));
       }
       return p;
-    });
+    }
+    );
     yield return ('⚓', 780, p => p.Ring(Round(390, 600, 74, 74, 40, 40)).Stem(390, 0, 560, 46).Bar(230, 550, 430, 42)
       .Line(Cut.Square, Cut.Square, (70, 250, 50), (130, 90, 54), (290, -6, 54), (490, -6, 54), (650, 90, 54), (710, 250, 50)));
   }

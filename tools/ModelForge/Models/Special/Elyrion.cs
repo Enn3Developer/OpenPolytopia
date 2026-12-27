@@ -44,7 +44,7 @@ public sealed class Elyrion() : Edition("elyrion") {
     // A cap in the color of whoever it shines for, and the evening star.
     m.Add(Bowl(Tint, 14, .014, 28), Torus(.139, .0105, Violet, 20, 5).Tip(-28).Move(_center).Move(0, .036, -.020));
     foreach (var (a, e, r) in ((double, double, double)[])[(166, 52, .024), (206, 30, .018), (126, 34, .017), (-124, 58, .020), (-78, 50, .017), (78, 60, .018), (182, 12, .017)]) m.Add(Pin(Spark(r, .006), a, e, R + .016));
-    return m.Add(Pin(Spark(.044, .014), 0, 36, R + .020));
+    return m.Add(Pin(Spark(.044, .014), 0, 36, R + .013));
   }
 
   /// <summary>A shirt of night over a skirt of the player's.</summary>
@@ -63,7 +63,7 @@ public sealed class Elyrion() : Edition("elyrion") {
     var club = Mesh.Of(Lathe(8, Violet.Shade, .008, (.018, -.060), (.022, .060), (.050, .230, Navy), (.056, .290), (.034, .326), (0, .334)), Lathe(8, Gold, .005, (.030, .080), (.032, .098)), Ball(.022, Gold, 8, 5).Lift(-.064));
     for (var i = 0; i < 6; i++) club.Add(Spark(.026, .012).Move(0, .200 + (i % 2 * .070), .052).Turn(i * 60));
     m.Add(club.Tip(-6).Roll(13).Move(right));
-    return m.Add(Mesh.Of(Lathe(16, Tint, .008, (.116, 0, Gold), (.116, .022, Gold), (.094, .027, Tint), (.030, .036)).Tip(90), Spark(.074, .016).Move(0, 0, .036), Ball(.018, GlowPearl, 8, 5).Move(0, 0, .042)).Turn(16).Move(left + new V3(.020, .006, .038)));
+    return m.Add(Mesh.Of(Lathe(16, Tint, .008, (.116, 0, Gold), (.116, .022, Gold), (.094, .027, Tint), (.030, .036)).Tip(90), Spark(.074, .016).Move(0, 0, .036), Ball(.018, GlowPearl, 8, 5).Move(0, 0, .042)).Turn(16).Move(left + new V3(.019, .006, .034)));
   }
 
   /// <summary>The moon on one of its better evenings, as tall as <paramref name="h"/> and bent towards +X.</summary>
@@ -101,9 +101,9 @@ public sealed class Elyrion() : Edition("elyrion") {
 
   private static Mesh Defender() {
     V3 right = (-.200, .235, .080), left = (.120, .240, .120);
-    var m = Mesh.Of(Stand(), Body(1.08), Collar_(), Lathe(14, Violet, .007, (.116, .250), (.130, .300), (.098, .362), (.060, .378)), Hand((-.112, .320, 0), right, .038), Hand((.112, .320, 0), left, .038), FullMoon(.178).Scale(1, 1.10, 1).Turn(12).Tip(-5).Move(.080, .250, .176));
+    var m = Mesh.Of(Stand(), Body(1.08), Collar_(), Lathe(14, Violet, .007, (.116, .250), (.130, .300), (.098, .362), (.060, .378)), Hand((-.112, .320, 0), right, .038), Hand((.112, .320, 0), left, .038), FullMoon(.178).Scale(1, 1.10, 1).Turn(12).Tip(-5).Move(.080, .250, .164));
     foreach (var s in _sides) m.Add(Dome(.058, Tint, 10, 3).Roll(s * -62).Move(s * .100, .316, 0), Spark(.030).Turn(s * 50).Tip(-30).Move(s * .132, .352, .030));
-    return m.Add(Mesh.Of(Peg(.0125, .62, Violet.Shade, 0, 7).Lift(-.28), Spark(.062, .018).Scale(.72, 1.35, 1).Lift(.400), Peg(.019, .03, Gold, .004, 8).Lift(.322)).Tip(-3).Roll(4).Move(right));
+    return m.Add(Mesh.Of(Peg(.0125, .535, Violet.Shade, 0, 7).Lift(-.195), Spark(.062, .018).Scale(.72, 1.35, 1).Lift(.400), Peg(.019, .03, Gold, .004, 8).Lift(.322)).Tip(-3).Roll(4).Move(right));
   }
 
   private static Mesh Swordsman() {
@@ -122,7 +122,8 @@ public sealed class Elyrion() : Edition("elyrion") {
   /// <summary>A little world, with or without a ring.</summary>
   private static Mesh Planet(double r, Paint one, Paint other, bool ring = false) {
     var m = Lathe(12, one, 0, (0, -r), (r * .60, -r * .80, one), (r * .92, -r * .38, other), (r, -r * .08, one), (r * .94, r * .34, other), (r * .80, r * .60, one), (r * .44, r * .90), (0, r));
-    return ring ? m.Add(Lathe(20, Gold.Light, 0, (r * 1.35, -.002), (r * 1.90, -.002), (r * 1.90, .002), (r * 1.35, .002), (r * 1.35, -.0015)).Open()).Tip(18).Roll(16) : m;
+    // The ring turns on an axle, like everything that floats around here.
+    return ring ? m.Add(Lathe(20, Gold.Light, 0, (r * 1.35, -.002), (r * 1.90, -.002), (r * 1.90, .002), (r * 1.35, .002), (r * 1.35, -.002)).Open(), Tube((-r * 1.42, 0, 0), (r * 1.42, 0, 0), .0032, Gold, 5)).Tip(18).Roll(16) : m;
   }
 
   private static Mesh MindBender() {
@@ -132,7 +133,7 @@ public sealed class Elyrion() : Edition("elyrion") {
     foreach (var (at, s) in ((V3, int)[])[(right, -1), (left, 1)]) m.Add(Tube([(s * .096, .328, 0), V3.Lerp((s * .096, .328, 0), at, .45) + new V3(0, .004, 0), V3.Lerp((s * .096, .328, 0), at, .90)], [.036, .044, .062], Tint.Shade, 9), Ball(.034, Navy.Light, 9, 6).Move(at));
     // The whole sky on a stick. The rings can be turned, but then it's Tuesday.
     var sky = Mesh.Of(Staff(.60, .22), Torus(.018, .007, Gold, 10, 5).Lift(.350), Ball(.030, GlowWindow, 10, 7).Lift(.448), Peg(.005, .080, Gold, 0, 5).Lift(.370));
-    foreach (var (r, tip, roll) in ((double, double, double)[])[(.066, 20, 12), (.098, -24, 26)]) sky.Add(Torus(r, .0048, Gold, 22, 5).Tip(tip).Roll(roll).Lift(.448));
+    foreach (var (r, tip, roll) in ((double, double, double)[])[(.066, 20, 12), (.098, -24, 26)]) sky.Add(Torus(r, .0048, Gold, 22, 5).Add(Tube((-r, 0, 0), (r, 0, 0), .0032, Gold, 5).Turn(r < .08 ? 90 : 0)).Tip(tip).Roll(roll).Lift(.448));
     sky.Add(Planet(.017, Tint.Light, Tint).Move(new V3(.066, 0, 0).Rotate((1, 0, 0), 20).Rotate((0, 0, 1), 12) + new V3(0, .448, 0)), Planet(.022, Terracotta, Sand).Move(new V3(-.076, 0, .062).Rotate((1, 0, 0), -24).Rotate((0, 0, 1), 26) + new V3(0, .448, 0)), Planet(.014, Mint, Snow).Move(new V3(.060, 0, -.078).Rotate((1, 0, 0), -24).Rotate((0, 0, 1), 26) + new V3(0, .448, 0)));
     m.Add(sky.Move(right));
     // This one is on loan.
@@ -220,7 +221,7 @@ public sealed class Elyrion() : Edition("elyrion") {
     foreach (var s in _sides) {
       m.Add(Hull(Navy, .012, (s * .022, .290, -.262), (s * .094, .280, -.250), (s * .024, .290, -.130), (s * .092, .280, -.140), (s * .036, .150, -.250), (s * .080, .150, -.250), (s * .036, .150, -.196), (s * .080, .150, -.196)));
       m.Add(Tube([(s * .058, .178, -.226), (s * .060, .130, -.262), (s * .058, .068, -.232)], [.029, .022, .018], Navy.Light, 7), Box(.046, .036, .056, Violet, .008, .036, .042).Move(s * .058, .040, -.226));
-      if (s < 0) m.Add(Tube([(s * .062, .250, .130), (s * .068, .196, .222), (s * .064, .128, .188)], [.038, .027, .019], Navy.Light, 7), Box(.044, .036, .050, Violet, .008, .034, .040).Tip(26).Move(s * .064, .088, .168));
+      if (s < 0) m.Add(Tube([(s * .062, .250, .130), (s * .068, .196, .222), (s * .064, .128, .188)], [.038, .027, .019], Navy.Light, 7), Box(.044, .036, .050, Violet, .008, .034, .040).Tip(26).Move(s * .064, .098, .172));
       else m.Add(Tube([(s * .060, .250, .118), (s * .064, .160, .136), (s * .060, .068, .122)], [.038, .025, .019], Navy.Light, 7), Box(.046, .036, .056, Violet, .008, .036, .042).Move(s * .060, .040, .128));
       m.Add(Sign([(s * .092, .268, .130), (s * .096, .210, -.146), (s * .094, .292, -.214), (s * .084, .186, -.236)], [(1, 2), (1, 3)], .019, new V3(0, .2, -.05)));
     }
@@ -232,7 +233,7 @@ public sealed class Elyrion() : Edition("elyrion") {
     var arrow = Mesh.Of(Peg(.0130, .62, Violet.Shade, 0, 7).Lift(-.300), Plate([(0, .150), (.020, .070), (.066, .000), (.020, .022), (0, .010), (-.020, .022), (-.066, .000), (-.020, .070)], .026, GlowPearl, .005).Lift(.300), Peg(.020, .030, Gold, .004, 8).Lift(.288));
     foreach (var a in (double[])[0, 90]) arrow.Add(Plate([(-.034, -.020), (0, .010), (.034, -.020), (.034, .060), (0, .094), (-.034, .060)], .010, a == 0 ? Tint : Tint.Light, .003).Turn(a).Lift(-.290));
     m.Add(arrow.Tip(-2).Roll(9).Move(right));
-    return m.Add(Mesh.Of(Lathe(14, Tint, .006, (.092, 0, Gold), (.092, .018, Gold), (.074, .022, Tint), (.024, .028)).Tip(90), Plate(Crescent(.062, .056, .030, .004), .012, GlowPearl, .002).Move(-.022, 0, .030)).Turn(34).Move(left + new V3(.022, .002, .030)));
+    return m.Add(Mesh.Of(Lathe(14, Tint, .006, (.092, 0, Gold), (.092, .018, Gold), (.074, .022, Tint), (.024, .028)).Tip(90), Plate(Crescent(.062, .056, .030, .004), .012, GlowPearl, .002).Move(-.022, 0, .030)).Turn(34).Move(left + new V3(.018, .002, .024)));
   }
 
   private static Mesh Catapult() {
@@ -242,7 +243,7 @@ public sealed class Elyrion() : Edition("elyrion") {
       m.Add(Block(.036, .046, .47, Violet.Shade, .009).Move(s * .105, .118, 0));
       foreach (var z in (double[])[-.150, .150]) m.Add(Lathe(14, Navy, .005, (.082, -.017, Gold), (.082, .017, Navy), (.064, .017, Violet), (.062, .013)).Roll(s * -90).Move(s * .126, .082, z), Spark(.074, .010).Turn(90).Move(s * .141, .082, z), Ball(.016, Gold, 8, 5).Move(s * .146, .082, z));
       m.Add(Tube((s * .098, .130, .105), (s * .040, .430, .000), .017, Violet.Shade, 7), Tube((s * .098, .130, -.105), (s * .040, .430, .000), .017, Violet.Shade, 7));
-      m.Add(Mesh.Of(Plate([(-.094, 0), (.094, 0), (.074, .124), (-.074, .124)], .020, Tint, .006), Sign([(-.052, .030, .011), (0, .052, .011), (.052, .030, .011), (0, .096, .011)], [(0, 1), (1, 2), (1, 3)], .018, new V3(0, 0, -9))).Turn(s * 90).Move(s * .126, .146, 0));
+      m.Add(Mesh.Of(Plate([(-.094, 0), (.094, 0), (.074, .124), (-.074, .124)], .020, Tint, .006), Sign([(-.052, .030, .011), (0, .052, .011), (.052, .030, .011), (0, .096, .011)], [(0, 1), (1, 2), (1, 3)], .018, new V3(0, 0, -9))).Turn(s * 90).Move(s * .126, .138, 0));
     }
     foreach (var z in (double[])[-.195, .195]) m.Add(Block(.25, .040, .040, Violet, .008).Move(0, .118, z));
     m.Add(Lathe(12, Gold, .005, (.050, -.050), (.050, .050)).Roll(90).Move(0, .448, 0), Spark(.050, .012).Turn(90).Move(.056, .448, 0), Spark(.050, .012).Turn(90).Move(-.056, .448, 0));
@@ -265,7 +266,7 @@ public sealed class Elyrion() : Edition("elyrion") {
     var m = Mesh.Of(Stand(.235), Lathe(12, Gold, .005, (.062, .040), (.050, .058), (.026, .070)), Peg(.014, .080, Birch, .002, 8).Lift(.060));
     const double r = .158, y = .286;
     var ball = Lathe(20, Tint, 0, (0, -r), (r * .44, -r * .90, Tint.Light), (r * .72, -r * .69, Tint), (r * .92, -r * .40, Cream), (r * .985, -r * .17, Tint.Light), (r, r * .06, Tint), (r * .95, r * .31, Tint.Light), (r * .84, r * .54, Tint), (r * .62, r * .78, Tint.Light), (r * .34, r * .94, Tint), (0, r));
-    m.Add(ball.Add(Lathe(26, Gold.Light, 0, (r * 1.22, -.004), (r * 1.34, -.004, Tint.Shade), (r * 1.38, -.004, Tint), (r * 1.58, -.004), (r * 1.58, .004, Tint), (r * 1.38, .004, Tint.Shade), (r * 1.34, .004, Gold.Light), (r * 1.22, .004), (r * 1.22, -.003)).Open()).Tip(16).Roll(-14).Move(0, y, 0));
+    m.Add(ball.Add(Lathe(26, Gold.Light, 0, (r * 1.22, -.004), (r * 1.34, -.004, Tint.Shade), (r * 1.38, -.004, Tint), (r * 1.58, -.004), (r * 1.58, .004, Tint), (r * 1.38, .004, Tint.Shade), (r * 1.34, .004, Gold.Light), (r * 1.22, .004), (r * 1.22, -.004)).Open(), Tube((-r * 1.26, 0, 0), (r * 1.26, 0, 0), .0038, Gold, 5)).Tip(16).Roll(-14).Move(0, y, 0));
     // It's hatching, and the light is on.
     (double A, double E)[] crack = [(-34, 34), (-16, 20), (-22, 6), (-4, -4), (6, 14), (20, 2), (34, 12)];
     V3 On_((double A, double E) p) => new V3(Math.Sin(p.A * Math.PI / 180) * Math.Cos(p.E * Math.PI / 180), Math.Sin(p.E * Math.PI / 180), Math.Cos(p.A * Math.PI / 180) * Math.Cos(p.E * Math.PI / 180)) * (r + .001) + new V3(0, y + .040, 0);
@@ -291,7 +292,7 @@ public sealed class Elyrion() : Edition("elyrion") {
     }
     // The tail is what one sees of them from down here.
     foreach (var (a, h, paint) in ((double, double, Paint)[])[(-30, .170, Neon), (30, .170, Neon), (0, .230, GlowPearl), (-14, .200, Tint.Light), (14, .200, Tint.Light)]) m.Add(Plate(Petal(.052, h, .30), .018, paint, .005).Roll(a).Tip(-112).Move(0, .336 + (Math.Abs(a) > 20 ? -.012 : Math.Abs(a) > 5 ? -.006 : 0), -.110));
-    foreach (var (y, z, k) in ((double, double, double)[])[(.700, -.070, .9), (.600, -.116, 1), (.480, -.150, .9)]) m.Add(Spark(.030 * k, .014).Turn(90).Move(0, y, z));
+    foreach (var (y, z, k) in ((double, double, double)[])[(.696, -.046, .9), (.600, -.114, 1), (.480, -.076, .9)]) m.Add(Spark(.030 * k, .014).Turn(90).Move(0, y, z));
     return m;
   }
 
@@ -304,15 +305,15 @@ public sealed class Elyrion() : Edition("elyrion") {
       Hull(Navy, .016, (-.068, .706, .120), (.068, .706, .120), (-.074, .772, .130), (.074, .772, .130), (-.044, .806, .150), (.044, .806, .150), (-.056, .706, .230), (.056, .706, .230), (-.052, .764, .250), (.052, .764, .250)), Hull(Navy, .012, (-.052, .706, .220), (.052, .706, .220), (-.050, .760, .230), (.050, .760, .230), (-.034, .704, .345), (.034, .704, .345), (-.030, .742, .345), (.030, .742, .345)),
       Hull(Violet, .010, (-.048, .676, .190), (.048, .676, .190), (-.044, .694, .200), (.044, .694, .200), (-.028, .620, .300), (.028, .620, .300), (-.026, .640, .310), (.026, .640, .310)),
       // What it breathes used to be a sun.
-      Rock(.036, .032, .058, 16, 8, GlowPearl, .003).Move(0, .676, .270), Rock(.024, .020, .034, 12, 3, Neon.Light, .002).Move(.008, .668, .330), Spark(.034, .014).Move(-.006, .690, .384));
+      Rock(.036, .032, .058, 16, 8, GlowPearl, .003).Move(0, .676, .270), Rock(.024, .020, .034, 12, 3, Neon.Light, .002).Move(.008, .668, .330), Spark(.034, .014).Move(-.002, .680, .364));
     // His spine, as it's drawn in the books: chest, neck, and all the way to the end of the tail.
     foreach (var s in _sides) {
       var girth = Taper(neck.Length, .092, .076, .060, .056);
       V3 Side(int i) => neck[i] + new V3(s * (girth[i] + .002), 0, 0);
       m.Add(Sign([Side(0), Side(3), Side(6), Side(9), Side(neck.Length - 1)], [(0, 1), (1, 2), (2, 3), (3, 4)], .030, new V3(0, .5, .1)));
       m.Add(Sign([(s * .104, .440, .050), (s * .094, .430, -.060), (s * .078, .420, -.160)], [(0, 1), (1, 2)], .030, new V3(0, .43, -.05)));
-      m.Add(Hull(GlowPearl, .002, (s * .056, .752, .218), (s * .070, .766, .176), (s * .058, .776, .206), (s * .074, .748, .196)), Hull(Navy.Light, .006, (s * .040, .786, .232), (s * .078, .770, .218), (s * .050, .800, .160), (s * .086, .782, .150), (s * .066, .796, .190)));
-      V3[] horn = [(s * .054, .796, .136), (s * .086, .858, .066), (s * .098, .884, -.024), (s * .134, .930, -.074)];
+      m.Add(Hull(GlowPearl, .002, (s * .056, .752, .218), (s * .070, .766, .176), (s * .058, .776, .206), (s * .074, .748, .196)), Hull(Navy.Light, .006, (s * .040, .786, .232), (s * .078, .770, .218), (s * .050, .800, .160), (s * .086, .782, .150), (s * .066, .796, .190)).Move(s * -.006, -.009, 0));
+      V3[] horn = [(s * .050, .778, .148), (s * .086, .858, .066), (s * .098, .884, -.024), (s * .134, .930, -.074)];
       for (var i = 0; i < 3; i++) m.Add(Tube(horn[i], horn[i + 1], .0100 - (i * .0014), Neon.Light, 6), Spark(.036 - (i * .003), .016).Move(horn[i + 1]));
       m.Add(Hull(Tint, .005, (s * .068, .740, .130), (s * .074, .772, .130), (s * .066, .720, .150), (s * .160, .768, .052), (s * .130, .716, .078), (s * .070, .744, .110)));
       foreach (var (x, y, z) in ((double, double, double)[])[(.026, .708, .336), (.034, .708, .300), (.042, .708, .262)]) m.Add(Cone(.0085, .026, Snow, 4).Tip(180).Move(s * x, y, z));
@@ -323,7 +324,7 @@ public sealed class Elyrion() : Edition("elyrion") {
       m.Add(wing.Roll(14).Scale(s, 1, 1).Outward().Turn(s * 16).Tip(-28).Move(s * .070, .494, -.040));
     }
     m.Add(Sign([.. ((int[])[3, 7, 11, 15]).Select(i => tail[i] + new V3(0, Taper(tail.Length, .076, .056, .040, .026, .012)[i] + .002, 0))], [(0, 1), (1, 2), (2, 3)], .028));
-    foreach (var (y, z, k) in ((double, double, double)[])[(.812, .118, .8), (.758, .070, 1), (.680, .050, 1.1), (.594, .046, 1.2), (.520, -.020, 1.3), (.500, -.100, 1.2), (.462, -.190, 1.1)]) m.Add(Hull(Tint.Light, .003, (-.012 * k, y, z + (.030 * k)), (.012 * k, y, z + (.030 * k)), (-.012 * k, y - (.030 * k), z - (.016 * k)), (.012 * k, y - (.030 * k), z - (.016 * k)), (0, y + (.046 * k), z - (.040 * k))));
+    foreach (var (y, z, k) in ((double, double, double)[])[(.798, .142, .8), (.752, .100, 1), (.680, .050, 1.1), (.594, .046, 1.2), (.520, -.020, 1.3), (.500, -.100, 1.2), (.462, -.190, 1.1)]) m.Add(Hull(Tint.Light, .003, (-.012 * k, y, z + (.030 * k)), (.012 * k, y, z + (.030 * k)), (-.012 * k, y - (.030 * k), z - (.016 * k)), (.012 * k, y - (.030 * k), z - (.016 * k)), (0, y + (.046 * k), z - (.040 * k))));
     return FlightStand(.390, .215).Add(m.Scale(1.10).Lift(-.020));
   }
 
@@ -343,19 +344,21 @@ public sealed class Elyrion() : Edition("elyrion") {
     for (var i = 14; i >= 0; i--) { var (sin, cos) = Math.SinCos((-82 + (i * 164.0 / 14)) * Math.PI / 180); side.Add((sin * .236, .162 - (cos * .118))); }
     var m = Mesh.Of(Plate([.. side], .260, Cream.Light, .014).Turn(90));
     foreach (var s in _sides) foreach (var (z, y, r) in ((double, double, double)[])[(-.110, .020, .026), (.030, .006, .032), (.140, .036, .020), (-.030, -.014, .016)]) m.Add(Lathe(12, Birch.Light, .002, (r, 0), (r, .003)).Roll(s * -90).Move(s * .1300, y, z));
-    m.Add(Block(.200, .016, .230, Violet, .005).Move(0, .072, 0), Pole(.52).Move(0, .064, -.110), Yard(.32).Repaint(Gold).Move(0, .550, -.100), Sail(.30, .300, .058, Tint).Move(0, .240, -.092), Stitched(.30, .300, .058, [(-.50, .74), (.02, .62), (.52, .78), (.16, .30), (-.40, .22)], [(0, 1), (1, 2), (1, 3), (3, 4)], .022).Move(0, .240, -.092));
-    foreach (var (z, y) in ((double, double)[])[(.262, .160), (-.262, .160)]) m.Add(Spark(.040, .016).Turn(z > 0 ? 0 : 180).Move(0, y + .010, z * 1.03));
-    m.Add(Crew(.76).Move(0, .078, .060));
-    return m.Add(Mesh.Of(Peg(.011, .42, Violet.Shade, 0, 6), Plate(Crescent(.070, .058, .034, .004), .016, GlowPearl, .003).Roll(-90).Move(0, -.004, 0)).Roll(-36).Tip(8).Move(-.262, .044, .160));
+    m.Add(Block(.200, .016, .230, Violet, .005).Move(0, .072, 0), Pole(.52).Move(0, .064, -.128), Yard(.32).Repaint(Gold).Move(0, .550, -.118), Sail(.30, .300, .050, Tint).Move(0, .240, -.110), Stitched(.30, .300, .050, [(-.50, .74), (.02, .62), (.52, .78), (.16, .30), (-.40, .22)], [(0, 1), (1, 2), (1, 3), (3, 4)], .022).Move(0, .240, -.110));
+    foreach (var (z, y) in ((double, double)[])[(.262, .160), (-.262, .160)]) m.Add(Spark(.040, .016).Turn(z > 0 ? 0 : 180).Move(0, y + .001, z * 1.01));
+    m.Add(Crew(.76).Move(0, .078, .070));
+    // The oar goes through the right hand and into the water.
+    V3 hand = (new V3(-.110, .190, .105) * .76) + new V3(0, .078, .070), low = (-.262, .040, .196);
+    return m.Add(Mesh.Of(Peg(.011, .42, Violet.Shade, 0, 6), Plate(Crescent(.070, .058, .034, .004), .016, GlowPearl, .003).Roll(-90).Move(0, -.004, 0)).Aim(hand - low).Move(low));
   }
 
   private static Mesh Scout() {
     // Whoever sees it may wish something. Those on board wish for a slower one.
     var m = Boat(.54, .118, .096, Navy, Tint, .08, .05);
     m.Add(Spark(.094, .030).Move(0, .176, .280), Rock(.034, .034, .034, 16, 4, GlowPearl, .003).Move(0, .176, .280));
-    foreach (var (a, h, paint) in ((double, double, Paint)[])[(-26, .150, Neon), (26, .150, Neon), (0, .190, GlowPearl), (-13, .170, Tint.Light), (13, .170, Tint.Light)]) m.Add(Plate(Petal(.046, h, .30), .016, paint, .004).Roll(a).Tip(-66).Move(0, .130, -.224));
+    foreach (var (a, h, paint) in ((double, double, Paint)[])[(-26, .150, Neon), (26, .150, Neon), (0, .190, GlowPearl), (-13, .170, Tint.Light), (13, .170, Tint.Light)]) m.Add(Plate(Petal(.046, h, .30), .016, paint, .004).Roll(a).Tip(-66).Move(0, .130 - (Math.Abs(a) > 20 ? .008 : Math.Abs(a) > 5 ? .004 : 0), -.224));
     foreach (var s in _sides) m.Add(Sign([(s * .104, .046, .130), (s * .122, .030, .030), (s * .120, .052, -.080), (s * .100, .034, -.170)], [(0, 1), (1, 2), (2, 3)], .021, new V3(0, .04, -.02)));
-    m.Add(Pole(.58).Move(0, .08, -.070), Mesh.Of(Plate([(.020, .010), (.300, .055), (.190, .235), (.020, .470)], .018, Tint, .006), Sign([(.060, .080, .012), (.230, .090, .012), (.150, .170, .012), (.070, .240, .012), (.050, .360, .012)], [(0, 2), (1, 2), (2, 3), (3, 4)], .022, new V3(0, 0, -9)), Sign([(.060, .080, -.012), (.230, .090, -.012), (.150, .170, -.012), (.070, .240, -.012)], [(0, 2), (1, 2), (2, 3)], .022, new V3(0, 0, 9))).Turn(62).Move(0, .150, -.070).Wind(p => .18), Tube((0, .162, -.070), (.150, .205, -.345), .009, Gold, 6));
+    m.Add(Pole(.58).Move(0, .08, -.070), Mesh.Of(Plate([(.020, .010), (.300, .055), (.190, .235), (.020, .470)], .018, Tint, .006), Sign([(.060, .080, .012), (.230, .090, .012), (.150, .170, .012), (.070, .240, .012), (.050, .360, .012)], [(0, 2), (1, 2), (2, 3), (3, 4)], .022, new V3(0, 0, -9)), Sign([(.060, .080, -.012), (.230, .090, -.012), (.150, .170, -.012), (.070, .240, -.012)], [(0, 2), (1, 2), (2, 3)], .022, new V3(0, 0, 9))).Turn(62).Move(0, .150, -.070).Wind(p => .18), Tube((0, .162, -.070), (.1471, .205, -.3466), .0115, Gold, 6));
     return m.Add(Crew(.64).Move(0, .088, .070));
   }
 
@@ -392,8 +395,8 @@ public sealed class Elyrion() : Edition("elyrion") {
     }
     m.Add(jug.Add(Sign([Around(0, .046, .084), Around(30, .010, .080), Around(-28, .014, .080)], [(0, 1), (0, 2)], .024)).Tip(40).Move(0, .206, .066));
     foreach (var (x, y, z) in ((double, double, double)[])[(-.110, .160, -.020), (-.070, .160, -.050), (-.110, .160, -.084)]) m.Add(Rock(.028, .028, .028, 14, (int)(x * -100), GlowPearl, .003).Move(x, y, z));
-    m.Add(Pole(.54, .017).Move(0, .11, -.215), Yard(.34).Repaint(Gold).Move(0, .610, -.202), Sail(.32, .290, .062, Tint).Move(0, .320, -.195), Stitched(.32, .290, .062, [(-.70, .52), (-.36, .70), (0, .50), (.36, .70), (.70, .52), (-.36, .30), (0, .22), (.36, .30)], [(0, 1), (1, 2), (2, 3), (3, 4), (5, 6), (6, 7)], .021).Move(0, .320, -.195));
-    return m.Add(Crew(.66).Move(.088, .122, -.105));
+    m.Add(Pole(.54, .017).Move(0, .11, -.280), Yard(.34).Repaint(Gold).Move(0, .610, -.267), Sail(.32, .290, .040, Tint).Move(0, .320, -.260), Stitched(.32, .290, .040, [(-.70, .52), (-.36, .70), (0, .50), (.36, .70), (.70, .52), (-.36, .30), (0, .22), (.36, .30)], [(0, 1), (1, 2), (2, 3), (3, 4), (5, 6), (6, 7)], .021).Move(0, .320, -.260));
+    return m.Add(Crew(.66).Move(.088, .122, -.072));
   }
 
   /// <summary>Where one sits at night with the roof open: a drum, a dome with a slit, and brass that looks out of it.</summary>
@@ -415,12 +418,12 @@ public sealed class Elyrion() : Edition("elyrion") {
       m.Add(Sign([(s * .150, .110, .290), (s * .196, .070, .180), (s * .212, .108, .060), (s * .214, .064, -.060), (s * .206, .108, -.180), (s * .184, .070, -.290)], [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)], .031, new V3(0, .08, 0)));
       foreach (var z in (double[])[-.10, .06]) m.Add(Lathe(8, Gold, .004, (.026, 0), (.022, .070), (.030, .085, Ink), (.018, .086, GlowPearl), (0, .086)).Roll(s * -90).Move(s * .175, .170, z));
     }
-    m.Add(Box(.290, .060, .230, Violet, .010).Move(0, .190, -.315), Observatory(.100, .124).Move(0, .250, -.318));
+    m.Add(Box(.290, .060, .226, Violet, .010).Move(0, .190, -.3135), Observatory(.100, .124).Move(0, .250, -.318));
     foreach (var s in _sides) m.Add(Observatory(.042, .070).Move(s * .116, .250, -.236));
     // Whoever is at the bow points the way: always the same one, and he's always right.
-    m.Add(Tube(Curve(3, (0, .300, .330), (0, .360, .390), (0, .430, .390)), [.026, .025, .023, .021, .018, .015, .012], Gold, 7), Spark(.088, .030).Move(0, .480, .390), Rock(.030, .030, .030, 16, 6, GlowPearl, .003).Move(0, .480, .390));
+    m.Add(Tube(Curve(3, (0, .290, .320), (0, .360, .390), (0, .430, .390)), [.026, .025, .023, .021, .018, .015, .012], Gold, 7), Spark(.088, .030).Move(0, .480, .390), Rock(.030, .030, .030, 16, 6, GlowPearl, .003).Move(0, .480, .390));
     m.Add(Pole(.52, .024).Move(0, .16, .010), Yard(.48, .014).Repaint(Gold).Move(0, .625, .030), Sail(.45, .310, .095, Tint).Move(0, .310, .040), Stitched(.45, .310, .095, [(-.70, .84), (-.34, .66), (.02, .80), (.40, .64), (.70, .84), (.22, .36), (-.18, .32), (-.50, .18)], [(0, 1), (1, 2), (2, 3), (3, 4), (3, 5), (5, 6), (6, 7), (1, 6)], .027).Move(0, .310, .040));
-    m.Add(Pole(.38, .018).Move(0, .17, .230), Yard(.30, .011).Repaint(Gold).Move(0, .515, .245), Sail(.27, .210, .058, Violet).Move(0, .302, .251), Plate(Crescent(.070, .062, .036, .004), .010, GlowPearl, .002).Move(-.030, .420, .312));
+    m.Add(Pole(.38, .018).Move(0, .17, .230), Yard(.30, .011).Repaint(Gold).Move(0, .515, .245), Sail(.27, .210, .058, Violet).Move(0, .302, .251), Plate(Crescent(.070, .062, .036, .004), .010, GlowPearl, .002).Move(-.030, .118, 0).OnSail(.27, .210, .058).Move(0, .302, .251));
     return m;
   }
 
@@ -444,9 +447,9 @@ public sealed class Elyrion() : Edition("elyrion") {
     m.Add(Tube(Curve(4, (0, .230, .270), (0, .330, .330), (0, .420, .280)), [.020, .019, .018, .017, .015, .013, .010, .006, .002], Ink.Light, 7), Mesh.Of(Lathe(16, Ink.Shade, .003, (.044, -.010), (.044, .010)).Tip(90), Torus(.046, .0045, GlowPearl, 20, 5).Tip(90)).Move(0, .420, .300));
     foreach (var s in _sides) m.Add(Sign([(s * .124, .040, .130), (s * .150, .058, .020), (s * .146, .034, -.090), (s * .118, .058, -.190)], [(0, 1), (1, 2), (2, 3)], .015, new V3(0, .04, 0)));
     m.Add(Pole(.58, .017).Move(0, .09, -.120), Yard(.38).Repaint(Ink.Light).Move(0, .610, -.106), Sail(.36, .330, .075, Ink).Move(0, .275, -.100));
-    m.Add(Lathe(24, Ink.Shade, 0, (.082, -.004), (.082, .004)).Tip(90).Tip(-3).Move(0, .452, -.024), Torus(.084, .0065, GlowPearl, 26, 5).Tip(87).Move(0, .452, -.021), Spark(.052, .010).Move(.060, .512, -.014));
+    m.Add(Mesh.Of(Lathe(24, Ink.Shade, 0, (.082, -.006), (.082, .004)).Tip(90).Move(0, .177, 0), Torus(.084, .0065, GlowPearl, 26, 5).Tip(90).Move(0, .177, .002), Spark(.052, .010).Move(.060, .237, .005)).OnSail(.36, .330, .075).Move(0, .275, -.100));
     foreach (var x in (double[])[-.13, -.055, .035, .115]) m.Add(Hull(Ink, .003, (x - .034, .280, -.076), (x + .034, .280, -.076), (x, .215, -.082), (x - .03, .285, -.090), (x + .03, .285, -.090)));
-    m.Add(Lathe(14, Navy.Shade, .007, (.140, .06, Tint), (.142, .095, Navy.Shade), (.122, .200), (.112, .292), (.088, .356), (.05, .392)).Front(Tint, 18, .09, .36).Add(Torus(.084, .029, Tint, 14, 6).Scale(1, .85, 1).Lift(.374), Eclipse(Navy.Shade)).Lift(-.04).Scale(.64).Move(0, .092, .090));
+    m.Add(Lathe(14, Navy.Shade, .007, (.140, .06, Tint), (.142, .095, Navy.Shade), (.122, .200), (.112, .292), (.088, .356), (.05, .392)).Front(Tint, 18, .09, .36).Add(Torus(.084, .029, Tint, 14, 6).Scale(1, .85, 1).Lift(.374), Eclipse(Navy.Shade)).Lift(-.04).Scale(.64).Move(0, .092, .116));
     return m.Add(Pennant(.17, .085).Move(.006, .690, -.120));
   }
 

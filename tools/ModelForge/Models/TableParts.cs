@@ -93,7 +93,7 @@ public static class TableParts {
   // Notebook ----------------------------------------------------------------------------------------------------
 
   private static Mesh NotebookPages() {
-    var m = Mesh.Of(Box(1.10, .030, .78, Brick, .010), Box(1.02, .070, .72, Cream, .006).Lift(.028), Box(.050, .100, .78, Brick.Shade, .010).Move(-.540, 0, 0));
+    var m = Mesh.Of(Box(1.10, .030, .78, Brick, .010), Box(1.02, .070, .72, Cream, .006).Lift(.028), Box(.050, .100, .785, Brick.Shade, .010).Move(-.540, 0, 0));
     // The last page somebody has written on.
     foreach (var (z, from, to) in ((double, double, double)[])[(-.250, -.40, .10), (-.160, -.40, .36), (-.090, -.40, .30), (-.020, -.40, .38), (.050, -.40, .22), (.150, -.40, .34), (.220, -.40, .05)])
       m.Add(Box(to - from, .003, .016, z < -.2 ? Brick : Ink.Light, 0).Move((from + to) / 2, .0975, z));

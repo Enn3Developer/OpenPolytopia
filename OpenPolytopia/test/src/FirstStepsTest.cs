@@ -1,7 +1,6 @@
 namespace OpenPolytopia;
 
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using Chickensoft.GoDotTest;
 using Common;
@@ -41,11 +40,7 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
     }
     if (fruit) grid.ModifyTile(Fruit, (ref Tile tile) => tile.Modifier = (int)FieldTileModifier.Fruit);
 
-    var (troops, tribes, buildings) = (new TroopManager(SIZE), new TribeManager(), new BuildingManager());
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
-    tribes.RegisterTribes(EmbeddedResources.LoadTribes()!);
-    buildings.RegisterBuildings(EmbeddedResources.LoadBuildings()!);
-    var game = new Match(grid, cities, troops, tribes, buildings, TechTreeDefinition.FromSerializedData(EmbeddedResources.LoadTechTree()!), [new Player(tribe, 1), new Player(TribeType.Bardur, 2)]);
+    var game = new Match(new Board(grid, cities, new TroopManager(SIZE, GameData.Current.Troops)), GameData.Current, [new Player(tribe, 1), new Player(TribeType.Bardur, 2)]);
     game.Start();
     return game;
   }
@@ -69,7 +64,7 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
     };
     foreach (var index in visible) {
       packet.FogMask[index >> 3] |= (byte)(1 << (int)(index & 7));
-      (packet.Tiles[index], packet.Troops[index], packet.TroopNotes[index]) = (game.Grid[index].Raw, game.Troops[index].Raw, game.GetTroopNote(index).Raw);
+      (packet.Tiles[index], packet.Troops[index], packet.TroopNotes[index]) = (game.Grid[index].Raw, game.Troops[index].Raw, game.Board.GetTroopNote(index).Raw);
     }
     return packet;
   }
@@ -246,7 +241,7 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
     notes.Shown!.Step.ShouldBe(Steps.Harvest, "Only one of them isn't wanted");
 
     notes.PutUp(notes.Shown);
-    Find("No more notes").EmitSignal(BaseButton.SignalName.Pressed);
+    Find("No more tips").EmitSignal(BaseButton.SignalName.Pressed);
     settings.Notes.ShouldBeFalse();
     notes.Shown.ShouldBeNull();
     hud.RefreshState(state, Capital);
@@ -260,7 +255,7 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
     hud.GetParent().AddChild(camera);
     camera.MakeCurrent();
     void LookAt(Vector2I tile) {
-      camera.Position = (new Vector3(tile.X, 0f, tile.Y) * BoardRenderer.TILE_SIZE) + (camera.Basis.Z * 40f);
+      camera.Position = (new Vector3(tile.X, 0f, tile.Y) * BoardSpace.TILE_SIZE) + (camera.Basis.Z * 40f);
       notes._Process(0.0);
     }
     hud.RefreshState(Seen(NewMatch()), null);

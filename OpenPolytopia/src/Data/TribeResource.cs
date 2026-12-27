@@ -40,7 +40,7 @@ public partial class TribeResource : Resource {
     ArgumentNullException.ThrowIfNull(tribe.TerrainRate);
     return new() {
       TribeType = type, HasTechnology = tribe.StartingBranch != null, StartingBranch = tribe.StartingBranch ?? default, StartingTech = tribe.StartingTech ?? "",
-      StartingUnit = tribe.StartingUnit, StartingStars = tribe.StartingStars, StartingLevel = tribe.StartingLevel,
+      StartingUnit = tribe.StartingUnit, StartingStars = tribe.StartingStars, StartingLevel = tribe.StartingLevel ?? 1,
       TechOverrides = [.. (tribe.TechOverrides ?? []).Select(TechOverrideResource.FromData)],
       FruitRate = tribe.SpawnRate.FruitRate, CropRate = tribe.SpawnRate.CropRate,
       AnimalRate = tribe.SpawnRate.AnimalRate, MineralRate = tribe.SpawnRate.MineralRate, FishRate = tribe.SpawnRate.FishRate,
@@ -52,7 +52,7 @@ public partial class TribeResource : Resource {
     TribeType = TribeType,
     Tribe = new Tribe {
       StartingBranch = HasTechnology ? StartingBranch : null, StartingTech = StartingTech.Length == 0 ? null : StartingTech,
-      StartingUnit = StartingUnit, StartingStars = StartingStars, StartingLevel = StartingLevel,
+      StartingUnit = StartingUnit, StartingStars = StartingStars, StartingLevel = StartingLevel > 1 ? StartingLevel : null,
       TechOverrides = TechOverrides.Count == 0 ? null : TechOverrides.Select((o, i) =>
         (o ?? throw new InvalidOperationException($"tech override {i} of {TribeType} is empty")).ToData()).ToList(),
       SpawnRate = new() { FruitRate = FruitRate, CropRate = CropRate, AnimalRate = AnimalRate, MineralRate = MineralRate, FishRate = FishRate },

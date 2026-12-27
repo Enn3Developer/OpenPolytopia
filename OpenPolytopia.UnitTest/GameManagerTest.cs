@@ -8,26 +8,29 @@ using Shouldly;
 public class GameManagerTest {
   private const int SEED = 1234;
   private const uint WORLD_SIZE = 11;
-  private static readonly GameData _data = GameData.LoadEmbedded();
   private readonly GameManager _gameManager = new();
 
   private static LobbyData NewLobby(int players = 2, ulong id = 7, uint worldSize = WORLD_SIZE,
     uint gameMode = 0, uint mapType = 0) => new() {
-    Id = id, MaxPlayers = (uint)players, WorldSize = worldSize, GameMode = gameMode, MapType = mapType,
-    Players = [.. Enumerable.Range(0, players).Select(i => new LobbyPlayerData { PlayerId = (uint)(100 + i), Name = $"Player{i}", Tribe = 0 })]
-  };
+      Id = id, MaxPlayers = (uint)players, WorldSize = worldSize, GameMode = gameMode, MapType = mapType,
+      Players = [.. Enumerable.Range(0, players).Select(i => new LobbyPlayerData { PlayerId = (uint)(100 + i), Name = $"Player{i}", Tribe = 0 })]
+    };
 
-  private Task<GameSession> CreateGameAsync(LobbyData? lobby = null) =>
-    _gameManager.CreateGameAsync(lobby ?? NewLobby(), _data, SEED);
+  /// <summary>Begins the match of a table. Everybody is there, and their connection has the same number as they do.</summary>
+  private async Task<GameSession> CreateGameAsync(LobbyData lobby) {
+    var match = await GameManager.LayAsync(lobby, Field.Data, SEED);
+    _gameManager.Open(match, lobby.Players.ToDictionary(player => player.PlayerId, player => player.PlayerId), DateTimeOffset.UnixEpoch);
+    return match;
+  }
 
   [Fact]
   public async Task TestCreateGameRegistersSessionMapsPlayersAndSpawnsWarriors() {
     var lobby = NewLobby();
     var session = await CreateGameAsync(lobby);
     (_gameManager[lobby.Id], session.Id, session.Game.Grid.Size).ShouldBe((session, lobby.Id, WORLD_SIZE));
-    (session.Connections[1], session.Connections[2], session.PlayerIdOf(lobby.Players[0].PlayerId),
-      session.PlayerIdOf(lobby.Players[1].PlayerId), _gameManager.FindByConnection(lobby.Players[0].PlayerId))
-      .ShouldBe((lobby.Players[0].PlayerId, lobby.Players[1].PlayerId, 1, 2, session));
+    var (one, two) = (lobby.Players[0].PlayerId, lobby.Players[1].PlayerId);
+    (session.Connections[1], session.Connections[2], session.PlayerIdOf(one), session.PlayerIdOf(two)).ShouldBe((one, two, 1, 2));
+    _gameManager.IsWatching(one).ShouldBeTrue();
 
     foreach (var player in session.Game.Players) {
       var pos = session.Game.Grid.IndexToGridPosition(session.Game.Cities.GetIndex(session.Game.CityIdsOf(player.Id).First()));
@@ -47,6 +50,18 @@ public class GameManagerTest {
   [InlineData(0u, 6u)]
   public Task TestCreateGameRejectsInvalidModeOrMapType(uint gameMode, uint mapType) =>
     Should.ThrowAsync<ArgumentException>(() => CreateGameAsync(NewLobby(gameMode: gameMode, mapType: mapType)));
+
+  [Fact]
+  public async Task TestWhoeverComesLateHearsWhatTheyHaveMissed() {
+    var match = await GameManager.LayAsync(NewLobby(), Field.Data, SEED);
+    _gameManager.Open(match, new Dictionary<uint, uint> { [100] = 5 }, DateTimeOffset.UnixEpoch);
+    (match.Connections[1], match.Absent.ShouldHaveSingleItem()).ShouldBe((5u, 2));
+    match.Miss(2, new Common.Network.Packets.MapPingPacket { GameId = match.Id });
+    match.Join(2, 6).ShouldNotBeNull().Count.ShouldBe(1);
+    match.Absent.ShouldBeEmpty();
+    match.Join(2, 7).ShouldBeNull("They were there all the time, only at another computer");
+    match.ConnectionIds.ShouldBe([5u, 7u]);
+  }
 
   [Fact]
   public async Task TestCreateGameWiresGameModeAndMapType() {
@@ -69,28 +84,22 @@ public class GameManagerTest {
   }
 
   [Fact]
-  public async Task TestMultipleGamesRemovePlayerAndRemoveGame() {
-    _gameManager.RemovePlayer(999, out _).ShouldBeNull();
+  public async Task TestWhoeverHangsUpStillHasTheirMatches() {
+    var (first, second) = (NewLobby(), NewLobby(id: 8));
+    second.Players[1].PlayerId = 102;
+    var sessions = new[] { await CreateGameAsync(first), await CreateGameAsync(second) };
+    const uint clara = 100, dario = 101;
+    _gameManager.FindByAccount(clara).Select(match => match.About.GameId).ShouldBe([first.Id, second.Id], ignoreOrder: true);
 
-    var firstLobby = NewLobby();
-    var firstSession = await CreateGameAsync(firstLobby);
-    var secondLobby = NewLobby(id: 8);
-    secondLobby.Players[1].PlayerId = 102;
-    var secondSession = await CreateGameAsync(secondLobby);
+    _gameManager.Disconnect(clara);
+    (_gameManager.IsWatching(clara), _gameManager.IsWatching(dario), sessions[0].PlayerIdOf(clara)).ShouldBe((false, true, 0));
+    _gameManager.FindByAccount(clara).Count().ShouldBe(2, "They can come back whenever they want");
+    sessions[0].ConnectionIds.ShouldBe([dario]);
 
-    (_gameManager[firstLobby.Id], _gameManager[secondLobby.Id],
-      _gameManager.FindByAccount(firstLobby.Players[0].PlayerId).Count(),
-      _gameManager.FindByConnection(firstLobby.Players[0].PlayerId))
-      .ShouldBe((firstSession, secondSession, 2, firstSession));
-
-    _gameManager.RemovePlayer(firstLobby.Players[0].PlayerId, out var playerId).ShouldBe(firstSession);
-    (playerId, _gameManager.FindByConnection(firstLobby.Players[0].PlayerId), firstSession.PlayerIdOf(firstLobby.Players[0].PlayerId))
-      .ShouldBe((1, secondSession, 0));
-    firstSession.ConnectionIds.ShouldBe([firstLobby.Players[1].PlayerId]);
-
-    _gameManager.RemoveGame(secondLobby.Id);
-    _gameManager.RemoveGame(firstLobby.Id);
-    _gameManager[firstLobby.Id].ShouldBeNull();
-    foreach (var player in firstLobby.Players) _gameManager.FindByConnection(player.PlayerId).ShouldBeNull();
+    _gameManager.RemoveGame(first.Id);
+    _gameManager.Commit(second.Id, null);
+    (_gameManager[first.Id], _gameManager.Knows(second.Id)).ShouldBe((null, false));
+    _gameManager.IsWatching(dario).ShouldBeFalse();
+    _gameManager.CountOf(clara).ShouldBe(0, "Nothing is left of a match that is over, or one day the server would be full of them");
   }
 }

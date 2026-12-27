@@ -1,10 +1,8 @@
 namespace OpenPolytopia;
 
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Chickensoft.GoDotTest;
 using Common;
 using Common.Gameplay;
@@ -17,18 +15,16 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
   private const int SIZE = 14;
   private const uint ME = 1, ENEMY = 2;
   private const float GROUND = 0.25f;
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
 
   /// <summary>A board with a bit of everything on it, seen by a player who knows a corner of it.</summary>
   private sealed class World {
     public readonly Grid Grid = new(SIZE);
-    public readonly TroopManager Troops = new(SIZE);
+    public readonly TroopManager Troops = new(SIZE, GameData.Current.Troops);
     public readonly ClientGameState State = new();
     private readonly uint[] _sensed;
 
     public World(int seed, Func<Vector2I, bool> known) {
       var random = new Random(seed);
-      Troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
       for (var i = 0u; i < SIZE * SIZE; i++) {
         var kind = random.Next(10) switch { < 4 => TileKind.Field, < 6 => TileKind.Forest, < 7 => TileKind.Mountain, < 9 => TileKind.Water, _ => TileKind.Ocean };
         Grid[i] = new Tile(kind) { Biome = (TribeType)random.Next(5), Modifier = random.Next(2), Roads = kind == TileKind.Field && random.Next(4) == 0, Ruin = kind is TileKind.Field or TileKind.Ocean && random.Next(12) == 0 };
@@ -84,24 +80,10 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
     }
   }
 
-  private static T Field<T>(object of, string name) => (T)of.GetType().GetField(name, ANY)!.GetValue(of)!;
-
-  /// <summary>Everything that a group of batches draws, in no special order.</summary>
-  private static List<string> Drawn(BoardRenderer board, string batcher) {
-    var all = new List<string>();
-    foreach (DictionaryEntry entry in Field<IDictionary>(Field<object>(board, batcher), "_batches")) {
-      var (mesh, material, shadow) = ((Mesh, Material, bool))entry.Key;
-      var (count, data) = (Field<int>(entry.Value!, "Count"), Field<float[]>(entry.Value!, "Data"));
-      for (var i = 0; i < count; i++) all.Add($"{mesh.GetInstanceId()} {material.ResourcePath} {shadow} {string.Join(' ', data.Skip(i * 16).Take(16).Select(f => f.ToString("0.000")))}");
-    }
-    all.Sort(StringComparer.Ordinal);
-    return all;
-  }
-
-  private static int InTheAir(BoardRenderer board) => Field<IDictionary>(board, "_turning").Values.Cast<object>().Count(tile => !Property<bool>(tile, "IsDown"));
+  private static int InTheAir(BoardRenderer board) => board.Discovery.Leaping;
 
   private static List<string> Pieces(BoardRenderer board) => [.. board.GetNode("Troops").GetChildren().Select(piece => piece.Name.ToString()).Where(name => name.StartsWith("U_", StringComparison.Ordinal)).Order()];
-  private static int Labels(BoardRenderer board) => board.GetNode("Tiles").GetChildCount();
+  private static int Signs(BoardRenderer board) => board.Badges.Signs.Count();
   private static bool Near(Vector2I tile, Vector2I at, int distance) => Math.Max(Math.Abs(tile.X - at.X), Math.Abs(tile.Y - at.Y)) <= distance;
 
   private static void Wait(BoardRenderer board, double seconds) {
@@ -114,24 +96,23 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
     var (world, town) = (new World(3, at => Near(at, new(2, 2), 2)), new Vector2I(6, 6));
     WithBoard(world.State, board => {
       Wait(board, 5.0);
-      var fires = 0;
-      board.OnSmoke += () => fires++;
-      int Cotton(string batcher) => Drawn(board, batcher).Count(line => line.Contains("cotton.tres", StringComparison.Ordinal));
+      var fires = board.Listen(Noise.Smoke);
+      (int, int) Cotton() => (board.Still().Count("cotton.tres"), board.Moving().Count("cotton.tres"));
       void Tell(params Vector2I[] cities) {
         world.Smoke(cities);
         board.RefreshTiles(world.State, []);
       }
       Tell(town);
       world.State.SmokesAt(town).ShouldBeTrue();
-      (fires, Cotton("_scenery"), Cotton("_moving"), board.IsProcessing()).ShouldBe((1, 0, 1, true));
+      (fires.Count, Cotton(), board.IsProcessing()).ShouldBe((1, (0, 1), true));
       Wait(board, 5.0);
-      (Cotton("_scenery"), Cotton("_moving"), board.IsProcessing()).ShouldBe((1, 0, false), "The graphics card does the rest");
+      (Cotton(), board.IsProcessing()).ShouldBe(((1, 0), false), "The graphics card does the rest");
       Tell(town);
-      (fires, board.IsProcessing()).ShouldBe((1, false), "Nothing new");
+      (fires.Count, board.IsProcessing()).ShouldBe((1, false), "Nothing new");
       Tell();
-      Cotton("_moving").ShouldBe(1, "It doesn't just disappear");
+      Cotton().ShouldBe((0, 1), "It doesn't just disappear");
       Wait(board, 5.0);
-      (Cotton("_scenery"), Cotton("_moving")).ShouldBe((0, 0));
+      Cotton().ShouldBe((0, 0));
     });
   }
 
@@ -150,27 +131,19 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
         Wait(board, 10.0);
 
         board.IsProcessing().ShouldBeFalse("There is nothing left to turn over");
-        Drawn(board, "_moving").ShouldBeEmpty();
+        board.Moving().ShouldBeEmpty();
         WithBoard(world.State, fresh => {
           Wait(fresh, 5.0);
-          Drawn(board, "_scenery").ShouldBe(Drawn(fresh, "_scenery"));
+          board.Still().ShouldBe(fresh.Still());
           Pieces(board).ShouldBe(Pieces(fresh));
-          Labels(board).ShouldBe(Labels(fresh));
+          Signs(board).ShouldBe(Signs(fresh));
         });
       });
     }
   }
 
   /// <summary>How many sides of tiles have a fence, on land and in the water.</summary>
-  private static int Fences(BoardRenderer board) {
-    var count = 0;
-    foreach (DictionaryEntry entry in Field<IDictionary>(Field<object>(board, "_scenery"), "_batches")) {
-      var (mesh, _, _) = ((Mesh, Material, bool))entry.Key;
-      if (mesh.ResourcePath.Contains("terrain/border.glb", StringComparison.Ordinal) || mesh.ResourcePath.Contains("terrain/border_buoys.glb", StringComparison.Ordinal))
-        count += Field<int>(entry.Value!, "Count");
-    }
-    return count;
-  }
+  private static int Fences(BoardRenderer board) => board.Still() is var drawn ? drawn.Count("terrain/border.glb") + drawn.Count("terrain/border_buoys.glb") : 0;
 
   /// <summary>
   /// Somebody takes a village that is still covered. The land around it has an owner from then on, and what that looks like doesn't
@@ -208,23 +181,20 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
       board.RefreshTiles(world.State, found);
       board._Process(0.05);
       Pieces(board).ShouldBe(["U_2_2"], "The tile below the warrior has just been picked up");
-      Labels(board).ShouldBe(1);
-      Drawn(board, "_moving").Count.ShouldBeGreaterThanOrEqualTo(found.Count, "Every tile has to be somewhere");
+      Signs(board).ShouldBe(1);
+      board.Moving().Count.ShouldBeGreaterThanOrEqualTo(found.Count, "Every tile has to be somewhere");
 
       Wait(board, 10.0);
       Pieces(board).ShouldBe(["U_2_2", "U_6_6"]);
-      Labels(board).ShouldBe(2);
+      Signs(board).ShouldBe(2);
     });
   }
 
   /// <summary>Tiles can't disappear while they are picked up, not even for a frame, or be in two places.</summary>
   [Test]
   public void TestEveryTileIsAlwaysSomewhere() {
-    static int Tiles(BoardRenderer board) {
-      var models = Field<ModelLibrary>(board, "_models");
-      var meshes = new[] { "land_a", "land_b", "land_c", "fog_a", "fog_b", "fog_c", "water" }.Select(name => models["terrain/" + name].Parts[0].Mesh.GetInstanceId().ToString()).ToHashSet();
-      return new[] { "_scenery", "_moving" }.Sum(batcher => Drawn(board, batcher).Count(line => meshes.Contains(line.Split(' ')[0])));
-    }
+    static int Tiles(BoardRenderer board) =>
+      new[] { "land_a", "land_b", "land_c", "fog_a", "fog_b", "fog_c", "water" }.Sum(name => board.All().Count($"terrain/{name}.glb"));
     var world = new World(2, at => Near(at, new(2, 2), 2));
     WithBoard(world.State, board => {
       Tiles(board).ShouldBe(SIZE * SIZE);
@@ -249,7 +219,7 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
       var before = InTheAir(board);
       before.ShouldBe(8);
       board.RefreshTiles(world.State, world.Move(new(2, 2), new(5, 4)));
-      board.AnimateTroopMove(new Vector2I(2, 2), new Vector2I(5, 4));
+      board.Moves.March([new Vector2I(2, 2), new Vector2I(5, 4)]);
       Pieces(board).ShouldBe(["U_5_4"], "It can't vanish until the tile is down");
       InTheAir(board).ShouldBe(before - 1, "Only the tile that it goes to has to hurry");
       var walker = board.GetNode<Node3D>("Troops/U_5_4").Position;
@@ -265,13 +235,13 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
       var gone = world.Grid.GridPositionToIndex(new(11, 10));
       world.State.ApplyUpdate(new GameUpdate { Players = [.. world.State.Players], Tiles = [new TileUpdate { Index = gone, Tile = world.Grid[gone].Raw }] });
       board.RefreshTiles(world.State, [gone, .. world.Discover(at => at == new Vector2I(6, 6))]);
-      board.UpdateHighlights(world.State, new Vector2I(2, 2), [], [new AttackTargetInfo(new(6, 6), 5, 5, false, false)]);
+      board.Markers.Show(world.State, new Vector2I(2, 2), [], [new AttackTargetInfo(new(6, 6), 5, 5, false, false)]);
       List<Node3D> Markers() => [.. board.GetNode("Highlights").GetChildren().Cast<Node3D>().Where(marker => marker.Visible)];
       Markers().Count.ShouldBe(1, "Nobody can see yet that there is somebody to attack");
       while (InTheAir(board) > 0) board._Process(0.05);
       Markers().Count.ShouldBe(2);
       Pieces(board).ShouldBe(["U_2_2", "U_6_6"]);
-      Property<Node3D>(Field<IDictionary>(board, "_pieces")[new Vector2I(6, 6)]!, "Figure").Position.Y.ShouldBeGreaterThan(0.5f);
+      board.Pieces.All[new Vector2I(6, 6)].Figure.Position.Y.ShouldBeGreaterThan(0.5f);
     });
   }
 
@@ -283,8 +253,8 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
       Wait(board, 0.4);
       board.RenderFull(world.State);
       board.IsProcessing().ShouldBeFalse();
-      Drawn(board, "_moving").ShouldBeEmpty();
-      WithBoard(world.State, fresh => Drawn(board, "_scenery").ShouldBe(Drawn(fresh, "_scenery")));
+      board.Moving().ShouldBeEmpty();
+      WithBoard(world.State, fresh => board.Still().ShouldBe(fresh.Still()));
     });
 
     // Replays can go too fast to see anything turn.
@@ -294,9 +264,8 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
       board.Pace = 16f;
       board.RefreshTiles(world.State, world.Discover(_ => true));
       board.IsProcessing().ShouldBeFalse();
-      WithBoard(world.State, fresh => Drawn(board, "_scenery").ShouldBe(Drawn(fresh, "_scenery")));
+      WithBoard(world.State, fresh => board.Still().ShouldBe(fresh.Still()));
     });
   }
 
-  private static T Property<T>(object of, string name) => (T)of.GetType().GetProperty(name, ANY)!.GetValue(of)!;
 }

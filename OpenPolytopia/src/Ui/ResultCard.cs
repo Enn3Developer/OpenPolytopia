@@ -55,21 +55,21 @@ internal sealed partial class ResultCard : Control {
     var title = Ui.Text("", "Title");
     Lay(title, new Vector2(INSIDE + 26f, 72f), new Vector2(560f, 48f));
     title.Ready += () => title.Fit(today.Name, 560f, 40);
-    var land = $"{date.ToString("d MMMM", CultureInfo.InvariantCulture)}, {today.Turns} turns as the {TechCatalog.TribeName(tribe)}";
+    var land = $"{date.ToString("d MMMM", CultureInfo.InvariantCulture)}, {today.Turns} turns as the {TribeWords.NameOf(tribe)}";
     Lay(Ui.Text(land, "Strong", UiTheme.InkSoft).Sized(20), new Vector2(INSIDE + 27f, 114f), new Vector2(560f, 28f));
 
     var left = new Vector2(INSIDE + 26f, 164f);
     Lay(new Medallion(HEAD, color, PortraitStudio.Head(new Edition(tribe, MySet.Kit), color)), left, new Vector2(HEAD, HEAD));
     Lay(Ui.Picture(Crests.Picture(MySet.Kit, color), ARMS, ARMS), left + new Vector2(-ARMS * 0.24f, HEAD - (ARMS * 0.98f)), new Vector2(ARMS, ARMS));
-    var points = Ui.Text(today.MyScore.ToString("N0", CultureInfo.InvariantCulture), "Display");
+    var points = Ui.Text(Phrases.Points(today.MyScore), "Display");
     Lay(points, left + new Vector2(HEAD + 16f, 4f), new Vector2(180f, 72f));
     points.Ready += () => points.Fit(points.Text, 178f, 70);
     Lay(Ui.Text("points", "Title", UiTheme.InkSoft).Sized(24), left + new Vector2(HEAD + 18f, 70f), new Vector2(180f, 32f));
 
     var facts = Ui.Column(hasChart ? 7 : 20);
-    var bots = $"{today.Rivals.Split(", ", StringSplitOptions.RemoveEmptyEntries).Length} {Lobby.LevelOf(today.Difficulty).Name} bots";
+    var bots = $"{today.Rivals.Split(", ", StringSplitOptions.RemoveEmptyEntries).Length} {TableWords.LevelOf(today.Difficulty).Name} bots";
     facts.AddChild(HasWon(result) ? Fact("crown", $"Beat {bots}") : Fact("robot", $"Against {bots}"));
-    if (!result.IsAlone && today.MyPlace > 0) facts.AddChild(Fact("trophy", today.HowMany == 1 ? "First to finish today" : $"{Lobby.Ordinal(today.MyPlace)} of {today.HowMany} today"));
+    if (!result.IsAlone && today.MyPlace > 0) facts.AddChild(Fact("trophy", today.HowMany == 1 ? "First to finish today" : $"{Phrases.Ordinal(today.MyPlace)} of {today.HowMany} today"));
     if (result.Tale?[1] is { OutAt: > 0 } gone) facts.AddChild(Fact("flag", $"Out on turn {gone.OutAt}"));
     if (today.Streak > 1) facts.AddChild(Fact("campfire", $"{today.Streak} days in a row"));
     // Without a chart there is room next to the head.

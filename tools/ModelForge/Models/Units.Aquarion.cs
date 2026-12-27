@@ -73,6 +73,8 @@ public static partial class Units {
   internal static Mesh FishTail(Paint one, Paint other, Paint fin) {
     var path = Curve(3, (0, .245, -.004), (0, .160, .002), (.014, .094, .034), (-.040, .076, .108), (-.128, .078, .086), (-.172, .096, .000), (-.186, .150, -.048));
     var coil = Scales(path, Taper(path.Length, .090, .108, .104, .082, .064, .044, .024), one, other);
+    // It lies on the stand, and doesn't come out of it below.
+    coil.Map(p => p.Y < .02 ? p with { Y = .02 } : p);
     return coil.Add(Fluke(1.0, fin).Tip(-10).Roll(18).Turn(14).Move(-.186, .140, -.050));
   }
 
@@ -124,15 +126,15 @@ public static partial class Units {
     TideArm((-.104, .334, 0), (-.196, .258, .084), SkinTide, .033), TideArm((.104, .334, 0), (.170, .236, .112), SkinTide, .033),
     Plate(Star(5, .030, .014), .016, Coral, .004).Tip(-8).Move(0, .292, .118),
     Horn(.300).Tip(-2).Roll(15).Move(-.200, .260, .090),
-    Scallop(.112, Tint, Cream, 5).Turn(20).Tip(-4).Move(.186, .240, .150));
+    Scallop(.112, Tint, Cream, 5).Turn(20).Tip(-4).Move(.178, .240, .127));
 
   private static Mesh MermaidArcher() {
     var m = Mesh.Of(Stand(), FishTail(Teal, SkinTide, Tint), Bust(Tint, .96),
       TideArm((-.100, .334, 0), (-.158, .252, .110), SkinTide, .031), TideArm((.100, .334, 0), (.200, .290, .120), SkinTide, .031),
-      Bow(.50, Gold, GlowSpirit).Scale(1.16).Turn(70).Move(.184, .290, .110),
+      Bow(.50, Gold, GlowSpirit).Scale(1.08).Turn(70).Move(.184, .334, .110),
       Arrow(GlowSpirit).Tip(18).Roll(64).Move(-.120, .216, .112));
     // Coral knobs at the tips of the bow.
-    foreach (var y in (double[])[.290, -.290]) m.Add(Ball(.024, Coral, 8, 5).Move(new V3(0, y, -.050).Rotate((0, 1, 0), 70) + new V3(.184, .290, .110)));
+    foreach (var y in (double[])[.268, -.268]) m.Add(Ball(.024, Coral, 8, 5).Move(new V3(0, y, -.047).Rotate((0, 1, 0), 70) + new V3(.184, .334, .110)));
     // The quiver is a whelk full of arrows.
     m.Add(Mesh.Of(Lathe(9, Blossom, .005, (.004, -.070, Rose), (.030, -.010, Blossom), (.052, .070, Rose), (.058, .110, Blossom), (.048, .150, Cream), (.036, .150, Rose)).Whittle(.002, 3), Quiver(Tint).Lift(.030).Scale(.92)).Roll(-24).Tip(-12).Move(.010, .205, -.130));
     return m;
@@ -141,14 +143,15 @@ public static partial class Units {
   private static Mesh MermaidDefender() => Mesh.Of(
     Stand(), FishTail(Deep, Sea, Tint), Bust(Tint, 1.08),
     Dome(.058, Gold, 10, 3).Roll(62).Move(-.100, .322, 0), Dome(.058, Gold, 10, 3).Roll(-62).Move(.100, .322, 0),
-    TideArm((-.112, .322, 0), (-.206, .262, .066), SkinTide, .036), TideArm((.112, .322, 0), (.120, .240, .130), SkinTide, .036),
+    TideArm((-.112, .322, 0), (-.206, .262, .066), SkinTide, .036), TideArm((.112, .322, 0), (.120, .240, .172), SkinTide, .036),
     Harpoon(.70, .255).Tip(-2).Roll(5).Move(-.210, .262, .070),
-    Scallop(.205, Tint, Cream).Turn(12).Tip(-7).Move(.076, .262, .172));
+    // At arm's length: some of them have a beard.
+    Scallop(.205, Tint, Cream).Turn(12).Tip(-7).Move(.068, .262, .177));
 
   /// <summary>Spear with a barbed head. Origin in the grip, pointing up.</summary>
   private static Mesh Harpoon(double length, double grip) => Mesh.Of(
     Peg(.0125, length, Teal, 0, 7).Lift(-grip),
-    Plate([(-.012, 0), (.012, 0), (.014, .040), (.046, .014), (.036, .074), (0, .140), (-.036, .074), (-.046, .014), (-.014, .040)], .022, Gold, .007).Lift(length - grip - .010),
+    Plate([(-.012, 0), (.012, 0), (.014, .040), (.046, .014), (.036, .074), (0, .140), (-.036, .074), (-.046, .014), (-.014, .040)], .020, Gold, .007).Lift(length - grip - .010),
     Torus(.016, .007, Coral, 8, 5).Lift(length - grip - .040), Torus(.016, .007, Coral, 8, 5).Lift(length - grip - .062));
 
   private static Mesh Swordsmaid() {
@@ -159,7 +162,7 @@ public static partial class Units {
     foreach (var s in (int[])[-1, 1]) {
       // Shoulder plates growing into fins.
       m.Add(Dome(.064, Gold, 12, 3, .92).Roll(s * -54).Move(s * .104, .326, 0));
-      foreach (var (a, l) in ((double, double)[])[(26, .115), (52, .135), (80, .112)]) m.Add(Plate([(-.018, 0), (.018, 0), (.026, l * .62), (0, l), (-.022, l * .55)], .014, a > 30 && a < 70 ? Tint : Tint.Light, .004).Roll(s * -a).Tip(-16).Move(s * .112, .336, -.018));
+      foreach (var (a, l) in ((double, double)[])[(26, .115), (52, .135), (80, .112)]) m.Add(Plate([(-.018, 0), (.018, 0), (.026, l * .62), (0, l), (-.022, l * .55)], a > 30 && a < 70 ? .017 : .014, a > 30 && a < 70 ? Tint : Tint.Light, .004).Roll(s * -a).Tip(-16).Move(s * .112, .336, -.018));
       m.Add(TideArm((s * .114, .322, .01), s < 0 ? (-.196, .292, .100) : new V3(.176, .226, .118), Steel, .035));
     }
     // One long wavy blade held high, a short one kept low.
@@ -207,7 +210,7 @@ public static partial class Units {
     m.Add(Lathe(16, Gold, .007, (.098, 0), (.094, .026), (.074, .026), (.072, .016)).Tip(78).Move(0, .506, .112), Lathe(16, Navy.Shade, 0, (.076, 0), (.066, .012), (0, .022)).Tip(78).Move(0, .509, .134));
     foreach (var s in (int[])[-1, 1]) {
       m.Add(Ball(.016, GlowSpirit, 8, 5).Scale(1, 1.5, .5).Tip(-12).Move(s * .030, .514, .158));
-      m.Add(Lathe(12, Gold, .005, (.048, 0), (.046, .018), (.034, .018), (.032, .010)).Tip(90).Turn(s * 90).Move(s * .134, .500, .010), Lathe(12, Navy.Shade, 0, (.034, 0), (0, .010)).Tip(90).Turn(s * 90).Move(s * .142, .500, .010));
+      m.Add(Lathe(12, Gold, .005, (.048, 0), (.046, .018), (.034, .018), (.032, .010)).Tip(90).Turn(s * 90).Move(s * .134, .500, .010), Lathe(12, Navy.Shade, 0, (.034, 0), (.028, .006), (0, .009)).Tip(90).Turn(s * 90).Move(s * .146, .500, .010));
       // Air tanks and flippers.
       m.Add(Lathe(10, Tint, .007, (.040, .170, Tint), (.044, .190), (.044, .330, Cream), (.044, .350, Tint), (.024, .376, Brass), (.012, .392)).Move(s * .050, 0, -.128));
       m.Add(Hull(Tint, .008, (s * .030, .044, .010), (s * .088, .044, .010), (s * .020, .044, .150), (s * .150, .044, .165), (s * .080, .044, .205), (s * .040, .076, .020), (s * .080, .076, .020)));
@@ -241,7 +244,7 @@ public static partial class Units {
       Tube(Curve(4, (0, -.120, 0), (-.090, -.088, 0), (-.092, .020, 0), (-.060, .100, 0), (-.104, .176, 0)), [.022, .021, .020, .020, .019, .019, .018, .018, .017, .017, .016, .016, .015, .014, .012, .010, .008], Coral, 7),
       Peg(.010, .170, Gold, .003, 7).Lift(-.085).Roll(90).Move(0, .112, 0), Ball(.020, Gold, 8, 5).Move(0, -.128, 0));
     foreach (var x in (double[])[-.036, -.012, .012, .036]) lyre.Add(Tube((x * .8, -.110, 0), (x, .112, 0), .0036, GlowSpirit, 4));
-    m.Add(lyre.Tip(-8).Turn(16).Roll(-8).Move(.180, .330, .150));
+    m.Add(lyre.Tip(-8).Turn(16).Roll(-8).Move(.178, .328, .140));
     // The song itself.
     m.Add(Quaver(1.05, GlowSpirit).Turn(10).Roll(-8).Move(-.232, .540, .118), Quaver(.66, GlowMagic).Turn(-14).Roll(12).Move(-.150, .455, .165), Ball(.013, GlowSpirit, 7, 5).Move(-.262, .420, .120));
     return m;
@@ -266,10 +269,10 @@ public static partial class Units {
     foreach (var s in (int[])[-1, 1]) {
       m.Add(Plate([(0, .030), (.110, -.020), (.196, -.100), (.176, -.116), (.090, -.090), (.000, -.070)], .024, Slate.Shade, .007).Scale(s, 1, 1).Tip(74).Turn(s * 8).Move(s * .104, .030, .040));
       m.Add(Ball(.030, Snow, 11, 7).Scale(.6, 1, 1).Move(s * .074, .142, .206), Ball(.020, Ink, 9, 6).Scale(.6, 1.1, 1).Move(s * .083, .142, .216), Ball(.007, Snow.Edge, 5, 4).Move(s * .094, .150, .222));
-m.Add(Hull(Slate.Shade, .004, (s * .050, .180, .160), (s * .078, .172, .160), (s * .046, .188, .165), (s * .074, .186, .170), (s * .052, .158, .246), (s * .092, .144, .240), (s * .050, .172, .244), (s * .090, .160, .238)));
-      for (var i = 0; i < 3; i++) m.Add(Block(.008, .056, .011, Slate.Shade, .001).Roll(s * 14).Tip(16).Move(s * (.116 - (i * .002)), .092, .096 - (i * .030)));
+      m.Add(Hull(Slate.Shade, .004, (s * .050, .180, .160), (s * .078, .172, .160), (s * .046, .188, .165), (s * .074, .186, .170), (s * .052, .158, .246), (s * .092, .144, .240), (s * .050, .172, .244), (s * .090, .160, .238)));
+      for (var i = 0; i < 3; i++) m.Add(Block(.008, .056, .011, Slate.Shade, .001).Roll(s * 14).Tip(16).Move(s * (.105 + (i * .004)), .092, .096 - (i * .030)));
       // Teeth around the open mouth, pointing at each other.
-      foreach (var (x, z) in ((double, double)[])[(.012, .352), (.036, .338), (.056, .306), (.070, .272), (.082, .236)]) m.Add(Cone(.013, .036, Snow, 4).Tip(180).Move(s * x, .116 - (z < .30 ? .014 : 0), z - .008));
+      foreach (var (x, z) in ((double, double)[])[(.012, .347), (.036, .338), (.056, .306), (.070, .272), (.082, .236)]) m.Add(Cone(.013, .036, Snow, 4).Tip(180).Move(s * x, .116 - (z < .30 ? .014 : 0), z - .008));
       foreach (var (x, z) in ((double, double)[])[(.014, .290), (.040, .272), (.060, .236), (.070, .200)]) m.Add(Cone(.012, .032, Snow, 4).Move(s * x, z > .25 ? -.004 : .006, z));
     }
     return m;
@@ -312,10 +315,10 @@ m.Add(Hull(Slate.Shade, .004, (s * .050, .180, .160), (s * .078, .172, .160), (s
     }
     foreach (var s in (int[])[-1, 1]) {
       m.Add(Ball(.056, Snow, 12, 8).Move(s * .118, Y + .098, .118), Ball(.030, Ink, 9, 6).Scale(1, 1.2, .6).Tip(-20).Turn(s * 24).Move(s * .136, Y + .112, .160), Ball(.009, Snow.Edge, 5, 4).Move(s * .142, Y + .128, .172));
-// Heavy lids: a slightly bigger ball with only its cap left.
+      // Heavy lids: a slightly bigger ball with only its cap left.
       var lid = Ball(.0605, Tint.Shade, 12, 8);
       lid.Polys.RemoveAll(p => p.Center.Dot((s * .25, .86, -.44)) < .012);
-      m.Add(lid.Move(s * .118, Y + .098, .118));
+      m.Add(lid.Lined(p => p * .88, p => p.Base).Move(s * .118, Y + .098, .118));
       // Side fins beating the water.
       m.Add(Plate([(0, -.034), (.070, -.074), (.128, -.050), (.146, .004), (.118, .050), (.056, .058), (0, .034)], .018, Coral, .006).Scale(s, 1, 1).Turn(s * 24).Tip(-16).Move(s * .196, Y - .030, -.010));
     }

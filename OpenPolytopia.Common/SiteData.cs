@@ -28,20 +28,26 @@ public struct SiteData : ITileCustomData {
 
   /// <summary>How tall fungi are; 0 when nobody has written it down.</summary>
   public uint Level {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(FOUR_BITS, LEVEL_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value, FOUR_BITS, LEVEL_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(FOUR_BITS, LEVEL_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(value, FOUR_BITS, LEVEL_POSITION);
   }
 
   /// <summary>Whether what stands here will be gone at the end of the turn.</summary>
   public bool IsDecaying {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, DECAY_POSITION) == 1;
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value.ToUInt(), ONE_BIT, DECAY_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(ONE_BIT, DECAY_POSITION) == 1;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(value.ToUInt(), ONE_BIT, DECAY_POSITION);
   }
 
   /// <summary>The fruit that algae bring along, until somebody picks it.</summary>
   public bool HasNectar {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, NECTAR_POSITION) == 1;
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value.ToUInt(), ONE_BIT, NECTAR_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(ONE_BIT, NECTAR_POSITION) == 1;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(value.ToUInt(), ONE_BIT, NECTAR_POSITION);
   }
 
   /// <summary>
@@ -49,8 +55,10 @@ public struct SiteData : ITileCustomData {
   /// otherwise.
   /// </summary>
   public uint Frozen {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(TEN_BITS, FROZEN_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value, TEN_BITS, FROZEN_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(TEN_BITS, FROZEN_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(value, TEN_BITS, FROZEN_POSITION);
   }
 
   public void FromULong(ulong value) => _inner = (uint)value;

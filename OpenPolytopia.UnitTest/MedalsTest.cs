@@ -134,55 +134,56 @@ public class MedalsTest {
   [Fact]
   public void TestAMedalIsGivenOnceWithItsDateAndItsMatch() {
     using var db = new TempDatabase();
-    using var store = new ServerStore(db.Path);
-    for (var i = 1; i <= 2; i++) store.Register($"player_{i}", TestGames.PASSWORD);
+    using var store = db.Open();
+    for (var i = 1; i <= 2; i++) store.Accounts.Register($"player_{i}", TestGames.PASSWORD);
     store.SaveState(new() { CompletedMatches = [Match(5, 2, Person(1, 1), Bot(2))] });
-    var first = store.GetMedals(1, today: 0, isLooking: false).Medals.ShouldHaveSingleItem();
+    var first = store.Medals.Show(1, today: 0, isLooking: false).Medals.ShouldHaveSingleItem();
     (first.Medal, first.AccountId, first.GameId, first.Match, first.EarnedAtUnixMs, first.IsNew).ShouldBe((Medal.OutOfTheBox, 1u, 5ul, "Match 5", 5000L, true));
 
     // The next match gives what was still missing, and leaves the first one where it was.
     store.SaveState(new() { CompletedMatches = [Match(6, 1, Person(1, 1), Bot(2)), Match(6, 1, Person(1, 1), Bot(2))] });
     store.SaveState(new() { CompletedMatches = [Match(7, 1, Person(1, 1), Bot(2))] });
-    store.GetMedals(1, 0, isLooking: true).Medals.Select(m => (m.Medal, m.GameId, m.IsNew)).ShouldBe([(Medal.OutOfTheBox, 5ul, true), (Medal.BeginnersLuck, 6ul, true)]);
-    store.GetMedals(1, 0, isLooking: false).Medals.ShouldAllBe(medal => !medal.IsNew, "Now they have been seen");
-    store.GetMedalsOf(6, 1).ShouldHaveSingleItem().Medal.ShouldBe(Medal.BeginnersLuck);
-    store.GetMedalsOf(7, 1).ShouldBeEmpty();
-    store.GetMedals(2, 0, false).Medals.ShouldBeEmpty();
-    store.GetMedals(99, 0, true).Matches.ShouldBe(0u, "Nobody knows who that is");
+    store.Medals.Show(1, 0, isLooking: true).Medals.Select(m => (m.Medal, m.GameId, m.IsNew))
+      .ShouldBe([(Medal.OutOfTheBox, 5ul, true), (Medal.BeginnersLuck, 6ul, true)]);
+    store.Medals.Show(1, 0, isLooking: false).Medals.ShouldAllBe(medal => !medal.IsNew, "Now they have been seen");
+    store.Medals.From(6, 1).ShouldHaveSingleItem().Medal.ShouldBe(Medal.BeginnersLuck);
+    store.Medals.From(7, 1).ShouldBeEmpty();
+    store.Medals.Show(2, 0, false).Medals.ShouldBeEmpty();
+    store.Medals.Show(99, 0, true).Matches.ShouldBe(0u, "Nobody knows who that is");
   }
 
   [Fact]
   public void TestTheShelfKnowsTribesMatchesAndDays() {
     using var db = new TempDatabase();
-    using var store = new ServerStore(db.Path);
-    store.Register("player_1", TestGames.PASSWORD);
+    using var store = db.Open();
+    store.Accounts.Register("player_1", TestGames.PASSWORD);
     var id = 0ul;
     // Seven days in a row: a match of the day each, and with every victory another tribe.
     for (var day = 0; day < 7; day++) {
-      store.GetMedals(1, _saturday, false).Medals.ShouldNotContain(medal => medal.Medal == Medal.SevenDayItch);
+      store.Medals.Show(1, _saturday, false).Medals.ShouldNotContain(medal => medal.Medal == Medal.SevenDayItch);
       store.SaveState(new() { CompletedMatches = [Match(++id, day % 2 == 0 ? 1 : 2, Person(1, 1, tribe: (uint)(day / 4)), Bot(2)) with { Day = _saturday - 6 + day }] });
     }
-    var shelf = store.GetMedals(1, _saturday, false);
+    var shelf = store.Medals.Show(1, _saturday, false);
     shelf.Medals.Select(m => m.Medal).ShouldBe([Medal.OutOfTheBox, Medal.BeginnersLuck, Medal.SaturdayKnight, Medal.SevenDayItch], ignoreOrder: true);
     (shelf.Matches, shelf.Streak).ShouldBe((7u, 7u));
     shelf.Tribes.Select(t => (t.Tribe, t.Wins)).ShouldBe([(0u, 2u), (1u, 2u)]);
 
     // A victory with each of the others makes the collection complete.
     foreach (var tribe in Enum.GetValues<TribeType>().Skip(2)) {
-      store.GetMedals(1, 0, false).Medals.ShouldNotContain(medal => medal.Medal == Medal.IdentityCrisis);
+      store.Medals.Show(1, 0, false).Medals.ShouldNotContain(medal => medal.Medal == Medal.IdentityCrisis);
       store.SaveState(new() { CompletedMatches = [Match(++id, 1, Person(1, 1, tribe: (uint)tribe), Bot(2))] });
     }
-    store.GetMedals(1, 0, false).Medals.ShouldContain(medal => medal.Medal == Medal.IdentityCrisis);
+    store.Medals.Show(1, 0, false).Medals.ShouldContain(medal => medal.Medal == Medal.IdentityCrisis);
   }
 
   [Fact]
   public void TestHouseRulesCountForNothing() {
     using var db = new TempDatabase();
-    using var store = new ServerStore(db.Path);
-    for (var i = 1; i <= 2; i++) store.Register($"player_{i}", TestGames.PASSWORD);
+    using var store = db.Open();
+    for (var i = 1; i <= 2; i++) store.Accounts.Register($"player_{i}", TestGames.PASSWORD);
     var rich = Match(1, 1, Person(1, 1, score: 99000, tribe: 5), Person(2, 2, score: 40)) with { House = HouseRules.BigBrother | HouseRules.RollForIt };
     store.SaveState(new() { CompletedMatches = [rich] });
-    var shelf = store.GetMedals(1, 0, false);
+    var shelf = store.Medals.Show(1, 0, false);
     (shelf.Medals.Count, shelf.Matches, shelf.Tribes.Count).ShouldBe((0, 0u, 0));
     store.GetLeaderboard(0).ShouldBeEmpty();
     var past = store.GetMatchHistory(1);
@@ -190,7 +191,7 @@ public class MedalsTest {
     store.GetHeadToHead(1, [2]).Select(v => (v.Won, v.Lost)).ShouldBe([(1u, 0u)], "The two of them had the same coins");
 
     store.SaveState(new() { CompletedMatches = [Match(2, 1, Person(1, 1, score: 1200, tribe: 5), Person(2, 2, score: 40))] });
-    shelf = store.GetMedals(1, 0, false);
+    shelf = store.Medals.Show(1, 0, false);
     (shelf.Matches, shelf.Tribes.ShouldHaveSingleItem().Wins).ShouldBe((1u, 1u));
     store.GetLeaderboard(0).Select(e => (e.Name, e.HighestScore, e.Wins)).ShouldBe([("player_1", 1200, 1u), ("player_2", 40, 0u)]);
   }
@@ -198,14 +199,16 @@ public class MedalsTest {
   [Fact]
   public void TestTwoPeopleAndTheirMatches() {
     using var db = new TempDatabase();
-    using var store = new ServerStore(db.Path);
-    for (var i = 1; i <= 4; i++) store.Register($"player_{i}", TestGames.PASSWORD);
-    store.SaveState(new() { CompletedMatches = [
+    using var store = db.Open();
+    for (var i = 1; i <= 4; i++) store.Accounts.Register($"player_{i}", TestGames.PASSWORD);
+    store.SaveState(new() {
+      CompletedMatches = [
       Match(1, 1, Person(1, 1), Person(2, 2)), Match(2, 2, Person(1, 1), Person(2, 2)), Match(3, 1, Person(1, 2), Person(2, 1), Person(3, 3)),
       // Somebody else has won, a bot has won, or both have won together: it says nothing about these two.
       Match(4, 3, Person(1, 1), Person(2, 2), Person(3, 3)), Match(5, 3, Person(1, 1), Person(2, 2), Bot(3)), Match(6, 1, Person(1, 1, team: 1), Person(2, 2, team: 1), Person(3, 3, team: 2)),
       Match(7, 1, Person(1, 1), Bot(2)),
-    ] });
+    ]
+    });
     List<(uint, uint, uint)> Versus(uint account, params uint[] others) => [.. store.GetHeadToHead(account, others).Select(v => (v.AccountId, v.Won, v.Lost))];
     Versus(1, 2).ShouldBe([(2u, 1u, 2u)]);
     Versus(2, 1).ShouldBe([(1u, 2u, 1u)], "The same from the other side of the table");
@@ -217,17 +220,18 @@ public class MedalsTest {
   [Fact]
   public void TestAnOlderDatabaseGetsAShelf() {
     using var db = new TempDatabase();
-    using (var store = new ServerStore(db.Path)) {
-      store.Register("player_1", TestGames.PASSWORD);
+    using (var store = db.Open()) {
+      store.Accounts.Register("player_1", TestGames.PASSWORD);
       store.SaveState(new() { CompletedMatches = [Match(1, 1, Person(1, 1, tribe: 4), Bot(2)) with { Day = _saturday }] });
     }
+    db.UnfoldMatches();
     db.ExecSql("DROP TABLE medals; PRAGMA user_version = 6;");
-    using var migrated = new ServerStore(db.Path);
-    var shelf = migrated.GetMedals(1, _saturday, false);
+    using var migrated = db.Open();
+    var shelf = migrated.Medals.Show(1, _saturday, false);
     shelf.Medals.ShouldBeEmpty("The past gives no medals");
     (shelf.Matches, shelf.Streak, shelf.Tribes.Single().Tribe).ShouldBe((1u, 1u, 4u), "But nobody has forgotten it");
     migrated.SaveState(new() { CompletedMatches = [Match(2, 2, Person(1, 1), Bot(2))] });
-    migrated.GetMedals(1, 0, false).Medals.ShouldHaveSingleItem().GameId.ShouldBe(2ul);
+    migrated.Medals.Show(1, 0, false).Medals.ShouldHaveSingleItem().GameId.ShouldBe(2ul);
   }
 
   [Fact]

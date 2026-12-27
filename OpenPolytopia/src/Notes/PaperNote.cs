@@ -36,7 +36,7 @@ internal sealed partial class PaperNote : Control {
     MouseFilter = MouseFilterEnum.Ignore;
     _words = Ui.Paragraph(words);
     _words.AddThemeConstantOverride("line_spacing", -1);
-    var enough = Ui.Button("No more notes", "QuietButton", silenced, tooltip: "Back on in the settings");
+    var enough = Ui.Button("No more tips", "QuietButton", silenced, tooltip: "Turn them back on in Settings");
     enough.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
     // What lights up on yellow paper is yellow.
     foreach (var (state, color) in ((string, Color)[])[("hover", _pressed), ("pressed", _pressed.Darkened(0.12f))]) {

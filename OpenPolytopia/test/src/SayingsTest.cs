@@ -18,13 +18,10 @@ public class SayingsTest(Node testScene) : TestClass(testScene) {
   /// <summary>Two players far from each other on a field, everything still to be found.</summary>
   private static Match NewMatch() {
     var grid = new Grid(SIZE);
-    var (cities, troops, tribes, buildings) = (new CityManager(grid), new TroopManager(SIZE), new TribeManager(), new BuildingManager());
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
-    tribes.RegisterTribes(EmbeddedResources.LoadTribes()!);
-    buildings.RegisterBuildings(EmbeddedResources.LoadBuildings()!);
+    var cities = new CityManager(grid);
     Found(grid, cities, _home, 1);
     Found(grid, cities, _enemyHome, 2);
-    var match = new Match(grid, cities, troops, tribes, buildings, TechTreeDefinition.FromSerializedData(EmbeddedResources.LoadTechTree()!), [new Player(TribeType.Imperius, 1), new Player(TribeType.Imperius, 2)]);
+    var match = new Match(new Board(grid, cities, new TroopManager(SIZE, GameData.Current.Troops)), GameData.Current, [new Player(TribeType.Imperius, 1), new Player(TribeType.Imperius, 2)]);
     match.Start();
     foreach (var player in match.Players) player.Stars = 100;
     foreach (var (index, _) in match.Troops.Troops().ToList()) match.Troops.DeleteTroop(match.Grid.IndexToGridPosition(index));
@@ -46,8 +43,10 @@ public class SayingsTest(Node testScene) : TestClass(testScene) {
   }
   private static void Learn(Match match, params string[] ids) {
     // Whatever comes before it in its branch has to be learned first.
-    foreach (var id in ids) for (var i = 0; i < 5 && !match[1]!.TechTree.HasResearched(id); i++)
-      foreach (var node in Enum.GetValues<BranchType>().Select(b => match[1]!.TechTree[b]).Where(b => b.Nodes.Any(n => n.Id == id)).SelectMany(b => b.Nodes).ToList()) match[1]!.TechTree.Research(node.Id);
+    foreach (var id in ids) {
+      for (var i = 0; i < 5 && !match[1]!.TechTree.HasResearched(id); i++)
+        foreach (var node in Enum.GetValues<BranchType>().Select(b => match[1]!.TechTree[b]).Where(b => b.Nodes.Any(n => n.Id == id)).SelectMany(b => b.Nodes).ToList()) match[1]!.TechTree.Research(node.Id);
+    }
   }
   private static bool Sees(Match match, Vector2I place) => match[1]!.ExploredTiles.Contains(match.Grid.GridPositionToIndex(place));
   private static void ShowEverything(Match match) {
@@ -175,7 +174,7 @@ public class SayingsTest(Node testScene) : TestClass(testScene) {
       m[1]!.MetPlayers.Add(2);
       m[2]!.MetPlayers.Add(1);
       m.PerformDiplomacyAction(1, 2, DiplomacyAction.EstablishEmbassy).ShouldBe(GameActionResult.Ok);
-      return (m.DiplomacyIncome(1), m.DiplomacyIncome(2)) == (2, 2) && AtPeace(m, true) - AtPeace(NewMatch(), false) == 4;
+      return (m.Diplomacy.IncomeOf(1), m.Diplomacy.IncomeOf(2)) == (2, 2) && AtPeace(m, true) - AtPeace(NewMatch(), false) == 4;
     }),
     ("earns nothing", m => {
       var before = Economy.Income(m, 1);
@@ -222,7 +221,7 @@ public class SayingsTest(Node testScene) : TestClass(testScene) {
     match.PerformDiplomacyAction(1, 2, DiplomacyAction.OfferPeace).ShouldBe(GameActionResult.Ok);
     match.EndTurn(1);
     match.PerformDiplomacyAction(2, 1, DiplomacyAction.AcceptPeace).ShouldBe(GameActionResult.Ok);
-    return match.DiplomacyIncome(1);
+    return match.Diplomacy.IncomeOf(1);
   }
 
   [Test]

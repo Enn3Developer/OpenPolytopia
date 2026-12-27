@@ -1,7 +1,6 @@
 namespace OpenPolytopia;
 
 using System.Linq;
-using Common;
 using Godot;
 
 /// <summary>
@@ -144,9 +143,9 @@ internal sealed partial class StepNotes : Control {
   private Rect2? TargetOf(Hint hint) {
     if (hint.Spot != Spot.Tile) return _hud.PlaceOf(hint.Spot);
     if (GetViewport().GetCamera3D() is not { } camera) return null;
-    var corner = new Vector3(hint.Tile.X, 0f, hint.Tile.Y) * BoardRenderer.TILE_SIZE;
+    var corner = new Vector3(hint.Tile.X, 0f, hint.Tile.Y) * BoardSpace.TILE_SIZE;
     var middle = camera.UnprojectPosition(corner);
-    var half = camera.UnprojectPosition(corner + (new Vector3(0.5f, 0f, -0.5f) * BoardRenderer.TILE_SIZE)).X - middle.X;
+    var half = camera.UnprojectPosition(corner + (new Vector3(0.5f, 0f, -0.5f) * BoardSpace.TILE_SIZE)).X - middle.X;
     // Pieces and trees stand on it.
     return new Rect2(middle.X - half, middle.Y - (half * 0.95f), half * 2f, half * 1.45f);
   }

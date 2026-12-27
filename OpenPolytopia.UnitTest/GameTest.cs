@@ -7,11 +7,6 @@ using Shouldly;
 using static GameTestFixture;
 
 public class GameTest {
-  private static void NextRound(Game game) {
-    game.EndTurn(1);
-    game.EndTurn(2);
-  }
-
   [Fact]
   public void TestEverybodyStartsWithAWarriorAndTheStarsOfTheTribe() {
     var game = NewGame(2);
@@ -232,32 +227,6 @@ public class GameTest {
     ((int)TribeType.Cymanti).ShouldBe(14);
     ((int)TribeType.Luxidoor).ShouldBe(15);
     Enum.GetValues<TribeType>().Length.ShouldBe(16);
-
-    var pieces = BuildPieces(3);
-    var customTribes = new TribeManager();
-    var spawn = new SpawnRate { FruitRate = 0, CropRate = 0, AnimalRate = 0, FishRate = 0, MineralRate = 0 };
-    var terrain = new TerrainRate { ForestRate = 0, MountainRate = 0, WaterRate = 0 };
-    customTribes.RegisterTribe(TribeType.Oumaji, new Tribe {
-      StartingBranch = BranchType.Riding, SpawnRate = spawn, TerrainRate = terrain, StartingStars = 5, StartingUnit = TroopType.Rider
-    });
-    customTribes.RegisterTribe(TribeType.Hoodrick, new Tribe {
-      StartingBranch = BranchType.Hunting, SpawnRate = spawn, TerrainRate = terrain, StartingStars = 5, StartingUnit = TroopType.Archer
-    });
-    customTribes.RegisterTribe(TribeType.Quetzali, new Tribe {
-      StartingBranch = BranchType.Organization, SpawnRate = spawn, TerrainRate = terrain, StartingStars = 5, StartingUnit = TroopType.Defender
-    });
-    IReadOnlyList<Player> players = [
-      new(TribeType.Oumaji, 1),
-      new(TribeType.Hoodrick, 2),
-      new(TribeType.Quetzali, 3),
-    ];
-
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, customTribes, pieces.Buildings, pieces.TechTree, players);
-    game.Start();
-
-    game.Troops[CapitalPos(game, 1)].Type.ShouldBe(TroopType.Rider);
-    game.Troops[CapitalPos(game, 2)].Type.ShouldBe(TroopType.Archer);
-    game.Troops[CapitalPos(game, 3)].Type.ShouldBe(TroopType.Defender);
   }
 
   [Fact]

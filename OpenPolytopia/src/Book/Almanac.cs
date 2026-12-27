@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Common;
-using Common.Gameplay;
 
 /// <summary>
 /// Everything the rulebook knows. Prices, numbers and who has what come from the same data that matches are played with,
@@ -23,7 +22,7 @@ internal sealed partial class Almanac {
 
   private readonly Dictionary<string, RuleEntry> _entries = [];
   private readonly Dictionary<TribeType, TechTreeDefinition> _trees = [];
-  private readonly TribeManager _tribes = new();
+  private readonly GameData _data = GameData.Current;
   /// <summary>In the order of the window where they are chosen.</summary>
   private readonly TribeType[] _tribeTypes;
   /// <summary>A match with nobody in it, for the rules that ask for one.</summary>
@@ -32,17 +31,16 @@ internal sealed partial class Almanac {
   /// <summary>The one that everybody reads: it takes a moment to write.</summary>
   public static Almanac Shared => _shared ??= new Almanac();
 
-  public TroopManager Troops => _table.Troops;
-  public BuildingManager Buildings => _table.Buildings;
+  public TroopCatalog Troops => _data.Troops;
+  public BuildingCatalog Buildings => _data.Buildings;
   /// <summary>In the order of the book.</summary>
   public IReadOnlyList<RuleEntry> Entries { get; }
 
   public RuleEntry? this[string id] => _entries.GetValueOrDefault(id);
 
   public Almanac() {
-    if (EmbeddedResources.LoadTribes() is { } tribes) _tribes.RegisterTribes(tribes);
-    _tribeTypes = [.. _tribes.Tribes.Keys];
-    foreach (var tribe in _tribeTypes) _trees[tribe] = _table.TechTreeDefinition.ForTribe(_tribes[tribe]);
+    _tribeTypes = [.. _data.Tribes.Types];
+    foreach (var tribe in _tribeTypes) _trees[tribe] = _data.TechTree.ForTribe(_data.Tribes[tribe]);
     Entries = [.. Lessons.All(this), .. WriteUnits(), .. WriteBuildings(), .. WriteLand(), .. WriteTechs(), .. WriteTribes()];
     foreach (var entry in Entries) _entries.Add(entry.Id, entry);
   }
@@ -57,8 +55,8 @@ internal sealed partial class Almanac {
 
   public IEnumerable<RuleEntry> In(Chapter chapter) => Entries.Where(entry => entry.Chapter == chapter);
 
-  public Tribe? DataOf(TribeType tribe) => _tribes[tribe];
-  public TechTreeDefinition TreeOf(TribeType? tribe) => tribe is { } own ? _trees[own] : _table.TechTreeDefinition;
+  public Tribe? DataOf(TribeType tribe) => _data.Tribes[tribe];
+  public TechTreeDefinition TreeOf(TribeType? tribe) => tribe is { } own ? _trees[own] : _data.TechTree;
 
   /// <summary>What a technology costs to whoever owns some cities.</summary>
   public uint PriceOf(string tech, TribeType? tribe, uint cities) => new TechTree(TreeOf(tribe)).ComputeCost(tech, cities) ?? 0;
@@ -66,7 +64,7 @@ internal sealed partial class Almanac {
   /// <summary>The way to a technology, as a tribe calls it, with what it costs at the beginning.</summary>
   private Link ToTech(string tech, TribeType? tribe) {
     var known = TreeOf(tribe).Resolve(tech);
-    return new Link(IdOfTech(known), $"{PriceOf(known, tribe, 1)}✪ with one city");
+    return new Link(IdOfTech(known), $"{PriceOf(known, tribe, 1)}✪ with 1 city");
   }
 
   // Looking for something ------------------------------------------------------------------------------------------------

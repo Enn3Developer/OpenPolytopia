@@ -48,31 +48,31 @@ internal sealed class Spreads {
     Shelf Lands(string title, params Land[] types) => new(title, [.. types.Select(Almanac.IdOf)]);
     Shelf Techs(string title, IEnumerable<string> ids) => new(title, [.. ids.Select(Almanac.IdOfTech)]);
     Shelf Tribes(string title, IEnumerable<TribeType> types) => new(title, [.. types.Select(Almanac.IdOf)]);
-    Shelf Own(TribeType tribe) => Units($"Only {TechCatalog.TribeName(tribe)}", book.UnitsOf(tribe));
+    Shelf Own(TribeType tribe) => Units($"Only {TribeWords.NameOf(tribe)}", book.UnitsOf(tribe));
 
     bool IsShip(TroopType type) => book.Troops[type].Skills.HasSkill(Skill.Carry);
     Begin(book, Chapter.Units,
       ([Units("On land", book.UnitsOf(null).Where(type => !IsShip(type)))], [Units("At sea", book.UnitsOf(null).Where(IsShip)), Own(TribeType.Elyrion)]),
       ([Own(TribeType.Polaris), Own(TribeType.Aquarion)], [Own(TribeType.Cymanti)]));
     Begin(book, Chapter.Buildings,
-      ([Works("For the city", book.Works), Works("Temples", book.Temples)], [Works("Monuments", book.Wonders), Works("Only for some tribes", book.OwnWorks)]));
+      ([Works("City buildings", book.Works), Works("Temples", book.Temples)], [Works("Monuments", book.Wonders), Works("Tribe-only buildings", book.OwnWorks)]));
     Begin(book, Chapter.Land,
-      ([Lands("Land and sea", Land.Field, Land.Forest, Land.Mountain, Land.Water, Land.Ocean), Lands("What it gives", Land.Fruit, Land.Crop, Land.Animal, Land.Ore, Land.Fish, Land.Starfish, Land.Kelp)],
+      ([Lands("Land and water", Land.Field, Land.Forest, Land.Mountain, Land.Water, Land.Ocean), Lands("Resources", Land.Fruit, Land.Crop, Land.Animal, Land.Ore, Land.Fish, Land.Starfish, Land.Kelp)],
         [Lands("Places", Land.Village, Land.City, Land.Ruin, Land.Lighthouse, Land.Fog),
-         new Shelf("What covers it", [Almanac.IdOf(Land.Ice), Almanac.IdOf(Land.Flooded), Almanac.IdOf(Land.Spores), Almanac.IdOf(BuildingType.Algae), Almanac.IdOf(BuildingType.Fungi)])]));
+         new Shelf("On the map", [Almanac.IdOf(Land.Ice), Almanac.IdOf(Land.Flooded), Almanac.IdOf(Land.Spores), Almanac.IdOf(BuildingType.Algae), Almanac.IdOf(BuildingType.Fungi)])]));
 
     Shelf Branch(BranchType branch) {
       var techs = book.Branch(branch);
       IEnumerable<string> After(int slot) => Enumerable.Range(0, techs.Count).Where(next => SubTreeTech.ParentOf(next) == slot).SelectMany(next => After(next).Prepend(techs[next]));
-      return Techs(TechCatalog.TechDisplayName(techs[0]), After(0)) with { Root = Almanac.IdOfTech(techs[0]) };
+      return Techs(TechWords.NameOf(techs[0]), After(0)) with { Root = Almanac.IdOfTech(techs[0]) };
     }
-    Shelf OwnTechs(TribeType tribe) => Techs($"Only {TechCatalog.TribeName(tribe)}", book.OwnTechs(tribe).Select(own => own.Id));
+    Shelf OwnTechs(TribeType tribe) => Techs($"Only {TribeWords.NameOf(tribe)}", book.OwnTechs(tribe).Select(own => own.Id));
     Begin(book, Chapter.Tech,
       ([Branch(BranchType.Climbing), Branch(BranchType.Fishing), Branch(BranchType.Hunting)], [Branch(BranchType.Riding), Branch(BranchType.Organization)]),
       ([OwnTechs(TribeType.Elyrion), OwnTechs(TribeType.Polaris)], [OwnTechs(TribeType.Aquarion), OwnTechs(TribeType.Cymanti)]));
 
     var tribes = book.In(Chapter.Tribes).Select(entry => System.Enum.Parse<TribeType>(entry.Id.Split('/')[1])).ToLookup(tribe => book.UnitsOf(tribe).Any());
-    Begin(book, Chapter.Tribes, ([Tribes("With the units that everybody has", tribes[false])], [Tribes("With units of their own", tribes[true])]));
+    Begin(book, Chapter.Tribes, ([Tribes("Standard tribes (shared units)", tribes[false])], [Tribes("Tribes with unique units", tribes[true])]));
     for (var i = 0; i < _all.Count; i++) _places.TryAdd(_all[i].Id, i);
   }
 

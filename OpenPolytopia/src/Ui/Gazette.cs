@@ -1,7 +1,7 @@
 namespace OpenPolytopia;
 
 using System;
-using System.Collections.Generic;
+using System.Linq;
 using Common;
 using Godot;
 
@@ -9,12 +9,12 @@ using Godot;
 /// The newspaper of the table: what is new in the game, for who has already played it. It lands on the screen once for every
 /// issue, and can be read again from the settings.
 /// </summary>
-internal sealed partial class Gazette : Control {
+internal sealed partial class Gazette : Dialog {
   /// <summary>One for every release with something to tell. Whoever has read the last one doesn't get it again.</summary>
   public const int ISSUE = 5;
 
   private const float WIDTH = 940f, TILT = -0.9f;
-  private const string PAPER_NAME = "The Square Gazette", DATE_LINE = "All the news that fits on a tile", PRICE = "Price: 1 coin";
+  private const string PAPER_NAME = "The Square Gazette", DATE_LINE = "Faithful news from all four corners", PRICE = "Still 1 coin";
 
   private static readonly Color _paper = Color.FromHtml("#F3EAD4"), _fold = Color.FromHtml("#D9CBAA");
 
@@ -22,76 +22,64 @@ internal sealed partial class Gazette : Control {
   private readonly record struct Story(Func<Texture2D> Picture, string Title, string Words);
 
   private static readonly Story[] _stories = [
-    new(() => PortraitStudio.Model("table/paint_pot", TechCatalog.PaintColor(2), 45f, -28f), "Paint finally dry", "Twenty pots, thirty-two symbols and eight kinds of wood are on the workbench. Press Paint your set, and hang your own crest over your capital."),
-    new(() => PortraitStudio.Model("table/cat_head_awake", SleepingCat.ColorOf(Cat.Ginger), 45f, -8f), "Cat found on table", "It has no opinion about your strategy. The cloth below it, the drink and the plant are yours to choose now. So is the cat."),
-    new(() => PortraitStudio.Model("table/gramophone", TechCatalog.PaintColor(1), 60f, -16f), "All tribes buy instruments", "Sixteen new tunes, one for each of them, and yours is played first. Touch the gramophone to hear somebody else's."),
-    new(() => PortraitStudio.Token("door"), "Every house has its rules", "Slow mornings, full pockets, crown jewels: whoever sets the table deals six new cards. Medals are only for matches by the book."),
-    new(() => Portraits.Building(BuildingType.Windmill, TribeType.Bardur, TechCatalog.PaintColor(3), 4), "Building boom explained", "Mills, markets and temples get larger the more they have to do, behind a real scaffold. New people walk into town one by one."),
-    new(() => Portraits.Building(BuildingType.Lighthouse, TribeType.Imperius, TechCatalog.PaintColor(1)), "Lighthouse on solid ground", "All four corners have a tile of their own, and whoever finds one adds a floor in their color. At night they do what lighthouses do."),
+    new(() => PortraitStudio.Model("table/paint_pot", Palette.OfPaint(2), 45f, -28f), "Brass and paint run low", "Press Paint your set in the lobby: 20 pots, 32 symbols, and stands of wood, brass, slate, or marble. Crests hang over capitals. The wind took two."),
+    new(() => PortraitStudio.Model("table/cat_head_awake", SleepingCat.ColorOf(Cat.Ginger), 45f, -8f), "Cat ignores whole match", "Everyone may pick the table cloth, drink, plant, and cat next to the board. Three cities fell by noon. The cat did not open one eye."),
+    new(() => PortraitStudio.Model("table/gramophone", Palette.OfPaint(1), 60f, -16f), "Gramophone runs all day", "Each of the 16 tribes has a tune now, and yours plays first. Click the gramophone to change it. A dog howled in key."),
+    new(() => PortraitStudio.Token("door"), "Hosts bend the old rules", "Six house rule cards let the host change a match. They give no medals and skip the rankings. Fred won anyway and still complained."),
+    new(() => Portraits.Building(BuildingType.Windmill, TribeType.Bardur, Palette.OfPaint(3), 4), "Scaffolds rise in town", "Builders set scaffolds as mills, markets, and temples grow each level. New people walk into the city one by one. One carried a duck."),
+    new(() => Portraits.Building(BuildingType.Lighthouse, TribeType.Imperius, Palette.OfPaint(1)), "Four towers shine at night", "The four corner lighthouses now sit on their own tiles. Each finder adds a floor in their color, and they shine at night. Two owls moved away."),
   ];
 
   private static readonly string[] _classifieds = [
-    "FOR SALE: clouds, a whole map of them. Nobody could see a thing.",
-    "SIGNS PAINTED: click your city, then the pencil.",
-    "KEYS CUT: every shortcut can be on another one. See the settings.",
-    "SHIELDS: two at your side mean that you're hard to hit.",
-    "ROADS: paved, wherever goods travel to the capital.",
-    "ICE: ships can land on it, and anybody can break it. Pick one.",
-    "MILLERS: no farm, no mill. The market has a new law, too.",
-    "SPIES: nobody sees what you research any more.",
-    "BELLFLOWERS: around every hidden ruin. For Elyrion ears only.",
-    "FOUND: sixteen boxes on the workbench. Locked. Whose are they?",
-    "ALTARS OF PEACE: the five turns begin with Meditation.",
-    "STILL FOR SALE: stool, hardly used. Price is negotiable.",
+    "LOST: Clouds over unknown lands. View is better now. No reward.",
+    "LOST TOWN: Someone clicked city, then pencil. We are \"Mud\" now.",
+    "SETTINGS: Every keyboard shortcut may be changed. Otto moved Z.",
+    "WATCH: Two shields on a unit mean extra defense. Walls give most.",
+    "SHOE SHOP: Roads that reach the capital got paved. Boot sales fell.",
+    "SKATERS: Ships land units on ice; any unit breaks it. No rink.",
+    "HELP: My windmill must sit by a farm, my market by a mill or forge.",
+    "GOSSIP: Nobody sees which technologies others learn now. Dull.",
+    "RUMOR: Only Elyrion see glowing bellflowers by hidden ruins. Odd.",
+    "ODD: 16 locked boxes on the workbench. Everyone looks away fast.",
+    "MONK: Altar of Peace counts 5 quiet turns only after Meditation.",
+    "STILL FOR SALE: My oak stool, two legs and a wedge. Two coins.",
   ];
 
-  private readonly Control _stage;
   private readonly PanelContainer _sheet;
   private Tween? _landing;
 
-  public bool Shown => _stage.Visible;
-
   public Gazette() {
-    MouseFilter = MouseFilterEnum.Ignore;
     var paper = new StyleBoxFlat { BgColor = _paper, BorderColor = _fold, ShadowColor = new Color(0f, 0f, 0f, 0.42f), ShadowSize = 22, ShadowOffset = new Vector2(0f, 12f) };
     paper.SetBorderWidthAll(1);
     (paper.ContentMarginLeft, paper.ContentMarginRight, paper.ContentMarginTop, paper.ContentMarginBottom) = (30f, 30f, 20f, 20f);
 
-    var stories = new GridContainer { Columns = 3, MouseFilter = MouseFilterEnum.Ignore };
-    stories.AddThemeConstantOverride("h_separation", 22);
-    stories.AddThemeConstantOverride("v_separation", 14);
-    foreach (var story in _stories) stories.AddChild(Piece(story));
+    var stories = Ui.Grid(3, 22, 14, [.. _stories.Select(Piece)]);
     var done = Ui.Button("Fold it", "PrimaryButton", Close);
     done.CustomMinimumSize = new Vector2(150f, 46f);
     done.SizeFlagsVertical = SizeFlags.ShrinkEnd;
-    var ads = new GridContainer { Columns = 2, MouseFilter = MouseFilterEnum.Ignore };
-    ads.AddThemeConstantOverride("h_separation", 26);
-    ads.AddThemeConstantOverride("v_separation", 1);
-    foreach (var ad in _classifieds) ads.AddChild(Ui.Text(ad, "Caption").Sized(13));
+    var ads = Ui.Grid(2, 26, 1, [.. _classifieds.Select(ad => Ui.Text(ad, "Caption").Sized(13))]);
 
     _sheet = new PanelContainer { MouseFilter = MouseFilterEnum.Stop, CustomMinimumSize = new Vector2(WIDTH, 0f) };
     _sheet.AddThemeStyleboxOverride("panel", paper);
     // It turns around its middle, and nobody knows where that is before the words have found their lines.
     _sheet.Resized += () => _sheet.PivotOffset = _sheet.Size * 0.5f;
     _sheet.AddChild(Ui.Column(10, Masthead(), Line(2f), Lead(), Line(1f), stories, Line(1f), Ui.Row(16, ads.Grow(), done)));
-    _stage = Ui.Stage(_sheet, Close);
-    AddChild(_stage);
-    _stage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    Furnish(_sheet);
   }
 
-  private static Control Masthead() {
+  private static VBoxContainer Masthead() {
     var name = Ui.Text(PAPER_NAME, "Display", align: HorizontalAlignment.Center).Sized(50).Grow();
     var (issue, price) = (Ui.Text($"No. {ISSUE}", "Caption").Sized(14), Ui.Text(PRICE, "Caption", align: HorizontalAlignment.Right).Sized(14));
     foreach (var ear in (Label[])[issue, price]) ear.CustomMinimumSize = new Vector2(96f, 0f);
     return Ui.Column(-6, Ui.Row(0, issue, name, price), Ui.Text(DATE_LINE, "Caption", align: HorizontalAlignment.Center).Sized(14));
   }
 
-  private static Control Lead() {
+  private static HBoxContainer Lead() {
     var words = Ui.Column(4,
-      Ui.Text("It's all yours now", "Title").Sized(30),
-      Ui.Paragraph("For years everybody has played with somebody else's pieces. That's over: paint them, carve a crest for them, choose what they stand on and what they do when you win. Give your cities names that you can pronounce. Lay the table the way you like it, and put on your own music. The pieces have been asked for a comment, and did a somersault.").Sized(16)).Grow();
+      Ui.Text("Village takes up painting", "Title").Sized(30),
+      Ui.Paragraph("Until yesterday, every match used the same units. Now everyone insists on painting wood, carving crests, naming cities, and picking stands and victory moves like a somersault. Even the table cloth, drink, plant, music, and sleeping cat are chosen at will. The town clerk called it untidy and went home early.").Sized(16)).Grow();
     words.Alignment = BoxContainer.AlignmentMode.Center;
-    return Ui.Row(22, Print(Crests.Picture(new Kit { Shape = CrestShape.Shield, Pattern = CrestPattern.Quarters, SecondPaint = 18, Symbol = CrestSymbol.Fox, Ink = 17 }, TechCatalog.PaintColor(2)), 158f, 62f), words);
+    return Ui.Row(22, Print(Crests.Picture(new Kit { Shape = CrestShape.Shield, Pattern = CrestPattern.Quarters, SecondPaint = 18, Symbol = CrestSymbol.Fox, Ink = 17 }, Palette.OfPaint(2)), 158f, 62f), words);
   }
 
   private static Control Piece(Story story) {
@@ -127,7 +115,7 @@ internal sealed partial class Gazette : Control {
   }
 
   public void Open() {
-    _stage.Visible = true;
+    Appear();
     _landing?.Kill();
     _landing = CreateTween();
     // Thrown on the table: it comes from close to the eyes, and lies there a little crooked.
@@ -144,14 +132,12 @@ internal sealed partial class Gazette : Control {
     _sheet.RotationDegrees = Mathf.Lerp(9f, TILT, t);
   }
 
-  public void Close() {
-    _landing?.Kill();
-    _stage.Visible = false;
-  }
+  protected override void OnVanished() => _landing?.Kill();
 
-  public override void _Input(InputEvent @event) {
-    if (!Shown || @event is not InputEventKey { Pressed: true, Echo: false } key) return;
+  /// <summary>Whoever holds it in their hands does nothing else.</summary>
+  protected override bool Takes(InputEventKey key) {
+    if (key.Echo) return false;
     if (key.Keycode is Key.Escape or Key.Enter or Key.KpEnter or Key.Space) Close();
-    GetViewport().SetInputAsHandled();
+    return true;
   }
 }

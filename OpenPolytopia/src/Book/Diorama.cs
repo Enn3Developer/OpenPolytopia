@@ -10,7 +10,7 @@ using Godot;
 /// closest.
 /// </summary>
 internal sealed class Diorama {
-  private const float LAND = BoardRenderer.LAND_TOP_Y, WATER = BoardRenderer.WATER_TOP_Y, OCEAN = BoardRenderer.OCEAN_TOP_Y;
+  private const float LAND = BoardSpace.LAND_TOP_Y, WATER = BoardSpace.WATER_TOP_Y, OCEAN = BoardSpace.OCEAN_TOP_Y;
   private const float LEDGE = 0.13f, PLAZA = 0.020f, FARM = 0.030f, RAIL = 0.468f;
   private const float PIECE = 0.88f, HERO = 1.02f;
 
@@ -77,11 +77,11 @@ internal sealed class Diorama {
         return;
     }
     var biome = _biome(at);
-    var color = ((at.X + at.Y) & 1) == 0 ? TechCatalog.BiomeGroundColor(biome).Darkened(0.045f) : TechCatalog.BiomeGroundColor(biome);
+    var color = ((at.X + at.Y) & 1) == 0 ? Palette.GroundOf(biome).Darkened(0.045f) : Palette.GroundOf(biome);
     if (IsWet(at)) LayFlood(at, color);
     else Lay("terrain/land_" + "abc"[(at.X + at.Y) % 3], Top(at), at.X * 90f, tint: color, material: ground);
-    if (!IsWet(at)) LayBeaches(at, TechCatalog.BiomeShoreColor(biome), ground);
-    var file = ModelLibrary.TribeFile(biome);
+    if (!IsWet(at)) LayBeaches(at, Palette.ShoreOf(biome), ground);
+    var file = ModelFiles.OfTribe(biome);
     if (At(at) == 'm') Lay($"mountains/{file}_a", Top(at), size: 0.95f);
     var trees = At(at) switch { 'f' or 'k' => _grove, 'b' => _backGrove, 't' => _backGrove[..2], _ => [] };
     for (var i = 0; i < trees.Length; i++)
@@ -94,7 +94,7 @@ internal sealed class Diorama {
       if (IsLand(at + _around[i])) dry |= 1 << i;
       else if (IsSea(at + _around[i])) sea |= 1 << i;
     }
-    _scenery.Add(_models["terrain/water"], new Transform3D(Basis.Identity, Top(at)), BoardRenderer.Shallows(color, dry, sea), shadow: false, GD.Load<Material>("res://assets/materials/flood.tres"));
+    _scenery.Add(_models["terrain/water"], new Transform3D(Basis.Identity, Top(at)), Landscape.Shallows(color, dry, sea), shadow: false, GD.Load<Material>("res://assets/materials/flood.tres"));
   }
 
   private void LaySea(Vector2I at) {
@@ -125,7 +125,7 @@ internal sealed class Diorama {
 
   /// <summary>What stands on flooded land stands in the water, with foam around it.</summary>
   private void Stand(string model, Vector2I at, Vector3 spot, float yaw, float size, Color? tint = null) {
-    var place = Top(at) + spot - new Vector3(0f, IsWet(at) ? BoardRenderer.WADE * size : 0f, 0f);
+    var place = Top(at) + spot - new Vector3(0f, IsWet(at) ? BoardSpace.WADE * size : 0f, 0f);
     Lay(model, place, yaw, size, tint);
     if (!IsWet(at) || _models[model].Foam is not { } foam) return;
     _scenery.Add(foam, new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(yaw)).Scaled(new Vector3(size, size, size)), place), ModelBatcher.Dye(Colors.White, 0.5f), shadow: false);
@@ -134,7 +134,7 @@ internal sealed class Diorama {
   /// <summary>Puts a model on a tile.</summary>
   public Diorama Put(string model, int x, int y, float dx = 0f, float dz = 0f, float yaw = 0f, float size = 0.96f, float up = 0f, Color? tint = null) {
     var at = new Vector2I(x, y);
-    Stand(model.Replace("*", ModelLibrary.TribeFile(_biome(at)), StringComparison.Ordinal), at, new Vector3(dx, up, dz), yaw, size, tint);
+    Stand(model.Replace("*", ModelFiles.OfTribe(_biome(at)), StringComparison.Ordinal), at, new Vector3(dx, up, dz), yaw, size, tint);
     return this;
   }
 
@@ -154,12 +154,8 @@ internal sealed class Diorama {
 
   /// <summary>A building that gets larger with what there is to do, or with the years.</summary>
   public Diorama Work(BuildingType type, int x, int y, int level = 3, float dx = 0f, float dz = 0f, float up = 0f, float size = 0.96f) {
-    var model = ModelLibrary.BuildingFile(type, level);
-    Put(model, x, y, dx, dz, size: size, up: up);
-    foreach (var (name, hub) in _models[model].Sockets) {
-      if (name.StartsWith("sails", StringComparison.Ordinal))
-        Put(ModelLibrary.SailsFor(name, level), x, y, dx + (hub.Origin.X * size), dz + (hub.Origin.Z * size), 45f, size * ModelLibrary.SailSize(hub), up + (hub.Origin.Y * size));
-    }
+    Put(ModelFiles.OfBuilding(type, level), x, y, dx, dz, size: size, up: up);
+    foreach (var (sails, hub, wide) in _models.SailsOn(type, level)) Put(sails, x, y, dx + (hub.X * size), dz + (hub.Z * size), 45f, size * wide, up + (hub.Y * size));
     return this;
   }
 
@@ -167,7 +163,7 @@ internal sealed class Diorama {
   public Diorama Lighthouse(int x, int y, params Color[] finders) {
     var at = new Vector2I(x, y);
     var ground = IsSea(at) ? "terrain/lighthouse_rock" : "terrain/lighthouse_green";
-    Lay(ground, Top(at), tint: TechCatalog.BiomeGroundColor(_biome(at)));
+    Lay(ground, Top(at), tint: Palette.GroundOf(_biome(at)));
     var foot = Top(at) + _models[ground].Sockets["tower"].Origin;
     void Add(string part, Color color) {
       Lay("buildings/lighthouse_" + part, foot, tint: color);
@@ -207,7 +203,7 @@ internal sealed class Diorama {
 
   private Diorama Road(Vector2I at, bool isPaved, (int X, int Y)[] towards) {
     var (arm, hub) = IsSea(at) ? ("terrain/way_bridge", "terrain/way_bridge_hub") : ("terrain/way_arm", "terrain/way_hub");
-    var (finish, ground) = (isPaved ? "_paved" : "", TechCatalog.BiomeGroundColor(_biome(at)));
+    var (finish, ground) = (isPaved ? "_paved" : "", Palette.GroundOf(_biome(at)));
     Lay(hub + finish, Top(at), tint: ground);
     foreach (var (dx, dy) in towards) Lay((dx != 0 && dy != 0 ? arm + "_diagonal" : arm) + finish, Top(at), Mathf.RadToDeg(Mathf.Atan2(dx, dy)), tint: ground);
     return this;
@@ -253,7 +249,7 @@ internal sealed class Diorama {
 
   /// <summary>What is left of a unit that stands there, of all the health that it could have.</summary>
   public Diorama Dial(TroopType type, int x, int y, uint health, uint of, float dx = 0f, float dz = 0f) {
-    var band = BoardRenderer.MakeDial(_models, type, of, (float)health / of).Node;
+    var band = Dials.Make(_models, type, of, (float)health / of).Node;
     band.Position = Top(new Vector2I(x, y)) + new Vector3(dx, 0f, dz);
     _root.AddChild(band);
     return this;

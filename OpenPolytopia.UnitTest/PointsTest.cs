@@ -9,7 +9,6 @@ using static GameTestFixture;
 
 /// <summary>What everything is worth, and that nobody keeps the points of what they have lost.</summary>
 public class PointsTest {
-  private static readonly GameData _data = GameData.LoadEmbedded();
 
   /// <summary>
   /// Players of the original guess the tribe of the others from the score that they begin with. The one of Luxidoor in that table
@@ -39,7 +38,7 @@ public class PointsTest {
       Players = [new LobbyPlayerData { PlayerId = 1, Name = "Clara", Tribe = (uint)tribe }, new LobbyPlayerData { PlayerId = 2, Name = "Dario", Tribe = (uint)other }],
     };
     for (var seed = 1; seed <= 5; seed++) {
-      var game = (await new GameManager().CreateGameAsync(lobby, _data, seed)).Game;
+      var game = (await GameManager.LayAsync(lobby, Field.Data, seed)).Game;
       // The lighthouse in the corner can't be seen from the capital, and that's five points less.
       var seen = game[1]!.ExploredTiles.Count;
       seen.ShouldBeInRange(24, 25);
@@ -61,14 +60,14 @@ public class PointsTest {
     game.Grid.ModifyTile(place + P(0, 1), (ref Tile tile) => tile.Wonder = Wonder.EmperorsTomb);
     game.EndTurn(2);
     game.EndTurn(3);
-    for (var round = 0; round < 2; round++) NextRound(game, 3);
+    for (var round = 0; round < 2; round++) NextRound(game);
     Construction.TempleLevel(game, place + P(1, 0)).ShouldBe(2u);
     var city = game.Cities[id];
     var worth = 100 + (5 * 50) + (city.Population * 5) + (2 * 250) + (9 * 20) + 200 + 400;
 
     game.Troops.DeleteTroop(place);
     game.Troops.SpawnTroop(place, 1, 0, TroopType.Warrior);
-    game.CountPoints();
+    Points.Count(game);
     var (before, after) = (mine.Score, theirs.Score);
     after.ShouldBeGreaterThan(worth);
     game.Capture(1, place).Result.ShouldBe(GameActionResult.Ok);
@@ -82,11 +81,11 @@ public class PointsTest {
     var player = game[1]!;
     var points = player.Score;
     game.Troops.SpawnTroop(P(3, 3), 1, 0, TroopType.Knight);
-    game.CountPoints();
+    Points.Count(game);
     (player.Score - points).ShouldBe(8 * 5);
     // Nobody has ever paid for a giant, but everybody would.
     game.Troops.SpawnTroop(P(4, 4), 1, 0, TroopType.Giant);
-    game.CountPoints();
+    Points.Count(game);
     (player.Score - points).ShouldBe((8 + 10) * 5);
     foreach (var type in (TroopType[])[TroopType.Gaami, TroopType.Crab, TroopType.Centipede, TroopType.DragonEgg, TroopType.BabyDragon, TroopType.FireDragon])
       Points.StarsOf(game.Troops, type).ShouldBe(10, $"{type}");
@@ -95,7 +94,7 @@ public class PointsTest {
     player.TechTree.Research(TechIds.FISHING);
     game.Grid.ModifyTile(P(0, 4), (ref Tile tile) => (tile.Kind, tile.Building, tile.Owner) = (TileKind.Water, (int)WaterTileBuilding.Port, 1));
     game.Troops.SpawnTroop(P(0, 5), 1, 0, TroopType.Defender);
-    game.CountPoints();
+    Points.Count(game);
     points = player.Score;
     game.MoveTroop(1, P(0, 5), P(0, 4)).ShouldBe(GameActionResult.Ok);
     (game.Troops[P(0, 4)].Type, player.Score).ShouldBe((TroopType.Raft, points));
@@ -107,10 +106,6 @@ public class PointsTest {
       Points.StarsForMeeting(score).ShouldBe(stars, $"{score} points");
   }
 
-  private static void NextRound(Game game, int players) {
-    for (var player = 1; player <= players; player++) game.EndTurn(player).Result.ShouldBe(GameActionResult.Ok);
-  }
-
   /// <summary>An embassy shows the land around a capital, and a broken peace sends units home: both change what somebody has.</summary>
   [Fact]
   public void TestDiplomacyCountsRightAway() {
@@ -119,12 +114,12 @@ public class PointsTest {
     me.Stars = 50;
     LearnEverything(game, 1);
     me.MetPlayers.Add(2);
-    game.CountPoints();
+    Points.Count(game);
     var before = me.Score;
     game.PerformDiplomacyAction(1, 2, DiplomacyAction.EstablishEmbassy).ShouldBe(GameActionResult.Ok);
     var told = me.Score;
     told.ShouldBeGreaterThan(before, "They have never seen that capital");
-    game.CountPoints();
+    Points.Count(game);
     told.ShouldBe(me.Score);
   }
 }

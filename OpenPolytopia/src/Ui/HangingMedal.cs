@@ -2,7 +2,6 @@ namespace OpenPolytopia;
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Godot;
 
 /// <summary>A medal and its ribbon, as models on a stage: every piece follows what the <see cref="Dangle"/> does.</summary>

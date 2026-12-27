@@ -27,7 +27,7 @@ internal sealed partial class Rulebook : CanvasLayer {
   private RulebookWindow? _window;
   private Control? _focus;
   /// <summary>Where it was open the last time.</summary>
-  private int _place;
+  internal int Place { get; set; }
 
   /// <summary>Raised every time somebody opens it.</summary>
   public event Action? Opened;
@@ -80,8 +80,8 @@ internal sealed partial class Rulebook : CanvasLayer {
     }
     _focus = GetViewport().GuiGetFocusOwner();
     _focus?.ReleaseFocus();
-    if (subject != null) _place = Spreads.Shared.PlaceOf(subject);
-    _window = new RulebookWindow(_readers.Count > 0 ? _readers[^1].Pieces : (Settings.Instance?.Tribe ?? TribeType.Imperius, MySet.Color), _place);
+    if (subject != null) Place = Spreads.Shared.PlaceOf(subject);
+    _window = new RulebookWindow(_readers.Count > 0 ? _readers[^1].Pieces : (Settings.Instance?.Tribe ?? TribeType.Imperius, MySet.Color), Place);
     _window.Closed += Close;
     AddChild(_window);
     ComeForward();
@@ -91,7 +91,7 @@ internal sealed partial class Rulebook : CanvasLayer {
 
   public void Close() {
     if (_window is not { } window) return;
-    _place = window.Place;
+    Place = window.Place;
     _window = null;
     RemoveChild(window);
     window.QueueFree();

@@ -1,7 +1,6 @@
 using ModelForge.Kit;
 using static ModelForge.Kit.Paints;
 using static ModelForge.Kit.Shapes;
-using static ModelForge.Models.Parts;
 
 namespace ModelForge.Models;
 
@@ -78,7 +77,7 @@ public static partial class Workshops {
 
   /// <summary>Window with a cross, lit from inside.</summary>
   private static Mesh Pane(double w = .044, double h = .052, Paint? glass = null, Paint? frame = null) => Mesh.Of(
-    Block(w * 1.44, h * 1.38, .012, frame ?? Walnut, .002), Block(w, h, .019, glass ?? GlowWindow, 0), Block(w * .15, h, .023, frame ?? Walnut, 0), Block(w, h * .13, .022, frame ?? Walnut, 0));
+    Block(w * 1.44, h * 1.38, .012, frame ?? Walnut, .002), Block(w, h, .019, glass ?? GlowWindow, 0), Block(w * .15, h * 1.03, .023, frame ?? Walnut, 0), Block(w * 1.03, h * .13, .022, frame ?? Walnut, 0));
 
   private static Mesh Gate(double w, double h, Paint? wood = null, Paint? frame = null) => Mesh.Of(
     Box(w * 1.32, h * 1.11, .016, frame ?? Walnut, .003), Box(w, h, .024, wood ?? Mud.Shade, .002), Block(w * .92, .010, .028, Iron, 0).Lift(h * .28), Block(w * .92, .010, .028, Iron, 0).Lift(h * .74));

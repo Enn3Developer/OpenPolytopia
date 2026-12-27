@@ -5,7 +5,6 @@ using System.Linq;
 using System.Threading.Tasks;
 using Common;
 using Common.Gameplay;
-using Common.Network.Packets;
 using Godot;
 using Updates;
 
@@ -155,26 +154,29 @@ public partial class Settings : Node {
   }
 
   /// <summary>The rules of the last table that the player set: the next one starts from them. Only at home a match can do without a clock.</summary>
-  public CreateLobbyPacket Table {
+  public TableRules Table {
     get {
-      var rules = new CreateLobbyPacket {
-        MapType = Number("map", 0, 0, (uint)Enum.GetValues<MapType>().Length - 1), WorldSize = Number("size", 14, LobbyRules.MIN_WORLD_SIZE, LobbyRules.MAX_WORLD_SIZE), MaxPlayers = Number("seats", 4, LobbyRules.MIN_PLAYERS, 16),
-        GameMode = Number("mode", 0, 0, 2), TimerMode = Number("timer", AtHome ? 2u : 0u, 0, AtHome ? 2u : 1u), TribeDraftMode = (byte)Number("draft", 0, 0, 2), Teams = (byte)Number("teams", 0, 0, LobbyRules.MAX_TEAMS),
-        FogEnabled = _file.GetValue(TableSection, "fog", true).AsBool(), AllowSpectators = _file.GetValue(TableSection, "spectators", true).AsBool(),
-        House = Number("house", 0, 0, (uint)House.ALL),
+      var size = Number("size", 14, LobbyRules.MIN_WORLD_SIZE, LobbyRules.MAX_WORLD_SIZE);
+      var teams = (byte)Number("teams", 0, 0, LobbyRules.MAX_TEAMS);
+      var slowest = AtHome ? TurnTimerMode.None : TurnTimerMode.Daily;
+      return new TableRules {
+        Map = (MapType)Number("map", 0, 0, (uint)Enum.GetValues<MapType>().Length - 1), WorldSize = size,
+        MaxPlayers = Math.Min(Number("seats", 4, LobbyRules.MIN_PLAYERS, LobbyRules.MaxPlayersFor(LobbyRules.MAX_WORLD_SIZE)), LobbyRules.MaxPlayersFor(size)),
+        Mode = (GameMode)Number("mode", 0, 0, (uint)Enum.GetValues<GameMode>().Length - 1),
+        Timer = (TurnTimerMode)Number("timer", (uint)(AtHome ? TurnTimerMode.None : TurnTimerMode.Live), 0, (uint)slowest),
+        Draft = (TribeDraft)Number("draft", 0, 0, (uint)Enum.GetValues<TribeDraft>().Length - 1), Teams = LobbyRules.IsValidTeams(teams) ? teams : (byte)0,
+        HasFog = _file.GetValue(TableSection, "fog", true).AsBool(), AllowsSpectators = _file.GetValue(TableSection, "spectators", true).AsBool(),
+        House = (HouseRules)Number("house", 0, 0, (uint)House.ALL),
       };
-      rules.MaxPlayers = Math.Min(rules.MaxPlayers, LobbyRules.MaxPlayersFor(rules.WorldSize));
-      if (!LobbyRules.IsValidTeams(rules.Teams)) rules.Teams = 0;
-      return rules;
     }
   }
 
   /// <summary>Remembers the rules that the player has just chosen, but not the seed: the same map every time would be boring.</summary>
-  public void KeepTable(ChangeLobbyPacket rules) {
-    foreach (var (key, value) in ((string, uint)[])[("map", rules.MapType), ("size", rules.WorldSize), ("seats", rules.MaxPlayers), ("mode", rules.GameMode), ("timer", rules.TimerMode), ("draft", rules.TribeDraftMode), ("teams", rules.Teams), ("house", rules.House)])
-      _file.SetValue(TableSection, key, value);
-    _file.SetValue(TableSection, "fog", rules.FogEnabled);
-    Keep(TableSection, "spectators", rules.AllowSpectators);
+  public void KeepTable(TableRules rules) {
+    foreach (var (key, value) in ((string, uint)[])[("map", (uint)rules.Map), ("size", rules.WorldSize), ("seats", rules.MaxPlayers), ("mode", (uint)rules.Mode),
+      ("timer", (uint)rules.Timer), ("draft", (uint)rules.Draft), ("teams", rules.Teams), ("house", (uint)rules.House)]) _file.SetValue(TableSection, key, value);
+    _file.SetValue(TableSection, "fog", rules.HasFog);
+    Keep(TableSection, "spectators", rules.AllowsSpectators);
   }
 
   private uint Number(string key, uint usual, uint least, uint most) => _file.GetValue(TableSection, key, usual).AsUInt32() is var value && value >= least && value <= most ? value : usual;

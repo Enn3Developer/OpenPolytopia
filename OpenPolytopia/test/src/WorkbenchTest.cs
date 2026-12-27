@@ -3,18 +3,14 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Chickensoft.GoDotTest;
 using Common;
 using Godot;
 using Shouldly;
+using static Nodes;
 
 /// <summary>Everything that players can make theirs: the pieces, the table, the records and the keys.</summary>
 public class WorkbenchTest(Node testScene) : TestClass(testScene) {
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
-  private static IEnumerable<T> All<T>(Node root) where T : Node => root.GetChildren().SelectMany(child => (child is T found ? [found] : Enumerable.Empty<T>()).Concat(All<T>(child)));
-  private static T Field<T>(object of, string name) => (T)of.GetType().GetField(name, ANY)!.GetValue(of)!;
-
   /// <summary>Somebody else's pieces, table and keys: the ones of whoever runs the tests are back at the end.</summary>
   private static void Borrowed(Action test) {
     var (settings, sets) = (Settings.Instance!, MySet.FilePath);
@@ -45,10 +41,9 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
   private static List<Button> Drawer(WorkbenchWindow bench, string name) {
     var tab = All<Button>(bench).Single(button => button.Text == name && button.ToggleMode);
     tab.ButtonPressed = true;
-    return [.. All<Button>(Field<Control>(bench, "_drawer"))];
+    return [.. All<Button>(bench.Inside)];
   }
 
-  private static void Press(Button button) => button.EmitSignal(BaseButton.SignalName.Pressed);
   private static Button Named(IEnumerable<Button> things, string name) => things.First(thing => thing.Text == name || (thing.HasMeta("name") && thing.GetMeta("name").AsString() == name));
 
   // Pieces ----------------------------------------------------------------------------------------------------------------------
@@ -74,7 +69,7 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
     MySet.Changed += Hear;
     try {
       Press(Named(Drawer(bench, "Paint"), Paints.All[7].Name));
-      (MySet.Kit.Paint, MySet.Color, heard).ShouldBe(((byte)7, TechCatalog.PaintColor(7), 1));
+      (MySet.Kit.Paint, MySet.Color, heard).ShouldBe(((byte)7, Palette.OfPaint(7), 1));
       Press(Named(Drawer(bench, "Paint"), Paints.All[7].Name));
       heard.ShouldBe(1, "It's the same paint");
 
@@ -101,10 +96,9 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestTheDiePutsTogetherWhatCanBeLookedAt() => WithBench(bench => {
-    var throwDie = typeof(WorkbenchWindow).GetMethod("TakeAnything", ANY)!;
     var before = MySet.Kit;
     for (var i = 0; i < 60; i++) {
-      throwDie.Invoke(bench, null);
+      bench.Roll();
       var kit = MySet.Kit;
       kit.IsValid.ShouldBeTrue($"{kit}");
       kit.Paint.ShouldNotBe(before.Paint, "Something has to happen");
@@ -117,7 +111,7 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
     Settings.Instance!.Look = Settings.Instance.Look with { Cat = Cat.None };
     for (var i = 0; i < 40; i++) {
       var look = Settings.Instance.Look;
-      throwDie.Invoke(bench, null);
+      bench.Roll();
       var next = Settings.Instance.Look;
       (next.Cloth == look.Cloth, next.Weave == look.Weave, next.Cat).ShouldBe((false, false, Cat.None), "Whoever doesn't want a cat doesn't get one from a die");
     }
@@ -126,7 +120,7 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
     // It can still be rolling when somebody closes the window: then they have thought better of it.
     Drawer(bench, "Paint");
     bench.Close();
-    throwDie.Invoke(bench, null);
+    bench.Roll();
     MySet.Kit.ShouldBe(before);
   });
 
@@ -140,7 +134,7 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
     try {
       static Texture2D Crest(CrestSymbol symbol) => Crests.Picture(new Kit { Symbol = symbol, SecondPaint = 7 }, Colors.Teal);
       // Nobody waits for the studio here: it says when a picture is ready.
-      static void Develop(Texture2D print) => typeof(PortraitStudio).GetMethod("Deliver", ANY)!.Invoke(null, [print]);
+      static void Develop(Texture2D print) => PortraitStudio.Deliver((ImageTexture)print);
       var (first, second, third) = (Crest(CrestSymbol.Owl), Crest(CrestSymbol.Crab), Crest(CrestSymbol.Snail));
       PortraitStudio.Hang(frame, first);
       frame.Texture.ShouldBe(first, "There is nothing else to look at");
@@ -164,7 +158,7 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
   /// <summary>Whoever tries every paint on every crest must not end up with all of them in memory.</summary>
   [Test]
   public void TestPicturesOfWhatIsOnlyTriedOnAreNotKeptForever() => WithBench(bench => {
-    var (fittings, before) = ((List<string>)typeof(PortraitStudio).GetField("_fittings", ANY)!.GetValue(null)!, PortraitStudio.Closed);
+    var (fittings, before) = (PortraitStudio.Fittings, PortraitStudio.Closed);
     // Hundreds of pictures that nobody looks at would keep the studio busy for the next tests.
     PortraitStudio.Closed = true;
     try {
@@ -177,7 +171,7 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestTheTurntableComesToRest() => WithBench(bench => {
-    var stage = Field<SetStage>(bench, "_set");
+    var stage = (SetStage)bench.OnTheTable!;
     float Rest() {
       var time = 0f;
       for (; stage.IsProcessing() && time < 12f; time += 0.05f) stage.Advance(0.05f);
@@ -199,7 +193,7 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestNothingOnTheTurntableHappensAllAtOnce() => WithBench(bench => {
     const float frame = 1f / 60f;
-    var stage = Field<SetStage>(bench, "_set");
+    var stage = (SetStage)bench.OnTheTable!;
     void Rest() {
       for (var i = 0; stage.IsProcessing() && i < 600; i++) stage.Advance(frame);
       stage.IsProcessing().ShouldBeFalse();
@@ -298,7 +292,7 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
     Shortcuts.Assign(Shortcut.Technologies, Godot.Key.B).ShouldBeNull("Nobody had that one");
     (Shortcuts.Meant(Key(Godot.Key.B)), Shortcuts.Meant(Key(Godot.Key.T)), Shortcuts.NameOf(Shortcut.Technologies)).ShouldBe((Shortcut.Technologies, null, "B"));
     Shortcuts.Assign(Shortcut.Technologies, Godot.Key.G).ShouldBe(Shortcut.Map);
-    (Shortcuts.Of(Shortcut.Technologies), Shortcuts.Of(Shortcut.Map)).ShouldBe((Godot.Key.G, Godot.Key.B), "They have changed places");
+    (Shortcuts.Of(Shortcut.Technologies), Shortcuts.Of(Shortcut.Map)).ShouldBe((Godot.Key.G, Godot.Key.B), "Keys swapped");
     foreach (var key in (Key[])[Godot.Key.W, Godot.Key.Escape, Godot.Key.Left, Godot.Key.Shift]) {
       Shortcuts.CanBe(key).ShouldBeFalse($"{key}");
       Shortcuts.Assign(Shortcut.Picture, key);
@@ -336,8 +330,8 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
       cap.ButtonPressed = true;
       cap._Input(Key(Godot.Key.G));
       (cap.Text, All<KeyButton>(window).Count(key => key.Text == "T"), Shortcuts.Of(Shortcut.Map)).ShouldBe(("G", 1, Godot.Key.T));
-      All<Label>(window).ShouldContain(label => label.Text == "They have changed places: Map is T now");
-      Press(All<Button>(window).Single(button => button.Text == "As they were"));
+      All<Label>(window).ShouldContain(label => label.Text == "Keys swapped: Map is now T");
+      Press(All<Button>(window).Single(button => button.Text == "Reset keys"));
       cap.Text.ShouldBe("T");
     }
     finally { window.Free(); }
@@ -357,9 +351,8 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
       window.OpenRecords();
       window.Shown.ShouldBeTrue();
       var shelf = All<RecordShelf>(window).Single();
-      var cards = Field<System.Collections.IDictionary>(shelf, "_cards");
-      cards.Count.ShouldBe(Records.ALL.Count);
-      Button Card(string tune) => (Button)cards[Records.Find(tune)!]!.GetType().GetField("Item1")!.GetValue(cards[Records.Find(tune)!])!;
+      shelf.Cards.Count.ShouldBe(Records.ALL.Count);
+      Button Card(string tune) => shelf.Cards[Records.Find(tune)!].Card;
       Press(Card("firewood"));
       All<Label>(shelf).ShouldContain(label => label.Text == "Firewood");
       var tick = All<CheckBox>(shelf).Single();

@@ -50,7 +50,7 @@ public static class Yadakk {
     tune.Add(new Part("dulcimer", band.Dulcimer(4200), 4, new Seat(0.9, 1.3), -26, 0.26) { Pulse = 0.16 })
       .Pick(11, 4, "1! . 3 4 2 . 4 3 1 . 3 4 2 . 4 .", "D4 A4 D5 E5 | D4 A4 D5 E5 | D4 G4 B4 D5 | D4 A4 D5 E5 | E4 G4 B4 D5 | D4 G4 B4 D5 | E4 A4 C5 E5 | D4 A4 D5 E5")
       .Pick(19, 4, "1! . 3 4 2 . 4 3 1 . 3 4 2 3 4 3?", "D4 G4 B4 D5 | E4 G4 B4 D5 | E4 G4 C5 E5 | D4 A4 D5 E5 | D4 G4 B4 D5 | E4 G4 C5 E5 | E4 A4 C5 E5 | E4 A4 D5 E5")
-      
+
       .Pick(35, 4, "1! . 3 4 2 . 4 3 1 . 3 4 2 3 4 3?", "D4 A4 D5 E5 | D4 A4 D5 E5 | D4 G4 B4 D5 | D4 A4 D5 E5 | E4 G4 B4 D5 | D4 G4 B4 D5 | E4 A4 C5 E5 | D4 A4 D5 E5").Pick(43, 4, "1 . 3 4 2 . 4 .", "E4 G4 B4 D5 | E4 G4 B4 D5 | D4 G4 B4 D5 | D4 G4 B4 D5 | E4 A4 C5 E5 | E4 A4 C5 E5")
       .Swell((11, 0.5), (19, 0.64), (26, 0.66), (28, 0.5), (35, 0.72), (44, 0.62), (46, 0.4));
     // At night it has the fire for itself.

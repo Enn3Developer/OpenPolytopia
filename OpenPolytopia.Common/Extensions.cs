@@ -33,15 +33,3 @@ public static class UIntExtensions {
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static uint GetBits(this uint value, uint bits, int position) => (value >> position) & bits;
 }
-
-public static class IntExtensions {
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static int ClearBits(this int value, int bits, int position) => value & ~(bits << position);
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static void SetBits(this ref int value, int data, int bits, int position) =>
-    value = value.ClearBits(bits, position) | ((data & bits) << position);
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static int GetBits(this int value, int bits, int position) => (value >> position) & bits;
-}

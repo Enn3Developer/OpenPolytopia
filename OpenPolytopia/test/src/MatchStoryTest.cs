@@ -3,11 +3,9 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Chickensoft.GoDotTest;
 using Common;
 using Common.Gameplay;
-using Common.Network;
 using Common.Network.Packets;
 using Godot;
 using Shouldly;
@@ -18,18 +16,16 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
   private const uint ME = 1;
   private const uint MATE = 2;
   private const uint ENEMY = 3;
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
 
   private sealed class Table {
     public readonly Grid Grid = new(SIZE);
-    public readonly TroopManager Troops = new(SIZE);
+    public readonly TroopManager Troops = new(SIZE, GameData.Current.Troops);
     public readonly uint[] Notes = new uint[SIZE * SIZE];
     public uint CurrentPlayer = ME;
     public uint[] SensedRuins = [];
     public byte[] FogMask = [];
 
     public Table() {
-      Troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
       for (var i = 0u; i < SIZE * SIZE; i++) Grid[i] = new Tile(TileKind.Field);
     }
 
@@ -124,7 +120,7 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
     state.FrontOf(body[0]).ShouldBeNull();
 
     WithBoard(state, board => {
-      int Links() => ((System.Collections.IDictionary)typeof(BoardRenderer).GetField("_links", ANY)!.GetValue(board)!).Count;
+      int Links() => board.Centipedes.Count;
       Links().ShouldBe(3);
       var after = new Table { CurrentPlayer = MATE };
       Vector2I[] now = [new(6, 6), .. body[..3]];
@@ -210,7 +206,7 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
         GameId = 77, PlayerId = ENEMY, From = enemy, Target = hero, AttackerPosition = hero, AttackerHp = 10, DefenderKilled = true,
         Update = new GameUpdate { Tiles = [new TileUpdate { Index = table.IndexOf(hero), Tile = table.Grid[hero].Raw, Troop = state.Troops[enemy].Raw }, new TileUpdate { Index = table.IndexOf(enemy), Tile = table.Grid[enemy].Raw }] }
       });
-      news.ShouldContain(($"Clara defeated {name}, Alice's Warrior", true));
+      news.ShouldContain(($"Clara defeated {name}, your Warrior", true));
     });
   }
 
@@ -253,7 +249,7 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
     player.ShouldBe(ME);
     (route.Start, route.End).ShouldBe((new Vector2I(2, 5), new Vector2I(7, 5)));
     WithBoard(state, board => {
-      board.AnimateTrade(route, Colors.Blue);
+      board.Trade.Sail(route, Colors.Blue);
       var dashes = board.GetNode("Scenery").GetChildren().OfType<MultiMeshInstance3D>().ToList();
       dashes.ShouldNotBeEmpty();
     });
@@ -281,7 +277,7 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
     for (var y = 0; y < 3; y++) for (var x = 0; x < 3; x++) Reveal(new Vector2I(x, y));
     var state = table.State();
     WithBoard(state, board => {
-      bool IsShown(Vector2I at) => (bool)typeof(BoardRenderer).GetMethod("IsShown", ANY)!.Invoke(board, [state, at])!;
+      bool IsShown(Vector2I at) => board.Sight.IsShown(state, at);
       var trail = Enumerable.Range(1, 6).Select(i => new Vector2I(i, i)).ToList();
       var found = trail.SelectMany(at => Enumerable.Range(0, 9).Select(i => at + new Vector2I((i % 3) - 1, (i / 3) - 1))).Where(at => !state.IsTileExplored(at)).Distinct().ToList();
       new MatchStory(state, board).Tell(new CityRewardChosenPacket {
@@ -296,6 +292,34 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
       board.RenderFull(state);
       IsShown(new Vector2I(7, 7)).ShouldBeTrue();
     });
+  }
+
+  /// <summary>Water is heard when somebody swims, and not when they walk on the ice or fly over it. Whatever nobody could follow isn't heard at all.</summary>
+  [Test]
+  public void TestOnlyWhoSwimsSplashes() {
+    var players = SoundManager.Instance.ShouldNotBeNull().GetChildren().OfType<AudioStreamPlayer>().ToList();
+    var (from, to) = (new Vector2I(4, 4), new Vector2I(5, 4));
+    string? Heard(TroopType type, TroopType? becomes = null, bool isSilent = false) {
+      var table = new Table();
+      (table.Grid[from], table.Grid[to]) = (new Tile(TileKind.Water), new Tile(TileKind.Water));
+      table.Put(from, ENEMY, type);
+      var state = table.State();
+      string? heard = null;
+      WithBoard(state, board => {
+        table.Put(to, ENEMY, becomes ?? type);
+        foreach (var player in players) player.Stream = null;
+        TileUpdate Now(Vector2I at, uint troop) => new() { Index = table.IndexOf(at), Tile = table.Grid[at].Raw, Troop = troop, Overlay = (byte)TileOverlay.Ice };
+        new MatchStory(state, board) { Silent = isSilent }.Tell(new TroopMovedPacket { PlayerId = ENEMY, From = from, To = to, Update = new GameUpdate { Tiles = [Now(from, 0), Now(to, table.Troops[to].Raw)] } });
+        heard = players.Select(player => player.Stream?.ResourcePath.GetFile()).SingleOrDefault(name => name != null);
+      });
+      return heard;
+    }
+    Heard(TroopType.Warrior).ShouldNotBeNull().ShouldStartWith("move");
+    Heard(TroopType.Phychi).ShouldNotBeNull().ShouldStartWith("move");
+    Heard(TroopType.Scout).ShouldNotBeNull().ShouldStartWith("splash");
+    Heard(TroopType.Warrior, becomes: TroopType.Raft).ShouldNotBeNull().ShouldStartWith("splash", customMessage: "It has gone aboard");
+    Heard(TroopType.Raft, becomes: TroopType.Warrior).ShouldNotBeNull().ShouldStartWith("splash", customMessage: "It has come ashore");
+    Heard(TroopType.Scout, isSilent: true).ShouldBeNull();
   }
 
   [Test]
@@ -332,7 +356,7 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
         Result = GameActionResult.Ok, GameId = 77, GridSize = SIZE, StaticTerrain = new byte[SIZE * SIZE], CompressedFrames = recorder.ToArray(),
         Players = [new() { PlayerId = ME, Name = "Alice" }, new() { PlayerId = MATE, Name = "Bob" }, new() { PlayerId = ENEMY, Name = "Clara" }],
       });
-      var state = (ClientGameState)typeof(ReplayOverlay).GetField("_state", ANY)!.GetValue(replay)!;
+      var state = replay.Table!.State;
       state.IsSpectator.ShouldBeTrue();
       state.MyPlayerId.ShouldBe(0u);
       state.Turn.ShouldBe(1u);
@@ -341,12 +365,12 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
       state.Turn.ShouldBe(6u);
       state.Troops[at].Player.ShouldBe(ME);
       state.Troops[new Vector2I(2, 2)].IsValid().ShouldBeFalse();
-      Labels(replay).ShouldContain("Alice wins the match!");
+      Labels(replay).ShouldContain("Alice wins the match.");
 
       // From any moment, forwards or backwards, the board is always the right one, and what was in the air a moment ago is gone.
       var board = replay.GetNode<BoardRenderer>("ReplayTable/BoardRenderer");
-      board.SpawnBurst(at, Colors.Gold);
-      typeof(ReplayOverlay).GetMethod("Seek", ANY)!.Invoke(replay, [3]);
+      board.Effects.Burst(at, Colors.Gold);
+      replay.Seek(3);
       replay._Process(0.001);
       board.GetNode("Effects").GetChildCount().ShouldBe(0);
       state.Turn.ShouldBe(2u);
@@ -385,16 +409,15 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
           Result = GameActionResult.Ok, GameId = 77, GridSize = SIZE, StaticTerrain = new byte[SIZE * SIZE], CompressedFrames = recorder.ToArray(),
           Players = [new() { PlayerId = ME, Name = "Alice", Tribe = (uint)TribeType.AiMo, Kit = default(Kit).With(TribeType.AiMo, isSpecial) }],
         });
-        T Of<T>(string field) => (T)typeof(ReplayOverlay).GetField(field, ANY)!.GetValue(replay)!;
-        var timeline = Of<ReplayTimeline>("_timeline");
+        var (film, timeline) = (replay.Film!, replay.Timeline);
         var (told, moment, moves) = (1, 0f, new List<int>());
         for (var i = 0; i < 1000 && moves.Count < MOVES; i++) {
           replay._Process(STEP);
           foreach (var tween in TestScene.GetTree().GetProcessedTweens()) tween.CustomStep(STEP);
           timeline.Moment.ShouldBeInRange(moment - 0.0001f, moment + 0.02f, "Time never goes back, and doesn't jump");
           moment = timeline.Moment;
-          if (Of<int>("_told") == told) continue;
-          told = Of<int>("_told");
+          if (film.Told == told) continue;
+          told = film.Told;
           moves.Add(i);
         }
         moves.Count.ShouldBe(MOVES);
@@ -420,7 +443,7 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
       card.EmitSignal(Control.SignalName.MouseEntered);
       Labels(overlay).ShouldContain("Swordsman");
       Labels(overlay).ShouldContain($"{state.Troops[TroopType.Swordsman].Cost}");
-      TechCatalog.TechDescription("riding", TribeType.Imperius, state.TechTreeOf(ME).Definition, state.Buildings, state.Troops).ShouldContain($"Rider ({state.Troops[TroopType.Rider].Cost}✪)");
+      TechWords.GiftsInWords("riding", TribeType.Imperius, state.TechTreeOf(ME).Definition).ShouldContain($"Rider ({state.Troops[TroopType.Rider].Cost}✪)");
       card.EmitSignal(Control.SignalName.MouseExited);
       Labels(overlay).ShouldNotContain("Swordsman");
     }

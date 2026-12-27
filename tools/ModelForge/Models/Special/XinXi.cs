@@ -54,12 +54,12 @@ public sealed class XinXi() : Edition("xinxi") {
 
   /// <summary>
   /// Lacquer, gold and the fur of somebody who is still looking for it. It sits on a skull like everybody's, and through the mouth one sees who is
-  /// in it. <paramref name="mane"/> says how many rows of fur there are behind.
+  /// in it. <paramref name="mane"/> says how many rows of fur there are behind, and <paramref name="empty"/> that there's no skull to close it.
   /// </summary>
-  private static Mesh Mask(int mane = 3, bool jaw = true, bool beard = true, bool plain = false) {
+  private static Mesh Mask(int mane = 3, bool jaw = true, bool beard = true, bool plain = false, bool empty = false) {
     var m = Lathe(plain ? 14 : 18, Tint, .004, [.. Enumerable.Range(0, 7).Select(i => { var (s, c) = Math.SinCos((LOW + ((90 - LOW) * i / 6)) * Math.PI / 180); return new Ring(i == 6 ? 0 : SKIN * c, SKIN * s); })]);
     m.Polys.RemoveAll(p => p.Normal.Y < -.95);
-    m.Tip(-TILT).Move(_center);
+    m.Lined(p => p * (empty ? .93 : (R - .004) / SKIN), p => p.Light, empty ? _ => Tint.Shade : null).Tip(-TILT).Move(_center);
     // The lip, and the fur along it.
     m.Add(Tube([.. Enumerable.Range(0, 13).Select(i => Rim((i - 6) * 19.8, LOW - 1, SKIN - .006))], [.012, .0150, .0165, .0165, .0165, .0170, .0175, .0170, .0165, .0165, .0165, .0150, .012], Gold, plain ? 5 : 6));
     for (var i = -6; i <= 6; i++) if (Math.Abs(i) > 1) m.Add(Tuft(.040, .050, i % 2 == 0 ? Cream : Cream.Light).Aim(Rim(i * 18, LOW - 6, 1) - Rim(i * 18, 60, 1)).Move(Rim(i * 18, LOW + 2, SKIN + .006)));
@@ -80,9 +80,11 @@ public sealed class XinXi() : Edition("xinxi") {
     m.Add(Pin(Tube(Curve(2, (0, -.010, 0), (0, .044, -.004), (0, .092, .014)), [.030, .026, .019, .011, .002], Gold, 7).Smooth(false).Tip(80), 0, 104, SKIN));
     for (var i = 0; i < 7; i++) m.Add(Pin(Tuft(.034, .036, Cream).Tip(40).Move(0, 0, .024).Turn(i * 360.0 / 7).Tip(90), 0, 104, SKIN - .006));
     // Behind, everything that didn't fit in front: a mane in rows, combed with a rake.
-    for (var row = 0; row < mane; row++) for (var i = 0; i < 7; i++) {
-      var (a, e) = (180 + ((i - 3 + (row % 2 * .5) - .25) * 25), 34 - (row * 27));
-      m.Add(Pin(Fur(.074, .088, row switch { 0 => Cream, 1 => i % 2 == 0 ? Tint.Light : Gold, _ => i % 2 == 0 ? Cream.Light : Cream }).Tip(-9), a, e, SKIN + .001));
+    for (var row = 0; row < mane; row++) {
+      for (var i = 0; i < 7; i++) {
+        var (a, e) = (180 + ((i - 3 + (row % 2 * .5) - .25) * 25), 34 - (row * 27));
+        m.Add(Pin(Fur(.074, .088, row switch { 0 => Cream, 1 => i % 2 == 0 ? Tint.Light : Gold, _ => i % 2 == 0 ? Cream.Light : Cream }).Tip(-9), a, e, SKIN + .001));
+      }
     }
     if (!jaw) return m;
     m.Add(Twin(Tint, .007, (.084, -.024, .064), (.082, .000, .066), (.070, -.028, .128), (.070, -.002, .134), (.034, -.028, .160), (.034, -.002, .166)), Tube([(-.084, .000, .064), (-.072, .000, .130), (-.035, .000, .163), (.035, .000, .163), (.072, .000, .130), (.084, .000, .064)], [.0085], Gold, 6));
@@ -90,16 +92,17 @@ public sealed class XinXi() : Edition("xinxi") {
     return m;
   }
 
-  /// <summary>A strand of a mane that hangs from the origin and looks towards +Z. It has a front only: behind it there's always something.</summary>
-  private static Mesh Fur(double w, double h, Paint paint, double bevel = .0045) => Layer([(-w * .36, 0), (w * .36, 0), (w * .50, -h * .54), (0, -h), (-w * .50, -h * .54)], .013, paint, bevel);
+  /// <summary>A strand of a mane that hangs from the origin and looks towards +Z.</summary>
+  private static Mesh Fur(double w, double h, Paint paint, double bevel = .0045) => Layer([(-w * .36, 0), (w * .36, 0), (w * .50, -h * .54), (0, -h), (-w * .50, -h * .54)], .013, paint, bevel, back: true);
 
   /// <summary>The same for the end of a tail, where one sees both sides. It points up.</summary>
   private static Mesh Plume(double w, double h, Paint paint) => Plate([(-w * .30, 0), (w * .30, 0), (w * .50, h * .54), (0, h), (-w * .50, h * .54)], .014, paint, .0045);
 
   /// <summary>Who is in the front, and who has been told that the back is just as important.</summary>
   private static Mesh Dancer() {
+    // What is under the mask can stay at home. The rest of the skull can't: it's all that one sees from below.
     var face = Face(SkinFair);
-    face.Polys.RemoveAll(p => p.Center.Z < -.02);
+    face.Polys.RemoveAll(p => p.Center.Z < -.02 && (p.Center - _center).Rotate((1, 0, 0), TILT).Unit.Y > .10);
     return face.Add(Smile(), Mask());
   }
 
@@ -108,9 +111,8 @@ public sealed class XinXi() : Edition("xinxi") {
   /// <summary>The same mask pulled down: now it's a lion that looks ahead, and has just swallowed somebody. Origin in the middle of it.</summary>
   private static Mesh Lion(double k) {
     var face = Ball(R * .80, SkinFair, 12, 8);
-    face.Polys.RemoveAll(p => p.Center.Z < .01);
     foreach (var s in _sides) face.Add(Pin(Ball(.0165, Ink, 8, 5).Scale(1, 1.5, .45), s * 22, 4, R * .80).Move(-_center), Pin(Ball(.0052, Snow.Edge, 5, 3), (s * 22) + 4, 12, (R * .80) + .0070).Move(-_center), Pin(Ball(.017, Rose, 7, 4).Scale(1, .8, .22), s * 42, -12, R * .80).Move(-_center));
-    var m = Mesh.Of(Mask(0, false, plain: true).Move(-_center).Tip(30), face.Move(0, -.062, .040), Ball(R * .96, Ink.Shade, 9, 6).Scale(1, .9, .9).Move(0, -.050, -.022));
+    var m = Mesh.Of(Mask(0, false, plain: true, empty: true).Move(-_center).Tip(30), face.Move(0, -.062, .040), Ball(R * .96, Ink.Shade, 9, 6).Scale(1, .9, .9).Move(0, -.050, -.022));
     // The lower jaw, and a beard that has cost more than the rest.
     m.Add(Twin(Tint, .007, (.112, -.150, -.020), (.112, -.122, -.020), (.096, -.166, .076), (.096, -.138, .080), (.050, -.172, .118), (.050, -.144, .124)), Tube([(-.114, -.122, -.020), (-.098, -.137, .078), (-.050, -.143, .122), (.050, -.143, .122), (.098, -.137, .078), (.114, -.122, -.020)], [.0100], Gold, 6));
     for (var i = -2; i <= 2; i++) m.Add(Fur(.058, .074 - (Math.Abs(i) * .008), i % 2 == 0 ? Cream : Cream.Light).Tip(-8).Move(i * .040, -.156, .118 - (Math.Abs(i) * .012)));
@@ -159,7 +161,7 @@ public sealed class XinXi() : Edition("xinxi") {
   private static Mesh Rocket(double k = 1, bool lit = false) {
     var m = Mesh.Of(Peg(.0060, .250, Birch, 0, 5), Lathe(8, Tint, .003, (.018, .150, Gold), (.018, .162, Tint), (.018, .226, Gold), (.018, .238, Tint), (0, .286)).Smooth(false).Move(.012, 0, 0), Plate([(-.018, 0), (.018, 0), (.018, .034), (0, .052), (-.018, .034)], .006, Cream, 0), Plate([(-.018, 0), (.018, 0), (.018, .034), (0, .052), (-.018, .034)], .006, Tint, 0).Turn(90));
     m.Add(Tube([(.012, .152, 0), (.018, .134, .006), (.012, .120, .008)], [.0028], Walnut, 4));
-    if (lit) for (var i = 0; i < 4; i++) m.Add(Hull(i % 2 == 0 ? GlowFire : GlowLava, 0, (-.008, 0, 0), (.008, 0, 0), (0, 0, .007), (.004, -.040 - (i * .008), .010)).Turn(i * 90).Move(.012, .128, .008));
+    if (lit) for (var i = 0; i < 4; i++) m.Add(Hull(i % 2 == 0 ? GlowFire : GlowLava, 0, (-.008, 0, 0), (.008, 0, 0), (0, 0, .007), (.004, -.040 - (i * .008), .010)).Turn(i * 90).Move(.012, .128 - (i * .0012), .008));
     return m.Scale(k);
   }
 
@@ -185,7 +187,7 @@ public sealed class XinXi() : Edition("xinxi") {
       var panel = Mesh.Of(Box(W, H, .020, Brick, .005), Block(W * .84, H * .70, .024, Cream, .001).Lift(H * .56), Block(W * .84, H * .12, .024, Tint, .001).Lift(H * .105));
       // One landscape on three panels: mountains, more mountains, and what might be the sun.
       foreach (var back in (bool[])[false, true]) {
-        var far = Layer([(-W * .42, 0), (W * .42, 0), (W * .42, i == 0 ? .110 : .060), (W * .16, i == 0 ? .150 : .110), (-W * .14, i < 0 ? .070 : .120), (-W * .42, i > 0 ? .096 : .050)], .0015, Tint.Light, 0);
+        var far = Layer([(-W * .41, .002), (W * .41, .002), (W * .41, i == 0 ? .110 : .060), (W * .16, i == 0 ? .150 : .110), (-W * .14, i < 0 ? .070 : .120), (-W * .41, i > 0 ? .096 : .050)], .0015, Tint.Light, 0);
         var near = Layer([(-W * .42, 0), (W * .42, 0), (W * .42, i < 0 ? .080 : .036), (W * .20, i == 1 ? .076 : .030), (-W * .16, i == 0 ? .080 : .046), (-W * .42, i == 0 ? .082 : .030)], .0030, Tint, 0);
         var art = Mesh.Of(far, near);
         if (i == 1) art.Add(Layer(Circle(.017, 10), .0015, Gold, 0).Move(.012, .178, 0));
@@ -203,7 +205,7 @@ public sealed class XinXi() : Edition("xinxi") {
   /// <summary>The face of a lion on whatever needs one, looking towards +Z.</summary>
   private static Mesh Grin(double r, Paint skin) {
     var m = Dome(r, skin, 10, 3, .62).Tip(90);
-    foreach (var s in _sides) m.Add(Drop(r * .24, Snow, 8, 2, .7).Move(s * r * .36, r * .22, r * .50), Drop(r * .12, Ink, 6, 1, .8).Move(s * r * .34, r * .20, r * .66), Tuft(r * .56, r * .50, Cream).Aim((s * .9, .5, .1)).Move(s * r * .80, r * .34, r * .10));
+    foreach (var s in _sides) m.Add(Drop(r * .24, Snow, 8, 2, .7, back: true).Move(s * r * .36, r * .22, r * .50), Drop(r * .12, Ink, 6, 1, .8).Move(s * r * .34, r * .20, r * .66), Tuft(r * .56, r * .50, Cream).Aim((s * .9, .5, .1)).Move(s * r * .80, r * .34, r * .10));
     return m.Add(Ball(r * .20, Gold.Light, 7, 4).Move(0, -r * .10, r * .62), Hull(Crimson.Shade, 0, (-r * .44, -r * .40, r * .42), (r * .44, -r * .40, r * .42), (-r * .30, -r * .62, r * .34), (r * .30, -r * .62, r * .34), (0, -r * .50, r * .58)), Tuft(r * .30, r * .26, Snow).Tip(190).Move(-r * .22, -r * .36, r * .52), Tuft(r * .30, r * .26, Snow).Tip(190).Move(r * .22, -r * .36, r * .52));
   }
 
@@ -219,7 +221,7 @@ public sealed class XinXi() : Edition("xinxi") {
     }
     m.Add(Block(.090, .070, .030, Gold, .006).Move(0, .292, -.108));
     // Plates of gold on red silk, or whatever color the silk has this time.
-    for (var row = 0; row < 2; row++) for (var i = 0; i < 12; i++) m.Add(Layer([(-.030, 0), (.030, 0), (.032, -.040), (0, -.056), (-.032, -.040)], .010, i % 2 == row ? Gold : Tint.Light, .0025).Tip(-12).Move(0, .192 - (row * .044), .1120 + (row * .0095)).Turn(i * 30));
+    for (var row = 0; row < 2; row++) for (var i = 0; i < 12; i++) m.Add(Layer([(-.030, 0), (.030, 0), (.032, -.040), (0, -.056), (-.032, -.040)], .010, i % 2 == row ? Gold : Tint.Light, .0025, back: true).Tip(-12).Move(0, .192 - (row * .044), .1120 + (row * .0115)).Turn(i * 30));
     m.Add(Grin(.050, Gold).Tip(-8).Move(0, .296, .096));
     foreach (var s in _sides) m.Add(Grin(.056, Gold).Tip(-34).Turn(s * 74).Move(s * .108, .318, .008));
     m.Add(Arms(right, left, .037, Tint.Shade, .112, .314));
@@ -295,8 +297,8 @@ public sealed class XinXi() : Edition("xinxi") {
     // A mask that somebody has forgotten. It has been following you since the market.
     var m = Mesh.Of(Stand(), Somebody().Add(Mask(beard: false)).Move(-_center).Tip(6).Scale(1.14).Move(0, .212, .032));
     // The rest of the lion, lying around.
-    m.Add(Lathe(13, Tint, .008, (.176, .042, Tint.Shade), (.182, .062, Tint), (.150, .112), (.100, .150), (0, .164)).Whittle(.008, 5).Scale(1, 1, .84).Move(0, 0, -.040));
-    for (var i = 0; i < 9; i++) m.Add(Fur(.062, .060, i % 2 == 0 ? Cream : Gold).Tip(-38).Move(0, .094, .1560).Turn(180 + ((i - 4) * 27)).Scale(1, 1, .84).Move(0, 0, -.040));
+    m.Add(Lathe(13, Tint, .008, (.176, .036, Tint.Shade), (.182, .062, Tint), (.150, .112), (.100, .150), (0, .164)).Whittle(.008, 5).Scale(1, 1, .84).Move(0, 0, -.040));
+    for (var i = 0; i < 9; i++) m.Add(Fur(.062, .060, i % 2 == 0 ? Cream : Gold).Tip(-38).Move(0, .094, .1545).Turn(180 + ((i - 4) * 27)).Scale(1, 1, .84).Move(0, 0, -.040));
     return m;
   }
 
@@ -306,8 +308,8 @@ public sealed class XinXi() : Edition("xinxi") {
     const int RIBS = 7;
     for (var i = 0; i < RIBS; i++) {
       var a = (i - ((RIBS - 1) / 2.0)) * 23;
-      m.Add(Plate([(-r * .045, r * .10), (r * .045, r * .10), (r * .185, r * .78), (0, r * .84), (-r * .185, r * .78)], .010, i % 2 == 0 ? Tint : Tint.Light, 0).Move(0, 0, i % 2 * .003).Roll(-a));
-      m.Add(Plate([(-r * .05, r * .74), (r * .05, r * .74), (r * .055, r * .98), (0, r * 1.18), (-r * .055, r * .98)], .013, Steel, .003).Move(0, 0, i % 2 * .003).Roll(-a), Block(.0065, r * .80, .016, Gold, 0).Move(0, r * .40, i % 2 * .003).Roll(-a));
+      m.Add(Plate([(-r * .045, r * .10), (r * .045, r * .10), (r * .185, r * .78), (0, r * .84), (-r * .185, r * .78)], .010, i % 2 == 0 ? Tint : Tint.Light, 0).Move(0, 0, i % 2 * .0024).Roll(-a));
+      m.Add(Plate([(-r * .05, r * .74), (r * .05, r * .74), (r * .055, r * .98), (0, r * 1.18), (-r * .055, r * .98)], .013, Steel, .003).Move(0, 0, i % 2 * .0024).Roll(-a), Block(.0065, r * .80, .016, Gold, 0).Move(0, r * .40, i % 2 * .0024).Roll(-a));
     }
     return m.Add(Lathe(8, Gold, .002, (.012, -.010), (.012, .012)).Tip(90));
   }
@@ -330,7 +332,7 @@ public sealed class XinXi() : Edition("xinxi") {
       m.Add(Shoe().Scale(.94).Turn(s * 16).Move(s * .052, .042, .068));
       V3 hand = s < 0 ? (-.168, .312, .112) : (.168, .206, .112);
       m.Add(Sleeve((s * .090, .288, .012), hand, Ink, Tint, SkinFair, .031), Fan(.114).Tip(s < 0 ? 8 : 24).Roll(s < 0 ? 18 : -34).Move(hand + new V3(0, .004, .010)));
-      m.Add(Ribbon(.034, .150, Tint).Tip(18).Roll(s * -16).Move(s * .022, .196, -.094).Wind(p => Math.Clamp((.2 - p.Y) * 4, 0, 1)));
+      m.Add(Ribbon(.034, .150, Tint).Tip(18).Roll(s * -16).Move(s * .022, .196, -.084).Wind(p => Math.Clamp((.2 - p.Y) * 4, 0, 1)));
     }
     return m.Add(Veiled().Tip(-10).Move(0, .344, .024));
   }
@@ -342,13 +344,13 @@ public sealed class XinXi() : Edition("xinxi") {
       m.Add(Shoe().Scale(1.75).Turn(s * 12).Move(s * .094, .042, .150));
       // A waistcoat that was already too small last year.
       m.Add(Hull(Tint, .010, (s * .082, .290, .170), (s * .196, .290, .060), (s * .208, .290, -.080), (s * .090, .290, -.196), (s * .096, .510, .134), (s * .188, .470, .050), (s * .192, .470, -.060), (s * .070, .540, -.120), (s * .108, .560, .040), (s * .070, .575, -.040)));
-      m.Add(Grin(.074, Gold).Tip(-36).Turn(s * 70).Move(s * .164, .488, -.002));
+      m.Add(Grin(.074, Gold).Tip(-48).Turn(s * 76).Move(s * .196, .512, .000));
       m.Add(Tube([(s * .096, .560, .060), (s * .150, .480, .176), (s * .170, .400, .230)], [.0150], Walnut, 6), Tube([(s * .096, .560, .000), (s * .076, .556, -.124), (s * .044, .420, -.204), (s * .036, .246, -.192)], [.0150], Walnut, 6));
     }
     // Lion on the skin, studs around it, and a hole that nobody mentions.
     var drum = Mesh.Of(Lathe(18, Tint, .008, (.168, -.110, Gold), (.176, -.098, Tint), (.204, 0, Tint), (.176, .098, Gold), (.168, .110, Cream), (0, .114)));
     for (var i = 0; i < 16; i++) foreach (var y in _sides) drum.Add(Hull(Gold.Light, 0, (-.010, 0, 0), (.010, 0, 0), (0, .010, 0), (0, -.010, 0), (0, 0, .011)).Move(0, y * .082, .1810).Turn(i * 22.5));
-    foreach (var s in _sides) drum.Add(Torus(.030, .0075, Gold, 10, 5).Tip(90).Turn(90).Move(s * .216, -.018, 0));
+    foreach (var s in _sides) drum.Add(Torus(.030, .0075, Gold, 10, 5).Tip(90).Turn(90).Move(s * .206, -.018, 0));
     drum.Add(Layer(Star(8, .092, .060), .0030, Tint, 0).Tip(-90).Lift(.1118), Layer(Circle(.044, 12), .0050, Gold, 0).Tip(-90).Lift(.1120), Layer(Star(5, .026, .011), .0065, Cream, 0).Tip(-90).Lift(.1122));
     m.Add(drum.Tip(56).Move(0, .312, .236));
     V3 right = (-.314, .640, .150), left = (.292, .470, .276);
@@ -370,7 +372,7 @@ public sealed class XinXi() : Edition("xinxi") {
   /// <summary>Trousers with fur on them, and somebody's own shoes.</summary>
   private static Mesh Trousers(V3 hip, V3 knee, V3 foot, Paint cloth) {
     var ankle = foot + new V3(0, .034, -.006);
-    return Mesh.Of(Tube([hip, knee, ankle], [.044, .040, .031], cloth, 8), Torus(.0365, .0135, Cream, 8, 4).Aim(knee - ankle).Move(V3.Lerp(knee, ankle, .42)), Torus(.0325, .0135, Cream, 8, 4).Aim(knee - ankle).Move(V3.Lerp(knee, ankle, .82)), Shoe(false).Scale(.94).Move(foot));
+    return Mesh.Of(Tube([hip, knee, ankle - new V3(0, .008, 0)], [.044, .040, .031], cloth, 8), Torus(.0365, .0135, Cream, 8, 4).Aim(knee - ankle).Move(V3.Lerp(knee, ankle, .42)), Torus(.0325, .0135, Cream, 8, 4).Aim(knee - ankle).Move(V3.Lerp(knee, ankle, .82)), Shoe(false).Scale(.94).Move(foot));
   }
 
   private static Mesh Rider() {
@@ -385,7 +387,6 @@ public sealed class XinXi() : Edition("xinxi") {
     }
     // The back sees the front's behind, and has a few questions.
     var back = Mesh.Of(Ball(R, SkinFair, 12, 8).Move(_center), Eyes(22, 2)).Add(Bowl(Ink, 14, .008, 20, 0, 11), Torus(.1385, .0110, Tint, 11, 4).Tip(-14).Move(_center).Move(0, .044, -.012));
-    back.Polys.RemoveAll(p => p.Center.Z < -.09);
     foreach (var s in _sides) back.Add(Pin(Block(.052, .015, .018, Ink, .004).Roll(s * -20), s * 22, 17, R + .004));
     back.Add(Smile(-1));
     m.Add(back.Scale(.62).Tip(-6).Turn(180).Move(0, .190, -.212), Torus(.074, .0190, Cream, 12, 6).Whittle(.003, 5).Tip(64).Move(0, .214, -.196));
@@ -400,13 +401,13 @@ public sealed class XinXi() : Edition("xinxi") {
   private static Mesh Knight() {
     // Six legs. All of them want to go somewhere else.
     var m = LongStand(.205, .310);
-    foreach (var (i, z) in ((int, double)[])[(0, .110), (1, -.040), (2, -.190)]) foreach (var s in _sides) m.Add(Trousers((s * .050, .190, z), (s * .058, .126, z + .012 + (s * (i == 1 ? -.016 : .016))), (s * .056, .042, z - .004 + (s * (i == 1 ? -.024 : .024))), i % 2 == 0 ? Cream : Gold));
+    foreach (var (i, z) in ((int, double)[])[(0, .110), (1, -.040), (2, -.190)]) foreach (var s in _sides) m.Add(Trousers((s * .050, .186, i == 2 ? z + .010 : z), (s * .058, .126, z + .012 + (s * (i == 1 ? -.016 : .016))), (s * .056, .042, z - .004 + (s * (i == 1 ? -.024 : .024))), i % 2 == 0 ? Cream : Gold));
     V3[] path = Curve(3, (0, .130, -.300), (0, .226, -.262), (0, .290, -.180), (0, .234, -.080), (0, .250, .020), (0, .330, .096), (0, .356, .160));
     double Thick(double t) => .016 + (.066 * Math.Sin(Math.PI * Math.Min(1, (t * .66) + .12)));
     m.Add(Serpent(path, Thick, Tint, Tint.Light, Gold));
     // Scales that turn into cloth halfway down, because that's what one can buy.
     m.Add(Twin(Gold, .005, (.110, .096, -.232), (.110, .096, .094), (.106, .116, -.230), (.106, .116, .092)), Twin(Tint, .010, (.1075, .112, -.230), (.1075, .112, .092), (.092, .220, -.222), (.092, .220, .086), (.040, .254, -.214), (.040, .254, .080)));
-    foreach (var s in _sides) for (var row = 0; row < 2; row++) for (var i = 0; i < 6 - row; i++) m.Add(Layer([.. Circle(.030, 7, .5)], .006, row == 0 ? Cream : Tint.Light, 0).Tip(-8).Turn(s * 90).Move(s * (.1040 - (row * .0060)), .146 + (row * .040), -.196 + ((i + (row * .5)) * .052)));
+    foreach (var s in _sides) for (var row = 0; row < 2; row++) for (var i = 0; i < 6 - row; i++) m.Add(Layer([.. Circle(.030, 7, .5)], .006, row == 0 ? Cream : Tint.Light, 0, back: true).Tip(-8).Turn(s * 90).Move(s * (.1040 - (row * .0060)), .146 + (row * .040), -.196 + ((i + (row * .5)) * .052)));
     m.Add(Dragon(Tint, 20).Scale(.98).Tip(4).Move(0, .330, .176));
     for (var i = -1; i <= 1; i++) m.Add(Plume(.050, .096, i == 0 ? Gold : Cream).Roll(i * -34).Tip(-40).Move(i * .010, .128, -.290));
     m.Add(Twin(Gold, .006, (.066, .282, -.130), (.066, .282, .000), (.050, .312, -.130), (.050, .312, .000)), Sitting(Steel).Move(0, .302, -.060));
@@ -435,10 +436,10 @@ public sealed class XinXi() : Edition("xinxi") {
       m.Add(Tube((s * .100, .130, .100), (s * .086, .350, -.010), .018, Brick, 6), Tube((s * .100, .130, -.110), (s * .086, .350, -.010), .018, Brick, 6));
       m.Add(Plate([(-.110, 0), (.110, 0), (.096, .080), (.040, .080), (.030, .100), (-.030, .100), (-.040, .080), (-.096, .080)], .018, Tint, .006).Turn(90).Move(s * .130, .148, -.010), Grin(.034, Gold).Turn(s * 90).Move(s * .138, .204, -.010));
     }
-    foreach (var z in (double[])[-.195, .195]) m.Add(Block(.25, .040, .040, Walnut, .008).Move(0, .118, z));
+    foreach (var z in (double[])[-.195, .195]) m.Add(Block(.25, .040, .040, Walnut, .008).Move(0, .1165, z));
     m.Add(Peg(.017, .226, Walnut, .004, 8).Lift(-.113).Roll(90).Move(0, .350, -.010));
     m.Add(Tube([(0, .210, .110), (0, .350, -.010), (0, .510, -.146)], [.025, .023, .018], Birch, 8), Lathe(8, Gold, .003, (.026, -.010), (.026, .010)).Aim((0, .76, -.65)).Move(0, .430, -.078));
-    m.Add(Lathe(12, Gold, .005, (.030, 0, Gold), (.066, .026, Gold), (.076, .052, Tint), (.064, .052, Walnut.Shade), (.048, .030, Walnut.Shade), (0, .022)).Tip(-42).Move(0, .506, -.158), Cracker(.066, true).Tip(-30).Turn(20).Move(0, .580, -.198));
+    m.Add(Lathe(12, Gold, .005, (.030, 0, Gold), (.066, .026, Gold), (.076, .052, Tint), (.064, .052, Walnut.Shade), (.048, .030, Walnut.Shade), (0, .022)).Tip(-42).Move(0, .502, -.154), Cracker(.066, true).Tip(-30).Turn(20).Move(0, .570, -.190));
     // The rest of the evening's program.
     m.Add(Block(.176, .014, .380, Oak, .003).Move(0, .136, 0));
     m.Add(Box(.150, .056, .110, Walnut, .006).Move(0, .140, .108));
@@ -506,16 +507,16 @@ public sealed class XinXi() : Edition("xinxi") {
     double[] lengths = [.45, .50, .47, .51, .46, .49];
     for (var i = 0; i < 6; i++) m.Add(Bamboo(((i - 2.5) * .070, .008, -lengths[i] / 2), ((i - 2.5) * .070, .008, lengths[i] / 2), .0365, 3, i % 2 == 0 ? Birch.Shade : Birch));
     foreach (var z in (double[])[-.180, .180]) m.Add(Peg(.012, .420, Brick, .002, 7).Lift(-.210).Roll(90).Move(0, .050, z));
-    m.Add(Mast(.56).Move(0, .046, -.130), Junk(.33, .300, .050, Tint, Tint.Light, Walnut).Move(0, .252, -.112), Pennant(.12, .07).Move(.006, .604, -.130));
+    m.Add(Mast(.56).Move(0, .046, -.164), Junk(.33, .300, .050, Tint, Tint.Light, Walnut).Move(0, .252, -.146), Pennant(.12, .07).Move(.006, .604, -.164));
     // Lanterns on fishing rods. So far nothing has bitten.
     foreach (var (x, z, h, r) in ((double, double, double, double)[])[(-.190, .180, .330, .046), (.190, .180, .290, .042), (.190, -.150, .250, .036)]) {
       var s = Math.Sign(x);
       V3[] rod = Curve(3, (x, .040, z), (x + (s * .006), h * .70, z + .006), (x + (s * .012), h, z + .024), (x + (s * .016), h + .006, z + .052));
       m.Add(Tube(rod, [.0105, .0100, .0095, .0090, .0085, .0080, .0075, .0070, .0065, .0060], Walnut, 6), Lantern(r, r < .04 ? Cream : Tint).Move(rod[^1]));
     }
-    V3 right = (-.156, .214, .092), at = (0, .062, .060);
+    V3 right = (-.156, .214, .092), at = (0, .062, .072);
     m.Add(Mate(right, _steer, .74).Move(at), Bamboo(at + (right * .74) + new V3(.050, -.200, .030), at + (right * .74) + new V3(-.060, .240, -.036), .0100, 4));
-    return m.Add(Cracker(.030, false).Move(.100, .076, -.030), Cracker(.024, false).Tip(80).Turn(40).Move(.112, .068, .040), Lathe(10, Birch, .003, (.040, 0, Birch), (.041, .008, Straw), (.041, .034, Birch), (.039, .044, Straw), (.020, .056), (0, .058)).Move(-.110, .046, -.060));
+    return m.Add(Cracker(.030, false).Move(.100, .069, -.030), Cracker(.024, false).Tip(80).Turn(40).Move(.112, .068, .040), Lathe(10, Birch, .003, (.040, 0, Birch), (.041, .008, Straw), (.041, .034, Birch), (.039, .044, Straw), (.020, .056), (0, .058)).Move(-.110, .046, -.060));
   }
 
   private const double RISE = 13;
@@ -525,7 +526,7 @@ public sealed class XinXi() : Edition("xinxi") {
     // The lantern wants to go up, the boat wants to go home. Together they are twice as fast.
     var m = Units.Boat(.58, .114, .092, Walnut, Tint, .11, .07);
     m.Add(Mate(Mirrored(_steer), _steer, .62).Move(0, .092, .020));
-    m.Add(Peg(.0145, .500, Walnut, 0, 8).Move(0, .080, -.120), Mesh.Of(Plate([(.016, .010), (.250, .046), (.196, .200), (.016, .360)], .016, Tint, .005)).Turn(64).Move(0, .150, -.120).Wind(_ => .18), Tube((0, .162, -.120), (.120, .200, -.350), .0085, Walnut, 6));
+    m.Add(Peg(.0145, .500, Walnut, 0, 8).Move(0, .080, -.120), Mesh.Of(Plate([(.016, .010), (.250, .046), (.196, .200), (.016, .360)], .016, Tint, .005)).Turn(64).Move(0, .150, -.120).Wind(_ => .18), Tube((0, .162, -.120), (.1137, .200, -.3531), .0105, Walnut, 6));
     foreach (var (y, l) in ((double, double)[])[(.090, .216), (.170, .186), (.250, .110)]) m.Add(Tube((0, .150 + y, -.120), new V3(0, 0, 0) + new V3(Math.Sin(64 * Math.PI / 180) * 0, 0, 0) + new V3(l * Math.Cos(64 * Math.PI / 180), .150 + y + .012, -.120 - (l * Math.Sin(64 * Math.PI / 180))), .0105, Walnut, 5));
     m = m.Map(Raised);
     // Rice paper over bamboo. The mast is only there for the insurance.
@@ -543,10 +544,10 @@ public sealed class XinXi() : Edition("xinxi") {
     m.Add(Serpent(Curve(4, (0, .110, -.250), (0, .210, -.330), (0, .320, -.330), (0, .370, -.270)), t => .040 * (1 - (t * .85)), Tint, Tint.Light, Gold, 2), Plume(.060, .100, Gold).Tip(36).Move(0, .362, -.274), Plume(.046, .080, Cream).Tip(10).Move(0, .362, -.278));
     // Scales, as far as the paint went.
     foreach (var s in _sides) {
-      for (var i = 0; i < 6; i++) { var z = -.220 + (i * .076); m.Add(Layer([.. Circle(.028, 7)], .006, i % 2 == 0 ? Gold : Tint.Light, .002).Turn(s * 90).Move(s * (.1165 - (.030 * Math.Pow((z + .04) / .32, 2))), .064, z)); }
+      for (var i = 0; i < 6; i++) { var z = -.220 + (i * .076); var w = .118 * (z > 0 ? Math.Pow(1 - Math.Pow(z / .32, 2.3), .72) : 1 - (.42 * Math.Pow(-z / .32, 2.6))); m.Add(Layer([.. Circle(.028, 7)], .006, i % 2 == 0 ? Gold : Tint.Light, .002, back: true).Turn(s * 90).Move(s * w * .945, .064, z)); }
       for (var i = 0; i < 4; i++) { var z = -.190 + (i * .082); m.Add(Tube((s * .088, .150, z + .016), (s * .204, -.004, z - .014), .0070, Birch, 5), Plate([(-.010, 0), (.010, 0), (.020, -.026), (.016, -.066), (-.016, -.066), (-.020, -.026)], .010, i % 2 == 0 ? Tint : Birch, 0).Turn(s * 90).Roll(s * 37).Move(s * .204, -.002, z - .014)); }
     }
-    m.Add(Mast(.52, .018).Move(0, .09, -.130), Junk(.36, .290, .062, Tint, Cream, Walnut).Move(0, .290, -.110), Pennant(.17, .08).Move(.006, .624, -.130));
+    m.Add(Mast(.52, .018).Move(0, .09, -.206), Junk(.36, .290, .050, Tint, Cream, Walnut).Move(0, .290, -.186), Pennant(.17, .08).Move(.006, .624, -.206));
     // The drummer is the only one who faces the enemy. It keeps him in time.
     V3 right = (-.140, .286, .126), left = (.124, .222, .148), at = (0, .114, .020);
     m.Add(Mate(right, left, .62).Move(at), Lathe(12, Tint, .003, (.046, 0, Gold), (.054, .030, Tint), (.048, .058, Gold), (.044, .062, Cream), (0, .064)).Move(0, .100, .128));
@@ -561,10 +562,10 @@ public sealed class XinXi() : Edition("xinxi") {
     m.Add(Lathe(12, Tint, .006, (.060, -.05, Gold), (.074, 0, Gold), (.070, .020, Tint), (.066, .110, Gold), (.069, .128, Tint), (.072, .186, Gold), (.082, .200, Gold), (.082, .222, Ink), (.060, .220, Ink), (.058, .150, Ink)).Tip(38).Move(0, .182, .066));
     m.Add(Grin(.060, Gold).Tip(4).Move(0, .200, .148), Rocket(1.0).Scale(2.05, 1.20, 2.05).Move(-.024, -.090, 0).Tip(38).Move(0, .322, .176));
     foreach (var s in _sides) m.Add(Hull(Brick, .007, (s * .064, .142, .026), (s * .064, .142, .141), (s * .090, .142, .026), (s * .090, .142, .141), (s * .064, .236, .066), (s * .090, .236, .066), (s * .064, .236, .101), (s * .090, .236, .101)));
-    foreach (var (x, y, z, a) in ((double, double, double, double)[])[(-.108, .154, .006, 0), (-.052, .154, -.024, 60), (-.092, .154, -.062, 140), (-.082, .204, -.026, 30)]) m.Add(Cracker(.028, false).Turn(a).Move(x, y, z));
-    m.Add(Mast(.54, .017).Move(0, .11, -.225), Junk(.33, .270, .056, Tint, Tint.Light, Walnut).Move(0, .322, -.206), Pennant(.15, .075).Move(.006, .650, -.225));
+    foreach (var (x, y, z, a) in ((double, double, double, double)[])[(-.103, .152, .004, 0), (-.052, .154, -.024, 60), (-.092, .154, -.062, 140), (-.082, .204, -.026, 30)]) m.Add(Cracker(.028, false).Turn(a).Move(x, y, z));
+    m.Add(Mast(.54, .017).Move(0, .11, -.285), Junk(.33, .270, .038, Tint, Tint.Light, Walnut).Move(0, .322, -.267), Pennant(.15, .075).Move(.006, .650, -.285));
     // As far away as the stick is long.
-    V3 right = (-.150, .250, .100), at = (.074, .128, -.100);
+    V3 right = (-.150, .250, .100), at = (.074, .128, -.070);
     m.Add(Mate(right, _steer, .64).Move(at));
     V3 hand = at + (right * .64), way = (new V3(-.004, .244, .038) - hand).Unit;
     return m.Add(Tube(hand - (way * .060), hand + (way * .080), .0058, Birch, 5), Hull(GlowFire, 0, (-.009, 0, 0), (.009, 0, 0), (0, 0, .009), (0, 0, -.009), (.002, .026, 0)).Move(hand + (way * .078)));
@@ -589,16 +590,20 @@ public sealed class XinXi() : Edition("xinxi") {
     var m = Units.Boat(.80, .206, .160, Tint.Shade, Tint, .08, .10);
     m.Add(Serpent(Curve(4, (0, .080, .240), (0, .190, .326), (0, .330, .314), (0, .400, .366)), t => .094 - (t * .026), Tint, Tint.Light, Gold, 2), Dragon(Tint, 24).Scale(1.14).Tip(16).Move(0, .386, .360));
     m.Add(Serpent(Curve(4, (0, .150, -.330), (0, .250, -.440), (0, .390, -.440), (0, .450, -.360)), t => .066 * (1 - (t * .85)), Tint, Tint.Light, Gold, 2), Plume(.080, .130, Gold).Tip(36).Move(0, .440, -.340), Plume(.060, .100, Cream).Tip(6).Move(0, .438, -.348));
-    foreach (var s in _sides) for (var row = 0; row < 2; row++) for (var i = 0; i < 7 - row; i++) {
-      var z = -.300 + ((i + (row * .5)) * .086);
-      var w = .206 * (z > 0 ? Math.Pow(Math.Max(0, 1 - Math.Pow(z / .40, 2.3)), .72) : 1 - (.42 * Math.Pow(-z / .40, 2.6)));
-      m.Add(Layer([.. Circle(.036, 7)], .007, (i + row) % 2 == 0 ? Gold : Tint.Light, .002).Tip(row == 0 ? 10 : 2).Turn(s * (90 - (z > .1 ? (z - .1) * 160 : 0))).Move(s * (w - (row == 0 ? .012 : .002)), row == 0 ? .038 : .094, z));
+    foreach (var s in _sides) {
+      for (var row = 0; row < 2; row++) {
+        for (var i = 0; i < 7 - row; i++) {
+          var z = -.300 + ((i + (row * .5)) * .086);
+          var w = .206 * (z > 0 ? Math.Pow(Math.Max(0, 1 - Math.Pow(z / .40, 2.3)), .72) : 1 - (.42 * Math.Pow(-z / .40, 2.6)));
+          m.Add(Layer([.. Circle(.036, 7)], .007, (i + row) % 2 == 0 ? Gold : Tint.Light, .002, back: true).Tip(row == 0 ? 10 : 2).Turn(s * (90 - (z > .1 ? (z - .1) * 160 : 0))).Move(s * (w - (row == 0 ? .012 : .002)), row == 0 ? .038 : .094, z));
+        }
+      }
     }
-    m.Add(Floor(.146, .104, .056, 1.40).Move(0, .166, -.080), Floor(.106, .074, .046, 1.44).Move(0, .316, -.080), Lathe(8, Brick, .003, (.076, .418), (.078, .438, Walnut)).Smooth(false).Move(0, 0, -.080));
-    for (var i = 0; i < 8; i++) m.Add(Block(.0085, .030, .0085, Gold, 0).Move(0, .450, .0700).Turn((i + .5) * 45).Move(0, 0, -.080));
-    m.Add(Torus(.0700, .0050, Gold, 8, 4).Move(0, .466, -.080), Mate(Mirrored(_steer), _steer, .80).Move(0, .384, -.080));
+    m.Add(Floor(.146, .104, .056, 1.40).Move(0, .166, -.060), Floor(.106, .074, .046, 1.44).Move(0, .316, -.060), Lathe(8, Brick, .003, (.076, .418), (.078, .438, Walnut)).Smooth(false).Move(0, 0, -.060));
+    for (var i = 0; i < 8; i++) m.Add(Block(.0085, .030, .0085, Gold, 0).Move(0, .450, .0700).Turn((i + .5) * 45).Move(0, 0, -.060));
+    m.Add(Torus(.0700, .0050, Gold, 8, 4).Move(0, .466, -.060), Mate(Mirrored(_steer), _steer, .80).Move(0, .384, -.060));
     foreach (var s in _sides) m.Add(Lantern(.034).Move(s * .196, .286, .000), Lantern(.028, Cream).Move(s * .146, .400, -.018), Tube((s * .196, .290, .000), (s * .184, .286, -.020), .004, Walnut, 4));
-    m.Add(Mast(.50, .022).Move(0, .16, -.268), Junk(.42, .280, .070, Tint, Tint.Light, Walnut).Move(0, .372, -.244), Pennant(.18, .09).Move(.006, .676, -.268));
+    m.Add(Mast(.50, .022).Move(0, .16, -.316), Junk(.42, .280, .070, Tint, Tint.Light, Walnut).Move(0, .372, -.292), Pennant(.18, .09).Move(.006, .676, -.316));
     m.Add(Mast(.26, .014).Move(0, .18, .170), Junk(.22, .150, .036, Cream, Cream.Light, Walnut).Move(0, .270, .182), Pennant(.12, .06).Move(.006, .444, .170));
     return m;
   }
@@ -607,7 +612,7 @@ public sealed class XinXi() : Edition("xinxi") {
     // Dinner had to be postponed.
     var m = Lathe(16, Iron, .004, (.050, -.050, Iron.Shade), (.110, -.026, Iron), (.158, .022), (.178, .062, Iron.Light), (.176, .072), (.166, .068, Ink), (.140, .024, Ink), (0, -.004));
     foreach (var s in _sides) m.Add(Tube(Curve(3, (s * .170, .058, -.030), (s * .212, .072, -.024), (s * .212, .072, .024), (s * .170, .058, .030)), [.0085], Walnut, 6));
-    m.Add(Lathe(14, Tint, .004, (.182, .052, Tint), (.184, .062, Tint.Light), (.180, .072)).Open());
+    m.Add(Lathe(14, Tint, 0, (.166, .050, Tint), (.183, .054, Tint), (.184, .064, Tint.Light), (.1770, .0725), (.1700, .0690)).Open().Smooth(false));
     m.Add(Somebody().Add(Mask(3, false)).Move(-_center).Tip(4).Scale(.94).Move(0, .158, .000));
     foreach (var s in _sides) {
       V3 hand = (s * .180, .148, .088);
@@ -621,17 +626,17 @@ public sealed class XinXi() : Edition("xinxi") {
   private static Mesh Pirate() {
     // When the lanterns burn green, it's too late to blow them out.
     var m = Units.Boat(.60, .124, .100, Ink, Tint, .06, .12);
-    m.Add(Serpent(Curve(3, (0, .070, .190), (0, .150, .256), (0, .236, .262), (0, .280, .306)), t => .058 - (t * .014), Ink, Ink.Light, Tint, 2), Dragon(Ink.Light, 24, Tint).Scale(.74).Tip(12).Move(0, .270, .300));
+    m.Add(Serpent(Curve(3, (0, .070, .196), (0, .150, .264), (0, .236, .266), (0, .280, .306)), t => .058 - (t * .014), Ink, Ink.Light, Tint, 2), Dragon(Ink.Light, 24, Tint).Scale(.74).Tip(12).Move(0, .270, .300));
     m.Add(Serpent(Curve(4, (0, .110, -.240), (0, .210, -.320), (0, .320, -.320), (0, .370, -.260)), t => .038 * (1 - (t * .85)), Ink, Ink.Light, Tint, 3));
-    m.Add(Mast(.58, .017).Move(0, .09, -.110), Junk(.37, .330, .070, Ink, Ink.Light, Walnut).Move(0, .282, -.090), Pennant(.17, .085).Move(.006, .682, -.110));
+    m.Add(Mast(.58, .017).Move(0, .09, -.110), Junk(.37, .330, .070, Ink, Ink.Light, Walnut).Move(0, .282, -.098), Pennant(.17, .085).Move(.006, .682, -.110));
     // An eye that has seen every harbor from the outside.
     var eye = Mesh.Of(Plate([(-.092, .000), (-.050, .034), (0, .046), (.050, .034), (.092, .000), (.050, -.034), (0, -.046), (-.050, -.034)], .012, Tint, .004), Plate(Circle(.032, 10), .016, Ink, 0), Plate([(-.007, 0), (0, .030), (.007, 0), (0, -.030)], .020, Tint.Light, 0));
-    for (var i = -2; i <= 2; i++) eye.Add(Hull(Tint, 0, (-.007, .050, 0), (.007, .050, 0), (0, .050, .006), (0, .078 - (Math.Abs(i) * .004), 0)).Roll(i * -24));
-    m.Add(eye.Tip(-3).Move(0, .494, -.018));
+    for (var i = -2; i <= 2; i++) eye.Add(Hull(Tint, 0, (-.007, .045, 0), (.007, .045, 0), (0, .045, .006), (0, .078 - (Math.Abs(i) * .004), 0)).Roll(i * -24));
+    m.Add(eye.Move(0, .212, .001).OnSail(.37, .330, .070, .80).Move(0, .282, -.098));
     foreach (var s in _sides) m.Add(Tube(Curve(2, (s * .104, .110, .060), (s * .142, .230, .066), (s * .176, .262, .070)), [.0100, .0090, .0085, .0075, .0065], Walnut, 5), Lantern(.036, Ink.Light, GlowSpirit).Move(s * .176, .262, .070));
     V3 right = (-.170, .196, .108);
     var captain = Mesh.Of(Lathe(12, Ink, .006, (.110, 0, Ink), (.104, .130, Tint), (.106, .154, Ink), (.104, .250), (.080, .316), (.048, .346)), Arms(right, Mirrored(right) with { Y = .180 }, .033, Ink, .092, .286), Dao(.25).Tip(-6).Roll(24).Move(right));
-    return m.Add(captain.Add(Veiled().Tip(-10).Move(0, .340, 0)).Scale(.60).Move(0, .094, .060));
+    return m.Add(captain.Add(Veiled().Tip(-10).Move(0, .340, 0)).Scale(.60).Move(0, .094, .090));
   }
 
   // At home ------------------------------------------------------------------------------------------------------------------------------------------------
@@ -651,7 +656,7 @@ public sealed class XinXi() : Edition("xinxi") {
       var (sin, cos) = Math.SinCos((i + .5) * Math.PI / 4);
       if (i is 0 or 1 or 7 or 2) m.Add((i is 0 or 1 ? Crackers(6) : Lantern(.022)).Move(sin * .200, .176, cos * .200), (i is 0 or 1 ? Lantern(.018) : Crackers(3)).Move(sin * .150, .306, cos * .150));
     }
-    var gate = Mask(0, false, plain: true).Move(-_center).Tip(34).Scale(.62);
+    var gate = Mask(0, false, plain: true, empty: true).Move(-_center).Tip(34).Scale(.62);
     gate.Add(Twin(Mud.Shade, 0, (.062, -.112, .064), (.058, -.010, .070), (.062, -.112, .020), (.058, -.010, .020)), Twin(GlowWindow, 0, (.048, -.106, .068), (.044, -.020, .074), (.048, -.106, .030), (.044, -.020, .030)), Twin(Tint, .004, (.076, -.116, .040), (.076, -.104, .040), (.060, -.116, .112), (.060, -.106, .114), (.030, -.116, .128), (.030, -.106, .130)), Tube([(-.076, -.104, .040), (-.060, -.104, .114), (-.030, -.104, .130), (.030, -.104, .130), (.060, -.104, .114), (.076, -.104, .040)], [.0060], Gold, 5));
     foreach (var s in _sides) gate.Add(Tuft(.030, .040, Cream).Tip(170).Move(s * .072, -.022, .068), Tuft(.028, .036, Cream.Light).Tip(170).Move(s * .076, -.056, .060));
     m.Add(gate.Move(0, .150, .118).Turn(45));

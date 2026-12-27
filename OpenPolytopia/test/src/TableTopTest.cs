@@ -7,6 +7,7 @@ using Chickensoft.GoDotTest;
 using Common;
 using Godot;
 using Shouldly;
+using static Nodes;
 
 /// <summary>What is on the table around the board: where it is, on which days, and what it does when somebody touches it.</summary>
 public class TableTopTest(Node testScene) : TestClass(testScene) {
@@ -112,8 +113,8 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
           foreach (var thing in things) {
             foreach (var corner in Corners(thing)) {
               // What each of its corners hides from the player.
-              var hidden = corner + (view * ((corner.Y - BoardRenderer.LAND_TOP_Y) / -view.Y));
-              if (corner.Y > BoardRenderer.LAND_TOP_Y && hidden.X > low && hidden.X < high && hidden.Z > low && hidden.Z < high) Complain($"{thing.Name} hides the board, {name}", size);
+              var hidden = corner + (view * ((corner.Y - BoardSpace.LAND_TOP_Y) / -view.Y));
+              if (corner.Y > BoardSpace.LAND_TOP_Y && hidden.X > low && hidden.X < high && hidden.Z > low && hidden.Z < high) Complain($"{thing.Name} hides the board, {name}", size);
               if (corner.X > low - 0.34f && corner.X < high + 0.34f && corner.Z > low - 0.34f && corner.Z < high + 0.34f) Complain($"{thing.Name} is in the tray, {name}", size);
             }
           }
@@ -180,7 +181,9 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
           for (var touch = 0; touch < 2; touch++) {
             thing.Poke();
             (thing.IsMoving, thing.IsProcessing()).ShouldBe((true, true), $"{thing.Name} doesn't move, {name}");
-            Rest(thing).ShouldBeInRange(0.1f, 7f, $"{thing.Name}, {name}");
+            var isSomewhere = true;
+            Rest(thing, () => isSomewhere &= All<Node3D>(thing).TrueForAll(part => part.Transform.IsFinite())).ShouldBeInRange(0.1f, 7f, $"{thing.Name}, {name}");
+            isSomewhere.ShouldBeTrue($"{thing.Name} has got lost, {name}");
             (thing.IsMoving, thing.IsProcessing()).ShouldBe((false, false), $"{thing.Name} never stops, {name}");
           }
         }
@@ -374,8 +377,10 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
           // What lies in front of it is touched instead.
           if (found != thing) Footprint(found).Average(p => p.X + p.Y).ShouldBeGreaterThan(Footprint(thing).Average(p => p.X + p.Y), $"{found.Name} is behind {thing.Name}, {name}");
         }
-        for (var x = 0; x < 16; x++) for (var y = 0; y < 16; y++)
-          table.ThingAt(new Vector3(x, BoardRenderer.LAND_TOP_Y, y) - (way * 40f), way).ShouldBeNull($"The board belongs to the match: ({x}, {y}), {name}");
+        for (var x = 0; x < 16; x++) {
+          for (var y = 0; y < 16; y++)
+            table.ThingAt(new Vector3(x, BoardSpace.LAND_TOP_Y, y) - (way * 40f), way).ShouldBeNull($"The board belongs to the match: ({x}, {y}), {name}");
+        }
       });
     }
   }
@@ -389,18 +394,18 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
     try {
       root.AddChild(board);
       root.AddChild(camera);
-      camera.ConfigureBounds(11, BoardRenderer.TILE_SIZE);
+      camera.ConfigureBounds(11);
       camera.FocusOnTile(new Vector2I(10, 5), instant: true);
       board.Things.Lay(11);
       var coin = The<Coin>(board.Things);
       Vector2 On(Vector3 place) => camera.Camera.UnprojectPosition(place);
       void Press(Vector2 at, bool down) => camera._UnhandledInput(new InputEventMouseButton { Position = at, ButtonIndex = MouseButton.Left, Pressed = down });
-      bool IsHand() => (bool)typeof(IsometricCamera).GetField("_isHand", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(camera)!;
+      bool IsHand() => camera.IsHand;
       var spot = On(coin.GlobalTransform * coin.Body.GetCenter());
 
       camera._UnhandledInput(new InputEventMouseMotion { Position = spot });
       IsHand().ShouldBeTrue("The pointer says what can be touched");
-      camera._UnhandledInput(new InputEventMouseMotion { Position = On(new Vector3(5f, BoardRenderer.LAND_TOP_Y, 5f)) });
+      camera._UnhandledInput(new InputEventMouseMotion { Position = On(new Vector3(5f, BoardSpace.LAND_TOP_Y, 5f)) });
       IsHand().ShouldBeFalse();
 
       Press(spot, down: true);
@@ -477,6 +482,30 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
     table.Shake(cat.GlobalPosition + new Vector3(0.5f, 0f, 0f), 1f);
     Wait(0.4f);
     awake.Visible.ShouldBeTrue("That was loud");
+  });
+
+  /// <summary>
+  /// Whoever has a look at the table for half a second has to see a cat, and not a cushion with stripes. The outline does that: from where the player
+  /// sits, the head and the ears stand out over the back, and even more so when it looks up.
+  /// </summary>
+  [Test]
+  public void TestTheCatIsNoCushion() => WithTable(_anyDay, 11, (table, _) => {
+    var cat = The<SleepingCat>(table);
+    var (whole, eye) = (cat.GetChild(0), IsometricCamera.View);
+    List<Vector2> Seen(int part) => [
+      .. from mesh in whole.GetChild(part).GetChildren().OfType<MeshInstance3D>() from corner in mesh.Mesh.GetFaces()
+        let place = mesh.GlobalTransform * corner select new Vector2(eye.X.Dot(place), eye.Y.Dot(place)),
+    ];
+    var back = Geometry2D.ConvexHull([.. Seen(0)]);
+    float ShareOutside(int part) {
+      var corners = Seen(part);
+      return corners.Count(corner => !Geometry2D.IsPointInPolygon(corner, back)) / (float)corners.Count;
+    }
+    var asleep = ShareOutside(1);
+    asleep.ShouldBeGreaterThan(0.1f, "One can't tell the head from the back");
+    cat.Poke();
+    for (var i = 0; i < 30; i++) cat.Advance(FRAME);
+    ShareOutside(2).ShouldBeGreaterThan(asleep, "It looks up");
   });
 
   [Test]

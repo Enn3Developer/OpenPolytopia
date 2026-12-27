@@ -36,7 +36,7 @@ public static class Delivery {
       m.Add(Tube([.. Curve(5, (0, .06, 0), (.18, .07, .02), (.36, .02, -.03), (.52, .026, .02)).Select(p => p * length)], [STRING * .9], _string.Shade, 6).Turn(turn).Move(-.16, HIGH + .03, .34));
     // What it cost to send it.
     m.Add(Stamp(Teal, Gold).Roll(-4).Move(.90, HIGH - .33, DEEP / 2 + .004), Stamp(Crimson, Cream).Roll(6).Move(.56, HIGH - .30, DEEP / 2 + .002));
-    foreach (var r in (double[])[.150, .108]) m.Add(Torus(r, .010, Ink, 18, 4).Tip(90).Move(.73, HIGH - .43, DEEP / 2 + .030));
+    foreach (var r in (double[])[.150, .108]) m.Add(Torus(r, .010, Ink, 18, 4).Tip(90).Move(.73, HIGH - .43, DEEP / 2 + .022));
     return m;
   }
 

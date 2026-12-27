@@ -68,7 +68,7 @@ public static class Monuments {
     // Olive garland lying on the edge.
     for (var i = 2; i <= 16; i++) {
       m.Add(OliveLeaf(.029, i % 2 == 0 ? Leaf : Moss).Tip(90).Turn(i % 2 == 0 ? 62 : 118).Move(0, .346, .156).Turn(i * 20));
-      if (i % 3 == 0) m.Add(Ball(.013, Plum, 7, 5).Move(0, .352, .176).Turn((i * 20) + 10));
+      if (i % 3 == 0) m.Add(Ball(.013, Plum, 7, 5).Move(0, .352, .170).Turn((i * 20) + 10));
     }
     m.Add(Dove().Turn(-36).Move(0, .351, -.012));
     foreach (var s in (int[])[-1, 1]) {
@@ -143,7 +143,7 @@ public static class Monuments {
     m.Add(Box(.320, .088, .150, Slate.Light, .012).Move(0, FLOOR + .330, -.020), Hull(Slate.Light, .008, (-.150, FLOOR + .335, -.080), (-.150, FLOOR + .335, .040), (-.150, FLOOR + .250, -.080), (-.150, FLOOR + .250, .040), (-.080, FLOOR + .335, -.080), (-.080, FLOOR + .335, .040)), Hull(Slate.Light, .008, (.150, FLOOR + .335, -.080), (.150, FLOOR + .335, .040), (.150, FLOOR + .250, -.080), (.150, FLOOR + .250, .040), (.080, FLOOR + .335, -.080), (.080, FLOOR + .335, .040)));
     m.Add(Box(.300, .330, .020, GlowLava, 0).Move(0, FLOOR, -.076), Plate([(-.100, 0), (.100, 0), (.082, .130), (.046, .090), (.020, .220), (-.022, .120), (-.062, .176)], .012, GlowFire, .002).Move(0, FLOOR, -.060));
     for (var i = -2; i <= 2; i++) m.Add(Mesh.Of(Peg(.0105, .150, Iron, 0, 6), Cone(.017, .040, Iron, 5).Roll(180)).Move(i * .052, FLOOR + .190, .020));
-    m.Add(Block(.260, .018, .020, Iron, .004).Move(0, FLOOR + .250, .020), Buckler(.092).Move(0, FLOOR + .520, .092));
+    m.Add(Block(.260, .018, .020, Iron, .004).Move(0, FLOOR + .250, .020), Buckler(.092).Move(0, FLOOR + .520, .076));
     for (var i = 0; i < 2; i++) m.Add(Box(.250, .016 + (i * .016), .056, Slate.Light, .004).Move(0, FLOOR, .180 - (i * .052)));
     return m;
   }
@@ -156,7 +156,7 @@ public static class Monuments {
   /// <summary>An insect of gold with a heart that glows, and three newcomers who have already learned how to bow.</summary>
   private static Mesh CultOfCiru() {
     var m = Plinth(Moss);
-    m.Add(Lathe(9, Mud, .010, (.232, FLOOR), (.206, .112), (.150, .140), (.120, .150, Olive)).Smooth(false).Whittle(.009, 3).Move(0, 0, -.070));
+    m.Add(Lathe(9, Mud, .010, (.236, FLOOR - .014), (.206, .112), (.150, .140), (.120, .150, Olive)).Smooth(false).Whittle(.009, 3).Move(0, 0, -.070));
     foreach (var (r, h, x, z, seed) in ((double, double, double, double, int)[])[(.044, .080, -.200, .020, 41), (.036, .064, .196, .036, 42), (.030, .052, -.246, -.090, 43)]) m.Add(Toadstool(r, h, Plum, GlowToxic, seed, 4).Move(x, FLOOR, z));
     // The body in rings, a cage of gold around what beats inside.
     m.Add(Lathe(12, Plum, .006, (.070, .140), (.122, .186, Gold), (.128, .216, Plum), (.136, .262, Gold), (.128, .300, Plum), (.112, .340, Gold), (.080, .376, Plum), (.056, .392)).Move(0, 0, -.070), Ball(.058, GlowToxic, 13, 9).Scale(1, 1.12, .7).Move(0, .262, .052), Torus(.062, .012, Gold, 14, 5).Tip(90).Scale(1, 1.12, 1).Move(0, .262, .058));
@@ -168,7 +168,7 @@ public static class Monuments {
       m.Add(Tube(Curve(2, (s * .108, .212, -.040), (s * .186, .178, .034), (s * .128, .150, .098)), [.019, .018, .016, .015, .014], Gold, 7));
       m.Add(Tube(Curve(2, (s * .118, .280, -.050), (s * .216, .270, .010), (s * .206, .218, .092)), [.018, .017, .015, .014, .012], Gold, 7), Ball(.018, Gold.Light, 7, 5).Move(s * .206, .218, .092));
       m.Add(Tube(Curve(2, (s * .092, .344, -.060), (s * .200, .372, -.020), (s * .186, .474, .012)), [.018, .017, .015, .014, .012], Gold, 7), Rock(.028, .044, .028, 13, 8 + s, GlowToxic, .002).Move(s * .186, .510, .012), Lathe(7, Walnut, .003, (.012, .462), (.030, .482)).Smooth(false).Move(s * .186, 0, .012));
-      m.Add(Ball(.044, GlowToxic, 11, 7).Scale(.72, 1.12, .60).Turn(s * 24).Move(s * .056, .478, .010), Tube(Curve(3, (s * .022, .420, .012), (s * .044, .384, .052), (s * .012, .358, .064)), [.013, .012, .011, .010, .008, .006, .004], Walnut, 6));
+      m.Add(Ball(.044, GlowToxic, 11, 7).Scale(.72, 1.12, .60).Turn(s * 24).Move(s * .056, .478, .010), Tube(Curve(3, (s * .022, .428, -.006), (s * .044, .384, .052), (s * .012, .358, .064)), [.013, .012, .011, .010, .008, .006, .004], Walnut, 6));
       m.Add(Tube(Curve(3, (s * .030, .536, -.060), (s * .062, .620, -.040), (s * .122, .650, .010)), [.009, .009, .008, .008, .007, .007, .006], Walnut, 5), Ball(.016, GlowToxic, 7, 5).Move(s * .122, .650, .010));
     }
     m.Add(Ball(.088, Gold, 14, 9).Scale(1.10, .92, .90).Move(0, .470, -.064), Lathe(8, Crimson, .004, (.036, 0), (.044, .020), (.012, .056)).Smooth(false).Move(0, .540, -.060));
@@ -188,14 +188,16 @@ public static class Monuments {
     (double R, double Y)[] onion = [(.122, .418), (.146, .456), (.146, .500), (.112, .562), (.058, .612), (.024, .648), (.010, .684)];
     m.Add(Lathe(16, Tint, .003, [.. onion.Select(p => new Ring(p.R, p.Y))]));
     for (var i = 0; i < 8; i++) m.Add(Tube([.. onion.Select(p => new V3(0, p.Y, p.R + .001))], [.007, .008, .008, .007, .006, .005, .004], Gold, 5).Turn((i * 45) + 22.5));
-    m.Add(Ball(.024, Gold, 9, 6).Lift(.696), Plate(Star(5, .054, .025), .022, Gold, .005).Lift(.758));
+    m.Add(Ball(.024, Gold, 9, 6).Lift(.696), Plate(Star(5, .054, .025), .022, Gold, .005).Lift(.748));
     // Stalls with fruit, spices and pots.
     (double Turn, Paint A, Paint B)[] stalls = [(-56, Crimson, Mustard), (56, Violet, Leaf), (-122, Pumpkin, Teal), (122, Rose, Sky)];
     foreach (var (turn, a, b) in stalls) {
       var stall = Stall(Tint, .200, .124);
-      if (Math.Abs(turn) < 90) foreach (var (x, p) in ((double, Paint)[])[(-.056, a), (.056, b)]) {
-        stall.Add(Box(.052, .018, .044, Birch, .003).Move(x, .084, .030));
-        foreach (var (dx, dz) in ((double, double)[])[(-.012, -.006), (.012, -.004), (0, .012)]) stall.Add(Ball(.0140, p, 6, 4).Move(x + dx, .108, .030 + dz));
+      if (Math.Abs(turn) < 90) {
+        foreach (var (x, p) in ((double, Paint)[])[(-.056, a), (.056, b)]) {
+          stall.Add(Box(.052, .018, .044, Birch, .003).Move(x, .084, .030));
+          foreach (var (dx, dz) in ((double, double)[])[(-.012, -.006), (.012, -.004), (0, .012)]) stall.Add(Ball(.0140, p, 6, 4).Move(x + dx, .108, .030 + dz));
+        }
       }
       m.Add(stall.Scale(.92).Move(0, FLOOR, .252).Turn(turn));
     }

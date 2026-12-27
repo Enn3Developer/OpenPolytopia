@@ -4,6 +4,8 @@ obj/
 riderModule.iml
 /_ReSharper.Caches/
 /.idea
+*.DotSettings.user
+.DS_Store
 # Local server persistence and TLS credentials
 *.db
 *.db-wal

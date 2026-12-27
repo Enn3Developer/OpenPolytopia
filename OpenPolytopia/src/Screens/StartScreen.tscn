@@ -1,0 +1,280 @@
+[gd_scene format=3 uid="uid://cywpu6lxdjhuu"]
+
+[ext_resource type="Script" uid="uid://bnycq21rdq54b" path="res://src/Screens/StartScreen.cs" id="1_game"]
+[ext_resource type="PackedScene" uid="uid://badtuu46ibki5" path="res://src/Screens/LobbyScreen.tscn" id="2_lobby"]
+[ext_resource type="Script" uid="uid://dcn2kq8wfxg0v" path="res://src/Net/NetworkNode.cs" id="3_network"]
+[ext_resource type="Script" path="res://src/Ui/MenuBackdrop.cs" id="4_backdrop"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/dot.svg" id="5_dot"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/back.svg" id="6_back"]
+
+[sub_resource type="Gradient" id="shade_colors"]
+offsets = PackedFloat32Array(0, 0.42, 1)
+colors = PackedColorArray(0.05, 0.085, 0.09, 0.86, 0.05, 0.085, 0.09, 0.42, 0.05, 0.085, 0.09, 0)
+
+[sub_resource type="GradientTexture2D" id="shade"]
+gradient = SubResource("shade_colors")
+fill_to = Vector2(0.8, 0.12)
+
+[node name="Login" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_game")
+LobbyScene = ExtResource("2_lobby")
+
+[node name="Backdrop" type="Node3D" parent="."]
+script = ExtResource("4_backdrop")
+Offset = Vector2(4.6, 0.4)
+
+[node name="Shade" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("shade")
+expand_mode = 1
+
+[node name="Column" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = -1
+anchor_top = 0.06
+anchor_bottom = 0.06
+offset_left = 72.0
+offset_right = 692.0
+theme_override_constants/separation = 44
+
+[node name="Wordmark" type="TextureRect" parent="Column"]
+unique_name_in_owner = true
+texture_filter = 4
+custom_minimum_size = Vector2(620, 124)
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Sheet" type="PanelContainer" parent="Column"]
+custom_minimum_size = Vector2(430, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+theme_type_variation = &"Modal"
+
+[node name="Fields" type="VBoxContainer" parent="Column/Sheet"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Heading" type="Control" parent="Column/Sheet/Fields"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Plate" type="PanelContainer" parent="Column/Sheet/Fields/Heading"]
+layout_mode = 1
+offset_top = -54.0
+offset_right = 40.0
+offset_bottom = -14.0
+mouse_filter = 2
+theme_type_variation = &"NamePlate"
+
+[node name="Title" type="Label" parent="Column/Sheet/Fields/Heading/Plate"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"OnWood"
+text = "Take a seat"
+
+[node name="ProfilesView" type="VBoxContainer" parent="Column/Sheet/Fields"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="ProfileScroll" type="ScrollContainer" parent="Column/Sheet/Fields/ProfilesView"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+horizontal_scroll_mode = 0
+
+[node name="ProfileRows" type="VBoxContainer" parent="Column/Sheet/Fields/ProfilesView/ProfileScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="NewProfileButton" type="Button" parent="Column/Sheet/Fields/ProfilesView"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+tooltip_text = "Another account, or another server"
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "New profile"
+
+[node name="FormView" type="VBoxContainer" parent="Column/Sheet/Fields"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Server" type="HBoxContainer" parent="Column/Sheet/Fields/FormView"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ServerToken" type="TextureRect" parent="Column/Sheet/Fields/FormView/Server"]
+unique_name_in_owner = true
+texture_filter = 4
+custom_minimum_size = Vector2(38, 38)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Label" type="Label" parent="Column/Sheet/Fields/FormView/Server"]
+layout_mode = 2
+theme_type_variation = &"Strong"
+text = "Server"
+
+[node name="ServerButton" type="OptionButton" parent="Column/Sheet/Fields/FormView/Server"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Where to play"
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text_overrun_behavior = 3
+fit_to_longest_item = false
+
+[node name="ServerRow" type="HBoxContainer" parent="Column/Sheet/Fields/FormView"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ServerEdit" type="LineEdit" parent="Column/Sheet/Fields/FormView/ServerRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "play.example.com"
+max_length = 262
+
+[node name="ConnectButton" type="Button" parent="Column/Sheet/Fields/FormView/ServerRow"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"SmallButton"
+text = "Connect"
+
+[node name="UsernameEdit" type="LineEdit" parent="Column/Sheet/Fields/FormView"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+placeholder_text = "Username"
+max_length = 32
+
+[node name="PasswordEdit" type="LineEdit" parent="Column/Sheet/Fields/FormView"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+placeholder_text = "Password"
+max_length = 128
+secret = true
+
+[node name="Buttons" type="HBoxContainer" parent="Column/Sheet/Fields/FormView"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="LoginButton" type="Button" parent="Column/Sheet/Fields/FormView/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.5
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"PrimaryButton"
+text = "Login"
+
+[node name="RegisterButton" type="Button" parent="Column/Sheet/Fields/FormView/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Register"
+
+[node name="Status" type="HBoxContainer" parent="Column/Sheet/Fields"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="StatusDot" type="TextureRect" parent="Column/Sheet/Fields/Status"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("5_dot")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="StatusLabel" type="Label" parent="Column/Sheet/Fields/Status"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+
+[node name="BackButton" type="Button" parent="Column/Sheet/Fields"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 0
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"QuietButton"
+text = "Back to the profiles"
+icon = ExtResource("6_back")
+
+[node name="SettingsButton" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -24.0
+offset_top = 16.0
+offset_right = -24.0
+offset_bottom = 72.0
+grow_horizontal = 0
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"FloatButton"
+text = "Settings"
+
+[node name="VersionLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -24.0
+offset_top = -14.0
+offset_right = -24.0
+offset_bottom = -14.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_type_variation = &"OnWoodCaption"
+
+[node name="NetworkNode" type="Node" parent="."]
+script = ExtResource("3_network")

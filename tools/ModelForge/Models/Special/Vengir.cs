@@ -48,11 +48,11 @@ public sealed class Vengir() : Edition("vengir") {
     return m.Scale(k);
   }
 
-  /// <summary>Breastplate, shoulders and the skirt of plates, all of them where they were when somebody was still in them.</summary>
+  /// <summary>Breastplate, shoulders, and a skirt of plates on a belt, all of them where they were when somebody was still in them.</summary>
   private static Mesh Plates(Paint? skirt = null) {
     var m = Mesh.Of(Flame(.078, .30, 3, 6).Lift(.120), Peg(.013, .220, Birch, .002, 8).Lift(.040));
     foreach (var s in _sides) for (var i = 0; i < 3; i++) m.Add(Hull(i == 1 ? skirt ?? Tint : Iron, .007, (-.036, 0, -.006), (.036, 0, -.006), (-.036, 0, .010), (.036, 0, .010), (-.030, .076, -.012), (.030, .076, -.012), (-.030, .076, .004), (.030, .076, .004)).Tip(-6).Move(0, .168, .116).Turn(s * (30 + (i * 52))));
-    m.Add(Chest());
+    m.Add(Chest(), Torus(.1010, .0085, Iron.Shade, 14, 5).Lift(.2380));
     foreach (var s in _sides) m.Add(Dome(.064, Iron, 10, 3, .95).Roll(s * -58).Move(s * .118, .334, 0), Cone(.018, .058, Cream, 6).Roll(s * -58).Move(s * .168, .366, 0), Torus(.062, .009, Brass, 10, 5).Roll(s * -58).Move(s * .118, .334, 0));
     return m;
   }
@@ -85,14 +85,14 @@ public sealed class Vengir() : Edition("vengir") {
 
   private static Mesh Face(double k) {
     // The shield has the only face of the family, and it isn't a nice one.
-    var m = Mesh.Of(Lathe(12, Tint, .008, (.112, 0, Iron), (.114, .022, Iron), (.090, .027, Tint), (.03, .036)).Smooth(false).Tip(90), Plate([(-.040, -.026), (-.020, -.020), (0, -.030), (.020, -.020), (.040, -.026), (.020, -.040), (0, -.050), (-.020, -.040)], .012, Neon, .002).Move(0, 0, .030));
-    foreach (var s in _sides) m.Add(Plate([(s * .044, .010), (s * .014, .004), (s * .010, .024), (s * .040, .034)], .012, Neon, .002).Move(0, .010, .030));
+    var m = Mesh.Of(Lathe(12, Tint, .008, (.112, 0, Iron), (.114, .022, Iron), (.090, .027, Tint), (.03, .036)).Smooth(false).Tip(90), Plate([(-.040, -.026), (-.020, -.020), (0, -.030), (.020, -.020), (.040, -.026), (.020, -.040), (0, -.050), (-.020, -.040)], .012, Neon, .002).Move(0, 0, .0335));
+    foreach (var s in _sides) m.Add(Plate([(s * .044, .010), (s * .014, .004), (s * .010, .024), (s * .040, .034)], .012, Neon, .002).Move(0, .010, .0335));
     return m.Scale(k);
   }
 
   private static Mesh Warrior() {
     V3 right = (-.200, .232, .104), left = (.176, .232, .118);
-    return Mesh.Of(Stand(), Boots().Lift(.042), Plates(), Rags().Move(0, .352, -.082), Glove(right, (-.132, .316, .010)), Glove(left, (.132, .316, .010)), Blade().Tip(-4).Roll(13).Move(right), Face(1).Turn(16).Move(left + new V3(.020, .004, .044)));
+    return Mesh.Of(Stand(), Boots().Lift(.042), Plates(), Rags().Move(0, .352, -.075), Glove(right, (-.132, .316, .010)), Glove(left, (.132, .316, .010)), Blade().Tip(-4).Roll(13).Move(right), Face(1).Turn(16).Move(left + new V3(.018, .004, .034)));
   }
 
   private static Mesh Archer() {
@@ -119,7 +119,7 @@ public sealed class Vengir() : Edition("vengir") {
   private static Mesh Defender() {
     V3 right = (-.206, .238, .084), left = (.130, .240, .126);
     return Mesh.Of(Stand(), Boots().Lift(.042), Plates(), Glove(right, (-.132, .316, .004)), Glove(left, (.128, .316, .010)), Rags(.90).Move(0, .352, -.080),
-      Mesh.Of(Peg(.0125, .62, Ink.Light, 0, 7).Lift(-.28), Plate([(-.012, 0), (.012, 0), (.040, .040), (.016, .060), (0, .150), (-.016, .060), (-.040, .040)], .022, Ink.Light, .007).Lift(.335), Ember(.012, .080).Lift(.350), Peg(.019, .03, Brass, .004, 8).Lift(.312)).Tip(-3).Roll(4).Move(right),
+      Mesh.Of(Peg(.0125, .535, Ink.Light, 0, 7).Lift(-.195), Plate([(-.012, 0), (.012, 0), (.040, .040), (.016, .060), (0, .150), (-.016, .060), (-.040, .040)], .022, Ink.Light, .007).Lift(.335), Ember(.012, .080).Lift(.350), Peg(.019, .03, Brass, .004, 8).Lift(.312)).Tip(-3).Roll(4).Move(right),
       Portcullis().Turn(12).Tip(-5).Move(.076, .236, .196));
   }
 
@@ -140,9 +140,9 @@ public sealed class Vengir() : Edition("vengir") {
     var m = Mesh.Of(Stand(), Lathe(12, Tint, .007, (.150, .044, Ink), (.154, .070, Tint), (.114, .200), (.102, .290), (.098, .340), (.110, .372, Brass), (.108, .384, Ink), (.060, .378, Ink), (0, .330, Ink)).Smooth(false).Front(Ink, 20, .07, .34));
     for (var i = 0; i < 9; i++) m.Add(Plate(Petal(.060, .092 - (i % 2 * .020), .4), .014, i % 2 == 0 ? Tint : Tint.Shade, .004).Tip(196).Move(0, .400, .094).Turn(i * 40).Wind(p => Math.Clamp((.38 - p.Y) * 5, 0, 1)));
     m.Add(Peg(.0150, .150, Birch, .003, 8).Lift(.345), Flame(.082, .200, 17, 7).Lift(.400));
-    foreach (var s in _sides) m.Add(Slit(1.25).Scale(s, 1, 1).Outward().Turn(s * 16).Move(s * .036, .476, .088));
+    foreach (var s in _sides) m.Add(Slit(1.25).Scale(s, 1, 1).Outward().Turn(s * 16).Move(s * .036, .476, s < 0 ? .081 : .067));
     // The crown stays up out of pure habit, and because of the peg.
-    m.Add(Peg(.0095, .130, Birch, 0, 7).Lift(.480), Lathe(10, Gold, .004, (.088, .572), (.094, .578), (.098, .606), (.090, .610, Gold.Shade), (.084, .580)).Open().Smooth(false), Block(.176, .010, .014, Gold.Shade, 0).Lift(.592), Block(.014, .010, .176, Gold.Shade, 0).Lift(.592));
+    m.Add(Peg(.0095, .130, Birch, 0, 7).Lift(.480), Lathe(10, Gold, 0, (.088, .572), (.094, .578), (.098, .606), (.090, .610, Gold.Shade), (.084, .580), (.088, .572)).Open().Smooth(false), Block(.176, .010, .014, Gold.Shade, 0).Lift(.592), Block(.014, .010, .176, Gold.Shade, 0).Lift(.592));
     for (var i = 0; i < 5; i++) m.Add(Mesh.Of(Hull(Gold, .003, (-.022, 0, -.005), (.022, 0, -.005), (-.022, 0, .005), (.022, 0, .005), (0, .060, 0)), Ball(.011, i == 0 ? Neon.Light : Gold.Light, 7, 5).Lift(.062)).Move(0, .604, .093).Turn(i * 72));
     V3 right = (-.200, .262, .092), left = (.184, .276, .108);
     foreach (var (at, from) in ((V3, V3)[])[(right, (-.090, .330, .004)), (left, (.090, .330, .004))]) m.Add(Tube([from, V3.Lerp(from, at, .45) + new V3(0, .006, 0), V3.Lerp(from, at, .74)], [.034, .040, .054], Tint.Shade, 8), Glove(at, V3.Lerp(from, at, .5), .92));
@@ -151,7 +151,7 @@ public sealed class Vengir() : Edition("vengir") {
       Lathe(6, Iron, .003, (.040, .262), (.044, .272), (.012, .276)).Smooth(false).Move(0, 0, .078), Pyramid(.082, .036, .082, Iron, .004, .012).Move(0, .346, .078), Ember(.022, .062).Move(0, .274, .078)).Turn(-26).Move(right));
     for (var i = 0; i < 4; i++) m.Add(Peg(.0048, .076, Iron, 0, 4).Move((i < 2 ? -1 : 1) * .028, .272, .078 + ((i % 2 == 0 ? -1 : 1) * .028)).Turn(-26).Move(right));
     // A book that reads itself.
-    var book = Mesh.Of(Block(.020, .110, .024, Ink.Light, .004), Peg(.008, .060, Birch, 0, 6).Lift(-.098));
+    var book = Mesh.Of(Block(.020, .110, .024, Ink.Light, .004), Tube((-.006, -.078, -.082), (0, -.020, -.006), .008, Birch, 6));
     foreach (var s in _sides) book.Add(Hull(Tint.Shade, .004, (s * .004, -.056, -.010), (s * .092, -.056, .020), (s * .004, .056, -.010), (s * .092, .056, .020), (s * .004, -.056, .000), (s * .092, -.056, .030), (s * .004, .056, .000), (s * .092, .056, .030)), Hull(Cream, .003, (s * .006, -.048, .000), (s * .084, -.048, .026), (s * .006, .048, .000), (s * .084, .048, .026), (s * .010, -.048, .020), (s * .082, -.048, .038), (s * .010, .048, .020), (s * .082, .048, .038)));
     foreach (var s in _sides) for (var i = 0; i < 3; i++) book.Add(Block(.046 - (i % 2 * .012), .007, .004, Neon, 0).Turn(s * -16).Move(s * .046, .026 - (i * .024), .0335));
     return m.Add(book.Tip(-38).Turn(20).Move(left + new V3(.010, .112, .016)));
@@ -194,12 +194,12 @@ public sealed class Vengir() : Edition("vengir") {
     m.Add(Hull(Iron, .018, (-.138, .312, -.120), (.138, .312, -.120), (-.138, .312, .110), (.138, .312, .110), (-.196, .430, -.120), (.196, .430, -.120), (-.192, .430, .124), (.192, .430, .124), (-.144, .540, -.090), (.144, .540, -.090), (-.134, .534, .084), (.134, .534, .084), (0, .330, .150), (0, .470, .166)));
     // A stove with a door. One can hear it from afar.
     m.Add(Lathe(10, Ink, .004, (.066, 0), (.066, .020)).Smooth(false).Tip(90).Move(0, .424, .150), Lathe(10, Brass, .005, (.078, 0), (.078, .012), (.066, .018)).Smooth(false).Tip(90).Move(0, .424, .148), Hull(Neon, .003, (-.044, .384, .166), (.044, .384, .166), (-.050, .420, .166), (.050, .420, .166), (-.022, .462, .166), (.026, .474, .166), (0, .400, .182)));
-    for (var i = -1; i <= 1; i++) m.Add(Block(.011, .130, .012, Iron.Shade, .003).Move(i * .034, .424, .182));
+    for (var i = -1; i <= 1; i++) m.Add(Block(.011, .130, .022, Iron.Shade, .003).Move(i * .034, .424, .177));
     // Cracks, from the time when that still worked.
     m.Add(Tube([(.090, .522, .098), (.112, .486, .122), (.100, .456, .132), (.128, .420, .128)], [.003, .006, .006, .002], Neon, 5), Tube([(-.100, .350, .118), (-.126, .386, .124), (-.116, .420, .130)], [.002, .006, .003], Neon, 5));
-    m.Add(Lathe(10, Iron.Shade, .006, (.104, .530), (.110, .552), (.090, .556)), Peg(.024, .150, Birch, .004, 8).Lift(.500), Lathe(8, Birch.Shade, .004, (.038, .556), (.034, .570)), Rags(1.50).Move(0, .530, -.126));
-    m.Add(Dome(.112, Iron, 10, 4, .95).Roll(54).Move(-.198, .486, 0), Torus(.108, .014, Brass, 12, 5).Roll(54).Move(-.198, .486, 0));
-    foreach (var (a, h) in ((double, double)[])[(30, .10), (62, .12), (88, .09)]) m.Add(Cone(.026, h, Cream, 6).Lift(.098).Roll(a).Move(-.198, .486, 0));
+    m.Add(Lathe(10, Iron.Shade, .006, (.104, .530), (.110, .552), (.090, .556)), Torus(.163, .0125, Iron.Shade, 18, 5).Lift(.318), Peg(.024, .150, Birch, .004, 8).Lift(.500), Lathe(8, Birch.Shade, .004, (.038, .556), (.034, .570)), Rags(1.50).Move(0, .530, -.126));
+    m.Add(Dome(.112, Iron, 10, 4, .95).Roll(54).Move(-.186, .480, 0), Torus(.108, .014, Brass, 12, 5).Roll(54).Move(-.186, .480, 0));
+    foreach (var (a, h) in ((double, double)[])[(30, .10), (62, .12), (88, .09)]) m.Add(Cone(.026, h, Cream, 6).Lift(.098).Roll(a).Move(-.186, .480, 0));
     V3 right = (-.306, .330, .128), shoulder = (-.236, .456, .014);
     m.Add(Glove(right, shoulder, 1.72));
     // One arm is still somewhere in Imperius. The fire has got used to it.
@@ -208,7 +208,7 @@ public sealed class Vengir() : Edition("vengir") {
     // The bell of the last town that rang for help.
     V3 hang = (-.408, .598, .180);
     var chain = new Mesh();
-    for (var i = 0; i < 5; i++) chain.Add(Torus(.022, .0075, Iron.Light, 9, 5).Scale(1, 1, 1.35).Roll(i % 2 * 90).Tip(90).Move(0, .040 + (i * .044), 0));
+    for (var i = 0; i < 6; i++) chain.Add(Torus(.022, .0075, Iron.Light, 9, 5).Scale(1, 1, 1.35).Roll(i % 2 * 90).Tip(90).Move(0, .040 + (i * .044), 0));
     m.Add(Lathe(8, Ink.Light, .004, (.020, -.080), (.020, .040)).Aim(hang - right).Move(right), chain.Aim(hang - right).Move(right));
     var bell = Mesh.Of(Lathe(14, Brass, .006, (.098, -.170), (.108, -.166), (.092, -.128), (.070, -.070), (.058, -.026), (.030, 0), (0, .006)), Lathe(14, Ink, 0, (0, -.150), (.092, -.150), (.092, -.169)), Ball(.028, Iron, 8, 6).Move(0, -.176, 0), Torus(.098, .009, Tint, 14, 5).Lift(-.142), Torus(.016, .007, Brass, 9, 5).Tip(90).Lift(.012));
     return m.Add(bell.Aim(right - hang).Scale(1).Move(hang + ((hang - right).Unit * .010)));
@@ -256,12 +256,12 @@ public sealed class Vengir() : Edition("vengir") {
     V3 right = (-.166, .410, .066), left = (.128, .402, .054), at = (0, .336, -.046);
     var m = Mesh.Of(LongStand(.205, .300), Horse_(true));
     // The caparison has been through a lot, mostly through other people.
-    m.Add(Hull(Tint, .010, (-.092, .176, -.182), (.092, .176, -.182), (-.092, .176, .122), (.092, .176, .122), (-.078, .270, -.170), (.078, .270, -.170), (-.078, .270, .100), (.078, .270, .100), (-.046, .304, -.140), (.046, .304, -.140), (-.046, .304, .084), (.046, .304, .084)));
+    m.Add(Hull(Tint, .010, (-.092, .171, -.182), (.092, .171, -.182), (-.092, .171, .122), (.092, .171, .122), (-.078, .270, -.170), (.078, .270, -.170), (-.078, .270, .100), (.078, .270, .100), (-.046, .304, -.140), (.046, .304, -.140), (-.046, .304, .084), (.046, .304, .084)));
     foreach (var s in _sides) for (var i = 0; i < 5; i++) m.Add(Plate(Petal(.070, .124 - (i % 2 * .030), .35), .014, i % 2 == 0 ? Tint : Tint.Shade, .003).Tip(184).Turn(s * 90).Move(s * .092, .186, -.150 + (i * .062)).Wind(p => Math.Clamp((.18 - p.Y) * 6, 0, 1)));
     foreach (var x in (double[])[-.054, 0, .054]) m.Add(Plate(Petal(.060, .120, .35), .014, x == 0 ? Tint.Shade : Tint, .004).Tip(176).Move(x, .186, -.184));
     m.Add(Seat(at), Rags(.76, Tint.Shade).Move(0, .444, -.116), Glove(right, (-.104, .422, -.040), .88), Glove(left, (.104, .422, -.040), .88));
-    m.Add(Mesh.Of(Lathe(8, Ink.Light, .004, (.014, -.24, Ink.Light), (.016, -.05, Tint), (.036, -.01, Tint), (.021, .05, Ink.Light), (.018, .20, Tint), (.016, .34, Ink.Light), (.012, .50, Neon.Light), (0, .62)), Plate([(0, 0), (.120, .006), (.080, .030), (.130, .052), (.086, .066), (.112, .090), (0, .085)], .014, Tint, .004).Turn(180).Move(-.012, .36, 0).Wind(p => Math.Clamp((-p.X - .02) * 7, 0, .9))).Tip(24).Roll(5).Move(right));
-    return m.Add(Face(.86).Turn(38).Move(left + new V3(.034, .004, .030)));
+    m.Add(Mesh.Of(Lathe(8, Ink.Light, .004, (.014, -.24, Ink.Light), (.016, -.055, Tint), (.050, -.016, Tint), (.049, .020), (.021, .060, Ink.Light), (.018, .20, Tint), (.016, .34, Ink.Light), (.012, .50, Neon.Light), (0, .62)), Plate([(0, 0), (.120, .006), (.080, .030), (.130, .052), (.086, .066), (.112, .090), (0, .085)], .014, Tint, .004).Turn(180).Move(-.012, .36, 0).Wind(p => Math.Clamp((-p.X - .02) * 7, 0, .9))).Tip(24).Roll(5).Move(right));
+    return m.Add(Face(.86).Turn(38).Move(left + new V3(.028, .004, .022)));
   }
 
   private static Mesh Catapult() {
@@ -302,16 +302,9 @@ public sealed class Vengir() : Edition("vengir") {
     foreach (var s in _sides) m.Add(Coffin(Ink.Light, Basalt).Tip(90).Turn(s > 0 ? 0 : 180).Move(s * .098, .016, 0));
     foreach (var z in (double[])[-.130, .130]) m.Add(Block(.390, .024, .038, Walnut, .007).Move(0, .052, z));
     m.Add(Mast(.54).Repaint((_, _, p) => p.Ramp == Walnut.Ramp ? Ink.Light with { Step = p.Step } : p).Move(0, .050, -.130), Yard(.34).Move(0, .550, -.120));
-    m.Add(Sail(.30, .230, .055, Tint, (u, _) => Math.Abs(u) < .22, Ink.Light).Move(0, .316, -.112), Shreds2(.300, .322, -.104, 6, Tint, 51));
+    m.Add(Sail(.30, .230, .055, Tint, (u, _) => Math.Abs(u) < .22, Ink.Light).Move(0, .316, -.112), Tatters(.300, .230, .055, 6, Tint, 51).Move(0, .316, -.112));
     m.Add(Crew(.80).Move(0, .064, .070));
     return m.Add(Mesh.Of(Peg(.011, .40, Birch, 0, 6), Plate([(-.040, 0), (.040, 0), (.044, -.060), (.020, -.110), (0, -.122), (-.020, -.110), (-.044, -.060)], .014, Iron, .005)).Roll(-34).Tip(8).Move(-.250, .060, .170), Plate([(0, 0), (.110, .006), (.070, .026), (.120, .046), (0, .070)], .014, Tint, .004).Move(.006, .580, -.130).Wind(p => p.X * 8));
-  }
-
-  /// <summary>The lower edge of a sail that has seen worse.</summary>
-  private static Mesh Shreds2(double w, double y, double z, int count, Paint cloth, int seed) {
-    var (m, dice) = (new Mesh(), new Dice(seed));
-    for (var i = 0; i < count; i++) m.Add(Plate(Petal(w / count * 1.12, dice.Range(.050, .110), .3), .014, cloth, .003).Tip(176).Move((-w / 2) + ((i + .5) * w / count), y, z + (.050 * (1 - Math.Pow(((i + .5) / count * 2) - 1, 2)))).Wind(p => Math.Clamp((y - p.Y) * 6, 0, .6)));
-    return m;
   }
 
   private static Mesh Scout() {
@@ -322,9 +315,9 @@ public sealed class Vengir() : Edition("vengir") {
       foreach (var s in _sides) m.Add(Tube(Curve(3, (0, -.034 + (Math.Abs(z) * .16), z), (s * w * .80, -.010 + (Math.Abs(z) * .12), z), (s * w * 1.04, .070, z), (s * w * .86, .130, z)), [.014, .014, .0135, .013, .012, .011, .010, .009, .007, .004], Cream, 6));
     }
     foreach (var s in _sides) m.Add(Tube(Curve(4, (s * .010, .150, .285), (s * .098, .104, .130), (s * .116, .100, -.040), (s * .092, .112, -.200), (s * .012, .140, -.300)), [.010], Tint, 6));
-    m.Add(Block(.120, .012, .330, Ink.Light, .003).Move(0, .046, -.010), Flame(.052, .120, 63, 6).Move(0, .040, .180), Flame(.044, .100, 64, 6).Move(0, .040, -.200));
-    m.Add(Skull(.044).Tip(-8).Move(0, .262, .346), Mast(.58).Repaint((_, _, p) => p.Ramp == Walnut.Ramp ? Ink.Light with { Step = p.Step } : p).Move(0, .04, -.070));
-    m.Add(Plate([(.020, .010), (.080, -.030), (.110, .020), (.160, -.016), (.210, .040), (.262, .020), (.300, .070), (.190, .235), (.020, .470)], .018, Tint, .005).Turn(62).Move(0, .160, -.070).Wind(p => .22), Tube((0, .172, -.070), (.150, .215, -.345), .009, Ink.Light, 6), Plate([(0, 0), (.130, .006), (.090, .026), (.150, .046), (0, .070)], .014, Tint, .004).Turn(35).Move(0, .640, -.070).Wind(p => .5));
+    m.Add(Block(.120, .012, .330, Ink.Light, .003).Move(0, .046, -.010), Flame(.052, .120, 63, 6).Move(0, .043, .180), Flame(.044, .100, 64, 6).Move(0, .043, -.200));
+    m.Add(Skull(.044).Tip(-8).Move(0, .262, .346), Mast(.58).Repaint((_, _, p) => p.Ramp == Walnut.Ramp ? Ink.Light with { Step = p.Step } : p).Move(0, .044, -.070));
+    m.Add(Plate([(.020, .010), (.080, -.030), (.110, .020), (.160, -.016), (.210, .040), (.262, .020), (.300, .070), (.190, .235), (.020, .470)], .018, Tint, .005).Turn(62).Move(0, .160, -.070).Wind(p => .22), Tube((0, .172, -.070), (.1471, .215, -.3466), .0115, Ink.Light, 6), Plate([(0, 0), (.130, .006), (.090, .026), (.150, .046), (0, .070)], .014, Tint, .004).Turn(35).Move(0, .640, -.070).Wind(p => .5));
     return m.Add(Crew(.68).Move(0, .056, .066));
   }
 
@@ -343,7 +336,7 @@ public sealed class Vengir() : Edition("vengir") {
       m.Add(Horn(s, .46).Turn(s * 20).Tip(60).Move(s * .010, .060, .260));
       for (var i = 0; i < 4; i++) m.Add(Lathe(8, i % 2 == 0 ? Tint : Iron, .005, (.041, 0), (.036, .016)).Smooth(false).Roll(s * -90).Move(s * (.139 - (.030 * Math.Pow(((-.205 + (i * .098)) + .02) / .3, 2))), .118, -.205 + (i * .098)));
     }
-    m.Add(Oars(3, -.156, .098, .118), Mast(.58, .018).Repaint((_, _, p) => p.Ramp == Walnut.Ramp ? Ink.Light with { Step = p.Step } : p).Move(0, .09, -.090), Yard(.40).Move(0, .600, -.076), Sail(.38, .270, .080, Tint, (u, _) => Math.Abs(u) is > .24 and < .55, Ink.Light).Move(0, .330, -.068), Shreds2(.380, .338, -.056, 7, Tint, 53));
+    m.Add(Oars(3, -.156, .098, .118), Mast(.58, .018).Repaint((_, _, p) => p.Ramp == Walnut.Ramp ? Ink.Light with { Step = p.Step } : p).Move(0, .09, -.090), Yard(.40).Move(0, .600, -.076), Sail(.38, .270, .080, Tint, (u, _) => Math.Abs(u) is > .24 and < .55, Ink.Light).Move(0, .330, -.068), Tatters(.380, .270, .080, 7, Tint, 53).Move(0, .330, -.068));
     m.Add(Plate([(0, 0), (.130, .006), (.090, .028), (.150, .050), (0, .080)], .014, Tint, .004).Move(.006, .680, -.090).Wind(p => p.X * 7), Crew(.70).Move(0, .100, .110));
     foreach (var s in _sides) m.Add(Lathe(6, Iron, .003, (.024, .240), (.026, .250), (.008, .252)).Smooth(false).Move(s * .054, 0, -.300), Ember(.016, .060).Move(s * .054, .250, -.300));
     return m;
@@ -363,8 +356,8 @@ public sealed class Vengir() : Edition("vengir") {
     }
     m.Add(dragon.Tip(42).Move(0, .196, .070));
     foreach (var (x, y, z) in ((double, double, double)[])[(-.112, .166, -.026), (-.066, .166, -.050), (-.090, .212, -.042), (-.116, .166, -.090)]) m.Add(Skull(.034).Turn(-20 + (x * 300)).Move(x, y, z));
-    m.Add(Mast(.56, .017).Repaint((_, _, p) => p.Ramp == Walnut.Ramp ? Ink.Light with { Step = p.Step } : p).Move(0, .11, -.215), Yard(.34).Move(0, .605, -.202), Sail(.32, .240, .062, Tint, (_, v) => v is > .36 and < .62, Ink.Light).Move(0, .365, -.195), Shreds2(.320, .372, -.184, 6, Tint, 57));
-    return m.Add(Plate([(0, 0), (.120, .006), (.080, .026), (.140, .046), (0, .072)], .014, Tint, .004).Move(.006, .665, -.215).Wind(p => p.X * 7), Crew(.66).Move(.094, .130, -.140));
+    m.Add(Mast(.56, .017).Repaint((_, _, p) => p.Ramp == Walnut.Ramp ? Ink.Light with { Step = p.Step } : p).Move(0, .11, -.280), Yard(.34).Move(0, .605, -.267), Sail(.32, .240, .040, Tint, (_, v) => v is > .36 and < .62, Ink.Light).Move(0, .365, -.260), Tatters(.320, .240, .040, 6, Tint, 57).Move(0, .365, -.260));
+    return m.Add(Plate([(0, 0), (.120, .006), (.080, .026), (.140, .046), (0, .072)], .014, Tint, .004).Move(.006, .665, -.280).Wind(p => p.X * 7), Crew(.66).Move(.094, .130, -.096));
   }
 
   /// <summary>A tower with somebody's light on, and nobody in it.</summary>
@@ -387,8 +380,8 @@ public sealed class Vengir() : Edition("vengir") {
     m.Add(Box(.270, .150, .200, Basalt, .010, .250, .185).Move(0, .190, -.320), Box(.290, .026, .216, Ink.Light, .006).Move(0, .336, -.320), Cities.Arch(.070, .110, Neon.Shade, Ink.Light).Move(0, .196, -.218));
     foreach (var x in (double[])[-.086, .086]) m.Add(Block(.026, .044, .012, Neon, .002).Move(x, .272, -.222));
     m.Add(Tower(.066, .300, .160).Move(-.106, .190, -.392), Tower(.058, .250, .140).Move(.112, .190, -.396), Tower(.050, .200, .100, true).Move(.112, .190, -.252), Tower(.074, .230, .180).Move(0, .340, -.330));
-    m.Add(Mast(.52, .024).Repaint((_, _, p) => p.Ramp == Walnut.Ramp ? Ink.Light with { Step = p.Step } : p).Move(0, .16, .010), Yard(.48, .014).Move(0, .640, .030), Sail(.45, .260, .095, Tint, (u, _) => Math.Abs(u) < .22, Ink.Light).Move(0, .375, .040), Shreds2(.450, .384, .052, 8, Tint, 59));
-    m.Add(Mast(.40, .018).Repaint((_, _, p) => p.Ramp == Walnut.Ramp ? Ink.Light with { Step = p.Step } : p).Move(0, .17, .245), Yard(.30, .011).Move(0, .530, .260), Sail(.27, .180, .058, Basalt).Move(0, .345, .266), Shreds2(.270, .352, .278, 5, Basalt, 60));
+    m.Add(Mast(.52, .024).Repaint((_, _, p) => p.Ramp == Walnut.Ramp ? Ink.Light with { Step = p.Step } : p).Move(0, .16, .010), Yard(.48, .014).Move(0, .640, .030), Sail(.45, .260, .095, Tint, (u, _) => Math.Abs(u) < .22, Ink.Light).Move(0, .375, .040), Tatters(.450, .260, .095, 8, Tint, 59).Move(0, .375, .040));
+    m.Add(Mast(.40, .018).Repaint((_, _, p) => p.Ramp == Walnut.Ramp ? Ink.Light with { Step = p.Step } : p).Move(0, .17, .245), Yard(.30, .011).Move(0, .530, .260), Sail(.27, .180, .058, Basalt).Move(0, .345, .266), Tatters(.270, .180, .058, 5, Basalt, 60).Move(0, .345, .266));
     m.Add(Plate([(0, 0), (.140, .006), (.096, .030), (.170, .056), (0, .090)], .014, Tint, .004).Move(.006, .665, .010).Wind(p => p.X * 6), Plate([(0, 0), (.120, .006), (.080, .026), (.140, .046), (0, .074)], .014, Tint, .004).Move(.006, .570, .245).Wind(p => p.X * 7));
     return m.Add(Skull(.056).Tip(-6).Move(0, .330, .400), Lathe(6, Iron, .003, (.030, .196), (.034, .208), (.010, .212)).Smooth(false).Move(0, 0, .330), Ember(.022, .070).Move(0, .208, .330));
   }
@@ -396,8 +389,8 @@ public sealed class Vengir() : Edition("vengir") {
   private static Mesh Dinghy() {
     // Comfortable, one owner, hardly used.
     static (double, double)[] Shape(double k) => [(-.074 * k, -.232 * k), (.074 * k, -.232 * k), (.126 * k, .070 * k), (.078 * k, .226 * k), (-.078 * k, .226 * k), (-.126 * k, .070 * k)];
-    var m = Mesh.Of(Slab(Shape(1), .120, Ink.Light, .010, bevelBottom: true).Lift(-.050), Slab(Shape(.88), .010, Tint, .004).Lift(.066), Slab(Shape(1.06), .018, Basalt, .005).Lift(.052));
-    m.Add(Rock(.070, .026, .040, 14, 8, Cream, .006).Move(0, .088, .158), Block(.215, .018, .050, Birch, .005).Move(0, .092, .062));
+    var m = Mesh.Of(Slab(Shape(1), .120, Ink.Light, .010, bevelBottom: true).Lift(-.050), Slab(Shape(.88), .010, Tint, .004).Lift(.066), Slab(Shape(1.06), .018, Basalt, .005).Lift(.0535));
+    m.Add(Rock(.070, .026, .040, 14, 8, Cream, .006).Move(0, .088, .158), Block(.215, .018, .050, Birch, .005).Move(0, .0845, .062));
     m.Add(Lathe(12, Basalt, .007, (.128, .150, Tint), (.126, .172, Basalt), (.112, .270), (.092, .346), (.05, .392)).Smooth(false).Front(Tint, 20, .16, .36).Add(Shreds(Basalt, .124, .168, .090, 9, 65), Torus(.084, .029, Tint, 14, 6).Scale(1, .85, 1).Lift(.374), Hood(Basalt)).Lift(-.110).Scale(.70).Move(0, .076, -.060));
     foreach (var s in _sides) {
       V3 hand = (s * .112, .186, .036);
@@ -409,11 +402,11 @@ public sealed class Vengir() : Edition("vengir") {
   private static Mesh Pirate() {
     var m = Boat(.62, .140, .110, Ink, Tint, .14, .15);
     // It went down four times. It didn't agree with the result.
-    foreach (var (s, y, z) in ((int, double, double)[])[(1, .050, .060), (-1, .040, -.090), (1, .046, -.150)]) m.Add(Hull(Neon, .002, (s * .120, y - .020, z - .028), (s * .126, y + .022, z - .016), (s * .124, y - .012, z + .026), (s * .128, y + .014, z + .024), (s * .140, y, z)));
+    foreach (var (x, y, z) in ((double, double, double)[])[(0, .050, .060), (0, .040, -.090), (-.007, .046, -.150)]) m.Add(Hull(Neon, .002, (.120, -.020, -.028), (.126, .022, -.016), (.124, -.012, .026), (.128, .014, .024), (.140, 0, 0)).Scale(z == -.090 ? -1 : 1, 1, 1).Outward().Move(x, y, z));
     m.Add(Skull(.050).Tip(-10).Move(0, .262, .330), Tube(Curve(3, (0, .225, .270), (0, .200, .330), (0, .216, .350)), [.024, .022, .020, .018, .016, .014, .012], Ink.Light, 6));
-    m.Add(Mast(.60, .017).Repaint((_, _, p) => p.Ramp == Walnut.Ramp ? Ink with { Step = p.Step } : p).Move(0, .09, -.120), Yard(.38).Move(0, .610, -.106), Sail(.36, .260, .075, Ink).Move(0, .345, -.100), Shreds2(.360, .354, -.090, 7, Ink, 67));
-    m.Add(Slit(2.0).Move(.034, .500, -.020), Slit(2.0).Scale(-1, 1, 1).Outward().Move(-.034, .500, -.020), Plate([(-.060, 0), (-.034, .010), (-.018, -.004), (0, .012), (.018, -.004), (.034, .010), (.060, 0), (.030, -.022), (0, -.012), (-.030, -.022)], .014, Neon, .002).Move(0, .438, -.016));
-    foreach (var (z, h) in ((double, double)[])[(-.290, .380), (.200, .300)]) m.Add(Peg(.009, h - .160, Ink.Light, 0, 6).Move(0, .150, z), Lathe(6, Iron, .003, (.026, h), (.028, h + .010), (.008, h + .012)).Smooth(false).Move(0, 0, z), Ember(.018, .056).Move(0, h + .008, z), Pyramid(.050, .024, .050, Iron, .003, .008).Move(0, h + .062, z), Peg(.004, .058, Iron, 0, 4).Move(.018, h + .008, z + .018), Peg(.004, .058, Iron, 0, 4).Move(-.018, h + .008, z - .018));
+    m.Add(Mast(.60, .017).Repaint((_, _, p) => p.Ramp == Walnut.Ramp ? Ink with { Step = p.Step } : p).Move(0, .09, -.120), Yard(.38).Move(0, .610, -.106), Sail(.36, .260, .075, Ink).Move(0, .345, -.100), Tatters(.360, .260, .075, 7, Ink, 67).Move(0, .345, -.100));
+    m.Add(Mesh.Of(Slit(2.0).Move(.034, .155, -.006), Slit(2.0).Scale(-1, 1, 1).Move(-.034, .155, -.006), Plate([(-.060, 0), (-.034, .010), (-.018, -.004), (0, .012), (.018, -.004), (.034, .010), (.060, 0), (.030, -.022), (0, -.012), (-.030, -.022)], .014, Neon, .002).Move(0, .093, 0)).OnSail(.36, .260, .075).Move(0, .345, -.100));
+    foreach (var (z, h) in ((double, double)[])[(-.290, .380), (.200, .300)]) m.Add(Peg(.009, h - .146, Ink.Light, 0, 6).Move(0, .150, z), Lathe(6, Iron, .003, (.026, h), (.028, h + .010), (.008, h + .012)).Smooth(false).Move(0, 0, z), Ember(.018, .056).Move(0, h + .008, z), Pyramid(.050, .024, .050, Iron, .003, .008).Move(0, h + .062, z), Peg(.004, .058, Iron, 0, 4).Move(.018, h + .008, z + .018), Peg(.004, .058, Iron, 0, 4).Move(-.018, h + .008, z - .018));
     m.Add(Plate([(0, 0), (.130, .006), (.090, .028), (.150, .050), (0, .080)], .014, Tint, .004).Move(.006, .690, -.120).Wind(p => p.X * 7));
     return m.Add(Lathe(12, Basalt, .007, (.118, .180, Basalt), (.112, .270), (.092, .346), (.05, .392)).Smooth(false).Front(Tint, 20, .16, .36).Add(Torus(.084, .029, Tint, 14, 6).Scale(1, .85, 1).Lift(.374), Hood(Basalt)).Lift(-.170).Scale(.66).Move(0, .100, .090));
   }
@@ -430,7 +423,7 @@ public sealed class Vengir() : Edition("vengir") {
     m.Add(Lathe(6, Iron, .003, (.030, 0), (.034, .010), (.010, .012)).Smooth(false).Move(left + new V3(.004, -.118, .010)), Ember(.020, .056).Move(left + new V3(.004, -.108, .010)), Pyramid(.062, .028, .062, Iron, .004, .010).Move(left + new V3(.004, -.050, .010)), Torus(.014, .0045, Brass, 9, 5).Tip(90).Move(left + new V3(.004, -.016, .010)));
     foreach (var (x, z) in ((double, double)[])[(-.020, -.020), (.020, -.020), (-.020, .020), (.020, .020)]) m.Add(Peg(.0042, .062, Iron, 0, 4).Move(left + new V3(.004 + x, -.110, .010 + z)));
     m.Add(Flame(.074, .150, 78, 6).Lift(.440));
-    foreach (var s in _sides) m.Add(Slit(1.3).Scale(s, 1, 1).Outward().Turn(s * 16).Move(s * .034, .496, .080));
+    foreach (var s in _sides) m.Add(Slit(1.3).Scale(s, 1, 1).Outward().Turn(s * 16).Move(s < 0 ? -.029 : .034, .496, .073));
     return m.Add(Lathe(16, Mud, .006, (.180, .572), (.184, .584), (.098, .602, Tint), (.094, .626, Mud), (.082, .676), (.044, .696), (0, .700)).Tip(-10).Move(0, .006, .100));
   }
 

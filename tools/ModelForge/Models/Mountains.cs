@@ -129,7 +129,7 @@ public static class Mountains {
     var m = Mesh.Of(Ledge(seed, rock, green), Rubble(seed, rock, 3));
     var dice = new Dice(seed);
     foreach (var (x, z, r, h) in ((double, double, double, double)[])[(-.135, -.135, .225, .66), (.130, -.285, .165, .48), (-.300, .125, .155, .38)]) {
-      m.Add(Rock(r, h * .62, r, 26, seed + (int)(h * 100), rock, .012, .08, -.02).Move(x, h * .40, z));
+      m.Add(Rock(r, h * .62, r, 26, seed + (int)(h * 100), rock, .012, .08, h * -.40).Move(x, h * .40, z));
       // A bush of jungle on every top.
       m.Add(Rock(r * .92, r * .42, r * .92, 22, seed + (int)(h * 200), green, .008, .10).Soften().Move(x, h * .955, z));
       m.Add(Tube(Curve(2, (x + (r * .75), h * .95, z + (r * .35)), (x + (r * 1.02), h * .70, z + (r * .45)), (x + (r * 1.04), h * (.42 + dice.Jitter(.08)), z + (r * .45))), [.009], green.Shade, 5));
@@ -205,9 +205,11 @@ public static class Mountains {
         if (i % 2 == 0) m.Add(Ball(.014, Magenta, 6, 4).Move(-.115 + (sin * r * .93), y1 + .036, -.115 + (cos * r * .93)));
       }
     }
-    // Stairs up the front.
-    for (var i = 0; i < 6; i++) m.Add(Block(.072, .020, .034, Granite.Light, .003).Move(-.115 + (side * .02), .030 + (i * .026), .262 - (i * .026)));
-    for (var i = 0; i < 5; i++) m.Add(Block(.060, .020, .030, Granite.Light, .003).Move(-.115 - (side * .03), .196 + (i * .026), .152 - (i * .022)));
+    // Stairs up the front, in front of the walls. The last step is a little lower than the terrace.
+    for (var i = 0; i < 6; i++) {
+      m.Add(Box(.072, (i + 1) * .0272, .020, Granite.Light, .003).Move(-.115 + (side * .02), 0, .2955 - (i * .014)));
+      m.Add(Box(.060, .008 + ((i + 1) * .0255), .021, Granite.Light, .003).Move(-.115 - (side * .03), .162, .2125 - (i * .0165)));
+    }
     // The gazebo.
     var tea = Mesh.Of(Lathe(8, Cream.Light, .003, (.092, 0), (.088, .014)).Smooth(false), Lathe(9, Gold, .002, (.088, .112), (.092, .124), (.074, .152), (.040, .178), (.012, .192), (0, .236)));
     for (var i = 0; i < 6; i++) tea.Add(Peg(.007, .104, Cream.Light, 0, 5).Move(.070, .012, 0).Turn(i * 60));
@@ -228,11 +230,11 @@ public static class Mountains {
     }
     m.Add(Peak(-.135, -.135, .135, .265, seed + 5, Stone, Snow, .36, 6).Lift(.462));
     // Prayer flags between two poles.
-    m.Add(Peg(.007, .200, Walnut, 0, 5).Move(.105, .350, -.120), Peg(.007, .170, Walnut, 0, 5).Move(-.125, .350, .115));
+    m.Add(Peg(.007, .245, Walnut, 0, 5).Move(.105, .305, -.120), Peg(.007, .215, Walnut, 0, 5).Move(-.125, .305, .115));
     Paint[] flags = [Crimson, Gold, Cream, Teal, Pumpkin];
     for (var i = 0; i < 5; i++) {
       var t = (i + .5) / 5;
-      var at = V3.Lerp((.105, .545, -.120), (-.125, .515, .115), t) - new V3(0, Math.Sin(Math.PI * t) * .030, 0);
+      var at = V3.Lerp((.105, .549, -.120), (-.125, .519, .115), t) - new V3(0, Math.Sin(Math.PI * t) * .030, 0);
       m.Add(Hull(flags[i], .002, at + new V3(.016, 0, -.017), at + new V3(-.016, 0, .017), at + new V3(.001, -.044, .001), at + new V3(.006, -.01, .006)).Wind(_ => .5));
     }
     return m.Add(Tube([(.105, .548, -.120), (-.010, .500, -.003), (-.125, .518, .115)], [.003], Cream, 4));
@@ -242,10 +244,10 @@ public static class Mountains {
     var m = Mesh.Of(Ledge(seed, Teal, Sand), Rubble(seed, Teal, 3));
     // Natural arch, shells and corals.
     m.Add(Peak(-.240, -.050, .200, .58, seed, Teal, Mint, .62, 6), Peak(.050, -.250, .180, .50, seed + 1, Teal, Mint, .62, 6));
-    m.Add(Tube(Curve(3, (-.215, .390, -.065), (-.110, .515, -.155), (.030, .375, -.240)), [.080, .076, .072, .070, .070, .072, .076], Teal, 8, smooth: false).Whittle(.008, seed));
+    m.Add(Tube(Curve(3, (-.215, .390, -.065), (-.110, .515, -.155), (.030, .375, -.240)), [.056, .068, .072, .070, .070, .068, .056], Teal, 8, smooth: false).Whittle(.008, seed));
     foreach (var (x, z, h, p) in ((double, double, double, Paint)[])[(-.310, .200, .20, Coral), (-.255, .260, .14, Magenta), (.260, -.290, .19, Coral), (.310, -.215, .12, Magenta), (-.05, -.03, .16, Coral)]) {
       m.Add(Tube([(x, -.01, z), (x + .008, h * .6, z)], [.024, .018], p, 7), Tube([(x, h * .4, z), (x + .045, h * .82, z + .010)], [.016, .012], p, 6), Tube([(x, h * .5, z), (x - .035, h, z + .012)], [.016, .012], p, 6));
-      foreach (var (dx, dy) in ((double, double)[])[(.008, .62), (.045, .84), (-.035, 1.02)]) m.Add(Ball(.019, p.Light, 7, 5).Move(x + dx, h * dy, z + (dx == .008 ? 0 : .011)));
+      foreach (var (dx, dy) in ((double, double)[])[(.008, .62), (.045, .84), (-.035, 1.02)]) m.Add(Ball(dx == .008 ? .0215 : .019, p.Light, 7, 5).Move(x + dx, h * dy, z + (dx == .008 ? 0 : .011)));
     }
     return m.Add(Lathe(9, Cream, .003, (.040, 0), (.034, .012), (.018, .030), (0, .040)).Move(.02, .0, .375));
   }
@@ -263,7 +265,7 @@ public static class Mountains {
       m.Add(Lathe(10, Olive, 0, [.. profile]).Smooth(false).Whittle(.006, seed).Move(x, 0, z));
       foreach (var (a, y, k) in ((double, double, double)[])[(38, .42, 1), (70, .62, .8), (10, .66, .7), (55, .20, .75)]) {
         var (sin, cos) = Math.SinCos((a + (seed * 3)) * Math.PI / 180);
-        var reach = (r * Math.Sqrt(1 - Math.Pow(y, 2.4))) + .006;
+        var reach = (r * Math.Sqrt(1 - Math.Pow(y, 2.4))) + .003;
         m.Add(Lathe(7, Plum, .003, (.040 * k * (r / .2), 0, Plum), (.032 * k * (r / .2), .014, GlowToxic), (.028 * k * (r / .2), .008, GlowToxic)).Aim((sin, .35, cos)).Move(x + (sin * reach), h * y, z + (cos * reach)));
       }
     }

@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
@@ -11,13 +10,13 @@ using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
 using Shouldly;
+using static Nodes;
 
 /// <summary>The table where a match is prepared: what everybody sees of it, and what every click asks the server for.</summary>
 public class TableTest(Node testScene) : TestClass(testScene) {
   private const uint ME = 1, DARIO = 2, BOT = 0x8000_0001u;
   private const ulong TABLE = 7;
   private const string NAME = "We Come in Pieces", OTHER_NAME = "The League of Sore Winners";
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
 
   private static LobbyPlayerData Person(uint id, bool ready = false, bool online = true, byte team = 0) =>
     new() { PlayerId = id, Name = id == ME ? "Clara" : id == DARIO ? "Dario" : $"p{id}", Ready = ready, Online = online, TeamId = team, Tribe = id % 5 };
@@ -26,33 +25,23 @@ public class TableTest(Node testScene) : TestClass(testScene) {
   private static LobbyData Table(params LobbyPlayerData[] players) => new() { Id = TABLE, Name = NAME, MaxPlayers = 4, WorldSize = 14, TimerMode = 0, Players = [.. players] };
 
   /// <summary>A lobby that is connected to a server, with nothing in it.</summary>
-  private async Task WithLobby(Func<Lobby, FakeServer, Task> test) {
+  private async Task WithLobby(Func<LobbyScreen, FakeServer, Task> test) {
     using var server = new FakeServer();
-    var (settings, profiles) = (Settings.Instance!, Profiles.FilePath);
+    using var fresh = new FreshStart();
+    var settings = Settings.Instance!;
     var (rules, bots) = (settings.Table, settings.BotDifficulty);
-    Profiles.FilePath = "user://table_test.cfg";
     var host = new Node3D();
-    var network = new NetworkNode { AutoConnect = false };
     TestScene.AddChild(host);
     try {
-      host.AddChild(network);
-      network.ConnectTo(server.Address);
-      network.Login("Clara", "wooden-meeple-42");
-      await Until(() => network.Authenticated, "The server lets everybody in");
-      var lobby = new Lobby();
+      host.AddChild(new NetworkNode { AutoConnect = false });
+      await fresh.LoginAsync(TestScene, server.Address);
+      var lobby = new LobbyScreen();
       host.AddChild(lobby);
       await test(lobby, server);
     }
     finally {
-      network.Leave();
-      foreach (var (field, value) in ((string, object?)[])[("_server", ServerAddress.Official), ("_profile", null), ("_away", false)]) typeof(NetworkNode).GetField(field, ANY)!.SetValue(null, value);
       host.QueueFree();
-      DirAccess.RemoveAbsolute(Profiles.FilePath);
-      Profiles.FilePath = profiles;
-      settings.KeepTable(new ChangeLobbyPacket {
-        MapType = rules.MapType, WorldSize = rules.WorldSize, MaxPlayers = rules.MaxPlayers, GameMode = rules.GameMode, TimerMode = rules.TimerMode,
-        TribeDraftMode = rules.TribeDraftMode, Teams = rules.Teams, FogEnabled = rules.FogEnabled, AllowSpectators = rules.AllowSpectators,
-      });
+      settings.KeepTable(rules);
       settings.BotDifficulty = bots;
     }
   }
@@ -64,7 +53,6 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     return packet!;
   }
 
-  private static IEnumerable<T> All<T>(Node root) where T : Node => root.GetChildren().SelectMany(child => (child is T found ? [found] : Enumerable.Empty<T>()).Concat(All<T>(child)));
   private static IEnumerable<Button> Buttons(Node root, string text) => All<Button>(root).Where(b => b.IsVisibleInTree() && (b.Text == text || b.TooltipText == text));
   private static void Press(Node root, string text, int which = 0) {
     var button = Buttons(root, text).ElementAt(which);
@@ -80,12 +68,12 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     choice.EmitSignal(OptionButton.SignalName.ItemSelected, index);
   }
 
-  private async Task Sit(Lobby lobby, FakeServer server, LobbyData table) {
+  private async Task Sit(LobbyScreen lobby, FakeServer server, LobbyData table) {
     await server.SendAsync(new LobbyUpdatedPacket { Lobby = table });
     await server.SendAsync(new JoinLobbyResponsePacket { LobbyId = TABLE });
     await Until(() => Buttons(lobby, "Leave the table").Any(), "The table opens as soon as there is a seat at it");
   }
-  private async Task Change(Lobby lobby, FakeServer server, LobbyData table, string words) {
+  private async Task Change(LobbyScreen lobby, FakeServer server, LobbyData table, string words) {
     await server.SendAsync(new LobbyUpdatedPacket { Lobby = table });
     await Until(() => Says(lobby, words), $"It should say: {words}");
   }
@@ -100,7 +88,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
       bench.Close();
     }
     PaintAndGo(WorkbenchWindow.INVITATION);
-    var side = (Control)typeof(Lobby).GetField("_side", ANY)!.GetValue(lobby)!;
+    var side = lobby.Side;
     side.GetCombinedMinimumSize().X.ShouldBe(side.CustomMinimumSize.X, "Everything about the player fits into its column");
     await Sit(lobby, server, Table(Person(ME), Person(DARIO), Bot()));
     side.IsVisibleInTree().ShouldBeFalse();
@@ -120,7 +108,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     LobbyRules.IsValidLobby(first.MaxPlayers, first.WorldSize).ShouldBeTrue();
     await Sit(lobby, server, Table(Person(ME)));
     Says(lobby, NAME).ShouldBeTrue();
-    Says(lobby, "Add a bot, or wait for somebody to sit down").ShouldBeTrue();
+    Says(lobby, "Add a bot or wait for someone to take a seat").ShouldBeTrue();
     Buttons(lobby, "Start match").Single().Disabled.ShouldBeTrue();
 
     Buttons(lobby, "+ Add Bot").Count().ShouldBe(3, "One for every free seat");
@@ -132,14 +120,21 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     Press(lobby, "+ Add Seat");
     var rules = await Expect<ChangeLobbyPacket>(server);
     (rules.LobbyId, rules.MaxPlayers, rules.WorldSize, rules.MapType).ShouldBe((TABLE, 5u, 14u, 0u));
-    Press(lobby, "Take this seat away");
-    (await Expect<ChangeLobbyPacket>(server)).MaxPlayers.ShouldBe(3u);
+    // Whoever clicks fast is ahead of the server, and every click counts.
+    Press(lobby, "+ Add Seat");
+    (await Expect<ChangeLobbyPacket>(server)).MaxPlayers.ShouldBe(6u);
+    Press(lobby, "Remove this seat");
+    (await Expect<ChangeLobbyPacket>(server)).MaxPlayers.ShouldBe(5u);
+    for (var i = 0; i < 3; i++) await server.SendAsync(new HostActionResponsePacket { LobbyId = TABLE });
+    await Until(() => lobby.IsSettled, "Everything has been answered");
+    Press(lobby, "Remove this seat");
+    (await Expect<ChangeLobbyPacket>(server)).MaxPlayers.ShouldBe(3u, "The table still has four of them");
     Choose(lobby, "Crazy");
     var seat = await Expect<ChangeSeatPacket>(server);
     (seat.PlayerId, seat.BotDifficulty, seat.Tribe, seat.TeamId).ShouldBe((BOT, (byte)4, 3u, (byte)0));
-    Press(lobby, "Take the bot away");
+    Press(lobby, "Remove this bot");
     (await Expect<EmptySeatPacket>(server)).PlayerId.ShouldBe(BOT);
-    Press(lobby, "Give this seat to somebody else");
+    Press(lobby, "Remove this player and free the seat");
     server.Take<EmptySeatPacket>().ShouldBeNull("People deserve a second thought");
     Press(lobby, "Free the seat");
     (await Expect<EmptySeatPacket>(server)).PlayerId.ShouldBe(DARIO);
@@ -152,9 +147,91 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     // The next table starts from what has been chosen for this one.
     Settings.Instance!.Table.Teams.ShouldBe((byte)2);
 
-    await Change(lobby, server, Table(Person(ME), Person(DARIO, ready: true), Bot()), "Everybody is ready. The free seats stay empty");
+    await Change(lobby, server, Table(Person(ME), Person(DARIO, ready: true), Bot()), "Everyone here is ready; open seats stay empty");
     Press(lobby, "Start match");
     (await Expect<StartLobbyPacket>(server)).LobbyId.ShouldBe(TABLE);
+  });
+
+  /// <summary>Whether the game has kept something to itself: what it sends after that has arrived already.</summary>
+  private async Task<bool> Nobody<T>(FakeServer server) where T : class, IPacket {
+    Session.Current.SendChatMessage(0, "So far");
+    await Expect<ChatMessagePacket>(server);
+    return server.Take<T>() == null;
+  }
+
+  /// <summary>The server takes a moment to answer. Whoever presses once more in the meantime doesn't want everything twice.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestOnceIsEnough() => await WithLobby(async (lobby, server) => {
+    Press(lobby, "New match");
+    Press(lobby, "New match");
+    await Expect<CreateLobbyPacket>(server);
+    (await Nobody<CreateLobbyPacket>(server)).ShouldBeTrue("Two tables are one too many");
+    await Sit(lobby, server, Table(Person(ME)));
+
+    Press(lobby, "+ Add Bot");
+    Buttons(lobby, "+ Add Bot").First().Disabled.ShouldBeTrue();
+    await Expect<AddBotPacket>(server);
+    // The answer is no: now it can be tried again.
+    await server.SendAsync(new BotActionResponsePacket { LobbyId = TABLE, Result = LobbyActionResult.NoRoom });
+    await Until(() => !Buttons(lobby, "+ Add Bot").First().Disabled, "Nobody can try again");
+
+    await Change(lobby, server, Table(Person(ME), Bot()), "Everyone here is ready; open seats stay empty");
+    Press(lobby, "Start match");
+    Buttons(lobby, "Start match").Single().Disabled.ShouldBeTrue();
+    await Expect<StartLobbyPacket>(server);
+    // Somebody else's news don't bring it back.
+    await Change(lobby, server, Table(Person(ME), Person(DARIO, ready: true), Bot()), "Everyone here is ready; open seats stay empty");
+    Buttons(lobby, "Start match").Single().Disabled.ShouldBeTrue();
+    await server.SendAsync(new HostActionResponsePacket { LobbyId = TABLE, Result = LobbyActionResult.NotEverybodyReady });
+    await Until(() => !Buttons(lobby, "Start match").Single().Disabled, "The match can't be started any more");
+  });
+
+  /// <summary>Whoever changes their mind is faster than the server. What it says about a moment ago doesn't press any buttons.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestReadyDoesNotBounce() => await WithLobby(async (lobby, server) => {
+    async Task AnswerAsync(bool ready) {
+      await server.SendAsync(new SetReadyResponsePacket { LobbyId = TABLE });
+      await server.SendAsync(new LobbyUpdatedPacket { Lobby = Table(Person(DARIO), Person(ME, ready), Bot()) });
+    }
+    await Sit(lobby, server, Table(Person(DARIO), Person(ME), Bot()));
+    var button = Buttons(lobby, "I'm ready").Single();
+    Press(lobby, "I'm ready");
+    button.Text.ShouldBe("Ready!", "Nobody has to wait for that");
+    Press(lobby, "Ready!");
+    (await Expect<SetReadyPacket>(server)).Ready.ShouldBeTrue();
+    (await Expect<SetReadyPacket>(server)).Ready.ShouldBeFalse();
+    var seen = new List<bool>();
+    button.Toggled += seen.Add;
+    await AnswerAsync(true);
+    await Until(() => Says(lobby, "Waiting for Dario to start"), "He sees it");
+    (button.Text, button.ButtonPressed).ShouldBe(("I'm ready", false), "That was a moment ago");
+    await AnswerAsync(false);
+    await Until(() => Says(lobby, "Press the button when you're ready"), "And now this");
+    (button.Text, button.ButtonPressed, seen.Count).ShouldBe(("I'm ready", false, 0));
+    // From now on the server is right again.
+    await server.SendAsync(new LobbyUpdatedPacket { Lobby = Table(Person(DARIO), Person(ME, true), Bot()) });
+    await Until(() => button.Text == "Ready!", "Nobody listens to it any more");
+  });
+
+  /// <summary>Lists are laid out again when something changes. Whatever somebody has their finger on stays there until they lift it.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestNothingMovesBelowAFinger() => await WithLobby(async (lobby, server) => {
+    void Finger(bool down) {
+      Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = new Vector2(-90f, -90f), GlobalPosition = new Vector2(-90f, -90f) });
+      Input.FlushBufferedEvents();
+    }
+    await server.SendAsync(new LobbyUpdatedPacket { Lobby = Table(Person(DARIO)) });
+    await Until(() => Buttons(lobby, "Join").Any(), "There is a table");
+    var join = Buttons(lobby, "Join").Single();
+    Finger(down: true);
+    try {
+      await server.SendAsync(new LobbyUpdatedPacket { Lobby = Table(Person(DARIO), Bot()) });
+      await Until(() => Session.Current.Lobbies.Single().PlayersCount == 2, "The game knows about it");
+      GodotObject.IsInstanceValid(join).ShouldBeTrue();
+      join.IsVisibleInTree().ShouldBeTrue("It would be gone when the finger comes up");
+    }
+    finally { Finger(down: false); }
+    await Until(() => Says(lobby, "2/4"), "Now everybody can see it");
   });
 
   [Test, Timeout(40_000)]
@@ -165,37 +242,37 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     Press(lobby, "Join");
     (await Expect<JoinLobbyPacket>(server)).LobbyId.ShouldBe(TABLE);
     await Sit(lobby, server, Table(Person(DARIO), Person(ME), Bot()));
-    Says(lobby, "Press the button when you are ready").ShouldBeTrue();
-    foreach (var forHosts in (string[])["+ Add Bot", "+ Add Seat", "Start match", "Take the bot away", "Give this seat to somebody else", "Roll another name"]) Buttons(lobby, forHosts).ShouldBeEmpty(forHosts);
+    Says(lobby, "Press the button when you're ready").ShouldBeTrue();
+    foreach (var forHosts in (string[])["+ Add Bot", "+ Add Seat", "Start match", "Remove this bot", "Remove this player and free the seat", "Roll another name"]) Buttons(lobby, forHosts).ShouldBeEmpty(forHosts);
     All<OptionButton>(lobby).ShouldAllBe(choice => !choice.IsVisibleInTree());
     Says(lobby, "Continents 14×14").ShouldBeTrue();
-    Says(lobby, "Might. The last one standing wins").ShouldBeTrue();
+    Says(lobby, "Might. Last one standing wins").ShouldBeTrue();
 
     Press(lobby, "I'm ready");
     (await Expect<SetReadyPacket>(server)).Ready.ShouldBeTrue();
     await Change(lobby, server, Table(Person(DARIO), Person(ME, ready: true), Bot()), "Waiting for Dario to start");
     Press(lobby, "Change tribe");
-    Says(lobby, "Choose your tribe").ShouldBeTrue();
+    Says(lobby, "Pick your tribe").ShouldBeTrue();
   });
 
   [Test, Timeout(40_000)]
   public async Task TestWhoGoesAwayIsSeenAndReplaced() => await WithLobby(async (lobby, server) => {
     await Sit(lobby, server, Table(Person(DARIO), Person(ME, ready: true)));
-    await Change(lobby, server, Table(Person(DARIO, online: false), Person(ME, ready: true)), "Dario is away: wait, or free the seat");
+    await Change(lobby, server, Table(Person(DARIO, online: false), Person(ME, ready: true)), "Dario is away; wait or remove them");
     Says(lobby, NAME).ShouldBeTrue();
     Press(lobby, "Back to the lobby");
     Says(lobby, "Dario's table. Continents 14×14, Might, live").ShouldBeTrue("Who decides now is another story");
     Press(lobby, "Go back");
-    Press(lobby, "Give this seat to somebody else");
+    Press(lobby, "Remove this player and free the seat");
     (await Expect<EmptySeatPacket>(server)).PlayerId.ShouldBe(DARIO);
     await Change(lobby, server, Table(Person(DARIO), Person(ME, ready: true)), "Waiting for Dario to start");
 
     // Sent away: back to the list, and told why.
-    await Change(lobby, server, Table(Person(DARIO)), "Dario has freed your seat");
+    await Change(lobby, server, Table(Person(DARIO)), "Dario freed your seat");
     Buttons(lobby, "Join").Count().ShouldBe(1);
     await Sit(lobby, server, Table(Person(DARIO), Person(ME)));
     await server.SendAsync(new LobbyDeletedPacket { LobbyId = TABLE });
-    await Until(() => Says(lobby, "That table is not there any more"), "Tables can go away too");
+    await Until(() => Says(lobby, "That table is gone"), "Tables can go away too");
   });
 
   [Test, Timeout(40_000)]
@@ -223,8 +300,8 @@ public class TableTest(Node testScene) : TestClass(testScene) {
       await Change(lobby, server, table, name);
     }
     Press(lobby, "Chat");
-    Says(lobby, $"Dario has rolled the die, and now this is \"{NAME}\"").ShouldBeTrue();
-    All<Label>(lobby).Count(label => label.IsVisibleInTree() && label.Text.StartsWith("Dario has rolled", StringComparison.Ordinal)).ShouldBe(1);
+    Says(lobby, $"Dario rolled a new name: \"{NAME}\"").ShouldBeTrue();
+    All<Label>(lobby).Count(label => label.IsVisibleInTree() && label.Text.StartsWith("Dario rolled", StringComparison.Ordinal)).ShouldBe(1);
     Buttons(lobby, "Roll another name").ShouldBeEmpty();
   });
 
@@ -234,9 +311,9 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     (table.MaxPlayers, table.MapType, table.WorldSize, table.FogEnabled) = (3, 3, 18, false);
     await Sit(lobby, server, table);
     await server.SendAsync(new GameStartedPacket { LobbyId = TABLE, Players = [new LobbyPlayerData { PlayerId = DARIO }] });
-    await Until(() => NetworkNode.LastTable is { Id: TABLE, MapType: 3 }, "It has to be remembered before it goes away");
+    await Until(() => Session.Current.LastTable is { Id: TABLE, MapType: 3 }, "It has to be remembered before it goes away");
     server.Take<CreateLobbyPacket>();
-    typeof(Lobby).GetMethod("SetTable", ANY)!.Invoke(lobby, [NetworkNode.LastTable]);
+    lobby.SetTable(Session.Current.LastTable);
     var again = await Expect<CreateLobbyPacket>(server);
     (again.MaxPlayers, again.MapType, again.WorldSize, again.FogEnabled).ShouldBe((3u, 3u, 18u, false));
     server.Take<AddBotPacket>().ShouldBeNull("There is no table to sit at yet");
@@ -259,7 +336,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
 
     var together = Table(Person(ME, team: 1), Person(DARIO, ready: true, team: 1));
     together.Teams = 2;
-    await Change(lobby, server, together, "Everybody is in the same team: somebody has to change");
+    await Change(lobby, server, together, "Everyone is on the same team; someone has to switch");
     Buttons(lobby, "Start match").Single().Disabled.ShouldBeTrue();
   });
 
@@ -289,31 +366,31 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     };
     await server.SendAsync(Today());
     await Until(() => Says(lobby, "Cloak and Stagger"), "It has a name");
-    (Says(lobby, "As the Bardur, on Pangea 16×16, 20 turns"), Says(lobby, "Against Old Stump and Tim Burr"), Buttons(lobby, "Copy result").Any()).ShouldBe((true, true, false));
+    (Says(lobby, "Bardur, Pangea 16×16, 20 turns"), Says(lobby, "Against Old Stump and Tim Burr"), Buttons(lobby, "Copy result").Any()).ShouldBe((true, true, false));
     // Whatever tomorrow brings, there is room for all of it.
-    var rules = (Label)typeof(Lobby).GetField("_dailyRules", ANY)!.GetValue(lobby)!;
+    var rules = lobby.Daily.Rules;
     await Until(() => rules.Size.X > 100f, "It has its place");
     foreach (var tribe in Enum.GetValues<TribeType>()) {
       foreach (var map in Enum.GetValues<MapType>()) {
         var other = Today();
         (other.Tribe, other.MapType) = ((uint)tribe, (uint)map);
-        typeof(Lobby).GetMethod("OnDaily", ANY)!.Invoke(lobby, [other]);
-        rules.Text.ShouldContain(Lobby.MapTypeName((uint)map));
+        lobby.Daily.Show(other);
+        rules.Text.ShouldContain(TableWords.MapName(map));
         rules.GetThemeFont("font").GetStringSize(rules.Text, fontSize: rules.GetThemeFontSize("font_size")).X.ShouldBeLessThanOrEqualTo(rules.Size.X, rules.Text);
         rules.GetThemeFontSize("font_size").ShouldBeGreaterThanOrEqualTo(12, rules.Text);
       }
     }
-    typeof(Lobby).GetMethod("OnDaily", ANY)!.Invoke(lobby, [Today()]);
+    lobby.Daily.Show(Today());
     Buttons(lobby, "Play").Single(button => !button.ToggleMode).EmitSignal(BaseButton.SignalName.Pressed);
     await Expect<PlayDailyPacket>(server);
     await server.SendAsync(new DailyReadyPacket { GameId = 12 });
     (await Expect<JoinGamePacket>(server)).GameId.ShouldBe(12ul);
 
     await server.SendAsync(Today(place: 2));
-    await Until(() => Says(lobby, "You're 2nd of 8 with 4,210 points, 2 days in a row. Another one in 2 hours"), "And this is how it went");
+    await Until(() => Says(lobby, "You're 2nd of 8 with 4,210 points, 2 days in a row. Next one in 2 hours"), "And this is how it went");
     Buttons(lobby, "Play").ShouldAllBe(button => button.ToggleMode, "Once is enough");
     Buttons(lobby, "Copy result").Count().ShouldBe(1);
-    Lobby.DailyResult(Today(place: 2), alone: false).ShouldBe("OpenPolytopia, 24 December: Cloak and Stagger\nAs the Bardur, 4,210 points, 2nd of 8, 2 days in a row");
+    DailySheet.Describe(Today(place: 2), isAlone: false).ShouldBe("OpenPolytopia, 24 December: Cloak and Stagger\nAs the Bardur, 4,210 points, 2nd of 8, 2 days in a row");
 
     // Whoever wants to show it around gets a picture, with the whole story on it.
     var (copy, copied) = (Postcard.Copy, 0);
@@ -352,7 +429,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     Says(lobby, "Dario's turn, 5 h left").ShouldBeTrue();
     Says(lobby, "With 2 bots").ShouldBeTrue();
     Says(lobby, "Your turn").ShouldBeTrue();
-    Buttons(lobby, "Your games (1)").Count().ShouldBe(1);
+    Buttons(lobby, "Your matches (1)").Count().ShouldBe(1);
     // The other one with this name is the tab.
     Buttons(lobby, "Play").Single(button => !button.ToggleMode).EmitSignal(BaseButton.SignalName.Pressed);
     (await Expect<JoinGamePacket>(server)).GameId.ShouldBe(3ul, "The one where it is the player's turn comes first");
@@ -363,17 +440,17 @@ public class TableTest(Node testScene) : TestClass(testScene) {
   [Test, Timeout(40_000)]
   public async Task TestTheHostDealsTheHouseRules() => await WithLobby(async (lobby, server) => {
     await Sit(lobby, server, Table(Person(ME), Person(DARIO, ready: true)));
-    Press(lobby, Lobby.BY_THE_BOOK);
-    Says(lobby, Lobby.HOUSE_NOTE).ShouldBeTrue();
-    Button Card(HouseRules rule) => All<Button>(lobby).Single(card => All<Label>(card).Any(label => label.Text == Lobby.HOUSE_RULES.Single(one => one.Rule == rule).Name));
-    foreach (var rule in Lobby.HOUSE_RULES) {
+    Press(lobby, HouseCards.BY_THE_BOOK);
+    Says(lobby, HouseCards.NOTE).ShouldBeTrue();
+    Button Card(HouseRules rule) => All<Button>(lobby).Single(card => All<Label>(card).Any(label => label.Text == HouseCards.All.Single(one => one.Rule == rule).Name));
+    foreach (var rule in HouseCards.All) {
       Card(rule.Rule).IsVisibleInTree().ShouldBeTrue(rule.Name);
       House.Has(House.ALL, rule.Rule).ShouldBeTrue();
     }
-    Lobby.HOUSE_RULES.Select(rule => rule.Rule).Aggregate((a, b) => a | b).ShouldBe(House.ALL, "Every rule has a card");
+    HouseCards.All.Select(rule => rule.Rule).Aggregate((a, b) => a | b).ShouldBe(House.ALL, "Every rule has a card");
     // Whatever is written on a card stays on it.
     bool Fits(HouseRules rule) => Card(rule).GetGlobalRect() is var card && All<Label>(Card(rule)).All(label => card.Grow(-12f).Encloses(label.GetGlobalRect()) && label.GetVisibleLineCount() == label.GetLineCount());
-    await Until(() => Lobby.HOUSE_RULES.All(rule => Fits(rule.Rule)), "The words have to fit on their card");
+    await Until(() => HouseCards.All.All(rule => Fits(rule.Rule)), "The words have to fit on their card");
     Card(HouseRules.SpecialDelivery).EmitSignal(BaseButton.SignalName.Pressed);
     (await Expect<ChangeLobbyPacket>(server)).House.ShouldBe((uint)HouseRules.SpecialDelivery);
     Card(HouseRules.Fireworks).EmitSignal(BaseButton.SignalName.Pressed);
@@ -407,28 +484,35 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     await Until(() => Buttons(lobby, "3 house rules").Any(), "Somebody has said no to that");
 
     // Escape closes what lies on top, and not the table below it.
-    Says(lobby, Lobby.HOUSE_NOTE).ShouldBeTrue();
+    Says(lobby, HouseCards.NOTE).ShouldBeTrue();
     foreach (var pressed in (bool[])[true, false]) TestScene.GetViewport().PushInput(new InputEventKey { Keycode = Key.Escape, Pressed = pressed }, true);
-    Says(lobby, Lobby.HOUSE_NOTE).ShouldBeFalse();
+    Says(lobby, HouseCards.NOTE).ShouldBeFalse();
     Buttons(lobby, "3 house rules").Any().ShouldBeTrue("The table is still there");
   });
 
   [Test, Timeout(40_000)]
   public async Task TestNobodyTakesThePaintOfSomebodyElse() => await WithLobby(async (lobby, server) => {
-    var (me, dario) = (Person(ME), Person(DARIO));
-    (me.Paint, dario.Paint) = (1, 2);
-    var bot = Bot();
-    bot.Paint = 3;
-    await Sit(lobby, server, Table(me, dario, bot));
-    Buttons(lobby, "Take another paint").Count().ShouldBe(2, "Mine, and the one of the bot");
-    Press(lobby, "Take another paint");
-    Says(lobby, "Your paint at this table").ShouldBeTrue();
+    LobbyData WithPaint() {
+      var (me, dario, bot) = (Person(ME), Person(DARIO), Bot());
+      (me.Paint, dario.Paint, bot.Paint) = (1, 2, 3);
+      return Table(me, dario, bot);
+    }
+    await Sit(lobby, server, WithPaint());
+    Buttons(lobby, "Pick another paint").Count().ShouldBe(2, "Mine, and the one of the bot");
+    // Another map in the meantime: the server says who is there once more, and on the chairs nothing changes.
+    var larger = WithPaint();
+    larger.WorldSize = 18;
+    await server.SendAsync(new LobbyUpdatedPacket { Lobby = larger });
+    await Until(() => Session.Current.Lobbies.Any(table => table.Id == TABLE && table.WorldSize == 18), "It has arrived");
+    Press(lobby, "Pick another paint");
+    Says(lobby, "Your paint for this table").ShouldBeTrue();
     Button Pot(byte paint, string words) => All<Button>(lobby).Single(pot => pot.IsVisibleInTree() && pot.TooltipText == words);
-    Pot(2, "Dario has it").Disabled.ShouldBeTrue();
+    Pot(1, Paints.All[1].Name).Disabled.ShouldBeFalse("Nobody takes something from themselves");
+    Pot(2, "Taken by Dario").Disabled.ShouldBeTrue();
     Pot(3, Paints.All[3].Name).Disabled.ShouldBeFalse("A bot looks for something else");
     Pot(9, Paints.All[9].Name).EmitSignal(BaseButton.SignalName.Pressed);
     var asked = await Expect<SetPaintPacket>(server);
     (asked.LobbyId, asked.PlayerId, asked.Paint).ShouldBe((TABLE, ME, (byte)9));
-    Says(lobby, "Your paint at this table").ShouldBeFalse("The pots are back on the shelf");
+    Says(lobby, "Your paint for this table").ShouldBeFalse("The pots are back on the shelf");
   });
 }

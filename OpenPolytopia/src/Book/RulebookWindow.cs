@@ -2,7 +2,6 @@ namespace OpenPolytopia;
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Common;
 using Godot;
 
@@ -11,9 +10,10 @@ using Godot;
 /// from, and the way out. It takes all the keys as long as it is there.
 /// </summary>
 internal sealed partial class RulebookWindow : Control {
-  private const float TOP = 74f, MARGIN = 14f;
+  internal const float TOP = 74f;
+  private const float MARGIN = 14f;
   private const int MOST_RESULTS = 7;
-  private const float RESULTS_WIDTH = 440f;
+  internal const float RESULTS_WIDTH = 440f;
   /// <summary>How far two fingers have to go to turn a page, and how long they have to stop before the next one.</summary>
   private const float SWIPE = 2f;
   private const ulong SWIPE_PAUSE_MS = 120;
@@ -55,8 +55,7 @@ internal sealed partial class RulebookWindow : Control {
   public override void _Ready() {
     SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     var curtain = new ColorRect { Color = new Color(0.06f, 0.09f, 0.10f, 0.78f), MouseFilter = MouseFilterEnum.Stop };
-    AddChild(curtain);
-    curtain.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    this.Cover(curtain);
     curtain.GuiInput += input => {
       if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) Closed?.Invoke();
     };
@@ -100,17 +99,17 @@ internal sealed partial class RulebookWindow : Control {
   // Around the book ---------------------------------------------------------------------------------------------------------
 
   private void BuildHeader() {
-    _search = new LineEdit { PlaceholderText = "Look something up", MaxLength = 40, CustomMinimumSize = new Vector2(250f, 38f), SizeFlagsVertical = SizeFlags.ShrinkCenter, CaretBlink = true };
+    _search = new LineEdit { PlaceholderText = "Search the book", MaxLength = 40, CustomMinimumSize = new Vector2(250f, 38f), SizeFlagsVertical = SizeFlags.ShrinkCenter, CaretBlink = true };
     _search.TextChanged += Look;
     var plaque = Ui.Plaque("magnifier", _search);
-    _back = Ui.Button("Back", "FloatButton", GoBack, "back", "Where you were before (Backspace)");
+    _back = Ui.Button("Back", "FloatButton", GoBack, "back", "Last page you read (Backspace)");
     _back.CustomMinimumSize = new Vector2(0f, 52f);
     _back.Visible = false;
     var left = Ui.Row(12, plaque, _back);
     AddChild(left);
     left.Position = new Vector2(MARGIN + 22f, MARGIN - 4f);
 
-    var close = Ui.Button("Close", "FloatButton", () => Closed?.Invoke(), "close", "Back to where you were (Esc)");
+    var close = Ui.Button("Close", "FloatButton", () => Closed?.Invoke(), "close", "Put the book down (Esc)");
     close.CustomMinimumSize = new Vector2(0f, 52f);
     AddChild(close);
     close.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
@@ -178,20 +177,19 @@ internal sealed partial class RulebookWindow : Control {
     _results.Visible = text.Trim().Length > 0;
     if (!_results.Visible) return;
     foreach (var entry in _found) _resultRows.AddChild(Result(entry));
-    if (_found.Count == 0) _resultRows.AddChild(Ui.Paragraph("Nothing in this book has a name like that.", "Caption"));
+    if (_found.Count == 0) _resultRows.AddChild(Ui.Paragraph("Nothing by that name in the book.", "Caption"));
     Choose(0);
     _results.ResetSize();
   }
 
-  private Button Result(RuleEntry entry) {
+  internal Button Result(RuleEntry entry) {
     var picture = Ui.Picture(_printer.Small(entry.Id), 42f, 42f);
     var kind = Ui.Text(entry.Kind, "Caption", align: HorizontalAlignment.Right);
     var name = Ui.Text(entry.Name, "Strong").Sized(18).Grow();
     var content = Ui.Margin(8, 0, 10, 0, Ui.Row(10, picture, name, kind));
     var row = Ui.Button("", "RowButton", () => Follow(entry.Id));
     row.CustomMinimumSize = new Vector2(0f, 48f);
-    row.AddChild(content);
-    content.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    row.Cover(content);
     row.MouseEntered += () => Choose(row.GetIndex());
     return row;
   }

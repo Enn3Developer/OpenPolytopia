@@ -6,6 +6,8 @@ using OpenPolytopia.Common.Network;
 internal static class Program {
   private const string PORT_ENV = "OPENPOLYTOPIA_PORT";
   private const string BIND_ADDRESS_ENV = "OPENPOLYTOPIA_BIND_ADDRESS";
+  /// <summary>How many people can play at the same time, for a computer that can take more of them than usual, or fewer.</summary>
+  private const string MOST_PEOPLE_ENV = "OPENPOLYTOPIA_MAX_PLAYERS";
 
   private static async Task Main(string[] args) {
     var portValue = args.Length > 0 ? args[0] : Environment.GetEnvironmentVariable(PORT_ENV);
@@ -19,7 +21,14 @@ internal static class Program {
     var bindAddress = args.Length > 1 ? args[1] : Environment.GetEnvironmentVariable(BIND_ADDRESS_ENV);
     if (string.IsNullOrWhiteSpace(bindAddress)) bindAddress = null;
 
-    using var gameServer = new GameServer(port, bindAddress);
+    var most = Environment.GetEnvironmentVariable(MOST_PEOPLE_ENV);
+    var mostPeople = GameServer.MOST_PEOPLE;
+    if (!string.IsNullOrWhiteSpace(most) && (!int.TryParse(most, out mostPeople) || mostPeople <= 0)) {
+      Console.Error.WriteLine($"Invalid number of players: {most}");
+      Environment.Exit(1);
+    }
+
+    using var gameServer = new GameServer(port, bindAddress) { MostPeople = mostPeople };
     using var runDone = new ManualResetEventSlim(false);
     var shutdownRequested = 0;
 
@@ -46,8 +55,11 @@ internal static class Program {
       runDone.Wait(TimeSpan.FromSeconds(5));
     };
     AppDomain.CurrentDomain.ProcessExit += onProcessExit;
-    try {
-      await gameServer.RunAsync();
+    try { await gameServer.RunAsync(); }
+    catch (Exception e) {
+      // Whoever looks after the server starts it again, but only if it says that it didn't want to stop.
+      Console.Error.WriteLine($"The server has stopped: {e}");
+      Environment.ExitCode = 1;
     }
     finally {
       AppDomain.CurrentDomain.ProcessExit -= onProcessExit;

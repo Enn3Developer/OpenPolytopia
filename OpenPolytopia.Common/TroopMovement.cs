@@ -250,7 +250,7 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
     private readonly bool _creeps;
     private readonly bool _skates;
     private readonly bool _hides;
-    private readonly bool _isCymanti;
+    private readonly bool _walksOnAlgae;
     private readonly uint _player;
 
     public Troop Troop { get; }
@@ -271,7 +271,7 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
       _hides = troop.Skills.HasSkill(Skill.Hide);
       SlipsAway = _hides || troop.Skills.HasSkill(Skill.Sneak);
       UsesRoads = !_swims && !_flies && !_creeps && !_skates && !_isAmphibious;
-      _isCymanti = options.TribeOf?.Invoke(data.Player) == TribeType.Cymanti;
+      _walksOnAlgae = options.TribeOf?.Invoke(data.Player).GrowsFungi() ?? false;
     }
 
     public bool IsFriend(uint player) => player == _player || (Options.AreAllies?.Invoke(_player, player) ?? false);
@@ -325,7 +325,7 @@ public class TroopMovement(TroopManager troopManager, Grid gameGrid) {
       if (_swims) return !IsWater(tile);
       if (_skates) return !(IsWater(tile) && overlay == TileOverlay.Ice);
       if (_isAmphibious) return IsGround(tile) && overlay != TileOverlay.Flooded;
-      if (overlay == TileOverlay.Algae) return !_creeps && !_isCymanti;
+      if (overlay == TileOverlay.Algae) return !_creeps && !_walksOnAlgae;
       return tile.Kind == TileKind.Forest && !onRoad && !_creeps;
     }
   }

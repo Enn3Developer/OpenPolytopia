@@ -48,8 +48,7 @@ public sealed partial class Postcard : Control {
   public Postcard() {
     MouseFilter = MouseFilterEnum.Ignore;
     AddChild(_print);
-    _print.AddChild(_face);
-    _face.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    _print.Cover(_face);
     _print.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = UiTheme.Cream, ShadowColor = new Color(0f, 0f, 0f, 0.4f), ShadowSize = 12, ShadowOffset = new Vector2(3f, 7f) });
     _print.GuiInput += input => {
       if (_path.Length > 0 && input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) OS.ShellShowInFileManager(_path);
@@ -79,7 +78,7 @@ public sealed partial class Postcard : Control {
         Drop(card);
         return Shared.Picture;
       }
-      CopyWords(Lobby.DailyResult(result.Today, result.IsAlone));
+      CopyWords(DailySheet.Describe(result.Today, result.IsAlone));
       if (Save(card, result.Today.Name) is not { } path) return Shared.Words;
       Drop(card, path);
       return Shared.WordsAndFile;

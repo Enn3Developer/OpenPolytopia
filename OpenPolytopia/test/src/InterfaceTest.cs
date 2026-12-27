@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
@@ -11,13 +10,13 @@ using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
 using Shouldly;
+using static Nodes;
 
 /// <summary>What the player can do with the interface: choices, layers of a tile, windows, keys.</summary>
 public class InterfaceTest(Node testScene) : TestClass(testScene) {
   private const uint SIZE = 11;
   private const uint ME = 1;
   private const uint ACCOUNT = 101;
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
 
   private static readonly Vector2I _capital = new(3, 3);
   private static readonly Vector2I _enemy = new(8, 8);
@@ -117,22 +116,21 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestSettingsWindowTellsWhatIsPlaying() => WithHost(host => {
     var band = MusicPlayer.Instance.ShouldNotBeNull();
-    var fade = typeof(MusicPlayer).GetMethod("FadeTo", ANY)!;
     var window = new SettingsWindow();
     host.AddChild(window);
     try {
       window.Open();
       var tune = ResourceLoader.Load<AudioStream>(MusicPlayer.PathOf("splinters"));
-      fade.Invoke(band, [tune]);
+      band.FadeTo(tune);
       var title = MusicPlayer.TitleOf(tune);
       band.Title.ShouldBe(title);
       All<Label>(window).ShouldContain(label => label.Text == title && label.Visible);
-      fade.Invoke(band, [null]);
+      band.FadeTo(null);
       band.Title.ShouldBeEmpty();
       All<Label>(window).ShouldNotContain(label => label.Text == title);
     }
     finally {
-      fade.Invoke(band, [null]);
+      band.FadeTo(null);
       window.Close();
     }
   });
@@ -219,19 +217,20 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestRoomShowsTheTribeOfTheSeat() => WithHost(host => {
-    var network = new NetworkNode { AutoConnect = false };
-    host.AddChild(network);
-    var lobbies = (List<LobbyData>)typeof(NetworkNode).GetField("_lobbies", ANY)!.GetValue(null)!;
-    var account = typeof(NetworkNode).GetField("_accountId", ANY)!;
+    using var fresh = new FreshStart();
     var mine = Settings.Instance!.Tribe;
     try {
-      account.SetValue(null, ACCOUNT);
+      fresh.SitDown(ACCOUNT);
       var room = new LobbyData { Id = 4, MaxPlayers = 3, WorldSize = 11 };
       room.Players.Add(new LobbyPlayerData { PlayerId = 7, Name = "Clara", Tribe = (uint)TribeType.Oumaji });
       room.Players.Add(new LobbyPlayerData { PlayerId = ACCOUNT, Name = "Alice", Tribe = (uint)TribeType.Hoodrick });
-      lobbies.Add(room);
+      void Tell() {
+        fresh.Session.Take(new LobbyUpdatedPacket { Lobby = room });
+        fresh.Session.Finish(0.0);
+      }
+      Tell();
 
-      var lobby = new Lobby();
+      var lobby = new LobbyScreen();
       host.AddChild(lobby);
       All<Button>(lobby).Single(button => button.Text == "Go back").EmitSignal(BaseButton.SignalName.Pressed);
       bool Sits(string seat) => All<PanelContainer>(lobby).Any(panel => panel.IsVisibleInTree() && panel.TooltipText == seat);
@@ -239,21 +238,31 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
 
       // The answer of the server changes the seat.
       room.Players[1].Tribe = (uint)TribeType.Kickoo;
-      Raise(network, "OnLobbiesChanged");
+      Tell();
       Sits("Alice, Kickoo").ShouldBeTrue();
 
       // In a mirror match only the host has a choice.
       int Choices() => All<Button>(lobby).Count(button => button.IsVisibleInTree() && button.TooltipText == "Change tribe");
       Choices().ShouldBe(1);
       room.TribeDraftMode = 2;
-      Raise(network, "OnLobbiesChanged");
+      Tell();
       Choices().ShouldBe(0);
     }
-    finally {
-      lobbies.Clear();
-      account.SetValue(null, 0u);
-      Settings.Instance!.Tribe = mine;
-    }
+    finally { Settings.Instance!.Tribe = mine; }
+  });
+
+  [Test]
+  public void TestTheLobbyHasEverything() => WithHost(host => {
+    using var fresh = new FreshStart();
+    fresh.SitDown(ACCOUNT);
+    var lobby = new LobbyScreen();
+    host.AddChild(lobby);
+    foreach (var tab in (string[])["Spectate", "Leaderboard", "Profile & History", "Play"]) Press(All<Button>(lobby).Single(button => button.Text == tab && button.ToggleMode));
+    var choices = All<OptionButton>(lobby).SelectMany(box => Enumerable.Range(0, box.ItemCount).Select(box.GetItemText)).ToList();
+    foreach (var choice in (string[])["Might", "Perfection", "Glory", "Continents", "Dryland", "Lakes", "Archipelago"]) choices.ShouldContain(choice);
+    Press(All<Button>(lobby).Single(button => button.Text == "Change tribe"));
+    All<Label>(lobby).Where(label => label.ThemeTypeVariation == "CardName").Select(label => label.Text)
+      .ShouldBe(Enum.GetValues<TribeType>().Select(TribeWords.NameOf), ignoreOrder: true);
   });
 
   // The board ---------------------------------------------------------------------------------------------------------
@@ -272,7 +281,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
 
     hud.RefreshState(state, _capital, ground: true);
     Texts(hud).ShouldContain("Level 2");
-    Texts(hud).ShouldContain("Move the unit to train another");
+    Texts(hud).ShouldContain("Move your unit off the city first");
     var under = All<Button>(hud).Single(button => button.TooltipText == "Warrior");
     under.EmitSignal(BaseButton.SignalName.Pressed);
     asked.ShouldBe(1);
@@ -280,43 +289,32 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestWhatWasMissedIsToldFromWhereItWasLeft() {
-    var story = typeof(NetworkNode).GetField("_missed", ANY)!;
     GameStatePacket Left() {
       var then = BuildPacket();
       (then.Turn, then.CurrentPlayer) = (1, 2);
       return then;
     }
-    MissedNews Missed(uint turn) {
-      var missed = new MissedNews(77, 2);
-      missed.Take(Left()).ShouldBeTrue();
-      missed.Take(new ChatMessagePacket { GameId = 77, SenderId = 102, SenderName = "Bob", Text = "Too slow!" }).ShouldBeTrue();
-      missed.Take(new TurnStartedPacket { GameId = 77, Turn = turn, PlayerId = 1, Update = new GameUpdate() }).ShouldBeTrue();
-      missed.Take(BuildPacket()).ShouldBeFalse("That is how it is now");
-      return missed;
-    }
-    try {
-      story.SetValue(null, Missed(2));
-      WithMatch(game => {
-        var state = (ClientGameState)typeof(PolyGame).GetField("_state", ANY)!.GetValue(game)!;
-        var hud = All<GameHud>(game).Single();
-        void Wait(double seconds) => typeof(PolyGame).GetMethod("TellNews", ANY)!.Invoke(game, [seconds]);
-        bool Away() => All<Label>(hud).Any(label => label.Text == "While you were away" && label.IsVisibleInTree());
-        (state.Turn, state.CurrentPlayerId, Away()).ShouldBe((1u, 2u, true));
-        Wait(0.9);
-        Texts(hud).ShouldContain("Too slow!");
-        state.Turn.ShouldBe(1u, "One thing at a time");
-        for (var i = 0; i < 20; i++) Wait(0.2);
-        (state.Turn, state.CurrentPlayerId, Away()).ShouldBe((BuildPacket().Turn, BuildPacket().CurrentPlayer, false));
+    IPacket[] Missed(uint turn) => [
+      new MissedPacket { GameId = 77, Count = 2 }, Left(), new ChatMessagePacket { GameId = 77, SenderId = 102, SenderName = "Bob", Text = "Too slow!" },
+      new TurnStartedPacket { GameId = 77, Turn = turn, PlayerId = 1, Update = new GameUpdate() }, BuildPacket(),
+    ];
+    WithMatch(game => {
+      var (state, hud) = (game.State, game.Hud);
+      void Wait(double seconds) => game.Past.Tick(seconds);
+      bool Away() => All<Label>(hud).Any(label => label.Text == "While you were away" && label.IsVisibleInTree());
+      (state.Turn, state.CurrentPlayerId, Away()).ShouldBe((1u, 2u, true));
+      Wait(0.9);
+      Texts(hud).ShouldContain("Too slow!");
+      state.Turn.ShouldBe(1u, "One thing at a time");
+      for (var i = 0; i < 20; i++) Wait(0.2);
+      (state.Turn, state.CurrentPlayerId, Away()).ShouldBe((BuildPacket().Turn, BuildPacket().CurrentPlayer, false));
 
-        // The connection comes and goes: there is more to tell, and somebody who doesn't want to hear it.
-        story.SetValue(null, Missed(3));
-        typeof(PolyGame).GetMethod("OnGameState", ANY)!.Invoke(game, [BuildPacket()]);
-        (state.Turn, Away()).ShouldBe((1u, true));
-        All<Button>(hud).Single(button => button is { Text: "Skip", TooltipText: "Space" }).EmitSignal(BaseButton.SignalName.Pressed);
-        (state.Turn, Away()).ShouldBe((BuildPacket().Turn, false));
-      });
-    }
-    finally { story.SetValue(null, null); }
+      // The connection comes and goes: there is more to tell, and somebody who doesn't want to hear it.
+      foreach (var news in Missed(3)) Session.Current.Take(news);
+      (state.Turn, Away()).ShouldBe((1u, true));
+      All<Button>(hud).Single(button => button is { Text: "Skip", TooltipText: "Space" }).EmitSignal(BaseButton.SignalName.Pressed);
+      (state.Turn, Away()).ShouldBe((BuildPacket().Turn, false));
+    }, Missed(2));
   }
 
   /// <summary>There are buttons on the right of the plaque that says whose turn it is, and names can have 32 letters.</summary>
@@ -325,7 +323,6 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     using var eyes = new EyesClosed();
     var hud = new GameHud();
     TestScene.AddChild(hud);
-    T Part<T>(string field) => (T)typeof(GameHud).GetField(field, ANY)!.GetValue(hud)!;
     try {
       foreach (var name in (string[])["Bob", "Master_Of_The_Meeple", "Grandmaster of All Wooden Meeples"]) {
         foreach (var (turns, mode, left) in ((uint, uint, long)[])[(0, 0, 45_000), (30, 0, 45_000), (30, 1, 90_000_000), (30, 1, 5_400_000)]) {
@@ -335,23 +332,71 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
           var state = new ClientGameState();
           state.LoadState(packet, 1);
           hud.RefreshState(state, null);
-          hud.UpdateClock(mode, 2, left, true, false);
+          hud.UpdateClock(mode, left, true, false);
           for (var i = 0; i < 3; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
-          var (plaque, buttons, words) = (Part<PanelContainer>("_turnPlaque").GetGlobalRect(), Part<Button>("_reactionButton").GetGlobalRect(), Part<Label>("_turnLabel"));
+          var (plaque, buttons, words) = (hud.Top.Plaque.GetGlobalRect(), hud.Top.Reactions.GetGlobalRect(), hud.Top.Turn);
           plaque.End.X.ShouldBeLessThan(buttons.Position.X, $"{name}, {turns} turns, clock {left}");
           words.Text.ShouldStartWith(name[..Math.Min(name.Length, 8)]);
           words.Text.ShouldEndWith("'s turn");
           words.GetThemeFontSize("font_size").ShouldBeGreaterThanOrEqualTo(15);
         }
       }
-      Part<Label>("_turnLabel").Text.ShouldContain("…");
+      hud.Top.Turn.Text.ShouldContain("…");
+    }
+    finally { hud.QueueFree(); }
+  }
+
+  /// <summary>A city that knows how to train everybody has a lot of cards. None of them lies on the token: whoever wanted to end the turn would play it.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestNoCardLiesOnTheToken() {
+    using var eyes = new EyesClosed();
+    var hud = new GameHud();
+    TestScene.AddChild(hud);
+    try {
+      var packet = BuildPacket(me => me.ResearchedTechs = [
+        "organization", "farming", "strategy", "construction", "diplomacy", "riding", "roads", "free_spirit", "trade", "chivalry", "hunting", "archery", "forestry", "mathematics",
+        "spiritualism", "climbing", "mining", "meditation", "smithery", "philosophy",
+      ]);
+      // Nobody is standing in the way.
+      packet.Troops[(_capital.Y * SIZE) + _capital.X] = 0;
+      var state = new ClientGameState();
+      state.LoadState(packet, ACCOUNT);
+      var city = state.Grid[_capital];
+      city.SetCustomData(new CityData { Owner = (int)ME, Level = 7, Capital = true });
+      state.Grid[_capital] = city;
+      // The card of a field is a small one, and then comes the one of the city.
+      hud.RefreshState(state, new Vector2I(0, 6));
+      hud.RefreshState(state, _capital, ground: true);
+      for (var i = 0; i < 3; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
+      hud.Desk.Cards.Cards.Count().ShouldBeGreaterThan(6);
+      var (cards, token) = (hud.Desk.Cards.GetGlobalRect(), hud.Turn.Token.GetGlobalRect());
+      cards.End.X.ShouldBeLessThanOrEqualTo(token.Position.X, "The last card is on the token");
+    }
+    finally { hud.QueueFree(); }
+  }
+
+  /// <summary>Somebody opens a match while a bot is thinking. They don't have to wait until it has done something.</summary>
+  [Test, Timeout(40_000)]
+  public async Task TestWhoeverHasJustSatDownCanTellABotToHurry() {
+    using var eyes = new EyesClosed();
+    var hud = new GameHud();
+    TestScene.AddChild(hud);
+    try {
+      var packet = BuildPacket();
+      (packet.CurrentPlayer, packet.Players[1].IsBot, packet.Players[1].AccountId) = (2, true, 0);
+      var state = new ClientGameState();
+      state.LoadState(packet, ACCOUNT);
+      hud.RefreshState(state, null);
+      (hud.Turn.Token.Text, hud.Turn.Token.Disabled).ShouldBe(("Waiting...", true));
+      await FakeServer.UntilAsync(TestScene, () => hud.Turn.Token.Text == "Hurry Up", "The token says so by itself");
+      hud.Turn.Token.Disabled.ShouldBeFalse();
     }
     finally { hud.QueueFree(); }
   }
 
   [Test]
   public void TestAnotherMatchCallsWithoutGettingInTheWay() => WithMatch(game => {
-    void Call(string who) => typeof(PolyGame).GetMethod("OnCalledBack", ANY)!.Invoke(game, [new YourTurnPacket { GameId = 78, GameName = "Siege the Day", PlayerName = who }]);
+    void Call(string who) => game.OnCalled(new YourTurnPacket { GameId = 78, GameName = "Siege the Day", PlayerName = who });
     var hud = All<GameHud>(game).Single();
     Call("Dario");
     Texts(hud).ShouldContain("It's Dario's turn in Siege the Day");
@@ -359,51 +404,54 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   });
 
   /// <summary>A whole match on the screen, as if a server had just sent it.</summary>
-  private void WithMatch(Action<PolyGame> test) => WithHost(host => {
-    var network = new NetworkNode { AutoConnect = false };
-    host.AddChild(network);
-    var active = typeof(NetworkNode).GetField("_activeGameState", ANY)!;
-    var account = typeof(NetworkNode).GetField("_accountId", ANY)!;
-    try {
-      active.SetValue(null, BuildPacket());
-      account.SetValue(null, ACCOUNT);
-      var game = new PolyGame();
-      host.AddChild(game);
-      test(game);
-    }
-    finally {
-      active.SetValue(null, null);
-      account.SetValue(null, 0u);
-    }
+  private void WithMatch(Action<MatchScreen> test, params IPacket[] news) => WithHost(host => {
+    using var fresh = new FreshStart();
+    fresh.SitDown(ACCOUNT, news.Length > 0 ? news : [BuildPacket()]);
+    var game = new MatchScreen();
+    host.AddChild(game);
+    test(game);
   });
 
   [Test]
   public void TestClicksGoThroughTheLayersOfATile() => WithMatch(game => {
-    var click = typeof(PolyGame).GetMethod("HandleTileClicked", ANY)!;
-    (Vector2I? Tile, bool Ground, int Moves) Selection() => (
-      (Vector2I?)typeof(PolyGame).GetField("_selectedTile", ANY)!.GetValue(game),
-      (bool)typeof(PolyGame).GetField("_looksAtGround", ANY)!.GetValue(game)!,
-      ((HashSet<Vector2I>)typeof(PolyGame).GetField("_reachableTiles", ANY)!.GetValue(game)!).Count);
+    (Vector2I? Tile, bool Ground, int Moves) Selection() => (game.Selection.Tile, game.Selection.IsGround, game.Selection.Reach.Count);
 
-    click.Invoke(game, [_capital]);
+    game.HandleTileClicked(_capital);
     Selection().ShouldBe((_capital, false, 8));
-    click.Invoke(game, [_capital]);
+    game.HandleTileClicked(_capital);
     Selection().ShouldBe((_capital, true, 0));
-    click.Invoke(game, [_capital]);
+    game.HandleTileClicked(_capital);
     Selection().ShouldBe((null, false, 0));
 
     // Without a unit there is only one layer.
-    click.Invoke(game, [new Vector2I(0, 6)]);
+    game.HandleTileClicked(new Vector2I(0, 6));
     Selection().ShouldBe((new Vector2I(0, 6), false, 0));
-    click.Invoke(game, [new Vector2I(0, 6)]);
+    game.HandleTileClicked(new Vector2I(0, 6));
     Selection().Tile.ShouldBeNull();
+  });
+
+  /// <summary>Whoever points at a tile sees which one it is, as high as the tile lies.</summary>
+  [Test]
+  public void TestTheTileBelowThePointerHasAFrame() => WithMatch(game => {
+    var frame = game.Board.GetNode("Hover").GetChildren().ShouldHaveSingleItem().ShouldBeAssignableTo<Node3D>()!;
+    frame.Visible.ShouldBeFalse("Nobody points at anything");
+    foreach (var tile in (Vector2I[])[_capital, new(0, 6)]) {
+      game.Board.Markers.Hover(tile);
+      frame.Visible.ShouldBeTrue();
+      frame.Position.DistanceTo(game.Board.Sight.TileTop(game.State, tile)).ShouldBeLessThan(0.02f);
+    }
+    game.Board.Markers.Hover(new Vector2I(-1, 3));
+    frame.Visible.ShouldBeFalse("There is no tile there");
+    game.Board.Markers.Hover(_capital);
+    game.Board.Markers.Hover(null);
+    frame.Visible.ShouldBeFalse();
   });
 
   [Test]
   public void TestNotebookAndMapOnTheTableOpenTheirPanels() => WithMatch(game => {
-    var (hud, table) = (game.GetNode<GameHud>("GameHud"), game.GetNode<BoardRenderer>("BoardRenderer").Things);
+    var (hud, table) = (game.Hud, game.Board.Things);
     var (notebook, scroll) = (All<Notebook>(table).Single(), All<Scroll>(table).Single());
-    (bool Log, bool Map) Open() => (((Control)typeof(GameHud).GetField("_activityPanel", ANY)!.GetValue(hud)!).Visible, ((Control)typeof(GameHud).GetField("_mapPanel", ANY)!.GetValue(hud)!).Visible);
+    (bool Log, bool Map) Open() => (hud.Diary.Visible, hud.Map.Visible);
 
     Open().ShouldBe((false, false));
     notebook.Poke();
@@ -420,16 +468,16 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestResultsWaitForTheEndOnTheBoard() => WithMatch(game => {
-    var hud = game.GetNode<GameHud>("GameHud");
-    bool AreShown() => ((Control)typeof(GameHud).GetField("_gameOverOverlay", ANY)!.GetValue(hud)!).Visible;
-    Timer? Curtain() => (Timer?)typeof(PolyGame).GetField("_curtain", ANY)!.GetValue(game);
-    void End(uint winner) => typeof(PolyGame).GetMethod("OnGameOver", ANY)!.Invoke(game, [new GameOverPacket { GameId = 77, Winner = winner, Players = BuildPacket().Players }]);
+    var hud = game.Hud;
+    bool AreShown() => hud.Ending.Visible;
+    Timer? Curtain() => game.Finale.Curtain;
+    void End(uint winner) => game.OnGameOver(new GameOverPacket { GameId = 77, Winner = winner, Players = BuildPacket().Players });
     void Click() => game._Input(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
 
     hud.ToggleMinimap();
     End(ME);
     AreShown().ShouldBeFalse("The board has something to say first");
-    ((Control)typeof(GameHud).GetField("_mapPanel", ANY)!.GetValue(hud)!).Visible.ShouldBeFalse("Nothing covers it");
+    hud.Map.Visible.ShouldBeFalse("Nothing covers it");
     var curtain = Curtain().ShouldNotBeNull();
     curtain.WaitTime.ShouldBeInRange(1.5, 6.0);
     Click();
@@ -439,7 +487,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     Click();
     (AreShown(), Curtain()).ShouldBe((true, null));
 
-    hud.GetType().GetField("_gameOverOverlay", ANY)!.GetValue(hud).ShouldBeAssignableTo<Control>()!.Visible = false;
+    hud.Ending.Hide();
     End(ME);
     Curtain().ShouldNotBeNull().EmitSignal(Timer.SignalName.Timeout);
     AreShown().ShouldBeTrue("Or waits until the end");
@@ -462,12 +510,11 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestWhoeverRulesACityCanNameIt() => WithMatch(game => {
-    var (hud, board) = (game.GetNode<GameHud>("GameHud"), game.GetNode<BoardRenderer>("BoardRenderer"));
-    var state = (ClientGameState)typeof(PolyGame).GetField("_state", ANY)!.GetValue(game)!;
+    var (hud, board, state) = (game.Hud, game.Board, game.State);
     var asked = new List<(Vector2I, string)>();
     hud.OnCityNamed += (city, name) => asked.Add((city, name));
     void Look(Vector2I city) => hud.RefreshState(state, city, ground: true);
-    Button? Pencil() => All<Button>(hud).SingleOrDefault(button => button.IsVisibleInTree() && button.TooltipText == "Give it a name");
+    Button? Pencil() => All<Button>(hud).SingleOrDefault(button => button.IsVisibleInTree() && button.TooltipText == "Rename");
     Look(_enemy);
     Pencil().ShouldBeNull("That one belongs to somebody else");
     Look(_capital);
@@ -481,7 +528,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     (asked.ShouldHaveSingleItem(), hud.IsModalOpen).ShouldBe(((_capital, "Crumbtown"), false));
     state.CityNameAt(_capital).ShouldBe(first, "It's called that when the server says so");
 
-    typeof(PolyGame).GetMethod("OnCityRenamed", ANY)!.Invoke(game, [new CityRenamedPacket { GameId = 77, Position = _capital, Name = "Crumbtown" }]);
+    game.OnCityRenamed(new CityRenamedPacket { GameId = 77, Position = _capital, Name = "Crumbtown" });
     state.CityNameAt(_capital).ShouldBe("Crumbtown");
     Look(_capital);
     Texts(hud).ShouldContain("Crumbtown");
@@ -491,16 +538,13 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     asked[^1].ShouldBe((_capital, ""));
 
     // Who gets there later reads the new name, too: it comes with the tile. And who has been away reads it on the sign.
-    string SignOf(Vector2I city) {
-      static object Of(object of, string field) => of.GetType().GetField(field, ANY)!.GetValue(of)!;
-      return ((CityBadge)Of(((System.Collections.IDictionary)Of(Of(board, "_badges"), "_cities"))[state.Grid.GridPositionToIndex(city)]!, "Badge")).Name;
-    }
+    string SignOf(Vector2I city) => board.Badges.SignAt(city)!.Value.Badge.Name;
     var theirs = state.Grid.GridPositionToIndex(_enemy);
     state.ApplyUpdate(new GameUpdate { Players = [.. state.Players], Tiles = [new TileUpdate { Index = theirs, Tile = state.Grid[theirs].Raw }], CityNames = [new CityName { Index = theirs, Name = "Soggy Bottom" }] });
     state.CityNameAt(_enemy).ShouldBe("Soggy Bottom");
     var packet = BuildPacket();
     packet.CityNames = [new CityName { Index = theirs, Name = "Upper Crust" }];
-    typeof(PolyGame).GetMethod("ApplyFullState", ANY)!.Invoke(game, [packet]);
+    game.Show(packet);
     (SignOf(_enemy), SignOf(_capital)).ShouldBe(("Upper Crust", first));
   });
 
@@ -512,12 +556,12 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     board.RenderFull(state);
     int Marks() => board.GetNode("Highlights").GetChildCount();
 
-    board.UpdateHighlights(state, _capital, [], []);
+    board.Markers.Show(state, _capital, [], []);
     var plain = Marks();
-    board.UpdateHighlights(state, _capital, [], [], selectedCity: 1);
+    board.Markers.Show(state, _capital, [], [], selectedCity: 1);
     // Three tiles on each side, and four corners.
     (Marks() - plain).ShouldBeGreaterThanOrEqualTo(12 + 4);
-    board.UpdateHighlights(state, null, [], []);
+    board.Markers.Show(state, null, [], []);
     Marks().ShouldBe(0);
   });
 
@@ -534,7 +578,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
 
     var texts = Texts(hud);
     texts.ShouldContain("7 / 10");
-    texts.ShouldContain("It needs Meditation");
+    texts.ShouldContain("Needs Meditation");
     texts.IndexOf("Park of Fortune").ShouldBeLessThan(texts.IndexOf("Gate of Power"), "What can be built comes first");
     texts.IndexOf("Gate of Power").ShouldBeLessThan(texts.IndexOf("Altar of Peace"), "Then the closest");
     hud.CloseSidePanel().ShouldBeTrue();
@@ -545,7 +589,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     var hud = new GameHud();
     host.AddChild(hud);
     hud.RefreshState(BuildState(), null);
-    All<PanelContainer>(hud).ShouldContain(panel => panel.TooltipText.StartsWith("Coins every turn\nCities: +", StringComparison.Ordinal));
+    All<PanelContainer>(hud).ShouldContain(panel => panel.TooltipText.StartsWith("Coins per turn\nCities: +", StringComparison.Ordinal));
   });
 
   // Pieces --------------------------------------------------------------------------------------------------------------
@@ -559,8 +603,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   /// <summary>A field with the capitals of two players, each with a warrior in it.</summary>
   private static GameStatePacket BuildPacket(Action<GamePlayerData>? change = null) {
     var grid = new Grid(SIZE);
-    var troops = new TroopManager(SIZE);
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
+    var troops = new TroopManager(SIZE, GameData.Current.Troops);
     for (var i = 0u; i < SIZE * SIZE; i++) grid[i] = new Tile(TileKind.Field) { Biome = TribeType.Imperius };
     foreach (var (at, player) in ((Vector2I, int)[])[(_capital, 1), (_enemy, 2)]) {
       for (var y = -1; y <= 1; y++) {
@@ -593,19 +636,5 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     finally {
       host.QueueFree();
     }
-  }
-
-  private static void Raise(NetworkNode network, string name) => ((Action?)typeof(NetworkNode).GetField(name, ANY)!.GetValue(network))?.Invoke();
-
-  private static List<string> Texts(Node root) => [.. All<Label>(root).Where(label => label.IsVisibleInTree()).Select(label => label.Text)];
-
-  private static List<T> All<T>(Node root) where T : Node {
-    var found = new List<T>();
-    void Look(Node node) {
-      if (node is T match) found.Add(match);
-      foreach (var child in node.GetChildren()) Look(child);
-    }
-    Look(root);
-    return found;
   }
 }

@@ -1,50 +1,20 @@
 namespace OpenPolytopia;
 
+using System.Text.Json;
 using Common;
 using Common.Gameplay;
 using Shouldly;
 using static OpenPolytopia.GameTestFixture;
 
 public class GamePersistenceTest {
-  private static (TroopManager Troops, TribeManager Tribes, BuildingManager Buildings, TechTreeDefinition TechTree) NewContent(uint gridSize) {
-    var troops = new TroopManager(gridSize);
-    var tribes = new TribeManager();
-    var buildings = new BuildingManager();
-    troops.RegisterTroops(EmbeddedResources.LoadTroops().ShouldNotBeNull());
-    tribes.RegisterTribes(EmbeddedResources.LoadTribes().ShouldNotBeNull());
-    buildings.RegisterBuildings(EmbeddedResources.LoadBuildings().ShouldNotBeNull());
-    return (troops, tribes, buildings, TechTreeDefinition.FromSerializedData(EmbeddedResources.LoadTechTree().ShouldNotBeNull()));
-  }
-
-  private static Game Roundtrip(Game game) => Restore(game.ToSnapshot());
-
-  private static Game Restore(GameSnapshot s) {
-    var (troops, tribes, buildings, tech) = NewContent(s.GridSize);
-    return Game.Restore(s, troops, tribes, buildings, tech);
-  }
-
-  private static void ShouldMatch(GameSnapshot a, GameSnapshot e) {
-    (a.Version, a.GridSize, a.MaxTurns, a.Turn, a.CurrentPlayer, a.Started, a.Over, a.Winner, a.Players.Count)
-      .ShouldBe((e.Version, e.GridSize, e.MaxTurns, e.Turn, e.CurrentPlayer, e.Started, e.Over, e.Winner, e.Players.Count));
-    a.Tiles.ShouldBe(e.Tiles);
-    a.Troops.ShouldBe(e.Troops);
-    a.CityIndexes.ShouldBe(e.CityIndexes);
-    a.TroopNotes.ShouldBe(e.TroopNotes);
-    a.BuiltTurns.ShouldBe(e.BuiltTurns);
-    foreach (var (ap, ep) in a.Players.Zip(e.Players)) {
-      (ap.Id, ap.Tribe, ap.Stars, ap.Score, ap.Alive).ShouldBe((ep.Id, ep.Tribe, ep.Stars, ep.Score, ep.Alive));
-      (ap.Kills, ap.PeacefulTurns, ap.LastAttackTurn, ap.Lighthouses, ap.MonumentsReady, ap.MonumentsBuilt)
-        .ShouldBe((ep.Kills, ep.PeacefulTurns, ep.LastAttackTurn, ep.Lighthouses, ep.MonumentsReady, ep.MonumentsBuilt));
-      ap.ResearchedTechs.ShouldBe(ep.ResearchedTechs);
-      ap.ExploredTiles.ShouldBe(ep.ExploredTiles);
-      ap.MetPlayers.ShouldBe(ep.MetPlayers);
-    }
-  }
+  /// <summary>Everything that is saved has to be the same, also what somebody adds later on.</summary>
+  private static void ShouldMatch(GameSnapshot saved, GameSnapshot expected) =>
+    JsonSerializer.Serialize(saved).ShouldBe(JsonSerializer.Serialize(expected));
 
   private static Game PlayedGame() {
     var game = NewStartedGame(3);
     game.Players[0].Stars = 40;
-    game.ResearchTech(1, "farming").ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.FARMING).ShouldBe(GameActionResult.Ok);
     game.Grid.ModifyTile(P(0, 0), (ref Tile t) => t.Modifier = (int)FieldTileModifier.Fruit);
     game.Build(1, P(0, 0), BuildingType.Fruit).Result.ShouldBe(GameActionResult.Ok);
     game.MoveTroop(1, P(1, 1), P(2, 2)).ShouldBe(GameActionResult.Ok);
@@ -60,13 +30,13 @@ public class GamePersistenceTest {
   [Fact]
   public void TestRoundtripPreservesNotStartedStartedBoardAndPlayers() {
     var notStarted = NewGame();
-    var restoredNotStarted = Roundtrip(notStarted);
+    var restoredNotStarted = Reopen(notStarted);
     (restoredNotStarted.Started, restoredNotStarted.Turn, restoredNotStarted.CurrentPlayer).ShouldBe((false, 0u, 0));
     ShouldMatch(restoredNotStarted.ToSnapshot(), notStarted.ToSnapshot());
 
     var game = PlayedGame();
     var snapshot = game.ToSnapshot();
-    var restored = Roundtrip(game);
+    var restored = Reopen(game);
     restored.Grid.Size.ShouldBe(game.Grid.Size);
     for (var i = 0u; i < game.Grid.Size * game.Grid.Size; i++) {
       restored.Grid[i].Raw.ShouldBe(game.Grid[i].Raw, $"tile {i} differs");
@@ -95,9 +65,9 @@ public class GamePersistenceTest {
     game.Troops.SetVeteran(pos);
     game.Troops.ModifyTroop(pos, (ref TroopData t) => { t.Hp = 12; t.Moved = true; t.Attacked = true; });
     game.Players[0].Stars = 100;
-    game.ResearchTech(1, "riding").ShouldBe(GameActionResult.Ok);
-    game.ResearchTech(1, "roads").ShouldBe(GameActionResult.Ok);
-    var restored = Roundtrip(game);
+    game.ResearchTech(1, TechIds.RIDING).ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.ROADS).ShouldBe(GameActionResult.Ok);
+    var restored = Reopen(game);
     restored.Cities.Cities.ShouldBe(game.Cities.Cities);
     restored.Cities.Cities.Count.ShouldBe(5);
     for (var id = 1u; id <= 5; id++)
@@ -107,14 +77,15 @@ public class GamePersistenceTest {
       .ShouldBe((1, 5, 3, 7, 2, true, true, true, true, game.Cities[cityId].Stars));
     (restored.Cities[village].Level, restored.Cities[village].Owner).ShouldBe((2, 0));
     var t = restored.Troops[pos];
-    (t.IsValid(), t.Type, t.Player, t.City, t.Hp, t.Veteran, t.Moved, t.Attacked, restored.MaxHpOf(t))
-      .ShouldBe((true, TroopType.Rider, 1u, 1u, 12u, true, true, true, game.MaxHpOf(game.Troops[pos])));
+    (t.IsValid(), t.Type, t.Player, t.City, t.Hp, t.Veteran, t.Moved, t.Attacked, restored.MaxHpAt(pos))
+      .ShouldBe((true, TroopType.Rider, 1u, 1u, 12u, true, true, true, game.MaxHpAt(pos)));
     var t0 = restored.Players[0].TechTree;
     t0.ResearchedIds().ShouldBe(game.Players[0].TechTree.ResearchedIds());
-    (t0.HasResearched("riding"), t0.HasResearched("roads"), t0.HasResearched("organization"), t0.HasResearched("climbing"))
+    (t0.HasResearched(TechIds.RIDING), t0.HasResearched(TechIds.ROADS), t0.HasResearched(TechIds.ORGANIZATION),
+        t0.HasResearched(TechIds.CLIMBING))
       .ShouldBe((true, true, true, false));
     restored.Players[1].TechTree.ResearchedIds().ShouldBe(game.Players[1].TechTree.ResearchedIds());
-    restored.Players[1].TechTree.HasResearched("riding").ShouldBeFalse();
+    restored.Players[1].TechTree.HasResearched(TechIds.RIDING).ShouldBeFalse();
   }
 
   [Fact]
@@ -128,7 +99,7 @@ public class GamePersistenceTest {
     game.Troops.SpawnTroop(P(4, 4), 1, 1, TroopType.Warrior);
     game.Cities.RegisterCity(P(3, 3));
 
-    var r = Restore(snapshot);
+    var r = Field.Reopen(snapshot);
     (r.Settings.MaxTurns, r.Turn, r.CurrentPlayer, r.Started, r.Over, r.Winner, r.Players[1].Score)
       .ShouldBe((12u, game.Turn, 2, true, false, 0, game.Players[1].Score));
     (r.Players[0].Stars != 999, r.Grid[P(4, 4)].Kind, r.Troops[P(4, 4)].IsValid(), r.Cities.Cities.Count)
@@ -137,7 +108,7 @@ public class GamePersistenceTest {
     fin.Resign(2).Result.ShouldBe(GameActionResult.Ok);
     fin.Resign(3).Result.ShouldBe(GameActionResult.Ok);
     (fin.Over, fin.Winner).ShouldBe((true, 1));
-    var rf = Roundtrip(fin);
+    var rf = Reopen(fin);
     (rf.Over, rf.Winner, rf.Players[0].Alive, rf.Players[1].Alive, rf.Players[2].Alive, rf.EndTurn(1).Result)
       .ShouldBe((true, 1, true, false, false, GameActionResult.GameOver));
     ShouldMatch(rf.ToSnapshot(), fin.ToSnapshot());
@@ -146,11 +117,11 @@ public class GamePersistenceTest {
   [Fact]
   public void TestRestoredGameContinuesGameplayCombatAndTurnLimitIdentically() {
     var original = PlayedGame();
-    var restored = Roundtrip(original);
+    var restored = Reopen(original);
     foreach (var g in new[] { original, restored }) {
       g.CurrentPlayer.ShouldBe(1);
       g.Players[0].Stars = 30;
-      g.ResearchTech(1, "construction").ShouldBe(GameActionResult.Ok);
+      g.ResearchTech(1, TechIds.CONSTRUCTION).ShouldBe(GameActionResult.Ok);
       g.MoveTroop(1, P(2, 2), P(3, 3)).ShouldBe(GameActionResult.Ok);
       g.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
       g.MoveTroop(2, P(5, 2), P(4, 3)).ShouldBe(GameActionResult.Ok);
@@ -162,7 +133,7 @@ public class GamePersistenceTest {
     var cOrig = NewStartedGame();
     cOrig.Troops.SpawnTroop(P(3, 3), 1, 1, TroopType.Warrior);
     cOrig.Troops.SpawnTroop(P(4, 3), 2, 2, TroopType.Defender);
-    var cRest = Roundtrip(cOrig);
+    var cRest = Reopen(cOrig);
     var origAtk = cOrig.Attack(1, P(3, 3), P(4, 3));
     origAtk.Result.ShouldBe(GameActionResult.Ok);
     cRest.Attack(1, P(3, 3), P(4, 3)).ShouldBe(origAtk);
@@ -171,41 +142,28 @@ public class GamePersistenceTest {
     var lim = NewStartedGame(2, new GameSettings { MaxTurns = 2 });
     lim.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
     lim.EndTurn(2).Turn.ShouldBe(2u);
-    var rLim = Roundtrip(lim);
+    var rLim = Reopen(lim);
     rLim.Settings.MaxTurns.ShouldBe(2u);
     rLim.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
     (rLim.EndTurn(2).GameOver, rLim.Over, rLim.Turn).ShouldBe((true, true, 2u));
   }
 
   [Fact]
-  public void TestRestoreRejectsInvalidSnapshotsAndBlobValidation() {
+  public void TestRestoreRejectsInvalidSnapshots() {
     var s = NewStartedGame().ToSnapshot();
-    var bad = NewContent(SIZE + 1);
-    Should.Throw<ArgumentException>(() => Game.Restore(s, bad.Troops, bad.Tribes, bad.Buildings, bad.TechTree));
+    var (first, second) = (s.Players[0], s.Players[1]);
     GameSnapshot[] invalid = [
-      Clone(s, version: GameSnapshot.CURRENT_VERSION + 1), Clone(s, version: 0), Clone(s, tiles: [.. s.Tiles.Skip(1)]),
-      Clone(s, troops: [.. s.Troops.Skip(1)]), Clone(s, cityIndexes: [SIZE * SIZE]),
-      Clone(s, players: [.. s.Players.Select(p => Clone(p, researched: ["not_a_tech"]))]),
-      Clone(s, players: [s.Players[0]]), Clone(s, players: [s.Players[0], s.Players[0]]),
-      Clone(s, players: [Clone(s.Players[0], id: 17), s.Players[1]]), Clone(s, currentPlayer: 9)
+      s with { Version = GameSnapshot.CURRENT_VERSION + 1 }, s with { Version = 0 }, s with { GridSize = 0 },
+      s with { Tiles = [.. s.Tiles.Skip(1)] }, s with { Troops = [.. s.Troops.Skip(1)] }, s with { TileOverlays = [1] },
+      s with { TroopStatuses = [1] }, s with { CityIndexes = [SIZE * SIZE] },
+      s with { Players = [first with { ResearchedTechs = ["not_a_tech"] }, second] },
+      s with { Players = [first with { ExploredTiles = [SIZE * SIZE] }, second] },
+      s with { Players = [first with { Tribe = (TribeType)42 }, second] },
     ];
-    foreach (var candidate in invalid) Should.Throw<ArgumentException>(() => Restore(candidate));
-
-    var snap = PlayedGame().ToSnapshot();
-    var tiles = SnapshotEncoding.UnpackTiles(SnapshotEncoding.PackTiles(snap.Tiles));
-    var troops = SnapshotEncoding.UnpackTroops(SnapshotEncoding.PackTroops(snap.Troops));
-    var cities = SnapshotEncoding.UnpackCityIndexes(SnapshotEncoding.PackCityIndexes(snap.CityIndexes));
-    tiles.ShouldBe(snap.Tiles);
-    troops.ShouldBe(snap.Troops);
-    cities.ShouldBe(snap.CityIndexes);
-    ShouldMatch(Restore(Clone(snap, tiles: tiles, troops: troops, cityIndexes: cities)).ToSnapshot(), snap);
-
-    SnapshotEncoding.PackTiles([0x0102030405060708]).ShouldBe(new byte[] { 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01 });
-    SnapshotEncoding.PackTroops([0x01020304]).ShouldBe(new byte[] { 0x04, 0x03, 0x02, 0x01 });
-    (SnapshotEncoding.PackTiles([1, 2, 3]).Length, SnapshotEncoding.PackTroops([1, 2, 3]).Length).ShouldBe((24, 12));
-    Should.Throw<ArgumentException>(() => SnapshotEncoding.UnpackTiles(new byte[7]));
-    Should.Throw<ArgumentException>(() => SnapshotEncoding.UnpackTroops(new byte[3]));
-    Should.Throw<ArgumentException>(() => SnapshotEncoding.UnpackCityIndexes(new byte[5]));
+    foreach (var candidate in invalid) Should.Throw<InvalidDataException>(() => Field.Reopen(candidate));
+    foreach (var players in (PlayerSnapshot[][])[[first], [first, first], [first with { Id = 17 }, second]])
+      Should.Throw<ArgumentException>(() => Field.Reopen(s with { Players = players }));
+    Should.Throw<ArgumentException>(() => Field.Reopen(s with { CurrentPlayer = 9 }));
   }
 
   [Fact]
@@ -223,13 +181,13 @@ public class GamePersistenceTest {
     });
     game.Troops.SpawnTroop(land, 1, p1City, TroopType.Archer);
     game.MoveTroop(1, land, port).ShouldBe(GameActionResult.Ok);
-    game.CarriedTypeAt(port).ShouldBe(TroopType.Archer);
+    game.GetTroopNote(port).Carried.ShouldBe(TroopType.Archer);
     game.Players[0].MetPlayers.ShouldContain(2);
     game.Players[1].MetPlayers.ShouldContain(1);
 
     var snapshot = game.ToSnapshot();
-    var restored = Restore(snapshot);
-    restored.CarriedTypeAt(port).ShouldBe(TroopType.Archer);
+    var restored = Field.Reopen(snapshot);
+    restored.GetTroopNote(port).Carried.ShouldBe(TroopType.Archer);
     restored.Players[0].ExploredTiles.ShouldBe(game.Players[0].ExploredTiles, ignoreOrder: true);
     restored.Players[1].ExploredTiles.ShouldBe(game.Players[1].ExploredTiles, ignoreOrder: true);
     restored.Players[0].MetPlayers.ShouldContain(2);
@@ -240,24 +198,17 @@ public class GamePersistenceTest {
     var portIndex = game.Grid.GridPositionToIndex(port);
     var carried = new byte[SIZE * SIZE];
     carried[portIndex] = (byte)TroopType.Archer + 1;
-    var firstVersion = Clone(snapshot, version: 1, carried: carried);
-    firstVersion.TroopNotes.ShouldBeNull();
-    Restore(firstVersion).CarriedTypeAt(port).ShouldBe(TroopType.Archer);
-    Restore(firstVersion).GetBuiltTurn(port).ShouldBe(snapshot.Turn);
+    var firstVersion = snapshot with { Version = 1, CarriedTypes = carried, TroopNotes = null, BuiltTurns = null };
+    Field.Reopen(firstVersion).GetTroopNote(port).Carried.ShouldBe(TroopType.Archer);
+    Field.Reopen(firstVersion).GetBuiltTurn(port).ShouldBe(snapshot.Turn);
 
     // Legacy snapshot with null CarriedTypes, ExploredTiles, and MetPlayers must restore safely.
-    var legacySnapshot = new GameSnapshot {
-      Version = snapshot.Version, GridSize = snapshot.GridSize, Tiles = snapshot.Tiles, Troops = snapshot.Troops,
-      CityIndexes = snapshot.CityIndexes, MaxTurns = snapshot.MaxTurns, Turn = snapshot.Turn,
-      CurrentPlayer = snapshot.CurrentPlayer, Started = snapshot.Started, Over = snapshot.Over, Winner = snapshot.Winner,
-      CarriedTypes = null,
-      Players = [.. snapshot.Players.Select(p => new PlayerSnapshot {
-        Id = p.Id, Tribe = p.Tribe, Stars = p.Stars, Score = p.Score, Alive = p.Alive,
-        ResearchedTechs = p.ResearchedTechs, ExploredTiles = null, MetPlayers = null
-      })]
+    var legacySnapshot = snapshot with {
+      TroopNotes = null,
+      Players = [.. snapshot.Players.Select(p => p with { ExploredTiles = null, MetPlayers = null })]
     };
-    var legacyRestored = Restore(legacySnapshot);
-    legacyRestored.CarriedTypeAt(port).ShouldBeNull();
+    var legacyRestored = Field.Reopen(legacySnapshot);
+    legacyRestored.GetTroopNote(port).Carried.ShouldBeNull();
     legacyRestored.Players[0].ExploredTiles.ShouldNotBeEmpty();
     legacyRestored.Players[0].MetPlayers.ShouldBeEmpty();
     legacyRestored.Players[1].MetPlayers.ShouldBeEmpty();
@@ -269,7 +220,7 @@ public class GamePersistenceTest {
     var capId = game.CityIdsOf(1).First();
     var capPos = CapitalPos(game, 1);
     game.Players[0].Stars = 100;
-    game[1]!.TechTree.Research("farming");
+    game[1]!.TechTree.Research(TechIds.FARMING);
 
     // Level 1 -> 2 -> 3 -> 4 in one build by seeding population and building a farm.
     game.Cities.ModifyCity(capId, (ref CityData c) => c.Population = 1);
@@ -289,7 +240,7 @@ public class GamePersistenceTest {
     snapshot.PendingRewards.ShouldNotBeNull();
     snapshot.PendingRewards[capId].ShouldBe([3, 4]);
 
-    var restored = Restore(snapshot);
+    var restored = Field.Reopen(snapshot);
     restored.Cities[capId].PendingRewardLevel.ShouldBe(2);
 
     restored.ChooseCityReward(1, capPos, 0, out var first).ShouldBe(GameActionResult.Ok);
@@ -304,26 +255,9 @@ public class GamePersistenceTest {
     restored.ToSnapshot().PendingRewards.ShouldBeNull();
   }
 
-  private static GameSnapshot Clone(GameSnapshot s, int? version = null, ulong[]? tiles = null, uint[]? troops = null,
-    uint[]? cityIndexes = null, IReadOnlyList<PlayerSnapshot>? players = null, int? currentPlayer = null,
-    byte[]? carried = null) => new() {
-      Version = version ?? s.Version, GridSize = s.GridSize, Tiles = tiles ?? s.Tiles, Troops = troops ?? s.Troops,
-      CityIndexes = cityIndexes ?? s.CityIndexes, Players = players ?? s.Players, MaxTurns = s.MaxTurns,
-      Turn = s.Turn, CurrentPlayer = currentPlayer ?? s.CurrentPlayer, Started = s.Started, Over = s.Over, Winner = s.Winner,
-      CarriedTypes = carried ?? s.CarriedTypes, TroopNotes = carried == null ? s.TroopNotes : null,
-      BuiltTurns = carried == null ? s.BuiltTurns : null
-    };
-
-  private static PlayerSnapshot Clone(PlayerSnapshot p, int? id = null, IReadOnlyList<string>? researched = null) => new() {
-    Id = id ?? p.Id, Tribe = p.Tribe, Stars = p.Stars, Score = p.Score, Alive = p.Alive, ResearchedTechs = researched ?? p.ResearchedTechs,
-    ExploredTiles = p.ExploredTiles, MetPlayers = p.MetPlayers, Kills = p.Kills, PeacefulTurns = p.PeacefulTurns,
-    LastAttackTurn = p.LastAttackTurn, Lighthouses = p.Lighthouses, MonumentsReady = p.MonumentsReady,
-    MonumentsBuilt = p.MonumentsBuilt
-  };
-
   [Fact]
   public void TestACapitalTakenBackAfterARestartIsStillACapital() {
-    var game = Roundtrip(NewStartedGame());
+    var game = Reopen(NewStartedGame());
     var capital = game.CityIdsOf(2).First();
     var position = CapitalPos(game, 2);
     // Player 2 needs somewhere left to live.
@@ -338,10 +272,234 @@ public class GamePersistenceTest {
     game.EndTurn(1);
 
     // Another restart, while the capital is in the wrong hands.
-    game = Roundtrip(game);
+    game = Reopen(game);
     game.Troops.DeleteTroop(position);
     game.Troops.SpawnTroop(position, 2, 0, TroopType.Warrior);
     game.Capture(2, position).Result.ShouldBe(GameActionResult.Ok);
     game.Cities[capital].Capital.ShouldBeTrue();
+  }
+
+  [Fact]
+  public void TestWhatLiesOnTheLandSurvivesARestart() {
+    var game = Field.WithCapitals().Start([
+      new Player(TribeType.Polaris, 1, BotDifficulty: 4),
+      new Player(TribeType.Cymanti, 2, BotDifficulty: 3),
+    ]);
+    ExploreAll(game);
+    var p1CapId = game.CityIdsOf(1).Single();
+    var p2CapId = game.CityIdsOf(2).Single();
+    game[1]!.TechTree.Research(TechIds.TRADE).ShouldBeTrue();
+    game[1]!.Stars = 50;
+
+    game.Grid.ModifyTile(P(2, 2), (ref Tile t) => {
+      t.Kind = TileKind.Field;
+      t.Owner = 1;
+      t.City = (int)p1CapId;
+    });
+    game.Build(1, P(2, 2), BuildingType.IceBank).Result.ShouldBe(GameActionResult.Ok);
+
+    game.Grid.ModifyTile(P(2, 1), (ref Tile t) => {
+      t.Kind = TileKind.Water;
+      t.Owner = 1;
+      t.City = (int)p1CapId;
+    });
+    game.Board.SetOverlay(P(2, 1), TileOverlay.Ice);
+    game.Build(1, P(2, 1), BuildingType.Outpost).Result.ShouldBe(GameActionResult.Ok);
+
+    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
+    game[2]!.TechTree.Unlocks(TechIds.FARMING).ShouldBeTrue();
+    game[2]!.Stars = 50;
+    game.Grid.ModifyTile(P(5, 2), (ref Tile t) => {
+      t.Kind = TileKind.Field;
+      t.Owner = 2;
+      t.City = (int)p2CapId;
+    });
+    game.Board.SetOverlay(P(5, 2), TileOverlay.Spores);
+    game.Build(2, P(5, 2), BuildingType.Fungi).Result.ShouldBe(GameActionResult.Ok);
+
+    game.Board.SetOverlay(P(3, 5), TileOverlay.Flooded);
+    game.Board.SetOverlay(P(4, 5), TileOverlay.Algae);
+    game.Troops.SpawnTroop(P(3, 3), 2, 0, TroopType.Centipede);
+    game.Troops.SpawnTroop(P(4, 3), 1, 0, TroopType.Warrior);
+    game.Troops.ModifyTroop(P(4, 3), (ref TroopData d) => d.Hp = 1);
+    game.Attack(2, P(3, 3), P(4, 3)).Result.ShouldBe(GameActionResult.Ok);
+    game.Board.SetTroopStatus(P(4, 3), TroopStatusFlags.Boosted | TroopStatusFlags.Poisoned);
+
+    var snapshot = game.ToSnapshot();
+    var iceBankIdx = game.Grid.GridPositionToIndex(P(2, 2));
+    snapshot.BuiltTurns.ShouldNotBeNull()[iceBankIdx].ShouldBe(1u);
+    snapshot.CentipedeChains.ShouldNotBeNull();
+    snapshot.TileOverlays.ShouldNotBeNull();
+    snapshot.TroopStatuses.ShouldNotBeNull();
+
+    var restored = Field.Reopen(snapshot);
+    restored[1]!.BotDifficulty.ShouldBe((byte)4);
+    restored[2]!.BotDifficulty.ShouldBe((byte)3);
+    restored.GetOverlay(P(2, 1)).ShouldBe(TileOverlay.Ice);
+    restored.GetOverlay(P(3, 5)).ShouldBe(TileOverlay.Flooded);
+    restored.GetOverlay(P(4, 5)).ShouldBe(TileOverlay.Algae);
+    restored.GetTroopStatus(P(4, 3)).ShouldBe(TroopStatusFlags.Boosted | TroopStatusFlags.Poisoned);
+    restored.Board.SegmentsOf(P(4, 3)).ShouldBe([P(3, 3)]);
+
+    // Ice banks and fungi still do their job.
+    var restoredIncomeBeforeIce = restored.Income(1);
+    foreach (var i in Enumerable.Range(0, 20)) restored.Grid.ModifyTile(P(i % 8, 5 + (i / 8)), (ref Tile t) => t.Biome = TribeType.Polaris);
+    restored.Income(1).ShouldBe(restoredIncomeBeforeIce + 2);
+    restored.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
+    restored.Grid.ModifyTile(P(1, 2), (ref Tile t) => {
+      t.Kind = TileKind.Field;
+      t.Owner = 1;
+      t.City = (int)p1CapId;
+    });
+    restored.Build(1, P(1, 2), BuildingType.IceBank).Result.ShouldBe(GameActionResult.BuildingAlreadyInCity);
+    restored.Troops.SpawnTroop(P(5, 3), 1, 0, TroopType.Warrior);
+    restored.MoveTroop(1, P(5, 3), P(5, 2)).ShouldBe(GameActionResult.Ok);
+    restored.GetTroopStatus(P(5, 2)).HasFlag(TroopStatusFlags.Poisoned).ShouldBeTrue();
+
+    // Older matches don't have any of this.
+    var legacyRestored = Field.Reopen(snapshot with { TileOverlays = null, TroopStatuses = null, CentipedeChains = null });
+    legacyRestored.GetOverlay(P(2, 1)).ShouldBe(TileOverlay.None);
+    legacyRestored.GetTroopStatus(P(4, 3)).ShouldBe(TroopStatusFlags.None);
+    legacyRestored.Board.SegmentsOf(P(4, 3)).ShouldBeEmpty();
+  }
+
+  [Fact]
+  public void TestAWorkingEmpireSurvivesARestart() {
+    const uint size = 10;
+    var field = new Field(size);
+    var (grid, cities, troops) = (field.Grid, field.Cities, field.Troops);
+
+    // City 1: Elyrion capital at (1,1).
+    var city1Id = field.City(P(1, 1), 1, level: 2, isCapital: true, biome: TribeType.Elyrion);
+    // City 2: Elyrion city at (1,4), connected before snapshot.
+    var city2Id = field.City(P(1, 4), 1, biome: TribeType.Elyrion);
+    // City 3: Elyrion city at (4,1), NOT yet connected before snapshot (tests capital fallback after restore).
+    var city3Id = field.City(P(4, 1), 1, biome: TribeType.Elyrion);
+    // City 4: Imperius capital at (8,8).
+    field.City(P(8, 8), 2, isCapital: true);
+
+    // Set up forest tiles for sanctuary and lumber hut, field tiles for sawmill and market, and water for port.
+    grid.ModifyTile(P(0, 1), (ref Tile t) => t.Kind = TileKind.Forest);
+    grid.ModifyTile(P(2, 0), (ref Tile t) => t.Kind = TileKind.Forest);
+    grid.ModifyTile(P(1, 0), (ref Tile t) => t.Kind = TileKind.Forest);
+    grid.ModifyTile(P(0, 0), (ref Tile t) => t.Kind = TileKind.Field);
+    grid.ModifyTile(P(0, 2), (ref Tile t) => t.Kind = TileKind.Field);
+    grid.ModifyTile(P(2, 2), (ref Tile t) => t.Kind = TileKind.Water);
+    // Road connecting city 1 to city 2 before snapshot.
+    grid.ModifyTile(P(1, 2), (ref Tile t) => t.Roads = true);
+    grid.ModifyTile(P(1, 3), (ref Tile t) => t.Roads = true);
+
+    var game = field.Start(TribeType.Elyrion, TribeType.Imperius);
+
+    // Remove auto-spawned capital warriors and give ample stars.
+    troops.DeleteTroop(new(1, 1));
+    troops.DeleteTroop(new(8, 8));
+    cities.ModifyCity(city1Id, (ref CityData c) => c.Troops = 0);
+    game[1]!.Stars = 500;
+    game[2]!.Stars = 500;
+
+    // Research Elyrion techs and supporting buildings.
+    game.ResearchTech(1, TechIds.FORESTRY).ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.RIDING).ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.FREE_SPIRIT).ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.CHIVALRY).ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.ROADS).ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.MATHEMATICS).ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.TRADE).ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.FISHING).ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.SAILING).ShouldBe(GameActionResult.Ok);
+
+    // Build sanctuary, lumber hut, sawmill, market, and port in city 1.
+    game.Build(1, new(0, 1), BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.Ok);
+    game.Build(1, new(1, 0), BuildingType.LumberHut).Result.ShouldBe(GameActionResult.Ok);
+    game.Build(1, new(2, 1), BuildingType.Sawmill).Result.ShouldBe(GameActionResult.Ok);
+    // A market needs a workshop next door.
+    game.Build(1, new(0, 2), BuildingType.Market).Result.ShouldBe(GameActionResult.MissingResource);
+    game.Build(1, new(1, 2), BuildingType.Market).Result.ShouldBe(GameActionResult.Ok);
+    game.Build(1, new(2, 2), BuildingType.Port).Result.ShouldBe(GameActionResult.Ok);
+
+    // Duplicate unique buildings must be rejected.
+    game.Build(1, new(2, 0), BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.BuildingAlreadyInCity);
+    game.Build(1, new(0, 0), BuildingType.Market).Result.ShouldBe(GameActionResult.BuildingAlreadyInCity);
+
+    // Place a veteran warrior next to the port and a veteran giant ready to embark after restore.
+    troops.SpawnTroop(new(1, 2), 1, 0, TroopType.Warrior);
+    troops.SetVeteran(new(1, 2));
+    troops.SpawnTroop(new(3, 2), 1, 0, TroopType.Giant);
+    troops.SetVeteran(new(3, 2));
+
+    // Verify city 2 is already connected while city 3 is not yet connected.
+    game.Cities[city2Id].Connected.ShouldBeTrue();
+    game.Cities[city3Id].Connected.ShouldBeFalse();
+
+    // Direct Game.ToSnapshot() -> Game.Restore(...) round-trip.
+    var restored = Reopen(game);
+
+    restored[1]!.TechTree.HasResearched(TechIds.FOREST_MAGIC).ShouldBeTrue();
+    restored[1]!.TechTree.HasResearched(TechIds.FORESTRY).ShouldBeTrue();
+    restored[1]!.TechTree.HasResearched(TechIds.CHIVALRY).ShouldBeTrue();
+    restored.Grid[P(0, 1)].Building.ShouldBe(3);
+    restored.Grid[P(1, 2)].Building.ShouldBe((int)FieldTileBuilding.Market);
+    restored.Cities[city2Id].Connected.ShouldBeTrue();
+    restored.Cities[city3Id].Connected.ShouldBeFalse();
+    restored.Troops[P(1, 2)].Veteran.ShouldBeTrue();
+    restored.Troops[P(1, 2)].Hp.ShouldBe(15u);
+
+    // Form a NEW road connection after restore to verify ResolveCapitalId fallback works without _capitalIdByPlayer.
+    var city1PopBefore = restored.Cities[city1Id].Population;
+    var city1LevelBefore = restored.Cities[city1Id].Level;
+    var city3PopBefore = restored.Cities[city3Id].Population;
+    restored.Build(1, P(2, 1), BuildingType.Road).Result.ShouldBe(GameActionResult.Ok);
+    restored.Build(1, P(3, 1), BuildingType.Road).Result.ShouldBe(GameActionResult.Ok);
+    restored.Cities[city3Id].Connected.ShouldBeTrue();
+    (restored.Cities[city1Id].Population > city1PopBefore || restored.Cities[city1Id].Level > city1LevelBefore).ShouldBeTrue();
+    restored.Cities[city3Id].Population.ShouldBe(city3PopBefore + 1);
+
+    // Duplicate unique building rejection still holds after restore.
+    restored.Build(1, P(2, 0), BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.BuildingAlreadyInCity);
+
+    // Veteran warrior embarks onto port and disembarks onto land -> veteran flag persists and HP stays 15.
+    restored.MoveTroop(1, P(1, 2), P(2, 2)).ShouldBe(GameActionResult.Ok);
+    restored.Troops[P(2, 2)].Type.ShouldBe(TroopType.Raft);
+    restored.Troops[P(2, 2)].Veteran.ShouldBeTrue();
+    restored.Troops[P(2, 2)].Hp.ShouldBe(15u);
+
+    restored.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
+    restored.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
+    restored.MoveTroop(1, P(2, 2), P(1, 2)).ShouldBe(GameActionResult.Ok);
+    restored.Troops[P(1, 2)].Type.ShouldBe(TroopType.Warrior);
+    restored.Troops[P(1, 2)].Veteran.ShouldBeTrue();
+    restored.Troops[P(1, 2)].Hp.ShouldBe(15u);
+
+    // Veteran giant (45 HP) embarks onto port -> transforms into Juggernaut retaining veteran flag and 45 HP,
+    // and disembarks back into Giant with veteran flag and 45 HP intact.
+    restored.MoveTroop(1, P(3, 2), P(2, 2)).ShouldBe(GameActionResult.Ok);
+    restored.Troops[P(2, 2)].Type.ShouldBe(TroopType.Juggernaut);
+    restored.Troops[P(2, 2)].Veteran.ShouldBeTrue();
+    restored.Troops[P(2, 2)].Hp.ShouldBe(45u);
+
+    restored.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
+    restored.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
+    restored.MoveTroop(1, P(2, 2), P(3, 2)).ShouldBe(GameActionResult.Ok);
+    restored.Troops[P(3, 2)].Type.ShouldBe(TroopType.Giant);
+    restored.Troops[P(3, 2)].Veteran.ShouldBeTrue();
+    restored.Troops[P(3, 2)].Hp.ShouldBe(45u);
+
+    // Verify QA bug fixes: ForestTileBuilding.Sanctuary == 3, OceanTileBuilding.Temple == 2,
+    // Ocean Port rejected, Ocean WaterTemple allowed, and non-Elyrion Sanctuary rejected.
+    restored.Grid[P(0, 1)].GetTileBuilding<ForestTileBuilding>().ShouldBe(ForestTileBuilding.Sanctuary);
+    restored.Grid.ModifyTile(P(2, 0), (ref Tile t) => { t.Kind = TileKind.Ocean; t.Building = 0; });
+    restored.ResearchTech(1, TechIds.RAMMING).ShouldBe(GameActionResult.Ok);
+    restored.ResearchTech(1, TechIds.AQUATISM).ShouldBe(GameActionResult.Ok);
+    restored.Build(1, P(2, 0), BuildingType.Port).Result.ShouldBe(GameActionResult.WrongTile);
+    restored.Build(1, P(2, 0), BuildingType.WaterTemple).Result.ShouldBe(GameActionResult.Ok);
+    restored.Grid[P(2, 0)].GetTileBuilding<OceanTileBuilding>().ShouldBe(OceanTileBuilding.Temple);
+
+    restored.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
+    restored.Grid.ModifyTile(P(7, 8), (ref Tile t) => { t.Kind = TileKind.Forest; t.Building = 0; });
+    restored.ResearchTech(2, TechIds.HUNTING).ShouldBe(GameActionResult.Ok);
+    restored.ResearchTech(2, TechIds.FORESTRY).ShouldBe(GameActionResult.Ok);
+    restored.Build(2, P(7, 8), BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.TechLocked);
+    restored.Build(2, P(7, 8), BuildingType.LumberHut).Result.ShouldBe(GameActionResult.Ok);
   }
 }

@@ -1,7 +1,6 @@
 namespace OpenPolytopia.Common;
 
 using System;
-using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.Serialization;
 using System.Text.Json.Serialization;
@@ -14,13 +13,17 @@ public class Grid(uint size) {
   public uint Size => size;
 
   public Tile this[Vector2I position] {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _grid[(position.Y * size) + position.X];
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _grid[(position.Y * size) + position.X] = value;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _grid[(position.Y * size) + position.X];
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _grid[(position.Y * size) + position.X] = value;
   }
 
   public Tile this[uint index] {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _grid[index];
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _grid[index] = value;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _grid[index];
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _grid[index] = value;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -44,41 +47,6 @@ public class Grid(uint size) {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void ModifyTile(uint index, ActionRef<Tile> callback) => callback(ref _grid[index]);
-
-  public void ModifyMultipleTiles(Vector2I[] positions, ActionRef<Tile> callback) {
-    var xPositions = new int[positions.Length];
-    var yPositions = new int[positions.Length];
-    for (var i = 0; i < positions.Length; i++) {
-      xPositions[i] = positions[i].X;
-      yPositions[i] = positions[i].Y;
-    }
-    ModifyMultipleTiles(xPositions, yPositions, positions, callback);
-  }
-
-  public void ModifyMultipleTiles(int[] xPositions, int[] yPositions, ActionRef<Tile> callback) {
-    var start = ModifyMultipleSimd(xPositions, yPositions, callback);
-    for (var i = start; i < xPositions.Length; i++)
-      ModifyTile(GridPositionToIndex(xPositions[i], yPositions[i]), callback);
-  }
-
-  public void ModifyMultipleTiles(int[] xPositions, int[] yPositions, Vector2I[] positions, ActionRef<Tile> callback) {
-    var start = ModifyMultipleSimd(xPositions, yPositions, callback);
-    for (var i = start; i < xPositions.Length; i++) ModifyTile(positions[i], callback);
-  }
-
-  private int ModifyMultipleSimd(int[] xPositions, int[] yPositions, ActionRef<Tile> callback) {
-    var end = xPositions.Length - (xPositions.Length % Vector<int>.Count);
-    for (var i = 0; i < end; i += Vector<int>.Count)
-      ModifyMultipleTiles(new Vector<int>(xPositions, i), new Vector<int>(yPositions, i), callback);
-    return end;
-  }
-
-  public void ModifyMultipleTiles(Vector<int> xPositions, Vector<int> yPositions, ActionRef<Tile> callback) {
-    var indexes = (yPositions * (int)size) + xPositions;
-    Span<int> indexesBuffer = stackalloc int[Vector<int>.Count];
-    indexes.CopyTo(indexesBuffer);
-    foreach (var i in indexesBuffer) callback(ref _grid[i]);
-  }
 }
 
 /// <summary>Bit-packed 64-bit tile representation.</summary>
@@ -103,62 +71,69 @@ public struct Tile {
 
   public const ulong MAX_CUSTOM_DATA_BITS = 4_294_967_295;
 
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static Type GetModifier(TileKind kind) => kind switch {
-    TileKind.Field => typeof(FieldTileModifier),
-    TileKind.Mountain => typeof(MountainTileModifier),
-    TileKind.Forest => typeof(ForestTileModifier),
-    TileKind.Water => typeof(WaterTileModifier),
-    TileKind.Ocean => typeof(OceanTileModifier),
-    TileKind.Village => typeof(VillageTileModifier),
-    _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, $"kind is invalid: {kind}"),
-  };
-
   private ulong _inner;
 
   public bool Roads {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, ROAD_POSITION) == 1;
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value.ToULong(), ONE_BIT, ROAD_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(ONE_BIT, ROAD_POSITION) == 1;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(value.ToULong(), ONE_BIT, ROAD_POSITION);
   }
 
   public bool Ruin {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, RUIN_POSITION) == 1;
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value.ToULong(), ONE_BIT, RUIN_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(ONE_BIT, RUIN_POSITION) == 1;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(value.ToULong(), ONE_BIT, RUIN_POSITION);
   }
 
   public TileKind Kind {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (TileKind)_inner.GetBits(THREE_BITS, TILEKIND_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((ulong)value, THREE_BITS, TILEKIND_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (TileKind)_inner.GetBits(THREE_BITS, TILEKIND_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((ulong)value, THREE_BITS, TILEKIND_POSITION);
   }
 
   public int Modifier {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (int)_inner.GetBits(TWO_BITS, TILE_MODIFIER_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((ulong)value, TWO_BITS, TILE_MODIFIER_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (int)_inner.GetBits(TWO_BITS, TILE_MODIFIER_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((ulong)value, TWO_BITS, TILE_MODIFIER_POSITION);
   }
 
   public int Building {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (int)_inner.GetBits(THREE_BITS, TILE_BUILDING_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((ulong)value, THREE_BITS, TILE_BUILDING_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (int)_inner.GetBits(THREE_BITS, TILE_BUILDING_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((ulong)value, THREE_BITS, TILE_BUILDING_POSITION);
   }
 
   public int Owner {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (int)_inner.GetBits(FIVE_BITS, TILE_OWNER_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((ulong)value, FIVE_BITS, TILE_OWNER_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (int)_inner.GetBits(FIVE_BITS, TILE_OWNER_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((ulong)value, FIVE_BITS, TILE_OWNER_POSITION);
   }
 
   public TribeType Biome {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (TribeType)_inner.GetBits(FIVE_BITS, TILE_BIOME_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((ulong)value, FIVE_BITS, TILE_BIOME_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (TribeType)_inner.GetBits(FIVE_BITS, TILE_BIOME_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((ulong)value, FIVE_BITS, TILE_BIOME_POSITION);
   }
 
   public int City {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (int)_inner.GetBits(EIGHT_BITS, CITY_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((ulong)value, EIGHT_BITS, CITY_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (int)_inner.GetBits(EIGHT_BITS, CITY_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((ulong)value, EIGHT_BITS, CITY_POSITION);
   }
 
   public Wonder Wonder {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (Wonder)_inner.GetBits(FOUR_BITS, WONDER_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((ulong)value, FOUR_BITS, WONDER_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (Wonder)_inner.GetBits(FOUR_BITS, WONDER_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((ulong)value, FOUR_BITS, WONDER_POSITION);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -212,8 +187,10 @@ public struct Tile {
     _inner.SetBits(data.ToULong(), MAX_CUSTOM_DATA_BITS, CUSTOM_DATA_POSITION);
 
   public ulong Raw {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner;
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner = value;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner = value;
   }
 }
 

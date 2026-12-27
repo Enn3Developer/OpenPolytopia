@@ -1,7 +1,6 @@
 namespace OpenPolytopia.Common.Gameplay;
 
 using System;
-using Godot;
 
 /// <summary>Where a player's stars come from every turn.</summary>
 public readonly record struct IncomeBreakdown(int Cities, int Markets, int Sanctuaries, int IceBank, int Diplomacy,

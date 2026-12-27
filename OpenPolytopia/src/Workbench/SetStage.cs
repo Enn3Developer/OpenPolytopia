@@ -1,6 +1,5 @@
 namespace OpenPolytopia;
 
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using Common;
@@ -11,17 +10,16 @@ using Godot;
 /// are swapped in the air, the crest turns around its pole, and whoever wants to see the other side turns the table with the mouse. However fast
 /// somebody goes through the drawers, nothing changes before something has happened to it, and nothing starts over: it goes on from where it is.
 /// </summary>
-public sealed partial class SetStage : TinyStage {
+internal sealed partial class SetStage : Turntable {
   private const float SCALE = 222f, PITCH = -21f, AIM = 0.61f;
-  private const float DISC_TOP = 0.15f;
   /// <summary>Units look straight ahead, and have to be turned to the player. Buildings are made to be seen from there.</summary>
   private const float FACING = Mathf.Pi * 0.25f;
   /// <summary>How much later each piece gets its turn than the one before it.</summary>
   private const float NEXT = 0.13f;
   /// <summary>Paint comes from where nobody can see it, as fast as everything else falls on this table.</summary>
   private const float DROP_FROM = 2.05f, GRAVITY = 21f;
-  /// <summary>How fast the table turns by itself for a moment when somebody opens the window, and how soon it stops.</summary>
-  private const float WELCOME = 2.6f, FRICTION = 2.4f, DRAG = 0.011f;
+  /// <summary>How fast the table turns by itself for a moment when somebody opens the window.</summary>
+  private const float WELCOME = 2.6f;
 
   /// <summary>How a piece looks.</summary>
   internal readonly record struct Look(Kit Kit, Color Color);
@@ -33,36 +31,25 @@ public sealed partial class SetStage : TinyStage {
   private readonly Edition _edition;
   private readonly List<Actor> _actors = [];
   private readonly List<Splash> _splashes = [];
-  private Node3D _disc = null!;
   /// <summary>How all of them are going to look in the end.</summary>
   private Look _look;
-  /// <summary>It comes around just as far as it takes to have everybody look at the player in the end.</summary>
-  private float _turn = -WELCOME / FRICTION, _speed = WELCOME;
-  private bool _dragging;
 
   public SetStage() : this(TribeType.Imperius, default, Colors.White) { }
 
-  public SetStage(TribeType tribe, Kit kit, Color color) : base(new Room(225f, 225f, 264f, 214f), SCALE, PITCH, AIM) {
+  public SetStage(TribeType tribe, Kit kit, Color color) : base(new Room(225f, 225f, 264f, 214f), SCALE, PITCH, AIM, CursorShape.Drag) {
     (_edition, _look) = (new Edition(tribe, kit), new Look(kit, color));
-    CustomMinimumSize = new Vector2(430f, 424f);
-    MouseFilter = MouseFilterEnum.Stop;
-    MouseDefaultCursorShape = CursorShape.Drag;
+    Welcome(WELCOME);
   }
 
   /// <summary>Everything on the table, and how it looks at the moment.</summary>
   internal IEnumerable<(Node3D Node, Look Look)> Pieces => _actors.Select(actor => (actor.Node, actor.Now));
 
-  /// <summary>A place on the disc, for who looks at it: how far to the right, and how far to the front.</summary>
-  private static Vector3 Spot(float right, float front) => new Vector3(right + front, 0f, front - right) * 0.7071f;
-
-  protected override void Furnish() {
-    _disc = Bring("table/turntable", Colors.White);
+  protected override void SetUp() {
     _actors.Add(new Dancer(this, TroopType.Warrior, Spot(-0.34f, 0.30f), 0.72f));
     _actors.Add(new Dancer(this, TroopType.Rider, Spot(0.30f, 0.36f), 0.80f));
     _actors.Add(new Hall(this, Spot(-0.16f, -0.36f)));
     _actors.Add(new Sign(this, Spot(0.36f, -0.36f)));
     foreach (var actor in _actors) actor.Wear(_look);
-    Wake();
   }
 
   // What happens ---------------------------------------------------------------------------------------------------------------------
@@ -85,28 +72,8 @@ public sealed partial class SetStage : TinyStage {
     Wake();
   }
 
-  public override void _GuiInput(InputEvent @event) {
-    switch (@event) {
-      case InputEventMouseButton { ButtonIndex: MouseButton.Left } button:
-        _dragging = button.Pressed;
-        if (button.Pressed) _speed = 0f;
-        AcceptEvent();
-        break;
-      case InputEventMouseMotion motion when _dragging:
-        _turn += motion.Relative.X * DRAG;
-        _speed = Mathf.Clamp(motion.Velocity.X * DRAG * 0.55f, -7f, 7f);
-        Wake();
-        break;
-    }
-  }
-
-  protected override bool Move(float delta) {
-    if (!_dragging) {
-      _turn += _speed * delta;
-      _speed *= Mathf.Exp(-FRICTION * delta);
-      if (Mathf.Abs(_speed) < 0.02f) _speed = 0f;
-    }
-    var moves = _dragging || _speed != 0f;
+  protected override bool MoveOnIt(float delta) {
+    var moves = false;
     foreach (var actor in _actors) moves |= actor.Move(delta);
     for (var i = _splashes.Count - 1; i >= 0; i--) {
       _splashes[i].Time += delta;
@@ -117,10 +84,7 @@ public sealed partial class SetStage : TinyStage {
     return moves || _splashes.Count > 0;
   }
 
-  protected override void Pose() {
-    if (_disc == null) return;
-    var table = new Transform3D(new Basis(Vector3.Up, _turn), Vector3.Zero);
-    _disc.Transform = table;
+  protected override void PoseOn(Transform3D table) {
     // They look at whoever is in front of the table, as long as nobody turns it.
     foreach (var actor in _actors) actor.Pose(table);
     foreach (var splash in _splashes) {
@@ -222,13 +186,12 @@ public sealed partial class SetStage : TinyStage {
     /// <summary>How long it bends its knees, how long it's in the air, how high it gets, and how soon it's done with whatever it did before.</summary>
     private const float CROUCH = 0.07f, JUMP = 0.42f, HIGH = 0.34f, BLEND = 0.12f;
     private bool _jumps, _hasChanged;
-    private Cheer? _dance;
-    /// <summary>Since when; before 0 it waits for its turn.</summary>
+    private Dance? _dance;
+    /// <summary>How long it has been jumping.</summary>
     private float _time;
     /// <summary>For how long, and where it was when it began.</summary>
     private float _since = BLEND;
     private Transform3D _from = Transform3D.Identity;
-    private int _landings;
 
     protected override Vector3 Mark => new(0f, height * 0.8f, 0f);
     protected override Kit Part(Kit kit) => new() { Stand = kit.Stand };
@@ -237,19 +200,20 @@ public sealed partial class SetStage : TinyStage {
 
     protected override void Change() {
       if (_jumps) return;
-      Begin(null, 0f);
+      Begin(null);
       (_jumps, _hasChanged) = (true, false);
       Squash.Speed += 15f;
     }
 
-    public void Dance(Cheer cheer, float delay) => Begin(cheer, -delay);
+    public void Dance(Cheer cheer, float delay) => Begin(new Dance(cheer, delay, middle: height * 0.42f));
 
-    private void Begin(Cheer? dance, float time) => (_from, _since, _dance, _time, _landings, _jumps) = (Stance, 0f, dance, time, 0, false);
+    private void Begin(Dance? dance) => (_from, _since, _dance, _time, _jumps) = (Stance, 0f, dance, 0f, false);
 
     public override bool Move(float delta) {
       (_time, _since) = (_time + delta, _since + delta);
       if (_jumps) Jump();
-      else if (_dance is { } dance && _time >= 0f) Dance(dance);
+      _dance?.Move(delta);
+      if (_dance is { IsOver: true }) _dance = null;
       return base.Move(delta) || _jumps || _dance != null || _since < BLEND;
     }
 
@@ -264,24 +228,13 @@ public sealed partial class SetStage : TinyStage {
       SoundManager.Instance?.PlayKnock(0.45f);
     }
 
-    private void Dance(Cheer dance) {
-      var step = Cheers.At(dance, _time);
-      var landings = step?.Landings ?? Cheers.LandingsOf(dance);
-      if (landings > _landings) {
-        _landings = landings;
-        if (step is { Knock: > 0f } landed) SoundManager.Instance?.PlayKnock(landed.Knock);
-      }
-      if (step == null) _dance = null;
-    }
-
     protected override Transform3D Stance {
       get {
-        var stance = Transform3D.Identity;
+        var stance = _dance?.Pose ?? Transform3D.Identity;
         if (_jumps) {
           var t = Mathf.Clamp((_time - CROUCH) / JUMP, 0f, 1f);
           stance = new Transform3D(new Basis(Vector3.Back, Mathf.Sin(t * Mathf.Pi) * 0.12f), new Vector3(0f, 4f * t * (1f - t) * HIGH, 0f));
         }
-        else if (_dance is { } dance && _time >= 0f) stance = Cheers.At(dance, _time, middle: height * 0.42f)?.Pose ?? stance;
         return _since < BLEND ? _from.InterpolateWith(stance, Mathf.SmoothStep(0f, BLEND, _since)) : stance;
       }
     }

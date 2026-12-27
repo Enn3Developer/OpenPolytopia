@@ -201,6 +201,53 @@ public sealed class Mesh {
     return volume < 0 ? Flip() : this;
   }
 
+  /// <summary>
+  /// Gives a skin a back, so that one can look at it from the other side, too: the same faces once more, wherever <paramref name="inside"/> moves them, and
+  /// a hem all along where the skin ends. Without a lining there is only the hem, for what is full up to there.
+  /// </summary>
+  /// <param name="inside">Where the inner side is, for every point of the outer one.</param>
+  /// <param name="hem">Paint of the edge between both.</param>
+  /// <param name="lining">Paint of the inner side.</param>
+  public Mesh Lined(Func<V3, V3> inside, Func<Paint, Paint> hem, Func<Paint, Paint>? lining = null) {
+    static (long, long, long) Key(V3 p) => ((long)Math.Round(p.X * 2e4), (long)Math.Round(p.Y * 2e4), (long)Math.Round(p.Z * 2e4));
+    var edges = Polys.SelectMany(poly => poly.V.Select((p, i) => (Key(p), Key(poly.V[(i + 1) % poly.V.Length])))).ToHashSet();
+    var back = new List<Poly>();
+    foreach (var poly in Polys) {
+      for (var i = 0; i < poly.V.Length; i++) {
+        var j = (i + 1) % poly.V.Length;
+        // Where there is a neighbor, its edge goes the other way.
+        if (edges.Contains((Key(poly.V[j]), Key(poly.V[i])))) continue;
+        back.Add(new Poly([poly.V[j], poly.V[i], inside(poly.V[i]), inside(poly.V[j])], hem(poly.P)) { Sway = poly.Sway is { } s ? [s[j], s[i], s[i], s[j]] : null });
+      }
+      if (lining == null) continue;
+      // The other way round, but from the same corner: a face that isn't quite flat has to be folded along the same line on both sides.
+      var n = poly.V.Length;
+      back.Add(new Poly([.. Enumerable.Range(0, n).Select(i => inside(poly.V[(n - i) % n]))], lining(poly.P), poly.Smooth) { Sway = poly.Sway is { } sway ? [.. Enumerable.Range(0, n).Select(i => sway[(n - i) % n])] : null });
+    }
+    Polys.AddRange(back);
+    return this;
+  }
+
+  /// <summary>The place on the skin that is the closest to a point, for whatever has to sit on something round.</summary>
+  public V3 Closest(V3 p) {
+    var (best, found) = (double.MaxValue, p);
+    void Try(V3 q) { var far = (q - p).Length; if (far < best) (best, found) = (far, q); }
+    foreach (var poly in Polys) {
+      for (var i = 0; i < poly.V.Length; i++) {
+        V3 a = poly.V[i], way = poly.V[(i + 1) % poly.V.Length] - a;
+        if (way.Length > 1e-9) Try(a + (way * Math.Clamp((p - a).Dot(way) / way.Dot(way), 0, 1)));
+        if (i < 1 || i + 1 >= poly.V.Length) continue;
+        // Right above a corner of the face, or not above it at all.
+        V3 o = poly.V[0], u = a - o, v = poly.V[i + 1] - o, n = u.Cross(v), d = p - o;
+        var area = n.Dot(n);
+        if (area < 1e-18) continue;
+        double s = d.Cross(v).Dot(n) / area, t = u.Cross(d).Dot(n) / area;
+        if (s >= 0 && t >= 0 && s + t <= 1) Try(o + (u * s) + (v * t));
+      }
+    }
+    return found;
+  }
+
   /// <summary>Turns every face towards the sky; for flat decals.</summary>
   public Mesh FaceUp() {
     foreach (var poly in Polys.Where(p => p.Normal.Y < 0)) Array.Reverse(poly.V);

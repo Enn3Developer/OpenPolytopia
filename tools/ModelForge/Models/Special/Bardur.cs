@@ -19,13 +19,13 @@ public sealed class Bardur() : Edition("bardur") {
     var m = Ball(R, _skin, 18, 12).Scale(1.14, .94, 1.02).Move(_center);
     m.Add(Hull(_skin, .010, (-.120, .150, .060), (.120, .150, .060), (-.100, .176, .070), (.100, .176, .070), (-.092, .146, .126), (.092, .146, .126), (-.080, .164, .122), (.080, .164, .122), (0, .140, .140), (0, .158, .138)));
     m.Add(Hull(_skin.Shade, .010, (-.110, .010, .050), (.110, .010, .050), (-.090, .062, .080), (.090, .062, .080), (-.070, .010, .124), (.070, .010, .124), (-.060, .050, .140), (.060, .050, .140)));
-    m.Add(Tube([(-.070, .066, .130), (-.024, .058, .144), (.030, .060, .143), (.074, .072, .128)], [.004, .006, .006, .004], Ink, 5));
+    m.Add(Tube([(-.070, .063, .125), (-.024, .055, .139), (.030, .057, .138), (.074, .069, .123)], [.004, .006, .006, .004], Ink, 5));
     foreach (var (x, h) in ((double, double)[])[(-.052, .034), (.056, .026)]) m.Add(Cone(.013, h, Cream, 6).Tip(12).Move(x, .056, .138));
     // A nose to be proud of.
     m.Add(Hull(_skin.Light, .010, (-.022, .138, .110), (.022, .138, .110), (-.036, .078, .116), (.036, .078, .116), (-.042, .076, .176), (.042, .076, .176), (-.030, .100, .206), (.030, .100, .206), (-.024, .070, .200), (.024, .070, .200), (0, .120, .180)));
     foreach (var s in _sides) {
       m.Add(Ball(.0150, Ink, 9, 6).Scale(1, 1.35, .5).Move(s * .056, .124, .1335), Ball(.0050, Snow.Edge, 5, 4).Move((s * .056) + .005, .132, .1405));
-      m.Add(Mesh.Of(Hull(_skin, .008, (0, .032, .038), (.006, -.026, .040), (.010, .002, .000), (.140, .000, -.016), (.106, -.042, .006), (.060, .040, .010)), Hull(Rose, .003, (.026, .016, .036), (.028, -.014, .038), (.106, -.008, .006), (.060, .002, .034))).Scale(ears).Scale(s, 1, 1).Move(s * .130, .118, -.024));
+      m.Add(Mesh.Of(Hull(_skin, .008, (0, .032, .038), (.006, -.026, .040), (.010, .002, .000), (.140, .000, -.016), (.106, -.042, .006), (.060, .040, .010)), Hull(Rose, .003, (.026, .016, .027), (.028, -.014, .028), (.106, -.008, -.003), (.060, .002, .024))).Scale(ears).Scale(s, 1, 1).Move(s * .130, .118, -.024));
       m.Add(Hull(Moss, .004, (s * .024, .164, .132), (s * .094, .158, .108), (s * .028, .184, .118), (s * .092, .182, .096), (s * .022, .154, .150), (s * .098, .146, .118), (s * .058, .188, .116)));
     }
     // His hair is what grows on the north side.
@@ -93,12 +93,12 @@ public sealed class Bardur() : Edition("bardur") {
     var wood = Curve(4, (0, -h, -.045), (0, -h * .72, .030), (0, 0, .052), (0, h * .72, .030), (0, h, -.045));
     var bow = Mesh.Of(Tube(wood, [.. wood.Select((_, i) => .017 - (.007 * Math.Pow(Math.Abs(i - 8) / 8.0, 2)))], Cream.Light, 7), Tube((0, -h, -.045), (0, h, -.045), .0035, Straw, 4), Peg(.0215, .070, Mud, .005, 7).Lift(-.035).Move(0, 0, .052));
     foreach (var (i, turn) in ((int, double)[])[(2, 30), (3, -70), (5, 100), (6, -20), (10, 50), (11, -110), (13, 10), (14, 150)]) bow.Add(Block(.020, .0065, .010, Ink.Light, 0).Move(0, 0, .0125).Turn(turn).Aim(wood[i + 1] - wood[i]).Move(wood[i]));
-    bow.Add(Sprig((0, 1, .30), .096, 5, Leaf, 40).Move(0, h - .006, -.043), Sprig((.2, -1, .30), .070, 4, Moss).Move(0, .006 - h, -.043), Tube(wood[12], wood[12] + new V3(-.008, .046, .044), .0060, Cream.Light, 5), Sprig((-.2, 1, .8), .066, 3, Moss).Move(wood[12] + new V3(-.008, .042, .040)));
+    bow.Add(Sprig((0, 1, .30), .096, 5, Leaf, 40).Move(0, h - .006, -.043), Sprig((.4, -.2, .60), .056, 4, Moss).Move(0, .010 - h, -.043), Tube(wood[12], wood[12] + new V3(-.008, .046, .044), .0060, Cream.Light, 5), Sprig((-.2, 1, .8), .066, 3, Moss).Move(wood[12] + new V3(-.008, .042, .040)));
     m.Add(bow.Turn(72).Move(left));
     // The arrow is what the bow has lost in autumn.
     m.Add(Arrow(Stone).Tip(62).Turn(-18).Move(right + new V3(.002, 0, -.044)));
     var log = Mesh.Of(Lathe(9, Walnut, 0, (.044, 0), (.050, .040), (.047, .110), (.052, .176, Birch), (.036, .178, Birch), (.034, .150, Ink), (0, .150, Ink)).Smooth(false).Whittle(.002, 5), Shroom(.020, .030, 3).Roll(74).Move(-.046, .070, .004));
-    foreach (var (x, z, up) in ((double, double, double)[])[(-.014, .010, .235), (.016, .006, .255), (0, -.014, .226)]) log.Add(Peg(.0055, .100, Birch, 0, 5).Move(x, up - .100, z), Plate(Petal(.032, .060), .005, Tint, .001).Turn(35 + (x * 2000)).Move(x, up - .040, z));
+    foreach (var (x, z, up) in ((double, double, double)[])[(-.014, .010, .235), (.016, .006, .255), (0, -.014, .226)]) log.Add(Peg(.0055, .108, Birch, 0, 5).Move(x, up - .108, z), Plate(Petal(.032, .060), .005, Tint, .001).Turn(35 + (x * 2000)).Move(x, up - .040, z));
     return m.Add(log.Roll(-20).Tip(-10).Move(-.040, .176, -.170));
   }
 
@@ -106,7 +106,7 @@ public sealed class Bardur() : Edition("bardur") {
     V3 right = (-.216, .250, .086), left = (.128, .240, .134);
     var m = Body().Add(Reach(right), Reach(left));
     // The post of a fence. Two pieces of the fence came along.
-    var post = Mesh.Of(Lathe(7, Oak, .003, (.019, -.290), (.018, .360), (0, .430)).Smooth(false), Block(.118, .030, .016, Birch, .004).Move(.034, .250, .022), Block(.092, .028, .016, Birch, .004).Roll(9).Move(.022, .160, .022));
+    var post = Mesh.Of(Lathe(7, Oak, .003, (.019, -.212), (.018, .360), (0, .430)).Smooth(false), Block(.118, .030, .016, Birch, .004).Move(.034, .250, .022), Block(.092, .028, .016, Birch, .004).Roll(9).Move(.022, .160, .022));
     foreach (var y in (double[])[.250, .160]) post.Add(Ball(.0065, Iron, 6, 4).Move(0, y, .031));
     m.Add(post.Tip(-3).Roll(4).Move(right));
     // Somebody's front door. The hinges came with a bit of the house.
@@ -118,7 +118,7 @@ public sealed class Bardur() : Edition("bardur") {
       foreach (var x in (double[])[-.092, -.018]) door.Add(Ball(.0065, Iron.Light, 6, 4).Move(x, y, .037));
     }
     door.Add(Ball(.016, Brass, 8, 5).Scale(1, 1, .7).Move(.052, .010, .031), Torus(.026, .0060, Brass, 12, 5).Tip(96).Move(.052, -.014, .041));
-    return m.Add(door.Tip(-6).Turn(8).Move(.052, .236, .212));
+    return m.Add(door.Tip(-6).Turn(8).Move(.052, .236, .198));
   }
 
   /// <summary>A pot of iron, upside down or not. Origin at the bottom of the pot.</summary>
@@ -157,7 +157,7 @@ public sealed class Bardur() : Edition("bardur") {
     m.Add(Tail((.030, .090, -.130), (-.040, .064, -.205), (-.130, .078, -.200), (-.160, .150, -.176)));
     V3 right = (-.206, .256, .112), left = (.212, .256, .136);
     m.Add(Reach(right, (-.112, .310, .010)), Reach(left, (.112, .310, .010)));
-    foreach (var (hand, from) in ((V3, V3)[])[(right, (-.112, .310, .010)), (left, (.112, .310, .010))]) m.Add(Lathe(9, Tint, .004, (.052, .0), (.044, .090)).Aim(from - hand).Move(V3.Lerp(hand, from, .20)));
+    foreach (var (hand, from) in ((V3, V3)[])[(right, (-.112, .310, .010)), (left, (.112, .310, .010))]) m.Add(Lathe(9, Tint, .004, (.055, .0), (.052, .060), (.036, .090)).Aim(from - hand).Move(V3.Lerp(hand, from, .20)));
     // A root that has been pulled out, and what lived under it.
     m.Add(Mesh.Of(Tube([(.010, -.212, 0), (-.010, -.100, .004), (.008, 0, 0), (-.010, .120, .004), (.006, .250, 0), (0, .330, 0)], [.018, .016, .0165, .017, .018, .021], Walnut, 7), Tube([(-.004, .100, 0), (-.034, .134, .010), (-.040, .168, .006)], [.010, .008, .003], Walnut, 5)).Move(right));
     for (var i = 0; i < 4; i++) m.Add(Tube(Curve(2, (0, .318, .006), (0, .356, .046), (0, .414, .050), (0, .452, .018)), [.0135, .0125, .011, .009, .007, .005, .002], Walnut, 6).Turn(i * 90).Move(right));
@@ -191,7 +191,7 @@ public sealed class Bardur() : Edition("bardur") {
     return m.Add(Shroom(.026, .042, 6).Roll(-14).Move(.080, .262, .034));
   }
 
-  private static Mesh Cloak() => Mesh.Of(Stand(), Boulder().Lift(.040), Fir(.180, 3).Tip(-6).Roll(6).Move(-.040, .322, -.034), Feet(.070, .046), Tail((.060, .080, -.130), (.110, .066, -.196), (.170, .110, -.180)));
+  private static Mesh Cloak() => Mesh.Of(Stand(), Boulder().Lift(.040), Fir(.180, 3).Tip(-6).Roll(6).Move(-.040, .322, -.034), Feet(.070, .046), Tail((.046, .084, -.106), (.110, .066, -.196), (.170, .110, -.180)));
 
   private static Mesh Bone(double l) {
     var m = Lathe(7, Cream, .003, (.0135, -.044), (.0115, .030), (.0150, l * .60), (0, l));
@@ -241,7 +241,7 @@ public sealed class Bardur() : Edition("bardur") {
     for (var i = 0; i < 9; i++) m.Add(Plate([(-.058, 0), (.058, 0), (.064, -.130), (.020, -.166 - (i % 2 * .016)), (-.030, -.150), (-.066, -.120)], .018, i % 2 == 0 ? Tint : Tint.Light, .006).Tip(-2).Move(0, .262, .198).Turn((i * 40) + 20));
     m.Add(Rock(.232, .160, .178, 34, 23, Stone, .012, .08).Move(0, .420, -.014), Rock(.150, .088, .110, 22, 31, _skin, .010, .06).Move(0, .386, .098), Rock(.128, .076, .100, 20, 35, Stone.Light, .010, .08).Move(-.030, .530, -.096));
     foreach (var s in _sides) m.Add(Rock(.116, .096, .110, 22, 50 + s, s < 0 ? Stone : Granite, .010, .10).Move(s * .206, .500, -.010), Rock(.098, .034, .088, 18, 60 + s, Moss, .007, .10).Roll(s * -16).Move(s * .206, .580, -.016));
-    foreach (var (x, y, z, h, lean) in ((double, double, double, double, double)[])[(-.150, .580, -.104, .210, 12), (-.016, .566, -.172, .280, 0), (.112, .552, -.140, .200, -10)]) m.Add(Fir(h, 3).Tip(-19).Roll(lean).Move(x, y, z));
+    foreach (var (x, y, z, h, lean) in ((double, double, double, double, double)[])[(-.150, .580, -.104, .210, 12), (-.016, .566, -.172, .280, 0), (.106, .540, -.116, .200, -10)]) m.Add(Fir(h, 3).Tip(-19).Roll(lean).Move(x, y, z));
     m.Add(Goat(.135).Turn(-24).Move(.236, .606, .028), Shroom(.034, .050, 9).Roll(18).Move(-.246, .598, .034));
     V3 right = (-.292, .300, .150), left = (.286, .250, .120);
     foreach (var (hand, s) in ((V3, int)[])[(right, -1), (left, 1)]) {
@@ -256,7 +256,7 @@ public sealed class Bardur() : Edition("bardur") {
       tree.Add(Lathe(8, i % 2 == 0 ? Pine : Pine.Light, 0, (r * .30, y + .018), (r, y), (r * .92, y + .016), (r * .08, y + .150)).Smooth(false).Turn(i * 22));
     }
     m.Add(tree.Tip(6).Roll(9).Move(right));
-    foreach (var (a, y, r) in ((double, double, double)[])[(20, .092, .046), (200, .092, .046)]) m.Add(Hull(Birch, .003, (0, 0, 0), (.008, .010, 0), (0, .020, 0), (0, .010, .012)).Move(0, 0, r * .8).Turn(a).Move(0, y, 0).Tip(6).Roll(9).Move(right));
+    foreach (var (a, y, r) in ((double, double, double)[])[(20, .092, .046), (200, .092, .046)]) m.Add(Hull(Birch, .003, (0, 0, 0), (.008, .010, 0), (0, .020, 0), (0, .010, .012)).Move(0, 0, r * .66).Turn(a).Move(0, y, 0).Tip(6).Roll(9).Move(right));
     return m;
   }
 
@@ -293,7 +293,7 @@ public sealed class Bardur() : Edition("bardur") {
     m.Add(Sitting().Move(0, .300, -.042));
     V3 right = (-.178, .398, .060), left = (.110, .392, .084);
     m.Add(Reach(right, (-.090, .462, -.036), .82), Reach(left, (.090, .462, -.036), .82), Pike(.66, .32).Tip(11).Roll(6).Move(right));
-    return m.Add(Rope(Curve(3, left, (.082, .340, .150), (.050, .230, .226)), .0050), Torus(.0420, .0055, Straw, 12, 5).Tip(84).Move(0, .200, .236));
+    return m.Add(Rope(Curve(3, left, (.082, .340, .150), (.050, .230, .226)), .0050), Torus(.0470, .0055, Straw, 12, 5).Tip(84).Move(0, .200, .236));
   }
 
   private static Mesh Knight() {
@@ -311,9 +311,10 @@ public sealed class Bardur() : Edition("bardur") {
     // A nose like that keeps the snow out.
     m.Add(Hull(coat, .011, (-.036, .444, .104), (.036, .444, .104), (-.036, .352, .140), (.036, .352, .140), (-.028, .424, .200), (.028, .424, .200), (-.034, .386, .306), (.034, .386, .306), (-.036, .314, .300), (.036, .314, .300), (-.030, .322, .210), (.030, .322, .210)), Hull(Mud.Shade, .007, (-.016, .322, .180), (.016, .322, .180), (0, .322, .214), (0, .244, .194)));
     foreach (var s in _sides) {
-      m.Add(Ball(.0130, Ink, 8, 5).Scale(.6, 1.2, 1).Move(s * .035, .404, .196), Ball(.0045, Snow.Edge, 5, 4).Move(s * .041, .411, .202), Ball(.0075, Ink, 6, 4).Move(s * .022, .362, .306), Hull(coat, .005, (s * .030, .436, .116), (s * .034, .412, .112), (s * .032, .430, .090), (s * .098, .428, .084), (s * .050, .420, .128)));
+      m.Add(Ball(.0130, Ink, 8, 5).Scale(.6, 1.2, 1).Move(s * .035, .404, .196), Ball(.0045, Snow.Edge, 5, 4).Move(s * .041, .411, .202), Ball(.0075, Ink, 6, 4).Move(s * .022, .362, .306), Hull(coat, .005, (s * .022, .436, .116), (s * .026, .412, .112), (s * .024, .430, .090), (s * .098, .428, .084), (s * .050, .420, .128)));
       // Antlers with moss on them. There used to be more birds, but they talk too much.
-      m.Add(Tube([(s * .024, .438, .134), (s * .066, .462, .150)], [.013, .012], Birch, 6), Plate([(.040, -.004), (.090, -.018), (.158, .008), (.206, .064), (.168, .052), (.172, .104), (.134, .058), (.124, .112), (.098, .056), (.076, .092), (.066, .034)], .020, Birch, .006).Scale(s, 1, 1).Turn(s * -16).Tip(14).Move(s * .008, .462, .148), Rock(.030, .012, .018, 12, 90 + s, Moss, .003).Move(s * .124, .466, .118));
+      m.Add(Tube([(s * .024, .438, .134), (s * .066, .462, .150)], [.013, .012], Birch, 6), Plate([(.040, -.004), (.090, -.018), (.158, .008), (.206, .064), (.168, .052), (.172, .104), (.134, .058), (.124, .112), (.098, .056), (.076, .092), (.066, .034)], .020, Birch, .006).Scale(s, 1, 1).Turn(s * -16).Tip(14).Move(s * .008, .462, .148));
+      m.Add(Rock(.030, .012, .018, 12, 90 + s, Moss, .003).Move(m.Closest((s * .124, .466, .118))));
     }
     m.Add(Torus(.032, .013, Straw, 10, 5).Whittle(.003, 3).Move(.140, .494, .118), Lathe(9, Straw.Shade, 0, (.026, -.012), (.030, 0)).Move(.140, .490, .118));
     foreach (var (x, z) in ((double, double)[])[(-.011, .004), (.011, .008), (.001, -.012)]) m.Add(Ball(.0115, Cream.Light, 7, 5).Scale(1, 1.3, 1).Move(.140 + x, .500, .118 + z));
@@ -418,7 +419,7 @@ public sealed class Bardur() : Edition("bardur") {
     m.Add(Birch_(.620).Move(0, .046, -.140));
     // The sail has been slept in.
     m.Add(Tube([(-.172, .566, -.124), (.040, .558, -.122), (.176, .572, -.124)], [.0125, .0115, .0095], Oak, 6), Tube((-.150, .238, -.122), (.150, .238, -.122), .0095, Oak, 6), Units.Sail(.31, .320, .060, Tint, (u, _) => Math.Abs(u) < .28).Move(0, .240, -.112));
-    m.Add(Block(.052, .056, .010, Straw, .003).Roll(12).Move(.096, .330, -.056));
+    m.Add(Block(.052, .056, .010, Straw, .003).Roll(12).Turn(20).Move(.096, .330, -.0765));
     V3 at = (0, .050, .078), low = (-.262, .040, .196), way = new V3(.52, .84, -.06).Unit;
     return m.Add(Crew(.76).Move(at), Hands(at, .76, low + (way * .100), low + (way * .222)), Paddle(.262).Aim(way).Move(low));
   }
@@ -432,7 +433,7 @@ public sealed class Bardur() : Edition("bardur") {
       m.Add(Ball(.0095, Ink, 7, 5).Scale(.6, 1.2, 1).Move(s * .029, .212, .056), Ball(.0035, Snow.Edge, 5, 4).Move(s * .034, .217, .060));
       m.Add(Tube(Curve(3, (s * .020, .216, .010), (s * .044, .262, -.030), (s * .030, .284, -.080), (s * .044, .262, -.106)), [.012, .011, .010, .009, .008, .007, .006, .005, .003, .001], wood, 5), Cone(.0065, .020, Cream, 4).Tip(180).Move(s * .010, .186, .122));
     }
-    return m.Add(Tube(Curve(2, (0, .110, -.030), (0, .130, -.076), (0, .112, -.110)), [.014, .012, .009, .005, .001], wood, 5)).Scale(k);
+    return m.Add(Tube(Curve(2, (0, .104, -.016), (0, .130, -.076), (0, .112, -.110)), [.014, .012, .009, .005, .001], wood, 5)).Scale(k);
   }
 
   private static Mesh Scout() {
@@ -442,7 +443,7 @@ public sealed class Bardur() : Edition("bardur") {
     m.Add(Shroom(.022, .034, 2).Roll(-62).Move(.104, .064, -.062), Dragon(.72, Walnut.Light).Move(0, .092, .272), Tube(Curve(3, (0, .080, -.270), (0, .170, -.312), (0, .236, -.284), (0, .216, -.250)), [.030, .028, .025, .022, .019, .016, .012, .008, .004, .001], Walnut.Light, 7));
     m.Add(Tube(Curve(2, (0, .060, -.070), (.008, .360, -.072), (0, .700, -.070)), [.018, .017, .0155, .0135, .011], Oak, 7), Rope([(0, .640, -.070), (0, .200, .232)], .0035), Sprig((.2, 1, 0), .060, 4, Leaf).Move(0, .694, -.070));
     var sail = Mesh.Of(Plate([(.018, .010), (.300, .055), (.190, .235), (.018, .470)], .018, Tint, .006), Plate([(.055, .085), (.262, .098), (.205, .190), (.058, .182)], .026, Cream, .004), Block(.050, .046, .028, Straw, .003).Roll(-14).Move(.092, .280, 0));
-    m.Add(sail.Turn(62).Move(0, .160, -.072).Wind(p => .18), Tube((0, .172, -.070), (.150, .215, -.345), .009, Oak, 6));
+    m.Add(sail.Turn(62).Move(0, .160, -.072).Wind(p => .18), Tube((0, .172, -.072), (.1471, .215, -.3486), .0115, Oak, 6));
     V3 at = (0, .070, .074), right = (-.116, .180, .170), left = (.100, .176, .164);
     m.Add(Crew(.62).Move(at), Hands(at, .62, right, left));
     return m.Add(Paddle(.26).Lift(-.17).Tip(18).Roll(-26).Move(right));
@@ -485,11 +486,11 @@ public sealed class Bardur() : Edition("bardur") {
     m.Add(pot.Tip(34).Move(0, .176, .074));
     foreach (var s in _sides) m.Add(Hull(Walnut, .007, (s * .084, .150, .052), (s * .084, .150, .150), (s * .106, .150, .052), (s * .106, .150, .150), (s * .088, .236, .086), (s * .106, .236, .086), (s * .088, .236, .116), (s * .106, .236, .116)));
     foreach (var (x, y, z, r) in ((double, double, double, double)[])[(-.112, .160, -.010, .030), (-.064, .158, -.034, .027), (-.088, .200, -.024, .025), (-.118, .158, -.066, .024)]) m.Add(Rock(r, r * .92, r, 14, (int)(x * -500), Stone, .004, .05).Move(x, y, z));
-    m.Add(Tube(Curve(2, (0, .110, -.215), (.006, .380, -.217), (0, .670, -.215)), [.019, .0175, .016, .0140, .012], Oak, 7), Units.Yard(.34).Move(0, .605, -.202), Units.Sail(.32, .290, .062, Tint, (_, v) => v is > .36 and < .62).Move(0, .315, -.195), Pennant(.15, .075).Move(.006, .640, -.215));
-    V3 at = (.066, .118, -.106), right = (-.030, .262, -.010), left = (.172, .236, -.020);
+    m.Add(Tube(Curve(2, (0, .110, -.280), (.006, .380, -.282), (0, .670, -.280)), [.019, .0175, .016, .0140, .012], Oak, 7), Units.Yard(.34).Move(0, .605, -.267), Units.Sail(.32, .290, .040, Tint, (_, v) => v is > .36 and < .62).Move(0, .315, -.260), Pennant(.15, .075).Move(.006, .640, -.280));
+    V3 at = (.066, .118, -.076), right = (-.030, .262, .010), left = (.172, .236, .002);
     m.Add(Crew(.68).Move(at), Hands(at, .68, right, left));
     // Stirring is an order. Tasting isn't.
-    return m.Add(Tube([right + new V3(-.010, .066, -.030), right, (-.022, .222, .066)], [.0085], Oak, 6), Barrel(.034, .080).Move(-.095, .130, -.150));
+    return m.Add(Tube([right + new V3(-.010, .066, -.030), right, (-.022, .222, .086)], [.0085], Oak, 6), Barrel(.034, .080).Move(-.095, .130, -.150));
   }
 
   private static Mesh Juggernaut() {
@@ -499,9 +500,9 @@ public sealed class Bardur() : Edition("bardur") {
     m.Add(Rock(.176, .150, .140, 21, 19, Stone, .010, .07, -.110).Move(0, .256, -.324), Lathe(11, Tint, .008, (.196, .352, Tint.Shade), (.200, .364, Tint), (.150, .396), (.110, .404)).Smooth(false).Move(0, 0, -.324));
     for (var i = 0; i < 11; i++) m.Add(Hull(i % 3 == 0 ? Tint.Light : Tint, 0, (-.050, 0, 0), (.050, 0, 0), (-.050, 0, .016), (.050, 0, .016), (-.056, -.060, 0), (.056, -.060, 0), (-.056, -.060, .016), (.056, -.060, .016), (0, -.092 - (i % 2 * .014), .008)).Tip(-10).Move(0, .388, .180).Turn((i * 360.0 / 11) + 8).Move(0, 0, -.324));
     m.Add(Mesh.Of(Lathe(11, Granite, .004, (.064, 0), (.062, .016)).Smooth(false), Lathe(11, Walnut, .003, (.048, 0), (.047, .022))).Tip(90).Move(0, .208, -.196), Ball(.0070, Brass, 6, 4).Move(.024, .208, -.172));
-    foreach (var s in _sides) m.Add(Porthole(.017, Granite, Walnut).Turn(s * 40).Move(s * .108, .256, -.222));
+    foreach (var s in _sides) m.Add(Porthole(.017, Granite, Walnut).Turn(s * 40).Move(s * .113, .256, -.216));
     m.Add(Lathe(7, Granite, .004, (.030, 0), (.026, .090), (.031, .096), (.031, .110)).Smooth(false).Roll(6).Move(-.120, .356, -.400), Puffs(Cream.Light, ((-.132, .480, -.400), .026), ((-.150, .512, -.408), .033), ((-.140, .552, -.402), .027), ((-.160, .580, -.410), .019)));
-    foreach (var (x, y, z, h) in ((double, double, double, double)[])[(-.150, .148, .036, .240), (.146, .146, .112, .210), (.158, .148, -.090, .260), (-.104, .150, .204, .160)]) m.Add(Fir(h, h > .2 ? 3 : 2, h > .2, 6).Turn(h * 900).Move(x, y, z));
+    foreach (var (x, y, z, h) in ((double, double, double, double)[])[(-.150, .148, -.060, .240), (.146, .146, .112, .210), (.158, .148, -.090, .260), (-.104, .150, .204, .160)]) m.Add(Fir(h, h > .2 ? 3 : 2, h > .2, 6).Turn(h * 900).Move(x, y, z));
     m.Add(Shroom(.036, .056, 3).Move(.084, .158, .200));
     // Two trees that have been given a job.
     m.Add(Birch_(.540, .024, false).Move(0, .130, .006), Units.Yard(.48, .014).Move(0, .610, .030), Units.Sail(.45, .300, .095, Tint, (u, _) => Math.Abs(u) < .22).Move(0, .310, .040), Pennant(.18, .080).Move(.010, .614, .006), Birch_(.390, .019).Move(0, .130, .235), Units.Yard(.30, .011).Move(0, .470, .250), Units.Sail(.27, .200, .058, Cream).Move(0, .270, .256));
@@ -544,11 +545,12 @@ public sealed class Bardur() : Edition("bardur") {
     // It was struck by lightning twice, and didn't like it the second time either.
     var m = Dugout(.66, t => (.130 * Math.Pow(Math.Max(.02, 1 - Math.Pow(Math.Abs(t), 2.8)), .55), .100 + (.050 * Math.Pow(Math.Max(0, t), 2.2)) + (.050 * Math.Pow(Math.Max(0, -t), 2.4)), -.058 + (.050 * t * t * t * t)), Ink, Basalt.Light, Ink.Shade);
     m.Add(Tube(Curve(2, (0, .090, .270), (.004, .136, .338), (-.010, .164, .392)), [.040, .034, .027, .018, .006], Ink, 7), Tube(Curve(2, (0, .120, .310), (.040, .146, .340), (.056, .182, .346)), [.018, .015, .012, .008, .002], Ink, 5), Tube(Curve(2, (0, .110, -.300), (.020, .210, -.350), (-.004, .270, -.330)), [.034, .029, .022, .014, .003], Ink, 6));
-        m.Add(Tube(Curve(2, (0, .070, -.120), (-.008, .380, -.122), (0, .710, -.120)), [.021, .0195, .018, .0150, .010], Ink.Light, 7), Tube([(-.196, .604, -.106), (0, .614, -.104), (.196, .596, -.106)], [.0125, .0120, .0095], Ink.Light, 6), Units.Sail(.36, .330, .075, Ink).Move(0, .275, -.100), Raven(.150).Turn(-22).Move(-.150, .616, -.108));
+    m.Add(Tube(Curve(2, (0, .044, -.120), (-.008, .380, -.122), (0, .710, -.120)), [.021, .0195, .018, .0150, .010], Ink.Light, 7), Tube([(-.196, .604, -.106), (0, .614, -.104), (.196, .596, -.106)], [.0125, .0120, .0095], Ink.Light, 6), Units.Sail(.36, .330, .075, Ink).Move(0, .275, -.100), Raven(.150).Turn(-22).Move(-.150, .616, -.108));
     foreach (var x in (double[])[-.13, -.055, .035, .115]) m.Add(Hull(Ink, .003, (x - .034, .280, -.076), (x + .034, .280, -.076), (x, .205 + (Math.Abs(x) * .3), -.082), (x - .03, .285, -.090), (x + .03, .285, -.090)));
     // Whoever has painted this had a mirror.
-    m.Add(Plate([(-.030, .012), (.030, .012), (.044, -.030), (.020, -.050), (-.020, -.050), (-.044, -.030)], .016, Tint, .005).Move(0, .492, -.022), Plate([(-.092, -.010), (.092, -.010), (.070, -.030), (-.070, -.030)], .016, Tint, .005).Move(0, .426, -.026));
-    foreach (var s in _sides) m.Add(Plate(Circle(.019, 8), .016, Tint, .004).Move(s * .066, .526, -.030), Plate([(-.014, 0), (.014, 0), (0, .044)], .016, Tint, .003).Move(s * .050, .414, -.024), Plate([(0, .020), (.074, -.004), (0, -.024)], .016, Tint, .004).Scale(s, 1, 1).Outward().Move(s * .096, .492, -.036));
+    var portrait = Mesh.Of(Plate([(-.030, .012), (.030, .012), (.044, -.030), (.020, -.050), (-.020, -.050), (-.044, -.030)], .016, Tint, .005).Move(0, .217, 0), Plate([(-.092, -.010), (.092, -.010), (.070, -.030), (-.070, -.030)], .016, Tint, .005).Move(0, .151, 0));
+    foreach (var s in _sides) portrait.Add(Plate(Circle(.019, 8), .016, Tint, .004).Move(s * .066, .251, 0), Plate([(-.014, 0), (.014, 0), (0, .044)], .016, Tint, .003).Move(s * .050, .139, 0), Plate([(0, .020), (.074, -.004), (0, -.024)], .016, Tint, .004).Scale(s, 1, 1).Move(s * .092, .217, 0));
+    m.Add(portrait.OnSail(.36, .330, .075).Move(0, .275, -.100));
     // The captain has one eye less than the others, and a scarf that he is proud of.
     m.Add(Boulder().Scale(.62).Move(0, .092, .082));
     m.Add(Hull(Ink.Shade, .003, (.010, .174, .172), (.050, .174, .170), (.008, .206, .172), (.052, .208, .168), (.012, .176, .188), (.046, .176, .184), (.012, .204, .187), (.048, .205, .183)), Tube([(-.092, .226, .122), (-.030, .210, .178), (.030, .192, .186), (.084, .170, .150)], [.0042], Ink.Shade, 4));
@@ -575,7 +577,7 @@ public sealed class Bardur() : Edition("bardur") {
     foreach (var x in (double[])[-.022, .022]) door.Add(Block(.004, .100, .003, Walnut.Shade, 0).Move(x, 0, .0290));
     door.Add(Ball(.0080, Brass, 7, 5).Move(.034, -.004, .031), Block(.110, .010, .006, Iron, .001).Move(0, .026, .0300), Block(.110, .010, .006, Iron, .001).Move(0, -.028, .0300));
     m.Add(door.Move(0, .082, .184), Box(.116, .012, .034, Granite, .004).Move(0, 0, .210));
-    foreach (var (a, y) in ((double, double)[])[(66, .118), (102, .112)]) m.Add(Porthole(.0230, Granite, Walnut).Tip(-6).Move(0, y, .197).Turn(a));
+    foreach (var (a, y) in ((double, double)[])[(66, .118), (102, .112)]) m.Add(Porthole(.0230, Granite, Walnut).Tip(-6).Move(0, y, .1915).Turn(a));
     // The roof: fur at the edge, shingles above it, and whatever has grown there since.
     m.Add(Torus(.192, .029, Mud, 18, 6).Whittle(.006, 3).Scale(1, .9, 1).Lift(.206), Shingles(.194, .214, .050, .436, 5, 14, Tint, 0, .013), Lathe(9, Tint, .004, (.060, .428), (.050, .456), (0, .468)).Smooth(false));
     m.Add(Fir(.170, 3).Roll(10).Move(-.090, .352, .040), Shroom(.034, .052, 3).Tip(34).Move(.022, .320, .146), Shroom(.024, .036, 5).Tip(30).Roll(-16).Move(.062, .290, .152));

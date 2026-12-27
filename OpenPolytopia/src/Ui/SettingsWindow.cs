@@ -2,10 +2,11 @@ namespace OpenPolytopia;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 /// <summary>Window with the few things that can be adjusted, and the keys worth knowing next to them.</summary>
-internal sealed partial class SettingsWindow : Control {
+internal sealed partial class SettingsWindow : Dialog {
   private const float SLIDER_WIDTH = 290f;
 
   private static readonly (TableLight Light, string Name)[] _lights = [
@@ -13,17 +14,17 @@ internal sealed partial class SettingsWindow : Control {
   ];
   private static readonly (KeyCap Key, string Meaning)[] _keys = [
     (Shortcut.NextUnit, "Next unit that can act"),
-    (Shortcut.EndTurn, "End the turn"),
+    (Shortcut.EndTurn, "End your turn"),
     (Shortcut.Technologies, "Technologies"),
     (Shortcut.Map, "Map"),
     (Shortcut.Capital, "Go to your capital"),
-    (Shortcut.Picture, "Take a picture of the table"),
-    (Shortcut.Token, "Throw a token on the table"),
+    (Shortcut.Picture, "Take a picture of the board"),
+    (Shortcut.Token, "Throw a token on the board"),
     (Shortcut.Advice, "Ask a bot for advice"),
-    ("Alt + click", "Point at a tile for the others"),
+    ("Alt + click", "Point at a tile for others"),
     (Shortcut.Rulebook, "The rulebook"),
-    (Shortcut.Sound, "Sound on and off"),
-    (Shortcut.FullScreen, "Full screen on and off"),
+    (Shortcut.Sound, "Sound on or off"),
+    (Shortcut.FullScreen, "Full screen on or off"),
     ("Esc", "Go back"),
   ];
 
@@ -31,7 +32,6 @@ internal sealed partial class SettingsWindow : Control {
   private CheckBox _silence = null!, _fullscreen = null!, _lighter = null!, _follow = null!, _botsTalk = null!, _notes = null!;
   private OptionButton _light = null!;
   private Label _playing = null!;
-  private Control _stage = null!;
   private bool _reading;
 
   private readonly RecordShelf _shelf = new();
@@ -45,9 +45,10 @@ internal sealed partial class SettingsWindow : Control {
   public SettingsWindow() : this(null) { }
 
   /// <param name="parcel">The window about new versions, where there is one already.</param>
-  public SettingsWindow(ParcelWindow? parcel) => (MouseFilter, _parcel) = (MouseFilterEnum.Ignore, parcel);
+  public SettingsWindow(ParcelWindow? parcel) => _parcel = parcel;
 
-  public bool Shown => _stage.Visible || _shelf.Shown;
+  /// <summary>Whether it's on the screen, or the records that one gets to from here.</summary>
+  public override bool Shown => base.Shown || _shelf.Shown;
 
   public override void _Ready() {
     _music = Volume(value => Settings.Instance!.Music = value);
@@ -60,37 +61,26 @@ internal sealed partial class SettingsWindow : Control {
     _silence = Check("Sound off", on => Settings.Instance!.Muted = on);
     _fullscreen = Check("Full screen", on => Settings.Instance!.Fullscreen = on);
     _lighter = Check("Lighter graphics", on => Settings.Instance!.Lighter = on);
-    _lighter.TooltipText = "For slower computers";
-    _follow = Check("Follow what the others do", on => Settings.Instance!.Follow = on);
-    _light = new OptionButton { FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand, CustomMinimumSize = new Vector2(SLIDER_WIDTH, 0f) };
-    foreach (var (light, name) in _lights) _light.AddItem(name, (int)light);
-    _light.ItemSelected += item => {
-      Settings.Instance!.Light = (TableLight)_light.GetItemId((int)item);
-      SoundManager.Instance?.PlayClick();
-    };
-    _botsTalk = Check("Let the bots talk", on => Settings.Instance!.BotsTalk = on);
-    _notes = Check("Notes for beginners", on => Settings.Instance!.Notes = on);
+    _lighter.TooltipText = "Helps slower computers";
+    _follow = Check("Follow other players' moves", on => Settings.Instance!.Follow = on);
+    _light = Ui.Choice(_lights.Select(light => (light.Name, (int)light.Light)), light => Settings.Instance!.Light = (TableLight)light, SLIDER_WIDTH);
+    _botsTalk = Check("Let the bots chat", on => Settings.Instance!.BotsTalk = on);
+    _notes = Check("Beginner tips", on => Settings.Instance!.Notes = on);
     _playing = Ui.Text("", "Caption");
     var records = Ui.Button("Records", "SmallButton", OpenRecords);
     _playing.ClipText = true;
     var music = Ui.Column(2, _music, Ui.Row(8, _playing.Grow(), records));
     var choices = Ui.Column(17, Line("note", "Music", music), Line("bell", "Effects", _effects), Line("torch", "Light", _light), Ui.Rule());
-    var ticks = new GridContainer { Columns = 2, MouseFilter = MouseFilterEnum.Ignore };
-    ticks.AddThemeConstantOverride("h_separation", 22);
-    ticks.AddThemeConstantOverride("v_separation", 8);
-    foreach (var tick in (CheckBox[])[_silence, _follow, _fullscreen, _botsTalk, _lighter, _notes]) ticks.AddChild(tick);
-    choices.AddChild(ticks);
+    choices.AddChild(Ui.Grid(2, 22, 8, _silence, _follow, _fullscreen, _botsTalk, _lighter, _notes));
 
-    var keys = new GridContainer { Columns = 2, MouseFilter = MouseFilterEnum.Ignore };
-    keys.AddThemeConstantOverride("h_separation", 14);
-    keys.AddThemeConstantOverride("v_separation", 5);
+    var keys = Ui.Grid(2, 14, 5);
     foreach (var (key, meaning) in _keys) {
       keys.AddChild(CapOf(key));
       keys.AddChild(Ui.Text(meaning));
     }
     // One of them says what has just happened, the other one undoes all of it.
     _keyNote = Ui.Text("Click a key to change it", "Caption");
-    _usualKeys = Ui.Button("As they were", "SmallButton", () => {
+    _usualKeys = Ui.Button("Reset keys", "SmallButton", () => {
       Shortcuts.Reset();
       WriteKeys("");
     });
@@ -105,30 +95,15 @@ internal sealed partial class SettingsWindow : Control {
     });
     var updates = Ui.Button("Updates", "QuietButton", () => {
       Close();
-      if (_parcel == null) {
-        AddChild(_parcel = new ParcelWindow());
-        _parcel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-      }
+      _parcel ??= this.Cover(new ParcelWindow());
       _parcel.Open();
     });
     // On a phone somebody else looks after that.
     updates.Visible = !OS.HasFeature("mobile");
-    var done = Ui.Button("Done", "PrimaryButton", Close);
-    done.CustomMinimumSize = new Vector2(150f, 50f);
-    _stage = Ui.Stage(Ui.Panel("Modal", Ui.Column(18,
-      Ui.NamePlate(Ui.Text("Settings"), 56f, centered: true, room: 6f),
+    Furnish(Ui.Text("Settings"), 18,
       Ui.Row(26, choices, Ui.Panel("Inset", Ui.Column(8, keys, underKeys))),
-      Ui.Row(12, quit, news, updates, new Control().Grow(), done))), Close);
-    foreach (var layer in (Control[])[_stage, gazette, _shelf]) {
-      AddChild(layer);
-      layer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-    }
-  }
-
-  public override void _Input(InputEvent @event) {
-    if (!_stage.Visible || @event is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape }) return;
-    Close();
-    GetViewport().SetInputAsHandled();
+      Ui.Row(12, quit, news, updates, new Control().Grow(), Done()));
+    foreach (var layer in (Control[])[gazette, _shelf]) this.Cover(layer);
   }
 
   public void Open() {
@@ -140,7 +115,7 @@ internal sealed partial class SettingsWindow : Control {
       ReadTitle();
     }
     WriteKeys("");
-    _stage.Visible = true;
+    Appear();
   }
 
   /// <summary>Goes to the shelf with the records.</summary>
@@ -156,8 +131,8 @@ internal sealed partial class SettingsWindow : Control {
       return pill;
     }
     var cap = new KeyButton(shortcut);
-    cap.Changed += other => WriteKeys(other is { } moved ? $"They have changed places: {NameOf(moved)} is {Shortcuts.NameOf(moved)} now" : "");
-    cap.Refused += refused => WriteKeys($"{Shortcuts.NameOf(refused)} is for looking around");
+    cap.Changed += other => WriteKeys(other is { } moved ? $"Keys swapped: {NameOf(moved)} is now {Shortcuts.NameOf(moved)}" : "");
+    cap.Refused += refused => WriteKeys($"{Shortcuts.NameOf(refused)} already moves the camera");
     _caps.Add(cap);
     return cap;
   }
@@ -170,15 +145,9 @@ internal sealed partial class SettingsWindow : Control {
     _usualKeys.Visible = !Shortcuts.AreUsual;
   }
 
-  public void Close() {
-    if (!_stage.Visible) return;
-    _stage.Visible = false;
+  protected override void OnVanished() {
     if (Settings.Instance is { } settings) settings.Changed -= Reread;
     if (MusicPlayer.Instance is { } band) band.TitleChanged -= ReadTitle;
-  }
-
-  public override void _ExitTree() {
-    if (_stage != null) Close();
   }
 
   private void Reread() => Read(Settings.Instance!);
@@ -188,7 +157,7 @@ internal sealed partial class SettingsWindow : Control {
     (_music.Value, _effects.Value) = (settings.Music, settings.Effects);
     (_silence.ButtonPressed, _fullscreen.ButtonPressed) = (settings.Muted, settings.Fullscreen);
     (_lighter.ButtonPressed, _follow.ButtonPressed, _botsTalk.ButtonPressed, _notes.ButtonPressed) = (settings.Lighter, settings.Follow, settings.BotsTalk, settings.Notes);
-    _light.Select(_light.GetItemIndex((int)settings.Light));
+    _light.Choose((int)settings.Light);
     _reading = false;
   }
 
@@ -209,15 +178,11 @@ internal sealed partial class SettingsWindow : Control {
     return slider;
   }
 
-  private CheckBox Check(string text, Action<bool> changed) {
-    var box = new CheckBox { Text = text, FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand };
-    box.Toggled += on => {
-      if (_reading) return;
-      changed(on);
-      SoundManager.Instance?.PlayClick();
-    };
-    return box;
-  }
+  private CheckBox Check(string text, Action<bool> changed) => Ui.Check(text, on => {
+    if (_reading) return;
+    changed(on);
+    SoundManager.Instance?.PlayClick();
+  });
 
   private static HBoxContainer Line(string token, string name, Control control) {
     var text = Ui.Text(name, "Strong");

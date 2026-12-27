@@ -131,7 +131,7 @@ public class BoardBatchTest(Node testScene) : TestClass(testScene) {
       var (board, camera) = (new BoardRenderer(), new IsometricCamera());
       world.AddChild(board);
       world.AddChild(camera);
-      camera.ConfigureBounds(state.WorldSize, BoardRenderer.TILE_SIZE);
+      camera.ConfigureBounds(state.WorldSize);
       board.RenderFull(state);
       foreach (var tile in (Vector2I[])[new(2, 2), new(27, 27), new(2, 27)]) {
         camera.FocusOnTile(tile, instant: true);

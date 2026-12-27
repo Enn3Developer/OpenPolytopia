@@ -11,7 +11,7 @@ internal sealed partial class Almanac {
   private readonly Duels _duels = new();
 
   /// <summary>Units that everybody can have, on land and at sea, then the ones of a single tribe.</summary>
-  public IEnumerable<TroopType> UnitsOf(TribeType? tribe) => _troopTypes.Where(type => Troops.IsRegistered(type) && Troops[type].Tribe == tribe);
+  public IEnumerable<TroopType> UnitsOf(TribeType? tribe) => _troopTypes.Where(type => Troops.Contains(type) && Troops[type].Tribe == tribe);
 
   private bool IsShip(TroopType type) => Troops[type].Skills.HasSkill(Skill.Carry);
 
@@ -23,17 +23,17 @@ internal sealed partial class Almanac {
     var what = unit.Super ? "Super unit" : IsShip(type) ? "Ship" : "Unit";
     var price = unit.Cost > 0 ? unit.Cost : unit.UpgradeCost;
     List<Measure> measures = [
-      new("heart", "Health", $"{unit.MaxHp}"), new("sword", "Attack", TechCatalog.Number(unit.Attack)), new("shield", "Defense", TechCatalog.Number(unit.Defense)),
+      new("heart", "Health", $"{unit.MaxHp}"), new("sword", "Attack", Phrases.Number(unit.Attack)), new("shield", "Defense", Phrases.Number(unit.Defense)),
       new("boot", "Moves", $"{unit.Movement}"), new("bow", "Range", $"{unit.Range}"),
     ];
     if (price > 0) measures.Insert(0, new Measure("coin", "Price", $"{price}"));
     var (origin, relatives) = OriginOf(type);
     relatives.AddRange(FutureOf(type));
-    return new RuleEntry(IdOf(type), Chapter.Units, TechCatalog.TroopDisplayName(type), unit.Tribe is { } own ? $"{what} of {TechCatalog.TribeName(own)}" : what, TechCatalog.TroopStory(type)) {
+    return new RuleEntry(IdOf(type), Chapter.Units, UnitWords.NameOf(type), unit.Tribe is { } own ? $"{what} of {TribeWords.NameOf(own)}" : what, UnitWords.StoryOf(type)) {
       Measures = measures,
-      Keywords = $"{(ModelLibrary.IsNavalUnit(type) ? "boat ship sea water " : "")}{(unit.Super ? "giant super biggest " : "")}{(unit.Skills.HasSkill(Skill.Fly) ? "flying " : "")}troop soldier",
+      Keywords = $"{(type.Floats() ? "boat ship sea water " : "")}{(unit.Super ? "giant super biggest " : "")}{(unit.Skills.HasSkill(Skill.Fly) ? "flying " : "")}troop soldier",
       Sections = [.. new List<Section?> {
-        new("What it can do", [.. TechCatalog.SkillsOf(unit).Select(skill => new Fact(skill.Name, skill.Meaning))]),
+        new("What it can do", [.. UnitWords.SkillsOf(unit).Select(skill => new Fact(skill.Name, skill.Meaning))]),
         new("How to get one", relatives.Count > 0 ? [new Words(origin), new Cards(relatives)] : [new Words(origin)]),
         Fights(type),
         Owners(type),
@@ -45,25 +45,25 @@ internal sealed partial class Almanac {
   private (string Words, List<Link> Links) OriginOf(TroopType type) {
     var unit = Troops[type];
     var needs = unit.RequiredTech is { } tech ? ToTech(tech, unit.Tribe) : (Link?)null;
-    var lesson = needs is { } first ? $", once you know {TechCatalog.TechDisplayName(first.Id.Split('/')[1])}" : ", and there is nothing to learn first";
+    var lesson = needs is { } first ? $", once you learn {TechWords.NameOf(first.Id.Split('/')[1])}" : ", with no technology needed";
     List<Link> links = needs is { } known ? [known] : [];
-    TroopType? Which(Func<Troop, bool> does) => _troopTypes.Where(other => Troops.IsRegistered(other) && does(Troops[other])).Cast<TroopType?>().FirstOrDefault();
-    string One(TroopType other) => Capital(A(TechCatalog.TroopDisplayName(other)));
+    TroopType? Which(Func<Troop, bool> does) => _troopTypes.Where(other => Troops.Contains(other) && does(Troops[other])).Cast<TroopType?>().FirstOrDefault();
+    string One(TroopType other) => Capital(A(UnitWords.NameOf(other)));
 
-    if (unit.Cost > 0) return ($"{(unit.Skills.HasSkill(Skill.Water) ? "Cities by the water train it" : "Cities train it")} for {unit.Cost}✪{lesson}.", links);
-    if (unit.UpgradeCost > 0) return ($"A Raft in your own waters becomes one for {unit.UpgradeCost}✪{lesson}.", [.. links, new Link(IdOf(TroopType.Raft), "What it was before")]);
-    if (_tribeTypes.Any(tribe => Troops.VariantFor(tribe, TroopType.Giant) == type)) return ("A city that reaches level 5 can give you one, and so can every level after that.", [new Link(Lessons.GIFTS)]);
+    if (unit.Cost > 0) return ($"{(unit.Skills.HasSkill(Skill.Water) ? "Trained in coastal cities" : "Trained in cities")} for {unit.Cost}✪{lesson}.", links);
+    if (unit.UpgradeCost > 0) return ($"Upgrade a Raft in your waters for {unit.UpgradeCost}✪{lesson}.", [.. links, new Link(IdOf(TroopType.Raft), "Upgrades from")]);
+    if (_tribeTypes.Any(tribe => Troops.VariantFor(tribe, TroopType.Giant) == type)) return ("A city offers one when it reaches level 5, and at every level after that.", [new Link(Lessons.GIFTS)]);
     if (Which(other => other.GrowsInto == type) is { } young) {
-      return ($"{One(young)} becomes one after {Count(Troops[young].GrowthTurns, "turn")}.", [new Link(IdOf(young), "What it was before")]);
+      return ($"{One(young)} grows into one after {Count(Troops[young].GrowthTurns, "turn")}.", [new Link(IdOf(young), "Grows from")]);
     }
     var agents = AgentsOf(type).Select(agent => new Link(IdOf(agent), "Starts a revolt")).Take(1).ToList();
     if (Which(other => other.BoardsAs == type) is { } passenger)
-      return ($"{One(passenger)} becomes one when it goes aboard in a port.", [new Link(IdOf(passenger), "On land"), .. agents]);
-    if (agents.Count > 0) return ("They come out of a revolt, as many as the level of the city, up to five.", agents);
+      return ($"{One(passenger)} becomes one when embarking at a port.", [new Link(IdOf(passenger), "On land"), .. agents]);
+    if (agents.Count > 0) return ("Appears from a revolt, one for each city level, up to 5.", agents);
     return type switch {
-      TroopType.Raft => ("Units that walk into a port of yours, or of a friend, go aboard one. It takes the rest of their turn.", [new Link(IdOf(BuildingType.Port))]),
-      TroopType.Polytaur => ($"An animal in a forest of yours becomes one for {TileActions.CostOf(_table, TileActionKind.EnchantAnimal)}✪, once you know Forest Magic.", [ToTech(TechIds.HUNTING, TribeType.Elyrion), new Link(IdOf(Land.Animal))]),
-      TroopType.Segment => ("One more every time that a Centipede takes an enemy down.", [new Link(IdOf(TroopType.Centipede), "The head")]),
+      TroopType.Raft => ("Walk a unit into your own or an ally's port to board one, ending its turn.", [new Link(IdOf(BuildingType.Port))]),
+      TroopType.Polytaur => ($"Turn an animal in your own forest into one for {TileActions.CostOf(_table, TileActionKind.EnchantAnimal)}✪, once you learn Forest Magic.", [ToTech(TechIds.HUNTING, TribeType.Elyrion), new Link(IdOf(Land.Animal))]),
+      TroopType.Segment => ("A Centipede adds one each time it defeats an enemy.", [new Link(IdOf(TroopType.Centipede), "The head")]),
       _ => throw new InvalidOperationException($"nobody knows where a {type} comes from"),
     };
   }
@@ -72,7 +72,7 @@ internal sealed partial class Almanac {
   private List<TroopType> AgentsOf(TroopType rebel) {
     Skill? way = rebel switch { TroopType.InsectEgg => Skill.Fly, TroopType.MermaidDagger => Skill.Amphibious, _ => null };
     if (way == null && rebel is not (TroopType.Dagger or TroopType.Pirate)) return [];
-    return [.. _troopTypes.Where(type => Troops.IsRegistered(type) && !IsShip(type) && Troops[type].Skills is var skills && skills.HasSkill(Skill.Infiltrate) &&
+    return [.. _troopTypes.Where(type => Troops.Contains(type) && !IsShip(type) && Troops[type].Skills is var skills && skills.HasSkill(Skill.Infiltrate) &&
       (way is { } own ? skills.HasSkill(own) : !skills.HasSkill(Skill.Fly) && !skills.HasSkill(Skill.Amphibious)))];
   }
 
@@ -91,7 +91,7 @@ internal sealed partial class Almanac {
     if (unit.BoardsAs is { } ship) yield return new Link(IdOf(ship), "On board");
     if (unit.Skills.HasSkill(Skill.Eat)) yield return new Link(IdOf(TroopType.Segment), "After a meal");
     foreach (var other in _troopTypes) {
-      if (!Troops.IsRegistered(other)) continue;
+      if (!Troops.Contains(other)) continue;
       if (type == TroopType.Raft && Troops[other].UpgradeCost > 0) yield return new Link(IdOf(other), $"For {Troops[other].UpgradeCost}✪");
       if (unit.Skills.HasSkill(Skill.Infiltrate) && AgentsOf(other).Exists(agent => agent == type || Troops[agent].BoardsAs == type)) yield return new Link(IdOf(other), "After a revolt");
     }
@@ -106,9 +106,9 @@ internal sealed partial class Almanac {
       return new Section("Who has it", new Cards(cards)) { Aside = true };
     }
     var others = _tribeTypes.Select(tribe => (Tribe: tribe, Own: Troops.VariantFor(tribe, type))).Where(variant => variant.Own != type).ToList();
-    if (others.Count > 0) return new Section("What others have instead", new Cards([.. others.Select(variant => new Link(IdOf(variant.Own), TechCatalog.TribeName(variant.Tribe)))])) { Aside = true };
+    if (others.Count > 0) return new Section("What others use instead", new Cards([.. others.Select(variant => new Link(IdOf(variant.Own), TribeWords.NameOf(variant.Tribe)))])) { Aside = true };
     return IsShip(type) && Buildings[BuildingType.Port]?.NotFor is { Length: > 0 } landlubbers
-      ? new Section("Who has it", new Words($"Whoever builds ports: not {string.Join(", not ", landlubbers.Select(TechCatalog.TribeName))}.")) { Aside = true }
+      ? new Section("Who has it", new Words($"Any tribe with ports, not {string.Join(", not ", landlubbers.Select(TribeWords.NameOf))}.")) { Aside = true }
       : null;
   }
 

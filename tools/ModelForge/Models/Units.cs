@@ -19,9 +19,9 @@ public static partial class Units {
 
   internal static bool Wades(string name) => !_keepsOut.Contains(name);
 
-  private static Model Unit(string name, Mesh mesh, V3? head = null, double headScale = 1) {
+  private static Model Unit(string name, Mesh mesh, V3? head = null, double headScale = 1, V3 look = default) {
     var model = new Model("units/" + name, mesh) { Reach = .26, Wades = Wades(name) };
-    return head is { } at ? model.Socket("head", at, headScale) : model;
+    return head is { } at ? model.Socket("head", at, headScale, look) : model;
   }
 
   private static readonly V3 _neck = (0, .384, 0);
@@ -57,7 +57,7 @@ public static partial class Units {
     Stand(), Torso(Tint, Walnut), Collar(Cream),
     Arm((-.105, .330, 0), (-.186, .226, .100), Tint.Shade), Arm((.105, .330, 0), (.165, .228, .115), Tint.Shade),
     Sword().Tip(-4).Roll(13).Move(-.190, .228, .108),
-    Buckler().Turn(18).Move(.186, .236, .155),
+    Buckler().Turn(18).Move(.182, .236, .143),
     Block(.036, .030, .016, Brass, .005).Move(0, .211, .104));
 
   internal static Mesh Quiver(Paint tip) {
@@ -82,9 +82,9 @@ public static partial class Units {
     Stand(), Torso(Tint, Iron, 1.10), Collar(Iron, .074, .372),
     Lathe(14, Iron, .007, (.118, .250), (.132, .300), (.098, .364), (.058, .378)),
     Dome(.056, Iron, 10, 3).Roll(62).Move(-.098, .318, 0), Dome(.056, Iron, 10, 3).Roll(-62).Move(.098, .318, 0),
-    Arm((-.112, .320, 0), (-.196, .235, .075), Tint.Shade, .038), Arm((.112, .320, 0), (.120, .235, .135), Tint.Shade, .038),
-    Spear(.70, .28).Tip(-3).Roll(4).Move(-.200, .235, .080),
-    TowerShield().Scale(1.08).Turn(14).Tip(-5).Move(.088, .245, .185));
+    Arm((-.112, .320, 0), (-.196, .235, .075), Tint.Shade, .038), Arm((.112, .320, 0), (.120, .235, .143), Tint.Shade, .038),
+    Spear(.615, .195).Tip(-3).Roll(4).Move(-.200, .235, .080),
+    TowerShield().Scale(1.08).Turn(14).Tip(-5).Move(.088, .245, .194));
 
   internal static Mesh Cape(Paint paint, double top = .355, double hem = .065, double flare = .175) => Hull(paint, .012,
     (-.088, top, -.052), (.088, top, -.052), (-.074, top + .010, -.100), (.074, top + .010, -.100),
@@ -250,7 +250,7 @@ public static partial class Units {
 
   internal static Mesh Wheel(double r, double w = .034) {
     var m = Lathe(14, Walnut, .005, (r, 0, Iron), (r, w, Walnut), (r * .78, w, Oak), (r * .76, w * .82, Oak));
-    m.Add(Lathe(8, Brass, .003, (r * .26, 0), (r * .22, w * 1.35)));
+    m.Add(Lathe(8, Brass, .003, (r * .26, -.004), (r * .22, w * 1.35)));
     for (var i = 0; i < 4; i++) m.Add(Block(r * .20, r * 1.55, w * .5, Walnut, .003).Tip(90).Turn(i * 45).Lift(w * .85));
     return m;
   }
@@ -265,13 +265,14 @@ public static partial class Units {
       m.Add(Plate([(-.095, 0), (.105, 0), (.080, .125), (-.010, .150), (-.070, .110)], .020, Tint, .007).Turn(90).Move(s * .132, .150, .020));
       m.Add(Plate(Star(5, .034, .016), .010, Cream, .003).Turn(s * 90).Move(s * .146, .212, .018));
     }
-    foreach (var z in (double[])[-.195, .195]) m.Add(Block(.25, .040, .040, Walnut, .008).Move(0, .118, z));
+    foreach (var z in (double[])[-.195, .195]) m.Add(Block(.25, .040, .040, Walnut, .008).Move(0, .1165, z));
     m.Add(Peg(.017, .240, Walnut, .004, 8).Lift(-.120).Roll(90).Move(0, .360, .010));
     // Throwing arm, cocked.
     V3 low = (0, .200, .165), high = (0, .505, -.150);
-    m.Add(Tube(low, high, .024, Birch, 7, .018));
+    // It ends inside of the cup, or the cup would hang in the air.
+    m.Add(Tube(low, high + new V3(0, .0104, -.0108), .024, Birch, 7, .018));
     m.Add(Lathe(10, Walnut, .006, (.036, 0), (.072, .032), (.080, .058, Walnut.Shade), (.060, .056), (.040, .030)).Tip(-42).Move(0, .505, -.165));
-    m.Add(Rock(.066, .062, .066, 22, 11, Stone, .006).Move(0, .560, -.186));
+    m.Add(Rock(.066, .062, .066, 22, 11, Stone, .006).Move(0, .5555, -.2105));
     // Counterweight chest.
     m.Add(Box(.115, .100, .080, Iron, .010).Move(0, .125, .150), Block(.125, .018, .090, Brass, .005).Move(0, .200, .150));
     m.Add(Tube((0, .470, -.120), (0, .140, -.185), .006, Cream, 4));

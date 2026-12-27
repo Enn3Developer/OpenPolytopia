@@ -53,7 +53,7 @@ public sealed class Yadakk() : Edition("yadakk") {
       m.Add(Ball(.066, Cream, round + 2, round - 2).Scale(1, .90, .90).Move(s * .086, .066, .076), Ball(.021, Rose, 8, 5).Scale(1, .8, .25).Turn(s * 34).Move(s * .124, .082, .120));
       m.Add(Lathe(round, Adobe.Shade, round < 10 ? 0 : .005, (.040, 0), (.046, .010), (.042, .024)).Smooth(false).Tip(90).Add(Lathe(round, Rose, round < 10 ? 0 : .003, (.029, .018), (.027, .029)).Smooth(false).Tip(90)).Roll(s * (hat ? -58 : -34)).Tip(-8).Move(s * (hat ? .142 : .100), hat ? .168 : .224, -.006));
     }
-    m.Add(Pin(Hull(Rose, .004, (-.017, .010, 0), (.017, .010, 0), (0, -.010, 0), (-.013, .008, .012), (.013, .008, .012), (0, -.006, .010)), 0, -10, R + .006));
+    m.Add(Pin(Hull(Rose, .004, (-.016, .010, -.012), (.016, .010, -.012), (0, -.010, -.012), (-.017, .010, 0), (.017, .010, 0), (0, -.010, 0), (-.013, .008, .012), (.013, .008, .012), (0, -.006, .010)), 0, -10, R + .006));
     m.Add(Box(.032, .032, .012, Snow, .003).Move(0, .030, .130), Block(.003, .028, .003, Granite, 0).Move(0, .046, .1365));
     if (!hat) return m;
     // The hat of his grandfather, who did conquer something.
@@ -110,7 +110,7 @@ public sealed class Yadakk() : Edition("yadakk") {
     V3 At(int i, int j, double? lining = null) {
       var (sf, cf) = Math.SinCos(Math.PI * j / along);
       var (edge, k) = (i == 0 || i == around, lining ?? 1 + ((Skin(i) - 1) * Math.Sqrt(sf)));
-      var t = i == 0 ? 0 : i == around ? 1 : (Turn(i) + (.16 * Math.Sin((j * 2.2) + ((i + 1) / 4 * 1.7)))) / (furrows + 1);
+      var t = i == 0 ? 0 : i == around ? 1 : Math.Clamp(Turn(i) + (.16 * Math.Sin((j * 2.2) + ((i + 1) / 4 * 1.7))), .03, furrows + .97) / (furrows + 1);
       var (st, ct) = edge ? (0, i == 0 ? 1 : -1) : Math.SinCos(Math.PI * t);
       return new V3(w * ct * sf * k, -h * st * sf * k, -l * cf * (lining ?? 1));
     }
@@ -145,7 +145,7 @@ public sealed class Yadakk() : Edition("yadakk") {
     var m = Mesh.Of(Stand(), Coat(Tint), Arms(right, left), Saber().Tip(-4).Roll(20).Move(right));
     // Lunch was inside of it. Now it's a shield.
     var shield = Shell(.104, .062, .118, Birch).Tip(-90);
-    shield.Add(Rim(.1115, .1265, .0105, Tint).Tip(-90));
+    shield.Add(Rim(.1115, .1265, .0105, Tint).Tip(-90), Tube((-.108, 0, 0), (.108, 0, 0), .0095, Mud, 6));
     shield.Add(Lathe(12, Tint, .003, (.040, .0545), (.040, .062, Tint), (.026, .070, Brass), (.022, .080), (0, .086)).Tip(90));
     return m.Add(shield.Turn(18).Move(left + new V3(.018, .004, .016)));
   }
@@ -172,7 +172,7 @@ public sealed class Yadakk() : Edition("yadakk") {
   private static Mesh Sunflower() {
     var m = new Mesh();
     for (var i = 0; i < 13; i++) m.Add(Plate(Petal(.070, .112, .5), .015, i % 2 == 0 ? Tint : Tint.Light, .005).Tip(-7).Move(0, .088, i % 2 * -.004).Roll(i * 360.0 / 13));
-    for (var i = 0; i < 13; i++) m.Add(Layer(Petal(.040, .052, .5), .010, Gold, .003).Tip(9).Move(0, .092, .008).Roll((i + .5) * 360.0 / 13));
+    for (var i = 0; i < 13; i++) m.Add(Layer(Petal(.040, .052, .5), .010, Gold, .003, back: true).Tip(9).Move(0, .092, .008).Roll((i + .5) * 360.0 / 13));
     m.Add(Lathe(18, Walnut, .005, (.102, 0), (.106, .012), (.096, .028), (.050, .036), (0, .038)).Tip(90));
     // Seeds go around as they always do, in both directions at once.
     for (var i = 1; i < 40; i++) {
@@ -185,13 +185,13 @@ public sealed class Yadakk() : Edition("yadakk") {
   private static Mesh Defender() {
     V3 right = (-.196, .238, .078), left = (.108, .176, .140);
     var m = Mesh.Of(Stand(), Coat(Tint, 1.06, Iron), Arms(right, left, .036), Spear(.62, .195).Tip(-3).Roll(4).Move(right));
-    foreach (var s in _sides) m.Add(Shell(.062, .050, .070, null, 3, 6).Tip(180).Turn(s * 90).Roll(s * -40).Move(s * .108, .318, 0));
+    foreach (var s in _sides) m.Add(Shell(.062, .050, .070, Clay.Shade, 3, 6).Tip(180).Turn(s * 90).Roll(s * -40).Move(s * .108, .318, 0));
     // A plant that turns towards the enemy.
     m.Add(Tube(Curve(3, (.096, .040, .158), (.106, .120, .172), (.092, .250, .172)), [.0145, .0140, .0135, .0130, .0130, .0130, .0130], Leaf, 7));
     m.Add(Plate(Petal(.066, .100, .45), .012, Leaf, .004).Tip(34).Roll(-72).Move(.104, .066, .172), Plate(Petal(.050, .080, .45), .012, Leaf.Shade, .004).Tip(40).Roll(74).Move(.098, .056, .170));
     var flower = Sunflower();
     for (var i = 0; i < 7; i++) flower.Add(Layer(Petal(.066, .070, .4), .008, Leaf.Shade, .002).Turn(180).Move(0, .050, -.006).Roll(i * 360.0 / 7));
-    return m.Add(flower.Add(Lathe(10, Leaf.Shade, 0, (.062, -.012), (.030, -.026)).Tip(90)).Tip(-6).Turn(13).Move(.084, .262, .186));
+    return m.Add(flower.Add(Lathe(10, Leaf.Shade, 0, (.030, -.026), (.062, -.012)).Tip(90)).Tip(-6).Turn(13).Move(.084, .262, .186));
   }
 
   /// <summary>A cape for somebody who has eaten well.</summary>
@@ -205,10 +205,10 @@ public sealed class Yadakk() : Edition("yadakk") {
       for (var i = 0; i < n; i++) {
         var a = ((i + (y == .274 ? .5 : 0)) * 360.0 / n) + 180;
         if (Math.Abs(((a + 180) % 360) - 180) > 128) continue;
-        m.Add(Mesh.Of(Layer([(0, .002), (-.020, -.014), (-.027, -.036), (0, -.064), (.027, -.036), (.020, -.014)], .011, Ink.Light, .003), Layer([(0, -.008), (-.010, -.034), (0, -.052), (.010, -.034)], .0130, Cream, 0)).Tip(tip).Move(0, y + .030, r - .010).Turn(a));
+        m.Add(Mesh.Of(Layer([(0, .002), (-.020, -.014), (-.027, -.036), (0, -.064), (.027, -.036), (.020, -.014)], .011, Ink.Light, .003, back: true), Layer([(0, -.008), (-.010, -.034), (0, -.052), (.010, -.034)], .0130, Cream, 0)).Tip(tip).Move(0, y + .030, r - .010).Turn(a));
       }
     }
-    foreach (var s in _sides) m.Add(Shell(.066, .056, .078, null, 3, 6).Tip(180).Turn(s * 90).Roll(s * -44).Move(s * .112, .316, 0), Torus(.069, .0085, Brass, 14, 5).Scale(1, 1, .86).Roll(s * -44).Move(s * .112, .316, 0));
+    foreach (var s in _sides) m.Add(Shell(.066, .056, .078, Clay.Shade, 3, 6).Tip(180).Turn(s * 90).Roll(s * -44).Move(s * .112, .316, 0), Torus(.069, .0085, Brass, 14, 5).Scale(1, 1, .86).Roll(s * -44).Move(s * .112, .316, 0));
     m.Add(Arms(right, left, .036, Steel));
     return m.Add(Saber(.46, .066, .095).Tip(-6).Roll(24).Move(right));
   }
@@ -219,15 +219,15 @@ public sealed class Yadakk() : Edition("yadakk") {
     return Lathe(9, c, .005, (r * .74, 0, c), (r, h * .20, c), (r * .97, h * .52, c), (r * .62, h * .78, c), (r * .36, h * .84, rope ?? Mud), (r * .36, h * .89, c), (r * .56, h, c.Shade)).Whittle(r * .05, seed).Smooth(false);
   }
 
-  /// <summary>A turn of hay around a stack: ragged below, and every bundle a little different.</summary>
-  private static Mesh Hay(double r, double low, double topR, double top, int seed, int sides = 24) {
+  /// <summary>A turn of hay around a stack: ragged below, and every bundle a little different. Without another one on it, it needs a <paramref name="lid"/>.</summary>
+  private static Mesh Hay(double r, double low, double topR, double top, int seed, bool lid = false, int sides = 24) {
     var dice = new Dice(seed);
     var tones = Enumerable.Range(0, sides).Select(i => ((Paint[])[Straw, Straw.Light, Straw, Sand, Sand.Light])[(int)(dice.Next() * 5)]).ToArray();
     int At(V3 p) => (int)Math.Floor((Math.Atan2(p.X, p.Z) / Math.Tau * sides) + sides + .001) % sides;
     var hang = Enumerable.Range(0, sides + 1).Select(i => (i % 2 == 0 ? .012 : 0) + dice.Range(0, .014)).ToArray();
-    return Lathe(sides, Straw, 0, (r * .80, low + .012, Straw.Shade), (r, low, Straw), (r * .985, low + ((top - low) * .40), Straw), (topR, top)).Open().Smooth(false)
-      .Map(p => Math.Abs(p.Y - low) < 1e-6 ? p + new V3(0, -hang[(int)Math.Round((Math.Atan2(p.X, p.Z) / Math.Tau * sides) + sides - .5) % sides], 0) : p)
-      .Repaint((c, n, p) => p.Step == 0 || n.Y < -.3 ? Straw.Shade : tones[At(c)]);
+    var m = Lathe(sides, Straw, 0, (r * .80, low + .012, Straw.Shade), (r, low, Straw), (r * .985, low + ((top - low) * .40), Straw), (topR, top)).Smooth(false);
+    if (!lid) m.Polys.RemoveAll(p => p.V.All(v => v.Y > top - 1e-6));
+    return m.Map(p => Math.Abs(p.Y - low) < 1e-6 ? p + new V3(0, -hang[(int)Math.Round((Math.Atan2(p.X, p.Z) / Math.Tau * sides) + sides - .5) % sides], 0) : p).Repaint((c, n, p) => p.Step == 0 || n.Y < -.3 ? Straw.Shade : tones[At(c)]);
   }
 
   /// <summary>Loose straws: from where, which way and how long.</summary>
@@ -241,7 +241,7 @@ public sealed class Yadakk() : Edition("yadakk") {
   }
 
   /// <summary>A wheel to run in, and somebody small who does. The axle is at the origin.</summary>
-  private static Mesh Treadwheel(double r, double wide, double paddles = 0, int rungs = 12, Paint? tire = null, bool runner = true) {
+  private static Mesh Treadwheel(double r, double wide, double paddles = 0, int rungs = 12, Paint? tire = null, bool runner = true, double phase = 0) {
     var (m, iron) = (new Mesh(), tire ?? Iron);
     foreach (var s in _sides) {
       m.Add(Spun(r < .1 ? 12 : 16, Oak, (r - .022, -.009, Oak), (r - .005, -.009, iron), (r, -.004, iron.Light), (r, .004, iron), (r - .005, .009, Oak), (r - .022, .009, Oak), (r - .022, -.009)).Open().Smooth(false).Roll(90).Move(s * wide / 2, 0, 0));
@@ -250,7 +250,7 @@ public sealed class Yadakk() : Edition("yadakk") {
     }
     for (var i = 0; i < rungs; i++) {
       var wood = i % 2 == 0 ? Birch : Oak.Light;
-      m.Add((paddles > 0 ? Block(wide - .006, .030 + paddles, .012, wood, 0).Move(0, r - .015 + (paddles / 2), 0) : Block(wide, .009, .020, wood, rungs == 12 ? .002 : 0).Move(0, r - .012, 0)).Tip(i * 360.0 / rungs));
+      m.Add((paddles > 0 ? Block(wide - .006, .030 + paddles, .012, wood, 0).Move(0, r - .015 + (paddles / 2), 0) : Block(wide, .009, .020, wood, rungs == 12 ? .002 : 0).Move(0, r - .012, 0)).Tip((i + phase) * 360.0 / rungs));
     }
     if (!runner) return m;
     var who = Mesh.Of(Ball(.052, Adobe, 10, 6).Scale(.92, .92, 1.25).Tip(-16).Move(0, -.028, -.022), Pup().Scale(.40).Move(0, -.002, .040));
@@ -270,7 +270,7 @@ public sealed class Yadakk() : Edition("yadakk") {
     m.Add(Lathe(14, Mud, .004, (.1315, .200), (.1375, .204), (.1355, .222), (.1265, .226)), Lathe(12, Brass, .004, (.036, 0, Brass), (.036, .008), (.026, .012, Gold), (0, .015)).Tip(90).Tip(-14).Move(0, .300, .104));
     foreach (var (shoulder, hand) in ((V3, V3)[])[((-.098, .328, 0), right), ((.098, .328, 0), left)]) m.Add(Tube([shoulder, V3.Lerp(shoulder, hand, .45) + new V3(0, .004, 0), V3.Lerp(shoulder, hand, .90)], [.036, .042, .058], Tint.Shade, 9), Ball(.034, Adobe, 9, 6).Move(hand));
     // The staff ends in a lamp: half a nut, and somebody inside who glows when he's nervous.
-    m.Add(Mesh.Of(Staff(.62, .22), Ball(.024, GlowFire, 8, 5).Lift(.418), Shell(.046, .040, .052).Tip(180).Lift(.424), Ribbon(.022, .110, Tint).Turn(30).Move(-.030, .420, .020), Ribbon(.022, .090, Cream).Turn(-40).Move(.032, .420, .014), Ribbon(.022, .120, Tint.Light).Turn(160).Move(.004, .420, -.038)).Move(right));
+    m.Add(Mesh.Of(Staff(.62, .22), Ball(.024, GlowFire, 8, 5).Lift(.418), Peg(.0060, .032, Walnut, 0, 6).Lift(.434), Shell(.046, .040, .052, Clay.Shade).Tip(180).Lift(.424), Ribbon(.022, .110, Tint).Turn(30).Move(-.040, .428, .016), Ribbon(.022, .090, Cream).Turn(-40).Move(.041, .428, .012), Ribbon(.022, .120, Tint.Light).Turn(160).Move(.004, .428, -.048)).Move(right));
     // Whoever plays well enough doesn't have to touch it.
     var drum = Mesh.Of(Lathe(16, Oak, .003, (.078, 0, Cream.Shade), (.084, .004, Tint), (.084, .034, Oak), (.080, .040, Cream), (0, .041)), Layer(Star(8, .044, .026), .003, Tint, 0).Tip(-90).Lift(.0405), Peg(.0035, .080, Birch, 0, 5).Lift(.040));
     drum.Add(Lathe(8, GlowPearl, 0, (0, -.034), (.021, -.010), (.024, .006), (.012, .030), (0, .044)).Smooth(false).Repaint((c, _, p) => (int)Math.Floor((Math.Atan2(c.X, c.Z) / Math.Tau * 8) + 8) % 2 == 0 ? GlowPearl : Walnut).Scale(1.1, 1, .7).Roll(-16).Turn(20).Lift(.142));
@@ -297,8 +297,8 @@ public sealed class Yadakk() : Edition("yadakk") {
 
   private static Mesh Dagger() {
     // It was hay a moment ago.
-    var m = Mesh.Of(Stand(.20), Hay(.166, .062, .150, .150, 3), Lathe(14, Walnut, .006, (.112, .100, Walnut), (.108, .196, Tint), (.111, .228, Walnut), (.108, .290), (.080, .344), (.050, .362)).Tip(7));
-    m.Add(Hay(.134, .130, .112, .176, 11), Straws(15, 22, d => { var a = d.Range(0, 360); return (new V3(0, .150, .108).Rotate((0, 1, 0), a), new V3(d.Jitter(.5), d.Range(1.4, 2.6), 1).Rotate((0, 1, 0), a), d.Range(.040, .070)); }));
+    var m = Mesh.Of(Stand(.20), Hay(.166, .062, .150, .150, 3, lid: true), Lathe(14, Walnut, .006, (.112, .100, Walnut), (.108, .196, Tint), (.111, .228, Walnut), (.108, .290), (.080, .344), (.050, .362)).Tip(7));
+    m.Add(Hay(.134, .130, .112, .176, 11, lid: true), Straws(15, 22, d => { var a = d.Range(0, 360); return (new V3(0, .150, .108).Rotate((0, 1, 0), a), new V3(d.Jitter(.5), d.Range(1.4, 2.6), 1).Rotate((0, 1, 0), a), d.Range(.040, .070)); }));
     m.Add(Straws(6, 30, d => { var a = d.Range(0, 360); return (new V3(0, .128, .128).Rotate((0, 1, 0), a), new V3(d.Jitter(.35), d.Range(.7, 1.5), 1).Rotate((0, 1, 0), a), d.Range(.050, .090)); }));
     foreach (var s in _sides) {
       V3 shoulder = (s * .096, .300, .036), hand = (s * .196, .268, .142);
@@ -344,7 +344,7 @@ public sealed class Yadakk() : Edition("yadakk") {
     var m = Mesh.Of(Twin(coat, .018, (.062, .112, -.142), (.080, .190, -.150), (.040, .240, -.128), (.084, .106, -.010), (.066, .236, 0), (.070, .112, .110), (.076, .200, .124), (.040, .246, .104)),
       Twin(coat, .013, (.052, .186, .050), (.050, .166, .142), (.036, .372, .072), (.036, .352, .142)),
       Twin(coat, .011, (.037, .418, .070), (.040, .350, .100), (.036, .404, .136), (.030, .356, .238), (.030, .310, .224), (.026, .372, .226)),
-      Twin(Cream, .007, (.032, .366, .206), (.033, .308, .196), (.029, .356, .250), (.030, .312, .242)));
+      Twin(Cream, .007, (.0335, .3675, .206), (.0345, .308, .196), (.0305, .3575, .250), (.0315, .312, .242)));
     // All of its hair, and nobody is allowed to laugh about it.
     m.Add(Twin(mane, .008, (.017, .446, .092), (.020, .428, .040), (.024, .230, .012), (.022, .240, .066)), Twin(mane, .006, (.026, .450, .090), (.030, .420, .138), (0, .396, .176), (.018, .444, .120)));
     foreach (var s in _sides) {
@@ -375,19 +375,19 @@ public sealed class Yadakk() : Edition("yadakk") {
   }
 
   private static Mesh Knight() {
-    var m = LongStand(.210, .310).Add(Treadwheel(.158, .140).Move(0, .206, .140));
+    var m = LongStand(.210, .310).Add(Treadwheel(.158, .140).Move(0, .200, .140));
     foreach (var s in _sides) {
-      m.Add(Lathe(14, Walnut, .004, (.092, -.012, Iron), (.092, .012, Walnut), (.074, .012, Oak), (.072, .008, Oak), (.026, .010, Brass), (.022, .024, Brass), (0, .025)).Smooth(false).Roll(s * -90).Move(s * .146, .134, -.120));
-      for (var i = 0; i < 3; i++) m.Add(Block(.010, .150, .014, Walnut, .003).Tip(i * 60).Move(s * .156, .134, -.120));
+      m.Add(Lathe(14, Walnut, .004, (.092, -.012, Iron), (.092, .012, Walnut), (.074, .012, Oak), (.072, .008, Oak), (.026, .010, Brass), (.022, .024, Brass), (0, .025)).Smooth(false).Roll(s * -90).Move(s * .146, .131, -.120));
+      for (var i = 0; i < 3; i++) m.Add(Block(.010, .150, .014, Walnut, .003).Tip(i * 60).Move(s * .156, .131, -.120));
       // Shafts, from the axle to the hub of what goes in front.
-      m.Add(Tube([(s * .100, .150, -.040), (s * .102, .172, .040), (s * .092, .206, .140)], [.012], Oak, 7));
+      m.Add(Tube([(s * .100, .150, -.040), (s * .102, .170, .040), (s * .092, .200, .140)], [.012], Oak, 7));
       m.Add(Hull(Tint, .008, (s * .098, .150, -.030), (s * .116, .150, -.030), (s * .106, .150, -.205), (s * .124, .150, -.205), (s * .106, .285, -.026), (s * .124, .285, -.026), (s * .114, .215, -.215), (s * .132, .215, -.215)));
     }
     m.Add(Block(.230, .022, .200, Oak, .006).Move(0, .146, -.120));
     m.Add(Twin(Tint, .010, (.104, .150, -.030), (.074, .150, .004), (.114, .290, -.026), (.080, .312, .014)), Tube([(-.122, .288, -.034), (-.084, .316, .010), (.084, .316, .010), (.122, .288, -.034)], [.0115], Brass, 7), Plate(Star(5, .044, .019), .012, Cream, .003).Tip(-4).Move(0, .232, .0135));
     m.Add(Torso(Tint, Mud).Lift(-.04).Scale(.84).Move(0, .156, -.120), Torus(.070, .022, Mud, 12, 6).Whittle(.004, 5).Move(0, .452, -.120));
     V3 right = (-.186, .392, -.018), left = (.108, .352, -.010);
-    m.Add(Sleeve((-.090, .418, -.12), right, Tint.Shade, Mud, Adobe, .032), Sleeve((.090, .418, -.12), left, Tint.Shade, Mud, Adobe, .032), Lance().Tip(24).Roll(2).Move(right));
+    m.Add(Sleeve((-.090, .418, -.12), right, Tint.Shade, Mud, Adobe, .032), Sleeve((.090, .418, -.12), left, Tint.Shade, Mud, Adobe, .032), Lance().Tip(24).Roll(2).Move(right + new V3(0, .010, .004)));
     foreach (var s in _sides) m.Add(Tube(Curve(3, left, (.060 + (s * .030), .330, .060), (s * .080, .220, .140)), [.0045], Mud, 4));
     return m;
   }
@@ -402,7 +402,7 @@ public sealed class Yadakk() : Edition("yadakk") {
       m.Add(Tube((s * .102, .130, -.020), (s * .084, .376, -.070), .017, Oak, 6), Tube((s * .102, .130, -.150), (s * .084, .376, -.070), .017, Oak, 6));
       m.Add(Plate([(-.110, 0), (.120, 0), (.096, .096), (-.010, .118), (-.082, .086)], .020, Tint, .007).Turn(90).Move(s * .134, .146, .010), Shell(.030, .016, .036).Tip(180).Roll(s * -90).Move(s * .142, .194, .002));
     }
-    foreach (var z in (double[])[-.195, .205]) m.Add(Block(.25, .040, .040, Walnut, .008).Move(0, .118, z));
+    foreach (var z in (double[])[-.195, .205]) m.Add(Block(.25, .040, .040, Walnut, .008).Move(0, .1165, z));
     m.Add(Peg(.017, .220, Walnut, .004, 8).Lift(-.110).Roll(90).Move(0, .376, -.070));
     // A spoon, because it was there.
     V3 low = (0, .328, -.034), high = (0, .536, -.211);
@@ -425,7 +425,7 @@ public sealed class Yadakk() : Edition("yadakk") {
       head.Add(Ball(.118, Cream, 14, 9).Scale(1, .96, 1.12).Move(s * .146, .072, .008), Torus(.1195, .0095, Mud, 18, 5).Scale(1, 1.4, 1.12).Roll(90).Scale(1, .96, 1).Move(s * .150, .072, .008), Block(.022, .032, .016, Brass, .004).Turn(s * 12).Move(s * .158, .066, .138));
     }
     // A blanket on one side, a pan on the other.
-    head.Add(Lathe(10, Tint, .005, (.034, -.088, Cream), (.036, -.060, Tint), (.036, .060, Cream), (.034, .088)).Tip(90).Move(.250, .150, -.010), Tube([(.250, .186, .040), (.284, .150, .040), (.250, .114, .040), (.216, .150, .040), (.250, .186, .040)], [.0055], Mud, 5), Tube([(.250, .186, -.060), (.284, .150, -.060), (.250, .114, -.060), (.216, .150, -.060), (.250, .186, -.060)], [.0055], Mud, 5));
+    head.Add(Lathe(10, Tint, .005, (.034, -.088, Cream), (.036, -.060, Tint), (.036, .060, Cream), (.034, .088)).Tip(90).Move(.250, .150, -.010), Torus(.0370, .0050, Mud, 10, 5).Tip(90).Move(.250, .150, .040), Torus(.0370, .0050, Mud, 10, 5).Tip(90).Move(.250, .150, -.060));
     head.Add(Lathe(12, Iron, .004, (.050, 0, Iron), (.056, .018, Iron), (.048, .018, Iron.Shade), (.044, .006, Iron.Shade), (0, .006)).Roll(90).Add(Block(.014, .078, .010, Iron, .002).Move(-.010, .086, 0)).Turn(38).Move(-.228, .052, .086), Ball(.021, Rose, 8, 5).Scale(1, .8, .25).Turn(34).Move(.226, .080, .104));
     m.Add(head.Tip(-14).Move(_neck));
     // There's no stand under him: whoever explores has to do with the ground.
@@ -458,7 +458,7 @@ public sealed class Yadakk() : Edition("yadakk") {
     m.Add(Mate((-.156, .212, .070), _steer, .72).Move(.116, .030, .138));
     m.Add(Mesh.Of(Peg(.010, .400, Birch, 0, 6).Lift(-.160), Plate([(-.016, 0), (.016, 0), (.032, -.050), (.022, -.112), (-.022, -.112), (-.032, -.050)], .016, Birch, .005).Lift(-.155)).Tip(-14).Roll(26).Move(.004, .183, .188));
     m.Add(Sack(.062, .124, 4).Move(-.130, .004, .092), Sack(.052, .104, 9).Tip(16).Move(-.100, .008, .172), Nut(.032).Turn(40).Move(-.062, .046, .112));
-    m.Add(Nut(.036).Move(.150, .044, -.090), Nut(.036).Turn(70).Move(.086, .044, -.112), Nut(.036).Turn(20).Move(.124, .044, -.172), Nut(.034).Turn(130).Move(.118, .092, -.122));
+    m.Add(Nut(.036).Move(.150, .038, -.090), Nut(.036).Turn(70).Move(.086, .038, -.112), Nut(.036).Turn(20).Move(.124, .038, -.172), Nut(.034).Turn(130).Move(.118, .086, -.122));
     return m.Add(Pup(true, true).Scale(.52).Tip(-56).Turn(8).Move(-.114, .066, -.136));
   }
 
@@ -467,7 +467,7 @@ public sealed class Yadakk() : Edition("yadakk") {
   private static Mesh Scout() {
     // With one wheel it goes in circles. With one sail as well, it goes almost everywhere.
     var m = Units.Boat(.60, .108, .095, Oak, Tint, .12, .07).Move(.030, 0, 0);
-    m.Add(Mast(.62).Move(.030, .08, -.070), Mesh.Of(Plate([(.020, .010), (.300, .055), (.190, .235), (.020, .470)], .018, Tint, .006), Plate([(.040, .090), (.262, .098), (.226, .160), (.040, .160)], .026, Cream, .004)).Turn(62).Move(.030, .160, -.070).Wind(_ => .18), Tube((.030, .172, -.070), (.180, .215, -.345), .009, Walnut, 6));
+    m.Add(Mast(.62).Move(.030, .08, -.070), Mesh.Of(Plate([(.020, .010), (.300, .055), (.190, .235), (.020, .470)], .018, Tint, .006), Plate([(.040, .090), (.262, .098), (.226, .160), (.040, .160)], .026, Cream, .004)).Turn(62).Move(.030, .160, -.070).Wind(_ => .18), Tube((.030, .172, -.070), (.1771, .215, -.3466), .0115, Walnut, 6));
     m.Add(Pennant(.16, .075).Turn(35).Move(.030, .695, -.070), Mate((-.110, .200, .100), _steer, .64).Move(.030, .092, .080), Sack(.046, .105, 6).Move(.036, .080, -.180));
     m.Add(Treadwheel(.112, .096, .022, 10).Move(-.150, .084, -.020));
     foreach (var z in (double[])[-.085, .045]) m.Add(Tube([(-.052, .098, z), (-.090, .110, z * .6), (-.092, .086, -.020)], [.0085], Walnut, 6));
@@ -490,8 +490,8 @@ public sealed class Yadakk() : Edition("yadakk") {
     m.Add(Mast(.58, .018).Move(0, .09, -.090), Units.Yard(.38).Move(0, .600, -.076), Units.Sail(.36, .310, .080, Tint, (u, _) => Math.Abs(u) is > .24 and < .55).Move(0, .290, -.068), Pennant(.17, .08).Move(.006, .680, -.090));
     // Rowing is for people without a wheel. So the oars had to go somewhere.
     foreach (var s in _sides) {
-      m.Add(Treadwheel(.092, .074, 0, 8).Move(s * .186, .098, -.050), Tube((s * .100, .098, -.050), (s * .146, .098, -.050), .012, Iron, 7));
-      for (var i = 0; i < 8; i++) m.Add(Mesh.Of(Peg(.0070, .060, Birch, 0, 5).Lift(.084), Plate([(-.010, .118), (.010, .118), (.022, .140), (.018, .176), (-.018, .176), (-.022, .140)], .014, i % 2 == 0 ? Tint : Birch, 0)).Turn(90).Tip((i * 45) + 22.5).Move(s * .186, .098, -.050));
+      m.Add(Treadwheel(.092, .074, 0, 8, phase: .5).Move(s * .186, .098, -.050), Tube((s * .100, .098, -.050), (s * .146, .098, -.050), .012, Iron, 7));
+      for (var i = 0; i < 8; i++) m.Add(Mesh.Of(Peg(.0070, .064, Birch, 0, 5).Lift(.080), Plate([(-.010, .118), (.010, .118), (.022, .140), (.018, .176), (-.018, .176), (-.022, .140)], .014, i % 2 == 0 ? Tint : Birch, 0)).Turn(90).Tip((i * 45) + 22.5).Move(s * .186, .098, -.050));
     }
     return m.Add(Mate((-.100, .196, .112), _steer, .66).Move(0, .100, .130), Tube(Curve(4, (0, .205, -.298), (0, .310, -.340), (0, .365, -.292), (0, .315, -.260)), [.026, .025, .024, .023, .022, .020, .018, .016, .014, .012, .010, .009, .008], Tint.Light, 7));
   }
@@ -504,9 +504,9 @@ public sealed class Yadakk() : Edition("yadakk") {
     m.Add(Nut(.058, 4, 7).Tip(38).Move(0, .354, .203));
     foreach (var s in _sides) m.Add(Hull(Walnut, .007, (s * .062, .144, .030), (s * .062, .144, .145), (s * .088, .144, .030), (s * .088, .144, .145), (s * .062, .236, .070), (s * .088, .236, .070), (s * .062, .236, .105), (s * .088, .236, .105)));
     foreach (var (x, y, z, a) in ((double, double, double, double)[])[(-.112, .160, .010, 20), (-.056, .160, -.012, 80), (-.084, .160, -.062, 140), (-.084, .204, -.022, 50)]) m.Add(Nut(.030).Turn(a).Move(x, y, z));
-    m.Add(Mast(.56, .017).Move(0, .11, -.225), Units.Yard(.34).Move(0, .605, -.212), Units.Sail(.32, .270, .062, Tint, (_, v) => v is > .36 and < .62).Move(0, .335, -.205), Pennant(.15, .075).Move(.006, .665, -.225));
+    m.Add(Mast(.56, .017).Move(0, .11, -.285), Units.Yard(.34).Move(0, .605, -.272), Units.Sail(.32, .270, .038, Tint, (_, v) => v is > .36 and < .62).Move(0, .335, -.265), Pennant(.15, .075).Move(.006, .665, -.285));
     // Both paws where they belong when the fuse is lit.
-    m.Add(Mate((-.150, .458, .004), (.150, .458, .004), .68).Move(.062, .128, -.100), Shell(.034, .030, .040).Tip(180).Move(-.085, .128, -.140));
+    m.Add(Mate((-.150, .458, .004), (.150, .458, .004), .68).Move(.062, .128, -.068), Shell(.034, .030, .040).Tip(180).Move(-.085, .128, -.140));
     return m.Add(Sack(.048, .100, 5).Move(-.080, .118, -.150));
   }
 
@@ -551,7 +551,7 @@ public sealed class Yadakk() : Edition("yadakk") {
     // The last thing that a cheese sees.
     var flag = Mesh.Of(Plate(Circle(.062, 14, 0, 1.12, 1), .014, Tint, .005), Plate([(-.018, 0), (-.002, 0), (-.002, -.040), (-.018, -.040)], .013, Cream, .003).Move(0, -.048, .003), Plate([(.002, 0), (.018, 0), (.018, -.036), (.002, -.036)], .013, Cream, .003).Move(0, -.048, .003));
     foreach (var s in _sides) flag.Add(Plate(Circle(.024, 10), .012, Tint, .004).Move(s * .056, .058, 0), Plate(Circle(.0165, 8, 0, 1, 1.25), .018, Ink, .003).Move(s * .026, .004, 0), Mesh.Of(Block(.150, .014, .010, Tint.Light, .003), Ball(.012, Tint.Light, 6, 4).Move(.076, 0, 0), Ball(.012, Tint.Light, 6, 4).Move(-.076, 0, 0)).Roll(s * 28).Move(0, -.106, -.004));
-    m.Add(flag.Scale(1.1).Tip(-3).Move(0, .515, -.026));
+    m.Add(flag.Scale(1.1).Move(0, .240, 0).OnSail(.36, .330, .075).Move(0, .275, -.100));
     foreach (var x in (double[])[-.13, -.055, .035, .115]) m.Add(Hull(Ink, .003, (x - .034, .280, -.076), (x + .034, .280, -.076), (x, .215, -.082), (x - .03, .285, -.090), (x + .03, .285, -.090)));
     // One of the two has resigned.
     foreach (var s in _sides) m.Add(Treadwheel(.098, .070, .020, 10, Ink.Light, s > 0).Move(s * .184, .080, -.060), Tube((s * .108, .080, -.060), (s * .146, .080, -.060), .013, Iron, 7));
@@ -582,5 +582,5 @@ public sealed class Yadakk() : Edition("yadakk") {
 
   private static Mesh Pane() => Mesh.Of(Lathe(10, Oak, .002, (.024, 0), (.024, .008)).Smooth(false).Tip(90), Lathe(10, GlowWindow, 0, (.016, 0), (.016, .011)).Tip(90));
 
-  public override Mesh House() => Mesh.Of(Yurt(.093, .076, .080), RoundDoor(.028, .091).Lift(.042), Pane().Turn(90).Move(.091, .040, 0), Sack(.031, .070, 4).Move(.082, 0, .078), Sack(.024, .052, 6).Move(.096, 0, .038), Peg(.006, .070, Walnut, 0, 5).Lift(.160), Pennant(.060, .036, Tint).Move(.003, .190, 0));
+  public override Mesh House() => Mesh.Of(Yurt(.093, .076, .080), RoundDoor(.028, .0922).Lift(.042), Pane().Turn(90).Move(.091, .040, 0), Sack(.031, .070, 4).Move(.082, 0, .078), Sack(.024, .052, 6).Move(.096, 0, .038), Peg(.006, .070, Walnut, 0, 5).Lift(.160), Pennant(.060, .036, Tint).Move(.003, .190, 0));
 }

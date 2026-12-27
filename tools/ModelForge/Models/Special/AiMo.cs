@@ -108,13 +108,13 @@ public sealed class AiMo() : Edition("aimo") {
 
   private static Mesh Dry(double w, double h, Paint paint) => Plate([(-w * .12, 0), (w * .12, 0), (w * .48, h * .40), (w * .30, h * .78), (0, h), (-w * .30, h * .78), (-w * .48, h * .40)], .010, paint, .003);
 
-  private static Mesh Leaf_(double w, double h, Paint paint, double thick = .010) => Plate([(-w * .10, 0), (w * .10, 0), (w * .42, h * .26), (w * .48, h * .50), (w * .30, h * .80), (0, h), (-w * .30, h * .80), (-w * .48, h * .50), (-w * .42, h * .26)], thick, paint, .003).Add(Plate([(-.0035, 0), (.0035, 0), (0, h * .86)], thick + .003, paint.Light, 0));
+  private static Mesh Leaf_(double w, double h, Paint paint, double thick = .010) => Plate([(-w * .10, 0), (w * .10, 0), (w * .42, h * .26), (w * .48, h * .50), (w * .30, h * .80), (0, h), (-w * .30, h * .80), (-w * .48, h * .50), (-w * .42, h * .26)], thick, paint, .003).Add(Plate([(-.0035, .0012), (.0035, .0012), (0, h * .86)], thick + .003, paint.Light, 0));
 
   /// <summary>Long, striped, and with a tassel on the side where nobody sleeps.</summary>
   private static Mesh Nightcap(int side) {
     V3[] path = Curve(2, (0, .166, -.015), (0, .238, -.038), (side * .024, .294, -.072), (side * .084, .294, -.118), (side * .124, .214, -.142));
     var m = Tube(path, [.1285, .1240, .1060, .0860, .0660, .0480, .0340, .0230, .0140], Tint, 14).Banded(14, Tint, Tint, Tint.Light);
-    m.Add(Lathe(18, Gold, .004, (.1225, -.013), (.1330, -.009), (.1330, .009), (.1225, .013)).Open().Tip(-18).Move(0, .177, -.0185), Lathe(7, Gold, .002, (.016, -.012), (.018, 0), (.010, .012)).Move(side * .125, .208, -.143));
+    m.Add(Lathe(18, Gold, .004, (.1180, -.013), (.1385, -.009), (.1385, .009), (.1180, .013)).Open().Tip(-18).Move(0, .177, -.0185), Lathe(7, Gold, .002, (.016, -.012), (.018, 0), (.010, .012)).Move(side * .125, .208, -.143));
     foreach (var a in (double[])[0, 72, 144, 216, 288]) m.Add(Hull(Gold.Shade, 0, (-.006, 0, .004), (.006, 0, .004), (-.005, -.046, .012), (.005, -.046, .012), (0, 0, -.003), (0, -.044, .005)).Turn(a).Move(side * .125, .200, -.143));
     return m;
   }
@@ -199,7 +199,7 @@ public sealed class AiMo() : Edition("aimo") {
   private static Mesh MindBender() {
     // Up is an opinion.
     var monk = Mesh.Of(Cushion(), Robe().Lift(.188), Lotus(), Units.Collar(Gold, .064, .440), Sloth().Tip(16).Move(0, .442, 0));
-    var m = Mesh.Of(Stand(), Lathe(8, Birch.Shade, .003, (.026, .040), (.022, .054)), Peg(.012, .100, Birch, .002, 8).Lift(.040), monk.Lift(-.138).Roll(180).Lift(.744));
+    var m = Mesh.Of(Stand(), Lathe(8, Birch.Shade, .003, (.026, .040), (.022, .054)), Peg(.012, .120, Birch, .002, 8).Lift(.040), monk.Lift(-.138).Roll(180).Lift(.744));
     V3 right = (-.206, .400, .120), left = (.190, .436, .128);
     m.Add(Tube(Curve(2, (-.092, .482, 0), (-.176, .460, .044), right), [.040, .042, .044, .048, .050], Tint, 9), Ball(.035, _fur, 9, 6).Move(right), Hold(right));
     m.Add(Tube(Curve(2, (.092, .482, 0), (.166, .452, .050), left + new V3(0, -.004, 0)), [.040, .042, .044, .048, .050], Tint, 9), Ball(.036, _fur, 9, 6).Scale(1.05, .72, 1.05).Move(left), Claws(left, (.1, .10, 1), .046, .036, (0, 1, 0)), Cup(1.18).Move(left + new V3(.002, .022, .006)));
@@ -212,12 +212,14 @@ public sealed class AiMo() : Edition("aimo") {
   private static Mesh Bundle(int seed = 3) {
     var m = Ball(.150, Olive.Shade, 12, 8).Scale(1, 1.05, 1).Lift(.160);
     var dice = new Dice(seed);
-    foreach (var (e, n) in ((double, int)[])[(-38, 9), (-12, 12), (14, 12), (38, 9), (62, 6), (84, 3)]) for (var i = 0; i < n; i++) {
-      var a = ((i + (e is -12 or 38 ? .5 : 0)) * 360.0 / n) + dice.Jitter(5);
-      // Room for the face.
-      if (e is > -20 and < 20 && Math.Abs(((a + 180) % 360) - 180) < (e < 0 ? 44 : 34)) continue;
-      var paint = ((Paint[])[Tint, Olive, Tint.Shade, Tint, Tint.Light, Olive.Light])[(int)(dice.Next() * 6)];
-      m.Add(Dry(.096, .120, paint).Tip(173 + dice.Jitter(4)).Roll(dice.Jitter(9)).Move(0, .054, .1475 + (i % 2 * .004)).Tip(-e).Turn(a).Lift(.160));
+    foreach (var (e, n) in ((double, int)[])[(-38, 9), (-12, 12), (14, 12), (38, 9), (62, 6), (84, 3)]) {
+      for (var i = 0; i < n; i++) {
+        var a = ((i + (e is -12 or 38 ? .5 : 0)) * 360.0 / n) + dice.Jitter(5);
+        // Room for the face.
+        if (e is > -20 and < 20 && Math.Abs(((a + 180) % 360) - 180) < (e < 0 ? 44 : 34)) continue;
+        var paint = ((Paint[])[Tint, Olive, Tint.Shade, Tint, Tint.Light, Olive.Light])[(int)(dice.Next() * 6)];
+        m.Add(Dry(.096, .120, paint).Tip(173 + dice.Jitter(4)).Roll(dice.Jitter(9)).Move(0, .054, .1475 + (i % 2 * .004)).Tip(-e).Turn(a).Lift(.160));
+      }
     }
     // Somebody is at home, more or less.
     m.Add(Ball(.118, Sand, 14, 9).Scale(1.05, .72, .62).Move(0, .166, .098));
@@ -230,7 +232,7 @@ public sealed class AiMo() : Edition("aimo") {
   }
 
   private static Mesh Cloak() {
-    var m = Mesh.Of(Stand(), Bundle().Scale(1.10).Lift(.052));
+    var m = Mesh.Of(Stand(), Bundle().Scale(1.10).Lift(.036));
     var dice = new Dice(8);
     for (var i = 0; i < 6; i++) m.Add(Dry(.056, .072, i % 2 == 0 ? Olive : Tint.Shade).Tip(90).Turn(dice.Range(0, 360)).Move(new V3(0, .046, .168).Rotate((0, 1, 0), 24 + (i * 60) + dice.Jitter(14))));
     // One twig sticks out, so that the birds have somewhere to sit. It's taken.
@@ -331,9 +333,11 @@ public sealed class AiMo() : Edition("aimo") {
     foreach (var s in _sides) foreach (var (z, turn) in ((double, double)[])[(.112, 24), (-.150, 150)]) m.Add(Lathe(8, skin, .007, (.044, .042, skin.Shade), (.044, .062, skin), (.038, .110), (.046, .150)).Smooth(false).Move(s * .092, 0, z), Claws((s * .092, .056, z + .008), (s * Math.Sin(turn * Math.PI / 180) * .5, .16, 1), .030, .042));
     m.Add(Lathe(14, Sand, .006, (.108, .086, Sand.Shade), (.132, .098, Sand), (.128, .112)).Scale(1, 1, 1.45).Move(0, 0, -.016));
     m.Add(Lathe(14, Tint, .008, (.140, .072, Gold), (.143, .092, Tint), (.134, .148), (.112, .204), (.078, .246), (.036, .266), (0, .270)).Scale(1, 1, 1.42).Move(0, 0, -.016));
-    foreach (var (n, r, y, tilt, w) in ((int, double, double, double, double)[])[(8, .116, .180, 62, .074), (5, .056, .254, 26, .062)]) for (var i = 0; i < n; i++) {
-      var (sin, cos) = Math.SinCos((i + .5) * Math.Tau / n);
-      m.Add(Lathe(6, Gold, .003, (w * .54, -.006, Gold), (w * .50, .008, Tint.Light), (w * .22, .010, Tint.Light)).Smooth(false).Aim((sin * Math.Sin(tilt * Math.PI / 180), Math.Cos(tilt * Math.PI / 180), cos * Math.Sin(tilt * Math.PI / 180))).Move(sin * r, y, (cos * r * 1.42) - .016));
+    foreach (var (n, r, y, tilt, w) in ((int, double, double, double, double)[])[(8, .116, .180, 62, .074), (5, .056, .254, 26, .062)]) {
+      for (var i = 0; i < n; i++) {
+        var (sin, cos) = Math.SinCos((i + .5) * Math.Tau / n);
+        m.Add(Lathe(6, Gold, .003, (w * .54, -.006, Gold), (w * .50, .008, Tint.Light), (w * .22, .010, Tint.Light)).Smooth(false).Aim((sin * Math.Sin(tilt * Math.PI / 180), Math.Cos(tilt * Math.PI / 180), cos * Math.Sin(tilt * Math.PI / 180))).Move(sin * r, y, (cos * r * 1.42) - .016));
+      }
     }
     m.Add(Tube([(0, .130, .120), (0, .142, .190), (0, .176, .232)], [.052, .044, .040], skin, 9).Smooth(false), Torus(.0470, .0100, Gold, 10, 5).Aim((0, .5, .9)).Move(0, .148, .196));
     m.Add(Twin(skin, .009, (.036, .166, .206), (.044, .206, .206), (.024, .238, .216), (.036, .168, .262), (.036, .206, .264), (.016, .176, .290), (.013, .200, .288)), SideEyes((.0385, .208, .242), 66, 8, .80), Tube([(-.030, .186, .268), (0, .180, .2915), (.030, .186, .268)], [.0030], Walnut, 4));
@@ -368,10 +372,10 @@ public sealed class AiMo() : Edition("aimo") {
       m.Add(Block(.036, .046, .47, Oak, .009).Move(s * .105, .118, 0));
       foreach (var z in (double[])[-.150, .150]) m.Add(Units.Wheel(.082).Roll(s * -90).Move(s * .126, .082, z));
       m.Add(Plate([(-.110, 0), (.110, 0), (.090, .070), (0, .096), (-.090, .070)], .018, Tint, .006).Turn(90).Move(s * .130, .148, .010), Leaf_(.046, .066, Cream).Roll(180).Turn(s * 90).Move(s * .142, .228, .010));
-      V3[] pole = Curve(3, (s * .100, .100, .120), (s * .108, .300, .110), (s * .126, .470, -.010), (s * .150, .548, -.150));
+      V3[] pole = Curve(3, (s * .100, .100, .120), (s * .108, .300, .110), (s * .126, .470, -.010), (s * .150, .530, -.150));
       m.Add(Bamboo(pole, .021, .013, 2), Lathe(9, Walnut, .003, (.030, -.012), (.030, .012)).Move(s * .101, .146, .1195), Tube(pole[^1], (s * .096, .134, -.196), .0052, Cream, 5));
     }
-    foreach (var z in (double[])[-.195, .195]) m.Add(Block(.25, .040, .040, Walnut, .008).Move(0, .118, z));
+    foreach (var z in (double[])[-.195, .195]) m.Add(Block(.25, .040, .040, Walnut, .008).Move(0, .1165, z));
     m.Add(Peg(.019, .180, Walnut, .003, 8).Lift(-.090).Roll(90).Move(0, .158, -.180));
     var bed = Hammock(.146, .128, .078, Tint);
     bed.Add(Sloth(true, 0, 14).Scale(.62).Move(-_center * .62).Tip(-12).Roll(-58).Move(.066, -.026, .020), Ball(.070, Tint.Light, 10, 7).Scale(1.3, .72, .92).Move(-.004, -.070, .000), Rock(.060, .056, .060, 22, 11, Stone, .006).Move(-.072, -.034, .004));
@@ -417,10 +421,9 @@ public sealed class AiMo() : Edition("aimo") {
   /// <summary>Square, with the only sign that they have ever agreed on: an eye that is closed.</summary>
   private static Mesh Sail(double w, double h, double belly, Paint cloth, Paint sign, double size = 1, double up = .55) {
     var m = Units.Sail(w, h, belly, cloth, (u, _) => cloth.Ramp != Ink.Ramp && Math.Abs(u) > .76);
-    var z = belly + .003;
-    m.Add(Tube(Curve(3, (-.070 * size, h * up, z - .010), (-.036 * size, (h * up) - (.030 * size), z - .001), (.036 * size, (h * up) - (.030 * size), z - .001), (.070 * size, h * up, z - .010)), [.0070 * size, .0090 * size, .0105 * size, .0115 * size, .0120 * size, .0120 * size, .0115 * size, .0105 * size, .0090 * size, .0070 * size], sign, 6));
-    foreach (var (x, a) in ((double, double)[])[(-.052, -44), (-.026, -20), (0, 0), (.026, 20), (.052, 44)]) m.Add(Hull(sign, 0, (-.0060 * size, 0, 0), (.0060 * size, 0, 0), (0, 0, .006 * size), (0, -.030 * size, .002)).Roll(a).Move(x * size, (h * up) - (.034 * size) + (Math.Abs(x) * .42 * size), z - .002));
-    return m;
+    var eye = Mesh.Of(Tube(Curve(3, (-.070 * size, h * up, .001), (-.036 * size, (h * up) - (.030 * size), .002), (.036 * size, (h * up) - (.030 * size), .002), (.070 * size, h * up, .001)), [.0070 * size, .0090 * size, .0105 * size, .0115 * size, .0120 * size, .0120 * size, .0115 * size, .0105 * size, .0090 * size, .0070 * size], sign, 6));
+    foreach (var (x, a) in ((double, double)[])[(-.052, -44), (-.026, -20), (0, 0), (.026, 20), (.052, 44)]) eye.Add(Hull(sign, 0, (-.0060 * size, 0, -.002), (.0060 * size, 0, -.002), (0, 0, .006 * size), (0, -.030 * size, .001)).Roll(a).Move(x * size, (h * up) - (.034 * size) + (Math.Abs(x) * .42 * size), 0));
+    return m.Add(eye.OnSail(w, h, belly));
   }
 
   private static Mesh Raft() {
@@ -454,7 +457,7 @@ public sealed class AiMo() : Edition("aimo") {
       rings.Add([.. ks.Select(k => At(t, k, 0)), .. ks.Reverse().Select(k => At(t, k, Math.Abs(k) > .9 ? .010 : .014))]);
     }
     var m = Loft(rings, Olive).Repaint((c, n, p) => n.Y > .15 ? Olive.Light : p);
-    m.Add(Tube([.. Enumerable.Range(0, 9).Select(i => At(-.98 + (i * .238), 0, .016))], [.006, .008, .009, .010, .010, .010, .009, .008, .006], Moss.Light, 5));
+    m.Add(Tube([.. Enumerable.Range(0, 9).Select(i => At(-.98 + (i * .230), 0, .016))], [.006, .008, .009, .010, .010, .010, .009, .007, .003], Moss.Light, 5));
     foreach (var s in _sides) for (var i = 0; i < 5; i++) { var t = -.70 + (i * .28); m.Add(Tube([At(t, 0, .016), At(t + .10, s * .48, .016), At(t + .17, s * .84, .014)], [.0052, .0045, .0020], Moss.Light, 4)); }
     return m;
   }
@@ -469,16 +472,16 @@ public sealed class AiMo() : Edition("aimo") {
     // The sail is the next leaf. One has to think ahead.
     var sail = Plate([(.012, .000), (.110, .022), (.230, .010), (.300, .040), (.262, .150), (.170, .290), (.060, .400), (.012, .440)], .016, Tint, .006);
     sail.Add(Plate([(.016, .030), (.150, .078), (.268, .066), (.150, .092), (.016, .046)], .0215, Cream, 0), Plate([(.016, .150), (.110, .186), (.196, .200), (.108, .198), (.016, .164)], .0215, Cream, 0), Plate([(.016, .262), (.070, .292), (.126, .306), (.068, .302), (.016, .274)], .0215, Cream, 0));
-    m.Add(sail.Turn(60).Move(0, .146, -.092).Wind(_ => .18), Tube((0, .150, -.092), (.148, .182, -.346), .0085, Walnut, 6), Pennant(.15, .07).Turn(35).Move(0, .600, -.092));
+    m.Add(sail.Turn(60).Move(0, .146, -.092).Wind(_ => .18), Tube((0, .150, -.092), (.147, .182, -.3466), .0105, Walnut, 6), Pennant(.15, .07).Turn(35).Move(0, .600, -.092));
     return m;
   }
 
   private static Mesh Rammer() {
     // Speed: that of the river. Brakes: none. Captain: asleep. So far it has won every time.
     var m = Mesh.Of(Lathe(12, Walnut, .010, (.096, -.340, Birch), (.108, -.322, Walnut), (.104, -.060), (.110, .180), (.100, .262)).Smooth(false).Whittle(.004, 7).Tip(90).Move(0, .020, 0));
-    m.Add(Lathe(12, Brass, .006, (.112, .248), (.112, .286), (.088, .300), (.060, .352), (.024, .400), (0, .416)).Smooth(false).Tip(90).Move(0, .020, 0), Lathe(12, Tint, .004, (.1130, -.030), (.1140, .012)).Open().Tip(90).Move(0, .020, -.196));
+    m.Add(Lathe(12, Brass, .006, (.112, .248), (.112, .286), (.088, .300), (.060, .352), (.024, .400), (0, .416)).Smooth(false).Tip(90).Move(0, .020, 0), Lathe(12, Tint, .004, (.1130, -.030), (.1140, .012)).Tip(90).Move(0, .020, -.196));
     foreach (var (a, z, l) in ((double, double, double)[])[(-58, -.270, .070), (40, -.120, .054)]) m.Add(Tube([(0, .100, z), (0, .100 + l, z - .020)], [.024, .014], Walnut, 7).Smooth(false).Move(0, -.020, 0).Roll(-a).Move(0, .020, 0));
-    m.Add(Leaf_(.050, .080, Olive).Tip(-30).Move(.056, .150, -.140), Leaf_(.044, .066, Moss).Tip(-50).Turn(80).Move(.058, .146, -.138));
+    m.Add(Leaf_(.050, .080, Olive).Tip(-30).Move(.083, .118, -.136), Leaf_(.044, .066, Moss).Tip(-50).Turn(80).Move(.085, .115, -.134));
     // He's holding on to it with everything he has.
     m.Add(Robe(1.02).Tip(78).Turn(0).Move(0, .176, -.086));
     foreach (var s in _sides) {
@@ -500,12 +503,12 @@ public sealed class AiMo() : Edition("aimo") {
     var m = Units.Boat(.64, .176, .120, Oak, Tint, .09, .08);
     m.Add(Lathe(14, Walnut, .007, (.112, 0), (.104, .026)).Move(0, .116, .092), Torus(.074, .026, Tint, 14, 6).Tip(30).Move(0, .156, .080));
     m.Add(Lathe(16, Brass, .004, (.040, 0, Brass), (.094, .030, Brass), (.114, .078, Gold), (.106, .122, Gold), (.112, .132, Gold.Light), (.101, .134, Brass.Shade), (.094, .120, Brass.Shade), (.102, .078, Brass.Shade), (.082, .038, Brass.Shade), (0, .026)).Tip(34).Move(0, .158, .072));
-    m.Add(Rock(.056, .054, .056, 20, 5, Stone, .005).Tip(34).Move(0, .252, .136));
+    m.Add(Rock(.056, .054, .056, 20, 5, Stone, .005).Tip(34).Move(0, .226, .118));
     for (var i = 0; i < 6; i++) m.Add(Hull(Tint, 0, (-.012, .086, .1140), (.012, .086, .1140), (0, .104, .1110), (0, .068, .1130), (0, .086, .1170)).Turn((i * 60) + 30).Tip(34).Move(0, .158, .072));
     m.Add(Cairn(1.0, 3).Move(-.096, .122, -.040), Cairn(.82, 8).Move(-.050, .122, -.130), Cairn(.66, 12).Move(-.120, .124, -.118));
-    m.Add(Mast(.52, .017).Move(0, .11, -.225), Units.Yard(.34).Move(0, .584, -.212), Sail(.32, .260, .056, Tint, Cream, .9).Move(0, .322, -.204), Pennant(.15, .075).Move(.006, .632, -.225));
+    m.Add(Mast(.52, .017).Move(0, .11, -.285), Units.Yard(.34).Move(0, .584, -.272), Sail(.32, .260, .038, Tint, Cream, .9).Move(0, .322, -.264), Pennant(.15, .075).Move(.006, .632, -.285));
     // The mallet stays in the hand, in case somebody needs it.
-    m.Add(Mate(.70).Move(.076, .134, -.090));
+    m.Add(Mate(.70).Move(.076, .134, -.070));
     V3 hand = (-.040, .276, .010);
     m.Add(Tube(Curve(2, (.014, .284, -.086), (-.036, .300, -.046), hand), [.027, .027, .026, .025, .023], Tint, 7), Ball(.024, _fur, 8, 6).Move(hand), Hold(hand, 0, .66), Mesh.Of(Tube((0, -.060, 0), (0, .090, 0), .0095, Walnut, 6), Lathe(9, Cream, .003, (.018, .070), (.026, .084), (.026, .120), (.018, .134)), Lathe(9, Tint, 0, (.0270, .096), (.0270, .108)).Open()).Tip(26).Roll(24).Move(hand));
     return m;
@@ -513,7 +516,7 @@ public sealed class AiMo() : Edition("aimo") {
 
   /// <summary>White walls, a red band, a roof that keeps the sun off whoever sleeps under it.</summary>
   private static Mesh Cloister(double w, double h, double d, double roof, double over = 1.36, int windows = 3) {
-    var m = Mesh.Of(Box(w, h, d, Snow, .006, w * .92, d * .92), Box(w * .955, h * .20, d * .955, Brick, .004).Lift(h * .80), Eaves(w * over, d * over, roof, Tint, .020, .26).Lift(h + .004));
+    var m = Mesh.Of(Box(w, h, d, Snow, .006, w * .92, d * .92), Box(w * .955, h * .20, d * .955, Brick, .004).Lift((h * .80) - .0012), Eaves(w * over, d * over, roof, Tint, .020, .26).Lift(h + .004));
     for (var i = 0; i < windows; i++) {
       var t = windows == 1 ? 0 : -.30 + (.60 * i / (windows - 1));
       m.Add(Mesh.Of(Block(.022, .032, .008, Ink, 0), Block(.014, .022, .012, GlowWindow, 0)).Move(t * w, h * .46, d * .480), Mesh.Of(Block(.022, .032, .008, Ink, 0), Block(.014, .022, .012, GlowWindow, 0)).Turn(90).Move(w * .480, h * .46, t * d));
@@ -555,7 +558,7 @@ public sealed class AiMo() : Edition("aimo") {
     // Served at two in the afternoon. It has been two in the afternoon for a while.
     var m = Lathe(16, Snow, .003, (.056, -.046, Snow.Shade), (.060, -.034, Snow), (.116, -.004), (.148, .040, Tint), (.152, .058, Snow), (.154, .080), (.142, .080, Snow.Shade), (.134, .054, Olive), (0, .054));
     for (var i = 0; i < 8; i++) m.Add(Hull(Tint, 0, (-.018, .012, .1255), (.018, .012, .1255), (0, .030, .1425), (0, -.002, .1165), (0, .012, .1330)).Turn(i * 45));
-    m.Add(Bundle(5).Scale(.72).Lift(.030), Tube([(.028, .270, -.020), (.050, .306, -.028), (.048, .336, -.034)], [.0095, .0080, .0065], Walnut, 6), Tube([(.050, .302, -.028), (.084, .318, -.020)], [.0065, .0040], Walnut, 5), Bird(Clay, .92).Turn(-20).Move(.048, .334, -.034));
+    m.Add(Bundle(5).Scale(.72).Lift(.030), Tube([(.024, .256, -.017), (.050, .306, -.028), (.048, .336, -.034)], [.0095, .0080, .0065], Walnut, 6), Tube([(.050, .302, -.028), (.084, .318, -.020)], [.0065, .0040], Walnut, 5), Bird(Clay, .92).Turn(-20).Move(.048, .334, -.034));
     foreach (var s in _sides) {
       V3 hand = (s * .166, .150, .070);
       m.Add(Tube(Curve(2, (s * .092, .160, .020), (s * .134, .168, .040), hand), [.022, .021, .020, .019, .018], _fur, 7), Ball(.021, _fur, 8, 6).Move(hand), Claws(hand, (s * .3, -.2, 1), .030, .021, (-s, 0, 0)));
@@ -567,12 +570,14 @@ public sealed class AiMo() : Edition("aimo") {
   private static Mesh Pirate() {
     // The black lotus opens once in a hundred years, takes everything, and goes back to bed.
     var m = Lathe(14, Ink, .006, (.070, -.050, Ink.Shade), (.128, -.020, Ink), (.150, .030), (.142, .052), (0, .050, Walnut)).Scale(1, 1, 1.34);
-    foreach (var (n, r, y, tip, w, h, one, other) in ((int, double, double, double, double, double, Paint, Paint)[])[(11, .138, -.006, 52, .104, .150, Ink, Ink.Light), (11, .126, .024, 30, .092, .128, Tint, Tint.Shade)]) for (var i = 0; i < n; i++) {
-      var a = (i + (y > 0 ? .5 : 0)) * 360 / n;
-      var (sin, cos) = Math.SinCos(a * Math.PI / 180);
-      m.Add(Plate(Petal(w, h, .52), .016, i % 2 == 0 ? one : other, .005).Tip(tip).Turn(a).Move(sin * r, y, cos * r * 1.30));
+    foreach (var (n, r, y, tip, w, h, one, other) in ((int, double, double, double, double, double, Paint, Paint)[])[(11, .138, -.006, 52, .104, .150, Ink, Ink.Light), (11, .126, .024, 30, .092, .128, Tint, Tint.Shade)]) {
+      for (var i = 0; i < n; i++) {
+        var a = (i + (y > 0 ? .5 : 0)) * 360 / n;
+        var (sin, cos) = Math.SinCos(a * Math.PI / 180);
+        m.Add(Plate(Petal(w, h, .52), .016, i % 2 == 0 ? one : other, .005).Tip(tip).Turn(a).Move(sin * r, y, cos * r * 1.30));
+      }
     }
-    m.Add(Mast(.58, .017).Move(0, .04, -.110), Units.Yard(.38).Move(0, .592, -.096), Sail(.36, .310, .070, Ink, Tint, 1.35, .74).Move(0, .278, -.090), Pennant(.17, .085).Move(.006, .650, -.110));
+    m.Add(Mast(.58, .017).Move(0, .04, -.110), Units.Yard(.38).Move(0, .592, -.096), Sail(.36, .310, .070, Ink, Tint, 1.35, .74).Move(0, .278, -.090), Pennant(.17, .085).Move(.006, .632, -.110));
     foreach (var x in (double[])[-.13, -.055, .035, .115]) m.Add(Hull(Ink, .003, (x - .034, .284, -.066), (x + .034, .284, -.066), (x, .220, -.072), (x - .03, .289, -.080), (x + .03, .289, -.080)));
     // He wears a patch over an eye that is closed anyway. It's about the principle.
     var captain = Lathe(14, Ink, .007, (.118, 0, Ink.Shade), (.122, .026, Ink), (.106, .104, Tint), (.108, .126, Ink), (.112, .184), (.084, .244), (.050, .264));
@@ -581,7 +586,7 @@ public sealed class AiMo() : Edition("aimo") {
     captain.Add(Mesh.Of(Plate([(-.020, .030), (.020, .030), (.028, .120), (.044, .200), (.074, .262), (.028, .236), (-.004, .180), (-.020, .110)], .022, Steel, .008), Block(.096, .020, .034, Brass, .006).Lift(.030), Peg(.013, .056, Walnut, 0, 7).Lift(-.030), Ball(.018, Brass, 8, 5).Lift(-.036)).Tip(74).Roll(10).Move(right));
     var head = Sloth(false, 0, 14).Add(Lathe(13, Tint, .006, (.133, .0), (.137, .028), (.110, .086), (.050, .118), (0, .126)).Tip(-20).Move(0, .160, -.016), Hull(Tint, .006, (-.03, .20, -.13), (.03, .20, -.13), (.055, .135, -.235), (.012, .11, -.215), (0, .15, -.14), (0, .18, -.20)));
     head.Add(Pin(Plate(Circle(.030, 10), .010, Ink.Shade, .003), 22, 3, R + .010), Torus(.1395, .0045, Ink.Shade, 16, 4).Roll(14).Tip(-9).Move(_center).Move(0, .010, 0));
-    return m.Add(captain.Add(head.Tip(-6).Roll(-9).Move(0, .254, 0)).Scale(.62).Move(0, .046, .064));
+    return m.Add(captain.Add(head.Tip(-6).Roll(-9).Move(0, .254, 0)).Scale(.62).Move(0, .046, .108));
   }
 
   // At home ----------------------------------------------------------------------------------------------------------------------------------------------
@@ -600,7 +605,7 @@ public sealed class AiMo() : Edition("aimo") {
     // A rope ladder. It has been let down for you. Don't expect anybody at the top.
     var ladder = new Mesh();
     foreach (var s in _sides) ladder.Add(Tube([(s * .019, .208, .186), (s * .019, .110, .206), (s * .019, .004, .204)], [.0042], Cream, 4));
-    for (var i = 0; i < 6; i++) ladder.Add(Block(.048, .0075, .0085, Birch, 0).Move(0, .026 + (i * .032), .2065 - (Math.Max(0, i - 2) * .0050)));
+    for (var i = 0; i < 6; i++) ladder.Add(Block(.048, .0075, .0120, Birch, 0).Move(0, .026 + (i * .032), .2065 - (Math.Max(0, i - 2) * .0050)));
     return m.Add(ladder.Turn(45));
   }
 

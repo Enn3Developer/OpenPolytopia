@@ -1,4 +1,4 @@
-# cspell:words codesign xvfb xclip
+# cspell:words argb awalsh pkgs xvfb xclip
 name: Exported Game
 
 # What the players download is not what the developers run: it has the assets in a package, and the libraries of one system.
@@ -19,89 +19,44 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_NOLOGO: true
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   export:
     name: Export (${{ matrix.preset }})
     runs-on: ${{ matrix.os }}
-    defaults: &defaults
-      run:
-        shell: bash
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { preset: Linux, os: ubuntu-latest, output: OpenPolytopia.x86_64, artifact: linux, package: out, platform: linux-x64, program: OpenPolytopia.x86_64 }
-          - { preset: Windows Desktop, os: ubuntu-latest, output: OpenPolytopia.exe, artifact: windows, package: out, platform: win-x64, program: OpenPolytopia.exe }
+          - { preset: Linux, os: ubuntu-latest, output: out/OpenPolytopia.x86_64, package: out, platform: linux-x64, program: OpenPolytopia.x86_64 }
+          - { preset: Windows Desktop, os: ubuntu-latest, output: out/OpenPolytopia.exe, package: out, platform: win-x64, program: OpenPolytopia.exe }
     steps: &export
       - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          submodules: 'recursive'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Fetch Assets
         uses: ./.github/actions/assets
 
-      - name: Setup .NET SDK
-        uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
-
-      - name: Cache NuGet Packages
-        uses: actions/cache@v6
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
-
-      - name: Restore Dependencies
-        run: dotnet restore
+      - name: Setup .NET
+        uses: ./.github/actions/dotnet
 
       - name: Setup Godot
-        uses: chickensoft-games/setup-godot@v2
+        uses: ./.github/actions/godot
         with:
-          version: global.json
-          use-dotnet: true
-          include-templates: true
-
-      - name: Generate .NET Bindings
-        run: |
-          cd OpenPolytopia
-          godot --headless --build-solutions --quit || exit 0
-
-      - name: Import Assets
-        run: |
-          cd OpenPolytopia
-          godot --headless --import || exit 0
+          templates: 'true'
 
       - name: Export Game
-        env:
-          PRESET: ${{ matrix.preset }}
-          OUTPUT: ${{ matrix.output }}
-        run: |
-          mkdir -p out
-          cd OpenPolytopia
-          # Godot sometimes crashes on its way out, after it has exported everything: a real problem would be there twice.
-          export_once() { godot --headless --export-release "${PRESET}" "$1"; }
-          export_to() { export_once "$1" || export_once "$1"; }
-          export_to "${GITHUB_WORKSPACE}/out/${OUTPUT}"
-          ls -la ../out
-
-      # The note that makes a package out of it, like in a release: without it the game never replaces itself.
-      - name: Describe the Package
-        env:
-          PACKAGE: ${{ matrix.package }}
-          PLATFORM: ${{ matrix.platform }}
-          PROGRAM: ${{ matrix.program }}
-        run: dotnet run --project tools/UpdateForge -c Release -- card "${PACKAGE}" --version 1.0.0 --platform "${PLATFORM}" --program "${PROGRAM}"
-
-      # Signed like the release does, or macOS would not even start it.
-      - name: Sign for macOS
-        if: matrix.preset == 'macOS'
-        run: |
-          find out/OpenPolytopia.app/Contents -type f \( -name "*.dylib" -o -name "*.so" \) -exec codesign --force --sign - {} \;
-          codesign -d --entitlements out/entitlements.plist --xml out/OpenPolytopia.app
-          codesign --force --deep --sign - --entitlements out/entitlements.plist out/OpenPolytopia.app
-          codesign -vvv --deep --strict out/OpenPolytopia.app
+        uses: ./.github/actions/export
+        with:
+          preset: ${{ matrix.preset }}
+          output: ${{ matrix.output }}
+          package: ${{ matrix.package }}
+          platform: ${{ matrix.platform }}
+          program: ${{ matrix.program }}
+          version: 1.0.0
 
       - name: Play
         if: matrix.preset != 'Windows Desktop'
@@ -124,7 +79,7 @@ jobs:
 
       - name: Install a Screen and a Clipboard
         if: matrix.preset == 'Linux'
-        uses: awalsh128/cache-apt-pkgs-action@latest
+        uses: awalsh128/cache-apt-pkgs-action@553a35bb8ebd9fcabcb1c9451aa4c98e1b4ca8a9 # latest
         with:
           packages: mesa-vulkan-drivers xvfb xclip
           version: 1.0
@@ -143,7 +98,7 @@ jobs:
 
       - name: Keep the Picture
         if: matrix.preset == 'Linux'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: board-linux
           path: pasted.png
@@ -151,7 +106,7 @@ jobs:
 
       - name: Keep the Windows Game
         if: matrix.preset == 'Windows Desktop'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: exported-windows
           path: out
@@ -162,29 +117,25 @@ jobs:
   mac:
     name: Export (${{ matrix.preset }})
     runs-on: ${{ matrix.os }}
-    defaults: *defaults
     strategy:
       matrix:
         include:
-          - { preset: macOS, os: macos-latest, output: OpenPolytopia.app, artifact: macos, package: out/OpenPolytopia.app, platform: macos, program: Contents/MacOS/OpenPolytopia }
+          - { preset: macOS, os: macos-latest, output: out/OpenPolytopia.app, package: out/OpenPolytopia.app, platform: macos, program: Contents/MacOS/OpenPolytopia }
     steps: *export
 
   windows:
     name: Play (Windows)
     needs: export
     runs-on: windows-latest
-    defaults: *defaults
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Setup .NET SDK
-        uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
+      - name: Setup .NET
+        uses: ./.github/actions/dotnet
 
       - name: Get the Windows Game
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: exported-windows
           path: out
@@ -219,7 +170,7 @@ jobs:
           $bitmap.Save("$pwd\pasted.png", [System.Drawing.Imaging.ImageFormat]::Png)
 
       - name: Keep the Picture
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: board-windows
           path: pasted.png

@@ -14,6 +14,8 @@ public class PlayerState {
   /// <summary>What the player has is worth this much, see <see cref="Points"/>.</summary>
   public int Score { get; internal set; }
   public bool Alive { get; set; } = true;
+  /// <summary>The city they have started from, whoever has it now.</summary>
+  public uint Capital { get; internal set; }
   public HashSet<uint> ExploredTiles { get; } = [];
   public HashSet<int> MetPlayers { get; } = [];
 
@@ -32,6 +34,9 @@ public class PlayerState {
   /// <summary>Monuments whose task is done, one bit for each <see cref="Wonder"/>.</summary>
   public uint MonumentsReady { get; internal set; }
   public uint MonumentsBuilt { get; internal set; }
+
+  /// <summary>Whether two of them are on the same side.</summary>
+  public bool IsTeammateOf(PlayerState other) => other != this && TeamId > 0 && TeamId == other.TeamId;
 
   internal PlayerState(int id, TribeType tribe, int startingStars, TechTree techTree, byte teamId = 0,
     byte botDifficulty = 0) {

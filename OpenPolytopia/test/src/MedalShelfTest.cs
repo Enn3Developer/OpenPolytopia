@@ -3,25 +3,21 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
-using Common.Network;
 using Common.Network.Packets;
 using Godot;
 using Shouldly;
+using static Nodes;
 
 /// <summary>The medals after the match: what there is to say about them, the shelf where they hang, and what the lobby knows of the past.</summary>
 public class MedalShelfTest(Node testScene) : TestClass(testScene) {
   private const uint ME = 1, DARIO = 2;
   private const float STEP = 1f / 60f;
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
 
   private static MedalEntry Earned(Medal medal, bool isNew = false) =>
     new() { Medal = medal, AccountId = ME, GameId = 5, Match = "Whale, Whale, Whale", EarnedAtUnixMs = 1_766_485_800_000, IsNew = isNew };
-
-  private static IEnumerable<T> All<T>(Node root) where T : Node => root.GetChildren().SelectMany(child => (child is T found ? [found] : Enumerable.Empty<T>()).Concat(All<T>(child)));
 
   // What there is to say ------------------------------------------------------------------------------------------------
 
@@ -83,10 +79,10 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
 
   // The shelf -----------------------------------------------------------------------------------------------------------
 
-  private void WithShelf(Action<MedalShelf, Func<Medal, MedalShelf.Spot>> test) {
+  private void WithShelf(Action<MedalShelf, Func<Medal, MedalShelf.MedalSpot>> test) {
     var shelf = new MedalShelf { Size = new Vector2(840f, 234f) };
     TestScene.AddChild(shelf);
-    try { test(shelf, medal => shelf.GetChildren().OfType<MedalShelf.Spot>().Single(spot => spot.Medal == medal)); }
+    try { test(shelf, medal => shelf.GetChildren().OfType<MedalShelf.MedalSpot>().Single(spot => spot.Medal == medal)); }
     finally { shelf.QueueFree(); }
   }
 
@@ -160,36 +156,26 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
       Card("Kickoo").TooltipText.ShouldBe("Won once");
       Card("Vengir").TooltipText.ShouldBe("Clara");
       Card("Imperius").TooltipText.ShouldBeEmpty();
-      int Pictures(string name) => All<TextureRect>(Card(name)).Count();
+      int Pictures(string name) => All<TextureRect>(Card(name)).Count;
       Pictures("Bardur").ShouldBe(Pictures("Imperius") + 1);
     }
     finally { picker.QueueFree(); }
   }
 
   /// <summary>A lobby that is connected to a server, with nothing in it.</summary>
-  private async Task WithLobby(Func<NetworkNode, Lobby, FakeServer, Task> test) {
+  private async Task WithLobby(Func<Session, LobbyScreen, FakeServer, Task> test) {
     using var server = new FakeServer();
-    var profiles = Profiles.FilePath;
-    Profiles.FilePath = "user://medal_test.cfg";
+    using var fresh = new FreshStart();
     var host = new Node3D();
-    var network = new NetworkNode { AutoConnect = false };
     TestScene.AddChild(host);
     try {
-      host.AddChild(network);
-      network.ConnectTo(server.Address);
-      network.Login("Clara", "wooden-meeple-42");
-      await Until(() => network.Authenticated, "The server lets everybody in");
-      var lobby = new Lobby();
+      host.AddChild(new NetworkNode { AutoConnect = false });
+      await fresh.LoginAsync(TestScene, server.Address);
+      var lobby = new LobbyScreen();
       host.AddChild(lobby);
-      await test(network, lobby, server);
+      await test(fresh.Session, lobby, server);
     }
-    finally {
-      network.Leave();
-      foreach (var (field, value) in ((string, object?)[])[("_server", ServerAddress.Official), ("_profile", null), ("_away", false)]) typeof(NetworkNode).GetField(field, ANY)!.SetValue(null, value);
-      host.QueueFree();
-      DirAccess.RemoveAbsolute(Profiles.FilePath);
-      Profiles.FilePath = profiles;
-    }
+    finally { host.QueueFree(); }
   }
 
   private Task Until(Func<bool> done, string what) => FakeServer.UntilAsync(TestScene, done, what);
@@ -201,19 +187,19 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
 
   [Test, Timeout(40_000)]
   public async Task TestNewMedalsWaitForSomebodyToLook() => await WithLobby(async (_, lobby, server) => {
-    var (shelf, dot) = (All<MedalShelf>(lobby).Single(), (Control)typeof(Lobby).GetField("_newMedals", ANY)!.GetValue(lobby)!);
+    var shelf = All<MedalShelf>(lobby).Single();
     MedalsPacket Shelf(bool isNew) => new() { Medals = [Earned(Medal.OutOfTheBox), Earned(Medal.Quack, isNew)], Matches = 1 };
     (await Expect<GetMedalsPacket>(server)).Looking.ShouldBeFalse();
     await server.SendAsync(Shelf(isNew: true));
     await Until(() => shelf.Count == 1, "The one that was there already hangs there");
-    (dot.Visible, shelf.IsBusy).ShouldBe((true, false), "The new one doesn't come down while nobody looks");
+    (lobby.HasNewMedals, shelf.IsBusy).ShouldBe((true, false), "The new one doesn't come down while nobody looks");
 
     while (server.Take<GetMedalsPacket>() != null) { }
     All<Button>(lobby).Single(button => button.Text == "Profile & History").EmitSignal(BaseButton.SignalName.Pressed);
     (await Expect<GetMedalsPacket>(server)).Looking.ShouldBeTrue();
     await server.SendAsync(Shelf(isNew: true));
     await Until(() => shelf.Count == 2, "Now it does");
-    (dot.Visible, shelf.IsBusy).ShouldBe((false, true));
+    (lobby.HasNewMedals, shelf.IsBusy).ShouldBe((false, true));
     All<Label>(lobby).ShouldContain(label => label.Text == $"2 / {MedalCatalog.All.Count}");
   });
 
@@ -222,18 +208,18 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
   public async Task TestSomebodyElsesKeysAreNoneOfMyBusiness() => await WithLobby(async (network, _, server) => {
     await Expect<GetMedalsPacket>(server);
     await server.SendAsync(new MedalsPacket { Medals = [Earned(Editions.KeyOf(TribeType.Bardur), isNew: true)], Matches = 1 });
-    await Until(() => WorkbenchWindow.HasNews(network.Medals), "Something is knocking on her workbench");
+    await Until(() => WorkbenchWindow.HasNews(network.Chronicle.Medals), "Something is knocking on her workbench");
     while (server.Take<GetMedalsPacket>() != null) { }
     await server.SendAsync(new SatDownPacket { GameId = 0, AccountId = DARIO, Name = "Dario" });
     await Expect<GetMedalsPacket>(server);
-    network.Medals.ShouldBeNull("And not on his");
+    network.Chronicle.Medals.ShouldBeNull("And not on his");
     await server.SendAsync(new MedalsPacket { Matches = 3 });
-    await Until(() => network.Medals != null, "He has a shelf, too");
+    await Until(() => network.Chronicle.Medals != null, "He has a shelf, too");
     // Nobody has changed places: there is nothing to forget.
     await server.SendAsync(new SatDownPacket { GameId = 0, AccountId = DARIO, Name = "Dario" });
     await server.SendAsync(new HeadToHeadPacket { Versus = [new HeadToHead { AccountId = ME, Won = 1, Lost = 2 }] });
-    await Until(() => network.Against(ME) != null, "The last thing that has come in");
-    network.Medals!.Matches.ShouldBe(3u);
+    await Until(() => network.Chronicle.Against(ME) != null, "The last thing that has come in");
+    network.Chronicle.Medals!.Matches.ShouldBe(3u);
     server.Take<GetMedalsPacket>().ShouldBeNull();
   });
 
@@ -247,19 +233,17 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
     await server.SendAsync(new JoinLobbyResponsePacket { LobbyId = 7 });
     (await Expect<GetHeadToHeadPacket>(server)).AccountIds.ShouldBe([DARIO], "Nobody counts against themselves, or against bots");
     await server.SendAsync(new HeadToHeadPacket { Versus = [new HeadToHead { AccountId = DARIO, Won = 3, Lost = 5 }] });
-    await Until(() => All<PanelContainer>(lobby).Any(seat => seat.TooltipText.EndsWith("\nSo far you've won 3, and Dario 5", StringComparison.Ordinal)), "His seat tells it");
+    await Until(() => All<PanelContainer>(lobby).Any(seat => seat.TooltipText.EndsWith("\nWins: you 3, Dario 5", StringComparison.Ordinal)), "His seat tells it");
     server.Take<GetHeadToHeadPacket>().ShouldBeNull("Once is enough");
   });
 
   [Test, Timeout(40_000)]
   public async Task TestTheMatchOfTheDayIsKnownInTheNextScene() => await WithLobby(async (network, _, server) => {
     await server.SendAsync(new DailyPacket { Day = 739_000, GameId = 77, Name = "Two Dragons and One Arrow", Turns = 20, WorldSize = 14 });
-    await Until(() => network.Daily != null, "It has arrived");
-    // The board has a node of its own, and has to know that there is no rematch.
-    var next = new NetworkNode { AutoConnect = false };
-    network.GetParent().AddChild(next);
-    next.Daily.ShouldNotBeNull().GameId.ShouldBe(77ul);
+    await Until(() => network.Chronicle.Daily != null, "It has arrived");
+    // The board has to know, too, that there is no rematch.
+    Session.Current.Chronicle.Daily.ShouldNotBeNull().GameId.ShouldBe(77ul);
     network.Leave();
-    next.Daily.ShouldBeNull("Another server has another one");
+    Session.Current.Chronicle.Daily.ShouldBeNull("Another server has another one");
   });
 }

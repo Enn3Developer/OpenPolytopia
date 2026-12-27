@@ -7,11 +7,11 @@ using OpenPolytopia.Common.Network;
 using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>What somebody has done in a match, in numbers.</summary>
-public sealed class PlayerTale : INetworkSerializable {
-  public uint PlayerId;
-  public uint Tribe;
+[Wire]
+public sealed partial class PlayerTale {
   /// <summary>Points at the beginning of every turn, and at the end. Whoever is out before the others has fewer of them.</summary>
   public uint[] Scores = [];
+  public uint PlayerId;
   /// <summary>Enemy units taken down.</summary>
   public uint Kills;
   public uint Attacks;
@@ -26,7 +26,6 @@ public sealed class PlayerTale : INetworkSerializable {
   /// <summary>Villages that nobody had yet.</summary>
   public uint Villages;
   public uint CapitalsTaken;
-  public bool LostCapital;
   /// <summary>Tiles that their units have walked, all together.</summary>
   public uint Steps;
   /// <summary>The most units they had at the same time.</summary>
@@ -35,36 +34,19 @@ public sealed class PlayerTale : INetworkSerializable {
   public uint Giants;
   /// <summary>Turns that began with nobody else as high up.</summary>
   public uint TurnsAhead;
-  /// <summary>Whether they had a ship or a port at any time.</summary>
-  public bool Sailed;
   /// <summary>The turn they went out in; 0 if they were there until the end.</summary>
   public uint OutAt;
+  public uint Tribe;
+  public bool LostCapital;
+  /// <summary>Whether they had a ship or a port at any time.</summary>
+  public bool Sailed;
   /// <summary>Whether nobody has beaten them: they gave up, or ran out of time.</summary>
   public bool Left;
-
-  public void Serialize(List<byte> bytes) {
-    Scores.Serialize(bytes);
-    foreach (var number in (uint[])[PlayerId, Kills, Attacks, Lost, Trained, Built, Techs, Taken, Villages, CapitalsTaken, Steps, MostUnits, Giants, TurnsAhead, OutAt, Tribe]) number.Serialize(bytes);
-    foreach (var fact in (bool[])[LostCapital, Sailed, Left]) fact.Serialize(bytes);
-  }
-
-  public void Deserialize(byte[] bytes, ref uint index) {
-    Scores = UIntArraySerialization.Read(bytes, ref index);
-    var numbers = new uint[16];
-    for (var i = 0; i < numbers.Length; i++) numbers[i] = UIntSerialization.Read(bytes, ref index);
-    (PlayerId, Kills, Attacks, Lost, Trained) = (numbers[0], numbers[1], numbers[2], numbers[3], numbers[4]);
-    (Built, Techs, Taken, Villages, CapitalsTaken) = (numbers[5], numbers[6], numbers[7], numbers[8], numbers[9]);
-    (Steps, MostUnits, Giants, TurnsAhead, OutAt, Tribe) = (numbers[10], numbers[11], numbers[12], numbers[13], numbers[14], numbers[15]);
-    LostCapital.Deserialize(bytes, ref index);
-    Sailed.Deserialize(bytes, ref index);
-    Left.Deserialize(bytes, ref index);
-  }
 }
 
 /// <summary>A match that is over, told in a few numbers for whoever has no time to watch it all again.</summary>
-public sealed class MatchTale : INetworkSerializable {
-  private static readonly TroopManager _pieces = Pieces();
-
+[Wire]
+public sealed partial class MatchTale {
   /// <summary>Everybody who played; nobody, when there is no recording to read.</summary>
   public List<PlayerTale> Players = [];
   /// <summary>Whether it was written down from the first turn: otherwise some of the numbers are too low.</summary>
@@ -76,28 +58,6 @@ public sealed class MatchTale : INetworkSerializable {
 
   public PlayerTale? this[uint playerId] => Players.Find(player => player.PlayerId == playerId);
 
-  public void Serialize(List<byte> bytes) {
-    Players.Serialize(bytes);
-    IsWhole.Serialize(bytes);
-    FirstBlood.Serialize(bytes);
-    FirstBloodTurn.Serialize(bytes);
-    MostTaken.Serialize(bytes);
-  }
-
-  public void Deserialize(byte[] bytes, ref uint index) {
-    Players.Deserialize(bytes, ref index);
-    IsWhole.Deserialize(bytes, ref index);
-    FirstBlood.Deserialize(bytes, ref index);
-    FirstBloodTurn.Deserialize(bytes, ref index);
-    MostTaken.Deserialize(bytes, ref index);
-  }
-
-  private static TroopManager Pieces() {
-    var troops = new TroopManager(1);
-    if (EmbeddedResources.LoadTroops() is { } data) troops.RegisterTroops(data);
-    return troops;
-  }
-
   /// <summary>Reads a recording from the first page to the last.</summary>
   public static MatchTale Of(MatchReplayPacket recording) => Of(Replay.Read(recording));
 
@@ -106,9 +66,9 @@ public sealed class MatchTale : INetworkSerializable {
 
   /// <summary>Goes through a match with the board in front, because the recording only says what changes.</summary>
   private sealed class Reader(Replay replay) {
-    private readonly ulong[] _tiles = new ulong[replay.GridSize * replay.GridSize];
-    private readonly uint[] _troops = new uint[replay.GridSize * replay.GridSize];
-    private readonly SortedDictionary<uint, PlayerTale> _tales = new(replay.Players.ToDictionary(player => player.PlayerId, player => new PlayerTale { PlayerId = player.PlayerId, Tribe = player.Tribe }));
+    private readonly ReplayBoard _board = new(replay.GridSize);
+    private readonly SortedDictionary<uint, PlayerTale> _tales = new(replay.Players.ToDictionary(player => player.PlayerId,
+      player => new PlayerTale { PlayerId = player.PlayerId, Tribe = player.Tribe }));
     private readonly Dictionary<uint, List<uint>> _scores = replay.Players.ToDictionary(player => player.PlayerId, _ => new List<uint>());
     private readonly Dictionary<uint, uint> _points = [];
     private readonly HashSet<uint> _out = [];
@@ -139,7 +99,8 @@ public sealed class MatchTale : INetworkSerializable {
       var standing = _scores.Keys.Where(id => !_out.Contains(id)).Select(id => (Id: id, Points: _points.GetValueOrDefault(id))).ToList();
       foreach (var (id, points) in standing) _scores[id].Add(points);
       var best = standing.Select(player => player.Points).DefaultIfEmpty().Max();
-      if (!isOver && standing.Count(player => player.Points == best) == 1) _tales[standing.Find(player => player.Points == best).Id].TurnsAhead++;
+      var leaders = standing.FindAll(player => player.Points == best);
+      if (!isOver && leaders.Count == 1) _tales[leaders[0].Id].TurnsAhead++;
     }
 
     private void Tell(ReplayFrame frame) {
@@ -174,18 +135,18 @@ public sealed class MatchTale : INetworkSerializable {
         case ReplayEvent.Train:
           actor.Trained++;
           break;
-        case ReplayEvent.Build when (BuildingType)frame.Numbers[0] is not (BuildingType.Fruit or BuildingType.Hunting or BuildingType.Fishing or BuildingType.Road or BuildingType.Bridge):
+        case ReplayEvent.Build when IsThereToStay((BuildingType)frame.Numbers[0]):
           actor.Built++;
           break;
         case ReplayEvent.Capture: {
-          var place = ((uint)frame.From.Y * replay.GridSize) + (uint)frame.From.X;
+          var place = _board.IndexOf(frame.From);
           if (frame.Numbers[0] == 0) {
             actor.Villages++;
             break;
           }
           actor.Taken++;
           _changes[place] = _changes.GetValueOrDefault(place) + 1;
-          if (!new Tile { Raw = _tiles[place] }.GetCustomData<CityData>().Capital) break;
+          if (!_board.TileAt(place).GetCustomData<CityData>().Capital) break;
           actor.CapitalsTaken++;
           if (_tales.TryGetValue(frame.Numbers[0], out var loser)) loser.LostCapital = true;
           break;
@@ -194,20 +155,26 @@ public sealed class MatchTale : INetworkSerializable {
       }
     }
 
+    private static bool IsThereToStay(BuildingType type) =>
+      type is not (BuildingType.Fruit or BuildingType.Hunting or BuildingType.Fishing or BuildingType.Road or BuildingType.Bridge);
+
     private void Lay(TileUpdate update) {
-      Count(new TroopData { Raw = _troops[update.Index] }, -1);
-      (_tiles[update.Index], _troops[update.Index]) = (update.Tile, update.Troop);
-      var (tile, troop) = (new Tile { Raw = update.Tile }, new TroopData { Raw = update.Troop });
+      Count(_board.TroopAt(update.Index), -1);
+      _board.Lay(update);
+      var (tile, troop) = (_board.TileAt(update.Index), _board.TroopAt(update.Index));
       Count(troop, 1);
       if (Construction.IsPort(tile) && _tales.TryGetValue((uint)tile.Owner, out var harbor)) harbor.Sailed = true;
-      if (troop.IsValid() && _pieces[troop.Type].Skills.HasSkill(Skill.Carry) && _tales.TryGetValue(troop.Player, out var sailor)) sailor.Sailed = true;
+      if (!troop.IsValid() || !_tales.TryGetValue(troop.Player, out var leader)) return;
+      if (StatsOf(troop).Skills.HasSkill(Skill.Carry)) leader.Sailed = true;
     }
+
+    private static Troop StatsOf(TroopData troop) => GameData.Current.Troops[troop.Type];
 
     /// <summary>The tail of a centipede comes and goes with it: it isn't a unit of its own.</summary>
     private void Count(TroopData troop, int change) {
       if (!troop.IsValid() || troop.Type == TroopType.Segment) return;
       _units[troop.Player] = (uint)(_units.GetValueOrDefault(troop.Player) + change);
-      if (_pieces[troop.Type].Super) _giants[troop.Player] = (uint)(_giants.GetValueOrDefault(troop.Player) + change);
+      if (StatsOf(troop).Super) _giants[troop.Player] = (uint)(_giants.GetValueOrDefault(troop.Player) + change);
     }
   }
 }

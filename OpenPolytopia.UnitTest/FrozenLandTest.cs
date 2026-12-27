@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 using Common;
 using Common.Gameplay;
 using Godot;
@@ -14,21 +13,15 @@ using static GameTestFixture;
 public class FrozenLandTest {
   private static readonly Vector2I _here = P(2, 4);
 
-  private static void SetKind(Game game, TileKind kind, params Vector2I[] positions) {
-    foreach (var position in positions) game.Grid.ModifyTile(position, (ref Tile t) => t.Kind = kind);
-  }
-
   private static void Freeze(Game game, params Vector2I[] positions) {
     SetKind(game, TileKind.Water, positions);
-    foreach (var position in positions) game.SetOverlay(position, TileOverlay.Ice);
+    foreach (var position in positions) game.Board.SetOverlay(position, TileOverlay.Ice);
   }
 
   /// <summary>A place that nobody has claimed yet, with a unit of the first player on it that has the whole turn ahead.</summary>
   private static uint Village(Game game, Vector2I at) {
-    var id = game.Cities.RegisterCity(at);
-    game.Grid.ModifyTile(at, (ref Tile t) => t.Kind = TileKind.Village);
-    game.Troops.SpawnTroop(at, 1, 0, TroopType.Warrior);
-    return id;
+    Put(game, at, 1, TroopType.Warrior);
+    return Found(game, at);
   }
 
   /// <summary>All the tiles up to a distance from another one.</summary>
@@ -43,18 +36,12 @@ public class FrozenLandTest {
     game.ChooseCityReward(player, CapitalPos(game, player), 0).ShouldBe(GameActionResult.Ok);
   }
 
-  private static void NextRound(Game game) {
-    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
-    game.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
-  }
-
   [Fact]
   public void TestTheWaterAroundTheirCapitalIsFrozen() {
-    var pieces = BuildPieces();
-    foreach (var water in new[] { P(2, 1), P(2, 2), P(3, 1), P(7, 1) }) pieces.Grid.ModifyTile(water, (ref Tile t) => t.Kind = TileKind.Water);
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree,
-      [new Player(TribeType.Polaris, 1), new Player(TribeType.Kickoo, 2)]);
-    game.Start();
+    var field = Field.WithCapitals();
+    foreach (var water in new[] { P(2, 1), P(2, 2), P(3, 1), P(7, 1) })
+      field.Grid.ModifyTile(water, (ref Tile t) => t.Kind = TileKind.Water);
+    var game = field.Start(TribeType.Polaris, TribeType.Kickoo);
     new[] { P(2, 1), P(2, 2), P(3, 1), P(7, 1), P(1, 2) }.Select(game.GetOverlay)
       .ShouldBe([TileOverlay.Ice, TileOverlay.Ice, TileOverlay.None, TileOverlay.None, TileOverlay.None]);
   }
@@ -68,7 +55,7 @@ public class FrozenLandTest {
     SetKind(game, TileKind.Water, P(1, 2), P(1, 3), P(1, 4));
     SetKind(game, TileKind.Ocean, P(2, 6));
     game.Grid.ModifyTile(P(0, 4), (ref Tile t) => (t.Kind, t.Modifier) = (TileKind.Forest, (int)ForestTileModifier.Animal));
-    game.SetOverlay(P(1, 2), TileOverlay.Ice);
+    game.Board.SetOverlay(P(1, 2), TileOverlay.Ice);
     game.Capture(1, village).Result.ShouldBe(GameActionResult.Ok);
 
     Around(village, 1).ShouldAllBe(at => IsFrozen(game, at));
@@ -140,7 +127,7 @@ public class FrozenLandTest {
     // They learn to fish later than the others, through a hole in the ice.
     var hole = P(2, 1);
     game.Grid.ModifyTile(hole, (ref Tile t) => (t.Kind, t.Modifier) = (TileKind.Water, (int)WaterTileModifier.Fish));
-    game.SetOverlay(hole, TileOverlay.Ice);
+    game.Board.SetOverlay(hole, TileOverlay.Ice);
     game.Build(1, hole, BuildingType.Fishing).Result.ShouldBe(GameActionResult.TechLocked);
     Teach(game, 1, TechIds.RAMMING);
     game.Build(1, hole, BuildingType.Fishing).Result.ShouldBe(GameActionResult.Ok);
@@ -318,7 +305,7 @@ public class FrozenLandTest {
     game.Buildings[BuildingType.WaterTemple]!.IsFor(TribeType.Polaris).ShouldBeFalse();
     Teach(game, 1, TechIds.AQUATISM);
     game.Build(1, lake, BuildingType.IceTemple).Result.ShouldBe(GameActionResult.WrongTile);
-    game.SetOverlay(lake, TileOverlay.Ice);
+    game.Board.SetOverlay(lake, TileOverlay.Ice);
     var people = PeopleOf(game);
     game.Build(1, lake, BuildingType.IceTemple).Result.ShouldBe(GameActionResult.Ok);
     (Construction.TypeAt(game, lake), Construction.IsTemple(game, lake), PeopleOf(game), Construction.TempleLevel(game, lake))
@@ -446,20 +433,17 @@ public class FrozenLandTest {
     game.Troops.SpawnTroop(_here, 1, 0, TroopType.Warrior);
     game.ReachableTiles(1, _here).ShouldNotContain(port);
     // The harbor of a city that they have taken is only a piece of ice to them.
-    game.SetOverlay(port, TileOverlay.Ice);
+    game.Board.SetOverlay(port, TileOverlay.Ice);
     game.MoveTroop(1, _here, port).ShouldBe(GameActionResult.Ok);
     game.Troops[port].Type.ShouldBe(TroopType.Warrior);
   }
 
   [Fact]
-  public async Task TestOnlyTheirCapitalIsFrozenInTheBeginning() {
+  public void TestOnlyTheirCapitalIsFrozenInTheBeginning() {
     foreach (var (tribes, isAlone) in new[] { ((TribeType[])[TribeType.Polaris, TribeType.Oumaji, TribeType.Bardur], false), ([TribeType.Polaris, TribeType.Polaris], true) }) {
       for (var seed = 1; seed <= 4; seed++) {
-        var pieces = BuildPieces();
-        var grid = new Grid(16);
-        var cities = new CityManager(grid);
-        IPlayer[] players = [.. tribes.Select((tribe, i) => new Player(tribe, i + 1))];
-        await new TerrainGeneration(grid, cities, pieces.Tribes, players, seed) { MapType = MapType.Lakes }.GenerateMapAsync();
+        var field = Field.OfMap(MapType.Lakes, 16, seed, tribes);
+        var (grid, cities) = (field.Grid, field.Cities);
         var capitals = cities.Cities.Where(i => grid[i].GetCustomData<CityData>() is { Capital: true } city && tribes[city.Owner - 1] == TribeType.Polaris)
           .Select(grid.IndexToGridPosition).ToList();
         for (var i = 0u; i < 256; i++) {

@@ -33,7 +33,7 @@ public static class Crests {
   /// <summary>Whether there is anything on it. An empty board isn't a crest: then there is a star, as on the flags that everybody had before.</summary>
   private static bool IsBlank(Kit kit) => kit is { Symbol: CrestSymbol.None, Pattern: CrestPattern.Plain };
 
-  private static Color PaintOr(byte paint, Color other) => paint > 0 ? TechCatalog.PaintColor(paint) : other;
+  private static Color PaintOr(byte paint, Color other) => paint > 0 ? Palette.OfPaint(paint) : other;
 
   /// <summary>The carved parts of a crest, from the back to the front, with their paints.</summary>
   /// <param name="kit">Whose.</param>

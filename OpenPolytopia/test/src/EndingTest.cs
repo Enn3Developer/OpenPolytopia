@@ -3,13 +3,13 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Chickensoft.GoDotTest;
 using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
 using Shouldly;
+using static Nodes;
 
 /// <summary>The end of a match: who has won, how it went, what is worth a word, and the medals that come down.</summary>
 public class EndingTest(Node testScene) : TestClass(testScene) {
@@ -19,7 +19,6 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
   private const float SCREEN = 720f;
   private const float STEP = 1f / 60f;
   private const string LONG_NAME = "Somebody_With_A_Very_Long_Name32";
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
 
   // A match that is over ------------------------------------------------------------------------------------------------
 
@@ -55,11 +54,9 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
     finally { hud.QueueFree(); }
   }
 
-  private static T Of<T>(GameHud hud, string field) => (T)typeof(GameHud).GetField(field, ANY)!.GetValue(hud)!;
-  private static IEnumerable<T> All<T>(Node root) where T : Node => root.GetChildren().SelectMany(child => (child is T found ? [found] : Enumerable.Empty<T>()).Concat(All<T>(child)));
-  private static Button Press(GameHud hud, string text) => All<Button>(hud).Single(button => button.Text == text);
-  private static string Title(GameHud hud) => Of<Label>(hud, "_gameOverTitle").Text;
-  private static string Words(GameHud hud) => Of<Label>(hud, "_gameOverSubtitle").Text;
+  private static Button ButtonOf(GameHud hud, string text) => All<Button>(hud).Single(button => button.Text == text);
+  private static string Title(GameHud hud) => hud.Ending.Title.Text;
+  private static string Words(GameHud hud) => hud.Ending.Subtitle.Text;
 
   // The window ----------------------------------------------------------------------------------------------------------
 
@@ -73,14 +70,14 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
         hud.ShowEnding(ending);
         hud.ShowGameOver(Read(Match(players, change: match => match.Players.ForEach(player => player.Name = LONG_NAME))));
 
-        var window = All<PanelContainer>(Of<Control>(hud, "_gameOverOverlay")).Single(panel => panel.ThemeTypeVariation == "Modal");
+        var window = All<PanelContainer>(hud.Ending).Single(panel => panel.ThemeTypeVariation == "Modal");
         var size = window.GetCombinedMinimumSize();
         // The head of the winner sticks out above it.
         (size.Y + 86f).ShouldBeLessThanOrEqualTo(SCREEN, $"With {players} players");
         widths.Add(size.X);
-        Of<VBoxContainer>(hud, "_gameOverLeaderboard").GetChildCount().ShouldBe(players);
+        hud.Ending.Standings.GetChildCount().ShouldBe(players);
         // Nobody has to wait for anything.
-        foreach (var text in (string[])["Rematch", "Watch Replay", "Back to Lobby"]) (Press(hud, text).IsVisibleInTree(), Press(hud, text).Disabled).ShouldBe((true, false), text);
+        foreach (var text in (string[])["Rematch", "Watch Replay", "Back to Lobby"]) (ButtonOf(hud, text).IsVisibleInTree(), ButtonOf(hud, text).Disabled).ShouldBe((true, false), text);
       });
     }
     widths.ShouldHaveSingleItem().ShouldBeLessThan(1280f - (2f * MedalColumn.WIDTH), "There is room for the medals next to it");
@@ -89,9 +86,9 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
   /// <summary>Whoever is watching the confetti doesn't care any more about who has learned to fish.</summary>
   [Test]
   public void TestOldNewsAreForgottenAtTheEnd() => WithHud(hud => {
-    foreach (var news in (string[])["Bob researched Fishing", "Bob researched Sailing", "Clara captured Verona!", "Bob has been eliminated!"]) hud.ShowToast(news);
+    foreach (var news in (string[])["Bob learned Fishing", "Bob learned Sailing", "Clara captured Verona!", "Bob is out of the match"]) hud.ShowToast(news);
     hud.ClearTheView();
-    Of<Queue<(string Message, Color Accent)>>(hud, "_toastQueue").Select(toast => toast.Message).ShouldBe(["Bob has been eliminated!"]);
+    hud.Toasts.Waiting.ShouldBe(["Bob is out of the match"]);
   });
 
   [Test]
@@ -112,21 +109,36 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
     // Teams win and lose together.
     void InTeams(GameStatePacket packet) => packet.Players.ForEach(player => player.TeamId = (byte)(1 + (player.PlayerId % 2)));
     Show(3, InTeams);
-    (Title(hud), Words(hud)).ShouldBe(("Victory", "Your team conquered the square."));
+    (Title(hud), Words(hud)).ShouldBe(("Victory", "Your team took the match."));
     Show(4, InTeams);
     Words(hud).ShouldBe("Team 1 wins the match.");
 
     // Around a computer everybody is looking, and it isn't about who sits there.
     hud.IsShared = true;
     Show(FRIEND);
-    (Title(hud), Words(hud)).ShouldBe(("Dario wins", "After 20 turns."));
+    (Title(hud), Words(hud)).ShouldBe(("Dario wins", "Over in 20 turns."));
+  });
+
+  /// <summary>As long as the results are there nobody plays on, and every button does what it says.</summary>
+  [Test]
+  public void TestWhatOneCanDoAtTheEnd() => WithHud(hud => {
+    var pressed = new List<string>();
+    hud.OnRematchPressed += () => pressed.Add("Rematch");
+    hud.OnWatchReplayPressed += () => pressed.Add("Watch Replay");
+    hud.OnBackToLobbyPressed += () => pressed.Add("Back to Lobby");
+    hud.IsModalOpen.ShouldBeFalse();
+    hud.ShowGameOver(Read(Match(4)));
+    hud.IsModalOpen.ShouldBeTrue();
+    string[] buttons = ["Rematch", "Watch Replay", "Back to Lobby"];
+    foreach (var text in buttons) Press(ButtonOf(hud, text));
+    pressed.ShouldBe(buttons);
   });
 
   [Test]
   public void TestWhoWatchesHasNoRematch() => WithHud(hud => {
     hud.ShowGameOver(Read(Match(4, 3, packet => packet.IsSpectator = true)));
     Title(hud).ShouldBe("Bot 3 wins");
-    (Press(hud, "Rematch").Visible, Press(hud, "Watch Replay").Visible).ShouldBe((false, true));
+    (ButtonOf(hud, "Rematch").Visible, ButtonOf(hud, "Watch Replay").Visible).ShouldBe((false, true));
   });
 
   [Test]
@@ -134,12 +146,12 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
     var state = Read(Match(4));
     hud.IsToday = true;
     hud.ShowGameOver(state);
-    Press(hud, "Rematch").Visible.ShouldBeFalse("Even before the place is known");
-    hud.ShowDailyResult(new DailyPacket { GameId = MATCH, MyPlace = 3, HowMany = 12, Streak = 4 });
+    ButtonOf(hud, "Rematch").Visible.ShouldBeFalse("Even before the place is known");
+    hud.Ending.Tell(new DailyPacket { GameId = MATCH, MyPlace = 3, HowMany = 12, Streak = 4 }, isAlone: false);
     Words(hud).ShouldBe("3rd of 12 in today's match, 4 days in a row.");
     // The server can say again how things are.
     hud.ShowGameOver(state);
-    (Words(hud), Press(hud, "Rematch").Visible).ShouldBe(("3rd of 12 in today's match, 4 days in a row.", false));
+    (Words(hud), ButtonOf(hud, "Rematch").Visible).ShouldBe(("3rd of 12 in today's match, 4 days in a row.", false));
   });
 
   [Test]
@@ -152,17 +164,17 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
         ending.Versus = [new HeadToHead { AccountId = 100 + FRIEND, Won = won, Lost = lost }];
         hud.ShowEnding(ending);
         hud.ShowGameOver(Read(Match(players, change: packet => packet.Players[1].IsBot = isBot)));
-        var label = Of<Label>(hud, "_versusLabel");
+        var label = hud.Ending.Versus;
         label.Visible.ShouldBe(label.Text.Length > 0);
         words = label.Text;
       });
       return words;
     }
-    Tell(3, 5).ShouldBe("That makes 5 to 3 for Dario.");
-    Tell(2, 1).ShouldBe("That makes 2 to 1 for you.");
-    Tell(4, 4).ShouldBe("That makes 4 all.");
-    Tell(2, 1, isShared: true).ShouldBe("That makes 2 to 1 for Clara.");
-    Tell(2, 1, players: 4).ShouldBe("That makes 2 to 1 for you, against Dario.");
+    Tell(3, 5).ShouldBe("It's 5 to 3 for Dario.");
+    Tell(2, 1).ShouldBe("It's 2 to 1 for you.");
+    Tell(4, 4).ShouldBe("Even at 4 wins each.");
+    Tell(2, 1, isShared: true).ShouldBe("It's 2 to 1 for Clara.");
+    Tell(2, 1, players: 4).ShouldBe("It's 2 to 1 for you, against Dario.");
     Tell(0, 0).ShouldBe("");
     Tell(3, 5, isBot: true).ShouldBe("", "Bots don't count");
   }
@@ -170,26 +182,22 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
   /// <summary>Matches last longer than evenings: whoever has closed the game in the meantime still gets the same people around the table.</summary>
   [Test]
   public void TestARematchIsWithTheSamePeople() {
-    var known = typeof(NetworkNode).GetProperty(nameof(NetworkNode.LastTable))!;
-    var before = NetworkNode.LastTable;
-    try {
-      known.SetValue(null, null);
-      NetworkNode.RememberTable(Read(Match(4, change: packet => packet.Players[2].BotDifficulty = 3)));
-      var table = NetworkNode.LastTable.ShouldNotBeNull();
-      (table.Id, table.WorldSize, table.MaxPlayers, table.GameMode, table.Teams).ShouldBe((MATCH, 11u, 4u, 1u, (byte)0));
-      table.Players.Select(player => (player.PlayerId, player.Name, player.IsBot)).ShouldBe([(101u, "Clara", false), (102u, "Dario", false), (103u, "Bot 3", true), (104u, "Bot 4", true)]);
-      table.Players[2].BotDifficulty.ShouldBe((byte)3);
-      // Whoever has been there since the beginning knows better.
-      table.MapType = 5;
-      NetworkNode.RememberTable(Read(Match(3)));
-      NetworkNode.LastTable.ShouldBeSameAs(table);
-    }
-    finally { known.SetValue(null, before); }
+    var session = new Session();
+    session.RememberTable(Read(Match(4, change: packet => (packet.Players[2].BotDifficulty, packet.House) = (3, HouseRules.RollForIt))));
+    var table = session.LastTable.ShouldNotBeNull();
+    (table.Id, table.WorldSize, table.MaxPlayers, table.GameMode, table.Teams).ShouldBe((MATCH, 11u, 4u, 1u, (byte)0));
+    table.Players.Select(player => (player.PlayerId, player.Name, player.IsBot)).ShouldBe([(101u, "Clara", false), (102u, "Dario", false), (103u, "Bot 3", true), (104u, "Bot 4", true)]);
+    table.Players[2].BotDifficulty.ShouldBe((byte)3);
+    table.House.ShouldBe(HouseRules.RollForIt, "They have agreed on that, too");
+    // Whoever has been there since the beginning knows better.
+    table.MapType = 5;
+    session.RememberTable(Read(Match(3)));
+    session.LastTable.ShouldBeSameAs(table);
   }
 
   [Test]
   public void TestTheStoryCanComeAfterTheWindow() => WithHud(hud => {
-    bool IsTold() => (Of<Control>(hud, "_strip").Visible, Of<Control>(hud, "_awards").Visible) == (true, true);
+    bool IsTold() => (hud.Ending.Strip.Visible, hud.Ending.Prizes.Visible) == (true, true);
     hud.ShowGameOver(Read(Match(3)));
     IsTold().ShouldBeFalse("There is nothing to tell yet");
     var other = Ending(3);
@@ -204,8 +212,8 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
   public void TestAMatchWithoutARecordingStillEnds() => WithHud(hud => {
     hud.ShowEnding(new EndingPacket { GameId = MATCH });
     hud.ShowGameOver(Read(Match(3)));
-    Of<Control>(hud, "_strip").Visible.ShouldBeFalse();
-    Of<VBoxContainer>(hud, "_gameOverLeaderboard").GetChildCount().ShouldBe(3);
+    hud.Ending.Strip.Visible.ShouldBeFalse();
+    hud.Ending.Standings.GetChildCount().ShouldBe(3);
   });
 
   // How it went ---------------------------------------------------------------------------------------------------------
@@ -229,7 +237,7 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
           foreach (var head in heads) paper.Encloses(new Rect2(head.Position, head.Size)).ShouldBeTrue($"{players} players, {i} tenths of the match, {head.Position}");
         }
         var end = strip._GetTooltip(new Vector2(strip.Size.X, 90f)).Split('\n');
-        end[0].ShouldBe("At the end");
+        end[0].ShouldBe("End of match");
         end.Length.ShouldBeLessThanOrEqualTo(9, "Nobody reads a list of sixteen");
         end.ShouldContain(line => line.EndsWith("Clara: 220", StringComparison.Ordinal));
         strip._GetTooltip(new Vector2(15f, 90f)).ShouldStartWith("Turn 1\n1. ");
@@ -261,18 +269,18 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
     }
     Award? About(string title, Action<MatchTale> change) => Find(change).Find(award => award.Title == title);
 
-    var fiercest = About("The fiercest", tale => (tale.Players[0].Kills, tale.Players[1].Kills) = (14, 3)).ShouldNotBeNull();
-    (fiercest.Who, fiercest.Why, fiercest.Player).ShouldBe(("Clara", "14 units taken down", ME));
-    About("The fiercest", tale => (tale.Players[0].Kills, tale.Players[1].Kills) = (14, 14)).ShouldBeNull("There are two of them");
-    About("The fiercest", tale => tale.Players[0].Kills = 2).ShouldBeNull("That isn't much");
+    var fiercest = About("Piece Collector", tale => (tale.Players[0].Kills, tale.Players[1].Kills) = (14, 3)).ShouldNotBeNull();
+    (fiercest.Who, fiercest.Why, fiercest.Player).ShouldBe(("Clara", "sent 14 units home", ME));
+    About("Piece Collector", tale => (tale.Players[0].Kills, tale.Players[1].Kills) = (14, 14)).ShouldBeNull("There are two of them");
+    About("Piece Collector", tale => tale.Players[0].Kills = 2).ShouldBeNull("That isn't much");
 
-    About("Never found the sea", tale => tale.Players[2].Sailed = false).ShouldNotBeNull().Who.ShouldBe("Bot 3");
-    About("Never found the sea", tale => tale.Players.ForEach(player => player.Sailed = false)).ShouldBeNull("Maybe there was none");
+    About("Dry Boots", tale => tale.Players[2].Sailed = false).ShouldNotBeNull().Who.ShouldBe("Bot 3");
+    About("Dry Boots", tale => tale.Players.ForEach(player => player.Sailed = false)).ShouldBeNull("Maybe there was none");
 
-    About("From last to first", _ => { }).ShouldBeNull();
-    About("From last to first", tale => tale.Players[1].Scores[6] = 1).ShouldNotBeNull().Why.ShouldBe("last on turn 7");
-    About("First blood", tale => (tale.FirstBlood, tale.FirstBloodTurn) = (3, 5)).ShouldNotBeNull().Who.ShouldBe("Bot 3");
-    About("First blood", tale => (tale.FirstBlood, tale.FirstBloodTurn, tale.IsWhole) = (3, 5, false)).ShouldBeNull("There could have been somebody before");
+    About("Just Warming Up", _ => { }).ShouldBeNull();
+    About("Just Warming Up", tale => tale.Players[1].Scores[6] = 1).ShouldNotBeNull().Why.ShouldBe("last on turn 7");
+    About("Started It", tale => (tale.FirstBlood, tale.FirstBloodTurn) = (3, 5)).ShouldNotBeNull().Who.ShouldBe("Bot 3");
+    About("Started It", tale => (tale.FirstBlood, tale.FirstBloodTurn, tale.IsWhole) = (3, 5, false)).ShouldBeNull("There could have been somebody before");
   }
 
   [Test]
@@ -372,7 +380,7 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestTheRarestMedalsAreNeverLeftOut() => WithHud(hud => {
     List<HungMedal> New(params (Medal Medal, uint Player)[] medals) =>
-      (List<HungMedal>)typeof(GameHud).GetMethod("NewMedals", ANY)!.Invoke(hud, [Ending(4, [.. medals.Select(medal => new MedalEntry { Medal = medal.Medal, AccountId = 100 + medal.Player, GameId = MATCH })]), Read(Match(4))])!;
+      hud.Ending.NewMedals(Ending(4, [.. medals.Select(medal => new MedalEntry { Medal = medal.Medal, AccountId = 100 + medal.Player, GameId = MATCH })]), Read(Match(4)));
 
     New((Medal.Quack, ME), (Medal.OutOfTheBox, ME)).Select(medal => (medal.Sheet.Medal, medal.Whose, medal.Note)).ShouldBe([(Medal.OutOfTheBox, "", ""), (Medal.Quack, "", "")]);
     var many = New([.. Enum.GetValues<Medal>().Take(8).Select(medal => (medal, ME))]);
@@ -385,7 +393,7 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestMedalsBelongToTheirMatch() => WithHud(hud => {
-    int Columns() => Of<List<MedalColumn>>(hud, "_medalColumns").Count;
+    int Columns() => hud.Ending.Medals.Count;
     hud.ShowEnding(Ending(3, new MedalEntry { Medal = Medal.OutOfTheBox, AccountId = 100 + ME }, new MedalEntry { Medal = Medal.Quack, AccountId = 100 + ME }));
     var state = Read(Match(3));
     hud.ShowGameOver(state);
