@@ -55,6 +55,8 @@ public partial class GameServer : IDisposable {
   public TimeSpan BotPause { get; init; } = TimeSpan.FromMilliseconds(650);
   /// <summary>How often somebody goes around and looks after the tables, see <see cref="LookAroundAsync"/>.</summary>
   public TimeSpan RoundInterval { get; init; } = TimeSpan.FromSeconds(1);
+  /// <inheritdoc cref="ServerStore.PasswordRounds"/>
+  internal int PasswordRounds { init => _store.PasswordRounds = value; }
   /// <summary>Who thinks for the bots. Tests put somebody else in here.</summary>
   internal Brain Brain { get; init; } = BotBrain.ExecuteNextStep;
 
@@ -793,7 +795,7 @@ public partial class GameServer : IDisposable {
   /// What nobody asks for, and has to be done all the same: matches begin, tables that everybody has left go away, bots that have fallen
   /// asleep wake up, and clocks ring. Whatever goes wrong at one table is no reason to leave out the others.
   /// </summary>
-  private async Task LookAroundAsync() {
+  internal async Task LookAroundAsync() {
     foreach (var table in await StartingTablesAsync()) await TryAsync("Beginning a match", () => BeginMatchAsync(table));
     List<ulong> late = [];
     await TryAsync("Looking after the tables", () => WithStateAsync("the round of the tables", () => {
@@ -936,22 +938,16 @@ public partial class GameServer : IDisposable {
     var clock = session.Clock!;
     var playerId = session.Game.CurrentPlayer;
     var (cities, units) = ClockBonus(session, playerId);
-    var eliminated = (kick ? clock.Kick(at) : clock.Skip(cities, units, at)) == TurnClockDecision.Eliminated;
-    var result = eliminated ? session.Game.Resign(playerId) : session.Game.EndTurn(playerId);
+    if (kick) clock.Kick(at);
+    var isOut = kick || clock.Skip(cities, units, at);
+    var result = isOut ? session.Game.Resign(playerId) : session.Game.EndTurn(playerId);
     if (result.Result != GameActionResult.Ok) throw new InvalidOperationException("Clock and game disagree on the current turn");
-    if (eliminated) BroadcastGameUpdate(session, (_, update) => new PlayerEliminatedPacket {
+    if (isOut) BroadcastGameUpdate(session, (_, update) => new PlayerEliminatedPacket {
       GameId = session.Id, PlayerId = (uint)playerId, Update = update
     });
-    if (session.Game.Over) EndGame(session);
-    else {
-      clock.Begin(session.Game.CurrentPlayer, at);
-      BroadcastGameUpdate(session, (_, update) => new TurnStartedPacket {
-        GameId = session.Id, Turn = session.Game.Turn, PlayerId = (uint)session.Game.CurrentPlayer, Update = update
-      });
-      NotifySpectatorsOnTurnAdvance(session);
-      SendClock(session, ClockRecipients(session));
-      ScheduleBotTurnIfNeeded(session);
-    }
+    if (!session.Game.Over) clock.Begin(session.Game.CurrentPlayer, at);
+    TellWhoIsNext(session);
+    if (!session.Game.Over) SendClock(session, ClockRecipients(session));
   }
 
   private void SynchronizeClock(GameSession session, DateTimeOffset now) {

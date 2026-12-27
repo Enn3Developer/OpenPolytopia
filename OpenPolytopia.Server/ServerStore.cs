@@ -62,7 +62,11 @@ public sealed record StateChanges {
 public sealed partial class ServerStore : IDisposable {
   public const int SCHEMA_VERSION = 8;
   private static readonly JsonSerializerOptions _jsonOptions = new() { IncludeFields = true };
-  public const int PBKDF2_ITERATIONS = 600_000;
+  /// <summary>
+  /// How often a new password is stirred, so that nobody can try out many of them. Every account remembers its own number. Tests have
+  /// better things to do.
+  /// </summary>
+  internal int PasswordRounds { get; set; } = 600_000;
   private const int SALT_SIZE = 16;
   private const int HASH_SIZE = 32;
   private const int TOKEN_SIZE = 32;
@@ -107,14 +111,14 @@ public sealed partial class ServerStore : IDisposable {
   public AuthResult Register(string username, string password) {
     var normalized = NormalizeUsername(username);
     ValidatePassword(password);
-    var salt = RandomNumberGenerator.GetBytes(SALT_SIZE);
-    var hash = DeriveKey(password, salt);
+    var (salt, rounds) = (RandomNumberGenerator.GetBytes(SALT_SIZE), PasswordRounds);
+    var hash = DeriveKey(password, salt, rounds);
     return WithTransaction(tx => {
       if (FindAccountByUsername(tx, normalized) is not null)
         throw new ArgumentException($"an account named '{normalized}' already exists", nameof(username));
       var id = (uint)(long)Scalar(
         "INSERT INTO accounts (username, display_name, salt, hash, iterations) VALUES ($u, $d, $s, $h, $i) RETURNING id;",
-        tx, ("$u", normalized), ("$d", username), ("$s", salt), ("$h", hash), ("$i", PBKDF2_ITERATIONS))!;
+        tx, ("$u", normalized), ("$d", username), ("$s", salt), ("$h", hash), ("$i", rounds))!;
       var account = new Account { Id = id, Username = normalized, DisplayName = username };
       return new AuthResult(account, CreateSession(tx, account.Id));
     });
@@ -124,13 +128,12 @@ public sealed partial class ServerStore : IDisposable {
     ArgumentNullException.ThrowIfNull(username);
     ArgumentNullException.ThrowIfNull(password);
     if (!AccountRules.IsUsername(username) || !AccountRules.IsPassword(password)) {
-      DeriveKey(password.Length == 0 ? "\0" : password, _dummySalt);
+      DeriveKey(password.Length == 0 ? "\0" : password, _dummySalt, PasswordRounds);
       return null;
     }
     var normalized = username.ToLowerInvariant();
     var record = WithTransaction(tx => FindAccountByUsername(tx, normalized));
-    var hash = Rfc2898DeriveBytes.Pbkdf2(password, record?.Salt ?? _dummySalt,
-      record?.Iterations ?? PBKDF2_ITERATIONS, HashAlgorithmName.SHA256, HASH_SIZE);
+    var hash = DeriveKey(password, record?.Salt ?? _dummySalt, record?.Iterations ?? PasswordRounds);
     if (record is null || !CryptographicOperations.FixedTimeEquals(hash, record.Hash)) return null;
     return WithTransaction(tx => {
       var current = FindAccountByUsername(tx, normalized);
@@ -147,7 +150,7 @@ public sealed partial class ServerStore : IDisposable {
     if (!AccountRules.IsUsername(username)) return null;
     var known = WithTransaction(tx => FindAccountByUsername(tx, username.ToLowerInvariant()));
     return known == null ? Register(username, password).Account
-      : CryptographicOperations.FixedTimeEquals(DeriveKey(password, known.Salt), known.Hash) ? known.Account : null;
+      : CryptographicOperations.FixedTimeEquals(DeriveKey(password, known.Salt, known.Iterations), known.Hash) ? known.Account : null;
   }
 
   public Account? Resume(string token) {
@@ -821,8 +824,8 @@ public sealed partial class ServerStore : IDisposable {
     if (!AccountRules.IsPassword(password))
       throw new ArgumentException($"a password must be {AccountRules.MIN_PASSWORD_LENGTH} to {AccountRules.MAX_PASSWORD_LENGTH} characters long", nameof(password));
   }
-  private static byte[] DeriveKey(string password, byte[] salt) =>
-    Rfc2898DeriveBytes.Pbkdf2(password, salt, PBKDF2_ITERATIONS, HashAlgorithmName.SHA256, HASH_SIZE);
+  private static byte[] DeriveKey(string password, byte[] salt, int rounds) =>
+    Rfc2898DeriveBytes.Pbkdf2(password, salt, rounds, HashAlgorithmName.SHA256, HASH_SIZE);
   private static bool TryHashToken(string? token, out byte[] tokenHash) {
     tokenHash = [];
     if (token is null) return false;

@@ -1,4 +1,4 @@
-# cspell:words codesign xvfb xclip
+# cspell:words argb awalsh codesign pkgs xvfb xclip
 name: Exported Game
 
 # What the players download is not what the developers run: it has the assets in a package, and the libraries of one system.
@@ -50,7 +50,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.*.props', 'global.json') }}
           restore-keys: nuget-${{ runner.os }}-
 
       - name: Restore Dependencies

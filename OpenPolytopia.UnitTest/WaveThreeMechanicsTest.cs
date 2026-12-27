@@ -9,48 +9,14 @@ using Shouldly;
 using static GameTestFixture;
 
 public class WaveThreeMechanicsTest {
-  private static void NextRound(Game game) {
-    game.EndTurn(1);
-    game.EndTurn(2);
-  }
-
   private static Game NewTeamGame(GameSettings? settings = null) {
-    var p = BuildPieces(4);
     IReadOnlyList<Player> players = [
       new(TribeType.Imperius, 1, TeamId: 1),
       new(TribeType.Imperius, 2, TeamId: 1),
       new(TribeType.Imperius, 3, TeamId: 2),
       new(TribeType.Imperius, 4, TeamId: 2),
     ];
-    var game = new Game(p.Grid, p.Cities, p.Troops, p.Tribes, p.Buildings, p.TechTree, players, settings);
-    game.Start();
-    return game;
-  }
-
-  private static Game RestoreFromSnapshot(GameSnapshot snapshot) {
-    var troops = new TroopManager(snapshot.GridSize);
-    var tribes = new TribeManager();
-    var buildings = new BuildingManager();
-    troops.RegisterTroops(EmbeddedResources.LoadTroops().ShouldNotBeNull());
-    tribes.RegisterTribes(EmbeddedResources.LoadTribes().ShouldNotBeNull());
-    buildings.RegisterBuildings(EmbeddedResources.LoadBuildings().ShouldNotBeNull());
-    var techTree = TechTreeDefinition.FromSerializedData(EmbeddedResources.LoadTechTree().ShouldNotBeNull());
-    return Game.Restore(snapshot, troops, tribes, buildings, techTree);
-  }
-
-  private static uint RegisterOwnedCity(Game game, Vector2I pos, int ownerId, int level) {
-    var cityId = game.Cities.RegisterCity(pos);
-    game.Grid.ModifyTile(pos, (ref Tile t) => {
-      t.Kind = TileKind.Village;
-      t.Modifier = (int)VillageTileModifier.City;
-      t.Owner = ownerId;
-      t.City = (int)cityId;
-    });
-    game.Cities.ModifyCity(cityId, (ref CityData c) => {
-      c.Owner = ownerId;
-      c.Level = level;
-    });
-    return cityId;
+    return Field.WithCapitals(4).Start(players, settings);
   }
 
   [Fact]
@@ -176,8 +142,8 @@ public class WaveThreeMechanicsTest {
     game.AreAllies(1, 2).ShouldBeTrue();
     game.AreAllies(2, 1).ShouldBeTrue();
 
-    RegisterOwnedCity(game, P(4, 6), ownerId: 1, level: 1);
-    RegisterOwnedCity(game, P(6, 5), ownerId: 2, level: 1);
+    Found(game, P(4, 6), owner: 1, level: 1);
+    Found(game, P(6, 5), owner: 2, level: 1);
     game.Troops.SpawnTroop(P(3, 4), 1, 0, TroopType.Warrior);
     game.Troops.SpawnTroop(P(4, 4), 2, 0, TroopType.Warrior);
     game.Troops.SpawnTroop(P(4, 6), 2, 0, TroopType.Warrior);
@@ -244,7 +210,7 @@ public class WaveThreeMechanicsTest {
       t.Attacked = true;
     });
 
-    RegisterOwnedCity(game, P(6, 5), ownerId: 2, level: 1);
+    Found(game, P(6, 5), owner: 2, level: 1);
     game.Troops.SpawnTroop(P(3, 4), 1, 0, TroopType.Warrior);
     game.Troops.SpawnTroop(P(4, 4), 2, 0, TroopType.Warrior);
 
@@ -413,10 +379,10 @@ public class WaveThreeMechanicsTest {
     checkGame.Attack(1, P(3, 3), P(3, 4)).Result.ShouldBe(GameActionResult.NoTarget);
     checkGame.Attack(1, P(2, 1), CapitalPos(checkGame, 1)).Result.ShouldBe(GameActionResult.NotEnemy);
 
-    RegisterOwnedCity(checkGame, P(3, 4), ownerId: 0, level: 0);
+    Found(checkGame, P(3, 4));
     checkGame.Attack(1, P(3, 3), P(3, 4)).Result.ShouldBe(GameActionResult.NotEnemy);
 
-    RegisterOwnedCity(checkGame, P(4, 3), ownerId: 2, level: 2);
+    Found(checkGame, P(4, 3), owner: 2, level: 2);
     checkGame.PerformDiplomacyAction(1, 2, DiplomacyAction.OfferPeace).ShouldBe(GameActionResult.Ok);
     checkGame.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
     checkGame.PerformDiplomacyAction(2, 1, DiplomacyAction.AcceptPeace).ShouldBe(GameActionResult.Ok);
@@ -597,7 +563,6 @@ public class WaveThreeMechanicsTest {
 
   [Fact]
   public void TestNoFogSettingAndDiplomacyTeamPersistenceRoundtrip() {
-    var pieces = BuildPieces(4);
     IReadOnlyList<Player> players = [
       new(TribeType.Imperius, 1, TeamId: 1),
       new(TribeType.Imperius, 2, TeamId: 1),
@@ -615,8 +580,7 @@ public class WaveThreeMechanicsTest {
       SpectatorDelay = true,
     };
 
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree,
-      players, settings);
+    var game = Field.WithCapitals(4).Seat(players, settings);
     var startStars = game.Players.Select(p => p.Stars).ToArray();
     game.Start();
 
@@ -649,7 +613,7 @@ public class WaveThreeMechanicsTest {
     game.PerformDiplomacyAction(1, 4, DiplomacyAction.BreakPeace).ShouldBe(GameActionResult.Ok);
 
     var snapshot = game.ToSnapshot();
-    var restored = RestoreFromSnapshot(snapshot);
+    var restored = Field.Reopen(snapshot);
     var rs = restored.Settings;
     (rs.Mode, rs.MapType, rs.GloryScoreTarget, rs.MapSeed, rs.TribeDraftMode, rs.FogEnabled, rs.AllowSpectators,
       rs.SpectatorDelay).ShouldBe((GameMode.Glory, MapType.Archipelago, 1234, 98765, (byte)2, false, false, true));
@@ -699,7 +663,7 @@ public class WaveThreeMechanicsTest {
       AttackLocks = null,
     };
 
-    var legacyRestored = RestoreFromSnapshot(legacySnapshot);
+    var legacyRestored = Field.Reopen(legacySnapshot);
     legacyRestored.Settings.FogEnabled.ShouldBeTrue();
     legacyRestored.Settings.AllowSpectators.ShouldBeTrue();
     legacyRestored.GetDiplomacyState(1, 3).ShouldBe(DiplomacyState.Neutral);

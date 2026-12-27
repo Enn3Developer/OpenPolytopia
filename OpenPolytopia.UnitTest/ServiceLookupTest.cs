@@ -79,6 +79,22 @@ public class ServiceLookupTest {
     (await QuicklyAsync(Lookup([near], [], patience: 9000))).ShouldBe(new ServiceLookup.Place("first.example.com", 7002));
   }
 
+  /// <summary>
+  /// A name that has been written before isn't written again: there it only says where. And whoever says that it's farther on has made it
+  /// up.
+  /// </summary>
+  [Fact]
+  public async Task TestNamesPointToWhereTheyWereWrittenBefore() {
+    static byte[] Point(byte[] question) {
+      var domain = (byte)(12 + "_openpolytopia._tcp.play.".Length);
+      return [question[0], question[1], 0x81, 0x80, .. Numbers(1, 2, 0, 0), .. question[12..],
+        .. Record(33, [.. Numbers(0, 1, 7005), 0xFF, 0xFF]),
+        .. Record(33, [.. Numbers(10, 1, 7006), 5, .. "first"u8, 0xC0, domain])];
+    }
+    using var near = new NameServer(Point);
+    (await QuicklyAsync(Lookup([near], [], patience: 9000))).ShouldBe(new ServiceLookup.Place("first.example.com", 7006));
+  }
+
   /// <summary>Some boxes at home say that there is nothing about everything that they have never heard of.</summary>
   [Fact]
   public async Task TestWhoeverHasNotLookedDoesNotCount() {

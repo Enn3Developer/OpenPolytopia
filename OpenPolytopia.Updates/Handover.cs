@@ -449,11 +449,11 @@ public sealed class Handover {
       return !Watch(running, errand.Patience) && GiveUp(journal, Trouble.DoesNotStart, running);
     }
     if (journal.Phase == Phase.GoingBack) {
-      WaitForTurn(errand.Sender);
+      WaitForTurn(errand.Sender, errand.Patience);
       return GiveUp(journal, Trouble.Unknown);
     }
     // Whoever is still playing has a game already.
-    if (!WaitForTurn(errand.Sender) || !WaitUntilFree()) return !IsPlayed(_glance);
+    if (!WaitForTurn(errand.Sender, errand.Patience) || !WaitUntilFree()) return !IsPlayed(_glance);
     if (journal.Phase == Phase.Ready && !IsIntact(journal) || _installer.Swap(journal, WaitUntilFree) is not { } swapped) return !IsPlayed(_glance);
     _workshop.AskForScreen();
     // Now it's up to the new version.
@@ -473,14 +473,19 @@ public sealed class Handover {
   }
 
   /// <summary>Whoever has sent us has it until they are gone. They have already said goodbye: if they hang on their way out they get a hand.</summary>
-  private bool WaitForTurn(int sender = 0) {
+  /// <param name="sender">Who has sent us; 0 if nobody has.</param>
+  /// <param name="patience">
+  /// How many seconds they have at most: whoever has less patience for the new version has no more for the old one.
+  /// </param>
+  private bool WaitForTurn(int sender = 0, int patience = Errand.USUAL_PATIENCE) {
+    var goodbye = TimeSpan.FromSeconds(Math.Min(_goodbye.TotalSeconds, patience));
     bool IsOurs() => (_turn ??= _workshop.TakeTurn()) != null;
-    if (Moments(_goodbye).Any(_ => IsOurs())) return true;
+    if (Moments(goodbye).Any(_ => IsOurs())) return true;
     using (var hung = FindProcess(sender)) if (hung != null) {
       _log("The old version doesn't find the way out");
       Kill(hung);
     }
-    if (Moments(_goodbye).Any(_ => IsOurs())) return true;
+    if (Moments(goodbye).Any(_ => IsOurs())) return true;
     _log("Somebody doesn't want to leave");
     return false;
   }

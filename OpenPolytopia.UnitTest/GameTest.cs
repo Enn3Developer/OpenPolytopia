@@ -7,11 +7,6 @@ using Shouldly;
 using static GameTestFixture;
 
 public class GameTest {
-  private static void NextRound(Game game) {
-    game.EndTurn(1);
-    game.EndTurn(2);
-  }
-
   [Fact]
   public void TestEverybodyStartsWithAWarriorAndTheStarsOfTheTribe() {
     var game = NewGame(2);
@@ -233,7 +228,6 @@ public class GameTest {
     ((int)TribeType.Luxidoor).ShouldBe(15);
     Enum.GetValues<TribeType>().Length.ShouldBe(16);
 
-    var pieces = BuildPieces(3);
     var customTribes = new TribeManager();
     var spawn = new SpawnRate { FruitRate = 0, CropRate = 0, AnimalRate = 0, FishRate = 0, MineralRate = 0 };
     var terrain = new TerrainRate { ForestRate = 0, MountainRate = 0, WaterRate = 0 };
@@ -252,7 +246,8 @@ public class GameTest {
       new(TribeType.Quetzali, 3),
     ];
 
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, customTribes, pieces.Buildings, pieces.TechTree, players);
+    var field = Field.WithCapitals(3);
+    var game = new Game(field.Grid, field.Cities, field.Troops, customTribes, Field.Data.Buildings, Field.Data.TechTreeDefinition, players);
     game.Start();
 
     game.Troops[CapitalPos(game, 1)].Type.ShouldBe(TroopType.Rider);

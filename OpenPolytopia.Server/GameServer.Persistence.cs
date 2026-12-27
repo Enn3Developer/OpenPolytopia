@@ -38,6 +38,7 @@ public partial class GameServer {
   private readonly Room _room = new();
   /// <summary>One thing at a time at every table.</summary>
   private readonly ConcurrentDictionary<ulong, SemaphoreSlim> _tables = new();
+  internal int TablesInUse => _tables.Count;
   /// <summary>
   /// Where people look things up that don't change any match: one after the other, but nobody at a table has to wait for them. No match has this
   /// number.

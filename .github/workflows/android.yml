@@ -1,4 +1,4 @@
-# cspell:words aapt apksigner libgodot temurin
+# cspell:words aapt apksigner launchable libgodot temurin
 name: Android CI
 
 on:
@@ -52,7 +52,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'global.json') }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.*.props', 'global.json') }}
           restore-keys: nuget-${{ runner.os }}-
 
       - name: Restore Dependencies

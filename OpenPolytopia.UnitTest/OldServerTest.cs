@@ -5,8 +5,6 @@ using System.Reflection;
 using System.Text.Json.Nodes;
 using Common;
 using Common.Gameplay;
-using Common.Network.Packets;
-using Server;
 using Shouldly;
 
 /// <summary>
@@ -46,7 +44,7 @@ public class OldServerTest {
       lobby.Players.Select(player => player.Paint).Distinct().Count().ShouldBe(2, "Two people can't have the same paint, even if nobody had asked them yet");
     }
 
-    using var store = new ServerStore(db.Path);
+    using var store = db.Open();
     store.GetMatchHistory(1).Matches.ShouldHaveSingleItem().GameId.ShouldBe(lost);
     store.GetLeaderboard(0).Count.ShouldBe(2, "Old matches were by the book");
     store.GetMedals(1, 0, false).Matches.ShouldBe(1u);

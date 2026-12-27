@@ -11,13 +11,6 @@ using static GameTestFixture;
 public class PushTest {
   private static readonly Vector2I _north = P(0, -1), _east = P(1, 0), _south = P(0, 1), _west = P(-1, 0);
 
-  private static void Put(Game game, Vector2I position, uint player, TroopType type) =>
-    game.Troops.SpawnTroop(position, player, 0, type);
-
-  private static void SetKind(Game game, TileKind kind, params Vector2I[] positions) {
-    foreach (var position in positions) game.Grid.ModifyTile(position, (ref Tile t) => t.Kind = kind);
-  }
-
   /// <summary>A super unit shows up in the capital of the first player.</summary>
   private static void Summon(Game game) {
     var capital = game.CityIdsOf(1).First();

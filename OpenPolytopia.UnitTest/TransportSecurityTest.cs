@@ -61,7 +61,7 @@ public class TransportSecurityTest {
 
   [Fact]
   public async Task TestPlaintextAndTlsServerConnectionBehavior() {
-    var (plainServer, plainPort) = await StartServerAsync();
+    var (plainServer, plainPort) = StartServer();
     using (plainServer) {
       plainServer.TlsEnabled.ShouldBeFalse();
       var received = new TaskCompletionSource<IPacket>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -73,7 +73,7 @@ public class TransportSecurityTest {
     }
 
     using var cert = CreateSelfSignedCertificate();
-    var (tlsServer, tlsPort) = await StartServerAsync(cert);
+    var (tlsServer, tlsPort) = StartServer(cert);
     using (tlsServer) {
       tlsServer.TlsEnabled.ShouldBeTrue();
       using var untrusted = new ClientConnection("localhost", tlsPort, true);
@@ -82,14 +82,14 @@ public class TransportSecurityTest {
     }
 
     // Another server: the first one may count the client that has turned it down a moment later.
-    (tlsServer, tlsPort) = await StartServerAsync(cert);
+    (tlsServer, tlsPort) = StartServer(cert);
     using (tlsServer) {
       var connected = 0;
       tlsServer.OnClientConnected += _ => Interlocked.Increment(ref connected);
       using var plaintext = new ClientConnection("127.0.0.1", tlsPort, false);
       await plaintext.ConnectAsync();
       await plaintext.SendPacketAsync(new SetNamePacket { Name = "clear" });
-      await TestPolling.WaitForPortAsync(tlsPort, _timeout, $"Nothing listening on {tlsPort}");
+      await TestPolling.UntilAsync(() => Task.FromResult(!plaintext.Connected), _timeout, "It listens to people who shout");
       connected.ShouldBe(0);
     }
   }
@@ -98,7 +98,9 @@ public class TransportSecurityTest {
   public async Task TestTlsHandshakeTimeoutAndEncryptedRoundTrip() {
     using (var silent = new TcpListener(IPAddress.Loopback, 0)) {
       silent.Start();
-      using var client = new ClientConnection("127.0.0.1", ((IPEndPoint)silent.LocalEndpoint).Port, true);
+      using var client = new ClientConnection("127.0.0.1", ((IPEndPoint)silent.LocalEndpoint).Port, true) {
+        HandshakeTimeout = TimeSpan.FromMilliseconds(100)
+      };
       var connecting = client.ConnectAsync();
       using var peer = await silent.AcceptTcpClientAsync().WaitAsync(_timeout);
       await Should.ThrowAsync<OperationCanceledException>(connecting.WaitAsync(TimeSpan.FromSeconds(20)));
@@ -128,12 +130,10 @@ public class TransportSecurityTest {
     (await received.Task.WaitAsync(_timeout)).ShouldBeOfType<SetNamePacket>().Name.ShouldBe("encrypted");
   }
 
-  private static async Task<(ServerConnection Server, int Port)> StartServerAsync(X509Certificate2? cert = null) {
-    var port = TestServer.FreePort();
-    var server = new ServerConnection(port, "127.0.0.1", cert);
+  private static (ServerConnection Server, int Port) StartServer(X509Certificate2? cert = null) {
+    var server = new ServerConnection(0, "127.0.0.1", cert);
     _ = server.RunAsync();
-    await TestPolling.WaitForPortAsync(port, _timeout, $"Nothing started listening on port {port}");
-    return (server, port);
+    return (server, server.Port);
   }
 
   private static X509Certificate2 CreateSelfSignedCertificate() {

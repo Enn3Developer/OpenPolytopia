@@ -1,6 +1,5 @@
 namespace OpenPolytopia;
 
-using System.Reflection;
 using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
@@ -11,7 +10,6 @@ using Shouldly;
 /// <summary>Who knows the land around a place, but not the place itself, still sees what becomes of that land.</summary>
 public class LandChangedTest {
   private const uint SIZE = 11;
-  private static readonly GameData _data = GameData.LoadEmbedded();
   /// <summary>Where nobody lives yet, and the two capitals.</summary>
   private static readonly Vector2I _village = new(5, 5), _mine = new(1, 1), _theirs = new(9, 9);
 
@@ -23,33 +21,21 @@ public class LandChangedTest {
 
   /// <summary>A field with a village in the middle. The first player has a warrior on it, the second one has only been around it.</summary>
   private static Game Craft() {
-    var grid = new Grid(SIZE);
-    for (var i = 0u; i < SIZE * SIZE; i++) grid[i] = new Tile(TileKind.Field);
-    var cities = new CityManager(grid);
-    var troops = new TroopManager(SIZE);
-    troops.RegisterTroops(_data.TroopsSerializedData);
-    foreach (var (place, owner) in new[] { (_mine, 1), (_theirs, 2), (_village, 0) }) {
-      var id = cities.RegisterCity(place);
-      grid.ModifyTile(place, (ref Tile t) => (t.Kind, t.Modifier, t.Owner) = (TileKind.Village, owner > 0 ? (int)VillageTileModifier.City : (int)VillageTileModifier.Village, owner));
-      cities.ModifyCity(id, (ref CityData c) => (c.Owner, c.Level, c.Capital) = (owner, 1, owner > 0));
-    }
-    troops.SpawnTroop(_village, 1, 0, TroopType.Warrior);
-    var game = new Game(grid, cities, troops, _data.Tribes, _data.Buildings, _data.TechTreeDefinition, [new Player(TribeType.Imperius, 1), new Player(TribeType.Bardur, 2)]);
-    game.Start();
+    var field = new Field(SIZE);
+    field.City(_mine, 1, isCapital: true, land: 0);
+    field.City(_theirs, 2, isCapital: true, land: 0);
+    field.City(_village, owner: 0);
+    field.Troops.SpawnTroop(_village, 1, 0, TroopType.Warrior);
+    var game = field.Start(TribeType.Imperius, TribeType.Bardur);
+    var grid = game.Grid;
     for (var i = 0u; i < SIZE * SIZE; i++) game[1]!.ExploredTiles.Add(i);
     foreach (var place in Around(_village)) game[2]!.ExploredTiles.Add(grid.GridPositionToIndex(place));
     game[2]!.ExploredTiles.Remove(grid.GridPositionToIndex(_village));
     return game;
   }
 
-  private static GameSession Watched(Game game) {
-    var names = new Dictionary<int, string> { [1] = "One", [2] = "Two" };
-    var session = (GameSession)Activator.CreateInstance(typeof(GameSession), BindingFlags.Instance | BindingFlags.NonPublic, null, [7ul, game, new Dictionary<int, uint>(), names, null, null, null], null)!;
-    // They look at the board once, and then something happens.
-    session.BuildState(2);
-    session.TakeUpdate();
-    return session;
-  }
+  /// <summary>The second player looks at the board once, and then something happens.</summary>
+  private static GameSession Watched(Game game) => GameTestFixture.Watch(game, 2);
 
   private static LandChangedPacket? Traces(GameSession session) => session.TracesFor(2, session.FilterUpdateFor(2, session.TakeUpdate()));
   private static List<Vector2I> Places(GameSession session, LandChangedPacket traces) => [.. traces.Update.Tiles.Select(tile => session.Game.Grid.IndexToGridPosition(tile.Index))];
@@ -80,8 +66,7 @@ public class LandChangedTest {
     foreach (var place in Around(city).Append(city)) game[1]!.ExploredTiles.Remove(game.Grid.GridPositionToIndex(place));
     game.Troops.DeleteTroop(city);
     game.Troops.SpawnTroop(camp, 3, 0, TroopType.Rider);
-    var names = game.Players.ToDictionary(player => player.Id, player => $"p{player.Id}");
-    var session = (GameSession)Activator.CreateInstance(typeof(GameSession), BindingFlags.Instance | BindingFlags.NonPublic, null, [8ul, game, new Dictionary<int, uint>(), names, null, null, null], null)!;
+    var session = GameTestFixture.Watch(game);
     LandChangedPacket? News(GameUpdate? update = null) => session.TracesFor(1, session.FilterUpdateFor(1, update ?? session.TakeUpdate()));
     void Pass(params int[] players) {
       foreach (var player in players) game.EndTurn(player);
@@ -168,18 +153,11 @@ public class LandChangedTest {
   /// <summary>The same through the whole server, for somebody who is looking and for somebody who comes back later.</summary>
   [Fact]
   public async Task TestTheServerTellsWhatHasBecomeOfTheLand() {
-    using var db = new TempDatabase();
-    ulong gameId;
-    string one, two;
-    await using (var first = await TestServer.StartAsync(db.Path)) {
-      using var match = await first.StartMatchAsync("land_one", "land_two");
-      (gameId, one, two) = (match.Id, match.A.Token, match.B.Token);
-    }
-    db.ReplaceGame(gameId, Craft().ToSnapshot());
+    await using var server = await TestServer.StartTempAsync();
+    using var match = await server.StartMatchAsync("land_one", "land_two");
+    var (a, b, gameId) = (match.A, match.B, match.Id);
+    await server.PutBoardAsync(match, Craft());
 
-    await using var second = await TestServer.StartAsync(db.Path);
-    using var a = await second.ResumeAsync(one);
-    using var b = await second.ResumeAsync(two);
     var turn = (await a.JoinGameAsync(gameId)).Turn;
     var before = await b.JoinGameAsync(gameId);
     var ring = Around(_village).Select(place => (uint)((place.Y * (int)SIZE) + place.X)).ToList();
@@ -190,6 +168,6 @@ public class LandChangedTest {
     var traces = await b.ExpectAsync<LandChangedPacket>(p => p.GameId == gameId);
     traces.Update.Tiles.Select(tile => tile.Index).ShouldBe(ring, ignoreOrder: true);
     traces.Update.Tiles.ShouldAllBe(tile => new Tile { Raw = tile.Tile }.Owner == 1);
-    (await b.TryReceiveAsync<CityCapturedPacket>(p => p.GameId == gameId, TimeSpan.FromMilliseconds(200))).ShouldBeNull("Nobody has told them about the village");
+    await b.ShouldNotHearAsync<CityCapturedPacket>(gameId, because: "Nobody has told them about the village");
   }
 }

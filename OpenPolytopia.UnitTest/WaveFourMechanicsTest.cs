@@ -1,6 +1,5 @@
 namespace OpenPolytopia;
 
-using System.Collections.Generic;
 using System.Linq;
 using Common;
 using Common.Gameplay;
@@ -9,103 +8,9 @@ using Shouldly;
 using static GameTestFixture;
 
 public class WaveFourMechanicsTest {
-  private static readonly Vector2I[] _twoPlayerCapitals = [new(1, 1), new(6, 1)];
-  private static readonly Vector2I[] _threePlayerCapitals = [new(1, 1), new(6, 1), new(1, 6)];
-
-  private static Game NewCustomGame(IReadOnlyList<Player> players, uint size = SIZE,
-    IReadOnlyList<Vector2I>? capitalPositions = null, GameSettings? settings = null) {
-    var grid = new Grid(size);
-    var cities = new CityManager(grid);
-    var troops = new TroopManager(size);
-    var tribes = new TribeManager();
-    var buildings = new BuildingManager();
-    troops.RegisterTroops(EmbeddedResources.LoadTroops().ShouldNotBeNull());
-    tribes.RegisterTribes(EmbeddedResources.LoadTribes().ShouldNotBeNull());
-    buildings.RegisterBuildings(EmbeddedResources.LoadBuildings().ShouldNotBeNull());
-    var techTree = TechTreeDefinition.FromSerializedData(EmbeddedResources.LoadTechTree().ShouldNotBeNull());
-
-    var caps = capitalPositions ?? (players.Count == 2 ? _twoPlayerCapitals : _threePlayerCapitals);
-    for (var i = 0; i < players.Count; i++) {
-      RegisterCapital(grid, cities, size, caps[i], players[i].Id, players[i].Tribe);
-    }
-
-    var game = new Game(grid, cities, troops, tribes, buildings, techTree, players, settings);
-    game.Start();
-    ExploreAll(game);
-    return game;
-  }
-
-  private static uint RegisterCapital(Grid grid, CityManager cities, uint size, Vector2I pos, int ownerId,
-    TribeType biome) {
-    var cityId = cities.RegisterCity(pos);
-    grid.ModifyTile(pos, (ref Tile t) => {
-      t.Kind = TileKind.Village;
-      t.Modifier = (int)VillageTileModifier.City;
-      t.Owner = ownerId;
-      t.Biome = biome;
-    });
-    cities.ModifyCity(cityId, (ref CityData c) => {
-      c.Capital = true;
-      c.Owner = ownerId;
-      c.Level = 1;
-    });
-    ClaimInitialTerritory(grid, size, pos, cityId, ownerId);
-    return cityId;
-  }
-
-  private static uint RegisterOwnedCity(Game game, Vector2I pos, int ownerId, int level) {
-    var cityId = game.Cities.RegisterCity(pos);
-    game.Grid.ModifyTile(pos, (ref Tile t) => {
-      t.Kind = TileKind.Village;
-      t.Modifier = (int)VillageTileModifier.City;
-      t.Owner = ownerId;
-      t.City = (int)cityId;
-    });
-    game.Cities.ModifyCity(cityId, (ref CityData c) => {
-      c.Owner = ownerId;
-      c.Level = level;
-    });
-    ClaimInitialTerritory(game.Grid, game.Grid.Size, pos, cityId, ownerId);
-    return cityId;
-  }
-
-  private static void ClaimInitialTerritory(Grid grid, uint size, Vector2I pos, uint cityId, int ownerId) {
-    for (var dy = -1; dy <= 1; dy++) {
-      for (var dx = -1; dx <= 1; dx++) {
-        var n = new Vector2I(pos.X + dx, pos.Y + dy);
-        if (n.X < 0 || n.X >= (int)size || n.Y < 0 || n.Y >= (int)size) continue;
-        grid.ModifyTile(n, (ref Tile t) => {
-          if (t.Owner == 0 && t.Kind != TileKind.Village) {
-            t.Owner = ownerId;
-            t.City = (int)cityId;
-          }
-        });
-      }
-    }
-  }
-
-  private static void NextRound(Game game) {
-    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
-    game.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
-  }
-
-  private static Game RestoreFromSnapshot(GameSnapshot snapshot) {
-    var troops = new TroopManager(snapshot.GridSize);
-    var tribes = new TribeManager();
-    var buildings = new BuildingManager();
-    troops.RegisterTroops(EmbeddedResources.LoadTroops().ShouldNotBeNull());
-    tribes.RegisterTribes(EmbeddedResources.LoadTribes().ShouldNotBeNull());
-    buildings.RegisterBuildings(EmbeddedResources.LoadBuildings().ShouldNotBeNull());
-    var techTree = TechTreeDefinition.FromSerializedData(EmbeddedResources.LoadTechTree().ShouldNotBeNull());
-    return Game.Restore(snapshot, troops, tribes, buildings, techTree);
-  }
-
   [Fact]
   public void TestPolarisStartingUnitAutoFreezeIceSkateAndBreakIce() {
-    var game = NewCustomGame([
-      new(TribeType.Polaris, 1),
-      new(TribeType.Imperius, 2),
-    ]);
+    var game = NewMatch(TribeType.Polaris);
 
     var p1Cap = CapitalPos(game, 1);
     game.Troops[p1Cap].Type.ShouldBe(TroopType.Mooni);
@@ -117,7 +22,7 @@ public class WaveFourMechanicsTest {
     game.Grid.ModifyTile(P(4, 3), (ref Tile t) => t.Kind = TileKind.Field);
     game.Troops.SpawnTroop(P(2, 2), 1, 0, TroopType.Mooni);
     game.Troops.SpawnTroop(P(3, 4), 2, 0, TroopType.Warrior);
-    var enemyCity = RegisterOwnedCity(game, P(3, 5), ownerId: 1, level: 1);
+    var enemyCity = Found(game, P(3, 5), owner: 1, level: 1, land: 1);
     enemyCity.ShouldBeGreaterThan(0u);
     game.Troops.SpawnTroop(P(3, 5), 2, 0, TroopType.Warrior);
     game.Troops.SpawnTroop(P(4, 4), 1, 0, TroopType.Warrior);
@@ -149,10 +54,7 @@ public class WaveFourMechanicsTest {
     game.GetTroopStatus(P(3, 5)).HasFlag(TroopStatusFlags.Frozen).ShouldBeFalse();
 
     // However much ice there is, it takes a BattleSled (Skate) one tile further, and on land it gets no further than one.
-    var skateGame = NewCustomGame([
-      new(TribeType.Polaris, 1),
-      new(TribeType.Imperius, 2),
-    ]);
+    var skateGame = NewMatch(TribeType.Polaris);
     for (var x = 1; x <= 5; x++) {
       skateGame.Grid.ModifyTile(P(x, 4), (ref Tile t) => t.Kind = TileKind.Water);
       skateGame.SetOverlay(P(x, 4), TileOverlay.Ice);
@@ -205,10 +107,7 @@ public class WaveFourMechanicsTest {
 
   [Fact]
   public void TestPolarisIceArcherFreezeIceBankOutpostAndGaamiSuperUnit() {
-    var game = NewCustomGame([
-      new(TribeType.Polaris, 1),
-      new(TribeType.Imperius, 2),
-    ]);
+    var game = NewMatch(TribeType.Polaris);
 
     var p1Cap = CapitalPos(game, 1);
     var p1CapId = game.CityIdsOf(1).Single();
@@ -239,7 +138,7 @@ public class WaveFourMechanicsTest {
 
     // Outpost (5★ on Ice, +1 Pop) connects Polaris city to capital across Ice, granting +1 Pop to both.
     var p2CityPos = P(6, 5);
-    var p2CityId = RegisterOwnedCity(game, p2CityPos, ownerId: 1, level: 1);
+    var p2CityId = Found(game, p2CityPos, owner: 1, level: 1, land: 1);
     foreach (var icePos in (Vector2I[])[P(2, 1), P(3, 1), P(4, 1), P(5, 1), P(5, 2), P(5, 3), P(5, 4)]) {
       game.Grid.ModifyTile(icePos, (ref Tile t) => {
         t.Kind = TileKind.Water;
@@ -272,12 +171,13 @@ public class WaveFourMechanicsTest {
     game.Cities[p2CityId].Population.ShouldBe(0);
 
     // IceBank (20★) is empire-unique and grants +2★ for every 20 frozen tiles, wherever they are.
-    var largeGame = NewCustomGame([
-      new(TribeType.Polaris, 1),
-      new(TribeType.Imperius, 2),
-    ], size: 12, capitalPositions: [P(1, 1), P(10, 10)]);
+    var field = new Field(12);
+    field.City(P(1, 1), 1, isCapital: true);
+    field.City(P(10, 10), 2, isCapital: true);
+    var largeGame = field.Start(TribeType.Polaris, TribeType.Imperius);
+    ExploreAll(largeGame);
     var largeCapId = largeGame.CityIdsOf(1).Single();
-    var secondCityId = RegisterOwnedCity(largeGame, P(5, 1), ownerId: 1, level: 1);
+    var secondCityId = Found(largeGame, P(5, 1), owner: 1, level: 1, land: 1);
     largeGame[1]!.TechTree.Research(TechIds.TRADE).ShouldBeTrue();
     largeGame[1]!.Stars = 50;
 
@@ -313,10 +213,7 @@ public class WaveFourMechanicsTest {
     largeGame.Income(1).ShouldBe(baseIncome + 4);
 
     // Level 5 Super Unit reward spawns Gaami and immediately triggers AutoFreeze.
-    var superGame = NewCustomGame([
-      new(TribeType.Polaris, 1),
-      new(TribeType.Imperius, 2),
-    ]);
+    var superGame = NewMatch(TribeType.Polaris);
     var superCap = CapitalPos(superGame, 1);
     var superCapId = superGame.CityIdsOf(1).Single();
     superGame.Grid.ModifyTile(P(2, 1), (ref Tile t) => t.Kind = TileKind.Water);
@@ -334,10 +231,7 @@ public class WaveFourMechanicsTest {
 
   [Fact]
   public void TestAquarionAmphibiousFloodedCrabAndTridention() {
-    var game = NewCustomGame([
-      new(TribeType.Aquarion, 1),
-      new(TribeType.Imperius, 2),
-    ]);
+    var game = NewMatch(TribeType.Aquarion);
 
     var p1Cap = CapitalPos(game, 1);
     var p1CapId = game.CityIdsOf(1).Single();
@@ -363,10 +257,7 @@ public class WaveFourMechanicsTest {
     game.ReachableTiles(1, P(2, 4)).ShouldContain(P(3, 4));
 
     // Flooded gives 1.5x DEF once Aquatism is researched.
-    var combatNoAquatism = NewCustomGame([
-      new(TribeType.Aquarion, 1),
-      new(TribeType.Imperius, 2),
-    ]);
+    var combatNoAquatism = NewMatch(TribeType.Aquarion);
     combatNoAquatism.SetOverlay(P(3, 3), TileOverlay.Flooded);
     combatNoAquatism.Troops.SpawnTroop(P(3, 3), 1, 0, TroopType.Defender);
     combatNoAquatism.Troops.SpawnTroop(P(4, 3), 2, 0, TroopType.Swordsman);
@@ -375,10 +266,7 @@ public class WaveFourMechanicsTest {
     resultWithout.Result.ShouldBe(GameActionResult.Ok);
     var damageWithout = combatNoAquatism.Troops[TroopType.Defender].MaxHp - resultWithout.DefenderHp;
 
-    var combatWithAquatism = NewCustomGame([
-      new(TribeType.Aquarion, 1),
-      new(TribeType.Imperius, 2),
-    ]);
+    var combatWithAquatism = NewMatch(TribeType.Aquarion);
     combatWithAquatism[1]!.TechTree.Research("aquatism").ShouldBeTrue();
     combatWithAquatism.SetOverlay(P(3, 3), TileOverlay.Flooded);
     combatWithAquatism.Troops.SpawnTroop(P(3, 3), 1, 0, TroopType.Defender);
@@ -406,7 +294,7 @@ public class WaveFourMechanicsTest {
 
     // Tridention trains with Spearing, attacks at range 2, and has Persist & Amphibious.
     var tridentCityPos = P(5, 5);
-    RegisterOwnedCity(game, tridentCityPos, ownerId: 1, level: 2);
+    Found(game, tridentCityPos, owner: 1, level: 2, land: 1);
     game[1]!.Stars = 20;
     game.TrainTroop(1, tridentCityPos, TroopType.Tridention).ShouldBe(GameActionResult.TechLocked);
     game[1]!.TechTree.Research("spearing").ShouldBeTrue();
@@ -437,11 +325,7 @@ public class WaveFourMechanicsTest {
 
   [Fact]
   public void TestCymantiAlgaeFungiPoisonAndBoost() {
-    var game = NewCustomGame([
-      new(TribeType.Cymanti, 1),
-      new(TribeType.Imperius, 2),
-      new(TribeType.Cymanti, 3),
-    ]);
+    var game = NewMatch(TribeType.Cymanti, TribeType.Imperius, TribeType.Cymanti);
 
     var p1Cap = CapitalPos(game, 1);
     var p1CapId = game.CityIdsOf(1).Single();
@@ -450,7 +334,7 @@ public class WaveFourMechanicsTest {
 
     // Building Algae costs 5★, sets TileOverlay.Algae, lets Cymanti cross & connect cities, stops non-Cymanti.
     var p1City2Pos = P(5, 1);
-    var p1City2Id = RegisterOwnedCity(game, p1City2Pos, ownerId: 1, level: 1);
+    var p1City2Id = Found(game, p1City2Pos, owner: 1, level: 1, land: 1);
     foreach (var algaePos in (Vector2I[])[P(2, 1), P(3, 1), P(4, 1)]) {
       game.Grid.ModifyTile(algaePos, (ref Tile t) => {
         t.Kind = TileKind.Water;
@@ -514,10 +398,7 @@ public class WaveFourMechanicsTest {
     game.EndTurn(3).Result.ShouldBe(GameActionResult.Ok);
 
     // Poison halves whatever defense bonus there is, walls included.
-    var wallGame = NewCustomGame([
-      new(TribeType.Cymanti, 1),
-      new(TribeType.Imperius, 2),
-    ]);
+    var wallGame = NewMatch(TribeType.Cymanti);
     var p2Cap = CapitalPos(wallGame, 2);
     var p2CapId = wallGame.CityIdsOf(2).Single();
     wallGame.Cities.ModifyCity(p2CapId, (ref CityData c) => c.Wall = true);
@@ -541,10 +422,7 @@ public class WaveFourMechanicsTest {
     poisonedDamage.ShouldBeGreaterThan(normalDamage);
 
     // A night's rest gets rid of the poison first, and only the next one closes the wounds.
-    var healGame = NewCustomGame([
-      new(TribeType.Cymanti, 1),
-      new(TribeType.Imperius, 2),
-    ]);
+    var healGame = NewMatch(TribeType.Cymanti);
     healGame.Troops.SpawnTroop(P(4, 4), 2, 0, TroopType.Warrior);
     healGame.Troops.ModifyTroop(P(4, 4), (ref TroopData d) => d.Hp = 5);
     healGame.SetTroopStatus(P(4, 4), TroopStatusFlags.Poisoned);
@@ -555,10 +433,7 @@ public class WaveFourMechanicsTest {
     healGame.Troops[P(4, 4)].Hp.ShouldBe(7u);
 
     // Swarm: the shaman spends its turn to give its neighbors one step more, and not a bit of strength.
-    var boostGame = NewCustomGame([
-      new(TribeType.Cymanti, 1),
-      new(TribeType.Imperius, 2),
-    ]);
+    var boostGame = NewMatch(TribeType.Cymanti);
     boostGame.Troops.SpawnTroop(P(3, 4), 1, 0, TroopType.Shaman);
     boostGame.Troops.SpawnTroop(P(4, 4), 1, 0, TroopType.Warrior);
     boostGame.Troops.SpawnTroop(P(5, 4), 2, 0, TroopType.Defender);
@@ -588,10 +463,7 @@ public class WaveFourMechanicsTest {
 
   [Fact]
   public void TestCymantiCentipedeEatChainPromotionAndExplode() {
-    var game = NewCustomGame([
-      new(TribeType.Cymanti, 1),
-      new(TribeType.Imperius, 2),
-    ]);
+    var game = NewMatch(TribeType.Cymanti);
 
     var p1Cap = CapitalPos(game, 1);
     var p1CapId = game.CityIdsOf(1).Single();
@@ -645,10 +517,7 @@ public class WaveFourMechanicsTest {
     game.GetCentipedeSegments(P(4, 4)).ShouldBe([P(3, 4)]);
 
     // Explode on Boomchi (water) deletes self, deals 50% AoE melee damage + Poisoned, leaves Algae.
-    var explodeGame = NewCustomGame([
-      new(TribeType.Cymanti, 1),
-      new(TribeType.Imperius, 2),
-    ]);
+    var explodeGame = NewMatch(TribeType.Cymanti);
     explodeGame.Grid.ModifyTile(P(3, 4), (ref Tile t) => t.Kind = TileKind.Water);
     explodeGame.Troops.SpawnTroop(P(3, 4), 1, 0, TroopType.Boomchi);
     explodeGame.Troops.SpawnTroop(P(4, 4), 2, 0, TroopType.Defender);
@@ -680,11 +549,12 @@ public class WaveFourMechanicsTest {
 
   [Fact]
   public void TestCrazyBotCapitalIncomeAndWaveFourSnapshotPersistence() {
-    var game = NewCustomGame([
-      new(TribeType.Imperius, 1, BotDifficulty: 0),
-      new(TribeType.Imperius, 2, BotDifficulty: 3),
-      new(TribeType.Imperius, 3, BotDifficulty: 4),
+    var game = Field.WithCapitals(3).Start([
+      new Player(TribeType.Imperius, 1),
+      new Player(TribeType.Imperius, 2, BotDifficulty: 3),
+      new Player(TribeType.Imperius, 3, BotDifficulty: 4),
     ]);
+    ExploreAll(game);
 
     var cap1Income = game.Income(1);
     var cap2Income = game.Income(2);
@@ -693,7 +563,7 @@ public class WaveFourMechanicsTest {
     cap3Income.ShouldBe(cap1Income + 2);
 
     // Capturing the Crazy bot's capital removes the +2★ bonus (while bot stays alive via a second city).
-    RegisterOwnedCity(game, P(5, 6), ownerId: 3, level: 1);
+    Found(game, P(5, 6), owner: 3, level: 1, land: 1);
     var botCap = CapitalPos(game, 3);
     var botCapStarsBefore = game.Cities[game.CityIdsOf(3).First(id => game.Cities[id].Capital)].Stars;
     var incomeWithCap = game.Income(3);
@@ -706,10 +576,11 @@ public class WaveFourMechanicsTest {
     game[3]!.Alive.ShouldBeTrue();
 
     // Populate Wave 4 state for full snapshot round-trip persistence.
-    var persistGame = NewCustomGame([
-      new(TribeType.Polaris, 1, BotDifficulty: 4),
-      new(TribeType.Cymanti, 2, BotDifficulty: 3),
+    var persistGame = Field.WithCapitals().Start([
+      new Player(TribeType.Polaris, 1, BotDifficulty: 4),
+      new Player(TribeType.Cymanti, 2, BotDifficulty: 3),
     ]);
+    ExploreAll(persistGame);
     var p1CapId = persistGame.CityIdsOf(1).Single();
     var p2CapId = persistGame.CityIdsOf(2).Single();
     persistGame[1]!.TechTree.Research(TechIds.TRADE).ShouldBeTrue();
@@ -756,7 +627,7 @@ public class WaveFourMechanicsTest {
     snapshot.TileOverlays.ShouldNotBeNull();
     snapshot.TroopStatuses.ShouldNotBeNull();
 
-    var restored = RestoreFromSnapshot(snapshot);
+    var restored = Field.Reopen(snapshot);
     restored[1]!.BotDifficulty.ShouldBe((byte)4);
     restored[2]!.BotDifficulty.ShouldBe((byte)3);
     restored.GetOverlay(P(2, 1)).ShouldBe(TileOverlay.Ice);
@@ -812,7 +683,7 @@ public class WaveFourMechanicsTest {
       CentipedeChains = null,
     };
 
-    var legacyRestored = RestoreFromSnapshot(legacySnapshot);
+    var legacyRestored = Field.Reopen(legacySnapshot);
     legacyRestored.GetOverlay(P(2, 1)).ShouldBe(TileOverlay.None);
     legacyRestored.GetTroopStatus(P(4, 3)).ShouldBe(TroopStatusFlags.None);
     legacyRestored.GetCentipedeSegments(P(4, 3)).ShouldBeEmpty();

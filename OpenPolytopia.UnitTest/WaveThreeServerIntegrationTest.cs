@@ -379,7 +379,7 @@ public class WaveThreeServerIntegrationTest {
         new() { PlayerId = 11, Name = "Two", Tribe = 0, TeamId = 1 },
         new() { PlayerId = 12, Name = "Three", Tribe = 0, TeamId = 2 }
       ]
-    }, GameData.LoadEmbedded(), seed: 4096);
+    }, Field.Data, seed: 4096);
 
     var team1Units = session.Game.Troops.Troops()
       .Where(e => e.Troop.Player is 1u or 2u)
@@ -506,7 +506,7 @@ public class WaveThreeServerIntegrationTest {
       .Result.ShouldBe(GameActionResult.Ok);
     (await b2.EndTurnAsync(gameB, 1)).Result.ShouldBe(GameActionResult.Ok);
     await b1.ExpectAsync<TurnStartedPacket>(p => p.GameId == gameB && p.Turn == 2u && p.PlayerId == 1u);
-    (await spec.TryReceiveAsync<TurnStartedPacket>(p => p.GameId == gameB, NO_PACKET_TIMEOUT)).ShouldBeNull();
+    await spec.ShouldNotHearAsync<TurnStartedPacket>(gameB, p => p.GameId == gameB);
 
     // Join delayed game C -> starts on turn 1 snapshot.
     var delayedInitial = await spec.RequestAsync<GameStatePacket>(
@@ -539,8 +539,8 @@ public class WaveThreeServerIntegrationTest {
     (await c1.EndTurnAsync(gameC, 1)).Result.ShouldBe(GameActionResult.Ok);
     await c1.ExpectAsync<TurnStartedPacket>(p => p.GameId == gameC && p.Turn == 1u && p.PlayerId == 2u);
     await c2.ExpectAsync<TurnStartedPacket>(p => p.GameId == gameC && p.Turn == 1u && p.PlayerId == 2u);
-    (await spec.TryReceiveAsync<TroopMovedPacket>(p => p.GameId == gameC, NO_PACKET_TIMEOUT)).ShouldBeNull();
-    (await spec.TryReceiveAsync<TurnStartedPacket>(p => p.GameId == gameC, NO_PACKET_TIMEOUT)).ShouldBeNull();
+    await spec.ShouldNotHearAsync<TroopMovedPacket>(gameC, p => p.GameId == gameC);
+    await spec.ShouldNotHearAsync<TurnStartedPacket>(gameC, p => p.GameId == gameC);
 
     // Finish Turn 1 -> Turn 2, Turn 2 -> Turn 3, Turn 3 -> Turn 4.
     (await c2.EndTurnAsync(gameC, 1)).Result.ShouldBe(GameActionResult.Ok);
@@ -573,7 +573,7 @@ public class WaveThreeServerIntegrationTest {
     await p3.SendAsync(new MapPingPacket { GameId = gameId, Tile = target, PingKind = 2 });
     // The first one that arrives is their own.
     (await p3.ExpectAsync<MapPingPacket>(p => p.GameId == gameId)).SenderId.ShouldBe(3u);
-    (await p1.TryReceiveAsync<MapPingPacket>(p => p.GameId == gameId, NO_PACKET_TIMEOUT)).ShouldBeNull();
+    await p1.ShouldNotHearAsync<MapPingPacket>(gameId, p => p.GameId == gameId);
   }
 
   [Fact]
@@ -608,9 +608,9 @@ public class WaveThreeServerIntegrationTest {
 
     // Ping on P3's unexplored capital must be dropped for everyone.
     await p1.SendAsync(new MapPingPacket { GameId = gameId, Tile = p3Cap, PingKind = 1 });
-    (await p1.TryReceiveAsync<MapPingPacket>(p => p.GameId == gameId && p.Tile == p3Cap, NO_PACKET_TIMEOUT)).ShouldBeNull();
-    (await p2.TryReceiveAsync<MapPingPacket>(p => p.GameId == gameId && p.Tile == p3Cap, NO_PACKET_TIMEOUT)).ShouldBeNull();
-    (await p3.TryReceiveAsync<MapPingPacket>(p => p.GameId == gameId && p.Tile == p3Cap, NO_PACKET_TIMEOUT)).ShouldBeNull();
+    await p1.ShouldNotHearAsync<MapPingPacket>(gameId, p => p.Tile == p3Cap);
+    await p2.ShouldNotHearAsync<MapPingPacket>(gameId, p => p.Tile == p3Cap);
+    await p3.ShouldNotHearAsync<MapPingPacket>(gameId, p => p.Tile == p3Cap);
 
     // Ping on P2's capital (visible to P1 via shared team fog) reaches P1 and P2, not P3.
     await p1.SendAsync(new MapPingPacket { GameId = gameId, Tile = p2Cap, PingKind = 2 });
@@ -620,6 +620,6 @@ public class WaveThreeServerIntegrationTest {
     p1Ping.PingKind.ShouldBe(2u);
     p2Ping.SenderId.ShouldBe(1u);
     p2Ping.PingKind.ShouldBe(2u);
-    (await p3.TryReceiveAsync<MapPingPacket>(p => p.GameId == gameId && p.Tile == p2Cap, NO_PACKET_TIMEOUT)).ShouldBeNull();
+    await p3.ShouldNotHearAsync<MapPingPacket>(gameId, p => p.Tile == p2Cap);
   }
 }

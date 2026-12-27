@@ -14,20 +14,17 @@ public class BotCastTest {
     var lobby = new LobbyData { Id = 1, MaxPlayers = 3, WorldSize = 11, TimerMode = 2 };
     foreach (var (name, level) in ((string, byte)[])[("Clara", 0), (bot, difficulty), (other, difficulty)])
       lobby.Players.Add(new LobbyPlayerData { PlayerId = (uint)lobby.Players.Count + 1, Name = name, Tribe = (uint)lobby.Players.Count, Ready = true, IsBot = level > 0, BotDifficulty = level });
-    return await new GameManager().CreateGameAsync(lobby, GameData.LoadEmbedded(), 5);
+    return await new GameManager().CreateGameAsync(lobby, Field.Data, 5);
   }
 
   /// <summary>Lets the bots play until it's Clara's turn again.</summary>
   private static void PassTheTurn(GameSession session, BotTalk? talk = null, List<string>? heard = null) {
     var game = session.Game;
     game.EndTurn(CLARA).Result.ShouldBe(GameActionResult.Ok);
+    var bots = new BotMatch(session, (int)game.Turn);
     while (!game.Over && game.CurrentPlayer != CLARA) {
-      var (player, context) = (game.CurrentPlayer, new BotTurnContext((int)game.Turn));
-      while (!game.Over && game.CurrentPlayer == player) {
-        var step = BotBrain.ExecuteNextStep(session, player, context);
-        var update = session.TakeUpdate();
-        if (talk != null && step.BuildBroadcastPacket?.Invoke(0, update) is { } news && talk.Hear(session, news) is { } said) heard!.Add(said.Text);
-      }
+      foreach (var move in bots.OneTurn())
+        if (talk != null && move.Story is { } news && talk.Hear(session, news) is { } said) heard!.Add(said.Text);
     }
   }
 

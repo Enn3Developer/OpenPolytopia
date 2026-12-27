@@ -76,13 +76,19 @@ public class ServerPersistenceFailureTest {
   [Fact]
   public async Task TestABotGoesOnAfterASaveThatFailed() {
     using var db = new TempDatabase();
-    await using var server = await TestServer.StartAsync(db.Path);
+    var ends = 0;
+    BotStepResult Count(GameSession session, int bot, BotTurnContext context) {
+      var step = BotBrain.ExecuteNextStep(session, bot, context);
+      if (session.Game.CurrentPlayer == 3) Interlocked.Increment(ref ends);
+      return step;
+    }
+    await using var server = await TestServer.StartAsync(db.Path, brain: Count);
     using var clara = await server.RegisterAsync("stuck_clara");
     var game = (await clara.RequestAsync<DailyReadyPacket>(new PlayDailyPacket())).GameId;
     await clara.JoinGameAsync(game);
     db.ExecSql("CREATE TRIGGER busy BEFORE UPDATE ON games WHEN json_extract(NEW.state, '$.Game.CurrentPlayer') = 3 BEGIN SELECT RAISE(ABORT, 'busy'); END;");
     (await clara.EndTurnAsync(game)).Result.ShouldBe(GameActionResult.Ok);
-    await Task.Delay(700);
+    await TestPolling.UntilAsync(() => Task.FromResult(Volatile.Read(ref ends) > 1), TimeSpan.FromSeconds(20), "It doesn't even try again");
     db.ExecSql("DROP TRIGGER busy;");
     await TestPolling.UntilAsync(async () => (await clara.JoinGameAsync(game)).CurrentPlayer == 1, TimeSpan.FromSeconds(10), "The bot never wakes up again");
   }
@@ -100,7 +106,7 @@ public class ServerPersistenceFailureTest {
     }
     db.ExecSql($"UPDATE games SET state = json_set(state, '$.Game.Players[0].ResearchedTechs', json('[\"a_technology_that_is_gone\"]')) WHERE id = {bad};");
     string Kept() {
-      using var store = new ServerStore(db.Path);
+      using var store = db.Open();
       return store.LoadState().Games[bad];
     }
     var before = Kept();

@@ -4,7 +4,6 @@ using System.Linq;
 using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
-using Server;
 using Shouldly;
 
 /// <summary>Bots play whole matches with every tribe, while the rules are checked after each of their steps.</summary>
@@ -48,7 +47,7 @@ public class BotMatchTest {
         if (!game.Over) CheckMirror(mirror, session.BuildState(viewer), game);
       }
     }
-    CheckSnapshot(game, GameData.LoadEmbedded());
+    CheckSnapshot(game);
   }
 
   private static void CheckBoard(Game game) {
@@ -105,11 +104,9 @@ public class BotMatchTest {
     }
   }
 
-  private static void CheckSnapshot(Game game, GameData data) {
+  private static void CheckSnapshot(Game game) {
     var snapshot = game.ToSnapshot();
-    var troops = new TroopManager(snapshot.GridSize);
-    troops.RegisterTroops(data.TroopsSerializedData);
-    var again = Game.Restore(snapshot, troops, data.Tribes, data.Buildings, data.TechTreeDefinition).ToSnapshot();
+    var again = Field.Reopen(snapshot).ToSnapshot();
     again.Tiles.ShouldBe(snapshot.Tiles);
     again.Troops.ShouldBe(snapshot.Troops);
     again.TroopNotes.ShouldBe(snapshot.TroopNotes);

@@ -10,7 +10,6 @@ using Packets;
 
 /// <summary>Client-side connection to the game server (TLS by default for non-loopback addresses).</summary>
 public class ClientConnection(string address, int port, bool? useTls = null) : IDisposable {
-  private static readonly TimeSpan TLS_HANDSHAKE_TIMEOUT = TimeSpan.FromSeconds(10);
   /// <summary>Left alone, the system waits more than a minute for a computer that is off.</summary>
   private static readonly TimeSpan CONNECT_TIMEOUT = TimeSpan.FromSeconds(10);
   /// <summary>The option of macOS that says whether a connection asks for ECN, and the value for "no".</summary>
@@ -27,6 +26,8 @@ public class ClientConnection(string address, int port, bool? useTls = null) : I
   public ConcurrentQueue<IPacket> IncomingPackets { get; } = new();
   public event Action? OnDisconnected;
   public bool Connected => _connection?.Connected ?? false;
+  /// <summary>How long the other end may take to show who it is.</summary>
+  public TimeSpan HandshakeTimeout { get; init; } = TimeSpan.FromSeconds(10);
   /// <summary>How often it looks whether the server is still there. Tests are in more of a hurry than people.</summary>
   public TimeSpan CheckInterval { get; init; } = TimeSpan.FromSeconds(1);
   /// <summary>Whether it asks the server from time to time if it's still there, once the two have greeted each other.</summary>
@@ -108,7 +109,7 @@ public class ClientConnection(string address, int port, bool? useTls = null) : I
     var ssl = new SslStream(client.GetStream(), false);
     try {
       using var handshake = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
-      handshake.CancelAfter(TLS_HANDSHAKE_TIMEOUT);
+      handshake.CancelAfter(HandshakeTimeout);
       await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions {
         TargetHost = address,
         EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,

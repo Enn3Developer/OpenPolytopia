@@ -152,11 +152,6 @@ public class GameTroopsTest {
     return (game, game.CityIdsOf(1).First());
   }
 
-  private static void NextRound(Game game) {
-    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
-    game.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
-  }
-
   [Fact]
   public void TestVoyageKeepsThePassengerAsItWas() {
     var (game, city) = SetupVoyage();
@@ -235,46 +230,11 @@ public class GameTroopsTest {
 
   [Fact]
   public void TestFogOfWarVisionRadiusPermanentExplorationAndFirstContact() {
-    const uint size = 12;
-    var grid = new Grid(size);
-    var (cities, troops, tribes, buildings) = (new CityManager(grid), new TroopManager(size), new TribeManager(), new BuildingManager());
-    troops.RegisterTroops(EmbeddedResources.LoadTroops().ShouldNotBeNull());
-    tribes.RegisterTribes(EmbeddedResources.LoadTribes().ShouldNotBeNull());
-    buildings.RegisterBuildings(EmbeddedResources.LoadBuildings().ShouldNotBeNull());
-    var techTree = TechTreeDefinition.FromSerializedData(EmbeddedResources.LoadTechTree().ShouldNotBeNull());
-
-    void RegisterCap(Vector2I pos, int owner) {
-      var id = cities.RegisterCity(pos);
-      grid.ModifyTile(pos, (ref Tile t) => {
-        t.Kind = TileKind.Village;
-        t.Modifier = (int)VillageTileModifier.City;
-        t.Owner = owner;
-        t.Biome = TribeType.Imperius;
-      });
-      cities.ModifyCity(id, (ref CityData c) => {
-        c.Capital = true;
-        c.Owner = owner;
-        c.Level = 1;
-      });
-      for (var dy = -1; dy <= 1; dy++) {
-        for (var dx = -1; dx <= 1; dx++) {
-          var n = pos + P(dx, dy);
-          if (n.X is >= 0 and < (int)size && n.Y is >= 0 and < (int)size) {
-            grid.ModifyTile(n, (ref Tile t) => {
-              if (t.Owner == 0 && t.Kind != TileKind.Village) {
-                t.Owner = owner;
-                t.City = (int)id;
-              }
-            });
-          }
-        }
-      }
-    }
-
-    RegisterCap(P(1, 1), 1);
-    RegisterCap(P(10, 10), 2);
-    var game = new Game(grid, cities, troops, tribes, buildings, techTree, [new Player(TribeType.Imperius, 1), new Player(TribeType.Imperius, 2)]);
-    game.Start();
+    var field = new Field(12);
+    var (grid, troops) = (field.Grid, field.Troops);
+    field.City(P(1, 1), 1, isCapital: true);
+    field.City(P(10, 10), 2, isCapital: true);
+    var game = field.Start(TribeType.Imperius, TribeType.Imperius);
 
     var p1 = game.Players[0];
     var p2 = game.Players[1];
@@ -369,9 +329,10 @@ public class GameTroopsTest {
 
   [Fact]
   public void TestForestMagicAllowsHuntingAnimals() {
-    var pieces = BuildPieces();
-    var elyrionTech = pieces.TechTree.Override([new TechOverride { Replaces = TechIds.HUNTING, Id = TechIds.FOREST_MAGIC }]);
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, elyrionTech, pieces.Players);
+    var field = Field.WithCapitals();
+    var elyrionTech = Field.Data.TechTreeDefinition.Override([new TechOverride { Replaces = TechIds.HUNTING, Id = TechIds.FOREST_MAGIC }]);
+    var game = new Game(field.Grid, field.Cities, field.Troops, Field.Data.Tribes, Field.Data.Buildings, elyrionTech,
+      Field.PlayersOf(TribeType.Imperius, TribeType.Imperius));
     game.Start();
 
     var cap = CapitalPos(game, 1);
@@ -575,10 +536,7 @@ public class GameTroopsTest {
 
   [Fact]
   public void TestElyrionDragonTamingOverrideAllowsTrainingKnight() {
-    var pieces = BuildPieces();
-    var players = new Player[] { new(TribeType.Elyrion, 1), new(TribeType.Imperius, 2) };
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree, players);
-    game.Start();
+    var game = Field.WithCapitals().Start(TribeType.Elyrion, TribeType.Imperius);
 
     var cap = CapitalPos(game, 1);
     game.MoveTroop(1, cap, cap + P(1, 0)).ShouldBe(GameActionResult.Ok);

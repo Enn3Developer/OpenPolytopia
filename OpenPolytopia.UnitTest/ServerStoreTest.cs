@@ -8,7 +8,7 @@ public class ServerStoreTest : IDisposable {
   private const string PASSWORD = "correct horse battery";
   private readonly TempDatabase _db = new();
 
-  private ServerStore Open(TimeProvider? time = null) => new(_db.Path, time);
+  private ServerStore Open(TimeProvider? time = null) => _db.Open(time);
   public void Dispose() { GC.SuppressFinalize(this); _db.Dispose(); }
 
   [Fact]
@@ -30,6 +30,18 @@ public class ServerStoreTest : IDisposable {
     (login.Account.Id, login.Account.DisplayName, login.Token != reg.Token).ShouldBe((reg.Account.Id, USERNAME, true));
     store.Resume(login.Token).ShouldNotBeNull();
     store.Resume(reg.Token).ShouldNotBeNull();
+  }
+
+  /// <summary>Nobody can try out many passwords, and whoever has an older one keeps it when that gets even harder.</summary>
+  [Fact]
+  public void APasswordIsALotOfWork() {
+    using (var usual = new ServerStore(":memory:")) usual.PasswordRounds.ShouldBeGreaterThanOrEqualTo(600_000);
+    using (var before = Open()) before.Register(USERNAME, PASSWORD);
+    using var store = Open();
+    store.PasswordRounds *= 2;
+    store.Login(USERNAME, PASSWORD).ShouldNotBeNull();
+    store.Meet(USERNAME, PASSWORD).ShouldNotBeNull();
+    store.Meet(USERNAME, "a different password").ShouldBeNull();
   }
 
   [Theory]

@@ -20,12 +20,8 @@ public class MapFairnessTest {
   };
 
   private static async Task<Grid> GenerateAsync(MapType map, uint size, int players, int seed) {
-    var grid = new Grid(size);
-    var tribes = new TribeManager();
-    tribes.RegisterTribes(EmbeddedResources.LoadTribes()!);
-    var seats = Enumerable.Range(0, players).Select(i => new Player((TribeType)((seed + (i * 4)) % 16), i + 1)).ToArray();
-    await new TerrainGeneration(grid, new CityManager(grid), tribes, seats, seed) { MapType = map }.GenerateMapAsync();
-    return grid;
+    var tribes = Enumerable.Range(0, players).Select(i => (TribeType)((seed + (i * 4)) % 16)).ToArray();
+    return (await Field.OfMapAsync(map, size, seed, tribes)).Grid;
   }
 
   private static IEnumerable<Vector2I> Tiles(Grid grid) =>

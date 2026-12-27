@@ -1,17 +1,16 @@
 namespace OpenPolytopia;
 
-using System.Reflection;
 using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
 using Server;
 using Shouldly;
+using static GameTestFixture;
 
 /// <summary>What hides stays hidden: from those who are looking, from those who come back later, and from those who can count.</summary>
 public class HidingTest {
   private const uint SIZE = 11;
-  private static readonly GameData _data = GameData.LoadEmbedded();
   private static readonly Vector2I _mine = new(1, 1), _theirs = new(9, 9), _others = new(9, 1);
 
   /// <summary>Bare fields that everybody knows, with a capital for each player and these units.</summary>
@@ -21,21 +20,14 @@ public class HidingTest {
   /// <param name="units">Who stands where.</param>
   private static Game Craft(byte[] teams, params (Vector2I At, int Player, TroopType Type)[] units) {
     var players = teams.Length;
-    var grid = new Grid(SIZE);
-    for (var i = 0u; i < SIZE * SIZE; i++) grid[i] = new Tile(TileKind.Field);
-    var cities = new CityManager(grid);
-    var troops = new TroopManager(SIZE);
-    troops.RegisterTroops(_data.TroopsSerializedData);
-    foreach (var (place, owner) in new[] { (_mine, 1), (_theirs, 2), (_others, 3) }.Take(players)) {
-      var id = cities.RegisterCity(place);
-      grid.ModifyTile(place, (ref Tile t) => (t.Kind, t.Modifier, t.Owner) = (TileKind.Village, (int)VillageTileModifier.City, owner));
-      cities.ModifyCity(id, (ref CityData c) => (c.Owner, c.Level, c.Capital) = (owner, 3, true));
-    }
+    (Vector2I Place, int Owner)[] capitals = [.. new[] { (_mine, 1), (_theirs, 2), (_others, 3) }.Take(players)];
+    var field = new Field(SIZE);
+    foreach (var (place, owner) in capitals) field.City(place, owner, level: 3, isCapital: true, land: 0);
     TribeType[] tribes = [TribeType.Imperius, TribeType.Bardur, TribeType.Oumaji];
-    var game = new Game(grid, cities, troops, _data.Tribes, _data.Buildings, _data.TechTreeDefinition, [.. Enumerable.Range(1, players).Select(id => new Player(tribes[id - 1], id, teams[id - 1]))]);
-    game.Start();
+    var game = field.Start([.. teams.Select((team, i) => new Player(tribes[i], i + 1, team))]);
+    var (grid, cities, troops) = (field.Grid, field.Cities, field.Troops);
     foreach (var (index, _) in troops.Troops().ToList()) troops.DeleteTroop(grid.IndexToGridPosition(index));
-    foreach (var (place, owner) in new[] { (_mine, 1), (_theirs, 2), (_others, 3) }.Take(players)) {
+    foreach (var (place, owner) in capitals) {
       var home = (uint)grid[place].City;
       var count = 0;
       foreach (var (at, player, type) in units.Where(unit => unit.Player == owner)) {
@@ -44,18 +36,12 @@ public class HidingTest {
       }
       cities.ModifyCity(home, (ref CityData c) => c.Troops = count);
     }
-    foreach (var player in game.Players) for (var i = 0u; i < SIZE * SIZE; i++) player.ExploredTiles.Add(i);
+    ExploreAll(game);
     return game;
   }
 
-  /// <summary>A session where these players have looked at the board once.</summary>
-  private static GameSession Watched(Game game) {
-    var names = game.Players.ToDictionary(player => player.Id, player => $"Player {player.Id}");
-    var session = (GameSession)Activator.CreateInstance(typeof(GameSession), BindingFlags.Instance | BindingFlags.NonPublic, null, [7ul, game, new Dictionary<int, uint>(), names, null, null, null], null)!;
-    foreach (var player in game.Players) session.BuildState(player.Id);
-    session.TakeUpdate();
-    return session;
-  }
+  /// <summary>A session where everybody has looked at the board once.</summary>
+  private static GameSession Watched(Game game) => Watch(game, [.. game.Players.Select(player => player.Id)]);
 
   private static void Forget(Game game, int player, params Vector2I[] places) {
     foreach (var place in places) game[player]!.ExploredTiles.Remove(game.Grid.GridPositionToIndex(place));
@@ -139,20 +125,13 @@ public class HidingTest {
   [InlineData(false)]
   public async Task TestNobodyIsToldThatItLeaves(bool isAway) {
     var (cloak, start, end) = (new Vector2I(4, 4), new Vector2I(1, 6), new Vector2I(1, 7));
-    using var db = new TempDatabase();
-    ulong gameId;
-    string one, two;
-    await using (var first = await TestServer.StartAsync(db.Path)) {
-      using var match = await first.StartMatchAsync("cloak_one", "cloak_two");
-      (gameId, one, two) = (match.Id, match.A.Token, match.B.Token);
-    }
+    await using var server = await TestServer.StartTempAsync();
+    using var match = await server.StartMatchAsync("cloak_one", "cloak_two");
+    var (a, b, gameId) = (match.A, match.B, match.Id);
     var game = Craft(2, (cloak, 1, TroopType.Cloak), (start, 1, TroopType.Warrior));
-    GameTestFixture.LearnEverything(game, 1);
-    db.ReplaceGame(gameId, game.ToSnapshot());
+    LearnEverything(game, 1);
+    await server.PutBoardAsync(match, game);
 
-    await using var second = await TestServer.StartAsync(db.Path);
-    using var a = await second.ResumeAsync(one);
-    using var b = await second.ResumeAsync(two);
     var turn = (await a.JoinGameAsync(gameId)).Turn;
     (await b.JoinGameAsync(gameId)).Troops[(cloak.Y * (int)SIZE) + cloak.X].ShouldBe(0u);
     if (isAway) await b.RequestAsync<MembershipResultPacket>(new LeaveGamePacket { GameId = gameId });
@@ -162,9 +141,8 @@ public class HidingTest {
     (await a.RequestAsync<MoveTroopResponsePacket>(new MoveTroopPacket { GameId = gameId, ExpectedTurn = turn, From = start, To = end })).Result.ShouldBe(GameActionResult.Ok);
     if (isAway) await b.SendAsync(new JoinGamePacket { GameId = gameId });
     (await b.ExpectAsync<TroopMovedPacket>(p => p.GameId == gameId)).From.ShouldBe(start);
-    var wait = TimeSpan.FromMilliseconds(150);
-    (await b.TryReceiveAsync<TileActionAppliedPacket>(p => p.GameId == gameId, wait)).ShouldBeNull();
-    (await b.TryReceiveAsync<LandChangedPacket>(p => p.GameId == gameId, wait)).ShouldBeNull();
+    await b.ShouldNotHearAsync<TileActionAppliedPacket>(gameId);
+    await b.ShouldNotHearAsync<LandChangedPacket>(gameId);
   }
 
   [Theory]
@@ -172,24 +150,17 @@ public class HidingTest {
   [InlineData(false)]
   public async Task TestNobodyIsToldWhereItWalks(bool isAway) {
     var (from, to) = (new Vector2I(4, 4), new Vector2I(5, 4));
-    using var db = new TempDatabase();
-    ulong gameId;
-    string one, two;
-    await using (var first = await TestServer.StartAsync(db.Path)) {
-      using var match = await first.StartMatchAsync("walk_one", "walk_two");
-      (gameId, one, two) = (match.Id, match.A.Token, match.B.Token);
-    }
-    db.ReplaceGame(gameId, Craft(2, (from, 1, TroopType.Cloak)).ToSnapshot());
+    await using var server = await TestServer.StartTempAsync();
+    using var match = await server.StartMatchAsync("walk_one", "walk_two");
+    var (a, b, gameId) = (match.A, match.B, match.Id);
+    await server.PutBoardAsync(match, Craft(2, (from, 1, TroopType.Cloak)));
 
-    await using var second = await TestServer.StartAsync(db.Path);
-    using var a = await second.ResumeAsync(one);
-    using var b = await second.ResumeAsync(two);
     var turn = (await a.JoinGameAsync(gameId)).Turn;
     await b.JoinGameAsync(gameId);
     if (isAway) await b.RequestAsync<MembershipResultPacket>(new LeaveGamePacket { GameId = gameId });
     (await a.RequestAsync<MoveTroopResponsePacket>(new MoveTroopPacket { GameId = gameId, ExpectedTurn = turn, From = from, To = to })).Result.ShouldBe(GameActionResult.Ok);
     if (isAway) await b.SendAsync(new JoinGamePacket { GameId = gameId });
-    (await b.TryReceiveAsync<TroopMovedPacket>(p => p.GameId == gameId, TimeSpan.FromMilliseconds(400))).ShouldBeNull();
+    await b.ShouldNotHearAsync<TroopMovedPacket>(gameId);
   }
 
   /// <summary>

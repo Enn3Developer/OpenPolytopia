@@ -1,31 +1,15 @@
 namespace OpenPolytopia;
 
-using System.Linq;
 using Common;
 using Common.Gameplay;
-using Godot;
 using Shouldly;
 using static GameTestFixture;
 
 /// <summary>A centipede is one animal, however long.</summary>
 public class CentipedeTest {
-  private static Game NewMatch() {
-    var pieces = BuildPieces();
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree,
-      [new Player(TribeType.Cymanti, 1), new Player(TribeType.Imperius, 2)]);
-    game.Start();
-    ExploreAll(game);
-    return game;
-  }
-
-  private static void NextRound(Game game) {
-    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
-    game.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
-  }
-
   /// <summary>Lets a centipede eat its way along a row, from the left: head at x = length + 1, segments behind it.</summary>
   private static Game Feed(int length, int row = 4) {
-    var game = NewMatch();
+    var game = NewMatch(TribeType.Cymanti);
     game.Troops.SpawnTroop(P(1, row), 1, 0, TroopType.Centipede);
     for (var x = 2; x <= length + 1; x++) {
       game.Troops.SpawnTroop(P(x, row), 2, 0, TroopType.Warrior);
@@ -70,7 +54,7 @@ public class CentipedeTest {
 
   [Fact]
   public void TestWhoEatsInAPortStaysAshore() {
-    var game = NewMatch();
+    var game = NewMatch(TribeType.Cymanti);
     game.Grid.ModifyTile(P(3, 4), (ref Tile t) => (t.Kind, t.Building, t.Owner) = (TileKind.Water, (int)WaterTileBuilding.Port, 1));
     game.Troops.SpawnTroop(P(2, 4), 1, 0, TroopType.Centipede);
     game.Troops.SpawnTroop(P(3, 4), 2, 0, TroopType.Raft);
@@ -86,7 +70,7 @@ public class CentipedeTest {
   [InlineData(TroopType.Warrior)]
   [InlineData(TroopType.Centipede)]
   public void TestAPortFullOfAlgaeIsNotAShip(TroopType type) {
-    var game = NewMatch();
+    var game = NewMatch(TribeType.Cymanti);
     var (from, port) = (P(2, 4), P(3, 4));
     game.Grid.ModifyTile(port, (ref Tile t) => (t.Kind, t.Building, t.Owner) = (TileKind.Water, (int)WaterTileBuilding.Port, 1));
     game.SetOverlay(port, TileOverlay.Algae);
@@ -196,11 +180,7 @@ public class CentipedeTest {
     var data = game.Troops;
     // The head left on a ship, as it could before.
     data.ModifyTroop(P(3, 4), (ref TroopData t) => t.Type = TroopType.Raft);
-    var snapshot = game.ToSnapshot();
-    var troops = new TroopManager(snapshot.GridSize);
-    var pieces = BuildPieces();
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
-    var restored = Game.Restore(snapshot, troops, pieces.Tribes, pieces.Buildings, pieces.TechTree);
+    var restored = Reopen(game);
     restored.Troops[P(2, 4)].Type.ShouldBe(TroopType.Centipede);
     restored.GetCentipedeSegments(P(2, 4)).ShouldBe([P(1, 4)]);
     restored.GetCentipedeSegments(P(3, 4)).ShouldBeEmpty();

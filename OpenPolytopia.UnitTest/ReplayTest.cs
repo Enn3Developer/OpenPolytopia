@@ -10,7 +10,6 @@ using Godot;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
 using OpenPolytopia.Common.Network.Packets;
-using OpenPolytopia.Server;
 using Shouldly;
 
 public class ReplayTest {
@@ -186,34 +185,14 @@ public class ReplayTest {
   /// <summary>Whoever watches a replay to the end has to see the board exactly as the players left it.</summary>
   [Fact]
   public async Task ReplayOfAWholeMatchEndsLikeTheMatch() {
-    var lobby = new LobbyData { Id = 31, MaxPlayers = 3, WorldSize = 14, MapType = (uint)MapType.Archipelago };
-    TribeType[] tribes = [TribeType.Kickoo, TribeType.Cymanti, TribeType.Polaris];
-    for (var i = 0; i < tribes.Length; i++) {
-      lobby.Players.Add(new LobbyPlayerData {
-        PlayerId = (uint)(101 + i), Name = $"Bot {i}", Tribe = (uint)tribes[i], IsBot = true, Ready = true, BotDifficulty = 3
-      });
-    }
-    var session = await new GameManager().CreateGameAsync(lobby, GameData.LoadEmbedded(), seed: 5);
-    var game = session.Game;
-    game.Random = new Random(5);
-    var steps = 0;
-    while (!game.Over && game.Turn < 16) {
-      var bot = game.CurrentPlayer;
-      var context = new BotTurnContext((int)game.Turn);
-      while (!game.Over && game.CurrentPlayer == bot) {
-        var step = BotBrain.ExecuteNextStep(session, bot, context);
-        var update = session.TakeUpdate();
-        session.Record(step.BuildBroadcastPacket?.Invoke(0, update), update);
-        steps++;
-      }
-      // Halfway the server goes down and comes back.
-      if (game.Turn == 8 && game.CurrentPlayer == 1) session.ResumeRecording(session.Recording, null);
-    }
+    var match = await BotMatch.OfAsync(BotMatch.Table(MapType.Archipelago, 14, TribeType.Kickoo, TribeType.Cymanti, TribeType.Polaris), 5);
+    var session = match.Session;
+    var steps = match.Record(until: 8).Count();
+    // Halfway the server goes down and comes back.
+    session.ResumeRecording(session.Recording, null);
+    steps += match.Record(until: 16).Count();
 
-    var replay = Replay.Read(new MatchReplayPacket {
-      GridSize = 14, Players = [.. tribes.Select((tribe, i) => new ReplayPlayerMeta { PlayerId = (uint)i + 1, Tribe = (uint)tribe })],
-      CompressedFrames = session.Recording
-    }).ShouldNotBeNull();
+    var replay = BotMatch.ReplayOf(session);
     replay.Frames.Count.ShouldBeInRange(steps / 2, steps + 40);
     var board = new TileUpdate[14 * 14];
     var stars = new Dictionary<uint, GamePlayerData>();

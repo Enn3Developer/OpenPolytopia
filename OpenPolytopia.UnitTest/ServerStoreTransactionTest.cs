@@ -31,7 +31,7 @@ public class ServerStoreTransactionTest {
   [Fact]
   public async Task TestThoseWhoArriveTogetherAreWrittenTogether() {
     using var db = new TempDatabase();
-    var store = new ServerStore(db.Path);
+    var store = db.Open();
     var written = Enumerable.Range(1, 200).Select(i => (Id: (ulong)i, Done: store.SaveStateAsync(i % 50 == 0
       ? new() { Games = { [(ulong)i] = "never" }, Renames = { [999] = "Nobody" } }
       : new() { Games = { [(ulong)i] = $"match {i}" } }))).ToList();
@@ -48,7 +48,7 @@ public class ServerStoreTransactionTest {
     last.IsCompletedSuccessfully.ShouldBeTrue();
     await Should.ThrowAsync<ObjectDisposedException>(store.SaveStateAsync(new() { Games = { [1] = "too late" } }));
     store.Dispose();
-    using var again = new ServerStore(db.Path);
+    using var again = db.Open();
     again.LoadState().Games[1].ShouldBe("the last word");
   }
 }

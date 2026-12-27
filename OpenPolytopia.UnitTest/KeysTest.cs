@@ -236,7 +236,7 @@ public class KeysTest {
   [Fact]
   public void TestAKeyWaitsForItsBox() {
     using var db = new TempDatabase();
-    using var store = new ServerStore(db.Path);
+    using var store = db.Open();
     store.Register("player_1", TestGames.PASSWORD);
     store.SaveState(new() { CompletedMatches = [Match(1, TribeType.Bardur, KeyJudge.Enough(TribeType.Bardur))] });
     store.GetMedals(1, 0, isLooking: true);
@@ -271,7 +271,7 @@ public class KeysTest {
       await clara.SendAsync(new SetKitPacket { Kit = wish, ChangedAt = at });
       await clara.RequestAsync<MedalsPacket>(new GetMedalsPacket());
     }
-    using (var store = new ServerStore(db.Path)) {
+    using (var store = db.Open()) {
       store.GetKit(account).Kit.ShouldBe(wish with { Special = 0 });
       CompletedMatchRecord Won(ulong id, TribeType tribe) => Match(id, tribe, 99) is var match ? match with { Players = [match.Players[0] with { AccountId = account }, match.Players[1]] } : match;
       store.SaveState(new() { CompletedMatches = [Won(9, TribeType.Zebasi), Won(10, TribeType.Bardur), Won(11, TribeType.Kickoo)] });
@@ -288,35 +288,24 @@ public class KeysTest {
       await clara.SendAsync(new SetKitPacket { Kit = wish, ChangedAt = at + 1 });
       (await Waiting()).ShouldBe([Medal.KickooKey]);
     }
-    using (var store = new ServerStore(db.Path)) store.GetKit(account).Kit.ShouldBe((wish with { Special = 0 }).With(TribeType.Zebasi, true).With(TribeType.Bardur, true));
+    using (var store = db.Open())
+      store.GetKit(account).Kit.ShouldBe((wish with { Special = 0 }).With(TribeType.Zebasi, true).With(TribeType.Bardur, true));
   }
 
   /// <summary>In a match that has really been played, the recording and the match itself have to agree.</summary>
   [Fact]
   public async Task TestARealMatchCountsTheSame() {
-    var lobby = new LobbyData { Id = 5, MaxPlayers = 3, WorldSize = 14, GameMode = (uint)GameMode.Perfection };
-    foreach (var tribe in (TribeType[])[TribeType.Imperius, TribeType.Yadakk, TribeType.Bardur])
-      lobby.Players.Add(new LobbyPlayerData { PlayerId = (uint)tribe + 1, Name = $"{tribe}", Tribe = (uint)tribe, Ready = true, IsBot = true, BotDifficulty = 3 });
-    var session = await new GameManager().CreateGameAsync(lobby, GameData.LoadEmbedded(), 4, turns: 16);
-    var game = session.Game;
-    game.Random = new Random(4);
+    var table = BotMatch.Table(MapType.Continents, 14, TribeType.Imperius, TribeType.Yadakk, TribeType.Bardur);
+    var match = await BotMatch.OfAsync(table, 4, turns: 16);
+    var game = match.Game;
     var (cities, hunts) = (0L, 0u);
     var rome = game.Players.Single(player => player.Tribe == TribeType.Imperius).Id;
     var north = game.Players.Single(player => player.Tribe == TribeType.Bardur).Id;
-    while (!game.Over) {
-      var (player, context) = (game.CurrentPlayer, new BotTurnContext((int)game.Turn));
-      while (!game.Over && game.CurrentPlayer == player) {
-        var step = BotBrain.ExecuteNextStep(session, player, context);
-        var update = session.TakeUpdate();
-        var news = step.BuildBroadcastPacket?.Invoke(0, update);
-        if (news is BuildingBuiltPacket built && built.PlayerId == north && built.Building == (uint)BuildingType.Hunting) hunts++;
-        session.Record(news, update);
-        cities = Math.Max(cities, game.OwnedCities(rome));
-      }
+    foreach (var move in match.Record()) {
+      if (move.Story is BuildingBuiltPacket { Building: (uint)BuildingType.Hunting } built && built.PlayerId == north) hunts++;
+      cities = Math.Max(cities, game.OwnedCities(rome));
     }
-    session.RecordEnd(session.TakeUpdate());
-    var record = session.BuildCompletedMatchRecord(1);
-    var replay = Replay.Read(new MatchReplayPacket { GridSize = record.GridSize, StaticTerrain = record.StaticTerrain, CompressedFrames = record.CompressedFrames, Players = [.. game.Players.Select(player => new ReplayPlayerMeta { PlayerId = (uint)player.Id, Tribe = (uint)player.Tribe })] });
+    var replay = BotMatch.ReplayOf(match.Session);
     KeyJudge.Count(game, replay, rome).ShouldBe((uint)cities);
     KeyJudge.Count(game, replay, north).ShouldBe(hunts);
     hunts.ShouldBeGreaterThan(0u);

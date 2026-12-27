@@ -20,7 +20,7 @@ public class TurnClockTest {
   [Fact]
   public void TestInitialStateBeginAndValidation() {
     var clock = NewClock();
-    (clock.Running, clock.IsExpired(_start.AddYears(1)), clock.Poll(_start.AddYears(1))).ShouldBe((false, false, TurnClockDecision.None));
+    (clock.Running, clock.IsExpired(_start.AddYears(1))).ShouldBe((false, false));
     foreach (var id in _playerIds)
       (clock.BankOf(id, _start), clock.Players[id].Timeouts, clock.Players[id].Eliminated)
         .ShouldBe((TimeSpan.FromSeconds(TurnClock.INITIAL_BANK_SECONDS), 0, false));
@@ -39,13 +39,13 @@ public class TurnClockTest {
   [Fact]
   public void TestCompleteBonusClampingAndFullRound() {
     var clock = StartedClock();
-    clock.Complete(2, 3, _start.AddSeconds(20)).ShouldBe(TurnClockDecision.Completed);
+    clock.Complete(2, 3, _start.AddSeconds(20));
     var expected = 40d + TurnClock.TURN_BONUS_SECONDS + (2 * TurnClock.CITY_BONUS_SECONDS) + (3 * TurnClock.UNIT_BONUS_SECONDS);
     (clock.BankOf(1, _start.AddSeconds(20)), clock.Running, clock.DeadlineUtc == null).ShouldBe((TimeSpan.FromSeconds(expected), false, true));
 
     var late = StartedClock();
-    (late.Complete(0, 0, _start.AddSeconds(90)), late.Players[1].Timeouts, late.Players[1].Eliminated)
-      .ShouldBe((TurnClockDecision.Completed, 0, false));
+    late.Complete(0, 0, _start.AddSeconds(90));
+    (late.Players[1].Timeouts, late.Players[1].Eliminated).ShouldBe((0, false), "Late is better than never");
 
     var clamped = StartedClock();
     clamped.Remaining(_start.AddSeconds(500)).ShouldBe(TimeSpan.Zero);
@@ -56,36 +56,35 @@ public class TurnClockTest {
     var now = _start;
     round.Begin(1, now);
     now = now.AddSeconds(15);
-    round.Complete(1, 0, now).ShouldBe(TurnClockDecision.Completed);
+    round.Complete(1, 0, now);
     round.Begin(2, now);
     now = now.AddSeconds(25);
-    round.Complete(1, 1, now).ShouldBe(TurnClockDecision.Completed);
+    round.Complete(1, 1, now);
     (round.BankOf(1, now), round.BankOf(2, now)).ShouldBe((TimeSpan.FromSeconds(45 + 8 + 12), TimeSpan.FromSeconds(35 + 8 + 12 + 1)));
     round.Begin(1, now);
     round.DeadlineUtc.ShouldBe(now.AddSeconds(65));
   }
 
   [Fact]
-  public void TestLiveExpiryPollSkipAndElimination() {
+  public void TestWhoeverIsLateThreeTimesIsOut() {
     var clock = StartedClock();
     (clock.IsExpired(_start.AddSeconds(59)), clock.IsExpired(_start.AddSeconds(60))).ShouldBe((false, true));
-    (clock.Poll(_start.AddSeconds(30)), clock.Poll(_start.AddSeconds(60)), clock.Running, clock.Players[1].Timeouts)
-      .ShouldBe((TurnClockDecision.None, TurnClockDecision.TimedOut, true, 0));
+    (clock.Running, clock.Players[1].Timeouts).ShouldBe((true, 0), "Nothing happens by itself");
     Should.Throw<InvalidOperationException>(() => clock.Skip(0, 0, _start.AddSeconds(30)));
     clock.Players[1].Timeouts.ShouldBe(0);
 
     (clock.Skip(1, 0, _start.AddSeconds(60)), clock.Players[1].Timeouts, clock.Players[1].Eliminated, clock.Running, clock.BankOf(1, _start))
-      .ShouldBe((TurnClockDecision.TimedOut, 1, false, false, TimeSpan.FromSeconds(TurnClock.TURN_BONUS_SECONDS + TurnClock.CITY_BONUS_SECONDS)));
+      .ShouldBe((false, 1, false, false, TimeSpan.FromSeconds(TurnClock.TURN_BONUS_SECONDS + TurnClock.CITY_BONUS_SECONDS)));
 
     for (var turn = 0; turn < 5; turn++) {
       clock.Begin(1, _start);
       clock.Complete(0, 0, _start.AddSeconds(1));
     }
     clock.Begin(1, _start);
-    (clock.Skip(0, 0, _start.AddSeconds(1000)), clock.Players[1].Timeouts, clock.Players[1].Eliminated).ShouldBe((TurnClockDecision.TimedOut, 2, false));
+    (clock.Skip(0, 0, _start.AddSeconds(1000)), clock.Players[1].Timeouts, clock.Players[1].Eliminated).ShouldBe((false, 2, false));
     clock.Begin(1, _start);
     (clock.Skip(0, 0, _start.AddSeconds(1000)), clock.Players[1].Timeouts, clock.Players[1].Eliminated, clock.Players[2].Timeouts)
-      .ShouldBe((TurnClockDecision.Eliminated, TurnClock.TIMEOUTS_BEFORE_ELIMINATION, true, 0));
+      .ShouldBe((true, TurnClock.TIMEOUTS_BEFORE_ELIMINATION, true, 0));
     Should.Throw<ArgumentException>(() => clock.Begin(1, _start));
   }
 
@@ -99,21 +98,21 @@ public class TurnClockTest {
     clock.DeadlineUtc.ShouldBe(_start.AddHours(30));
 
     var late = _start.AddHours(36);
-    (clock.IsExpired(late), clock.Poll(late), clock.Running, clock.ActivePlayer, clock.Players[1].Timeouts)
-      .ShouldBe((true, TurnClockDecision.Overdue, true, 1, 0));
-    (clock.Skip(0, 0, late), clock.Running, clock.Players[1].Timeouts).ShouldBe((TurnClockDecision.TimedOut, false, 1));
+    (clock.IsExpired(late), clock.Running, clock.ActivePlayer, clock.Players[1].Timeouts).ShouldBe((true, true, 1, 0));
+    (clock.Skip(0, 0, late), clock.Running, clock.Players[1].Timeouts).ShouldBe((false, false, 1));
     for (var turn = 1; turn < 5; turn++) {
       var now = _start.AddDays(turn + 2);
       clock.Begin(1, now);
-      clock.Skip(1, 1, now.AddDays(1)).ShouldBe(TurnClockDecision.TimedOut);
+      clock.Skip(1, 1, now.AddDays(1)).ShouldBeFalse("Whoever plays one turn a day is only out when the others say so");
     }
     clock.Players[1].Eliminated.ShouldBeFalse();
 
     var dailyClock = StartedClock(TurnTimerMode.Daily);
     Should.Throw<InvalidOperationException>(() => dailyClock.Kick(_start.AddHours(23)));
     dailyClock.Players[1].Eliminated.ShouldBeFalse();
-    (dailyClock.Kick(_start.AddHours(30)), dailyClock.Players[1].Eliminated, dailyClock.Players[1].Timeouts, dailyClock.Running)
-      .ShouldBe((TurnClockDecision.Eliminated, true, TurnClock.TIMEOUTS_BEFORE_ELIMINATION, false));
+    dailyClock.Kick(_start.AddHours(30));
+    (dailyClock.Players[1].Eliminated, dailyClock.Players[1].Timeouts, dailyClock.Running)
+      .ShouldBe((true, TurnClock.TIMEOUTS_BEFORE_ELIMINATION, false));
   }
 
   [Fact]
@@ -126,8 +125,8 @@ public class TurnClockTest {
       .ShouldBe((TurnTimerMode.Live, 2, clock.DeadlineUtc, clock.TurnStartedUtc, clock.BankOf(1, _start)));
 
     var offline = TurnClock.FromSnapshot(RoundTrip(StartedClock().ToSnapshot()));
-    (offline.Remaining(_start.AddSeconds(45)), offline.IsExpired(_start.AddSeconds(45)), offline.Poll(_start.AddSeconds(61)))
-      .ShouldBe((TimeSpan.FromSeconds(15), false, TurnClockDecision.TimedOut));
+    (offline.Remaining(_start.AddSeconds(45)), offline.IsExpired(_start.AddSeconds(45)), offline.IsExpired(_start.AddSeconds(61)))
+      .ShouldBe((TimeSpan.FromSeconds(15), false, true));
 
     var timedOut = NewClock();
     for (var i = 0; i < 2; i++) {
@@ -137,7 +136,7 @@ public class TurnClockTest {
     var rt = TurnClock.FromSnapshot(RoundTrip(timedOut.ToSnapshot()));
     rt.Players[1].Timeouts.ShouldBe(2);
     rt.Begin(1, _start);
-    rt.Skip(0, 0, _start.AddSeconds(1000)).ShouldBe(TurnClockDecision.Eliminated);
+    rt.Skip(0, 0, _start.AddSeconds(1000)).ShouldBeTrue();
 
     var detached = NewClock();
     var snap = detached.ToSnapshot();
@@ -145,7 +144,7 @@ public class TurnClockTest {
     (detached.Players[_playerIds[0]].Timeouts, detached.ActivePlayer).ShouldBe((0, 0));
 
     var daily = TurnClock.FromSnapshot(RoundTrip(StartedClock(TurnTimerMode.Daily).ToSnapshot()));
-    (daily.Mode, daily.Poll(_start.AddHours(25))).ShouldBe((TurnTimerMode.Daily, TurnClockDecision.Overdue));
+    (daily.Mode, daily.IsExpired(_start.AddHours(25))).ShouldBe((TurnTimerMode.Daily, true));
 
     var invalid = NewClock().ToSnapshot();
     invalid.ActivePlayer = 1;

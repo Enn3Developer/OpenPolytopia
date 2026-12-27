@@ -17,7 +17,7 @@ public class RoundsTest {
   public async Task TestATableThatCannotBeLaidIsOnlyAProblemForItsPeople() {
     using var db = new TempDatabase();
     string clara;
-    using (var store = new ServerStore(db.Path)) {
+    using (var store = db.Open()) {
       (var hers, clara) = store.Register("rounds_clara", TestGames.PASSWORD);
       var people = new[] { hers, store.Register("rounds_dario", TestGames.PASSWORD).Account };
       // Nobody can agree on a fourth way to win. Not with this version, at least.

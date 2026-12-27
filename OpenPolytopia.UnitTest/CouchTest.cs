@@ -44,7 +44,7 @@ public class CouchTest {
     // Now that he is there he has not missed anything.
     await match.B.SendAsync(new JoinGamePacket { GameId = match.Id });
     await match.B.ExpectAsync<GameStatePacket>(p => p.GameId == match.Id);
-    (await match.B.TryReceiveAsync<MissedPacket>(null, TimeSpan.FromMilliseconds(100))).ShouldBeNull();
+    await match.B.ShouldNotHearAsync<MissedPacket>(match.Id);
   }
 
   [Fact]
@@ -125,8 +125,8 @@ public class CouchTest {
     await match.B.ExpectAsync<GameStatePacket>(p => p.GameId == match.Id);
     (await match.B.EndTurnAsync(match.Id)).Result.ShouldBe(GameActionResult.Ok);
     (await match.A.EndTurnAsync(match.Id)).Result.ShouldBe(GameActionResult.Ok);
-    (await match.B.TryReceiveAsync<YourTurnPacket>(null, TimeSpan.FromMilliseconds(150))).ShouldBeNull();
-    (await match.A.TryReceiveAsync<YourTurnPacket>(null, TimeSpan.FromMilliseconds(50))).ShouldBeNull();
+    await match.B.ShouldNotHearAsync<YourTurnPacket>(match.Id);
+    await match.A.ShouldNotHearAsync<YourTurnPacket>(match.Id);
   }
 
   [Fact]
@@ -166,7 +166,7 @@ public class CouchTest {
     await using var server = await TestServer.StartTempAsync();
     using var match = await server.StartMatchAsync("real_clara", "real_dario");
     await match.A.SendAsync(new SitDownPacket { GameId = match.Id, PlayerId = 2 });
-    (await match.A.TryReceiveAsync<SatDownPacket>(null, TimeSpan.FromMilliseconds(200))).ShouldBeNull();
+    await match.A.ShouldNotHearAsync<SatDownPacket>(match.Id);
     (await match.A.EndTurnAsync(match.Id)).Result.ShouldBe(GameActionResult.Ok, "She is still herself");
     var table = await match.A.CreateLobbyAsync();
     (await match.A.RequestAsync<HostActionResponsePacket>(new SeatFriendPacket { LobbyId = table.LobbyId, Name = "Bea" })).Result.ShouldBe(LobbyActionResult.InvalidParameters);

@@ -419,11 +419,7 @@ public class GameEconomyTest {
     (game.Grid[fieldPos].Kind, game.Grid[fieldPos].Modifier, game[1]!.Stars)
       .ShouldBe((TileKind.Field, (int)FieldTileModifier.Crop, 2));
 
-    var elyrionPieces = BuildPieces();
-    var elyrionGame = new Game(elyrionPieces.Grid, elyrionPieces.Cities, elyrionPieces.Troops,
-      elyrionPieces.Tribes, elyrionPieces.Buildings, elyrionPieces.TechTree,
-      [new Player(TribeType.Elyrion, 1), new Player(TribeType.Imperius, 2)]);
-    elyrionGame.Start();
+    var elyrionGame = Field.WithCapitals().Start(TribeType.Elyrion, TribeType.Imperius);
     elyrionGame[1]!.Stars = 20;
     elyrionGame[1]!.TechTree.Research(TechIds.CONSTRUCTION).ShouldBeTrue();
     elyrionGame.Grid.ModifyTile(P(0, 0), (ref Tile t) => t.Kind = TileKind.Forest);
@@ -492,10 +488,7 @@ public class GameEconomyTest {
 
   [Fact]
   public void TestSanctuariesCallAnimalsAndLiveOffThem() {
-    var pieces = BuildPieces();
-    var players = new Player[] { new(TribeType.Elyrion, 1), new(TribeType.Imperius, 2) };
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree, players);
-    game.Start();
+    var game = Field.WithCapitals().Start(TribeType.Elyrion, TribeType.Imperius);
     var sanctuary = P(1, 2);
     foreach (var forest in new[] { sanctuary, P(0, 2), P(2, 2) })
       game.Grid.ModifyTile(forest, (ref Tile t) => t.Kind = TileKind.Forest);
@@ -686,26 +679,12 @@ public class GameEconomyTest {
 
   [Fact]
   public void TestCapturedEnemyCapitalClearsCapitalFlag() {
-    var pieces = BuildPieces();
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree, pieces.Players);
-    game.Start();
-
-    var p1CapId = pieces.CapitalIds[0];
-    var p2CapId = pieces.CapitalIds[1];
+    var game = NewStartedGame(explored: false);
+    var (p1CapId, p2CapId) = (game.CityIdsOf(1).Single(), game.CityIdsOf(2).Single());
     var p1CapPos = CapitalPos(game, 1);
     var p2CapPos = CapitalPos(game, 2);
 
-    var p1ExtraPos = P(1, 6);
-    var p1ExtraId = game.Cities.RegisterCity(p1ExtraPos);
-    game.Grid.ModifyTile(p1ExtraPos, (ref Tile t) => {
-      t.Kind = TileKind.Village;
-      t.Modifier = (int)VillageTileModifier.City;
-      t.Owner = 1;
-    });
-    game.Cities.ModifyCity(p1ExtraId, (ref CityData c) => {
-      c.Owner = 1;
-      c.Level = 1;
-    });
+    Found(game, P(1, 6), owner: 1);
 
     game.EndTurn(1);
     game.Troops.DeleteTroop(p1CapPos);
@@ -716,27 +695,12 @@ public class GameEconomyTest {
     game.Cities[p1CapId].Capital.ShouldBeFalse();
     game.Cities[p2CapId].Capital.ShouldBeTrue();
 
-    var p2NearConqueredPos = P(3, 1);
-    var p2NearConqueredId = game.Cities.RegisterCity(p2NearConqueredPos);
-    var p2ExtraPos = P(6, 3);
-    var p2ExtraId = game.Cities.RegisterCity(p2ExtraPos);
-    foreach (var (pos, id) in new[] { (p2NearConqueredPos, p2NearConqueredId), (p2ExtraPos, p2ExtraId) }) {
-      game.Grid.ModifyTile(pos, (ref Tile t) => {
-        t.Kind = TileKind.Village;
-        t.Modifier = (int)VillageTileModifier.City;
-        t.Owner = 2;
-      });
-      game.Cities.ModifyCity(id, (ref CityData c) => {
-        c.Owner = 2;
-        c.Level = 1;
-      });
-    }
+    var p2NearConqueredId = Found(game, P(3, 1), owner: 2);
+    var p2ExtraId = Found(game, P(6, 3), owner: 2);
 
-    // Reconstruct a new Game over the same Grid/Cities (simulating save/restore with empty _capitalIdByPlayer).
-    var freshTroops = new TroopManager(SIZE);
-    freshTroops.RegisterTroops(EmbeddedResources.LoadTroops().ShouldNotBeNull());
-    var restoredPlayers = new Player[] { new(TribeType.Imperius, 2), new(TribeType.Imperius, 1) };
-    var restored = new Game(pieces.Grid, pieces.Cities, freshTroops, pieces.Tribes, pieces.Buildings, pieces.TechTree, restoredPlayers);
+    // Other people sit down at the same board, and nobody remembers whose capital was where.
+    var restored = new Game(game.Grid, game.Cities, Field.NoTroops(SIZE), Field.Data.Tribes, Field.Data.Buildings,
+      Field.Data.TechTreeDefinition, [new Player(TribeType.Imperius, 2), new Player(TribeType.Imperius, 1)]);
     restored.Start();
 
     restored[2]!.Stars = 100;
@@ -751,10 +715,7 @@ public class GameEconomyTest {
 
   [Fact]
   public void TestElyrionSanctuaryTechOverrideAllowsSanctuaryAndLumberHut() {
-    var pieces = BuildPieces();
-    var players = new Player[] { new(TribeType.Elyrion, 1), new(TribeType.Imperius, 2) };
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree, players);
-    game.Start();
+    var game = Field.WithCapitals().Start(TribeType.Elyrion, TribeType.Imperius);
 
     var cap = CapitalPos(game, 1);
     var forestA = cap + P(1, 0);

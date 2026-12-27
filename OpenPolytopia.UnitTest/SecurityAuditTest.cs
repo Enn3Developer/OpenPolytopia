@@ -35,11 +35,10 @@ public class SecurityAuditTest {
     int maxConnections = ServerConnection.DEFAULT_MAX_CONNECTIONS,
     int maxConnectionsPerIp = ServerConnection.DEFAULT_MAX_CONNECTIONS_PER_IP,
     int maxPendingHandshakes = ServerConnection.DEFAULT_MAX_PENDING_HANDSHAKES) {
-    var port = TestServer.FreePort();
-    var server = new ServerConnection(port, "127.0.0.1", maxConnections: maxConnections,
+    var server = new ServerConnection(0, "127.0.0.1", maxConnections: maxConnections,
       maxConnectionsPerIp: maxConnectionsPerIp, maxPendingHandshakes: maxPendingHandshakes);
     _ = server.RunAsync();
-    return (server, port);
+    return (server, server.Port);
   }
 
   [Fact]
@@ -238,7 +237,7 @@ public class SecurityAuditTest {
 
   [Fact]
   public async Task TestGracefulStopIsIdempotentAndPreservesStateAcrossRestart() {
-    using (var preStopped = new GameServer(TestServer.FreePort(), "127.0.0.1", ":memory:")) {
+    using (var preStopped = new GameServer(0, "127.0.0.1", ":memory:")) {
       preStopped.Stop();
       preStopped.Stop();
       await preStopped.RunAsync().WaitAsync(TIMEOUT);

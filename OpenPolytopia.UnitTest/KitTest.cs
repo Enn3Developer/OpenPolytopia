@@ -229,7 +229,7 @@ public class KitTest {
   [Fact]
   public async Task TestWhoeverIsOutPaintsNoSigns() {
     var table = new LobbyData { Id = 1, MaxPlayers = 3, WorldSize = 14, Players = [Seat(HOST), Seat(GUEST), Seat(OTHER)] };
-    var session = await new GameManager().CreateGameAsync(table, GameData.LoadEmbedded(), 5);
+    var session = await new GameManager().CreateGameAsync(table, Field.Data, 5);
     var home = GameTestFixture.CapitalPos(session.Game, 2);
     session.RenameCity(2, home, "Dariopolis").ShouldBe(GameActionResult.Ok);
     session.Game.Resign(2).Result.ShouldBe(GameActionResult.Ok);
@@ -275,7 +275,7 @@ public class KitTest {
       (await match.A.RequestAsync<CityRenamedPacket>(new RenameCityPacket { GameId = id, Position = home + new Godot.Vector2I(1, 0), Name = "Nowhere" })).Result.ShouldNotBe(GameActionResult.Ok);
       (await Call(match.A, "  Pizzaville ")).ShouldBe(GameActionResult.Ok);
       // Whoever has never been there doesn't hear about it.
-      (await match.B.TryReceiveAsync<CityRenamedPacket>(p => p.Result == GameActionResult.Ok, TimeSpan.FromMilliseconds(150))).ShouldBeNull();
+      await match.B.ShouldNotHearAsync<CityRenamedPacket>(id, p => p.Result == GameActionResult.Ok);
       (await match.B.RequestAsync<GameStatePacket>(new GetGameStatePacket { GameId = id })).CityNames.ShouldBeEmpty();
     }
     await using (var server = await TestServer.StartAsync(db.Path)) {

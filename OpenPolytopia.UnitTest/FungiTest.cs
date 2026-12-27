@@ -13,25 +13,9 @@ public class FungiTest {
 
   private static Game NewMatch(TribeType second = TribeType.Imperius) => NewDuel(TribeType.Cymanti, second);
 
-  private static void NextRound(Game game) {
-    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
-    game.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
-  }
-
   private static void Plant(Game game, Vector2I position) {
     game.Grid.ModifyTile(position, (ref Tile t) => t.Modifier = (int)FieldTileModifier.Crop);
     game.Build(1, position, BuildingType.Fungi).Result.ShouldBe(GameActionResult.Ok);
-  }
-
-  private static uint NewCity(Game game, Vector2I position) {
-    var city = game.Cities.RegisterCity(position);
-    game.Grid.ModifyTile(position, (ref Tile t) => (t.Kind, t.Modifier, t.Owner) = (TileKind.Village, (int)VillageTileModifier.City, 1));
-    game.Cities.ModifyCity(city, (ref CityData c) => (c.Owner, c.Level) = (1, 1));
-    return city;
-  }
-
-  private static void SetKind(Game game, TileKind kind, params Vector2I[] positions) {
-    foreach (var position in positions) game.Grid.ModifyTile(position, (ref Tile t) => t.Kind = kind);
   }
 
   [Fact]
@@ -244,7 +228,7 @@ public class FungiTest {
   public void TestRootsConnectCities() {
     var game = NewMatch();
     Teach(game, 1, TechIds.ROADS);
-    var city = NewCity(game, P(5, 2));
+    var city = Found(game, P(5, 2), owner: 1);
     game.Build(1, _field, BuildingType.Mycelium).Result.ShouldBe(GameActionResult.Ok);
     game.Cities[city].Connected.ShouldBeTrue();
     var routes = TradeNetwork.Of(game, 1).Routes;
@@ -261,7 +245,7 @@ public class FungiTest {
     var game = NewMatch();
     Teach(game, 1, TechIds.ROADS);
     var (close, far) = (P(3, 2), P(5, 2));
-    foreach (var place in new[] { close, far }) NewCity(game, place);
+    foreach (var place in new[] { close, far }) Found(game, place, owner: 1);
     game.Build(1, _field, BuildingType.Mycelium).Result.ShouldBe(GameActionResult.Ok);
     var way = TradeNetwork.Of(game, 1).Routes.Single(route => route.Joins(_field, far));
     way.Tiles.Count.ShouldBe(4);

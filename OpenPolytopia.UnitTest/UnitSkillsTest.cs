@@ -1,7 +1,6 @@
 namespace OpenPolytopia;
 
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using Common;
 using Common.Gameplay;
@@ -13,29 +12,6 @@ using static GameTestFixture;
 public class UnitSkillsTest {
   private static readonly Vector2I _here = P(3, 4);
   private static readonly Vector2I _there = P(4, 4);
-
-  private static Game NewMatch(TribeType first, TribeType second = TribeType.Imperius) {
-    var pieces = BuildPieces();
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree,
-      [new Player(first, 1), new Player(second, 2)]);
-    game.Start();
-    ExploreAll(game);
-    return game;
-  }
-
-  private static void NextRound(Game game) {
-    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
-    game.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
-  }
-
-  private static void Put(Game game, Vector2I position, uint player, TroopType type, uint? hp = null) {
-    game.Troops.SpawnTroop(position, player, 0, type);
-    if (hp is { } value) game.Troops.ModifyTroop(position, (ref TroopData t) => t.Hp = value);
-  }
-
-  private static void SetKind(Game game, TileKind kind, params Vector2I[] positions) {
-    foreach (var position in positions) game.Grid.ModifyTile(position, (ref Tile t) => t.Kind = kind);
-  }
 
   [Theory]
   [InlineData(TroopType.Rider)]

@@ -4,7 +4,6 @@ using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
-using Server;
 using Shouldly;
 
 /// <summary>What is left of a match when somebody asks how it went.</summary>
@@ -85,21 +84,10 @@ public class MatchTaleTest {
   /// <summary>The numbers of a real match have to agree with what the match itself has counted.</summary>
   [Fact]
   public async Task TestTheTaleOfAMatchAgreesWithTheMatch() {
-    var lobby = new LobbyData { Id = 5, MaxPlayers = 3, WorldSize = 11, GameMode = (uint)GameMode.Perfection };
-    foreach (var tribe in (TribeType[])[TribeType.Bardur, TribeType.Kickoo, TribeType.Cymanti])
-      lobby.Players.Add(new LobbyPlayerData { PlayerId = (uint)tribe + 1, Name = $"{tribe}", Tribe = (uint)tribe, Ready = true, IsBot = true, BotDifficulty = 3 });
-    var session = await new GameManager().CreateGameAsync(lobby, GameData.LoadEmbedded(), 3, turns: 18);
-    var game = session.Game;
-    game.Random = new Random(3);
-    while (!game.Over) {
-      var (player, context) = (game.CurrentPlayer, new BotTurnContext((int)game.Turn));
-      while (!game.Over && game.CurrentPlayer == player) {
-        var step = BotBrain.ExecuteNextStep(session, player, context);
-        var update = session.TakeUpdate();
-        session.Record(step.BuildBroadcastPacket?.Invoke(0, update), update);
-      }
-    }
-    session.RecordEnd(session.TakeUpdate());
+    var table = BotMatch.Table(MapType.Continents, 11, TribeType.Bardur, TribeType.Kickoo, TribeType.Cymanti);
+    var match = await BotMatch.OfAsync(table, 3, turns: 18);
+    var (session, game) = (match.Session, match.Game);
+    match.Record().Count().ShouldBeGreaterThan(0);
 
     var tale = session.BuildCompletedMatchRecord(1).Tale;
     tale.IsWhole.ShouldBeTrue();

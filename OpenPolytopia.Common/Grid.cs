@@ -44,41 +44,6 @@ public class Grid(uint size) {
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public void ModifyTile(uint index, ActionRef<Tile> callback) => callback(ref _grid[index]);
-
-  public void ModifyMultipleTiles(Vector2I[] positions, ActionRef<Tile> callback) {
-    var xPositions = new int[positions.Length];
-    var yPositions = new int[positions.Length];
-    for (var i = 0; i < positions.Length; i++) {
-      xPositions[i] = positions[i].X;
-      yPositions[i] = positions[i].Y;
-    }
-    ModifyMultipleTiles(xPositions, yPositions, positions, callback);
-  }
-
-  public void ModifyMultipleTiles(int[] xPositions, int[] yPositions, ActionRef<Tile> callback) {
-    var start = ModifyMultipleSimd(xPositions, yPositions, callback);
-    for (var i = start; i < xPositions.Length; i++)
-      ModifyTile(GridPositionToIndex(xPositions[i], yPositions[i]), callback);
-  }
-
-  public void ModifyMultipleTiles(int[] xPositions, int[] yPositions, Vector2I[] positions, ActionRef<Tile> callback) {
-    var start = ModifyMultipleSimd(xPositions, yPositions, callback);
-    for (var i = start; i < xPositions.Length; i++) ModifyTile(positions[i], callback);
-  }
-
-  private int ModifyMultipleSimd(int[] xPositions, int[] yPositions, ActionRef<Tile> callback) {
-    var end = xPositions.Length - (xPositions.Length % Vector<int>.Count);
-    for (var i = 0; i < end; i += Vector<int>.Count)
-      ModifyMultipleTiles(new Vector<int>(xPositions, i), new Vector<int>(yPositions, i), callback);
-    return end;
-  }
-
-  public void ModifyMultipleTiles(Vector<int> xPositions, Vector<int> yPositions, ActionRef<Tile> callback) {
-    var indexes = (yPositions * (int)size) + xPositions;
-    Span<int> indexesBuffer = stackalloc int[Vector<int>.Count];
-    indexes.CopyTo(indexesBuffer);
-    foreach (var i in indexesBuffer) callback(ref _grid[i]);
-  }
 }
 
 /// <summary>Bit-packed 64-bit tile representation.</summary>
@@ -102,17 +67,6 @@ public struct Tile {
   private const int EIGHT_BITS = 255;
 
   public const ulong MAX_CUSTOM_DATA_BITS = 4_294_967_295;
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public static Type GetModifier(TileKind kind) => kind switch {
-    TileKind.Field => typeof(FieldTileModifier),
-    TileKind.Mountain => typeof(MountainTileModifier),
-    TileKind.Forest => typeof(ForestTileModifier),
-    TileKind.Water => typeof(WaterTileModifier),
-    TileKind.Ocean => typeof(OceanTileModifier),
-    TileKind.Village => typeof(VillageTileModifier),
-    _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, $"kind is invalid: {kind}"),
-  };
 
   private ulong _inner;
 

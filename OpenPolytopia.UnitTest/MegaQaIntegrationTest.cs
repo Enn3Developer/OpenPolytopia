@@ -4,7 +4,6 @@ using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
-using Server;
 using Shouldly;
 
 public class MegaQaIntegrationTest {
@@ -112,9 +111,7 @@ public class MegaQaIntegrationTest {
         var capIdx = (uint)((capitalPos.Y * (int)state.WorldSize) + capitalPos.X);
         var destIdx = (uint)((dest.Y * (int)state.WorldSize) + dest.X);
         if (!imperiusView.IsTileExplored(capIdx) && !imperiusView.IsTileExplored(destIdx)) {
-          (await imperius.TryReceiveAsync<TroopMovedPacket>(
-            p => p.GameId == gameId && p.From == capitalPos && p.To == dest,
-            TimeSpan.FromMilliseconds(200))).ShouldBeNull();
+          await imperius.ShouldNotHearAsync<TroopMovedPacket>(gameId, p => p.From == capitalPos && p.To == dest);
         }
         movedWarrior = true;
         break;
@@ -412,15 +409,9 @@ public class MegaQaIntegrationTest {
       var sanctuaryIdx = (uint)((1 * (int)state.WorldSize) + 2);
       imperiusFogState.IsTileExplored(cap1Idx).ShouldBeFalse();
       imperiusFogState.IsTileExplored(sanctuaryIdx).ShouldBeFalse();
-      (await imperius.TryReceiveAsync<BuildingBuiltPacket>(
-        p => p.GameId == gameId && p.Position == new Vector2I(2, 1),
-        TimeSpan.FromMilliseconds(200))).ShouldBeNull();
-      (await imperius.TryReceiveAsync<TroopTrainedPacket>(
-        p => p.GameId == gameId && p.Position == city1Pos,
-        TimeSpan.FromMilliseconds(200))).ShouldBeNull();
-      (await imperius.TryReceiveAsync<TroopMovedPacket>(
-        p => p.GameId == gameId && p.From == city2Pos && p.To == new Vector2I(2, 3),
-        TimeSpan.FromMilliseconds(200))).ShouldBeNull();
+      await imperius.ShouldNotHearAsync<BuildingBuiltPacket>(gameId, p => p.Position == new Vector2I(2, 1));
+      await imperius.ShouldNotHearAsync<TroopTrainedPacket>(gameId, p => p.Position == city1Pos);
+      await imperius.ShouldNotHearAsync<TroopMovedPacket>(gameId, p => p.From == city2Pos && p.To == new Vector2I(2, 3));
 
       beforeRestart = await elyrion.GetStateAsync(gameId);
       beforeRestart.TroopAt(new(4, 6)).Player.ShouldBe(1u);
@@ -466,21 +457,18 @@ public class MegaQaIntegrationTest {
 
   [Fact]
   public void TestQaPersistenceAndEdgeCaseAudit() {
-    var data = GameData.LoadEmbedded();
     const uint size = 10;
-    var grid = new Grid(size);
-    var cities = new CityManager(grid);
-    var troops = new TroopManager(size);
-    troops.RegisterTroops(data.TroopsSerializedData);
+    var field = new Field(size);
+    var (grid, cities, troops) = (field.Grid, field.Cities, field.Troops);
 
     // City 1: Elyrion capital at (1,1).
-    var city1Id = RegisterCity(grid, cities, size, new(1, 1), owner: 1, level: 2, capital: true, biome: TribeType.Elyrion);
+    var city1Id = field.City(P(1, 1), 1, level: 2, isCapital: true, biome: TribeType.Elyrion);
     // City 2: Elyrion city at (1,4), connected before snapshot.
-    var city2Id = RegisterCity(grid, cities, size, new(1, 4), owner: 1, level: 1, capital: false, biome: TribeType.Elyrion);
+    var city2Id = field.City(P(1, 4), 1, biome: TribeType.Elyrion);
     // City 3: Elyrion city at (4,1), NOT yet connected before snapshot (tests capital fallback after restore).
-    var city3Id = RegisterCity(grid, cities, size, new(4, 1), owner: 1, level: 1, capital: false, biome: TribeType.Elyrion);
+    var city3Id = field.City(P(4, 1), 1, biome: TribeType.Elyrion);
     // City 4: Imperius capital at (8,8).
-    RegisterCity(grid, cities, size, new(8, 8), owner: 2, level: 1, capital: true, biome: TribeType.Imperius);
+    field.City(P(8, 8), 2, isCapital: true);
 
     // Set up forest tiles for sanctuary and lumber hut, field tiles for sawmill and market, and water for port.
     grid.ModifyTile(P(0, 1), (ref Tile t) => t.Kind = TileKind.Forest);
@@ -493,9 +481,7 @@ public class MegaQaIntegrationTest {
     grid.ModifyTile(P(1, 2), (ref Tile t) => t.Roads = true);
     grid.ModifyTile(P(1, 3), (ref Tile t) => t.Roads = true);
 
-    var game = new Game(grid, cities, troops, data.Tribes, data.Buildings, data.TechTreeDefinition,
-      [new Player(TribeType.Elyrion, 1), new Player(TribeType.Imperius, 2)]);
-    game.Start();
+    var game = field.Start(TribeType.Elyrion, TribeType.Imperius);
 
     // Remove auto-spawned capital warriors and give ample stars.
     troops.DeleteTroop(new(1, 1));
@@ -539,10 +525,7 @@ public class MegaQaIntegrationTest {
     game.Cities[city3Id].Connected.ShouldBeFalse();
 
     // Direct Game.ToSnapshot() -> Game.Restore(...) round-trip.
-    var snapshot = game.ToSnapshot();
-    var restoredTroops = new TroopManager(size);
-    restoredTroops.RegisterTroops(data.TroopsSerializedData);
-    var restored = Game.Restore(snapshot, restoredTroops, data.Tribes, data.Buildings, data.TechTreeDefinition);
+    var restored = GameTestFixture.Reopen(game);
 
     restored[1]!.TechTree.HasResearched(TechIds.FOREST_MAGIC).ShouldBeTrue();
     restored[1]!.TechTree.HasResearched(TechIds.FORESTRY).ShouldBeTrue();
@@ -615,15 +598,9 @@ public class MegaQaIntegrationTest {
   [Fact]
   public async Task TestWaveOneGameModesAndMapTypes() {
     // 1. MapType terrain generation across Continents, Dryland, Lakes, and Archipelago.
-    var data = GameData.LoadEmbedded();
     var landCounts = new Dictionary<MapType, int>();
     foreach (var mapType in Enum.GetValues<MapType>()) {
-      var grid = new Grid(11);
-      var cities = new CityManager(grid);
-      var players = new[] { new Player(TribeType.Elyrion, 1), new Player(TribeType.Imperius, 2) };
-      var generator = new TerrainGeneration(grid, cities, data.Tribes, players, seed: 77) { MapType = mapType };
-      await generator.GenerateMapAsync();
-
+      var grid = (await Field.OfMapAsync(mapType, 11, seed: 77, TribeType.Elyrion, TribeType.Imperius)).Grid;
       var land = 0;
       for (var i = 0u; i < grid.Size * grid.Size; i++) {
         if (grid[i].Kind is not (TileKind.Water or TileKind.Ocean)) land++;
@@ -686,23 +663,16 @@ public class MegaQaIntegrationTest {
     tribeManager[TribeType.Quetzali]!.StartingUnit.ShouldBe(TroopType.Defender);
 
     // 2. Starting units spawn accurately for Oumaji, Vengir, Hoodrick, and Quetzali.
-    var data = GameData.LoadEmbedded();
     foreach (var (t1, u1, t2, u2) in new[] {
       (TribeType.Oumaji, TroopType.Rider, TribeType.Vengir, TroopType.Swordsman),
       (TribeType.Hoodrick, TroopType.Archer, TribeType.Quetzali, TroopType.Defender),
     }) {
-      var grid = new Grid(11);
-      var cities = new CityManager(grid);
-      var troops = new TroopManager(11);
-      troops.RegisterTroops(data.TroopsSerializedData);
+      var field = new Field(11);
       var cap1 = P(2, 2);
       var cap2 = P(8, 8);
-      RegisterCity(grid, cities, 11, cap1, owner: 1, level: 1, capital: true, biome: t1);
-      RegisterCity(grid, cities, 11, cap2, owner: 2, level: 1, capital: true, biome: t2);
-
-      var game = new Game(grid, cities, troops, data.Tribes, data.Buildings, data.TechTreeDefinition,
-        [new Player(t1, 1), new Player(t2, 2)]);
-      game.Start();
+      field.City(cap1, 1, isCapital: true, biome: t1);
+      field.City(cap2, 2, isCapital: true, biome: t2);
+      var game = field.Start(t1, t2);
       game.Troops[cap1].Type.ShouldBe(u1);
       game.Troops[cap2].Type.ShouldBe(u2);
     }
@@ -737,31 +707,18 @@ public class MegaQaIntegrationTest {
   }
 
   private static Game BuildDeterministicBoard() {
-    var data = GameData.LoadEmbedded();
     const uint size = 11;
-    var grid = new Grid(size);
-    var cities = new CityManager(grid);
-    var troops = new TroopManager(size);
-    troops.RegisterTroops(data.TroopsSerializedData);
+    var field = new Field(size);
+    var (grid, cities, troops) = (field.Grid, field.Cities, field.Troops);
 
     // City 1: Elyrion capital at (2,2).
-    var city1Id = RegisterCity(grid, cities, size, new(2, 2), owner: 1, level: 1, capital: true, biome: TribeType.Elyrion);
+    var city1Id = field.City(P(2, 2), 1, isCapital: true, biome: TribeType.Elyrion);
     // City 2: Elyrion second city at (2,5).
-    RegisterCity(grid, cities, size, new(2, 5), owner: 1, level: 1, capital: false, biome: TribeType.Elyrion);
+    field.City(P(2, 5), 1, biome: TribeType.Elyrion);
     // City 3: Imperius capital at (9,9).
-    var city3Id = RegisterCity(grid, cities, size, new(9, 9), owner: 2, level: 1, capital: true, biome: TribeType.Imperius);
+    var city3Id = field.City(P(9, 9), 2, isCapital: true);
     // City 4: Neutral village at (9,5) for capture test.
-    var city4Id = cities.RegisterCity(P(9, 5));
-    grid.ModifyTile(P(9, 5), (ref Tile t) => {
-      t.Kind = TileKind.Village;
-      t.Modifier = (int)VillageTileModifier.Village;
-      t.Owner = 0;
-    });
-    cities.ModifyCity(city4Id, (ref CityData c) => {
-      c.Owner = 0;
-      c.Level = 0;
-      c.Capital = false;
-    });
+    field.City(P(9, 5), owner: 0);
 
     // City 1 inner tiles (x=1..3, y=1..3).
     grid.ModifyTile(P(1, 1), (ref Tile t) => { t.Kind = TileKind.Forest; t.Modifier = (int)ForestTileModifier.Animal; });
@@ -788,9 +745,7 @@ public class MegaQaIntegrationTest {
     // Ruin tile for exploration test (closest to city 2 if pop reward triggers).
     grid.ModifyTile(P(5, 7), (ref Tile t) => { t.Kind = TileKind.Field; t.Ruin = true; });
 
-    var game = new Game(grid, cities, troops, data.Tribes, data.Buildings, data.TechTreeDefinition,
-      [new Player(TribeType.Elyrion, 1), new Player(TribeType.Imperius, 2)]);
-    game.Start();
+    var game = field.Start(TribeType.Elyrion, TribeType.Imperius);
 
     // Clear auto-spawned capital warriors so troop placement and city troop counts are exact.
     troops.DeleteTroop(new(2, 2));
@@ -823,35 +778,6 @@ public class MegaQaIntegrationTest {
     cities.ModifyCity(city3Id, (ref CityData c) => c.Troops = 1);
 
     return game;
-  }
-
-  private static uint RegisterCity(Grid grid, CityManager cities, uint size, Vector2I pos, int owner, int level,
-    bool capital, TribeType biome) {
-    var cityId = cities.RegisterCity(pos);
-    grid.ModifyTile(pos, (ref Tile t) => {
-      t.Kind = TileKind.Village;
-      t.Modifier = (int)VillageTileModifier.City;
-      t.Owner = owner;
-      t.Biome = biome;
-    });
-    cities.ModifyCity(cityId, (ref CityData c) => {
-      c.Owner = owner;
-      c.Level = level;
-      c.Capital = capital;
-    });
-    for (var dy = -1; dy <= 1; dy++) {
-      for (var dx = -1; dx <= 1; dx++) {
-        var n = new Vector2I(pos.X + dx, pos.Y + dy);
-        if (!IsInside(n, (int)size)) continue;
-        grid.ModifyTile(n, (ref Tile t) => {
-          if (t.Owner == 0 && t.Kind != TileKind.Village) {
-            t.Owner = owner;
-            t.City = (int)cityId;
-          }
-        });
-      }
-    }
-    return cityId;
   }
 
   private static async Task<ulong> CreateTribeMatchAsync(TestClient host, TestClient guest, TribeType hostTribe,

@@ -23,7 +23,6 @@ public class GameManager {
   public void Repaint(uint accountId, Kit kit) {
     foreach (var session in _sessions.Take(s => s.PlayerIdOfAccount(accountId) != 0)) session.SetKit(accountId, kit);
   }
-  public GameSession? FindByConnection(uint connectionId) => _sessions.Values.FirstOrDefault(s => s.PlayerIdOf(connectionId) != 0);
   /// <summary>Whether somebody has a match in front of them, theirs or not.</summary>
   public bool IsWatching(uint connectionId) => _sessions.Values.Any(s => s.PlayerIdOf(connectionId) != 0 || s.IsSpectator(connectionId));
   public IEnumerable<GameSession> FindByAccount(uint accountId) => _sessions.Values.Where(s => s.PlayerIdOfAccount(accountId) != 0);
@@ -32,12 +31,6 @@ public class GameManager {
       session.RemoveConnection(connectionId);
       session.RemoveSpectator(connectionId);
     }
-  }
-
-  public GameSession? RemovePlayer(uint connectionId, out int playerId) {
-    var session = FindByConnection(connectionId);
-    playerId = session?.RemoveConnection(connectionId) ?? 0;
-    return session;
   }
 
   public async Task<GameSession> CreateGameAsync(LobbyData lobby, GameData data, int? seed = null,

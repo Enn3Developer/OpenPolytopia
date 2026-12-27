@@ -6,9 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Common;
 using Common.Gameplay;
-using Common.Network.Packets;
 using Godot;
-using Server;
 using Shouldly;
 using static GameTestFixture;
 
@@ -22,32 +20,15 @@ public class TradeNetworkTest {
   /// to the east with a port of its own; <paramref name="water"/> tiles of sea lie between the two ports.
   /// </summary>
   private static (Game Game, uint Far) NewSea(int water, TileKind kind = TileKind.Water, byte team = 0) {
-    var grid = new Grid(SIZE);
-    for (var i = 0u; i < SIZE * SIZE; i++) grid.ModifyTile(i, (ref Tile t) => t.Kind = kind);
-    var pieces = BuildPieces();
-    var cities = new CityManager(grid);
-    uint Settle(Vector2I position, int owner, bool capital) {
-      var id = cities.RegisterCity(position);
-      grid.ModifyTile(position, (ref Tile t) => (t.Kind, t.Modifier) = (TileKind.Village, (int)VillageTileModifier.City));
-      cities.ModifyCity(id, (ref CityData c) => (c.Owner, c.Level, c.Capital) = (owner, 1, capital));
-      for (var dy = -1; dy <= 1; dy++) {
-        for (var dx = -1; dx <= 1; dx++)
-          grid.ModifyTile(position + P(dx, dy), (ref Tile t) => (t.Owner, t.City) = (owner, (int)id));
-      }
-      return id;
-    }
-    Settle(_capital, 1, capital: true);
-    Settle(P(2, 13), 2, capital: true);
+    var field = new Field(SIZE, kind);
+    field.City(_capital, 1, isCapital: true);
+    field.City(P(2, 13), 2, isCapital: true);
     var farPort = _port + P(water + 1, 0);
-    var far = Settle(farPort + P(1, 0), 1, capital: false);
-    var troops = new TroopManager(SIZE);
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
-    var game = new Game(grid, cities, troops, pieces.Tribes, pieces.Buildings, pieces.TechTree,
-      [new Player(TribeType.Imperius, 1, team), new Player(TribeType.Imperius, 2, team), new Player(TribeType.Imperius, 3)]);
-    game.Start();
+    var far = field.City(farPort + P(1, 0), 1);
+    var game = field.Start([.. new[] { team, team, (byte)0 }.Select((side, i) => new Player(TribeType.Imperius, i + 1, side))]);
     ExploreAll(game);
     foreach (var port in new[] { _port, farPort })
-      grid.ModifyTile(port, (ref Tile t) => (t.Kind, t.Building) = (TileKind.Water, (int)WaterTileBuilding.Port));
+      game.Grid.ModifyTile(port, (ref Tile t) => (t.Kind, t.Building) = (TileKind.Water, (int)WaterTileBuilding.Port));
     return (game, far);
   }
 
@@ -235,26 +216,19 @@ public class TradeNetworkTest {
   [InlineData(MapType.Continents, 0, 7)]
   public async Task TestCitiesAreConnectedExactlyWhenThereIsAWay(MapType map, byte teams, int seed) {
     TribeType[] tribes = [TribeType.Kickoo, TribeType.Cymanti, TribeType.Polaris, TribeType.Imperius, TribeType.Aquarion, TribeType.Bardur];
-    var lobby = new LobbyData { Id = 1, MaxPlayers = (uint)tribes.Length, WorldSize = 16, Teams = teams, MapType = (uint)map };
-    foreach (var (tribe, index) in tribes.Select((tribe, index) => (tribe, index))) {
-      lobby.Players.Add(new LobbyPlayerData {
-        PlayerId = (uint)index + 1, Name = $"Bot {index}", Tribe = (uint)tribe, Ready = true, IsBot = true, BotDifficulty = 4, TeamId = teams == 0 ? (byte)0 : (byte)((index % teams) + 1)
-      });
-    }
-    var session = await new GameManager().CreateGameAsync(lobby, GameData.LoadEmbedded(), seed);
-    var game = session.Game;
-    game.Random = new Random(seed);
+    var table = BotMatch.Table(map, 16, tribes);
+    table.Teams = teams;
+    foreach (var (player, index) in table.Players.Select((player, index) => (player, index)))
+      (player.BotDifficulty, player.TeamId) = (4, teams == 0 ? (byte)0 : (byte)((index % teams) + 1));
+    var match = await BotMatch.OfAsync(table, seed);
+    var game = match.Game;
     var traders = new HashSet<uint>();
-    while (!game.Over && game.Turn <= 30) {
-      var (player, context) = (game.CurrentPlayer, new BotTurnContext((int)game.Turn));
-      while (!game.Over && game.CurrentPlayer == player) {
-        BotBrain.ExecuteNextStep(session, player, context);
-        foreach (var owner in game.Players.Where(owner => owner.Alive)) {
-          var reached = TradeNetwork.Of(game, owner.Id).Cities;
-          foreach (var city in game.CityIdsOf(owner.Id).Where(id => !game.Cities[id].Capital)) {
-            if (reached.Contains(city)) traders.Add(city);
-            game.Cities[city].Connected.ShouldBe(reached.Contains(city), $"city {city} of player {owner.Id} on turn {game.Turn}");
-          }
+    foreach (var _ in match.Until(31)) {
+      foreach (var owner in game.Players.Where(owner => owner.Alive)) {
+        var reached = TradeNetwork.Of(game, owner.Id).Cities;
+        foreach (var city in game.CityIdsOf(owner.Id).Where(id => !game.Cities[id].Capital)) {
+          if (reached.Contains(city)) traders.Add(city);
+          game.Cities[city].Connected.ShouldBe(reached.Contains(city), $"city {city} of player {owner.Id} on turn {game.Turn}");
         }
       }
     }

@@ -134,7 +134,7 @@ public class MedalsTest {
   [Fact]
   public void TestAMedalIsGivenOnceWithItsDateAndItsMatch() {
     using var db = new TempDatabase();
-    using var store = new ServerStore(db.Path);
+    using var store = db.Open();
     for (var i = 1; i <= 2; i++) store.Register($"player_{i}", TestGames.PASSWORD);
     store.SaveState(new() { CompletedMatches = [Match(5, 2, Person(1, 1), Bot(2))] });
     var first = store.GetMedals(1, today: 0, isLooking: false).Medals.ShouldHaveSingleItem();
@@ -154,7 +154,7 @@ public class MedalsTest {
   [Fact]
   public void TestTheShelfKnowsTribesMatchesAndDays() {
     using var db = new TempDatabase();
-    using var store = new ServerStore(db.Path);
+    using var store = db.Open();
     store.Register("player_1", TestGames.PASSWORD);
     var id = 0ul;
     // Seven days in a row: a match of the day each, and with every victory another tribe.
@@ -178,7 +178,7 @@ public class MedalsTest {
   [Fact]
   public void TestHouseRulesCountForNothing() {
     using var db = new TempDatabase();
-    using var store = new ServerStore(db.Path);
+    using var store = db.Open();
     for (var i = 1; i <= 2; i++) store.Register($"player_{i}", TestGames.PASSWORD);
     var rich = Match(1, 1, Person(1, 1, score: 99000, tribe: 5), Person(2, 2, score: 40)) with { House = HouseRules.BigBrother | HouseRules.RollForIt };
     store.SaveState(new() { CompletedMatches = [rich] });
@@ -198,7 +198,7 @@ public class MedalsTest {
   [Fact]
   public void TestTwoPeopleAndTheirMatches() {
     using var db = new TempDatabase();
-    using var store = new ServerStore(db.Path);
+    using var store = db.Open();
     for (var i = 1; i <= 4; i++) store.Register($"player_{i}", TestGames.PASSWORD);
     store.SaveState(new() { CompletedMatches = [
       Match(1, 1, Person(1, 1), Person(2, 2)), Match(2, 2, Person(1, 1), Person(2, 2)), Match(3, 1, Person(1, 2), Person(2, 1), Person(3, 3)),
@@ -217,12 +217,12 @@ public class MedalsTest {
   [Fact]
   public void TestAnOlderDatabaseGetsAShelf() {
     using var db = new TempDatabase();
-    using (var store = new ServerStore(db.Path)) {
+    using (var store = db.Open()) {
       store.Register("player_1", TestGames.PASSWORD);
       store.SaveState(new() { CompletedMatches = [Match(1, 1, Person(1, 1, tribe: 4), Bot(2)) with { Day = _saturday }] });
     }
     db.ExecSql("DROP TABLE medals; PRAGMA user_version = 6;");
-    using var migrated = new ServerStore(db.Path);
+    using var migrated = db.Open();
     var shelf = migrated.GetMedals(1, _saturday, false);
     shelf.Medals.ShouldBeEmpty("The past gives no medals");
     (shelf.Matches, shelf.Streak, shelf.Tribes.Single().Tribe).ShouldBe((1u, 1u, 4u), "But nobody has forgotten it");

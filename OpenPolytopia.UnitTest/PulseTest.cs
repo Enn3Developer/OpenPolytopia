@@ -98,6 +98,25 @@ public class PulseTest {
 
   private static Task UntilAsync(Func<bool> done, string what) => TestPolling.UntilAsync(() => Task.FromResult(done()), _timeout, what);
 
+  /// <summary>All the tests that say what somebody doesn't hear count on this.</summary>
+  [Fact]
+  public async Task TestWhateverHasHappenedComesBeforeTheAnswer() {
+    await using var server = await TestServer.StartTempAsync();
+    using var match = await server.StartMatchAsync("fence_clara", "fence_dario");
+    for (var turn = 1u; turn <= 25; turn++) {
+      foreach (var (player, other) in ((TestClient, TestClient)[])[(match.A, match.B), (match.B, match.A)]) {
+        (await player.EndTurnAsync(match.Id, turn)).Result.ShouldBe(GameActionResult.Ok);
+        await other.CatchUpAsync(match.Id);
+        other.Take<TurnStartedPacket>(news => news.PlayerId == (other == match.A ? 1u : 2u)).ShouldNotBeNull($"turn {turn}");
+      }
+    }
+    await match.A.ShouldNotHearAsync<GameOverPacket>(match.Id);
+    await match.A.SendAsync(new ChatMessagePacket { Text = "Hello?" });
+    await match.A.CatchUpAsync();
+    await match.B.CatchUpAsync();
+    match.B.Take<ChatMessagePacket>().ShouldNotBeNull().Text.ShouldBe("Hello?");
+  }
+
   [Fact]
   public async Task TestTheServerSaysHowTheMatchIsGoing() {
     await using var server = await TestServer.StartTempAsync();

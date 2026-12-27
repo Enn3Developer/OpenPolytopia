@@ -104,11 +104,11 @@ public class SavedStateIntegrationTest {
     foreach (var player in new[] { host, guest })
       (await player.RequestAsync<SetReadyResponsePacket>(new SetReadyPacket { LobbyId = table, Ready = true })).Result.ShouldBe(LobbyActionResult.Ok);
 
-    // It tries once a second.
-    (await host.TryReceiveAsync<GameStartedPacket>(null, TimeSpan.FromSeconds(1.5))).ShouldBeNull();
+    await server.LookAroundAsync();
+    await host.ShouldNotHearAsync<GameStartedPacket>();
     (await host.GetLobbiesAsync()).Lobbies.ShouldHaveSingleItem().PlayersCount.ShouldBe(2u);
     (await host.GetMyGamesAsync()).GameIds.ShouldBeEmpty();
-    using (var store = new ServerStore(db.Path)) {
+    using (var store = db.Open()) {
       var state = store.LoadState();
       (state.Lobbies.Keys.Single(), state.Games.Count).ShouldBe((table, 0));
     }
@@ -116,7 +116,7 @@ public class SavedStateIntegrationTest {
     db.ExecSql("DROP TRIGGER refuse;");
     await guest.ExpectAsync<GameStartedPacket>(p => p.LobbyId == table);
     (await host.GetLobbiesAsync()).Lobbies.ShouldBeEmpty();
-    using (var store = new ServerStore(db.Path)) {
+    using (var store = db.Open()) {
       var state = store.LoadState();
       (state.Lobbies.Count, state.Games.Keys.Single()).ShouldBe((0, table));
     }
@@ -135,9 +135,9 @@ public class SavedStateIntegrationTest {
       table = (await match.B.CreateLobbyAsync(4)).LobbyId;
     }
     StoredState before, after;
-    using (var store = new ServerStore(db.Path)) before = store.LoadState();
+    using (var store = db.Open()) before = store.LoadState();
     db.PutEverythingInOneRow();
-    using (var store = new ServerStore(db.Path)) after = store.LoadState();
+    using (var store = db.Open()) after = store.LoadState();
     after.Server.ShouldBe(before.Server);
     (after.Games.Keys.Single(), after.Lobbies.Keys.Single()).ShouldBe((gameId, table));
     // Tiles use all of their 64 bits: not one can be lost on the way.

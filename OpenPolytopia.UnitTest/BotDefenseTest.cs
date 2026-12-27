@@ -2,7 +2,6 @@ namespace OpenPolytopia;
 
 using Common;
 using Common.Gameplay;
-using Common.Network;
 using Common.Network.Packets;
 using Godot;
 using Server;
@@ -43,7 +42,7 @@ public class BotDefenseTest {
       var lobby = new LobbyData { Id = 1, MaxPlayers = 2, WorldSize = SIZE, TimerMode = 2, FogEnabled = false };
       lobby.Players.Add(new LobbyPlayerData { PlayerId = CLARA, Name = "Clara", Tribe = (uint)TribeType.Bardur, Ready = true });
       lobby.Players.Add(new LobbyPlayerData { PlayerId = BOT, Name = "Nobody", Tribe = (uint)TribeType.Imperius, Ready = true, IsBot = true, BotDifficulty = level });
-      return new Table(await new GameManager().CreateGameAsync(lobby, GameData.LoadEmbedded(), 3));
+      return new Table(await new GameManager().CreateGameAsync(lobby, Field.Data, 3));
     }
 
     /// <summary>A tile seen from the capital of the bot, towards the middle of the map.</summary>
@@ -78,12 +77,7 @@ public class BotDefenseTest {
     public List<IPacket> Play(int stars, int seed) {
       Game.EndTurn(CLARA).Result.ShouldBe(GameActionResult.Ok);
       Game[BOT]!.Stars = stars;
-      var (news, context) = (new List<IPacket>(), new BotTurnContext(seed));
-      while (Game is { Over: false, CurrentPlayer: BOT }) {
-        var step = BotBrain.ExecuteNextStep(Session, BOT, context);
-        if (step.BuildBroadcastPacket?.Invoke(0, Session.TakeUpdate()) is { } packet) news.Add(packet);
-      }
-      return news;
+      return [.. new BotMatch(Session, seed).OneTurn(seed).Select(move => move.Story).OfType<IPacket>()];
     }
 
     public int HolderOf(Vector2I position) => Game.Troops[position].IsValid() ? (int)Game.Troops[position].Player : 0;
@@ -361,15 +355,12 @@ public class BotDefenseTest {
           Tribe = (uint)((seed + (i * 3)) % 12), Ready = true, IsBot = true, BotDifficulty = (byte)(i + 1)
         });
       }
-      var session = await new GameManager().CreateGameAsync(lobby, GameData.LoadEmbedded(), seed);
-      var game = session.Game;
-      game.Random = new Random(seed);
+      var match = await BotMatch.OfAsync(lobby, seed);
+      var game = match.Game;
       while (!game.Over && game.Turn <= 40) {
-        var (player, turn, context, news) = (game.CurrentPlayer, game.Turn, new BotTurnContext((seed * 1000) + (int)game.Turn), new List<IPacket>());
+        var (player, turn) = (game.CurrentPlayer, game.Turn);
         var kept = CitiesOf(game, player).Where(city => IsHeld(game, player, city.Position) || (city.IsCapital && CanTrain(game, player, city.Position))).ToList();
-        while (!game.Over && game.CurrentPlayer == player) {
-          if (BotBrain.ExecuteNextStep(session, player, context).BuildBroadcastPacket?.Invoke(0, session.TakeUpdate()) is { } packet) news.Add(packet);
-        }
+        List<IPacket> news = [.. match.OneTurn().Select(move => move.Story).OfType<IPacket>()];
         foreach (var (city, isCapital) in kept.Where(city => !game.Over && IsInDanger(game, player, city.Position))) {
           tries++;
           if (!IsHeld(game, player, city))

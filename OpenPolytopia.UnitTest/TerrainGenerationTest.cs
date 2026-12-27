@@ -15,17 +15,13 @@ public class TerrainGenerationTest {
     int seed = 42,
     TribeType[]? playerTribes = null,
     MapType? mapType = null) {
-    var grid = new Grid(SIZE);
-    var cities = new CityManager(grid);
-    var tribes = new TribeManager();
-    tribes.RegisterTribes(EmbeddedResources.LoadTribes()!);
-    var chosen = playerTribes ?? [TribeType.Imperius, TribeType.Imperius];
-    var players = chosen.Select((t, i) => new Player(t, i + 1)).ToArray();
+    Player[] players = [.. Field.PlayersOf(playerTribes ?? [TribeType.Imperius, TribeType.Imperius])];
+    var field = new Field(SIZE);
     var generator = mapType is { } explicitMapType
-      ? new TerrainGeneration(grid, cities, tribes, players, seed) { MapType = explicitMapType }
-      : new TerrainGeneration(grid, cities, tribes, players, seed);
+      ? new TerrainGeneration(field.Grid, field.Cities, Field.Data.Tribes, players, seed) { MapType = explicitMapType }
+      : new TerrainGeneration(field.Grid, field.Cities, Field.Data.Tribes, players, seed);
     await generator.GenerateMapAsync();
-    return (grid, cities, tribes, players);
+    return (field.Grid, field.Cities, Field.Data.Tribes, players);
   }
 
   private static int Chebyshev(Grid grid, uint a, uint b) {
@@ -168,11 +164,9 @@ public class TerrainGenerationTest {
 
   [Fact]
   public void TestElyrionStartsWithForestMagic() {
-    var tribes = new TribeManager();
-    tribes.RegisterTribes(EmbeddedResources.LoadTribes()!);
-    var elyrion = tribes[TribeType.Elyrion].ShouldNotBeNull();
+    var elyrion = Field.Data.Tribes[TribeType.Elyrion].ShouldNotBeNull();
     elyrion.StartingBranch.ShouldBe(BranchType.Hunting);
-    var techTree = TechTreeDefinition.FromSerializedData(EmbeddedResources.LoadTechTree()!).CreateTechTree(elyrion);
+    var techTree = Field.Data.TechTreeDefinition.CreateTechTree(elyrion);
     techTree.HasResearched("forest_magic").ShouldBeTrue();
     techTree.Find("hunting").ShouldBeNull();
     techTree[BranchType.Hunting].Nodes[0].Id.ShouldBe("forest_magic");

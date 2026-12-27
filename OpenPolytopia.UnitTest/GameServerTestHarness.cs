@@ -1,8 +1,6 @@
 namespace OpenPolytopia;
 
 using System.Collections.Concurrent;
-using System.Net;
-using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Common;
@@ -25,39 +23,84 @@ internal sealed record TestMatch(TestClient A, TestClient B, ulong Id) : IDispos
   public void Dispose() { A.Dispose(); B.Dispose(); }
 }
 
+/// <summary>A server with a database of its own, on a port that nobody else has.</summary>
 internal sealed class TestServer : IAsyncDisposable {
-  private readonly GameServer _server;
-  private readonly Task _run;
+  /// <summary>What passwords are worth in tests.</summary>
+  public const int PASSWORD_ROUNDS = 100;
+  /// <summary>Nobody has a second to wait until somebody goes around the tables.</summary>
+  private static readonly TimeSpan _round = TimeSpan.FromMilliseconds(20);
+  private readonly Func<GameServer> _build;
   private readonly TempDatabase? _ownedDb;
   private readonly ConcurrentQueue<string> _forgotten = [];
+  private Task _run = Task.CompletedTask;
   private bool _stopped;
-  public int Port { get; }
+  /// <summary>The server itself, for whoever has to look inside.</summary>
+  public GameServer Inside { get; private set; }
+  public int Port { get; private set; }
   public string DatabasePath { get; }
 
-  private TestServer(string databasePath, int port, TimeProvider? time, TempDatabase? ownedDb, string? house, Brain? brain) {
-    (DatabasePath, Port, _ownedDb) = (databasePath, port, ownedDb);
+  private TestServer(string databasePath, TimeProvider? time, TempDatabase? ownedDb, string? house, Brain? brain, TimeSpan? round) {
+    (DatabasePath, _ownedDb) = (databasePath, ownedDb);
     // Nobody is here to watch the bots play.
-    _server = new GameServer(port, "127.0.0.1", databasePath, time) {
-      BotPause = TimeSpan.Zero, OnForgotten = _forgotten.Enqueue, HousePassword = house, Brain = brain ?? BotBrain.ExecuteNextStep
+    _build = () => new GameServer(0, "127.0.0.1", databasePath, time) {
+      BotPause = TimeSpan.Zero, RoundInterval = round ?? _round, PasswordRounds = PASSWORD_ROUNDS, OnForgotten = _forgotten.Enqueue,
+      HousePassword = house, Brain = brain ?? BotBrain.ExecuteNextStep
     };
-    _run = _server.RunAsync();
+    Inside = _build();
   }
 
+  /// <param name="databasePath">Where it writes down everything.</param>
+  /// <param name="time">The clock, for tests that can't wait.</param>
+  /// <param name="ownedDb">The database, if it goes away together with the server.</param>
+  /// <param name="house">The password of everybody, for a server where all are in the same room.</param>
+  /// <param name="brain">Who thinks for the bots, if not they themselves.</param>
+  /// <param name="round">How often somebody goes around the tables by themselves, for tests where that would be in the way.</param>
   public static async Task<TestServer> StartAsync(string databasePath, TimeProvider? time = null, TempDatabase? ownedDb = null,
-    string? house = null, Brain? brain = null) {
+    string? house = null, Brain? brain = null, TimeSpan? round = null) {
     PacketRegistrar.RegisterAllPackets();
-    var server = new TestServer(databasePath, FreePort(), time, ownedDb, house, brain);
-    await TestPolling.WaitForPortAsync(server.Port, TimeSpan.FromSeconds(10), "the server never started listening");
+    var server = new TestServer(databasePath, time, ownedDb, house, brain, round);
+    await server.OpenAsync();
     return server;
   }
 
-  /// <param name="time">The clock, for tests that can't wait.</param>
-  /// <param name="house">The password of everybody, for a server where all are in the same room.</param>
-  /// <param name="brain">Who thinks for the bots, if not they themselves.</param>
-  public static Task<TestServer> StartTempAsync(TimeProvider? time = null, string? house = null, Brain? brain = null) {
+  /// <inheritdoc cref="StartAsync"/>
+  public static Task<TestServer> StartTempAsync(TimeProvider? time = null, string? house = null, Brain? brain = null,
+    TimeSpan? round = null) {
     var db = new TempDatabase();
-    return StartAsync(db.Path, time, db, house, brain);
+    return StartAsync(db.Path, time, db, house, brain, round);
   }
+
+  private async Task OpenAsync() {
+    _run = Inside.RunAsync();
+    Port = await Inside.Listening.WaitAsync(TimeSpan.FromSeconds(30));
+  }
+
+  /// <summary>
+  /// The server goes away and comes back somewhere else, and only knows what it has written down. Everybody has to come back by themselves,
+  /// see <see cref="TestClient.ComeBackAsync"/>.
+  /// </summary>
+  /// <param name="meanwhile">What somebody does to its papers in the meantime.</param>
+  public async Task RestartAsync(Action? meanwhile = null) {
+    await StopAsync();
+    Inside.Dispose();
+    meanwhile?.Invoke();
+    (Inside, _stopped) = (_build(), false);
+    await OpenAsync();
+  }
+
+  /// <summary>
+  /// Puts a board that a test has laid out by hand under the match of two people. The server has to go away for that, and both of them are
+  /// back when this is done.
+  /// </summary>
+  public async Task PutBoardAsync(TestMatch match, Game board) {
+    await RestartAsync(() => TempDatabase.ReplaceGame(DatabasePath, match.Id, board.ToSnapshot()));
+    await match.A.ComeBackAsync();
+    await match.B.ComeBackAsync();
+  }
+
+  /// <summary>Somebody goes around the tables once more, and has seen all of them when this is done.</summary>
+  public Task LookAroundAsync() => Inside.LookAroundAsync();
+
   public Task<TestClient> ConnectAsync() => TestClient.ConnectAsync(this);
   public async Task<TestClient> RegisterAsync(string prefix, bool unique = true) {
     var client = await ConnectAsync();
@@ -77,40 +120,48 @@ internal sealed class TestServer : IAsyncDisposable {
   public async Task StopAsync() {
     if (_stopped) return;
     _stopped = true;
-    _server.Stop();
-    await _run.WaitAsync(TimeSpan.FromSeconds(15));
+    Inside.Stop();
+    await _run.WaitAsync(TimeSpan.FromSeconds(30));
     _forgotten.Distinct().ShouldBeEmpty("these have changed without being taken from their rows, and were not saved");
   }
   public async ValueTask DisposeAsync() {
     await StopAsync();
-    _server.Dispose();
+    Inside.Dispose();
     _ownedDb?.Dispose();
-  }
-  internal static int FreePort() {
-    using var listener = new TcpListener(IPAddress.Loopback, 0);
-    listener.Start();
-    return ((IPEndPoint)listener.LocalEndpoint).Port;
   }
 }
 
 internal sealed class TestClient : IDisposable {
   private static readonly TimeSpan DEFAULT_TIMEOUT = TimeSpan.FromSeconds(20);
-  private readonly ClientConnection _connection;
   private readonly List<IPacket> _buffered = [];
+  private ClientConnection _connection;
+  private uint _stamp;
+  public TestServer Server { get; }
   public uint AccountId { get; private set; }
   public string Token { get; private set; } = "";
   public string Name { get; private set; } = "";
   public bool Connected => _connection.Connected;
 
-  private TestClient(ClientConnection connection) => _connection = connection;
+  private TestClient(TestServer server) => (Server, _connection) = (server, new ClientConnection("127.0.0.1", server.Port));
 
   public static async Task<TestClient> ConnectAsync(TestServer server) {
-    PacketRegistrar.RegisterAllPackets();
-    var connection = new ClientConnection("127.0.0.1", server.Port);
-    await connection.ConnectAsync();
-    var client = new TestClient(connection);
-    (await client.RequestAsync<HandshakeResponsePacket>(new HandshakePacket { Version = NetworkConstants.VERSION })).Ok.ShouldBeTrue();
+    var client = new TestClient(server);
+    await client.GreetAsync();
     return client;
+  }
+
+  private async Task GreetAsync() {
+    await _connection.ConnectAsync();
+    (await RequestAsync<HandshakeResponsePacket>(new HandshakePacket { Version = NetworkConstants.VERSION })).Ok.ShouldBeTrue();
+  }
+
+  /// <summary>The same person on another line, wherever the server is now. What nobody has listened to before is forgotten.</summary>
+  public async Task ComeBackAsync() {
+    _connection.Dispose();
+    _buffered.Clear();
+    _connection = new ClientConnection("127.0.0.1", Server.Port);
+    await GreetAsync();
+    (await ResumeAsync(Token)).Ok.ShouldBeTrue();
   }
 
   public Task SendAsync(IPacket packet) => _connection.SendPacketAsync(packet);
@@ -132,21 +183,47 @@ internal sealed class TestClient : IDisposable {
     await TryReceiveAsync(predicate, timeout ?? DEFAULT_TIMEOUT)
     ?? throw new Xunit.Sdk.XunitException($"no matching {typeof(T).Name} arrived within {timeout ?? DEFAULT_TIMEOUT}");
   public Task<T?> TryReceiveAsync<T>(Func<T, bool>? predicate, TimeSpan timeout) where T : IPacket =>
-    TestPolling.PollAsync(() => {
-      while (_connection.IncomingPackets.TryDequeue(out var packet)) _buffered.Add(packet);
-      var i = _buffered.FindIndex(p => p is T m && (predicate == null || predicate(m)));
-      if (i < 0) return default;
-      var match = (T)_buffered[i];
-      _buffered.RemoveAt(i);
-      return match;
-    }, timeout);
+    TestPolling.PollAsync(() => Take(predicate), timeout);
+
+  /// <summary>Takes the first packet of a kind out of the ones that have arrived.</summary>
+  public T? Take<T>(Func<T, bool>? predicate = null) where T : IPacket {
+    while (_connection.IncomingPackets.TryDequeue(out var packet)) _buffered.Add(packet);
+    var i = _buffered.FindIndex(p => p is T m && (predicate == null || predicate(m)));
+    if (i < 0) return default;
+    var match = (T)_buffered[i];
+    _buffered.RemoveAt(i);
+    return match;
+  }
+
+  /// <summary>
+  /// Comes back when everything that has happened until now has arrived here: the server answers a pulse after all the rest. What
+  /// they have sent themselves has been dealt with, too.
+  /// </summary>
+  /// <param name="gameId">The match where it happened; 0 if it wasn't at a table.</param>
+  public async Task CatchUpAsync(ulong gameId = 0) {
+    var stamp = ++_stamp;
+    await RequestAsync<PulseResponsePacket>(new PulsePacket { Stamp = stamp, GameId = gameId }, p => p.Stamp == stamp);
+  }
+
+  /// <summary>
+  /// Makes sure that nobody has told them something, without waiting for it. If somebody else has only sent something, they have to
+  /// <see cref="CatchUpAsync"/> first.
+  /// </summary>
+  /// <param name="gameId">The match where it would have happened; 0 if it wasn't at a table.</param>
+  /// <param name="predicate">What it would look like.</param>
+  /// <param name="because">Why not.</param>
+  public async Task ShouldNotHearAsync<T>(ulong gameId = 0, Func<T, bool>? predicate = null, string? because = null)
+    where T : class, IPacket {
+    await CatchUpAsync(gameId);
+    Take(predicate).ShouldBeNull(because);
+  }
   public Task ShouldBeDisconnectedAsync(TimeSpan? timeout = null) =>
     TestPolling.UntilAsync(() => Task.FromResult(!Connected), timeout ?? DEFAULT_TIMEOUT, "the server never closed the connection");
   public void Dispose() => _connection.Dispose();
 }
 
 internal static class TestPolling {
-  private static readonly TimeSpan INTERVAL = TimeSpan.FromMilliseconds(10);
+  private static readonly TimeSpan INTERVAL = TimeSpan.FromMilliseconds(2);
 
   public static async Task<T?> PollAsync<T>(Func<T?> probe, TimeSpan timeout) {
     for (var deadline = DateTime.UtcNow + timeout; ; await Task.Delay(INTERVAL)) {
@@ -160,12 +237,6 @@ internal static class TestPolling {
     for (var deadline = DateTime.UtcNow + timeout; !await condition(); await Task.Delay(INTERVAL))
       if (DateTime.UtcNow >= deadline) throw new Xunit.Sdk.XunitException($"{message} (waited {timeout})");
   }
-
-  public static Task WaitForPortAsync(int port, TimeSpan timeout, string message) =>
-    UntilAsync(async () => {
-      try { using var probe = new TcpClient(); await probe.ConnectAsync(IPAddress.Loopback, port); return true; }
-      catch (SocketException) { return false; }
-    }, timeout, message);
 }
 
 internal sealed class TempDatabase : IDisposable {
@@ -205,10 +276,16 @@ internal sealed class TempDatabase : IDisposable {
     PRAGMA user_version = 4;
     """);
 
+  /// <summary>Opens it like a server does.</summary>
+  public ServerStore Open(TimeProvider? time = null) => new(Path, time) { PasswordRounds = TestServer.PASSWORD_ROUNDS };
+
   /// <summary>Puts another board under a match that was saved.</summary>
-  public void ReplaceGame(ulong gameId, GameSnapshot snapshot) {
+  public void ReplaceGame(ulong gameId, GameSnapshot snapshot) => ReplaceGame(Path, gameId, snapshot);
+
+  /// <inheritdoc cref="ReplaceGame(ulong, GameSnapshot)"/>
+  public static void ReplaceGame(string path, ulong gameId, GameSnapshot snapshot) {
     var json = new JsonSerializerOptions { IncludeFields = true };
-    using var store = new ServerStore(Path);
+    using var store = new ServerStore(path);
     var match = JsonNode.Parse(store.LoadState().Games[gameId])!;
     match["Game"] = JsonSerializer.SerializeToNode(snapshot, json);
     store.SaveState(new() { Games = { [gameId] = match.ToJsonString(json) } });
@@ -251,6 +328,7 @@ internal static class TestGames {
       (await g.RequestAsync<JoinLobbyResponsePacket>(new JoinLobbyPacket { LobbyId = created.LobbyId, Tribe = 0 })).Result.ShouldBe(LobbyActionResult.Ok);
     foreach (var p in players)
       (await p.RequestAsync<SetReadyResponsePacket>(new SetReadyPacket { LobbyId = created.LobbyId, Ready = true })).Result.ShouldBe(LobbyActionResult.Ok);
+    await players[0].Server.LookAroundAsync();
     foreach (var p in players) await p.ExpectAsync<GameStartedPacket>(pkt => pkt.LobbyId == created.LobbyId, START_TIMEOUT);
     return created.LobbyId;
   }

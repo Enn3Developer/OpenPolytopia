@@ -8,7 +8,6 @@ using Shouldly;
 public class GameManagerTest {
   private const int SEED = 1234;
   private const uint WORLD_SIZE = 11;
-  private static readonly GameData _data = GameData.LoadEmbedded();
   private readonly GameManager _gameManager = new();
 
   private static LobbyData NewLobby(int players = 2, ulong id = 7, uint worldSize = WORLD_SIZE,
@@ -18,16 +17,16 @@ public class GameManagerTest {
   };
 
   private Task<GameSession> CreateGameAsync(LobbyData? lobby = null) =>
-    _gameManager.CreateGameAsync(lobby ?? NewLobby(), _data, SEED);
+    _gameManager.CreateGameAsync(lobby ?? NewLobby(), Field.Data, SEED);
 
   [Fact]
   public async Task TestCreateGameRegistersSessionMapsPlayersAndSpawnsWarriors() {
     var lobby = NewLobby();
     var session = await CreateGameAsync(lobby);
     (_gameManager[lobby.Id], session.Id, session.Game.Grid.Size).ShouldBe((session, lobby.Id, WORLD_SIZE));
-    (session.Connections[1], session.Connections[2], session.PlayerIdOf(lobby.Players[0].PlayerId),
-      session.PlayerIdOf(lobby.Players[1].PlayerId), _gameManager.FindByConnection(lobby.Players[0].PlayerId))
-      .ShouldBe((lobby.Players[0].PlayerId, lobby.Players[1].PlayerId, 1, 2, session));
+    var (one, two) = (lobby.Players[0].PlayerId, lobby.Players[1].PlayerId);
+    (session.Connections[1], session.Connections[2], session.PlayerIdOf(one), session.PlayerIdOf(two)).ShouldBe((one, two, 1, 2));
+    _gameManager.IsWatching(one).ShouldBeTrue();
 
     foreach (var player in session.Game.Players) {
       var pos = session.Game.Grid.IndexToGridPosition(session.Game.Cities.GetIndex(session.Game.CityIdsOf(player.Id).First()));
@@ -69,28 +68,20 @@ public class GameManagerTest {
   }
 
   [Fact]
-  public async Task TestMultipleGamesRemovePlayerAndRemoveGame() {
-    _gameManager.RemovePlayer(999, out _).ShouldBeNull();
+  public async Task TestWhoeverHangsUpStillHasTheirMatches() {
+    var (first, second) = (NewLobby(), NewLobby(id: 8));
+    second.Players[1].PlayerId = 102;
+    var sessions = new[] { await CreateGameAsync(first), await CreateGameAsync(second) };
+    const uint clara = 100, dario = 101;
+    _gameManager.FindByAccount(clara).ShouldBe(sessions, ignoreOrder: true);
 
-    var firstLobby = NewLobby();
-    var firstSession = await CreateGameAsync(firstLobby);
-    var secondLobby = NewLobby(id: 8);
-    secondLobby.Players[1].PlayerId = 102;
-    var secondSession = await CreateGameAsync(secondLobby);
+    _gameManager.Disconnect(clara);
+    (_gameManager.IsWatching(clara), _gameManager.IsWatching(dario), sessions[0].PlayerIdOf(clara)).ShouldBe((false, true, 0));
+    _gameManager.FindByAccount(clara).Count().ShouldBe(2, "They can come back whenever they want");
+    sessions[0].ConnectionIds.ShouldBe([dario]);
 
-    (_gameManager[firstLobby.Id], _gameManager[secondLobby.Id],
-      _gameManager.FindByAccount(firstLobby.Players[0].PlayerId).Count(),
-      _gameManager.FindByConnection(firstLobby.Players[0].PlayerId))
-      .ShouldBe((firstSession, secondSession, 2, firstSession));
-
-    _gameManager.RemovePlayer(firstLobby.Players[0].PlayerId, out var playerId).ShouldBe(firstSession);
-    (playerId, _gameManager.FindByConnection(firstLobby.Players[0].PlayerId), firstSession.PlayerIdOf(firstLobby.Players[0].PlayerId))
-      .ShouldBe((1, secondSession, 0));
-    firstSession.ConnectionIds.ShouldBe([firstLobby.Players[1].PlayerId]);
-
-    _gameManager.RemoveGame(secondLobby.Id);
-    _gameManager.RemoveGame(firstLobby.Id);
-    _gameManager[firstLobby.Id].ShouldBeNull();
-    foreach (var player in firstLobby.Players) _gameManager.FindByConnection(player.PlayerId).ShouldBeNull();
+    foreach (var session in sessions) _gameManager.RemoveGame(session.Id);
+    _gameManager[first.Id].ShouldBeNull();
+    _gameManager.IsWatching(dario).ShouldBeFalse();
   }
 }

@@ -17,23 +17,17 @@ public class HouseRulesTest {
   private static LobbyData Table(HouseRules rules, uint size = 14) => new() {
     Id = 1, MaxPlayers = 2, WorldSize = size, MapSeed = 12, House = rules, Players = [new LobbyPlayerData { PlayerId = 1, Name = "Clara", Tribe = (uint)TribeType.Imperius }, new LobbyPlayerData { PlayerId = 2, Name = "Dario", Tribe = (uint)TribeType.Bardur }]
   };
-  private static Task<GameSession> StartAsync(HouseRules rules, uint size = 14) => new GameManager().CreateGameAsync(Table(rules, size), GameData.LoadEmbedded());
+  private static Task<GameSession> StartAsync(HouseRules rules, uint size = 14) =>
+    new GameManager().CreateGameAsync(Table(rules, size), Field.Data);
 
   private static Game NewDuelWith(HouseRules rules, bool isCrowded = false) {
-    var pieces = BuildPieces();
-    var grid = new Grid(9);
-    for (var i = 0u; i < 81; i++) grid.ModifyTile(i, (ref Tile t) => t.Kind = TileKind.Field);
-    var cities = new CityManager(grid);
-    (Vector2I, int, bool)[] towns = [(P(1, 1), 1, true), (P(7, 7), 2, true), (P(7, 1), 2, false), .. isCrowded ? [(P(1, 7), 3, true)] : Array.Empty<(Vector2I, int, bool)>()];
-    foreach (var (at, owner, capital) in towns) {
-      var id = cities.RegisterCity(at);
-      grid.ModifyTile(at, (ref Tile t) => (t.Kind, t.Modifier, t.Owner, t.City) = (TileKind.Village, (int)VillageTileModifier.City, owner, (int)id));
-      cities.ModifyCity(id, (ref CityData c) => (c.Owner, c.Level, c.Capital) = (owner, 1, capital));
-    }
-    var troops = new TroopManager(9);
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
-    var game = new Game(grid, cities, troops, pieces.Tribes, pieces.Buildings, pieces.TechTree, [new Player(TribeType.Imperius, 1), new Player(TribeType.Bardur, 2), .. isCrowded ? [new Player(TribeType.Oumaji, 3)] : Array.Empty<Player>()], new GameSettings { House = rules });
-    game.Start();
+    var field = new Field(9);
+    field.City(P(1, 1), 1, isCapital: true, land: 0);
+    field.City(P(7, 7), 2, isCapital: true, land: 0);
+    field.City(P(7, 1), 2, land: 0);
+    if (isCrowded) field.City(P(1, 7), 3, isCapital: true, land: 0);
+    var tribes = new[] { TribeType.Imperius, TribeType.Bardur, TribeType.Oumaji }[..(isCrowded ? 3 : 2)];
+    var game = field.Start(Field.PlayersOf(tribes), new GameSettings { House = rules });
     ExploreAll(game);
     return game;
   }
@@ -184,7 +178,7 @@ public class HouseRulesTest {
     foreach (var (first, second) in new[] { (TribeType.Imperius, TribeType.Elyrion), (TribeType.Aquarion, TribeType.Cymanti), (TribeType.Polaris, TribeType.Kickoo) }) {
       var table = Table(HouseRules.BigBrother);
       (table.Players[0].Tribe, table.Players[1].Tribe) = ((uint)first, (uint)second);
-      var game = (await new GameManager().CreateGameAsync(table, GameData.LoadEmbedded())).Game;
+      var game = (await new GameManager().CreateGameAsync(table, Field.Data)).Game;
       foreach (var player in game.Players) {
         var own = game.Troops.Troops().Where(unit => unit.Troop.Player == (uint)player.Id).Select(unit => unit.Troop).ToList();
         own.Count.ShouldBeInRange(1, 2);
@@ -203,44 +197,34 @@ public class HouseRulesTest {
   [InlineData(3)]
   [InlineData(4)]
   public async Task TestAWholeMatchWithEveryCard(int seed) {
-    var table = new LobbyData { Id = 5, MaxPlayers = 4, WorldSize = 14, MapSeed = seed, House = House.ALL };
-    TribeType[] tribes = [(TribeType)(seed * 3 % 16), (TribeType)(((seed * 3) + 5) % 16), (TribeType)(((seed * 3) + 9) % 16), (TribeType)(((seed * 3) + 12) % 16)];
-    foreach (var (tribe, i) in tribes.Select((tribe, i) => (tribe, i))) table.Players.Add(new LobbyPlayerData { PlayerId = (uint)i + 1, Name = $"{tribe}", Tribe = (uint)tribe, Ready = true, IsBot = true, BotDifficulty = 3 });
-    var session = await new GameManager().CreateGameAsync(table, GameData.LoadEmbedded(), seed, turns: 26);
-    var game = session.Game;
-    game.Random = new Random(seed);
+    var table = BotMatch.Table(MapType.Continents, 14, [.. new[] { 0, 5, 9, 12 }.Select(next => (TribeType)(((seed * 3) + next) % 16))]);
+    table.House = House.ALL;
+    var match = await BotMatch.OfAsync(table, seed, turns: 26);
+    var (session, game) = (match.Session, match.Game);
     var (bangs, rolls, recruits, parcels) = (0, 0, 0, 0);
-    while (!game.Over) {
-      var (player, context) = (game.CurrentPlayer, new BotTurnContext((int)game.Turn));
-      while (!game.Over && game.CurrentPlayer == player) {
-        var step = BotBrain.ExecuteNextStep(session, player, context);
-        var update = session.TakeUpdate();
-        var news = step.BuildBroadcastPacket?.Invoke(0, update);
-        session.Record(news, update);
-        if (news is CombatPacket { Roll: > 0 } blow) {
-          rolls++;
-          if (!blow.DefenderKilled && !blow.AttackerKilled && game.Troops[blow.Target] is var now && now.IsValid() && now.Player == blow.PlayerId) recruits++;
-        }
-        bangs += update.Bangs.Length;
-        foreach (var viewer in game.Players) session.FilterUpdateFor(viewer.Id, update).Bangs.Length.ShouldBeLessThanOrEqualTo(update.Bangs.Length);
-        foreach (var (index, troop) in game.Troops.Troops()) (troop.Hp, troop.Player).ShouldSatisfyAllConditions(() => troop.Hp.ShouldBeGreaterThan(0u, $"{troop.Type} on {index}"), () => troop.Player.ShouldBeInRange(1u, 4u));
+    foreach (var (_, update, step) in match.Record()) {
+      if (step.BuildBroadcastPacket?.Invoke(0, update) is CombatPacket { Roll: > 0 } blow) {
+        rolls++;
+        var target = game.Troops[blow.Target];
+        if (!blow.DefenderKilled && !blow.AttackerKilled && target.IsValid() && target.Player == blow.PlayerId) recruits++;
       }
+      bangs += update.Bangs.Length;
+      foreach (var viewer in game.Players)
+        session.FilterUpdateFor(viewer.Id, update).Bangs.Length.ShouldBeLessThanOrEqualTo(update.Bangs.Length);
+      foreach (var (index, troop) in game.Troops.Troops())
+        (troop.Hp > 0, troop.Player is >= 1 and <= 4).ShouldBe((true, true), $"{troop.Type} of {troop.Player} on {index} with {troop.Hp}");
       parcels = Math.Max(parcels, Enumerable.Range(0, 196).Count(i => Construction.IsParcel(game, game.Grid.IndexToGridPosition((uint)i))));
     }
-    session.RecordEnd(session.TakeUpdate());
     rolls.ShouldBeGreaterThan(5);
     parcels.ShouldBeGreaterThan(0);
     (bangs + recruits).ShouldBeGreaterThan(0);
-    Replay.Read(new MatchReplayPacket { GridSize = 14, StaticTerrain = new byte[196], CompressedFrames = session.Recording, Players = [.. game.Players.Select(player => new ReplayPlayerMeta { PlayerId = (uint)player.Id, Tribe = (uint)player.Tribe })] }).ShouldNotBeNull();
+    BotMatch.ReplayOf(session).Frames.ShouldNotBeEmpty();
   }
 
   [Fact]
   public void TestRulesComeBackWithTheMatch() {
     var game = NewDuelWith(HouseRules.BigBrother | HouseRules.Checkmate);
-    var pieces = BuildPieces();
-    var troops = new TroopManager(9);
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
-    Game.Restore(game.ToSnapshot(), troops, pieces.Tribes, pieces.Buildings, pieces.TechTree).Settings.House.ShouldBe(HouseRules.BigBrother | HouseRules.Checkmate);
+    Reopen(game).Settings.House.ShouldBe(HouseRules.BigBrother | HouseRules.Checkmate);
   }
 
   [Fact]

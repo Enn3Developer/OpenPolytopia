@@ -39,9 +39,6 @@ public class CityManager(Grid grid) {
     callback(ref cityData);
     grid.ModifyTile(_cities[(int)(id - 1)], (ref Tile tile) => tile.SetCustomData(cityData));
   }
-
-  [MethodImpl(MethodImplOptions.AggressiveInlining)]
-  public void SetCapital(uint id) => ModifyCity(id, (ref CityData cityData) => cityData.Capital = true);
 }
 
 /// <summary>Bit-packed 32-bit custom tile data for a city or village.</summary>

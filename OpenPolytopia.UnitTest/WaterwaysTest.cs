@@ -12,29 +12,18 @@ public class WaterwaysTest {
   private static readonly Vector2I _here = P(3, 4);
   private static readonly Vector2I _there = P(4, 4);
 
-  private static void NextRound(Game game) {
-    game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
-    game.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
-  }
-
-  private static void SetKind(Game game, TileKind kind, params Vector2I[] positions) {
-    foreach (var position in positions) game.Grid.ModifyTile(position, (ref Tile t) => t.Kind = kind);
-  }
-
   private static void Soak(Game game, params Vector2I[] positions) {
     foreach (var position in positions) game.SetOverlay(position, TileOverlay.Flooded);
   }
 
   [Fact]
   public void TestTheLandOfAquarionIsUnderWater() {
-    var pieces = BuildPieces();
+    var board = Field.WithCapitals();
     var (field, forest, mountain, theirs) = (P(4, 4), P(4, 5), P(4, 6), P(5, 4));
     foreach (var (at, kind) in new[] { (field, TileKind.Field), (forest, TileKind.Forest), (mountain, TileKind.Mountain) })
-      pieces.Grid.ModifyTile(at, (ref Tile t) => (t.Kind, t.Biome) = (kind, TribeType.Aquarion));
-    pieces.Grid.ModifyTile(theirs, (ref Tile t) => t.Biome = TribeType.Bardur);
-    var game = new Game(pieces.Grid, pieces.Cities, pieces.Troops, pieces.Tribes, pieces.Buildings, pieces.TechTree,
-      [new Player(TribeType.Aquarion, 1), new Player(TribeType.Bardur, 2)]);
-    game.Start();
+      board.Grid.ModifyTile(at, (ref Tile t) => (t.Kind, t.Biome) = (kind, TribeType.Aquarion));
+    board.Grid.ModifyTile(theirs, (ref Tile t) => t.Biome = TribeType.Bardur);
+    var game = board.Start(TribeType.Aquarion, TribeType.Bardur);
     new[] { field, forest, mountain, theirs }.Select(game.GetOverlay)
       .ShouldBe([TileOverlay.Flooded, TileOverlay.Flooded, TileOverlay.None, TileOverlay.None]);
   }

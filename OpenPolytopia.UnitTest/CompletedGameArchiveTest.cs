@@ -16,7 +16,7 @@ public class CompletedGameArchiveTest {
       using var m = await server.StartMatchAsync("archive_alice", "archive_bob");
       (id, token) = (m.Id, m.A.Token);
       (await m.A.RequestAsync<MembershipResultPacket>(new ResignGamePacket { GameId = id })).Result.ShouldBe(GameActionResult.Ok);
-      using var store = new ServerStore(db.Path);
+      using var store = db.Open();
       store.LoadState().Games.ShouldBeEmpty();
       store.CompletedGameIds(m.A.AccountId).ShouldContain(id);
       store.LoadCompletedGame(id, uint.MaxValue).ShouldBeNull();
@@ -31,7 +31,7 @@ public class CompletedGameArchiveTest {
   [Fact]
   public void ArchiveFailureRollsBackLiveSnapshotAndAccountRename() {
     using var db = new TempDatabase();
-    using var store = new ServerStore(db.Path);
+    using var store = db.Open();
     var auth = store.Register("archive_owner", TestGames.PASSWORD);
     store.SaveState(new() { Games = { [1] = "before" } });
     db.ExecSql("CREATE TRIGGER refuse_archive BEFORE INSERT ON completed_games BEGIN SELECT RAISE(FAIL, 'injected failure'); END;");
@@ -50,10 +50,10 @@ public class CompletedGameArchiveTest {
   [Fact]
   public void VersionOneDatabaseMigratesWithoutLosingState() {
     using var db = new TempDatabase();
-    using (var store = new ServerStore(db.Path)) store.SaveState(new() { Server = """{"NextLobbyId":3}""", Lobbies = { [3] = """{"Id":3}""" } });
+    using (var store = db.Open()) store.SaveState(new() { Server = """{"NextLobbyId":3}""", Lobbies = { [3] = """{"Id":3}""" } });
     db.PutEverythingInOneRow();
     db.ExecSql("DROP TABLE completed_game_members; DROP TABLE completed_games; PRAGMA user_version = 1;");
-    using var migrated = new ServerStore(db.Path);
+    using var migrated = db.Open();
     var state = migrated.LoadState();
     state.Server.ShouldBe("""{"NextLobbyId":3}""");
     state.Lobbies.ShouldBe([new(3, """{"Id":3}""")]);

@@ -9,7 +9,6 @@ using static GameTestFixture;
 
 /// <summary>What everything is worth, and that nobody keeps the points of what they have lost.</summary>
 public class PointsTest {
-  private static readonly GameData _data = GameData.LoadEmbedded();
 
   /// <summary>
   /// Players of the original guess the tribe of the others from the score that they begin with. The one of Luxidoor in that table
@@ -39,7 +38,7 @@ public class PointsTest {
       Players = [new LobbyPlayerData { PlayerId = 1, Name = "Clara", Tribe = (uint)tribe }, new LobbyPlayerData { PlayerId = 2, Name = "Dario", Tribe = (uint)other }],
     };
     for (var seed = 1; seed <= 5; seed++) {
-      var game = (await new GameManager().CreateGameAsync(lobby, _data, seed)).Game;
+      var game = (await new GameManager().CreateGameAsync(lobby, Field.Data, seed)).Game;
       // The lighthouse in the corner can't be seen from the capital, and that's five points less.
       var seen = game[1]!.ExploredTiles.Count;
       seen.ShouldBeInRange(24, 25);
@@ -61,7 +60,7 @@ public class PointsTest {
     game.Grid.ModifyTile(place + P(0, 1), (ref Tile tile) => tile.Wonder = Wonder.EmperorsTomb);
     game.EndTurn(2);
     game.EndTurn(3);
-    for (var round = 0; round < 2; round++) NextRound(game, 3);
+    for (var round = 0; round < 2; round++) NextRound(game);
     Construction.TempleLevel(game, place + P(1, 0)).ShouldBe(2u);
     var city = game.Cities[id];
     var worth = 100 + (5 * 50) + (city.Population * 5) + (2 * 250) + (9 * 20) + 200 + 400;
@@ -105,10 +104,6 @@ public class PointsTest {
   public void TestWhoIsDoingWellIsWorthMeeting() {
     foreach (var (score, stars) in ((int, int)[])[(0, 3), (515, 3), (1000, 3), (1001, 5), (2500, 7), (4001, 11), (20_000, 11)])
       Points.StarsForMeeting(score).ShouldBe(stars, $"{score} points");
-  }
-
-  private static void NextRound(Game game, int players) {
-    for (var player = 1; player <= players; player++) game.EndTurn(player).Result.ShouldBe(GameActionResult.Ok);
   }
 
   /// <summary>An embassy shows the land around a capital, and a broken peace sends units home: both change what somebody has.</summary>

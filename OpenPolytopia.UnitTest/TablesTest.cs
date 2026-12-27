@@ -1,7 +1,5 @@
 namespace OpenPolytopia;
 
-using System.Collections;
-using System.Reflection;
 using Common.Gameplay;
 using Common.Network.Packets;
 using Server;
@@ -32,22 +30,18 @@ public class TablesTest {
   [Fact]
   public async Task TestNobodyWaitsForAnotherMatch() {
     using var clock = new CoveredClock();
-    await using var server = await TestServer.StartTempAsync(clock);
+    // Whoever goes around the tables waits until nobody is busy, and everybody else behind them. Here nobody goes around by themselves.
+    await using var server = await TestServer.StartTempAsync(clock, round: Timeout.InfiniteTimeSpan);
     using var slow = await server.StartMatchAsync("slow_clara", "slow_dario");
     using var quick = await server.StartMatchAsync("quick_bea", "quick_fern");
-    var isFree = false;
-    // Once a second the server looks at the clock by itself. Then everybody has to wait, and it's another try.
-    for (var i = 0; i < 4 && !isFree; i++) {
-      clock.Cover();
-      await slow.A.SendAsync(new ChatMessagePacket { GameId = slow.Id, Text = "Hm." });
-      await TestPolling.UntilAsync(() => Task.FromResult(clock.SomebodyIsWaiting), TimeSpan.FromSeconds(10), "Nobody has looked at the clock");
-      await quick.A.SendAsync(new ChatMessagePacket { GameId = quick.Id, Text = $"Quick {i}" });
-      isFree = await quick.B.TryReceiveAsync<ChatMessagePacket>(p => p.Text == $"Quick {i}", TimeSpan.FromSeconds(2)) != null;
-      if (isFree) (await slow.B.TryReceiveAsync<ChatMessagePacket>(null, TimeSpan.Zero)).ShouldBeNull("The other one is still thinking");
-      clock.Uncover();
-      await slow.B.ExpectAsync<ChatMessagePacket>();
-    }
-    isFree.ShouldBeTrue("What somebody does in one match keeps the other one waiting");
+    clock.Cover();
+    await slow.A.SendAsync(new ChatMessagePacket { GameId = slow.Id, Text = "Hm." });
+    await TestPolling.UntilAsync(() => Task.FromResult(clock.SomebodyIsWaiting), TimeSpan.FromSeconds(20), "Nobody has looked at it");
+    await quick.A.SendAsync(new ChatMessagePacket { GameId = quick.Id, Text = "Quick" });
+    (await quick.B.ExpectAsync<ChatMessagePacket>()).Text.ShouldBe("Quick");
+    slow.B.Take<ChatMessagePacket>().ShouldBeNull("The other one is still thinking");
+    clock.Uncover();
+    (await slow.B.ExpectAsync<ChatMessagePacket>()).Text.ShouldBe("Hm.");
   }
 
   /// <summary>Everybody hears everything that happens in their match, in the order in which it happens, and nothing of the others.</summary>
@@ -123,8 +117,6 @@ public class TablesTest {
     using var match = await server.StartMatchAsync("few_clara", "few_dario");
     (await match.A.EndTurnAsync(match.Id)).Result.ShouldBe(GameActionResult.Ok);
     for (var i = 0u; i < 50; i++) (await match.A.GetStateAsync(1000 + i)).Result.ShouldBe(GameActionResult.GameNotFound);
-    const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Instance;
-    var inside = typeof(TestServer).GetField("_server", ANY)!.GetValue(server)!;
-    ((ICollection)typeof(GameServer).GetField("_tables", ANY)!.GetValue(inside)!).Count.ShouldBeLessThanOrEqualTo(2, "One for the match, and the corner where people look things up");
+    server.Inside.TablesInUse.ShouldBeLessThanOrEqualTo(2, "One for the match, and the corner where people look things up");
   }
 }

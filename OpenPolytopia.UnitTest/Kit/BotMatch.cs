@@ -4,6 +4,7 @@ using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
 using Server;
+using Shouldly;
 
 /// <summary>One step of a bot, and everything that has changed because of it.</summary>
 internal readonly record struct BotMove(int Player, GameUpdate Update, BotStepResult Step) {
@@ -18,7 +19,9 @@ internal sealed class BotMatch {
   public GameSession Session { get; }
   public Game Game => Session.Game;
 
-  private BotMatch(GameSession session, int seed) {
+  /// <param name="session">A match that has been laid out already.</param>
+  /// <param name="seed">For the dice of everybody.</param>
+  public BotMatch(GameSession session, int seed) {
     (Session, _seed) = (session, seed);
     Game.Random = new Random(seed);
   }
@@ -28,7 +31,7 @@ internal sealed class BotMatch {
   /// <param name="seed">For the map and for the dice of everybody.</param>
   /// <param name="turns">How many turns it lasts at most, for matches that have to come to an end.</param>
   public static async Task<BotMatch> OfAsync(LobbyData table, int seed, uint? turns = null) =>
-    new(await new GameManager().CreateGameAsync(table, GameData.LoadEmbedded(), seed, turns: turns), seed);
+    new(await new GameManager().CreateGameAsync(table, Field.Data, seed, turns: turns), seed);
 
   /// <summary>A table where only bots sit, one for each of the tribes.</summary>
   public static LobbyData Table(MapType map, uint size, params ReadOnlySpan<TribeType> tribes) {
@@ -70,9 +73,25 @@ internal sealed class BotMatch {
       foreach (var move in OneTurn()) yield return move;
   }
 
+  /// <summary>The same, and writes all of it down like a server does. Somebody has to win some day.</summary>
+  public IEnumerable<BotMove> Record(uint until = uint.MaxValue) {
+    foreach (var move in Until(until)) {
+      Session.Record(move.Story, move.Update);
+      yield return move;
+    }
+    if (Game.Over) Session.RecordEnd(Session.TakeUpdate());
+  }
+
+  /// <summary>What has been written down so far, for somebody who watches the match again.</summary>
+  public static Replay ReplayOf(GameSession session) => Replay.Read(new MatchReplayPacket {
+    GridSize = session.Game.Grid.Size, CompressedFrames = session.Recording,
+    Players = [.. session.Game.Players.Select(player => new ReplayPlayerMeta { PlayerId = (uint)player.Id, Tribe = (uint)player.Tribe })]
+  }).ShouldNotBeNull();
+
   /// <summary>Everything that whoever is next does with their turn.</summary>
-  public IEnumerable<BotMove> OneTurn() {
-    var (player, context) = (Game.CurrentPlayer, new BotTurnContext((_seed * 1000) + (int)Game.Turn));
+  /// <param name="dice">What decides when they don't know better, if it isn't the seed of the match.</param>
+  public IEnumerable<BotMove> OneTurn(int? dice = null) {
+    var (player, context) = (Game.CurrentPlayer, new BotTurnContext(dice ?? (_seed * 1000) + (int)Game.Turn));
     while (!Game.Over && Game.CurrentPlayer == player) {
       var step = BotBrain.ExecuteNextStep(Session, player, context);
       yield return new BotMove(player, Session.TakeUpdate(), step);

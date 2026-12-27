@@ -5,9 +5,7 @@ using System.Text.Json;
 using Common;
 using Common.Gameplay;
 using Common.Network;
-using Common.Network.Packets;
 using Server;
-using Shouldly;
 
 /// <summary>
 /// Whole matches between bots that go as they have always gone: the board, what is saved of it, every word that every player gets to hear,
@@ -50,12 +48,8 @@ public class GoldenMatchesTest {
 
   /// <summary>What a recording says once it's unpacked: how small it gets depends on the computer.</summary>
   private static byte[] Story(GameSession session) {
-    var players = session.Game.Players.Select(player => new ReplayPlayerMeta { PlayerId = (uint)player.Id, Tribe = (uint)player.Tribe });
-    var replay = Replay.Read(new MatchReplayPacket {
-      GridSize = session.Game.Grid.Size, Players = [.. players], CompressedFrames = session.Recording!
-    }).ShouldNotBeNull();
     List<byte> told = [];
-    foreach (var frame in replay.Frames) {
+    foreach (var frame in BotMatch.ReplayOf(session).Frames) {
       if (frame.ToPacket(1) is { } packet) PacketProtocol.FramePacket(packet, told);
       else frame.Update.Serialize(told);
     }
@@ -69,7 +63,7 @@ public class GoldenMatchesTest {
   public async Task TestASeedGivesTheSameMap(MapType map) {
     foreach (var (size, players) in ((uint, int)[])[(11, 2), (13, 5), (16, 4), (18, 9), (24, 16)]) {
       var tribes = Enumerable.Range(0, players).Select(i => (TribeType)(((int)size + (i * 3)) % 16)).ToArray();
-      var laid = (await GameManager.LayAsync(BotMatch.Table(map, size, tribes), GameData.LoadEmbedded(), seed: (int)size * 7)).Game;
+      var laid = (await GameManager.LayAsync(BotMatch.Table(map, size, tribes), Field.Data, seed: (int)size * 7)).Game;
       var tiles = Enumerable.Range(0, (int)(size * size)).SelectMany(index => BitConverter.GetBytes(laid.Grid[(uint)index].Raw)).ToArray();
       Golden.ShouldBeAsBefore(MAPS, $"{map}.{size}", Golden.HashOf(tiles), "a number that somebody has written down gives another map now");
     }

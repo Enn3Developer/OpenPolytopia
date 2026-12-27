@@ -1,7 +1,6 @@
 namespace OpenPolytopia.Server;
 
 public enum TurnTimerMode { Live, Daily, None }
-public enum TurnClockDecision { None, Completed, TimedOut, Eliminated, Overdue }
 
 public class TurnClockPlayerState {
   public int PlayerId { get; set; }
@@ -81,9 +80,6 @@ public class TurnClock {
   }
 
   public bool IsExpired(DateTimeOffset now) => DeadlineUtc is { } d && now.ToUniversalTime() >= d;
-  public TurnClockDecision Poll(DateTimeOffset now) =>
-    !Running || !IsExpired(now) ? TurnClockDecision.None
-      : Mode == TurnTimerMode.Daily ? TurnClockDecision.Overdue : TurnClockDecision.TimedOut;
   public TimeSpan Remaining(DateTimeOffset now) =>
     DeadlineUtc is { } d && d - now.ToUniversalTime() is var left && left > TimeSpan.Zero ? left : TimeSpan.Zero;
 
@@ -92,25 +88,25 @@ public class TurnClock {
     return Mode != TurnTimerMode.Live ? TimeSpan.Zero
       : playerId == ActivePlayer ? Remaining(now) : TimeSpan.FromSeconds(Math.Max(0d, player.RemainingSeconds));
   }
-  public TurnClockDecision Complete(int cities, int units, DateTimeOffset now) {
-    EndTurn(cities, units, now);
-    return TurnClockDecision.Completed;
-  }
-  public TurnClockDecision Skip(int cities, int units, DateTimeOffset now) {
+
+  /// <summary>Somebody has ended their turn themselves. What they have on the board gives them some more time for the next one.</summary>
+  public void Complete(int cities, int units, DateTimeOffset now) => EndTurn(cities, units, now);
+
+  /// <summary>Somebody's time is up, and it's the turn of the next one. Returns whether that has happened too often.</summary>
+  public bool Skip(int cities, int units, DateTimeOffset now) {
     var player = RequireExpiredPlayer(now);
     EndTurn(cities, units, now);
     player.Timeouts++;
-    if (Mode != TurnTimerMode.Live || player.Timeouts < TIMEOUTS_BEFORE_ELIMINATION) return TurnClockDecision.TimedOut;
-    player.Eliminated = true;
-    return TurnClockDecision.Eliminated;
+    return player.Eliminated = Mode == TurnTimerMode.Live && player.Timeouts >= TIMEOUTS_BEFORE_ELIMINATION;
   }
-  public TurnClockDecision Kick(DateTimeOffset now) {
+
+  /// <summary>Somebody's time is up, and the others don't want to wait for them any more.</summary>
+  public void Kick(DateTimeOffset now) {
     var player = RequireExpiredPlayer(now);
     EndTurn(0, 0, now);
-    player.Timeouts = TIMEOUTS_BEFORE_ELIMINATION;
-    player.Eliminated = true;
-    return TurnClockDecision.Eliminated;
+    (player.Timeouts, player.Eliminated) = (TIMEOUTS_BEFORE_ELIMINATION, true);
   }
+
   private TurnClockPlayerState RequireExpiredPlayer(DateTimeOffset now) {
     if (!Running) throw new InvalidOperationException("no turn is running");
     if (!IsExpired(now)) throw new InvalidOperationException($"turn of player {ActivePlayer} hasn't expired yet");

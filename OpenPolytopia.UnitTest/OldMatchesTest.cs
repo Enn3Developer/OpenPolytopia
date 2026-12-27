@@ -17,13 +17,7 @@ public class OldMatchesTest {
   /// <summary>What a server has written down about a match.</summary>
   private static JsonNode Save(Game game) => JsonSerializer.SerializeToNode(game.ToSnapshot())!;
 
-  private static Game Reopen(JsonNode saved) {
-    var copy = saved.Deserialize<GameSnapshot>()!;
-    var pieces = BuildPieces();
-    var troops = new TroopManager((uint)copy.GridSize);
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
-    return Game.Restore(copy, troops, pieces.Tribes, pieces.Buildings, pieces.TechTree);
-  }
+  private static Game Reopen(JsonNode saved) => Field.Reopen(saved.Deserialize<GameSnapshot>()!);
 
   /// <summary>A match as an older version would have written it down: with its technologies, and with its own numbers on the tiles.</summary>
   private static JsonNode Before(Game game, IEnumerable<string>? techs = null, params (Vector2I At, int Building, int Modifier)[] tiles) {
