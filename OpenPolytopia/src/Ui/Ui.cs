@@ -36,6 +36,16 @@ internal static class Ui {
 
   public static void Paint(this Label label, Color color) => label.AddThemeColorOverride("font_color", color);
 
+  /// <summary>What doesn't fit ends with three dots.</summary>
+  public static Label CutShort(this Label label) {
+    (label.ClipText, label.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
+    return label;
+  }
+
+  public static void CutShort(params Label[] labels) {
+    foreach (var label in labels) label.CutShort();
+  }
+
   /// <summary>Writes something as large as it can be in the room there is, without getting larger than usual.</summary>
   /// <param name="label">Where it's written.</param>
   /// <param name="text">What it says.</param>

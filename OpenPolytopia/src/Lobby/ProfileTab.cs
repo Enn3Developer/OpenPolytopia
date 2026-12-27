@@ -87,7 +87,7 @@ internal sealed partial class ProfileTab : HBoxContainer {
     List<string> notes = [match.Name.Length > 0 ? $"{rules}, {Phrases.Count(match.Turns, "turn")}" : Phrases.Count(match.Turns, "turn")];
     if (!string.IsNullOrWhiteSpace(match.Summary)) notes.Add(match.Summary);
     var (title, note) = (Ui.Text(match.Name.Length > 0 ? match.Name : rules, "Strong").Sized(18), Ui.Text(string.Join(". ", notes), "Caption"));
-    LobbyParts.Clip(title, note);
+    Ui.CutShort(title, note);
     (note.TooltipText, note.MouseFilter) = (match.Summary, MouseFilterEnum.Pass);
     var row = Ui.Row(14, Ui.Token(match is { IsRanked: true, MyEloDelta: > 0 } ? "trophy" : "map", 38f), Ui.Column(-1, title, note).Grow());
     if (match.IsRanked) row.AddChild(Ui.Pill($"{match.MyEloDelta:+0;−0;0} Elo", match.MyEloDelta >= 0 ? UiTheme.Success : UiTheme.Danger));

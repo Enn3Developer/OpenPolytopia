@@ -85,7 +85,7 @@ public sealed partial class MedalColumn : TinyStage {
     var column = Ui.Column(0);
     if (medal.Whose.Length > 0) {
       var whose = Ui.Text(medal.Whose, "Caption", align: HorizontalAlignment.Center).Sized(14);
-      (whose.ClipText, whose.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
+      whose.CutShort();
       column.AddChild(whose);
     }
     column.AddChild(Ui.Text(medal.Sheet.Name, "Title", align: HorizontalAlignment.Center));

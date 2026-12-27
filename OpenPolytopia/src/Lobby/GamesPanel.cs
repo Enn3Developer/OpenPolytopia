@@ -84,7 +84,7 @@ internal sealed partial class GamesPanel : PanelContainer {
       : $"{(isMine ? "Your" : $"{current?.Name}'s")} turn{TimeLeft(game)}";
     var (title, rivals, words) = (Ui.Text(game.Name, "Strong"), Ui.Text($"With {Rivals(game)}", "Caption"), Ui.Text(note, "Caption"));
     if (isMine) words.Paint(UiTheme.OnPaper(UiTheme.Success));
-    LobbyParts.Clip(title, rivals, words);
+    Ui.CutShort(title, rivals, words);
     var open = Ui.Button(isMine ? "Play" : "Open", isMine ? "SmallPrimaryButton" : "SmallButton", () => OpenPressed?.Invoke(game.GameId, false));
     (open.CustomMinimumSize, open.SizeFlagsVertical) = (new Vector2(66f, 38f), SizeFlags.ShrinkCenter);
     var row = Ui.Row(9, head, Ui.Column(-2, rivals, words).Grow());
@@ -115,7 +115,7 @@ internal sealed partial class GamesPanel : PanelContainer {
       watch.SizeFlagsVertical = SizeFlags.ShrinkCenter;
       var note = $"{TableWords.ModeName((GameMode)game.GameMode)}, turn {game.Turn}, {game.AliveCount}/{game.PlayerCount} alive{(game.SpectatorDelayed ? ", 2-turn delay" : "")}";
       var (title, words) = (Ui.Text(game.Name, "Strong"), Ui.Text(note, "Caption"));
-      LobbyParts.Clip(title, words);
+      Ui.CutShort(title, words);
       var row = Ui.Panel("Inset", Ui.Column(0, title, Ui.Row(10, words.Grow(), watch)));
       row.TooltipText = $"{game.Name}\n{TableWords.MapOf((MapType)game.MapType, game.WorldSize)}";
       _others.AddChild(row);

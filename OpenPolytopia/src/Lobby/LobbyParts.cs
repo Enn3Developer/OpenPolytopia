@@ -18,11 +18,6 @@ internal static class LobbyParts {
     return Ui.Margin(10, 26, 10, 10, Ui.Column(6, picture, words));
   }
 
-  /// <summary>Lines that end with an ellipsis instead of making their row wider.</summary>
-  public static void Clip(params Label[] lines) {
-    foreach (var line in lines) (line.ClipText, line.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
-  }
-
   public static HBoxContainer Field(string label, Control input) {
     var text = Ui.Text(label, "Strong");
     text.CustomMinimumSize = new Vector2(FIELD_LABEL, 0f);

@@ -174,7 +174,7 @@ internal sealed partial class EndingWindow : Control {
     var place = Ui.Text($"{rank}", "Number", UiTheme.InkSoft, HorizontalAlignment.Center).Sized(size.Font + 1);
     place.CustomMinimumSize = new Vector2(size.Font + 7f, 0f);
     var name = Ui.Text(People.NameOf(player), "Strong").Sized(size.Font).Grow();
-    (name.ClipText, name.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
+    name.CutShort();
     var content = Ui.Row(9, place, new Medallion(size.Head, color, PortraitStudio.Head(Edition.Of(player), color)), name);
     if (player.TeamId > 0) content.AddChild(Ui.Pill($"T{player.TeamId}", Palette.OfTeam(player.TeamId)));
     if (player.IsBot) content.AddChild(Ui.Token("robot", 20f));
@@ -240,7 +240,7 @@ internal sealed partial class EndingWindow : Control {
 
   private static PanelContainer Card(ClientGameState state, Award award) {
     var (title, who, why) = (Ui.Text(award.Title, "Caption").Sized(14), Ui.Text(award.Who, "Strong").Sized(17), Ui.Text(award.Why, "Caption", UiTheme.Ink).Sized(14));
-    foreach (var line in (Label[])[title, who, why]) (line.ClipText, line.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
+    Ui.CutShort(title, who, why);
     why.Visible = award.Why.Length > 0;
     var lines = Ui.Column(-4, title, who, why).Grow();
     lines.Alignment = BoxContainer.AlignmentMode.Center;

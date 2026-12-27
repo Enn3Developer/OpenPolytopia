@@ -37,7 +37,7 @@ internal sealed partial class DailySheet : PanelContainer {
     _postcard = postcard;
     var lastDay = Settings.Instance is { LastDay: > 0 } settings ? DateOnly.FromDayNumber(settings.LastDay).Day : DateTime.UtcNow.Day;
     _calendar = new DayCalendar(lastDay) { SizeFlagsVertical = SizeFlags.ShrinkCenter };
-    LobbyParts.Clip(Rules, _note);
+    Ui.CutShort(Rules, _note);
     // Smaller letters are less tall, too, but it's only the width that matters.
     Rules.Resized += () => { if (!Mathf.IsEqualApprox(Rules.Size.X, _width)) FitRules(); };
     _play = Ui.Button("Play", "PrimaryButton", () => {

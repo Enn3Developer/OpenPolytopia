@@ -52,7 +52,7 @@ internal sealed partial class TableList : PanelContainer {
     var owner = table.Players.FirstOrDefault(player => !player.IsBot);
     var whose = owner == null || owner.PlayerId == _session.PlayerId ? "Your" : $"{owner.Name}'s";
     var note = Ui.Text($"{whose} table. {TableWords.MapOf(table.Rules.Map, table.WorldSize)}, {TableWords.RulesOf(table.Rules)}{(IsAnybodyThere(table) ? "" : ". Nobody there right now")}", "Caption");
-    LobbyParts.Clip(title, note);
+    Ui.CutShort(title, note);
     var isFull = table.PlayersCount >= table.MaxPlayers;
     var button = isMine
       ? Ui.Button("Go back", "SmallSuccessButton", () => BackPressed?.Invoke(table))

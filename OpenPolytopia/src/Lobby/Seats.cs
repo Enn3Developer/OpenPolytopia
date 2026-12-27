@@ -101,7 +101,7 @@ internal sealed partial class Seats : HFlowContainer {
   /// <summary>The name, next to the coat of arms.</summary>
   private static HBoxContainer SignOf(LobbyPlayerData player, Color color, SeatSize size) {
     var name = Ui.Text(player.Name, "Strong", align: HorizontalAlignment.Center);
-    (name.ClipText, name.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
+    name.CutShort();
     var sign = Ui.Row(4, Ui.Picture(Crests.Picture(player.Kit, color), size.Crest, size.Crest), name).Centered();
     var wide = name.GetThemeFont("font").GetStringSize(player.Name, fontSize: name.GetThemeFontSize("font_size")).X + 2f;
     name.CustomMinimumSize = new Vector2(Mathf.Min(wide, size.Width - size.Crest - 26f), 0f);
