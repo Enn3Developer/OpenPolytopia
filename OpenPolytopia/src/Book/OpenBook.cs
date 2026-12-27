@@ -100,37 +100,37 @@ internal sealed partial class OpenBook : Control {
       if (_leaves.Count > 0) Wake();
       return;
     }
-    var forward = place > Place;
-    if (atOnce) {
-      Land();
-      Place = place;
-      LayPages();
-      Turned?.Invoke();
+    var from = Place;
+    if (atOnce) Land();
+    else SendOver(from, place);
+    Place = place;
+    LayPages();
+    if (!atOnce) Wake();
+    Turned?.Invoke();
+  }
+
+  /// <summary>Sends sheets over to the other side until the book is open where it should be.</summary>
+  private void SendOver(int from, int to) {
+    var forward = to > from;
+    SoundManager.Instance?.PlayPage();
+    if (OnItsWay(from, to) is { } sheet) {
+      sheet.Go(forward ? 1f : 0f, TURN_TIME * (forward ? 1f - sheet.Progress : sheet.Progress), Pull);
       return;
     }
-
-    // The sheet whose corner is already up is the first to go. Whatever else is in the way has to be put down.
-    var step = Math.Abs(place - Place) == 1;
-    var lifted = _leaves is [var only] && !only.IsLanded && only.IsResting && step && (forward ? only.Before == Place : only.After == Place) ? only : null;
-    var returning = _leaves is [var last] && !last.IsResting && step && last.IsGoingLeft != forward && (forward ? last.Before == Place : last.After == Place) ? last : null;
-    if (lifted == null && returning == null && (_leaves.Exists(leaf => leaf.IsResting || leaf.IsGoingLeft != forward) || _leaves.Count >= MOST_LEAVES)) Land();
-
-    var from = Place;
-    Place = place;
-    if ((lifted ?? returning) is { } sheet) {
-      sheet.Go(forward ? 1f : 0f, TURN_TIME * (forward ? 1f - sheet.Progress : sheet.Progress), Pull);
+    if (_leaves.Exists(leaf => leaf.IsResting || leaf.IsGoingLeft != forward) || _leaves.Count >= MOST_LEAVES) Land();
+    foreach (var (leaf, i) in AddLeaves(from, to)) {
+      leaf.Go(forward ? 1f : 0f, Math.Abs(to - from) == 1 ? TURN_TIME : JUMP_TIME, Pull, DELAY * i);
+      // Whoever turns more than one hears all of them.
+      if (i > 0) GetTree().CreateTimer(DELAY * i).Timeout += () => SoundManager.Instance?.PlayPage(0.6f);
     }
-    else {
-      foreach (var (leaf, i) in AddLeaves(from, place)) {
-        leaf.Go(forward ? 1f : 0f, Math.Abs(place - from) == 1 ? TURN_TIME : JUMP_TIME, Pull, DELAY * i);
-        // Whoever turns more than one hears all of them.
-        if (i > 0) GetTree().CreateTimer(DELAY * i).Timeout += () => SoundManager.Instance?.PlayPage(0.6f);
-      }
-    }
-    SoundManager.Instance?.PlayPage();
-    LayPages();
-    Wake();
-    Turned?.Invoke();
+  }
+
+  /// <summary>The sheet between two pages, if it's up already: somebody has lifted its corner, or it was just going the other way.</summary>
+  private Leaf? OnItsWay(int from, int to) {
+    if (Math.Abs(to - from) != 1 || _leaves is not [var only]) return null;
+    var forward = to > from;
+    if ((forward ? only.Before : only.After) != from) return null;
+    return (only.IsResting ? !only.IsLanded : only.IsGoingLeft != forward) ? only : null;
   }
 
   public void Turn(bool forward) => GoTo(Place + (forward ? 1 : -1));
