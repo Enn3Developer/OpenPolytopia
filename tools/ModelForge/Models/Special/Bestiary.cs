@@ -82,10 +82,12 @@ internal static class Bestiary {
     var rings = new List<V3[]>();
     foreach (var (k, y, c) in ((double, double, double)[])[(.96, -.010, curl), (1.0, 0, curl), (.80, h * .22, curl * .35), (.55, h * .60, 0), (top, h, 0)]) {
       var ring = new List<V3>();
-      for (var side = 0; side < 4; side++) for (var i = 0; i < 4; i++) {
-        var u = -1 + (i * .5);
-        var p = new V3(u / 2 * k, y + (Math.Pow(Math.Abs(u), 3) * c), .5 * k * (1 + (.05 * Math.Abs(u)))).Rotate((0, 1, 0), side * 90);
-        ring.Add(new V3(p.X * w, p.Y, p.Z * d));
+      for (var side = 0; side < 4; side++) {
+        for (var i = 0; i < 4; i++) {
+          var u = -1 + (i * .5);
+          var p = new V3(u / 2 * k, y + (Math.Pow(Math.Abs(u), 3) * c), .5 * k * (1 + (.05 * Math.Abs(u)))).Rotate((0, 1, 0), side * 90);
+          ring.Add(new V3(p.X * w, p.Y, p.Z * d));
+        }
       }
       rings.Add([.. ring]);
     }

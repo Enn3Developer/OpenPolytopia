@@ -201,8 +201,10 @@ public sealed class Zebasi() : Edition("zebasi") {
     var head = Mesh.Of(Twin(skin, .014, (.080, .040, -.030), (.092, .110, -.040), (.060, .188, -.030), (.074, .030, .060), (.074, .120, .066), (.040, .160, .060), (.042, .030, .140), (.036, .084, .144), (.018, .032, .218), (.014, .058, .218)));
     head.Add(Ball(.0135, Ink, 8, 5).Move(0, .046, .222), SideEyes((.0600, .092, .092), 48, 8, 1.04));
     foreach (var s in _sides) head.Add(Lathe(8, skin.Shade, .003, (.026, 0), (.028, .010), (.018, .016)).Smooth(false).Roll(s * -90).Move(s * .084, .094, -.004), Ball(.018, Rose, 7, 4).Scale(1, .8, .25).Turn(s * 56).Move(s * .0660, .054, .092));
-    foreach (var (y, z, n, step, tip, r) in ((double, double, int, double, double, double)[])[(.120, -.012, 7, 30, 172, .100), (.176, -.012, 7, 32, 152, .072), (.208, .000, 5, 40, 128, .030)]) for (var i = 0; i < n; i++)
-      head.Add(Scale_(.070, .096, r == .072 ? (i % 2 == 0 ? Tint : Tint.Light) : i % 2 == 0 ? scale.Light : scale).Tip(tip).Move(0, y, r).Turn(180 + ((i - ((n - 1) / 2.0)) * step)).Move(0, 0, z));
+    foreach (var (y, z, n, step, tip, r) in ((double, double, int, double, double, double)[])[(.120, -.012, 7, 30, 172, .100), (.176, -.012, 7, 32, 152, .072), (.208, .000, 5, 40, 128, .030)]) {
+      for (var i = 0; i < n; i++)
+        head.Add(Scale_(.070, .096, r == .072 ? (i % 2 == 0 ? Tint : Tint.Light) : i % 2 == 0 ? scale.Light : scale).Tip(tip).Move(0, y, r).Turn(180 + ((i - ((n - 1) / 2.0)) * step)).Move(0, 0, z));
+    }
     foreach (var (x, z, turn) in ((double, double, double)[])[(0, .036, 180), (-.040, .030, 196), (.040, .030, 164)]) head.Add(Scale_(.060, .088, x == 0 ? Tint : Tint.Light).Tip(98).Turn(turn).Move(x, .188, z + .048));
     return m.Add(Collar(.102, .362, .026), head.Tip(-10).Move(0, .372, .004));
   }
@@ -652,9 +654,11 @@ public sealed class Zebasi() : Edition("zebasi") {
     // The only animal on the river that may walk in there. He does the teeth on Mondays.
     m.Add(Bird(Stone.Light, 1.15).Turn(200).Move(0, .040, .330));
     m.Add(Twin(Tint, .008, (.112, .044, -.140), (.112, .044, .100), (.092, .108, -.140), (.092, .108, .100), (.036, .126, -.140), (.036, .126, .100)), Slab([.. Circle(1, 14).Select(p => (p.X * .092, p.Y * .150))], .018, Oak, .004).Move(0, .126, -.020));
-    foreach (var s in _sides) for (var i = 0; i < 3; i++) {
-      var z = -.104 + (i * .078);
-      m.Add(Layer([(-.020, 0), (.020, 0), (0, .034)], .003, Cream, 0, back: true).Tip(-16).Turn(s * 90).Move(s * .1115, .056, z), Tube((s * .078, .150, z + .024), (s * .262, -.020, z - .012), .0075, Birch, 5), Block(.056, .010, .032, Birch, .003).Roll(s * -40).Move(s * .278, -.032, z - .016));
+    foreach (var s in _sides) {
+      for (var i = 0; i < 3; i++) {
+        var z = -.104 + (i * .078);
+        m.Add(Layer([(-.020, 0), (.020, 0), (0, .034)], .003, Cream, 0, back: true).Tip(-16).Turn(s * 90).Move(s * .1115, .056, z), Tube((s * .078, .150, z + .024), (s * .262, -.020, z - .012), .0075, Birch, 5), Block(.056, .010, .032, Birch, .003).Roll(s * -40).Move(s * .278, -.032, z - .016));
+      }
     }
     m.Add(Mast(.52, .018).Move(0, .13, -.152), Units.Yard(.38).Move(0, .604, -.138), Sail(.36, .300, .056).Move(0, .302, -.130), Pennant(.17, .08).Move(.006, .664, -.152));
     return m.Add(Mate(Mirrored(_steer), _steer, .60).Move(0, .140, .060));

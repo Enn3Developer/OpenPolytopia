@@ -28,13 +28,15 @@ public class GaitTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestEverybodyBeginsAndEndsStandingStraight() {
-    foreach (var (name, gait) in Everybody()) for (var tiles = 1; tiles <= 6; tiles++) {
-      foreach (var end in (bool[])[false, true]) {
-        var pose = gait.At(end ? tiles : 0f, tiles);
-        pose.Along.ShouldBe(end ? 1f : 0f, 0.001f, name);
-        pose.Height.ShouldBe(0f, 0.001f, name);
-        pose.Turn.Length().ShouldBeLessThan(0.001f, name);
-        (pose.Shape - Vector3.One).Length().ShouldBeLessThan(0.001f, name);
+    foreach (var (name, gait) in Everybody()) {
+      for (var tiles = 1; tiles <= 6; tiles++) {
+        foreach (var end in (bool[])[false, true]) {
+          var pose = gait.At(end ? tiles : 0f, tiles);
+          pose.Along.ShouldBe(end ? 1f : 0f, 0.001f, name);
+          pose.Height.ShouldBe(0f, 0.001f, name);
+          pose.Turn.Length().ShouldBeLessThan(0.001f, name);
+          (pose.Shape - Vector3.One).Length().ShouldBeLessThan(0.001f, name);
+        }
       }
     }
   }
@@ -43,18 +45,20 @@ public class GaitTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestNobodyJumpsWithoutJumping() {
     const int PICTURES = 400;
-    foreach (var (name, gait) in Everybody()) for (var tiles = 1; tiles <= 3; tiles++) {
-      var (before, place) = (gait.At(0f, tiles), 0f);
-      for (var i = 1; i <= PICTURES * tiles; i++) {
-        var way = (float)i / PICTURES;
-        var pose = gait.At(way, tiles);
-        var now = Math.Min((int)way, tiles - 1) + pose.Along;
-        now.ShouldBeInRange(place - 0.001f, place + 0.03f, $"{name} at {way}");
-        pose.Height.ShouldBeInRange(-0.001f, 2f, name);
-        Mathf.Abs(pose.Height - before.Height).ShouldBeLessThan(0.07f, $"{name} at {way}");
-        (pose.Turn - before.Turn).Length().ShouldBeLessThan(0.05f, $"{name} at {way}");
-        pose.Shape.Y.ShouldBeInRange(0.8f, 1.2f, name);
-        (before, place) = (pose, now);
+    foreach (var (name, gait) in Everybody()) {
+      for (var tiles = 1; tiles <= 3; tiles++) {
+        var (before, place) = (gait.At(0f, tiles), 0f);
+        for (var i = 1; i <= PICTURES * tiles; i++) {
+          var way = (float)i / PICTURES;
+          var pose = gait.At(way, tiles);
+          var now = Math.Min((int)way, tiles - 1) + pose.Along;
+          now.ShouldBeInRange(place - 0.001f, place + 0.03f, $"{name} at {way}");
+          pose.Height.ShouldBeInRange(-0.001f, 2f, name);
+          Mathf.Abs(pose.Height - before.Height).ShouldBeLessThan(0.07f, $"{name} at {way}");
+          (pose.Turn - before.Turn).Length().ShouldBeLessThan(0.05f, $"{name} at {way}");
+          pose.Shape.Y.ShouldBeInRange(0.8f, 1.2f, name);
+          (before, place) = (pose, now);
+        }
       }
     }
   }

@@ -56,8 +56,10 @@ public sealed class Quetzali() : Edition("quetzali") {
   /// <summary>Feathers down the neck, in rows, like tiles on a roof: from where, how far out, how many, how long, and how steep.</summary>
   private static Mesh Nape(params (double Y, double R, int N, double H, double Tip)[] rows) {
     var m = new Mesh();
-    foreach (var (row, (y, r, n, h, tip)) in rows.Select((r, i) => (i, r))) for (var i = 0; i < n; i++)
-      m.Add(Quill(.066, h, ((i + row) % 3) switch { 0 => Tint.Light, 1 => Tint.Shade, _ => Gold }).Tip(tip).Move(0, y, r).Turn(180 + ((i - ((n - 1) / 2.0)) * 26)));
+    foreach (var (row, (y, r, n, h, tip)) in rows.Select((r, i) => (i, r))) {
+      for (var i = 0; i < n; i++)
+        m.Add(Quill(.066, h, ((i + row) % 3) switch { 0 => Tint.Light, 1 => Tint.Shade, _ => Gold }).Tip(tip).Move(0, y, r).Turn(180 + ((i - ((n - 1) / 2.0)) * 26)));
+    }
     return m;
   }
 
@@ -425,9 +427,11 @@ public sealed class Quetzali() : Edition("quetzali") {
     foreach (var s in _sides) head.Add(Eye((s * .0355, .040, .012), s * 68, 4, .66, -s), Ball(.0048, Ink, 6, 4).Move(s * .010, .018, .1125));
     m.Add(Tube([(0, .160, .080), (0, .150, .150), (0, .158, .200)], [.062, .046, .036], skin, 8).Smooth(false), head.Add(Twin(Tint, .004, (.0400, .050, -.030), (.030, .070, .026), (.018, .088, -.020), (.036, .046, .030))).Scale(1.30).Tip(-6).Move(0, .122, .214));
     // Two rows of plates, and all of them want to be seen.
-    foreach (var s in _sides) foreach (var (i, (z, y, h, roll)) in (((double, double, double, double)[])[(-.036, .262, .170, 47), (-.092, .272, .190, 40), (-.148, .238, .160, 42), (-.196, .196, .110, 46)]).Select((p, i) => (i, p))) {
-      (double, double)[] leaf = [(-h * .16, 0), (h * .16, 0), (h * .36, h * .42), (h * .22, h * .80), (0, h), (-h * .22, h * .80), (-h * .36, h * .42)];
-      m.Add(Mesh.Of(Plate(leaf, .018, i % 2 == 0 ? Tint : Tint.Light, .006), Plate([.. leaf.Select(p => (p.Item1 * .62, (p.Item2 * .62) + (h * .19)))], .0225, Gold, 0), Plate([.. leaf.Select(p => (p.Item1 * .44, (p.Item2 * .44) + (h * .28)))], .0250, i % 2 == 0 ? Tint.Light : Tint, 0)).Turn(s * 34).Roll(-s * roll).Move(s * .030, y, z));
+    foreach (var s in _sides) {
+      foreach (var (i, (z, y, h, roll)) in (((double, double, double, double)[])[(-.036, .262, .170, 47), (-.092, .272, .190, 40), (-.148, .238, .160, 42), (-.196, .196, .110, 46)]).Select((p, i) => (i, p))) {
+        (double, double)[] leaf = [(-h * .16, 0), (h * .16, 0), (h * .36, h * .42), (h * .22, h * .80), (0, h), (-h * .22, h * .80), (-h * .36, h * .42)];
+        m.Add(Mesh.Of(Plate(leaf, .018, i % 2 == 0 ? Tint : Tint.Light, .006), Plate([.. leaf.Select(p => (p.Item1 * .62, (p.Item2 * .62) + (h * .19)))], .0225, Gold, 0), Plate([.. leaf.Select(p => (p.Item1 * .44, (p.Item2 * .44) + (h * .28)))], .0250, i % 2 == 0 ? Tint.Light : Tint, 0)).Turn(s * 34).Roll(-s * roll).Move(s * .030, y, z));
+      }
     }
     m.Add(Sitting().Move(0, .262, .040));
     V3 right = (-.162, .352, .130), left = (.094, .338, .140);
@@ -440,15 +444,19 @@ public sealed class Quetzali() : Edition("quetzali") {
     // It takes three people to load the tail. Then they leave, quickly.
     Paint skin = Granite;
     var m = Twin(skin, .018, (.104, .072, -.170), (.140, .130, -.160), (.090, .200, -.150), (.128, .064, .000), (.162, .130, .000), (.104, .224, .000), (.100, .074, .150), (.128, .134, .150), (.080, .200, .146));
-    foreach (var s in _sides) foreach (var z in (double[])[-.120, .100]) {
-      m.Add(Lathe(8, skin, .008, (.052, .000, skin.Shade), (.052, .026, skin), (.046, .070), (.052, .120)).Smooth(false).Move(s * .112, 0, z));
-      for (var i = -1; i <= 1; i++) m.Add(Ball(.0145, Cream, 6, 4).Move((s * .112) + (i * .026), .013, z + .046 - (Math.Abs(i) * .008)));
+    foreach (var s in _sides) {
+      foreach (var z in (double[])[-.120, .100]) {
+        m.Add(Lathe(8, skin, .008, (.052, .000, skin.Shade), (.052, .026, skin), (.046, .070), (.052, .120)).Smooth(false).Move(s * .112, 0, z));
+        for (var i = -1; i <= 1; i++) m.Add(Ball(.0145, Cream, 6, 4).Move((s * .112) + (i * .026), .013, z + .046 - (Math.Abs(i) * .008)));
+      }
     }
     // Armor that has grown, painted by somebody with a ladder.
     m.Add(Twin(Tint, .012, (.126, .146, -.150), (.092, .206, -.144), (.034, .236, -.120), (.152, .142, .000), (.108, .232, .000), (.040, .258, .000), (.116, .146, .126), (.084, .206, .124), (.034, .232, .108)));
-    foreach (var (z, n, w) in ((double, int, double)[])[(-.106, 4, .094), (-.034, 5, .112), (.038, 5, .110), (.100, 4, .088)]) for (var i = 0; i < n; i++) {
-      var x = ((i * 2.0 / (n - 1)) - 1) * w;
-      m.Add(Hull(i % 2 == 0 ? Cream : Gold, .002, (-.022, -.012, -.022), (.022, -.012, -.022), (-.022, -.012, .022), (.022, -.012, .022), (0, .030, -.006)).Roll(-x * 420).Move(x, .256 - (Math.Abs(z) * .16) - (Math.Pow(Math.Abs(x) / .112, 2.2) * .062), z));
+    foreach (var (z, n, w) in ((double, int, double)[])[(-.106, 4, .094), (-.034, 5, .112), (.038, 5, .110), (.100, 4, .088)]) {
+      for (var i = 0; i < n; i++) {
+        var x = ((i * 2.0 / (n - 1)) - 1) * w;
+        m.Add(Hull(i % 2 == 0 ? Cream : Gold, .002, (-.022, -.012, -.022), (.022, -.012, -.022), (-.022, -.012, .022), (.022, -.012, .022), (0, .030, -.006)).Roll(-x * 420).Move(x, .256 - (Math.Abs(z) * .16) - (Math.Pow(Math.Abs(x) / .112, 2.2) * .062), z));
+      }
     }
     foreach (var s in _sides) for (var i = 0; i < 4; i++) m.Add(Hull(Cream, .003, (s * .120, .118, -.022), (s * .120, .118, .022), (s * .120, .144, -.018), (s * .120, .144, .018), (s * .196, .122, -.012)).Move(s * (i is 0 or 3 ? -.014 : .008), 0, -.114 + (i * .070)));
     // A face that has seen a lot of stones go by.
@@ -588,9 +596,11 @@ public sealed class Quetzali() : Edition("quetzali") {
     Paint skin = Olive.Light, shell = Mud;
     var m = Mesh.Of(Lathe(16, shell, .008, (.186, .012, Cream.Shade), (.214, .040, shell), (.206, .076), (.170, .118), (.110, .146), (0, .160)).Scale(1, 1, 1.22));
     // Plates that somebody has colored in, one winter after the other.
-    foreach (var (n, r, y, tilt, w) in ((int, double, double, double, double)[])[(11, .176, .098, 48, .082), (6, .098, .140, 18, .088)]) for (var i = 0; i < n; i++) {
-      var (sin, cos) = Math.SinCos((i + .5) * Math.Tau / n);
-      m.Add(Lathe(6, Tint, .004, (w * .56, 0, Tint), (w * .48, .012, Tint.Light), (w * .24, .013, Tint)).Smooth(false).Aim((sin * Math.Sin(tilt * Math.PI / 180), Math.Cos(tilt * Math.PI / 180), cos * Math.Sin(tilt * Math.PI / 180))).Move(sin * r, y, cos * r * 1.22));
+    foreach (var (n, r, y, tilt, w) in ((int, double, double, double, double)[])[(11, .176, .098, 48, .082), (6, .098, .140, 18, .088)]) {
+      for (var i = 0; i < n; i++) {
+        var (sin, cos) = Math.SinCos((i + .5) * Math.Tau / n);
+        m.Add(Lathe(6, Tint, .004, (w * .56, 0, Tint), (w * .48, .012, Tint.Light), (w * .24, .013, Tint)).Smooth(false).Aim((sin * Math.Sin(tilt * Math.PI / 180), Math.Cos(tilt * Math.PI / 180), cos * Math.Sin(tilt * Math.PI / 180))).Move(sin * r, y, cos * r * 1.22));
+      }
     }
     m.Add(Tube([(0, .040, .200), (0, .056, .290)], [.058, .050], skin, 9).Smooth(false), Twin(skin, .011, (.048, .022, .264), (.056, .080, .270), (.032, .110, .284), (.050, .022, .334), (.046, .078, .330), (.018, .020, .380), (.016, .056, .374)), Twin(Cream, .005, (.038, .010, .284), (.042, .026, .284), (.014, .010, .372), (.016, .026, .382)), SideEyes((.0500, .072, .316), 62, 8, .80));
     foreach (var s in _sides) m.Add(Hull(skin.Shade, .003, (s * .030, .100, .294), (s * .056, .090, .294), (s * .030, .092, .340), (s * .052, .082, .334), (s * .034, .108, .298), (s * .052, .100, .298)), Flipper(.170, .110, skin).Turn(28).Roll(-10).Move(.150, .030, .160).Scale(s, 1, 1), Flipper(.110, .080, skin).Turn(36).Roll(-10).Move(.130, .028, -.200).Scale(s, 1, 1));

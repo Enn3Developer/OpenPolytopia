@@ -31,13 +31,19 @@ public class ParcelTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestThereIsAlwaysSomethingToSayAndItsNeverAnError() {
     HashSet<string> said = [];
-    foreach (var stage in Enum.GetValues<Stage>()) foreach (var trouble in Enum.GetValues<Trouble>()) foreach (var obstacle in Enum.GetValues<Obstacle>()) foreach (var total in (long[])[0, 31_000_000]) {
-      var line = ParcelWords.Line(At(stage, trouble, obstacle, total: total));
-      line.ShouldNotBeNullOrWhiteSpace();
-      line.Length.ShouldBeLessThan(125, line);
-      "?.!".ShouldContain(line[^1], line);
-      foreach (var word in (string[])["Exception", "error", "HTTP", "SHA", "protocol", "manifest", "null"]) line.ShouldNotContain(word, Case.Insensitive, line);
-      said.Add(line);
+    foreach (var stage in Enum.GetValues<Stage>()) {
+      foreach (var trouble in Enum.GetValues<Trouble>()) {
+        foreach (var obstacle in Enum.GetValues<Obstacle>()) {
+          foreach (var total in (long[])[0, 31_000_000]) {
+            var line = ParcelWords.Line(At(stage, trouble, obstacle, total: total));
+            line.ShouldNotBeNullOrWhiteSpace();
+            line.Length.ShouldBeLessThan(125, line);
+            "?.!".ShouldContain(line[^1], line);
+            foreach (var word in (string[])["Exception", "error", "HTTP", "SHA", "protocol", "manifest", "null"]) line.ShouldNotContain(word, Case.Insensitive, line);
+            said.Add(line);
+          }
+        }
+      }
     }
     said.Count.ShouldBeGreaterThan(20);
   }

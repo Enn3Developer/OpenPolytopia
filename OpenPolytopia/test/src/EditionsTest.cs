@@ -378,11 +378,13 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
     Press(find(TribeWords.NameOf(TribeType.Bardur)));
     // It hasn't even landed.
     Press(find("Turn the key"));
-    foreach (var other in (TribeType[])[TribeType.Imperius, TribeType.Kickoo]) for (var i = 0; i < 4; i++) {
-      Press(find(TribeWords.NameOf(other)));
-      Pass(bench, 0.2f);
-      await wait();
-      bench.Boxes.Picked.ShouldBe(TribeType.Bardur);
+    foreach (var other in (TribeType[])[TribeType.Imperius, TribeType.Kickoo]) {
+      for (var i = 0; i < 4; i++) {
+        Press(find(TribeWords.NameOf(other)));
+        Pass(bench, 0.2f);
+        await wait();
+        bench.Boxes.Picked.ShouldBe(TribeType.Bardur);
+      }
     }
     Pass(bench, 2f);
     (MySet.Kit.Special, bench.Boxes.IsBusy).ShouldBe((new Kit().With(TribeType.Bardur, true).Special, false), "Only the one that the key was for");

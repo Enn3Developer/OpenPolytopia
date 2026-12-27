@@ -212,12 +212,14 @@ public sealed class AiMo() : Edition("aimo") {
   private static Mesh Bundle(int seed = 3) {
     var m = Ball(.150, Olive.Shade, 12, 8).Scale(1, 1.05, 1).Lift(.160);
     var dice = new Dice(seed);
-    foreach (var (e, n) in ((double, int)[])[(-38, 9), (-12, 12), (14, 12), (38, 9), (62, 6), (84, 3)]) for (var i = 0; i < n; i++) {
-      var a = ((i + (e is -12 or 38 ? .5 : 0)) * 360.0 / n) + dice.Jitter(5);
-      // Room for the face.
-      if (e is > -20 and < 20 && Math.Abs(((a + 180) % 360) - 180) < (e < 0 ? 44 : 34)) continue;
-      var paint = ((Paint[])[Tint, Olive, Tint.Shade, Tint, Tint.Light, Olive.Light])[(int)(dice.Next() * 6)];
-      m.Add(Dry(.096, .120, paint).Tip(173 + dice.Jitter(4)).Roll(dice.Jitter(9)).Move(0, .054, .1475 + (i % 2 * .004)).Tip(-e).Turn(a).Lift(.160));
+    foreach (var (e, n) in ((double, int)[])[(-38, 9), (-12, 12), (14, 12), (38, 9), (62, 6), (84, 3)]) {
+      for (var i = 0; i < n; i++) {
+        var a = ((i + (e is -12 or 38 ? .5 : 0)) * 360.0 / n) + dice.Jitter(5);
+        // Room for the face.
+        if (e is > -20 and < 20 && Math.Abs(((a + 180) % 360) - 180) < (e < 0 ? 44 : 34)) continue;
+        var paint = ((Paint[])[Tint, Olive, Tint.Shade, Tint, Tint.Light, Olive.Light])[(int)(dice.Next() * 6)];
+        m.Add(Dry(.096, .120, paint).Tip(173 + dice.Jitter(4)).Roll(dice.Jitter(9)).Move(0, .054, .1475 + (i % 2 * .004)).Tip(-e).Turn(a).Lift(.160));
+      }
     }
     // Somebody is at home, more or less.
     m.Add(Ball(.118, Sand, 14, 9).Scale(1.05, .72, .62).Move(0, .166, .098));
@@ -331,9 +333,11 @@ public sealed class AiMo() : Edition("aimo") {
     foreach (var s in _sides) foreach (var (z, turn) in ((double, double)[])[(.112, 24), (-.150, 150)]) m.Add(Lathe(8, skin, .007, (.044, .042, skin.Shade), (.044, .062, skin), (.038, .110), (.046, .150)).Smooth(false).Move(s * .092, 0, z), Claws((s * .092, .056, z + .008), (s * Math.Sin(turn * Math.PI / 180) * .5, .16, 1), .030, .042));
     m.Add(Lathe(14, Sand, .006, (.108, .086, Sand.Shade), (.132, .098, Sand), (.128, .112)).Scale(1, 1, 1.45).Move(0, 0, -.016));
     m.Add(Lathe(14, Tint, .008, (.140, .072, Gold), (.143, .092, Tint), (.134, .148), (.112, .204), (.078, .246), (.036, .266), (0, .270)).Scale(1, 1, 1.42).Move(0, 0, -.016));
-    foreach (var (n, r, y, tilt, w) in ((int, double, double, double, double)[])[(8, .116, .180, 62, .074), (5, .056, .254, 26, .062)]) for (var i = 0; i < n; i++) {
-      var (sin, cos) = Math.SinCos((i + .5) * Math.Tau / n);
-      m.Add(Lathe(6, Gold, .003, (w * .54, -.006, Gold), (w * .50, .008, Tint.Light), (w * .22, .010, Tint.Light)).Smooth(false).Aim((sin * Math.Sin(tilt * Math.PI / 180), Math.Cos(tilt * Math.PI / 180), cos * Math.Sin(tilt * Math.PI / 180))).Move(sin * r, y, (cos * r * 1.42) - .016));
+    foreach (var (n, r, y, tilt, w) in ((int, double, double, double, double)[])[(8, .116, .180, 62, .074), (5, .056, .254, 26, .062)]) {
+      for (var i = 0; i < n; i++) {
+        var (sin, cos) = Math.SinCos((i + .5) * Math.Tau / n);
+        m.Add(Lathe(6, Gold, .003, (w * .54, -.006, Gold), (w * .50, .008, Tint.Light), (w * .22, .010, Tint.Light)).Smooth(false).Aim((sin * Math.Sin(tilt * Math.PI / 180), Math.Cos(tilt * Math.PI / 180), cos * Math.Sin(tilt * Math.PI / 180))).Move(sin * r, y, (cos * r * 1.42) - .016));
+      }
     }
     m.Add(Tube([(0, .130, .120), (0, .142, .190), (0, .176, .232)], [.052, .044, .040], skin, 9).Smooth(false), Torus(.0470, .0100, Gold, 10, 5).Aim((0, .5, .9)).Move(0, .148, .196));
     m.Add(Twin(skin, .009, (.036, .166, .206), (.044, .206, .206), (.024, .238, .216), (.036, .168, .262), (.036, .206, .264), (.016, .176, .290), (.013, .200, .288)), SideEyes((.0385, .208, .242), 66, 8, .80), Tube([(-.030, .186, .268), (0, .180, .2915), (.030, .186, .268)], [.0030], Walnut, 4));
@@ -566,10 +570,12 @@ public sealed class AiMo() : Edition("aimo") {
   private static Mesh Pirate() {
     // The black lotus opens once in a hundred years, takes everything, and goes back to bed.
     var m = Lathe(14, Ink, .006, (.070, -.050, Ink.Shade), (.128, -.020, Ink), (.150, .030), (.142, .052), (0, .050, Walnut)).Scale(1, 1, 1.34);
-    foreach (var (n, r, y, tip, w, h, one, other) in ((int, double, double, double, double, double, Paint, Paint)[])[(11, .138, -.006, 52, .104, .150, Ink, Ink.Light), (11, .126, .024, 30, .092, .128, Tint, Tint.Shade)]) for (var i = 0; i < n; i++) {
-      var a = (i + (y > 0 ? .5 : 0)) * 360 / n;
-      var (sin, cos) = Math.SinCos(a * Math.PI / 180);
-      m.Add(Plate(Petal(w, h, .52), .016, i % 2 == 0 ? one : other, .005).Tip(tip).Turn(a).Move(sin * r, y, cos * r * 1.30));
+    foreach (var (n, r, y, tip, w, h, one, other) in ((int, double, double, double, double, double, Paint, Paint)[])[(11, .138, -.006, 52, .104, .150, Ink, Ink.Light), (11, .126, .024, 30, .092, .128, Tint, Tint.Shade)]) {
+      for (var i = 0; i < n; i++) {
+        var a = (i + (y > 0 ? .5 : 0)) * 360 / n;
+        var (sin, cos) = Math.SinCos(a * Math.PI / 180);
+        m.Add(Plate(Petal(w, h, .52), .016, i % 2 == 0 ? one : other, .005).Tip(tip).Turn(a).Move(sin * r, y, cos * r * 1.30));
+      }
     }
     m.Add(Mast(.58, .017).Move(0, .04, -.110), Units.Yard(.38).Move(0, .592, -.096), Sail(.36, .310, .070, Ink, Tint, 1.35, .74).Move(0, .278, -.090), Pennant(.17, .085).Move(.006, .632, -.110));
     foreach (var x in (double[])[-.13, -.055, .035, .115]) m.Add(Hull(Ink, .003, (x - .034, .284, -.066), (x + .034, .284, -.066), (x, .220, -.072), (x - .03, .289, -.080), (x + .03, .289, -.080)));

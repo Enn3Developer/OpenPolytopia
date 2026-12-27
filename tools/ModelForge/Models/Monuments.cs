@@ -193,9 +193,11 @@ public static class Monuments {
     (double Turn, Paint A, Paint B)[] stalls = [(-56, Crimson, Mustard), (56, Violet, Leaf), (-122, Pumpkin, Teal), (122, Rose, Sky)];
     foreach (var (turn, a, b) in stalls) {
       var stall = Stall(Tint, .200, .124);
-      if (Math.Abs(turn) < 90) foreach (var (x, p) in ((double, Paint)[])[(-.056, a), (.056, b)]) {
-        stall.Add(Box(.052, .018, .044, Birch, .003).Move(x, .084, .030));
-        foreach (var (dx, dz) in ((double, double)[])[(-.012, -.006), (.012, -.004), (0, .012)]) stall.Add(Ball(.0140, p, 6, 4).Move(x + dx, .108, .030 + dz));
+      if (Math.Abs(turn) < 90) {
+        foreach (var (x, p) in ((double, Paint)[])[(-.056, a), (.056, b)]) {
+          stall.Add(Box(.052, .018, .044, Birch, .003).Move(x, .084, .030));
+          foreach (var (dx, dz) in ((double, double)[])[(-.012, -.006), (.012, -.004), (0, .012)]) stall.Add(Ball(.0140, p, 6, 4).Move(x + dx, .108, .030 + dz));
+        }
       }
       m.Add(stall.Scale(.92).Move(0, FLOOR, .252).Turn(turn));
     }

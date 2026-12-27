@@ -374,8 +374,10 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
           // What lies in front of it is touched instead.
           if (found != thing) Footprint(found).Average(p => p.X + p.Y).ShouldBeGreaterThan(Footprint(thing).Average(p => p.X + p.Y), $"{found.Name} is behind {thing.Name}, {name}");
         }
-        for (var x = 0; x < 16; x++) for (var y = 0; y < 16; y++)
-          table.ThingAt(new Vector3(x, BoardSpace.LAND_TOP_Y, y) - (way * 40f), way).ShouldBeNull($"The board belongs to the match: ({x}, {y}), {name}");
+        for (var x = 0; x < 16; x++) {
+          for (var y = 0; y < 16; y++)
+            table.ThingAt(new Vector3(x, BoardSpace.LAND_TOP_Y, y) - (way * 40f), way).ShouldBeNull($"The board belongs to the match: ({x}, {y}), {name}");
+        }
       });
     }
   }

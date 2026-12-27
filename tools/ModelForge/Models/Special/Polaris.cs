@@ -355,9 +355,11 @@ public sealed class Polaris() : Edition("polaris") {
     // It was under the ice the whole time, and it is in a mood.
     var m = Ice_(.310);
     Paint fur = Mud, wool = Walnut;
-    foreach (var s in _sides) foreach (var z in (double[])[.110, -.130]) {
-      m.Add(Lathe(9, fur, .010, (.068, .042, Cream), (.072, .064, fur), (.062, .150), (.076, .250)).Smooth(false).Move(s * .118, 0, z));
-      for (var i = -1; i <= 1; i++) m.Add(Ball(.017, Cream.Shade, 6, 4).Move((s * .118) + (i * .032), .056, z + .064 - (Math.Abs(i) * .008)));
+    foreach (var s in _sides) {
+      foreach (var z in (double[])[.110, -.130]) {
+        m.Add(Lathe(9, fur, .010, (.068, .042, Cream), (.072, .064, fur), (.062, .150), (.076, .250)).Smooth(false).Move(s * .118, 0, z));
+        for (var i = -1; i <= 1; i++) m.Add(Ball(.017, Cream.Shade, 6, 4).Move((s * .118) + (i * .032), .056, z + .064 - (Math.Abs(i) * .008)));
+      }
     }
     m.Add(Hull(fur, .020, (-.160, .220, -.200), (.160, .220, -.200), (-.170, .220, .130), (.170, .220, .130), (-.150, .420, -.180), (.150, .420, -.180), (-.160, .470, .080), (.160, .470, .080), (-.080, .530, .020), (.080, .530, .020), (-.090, .460, -.200), (.090, .460, -.200)));
     // Wool in rows, down to where the snow begins.

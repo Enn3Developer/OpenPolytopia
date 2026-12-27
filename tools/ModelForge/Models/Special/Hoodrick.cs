@@ -305,11 +305,13 @@ public sealed class Hoodrick() : Edition("hoodrick") {
       var w = w0 + ((w1 - w0) * v);
       return new(((u * 2) - 1) * w, y0 + ((y1 - y0) * v), -.112 - (.052 * Math.Sin(v * 2.1)) - (.010 * v) + (Math.Pow((u * 2) - 1, 2) * .046) - off);
     }
-    for (var i = 0; i < nx; i++) for (var j = 0; j < ny; j++) {
-      double a = (double)i / nx, b = (i + 1.0) / nx, c = (double)j / ny, d = (j + 1.0) / ny;
-      var paint = (i + j) % 2 == 0 ? Tint : j == ny - 1 || (i + j) % 4 == 1 ? Cream : Tint.Light;
-      m.Polys.Add(new Poly([P(a, c, .010), P(b, c, .010), P(b, d, .010), P(a, d, .010)], paint));
-      m.Polys.Add(new Poly([P(a, d, 0), P(b, d, 0), P(b, c, 0), P(a, c, 0)], Tint.Shade));
+    for (var i = 0; i < nx; i++) {
+      for (var j = 0; j < ny; j++) {
+        double a = (double)i / nx, b = (i + 1.0) / nx, c = (double)j / ny, d = (j + 1.0) / ny;
+        var paint = (i + j) % 2 == 0 ? Tint : j == ny - 1 || (i + j) % 4 == 1 ? Cream : Tint.Light;
+        m.Polys.Add(new Poly([P(a, c, .010), P(b, c, .010), P(b, d, .010), P(a, d, .010)], paint));
+        m.Polys.Add(new Poly([P(a, d, 0), P(b, d, 0), P(b, c, 0), P(a, c, 0)], Tint.Shade));
+      }
     }
     void Rim(double u0, double v0, double u1, double v1) => m.Polys.Add(new Poly([P(u0, v0, .010), P(u1, v1, .010), P(u1, v1, 0), P(u0, v0, 0)], Tint.Edge));
     for (var i = 0; i < nx; i++) { Rim((i + 1.0) / nx, 0, (double)i / nx, 0); Rim((double)i / nx, 1, (i + 1.0) / nx, 1); }
@@ -632,15 +634,17 @@ public sealed class Hoodrick() : Edition("hoodrick") {
     m.Add(Spun(10, Birch, (.042, .180), (.046, .196, Mud), (.045, .352, Iron), (.051, .356), (.051, .388, Mud), (.047, .396), (.043, .436, Birch), (.032, .456), (0, .456)).Smooth(false).Tip(90).Move(0, .064, 0));
     m.Add(Units.Mast(.54, .017).Move(0, .09, -.190), Units.Yard(.36).Move(0, .592, -.178), Patched(.34, .290, .046, (-.42, .62, .066, Birch), (.46, .34, .058, Cream), (.30, .80, .044, Olive)).Move(0, .294, -.170), Pennant(.16, .08).Move(.006, .644, -.190));
     // Whatever was in the kitchen, the stable and the hall.
-    for (var i = 0; i < 3; i++) foreach (var s in _sides) {
-      V3 from = (s * .100, .150, -.160 + (i * .110)), to = (s * .262, -.014, -.196 + (i * .110)), way = (to - from).Unit;
-      m.Add(Tube(from, to, .0080, Birch, 6));
-      var tool = ((i * 2) + (s > 0 ? 1 : 0)) switch {
-        0 or 5 => Spun(8, Tint, (.012, -.010), (.028, .010), (.030, .018, Straw), (.042, .066, Straw.Shade), (0, .066)).Smooth(false).Scale(1, 1, .6),
-        1 or 4 => Mesh.Of(Ball(.031, Birch.Light, 9, 6).Scale(1, 1.32, .42).Lift(.030), Drop(.021, Oak, 8, 1, .1, back: true).Scale(1, 1.3, 1).Move(0, .030, .0120)),
-        _ => Mesh.Of(Plate([(-.024, 0), (.024, 0), (.030, .062), (0, .078), (-.030, .062)], .012, Iron, .003)),
-      };
-      m.Add(tool.Turn(s * 70).Aim(way).Move(to));
+    for (var i = 0; i < 3; i++) {
+      foreach (var s in _sides) {
+        V3 from = (s * .100, .150, -.160 + (i * .110)), to = (s * .262, -.014, -.196 + (i * .110)), way = (to - from).Unit;
+        m.Add(Tube(from, to, .0080, Birch, 6));
+        var tool = ((i * 2) + (s > 0 ? 1 : 0)) switch {
+          0 or 5 => Spun(8, Tint, (.012, -.010), (.028, .010), (.030, .018, Straw), (.042, .066, Straw.Shade), (0, .066)).Smooth(false).Scale(1, 1, .6),
+          1 or 4 => Mesh.Of(Ball(.031, Birch.Light, 9, 6).Scale(1, 1.32, .42).Lift(.030), Drop(.021, Oak, 8, 1, .1, back: true).Scale(1, 1.3, 1).Move(0, .030, .0120)),
+          _ => Mesh.Of(Plate([(-.024, 0), (.024, 0), (.030, .062), (0, .078), (-.030, .062)], .012, Iron, .003)),
+        };
+        m.Add(tool.Turn(s * 70).Aim(way).Move(to));
+      }
     }
     return m.Add(Mate(Mirrored(_steer), _steer, .66).Move(0, .108, .056));
   }

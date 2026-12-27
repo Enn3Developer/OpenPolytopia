@@ -156,10 +156,12 @@ public sealed class Kickoo() : Edition("kickoo") {
   private static Mesh Frond(double l, double w, Paint paint, double rise = .16, double drop = .30, int n = 5) {
     V3 Spine(double t) => (0, l * ((rise * 4 * t * (1 - t)) - (drop * t * t)), l * t * (1 - (.12 * t)));
     var m = new Mesh();
-    for (var i = 0; i < n; i++) foreach (var s in _sides) {
-      double a = (double)i / n, b = (i + 1.0) / n, wide = w * Math.Pow(Math.Sin(Math.PI * (.20 + (.70 * a))), .7);
-      V3 from = Spine(a), to = Spine(b), tip = to + new V3(s * wide, -wide * .42, l * .09), rib = V3.Lerp(from, to, .5) - new V3(0, w * .12, 0);
-      foreach (var (p, q, r, one) in ((V3, V3, V3, Paint)[])[(from, to, tip, i % 2 == 0 ? paint : paint.Light), (to, rib, tip, paint.Shade), (rib, from, tip, paint.Shade)]) m.Polys.Add(new Poly(s > 0 ? [p, q, r] : [r, q, p], one));
+    for (var i = 0; i < n; i++) {
+      foreach (var s in _sides) {
+        double a = (double)i / n, b = (i + 1.0) / n, wide = w * Math.Pow(Math.Sin(Math.PI * (.20 + (.70 * a))), .7);
+        V3 from = Spine(a), to = Spine(b), tip = to + new V3(s * wide, -wide * .42, l * .09), rib = V3.Lerp(from, to, .5) - new V3(0, w * .12, 0);
+        foreach (var (p, q, r, one) in ((V3, V3, V3, Paint)[])[(from, to, tip, i % 2 == 0 ? paint : paint.Light), (to, rib, tip, paint.Shade), (rib, from, tip, paint.Shade)]) m.Polys.Add(new Poly(s > 0 ? [p, q, r] : [r, q, p], one));
+      }
     }
     return m;
   }
@@ -390,10 +392,12 @@ public sealed class Kickoo() : Edition("kickoo") {
     V3[] spine = [(0, .180, -.200), (0, .188, -.162), (0, .196, -.092), (0, .200, -.012), (0, .212, .052), (0, .240, .104), (0, .262, .146), (0, .262, .186), (0, .258, .204)];
     m.Add(Tube(spine, [.012, .066, .106, .106, .082, .056, .052, .038, .016], fur, 10));
     var dice = new Dice(6);
-    for (var row = 0; row < 4; row++) for (var i = 0; i < 7; i++) {
-      var a = -108 + (i * 36) + (row % 2 * 18);
-      var r = row is 1 or 2 ? .104 : .082;
-      m.Add(Hull((i + row) % 3 == 0 ? Mud : (i + row) % 3 == 1 ? Clay : fur, 0, (-.017, -.004, .024), (.017, -.004, .024), (0, .008, .010), (0, .002 + dice.Range(0, .006), -.056)).Move(0, r, 0).Roll(-a).Move(0, .196, -.142 + (row * .052)));
+    for (var row = 0; row < 4; row++) {
+      for (var i = 0; i < 7; i++) {
+        var a = -108 + (i * 36) + (row % 2 * 18);
+        var r = row is 1 or 2 ? .104 : .082;
+        m.Add(Hull((i + row) % 3 == 0 ? Mud : (i + row) % 3 == 1 ? Clay : fur, 0, (-.017, -.004, .024), (.017, -.004, .024), (0, .008, .010), (0, .002 + dice.Range(0, .006), -.056)).Move(0, r, 0).Roll(-a).Move(0, .196, -.142 + (row * .052)));
+      }
     }
     foreach (var s in _sides) {
       // Knees out, toes in.
@@ -483,10 +487,12 @@ public sealed class Kickoo() : Edition("kickoo") {
     var k = h / .47;
     var m = Plate([.. ((double X, double Y)[])[.. mast, .. top, .. boom.Skip(1).Reverse()]], .014, cloth ?? Tint, .003);
     // Teeth, as on everything that has to look dangerous out here.
-    foreach (var (far, n, from, to, w, tall) in ((double, int, double, double, double, double)[])[(.196, 4, 19, 51, .0180, .052), (.318, 5, 15.5, 47.5, .0215, -.056)]) for (var i = 0; i < n; i++) {
-      var a = from + ((to - from) * i / (n - 1));
-      var (sin, cos) = Math.SinCos(a * Math.PI / 180);
-      m.Add(Plate([(-w, 0), (w, 0), (0, tall)], .0205, paint ?? Cream, 0).Roll(-a).Move(sin * far, cos * far, 0));
+    foreach (var (far, n, from, to, w, tall) in ((double, int, double, double, double, double)[])[(.196, 4, 19, 51, .0180, .052), (.318, 5, 15.5, 47.5, .0215, -.056)]) {
+      for (var i = 0; i < n; i++) {
+        var a = from + ((to - from) * i / (n - 1));
+        var (sin, cos) = Math.SinCos(a * Math.PI / 180);
+        m.Add(Plate([(-w, 0), (w, 0), (0, tall)], .0205, paint ?? Cream, 0).Roll(-a).Move(sin * far, cos * far, 0));
+      }
     }
     foreach (var spar in ((double X, double Y)[][])[mast, boom]) m.Add(Tube(Curve(2, [.. spar.Select(p => new V3(p.X, p.Y, 0)), new V3(spar[^1].X + ((spar[^1].X - spar[^2].X) * .12), spar[^1].Y + ((spar[^1].Y - spar[^2].Y) * .12), 0)]), [.0105, .0105, .0105, .0105, .0100, .0095, .0090, .0080, .0070], Walnut, 6));
     return m.Scale(k).Wind(p => Math.Clamp(p.Y, 0, 1) * .30);
@@ -567,9 +573,11 @@ public sealed class Kickoo() : Edition("kickoo") {
     // The rest of the shark.
     m.Add(Hull(skin, .007, (-.012, .100, -.150), (.012, .100, -.150), (-.012, .100, -.240), (.012, .100, -.240), (0, .240, -.252), (0, .226, -.222)), Plate([(-.330, .060), (-.360, .190), (-.392, .300), (-.420, .290), (-.404, .160), (-.396, .080), (-.424, -.010), (-.402, -.022), (-.340, .010)], .018, skin, .006).Turn(-90));
     m.Add(Units.Mast(.52, .017).Move(0, .09, -.105), Units.Yard(.36).Move(0, .570, -.092), Jaws(.34, .270, .056).Move(0, .290, -.084), Pennant(.16, .08).Move(.006, .620, -.105));
-    for (var i = 0; i < 3; i++) foreach (var s in _sides) {
-      var z = -.140 + (i * .105);
-      m.Add(Tube((s * .100, .150, z + .040), (s * .262, -.018, z - .004), .0080, Birch, 5), Plate([(-.010, 0), (.010, 0), (.026, -.040), (.020, -.080), (0, -.092), (-.020, -.080), (-.026, -.040)], .010, Tint, .003).Turn(90).Roll(s * -44).Tip(12).Move(s * .254, -.006, z - .002));
+    for (var i = 0; i < 3; i++) {
+      foreach (var s in _sides) {
+        var z = -.140 + (i * .105);
+        m.Add(Tube((s * .100, .150, z + .040), (s * .262, -.018, z - .004), .0080, Birch, 5), Plate([(-.010, 0), (.010, 0), (.026, -.040), (.020, -.080), (0, -.092), (-.020, -.080), (-.026, -.040)], .010, Tint, .003).Turn(90).Roll(s * -44).Tip(12).Move(s * .254, -.006, z - .002));
+      }
     }
     return m.Add(Mate(Mirrored(_steer), _steer, .66).Move(0, .100, .092));
   }
@@ -577,10 +585,12 @@ public sealed class Kickoo() : Edition("kickoo") {
   /// <summary>Square, with two rows of teeth across it.</summary>
   private static Mesh Jaws(double w, double h, double belly, int teeth = 6) {
     var m = Units.Sail(w, h, belly, Tint);
-    for (var i = 0; i < teeth; i++) foreach (var s in _sides) {
-      double u = ((i + .5) / teeth * 1.8) - .9, v = .50 + (s * .17);
-      double Bulge(double vv) => belly * (1 - (u * u * .85)) * Math.Sin(Math.PI * ((vv * .86) + .07));
-      m.Add(Layer([(-w * .064, s * h * .06), (w * .064, s * h * .06), (0, -s * h * .10)], .0080, Cream, 0, back: true).Tip((Bulge(v + .1) - Bulge(v - .1)) / (.2 * h) * 57).Turn(u * belly * 640).Move(u * w * .5 * (1 - (.12 * v)), (v * h) - (.035 * h * (1 - v) * (1 - (u * u))), Bulge(v) - .0010).Wind(_ => .20));
+    for (var i = 0; i < teeth; i++) {
+      foreach (var s in _sides) {
+        double u = ((i + .5) / teeth * 1.8) - .9, v = .50 + (s * .17);
+        double Bulge(double vv) => belly * (1 - (u * u * .85)) * Math.Sin(Math.PI * ((vv * .86) + .07));
+        m.Add(Layer([(-w * .064, s * h * .06), (w * .064, s * h * .06), (0, -s * h * .10)], .0080, Cream, 0, back: true).Tip((Bulge(v + .1) - Bulge(v - .1)) / (.2 * h) * 57).Turn(u * belly * 640).Move(u * w * .5 * (1 - (.12 * v)), (v * h) - (.035 * h * (1 - v) * (1 - (u * u))), Bulge(v) - .0010).Wind(_ => .20));
+      }
     }
     return m;
   }

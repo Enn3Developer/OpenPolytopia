@@ -66,9 +66,11 @@ internal static class Handiwork {
   /// <summary>A wheel with teeth, looking towards +Z.</summary>
   internal static Mesh Gear(double r, double thick, int teeth, Paint paint) {
     var outline = new List<(double, double)>();
-    for (var i = 0; i < teeth; i++) foreach (var (t, k) in ((double, double)[])[(.0, .82), (.22, .82), (.32, 1), (.66, 1), (.76, .82)]) {
-      var (sin, cos) = Math.SinCos((i + t) * Math.Tau / teeth);
-      outline.Add((sin * r * k, cos * r * k));
+    for (var i = 0; i < teeth; i++) {
+      foreach (var (t, k) in ((double, double)[])[(.0, .82), (.22, .82), (.32, 1), (.66, 1), (.76, .82)]) {
+        var (sin, cos) = Math.SinCos((i + t) * Math.Tau / teeth);
+        outline.Add((sin * r * k, cos * r * k));
+      }
     }
     return Mesh.Of(Plate([.. outline], thick, paint, r * .05), Lathe(8, Walnut, 0, (r * .26, -.001), (r * .24, (thick / 2) + .004)).Tip(90));
   }

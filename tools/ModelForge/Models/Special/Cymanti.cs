@@ -168,10 +168,12 @@ public sealed class Cymanti() : Edition("cymanti") {
   /// <summary>Along a cord they only hold on to the ground.</summary>
   private static Mesh Holds(double x, double y, double reach, double r, params double[] at) {
     var (m, dice) = (new Mesh(), new Dice(at.Length + 3));
-    foreach (var s in _sides) foreach (var z in at) {
-      double k = x + ((reach - x) * dice.Range(.82, 1.0)), w = dice.Jitter(.030);
-      var path = Curve(3, (s * x, y, z), (s * (x + ((k - x) * .42)), y * .60, z + w), (s * (x + ((k - x) * .74)), .024, z - (w * .5)), (s * k, .004, z + (w * 1.4)));
-      m.Add(Tube(path, Taper(path.Length, r, r * .88, r * .60, r * .14), _root, 7));
+    foreach (var s in _sides) {
+      foreach (var z in at) {
+        double k = x + ((reach - x) * dice.Range(.82, 1.0)), w = dice.Jitter(.030);
+        var path = Curve(3, (s * x, y, z), (s * (x + ((k - x) * .42)), y * .60, z + w), (s * (x + ((k - x) * .74)), .024, z - (w * .5)), (s * k, .004, z + (w * 1.4)));
+        m.Add(Tube(path, Taper(path.Length, r, r * .88, r * .60, r * .14), _root, 7));
+      }
     }
     return m;
   }

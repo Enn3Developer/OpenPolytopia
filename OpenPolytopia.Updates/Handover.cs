@@ -481,9 +481,11 @@ public sealed class Handover {
     var goodbye = TimeSpan.FromSeconds(Math.Min(_goodbye.TotalSeconds, patience));
     bool IsOurs() => (_turn ??= _workshop.TakeTurn()) != null;
     if (Moments(goodbye).Any(_ => IsOurs())) return true;
-    using (var hung = FindProcess(sender)) if (hung != null) {
-      _log("The old version doesn't find the way out");
-      Kill(hung);
+    using (var hung = FindProcess(sender)) {
+      if (hung != null) {
+        _log("The old version doesn't find the way out");
+        Kill(hung);
+      }
     }
     if (Moments(goodbye).Any(_ => IsOurs())) return true;
     _log("Somebody doesn't want to leave");

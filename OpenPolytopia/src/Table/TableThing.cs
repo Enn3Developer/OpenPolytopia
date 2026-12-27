@@ -314,11 +314,13 @@ internal sealed partial class Wisp : Node3D {
   /// <param name="place">Where it comes out.</param>
   public Wisp(PieceModel model, string kind, Vector3 place) {
     var thread = model.Place(Colors.White, material: GD.Load<Material>($"res://assets/materials/{kind}.tres"), castShadow: false);
-    foreach (var child in thread.GetChildren()) if (child is GeometryInstance3D mesh) {
-      // The shader takes it far from where the engine thinks it is.
-      mesh.ExtraCullMargin = 2f;
-      mesh.SetInstanceShaderParameter(_seed, Random.Shared.NextSingle());
-      _meshes.Add(mesh);
+    foreach (var child in thread.GetChildren()) {
+      if (child is GeometryInstance3D mesh) {
+        // The shader takes it far from where the engine thinks it is.
+        mesh.ExtraCullMargin = 2f;
+        mesh.SetInstanceShaderParameter(_seed, Random.Shared.NextSingle());
+        _meshes.Add(mesh);
+      }
     }
     AddChild(thread);
     (Position, Visible) = (place, false);

@@ -43,8 +43,10 @@ public class SayingsTest(Node testScene) : TestClass(testScene) {
   }
   private static void Learn(Match match, params string[] ids) {
     // Whatever comes before it in its branch has to be learned first.
-    foreach (var id in ids) for (var i = 0; i < 5 && !match[1]!.TechTree.HasResearched(id); i++)
-      foreach (var node in Enum.GetValues<BranchType>().Select(b => match[1]!.TechTree[b]).Where(b => b.Nodes.Any(n => n.Id == id)).SelectMany(b => b.Nodes).ToList()) match[1]!.TechTree.Research(node.Id);
+    foreach (var id in ids) {
+      for (var i = 0; i < 5 && !match[1]!.TechTree.HasResearched(id); i++)
+        foreach (var node in Enum.GetValues<BranchType>().Select(b => match[1]!.TechTree[b]).Where(b => b.Nodes.Any(n => n.Id == id)).SelectMany(b => b.Nodes).ToList()) match[1]!.TechTree.Research(node.Id);
+    }
   }
   private static bool Sees(Match match, Vector2I place) => match[1]!.ExploredTiles.Contains(match.Grid.GridPositionToIndex(place));
   private static void ShowEverything(Match match) {

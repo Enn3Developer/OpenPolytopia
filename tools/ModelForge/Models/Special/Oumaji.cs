@@ -409,10 +409,12 @@ public sealed class Oumaji() : Edition("oumaji") {
   private static Mesh Raft() {
     // The only one in the shop that couldn't fly, and it can't swim either.
     var m = Carpet(.360, .480, .007).Lift(.082);
-    foreach (var x in _sides) foreach (var z in _sides) {
-      var skin = Mesh.Of(Ball(.066, Sand, 10, 7).Scale(.98, .84, 1.20), Lathe(7, Sand.Shade, 0, (.020, 0), (.012, .016), (.020, .030)).Smooth(false).Tip(z * 72).Move(0, .006, z * .074), Torus(.0150, .0045, Mud, 8, 4).Tip(z * 72).Move(0, .010, z * .088));
-      foreach (var a in _sides) foreach (var b in _sides) skin.Add(Cone(.014, .034, Sand.Shade, 5).Aim((a, -.5, b * .8)).Move(a * .044, -.022, b * .040));
-      m.Add(skin.Move(x * .122, .014, z * .162), Rope([(x * .070, .080, z * .140), (x * .122, .074, z * .176), (x * .180, .078, z * .150)], .0045));
+    foreach (var x in _sides) {
+      foreach (var z in _sides) {
+        var skin = Mesh.Of(Ball(.066, Sand, 10, 7).Scale(.98, .84, 1.20), Lathe(7, Sand.Shade, 0, (.020, 0), (.012, .016), (.020, .030)).Smooth(false).Tip(z * 72).Move(0, .006, z * .074), Torus(.0150, .0045, Mud, 8, 4).Tip(z * 72).Move(0, .010, z * .088));
+        foreach (var a in _sides) foreach (var b in _sides) skin.Add(Cone(.014, .034, Sand.Shade, 5).Aim((a, -.5, b * .8)).Move(a * .044, -.022, b * .040));
+        m.Add(skin.Move(x * .122, .014, z * .162), Rope([(x * .070, .080, z * .140), (x * .122, .074, z * .176), (x * .180, .078, z * .150)], .0045));
+      }
     }
     m.Add(Lathe(8, Gold, .003, (.034, .086), (.028, .112)).Move(0, 0, -.140), Units.Mast(.500).Move(0, .086, -.140), Units.Yard(.340).Move(0, .566, -.128), Units.Yard(.300, .009).Move(0, .246, -.128), Units.Sail(.31, .315, .060, Tint, (u, _) => Math.Abs(u) < .30).Move(0, .248, -.118), Pennant(.12, .07).Move(.006, .585, -.140));
     m.Add(Plate(Star(8, .044, .026), .012, Gold, .003).Tip(-6).Move(0, .404, -.052));
