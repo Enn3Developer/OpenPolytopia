@@ -20,16 +20,8 @@ internal sealed partial class LastAct : Node3D {
     public int Knocks { get; set; }
   }
 
-  private sealed class Happy(Func<Node3D?> figure, Cheer dance, float start, float height) {
-    public Func<Node3D?> Figure => figure;
-    public Cheer Dance => dance;
-    public float Start => start;
-    public float Height => height;
-    public int Landed { get; set; }
-  }
-
   private readonly List<Fallen> _fallen = [];
-  private readonly List<Happy> _happy = [];
+  private readonly List<(Func<Node3D?> Figure, Dance Dance)> _happy = [];
   private readonly List<(float Time, Action Do)> _later = [];
   private Confetti? _confetti;
   private Node3D? _chips;
@@ -48,8 +40,6 @@ internal sealed partial class LastAct : Node3D {
   }
   public int FallenCount => _fallen.Count;
 
-  private static void Knock(float strength) => SoundManager.Instance?.PlayKnock(strength);
-
   /// <summary>Lets a piece fall after some seconds, and takes it away when it has stopped.</summary>
   public void Drop(Node3D piece, Toppling fall, float delay) {
     AddChild(piece);
@@ -63,7 +53,7 @@ internal sealed partial class LastAct : Node3D {
   /// <param name="delay">Seconds from now.</param>
   /// <param name="height">How much higher than the others.</param>
   public void Cheer(Func<Node3D?> figure, Cheer dance, float delay, float height) {
-    _happy.Add(new Happy(figure, dance, _time + delay, height));
+    _happy.Add((figure, new Dance(dance, delay, height)));
     SetProcess(true);
   }
 
@@ -88,7 +78,7 @@ internal sealed partial class LastAct : Node3D {
   /// <summary>Whatever was going on, it's over: everything is where it was.</summary>
   public void Clear() {
     foreach (var piece in _fallen) piece.Piece.QueueFree();
-    foreach (var happy in _happy) Settle(happy);
+    foreach (var (figure, _) in _happy) Put(figure(), Transform3D.Identity);
     _fallen.Clear();
     _happy.Clear();
     _later.Clear();
@@ -103,7 +93,11 @@ internal sealed partial class LastAct : Node3D {
     _time += delta;
     _falling += delta * Pace;
     for (var i = _fallen.Count - 1; i >= 0; i--) if (!Fall(_fallen[i])) _fallen.RemoveAt(i);
-    for (var i = _happy.Count - 1; i >= 0; i--) if (!Hop(_happy[i], _time)) _happy.RemoveAt(i);
+    foreach (var (figure, dance) in _happy) {
+      dance.Move(delta);
+      if (dance.IsOver || dance.Pose != null) Put(figure(), dance.Pose ?? Transform3D.Identity);
+    }
+    _happy.RemoveAll(happy => happy.Dance.IsOver);
     for (var i = _later.Count - 1; i >= 0; i--) {
       if (_later[i].Time > _time) continue;
       var act = _later[i].Do;
@@ -128,29 +122,12 @@ internal sealed partial class LastAct : Node3D {
     piece.Piece.Transform = new Transform3D(pose.Basis, piece.Place + pose.Origin);
     // Once when it hits the board, and once more after the bounce. When it goes by too fast, nobody could listen to it.
     var knocks = time < Toppling.HIT ? 0 : time < Toppling.HIT + Toppling.BOUNCE ? 1 : 2;
-    if (knocks > piece.Knocks && Pace <= 2f) Knock(knocks == 1 ? 0.60f : 0.20f);
+    if (knocks > piece.Knocks && Pace <= 2f) SoundManager.Instance?.PlayKnock(knocks == 1 ? 0.60f : 0.20f);
     piece.Knocks = knocks;
     return true;
   }
 
-  private static bool Hop(Happy happy, float now) {
-    var time = now - happy.Start;
-    if (time <= 0f) return true;
-    var step = Cheers.At(happy.Dance, time, happy.Height);
-    var landings = step?.Landings ?? Cheers.LandingsOf(happy.Dance);
-    if (landings > happy.Landed) {
-      happy.Landed = landings;
-      if (step is { Knock: > 0f } landed) Knock(landed.Knock);
-    }
-    if (step is not { } pose) {
-      Settle(happy);
-      return false;
-    }
-    if (happy.Figure() is { } figure) (figure.Position, figure.Rotation) = (pose.Pose.Origin, pose.Pose.Basis.GetEuler());
-    return true;
-  }
-
-  private static void Settle(Happy happy) {
-    if (happy.Figure() is { } figure) (figure.Position, figure.Rotation) = (Vector3.Zero, Vector3.Zero);
+  private static void Put(Node3D? figure, Transform3D pose) {
+    if (figure != null) (figure.Position, figure.Rotation) = (pose.Origin, pose.Basis.GetEuler());
   }
 }

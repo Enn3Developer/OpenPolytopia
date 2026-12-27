@@ -80,7 +80,4 @@ internal static class Cheers {
     }
     return null;
   }
-
-  /// <summary>How often a piece lands all in all.</summary>
-  public static int LandingsOf(Cheer cheer) => StepsOf(cheer).Length;
 }

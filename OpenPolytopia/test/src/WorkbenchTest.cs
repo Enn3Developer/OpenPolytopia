@@ -45,7 +45,7 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
   private static List<Button> Drawer(WorkbenchWindow bench, string name) {
     var tab = All<Button>(bench).Single(button => button.Text == name && button.ToggleMode);
     tab.ButtonPressed = true;
-    return [.. All<Button>(Field<Control>(bench, "_drawer"))];
+    return [.. All<Button>(bench.Inside)];
   }
 
   private static void Press(Button button) => button.EmitSignal(BaseButton.SignalName.Pressed);
@@ -101,10 +101,9 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestTheDiePutsTogetherWhatCanBeLookedAt() => WithBench(bench => {
-    var throwDie = typeof(WorkbenchWindow).GetMethod("TakeAnything", ANY)!;
     var before = MySet.Kit;
     for (var i = 0; i < 60; i++) {
-      throwDie.Invoke(bench, null);
+      bench.Roll();
       var kit = MySet.Kit;
       kit.IsValid.ShouldBeTrue($"{kit}");
       kit.Paint.ShouldNotBe(before.Paint, "Something has to happen");
@@ -117,7 +116,7 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
     Settings.Instance!.Look = Settings.Instance.Look with { Cat = Cat.None };
     for (var i = 0; i < 40; i++) {
       var look = Settings.Instance.Look;
-      throwDie.Invoke(bench, null);
+      bench.Roll();
       var next = Settings.Instance.Look;
       (next.Cloth == look.Cloth, next.Weave == look.Weave, next.Cat).ShouldBe((false, false, Cat.None), "Whoever doesn't want a cat doesn't get one from a die");
     }
@@ -126,7 +125,7 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
     // It can still be rolling when somebody closes the window: then they have thought better of it.
     Drawer(bench, "Paint");
     bench.Close();
-    throwDie.Invoke(bench, null);
+    bench.Roll();
     MySet.Kit.ShouldBe(before);
   });
 
@@ -177,7 +176,7 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestTheTurntableComesToRest() => WithBench(bench => {
-    var stage = Field<SetStage>(bench, "_set");
+    var stage = (SetStage)bench.OnTheTable!;
     float Rest() {
       var time = 0f;
       for (; stage.IsProcessing() && time < 12f; time += 0.05f) stage.Advance(0.05f);
@@ -199,7 +198,7 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
   [Test]
   public void TestNothingOnTheTurntableHappensAllAtOnce() => WithBench(bench => {
     const float frame = 1f / 60f;
-    var stage = Field<SetStage>(bench, "_set");
+    var stage = (SetStage)bench.OnTheTable!;
     void Rest() {
       for (var i = 0; stage.IsProcessing() && i < 600; i++) stage.Advance(frame);
       stage.IsProcessing().ShouldBeFalse();

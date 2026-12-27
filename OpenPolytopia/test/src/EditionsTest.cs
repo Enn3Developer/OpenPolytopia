@@ -14,13 +14,11 @@ using Shouldly;
 
 /// <summary>The special editions: who is in them, the boxes that they come in, and the drawer with the riddles.</summary>
 public class EditionsTest(Node testScene) : TestClass(testScene) {
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
   private const float FRAME = 1f / 60f;
   private static readonly TribeType[] _tribes = Enum.GetValues<TribeType>();
   private readonly ModelLibrary _models = new();
 
   private static IEnumerable<T> All<T>(Node root) where T : Node => root.GetChildren().SelectMany(child => (child is T found ? [found] : Enumerable.Empty<T>()).Concat(All<T>(child)));
-  private static T Field<T>(object of, string name) => (T)of.GetType().GetField(name, ANY)!.GetValue(of)!;
 
   // Who is in there ---------------------------------------------------------------------------------------------------------------------------
 
@@ -203,42 +201,35 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
     foreach (var tribe in _tribes) WithBox(stage => {
       stage.Show(new Edition(tribe, true), BoxState.Ready, default, Colors.Blue);
       stage.Open();
-      var box = Field<System.Collections.IList>(stage, "_boxes")[0]!;
+      var box = stage.Boxes[0];
       var seen = new HashSet<TroopType>();
-      TroopType[] Both() => [.. ((string[])["_front", "_back"]).Select(name => Field<TroopType[]>(box, name)).Select(row => row[Field<int>(box, "_shown") % row.Length])];
       for (var time = 0f; stage.IsProcessing() && time < 40f; time += FRAME) {
         stage.Advance(FRAME);
-        if (box.GetType().GetProperty("State")!.GetValue(box) is BoxState.Open) seen.UnionWith(Both());
+        if (box.State == BoxState.Open) seen.UnionWith(box.Standing);
       }
       var troops = Almanac.Shared.Troops;
       seen.ShouldBe(Enum.GetValues<TroopType>().Where(type => type != TroopType.Segment && troops.IsRegistered(type) && troops.BelongsTo(tribe, type)), ignoreOrder: true, $"{tribe}");
-      Field<int>(box, "_shown").ShouldBe(0, "The first ones are back");
+      box.ShowsTheFirst.ShouldBeTrue("The first ones are back");
 
       // After that whoever knocks sees the next two, and after the last ones it begins again.
-      var first = Both();
+      var first = box.Standing;
       for (var i = 0; i < 3; i++) {
-        typeof(BoxStage).GetMethod("Poke", ANY)!.Invoke(stage, null);
+        stage.Poke();
         Rest(stage).ShouldBeLessThan(6f);
       }
-      Both().ShouldNotBe(first);
-      foreach (var figure in Field<System.Collections.IList>(box, "_figures")) {
-        var node = (Node3D)figure!.GetType().GetProperty("Node")!.GetValue(figure)!;
-        node.Visible.ShouldBeTrue();
-      }
+      box.Standing.ShouldNotBe(first);
+      box.Figures.ShouldAllBe(figure => figure.Visible);
     });
   }
-
-  private static List<object> Boxes(BoxStage stage) => [.. Field<System.Collections.IList>(stage, "_boxes").Cast<object>()];
-  private static Node3D[] Figures(object box) => [.. Field<System.Collections.IList>(box, "_figures").Cast<object>().Select(figure => (Node3D)figure.GetType().GetProperty("Node")!.GetValue(figure)!)];
 
   /// <summary>As long as the box is closed they wear what everybody has. Nobody sees them change, and nobody sees the old ones.</summary>
   [Test]
   public void TestTheyDressBeforeTheyComeOut() => WithBox(stage => {
     stage.Show(TribeType.Polaris, BoxState.Ready, default, Colors.Blue);
     for (var time = 0f; time < 1f; time += FRAME) stage.Advance(FRAME);
-    var box = Boxes(stage).Single();
+    var box = stage.Boxes.Single();
     stage.Show(new Edition(TribeType.Polaris, true), BoxState.Ready, default, Colors.Blue);
-    var dressed = Figures(box);
+    var dressed = box.Figures.ToArray();
     dressed.ShouldAllBe(figure => !figure.Visible, "Nobody has seen anything yet");
     stage.Open().ShouldBeTrue();
     var special = _models["cities/polaris_special_hall"].Parts[0].Mesh;
@@ -246,7 +237,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
     while (stage.Now!.Value.State != BoxState.Open) stage.Advance(FRAME);
     for (var time = 0f; time < 1.5f; time += FRAME) {
       stage.Advance(FRAME);
-      Figures(box).ShouldBe(dressed, "They are still landing");
+      box.Figures.ToArray().ShouldBe(dressed, "They are still landing");
     }
     dressed.ShouldAllBe(figure => figure.Visible);
   });
@@ -259,7 +250,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
     stage.Show(TribeType.Bardur, BoxState.Locked, default, Colors.Blue);
     stage.Advance(FRAME);
     stage.Show(new Edition(TribeType.Imperius, true), BoxState.Ready, default, Colors.Blue);
-    Field<Node3D>(Boxes(stage)[^1], "_floor").Position.Y.ShouldBeGreaterThan(2f, "It comes from above, from the very first picture on");
+    stage.Boxes[^1].Floor.Position.Y.ShouldBeGreaterThan(2f, "It comes from above, from the very first picture on");
     (stage.Open(), stage.Open()).ShouldBe((true, false), "It's in the lock already");
     for (var time = 0f; time < 0.6f; time += FRAME) stage.Advance(FRAME);
     opened.ShouldBe(0);
@@ -277,8 +268,8 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
     void Watch(float seconds) {
       for (var time = 0f; time < seconds; time += FRAME) {
         stage.Advance(FRAME);
-        foreach (var box in Boxes(stage)) {
-          var height = Field<Node3D>(box, "_floor").Position.Y;
+        foreach (var box in stage.Boxes) {
+          var height = box.Floor.Position.Y;
           if (heights.TryGetValue(box, out var before)) Mathf.Abs(height - before).ShouldBeLessThan(0.25f, "Nothing gets that far in a sixtieth of a second");
           heights[box] = height;
         }
@@ -291,7 +282,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
     }
     stage.Show(new Edition(TribeType.Kickoo, true), BoxState.Locked, default, Colors.Red);
     Watch(6f);
-    (opened, Boxes(stage).Count).ShouldBe((0, 1));
+    (opened, stage.Boxes.Count).ShouldBe((0, 1));
   });
 
   [Test]
@@ -304,7 +295,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
     stage.Show(new Edition(TribeType.Bardur, true), BoxState.Open, default, Colors.Red);
     Rest(stage).ShouldBeLessThan(4f);
     stage.Now.ShouldBe((TribeType.Bardur, BoxState.Open, false));
-    Field<System.Collections.IList>(stage, "_boxes").Count.ShouldBe(1, "The others are gone");
+    stage.Boxes.Count.ShouldBe(1, "The others are gone");
   });
 
   // The drawer -------------------------------------------------------------------------------------------------------------------------------
@@ -319,7 +310,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
     try {
       bench.Open(TribeType.Bardur);
       Tab(bench, "Boxes").ButtonPressed = true;
-      test(bench, name => All<Button>(Field<Control>(bench, "_drawer")).First(button => button.Text == name || (button.HasMeta("name") && button.GetMeta("name").AsString() == name)));
+      test(bench, name => All<Button>(bench.Inside).First(button => button.Text == name || (button.HasMeta("name") && button.GetMeta("name").AsString() == name)));
     }
     finally {
       bench.Free();
@@ -341,7 +332,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
       using var eyes = new EyesClosed();
       bench.Open(TribeType.Bardur);
       Tab(bench, "Boxes").ButtonPressed = true;
-      await test(bench, name => All<Button>(Field<Control>(bench, "_drawer")).First(button => button.Text == name || (button.HasMeta("name") && button.GetMeta("name").AsString() == name)), async () => {
+      await test(bench, name => All<Button>(bench.Inside).First(button => button.Text == name || (button.HasMeta("name") && button.GetMeta("name").AsString() == name)), async () => {
         for (var i = 0; i < 2; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
       });
     }
@@ -354,7 +345,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
   }
 
   private static void Pass(WorkbenchWindow bench, float seconds) {
-    for (var time = 0f; time < seconds; time += FRAME) Field<BoxStage>(bench, "_box").Advance(FRAME);
+    for (var time = 0f; time < seconds; time += FRAME) bench.Boxes.Stage!.Advance(FRAME);
   }
 
   [Test]
@@ -381,8 +372,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
       await Click(TribeWords.NameOf(TribeType.Kickoo));
     }
     // Nothing that has gone is remembered: the shelf, and the two choices of the box on the table.
-    Field<System.Collections.ICollection>(bench, "_things").Count.ShouldBe(_tribes.Length + 2);
-    Field<System.Collections.ICollection>(bench, "_pictures").Count.ShouldBe(_tribes.Length + 2);
+    bench.Boxes.Count.ShouldBe(_tribes.Length + 2);
   });
 
   [Test]
@@ -394,10 +384,10 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
       Press(find(TribeWords.NameOf(other)));
       Pass(bench, 0.2f);
       await wait();
-      Field<TribeType>(bench, "_picked").ShouldBe(TribeType.Bardur);
+      bench.Boxes.Picked.ShouldBe(TribeType.Bardur);
     }
     Pass(bench, 2f);
-    (MySet.Kit.Special, Field<bool>(bench, "_isOpening")).ShouldBe((new Kit().With(TribeType.Bardur, true).Special, false), "Only the one that the key was for");
+    (MySet.Kit.Special, bench.Boxes.IsBusy).ShouldBe((new Kit().With(TribeType.Bardur, true).Special, false), "Only the one that the key was for");
     Press(find(TribeWords.NameOf(TribeType.Imperius)));
     find("Turn the key").Disabled.ShouldBeFalse("That key is still waiting");
   });
@@ -418,37 +408,37 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
   });
 
   private static Button Tab(WorkbenchWindow bench, string name) => All<Button>(bench).Single(button => button.Text == name && button.ToggleMode);
-  private static string Leaflet(WorkbenchWindow bench) => string.Join(" ", All<Label>(Field<Control>(bench, "_leaflet")).Where(label => !label.IsQueuedForDeletion()).Select(label => label.Text));
+  private static string Leaflet(WorkbenchWindow bench) => string.Join(" ", All<Label>(bench.Boxes.Leaflet).Where(label => !label.IsQueuedForDeletion()).Select(label => label.Text));
   private static MedalEntry KeyTo(TribeType tribe, bool isNew) => new() { Medal = Editions.KeyOf(tribe), IsNew = isNew };
   private static void Press(Button button) => button.EmitSignal(BaseButton.SignalName.Pressed);
 
   [Test]
   public void TestALockedBoxHasNothingButARiddle() => WithDrawer(new MedalsPacket { Medals = [new MedalEntry { Medal = Medal.Quack, IsNew = true }] }, (bench, find) => {
-    All<Button>(Field<Control>(bench, "_drawer")).Count().ShouldBe(_tribes.Length);
+    All<Button>(bench.Inside).Count().ShouldBe(_tribes.Length);
     foreach (var tribe in _tribes) {
       Press(find(TribeWords.NameOf(tribe)));
       var words = Leaflet(bench);
       words.ShouldContain(EditionCatalog.Of(tribe).Riddle);
       foreach (var secret in (string[])[EditionCatalog.Of(tribe).Name, EditionCatalog.Of(tribe).Words]) words.ShouldNotContain(secret);
-      Field<BoxStage>(bench, "_box").Now!.Value.ShouldBe((tribe, BoxState.Locked, Field<BoxStage>(bench, "_box").Now!.Value.IsBusy));
+      bench.Boxes.Stage!.Now!.Value.ShouldBe((tribe, BoxState.Locked, bench.Boxes.Stage!.Now!.Value.IsBusy));
     }
     MySet.Kit.Special.ShouldBe((ushort)0);
     // The die shows another one, and gives nothing away.
-    var before = Field<TribeType>(bench, "_picked");
-    typeof(WorkbenchWindow).GetMethod("TakeAnything", ANY)!.Invoke(bench, null);
-    Field<TribeType>(bench, "_picked").ShouldNotBe(before);
+    var before = bench.Boxes.Picked;
+    bench.Roll();
+    bench.Boxes.Picked.ShouldNotBe(before);
     (MySet.Kit, MySet.IsPainted).ShouldBe((default, false));
   });
 
   [Test]
   public void TestTheKeyOpensTheBoxAndThenItIsUpToThePlayer() => WithDrawer(new MedalsPacket { Medals = [KeyTo(TribeType.Imperius, isNew: true), KeyTo(TribeType.Bardur, isNew: false)] }, (bench, find) => {
-    Field<TribeType>(bench, "_picked").ShouldBe(TribeType.Imperius, "Whatever knocks comes first");
+    bench.Boxes.Picked.ShouldBe(TribeType.Imperius, "Whatever knocks comes first");
     Leaflet(bench).ShouldNotContain(EditionCatalog.Of(TribeType.Imperius).Name);
-    var box = Field<BoxStage>(bench, "_box");
+    var box = bench.Boxes.Stage!;
     Press(find("Turn the key"));
     // It takes a moment, and nobody runs away in the middle of it.
     Tab(bench, "Paint").ButtonPressed = true;
-    Field<BoxStage>(bench, "_box").ShouldBeSameAs(box);
+    bench.Boxes.Stage!.ShouldBeSameAs(box);
     Leaflet(bench).ShouldNotContain(EditionCatalog.Of(TribeType.Imperius).Name);
     MySet.Kit.IsSpecial(TribeType.Imperius).ShouldBeFalse();
     for (var time = 0f; time < 2.2f; time += FRAME) box.Advance(FRAME);
@@ -464,7 +454,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
     (MySet.Kit.Special, box.Now!.Value.State).ShouldBe(((ushort)3, BoxState.Open), "One doesn't have anything to do with the other");
     // The die of the other drawers leaves it alone.
     Tab(bench, "Paint").ButtonPressed = true;
-    typeof(WorkbenchWindow).GetMethod("TakeAnything", ANY)!.Invoke(bench, null);
+    bench.Roll();
     MySet.Kit.Special.ShouldBe((ushort)3);
   });
 
@@ -474,7 +464,7 @@ public class EditionsTest(Node testScene) : TestClass(testScene) {
     WithDrawer(keys, (bench, find) => {
       WorkbenchWindow.HasNews(keys).ShouldBeTrue();
       Press(find("Turn the key"));
-      Field<BoxStage>(bench, "_box").Advance(FRAME);
+      bench.Boxes.Stage!.Advance(FRAME);
       bench.Close();
       (WorkbenchWindow.HasNews(keys), MySet.Kit.Special).ShouldBe((true, (ushort)0));
       bench.Open(TribeType.Kickoo);

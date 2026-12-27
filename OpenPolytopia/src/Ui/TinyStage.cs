@@ -57,16 +57,19 @@ public abstract partial class TinyStage : Control {
   /// <summary>Goes on for a while. Returns whether there is still something moving.</summary>
   protected abstract bool Move(float delta);
 
-  protected PieceModel Model(string name) => _models[name];
+  /// <summary>A place on the stage, for who looks at it: how far to the right, and how far to the front.</summary>
+  internal static Vector3 Spot(float right, float front) => new Vector3(right + front, 0f, front - right) * 0.7071f;
 
-  protected Node3D Bring(string model, Color color) {
+  internal PieceModel Model(string name) => _models[name];
+
+  internal Node3D Bring(string model, Color color) {
     var piece = _models[model].Place(color);
     _set.AddChild(piece);
     return piece;
   }
 
   /// <summary>Puts something on the stage that has been put together from several models.</summary>
-  protected Node3D Bring(Func<ModelLibrary, Node3D> build) {
+  internal Node3D Bring(Func<ModelLibrary, Node3D> build) {
     var piece = build(_models);
     _set.AddChild(piece);
     return piece;
