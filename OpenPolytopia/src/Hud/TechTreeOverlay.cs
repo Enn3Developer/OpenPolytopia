@@ -111,8 +111,7 @@ public partial class TechTreeOverlay : Control {
     var stage = Ui.Stage(window, Close, 62f);
     // All of it is above whatever moves on the interface, and not only the curtain: what is on the edge of the screen comes after it.
     (ZIndex, stage.ZIndex, stage.Visible) = (Ui.ABOVE_THINGS, 0, true);
-    AddChild(stage);
-    stage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    this.Cover(stage);
 
     // The stars stay where they always are, and the way out is where the menu was.
     _starsLabel = Ui.Text("0", "OnWoodNumber");

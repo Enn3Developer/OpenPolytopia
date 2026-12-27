@@ -35,7 +35,6 @@ internal sealed partial class Postman : Node {
   private const int SEEN = 3, UNSEEN = 30;
   private const string DOWNLOADS = "https://github.com/" + ReleaseNews.OUR_REPOSITORY + "/releases/latest";
 
-  private static readonly string[] _scenes = ["res://src/Screens/StartScreen.tscn", "res://src/Screens/LobbyScreen.tscn", "res://src/Screens/MatchScreen.tscn"];
 
   public static Postman? Instance { get; private set; }
 
@@ -112,7 +111,7 @@ internal sealed partial class Postman : Node {
   /// <summary>This version is tried on this computer: everything that a player sees first has to be there. Nobody connects to anything.</summary>
   private void SayAWord(string file) {
     try {
-      foreach (var scene in _scenes) GD.Load<PackedScene>(scene).Instantiate().Free();
+      foreach (var scene in Scenes.All) GD.Load<PackedScene>(scene).Instantiate().Free();
       if (EmbeddedResources.LoadTroops() == null || EmbeddedResources.LoadTribes() == null) throw new InvalidDataException("The rules are missing");
       // The word is in the package itself: whoever tries it knows which one it has to be.
       Handover.Say(new Errand(ErrandKind.Try, file), Installation.Of(OS.GetExecutablePath()).Card?.Version ?? "");

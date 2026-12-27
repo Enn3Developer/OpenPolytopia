@@ -191,19 +191,19 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
 
   [Test, Timeout(40_000)]
   public async Task TestNewMedalsWaitForSomebodyToLook() => await WithLobby(async (_, lobby, server) => {
-    var (shelf, dot) = (All<MedalShelf>(lobby).Single(), (Control)typeof(LobbyScreen).GetField("_newMedals", ANY)!.GetValue(lobby)!);
+    var shelf = All<MedalShelf>(lobby).Single();
     MedalsPacket Shelf(bool isNew) => new() { Medals = [Earned(Medal.OutOfTheBox), Earned(Medal.Quack, isNew)], Matches = 1 };
     (await Expect<GetMedalsPacket>(server)).Looking.ShouldBeFalse();
     await server.SendAsync(Shelf(isNew: true));
     await Until(() => shelf.Count == 1, "The one that was there already hangs there");
-    (dot.Visible, shelf.IsBusy).ShouldBe((true, false), "The new one doesn't come down while nobody looks");
+    (lobby.HasNewMedals, shelf.IsBusy).ShouldBe((true, false), "The new one doesn't come down while nobody looks");
 
     while (server.Take<GetMedalsPacket>() != null) { }
     All<Button>(lobby).Single(button => button.Text == "Profile & History").EmitSignal(BaseButton.SignalName.Pressed);
     (await Expect<GetMedalsPacket>(server)).Looking.ShouldBeTrue();
     await server.SendAsync(Shelf(isNew: true));
     await Until(() => shelf.Count == 2, "Now it does");
-    (dot.Visible, shelf.IsBusy).ShouldBe((false, true));
+    (lobby.HasNewMedals, shelf.IsBusy).ShouldBe((false, true));
     All<Label>(lobby).ShouldContain(label => label.Text == $"2 / {MedalCatalog.All.Count}");
   });
 

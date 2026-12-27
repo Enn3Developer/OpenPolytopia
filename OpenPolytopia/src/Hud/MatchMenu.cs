@@ -56,8 +56,7 @@ internal sealed partial class MatchMenu : SidePanel {
     if (key is not { } shortcut) return row;
     var hint = Ui.Text(Shortcuts.NameOf(shortcut), "Caption", UiTheme.InkFaint, HorizontalAlignment.Right);
     _hints.Add((hint, shortcut));
-    row.AddChild(hint);
-    hint.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    row.Cover(hint);
     hint.OffsetRight = -14f;
     return row;
   }

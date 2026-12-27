@@ -84,7 +84,7 @@ public class ProfilesTest(Node testScene) : TestClass(testScene) {
     using var second = new FakeServer();
     using var fresh = new FreshStart();
     var network = fresh.Session;
-    var page = GD.Load<PackedScene>("res://src/Screens/StartScreen.tscn").Instantiate<StartScreen>();
+    var page = GD.Load<PackedScene>(Scenes.START).Instantiate<StartScreen>();
     page.LobbyScene = null;
     page.GetNode("Backdrop").Free();
     page.GetNode<NetworkNode>("NetworkNode").AutoConnect = false;

@@ -133,7 +133,7 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
     await Until(() => network.Match.State != hers, "Dario sees the match");
     network.Match.TakeMissed(network.Match.State!);
     Session.Current.JustSatDown = true;
-    var game = GD.Load<PackedScene>("res://src/Screens/MatchScreen.tscn").Instantiate<MatchScreen>();
+    var game = GD.Load<PackedScene>(Scenes.MATCH).Instantiate<MatchScreen>();
     TestScene.AddChild(game);
     try {
       FieldInfo Field(string name) => typeof(MatchScreen).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!;
@@ -186,10 +186,10 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
 
       var lobby = new LobbyScreen();
       host.AddChild(lobby);
-      typeof(LobbyScreen).GetMethod("SetTable", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(lobby, [new LobbyData { WorldSize = 11, MaxPlayers = 2, TimerMode = 2 }]);
+      lobby.SetTable(new LobbyData { WorldSize = 11, MaxPlayers = 2, TimerMode = 2 });
       await Until(() => network.Lobbies.Count == 1, "Another try at the match of the day is a table with a clock");
       network.Lobbies[0].TimerMode.ShouldBe(0u);
-      var clock = (OptionButton)typeof(LobbyScreen).GetField("_timerButton", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(lobby)!;
+      var clock = lobby.Clock;
       await Until(() => clock.IsVisibleInTree(), "She can change the rules");
       Enumerable.Range(0, clock.ItemCount).Select(clock.GetItemText).ShouldBe(["Live", "24 hours each"]);
       settings.KeepTable(Rules(usual.TimerMode));

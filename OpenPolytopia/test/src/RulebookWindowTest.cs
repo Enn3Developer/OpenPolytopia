@@ -40,7 +40,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
   // Every screen ----------------------------------------------------------------------------------------------------------
 
   [Test, Timeout(40_000)]
-  public async Task TestFirstScreenGoesOnWhereItWas() => await WithScene("res://src/Screens/StartScreen.tscn", async screen => {
+  public async Task TestFirstScreenGoesOnWhereItWas() => await WithScene(Scenes.START, async screen => {
     All<Button>(screen).ShouldContain(button => button.Text == "Rulebook");
     // On a computer where somebody plays there are the profiles first.
     if (!screen.GetNode<Control>("%FormView").Visible) screen.GetNode<Button>("%NewProfileButton").EmitSignal(BaseButton.SignalName.Pressed);
@@ -74,7 +74,7 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
   });
 
   [Test, Timeout(40_000)]
-  public async Task TestLobbyKeepsItsWindows() => await WithScene("res://src/Screens/LobbyScreen.tscn", async screen => {
+  public async Task TestLobbyKeepsItsWindows() => await WithScene(Scenes.LOBBY, async screen => {
     // Whoever has played before may find a newspaper on the table, and it wants to be read first.
     All<Gazette>(screen).ForEach(paper => paper.Close());
     var settings = All<SettingsWindow>(screen).Single();

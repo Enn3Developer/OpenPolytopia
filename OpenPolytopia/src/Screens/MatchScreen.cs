@@ -60,8 +60,7 @@ public partial class MatchScreen : Node3D {
     var replayLayer = new CanvasLayer { Name = "ReplayLayer", Layer = 20 };
     AddChild(replayLayer);
     _replayOverlay = new ReplayOverlay { Name = "ReplayOverlay" };
-    replayLayer.AddChild(_replayOverlay);
-    _replayOverlay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+    replayLayer.Cover(_replayOverlay);
     _replayOverlay.OnToggled += open => {
       _board.Visible = _hud.Visible = !open;
       _board.ShowLabels(!open);
@@ -89,7 +88,7 @@ public partial class MatchScreen : Node3D {
       if (_session.Match.Clock is { } clock && clock.GameId == active.GameId) ApplyClock(clock);
     }
     else {
-      GetTree().ChangeSceneToFile("res://src/Screens/LobbyScreen.tscn");
+      this.GoTo(Scenes.LOBBY);
     }
   }
 
@@ -351,7 +350,7 @@ public partial class MatchScreen : Node3D {
         // A match begins with a look at the whole table.
         if (_state.Turn <= 1 && !_state.Over) {
           _camera.LeanIn(start);
-          if (_state.House != HouseRules.None) _hud.ShowToast($"House rules: {string.Join(", ", LobbyScreen.NamesOf(_state.House))}", UiTheme.Brass);
+          if (_state.House != HouseRules.None) _hud.ShowToast($"House rules: {string.Join(", ", HouseCards.NamesOf(_state.House))}", UiTheme.Brass);
         }
         else _camera.FocusOnTile(start, instant: true);
       }
@@ -538,7 +537,7 @@ public partial class MatchScreen : Node3D {
     }
     _session.Match.Clear();
     _session.SitBack();
-    GetTree().ChangeSceneToFile("res://src/Screens/LobbyScreen.tscn");
+    this.GoTo(Scenes.LOBBY);
   }
 
   // --- Network event handlers ---
@@ -849,7 +848,7 @@ public partial class MatchScreen : Node3D {
   private void OnDisconnected() {
     // Nobody is trying again: whoever comes to the door hears why.
     if (_session.IsElsewhere || _session.Incompatible) {
-      GetTree().ChangeSceneToFile("res://src/Screens/StartScreen.tscn");
+      this.GoTo(Scenes.START);
       return;
     }
     _turnToEnd = _orders.Now?.About == END_OF_TURN ? _state.Turn : 0;
@@ -864,7 +863,7 @@ public partial class MatchScreen : Node3D {
 
   private void OnAuthenticated(bool ok) {
     // Without a password nobody gets in any more, and here nobody asks for it.
-    if (!ok && !_session.AuthenticationRetryable) GetTree().ChangeSceneToFile("res://src/Screens/StartScreen.tscn");
+    if (!ok && !_session.AuthenticationRetryable) this.GoTo(Scenes.START);
     if (!ok || _state.GameId == 0) return;
     _hud.ShowToast("Back at the table", UiTheme.Sea);
     // The server has seen the owner of the computer come in, but it may be a friend who was sitting there.

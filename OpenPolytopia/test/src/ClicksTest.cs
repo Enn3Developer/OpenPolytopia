@@ -327,7 +327,7 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
   private static async Task WhatIsGoneForGoodAsksFirst(Table table) {
     var done = new List<TileActionKind>();
     void Note(Vector2I at, TileActionKind kind) => done.Add(kind);
-    bool IsAsked() => All<Question>(table.Hud).Single().Asking;
+    bool IsAsked() => All<Question>(table.Hud).Single().Shown;
     void Press(string word) => All<Button>(table.Hud).Last(button => button.IsVisibleInTree() && button.Text == word).EmitSignal(BaseButton.SignalName.Pressed);
     table.Hud.OnTileActionPressed += Note;
     try {

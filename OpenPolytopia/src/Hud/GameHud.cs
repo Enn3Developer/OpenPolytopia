@@ -58,7 +58,7 @@ public partial class GameHud : CanvasLayer, IReader {
   }
 
   public bool IsModalOpen =>
-    _techTree.Visible || Ending.Visible || _gifts.Visible || _settings.Shown || _workbench is { Shown: true } || _question.Asking;
+    _techTree.Visible || Ending.Visible || _gifts.Visible || _settings.Shown || _workbench is { Shown: true } || _question.Shown;
 
   /// <summary>The city whose gifts are on the table, if any.</summary>
   public Vector2I? OfferingCity => _gifts.City;

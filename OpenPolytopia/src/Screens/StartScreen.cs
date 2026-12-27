@@ -63,10 +63,7 @@ public partial class StartScreen : Control {
     GetNode<Label>("%VersionLabel").Text = $"Version {Version}";
 
     var settings = new SettingsWindow(_parcelWindow);
-    foreach (var layer in (Control[])[settings, _question, _parcelWindow]) {
-      AddChild(layer);
-      layer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-    }
+    foreach (var layer in (Control[])[settings, _question, _parcelWindow]) this.Cover(layer);
     var settingsButton = GetNode<Button>("%SettingsButton");
     settingsButton.Dress(PortraitStudio.Token("gear"), 36);
     settingsButton.Pressed += settings.Open;
@@ -147,8 +144,7 @@ public partial class StartScreen : Control {
     var content = Ui.Margin(14, 0, 14, 6, Ui.Row(12, piece, words));
     var seat = Ui.Button("", "CardButton", () => Open(profile), tooltip: $"Play as {profile}").Grow();
     seat.CustomMinimumSize = new Vector2(0f, ROW_HEIGHT);
-    seat.AddChild(content);
-    content.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    seat.Cover(content);
     return Ui.Row(6, seat, Ui.IconButton("close", () => AskToForget(profile), "Forget this profile"));
   }
 

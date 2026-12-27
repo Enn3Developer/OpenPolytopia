@@ -20,8 +20,7 @@ public partial class MatchScreen {
     var layer = new CanvasLayer { Name = "LidLayer", Layer = 30 };
     AddChild(layer);
     _lid = new BoxLid();
-    layer.AddChild(_lid);
-    _lid.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+    layer.Cover(_lid);
     _lid.OnLeft += ReturnToLobby;
     _ears.On<SatDownPacket>(seat => OnSatDown(seat.GameId));
   }
@@ -48,7 +47,7 @@ public partial class MatchScreen {
   /// <summary>Everything about the match starts over, in the eyes of who is there now. The lid stays until it's ready.</summary>
   private void ChangeSeats() {
     _session.JustSatDown = true;
-    GetTree().ChangeSceneToFile("res://src/Screens/MatchScreen.tscn");
+    this.GoTo(Scenes.MATCH);
   }
 
   /// <summary>

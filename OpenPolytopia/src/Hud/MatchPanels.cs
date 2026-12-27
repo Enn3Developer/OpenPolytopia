@@ -166,8 +166,7 @@ internal sealed partial class ReactionBox : SidePanel {
   }
 
   public ReactionBox() {
-    var tokens = new GridContainer { Columns = 4, MouseFilter = MouseFilterEnum.Ignore };
-    foreach (var side in (string[])["h_separation", "v_separation"]) tokens.AddThemeConstantOverride(side, 8);
+    var tokens = Ui.Grid(4, 8, 8);
     foreach (var (reaction, token, meaning) in _reactions) {
       var button = Ui.TokenButton("", "SmallButton", token, 46, () => {
         Choose(null);

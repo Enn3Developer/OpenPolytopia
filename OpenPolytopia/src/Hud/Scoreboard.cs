@@ -31,7 +31,7 @@ internal sealed partial class Scoreboard : SidePanel {
     Ui.Clear(_list);
     foreach (var player in People.Ranked(state)) _list.AddChild(Row(state, player));
     Ui.Clear(_house);
-    foreach (var card in LobbyScreen.HOUSE_RULES.Where(card => state.House.Has(card.Rule))) _house.AddChild(Ui.Pill(card.Name, UiTheme.Brass, card.Meaning));
+    foreach (var card in HouseCards.Of(state.House)) _house.AddChild(Ui.Pill(card.Name, UiTheme.Brass, card.Meaning));
     _house.Visible = _house.GetChildCount() > 0;
 
     // The list scrolls instead of growing over the bottom of the screen.
@@ -86,8 +86,7 @@ internal sealed partial class Scoreboard : SidePanel {
   }
 
   private HFlowContainer Offers(ClientGameState state, uint id) {
-    var row = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore };
-    foreach (var side in (string[])["h_separation", "v_separation"]) row.AddThemeConstantOverride(side, 8);
+    var row = Ui.Flow(8, 8);
     void Offer(string text, string variation, DiplomacyAction action) => row.AddChild(Ui.Button(text, variation, () => Said?.Invoke(id, action)));
 
     if (state.CanAcceptPeace(id)) {

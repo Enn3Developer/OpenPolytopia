@@ -88,10 +88,7 @@ internal sealed partial class OpenBook : Control {
     var cover = new Control { MouseFilter = MouseFilterEnum.Stop };
     AddChild(cover);
     (cover.Position, cover.Size) = (CoverPlace.Position, CoverPlace.Size);
-    foreach (var layer in (Control[])[_leftSide, _rightSide, _shadows, _air]) {
-      AddChild(layer);
-      layer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-    }
+    foreach (var layer in (Control[])[_leftSide, _rightSide, _shadows, _air]) this.Cover(layer);
     AddChild(_backstage);
     AddChild(_room);
     var region = new Rect2(-_leafSize.X - ASIDE, -(BookPage.HEIGHT * 0.5f) - ABOVE, (_leafSize.X + ASIDE) * 2f, BookPage.HEIGHT + ABOVE + BELOW);
@@ -465,8 +462,7 @@ internal sealed partial class OpenBook : Control {
       var name = Ui.Text(chapter.TabOf(), "CardName", UiTheme.Cream, HorizontalAlignment.Center);
       var content = Ui.Column(-3, Ui.Token(chapter.TokenOf(), 44f).Centered(), name);
       content.Alignment = BoxContainer.AlignmentMode.Center;
-      AddChild(content);
-      content.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+      this.Cover(content);
       (content.OffsetLeft, content.OffsetRight, content.OffsetBottom) = (left ? 0f : GLUE, left ? -GLUE : 0f, -3f);
       Pressed += () => {
         SoundManager.Instance?.PlayClick();

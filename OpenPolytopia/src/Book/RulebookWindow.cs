@@ -55,8 +55,7 @@ internal sealed partial class RulebookWindow : Control {
   public override void _Ready() {
     SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     var curtain = new ColorRect { Color = new Color(0.06f, 0.09f, 0.10f, 0.78f), MouseFilter = MouseFilterEnum.Stop };
-    AddChild(curtain);
-    curtain.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    this.Cover(curtain);
     curtain.GuiInput += input => {
       if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) Closed?.Invoke();
     };
@@ -190,8 +189,7 @@ internal sealed partial class RulebookWindow : Control {
     var content = Ui.Margin(8, 0, 10, 0, Ui.Row(10, picture, name, kind));
     var row = Ui.Button("", "RowButton", () => Follow(entry.Id));
     row.CustomMinimumSize = new Vector2(0f, 48f);
-    row.AddChild(content);
-    content.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    row.Cover(content);
     row.MouseEntered += () => Choose(row.GetIndex());
     return row;
   }

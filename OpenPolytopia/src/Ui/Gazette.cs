@@ -1,7 +1,7 @@
 namespace OpenPolytopia;
 
 using System;
-using System.Collections.Generic;
+using System.Linq;
 using Common;
 using Godot;
 
@@ -9,7 +9,7 @@ using Godot;
 /// The newspaper of the table: what is new in the game, for who has already played it. It lands on the screen once for every
 /// issue, and can be read again from the settings.
 /// </summary>
-internal sealed partial class Gazette : Control {
+internal sealed partial class Gazette : Dialog {
   /// <summary>One for every release with something to tell. Whoever has read the last one doesn't get it again.</summary>
   public const int ISSUE = 5;
 
@@ -45,38 +45,26 @@ internal sealed partial class Gazette : Control {
     "STILL FOR SALE: stool, hardly used. Price is negotiable.",
   ];
 
-  private readonly Control _stage;
   private readonly PanelContainer _sheet;
   private Tween? _landing;
 
-  public bool Shown => _stage.Visible;
-
   public Gazette() {
-    MouseFilter = MouseFilterEnum.Ignore;
     var paper = new StyleBoxFlat { BgColor = _paper, BorderColor = _fold, ShadowColor = new Color(0f, 0f, 0f, 0.42f), ShadowSize = 22, ShadowOffset = new Vector2(0f, 12f) };
     paper.SetBorderWidthAll(1);
     (paper.ContentMarginLeft, paper.ContentMarginRight, paper.ContentMarginTop, paper.ContentMarginBottom) = (30f, 30f, 20f, 20f);
 
-    var stories = new GridContainer { Columns = 3, MouseFilter = MouseFilterEnum.Ignore };
-    stories.AddThemeConstantOverride("h_separation", 22);
-    stories.AddThemeConstantOverride("v_separation", 14);
-    foreach (var story in _stories) stories.AddChild(Piece(story));
+    var stories = Ui.Grid(3, 22, 14, [.. _stories.Select(Piece)]);
     var done = Ui.Button("Fold it", "PrimaryButton", Close);
     done.CustomMinimumSize = new Vector2(150f, 46f);
     done.SizeFlagsVertical = SizeFlags.ShrinkEnd;
-    var ads = new GridContainer { Columns = 2, MouseFilter = MouseFilterEnum.Ignore };
-    ads.AddThemeConstantOverride("h_separation", 26);
-    ads.AddThemeConstantOverride("v_separation", 1);
-    foreach (var ad in _classifieds) ads.AddChild(Ui.Text(ad, "Caption").Sized(13));
+    var ads = Ui.Grid(2, 26, 1, [.. _classifieds.Select(ad => Ui.Text(ad, "Caption").Sized(13))]);
 
     _sheet = new PanelContainer { MouseFilter = MouseFilterEnum.Stop, CustomMinimumSize = new Vector2(WIDTH, 0f) };
     _sheet.AddThemeStyleboxOverride("panel", paper);
     // It turns around its middle, and nobody knows where that is before the words have found their lines.
     _sheet.Resized += () => _sheet.PivotOffset = _sheet.Size * 0.5f;
     _sheet.AddChild(Ui.Column(10, Masthead(), Line(2f), Lead(), Line(1f), stories, Line(1f), Ui.Row(16, ads.Grow(), done)));
-    _stage = Ui.Stage(_sheet, Close);
-    AddChild(_stage);
-    _stage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    Furnish(_sheet);
   }
 
   private static Control Masthead() {
@@ -127,7 +115,7 @@ internal sealed partial class Gazette : Control {
   }
 
   public void Open() {
-    _stage.Visible = true;
+    Appear();
     _landing?.Kill();
     _landing = CreateTween();
     // Thrown on the table: it comes from close to the eyes, and lies there a little crooked.
@@ -144,14 +132,12 @@ internal sealed partial class Gazette : Control {
     _sheet.RotationDegrees = Mathf.Lerp(9f, TILT, t);
   }
 
-  public void Close() {
-    _landing?.Kill();
-    _stage.Visible = false;
-  }
+  protected override void OnVanished() => _landing?.Kill();
 
-  public override void _Input(InputEvent @event) {
-    if (!Shown || @event is not InputEventKey { Pressed: true, Echo: false } key) return;
+  /// <summary>Whoever holds it in their hands does nothing else.</summary>
+  protected override bool Takes(InputEventKey key) {
+    if (key.Echo) return false;
     if (key.Keycode is Key.Escape or Key.Enter or Key.KpEnter or Key.Space) Close();
-    GetViewport().SetInputAsHandled();
+    return true;
   }
 }

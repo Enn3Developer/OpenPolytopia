@@ -37,11 +37,10 @@ internal sealed partial class WorkbenchWindow {
 
   private BoxState StateOf(TribeType tribe) => Keys()?.Medals.Find(medal => medal.Medal == Editions.KeyOf(tribe)) is not { } key ? BoxState.Locked : IsUnused(key) ? BoxState.Ready : BoxState.Open;
 
-  private void ListenAboutKeys() {
-    _ears.On<MedalsPacket>(OnKeys);
+  public override void _ExitTree() {
+    base._ExitTree();
+    _ears.Dispose();
   }
-
-  public override void _ExitTree() => _ears.Dispose();
 
   private void OnKeys(MedalsPacket shelf) {
     _tabNews.Visible = HasNews(shelf);

@@ -13,8 +13,7 @@ internal sealed partial class ParcelSign : Button {
     (ThemeTypeVariation, FocusMode, MouseDefaultCursorShape, CustomMinimumSize) = ("IconButton", FocusModeEnum.None, CursorShape.PointingHand, new Vector2(SIDE, SIDE));
     foreach (var state in (string[])["normal", "hover", "pressed", "hover_pressed"]) AddThemeStyleboxOverride(state, new StyleBoxEmpty());
     var picture = Ui.Token("parcel", SIDE);
-    AddChild(picture);
-    picture.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    this.Cover(picture);
     SetAnchorsAndOffsetsPreset(LayoutPreset.BottomRight);
     (OffsetLeft, OffsetRight, OffsetTop, OffsetBottom) = (-SIDE + 10f, 10f, -SIDE + 10f, 10f);
     Pressed += () => {

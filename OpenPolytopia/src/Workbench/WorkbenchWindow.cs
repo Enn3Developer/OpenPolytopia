@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Common;
+using Common.Network.Packets;
 using Godot;
 
 /// <summary>
@@ -11,7 +12,7 @@ using Godot;
 /// In another one there is everything for their table, and in the last one the boxes that they have to earn. There is nothing to confirm: whatever is taken out of a drawer is where it belongs
 /// right away, and everybody else sees the pieces, too.
 /// </summary>
-internal sealed partial class WorkbenchWindow : Control {
+internal sealed partial class WorkbenchWindow : Dialog {
   private const float DRAWER_WIDTH = 520f, DRAWER_HEIGHT = 392f;
   private const float POT = 74f, SMALL = 64f, SYMBOL = 58f, DOT = 30f, CUP = 66f, PET = 50f;
   private const int TAB_FONT = 18, PAINTS_IN_A_ROW = 5, DOTS_IN_A_ROW = 10, SYMBOLS_IN_A_ROW = 8;
@@ -23,7 +24,7 @@ internal sealed partial class WorkbenchWindow : Control {
   private readonly List<(Button Button, Func<bool> IsTaken)> _things = [];
   private readonly List<(TextureRect Picture, Func<Texture2D> Take)> _pictures = [];
 
-  private Control _stage = null!, _drawer = null!;
+  private Control _drawer = null!;
   private MarginContainer _table = null!;
   private Label _name = null!, _title = null!;
   private SetStage? _set;
@@ -32,16 +33,16 @@ internal sealed partial class WorkbenchWindow : Control {
   private TribeType _tribe;
   private Control _tabNews = null!;
 
-  public bool Shown => _stage.Visible;
   /// <summary>What is on the door: a pot of the paint that they have at the moment.</summary>
   public static Texture2D Sign => PortraitStudio.Model("table/paint_pot", MySet.Color, 45f, -34f);
   public const string INVITATION = "Paint your set";
   /// <summary>Whether there is a match going on: its pieces have been painted already.</summary>
   public bool IsLate { get; set; }
-  /// <summary>Raised when it goes away.</summary>
-  public event Action? Closed;
 
-  public WorkbenchWindow() => MouseFilter = MouseFilterEnum.Ignore;
+  public WorkbenchWindow() => Closed += () => {
+    Ui.Clear(_table);
+    (_set, _corner, _box, _isOpening) = (null, null, null, false);
+  };
 
   public override void _Ready() {
     _table = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(430f, 424f) };
@@ -53,42 +54,23 @@ internal sealed partial class WorkbenchWindow : Control {
     _drawer = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(DRAWER_WIDTH, DRAWER_HEIGHT) };
     var die = new RollingDie(() => { }, "Surprise me");
     die.Landed += TakeAnything;
-    var done = Ui.Button("Done", "PrimaryButton", Close);
-    done.CustomMinimumSize = new Vector2(150f, 46f);
-    _stage = Ui.Stage(Ui.Panel("Modal", Ui.Column(16,
-      Ui.NamePlate(_title, 56f, centered: true, room: 6f),
+    Furnish(_title, 16,
       Ui.Row(22,
         Ui.Column(6, _table, Ui.Row(10, die, Ui.Text("Or let the die decide", "Caption")).Centered()),
         Ui.Column(10, Ui.Row(2, [.. _tabs.Values]), Ui.Panel("Inset", Ui.Column(6, _drawer, _name)))),
-      done.Centered())), Close);
-    AddChild(_stage);
-    _stage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-    ListenAboutKeys();
-  }
-
-  public override void _Input(InputEvent @event) {
-    if (!Shown || @event is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape }) return;
-    Close();
-    GetViewport().SetInputAsHandled();
+      Done(46f).Centered());
+    _ears.On<MedalsPacket>(OnKeys);
   }
 
   /// <param name="tribe">Whose pieces are on the table.</param>
   public void Open(TribeType tribe) {
     _tribe = tribe;
-    _stage.Visible = true;
+    Appear();
     _tabNews.Visible = HasNews(Keys());
     PickFirst();
     // Something is knocking, or there may be something that this computer hasn't heard about yet.
     Session.Current.Chronicle.RequestMedals();
     OpenDrawer(_tabNews.Visible ? Drawer.Boxes : _open);
-  }
-
-  public void Close() {
-    if (!Shown) return;
-    _stage.Visible = false;
-    Ui.Clear(_table);
-    (_set, _corner, _box, _isOpening) = (null, null, null, false);
-    Closed?.Invoke();
   }
 
   private static string TitleOf(Drawer drawer) => drawer switch {
@@ -147,8 +129,8 @@ internal sealed partial class WorkbenchWindow : Control {
   }
 
   private static GridContainer Shelf(int columns, int gap) {
-    var shelf = new GridContainer { Columns = columns, MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ShrinkCenter, SizeFlagsVertical = SizeFlags.ShrinkCenter };
-    foreach (var side in (string[])["h_separation", "v_separation"]) shelf.AddThemeConstantOverride(side, gap);
+    var shelf = Ui.Grid(columns, gap, gap).Centered();
+    shelf.SizeFlagsVertical = SizeFlags.ShrinkCenter;
     return shelf;
   }
 

@@ -10,7 +10,7 @@ using Godot;
 /// Window with the heads of all the tribes. The pointer on a head tells what is special about that tribe, a click is
 /// enough to play it. Who can't make up their mind throws the die.
 /// </summary>
-internal sealed partial class TribePicker : Control {
+internal sealed partial class TribePicker : Dialog {
   private const int COLUMNS = 4;
   private const float HEAD = 78f;
   private const float DETAILS_WIDTH = 412f;
@@ -26,7 +26,6 @@ internal sealed partial class TribePicker : Control {
   private readonly TribeManager _tribes = new();
   private readonly TroopManager _troops = new(1);
 
-  private Control _stage = null!;
   private GridContainer _grid = null!;
   private Medallion _portrait = null!;
   private Label _title = null!, _name = null!, _story = null!, _start = null!, _armyTitle = null!;
@@ -41,24 +40,17 @@ internal sealed partial class TribePicker : Control {
   /// <summary>Raised when the player has made up their mind.</summary>
   public event Action<TribeType>? Picked;
 
-  public TribePicker() => MouseFilter = MouseFilterEnum.Ignore;
-
-  public bool Shown => _stage.Visible;
-
   public override void _Ready() {
     if (EmbeddedResources.LoadTribes() is { } tribes) _tribes.RegisterTribes(tribes);
     if (EmbeddedResources.LoadTroops() is { } troops) _troops.RegisterTroops(troops);
 
-    _grid = new GridContainer { Columns = COLUMNS, MouseFilter = MouseFilterEnum.Ignore };
-    foreach (var side in (string[])["h_separation", "v_separation"]) _grid.AddThemeConstantOverride(side, 8);
-
+    _grid = Ui.Grid(COLUMNS, 8, 8);
     _portrait = new Medallion(118f, UiTheme.PaperShade);
     _name = Ui.Text("", "Title");
     _start = Ui.Paragraph("", "Caption");
     _story = Ui.Paragraph("");
     _armyTitle = Ui.Text("Units of its own", "Strong");
-    _army = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore };
-    foreach (var side in (string[])["h_separation", "v_separation"]) _army.AddThemeConstantOverride(side, 4);
+    _army = Ui.Flow(4, 4);
     _land = Ui.Row(12);
     var details = Ui.Column(10,
       Ui.Row(16, Ui.Overhang(_portrait, new Vector2(112f, 104f), new Vector2(-4f, -6f)), Ui.Column(0, _name, _start).Grow()),
@@ -67,17 +59,8 @@ internal sealed partial class TribePicker : Control {
 
     _die = new RollingDie(() => _fate?.Kill(), "Throw it");
     _die.Landed += Decide;
-    _stage = Ui.Stage(Ui.Panel("Modal", Ui.Column(18,
-      Ui.NamePlate(_title = Ui.Text(""), 56f, centered: true, room: 6f),
-      Ui.Row(24, Ui.Column(14, _grid, Ui.Row(12, _die, Ui.Text("Or let the die decide", "Caption")).Centered()), Ui.Panel("Inset", details)))), Close);
-    AddChild(_stage);
-    _stage.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-  }
-
-  public override void _Input(InputEvent @event) {
-    if (!Shown || @event is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.Escape }) return;
-    Close();
-    GetViewport().SetInputAsHandled();
+    Furnish(_title = Ui.Text(""), 18,
+      Ui.Row(24, Ui.Column(14, _grid, Ui.Row(12, _die, Ui.Text("Or let the die decide", "Caption")).Centered()), Ui.Panel("Inset", details)));
   }
 
   /// <param name="tribes">What there is to choose from.</param>
@@ -94,13 +77,10 @@ internal sealed partial class TribePicker : Control {
     _heads.Clear();
     foreach (var tribe in tribes) _grid.AddChild(_heads[tribe] = Head(tribe, takenBy(tribe), wins?.Invoke(tribe) ?? 0));
     Describe(current);
-    _stage.Visible = true;
+    Appear();
   }
 
-  public void Close() {
-    _fate?.Kill();
-    _stage.Visible = false;
-  }
+  protected override void OnVanished() => _fate?.Kill();
 
   /// <summary>Any tribe but the one the player had: that would be a waste of a throw.</summary>
   private void Decide() {
@@ -133,10 +113,8 @@ internal sealed partial class TribePicker : Control {
     var medallion = new Medallion(HEAD, disc, PortraitStudio.Head(new Edition(tribe, _kit), _color)).Centered();
     var content = Ui.Column(1, medallion, Ui.Text(TechCatalog.TribeName(tribe), "CardName", align: HorizontalAlignment.Center));
     if (owner != null) content.Modulate = new Color(1f, 1f, 1f, 0.5f);
-    card.AddChild(content);
-    content.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     // The name stands on the line that is printed around the card, not across it.
-    content.OffsetTop = 7f;
+    card.Cover(content).OffsetTop = 7f;
     if (wins > 0) {
       // One of the pins that somebody gets for winning.
       var pin = Ui.Picture(PortraitStudio.Model("medals/pin", Colors.White, 45f, -8f), PIN, PIN);

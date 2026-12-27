@@ -39,8 +39,7 @@ public sealed partial class BoxLid : Control {
       plank.AddThemeStyleboxOverride("panel", new CarvedBox { Face = wood, Light = wood.Lightened(0.13f), Side = wood.Darkened(0.55f), Grain = wood.Darkened(0.24f), Cut = 5f, Bevel = 2f, Depth = 5f });
       planks.AddChild(plank);
     }
-    _wood.AddChild(planks);
-    planks.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    _wood.Cover(planks);
     // The ends of the planks are out of sight.
     (planks.OffsetLeft, planks.OffsetRight, planks.OffsetBottom) = (-12f, 12f, 8f);
 
@@ -52,11 +51,9 @@ public sealed partial class BoxLid : Control {
     label.CustomMinimumSize = new Vector2(520f, 0f);
     var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
     center.AddChild(label);
-    _wood.AddChild(center);
-    center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    _wood.Cover(center);
     center.OffsetTop = 70f;
-    AddChild(_wood);
-    _wood.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    this.Cover(_wood);
   }
 
   /// <summary>Asks for a player, who takes the lid away when nobody else is looking.</summary>

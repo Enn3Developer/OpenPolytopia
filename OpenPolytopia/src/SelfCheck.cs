@@ -57,7 +57,7 @@ public partial class SelfCheck : Node {
     await Until("A bot sits down", () => _session.Lobbies.Any(lobby => lobby.Id == table && lobby.PlayersCount == 2));
     _session.StartLobby(table);
     await Until("A match starts", () => _session.Match.Id == table);
-    GetTree().ChangeSceneToFile("res://src/Screens/MatchScreen.tscn");
+    this.GoTo(Scenes.MATCH);
     await Until("It's on the board", () => GetTree().CurrentScene is MatchScreen && !PortraitStudio.Busy);
     if (StartOptions.Has(COPY)) await CopyAsync();
 

@@ -28,8 +28,7 @@ public partial class StartScreen {
     var content = Ui.Margin(14, 0, 14, 6, Ui.Row(12, Ui.Token(token, 46f), words));
     var card = Ui.Button("", "CardButton", chosen).Grow();
     card.CustomMinimumSize = new Vector2(0f, ROW_HEIGHT);
-    card.AddChild(content);
-    content.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    card.Cover(content);
     return card;
   }
 

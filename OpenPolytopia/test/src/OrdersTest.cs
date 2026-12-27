@@ -119,7 +119,7 @@ public class OrdersTest(Node testScene) : TestClass(testScene) {
       await fresh.LoginAsync(TestScene, server.Address);
       await server.SendAsync(ClicksTest.Match(account: 1));
       await Until(() => fresh.Session.Match.State != null, "The match is there");
-      var game = GD.Load<PackedScene>("res://src/Screens/MatchScreen.tscn").Instantiate<MatchScreen>();
+      var game = GD.Load<PackedScene>(Scenes.MATCH).Instantiate<MatchScreen>();
       host.AddChild(game);
       var seat = new Seat(game, server);
       await Until(() => seat.Says == ("End Turn", false), "It's her turn");

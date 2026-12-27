@@ -89,7 +89,7 @@ public class CallsTest(Node testScene) : TestClass(testScene) {
     network.StartLobby(hers);
     await Until(() => network.Match.Id == hers, "Her match starts");
     var name = network.Lobbies.First(l => l.Id == theirs).Name;
-    var game = GD.Load<PackedScene>("res://src/Screens/MatchScreen.tscn").Instantiate<MatchScreen>();
+    var game = GD.Load<PackedScene>(Scenes.MATCH).Instantiate<MatchScreen>();
     host.AddChild(game);
     var calls = 0;
     Session.Current.News.On<YourTurnPacket>(_ => calls++);

@@ -130,7 +130,7 @@ internal sealed partial class EndingWindow : Control {
     var streak = today.Streak > 1 ? $", {today.Streak} days in a row" : "";
     Subtitle.Fit(isAlone ? $"That was today's match{streak}. There is another one tomorrow."
       : today.HowMany == 1 ? $"You're the first one to finish today's match{streak}."
-      : $"{LobbyScreen.Ordinal(today.MyPlace)} of {today.HowMany} in today's match{streak}.", INNER_WIDTH, WORDS);
+      : $"{Phrases.Ordinal(today.MyPlace)} of {today.HowMany} in today's match{streak}.", INNER_WIDTH, WORDS);
   }
 
   /// <summary>What there is to show around once the match of the day is over.</summary>
@@ -275,7 +275,7 @@ internal sealed partial class EndingWindow : Control {
   internal List<HungMedal> NewMedals(EndingPacket ending, ClientGameState state) {
     string NameOf(MedalEntry entry) => People.NameOf(state.Players.FirstOrDefault(player => player.AccountId == entry.AccountId));
     var medals = ending.Medals.GroupBy(entry => entry.Medal).OrderBy(same => same.Key)
-      .Select(same => new HungMedal(MedalCatalog.Of(same.Key), IsShared ? LobbyScreen.List([.. same.Select(NameOf)]) : "")).ToList();
+      .Select(same => new HungMedal(MedalCatalog.Of(same.Key), IsShared ? Phrases.List([.. same.Select(NameOf)]) : "")).ToList();
     var left = medals.Count - (2 * MedalColumn.MOST);
     if (left <= 0) return medals;
     medals.RemoveRange(0, left);

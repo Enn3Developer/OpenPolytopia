@@ -106,6 +106,41 @@ internal static class Ui {
     return box;
   }
 
+  /// <summary>Rows of the same number of things each.</summary>
+  /// <param name="columns">How many.</param>
+  /// <param name="across">Room between one and the next.</param>
+  /// <param name="down">Room between two rows.</param>
+  /// <param name="children">What is in there from the beginning.</param>
+  public static GridContainer Grid(int columns, int across, int down, params Control[] children) => Spread(new GridContainer { Columns = columns }, across, down, children);
+
+  /// <summary>As many things in a row as there is room for.</summary>
+  public static HFlowContainer Flow(int across, int down, params Control[] children) => Spread(new HFlowContainer(), across, down, children);
+
+  private static T Spread<T>(T shelf, int across, int down, Control[] children) where T : Container {
+    shelf.MouseFilter = Control.MouseFilterEnum.Ignore;
+    shelf.AddThemeConstantOverride("h_separation", across);
+    shelf.AddThemeConstantOverride("v_separation", down);
+    foreach (var child in children) shelf.AddChild(child);
+    return shelf;
+  }
+
+  /// <summary>Several things that take each other's place.</summary>
+  public static MarginContainer InOnePlace(params Control[] views) {
+    var place = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+    foreach (var view in views) place.AddChild(view);
+    return place;
+  }
+
+  /// <summary>Puts something over everything that is there already.</summary>
+  public static T Cover<T>(this Node wall, T layer) where T : Control {
+    wall.AddChild(layer);
+    layer.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+    return layer;
+  }
+
+  /// <summary>Room for nothing.</summary>
+  public static Control Spacer(float width = 0f) => new() { CustomMinimumSize = new Vector2(width, 0f), MouseFilter = Control.MouseFilterEnum.Ignore };
+
   public static MarginContainer Margin(int left, int top, int right, int bottom, Control content) {
     var margin = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
     margin.AddThemeConstantOverride("margin_left", left);
@@ -223,17 +258,19 @@ internal static class Ui {
         if (input is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } && Time.GetTicksMsec() - since > UNSEEN * 1000f) dismissed();
       };
     }
-    foreach (var layer in (Control[])[curtain, center]) {
-      stage.AddChild(layer);
-      layer.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-    }
-    center.OffsetTop = top;
+    stage.Cover(curtain);
+    stage.Cover(center).OffsetTop = top;
     return stage;
   }
 
   /// <summary>Sheet with its name nailed on the top edge.</summary>
-  public static PanelContainer Sheet(string title, Control content) =>
-    Panel("", Column(8, NamePlate(Text(title), 38f, room: 6f), content.Tall()));
+  public static PanelContainer Sheet(string title, Control content) => new PanelContainer().Lay(title, content);
+
+  /// <summary>Makes a sheet like that out of a panel.</summary>
+  public static T Lay<T>(this T panel, string title, Control content) where T : PanelContainer {
+    panel.AddChild(Column(8, NamePlate(Text(title), 38f, room: 6f), content.Tall()));
+    return panel;
+  }
 
   /// <summary>Little tag in a tint of the given color.</summary>
   public static PanelContainer Pill(string text, Color tone, string? tooltip = null) {
@@ -322,6 +359,34 @@ internal static class Ui {
       toggled(on);
     };
     return button;
+  }
+
+  /// <summary>A box to tick. Whoever only wants to show how things are uses <c>SetPressedNoSignal</c>.</summary>
+  public static CheckBox Check(string text, Action<bool> toggled, string tooltip = "") {
+    var box = new CheckBox { Text = text, TooltipText = tooltip, FocusMode = Control.FocusModeEnum.None, MouseDefaultCursorShape = Control.CursorShape.PointingHand };
+    box.Toggled += on => toggled(on);
+    return box;
+  }
+
+  /// <summary>A button with a list of things below it, one of which counts.</summary>
+  /// <param name="options">What is on the list, and the number of each.</param>
+  /// <param name="chosen">Called with the number of what somebody takes.</param>
+  /// <param name="width">The least room that it takes.</param>
+  public static OptionButton Choice(IEnumerable<(string Name, int Id)> options, Action<int> chosen, float width = 0f) {
+    var button = new OptionButton { FocusMode = Control.FocusModeEnum.None, MouseDefaultCursorShape = Control.CursorShape.PointingHand, CustomMinimumSize = new Vector2(width, 0f) };
+    foreach (var (name, id) in options) button.AddItem(name, id);
+    button.Select(0);
+    button.ItemSelected += item => {
+      SoundManager.Instance?.PlayClick();
+      chosen(button.GetItemId((int)item));
+    };
+    return button;
+  }
+
+  /// <summary>Shows one of the things on the list, if it's there.</summary>
+  public static void Choose(this OptionButton button, int id) {
+    var index = button.GetItemIndex(id);
+    if (index >= 0) button.Select(index);
   }
 
   public static Button IconButton(string icon, Action pressed, string tooltip) {

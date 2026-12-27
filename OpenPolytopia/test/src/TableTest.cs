@@ -93,7 +93,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
       bench.Close();
     }
     PaintAndGo(WorkbenchWindow.INVITATION);
-    var side = (Control)typeof(LobbyScreen).GetField("_side", ANY)!.GetValue(lobby)!;
+    var side = lobby.Side;
     side.GetCombinedMinimumSize().X.ShouldBe(side.CustomMinimumSize.X, "Everything about the player fits into its column");
     await Sit(lobby, server, Table(Person(ME), Person(DARIO), Bot()));
     side.IsVisibleInTree().ShouldBeFalse();
@@ -131,7 +131,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     Press(lobby, "Take this seat away");
     (await Expect<ChangeLobbyPacket>(server)).MaxPlayers.ShouldBe(5u);
     for (var i = 0; i < 3; i++) await server.SendAsync(new HostActionResponsePacket { LobbyId = TABLE });
-    await Until(() => (int)typeof(LobbyScreen).GetField("_unanswered", ANY)!.GetValue(lobby)! == 0, "Everything has been answered");
+    await Until(() => lobby.IsSettled, "Everything has been answered");
     Press(lobby, "Take this seat away");
     (await Expect<ChangeLobbyPacket>(server)).MaxPlayers.ShouldBe(3u, "The table still has four of them");
     Choose(lobby, "Crazy");
@@ -318,7 +318,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     await server.SendAsync(new GameStartedPacket { LobbyId = TABLE, Players = [new LobbyPlayerData { PlayerId = DARIO }] });
     await Until(() => Session.Current.LastTable is { Id: TABLE, MapType: 3 }, "It has to be remembered before it goes away");
     server.Take<CreateLobbyPacket>();
-    typeof(LobbyScreen).GetMethod("SetTable", ANY)!.Invoke(lobby, [Session.Current.LastTable]);
+    lobby.SetTable(Session.Current.LastTable);
     var again = await Expect<CreateLobbyPacket>(server);
     (again.MaxPlayers, again.MapType, again.WorldSize, again.FogEnabled).ShouldBe((3u, 3u, 18u, false));
     server.Take<AddBotPacket>().ShouldBeNull("There is no table to sit at yet");
@@ -373,19 +373,19 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     await Until(() => Says(lobby, "Cloak and Stagger"), "It has a name");
     (Says(lobby, "As the Bardur, on Pangea 16×16, 20 turns"), Says(lobby, "Against Old Stump and Tim Burr"), Buttons(lobby, "Copy result").Any()).ShouldBe((true, true, false));
     // Whatever tomorrow brings, there is room for all of it.
-    var rules = (Label)typeof(LobbyScreen).GetField("_dailyRules", ANY)!.GetValue(lobby)!;
+    var rules = lobby.Daily.Rules;
     await Until(() => rules.Size.X > 100f, "It has its place");
     foreach (var tribe in Enum.GetValues<TribeType>()) {
       foreach (var map in Enum.GetValues<MapType>()) {
         var other = Today();
         (other.Tribe, other.MapType) = ((uint)tribe, (uint)map);
-        typeof(LobbyScreen).GetMethod("OnDaily", ANY)!.Invoke(lobby, [other]);
-        rules.Text.ShouldContain(LobbyScreen.MapTypeName((uint)map));
+        lobby.Daily.Show(other);
+        rules.Text.ShouldContain(TableWords.MapName((uint)map));
         rules.GetThemeFont("font").GetStringSize(rules.Text, fontSize: rules.GetThemeFontSize("font_size")).X.ShouldBeLessThanOrEqualTo(rules.Size.X, rules.Text);
         rules.GetThemeFontSize("font_size").ShouldBeGreaterThanOrEqualTo(12, rules.Text);
       }
     }
-    typeof(LobbyScreen).GetMethod("OnDaily", ANY)!.Invoke(lobby, [Today()]);
+    lobby.Daily.Show(Today());
     Buttons(lobby, "Play").Single(button => !button.ToggleMode).EmitSignal(BaseButton.SignalName.Pressed);
     await Expect<PlayDailyPacket>(server);
     await server.SendAsync(new DailyReadyPacket { GameId = 12 });
@@ -395,7 +395,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     await Until(() => Says(lobby, "You're 2nd of 8 with 4,210 points, 2 days in a row. Another one in 2 hours"), "And this is how it went");
     Buttons(lobby, "Play").ShouldAllBe(button => button.ToggleMode, "Once is enough");
     Buttons(lobby, "Copy result").Count().ShouldBe(1);
-    LobbyScreen.DailyResult(Today(place: 2), alone: false).ShouldBe("OpenPolytopia, 24 December: Cloak and Stagger\nAs the Bardur, 4,210 points, 2nd of 8, 2 days in a row");
+    DailySheet.Describe(Today(place: 2), isAlone: false).ShouldBe("OpenPolytopia, 24 December: Cloak and Stagger\nAs the Bardur, 4,210 points, 2nd of 8, 2 days in a row");
 
     // Whoever wants to show it around gets a picture, with the whole story on it.
     var (copy, copied) = (Postcard.Copy, 0);
@@ -445,17 +445,17 @@ public class TableTest(Node testScene) : TestClass(testScene) {
   [Test, Timeout(40_000)]
   public async Task TestTheHostDealsTheHouseRules() => await WithLobby(async (lobby, server) => {
     await Sit(lobby, server, Table(Person(ME), Person(DARIO, ready: true)));
-    Press(lobby, LobbyScreen.BY_THE_BOOK);
-    Says(lobby, LobbyScreen.HOUSE_NOTE).ShouldBeTrue();
-    Button Card(HouseRules rule) => All<Button>(lobby).Single(card => All<Label>(card).Any(label => label.Text == LobbyScreen.HOUSE_RULES.Single(one => one.Rule == rule).Name));
-    foreach (var rule in LobbyScreen.HOUSE_RULES) {
+    Press(lobby, HouseCards.BY_THE_BOOK);
+    Says(lobby, HouseCards.NOTE).ShouldBeTrue();
+    Button Card(HouseRules rule) => All<Button>(lobby).Single(card => All<Label>(card).Any(label => label.Text == HouseCards.All.Single(one => one.Rule == rule).Name));
+    foreach (var rule in HouseCards.All) {
       Card(rule.Rule).IsVisibleInTree().ShouldBeTrue(rule.Name);
       House.Has(House.ALL, rule.Rule).ShouldBeTrue();
     }
-    LobbyScreen.HOUSE_RULES.Select(rule => rule.Rule).Aggregate((a, b) => a | b).ShouldBe(House.ALL, "Every rule has a card");
+    HouseCards.All.Select(rule => rule.Rule).Aggregate((a, b) => a | b).ShouldBe(House.ALL, "Every rule has a card");
     // Whatever is written on a card stays on it.
     bool Fits(HouseRules rule) => Card(rule).GetGlobalRect() is var card && All<Label>(Card(rule)).All(label => card.Grow(-12f).Encloses(label.GetGlobalRect()) && label.GetVisibleLineCount() == label.GetLineCount());
-    await Until(() => LobbyScreen.HOUSE_RULES.All(rule => Fits(rule.Rule)), "The words have to fit on their card");
+    await Until(() => HouseCards.All.All(rule => Fits(rule.Rule)), "The words have to fit on their card");
     Card(HouseRules.SpecialDelivery).EmitSignal(BaseButton.SignalName.Pressed);
     (await Expect<ChangeLobbyPacket>(server)).House.ShouldBe((uint)HouseRules.SpecialDelivery);
     Card(HouseRules.Fireworks).EmitSignal(BaseButton.SignalName.Pressed);
@@ -489,9 +489,9 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     await Until(() => Buttons(lobby, "3 house rules").Any(), "Somebody has said no to that");
 
     // Escape closes what lies on top, and not the table below it.
-    Says(lobby, LobbyScreen.HOUSE_NOTE).ShouldBeTrue();
+    Says(lobby, HouseCards.NOTE).ShouldBeTrue();
     foreach (var pressed in (bool[])[true, false]) TestScene.GetViewport().PushInput(new InputEventKey { Keycode = Key.Escape, Pressed = pressed }, true);
-    Says(lobby, LobbyScreen.HOUSE_NOTE).ShouldBeFalse();
+    Says(lobby, HouseCards.NOTE).ShouldBeFalse();
     Buttons(lobby, "3 house rules").Any().ShouldBeTrue("The table is still there");
   });
 

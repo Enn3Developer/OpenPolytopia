@@ -12,8 +12,7 @@ public partial class MatchScreen {
     var layer = new CanvasLayer { Name = "PostcardLayer", Layer = 15 };
     AddChild(layer);
     _postcard = new Postcard();
-    layer.AddChild(_postcard);
-    _postcard.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+    layer.Cover(_postcard);
   }
 
   /// <summary>How the match of the day went, for those who weren't there.</summary>

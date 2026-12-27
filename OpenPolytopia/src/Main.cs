@@ -36,5 +36,5 @@ public partial class Main : Node2D {
   }
 #endif
 
-  private void RunScene() => GetTree().ChangeSceneToFile("res://src/Screens/StartScreen.tscn");
+  private void RunScene() => this.GoTo(Scenes.START);
 }

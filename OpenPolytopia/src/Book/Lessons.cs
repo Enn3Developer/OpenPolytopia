@@ -119,7 +119,7 @@ internal static class Lessons {
       new Section("While you are away", new Words("The match goes on without you. It waits for you in the lobby, under Your games.")));
 
     yield return Lesson(HOUSE, "House rules", "Every family plays it a little differently. The host deals these cards, and everybody sees them before they say that they are ready.", "house rules custom cards option variant coins ruins peace crown",
-      new Section("The cards", [.. LobbyScreen.HOUSE_RULES.Select(card => new Fact(card.Name, char.ToLowerInvariant(card.Meaning[0]) + card.Meaning[1..]))]),
+      new Section("The cards", [.. HouseCards.All.Select(card => new Fact(card.Name, char.ToLowerInvariant(card.Meaning[0]) + card.Meaning[1..]))]),
       new Section("What they are worth", new Words("A good time. Medals and rankings are only for matches by the book.")));
 
     yield return Lesson(SET, "Make it yours", "Nobody should have to play with somebody else's pieces. Press Paint your set, in the lobby or in the menu of a match, and roll up your sleeves.", "paint color crest symbol stand cheer dance name city custom personal box key lock riddle special edition secret",

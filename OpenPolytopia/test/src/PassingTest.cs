@@ -39,7 +39,7 @@ public class PassingTest(Node testScene) : TestClass(testScene) {
       await Until(() => network.Lobbies.Any(l => l.Id == table && l.PlayersCount == 3), "And a bot");
       network.StartLobby(table);
       await Until(() => network.Match.Id == table, "The match has to start");
-      var game = GD.Load<PackedScene>("res://src/Screens/MatchScreen.tscn").Instantiate<MatchScreen>();
+      var game = GD.Load<PackedScene>(Scenes.MATCH).Instantiate<MatchScreen>();
       host.AddChild(game);
       var lid = Of<BoxLid>(game, "_lid");
       lid.IsDown.ShouldBeTrue("It opens with the lid on");

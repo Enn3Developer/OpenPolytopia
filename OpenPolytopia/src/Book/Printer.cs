@@ -108,9 +108,7 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
   }
 
   private static GridContainer Table(List<Fact> facts) {
-    var table = new GridContainer { Columns = 2, MouseFilter = Control.MouseFilterEnum.Ignore };
-    table.AddThemeConstantOverride("h_separation", 12);
-    table.AddThemeConstantOverride("v_separation", 0);
+    var table = Ui.Grid(2, 12, 0);
     foreach (var fact in facts) {
       var name = Ui.Text(fact.Name, "Strong");
       name.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
@@ -137,13 +135,8 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
     return Ui.Column(-3, value, Ui.Text(measure.Name, "Caption", align: HorizontalAlignment.Center)).Grow();
   })]);
 
-  private static HFlowContainer KeyCaps((KeyCap Key, string Meaning)[] keys) {
-    var row = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-    row.AddThemeConstantOverride("h_separation", 20);
-    row.AddThemeConstantOverride("v_separation", 6);
-    foreach (var (key, meaning) in keys) row.AddChild(Ui.Row(8, Ui.Pill(key.ToString(), UiTheme.Walnut), Ui.Text(meaning)));
-    return row;
-  }
+  private static HFlowContainer KeyCaps((KeyCap Key, string Meaning)[] keys) =>
+    Ui.Flow(20, 6, [.. keys.Select(line => Ui.Row(8, Ui.Pill(line.Key.ToString(), UiTheme.Walnut), Ui.Text(line.Meaning)))]);
 
   // Links ----------------------------------------------------------------------------------------------------------------------
 
@@ -155,8 +148,7 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
 
   /// <summary>Two in a row, each with a picture, a name and a few words.</summary>
   private GridContainer Chips(IReadOnlyList<Link> links) {
-    var grid = new GridContainer { Columns = 2, MouseFilter = Control.MouseFilterEnum.Ignore };
-    foreach (var side in (string[])["h_separation", "v_separation"]) grid.AddThemeConstantOverride(side, 8);
+    var grid = Ui.Grid(2, 8, 8);
     foreach (var link in links) {
       var name = Ui.Paragraph(book[link.Id]?.Name ?? link.Id, "CardName");
       name.AddThemeConstantOverride("line_spacing", -5);
@@ -168,8 +160,7 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
       var content = Ui.Margin(6, 0, 6, 0, Ui.Row(8, picture, words));
       var chip = Clickable(link.Id, _chip);
       chip.CustomMinimumSize = new Vector2((BookPage.Room.X - 8f) / 2f, CHIP_HEIGHT);
-      chip.AddChild(content);
-      content.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+      chip.Cover(content);
       grid.AddChild(chip);
     }
     return grid;
@@ -194,17 +185,11 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
     var content = Ui.Column(-2, Ui.Picture(_plates.Small(id, of), side, side).Centered(), name);
     var cell = Clickable(id, null);
     cell.CustomMinimumSize = size;
-    cell.AddChild(content);
-    content.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+    cell.Cover(content);
     return cell;
   }
 
-  private static GridContainer Grid(IEnumerable<Button> cells, int columns) {
-    var grid = new GridContainer { Columns = columns, MouseFilter = Control.MouseFilterEnum.Ignore };
-    foreach (var side in (string[])["h_separation", "v_separation"]) grid.AddThemeConstantOverride(side, 0);
-    foreach (var cell in cells) grid.AddChild(cell);
-    return grid;
-  }
+  private static GridContainer Grid(IEnumerable<Button> cells, int columns) => Ui.Grid(columns, 0, 0, [.. cells]);
 
   /// <summary>Who to look for on the first line, who to avoid on the second.</summary>
   private VBoxContainer Sides(Versus versus) {
@@ -240,8 +225,7 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
       var content = Ui.Margin(10, 0, 10, 0, Ui.Row(12, Ui.Token(chapter.TokenOf(), 52f), words));
       var row = Clickable(Spreads.IdOf(chapter), _chip);
       row.CustomMinimumSize = new Vector2(0f, 74f);
-      row.AddChild(content);
-      content.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+      row.Cover(content);
       list.AddChild(row);
     }
     return list;
@@ -273,8 +257,7 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
     var content = Ui.Margin(8, 0, 10, 0, Ui.Row(10, Ui.Picture(_plates.Small(root), 46f, 46f), Head(book[root]!.Name, paint)));
     var first = Clickable(root, _chip);
     first.CustomMinimumSize = new Vector2(0f, 50f);
-    first.AddChild(content);
-    content.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+    first.Cover(content);
     var next = Grid(steps.Select(id => ShortCell(id, BookPage.Room.X / BRANCHES)), BRANCHES);
     for (var i = 0; i < steps.Count; i += 2) {
       var arrow = Ui.Icon("chevron", 18f, UiTheme.InkFaint);
@@ -293,8 +276,7 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
     var content = Ui.Margin(8, 0, 10, 0, Ui.Row(10, number, Ui.Token(_plates.TokenOf(id), 38f), Ui.Text(book[id]!.Name, "Strong").Sized(19)));
     var row = Clickable(id, _chip);
     row.CustomMinimumSize = new Vector2(0f, LESSON);
-    row.AddChild(content);
-    content.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+    row.Cover(content);
     return row;
   })]);
 }

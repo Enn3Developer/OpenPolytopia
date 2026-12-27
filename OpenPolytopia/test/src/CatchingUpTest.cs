@@ -27,7 +27,7 @@ public class CatchingUpTest(Node testScene) : TestClass(testScene) {
   private static object? Untold(MatchScreen game) => typeof(MatchScreen).GetField("_untold", ANY)!.GetValue(game);
 
   private MatchScreen Open(Node host) {
-    var game = GD.Load<PackedScene>("res://src/Screens/MatchScreen.tscn").Instantiate<MatchScreen>();
+    var game = GD.Load<PackedScene>(Scenes.MATCH).Instantiate<MatchScreen>();
     host.AddChild(game);
     Untold(game).ShouldNotBeNull("There is something to see");
     return game;

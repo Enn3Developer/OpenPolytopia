@@ -382,8 +382,7 @@ public partial class ReplayOverlay : Control {
     MouseFilter = MouseFilterEnum.Ignore;
 
     _emptyLabel = Ui.Text("This match was not recorded", "OnWood", align: HorizontalAlignment.Center);
-    AddChild(_emptyLabel);
-    _emptyLabel.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    this.Cover(_emptyLabel);
 
     _race = new ReplayRace();
     AddChild(_race);

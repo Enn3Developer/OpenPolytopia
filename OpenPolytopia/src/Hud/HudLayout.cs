@@ -32,11 +32,4 @@ internal static class HudLayout {
     center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopWide);
     (center.OffsetTop, center.OffsetBottom) = (top, top + height);
   }
-
-  /// <summary>Puts something over everything that is there already.</summary>
-  public static T Cover<T>(this Node wall, T layer) where T : Control {
-    wall.AddChild(layer);
-    layer.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-    return layer;
-  }
 }
