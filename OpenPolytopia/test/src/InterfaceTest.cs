@@ -572,8 +572,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
   /// <summary>A field with the capitals of two players, each with a warrior in it.</summary>
   private static GameStatePacket BuildPacket(Action<GamePlayerData>? change = null) {
     var grid = new Grid(SIZE);
-    var troops = new TroopManager(SIZE);
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
+    var troops = new TroopManager(SIZE, GameData.Current.Troops);
     for (var i = 0u; i < SIZE * SIZE; i++) grid[i] = new Tile(TileKind.Field) { Biome = TribeType.Imperius };
     foreach (var (at, player) in ((Vector2I, int)[])[(_capital, 1), (_enemy, 2)]) {
       for (var y = -1; y <= 1; y++) {

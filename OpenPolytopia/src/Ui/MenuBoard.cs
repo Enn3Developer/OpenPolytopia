@@ -23,14 +23,11 @@ internal static class MenuBoard {
     var random = new Random();
     var grid = new Grid(SIZE);
     var cities = new CityManager(grid);
-    var troops = new TroopManager(SIZE);
-    var tribes = new TribeManager();
-    if (EmbeddedResources.LoadTroops() is { } troopsData) troops.RegisterTroops(troopsData);
-    if (EmbeddedResources.LoadTribes() is { } tribesData) tribes.RegisterTribes(tribesData);
+    var troops = new TroopManager(SIZE, GameData.Current.Troops);
     var drawn = Enum.GetValues<TribeType>();
     random.Shuffle(drawn);
     var players = drawn.Take(PLAYERS).Select((tribe, i) => new Player(tribe, i + 1)).ToArray();
-    await new TerrainGeneration(grid, cities, tribes, players) { MapType = MapType.Lakes }.GenerateMapAsync();
+    await new TerrainGeneration(grid, cities, GameData.Current.Tribes, players) { MapType = MapType.Lakes }.GenerateMapAsync();
 
     Settle(grid, cities, random);
     Build(grid, random);

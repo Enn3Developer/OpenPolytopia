@@ -23,7 +23,7 @@ internal sealed partial class Almanac {
 
   private readonly Dictionary<string, RuleEntry> _entries = [];
   private readonly Dictionary<TribeType, TechTreeDefinition> _trees = [];
-  private readonly TribeManager _tribes = new();
+  private readonly TribeCatalog _tribes = GameData.Current.Tribes;
   /// <summary>In the order of the window where they are chosen.</summary>
   private readonly TribeType[] _tribeTypes;
   /// <summary>A match with nobody in it, for the rules that ask for one.</summary>
@@ -33,15 +33,14 @@ internal sealed partial class Almanac {
   public static Almanac Shared => _shared ??= new Almanac();
 
   public TroopManager Troops => _table.Troops;
-  public BuildingManager Buildings => _table.Buildings;
+  public BuildingCatalog Buildings => _table.Buildings;
   /// <summary>In the order of the book.</summary>
   public IReadOnlyList<RuleEntry> Entries { get; }
 
   public RuleEntry? this[string id] => _entries.GetValueOrDefault(id);
 
   public Almanac() {
-    if (EmbeddedResources.LoadTribes() is { } tribes) _tribes.RegisterTribes(tribes);
-    _tribeTypes = [.. _tribes.Tribes.Keys];
+    _tribeTypes = [.. _tribes.Types];
     foreach (var tribe in _tribeTypes) _trees[tribe] = _table.TechTreeDefinition.ForTribe(_tribes[tribe]);
     Entries = [.. Lessons.All(this), .. WriteUnits(), .. WriteBuildings(), .. WriteLand(), .. WriteTechs(), .. WriteTribes()];
     foreach (var entry in Entries) _entries.Add(entry.Id, entry);

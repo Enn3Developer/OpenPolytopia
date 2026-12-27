@@ -38,7 +38,7 @@ public partial class GameServer : IDisposable {
   private readonly GameManager _gameManager = new();
   private readonly Dictionary<uint, string> _playerNames = new();
   private readonly Dictionary<uint, DateTimeOffset> _unauthenticatedSince = new();
-  private readonly GameData _gameData = GameData.LoadEmbedded();
+  private readonly GameData _gameData = GameData.Current;
   private readonly PacketDispatcher<NetworkConnection> _dispatcher = new();
   /// <summary>Which match a packet is about, for those that aren't about anything else.</summary>
   private readonly Dictionary<Type, Func<IPacket, ulong?>> _tableOf = [];

@@ -47,8 +47,6 @@ public sealed partial class PlayerTale {
 /// <summary>A match that is over, told in a few numbers for whoever has no time to watch it all again.</summary>
 [Wire]
 public sealed partial class MatchTale {
-  private static readonly TroopManager _pieces = Pieces();
-
   /// <summary>Everybody who played; nobody, when there is no recording to read.</summary>
   public List<PlayerTale> Players = [];
   /// <summary>Whether it was written down from the first turn: otherwise some of the numbers are too low.</summary>
@@ -59,12 +57,6 @@ public sealed partial class MatchTale {
   public uint MostTaken;
 
   public PlayerTale? this[uint playerId] => Players.Find(player => player.PlayerId == playerId);
-
-  private static TroopManager Pieces() {
-    var troops = new TroopManager(1);
-    if (EmbeddedResources.LoadTroops() is { } data) troops.RegisterTroops(data);
-    return troops;
-  }
 
   /// <summary>Reads a recording from the first page to the last.</summary>
   public static MatchTale Of(MatchReplayPacket recording) => Of(Replay.Read(recording));
@@ -168,14 +160,17 @@ public sealed partial class MatchTale {
       var (tile, troop) = (new Tile { Raw = update.Tile }, new TroopData { Raw = update.Troop });
       Count(troop, 1);
       if (Construction.IsPort(tile) && _tales.TryGetValue((uint)tile.Owner, out var harbor)) harbor.Sailed = true;
-      if (troop.IsValid() && _pieces[troop.Type].Skills.HasSkill(Skill.Carry) && _tales.TryGetValue(troop.Player, out var sailor)) sailor.Sailed = true;
+      if (!troop.IsValid() || !_tales.TryGetValue(troop.Player, out var leader)) return;
+      if (StatsOf(troop).Skills.HasSkill(Skill.Carry)) leader.Sailed = true;
     }
+
+    private static Troop StatsOf(TroopData troop) => GameData.Current.Troops[troop.Type];
 
     /// <summary>The tail of a centipede comes and goes with it: it isn't a unit of its own.</summary>
     private void Count(TroopData troop, int change) {
       if (!troop.IsValid() || troop.Type == TroopType.Segment) return;
       _units[troop.Player] = (uint)(_units.GetValueOrDefault(troop.Player) + change);
-      if (_pieces[troop.Type].Super) _giants[troop.Player] = (uint)(_giants.GetValueOrDefault(troop.Player) + change);
+      if (StatsOf(troop).Super) _giants[troop.Player] = (uint)(_giants.GetValueOrDefault(troop.Player) + change);
     }
   }
 }

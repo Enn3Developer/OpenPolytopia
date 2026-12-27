@@ -28,9 +28,7 @@ public class TroopTest {
     (copy.Player, copy.Type, copy.Hp, copy.City, copy.Moved, copy.Veteran)
       .ShouldBe((16u, TroopType.Archer, 7u, 3u, true, true));
 
-    var data = EmbeddedResources.LoadTroops().ShouldNotBeNull();
-    var warrior = data.Troops.Single(e => e.Type == TroopType.Warrior).Troop;
-    var knight = data.Troops.Single(e => e.Type == TroopType.Knight).Troop;
+    var (warrior, knight) = (GameData.Current.Troops[TroopType.Warrior], GameData.Current.Troops[TroopType.Knight]);
     (warrior.Cost, warrior.RequiredTech).ShouldBe((2u, (string?)null));
     (knight.Cost, knight.RequiredTech).ShouldBe((8u, "chivalry"));
   }

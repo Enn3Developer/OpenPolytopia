@@ -34,7 +34,7 @@ public class ReplayTest {
       Event = ReplayEvent.Board, Player = 1, Numbers = [1],
       Update = new GameUpdate {
         Tiles = [.. Enumerable.Range(0, (int)(SIZE * SIZE)).Select(i => TileAt((uint)i, (ulong)i * 977))],
-        Players = [new GamePlayerData { PlayerId = 1, Alive = true, Stars = 5, ResearchedTechs = ["hunting"] }]
+        Players = [new GamePlayerData { PlayerId = 1, Alive = true, Stars = 5, ResearchedTechs = [TechIds.HUNTING] }]
       }
     });
     return recorder;
@@ -46,7 +46,7 @@ public class ReplayTest {
     var update = new GameUpdate {
       Tiles = [TileAt(12, 99, 42), TileAt(3, 5)], ExplorerTrail = [3, 4, 5],
       Players = [new GamePlayerData {
-        PlayerId = 1, Alive = true, Stars = 2, Score = 340, ResearchedTechs = ["hunting", "archery"], Embassies = [2]
+        PlayerId = 1, Alive = true, Stars = 2, Score = 340, ResearchedTechs = [TechIds.HUNTING, TechIds.ARCHERY], Embassies = [2]
       }]
     };
     List<IPacket> news = [
@@ -63,7 +63,7 @@ public class ReplayTest {
       new TroopTrainedPacket {
         GameId = 7, PlayerId = 1, Position = new(0, 1), TroopType = (uint)TroopType.Rider, Update = update
       },
-      new TechResearchedPacket { GameId = 7, PlayerId = 1, TechId = "archery", Update = update },
+      new TechResearchedPacket { GameId = 7, PlayerId = 1, TechId = TechIds.ARCHERY, Update = update },
       new BuildingBuiltPacket {
         GameId = 7, PlayerId = 1, Position = new(3, 0), Building = (uint)BuildingType.Farm, Update = update
       },
@@ -96,7 +96,7 @@ public class ReplayTest {
     first.Update.ExplorerTrail.ShouldBe([3u, 4u, 5u]);
     var alice = first.Update.Players.ShouldHaveSingleItem();
     (alice.Stars, alice.Score, alice.Alive).ShouldBe((2, 340, true));
-    alice.ResearchedTechs.ShouldBe(["hunting", "archery"]);
+    alice.ResearchedTechs.ShouldBe([TechIds.HUNTING, TechIds.ARCHERY]);
     alice.Embassies.ShouldBe([2u]);
     replay.Frames.Skip(2).ShouldAllBe(frame => frame.Update.Tiles.Count == 0 && frame.Update.Players.Count == 0);
     replay.Frames.Skip(1).ShouldAllBe(frame => frame.Turn == 2 && frame.CurrentPlayer == 2);
@@ -133,10 +133,12 @@ public class ReplayTest {
   [Fact]
   public void NobodyKnowsTwoNamesForTheSameThing() {
     var recorder = NewRecorder();
-    foreach (var techs in (string[][])[["fungi"], ["fungi", "mycelium"], ["farming", "organization"], ["farming", "organization", "riding"]])
+    string[][] learned = [["fungi"], ["fungi", "mycelium"], [TechIds.FARMING, TechIds.ORGANIZATION],
+      [TechIds.FARMING, TechIds.ORGANIZATION, TechIds.RIDING]];
+    foreach (var techs in learned)
       recorder.Add(new ReplayFrame { Event = ReplayEvent.Turn, Player = 1, Numbers = [1], Update = new GameUpdate { Players = [new GamePlayerData { PlayerId = 1, Alive = true, ResearchedTechs = [.. techs] }] } });
     var known = Replay.Read(PacketOf(recorder.ToArray())).ShouldNotBeNull().Frames.SelectMany(frame => frame.Update.Players).Select(player => string.Join(' ', player.ResearchedTechs));
-    known.ShouldBe(["hunting", "fungi", "fungi mycelium", "farming organization", "farming organization riding"]);
+    known.ShouldBe([TechIds.HUNTING, "fungi", "fungi mycelium", "farming organization", "farming organization riding"]);
   }
 
   [Fact]

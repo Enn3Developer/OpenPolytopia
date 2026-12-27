@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using Common;
 using Common.Gameplay;
 using Godot;
-using Server;
 
 /// <summary>
 /// A board that a test lays out by hand: the same land everywhere, and on it only what somebody puts there. Once people have sat down at
@@ -15,7 +14,7 @@ internal sealed class Field {
   private static readonly Vector2I[] _corners = [new(1, 1), new(6, 1), new(1, 6), new(6, 6)];
 
   /// <summary>The tribes, units, buildings and technologies that everybody plays with.</summary>
-  public static GameData Data { get; } = GameData.LoadEmbedded();
+  public static GameData Data => GameData.Current;
 
   public Grid Grid { get; }
   public CityManager Cities { get; }
@@ -23,7 +22,7 @@ internal sealed class Field {
 
   public Field(uint size = SMALL, TileKind kind = TileKind.Field) {
     Grid = new Grid(size);
-    (Cities, Troops) = (new CityManager(Grid), NoTroops(size));
+    (Cities, Troops) = (new CityManager(Grid), new TroopManager(size, Data.Troops));
     for (var i = 0u; i < size * size; i++) Grid.ModifyTile(i, (ref Tile tile) => tile.Kind = kind);
   }
 
@@ -51,13 +50,6 @@ internal sealed class Field {
     List<Player> players = [];
     foreach (var tribe in tribes) players.Add(new Player(tribe, players.Count + 1));
     return players;
-  }
-
-  /// <summary>All the units there are to choose from, and none of them on the board yet.</summary>
-  public static TroopManager NoTroops(uint size) {
-    var troops = new TroopManager(size);
-    troops.RegisterTroops(Data.TroopsSerializedData);
-    return troops;
   }
 
   /// <summary>Puts a city on the board, or a village if it belongs to nobody, and returns its number.</summary>
@@ -89,7 +81,7 @@ internal sealed class Field {
 
   /// <summary>People sit down, but nobody has begun yet.</summary>
   public Game Seat(IReadOnlyList<IPlayer> players, GameSettings? settings = null) =>
-    new(Grid, Cities, Troops, Data.Tribes, Data.Buildings, Data.TechTreeDefinition, players, settings);
+    new(Grid, Cities, Troops, Data, players, settings);
 
   /// <summary>People sit down, and the match begins.</summary>
   public Game Start(IReadOnlyList<IPlayer> players, GameSettings? settings = null) {
@@ -102,6 +94,5 @@ internal sealed class Field {
   public Game Start(params ReadOnlySpan<TribeType> tribes) => Start(PlayersOf(tribes));
 
   /// <summary>Opens a match again that somebody has put away.</summary>
-  public static Game Reopen(GameSnapshot saved) =>
-    Game.Restore(saved, NoTroops(saved.GridSize), Data.Tribes, Data.Buildings, Data.TechTreeDefinition);
+  public static Game Reopen(GameSnapshot saved) => Game.Restore(saved, Data);
 }

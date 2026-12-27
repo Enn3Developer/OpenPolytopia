@@ -18,18 +18,10 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
   private static async Task<GameStatePacket> BuildRealMatchStateAsync() {
     var grid = new Grid(11);
     var cities = new CityManager(grid);
-    var troops = new TroopManager(11);
-    var tribes = new TribeManager();
-    var buildings = new BuildingManager();
-
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
-    tribes.RegisterTribes(EmbeddedResources.LoadTribes()!);
-    buildings.RegisterBuildings(EmbeddedResources.LoadBuildings()!);
-    var techDef = TechTreeDefinition.FromSerializedData(EmbeddedResources.LoadTechTree()!);
-
+    var troops = new TroopManager(11, GameData.Current.Troops);
     var players = new[] { new Player(TribeType.Imperius, 1), new Player(TribeType.Bardur, 2) };
-    await new TerrainGeneration(grid, cities, tribes, players, seed: 42).GenerateMapAsync();
-    var game = new Common.Gameplay.Game(grid, cities, troops, tribes, buildings, techDef, players);
+    await new TerrainGeneration(grid, cities, GameData.Current.Tribes, players, seed: 42).GenerateMapAsync();
+    var game = new Common.Gameplay.Game(grid, cities, troops, GameData.Current, players);
     game.Start();
 
     var cells = (int)(grid.Size * grid.Size);
@@ -261,11 +253,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     };
   }
 
-  private static TroopManager CreateInitializedTroopManager(uint size) {
-    var troops = new TroopManager(size);
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
-    return troops;
-  }
+  private static TroopManager CreateInitializedTroopManager(uint size) => new(size, GameData.Current.Troops);
 
   private static void CollectNodes<T>(Node root, List<T> results) where T : Node {
     if (root is T match) results.Add(match);
@@ -1492,12 +1480,9 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestWaveTwoTwelveTribesFogOfWarCloudPartingAndMinimap() {
-    // 1. All 16 tribes (12 classic + 4 special) in EmbeddedResources + expected StartingUnit overrides.
-    var tribesData = EmbeddedResources.LoadTribes();
-    tribesData.ShouldNotBeNull();
-    tribesData!.Tribes.Count.ShouldBe(16);
-    var tribes = new TribeManager();
-    tribes.RegisterTribes(tribesData);
+    // 1. All 16 tribes (12 classic + 4 special) in the game's data + expected StartingUnit overrides.
+    var tribes = GameData.Current.Tribes;
+    tribes.Types.Count.ShouldBe(16);
     foreach (var tribeType in Enum.GetValues<TribeType>()) {
       tribes[tribeType].ShouldNotBeNull($"Tribe {tribeType} must exist in embedded tribes.json");
     }

@@ -24,7 +24,10 @@ public class MatchTaleTest {
   }
 
   private static GameUpdate Update(TileUpdate[] tiles, params (uint Player, int Score, uint Kills, bool Alive)[] players) => new() {
-    Tiles = [.. tiles], Players = [.. players.Select(p => new GamePlayerData { PlayerId = p.Player, Score = p.Score, Kills = p.Kills, Alive = p.Alive, ResearchedTechs = p.Player == 1 ? ["hunting", "archery"] : ["riding"] })]
+    Tiles = [.. tiles], Players = [.. players.Select(p => new GamePlayerData {
+      PlayerId = p.Player, Score = p.Score, Kills = p.Kills, Alive = p.Alive,
+      ResearchedTechs = p.Player == 1 ? [TechIds.HUNTING, TechIds.ARCHERY] : [TechIds.RIDING]
+    })]
   };
 
   private static MatchTale Tell(params ReplayFrame[] frames) {

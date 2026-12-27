@@ -243,7 +243,7 @@ public partial class TerrainGeneration {
             CountLandInRadius(i, 1) == 0)
           spots.Add(i);
       }
-      if (spots.Count == 0 || _citiesCount >= MAX_CITIES) return;
+      if (spots.Count == 0 || _citiesCount >= CityManager.MAX_CITIES) return;
 
       var village = spots[_rng.Next(spots.Count)];
       await PlaceVillageAsync(village);
@@ -263,7 +263,7 @@ public partial class TerrainGeneration {
   /// distance from each other, and only stop when there is no room or there are enough.
   /// </summary>
   private async Task ScatterIslandsAsync() {
-    for (var left = (int)(grid.Size * grid.Size) / CELLS_PER_ISLAND; left > 0 && _citiesCount < MAX_CITIES; left--) {
+    for (var left = (int)(grid.Size * grid.Size) / CELLS_PER_ISLAND; left > 0 && _citiesCount < CityManager.MAX_CITIES; left--) {
       var spots = new List<uint>();
       for (var i = 0u; i < grid.Size * grid.Size; i++) {
         grid.IndexToGridPosition(i, out var x, out var y);

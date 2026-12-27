@@ -32,7 +32,7 @@ public class TribesTest {
   public void TestWhatEverybodyBeginsWith(TribeType type, string? tech, TroopType unit, int stars) {
     var tribe = Field.Data.Tribes[type].ShouldNotBeNull();
     (tribe.StartingUnit, tribe.StartingStars).ShouldBe((unit, stars));
-    var known = Field.Data.TechTreeDefinition.CreateTechTree(tribe).ResearchedIds().ToList();
+    var known = Field.Data.TechTree.CreateTechTree(tribe).ResearchedIds().ToList();
     known.ShouldBe(tech == null ? [] : [tech]);
   }
 

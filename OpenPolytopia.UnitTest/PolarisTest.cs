@@ -111,8 +111,8 @@ public class PolarisTest {
 
     var p1Cap = CapitalPos(game, 1);
     var p1CapId = game.CityIdsOf(1).Single();
-    game[1]!.TechTree.Research("archery").ShouldBeTrue();
-    game[2]!.TechTree.Research("archery").ShouldBeTrue();
+    game[1]!.TechTree.Research(TechIds.ARCHERY).ShouldBeTrue();
+    game[2]!.TechTree.Research(TechIds.ARCHERY).ShouldBeTrue();
     game[1]!.Stars = 50;
     game[2]!.Stars = 50;
 

@@ -30,8 +30,7 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
 
   internal static GameStatePacket Match(uint account = ACCOUNT) {
     var grid = new Grid(SIZE);
-    var troops = new TroopManager(SIZE);
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
+    var troops = new TroopManager(SIZE, GameData.Current.Troops);
     for (var i = 0u; i < SIZE * SIZE; i++) grid[i] = new Tile(TileKind.Field) { Biome = TribeType.Imperius };
     foreach (var (at, player) in ((Vector2I, int)[])[(_unit, 1), (_enemy, 2)]) {
       for (var i = 0; i < 9; i++) grid[at + new Vector2I((i % 3) - 1, (i / 3) - 1)] = new Tile(TileKind.Field) { Biome = TribeType.Imperius, Owner = player, City = player };

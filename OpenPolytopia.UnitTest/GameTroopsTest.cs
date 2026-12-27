@@ -330,9 +330,9 @@ public class GameTroopsTest {
   [Fact]
   public void TestForestMagicAllowsHuntingAnimals() {
     var field = Field.WithCapitals();
-    var elyrionTech = Field.Data.TechTreeDefinition.Override([new TechOverride { Replaces = TechIds.HUNTING, Id = TechIds.FOREST_MAGIC }]);
-    var game = new Game(field.Grid, field.Cities, field.Troops, Field.Data.Tribes, Field.Data.Buildings, elyrionTech,
-      Field.PlayersOf(TribeType.Imperius, TribeType.Imperius));
+    var magic = new TechOverride { Replaces = TechIds.HUNTING, Id = TechIds.FOREST_MAGIC };
+    var everybody = Field.Data with { TechTree = Field.Data.TechTree.Override([magic]) };
+    var game = new Game(field.Grid, field.Cities, field.Troops, everybody, Field.PlayersOf(TribeType.Imperius, TribeType.Imperius));
     game.Start();
 
     var cap = CapitalPos(game, 1);
@@ -517,10 +517,10 @@ public class GameTroopsTest {
   }
 
   [Theory]
-  [InlineData(TileKind.Forest, "archery")]
+  [InlineData(TileKind.Forest, TechIds.ARCHERY)]
   [InlineData(TileKind.Mountain, TechIds.CLIMBING)]
-  [InlineData(TileKind.Water, "aquatism")]
-  [InlineData(TileKind.Ocean, "aquatism")]
+  [InlineData(TileKind.Water, TechIds.AQUATISM)]
+  [InlineData(TileKind.Ocean, TechIds.AQUATISM)]
   public void TestTerrainDefenseBonuses(TileKind tileKind, string techId) {
     var (noTechGame, a1, d1) = SetupDuel(TroopType.Warrior, TroopType.Swordsman, defTile: tileKind);
     var withoutTech = noTechGame.Attack(1, a1, d1);

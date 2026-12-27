@@ -7,8 +7,6 @@ using Godot;
 
 /// <summary>Movement, combat, and training actions.</summary>
 public partial class Game {
-  private const int MAX_CITY_TROOPS = 31;
-
   public GameActionResult MoveTroop(int playerId, Vector2I from, Vector2I to) {
     var turnResult = CheckTurn(playerId, out var player);
     if (turnResult != GameActionResult.Ok) return turnResult;
@@ -98,7 +96,7 @@ public partial class Game {
   /// <summary>Frees the place a unit takes up in its city.</summary>
   private void LeaveHome(TroopData troop) {
     if (troop.City != 0)
-      Cities.ModifyCity(troop.City, (ref CityData city) => city.Troops = Math.Max(city.Troops - 1, 0));
+      Cities.ModifyCity(troop.City, (ref CityData city) => city.Troops--);
   }
 
   /// <summary>Gives a unit a city to belong to; independent ones answer to nobody.</summary>
@@ -107,7 +105,7 @@ public partial class Game {
     if (Troops[Troops[position].Type].Skills.HasSkill(Skill.Independent)) cityId = 0;
     Troops.ModifyTroop(position, (ref TroopData data) => data.City = cityId);
     if (cityId != 0)
-      Cities.ModifyCity(cityId, (ref CityData city) => city.Troops = Math.Min(city.Troops + 1, MAX_CITY_TROOPS));
+      Cities.ModifyCity(cityId, (ref CityData city) => city.Troops++);
   }
 
   /// <summary>Takes a troop from a tile to another, with everything it drags along.</summary>
@@ -168,7 +166,7 @@ public partial class Game {
   private void BlowBubble(PlayerState player, Vector2I position, bool isSoaked) {
     if (TroopMovement.IsGround(Grid[position]) && GetOverlay(position) != TileOverlay.Flooded)
       ClearTroopStatus(position, TroopStatusFlags.Bubbled);
-    else if (isSoaked && player.Tribe == TribeType.Aquarion && player.TechTree.Unlocks(TechIds.ROADS) &&
+    else if (isSoaked && player.Tribe.LivesInWater() && player.TechTree.Unlocks(TechIds.ROADS) &&
              Troops[Troops[position].Type].Skills.HasSkill(Skill.Amphibious))
       AddTroopStatus(position, TroopStatusFlags.Bubbled);
   }
@@ -364,7 +362,7 @@ public partial class Game {
   /// <summary>Takes the ground of a beaten enemy.</summary>
   private void Advance(PlayerState player, Vector2I from, Vector2I target) {
     var attacker = Troops[from];
-    if (Troops[attacker.Type].Skills.HasSkill(Skill.Eat) && Troops.IsRegistered(TroopType.Segment)) {
+    if (Troops[attacker.Type].Skills.HasSkill(Skill.Eat)) {
       Troops.MoveTroop(from, target);
       MoveTroopAuxState(from, target);
       GrowTail(player, from, target);

@@ -22,14 +22,13 @@ public class MatchStoryTest(Node testScene) : TestClass(testScene) {
 
   private sealed class Table {
     public readonly Grid Grid = new(SIZE);
-    public readonly TroopManager Troops = new(SIZE);
+    public readonly TroopManager Troops = new(SIZE, GameData.Current.Troops);
     public readonly uint[] Notes = new uint[SIZE * SIZE];
     public uint CurrentPlayer = ME;
     public uint[] SensedRuins = [];
     public byte[] FogMask = [];
 
     public Table() {
-      Troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
       for (var i = 0u; i < SIZE * SIZE; i++) Grid[i] = new Tile(TileKind.Field);
     }
 

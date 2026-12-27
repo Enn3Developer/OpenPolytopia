@@ -41,11 +41,7 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
     }
     if (fruit) grid.ModifyTile(Fruit, (ref Tile tile) => tile.Modifier = (int)FieldTileModifier.Fruit);
 
-    var (troops, tribes, buildings) = (new TroopManager(SIZE), new TribeManager(), new BuildingManager());
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
-    tribes.RegisterTribes(EmbeddedResources.LoadTribes()!);
-    buildings.RegisterBuildings(EmbeddedResources.LoadBuildings()!);
-    var game = new Match(grid, cities, troops, tribes, buildings, TechTreeDefinition.FromSerializedData(EmbeddedResources.LoadTechTree()!), [new Player(tribe, 1), new Player(TribeType.Bardur, 2)]);
+    var game = new Match(grid, cities, new TroopManager(SIZE, GameData.Current.Troops), GameData.Current, [new Player(tribe, 1), new Player(TribeType.Bardur, 2)]);
     game.Start();
     return game;
   }

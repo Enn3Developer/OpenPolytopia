@@ -23,8 +23,8 @@ internal sealed partial class TribePicker : Dialog {
   private const double FATE = 1.3;
 
   private readonly Dictionary<TribeType, Button> _heads = [];
-  private readonly TribeManager _tribes = new();
-  private readonly TroopManager _troops = new(1);
+  private readonly TribeCatalog _tribes = GameData.Current.Tribes;
+  private readonly TroopCatalog _troops = GameData.Current.Troops;
 
   private GridContainer _grid = null!;
   private Medallion _portrait = null!;
@@ -41,9 +41,6 @@ internal sealed partial class TribePicker : Dialog {
   public event Action<TribeType>? Picked;
 
   public override void _Ready() {
-    if (EmbeddedResources.LoadTribes() is { } tribes) _tribes.RegisterTribes(tribes);
-    if (EmbeddedResources.LoadTroops() is { } troops) _troops.RegisterTroops(troops);
-
     _grid = Ui.Grid(COLUMNS, 8, 8);
     _portrait = new Medallion(118f, UiTheme.PaperShade);
     _name = Ui.Text("", "Title");
@@ -139,7 +136,7 @@ internal sealed partial class TribePicker : Dialog {
     }
 
     Ui.Clear(_army);
-    var own = Enum.GetValues<TroopType>().Where(type => _troops.IsRegistered(type) && _troops[type].Tribe == tribe).ToList();
+    var own = Enum.GetValues<TroopType>().Where(type => _troops[type].Tribe == tribe).ToList();
     foreach (var type in own) _army.AddChild(Unit(type, tribe, own.Count > FEW_UNITS ? SMALL_UNIT : UNIT));
     _armyTitle.Visible = _army.Visible = own.Count > 0;
 

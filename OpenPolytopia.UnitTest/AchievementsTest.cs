@@ -20,7 +20,7 @@ public class AchievementsTest {
     var site = P(0, 0);
     game.Build(1, site, BuildingType.EmperorsTomb).Result.ShouldBe(GameActionResult.TechLocked);
     game[1]!.Stars = 100;
-    game[1]!.TechTree.Research("riding");
+    game[1]!.TechTree.Research(TechIds.RIDING);
     game.EndTurn(1);
     TaskOf(game, Wonder.EmperorsTomb).ShouldBe(new MonumentTask(Wonder.EmperorsTomb, 100, 100, TechIds.TRADE, false, false));
 

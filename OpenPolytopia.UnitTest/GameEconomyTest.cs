@@ -15,9 +15,9 @@ public class GameEconomyTest {
   public void TestResearchRulesAndCosts() {
     var game = NewStartedGame();
     game.Players[0].Stars = 20;
-    game.ResearchTech(1, "archery").ShouldBe(GameActionResult.TechLocked);
+    game.ResearchTech(1, TechIds.ARCHERY).ShouldBe(GameActionResult.TechLocked);
     var (starsBefore, scoreBefore) = (game.Players[0].Stars, game.Players[0].Score);
-    game.ResearchTech(1, "farming").ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.FARMING).ShouldBe(GameActionResult.Ok);
     (game.Players[0].Stars, game.Players[0].Score)
       .ShouldBe((starsBefore - 6, scoreBefore + (2 * Points.TECHNOLOGY)));
 
@@ -28,7 +28,7 @@ public class GameEconomyTest {
       }
       g.Players[0].Stars = 100;
       var before = g.Players[0].Stars;
-      g.ResearchTech(1, "farming").ShouldBe(GameActionResult.Ok);
+      g.ResearchTech(1, TechIds.FARMING).ShouldBe(GameActionResult.Ok);
       return before - g.Players[0].Stars;
     }
     CostForCities(true).ShouldBeGreaterThan(CostForCities(false));
@@ -36,11 +36,11 @@ public class GameEconomyTest {
     // Literacy takes a third off, rounded up.
     var wise = NewStartedGame();
     uint Cost(string tech) => wise[1]!.TechTree.ComputeCost(tech, 2)!.Value;
-    (Cost("climbing"), Cost("farming"), Cost("mathematics")).ShouldBe((6u, 8u, 10u));
+    (Cost(TechIds.CLIMBING), Cost(TechIds.FARMING), Cost(TechIds.MATHEMATICS)).ShouldBe((6u, 8u, 10u));
     wise[1]!.TechTree.Research(TechIds.PHILOSOPHY).ShouldBeTrue();
-    (Cost("climbing"), Cost("farming"), Cost("mathematics")).ShouldBe((4u, 6u, 7u));
+    (Cost(TechIds.CLIMBING), Cost(TechIds.FARMING), Cost(TechIds.MATHEMATICS)).ShouldBe((4u, 6u, 7u));
     wise[1]!.Stars = 100;
-    wise.ResearchTech(1, "climbing").ShouldBe(GameActionResult.Ok);
+    wise.ResearchTech(1, TechIds.CLIMBING).ShouldBe(GameActionResult.Ok);
     wise[1]!.Stars.ShouldBe(100 - 4);
   }
 
@@ -56,7 +56,7 @@ public class GameEconomyTest {
     var harvest = game.Build(1, P(0, 0), BuildingType.Fruit);
     (harvest.Result, harvest.Population, game.Grid[P(0, 0)].Modifier).ShouldBe((GameActionResult.Ok, 1u, 0));
 
-    game[1]!.TechTree.Research("roads");
+    game[1]!.TechTree.Research(TechIds.ROADS);
     game.Build(1, P(4, 4), BuildingType.Road).Result.ShouldBe(GameActionResult.Ok);
     game.Grid[P(4, 4)].Roads.ShouldBeTrue();
     game.Build(1, CapitalPos(game, 2) + P(1, 0), BuildingType.Road).Result.ShouldBe(GameActionResult.TileNotOwned);
@@ -71,8 +71,8 @@ public class GameEconomyTest {
     game.Cities.ModifyCity(capitalId, (ref CityData c) => c.Level = 10);
     SetMod(game, P(0, 0), FieldTileModifier.Crop);
     SetMod(game, P(2, 0), FieldTileModifier.Crop);
-    game[1]!.TechTree.Research("farming");
-    game[1]!.TechTree.Research("construction");
+    game[1]!.TechTree.Research(TechIds.FARMING);
+    game[1]!.TechTree.Research(TechIds.CONSTRUCTION);
 
     game.Build(1, P(0, 0), BuildingType.Farm).Result.ShouldBe(GameActionResult.Ok);
     var windmill = game.Build(1, P(1, 0), BuildingType.Windmill);
@@ -84,7 +84,7 @@ public class GameEconomyTest {
     var lg = NewStartedGame();
     lg.Players[0].Stars = 20;
     var lCapId = lg.CityIdsOf(1).First();
-    lg[1]!.TechTree.Research("farming");
+    lg[1]!.TechTree.Research(TechIds.FARMING);
     lg.CountPoints();
     var scoreBefore = lg.Players[0].Score;
     SetMod(lg, P(0, 0), FieldTileModifier.Fruit);
@@ -145,7 +145,7 @@ public class GameEconomyTest {
       c.Level = 1;
     });
     game.Players[0].Stars = 100;
-    game[1]!.TechTree.Research("roads");
+    game[1]!.TechTree.Research(TechIds.ROADS);
 
     game.Build(1, P(2, 1), BuildingType.Road).Result.ShouldBe(GameActionResult.Ok);
     (game.Cities[city2Id].Connected, game.Cities[capId].Population, game.Cities[city2Id].Population)
@@ -198,7 +198,7 @@ public class GameEconomyTest {
     var capId = game.CityIdsOf(1).First();
     var capPos = CapitalPos(game, 1);
     game.Players[0].Stars = 200;
-    game[1]!.TechTree.Research("farming");
+    game[1]!.TechTree.Research(TechIds.FARMING);
 
     var baseStars = game.Cities[capId].Stars;
     SetMod(game, P(0, 0), FieldTileModifier.Crop);
@@ -277,7 +277,7 @@ public class GameEconomyTest {
     var capPos = CapitalPos(game, 1);
     var enemyCap = CapitalPos(game, 2);
     game.Players[0].Stars = 200;
-    game[1]!.TechTree.Research("farming");
+    game[1]!.TechTree.Research(TechIds.FARMING);
 
     // Validation errors.
     game.ChooseCityReward(1, P(0, 0), 0).ShouldBe(GameActionResult.NotACity);
@@ -385,7 +385,7 @@ public class GameEconomyTest {
 
     // Disband: requires free_spirit, rejects acted unit, refunds Cost / 2 stars.
     game.PerformTileAction(1, capPos, TileActionKind.Disband).ShouldBe(GameActionResult.TechLocked);
-    game[1]!.TechTree.Research("free_spirit");
+    game[1]!.TechTree.Research(TechIds.FREE_SPIRIT);
     game.Troops.ModifyTroop(capPos, (ref TroopData t) => t.Moved = true);
     game.PerformTileAction(1, capPos, TileActionKind.Disband).ShouldBe(GameActionResult.TroopAlreadyActed);
     game.Troops.ModifyTroop(capPos, (ref TroopData t) => t.Moved = false);
@@ -397,7 +397,7 @@ public class GameEconomyTest {
     // GrowForest: requires spiritualism, costs 5 stars, empty owned Field only.
     var fieldPos = P(0, 0);
     game.PerformTileAction(1, fieldPos, TileActionKind.GrowForest).ShouldBe(GameActionResult.TechLocked);
-    game[1]!.TechTree.Research("spiritualism");
+    game[1]!.TechTree.Research(TechIds.SPIRITUALISM);
     game.Grid.ModifyTile(fieldPos, (ref Tile t) => t.Modifier = (int)FieldTileModifier.Fruit);
     game.PerformTileAction(1, fieldPos, TileActionKind.GrowForest).ShouldBe(GameActionResult.WrongTile);
     game.Grid.ModifyTile(fieldPos, (ref Tile t) => { t.Modifier = 0; t.Ruin = true; });
@@ -463,7 +463,7 @@ public class GameEconomyTest {
   public void TestMarketsLiveOffTheWorkshopsAroundThem() {
     var game = NewStartedGame();
     game.Players[0].Stars = 100;
-    foreach (var tech in new[] { TechIds.TRADE, "farming", TechIds.CONSTRUCTION }) game[1]!.TechTree.Research(tech);
+    foreach (var tech in new[] { TechIds.TRADE, TechIds.FARMING, TechIds.CONSTRUCTION }) game[1]!.TechTree.Research(tech);
     var income = game.Income(1);
     var market = P(1, 0);
     game.Build(1, market, BuildingType.Market).Result.ShouldBe(GameActionResult.MissingResource);
@@ -563,7 +563,7 @@ public class GameEconomyTest {
     });
     game[1]!.Stars = 100;
     game.Build(1, bridge, BuildingType.Bridge).Result.ShouldBe(GameActionResult.TechLocked);
-    game[1]!.TechTree.Research("roads");
+    game[1]!.TechTree.Research(TechIds.ROADS);
     // Water needs a bridge and land needs a road, and a bridge needs something to stand on.
     game.Build(1, bridge, BuildingType.Road).Result.ShouldBe(GameActionResult.WrongTile);
     game.Build(1, P(2, 1), BuildingType.Bridge).Result.ShouldBe(GameActionResult.WrongTile);
@@ -641,7 +641,7 @@ public class GameEconomyTest {
     foreach (var position in (Vector2I[])[water, P(3, 0), P(3, 2)])
       game.Grid.ModifyTile(position, (ref Tile t) => t.Kind = TileKind.Water);
     game[1]!.Stars = 100;
-    game[1]!.TechTree.Research("roads");
+    game[1]!.TechTree.Research(TechIds.ROADS);
     foreach (var position in (Vector2I[])[P(2, 1), water, bank])
       game[1]!.ExploredTiles.Add(game.Grid.GridPositionToIndex(position));
 
@@ -658,8 +658,8 @@ public class GameEconomyTest {
     var game = NewStartedGame();
     game.Players[0].Stars = 100;
     game[1]!.TechTree.Research(TechIds.SAILING);
-    game[1]!.TechTree.Research("fishing");
-    game[1]!.TechTree.Research("aquatism");
+    game[1]!.TechTree.Research(TechIds.FISHING);
+    game[1]!.TechTree.Research(TechIds.AQUATISM);
 
     game.Grid.ModifyTile(P(0, 0), (ref Tile t) => t.Kind = TileKind.Ocean);
     game.Grid.ModifyTile(P(1, 0), (ref Tile t) => {
@@ -699,12 +699,12 @@ public class GameEconomyTest {
     var p2ExtraId = Found(game, P(6, 3), owner: 2);
 
     // Other people sit down at the same board, and nobody remembers whose capital was where.
-    var restored = new Game(game.Grid, game.Cities, Field.NoTroops(SIZE), Field.Data.Tribes, Field.Data.Buildings,
-      Field.Data.TechTreeDefinition, [new Player(TribeType.Imperius, 2), new Player(TribeType.Imperius, 1)]);
+    var restored = new Game(game.Grid, game.Cities, new TroopManager(SIZE, Field.Data.Troops), Field.Data,
+      [new Player(TribeType.Imperius, 2), new Player(TribeType.Imperius, 1)]);
     restored.Start();
 
     restored[2]!.Stars = 100;
-    restored[2]!.TechTree.Research("roads");
+    restored[2]!.TechTree.Research(TechIds.ROADS);
     restored.Build(2, P(2, 1), BuildingType.Road).Result.ShouldBe(GameActionResult.Ok);
     restored.Cities[p2NearConqueredId].Connected.ShouldBeFalse();
 
@@ -762,7 +762,7 @@ public class GameEconomyTest {
     });
 
     game.Players[0].Stars = 100;
-    game[1]!.TechTree.Research("roads");
+    game[1]!.TechTree.Research(TechIds.ROADS);
     game.Build(1, P(2, 1), BuildingType.Road).Result.ShouldBe(GameActionResult.Ok);
     game.Build(1, P(4, 1), BuildingType.Road).Result.ShouldBe(GameActionResult.Ok);
     game.Cities[farCityId].Connected.ShouldBeFalse();
@@ -804,7 +804,7 @@ public class GameEconomyTest {
     var og = NewStartedGame();
     var oCapId = og.CityIdsOf(1).First();
     og.Players[0].Stars = 100;
-    og[1]!.TechTree.Research("farming");
+    og[1]!.TechTree.Research(TechIds.FARMING);
     og.Cities.ModifyCity(oCapId, (ref CityData c) => {
       c.Level = 30;
       c.Population = 30;
@@ -838,7 +838,7 @@ public class GameEconomyTest {
     cg.Capture(2, p1CapPos).Result.ShouldBe(GameActionResult.Ok);
     cg.EndTurn(2);
     cg.Players[0].Stars = 100;
-    cg[1]!.TechTree.Research("roads");
+    cg[1]!.TechTree.Research(TechIds.ROADS);
     cg.Build(1, P(2, 5), BuildingType.Road).Result.ShouldBe(GameActionResult.Ok);
     (cg.Cities[extraAId].Connected, cg.Cities[extraBId].Connected).ShouldBe((false, false));
   }

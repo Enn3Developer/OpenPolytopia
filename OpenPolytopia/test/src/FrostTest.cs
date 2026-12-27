@@ -39,8 +39,7 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
   }
 
   private ClientGameState Load(params (Vector2I At, TroopType Type)[] units) {
-    var troops = new TroopManager(SIZE);
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
+    var troops = new TroopManager(SIZE, GameData.Current.Troops);
     foreach (var (at, type) in units) troops.SpawnTroop(at, ME, 0, type);
     var state = new ClientGameState();
     state.LoadState(new GameStatePacket {

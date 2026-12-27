@@ -21,8 +21,7 @@ public partial class LobbyScreen : Control {
   private readonly Ears _ears = new(Session.Current.News);
   private readonly MyTable _mine = new();
   private readonly Usher _usher;
-  /// <summary>All the tribes of the data files, then the ones that only exist in the code.</summary>
-  private readonly TribeType[] _tribes = [.. (EmbeddedResources.LoadTribes()?.Tribes ?? []).Select(tribe => tribe.TribeType).Concat(Enum.GetValues<TribeType>()).Distinct()];
+  private readonly TribeType[] _tribes = [.. GameData.Current.Tribes.Types];
 
   // What is on the screen: the header, the tabs, and what takes each other's place on the first of them.
   private readonly LobbyHeader _header;

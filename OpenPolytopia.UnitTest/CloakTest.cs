@@ -90,7 +90,7 @@ public class CloakTest {
 
     // Infiltration target and diplomacy rejections.
     var checkGame = NewStartedGame(2);
-    checkGame[1]!.TechTree.Research("diplomacy").ShouldBeTrue();
+    checkGame[1]!.TechTree.Research(TechIds.DIPLOMACY).ShouldBeTrue();
     checkGame[1]!.MetPlayers.Add(2);
     checkGame[2]!.MetPlayers.Add(1);
     checkGame.Troops.SpawnTroop(P(3, 3), 1, 0, TroopType.Cloak);
@@ -133,10 +133,8 @@ public class CloakTest {
     grid[P(3, 5)] = new Tile(TileKind.Field);
 
     HashSet<Vector2I> ReachWith(Vector2I from, bool withEnemy, params Skill[] skills) {
-      var troops = new TroopManager(SIZE);
-      troops.RegisterTroop(TroopType.Warrior, new Troop {
-        MaxHp = 10, Attack = 2, Defense = 2, Movement = 2, Range = 1, Skills = skills,
-      });
+      var somebody = new Troop { MaxHp = 10, Attack = 2, Defense = 2, Movement = 2, Range = 1, Skills = skills };
+      var troops = new TroopManager(SIZE, new TroopCatalog(new() { Troops = [new() { Type = TroopType.Warrior, Troop = somebody }] }));
       troops.SpawnTroop(from, 1, 0, TroopType.Warrior);
       // Without somebody in the way there would be a way around the trees.
       grid[P(2, 2)] = new Tile(withEnemy ? TileKind.Field : TileKind.Ocean);

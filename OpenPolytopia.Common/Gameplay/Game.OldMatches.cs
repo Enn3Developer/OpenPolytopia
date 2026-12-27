@@ -39,8 +39,8 @@ public partial class Game {
       if (FindCity((uint)Grid[index].City) is not { Owner: > 0 and var id } || this[id] is not { } owner) continue;
       Grid.ModifyTile(index, (ref Tile t) => t.Owner = id);
       RevealAround(owner, Grid.IndexToGridPosition(index), radius: 0, isStart: true);
-      if (owner.Tribe == TribeType.Polaris) Freeze(Grid.IndexToGridPosition(index));
-      if (owner.Tribe == TribeType.Cymanti) TakeOverFarm(index);
+      if (owner.Tribe.BringsFrost()) Freeze(Grid.IndexToGridPosition(index), owner.Tribe);
+      if (owner.Tribe.GrowsFungi()) TakeOverFarm(index);
     }
   }
 
@@ -76,7 +76,7 @@ public partial class Game {
     // Cymanti have a cult now where the others have an altar: whoever has earned one and not built it yet gets the other.
     var (altar, cult) = (Monuments.Bit(Wonder.AltarOfPeace), Monuments.Bit(Wonder.CultOfCiru));
     foreach (var player in Players) {
-      if (player.Tribe == TribeType.Cymanti && (player.MonumentsReady & ~player.MonumentsBuilt & altar) != 0)
+      if (player.Tribe.GrowsFungi() && (player.MonumentsReady & ~player.MonumentsBuilt & altar) != 0)
         player.MonumentsReady = (player.MonumentsReady & ~altar) | cult;
     }
   }

@@ -27,7 +27,7 @@ public class GamePersistenceTest {
   private static Game PlayedGame() {
     var game = NewStartedGame(3);
     game.Players[0].Stars = 40;
-    game.ResearchTech(1, "farming").ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.FARMING).ShouldBe(GameActionResult.Ok);
     game.Grid.ModifyTile(P(0, 0), (ref Tile t) => t.Modifier = (int)FieldTileModifier.Fruit);
     game.Build(1, P(0, 0), BuildingType.Fruit).Result.ShouldBe(GameActionResult.Ok);
     game.MoveTroop(1, P(1, 1), P(2, 2)).ShouldBe(GameActionResult.Ok);
@@ -78,8 +78,8 @@ public class GamePersistenceTest {
     game.Troops.SetVeteran(pos);
     game.Troops.ModifyTroop(pos, (ref TroopData t) => { t.Hp = 12; t.Moved = true; t.Attacked = true; });
     game.Players[0].Stars = 100;
-    game.ResearchTech(1, "riding").ShouldBe(GameActionResult.Ok);
-    game.ResearchTech(1, "roads").ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.RIDING).ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.ROADS).ShouldBe(GameActionResult.Ok);
     var restored = Reopen(game);
     restored.Cities.Cities.ShouldBe(game.Cities.Cities);
     restored.Cities.Cities.Count.ShouldBe(5);
@@ -94,10 +94,11 @@ public class GamePersistenceTest {
       .ShouldBe((true, TroopType.Rider, 1u, 1u, 12u, true, true, true, game.MaxHpOf(game.Troops[pos])));
     var t0 = restored.Players[0].TechTree;
     t0.ResearchedIds().ShouldBe(game.Players[0].TechTree.ResearchedIds());
-    (t0.HasResearched("riding"), t0.HasResearched("roads"), t0.HasResearched("organization"), t0.HasResearched("climbing"))
+    (t0.HasResearched(TechIds.RIDING), t0.HasResearched(TechIds.ROADS), t0.HasResearched(TechIds.ORGANIZATION),
+        t0.HasResearched(TechIds.CLIMBING))
       .ShouldBe((true, true, true, false));
     restored.Players[1].TechTree.ResearchedIds().ShouldBe(game.Players[1].TechTree.ResearchedIds());
-    restored.Players[1].TechTree.HasResearched("riding").ShouldBeFalse();
+    restored.Players[1].TechTree.HasResearched(TechIds.RIDING).ShouldBeFalse();
   }
 
   [Fact]
@@ -133,7 +134,7 @@ public class GamePersistenceTest {
     foreach (var g in new[] { original, restored }) {
       g.CurrentPlayer.ShouldBe(1);
       g.Players[0].Stars = 30;
-      g.ResearchTech(1, "construction").ShouldBe(GameActionResult.Ok);
+      g.ResearchTech(1, TechIds.CONSTRUCTION).ShouldBe(GameActionResult.Ok);
       g.MoveTroop(1, P(2, 2), P(3, 3)).ShouldBe(GameActionResult.Ok);
       g.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
       g.MoveTroop(2, P(5, 2), P(4, 3)).ShouldBe(GameActionResult.Ok);
@@ -163,8 +164,6 @@ public class GamePersistenceTest {
   [Fact]
   public void TestRestoreRejectsInvalidSnapshots() {
     var s = NewStartedGame().ToSnapshot();
-    var data = Field.Data;
-    Should.Throw<ArgumentException>(() => Game.Restore(s, Field.NoTroops(SIZE + 1), data.Tribes, data.Buildings, data.TechTreeDefinition));
     GameSnapshot[] invalid = [
       Clone(s, version: GameSnapshot.CURRENT_VERSION + 1), Clone(s, version: 0), Clone(s, tiles: [.. s.Tiles.Skip(1)]),
       Clone(s, troops: [.. s.Troops.Skip(1)]), Clone(s, cityIndexes: [SIZE * SIZE]),
@@ -236,7 +235,7 @@ public class GamePersistenceTest {
     var capId = game.CityIdsOf(1).First();
     var capPos = CapitalPos(game, 1);
     game.Players[0].Stars = 100;
-    game[1]!.TechTree.Research("farming");
+    game[1]!.TechTree.Research(TechIds.FARMING);
 
     // Level 1 -> 2 -> 3 -> 4 in one build by seeding population and building a farm.
     game.Cities.ModifyCity(capId, (ref CityData c) => c.Population = 1);
@@ -464,13 +463,13 @@ public class GamePersistenceTest {
 
     // Research Elyrion techs and supporting buildings.
     game.ResearchTech(1, TechIds.FORESTRY).ShouldBe(GameActionResult.Ok);
-    game.ResearchTech(1, "riding").ShouldBe(GameActionResult.Ok);
-    game.ResearchTech(1, "free_spirit").ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.RIDING).ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.FREE_SPIRIT).ShouldBe(GameActionResult.Ok);
     game.ResearchTech(1, TechIds.CHIVALRY).ShouldBe(GameActionResult.Ok);
-    game.ResearchTech(1, "roads").ShouldBe(GameActionResult.Ok);
-    game.ResearchTech(1, "mathematics").ShouldBe(GameActionResult.Ok);
-    game.ResearchTech(1, "trade").ShouldBe(GameActionResult.Ok);
-    game.ResearchTech(1, "fishing").ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.ROADS).ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.MATHEMATICS).ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.TRADE).ShouldBe(GameActionResult.Ok);
+    game.ResearchTech(1, TechIds.FISHING).ShouldBe(GameActionResult.Ok);
     game.ResearchTech(1, TechIds.SAILING).ShouldBe(GameActionResult.Ok);
 
     // Build sanctuary, lumber hut, sawmill, market, and port in city 1.
@@ -554,15 +553,15 @@ public class GamePersistenceTest {
     restored.Grid[P(0, 1)].GetTileBuilding<ForestTileBuilding>().ShouldBe(ForestTileBuilding.Sanctuary);
     restored.Grid.ModifyTile(P(2, 0), (ref Tile t) => { t.Kind = TileKind.Ocean; t.Building = 0; });
     restored.ResearchTech(1, TechIds.RAMMING).ShouldBe(GameActionResult.Ok);
-    restored.ResearchTech(1, "aquatism").ShouldBe(GameActionResult.Ok);
+    restored.ResearchTech(1, TechIds.AQUATISM).ShouldBe(GameActionResult.Ok);
     restored.Build(1, P(2, 0), BuildingType.Port).Result.ShouldBe(GameActionResult.WrongTile);
     restored.Build(1, P(2, 0), BuildingType.WaterTemple).Result.ShouldBe(GameActionResult.Ok);
     restored.Grid[P(2, 0)].GetTileBuilding<OceanTileBuilding>().ShouldBe(OceanTileBuilding.Temple);
 
     restored.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
     restored.Grid.ModifyTile(P(7, 8), (ref Tile t) => { t.Kind = TileKind.Forest; t.Building = 0; });
-    restored.ResearchTech(2, "hunting").ShouldBe(GameActionResult.Ok);
-    restored.ResearchTech(2, "forestry").ShouldBe(GameActionResult.Ok);
+    restored.ResearchTech(2, TechIds.HUNTING).ShouldBe(GameActionResult.Ok);
+    restored.ResearchTech(2, TechIds.FORESTRY).ShouldBe(GameActionResult.Ok);
     restored.Build(2, P(7, 8), BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.TechLocked);
     restored.Build(2, P(7, 8), BuildingType.LumberHut).Result.ShouldBe(GameActionResult.Ok);
   }

@@ -125,7 +125,7 @@ public static partial class BotBrain {
 
     foreach (var cityId in game.CityIdsOf(turn.BotId)) {
       var city = game.Cities[cityId];
-      if (city.PendingRewardLevel < 2) continue;
+      if (city.PendingRewardLevel < CityGifts.FIRST_LEVEL) continue;
 
       var position = game.Grid.IndexToGridPosition(game.Cities.GetIndex(cityId));
       var attempt = Attempt.Reward(position, city.PendingRewardLevel);
@@ -320,12 +320,12 @@ public static partial class BotBrain {
           TechIds.FISHING => (land.Fish * 4.0 * turn.Nature.Thrift) + (land.Water > 0 ? 1.0 : 0.0),
           TechIds.FARMING => land.Crops * 4.5 * turn.Nature.Thrift,
           TechIds.MINING => land.Ore * 4.5 * turn.Nature.Thrift,
-          TechIds.RAMMING when bot.Tribe == TribeType.Polaris => land.Fish * 4.0 * turn.Nature.Thrift,
+          TechIds.RAMMING when bot.Tribe.BringsFrost() => land.Fish * 4.0 * turn.Nature.Thrift,
           TechIds.RAMMING => 1.5 + (land.Kelp * 4.5 * turn.Nature.Thrift),
-          TechIds.CONSTRUCTION when bot.Tribe == TribeType.Cymanti => land.Fungi * 2.5 * turn.Nature.Thrift,
-          TechIds.TRADE when bot.Tribe == TribeType.Polaris => Economy.IceBankStars(game) * 1.5 * turn.Nature.Thrift,
-          TechIds.AQUATISM when bot.Tribe == TribeType.Polaris => land.Water * 0.5,
-          TechIds.ROADS when bot.Tribe == TribeType.Aquarion => 5.0,
+          TechIds.CONSTRUCTION when bot.Tribe.GrowsFungi() => land.Fungi * 2.5 * turn.Nature.Thrift,
+          TechIds.TRADE when bot.Tribe.BringsFrost() => Economy.IceBankStars(game) * 1.5 * turn.Nature.Thrift,
+          TechIds.AQUATISM when bot.Tribe.BringsFrost() => land.Water * 0.5,
+          TechIds.ROADS when bot.Tribe.LivesInWater() => 5.0,
           TechIds.FORESTRY => land.Forest * 2.2 * turn.Nature.Thrift,
           TechIds.DIPLOMACY => turn.Nature.Trust * 6.0,
           TechIds.SAILING => land.Water > 0 ? 3.0 + (land.Water * 0.5) : 0.5,
@@ -477,7 +477,7 @@ public static partial class BotBrain {
   /// <summary>Nobody gets more for three stars than a polytaur, and it doesn't even need a city: that comes before anything one could build.</summary>
   private static bool TryEnchant(BotTurn turn, out BotStepResult step) {
     step = default;
-    if (turn.Bot.Tribe != TribeType.Elyrion) return false;
+    if (!turn.Bot.Tribe.FeelsMagic()) return false;
     foreach (var index in turn.Visible) {
       if (turn.Game.Grid[index].Owner == turn.BotId && TryAct(turn, turn.Game.Grid.IndexToGridPosition(index), TileActionKind.EnchantAnimal, out step)) return true;
     }
@@ -494,7 +494,7 @@ public static partial class BotBrain {
     bool IsWanted(Vector2I at) => IsPrize(turn, at) || HoldsVisibleEnemy(turn, at);
     foreach (var (position, troop) in turn.Units.ToList()) {
       if (IsWounded(game, position) || IsPrize(turn, position)) continue;
-      if (turn.Bot.Tribe != TribeType.Aquarion) {
+      if (!turn.Bot.Tribe.LivesInWater()) {
         if (game.Grid[position].Owner == turn.BotId && TryAct(turn, position, TileActionKind.Drain, out step)) return true;
         continue;
       }

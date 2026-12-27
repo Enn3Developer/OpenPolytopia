@@ -147,9 +147,7 @@ public partial class GameServer {
   }
 
   private GameSession RestoreSession(SavedSession saved, bool legacy = false) {
-    var troops = new TroopManager(saved.Game.GridSize);
-    troops.RegisterTroops(_gameData.TroopsSerializedData);
-    var game = Game.Restore(saved.Game, troops, _gameData.Tribes, _gameData.Buildings, _gameData.TechTreeDefinition);
+    var game = Game.Restore(saved.Game, _gameData);
     var session = new GameSession(saved.Id, game, saved.Accounts, saved.Names, saved.Paints, saved.Kits, saved.CityNames) { Name = saved.Name ?? "", Day = saved.Day };
     session.ResumeRecording(saved.Recording, saved.ReplayFrames);
     if (saved.Clock != null) session.Clock = TurnClock.FromSnapshot(saved.Clock);

@@ -55,9 +55,7 @@ public class GameManager {
     if (lobby.Players.Select(p => p.PlayerId).Distinct().Count() != lobby.Players.Count) throw new InvalidOperationException("duplicate participant");
 
     var grid = new Grid(lobby.WorldSize);
-    var cityManager = new CityManager(grid);
-    var troopManager = new TroopManager(lobby.WorldSize);
-    troopManager.RegisterTroops(data.TroopsSerializedData);
+    var cities = new CityManager(grid);
 
     var players = new Player[lobby.Players.Count];
     var connections = new Dictionary<int, uint>(lobby.Players.Count);
@@ -73,7 +71,7 @@ public class GameManager {
     var gameMode = (GameMode)lobby.GameMode;
     var mapType = (MapType)lobby.MapType;
     var effectiveSeed = seed ?? (lobby.MapSeed == 0 ? null : lobby.MapSeed);
-    await new TerrainGeneration(grid, cityManager, data.Tribes, players, effectiveSeed) {
+    await new TerrainGeneration(grid, cities, data.Tribes, players, effectiveSeed) {
       MapType = mapType, Lighthouses = lobby.FogEnabled
     }.GenerateMapAsync();
     var settings = new GameSettings {
@@ -87,7 +85,7 @@ public class GameManager {
       SpectatorDelay = lobby.SpectatorDelay,
       House = lobby.House
     };
-    var game = new Game(grid, cityManager, troopManager, data.Tribes, data.Buildings, data.TechTreeDefinition, players, settings);
+    var game = new Game(grid, cities, new TroopManager(grid.Size, data.Troops), data, players, settings);
     game.Start();
 
     // Not everybody comes from a lobby where the paints have been handed out.

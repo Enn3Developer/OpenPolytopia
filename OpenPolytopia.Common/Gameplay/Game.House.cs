@@ -63,7 +63,6 @@ public partial class Game {
   /// <summary>Puts the big brother of a tribe next to its capital. Where there is no room for him he takes the place of whoever is at the gates.</summary>
   private void BringBigBrother(PlayerState player, Vector2I capital) {
     var type = Troops.VariantFor(player.Tribe, TroopType.Giant);
-    if (!Troops.IsRegistered(type)) return;
     var middle = new Vector2I((int)Grid.Size / 2, (int)Grid.Size / 2);
     var room = this.NeighborsOf(capital).Where(at => !Troops[at].IsValid() && this.CanStand(player.Id, type, at)).OrderBy(at => (middle - at).LengthSquared()).ToList();
     if (room.Count == 0) RemoveTroop(Grid.GridPositionToIndex(capital));

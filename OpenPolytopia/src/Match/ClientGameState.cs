@@ -76,8 +76,7 @@ public readonly record struct TechNodeInfo(
 public partial class ClientGameState : IMatch {
   private static readonly BranchType[] _branchTypes = Enum.GetValues<BranchType>();
 
-  private readonly TroopsSerializedData _troopsData;
-  private readonly TribeManager _tribes;
+  private readonly GameData _data = GameData.Current;
   private readonly List<GamePlayerData> _players = [];
   private readonly Dictionary<uint, Vector2I> _cityPositions = [];
   private readonly Dictionary<uint, (int Known, TechTree Tree)> _techTrees = [];
@@ -114,8 +113,8 @@ public partial class ClientGameState : IMatch {
 
   public Grid Grid { get; private set; }
   public TroopManager Troops { get; private set; }
-  public BuildingManager Buildings { get; }
-  public TechTreeDefinition TechTreeDefinition { get; }
+  public BuildingCatalog Buildings => _data.Buildings;
+  public TechTreeDefinition TechTreeDefinition => _data.TechTree;
   public byte[] TileOverlays { get; private set; } = [];
   public byte[] TroopStatuses { get; private set; } = [];
 
@@ -127,25 +126,8 @@ public partial class ClientGameState : IMatch {
   public bool HasFog => FogEnabled && _fogMask.Length > 0;
 
   public ClientGameState() {
-    _troopsData = EmbeddedResources.LoadTroops()
-      ?? throw new InvalidOperationException("Failed to load embedded troops data.");
-
-    var buildingsData = EmbeddedResources.LoadBuildings()
-      ?? throw new InvalidOperationException("Failed to load embedded buildings data.");
-    Buildings = new BuildingManager();
-    Buildings.RegisterBuildings(buildingsData);
-
-    var techTreeData = EmbeddedResources.LoadTechTree()
-      ?? throw new InvalidOperationException("Failed to load embedded tech tree data.");
-    TechTreeDefinition = TechTreeDefinition.FromSerializedData(techTreeData);
-
-    var tribesData = EmbeddedResources.LoadTribes()
-      ?? throw new InvalidOperationException("Failed to load embedded tribes data.");
-    _tribes = new TribeManager();
-    _tribes.RegisterTribes(tribesData);
-
     Grid = new Grid(0);
-    Troops = CreateTroopManager(0);
+    Troops = new TroopManager(0, _data.Troops);
     _movement = new TroopMovement(Troops, Grid);
   }
 
@@ -186,7 +168,7 @@ public partial class ClientGameState : IMatch {
     SpectatorDelayed = packet.SpectatorDelayed;
 
     Grid = new Grid(WorldSize);
-    Troops = CreateTroopManager(WorldSize);
+    Troops = new TroopManager(WorldSize, _data.Troops);
     _movement = new TroopMovement(Troops, Grid);
     _cityPositions.Clear();
     _fogMask = packet.FogMask is { Length: > 0 } fog ? [.. fog] : [];
@@ -489,12 +471,6 @@ public partial class ClientGameState : IMatch {
     return income;
   }
 
-  private TroopManager CreateTroopManager(uint size) {
-    var manager = new TroopManager(size);
-    manager.RegisterTroops(_troopsData);
-    return manager;
-  }
-
   private void UpdatePlayers(List<GamePlayerData> updated) {
     foreach (var player in updated) {
       var index = _players.FindIndex(p => p.PlayerId == player.PlayerId);
@@ -543,7 +519,7 @@ public partial class ClientGameState : IMatch {
 
     var tribe = player != null ? (TribeType)player.Tribe : TribeType.Imperius;
     if (!_tribeTrees.TryGetValue(tribe, out var definition))
-      _tribeTrees[tribe] = definition = TechTreeDefinition.ForTribe(_tribes[tribe]);
+      _tribeTrees[tribe] = definition = TechTreeDefinition.ForTribe(_data.Tribes[tribe]);
     var tree = new TechTree(definition);
     foreach (var techId in known) tree.Research(techId);
     _techTrees[playerId] = (known.Count, tree);

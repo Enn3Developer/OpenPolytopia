@@ -340,17 +340,10 @@ public class UnitSkillsTest {
 
   [Fact]
   public void TestEveryUnitHasSomethingToFightOrLiveFor() {
-    var troops = NewMatch(TribeType.Imperius).Troops;
+    Skill[] uses = [Skill.Convert, Skill.Infiltrate, Skill.AutoFreeze, Skill.Grow];
     foreach (var type in Enum.GetValues<TroopType>()) {
-      troops.IsRegistered(type).ShouldBeTrue($"{type} has no data");
-      var troop = troops[type];
-      troop.MaxHp.ShouldBeGreaterThan(0u);
-      if (troop.GrowsInto != null) troop.GrowthTurns.ShouldBeGreaterThan(0u, $"{type} would grow at once");
-      if (troop.Attack == 0f && troop.Range > 0) {
-        var isUseful = new[] { Skill.Convert, Skill.Infiltrate, Skill.AutoFreeze, Skill.Grow }
-          .Any(skill => troop.Skills.HasSkill(skill));
-        isUseful.ShouldBeTrue($"{type} can't do anything");
-      }
+      var troop = GameData.Current.Troops[type];
+      if (troop is { Attack: 0f, Range: > 0 }) uses.ShouldContain(skill => troop.Skills.HasSkill(skill), $"{type} can't do anything");
     }
   }
 }

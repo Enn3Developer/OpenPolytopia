@@ -28,10 +28,7 @@ public static partial class BotBrain {
 
     public Lookout(BotTurn turn) {
       var game = turn.Game;
-      (_turn, _board) = (turn, new TroopManager(game.Grid.Size));
-      foreach (var type in _troopTypes) {
-        if (game.Troops.IsRegistered(type)) _board.RegisterTroop(type, game.Troops[type]);
-      }
+      (_turn, _board) = (turn, new TroopManager(game.Grid.Size, game.Data.Troops));
       foreach (var (index, troop) in game.Troops.Troops()) {
         var position = game.Grid.IndexToGridPosition(index);
         if (!turn.Visible.Contains(index) || game.IsTroopHiddenFrom(turn.BotId, position)) continue;

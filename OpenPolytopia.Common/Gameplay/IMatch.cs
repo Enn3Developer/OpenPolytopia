@@ -12,7 +12,7 @@ using Godot;
 public interface IMatch {
   Grid Grid { get; }
   TroopManager Troops { get; }
-  BuildingManager Buildings { get; }
+  BuildingCatalog Buildings { get; }
   uint Turn { get; }
 
   TileOverlay GetOverlay(Vector2I position);
@@ -144,13 +144,15 @@ public static class MatchExtensions {
              match.Unlocks(playerId, TechIds.SAILING), match.GetOverlay(position));
   }
 
+  /// <summary>Whether the people of a player have ships at all: Polaris walk over the ice, and others fly or swim.</summary>
+  public static bool HasShips(this IMatch match, int playerId) =>
+    match.Buildings[BuildingType.Port]?.IsFor(match.TribeOf(playerId)) ?? false;
+
   /// <summary>
-  /// Whether the people of a player know their way around a port, whoever it belongs to: only those who could build one do. Polaris
-  /// walk over the ice, and Cymanti have no ships.
+  /// Whether the people of a player know their way around a port, whoever it belongs to: only those who could build one do.
   /// </summary>
-  public static bool CanEmbark(this IMatch match, int playerId) =>
-    match.Buildings[BuildingType.Port] is { } port && port.IsFor(match.TribeOf(playerId)) &&
-    (port.TechFor(match.TribeOf(playerId)) is not { } tech || match.Unlocks(playerId, tech));
+  public static bool CanEmbark(this IMatch match, int playerId) => match.HasShips(playerId) &&
+    (match.Buildings[BuildingType.Port]!.TechFor(match.TribeOf(playerId)) is not { } tech || match.Unlocks(playerId, tech));
 
   /// <summary>
   /// Whether a troop would find room on board. A centipede doesn't, with everything that it drags behind it and whoever it belongs to by
@@ -224,9 +226,8 @@ public static class MatchExtensions {
     match.IsInside(from) && match.Troops[from].IsValid() && !match.GetTroopNote(from).Dragged && !match.GetTroopStatus(from).HasFlag(TroopStatusFlags.Frozen)
       ? movement.ReachableTiles(from, match.MovementOf(from, overlays, statuses) with {
         IsExplored = isKnown, IsHeldFromFog = null, CanClimb = true, CanSail = true,
-        CanGlide = match.TribeOf((int)match.Troops[from].Player) == TribeType.Polaris,
-        CanEmbark = match.FitsOnAShip(from) && match.Buildings[BuildingType.Port] is { } port &&
-                    port.IsFor(match.TribeOf((int)match.Troops[from].Player)),
+        CanGlide = match.TribeOf((int)match.Troops[from].Player).Glides(),
+        CanEmbark = match.FitsOnAShip(from) && match.HasShips((int)match.Troops[from].Player),
       })
       : [];
 
@@ -243,7 +244,7 @@ public static class MatchExtensions {
     return new MovementOptions {
       CanClimb = match.Unlocks(player, TechIds.CLIMBING),
       CanSail = match.Unlocks(player, TechIds.SAILING),
-      CanGlide = match.TribeOf(player) == TribeType.Polaris && match.Unlocks(player, TechIds.AQUATISM),
+      CanGlide = match.TribeOf(player).Glides() && match.Unlocks(player, TechIds.AQUATISM),
       CanEmbark = match.CanEmbark(player) && match.FitsOnAShip(from),
       CanDisembark = true,
       AreAllies = (a, b) => match.AreFriends((int)a, (int)b),

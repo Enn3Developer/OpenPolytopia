@@ -1,5 +1,6 @@
 namespace OpenPolytopia;
 
+using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
 using Shouldly;
@@ -38,9 +39,9 @@ public class DiplomacyServerTest {
     (await alice.RequestAsync<ResearchTechResponsePacket>(new ResearchTechPacket {
       GameId = gameId,
       ExpectedTurn = turn,
-      TechId = "strategy"
+      TechId = TechIds.STRATEGY
     })).Result.ShouldBe(GameActionResult.Ok);
-    await alice.ExpectAsync<TechResearchedPacket>(p => p.GameId == gameId && p.TechId == "strategy");
+    await alice.ExpectAsync<TechResearchedPacket>(p => p.GameId == gameId && p.TechId == TechIds.STRATEGY);
 
     // Advance turns until Alice has at least 7 stars to research Diplomacy.
     aliceStars = (await alice.GetStateAsync(gameId)).Players.Single(p => p.PlayerId == 1u).Stars;
@@ -52,9 +53,9 @@ public class DiplomacyServerTest {
     (await alice.RequestAsync<ResearchTechResponsePacket>(new ResearchTechPacket {
       GameId = gameId,
       ExpectedTurn = turn,
-      TechId = "diplomacy"
+      TechId = TechIds.DIPLOMACY
     })).Result.ShouldBe(GameActionResult.Ok);
-    await alice.ExpectAsync<TechResearchedPacket>(p => p.GameId == gameId && p.TechId == "diplomacy");
+    await alice.ExpectAsync<TechResearchedPacket>(p => p.GameId == gameId && p.TechId == TechIds.DIPLOMACY);
 
     // Advance turns until Alice can pay for an embassy.
     aliceStars = (await alice.GetStateAsync(gameId)).Players.Single(p => p.PlayerId == 1u).Stars;

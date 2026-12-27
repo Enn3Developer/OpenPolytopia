@@ -257,7 +257,7 @@ public class GameServerIntegrationTest {
     field.Cities.ModifyCity(home, (ref CityData c) => c.PendingRewardLevel = 2);
     var crafted = field.Start(TribeType.Imperius, TribeType.Imperius);
     crafted[1]!.Stars = 50;
-    crafted[1]!.TechTree.Research("spiritualism").ShouldBeTrue();
+    crafted[1]!.TechTree.Research(TechIds.SPIRITUALISM).ShouldBeTrue();
 
     db.ReplaceGame(gameId, crafted.ToSnapshot());
 

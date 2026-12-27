@@ -7,7 +7,7 @@ using OpenPolytopia.Common.Gameplay;
 public partial class TerrainGeneration(
   Grid grid,
   CityManager cityManager,
-  TribeManager tribeManager,
+  TribeCatalog tribes,
   IPlayer[] players,
   int? seed = null) {
   private const float BASE_FOREST_RATE = 0.38f;
@@ -42,7 +42,6 @@ public partial class TerrainGeneration(
   private const float VILLAGE_LAND_RATE = 0.6f;
   private const int SUBURBS = 2;
   private const int SUBURB_DISTANCE = 4;
-  private const int MAX_CITIES = 255;
   private const int MAX_PLAYERS = 16;
 
   private const byte ZONE_FREE = 0;
@@ -523,7 +522,7 @@ public partial class TerrainGeneration(
 
       if (tile.Kind != TileKind.Field) continue;
 
-      var rates = tribeManager[biome]?.TerrainRate;
+      var rates = tribes[biome]?.TerrainRate;
       var waterRate = effectiveWaterRate * (rates?.WaterRate ?? 1f);
       if (tile.Owner == 0 && _rng.NextSingle() < waterRate) {
         grid.ModifyTile(i, (ref Tile t) => t.Kind = TileKind.Water);
@@ -567,7 +566,7 @@ public partial class TerrainGeneration(
       for (var k = 0; k < fieldCount; k++) {
         var index = fieldIndices[k];
         var biome = grid[index].Biome;
-        var rates = tribeManager[biome]?.TerrainRate;
+        var rates = tribes[biome]?.TerrainRate;
         var mountainRate = BASE_MOUNTAIN_RATE * (rates?.MountainRate ?? 1f);
         var forestRate = BASE_FOREST_RATE * (rates?.ForestRate ?? 1f);
 
@@ -608,11 +607,11 @@ public partial class TerrainGeneration(
     for (var round = 0; round < SUBURBS; round++) {
       foreach (var capital in _capitals) {
         var near = SuburbSpots(capital, round == 0);
-        if (near.Count > 0 && _citiesCount < MAX_CITIES) await PlaceVillageAsync(near[_rng.Next(near.Count)]);
+        if (near.Count > 0 && _citiesCount < CityManager.MAX_CITIES) await PlaceVillageAsync(near[_rng.Next(near.Count)]);
       }
     }
 
-    while (_citiesCount < MAX_CITIES) {
+    while (_citiesCount < CityManager.MAX_CITIES) {
       var spots = VillageSpots();
       if (spots.Count == 0) break;
       await PlaceVillageAsync(spots[_rng.Next(spots.Count)]);
@@ -667,7 +666,7 @@ public partial class TerrainGeneration(
 
       var mult = zone == ZONE_TERRITORY ? 1f : BORDER_EXPANSION_RATE;
       var tile = grid[i];
-      var rates = tribeManager[tile.Biome]?.SpawnRate;
+      var rates = tribes[tile.Biome]?.SpawnRate;
 
       switch (tile.Kind) {
         case TileKind.Field: {
@@ -702,7 +701,7 @@ public partial class TerrainGeneration(
   private void EnsureStartingResources() {
     for (var p = 0; p < _capitals.Count; p++) {
       var capital = _capitals[p];
-      var tribe = tribeManager[players[p].Tribe];
+      var tribe = tribes[players[p].Tribe];
       var neighbors = new List<uint>(8);
       // Nobody could collect what is below a lighthouse.
       ForEachInRadius(capital, 1, n => {
@@ -712,7 +711,7 @@ public partial class TerrainGeneration(
       var branch = tribe?.StartingBranch ?? new[] { BranchType.Organization, BranchType.Hunting, BranchType.Fishing }.MaxBy(b => neighbors.Count(n => IsBranchResource(grid[n], b)));
 
       // The sea follows those who were born in it, even into the desert.
-      if (players[p].Tribe == TribeType.Aquarion) {
+      if (players[p].Tribe.LivesInWater()) {
         var fish = neighbors.Count(n => grid[n] is { Kind: TileKind.Water, Modifier: (int)WaterTileModifier.Fish });
         while (fish++ < MIN_CAPITAL_RESOURCES && PlaceFish(neighbors)) { }
         continue;
@@ -893,7 +892,7 @@ public partial class TerrainGeneration(
   /// changes because of it.
   /// </summary>
   private void GrowKelp() {
-    if (!Array.Exists(players, player => player.Tribe == TribeType.Aquarion)) return;
+    if (!Array.Exists(players, player => player.Tribe.LivesInWater())) return;
     for (var i = 0u; i < grid.Size * grid.Size; i++) {
       if (_zoneMap[i] is not ZONE_TERRITORY and not ZONE_BORDER || IsLighthouse(i) || grid[i] is not { Kind: TileKind.Ocean, Modifier: 0, Ruin: false }) continue;
       if (_rng.NextSingle() < KELP_RATE) grid.ModifyTile(i, (ref Tile t) => t.SetTileModifier(OceanTileModifier.Kelp));
@@ -945,7 +944,7 @@ public partial class TerrainGeneration(
     var tribe = TribeType.Imperius;
     var bestDistanceSq = float.MaxValue;
     for (var i = 0; i < _capitals.Count; i++) {
-      if (players[i].Tribe == TribeType.Polaris) continue;
+      if (players[i].Tribe.BringsFrost()) continue;
       grid.IndexToGridPosition(_capitals[i], out var cx, out var cy);
       var dx = px - cx;
       var dy = py - cy;

@@ -18,13 +18,10 @@ public class SayingsTest(Node testScene) : TestClass(testScene) {
   /// <summary>Two players far from each other on a field, everything still to be found.</summary>
   private static Match NewMatch() {
     var grid = new Grid(SIZE);
-    var (cities, troops, tribes, buildings) = (new CityManager(grid), new TroopManager(SIZE), new TribeManager(), new BuildingManager());
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
-    tribes.RegisterTribes(EmbeddedResources.LoadTribes()!);
-    buildings.RegisterBuildings(EmbeddedResources.LoadBuildings()!);
+    var cities = new CityManager(grid);
     Found(grid, cities, _home, 1);
     Found(grid, cities, _enemyHome, 2);
-    var match = new Match(grid, cities, troops, tribes, buildings, TechTreeDefinition.FromSerializedData(EmbeddedResources.LoadTechTree()!), [new Player(TribeType.Imperius, 1), new Player(TribeType.Imperius, 2)]);
+    var match = new Match(grid, cities, new TroopManager(SIZE, GameData.Current.Troops), GameData.Current, [new Player(TribeType.Imperius, 1), new Player(TribeType.Imperius, 2)]);
     match.Start();
     foreach (var player in match.Players) player.Stars = 100;
     foreach (var (index, _) in match.Troops.Troops().ToList()) match.Troops.DeleteTroop(match.Grid.IndexToGridPosition(index));

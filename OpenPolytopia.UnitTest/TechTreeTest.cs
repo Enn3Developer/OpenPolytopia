@@ -10,14 +10,13 @@ using Shouldly;
 
 public class TechTreeTest {
   private static readonly JsonSerializerOptions _techTreeOptions = JsonOpts(TechTreeGenerationContext.Default);
-  private static readonly JsonSerializerOptions _tribeOptions = JsonOpts(TribeGenerationContext.Default);
   private readonly TechTreeDefinition _definition = TechTreeDefinition.FromSerializedData(LoadRaw());
 
   private static JsonSerializerOptions JsonOpts(IJsonTypeInfoResolver resolver) => new() {
     Encoder = JavaScriptEncoder.Create(UnicodeRanges.All), TypeInfoResolver = resolver, PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
   };
 
-  private static TechTreeSerializedData LoadRaw() => EmbeddedResources.LoadTechTree().ShouldNotBeNull();
+  private static TechTreeSerializedData LoadRaw() => EmbeddedResources.LoadTechTree();
 
   private static Tribe MakeTribe(BranchType branch = BranchType.Climbing, TechOverride[]? overrides = null) => new() {
     StartingBranch = branch, StartingStars = 5, TechOverrides = overrides is null ? [] : [.. overrides],
@@ -139,22 +138,16 @@ public class TechTreeTest {
     var overriddenTree = _definition.CreateTechTree(MakeTribe(BranchType.Fishing, [new TechOverride { Replaces = "fishing", Id = "free_diving" }]));
     (overriddenTree[BranchType.Fishing].HasResearched("free_diving"), overriddenTree[BranchType.Fishing].HasResearched("fishing")).ShouldBe((true, false));
 
-    Should.Throw<ArgumentException>(() => new TribeManager().RegisterTribe(TribeType.Imperius, MakeTribe((BranchType)42)));
-    var manager = new TribeManager();
-    var tribe = MakeTribe();
-    manager.RegisterTribe(TribeType.Imperius, tribe);
-    Should.Throw<ArgumentException>(() => manager.RegisterTribe(TribeType.Imperius, tribe));
-    Should.Throw<ArgumentNullException>(() => manager.RegisterTribe(TribeType.Imperius, null!));
-    Should.Throw<ArgumentNullException>(() => manager.RegisterTribes(null!));
+    Should.Throw<ArgumentException>(() => _definition.CreateTechTree(MakeTribe((BranchType)42)));
 
     var data = new BranchSerializedData { Type = BranchType.Climbing, Nodes = [.. _definition[BranchType.Climbing]] };
     JsonSerializer.Serialize(data, _techTreeOptions).ShouldContain("\"climbing\"", Case.Sensitive);
     JsonSerializer.Deserialize<BranchSerializedData>("""{"type": "climbing", "nodes": []}""", _techTreeOptions)
       .ShouldNotBeNull().Type.ShouldBe(BranchType.Climbing);
 
-    var resManager = new TribeManager();
-    resManager.RegisterTribes(EmbeddedResources.LoadTribes().ShouldNotBeNull());
-    foreach (var (type, t) in resManager.Tribes) {
+    var tribes = GameData.Current.Tribes;
+    foreach (var type in tribes.Types) {
+      var t = tribes[type]!;
       var start = _definition.CreateTechTree(t);
       if (t.StartingBranch is not { } branch) {
         start.ResearchedIds().ShouldBeEmpty(type.ToString());
@@ -163,17 +156,18 @@ public class TechTreeTest {
       start.ResearchedIds().ShouldHaveSingleItem($"{type} doesn't start with one technology");
       start.Unlocks(t.StartingTech ?? _definition[branch][0]).ShouldBeTrue(type.ToString());
     }
-    var imperius = resManager[TribeType.Imperius].ShouldNotBeNull();
+    var imperius = tribes[TribeType.Imperius].ShouldNotBeNull();
     imperius.StartingBranch.ShouldBe(BranchType.Organization);
     _definition.CreateTechTree(imperius)[BranchType.Organization].HasResearched("organization").ShouldBeTrue();
 
     // Who starts further down the branch can climb back to what comes before, and pays for it like anybody else.
-    var vengir = _definition.CreateTechTree(resManager[TribeType.Vengir]);
+    var vengir = _definition.CreateTechTree(tribes[TribeType.Vengir]);
     (vengir.Unlocks(TechIds.SMITHERY), vengir.HasResearched("mining"), vengir.CanResearch("mining"), vengir.CanResearch(TechIds.CLIMBING))
       .ShouldBe((true, false, true, true));
     vengir.Research("mining").ShouldBeTrue();
     Should.Throw<ArgumentException>(() => _definition.CreateTechTree(new Tribe {
-      StartingBranch = BranchType.Climbing, StartingTech = "fishing", StartingStars = 5, SpawnRate = tribe.SpawnRate, TerrainRate = tribe.TerrainRate
+      StartingBranch = BranchType.Climbing, StartingTech = "fishing", StartingStars = 5,
+      SpawnRate = imperius.SpawnRate, TerrainRate = imperius.TerrainRate
     }));
   }
 
@@ -186,12 +180,4 @@ public class TechTreeTest {
   [InlineData(null, "free_diving")]
   public void TestInvalidOverrides(string? replaces, string? id) =>
     Should.Throw<ArgumentException>(() => _definition.Override([new TechOverride { Replaces = replaces!, Id = id! }]));
-
-  [Theory]
-  [InlineData("""{"tribes": null}""")]
-  [InlineData("""{"tribes": [null]}""")]
-  [InlineData("""{"tribes": [{"tribe_type": "imperius", "tribe": null}]}""")]
-  public void TestNullTribeFromJson(string json) =>
-    Should.Throw<ArgumentNullException>(() =>
-      new TribeManager().RegisterTribes(JsonSerializer.Deserialize<TribesSerializedData>(json, _tribeOptions).ShouldNotBeNull()));
 }

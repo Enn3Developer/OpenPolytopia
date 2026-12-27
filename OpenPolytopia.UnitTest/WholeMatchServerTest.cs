@@ -93,9 +93,9 @@ public class WholeMatchServerTest {
 
       // Dragon taming sits at slot 4 of the riding branch, requiring riding and free spirit first.
       turn = await EnsureStarsAsync(elyrion, imperius, gameId, turn, 5);
-      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, "riding");
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.RIDING);
       turn = await EnsureStarsAsync(elyrion, imperius, gameId, turn, 6);
-      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, "free_spirit");
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.FREE_SPIRIT);
       turn = await EnsureStarsAsync(elyrion, imperius, gameId, turn, 7);
       await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.CHIVALRY);
 
@@ -242,21 +242,21 @@ public class WholeMatchServerTest {
       CityAt(state, city1Pos).Population.ShouldBe(1);
 
       // Research riding, free spirit, dragon taming, and train a knight on city 1.
-      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, "riding");
-      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, "free_spirit");
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.RIDING);
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.FREE_SPIRIT);
       await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.CHIVALRY);
       await TrainAndExpectAsync(elyrion, imperius, gameId, turn, city1Pos, TroopType.Knight);
       state = await elyrion.GetStateAsync(gameId);
       state.TroopAt(city1Pos).Type.ShouldBe(TroopType.Knight);
 
       // Research mathematics and build sawmill adjacent to lumber hut -> Lv.2 pop 2.
-      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, "mathematics");
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.MATHEMATICS);
       await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(3, 2), BuildingType.Sawmill);
       state = await elyrion.GetStateAsync(gameId);
       CityAt(state, city1Pos).Population.ShouldBe(2);
 
       // Research roads, build road through forest (2,3) and field (2,4) to connect city 2 to capital.
-      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, "roads");
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.ROADS);
       await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(2, 3), BuildingType.Road);
       state = await elyrion.GetStateAsync(gameId);
       TileAt(state, new(2, 3)).Kind.ShouldBe(TileKind.Forest);
@@ -280,7 +280,7 @@ public class WholeMatchServerTest {
       state.TroopAt(new(2, 3)).Player.ShouldBe(1u);
 
       // A market next to the sawmill earns as much as the sawmill is worth; another lumber hut makes both grow.
-      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, "trade");
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.TRADE);
       await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(3, 3), BuildingType.Market);
       state = await elyrion.GetStateAsync(gameId);
       TileAt(state, new(3, 3)).Building.ShouldBe((int)FieldTileBuilding.Market);
@@ -290,8 +290,8 @@ public class WholeMatchServerTest {
       CityAt(state, city1Pos).Population.ShouldBe(2);
 
       // Lv.3 -> Lv.4 via farm at (1,3) (+2 pop) -> 5x5 borders claimed including (0,1) and (0,2).
-      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, "organization");
-      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, "farming");
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.ORGANIZATION);
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.FARMING);
       await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(1, 3), BuildingType.Farm);
       await ChooseRewardAndExpectAsync(elyrion, imperius, gameId, turn, city1Pos, 0u, 4u);
       state = await elyrion.GetStateAsync(gameId);
@@ -318,8 +318,8 @@ public class WholeMatchServerTest {
       await MoveAndExpectAsync(elyrion, imperius, gameId, turn, new(2, 3), city1Pos);
 
       // Lv.4 -> Lv.5 via mine (+2), farm (+2), and fruit (+1) -> dragon egg laid on the capital, warrior pushed adjacent.
-      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, "climbing");
-      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, "mining");
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.CLIMBING);
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.MINING);
       await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(1, 2), BuildingType.Mine);
       await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(0, 1), BuildingType.Farm);
       await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(0, 2), BuildingType.Fruit);
@@ -334,7 +334,7 @@ public class WholeMatchServerTest {
         .ShouldBeTrue("existing warrior should have been pushed to a neighbor when the egg was laid");
 
       // Naval port: embark on a raft, cross water, disembark back to land unit.
-      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, "fishing");
+      await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.FISHING);
       await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.SAILING);
       await BuildAndExpectAsync(elyrion, imperius, gameId, turn, new(1, 5), BuildingType.Port);
       state = await elyrion.GetStateAsync(gameId);
@@ -379,10 +379,10 @@ public class WholeMatchServerTest {
       TileAt(state, new(5, 7)).Ruin.ShouldBeFalse();
 
       // Mind bender: research meditation + philosophy (if not already granted by the ruin), train on city 2, heal and convert.
-      if (!PlayerOf(state, 1).ResearchedTechs.Contains("meditation"))
-        await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, "meditation");
-      if (!PlayerOf(state, 1).ResearchedTechs.Contains("philosophy"))
-        await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, "philosophy");
+      if (!PlayerOf(state, 1).ResearchedTechs.Contains(TechIds.MEDITATION))
+        await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.MEDITATION);
+      if (!PlayerOf(state, 1).ResearchedTechs.Contains(TechIds.PHILOSOPHY))
+        await ResearchAndExpectAsync(elyrion, imperius, gameId, turn, TechIds.PHILOSOPHY);
       await TrainAndExpectAsync(elyrion, imperius, gameId, turn, city2Pos, TroopType.MindBender);
       turn = await CompleteRoundTripAsync(elyrion, imperius, gameId, turn);
 

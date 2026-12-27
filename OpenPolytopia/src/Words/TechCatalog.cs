@@ -164,7 +164,7 @@ public static partial class TechCatalog {
   /// <summary>What a technology gives to a tribe: units and buildings with their price, and everything else in words.</summary>
   public sealed record TechGifts(IReadOnlyList<(TroopType Type, Troop Stats, uint Cost)> Units, IReadOnlyList<(BuildingType Type, Building Building)> Works, IReadOnlyList<string> Words);
 
-  public static TechGifts GiftsOf(string techId, TribeType tribe, TechTreeDefinition tree, BuildingManager buildings, TroopManager troops) {
+  public static TechGifts GiftsOf(string techId, TribeType tribe, TechTreeDefinition tree, BuildingCatalog buildings, TroopManager troops) {
     ArgumentNullException.ThrowIfNull(tree);
     ArgumentNullException.ThrowIfNull(buildings);
     ArgumentNullException.ThrowIfNull(troops);
@@ -190,7 +190,7 @@ public static partial class TechCatalog {
   }
 
   /// <summary>Everything a technology gives to a tribe, in a line.</summary>
-  public static string TechDescription(string techId, TribeType tribe, TechTreeDefinition tree, BuildingManager buildings, TroopManager troops) {
+  public static string TechDescription(string techId, TribeType tribe, TechTreeDefinition tree, BuildingCatalog buildings, TroopManager troops) {
     var gifts = GiftsOf(techId, tribe, tree, buildings, troops);
     var all = new List<string>();
     foreach (var (type, _, cost) in gifts.Units) all.Add($"{TroopDisplayName(type)} ({cost}✪)");

@@ -6,9 +6,7 @@ using Shouldly;
 using static GameTestFixture;
 
 public class TroopManagerTest {
-  private readonly TroopManager _troops = new(10);
-
-  public TroopManagerTest() => _troops.RegisterTroops(EmbeddedResources.LoadTroops().ShouldNotBeNull());
+  private readonly TroopManager _troops = new(10, GameData.Current.Troops);
 
   [Fact]
   public void TestLifecycleAndMutations() {

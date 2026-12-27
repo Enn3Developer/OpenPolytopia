@@ -36,10 +36,8 @@ public partial class MapPreview : BoardMap {
 
   private static async Task<Grid> LayAsync(MapType type, uint size, int players, int seed) {
     var grid = new Grid(size);
-    var tribes = new TribeManager();
-    if (EmbeddedResources.LoadTribes() is { } data) tribes.RegisterTribes(data);
     var seats = Enumerable.Range(1, players).Select(id => new Player((TribeType)((id - 1) % Enum.GetValues<TribeType>().Length), id)).ToArray();
-    await new TerrainGeneration(grid, new CityManager(grid), tribes, seats, seed == 0 ? null : seed) { MapType = type }.GenerateMapAsync();
+    await new TerrainGeneration(grid, new CityManager(grid), GameData.Current.Tribes, seats, seed == 0 ? null : seed) { MapType = type }.GenerateMapAsync();
     return grid;
   }
 

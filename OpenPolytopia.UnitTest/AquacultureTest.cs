@@ -29,7 +29,7 @@ public class AquacultureTest {
   }
 
   private static void Learn(Game game) {
-    game[1]!.TechTree.Research("fishing").ShouldBeTrue();
+    game[1]!.TechTree.Research(TechIds.FISHING).ShouldBeTrue();
     game[1]!.TechTree.Research("aquaculture").ShouldBeTrue();
   }
 
@@ -77,7 +77,8 @@ public class AquacultureTest {
   public void TestWindmillsGrindKelpToo() {
     var game = NewMatch();
     var mill = P(2, 2);
-    foreach (var tech in (string[])["organization", "farming", "construction"]) game[1]!.TechTree.Research(tech).ShouldBeTrue();
+    foreach (var tech in (string[])[TechIds.ORGANIZATION, TechIds.FARMING, TechIds.CONSTRUCTION])
+      game[1]!.TechTree.Research(tech).ShouldBeTrue();
     game.Grid.ModifyTile(mill, (ref Tile t) => (t.Kind, t.Modifier) = (TileKind.Field, 0));
     GrowKelp(game, _deep);
     var people = People(game);

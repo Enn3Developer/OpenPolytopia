@@ -11,7 +11,7 @@ using Shouldly;
 public class TerrainGenerationTest {
   private const uint SIZE = 16;
 
-  private static async Task<(Grid Grid, CityManager Cities, TribeManager Tribes, Player[] Players)> GenerateMapAsync(
+  private static async Task<(Grid Grid, CityManager Cities, TribeCatalog Tribes, Player[] Players)> GenerateMapAsync(
     int seed = 42,
     TribeType[]? playerTribes = null,
     MapType? mapType = null) {
@@ -166,19 +166,20 @@ public class TerrainGenerationTest {
   public void TestElyrionStartsWithForestMagic() {
     var elyrion = Field.Data.Tribes[TribeType.Elyrion].ShouldNotBeNull();
     elyrion.StartingBranch.ShouldBe(BranchType.Hunting);
-    var techTree = Field.Data.TechTreeDefinition.CreateTechTree(elyrion);
-    techTree.HasResearched("forest_magic").ShouldBeTrue();
-    techTree.Find("hunting").ShouldBeNull();
-    techTree[BranchType.Hunting].Nodes[0].Id.ShouldBe("forest_magic");
+    var techTree = Field.Data.TechTree.CreateTechTree(elyrion);
+    techTree.HasResearched(TechIds.FOREST_MAGIC).ShouldBeTrue();
+    techTree.Find(TechIds.HUNTING).ShouldBeNull();
+    techTree[BranchType.Hunting].Nodes[0].Id.ShouldBe(TechIds.FOREST_MAGIC);
   }
 
   [Fact]
   public async Task TestValidationAndDeterminism() {
     var g1 = new Grid(SIZE);
-    await Should.ThrowAsync<InvalidOperationException>(new TerrainGeneration(g1, new CityManager(g1), new TribeManager(), []).GenerateMapAsync);
+    var nobody = new TerrainGeneration(g1, new CityManager(g1), Field.Data.Tribes, []);
+    await Should.ThrowAsync<InvalidOperationException>(nobody.GenerateMapAsync);
 
     var g2 = new Grid(SIZE);
-    var single = new TerrainGeneration(g2, new CityManager(g2), new TribeManager(), [new Player(TribeType.Imperius, 1)]);
+    var single = new TerrainGeneration(g2, new CityManager(g2), Field.Data.Tribes, [new Player(TribeType.Imperius, 1)]);
     await single.GenerateMapAsync();
     await Should.ThrowAsync<InvalidOperationException>(single.GenerateMapAsync);
 

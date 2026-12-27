@@ -68,7 +68,7 @@ public partial class Game {
 
     var cityId = (uint)Grid[position].City;
     var city = Cities[cityId];
-    if (city.PendingRewardLevel < 2 || choice > 1) return GameActionResult.InvalidParameters;
+    if (city.PendingRewardLevel < CityGifts.FIRST_LEVEL || choice > 1) return GameActionResult.InvalidParameters;
 
     chosenLevel = PopPendingReward(cityId);
     ApplyCityReward(cityId, position, chosenLevel, choice, player);
@@ -191,10 +191,10 @@ public partial class Game {
       if (Grid[index].City != (int)cityId) continue;
       Grid.ModifyTile(index, (ref Tile t) => t.Owner = player.Id);
       RevealAround(player, Grid.IndexToGridPosition(index), radius: 0);
-      if (player.Tribe == TribeType.Polaris) Freeze(Grid.IndexToGridPosition(index));
-      else if (before == TribeType.Polaris && Grid[index] is { Biome: TribeType.Polaris, Kind: not TileKind.Village })
+      if (player.Tribe.BringsFrost()) Freeze(Grid.IndexToGridPosition(index), player.Tribe);
+      else if (before.BringsFrost() && Grid[index] is { Kind: not TileKind.Village } tile && tile.Biome.BringsFrost())
         Grid.ModifyTile(index, (ref Tile t) => t.Biome = player.Tribe);
-      if (player.Tribe == TribeType.Cymanti) TakeOverFarm(index);
+      if (player.Tribe.GrowsFungi()) TakeOverFarm(index);
     }
   }
 
@@ -213,7 +213,7 @@ public partial class Game {
         var neighbor = position + new Vector2I(dx, dy);
         if (!IsInside(neighbor) || Grid[neighbor] is not { Owner: 0, City: 0, Kind: not TileKind.Village }) continue;
         Grid.ModifyTile(neighbor, (ref Tile t) => (t.Owner, t.City) = (player.Id, (int)cityId));
-        if (player.Tribe == TribeType.Polaris) Freeze(neighbor);
+        if (player.Tribe.BringsFrost()) Freeze(neighbor, player.Tribe);
         claimedTiles++;
       }
     }
@@ -229,19 +229,19 @@ public partial class Game {
       levelBefore = city.Level;
       var totalPopulation = city.Population + (int)amount;
       var level = city.Level;
-      while (level < 31 && totalPopulation >= level + 1) {
+      while (level < CityData.MOST && totalPopulation >= level + 1) {
         totalPopulation -= level + 1;
         level++;
         levelsGained++;
       }
       city.Level = level;
-      city.Population = Math.Min(totalPopulation, 31);
+      city.Population = totalPopulation;
       levelAfter = level;
     });
     if (levelsGained == 0) return 0;
 
     for (var reachedLevel = levelBefore + 1; reachedLevel <= levelAfter; reachedLevel++) {
-      EnqueueCityReward(cityId, Math.Min(reachedLevel, 5));
+      EnqueueCityReward(cityId, Math.Min(reachedLevel, CityGifts.LAST_LEVEL));
     }
     return levelsGained;
   }
@@ -279,7 +279,7 @@ public partial class Game {
     foreach (var cityId in CityIdsOf(player.Id)) {
       var cityPos = Grid.IndexToGridPosition(Cities.GetIndex(cityId));
       var guard = 0;
-      while (Cities[cityId].PendingRewardLevel >= 2 && guard++ < 64) {
+      while (Cities[cityId].PendingRewardLevel >= CityGifts.FIRST_LEVEL && guard++ < 64) {
         var level = PopPendingReward(cityId);
         ApplyCityReward(cityId, cityPos, level, choice: 0u, player);
       }
@@ -294,15 +294,15 @@ public partial class Game {
         break;
       case 3:
         if (choice == 0) Cities.ModifyCity(cityId, (ref CityData c) => c.Wall = true);
-        else owner.Stars += 5;
+        else owner.Stars += CityGifts.COINS;
         break;
       case 4:
         if (choice == 0) {
-          ClaimTerritory(cityPos, cityId, owner, radius: 2);
-          RevealAround(owner, cityPos, radius: 2);
+          ClaimTerritory(cityPos, cityId, owner, CityGifts.BORDERS);
+          RevealAround(owner, cityPos, CityGifts.BORDERS);
         }
         else {
-          AddPopulation(cityId, 3);
+          AddPopulation(cityId, CityGifts.PEOPLE);
         }
         break;
       default:
@@ -310,7 +310,7 @@ public partial class Game {
           WelcomeSuperUnit(cityId, owner);
         }
         else {
-          Cities.ModifyCity(cityId, (ref CityData c) => c.Parks = Math.Min(c.Parks + 1, 31));
+          Cities.ModifyCity(cityId, (ref CityData c) => c.Parks++);
         }
         break;
     }

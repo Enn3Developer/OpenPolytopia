@@ -29,9 +29,7 @@ public static class Points {
   /// <summary>Stars that a unit is worth. Nobody can buy the biggest ones, so somebody has to give them a price.</summary>
   public static int StarsOf(TroopManager troops, TroopType type) {
     ArgumentNullException.ThrowIfNull(troops);
-    return type is TroopType.Giant or TroopType.BabyDragon or TroopType.FireDragon || troops[type].Replaces == TroopType.Giant
-      ? STARS_OF_THE_BIGGEST
-      : (int)troops[type].Cost;
+    return troops[type].Super ? STARS_OF_THE_BIGGEST : (int)troops[type].Cost;
   }
 
   /// <summary>Stars for who meets somebody for the first time: the better they are doing, the more there is to learn from them.</summary>

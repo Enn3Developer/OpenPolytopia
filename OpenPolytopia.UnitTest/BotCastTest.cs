@@ -62,7 +62,8 @@ public class BotCastTest {
         var session = await StartAsync(bot);
         var game = session.Game;
         game[CLARA]!.Stars = 100;
-        foreach (var tech in (string[])["climbing", "meditation", "philosophy", "strategy", "diplomacy"]) game[CLARA]!.TechTree.Research(tech);
+        string[] techs = [TechIds.CLIMBING, TechIds.MEDITATION, TechIds.PHILOSOPHY, TechIds.STRATEGY, TechIds.DIPLOMACY];
+        foreach (var tech in techs) game[CLARA]!.TechTree.Research(tech);
         game[CLARA]!.MetPlayers.Add(BOT);
         game[BOT]!.MetPlayers.Add(CLARA);
         game.PerformDiplomacyAction(CLARA, BOT, DiplomacyAction.OfferPeace).ShouldBe(GameActionResult.Ok);
@@ -79,8 +80,9 @@ public class BotCastTest {
   public async Task TestTheLastTwoDoNotShareTheTable() {
     var session = await StartAsync("Olive Branch");
     var game = session.Game;
-    game[CLARA]!.TechTree.Research("climbing");
-    foreach (var tech in (string[])["meditation", "philosophy", "strategy", "diplomacy"]) game[CLARA]!.TechTree.Research(tech);
+    game[CLARA]!.TechTree.Research(TechIds.CLIMBING);
+    foreach (var tech in (string[])[TechIds.MEDITATION, TechIds.PHILOSOPHY, TechIds.STRATEGY, TechIds.DIPLOMACY])
+      game[CLARA]!.TechTree.Research(tech);
     game[CLARA]!.MetPlayers.Add(BOT);
     game.PerformDiplomacyAction(CLARA, BOT, DiplomacyAction.OfferPeace).ShouldBe(GameActionResult.Ok);
     game.EndTurn(CLARA);

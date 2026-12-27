@@ -22,13 +22,12 @@ public class DiscoveryTest(Node testScene) : TestClass(testScene) {
   /// <summary>A board with a bit of everything on it, seen by a player who knows a corner of it.</summary>
   private sealed class World {
     public readonly Grid Grid = new(SIZE);
-    public readonly TroopManager Troops = new(SIZE);
+    public readonly TroopManager Troops = new(SIZE, GameData.Current.Troops);
     public readonly ClientGameState State = new();
     private readonly uint[] _sensed;
 
     public World(int seed, Func<Vector2I, bool> known) {
       var random = new Random(seed);
-      Troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
       for (var i = 0u; i < SIZE * SIZE; i++) {
         var kind = random.Next(10) switch { < 4 => TileKind.Field, < 6 => TileKind.Forest, < 7 => TileKind.Mountain, < 9 => TileKind.Water, _ => TileKind.Ocean };
         Grid[i] = new Tile(kind) { Biome = (TribeType)random.Next(5), Modifier = random.Next(2), Roads = kind == TileKind.Field && random.Next(4) == 0, Ruin = kind is TileKind.Field or TileKind.Ocean && random.Next(12) == 0 };

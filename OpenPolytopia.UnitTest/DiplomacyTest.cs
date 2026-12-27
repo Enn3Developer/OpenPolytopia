@@ -14,7 +14,7 @@ public class DiplomacyTest {
   public void TestEveryEmbassyMakesTheNextOneDearer() {
     var game = NewStartedGame(4);
     foreach (var id in new[] { 1, 2 }) {
-      game[id]!.TechTree.Research("diplomacy").ShouldBeTrue();
+      game[id]!.TechTree.Research(TechIds.DIPLOMACY).ShouldBeTrue();
       foreach (var other in new[] { 1, 2, 3, 4 }.Where(other => other != id)) game[id]!.MetPlayers.Add(other);
     }
     game[1]!.Stars = 4 + 6 + 7;
@@ -38,7 +38,7 @@ public class DiplomacyTest {
     var game = NewStartedGame(2, explored: false);
     game.PerformDiplomacyAction(1, 2, DiplomacyAction.EstablishEmbassy).ShouldBe(GameActionResult.TechLocked);
 
-    game[1]!.TechTree.Research("diplomacy").ShouldBeTrue();
+    game[1]!.TechTree.Research(TechIds.DIPLOMACY).ShouldBeTrue();
     game.PerformDiplomacyAction(1, 2, DiplomacyAction.EstablishEmbassy).ShouldBe(GameActionResult.DiplomacyBlocked);
 
     game[1]!.MetPlayers.Add(2);
@@ -93,7 +93,7 @@ public class DiplomacyTest {
   [Fact]
   public void TestDiplomacyPeaceLifecycleExpirationAndDecline() {
     var game = NewStartedGame(2);
-    game[1]!.TechTree.Research("diplomacy").ShouldBeTrue();
+    game[1]!.TechTree.Research(TechIds.DIPLOMACY).ShouldBeTrue();
     game[1]!.MetPlayers.Add(2);
     game[2]!.MetPlayers.Add(1);
 
@@ -174,8 +174,8 @@ public class DiplomacyTest {
   [Fact]
   public void TestDiplomacyBreakPeaceAntiBackstabEvictionAndCooldown() {
     var game = NewStartedGame(2);
-    game[1]!.TechTree.Research("diplomacy").ShouldBeTrue();
-    game[2]!.TechTree.Research("diplomacy").ShouldBeTrue();
+    game[1]!.TechTree.Research(TechIds.DIPLOMACY).ShouldBeTrue();
+    game[2]!.TechTree.Research(TechIds.DIPLOMACY).ShouldBeTrue();
     game[1]!.MetPlayers.Add(2);
     game[2]!.MetPlayers.Add(1);
     game[1]!.Stars = 20;
@@ -239,7 +239,7 @@ public class DiplomacyTest {
 
     // Trapped unit with no valid eviction tile anywhere on the board is killed on break peace.
     var trappedGame = NewStartedGame(2);
-    trappedGame[1]!.TechTree.Research("diplomacy").ShouldBeTrue();
+    trappedGame[1]!.TechTree.Research(TechIds.DIPLOMACY).ShouldBeTrue();
     trappedGame[1]!.MetPlayers.Add(2);
     trappedGame[2]!.MetPlayers.Add(1);
     trappedGame.PerformDiplomacyAction(1, 2, DiplomacyAction.OfferPeace).ShouldBe(GameActionResult.Ok);
@@ -260,8 +260,8 @@ public class DiplomacyTest {
 
     // Hostile attack while neutral destroys embassies and transitions to war.
     var hostileGame = NewStartedGame(2);
-    hostileGame[1]!.TechTree.Research("diplomacy").ShouldBeTrue();
-    hostileGame[2]!.TechTree.Research("diplomacy").ShouldBeTrue();
+    hostileGame[1]!.TechTree.Research(TechIds.DIPLOMACY).ShouldBeTrue();
+    hostileGame[2]!.TechTree.Research(TechIds.DIPLOMACY).ShouldBeTrue();
     hostileGame[1]!.MetPlayers.Add(2);
     hostileGame[2]!.MetPlayers.Add(1);
     hostileGame[1]!.Stars = 10;
@@ -316,7 +316,7 @@ public class DiplomacyTest {
     game[4]!.Stars.ShouldBe(startStars[3]);
 
     // Populate diplomacy states, peace offers, war broken turns, embassies, and attack locks.
-    game[1]!.TechTree.Research("diplomacy").ShouldBeTrue();
+    game[1]!.TechTree.Research(TechIds.DIPLOMACY).ShouldBeTrue();
     game[1]!.Stars = 30;
     game.PerformDiplomacyAction(1, 3, DiplomacyAction.EstablishEmbassy).ShouldBe(GameActionResult.Ok);
     game.PerformDiplomacyAction(1, 3, DiplomacyAction.OfferPeace).ShouldBe(GameActionResult.Ok);

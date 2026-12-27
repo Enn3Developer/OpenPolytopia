@@ -17,7 +17,7 @@ public class TeamsTest {
     game.AreAllies(1, 2).ShouldBeTrue();
     game.AreAllies(1, 3).ShouldBeFalse();
 
-    game[1]!.TechTree.Research("diplomacy").ShouldBeTrue();
+    game[1]!.TechTree.Research(TechIds.DIPLOMACY).ShouldBeTrue();
     game[1]!.Stars = 20;
     game.PerformDiplomacyAction(1, 2, DiplomacyAction.EstablishEmbassy).ShouldBe(GameActionResult.DiplomacyBlocked);
     game.PerformDiplomacyAction(1, 2, DiplomacyAction.OfferPeace).ShouldBe(GameActionResult.DiplomacyBlocked);

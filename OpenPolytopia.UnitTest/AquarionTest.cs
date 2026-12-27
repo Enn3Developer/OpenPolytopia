@@ -45,7 +45,7 @@ public class AquarionTest {
     var damageWithout = combatNoAquatism.Troops[TroopType.Defender].MaxHp - resultWithout.DefenderHp;
 
     var combatWithAquatism = NewMatch(TribeType.Aquarion);
-    combatWithAquatism[1]!.TechTree.Research("aquatism").ShouldBeTrue();
+    combatWithAquatism[1]!.TechTree.Research(TechIds.AQUATISM).ShouldBeTrue();
     combatWithAquatism.SetOverlay(P(3, 3), TileOverlay.Flooded);
     combatWithAquatism.Troops.SpawnTroop(P(3, 3), 1, 0, TroopType.Defender);
     combatWithAquatism.Troops.SpawnTroop(P(4, 3), 2, 0, TroopType.Swordsman);

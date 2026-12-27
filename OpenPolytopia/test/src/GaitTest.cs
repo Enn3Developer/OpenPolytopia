@@ -94,8 +94,7 @@ public class GaitTest(Node testScene) : TestClass(testScene) {
   /// <summary>Sixteen peoples, each in a row of its own and at the end of its way, and behind that somebody who isn't happy to see them.</summary>
   private async Task WithEverybodyAsync(Func<BoardRenderer, ClientGameState, Func<Vector2I, uint>, Task> test) {
     using var eyes = new EyesClosed();
-    var (grid, troops) = (new Grid(SIZE), new TroopManager(SIZE));
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
+    var (grid, troops) = (new Grid(SIZE), new TroopManager(SIZE, GameData.Current.Troops));
     for (var i = 0u; i < SIZE * SIZE; i++) grid[i] = new Tile(TileKind.Field);
     foreach (var tribe in _tribes) {
       var type = tribe switch { TribeType.Aquarion => TroopType.Mermaid, TribeType.Cymanti => TroopType.Shaman, _ => TroopType.Warrior };

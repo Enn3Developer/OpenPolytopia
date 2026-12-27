@@ -230,7 +230,7 @@ public partial class Game {
 
   private List<RuinReward> RuinRewardsFor(PlayerState player, Vector2I position) {
     // Aquarion know what they are looking for in the water: it was theirs.
-    if (player.Tribe == TribeType.Aquarion && TroopMovement.IsWater(Grid[position]) && Cities.Cities.Count < 255 &&
+    if (player.Tribe.LivesInWater() && TroopMovement.IsWater(Grid[position]) && Cities.Cities.Count < CityManager.MAX_CITIES &&
         Cities.Cities.All(city => MatchExtensions.Distance(Grid.IndexToGridPosition(city), position) >= LOST_CITY_DISTANCE))
       return [RuinReward.LostCity];
     List<RuinReward> rewards = [RuinReward.Stars];
@@ -254,10 +254,7 @@ public partial class Game {
   private TroopType? VeteranFor(PlayerState player, Vector2I position) {
     var swordsman = Troops.VariantFor(player.Tribe, TroopType.Swordsman);
     if (this.CanStand(player.Id, swordsman, position)) return swordsman;
-    return Troops.BelongsTo(player.Tribe, TroopType.Rammer) && player.Tribe != TribeType.Polaris &&
-           this.CanStand(player.Id, TroopType.Rammer, position)
-      ? TroopType.Rammer
-      : null;
+    return this.HasShips(player.Id) && this.CanStand(player.Id, TroopType.Rammer, position) ? TroopType.Rammer : null;
   }
 
   private void SpawnVeteran(PlayerState player, Vector2I position) {

@@ -27,11 +27,10 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
   private static readonly Vector2I _warrior = new(4, 4), _giant = new(6, 6), _wanderer = new(9, 1), _foe = new(5, 5), _ally = new(2, 7);
 
   private readonly Grid _grid = new(SIZE);
-  private readonly TroopManager _troops = new(SIZE);
+  private readonly TroopManager _troops = new(SIZE, GameData.Current.Troops);
 
   /// <summary>Two cities of mine next to each other, one of a team mate and one of an enemy, and a few units that come from them.</summary>
   private ClientGameState NewState(bool watching = false) {
-    if (!_troops.IsRegistered(TroopType.Warrior)) _troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
     for (var i = 0u; i < SIZE * SIZE; i++) {
       _grid[i] = new Tile(TileKind.Field);
       _troops.SetRaw(i, 0);

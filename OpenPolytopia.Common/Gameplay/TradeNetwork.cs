@@ -68,7 +68,7 @@ public sealed class TradeNetwork {
     var tiles = match.Grid.Size * match.Grid.Size;
     (_uses, _distances) = (new Use[tiles], new int[tiles]);
     _canCrossOcean = match.Unlocks(player, TechIds.SAILING);
-    _walksOnAlgae = match.TribeOf(player) == TribeType.Cymanti;
+    _walksOnAlgae = match.TribeOf(player).GrowsFungi();
     var capital = match.CityIdsOf(player).Where(id => match.FindCity(id) is { Capital: true })
       .Select(match.FindCityPosition).FirstOrDefault();
     if (capital is { } heart) Follow(heart);

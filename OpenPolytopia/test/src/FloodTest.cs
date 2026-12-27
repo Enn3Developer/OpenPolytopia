@@ -26,8 +26,7 @@ public class FloodTest(Node testScene) : TestClass(testScene) {
 
   /// <summary>Fields with a farm, a hut and some trees on them, and the sea at the bottom.</summary>
   private ClientGameState NewState() {
-    var troops = new TroopManager(SIZE);
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
+    var troops = new TroopManager(SIZE, GameData.Current.Troops);
     for (var i = 0u; i < SIZE * SIZE; i++) {
       var at = _grid.IndexToGridPosition(i);
       _grid[i] = new Tile(at.Y == 7 ? TileKind.Water : (at.X + at.Y) % 3 == 0 ? TileKind.Forest : TileKind.Field) { Owner = at.X < 5 ? (int)ME : 0 };

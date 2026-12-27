@@ -7,11 +7,11 @@ using Godot;
 
 /// <summary>Runs a single match: player state, turn order, elimination, and game-over rules.</summary>
 public partial class Game : IMatch {
-  private readonly Dictionary<int, PlayerState> _playersById;
-  private readonly Dictionary<int, int> _turnIndexById;
+  private const int MOST_PLAYERS = 16;
+
+  private readonly Dictionary<int, PlayerState> _playersById = [];
+  private readonly Dictionary<int, int> _turnIndexById = [];
   private readonly Dictionary<int, uint> _capitalIdByPlayer = [];
-  private readonly Dictionary<TribeType, TroopType> _startingUnitByTribe = [];
-  private readonly Dictionary<TribeType, int> _startingLevelByTribe = [];
   private readonly Dictionary<uint, Queue<int>> _pendingRewardQueues = [];
   private readonly TroopNote[] _troopNotes;
   private readonly byte[] _tileOverlays;
@@ -22,7 +22,8 @@ public partial class Game : IMatch {
   public Grid Grid { get; }
   public CityManager Cities { get; }
   public TroopManager Troops { get; }
-  public BuildingManager Buildings { get; }
+  public GameData Data { get; }
+  public BuildingCatalog Buildings => Data.Buildings;
   public GameSettings Settings { get; }
   public IReadOnlyList<PlayerState> Players { get; }
   public PlayerState? this[int playerId] => _playersById.GetValueOrDefault(playerId);
@@ -36,57 +37,42 @@ public partial class Game : IMatch {
   public bool Over { get; private set; }
   public int Winner { get; private set; }
 
-  public Game(Grid grid, CityManager cityManager, TroopManager troopManager, TribeManager tribeManager,
-    BuildingManager buildingManager, TechTreeDefinition techTreeDefinition, IReadOnlyList<IPlayer> players,
-    GameSettings? settings = null) {
+  /// <summary>Some people sit down at a board that has been laid out for them.</summary>
+  public Game(Grid grid, CityManager cities, TroopManager troops, GameData data, IReadOnlyList<IPlayer> players,
+    GameSettings? settings = null) : this(grid, cities, troops, data, settings ?? new GameSettings(), Seat(players, data)) { }
+
+  private Game(Grid grid, CityManager cities, TroopManager troops, GameData data, GameSettings settings, List<PlayerState> players) {
     ArgumentNullException.ThrowIfNull(grid);
-    ArgumentNullException.ThrowIfNull(cityManager);
-    ArgumentNullException.ThrowIfNull(troopManager);
-    ArgumentNullException.ThrowIfNull(tribeManager);
-    ArgumentNullException.ThrowIfNull(buildingManager);
-    ArgumentNullException.ThrowIfNull(techTreeDefinition);
-    ArgumentNullException.ThrowIfNull(players);
-
-    if (players.Count is < 2 or > 16)
-      throw new ArgumentException($"a game needs 2 to 16 players, got {players.Count}", nameof(players));
-
-    var playerStates = new List<PlayerState>(players.Count);
-    var playersById = new Dictionary<int, PlayerState>(players.Count);
-    var turnIndexById = new Dictionary<int, int>(players.Count);
-
-    for (var index = 0; index < players.Count; index++) {
-      var player = players[index];
-      if (player.Id is < 1 or > 16)
-        throw new ArgumentException($"player id {player.Id} is out of range; ids must be between 1 and 16",
-          nameof(players));
-      if (!turnIndexById.TryAdd(player.Id, index))
+    ArgumentNullException.ThrowIfNull(cities);
+    ArgumentNullException.ThrowIfNull(troops);
+    if (players.Count is < 2 or > MOST_PLAYERS)
+      throw new ArgumentException($"a game needs 2 to {MOST_PLAYERS} players, got {players.Count}", nameof(players));
+    foreach (var player in players) {
+      if (player.Id is < 1 or > MOST_PLAYERS)
+        throw new ArgumentException($"player id {player.Id} is out of range; ids must be between 1 and {MOST_PLAYERS}", nameof(players));
+      if (!_playersById.TryAdd(player.Id, player))
         throw new ArgumentException($"player id {player.Id} is used by more than one player", nameof(players));
-
-      var tribe = tribeManager[player.Tribe] ??
-        throw new ArgumentException($"tribe {player.Tribe} of player {player.Id} isn't registered", nameof(players));
-
-      var state = new PlayerState(player.Id, player.Tribe, tribe.StartingStars,
-        techTreeDefinition.CreateTechTree(tribe), player.TeamId, player.BotDifficulty);
-      _startingUnitByTribe[player.Tribe] = tribe.StartingUnit;
-      _startingLevelByTribe[player.Tribe] = tribe.StartingLevel;
-      playerStates.Add(state);
-      playersById.Add(player.Id, state);
+      _turnIndexById.Add(player.Id, _turnIndexById.Count);
     }
 
-    Grid = grid;
-    Cities = cityManager;
-    Troops = troopManager;
-    Buildings = buildingManager;
-    Settings = settings ?? new GameSettings();
-    Players = playerStates;
-    _playersById = playersById;
-    _turnIndexById = turnIndexById;
-    _troopNotes = new TroopNote[grid.Size * grid.Size];
-    _tileOverlays = new byte[grid.Size * grid.Size];
-    _troopStatuses = new byte[grid.Size * grid.Size];
-    _builtTurns = new uint[grid.Size * grid.Size];
-    _movement = new TroopMovement(troopManager, grid);
+    (Grid, Cities, Troops, Data, Settings, Players) = (grid, cities, troops, data, settings, players);
+    var tiles = grid.Size * grid.Size;
+    (_troopNotes, _tileOverlays, _troopStatuses, _builtTurns) = (new TroopNote[tiles], new byte[tiles], new byte[tiles], new uint[tiles]);
+    _movement = new TroopMovement(troops, grid);
   }
+
+  private static List<PlayerState> Seat(IReadOnlyList<IPlayer> players, GameData data) {
+    ArgumentNullException.ThrowIfNull(players);
+    ArgumentNullException.ThrowIfNull(data);
+    return [.. players.Select(player => {
+      var tribe = TribeOf(player.Tribe, player.Id, data);
+      return new PlayerState(player.Id, player.Tribe, tribe.StartingStars, data.TechTree.CreateTechTree(tribe), player.TeamId,
+        player.BotDifficulty);
+    })];
+  }
+
+  private static Tribe TribeOf(TribeType type, int playerId, GameData data) =>
+    data.Tribes[type] ?? throw new ArgumentException($"player {playerId} has a tribe that doesn't exist: {type}", nameof(type));
 
   public void Start() {
     if (Started) throw new InvalidOperationException("the game already started");
@@ -94,19 +80,16 @@ public partial class Game : IMatch {
     PrepareLand();
 
     foreach (var player in Players) {
-      var startingUnit = _startingUnitByTribe.TryGetValue(player.Tribe, out var configured) &&
-                         Troops.IsRegistered(configured)
-        ? configured
-        : TroopType.Warrior;
+      var tribe = Data.Tribes[player.Tribe]!;
       foreach (var cityId in CityIdsOf(player.Id).Where(id => Cities[id].Capital)) {
         _capitalIdByPlayer.TryAdd(player.Id, cityId);
         var position = Grid.IndexToGridPosition(Cities.GetIndex(cityId));
-        if (player.Tribe == TribeType.Polaris) {
-          foreach (var neighbor in this.NeighborsOf(position)) Freeze(neighbor);
+        if (player.Tribe.BringsFrost()) {
+          foreach (var neighbor in this.NeighborsOf(position)) Freeze(neighbor, player.Tribe);
         }
-        Troops.SpawnTroop(position, (uint)player.Id, cityId, startingUnit);
-        Cities.ModifyCity(cityId, (ref CityData city) => city.Troops = Math.Min(city.Troops + 1, 31));
-        if (_startingLevelByTribe.GetValueOrDefault(player.Tribe) is > 1 and var level) Cities.ModifyCity(cityId, (ref CityData city) => city.Level = level);
+        Troops.SpawnTroop(position, (uint)player.Id, cityId, tribe.StartingUnit);
+        Cities.ModifyCity(cityId, (ref CityData city) => city.Troops++);
+        if (tribe.StartingLevel is { } level) Cities.ModifyCity(cityId, (ref CityData city) => city.Level = level);
         if (Settings.House.Has(HouseRules.BigBrother)) BringBigBrother(player, position);
         RevealAround(player, position, radius: 2, isStart: true);
       }
@@ -140,7 +123,7 @@ public partial class Game : IMatch {
   /// <summary>Wherever Aquarion are at home the land is under water, except for the mountains and the cities.</summary>
   private void PrepareLand() {
     for (var index = 0u; index < Grid.Size * Grid.Size; index++) {
-      if (Grid[index] is { Biome: TribeType.Aquarion, Kind: TileKind.Field or TileKind.Forest })
+      if (Grid[index] is { Kind: TileKind.Field or TileKind.Forest } tile && tile.Biome.LivesInWater())
         SetOverlay(Grid.IndexToGridPosition(index), TileOverlay.Flooded);
     }
   }
@@ -266,7 +249,7 @@ public partial class Game : IMatch {
 
   /// <summary>The ruins that a player can tell from the fog over them: magic calls to the Elyrion, and to nobody else.</summary>
   public IEnumerable<uint> SensedRuins(int playerId) {
-    if (this[playerId] is not { Tribe: TribeType.Elyrion }) yield break;
+    if (this[playerId] is not { } player || !player.Tribe.FeelsMagic()) yield break;
     var seen = GetVisibleTiles(playerId);
     for (var index = 0u; index < Grid.Size * Grid.Size; index++) {
       if (Grid[index].Ruin && !seen.Contains(index)) yield return index;
@@ -438,7 +421,7 @@ public partial class Game : IMatch {
 
   internal int VisionRadiusAt(Vector2I position, TroopType type) {
     var isMountain = Grid[position].Kind == TileKind.Mountain;
-    var isScout = Troops.IsRegistered(type) && Troops[type].Skills.HasSkill(Skill.Scout);
+    var isScout = Troops[type].Skills.HasSkill(Skill.Scout);
     return isMountain || isScout ? 2 : 1;
   }
 
@@ -469,7 +452,7 @@ public partial class Game : IMatch {
   /// Puts a tile under a spell of Polaris: water turns to ice, and land into that of whoever they work for, nearly always themselves.
   /// Whatever is there stays as it is, and nobody rebuilds the houses of a city.
   /// </summary>
-  private void Freeze(Vector2I position, TribeType tribe = TribeType.Polaris) {
+  private void Freeze(Vector2I position, TribeType tribe) {
     FreezeWater(position);
     if (TroopMovement.IsGround(Grid[position]) && this.CityAt(position) is not { Owner: > 0 }) Grid.ModifyTile(position, (ref Tile t) => t.Biome = tribe);
   }
@@ -495,7 +478,7 @@ public partial class Game : IMatch {
   /// <summary>Fungi on land, and the clathrus at sea, are bad company for enemies who don't fly over them.</summary>
   private void TryApplyFungiPoison(PlayerState player, Vector2I position) {
     var troop = Troops[position];
-    if (player.Tribe == TribeType.Cymanti || !troop.IsValid() || Troops[troop.Type].Skills.HasSkill(Skill.Fly)) return;
+    if (player.Tribe.GrowsFungi() || !troop.IsValid() || Troops[troop.Type].Skills.HasSkill(Skill.Fly)) return;
     if (Construction.TypeAt(this, position) is not (BuildingType.Fungi or BuildingType.Clathrus)) return;
     var owner = Grid[position].Owner;
     if (owner != 0 && !this.AreFriends(player.Id, owner)) AddTroopStatus(position, TroopStatusFlags.Poisoned);
@@ -609,7 +592,7 @@ public partial class Game : IMatch {
   /// <summary>Gives a young unit another turn of age; when it is time it turns into its next form, wounds included.</summary>
   private void GrowUp(uint index) {
     var troop = Troops[index];
-    if (Troops[troop.Type].GrowsInto is not { } grown || !Troops.IsRegistered(grown)) return;
+    if (Troops[troop.Type].GrowsInto is not { } grown) return;
     var position = Grid.IndexToGridPosition(index);
     _troopNotes[index].Growth++;
     if (_troopNotes[index].Growth < Troops[troop.Type].GrowthTurns) return;

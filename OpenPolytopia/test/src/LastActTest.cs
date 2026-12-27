@@ -22,8 +22,7 @@ public class LastActTest(Node testScene) : TestClass(testScene) {
   private readonly ModelLibrary _models = new();
 
   private static GameStatePacket Match(uint cities = 3) {
-    var (grid, troops, cells) = (new Grid(SIZE), new TroopManager(SIZE), (int)(SIZE * SIZE));
-    troops.RegisterTroops(EmbeddedResources.LoadTroops()!);
+    var (grid, troops, cells) = (new Grid(SIZE), new TroopManager(SIZE, GameData.Current.Troops), (int)(SIZE * SIZE));
     for (var i = 0u; i < cells; i++) grid[i] = new Tile(TileKind.Field);
     foreach (var (at, player) in ((Vector2I, uint)[])[(_home, ME), (_enemyHome, ENEMY)]) {
       if ((cities & player) == 0) continue;

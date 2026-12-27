@@ -21,7 +21,7 @@ public class FungiTest {
   [Fact]
   public void TestCymantiStartWithFungi() {
     var game = NewMatch();
-    game[1]!.TechTree.ResearchedIds().ShouldBe(["farming"]);
+    game[1]!.TechTree.ResearchedIds().ShouldBe([TechIds.FARMING]);
     // A shaman comes along, but the next one takes some rituals.
     var capital = CapitalPos(game, 1);
     game.Troops[capital].Type.ShouldBe(TroopType.Shaman);

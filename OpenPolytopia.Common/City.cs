@@ -5,8 +5,11 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Godot;
 
-/// <summary>Manages cities registered in a <see cref="Grid"/> (1-based city IDs, max 255).</summary>
+/// <summary>The cities and villages of a board. The first one has the number 1.</summary>
 public class CityManager(Grid grid) {
+  /// <summary>A tile has eight bits for the number of its city, and 0 is nobody's land.</summary>
+  public const int MAX_CITIES = 255;
+
   private readonly List<uint> _cities = [];
 
   public IReadOnlyList<uint> Cities => _cities;
@@ -23,8 +26,8 @@ public class CityManager(Grid grid) {
   public uint RegisterCity(Vector2I position) => RegisterCity(grid.GridPositionToIndex(position));
 
   public uint RegisterCity(uint index) {
-    if (_cities.Count == 255)
-      throw new ArgumentOutOfRangeException(nameof(index), index, "reached maximum cities possible; max is 255");
+    if (_cities.Count == MAX_CITIES)
+      throw new ArgumentOutOfRangeException(nameof(index), index, $"there is no room for more than {MAX_CITIES} cities");
     _cities.Add(index);
     grid.ModifyTile(index, (ref Tile tile) => {
       tile.City = _cities.Count;
@@ -43,6 +46,9 @@ public class CityManager(Grid grid) {
 
 /// <summary>Bit-packed 32-bit custom tile data for a city or village.</summary>
 public struct CityData : ITileCustomData {
+  /// <summary>There is no room for more levels, and none for more units or parks either: what is above that is lost.</summary>
+  public const int MOST = FIVE_BITS;
+
   private const int OWNER_POSITION = 27;
   private const int LEVEL_POSITION = 22;
   private const int POPULATION_POSITION = 17;
@@ -68,7 +74,7 @@ public struct CityData : ITileCustomData {
 
   public int Level {
     [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (int)_inner.GetBits(FIVE_BITS, LEVEL_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((uint)value, FIVE_BITS, LEVEL_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((uint)Math.Clamp(value, 0, MOST), FIVE_BITS, LEVEL_POSITION);
   }
 
   public int MaxPopulation => Level + 1;
@@ -87,12 +93,12 @@ public struct CityData : ITileCustomData {
 
   public int Troops {
     [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (int)_inner.GetBits(FIVE_BITS, TROOPS_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((uint)value, FIVE_BITS, TROOPS_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((uint)Math.Clamp(value, 0, MOST), FIVE_BITS, TROOPS_POSITION);
   }
 
   public int Parks {
     [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (int)_inner.GetBits(FIVE_BITS, PARKS_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((uint)value, FIVE_BITS, PARKS_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((uint)Math.Clamp(value, 0, MOST), FIVE_BITS, PARKS_POSITION);
   }
 
   public bool Wall {

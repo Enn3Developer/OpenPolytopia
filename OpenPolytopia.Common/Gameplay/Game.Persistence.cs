@@ -6,23 +6,6 @@ using System.Linq;
 
 /// <summary>Snapshot capture and restore for persisting a <see cref="Game"/>.</summary>
 public partial class Game {
-  private Game(Grid grid, CityManager cityManager, TroopManager troopManager, BuildingManager buildingManager,
-    GameSettings settings, List<PlayerState> players) {
-    Grid = grid;
-    Cities = cityManager;
-    Troops = troopManager;
-    Buildings = buildingManager;
-    Settings = settings;
-    Players = players;
-    _playersById = players.ToDictionary(p => p.Id);
-    _turnIndexById = players.Select((p, i) => (p.Id, i)).ToDictionary(e => e.Id, e => e.i);
-    _troopNotes = new TroopNote[grid.Size * grid.Size];
-    _tileOverlays = new byte[grid.Size * grid.Size];
-    _troopStatuses = new byte[grid.Size * grid.Size];
-    _builtTurns = new uint[grid.Size * grid.Size];
-    _movement = new TroopMovement(troopManager, grid);
-  }
-
   public GameSnapshot ToSnapshot() {
     var cells = Grid.Size * Grid.Size;
     var tiles = new ulong[cells];
@@ -126,13 +109,9 @@ public partial class Game {
     return result;
   }
 
-  public static Game Restore(GameSnapshot snapshot, TroopManager troopManager, TribeManager tribeManager,
-    BuildingManager buildingManager, TechTreeDefinition techTreeDefinition) {
+  public static Game Restore(GameSnapshot snapshot, GameData data) {
     ArgumentNullException.ThrowIfNull(snapshot);
-    ArgumentNullException.ThrowIfNull(troopManager);
-    ArgumentNullException.ThrowIfNull(tribeManager);
-    ArgumentNullException.ThrowIfNull(buildingManager);
-    ArgumentNullException.ThrowIfNull(techTreeDefinition);
+    ArgumentNullException.ThrowIfNull(data);
     ArgumentNullException.ThrowIfNull(snapshot.Tiles);
     ArgumentNullException.ThrowIfNull(snapshot.Troops);
     ArgumentNullException.ThrowIfNull(snapshot.CityIndexes);
@@ -154,42 +133,29 @@ public partial class Game {
       throw new ArgumentException(
         $"a {snapshot.GridSize}x{snapshot.GridSize} grid has {cells} cells, the snapshot has {snapshot.Troops.Length} troop slots",
         nameof(snapshot));
-    if (troopManager.Size != snapshot.GridSize)
-      throw new ArgumentException(
-        $"the troop manager is sized {troopManager.Size}, the snapshot needs {snapshot.GridSize}", nameof(troopManager));
-    if (snapshot.Players.Count is < 2 or > 16)
-      throw new ArgumentException($"a game needs 2 to 16 players, the snapshot has {snapshot.Players.Count}",
-        nameof(snapshot));
 
     var grid = new Grid(snapshot.GridSize);
-    var cityManager = new CityManager(grid);
+    var (cities, troops) = (new CityManager(grid), new TroopManager(snapshot.GridSize, data.Troops));
     foreach (var index in snapshot.CityIndexes) {
       if (index >= cells)
         throw new ArgumentException($"city index {index} is outside a {snapshot.GridSize}x{snapshot.GridSize} grid",
           nameof(snapshot));
-      cityManager.RegisterCity(index);
+      cities.RegisterCity(index);
     }
 
     for (var index = 0u; index < cells; index++) {
       grid[index] = new Tile { Raw = snapshot.Tiles[index] };
-      troopManager.SetRaw(index, snapshot.Troops[index]);
+      troops.SetRaw(index, snapshot.Troops[index]);
     }
 
     var players = new List<PlayerState>(snapshot.Players.Count);
-    var seenIds = new HashSet<int>(snapshot.Players.Count);
     foreach (var ps in snapshot.Players) {
       ArgumentNullException.ThrowIfNull(ps, nameof(snapshot));
       ArgumentNullException.ThrowIfNull(ps.ResearchedTechs, nameof(snapshot));
-      if (ps.Id is < 1 or > 16)
-        throw new ArgumentException($"player id {ps.Id} is out of range; ids must be between 1 and 16", nameof(snapshot));
-      if (!seenIds.Add(ps.Id))
-        throw new ArgumentException($"player id {ps.Id} is used by more than one player", nameof(snapshot));
-      var tribe = tribeManager[ps.Tribe] ??
-        throw new ArgumentException($"tribe {ps.Tribe} of player {ps.Id} isn't registered", nameof(snapshot));
-      players.Add(RestorePlayer(ps, tribe, techTreeDefinition, snapshot.Version));
+      players.Add(RestorePlayer(ps, TribeOf(ps.Tribe, ps.Id, data), data.TechTree, snapshot.Version));
     }
 
-    var game = new Game(grid, cityManager, troopManager, buildingManager,
+    var game = new Game(grid, cities, troops, data,
       new GameSettings {
         MaxTurns = snapshot.MaxTurns,
         Mode = snapshot.Mode,
@@ -247,7 +213,7 @@ public partial class Game {
         if (cityId < 1 || cityId > game.Cities.Cities.Count || levels is not { Length: > 0 }) continue;
         Queue<int>? queue = null;
         foreach (var level in levels) {
-          if (level is < 2 or > 5) continue;
+          if (level is < CityGifts.FIRST_LEVEL or > CityGifts.LAST_LEVEL) continue;
           queue ??= new Queue<int>();
           queue.Enqueue(level);
         }
@@ -291,14 +257,14 @@ public partial class Game {
 
       if (ps.MetPlayers != null) {
         foreach (var metId in ps.MetPlayers) {
-          if (metId != player.Id && seenIds.Contains(metId)) player.MetPlayers.Add(metId);
+          if (metId != player.Id && game._playersById.ContainsKey(metId)) player.MetPlayers.Add(metId);
         }
       }
     }
 
     if (snapshot.DiplomacyPairs is { Count: > 0 } pairs) {
       foreach (var pair in pairs) {
-        if (pair.PlayerA == pair.PlayerB || !seenIds.Contains(pair.PlayerA) || !seenIds.Contains(pair.PlayerB))
+        if (pair.PlayerA == pair.PlayerB || !game._playersById.ContainsKey(pair.PlayerA) || !game._playersById.ContainsKey(pair.PlayerB))
           continue;
         var key = PairKey(pair.PlayerA, pair.PlayerB);
         if (pair.State != DiplomacyState.Neutral) game._diplomacyStates[key] = pair.State;
@@ -312,8 +278,8 @@ public partial class Game {
     if (snapshot.Embassies is { Count: > 0 } embassies) {
       foreach (var embassy in embassies) {
         if (embassy.FromPlayerId == embassy.ToPlayerId ||
-            !seenIds.Contains(embassy.FromPlayerId) ||
-            !seenIds.Contains(embassy.ToPlayerId))
+            !game._playersById.ContainsKey(embassy.FromPlayerId) ||
+            !game._playersById.ContainsKey(embassy.ToPlayerId))
           continue;
         game._embassies.Add((embassy.FromPlayerId, embassy.ToPlayerId));
       }
@@ -321,10 +287,10 @@ public partial class Game {
 
     if (snapshot.AttackLocks is { Count: > 0 } locks) {
       foreach (var (attackerId, targets) in locks) {
-        if (!seenIds.Contains(attackerId) || targets is not { Length: > 0 }) continue;
+        if (!game._playersById.ContainsKey(attackerId) || targets is not { Length: > 0 }) continue;
         var set = new HashSet<int>();
         foreach (var targetId in targets) {
-          if (targetId != attackerId && seenIds.Contains(targetId)) set.Add(targetId);
+          if (targetId != attackerId && game._playersById.ContainsKey(targetId)) set.Add(targetId);
         }
         if (set.Count > 0) game._attackLocks[attackerId] = set;
       }
