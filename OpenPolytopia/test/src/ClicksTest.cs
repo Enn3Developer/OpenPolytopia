@@ -63,7 +63,7 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
     public Vector2I? Hovered => game.Selection.Hovered;
 
     public Vector2 PlaceOf(Vector2I tile) => Camera.Camera.UnprojectPosition(new Vector3(tile.X, 0.25f, tile.Y) * BoardSpace.TILE_SIZE);
-    public Vector2I? Below(Vector2 spot) => (Vector2I?)typeof(IsometricCamera).GetMethod("PickTile", ANY)!.Invoke(Camera, [spot]);
+    public Vector2I? Below(Vector2 spot) => Camera.PickTile(spot);
 
     public void Push(InputEvent @event) => game.GetViewport().PushInput(@event, true);
     public void PointAt(Vector2 spot) => Push(new InputEventMouseMotion { Position = spot, GlobalPosition = spot });
@@ -101,13 +101,13 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
     }
 
     /// <summary>Moves the board as a card does, and not as a hand does.</summary>
-    public void Shift(Vector2 way) => typeof(IsometricCamera).GetMethod("PanByScreenVector", ANY)!.Invoke(Camera, [-way]);
+    public void Shift(Vector2 way) => Camera.Pan(-way);
 
     /// <summary>Nothing is selected, and the middle of a tile is where this test needs it.</summary>
     public void Bring(Vector2I tile, Vector2 place) {
       game.Select(null);
       Orders.Forget();
-      typeof(IsometricCamera).GetField("_targetSize", ANY)!.SetValue(Camera, 5f);
+      Camera.Rig.GoalSize = 5f;
       PointAt(new Vector2(640f, 200f));
       Camera.FocusOnTile(tile, instant: true);
       Settle();
@@ -445,8 +445,8 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
   /// <summary>From far away the next tile is only a few pixels farther, and the camera takes a moment to stop.</summary>
   private static async Task SmallTilesAreCloseToEachOther(Table table) {
     table.Bring(_unit, new Vector2(640f, 360f));
-    typeof(IsometricCamera).GetField("_maxZoom", ANY)!.SetValue(table.Camera, 40f);
-    typeof(IsometricCamera).GetField("_targetSize", ANY)!.SetValue(table.Camera, 34f);
+    table.Camera.Rig.Allow(40f);
+    table.Camera.Rig.GoalSize = 34f;
     for (var i = 0; i < 12; i++) table.Camera._Process(0.04);
     var here = table.PlaceOf(_unit);
     var next = table.PlaceOf(_unit + Vector2I.Right);
@@ -475,7 +475,7 @@ public class ClicksTest(Node testScene) : TestClass(testScene) {
       table.Bring(_unit, new Vector2(300f, 520f));
       var spot = new Vector2(640f, 360f) + (table.PlaceOf(_unit + Vector2I.Right) - table.PlaceOf(_unit));
       table.PointAt(spot);
-      table.Game.GetNode<IsometricCamera>("IsometricCamera").SetProcess(false);
+      table.Camera.SetProcess(false);
       Space();
       table.Now.ShouldBe((_unit, false, false));
       All<ActionCard>(table.Hud).First(card => card.IsAvailable && card.IsVisibleInTree()).WakesIn.ShouldBe(Ui.EXPECTED, "They know which cards come");

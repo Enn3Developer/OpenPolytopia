@@ -382,7 +382,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
     var camera = new IsometricCamera();
     TestScene.AddChild(camera);
     try {
-      camera.ConfigureBounds(16, BoardSpace.TILE_SIZE);
+      camera.ConfigureBounds(16);
       camera.FocusOnTile(new Vector2I(8, 8), instant: true);
       var screen = camera.GetViewport().GetVisibleRect().Size;
       Vector2 PlaceOf(Vector2I tile) => camera.Camera.UnprojectPosition(new Vector3(tile.X, 0.25f, tile.Y) * BoardSpace.TILE_SIZE);
@@ -403,7 +403,7 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
 
       // The edge of the screen cuts this one: that's no reason to take the board to the other side of the card.
       camera.FocusOnTile(new Vector2I(8, 8), instant: true);
-      typeof(IsometricCamera).GetMethod("PanByScreenVector", ANY)!.Invoke(camera, [PlaceOf(hidden) - new Vector2(30f, screen.Y - 90f)]);
+      camera.Pan(PlaceOf(hidden) - new Vector2(30f, screen.Y - 90f));
       Settle();
       before = PlaceOf(hidden);
       before.X.ShouldBe(30f, 1f);

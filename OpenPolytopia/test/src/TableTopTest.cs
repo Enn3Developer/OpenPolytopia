@@ -389,13 +389,13 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
     try {
       root.AddChild(board);
       root.AddChild(camera);
-      camera.ConfigureBounds(11, BoardSpace.TILE_SIZE);
+      camera.ConfigureBounds(11);
       camera.FocusOnTile(new Vector2I(10, 5), instant: true);
       board.Things.Lay(11);
       var coin = The<Coin>(board.Things);
       Vector2 On(Vector3 place) => camera.Camera.UnprojectPosition(place);
       void Press(Vector2 at, bool down) => camera._UnhandledInput(new InputEventMouseButton { Position = at, ButtonIndex = MouseButton.Left, Pressed = down });
-      bool IsHand() => (bool)typeof(IsometricCamera).GetField("_isHand", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(camera)!;
+      bool IsHand() => camera.IsHand;
       var spot = On(coin.GlobalTransform * coin.Body.GetCenter());
 
       camera._UnhandledInput(new InputEventMouseMotion { Position = spot });

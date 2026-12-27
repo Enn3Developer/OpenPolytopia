@@ -49,6 +49,7 @@ public partial class MatchScreen : Node3D {
   private uint Me => State.MyPlayerId;
 
   public MatchScreen() {
+    Camera.Board = Board;
     _story = new MatchStory(State, Board);
     _pointer = new Pointer(Camera, Hud);
     Selection = new Selection(State);
@@ -111,7 +112,7 @@ public partial class MatchScreen : Node3D {
     };
     Camera.OnTileClicked += HandleTileClicked;
     Camera.OnTileHovered += HandleTileHovered;
-    Camera.OnLetGo += _pointer.StopWaiting;
+    Camera.Grip.Lost += _pointer.StopWaiting;
     // The notebook and the old map on the table are the ones of the interface.
     Board.Things.NotebookTouched += Hud.ToggleActivity;
     Board.Things.MapTouched += Hud.ToggleMinimap;
@@ -185,7 +186,7 @@ public partial class MatchScreen : Node3D {
       if (changed.Count > 0) Board.RefreshTiles(State, changed);
     }
     else {
-      Camera.ConfigureBounds(State.WorldSize, BoardSpace.TILE_SIZE);
+      Camera.ConfigureBounds(State.WorldSize);
       Board.RenderFull(State);
     }
     if (!_hasLookedAround) LookAtTheTable();
@@ -297,7 +298,7 @@ public partial class MatchScreen : Node3D {
     }
 
     // A finger that comes down twice has given one order.
-    if (Camera.IsSameClick) return;
+    if (Camera.Grip.IsSameClick) return;
     if (Selection.Tile is { } busy && Commander.IsUnderWay(busy) && !IsMine(tile)) {
       // That is about what the unit does next, from wherever it will be then.
       if (_pointer.CanAim) Commander.KeepNextClick(busy, tile);
@@ -315,7 +316,7 @@ public partial class MatchScreen : Node3D {
       var isStep = Selection.Reach.Contains(tile);
       if (isStep || Selection.CanHit(tile)) {
         if (!isAimed) return;
-        Camera.CountClick();
+        Camera.Grip.CountClick();
         if (isStep) Commander.Move(from, tile);
         else Commander.Attack(from, tile);
         return;
@@ -343,7 +344,7 @@ public partial class MatchScreen : Node3D {
 
   internal void Select(Vector2I? tile, bool isGround = false) {
     if (tile != null && (tile != Selection.Tile || isGround != Selection.IsGround)) SoundManager.Instance?.PlaySelect();
-    if (tile != Selection.Tile) Camera.LetGo();
+    if (tile != Selection.Tile) Camera.Grip.LetGo();
     Selection.Pick(tile, isGround);
     Refresh();
   }

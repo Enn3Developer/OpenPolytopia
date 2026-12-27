@@ -28,7 +28,7 @@ internal sealed class Pointer(IsometricCamera camera, GameHud hud) {
 
   public void WaitForAnotherClick(Vector2I tile) {
     _clickedAt = Math.Max(1, Time.GetTicksMsec());
-    camera.Hold(tile);
+    camera.Grip.Hold(tile);
     hud.Dozes = true;
   }
 

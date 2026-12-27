@@ -130,10 +130,10 @@ public partial class ReplayOverlay : Control {
     _table = new Node3D { Name = "ReplayTable" };
     AddChild(_table);
     _board = new BoardRenderer { Name = "BoardRenderer" };
-    _camera = new IsometricCamera { Name = "IsometricCamera", PansWithArrows = false };
+    _camera = new IsometricCamera { Name = "IsometricCamera", PansWithArrows = false, Board = _board };
     _table.AddChild(_board);
     _table.AddChild(_camera);
-    _camera.ConfigureBounds(_packet.GridSize, BoardSpace.TILE_SIZE);
+    _camera.ConfigureBounds(_packet.GridSize);
     _story = new MatchStory(_state, _board);
     _story.OnNews += ShowNews;
     _story.Listen();

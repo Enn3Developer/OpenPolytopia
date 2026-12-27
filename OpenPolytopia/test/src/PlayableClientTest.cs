@@ -121,7 +121,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       host.AddChild(camera);
       host.AddChild(hud);
 
-      camera.ConfigureBounds(state.WorldSize, BoardSpace.TILE_SIZE);
+      camera.ConfigureBounds(state.WorldSize);
       camera.FocusOnTile(capital, instant: true);
 
       board.RenderFull(state);
@@ -451,7 +451,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       board._Process(0.016);
 
       // Camera bounds and focusing across land, mountain, water, and ocean tiles
-      camera.ConfigureBounds(state.WorldSize, BoardSpace.TILE_SIZE);
+      camera.ConfigureBounds(state.WorldSize);
       camera.FocusOnTile(new Vector2I(0, 2), instant: true);
       camera.FocusOnTile(new Vector2I(1, 4), instant: true);
       camera.FocusOnTile(new Vector2I(3, 0), instant: true);
@@ -938,7 +938,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       host.AddChild(camera);
       host.AddChild(hud);
 
-      camera.ConfigureBounds(state.WorldSize, BoardSpace.TILE_SIZE);
+      camera.ConfigureBounds(state.WorldSize);
       camera.SetProcess(false);
       board.RenderFull(state);
 
@@ -1374,7 +1374,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
       board.IsProcessing().ShouldBeFalse();
 
       // 2. IsometricCamera.Shake verification
-      camera.ConfigureBounds(state.WorldSize, BoardSpace.TILE_SIZE);
+      camera.ConfigureBounds(state.WorldSize);
       camera.FocusOnTile(capitalPos, instant: true);
       camera.Shake(0.10f, 0.16f);
       camera._Process(0.05);
