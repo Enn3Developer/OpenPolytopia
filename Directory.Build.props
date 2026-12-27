@@ -1,5 +1,8 @@
 <Project>
   <PropertyGroup>
     <Version>0.5.0</Version>
+    <!-- Godot exports the game as ExportRelease, and .NET only optimizes what is called Release: without this the rules and the bots of the game that
+         people play take four times as long as they have to. -->
+    <Optimize Condition="'$(Configuration)' == 'ExportRelease'">true</Optimize>
   </PropertyGroup>
 </Project>
