@@ -174,7 +174,9 @@ internal sealed class Markers(BoardRenderer board, Node3D root, Node3D hoverRoot
     bool Belongs(Vector2I pos) => state.IsInside(pos) && Sight.IsShown(state, pos) && state.Grid[pos].City == (int)cityId && state.Grid[pos].Owner > 0;
     foreach (var pos in state.TerritoryOf(cityId)) {
       if (!Sight.IsShown(state, pos)) continue;
-      LayLandMark("markers/land", "land", Sight.SurfaceOf(state, pos) + new Vector3(0f, LAND_MARK_RISE, 0f), color: _landColor);
+      // On ice, which is all over the tile, but below leaves: their green is what one looks for.
+      var ground = Sight.CoverAt(state, pos) == TileOverlay.Algae ? Sight.TileTop(state, pos) : Sight.SurfaceOf(state, pos);
+      LayLandMark("markers/land", "land", ground + new Vector3(0f, LAND_MARK_RISE, 0f), color: _landColor);
       LayRails(state, pos, Belongs);
     }
   }

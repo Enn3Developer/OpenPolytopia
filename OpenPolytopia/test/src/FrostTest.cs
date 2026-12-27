@@ -197,6 +197,30 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
   /// Somebody breaks the ice around them. Every sheet looks whole until the cracks get there, and what stands on it isn't gone before it has gone
   /// down. In the replays of old matches it was only a single one, and nobody jumped.
   /// </summary>
+  /// <summary>Of leaves one wants to see the green, so the color of the land stays below them. Everything else lies on top, or the ice would hide it.</summary>
+  [Test]
+  public void TestMarksLieOnTheIce() {
+    Vector2I ice = new(4, 5), leaves = new(3, 5), open = new(5, 5);
+    _state = NewState();
+    foreach (var at in Around(_village).Append(_village)) _grid.ModifyTile(at, (ref Tile t) => (t.Owner, t.City) = ((int)ME, 1));
+    (_overlays[IndexOf(ice)], _overlays[IndexOf(leaves)]) = ((byte)TileOverlay.Ice, (byte)TileOverlay.Algae);
+    _state = Load();
+    var board = NewBoard();
+    try {
+      float WhereIs(string model, Vector2I at) => board.GetNode("Highlights").GetChildren().OfType<Node3D>()
+        .First(mark => mark.GetChild<MeshInstance3D>(0).Mesh == board.Models[$"markers/{model}"].Parts[0].Mesh && new Vector2(mark.Position.X, mark.Position.Z).IsEqualApprox(at)).Position.Y;
+      board.Markers.Show(_state, ice, [], [], selectedCity: 1);
+      var water = WhereIs("land", open);
+      (WhereIs("land", ice) - water).ShouldBe(BoardSpace.ICE_Y, .0001f, "The color of the land");
+      (WhereIs("land", leaves) - water).ShouldBe(0f, .0001f, "Below the leaves");
+      WhereIs("select", ice).ShouldBeGreaterThan(water + (BoardSpace.ICE_Y / 2));
+      var rail = WhereIs("land_edge", open);
+      (WhereIs("land_edge", ice) - rail).ShouldBe(BoardSpace.ICE_Y, .0001f, "The rails");
+      (WhereIs("land_edge", leaves) - rail).ShouldBe(BoardSpace.ALGAE_Y, .0001f, "The rails lie on the leaves, too");
+    }
+    finally { board.Free(); }
+  }
+
   [Test]
   public void TestTheIceBreaksAllAroundAUnit() {
     var (unit, bank, old, far) = (new Vector2I(4, 6), new Vector2I(5, 7), new Vector2I(1, 7), new Vector2I(7, 7));
