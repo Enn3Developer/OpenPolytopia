@@ -156,7 +156,10 @@ public sealed class Updater : IAsyncDisposable {
     if (habit == Habit) return;
     Habit = habit;
     // Whoever doesn't want it any more doesn't want the rest of it either.
-    if (habit != Habit.OnTheirOwn && _status is { IsRepair: false, News: { } news } && _workshop.Agreed != news.Version) _round?.Cancel();
+    if (habit != Habit.OnTheirOwn && _status is { IsRepair: false, News: { } news } && _workshop.Agreed != news.Version) {
+      try { _round?.Cancel(); }
+      catch (ObjectDisposedException) { /* It has just come to its end by itself. */ }
+    }
     WriteDownWhetherItIsWelcome();
     Ring();
   }

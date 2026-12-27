@@ -94,6 +94,7 @@ public class WaveThreeServerIntegrationTest {
       FogEnabled = false,
       AllowSpectators = true,
       SpectatorDelay = false,
+      Teams = 3,
       TeamId = 1
     });
     uniqueCreated.Result.ShouldBe(LobbyActionResult.Ok);

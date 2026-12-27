@@ -42,6 +42,28 @@ internal sealed class BotMatch {
     return table;
   }
 
+  /// <summary>
+  /// Any table that somebody could think of: how large it is, who sits there and by which rules they play only depends on the seed.
+  /// </summary>
+  public static LobbyData AnyTable(int seed) {
+    var dice = new Random(seed);
+    var size = (uint)dice.Next(11, 21);
+    var players = dice.Next(2, Math.Min(7, (int)LobbyRules.MaxPlayersFor(size)) + 1);
+    var teams = dice.Next(4) == 0 && players >= 4 ? 2 : 0;
+    var table = new LobbyData {
+      Id = (ulong)seed, Name = $"Seed {seed}", MaxPlayers = (uint)players, WorldSize = size, MapType = (uint)dice.Next(6),
+      GameMode = (uint)dice.Next(3), House = (HouseRules)(dice.Next(2) == 0 ? 0 : dice.Next(64)), Teams = (byte)teams,
+      FogEnabled = dice.Next(5) != 0
+    };
+    for (var i = 0; i < players; i++) {
+      table.Players.Add(new LobbyPlayerData {
+        PlayerId = (uint)i + 1, Name = BotCast.Names.ElementAt((seed + i) % BotCast.Names.Count), Tribe = (uint)dice.Next(16),
+        Ready = true, IsBot = true, BotDifficulty = (byte)dice.Next(1, 5), TeamId = (byte)(teams > 0 ? (i % teams) + 1 : 0)
+      });
+    }
+    return table;
+  }
+
   /// <summary>Plays until this turn begins, or until somebody has won.</summary>
   public IEnumerable<BotMove> Until(uint turn) {
     while (!Game.Over && Game.Turn < turn)

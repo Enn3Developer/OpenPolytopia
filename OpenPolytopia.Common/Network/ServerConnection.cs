@@ -5,7 +5,6 @@ using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
-using System.Threading.Channels;
 using Packets;
 
 /// <summary>Accepts TCP connections (optionally TLS) and manages one <see cref="NetworkConnection"/> per client.</summary>
@@ -20,7 +19,6 @@ public class ServerConnection : IDisposable {
   private static readonly TimeSpan SEND_TIMEOUT = TimeSpan.FromSeconds(10);
   private static readonly TimeSpan ACCEPT_RETRY_DELAY = TimeSpan.FromSeconds(1);
   private static readonly TimeSpan TLS_HANDSHAKE_TIMEOUT = TimeSpan.FromSeconds(10);
-  private const int MAX_QUEUED_FRAMES = 256;
 
   private readonly X509Certificate2? _certificate;
   private readonly int _maxConnections;
@@ -79,7 +77,7 @@ public class ServerConnection : IDisposable {
         try {
           // Otherwise the second of two small packets waits until the first one has been acknowledged: a round trip for nothing.
           tcpClient.NoDelay = true;
-          remoteIp = GetRemoteIp(tcpClient);
+          remoteIp = NetworkConnection.AddressOf(tcpClient);
         }
         catch (Exception e) when (e is SocketException or ObjectDisposedException) {
           tcpClient.Dispose();
@@ -109,12 +107,6 @@ public class ServerConnection : IDisposable {
   public void Stop() {
     if (Interlocked.Exchange(ref _stopped, 1) == 1) return;
     _cts.Cancel();
-  }
-
-  private static string GetRemoteIp(TcpClient tcpClient) {
-    if (tcpClient.Client.RemoteEndPoint is not System.Net.IPEndPoint ep) return "unknown";
-    var address = ep.Address.IsIPv4MappedToIPv6 ? ep.Address.MapToIPv4() : ep.Address;
-    return address.ToString();
   }
 
   private bool TryAcquireConnectionSlot(string remoteIp) {
@@ -156,7 +148,7 @@ public class ServerConnection : IDisposable {
       }
 
       var id = Interlocked.Increment(ref _nextId);
-      connection = new NetworkConnection(id, tcpClient, stream);
+      connection = new NetworkConnection(id, tcpClient, stream, NetworkConstants.MAX_REQUEST_SIZE);
       connection.OnPacketReceived += ClientPacketReceivedAsync;
       connection.OnDisconnected += ClientDisconnected;
 
@@ -227,7 +219,7 @@ public class ServerConnection : IDisposable {
   public void Kick(uint id) {
     if (_clients.TryGetValue(id, out var client)) {
       client.Kicked = true;
-      client.Outgoing.Writer.TryComplete();
+      client.Outgoing.Close();
     }
   }
 
@@ -251,23 +243,24 @@ public class ServerConnection : IDisposable {
   }
 
   private static void Enqueue(Client client, byte[] frame) {
-    if (!client.Outgoing.Writer.TryWrite(frame) && !client.Kicked) client.Connection.Close();
+    if (!client.Outgoing.TryAdd(frame) && !client.Kicked) client.Connection.Close();
   }
 
   private static async Task SenderLoopAsync(Client client, CancellationToken ct) {
-    try { await client.Connection.SendAllAsync(client.Outgoing.Reader, SEND_TIMEOUT, ct); }
+    try { await client.Connection.SendAllAsync(client.Outgoing, SEND_TIMEOUT, ct); }
     catch (Exception) { }
     client.Connection.Close();
   }
 
   private async Task ClientPacketReceivedAsync(NetworkConnection connection, IPacket packet) {
-    if (packet is KeepAlivePacket) return;
+    if (packet is KeepAlivePacket || !_clients.TryGetValue(connection.Id, out var client)) return;
+    await client.Outgoing.CalmAsync();
     if (OnPacketReceived is { } handler) await handler(connection, packet);
   }
 
   private void ClientDisconnected(NetworkConnection connection) {
     if (_clients.TryRemove(connection.Id, out var client)) {
-      client.Outgoing.Writer.TryComplete();
+      client.Outgoing.Close();
       ReleaseConnectionSlot(client.RemoteIp);
     }
     OnClientDisconnected?.Invoke(connection);
@@ -309,7 +302,6 @@ public class ServerConnection : IDisposable {
     public DateTime ConnectedAt { get; } = DateTime.UtcNow;
     public volatile bool HandshakeDone;
     public volatile bool Kicked;
-    public Channel<byte[]> Outgoing { get; } =
-      Channel.CreateBounded<byte[]>(new BoundedChannelOptions(MAX_QUEUED_FRAMES) { SingleReader = true });
+    public Backlog Outgoing { get; } = new();
   }
 }

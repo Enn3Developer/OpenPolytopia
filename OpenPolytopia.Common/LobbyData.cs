@@ -58,7 +58,7 @@ public class LobbyData : INetworkSerializable {
   public bool Starting;
   /// <summary>Game mode: 0 for Might, 1 for Perfection, 2 for Glory.</summary>
   public uint GameMode;
-  /// <summary>Map type: 0 for Continents, 1 for Dryland, 2 for Lakes, 3 for Archipelago.</summary>
+  /// <summary>One of the six kinds of map, see <c>MapType</c>.</summary>
   public uint MapType;
   /// <summary>Map generation seed: 0 for random.</summary>
   public int MapSeed;
@@ -71,6 +71,10 @@ public class LobbyData : INetworkSerializable {
   public byte Teams;
   public HouseRules House;
   public List<LobbyPlayerData> Players = [];
+  /// <summary>
+  /// Since when nobody from this table is there, null while somebody is. The server writes it down for itself, and tells nobody.
+  /// </summary>
+  public DateTimeOffset? EmptySince;
 
   public uint PlayersCount => (uint)Players.Count;
   public uint ReadyCount => (uint)Players.Count(player => player.Ready);

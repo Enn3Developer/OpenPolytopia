@@ -133,7 +133,18 @@ public class HostTest {
     _lobbies.Start(_table.Id, GUEST).ShouldBe(LobbyActionResult.NotHost);
     _lobbies.Start(_table.Id, HOST).ShouldBe(LobbyActionResult.Ok);
     (_table.Starting, _table.MaxPlayers).ShouldBe((true, 2u));
-    _lobbies.TakeStartingLobbies().ShouldBe([_table]);
+  }
+
+  [Fact]
+  public void TestAMatchThatCannotBeginNeedsAnotherYes() {
+    Sit(GUEST);
+    var bot = Bot();
+    Ready(GUEST);
+    _lobbies.Start(_table.Id, HOST).ShouldBe(LobbyActionResult.Ok);
+    Change(rules => rules.MapType = 1).ShouldBe(LobbyActionResult.LobbyAlreadyStarted);
+    _lobbies.CallOff(_table.Id).ShouldBe(_table);
+    (_table.Starting, _table[HOST]!.Ready, _table[GUEST]!.Ready, _table[bot]!.Ready).ShouldBe((false, false, false, true));
+    Change(rules => rules.MapType = 1).ShouldBe(LobbyActionResult.Ok);
   }
 
   [Fact]
@@ -169,17 +180,51 @@ public class HostTest {
   [Fact]
   public void TestLiveTablesGoAwayAfterTheirPeople() {
     var daily = NewTable(timer: 1);
-    var (now, patience) = (DateTimeOffset.UnixEpoch, TimeSpan.FromMinutes(5));
-    _lobbies.RemoveAbandoned(now, patience).ShouldBeEmpty();
+    var now = DateTimeOffset.UnixEpoch;
+    _lobbies.RemoveAbandoned(now).ShouldBeEmpty();
     _away.Add(HOST);
     Bot(); // A bot is no company.
-    _lobbies.RemoveAbandoned(now, patience).ShouldBeEmpty();
+    _lobbies.RemoveAbandoned(now).ShouldBeEmpty();
     _away.Remove(HOST);
-    _lobbies.RemoveAbandoned(now.AddMinutes(4), patience).ShouldBeEmpty();
+    _lobbies.RemoveAbandoned(now.AddMinutes(4)).ShouldBeEmpty();
     _away.Add(HOST);
-    _lobbies.RemoveAbandoned(now.AddMinutes(6), patience).ShouldBeEmpty("They were back in the meantime");
-    _lobbies.RemoveAbandoned(now.AddMinutes(11), patience).ShouldBe([_table.Id]);
+    _lobbies.RemoveAbandoned(now.AddMinutes(6)).ShouldBeEmpty("They were back in the meantime");
+    _lobbies.RemoveAbandoned(now.AddMinutes(11)).ShouldBe([_table.Id]);
     _lobbies.Lobbies.ShouldBe([daily], "Who plays one turn a day doesn't have to stay");
+  }
+
+  [Fact]
+  public void TestNobodyWaitsForeverForWhoHasForgottenATable() {
+    var daily = NewTable(timer: 1);
+    _lobbies.JoinLobby(daily.Id, new LobbyPlayerData { PlayerId = GUEST, Name = "Dario" }).ShouldBe(LobbyActionResult.Ok);
+    var now = DateTimeOffset.UnixEpoch;
+    _away.UnionWith([HOST, GUEST]);
+    _lobbies.RemoveAbandoned(now).ShouldBeEmpty();
+    // The server starts again in between, and still knows since when nobody has been there.
+    var later = new LobbyManager { IsOnline = id => !_away.Contains(id) };
+    later.Restore(_lobbies.LastId, [daily]);
+    later.RemoveAbandoned(now.AddDays(29)).ShouldBeEmpty();
+    _away.Remove(GUEST);
+    later.RemoveAbandoned(now.AddDays(30)).ShouldBeEmpty("Dario has just looked in, and still wants to play");
+    _away.Add(GUEST);
+    later.RemoveAbandoned(now.AddDays(31)).ShouldBeEmpty();
+    later.RemoveAbandoned(now.AddDays(61)).ShouldBe([daily.Id]);
+    later.LobbiesCount.ShouldBe(0);
+  }
+
+  [Fact]
+  public void TestTeamsAreARuleOfTheTable() {
+    // Two people who bring the same team along to a table without teams would be the only ones who know about it.
+    foreach (var id in (uint[])[GUEST, OTHER])
+      _lobbies.JoinLobby(_table.Id, new LobbyPlayerData { PlayerId = id, Name = $"p{id}", TeamId = 1 }).ShouldBe(LobbyActionResult.Ok);
+    _lobbies.AddBot(_table.Id, HOST, 2, 0, 1, _tribes, out _).ShouldBe(LobbyActionResult.Ok);
+    _table.Players.ShouldAllBe(player => player.TeamId == 0);
+    _lobbies.SetTeam(_table.Id, GUEST, 1).ShouldBe(LobbyActionResult.InvalidParameters, "Nobody has agreed on teams");
+    _table.Teams.ShouldBe((byte)0);
+    Change(rules => rules.Teams = 2).ShouldBe(LobbyActionResult.Ok);
+    _lobbies.SetTeam(_table.Id, GUEST, 3).ShouldBe(LobbyActionResult.InvalidParameters, "There is no third one");
+    _lobbies.SetTeam(_table.Id, GUEST, 1).ShouldBe(LobbyActionResult.Ok);
+    _table[GUEST]!.TeamId.ShouldBe((byte)1);
   }
 
   [Fact]

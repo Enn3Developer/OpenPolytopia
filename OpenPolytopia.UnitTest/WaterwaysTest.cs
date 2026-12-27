@@ -342,6 +342,16 @@ public class WaterwaysTest {
     around.ShouldAllBe(tile => tile.Kind == TileKind.Water && tile.Owner == 1);
     around.Count(tile => tile.Modifier == (int)WaterTileModifier.Fish).ShouldBe(3);
 
+    // Somebody has come on a ship that used to belong to others. They get off as the town comes up below them.
+    var afloat = NewDuel(TribeType.Aquarion);
+    SetKind(afloat, TileKind.Ocean, [.. afloat.NeighborsOf(ruin), ruin]);
+    afloat.Grid.ModifyTile(ruin, (ref Tile t) => t.Ruin = true);
+    afloat.Troops.SpawnTroop(ruin, 1, 0, TroopType.Raft);
+    afloat.ModifyTroopNote(ruin, (ref TroopNote note) => note.Carried = TroopType.Rider);
+    afloat.PerformTileAction(1, ruin, TileActionKind.ExamineRuin).ShouldBe(GameActionResult.Ok);
+    (afloat.Troops[ruin].Type, afloat.CarriedTypeAt(ruin)).ShouldBe((TroopType.Rider, null));
+    afloat.Troops[ruin].City.ShouldBe((uint)afloat.Grid[ruin].City);
+
     // It wouldn't have been lost next to another one, and nobody else knows what to look for.
     foreach (var (tribe, at) in new[] { (TribeType.Aquarion, P(3, 1)), (TribeType.Kickoo, ruin) }) {
       var other = NewDuel(tribe);

@@ -146,7 +146,7 @@ public partial class Game {
     var type = Troops[to].Type;
     var skills = Troops[type].Skills;
     var tile = Grid[to];
-    if (this.EmbarksAt(player.Id, type, to)) Embark(to);
+    if (this.EmbarksAt(player.Id, type, to) && this.FitsOnAShip(to)) Embark(to);
     else if (skills.HasSkill(Skill.Carry) && TroopMovement.IsLanding(tile, GetOverlay(to))) Disembark(player, to);
     else if (skills.HasSkill(Skill.Skate) && !(TroopMovement.IsWater(tile) && GetOverlay(to) == TileOverlay.Ice))
       Troops.ModifyTroop(to, (ref TroopData data) => data.Attacked = true);
@@ -351,9 +351,15 @@ public partial class Game {
     });
   }
 
-  /// <summary>Whether a troop could take the place of whoever it has just beaten. A crew that has won on land goes ashore.</summary>
-  private bool CanAdvance(PlayerState player, Vector2I from, Vector2I target) =>
-    this.CanStand(player.Id, Troops[from].Type, target) || this.EmbarksAt(player.Id, Troops[from].Type, target) || this.CanLand(from, target);
+  /// <summary>
+  /// Whether a troop could take the place of whoever it has just beaten. A crew that has won on land goes ashore. Whoever eats their
+  /// enemies has a tail afterwards, and with that nobody goes aboard.
+  /// </summary>
+  private bool CanAdvance(PlayerState player, Vector2I from, Vector2I target) {
+    var type = Troops[from].Type;
+    return this.CanStand(player.Id, type, target) || this.CanLand(from, target) ||
+           (!Troops[type].Skills.HasSkill(Skill.Eat) && this.EmbarksAt(player.Id, type, target));
+  }
 
   /// <summary>Takes the ground of a beaten enemy.</summary>
   private void Advance(PlayerState player, Vector2I from, Vector2I target) {

@@ -152,6 +152,12 @@ public static class MatchExtensions {
     match.Buildings[BuildingType.Port] is { } port && port.IsFor(match.TribeOf(playerId)) &&
     (port.TechFor(match.TribeOf(playerId)) is not { } tech || match.Unlocks(playerId, tech));
 
+  /// <summary>
+  /// Whether a troop would find room on board. A centipede doesn't, with everything that it drags behind it and whoever it belongs to by
+  /// now: its tail would be pulled through the sea.
+  /// </summary>
+  public static bool FitsOnAShip(this IMatch match, Vector2I position) => match.GetTroopNote(position).Tail == 0;
+
   /// <summary>Whether a unit of a player goes aboard on a tile. In a frozen port it only stands on the ice.</summary>
   public static bool EmbarksAt(this IMatch match, int playerId, TroopType type, Vector2I position) =>
     match.Troops[type].Skills.Walks() && match.GetOverlay(position) != TileOverlay.Ice && match.CanEmbark(playerId) &&
@@ -219,7 +225,8 @@ public static class MatchExtensions {
       ? movement.ReachableTiles(from, match.MovementOf(from, overlays, statuses) with {
         IsExplored = isKnown, IsHeldFromFog = null, CanClimb = true, CanSail = true,
         CanGlide = match.TribeOf((int)match.Troops[from].Player) == TribeType.Polaris,
-        CanEmbark = match.Buildings[BuildingType.Port] is { } port && port.IsFor(match.TribeOf((int)match.Troops[from].Player)),
+        CanEmbark = match.FitsOnAShip(from) && match.Buildings[BuildingType.Port] is { } port &&
+                    port.IsFor(match.TribeOf((int)match.Troops[from].Player)),
       })
       : [];
 
@@ -237,7 +244,7 @@ public static class MatchExtensions {
       CanClimb = match.Unlocks(player, TechIds.CLIMBING),
       CanSail = match.Unlocks(player, TechIds.SAILING),
       CanGlide = match.TribeOf(player) == TribeType.Polaris && match.Unlocks(player, TechIds.AQUATISM),
-      CanEmbark = match.CanEmbark(player),
+      CanEmbark = match.CanEmbark(player) && match.FitsOnAShip(from),
       CanDisembark = true,
       AreAllies = (a, b) => match.AreFriends((int)a, (int)b),
       AreAtPeace = (a, b) => match.AreAtPeace((int)a, (int)b),

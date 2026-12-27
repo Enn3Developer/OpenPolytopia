@@ -121,7 +121,7 @@ public class ClientConnection(string address, int port, bool? useTls = null) : I
     return ssl;
   }
 
-  private static uint Now => (uint)(Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency);
+  private static uint Now => (uint)(Stopwatch.GetTimestamp() / (Stopwatch.Frequency / 1000));
 
   /// <summary>Asks whether the server is still there, and hangs up when it isn't.</summary>
   private async Task WatchAsync(NetworkConnection connection, CancellationToken ct) {

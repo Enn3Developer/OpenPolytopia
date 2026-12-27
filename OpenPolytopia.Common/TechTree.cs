@@ -114,6 +114,8 @@ public class TechTreeDefinition {
 /// <summary>Per-player tech tree tracking researched state.</summary>
 public class TechTree {
   private readonly Dictionary<BranchType, SubTreeTech> _branches;
+  /// <summary>The same nodes by their names: the rules ask for them all the time.</summary>
+  private readonly Dictionary<string, NodeTech> _nodes;
 
   public TechTreeDefinition Definition { get; }
 
@@ -126,9 +128,10 @@ public class TechTree {
     ArgumentNullException.ThrowIfNull(definition);
     Definition = definition;
     _branches = Enum.GetValues<BranchType>().ToDictionary(b => b, b => new SubTreeTech(definition[b]));
+    _nodes = _branches.Values.SelectMany(branch => branch.Nodes).ToDictionary(node => node.Id);
   }
 
-  public NodeTech? Find(string id) => _branches.Values.Select(b => b[id]).FirstOrDefault(n => n != null);
+  public NodeTech? Find(string id) => _nodes.GetValueOrDefault(id);
   public bool HasResearched(string id) => Find(id)?.Researched ?? false;
   /// <summary>Whether what <paramref name="id"/> gives is available, through that node or the tribe's own version.</summary>
   public bool Unlocks(string id) => HasResearched(id) || HasResearched(Definition.Resolve(id));

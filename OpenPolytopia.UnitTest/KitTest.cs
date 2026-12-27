@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Common;
 using Common.Gameplay;
+using Common.Network;
 using Common.Network.Packets;
 using Server;
 using Shouldly;
@@ -243,7 +244,9 @@ public class KitTest {
     await using var server = await TestServer.StartTempAsync();
     using var match = await server.StartMatchAsync("long_clara", "long_dario");
     using var stranger = await server.RegisterAsync("long_mallory");
-    foreach (var (who, name) in new[] { (stranger, new string('x', (1024 * 1024) - 26)), (match.A, new string('x', (1024 * 1024) - 26)), (match.A, new string('x', CityNames.LONGEST + 1)), (match.A, "Two\nlines") }) {
+    var endless = new string('x', (int)NetworkConstants.MAX_REQUEST_SIZE - 26);
+    var tooLong = endless[..(CityNames.LONGEST + 1)];
+    foreach (var (who, name) in new[] { (stranger, endless), (match.A, endless), (match.A, tooLong), (match.A, "Two\nlines") }) {
       var answer = await who.RequestAsync<CityRenamedPacket>(new RenameCityPacket { GameId = match.Id, Name = name });
       (answer.Result, answer.Name).ShouldBe((GameActionResult.InvalidParameters, ""), $"{name.Length} letters");
     }

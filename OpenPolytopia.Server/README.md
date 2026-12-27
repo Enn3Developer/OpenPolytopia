@@ -67,6 +67,12 @@ Passwords accept 12–128 characters. Passwords are salted and derived with PBKD
 only hashes of opaque session tokens are stored. Sessions expire after 30 days.
 The server bounds authentication attempts across connections to limit expensive password work.
 
+Every connection has some `Patience`: an order costs a little, whatever everybody else has to wait for more, and what the others
+get to hear most. It's enough for three hundred clicks at once, or fifteen lines of chat, and time gives it back. Whoever has none
+left waits for it, and nobody waits with them; nobody is sent away. The next answer only comes when most of the last ones have
+been read. What the others say waits in a `Backlog` of 256 frames or 4 MB, and whoever lets it get full is disconnected. Requests
+are at most 64 KB long.
+
 `AuthenticationPacket` supplies the stable account id and a session token. The handshake id is not an
 account identity. The client keeps a token for each profile (a server and a username); it never stores the password.
 `LogoutPacket` revokes that session. Logging in from another connection detaches the old connection.
@@ -85,8 +91,9 @@ and comes back. Servers before 0.5.1 don't know the question and leave it alone;
 An account can belong to multiple lobbies and games. Lobby operations identify the target lobby explicitly.
 Disconnecting preserves lobby membership and readiness, and everybody is told who is connected (`LobbyPlayerData.Online`).
 The host is the first person who sat down or, while they are away, the next one who is connected. Fully ready lobbies may
-start while members are offline. A live lobby that all of its people have left goes away after five minutes; one with
-24-hour turns stays.
+start while members are offline. A live lobby that all of its people have left goes away after five minutes, one with
+24-hour turns after thirty days (`LobbyManager.PATIENCE_LIVE` and `PATIENCE_DAILY`). When the map of a match can't be laid out, the lobby is
+open again and nobody is ready any more. Matches that have begun stay until somebody wins them.
 
 Only the host can use these, and `HostActionResponsePacket` answers all of them:
 
@@ -110,7 +117,8 @@ like the one of somebody who has it already (`PaintTaken`, see `Paints.AreAlike`
 
 `SetTeamPacket` and `SetTribePacket` change the seat of a member until the match starts. Where tribes are unique
 the new one has to be free (`TribeTaken`); in a mirror match only the host can change, and does it for everybody.
-With teams, whoever sits down goes to the smallest one, and a match with everybody on the same side can't start.
+How many teams there are is a rule, and only the host changes it. Whoever sits down goes to the smallest one, and a match with
+everybody on the same side can't start.
 `ChatMessagePacket` with a `LobbyId` only reaches the people in that lobby.
 
 `GetMyGamesPacket` lists retained game ids, with the players, the turn and the deadline of the ones still being played. `JoinGamePacket` opens an existing seat, subscribes to its updates

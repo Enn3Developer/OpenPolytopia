@@ -145,7 +145,8 @@ public static partial class BotBrain {
     step = default;
     if (!IsGuarding(turn, city)) return false;
     var prey = Combat.TargetsOf(turn.Game, turn.BotId, city)
-      .Where(target => !turn.HasFailed($"attack:{city}:{target}") && Combat.Forecast(turn.Game, city, target).Kills && !LeavesOpen(turn, city, target)).ToList();
+      .Where(target => !turn.HasFailed(Attempt.Attack(city, target)) && Combat.Forecast(turn.Game, city, target).Kills)
+      .Where(target => !LeavesOpen(turn, city, target)).ToList();
     return prey.Count > 0 && Strike(turn, city, prey.MaxBy(target => ScoreAttack(turn, city, target)), out step);
   }
 
@@ -192,7 +193,8 @@ public static partial class BotBrain {
     var game = turn.Game;
     List<Blow> blows = [];
     foreach (var (from, _) in turn.Units) {
-      if (HasBetterToDo(turn, from, city) || turn.HasFailed($"attack:{from}:{city}") || FindStand(turn, from, city) is not { } at) continue;
+      if (HasBetterToDo(turn, from, city) || turn.HasFailed(Attempt.Attack(from, city))) continue;
+      if (FindStand(turn, from, city) is not { } at) continue;
       var forecast = Combat.Forecast(game, from, city, MatchExtensions.Distance(at, city));
       var blow = new Blow(from, at, forecast, MovesIn(turn, from, city, forecast));
       // The others need their guards too.
@@ -214,7 +216,7 @@ public static partial class BotBrain {
         MatchExtensions.Distance(from, target) > StridesOf(game, from) + (int)type.Range)
       return null;
     var stands = game.ReachableTiles(turn.BotId, from).Where(to => MatchExtensions.Distance(to, target) <= (int)type.Range &&
-      !turn.HasFailed($"move:{from}:{to}") && ArrivesReady(turn, game.Troops[from].Type, to)).ToList();
+      !turn.HasFailed(Attempt.Move(from, to)) && ArrivesReady(turn, game.Troops[from].Type, to)).ToList();
     return stands.Count == 0 ? null : stands.MaxBy(to => (MatchExtensions.Distance(to, target) * 2) - EnemiesNear(turn, to, 1));
   }
 
@@ -235,7 +237,7 @@ public static partial class BotBrain {
     step = default;
     var game = turn.Game;
     int CostOf(TroopType type) => (int)game.Troops[type].Cost;
-    var recruits = _troopTypes.Where(type => !turn.HasFailed($"train:{city}:{type}") &&
+    var recruits = _troopTypes.Where(type => !turn.HasFailed(Attempt.Train(city, type)) &&
       Training.Check(game, turn.BotId, city, type) == GameActionResult.Ok).ToList();
     if (recruits.Count == 0) return false;
     var cheapest = recruits.Min(CostOf);
@@ -263,7 +265,8 @@ public static partial class BotBrain {
     var sights = LookAround(turn);
     var (bestFrom, bestScore) = (default(Vector2I), double.NegativeInfinity);
     foreach (var (from, troop) in turn.Units) {
-      if (!game.CanStillMove(from) || HasBetterToDo(turn, from, city) || turn.HasFailed($"move:{from}:{city}") || !game.ReachableTiles(turn.BotId, from).Contains(city)) continue;
+      if (!game.CanStillMove(from) || HasBetterToDo(turn, from, city) || turn.HasFailed(Attempt.Move(from, city))) continue;
+      if (!game.ReachableTiles(turn.BotId, from).Contains(city)) continue;
       // Nobody opens a door to close another one, unless it's the one of the capital.
       if (IsGuarding(turn, from) && !isCapital && !CanReplace(turn, from)) continue;
       var type = game.Troops[troop.Type];

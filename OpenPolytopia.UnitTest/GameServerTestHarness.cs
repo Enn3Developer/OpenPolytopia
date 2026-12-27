@@ -34,25 +34,29 @@ internal sealed class TestServer : IAsyncDisposable {
   public int Port { get; }
   public string DatabasePath { get; }
 
-  private TestServer(string databasePath, int port, TimeProvider? time, TempDatabase? ownedDb, string? house) {
+  private TestServer(string databasePath, int port, TimeProvider? time, TempDatabase? ownedDb, string? house, Brain? brain) {
     (DatabasePath, Port, _ownedDb) = (databasePath, port, ownedDb);
     // Nobody is here to watch the bots play.
-    _server = new GameServer(port, "127.0.0.1", databasePath, time) { BotPause = TimeSpan.Zero, OnForgotten = _forgotten.Enqueue, HousePassword = house };
+    _server = new GameServer(port, "127.0.0.1", databasePath, time) {
+      BotPause = TimeSpan.Zero, OnForgotten = _forgotten.Enqueue, HousePassword = house, Brain = brain ?? BotBrain.ExecuteNextStep
+    };
     _run = _server.RunAsync();
   }
 
-  public static async Task<TestServer> StartAsync(string databasePath, TimeProvider? time = null, TempDatabase? ownedDb = null, string? house = null) {
+  public static async Task<TestServer> StartAsync(string databasePath, TimeProvider? time = null, TempDatabase? ownedDb = null,
+    string? house = null, Brain? brain = null) {
     PacketRegistrar.RegisterAllPackets();
-    var server = new TestServer(databasePath, FreePort(), time, ownedDb, house);
+    var server = new TestServer(databasePath, FreePort(), time, ownedDb, house, brain);
     await TestPolling.WaitForPortAsync(server.Port, TimeSpan.FromSeconds(10), "the server never started listening");
     return server;
   }
 
   /// <param name="time">The clock, for tests that can't wait.</param>
   /// <param name="house">The password of everybody, for a server where all are in the same room.</param>
-  public static Task<TestServer> StartTempAsync(TimeProvider? time = null, string? house = null) {
+  /// <param name="brain">Who thinks for the bots, if not they themselves.</param>
+  public static Task<TestServer> StartTempAsync(TimeProvider? time = null, string? house = null, Brain? brain = null) {
     var db = new TempDatabase();
-    return StartAsync(db.Path, time, db, house);
+    return StartAsync(db.Path, time, db, house, brain);
   }
   public Task<TestClient> ConnectAsync() => TestClient.ConnectAsync(this);
   public async Task<TestClient> RegisterAsync(string prefix, bool unique = true) {
@@ -179,6 +183,14 @@ internal sealed class TempDatabase : IDisposable {
     using var cmd = conn.CreateCommand();
     cmd.CommandText = sql;
     cmd.ExecuteNonQuery();
+  }
+
+  public long Count(string table) {
+    using var conn = new SqliteConnection($"Data Source={Path};Pooling=False");
+    conn.Open();
+    using var cmd = conn.CreateCommand();
+    cmd.CommandText = $"SELECT COUNT(*) FROM {table}";
+    return (long)cmd.ExecuteScalar()!;
   }
 
   /// <summary>Lobbies and matches as they were before schema 5: all in one row.</summary>

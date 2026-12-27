@@ -23,10 +23,10 @@ public static partial class BotBrain {
     foreach (var other in game.Players) {
       if (!other.Alive || other.Id == turn.BotId || game.AreTeammates(turn.BotId, other.Id)) continue;
       if (Decide(turn, other) is not { } action) continue;
-      var key = $"diplomacy:{other.Id}:{action}";
-      if (turn.HasFailed(key)) continue;
+      var attempt = Attempt.Talk(other.Id, action);
+      if (turn.HasFailed(attempt)) continue;
       // Whatever comes out of it, once a turn is enough.
-      turn.Fail(key);
+      turn.Fail(attempt);
       if (game.PerformDiplomacyAction(turn.BotId, other.Id, action) != GameActionResult.Ok) continue;
       var state = (byte)game.GetDiplomacyState(turn.BotId, other.Id);
       step = turn.Step((_, update) => new DiplomacyActionSuccessPacket {

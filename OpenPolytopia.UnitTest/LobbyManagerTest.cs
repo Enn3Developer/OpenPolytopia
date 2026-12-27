@@ -104,49 +104,28 @@ public class LobbyManagerTest {
   }
 
   [Fact]
-  public void TestMembershipQueriesRenameRemovalAndTakeStarting() {
+  public void TestANewNameGetsToEveryTable() {
     var shared = NewLobby(4, Player(1, "Old"));
     var second = NewLobby(4, Player(2));
     _lobbies.JoinLobby(second.Id, Player(1, "Old"));
-    (_lobbies.IsPlayerInAnyLobby(1), _lobbies.IsPlayerInAnyLobby(2), _lobbies.IsPlayerInAnyLobby(3)).ShouldBe((true, true, false));
-
     List<LobbyData> updated = [];
     _lobbies.RenamePlayerInLobbies(1, "New", updated);
     (updated.Count, shared[1]!.Name, second[1]!.Name, second[2]!.Name).ShouldBe((2, "New", "New", "Tester"));
     updated.Clear();
     _lobbies.RenamePlayerInLobbies(99, "Nobody", updated);
     updated.ShouldBeEmpty();
+  }
 
-    var owned = NewLobby(4, Player(3));
-    var untouched = NewLobby(4, Player(4));
-    List<ulong> deleted = [];
-    _lobbies.RemovePlayerFromAllLobbies(1, updated, deleted);
-    _lobbies.RemovePlayerFromAllLobbies(3, updated, deleted);
-    (_lobbies.IsPlayerInAnyLobby(1), second.PlayersCount, _lobbies[owned.Id] == null, _lobbies[untouched.Id]).ShouldBe((false, 1u, true, untouched));
-    updated.ShouldBe([second]);
-    deleted.ShouldBe([shared.Id, owned.Id]);
-
-    _lobbies.RemoveLobby(untouched.Id);
-    _lobbies.RemoveLobby(untouched.Id);
-    (_lobbies[untouched.Id] == null, _lobbies.LobbiesCount).ShouldBe((true, 1));
-
-    var starting = ReadyLobby(2);
-    _lobbies.SetReady(starting.Id, 2, true);
-    starting.Starting.ShouldBeTrue();
-    updated.Clear();
-    deleted.Clear();
-    _lobbies.RemovePlayerFromAllLobbies(2, updated, deleted);
-    starting.Starting.ShouldBeFalse();
-    updated.ShouldContain(starting);
-    deleted.ShouldContain(second.Id);
-
-    _lobbies.TakeStartingLobbies().ShouldBeEmpty();
+  [Fact]
+  public void TestATableGoesAwayWhenItsMatchBegins() {
+    var other = NewLobby(4, Player(3));
     var ready = ReadyLobby(2);
+    ready.Starting.ShouldBeFalse();
     _lobbies.SetReady(ready.Id, 2, true);
-    _lobbies.TakeStartingLobbies().ShouldBe([ready]);
-    (ready.Started, _lobbies[ready.Id] == null, _lobbies.LobbiesCount).ShouldBe((true, true, 1));
-    _lobbies[starting.Id].ShouldNotBeNull();
-    _lobbies.TakeStartingLobbies().ShouldBeEmpty();
+    (ready.Starting, other.Starting).ShouldBe((true, false));
+    _lobbies.Begin(ready.Id).ShouldBe(ready);
+    (ready.Started, _lobbies[ready.Id] == null).ShouldBe((true, true));
+    _lobbies.Lobbies.ShouldBe([other]);
   }
 
   [Fact]

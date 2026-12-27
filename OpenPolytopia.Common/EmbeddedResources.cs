@@ -38,7 +38,7 @@ public static class EmbeddedResources {
 
   public static string GetResource(string name) {
     using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)
-      ?? throw new FileNotFoundException("Troops data not found");
+      ?? throw new FileNotFoundException($"{name} isn't among the resources");
     using var reader = new StreamReader(stream);
     return reader.ReadToEnd();
   }

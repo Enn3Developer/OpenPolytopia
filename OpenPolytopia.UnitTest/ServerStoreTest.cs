@@ -91,7 +91,9 @@ public class ServerStoreTest : IDisposable {
       expiredToken = renewed.Token;
     }
     clock.Advance(ServerStore.SessionLifetime + TimeSpan.FromDays(1));
+    _db.Count("sessions").ShouldBeGreaterThan(0);
     using var restarted = Open(clock);
+    _db.Count("sessions").ShouldBe(0, "Nobody can use them any more");
     restarted.Resume(expiredToken).ShouldBeNull();
   }
 
@@ -159,6 +161,21 @@ public class ServerStoreTest : IDisposable {
     // A player's own page still tells the whole story.
     var history = store.GetMatchHistory(4);
     (history.Wins, history.Losses, history.HighestScore, history.Matches.Count).ShouldBe((2u, 0u, 9999, 2));
+  }
+
+  [Fact]
+  public void ALeaderboardIsWorkedOutAgainWhenItHasChanged() {
+    using var store = Open();
+    for (var i = 1; i <= 2; i++) store.Register($"player_{i}", PASSWORD);
+    store.SaveState(new() { CompletedMatches = [Match(1, 1, (1, 900, 0, 3), (2, 500, 0, 4))] });
+    var before = store.GetLeaderboard(0);
+    store.SaveState(new() { Games = { [7] = "somebody has moved" } });
+    store.GetLeaderboard(0).ShouldBeSameAs(before);
+    store.GetLeaderboard(0, limit: 1).Count.ShouldBe(1);
+    store.SaveState(new() { Renames = { [2] = "Dario" } });
+    store.GetLeaderboard(0).Select(entry => entry.Name).ShouldBe(["player_1", "Dario"]);
+    foreach (var id in (ulong[])[2, 3]) store.SaveState(new() { CompletedMatches = [Match(id, 2, (1, 100, 0, 3), (2, 500, 0, 4))] });
+    store.GetLeaderboard(0)[0].Name.ShouldBe("Dario");
   }
 
   [Fact]

@@ -242,18 +242,18 @@ public partial class GameServer {
     if (_cts.IsCancellationRequested) return;
     var asked = Stopwatch.GetTimestamp();
     await _room.EnterAloneAsync();
-    if (_cts.IsCancellationRequested) { _room.LeaveAlone(); return; }
     var begun = Stopwatch.GetTimestamp();
-    var deed = _deed.Value = new Deed();
-    var names = new Dictionary<uint, string>(_playerNames);
-    var accounts = new Dictionary<uint, uint>(_authenticated);
-    var tokens = new Dictionary<uint, string>(_sessionTokens);
-    var unauthenticated = new Dictionary<uint, DateTimeOffset>(_unauthenticatedSince);
-    var attachments = _gameManager.Sessions.Where(s => s.Connections.Count != 0)
-      .ToDictionary(s => s.Id, s => s.Connections.ToArray());
-    var spectators = _gameManager.Sessions.Where(s => s.SpectatorConnections.Count != 0)
-      .ToDictionary(s => s.Id, s => s.SpectatorConnections.ToArray());
     try {
+      if (_cts.IsCancellationRequested) return;
+      var deed = _deed.Value = new Deed();
+      var names = new Dictionary<uint, string>(_playerNames);
+      var accounts = new Dictionary<uint, uint>(_authenticated);
+      var tokens = new Dictionary<uint, string>(_sessionTokens);
+      var unauthenticated = new Dictionary<uint, DateTimeOffset>(_unauthenticatedSince);
+      var attachments = _gameManager.Sessions.Where(s => s.Connections.Count != 0)
+        .ToDictionary(s => s.Id, s => s.Connections.ToArray());
+      var spectators = _gameManager.Sessions.Where(s => s.SpectatorConnections.Count != 0)
+        .ToDictionary(s => s.Id, s => s.SpectatorConnections.ToArray());
       try {
         var now = _timeProvider.GetUtcNow();
         EvictUnauthenticated(now);

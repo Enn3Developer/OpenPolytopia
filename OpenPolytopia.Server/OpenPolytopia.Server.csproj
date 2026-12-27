@@ -19,4 +19,8 @@
     <ProjectReference Include="..\OpenPolytopia.Common\OpenPolytopia.Common.csproj"/>
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenPolytopia.UnitTest"/>
+  </ItemGroup>
+
 </Project>

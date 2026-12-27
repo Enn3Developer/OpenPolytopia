@@ -44,7 +44,8 @@ public partial class GameServer {
         if (queue.Count == 0) _loginAttempts.Remove(key);
       }
       if (!_loginAttempts.TryGetValue(peer, out var attempts)) {
-        if (_loginAttempts.Count >= 4096) return false;
+        // Whoever comes from everywhere at once must not keep the others out: the one that hasn't tried for the longest time is forgotten.
+        if (_loginAttempts.Count >= 4096) _loginAttempts.Remove(_loginAttempts.MinBy(other => other.Value.Peek()).Key);
         _loginAttempts[peer] = attempts = new();
       }
       if (attempts.Count >= 60) return false;

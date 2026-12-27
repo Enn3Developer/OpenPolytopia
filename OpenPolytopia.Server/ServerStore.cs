@@ -72,6 +72,8 @@ public sealed partial class ServerStore : IDisposable {
   private readonly SqliteConnection _connection;
   private readonly TimeProvider _timeProvider;
   private readonly Lock _lock = new();
+  /// <summary>The leaderboards that somebody has asked for, until another match is over or somebody gets another name.</summary>
+  private readonly Dictionary<(byte Bracket, uint Limit), List<LeaderboardEntry>> _leaderboards = [];
   private bool _disposed;
 
   /// <summary>As many as fit into one go to the disk.</summary>
@@ -89,8 +91,11 @@ public sealed partial class ServerStore : IDisposable {
     _connection.Open();
     try {
       Execute("PRAGMA journal_mode = WAL;");
+      // Every transaction waits for the disk: what somebody has been told is still true after a power cut.
+      Execute("PRAGMA synchronous = FULL;");
       Execute("PRAGMA foreign_keys = ON;");
       Migrate();
+      Execute("DELETE FROM sessions WHERE expires_at <= $now;", null, ("$now", _timeProvider.GetUtcNow().ToUnixTimeMilliseconds()));
     }
     catch {
       _connection.Dispose();
@@ -261,6 +266,7 @@ public sealed partial class ServerStore : IDisposable {
         Execute("INSERT OR IGNORE INTO completed_game_members (game_id, account_id) VALUES ($id, $a)", tx, ("$id", id), ("$a", account));
     }
     foreach (var match in changes.CompletedMatches) RecordCompletedMatch(tx, match);
+    if (changes.CompletedMatches.Count > 0 || changes.Renames.Count > 0) _leaderboards.Clear();
   }
 
   /// <summary>
@@ -269,6 +275,8 @@ public sealed partial class ServerStore : IDisposable {
   /// </summary>
   public List<LeaderboardEntry> GetLeaderboard(byte bracket, uint limit = 25) => WithLock(() => {
     var clamped = Math.Clamp(limit == 0 ? 25u : limit, 1u, 100u);
+    // It takes a while to work out, and meanwhile nobody can save anything.
+    if (_leaderboards.TryGetValue((bracket, clamped), out var known)) return known;
     var eloColumn = BracketColumn(bracket);
     using var cmd = Command($"""
       WITH played AS (
@@ -299,7 +307,7 @@ public sealed partial class ServerStore : IDisposable {
         FavoriteTribe = (uint)reader.GetInt64(6)
       });
     }
-    return entries;
+    return _leaderboards[(bracket, clamped)] = entries;
   });
 
   /// <summary>How a day went: the first try of everybody. With the same score, whoever got there first is ahead.</summary>

@@ -27,13 +27,20 @@ public static class PacketProtocol {
     return [.. bytes];
   }
 
-  public static async Task<IPacket?> ReadPacketAsync(Stream stream, CancellationToken ct = default) {
+  /// <summary>Reads the next packet; null if it's one that nobody here knows.</summary>
+  public static Task<IPacket?> ReadPacketAsync(Stream stream, CancellationToken ct = default) =>
+    ReadPacketAsync(stream, NetworkConstants.MAX_PACKET_SIZE, ct);
+
+  /// <param name="stream">Where it comes from.</param>
+  /// <param name="longest">How many bytes it may have, before anybody makes room for them.</param>
+  /// <param name="ct">Stops waiting for it.</param>
+  public static async Task<IPacket?> ReadPacketAsync(Stream stream, uint longest, CancellationToken ct = default) {
     var header = new byte[4];
     await stream.ReadExactlyAsync(header, ct);
     var index = 0u;
     var contentLength = UIntSerialization.Read(header, ref index);
 
-    if (contentLength is < 4 or > NetworkConstants.MAX_PACKET_SIZE)
+    if (contentLength < 4 || contentLength > longest)
       throw new ProtocolViolationException($"Invalid packet length: {contentLength}");
 
     var content = new byte[contentLength];

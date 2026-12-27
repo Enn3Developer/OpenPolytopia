@@ -295,7 +295,11 @@ public partial class Game {
       Grid.ModifyTile(empty[pick], (ref Tile t) => t.Modifier = (int)WaterTileModifier.Fish);
       empty.RemoveAt(pick);
     }
-    if (Troops[position].IsValid()) MoveIntoCity(position, cityId);
+    if (Troops[position].IsValid()) {
+      // Whoever has come on a ship is standing in the middle of a town now.
+      if (Troops[Troops[position].Type].Skills.HasSkill(Skill.Carry)) Disembark(player, position);
+      MoveIntoCity(position, cityId);
+    }
     RevealAround(player, position, radius: 1);
   }
 }

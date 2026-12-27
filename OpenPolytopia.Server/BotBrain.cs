@@ -6,29 +6,15 @@ using OpenPolytopia.Common.Gameplay;
 using OpenPolytopia.Common.Network;
 using OpenPolytopia.Common.Network.Packets;
 
-public sealed class BotTurnContext {
-  public const int MAX_ACTIONS_PER_TURN = 64;
-
-  public int ActionsTaken { get; set; }
-  public bool CheckedEasyBuildSkip;
-  public bool SkipBuild;
-  public bool CheckedEasyTechSkip;
-  public bool SkipTech;
-  /// <summary>What the bot could have thought of this turn, and whether it has.</summary>
-  public Dictionary<string, bool> Thoughts { get; } = [];
-  /// <summary>What the rules have refused, not to be tried again.</summary>
-  public HashSet<string> FailedActions { get; } = [];
-  public Random Rng { get; }
-
-  public BotTurnContext(int? seed = null) => Rng = seed.HasValue ? new Random(seed.Value) : new Random();
-}
-
 public readonly record struct BotStepResult(
   bool TurnEnded,
   bool GameOver,
   Func<int, GameUpdate, IPacket?>? BuildBroadcastPacket,
   uint NextTurn,
   int NextPlayer);
+
+/// <summary>Whoever decides what a bot does next, and does it.</summary>
+internal delegate BotStepResult Brain(GameSession session, int botId, BotTurnContext context);
 
 /// <summary>Authoritative, fog-honest single-step AI controller for bot players.</summary>
 public static partial class BotBrain {
@@ -74,10 +60,10 @@ public static partial class BotBrain {
       .Where(e => e.Troop.Player == (uint)BotId)
       .Select(e => (Game.Grid.IndexToGridPosition(e.Index), e.Troop));
 
-    public bool HasFailed(string key) => Context.FailedActions.Contains(key);
+    public bool HasFailed(Attempt attempt) => Context.Refused.Count > 0 && Context.Refused.Contains(attempt);
 
-    public bool Fail(string key) {
-      Context.FailedActions.Add(key);
+    public bool Fail(Attempt attempt) {
+      Context.Refused.Add(attempt);
       return false;
     }
 
@@ -142,8 +128,8 @@ public static partial class BotBrain {
       if (city.PendingRewardLevel < 2) continue;
 
       var position = game.Grid.IndexToGridPosition(game.Cities.GetIndex(cityId));
-      var key = $"reward:{cityId}:{city.PendingRewardLevel}";
-      if (turn.HasFailed(key)) continue;
+      var attempt = Attempt.Reward(position, city.PendingRewardLevel);
+      if (turn.HasFailed(attempt)) continue;
 
       var choice = city.PendingRewardLevel switch {
         2 when turn.Difficulty > 1 && exploredRatio < 0.25 => 1u,
@@ -151,7 +137,7 @@ public static partial class BotBrain {
         _ => 0u
       };
       if (game.ChooseCityReward(turn.BotId, position, choice, out var level) != GameActionResult.Ok) {
-        turn.Fail(key);
+        turn.Fail(attempt);
         continue;
       }
       step = turn.Step((viewerId, update) => turn.IsSeenBy(viewerId, position)
@@ -170,12 +156,12 @@ public static partial class BotBrain {
     var game = turn.Game;
     foreach (var (position, _) in turn.Units) {
       if (!game.IsFresh(position) || !IsPrize(turn, position)) continue;
-      var key = $"capture:{position}";
-      if (turn.HasFailed(key)) continue;
+      var attempt = Attempt.Capture(position);
+      if (turn.HasFailed(attempt)) continue;
 
       var result = game.Capture(turn.BotId, position);
       if (result.Result != GameActionResult.Ok) {
-        turn.Fail(key);
+        turn.Fail(attempt);
         continue;
       }
       step = turn.Step((viewerId, update) => viewerId == result.PreviousOwner || turn.IsSeenBy(viewerId, position)
@@ -225,11 +211,11 @@ public static partial class BotBrain {
   private static bool TryAct(BotTurn turn, Vector2I position, TileActionKind action, out BotStepResult step) {
     step = default;
     var game = turn.Game;
-    var key = $"act:{position}:{action}";
-    if (turn.HasFailed(key) || TileActions.Check(game, turn.BotId, position, action) != GameActionResult.Ok) return false;
+    var attempt = Attempt.Act(position, action);
+    if (turn.HasFailed(attempt) || TileActions.Check(game, turn.BotId, position, action) != GameActionResult.Ok) return false;
     var unaware = turn.Session.UnawareOf(position);
     if (game.PerformTileAction(turn.BotId, position, action, out var detail) != GameActionResult.Ok)
-      return turn.Fail(key);
+      return turn.Fail(attempt);
     step = turn.Step((viewerId, update) =>
       turn.IsSeenBy(viewerId, position) && !unaware.Contains(viewerId)
         ? new TileActionAppliedPacket {
@@ -254,7 +240,7 @@ public static partial class BotBrain {
       var position = game.Grid.IndexToGridPosition(index);
       foreach (var type in _buildingTypes) {
         // Bots leave roads and bridges to people who know where they are going.
-        if (type is BuildingType.Road or BuildingType.Bridge || turn.HasFailed($"build:{position}:{type}")) continue;
+        if (type is BuildingType.Road or BuildingType.Bridge || turn.HasFailed(Attempt.Build(position, type))) continue;
         if (Construction.Check(game, turn.BotId, position, type) != GameActionResult.Ok) continue;
         var score = ScoreBuilding(turn, position, type);
         if (score > bestScore) (bestPosition, bestType, bestScore) = (position, type, score);
@@ -263,7 +249,7 @@ public static partial class BotBrain {
 
     if (bestScore <= 0.0) return false;
     if (game.Build(turn.BotId, bestPosition, bestType).Result != GameActionResult.Ok)
-      return turn.Fail($"build:{bestPosition}:{bestType}");
+      return turn.Fail(Attempt.Build(bestPosition, bestType));
     step = turn.Step((viewerId, update) => turn.IsSeenBy(viewerId, bestPosition)
       ? new BuildingBuiltPacket {
         GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, Position = bestPosition, Building = (uint)bestType,
@@ -323,7 +309,7 @@ public static partial class BotBrain {
     var bestScore = double.NegativeInfinity;
     foreach (var branch in Enum.GetValues<BranchType>()) {
       foreach (var node in bot.TechTree[branch].Nodes) {
-        if (!bot.TechTree.CanResearch(node.Id) || turn.HasFailed($"tech:{node.Id}")) continue;
+        if (!bot.TechTree.CanResearch(node.Id) || turn.HasFailed(Attempt.Learn(node.Id))) continue;
         if (bot.TechTree.ComputeCost(node.Id, ownedCities) is not { } cost || cost > (uint)bot.Stars) continue;
 
         // A tribe's own technologies are worth what they stand in for, and what only they give.
@@ -355,7 +341,7 @@ public static partial class BotBrain {
     }
 
     if (bestTech == null) return false;
-    if (game.ResearchTech(turn.BotId, bestTech) != GameActionResult.Ok) return turn.Fail($"tech:{bestTech}");
+    if (game.ResearchTech(turn.BotId, bestTech) != GameActionResult.Ok) return turn.Fail(Attempt.Learn(bestTech));
     step = turn.Step((viewerId, update) => turn.Session.TellOfLesson(turn.BotId, bestTech, viewerId, update));
     return true;
   }
@@ -400,7 +386,7 @@ public static partial class BotBrain {
     foreach (var (from, _) in turn.Units) {
       if (SkipsAttack(turn, from)) continue;
       foreach (var target in Combat.TargetsOf(game, turn.BotId, from)) {
-        if (!turn.Visible.Contains(game.Grid.GridPositionToIndex(target)) || turn.HasFailed($"attack:{from}:{target}") ||
+        if (!turn.Visible.Contains(game.Grid.GridPositionToIndex(target)) || turn.HasFailed(Attempt.Attack(from, target)) ||
             LeavesOpen(turn, from, target))
           continue;
         var score = ScoreAttack(turn, from, target);
@@ -414,7 +400,7 @@ public static partial class BotBrain {
   private static bool Strike(BotTurn turn, Vector2I from, Vector2I target, out BotStepResult step) {
     step = default;
     var r = turn.Game.Attack(turn.BotId, from, target);
-    if (r.Result != GameActionResult.Ok) return turn.Fail($"attack:{from}:{target}");
+    if (r.Result != GameActionResult.Ok) return turn.Fail(Attempt.Attack(from, target));
     step = turn.Step((viewerId, update) => turn.IsSeenBy(viewerId, from, target)
       ? new CombatPacket {
         GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, From = from, Target = target,
@@ -515,7 +501,8 @@ public static partial class BotBrain {
       var wanted = Around(game, position, SHORE).Where(IsWanted).ToList();
       if (wanted.Count == 0) continue;
       if (Combat.CheckReady(game, turn.BotId, position) == GameActionResult.Ok) {
-        var dry = Around(game, position, (int)game.Troops[troop.Type].Range).Where(at => Combat.CanDrench(game, turn.BotId, position, at) && !turn.HasFailed($"attack:{position}:{at}")).ToList();
+        var dry = Around(game, position, (int)game.Troops[troop.Type].Range)
+          .Where(at => Combat.CanDrench(game, turn.BotId, position, at) && !turn.HasFailed(Attempt.Attack(position, at))).ToList();
         if (dry.Count > 0 && Strike(turn, position, dry.MinBy(at => wanted.Min(want => MatchExtensions.Distance(at, want))), out step)) return true;
       }
       if (TryAct(turn, position, TileActionKind.Flood, out step)) return true;
@@ -551,7 +538,7 @@ public static partial class BotBrain {
       var duels = DuelsOf(turn, sights, from);
       var current = ScorePosition(turn, sights, from, definition) - RiskAt(turn, duels, from, from, false);
       foreach (var to in game.ReachableTiles(turn.BotId, from)) {
-        if (turn.HasFailed($"move:{from}:{to}")) continue;
+        if (turn.HasFailed(Attempt.Move(from, to))) continue;
         var gain = ScorePosition(turn, sights, to, definition) - RiskAt(turn, duels, from, to, !troop.Attacked) - current;
         if (gain > bestGain) (bestFrom, bestTo, bestGain) = (from, to, gain);
       }
@@ -564,7 +551,7 @@ public static partial class BotBrain {
     step = default;
     var game = turn.Game;
     var unaware = turn.Session.UnawareOf(from);
-    if (game.MoveTroop(turn.BotId, from, to) != GameActionResult.Ok) return turn.Fail($"move:{from}:{to}");
+    if (game.MoveTroop(turn.BotId, from, to) != GameActionResult.Ok) return turn.Fail(Attempt.Move(from, to));
     step = turn.Step((viewerId, update) =>
       turn.IsSeenBy(viewerId, from, to) && !(unaware.Contains(viewerId) && game.IsTroopHiddenFrom(viewerId, to))
         ? new TroopMovedPacket {
@@ -630,7 +617,7 @@ public static partial class BotBrain {
       if (game.Troops[city].IsValid()) continue;
       var isFrontline = HasVisibleEnemyNear(turn, city, 4);
       foreach (var type in _troopTypes) {
-        if (turn.HasFailed($"train:{city}:{type}") ||
+        if (turn.HasFailed(Attempt.Train(city, type)) ||
             Training.Check(game, turn.BotId, city, type) != GameActionResult.Ok)
           continue;
         var score = ScoreUnit(turn, type, isFrontline);
@@ -644,7 +631,7 @@ public static partial class BotBrain {
   private static bool Train(BotTurn turn, Vector2I city, TroopType type, out BotStepResult step) {
     step = default;
     var game = turn.Game;
-    if (game.TrainTroop(turn.BotId, city, type) != GameActionResult.Ok) return turn.Fail($"train:{city}:{type}");
+    if (game.TrainTroop(turn.BotId, city, type) != GameActionResult.Ok) return turn.Fail(Attempt.Train(city, type));
     step = turn.Step((viewerId, update) =>
       turn.IsSeenBy(viewerId, city) && (viewerId == 0 || !game.IsTroopHiddenFrom(viewerId, city))
         ? new TroopTrainedPacket {

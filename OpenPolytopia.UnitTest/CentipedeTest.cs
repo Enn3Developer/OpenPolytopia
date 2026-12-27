@@ -163,6 +163,33 @@ public class CentipedeTest {
     game.GetCentipedeSegments(P(4, 4)).ShouldBe([P(3, 4), P(2, 4)]);
   }
 
+  /// <summary>Whoever has it now may know all about ships: with a tail it doesn't fit on any.</summary>
+  [Theory]
+  [InlineData(TileOverlay.None)]
+  [InlineData(TileOverlay.Algae)]
+  public void TestATailDoesNotGoAboardForAnybody(TileOverlay overlay) {
+    var game = Feed(1);
+    var (head, port) = (P(2, 4), P(3, 4));
+    game.Troops.SpawnTroop(P(1, 5), 2, 0, TroopType.MindBender);
+    game.EndTurn(1);
+    game.Attack(2, P(1, 5), head).Result.ShouldBe(GameActionResult.Ok);
+    game.Grid.ModifyTile(port, (ref Tile t) => (t.Kind, t.Building, t.Owner) = (TileKind.Water, (int)WaterTileBuilding.Port, 2));
+    game.SetOverlay(port, overlay);
+    Teach(game, 2, TechIds.FISHING);
+    game.EndTurn(2);
+    game.EndTurn(1);
+    // On algae it can walk, port or not.
+    game.MoveTroop(2, head, port).ShouldBe(overlay == TileOverlay.Algae ? GameActionResult.Ok : GameActionResult.Unreachable);
+    var now = overlay == TileOverlay.Algae ? port : head;
+    (game.Troops[now].Type, game.GetCentipedeSegments(now).Count).ShouldBe((TroopType.Centipede, 1));
+
+    // Without it, it gets on like everybody else.
+    game.Troops.SpawnTroop(P(4, 6), 2, 0, TroopType.Centipede);
+    game.Grid.ModifyTile(P(5, 6), (ref Tile t) => (t.Kind, t.Building, t.Owner) = (TileKind.Water, (int)WaterTileBuilding.Port, 2));
+    game.MoveTroop(2, P(4, 6), P(5, 6)).ShouldBe(GameActionResult.Ok);
+    (game.Troops[P(5, 6)].Type, game.CarriedTypeAt(P(5, 6))).ShouldBe((TroopType.Raft, TroopType.Centipede));
+  }
+
   [Fact]
   public void TestBrokenCentipedesOfOlderMatchesArePutBackTogether() {
     var game = Feed(2);

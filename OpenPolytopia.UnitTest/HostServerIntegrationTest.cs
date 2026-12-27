@@ -182,7 +182,7 @@ public class HostServerIntegrationTest {
     // The server looks around once a second, and its time starts running when it notices.
     LobbyDeletedPacket? gone = null;
     for (var i = 0; gone == null && i < 10; i++) {
-      time.Advance(Server.GameServer.ABANDONED_LOBBY_TIMEOUT);
+      time.Advance(Server.LobbyManager.PATIENCE_LIVE);
       gone = await dario.TryReceiveAsync<LobbyDeletedPacket>(null, TimeSpan.FromSeconds(2));
     }
     gone.ShouldNotBeNull().LobbyId.ShouldBe(live);

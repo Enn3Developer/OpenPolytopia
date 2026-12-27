@@ -164,7 +164,7 @@ jobs:
           mkdir -p dist
           if [[ "${RID}" == linux-* ]]; then
             mkdir -p out/server/deploy
-            cp deploy/setup-openpolytopia.sh deploy/rollback-openpolytopia.sh deploy/README.md out/server/deploy/
+            cp deploy/*.sh deploy/README.md out/server/deploy/
             archive="dist/OpenPolytopia-Server-${VERSION}-${RID}.tar.gz"
             tar -czf "${archive}" -C out/server .
           else
