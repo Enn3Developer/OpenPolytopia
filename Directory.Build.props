@@ -6,6 +6,12 @@
     <!-- Godot exports the game as ExportRelease, and .NET only optimizes what is called Release: without this the rules and the bots of the game that
          people play take four times as long as they have to. -->
     <Optimize Condition="'$(Configuration)' == 'ExportRelease'">true</Optimize>
+    <!-- Members whose name says it all need no comment. Among two thousand complaints about them nobody would find the other warnings. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- Nobody reads what scrolls by in a workflow, so a warning has to stop it there. A hole that somebody finds in a package overnight is
+         no reason to stop everything else: there is a pull request with the next version on the way. -->
+    <TreatWarningsAsErrors Condition="'$(CI)' == 'true'">true</TreatWarningsAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
   </PropertyGroup>
 
   <!-- Everything but the game itself, where some of the names would mean two things. -->
@@ -13,11 +19,5 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
-    <!-- Members whose name says it all need no comment. Among two thousand complaints about them nobody would find the other warnings. -->
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <!-- Nobody reads what scrolls by in a workflow, so a warning has to stop it there. A hole that somebody finds in a package overnight is
-         no reason to stop everything else: there is a pull request with the next version on the way. -->
-    <TreatWarningsAsErrors Condition="'$(CI)' == 'true'">true</TreatWarningsAsErrors>
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
   </PropertyGroup>
 </Project>

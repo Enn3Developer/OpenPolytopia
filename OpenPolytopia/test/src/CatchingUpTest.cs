@@ -24,7 +24,7 @@ public class CatchingUpTest(Node testScene) : TestClass(testScene) {
   };
   private static TurnStartedPacket Starts(uint turn, uint player) => new() { GameId = MATCH, Turn = turn, PlayerId = player };
 
-  private MatchScreen Open(Node host) {
+  private static MatchScreen Open(Node host) {
     var game = GD.Load<PackedScene>(Scenes.MATCH).Instantiate<MatchScreen>();
     host.AddChild(game);
     game.Past.IsGoingOn.ShouldBeTrue("There is something to see");

@@ -22,9 +22,9 @@ internal sealed partial class ForecastTag : BoardSign {
   private readonly string _text = "";
   private readonly Color _color;
 
-  /// <summary>Where it belongs.</summary>
+  /// <summary>What it's about, and where on the board it hangs.</summary>
   public Vector2I Tile { get; init; }
-  public Vector3 Anchor { get; init; }
+  public Vector3 Place { get; init; }
 
   public ForecastTag() { }
   public ForecastTag(string text, Color color) => (_text, _color, MouseFilter, ZIndex, Visible) = (text, color, MouseFilterEnum.Ignore, 10, false);

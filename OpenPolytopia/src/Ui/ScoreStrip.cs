@@ -28,8 +28,7 @@ public sealed partial class ScoreStrip : Control {
 
   private static readonly Color _sheet = Color.FromHtml("#FEFCF5"), _squares = Color.FromHtml("#C9DCE4"), _tape = Color.FromHtml("#E9D9A8"), _pencil = Color.FromHtml("#8C8379");
 
-  /// <param name="IsMine">Whether it's about whoever is looking.</param>
-  /// <param name="IsFaint">Whether it's only there to show what the others were up to.</param>
+  /// <summary>How somebody has done from the first turn on. It stands out if it's whoever is looking, and is faint if it only shows what the others were up to.</summary>
   private sealed record Line(uint Player, Color Color, uint[] Scores, bool IsOut, bool IsMine, bool IsFaint, float Width, Vector2[] Points, Medallion Head);
 
   private readonly List<Line> _lines = [];
@@ -212,7 +211,7 @@ public sealed partial class ScoreStrip : Control {
   }
 
   /// <summary>A line as a hand draws it: it knows where it's going, and gets there more or less straight.</summary>
-  private void Scribble(IReadOnlyList<Vector2> points, Color color, float width, int hand) {
+  private void Scribble(List<Vector2> points, Color color, float width, int hand) {
     var path = new List<Vector2> { points[0] };
     for (var i = 0; i + 1 < points.Count; i++) {
       var (from, to) = (points[i], points[i + 1]);

@@ -16,7 +16,7 @@ public partial class RoomLight : Node3D {
   private const string LOOKS = "res://assets/stage/look_";
   private const string MOON = "moon";
   /// <summary>Seconds between one look at the clock and the next.</summary>
-  internal const double GLANCE = 20.0;
+  internal const double BETWEEN_GLANCES = 20.0;
   /// <summary>How long the light takes to change when somebody wants it to.</summary>
   private const float FADE = 1.1f, BREATH = 0.35f;
   /// <summary>How much of the night there has to be for somebody to light the candle.</summary>
@@ -89,7 +89,7 @@ public partial class RoomLight : Node3D {
     _sky = (ProceduralSkyMaterial)_environment.Sky.SkyMaterial;
     _veil = GetNode<MeshInstance3D>("Dusk");
     _veil.MaterialOverride = _veilPaint = (ShaderMaterial)_veil.MaterialOverride.Duplicate();
-    var glance = new Timer { WaitTime = GLANCE, Autostart = true };
+    var glance = new Timer { WaitTime = BETWEEN_GLANCES, Autostart = true };
     glance.Timeout += Glance;
     AddChild(glance);
     if (Settings.Instance is { } settings) settings.Changed += FollowSettings;

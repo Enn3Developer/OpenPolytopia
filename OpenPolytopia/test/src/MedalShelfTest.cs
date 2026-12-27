@@ -83,10 +83,10 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
 
   // The shelf -----------------------------------------------------------------------------------------------------------
 
-  private void WithShelf(Action<MedalShelf, Func<Medal, MedalShelf.Spot>> test) {
+  private void WithShelf(Action<MedalShelf, Func<Medal, MedalShelf.MedalSpot>> test) {
     var shelf = new MedalShelf { Size = new Vector2(840f, 234f) };
     TestScene.AddChild(shelf);
-    try { test(shelf, medal => shelf.GetChildren().OfType<MedalShelf.Spot>().Single(spot => spot.Medal == medal)); }
+    try { test(shelf, medal => shelf.GetChildren().OfType<MedalShelf.MedalSpot>().Single(spot => spot.Medal == medal)); }
     finally { shelf.QueueFree(); }
   }
 

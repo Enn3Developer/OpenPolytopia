@@ -158,7 +158,7 @@ internal sealed partial class BoardBadges : CanvasLayer {
 
   /// <summary>Writes the outcome of an attack over the pieces that take part in it.</summary>
   public void Forecast(Vector2I tile, Vector3 anchor, string text, Color color) {
-    var tag = new ForecastTag(text, color) { Tile = tile, Anchor = anchor };
+    var tag = new ForecastTag(text, color) { Tile = tile, Place = anchor };
     AddChild(tag);
     _forecasts.Add(tag);
     _dirty = true;
@@ -199,7 +199,7 @@ internal sealed partial class BoardBadges : CanvasLayer {
     }
     if (moved || _sliding) HangCities(hooks, (float)delta);
     if (!moved) return;
-    foreach (var tag in _forecasts) hooks.Hang(tag, tag.Anchor, 1f);
+    foreach (var tag in _forecasts) hooks.Hang(tag, tag.Place, 1f);
   }
 
   /// <summary>Decides how every sign should hang: first the cities that matter most, and the others where there is still room.</summary>
@@ -211,7 +211,7 @@ internal sealed partial class BoardBadges : CanvasLayer {
         for (var y = -1; y <= 2; y++) {
           for (var x = -1; x <= 2; x++) if (_pieces.TryGetValue(entry.Tile + new Vector2I(x, y), out var piece)) _room.Avoid(piece, hooks);
         }
-        foreach (var tag in _forecasts) if ((tag.Tile - entry.Tile).LengthSquared() <= NEAR * NEAR) _room.AvoidForecast(hooks.AreaOf(tag.Anchor, tag.Size));
+        foreach (var tag in _forecasts) if ((tag.Tile - entry.Tile).LengthSquared() <= NEAR * NEAR) _room.AvoidForecast(hooks.AreaOf(tag.Place, tag.Size));
       }
       entry.Goal = _room.Hang(entry.Goal, spot => hooks.AreaOf(entry.Anchor, entry.Sign.SizeWith(spot.Name) * hooks.Scale * spot.Size, spot.Lift * hooks.Tile, spot.Shift * hooks.Tile));
     }

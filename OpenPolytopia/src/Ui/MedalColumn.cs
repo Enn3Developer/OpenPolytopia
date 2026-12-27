@@ -200,7 +200,7 @@ public sealed partial class MedalColumn : TinyStage {
   }
 
   /// <summary>It's down: now one can read what it's for.</summary>
-  private void Arrive(Item item) {
+  private static void Arrive(Item item) {
     item.HasArrived = true;
     SoundManager.Instance?.PlayTinkle(0.8f);
     item.Card.Visible = true;

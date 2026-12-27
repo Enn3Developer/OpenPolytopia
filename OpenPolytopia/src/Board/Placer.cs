@@ -48,6 +48,7 @@ internal sealed class Placer(BoardRenderer board, ModelBatcher scenery, ModelBat
   /// <param name="material">Instead of the usual paint.</param>
   /// <param name="isGround">Whether it is the tile itself, and not something on it.</param>
   /// <param name="isSheet">Whether it only gets wider when it comes up, and not any thicker.</param>
+  /// <param name="roam">How far from its place its material can take it.</param>
   public void Lay(PieceModel model, Transform3D place, Color dye, bool shadow = true, Material? material = null, bool isGround = false, bool isSheet = false, float roam = ModelBatcher.SWAY) {
     if (_rise is { } rise) place = rise * place;
     if (TilePose is not { } pose) {

@@ -53,7 +53,7 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
   private static Label Head(string title, Color paint) => Ui.Text(title, "Heading", paint);
 
   /// <summary>Name, picture and numbers of an entry, and what is good to know but not needed.</summary>
-  private Control Front(RuleEntry entry, Color paint) {
+  private VBoxContainer Front(RuleEntry entry, Color paint) {
     var name = Ui.Text(entry.Name, "Title").Sized(entry.Name.Length > 18 ? 34 : 40);
     var picture = Ui.Picture(_plates.Big(entry), 0f, 120f).Tall();
     var story = Ui.Paragraph(entry.Story).Sized(19);
@@ -71,7 +71,7 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
     return page;
   }
 
-  private Control Back(RuleEntry entry, Color paint) {
+  private VBoxContainer Back(RuleEntry entry, Color paint) {
     var sections = entry.Sections.Where(section => !section.Aside).ToList();
     return Ui.Column(sections.Sum(section => section.Passages.Count(passage => passage is Fact)) >= MANY_FACTS ? NARROW_GAP : GAP, [.. sections.Select(section => Print(section, paint))]);
   }
@@ -210,14 +210,14 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
 
   // The first pages --------------------------------------------------------------------------------------------------------------
 
-  private Control Title() {
+  private VBoxContainer Title() {
     var name = Ui.Text("The Rulebook", "Display", align: HorizontalAlignment.Center).Sized(52);
     var words = Ui.Paragraph("Keep it open by your elbow. No shame in peeking.", align: HorizontalAlignment.Center).Sized(18);
     var hint = Ui.Row(8, Ui.Pill(Shortcuts.NameOf(Shortcut.Rulebook), UiTheme.Walnut), Ui.Text("or"), Ui.Pill("?", UiTheme.Walnut), Ui.Text("open the rulebook anywhere")).Centered();
     return Ui.Column(10, new Control { CustomMinimumSize = new Vector2(0f, 6f) }, Ui.Picture(PortraitStudio.Wordmark(), 0f, 70f), name, Ui.Picture(_plates.Cover(), 0f, 200f).Tall(), words, hint);
   }
 
-  private Control Contents() {
+  private VBoxContainer Contents() {
     var list = Ui.Column(8, Head("Contents", UiTheme.Brass));
     foreach (var chapter in Enum.GetValues<Chapter>()) {
       var words = Ui.Column(-4, Ui.Text(chapter.TitleOf(), "Heading", chapter.PaintOf()), Ui.Paragraph(chapter.PromiseOf(), "Caption")).Grow();
@@ -232,7 +232,7 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
   }
 
   /// <summary>The beginning of a chapter: everything in it, ready to be picked.</summary>
-  private Control Shelves(IReadOnlyList<Shelf> shelves, Chapter chapter, bool left, bool isFirst) {
+  private VBoxContainer Shelves(IReadOnlyList<Shelf> shelves, Chapter chapter, bool left, bool isFirst) {
     var page = Ui.Column(8);
     if (left && isFirst) page.AddChild(Ui.Row(12, Ui.Token(chapter.TokenOf(), 54f), Ui.Column(-6, Ui.Text(chapter.TitleOf(), "Title").Sized(38), Ui.Paragraph(chapter.PromiseOf(), "Caption")).Grow()));
     // The fewer they are, the larger.

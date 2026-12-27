@@ -29,7 +29,8 @@ public static class MySet {
   /// <summary>The paint of the pieces where there is no match that says something else.</summary>
   public static Color Color => Kit.Paint > 0 ? Palette.OfPaint(Kit.Paint) : Palette.OfSeat(1);
 
-  private static (Kit Kit, long ChangedAt) Set => _set ??= Load(_owner ?? OwnerOf(Profiles.All.FirstOrDefault())) ?? default;
+  private static Profile? Latest => Profiles.All is [var latest, ..] ? latest : null;
+  private static (Kit Kit, long ChangedAt) Set => _set ??= Load(_owner ?? OwnerOf(Latest)) ?? default;
 
   /// <summary>Paints the set again. It's saved right away, and the server hears about it.</summary>
   public static void Paint(Kit kit) {
@@ -61,11 +62,12 @@ public static class MySet {
 
   private static (Kit Kit, long ChangedAt)? Meet(string owner, (Kit Kit, long ChangedAt)? mine, Kit known, long changedAt) {
     _owner = owner;
-    var isOurs = mine is { } set && set.ChangedAt > changedAt;
-    _set = isOurs ? mine : (known, changedAt);
-    if (_set.Value.ChangedAt > 0) Keep(_set.Value.Kit, _set.Value.ChangedAt);
+    var ours = mine is { } set && set.ChangedAt > changedAt ? mine : null;
+    var now = ours ?? (known, changedAt);
+    _set = now;
+    if (now.ChangedAt > 0) Keep(now.Kit, now.ChangedAt);
     Changed?.Invoke();
-    return isOurs ? mine : null;
+    return ours;
   }
 
   /// <summary>Forgets who is there: the next one is asked for their name again.</summary>
@@ -99,7 +101,7 @@ public static class MySet {
   }
 
   private static void Keep(Kit kit, long changedAt) {
-    _owner ??= OwnerOf(Profiles.All.FirstOrDefault());
+    _owner ??= OwnerOf(Latest);
     _set = (kit, changedAt);
     var file = Open();
     file.SetValue(_owner, KIT, JsonSerializer.Serialize(kit, _json));

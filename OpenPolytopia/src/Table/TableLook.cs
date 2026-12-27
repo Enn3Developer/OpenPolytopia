@@ -57,12 +57,12 @@ internal readonly record struct TableLook(int Cloth, Weave Weave, Drink Drink, P
   public static readonly IReadOnlyList<Cloth> CLOTHS = [
     new("Sea Fog", Color.FromHtml("#436A68"), Color.FromHtml("#6B8E86")),
     new("Spilled Wine", Color.FromHtml("#74303B"), Color.FromHtml("#A25A62")),
-    new("Midnight", Color.FromHtml("#32456E"), Color.FromHtml("#5E77A6")),
-    new("Moss", Color.FromHtml("#566A3B"), Color.FromHtml("#84965C")),
+    new("Blueberry Mishap", Color.FromHtml("#32456E"), Color.FromHtml("#5E77A6")),
+    new("Forgotten Pesto", Color.FromHtml("#566A3B"), Color.FromHtml("#84965C")),
     new("Plum Jam", Color.FromHtml("#5A426F"), Color.FromHtml("#866C9F")),
-    new("Old Mustard", Color.FromHtml("#97722F"), Color.FromHtml("#C19D55")),
-    new("Flower Pot", Color.FromHtml("#94533A"), Color.FromHtml("#BD7E60")),
-    new("Ashes", Color.FromHtml("#53575D"), Color.FromHtml("#7D8289")),
+    new("Curry Night", Color.FromHtml("#97722F"), Color.FromHtml("#C19D55")),
+    new("Tipped Flower Pot", Color.FromHtml("#94533A"), Color.FromHtml("#BD7E60")),
+    new("Dust Bunnies", Color.FromHtml("#53575D"), Color.FromHtml("#7D8289")),
     new("Grandma's Linen", Color.FromHtml("#A99B80"), Color.FromHtml("#CFC4AB")),
   ];
 

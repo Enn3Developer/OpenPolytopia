@@ -25,7 +25,7 @@ internal sealed class Frost(BoardRenderer board) : BoardPart(board), ITileShow {
   private const float NEXT_CRACKLE = 0.17f;
 
   /// <summary>A tile that the frost is on its way to, or has just got to.</summary>
-  /// <param name="Start">When it gets there, on <see cref="Board.Clock"/>.</param>
+  /// <param name="Start">When it gets there, on <see cref="BoardRenderer.Clock"/>.</param>
   /// <param name="Biome">What kind of land it was until then.</param>
   /// <param name="Cover">What lay on it.</param>
   /// <param name="IsFrozen">Whether it has got there.</param>

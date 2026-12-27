@@ -67,14 +67,14 @@ internal sealed partial class Gazette : Dialog {
     Furnish(_sheet);
   }
 
-  private static Control Masthead() {
+  private static VBoxContainer Masthead() {
     var name = Ui.Text(PAPER_NAME, "Display", align: HorizontalAlignment.Center).Sized(50).Grow();
     var (issue, price) = (Ui.Text($"No. {ISSUE}", "Caption").Sized(14), Ui.Text(PRICE, "Caption", align: HorizontalAlignment.Right).Sized(14));
     foreach (var ear in (Label[])[issue, price]) ear.CustomMinimumSize = new Vector2(96f, 0f);
     return Ui.Column(-6, Ui.Row(0, issue, name, price), Ui.Text(DATE_LINE, "Caption", align: HorizontalAlignment.Center).Sized(14));
   }
 
-  private static Control Lead() {
+  private static HBoxContainer Lead() {
     var words = Ui.Column(4,
       Ui.Text("It's all yours now", "Title").Sized(30),
       Ui.Paragraph("For years everybody has played with somebody else's pieces. That's over: paint them, carve a crest for them, choose what they stand on and what they do when you win. Give your cities names that you can pronounce. Lay the table the way you like it, and put on your own music. The pieces have been asked for a comment, and did a somersault.").Sized(16)).Grow();

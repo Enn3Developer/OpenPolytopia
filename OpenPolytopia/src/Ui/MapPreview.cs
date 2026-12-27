@@ -16,8 +16,11 @@ public partial class MapPreview : BoardMap {
   public MapPreview() : this(300f) { }
   public MapPreview(float width) : base(width) => MouseFilter = MouseFilterEnum.Ignore;
 
+  /// <param name="type">What kind of land.</param>
+  /// <param name="size">How many tiles on each side.</param>
+  /// <param name="players">How many capitals.</param>
   /// <param name="seed">0 for a random map.</param>
-  public async void Draw(MapType type, uint size, int players, int seed) {
+  public async void Sketch(MapType type, uint size, int players, int seed) {
     var request = ++_request;
     Grid grid;
     try {

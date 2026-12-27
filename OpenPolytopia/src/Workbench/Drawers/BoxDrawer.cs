@@ -145,7 +145,7 @@ internal sealed class BoxDrawer(Func<MedalsPacket?> keys) : Drawer {
     return Ui.Column(10, Ui.Text(sheet.Name, "Title", align: HorizontalAlignment.Center), Paper(sheet.Words, 18), choices.Centered());
   }
 
-  private static Control Paper(string text, int size, string variation = "") {
+  private static Label Paper(string text, int size, string variation = "") {
     var words = Ui.Paragraph(text, variation, HorizontalAlignment.Center).Sized(size);
     words.CustomMinimumSize = new Vector2(LEAFLET_WIDTH, 0f);
     return words.Centered();

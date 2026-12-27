@@ -208,10 +208,10 @@ public sealed class ClientGameState : IMatch {
   public bool IsInside(Vector2I pos) => (uint)pos.X < WorldSize && (uint)pos.Y < WorldSize;
   private uint IndexOf(Vector2I pos) => Grid.GridPositionToIndex(pos);
 
-  public TileOverlay GetOverlay(Vector2I pos) => IsInside(pos) ? (TileOverlay)_overlays[IndexOf(pos)] : TileOverlay.None;
-  public TroopStatusFlags GetTroopStatus(Vector2I pos) => IsInside(pos) ? (TroopStatusFlags)_statuses[IndexOf(pos)] : TroopStatusFlags.None;
-  public TroopNote GetTroopNote(Vector2I pos) => IsInside(pos) ? _notes[IndexOf(pos)] : default;
-  public uint GetBuiltTurn(Vector2I pos) => IsInside(pos) ? _builtTurns[IndexOf(pos)] : 0;
+  public TileOverlay GetOverlay(Vector2I position) => IsInside(position) ? (TileOverlay)_overlays[IndexOf(position)] : TileOverlay.None;
+  public TroopStatusFlags GetTroopStatus(Vector2I position) => IsInside(position) ? (TroopStatusFlags)_statuses[IndexOf(position)] : TroopStatusFlags.None;
+  public TroopNote GetTroopNote(Vector2I position) => IsInside(position) ? _notes[IndexOf(position)] : default;
+  public uint GetBuiltTurn(Vector2I position) => IsInside(position) ? _builtTurns[IndexOf(position)] : 0;
   public bool IsCovered(Vector2I position) => GetTroopStatus(position).HasFlag(TroopStatusFlags.Covered);
 
   public bool HasFog => _fog.IsThere;

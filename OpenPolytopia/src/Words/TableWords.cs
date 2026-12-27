@@ -42,7 +42,8 @@ internal static class TableWords {
 
   /// <summary>Mode and timer, then only what is different from a normal match.</summary>
   public static string RulesOf(TableRules rules) {
-    var words = new List<string> { ModeName(rules.Mode), TimerName(rules.Timer).ToLowerInvariant() };
+    // There isn't much room in a list, and the house rules at the end are what people have to know.
+    var words = new List<string> { ModeName(rules.Mode), rules.Timer == TurnTimerMode.Daily ? "24 h" : TimerName(rules.Timer).ToLowerInvariant() };
     if (rules.Teams > 0) words.Add($"{TeamsName(rules.Teams).ToLowerInvariant()} teams");
     if (rules.Draft == TribeDraft.Unique) words.Add("no two tribes the same");
     else if (rules.Draft == TribeDraft.Mirror) words.Add("same tribe for everyone");

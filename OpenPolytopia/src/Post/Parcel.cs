@@ -61,7 +61,7 @@ internal sealed partial class Parcel : TableThing {
   /// Somebody leans over the table with it, and lets go a little too early: it falls on its far edge, then on all of it, and the tag
   /// takes its time.
   /// </summary>
-  public void Arrive() {
+  public void Deliver() {
     foreach (var track in (Track[])[_track, _tag]) track.Stop();
     var (near, edge) = (Near, new Vector3(0f, 0f, -Body.Size.Z * 0.5f));
     Transform3D Leaning(float degrees) => Turned(Transform3D.Identity, edge, Vector3.Right, Mathf.DegToRad(degrees));

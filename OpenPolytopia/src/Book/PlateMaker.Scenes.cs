@@ -58,7 +58,7 @@ internal sealed partial class PlateMaker {
   }
 
   /// <summary>A centipede after a good meal.</summary>
-  private Diorama Crawl(Diorama ground) {
+  private static Diorama Crawl(Diorama ground) {
     ground.Unit(TroopType.Centipede, 1, 1, 90f, dx: 0.55f).Unit(TroopType.Segment, 1, 1, 90f, dx: -0.28f).Unit(TroopType.Segment, 0, 1, 90f, dx: -0.02f);
     foreach (var (x, size) in ((float, float)[])[(1.13f, 0.88f), (0.98f, 0.88f), (0.40f, 0.88f), (0.24f, 0.88f)]) ground.Put("units/link", 0, 1, x, yaw: 90f, size: size);
     return ground.Put("units/tail", 0, 1, -0.19f, yaw: 90f, size: 0.88f);
@@ -168,7 +168,7 @@ internal sealed partial class PlateMaker {
     _ => '.',
   };
 
-  private void Set(Diorama scene, string gift, int x, int y, TribeType home) {
+  private static void Set(Diorama scene, string gift, int x, int y, TribeType home) {
     var name = gift.Split('/')[1];
     if (gift.StartsWith("unit/", StringComparison.Ordinal)) {
       var type = Enum.Parse<TroopType>(name);

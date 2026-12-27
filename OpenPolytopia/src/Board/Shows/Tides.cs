@@ -25,7 +25,7 @@ internal sealed class Tides(BoardRenderer board) : BoardPart(board), ITileShow {
   private const float SHOAL = LAND_TOP_Y - WATER_TOP_Y;
 
   /// <summary>A tile on its way down, or up again.</summary>
-  /// <param name="Start">Since when, on <see cref="Board.Clock"/>.</param>
+  /// <param name="Start">Since when, on <see cref="BoardRenderer.Clock"/>.</param>
   /// <param name="IsSinking">Which way it goes.</param>
   /// <param name="HasSplashed">Whether it has gone through the surface.</param>
   private readonly record struct Dive(double Start, bool IsSinking, bool HasSplashed = false);

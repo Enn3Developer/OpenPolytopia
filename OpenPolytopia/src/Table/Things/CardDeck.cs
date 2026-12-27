@@ -18,7 +18,7 @@ internal sealed partial class CardDeck : TableThing {
   private int _paint;
 
   /// <summary>A card has been turned, and can be read. It comes with the color of its picture.</summary>
-  public event Action<Color>? Turned;
+  public event Action<Color>? CardRead;
 
   public CardDeck() { }
 
@@ -52,7 +52,7 @@ internal sealed partial class CardDeck : TableThing {
     At(0f);
     _card.Visible = true;
     SoundManager.Instance?.PlayCard();
-    _track.Then(0.30f, t => At(0.5f * t)).Then(() => Turned?.Invoke(_paints[_paint])).Then(0.30f, t => At(0.5f + (0.5f * t)));
+    _track.Then(0.30f, t => At(0.5f * t)).Then(() => CardRead?.Invoke(_paints[_paint])).Then(0.30f, t => At(0.5f + (0.5f * t)));
     _track.Then(() => {
       Paint(_last, _paints[_paint]);
       _card.Visible = false;

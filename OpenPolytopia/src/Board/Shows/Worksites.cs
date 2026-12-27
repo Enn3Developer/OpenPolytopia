@@ -14,7 +14,7 @@ using static BoardSpace;
 /// </summary>
 internal sealed class Worksites(BoardRenderer board) : BoardPart(board), ITileShow {
   /// <summary>A tile that somebody is working on.</summary>
-  /// <param name="Start">Since when, on <see cref="Board.Clock"/>.</param>
+  /// <param name="Start">Since when, on <see cref="BoardRenderer.Clock"/>.</param>
   /// <param name="Job">What there is to do.</param>
   /// <param name="Before">How large it was until now.</param>
   /// <param name="Beats">How much of what can be heard and flies around has already happened.</param>

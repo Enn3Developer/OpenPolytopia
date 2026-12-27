@@ -459,5 +459,9 @@ dotnet_diagnostic.CA1716.severity = none
 dotnet_code_quality.CA1711.allowed_suffixes = Flags|Collection
 
 # What a test needs is written where the test needs it, and an array more or less doesn't matter there.
-[{OpenPolytopia.UnitTest,OpenPolytopia.PacketGenerator.Tests}/**.cs]
+[{OpenPolytopia/test,OpenPolytopia.UnitTest,OpenPolytopia.PacketGenerator.Tests}/**.cs]
 dotnet_diagnostic.CA1861.severity = none
+
+# Nodes belong to the tree that they hang in, and go away with it: whoever remembers one doesn't own it.
+[OpenPolytopia/**.cs]
+dotnet_diagnostic.CA1001.severity = none

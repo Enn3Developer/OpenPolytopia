@@ -1722,7 +1722,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
 
       foreach (var (lvl, expectedA, expectedB) in new[] {
         (3, "City Wall", "Resources"),
-        (4, "Border Growth", "Population"),
+        (4, "Border Growth", "New People"),
         (5, "Super Unit", "Park"),
       }) {
         hud.ShowCityRewardModal(cityPos, "Thalia", level: lvl);

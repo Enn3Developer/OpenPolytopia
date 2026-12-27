@@ -78,7 +78,7 @@ public partial class MenuBackdrop : Node3D {
       _parcel.Landed += strength => _board?.Things.Shake(_parcelPlace, strength);
     }
     _parcel.Address(version);
-    if (isNew && lands) _parcel.Arrive();
+    if (isNew && lands) _parcel.Deliver();
   }
 
   /// <summary>Somebody has touched it.</summary>

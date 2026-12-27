@@ -66,7 +66,7 @@ internal sealed partial class RulesSheet : PanelContainer {
     var map = ((MapType)table.MapType, table.WorldSize, table.MaxPlayers, table.MapSeed);
     if (map != _mapOnShow) {
       _mapOnShow = map;
-      _map.Draw(_mapOnShow.Type, _mapOnShow.Size, (int)_mapOnShow.Players, _mapOnShow.Seed);
+      _map.Sketch(_mapOnShow.Type, _mapOnShow.Size, (int)_mapOnShow.Players, _mapOnShow.Seed);
     }
     var decides = _mine.Decides(table) && !table.Starting;
     (_choices.Visible, _facts.Visible) = (decides, !decides);

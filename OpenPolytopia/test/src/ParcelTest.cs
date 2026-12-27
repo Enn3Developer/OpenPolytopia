@@ -185,7 +185,7 @@ public class ParcelTest(Node testScene) : TestClass(testScene) {
       parcel.Landed += hits.Add;
       parcel.Address("0.5.0-rc.12");
       parcel.IsMoving.ShouldBeFalse("It has been there for a while");
-      parcel.Arrive();
+      parcel.Deliver();
       var whole = parcel.GetChildren().OfType<Node3D>().First();
       (whole.Position.Length() > 5f).ShouldBeTrue("It comes from far away");
       var lowest = float.MaxValue;

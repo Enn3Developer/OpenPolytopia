@@ -30,11 +30,11 @@ public partial class DayCalendar : TinyStage {
   private static readonly Quaternion _upsideDown = new(Vector3.Back, Mathf.Pi);
 
   /// <summary>Where a cube stands, and what it shows.</summary>
-  private readonly record struct Spot(float Side, Quaternion Turn);
+  private readonly record struct Stand(float Side, Quaternion Turn);
 
   private readonly Basis _aside = new(Vector3.Up, Mathf.DegToRad(45f - ASIDE));
   private readonly Node3D?[] _cubes = new Node3D?[2];
-  private readonly Spot[] _from = new Spot[2], _to = new Spot[2];
+  private readonly Stand[] _from = new Stand[2], _to = new Stand[2];
   private Node3D? _stand;
   private float _time = float.MaxValue;
   private readonly bool[] _landed = [true, true];
@@ -67,13 +67,13 @@ public partial class DayCalendar : TinyStage {
   }
 
   /// <summary>Only one of the cubes has a 3, a 4 and a 5: when the day ends with one of those, that one goes to the right.</summary>
-  private static Spot Place(int day, int cube) {
+  private static Stand Place(int day, int cube) {
     var (tens, units) = (day / 10, day % 10);
     var swapped = units is >= 3 and <= 5;
     var right = (cube == 1) != swapped;
     var digit = right ? units : tens;
     var turn = digit == 9 ? _upsideDown * _turns[_digits[cube].IndexOf('6')] : _turns[_digits[cube].IndexOf((char)('0' + digit))];
-    return new Spot(right ? APART : -APART, turn);
+    return new Stand(right ? APART : -APART, turn);
   }
 
   /// <summary>A picture of it on a certain day.</summary>

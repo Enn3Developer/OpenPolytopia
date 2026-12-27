@@ -11,82 +11,89 @@ public static class TableNames {
   // cspell:words Rulebook Overcaffeinated Meeples Kickoo Hoodrick Hoodrick's Luxidoors Vengir Cymanti Yadakk Zebasi Quetzali's Elyrion Aquarion Oumaji Bardur's
   /// <summary>The ones that somebody had to think of.</summary>
   private static readonly string[] _titles = [
-    // Wood
-    "We the Meeple", "Village Meeple", "Power to the Meeple", "Meeple Are Strange", "All the Lonely Meeple", "Meeple's Republic",
-    "Other Meeple's Problems", "Let My Meeple Go", "Shiny Happy Meeple", "The Secret Life of Meeples", "No Country for Old Meeples",
-    "The Good, the Bad and the Meeple", "We Come in Pieces", "Rest in Pieces", "Missing One Piece", "Splinters and Glory",
-    "Knock on Wood", "Dead Wood Society", "Chairman of the Board", "Board to Death", "Back to the Drawing Board",
-    "Contains Small Parts", "Batteries Not Included", "Some Assembly Required", "The Cat Is on the Board",
-    "Somebody Bumped the Table", "The Table Flips at Dawn", "Who Spilled the Ocean", "Snacks Before Strategy",
-    "Nobody Read the Rulebook", "The Rulebook Is on Fire", "House Rules Apply", "Lord of the Dice", "The Dice Must Flow",
-    "The Dice Are Innocent", "Roll for Regret", "Whose Turn Is It Anyway", "Just One More Turn", "Around the Board in Eighty Turns",
-    "Once Upon a Tile", "Tile Be Back", "The Fellowship of the Tile", "Knights of the Square Table",
-    // Tribes
-    "Bardur's Gate", "Polaris Express", "Oumaji Goodness", "Kickoo and the Gang", "Hoodrick's Eleven",
-    "Vengir Danger", "The Cymanti Code", "Yadakk Attack", "Ai-Mo Money, Ai-Mo Problems", "Zebasi Come, Zebasi Go",
-    "Imperius Business", "Quetzali's Angels", "Elyrion in Wonderland", "It's Not a Bug, It's Cymanti",
-    "Twenty Leagues under Aquarion", "Xin-Xi, Not Sorry", "Knocking on Luxidoor", "The Luxidoors of Perception",
-    // Units
-    "Raft Punk", "Archer Enemies", "Trial and Arrow", "Defender Bender", "Cloak and Stagger", "Crouching Rider, Hidden Cloak",
-    "Trust Me, I'm a Cloak", "The Rider Who Cried Fog", "Who Let the Riders Out", "Twelve Angry Riders", "Rider on the Storm",
-    "Centipede Shoe Sale", "The Centipede Always Rings Twice", "How to Train Your Centipede", "One Small Step for a Giant",
-    "Honey, I Shrunk the Giant", "My Giant, Your Problem", "Let Sleeping Giants Lie", "Do Not Feed the Giant",
-    "Dude, Where's My Giant", "Planes, Trains and Catapults", "Catapult First, Ask Later", "Rebel Without a Catapult",
-    "Interview with a Mind Bender", "Mind Bender's Day Off", "The Old Man and the Crab", "Release the Crab",
-    "Here Be Dragons, Probably", "Dragon My Feet", "Gone with the Raft", "Grand Theft Raft", "Bring Your Own Boat",
-    "Whale, Whale, Whale", "Swords and Sandwiches", "Hold My Shield", "Axe Me Later",
-    // Land and buildings
-    "Siege the Day", "A Raid of Sunshine", "Raid Between the Lines", "Raiders of the Lost Ruins", "All Roads Lead to Ruins",
-    "Ruined Again", "A Series of Unfortunate Raids", "Eat, Sleep, Raid, Repeat", "Capital Gains", "Not the Capital Again",
-    "How to Lose a City in Ten Turns", "Monumental Mistakes", "Forge Ahead", "Windmills of Your Mind", "The Sawmill Is Haunted",
-    "The Ice Bank Robbery", "One Flew over the Lighthouse", "The Fog Awakens", "Fog, Sweet Fog", "The Fog Ate My Homework",
-    "Objects in Fog Are Closer", "Bridge over Troubled Fog", "Ice Ice Maybe", "Shore Thing", "Barking Up the Tech Tree",
-    "Tech Tree Huggers", "Research and Destroy", "The Fruit Is a Lie", "Much Ado About Fruit", "Fruit Salad Diplomacy",
-    "A Fistful of Coins", "For a Few Coins More", "Coins Don't Grow on Trees", "Spore Losers", "Not Mushroom Left",
-    "There's a Fungus Among Us", "The Floor Is Algae",
-    // Friends and enemies
-    "Trick or Treaty", "War and Peace Treaties", "It Was Only a Peace Treaty", "Peace Was Never an Option",
-    "An Embassy Is Not a Hug", "Sir, This Is an Embassy", "The Embassy of Errors", "Love Thy Neighbor's Land",
-    "Good Fences, Bad Neighbors", "Friendship Ends Here", "This Means War, Probably", "The Importance of Being First",
-    "The Art of Not Losing", "Keep Calm and Blame the Dice", "Undo Is for Cowards", "Definitely Not a Trap",
-    "Works on My Board", "Bug Report", "The Bot Started It", "Bots Have Feelings Too", "Lag Is Not a Strategy", "Loading Excuses",
+    "A Fistful of Coins", "A Knight to Remember", "A Raid of Sunshine", "A Series of Unfortunate Raids", "A Tale of Two Villages",
+    "Ai-Mo Inner Peace, Outer War", "Ai-Mo Money, Ai-Mo Problems", "All Roads Lead to Ruins", "All the Lonely Meeple",
+    "All's Fair in Dice and War", "Allies Until Turn Five", "An Embassy Is Not a Hug", "Any Port in a Siege",
+    "Aquarion Forgot Their Towels", "Archer Enemies", "Around the Board in Eighty Turns", "Axe Me Later", "Bardur Sweater Weather",
+    "Bardur's Gate", "Barking Up the Tech Tree", "Battle Sled Parking Only", "Beauty and the Battle Sled", "Behind Closed Luxidoors",
+    "Board to Death", "Bridge over Troubled Fog", "Bring a Sword to a Dice Fight", "Build It and They Will Raid", "Capital Gains",
+    "Careful, the Glue Is Wet", "Catapult First, Ask Later", "Centipede Shoe Sale", "Centipede Traffic Jam", "Chairman of the Board",
+    "Check the Carpet for Archers", "Cloak and Stagger", "Closed for Rebuilding", "Contains Small Parts", "Crab Walk to Victory",
+    "Crouching Rider, Hidden Cloak", "Crumbs on the Border", "Dead Wood Society", "Definitely Not a Trap", "Do Not Feed the Giant",
+    "Dragon My Feet", "Dude, Where's My Giant", "Elyrion Animal Shelter", "Elyrion in Wonderland", "Express Delivery by Catapult",
+    "For a Few Coins More", "Four Weddings and a Siege", "Fresh Paint, Do Not Touch", "Friendship Ends Here", "Fruit Salad Diplomacy",
+    "Goldilocks and the Three Giants", "Gone with the Windmill", "Good Fences, Bad Neighbors", "Grand Theft Raft",
+    "Here Be Dragons, Probably", "Honey, I Shrunk the Giant", "Hoodrick's Eleven", "How to Lose a City in Ten Turns",
+    "How to Train Your Centipede", "I Meant to Do That", "I Swear That's Legal", "Ice Ice Maybe", "Imperius Strikes Back",
+    "Interview with a Mind Bender", "It Was Only a Peace Treaty", "It's Not a Bug, It's Cymanti", "Jack and the Tech Tree",
+    "Journey to the Center Tile", "Kickoo All-Inclusive Raid", "Kickoo and the Gang", "Knight Shift at the Castle",
+    "Knights of the Square Table", "Knock Before Raiding", "Let My Meeple Go", "Little Red Riding Hoodrick", "Lord of the Dice",
+    "Love in the Time of Fog", "Market Forces, Literally", "Meeple's Republic", "Mind Bender Made Me Do It", "Missing One Piece",
+    "Monumental Mistakes", "Much Ado About Fruit", "My Army Is Just Sightseeing", "My Kingdom for a Road", "Never Tickle a Wooden Dragon",
+    "No Country for Old Meeples", "No Elbows on the Kingdom", "Nobody Read the Rulebook", "Not Mushroom Left",
+    "Objects in Fog Are Closer", "Once Upon a Tile", "One Flew over the Lighthouse", "One Small Step for a Giant",
+    "Other Meeple's Problems", "Oumaji Rush Hour", "Out of Arrows, Send Help", "Painted by an Amateur", "Pass the Salt and the Dice",
+    "Paws Off the Capital", "Peace Treaty, Terms Apply", "Planes, Trains and Catapults", "Please Do Not Eat the Pieces",
+    "Polar Bear Necessities", "Polaris Express", "Polite Invasion in Progress", "Power to the Meeple", "Quetzali's Angels", "Raft Punk",
+    "Raiders of the Lost Ruins", "Rebel Without a Catapult", "Release the Crab", "Research and Destroy", "Rest in Pieces",
+    "Rider on the Storm", "Roll for Regret", "Rome Wasn't Built in One Turn", "Rule Four Is Missing", "Sawmill and Order",
+    "Shake Well Before Rolling", "Sharks in the Living Room", "Shiny Happy Meeple", "Shore Thing", "Siege the Day", "Slightly Used Ruins",
+    "Slippery When Polaris", "Snacks Before Strategy", "Somebody Bumped the Table", "Sorry About Your Village", "Splinters and Glory",
+    "Spore Losers", "Spy With My Little Eye", "Strike While the Forge Is Hot", "Swords and Sandwiches", "Tea Ring on the Map",
+    "Temple of Mild Doom", "The Art of Not Losing", "The Bot Started It", "The Cat Is on the Board", "The Centipede Always Rings Twice",
+    "The Cymanti Code", "The Dice Are Innocent", "The Dice Must Flow", "The Early Bird Gets the Ruin", "The Embassy of Errors",
+    "The Emperor's New Cloak", "The Fellowship of the Tile", "The Floor Is Algae", "The Fog Ate My Homework", "The Fog Awakens",
+    "The Good, the Bad and the Meeple", "The Ice Bank Robbery", "The Importance of Being First", "The Luxidoors of Perception",
+    "The Needle Skipped My Turn", "The Old Man and the Crab", "The Rider Who Cried Fog", "The Road Nobody Built",
+    "The Sawmill Is Haunted", "The Secret Life of Meeples", "The Silence of the Clams", "The Table Flips at Dawn",
+    "The Table Is Slightly Tilted", "Tile Be Back", "Tilting at Windmills", "Trespassers Will Be Sieged", "Trial and Arrow",
+    "Trick or Treaty", "Twelve Angry Riders", "Twenty Leagues under Aquarion", "Undo Is for Cowards", "Vengir Needs More Spikes",
+    "Victory by Pure Accident", "War and Peace Treaties", "We Come in Pieces", "We Need a Bigger Raft", "We the Meeple",
+    "Welcome to My Former City", "Whale, Whale, Whale", "Who Spilled the Ocean", "Whose Turn Is It Anyway", "Works on My Board",
+    "Xin-Xi High Altitude Drama", "Xin-Xi, Not Sorry", "Yadakk Toll Road Ahead", "Zebasi Farm to Table",
   ];
 
   /// <summary>The Vegetarian Dragon.</summary>
   private static readonly string[] _moods = [
-    "Barefoot", "Crimson", "Cross-Eyed", "Dancing", "Diplomatic", "Fearless", "Forbidden", "Golden", "Grumpy", "Homesick", "Howling",
-    "Invisible", "Left-Handed", "Legendary", "Melodramatic", "Misunderstood", "Moonlit", "Nearsighted", "Offended",
-    "Overcaffeinated", "Overconfident", "Philosophical", "Reluctant", "Retired", "Runaway", "Seasick", "Sleepwalking", "Sneezing",
-    "Snoring", "Suspicious", "Thirsty", "Thundering", "Ticklish", "Time-Traveling", "Tipsy", "Undefeated", "Underpaid", "Unemployed",
-    "Unimpressed", "Vegetarian", "Well-Dressed", "Wooden",
+    "Apologetic", "Clumsy", "Competitive", "Confused", "Cross-Eyed", "Diplomatic", "Distracted", "Forgetful", "Frostbitten", "Grumpy",
+    "Homesick", "Impatient", "Invisible", "Left-Handed", "Melodramatic", "Misunderstood", "Nearsighted", "Offended", "Overcaffeinated",
+    "Overconfident", "Painted", "Philosophical", "Polite", "Punctual", "Reluctant", "Retired", "Runaway", "Sarcastic", "Seasick", "Shy",
+    "Sleepwalking", "Sneezing", "Snoring", "Stubborn", "Sunburned", "Suspicious", "Thirsty", "Thundering", "Ticklish", "Time-Traveling",
+    "Tipsy", "Undefeated", "Underpaid", "Unemployed", "Unimpressed", "Uninvited", "Unlucky", "Vegetarian", "Well-Dressed", "Whispering",
+    "Wobbly", "Wooden",
   ];
   private static readonly string[] _regulars = [
-    "Ambassador", "Archer", "Bear", "Blacksmith", "Catapult", "Centipede", "Crab", "Dragon", "Duck", "Elephant", "Emperor", "Explorer",
-    "Farmer", "Fox", "Giant", "Goose", "Hexapod", "Knight", "Lumberjack", "Meeple", "Mind Bender", "Mushroom", "Owl", "Pirate",
-    "Rabbit", "Rider", "Shaman", "Swordsman", "Turtle", "Walrus", "Whale",
+    "Ambassador", "Archer", "Beetle", "Blacksmith", "Captain", "Cat", "Catapult", "Centipede", "Crab", "Dragon", "Duck", "Elephant",
+    "Emperor", "Explorer", "Farmer", "Fox", "Frog", "Giant", "Goat", "Goose", "Hedgehog", "Knight", "Lumberjack", "Meeple", "Merchant",
+    "Mermaid", "Mind Bender", "Mushroom", "Otter", "Owl", "Penguin", "Pirate", "Polar Bear", "Rabbit", "Rider", "Seagull", "Shaman",
+    "Shark", "Spy", "Swordsman", "Turtle", "Viking", "Walrus", "Whale",
   ];
 
   /// <summary>The League of Sore Winners.</summary>
   private static readonly string[] _places = [
-    "Academy", "Bridge", "Brotherhood", "Council", "Embassy", "Festival", "Fortress", "Harbor", "House", "Island", "Kingdom", "League",
-    "Library", "Lighthouse", "Museum", "Order", "Swamp", "Tavern", "Temple", "Valley",
+    "Academy", "Archive", "Bridge", "Brotherhood", "Castle", "Club", "Council", "Embassy", "Festival", "Fortress", "Guild", "Harbor",
+    "Island", "Kingdom", "League", "Library", "Lighthouse", "Market", "Museum", "Order", "Palace", "Society", "Swamp", "Tavern", "Temple",
+    "Tower", "Valley", "Village", "Workshop",
   ];
   private static readonly string[] _reasons = [
-    "Angry Geese", "Bad Decisions", "Borrowed Giants", "Broken Treaties", "Burnt Bridges", "Cold Coffee", "Eternal Fog",
-    "Excellent Hats", "Last Resorts", "Loaded Dice", "Lost Meeples", "Lucky Guesses", "Missing Pieces", "Overdue Taxes",
-    "Questionable Loot", "Second Thoughts", "Secret Handshakes", "Sore Winners", "Stolen Fruit", "Terrible Ideas",
-    "Thunder and Cheese", "Unfinished Business", "Unread Rules", "Wet Socks", "Wobbly Chairs",
+    "Angry Geese", "Awkward Silence", "Bad Decisions", "Borrowed Giants", "Broken Treaties", "Burnt Bridges", "Cat Hair", "Cold Coffee",
+    "Crooked Roads", "Eternal Fog", "Excellent Hats", "Fake Maps", "Last Resorts", "Leaky Rafts", "Loaded Dice", "Lost Meeples",
+    "Lucky Guesses", "Mild Panic", "Missing Pieces", "Overdue Taxes", "Polite Betrayal", "Poor Excuses", "Rogue Catapults",
+    "Second Thoughts", "Secret Handshakes", "Sore Winners", "Stale Crackers", "Stolen Fruit", "Suspicious Soup", "Terrible Ideas",
+    "Thunder and Cheese", "Tiny Splinters", "Unfinished Business", "Unread Rules", "Wet Socks", "Wobbly Chairs", "Wrong Turns",
   ];
 
   /// <summary>Three Knights and One Umbrella.</summary>
   private static readonly string[] _numbers = ["Two", "Three", "Four", "Five", "Six", "Seven"];
   private static readonly string[] _crowds = [
-    "Archers", "Bears", "Catapults", "Dragons", "Emperors", "Explorers", "Giants", "Knights", "Meeples", "Pirates", "Riders", "Shamans",
-    "Swordsmen",
+    "Archers", "Catapults", "Centipedes", "Crabs", "Dragons", "Emperors", "Explorers", "Giants", "Knights", "Meeples", "Mermaids",
+    "Mind Benders", "Pirates", "Polar Bears", "Riders", "Shamans", "Spies", "Swordsmen", "Vikings",
   ];
   private static readonly string[] _luggage = [
-    "a Bad Idea", "a Canoe", "a Goose", "a Kazoo", "a Leaky Raft", "a Piano", "a Sofa", "a Very Small Axe", "Half a Map", "No Plan",
-    "No Regrets", "No Shoes", "No Witnesses", "One Arrow", "One Chair", "One Sandwich", "One Umbrella", "the Last Cookie",
+    "a Bad Idea", "a Borrowed Crown", "a Bucket of Fish", "a Canoe", "a Fancy Teapot", "a Goose", "a Gramophone", "a Kazoo",
+    "a Leaky Raft", "a Loud Trumpet", "a Piano", "a Picnic Basket", "a Sleeping Cat", "a Sofa", "a Tiny Boat", "a Torn Rulebook",
+    "a Very Small Axe", "a Wooden Spoon", "Half a Map", "No Plan", "No Regrets", "No Shoes", "No Witnesses", "One Arrow", "One Chair",
+    "One Sandwich", "One Umbrella", "the Last Cookie",
   ];
 
   /// <summary>A name that nobody else has right now.</summary>

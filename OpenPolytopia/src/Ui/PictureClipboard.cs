@@ -9,12 +9,14 @@ using System.Threading;
 using System.Threading.Tasks;
 using Godot;
 
-// cspell:ignore LPUTF libobjc objc xclip
+// cspell:ignore LPUTF libobjc objc xclip SYSLIB
 /// <summary>
 /// Puts a picture where every other program can paste it from. The engine only knows how to do that with words, so this asks the
 /// computer itself, and every kind of computer in its own way.
 /// </summary>
 internal static class PictureClipboard {
+  // What the compiler would like to have instead needs unsafe code in the whole game, and that for a picture that somebody copies once a week.
+#pragma warning disable SYSLIB1054, CA2101
   /// <summary>Whether the picture can be pasted now. Where nobody knows how to do it, nothing has changed.</summary>
   public static bool TryCopy(Image picture) {
     ArgumentNullException.ThrowIfNull(picture);

@@ -93,7 +93,7 @@ public partial class TableTop : Node3D {
   private void WaitForMidnight() {
     var now = TableClock.Now;
     var left = (now.Date.AddDays(1) - now).TotalSeconds;
-    if (now is not { Month: 12, Day: 31 } || left > RoomLight.GLANCE * 2.0 || _midnight != null) return;
+    if (now is not { Month: 12, Day: 31 } || left > RoomLight.BETWEEN_GLANCES * 2.0 || _midnight != null) return;
     AddChild(_midnight = new Timer { OneShot = true, Autostart = true, WaitTime = Math.Max(0.1, left) });
     _midnight.Timeout += Toast;
   }
@@ -210,7 +210,7 @@ public partial class TableTop : Node3D {
     var (one, other) = (Put(new Die(_models) { Name = "die" }, NearRight(0.52f, 1.05f)), Put(new Die(_models) { Name = "die" }, NearRight(0.60f, 1.62f)));
     (one.Twin, other.Twin) = (other, one);
     _cards = Put(new CardDeck(_models) { Name = "cards" }, NearRight(0.86f, 1.75f), -14f);
-    _cards.Turned += Say;
+    _cards.CardRead += Say;
     _notebook = Put(new Notebook(_models) { Name = "notebook", Asked = AskForNotebook }, NearLeft(0.20f, 1.95f), 16f);
     Put(new Pencil(_models) { Name = "pencil" }, NearLeft(0.20f, 1.02f) + new Vector3(-0.7f, 0f, 0f), 80f);
     Put(MeeplesFor(occasion), NearLeft(0.70f, 1.15f), 0f);
@@ -227,7 +227,7 @@ public partial class TableTop : Node3D {
   private const float ASIDE = 1.55f;
   /// <summary>How high everything leaps when somebody pulls the cloth away.</summary>
   private const float TRICK = 0.07f;
-  private Vector3 TopCorner => new(_edge - ASIDE, CLOTH, _edge - ASIDE);
+  private static Vector3 TopCorner => new(_edge - ASIDE, CLOTH, _edge - ASIDE);
   private Vector3 LeftCorner => new(_edge - ASIDE, CLOTH, Far + ASIDE);
   private Vector3 RightCorner => new(Far + ASIDE, CLOTH, _edge - ASIDE);
 

@@ -25,7 +25,7 @@ internal sealed class Discovery(BoardRenderer board) : BoardPart(board), ITileSh
   private const float HALF_TILE = 0.18f;
 
   /// <summary>A tile that is being turned over.</summary>
-  /// <param name="Start">When it leaves its place, on <see cref="Board.Clock"/>.</param>
+  /// <param name="Start">When it leaves its place, on <see cref="BoardRenderer.Clock"/>.</param>
   /// <param name="Axis">What it turns around.</param>
   /// <param name="IsDown">Whether it is back in its place, with the land up.</param>
   private readonly record struct TurningTile(double Start, Vector3 Axis, bool IsDown = false);

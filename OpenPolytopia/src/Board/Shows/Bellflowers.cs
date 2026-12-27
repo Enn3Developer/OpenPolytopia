@@ -16,7 +16,7 @@ internal sealed class Bellflowers(BoardRenderer board) : BoardPart(board), ITile
   private const float NEXT_BELL = 0.11f, BLOOM = 0.46f, SWINGING = 1.3f;
 
   /// <summary>Flowers that are only just coming out, or that somebody has just run a finger over.</summary>
-  /// <param name="Start">Since when, on <see cref="Board.Clock"/>.</param>
+  /// <param name="Start">Since when, on <see cref="BoardRenderer.Clock"/>.</param>
   /// <param name="IsNew">Whether they are only just coming.</param>
   /// <param name="IsHeard">Whether they are the ones that can be heard: a whole meadow of them would be too much.</param>
   /// <param name="Notes">How many of them have rung.</param>
