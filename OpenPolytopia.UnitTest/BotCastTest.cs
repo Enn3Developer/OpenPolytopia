@@ -68,8 +68,8 @@ public class BotCastTest {
         game[BOT]!.MetPlayers.Add(CLARA);
         game.PerformDiplomacyAction(CLARA, BOT, DiplomacyAction.OfferPeace).ShouldBe(GameActionResult.Ok);
         PassTheTurn(session);
-        game.GetDiplomacyState(CLARA, BOT).ShouldNotBe(DiplomacyState.PeacePending, "Everybody gets an answer");
-        if (game.GetDiplomacyState(CLARA, BOT) == DiplomacyState.Peace) yes++;
+        game.Diplomacy.StateOf(CLARA, BOT).ShouldNotBe(DiplomacyState.PeacePending, "Everybody gets an answer");
+        if (game.Diplomacy.StateOf(CLARA, BOT) == DiplomacyState.Peace) yes++;
       }
       return yes;
     }
@@ -90,7 +90,7 @@ public class BotCastTest {
     game.EndTurn(BOT);
     game.Resign(OTHER).Result.ShouldBe(GameActionResult.Ok);
     PassTheTurn(session);
-    game.GetDiplomacyState(CLARA, BOT).ShouldBe(DiplomacyState.War, "Somebody has to win");
+    game.Diplomacy.StateOf(CLARA, BOT).ShouldBe(DiplomacyState.War, "Somebody has to win");
   }
 
   [Fact]

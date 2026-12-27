@@ -85,7 +85,7 @@ public class GameEconomyTest {
     lg.Players[0].Stars = 20;
     var lCapId = lg.CityIdsOf(1).First();
     lg[1]!.TechTree.Research(TechIds.FARMING);
-    lg.CountPoints();
+    Points.Count(lg);
     var scoreBefore = lg.Players[0].Score;
     SetMod(lg, P(0, 0), FieldTileModifier.Fruit);
     lg.Build(1, P(0, 0), BuildingType.Fruit).Result.ShouldBe(GameActionResult.Ok);
@@ -523,7 +523,7 @@ public class GameEconomyTest {
     game[1]!.Stars = 100;
     game[1]!.TechTree.Research(TechIds.FREE_SPIRIT);
     game[1]!.TechTree.Research(TechIds.CHIVALRY);
-    game.CountPoints();
+    Points.Count(game);
     var score = game[1]!.Score;
     game.Build(1, temple, BuildingType.Temple).Result.ShouldBe(GameActionResult.Ok);
     var population = game.Cities[game.CityIdsOf(1).First()].Population;
@@ -699,7 +699,7 @@ public class GameEconomyTest {
     var p2ExtraId = Found(game, P(6, 3), owner: 2);
 
     // Other people sit down at the same board, and nobody remembers whose capital was where.
-    var restored = new Game(game.Grid, game.Cities, new TroopManager(SIZE, Field.Data.Troops), Field.Data,
+    var restored = new Game(new Board(game.Grid, game.Cities, new TroopManager(SIZE, Field.Data.Troops)), Field.Data,
       [new Player(TribeType.Imperius, 2), new Player(TribeType.Imperius, 1)]);
     restored.Start();
 

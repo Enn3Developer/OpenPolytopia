@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Godot;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
+using OpenPolytopia.Common.Maps;
 using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>Lays out a match nobody is playing, for the table behind the menus: another map every time, some turns into the game.</summary>
@@ -27,7 +28,7 @@ internal static class MenuBoard {
     var drawn = Enum.GetValues<TribeType>();
     random.Shuffle(drawn);
     var players = drawn.Take(PLAYERS).Select((tribe, i) => new Player(tribe, i + 1)).ToArray();
-    await new TerrainGeneration(grid, cities, GameData.Current.Tribes, players) { MapType = MapType.Lakes }.GenerateMapAsync();
+    await Task.Run(new MapGenerator(grid, cities, GameData.Current.Tribes, players) { MapType = MapType.Lakes }.Generate);
 
     Settle(grid, cities, random);
     Build(grid, random);

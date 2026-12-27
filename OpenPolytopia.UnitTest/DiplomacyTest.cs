@@ -55,10 +55,10 @@ public class DiplomacyTest {
 
     game.PerformDiplomacyAction(1, 2, DiplomacyAction.EstablishEmbassy).ShouldBe(GameActionResult.Ok);
     game[1]!.Stars.ShouldBe(6);
-    game.HasEmbassy(1, 2).ShouldBeTrue();
-    game.HasEmbassy(2, 1).ShouldBeFalse();
-    game.EmbassiesOf(1).ShouldBe([2u]);
-    game.EmbassiesOf(2).ShouldBeEmpty();
+    game.Diplomacy.HasEmbassy(1, 2).ShouldBeTrue();
+    game.Diplomacy.HasEmbassy(2, 1).ShouldBeFalse();
+    game.Diplomacy.EmbassiesOf(1).ShouldBe([2u]);
+    game.Diplomacy.EmbassiesOf(2).ShouldBeEmpty();
 
     for (var dy = -1; dy <= 1; dy++) {
       for (var dx = -1; dx <= 1; dx++) {
@@ -67,8 +67,8 @@ public class DiplomacyTest {
       }
     }
 
-    game.DiplomacyIncome(1).ShouldBe(2);
-    game.DiplomacyIncome(2).ShouldBe(2);
+    game.Diplomacy.IncomeOf(1).ShouldBe(2);
+    game.Diplomacy.IncomeOf(2).ShouldBe(2);
     game.Income(1).ShouldBe(baseIncome1 + 2);
     game.Income(2).ShouldBe(baseIncome2 + 2);
     game.PerformDiplomacyAction(1, 2, DiplomacyAction.EstablishEmbassy).ShouldBe(GameActionResult.DiplomacyBlocked);
@@ -77,8 +77,8 @@ public class DiplomacyTest {
     game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
     game.PerformDiplomacyAction(2, 1, DiplomacyAction.AcceptPeace).ShouldBe(GameActionResult.Ok);
 
-    game.DiplomacyIncome(1).ShouldBe(6);
-    game.DiplomacyIncome(2).ShouldBe(6);
+    game.Diplomacy.IncomeOf(1).ShouldBe(6);
+    game.Diplomacy.IncomeOf(2).ShouldBe(6);
     game.Income(1).ShouldBe(baseIncome1 + 6);
     game.Income(2).ShouldBe(baseIncome2 + 6);
 
@@ -98,40 +98,40 @@ public class DiplomacyTest {
     game[2]!.MetPlayers.Add(1);
 
     game.PerformDiplomacyAction(1, 2, DiplomacyAction.OfferPeace).ShouldBe(GameActionResult.Ok);
-    game.GetDiplomacyState(1, 2).ShouldBe(DiplomacyState.PeacePending);
-    game.PendingPeaceFromOf(2).ShouldBe([1u]);
-    game.PendingPeaceFromOf(1).ShouldBeEmpty();
+    game.Diplomacy.StateOf(1, 2).ShouldBe(DiplomacyState.PeacePending);
+    game.Diplomacy.OffersTo(2).ShouldBe([1u]);
+    game.Diplomacy.OffersTo(1).ShouldBeEmpty();
 
     game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
     game.PerformDiplomacyAction(2, 1, DiplomacyAction.DeclinePeace).ShouldBe(GameActionResult.Ok);
-    game.GetDiplomacyState(1, 2).ShouldBe(DiplomacyState.Neutral);
-    game.PendingPeaceFromOf(2).ShouldBeEmpty();
+    game.Diplomacy.StateOf(1, 2).ShouldBe(DiplomacyState.Neutral);
+    game.Diplomacy.OffersTo(2).ShouldBeEmpty();
 
     // Advance to turn 2, re-offer peace, and verify it expires after two full rounds (turn 4).
     game.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
     game.Turn.ShouldBe(2u);
     game.PerformDiplomacyAction(1, 2, DiplomacyAction.OfferPeace).ShouldBe(GameActionResult.Ok);
-    game.GetDiplomacyState(1, 2).ShouldBe(DiplomacyState.PeacePending);
+    game.Diplomacy.StateOf(1, 2).ShouldBe(DiplomacyState.PeacePending);
 
     NextRound(game);
     game.Turn.ShouldBe(3u);
-    game.GetDiplomacyState(1, 2).ShouldBe(DiplomacyState.PeacePending);
+    game.Diplomacy.StateOf(1, 2).ShouldBe(DiplomacyState.PeacePending);
 
     NextRound(game);
     game.Turn.ShouldBe(4u);
-    game.GetDiplomacyState(1, 2).ShouldBe(DiplomacyState.Neutral);
-    game.PendingPeaceFromOf(2).ShouldBeEmpty();
+    game.Diplomacy.StateOf(1, 2).ShouldBe(DiplomacyState.Neutral);
+    game.Diplomacy.OffersTo(2).ShouldBeEmpty();
 
     // Accept peace and confirm attack, capture, and allied transit rules.
     game.PerformDiplomacyAction(1, 2, DiplomacyAction.OfferPeace).ShouldBe(GameActionResult.Ok);
     game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
     game.PerformDiplomacyAction(2, 1, DiplomacyAction.AcceptPeace).ShouldBe(GameActionResult.Ok);
 
-    game.GetDiplomacyState(1, 2).ShouldBe(DiplomacyState.Peace);
-    game.PeaceAlliesOf(1).ShouldBe([2u]);
-    game.PeaceAlliesOf(2).ShouldBe([1u]);
-    game.AreAllies(1, 2).ShouldBeTrue();
-    game.AreAllies(2, 1).ShouldBeTrue();
+    game.Diplomacy.StateOf(1, 2).ShouldBe(DiplomacyState.Peace);
+    game.Diplomacy.FriendsOf(1).ShouldBe([2u]);
+    game.Diplomacy.FriendsOf(2).ShouldBe([1u]);
+    game.AreFriends(1, 2).ShouldBeTrue();
+    game.AreFriends(2, 1).ShouldBeTrue();
 
     Found(game, P(4, 6), owner: 1, level: 1);
     Found(game, P(6, 5), owner: 2, level: 1);
@@ -168,7 +168,7 @@ public class DiplomacyTest {
     Teach(game, 1, TechIds.FISHING);
     game.ReachableTiles(1, P(0, 3)).ShouldContain(P(0, 4));
     game.MoveTroop(1, P(0, 3), P(0, 4)).ShouldBe(GameActionResult.Ok);
-    game.CarriedTypeAt(P(0, 4)).ShouldBe(TroopType.Warrior);
+    game.GetTroopNote(P(0, 4)).Carried.ShouldBe(TroopType.Warrior);
   }
 
   [Fact]
@@ -189,8 +189,8 @@ public class DiplomacyTest {
     game.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
 
     game.Turn.ShouldBe(2u);
-    game.HasEmbassy(1, 2).ShouldBeTrue();
-    game.HasEmbassy(2, 1).ShouldBeTrue();
+    game.Diplomacy.HasEmbassy(1, 2).ShouldBeTrue();
+    game.Diplomacy.HasEmbassy(2, 1).ShouldBeTrue();
 
     // Force deterministic eviction from P(5, 1) (owned by 2) to P(4, 1) (neutral).
     game.Grid.ModifyTile(P(4, 0), (ref Tile t) => t.Kind = TileKind.Ocean);
@@ -206,11 +206,11 @@ public class DiplomacyTest {
     game.Troops.SpawnTroop(P(4, 4), 2, 0, TroopType.Warrior);
 
     game.PerformDiplomacyAction(1, 2, DiplomacyAction.BreakPeace).ShouldBe(GameActionResult.Ok);
-    game.GetDiplomacyState(1, 2).ShouldBe(DiplomacyState.War);
-    game.HasEmbassy(1, 2).ShouldBeFalse();
-    game.HasEmbassy(2, 1).ShouldBeFalse();
+    game.Diplomacy.StateOf(1, 2).ShouldBe(DiplomacyState.War);
+    game.Diplomacy.HasEmbassy(1, 2).ShouldBeFalse();
+    game.Diplomacy.HasEmbassy(2, 1).ShouldBeFalse();
     game.IsAttackLocked(1, 2).ShouldBeTrue();
-    game.AttackLockedTargetsOf(1).ShouldBe([2u]);
+    game.Diplomacy.LockedTargetsOf(1).ShouldBe([2u]);
 
     game.Troops[P(5, 1)].IsValid().ShouldBeFalse();
     var evicted = game.Troops[P(4, 1)];
@@ -228,14 +228,14 @@ public class DiplomacyTest {
     NextRound(game);
     game.Turn.ShouldBe(3u);
     game.IsAttackLocked(1, 2).ShouldBeFalse();
-    game.AttackLockedTargetsOf(1).ShouldBeEmpty();
+    game.Diplomacy.LockedTargetsOf(1).ShouldBeEmpty();
     game.Attack(1, P(3, 4), P(4, 4)).Result.ShouldBe(GameActionResult.Ok);
     game.PerformDiplomacyAction(1, 2, DiplomacyAction.OfferPeace).ShouldBe(GameActionResult.DiplomacyBlocked);
 
     NextRound(game);
     game.Turn.ShouldBe(4u);
     game.PerformDiplomacyAction(1, 2, DiplomacyAction.OfferPeace).ShouldBe(GameActionResult.Ok);
-    game.GetDiplomacyState(1, 2).ShouldBe(DiplomacyState.PeacePending);
+    game.Diplomacy.StateOf(1, 2).ShouldBe(DiplomacyState.PeacePending);
 
     // Trapped unit with no valid eviction tile anywhere on the board is killed on break peace.
     var trappedGame = NewStartedGame(2);
@@ -274,9 +274,9 @@ public class DiplomacyTest {
     hostileGame.Troops.SpawnTroop(P(3, 4), 1, 0, TroopType.Warrior);
     hostileGame.Troops.SpawnTroop(P(4, 4), 2, 0, TroopType.Warrior);
     hostileGame.Attack(1, P(3, 4), P(4, 4)).Result.ShouldBe(GameActionResult.Ok);
-    hostileGame.GetDiplomacyState(1, 2).ShouldBe(DiplomacyState.War);
-    hostileGame.HasEmbassy(1, 2).ShouldBeFalse();
-    hostileGame.HasEmbassy(2, 1).ShouldBeFalse();
+    hostileGame.Diplomacy.StateOf(1, 2).ShouldBe(DiplomacyState.War);
+    hostileGame.Diplomacy.HasEmbassy(1, 2).ShouldBeFalse();
+    hostileGame.Diplomacy.HasEmbassy(2, 1).ShouldBeFalse();
   }
 
   [Fact]
@@ -337,12 +337,12 @@ public class DiplomacyTest {
       rs.SpectatorDelay).ShouldBe((GameMode.Glory, MapType.Archipelago, 1234, 98765, (byte)2, false, false, true));
 
     restored.Players.Select(p => p.TeamId).ShouldBe([(byte)1, (byte)1, (byte)2, (byte)2]);
-    restored.GetDiplomacyState(1, 3).ShouldBe(DiplomacyState.PeacePending);
-    restored.PendingPeaceFromOf(3).ShouldBe([1u]);
-    restored.HasEmbassy(1, 3).ShouldBeTrue();
-    restored.GetDiplomacyState(1, 4).ShouldBe(DiplomacyState.War);
+    restored.Diplomacy.StateOf(1, 3).ShouldBe(DiplomacyState.PeacePending);
+    restored.Diplomacy.OffersTo(3).ShouldBe([1u]);
+    restored.Diplomacy.HasEmbassy(1, 3).ShouldBeTrue();
+    restored.Diplomacy.StateOf(1, 4).ShouldBe(DiplomacyState.War);
     restored.IsAttackLocked(1, 4).ShouldBeTrue();
-    restored.AttackLockedTargetsOf(1).ShouldBe([4u]);
+    restored.Diplomacy.LockedTargetsOf(1).ShouldBe([4u]);
     restored.PerformDiplomacyAction(1, 4, DiplomacyAction.OfferPeace).ShouldBe(GameActionResult.DiplomacyBlocked);
 
     var restoredSnapshot = restored.ToSnapshot();
@@ -353,39 +353,13 @@ public class DiplomacyTest {
     (pair14.State, pair14.WarBrokenTurn).ShouldBe((DiplomacyState.War, 2u));
 
     // Older matches know nothing about treaties, and nobody can break one in there.
-    var legacySnapshot = new GameSnapshot {
-      Version = snapshot.Version,
-      GridSize = snapshot.GridSize,
-      Tiles = snapshot.Tiles,
-      Troops = snapshot.Troops,
-      CityIndexes = snapshot.CityIndexes,
-      Players = snapshot.Players,
-      MaxTurns = snapshot.MaxTurns,
-      Turn = snapshot.Turn,
-      CurrentPlayer = snapshot.CurrentPlayer,
-      Started = snapshot.Started,
-      Over = snapshot.Over,
-      Winner = snapshot.Winner,
-      CarriedTypes = snapshot.CarriedTypes,
-      PendingRewards = snapshot.PendingRewards,
-      Mode = snapshot.Mode,
-      MapType = snapshot.MapType,
-      GloryScoreTarget = snapshot.GloryScoreTarget,
-      MapSeed = snapshot.MapSeed,
-      TribeDraftMode = snapshot.TribeDraftMode,
-      FogEnabled = null,
-      AllowSpectators = null,
-      SpectatorDelay = false,
-      DiplomacyPairs = null,
-      Embassies = null,
-      AttackLocks = null,
-    };
-
-    var legacyRestored = Field.Reopen(legacySnapshot);
+    var legacyRestored = Field.Reopen(snapshot with {
+      FogEnabled = null, AllowSpectators = null, DiplomacyPairs = null, Embassies = null, AttackLocks = null
+    });
     legacyRestored.Settings.FogEnabled.ShouldBeTrue();
     legacyRestored.Settings.AllowSpectators.ShouldBeTrue();
-    legacyRestored.GetDiplomacyState(1, 3).ShouldBe(DiplomacyState.Neutral);
-    legacyRestored.EmbassiesOf(1).ShouldBeEmpty();
-    legacyRestored.AttackLockedTargetsOf(1).ShouldBeEmpty();
+    legacyRestored.Diplomacy.StateOf(1, 3).ShouldBe(DiplomacyState.Neutral);
+    legacyRestored.Diplomacy.EmbassiesOf(1).ShouldBeEmpty();
+    legacyRestored.Diplomacy.LockedTargetsOf(1).ShouldBeEmpty();
   }
 }

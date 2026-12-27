@@ -22,7 +22,7 @@ public class UnitSkillsTest {
     Put(game, P(2, 4), 1, type);
     // Frozen, so that nobody dies here.
     Put(game, _there, 2, TroopType.Giant);
-    game.SetTroopStatus(_there, TroopStatusFlags.Frozen);
+    game.Board.SetTroopStatus(_there, TroopStatusFlags.Frozen);
     game.MoveTroop(1, P(2, 4), _here).ShouldBe(GameActionResult.Ok);
     game.MoveTroop(1, _here, P(2, 4)).ShouldBe(GameActionResult.TroopAlreadyMoved);
     game.Attack(1, _here, _there).Result.ShouldBe(GameActionResult.Ok);
@@ -192,7 +192,7 @@ public class UnitSkillsTest {
     game.GetTroopNote(_here).Kills.ShouldBe(1u);
 
     // Not when it is frozen stiff.
-    game.SetTroopStatus(_here, TroopStatusFlags.Frozen);
+    game.Board.SetTroopStatus(_here, TroopStatusFlags.Frozen);
     Put(game, P(5, 3), 2, TroopType.Warrior);
     game.MoveTroop(2, P(5, 3), _there).ShouldBe(GameActionResult.Ok);
     game.Troops[_there].Hp.ShouldBe(10u);

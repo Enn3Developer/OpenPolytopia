@@ -142,7 +142,7 @@ public class FungiTest {
     var game = NewMatch();
     SetKind(game, TileKind.Forest, _field);
     Construction.Check(game, 1, _field, BuildingType.Fungi).ShouldBe(GameActionResult.WrongTile);
-    game.SetOverlay(_field, TileOverlay.Spores);
+    game.Board.SetOverlay(_field, TileOverlay.Spores);
     game.Build(1, _field, BuildingType.Fungi).Result.ShouldBe(GameActionResult.Ok);
     (game.Grid[_field].Kind, game.GetOverlay(_field)).ShouldBe((TileKind.Field, TileOverlay.None));
     Construction.TypeAt(game, _field).ShouldBe(BuildingType.Fungi);
@@ -194,11 +194,11 @@ public class FungiTest {
     // Not when it can't move a leg, and not in the turn it was trained in.
     foreach (var isFrozen in new[] { true, false }) {
       game.Troops.SpawnTroop(P(3, 4), 1, 0, TroopType.Doomux);
-      if (isFrozen) game.SetTroopStatus(P(3, 4), TroopStatusFlags.Frozen);
+      if (isFrozen) game.Board.SetTroopStatus(P(3, 4), TroopStatusFlags.Frozen);
       else game.Troops.ModifyTroop(P(3, 4), (ref TroopData t) => (t.Moved, t.Attacked) = (true, true));
       game.PerformTileAction(1, P(3, 4), TileActionKind.Explode).ShouldBe(GameActionResult.TroopAlreadyActed);
       game.Troops.DeleteTroop(P(3, 4));
-      game.SetTroopStatus(P(3, 4), TroopStatusFlags.None);
+      game.Board.SetTroopStatus(P(3, 4), TroopStatusFlags.None);
     }
   }
 
@@ -218,7 +218,7 @@ public class FungiTest {
     foreach (var hurt in new[] { P(3, 3), P(3, 2), P(5, 5) }) {
       game.Troops.ModifyTroop(hurt, (ref TroopData t) => (t.Hp, t.Moved) = (3, true));
     }
-    game.SetTroopStatus(P(3, 2), TroopStatusFlags.Poisoned);
+    game.Board.SetTroopStatus(P(3, 2), TroopStatusFlags.Poisoned);
     game.EndTurn(1);
     (game.Troops[P(3, 3)].Hp, game.Troops[P(3, 2)].Hp, game.Troops[P(5, 5)].Hp).ShouldBe((7u, 3u, 3u));
     game.GetTroopStatus(P(3, 2)).ShouldBe(TroopStatusFlags.None);

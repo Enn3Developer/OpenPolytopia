@@ -14,8 +14,8 @@ public class TeamsTest {
     game.AreTeammates(3, 4).ShouldBeTrue();
     game.AreTeammates(1, 3).ShouldBeFalse();
     game.AreTeammates(1, 1).ShouldBeFalse();
-    game.AreAllies(1, 2).ShouldBeTrue();
-    game.AreAllies(1, 3).ShouldBeFalse();
+    game.AreFriends(1, 2).ShouldBeTrue();
+    game.AreFriends(1, 3).ShouldBeFalse();
 
     game[1]!.TechTree.Research(TechIds.DIPLOMACY).ShouldBeTrue();
     game[1]!.Stars = 20;

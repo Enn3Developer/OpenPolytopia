@@ -41,7 +41,7 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
     }
     if (fruit) grid.ModifyTile(Fruit, (ref Tile tile) => tile.Modifier = (int)FieldTileModifier.Fruit);
 
-    var game = new Match(grid, cities, new TroopManager(SIZE, GameData.Current.Troops), GameData.Current, [new Player(tribe, 1), new Player(TribeType.Bardur, 2)]);
+    var game = new Match(new Board(grid, cities, new TroopManager(SIZE, GameData.Current.Troops)), GameData.Current, [new Player(tribe, 1), new Player(TribeType.Bardur, 2)]);
     game.Start();
     return game;
   }
@@ -65,7 +65,7 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
     };
     foreach (var index in visible) {
       packet.FogMask[index >> 3] |= (byte)(1 << (int)(index & 7));
-      (packet.Tiles[index], packet.Troops[index], packet.TroopNotes[index]) = (game.Grid[index].Raw, game.Troops[index].Raw, game.GetTroopNote(index).Raw);
+      (packet.Tiles[index], packet.Troops[index], packet.TroopNotes[index]) = (game.Grid[index].Raw, game.Troops[index].Raw, game.Board.GetTroopNote(index).Raw);
     }
     return packet;
   }

@@ -13,7 +13,7 @@ public class WaterwaysTest {
   private static readonly Vector2I _there = P(4, 4);
 
   private static void Soak(Game game, params Vector2I[] positions) {
-    foreach (var position in positions) game.SetOverlay(position, TileOverlay.Flooded);
+    foreach (var position in positions) game.Board.SetOverlay(position, TileOverlay.Flooded);
   }
 
   [Fact]
@@ -123,9 +123,9 @@ public class WaterwaysTest {
     NextRound(game);
     game.ReachableTiles(1, _there).ShouldContain(P(2, 4));
     // Two kinds of hurry don't add up.
-    game.SetTroopStatus(_there, TroopStatusFlags.Bubbled | TroopStatusFlags.Boosted);
+    game.Board.SetTroopStatus(_there, TroopStatusFlags.Bubbled | TroopStatusFlags.Boosted);
     game.ReachableTiles(1, _there).ShouldNotContain(P(1, 4));
-    game.SetTroopStatus(_there, TroopStatusFlags.Bubbled);
+    game.Board.SetTroopStatus(_there, TroopStatusFlags.Bubbled);
 
     // It goes with the unit through open water, and bursts on dry land.
     SetKind(game, TileKind.Water, P(4, 5));
@@ -136,7 +136,7 @@ public class WaterwaysTest {
     game.GetTroopStatus(P(4, 6)).ShouldBe(TroopStatusFlags.None);
 
     // It bursts when somebody hits it, too.
-    game.SetTroopStatus(P(4, 6), TroopStatusFlags.Bubbled);
+    game.Board.SetTroopStatus(P(4, 6), TroopStatusFlags.Bubbled);
     game.Troops.SpawnTroop(P(5, 6), 2, 0, TroopType.Warrior);
     game.EndTurn(1);
     game.Attack(2, P(5, 6), P(4, 6)).Result.ShouldBe(GameActionResult.Ok);
@@ -207,7 +207,7 @@ public class WaterwaysTest {
     game.PerformTileAction(1, _here, TileActionKind.Disembark).ShouldBe(GameActionResult.TroopAlreadyActed);
     NextRound(game);
     game.PerformTileAction(1, _here, TileActionKind.Disembark).ShouldBe(GameActionResult.Ok);
-    (game.Troops[_here].Type, game.CarriedTypeAt(_here)).ShouldBe((TroopType.Swordsman, null));
+    (game.Troops[_here].Type, game.GetTroopNote(_here).Carried).ShouldBe((TroopType.Swordsman, null));
     game.PerformTileAction(1, _here, TileActionKind.Disembark).ShouldBe(GameActionResult.InvalidTroopType);
 
     // At sea there is nowhere to go, and on dry land nobody asks.
@@ -336,9 +336,9 @@ public class WaterwaysTest {
     SetKind(afloat, TileKind.Ocean, [.. afloat.NeighborsOf(ruin), ruin]);
     afloat.Grid.ModifyTile(ruin, (ref Tile t) => t.Ruin = true);
     afloat.Troops.SpawnTroop(ruin, 1, 0, TroopType.Raft);
-    afloat.ModifyTroopNote(ruin, (ref TroopNote note) => note.Carried = TroopType.Rider);
+    afloat.Board.ModifyTroopNote(ruin, (ref TroopNote note) => note.Carried = TroopType.Rider);
     afloat.PerformTileAction(1, ruin, TileActionKind.ExamineRuin).ShouldBe(GameActionResult.Ok);
-    (afloat.Troops[ruin].Type, afloat.CarriedTypeAt(ruin)).ShouldBe((TroopType.Rider, null));
+    (afloat.Troops[ruin].Type, afloat.GetTroopNote(ruin).Carried).ShouldBe((TroopType.Rider, null));
     afloat.Troops[ruin].City.ShouldBe((uint)afloat.Grid[ruin].City);
 
     // It wouldn't have been lost next to another one, and nobody else knows what to look for.

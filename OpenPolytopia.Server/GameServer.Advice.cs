@@ -29,7 +29,9 @@ public partial class GameServer {
 
   private AdvicePacket Advise(GameSession session, int playerId, int adviser) {
     var saved = SaveSession(session) with { Recording = null };
-    saved.Game.Players.First(player => player.Id == playerId).BotDifficulty = ADVISER_LEVEL;
+    saved = saved with { Game = saved.Game with {
+      Players = [.. saved.Game.Players.Select(player => player.Id == playerId ? player with { BotDifficulty = ADVISER_LEVEL } : player)]
+    } };
     saved.Names[playerId] = session.Names[adviser];
     var copy = RestoreSession(saved);
     var step = BotBrain.ExecuteNextStep(copy, playerId, new BotTurnContext());

@@ -2,6 +2,7 @@ namespace OpenPolytopia.Server;
 
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
+using OpenPolytopia.Common.Maps;
 
 /// <summary>Creates and owns every running <see cref="GameSession"/> on the server.</summary>
 public class GameManager {
@@ -54,8 +55,7 @@ public class GameManager {
       throw new ArgumentException($"invalid tribe draft mode: {lobby.TribeDraftMode}", nameof(lobby));
     if (lobby.Players.Select(p => p.PlayerId).Distinct().Count() != lobby.Players.Count) throw new InvalidOperationException("duplicate participant");
 
-    var grid = new Grid(lobby.WorldSize);
-    var cities = new CityManager(grid);
+    var board = new Board(lobby.WorldSize, data);
 
     var players = new Player[lobby.Players.Count];
     var connections = new Dictionary<int, uint>(lobby.Players.Count);
@@ -71,9 +71,10 @@ public class GameManager {
     var gameMode = (GameMode)lobby.GameMode;
     var mapType = (MapType)lobby.MapType;
     var effectiveSeed = seed ?? (lobby.MapSeed == 0 ? null : lobby.MapSeed);
-    await new TerrainGeneration(grid, cities, data.Tribes, players, effectiveSeed) {
+    var map = new MapGenerator(board.Grid, board.Cities, data.Tribes, players, effectiveSeed) {
       MapType = mapType, Lighthouses = lobby.FogEnabled
-    }.GenerateMapAsync();
+    };
+    await Task.Run(map.Generate);
     var settings = new GameSettings {
       Mode = gameMode,
       MapType = mapType,
@@ -85,7 +86,7 @@ public class GameManager {
       SpectatorDelay = lobby.SpectatorDelay,
       House = lobby.House
     };
-    var game = new Game(grid, cities, new TroopManager(grid.Size, data.Troops), data, players, settings);
+    var game = new Game(board, data, players, settings);
     game.Start();
 
     // Not everybody comes from a lobby where the paints have been handed out.

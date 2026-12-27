@@ -42,7 +42,7 @@ public class PolarisTest {
     game.Troops[P(4, 4)].Hp.ShouldBe(p1AttackerBefore);
 
     // Move Mooni next to the enemy on the city tile too so Capture is blocked by Frozen.
-    game.SetTroopStatus(P(3, 5), TroopStatusFlags.Frozen);
+    game.Board.SetTroopStatus(P(3, 5), TroopStatusFlags.Frozen);
     game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
     game.MoveTroop(2, P(3, 4), P(2, 4)).ShouldBe(GameActionResult.TroopAlreadyMoved);
     game.Attack(2, P(3, 4), P(4, 4)).Result.ShouldBe(GameActionResult.TroopAlreadyAttacked);
@@ -57,7 +57,7 @@ public class PolarisTest {
     var skateGame = NewMatch(TribeType.Polaris);
     for (var x = 1; x <= 5; x++) {
       skateGame.Grid.ModifyTile(P(x, 4), (ref Tile t) => t.Kind = TileKind.Water);
-      skateGame.SetOverlay(P(x, 4), TileOverlay.Ice);
+      skateGame.Board.SetOverlay(P(x, 4), TileOverlay.Ice);
       skateGame.Grid.ModifyTile(P(x, 6), (ref Tile t) => t.Kind = TileKind.Field);
     }
     skateGame.Troops.SpawnTroop(P(1, 4), 1, 0, TroopType.BattleSled);
@@ -91,7 +91,7 @@ public class PolarisTest {
       t.Owner = 1;
       t.City = (int)skateGame.CityIdsOf(1).First();
     });
-    skateGame.SetOverlay(P(2, 2), TileOverlay.Ice);
+    skateGame.Board.SetOverlay(P(2, 2), TileOverlay.Ice);
     skateGame.Build(1, P(2, 2), BuildingType.Outpost).Result.ShouldBe(GameActionResult.Ok);
     skateGame.Grid[P(2, 2)].Building.ShouldBe((int)WaterTileBuilding.Outpost);
 
@@ -144,7 +144,7 @@ public class PolarisTest {
         t.Kind = TileKind.Water;
         t.Owner = t.City == 0 ? 0 : 1;
       });
-      game.SetOverlay(icePos, TileOverlay.Ice);
+      game.Board.SetOverlay(icePos, TileOverlay.Ice);
     }
     game.Grid.ModifyTile(P(5, 4), (ref Tile t) => {
       t.Owner = 1;
@@ -195,7 +195,7 @@ public class PolarisTest {
     for (var x = 0; x < 10; x++) {
       foreach (var y in new[] { 6, 7 }) {
         largeGame.Grid.ModifyTile(P(x, y), (ref Tile t) => t.Kind = TileKind.Water);
-        largeGame.SetOverlay(P(x, y), TileOverlay.Ice);
+        largeGame.Board.SetOverlay(P(x, y), TileOverlay.Ice);
       }
     }
 

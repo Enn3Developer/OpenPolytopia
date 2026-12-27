@@ -22,4 +22,8 @@
     <EmbeddedResource Include="..\OpenPolytopia\resources\buildings.json" LogicalName="OpenPolytopia.Common.resources.buildings.json"/>
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenPolytopia.UnitTest"/>
+  </ItemGroup>
+
 </Project>

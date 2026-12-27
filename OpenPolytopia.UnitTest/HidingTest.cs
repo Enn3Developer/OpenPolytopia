@@ -87,7 +87,7 @@ public class HidingTest {
     uint BooksOf(ulong tile) => new Tile { Raw = tile }.GetCustomData<SiteData>().Frozen;
 
     // Somebody whom nobody has met yet walks along a lake.
-    game.SetOverlay(lake, TileOverlay.Ice);
+    game.Board.SetOverlay(lake, TileOverlay.Ice);
     game.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
     var update = session.TakeUpdate();
     uint? NewsFor(int viewer) => session.FilterUpdateFor(viewer, update).Tiles.Where(tile => tile.Index == index).Select(tile => (uint?)BooksOf(tile.Tile)).SingleOrDefault();

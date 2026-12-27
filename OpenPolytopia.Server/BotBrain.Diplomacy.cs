@@ -28,7 +28,7 @@ public static partial class BotBrain {
       // Whatever comes out of it, once a turn is enough.
       turn.Fail(attempt);
       if (game.PerformDiplomacyAction(turn.BotId, other.Id, action) != GameActionResult.Ok) continue;
-      var state = (byte)game.GetDiplomacyState(turn.BotId, other.Id);
+      var state = (byte)game.Diplomacy.StateOf(turn.BotId, other.Id);
       step = turn.Step((_, update) => new DiplomacyActionSuccessPacket {
         GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, TargetPlayerId = (uint)other.Id, Action = (byte)action, NewState = state, Update = update
       });
@@ -46,11 +46,11 @@ public static partial class BotBrain {
 
   private static DiplomacyAction? Decide(BotTurn turn, PlayerState other) {
     var (game, me, trust) = (turn.Game, turn.BotId, turn.Nature.Trust);
-    var state = game.GetDiplomacyState(me, other.Id);
+    var state = game.Diplomacy.StateOf(me, other.Id);
     bool Feels(double chance) => turn.Context.Rng.NextDouble() < chance;
     // With nobody else left to fight, peace is only a way of never finishing.
     var isLast = !game.Players.Any(p => p.Alive && p.Id != me && p.Id != other.Id && !game.AreFriends(me, p.Id));
-    if (state == DiplomacyState.PeacePending && game.PendingPeaceFromOf(me).Contains((uint)other.Id)) {
+    if (state == DiplomacyState.PeacePending && game.Diplomacy.OffersTo(me).Contains((uint)other.Id)) {
       if (isLast) return DiplomacyAction.DeclinePeace;
       var fear = Math.Clamp((StrengthOf(game, other.Id) / Math.Max(1.0, StrengthOf(game, me))) - 1.0, -0.5, 1.0) * 0.3;
       return Feels(trust + fear) ? DiplomacyAction.AcceptPeace : DiplomacyAction.DeclinePeace;
@@ -63,7 +63,8 @@ public static partial class BotBrain {
     }
     if (isLast || !turn.Bot.MetPlayers.Contains(other.Id) || (game.Turn + me) % DIPLOMACY_ROUND != 0) return null;
     if (game.IsAttackLocked(me, other.Id)) return null;
-    if (state == DiplomacyState.Neutral && !game.HasEmbassy(me, other.Id) && turn.Nature.Trust > 0.2 && turn.Bot.Stars >= Economy.EmbassyCost(game.EmbassiesOf(me).Count) + PLAN_AHEAD_STARS)
+    var costs = game.Diplomacy.CostOf(turn.Bot, DiplomacyAction.EstablishEmbassy) + PLAN_AHEAD_STARS;
+    if (state == DiplomacyState.Neutral && !game.Diplomacy.HasEmbassy(me, other.Id) && turn.Nature.Trust > 0.2 && turn.Bot.Stars >= costs)
       return DiplomacyAction.EstablishEmbassy;
     var isStrong = StrengthOf(game, other.Id) > StrengthOf(game, me) * 1.3;
     return Feels(trust * (isStrong ? 0.8 : 0.35)) ? DiplomacyAction.OfferPeace : null;

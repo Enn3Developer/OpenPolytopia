@@ -6,21 +6,23 @@ using System.Linq;
 using System.Threading.Tasks;
 using Common;
 using Common.Gameplay;
+using Common.Maps;
 using Shouldly;
 
 public class TerrainGenerationTest {
   private const uint SIZE = 16;
+  private static readonly TribeType[] _four = [TribeType.Imperius, TribeType.Bardur, TribeType.Oumaji, TribeType.Kickoo];
 
-  private static async Task<(Grid Grid, CityManager Cities, TribeCatalog Tribes, Player[] Players)> GenerateMapAsync(
+  private static (Grid Grid, CityManager Cities, TribeCatalog Tribes, Player[] Players) GenerateMap(
     int seed = 42,
     TribeType[]? playerTribes = null,
     MapType? mapType = null) {
     Player[] players = [.. Field.PlayersOf(playerTribes ?? [TribeType.Imperius, TribeType.Imperius])];
     var field = new Field(SIZE);
     var generator = mapType is { } explicitMapType
-      ? new TerrainGeneration(field.Grid, field.Cities, Field.Data.Tribes, players, seed) { MapType = explicitMapType }
-      : new TerrainGeneration(field.Grid, field.Cities, Field.Data.Tribes, players, seed);
-    await generator.GenerateMapAsync();
+      ? new MapGenerator(field.Grid, field.Cities, Field.Data.Tribes, players, seed) { MapType = explicitMapType }
+      : new MapGenerator(field.Grid, field.Cities, Field.Data.Tribes, players, seed);
+    generator.Generate();
     return (field.Grid, field.Cities, Field.Data.Tribes, players);
   }
 
@@ -54,8 +56,8 @@ public class TerrainGenerationTest {
   }
 
   [Fact]
-  public async Task TestGeneratedMapInvariants() {
-    var (grid, cities, _, players) = await GenerateMapAsync();
+  public void TestGeneratedMapInvariants() {
+    var (grid, cities, _, players) = GenerateMap();
     var (capitals, villages, land, water, ruins, waterRuins, starfish) = (0, 0, 0, 0, 0, 0, 0);
 
     foreach (var index in cities.Cities) {
@@ -115,9 +117,9 @@ public class TerrainGenerationTest {
   [InlineData(42)]
   [InlineData(123)]
   [InlineData(999)]
-  public async Task TestCapitalPlayabilityAndCoastlines(int seed) {
+  public void TestCapitalPlayabilityAndCoastlines(int seed) {
     TribeType[] lineup = [TribeType.Imperius, TribeType.Bardur, TribeType.Elyrion, TribeType.Kickoo];
-    var (grid, cities, tribes, players) = await GenerateMapAsync(seed, lineup);
+    var (grid, cities, tribes, players) = GenerateMap(seed, lineup);
 
     for (var i = 0u; i < SIZE * SIZE; i++) {
       if (grid[i].Kind != TileKind.Ocean) continue;
@@ -173,18 +175,18 @@ public class TerrainGenerationTest {
   }
 
   [Fact]
-  public async Task TestValidationAndDeterminism() {
+  public void TestValidationAndDeterminism() {
     var g1 = new Grid(SIZE);
-    var nobody = new TerrainGeneration(g1, new CityManager(g1), Field.Data.Tribes, []);
-    await Should.ThrowAsync<InvalidOperationException>(nobody.GenerateMapAsync);
+    var nobody = new MapGenerator(g1, new CityManager(g1), Field.Data.Tribes, []);
+    Should.Throw<InvalidOperationException>(nobody.Generate);
 
     var g2 = new Grid(SIZE);
-    var single = new TerrainGeneration(g2, new CityManager(g2), Field.Data.Tribes, [new Player(TribeType.Imperius, 1)]);
-    await single.GenerateMapAsync();
-    await Should.ThrowAsync<InvalidOperationException>(single.GenerateMapAsync);
+    var single = new MapGenerator(g2, new CityManager(g2), Field.Data.Tribes, [new Player(TribeType.Imperius, 1)]);
+    single.Generate();
+    Should.Throw<InvalidOperationException>(single.Generate, "There is a map on that board already");
 
-    var (first, _, _, _) = await GenerateMapAsync();
-    var (second, _, _, _) = await GenerateMapAsync();
+    var (first, _, _, _) = GenerateMap();
+    var (second, _, _, _) = GenerateMap();
     for (var i = 0u; i < SIZE * SIZE; i++) {
       (first[i].Kind, first[i].Biome, first[i].Modifier, first[i].Ruin)
         .ShouldBe((second[i].Kind, second[i].Biome, second[i].Modifier, second[i].Ruin));
@@ -192,9 +194,9 @@ public class TerrainGenerationTest {
   }
 
   [Fact]
-  public async Task TestContinentsMatchesDefaultBitForBit() {
-    var (defaultGrid, _, _, _) = await GenerateMapAsync(42);
-    var (continentsGrid, _, _, _) = await GenerateMapAsync(42, mapType: MapType.Continents);
+  public void TestContinentsMatchesDefaultBitForBit() {
+    var (defaultGrid, _, _, _) = GenerateMap(42);
+    var (continentsGrid, _, _, _) = GenerateMap(42, mapType: MapType.Continents);
 
     for (var i = 0u; i < SIZE * SIZE; i++) {
       (continentsGrid[i].Kind, continentsGrid[i].Biome, continentsGrid[i].Modifier, continentsGrid[i].Ruin)
@@ -205,12 +207,12 @@ public class TerrainGenerationTest {
   [Theory]
   [InlineData(7)]
   [InlineData(42)]
-  public async Task TestMapTypesProduceExpectedLandAndWaterProfiles(int seed) {
+  public void TestMapTypesProduceExpectedLandAndWaterProfiles(int seed) {
     var cells = (int)(SIZE * SIZE);
-    var (dryland, dryCities, _, dryPlayers) = await GenerateMapAsync(seed, mapType: MapType.Dryland);
-    var (lakes, lakeCities, _, lakePlayers) = await GenerateMapAsync(seed, mapType: MapType.Lakes);
-    var (archipelago, archCities, _, archPlayers) = await GenerateMapAsync(seed, mapType: MapType.Archipelago);
-    var (continents, _, _, _) = await GenerateMapAsync(seed, mapType: MapType.Continents);
+    var (dryland, dryCities, _, dryPlayers) = GenerateMap(seed, mapType: MapType.Dryland);
+    var (lakes, lakeCities, _, lakePlayers) = GenerateMap(seed, mapType: MapType.Lakes);
+    var (archipelago, archCities, _, archPlayers) = GenerateMap(seed, mapType: MapType.Archipelago);
+    var (continents, _, _, _) = GenerateMap(seed, mapType: MapType.Continents);
 
     var (dryLand, dryWater, _) = CountTerrain(dryland);
     var (lakesLand, lakesWater, _) = CountTerrain(lakes);
@@ -233,7 +235,7 @@ public class TerrainGenerationTest {
     lakeCities.Cities.Count(i => lakes[i].GetCustomData<CityData>().Capital).ShouldBe(lakePlayers.Length);
     archCities.Cities.Count(i => archipelago[i].GetCustomData<CityData>().Capital).ShouldBe(archPlayers.Length);
 
-    var (archRepeat, _, _, _) = await GenerateMapAsync(seed, mapType: MapType.Archipelago);
+    var (archRepeat, _, _, _) = GenerateMap(seed, mapType: MapType.Archipelago);
     for (var i = 0u; i < SIZE * SIZE; i++) {
       (archRepeat[i].Kind, archRepeat[i].Biome, archRepeat[i].Modifier, archRepeat[i].Ruin)
         .ShouldBe((archipelago[i].Kind, archipelago[i].Biome, archipelago[i].Modifier, archipelago[i].Ruin));
@@ -258,9 +260,9 @@ public class TerrainGenerationTest {
   }
 
   [Fact]
-  public async Task TestPangeaIsOneLandWithTheSeaAround() {
+  public void TestPangeaIsOneLandWithTheSeaAround() {
     for (var seed = 1; seed <= 12; seed++) {
-      var (grid, cities, _, players) = await GenerateMapAsync(seed, [TribeType.Imperius, TribeType.Bardur, TribeType.Oumaji, TribeType.Kickoo], MapType.Pangea);
+      var (grid, cities, _, players) = GenerateMap(seed, _four, MapType.Pangea);
       var lands = Lands(grid);
       lands[0].Tiles.ShouldBeInRange((int)(SIZE * SIZE * 0.4), (int)(SIZE * SIZE * 0.6));
       lands[0].Capitals.ShouldBe(players.Length, "Everybody lives on it");
@@ -272,9 +274,9 @@ public class TerrainGenerationTest {
   }
 
   [Fact]
-  public async Task TestInAWaterWorldEverybodyHasASmallIslandOfTheirOwn() {
+  public void TestInAWaterWorldEverybodyHasASmallIslandOfTheirOwn() {
     for (var seed = 1; seed <= 12; seed++) {
-      var (grid, _, _, players) = await GenerateMapAsync(seed, [TribeType.Imperius, TribeType.Bardur, TribeType.Oumaji, TribeType.Kickoo], MapType.WaterWorld);
+      var (grid, _, _, players) = GenerateMap(seed, _four, MapType.WaterWorld);
       var lands = Lands(grid);
       lands.Sum(land => land.Tiles).ShouldBeLessThan((int)(SIZE * SIZE * 0.45));
       lands.Count(land => land.Capitals == 1).ShouldBe(players.Length);
@@ -295,10 +297,10 @@ public class TerrainGenerationTest {
   }
 
   [Fact]
-  public async Task TestThereIsMoreLandOnADryMap() {
+  public void TestThereIsMoreLandOnADryMap() {
     var landCounts = new Dictionary<MapType, int>();
     foreach (var mapType in Enum.GetValues<MapType>()) {
-      var grid = (await Field.OfMapAsync(mapType, 11, seed: 77, TribeType.Elyrion, TribeType.Imperius)).Grid;
+      var grid = Field.OfMap(mapType, 11, seed: 77, TribeType.Elyrion, TribeType.Imperius).Grid;
       var land = 0;
       for (var i = 0u; i < grid.Size * grid.Size; i++) {
         if (grid[i].Kind is not (TileKind.Water or TileKind.Ocean)) land++;

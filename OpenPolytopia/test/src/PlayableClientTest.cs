@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
 using Common.Gameplay;
+using Common.Maps;
 using Common.Network.Packets;
 using Godot;
 using Shouldly;
@@ -20,8 +21,8 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
     var cities = new CityManager(grid);
     var troops = new TroopManager(11, GameData.Current.Troops);
     var players = new[] { new Player(TribeType.Imperius, 1), new Player(TribeType.Bardur, 2) };
-    await new TerrainGeneration(grid, cities, GameData.Current.Tribes, players, seed: 42).GenerateMapAsync();
-    var game = new Common.Gameplay.Game(grid, cities, troops, GameData.Current, players);
+    await Task.Run(new MapGenerator(grid, cities, GameData.Current.Tribes, players, seed: 42).Generate);
+    var game = new Common.Gameplay.Game(new Board(grid, cities, troops), GameData.Current, players);
     game.Start();
 
     var cells = (int)(grid.Size * grid.Size);

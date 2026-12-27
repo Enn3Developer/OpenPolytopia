@@ -2,9 +2,10 @@ namespace OpenPolytopia.Common.Gameplay;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
-/// <summary>Research, building/harvesting, and city capture actions.</summary>
+/// <summary>Cities and what people build around them: knowledge, buildings, trade, and land that changes hands.</summary>
 public partial class Game {
   public GameActionResult ResearchTech(int playerId, string techId) {
     var turnResult = CheckTurn(playerId, out var player);
@@ -44,38 +45,6 @@ public partial class Game {
     return result;
   }
 
-  public CaptureResult Capture(int playerId, Vector2I position) {
-    var turnResult = CheckTurn(playerId, out var player);
-    if (turnResult != GameActionResult.Ok) return RejectedCapture(turnResult);
-    var check = this.CheckCapture(playerId, position);
-    if (check != GameActionResult.Ok) return RejectedCapture(check);
-
-    var cityId = (uint)Grid[position].City;
-    var result = ResolveCapture(player, position, cityId, Cities[cityId]);
-    Settle();
-    return result;
-  }
-
-  public GameActionResult ChooseCityReward(int playerId, Vector2I position, uint choice) =>
-    ChooseCityReward(playerId, position, choice, out _);
-
-  public GameActionResult ChooseCityReward(int playerId, Vector2I position, uint choice, out int chosenLevel) {
-    chosenLevel = 0;
-    var turnResult = CheckTurn(playerId, out var player);
-    if (turnResult != GameActionResult.Ok) return turnResult;
-    var place = this.CheckOwnCity(playerId, position);
-    if (place != GameActionResult.Ok) return place;
-
-    var cityId = (uint)Grid[position].City;
-    var city = Cities[cityId];
-    if (city.PendingRewardLevel < CityGifts.FIRST_LEVEL || choice > 1) return GameActionResult.InvalidParameters;
-
-    chosenLevel = PopPendingReward(cityId);
-    ApplyCityReward(cityId, position, chosenLevel, choice, player);
-    Settle();
-    return GameActionResult.Ok;
-  }
-
   /// <summary>Puts up what a player has just paid for.</summary>
   private BuildResult Raise(PlayerState player, Vector2I position, BuildingType type, Building building) {
     var index = Grid.GridPositionToIndex(position);
@@ -86,16 +55,16 @@ public partial class Game {
     Grid.ModifyTile(position, (ref Tile t) => {
       if (type is BuildingType.Road or BuildingType.Bridge) t.Roads = true;
       if (bridge is { } direction) t.SetCustomData(new BridgeData { Direction = direction });
-      if (isNectar) SetNectar(ref t, false);
-      else if (building.ConsumesResource) t.Modifier = 0;
+      if (building.ConsumesResource && !isNectar) t.Modifier = 0;
       if (building.Wonder != Wonder.None) t.Wonder = building.Wonder;
       if (type == BuildingType.Atoll && Construction.HasKelp(t)) t.Modifier = 0;
       // The spores stay in the ground, whatever happens to the fungi.
       if (type == BuildingType.Fungi) (t.Kind, t.Modifier) = (TileKind.Field, (int)FieldTileModifier.Crop);
       if (building.TileBuilding != 0) Construction.Place(ref t, type, building);
     });
-    if (building.TileBuilding != 0) _builtTurns[index] = Turn;
-    if (GetOverlay(position) == TileOverlay.Spores) SetOverlay(position, TileOverlay.None);
+    if (isNectar) ModifySite(position, (ref SiteData site) => site.HasNectar = false);
+    if (building.TileBuilding != 0) Board.SetBuiltTurn(index, Turn);
+    if (GetOverlay(position) == TileOverlay.Spores) Board.SetOverlay(position, TileOverlay.None);
     if (type == BuildingType.Algae) GrowAlgae(position);
 
     var levelsGained = population > 0 ? AddPopulation(cityId, population) : 0;
@@ -112,26 +81,51 @@ public partial class Game {
     LosePopulation(cityId, Construction.PopulationOf(this, position, type));
     FeedNeighbors(position, type, LosePopulation);
     Grid.ModifyTile(position, (ref Tile t) => Construction.Clear(ref t));
-    _builtTurns[Grid.GridPositionToIndex(position)] = 0;
+    Board.SetBuiltTurn(Grid.GridPositionToIndex(position), 0);
+  }
+
+  /// <summary>Goes through the mills and forges around that work what a building produces.</summary>
+  private void FeedNeighbors(Vector2I position, BuildingType type, Action<uint, uint> feed) {
+    var product = Construction.ProductOf(type);
+    foreach (var neighbor in this.NeighborsOf(position)) {
+      if (Construction.TypeAt(this, neighbor) is not { } worker || Buildings[worker] is not { } mill ||
+          mill.AdjacentTo != product || mill.AdjacentPopulation == 0 || !Construction.WorkTogether(this, position, neighbor))
+        continue;
+      var cityId = (uint)Grid[neighbor].City;
+      if (cityId != 0 && Cities[cityId].Owner != 0) feed(cityId, mill.AdjacentPopulation);
+    }
+  }
+
+  // Land that changes hands ----------------------------------------------------------------------------------------------
+
+  public CaptureResult Capture(int playerId, Vector2I position) {
+    var turnResult = CheckTurn(playerId, out var player);
+    if (turnResult != GameActionResult.Ok) return RejectedCapture(turnResult);
+    var check = this.CheckCapture(playerId, position);
+    if (check != GameActionResult.Ok) return RejectedCapture(check);
+
+    var cityId = (uint)Grid[position].City;
+    var result = ResolveCapture(player, position, cityId, Cities[cityId]);
+    Settle();
+    return result;
   }
 
   private CaptureResult ResolveCapture(PlayerState player, Vector2I position, uint cityId, CityData cityData) {
     var previousOwnerId = cityData.Owner;
     var wasVillage = cityData.Level == 0;
     if (this[previousOwnerId] is { } loser) SetTrade(loser, cityId, isOpen: false);
+    Gifts.Forget(cityId);
 
     foreach (var (index, troop) in Troops.Troops()) {
       if (troop.City == cityId) Troops.ModifyTroop(index, (ref TroopData data) => data.City = 0);
     }
     Cities.ModifyCity(cityId, (ref CityData city) => {
       city.Owner = player.Id;
-      city.Capital = _capitalIdByPlayer.GetValueOrDefault(player.Id) == cityId;
+      city.Capital = player.Capital == cityId;
       if (wasVillage) city.Level = 1;
       city.Troops = 0;
       city.Connected = false;
-      city.PendingRewardLevel = 0;
     });
-    _pendingRewardQueues.Remove(cityId);
     Grid.ModifyTile(position, (ref Tile t) => {
       t.Owner = player.Id;
       if (!wasVillage) return;
@@ -145,14 +139,15 @@ public partial class Game {
     TakeOverLand(cityId, player, TribeOf(previousOwnerId));
     foreach (var (workshop, before) in workshops) Rehire(workshop, before);
     RevealAround(player, position, radius: 1);
-    MoveIntoCity(position, cityId);
+    Board.MoveIn(position, cityId);
     SpendTurn(position);
 
-    if (previousOwnerId != 0) TriggerHostileWar(player.Id, previousOwnerId);
+    if (previousOwnerId != 0) GoToWar(player.Id, previousOwnerId);
 
     var eliminatedPlayer = 0;
+    var isCheckmate = cityData.Capital && Settings.House.Has(HouseRules.Checkmate);
     // Whoever is out already, and only has left some cities behind, doesn't go out again.
-    if (this[previousOwnerId] is { Alive: true } previousOwner && (OwnedCities(previousOwnerId) == 0 || (cityData.Capital && Settings.House.Has(HouseRules.Checkmate)))) {
+    if (this[previousOwnerId] is { Alive: true } previousOwner && (isCheckmate || OwnedCities(previousOwnerId) == 0)) {
       Eliminate(previousOwner);
       eliminatedPlayer = previousOwnerId;
     }
@@ -198,27 +193,19 @@ public partial class Game {
     }
   }
 
-  /// <summary>What was a farm goes on as fungi. They are as tall as the people that the farm has already brought: those don't come twice.</summary>
-  private void TakeOverFarm(uint index) {
-    if (Grid[index] is not { Kind: TileKind.Field, Building: (int)FieldTileBuilding.Farm } tile || tile.GetCustomData<SiteData>() is not { Level: 0 } site) return;
-    site.Level = Buildings[BuildingType.Farm]?.Population ?? 1;
-    Grid.ModifyTile(index, (ref Tile t) => t.SetCustomData(site));
-  }
-
   /// <summary>Draws the borders of a city around everything that nobody has claimed yet. Wherever Polaris settle, it freezes.</summary>
   private uint ClaimTerritory(Vector2I position, uint cityId, PlayerState player, int radius = 1) {
     var claimedTiles = 0u;
-    for (var dy = -radius; dy <= radius; dy++) {
-      for (var dx = -radius; dx <= radius; dx++) {
-        var neighbor = position + new Vector2I(dx, dy);
-        if (!IsInside(neighbor) || Grid[neighbor] is not { Owner: 0, City: 0, Kind: not TileKind.Village }) continue;
-        Grid.ModifyTile(neighbor, (ref Tile t) => (t.Owner, t.City) = (player.Id, (int)cityId));
-        if (player.Tribe.BringsFrost()) Freeze(neighbor, player.Tribe);
-        claimedTiles++;
-      }
+    foreach (var tile in this.TilesAround(position, radius)) {
+      if (Grid[tile] is not { Owner: 0, City: 0, Kind: not TileKind.Village }) continue;
+      Grid.ModifyTile(tile, (ref Tile t) => (t.Owner, t.City) = (player.Id, (int)cityId));
+      if (player.Tribe.BringsFrost()) Freeze(tile, player.Tribe);
+      claimedTiles++;
     }
     return claimedTiles;
   }
+
+  // People, and what a city gives them -----------------------------------------------------------------------------------
 
   private uint AddPopulation(uint cityId, uint amount) {
     if (amount == 0) return 0;
@@ -241,7 +228,7 @@ public partial class Game {
     if (levelsGained == 0) return 0;
 
     for (var reachedLevel = levelBefore + 1; reachedLevel <= levelAfter; reachedLevel++) {
-      EnqueueCityReward(cityId, Math.Min(reachedLevel, CityGifts.LAST_LEVEL));
+      Gifts.Add(cityId, Math.Min(reachedLevel, CityGifts.LAST_LEVEL));
     }
     return levelsGained;
   }
@@ -252,37 +239,30 @@ public partial class Game {
     Cities.ModifyCity(cityId, (ref CityData city) => city.Population -= (int)amount);
   }
 
-  private void EnqueueCityReward(uint cityId, int rewardTier) {
-    if (Cities[cityId].PendingRewardLevel == 0) {
-      Cities.ModifyCity(cityId, (ref CityData c) => c.PendingRewardLevel = rewardTier);
-      return;
-    }
-    if (!_pendingRewardQueues.TryGetValue(cityId, out var queue)) {
-      queue = new Queue<int>();
-      _pendingRewardQueues[cityId] = queue;
-    }
-    queue.Enqueue(rewardTier);
-  }
+  public GameActionResult ChooseCityReward(int playerId, Vector2I position, uint choice) =>
+    ChooseCityReward(playerId, position, choice, out _);
 
-  private int PopPendingReward(uint cityId) {
-    var current = Cities[cityId].PendingRewardLevel;
-    var next = 0;
-    if (_pendingRewardQueues.TryGetValue(cityId, out var queue) && queue.Count > 0) {
-      next = queue.Dequeue();
-      if (queue.Count == 0) _pendingRewardQueues.Remove(cityId);
-    }
-    Cities.ModifyCity(cityId, (ref CityData c) => c.PendingRewardLevel = next);
-    return current;
+  public GameActionResult ChooseCityReward(int playerId, Vector2I position, uint choice, out int chosenLevel) {
+    chosenLevel = 0;
+    var turnResult = CheckTurn(playerId, out var player);
+    if (turnResult != GameActionResult.Ok) return turnResult;
+    var place = this.CheckOwnCity(playerId, position);
+    if (place != GameActionResult.Ok) return place;
+
+    var cityId = (uint)Grid[position].City;
+    var city = Cities[cityId];
+    if (city.PendingRewardLevel < CityGifts.FIRST_LEVEL || choice > 1) return GameActionResult.InvalidParameters;
+
+    chosenLevel = Gifts.Take(cityId);
+    ApplyCityReward(cityId, position, chosenLevel, choice, player);
+    Settle();
+    return GameActionResult.Ok;
   }
 
   private void AutoResolvePendingRewards(PlayerState player) {
     foreach (var cityId in CityIdsOf(player.Id)) {
-      var cityPos = Grid.IndexToGridPosition(Cities.GetIndex(cityId));
-      var guard = 0;
-      while (Cities[cityId].PendingRewardLevel >= CityGifts.FIRST_LEVEL && guard++ < 64) {
-        var level = PopPendingReward(cityId);
-        ApplyCityReward(cityId, cityPos, level, choice: 0u, player);
-      }
+      while (Cities[cityId].PendingRewardLevel >= CityGifts.FIRST_LEVEL)
+        ApplyCityReward(cityId, Grid.IndexToGridPosition(Cities.GetIndex(cityId)), Gifts.Take(cityId), choice: 0u, player);
     }
   }
 
@@ -290,7 +270,7 @@ public partial class Game {
     switch (level) {
       case 2:
         if (choice == 0) Cities.ModifyCity(cityId, (ref CityData c) => c.Forge = true);
-        else RunExplorer(owner, cityPos);
+        else _explorerTrail = Explorer.Run(this, owner, cityPos);
         break;
       case 3:
         if (choice == 0) Cities.ModifyCity(cityId, (ref CityData c) => c.Wall = true);
@@ -306,12 +286,8 @@ public partial class Game {
         }
         break;
       default:
-        if (choice == 0) {
-          WelcomeSuperUnit(cityId, owner);
-        }
-        else {
-          Cities.ModifyCity(cityId, (ref CityData c) => c.Parks++);
-        }
+        if (choice == 0) WelcomeSuperUnit(cityId, owner);
+        else Cities.ModifyCity(cityId, (ref CityData c) => c.Parks++);
         break;
     }
   }
@@ -325,16 +301,17 @@ public partial class Game {
     ApplyTentacles(owner, position);
   }
 
-  private uint ResolveCapitalId(int playerId) {
-    if (_capitalIdByPlayer.TryGetValue(playerId, out var recordedId) && recordedId != 0) {
-      if (Cities[recordedId].Owner == playerId && Cities[recordedId].Capital) return recordedId;
-      return 0;
-    }
-    foreach (var id in CityIdsOf(playerId)) {
-      if (Cities[id].Capital) return id;
-    }
-    return 0;
+  // Trade ----------------------------------------------------------------------------------------------------------------
+
+  /// <summary>The capital of a player, while it's theirs; 0 when somebody else has it.</summary>
+  private uint CapitalOf(PlayerState player) {
+    bool IsTheirs(uint id) => Cities[id] is { Capital: true } city && city.Owner == player.Id;
+    if (player.Capital == 0) return CityIdsOf(player.Id).FirstOrDefault(IsTheirs);
+    return IsTheirs(player.Capital) ? player.Capital : 0;
   }
+
+  /// <summary>The capital, or any other city when that is lost; 0 when there is none.</summary>
+  private uint HeartOf(PlayerState player) => CapitalOf(player) is > 0 and var capital ? capital : CityIdsOf(player.Id).FirstOrDefault();
 
   /// <summary>Opens the trade with every city that has found a way to the capital, and stops it where the way is gone.</summary>
   private void UpdateTrade(PlayerState player) {
@@ -348,30 +325,14 @@ public partial class Game {
   private void SetTrade(PlayerState player, uint cityId, bool isOpen) {
     if (Cities[cityId].Connected == isOpen) return;
     Cities.ModifyCity(cityId, (ref CityData c) => c.Connected = isOpen);
-    foreach (var end in (uint[])[cityId, ResolveCapitalId(player.Id)]) {
+    foreach (var end in (uint[])[cityId, CapitalOf(player)]) {
       if (end == 0) continue;
       if (isOpen) AddPopulation(end, 1);
       else LosePopulation(end, 1);
     }
   }
 
-  /// <summary>Goes through the mills and forges around that work what a building produces.</summary>
-  private void FeedNeighbors(Vector2I position, BuildingType type, Action<uint, uint> feed) {
-    var product = Construction.ProductOf(type);
-    foreach (var neighbor in this.NeighborsOf(position)) {
-      if (Construction.TypeAt(this, neighbor) is not { } worker || Buildings[worker] is not { } mill ||
-          mill.AdjacentTo != product || mill.AdjacentPopulation == 0 || !Construction.WorkTogether(this, position, neighbor))
-        continue;
-      var cityId = (uint)Grid[neighbor].City;
-      if (cityId != 0 && Cities[cityId].Owner != 0) feed(cityId, mill.AdjacentPopulation);
-    }
-  }
-
   private static BuildResult RejectedBuild(GameActionResult result) => new(result, 0, 0, 0);
+
   private static CaptureResult RejectedCapture(GameActionResult result) => new(result, 0, 0, 0, 0);
 }
-
-public readonly record struct BuildResult(GameActionResult Result, uint CityId, uint Population, uint LevelsGained);
-
-public readonly record struct CaptureResult(GameActionResult Result, uint CityId, int PreviousOwner,
-  int EliminatedPlayer, uint ClaimedTiles);

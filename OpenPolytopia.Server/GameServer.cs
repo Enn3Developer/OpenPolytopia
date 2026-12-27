@@ -414,7 +414,7 @@ public partial class GameServer : IDisposable {
       SendTo(c.Id, new DiplomacyActionFailurePacket { GameId = p.GameId, Result = result });
       return;
     }
-    var newState = (byte)session.Game.GetDiplomacyState(playerId, (int)p.TargetPlayerId);
+    var newState = (byte)session.Game.Diplomacy.StateOf(playerId, (int)p.TargetPlayerId);
     BroadcastGameUpdate(session, (_, update) => new DiplomacyActionSuccessPacket {
       GameId = p.GameId, PlayerId = (uint)playerId, TargetPlayerId = p.TargetPlayerId,
       Action = p.Action, NewState = newState, Update = update

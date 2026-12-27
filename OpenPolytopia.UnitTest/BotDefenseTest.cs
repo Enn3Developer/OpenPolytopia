@@ -390,7 +390,7 @@ public class BotDefenseTest {
     try {
       return game.Troops.Troops().Where(e => e.Troop.Type != TroopType.Segment && seen.Contains(e.Index) && !game.AreFriends(player, (int)e.Troop.Player) && !game.IsAttackLocked((int)e.Troop.Player, player))
         .Select(e => game.Grid.IndexToGridPosition(e.Index)).Where(position => !game.IsTroopHiddenFrom(player, position))
-        .Any(position => game.ImagineReach(movement, position, game.CopyTileOverlays(), game.CopyTroopStatuses(), seen.Contains).Contains(city));
+        .Any(position => game.ImagineReach(movement, position, game.Board.Overlays, game.Board.Statuses, seen.Contains).Contains(city));
     }
     finally {
       game.Troops.SetRaw(index, inside);

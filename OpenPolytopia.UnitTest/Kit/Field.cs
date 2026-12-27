@@ -2,6 +2,7 @@ namespace OpenPolytopia;
 
 using Common;
 using Common.Gameplay;
+using Common.Maps;
 using Godot;
 
 /// <summary>
@@ -34,16 +35,15 @@ internal sealed class Field {
   }
 
   /// <summary>One that the game has laid out by itself.</summary>
-  public static async Task<Field> OfMapAsync(MapType map, uint size, int seed, IEnumerable<IPlayer> players, bool lighthouses = true) {
+  public static Field OfMap(MapType map, uint size, int seed, IEnumerable<IPlayer> players, bool lighthouses = true) {
     var field = new Field(size);
-    await new TerrainGeneration(field.Grid, field.Cities, Data.Tribes, [.. players], seed) { MapType = map, Lighthouses = lighthouses }
-      .GenerateMapAsync();
+    new MapGenerator(field.Grid, field.Cities, Data.Tribes, [.. players], seed) { MapType = map, Lighthouses = lighthouses }.Generate();
     return field;
   }
 
-  /// <inheritdoc cref="OfMapAsync(MapType, uint, int, IEnumerable{IPlayer}, bool)"/>
-  public static Task<Field> OfMapAsync(MapType map, uint size, int seed, params ReadOnlySpan<TribeType> tribes) =>
-    OfMapAsync(map, size, seed, PlayersOf(tribes));
+  /// <inheritdoc cref="OfMap(MapType, uint, int, IEnumerable{IPlayer}, bool)"/>
+  public static Field OfMap(MapType map, uint size, int seed, params ReadOnlySpan<TribeType> tribes) =>
+    OfMap(map, size, seed, PlayersOf(tribes));
 
   /// <summary>Somebody for each of the tribes; the first one gets the number 1.</summary>
   public static List<Player> PlayersOf(params ReadOnlySpan<TribeType> tribes) {
@@ -81,7 +81,7 @@ internal sealed class Field {
 
   /// <summary>People sit down, but nobody has begun yet.</summary>
   public Game Seat(IReadOnlyList<IPlayer> players, GameSettings? settings = null) =>
-    new(Grid, Cities, Troops, Data, players, settings);
+    new(new Board(Grid, Cities, Troops), Data, players, settings);
 
   /// <summary>People sit down, and the match begins.</summary>
   public Game Start(IReadOnlyList<IPlayer> players, GameSettings? settings = null) {

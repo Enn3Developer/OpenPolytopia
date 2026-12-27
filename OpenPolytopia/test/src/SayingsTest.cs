@@ -21,7 +21,7 @@ public class SayingsTest(Node testScene) : TestClass(testScene) {
     var cities = new CityManager(grid);
     Found(grid, cities, _home, 1);
     Found(grid, cities, _enemyHome, 2);
-    var match = new Match(grid, cities, new TroopManager(SIZE, GameData.Current.Troops), GameData.Current, [new Player(TribeType.Imperius, 1), new Player(TribeType.Imperius, 2)]);
+    var match = new Match(new Board(grid, cities, new TroopManager(SIZE, GameData.Current.Troops)), GameData.Current, [new Player(TribeType.Imperius, 1), new Player(TribeType.Imperius, 2)]);
     match.Start();
     foreach (var player in match.Players) player.Stars = 100;
     foreach (var (index, _) in match.Troops.Troops().ToList()) match.Troops.DeleteTroop(match.Grid.IndexToGridPosition(index));
@@ -172,7 +172,7 @@ public class SayingsTest(Node testScene) : TestClass(testScene) {
       m[1]!.MetPlayers.Add(2);
       m[2]!.MetPlayers.Add(1);
       m.PerformDiplomacyAction(1, 2, DiplomacyAction.EstablishEmbassy).ShouldBe(GameActionResult.Ok);
-      return (m.DiplomacyIncome(1), m.DiplomacyIncome(2)) == (2, 2) && AtPeace(m, true) - AtPeace(NewMatch(), false) == 4;
+      return (m.Diplomacy.IncomeOf(1), m.Diplomacy.IncomeOf(2)) == (2, 2) && AtPeace(m, true) - AtPeace(NewMatch(), false) == 4;
     }),
     ("earns nothing", m => {
       var before = Economy.Income(m, 1);
@@ -219,7 +219,7 @@ public class SayingsTest(Node testScene) : TestClass(testScene) {
     match.PerformDiplomacyAction(1, 2, DiplomacyAction.OfferPeace).ShouldBe(GameActionResult.Ok);
     match.EndTurn(1);
     match.PerformDiplomacyAction(2, 1, DiplomacyAction.AcceptPeace).ShouldBe(GameActionResult.Ok);
-    return match.DiplomacyIncome(1);
+    return match.Diplomacy.IncomeOf(1);
   }
 
   [Test]

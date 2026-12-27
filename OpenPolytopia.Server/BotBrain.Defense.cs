@@ -37,7 +37,7 @@ public static partial class BotBrain {
         if (troop.Type != TroopType.Segment && IsHostile((int)troop.Player)) _enemies.Add(position);
       }
       _movement = new TroopMovement(_board, game.Grid);
-      (_overlays, _statuses) = (game.CopyTileOverlays(), game.CopyTroopStatuses());
+      (_overlays, _statuses) = (game.Board.CopyOverlays(), game.Board.CopyStatuses());
     }
 
     /// <summary>The enemies that can be in a city on their next turn if nobody stands in it.</summary>

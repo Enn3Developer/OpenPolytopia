@@ -53,21 +53,24 @@ public class TroopManager(uint size, TroopCatalog catalog) {
     return troop;
   }
 
+  /// <summary>Only the piece itself: what else there is to a troop is up to the <see cref="Gameplay.Board"/>.</summary>
   public void MoveTroop(Vector2I originalPosition, Vector2I newPosition) {
     var newIndex = GridPositionToIndex(newPosition);
     if (_grid[newIndex].IsValid())
       throw new ArgumentException("newPosition argument isn't valid because there already is a troop there", nameof(newPosition));
-    var troop = DeleteTroop(originalPosition);
-    troop.Moved = true;
-    _grid[newIndex] = troop;
+    _grid[newIndex] = DeleteTroop(originalPosition);
   }
+
+  /// <summary>The most health that a troop can have, or whoever is on board of it.</summary>
+  public uint MaxHpOf(TroopData troop, TroopType? passenger = null) =>
+    catalog[passenger ?? troop.Type].MaxHp + (troop.Veteran ? VETERAN_HP : 0u);
 
   /// <summary>Makes a veteran out of a troop: more health, and all of it back.</summary>
   public void SetVeteran(Vector2I position) {
     var index = GridPositionToIndex(position);
     if (!_grid[index].IsValid()) return;
     _grid[index].Veteran = true;
-    _grid[index].Hp = catalog[_grid[index].Type].MaxHp + VETERAN_HP;
+    _grid[index].Hp = MaxHpOf(_grid[index]);
   }
 
   /// <inheritdoc cref="TroopCatalog.VariantFor"/>

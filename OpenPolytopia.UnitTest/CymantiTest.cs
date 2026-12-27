@@ -42,13 +42,13 @@ public class CymantiTest {
     foreach (var pos in (Vector2I[])[P(1, 3), P(2, 3), P(3, 3)]) {
       game.Grid.ModifyTile(pos, (ref Tile t) => t.Kind = pos.X == 2 ? TileKind.Water : TileKind.Field);
     }
-    game.SetOverlay(P(2, 3), TileOverlay.Algae);
+    game.Board.SetOverlay(P(2, 3), TileOverlay.Algae);
     game.Troops.SpawnTroop(P(1, 3), 1, 0, TroopType.Rider);
     game.ReachableTiles(1, P(1, 3)).ShouldContain(P(3, 3));
 
     game.Troops.SpawnTroop(P(1, 4), 2, 0, TroopType.Rider);
     game.Grid.ModifyTile(P(2, 4), (ref Tile t) => t.Kind = TileKind.Water);
-    game.SetOverlay(P(2, 4), TileOverlay.Algae);
+    game.Board.SetOverlay(P(2, 4), TileOverlay.Algae);
     game.Grid.ModifyTile(P(3, 4), (ref Tile t) => t.Kind = TileKind.Field);
     var enemyReach = game.ReachableTiles(2, P(1, 4));
     enemyReach.ShouldContain(P(2, 4));
@@ -61,7 +61,7 @@ public class CymantiTest {
       t.Owner = 1;
       t.City = (int)p1CapId;
     });
-    game.SetOverlay(fungiPos, TileOverlay.Spores);
+    game.Board.SetOverlay(fungiPos, TileOverlay.Spores);
     var starsBeforeFungi = game[1]!.Stars;
     var popBeforeFungi = PeopleOf(game);
     game.Build(1, fungiPos, BuildingType.Fungi).Result.ShouldBe(GameActionResult.Ok);
@@ -100,7 +100,7 @@ public class CymantiTest {
       d.Moved = false;
       d.Attacked = false;
     });
-    wallGame.SetTroopStatus(p2Cap, TroopStatusFlags.Poisoned);
+    wallGame.Board.SetTroopStatus(p2Cap, TroopStatusFlags.Poisoned);
     var poisonedAttack = wallGame.Attack(1, P(5, 1), p2Cap);
     poisonedAttack.Result.ShouldBe(GameActionResult.Ok);
     var poisonedDamage = wallGame.Troops[TroopType.Defender].MaxHp - poisonedAttack.DefenderHp;
@@ -110,7 +110,7 @@ public class CymantiTest {
     var healGame = NewMatch(TribeType.Cymanti);
     healGame.Troops.SpawnTroop(P(4, 4), 2, 0, TroopType.Warrior);
     healGame.Troops.ModifyTroop(P(4, 4), (ref TroopData d) => d.Hp = 5);
-    healGame.SetTroopStatus(P(4, 4), TroopStatusFlags.Poisoned);
+    healGame.Board.SetTroopStatus(P(4, 4), TroopStatusFlags.Poisoned);
     NextRound(healGame);
     healGame.GetTroopStatus(P(4, 4)).HasFlag(TroopStatusFlags.Poisoned).ShouldBeFalse();
     healGame.Troops[P(4, 4)].Hp.ShouldBe(5u);
@@ -169,13 +169,13 @@ public class CymantiTest {
     eat1.DefenderKilled.ShouldBeTrue();
     eat1.AttackerPosition.ShouldBe(P(3, 4));
     game.Troops[P(2, 4)].Type.ShouldBe(TroopType.Segment);
-    game.GetCentipedeSegments(P(3, 4)).ShouldBe([P(2, 4)]);
+    game.Board.SegmentsOf(P(3, 4)).ShouldBe([P(2, 4)]);
 
     NextRound(game);
     game.MoveTroop(1, P(3, 4), P(4, 4)).ShouldBe(GameActionResult.Ok);
     game.Troops[P(3, 4)].Type.ShouldBe(TroopType.Segment);
     game.Troops[P(2, 4)].IsValid().ShouldBeFalse();
-    game.GetCentipedeSegments(P(4, 4)).ShouldBe([P(3, 4)]);
+    game.Board.SegmentsOf(P(4, 4)).ShouldBe([P(3, 4)]);
 
     // Killing 2nd enemy grows chain to 2 segments.
     game.Troops.SpawnTroop(P(5, 4), 2, 0, TroopType.Warrior);
@@ -183,7 +183,7 @@ public class CymantiTest {
     var eat2 = game.Attack(1, P(4, 4), P(5, 4));
     eat2.Result.ShouldBe(GameActionResult.Ok);
     eat2.DefenderKilled.ShouldBeTrue();
-    game.GetCentipedeSegments(P(5, 4)).ShouldBe([P(4, 4), P(3, 4)]);
+    game.Board.SegmentsOf(P(5, 4)).ShouldBe([P(4, 4), P(3, 4)]);
     game.Troops[P(4, 4)].Type.ShouldBe(TroopType.Segment);
     game.Troops[P(3, 4)].Type.ShouldBe(TroopType.Segment);
 
@@ -199,7 +199,7 @@ public class CymantiTest {
     promoted.IsValid().ShouldBeTrue();
     promoted.Type.ShouldBe(TroopType.Centipede);
     promoted.Hp.ShouldBe(20u);
-    game.GetCentipedeSegments(P(4, 4)).ShouldBe([P(3, 4)]);
+    game.Board.SegmentsOf(P(4, 4)).ShouldBe([P(3, 4)]);
 
     // Explode on Boomchi (water) deletes self, deals 50% AoE melee damage + Poisoned, leaves Algae.
     var explodeGame = NewMatch(TribeType.Cymanti);

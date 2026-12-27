@@ -25,7 +25,7 @@ public class AquacultureTest {
 
   private static void Flood(Game game, Vector2I position, TileKind kind) {
     game.Grid.ModifyTile(position, (ref Tile t) => (t.Kind, t.Modifier) = (kind, 0));
-    game.SetOverlay(position, TileOverlay.None);
+    game.Board.SetOverlay(position, TileOverlay.None);
   }
 
   private static void Learn(Game game) {
@@ -151,7 +151,7 @@ public class AquacultureTest {
     // A wall of dry land stops them, until somebody floods it.
     for (var y = 0; y < 16; y++) game.Grid.ModifyTile(P(7, y), (ref Tile t) => t.Kind = TileKind.Field);
     TradeNetwork.Of(game, 1).Cities.ShouldNotContain(far);
-    game.SetOverlay(P(7, 4), TileOverlay.Flooded);
+    game.Board.SetOverlay(P(7, 4), TileOverlay.Flooded);
     TradeNetwork.Of(game, 1).Cities.ShouldContain(far);
 
     // An atoll that somebody else has taken only works for them.
@@ -160,7 +160,7 @@ public class AquacultureTest {
   }
 
   private static async Task<(Grid Grid, CityManager Cities)> NewMapAsync(MapType map, int seed, params TribeType[] tribes) {
-    var field = await Field.OfMapAsync(map, 18, seed, tribes);
+    var field = Field.OfMap(map, 18, seed, tribes);
     return (field.Grid, field.Cities);
   }
 

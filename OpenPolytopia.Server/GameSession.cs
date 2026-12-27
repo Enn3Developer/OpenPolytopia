@@ -335,8 +335,10 @@ public partial class GameSession {
   }
 
   /// <summary>How the troop on a tile is doing, with a word about the ground below it.</summary>
-  private byte StatusOf(uint index) =>
-    (byte)(Game.GetTroopStatus(index) | (Game.IsCovered(Game.Grid.IndexToGridPosition(index)) ? TroopStatusFlags.Covered : TroopStatusFlags.None));
+  private byte StatusOf(uint index) {
+    var cover = Game.IsCovered(Game.Grid.IndexToGridPosition(index)) ? TroopStatusFlags.Covered : TroopStatusFlags.None;
+    return (byte)(Game.Board.GetTroopStatus(index) | cover);
+  }
 
   /// <summary>The players in the eyes of one of them, who only knows what the own people have researched, and the team mates.</summary>
   private List<GamePlayerData> PlayersInTheEyesOf(int viewerPlayerId, IEnumerable<GamePlayerData> players) =>
@@ -356,10 +358,10 @@ public partial class GameSession {
     Index = index,
     Tile = Game.Grid[index].Raw,
     Troop = hidesTroop ? 0u : Game.Troops[index].Raw,
-    Overlay = (byte)Game.GetOverlay(index),
+    Overlay = (byte)Game.Board.GetOverlay(index),
     TroopStatus = hidesTroop ? (byte)0 : StatusOf(index),
-    TroopNote = hidesTroop ? 0u : Game.GetTroopNote(index).Raw,
-    BuiltTurn = Game.GetBuiltTurn(index),
+    TroopNote = hidesTroop ? 0u : Game.Board.GetTroopNote(index).Raw,
+    BuiltTurn = Game.Board.GetBuiltTurn(index),
   };
 
   public GameUpdate FilterUpdateFor(int viewerPlayerId, GameUpdate fullUpdate) {
@@ -526,14 +528,14 @@ public partial class GameSession {
       if (idx >= (uint)cells) continue;
       fogMask[idx >> 3] |= (byte)(1 << (int)(idx & 7));
       tiles[idx] = InTheEyesOf(viewerPlayerId, Game.Grid[idx].Raw);
-      overlays[idx] = (byte)Game.GetOverlay(idx);
+      overlays[idx] = (byte)Game.Board.GetOverlay(idx);
       var pos = Game.Grid.IndexToGridPosition(idx);
       var troop = Game.Troops[idx];
       var hidden = Game.IsTroopHiddenFrom(viewerPlayerId, pos);
       troops[idx] = hidden ? 0u : UnitInTheEyesOf(viewerPlayerId, troop.Raw);
       statuses[idx] = hidden ? (byte)0 : StatusOf(idx);
-      notes[idx] = hidden ? 0u : Game.GetTroopNote(idx).Raw;
-      built[idx] = Game.GetBuiltTurn(idx);
+      notes[idx] = hidden ? 0u : Game.Board.GetTroopNote(idx).Raw;
+      built[idx] = Game.Board.GetBuiltTurn(idx);
       if (!hidden && troop.IsValid() && (int)troop.Player != viewerPlayerId &&
           !Game.AreTeammates(viewerPlayerId, (int)troop.Player) &&
           Game.Troops[troop.Type].Skills.HasSkill(Skill.Hide)) {
@@ -560,7 +562,7 @@ public partial class GameSession {
     var cells = (int)(Game.Grid.Size * Game.Grid.Size);
     var tiles = new ulong[cells];
     var troops = new uint[cells];
-    var overlays = Game.CopyTileOverlays();
+    var overlays = Game.Board.CopyOverlays();
     var statuses = new byte[cells];
     var notes = new uint[cells];
     var built = new uint[cells];
@@ -568,8 +570,8 @@ public partial class GameSession {
       tiles[i] = Game.Grid[i].Raw;
       troops[i] = Game.Troops[i].Raw;
       statuses[i] = StatusOf(i);
-      notes[i] = Game.GetTroopNote(i).Raw;
-      built[i] = Game.GetBuiltTurn(i);
+      notes[i] = Game.Board.GetTroopNote(i).Raw;
+      built[i] = Game.Board.GetBuiltTurn(i);
     }
     return (tiles, troops, overlays, statuses, notes, built);
   }
@@ -579,10 +581,10 @@ public partial class GameSession {
     Tribe = (uint)p.Tribe, Stars = p.Stars, Score = p.Score, Alive = p.Alive,
     ResearchedTechs = [.. p.TechTree.ResearchedIds()],
     TeamId = p.TeamId,
-    Embassies = [.. Game.EmbassiesOf(p.Id)],
-    PeaceAllies = [.. Game.PeaceAlliesOf(p.Id)],
-    PendingPeaceFrom = [.. Game.PendingPeaceFromOf(p.Id)],
-    AttackLockedTargets = [.. Game.AttackLockedTargetsOf(p.Id)],
+    Embassies = [.. Game.Diplomacy.EmbassiesOf(p.Id)],
+    PeaceAllies = [.. Game.Diplomacy.FriendsOf(p.Id)],
+    PendingPeaceFrom = [.. Game.Diplomacy.OffersTo(p.Id)],
+    AttackLockedTargets = [.. Game.Diplomacy.LockedTargetsOf(p.Id)],
     IsBot = p.BotDifficulty > 0,
     BotDifficulty = p.BotDifficulty,
     Kills = p.Kills,

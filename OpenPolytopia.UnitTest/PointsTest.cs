@@ -67,7 +67,7 @@ public class PointsTest {
 
     game.Troops.DeleteTroop(place);
     game.Troops.SpawnTroop(place, 1, 0, TroopType.Warrior);
-    game.CountPoints();
+    Points.Count(game);
     var (before, after) = (mine.Score, theirs.Score);
     after.ShouldBeGreaterThan(worth);
     game.Capture(1, place).Result.ShouldBe(GameActionResult.Ok);
@@ -81,11 +81,11 @@ public class PointsTest {
     var player = game[1]!;
     var points = player.Score;
     game.Troops.SpawnTroop(P(3, 3), 1, 0, TroopType.Knight);
-    game.CountPoints();
+    Points.Count(game);
     (player.Score - points).ShouldBe(8 * 5);
     // Nobody has ever paid for a giant, but everybody would.
     game.Troops.SpawnTroop(P(4, 4), 1, 0, TroopType.Giant);
-    game.CountPoints();
+    Points.Count(game);
     (player.Score - points).ShouldBe((8 + 10) * 5);
     foreach (var type in (TroopType[])[TroopType.Gaami, TroopType.Crab, TroopType.Centipede, TroopType.DragonEgg, TroopType.BabyDragon, TroopType.FireDragon])
       Points.StarsOf(game.Troops, type).ShouldBe(10, $"{type}");
@@ -94,7 +94,7 @@ public class PointsTest {
     player.TechTree.Research(TechIds.FISHING);
     game.Grid.ModifyTile(P(0, 4), (ref Tile tile) => (tile.Kind, tile.Building, tile.Owner) = (TileKind.Water, (int)WaterTileBuilding.Port, 1));
     game.Troops.SpawnTroop(P(0, 5), 1, 0, TroopType.Defender);
-    game.CountPoints();
+    Points.Count(game);
     points = player.Score;
     game.MoveTroop(1, P(0, 5), P(0, 4)).ShouldBe(GameActionResult.Ok);
     (game.Troops[P(0, 4)].Type, player.Score).ShouldBe((TroopType.Raft, points));
@@ -114,12 +114,12 @@ public class PointsTest {
     me.Stars = 50;
     LearnEverything(game, 1);
     me.MetPlayers.Add(2);
-    game.CountPoints();
+    Points.Count(game);
     var before = me.Score;
     game.PerformDiplomacyAction(1, 2, DiplomacyAction.EstablishEmbassy).ShouldBe(GameActionResult.Ok);
     var told = me.Score;
     told.ShouldBeGreaterThan(before, "They have never seen that capital");
-    game.CountPoints();
+    Points.Count(game);
     told.ShouldBe(me.Score);
   }
 }

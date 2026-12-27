@@ -31,9 +31,9 @@ public partial class Game {
   /// <summary>Whoever has been beaten works for the winner from now on, with half of their health.</summary>
   private void Enlist(PlayerState player, Vector2I from, Vector2I target) {
     player.Kills++;
-    ModifyTroopNote(from, (ref TroopNote note) => note.Kills++);
+    Board.ModifyTroopNote(from, (ref TroopNote note) => note.Kills++);
     ChangeSides(player, from, target);
-    foreach (var part in WholeBodyOf(target)) {
+    foreach (var part in Board.WholeBodyOf(target)) {
       var health = Math.Max(1u, this.MaxHpAt(part) / 2);
       Troops.ModifyTroop(part, (ref TroopData data) => data.Hp = health);
     }
@@ -45,18 +45,22 @@ public partial class Game {
 
   /// <summary>Drops a parcel on land that belongs to nobody, as far from one player as from the other if that can be done. Everybody sees where.</summary>
   private void Deliver() {
-    var free = Enumerable.Range(0, (int)(Grid.Size * Grid.Size)).Select(index => (uint)index)
-      .Where(index => Grid[index] is { Kind: TileKind.Field or TileKind.Forest, Owner: 0, City: 0, Building: 0, Modifier: 0, Wonder: Wonder.None, Ruin: false, Roads: false } && !Troops[index].IsValid() && GetOverlay(index) != TileOverlay.Flooded)
-      .Select(Grid.IndexToGridPosition).ToList();
-    if (free.Count == 0) return;
+    bool IsFree(Vector2I at) => !Troops[at].IsValid() && GetOverlay(at) != TileOverlay.Flooded && Grid[at] is {
+      Kind: TileKind.Field or TileKind.Forest, Owner: 0, City: 0, Building: 0, Modifier: 0, Wonder: Wonder.None, Ruin: false, Roads: false
+    };
+    int WayTo(Vector2I at, PlayerState player) => CityIdsOf(player.Id)
+      .Select(id => MatchExtensions.Distance(at, Grid.IndexToGridPosition(Cities.GetIndex(id)))).DefaultIfEmpty((int)Grid.Size).Min();
     int Unfairness(Vector2I at) {
-      var ways = Players.Where(player => player.Alive).Select(player => CityIdsOf(player.Id).Select(id => MatchExtensions.Distance(at, Grid.IndexToGridPosition(Cities.GetIndex(id)))).DefaultIfEmpty((int)Grid.Size).Min()).ToList();
+      var ways = Players.Where(player => player.Alive).Select(player => WayTo(at, player)).ToList();
       return ways.Max() - ways.Min();
     }
+    var tiles = Enumerable.Range(0, (int)(Grid.Size * Grid.Size)).Select(index => Grid.IndexToGridPosition((uint)index));
+    var free = tiles.Where(IsFree).ToList();
+    if (free.Count == 0) return;
     var place = Enumerable.Range(0, LOOKS).Select(_ => free[Random.Next(free.Count)]).MinBy(Unfairness);
     Grid.ModifyTile(place, (ref Tile t) => t.Ruin = true);
     // That's how one tells it from what has always been there.
-    _builtTurns[Grid.GridPositionToIndex(place)] = Turn;
+    Board.SetBuiltTurn(Grid.GridPositionToIndex(place), Turn);
     foreach (var player in Players) RevealAround(player, place, radius: 0, isStart: true);
   }
 
@@ -64,8 +68,9 @@ public partial class Game {
   private void BringBigBrother(PlayerState player, Vector2I capital) {
     var type = Troops.VariantFor(player.Tribe, TroopType.Giant);
     var middle = new Vector2I((int)Grid.Size / 2, (int)Grid.Size / 2);
-    var room = this.NeighborsOf(capital).Where(at => !Troops[at].IsValid() && this.CanStand(player.Id, type, at)).OrderBy(at => (middle - at).LengthSquared()).ToList();
-    if (room.Count == 0) RemoveTroop(Grid.GridPositionToIndex(capital));
+    var room = this.NeighborsOf(capital).Where(at => !Troops[at].IsValid() && this.CanStand(player.Id, type, at))
+      .OrderBy(at => (middle - at).LengthSquared()).ToList();
+    if (room.Count == 0) Board.Remove(capital);
     Troops.SpawnTroop(room.Count == 0 ? capital : room[0], (uint)player.Id, 0, type);
   }
 }

@@ -63,14 +63,14 @@ internal static class GameTestFixture {
     foreach (var player in game.Players) {
       for (var index = 0u; index < game.Grid.Size * game.Grid.Size; index++) player.ExploredTiles.Add(index);
     }
-    game.CountPoints();
+    Points.Count(game);
   }
 
   /// <summary>Gives somebody all the technologies there are.</summary>
   public static void LearnEverything(Game game, int playerId) {
     var tree = game[playerId]!.TechTree;
     foreach (var tech in Enum.GetValues<BranchType>().SelectMany(branch => tree.Definition[branch])) tree.Research(tech);
-    game.CountPoints();
+    Points.Count(game);
   }
 
   /// <summary>Gives somebody technologies by the names that most tribes have for them.</summary>
@@ -121,7 +121,7 @@ internal static class GameTestFixture {
   /// <summary>Points that change nothing else in a match, for who has to be ahead.</summary>
   public static void GiveParks(Game game, int playerId, int parks) {
     game.Cities.ModifyCity(game.CityIdsOf(playerId).First(), (ref CityData city) => city.Parks += parks);
-    game.CountPoints();
+    Points.Count(game);
   }
 
   /// <summary>Dice that always fall on the same side: the given share of whatever range is asked for.</summary>

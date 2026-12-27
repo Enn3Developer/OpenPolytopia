@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Godot;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
+using OpenPolytopia.Common.Maps;
 
 /// <summary>An example of the map that a new match would have, drawn again whenever its settings change.</summary>
 public partial class MapPreview : BoardMap {
@@ -37,7 +38,7 @@ public partial class MapPreview : BoardMap {
   private static async Task<Grid> LayAsync(MapType type, uint size, int players, int seed) {
     var grid = new Grid(size);
     var seats = Enumerable.Range(1, players).Select(id => new Player((TribeType)((id - 1) % Enum.GetValues<TribeType>().Length), id)).ToArray();
-    await new TerrainGeneration(grid, new CityManager(grid), GameData.Current.Tribes, seats, seed == 0 ? null : seed) { MapType = type }.GenerateMapAsync();
+    await Task.Run(new MapGenerator(grid, new CityManager(grid), GameData.Current.Tribes, seats, seed == 0 ? null : seed) { MapType = type }.Generate);
     return grid;
   }
 

@@ -21,12 +21,12 @@ public class CloakTest {
 
     game.MoveTroop(1, P(2, 3), P(3, 3)).ShouldBe(GameActionResult.Ok);
     game.Troops[P(3, 3)].Type.ShouldBe(TroopType.Dinghy);
-    game.CarriedTypeAt(P(3, 3)).ShouldBe(TroopType.Cloak);
+    game.GetTroopNote(P(3, 3)).Carried.ShouldBe(TroopType.Cloak);
 
     NextRound(game);
     game.MoveTroop(1, P(3, 3), P(4, 3)).ShouldBe(GameActionResult.Ok);
     game.Troops[P(4, 3)].Type.ShouldBe(TroopType.Cloak);
-    game.CarriedTypeAt(P(4, 3)).ShouldBeNull();
+    game.GetTroopNote(P(4, 3)).Carried.ShouldBeNull();
 
     // Cloak infiltrates a level 3 enemy capital: takes what it earns in a turn, hurts whoever holds it, and spawns 3
     // Daggers clockwise from North.

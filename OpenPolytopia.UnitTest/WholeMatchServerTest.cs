@@ -554,7 +554,7 @@ public class WholeMatchServerTest {
     troops.SpawnTroop(new(7, 7), 1, 0, TroopType.Warrior);   // Kills weakened enemy at (8,7), its third one.
     troops.SpawnTroop(P(8, 7), 2, 0, TroopType.Warrior);
     troops.ModifyTroop(P(8, 7), (ref TroopData d) => d.Hp = 1);
-    game.ModifyTroopNote(P(7, 7), (ref TroopNote note) => note.Kills = 2);
+    game.Board.ModifyTroopNote(P(7, 7), (ref TroopNote note) => note.Kills = 2);
     troops.SpawnTroop(new(9, 5), 1, 0, TroopType.Warrior);   // Captures neutral village at (9,5).
     troops.SpawnTroop(new(9, 9), 2, city3Id, TroopType.Warrior);
     cities.ModifyCity(city3Id, (ref CityData c) => c.Troops = 1);

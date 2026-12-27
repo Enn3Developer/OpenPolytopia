@@ -137,7 +137,7 @@ public class PushTest {
       SetKind(game, TileKind.Water, [ruin, .. sea]);
       game.Grid.ModifyTile(ruin, (ref Tile t) => t.Ruin = true);
       Put(game, ruin, 1, TroopType.Raft);
-      game.ModifyTroopNote(ruin, (ref TroopNote note) => (note.Carried, note.Facing) = (TroopType.Archer, _north));
+      game.Board.ModifyTroopNote(ruin, (ref TroopNote note) => (note.Carried, note.Facing) = (TroopType.Archer, _north));
       return game;
     }
 
@@ -151,7 +151,7 @@ public class PushTest {
     var pond = Wreck();
     pond.PerformTileAction(1, ruin, TileActionKind.ExamineRuin).ShouldBe(GameActionResult.Ok);
     pond.Troops[ruin].Type.ShouldBe(TroopType.Rammer);
-    (pond.Troops[ruin + _north].Type, pond.CarriedTypeAt(ruin + _north)).ShouldBe((TroopType.Archer, null));
+    (pond.Troops[ruin + _north].Type, pond.GetTroopNote(ruin + _north).Carried).ShouldBe((TroopType.Archer, null));
   }
 
   [Fact]

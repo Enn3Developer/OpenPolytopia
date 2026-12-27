@@ -165,12 +165,12 @@ public class GameTroopsTest {
     var raft = game.Troops[port];
     (raft.Type, raft.Player, raft.City, raft.Veteran, raft.Hp, raft.Moved, raft.Attacked)
       .ShouldBe((TroopType.Raft, 1u, city, true, 18u, true, true));
-    (game.CarriedTypeAt(port), game.MaxHpAt(port)).ShouldBe((TroopType.Defender, 20u));
+    (game.GetTroopNote(port).Carried, game.MaxHpAt(port)).ShouldBe((TroopType.Defender, 20u));
 
     NextRound(game);
     game.MoveTroop(1, port, ocean).ShouldBe(GameActionResult.Unreachable);
     game.MoveTroop(1, port, water).ShouldBe(GameActionResult.Ok);
-    (game.CarriedTypeAt(port), game.CarriedTypeAt(water)).ShouldBe((null, TroopType.Defender));
+    (game.GetTroopNote(port).Carried, game.GetTroopNote(water).Carried).ShouldBe((null, TroopType.Defender));
 
     game.Players[0].TechTree.Research(TechIds.SAILING).ShouldBeTrue();
     NextRound(game);
@@ -180,7 +180,7 @@ public class GameTroopsTest {
     var landed = game.Troops[shore];
     (landed.Type, landed.Player, landed.City, landed.Veteran, landed.Hp, landed.Moved, landed.Attacked)
       .ShouldBe((TroopType.Defender, 1u, city, true, 18u, true, true));
-    game.CarriedTypeAt(shore).ShouldBeNull();
+    game.GetTroopNote(shore).Carried.ShouldBeNull();
   }
 
   [Fact]
@@ -192,7 +192,7 @@ public class GameTroopsTest {
              }) {
       game.Troops.SpawnTroop(P(3, 3), 1, city, passenger);
       game.MoveTroop(1, P(3, 3), P(4, 3)).ShouldBe(GameActionResult.Ok);
-      (game.Troops[P(4, 3)].Type, game.CarriedTypeAt(P(4, 3))).ShouldBe((ship, passenger));
+      (game.Troops[P(4, 3)].Type, game.GetTroopNote(P(4, 3)).Carried).ShouldBe((ship, passenger));
       NextRound(game);
       game.MoveTroop(1, P(4, 3), P(3, 3)).ShouldBe(GameActionResult.Ok);
       game.Troops[P(3, 3)].Type.ShouldBe(passenger);
@@ -219,7 +219,7 @@ public class GameTroopsTest {
 
     // Even right after boarding: a refit doesn't take a turn, and doesn't heal.
     game.PerformTileAction(1, port, TileActionKind.UpgradeScout).ShouldBe(GameActionResult.Ok);
-    (game.Troops[port].Type, game.Troops[port].Hp, game.CarriedTypeAt(port), game[1]!.Stars)
+    (game.Troops[port].Type, game.Troops[port].Hp, game.GetTroopNote(port).Carried, game[1]!.Stars)
       .ShouldBe((TroopType.Scout, 6u, TroopType.Warrior, 1));
     game.PerformTileAction(1, port, TileActionKind.UpgradeBomber).ShouldBe(GameActionResult.InvalidTroopType);
 
@@ -332,7 +332,8 @@ public class GameTroopsTest {
     var field = Field.WithCapitals();
     var magic = new TechOverride { Replaces = TechIds.HUNTING, Id = TechIds.FOREST_MAGIC };
     var everybody = Field.Data with { TechTree = Field.Data.TechTree.Override([magic]) };
-    var game = new Game(field.Grid, field.Cities, field.Troops, everybody, Field.PlayersOf(TribeType.Imperius, TribeType.Imperius));
+    var board = new Board(field.Grid, field.Cities, field.Troops);
+    var game = new Game(board, everybody, Field.PlayersOf(TribeType.Imperius, TribeType.Imperius));
     game.Start();
 
     var cap = CapitalPos(game, 1);
@@ -421,7 +422,7 @@ public class GameTroopsTest {
     game.Troops.SpawnTroop(ruin, 1, 0, TroopType.Raft);
     game.PerformTileAction(1, ruin, TileActionKind.ExamineRuin, out var reward).ShouldBe(GameActionResult.Ok);
     var ship = game.Troops[ruin];
-    ((RuinReward)reward, ship.Type, ship.Veteran, ship.Hp, game.CarriedTypeAt(ruin))
+    ((RuinReward)reward, ship.Type, ship.Veteran, ship.Hp, game.GetTroopNote(ruin).Carried)
       .ShouldBe((RuinReward.Veteran, TroopType.Rammer, true, 15u, TroopType.Warrior));
     game.Troops[P(4, 4)].Type.ShouldBe(TroopType.Raft);
   }
@@ -511,7 +512,7 @@ public class GameTroopsTest {
     (charge.Result, charge.AttackerKilled, charge.DefenderKilled).ShouldBe((GameActionResult.Ok, true, false));
     (game.GetTroopNote(d).Kills, game[2]!.Kills, game[1]!.Kills).ShouldBe((1u, 1u, 0u));
 
-    game.ModifyTroopNote(d, (ref TroopNote note) => note.Kills = 5);
+    game.Board.ModifyTroopNote(d, (ref TroopNote note) => note.Kills = 5);
     game.EndTurn(1);
     game.PerformTileAction(2, d, TileActionKind.Promote).ShouldBe(GameActionResult.NothingToDo);
   }

@@ -21,7 +21,7 @@ public class MapFairnessTest {
 
   private static async Task<Grid> GenerateAsync(MapType map, uint size, int players, int seed) {
     var tribes = Enumerable.Range(0, players).Select(i => (TribeType)((seed + (i * 4)) % 16)).ToArray();
-    return (await Field.OfMapAsync(map, size, seed, tribes)).Grid;
+    return Field.OfMap(map, size, seed, tribes).Grid;
   }
 
   private static IEnumerable<Vector2I> Tiles(Grid grid) =>

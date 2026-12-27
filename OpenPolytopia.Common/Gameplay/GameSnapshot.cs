@@ -2,8 +2,8 @@ namespace OpenPolytopia.Common.Gameplay;
 
 using System.Collections.Generic;
 
-/// <summary>Lossless capture of mutable <see cref="Game"/> state.</summary>
-public sealed class GameSnapshot {
+/// <summary>A match that somebody has put away, as it is saved: names and order are those of the rows in the database.</summary>
+public sealed record GameSnapshot {
   public const int CURRENT_VERSION = 4;
   /// <summary>The oldest version that can still be restored.</summary>
   public const int OLDEST_VERSION = 1;
@@ -36,7 +36,7 @@ public sealed class GameSnapshot {
   public HouseRules House { get; init; }
   public bool? AllowSpectators { get; init; }
   public bool SpectatorDelay { get; init; }
-  public IReadOnlyList<DiplomacyPairSnapshot>? DiplomacyPairs { get; init; }
+  public IReadOnlyList<Relation>? DiplomacyPairs { get; init; }
   public IReadOnlyList<EmbassySnapshot>? Embassies { get; init; }
   public Dictionary<int, int[]>? AttackLocks { get; init; }
   public byte[]? TileOverlays { get; init; }
@@ -44,16 +44,11 @@ public sealed class GameSnapshot {
   public Dictionary<uint, uint[]>? CentipedeChains { get; init; }
 }
 
-public sealed record DiplomacyPairSnapshot(int PlayerA, int PlayerB, DiplomacyState State, int PeaceOffererId,
-  uint PeaceOfferedTurn, uint WarBrokenTurn);
-
-public sealed record EmbassySnapshot(int FromPlayerId, int ToPlayerId);
-
-public sealed class PlayerSnapshot {
+public sealed record PlayerSnapshot {
   public required int Id { get; init; }
   public required TribeType Tribe { get; init; }
   public byte TeamId { get; init; }
-  public byte BotDifficulty { get; set; }
+  public byte BotDifficulty { get; init; }
   public required int Stars { get; init; }
   public required int Score { get; init; }
   public required bool Alive { get; init; }

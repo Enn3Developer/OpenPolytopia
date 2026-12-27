@@ -28,7 +28,7 @@ public class AquarionTest {
 
     game.MoveTroop(1, P(1, 4), P(2, 4)).ShouldBe(GameActionResult.Ok);
     game.Troops[P(2, 4)].Type.ShouldBe(TroopType.Amphibian);
-    game.CarriedTypeAt(P(2, 4)).ShouldBeNull();
+    game.GetTroopNote(P(2, 4)).Carried.ShouldBeNull();
 
     game.Troops.ModifyTroop(P(2, 4), (ref TroopData t) => t.Moved = false);
     Teach(game, 1, TechIds.SAILING);
@@ -36,7 +36,7 @@ public class AquarionTest {
 
     // Flooded gives 1.5x DEF once Aquatism is researched.
     var combatNoAquatism = NewMatch(TribeType.Aquarion);
-    combatNoAquatism.SetOverlay(P(3, 3), TileOverlay.Flooded);
+    combatNoAquatism.Board.SetOverlay(P(3, 3), TileOverlay.Flooded);
     combatNoAquatism.Troops.SpawnTroop(P(3, 3), 1, 0, TroopType.Defender);
     combatNoAquatism.Troops.SpawnTroop(P(4, 3), 2, 0, TroopType.Swordsman);
     combatNoAquatism.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
@@ -46,7 +46,7 @@ public class AquarionTest {
 
     var combatWithAquatism = NewMatch(TribeType.Aquarion);
     combatWithAquatism[1]!.TechTree.Research(TechIds.AQUATISM).ShouldBeTrue();
-    combatWithAquatism.SetOverlay(P(3, 3), TileOverlay.Flooded);
+    combatWithAquatism.Board.SetOverlay(P(3, 3), TileOverlay.Flooded);
     combatWithAquatism.Troops.SpawnTroop(P(3, 3), 1, 0, TroopType.Defender);
     combatWithAquatism.Troops.SpawnTroop(P(4, 3), 2, 0, TroopType.Swordsman);
     combatWithAquatism.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
@@ -65,7 +65,7 @@ public class AquarionTest {
     game.Troops[p1Cap].Type.ShouldBe(TroopType.Crab);
 
     game.Grid.ModifyTile(P(4, 5), (ref Tile t) => t.Kind = TileKind.Field);
-    game.SetOverlay(P(4, 5), TileOverlay.None);
+    game.Board.SetOverlay(P(4, 5), TileOverlay.None);
     game.Troops.SpawnTroop(P(3, 5), 1, 0, TroopType.Crab);
     game.MoveTroop(1, P(3, 5), P(4, 5)).ShouldBe(GameActionResult.Ok);
     game.GetOverlay(P(4, 5)).ShouldBe(TileOverlay.Flooded);

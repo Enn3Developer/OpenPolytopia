@@ -76,6 +76,16 @@ public static class MatchExtensions {
     }
   }
 
+  /// <summary>All the tiles up to some steps away from another one, and that one as well, row by row.</summary>
+  public static IEnumerable<Vector2I> TilesAround(this IMatch match, Vector2I center, int radius) {
+    for (var dy = -radius; dy <= radius; dy++) {
+      for (var dx = -radius; dx <= radius; dx++) {
+        var tile = center + new Vector2I(dx, dy);
+        if (match.IsInside(tile)) yield return tile;
+      }
+    }
+  }
+
   /// <summary>The city standing on a tile, if there is one; neutral villages count.</summary>
   public static CityData? CityAt(this IMatch match, Vector2I position) {
     if (!match.IsInside(position)) return null;
@@ -95,11 +105,8 @@ public static class MatchExtensions {
   }
 
   /// <summary>The most health a troop can have. A ship is as sturdy as whoever is on board.</summary>
-  public static uint MaxHpAt(this IMatch match, Vector2I position) {
-    var troop = match.Troops[position];
-    var type = match.GetTroopNote(position).Carried ?? troop.Type;
-    return match.Troops[type].MaxHp + (troop.Veteran ? TroopManager.VETERAN_HP : 0u);
-  }
+  public static uint MaxHpAt(this IMatch match, Vector2I position) =>
+    match.Troops.MaxHpOf(match.Troops[position], match.GetTroopNote(position).Carried);
 
   /// <summary>Whether an enemy unit sits on the city, cutting it off.</summary>
   public static bool IsBesieged(this IMatch match, uint cityId) {

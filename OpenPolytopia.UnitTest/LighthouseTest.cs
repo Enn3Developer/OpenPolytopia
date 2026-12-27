@@ -13,7 +13,7 @@ using static GameTestFixture;
 public class LighthouseTest {
   private static async Task<Grid> MapOf(MapType map, int seed, bool lighthouses = true) {
     var players = Field.PlayersOf(TribeType.Aquarion, TribeType.Bardur, TribeType.Elyrion);
-    return (await Field.OfMapAsync(map, 16, seed, players, lighthouses)).Grid;
+    return Field.OfMap(map, 16, seed, players, lighthouses).Grid;
   }
 
   private static Vector2I[] CornersOf(Grid grid) {
@@ -45,12 +45,12 @@ public class LighthouseTest {
   [InlineData(MapType.Archipelago, 14, 16)]
   [InlineData(MapType.Continents, 11, 9)]
   [InlineData(MapType.Dryland, 11, 9)]
-  public async Task TestEverybodyStartsWithACity(MapType map, int size, int players) {
+  public void TestEverybodyStartsWithACity(MapType map, int size, int players) {
     var tribes = Enum.GetValues<TribeType>();
     // So many because a corner with land in it, where somebody would like to live, only comes up in the 23rd archipelago.
     for (var seed = 1; seed <= 24; seed++) {
       var chosen = Enumerable.Range(1, players).Select(i => tribes[((i * 3) + seed) % tribes.Length]).ToArray();
-      var field = await Field.OfMapAsync(map, (uint)size, seed, chosen);
+      var field = Field.OfMap(map, (uint)size, seed, chosen);
       var (grid, cities) = (field.Grid, field.Cities);
       var corners = CornersOf(grid);
       for (var id = 1; id <= players; id++) {

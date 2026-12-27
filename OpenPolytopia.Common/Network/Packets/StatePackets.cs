@@ -52,13 +52,18 @@ public partial class GameUpdate {
   public uint[] ExplorerTrail = [];
   /// <summary>Ruins in the fog that the receiver can feel, all of them every time.</summary>
   public uint[] SensedRuins = [];
-  /// <summary>Cities in the fog that somebody is about to take, all of them every time, see <see cref="Game.SmokeInTheFog"/>.</summary>
+  /// <summary>
+  /// Cities in the fog that somebody is about to take, all of them every time, see <see cref="Common.Gameplay.Sight.SmokeInTheFog"/>.
+  /// </summary>
   public uint[] Smoke = [];
   /// <summary>
-  /// Tiles where the units of the receiver have to stop because of somebody in the fog, see <see cref="Game.TilesHeldFromFog"/>.
+  /// Tiles where the units of the receiver have to stop because of somebody in the fog, see <see
+  /// cref="Common.Gameplay.Sight.TilesHeldFromFog"/>.
   /// </summary>
   public uint[] HeldTiles = [];
-  /// <summary>Units of the receiver on land that whoever is in front of them doesn't know, see <see cref="Game.UnseenUnits"/>.</summary>
+  /// <summary>
+  /// Units of the receiver on land that whoever is in front of them doesn't know, see <see cref="Common.Gameplay.Sight.UnseenUnits"/>.
+  /// </summary>
   public uint[] UnseenUnits = [];
   /// <summary>Where pieces have gone off, one after the other, see <see cref="HouseRules.Fireworks"/>.</summary>
   public uint[] Bangs = [];

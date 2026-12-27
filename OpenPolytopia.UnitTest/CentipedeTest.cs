@@ -17,7 +17,7 @@ public class CentipedeTest {
       game.Attack(1, P(x - 1, row), P(x, row)).DefenderKilled.ShouldBeTrue();
       NextRound(game);
     }
-    game.GetCentipedeSegments(P(length + 1, row)).Count.ShouldBe(length);
+    game.Board.SegmentsOf(P(length + 1, row)).Count.ShouldBe(length);
     return game;
   }
 
@@ -31,7 +31,7 @@ public class CentipedeTest {
       head = to;
       NextRound(game);
     }
-    game.GetCentipedeSegments(head).ShouldBe([P(4, 5), P(3, 4)]);
+    game.Board.SegmentsOf(head).ShouldBe([P(4, 5), P(3, 4)]);
     (game.FacingAt(P(4, 5)), game.FacingAt(P(3, 4))).ShouldBe((P(0, 1), P(1, 1)));
     var (first, last) = (game.GetTroopNote(P(4, 5)), game.GetTroopNote(P(3, 4)));
     (game.GetTroopNote(head).Tail, first.Dragged, first.Tail, last.Dragged, last.Tail).ShouldBe((2u, true, 1u, true, 0u));
@@ -40,7 +40,7 @@ public class CentipedeTest {
   [Fact]
   public void TestATailMeansOneStepAtATimeAndNoShips() {
     var game = Feed(1);
-    game.SetTroopStatus(P(2, 4), TroopStatusFlags.Boosted);
+    game.Board.SetTroopStatus(P(2, 4), TroopStatusFlags.Boosted);
     game.Grid.ModifyTile(P(3, 4), (ref Tile t) => (t.Kind, t.Building, t.Owner) = (TileKind.Water, (int)WaterTileBuilding.Port, 1));
     var reach = game.ReachableTiles(1, P(2, 4));
     reach.ShouldAllBe(to => MatchExtensions.Distance(P(2, 4), to) == 1);
@@ -62,7 +62,7 @@ public class CentipedeTest {
     game.Attack(1, P(2, 4), P(3, 4)).DefenderKilled.ShouldBeTrue();
     // Cymanti don't go aboard, and what is left behind would be dragged into the sea.
     game.Troops[P(2, 4)].Type.ShouldBe(TroopType.Centipede);
-    (game.Troops[P(3, 4)].IsValid(), game.GetCentipedeSegments(P(2, 4)).Count).ShouldBe((false, 0));
+    (game.Troops[P(3, 4)].IsValid(), game.Board.SegmentsOf(P(2, 4)).Count).ShouldBe((false, 0));
   }
 
   /// <summary>Algae can be walked on, also where there is a port below them.</summary>
@@ -73,13 +73,13 @@ public class CentipedeTest {
     var game = NewMatch(TribeType.Cymanti);
     var (from, port) = (P(2, 4), P(3, 4));
     game.Grid.ModifyTile(port, (ref Tile t) => (t.Kind, t.Building, t.Owner) = (TileKind.Water, (int)WaterTileBuilding.Port, 1));
-    game.SetOverlay(port, TileOverlay.Algae);
+    game.Board.SetOverlay(port, TileOverlay.Algae);
     game.Troops.SpawnTroop(from, 1, 0, type);
     if (type == TroopType.Centipede) {
       game.Troops.SpawnTroop(port, 2, 0, TroopType.Raft);
       game.Troops.ModifyTroop(port, (ref TroopData t) => t.Hp = 1);
       game.Attack(1, from, port).DefenderKilled.ShouldBeTrue();
-      game.GetCentipedeSegments(port).ShouldBe([from]);
+      game.Board.SegmentsOf(port).ShouldBe([from]);
     }
     else game.MoveTroop(1, from, port).ShouldBe(GameActionResult.Ok);
     game.Troops[port].Type.ShouldBe(type);
@@ -111,7 +111,7 @@ public class CentipedeTest {
     game.Troops.ModifyTroop(P(1, 4), (ref TroopData t) => t.Hp = 4);
     game.Troops.SpawnTroop(P(2, 5), 2, 0, TroopType.Giant);
     game.Attack(2, P(2, 5), P(2, 4)).DefenderKilled.ShouldBeTrue();
-    game.GetCentipedeSegments(P(4, 4)).ShouldBe([P(3, 4)]);
+    game.Board.SegmentsOf(P(4, 4)).ShouldBe([P(3, 4)]);
     // Six wounds before, six wounds after.
     (game.Troops[P(1, 4)].Type, game.Troops[P(1, 4)].Hp).ShouldBe((TroopType.Centipede, 14u));
     game.EndTurn(2);
@@ -127,7 +127,7 @@ public class CentipedeTest {
       game.Troops[gone].IsValid().ShouldBeFalse();
       game.GetOverlay(gone).ShouldBe(TileOverlay.Spores);
     }
-    game.GetCentipedeSegments(P(4, 4)).ShouldBe([P(3, 4)]);
+    game.Board.SegmentsOf(P(4, 4)).ShouldBe([P(3, 4)]);
     // The giant was next to both.
     game.Troops[P(1, 5)].Hp.ShouldBeLessThan(39u);
     game.GetTroopStatus(P(1, 5)).HasFlag(TroopStatusFlags.Poisoned).ShouldBeTrue();
@@ -140,11 +140,11 @@ public class CentipedeTest {
     game.EndTurn(1);
     game.Attack(2, P(1, 5), P(1, 4)).Result.ShouldBe(GameActionResult.Ok);
     foreach (var part in new[] { P(1, 4), P(2, 4), P(3, 4) }) game.Troops[part].Player.ShouldBe(2u);
-    game.GetCentipedeSegments(P(3, 4)).ShouldBe([P(2, 4), P(1, 4)]);
+    game.Board.SegmentsOf(P(3, 4)).ShouldBe([P(2, 4), P(1, 4)]);
     game.EndTurn(2);
     game.EndTurn(1);
     game.MoveTroop(2, P(3, 4), P(4, 4)).ShouldBe(GameActionResult.Ok);
-    game.GetCentipedeSegments(P(4, 4)).ShouldBe([P(3, 4), P(2, 4)]);
+    game.Board.SegmentsOf(P(4, 4)).ShouldBe([P(3, 4), P(2, 4)]);
   }
 
   /// <summary>Whoever has it now may know all about ships: with a tail it doesn't fit on any.</summary>
@@ -158,20 +158,20 @@ public class CentipedeTest {
     game.EndTurn(1);
     game.Attack(2, P(1, 5), head).Result.ShouldBe(GameActionResult.Ok);
     game.Grid.ModifyTile(port, (ref Tile t) => (t.Kind, t.Building, t.Owner) = (TileKind.Water, (int)WaterTileBuilding.Port, 2));
-    game.SetOverlay(port, overlay);
+    game.Board.SetOverlay(port, overlay);
     Teach(game, 2, TechIds.FISHING);
     game.EndTurn(2);
     game.EndTurn(1);
     // On algae it can walk, port or not.
     game.MoveTroop(2, head, port).ShouldBe(overlay == TileOverlay.Algae ? GameActionResult.Ok : GameActionResult.Unreachable);
     var now = overlay == TileOverlay.Algae ? port : head;
-    (game.Troops[now].Type, game.GetCentipedeSegments(now).Count).ShouldBe((TroopType.Centipede, 1));
+    (game.Troops[now].Type, game.Board.SegmentsOf(now).Count).ShouldBe((TroopType.Centipede, 1));
 
     // Without it, it gets on like everybody else.
     game.Troops.SpawnTroop(P(4, 6), 2, 0, TroopType.Centipede);
     game.Grid.ModifyTile(P(5, 6), (ref Tile t) => (t.Kind, t.Building, t.Owner) = (TileKind.Water, (int)WaterTileBuilding.Port, 2));
     game.MoveTroop(2, P(4, 6), P(5, 6)).ShouldBe(GameActionResult.Ok);
-    (game.Troops[P(5, 6)].Type, game.CarriedTypeAt(P(5, 6))).ShouldBe((TroopType.Raft, TroopType.Centipede));
+    (game.Troops[P(5, 6)].Type, game.GetTroopNote(P(5, 6)).Carried).ShouldBe((TroopType.Raft, TroopType.Centipede));
   }
 
   [Fact]
@@ -182,7 +182,7 @@ public class CentipedeTest {
     data.ModifyTroop(P(3, 4), (ref TroopData t) => t.Type = TroopType.Raft);
     var restored = Reopen(game);
     restored.Troops[P(2, 4)].Type.ShouldBe(TroopType.Centipede);
-    restored.GetCentipedeSegments(P(2, 4)).ShouldBe([P(1, 4)]);
-    restored.GetCentipedeSegments(P(3, 4)).ShouldBeEmpty();
+    restored.Board.SegmentsOf(P(2, 4)).ShouldBe([P(1, 4)]);
+    restored.Board.SegmentsOf(P(3, 4)).ShouldBeEmpty();
   }
 }
