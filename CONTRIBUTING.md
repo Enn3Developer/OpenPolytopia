@@ -8,8 +8,8 @@ to add something.
 1. The click ends up at the `Commander` (`OpenPolytopia/src/Match`). It asks the rules whether that would work, and hands the order to
    `Orders`, which sends one after the other and waits for each answer. The player doesn't have to.
 2. The server takes the order at the table of that match (`GameServer.AtTableAsync`), and one line in `GameServer.Matches.cs` hands it to the
-   `Herald`. He carries it out with the rules in `OpenPolytopia.Common`, and decides for every player whether they may hear about it. The
-   bots go through the same door.
+   `Herald`, who carries it out with the rules in `OpenPolytopia.Common` and decides for every player whether they may hear about it. The bots
+   go through the same door.
 3. The packet comes back to everybody. `ClientGameState` is the client's copy of the match, `MatchStory` compares it with how it was
    before, moves the pieces and writes the news, `Foley` makes the noises.
 

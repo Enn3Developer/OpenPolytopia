@@ -233,11 +233,11 @@ public sealed class Updater : IAsyncDisposable {
   }
 
   /// <summary>For rehearsals, where nobody is there to look at the screen.</summary>
-  public WhatNow WhatNow => _status switch {
-    _ when Obstacle != Obstacle.None && !(CanLook && _status.Looked == null) => WhatNow.Leave,
-    { Stage: Stage.Ready, Trouble: Trouble.None } => WhatNow.Restart, { Stage: Stage.Returned or Stage.Resting, Looked: not null } or { Trouble: not (Trouble.None or Trouble.DoesNotStart) } => WhatNow.Leave,
-    _ => WhatNow.Wait,
-  };
+  public WhatNow WhatNow =>
+    Obstacle != Obstacle.None && !(CanLook && _status.Looked == null) ? WhatNow.Leave
+    : _status is { Stage: Stage.Ready, Trouble: Trouble.None } ? WhatNow.Restart
+    : _status is { Stage: Stage.Returned or Stage.Resting, Looked: not null } or { Trouble: not (Trouble.None or Trouble.DoesNotStart) } ? WhatNow.Leave
+    : WhatNow.Wait;
 
   // The day of an updater ---------------------------------------------------------------------------------------------
 
