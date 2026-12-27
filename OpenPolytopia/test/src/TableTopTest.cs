@@ -484,6 +484,30 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
     awake.Visible.ShouldBeTrue("That was loud");
   });
 
+  /// <summary>
+  /// Whoever has a look at the table for half a second has to see a cat, and not a cushion with stripes. The outline does that: from where the player
+  /// sits, the head and the ears stand out over the back, and even more so when it looks up.
+  /// </summary>
+  [Test]
+  public void TestTheCatIsNoCushion() => WithTable(_anyDay, 11, (table, _) => {
+    var cat = The<SleepingCat>(table);
+    var (whole, eye) = (cat.GetChild(0), IsometricCamera.View);
+    List<Vector2> Seen(int part) => [
+      .. from mesh in whole.GetChild(part).GetChildren().OfType<MeshInstance3D>() from corner in mesh.Mesh.GetFaces()
+        let place = mesh.GlobalTransform * corner select new Vector2(eye.X.Dot(place), eye.Y.Dot(place)),
+    ];
+    var back = Geometry2D.ConvexHull([.. Seen(0)]);
+    float ShareOutside(int part) {
+      var corners = Seen(part);
+      return corners.Count(corner => !Geometry2D.IsPointInPolygon(corner, back)) / (float)corners.Count;
+    }
+    var asleep = ShareOutside(1);
+    asleep.ShouldBeGreaterThan(0.1f, "One can't tell the head from the back");
+    cat.Poke();
+    for (var i = 0; i < 30; i++) cat.Advance(FRAME);
+    ShareOutside(2).ShouldBeGreaterThan(asleep, "It looks up");
+  });
+
   [Test]
   public void TestOnlyWhatIsChangedIsPutDownAgain() => WithTable(_anyDay, 11, (table, _) => {
     var settings = Settings.Instance!;

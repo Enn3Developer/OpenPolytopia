@@ -8,8 +8,8 @@ using Godot;
 internal sealed partial class SleepingCat : TableThing {
   /// <summary>Seconds from one breath to the next, and how much bigger it gets with each of them.</summary>
   private const float BREATH = 3.4f, SWELL = 0.020f;
-  /// <summary>How far it lifts its head, how long that takes, and how long it stays awake.</summary>
-  private const float LOOK = -26f, LIFT = 0.30f, AWAKE = 2.4f;
+  /// <summary>How far it turns its head and how high it lifts it, how long that takes, and how long it stays awake.</summary>
+  private const float LOOK = 26.8f, RISE = 0.04f, LIFT = 0.30f, AWAKE = 2.4f;
   /// <summary>How long its eyes are shut when it blinks.</summary>
   private const float BLINK = 0.11f;
   /// <summary>How far the tip of its tail goes to either side, in degrees. Any farther and it would be in the paws.</summary>
@@ -17,7 +17,8 @@ internal sealed partial class SleepingCat : TableThing {
   /// <summary>It takes a heavy blow on the table to wake it up.</summary>
   private const float DISTURBING = 0.035f;
 
-  private static readonly Vector3 _nape = new Vector3(1f, 0f, 1f).Normalized();
+  /// <summary>What the head turns around, from where it lies on the paws to where it looks at whoever is in front of the table.</summary>
+  private static readonly Vector3 _nape = new Vector3(-0.71f, 0.557f, 0.431f).Normalized();
 
   private readonly Track _head = null!, _tail = null!;
   private readonly Node3D _body = null!, _asleep = null!, _awake = null!, _brush = null!;
@@ -35,7 +36,7 @@ internal sealed partial class SleepingCat : TableThing {
     _brush = Add(models["table/cat_tail"], paint);
     (_asleep.Transform, _awake.Transform, _brush.Transform) = (_rest, _rest, _curl);
     _awake.Visible = false;
-    Body = new Aabb(new Vector3(-0.72f, 0f, -0.66f), new Vector3(1.44f, 0.58f, 1.36f));
+    Body = new Aabb(new Vector3(-0.78f, 0f, -0.47f), new Vector3(1.48f, 0.62f, 1.08f));
     (_head, _tail) = (AddTrack(), AddTrack());
   }
 
@@ -53,7 +54,7 @@ internal sealed partial class SleepingCat : TableThing {
   private void Open(bool eyes) => (_awake.Visible, _asleep.Visible) = (eyes, !eyes);
 
   private void Raise(float share) {
-    var turn = _rest * new Transform3D(new Basis(_nape, Mathf.DegToRad(LOOK * share)), Vector3.Zero);
+    var turn = _rest * new Transform3D(new Basis(_nape, Mathf.DegToRad(LOOK * share)), Vector3.Up * RISE * share);
     (_asleep.Transform, _awake.Transform) = (turn, turn);
   }
 
