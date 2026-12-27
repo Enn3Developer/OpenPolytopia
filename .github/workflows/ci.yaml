@@ -85,13 +85,14 @@ jobs:
       - name: Build Update Forge
         run: dotnet build tools/UpdateForge/UpdateForge.csproj -c Release
 
+      # Here a warning is an error, like everywhere in the CI, and it takes a minute. The exports would say the same after ten.
+      - name: Build Game
+        run: dotnet build OpenPolytopia/OpenPolytopia.csproj -c ExportRelease -o out/exported
+
       # The export of Godot has a configuration of its own, and .NET only optimizes the ones that it's told about. Without that everything
       # still works, and only takes four times as long. The packages themselves are looked at when they are made, see the action export.
       - name: Check That Exports Are Optimized
-        run: |
-          dotnet build OpenPolytopia.Server/OpenPolytopia.Server.csproj -c ExportRelease -o out/exported
-          dotnet build OpenPolytopia.Updates/OpenPolytopia.Updates.csproj -c ExportRelease -o out/exported
-          dotnet run --project tools/UpdateForge -c Release --no-build -- inspect out/exported
+        run: dotnet run --project tools/UpdateForge -c Release --no-build -- inspect out/exported
 
   # Holes, faces that flicker through each other, and parts that hang in the air: nobody finds them in a thousand models by looking.
   models:
