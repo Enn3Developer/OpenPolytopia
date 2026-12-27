@@ -116,6 +116,7 @@ public class SecurityAuditTest {
     Should.Throw<ArgumentOutOfRangeException>(() => new ServerConnection(0, "127.0.0.1", maxConnections: 0));
     Should.Throw<ArgumentOutOfRangeException>(() => new ServerConnection(0, "127.0.0.1", maxConnectionsPerIp: 0));
     Should.Throw<ArgumentOutOfRangeException>(() => new ServerConnection(0, "127.0.0.1", maxPendingHandshakes: 0));
+    Should.Throw<ArgumentOutOfRangeException>(() => new ServerConnection(0, "127.0.0.1", maxPendingHandshakesPerIp: 0));
 
     var (server, port) = StartRawServer(maxConnections: 2, maxConnectionsPerIp: 10);
     using (server) {

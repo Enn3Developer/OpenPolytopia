@@ -2,7 +2,6 @@ namespace OpenPolytopia.Server;
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Security.Cryptography.X509Certificates;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Network;
 using OpenPolytopia.Common.Network.Packets;
@@ -24,7 +23,7 @@ public sealed partial class GameServer : IDisposable {
   private readonly string? _bindAddress;
   private readonly TimeProvider _timeProvider;
   private readonly TimeSpan _unauthenticatedTimeout;
-  private readonly X509Certificate2? _certificate;
+  private readonly ServerIdentity? _identity;
   private volatile ServerConnection _server = null!;
   private readonly PacketDispatcher<NetworkConnection> _dispatcher = new();
   /// <summary>Where the packets are dealt with that don't need the whole room.</summary>
@@ -62,7 +61,7 @@ public sealed partial class GameServer : IDisposable {
     _bindAddress = bindAddress;
     _timeProvider = timeProvider ?? TimeProvider.System;
     _unauthenticatedTimeout = unauthenticatedTimeout ?? UnauthenticatedTimeout;
-    _certificate = ServerTls.LoadAndValidate(bindAddress);
+    _identity = ServerTls.LoadAndValidate(bindAddress);
     _store = new(databasePath ?? Environment.GetEnvironmentVariable("OPENPOLYTOPIA_DATABASE") ?? "openpolytopia.db");
     _gameManager = new() { Fetch = Fetch };
     _lobbyManager = new() {
@@ -85,7 +84,7 @@ public sealed partial class GameServer : IDisposable {
 
   private async Task ServeAsync() {
     if (IsStopping) return;
-    _server = new ServerConnection(_port, _bindAddress, _certificate, MostPeople + AT_THE_DOOR);
+    _server = new ServerConnection(_port, _bindAddress, _identity?.Certificate, MostPeople + AT_THE_DOOR, chain: _identity?.Chain);
     RestoreState();
     await WriteBackAsync();
     if (IsStopping) return;
@@ -119,7 +118,7 @@ public sealed partial class GameServer : IDisposable {
     Stop();
     _cts.Dispose();
     _server?.Dispose();
-    _certificate?.Dispose();
+    _identity?.Dispose();
     _store.Dispose();
     _room.Dispose();
     _hall.Dispose();

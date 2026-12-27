@@ -10,6 +10,9 @@ and `OPENPOLYTOPIA_TLS_PASSWORD` to its password, then bind to the desired inter
 `OPENPOLYTOPIA_BIND_ADDRESS` (or the second command-line argument). The certificate must be trusted by
 clients and match the hostname they use. Only loopback bindings permit plaintext development connections;
 clients enable TLS automatically for other hosts and never fall back to plaintext after TLS failure.
+The PFX has to hold the certificates in between, too: everybody who comes in gets to see the whole chain, and the server never looks
+for a missing one on the internet. A caller who doesn't say anything is sent away after ten seconds, and there are 16 of those at most
+from the same address.
 
 Every lobby and every match being played has a row of its own (tables `lobbies` and `games`). A request only writes the
 rows it has changed, all in one transaction: after a crash the server goes on from the last answer it gave, and a match
