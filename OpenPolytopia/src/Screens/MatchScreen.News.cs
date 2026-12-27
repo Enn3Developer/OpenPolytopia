@@ -14,45 +14,46 @@ public partial class MatchScreen {
   private readonly Dictionary<Type, Action<IPacket>> _told = [];
 
   /// <summary>Something that is told in turn with everything else that happens in this match.</summary>
-  private void Hear<T>(Func<T, ulong> match, Action<T> happens) where T : IPacket {
+  private void Hear<T>(Action<T> happens) where T : IMatchNews {
     _told[typeof(T)] = packet => happens((T)packet);
-    _ears.On<T>(packet => { if (IsAboutThis(match(packet))) Past.Hear(packet); });
+    HearNow<T>(news => Past.Hear(news));
   }
 
   /// <summary>Something that everybody hears right away, but only if it's about this match.</summary>
-  private void HearNow<T>(Func<T, ulong> match, Action<T> happens) where T : IPacket => _ears.On<T>(packet => { if (IsAboutThis(match(packet))) happens(packet); });
+  private void HearNow<T>(Action<T> happens) where T : IMatchNews => _ears.On<T>(news => { if (IsAboutThis(news)) happens(news); });
 
-  private bool IsAboutThis(ulong match) => match != 0 && match == State.GameId;
+  /// <summary>Where a match doesn't open the server doesn't say which one it was.</summary>
+  private bool IsAboutThis(IMatchNews news) => news.GameId == State.GameId || news is GameStatePacket { Result: not GameActionResult.Ok };
 
   private void Listen() {
-    Hear<TroopMovedPacket>(news => news.GameId, Happen);
-    Hear<CombatPacket>(news => news.GameId, Happen);
-    Hear<TroopTrainedPacket>(news => news.GameId, Happen);
-    Hear<LandChangedPacket>(news => news.GameId, Happen);
-    Hear<TechResearchedPacket>(news => news.GameId, Happen);
-    Hear<BuildingBuiltPacket>(news => news.GameId, Happen);
-    Hear<CityCapturedPacket>(news => news.GameId, Happen);
-    Hear<CityRewardChosenPacket>(news => news.GameId, Happen);
-    Hear<TileActionAppliedPacket>(news => news.GameId, Happen);
-    Hear<DiplomacyActionSuccessPacket>(news => news.GameId, Happen);
-    Hear<PlayerEliminatedPacket>(news => news.GameId, Happen);
-    Hear<TurnStartedPacket>(news => news.GameId, OnTurnStarted);
-    Hear<GameStatePacket>(news => news.Result == GameActionResult.Ok ? news.GameId : State.GameId, OnState);
-    Hear<GameOverPacket>(news => news.GameId, OnGameOver);
-    Hear<ChatMessagePacket>(news => news.GameId, OnChat);
-    Hear<ReactionPacket>(news => news.GameId, OnReaction);
+    Hear<TroopMovedPacket>(Happen);
+    Hear<CombatPacket>(Happen);
+    Hear<TroopTrainedPacket>(Happen);
+    Hear<LandChangedPacket>(Happen);
+    Hear<TechResearchedPacket>(Happen);
+    Hear<BuildingBuiltPacket>(Happen);
+    Hear<CityCapturedPacket>(Happen);
+    Hear<CityRewardChosenPacket>(Happen);
+    Hear<TileActionAppliedPacket>(Happen);
+    Hear<DiplomacyActionSuccessPacket>(Happen);
+    Hear<PlayerEliminatedPacket>(Happen);
+    Hear<TurnStartedPacket>(OnTurnStarted);
+    Hear<GameStatePacket>(OnState);
+    Hear<GameOverPacket>(OnGameOver);
+    Hear<ChatMessagePacket>(OnChat);
+    Hear<ReactionPacket>(OnReaction);
 
-    HearNow<GameClockPacket>(clock => clock.GameId, _clock.Set);
-    HearNow<MapPingPacket>(ping => ping.GameId, OnPing);
-    HearNow<CityRenamedPacket>(city => city.GameId, OnCityRenamed);
-    HearNow<AdvicePacket>(advice => advice.GameId, OnAdvice);
-    HearNow<PulseResponsePacket>(pulse => pulse.GameId, pulse => { if (!IsPassing) Commander.Hear(pulse); });
-    HearNow<SatDownPacket>(seat => seat.GameId, _ => IsPassing = true);
-    HearNow<MatchReplayPacket>(replay => replay.GameId, replay => {
+    HearNow<GameClockPacket>(_clock.Set);
+    HearNow<MapPingPacket>(OnPing);
+    HearNow<CityRenamedPacket>(OnCityRenamed);
+    HearNow<AdvicePacket>(OnAdvice);
+    HearNow<PulseResponsePacket>(pulse => { if (!IsPassing) Commander.Hear(pulse); });
+    HearNow<SatDownPacket>(_ => IsPassing = true);
+    HearNow<MatchReplayPacket>(replay => {
       if (replay.Result == GameActionResult.Ok) _replay.Open(replay);
       else Hud.ShowToast($"Replay unavailable: {TechCatalog.ActionResultMessage(replay.Result)}", UiTheme.Danger);
     });
-    HearNow<MembershipResultPacket>(answer => answer.GameId, answer => { if (answer.Result != GameActionResult.Ok) Hud.ShowToast(TechCatalog.ActionResultMessage(answer.Result), UiTheme.Danger); });
+    HearNow<MembershipResultPacket>(answer => { if (answer.Result != GameActionResult.Ok) Hud.ShowToast(TechCatalog.ActionResultMessage(answer.Result), UiTheme.Danger); });
     _ears.On<EndingPacket>(Hud.ShowEnding);
     _ears.On<DailyPacket>(today => { if (_isTodaysEnd) Hud.Ending.Tell(today, _session.AtHome); });
     _ears.On<YourTurnPacket>(OnCalled);

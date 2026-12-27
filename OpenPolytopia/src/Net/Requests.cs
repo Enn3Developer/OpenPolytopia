@@ -51,26 +51,10 @@ public static class Requests {
   public static void SitDown(this Session session, ulong gameId, uint playerId) => session.Send(new SitDownPacket { GameId = gameId, PlayerId = playerId });
 
   // Orders --------------------------------------------------------------------------------------------------------------
+  // Everything else that a player can want in a match goes through the Commander.
 
-  public static void MoveTroop(this Session session, ulong gameId, uint turn, Vector2I from, Vector2I to) =>
-    session.Send(new MoveTroopPacket { GameId = gameId, ExpectedTurn = turn, From = from, To = to });
-  public static void Attack(this Session session, ulong gameId, uint turn, Vector2I from, Vector2I target) =>
-    session.Send(new AttackPacket { GameId = gameId, ExpectedTurn = turn, From = from, Target = target });
-  public static void Capture(this Session session, ulong gameId, uint turn, Vector2I position) =>
-    session.Send(new CapturePacket { GameId = gameId, ExpectedTurn = turn, Position = position });
-  public static void TrainTroop(this Session session, ulong gameId, uint turn, Vector2I city, TroopType troop) =>
-    session.Send(new TrainTroopPacket { GameId = gameId, ExpectedTurn = turn, City = city, TroopType = (uint)troop });
-  public static void ResearchTech(this Session session, ulong gameId, uint turn, string techId) =>
-    session.Send(new ResearchTechPacket { GameId = gameId, ExpectedTurn = turn, TechId = techId });
-  public static void Build(this Session session, ulong gameId, uint turn, Vector2I position, BuildingType building) =>
-    session.Send(new BuildPacket { GameId = gameId, ExpectedTurn = turn, Position = position, Building = (uint)building });
-  public static void ChooseCityReward(this Session session, ulong gameId, uint turn, Vector2I position, uint choice) =>
-    session.Send(new ChooseCityRewardPacket { GameId = gameId, ExpectedTurn = turn, Position = position, Choice = choice });
-  public static void PerformTileAction(this Session session, ulong gameId, uint turn, Vector2I position, TileActionKind action) =>
-    session.Send(new TileActionPacket { GameId = gameId, ExpectedTurn = turn, Position = position, Action = (uint)action });
-  public static void SendDiplomacyAction(this Session session, ulong gameId, uint turn, uint targetPlayerId, byte action) =>
-    session.Send(new DiplomacyActionPacket { GameId = gameId, ExpectedTurn = turn, TargetPlayerId = targetPlayerId, Action = action });
   public static void EndTurn(this Session session, ulong gameId, uint turn) => session.Send(new EndTurnPacket { GameId = gameId, ExpectedTurn = turn });
+  /// <summary>Somebody has let a whole day go by: their turn is over, or they are out.</summary>
   public static void ResolveOverdueTurn(this Session session, ulong gameId, uint turn, uint playerId, bool kick) =>
     session.Send(new ResolveOverdueTurnPacket { GameId = gameId, ExpectedTurn = turn, ExpectedPlayer = playerId, Kick = kick });
 

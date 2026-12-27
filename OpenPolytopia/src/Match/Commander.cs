@@ -63,57 +63,61 @@ internal sealed class Commander {
 
   // What the player can want --------------------------------------------------------------------------------------------------------
 
-  public void Move(Vector2I from, Vector2I to) =>
-    Command(from, to, () => _session.MoveTroop(_state.GameId, _state.Turn, from, to),
-      () => _state.GetReachableTiles(from).Contains(to) ? GameActionResult.Ok : _state.Troops[to].IsValid() ? GameActionResult.TileOccupied : GameActionResult.Unreachable);
+  public void Move(Vector2I from, Vector2I to) => Command(from, to, new MoveTroopPacket { From = from, To = to },
+    () => _state.GetReachableTiles(from).Contains(to) ? GameActionResult.Ok : _state.Troops[to].IsValid() ? GameActionResult.TileOccupied : GameActionResult.Unreachable);
 
-  public void Attack(Vector2I from, Vector2I target) =>
-    Command(from, target, () => _session.Attack(_state.GameId, _state.Turn, from, target),
-      () => _state.GetAttackableTargets(from).Exists(attack => attack.Position == target) ? GameActionResult.Ok : _state.Troops[target].IsValid() ? GameActionResult.OutOfRange : GameActionResult.NoTarget);
+  public void Attack(Vector2I from, Vector2I target) => Command(from, target, new AttackPacket { From = from, Target = target },
+    () => _state.GetAttackableTargets(from).Exists(attack => attack.Position == target) ? GameActionResult.Ok : _state.Troops[target].IsValid() ? GameActionResult.OutOfRange : GameActionResult.NoTarget);
 
-  public void Capture(Vector2I at) => Command(at, null, () => _session.Capture(_state.GameId, _state.Turn, at), () => ((IMatch)_state).CheckCapture(Me, at));
+  public void Capture(Vector2I at) => Command(at, null, new CapturePacket { Position = at }, () => ((IMatch)_state).CheckCapture(Me, at));
 
   public void Build(Vector2I at, BuildingType building) =>
-    Give(new Order($"build {at}", () => _session.Build(_state.GameId, _state.Turn, at, building)) { Check = () => Construction.Check(_state, Me, at, building) });
+    Give($"build {at}", new BuildPacket { Position = at, Building = (uint)building }, () => Construction.Check(_state, Me, at, building));
 
   public void Train(Vector2I city, TroopType troop) =>
-    Give(new Order($"train {city}", () => _session.TrainTroop(_state.GameId, _state.Turn, city, troop)) { Check = () => Training.Check(_state, Me, city, troop) });
+    Give($"train {city}", new TrainTroopPacket { City = city, TroopType = (uint)troop }, () => Training.Check(_state, Me, city, troop));
 
   public void ChooseGift(Vector2I city, uint choice) =>
-    Give(new Order($"gift {city}", () => _session.ChooseCityReward(_state.GameId, _state.Turn, city, choice)) { Check = () => _state.HasGifts(city) ? GameActionResult.Ok : GameActionResult.NothingToDo });
+    Give($"gift {city}", new ChooseCityRewardPacket { Position = city, Choice = choice }, () => _state.HasGifts(city) ? GameActionResult.Ok : GameActionResult.NothingToDo);
 
   public void Act(Vector2I at, TileActionKind action) {
-    void Send() => _session.PerformTileAction(_state.GameId, _state.Turn, at, action);
+    var order = new TileActionPacket { Position = at, Action = (uint)action };
     GameActionResult Check() => TileActions.Check(_state, Me, at, action);
-    if (TileActions.IsForTroop(action)) Command(at, null, Send, Check);
-    else Give(new Order($"ground {at}", Send) { Check = Check });
+    if (TileActions.IsForTroop(action)) Command(at, null, order, Check);
+    else Give($"ground {at}", order, Check);
   }
 
-  public void Research(string tech) => Give(new Order($"learn {tech}", () => _session.ResearchTech(_state.GameId, _state.Turn, tech)) {
-    Check = () => _state.GetTechTreeForMe().Find(one => one.Id == tech) switch {
-      { CanResearch: false } => GameActionResult.TechLocked,
-      { CanAfford: false } => GameActionResult.NotEnoughStars,
-      _ => GameActionResult.Ok,
-    },
+  public void Research(string tech) => Give($"learn {tech}", new ResearchTechPacket { TechId = tech }, () => _state.GetTechTreeForMe().Find(one => one.Id == tech) switch {
+    { CanResearch: false } => GameActionResult.TechLocked,
+    { CanAfford: false } => GameActionResult.NotEnoughStars,
+    _ => GameActionResult.Ok,
   });
 
   public void Negotiate(uint other, DiplomacyAction action) =>
-    Give(new Order($"{action} with {other}", () => _session.SendDiplomacyAction(_state.GameId, _state.Turn, other, (byte)action)));
+    Give($"{action} with {other}", new DiplomacyActionPacket { TargetPlayerId = other, Action = (byte)action }, () => GameActionResult.Ok);
 
   /// <param name="isSure">Whether that's what they want although somebody could still do something.</param>
-  public void EndTurn(bool isSure) => Give(new Order(END_OF_TURN, () => _session.EndTurn(_state.GameId, _state.Turn)) {
-    Check = () => isSure || !_state.HasUnactedUnits() ? GameActionResult.Ok : GameActionResult.NothingToDo,
-  });
-
-  private void Give(Order order) {
-    if (_state.IsMyTurn && !_past.IsGoingOn && _session.Authenticated && !IsEnding && Orders.Give(order)) Changed?.Invoke();
-  }
+  public void EndTurn(bool isSure) => Give(END_OF_TURN, new EndTurnPacket(), () => isSure || !_state.HasUnactedUnits() ? GameActionResult.Ok : GameActionResult.NothingToDo);
 
   /// <summary>Asks a unit to do something. It has to be the same one when the time comes: somebody else may have taken its place.</summary>
-  private void Command(Vector2I unit, Vector2I? target, Action send, Func<GameActionResult> check) {
+  private void Command(Vector2I unit, Vector2I? target, IOrder order, Func<GameActionResult> check) {
     (uint, TroopType, uint) Who() => (_state.Troops[unit].Player, _state.Troops[unit].Type, _state.Troops[unit].City);
     var who = Who();
-    Give(new Order($"unit {unit}", send) { Unit = unit, Target = target, Check = () => Who() == who ? check() : GameActionResult.NoTroop });
+    Give($"unit {unit}", order, () => Who() == who ? check() : GameActionResult.NoTroop, unit, target);
+  }
+
+  /// <param name="about">What it's about.</param>
+  /// <param name="order">What to tell the server.</param>
+  /// <param name="check">Whether it still makes sense when it's its turn.</param>
+  /// <param name="unit">Who has to do it, if it's a unit.</param>
+  /// <param name="target">Where it goes, or whom it hits.</param>
+  private void Give(string about, IOrder order, Func<GameActionResult> check, Vector2I? unit = null, Vector2I? target = null) {
+    void Send() {
+      (order.GameId, order.ExpectedTurn) = (_state.GameId, _state.Turn);
+      _session.Send(order);
+    }
+    if (!_state.IsMyTurn || _past.IsGoingOn || !_session.Authenticated || IsEnding) return;
+    if (Orders.Give(new Order(about, Send) { Unit = unit, Target = target, Check = check })) Changed?.Invoke();
   }
 
   // What the server says about it --------------------------------------------------------------------------------------------------
@@ -185,7 +189,7 @@ internal sealed class Commander {
   public void EndTheTurnAfterAll() {
     var turn = _turnToEnd;
     _turnToEnd = 0;
-    if (turn != 0 && turn == _state.Turn && _state.IsMyTurn) Give(new Order(END_OF_TURN, () => _session.EndTurn(_state.GameId, _state.Turn)));
+    if (turn != 0 && turn == _state.Turn) EndTurn(isSure: true);
   }
 
   /// <summary>Says how the line is, so that the player knows when it's the server that they are waiting for, and doesn't let them wait forever.</summary>
