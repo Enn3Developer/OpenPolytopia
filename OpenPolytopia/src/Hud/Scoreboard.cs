@@ -42,20 +42,19 @@ internal sealed partial class Scoreboard : SidePanel {
     var isMine = id == state.MyPlayerId;
     var (paint, ink) = player.Alive ? (state.ColorOf(id), UiTheme.Ink) : (UiTheme.InkFaint, UiTheme.InkFaint);
     var head = new Medallion(44f, paint, PortraitStudio.Head(Edition.Of(player), state.ColorOf(id)));
-    var name = Ui.Text(People.NameOf(player), "Strong", ink).Sized(18);
-    name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-    var title = Ui.Row(6, Ui.Picture(Crests.Picture(player.Kit, paint), 22f, 22f), name.Grow());
-    AddTags(title, player);
-    var words = Ui.Column(-1, title).Grow();
+    // The name has a line of its own: next to a crest, a team, a robot and a score nobody could read it.
+    var signs = Ui.Row(6, Ui.Picture(Crests.Picture(player.Kit, paint), 22f, 22f));
+    AddTags(signs, player);
+    var words = Ui.Column(-1, Ui.Text(People.NameOf(player), "Strong", ink).Sized(17).CutShort(), signs).Grow();
     words.Alignment = BoxContainer.AlignmentMode.Center;
-    var row = Ui.Row(11, head, words, Ui.Text(player.Alive ? Phrases.Points(player.Score) : "Out", "Number", ink));
+    var row = Ui.Row(9, head, words, Ui.Text(player.Alive ? Phrases.Points(player.Score) : "Out", "Number", ink));
     var card = Ui.Panel(isMine ? "InsetMine" : "Inset", Ui.Column(9, row));
     card.TooltipText = TribeWords.NameOf((TribeType)player.Tribe);
 
     var canTalk = !state.IsSpectator && state.MyPlayerId != 0 && !state.Over && player.Alive && !isMine && !state.AreTeammates(state.MyPlayerId, id);
     if (!canTalk) return card;
 
-    if (RelationWith(state, id) is { } relation) words.AddChild(Ui.Text(relation.Text, "Caption", UiTheme.OnPaper(relation.Tone)));
+    if (RelationWith(state, id) is { } relation) signs.AddChild(Ui.Text(relation.Text, "Caption", UiTheme.OnPaper(relation.Tone)));
     var offers = Offers(state, id);
     if (offers.GetChildCount() == 0) {
       offers.Free();

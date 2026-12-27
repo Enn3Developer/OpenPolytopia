@@ -3,10 +3,12 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
 using Common.Gameplay;
 using Godot;
+using Server;
 using Shouldly;
 using static Nodes;
 
@@ -173,6 +175,28 @@ public class HudTest(Node testScene) : TestClass(testScene) {
     Press(Named(hud, "Embassy (6✪)"));
     asked.ShouldBe((4u, DiplomacyAction.EstablishEmbassy));
   });
+
+  /// <summary>Next to a team, a robot and a score there wasn't much left of most names.</summary>
+  [Test]
+  public async Task TestThereIsRoomForEveryName() {
+    var hud = new GameHud();
+    TestScene.AddChild(hud);
+    try {
+      foreach (var names in BotCast.Names.Chunk(3)) {
+        var match = new HandLaid().Seat(TribeType.Imperius).City(_home, owner: 1, isCapital: true);
+        foreach (var name in names) match.Seat(TribeType.Bardur, change: bot => (bot.Name, bot.IsBot, bot.BotDifficulty, bot.TeamId, bot.Score) = (name, true, 3, 2, 12_345));
+        hud.RefreshState(match.For(1), null);
+        Named(hud, "Players").ButtonPressed = true;
+        for (var i = 0; i < 2; i++) await TestScene.ToSignal(TestScene.GetTree(), SceneTree.SignalName.ProcessFrame);
+        foreach (var name in names) {
+          var label = All<Label>(hud).First(label => label.Text == name && label.IsVisibleInTree());
+          // In a long list there is a scroll bar as well.
+          label.GetThemeFont("font").GetStringSize(name, fontSize: label.GetThemeFontSize("font_size")).X.ShouldBeLessThanOrEqualTo(label.Size.X - 8f, name);
+        }
+      }
+    }
+    finally { hud.QueueFree(); }
+  }
 
   [Test]
   public void TestTheTreeIsTheOneOfTheTribe() => WithHud(hud => {

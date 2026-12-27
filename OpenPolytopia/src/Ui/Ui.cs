@@ -38,7 +38,7 @@ internal static class Ui {
 
   /// <summary>What doesn't fit ends with three dots.</summary>
   public static Label CutShort(this Label label) {
-    (label.ClipText, label.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsis);
+    (label.ClipText, label.TextOverrunBehavior) = (true, TextServer.OverrunBehavior.TrimEllipsisForce);
     return label;
   }
 
