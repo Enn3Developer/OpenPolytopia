@@ -233,12 +233,12 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     window.Follow("tribe/Bardur");
     book.SheetsInTheAir.ShouldBeInRange(2, 3);
     Settle();
-    Tabs(book, "_leftSide").ShouldBe(Enum.GetValues<Chapter>().Select(chapter => chapter.TabOf()));
-    Tabs(book, "_rightSide").ShouldBeEmpty();
+    Tabs(book.Sides.Left).ShouldBe(Enum.GetValues<Chapter>().Select(chapter => chapter.TabOf()));
+    Tabs(book.Sides.Right).ShouldBeEmpty();
     Press(Key.Home);
     Settle();
     window.Place.ShouldBe(0);
-    Tabs(book, "_leftSide").ShouldBeEmpty();
+    Tabs(book.Sides.Left).ShouldBeEmpty();
     Press(Key.Left);
     window.Place.ShouldBe(0, "There is nothing before the first page");
 
@@ -348,10 +348,10 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
 
   // Pieces -------------------------------------------------------------------------------------------------------------------------
 
-  private static (int, int) Shown(OpenBook book) => ((int, int))typeof(OpenBook).GetField("_shown", ANY)!.GetValue(book)!;
+  private static (int, int) Shown(OpenBook book) => book.Shown;
 
-  private static List<string> Tabs(OpenBook book, string side) =>
-    [.. ((Node)typeof(OpenBook).GetField(side, ANY)!.GetValue(book)!).GetChildren().Where(child => child is Button && !child.IsQueuedForDeletion()).Select(tab => All<Label>(tab).Single().Text)];
+  private static List<string> Tabs(Control side) =>
+    [.. side.GetChildren().Where(child => child is Button && !child.IsQueuedForDeletion()).Select(tab => All<Label>(tab).Single().Text)];
 
   private void Press(Key key, char letter = '\0') {
     foreach (var down in (bool[])[true, false]) TestScene.GetViewport().PushInput(new InputEventKey { Keycode = key, PhysicalKeycode = key, Unicode = down ? letter : 0, Pressed = down }, true);

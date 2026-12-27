@@ -13,11 +13,9 @@ internal sealed partial class OpenBook : Control {
   /// <summary>What a pixel is in the room where the paper is filmed.</summary>
   public const float UNIT = 0.01f;
 
-  /// <summary>The cover around the pages, how far the tabs stick out of it, and how tall they are.</summary>
-  private const float COVER = 15f, TAB = 80f, TAB_HEIGHT = 84f, TAB_TOP = 22f;
-  /// <summary>How much of a tab is glued below the page.</summary>
-  private const float GLUE = 16f;
-  private const float DEPTH = 8f;
+  /// <summary>The cover around the pages, how thick it is, and where the first tab is.</summary>
+  internal const float COVER = 15f;
+  private const float DEPTH = 8f, TAB_TOP = 22f, TAB = ChapterTab.OUTSIDE;
   /// <summary>Sheets that can be in the air at the same time, and how much later each one leaves.</summary>
   private const int MOST_LEAVES = 3;
   private const float TURN_TIME = 0.64f, JUMP_TIME = 0.54f, DELAY = 0.085f;
@@ -25,18 +23,13 @@ internal sealed partial class OpenBook : Control {
   private const float PEEK = 0.25f, PEEK_TIME = 0.20f;
   private const double REHEARSAL = 0.1;
 
-  /// <summary>Where the camera is: above the lower half of the book, like whoever reads it.</summary>
-  private const float CAMERA_HEIGHT = 27f, CAMERA_DOWN = 1.6f;
-  /// <summary>Room for the sheets that come up from the table, around the book.</summary>
-  private const float ABOVE = 128f, BELOW = 26f, ASIDE = 26f;
-  private const float FINEST = 3f;
-
   private static readonly Color _cloth = Color.FromHtml("#2C5F8A"), _ribbon = Color.FromHtml("#B8383D");
   private static readonly Chapter[] _chapters = Enum.GetValues<Chapter>();
 
   public static Vector2 Extent { get; } = new(2f * (BookPage.WIDTH + COVER + TAB), BookPage.HEIGHT + (2f * COVER) + DEPTH);
-  private static readonly Vector2 _leafSize = new(BookPage.WIDTH + COVER + TAB, BookPage.HEIGHT);
-  private static readonly Vector2 _spine = new(Extent.X * 0.5f, COVER);
+  /// <summary>A sheet with its tabs, and the point that all of them turn around.</summary>
+  internal static Vector2 LeafSize { get; } = new(BookPage.WIDTH + COVER + TAB, BookPage.HEIGHT);
+  internal static Vector2 Spine { get; } = new(Extent.X * 0.5f, COVER);
   internal static Rect2 CoverPlace { get; } = new(TAB, 0f, Extent.X - (2f * TAB), Extent.Y);
 
   private readonly Spreads _spreads;
@@ -44,19 +37,16 @@ internal sealed partial class OpenBook : Control {
   private readonly ModelLibrary _models = new();
   private readonly List<Leaf> _leaves = [];
   private readonly Control _leftSide = Side(), _rightSide = Side();
-  private readonly Shadows _shadows;
+  private readonly LeafShadows _shadows;
+  private readonly BookAir _air = new();
+  /// <summary>Where the pages of the sheets in the air wait to have their pictures taken.</summary>
   private readonly Node _backstage = new();
-  private readonly SubViewport _room = new() {
-    OwnWorld3D = true, TransparentBg = true, MeshLodThreshold = 0f, GuiDisableInput = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
-  };
-  private readonly TextureRect _air = new() {
-    MouseFilter = MouseFilterEnum.Ignore, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, Visible = false,
-    Material = new ShaderMaterial { Shader = GD.Load<Shader>("res://assets/shaders/clear_air.gdshader") },
-  };
   /// <summary>Places on a long way that nobody stops at.</summary>
   private readonly HashSet<int> _unread = [];
   /// <summary>Which spreads the pages on the two stacks belong to.</summary>
   private (int Left, int Right) _shown = (-1, -1);
+  internal (int Left, int Right) Shown => _shown;
+  internal (Control Left, Control Right) Sides => (_leftSide, _rightSide);
 
   /// <summary>The pages that are open, or will be when all the paper has landed.</summary>
   public int Place { get; private set; }
@@ -78,7 +68,7 @@ internal sealed partial class OpenBook : Control {
     (_spreads, _print, Place) = (spreads, print, Math.Clamp(place, 0, spreads.Count - 1));
     (Size, CustomMinimumSize) = (Extent, Extent);
     MouseFilter = MouseFilterEnum.Ignore;
-    _shadows = new Shadows(_leaves);
+    _shadows = new LeafShadows(_leaves);
   }
 
   private static Control Side() => new() { MouseFilter = MouseFilterEnum.Ignore };
@@ -88,21 +78,9 @@ internal sealed partial class OpenBook : Control {
     var cover = new Control { MouseFilter = MouseFilterEnum.Stop };
     AddChild(cover);
     (cover.Position, cover.Size) = (CoverPlace.Position, CoverPlace.Size);
-    foreach (var layer in (Control[])[_leftSide, _rightSide, _shadows, _air]) this.Cover(layer);
+    foreach (var layer in (Control[])[_leftSide, _rightSide, _shadows]) this.Cover(layer);
+    AddChild(_air);
     AddChild(_backstage);
-    AddChild(_room);
-    var region = new Rect2(-_leafSize.X - ASIDE, -(BookPage.HEIGHT * 0.5f) - ABOVE, (_leafSize.X + ASIDE) * 2f, BookPage.HEIGHT + ABOVE + BELOW);
-    // It looks straight down, so that paper lying flat is just where it would be without a camera, but not from the middle.
-    var camera = new Camera3D { Near = 1f, Far = CAMERA_HEIGHT + 2f };
-    _room.AddChild(camera);
-    var eye = new Vector2(0f, CAMERA_DOWN);
-    camera.Transform = new Transform3D(new Basis(Vector3.Right, Vector3.Forward, Vector3.Up), new Vector3(eye.X, CAMERA_HEIGHT, eye.Y));
-    var middle = (region.GetCenter() * UNIT) - eye;
-    camera.SetFrustum(region.Size.Y * UNIT * camera.Near / CAMERA_HEIGHT, new Vector2(middle.X, -middle.Y) * camera.Near / CAMERA_HEIGHT, camera.Near, camera.Far);
-
-    _air.Texture = _room.GetTexture();
-    _air.SetAnchorsPreset(LayoutPreset.TopLeft);
-    (_air.Position, _air.Size) = (_spine + new Vector2(0f, BookPage.HEIGHT * 0.5f) + region.Position, region.Size);
     LayPages();
     Rest();
   }
@@ -206,8 +184,8 @@ internal sealed partial class OpenBook : Control {
     var added = new List<(Leaf, int)>();
     for (var i = 0; i < sheets; i++) {
       var tabs = carried.Where(tab => tab.Sheet == i).Select(tab => tab.Chapter).ToList();
-      var leaf = Cut(bounds[i], bounds[i + 1], forward, tabs, sheets == 1 ? Fineness : Sharpness);
-      leaf.Enter(_backstage, _room);
+      var leaf = Cut(bounds[i], bounds[i + 1], forward, tabs, sheets == 1 ? _air.Fineness : _air.Sharpness);
+      leaf.Enter(_backstage, _air.Room);
       _leaves.Add(leaf);
       added.Add((leaf, forward ? i : sheets - 1 - i));
     }
@@ -217,35 +195,26 @@ internal sealed partial class OpenBook : Control {
 
   /// <summary>Makes the sheet between two spreads, with its tabs and what is printed on both sides.</summary>
   private Leaf Cut(int before, int after, bool fromRight, List<Chapter> tabs, float fine) =>
-    new(_models, before, after, fromRight, LeafSide(Page(before, left: false), tabs, left: false), LeafSide(Page(after, left: true), tabs, left: true), _leafSize,
-      [new Rect2(0f, 0f, BookPage.WIDTH, BookPage.HEIGHT), .. tabs.Select(chapter => new Rect2(BookPage.WIDTH, TabTop(chapter), _leafSize.X - BookPage.WIDTH, TAB_HEIGHT))], fine);
+    new(_models, before, after, fromRight, LeafSide(Page(before, left: false), tabs, left: false), LeafSide(Page(after, left: true), tabs, left: true), LeafSize,
+      [new Rect2(0f, 0f, BookPage.WIDTH, BookPage.HEIGHT), .. tabs.Select(chapter => new Rect2(BookPage.WIDTH, TabTop(chapter), LeafSize.X - BookPage.WIDTH, ChapterTab.HEIGHT))], fine);
 
   /// <summary>A page that somebody can read, or one that goes by too fast.</summary>
   private BookPage Page(int place, bool left) => _unread.Contains(place) ? new BookPage(left, 0, UiTheme.Brass, new Scribble()) : _print(place, left);
 
   /// <summary>A side of a sheet: its tabs, and the page over them.</summary>
   private static Control LeafSide(BookPage page, List<Chapter> tabs, bool left) {
-    var side = new Control { Size = _leafSize };
+    var side = new Control { Size = LeafSize };
     foreach (var chapter in tabs) {
       var tab = new ChapterTab(chapter, left, () => { });
       side.AddChild(tab);
-      tab.Position = new Vector2(left ? 0f : BookPage.WIDTH - GLUE, TabTop(chapter));
+      tab.Position = new Vector2(left ? 0f : BookPage.WIDTH - ChapterTab.GLUE, TabTop(chapter));
     }
     side.AddChild(page);
-    page.Position = new Vector2(left ? _leafSize.X - BookPage.WIDTH : 0f, 0f);
+    page.Position = new Vector2(left ? LeafSize.X - BookPage.WIDTH : 0f, 0f);
     return side;
   }
 
-  private static float TabTop(Chapter chapter) => TAB_TOP + ((int)chapter * (TAB_HEIGHT + 11f));
-
-  /// <summary>Pixels of the screen for each of ours.</summary>
-  private float Sharpness => Mathf.Clamp(IsInsideTree() ? GetViewportTransform().Scale.X : 1f, 1f, FINEST);
-
-  /// <summary>
-  /// Pixels that the paper is filmed with. While only a corner is lifted the page is still being read: it has to be as sharp as the
-  /// ones that lie flat, and for that it takes more pixels than the screen has. On the finest screens nobody can tell.
-  /// </summary>
-  private float Fineness => Settings.Instance?.Lighter == true ? Sharpness : Mathf.Min(Sharpness * 2f, FINEST);
+  private static float TabTop(Chapter chapter) => TAB_TOP + ((int)chapter * (ChapterTab.HEIGHT + 11f));
 
   /// <summary>
   /// Films a sheet that nobody sees, while everything is quiet: the room, the paper and the letters have to be ready for the first
@@ -253,10 +222,9 @@ internal sealed partial class OpenBook : Control {
   /// </summary>
   public void Rehearse() {
     if (_leaves.Count > 0) return;
-    Furnish();
-    var sheet = Cut(Place, Math.Min(Place + 1, _spreads.Count - 1), fromRight: true, [], Fineness);
-    sheet.Enter(_backstage, _room);
-    _room.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+    var sheet = Cut(Place, Math.Min(Place + 1, _spreads.Count - 1), fromRight: true, [], _air.Fineness);
+    sheet.Enter(_backstage, _air.Room);
+    _air.Film();
     GetTree().CreateTimer(REHEARSAL).Timeout += () => {
       if (!IsInstanceValid(this)) return;
       sheet.Leave();
@@ -264,24 +232,14 @@ internal sealed partial class OpenBook : Control {
     };
   }
 
-  private void Furnish() {
-    // Where there are pixels to spare, they already smooth the edges.
-    var spare = Fineness / Sharpness;
-    _room.Msaa3D = spare > 1.9f ? Viewport.Msaa.Disabled : spare > 1.4f ? Viewport.Msaa.Msaa2X : Viewport.Msaa.Msaa4X;
-    _room.Size = (Vector2I)(_air.Size * Fineness).Ceil();
-  }
-
   private void Wake() {
-    Furnish();
-    _room.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+    _air.Film();
     SetProcess(true);
   }
 
   private void Rest() {
     _unread.Clear();
-    _air.Visible = false;
-    // Nobody pays for a room where nothing happens.
-    _room.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
+    _air.Clear();
     _shadows.QueueRedraw();
     SetProcess(false);
   }
@@ -314,7 +272,7 @@ internal sealed partial class OpenBook : Control {
     _shadows.QueueRedraw();
     if (IsTurning) return;
     // A corner that is held up doesn't move.
-    _room.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+    _air.Hold();
     foreach (var leaf in _leaves) leaf.Hold();
     SetProcess(false);
   }
@@ -347,11 +305,11 @@ internal sealed partial class OpenBook : Control {
       if (_spreads.BeginningOf(chapter) <= spread != left) continue;
       var tab = new ChapterTab(chapter, left, () => ChapterPicked?.Invoke(chapter), isOpen: left && chapter == open);
       side.AddChild(tab);
-      tab.Position = new Vector2(left ? 0f : _spine.X + BookPage.WIDTH - GLUE, COVER + TabTop(chapter));
+      tab.Position = new Vector2(left ? 0f : Spine.X + BookPage.WIDTH - ChapterTab.GLUE, COVER + TabTop(chapter));
     }
     var page = Page(spread, left);
     side.AddChild(page);
-    page.Position = _spine - new Vector2(left ? BookPage.WIDTH : 0f, 0f);
+    page.Position = Spine - new Vector2(left ? BookPage.WIDTH : 0f, 0f);
   }
 
   public override void _Draw() {
@@ -360,10 +318,10 @@ internal sealed partial class OpenBook : Control {
       Face = _cloth, Light = _cloth.Lightened(0.30f), Side = _cloth.Darkened(0.50f), Caps = Color.FromHtml("#D9A23A"), Shadow = new Color(0.06f, 0.04f, 0.03f, 0.60f), Cut = 20f, Bevel = 2.5f, Depth = DEPTH, ShadowSize = 36f,
     };
     DrawStyleBox(cover, CoverPlace);
-    DrawRect(new Rect2(_spine.X - 15f, 2.5f, 30f, Extent.Y - DEPTH - 2.5f), _cloth.Darkened(0.26f));
+    DrawRect(new Rect2(Spine.X - 15f, 2.5f, 30f, Extent.Y - DEPTH - 2.5f), _cloth.Darkened(0.26f));
     // The ribbon hangs out of the spine.
     var (top, foot) = (Extent.Y - DEPTH - COVER - 4f, Extent.Y + 15f);
-    Vector2[] ribbon = [new(_spine.X + 10f, top), new(_spine.X + 27f, top), new(_spine.X + 30f, foot), new(_spine.X + 20f, foot - 9f), new(_spine.X + 11f, foot + 2f)];
+    Vector2[] ribbon = [new(Spine.X + 10f, top), new(Spine.X + 27f, top), new(Spine.X + 30f, foot), new(Spine.X + 20f, foot - 9f), new(Spine.X + 11f, foot + 2f)];
     DrawColoredPolygon(ribbon, _ribbon);
     DrawPolyline([ribbon[0], ribbon[4]], _ribbon.Lightened(0.22f), 1.5f, antialiased: true);
     DrawPolyline([ribbon[1], ribbon[2]], _ribbon.Darkened(0.30f), 1.5f, antialiased: true);
@@ -377,97 +335,9 @@ internal sealed partial class OpenBook : Control {
   private void DrawStack(bool left, int sheets) {
     for (var i = sheets; i > 0; i--) {
       var (out_, down) = (i * 1.45f, i * 0.75f);
-      var x = left ? _spine.X - BookPage.WIDTH - out_ : _spine.X;
+      var x = left ? Spine.X - BookPage.WIDTH - out_ : Spine.X;
       var shade = (i % 2 == 0 ? UiTheme.PaperEdge : UiTheme.PaperShade).Darkened(0.02f * i);
-      DrawStyleBox(new CarvedBox { Face = shade, Cut = 15f, Bevel = 0f, Depth = 0f }, new Rect2(x, _spine.Y + down, BookPage.WIDTH + out_, BookPage.HEIGHT));
-    }
-  }
-
-  /// <summary>What the sheets in the air keep the light from.</summary>
-  private sealed partial class Shadows : Control {
-    private readonly List<Leaf> _leaves;
-
-    public Shadows() : this([]) { }
-
-    public Shadows(List<Leaf> leaves) {
-      _leaves = leaves;
-      MouseFilter = MouseFilterEnum.Ignore;
-    }
-
-    public override void _Draw() {
-      const int ROWS = 6, POINTS = 10;
-      Span<(float Left, float Right, float High)> rows = stackalloc (float, float, float)[ROWS + 1];
-      foreach (var leaf in _leaves) {
-        if (!leaf.IsPrinted) continue;
-        for (var row = 0; row <= ROWS; row++) {
-          var (left, right, high) = (0f, 0f, 0f);
-          for (var i = 1; i <= POINTS; i++) {
-            var at = leaf.At(BookPage.WIDTH / _leafSize.X * i / POINTS, (float)row / ROWS) * _leafSize.X;
-            // The lamp is on the left: the higher the paper, the farther to the right its shadow falls.
-            (left, right, high) = (Mathf.Min(left, at.X), Mathf.Max(right, at.X + (at.Y * 0.34f)), Mathf.Max(high, at.Y));
-          }
-          rows[row] = (left, right, high);
-        }
-        for (var row = 0; row < ROWS; row++) {
-          var (a, b) = (rows[row], rows[row + 1]);
-          var (top, bottom) = (_spine.Y + (BookPage.HEIGHT * row / ROWS), _spine.Y + (BookPage.HEIGHT * (row + 1) / ROWS));
-          Cast(top, bottom, (a.Right, b.Right), (6f + (a.High * 0.30f), 6f + (b.High * 0.30f)), 0.27f);
-          Cast(top, bottom, (a.Left, b.Left), (-7f - (a.High * 0.22f), -7f - (b.High * 0.22f)), 0.20f);
-        }
-      }
-    }
-
-    /// <summary>Dark from the spine to where the paper ends, and then lighter and lighter.</summary>
-    private void Cast(float top, float bottom, (float Top, float Bottom) edge, (float Top, float Bottom) fade, float dark) {
-      Vector2 On(float x, float y) => new(_spine.X + Mathf.Clamp(x, -BookPage.WIDTH, BookPage.WIDTH), y);
-      var (deep, soft, none) = (new Color(0.24f, 0.15f, 0.08f, dark), new Color(0.24f, 0.15f, 0.08f, dark * 0.36f), new Color(0.24f, 0.15f, 0.08f, 0f));
-      Quad(On(0f, top), On(edge.Top, top), On(edge.Bottom, bottom), On(0f, bottom), deep, deep);
-      var (middleTop, middleBottom) = (edge.Top + (fade.Top * 0.45f), edge.Bottom + (fade.Bottom * 0.45f));
-      Quad(On(edge.Top, top), On(middleTop, top), On(middleBottom, bottom), On(edge.Bottom, bottom), deep, soft);
-      Quad(On(middleTop, top), On(edge.Top + fade.Top, top), On(edge.Bottom + fade.Bottom, bottom), On(middleBottom, bottom), soft, none);
-    }
-
-    private void Quad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color near, Color far) {
-      // Two corners in the same place make no shape at all.
-      if (Mathf.Abs(b.X - a.X) + Mathf.Abs(c.X - d.X) < 0.5f) return;
-      RenderingServer.CanvasItemAddTriangleArray(GetCanvasItem(), [0, 1, 2, 0, 2, 3], [a, b, c, d], [near, far, far, near]);
-    }
-  }
-
-  /// <summary>Lines that look like words to whoever only sees them go by.</summary>
-  private sealed partial class Scribble : Control {
-    private static readonly float[] _words = [0.52f, 0f, 0.96f, 0.90f, 0.98f, 0.61f, 0f, 0.94f, 0.99f, 0.88f, 0.95f, 0.43f, 0f, 0.97f, 0.91f, 0.70f];
-
-    public Scribble() => MouseFilter = MouseFilterEnum.Ignore;
-
-    public override void _Draw() {
-      for (var i = 0; i < _words.Length; i++)
-        DrawRect(new Rect2(0f, 14f + (i * 31f), Size.X * _words[i], i == 0 ? 17f : 8f), new Color(UiTheme.InkFaint, i == 0 ? 0.55f : 0.32f));
-    }
-  }
-
-  /// <summary>A piece of painted wood with the name of a chapter, glued to its first sheet.</summary>
-  private sealed partial class ChapterTab : Button {
-    public ChapterTab() : this(Chapter.Rules, true, () => { }) { }
-
-    public ChapterTab(Chapter chapter, bool left, Action picked, bool isOpen = false) {
-      var paint = chapter.PaintOf();
-      FocusMode = FocusModeEnum.None;
-      MouseDefaultCursorShape = CursorShape.PointingHand;
-      Size = CustomMinimumSize = new Vector2(TAB + COVER + GLUE, TAB_HEIGHT);
-      // The open one is lit, the others wait.
-      var color = isOpen ? paint : paint.Darkened(0.16f);
-      foreach (var (state, look) in ((string, Color)[])[("normal", color), ("hover", paint.Lightened(0.08f)), ("pressed", paint.Darkened(0.2f)), ("focus", Colors.Transparent)])
-        AddThemeStyleboxOverride(state, state == "focus" ? new StyleBoxEmpty() : CarvedBox.Painted(look, cut: 12f, depth: 4f, bevel: 2f));
-      var name = Ui.Text(chapter.TabOf(), "CardName", UiTheme.Cream, HorizontalAlignment.Center);
-      var content = Ui.Column(-3, Ui.Token(chapter.TokenOf(), 44f).Centered(), name);
-      content.Alignment = BoxContainer.AlignmentMode.Center;
-      this.Cover(content);
-      (content.OffsetLeft, content.OffsetRight, content.OffsetBottom) = (left ? 0f : GLUE, left ? -GLUE : 0f, -3f);
-      Pressed += () => {
-        SoundManager.Instance?.PlayClick();
-        picked();
-      };
+      DrawStyleBox(new CarvedBox { Face = shade, Cut = 15f, Bevel = 0f, Depth = 0f }, new Rect2(x, Spine.Y + down, BookPage.WIDTH + out_, BookPage.HEIGHT));
     }
   }
 }
