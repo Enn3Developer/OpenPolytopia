@@ -7,6 +7,7 @@ using Chickensoft.GoDotTest;
 using Common;
 using Godot;
 using Shouldly;
+using static Nodes;
 
 /// <summary>What is on the table around the board: where it is, on which days, and what it does when somebody touches it.</summary>
 public class TableTopTest(Node testScene) : TestClass(testScene) {
@@ -180,7 +181,9 @@ public class TableTopTest(Node testScene) : TestClass(testScene) {
           for (var touch = 0; touch < 2; touch++) {
             thing.Poke();
             (thing.IsMoving, thing.IsProcessing()).ShouldBe((true, true), $"{thing.Name} doesn't move, {name}");
-            Rest(thing).ShouldBeInRange(0.1f, 7f, $"{thing.Name}, {name}");
+            var isSomewhere = true;
+            Rest(thing, () => isSomewhere &= All<Node3D>(thing).TrueForAll(part => part.Transform.IsFinite())).ShouldBeInRange(0.1f, 7f, $"{thing.Name}, {name}");
+            isSomewhere.ShouldBeTrue($"{thing.Name} has got lost, {name}");
             (thing.IsMoving, thing.IsProcessing()).ShouldBe((false, false), $"{thing.Name} never stops, {name}");
           }
         }

@@ -46,7 +46,9 @@ internal sealed partial class CardDeck : TableThing {
     void At(float t) {
       var (over, along) = (Mathf.SmoothStep(0.12f, 0.80f, t), Mathf.SmoothStep(0.05f, 0.95f, t));
       var turn = new Basis(Vector3.Up, Mathf.DegToRad(38f * along)) * new Basis(Vector3.Back, Mathf.Pi * (1f - over));
-      _card.Transform = new Transform3D(turn, from.Lerp(to, along) + new Vector3(0f, LIFT * Mathf.Pow(Mathf.Sin(t * Mathf.Pi), 0.8f), 0f));
+      // The sine of π is a hair below zero, and a root of that is nowhere.
+      var height = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(t * Mathf.Pi)), 0.8f);
+      _card.Transform = new Transform3D(turn, from.Lerp(to, along) + new Vector3(0f, LIFT * height, 0f));
     }
     At(0f);
     _card.Visible = true;
