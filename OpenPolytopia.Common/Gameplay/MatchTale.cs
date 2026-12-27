@@ -7,11 +7,11 @@ using OpenPolytopia.Common.Network;
 using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>What somebody has done in a match, in numbers.</summary>
-public sealed class PlayerTale : INetworkSerializable {
-  public uint PlayerId;
-  public uint Tribe;
+[Wire]
+public sealed partial class PlayerTale {
   /// <summary>Points at the beginning of every turn, and at the end. Whoever is out before the others has fewer of them.</summary>
   public uint[] Scores = [];
+  public uint PlayerId;
   /// <summary>Enemy units taken down.</summary>
   public uint Kills;
   public uint Attacks;
@@ -26,7 +26,6 @@ public sealed class PlayerTale : INetworkSerializable {
   /// <summary>Villages that nobody had yet.</summary>
   public uint Villages;
   public uint CapitalsTaken;
-  public bool LostCapital;
   /// <summary>Tiles that their units have walked, all together.</summary>
   public uint Steps;
   /// <summary>The most units they had at the same time.</summary>
@@ -35,34 +34,19 @@ public sealed class PlayerTale : INetworkSerializable {
   public uint Giants;
   /// <summary>Turns that began with nobody else as high up.</summary>
   public uint TurnsAhead;
-  /// <summary>Whether they had a ship or a port at any time.</summary>
-  public bool Sailed;
   /// <summary>The turn they went out in; 0 if they were there until the end.</summary>
   public uint OutAt;
+  public uint Tribe;
+  public bool LostCapital;
+  /// <summary>Whether they had a ship or a port at any time.</summary>
+  public bool Sailed;
   /// <summary>Whether nobody has beaten them: they gave up, or ran out of time.</summary>
   public bool Left;
-
-  public void Serialize(List<byte> bytes) {
-    Scores.Serialize(bytes);
-    foreach (var number in (uint[])[PlayerId, Kills, Attacks, Lost, Trained, Built, Techs, Taken, Villages, CapitalsTaken, Steps, MostUnits, Giants, TurnsAhead, OutAt, Tribe]) number.Serialize(bytes);
-    foreach (var fact in (bool[])[LostCapital, Sailed, Left]) fact.Serialize(bytes);
-  }
-
-  public void Deserialize(byte[] bytes, ref uint index) {
-    Scores = UIntArraySerialization.Read(bytes, ref index);
-    var numbers = new uint[16];
-    for (var i = 0; i < numbers.Length; i++) numbers[i] = UIntSerialization.Read(bytes, ref index);
-    (PlayerId, Kills, Attacks, Lost, Trained) = (numbers[0], numbers[1], numbers[2], numbers[3], numbers[4]);
-    (Built, Techs, Taken, Villages, CapitalsTaken) = (numbers[5], numbers[6], numbers[7], numbers[8], numbers[9]);
-    (Steps, MostUnits, Giants, TurnsAhead, OutAt, Tribe) = (numbers[10], numbers[11], numbers[12], numbers[13], numbers[14], numbers[15]);
-    LostCapital.Deserialize(bytes, ref index);
-    Sailed.Deserialize(bytes, ref index);
-    Left.Deserialize(bytes, ref index);
-  }
 }
 
 /// <summary>A match that is over, told in a few numbers for whoever has no time to watch it all again.</summary>
-public sealed class MatchTale : INetworkSerializable {
+[Wire]
+public sealed partial class MatchTale {
   private static readonly TroopManager _pieces = Pieces();
 
   /// <summary>Everybody who played; nobody, when there is no recording to read.</summary>
@@ -75,22 +59,6 @@ public sealed class MatchTale : INetworkSerializable {
   public uint MostTaken;
 
   public PlayerTale? this[uint playerId] => Players.Find(player => player.PlayerId == playerId);
-
-  public void Serialize(List<byte> bytes) {
-    Players.Serialize(bytes);
-    IsWhole.Serialize(bytes);
-    FirstBlood.Serialize(bytes);
-    FirstBloodTurn.Serialize(bytes);
-    MostTaken.Serialize(bytes);
-  }
-
-  public void Deserialize(byte[] bytes, ref uint index) {
-    Players.Deserialize(bytes, ref index);
-    IsWhole.Deserialize(bytes, ref index);
-    FirstBlood.Deserialize(bytes, ref index);
-    FirstBloodTurn.Deserialize(bytes, ref index);
-    MostTaken.Deserialize(bytes, ref index);
-  }
 
   private static TroopManager Pieces() {
     var troops = new TroopManager(1);

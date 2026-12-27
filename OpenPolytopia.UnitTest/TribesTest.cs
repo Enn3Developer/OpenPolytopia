@@ -128,4 +128,21 @@ public class TribesTest {
     game.Troops.SpawnTroop(spot, 1, 0, TroopType.Warrior);
     Combat.DefenseBonus(game, spot).ShouldBe(Combat.TERRAIN_BONUS);
   }
+
+  [Fact]
+  public void TestSomeBeginWithAnotherUnit() {
+    foreach (var (t1, u1, t2, u2) in new[] {
+      (TribeType.Oumaji, TroopType.Rider, TribeType.Vengir, TroopType.Swordsman),
+      (TribeType.Hoodrick, TroopType.Archer, TribeType.Quetzali, TroopType.Defender),
+    }) {
+      var field = new Field(11);
+      var cap1 = P(2, 2);
+      var cap2 = P(8, 8);
+      field.City(cap1, 1, isCapital: true, biome: t1);
+      field.City(cap2, 2, isCapital: true, biome: t2);
+      var game = field.Start(t1, t2);
+      game.Troops[cap1].Type.ShouldBe(u1);
+      game.Troops[cap2].Type.ShouldBe(u2);
+    }
+  }
 }

@@ -1,70 +1,78 @@
 namespace OpenPolytopia.Common.Network.Packets;
 
 /// <summary>The host changes the rules of the match: all of them at once, the way they have to be from now on.</summary>
-[GeneratedPacket]
+[Packet(84)]
 public partial class ChangeLobbyPacket : IPacket {
-  [PacketField] public ulong LobbyId;
-  [PacketField] public uint MaxPlayers;
-  [PacketField] public uint WorldSize;
-  [PacketField] public uint TimerMode;
-  [PacketField] public uint GameMode;
-  [PacketField] public uint MapType;
-  [PacketField] public int MapSeed;
-  [PacketField] public byte TribeDraftMode;
-  [PacketField] public bool FogEnabled = true;
-  [PacketField] public bool AllowSpectators = true;
-  [PacketField] public byte Teams;
+  public ulong LobbyId;
+  public uint MaxPlayers;
+  public uint WorldSize;
+  public uint TimerMode;
+  public uint GameMode;
+  public uint MapType;
+  public int MapSeed;
+  public byte TribeDraftMode;
+  public bool FogEnabled = true;
+  public bool AllowSpectators = true;
+  public byte Teams;
   /// <summary>The <see cref="HouseRules"/> of the table.</summary>
-  [PacketField] public uint House;
+  public uint House;
 }
 
 /// <summary>The host changes a seat: the team of whoever is there, and everything else if it is a bot.</summary>
-[GeneratedPacket]
+[Packet(85)]
 public partial class ChangeSeatPacket : IPacket {
-  [PacketField] public ulong LobbyId;
-  [PacketField] public uint PlayerId;
-  [PacketField] public byte TeamId;
+  public ulong LobbyId;
+  public uint PlayerId;
+  public byte TeamId;
   /// <summary>Only for bots.</summary>
-  [PacketField] public uint Tribe;
+  public uint Tribe;
   /// <summary>Only for bots.</summary>
-  [PacketField] public byte BotDifficulty;
+  public byte BotDifficulty;
 }
 
 /// <summary>The host sends away a person or a bot.</summary>
-[GeneratedPacket]
+[Packet(86)]
 public partial class EmptySeatPacket : IPacket {
-  [PacketField] public ulong LobbyId;
-  [PacketField] public uint PlayerId;
+  public ulong LobbyId;
+  public uint PlayerId;
 }
 
 /// <summary>The host starts the match with whoever is there: the free seats go away.</summary>
-[GeneratedPacket]
+[Packet(87)]
 public partial class StartLobbyPacket : IPacket {
-  [PacketField] public ulong LobbyId;
+  public ulong LobbyId;
 }
 
 /// <summary>The host doesn't like the name of the table: the server draws another one.</summary>
-[GeneratedPacket]
+[Packet(89)]
 public partial class RollNamePacket : IPacket {
-  [PacketField] public ulong LobbyId;
+  public ulong LobbyId;
 }
 
 /// <summary>Answer to anything that only the host can ask for.</summary>
-[GeneratedPacket]
+[Packet(88)]
 public partial class HostActionResponsePacket : IPacket {
-  [PacketField] public LobbyActionResult Result;
-  [PacketField] public ulong LobbyId;
+  public LobbyActionResult Result;
+  public ulong LobbyId;
 }
 
-internal static class HostPacketRegistration {
-  [System.Runtime.CompilerServices.ModuleInitializer]
-  internal static void Register() {
-    PacketRegistrar.RegisterAllPackets();
-    PacketRegistrar.RegisterPacket<ChangeLobbyPacket>(84);
-    PacketRegistrar.RegisterPacket<ChangeSeatPacket>(85);
-    PacketRegistrar.RegisterPacket<EmptySeatPacket>(86);
-    PacketRegistrar.RegisterPacket<StartLobbyPacket>(87);
-    PacketRegistrar.RegisterPacket<HostActionResponsePacket>(88);
-    PacketRegistrar.RegisterPacket<RollNamePacket>(89);
-  }
+[Packet(73)]
+public partial class AddBotPacket : IPacket {
+  public ulong LobbyId;
+  public byte Difficulty;
+  public uint Tribe = uint.MaxValue;
+  public byte TeamId;
+}
+
+[Packet(74)]
+public partial class RemoveBotPacket : IPacket {
+  public ulong LobbyId;
+  public uint BotSlotId;
+}
+
+[Packet(75)]
+public partial class BotActionResponsePacket : IPacket {
+  public LobbyActionResult Result;
+  public ulong LobbyId;
+  public uint BotSlotId;
 }

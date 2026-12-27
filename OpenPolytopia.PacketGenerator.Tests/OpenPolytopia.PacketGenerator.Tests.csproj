@@ -9,6 +9,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OpenPolytopia.PacketGenerator\OpenPolytopia.PacketGenerator.csproj" />
+    <!-- the protocol that the packets of the tests are written for -->
+    <ProjectReference Include="..\OpenPolytopia.Common\OpenPolytopia.Common.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -49,17 +49,20 @@ public record struct Kit : INetworkSerializable {
     Paint <= Paints.COUNT && SecondPaint <= Paints.COUNT && Ink <= Paints.COUNT && Enum.IsDefined(Stand) && Enum.IsDefined(Shape) && Enum.IsDefined(Pattern) &&
     Enum.IsDefined(Symbol) && Enum.IsDefined(Cheer);
 
-  public readonly void Serialize(List<byte> bytes) => bytes.AddRange([Paint, (byte)Stand, (byte)Shape, (byte)Pattern, SecondPaint, (byte)Symbol, Ink, (byte)Cheer, (byte)Special, (byte)(Special >> 8)]);
+  // By hand, because the lower half of the special editions goes first: it has always been like that.
+  public readonly void Serialize(List<byte> bytes) => bytes.AddRange([
+    Paint, (byte)Stand, (byte)Shape, (byte)Pattern, SecondPaint, (byte)Symbol, Ink, (byte)Cheer, (byte)Special, (byte)(Special >> 8)
+  ]);
 
   public void Deserialize(byte[] bytes, ref uint index) {
-    Paint.Deserialize(bytes, ref index);
-    Stand = (StandWood)ByteSerialization.Read(bytes, ref index);
-    Shape = (CrestShape)ByteSerialization.Read(bytes, ref index);
-    Pattern = (CrestPattern)ByteSerialization.Read(bytes, ref index);
-    SecondPaint.Deserialize(bytes, ref index);
-    Symbol = (CrestSymbol)ByteSerialization.Read(bytes, ref index);
-    Ink.Deserialize(bytes, ref index);
-    Cheer = (Cheer)ByteSerialization.Read(bytes, ref index);
-    Special = (ushort)(ByteSerialization.Read(bytes, ref index) | (ByteSerialization.Read(bytes, ref index) << 8));
+    Paint = bytes[index++];
+    Stand = (StandWood)bytes[index++];
+    Shape = (CrestShape)bytes[index++];
+    Pattern = (CrestPattern)bytes[index++];
+    SecondPaint = bytes[index++];
+    Symbol = (CrestSymbol)bytes[index++];
+    Ink = bytes[index++];
+    Cheer = (Cheer)bytes[index++];
+    Special = (ushort)(bytes[index++] | (bytes[index++] << 8));
   }
 }

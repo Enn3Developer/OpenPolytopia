@@ -22,7 +22,6 @@ public class LatencyTest {
 
   [Fact]
   public async Task TestAnAnswerAndItsNewsLeaveInOneWrite() {
-    PacketRegistrar.RegisterAllPackets();
     IPacket[] action = [new MoveTroopResponsePacket { Result = GameActionResult.Ok }, new TroopMovedPacket { GameId = 7, PlayerId = 2 }, new GameClockPacket { GameId = 7 }];
     var queue = new Backlog();
     foreach (var packet in action) queue.TryAdd(PacketProtocol.FramePacket(packet));

@@ -39,6 +39,12 @@ internal static class GameTestFixture {
     return game;
   }
 
+  /// <summary>Two against two, all of them from the same tribe.</summary>
+  public static Game NewTeamGame(GameSettings? settings = null) => Field.WithCapitals(4).Start([
+    new Player(TribeType.Imperius, 1, TeamId: 1), new Player(TribeType.Imperius, 2, TeamId: 1),
+    new Player(TribeType.Imperius, 3, TeamId: 2), new Player(TribeType.Imperius, 4, TeamId: 2)
+  ], settings);
+
   /// <summary>Puts a match away and opens it again, like a server that has been away in between.</summary>
   public static Game Reopen(Game game) => Field.Reopen(game.ToSnapshot());
 

@@ -842,4 +842,33 @@ public class GameEconomyTest {
     cg.Build(1, P(2, 5), BuildingType.Road).Result.ShouldBe(GameActionResult.Ok);
     (cg.Cities[extraAId].Connected, cg.Cities[extraBId].Connected).ShouldBe((false, false));
   }
+
+  [Fact]
+  public void TestCrazyBotsEarnMoreInTheirCapital() {
+    var game = Field.WithCapitals(3).Start([
+      new Player(TribeType.Imperius, 1),
+      new Player(TribeType.Imperius, 2, BotDifficulty: 3),
+      new Player(TribeType.Imperius, 3, BotDifficulty: 4),
+    ]);
+    ExploreAll(game);
+
+    var cap1Income = game.Income(1);
+    var cap2Income = game.Income(2);
+    var cap3Income = game.Income(3);
+    cap2Income.ShouldBe(cap1Income);
+    cap3Income.ShouldBe(cap1Income + 2);
+
+    // Capturing the Crazy bot's capital removes the two extra stars (while bot stays alive via a second city).
+    Found(game, P(5, 6), owner: 3, level: 1, land: 1);
+    var botCap = CapitalPos(game, 3);
+    var botCapStarsBefore = game.Cities[game.CityIdsOf(3).First(id => game.Cities[id].Capital)].Stars;
+    var incomeWithCap = game.Income(3);
+    game.Troops.DeleteTroop(botCap);
+    game.Troops.SpawnTroop(botCap, 1, 0, TroopType.Warrior);
+    // An enemy on the city already cuts it off.
+    game.Income(3).ShouldBe(incomeWithCap - botCapStarsBefore);
+    game.Capture(1, botCap).Result.ShouldBe(GameActionResult.Ok);
+    game.Income(3).ShouldBe(incomeWithCap - botCapStarsBefore - 2);
+    game[3]!.Alive.ShouldBeTrue();
+  }
 }

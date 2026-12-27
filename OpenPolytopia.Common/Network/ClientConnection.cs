@@ -38,7 +38,6 @@ public class ClientConnection(string address, int port, bool? useTls = null) : I
   public TimeSpan? RoundTrip => Volatile.Read(ref _roundTrip) is >= 0 and var ms ? TimeSpan.FromMilliseconds(ms) : null;
 
   public async Task ConnectAsync() {
-    PacketRegistrar.RegisterAllPackets();
     using (var attempt = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token)) {
       attempt.CancelAfter(CONNECT_TIMEOUT);
       _client = await DialAsync(await Dns.GetHostAddressesAsync(address, attempt.Token), port, attempt.Token);

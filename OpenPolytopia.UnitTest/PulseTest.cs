@@ -69,7 +69,6 @@ public class PulseTest {
   /// <summary>All of it together, with a server that answers as long as it feels like it.</summary>
   [Fact]
   public async Task TestTheLineIsWatched() {
-    PacketRegistrar.RegisterAllPackets();
     using var server = new ServerConnection(0, "127.0.0.1");
     var (isTalking, match) = (true, 0ul);
     server.OnPacketReceived += (guest, packet) => {

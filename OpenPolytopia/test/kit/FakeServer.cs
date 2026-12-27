@@ -29,7 +29,6 @@ internal sealed class FakeServer : IDisposable {
   public bool IsDeaf { get; set; }
 
   public FakeServer() {
-    PacketRegistrar.RegisterAllPackets();
     _listener.Start();
     Address = new ServerAddress("127.0.0.1", ((IPEndPoint)_listener.LocalEndpoint).Port);
     _ = Task.Run(async () => {

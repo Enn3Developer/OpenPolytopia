@@ -107,7 +107,6 @@ public class TransportSecurityTest {
       client.Connected.ShouldBeFalse();
     }
 
-    PacketRegistrar.RegisterAllPackets();
     using var cert = CreateSelfSignedCertificate();
     using var listener = new TcpListener(IPAddress.Loopback, 0);
     listener.Start();

@@ -1,24 +1,28 @@
 namespace OpenPolytopia.Common.Network;
 
+using System.Buffers.Binary;
 using System.IO;
+using System.Runtime.InteropServices;
 using Packets;
 
 public class ProtocolViolationException(string message) : Exception(message);
 
 /// <summary>Wire framing: [uint content length][uint packet id][payload], big-endian.</summary>
 public static class PacketProtocol {
+  /// <summary>Writes a packet behind whatever is there already.</summary>
   public static void FramePacket(IPacket packet, List<byte> bytes) {
-    var startIndex = bytes.Count;
-    PacketRegistrar.GetPacketId(packet).Serialize(bytes);
+    var start = bytes.Count;
+    // How long it is turns out at the end, and then it's written over this.
+    0u.Serialize(bytes);
+    packet.Id.Serialize(bytes);
     packet.Serialize(bytes);
 
-    var contentLength = (uint)(bytes.Count - startIndex);
-    if (contentLength > NetworkConstants.MAX_PACKET_SIZE) {
-      bytes.RemoveRange(startIndex, bytes.Count - startIndex);
-      throw new ProtocolViolationException($"Packet too big: {contentLength} bytes");
+    var length = bytes.Count - start - sizeof(uint);
+    if (length > NetworkConstants.MAX_PACKET_SIZE) {
+      bytes.RemoveRange(start, bytes.Count - start);
+      throw new ProtocolViolationException($"Packet too big: {length} bytes");
     }
-
-    bytes.InsertRange(startIndex, contentLength.Serialize());
+    BinaryPrimitives.WriteUInt32BigEndian(CollectionsMarshal.AsSpan(bytes)[start..], (uint)length);
   }
 
   public static byte[] FramePacket(IPacket packet) {
@@ -47,7 +51,7 @@ public static class PacketProtocol {
     await stream.ReadExactlyAsync(content, ct);
 
     index = 0u;
-    var packet = PacketRegistrar.CreatePacket(UIntSerialization.Read(content, ref index));
+    var packet = PacketCatalog.Create(UIntSerialization.Read(content, ref index));
     if (packet == null) return null;
 
     try {

@@ -292,4 +292,19 @@ public class TerrainGenerationTest {
     }
     return (land, water, ocean);
   }
+
+  [Fact]
+  public async Task TestThereIsMoreLandOnADryMap() {
+    var landCounts = new Dictionary<MapType, int>();
+    foreach (var mapType in Enum.GetValues<MapType>()) {
+      var grid = (await Field.OfMapAsync(mapType, 11, seed: 77, TribeType.Elyrion, TribeType.Imperius)).Grid;
+      var land = 0;
+      for (var i = 0u; i < grid.Size * grid.Size; i++) {
+        if (grid[i].Kind is not (TileKind.Water or TileKind.Ocean)) land++;
+      }
+      land.ShouldBeGreaterThan(0);
+      landCounts[mapType] = land;
+    }
+    landCounts[MapType.Dryland].ShouldBeGreaterThan(landCounts[MapType.Archipelago]);
+  }
 }

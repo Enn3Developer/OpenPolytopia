@@ -238,90 +238,90 @@ public partial class GameServer : IDisposable {
       else
         SendTo(c.Id, new GameStatePacket { Result = check, GameId = p.GameId });
     });
-    OnAction<MoveTroopPacket>(p => p.GameId, p => p.ExpectedTurn, r => new MoveTroopResponsePacket { Result = r },
-      (s, pid, p) => {
-        var unaware = s.UnawareOf(p.From);
-        var r = s.Game.MoveTroop(pid, p.From, p.To);
-        return (r, () => BroadcastGameUpdate(s, (viewerId, update) => {
-          if (viewerId == 0)
-            return new TroopMovedPacket { GameId = p.GameId, PlayerId = (uint)pid, From = p.From, To = p.To, Update = update };
-          if (unaware.Contains(viewerId) && s.Game.IsTroopHiddenFrom(viewerId, p.To)) return null;
-          return viewerId == pid || s.HasExplored(viewerId, p.From) || s.HasExplored(viewerId, p.To)
-            ? new TroopMovedPacket { GameId = p.GameId, PlayerId = (uint)pid, From = p.From, To = p.To, Update = update } : null;
-        }));
-      });
-    OnAction<AttackPacket>(p => p.GameId, p => p.ExpectedTurn, r => new AttackResponsePacket { Result = r },
-      (s, pid, p) => {
-        var r = s.Game.Attack(pid, p.From, p.Target);
-        return (r.Result, () => BroadcastGameUpdate(s, (viewerId, update) =>
-          viewerId == 0 || viewerId == pid || s.HasExplored(viewerId, p.From) || s.HasExplored(viewerId, p.Target)
-            ? new CombatPacket {
-              GameId = p.GameId, PlayerId = (uint)pid, From = p.From, Target = p.Target, AttackerHp = r.AttackerHp,
-              DefenderHp = r.DefenderHp, AttackerKilled = r.AttackerKilled, DefenderKilled = r.DefenderKilled,
-              AttackerPosition = r.AttackerPosition, Roll = r.Roll, Update = update
-            } : null));
-      });
-    OnSimpleAction<TrainTroopPacket>(p => p.GameId, p => p.ExpectedTurn, r => new TrainTroopResponsePacket { Result = r },
-      (s, pid, p) => s.Game.TrainTroop(pid, p.City, (TroopType)p.TroopType),
-      (s, pid, p, viewerId, update) => {
+    OnOrder<MoveTroopPacket, MoveTroopResponsePacket>((s, pid, p) => {
+      var unaware = s.UnawareOf(p.From);
+      var r = s.Game.MoveTroop(pid, p.From, p.To);
+      return (r, () => BroadcastGameUpdate(s, (viewerId, update) => {
+        if (viewerId == 0)
+          return new TroopMovedPacket { GameId = p.GameId, PlayerId = (uint)pid, From = p.From, To = p.To, Update = update };
+        if (unaware.Contains(viewerId) && s.Game.IsTroopHiddenFrom(viewerId, p.To)) return null;
+        return viewerId == pid || s.HasExplored(viewerId, p.From) || s.HasExplored(viewerId, p.To)
+          ? new TroopMovedPacket { GameId = p.GameId, PlayerId = (uint)pid, From = p.From, To = p.To, Update = update } : null;
+      }));
+    });
+    OnOrder<AttackPacket, AttackResponsePacket>((s, pid, p) => {
+      var r = s.Game.Attack(pid, p.From, p.Target);
+      return (r.Result, () => BroadcastGameUpdate(s, (viewerId, update) =>
+        viewerId == 0 || viewerId == pid || s.HasExplored(viewerId, p.From) || s.HasExplored(viewerId, p.Target)
+          ? new CombatPacket {
+            GameId = p.GameId, PlayerId = (uint)pid, From = p.From, Target = p.Target, AttackerHp = r.AttackerHp,
+            DefenderHp = r.DefenderHp, AttackerKilled = r.AttackerKilled, DefenderKilled = r.DefenderKilled,
+            AttackerPosition = r.AttackerPosition, Roll = r.Roll, Update = update
+          } : null));
+    });
+    OnOrder<TrainTroopPacket, TrainTroopResponsePacket>((s, pid, p) => {
+      var r = s.Game.TrainTroop(pid, p.City, (TroopType)p.TroopType);
+      return (r, () => BroadcastGameUpdate(s, (viewerId, update) => {
         if (viewerId == 0)
           return new TroopTrainedPacket { GameId = p.GameId, PlayerId = (uint)pid, Position = p.City, TroopType = p.TroopType, Update = update };
         if (viewerId != pid && !s.Game.AreTeammates(viewerId, pid) && s.Game.IsTroopHiddenFrom(viewerId, p.City))
           return null;
         return viewerId == pid || s.HasExplored(viewerId, p.City)
           ? new TroopTrainedPacket { GameId = p.GameId, PlayerId = (uint)pid, Position = p.City, TroopType = p.TroopType, Update = update } : null;
+      }));
+    });
+    OnOrder<ResearchTechPacket, ResearchTechResponsePacket>((s, pid, p) => {
+      var r = p.TechId.Length > 128 ? GameActionResult.TechNotFound : s.Game.ResearchTech(pid, p.TechId);
+      return (r, () => BroadcastGameUpdate(s, (viewerId, update) => s.TellOfLesson(pid, p.TechId, viewerId, update)));
+    });
+    OnOrder<BuildPacket, BuildResponsePacket>((s, pid, p) => {
+      var r = s.Game.Build(pid, p.Position, (BuildingType)p.Building).Result;
+      return (r, () => BroadcastGameUpdate(s, (viewerId, update) =>
+        viewerId == 0 || viewerId == pid || s.HasExplored(viewerId, p.Position)
+          ? new BuildingBuiltPacket {
+            GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, Building = p.Building, Update = update
+          } : null));
+    });
+    OnOrder<CapturePacket, CaptureResponsePacket>((s, pid, p) => {
+      var r = s.Game.Capture(pid, p.Position);
+      return (r.Result, () => {
+        BroadcastGameUpdate(s, (viewerId, update) =>
+          viewerId == 0 || viewerId == pid || viewerId == r.PreviousOwner || s.HasExplored(viewerId, p.Position)
+            ? new CityCapturedPacket {
+              GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, PreviousOwner = (uint)r.PreviousOwner,
+              EliminatedPlayer = (uint)r.EliminatedPlayer, Update = update
+            } : null);
+        if (r.EliminatedPlayer != 0 && s.Game.Over) EndGame(s);
       });
-    OnSimpleAction<ResearchTechPacket>(p => p.GameId, p => p.ExpectedTurn, r => new ResearchTechResponsePacket { Result = r },
-      (s, pid, p) => p.TechId.Length > 128 ? GameActionResult.TechNotFound : s.Game.ResearchTech(pid, p.TechId),
-      (s, pid, p, viewerId, update) => s.TellOfLesson(pid, p.TechId, viewerId, update));
-    OnSimpleAction<BuildPacket>(p => p.GameId, p => p.ExpectedTurn, r => new BuildResponsePacket { Result = r },
-      (s, pid, p) => s.Game.Build(pid, p.Position, (BuildingType)p.Building).Result,
-      (s, pid, p, viewerId, update) => viewerId == 0 || viewerId == pid || s.HasExplored(viewerId, p.Position)
-        ? new BuildingBuiltPacket { GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, Building = p.Building, Update = update } : null);
-    OnAction<CapturePacket>(p => p.GameId, p => p.ExpectedTurn, r => new CaptureResponsePacket { Result = r },
-      (s, pid, p) => {
-        var r = s.Game.Capture(pid, p.Position);
-        return (r.Result, () => {
-          BroadcastGameUpdate(s, (viewerId, update) =>
-            viewerId == 0 || viewerId == pid || viewerId == r.PreviousOwner || s.HasExplored(viewerId, p.Position)
-              ? new CityCapturedPacket {
-                GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, PreviousOwner = (uint)r.PreviousOwner,
-                EliminatedPlayer = (uint)r.EliminatedPlayer, Update = update
-              } : null);
-          if (r.EliminatedPlayer != 0 && s.Game.Over) EndGame(s);
-        });
-      });
-    OnAction<ChooseCityRewardPacket>(p => p.GameId, p => p.ExpectedTurn, r => new ChooseCityRewardResponsePacket { Result = r },
-      (s, pid, p) => {
-        var r = s.Game.ChooseCityReward(pid, p.Position, p.Choice, out var level);
-        return (r, () => BroadcastGameUpdate(s, (viewerId, update) =>
-          viewerId == 0 || viewerId == pid || s.HasExplored(viewerId, p.Position)
-            ? new CityRewardChosenPacket {
-              GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, Level = (uint)level, Choice = p.Choice, Update = update
-            } : null));
-      });
-    OnAction<TileActionPacket>(p => p.GameId, p => p.ExpectedTurn, r => new TileActionResponsePacket { Result = r },
-      (s, pid, p) => {
-        // What somebody unseen does to the land can be seen, but not that it was them.
-        var unaware = s.UnawareOf(p.Position);
-        var r = s.Game.PerformTileAction(pid, p.Position, (TileActionKind)p.Action, out var detail);
-        return (r, () => BroadcastGameUpdate(s, (viewerId, update) =>
-          viewerId == 0 || viewerId == pid || (s.HasExplored(viewerId, p.Position) && !unaware.Contains(viewerId))
-            ? new TileActionAppliedPacket {
-              GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, Action = p.Action, Detail = detail, Update = update
-            } : null));
-      });
+    });
+    OnOrder<ChooseCityRewardPacket, ChooseCityRewardResponsePacket>((s, pid, p) => {
+      var r = s.Game.ChooseCityReward(pid, p.Position, p.Choice, out var level);
+      return (r, () => BroadcastGameUpdate(s, (viewerId, update) =>
+        viewerId == 0 || viewerId == pid || s.HasExplored(viewerId, p.Position)
+          ? new CityRewardChosenPacket {
+            GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, Level = (uint)level, Choice = p.Choice, Update = update
+          } : null));
+    });
+    OnOrder<TileActionPacket, TileActionResponsePacket>((s, pid, p) => {
+      // What somebody unseen does to the land can be seen, but not that it was them.
+      var unaware = s.UnawareOf(p.Position);
+      var r = s.Game.PerformTileAction(pid, p.Position, (TileActionKind)p.Action, out var detail);
+      return (r, () => BroadcastGameUpdate(s, (viewerId, update) =>
+        viewerId == 0 || viewerId == pid || (s.HasExplored(viewerId, p.Position) && !unaware.Contains(viewerId))
+          ? new TileActionAppliedPacket {
+            GameId = p.GameId, PlayerId = (uint)pid, Position = p.Position, Action = p.Action, Detail = detail, Update = update
+          } : null));
+    });
     // What is said before a match is for everybody, or for a table that still has to be set.
     AtTable<ChatMessagePacket>(p => p.LobbyId != 0 || p.GameId == 0 ? null : p.GameId, ManageChatMessage);
     AtTable<MapPingPacket>(p => p.GameId, ManageMapPing);
     AtTable<ReactionPacket>(p => p.GameId, ManageReaction);
     AtTable<HurryPacket>(p => p.GameId, ManageHurry);
     AtTable<AskAdvicePacket>(p => p.GameId, ManageAskAdvice);
-    OnAction<EndTurnPacket>(p => p.GameId, p => p.ExpectedTurn, r => new EndTurnResponsePacket { Result = r },
-      (s, pid, p) => {
-        var r = s.Game.EndTurn(pid);
-        return (r.Result, () => TellWhoIsNext(s));
-      });
+    OnOrder<EndTurnPacket, EndTurnResponsePacket>((s, pid, p) => {
+      var r = s.Game.EndTurn(pid);
+      return (r.Result, () => TellWhoIsNext(s));
+    });
   }
 
   /// <summary>Somebody's turn is over: everybody hears who comes next, or that nobody does.</summary>
@@ -365,23 +365,18 @@ public partial class GameServer : IDisposable {
     return isSeen;
   }
 
-  private void OnSimpleAction<TPacket>(Func<TPacket, ulong> gameId, Func<TPacket, uint> turn,
-    Func<GameActionResult, IPacket> reply, Func<GameSession, int, TPacket, GameActionResult> exec,
-    Func<GameSession, int, TPacket, int, GameUpdate, IPacket?> broadcast) where TPacket : IPacket =>
-    OnAction(gameId, turn, reply, (s, pid, p) => (exec(s, pid, p),
-      () => BroadcastGameUpdate(s, (viewerId, update) => broadcast(s, pid, p, viewerId, update))));
-
-  private void OnAction<TPacket>(Func<TPacket, ulong> gameId, Func<TPacket, uint> turn,
-    Func<GameActionResult, IPacket> reply, Func<GameSession, int, TPacket, (GameActionResult Result, Action? OnOk)> run)
-    where TPacket : IPacket =>
-    AtTable<TPacket>(p => gameId(p), (c, p) => {
-      if (!TryResolveSession(c, gameId(p), out var session, out var playerId, out var check, turn(p))) {
-        SendTo(c.Id, reply(check));
-        return;
-      }
-      var (result, onOk) = run(session, playerId, p);
-      SendTo(c.Id, reply(result));
-      if (result == GameActionResult.Ok) onOk?.Invoke();
+  /// <summary>
+  /// Somebody wants to do something in their match. First of all they get an answer; if it's a yes, everybody else hears right after what
+  /// has come of it.
+  /// </summary>
+  private void OnOrder<TOrder, TAnswer>(Func<GameSession, int, TOrder, (GameActionResult Result, Action Tell)> act)
+    where TOrder : IOrder where TAnswer : IAnswer, new() =>
+    AtTable<TOrder>(order => order.GameId, (c, order) => {
+      Action? tell = null;
+      if (TryResolveSession(c, order.GameId, out var session, out var playerId, out var result, order.ExpectedTurn))
+        (result, tell) = act(session, playerId, order);
+      SendTo(c.Id, new TAnswer { Result = result });
+      if (result == GameActionResult.Ok) tell!();
     });
 
   private void ManageChatMessage(NetworkConnection c, ChatMessagePacket p) {

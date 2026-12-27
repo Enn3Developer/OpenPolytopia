@@ -57,7 +57,6 @@ internal sealed class TestServer : IAsyncDisposable {
   /// <param name="round">How often somebody goes around the tables by themselves, for tests where that would be in the way.</param>
   public static async Task<TestServer> StartAsync(string databasePath, TimeProvider? time = null, TempDatabase? ownedDb = null,
     string? house = null, Brain? brain = null, TimeSpan? round = null) {
-    PacketRegistrar.RegisterAllPackets();
     var server = new TestServer(databasePath, time, ownedDb, house, brain, round);
     await server.OpenAsync();
     return server;
@@ -307,30 +306,58 @@ internal static class TestGames {
   public static Task<ulong> StartGameAsync(TestClient host, TestClient guest, uint timerMode = 1) =>
     StartGameAsync(timerMode, host, guest);
 
-  public static async Task<ulong> StartGameAsync(uint timerMode, params TestClient[] players) {
-    var id = await SitAndStartAsync(timerMode, players);
+  public static Task<ulong> StartGameAsync(uint timerMode, params TestClient[] players) =>
+    StartMatchAsync(players, new CreateLobbyPacket { TimerMode = timerMode });
+
+  /// <summary>Some people agree on a match, sit down and begin.</summary>
+  /// <param name="players">Who they are; the first one sets the table.</param>
+  /// <param name="rules">
+  /// What the first one wants. How many they are is filled in, and how large the world is if nobody says anything.
+  /// </param>
+  /// <param name="tribes">What everybody plays, if it isn't Imperius.</param>
+  /// <param name="teams">Whose side everybody is on, if there are any.</param>
+  public static async Task<ulong> StartMatchAsync(TestClient[] players, CreateLobbyPacket rules, TribeType[]? tribes = null,
+    byte[]? teams = null) {
+    var id = await SitAndStartAsync(players, rules, tribes, teams);
     foreach (var p in players) await p.ExpectAsync<GameStatePacket>(pkt => pkt.GameId == id, START_TIMEOUT);
     return id;
   }
 
   /// <summary>For people who are in the middle of another match: they stay there until they open this one themselves.</summary>
   public static async Task<ulong> StartAnotherGameAsync(uint timerMode, params TestClient[] players) {
-    var id = await SitAndStartAsync(timerMode, players);
+    var id = await SitAndStartAsync(players, new CreateLobbyPacket { TimerMode = timerMode });
     foreach (var p in players) (await p.GetStateAsync(id)).Result.ShouldBe(GameActionResult.NotInGame, "Nobody is taken away from a match");
     foreach (var p in players) await p.JoinGameAsync(id);
     return id;
   }
 
-  private static async Task<ulong> SitAndStartAsync(uint timerMode, TestClient[] players) {
-    var created = await players[0].CreateLobbyAsync((uint)players.Length, timerMode);
+  private static async Task<ulong> SitAndStartAsync(TestClient[] players, CreateLobbyPacket rules, TribeType[]? tribes = null,
+    byte[]? teams = null) {
+    (rules.MaxPlayers, rules.Tribe, rules.TeamId) = ((uint)players.Length, (uint)(tribes?[0] ?? 0), teams?[0] ?? 0);
+    if (rules.WorldSize == 0) rules.WorldSize = WORLD_SIZE;
+    var created = await players[0].RequestAsync<CreateLobbyResponsePacket>(rules);
     created.Result.ShouldBe(LobbyActionResult.Ok);
-    foreach (var g in players[1..])
-      (await g.RequestAsync<JoinLobbyResponsePacket>(new JoinLobbyPacket { LobbyId = created.LobbyId, Tribe = 0 })).Result.ShouldBe(LobbyActionResult.Ok);
-    foreach (var p in players)
-      (await p.RequestAsync<SetReadyResponsePacket>(new SetReadyPacket { LobbyId = created.LobbyId, Ready = true })).Result.ShouldBe(LobbyActionResult.Ok);
+    var id = created.LobbyId;
+    for (var i = 1; i < players.Length; i++) {
+      var seat = new JoinLobbyPacket { LobbyId = id, Tribe = (uint)(tribes?[i] ?? 0), TeamId = teams?[i] ?? 0 };
+      (await players[i].RequestAsync<JoinLobbyResponsePacket>(seat)).Result.ShouldBe(LobbyActionResult.Ok);
+    }
+    var ready = new SetReadyPacket { LobbyId = id, Ready = true };
+    foreach (var p in players) (await p.RequestAsync<SetReadyResponsePacket>(ready)).Result.ShouldBe(LobbyActionResult.Ok);
     await players[0].Server.LookAroundAsync();
-    foreach (var p in players) await p.ExpectAsync<GameStartedPacket>(pkt => pkt.LobbyId == created.LobbyId, START_TIMEOUT);
-    return created.LobbyId;
+    foreach (var p in players) await p.ExpectAsync<GameStartedPacket>(pkt => pkt.LobbyId == id, START_TIMEOUT);
+    return id;
+  }
+
+  /// <summary>Everybody ends their turn once, and hears about all the others. Returns the turn that has begun then.</summary>
+  public static async Task<uint> NextRoundAsync(ulong gameId, uint turn, params TestClient[] players) {
+    for (var i = 1; i <= players.Length; i++) {
+      (await players[i - 1].EndTurnAsync(gameId, turn)).Result.ShouldBe(GameActionResult.Ok);
+      var next = i < players.Length ? (turn, (uint)i + 1) : (turn + 1, 1u);
+      foreach (var listener in players)
+        await listener.ExpectAsync<TurnStartedPacket>(p => p.GameId == gameId && (p.Turn, p.PlayerId) == next);
+    }
+    return turn + 1;
   }
 
   public static Task<CreateLobbyResponsePacket> CreateLobbyAsync(this TestClient c, uint maxPlayers = 2, uint timerMode = 1) =>

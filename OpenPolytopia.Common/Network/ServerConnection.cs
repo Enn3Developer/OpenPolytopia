@@ -57,7 +57,6 @@ public class ServerConnection : IDisposable {
   public event Func<NetworkConnection, IPacket, Task>? OnPacketReceived;
 
   public async Task RunAsync() {
-    PacketRegistrar.RegisterAllPackets();
     _listener.Start();
     _ = KeepAliveLoopAsync(_cts.Token);
 

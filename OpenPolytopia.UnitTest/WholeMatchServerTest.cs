@@ -2,11 +2,14 @@ namespace OpenPolytopia;
 
 using Common;
 using Common.Gameplay;
+using Common.Network;
 using Common.Network.Packets;
 using Godot;
+using Server;
 using Shouldly;
 
-public class MegaQaIntegrationTest {
+/// <summary>Long matches between two people, move by move, with a server that goes away in between.</summary>
+public class WholeMatchServerTest {
   private static readonly Vector2I[] _neighbors = [
     new(-1, -1), new(0, -1), new(1, -1),
     new(-1, 0), new(1, 0),
@@ -14,7 +17,7 @@ public class MegaQaIntegrationTest {
   ];
 
   [Fact]
-  public async Task TestOnlineElyrionVsImperiusMatchAndRestart() {
+  public async Task TestElyrionAgainstImperius() {
     using var db = new TempDatabase();
     ulong gameId;
     string elyrionToken, imperiusToken;
@@ -33,7 +36,7 @@ public class MegaQaIntegrationTest {
       using var imperius = await first.RegisterAsync("imperius_qa");
       (elyrionToken, imperiusToken) = (elyrion.Token, imperius.Token);
 
-      gameId = await CreateTribeMatchAsync(elyrion, imperius, TribeType.Elyrion, TribeType.Imperius);
+      gameId = await TestGames.StartMatchAsync([elyrion, imperius], new(), [TribeType.Elyrion, TribeType.Imperius]);
       var state = await elyrion.GetStateAsync(gameId);
       state.Result.ShouldBe(GameActionResult.Ok);
       state.CurrentPlayer.ShouldBe(1u);
@@ -155,7 +158,7 @@ public class MegaQaIntegrationTest {
   }
 
   [Fact]
-  public async Task TestFullOnlineMechanicsAndSqlitePersistenceRoundtrip() {
+  public async Task TestABitOfEverything() {
     using var db = new TempDatabase();
     ulong gameId;
     string elyrionToken, imperiusToken;
@@ -168,7 +171,7 @@ public class MegaQaIntegrationTest {
       using var elyrion = await first.RegisterAsync("elyrion_full");
       using var imperius = await first.RegisterAsync("imperius_full");
       (elyrionToken, imperiusToken) = (elyrion.Token, imperius.Token);
-      gameId = await CreateTribeMatchAsync(elyrion, imperius, TribeType.Elyrion, TribeType.Imperius);
+      gameId = await TestGames.StartMatchAsync([elyrion, imperius], new(), [TribeType.Elyrion, TribeType.Imperius]);
     }
 
     // Step B: Replace the persisted game snapshot with a deterministic 11x11 test board.
@@ -456,232 +459,11 @@ public class MegaQaIntegrationTest {
   }
 
   [Fact]
-  public void TestQaPersistenceAndEdgeCaseAudit() {
-    const uint size = 10;
-    var field = new Field(size);
-    var (grid, cities, troops) = (field.Grid, field.Cities, field.Troops);
-
-    // City 1: Elyrion capital at (1,1).
-    var city1Id = field.City(P(1, 1), 1, level: 2, isCapital: true, biome: TribeType.Elyrion);
-    // City 2: Elyrion city at (1,4), connected before snapshot.
-    var city2Id = field.City(P(1, 4), 1, biome: TribeType.Elyrion);
-    // City 3: Elyrion city at (4,1), NOT yet connected before snapshot (tests capital fallback after restore).
-    var city3Id = field.City(P(4, 1), 1, biome: TribeType.Elyrion);
-    // City 4: Imperius capital at (8,8).
-    field.City(P(8, 8), 2, isCapital: true);
-
-    // Set up forest tiles for sanctuary and lumber hut, field tiles for sawmill and market, and water for port.
-    grid.ModifyTile(P(0, 1), (ref Tile t) => t.Kind = TileKind.Forest);
-    grid.ModifyTile(P(2, 0), (ref Tile t) => t.Kind = TileKind.Forest);
-    grid.ModifyTile(P(1, 0), (ref Tile t) => t.Kind = TileKind.Forest);
-    grid.ModifyTile(P(0, 0), (ref Tile t) => t.Kind = TileKind.Field);
-    grid.ModifyTile(P(0, 2), (ref Tile t) => t.Kind = TileKind.Field);
-    grid.ModifyTile(P(2, 2), (ref Tile t) => t.Kind = TileKind.Water);
-    // Road connecting city 1 to city 2 before snapshot.
-    grid.ModifyTile(P(1, 2), (ref Tile t) => t.Roads = true);
-    grid.ModifyTile(P(1, 3), (ref Tile t) => t.Roads = true);
-
-    var game = field.Start(TribeType.Elyrion, TribeType.Imperius);
-
-    // Remove auto-spawned capital warriors and give ample stars.
-    troops.DeleteTroop(new(1, 1));
-    troops.DeleteTroop(new(8, 8));
-    cities.ModifyCity(city1Id, (ref CityData c) => c.Troops = 0);
-    game[1]!.Stars = 500;
-    game[2]!.Stars = 500;
-
-    // Research Elyrion techs and supporting buildings.
-    game.ResearchTech(1, TechIds.FORESTRY).ShouldBe(GameActionResult.Ok);
-    game.ResearchTech(1, "riding").ShouldBe(GameActionResult.Ok);
-    game.ResearchTech(1, "free_spirit").ShouldBe(GameActionResult.Ok);
-    game.ResearchTech(1, TechIds.CHIVALRY).ShouldBe(GameActionResult.Ok);
-    game.ResearchTech(1, "roads").ShouldBe(GameActionResult.Ok);
-    game.ResearchTech(1, "mathematics").ShouldBe(GameActionResult.Ok);
-    game.ResearchTech(1, "trade").ShouldBe(GameActionResult.Ok);
-    game.ResearchTech(1, "fishing").ShouldBe(GameActionResult.Ok);
-    game.ResearchTech(1, TechIds.SAILING).ShouldBe(GameActionResult.Ok);
-
-    // Build sanctuary, lumber hut, sawmill, market, and port in city 1.
-    game.Build(1, new(0, 1), BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.Ok);
-    game.Build(1, new(1, 0), BuildingType.LumberHut).Result.ShouldBe(GameActionResult.Ok);
-    game.Build(1, new(2, 1), BuildingType.Sawmill).Result.ShouldBe(GameActionResult.Ok);
-    // A market needs a workshop next door.
-    game.Build(1, new(0, 2), BuildingType.Market).Result.ShouldBe(GameActionResult.MissingResource);
-    game.Build(1, new(1, 2), BuildingType.Market).Result.ShouldBe(GameActionResult.Ok);
-    game.Build(1, new(2, 2), BuildingType.Port).Result.ShouldBe(GameActionResult.Ok);
-
-    // Duplicate unique buildings must be rejected.
-    game.Build(1, new(2, 0), BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.BuildingAlreadyInCity);
-    game.Build(1, new(0, 0), BuildingType.Market).Result.ShouldBe(GameActionResult.BuildingAlreadyInCity);
-
-    // Place a veteran warrior next to the port and a veteran giant ready to embark after restore.
-    troops.SpawnTroop(new(1, 2), 1, 0, TroopType.Warrior);
-    troops.SetVeteran(new(1, 2));
-    troops.SpawnTroop(new(3, 2), 1, 0, TroopType.Giant);
-    troops.SetVeteran(new(3, 2));
-
-    // Verify city 2 is already connected while city 3 is not yet connected.
-    game.Cities[city2Id].Connected.ShouldBeTrue();
-    game.Cities[city3Id].Connected.ShouldBeFalse();
-
-    // Direct Game.ToSnapshot() -> Game.Restore(...) round-trip.
-    var restored = GameTestFixture.Reopen(game);
-
-    restored[1]!.TechTree.HasResearched(TechIds.FOREST_MAGIC).ShouldBeTrue();
-    restored[1]!.TechTree.HasResearched(TechIds.FORESTRY).ShouldBeTrue();
-    restored[1]!.TechTree.HasResearched(TechIds.CHIVALRY).ShouldBeTrue();
-    restored.Grid[P(0, 1)].Building.ShouldBe(3);
-    restored.Grid[P(1, 2)].Building.ShouldBe((int)FieldTileBuilding.Market);
-    restored.Cities[city2Id].Connected.ShouldBeTrue();
-    restored.Cities[city3Id].Connected.ShouldBeFalse();
-    restored.Troops[P(1, 2)].Veteran.ShouldBeTrue();
-    restored.Troops[P(1, 2)].Hp.ShouldBe(15u);
-
-    // Form a NEW road connection after restore to verify ResolveCapitalId fallback works without _capitalIdByPlayer.
-    var city1PopBefore = restored.Cities[city1Id].Population;
-    var city1LevelBefore = restored.Cities[city1Id].Level;
-    var city3PopBefore = restored.Cities[city3Id].Population;
-    restored.Build(1, P(2, 1), BuildingType.Road).Result.ShouldBe(GameActionResult.Ok);
-    restored.Build(1, P(3, 1), BuildingType.Road).Result.ShouldBe(GameActionResult.Ok);
-    restored.Cities[city3Id].Connected.ShouldBeTrue();
-    (restored.Cities[city1Id].Population > city1PopBefore || restored.Cities[city1Id].Level > city1LevelBefore).ShouldBeTrue();
-    restored.Cities[city3Id].Population.ShouldBe(city3PopBefore + 1);
-
-    // Duplicate unique building rejection still holds after restore.
-    restored.Build(1, P(2, 0), BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.BuildingAlreadyInCity);
-
-    // Veteran warrior embarks onto port and disembarks onto land -> veteran flag persists and HP stays 15.
-    restored.MoveTroop(1, P(1, 2), P(2, 2)).ShouldBe(GameActionResult.Ok);
-    restored.Troops[P(2, 2)].Type.ShouldBe(TroopType.Raft);
-    restored.Troops[P(2, 2)].Veteran.ShouldBeTrue();
-    restored.Troops[P(2, 2)].Hp.ShouldBe(15u);
-
-    restored.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
-    restored.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
-    restored.MoveTroop(1, P(2, 2), P(1, 2)).ShouldBe(GameActionResult.Ok);
-    restored.Troops[P(1, 2)].Type.ShouldBe(TroopType.Warrior);
-    restored.Troops[P(1, 2)].Veteran.ShouldBeTrue();
-    restored.Troops[P(1, 2)].Hp.ShouldBe(15u);
-
-    // Veteran giant (45 HP) embarks onto port -> transforms into Juggernaut retaining veteran flag and 45 HP,
-    // and disembarks back into Giant with veteran flag and 45 HP intact.
-    restored.MoveTroop(1, P(3, 2), P(2, 2)).ShouldBe(GameActionResult.Ok);
-    restored.Troops[P(2, 2)].Type.ShouldBe(TroopType.Juggernaut);
-    restored.Troops[P(2, 2)].Veteran.ShouldBeTrue();
-    restored.Troops[P(2, 2)].Hp.ShouldBe(45u);
-
-    restored.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
-    restored.EndTurn(2).Result.ShouldBe(GameActionResult.Ok);
-    restored.MoveTroop(1, P(2, 2), P(3, 2)).ShouldBe(GameActionResult.Ok);
-    restored.Troops[P(3, 2)].Type.ShouldBe(TroopType.Giant);
-    restored.Troops[P(3, 2)].Veteran.ShouldBeTrue();
-    restored.Troops[P(3, 2)].Hp.ShouldBe(45u);
-
-    // Verify QA bug fixes: ForestTileBuilding.Sanctuary == 3, OceanTileBuilding.Temple == 2,
-    // Ocean Port rejected, Ocean WaterTemple allowed, and non-Elyrion Sanctuary rejected.
-    restored.Grid[P(0, 1)].GetTileBuilding<ForestTileBuilding>().ShouldBe(ForestTileBuilding.Sanctuary);
-    restored.Grid.ModifyTile(P(2, 0), (ref Tile t) => { t.Kind = TileKind.Ocean; t.Building = 0; });
-    restored.ResearchTech(1, TechIds.RAMMING).ShouldBe(GameActionResult.Ok);
-    restored.ResearchTech(1, "aquatism").ShouldBe(GameActionResult.Ok);
-    restored.Build(1, P(2, 0), BuildingType.Port).Result.ShouldBe(GameActionResult.WrongTile);
-    restored.Build(1, P(2, 0), BuildingType.WaterTemple).Result.ShouldBe(GameActionResult.Ok);
-    restored.Grid[P(2, 0)].GetTileBuilding<OceanTileBuilding>().ShouldBe(OceanTileBuilding.Temple);
-
-    restored.EndTurn(1).Result.ShouldBe(GameActionResult.Ok);
-    restored.Grid.ModifyTile(P(7, 8), (ref Tile t) => { t.Kind = TileKind.Forest; t.Building = 0; });
-    restored.ResearchTech(2, "hunting").ShouldBe(GameActionResult.Ok);
-    restored.ResearchTech(2, "forestry").ShouldBe(GameActionResult.Ok);
-    restored.Build(2, P(7, 8), BuildingType.Sanctuary).Result.ShouldBe(GameActionResult.TechLocked);
-    restored.Build(2, P(7, 8), BuildingType.LumberHut).Result.ShouldBe(GameActionResult.Ok);
-  }
-
-  [Fact]
-  public async Task TestWaveOneGameModesAndMapTypes() {
-    // 1. MapType terrain generation across Continents, Dryland, Lakes, and Archipelago.
-    var landCounts = new Dictionary<MapType, int>();
-    foreach (var mapType in Enum.GetValues<MapType>()) {
-      var grid = (await Field.OfMapAsync(mapType, 11, seed: 77, TribeType.Elyrion, TribeType.Imperius)).Grid;
-      var land = 0;
-      for (var i = 0u; i < grid.Size * grid.Size; i++) {
-        if (grid[i].Kind is not (TileKind.Water or TileKind.Ocean)) land++;
-      }
-      land.ShouldBeGreaterThan(0);
-      landCounts[mapType] = land;
-    }
-    landCounts[MapType.Dryland].ShouldBeGreaterThan(landCounts[MapType.Archipelago]);
-
-    // 3. GameMode settings: Perfection (30 turns) and Glory (10k score victory) + real TCP Lobby roundtrip.
-    new GameSettings { Mode = GameMode.Perfection }.EffectiveMaxTurns.ShouldBe(30u);
-    new GameSettings { Mode = GameMode.Might }.EffectiveMaxTurns.ShouldBe(0u);
-
-    await using var server = await TestServer.StartTempAsync();
-    using var host = await server.RegisterAsync("mode_host");
-    using var guest = await server.RegisterAsync("mode_guest");
-    var created = await host.RequestAsync<CreateLobbyResponsePacket>(new CreateLobbyPacket {
-      MaxPlayers = 2,
-      WorldSize = TestGames.WORLD_SIZE,
-      Tribe = (uint)TribeType.Elyrion,
-      TimerMode = 1,
-      GameMode = (uint)GameMode.Glory,
-      MapType = (uint)MapType.Lakes,
-    });
-    created.Result.ShouldBe(LobbyActionResult.Ok);
-    var lobby = (await host.GetLobbiesAsync()).Lobbies.Single(l => l.Id == created.LobbyId);
-    lobby.GameMode.ShouldBe((uint)GameMode.Glory);
-    lobby.MapType.ShouldBe((uint)MapType.Lakes);
-
-    (await guest.RequestAsync<JoinLobbyResponsePacket>(new JoinLobbyPacket {
-      LobbyId = created.LobbyId, Tribe = (uint)TribeType.Imperius
-    })).Result.ShouldBe(LobbyActionResult.Ok);
-    (await host.RequestAsync<SetReadyResponsePacket>(new SetReadyPacket { LobbyId = created.LobbyId, Ready = true }))
-      .Result.ShouldBe(LobbyActionResult.Ok);
-    (await guest.RequestAsync<SetReadyResponsePacket>(new SetReadyPacket { LobbyId = created.LobbyId, Ready = true }))
-      .Result.ShouldBe(LobbyActionResult.Ok);
-
-    var timeout = TimeSpan.FromSeconds(60);
-    await host.ExpectAsync<GameStartedPacket>(p => p.LobbyId == created.LobbyId, timeout);
-    var state = await host.ExpectAsync<GameStatePacket>(p => p.GameId == created.LobbyId, timeout);
-    state.Result.ShouldBe(GameActionResult.Ok);
-    state.Over.ShouldBeFalse();
-  }
-
-  [Fact]
-  public async Task TestWaveTwoTwelveTribesStartingUnitsAndServerFogOfWar() {
-    // 1. All 16 tribes (12 classic + 4 special) load cleanly with expected starting units.
-    var loaded = EmbeddedResources.LoadTribes().ShouldNotBeNull();
-    loaded.Tribes.Count.ShouldBe(16);
-    var tribeManager = new TribeManager();
-    tribeManager.RegisterTribes(loaded);
-
-    foreach (var tribeType in Enum.GetValues<TribeType>()) {
-      tribeManager[tribeType].ShouldNotBeNull($"tribe {tribeType} must be registered");
-    }
-
-    tribeManager[TribeType.Oumaji]!.StartingUnit.ShouldBe(TroopType.Rider);
-    tribeManager[TribeType.Vengir]!.StartingUnit.ShouldBe(TroopType.Swordsman);
-    tribeManager[TribeType.Hoodrick]!.StartingUnit.ShouldBe(TroopType.Archer);
-    tribeManager[TribeType.Quetzali]!.StartingUnit.ShouldBe(TroopType.Defender);
-
-    // 2. Starting units spawn accurately for Oumaji, Vengir, Hoodrick, and Quetzali.
-    foreach (var (t1, u1, t2, u2) in new[] {
-      (TribeType.Oumaji, TroopType.Rider, TribeType.Vengir, TroopType.Swordsman),
-      (TribeType.Hoodrick, TroopType.Archer, TribeType.Quetzali, TroopType.Defender),
-    }) {
-      var field = new Field(11);
-      var cap1 = P(2, 2);
-      var cap2 = P(8, 8);
-      field.City(cap1, 1, isCapital: true, biome: t1);
-      field.City(cap2, 2, isCapital: true, biome: t2);
-      var game = field.Start(t1, t2);
-      game.Troops[cap1].Type.ShouldBe(u1);
-      game.Troops[cap2].Type.ShouldBe(u2);
-    }
-
-    // 3. Authoritative Fog of War over real TCP server (Oumaji vs Hoodrick).
+  public async Task TestTheOtherCapitalIsInTheFog() {
     await using var server = await TestServer.StartTempAsync();
     using var p1 = await server.RegisterAsync("oumaji_fog");
     using var p2 = await server.RegisterAsync("hoodrick_fog");
-    var gameId = await CreateTribeMatchAsync(p1, p2, TribeType.Oumaji, TribeType.Hoodrick);
+    var gameId = await TestGames.StartMatchAsync([p1, p2], new(), [TribeType.Oumaji, TribeType.Hoodrick]);
 
     var state1 = await p1.GetStateAsync(gameId);
     var state2 = await p2.GetStateAsync(gameId);
@@ -778,29 +560,6 @@ public class MegaQaIntegrationTest {
     cities.ModifyCity(city3Id, (ref CityData c) => c.Troops = 1);
 
     return game;
-  }
-
-  private static async Task<ulong> CreateTribeMatchAsync(TestClient host, TestClient guest, TribeType hostTribe,
-    TribeType guestTribe, uint worldSize = TestGames.WORLD_SIZE, uint timerMode = 1) {
-    var created = await host.RequestAsync<CreateLobbyResponsePacket>(new CreateLobbyPacket {
-      MaxPlayers = 2, WorldSize = worldSize, Tribe = (uint)hostTribe, TimerMode = timerMode
-    });
-    created.Result.ShouldBe(LobbyActionResult.Ok);
-    (await guest.RequestAsync<JoinLobbyResponsePacket>(new JoinLobbyPacket {
-      LobbyId = created.LobbyId, Tribe = (uint)guestTribe
-    })).Result.ShouldBe(LobbyActionResult.Ok);
-    (await host.RequestAsync<SetReadyResponsePacket>(new SetReadyPacket {
-      LobbyId = created.LobbyId, Ready = true
-    })).Result.ShouldBe(LobbyActionResult.Ok);
-    (await guest.RequestAsync<SetReadyResponsePacket>(new SetReadyPacket {
-      LobbyId = created.LobbyId, Ready = true
-    })).Result.ShouldBe(LobbyActionResult.Ok);
-    var timeout = TimeSpan.FromSeconds(60);
-    await host.ExpectAsync<GameStartedPacket>(p => p.LobbyId == created.LobbyId, timeout);
-    await host.ExpectAsync<GameStatePacket>(p => p.GameId == created.LobbyId, timeout);
-    await guest.ExpectAsync<GameStartedPacket>(p => p.LobbyId == created.LobbyId, timeout);
-    await guest.ExpectAsync<GameStatePacket>(p => p.GameId == created.LobbyId, timeout);
-    return created.LobbyId;
   }
 
   private static async Task<uint> EnsureStarsAsync(TestClient p1, TestClient p2, ulong gameId, uint turn, int needed) {

@@ -4,7 +4,6 @@ using System.Buffers.Binary;
 using Common;
 using Common.Gameplay;
 using Common.Network;
-using Common.Network.Packets;
 using Godot;
 using Shouldly;
 
@@ -13,13 +12,11 @@ public class NonsenseTest {
   /// <summary>No packet that small has a reason to ask for more than this.</summary>
   private const long ENOUGH_MEMORY = 256 * 1024;
 
-  public NonsenseTest() => PacketRegistrar.RegisterAllPackets();
-
   [Fact]
   public async Task TestABrokenFrameIsOnlyEverAProtocolViolation() {
     var rng = new Random(7);
     for (var id = 0u; id < 1000; id++) {
-      if (PacketRegistrar.CreatePacket(id) is not { } packet) continue;
+      if (PacketCatalog.Create(id) is not { } packet) continue;
       var whole = PacketProtocol.FramePacket(Filler.Fill(packet))[8..];
       for (var i = 0; i < 120; i++) {
         var payload = i % 2 == 0 ? Noise(rng) : Scratched(rng, whole);
