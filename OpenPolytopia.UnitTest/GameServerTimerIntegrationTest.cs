@@ -1,5 +1,6 @@
 namespace OpenPolytopia;
 
+using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
 using Server;

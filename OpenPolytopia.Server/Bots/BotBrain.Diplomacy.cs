@@ -3,7 +3,6 @@ namespace OpenPolytopia.Server;
 using Godot;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
-using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>How bots get along with the others, and how they look after what is theirs.</summary>
 public static partial class BotBrain {
@@ -17,28 +16,22 @@ public static partial class BotBrain {
   /// <summary>Until when the first thing to do is to have more people around, and how many.</summary>
   private const int HURRY = 10, FIRST_BAND = 5;
 
-  private static bool TryDiplomacy(BotTurn turn, out BotStepResult step) {
+  private static bool TryDiplomacy(BotTurn turn, out Outcome step) {
     step = default;
     var game = turn.Game;
     foreach (var other in game.Players) {
       if (!other.Alive || other.Id == turn.BotId || game.AreTeammates(turn.BotId, other.Id)) continue;
       if (Decide(turn, other) is not { } action) continue;
       var attempt = Attempt.Talk(other.Id, action);
-      if (turn.HasFailed(attempt)) continue;
       // Whatever comes out of it, once a turn is enough.
-      turn.Fail(attempt);
-      if (game.PerformDiplomacyAction(turn.BotId, other.Id, action) != GameActionResult.Ok) continue;
-      var state = (byte)game.Diplomacy.StateOf(turn.BotId, other.Id);
-      step = turn.Step((_, update) => new DiplomacyActionSuccessPacket {
-        GameId = turn.Session.Id, PlayerId = (uint)turn.BotId, TargetPlayerId = (uint)other.Id, Action = (byte)action, NewState = state, Update = update
-      });
-      return true;
+      if (!turn.Context.Refused.Add(attempt)) continue;
+      if (turn.HasDone(attempt, Herald.Negotiate(turn.Session, turn.BotId, other.Id, action), out step)) return true;
     }
     return false;
   }
 
   /// <summary>Land belongs to whoever gets there first: in the first turns feet count more than fields.</summary>
-  private static bool TryRecruit(BotTurn turn, out BotStepResult step) {
+  private static bool TryRecruit(BotTurn turn, out Outcome step) {
     step = default;
     if (turn.Difficulty == 1 || turn.Game.Turn > HURRY) return false;
     return turn.Units.Count() < Math.Min(turn.Game.OwnedCities(turn.BotId) + 1, turn.Difficulty < CAREFUL ? FIRST_BAND - 2 : FIRST_BAND) && TryTrain(turn, out step);
@@ -57,7 +50,7 @@ public static partial class BotBrain {
     }
     if (state == DiplomacyState.Peace) {
       if (isLast) return DiplomacyAction.BreakPeace;
-      var isTempting = BotCast.TemperOf(turn.Session.Names.GetValueOrDefault(me, "")) == Temper.Schemer &&
+      var isTempting = BotCast.TemperOf(turn.Session.SeatOf(me).Name) == Temper.Schemer &&
                        StrengthOf(game, me) > StrengthOf(game, other.Id) * 1.6;
       return isTempting && Feels(0.12) ? DiplomacyAction.BreakPeace : null;
     }

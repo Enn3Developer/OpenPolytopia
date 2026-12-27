@@ -8,39 +8,37 @@ using Shouldly;
 /// <summary>What whoever sets the table can do with it, and what happens when they are not there.</summary>
 public class HostTest {
   private const uint HOST = 1, GUEST = 2, OTHER = 3;
-  private const byte UNIQUE = 1, MIRROR = 2;
-  private static readonly uint[] _tribes = [0, 1, 2, 3, 4];
+  private const byte UNIQUE = (byte)TribeDraft.Unique, MIRROR = (byte)TribeDraft.Mirror;
 
   private readonly HashSet<uint> _away = [];
   private readonly LobbyManager _lobbies;
   private readonly LobbyData _table;
 
   public HostTest() {
-    _lobbies = new LobbyManager { IsOnline = id => !_away.Contains(id) };
+    _lobbies = new LobbyManager { IsOnline = id => !_away.Contains(id), Tribes = [0, 1, 2, 3, 4] };
     _table = NewTable();
   }
 
-  private LobbyData NewTable(uint timer = 0) {
-    _lobbies.CreateLobby(4, 14, new LobbyPlayerData { PlayerId = HOST, Name = "Clara" }, out var lobby, timer).ShouldBe(LobbyActionResult.Ok);
+  private LobbyData NewTable(TurnTimerMode timer = TurnTimerMode.Live) {
+    var rules = UsualRules.For(players: 4, size: 14) with { Timer = timer };
+    _lobbies.Create(rules, new LobbyPlayerData { PlayerId = HOST, Name = "Clara" }, out var lobby).ShouldBe(LobbyActionResult.Ok);
     return lobby!;
   }
 
   private void Sit(uint id, uint tribe = 0) => _lobbies.JoinLobby(_table.Id, new LobbyPlayerData { PlayerId = id, Name = $"p{id}", Tribe = tribe }).ShouldBe(LobbyActionResult.Ok);
   private void Ready(uint id, bool ready = true) => _lobbies.SetReady(_table.Id, id, ready).ShouldBe(LobbyActionResult.Ok);
-  private uint Bot(uint tribe = 0) {
-    _lobbies.AddBot(_table.Id, HOST, 2, tribe, 0, _tribes, out var id).ShouldBe(LobbyActionResult.Ok);
+  private uint Bot(uint tribe = 0, byte team = 0) {
+    _lobbies.AddBot(Wish(tribe, team), HOST, out var id).ShouldBe(LobbyActionResult.Ok);
     return id;
   }
+  private AddBotPacket Wish(uint tribe = 0, byte team = 0) => new() { LobbyId = _table.Id, Difficulty = 2, Tribe = tribe, TeamId = team };
 
   /// <summary>The rules as they are, to change some of them.</summary>
-  private ChangeLobbyPacket Rules() => new() {
-    LobbyId = _table.Id, MaxPlayers = _table.MaxPlayers, WorldSize = _table.WorldSize, TimerMode = _table.TimerMode, GameMode = _table.GameMode, MapType = _table.MapType,
-    MapSeed = _table.MapSeed, TribeDraftMode = _table.TribeDraftMode, FogEnabled = _table.FogEnabled, AllowSpectators = _table.AllowSpectators, Teams = _table.Teams,
-  };
+  private ChangeLobbyPacket Rules() => new() { LobbyId = _table.Id, Rules = _table.Rules };
   private LobbyActionResult Change(Action<ChangeLobbyPacket> change, uint who = HOST) {
     var rules = Rules();
     change(rules);
-    return _lobbies.Change(rules, who, _tribes);
+    return _lobbies.Change(rules, who);
   }
 
   [Fact]
@@ -79,9 +77,10 @@ public class HostTest {
     _table[OTHER]!.TeamId.ShouldBe((byte)2, "There were fewer of them");
 
     // The host moves anybody, the others only themselves.
-    _lobbies.ChangeSeat(new ChangeSeatPacket { LobbyId = _table.Id, PlayerId = GUEST, TeamId = 1 }, HOST, _tribes).ShouldBe(LobbyActionResult.Ok);
+    _lobbies.ChangeSeat(new ChangeSeatPacket { LobbyId = _table.Id, PlayerId = GUEST, TeamId = 1 }, HOST).ShouldBe(LobbyActionResult.Ok);
     _table[GUEST]!.TeamId.ShouldBe((byte)1);
-    _lobbies.ChangeSeat(new ChangeSeatPacket { LobbyId = _table.Id, PlayerId = bot, TeamId = 2, BotDifficulty = 1 }, GUEST, _tribes).ShouldBe(LobbyActionResult.NotHost);
+    _lobbies.ChangeSeat(new ChangeSeatPacket { LobbyId = _table.Id, PlayerId = bot, TeamId = 2, BotDifficulty = 1 }, GUEST)
+      .ShouldBe(LobbyActionResult.NotHost);
     _lobbies.SetTeam(_table.Id, GUEST, 2).ShouldBe(LobbyActionResult.Ok);
     Change(rules => rules.Teams = 0).ShouldBe(LobbyActionResult.Ok);
     _table.Players.ShouldAllBe(p => p.TeamId == 0);
@@ -96,7 +95,8 @@ public class HostTest {
     _table.Players.Select(p => p.Tribe).Distinct().Count().ShouldBe(4);
     (_table[HOST]!.Tribe, _table[GUEST]!.Tribe).ShouldBe((0u, 1u), "Bots give up theirs before people do");
     _table[bot]!.Tribe.ShouldNotBe(1u);
-    _lobbies.ChangeSeat(new ChangeSeatPacket { LobbyId = _table.Id, PlayerId = bot, Tribe = 1, BotDifficulty = 2 }, HOST, _tribes).ShouldBe(LobbyActionResult.TribeTaken);
+    _lobbies.ChangeSeat(new ChangeSeatPacket { LobbyId = _table.Id, PlayerId = bot, Tribe = 1, BotDifficulty = 2 }, HOST)
+      .ShouldBe(LobbyActionResult.TribeTaken);
 
     Change(rules => rules.TribeDraftMode = MIRROR).ShouldBe(LobbyActionResult.Ok);
     _table.Players.ShouldAllBe(p => p.Tribe == 0);
@@ -107,12 +107,15 @@ public class HostTest {
     Sit(GUEST);
     var bot = Bot();
     var name = _table[bot]!.Name;
-    _lobbies.ChangeSeat(new ChangeSeatPacket { LobbyId = _table.Id, PlayerId = bot, Tribe = 3, BotDifficulty = 4 }, HOST, _tribes).ShouldBe(LobbyActionResult.Ok);
+    _lobbies.ChangeSeat(new ChangeSeatPacket { LobbyId = _table.Id, PlayerId = bot, Tribe = 3, BotDifficulty = 4 }, HOST)
+      .ShouldBe(LobbyActionResult.Ok);
     (_table[bot]!.Tribe, _table[bot]!.BotDifficulty, _table[bot]!.Name, _table[bot]!.Ready).ShouldBe((3u, (byte)4, name, true), "It's still the same person");
     foreach (var (tribe, difficulty) in ((uint, byte)[])[(9, 1), (1, 0), (1, 5)])
-      _lobbies.ChangeSeat(new ChangeSeatPacket { LobbyId = _table.Id, PlayerId = bot, Tribe = tribe, BotDifficulty = difficulty }, HOST, _tribes).ShouldBe(LobbyActionResult.InvalidParameters);
+      _lobbies.ChangeSeat(new ChangeSeatPacket { LobbyId = _table.Id, PlayerId = bot, Tribe = tribe, BotDifficulty = difficulty }, HOST)
+        .ShouldBe(LobbyActionResult.InvalidParameters);
     // The tribe of a person is their own business.
-    _lobbies.ChangeSeat(new ChangeSeatPacket { LobbyId = _table.Id, PlayerId = GUEST, Tribe = 3, BotDifficulty = 4 }, HOST, _tribes).ShouldBe(LobbyActionResult.Ok);
+    _lobbies.ChangeSeat(new ChangeSeatPacket { LobbyId = _table.Id, PlayerId = GUEST, Tribe = 3, BotDifficulty = 4 }, HOST)
+      .ShouldBe(LobbyActionResult.Ok);
     (_table[GUEST]!.Tribe, _table[GUEST]!.IsBot, _table[GUEST]!.BotDifficulty).ShouldBe((0u, false, (byte)0));
 
     _lobbies.EmptySeat(_table.Id, GUEST, bot).ShouldBe(LobbyActionResult.NotHost);
@@ -179,7 +182,7 @@ public class HostTest {
 
   [Fact]
   public void TestLiveTablesGoAwayAfterTheirPeople() {
-    var daily = NewTable(timer: 1);
+    var daily = NewTable(TurnTimerMode.Daily);
     var now = DateTimeOffset.UnixEpoch;
     _lobbies.RemoveAbandoned(now).ShouldBeEmpty();
     _away.Add(HOST);
@@ -195,7 +198,7 @@ public class HostTest {
 
   [Fact]
   public void TestNobodyWaitsForeverForWhoHasForgottenATable() {
-    var daily = NewTable(timer: 1);
+    var daily = NewTable(TurnTimerMode.Daily);
     _lobbies.JoinLobby(daily.Id, new LobbyPlayerData { PlayerId = GUEST, Name = "Dario" }).ShouldBe(LobbyActionResult.Ok);
     var now = DateTimeOffset.UnixEpoch;
     _away.UnionWith([HOST, GUEST]);
@@ -217,7 +220,7 @@ public class HostTest {
     // Two people who bring the same team along to a table without teams would be the only ones who know about it.
     foreach (var id in (uint[])[GUEST, OTHER])
       _lobbies.JoinLobby(_table.Id, new LobbyPlayerData { PlayerId = id, Name = $"p{id}", TeamId = 1 }).ShouldBe(LobbyActionResult.Ok);
-    _lobbies.AddBot(_table.Id, HOST, 2, 0, 1, _tribes, out _).ShouldBe(LobbyActionResult.Ok);
+    Bot(team: 1);
     _table.Players.ShouldAllBe(player => player.TeamId == 0);
     _lobbies.SetTeam(_table.Id, GUEST, 1).ShouldBe(LobbyActionResult.InvalidParameters, "Nobody has agreed on teams");
     _table.Teams.ShouldBe((byte)0);
@@ -251,7 +254,8 @@ public class HostTest {
     HashSet<string> asked = [];
     // Somebody is already playing with the first ten.
     var lobbies = new LobbyManager { IsNameTaken = name => asked.Contains(name) || (asked.Count < 10 && asked.Add(name)) };
-    lobbies.CreateLobby(4, 14, new LobbyPlayerData { PlayerId = HOST }, out var lobby).ShouldBe(LobbyActionResult.Ok);
+    lobbies.Create(UsualRules.For(players: 4, size: 14), new LobbyPlayerData { PlayerId = HOST }, out var lobby)
+      .ShouldBe(LobbyActionResult.Ok);
     asked.Count.ShouldBe(10);
     asked.ShouldNotContain(lobby!.Name);
   }

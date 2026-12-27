@@ -2,6 +2,7 @@ namespace OpenPolytopia;
 
 using System.Net;
 using System.Net.Sockets;
+using Common;
 using Common.Gameplay;
 using Common.Network;
 using Common.Network.Packets;

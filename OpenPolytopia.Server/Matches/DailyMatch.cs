@@ -16,7 +16,9 @@ using OpenPolytopia.Common.Gameplay;
 /// <param name="Turns">After these the best score wins.</param>
 /// <param name="Difficulty">How good the bots are.</param>
 /// <param name="Rivals">Who they are, with the tribes they play.</param>
-public sealed record DailyMatch(int Day, int Seed, string Name, TribeType Tribe, MapType Map, uint WorldSize, uint Turns, byte Difficulty, IReadOnlyList<(string Name, TribeType Tribe)> Rivals) {
+public sealed record DailyMatch(int Day, int Seed, string Name, TribeType Tribe, MapType Map, uint WorldSize, uint Turns, byte Difficulty,
+  IReadOnlyList<(string Name, TribeType Tribe)> Rivals) {
+  /// <param name="day">Number of the day.</param>
   /// <param name="box">Something that only this server knows.</param>
   /// <param name="tribes">Everybody who can be played.</param>
   public static DailyMatch Of(int day, int box, IReadOnlyList<TribeType> tribes) {
@@ -32,7 +34,8 @@ public sealed record DailyMatch(int Day, int Seed, string Name, TribeType Tribe,
     };
     var hands = tribes.OrderBy(_ => random.Next()).Take(rivals + 1).ToList();
     var cast = BotCast.Names.Order(StringComparer.Ordinal).OrderBy(_ => random.Next()).Take(rivals).ToList();
-    return new DailyMatch(day, random.Next(1, int.MaxValue), TableNames.Draw(random), hands[0], (MapType)random.Next(Enum.GetValues<MapType>().Length), size, turns, difficulty, [.. cast.Select((name, i) => (name, hands[i + 1]))]);
+    return new DailyMatch(day, random.Next(1, int.MaxValue), TableNames.Draw(random), hands[0],
+      (MapType)random.Next(Enum.GetValues<MapType>().Length), size, turns, difficulty, [.. cast.Select((name, i) => (name, hands[i + 1]))]);
   }
 
   /// <summary>Days that follow each other must not look like each other. <see cref="HashCode"/> changes every time it runs.</summary>
@@ -42,15 +45,18 @@ public sealed record DailyMatch(int Day, int Seed, string Name, TribeType Tribe,
     return (int)(mixed >> 33);
   }
 
-  /// <summary>The table, with everybody already sitting at it.</summary>
-  public LobbyData SetFor(uint accountId, string name, ulong id, Kit kit = default) => new() {
-    Id = id, Name = Name, MaxPlayers = (uint)Rivals.Count + 1, WorldSize = WorldSize, MapType = (uint)Map, GameMode = (uint)GameMode.Perfection, 
-    TimerMode = (uint)TurnTimerMode.None, AllowSpectators = false,
+  /// <summary>The table, with everybody already sitting at it. Nobody is in a hurry, and nobody else has to see how it goes.</summary>
+  public LobbyData SetFor(uint account, string name, ulong id, Kit kit = default) => new() {
+    Id = id, Name = Name,
+    Rules = new TableRules {
+      MaxPlayers = (uint)Rivals.Count + 1, WorldSize = WorldSize, Map = Map, Mode = GameMode.Perfection, Timer = TurnTimerMode.None,
+      HasFog = true
+    },
     Players = [
-      new LobbyPlayerData { PlayerId = accountId, Name = name, Tribe = (uint)Tribe, Ready = true, Kit = kit },
+      new LobbyPlayerData { PlayerId = account, Name = name, Tribe = (uint)Tribe, Ready = true, Kit = kit },
       .. Rivals.Select((rival, i) => new LobbyPlayerData {
-        PlayerId = LobbyManager.BOT_ID_BASE | (uint)(i + 1), Name = rival.Name, Tribe = (uint)rival.Tribe, Ready = true, IsBot = true, BotDifficulty = Difficulty,
-        Kit = BotCast.KitOf(rival.Name)
+        PlayerId = LobbyManager.BOT_ID_BASE | (uint)(i + 1), Name = rival.Name, Tribe = (uint)rival.Tribe, Ready = true, IsBot = true,
+        BotDifficulty = Difficulty, Kit = BotCast.KitOf(rival.Name)
       })
     ]
   };

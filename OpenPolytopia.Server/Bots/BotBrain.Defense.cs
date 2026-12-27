@@ -72,7 +72,7 @@ public static partial class BotBrain {
   }
 
   /// <summary>First things first: whoever stands in a city has to go, and no city is left to whoever comes by.</summary>
-  private static bool TryDefend(BotTurn turn, out BotStepResult step) {
+  private static bool TryDefend(BotTurn turn, out Outcome step) {
     var cities = CitiesToKeep(turn);
     foreach (var city in cities) {
       // Whoever stands in a city takes it on their next turn.
@@ -138,7 +138,7 @@ public static partial class BotBrain {
   }
 
   /// <summary>While there are stars for a new guard, the old one can go out and beat whoever is in front of the gates.</summary>
-  private static bool TrySortie(BotTurn turn, Vector2I city, out BotStepResult step) {
+  private static bool TrySortie(BotTurn turn, Vector2I city, out Outcome step) {
     step = default;
     if (!IsGuarding(turn, city)) return false;
     var prey = Combat.TargetsOf(turn.Game, turn.BotId, city)
@@ -148,7 +148,7 @@ public static partial class BotBrain {
   }
 
   /// <summary>Cities fall when everybody goes for them together.</summary>
-  private static bool TryStorm(BotTurn turn, out BotStepResult step) {
+  private static bool TryStorm(BotTurn turn, out Outcome step) {
     var game = turn.Game;
     foreach (var index in game.Cities.Cities) {
       var city = game.Grid.IndexToGridPosition(index);
@@ -171,7 +171,7 @@ public static partial class BotBrain {
   /// Goes for the enemy in a city. When the units around are enough they do it together, the archers first and whoever moves in
   /// last; when they aren't, they can still make sure that it doesn't come for free.
   /// </summary>
-  private static bool TryOverwhelm(BotTurn turn, Vector2I city, bool isAllOrNothing, out BotStepResult step) {
+  private static bool TryOverwhelm(BotTurn turn, Vector2I city, bool isAllOrNothing, out Outcome step) {
     step = default;
     var blows = BlowsOn(turn, city);
     var last = blows.Where(b => b.Settles).ToList();
@@ -230,7 +230,7 @@ public static partial class BotBrain {
   }
 
   /// <summary>Trains the best guard for a city that can be paid for, and keeps something for the cities that come after it.</summary>
-  private static bool TryTrainGuard(BotTurn turn, Vector2I city, int citiesLeft, out BotStepResult step) {
+  private static bool TryTrainGuard(BotTurn turn, Vector2I city, int citiesLeft, out Outcome step) {
     step = default;
     var game = turn.Game;
     int CostOf(TroopType type) => (int)game.Troops[type].Cost;
@@ -255,7 +255,7 @@ public static partial class BotBrain {
   private static double SturdinessOf(Troop unit, uint hp) => hp * unit.Defense * (unit.Skills.HasSkill(Skill.Fortify) ? Combat.TERRAIN_BONUS : 1.0) / 10.0;
 
   /// <summary>Without stars, or without room for one more, somebody has to come back: whoever is missed the least.</summary>
-  private static bool TryCallGuard(BotTurn turn, Vector2I city, out BotStepResult step) {
+  private static bool TryCallGuard(BotTurn turn, Vector2I city, out Outcome step) {
     step = default;
     var game = turn.Game;
     var isCapital = game.CityAt(city) is { Capital: true };

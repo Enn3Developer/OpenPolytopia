@@ -7,9 +7,9 @@ public class ServerStoreTransactionTest {
   [Fact]
   public void RenameAndSnapshotCommitTogether() {
     using var store = new ServerStore(":memory:");
-    var login = store.Register("alice", "correct horse battery");
+    var login = store.Accounts.Register("alice", "correct horse battery");
     store.SaveState(new() { Lobbies = { [7] = "updated" }, Renames = { [login.Account.Id] = "New name" } });
-    store.Resume(login.Token)!.DisplayName.ShouldBe("New name");
+    store.Accounts.Resume(login.Token)!.DisplayName.ShouldBe("New name");
     store.LoadState().Lobbies.ShouldBe([new(7, "updated")]);
   }
 

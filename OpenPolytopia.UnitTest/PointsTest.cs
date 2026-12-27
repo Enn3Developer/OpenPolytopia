@@ -38,7 +38,7 @@ public class PointsTest {
       Players = [new LobbyPlayerData { PlayerId = 1, Name = "Clara", Tribe = (uint)tribe }, new LobbyPlayerData { PlayerId = 2, Name = "Dario", Tribe = (uint)other }],
     };
     for (var seed = 1; seed <= 5; seed++) {
-      var game = (await new GameManager().CreateGameAsync(lobby, Field.Data, seed)).Game;
+      var game = (await GameManager.LayAsync(lobby, Field.Data, seed)).Game;
       // The lighthouse in the corner can't be seen from the capital, and that's five points less.
       var seen = game[1]!.ExploredTiles.Count;
       seen.ShouldBeInRange(24, 25);

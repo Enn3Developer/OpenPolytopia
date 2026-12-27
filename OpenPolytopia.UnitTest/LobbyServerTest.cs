@@ -151,7 +151,7 @@ public class LobbyServerTest {
       Difficulty = 2,
       Tribe = uint.MaxValue
     });
-    rejectedAdd.Result.ShouldBe(LobbyActionResult.InvalidParameters);
+    rejectedAdd.Result.ShouldBe(LobbyActionResult.NotHost);
 
     // Host adds a Normal bot with random unique tribe.
     var added = await host.RequestAsync<BotActionResponsePacket>(new AddBotPacket {

@@ -4,6 +4,7 @@ using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
+using Server;
 using Shouldly;
 
 /// <summary>What is left of a match when somebody asks how it went.</summary>
@@ -92,7 +93,7 @@ public class MatchTaleTest {
     var (session, game) = (match.Session, match.Game);
     match.Record().Count().ShouldBeGreaterThan(0);
 
-    var tale = session.BuildCompletedMatchRecord(1).Tale;
+    var tale = Epilogue.Of(session, 1).Tale;
     tale.IsWhole.ShouldBeTrue();
     foreach (var player in game.Players) {
       var told = tale[(uint)player.Id].ShouldNotBeNull();

@@ -105,7 +105,8 @@ public sealed class BotTalk {
     var bots = session.Game.Players.Where(p => p is { Alive: true, BotDifficulty: > 0 }).ToList();
     if (bots.Count == 0) return null;
     // Whoever is called by name always answers.
-    var called = bots.FirstOrDefault(p => session.Names.GetValueOrDefault(p.Id, "").Split(' ').Any(word => word.Length > 3 && text.Contains(word, StringComparison.OrdinalIgnoreCase)));
+    var called = bots.FirstOrDefault(p => session.SeatOf(p.Id).Name.Split(' ')
+      .Any(word => word.Length > 3 && text.Contains(word, StringComparison.OrdinalIgnoreCase)));
     if (called == null && !Chance(0.6)) return null;
     return Say(session, (called ?? bots[Random.Shared.Next(bots.Count)]).Id, Topic.Answer, matters: true);
   }
@@ -124,7 +125,7 @@ public sealed class BotTalk {
     var spoke = _spoke.TryGetValue(bot, out var last);
     if (_voices >= VOICES || (spoke && last == turn && topic is not (Topic.Answer or Topic.Out or Topic.Victory or Topic.Beaten))) return null;
     if (!matters && (_voices > 0 || (spoke && turn < last + BREATH))) return null;
-    var lines = Lines(BotCast.TemperOf(session.Names.GetValueOrDefault(bot, "")), topic);
+    var lines = Lines(BotCast.TemperOf(session.SeatOf(bot).Name), topic);
     // Nobody tells the same joke twice in a match.
     var fresh = lines.Where(line => !_said.Contains(line)).ToArray();
     if (fresh.Length == 0) return null;
@@ -133,7 +134,7 @@ public sealed class BotTalk {
     _spoke[bot] = turn;
     // Answers are for who has asked: they don't take anybody's turn to speak.
     if (topic is not (Topic.Answer or Topic.Victory or Topic.Beaten)) _voices++;
-    return new Remark(bot, topic, words.Replace("{name}", session.Names.GetValueOrDefault((int)about, "friend")));
+    return new Remark(bot, topic, words.Replace("{name}", session.Seats.GetValueOrDefault((int)about)?.Name ?? "friend"));
   }
 
   private static bool Chance(double chance) => Random.Shared.NextDouble() < chance;

@@ -276,7 +276,7 @@ internal sealed class TempDatabase : IDisposable {
     """);
 
   /// <summary>Opens it like a server does.</summary>
-  public ServerStore Open(TimeProvider? time = null) => new(Path, time) { PasswordRounds = TestServer.PASSWORD_ROUNDS };
+  public ServerStore Open(TimeProvider? time = null) => new(Path, time) { Accounts = { PasswordRounds = TestServer.PASSWORD_ROUNDS } };
 
   /// <summary>Puts another board under a match that was saved.</summary>
   public void ReplaceGame(ulong gameId, GameSnapshot snapshot) => ReplaceGame(Path, gameId, snapshot);

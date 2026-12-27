@@ -23,6 +23,19 @@ public interface IAnswer : IPacket {
   public GameActionResult Result { get; set; }
 }
 
+/// <summary>What somebody wants at a table where the match hasn't begun yet.</summary>
+public interface ITableWish : IPacket {
+  public ulong LobbyId { get; set; }
+}
+
+/// <summary>
+/// What the server says to a wish: yes, or why not. What the table looks like after a yes comes right behind it, to everybody.
+/// </summary>
+public interface ITableAnswer : IPacket {
+  public LobbyActionResult Result { get; set; }
+  public ulong LobbyId { get; set; }
+}
+
 /// <summary>What the server says about one match. Whoever has another one in front of them has no use for it.</summary>
 public interface IMatchNews : IPacket {
   public ulong GameId { get; }

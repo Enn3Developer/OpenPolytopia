@@ -7,9 +7,9 @@ using Server;
 using Shouldly;
 
 /// <summary>One step of a bot, and everything that has changed because of it.</summary>
-internal readonly record struct BotMove(int Player, GameUpdate Update, BotStepResult Step) {
+internal readonly record struct BotMove(int Player, GameUpdate Update, Outcome Step) {
   /// <summary>What somebody reads who sees all of the board; null if the bot has only been thinking.</summary>
-  public IPacket? Story => Step.BuildBroadcastPacket?.Invoke(0, Update);
+  public IPacket? Story => Step.Tell?.Invoke(0, Update);
 }
 
 /// <summary>A match between bots. With the same table and the same seed it goes the same way every time, on every computer.</summary>
@@ -31,7 +31,7 @@ internal sealed class BotMatch {
   /// <param name="seed">For the map and for the dice of everybody.</param>
   /// <param name="turns">How many turns it lasts at most, for matches that have to come to an end.</param>
   public static async Task<BotMatch> OfAsync(LobbyData table, int seed, uint? turns = null) =>
-    new(await new GameManager().CreateGameAsync(table, Field.Data, seed, turns: turns), seed);
+    new(await GameManager.LayAsync(table, Field.Data, seed, turns), seed);
 
   /// <summary>A table where only bots sit, one for each of the tribes.</summary>
   public static LobbyData Table(MapType map, uint size, params ReadOnlySpan<TribeType> tribes) {
@@ -101,6 +101,6 @@ internal sealed class BotMatch {
   /// <summary>What a player gets to hear about a step: only once for each of them, because the match remembers what they know.</summary>
   public IPacket? NewsFor(int viewer, BotMove move) {
     var seen = Session.FilterUpdateFor(viewer, move.Update);
-    return move.Step.BuildBroadcastPacket?.Invoke(viewer, seen) ?? Session.TracesFor(viewer, seen);
+    return move.Step.Tell?.Invoke(viewer, seen) ?? Session.TracesFor(viewer, seen);
   }
 }

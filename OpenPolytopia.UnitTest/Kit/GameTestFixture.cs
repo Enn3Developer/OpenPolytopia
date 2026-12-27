@@ -50,7 +50,7 @@ internal static class GameTestFixture {
 
   /// <summary>A match as a server has it, with nobody connected, where these players have looked at the board once.</summary>
   public static GameSession Watch(Game game, params ReadOnlySpan<int> viewers) {
-    var session = new GameSession(7, game, [], game.Players.ToDictionary(player => player.Id, player => $"Player {player.Id}"));
+    var session = new GameSession(7, game, game.Players.ToDictionary(player => player.Id, player => new Seat(0, $"Player {player.Id}")));
     foreach (var viewer in viewers) session.BuildState(viewer);
     session.TakeUpdate();
     return session;

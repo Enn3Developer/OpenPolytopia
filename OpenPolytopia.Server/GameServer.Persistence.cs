@@ -2,23 +2,15 @@ namespace OpenPolytopia.Server;
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Text.Json;
 using OpenPolytopia.Common;
-using OpenPolytopia.Common.Gameplay;
-using OpenPolytopia.Common.Network;
-using OpenPolytopia.Common.Network.Packets;
 
-public partial class GameServer {
-  private readonly ServerStore _store;
-  private static readonly JsonSerializerOptions _json = new() { IncludeFields = true };
-  /// <summary>The only thing that doesn't belong to a lobby or to a match, as the database has it.</summary>
-  private string? _savedServer;
-
+/// <summary>What happens on the server is written down before anybody hears about it, or else it hasn't happened.</summary>
+public sealed partial class GameServer {
   /// <summary>
   /// Something that happens on the server: who hears about it, and what has to be written down before they do. When anything goes wrong it has
   /// never happened.
   /// </summary>
-  private sealed class Deed {
+  private sealed class DeedInProgress {
     /// <summary>The match that it's about, if it isn't about anything else.</summary>
     public ulong? Table { get; init; }
     /// <summary>Whether somebody has taken that match to change it.</summary>
@@ -28,83 +20,90 @@ public partial class GameServer {
     public Dictionary<uint, (Kit Kit, long ChangedAt)> Kits { get; } = [];
   }
 
-  /// <summary>Several things can happen at the same time, at different tables: each has its own.</summary>
-  private readonly AsyncLocal<Deed?> _deed = new();
-  private Deed Now => _deed.Value ?? throw new InvalidOperationException("Nothing is happening");
-
   /// <summary>Longer than this nothing should ever take.</summary>
   private static readonly TimeSpan SLOW = TimeSpan.FromMilliseconds(250);
-
-  private readonly Room _room = new();
-  /// <summary>One thing at a time at every table.</summary>
-  private readonly ConcurrentDictionary<ulong, SemaphoreSlim> _tables = new();
-  internal int TablesInUse => _tables.Count;
   /// <summary>
   /// Where people look things up that don't change any match: one after the other, but nobody at a table has to wait for them. No match has this
   /// number.
   /// </summary>
   private const ulong READING_CORNER = 0;
 
-  private sealed record SavedSession(ulong Id, GameSnapshot Game, Dictionary<int, uint> Accounts,
-    Dictionary<int, string> Names, TurnClockState? Clock, List<OldReplayFrame>? ReplayFrames = null,
-    byte[]? Recording = null, string? Name = null, int? Day = null, Dictionary<int, byte>? Paints = null, Dictionary<int, Kit>? Kits = null,
-    Dictionary<uint, string>? CityNames = null);
-  private sealed record SavedServer(int Version, ulong NextLobbyId, int Box = 0);
+  private readonly ServerStore _store;
+  /// <summary>The only thing that doesn't belong to a lobby or to a match, as the database has it.</summary>
+  private string? _savedServer;
+  /// <summary>Several things can happen at the same time, at different tables: each has its own.</summary>
+  private readonly AsyncLocal<DeedInProgress?> _deed = new();
+  private readonly Room _room = new();
+  /// <summary>One thing at a time at every table.</summary>
+  private readonly ConcurrentDictionary<ulong, SemaphoreSlim> _tables = new();
+
+  private DeedInProgress Deed => _deed.Value ?? throw new InvalidOperationException("Nothing is happening");
+  internal int TablesInUse => _tables.Count;
 
   /// <summary>
-  /// Gets told about lobbies and matches that have changed without anybody saving them. Looking for them costs as much as
-  /// saving everything at every move, so nobody looks unless somebody wants to know: the tests do.
+  /// Gets told about lobbies and matches that have changed without anybody saving them. Looking for them costs as much as saving everything
+  /// at every move, so nobody looks unless somebody wants to know: the tests do.
   /// </summary>
   public Action<string>? OnForgotten { get; init; }
 
-  private static SavedSession SaveSession(GameSession s) => new(s.Id, s.Game.ToSnapshot(), new(s.Accounts), new(s.Names),
-    s.Clock?.ToSnapshot(), Recording: s.Recording, Name: s.Name, Day: s.Day, Paints: new(s.Paints), Kits: new(s.Kits), CityNames: new(s.CityNames));
-  private static string Write(GameSession session) => JsonSerializer.Serialize(SaveSession(session), _json);
-  private static string Write(LobbyData lobby) => JsonSerializer.Serialize(lobby, _json);
-  private static T Read<T>(string row) => JsonSerializer.Deserialize<T>(row, _json) ?? throw new InvalidDataException("Empty saved state");
+  private static string Write(GameSession match) => Row.Write(SavedSession.Of(match));
+  private static string Write(LobbyData lobby) => Row.Write(lobby);
+
+  // When the server starts -------------------------------------------------------------------------------------------
 
   private void RestoreState() {
     var stored = _store.LoadState();
     if (stored.Server == null) return;
-    var server = Read<SavedServer>(stored.Server);
+    var server = Row.Read<SavedServer>(stored.Server);
     if (server.Version is not (1 or 2)) throw new InvalidDataException("Unsupported server state version");
     if (server.Box != 0) _box = server.Box;
-    _lobbyManager.Restore(server.NextLobbyId, stored.Lobbies.Values.Select(Read<LobbyData>));
+    _lobbyManager.Restore(server.NextLobbyId, stored.Lobbies.Values.Select(Row.Read<LobbyData>));
     foreach (var (id, row) in stored.Games) {
-      try {
-        var saved = Read<SavedSession>(row);
-        // The ones of 0.3 don't have a name yet.
-        _gameManager.Restore(RestoreSession(saved with { Name = saved.Name ?? _lobbyManager.NewName() }, server.Version == 1));
-      }
+      try { _gameManager.Restore(Modernize(Row.Read<SavedSession>(row), hasClocks: server.Version > 1).Restore(_gameData)); }
       // One match that can't be read must not keep everybody else out. It stays where it is, as it is: nobody writes over it.
-      catch (Exception e) {
-        Console.Error.WriteLine($"Match {id} can't be read, and nobody can play it for now: {e}");
-      }
+      catch (Exception e) { Console.Error.WriteLine($"Match {id} can't be read, and nobody can play it for now: {e}"); }
     }
     _savedServer = stored.Server;
     _lobbyManager.Rows.Load(stored.Lobbies);
     _gameManager.Rows.Load(stored.Games);
   }
 
+  /// <summary>Gives the matches of old servers what they didn't have yet: a name, and somebody who looks at the clock.</summary>
+  private SavedSession Modernize(SavedSession match, bool hasClocks) {
+    match = match with { Name = match.Name ?? _lobbyManager.NewName() };
+    if (hasClocks || match.Clock != null || match.Game.Over) return match;
+    var clock = new TurnClock(TurnTimerMode.Daily, match.Game.Players.Select(player => player.Id));
+    clock.Begin(match.Game.CurrentPlayer, Now);
+    return match with { Clock = clock.ToSnapshot() };
+  }
+
+  /// <summary>This version may tell the same things in other words than the one before.</summary>
+  private async Task WriteBackAsync() {
+    _deed.Value = new DeedInProgress();
+    await SaveAsync();
+  }
+
+  // Saving, and going back -------------------------------------------------------------------------------------------
+
   /// <summary>
-  /// Writes whatever is different from what the database says, and nothing else. It goes in all together: if the server dies
-  /// half way through, it's as if the last action had never been.
+  /// Writes whatever is different from what the database says, and nothing else. It goes in all together: if the server dies half way
+  /// through, it's as if the last action had never been.
   /// </summary>
   private async Task SaveAsync() {
-    var over = _gameManager.Sessions.Where(s => s.Game.Over).ToArray();
-    foreach (var session in over) _gameManager.RemoveGame(session.Id);
+    var over = _gameManager.Sessions.Where(match => match.Game.Over).ToArray();
+    foreach (var match in over) _gameManager.RemoveGame(match.Id);
     if (OnForgotten != null) {
       foreach (var id in _lobbyManager.Rows.Forgotten(Write)) OnForgotten($"lobby {id}");
       foreach (var id in _gameManager.Rows.Forgotten(Write)) OnForgotten($"game {id}");
     }
 
-    var server = JsonSerializer.Serialize(new SavedServer(2, _lobbyManager.LastId, _box), _json);
+    var server = Row.Write(new SavedServer(2, _lobbyManager.LastId, _box));
     var changes = Archive(over) with {
       Server = server == _savedServer ? null : server,
       Lobbies = _lobbyManager.Rows.Changes(Write),
       Games = _gameManager.Rows.Changes(Write),
-      Renames = Now.Renames,
-      Kits = Now.Kits
+      Renames = Deed.Renames,
+      Kits = Deed.Kits
     };
     if (!changes.IsEmpty) await _store.SaveStateAsync(changes);
     _savedServer = server;
@@ -112,59 +111,44 @@ public partial class GameServer {
     _gameManager.Rows.Commit(changes.Games);
   }
 
-  /// <summary>This version may tell the same things in other words than the one before.</summary>
-  private async Task WriteBackAsync() {
-    _deed.Value = new Deed();
-    await SaveAsync();
-  }
-
   /// <summary>The same for a single match, while the others go on.</summary>
   private async Task SaveTableAsync(ulong id) {
-    if (_gameManager.Look(id) is not { } session || (!Now.IsTaken && OnForgotten == null)) return;
-    var row = session.Game.Over ? null : Write(session);
+    if (_gameManager.Look(id) is not { } match || (!Deed.IsTaken && OnForgotten == null)) return;
+    var row = match.Game.Over ? null : Write(match);
     if (row == _gameManager.Rows.RowOf(id)) return;
-    if (!Now.IsTaken) {
+    if (!Deed.IsTaken) {
       OnForgotten!($"game {id}");
       return;
     }
-    await _store.SaveStateAsync(Archive(row == null ? [session] : []) with { Games = new() { [id] = row } });
+    await _store.SaveStateAsync((row == null ? Archive(match) : Archive()) with { Games = new() { [id] = row } });
     _gameManager.Rows.Commit(id, row);
   }
 
   /// <summary>What is left of matches that are over. The recording has a place of its own.</summary>
-  private StateChanges Archive(IReadOnlyCollection<GameSession> over) {
-    var finishedAt = over.Count == 0 ? 0 : _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
+  private StateChanges Archive(params GameSession[] over) {
+    var finishedAt = over.Length == 0 ? 0 : Now.ToUnixTimeMilliseconds();
+    static ArchivedGame Keep(GameSession match) =>
+      new(match.Id, Row.Write(SavedSession.Of(match) with { Recording = null }), [.. match.Seats.Values.Select(seat => seat.Account)]);
     return new StateChanges {
-      CompletedGames = [.. over.Select(s => new ArchivedGame(s.Id, JsonSerializer.Serialize(SaveSession(s) with { Recording = null }, _json), [.. s.Accounts.Values]))],
-      CompletedMatches = [.. over.Select(s => s.BuildCompletedMatchRecord(finishedAt))]
+      CompletedGames = [.. over.Select(Keep)], CompletedMatches = [.. over.Select(match => Epilogue.Of(match, finishedAt))]
     };
   }
 
   /// <summary>Forgets whatever has happened since the last time that everything was saved.</summary>
   private void Undo() {
-    _lobbyManager.Undo(Read<SavedServer>(_savedServer!).NextLobbyId, Read<LobbyData>);
+    _lobbyManager.Undo(Row.Read<SavedServer>(_savedServer!).NextLobbyId, Row.Read<LobbyData>);
     _gameManager.Rows.Undo(Restore);
   }
 
-  private GameSession RestoreSession(SavedSession saved, bool legacy = false) {
-    var game = Game.Restore(saved.Game, _gameData);
-    var session = new GameSession(saved.Id, game, saved.Accounts, saved.Names, saved.Paints, saved.Kits, saved.CityNames) { Name = saved.Name ?? "", Day = saved.Day };
-    session.ResumeRecording(saved.Recording, saved.ReplayFrames);
-    if (saved.Clock != null) session.Clock = TurnClock.FromSnapshot(saved.Clock);
-    else if (!game.Over) {
-      if (!legacy) throw new InvalidDataException("Missing saved turn clock");
-      session.Clock = new TurnClock(TurnTimerMode.Daily, game.Players.Select(p => p.Id));
-      session.Clock.Begin(game.CurrentPlayer, _timeProvider.GetUtcNow());
-    }
-    foreach (var id in session.ConnectionIds.ToArray()) session.RemoveConnection(id);
-    return session;
-  }
+  private GameSession Restore(string row) => Row.Read<SavedSession>(row).Restore(_gameData);
+
+  // Taking a match ---------------------------------------------------------------------------------------------------
 
   /// <summary>Takes a match, to change it or not. At its own table that is the only one that there is.</summary>
-  private GameSession? Take(ulong id) {
-    if (Now.Table is not { } table) return _gameManager[id];
+  internal GameSession? Take(ulong id) {
+    if (Deed.Table is not { } table) return _gameManager[id];
     if (table != id) throw new InvalidOperationException($"Somebody at table {table} has tried to change match {id}");
-    Now.IsTaken = true;
+    Deed.IsTaken = true;
     return _gameManager.Look(id);
   }
 
@@ -172,19 +156,21 @@ public partial class GameServer {
   /// The match that somebody is talking about. Only whoever plays in it takes it: what was taken goes back to its row when something goes wrong,
   /// and nobody else may do that to a match.
   /// </summary>
-  private GameSession? FindSession(ulong id, uint accountId) {
-    if (_gameManager.Look(id) is { } active) return active.PlayerIdOfAccount(accountId) == 0 ? active : Take(id);
-    if (_store.LoadCompletedGame(id, accountId) is not { } json) return null;
-    var session = RestoreSession(Read<SavedSession>(json));
-    return session.Game.Over ? session : throw new InvalidDataException("Archived game is still active");
+  private GameSession? FindSession(ulong id, uint account) {
+    if (_gameManager.Look(id) is { } active) return active.PlayerIdOfAccount(account) == 0 ? active : Take(id);
+    if (_store.Archive.Load(id, account) is not { } row) return null;
+    var match = Restore(row);
+    return match.Game.Over ? match : throw new InvalidDataException("Archived game is still active");
   }
+
+  // Doing something --------------------------------------------------------------------------------------------------
 
   /// <summary>
   /// Something that happens in a match, and doesn't touch anything else: the other matches go on in the meantime. At the same table it's one thing
   /// at a time. What it changes is saved, and only then anybody hears about it; if something goes wrong, nothing has happened.
   /// </summary>
   private async Task AtTableAsync(ulong id, string what, Func<Task> action) {
-    if (_cts.IsCancellationRequested) return;
+    if (IsStopping) return;
     var asked = Stopwatch.GetTimestamp();
     await _room.EnterAsync();
     try {
@@ -201,29 +187,27 @@ public partial class GameServer {
     finally { _room.Leave(); }
   }
 
-  /// <summary>Whoever looks for the reason why a match was slow finds out here whether it was the server, and what it was doing.</summary>
-  private static void Complain(string what, long asked, long begun) {
-    var (all, waited) = (Stopwatch.GetElapsedTime(asked), Stopwatch.GetElapsedTime(asked, begun));
-    if (all > SLOW) Console.WriteLine($"Slow: {what} took {all.TotalMilliseconds:F0} ms, and {waited.TotalMilliseconds:F0} of them were waiting for somebody else");
-  }
+  /// <inheritdoc cref="AtTableAsync(ulong, string, Func{Task})"/>
+  internal Task AtTableAsync(ulong id, string what, Action action) => AtTableAsync(id, what, () => {
+    action();
+    return Task.CompletedTask;
+  });
 
   private async Task ActAsync(ulong id, Func<Task> action) {
-    if (_cts.IsCancellationRequested) return;
-    var deed = _deed.Value = new Deed { Table = id };
+    if (IsStopping) return;
+    var deed = _deed.Value = new DeedInProgress { Table = id };
     var before = _gameManager.Look(id);
-    var (players, spectators) = (before?.Connections.ToArray() ?? [], before?.SpectatorConnections.ToArray() ?? []);
+    var audience = before?.Audience;
     try {
-      var now = _timeProvider.GetUtcNow();
-      if (before != null) ProcessTimer(before, now);
+      if (before != null) ProcessTimer(before, Now);
       await action();
-      now = _timeProvider.GetUtcNow();
-      if (_gameManager.Look(id) is { } after) SynchronizeClock(after, now);
+      if (_gameManager.Look(id) is { } after) SynchronizeClock(after, Now);
       await SaveTableAsync(id);
     }
     catch {
       try {
         var match = deed.IsTaken ? _gameManager.Rows.Undo(id, Restore) : _gameManager.Look(id);
-        match?.Reconnect(players, spectators);
+        match?.Reconnect(audience ?? Audience.Nobody);
       }
       catch { Stop(); throw; }
       throw;
@@ -231,45 +215,32 @@ public partial class GameServer {
     foreach (var send in deed.Outbox) send();
   }
 
-  private GameSession Restore(string row) => RestoreSession(Read<SavedSession>(row));
-
   /// <summary>
   /// Something that concerns everybody: who is there, and which tables there are. It happens alone, when nobody is busy at any of them. What it
   /// changes is saved, and only then anybody hears about it; if something goes wrong, nothing has happened.
   /// </summary>
   private async Task WithStateAsync(string what, Func<Task> action) {
-    if (_cts.IsCancellationRequested) return;
+    if (IsStopping) return;
     var asked = Stopwatch.GetTimestamp();
     await _room.EnterAloneAsync();
     var begun = Stopwatch.GetTimestamp();
     try {
-      if (_cts.IsCancellationRequested) return;
-      var deed = _deed.Value = new Deed();
-      var names = new Dictionary<uint, string>(_playerNames);
-      var accounts = new Dictionary<uint, uint>(_authenticated);
-      var tokens = new Dictionary<uint, string>(_sessionTokens);
-      var unauthenticated = new Dictionary<uint, DateTimeOffset>(_unauthenticatedSince);
-      var attachments = _gameManager.Sessions.Where(s => s.Connections.Count != 0)
-        .ToDictionary(s => s.Id, s => s.Connections.ToArray());
-      var spectators = _gameManager.Sessions.Where(s => s.SpectatorConnections.Count != 0)
-        .ToDictionary(s => s.Id, s => s.SpectatorConnections.ToArray());
+      if (IsStopping) return;
+      var deed = _deed.Value = new DeedInProgress();
+      var guests = _guests.Remember();
+      var audiences = _gameManager.Sessions.Where(match => match.IsWatched).ToDictionary(match => match.Id, match => match.Audience);
       try {
-        var now = _timeProvider.GetUtcNow();
-        EvictUnauthenticated(now);
+        EvictStrangers(Now);
         await action();
-        now = _timeProvider.GetUtcNow();
-        foreach (var session in _gameManager.Sessions) SynchronizeClock(session, now);
+        var now = Now;
+        foreach (var match in _gameManager.Sessions) SynchronizeClock(match, now);
         await SaveAsync();
       }
       catch {
         try { Undo(); }
         catch { Stop(); throw; }
-        RestoreDict(_authenticated, accounts);
-        RestoreDict(_sessionTokens, tokens);
-        RestoreDict(_playerNames, names);
-        RestoreDict(_unauthenticatedSince, unauthenticated);
-        foreach (var session in _gameManager.Sessions)
-          session.Reconnect(attachments.GetValueOrDefault(session.Id, []), spectators.GetValueOrDefault(session.Id, []));
+        _guests.Restore(guests);
+        foreach (var match in _gameManager.Sessions) match.Reconnect(audiences.GetValueOrDefault(match.Id, Audience.Nobody));
         throw;
       }
       // Nobody is sitting at the ones that are over, and nobody is waiting to.
@@ -282,18 +253,17 @@ public partial class GameServer {
     }
   }
 
-  private static void RestoreDict<TKey, TVal>(Dictionary<TKey, TVal> target, Dictionary<TKey, TVal> snapshot)
-    where TKey : notnull {
-    target.Clear();
-    foreach (var (k, v) in snapshot) target[k] = v;
-  }
-  private void Kick(uint connection) => Now.Outbox.Add(() => _server.Kick(connection));
-  private void Broadcast(IPacket packet) => BroadcastTo(_authenticated.Keys, packet);
-  private void SendTo(uint connection, IPacket packet) => BroadcastTo([connection], packet);
-  private void SendFrame(uint connection, byte[] frame) => Now.Outbox.Add(() => _server.SendTo(connection, frame));
-  private void BroadcastTo(IEnumerable<uint> connections, IPacket packet) {
-    var recipients = connections.ToArray();
-    var frame = PacketProtocol.FramePacket(packet);
-    Now.Outbox.Add(() => { foreach (var recipient in recipients) _server.SendTo(recipient, frame); });
+  /// <inheritdoc cref="WithStateAsync(string, Func{Task})"/>
+  private Task WithStateAsync(string what, Action action) => WithStateAsync(what, () => {
+    action();
+    return Task.CompletedTask;
+  });
+
+  /// <summary>Whoever looks for the reason why a match was slow finds out here whether it was the server, and what it was doing.</summary>
+  private static void Complain(string what, long asked, long begun) {
+    var (all, waited) = (Stopwatch.GetElapsedTime(asked), Stopwatch.GetElapsedTime(asked, begun));
+    if (all <= SLOW) return;
+    var (total, wait) = (all.TotalMilliseconds, waited.TotalMilliseconds);
+    Console.WriteLine($"Slow: {what} took {total:F0} ms, and {wait:F0} of them were waiting for somebody else");
   }
 }

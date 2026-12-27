@@ -36,7 +36,7 @@ public class ServerPersistenceFailureTest {
       new RenameCityPacket { GameId = id, Name = "Mine" }, new ChatMessagePacket { GameId = id, Text = "Hello" }, new MapPingPacket { GameId = id }, new JoinGamePacket { GameId = id },
       new GetGameStatePacket { GameId = id }, new SpectateGamePacket { GameId = id }, new StopSpectatePacket { GameId = id }, new LeaveGamePacket { GameId = id }, new ResignGamePacket { GameId = id },
       new HurryPacket { GameId = id }, new ReactionPacket { GameId = id, Reaction = Reaction.Duck }, new AskAdvicePacket { GameId = id }, new EndTurnPacket { GameId = id },
-      new DiplomacyActionPacket { GameId = id, TargetPlayerId = 1 }, new GetEndingPacket { GameId = id }]) {
+      new DiplomacyActionPacket { GameId = id, TargetPlayerId = 1 }]) {
       using var stranger = await server.ResumeAsync(token);
       clock.Hold(true);
       await stranger.SendAsync(packet);
@@ -77,7 +77,7 @@ public class ServerPersistenceFailureTest {
   public async Task TestABotGoesOnAfterASaveThatFailed() {
     using var db = new TempDatabase();
     var ends = 0;
-    BotStepResult Count(GameSession session, int bot, BotTurnContext context) {
+    Outcome Count(GameSession session, int bot, BotTurnContext context) {
       var step = BotBrain.ExecuteNextStep(session, bot, context);
       if (session.Game.CurrentPlayer == 3) Interlocked.Increment(ref ends);
       return step;

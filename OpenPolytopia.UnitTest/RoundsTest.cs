@@ -18,8 +18,8 @@ public class RoundsTest {
     using var db = new TempDatabase();
     string clara;
     using (var store = db.Open()) {
-      (var hers, clara) = store.Register("rounds_clara", TestGames.PASSWORD);
-      var people = new[] { hers, store.Register("rounds_dario", TestGames.PASSWORD).Account };
+      (var hers, clara) = store.Accounts.Register("rounds_clara", TestGames.PASSWORD);
+      var people = new[] { hers, store.Accounts.Register("rounds_dario", TestGames.PASSWORD).Account };
       // Nobody can agree on a fourth way to win. Not with this version, at least.
       string Table(ulong id, uint mode) => JsonSerializer.Serialize(new LobbyData {
         Id = id, Name = $"Table {id}", MaxPlayers = 2, WorldSize = TestGames.WORLD_SIZE, GameMode = mode, Starting = true,
@@ -43,7 +43,7 @@ public class RoundsTest {
   [Fact]
   public async Task TestABotThatLosesTheThreadLosesItsTurn() {
     var (failures, purses) = (0, new List<int>());
-    BotStepResult Confused(GameSession session, int bot, BotTurnContext context) {
+    Outcome Confused(GameSession session, int bot, BotTurnContext context) {
       lock (purses) purses.Add(session.Game[bot]!.Stars);
       if (session.Game.Turn > 1) return BotBrain.ExecuteNextStep(session, bot, context);
       session.Game[bot]!.Stars += 1000;

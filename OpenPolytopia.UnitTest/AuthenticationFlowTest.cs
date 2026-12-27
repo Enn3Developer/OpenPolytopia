@@ -24,7 +24,7 @@ public class AuthenticationFlowTest {
   public async Task RateLimitedResumeIsRetryableAndDoesNotRevokeTheToken() {
     using var db = new TempDatabase();
     AuthResult registered;
-    using (var store = db.Open()) registered = store.Register("retry_player", TestGames.PASSWORD);
+    using (var store = db.Open()) registered = store.Accounts.Register("retry_player", TestGames.PASSWORD);
 
     await using var server = await TestServer.StartAsync(db.Path);
     using var client = await server.ConnectAsync();
@@ -36,6 +36,6 @@ public class AuthenticationFlowTest {
     var limited = await client.ResumeAsync(registered.Token);
     (limited.Ok, limited.Retryable).ShouldBe((false, true));
     using var check = db.Open();
-    check.Resume(registered.Token)!.Id.ShouldBe(registered.Account.Id);
+    check.Accounts.Resume(registered.Token)!.Id.ShouldBe(registered.Account.Id);
   }
 }

@@ -66,9 +66,9 @@ public sealed partial class MatchTale {
 
   /// <summary>Goes through a match with the board in front, because the recording only says what changes.</summary>
   private sealed class Reader(Replay replay) {
-    private readonly ulong[] _tiles = new ulong[replay.GridSize * replay.GridSize];
-    private readonly uint[] _troops = new uint[replay.GridSize * replay.GridSize];
-    private readonly SortedDictionary<uint, PlayerTale> _tales = new(replay.Players.ToDictionary(player => player.PlayerId, player => new PlayerTale { PlayerId = player.PlayerId, Tribe = player.Tribe }));
+    private readonly ReplayBoard _board = new(replay.GridSize);
+    private readonly SortedDictionary<uint, PlayerTale> _tales = new(replay.Players.ToDictionary(player => player.PlayerId,
+      player => new PlayerTale { PlayerId = player.PlayerId, Tribe = player.Tribe }));
     private readonly Dictionary<uint, List<uint>> _scores = replay.Players.ToDictionary(player => player.PlayerId, _ => new List<uint>());
     private readonly Dictionary<uint, uint> _points = [];
     private readonly HashSet<uint> _out = [];
@@ -99,7 +99,8 @@ public sealed partial class MatchTale {
       var standing = _scores.Keys.Where(id => !_out.Contains(id)).Select(id => (Id: id, Points: _points.GetValueOrDefault(id))).ToList();
       foreach (var (id, points) in standing) _scores[id].Add(points);
       var best = standing.Select(player => player.Points).DefaultIfEmpty().Max();
-      if (!isOver && standing.Count(player => player.Points == best) == 1) _tales[standing.Find(player => player.Points == best).Id].TurnsAhead++;
+      var leaders = standing.FindAll(player => player.Points == best);
+      if (!isOver && leaders.Count == 1) _tales[leaders[0].Id].TurnsAhead++;
     }
 
     private void Tell(ReplayFrame frame) {
@@ -134,18 +135,18 @@ public sealed partial class MatchTale {
         case ReplayEvent.Train:
           actor.Trained++;
           break;
-        case ReplayEvent.Build when (BuildingType)frame.Numbers[0] is not (BuildingType.Fruit or BuildingType.Hunting or BuildingType.Fishing or BuildingType.Road or BuildingType.Bridge):
+        case ReplayEvent.Build when IsThereToStay((BuildingType)frame.Numbers[0]):
           actor.Built++;
           break;
         case ReplayEvent.Capture: {
-          var place = ((uint)frame.From.Y * replay.GridSize) + (uint)frame.From.X;
+          var place = _board.IndexOf(frame.From);
           if (frame.Numbers[0] == 0) {
             actor.Villages++;
             break;
           }
           actor.Taken++;
           _changes[place] = _changes.GetValueOrDefault(place) + 1;
-          if (!new Tile { Raw = _tiles[place] }.GetCustomData<CityData>().Capital) break;
+          if (!_board.TileAt(place).GetCustomData<CityData>().Capital) break;
           actor.CapitalsTaken++;
           if (_tales.TryGetValue(frame.Numbers[0], out var loser)) loser.LostCapital = true;
           break;
@@ -154,10 +155,13 @@ public sealed partial class MatchTale {
       }
     }
 
+    private static bool IsThereToStay(BuildingType type) =>
+      type is not (BuildingType.Fruit or BuildingType.Hunting or BuildingType.Fishing or BuildingType.Road or BuildingType.Bridge);
+
     private void Lay(TileUpdate update) {
-      Count(new TroopData { Raw = _troops[update.Index] }, -1);
-      (_tiles[update.Index], _troops[update.Index]) = (update.Tile, update.Troop);
-      var (tile, troop) = (new Tile { Raw = update.Tile }, new TroopData { Raw = update.Troop });
+      Count(_board.TroopAt(update.Index), -1);
+      _board.Lay(update);
+      var (tile, troop) = (_board.TileAt(update.Index), _board.TroopAt(update.Index));
       Count(troop, 1);
       if (Construction.IsPort(tile) && _tales.TryGetValue((uint)tile.Owner, out var harbor)) harbor.Sailed = true;
       if (!troop.IsValid() || !_tales.TryGetValue(troop.Player, out var leader)) return;

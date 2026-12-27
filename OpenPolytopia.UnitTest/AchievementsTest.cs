@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Linq;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Common;
 using Common.Gameplay;
 using Shouldly;
@@ -116,7 +115,8 @@ public class AchievementsTest {
     game.Cities.ModifyCity(game.CityIdsOf(2).First(), (ref CityData c) => c.Population = 0);
     var json = JsonSerializer.Serialize(game.ToSnapshot());
     var second = json.IndexOf("\"Id\":2", StringComparison.Ordinal);
-    json = json[..second] + new Regex("\"Lighthouses\":1").Replace(json[second..], "\"Lighthouses\":0", 1);
+    var seen = json.IndexOf("\"Lighthouses\":1", second, StringComparison.Ordinal);
+    json = json[..seen] + json[seen..].Replace("\"Lighthouses\":1", "\"Lighthouses\":0");
     for (var time = 0; time < 2; time++) {
       game = Field.Reopen(time == 0 ? JsonSerializer.Deserialize<GameSnapshot>(json)! : game.ToSnapshot());
       (game[2]!.Lighthouses, People(2), People(1)).ShouldBe((1u, 1, 1));

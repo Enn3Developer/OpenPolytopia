@@ -1,6 +1,7 @@
 namespace OpenPolytopia;
 
 using Common;
+using Common.Gameplay;
 using Common.Network.Packets;
 using Server;
 using Shouldly;
@@ -13,7 +14,7 @@ public class LobbyManagerTest {
     new() { PlayerId = id, Name = name, Tribe = tribe };
 
   private LobbyData NewLobby(uint maxPlayers, LobbyPlayerData creator, uint worldSize = WORLD_SIZE) {
-    _lobbies.CreateLobby(maxPlayers, worldSize, creator, out var lobby).ShouldBe(LobbyActionResult.Ok);
+    _lobbies.Create(UsualRules.For(maxPlayers, worldSize), creator, out var lobby).ShouldBe(LobbyActionResult.Ok);
     return lobby.ShouldNotBeNull();
   }
 
@@ -26,7 +27,7 @@ public class LobbyManagerTest {
 
   [Fact]
   public void TestCreateLobbyIdsAndUnknownLobby() {
-    _lobbies.CreateLobby(99, WORLD_SIZE, Player(1), out _).ShouldBe(LobbyActionResult.InvalidParameters);
+    _lobbies.Create(UsualRules.For(99, WORLD_SIZE), Player(1), out _).ShouldBe(LobbyActionResult.InvalidParameters);
     var first = NewLobby(4, Player(1, "Creator"));
     (first.Id, first.MaxPlayers, first.WorldSize, first.PlayersCount, first.Players[0].Name, first.Starting, first.Started)
       .ShouldBe((1u, 4u, WORLD_SIZE, 1u, "Creator", false, false));
@@ -43,23 +44,46 @@ public class LobbyManagerTest {
   [InlineData(2u, 10u)]
   [InlineData(2u, 31u)]
   public void TestCreateInvalidLobby(uint maxPlayers, uint worldSize) {
-    _lobbies.CreateLobby(maxPlayers, worldSize, Player(1), out var lobby).ShouldBe(LobbyActionResult.InvalidParameters);
+    _lobbies.Create(UsualRules.For(maxPlayers, worldSize), Player(1), out var lobby).ShouldBe(LobbyActionResult.InvalidParameters);
     (lobby == null, _lobbies.LobbiesCount).ShouldBe((true, 0));
   }
 
   [Fact]
-  public void TestCreateLobbyGameModeAndMapType() {
-    for (var mode = 0u; mode <= 2u; mode++) {
-      for (var mapType = 0u; mapType <= 3u; mapType++) {
-        _lobbies.CreateLobby(2, WORLD_SIZE, Player(1), out var lobby, 1, mode, mapType).ShouldBe(LobbyActionResult.Ok);
-        lobby.ShouldNotBeNull();
-        (lobby.GameMode, lobby.MapType).ShouldBe((mode, mapType));
+  public void TestATableRemembersWhatPeopleHaveAgreedOn() {
+    var id = 0u;
+    foreach (var mode in Enum.GetValues<GameMode>()) {
+      foreach (var map in Enum.GetValues<MapType>()) {
+        var rules = UsualRules.For(2, WORLD_SIZE) with { Mode = mode, Map = map, MapSeed = 7, Teams = 2, House = HouseRules.Fireworks };
+        _lobbies.Create(rules, Player(++id), out var lobby).ShouldBe(LobbyActionResult.Ok);
+        lobby.ShouldNotBeNull().Rules.ShouldBe(rules);
+        (lobby.GameMode, lobby.MapType).ShouldBe(((uint)mode, (uint)map), "The numbers are what goes over the wire");
       }
     }
-    var countBefore = _lobbies.LobbiesCount;
-    _lobbies.CreateLobby(2, WORLD_SIZE, Player(1), out var badMode, 1, 3, 0).ShouldBe(LobbyActionResult.InvalidParameters);
-    _lobbies.CreateLobby(2, WORLD_SIZE, Player(1), out var badMap, 1, 0, 6).ShouldBe(LobbyActionResult.InvalidParameters);
-    (badMode, badMap, _lobbies.LobbiesCount).ShouldBe((null, null, countBefore));
+  }
+
+  [Fact]
+  public void TestNobodyCanInventRules() {
+    var usual = UsualRules.For(2, WORLD_SIZE);
+    TableRules[] nonsense = [
+      usual with { Mode = (GameMode)3 }, usual with { Map = (MapType)6 }, usual with { Draft = (TribeDraft)3 },
+      usual with { Timer = (TurnTimerMode)3 }, usual with { Teams = 1 }, usual with { Teams = 5 }, usual with { Timer = TurnTimerMode.None }
+    ];
+    foreach (var rules in nonsense) _lobbies.Create(rules, Player(1), out _).ShouldBe(LobbyActionResult.InvalidParameters, $"{rules}");
+    _lobbies.LobbiesCount.ShouldBe(0);
+    var atHome = new LobbyManager { IsAtHome = () => true };
+    atHome.Create(usual with { Timer = TurnTimerMode.None }, Player(1), out _)
+      .ShouldBe(LobbyActionResult.Ok, "Nobody can go away from there");
+  }
+
+  [Fact]
+  public void TestNobodyKeepsAllTheTablesForThemselves() {
+    var usual = UsualRules.For(2, WORLD_SIZE);
+    for (var i = 0; i < 10; i++) NewLobby(2, Player(1));
+    _lobbies.Create(usual, Player(1), out _).ShouldBe(LobbyActionResult.TooManyLobbies);
+    for (var id = 2u; _lobbies.LobbiesCount < 100; id++) NewLobby(2, Player(id));
+    _lobbies.Create(usual, Player(99), out _).ShouldBe(LobbyActionResult.TooManyLobbies, "There is no room for one more");
+    _lobbies.LeaveLobby(1, 1).ShouldBe(LobbyActionResult.Ok);
+    _lobbies.Create(usual, Player(99), out _).ShouldBe(LobbyActionResult.Ok);
   }
 
   [Fact]
@@ -108,12 +132,9 @@ public class LobbyManagerTest {
     var shared = NewLobby(4, Player(1, "Old"));
     var second = NewLobby(4, Player(2));
     _lobbies.JoinLobby(second.Id, Player(1, "Old"));
-    List<LobbyData> updated = [];
-    _lobbies.RenamePlayerInLobbies(1, "New", updated);
-    (updated.Count, shared[1]!.Name, second[1]!.Name, second[2]!.Name).ShouldBe((2, "New", "New", "Tester"));
-    updated.Clear();
-    _lobbies.RenamePlayerInLobbies(99, "Nobody", updated);
-    updated.ShouldBeEmpty();
+    _lobbies.Rename(1, "New").ShouldBe([shared, second]);
+    (shared[1]!.Name, second[1]!.Name, second[2]!.Name).ShouldBe(("New", "New", "Tester"));
+    _lobbies.Rename(99, "Nobody").ShouldBeEmpty();
   }
 
   [Fact]
@@ -131,8 +152,8 @@ public class LobbyManagerTest {
   [Fact]
   public void TestTheNextPersonBecomesHostNotTheBot() {
     static LobbyPlayerData Guest(uint id) => new() { PlayerId = id, Name = $"p{id}", Tribe = 0 };
-    _lobbies.CreateLobby(4, 11, Guest(1), out var lobby, tribeDraftMode: 2).ShouldBe(LobbyActionResult.Ok);
-    _lobbies.AddBot(lobby!.Id, 1, 2, uint.MaxValue, 0, [0u, 1u], out _).ShouldBe(LobbyActionResult.Ok);
+    _lobbies.Create(UsualRules.For(4, 11) with { Draft = TribeDraft.Mirror }, Guest(1), out var lobby).ShouldBe(LobbyActionResult.Ok);
+    _lobbies.AddBot(new AddBotPacket { LobbyId = lobby!.Id, Difficulty = 2 }, 1, out _).ShouldBe(LobbyActionResult.Ok);
     _lobbies.JoinLobby(lobby.Id, Guest(2)).ShouldBe(LobbyActionResult.Ok);
 
     _lobbies.LeaveLobby(lobby.Id, 1).ShouldBe(LobbyActionResult.Ok);

@@ -47,7 +47,7 @@ public class OldServerTest {
     using var store = db.Open();
     store.GetMatchHistory(1).Matches.ShouldHaveSingleItem().GameId.ShouldBe(lost);
     store.GetLeaderboard(0).Count.ShouldBe(2, "Old matches were by the book");
-    store.GetMedals(1, 0, false).Matches.ShouldBe(1u);
-    store.GetKit(1).ShouldBe((default, 0L));
+    store.Medals.Show(1, 0, false).Matches.ShouldBe(1u);
+    store.Accounts.KitOf(1).ShouldBe((default, 0L));
   }
 }

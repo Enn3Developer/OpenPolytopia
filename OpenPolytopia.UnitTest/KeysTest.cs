@@ -237,21 +237,21 @@ public class KeysTest {
   public void TestAKeyWaitsForItsBox() {
     using var db = new TempDatabase();
     using var store = db.Open();
-    store.Register("player_1", TestGames.PASSWORD);
+    store.Accounts.Register("player_1", TestGames.PASSWORD);
     store.SaveState(new() { CompletedMatches = [Match(1, TribeType.Bardur, KeyJudge.Enough(TribeType.Bardur))] });
-    store.GetMedals(1, 0, isLooking: true);
-    var key = store.GetMedals(1, 0, isLooking: false).Medals.Single(medal => Editions.IsKey(medal.Medal));
+    store.Medals.Show(1, 0, isLooking: true);
+    var key = store.Medals.Show(1, 0, isLooking: false).Medals.Single(medal => Editions.IsKey(medal.Medal));
     (key.Medal, key.IsNew).ShouldBe((Medal.BardurKey, true), "Whoever looks at the shelf hasn't opened the box");
-    store.GetMedals(1, 0, false).Medals.Count(medal => medal.IsNew).ShouldBe(1);
-    store.OpenBox(1, TribeType.Oumaji);
-    store.GetMedals(1, 0, false).Medals.ShouldContain(medal => medal.IsNew, "That was another box");
-    store.OpenBox(1, TribeType.Bardur);
-    store.GetMedals(1, 0, false).Medals.ShouldAllBe(medal => !medal.IsNew);
+    store.Medals.Show(1, 0, false).Medals.Count(medal => medal.IsNew).ShouldBe(1);
+    store.Medals.OpenBox(1, TribeType.Oumaji);
+    store.Medals.Show(1, 0, false).Medals.ShouldContain(medal => medal.IsNew, "That was another box");
+    store.Medals.OpenBox(1, TribeType.Bardur);
+    store.Medals.Show(1, 0, false).Medals.ShouldAllBe(medal => !medal.IsNew);
 
     // Without the key nobody takes anything out of a box, whatever they say.
     var wish = new Kit { Paint = 3 }.With(TribeType.Bardur, true).With(TribeType.Cymanti, true);
-    store.WithoutLocked(1, wish).ShouldBe(new Kit { Paint = 3 }.With(TribeType.Bardur, true));
-    store.WithoutLocked(2, wish).ShouldBe(new Kit { Paint = 3 });
+    store.Medals.WithoutLocked(1, wish).ShouldBe(new Kit { Paint = 3 }.With(TribeType.Bardur, true));
+    store.Medals.WithoutLocked(2, wish).ShouldBe(new Kit { Paint = 3 });
   }
 
   [Fact]
@@ -272,7 +272,7 @@ public class KeysTest {
       await clara.RequestAsync<MedalsPacket>(new GetMedalsPacket());
     }
     using (var store = db.Open()) {
-      store.GetKit(account).Kit.ShouldBe(wish with { Special = 0 });
+      store.Accounts.KitOf(account).Kit.ShouldBe(wish with { Special = 0 });
       CompletedMatchRecord Won(ulong id, TribeType tribe) => Match(id, tribe, 99) is var match ? match with { Players = [match.Players[0] with { AccountId = account }, match.Players[1]] } : match;
       store.SaveState(new() { CompletedMatches = [Won(9, TribeType.Zebasi), Won(10, TribeType.Bardur), Won(11, TribeType.Kickoo)] });
     }
@@ -289,7 +289,7 @@ public class KeysTest {
       (await Waiting()).ShouldBe([Medal.KickooKey]);
     }
     using (var store = db.Open())
-      store.GetKit(account).Kit.ShouldBe((wish with { Special = 0 }).With(TribeType.Zebasi, true).With(TribeType.Bardur, true));
+      store.Accounts.KitOf(account).Kit.ShouldBe((wish with { Special = 0 }).With(TribeType.Zebasi, true).With(TribeType.Bardur, true));
   }
 
   /// <summary>In a match that has really been played, the recording and the match itself have to agree.</summary>

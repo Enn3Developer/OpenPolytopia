@@ -9,9 +9,8 @@ using Shouldly;
 public class GameSessionTest {
   private const int SEED = 5678;
   private const uint WORLD_SIZE = 11;
-  private readonly GameManager _gameManager = new();
 
-  private Task<GameSession> CreateGameAsync() => _gameManager.CreateGameAsync(new LobbyData {
+  private static Task<GameSession> CreateGameAsync() => GameManager.LayAsync(new LobbyData {
     Id = 3, MaxPlayers = 2, WorldSize = WORLD_SIZE,
     Players = [new() { PlayerId = 100, Name = "One", Tribe = 0 }, new() { PlayerId = 101, Name = "Two", Tribe = 0 }]
   }, Field.Data, SEED);
@@ -51,7 +50,7 @@ public class GameSessionTest {
 
   [Fact]
   public async Task TestElyrionFeelRuinsUnderTheClouds() {
-    var session = await _gameManager.CreateGameAsync(new LobbyData {
+    var session = await GameManager.LayAsync(new LobbyData {
       Id = 4, MaxPlayers = 2, WorldSize = WORLD_SIZE, MapType = (uint)MapType.Dryland,
       Players = [
         new() { PlayerId = 100, Name = "One", Tribe = (uint)TribeType.Elyrion },
@@ -77,7 +76,7 @@ public class GameSessionTest {
 
   [Fact]
   public async Task TestOnlyItsOwnSideFollowsAnExplorer() {
-    var session = await _gameManager.CreateGameAsync(new LobbyData {
+    var session = await GameManager.LayAsync(new LobbyData {
       Id = 5, MaxPlayers = 3, WorldSize = 14, MapType = (uint)MapType.Dryland,
       Players = [
         new() { PlayerId = 100, Name = "One", TeamId = 1 }, new() { PlayerId = 101, Name = "Two", TeamId = 1 },

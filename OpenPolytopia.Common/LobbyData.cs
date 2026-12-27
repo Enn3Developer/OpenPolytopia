@@ -1,6 +1,7 @@
 namespace OpenPolytopia.Common;
 
 using System.Text.Json.Serialization;
+using Gameplay;
 using Network;
 
 /// <summary>Somebody at a table where the match hasn't begun yet.</summary>
@@ -29,17 +30,17 @@ public partial class LobbyData {
   public uint MaxPlayers;
   public uint WorldSize;
   public bool Started;
-  /// <summary>Turn timer: 0 for Live, 1 for 24-hour turns, 2 for no clock at all.</summary>
+  /// <summary>One of <see cref="TurnTimerMode"/>.</summary>
   public uint TimerMode = 1;
   public bool Starting;
   public List<LobbyPlayerData> Players = [];
-  /// <summary>Game mode: 0 for Might, 1 for Perfection, 2 for Glory.</summary>
+  /// <summary>One of <see cref="Gameplay.GameMode"/>.</summary>
   public uint GameMode;
-  /// <summary>One of the six kinds of map, see <c>MapType</c>.</summary>
+  /// <summary>One of <see cref="Gameplay.MapType"/>.</summary>
   public uint MapType;
   /// <summary>Map generation seed: 0 for random.</summary>
   public int MapSeed;
-  /// <summary>Tribe draft mode: 0 for FreePick, 1 for UniqueOnly, 2 for MirrorMatch.</summary>
+  /// <summary>One of <see cref="TribeDraft"/>.</summary>
   public byte TribeDraftMode;
   public bool FogEnabled = true;
   public bool AllowSpectators = true;
@@ -51,6 +52,21 @@ public partial class LobbyData {
   public HouseRules House;
   /// <summary>Since when nobody from this table is there, null while somebody is. The server writes it down for itself.</summary>
   [NotOnTheWire] public DateTimeOffset? EmptySince;
+
+  /// <summary>All of it together.</summary>
+  [JsonIgnore, NotOnTheWire]
+  public TableRules Rules {
+    get => new() {
+      MaxPlayers = MaxPlayers, WorldSize = WorldSize, Timer = (TurnTimerMode)TimerMode, Mode = (GameMode)GameMode, Map = (MapType)MapType,
+      MapSeed = MapSeed, Draft = (TribeDraft)TribeDraftMode, HasFog = FogEnabled, AllowsSpectators = AllowSpectators,
+      DelaysSpectators = SpectatorDelay, Teams = Teams, House = House
+    };
+    set {
+      (MaxPlayers, WorldSize, TimerMode, GameMode) = (value.MaxPlayers, value.WorldSize, (uint)value.Timer, (uint)value.Mode);
+      (MapType, MapSeed, TribeDraftMode, Teams) = ((uint)value.Map, value.MapSeed, (byte)value.Draft, value.Teams);
+      (FogEnabled, AllowSpectators, SpectatorDelay, House) = (value.HasFog, value.AllowsSpectators, value.DelaysSpectators, value.House);
+    }
+  }
 
   public uint PlayersCount => (uint)Players.Count;
   public uint ReadyCount => (uint)Players.Count(player => player.Ready);

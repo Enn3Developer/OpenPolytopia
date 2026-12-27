@@ -42,7 +42,7 @@ public class BotDefenseTest {
       var lobby = new LobbyData { Id = 1, MaxPlayers = 2, WorldSize = SIZE, TimerMode = 2, FogEnabled = false };
       lobby.Players.Add(new LobbyPlayerData { PlayerId = CLARA, Name = "Clara", Tribe = (uint)TribeType.Bardur, Ready = true });
       lobby.Players.Add(new LobbyPlayerData { PlayerId = BOT, Name = "Nobody", Tribe = (uint)TribeType.Imperius, Ready = true, IsBot = true, BotDifficulty = level });
-      return new Table(await new GameManager().CreateGameAsync(lobby, Field.Data, 3));
+      return new Table(await GameManager.LayAsync(lobby, Field.Data, 3));
     }
 
     /// <summary>A tile seen from the capital of the bot, towards the middle of the map.</summary>
@@ -416,7 +416,7 @@ public class BotDefenseTest {
     };
 
     var manager = new GameManager();
-    var session = await manager.CreateGameAsync(lobby, Field.Data, seed: 2026);
+    var session = await GameManager.LayAsync(lobby, Field.Data, seed: 2026);
     var game = session.Game;
 
     // Place a hidden enemy Cloak far from all bot units and a bot Catapult at distance 2 on a Mountain

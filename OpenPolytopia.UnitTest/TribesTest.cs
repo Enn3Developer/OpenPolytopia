@@ -42,7 +42,7 @@ public class TribesTest {
       Id = 1, MaxPlayers = 2, WorldSize = 11, Players = [new LobbyPlayerData { PlayerId = 1, Name = "Clara", Tribe = (uint)TribeType.Luxidoor }, new LobbyPlayerData { PlayerId = 2, Name = "Dario", Tribe = (uint)TribeType.Imperius }]
     };
     for (var seed = 1; seed <= 6; seed++) {
-      var game = (await new GameManager().CreateGameAsync(lobby, Field.Data, seed)).Game;
+      var game = (await GameManager.LayAsync(lobby, Field.Data, seed)).Game;
       var (hers, his) = (CapitalOf(game, 1), CapitalOf(game, 2));
       (hers.Level, hers.Population, hers.PendingRewardLevel, hers.Forge, his.Level).ShouldBe((2, 0, 0, false, 1), "The gift of the second level is gone already");
       (game.Income(1), game.Income(2)).ShouldBe((3, 2));

@@ -32,6 +32,13 @@ public sealed record ReplayFrame {
   /// <summary>Whose turn it was; known only when it is read back.</summary>
   public uint CurrentPlayer { get; init; }
 
+  /// <summary>In a fight: whether whoever was attacked has fallen, and whether the others have gone there.</summary>
+  public bool HasKilled => Event == ReplayEvent.Fight && (Number(2) & DEFENDER_KILLED) != 0;
+  /// <inheritdoc cref="HasKilled"/>
+  public bool HasMovedIn => Event == ReplayEvent.Fight && (Number(2) & ADVANCED) != 0;
+
+  private uint Number(int at) => at < Numbers.Length ? Numbers[at] : 0;
+
   /// <summary>Whether <see cref="From"/> is a tile of the board for this event, and whether <see cref="To"/> is.</summary>
   internal static (bool From, bool To) PlacesOf(ReplayEvent kind) => kind switch {
     ReplayEvent.Move or ReplayEvent.Fight => (true, true),
@@ -73,42 +80,38 @@ public sealed record ReplayFrame {
     new() { Event = kind, Player = player, From = place, Numbers = numbers, Update = update };
 
   /// <summary>The same news again, for whoever watches the match later; null for the frames that only set the board.</summary>
-  public IPacket? ToPacket(ulong gameId) {
-    uint Number(int at) => at < Numbers.Length ? Numbers[at] : 0;
-    var flags = Number(2);
-    return Event switch {
-      ReplayEvent.Turn => new TurnStartedPacket { GameId = gameId, Turn = Number(0), PlayerId = Player, Update = Update },
-      ReplayEvent.Move => new TroopMovedPacket { GameId = gameId, PlayerId = Player, From = From, To = To, Update = Update },
-      ReplayEvent.Fight => new CombatPacket {
-        GameId = gameId, PlayerId = Player, From = From, Target = To, AttackerHp = Number(0), DefenderHp = Number(1),
-        AttackerKilled = (flags & ATTACKER_KILLED) != 0, DefenderKilled = (flags & DEFENDER_KILLED) != 0,
-        AttackerPosition = (flags & ADVANCED) != 0 ? To : From, Roll = (byte)Number(3), Update = Update
-      },
-      ReplayEvent.Train => new TroopTrainedPacket {
-        GameId = gameId, PlayerId = Player, Position = From, TroopType = Number(0), Update = Update
-      },
-      ReplayEvent.Research => new TechResearchedPacket {
-        GameId = gameId, PlayerId = Player, TechId = Tech, Update = Update
-      },
-      ReplayEvent.Build => new BuildingBuiltPacket {
-        GameId = gameId, PlayerId = Player, Position = From, Building = Number(0), Update = Update
-      },
-      ReplayEvent.Capture => new CityCapturedPacket {
-        GameId = gameId, PlayerId = Player, Position = From, PreviousOwner = Number(0), EliminatedPlayer = Number(1),
-        Update = Update
-      },
-      ReplayEvent.Reward => new CityRewardChosenPacket {
-        GameId = gameId, PlayerId = Player, Position = From, Level = Number(0), Choice = Number(1), Update = Update
-      },
-      ReplayEvent.Action => new TileActionAppliedPacket {
-        GameId = gameId, PlayerId = Player, Position = From, Action = Number(0), Detail = Number(1), Update = Update
-      },
-      ReplayEvent.Diplomacy => new DiplomacyActionSuccessPacket {
-        GameId = gameId, PlayerId = Player, TargetPlayerId = Number(0), Action = (byte)Number(1),
-        NewState = (byte)Number(2), Update = Update
-      },
-      ReplayEvent.Elimination => new PlayerEliminatedPacket { GameId = gameId, PlayerId = Player, Update = Update },
-      _ => null,
-    };
-  }
+  public IPacket? ToPacket(ulong gameId) => Event switch {
+    ReplayEvent.Turn => new TurnStartedPacket { GameId = gameId, Turn = Number(0), PlayerId = Player, Update = Update },
+    ReplayEvent.Move => new TroopMovedPacket { GameId = gameId, PlayerId = Player, From = From, To = To, Update = Update },
+    ReplayEvent.Fight => new CombatPacket {
+      GameId = gameId, PlayerId = Player, From = From, Target = To, AttackerHp = Number(0), DefenderHp = Number(1),
+      AttackerKilled = (Number(2) & ATTACKER_KILLED) != 0, DefenderKilled = HasKilled,
+      AttackerPosition = HasMovedIn ? To : From, Roll = (byte)Number(3), Update = Update
+    },
+    ReplayEvent.Train => new TroopTrainedPacket {
+      GameId = gameId, PlayerId = Player, Position = From, TroopType = Number(0), Update = Update
+    },
+    ReplayEvent.Research => new TechResearchedPacket {
+      GameId = gameId, PlayerId = Player, TechId = Tech, Update = Update
+    },
+    ReplayEvent.Build => new BuildingBuiltPacket {
+      GameId = gameId, PlayerId = Player, Position = From, Building = Number(0), Update = Update
+    },
+    ReplayEvent.Capture => new CityCapturedPacket {
+      GameId = gameId, PlayerId = Player, Position = From, PreviousOwner = Number(0), EliminatedPlayer = Number(1),
+      Update = Update
+    },
+    ReplayEvent.Reward => new CityRewardChosenPacket {
+      GameId = gameId, PlayerId = Player, Position = From, Level = Number(0), Choice = Number(1), Update = Update
+    },
+    ReplayEvent.Action => new TileActionAppliedPacket {
+      GameId = gameId, PlayerId = Player, Position = From, Action = Number(0), Detail = Number(1), Update = Update
+    },
+    ReplayEvent.Diplomacy => new DiplomacyActionSuccessPacket {
+      GameId = gameId, PlayerId = Player, TargetPlayerId = Number(0), Action = (byte)Number(1),
+      NewState = (byte)Number(2), Update = Update
+    },
+    ReplayEvent.Elimination => new PlayerEliminatedPacket { GameId = gameId, PlayerId = Player, Update = Update },
+    _ => null,
+  };
 }

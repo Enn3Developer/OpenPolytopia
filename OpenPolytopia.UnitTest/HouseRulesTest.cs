@@ -18,7 +18,7 @@ public class HouseRulesTest {
     Id = 1, MaxPlayers = 2, WorldSize = size, MapSeed = 12, House = rules, Players = [new LobbyPlayerData { PlayerId = 1, Name = "Clara", Tribe = (uint)TribeType.Imperius }, new LobbyPlayerData { PlayerId = 2, Name = "Dario", Tribe = (uint)TribeType.Bardur }]
   };
   private static Task<GameSession> StartAsync(HouseRules rules, uint size = 14) =>
-    new GameManager().CreateGameAsync(Table(rules, size), Field.Data);
+    GameManager.LayAsync(Table(rules, size), Field.Data);
 
   private static Game NewDuelWith(HouseRules rules, bool isCrowded = false) {
     var field = new Field(9);
@@ -178,7 +178,7 @@ public class HouseRulesTest {
     foreach (var (first, second) in new[] { (TribeType.Imperius, TribeType.Elyrion), (TribeType.Aquarion, TribeType.Cymanti), (TribeType.Polaris, TribeType.Kickoo) }) {
       var table = Table(HouseRules.BigBrother);
       (table.Players[0].Tribe, table.Players[1].Tribe) = ((uint)first, (uint)second);
-      var game = (await new GameManager().CreateGameAsync(table, Field.Data)).Game;
+      var game = (await GameManager.LayAsync(table, Field.Data)).Game;
       foreach (var player in game.Players) {
         var own = game.Troops.Troops().Where(unit => unit.Troop.Player == (uint)player.Id).Select(unit => unit.Troop).ToList();
         own.Count.ShouldBeInRange(1, 2);
@@ -203,7 +203,7 @@ public class HouseRulesTest {
     var (session, game) = (match.Session, match.Game);
     var (bangs, rolls, recruits, parcels) = (0, 0, 0, 0);
     foreach (var (_, update, step) in match.Record()) {
-      if (step.BuildBroadcastPacket?.Invoke(0, update) is CombatPacket { Roll: > 0 } blow) {
+      if (step.Tell?.Invoke(0, update) is CombatPacket { Roll: > 0 } blow) {
         rolls++;
         var target = game.Troops[blow.Target];
         if (!blow.DefenderKilled && !blow.AttackerKilled && target.IsValid() && target.Player == blow.PlayerId) recruits++;
@@ -231,14 +231,16 @@ public class HouseRulesTest {
   public void TestTheHostDecides() {
     var lobbies = new LobbyManager();
     var clara = new LobbyPlayerData { PlayerId = 1, Name = "Clara" };
-    lobbies.CreateLobby(3, 14, clara, out var table, house: HouseRules.Fireworks).ShouldBe(LobbyActionResult.Ok);
+    lobbies.Create(UsualRules.For(players: 3, size: 14) with { House = HouseRules.Fireworks }, clara, out var table)
+      .ShouldBe(LobbyActionResult.Ok);
     lobbies.JoinLobby(table!.Id, new LobbyPlayerData { PlayerId = 2, Name = "Dario" }).ShouldBe(LobbyActionResult.Ok);
     lobbies.SetReady(table.Id, 2, true).ShouldBe(LobbyActionResult.Ok);
-    ChangeLobbyPacket Rules(uint house) => new() { LobbyId = table.Id, MaxPlayers = 3, WorldSize = 14, TimerMode = table.TimerMode, House = house };
-    lobbies.Change(Rules(1u << 20), 1, [0, 1, 2]).ShouldBe(LobbyActionResult.InvalidParameters, "Nobody has ever heard of that one");
-    lobbies.Change(Rules((uint)(HouseRules.RollForIt | HouseRules.SpecialDelivery)), 1, [0, 1, 2]).ShouldBe(LobbyActionResult.Ok);
+    ChangeLobbyPacket Rules(HouseRules house) => new() { LobbyId = table.Id, Rules = table.Rules with { House = house } };
+    lobbies.Change(Rules((HouseRules)(1u << 20)), 1).ShouldBe(LobbyActionResult.InvalidParameters, "Nobody has ever heard of that one");
+    lobbies.Change(Rules(HouseRules.RollForIt | HouseRules.SpecialDelivery), 1).ShouldBe(LobbyActionResult.Ok);
     (table.House, table[2]!.Ready).ShouldBe((HouseRules.RollForIt | HouseRules.SpecialDelivery, false), "It isn't the match that Dario said yes to");
-    lobbies.CreateLobby(3, 14, clara, out _, house: (HouseRules)(1u << 20)).ShouldBe(LobbyActionResult.InvalidParameters);
+    lobbies.Create(UsualRules.For(players: 3, size: 14) with { House = (HouseRules)(1u << 20) }, clara, out _)
+      .ShouldBe(LobbyActionResult.InvalidParameters);
     Enum.GetValues<HouseRules>().Aggregate((a, b) => a | b).ShouldBe(House.ALL);
   }
 }

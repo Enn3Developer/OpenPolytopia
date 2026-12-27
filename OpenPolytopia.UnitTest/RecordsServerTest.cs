@@ -33,13 +33,13 @@ public class RecordsServerTest {
       var emptyHistory = store.GetMatchHistory(1);
       emptyHistory.Elo1v1.ShouldBe(1000);
       emptyHistory.Matches.ShouldBeEmpty();
-      store.LoadMatchReplay(1).ShouldBeNull();
+      store.Archive.LoadRecording(1).ShouldBeNull();
 
       using var conn = new SqliteConnection($"Data Source={v2Db.Path};Pooling=False");
       conn.Open();
       using var cmd = conn.CreateCommand();
       cmd.CommandText = "PRAGMA user_version;";
-      Convert.ToInt64(cmd.ExecuteScalar()).ShouldBe((long)ServerStore.SCHEMA_VERSION);
+      Convert.ToInt64(cmd.ExecuteScalar()).ShouldBe((long)Migrations.VERSION);
     }
 
     // 2. Full TCP ranked 1v1 ELO, leaderboard, match history, and GZip replay round-trip.

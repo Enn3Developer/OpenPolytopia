@@ -53,7 +53,7 @@ public class TeamsServerTest {
 
     // Direct GameSession Cloak stealth masking check (BuildState + FilterUpdateFor).
     var gameManager = new GameManager();
-    var session = await gameManager.CreateGameAsync(new LobbyData {
+    var session = await GameManager.LayAsync(new LobbyData {
       Id = 42,
       MaxPlayers = 3,
       WorldSize = WORLD_SIZE,

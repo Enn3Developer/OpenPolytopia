@@ -14,7 +14,7 @@ public class BotCastTest {
     var lobby = new LobbyData { Id = 1, MaxPlayers = 3, WorldSize = 11, TimerMode = 2 };
     foreach (var (name, level) in ((string, byte)[])[("Clara", 0), (bot, difficulty), (other, difficulty)])
       lobby.Players.Add(new LobbyPlayerData { PlayerId = (uint)lobby.Players.Count + 1, Name = name, Tribe = (uint)lobby.Players.Count, Ready = true, IsBot = level > 0, BotDifficulty = level });
-    return await new GameManager().CreateGameAsync(lobby, Field.Data, 5);
+    return await GameManager.LayAsync(lobby, Field.Data, 5);
   }
 
   /// <summary>Lets the bots play until it's Clara's turn again.</summary>

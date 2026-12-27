@@ -1,6 +1,6 @@
 namespace OpenPolytopia.Server;
 
-public enum TurnTimerMode { Live, Daily, None }
+using OpenPolytopia.Common;
 
 public class TurnClockPlayerState {
   public int PlayerId { get; set; }

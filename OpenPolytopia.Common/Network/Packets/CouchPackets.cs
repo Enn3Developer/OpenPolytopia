@@ -5,8 +5,8 @@ namespace OpenPolytopia.Common.Network.Packets;
 /// answer is a <see cref="HostActionResponsePacket"/>.
 /// </summary>
 [Packet(96)]
-public partial class SeatFriendPacket : IPacket {
-  public ulong LobbyId;
+public partial class SeatFriendPacket : ITableWish {
+  public ulong LobbyId { get; set; }
   public string Name = "";
   /// <summary>uint.MaxValue for any.</summary>
   public uint Tribe;

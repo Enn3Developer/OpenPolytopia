@@ -16,8 +16,12 @@ public class GameManagerTest {
     Players = [.. Enumerable.Range(0, players).Select(i => new LobbyPlayerData { PlayerId = (uint)(100 + i), Name = $"Player{i}", Tribe = 0 })]
   };
 
-  private Task<GameSession> CreateGameAsync(LobbyData? lobby = null) =>
-    _gameManager.CreateGameAsync(lobby ?? NewLobby(), Field.Data, SEED);
+  /// <summary>Begins the match of a table. Everybody is there, and their connection has the same number as they do.</summary>
+  private async Task<GameSession> CreateGameAsync(LobbyData lobby) {
+    var match = await GameManager.LayAsync(lobby, Field.Data, SEED);
+    _gameManager.Open(match, lobby.Players.ToDictionary(player => player.PlayerId, player => player.PlayerId), DateTimeOffset.UnixEpoch);
+    return match;
+  }
 
   [Fact]
   public async Task TestCreateGameRegistersSessionMapsPlayersAndSpawnsWarriors() {
@@ -46,6 +50,18 @@ public class GameManagerTest {
   [InlineData(0u, 6u)]
   public Task TestCreateGameRejectsInvalidModeOrMapType(uint gameMode, uint mapType) =>
     Should.ThrowAsync<ArgumentException>(() => CreateGameAsync(NewLobby(gameMode: gameMode, mapType: mapType)));
+
+  [Fact]
+  public async Task TestWhoeverComesLateHearsWhatTheyHaveMissed() {
+    var match = await GameManager.LayAsync(NewLobby(), Field.Data, SEED);
+    _gameManager.Open(match, new Dictionary<uint, uint> { [100] = 5 }, DateTimeOffset.UnixEpoch);
+    (match.Connections[1], match.Absent.ShouldHaveSingleItem()).ShouldBe((5u, 2));
+    match.Miss(2, new Common.Network.Packets.MapPingPacket { GameId = match.Id });
+    match.Join(2, 6).ShouldNotBeNull().Count.ShouldBe(1);
+    match.Absent.ShouldBeEmpty();
+    match.Join(2, 7).ShouldBeNull("They were there all the time, only at another computer");
+    match.ConnectionIds.ShouldBe([5u, 7u]);
+  }
 
   [Fact]
   public async Task TestCreateGameWiresGameModeAndMapType() {
