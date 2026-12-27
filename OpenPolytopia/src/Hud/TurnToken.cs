@@ -73,7 +73,7 @@ internal sealed partial class TurnToken : VBoxContainer {
   public TurnToken() {
     MouseFilter = MouseFilterEnum.Ignore;
     AddThemeConstantOverride("separation", 12);
-    Next = Ui.Button("Next Unit", "FloatPrimaryButton", () => NextUnitAsked?.Invoke(), tooltip: "Tab");
+    Next = Ui.Button("Next Unit", "FloatPrimaryButton", () => NextUnitAsked?.Invoke()).TellsKey(Shortcut.NextUnit);
     Token = Ui.Button("End Turn", "TurnButton");
     Token.AutowrapMode = TextServer.AutowrapMode.WordSmart;
     Token.CustomMinimumSize = new Vector2(HudLayout.TURN_TOKEN, HudLayout.TURN_TOKEN - 8f);

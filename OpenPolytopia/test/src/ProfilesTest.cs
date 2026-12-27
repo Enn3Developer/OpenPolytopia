@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common.Network;
@@ -14,7 +13,6 @@ using Shouldly;
 /// <summary>Who plays on this computer, and on which servers.</summary>
 public class ProfilesTest(Node testScene) : TestClass(testScene) {
   private const string FILE = "user://profiles_test.cfg";
-  private const BindingFlags ANY = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static;
 
   private static readonly ServerAddress _friend = new("play.example.com", 7000);
 
@@ -114,12 +112,12 @@ public class ProfilesTest(Node testScene) : TestClass(testScene) {
       Profiles.All.ShouldBe([new Profile(first.Address, "Clara", "token of Clara")]);
       servers.GetItemText(servers.Selected).ShouldBe(first.Address.ToString());
 
-      Call(page, "GoBack");
+      page.GoBack();
       Rows(page).ShouldBe(["Clara"]);
       network.Connected.ShouldBeFalse();
       page.GetNode<Button>("%NewProfileButton").EmitSignal(BaseButton.SignalName.Pressed);
       await Join(second, "Dario", "%LoginButton");
-      Call(page, "GoBack");
+      page.GoBack();
       Rows(page).ShouldBe(["Dario", "Clara"]);
 
       // One click, no password, and everybody keeps their own name.
@@ -131,14 +129,14 @@ public class ProfilesTest(Node testScene) : TestClass(testScene) {
       // Logging out is something else: the profile stays, but it needs the password.
       network.Logout();
       Profiles.All[0].ShouldBe(new Profile(first.Address, "Clara"));
-      Call(page, "GoBack");
+      page.GoBack();
       Seat(page, "Clara").EmitSignal(BaseButton.SignalName.Pressed);
       page.GetNode<Control>("%FormView").Visible.ShouldBeTrue();
       page.GetNode<LineEdit>("%UsernameEdit").Text.ShouldBe("Clara");
       network.Server.ShouldBe(first.Address);
 
       // So does a token that the server doesn't accept any more.
-      Call(page, "GoBack");
+      page.GoBack();
       second.Forgets = true;
       Seat(page, "Dario").EmitSignal(BaseButton.SignalName.Pressed);
       await Until(() => page.GetNode<Control>("%FormView").Visible, "Only the password can help now");
@@ -148,7 +146,6 @@ public class ProfilesTest(Node testScene) : TestClass(testScene) {
     finally { page.QueueFree(); }
   }
 
-  private static void Call(StartScreen page, string method) => typeof(StartScreen).GetMethod(method, ANY)!.Invoke(page, []);
   private static IEnumerable<Button> Seats(StartScreen page) => page.GetNode("%ProfileRows").GetChildren().Where(row => row is not Button).Select(row => row.GetChild<Button>(0));
   private static Button Seat(StartScreen page, string name) => Seats(page).Single(seat => seat.TooltipText.StartsWith($"Play as {name} on", StringComparison.Ordinal));
   private static List<string> Rows(StartScreen page) => [.. Seats(page).Select(seat => seat.TooltipText.Split(' ')[2])];
