@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Collections.Generic;
 using Godot;
-using OpenPolytopia.Common;
 
 /// <summary>Map of the whole board: clicking or dragging on it moves the camera there.</summary>
 public partial class MinimapOverlay : BoardMap {

@@ -6,7 +6,6 @@ using System.Linq;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
 using Common;
-using Common.Network;
 using Common.Network.Packets;
 using Godot;
 using Shouldly;

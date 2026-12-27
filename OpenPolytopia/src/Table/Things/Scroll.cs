@@ -1,8 +1,6 @@
 namespace OpenPolytopia;
 
 using System;
-using System.Collections.Generic;
-using Godot;
 
 /// <summary>An old map. Whoever pulls it wants to see where everything is.</summary>
 internal sealed partial class Scroll : TableThing {

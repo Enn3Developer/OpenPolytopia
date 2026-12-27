@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Linq;
 using Common;
-using Common.Network.Packets;
 using Godot;
 
 /// <summary>The pots of paint that go around at a table: whoever wants another one takes it, for this table only.</summary>

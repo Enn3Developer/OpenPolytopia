@@ -3,8 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Linq;
 using Common;
-using Common.Gameplay;
-using Common.Network.Packets;
 using Godot;
 
 /// <summary>The cards on the chairs of a table: who sits there, in which paint, and whatever can be changed about them.</summary>

@@ -1,7 +1,5 @@
 namespace OpenPolytopia;
 
-using System;
-using System.Collections.Generic;
 using Godot;
 
 /// <summary>One of the dice, see <see cref="DieThrow"/>. Who takes one takes both.</summary>

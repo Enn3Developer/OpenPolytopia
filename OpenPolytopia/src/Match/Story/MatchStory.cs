@@ -6,7 +6,6 @@ using System.Linq;
 using Godot;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
-using OpenPolytopia.Common.Network;
 using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>

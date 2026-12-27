@@ -1,7 +1,6 @@
 namespace OpenPolytopia.Common;
 
 using System;
-using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.Serialization;
 using System.Text.Json.Serialization;
@@ -14,13 +13,17 @@ public class Grid(uint size) {
   public uint Size => size;
 
   public Tile this[Vector2I position] {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _grid[(position.Y * size) + position.X];
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _grid[(position.Y * size) + position.X] = value;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _grid[(position.Y * size) + position.X];
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _grid[(position.Y * size) + position.X] = value;
   }
 
   public Tile this[uint index] {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _grid[index];
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _grid[index] = value;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _grid[index];
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _grid[index] = value;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -71,48 +74,66 @@ public struct Tile {
   private ulong _inner;
 
   public bool Roads {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, ROAD_POSITION) == 1;
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value.ToULong(), ONE_BIT, ROAD_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(ONE_BIT, ROAD_POSITION) == 1;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(value.ToULong(), ONE_BIT, ROAD_POSITION);
   }
 
   public bool Ruin {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, RUIN_POSITION) == 1;
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value.ToULong(), ONE_BIT, RUIN_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(ONE_BIT, RUIN_POSITION) == 1;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(value.ToULong(), ONE_BIT, RUIN_POSITION);
   }
 
   public TileKind Kind {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (TileKind)_inner.GetBits(THREE_BITS, TILEKIND_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((ulong)value, THREE_BITS, TILEKIND_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (TileKind)_inner.GetBits(THREE_BITS, TILEKIND_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((ulong)value, THREE_BITS, TILEKIND_POSITION);
   }
 
   public int Modifier {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (int)_inner.GetBits(TWO_BITS, TILE_MODIFIER_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((ulong)value, TWO_BITS, TILE_MODIFIER_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (int)_inner.GetBits(TWO_BITS, TILE_MODIFIER_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((ulong)value, TWO_BITS, TILE_MODIFIER_POSITION);
   }
 
   public int Building {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (int)_inner.GetBits(THREE_BITS, TILE_BUILDING_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((ulong)value, THREE_BITS, TILE_BUILDING_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (int)_inner.GetBits(THREE_BITS, TILE_BUILDING_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((ulong)value, THREE_BITS, TILE_BUILDING_POSITION);
   }
 
   public int Owner {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (int)_inner.GetBits(FIVE_BITS, TILE_OWNER_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((ulong)value, FIVE_BITS, TILE_OWNER_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (int)_inner.GetBits(FIVE_BITS, TILE_OWNER_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((ulong)value, FIVE_BITS, TILE_OWNER_POSITION);
   }
 
   public TribeType Biome {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (TribeType)_inner.GetBits(FIVE_BITS, TILE_BIOME_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((ulong)value, FIVE_BITS, TILE_BIOME_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (TribeType)_inner.GetBits(FIVE_BITS, TILE_BIOME_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((ulong)value, FIVE_BITS, TILE_BIOME_POSITION);
   }
 
   public int City {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (int)_inner.GetBits(EIGHT_BITS, CITY_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((ulong)value, EIGHT_BITS, CITY_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (int)_inner.GetBits(EIGHT_BITS, CITY_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((ulong)value, EIGHT_BITS, CITY_POSITION);
   }
 
   public Wonder Wonder {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (Wonder)_inner.GetBits(FOUR_BITS, WONDER_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((ulong)value, FOUR_BITS, WONDER_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (Wonder)_inner.GetBits(FOUR_BITS, WONDER_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((ulong)value, FOUR_BITS, WONDER_POSITION);
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -166,8 +187,10 @@ public struct Tile {
     _inner.SetBits(data.ToULong(), MAX_CUSTOM_DATA_BITS, CUSTOM_DATA_POSITION);
 
   public ulong Raw {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner;
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner = value;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner = value;
   }
 }
 

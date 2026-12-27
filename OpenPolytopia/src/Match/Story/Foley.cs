@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
-using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>Makes the noises that go with a match, as long as anybody can listen to them, and shakes the table when something heavy comes down on it.</summary>
 internal sealed class Foley {

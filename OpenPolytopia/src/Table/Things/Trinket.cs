@@ -1,7 +1,6 @@
 namespace OpenPolytopia;
 
 using System;
-using System.Collections.Generic;
 using Godot;
 
 /// <summary>Something that has nothing to say, but doesn't like to be ignored.</summary>

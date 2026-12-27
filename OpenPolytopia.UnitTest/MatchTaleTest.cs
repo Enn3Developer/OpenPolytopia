@@ -43,9 +43,11 @@ public class MatchTaleTest {
   [Fact]
   public void TestTheNumbersOfAMatchComeFromItsRecording() {
     var tale = Tell(
-      new() { Event = ReplayEvent.Board, Player = 1, Numbers = [1], Update = Update([
+      new() {
+        Event = ReplayEvent.Board, Player = 1, Numbers = [1], Update = Update([
         Tile(1, 1, TroopType.Warrior, 1, cityOwner: 1, capital: true), Tile(5, 5, TroopType.Warrior, 2, cityOwner: 2, capital: true), Tile(9, 9, TroopType.Giant, 3, cityOwner: 3, capital: true),
-      ], (1, 0, 0, true), (2, 0, 0, true), (3, 0, 0, true)) },
+      ], (1, 0, 0, true), (2, 0, 0, true), (3, 0, 0, true))
+      },
       new() { Event = ReplayEvent.Move, Player = 1, From = new(1, 1), To = new(4, 3), Update = Update([Tile(1, 1, cityOwner: 1, capital: true), Tile(4, 3, TroopType.Warrior, 1)], (1, 40, 0, true)) },
       new() { Event = ReplayEvent.Train, Player = 1, From = new(1, 1), Numbers = [(uint)TroopType.Giant], Update = Update([Tile(1, 1, TroopType.Giant, 1, cityOwner: 1, capital: true)]) },
       new() { Event = ReplayEvent.Build, Player = 1, From = new(2, 1), Numbers = [(uint)BuildingType.Farm] },

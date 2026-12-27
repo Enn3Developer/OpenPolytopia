@@ -201,12 +201,14 @@ public class MedalsTest {
     using var db = new TempDatabase();
     using var store = db.Open();
     for (var i = 1; i <= 4; i++) store.Accounts.Register($"player_{i}", TestGames.PASSWORD);
-    store.SaveState(new() { CompletedMatches = [
+    store.SaveState(new() {
+      CompletedMatches = [
       Match(1, 1, Person(1, 1), Person(2, 2)), Match(2, 2, Person(1, 1), Person(2, 2)), Match(3, 1, Person(1, 2), Person(2, 1), Person(3, 3)),
       // Somebody else has won, a bot has won, or both have won together: it says nothing about these two.
       Match(4, 3, Person(1, 1), Person(2, 2), Person(3, 3)), Match(5, 3, Person(1, 1), Person(2, 2), Bot(3)), Match(6, 1, Person(1, 1, team: 1), Person(2, 2, team: 1), Person(3, 3, team: 2)),
       Match(7, 1, Person(1, 1), Bot(2)),
-    ] });
+    ]
+    });
     List<(uint, uint, uint)> Versus(uint account, params uint[] others) => [.. store.GetHeadToHead(account, others).Select(v => (v.AccountId, v.Won, v.Lost))];
     Versus(1, 2).ShouldBe([(2u, 1u, 2u)]);
     Versus(2, 1).ShouldBe([(1u, 2u, 1u)], "The same from the other side of the table");

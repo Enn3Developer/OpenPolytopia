@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Common;
-using Common.Gameplay;
 
 /// <summary>
 /// Everything the rulebook knows. Prices, numbers and who has what come from the same data that matches are played with,

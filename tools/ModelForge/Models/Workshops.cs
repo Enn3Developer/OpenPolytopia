@@ -1,7 +1,6 @@
 using ModelForge.Kit;
 using static ModelForge.Kit.Paints;
 using static ModelForge.Kit.Shapes;
-using static ModelForge.Models.Parts;
 
 namespace ModelForge.Models;
 

@@ -1,7 +1,6 @@
 namespace OpenPolytopia;
 
 using System;
-using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Chickensoft.GoDotTest;
@@ -12,7 +11,7 @@ using Shouldly;
 /// <summary>Clara, Dario and a bot around the same computer: when the lid falls, and who can take it away.</summary>
 public class PassingTest(Node testScene) : TestClass(testScene) {
 
-  private Task Until(Func<bool> done, string what) => FakeServer.UntilAsync(TestScene, done, what);  private static void PressEnter(BoxLid lid) => lid._Input(new InputEventKey { Keycode = Key.Enter, Pressed = true });
+  private Task Until(Func<bool> done, string what) => FakeServer.UntilAsync(TestScene, done, what); private static void PressEnter(BoxLid lid) => lid._Input(new InputEventKey { Keycode = Key.Enter, Pressed = true });
   private Task UntilReadyAsync(BoxLid lid) => Until(() => lid.IsDown && !lid.SitDown.Disabled, "Somebody has to be able to sit down");
 
   /// <summary>Plays from Clara's first turn, in a home of its own.</summary>

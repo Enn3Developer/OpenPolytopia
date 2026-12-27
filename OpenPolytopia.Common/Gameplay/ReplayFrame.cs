@@ -2,7 +2,6 @@ namespace OpenPolytopia.Common.Gameplay;
 
 using System;
 using Godot;
-using OpenPolytopia.Common.Network;
 using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>What can happen in a match. The numbers are in every recording: new ones go at the end.</summary>

@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text.Json;
 using OpenPolytopia.Common.Network;
 using OpenPolytopia.Updates;
 using UpdateForge;

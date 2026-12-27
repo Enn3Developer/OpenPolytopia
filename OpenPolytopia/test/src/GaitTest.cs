@@ -1,7 +1,6 @@
 namespace OpenPolytopia;
 
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -199,9 +198,11 @@ public class GaitTest(Node testScene) : TestClass(testScene) {
         var (from, target) = (WayOf((int)tribe)[^1], WayOf((int)tribe)[^1] + Vector2I.Right);
         var fighter = state.Troops[from] with { Attacked = true };
         stands[tribe] = isDeadly ? target : from;
-        state.ApplyUpdate(new GameUpdate { Tiles = [
+        state.ApplyUpdate(new GameUpdate {
+          Tiles = [
           new TileUpdate { Index = indexOf(from), Tile = state.Grid[from].Raw, Troop = isDeadly ? 0u : fighter.Raw },
-          new TileUpdate { Index = indexOf(target), Tile = state.Grid[target].Raw, Troop = (isDeadly ? fighter : state.Troops[target] with { Hp = 4 }).Raw }] });
+          new TileUpdate { Index = indexOf(target), Tile = state.Grid[target].Raw, Troop = (isDeadly ? fighter : state.Troops[target] with { Hp = 4 }).Raw }]
+        });
         board.RefreshTiles(state, [indexOf(from), indexOf(target)]);
         board.Fights.Strike(from, target, 5, 0, isDeadly);
       }

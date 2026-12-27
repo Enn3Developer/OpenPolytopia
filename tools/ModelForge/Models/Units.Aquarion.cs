@@ -269,7 +269,7 @@ public static partial class Units {
     foreach (var s in (int[])[-1, 1]) {
       m.Add(Plate([(0, .030), (.110, -.020), (.196, -.100), (.176, -.116), (.090, -.090), (.000, -.070)], .024, Slate.Shade, .007).Scale(s, 1, 1).Tip(74).Turn(s * 8).Move(s * .104, .030, .040));
       m.Add(Ball(.030, Snow, 11, 7).Scale(.6, 1, 1).Move(s * .074, .142, .206), Ball(.020, Ink, 9, 6).Scale(.6, 1.1, 1).Move(s * .083, .142, .216), Ball(.007, Snow.Edge, 5, 4).Move(s * .094, .150, .222));
-m.Add(Hull(Slate.Shade, .004, (s * .050, .180, .160), (s * .078, .172, .160), (s * .046, .188, .165), (s * .074, .186, .170), (s * .052, .158, .246), (s * .092, .144, .240), (s * .050, .172, .244), (s * .090, .160, .238)));
+      m.Add(Hull(Slate.Shade, .004, (s * .050, .180, .160), (s * .078, .172, .160), (s * .046, .188, .165), (s * .074, .186, .170), (s * .052, .158, .246), (s * .092, .144, .240), (s * .050, .172, .244), (s * .090, .160, .238)));
       for (var i = 0; i < 3; i++) m.Add(Block(.008, .056, .011, Slate.Shade, .001).Roll(s * 14).Tip(16).Move(s * (.105 + (i * .004)), .092, .096 - (i * .030)));
       // Teeth around the open mouth, pointing at each other.
       foreach (var (x, z) in ((double, double)[])[(.012, .347), (.036, .338), (.056, .306), (.070, .272), (.082, .236)]) m.Add(Cone(.013, .036, Snow, 4).Tip(180).Move(s * x, .116 - (z < .30 ? .014 : 0), z - .008));
@@ -315,7 +315,7 @@ m.Add(Hull(Slate.Shade, .004, (s * .050, .180, .160), (s * .078, .172, .160), (s
     }
     foreach (var s in (int[])[-1, 1]) {
       m.Add(Ball(.056, Snow, 12, 8).Move(s * .118, Y + .098, .118), Ball(.030, Ink, 9, 6).Scale(1, 1.2, .6).Tip(-20).Turn(s * 24).Move(s * .136, Y + .112, .160), Ball(.009, Snow.Edge, 5, 4).Move(s * .142, Y + .128, .172));
-// Heavy lids: a slightly bigger ball with only its cap left.
+      // Heavy lids: a slightly bigger ball with only its cap left.
       var lid = Ball(.0605, Tint.Shade, 12, 8);
       lid.Polys.RemoveAll(p => p.Center.Dot((s * .25, .86, -.44)) < .012);
       m.Add(lid.Lined(p => p * .88, p => p.Base).Move(s * .118, Y + .098, .118));

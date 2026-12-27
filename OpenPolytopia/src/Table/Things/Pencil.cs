@@ -1,7 +1,5 @@
 namespace OpenPolytopia;
 
-using System;
-using System.Collections.Generic;
 using Godot;
 
 /// <summary>It has six sides, and rolls as far as its last one lets it.</summary>

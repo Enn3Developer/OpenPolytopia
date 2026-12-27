@@ -1,8 +1,6 @@
 namespace OpenPolytopia;
 
 using System.Collections.Generic;
-using Common;
-using Common.Gameplay;
 using Godot;
 
 /// <summary>What the player has picked on the board, what they point at, and what the one could do to the other.</summary>

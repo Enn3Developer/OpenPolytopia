@@ -204,7 +204,8 @@ public class GamePersistenceTest {
 
     // Legacy snapshot with null CarriedTypes, ExploredTiles, and MetPlayers must restore safely.
     var legacySnapshot = snapshot with {
-      TroopNotes = null, Players = [.. snapshot.Players.Select(p => p with { ExploredTiles = null, MetPlayers = null })]
+      TroopNotes = null,
+      Players = [.. snapshot.Players.Select(p => p with { ExploredTiles = null, MetPlayers = null })]
     };
     var legacyRestored = Field.Reopen(legacySnapshot);
     legacyRestored.GetTroopNote(port).Carried.ShouldBeNull();

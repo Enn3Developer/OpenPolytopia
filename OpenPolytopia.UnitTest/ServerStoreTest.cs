@@ -154,7 +154,8 @@ public class ServerStoreTest : IDisposable {
   public void LeaderboardsOnlyCountMatchesOfTheirBracketAgainstPeople() {
     using var store = Open();
     for (var i = 0; i < 4; i++) store.Accounts.Register($"player_{i}", PASSWORD);
-    store.SaveState(new() { CompletedMatches = [
+    store.SaveState(new() {
+      CompletedMatches = [
       // 1v1: player 1 beats player 2 twice, then loses to player 2.
       Match(1, 1, (1, 900, 0, 3), (2, 500, 0, 4)),
       Match(2, 2, (2, 700, 0, 4), (1, 800, 0, 3)),
@@ -165,7 +166,8 @@ public class ServerStoreTest : IDisposable {
       Match(5, 3, (1, 200, 1, 7), (2, 300, 1, 7), (3, 900, 2, 9), (4, 700, 2, 9)),
       // Beating a bot is good fun, and nothing else.
       Match(6, 1, (4, 9999, 0, 1), (100, 10, 0, 2)),
-    ] });
+    ]
+    });
 
     Board(store, 0).ShouldBe([(1u, 2u, 1u, 900, 3u), (2u, 1u, 2u, 700, 4u)]);
     Board(store, 1).ShouldBe([(3u, 1u, 0u, 9000, 8u), (2u, 0u, 1u, 300, 7u), (1u, 0u, 1u, 200, 7u)]);

@@ -1,12 +1,8 @@
 namespace OpenPolytopia;
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using Common;
 using Common.Gameplay;
 using Godot;
-using static BoardSpace;
 
 /// <summary>Lets the dials of the pieces show what has happened to them. A wound waits for the blow that it comes from.</summary>
 internal sealed class Dials(BoardRenderer board) : BoardPart(board) {

@@ -1,7 +1,6 @@
 namespace OpenPolytopia;
 
 using System;
-using System.Collections.Generic;
 using Godot;
 
 /// <summary>Some savings in piles. The last coin on the tallest one is there to be flipped.</summary>

@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Common;
-using Common.Network.Packets;
 using Godot;
 
 /// <summary>The tables where matches are being prepared: one's own first, then the ones where there is somebody to play with.</summary>

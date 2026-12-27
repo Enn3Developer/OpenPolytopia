@@ -18,15 +18,18 @@ public class TroopManager(uint size, TroopCatalog catalog) {
   public TroopCatalog Catalog => catalog;
 
   public TroopData this[Vector2I position] {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _grid[GridPositionToIndex(position)];
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _grid[GridPositionToIndex(position)];
   }
 
   public TroopData this[uint index] {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _grid[index];
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _grid[index];
   }
 
   public Troop this[TroopType type] {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => catalog[type];
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => catalog[type];
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]

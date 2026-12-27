@@ -54,8 +54,10 @@ internal static class Herald {
 
   public static Outcome Build(GameSession match, int player, Vector2I position, BuildingType building) =>
     Announce(match.Game.Build(player, position, building).Result, (viewer, update) => IsSeenBy(match, viewer, player, position)
-      ? new BuildingBuiltPacket { GameId = match.Id, PlayerId = (uint)player, Position = position, Building = (uint)building,
-        Update = update }
+      ? new BuildingBuiltPacket {
+        GameId = match.Id, PlayerId = (uint)player, Position = position, Building = (uint)building,
+        Update = update
+      }
       : null);
 
   /// <summary>Whoever has lost the city always hears about it.</summary>

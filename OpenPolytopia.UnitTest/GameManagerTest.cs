@@ -12,9 +12,9 @@ public class GameManagerTest {
 
   private static LobbyData NewLobby(int players = 2, ulong id = 7, uint worldSize = WORLD_SIZE,
     uint gameMode = 0, uint mapType = 0) => new() {
-    Id = id, MaxPlayers = (uint)players, WorldSize = worldSize, GameMode = gameMode, MapType = mapType,
-    Players = [.. Enumerable.Range(0, players).Select(i => new LobbyPlayerData { PlayerId = (uint)(100 + i), Name = $"Player{i}", Tribe = 0 })]
-  };
+      Id = id, MaxPlayers = (uint)players, WorldSize = worldSize, GameMode = gameMode, MapType = mapType,
+      Players = [.. Enumerable.Range(0, players).Select(i => new LobbyPlayerData { PlayerId = (uint)(100 + i), Name = $"Player{i}", Tribe = 0 })]
+    };
 
   /// <summary>Begins the match of a table. Everybody is there, and their connection has the same number as they do.</summary>
   private async Task<GameSession> CreateGameAsync(LobbyData lobby) {

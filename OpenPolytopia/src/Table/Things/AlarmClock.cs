@@ -1,7 +1,6 @@
 namespace OpenPolytopia;
 
 using System;
-using System.Collections.Generic;
 using Godot;
 
 /// <summary>An alarm clock that tells the right time: who waits for midnight can wait here.</summary>

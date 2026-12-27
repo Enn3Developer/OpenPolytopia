@@ -1,7 +1,6 @@
 // cspell:ignore Slerp
 namespace OpenPolytopia;
 
-using System;
 using Godot;
 
 /// <summary>

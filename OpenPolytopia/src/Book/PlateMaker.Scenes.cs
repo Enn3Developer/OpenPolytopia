@@ -1,10 +1,8 @@
 namespace OpenPolytopia;
 
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using Common;
-using Common.Gameplay;
 using Godot;
 
 /// <summary>What is laid out in front of the camera for each entry.</summary>

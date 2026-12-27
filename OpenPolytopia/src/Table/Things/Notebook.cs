@@ -1,7 +1,6 @@
 namespace OpenPolytopia;
 
 using System;
-using System.Collections.Generic;
 using Godot;
 
 /// <summary>What has happened so far is written in there.</summary>

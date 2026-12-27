@@ -1,7 +1,5 @@
 namespace OpenPolytopia;
 
-using System;
-using System.Collections.Generic;
 using Godot;
 
 /// <summary>It burns when it's dark, unless somebody has blown it out.</summary>

@@ -4,7 +4,6 @@ using Common;
 using Common.Gameplay;
 using Common.Network.Packets;
 using Godot;
-using Server;
 using Shouldly;
 
 public class GameServerIntegrationTest {
@@ -313,7 +312,8 @@ public class GameServerIntegrationTest {
         if (observerState.IsTileExplored(fromIdx) || observerState.IsTileExplored(toIdx)) {
           var seen = await observer.ExpectAsync<TroopMovedPacket>(p => p.GameId == gameId);
           (seen.PlayerId, seen.From, seen.To).ShouldBe((1u, from, to));
-        } else {
+        }
+        else {
           await observer.ShouldNotHearAsync<TroopMovedPacket>(gameId);
         }
         (await mover.GetStateAsync(gameId)).TroopAt(to).Player.ShouldBe(1u);

@@ -2,7 +2,6 @@ namespace OpenPolytopia;
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Godot;
 
 /// <summary>What the player wants the light on the table to be.</summary>

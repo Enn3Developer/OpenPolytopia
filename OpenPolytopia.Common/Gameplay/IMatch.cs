@@ -232,7 +232,10 @@ public static class MatchExtensions {
     Func<uint, bool> isKnown) =>
     match.IsInside(from) && match.Troops[from].IsValid() && !match.GetTroopNote(from).Dragged && !match.GetTroopStatus(from).HasFlag(TroopStatusFlags.Frozen)
       ? movement.ReachableTiles(from, match.MovementOf(from, overlays, statuses) with {
-        IsExplored = isKnown, IsHeldFromFog = null, CanClimb = true, CanSail = true,
+        IsExplored = isKnown,
+        IsHeldFromFog = null,
+        CanClimb = true,
+        CanSail = true,
         CanGlide = match.TribeOf((int)match.Troops[from].Player).Glides(),
         CanEmbark = match.FitsOnAShip(from) && match.HasShips((int)match.Troops[from].Player),
       })

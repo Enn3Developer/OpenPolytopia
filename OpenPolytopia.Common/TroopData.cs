@@ -19,43 +19,59 @@ public struct TroopData {
   private uint _inner;
 
   public bool Veteran {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, VETERAN_POSITION) == 1;
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value.ToUInt(), ONE_BIT, VETERAN_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(ONE_BIT, VETERAN_POSITION) == 1;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(value.ToUInt(), ONE_BIT, VETERAN_POSITION);
   }
 
   public bool Attacked {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, ATTACKED_POSITION) == 1;
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value.ToUInt(), ONE_BIT, ATTACKED_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(ONE_BIT, ATTACKED_POSITION) == 1;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(value.ToUInt(), ONE_BIT, ATTACKED_POSITION);
   }
 
   public bool Moved {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(ONE_BIT, MOVED_POSITION) == 1;
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value.ToUInt(), ONE_BIT, MOVED_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(ONE_BIT, MOVED_POSITION) == 1;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(value.ToUInt(), ONE_BIT, MOVED_POSITION);
   }
 
   public uint City {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(EIGHT_BITS, CITY_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value, EIGHT_BITS, CITY_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(EIGHT_BITS, CITY_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(value, EIGHT_BITS, CITY_POSITION);
   }
 
   public uint Hp {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(EIGHT_BITS, HP_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value, EIGHT_BITS, HP_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(EIGHT_BITS, HP_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(value, EIGHT_BITS, HP_POSITION);
   }
 
   public TroopType Type {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => (TroopType)_inner.GetBits(EIGHT_BITS, TYPE_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits((uint)value, EIGHT_BITS, TYPE_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => (TroopType)_inner.GetBits(EIGHT_BITS, TYPE_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits((uint)value, EIGHT_BITS, TYPE_POSITION);
   }
 
   public uint Player {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner.GetBits(FIVE_BITS, PLAYER_POSITION);
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner.SetBits(value, FIVE_BITS, PLAYER_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner.GetBits(FIVE_BITS, PLAYER_POSITION);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner.SetBits(value, FIVE_BITS, PLAYER_POSITION);
   }
 
   public uint Raw {
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] get => _inner;
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] set => _inner = value;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    get => _inner;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    set => _inner = value;
   }
 
   [MethodImpl(MethodImplOptions.AggressiveInlining)]

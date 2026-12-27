@@ -307,10 +307,21 @@ public static class Nature {
   private static Mesh Crop(string tribe) {
     if (tribe == "luxidoor") return Saffron();
     var (stalk, grain, tall, fat) = tribe switch {
-      "bardur" => (Moss, Straw, .15, 1.0), "oumaji" => (Straw, Gold, .15, 1.0), "kickoo" => (Leaf, Mustard, .20, 1.7), "vengir" => (Basalt, GlowFire, .14, 1.0),
-      "elyrion" => (Violet, GlowSpirit, .16, 1.0), "xinxi" => (Leaf, Straw, .13, .8), "zebasi" => (Straw, Brick, .18, 1.3), "hoodrick" => (Olive, Pumpkin, .16, 1.0),
-      "aimo" => (Mint, Magenta, .15, 1.0), "quetzali" => (Jungle, Mustard, .21, 1.8), "yadakk" => (Olive, Straw, .16, 1.0), "polaris" => (Ice, Sky, .13, 1.0),
-      "aquarion" => (Teal, GlowPearl, .15, 1.0), "cymanti" => (Olive, GlowToxic, .15, 1.2), _ => (Moss, Gold, .16, 1.0),
+      "bardur" => (Moss, Straw, .15, 1.0),
+      "oumaji" => (Straw, Gold, .15, 1.0),
+      "kickoo" => (Leaf, Mustard, .20, 1.7),
+      "vengir" => (Basalt, GlowFire, .14, 1.0),
+      "elyrion" => (Violet, GlowSpirit, .16, 1.0),
+      "xinxi" => (Leaf, Straw, .13, .8),
+      "zebasi" => (Straw, Brick, .18, 1.3),
+      "hoodrick" => (Olive, Pumpkin, .16, 1.0),
+      "aimo" => (Mint, Magenta, .15, 1.0),
+      "quetzali" => (Jungle, Mustard, .21, 1.8),
+      "yadakk" => (Olive, Straw, .16, 1.0),
+      "polaris" => (Ice, Sky, .13, 1.0),
+      "aquarion" => (Teal, GlowPearl, .15, 1.0),
+      "cymanti" => (Olive, GlowToxic, .15, 1.2),
+      _ => (Moss, Gold, .16, 1.0),
     };
     var m = new Mesh();
     var dice = new Dice(7);
@@ -339,9 +350,22 @@ public static class Nature {
 
   private static Mesh Ore(string tribe) {
     var (rock, vein) = tribe switch {
-      "bardur" => (Slate, Steel), "oumaji" => (Terracotta, Gold), "kickoo" => (Granite, Gold), "vengir" => (Ink, GlowLava), "elyrion" => (Violet, GlowMagic),
-      "xinxi" => (Slate, Mint), "zebasi" => (Clay, Gold), "hoodrick" => (Mud, Brass), "aimo" => (Stone, Teal), "quetzali" => (Stone, Mint), "yadakk" => (Sand, Brass),
-      "polaris" => (Sky, GlowFrost), "aquarion" => (Teal, GlowPearl), "cymanti" => (Olive, GlowToxic), "luxidoor" => (Cream, Crimson), _ => (Stone, Gold),
+      "bardur" => (Slate, Steel),
+      "oumaji" => (Terracotta, Gold),
+      "kickoo" => (Granite, Gold),
+      "vengir" => (Ink, GlowLava),
+      "elyrion" => (Violet, GlowMagic),
+      "xinxi" => (Slate, Mint),
+      "zebasi" => (Clay, Gold),
+      "hoodrick" => (Mud, Brass),
+      "aimo" => (Stone, Teal),
+      "quetzali" => (Stone, Mint),
+      "yadakk" => (Sand, Brass),
+      "polaris" => (Sky, GlowFrost),
+      "aquarion" => (Teal, GlowPearl),
+      "cymanti" => (Olive, GlowToxic),
+      "luxidoor" => (Cream, Crimson),
+      _ => (Stone, Gold),
     };
     var m = Mesh.Of(Rock(.105, .085, .095, 18, 3, rock, .009, .12, -.02).Lift(.020), Rock(.066, .055, .062, 16, 5, rock, .007, .12, -.01).Move(.115, .010, .035), Rock(.050, .042, .050, 14, 8, rock, .006, .12, -.01).Move(-.105, .010, .045));
     foreach (var (x, y, z, r, tip, turn) in ((double, double, double, double, double, double)[])[(.030, .080, .062, .034, 40, 30), (-.045, .070, .060, .028, 50, -40), (.0, .100, -.005, .030, 5, 0), (.118, .050, .068, .024, 45, 20), (-.112, .035, .080, .018, 45, -20), (.060, .035, .085, .020, 60, 35)])

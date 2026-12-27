@@ -1,7 +1,5 @@
 namespace OpenPolytopia;
 
-using System;
-using System.Collections.Generic;
 using Godot;
 
 /// <summary>It can't fly yet, but it tries.</summary>

@@ -1,7 +1,6 @@
 namespace OpenPolytopia;
 
 using System;
-using System.Linq;
 using Common;
 using Common.Gameplay;
 using Common.Network.Packets;

@@ -1,7 +1,6 @@
 namespace OpenPolytopia;
 
 using System;
-using System.Collections.Generic;
 using Godot;
 
 /// <summary>A painted egg that lies on its side. It can't stay still for long.</summary>

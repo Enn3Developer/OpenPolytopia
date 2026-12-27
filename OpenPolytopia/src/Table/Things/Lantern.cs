@@ -1,7 +1,5 @@
 namespace OpenPolytopia;
 
-using System;
-using System.Collections.Generic;
 using Godot;
 
 /// <summary>There is a light in it, day and night, until somebody puts it out.</summary>

@@ -1,12 +1,8 @@
 namespace OpenPolytopia;
 
-using System;
 using System.Collections.Generic;
-using System.Linq;
 using Common;
-using Common.Gameplay;
 using Godot;
-using static BoardSpace;
 
 /// <summary>Everything that decides how a piece looks; the piece is replaced only when this changes.</summary>
 internal readonly record struct PieceLook(

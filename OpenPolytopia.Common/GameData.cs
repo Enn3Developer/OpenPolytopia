@@ -3,7 +3,6 @@ namespace OpenPolytopia.Common;
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 
 /// <summary>
 /// What the game is made of: its units and buildings, its tribes, and what they can learn. None of it changes while somebody plays, so the

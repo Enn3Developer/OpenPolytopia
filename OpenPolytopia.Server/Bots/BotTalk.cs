@@ -3,7 +3,6 @@ namespace OpenPolytopia.Server;
 
 using OpenPolytopia.Common;
 using OpenPolytopia.Common.Gameplay;
-using OpenPolytopia.Common.Network;
 using OpenPolytopia.Common.Network.Packets;
 
 /// <summary>
@@ -44,8 +43,13 @@ public sealed class BotTalk {
     var bots = session.Game.Players.Where(p => p is { Alive: true, BotDifficulty: > 0 }).ToList();
     if (bots.Count == 0 || !Chance(0.45)) return null;
     Reaction[] answers = reaction switch {
-      Reaction.Laugh => [Reaction.Laugh, Reaction.Angry], Reaction.Cry => [Reaction.Laugh, Reaction.Heart], Reaction.Angry => [Reaction.Laugh, Reaction.Wow],
-      Reaction.Heart => [Reaction.Heart, Reaction.Wow], Reaction.Duck => [Reaction.Duck], Reaction.Hourglass => [Reaction.Duck, Reaction.Angry], _ => [Reaction.Laugh, Reaction.Heart, Reaction.Wow]
+      Reaction.Laugh => [Reaction.Laugh, Reaction.Angry],
+      Reaction.Cry => [Reaction.Laugh, Reaction.Heart],
+      Reaction.Angry => [Reaction.Laugh, Reaction.Wow],
+      Reaction.Heart => [Reaction.Heart, Reaction.Wow],
+      Reaction.Duck => [Reaction.Duck],
+      Reaction.Hourglass => [Reaction.Duck, Reaction.Angry],
+      _ => [Reaction.Laugh, Reaction.Heart, Reaction.Wow]
     };
     return (bots[Random.Shared.Next(bots.Count)].Id, answers[Random.Shared.Next(answers.Length)]);
   }

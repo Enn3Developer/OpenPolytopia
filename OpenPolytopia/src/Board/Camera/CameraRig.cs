@@ -1,6 +1,5 @@
 namespace OpenPolytopia;
 
-using System;
 using Godot;
 
 /// <summary>Where a camera is, and where it's going. It never jumps on its own: whoever sends it somewhere sees it get there.</summary>

@@ -2,7 +2,6 @@ namespace OpenPolytopia;
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Godot;
 
 internal enum LobbyTab { Play, Leaderboard, Profile }

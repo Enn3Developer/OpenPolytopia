@@ -1,10 +1,8 @@
 namespace OpenPolytopia;
 
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using Common;
-using Common.Gameplay;
 using Godot;
 using static BoardSpace;
 

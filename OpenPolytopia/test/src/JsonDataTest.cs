@@ -23,14 +23,16 @@ public class JsonDataTest(Node testScene) : TestClass(testScene) {
     foreach (var action in actions) Should.Throw<T>(action);
   }
 
-  [Test] public void TestHandlesOnlyTheDataFiles() {
+  [Test]
+  public void TestHandlesOnlyTheDataFiles() {
     foreach (var (path, cls) in new[] { (TROOPS, nameof(TroopsResource)), (TRIBES, nameof(TribesResource)), (TECH_TREE, nameof(TechTreeResource)) }) {
       JsonData.Handles(path).ShouldBeTrue();
       JsonData.ResourceClassOf(path).ShouldBe(cls);
     }
     foreach (var other in new[] { "res://resources/other.json", "res://project.godot" }) JsonData.Handles(other).ShouldBeFalse();
   }
-  [Test] public void TestLoadTroops() {
+  [Test]
+  public void TestLoadTroops() {
     var resource = JsonData.Load(TROOPS).ShouldBeOfType<TroopsResource>();
     resource.Troops.Count.ShouldBe(EmbeddedResources.LoadTroops().ShouldNotBeNull().Troops.Count);
     var warrior = resource.Troops.Single(t => t.Type == TroopType.Warrior);
@@ -38,7 +40,8 @@ public class JsonDataTest(Node testScene) : TestClass(testScene) {
     warrior.Attack.ShouldBe(2f);
     warrior.Skills.ShouldBe([(int)Skill.Dash, (int)Skill.Fortify]);
   }
-  [Test] public void TestLoadTribes() {
+  [Test]
+  public void TestLoadTribes() {
     var imperius = JsonData.Load(TRIBES).ShouldBeOfType<TribesResource>().Tribes.Single(t => t.TribeType == TribeType.Imperius);
     imperius.StartingBranch.ShouldBe(BranchType.Organization);
     imperius.StartingStars.ShouldBe(5);
@@ -46,18 +49,21 @@ public class JsonDataTest(Node testScene) : TestClass(testScene) {
     imperius.AnimalRate.ShouldBe(0.5f);
     imperius.TechOverrides.ShouldBeEmpty();
   }
-  [Test] public void TestLoadTechTree() {
+  [Test]
+  public void TestLoadTechTree() {
     var climbing = JsonData.Load(TECH_TREE).ShouldBeOfType<TechTreeResource>().Branches.Single(b => b.Type == BranchType.Climbing);
     climbing.Nodes.Length.ShouldBe(SubTreeTech.MAX_NODES);
     climbing.Nodes[0].ShouldBe("climbing");
   }
   [Test] public void TestLoadOtherJson() => JsonData.Load("res://resources/other.json").ShouldBeNull();
-  [Test] public void TestRoundTrip() {
+  [Test]
+  public void TestRoundTrip() {
     JsonData.Serialize(JsonData.Load(TROOPS)!).ShouldBe(EmbeddedResources.Serialize(EmbeddedResources.LoadTroops()!));
     JsonData.Serialize(JsonData.Load(TRIBES)!).ShouldBe(EmbeddedResources.Serialize(EmbeddedResources.LoadTribes()!));
     JsonData.Serialize(JsonData.Load(TECH_TREE)!).ShouldBe(EmbeddedResources.Serialize(EmbeddedResources.LoadTechTree()!));
   }
-  [Test] public void TestSerializedFollowsTheSchema() {
+  [Test]
+  public void TestSerializedFollowsTheSchema() {
     var json = JsonData.Serialize(JsonData.Load(TROOPS)!)!;
     EmbeddedResources.ParseTroops(json).ShouldNotBeNull().Troops.Count.ShouldBe(EmbeddedResources.LoadTroops()!.Troops.Count);
     foreach (var token in new[] { "\"mindBender\"", "\"dash\"" }) json.ShouldContain(token, Case.Sensitive);
@@ -90,7 +96,8 @@ public class JsonDataTest(Node testScene) : TestClass(testScene) {
     elyrionTree.Find("chivalry").ShouldNotBeNull();
     elyrionTree.Find("hunting").ShouldBeNull();
   }
-  [Test] public void TestTechOverridesAreWritten() {
+  [Test]
+  public void TestTechOverridesAreWritten() {
     var data = new TribeResource {
       TribeType = TribeType.Bardur,
       TechOverrides = [new TechOverrideResource { Replaces = "climbing", Id = "ice_fishing" }]
@@ -100,20 +107,23 @@ public class JsonDataTest(Node testScene) : TestClass(testScene) {
     json.ShouldContain("\"tech_overrides\"");
     TribesResource.FromData(EmbeddedResources.ParseTribes(json)!).Tribes.Single().TechOverrides.Single().Replaces.ShouldBe("climbing");
   }
-  [Test] public void TestEmptyElementsAreRejected() => AssertThrows<InvalidOperationException>(
+  [Test]
+  public void TestEmptyElementsAreRejected() => AssertThrows<InvalidOperationException>(
     () => new TroopsResource { Troops = [null!] }.ToData(),
     () => new TribesResource { Tribes = [null!] }.ToData(),
     () => new TechTreeResource { Branches = [null!] }.ToData(),
     () => new TribeResource { TechOverrides = [null!] }.ToData(),
     () => new TroopResource { Skills = [999] }.ToData());
-  [Test] public void TestSkillsAreEnumsInTheInspector() {
+  [Test]
+  public void TestSkillsAreEnumsInTheInspector() {
     var property = new TroopResource().GetPropertyList().Single(p => p["name"].AsString() == nameof(TroopResource.Skills));
     property["hint"].AsInt32().ShouldBe((int)PropertyHint.TypeString);
     var hint = property["hint_string"].AsString();
     hint.ShouldStartWith($"{(int)Variant.Type.Int}/{(int)PropertyHint.Enum}:");
     hint.ShouldContain(nameof(Skill.Dash));
   }
-  [Test] public void TestSave() {
+  [Test]
+  public void TestSave() {
     const string path = "user://troops.json";
     var resource = (TroopsResource)JsonData.Load(TROOPS)!;
     resource.Troops[0].MaxHp = 42;
@@ -125,7 +135,8 @@ public class JsonDataTest(Node testScene) : TestClass(testScene) {
       JsonData.Serialize(back).ShouldBe(JsonData.Serialize(resource));
     });
   }
-  [Test] public void TestSaveWithTheWrongName() => AssertThrows<ArgumentException>(
+  [Test]
+  public void TestSaveWithTheWrongName() => AssertThrows<ArgumentException>(
     () => JsonData.Save(new TroopsResource(), "user://tribes.json"),
     () => JsonData.Save(new TroopsResource(), "user://troops.tres"),
     () => JsonData.Save(new Resource(), "user://troops.json"));

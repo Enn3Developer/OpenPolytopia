@@ -73,6 +73,10 @@ jobs:
       - name: Setup .NET
         uses: ./.github/actions/dotnet
 
+      # Without the last part the same command puts everything right.
+      - name: Check Formatting
+        run: dotnet format whitespace . --folder --verify-no-changes
+
       - name: Build Server
         run: dotnet build OpenPolytopia.Server/OpenPolytopia.Server.csproj -c Release
 
@@ -119,8 +123,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          submodules: 'recursive'
 
       - name: Fetch Assets
         uses: ./.github/actions/assets

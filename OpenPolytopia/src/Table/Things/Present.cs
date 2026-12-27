@@ -1,8 +1,6 @@
 // cspell:ignore Slerp
 namespace OpenPolytopia;
 
-using System;
-using System.Collections.Generic;
 using Godot;
 
 /// <summary>A box with a lid. It keeps its secret until the day comes; then there is a piece of somebody in it.</summary>

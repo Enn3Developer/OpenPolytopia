@@ -1,7 +1,4 @@
 namespace OpenPolytopia.Common.Network.Packets;
-
-using Gameplay;
-
 /// <summary>Asks what is on the shelf of whoever is asking.</summary>
 [Packet(110)]
 public partial class GetMedalsPacket : IPacket {

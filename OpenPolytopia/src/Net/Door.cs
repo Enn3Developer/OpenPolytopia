@@ -1,6 +1,5 @@
 namespace OpenPolytopia;
 
-using System;
 using Common.Network.Packets;
 using Godot;
 

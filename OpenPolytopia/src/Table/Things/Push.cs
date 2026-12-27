@@ -1,9 +1,4 @@
 namespace OpenPolytopia;
-
-using System;
-using System.Collections.Generic;
-using Godot;
-
 /// <summary>What the things that do nothing special do when somebody pushes them.</summary>
 internal enum Push {
   /// <summary>Heavy ones lean on an edge of their foot and come back.</summary>

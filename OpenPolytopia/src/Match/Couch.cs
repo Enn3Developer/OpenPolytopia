@@ -2,7 +2,6 @@ namespace OpenPolytopia;
 
 using System;
 using System.Linq;
-using Common;
 using Common.Network.Packets;
 using Godot;
 

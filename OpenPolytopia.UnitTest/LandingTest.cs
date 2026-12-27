@@ -1,6 +1,5 @@
 namespace OpenPolytopia;
 
-using System.Linq;
 using Common;
 using Common.Gameplay;
 using Godot;

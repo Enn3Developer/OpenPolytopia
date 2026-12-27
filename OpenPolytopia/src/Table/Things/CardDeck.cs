@@ -1,7 +1,6 @@
 namespace OpenPolytopia;
 
 using System;
-using System.Collections.Generic;
 using Godot;
 
 /// <summary>A deck of cards that have something to say. One of them is turned over at every touch.</summary>

@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System.Collections.Generic;
 using System.Linq;
 using Common;
-using Common.Network.Packets;
 
 /// <summary>What a line about a table is about: whoever tries all the rules, or all the names, doesn't fill the chat with it.</summary>
 internal enum TableTopic { People, Rules, Name }

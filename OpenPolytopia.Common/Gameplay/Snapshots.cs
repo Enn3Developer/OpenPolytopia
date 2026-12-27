@@ -1,7 +1,6 @@
 namespace OpenPolytopia.Common.Gameplay;
 
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 

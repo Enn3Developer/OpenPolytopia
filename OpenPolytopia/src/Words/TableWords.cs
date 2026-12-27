@@ -1,6 +1,5 @@
 namespace OpenPolytopia;
 
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using Common;
@@ -34,7 +33,10 @@ internal static class TableWords {
   public static string TeamsName(byte teams) => TEAMS.FirstOrDefault(known => known.Count == teams).Label ?? "";
   public static string DraftName(TribeDraft draft) => DRAFTS.FirstOrDefault(known => known.Draft == draft).Label ?? "";
   public static (string Name, Color Tone) LevelOf(byte difficulty) => (LEVELS.FirstOrDefault(known => known.Difficulty == difficulty).Label ?? "", difficulty switch {
-    1 => UiTheme.Success, 2 => UiTheme.Sea, 3 => UiTheme.Brass, _ => UiTheme.Danger,
+    1 => UiTheme.Success,
+    2 => UiTheme.Sea,
+    3 => UiTheme.Brass,
+    _ => UiTheme.Danger,
   });
 
   /// <summary>Pangea 14×14.</summary>

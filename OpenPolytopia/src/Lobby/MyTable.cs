@@ -3,8 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Linq;
 using Common;
-using Common.Gameplay;
-using Common.Network.Packets;
 
 /// <summary>
 /// The table on show, and everything that has been asked for there and that nobody has answered yet. Whoever changes several things in a row is faster

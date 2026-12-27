@@ -1,6 +1,5 @@
 namespace OpenPolytopia;
 
-using System;
 using Godot;
 
 /// <summary>

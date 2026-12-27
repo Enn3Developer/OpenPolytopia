@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System.Collections.Generic;
 using System.Linq;
 using Common;
-using Common.Gameplay;
 
 /// <summary>What there is to say about the units, and what their skills mean.</summary>
 internal static class UnitWords {

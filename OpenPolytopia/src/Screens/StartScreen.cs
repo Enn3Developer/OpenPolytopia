@@ -140,10 +140,10 @@ public partial class StartScreen : Control {
     _question.Ask("Forget profile", profile.Server.IsHere
       ? $"This removes {profile.Name} from the list. The matches stay on this computer: use the same name to find them again."
       : $"This removes {profile} from the list, not from the server. You'll need the password to play with it again.", "Forget", () => {
-      if (_session.Profile?.IsSameAccount(profile) == true) _session.Leave();
-      Profiles.Forget(profile);
-      ShowProfiles();
-    });
+        if (_session.Profile?.IsSameAccount(profile) == true) _session.Leave();
+        Profiles.Forget(profile);
+        ShowProfiles();
+      });
 
   // What the server says ----------------------------------------------------------------------------------------------------------------
 

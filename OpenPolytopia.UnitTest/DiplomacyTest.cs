@@ -2,9 +2,6 @@ namespace OpenPolytopia;
 
 using Common;
 using Common.Gameplay;
-using Common.Network.Packets;
-using Godot;
-using Server;
 using Shouldly;
 using static GameTestFixture;
 
@@ -354,7 +351,11 @@ public class DiplomacyTest {
 
     // Older matches know nothing about treaties, and nobody can break one in there.
     var legacyRestored = Field.Reopen(snapshot with {
-      FogEnabled = null, AllowSpectators = null, DiplomacyPairs = null, Embassies = null, AttackLocks = null
+      FogEnabled = null,
+      AllowSpectators = null,
+      DiplomacyPairs = null,
+      Embassies = null,
+      AttackLocks = null
     });
     legacyRestored.Settings.FogEnabled.ShouldBeTrue();
     legacyRestored.Settings.AllowSpectators.ShouldBeTrue();

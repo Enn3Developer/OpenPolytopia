@@ -2,7 +2,6 @@ namespace OpenPolytopia;
 
 using System;
 using System.Linq;
-using Common;
 using Godot;
 
 /// <summary>Everybody who plays on this computer, a card each, and the ways into the game for whoever isn't in the list yet.</summary>

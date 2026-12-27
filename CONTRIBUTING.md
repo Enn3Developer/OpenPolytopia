@@ -101,6 +101,7 @@ godot --path OpenPolytopia --run-tests=WordsTest --quit-on-finish   # only one c
 - **Saved matches** have to survive an update. Whatever changes what is saved needs a step in `OldMatches` or `Migrations`, and `OldServerTest` tries
   it with a real old database.
 - **Warnings** are errors in CI. So is a word that the spelling checker doesn't know; if it's a real one, it goes into `cspell.json`.
+- **Spaces and line breaks** are the business of `.editorconfig`: `dotnet format whitespace . --folder` puts them where they belong.
 - **Titles** of commits and pull requests begin with `feat:`, `fix:`, `perf:`, `refactor:`, `test:`, `ci:` or `chore:`, and then say what is
   different now, for somebody who hasn't seen the code.
 - **A bug** gets a test that fails without the fix. If it's a rule, the [original](https://wiki.polytopia.com) decides who is right.

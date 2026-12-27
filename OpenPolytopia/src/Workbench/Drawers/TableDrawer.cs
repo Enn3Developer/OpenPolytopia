@@ -1,7 +1,6 @@
 namespace OpenPolytopia;
 
 using System;
-using Common;
 using Godot;
 
 /// <summary>Everything around the board: the cloth and what is woven into it, the drinks, the plants and the cats. A corner of the table shows what it looks like.</summary>

@@ -1,6 +1,5 @@
 namespace OpenPolytopia;
 
-using System.Threading.Tasks;
 using Common;
 using Common.Gameplay;
 using Shouldly;

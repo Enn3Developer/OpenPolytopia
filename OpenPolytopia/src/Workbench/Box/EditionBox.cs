@@ -219,12 +219,14 @@ internal sealed class EditionBox {
     yield return (KEY_IN, () => {
       Sounds?.PlayClink(0.5f, 1.5f);
       Push(swing: 3f);
-    });
+    }
+    );
     yield return (TURNED, () => Sounds?.PlayKnock(0.6f, 1.9f));
     yield return (SHACKLE, () => {
       Sounds?.PlayClink(0.8f, 1.1f);
       Push(rock: 3f);
-    });
+    }
+    );
     yield return (LOCK_OFF + 0.75f, () => Sounds?.PlayTinkle(0.45f, 0.8f));
     // Something in there wants out, harder every time.
     for (var i = 0; i < 4; i++) {
@@ -232,7 +234,8 @@ internal sealed class EditionBox {
       yield return (RUMBLE + (i * 0.16f), () => {
         Push(rock: (harder % 2 == 0 ? 5f : -5f) * (1f + (harder * 0.4f)), squash: 6f + (harder * 3f));
         Sounds?.PlayKnock(0.25f + (harder * 0.12f), 1f - (harder * 0.05f));
-      });
+      }
+      );
     }
     yield return (LID_OFF, () => {
       Sounds?.PlayKnock(1f, 0.75f);
@@ -240,7 +243,8 @@ internal sealed class EditionBox {
       _chips.AddRange(PaperChip.Handful(_stage, _color, Turntable.DISC_TOP + 0.45f));
       State = BoxState.Open;
       Opened?.Invoke();
-    });
+    }
+    );
     for (var i = 0; i < 3; i++) {
       var who = i;
       yield return (LID_OFF + 0.05f + (i * 0.15f), () => _figures[who].JumpOut());
@@ -250,7 +254,8 @@ internal sealed class EditionBox {
     yield return (DONE, () => {
       (_opening, _parade) = (null, 0f);
       foreach (var fitting in Fittings) fitting.Visible = false;
-    });
+    }
+    );
   }
 
   private void Open(float before, float now, float delta) {

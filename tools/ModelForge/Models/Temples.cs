@@ -101,7 +101,7 @@ public static partial class Temples {
       var up = top / .455;
       m.Add(Tube(Curve(4, (s * .215, .050, 0), (s * .245, .200 * up, .010), (s * .185, .370 * up, 0), (s * .040, .455 * up, -.005), (s * -.060, .430 * up, 0)), [.. Taper(17, .056, .040, .034, .026, .004).Select(t => t * (level == LEVELS ? 1.25 : level == 4 ? 1.10 : 1))], Mud, 7, smooth: false));
       var crown = Mesh.Of(Rock(.110 * up, .080 * up, .100 * up, 20, 5 + s, Leaf, .006).Soften().Move(s * .200, .430 * up, -.010), Rock(.070 * up, .055 * up, .070 * up, 16, 9 + s, Moss, .005).Soften().Move(s * .275, .335 * up, .030));
-        m.Add(crown);
+      m.Add(crown);
       m.Add(Hull(Mud, .005, (s * .200, .040, .040), (s * .270, .040, .020), (s * .300, .038, .110), (s * .240, .038, .130), (s * .235, .100, .040)));
       m.Add(Tube([(s * .105, .440 * up, .010), (s * .110, (.440 * up) - .110, .015)], [.004], Walnut, 4), Lathe(6, Tint, .003, (.018, .268), (.030, .280, GlowWindow), (.030, .312, Tint), (.012, .332)).Smooth(false).Move(s * .110, (.440 * up) - .440, .015));
       if (level < 4) continue;

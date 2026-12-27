@@ -1,8 +1,6 @@
 namespace OpenPolytopia;
 
-using System;
 using System.Collections.Generic;
-using Common;
 using Godot;
 
 /// <summary>What there is instead of the mug, for who likes something else.</summary>

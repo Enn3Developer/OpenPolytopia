@@ -1,6 +1,5 @@
 namespace OpenPolytopia.Server;
 
-using OpenPolytopia.Common;
 using OpenPolytopia.Common.Network;
 using OpenPolytopia.Common.Network.Packets;
 

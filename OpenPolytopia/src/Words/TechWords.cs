@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Common;
-using Common.Gameplay;
 
 /// <summary>What a technology gives to a tribe: units and buildings with their price, and everything else in words.</summary>
 public sealed record TechGifts(IReadOnlyList<(TroopType Type, Troop Stats, uint Cost)> Units, IReadOnlyList<(BuildingType Type, Building Building)> Works, IReadOnlyList<string> Words);

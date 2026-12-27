@@ -2,10 +2,8 @@ namespace OpenPolytopia;
 
 using Common;
 using Common.Gameplay;
-using Common.Network;
 using Common.Network.Packets;
 using Godot;
-using Server;
 using Shouldly;
 
 /// <summary>Long matches between two people, move by move, with a server that goes away in between.</summary>

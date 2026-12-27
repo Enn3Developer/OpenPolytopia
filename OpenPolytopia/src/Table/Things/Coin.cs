@@ -2,7 +2,6 @@
 namespace OpenPolytopia;
 
 using System;
-using System.Collections.Generic;
 using Godot;
 
 /// <summary>A wooden coin: a star for heads, a crown for tails.</summary>

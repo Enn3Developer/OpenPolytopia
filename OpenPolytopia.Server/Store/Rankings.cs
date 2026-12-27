@@ -56,7 +56,9 @@ internal sealed class Rankings(Database db) {
   private readonly Dictionary<(Bracket Bracket, uint Limit), List<LeaderboardEntry>> _known = [];
 
   private static string ColumnOf(Bracket bracket) => bracket switch {
-    Bracket.FreeForAll => "elo_ffa", Bracket.Teams => "elo_team", _ => "elo_1v1"
+    Bracket.FreeForAll => "elo_ffa",
+    Bracket.Teams => "elo_team",
+    _ => "elo_1v1"
   };
 
   /// <summary>Something has changed that is on the leaderboards.</summary>

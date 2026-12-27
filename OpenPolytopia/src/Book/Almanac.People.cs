@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Common;
-using Common.Gameplay;
 
 /// <summary>The chapters of what tribes know and of who they are.</summary>
 internal sealed partial class Almanac {

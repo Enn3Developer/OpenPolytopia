@@ -83,11 +83,11 @@ public sealed partial class GameServer {
   /// <summary>Does something at a table after the time it takes to think about it.</summary>
   private void AfterThinking(GameSession match, Action<GameSession> act) =>
     _ = BusyAsync(() => TryAsync("The answer of a bot", async () => {
-    await WaitAsync(BotPause == TimeSpan.Zero ? BotPause : THINKING_TIME);
-    await AtTableAsync(match.Id, "the answer of a bot", () => {
-      if (Take(match.Id) is { Game.Over: false } later) act(later);
-    });
-  }));
+      await WaitAsync(BotPause == TimeSpan.Zero ? BotPause : THINKING_TIME);
+      await AtTableAsync(match.Id, "the answer of a bot", () => {
+        if (Take(match.Id) is { Game.Over: false } later) act(later);
+      });
+    }));
 
   /// <summary>Somebody doesn't want to watch what the bots do. But somebody else may.</summary>
   private void ManageHurry(NetworkConnection c, HurryPacket p) {

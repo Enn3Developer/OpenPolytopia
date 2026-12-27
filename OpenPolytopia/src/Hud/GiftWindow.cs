@@ -3,7 +3,6 @@ namespace OpenPolytopia;
 using System;
 using System.Linq;
 using Common;
-using Common.Gameplay;
 using Godot;
 
 /// <summary>A city has grown, and chooses one of two gifts.</summary>
