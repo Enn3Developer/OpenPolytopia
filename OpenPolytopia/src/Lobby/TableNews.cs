@@ -22,19 +22,19 @@ internal sealed record TableNews(IReadOnlyList<(TableTopic Topic, string Words)>
     var (hasCompany, hasOtherRules, decides) = (false, false, now.Host?.PlayerId == me);
     foreach (var player in now.Players.Where(player => !player.IsBot && player.PlayerId != me)) {
       if (before[player.PlayerId] is not { } was) {
-        lines.Add((TableTopic.People, $"{player.Name} sits down"));
+        lines.Add((TableTopic.People, $"{player.Name} sat down"));
         hasCompany = true;
       }
-      else if (was.Online != player.Online) lines.Add((TableTopic.People, player.Online ? $"{player.Name} is back" : $"{player.Name} is away"));
+      else if (was.Online != player.Online) lines.Add((TableTopic.People, player.Online ? $"{player.Name} is back" : $"{player.Name} stepped away"));
     }
-    lines.AddRange(before.Players.Where(player => !player.IsBot && now[player.PlayerId] == null).Select(player => (TableTopic.People, $"{player.Name} leaves the table")));
+    lines.AddRange(before.Players.Where(player => !player.IsBot && now[player.PlayerId] == null).Select(player => (TableTopic.People, $"{player.Name} left the table")));
     var host = TableWords.HostOf(now);
-    if (before.Host?.PlayerId != now.Host?.PlayerId) lines.Add((TableTopic.People, decides ? "Now you decide about the match" : $"{host} decides about the match now"));
+    if (before.Host?.PlayerId != now.Host?.PlayerId) lines.Add((TableTopic.People, decides ? "You're the host now" : $"{host} is the host now"));
     if (!decides && RulesOf(before) != RulesOf(now)) {
-      lines.Add((TableTopic.Rules, $"{host} has changed the match: {RulesOf(now)}"));
+      lines.Add((TableTopic.Rules, $"{host} changed the rules: {RulesOf(now)}"));
       hasOtherRules = true;
     }
-    if (!decides && before.Name != now.Name) lines.Add((TableTopic.Name, $"{host} has rolled the die, and now this is \"{now.Name}\""));
+    if (!decides && before.Name != now.Name) lines.Add((TableTopic.Name, $"{host} rolled a new name: \"{now.Name}\""));
     var isReady = decides && now[me] is { } seat && !TableWords.Waiting(before, seat, true).IsReady && TableWords.Waiting(now, seat, true).IsReady
                   && now.Players.Any(player => !player.IsBot && player.PlayerId != me);
     return new TableNews(lines, hasCompany || hasOtherRules, hasCompany || isReady, isReady);

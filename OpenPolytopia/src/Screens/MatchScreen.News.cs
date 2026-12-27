@@ -51,7 +51,7 @@ public partial class MatchScreen {
     HearNow<SatDownPacket>(_ => IsPassing = true);
     HearNow<MatchReplayPacket>(replay => {
       if (replay.Result == GameActionResult.Ok) _replay.Open(replay);
-      else Hud.ShowToast($"Replay unavailable: {ActionWords.WhyNot(replay.Result)}", UiTheme.Danger);
+      else Hud.ShowToast($"Can't open the replay: {ActionWords.WhyNot(replay.Result)}", UiTheme.Danger);
     });
     HearNow<MembershipResultPacket>(answer => { if (answer.Result != GameActionResult.Ok) Hud.ShowToast(ActionWords.WhyNot(answer.Result), UiTheme.Danger); });
     _ears.On<EndingPacket>(Hud.ShowEnding);
@@ -131,7 +131,7 @@ public partial class MatchScreen {
     Hud.CloseCityRewardModal();
     Refresh();
     var isMine = turn.PlayerId == Me;
-    Rulebook.Tell(isMine ? "It's your turn" : "");
+    Rulebook.Tell(isMine ? "Your turn!" : "");
     if (!isMine) {
       Hud.AddActivity($"Turn {turn.Turn}: {People.NameOf(State, turn.PlayerId)}'s turn", State.ColorOf(turn.PlayerId));
       if (!Past.IsGoingOn) Couch.PassOn();
@@ -205,7 +205,7 @@ public partial class MatchScreen {
 
   internal void OnGameOver(GameOverPacket end) {
     State.ApplyGameOver(end);
-    Rulebook.Tell("The match is over");
+    Rulebook.Tell("The match is over!");
     // The answer is there before the results are.
     _session.RequestEnding(end.GameId);
     var hasWon = end.Winner != 0 && (end.Winner == Me || State.AreTeammates(Me, end.Winner));
@@ -301,14 +301,14 @@ public partial class MatchScreen {
     Commander.LoseTheLine();
     _clock.Stop();
     ShowClock();
-    Hud.ShowToast("The connection is gone. Trying again...", UiTheme.Danger);
+    Hud.ShowToast("Lost the connection. Trying again...", UiTheme.Danger);
   }
 
   private void OnAuthenticated(bool isIn) {
     // Without a password nobody gets in any more, and here nobody asks for it.
     if (!isIn && !_session.AuthenticationRetryable) this.GoTo(Scenes.START);
     if (!isIn || State.GameId == 0) return;
-    Hud.ShowToast("Back at the table", UiTheme.Sea);
+    Hud.ShowToast("Back in the match!", UiTheme.Sea);
     // The server has seen the owner of the computer come in, but it may be a friend who was sitting there.
     if (State.IsSpectator) _session.SpectateGame(State.GameId);
     else if (Couch.IsShared && !State.Over && Me != 0) _session.SitDown(State.GameId, Me);

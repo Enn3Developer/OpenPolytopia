@@ -46,7 +46,7 @@ internal sealed partial class TribePicker : Dialog {
     _name = Ui.Text("", "Title");
     _start = Ui.Paragraph("", "Caption");
     _story = Ui.Paragraph("");
-    _armyTitle = Ui.Text("Units of its own", "Strong");
+    _armyTitle = Ui.Text("Unique units", "Strong");
     _army = Ui.Flow(4, 4);
     _land = Ui.Row(12);
     var details = Ui.Column(10,
@@ -57,7 +57,7 @@ internal sealed partial class TribePicker : Dialog {
     _die = new RollingDie(() => _fate?.Kill(), "Throw it");
     _die.Landed += Decide;
     Furnish(_title = Ui.Text(""), 18,
-      Ui.Row(24, Ui.Column(14, _grid, Ui.Row(12, _die, Ui.Text("Or let the die decide", "Caption")).Centered()), Ui.Panel("Inset", details)));
+      Ui.Row(24, Ui.Column(14, _grid, Ui.Row(12, _die, Ui.Text("Or roll for a tribe", "Caption")).Centered()), Ui.Panel("Inset", details)));
   }
 
   /// <param name="tribes">What there is to choose from.</param>
@@ -69,7 +69,7 @@ internal sealed partial class TribePicker : Dialog {
   /// <param name="kit">The pieces of whoever it is for, if not for the player: what has come out of somebody's boxes stays theirs.</param>
   public void Open(IEnumerable<TribeType> tribes, TribeType current, Color color, Func<TribeType, string?> takenBy, string? owner = null, Func<TribeType, uint>? wins = null, Kit? kit = null) {
     (_current, _color, _kit) = (current, color, kit ?? MySet.Kit);
-    _title.Text = owner != null ? $"A tribe for {owner}" : "Choose your tribe";
+    _title.Text = owner != null ? $"Tribe for {owner}" : "Pick your tribe";
     Ui.Clear(_grid);
     _heads.Clear();
     foreach (var tribe in tribes) _grid.AddChild(_heads[tribe] = Head(tribe, takenBy(tribe), wins?.Invoke(tribe) ?? 0));
@@ -130,9 +130,9 @@ internal sealed partial class TribePicker : Dialog {
       var tech = data.TechOverrides?.FirstOrDefault(o => o.Replaces == first)?.Id ?? first;
       var unit = UnitWords.NameOf(data.StartingUnit);
       unit = $"{(unit[0] is 'A' or 'E' or 'I' or 'O' or 'U' ? "an" : "a")} {unit}";
-      _start.Text = tech != null ? $"Starts with {TechWords.NameOf(tech)}, {unit} and {data.StartingStars} coins"
-        : data.StartingLevel > 1 ? $"Starts with {unit}, {data.StartingStars} coins and a capital of level {data.StartingLevel}, but without technologies"
-        : $"Starts with {unit} and {data.StartingStars} coins, but without technologies";
+      _start.Text = tech != null ? $"Starts with {TechWords.NameOf(tech)}, {unit}, and {data.StartingStars} coins"
+        : data.StartingLevel > 1 ? $"Starts with {unit}, {data.StartingStars} coins, and a level {data.StartingLevel} capital, but no technology"
+        : $"Starts with {unit} and {data.StartingStars} coins, but no technology";
     }
 
     Ui.Clear(_army);

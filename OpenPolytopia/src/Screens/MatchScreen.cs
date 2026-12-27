@@ -353,7 +353,7 @@ public partial class MatchScreen : Node3D {
   private void SelectNextUnit() {
     if (!State.IsMyTurn) return;
     if (State.FindNextUnactedUnit(Selection.Tile, unit => !Commander.IsUnderWay(unit)) is not { } next) {
-      Hud.ShowToast("All units have acted this turn!", UiTheme.Success);
+      Hud.ShowToast("Every unit is done this turn.", UiTheme.Success);
       return;
     }
     Select(next);
@@ -384,9 +384,9 @@ public partial class MatchScreen : Node3D {
     var shared = await _photographer.ShareAsync(result);
     if (shared == Shared.Nothing || !IsInstanceValid(this) || !IsInsideTree()) return;
     Hud.ShowToast(shared switch {
-      Shared.Picture => "Now paste it wherever you like",
-      Shared.WordsAndFile => "Only the words can be pasted here: the picture is with the others of this computer",
-      _ => "Only the words can be pasted here",
+      Shared.Picture => "Picture copied, ready to paste",
+      Shared.WordsAndFile => "Only the text was copied. The picture is in your Pictures folder",
+      _ => "Only the text was copied",
     }, UiTheme.BrassLight);
   }
 
@@ -396,7 +396,7 @@ public partial class MatchScreen : Node3D {
     var name = _session.MyGames.FirstOrDefault(game => game.GameId == State.GameId)?.Name is { Length: > 0 } known ? known : "OpenPolytopia";
     var isKept = await _photographer.TakeAsync(Hud, name, $"Turn {State.Turn}, {TableClock.Now.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)}");
     if (isKept == null || !IsInstanceValid(this) || !IsInsideTree()) return;
-    if (isKept == true) Hud.AddActivity("The picture is with the others of this computer", UiTheme.Sea);
-    else Hud.ShowToast("There is no place for this picture", UiTheme.Danger);
+    if (isKept == true) Hud.AddActivity("Picture saved to your Pictures folder", UiTheme.Sea);
+    else Hud.ShowToast("No folder found to save the picture", UiTheme.Danger);
   }
 }

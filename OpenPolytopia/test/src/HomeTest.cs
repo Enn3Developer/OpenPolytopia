@@ -190,7 +190,7 @@ public class HomeTest(Node testScene) : TestClass(testScene) {
       network.Lobbies[0].TimerMode.ShouldBe(0u);
       var clock = lobby.Clock;
       await Until(() => clock.IsVisibleInTree(), "She can change the rules");
-      Enumerable.Range(0, clock.ItemCount).Select(clock.GetItemText).ShouldBe(["Live", "24 hours each"]);
+      Enumerable.Range(0, clock.ItemCount).Select(clock.GetItemText).ShouldBe(["Live", "24 hours a turn"]);
       settings.KeepTable(Rules(usual.TimerMode));
     }
     finally {

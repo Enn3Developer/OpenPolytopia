@@ -44,8 +44,8 @@ internal sealed partial class RulesSheet : PanelContainer {
     _draft = Choice(TableWords.DRAFTS, draft => draft);
     _seed.TextSubmitted += _ => _seed.ReleaseFocus();
     _seed.FocusExited += () => Send();
-    _fog = Ui.Check("Fog", _ => Send(), "The map is hidden until somebody explores it");
-    _spectators = Ui.Check("Spectators", _ => Send(), "Other players can watch the match");
+    _fog = Ui.Check("Fog", _ => Send(), "Keeps the map hidden until you explore it");
+    _spectators = Ui.Check("Spectators", _ => Send(), "Lets others pull up a chair and watch");
     _houseButton = Ui.Button("", "SmallButton", house.Open);
     house.Changed += () => {
       _houseButton.Text = house.Summary;
@@ -134,7 +134,7 @@ internal sealed partial class RulesSheet : PanelContainer {
     if (table.Teams > 0) Fact("Teams", TableWords.TeamsName(table.Teams));
     if (table.TribeDraftMode != TableWords.DRAFT_FREE) Fact("Tribes", TableWords.DraftName(table.TribeDraftMode));
     if (table.MapSeed != 0) Fact("Seed", $"{table.MapSeed}");
-    if (!table.FogEnabled) Fact("Fog", "None: the whole map can be seen");
-    if (!table.AllowSpectators) Fact("Watching", "Nobody else can");
+    if (!table.FogEnabled) Fact("Fog", "None, you see the whole map");
+    if (!table.AllowSpectators) Fact("Watching", "Players only");
   }
 }

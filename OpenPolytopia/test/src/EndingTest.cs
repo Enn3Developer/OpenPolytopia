@@ -88,9 +88,9 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
   /// <summary>Whoever is watching the confetti doesn't care any more about who has learned to fish.</summary>
   [Test]
   public void TestOldNewsAreForgottenAtTheEnd() => WithHud(hud => {
-    foreach (var news in (string[])["Bob researched Fishing", "Bob researched Sailing", "Clara captured Verona!", "Bob has been eliminated!"]) hud.ShowToast(news);
+    foreach (var news in (string[])["Bob learned Fishing", "Bob learned Sailing", "Clara captured Verona!", "Bob is out of the match"]) hud.ShowToast(news);
     hud.ClearTheView();
-    hud.Toasts.Waiting.ShouldBe(["Bob has been eliminated!"]);
+    hud.Toasts.Waiting.ShouldBe(["Bob is out of the match"]);
   });
 
   [Test]
@@ -111,14 +111,14 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
     // Teams win and lose together.
     void InTeams(GameStatePacket packet) => packet.Players.ForEach(player => player.TeamId = (byte)(1 + (player.PlayerId % 2)));
     Show(3, InTeams);
-    (Title(hud), Words(hud)).ShouldBe(("Victory", "Your team conquered the square."));
+    (Title(hud), Words(hud)).ShouldBe(("Victory", "Your team took the match."));
     Show(4, InTeams);
     Words(hud).ShouldBe("Team 1 wins the match.");
 
     // Around a computer everybody is looking, and it isn't about who sits there.
     hud.IsShared = true;
     Show(FRIEND);
-    (Title(hud), Words(hud)).ShouldBe(("Dario wins", "After 20 turns."));
+    (Title(hud), Words(hud)).ShouldBe(("Dario wins", "Over in 20 turns."));
   });
 
   [Test]
@@ -157,11 +157,11 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
       });
       return words;
     }
-    Tell(3, 5).ShouldBe("That makes 5 to 3 for Dario.");
-    Tell(2, 1).ShouldBe("That makes 2 to 1 for you.");
-    Tell(4, 4).ShouldBe("That makes 4 all.");
-    Tell(2, 1, isShared: true).ShouldBe("That makes 2 to 1 for Clara.");
-    Tell(2, 1, players: 4).ShouldBe("That makes 2 to 1 for you, against Dario.");
+    Tell(3, 5).ShouldBe("It's 5 to 3 for Dario.");
+    Tell(2, 1).ShouldBe("It's 2 to 1 for you.");
+    Tell(4, 4).ShouldBe("Even at 4 wins each.");
+    Tell(2, 1, isShared: true).ShouldBe("It's 2 to 1 for Clara.");
+    Tell(2, 1, players: 4).ShouldBe("It's 2 to 1 for you, against Dario.");
     Tell(0, 0).ShouldBe("");
     Tell(3, 5, isBot: true).ShouldBe("", "Bots don't count");
   }
@@ -223,7 +223,7 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
           foreach (var head in heads) paper.Encloses(new Rect2(head.Position, head.Size)).ShouldBeTrue($"{players} players, {i} tenths of the match, {head.Position}");
         }
         var end = strip._GetTooltip(new Vector2(strip.Size.X, 90f)).Split('\n');
-        end[0].ShouldBe("At the end");
+        end[0].ShouldBe("End of match");
         end.Length.ShouldBeLessThanOrEqualTo(9, "Nobody reads a list of sixteen");
         end.ShouldContain(line => line.EndsWith("Clara: 220", StringComparison.Ordinal));
         strip._GetTooltip(new Vector2(15f, 90f)).ShouldStartWith("Turn 1\n1. ");
@@ -255,18 +255,18 @@ public class EndingTest(Node testScene) : TestClass(testScene) {
     }
     Award? About(string title, Action<MatchTale> change) => Find(change).Find(award => award.Title == title);
 
-    var fiercest = About("The fiercest", tale => (tale.Players[0].Kills, tale.Players[1].Kills) = (14, 3)).ShouldNotBeNull();
-    (fiercest.Who, fiercest.Why, fiercest.Player).ShouldBe(("Clara", "14 units taken down", ME));
-    About("The fiercest", tale => (tale.Players[0].Kills, tale.Players[1].Kills) = (14, 14)).ShouldBeNull("There are two of them");
-    About("The fiercest", tale => tale.Players[0].Kills = 2).ShouldBeNull("That isn't much");
+    var fiercest = About("Piece Collector", tale => (tale.Players[0].Kills, tale.Players[1].Kills) = (14, 3)).ShouldNotBeNull();
+    (fiercest.Who, fiercest.Why, fiercest.Player).ShouldBe(("Clara", "sent 14 units home", ME));
+    About("Piece Collector", tale => (tale.Players[0].Kills, tale.Players[1].Kills) = (14, 14)).ShouldBeNull("There are two of them");
+    About("Piece Collector", tale => tale.Players[0].Kills = 2).ShouldBeNull("That isn't much");
 
-    About("Never found the sea", tale => tale.Players[2].Sailed = false).ShouldNotBeNull().Who.ShouldBe("Bot 3");
-    About("Never found the sea", tale => tale.Players.ForEach(player => player.Sailed = false)).ShouldBeNull("Maybe there was none");
+    About("Dry Boots", tale => tale.Players[2].Sailed = false).ShouldNotBeNull().Who.ShouldBe("Bot 3");
+    About("Dry Boots", tale => tale.Players.ForEach(player => player.Sailed = false)).ShouldBeNull("Maybe there was none");
 
-    About("From last to first", _ => { }).ShouldBeNull();
-    About("From last to first", tale => tale.Players[1].Scores[6] = 1).ShouldNotBeNull().Why.ShouldBe("last on turn 7");
-    About("First blood", tale => (tale.FirstBlood, tale.FirstBloodTurn) = (3, 5)).ShouldNotBeNull().Who.ShouldBe("Bot 3");
-    About("First blood", tale => (tale.FirstBlood, tale.FirstBloodTurn, tale.IsWhole) = (3, 5, false)).ShouldBeNull("There could have been somebody before");
+    About("Just Warming Up", _ => { }).ShouldBeNull();
+    About("Just Warming Up", tale => tale.Players[1].Scores[6] = 1).ShouldNotBeNull().Why.ShouldBe("last on turn 7");
+    About("Started It", tale => (tale.FirstBlood, tale.FirstBloodTurn) = (3, 5)).ShouldNotBeNull().Who.ShouldBe("Bot 3");
+    About("Started It", tale => (tale.FirstBlood, tale.FirstBloodTurn, tale.IsWhole) = (3, 5, false)).ShouldBeNull("There could have been somebody before");
   }
 
   [Test]

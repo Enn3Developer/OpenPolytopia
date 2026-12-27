@@ -128,8 +128,8 @@ internal sealed partial class EndingWindow : Control {
     (_rematch.Visible, _share.Visible) = (false, today.MyPlace > 0);
     if (today.MyPlace == 0) return;
     var streak = today.Streak > 1 ? $", {today.Streak} days in a row" : "";
-    Subtitle.Fit(isAlone ? $"That was today's match{streak}. There is another one tomorrow."
-      : today.HowMany == 1 ? $"You're the first one to finish today's match{streak}."
+    Subtitle.Fit(isAlone ? $"Today's match is done{streak}. New match tomorrow."
+      : today.HowMany == 1 ? $"You're the first to finish today's match{streak}."
       : $"{Phrases.Ordinal(today.MyPlace)} of {today.HowMany} in today's match{streak}.", INNER_WIDTH, WORDS);
   }
 
@@ -138,11 +138,11 @@ internal sealed partial class EndingWindow : Control {
 
   /// <summary>Around a computer everybody is looking: it's not about who happens to be sitting there. Who only watches has nothing to win.</summary>
   private (string Title, string Words) Verdict(ClientGameState state, GamePlayerData? winner) {
-    if (winner == null) return ("Game over", "The match has ended.");
+    if (winner == null) return ("Game over", "That's the match.");
     // Teams win together.
     var name = winner.TeamId > 0 ? $"Team {winner.TeamId}" : People.NameOf(winner);
-    if (IsShared || state.IsSpectator || state.MyPlayer is not { } me) return ($"{name} wins", $"After {state.Turn} turns.");
-    if (winner == me || state.AreTeammates(me.PlayerId, winner.PlayerId)) return ("Victory", winner.TeamId > 0 ? "Your team conquered the square." : "You conquered the square.");
+    if (IsShared || state.IsSpectator || state.MyPlayer is not { } me) return ($"{name} wins", $"Over in {state.Turn} turns.");
+    if (winner == me || state.AreTeammates(me.PlayerId, winner.PlayerId)) return ("Victory", winner.TeamId > 0 ? "Your team took the match." : "The board is all yours.");
     var words = $"{name} wins the match.";
     return me.Alive && me.Score > 0 && me.Score >= winner.Score * CLOSE ? ("So close", words) : (_nextTime[state.GameId % (ulong)_nextTime.Length], words);
   }
@@ -190,7 +190,7 @@ internal sealed partial class EndingWindow : Control {
     var name = People.NameOf(player);
     var lines = new List<string> { $"{name}, {TribeWords.NameOf((TribeType)player.Tribe)}{(player.IsBot ? ", a bot" : "")}{(player.TeamId > 0 ? $", team {player.TeamId}" : "")}" };
     if (Ending?.Tale[player.PlayerId] is { OutAt: > 0 } tale) lines.Add(tale.Left ? $"Left on turn {tale.OutAt}" : $"Out on turn {tale.OutAt}");
-    if (VersusOf(player) is { } versus && _state?.MyPlayer is { } me) lines.Add($"So far {(IsShared ? People.NameOf(me) : "you've")} won {versus.Won}, and {name} {versus.Lost}");
+    if (VersusOf(player) is { } versus && _state?.MyPlayer is { } me) lines.Add($"So far: {(IsShared ? People.NameOf(me) : "you've")} won {versus.Won}, {name} won {versus.Lost}");
     return string.Join("\n", lines);
   }
 
@@ -261,9 +261,9 @@ internal sealed partial class EndingWindow : Control {
     var (mine, theirs) = (IsShared ? People.NameOf(me) : "you", People.NameOf(other));
     // Around a table with others it takes a name to know who it's about.
     var isAlone = state.Players.Count == 2;
-    if (versus.Won == versus.Lost) return isAlone ? $"That makes {versus.Won} all." : $"That makes {versus.Won} all between {mine} and {theirs}.";
+    if (versus.Won == versus.Lost) return isAlone ? $"Even at {versus.Won} wins each." : $"{mine} and {theirs} are even at {versus.Won} wins each.";
     var (leader, loser) = versus.Won > versus.Lost ? (mine, theirs) : (theirs, mine);
-    return $"That makes {Math.Max(versus.Won, versus.Lost)} to {Math.Min(versus.Won, versus.Lost)} for {leader}{(isAlone ? "" : $", against {loser}")}.";
+    return $"It's {Math.Max(versus.Won, versus.Lost)} to {Math.Min(versus.Won, versus.Lost)} for {leader}{(isAlone ? "" : $", against {loser}")}.";
   }
 
   // Medals -------------------------------------------------------------------------------------------------------------------------------

@@ -55,11 +55,11 @@ internal sealed class Spreads {
       ([Units("On land", book.UnitsOf(null).Where(type => !IsShip(type)))], [Units("At sea", book.UnitsOf(null).Where(IsShip)), Own(TribeType.Elyrion)]),
       ([Own(TribeType.Polaris), Own(TribeType.Aquarion)], [Own(TribeType.Cymanti)]));
     Begin(book, Chapter.Buildings,
-      ([Works("For the city", book.Works), Works("Temples", book.Temples)], [Works("Monuments", book.Wonders), Works("Only for some tribes", book.OwnWorks)]));
+      ([Works("City buildings", book.Works), Works("Temples", book.Temples)], [Works("Monuments", book.Wonders), Works("Tribe-only buildings", book.OwnWorks)]));
     Begin(book, Chapter.Land,
-      ([Lands("Land and sea", Land.Field, Land.Forest, Land.Mountain, Land.Water, Land.Ocean), Lands("What it gives", Land.Fruit, Land.Crop, Land.Animal, Land.Ore, Land.Fish, Land.Starfish, Land.Kelp)],
+      ([Lands("Land and water", Land.Field, Land.Forest, Land.Mountain, Land.Water, Land.Ocean), Lands("Resources", Land.Fruit, Land.Crop, Land.Animal, Land.Ore, Land.Fish, Land.Starfish, Land.Kelp)],
         [Lands("Places", Land.Village, Land.City, Land.Ruin, Land.Lighthouse, Land.Fog),
-         new Shelf("What covers it", [Almanac.IdOf(Land.Ice), Almanac.IdOf(Land.Flooded), Almanac.IdOf(Land.Spores), Almanac.IdOf(BuildingType.Algae), Almanac.IdOf(BuildingType.Fungi)])]));
+         new Shelf("On the map", [Almanac.IdOf(Land.Ice), Almanac.IdOf(Land.Flooded), Almanac.IdOf(Land.Spores), Almanac.IdOf(BuildingType.Algae), Almanac.IdOf(BuildingType.Fungi)])]));
 
     Shelf Branch(BranchType branch) {
       var techs = book.Branch(branch);
@@ -72,7 +72,7 @@ internal sealed class Spreads {
       ([OwnTechs(TribeType.Elyrion), OwnTechs(TribeType.Polaris)], [OwnTechs(TribeType.Aquarion), OwnTechs(TribeType.Cymanti)]));
 
     var tribes = book.In(Chapter.Tribes).Select(entry => System.Enum.Parse<TribeType>(entry.Id.Split('/')[1])).ToLookup(tribe => book.UnitsOf(tribe).Any());
-    Begin(book, Chapter.Tribes, ([Tribes("With the units that everybody has", tribes[false])], [Tribes("With units of their own", tribes[true])]));
+    Begin(book, Chapter.Tribes, ([Tribes("Standard tribes (shared units)", tribes[false])], [Tribes("Tribes with unique units", tribes[true])]));
     for (var i = 0; i < _all.Count; i++) _places.TryAdd(_all[i].Id, i);
   }
 

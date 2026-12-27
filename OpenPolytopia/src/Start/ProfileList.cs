@@ -24,9 +24,9 @@ internal sealed class ProfileList(VBoxContainer rows, ScrollContainer scroll) {
     var profiles = Profiles.All;
     Ui.Clear(rows);
     foreach (var profile in profiles) rows.AddChild(Row(profile));
-    if (!profiles.Any(profile => profile.Server.IsHere)) rows.AddChild(Way("robot", "On this computer", "You and the bots, without internet", () => HomeChosen?.Invoke()));
+    if (!profiles.Any(profile => profile.Server.IsHere)) rows.AddChild(Way("robot", "On this computer", "You and the bots, no internet needed", () => HomeChosen?.Invoke()));
     // Once there is somebody in the list, one more is only a button away.
-    if (profiles.Count == 0) rows.AddChild(Way("stool", "With other people", "On a server, with an account", () => ServerChosen?.Invoke()));
+    if (profiles.Count == 0) rows.AddChild(Way("stool", "With other people", "Needs an account on a server", () => ServerChosen?.Invoke()));
     var (count, gap) = (rows.GetChildCount(), rows.GetThemeConstant("separation"));
     scroll.CustomMinimumSize = new Vector2(0f, (Mathf.Min(count, MOST_ROWS) * (ROW_HEIGHT + gap)) - gap);
     // The edges of the cards stick out a little: there is no reason to cut them until something has to scroll.
@@ -35,7 +35,7 @@ internal sealed class ProfileList(VBoxContainer rows, ScrollContainer scroll) {
   }
 
   private HBoxContainer Row(Profile profile) {
-    var server = profile.Server.IsHere ? "On this computer" : profile.NeedsPassword ? $"{profile.Server}, with the password" : profile.Server.ToString();
+    var server = profile.Server.IsHere ? "On this computer" : profile.NeedsPassword ? $"{profile.Server}, needs the password" : profile.Server.ToString();
     var seat = Card(Ui.Picture(Ui.PieceOf(profile.Name), 46f, 46f), profile.Name.Length > 0 ? profile.Name : "Your account", server, () => Picked?.Invoke(profile));
     seat.TooltipText = $"Play as {profile}";
     return Ui.Row(6, seat, Ui.IconButton("close", () => ForgetAsked?.Invoke(profile), "Forget this profile"));

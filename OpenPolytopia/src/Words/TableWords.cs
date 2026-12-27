@@ -21,13 +21,13 @@ internal static class TableWords {
     ("Dryland", MapType.Dryland), ("Lakes", MapType.Lakes), ("Continents", MapType.Continents), ("Pangea", MapType.Pangea), ("Archipelago", MapType.Archipelago), ("Water World", MapType.WaterWorld),
   ];
   public static readonly (string Label, GameMode Mode, string Aim)[] MODES = [
-    ("Might", GameMode.Might, "The last one standing wins"),
-    ("Perfection", GameMode.Perfection, "The best score after 30 turns wins"),
-    ("Glory", GameMode.Glory, "The first to 10,000 points wins"),
+    ("Might", GameMode.Might, "Last one standing wins"),
+    ("Perfection", GameMode.Perfection, "Most points after 30 turns wins"),
+    ("Glory", GameMode.Glory, "First to 10,000 points wins"),
   ];
-  public static readonly (string Label, int Id)[] TIMERS = [("Live", TIMER_LIVE), ("24 hours each", TIMER_DAILY), ("No clock", TIMER_NONE)];
+  public static readonly (string Label, int Id)[] TIMERS = [("Live", TIMER_LIVE), ("24 hours a turn", TIMER_DAILY), ("No clock", TIMER_NONE)];
   public static readonly (string Label, byte Count)[] TEAMS = [("None", 0), ("Two", 2), ("Three", 3), ("Four", 4)];
-  public static readonly (string Label, byte Mode)[] DRAFTS = [("Any", DRAFT_FREE), ("All different", DRAFT_UNIQUE), ("Like the host", DRAFT_MIRROR)];
+  public static readonly (string Label, byte Mode)[] DRAFTS = [("Any", DRAFT_FREE), ("All different", DRAFT_UNIQUE), ("Same as host", DRAFT_MIRROR)];
   public static readonly (string Label, byte Difficulty)[] LEVELS = [("Easy", 1), ("Normal", 2), ("Hard", 3), ("Crazy", 4)];
 
   public static string MapName(uint map) => MAPS.FirstOrDefault(known => known.Type == (MapType)map).Label ?? $"Map {map}";
@@ -47,8 +47,8 @@ internal static class TableWords {
   public static string RulesOf(LobbyData table) {
     var rules = new List<string> { ModeName(table.GameMode), TimerName(table.TimerMode).ToLowerInvariant() };
     if (table.Teams > 0) rules.Add($"{TeamsName(table.Teams).ToLowerInvariant()} teams");
-    if (table.TribeDraftMode == DRAFT_UNIQUE) rules.Add("all different tribes");
-    else if (table.TribeDraftMode == DRAFT_MIRROR) rules.Add("the same tribe for all");
+    if (table.TribeDraftMode == DRAFT_UNIQUE) rules.Add("no two tribes the same");
+    else if (table.TribeDraftMode == DRAFT_MIRROR) rules.Add("same tribe for everyone");
     if (!table.FogEnabled) rules.Add("no fog");
     rules.AddRange(HouseCards.NamesOf(table.House).Select(name => name.ToLowerInvariant()));
     if (table.MapSeed != 0) rules.Add($"seed {table.MapSeed}");
@@ -63,13 +63,13 @@ internal static class TableWords {
 
   /// <summary>What everybody at the table knows about a bot.</summary>
   public static string TemperOf(string bot) => BotCast.TemperOf(bot) switch {
-    Temper.Brawler => "Hits first, and asks later",
+    Temper.Brawler => "Attacks first, asks later",
     Temper.Builder => "Would rather build than fight",
-    Temper.Explorer => "Wants to see what is under every tile",
-    Temper.Diplomat => "Always has a treaty at hand",
-    Temper.Schemer => "Smiles until you turn around",
-    Temper.Grump => "Wants to be left alone, and makes sure of it",
-    _ => "Nobody knows much about this one",
+    Temper.Explorer => "Cannot leave a single tile in the fog",
+    Temper.Diplomat => "Loves a good peace treaty",
+    Temper.Schemer => "Friendly until you look away",
+    Temper.Grump => "Just wants to be left alone, and means it",
+    _ => "No telling how this one plays",
   };
 
   /// <summary>Says what a table is waiting for, in one sentence, and whether the host can start.</summary>
@@ -77,32 +77,32 @@ internal static class TableWords {
   /// <param name="me">Whoever reads it.</param>
   /// <param name="decides">Whether they are the host.</param>
   public static (string Words, bool IsReady) Waiting(LobbyData table, LobbyPlayerData me, bool decides) {
-    if (table.Starting) return ("The match is about to start", true);
-    if (table.PlayersCount < LobbyRules.MIN_PLAYERS) return ("Add a bot, or wait for somebody to sit down", false);
-    if (table.IsOneTeam) return ("Everybody is in the same team: somebody has to change", false);
+    if (table.Starting) return ("Match is about to start", true);
+    if (table.PlayersCount < LobbyRules.MIN_PLAYERS) return ("Add a bot or wait for someone to take a seat", false);
+    if (table.IsOneTeam) return ("Everyone is on the same team; someone has to switch", false);
     var missing = table.Players.Where(player => !player.Ready && player != table.Host).ToList();
-    if (missing.Contains(me)) return ("Press the button when you are ready", false);
+    if (missing.Contains(me)) return ("Press the button when you're ready", false);
     if (missing.Count > 0) {
       var away = missing.Find(player => !player.Online);
-      return decides && away != null ? ($"{away.Name} is away: wait, or free the seat", false) : ($"Waiting for {Phrases.List([.. missing.Select(player => player.Name)])}", false);
+      return decides && away != null ? ($"{away.Name} is away; wait or remove them", false) : ($"Waiting for {Phrases.List([.. missing.Select(player => player.Name)])}", false);
     }
     if (!decides) return ($"Waiting for {HostOf(table)} to start", false);
-    return (table.PlayersCount < table.MaxPlayers ? "Everybody is ready. The free seats stay empty" : "Everybody is ready", true);
+    return (table.PlayersCount < table.MaxPlayers ? "Everyone here is ready; open seats stay empty" : "Full table, all ready", true);
   }
 
   /// <summary>Why something couldn't be done at a table.</summary>
   public static string Refusal(LobbyActionResult result) => result switch {
-    LobbyActionResult.LobbyNotFound => "That table is not there any more",
+    LobbyActionResult.LobbyNotFound => "That table is gone",
     LobbyActionResult.LobbyAlreadyStarted => "That match has already started",
-    LobbyActionResult.LobbyFull => "Somebody took the last seat",
-    LobbyActionResult.TribeTaken => "Somebody already plays that tribe here: choose another one",
-    LobbyActionResult.TooManyLobbies => "You are already sitting at too many tables",
-    LobbyActionResult.NoRoom => "There are too many people here for that map",
-    LobbyActionResult.NotEnoughPlayers => "A match needs at least two players",
-    LobbyActionResult.NotEverybodyReady => "Somebody is not ready yet",
-    LobbyActionResult.OneTeam => "Everybody is in the same team: somebody has to change",
+    LobbyActionResult.LobbyFull => "Someone just took the last seat",
+    LobbyActionResult.TribeTaken => "Already taken at this table; pick another tribe",
+    LobbyActionResult.TooManyLobbies => "You're at too many tables already, or the server is full",
+    LobbyActionResult.NoRoom => "Too many players for this map size",
+    LobbyActionResult.NotEnoughPlayers => "You need at least 2 players to start",
+    LobbyActionResult.NotEverybodyReady => "Not everyone is ready yet",
+    LobbyActionResult.OneTeam => "Can't fight your own team; someone has to switch",
     LobbyActionResult.NotHost => "Only the host can do that",
-    LobbyActionResult.PaintTaken => "Somebody has just taken that paint",
-    _ => $"The server answered: {Phrases.Spaced(result.ToString()).ToLowerInvariant()}",
+    LobbyActionResult.PaintTaken => "Someone just grabbed that paint",
+    _ => $"Server said: {Phrases.Spaced(result.ToString()).ToLowerInvariant()}",
   };
 }

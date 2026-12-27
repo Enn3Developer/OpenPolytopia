@@ -10,10 +10,10 @@ internal enum ParcelDeed { None, BringIt, PutItIn, Restart, TryNow, TryAgain, Sh
 internal static class ParcelWords {
   private const double MEGABYTE = 1_000_000.0;
 
-  private static string New(Delivery delivery) => delivery.Update.News?.Version ?? "The new version";
+  private static string New(Delivery delivery) => delivery.Update.News?.Version ?? "the new version";
 
   /// <summary>How much of something, for people: whole megabytes, unless there is less than one.</summary>
-  public static string Size(long bytes) => bytes < MEGABYTE ? "less than 1 MB" : string.Create(CultureInfo.InvariantCulture, $"{bytes / MEGABYTE:0} MB");
+  public static string Size(long bytes) => bytes < MEGABYTE ? "under 1 MB" : string.Create(CultureInfo.InvariantCulture, $"{bytes / MEGABYTE:0} MB");
 
   private static string Progress(UpdateStatus update) => string.Create(CultureInfo.InvariantCulture, $"{update.Done / MEGABYTE:0} of {Size(update.Total)}");
 
@@ -21,62 +21,62 @@ internal static class ParcelWords {
   public static string Line(Delivery delivery) => delivery.Update switch {
     _ when WhatIsInTheWay(delivery) is { } reason => reason,
     { Trouble: not Trouble.None } => WhatWentWrong(delivery),
-    { Stage: Stage.Looking } => "Having a look...",
-    { Stage: Stage.Counting } => "Counting. It takes a moment...",
-    { Stage: Stage.Found } => $"{New(delivery)} is at the door, and waits for a yes.",
-    { Stage: Stage.Arriving, IsRepair: true } => "Some pieces were broken. New ones are on their way.",
-    { Stage: Stage.Arriving, Total: 0 } => "Looking for what is in the box already...",
-    { Stage: Stage.Arriving } update => $"{Progress(update)} are here. It goes on while you play.",
-    { Stage: Stage.Trying } => "Everything is here. Somebody is trying whether it works...",
-    { Stage: Stage.Ready, IsRepair: true } => "The new pieces are here. They take their places the next time you open the game.",
-    { Stage: Stage.Ready } when delivery.IsWelcome => "It unpacks itself the next time you open the game.",
-    { Stage: Stage.Ready } => "It's here, and stays packed until you say so.",
-    { Count: { Broken: 0 } count } => $"All {count.Files} pieces are there, and none is broken.",
-    { Looked: { } looked } => string.Create(CultureInfo.InvariantCulture, $"This is the last version. Somebody has looked at {looked:HH:mm}."),
-    _ when delivery.Habit == Habit.Never => "Nobody looks for new versions, unless you do.",
-    _ => "Nobody has looked yet.",
+    { Stage: Stage.Looking } => "Checking for updates...",
+    { Stage: Stage.Counting } => "Going over the files. One moment.",
+    { Stage: Stage.Found } => $"We have {New(delivery)} waiting for your OK.",
+    { Stage: Stage.Arriving, IsRepair: true } => "A few files were damaged. Downloading fresh ones now.",
+    { Stage: Stage.Arriving, Total: 0 } => "Seeing which files you already have.",
+    { Stage: Stage.Arriving } update => $"{Progress(update)} downloaded. Play on while it finishes.",
+    { Stage: Stage.Trying } => "Everything is here. Making sure the new version starts.",
+    { Stage: Stage.Ready, IsRepair: true } => "Fresh files are ready. They'll swap in next time you open the game.",
+    { Stage: Stage.Ready } when delivery.IsWelcome => "Update ready. It installs itself the next time you open the game.",
+    { Stage: Stage.Ready } => "Downloaded, still wrapped until you say yes.",
+    { Count: { Broken: 0 } count } => $"All {count.Files} files are here, not a scratch on them.",
+    { Looked: { } looked } => string.Create(CultureInfo.InvariantCulture, $"You have the latest version. Checked the door at {looked:HH:mm}."),
+    _ when delivery.Habit == Habit.Never => "Auto-checks are off. Check whenever you like.",
+    _ => "Haven't checked yet.",
   };
 
   /// <summary>Why this copy stays as it is, and what to do about it. Null if it doesn't have to.</summary>
   private static string? WhatIsInTheWay(Delivery delivery) => delivery.Obstacle switch {
-    Obstacle.NotAPackage => "Somebody has built this copy by hand. It stays as it is.",
-    Obstacle.SomebodyElses => "This copy came with a package manager, and that one brings the updates too.",
-    Obstacle.Translocated => "macOS runs the game from a hiding place. Put it into Applications with the Finder, and it will update itself.",
-    Obstacle.PrivateFolder => "The game doesn't touch anything in this folder without asking. Put it into Applications, and it will update itself.",
-    Obstacle.NotWritable => "The game may not change anything in its own folder. Move it to a folder of yours, and it will update itself.",
+    Obstacle.NotAPackage => "This copy was built by hand, so it won't auto-update.",
+    Obstacle.SomebodyElses => "Your package manager brought this copy, so it handles updates too.",
+    Obstacle.Translocated => "macOS runs this copy from a temporary spot. Move it to Applications with Finder for auto-updates.",
+    Obstacle.PrivateFolder => "The game won't touch this folder without permission. Move it to Applications for auto-updates.",
+    Obstacle.NotWritable => "This folder is read-only. Move the game to a folder you can write in for auto-updates.",
     _ => null,
   };
 
   private static string WhatWentWrong(Delivery delivery) => delivery.Update.Trouble switch {
-    Trouble.Offline when delivery.Update.Total > 0 => "The connection is gone. What has arrived stays, and the rest comes when it's back.",
-    Trouble.Offline => "Nobody answers. It will try again by itself.",
-    Trouble.Missing => "Something is missing in this release. It isn't your fault, and it will try again.",
-    Trouble.Forged => "What arrived isn't what was promised, and none of it was used. It will try again.",
-    Trouble.NoRoom => "There is no room for it on the disk. Make some, and it goes on from here.",
-    Trouble.NotWritable => "The game may not change anything in its own folder any more. Move it to a folder of yours.",
-    Trouble.Held => "Something was holding the files of the game, maybe an antivirus. Nothing has changed, and it will try again.",
-    Trouble.Forbidden => "Your system doesn't let the game replace itself. Close it, and put the new one in the place of the old one by hand.",
-    Trouble.InTheWay => "In the folder of the game there is something of yours, right where a new piece has to go. Give it another place.",
-    Trouble.DoesNotStart => $"{New(delivery)} doesn't start on this computer. You still have {delivery.Version}, and nothing is lost.",
-    Trouble.OpenTwice => "The game is open twice. Close the other one first.",
-    _ => "Something went wrong, and nobody knows what. Everything is as it was.",
+    Trouble.Offline when delivery.Update.Total > 0 => "Connection dropped. We kept what arrived; the rest resumes once you're online.",
+    Trouble.Offline => "No reply from the server. We'll try again.",
+    Trouble.Missing => "Files are missing from this parcel. Not your fault. We'll try again on our own.",
+    Trouble.Forged => "This parcel didn't match the order, so we kept none of it. We'll try again.",
+    Trouble.NoRoom => "Out of disk space. Free some room to pick up right where you left off.",
+    Trouble.NotWritable => "The game lost write access to its folder. Move it to a folder you can write in.",
+    Trouble.Held => "Another app has the game files locked (maybe an antivirus). Nothing changed; we'll try again.",
+    Trouble.Forbidden => "Your system won't let the game replace itself. Close it and swap the old copy for the new one by hand.",
+    Trouble.InTheWay => "One of your files in the game folder is in the way of a new update file. Move it elsewhere.",
+    Trouble.DoesNotStart => $"Couldn't start {New(delivery)} on this computer. {delivery.Version} is still intact, nothing lost.",
+    Trouble.OpenTwice => "Two copies of the game are open. Close the other one.",
+    _ => "Something went wrong on the way. Nothing changed.",
   };
 
   /// <summary>Why this one isn't like the others: people who play together have to change together. Null if it's like the others.</summary>
-  public static string? Warning(Delivery delivery) => delivery is { IsForeign: true, Update.Stage: not Stage.Returned } ? "It speaks another language: you can only play with people, and on servers, that have it too." : null;
+  public static string? Warning(Delivery delivery) => delivery is { IsForeign: true, Update.Stage: not Stage.Returned } ? "You can only play online with players and servers on the same version." : null;
 
   /// <summary>What the button does, and what is written on it.</summary>
   public static (ParcelDeed Deed, string Text) Button(Delivery delivery) => delivery.Update switch {
     _ when delivery.Obstacle is Obstacle.NotAPackage or Obstacle.SomebodyElses => (ParcelDeed.None, ""),
     { News: null } => (ParcelDeed.None, ""),
-    _ when delivery.Obstacle != Obstacle.None => (ParcelDeed.Download, "Open the download page"),
+    _ when delivery.Obstacle != Obstacle.None => (ParcelDeed.Download, "Open download page"),
     { Trouble: Trouble.Forbidden } => (ParcelDeed.ShowByHand, "Show me"),
-    { Stage: Stage.Returned, Trouble: Trouble.DoesNotStart } => (ParcelDeed.TryAgain, "Try it again"),
+    { Stage: Stage.Returned, Trouble: Trouble.DoesNotStart } => (ParcelDeed.TryAgain, "Try again"),
     // Nothing interrupts a match, not even whoever wants to.
     { Stage: Stage.Ready } when delivery.IsPlaying => (ParcelDeed.None, ""),
     { Stage: Stage.Ready } => (ParcelDeed.Restart, "Restart now"),
     { Trouble: not Trouble.None } => (ParcelDeed.TryNow, "Try now"),
-    { Stage: Stage.Found } => (ParcelDeed.BringIt, "Bring it in"),
+    { Stage: Stage.Found } => (ParcelDeed.BringIt, "Download now"),
     _ => (ParcelDeed.None, ""),
   };
 }

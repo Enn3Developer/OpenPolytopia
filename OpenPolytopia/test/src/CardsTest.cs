@@ -140,7 +140,7 @@ public partial class CardsTest(Node testScene) : TestClass(testScene) {
   [Test, Timeout(40_000)]
   public async Task TestButtonsOfANoteStayOnThePaper() => await WithLayerAsync(async layer => {
     var (dismissed, silenced) = (0, 0);
-    var note = new PaperNote("Your Warrior has been sitting there all morning. Click it to pick it up.", () => dismissed++, () => silenced++);
+    var note = new PaperNote("Your Warrior is just standing there. Click to select it.", () => dismissed++, () => silenced++);
     layer.AddChild(note);
     note.Settle(new Vector2(400f, 300f), null);
     await FramesAsync(3);

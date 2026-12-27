@@ -33,7 +33,7 @@ internal sealed partial class MonumentsPanel : SidePanel {
   public override void Refresh(ClientGameState state, Vector2I? selected) {
     Ui.Clear(_list);
     if (state.IsSpectator || state.MyPlayerId == 0) {
-      _list.AddChild(Ui.Paragraph("Only who plays has monuments to earn.", "Caption"));
+      _list.AddChild(Ui.Paragraph("Only players can earn monuments.", "Caption"));
       return;
     }
     foreach (var task in Monuments.TasksOf(state, (int)state.MyPlayerId).OrderBy(task => task.Built).ThenByDescending(task => task.Ready).ThenByDescending(task => (float)task.Progress / task.Goal))
@@ -46,7 +46,7 @@ internal sealed partial class MonumentsPanel : SidePanel {
     if (!task.Ready) picture.Modulate = new Color(0.62f, 0.60f, 0.58f, 0.75f);
     var words = Ui.Column(2, Ui.Text(BuildingWords.NameOf(task.Wonder), "Strong")).Grow();
     if (task.Built) words.AddChild(Ui.Text("Built", "Caption", UiTheme.Success));
-    else if (task.Ready) words.AddChild(Ui.Paragraph("Ready: choose an empty field of yours, or shallow water", "Caption"));
+    else if (task.Ready) words.AddChild(Ui.Paragraph("Ready: pick empty land or shallow water in your borders", "Caption"));
     else {
       words.AddChild(Ui.Paragraph(BuildingWords.TaskOf(task.Wonder), "Caption"));
       var bar = new ProgressBar {
@@ -54,7 +54,7 @@ internal sealed partial class MonumentsPanel : SidePanel {
       };
       words.AddChild(Ui.Row(9, bar.Grow(), Ui.Text($"{task.Progress} / {task.Goal}", "Pill")));
       if (task.RequiredTech is { } tech && !state.Unlocks((int)id, tech))
-        words.AddChild(Ui.Text($"It needs {TechWords.NameOf(state.TechTreeOf(id).Definition.Resolve(tech))}", "Caption", UiTheme.Danger));
+        words.AddChild(Ui.Text($"Needs {TechWords.NameOf(state.TechTreeOf(id).Definition.Resolve(tech))}", "Caption", UiTheme.Danger));
     }
     return Ui.Panel(task is { Ready: true, Built: false } ? "InsetMine" : "Inset", Ui.Row(12, picture, words));
   }
@@ -82,7 +82,7 @@ internal sealed partial class Diary : SidePanel {
 
   private void Write() {
     Ui.Clear(_list);
-    if (_log.Count == 0) _list.AddChild(Ui.Text("Nothing happened yet.", "Caption"));
+    if (_log.Count == 0) _list.AddChild(Ui.Text("Nothing to report yet.", "Caption"));
     foreach (var (message, accent) in Enumerable.Reverse(_log)) {
       var dot = Ui.Icon("dot", 12f, accent);
       dot.SizeFlagsVertical = SizeFlags.ShrinkBegin;
@@ -98,7 +98,7 @@ internal sealed partial class ChatPanel : SidePanel {
 
   private readonly VBoxContainer _list = Ui.Column(10);
   private readonly ScrollContainer _scroll;
-  private readonly LineEdit _input = new LineEdit { PlaceholderText = "Write a message", MaxLength = LONGEST_MESSAGE }.Grow();
+  private readonly LineEdit _input = new LineEdit { PlaceholderText = "Say something", MaxLength = LONGEST_MESSAGE }.Grow();
   private int _unread;
 
   public event Action<string>? Submitted;
@@ -151,8 +151,8 @@ internal sealed partial class ChatPanel : SidePanel {
 /// <summary>What can be thrown at the others, a click for each; and somebody to ask when there is nobody to throw anything at.</summary>
 internal sealed partial class ReactionBox : SidePanel {
   private static readonly (Reaction Reaction, string Token, string Meaning)[] _reactions = [
-    (Reaction.Laugh, "face_laugh", "Ha!"), (Reaction.Cry, "face_cry", "Oh no"), (Reaction.Angry, "face_angry", "You'll pay for this"), (Reaction.Wow, "face_wow", "I didn't expect that"),
-    (Reaction.Heart, "heart", "Thank you"), (Reaction.Trophy, "trophy", "Well played"), (Reaction.Hourglass, "hourglass", "We're not getting any younger"), (Reaction.Duck, "duck", "Quack"),
+    (Reaction.Laugh, "face_laugh", "Ha!"), (Reaction.Cry, "face_cry", "Oh no"), (Reaction.Angry, "face_angry", "Watch your borders!"), (Reaction.Wow, "face_wow", "Didn't see that coming!"),
+    (Reaction.Heart, "heart", "Thank you"), (Reaction.Trophy, "trophy", "Well played"), (Reaction.Hourglass, "hourglass", "Your move, the tea's getting cold!"), (Reaction.Duck, "duck", "Quack"),
   ];
 
   private readonly Button _advice;

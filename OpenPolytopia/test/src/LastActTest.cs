@@ -118,7 +118,7 @@ public class LastActTest(Node testScene) : TestClass(testScene) {
     story.OnNews += (text, _, _) => news.Add(text);
     story.Tell(new PlayerEliminatedPacket { GameId = 77, PlayerId = ENEMY, Update = WithoutTheEnemy(state) });
 
-    news.ShouldBe(["Bob has been eliminated!"]);
+    news.ShouldBe(["Bob is out of the match"]);
     Standing(board).ShouldBe([.. _mine, new Vector2I(5, 9)], ignoreOrder: true);
     Numbers(board).ShouldBe(0, "Nobody has hurt them");
     var act = ActOf(board);

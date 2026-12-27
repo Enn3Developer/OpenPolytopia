@@ -58,7 +58,7 @@ internal sealed partial class ParcelOnTheTable : Button {
     if (now == _parcel) return;
     _parcel = now;
     _table?.ShowParcel(now.Version, lands);
-    TooltipText = $"Version {now.Version} has arrived";
+    TooltipText = $"Version {now.Version} is ready";
     // Something that didn't work isn't only for whoever happens to click on it.
     if (now.IsReturned) _window.Open();
   }

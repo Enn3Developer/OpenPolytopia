@@ -99,17 +99,17 @@ internal sealed partial class RulebookWindow : Control {
   // Around the book ---------------------------------------------------------------------------------------------------------
 
   private void BuildHeader() {
-    _search = new LineEdit { PlaceholderText = "Look something up", MaxLength = 40, CustomMinimumSize = new Vector2(250f, 38f), SizeFlagsVertical = SizeFlags.ShrinkCenter, CaretBlink = true };
+    _search = new LineEdit { PlaceholderText = "Search the book", MaxLength = 40, CustomMinimumSize = new Vector2(250f, 38f), SizeFlagsVertical = SizeFlags.ShrinkCenter, CaretBlink = true };
     _search.TextChanged += Look;
     var plaque = Ui.Plaque("magnifier", _search);
-    _back = Ui.Button("Back", "FloatButton", GoBack, "back", "Where you were before (Backspace)");
+    _back = Ui.Button("Back", "FloatButton", GoBack, "back", "Last page you read (Backspace)");
     _back.CustomMinimumSize = new Vector2(0f, 52f);
     _back.Visible = false;
     var left = Ui.Row(12, plaque, _back);
     AddChild(left);
     left.Position = new Vector2(MARGIN + 22f, MARGIN - 4f);
 
-    var close = Ui.Button("Close", "FloatButton", () => Closed?.Invoke(), "close", "Back to where you were (Esc)");
+    var close = Ui.Button("Close", "FloatButton", () => Closed?.Invoke(), "close", "Put the book down (Esc)");
     close.CustomMinimumSize = new Vector2(0f, 52f);
     AddChild(close);
     close.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
@@ -177,7 +177,7 @@ internal sealed partial class RulebookWindow : Control {
     _results.Visible = text.Trim().Length > 0;
     if (!_results.Visible) return;
     foreach (var entry in _found) _resultRows.AddChild(Result(entry));
-    if (_found.Count == 0) _resultRows.AddChild(Ui.Paragraph("Nothing in this book has a name like that.", "Caption"));
+    if (_found.Count == 0) _resultRows.AddChild(Ui.Paragraph("Nothing by that name in the book.", "Caption"));
     Choose(0);
     _results.ResetSize();
   }

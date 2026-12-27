@@ -11,55 +11,56 @@ public static class WordsOfAdvice {
   public static string For(ClientGameState state, AdvicePacket advice) {
     var (from, to) = (advice.From, advice.To);
     return advice.Advice switch {
-      Advice.Move => Any($"I'd send {The(state, from)} over there.", $"{Capital(Your(state, from))} looks bored. Try that tile.", $"{Capital(The(state, from))}. There. Trust me."),
-      Advice.Attack when !state.IsInside(to) || !state.Troops[to].IsValid() => $"Tell {Your(state, from)} to spit over there. A puddle in the right place is worth a road.",
-      Advice.Attack => Any($"Hit {The(state, to)} with {Your(state, from)}, before it has the same idea.", $"Somebody has to stop {The(state, to)}. Send {Your(state, from)}."),
-      Advice.Train => Any($"{Place(state, to)} could use a new {Unit(advice)}.", $"Train a new {Unit(advice)} in {Place(state, to)}. You'll need it."),
+      Advice.Move => Any($"I'd park {The(state, from)} on that tile.", $"{Capital(Your(state, from))} is growing roots. Move there.", $"Go there. {Capital(Your(state, from))} has sat here all day."),
+      Advice.Attack when !state.IsInside(to) || !state.Troops[to].IsValid() => $"Tell {Your(state, from)} to spit there. Bad manners, yes, yet a good puddle works like a road.",
+      Advice.Attack => Any($"Attack {The(state, to)} with {Your(state, from)} now. Second place hurts more.", $"Let {Your(state, from)} strike {The(state, to)} first. Being polite loses pieces.",
+        $"Deal with {The(state, to)}. Send {Your(state, from)} to say hello."),
+      Advice.Train => Any($"Hire a fresh {Unit(advice)} in {Place(state, to)}.", $"Train a spare {Unit(advice)} in {Place(state, to)}. Trouble walks fast.", $"Get a new {Unit(advice)} in {Place(state, to)}. Peace rarely lasts."),
       Advice.Build => Build((BuildingType)advice.Subject),
-      Advice.Capture when state.GetCityAt(to) is { Owner: > 0 } => $"{state.CityNameAt(to)} isn't going to take itself.",
-      Advice.Capture => $"{Capital(Your(state, from))} is standing on a village. What are you waiting for?",
-      Advice.Research => Any($"If I were you I'd learn {TechWords.NameOf(advice.Tech)}.", $"{TechWords.NameOf(advice.Tech)}. Everybody needs it, sooner or later."),
-      Advice.Reward => $"{Place(state, to)} has grown, and wants to give you something. I'd take the {(advice.Subject == 0 ? "first" : "second")} gift.",
+      Advice.Capture when state.GetCityAt(to) is { Owner: > 0 } => $"Take {state.CityNameAt(to)}. They did not lock the gate.",
+      Advice.Capture => $"Take that village. {Capital(Your(state, from))} is on the square, and nobody is arguing.",
+      Advice.Research => Any($"Learn {TechWords.NameOf(advice.Tech)}. Pays for itself.", $"{TechWords.NameOf(advice.Tech)} looks dull until you need it. Learn it now.", $"Read up on {TechWords.NameOf(advice.Tech)}. Saves trouble."),
+      Advice.Reward => $"{Place(state, to)} grew. Take the {(advice.Subject == 0 ? "first" : "second")} gift before the council changes its mind.",
       Advice.Act => Act(state, from, (TileActionKind)advice.Subject),
       Advice.Diplomacy => Diplomacy(state.GetPlayer(advice.Target)?.Name ?? "them", (DiplomacyAction)advice.Subject),
-      _ => Any("Nothing left that is worth doing. End your turn.", "Enough for today. Pass it on."),
+      _ => Any("Nothing left worth doing. End your turn and lean back.", "That will do. Let the next one try.", "End your turn. Moving more now would only make it worse."),
     };
   }
 
   private static string Build(BuildingType building) {
     var name = BuildingWords.NameOf(building);
     return building switch {
-      BuildingType.Fruit => Any("Pick that fruit before it goes bad.", "Fruit makes a city grow. Pick it."),
-      BuildingType.Hunting => Any("Dinner is walking around right there. Hunt it.", "Hunt that animal: your city is hungry."),
-      BuildingType.Fishing => Any("The fish are biting right there.", "Fish for dinner? Right there."),
-      BuildingType.Algae or BuildingType.Fungi or BuildingType.Mycelium => $"I'd grow some {name.ToLowerInvariant()} there.",
+      BuildingType.Fruit => Any("Pick that fruit. The birds already saw it.", "Pick that fruit. Jam builds empires."),
+      BuildingType.Hunting => Any("Hunt that beast. Supper will not hop into the pot.", "Hunt there. The city is tired of plain bread."),
+      BuildingType.Fishing => Any("Fish there. Even a bad net wins here.", "Catch fish there. Soup night."),
+      BuildingType.Algae or BuildingType.Fungi or BuildingType.Mycelium => $"Grow {name.ToLowerInvariant()} there. Looks damp.",
       BuildingType.AltarOfPeace or BuildingType.EmperorsTomb or BuildingType.EyeOfGod or BuildingType.GateOfPower or BuildingType.GrandBazaar or BuildingType.ParkOfFortune or BuildingType.TowerOfWisdom or BuildingType.CultOfCiru =>
-        $"You've earned the {name}. Build it there, where everybody can see it!",
-      _ => Any($"{Capital(A(name))} would look good right there.", $"Put {A(name)} there, and thank me later."),
+        $"Build the {name} on that tile. Neighbors ought to know who is winning.",
+      _ => Any($"Empty tile. {Capital(A(name))} fixes that nicely.", $"Put {A(name)} there. I win games like this.", $"{Capital(A(name))} fits right there. Tidy choice."),
     };
   }
 
   private static string Act(ClientGameState state, Vector2I at, TileActionKind action) => action switch {
-    TileActionKind.Recover => $"{Capital(Your(state, at))} needs a rest. Let it recover.",
-    TileActionKind.Promote => $"Three kills! Make a veteran out of {Your(state, at)}.",
-    TileActionKind.HealOthers => $"Let {Your(state, at)} take care of the others.",
-    TileActionKind.Swarm => $"{Capital(Your(state, at))} can boost the others. Do it before they leave.",
-    TileActionKind.ExamineRuin => $"There is a {(Construction.IsParcel(state, at) ? "parcel" : "ruin")} under {Your(state, at)}. Aren't you curious?",
-    TileActionKind.HarvestStarfish => "A starfish! Take it, before somebody else does.",
-    TileActionKind.Flood => $"Let some water in below {Your(state, at)}. The others will need a towel.",
-    TileActionKind.Drain => $"{Capital(Your(state, at))} has wet feet. Get that water out of there.",
-    TileActionKind.Disembark => $"{Capital(Your(state, at))} has seen enough of the sea. Let them off.",
-    TileActionKind.Fertilize => "That field is asking for crops. Fertilize it.",
-    TileActionKind.Decompose => "Nobody needs that any more. Leave it to the microbes, and take the coins.",
-    TileActionKind.ClearForest => "Cut that forest down. A coin is a coin.",
-    _ => $"\"{ActionWords.NameOf(action)}\", right there. That's what I'd do.",
+    TileActionKind.Recover => $"{Capital(Your(state, at))} looks chewed up. Let it rest.",
+    TileActionKind.Promote => $"Make {Your(state, at)} a veteran. Three down, still standing.",
+    TileActionKind.HealOthers => $"Ask {Your(state, at)} to heal the others. Free clinic.",
+    TileActionKind.Swarm => $"{Capital(Your(state, at))} can boost the neighbors. Do it before they wander off.",
+    TileActionKind.ExamineRuin => $"A {(Construction.IsParcel(state, at) ? "parcel" : "ruin")} sits right under {Your(state, at)}. Poke it and find out.",
+    TileActionKind.HarvestStarfish => "Grab that starfish now. Everyone at this table saw it.",
+    TileActionKind.Flood => $"Flood the tile under {Your(state, at)}. Nobody enjoys marching with wet socks.",
+    TileActionKind.Drain => $"Drain that tile. {Capital(Your(state, at))} was not made to live in a pond.",
+    TileActionKind.Disembark => $"Step ashore there. {Capital(Your(state, at))} is turning a bit green.",
+    TileActionKind.Fertilize => "Fertilize that field. Crops will not grow on kind words.",
+    TileActionKind.Decompose => "Decompose that thing there. You are done with it, and coins are lighter to carry.",
+    TileActionKind.ClearForest => "Cut those trees for coins. Squirrels pay none.",
+    _ => $"Go with \"{ActionWords.NameOf(action)}\" there. I would, in your seat.",
   };
 
   private static string Diplomacy(string name, DiplomacyAction action) => action switch {
-    DiplomacyAction.EstablishEmbassy => $"Open an embassy with {name}. It pays.",
-    DiplomacyAction.OfferPeace or DiplomacyAction.AcceptPeace => $"Make peace with {name}. You have enough trouble already.",
-    DiplomacyAction.BreakPeace => $"That treaty with {name}? It has had a good life.",
-    _ => $"I wouldn't trust {name}.",
+    DiplomacyAction.EstablishEmbassy => $"Open an embassy with {name}. Talk pays well.",
+    DiplomacyAction.OfferPeace or DiplomacyAction.AcceptPeace => $"Make peace with {name}. One headache at a time, please.",
+    DiplomacyAction.BreakPeace => $"Break peace with {name}. It was a lovely afternoon.",
+    _ => $"Watch {name}. Hide the silver.",
   };
 
   private static string Unit(AdvicePacket advice) => UnitWords.NameOf((TroopType)advice.Subject);

@@ -36,7 +36,7 @@ internal sealed partial class ProfileTab : HBoxContainer {
     var me = _session.Profile;
     var (name, server) = (Ui.Text(me?.Name ?? "", "Title").Grow(), Ui.Text(me?.Server.ToString() ?? "", "Caption").Grow());
     (name.ClipText, server.ClipText) = (true, true);
-    var logout = Ui.Button("Log out", "QuietButton", () => LogoutPressed?.Invoke(), tooltip: "It will ask for the password");
+    var logout = Ui.Button("Log out", "QuietButton", () => LogoutPressed?.Invoke(), tooltip: "You'll need your password again");
     (logout.SizeFlagsHorizontal, logout.Visible) = (SizeFlags.ShrinkBegin, isAway);
     var profile = Ui.Sheet("Your profile", Ui.Column(12, Ui.Row(14, Ui.Picture(Ui.PieceOf(me?.Name ?? ""), 64f, 64f), Ui.Column(-2, name, server).Grow()), _numbers, logout));
     (profile.CustomMinimumSize, profile.SizeFlagsVertical) = (new Vector2(LobbyParts.SIDE_WIDTH, 0f), SizeFlags.ShrinkBegin);
@@ -77,7 +77,7 @@ internal sealed partial class ProfileTab : HBoxContainer {
     (_record.Text, _bestScore.Text) = ($"{history.Wins} / {history.Losses}", $"{history.HighestScore}");
     Ui.Clear(_rows);
     Say("");
-    if (history.Matches.Count == 0) _rows.AddChild(LobbyParts.Nothing("notebook", "The matches you finish are written here."));
+    if (history.Matches.Count == 0) _rows.AddChild(LobbyParts.Nothing("notebook", "Finished matches are kept here."));
     foreach (var match in history.Matches) _rows.AddChild(Row(match));
   }
 

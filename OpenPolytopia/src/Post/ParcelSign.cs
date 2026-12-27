@@ -38,6 +38,6 @@ internal sealed partial class ParcelSign : Button {
   private void Read() {
     var delivery = Postman.Instance!.Delivery;
     Visible = delivery.HasParcel;
-    if (Visible) TooltipText = $"A parcel has arrived: version {delivery.Update.News!.Version}";
+    if (Visible) TooltipText = $"New parcel: version {delivery.Update.News!.Version}";
   }
 }

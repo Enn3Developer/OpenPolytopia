@@ -199,7 +199,7 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
       name.CustomMinimumSize = new Vector2(NAME, 0f);
       return Ui.Row(0, name, others.Count > 0 ? Grid(others.Select(link => ShortCell(link.Id, (BookPage.Room.X - NAME) / Versus.MOST)), Versus.MOST) : Ui.Paragraph(nobody, "Caption"));
     }
-    return Ui.Column(2, Side("Beats", versus.Good, "Nobody."), Side("Fears", versus.Bad, "Nobody, as long as they come one at a time."));
+    return Ui.Column(2, Side("Beats", versus.Good, "Nobody."), Side("Fears", versus.Bad, "No single unit. Bring a crowd."));
   }
 
   private HBoxContainer Gifts(IReadOnlyList<Figure> gifts) => Ui.Row(8, [.. gifts.Select(gift => {
@@ -212,13 +212,13 @@ internal sealed class Printer(Almanac book, (TribeType Tribe, Color Color) reade
 
   private Control Title() {
     var name = Ui.Text("The Rulebook", "Display", align: HorizontalAlignment.Center).Sized(52);
-    var words = Ui.Paragraph("Keep it by the board. It doesn't mind crumbs.", align: HorizontalAlignment.Center).Sized(18);
-    var hint = Ui.Row(8, Ui.Pill(Shortcuts.NameOf(Shortcut.Rulebook), UiTheme.Walnut), Ui.Text("or"), Ui.Pill("?", UiTheme.Walnut), Ui.Text("open it wherever you are")).Centered();
+    var words = Ui.Paragraph("Keep it open by your elbow. No shame in peeking.", align: HorizontalAlignment.Center).Sized(18);
+    var hint = Ui.Row(8, Ui.Pill(Shortcuts.NameOf(Shortcut.Rulebook), UiTheme.Walnut), Ui.Text("or"), Ui.Pill("?", UiTheme.Walnut), Ui.Text("open the rulebook anywhere")).Centered();
     return Ui.Column(10, new Control { CustomMinimumSize = new Vector2(0f, 6f) }, Ui.Picture(PortraitStudio.Wordmark(), 0f, 70f), name, Ui.Picture(_plates.Cover(), 0f, 200f).Tall(), words, hint);
   }
 
   private Control Contents() {
-    var list = Ui.Column(8, Head("What is in it", UiTheme.Brass));
+    var list = Ui.Column(8, Head("Contents", UiTheme.Brass));
     foreach (var chapter in Enum.GetValues<Chapter>()) {
       var words = Ui.Column(-4, Ui.Text(chapter.TitleOf(), "Heading", chapter.PaintOf()), Ui.Paragraph(chapter.PromiseOf(), "Caption")).Grow();
       words.Alignment = BoxContainer.AlignmentMode.Center;

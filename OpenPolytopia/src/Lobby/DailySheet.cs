@@ -67,13 +67,13 @@ internal sealed partial class DailySheet : PanelContainer {
     (Visible, _ends) = (true, Now + today.SecondsLeft + 1);
     var tribe = (TribeType)today.Tribe;
     _title.Fit(today.Name, TITLE_WIDTH);
-    Rules.Text = $"As the {TribeWords.NameOf(tribe)}, on {TableWords.MapOf(today.MapType, today.WorldSize)}, {today.Turns} turns";
+    Rules.Text = $"{TribeWords.NameOf(tribe)}, {TableWords.MapOf(today.MapType, today.WorldSize)}, {today.Turns} turns";
     FitRules();
     Ui.Clear(_level);
     var (level, tone) = TableWords.LevelOf(today.Difficulty);
     _level.AddChild(Ui.Pill(level, tone));
     (_head.Disc, _head.Portrait) = (MySet.Color, PortraitStudio.Head(new Edition(tribe, MySet.Kit), MySet.Color));
-    TooltipText = $"One try each, {today.Turns} turns\n{Phrases.List(today.Rivals.Split(", "))}";
+    TooltipText = $"One try, {today.Turns} turns\nRivals: {Phrases.List(today.Rivals.Split(", "))}";
     var isPlayed = today.MyPlace > 0;
     (_play.Visible, _play.Disabled, _play.Text) = (!isPlayed, false, today.GameId != 0 ? "Go on" : "Play");
     (_board.Visible, _copy.Visible) = (!_session.AtHome, isPlayed);
@@ -92,7 +92,7 @@ internal sealed partial class DailySheet : PanelContainer {
     var next = left.TotalHours >= 1.5 ? $"{left.TotalHours:0} hours" : Phrases.Count(Math.Max(1L, (long)Math.Ceiling(left.TotalMinutes)), "minute");
     var points = $"{Phrases.Points(today.MyScore)} points{StreakOf(today)}";
     _note.Text = today.MyPlace > 0
-      ? (_session.AtHome ? points : $"You're {Phrases.Ordinal(today.MyPlace)} of {today.HowMany} with {points}") + $". Another one in {next}"
+      ? (_session.AtHome ? points : $"You're {Phrases.Ordinal(today.MyPlace)} of {today.HowMany} with {points}") + $". Next one in {next}"
       : $"Against {Phrases.List(today.Rivals.Split(", "))}";
   }
 

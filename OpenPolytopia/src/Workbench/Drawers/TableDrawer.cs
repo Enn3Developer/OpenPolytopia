@@ -51,14 +51,14 @@ internal sealed class TableDrawer : Drawer {
   }
 
   private static string NameOf(Drink drink) => drink switch {
-    Drink.Mug => "A mug of something hot",
-    Drink.Tea => "Tea",
-    Drink.Espresso => "Espresso, with a cookie",
+    Drink.Mug => "Steaming mug",
+    Drink.Tea => "Cup of tea",
+    Drink.Espresso => "Espresso and a cookie",
     Drink.Lemonade => "Lemonade",
-    Drink.Stein => "Something with foam",
-    _ => "Nothing to drink",
+    Drink.Stein => "Something foamy",
+    _ => "Not thirsty",
   };
-  private static string NameOf(Cat cat) => cat == Cat.None ? "No cat" : $"A {cat.ToString().ToLowerInvariant()} cat";
+  private static string NameOf(Cat cat) => cat == Cat.None ? "The cat is out" : $"The {cat.ToString().ToLowerInvariant()} cat";
 
   private void Take(TableLook look) {
     if (Settings.Instance is not { } settings) return;

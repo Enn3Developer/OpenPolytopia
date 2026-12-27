@@ -37,8 +37,8 @@ internal sealed partial class TableList : PanelContainer {
     var tables = _session.Lobbies;
     foreach (var table in tables.OrderByDescending(IsMine).ThenByDescending(IsAnybodyThere).ThenBy(table => table.Id)) _rows.AddChild(Row(table, tables));
     if (tables.Count == 0) {
-      _rows.AddChild(LobbyParts.Nothing("cards", _session.AtHome ? "The bots are ready when you are. Press New match, and they will sit down."
-        : "Nobody has set a table. Press New match: you can play with friends, with bots, or with both."));
+      _rows.AddChild(LobbyParts.Nothing("cards", _session.AtHome ? "The bots are waiting. Press New match to set up a table against them."
+        : "No open tables right now. Press New match to set one up for friends, bots, or both."));
     }
   }
 
@@ -51,7 +51,7 @@ internal sealed partial class TableList : PanelContainer {
     // Whose it is doesn't depend on who decides while they are away.
     var owner = table.Players.FirstOrDefault(player => !player.IsBot);
     var whose = owner == null || owner.PlayerId == _session.PlayerId ? "Your" : $"{owner.Name}'s";
-    var note = Ui.Text($"{whose} table. {TableWords.MapOf(table.MapType, table.WorldSize)}, {TableWords.RulesOf(table)}{(IsAnybodyThere(table) ? "" : ". Nobody is there now")}", "Caption");
+    var note = Ui.Text($"{whose} table. {TableWords.MapOf(table.MapType, table.WorldSize)}, {TableWords.RulesOf(table)}{(IsAnybodyThere(table) ? "" : ". Nobody there right now")}", "Caption");
     LobbyParts.Clip(title, note);
     var isFull = table.PlayersCount >= table.MaxPlayers;
     var button = isMine

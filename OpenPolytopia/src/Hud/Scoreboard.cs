@@ -81,7 +81,7 @@ internal sealed partial class Scoreboard : SidePanel {
     var me = state.MyPlayerId;
     if (state.AreAllies(me, id)) return ("At peace", UiTheme.Success);
     if (state.HasPendingPeaceFrom(me, id) || state.HasPendingPeaceFrom(id, me)) return ("Peace offered", UiTheme.Brass);
-    if (state.IsAttackLocked(me, id)) return ("Cannot attack yet", UiTheme.Danger);
+    if (state.IsAttackLocked(me, id)) return ("Can't attack yet", UiTheme.Danger);
     return null;
   }
 

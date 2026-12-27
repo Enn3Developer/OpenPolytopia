@@ -37,8 +37,8 @@ internal static class Cheers {
   }
 
   public static string NameOf(Cheer cheer) => cheer switch {
-    Cheer.Twirl => "Twirl",
-    Cheer.Wave => "Sway along",
+    Cheer.Twirl => "Spin around",
+    Cheer.Wave => "Wave together",
     Cheer.Bow => "Take a bow",
     Cheer.Somersault => "Somersault",
     Cheer.Drum => "Drumroll",

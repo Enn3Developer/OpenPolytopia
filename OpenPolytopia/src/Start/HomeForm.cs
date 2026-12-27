@@ -19,7 +19,7 @@ internal sealed partial class HomeForm : VBoxContainer {
     _name.TextSubmitted += _ => SitDown();
     var sit = Ui.Button("Sit down", "PrimaryButton", SitDown);
     sit.CustomMinimumSize = new Vector2(0f, 50f);
-    var words = Ui.Paragraph("No account and no internet. The matches stay on this computer, and the bots are always free.", "Caption");
+    var words = Ui.Paragraph("No account, no internet. Matches stay on this computer, and the bots are always free to play.", "Caption");
     foreach (var part in (Control[])[Ui.Row(14, Ui.Token("robot", 52f), words.Grow()), _name, sit]) AddChild(part);
   }
 
@@ -42,7 +42,7 @@ internal sealed partial class HomeForm : VBoxContainer {
       Sat?.Invoke(new Profile(ServerAddress.Here, name));
       return;
     }
-    Complained?.Invoke($"The name must be {AccountRules.MIN_USERNAME_LENGTH} to {AccountRules.MAX_USERNAME_LENGTH} letters, digits and underscores");
+    Complained?.Invoke($"Use {AccountRules.MIN_USERNAME_LENGTH} to {AccountRules.MAX_USERNAME_LENGTH} letters, numbers, or underscores");
     _name.GrabFocus();
   }
 }

@@ -52,9 +52,9 @@ internal sealed partial class TopRow : Control {
     Plaque.MouseFilter = MouseFilterEnum.Ignore;
     Plaque.Centered();
     _overdue = Ui.Panel("Plaque", Ui.Row(10,
-      Ui.Token("hourglass", 32f), Ui.Text("Out of time", "OnWoodStrong"),
+      Ui.Token("hourglass", 32f), Ui.Text("Time's up", "OnWoodStrong"),
       Ui.Button("Skip", "SmallPrimaryButton", () => SkipPressed?.Invoke(), tooltip: "Skip their turn"),
-      Ui.Button("Kick", "SmallDangerButton", () => KickPressed?.Invoke(), tooltip: "Out of the match")));
+      Ui.Button("Kick", "SmallDangerButton", () => KickPressed?.Invoke(), tooltip: "Kick from match")));
     _overdue.Visible = false;
     _overdue.Centered();
     this.Pin(Ui.Column(12, Plaque, _overdue), LayoutPreset.CenterTop);
@@ -144,14 +144,14 @@ internal sealed partial class TopRow : Control {
 
   /// <summary>Where the coins of every turn come from, one line each.</summary>
   private static string Describe(IncomeBreakdown income) {
-    var lines = new List<string> { "Coins every turn" };
+    var lines = new List<string> { "Coins per turn" };
     foreach (var (name, stars) in ((string, int)[])[
       ("Cities", income.Cities), ("Markets", income.Markets), ("Sanctuaries", income.Sanctuaries), ("Ice bank", income.IceBank),
       ("Embassies", income.Diplomacy), ("Difficulty", income.Bonus),
     ]) {
       if (stars != 0) lines.Add($"{name}: +{stars}");
     }
-    if (income.LostToSieges > 0) lines.Add($"Kept by enemies in your cities: {income.LostToSieges}");
+    if (income.LostToSieges > 0) lines.Add($"Enemies in your cities block {income.LostToSieges}✪");
     return string.Join("\n", lines);
   }
 }

@@ -27,7 +27,7 @@ internal sealed partial class RecordShelf : Dialog {
   public override void _Ready() {
     var shelf = Ui.Grid(IN_A_ROW, 7, 7, [.. Records.ALL.Select(Sleeve)]);
     (_title, _note) = (Ui.Text("", "Title").Sized(30), Ui.Text("", "Caption"));
-    _isInTheMix = Ui.Check("In the mix", Mix, "Whether it comes up on its own");
+    _isInTheMix = Ui.Check("In rotation", Mix, "Let this track play on its own");
     _next = Ui.Button("Something else", "SmallButton", () => MusicPlayer.Instance?.Skip());
     var done = Done(48f);
     var words = Ui.Column(-4, _title, _note).Grow();
@@ -43,9 +43,9 @@ internal sealed partial class RecordShelf : Dialog {
     Records.THEME => "Before a match",
     Records.EVENING => "After dark",
     Records.WINTER => "In winter",
-    Records.WAR => "For a war",
-    Records.VICTORY => "For who wins",
-    Records.DEFEAT => "For who doesn't",
+    Records.WAR => "At war",
+    Records.VICTORY => "When you win",
+    Records.DEFEAT => "After a loss",
     _ => "Any time",
   };
 

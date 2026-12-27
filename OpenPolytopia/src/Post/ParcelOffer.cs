@@ -25,13 +25,13 @@ internal sealed class ParcelOffer(ParcelWindow window, Action<string, bool> say)
     if (_since is not { } since || Postman.Instance?.Delivery is not { } delivery) return;
     if (delivery is { HasParcel: true, IsForeign: true, Update.Stage: not Stage.Returned }) {
       _since = null;
-      say($"{_server} plays another version of the game. There is a newer one in the parcel", false);
-      window.Open($"{_server} plays another version, and this could be it.");
+      say($"{_server} runs another version. A newer one is waiting in the parcel", false);
+      window.Open($"Different version on {_server}. This update might match.");
     }
     // Somebody has looked after it happened, and there is nothing newer than this.
     else if (delivery.Update is { Stage: Stage.Resting, Trouble: Trouble.None, Looked: { } looked } && looked >= since) {
       _since = null;
-      say($"{_server} plays an older version of the game: you have the last one ({delivery.Version})", true);
+      say($"You are on the latest ({delivery.Version}). {_server} is still on an older version.", true);
     }
   }
 }

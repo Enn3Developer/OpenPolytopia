@@ -126,8 +126,8 @@ internal sealed partial class TileDesk : HBoxContainer {
       if (city.Troops >= Training.CapacityOf(city)) return "No room for more units";
       var guest = state.Troops[pos];
       if (!guest.IsValid()) return null;
-      return guest.Player == state.MyPlayerId ? "Move the unit to train another"
-        : state.AreAllies(guest.Player, state.MyPlayerId) ? "Nobody can be trained with a guest at the gates" : "Get the enemy out to train somebody";
+      return guest.Player == state.MyPlayerId ? "Move your unit off the city first"
+        : state.AreAllies(guest.Player, state.MyPlayerId) ? "An ally's unit is here; wait for them to move" : "Drive the enemy off this city first";
     }
 
     public bool Equals(Hand? other) => other != null &&
@@ -156,7 +156,7 @@ internal sealed partial class TileDesk : HBoxContainer {
         var name = state.GetCityAt(pos) is { Owner: 0 } ? "Capture Village" : "Capture City";
         cards.Add(hand.Captures
           ? new ActionCard(name, Portraits.Tile(state, pos), width, _prizeGround, () => table.CapturePressed?.Invoke(pos), special: true)
-          : new ActionCard(name, Portraits.Tile(state, pos), width, _prizeGround, null, "The unit has just arrived").Says(ActionWords.NEXT_TURN));
+          : new ActionCard(name, Portraits.Tile(state, pos), width, _prizeGround, null, "Just arrived: it has to wait a turn").Says(ActionWords.NEXT_TURN));
       }
       foreach (var option in hand.Actions) cards.Add(Action(option));
       foreach (var option in hand.Builds) cards.Add(Build(option));

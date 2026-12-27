@@ -297,7 +297,7 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
     Shortcuts.Assign(Shortcut.Technologies, Godot.Key.B).ShouldBeNull("Nobody had that one");
     (Shortcuts.Meant(Key(Godot.Key.B)), Shortcuts.Meant(Key(Godot.Key.T)), Shortcuts.NameOf(Shortcut.Technologies)).ShouldBe((Shortcut.Technologies, null, "B"));
     Shortcuts.Assign(Shortcut.Technologies, Godot.Key.G).ShouldBe(Shortcut.Map);
-    (Shortcuts.Of(Shortcut.Technologies), Shortcuts.Of(Shortcut.Map)).ShouldBe((Godot.Key.G, Godot.Key.B), "They have changed places");
+    (Shortcuts.Of(Shortcut.Technologies), Shortcuts.Of(Shortcut.Map)).ShouldBe((Godot.Key.G, Godot.Key.B), "Keys swapped");
     foreach (var key in (Key[])[Godot.Key.W, Godot.Key.Escape, Godot.Key.Left, Godot.Key.Shift]) {
       Shortcuts.CanBe(key).ShouldBeFalse($"{key}");
       Shortcuts.Assign(Shortcut.Picture, key);
@@ -335,8 +335,8 @@ public class WorkbenchTest(Node testScene) : TestClass(testScene) {
       cap.ButtonPressed = true;
       cap._Input(Key(Godot.Key.G));
       (cap.Text, All<KeyButton>(window).Count(key => key.Text == "T"), Shortcuts.Of(Shortcut.Map)).ShouldBe(("G", 1, Godot.Key.T));
-      All<Label>(window).ShouldContain(label => label.Text == "They have changed places: Map is T now");
-      Press(All<Button>(window).Single(button => button.Text == "As they were"));
+      All<Label>(window).ShouldContain(label => label.Text == "Keys swapped: Map is now T");
+      Press(All<Button>(window).Single(button => button.Text == "Reset keys"));
       cap.Text.ShouldBe("T");
     }
     finally { window.Free(); }

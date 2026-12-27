@@ -22,7 +22,7 @@ internal sealed partial class GamesPanel : PanelContainer {
   public event Action<MyGameInfo>? ResignPressed;
 
   public GamesPanel() {
-    _mineTab = Ui.Toggle("Your games", "TabButton", _ => Choose(watching: false));
+    _mineTab = Ui.Toggle("Your matches", "TabButton", _ => Choose(watching: false));
     _othersTab = Ui.Toggle("Spectate", "TabButton", _ => Choose(watching: true));
     _othersTab.Visible = !_session.AtHome;
     _mineView = Ui.Column(8, Ui.Scroll(_mine).Tall(), _status).Tall();
@@ -54,8 +54,8 @@ internal sealed partial class GamesPanel : PanelContainer {
       _calling = 0;
     }
     var waiting = games.Count(IsMyTurn);
-    _mineTab.Text = waiting > 0 ? $"Your games ({waiting})" : "Your games";
-    if (games.Count == 0) _mine.AddChild(LobbyParts.Nothing("meeples", "The matches you are playing stay here."));
+    _mineTab.Text = waiting > 0 ? $"Your matches ({waiting})" : "Your matches";
+    if (games.Count == 0) _mine.AddChild(LobbyParts.Nothing("meeples", "Matches you're in show up here."));
   }
 
   private static void Knock(Control row) {
@@ -79,7 +79,7 @@ internal sealed partial class GamesPanel : PanelContainer {
     var color = Palette.Of(rival.PlayerId, rival.Paint);
     var head = new Medallion(42f, color, PortraitStudio.Head(Edition.Of(rival), color)) { SizeFlagsVertical = SizeFlags.ShrinkCenter };
     var note = isMine && current != me ? $"{current!.Name}'s turn"
-      : me is not { Alive: true } ? $"You are out, turn {game.Turn}"
+      : me is not { Alive: true } ? $"Knocked out, turn {game.Turn}"
       : $"{(isMine ? "Your" : $"{current?.Name}'s")} turn{TimeLeft(game)}";
     var (title, rivals, words) = (Ui.Text(game.Name, "Strong"), Ui.Text($"With {Rivals(game)}", "Caption"), Ui.Text(note, "Caption"));
     if (isMine) words.Paint(UiTheme.OnPaper(UiTheme.Success));
@@ -105,20 +105,20 @@ internal sealed partial class GamesPanel : PanelContainer {
   }
 
   private string TimeLeft(MyGameInfo game) => game.TimerMode != TableWords.TIMER_DAILY || _session.TimeLeft(game) is not { } left ? ""
-    : left <= TimeSpan.Zero ? ", out of time" : left.TotalHours >= 1 ? $", {(int)left.TotalHours} h left" : $", {(int)left.TotalMinutes} min left";
+    : left <= TimeSpan.Zero ? ", time's up" : left.TotalHours >= 1 ? $", {(int)left.TotalHours} h left" : $", {(int)left.TotalMinutes} min left";
 
   public void ShowOthers(IEnumerable<ActiveGameInfo> games) {
     Ui.Clear(_others);
     foreach (var game in games.OrderBy(game => game.GameId)) {
       var watch = Ui.Button("Watch", "SmallButton", () => OpenPressed?.Invoke(game.GameId, true), "eye");
       watch.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-      var note = $"{TableWords.ModeName(game.GameMode)}, turn {game.Turn}, {game.AliveCount}/{game.PlayerCount} alive{(game.SpectatorDelayed ? ", 2 turns late" : "")}";
+      var note = $"{TableWords.ModeName(game.GameMode)}, turn {game.Turn}, {game.AliveCount}/{game.PlayerCount} alive{(game.SpectatorDelayed ? ", 2-turn delay" : "")}";
       var (title, words) = (Ui.Text(game.Name, "Strong"), Ui.Text(note, "Caption"));
       LobbyParts.Clip(title, words);
       var row = Ui.Panel("Inset", Ui.Column(0, title, Ui.Row(10, words.Grow(), watch)));
       row.TooltipText = $"{game.Name}\n{TableWords.MapOf(game.MapType, game.WorldSize)}";
       _others.AddChild(row);
     }
-    if (_others.GetChildCount() == 0) _others.AddChild(LobbyParts.Nothing("compass", "No match to watch right now."));
+    if (_others.GetChildCount() == 0) _others.AddChild(LobbyParts.Nothing("compass", "No matches to watch right now."));
   }
 }

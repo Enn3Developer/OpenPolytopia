@@ -13,7 +13,7 @@ using Updates;
 internal sealed partial class ParcelWindow : Dialog {
   private const float WIDTH = 580f, PICTURE = 132f;
 
-  private static readonly (Habit Habit, string Name)[] _habits = [(Habit.OnTheirOwn, "On their own"), (Habit.AskFirst, "Ask me first"), (Habit.Never, "Never")];
+  private static readonly (Habit Habit, string Name)[] _habits = [(Habit.OnTheirOwn, "Automatic"), (Habit.AskFirst, "Ask me first"), (Habit.Never, "Never")];
 
   private readonly Label _title = Ui.Text("", "OnWood"), _version = Ui.Text("", "Display"), _date = Ui.Text("", "Caption"), _line = Ui.Paragraph(""), _warning = Ui.Paragraph("");
   private readonly TextureRect _picture = Ui.Picture(PortraitStudio.Scene("delivery", Parcel.Pose, -26f), PICTURE, PICTURE);
@@ -38,9 +38,9 @@ internal sealed partial class ParcelWindow : Dialog {
     _habit = Ui.Choice(_habits.Select(habit => (habit.Name, (int)habit.Habit)), habit => {
       if (Postman.Instance is { } postman) postman.Habit = (Habit)habit;
     }, 176f);
-    _habit.TooltipText = "They unpack the next time you open the game";
-    _look = Ui.Button("Look now", "QuietButton", () => Postman.Instance?.Look(), tooltip: "Check for updates");
-    _count = Ui.Button("Count the pieces", "QuietButton", () => Postman.Instance?.CountPieces(), tooltip: "Verify the files of the game");
+    _habit.TooltipText = "Updates install next time you open the game";
+    _look = Ui.Button("Look now", "QuietButton", () => Postman.Instance?.Look(), tooltip: "Look for updates");
+    _count = Ui.Button("Check game files", "QuietButton", () => Postman.Instance?.CountPieces(), tooltip: "Make sure no file is damaged");
     _line.AddThemeFontSizeOverride("font_size", 17);
     _warning.AddThemeFontSizeOverride("font_size", 17);
     _version.AddThemeFontSizeOverride("font_size", 46);
@@ -48,7 +48,7 @@ internal sealed partial class ParcelWindow : Dialog {
 
     var name = Ui.Column(-6, _version, _date).Grow();
     name.Alignment = BoxContainer.AlignmentMode.Center;
-    _choices = Ui.Column(12, Ui.Rule(), Ui.Row(10, Ui.Text("New versions arrive", "Strong"), _habit, new Control().Grow(), _look, _count));
+    _choices = Ui.Column(12, Ui.Rule(), Ui.Row(10, Ui.Text("When updates arrive", "Strong"), _habit, new Control().Grow(), _look, _count));
     Furnish(_title, 14,
       Ui.Row(18, name, Ui.Overhang(_picture, new Vector2(PICTURE, 78f), new Vector2(0f, -46f))),
       _headlines, _progress, _line, _warning,
@@ -101,9 +101,9 @@ internal sealed partial class ParcelWindow : Dialog {
     if (!Shown || Postman.Instance?.Delivery is not { } delivery || delivery == _shown) return;
     _shown = delivery;
     var (update, news) = (delivery.Update, delivery.HasParcel ? delivery.Update.News : null);
-    _title.Text = news == null ? "Updates" : update.Stage == Stage.Returned ? "Back to the sender" : "A parcel for you";
+    _title.Text = news == null ? "Updates" : update.Stage == Stage.Returned ? "Delivery failed" : "Update at the door";
     _version.Text = news?.Version ?? delivery.Version;
-    _date.Text = news == null ? "The version you have" : string.Create(CultureInfo.InvariantCulture, $"Sent on {news.Date:d MMMM}. You have {delivery.Version}");
+    _date.Text = news == null ? "Your current version" : string.Create(CultureInfo.InvariantCulture, $"Sent {news.Date:d MMMM}, you have {delivery.Version}");
     _picture.GetParent<Control>().Visible = news != null;
     Ui.Clear(_headlines);
     if (update.Stage != Stage.Returned) foreach (var line in news?.Headlines ?? []) _headlines.AddChild(Ui.Row(9, Ui.Token("star", 20f), Ui.Paragraph(line, "Strong").Sized(16)));

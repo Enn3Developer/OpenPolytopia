@@ -61,7 +61,7 @@ internal sealed class PaintDrawer(Func<TribeType> tribe, Func<bool> isLate) : Se
   private const int IN_A_ROW = 5;
 
   public override string Name => "Paint";
-  protected override string Describe(string name) => isLate() ? $"{name}, from your next match on" : name;
+  protected override string Describe(string name) => isLate() ? $"{name} waits for your next match" : name;
 
   protected override Control Fill() {
     var shelf = Shelf(IN_A_ROW, 8);

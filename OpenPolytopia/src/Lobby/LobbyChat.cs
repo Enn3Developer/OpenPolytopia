@@ -56,7 +56,7 @@ internal sealed partial class LobbyChat : PanelContainer {
     if (Visible && isTable) _unreadTalk = 0;
     else if (Visible) _unread = 0;
     (_everybody.Visible, _talk.Visible) = (!isTable, isTable);
-    (_title.Text, _input.PlaceholderText) = isTable ? ("Table chat", "Write to this table") : ("Lobby chat", "Write to everybody in the lobby");
+    (_title.Text, _input.PlaceholderText) = isTable ? ("Table chat", "Chat with this table") : ("Lobby chat", "Message everyone in the lobby");
     UnreadChanged?.Invoke(isTable ? _unreadTalk : _unread);
   }
 

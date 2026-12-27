@@ -45,7 +45,7 @@ internal sealed partial class TileCard : PanelContainer {
   public TileCard() {
     Facts = Ui.IconButton("info", () => _facts.Visible = !_facts.Visible, "Details");
     Rules = Ui.IconButton("book", () => Rulebook.Instance?.Open(_subject), "").TellsKey(Shortcut.Rulebook, "Read about it in the rulebook");
-    _rename = Ui.IconButton("pencil", () => RenamePressed?.Invoke(), "Give it a name");
+    _rename = Ui.IconButton("pencil", () => RenamePressed?.Invoke(), "Rename");
     _home = Ui.Button("", "QuietButton", () => TilePicked?.Invoke(_homeAt, true));
     foreach (var state in (string[])["normal", "hover", "pressed", "hover_pressed"]) _home.AddThemeStyleboxOverride(state, SeatBox(state, 3f));
     var words = Ui.Column(0, Ui.Row(8, _title, _tags, Ui.Row(0, _rename, Facts, Rules)), Ui.Row(6, _note, _home), _stats, _seats);
@@ -129,7 +129,7 @@ internal sealed partial class TileCard : PanelContainer {
       _note.Text = People.NameOf(state.GetPlayer(troop.Player));
       _note.Paint(UiTheme.OnPaper(color));
     }
-    else if (note.Carried is { } passenger) _note.Text = $"{UnitWords.NameOf(passenger)} on board";
+    else if (note.Carried is { } passenger) _note.Text = $"Carrying {UnitWords.NameOf(passenger)}";
     else if (stats.GrowsInto is { } grown) {
       var left = Math.Max(1, (int)stats.GrowthTurns - (int)note.Growth);
       _note.Text = $"{UnitWords.NameOf(grown)} in {left} turn{(left == 1 ? "" : "s")}";
@@ -167,7 +167,7 @@ internal sealed partial class TileCard : PanelContainer {
       if (i >= kills) star.Modulate = new Color(0.45f, 0.42f, 0.40f, 0.35f);
       row.AddChild(star);
     }
-    (row.MouseFilter, row.TooltipText) = (MouseFilterEnum.Pass, $"{Math.Min(kills, TileActions.KILLS_TO_PROMOTE)}/{TileActions.KILLS_TO_PROMOTE} kills");
+    (row.MouseFilter, row.TooltipText) = (MouseFilterEnum.Pass, $"{Math.Min(kills, TileActions.KILLS_TO_PROMOTE)}/{TileActions.KILLS_TO_PROMOTE} victories");
     return row;
   }
 
@@ -185,7 +185,7 @@ internal sealed partial class TileCard : PanelContainer {
     var frozen = Economy.FrozenTiles(state);
     _stats.AddChild(Ui.Text($"Level {Economy.IceBankLevel(frozen)}", "Number"));
     if (Economy.TilesToNextIceLevel(frozen) is { } left)
-      _stats.AddChild(Ui.Counter("ice", $"{Economy.TILES_PER_ICE_LEVEL - left}/{Economy.TILES_PER_ICE_LEVEL}", $"{frozen} frozen tiles in all"));
+      _stats.AddChild(Ui.Counter("ice", $"{Economy.TILES_PER_ICE_LEVEL - left}/{Economy.TILES_PER_ICE_LEVEL}", $"{frozen} frozen tiles in total"));
     _stats.AddChild(Ui.Counter("coin", $"+{Economy.IceBankStars(state)}", "Every turn"));
     // The numbers say all the rest.
     _note.Text = Construction.IsDecaying(bank) ? TileWords.GONE_SOON : "";
@@ -200,7 +200,7 @@ internal sealed partial class TileCard : PanelContainer {
     (_head.Disc, _head.Portrait) = (color, Portraits.Tile(state, pos));
     _title.Text = state.CityNameAt(pos);
     if (city.Capital) _tags.AddChild(Ui.Token("crown", 30f));
-    if (isBesieged) _tags.AddChild(Ui.Pill("Besieged", UiTheme.Danger, "No coins while they are here"));
+    if (isBesieged) _tags.AddChild(Ui.Pill("Besieged", UiTheme.Danger, "No coins while enemies are here"));
     _stats.AddChild(Ui.Text($"Level {city.Level}", "Number"));
     if (city.Owner == (int)state.MyPlayerId) {
       _stats.AddChild(Growth(city, color));
@@ -222,7 +222,7 @@ internal sealed partial class TileCard : PanelContainer {
       row.AddChild(meeple);
     }
     (row.MouseFilter, row.TooltipText) = (MouseFilterEnum.Pass, city.Population < 0
-      ? $"{-city.Population} missing: {city.Population} coin{(city.Population == -1 ? "" : "s")} every turn"
+      ? $"{-city.Population} people missing: {city.Population} coin{(city.Population == -1 ? "" : "s")} per turn"
       : $"{city.Population}/{needed} to level {city.Level + 1}");
     return row;
   }

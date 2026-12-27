@@ -2282,7 +2282,7 @@ public class PlayableClientTest(Node testScene) : TestClass(testScene) {
         Players = replayPacket.Players,
         CompressedFrames = [0x00, 0x01, 0x02],
       });
-      replayLabels.Single(l => l.Text == "This match was not recorded").Visible.ShouldBeTrue();
+      replayLabels.Single(l => l.Text == "This match wasn't recorded").Visible.ShouldBeTrue();
       replay.Close();
 
       // 4. Lobby: Play / Leaderboard / Profile & History tabs.

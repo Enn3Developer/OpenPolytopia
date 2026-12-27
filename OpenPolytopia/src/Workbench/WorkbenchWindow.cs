@@ -51,7 +51,7 @@ internal sealed partial class WorkbenchWindow : Dialog {
     _tabs = [.. _drawers.Select(drawer => Ui.Toggle(drawer.Name, "TabButton", _ => Open(drawer)).Sized(TAB_FONT).Grow())];
     _tabs[^1].AddChild(_news);
     _name.CustomMinimumSize = new Vector2(0f, NAME_HEIGHT);
-    var die = new RollingDie(() => { }, "Surprise me");
+    var die = new RollingDie(() => { }, "Roll for me");
     die.Landed += Roll;
     Furnish(_title, 16,
       Ui.Row(22,

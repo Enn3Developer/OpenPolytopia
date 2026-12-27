@@ -6,7 +6,7 @@ using Godot;
 /// First screen: the profiles of this computer, or a form for a new one. As soon as the server recognizes the player it leaves for the lobby.
 /// </summary>
 public partial class StartScreen : Control {
-  private const string ELSEWHERE = "You have sat down somewhere else. Press your name to come back here";
+  private const string ELSEWHERE = "You're signed in somewhere else. Press your name to come back here";
 
   [Export] public PackedScene? LobbyScene;
 
@@ -24,7 +24,7 @@ public partial class StartScreen : Control {
   private bool _answered, _switching;
 
   private static string Version => ProjectSettings.GetSetting("application/config/version").AsString();
-  internal static string IncompatibleMessage => $"This server plays another version of the game (this is {Version}): whichever is older has to be updated";
+  internal static string IncompatibleMessage => $"This server runs a different game version. You have {Version}. Whichever is older needs an update";
 
   public override void _Ready() {
     MusicPlayer.Instance?.Play(Mood.Menu);
@@ -138,8 +138,8 @@ public partial class StartScreen : Control {
 
   private void AskToForget(Profile profile) =>
     _question.Ask("Forget profile", profile.Server.IsHere
-      ? $"{profile.Name} goes away from this list. The matches stay on this computer: with the same name you will find them again."
-      : $"{profile} goes away from this list, not from the server: to play with it again you will need the password.", "Forget", () => {
+      ? $"This removes {profile.Name} from the list. The matches stay on this computer: use the same name to find them again."
+      : $"This removes {profile} from the list, not from the server. You'll need the password to play with it again.", "Forget", () => {
       if (_session.Profile?.IsSameAccount(profile) == true) _session.Leave();
       Profiles.Forget(profile);
       ShowProfiles();
@@ -164,10 +164,10 @@ public partial class StartScreen : Control {
       Say(IncompatibleMessage, UiTheme.Danger);
       _parcel.TurnedAway(_session.Server);
     }
-    else if (_session.AtHome) Say("Something is wrong with the matches of this computer. Trying again...", UiTheme.Danger);
+    else if (_session.AtHome) Say("Trouble with the matches on this computer. Trying again...", UiTheme.Danger);
     // Servers hang up on whoever stays at the door for too long: it is not something to worry about.
     else if (_answered) Say($"Connecting to {_session.Server}...", UiTheme.Brass);
-    else Say($"{_session.Server} doesn't answer. Trying again...", UiTheme.Danger);
+    else Say($"No answer from {_session.Server}. Trying again...", UiTheme.Danger);
     _answered = false;
   }
 
@@ -178,12 +178,12 @@ public partial class StartScreen : Control {
       _switching = true;
       GetTree().ChangeSceneToPacked(LobbyScene);
     }
-    else if (_session.AuthenticationRetryable) Say("Server busy. Please try again shortly.", UiTheme.Brass);
+    else if (_session.AuthenticationRetryable) Say("The server's busy. Try again in a moment.", UiTheme.Brass);
     else if (_form.Refusal is { } refusal) Say(refusal, UiTheme.Danger);
     else {
       // Nobody has asked anything: it is the token that has expired.
       ShowForm(_session.Profile);
-      Say("It has been a while: this profile needs its password again", UiTheme.Brass);
+      Say("It's been a while. Enter the password again", UiTheme.Brass);
     }
   }
 }

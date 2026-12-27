@@ -53,8 +53,8 @@ internal sealed partial class LeaderboardTab : PanelContainer {
   public void Show(LeaderboardPacket board) {
     if (board.Bracket != _bracket) return;
     Ui.Clear(_rows);
-    _status.Text = board.Entries.Count < 2 ? "" : $"The best {board.Entries.Count} players";
-    if (board.Entries.Count == 0) _rows.AddChild(LobbyParts.Nothing("coins", "Nobody has finished a match of this kind against other people yet."));
+    _status.Text = board.Entries.Count < 2 ? "" : $"Top {board.Entries.Count} players";
+    if (board.Entries.Count == 0) _rows.AddChild(LobbyParts.Nothing("coins", "No matches of this kind against other people yet."));
     for (var i = 0; i < board.Entries.Count; i++) {
       var entry = board.Entries[i];
       var tribe = Enum.IsDefined((TribeType)entry.FavoriteTribe) ? (TribeType)entry.FavoriteTribe : TribeType.Imperius;
@@ -68,9 +68,9 @@ internal sealed partial class LeaderboardTab : PanelContainer {
   public void Show(DailyPacket today) {
     if (_bracket != TODAY) return;
     Ui.Clear(_rows);
-    _status.Text = $"{today.Name}{(today.YesterdayName.Length > 0 ? $". Yesterday the best was {today.YesterdayName}, with {Phrases.Points(today.YesterdayScore)} points" : "")}";
+    _status.Text = $"{today.Name}{(today.YesterdayName.Length > 0 ? $". Yesterday {today.YesterdayName} won with {Phrases.Points(today.YesterdayScore)} points" : "")}";
     if (today.Best.Count == 0) {
-      _rows.AddChild(LobbyParts.Nothing(DayCalendar.Picture(DateOnly.FromDayNumber(today.Day).Day), $"Nobody has finished \"{today.Name}\" yet. Whoever does is first, at least for a while."));
+      _rows.AddChild(LobbyParts.Nothing(DayCalendar.Picture(DateOnly.FromDayNumber(today.Day).Day), $"Nobody has finished \"{today.Name}\" yet. Finish first and 1st place is yours, for now."));
     }
     for (var i = 0; i < today.Best.Count; i++) {
       var entry = today.Best[i];

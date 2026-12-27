@@ -237,7 +237,7 @@ public class MedalShelfTest(Node testScene) : TestClass(testScene) {
     await server.SendAsync(new JoinLobbyResponsePacket { LobbyId = 7 });
     (await Expect<GetHeadToHeadPacket>(server)).AccountIds.ShouldBe([DARIO], "Nobody counts against themselves, or against bots");
     await server.SendAsync(new HeadToHeadPacket { Versus = [new HeadToHead { AccountId = DARIO, Won = 3, Lost = 5 }] });
-    await Until(() => All<PanelContainer>(lobby).Any(seat => seat.TooltipText.EndsWith("\nSo far you've won 3, and Dario 5", StringComparison.Ordinal)), "His seat tells it");
+    await Until(() => All<PanelContainer>(lobby).Any(seat => seat.TooltipText.EndsWith("\nWins: you 3, Dario 5", StringComparison.Ordinal)), "His seat tells it");
     server.Take<GetHeadToHeadPacket>().ShouldBeNull("Once is enough");
   });
 

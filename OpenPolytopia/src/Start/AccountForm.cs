@@ -39,7 +39,7 @@ internal sealed class AccountForm {
     };
     Wire("ConnectButton", () => ConnectToWrittenServer());
     Wire("LoginButton", LogIn);
-    Wire("RegisterButton", () => Submit("Registering...", "That username is already taken", _session.Register));
+    Wire("RegisterButton", () => Submit("Registering...", "Someone already has that name", _session.Register));
   }
 
   /// <param name="profile">Whose password is needed; nobody's if it's a new one.</param>
@@ -80,7 +80,7 @@ internal sealed class AccountForm {
 
   private bool ConnectToWrittenServer() {
     if (!ServerAddress.TryParse(_server.Text, out var server)) {
-      Said?.Invoke("That is not an address. Try something like play.example.com", UiTheme.Danger);
+      Said?.Invoke("That's not a server address. Try something like play.example.com", UiTheme.Danger);
       _server.GrabFocus();
       return false;
     }
@@ -119,11 +119,11 @@ internal sealed class AccountForm {
   private void Submit(string status, string refusal, Action<string, string> action) {
     var (username, password) = (_username.Text.Trim(), _password.Text);
     if (!AccountRules.IsUsername(username)) {
-      Said?.Invoke($"The username must be {AccountRules.MIN_USERNAME_LENGTH} to {AccountRules.MAX_USERNAME_LENGTH} letters, digits and underscores", UiTheme.Danger);
+      Said?.Invoke($"Use {AccountRules.MIN_USERNAME_LENGTH} to {AccountRules.MAX_USERNAME_LENGTH} letters, numbers, or underscores for your username", UiTheme.Danger);
       return;
     }
     if (!AccountRules.IsPassword(password)) {
-      Said?.Invoke($"The password must be {AccountRules.MIN_PASSWORD_LENGTH} to {AccountRules.MAX_PASSWORD_LENGTH} characters", UiTheme.Danger);
+      Said?.Invoke($"Use {AccountRules.MIN_PASSWORD_LENGTH} to {AccountRules.MAX_PASSWORD_LENGTH} characters for your password", UiTheme.Danger);
       return;
     }
     // Whoever has written a server wants that one, even without pressing the button next to it.

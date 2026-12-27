@@ -31,7 +31,7 @@ public class WordsTest(Node testScene) : TestClass(testScene) {
   public void TestEveryNoHasAReason() {
     foreach (var result in Enum.GetValues<GameActionResult>()) ActionWords.WhyNot(result).ShouldNotContain(result.ToString(), Case.Sensitive, "The name of a constant is no reason");
     foreach (var result in Enum.GetValues<LobbyActionResult>().Where(result => result is not (LobbyActionResult.Ok or LobbyActionResult.NotRegistered or LobbyActionResult.AlreadyJoinedLobby or LobbyActionResult.InvalidParameters or LobbyActionResult.NotInLobby)))
-      TableWords.Refusal(result).ShouldNotStartWith("The server answered");
+      TableWords.Refusal(result).ShouldNotStartWith("Server said");
   }
 
   [Test]

@@ -139,8 +139,8 @@ public partial class TechTreeOverlay : Control {
     Ui.Clear(_aboutGifts);
     _aboutGifts.Visible = false;
     _aboutText.Text = _state?.TechTreeOf(_state.MyPlayerId) is { HasLiteracy: true } tree
-      ? $"{TechWords.NameOf(tree.Definition.Resolve(TechIds.PHILOSOPHY))} takes a third off every price. Every city you own adds to it."
-      : "Every city you own makes technologies cost more.";
+      ? $"{TechWords.NameOf(tree.Definition.Resolve(TechIds.PHILOSOPHY))} cuts the cost of learning by 1/3. Each city you own raises it."
+      : "Each city you own raises the cost of learning.";
     _aboutState.Text = "";
   }
 
@@ -157,15 +157,15 @@ public partial class TechTreeOverlay : Control {
     foreach (var (type, stats, cost) in gifts.Units) _aboutGifts.AddChild(UnitGift(type, stats, cost, _state.EditionOf(_state.MyPlayerId), color));
     foreach (var (type, building) in gifts.Works) _aboutGifts.AddChild(WorkGift(type, building, tribe, color));
     _aboutGifts.Visible = _aboutGifts.GetChildCount() > 0;
-    _aboutText.Text = gifts.Words.Count > 0 ? string.Join(" · ", gifts.Words) : _aboutGifts.Visible ? "" : "Opens the way to what comes next";
+    _aboutText.Text = gifts.Words.Count > 0 ? string.Join(" · ", gifts.Words) : _aboutGifts.Visible ? "" : "Unlocks the next technologies";
 
     var missing = info.Cost - (long)(_state.MyPlayer?.Stars ?? 0);
     _aboutState.Text = info switch {
-      { Researched: true } => "Researched",
-      { CanResearch: false } => $"{info.Cost}✪ after {ParentName(info)}",
+      { Researched: true } => "Learned",
+      { CanResearch: false } => $"{info.Cost}✪, needs {ParentName(info)}",
       _ when missing > 0 => $"{missing}✪ missing",
       _ when !_state.IsMyTurn => "Wait for your turn",
-      _ => $"Research for {info.Cost}✪",
+      _ => $"Learn for {info.Cost}✪",
     };
   }
 

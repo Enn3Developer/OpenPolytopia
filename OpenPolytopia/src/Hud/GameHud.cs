@@ -125,7 +125,7 @@ public partial class GameHud : CanvasLayer, IReader {
 
   private void WireTheTable() {
     Top.SkipPressed += () => OnSkipOverduePressed?.Invoke();
-    Top.KickPressed += () => _question.Ask("Kick player", "Remove the player who ran out of time from this match?", "Kick", () => OnKickOverdueConfirmed?.Invoke());
+    Top.KickPressed += () => _question.Ask("Kick player", "Their clock ran out. Remove them from the match?", "Kick", () => OnKickOverdueConfirmed?.Invoke());
     Top.TechnologiesPressed += () => { if (_state != null) ToggleTechTree(_state); };
     Top.MenuPressed += () => _side.Toggle(Menu);
     Top.ReactionsPressed += ToggleReactions;
@@ -168,7 +168,7 @@ public partial class GameHud : CanvasLayer, IReader {
     Menu.WorkbenchPressed += OpenWorkbench;
     Menu.SettingsPressed += _settings.Open;
     Menu.LobbyPressed += () => OnBackToLobbyPressed?.Invoke();
-    Menu.ResignPressed += () => _question.Ask("Resign", "You will be eliminated from this match right away.", "Resign", () => OnResignConfirmed?.Invoke());
+    Menu.ResignPressed += () => _question.Ask("Resign", "You're out of the match right away.", "Resign", () => OnResignConfirmed?.Invoke());
   }
 
   private void WireTheWindows() {
@@ -225,7 +225,7 @@ public partial class GameHud : CanvasLayer, IReader {
     _knownOffers.RemoveWhere(id => !me.PendingPeaceFrom.Contains(id));
     foreach (var id in me.PendingPeaceFrom) {
       if (!_knownOffers.Add(id)) continue;
-      var message = $"{People.NameOf(state.GetPlayer(id))} offered you Peace! Open Players to respond.";
+      var message = $"{People.NameOf(state.GetPlayer(id))} offers you peace. Answer under Players.";
       ShowToast(message, UiTheme.Success);
       AddActivity(message, UiTheme.Success);
     }
@@ -347,7 +347,7 @@ public partial class GameHud : CanvasLayer, IReader {
   }
 
   private void AskBreakPeace(uint playerId) =>
-    _question.Ask("Break peace", "Your troops leave their territory and you cannot attack them for one turn.", "Break Peace",
+    _question.Ask("Break peace", "Your units leave their land and can't attack them for one turn.", "Break Peace",
       () => OnDiplomacyActionPressed?.Invoke(playerId, DiplomacyAction.BreakPeace));
 
   /// <summary>
@@ -359,8 +359,8 @@ public partial class GameHud : CanvasLayer, IReader {
     var (now, first, tile) = (state.CityNameAt(pos), state.FirstNameAt(pos), state.Grid[pos]);
     var ideas = Enumerable.Range(1, 3).Select(i => CityNames.NameFor(tile.Biome, (uint)tile.City + ((uint)i * 17u), state.GameId + (ulong)i));
     List<string> known = [.. (now == first ? ideas : ideas.Prepend(first)).Where(name => name != now && name.Length <= CityNames.LONGEST).Distinct().Take(3)];
-    _question.AskName("A name for the city", "It will be on the sign, for everybody who gets there.", known, "Paint the sign",
-      name => name.Length > CityNames.LONGEST ? "There isn't that much room on the sign" : null, name => {
+    _question.AskName("Name this city", "Anyone who reaches this city sees its name.", known, "Paint the sign",
+      name => name.Length > CityNames.LONGEST ? "Too long for the sign. Try a shorter name" : null, name => {
         if (name != now) OnCityNamed?.Invoke(pos, name == first ? "" : name);
       }, now, CityNames.LONGEST);
   }

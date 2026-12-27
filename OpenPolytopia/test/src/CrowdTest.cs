@@ -493,15 +493,15 @@ public class CrowdTest(Node testScene) : TestClass(testScene) {
     try {
       _troops.SpawnTroop(_home, ME, 0, TroopType.Rider);
       hud.RefreshState(Seen(), _home, ground: true);
-      Words(hud).ShouldContain("Move the unit to train another");
+      Words(hud).ShouldContain("Move your unit off the city first");
       _troops.DeleteTroop(_home);
       _troops.SpawnTroop(_home, ENEMY, 0, TroopType.Rider);
       hud.RefreshState(Seen(), _home, ground: true);
-      Words(hud).ShouldContain("Get the enemy out to train somebody");
+      Words(hud).ShouldContain("Drive the enemy off this city first");
       _troops.DeleteTroop(_home);
       _troops.SpawnTroop(_home, MATE, 0, TroopType.Rider);
       hud.RefreshState(Seen(), _home, ground: true);
-      Words(hud).ShouldContain("Nobody can be trained with a guest at the gates");
+      Words(hud).ShouldContain("An ally's unit is here; wait for them to move");
       Found(_home, ME, 1, 1, units: 2, capital: true);
       hud.RefreshState(Seen(), _home, ground: true);
       Words(hud).ShouldContain("No room for more units");

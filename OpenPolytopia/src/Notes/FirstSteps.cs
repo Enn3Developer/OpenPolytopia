@@ -112,15 +112,15 @@ internal sealed class FirstSteps(Steps done = Steps.None) {
     if (!Needs(Steps.Take)) return null;
     var ready = UnitsOf(state).Where(state.CanCaptureAt).ToList();
     if (ready.Count == 0) return null;
-    if (selected is { } at && ready.Contains(at)) return new Hint(Steps.Take, "This card makes it yours, with all the land around it.", Spot.Card);
+    if (selected is { } at && ready.Contains(at)) return new Hint(Steps.Take, "Click this card to claim the village and the land around it.", Spot.Card);
     var place = ready[0];
-    return new Hint(Steps.Take, $"Your {NameOf(state, place)} has spent the night here, and nobody complained. Click it.", Spot.Tile, place);
+    return new Hint(Steps.Take, $"Nobody chased your {NameOf(state, place)} off for a whole turn. Click it.", Spot.Tile, place);
   }
 
   /// <summary>The first scratch: that's when one wonders what the band is.</summary>
   private Hint? Wound(ClientGameState state) {
     if (!Needs(Steps.Wound) || UnitsOf(state).Where(pos => state.Troops[pos].Hp < state.MaxHpAt(pos)).Take(1).ToList() is not [var place]) return null;
-    return new Hint(Steps.Wound, $"Your {NameOf(state, place)} is hurt. The ivory band at its feet is the health that is left. Rest the pointer on it for the exact number.", Spot.Tile, place);
+    return new Hint(Steps.Wound, $"Your {NameOf(state, place)} took a hit. The ivory band at its base shows how much health is left. Hover over it for the exact number.", Spot.Tile, place);
   }
 
   private Hint? Move(ClientGameState state, Vector2I? unit) {
@@ -128,20 +128,20 @@ internal sealed class FirstSteps(Steps done = Steps.None) {
     var villages = Cells(state).Where(pos => state.IsTileExplored(pos) && state.Grid[pos].Kind == TileKind.Village && state.GetCityAt(pos) is not { Owner: > 0 } && !state.Troops[pos].IsValid()).ToList();
     if (unit is { } from && state.GetReachableTiles(from) is { Count: > 0 } reach) {
       if (villages.Where(reach.Contains).Take(1).ToList() is [var home])
-        return new Hint(Steps.Move, "A village that nobody rules, and it's close enough: click it to walk in.", Spot.Tile, home);
+        return new Hint(Steps.Move, "That village belongs to nobody yet. Click it to move in.", Spot.Tile, home);
       if (villages.Count > 0)
-        return new Hint(Steps.Move, "The light rings are where it can go. There is a village that nobody rules over there: get closer.", Spot.Tile,
+        return new Hint(Steps.Move, "Light rings show where you can reach. A free village sits farther out. Click closer to it.", Spot.Tile,
           reach.MinBy(pos => (villages.Min(village => MatchExtensions.Distance(pos, village)), pos.Y, pos.X)));
       var way = reach.MaxBy(pos => (Hidden(state, pos, 1), Hidden(state, pos, 2), pos.Y, pos.X));
-      return new Hint(Steps.Move, Hidden(state, way, 1) > 0 ? "The light rings are where it can go. Click this one, and the tiles next to it turn over."
-        : Hidden(state, way, 2) > 0 ? "The light rings are where it can go. Nobody has ever seen what is on this side: click this one to get closer."
-        : "The light rings are where it can go. Click one.", Spot.Tile, way);
+      return new Hint(Steps.Move, Hidden(state, way, 1) > 0 ? "Click the lit tile to lift the fog beside it. Light rings mark every tile you can reach."
+        : Hidden(state, way, 2) > 0 ? "More fog hides the board this way. Light rings show where you can reach. Click the lit tile to move closer."
+        : "Any light ring is in reach. Click one!", Spot.Tile, way);
     }
 
     var walkers = UnitsOf(state).Where(pos => state.GetReachableTiles(pos).Count > 0).ToList();
     if (walkers.Count == 0) return null;
     var first = walkers.MinBy(pos => villages.Count == 0 ? 0 : villages.Min(village => MatchExtensions.Distance(pos, village)));
-    return new Hint(Steps.Move, $"Your {NameOf(state, first)} has been sitting there all morning. Click it to pick it up.", Spot.Tile, first);
+    return new Hint(Steps.Move, $"Your {NameOf(state, first)} is just standing there. Click to select it.", Spot.Tile, first);
   }
 
   private static IEnumerable<Vector2I> Cells(ClientGameState state) =>
@@ -154,40 +154,40 @@ internal sealed class FirstSteps(Steps done = Steps.None) {
     if (!Needs(Steps.Harvest)) return null;
     IEnumerable<BuildOption> Useful(Vector2I pos) => state.GetBuildOptions(pos).Where(option => option is { Available: true, PopulationGain: > 0 });
     if (land is { } here && Useful(here).FirstOrDefault() is { Name: not null } offer)
-      return new Hint(Steps.Harvest, $"For {offer.Cost}✪ {(offer.PopulationGain == 1 ? "somebody moves" : $"{offer.PopulationGain} people move")} into your city. When there are enough of them, it grows.", Spot.Card);
+      return new Hint(Steps.Harvest, $"Spend {offer.Cost}✪ and {(offer.PopulationGain == 1 ? "one person moves" : $"{offer.PopulationGain} people move")} into your city. Enough people make it grow.", Spot.Card);
     var best = CitiesOf(state).SelectMany(city => state.TerritoryOf(city.Id)).Where(pos => !state.Troops[pos].IsValid())
       .SelectMany(pos => Useful(pos).Select(option => (Place: pos, Option: option))).OrderBy(found => found.Option.Cost).Take(1).ToList();
     return best is not [var found] ? null : new Hint(Steps.Harvest, found.Option.Type switch {
-      BuildingType.Fruit => "Fruit, right outside the door. Click it.",
-      BuildingType.Hunting => "Something is moving in that forest, and it looks like dinner. Click it.",
-      BuildingType.Fishing => "The water in front of your city is full of fish. Click it.",
-      BuildingType.Farm => "These crops are waiting for somebody with a plow. Click them.",
-      BuildingType.Mine => "There is ore in that mountain. Click it.",
-      _ => "Something useful would fit here. Click it.",
+      BuildingType.Fruit => "Fresh fruit right by your city. Click it.",
+      BuildingType.Hunting => "Animals are hiding in that forest. Click it to hunt.",
+      BuildingType.Fishing => "Plenty of fish in the water by your city. Click it.",
+      BuildingType.Farm => "Those crops won't farm themselves. Click them.",
+      BuildingType.Mine => "Shiny ore in that mountain. Click it.",
+      _ => "You can build something useful here. Click it.",
     }, Spot.Tile, found.Place);
   }
 
   private Hint? Research(ClientGameState state) =>
     Needs(Steps.Research) && state.GetTechTreeForMe().Exists(tech => tech is { Researched: false, CanResearch: true, CanAfford: true })
-      ? new Hint(Steps.Research, $"You have {state.MyPlayer!.Stars}✪ left, enough to learn something new. Look at what grows around your city, and choose.", Spot.Technologies)
+      ? new Hint(Steps.Research, $"With {state.MyPlayer!.Stars}✪ to spare, you can learn a new technology. Check the resources around your city and pick one.", Spot.Technologies)
       : null;
 
   private Hint? Train(ClientGameState state, Vector2I? land) {
     if (!Needs(Steps.Train)) return null;
     var ready = CitiesOf(state).Select(city => city.Place).Where(place => state.GetTrainOptions(place).Exists(option => option.Available)).ToList();
     if (ready.Count == 0) return null;
-    if (land is { } here && ready.Contains(here)) return new Hint(Steps.Train, "These are the units it can train, each with its price on the coin.", Spot.Card);
+    if (land is { } here && ready.Contains(here)) return new Hint(Steps.Train, "Here are the units this city can train. Each coin shows the price.", Spot.Card);
     return new Hint(Steps.Train, $"{state.CityNameAt(ready[0])} has room for one more unit. Click the city.", Spot.Tile, ready[0]);
   }
 
   private Hint? EndTurn(ClientGameState state) {
     if (!Needs(Steps.EndTurn) || state.UnactedUnitCount > 0) return null;
     return new Hint(Steps.EndTurn, UnitsOf(state).Where(state.CanCaptureLater).Take(1).ToList() is [var guest]
-      ? $"Your {NameOf(state, guest)} needs a night in the village before it can take it. Pass the turn on."
-      : "Nobody has anything left to do. Pass the turn on: it comes back, and with more coins.", Spot.EndTurn);
+      ? $"Your {NameOf(state, guest)} must wait a turn in the village to claim it. Click to end your turn."
+      : "Everyone is done for now. Click to end your turn, and it comes back with more coins.", Spot.EndTurn);
   }
 
   private Hint? Read(Vector2I? selected) => Needs(Steps.Read) && !Needs(Steps.EndTurn) && selected != null
-    ? new Hint(Steps.Read, $"Everything you pick has its page in the rulebook. This opens it, and so do {Shortcuts.NameOf(Shortcut.Rulebook)} and the question mark.", Spot.Rulebook)
+    ? new Hint(Steps.Read, $"Click here to open the rulebook. Everything you can select has a page. {Shortcuts.NameOf(Shortcut.Rulebook)} and the ? button work too.", Spot.Rulebook)
     : null;
 }

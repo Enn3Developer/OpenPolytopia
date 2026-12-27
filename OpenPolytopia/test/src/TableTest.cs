@@ -113,7 +113,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     LobbyRules.IsValidLobby(first.MaxPlayers, first.WorldSize).ShouldBeTrue();
     await Sit(lobby, server, Table(Person(ME)));
     Says(lobby, NAME).ShouldBeTrue();
-    Says(lobby, "Add a bot, or wait for somebody to sit down").ShouldBeTrue();
+    Says(lobby, "Add a bot or wait for someone to take a seat").ShouldBeTrue();
     Buttons(lobby, "Start match").Single().Disabled.ShouldBeTrue();
 
     Buttons(lobby, "+ Add Bot").Count().ShouldBe(3, "One for every free seat");
@@ -128,18 +128,18 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     // Whoever clicks fast is ahead of the server, and every click counts.
     Press(lobby, "+ Add Seat");
     (await Expect<ChangeLobbyPacket>(server)).MaxPlayers.ShouldBe(6u);
-    Press(lobby, "Take this seat away");
+    Press(lobby, "Remove this seat");
     (await Expect<ChangeLobbyPacket>(server)).MaxPlayers.ShouldBe(5u);
     for (var i = 0; i < 3; i++) await server.SendAsync(new HostActionResponsePacket { LobbyId = TABLE });
     await Until(() => lobby.IsSettled, "Everything has been answered");
-    Press(lobby, "Take this seat away");
+    Press(lobby, "Remove this seat");
     (await Expect<ChangeLobbyPacket>(server)).MaxPlayers.ShouldBe(3u, "The table still has four of them");
     Choose(lobby, "Crazy");
     var seat = await Expect<ChangeSeatPacket>(server);
     (seat.PlayerId, seat.BotDifficulty, seat.Tribe, seat.TeamId).ShouldBe((BOT, (byte)4, 3u, (byte)0));
-    Press(lobby, "Take the bot away");
+    Press(lobby, "Remove this bot");
     (await Expect<EmptySeatPacket>(server)).PlayerId.ShouldBe(BOT);
-    Press(lobby, "Give this seat to somebody else");
+    Press(lobby, "Remove this player and free the seat");
     server.Take<EmptySeatPacket>().ShouldBeNull("People deserve a second thought");
     Press(lobby, "Free the seat");
     (await Expect<EmptySeatPacket>(server)).PlayerId.ShouldBe(DARIO);
@@ -152,7 +152,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     // The next table starts from what has been chosen for this one.
     Settings.Instance!.Table.Teams.ShouldBe((byte)2);
 
-    await Change(lobby, server, Table(Person(ME), Person(DARIO, ready: true), Bot()), "Everybody is ready. The free seats stay empty");
+    await Change(lobby, server, Table(Person(ME), Person(DARIO, ready: true), Bot()), "Everyone here is ready; open seats stay empty");
     Press(lobby, "Start match");
     (await Expect<StartLobbyPacket>(server)).LobbyId.ShouldBe(TABLE);
   });
@@ -180,12 +180,12 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     await server.SendAsync(new BotActionResponsePacket { LobbyId = TABLE, Result = LobbyActionResult.NoRoom });
     await Until(() => !Buttons(lobby, "+ Add Bot").First().Disabled, "Nobody can try again");
 
-    await Change(lobby, server, Table(Person(ME), Bot()), "Everybody is ready. The free seats stay empty");
+    await Change(lobby, server, Table(Person(ME), Bot()), "Everyone here is ready; open seats stay empty");
     Press(lobby, "Start match");
     Buttons(lobby, "Start match").Single().Disabled.ShouldBeTrue();
     await Expect<StartLobbyPacket>(server);
     // Somebody else's news don't bring it back.
-    await Change(lobby, server, Table(Person(ME), Person(DARIO, ready: true), Bot()), "Everybody is ready. The free seats stay empty");
+    await Change(lobby, server, Table(Person(ME), Person(DARIO, ready: true), Bot()), "Everyone here is ready; open seats stay empty");
     Buttons(lobby, "Start match").Single().Disabled.ShouldBeTrue();
     await server.SendAsync(new HostActionResponsePacket { LobbyId = TABLE, Result = LobbyActionResult.NotEverybodyReady });
     await Until(() => !Buttons(lobby, "Start match").Single().Disabled, "The match can't be started any more");
@@ -211,7 +211,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     await Until(() => Says(lobby, "Waiting for Dario to start"), "He sees it");
     (button.Text, button.ButtonPressed).ShouldBe(("I'm ready", false), "That was a moment ago");
     await AnswerAsync(false);
-    await Until(() => Says(lobby, "Press the button when you are ready"), "And now this");
+    await Until(() => Says(lobby, "Press the button when you're ready"), "And now this");
     (button.Text, button.ButtonPressed, seen.Count).ShouldBe(("I'm ready", false, 0));
     // From now on the server is right again.
     await server.SendAsync(new LobbyUpdatedPacket { Lobby = Table(Person(DARIO), Person(ME, true), Bot()) });
@@ -247,37 +247,37 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     Press(lobby, "Join");
     (await Expect<JoinLobbyPacket>(server)).LobbyId.ShouldBe(TABLE);
     await Sit(lobby, server, Table(Person(DARIO), Person(ME), Bot()));
-    Says(lobby, "Press the button when you are ready").ShouldBeTrue();
-    foreach (var forHosts in (string[])["+ Add Bot", "+ Add Seat", "Start match", "Take the bot away", "Give this seat to somebody else", "Roll another name"]) Buttons(lobby, forHosts).ShouldBeEmpty(forHosts);
+    Says(lobby, "Press the button when you're ready").ShouldBeTrue();
+    foreach (var forHosts in (string[])["+ Add Bot", "+ Add Seat", "Start match", "Remove this bot", "Remove this player and free the seat", "Roll another name"]) Buttons(lobby, forHosts).ShouldBeEmpty(forHosts);
     All<OptionButton>(lobby).ShouldAllBe(choice => !choice.IsVisibleInTree());
     Says(lobby, "Continents 14×14").ShouldBeTrue();
-    Says(lobby, "Might. The last one standing wins").ShouldBeTrue();
+    Says(lobby, "Might. Last one standing wins").ShouldBeTrue();
 
     Press(lobby, "I'm ready");
     (await Expect<SetReadyPacket>(server)).Ready.ShouldBeTrue();
     await Change(lobby, server, Table(Person(DARIO), Person(ME, ready: true), Bot()), "Waiting for Dario to start");
     Press(lobby, "Change tribe");
-    Says(lobby, "Choose your tribe").ShouldBeTrue();
+    Says(lobby, "Pick your tribe").ShouldBeTrue();
   });
 
   [Test, Timeout(40_000)]
   public async Task TestWhoGoesAwayIsSeenAndReplaced() => await WithLobby(async (lobby, server) => {
     await Sit(lobby, server, Table(Person(DARIO), Person(ME, ready: true)));
-    await Change(lobby, server, Table(Person(DARIO, online: false), Person(ME, ready: true)), "Dario is away: wait, or free the seat");
+    await Change(lobby, server, Table(Person(DARIO, online: false), Person(ME, ready: true)), "Dario is away; wait or remove them");
     Says(lobby, NAME).ShouldBeTrue();
     Press(lobby, "Back to the lobby");
     Says(lobby, "Dario's table. Continents 14×14, Might, live").ShouldBeTrue("Who decides now is another story");
     Press(lobby, "Go back");
-    Press(lobby, "Give this seat to somebody else");
+    Press(lobby, "Remove this player and free the seat");
     (await Expect<EmptySeatPacket>(server)).PlayerId.ShouldBe(DARIO);
     await Change(lobby, server, Table(Person(DARIO), Person(ME, ready: true)), "Waiting for Dario to start");
 
     // Sent away: back to the list, and told why.
-    await Change(lobby, server, Table(Person(DARIO)), "Dario has freed your seat");
+    await Change(lobby, server, Table(Person(DARIO)), "Dario freed your seat");
     Buttons(lobby, "Join").Count().ShouldBe(1);
     await Sit(lobby, server, Table(Person(DARIO), Person(ME)));
     await server.SendAsync(new LobbyDeletedPacket { LobbyId = TABLE });
-    await Until(() => Says(lobby, "That table is not there any more"), "Tables can go away too");
+    await Until(() => Says(lobby, "That table is gone"), "Tables can go away too");
   });
 
   [Test, Timeout(40_000)]
@@ -305,8 +305,8 @@ public class TableTest(Node testScene) : TestClass(testScene) {
       await Change(lobby, server, table, name);
     }
     Press(lobby, "Chat");
-    Says(lobby, $"Dario has rolled the die, and now this is \"{NAME}\"").ShouldBeTrue();
-    All<Label>(lobby).Count(label => label.IsVisibleInTree() && label.Text.StartsWith("Dario has rolled", StringComparison.Ordinal)).ShouldBe(1);
+    Says(lobby, $"Dario rolled a new name: \"{NAME}\"").ShouldBeTrue();
+    All<Label>(lobby).Count(label => label.IsVisibleInTree() && label.Text.StartsWith("Dario rolled", StringComparison.Ordinal)).ShouldBe(1);
     Buttons(lobby, "Roll another name").ShouldBeEmpty();
   });
 
@@ -341,7 +341,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
 
     var together = Table(Person(ME, team: 1), Person(DARIO, ready: true, team: 1));
     together.Teams = 2;
-    await Change(lobby, server, together, "Everybody is in the same team: somebody has to change");
+    await Change(lobby, server, together, "Everyone is on the same team; someone has to switch");
     Buttons(lobby, "Start match").Single().Disabled.ShouldBeTrue();
   });
 
@@ -371,7 +371,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     };
     await server.SendAsync(Today());
     await Until(() => Says(lobby, "Cloak and Stagger"), "It has a name");
-    (Says(lobby, "As the Bardur, on Pangea 16×16, 20 turns"), Says(lobby, "Against Old Stump and Tim Burr"), Buttons(lobby, "Copy result").Any()).ShouldBe((true, true, false));
+    (Says(lobby, "Bardur, Pangea 16×16, 20 turns"), Says(lobby, "Against Old Stump and Tim Burr"), Buttons(lobby, "Copy result").Any()).ShouldBe((true, true, false));
     // Whatever tomorrow brings, there is room for all of it.
     var rules = lobby.Daily.Rules;
     await Until(() => rules.Size.X > 100f, "It has its place");
@@ -392,7 +392,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     (await Expect<JoinGamePacket>(server)).GameId.ShouldBe(12ul);
 
     await server.SendAsync(Today(place: 2));
-    await Until(() => Says(lobby, "You're 2nd of 8 with 4,210 points, 2 days in a row. Another one in 2 hours"), "And this is how it went");
+    await Until(() => Says(lobby, "You're 2nd of 8 with 4,210 points, 2 days in a row. Next one in 2 hours"), "And this is how it went");
     Buttons(lobby, "Play").ShouldAllBe(button => button.ToggleMode, "Once is enough");
     Buttons(lobby, "Copy result").Count().ShouldBe(1);
     DailySheet.Describe(Today(place: 2), isAlone: false).ShouldBe("OpenPolytopia, 24 December: Cloak and Stagger\nAs the Bardur, 4,210 points, 2nd of 8, 2 days in a row");
@@ -434,7 +434,7 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     Says(lobby, "Dario's turn, 5 h left").ShouldBeTrue();
     Says(lobby, "With 2 bots").ShouldBeTrue();
     Says(lobby, "Your turn").ShouldBeTrue();
-    Buttons(lobby, "Your games (1)").Count().ShouldBe(1);
+    Buttons(lobby, "Your matches (1)").Count().ShouldBe(1);
     // The other one with this name is the tab.
     Buttons(lobby, "Play").Single(button => !button.ToggleMode).EmitSignal(BaseButton.SignalName.Pressed);
     (await Expect<JoinGamePacket>(server)).GameId.ShouldBe(3ul, "The one where it is the player's turn comes first");
@@ -502,15 +502,15 @@ public class TableTest(Node testScene) : TestClass(testScene) {
     var bot = Bot();
     bot.Paint = 3;
     await Sit(lobby, server, Table(me, dario, bot));
-    Buttons(lobby, "Take another paint").Count().ShouldBe(2, "Mine, and the one of the bot");
-    Press(lobby, "Take another paint");
-    Says(lobby, "Your paint at this table").ShouldBeTrue();
+    Buttons(lobby, "Pick another paint").Count().ShouldBe(2, "Mine, and the one of the bot");
+    Press(lobby, "Pick another paint");
+    Says(lobby, "Your paint for this table").ShouldBeTrue();
     Button Pot(byte paint, string words) => All<Button>(lobby).Single(pot => pot.IsVisibleInTree() && pot.TooltipText == words);
-    Pot(2, "Dario has it").Disabled.ShouldBeTrue();
+    Pot(2, "Taken by Dario").Disabled.ShouldBeTrue();
     Pot(3, Paints.All[3].Name).Disabled.ShouldBeFalse("A bot looks for something else");
     Pot(9, Paints.All[9].Name).EmitSignal(BaseButton.SignalName.Pressed);
     var asked = await Expect<SetPaintPacket>(server);
     (asked.LobbyId, asked.PlayerId, asked.Paint).ShouldBe((TABLE, ME, (byte)9));
-    Says(lobby, "Your paint at this table").ShouldBeFalse("The pots are back on the shelf");
+    Says(lobby, "Your paint for this table").ShouldBeFalse("The pots are back on the shelf");
   });
 }

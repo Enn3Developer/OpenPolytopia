@@ -242,7 +242,7 @@ public class FirstStepsTest(Node testScene) : TestClass(testScene) {
     notes.Shown!.Step.ShouldBe(Steps.Harvest, "Only one of them isn't wanted");
 
     notes.PutUp(notes.Shown);
-    Find("No more notes").EmitSignal(BaseButton.SignalName.Pressed);
+    Find("No more tips").EmitSignal(BaseButton.SignalName.Pressed);
     settings.Notes.ShouldBeFalse();
     notes.Shown.ShouldBeNull();
     hud.RefreshState(state, Capital);

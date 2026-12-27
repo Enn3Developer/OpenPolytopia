@@ -328,7 +328,7 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
     ReadBank(ME, 640).ShouldBe(("Ice Bank | Level 30 | +60", "Ice Bank: Level 30"), "There is no next level");
     // The books of the others are closed.
     ReadBank(ENEMY, 0).Card.ShouldNotContain("/20");
-    ReadBank(ME, 33, isGoing: true).Card.ShouldBe("Ice Bank | Gone at the end of the turn | Level 1 | 13/20 | +2");
+    ReadBank(ME, 33, isGoing: true).Card.ShouldBe("Ice Bank | Gone when the turn ends | Level 1 | 13/20 | +2");
   }
 
   [Test]
@@ -347,7 +347,7 @@ public class FrostTest(Node testScene) : TestClass(testScene) {
         story.Tell(new LandChangedPacket { GameId = 9, Update = new GameUpdate { Players = [.. _state.Players], Tiles = [new TileUpdate { Index = IndexOf(_bank), Tile = _grid[_bank].Raw }] } });
       }
       foreach (var books in (uint[])[40, 41, 38]) Write(books);
-      news.ShouldBe(["Your ice bank reached level 2: +4 coins every turn"]);
+      news.ShouldBe(["Your Ice Bank reached level 2: +4 coins per turn"]);
       // Somebody takes it away, and gives it back: its books are closed in between, and it's as big as it was.
       Write(0, ENEMY);
       Write(60);

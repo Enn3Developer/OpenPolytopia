@@ -27,12 +27,12 @@ internal sealed class Headlines(ClientGameState state) {
     return $"{Who(winner)} defeated {(name == null ? unit : $"{name}, {unit}")}";
   }
 
-  public string Converted(uint by, uint from, TroopType type) => $"{Who(by)} converted {TheirsOrYour(from)} {UnitWords.NameOf(type)}!";
+  public string Converted(uint by, uint from, TroopType type) => $"{Who(by)} converted {TheirsOrYour(from)} {UnitWords.NameOf(type)}";
 
   public string Promoted(TroopData unit, string? name) =>
-    $"{Whose(unit.Player)} {UnitWords.NameOf(unit.Type)} {(name == null ? "became a veteran!" : $"has earned a name: {name}")}";
+    $"{Whose(unit.Player)} {UnitWords.NameOf(unit.Type)} {(name == null ? "is now a veteran" : $"has earned a name: {name}")}";
 
-  public string Grown(TroopType from, TroopType into) => $"Your {UnitWords.NameOf(from)} grew into a {UnitWords.NameOf(into)}!";
+  public string Grown(TroopType from, TroopType into) => $"Your {UnitWords.NameOf(from)} grew into a {UnitWords.NameOf(into)}";
 
   // Cities -------------------------------------------------------------------------------------------------------------------------------
 
@@ -43,39 +43,27 @@ internal sealed class Headlines(ClientGameState state) {
   public string Captured(uint player, string? city, bool wasVillage, uint eliminated) =>
     $"{Who(player)} {(wasVillage ? "founded" : "captured")} {city ?? "a city"}!{(eliminated == 0 ? "" : $" {Name(eliminated)} eliminated!")}";
 
-  public string Grew(uint player, uint level) => $"{Whose(player)} city reached Level {level}!";
+  public string Grew(uint player, uint level) => $"{Whose(player)} city reached level {level}";
 
-  public static string Traded(string city, bool isConnected) => isConnected ? $"{city} trades with your capital: +1 population in both" : $"{city} has lost its way to your capital";
+  public static string Traded(string city, bool isConnected) => isConnected ? $"{city} is now connected to your capital: +1 person in both" : $"{city} lost its connection to your capital";
 
-  public string BankGrew(uint player, int level) => $"{Whose(player)} ice bank reached level {level}: +{Economy.IceBankStars(state)} coins every turn";
+  public string BankGrew(uint player, int level) => $"{Whose(player)} Ice Bank reached level {level}: +{Economy.IceBankStars(state)} coins per turn";
 
   /// <summary>What a city has given to its owner.</summary>
-  public string Chose(CityRewardChosenPacket packet) {
-    var (gift, detail) = (packet.Level, packet.Choice) switch {
-      (2, 0) => ("Workshop", "+1 coin every turn"),
-      (2, 1) => ("Explorer", "new land"),
-      (3, 0) => ("City Wall", "4× defense"),
-      (3, 1) => ("+5✪", "+5 coins"),
-      (4, 0) => ("Border Growth", "5×5"),
-      (4, 1) => ("+3 Pop", "+3 population"),
-      (>= 5, 0) => ("Super Unit!", UnitWords.NameOf(state.Troops[packet.Position].Type)),
-      (>= 5, 1) => ("Park", "+1 coin every turn, +250 points"),
-      _ => ("Reward", "a gift"),
-    };
-    return $"{Who(packet.PlayerId)} chose Lv.{packet.Level} {gift} ({detail})";
-  }
+  public string Chose(CityRewardChosenPacket packet) =>
+    $"{Who(packet.PlayerId)} chose the level {packet.Level} gift: {GiftWords.Of(packet.Level, packet.Choice, state.Troops.VariantFor(state.TribeOf(packet.PlayerId), TroopType.Giant)).Name}";
 
   // Players ------------------------------------------------------------------------------------------------------------------------------
 
-  public string Researched(uint player, string tech) => $"{Who(player)} researched {TechWords.NameOf(tech)}";
+  public string Researched(uint player, string tech) => $"{Who(player)} learned {TechWords.NameOf(tech)}";
 
   public string Built(uint player, BuildingType building) => $"{Who(player)} built the {BuildingWords.NameOf(building)}!";
 
-  public static string Earned(Wonder wonder) => $"You earned the {BuildingWords.NameOf(wonder)}: build it for free on empty land of yours";
+  public static string Earned(Wonder wonder) => $"You earned the {BuildingWords.NameOf(wonder)}! Build it for free on empty land or shallow water of yours";
 
   /// <param name="finder">Who has seen its light first, you or somebody in your team.</param>
   /// <param name="found">How many you know by now.</param>
-  public string FoundLighthouse(uint finder, int found) => $"{Who(finder)} found a lighthouse! People move to your capital ({found} of {Monuments.LIGHTHOUSES})";
+  public string FoundLighthouse(uint finder, int found) => $"{Who(finder)} found a lighthouse! One person moves to your capital ({found} of {Monuments.LIGHTHOUSES})";
 
   /// <summary>Somebody has opened a ruin or a parcel. Only the ones who have done it know what was in there, and those who can see everybody's cards.</summary>
   public string Opened(uint player, bool isParcel, RuinReward reward, string? tech) {
@@ -87,14 +75,14 @@ internal sealed class Headlines(ClientGameState state) {
   public string Agreed(DiplomacyAction action, uint player, uint other) {
     var (actor, target) = (Name(player), Name(other));
     return action switch {
-      DiplomacyAction.EstablishEmbassy => $"{actor} established an Embassy with {target}",
-      DiplomacyAction.OfferPeace => $"{actor} offered Peace to {target}",
-      DiplomacyAction.AcceptPeace => $"{actor} and {target} signed a Peace Treaty!",
-      DiplomacyAction.DeclinePeace => $"{actor} declined Peace from {target}",
-      DiplomacyAction.BreakPeace => $"{actor} broke Peace with {target}!",
-      _ => $"{actor} updated diplomacy with {target}",
+      DiplomacyAction.EstablishEmbassy => $"{actor} opened an embassy with {target}",
+      DiplomacyAction.OfferPeace => $"{actor} offered peace to {target}",
+      DiplomacyAction.AcceptPeace => $"{actor} and {target} signed a peace treaty",
+      DiplomacyAction.DeclinePeace => $"{actor} turned down peace with {target}",
+      DiplomacyAction.BreakPeace => $"{actor} broke the peace with {target}",
+      _ => $"{actor} changed relations with {target}",
     };
   }
 
-  public string Eliminated(uint player) => $"{Name(player)} has been eliminated!";
+  public string Eliminated(uint player) => $"{Name(player)} is out of the match";
 }

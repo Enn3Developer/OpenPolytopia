@@ -80,12 +80,12 @@ internal sealed partial class HoverTag : PanelContainer {
   /// <summary>A fight that isn't going to happen now, in words.</summary>
   private static string Imagine(ClientGameState state, Vector2I fighter, AttackTargetInfo duel) {
     var given = duel switch {
-      { KillsTarget: true } => "kills it",
+      { KillsTarget: true } => "defeats it",
       { Converts: true, ExpectedDamage: 0 } => "converts it",
       _ => $"-{duel.ExpectedDamage}",
     };
     var taken = duel.KillsAttacker ? ", and dies" : duel.RetaliationDamage > 0 ? $", takes {duel.RetaliationDamage}" : "";
-    return $"If the {UnitWords.NameOf(state.Troops[fighter].Type)} attacked: {given}{taken}";
+    return $"If the {UnitWords.NameOf(state.Troops[fighter].Type)} attacks: {given}{taken}";
   }
 
   /// <summary>Between land and sea a unit becomes something else.</summary>

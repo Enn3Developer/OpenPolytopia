@@ -8,7 +8,7 @@ using Godot;
 /// <summary>What there is to say about what somebody can do, and about what they can't.</summary>
 internal static class ActionWords {
   /// <summary>Why a card can't be played, in as few words as fit on it.</summary>
-  public const string NOT_YOUR_TURN = "Not your turn", NEXT_TURN = "Next turn", CITY_TAKEN = "City tile occupied", NO_WATER = "Needs water next to the city";
+  public const string NOT_YOUR_TURN = "Not your turn", NEXT_TURN = "Next turn", CITY_TAKEN = "City tile has a unit", NO_WATER = "Needs water next to the city";
 
   /// <summary>The same for everything that depends on what the rules say; null if nothing is missing.</summary>
   /// <param name="result">What they say.</param>
@@ -18,8 +18,8 @@ internal static class ActionWords {
     GameActionResult.Ok => null,
     GameActionResult.NotEnoughStars => $"Need {Phrases.Count(cost, "coin")}",
     GameActionResult.TechLocked when tech != null => $"Requires {TechWords.NameOf(tech)}",
-    GameActionResult.BuildingAlreadyInCity => "Already built in city",
-    GameActionResult.CityFull => "City is full",
+    GameActionResult.BuildingAlreadyInCity => "This city already has one",
+    GameActionResult.CityFull => "No room for more units",
     _ => WhyNot(result),
   };
 
@@ -40,27 +40,27 @@ internal static class ActionWords {
     switch (action) {
       case TileActionKind.Disband: return "";
       case TileActionKind.GrowForest: return "";
-      case TileActionKind.BurnForest: return "Leaves a field with crops";
+      case TileActionKind.BurnForest: return "Leaves a crop field behind";
       case TileActionKind.ClearForest: return "";
-      case TileActionKind.DestroyBuilding: return match.Grid[position].Ruin ? "With whatever is inside" : "The people it brought leave with it";
-      case TileActionKind.Decompose: return "Gone at the end of the turn, and its price comes back";
-      case TileActionKind.Fertilize: return "Crops for this field";
+      case TileActionKind.DestroyBuilding: return match.Grid[position].Ruin ? "Plus what's in the ruin" : "The people it brought leave with it";
+      case TileActionKind.Decompose: return "Gone when your turn ends; you get every coin back";
+      case TileActionKind.Fertilize: return "Plants crops here";
       case TileActionKind.Flood: return "";
       case TileActionKind.Drain: return "";
       case TileActionKind.Disembark: return "";
-      case TileActionKind.BreakIce: return "All of it, around the unit";
-      case TileActionKind.Explode: return "Hurts and poisons every enemy next to it";
+      case TileActionKind.BreakIce: return "Breaks the ice all around the unit";
+      case TileActionKind.Explode: return "Hurts and poisons enemies next to it. The unit dies";
       case TileActionKind.Recover:
         return match.GetTroopStatus(position).HasFlag(TroopStatusFlags.Poisoned)
-          ? "No more poison"
+          ? "Cures poison"
           : $"+{Math.Min(TileActions.RecoveryAt(match, position), match.MaxHpAt(position) - match.Troops[position].Hp)} health";
-      case TileActionKind.Promote: return "All the health back, and 5 more";
-      case TileActionKind.HealOthers: return "+4 health for the units next to it";
-      case TileActionKind.Swarm: return "+1 movement for the units next to it";
+      case TileActionKind.Promote: return "Back to full health, plus 5 more";
+      case TileActionKind.HealOthers: return "Units next to it heal 4";
+      case TileActionKind.Swarm: return "Units next to it get +1 movement";
       case TileActionKind.ExamineRuin: return "";
       case TileActionKind.HarvestStarfish: return "";
-      case TileActionKind.EnchantAnimal: return "A Polytaur takes its place";
-      case TileActionKind.FreezeArea: return "Water, land and enemies next to it";
+      case TileActionKind.EnchantAnimal: return "Turns into a Polytaur";
+      case TileActionKind.FreezeArea: return "Water, land, and enemies next to it";
       case TileActionKind.UpgradeScout or TileActionKind.UpgradeRammer or TileActionKind.UpgradeBomber: {
         var ship = match.Troops[TileActions.UpgradeOf(action)];
         return UnitWords.NumbersOf(ship);
@@ -73,8 +73,8 @@ internal static class ActionWords {
   public static string RewardOf(RuinReward reward) => reward switch {
     RuinReward.Stars => $"+{TileActions.RUIN_STARS} coins",
     RuinReward.Tech => "a forgotten technology",
-    RuinReward.Population => "people looking for a home: +3 population",
-    RuinReward.Explorer => "an explorer who knows the way",
+    RuinReward.Population => "people looking for a home: +3 in your capital",
+    RuinReward.Explorer => "an explorer who clears the fog",
     RuinReward.Veteran => "a veteran who joins you",
     RuinReward.LostCity => "a sunken city",
     _ => "nothing",
@@ -83,45 +83,45 @@ internal static class ActionWords {
   /// <summary>Why something doesn't work.</summary>
   public static string WhyNot(GameActionResult result) => result switch {
     GameActionResult.Ok => "Action succeeded.",
-    GameActionResult.GameNotFound => "Game not found.",
-    GameActionResult.NotInGame => "You are not in this game.",
-    GameActionResult.GameOver => "This game is already over.",
-    GameActionResult.NotYourTurn => "It is not your turn.",
-    GameActionResult.PlayerEliminated => "You have been eliminated.",
-    GameActionResult.InvalidPosition => "That tile is outside the map.",
-    GameActionResult.NoTroop => "There is no unit on that tile.",
-    GameActionResult.NotTroopOwner => "That unit belongs to another player.",
-    GameActionResult.TroopAlreadyMoved => "That unit has already moved.",
-    GameActionResult.TroopAlreadyAttacked => "That unit has already attacked.",
-    GameActionResult.TroopAlreadyActed => "That unit has already acted this turn.",
-    GameActionResult.Unreachable => "That unit cannot reach that tile.",
-    GameActionResult.CannotAttack => "That unit cannot attack.",
-    GameActionResult.NoTarget => "There is no target unit there.",
-    GameActionResult.OutOfRange => "Target is out of range.",
+    GameActionResult.GameNotFound => "Match not found.",
+    GameActionResult.NotInGame => "You aren't in this match.",
+    GameActionResult.GameOver => "This match is already over.",
+    GameActionResult.NotYourTurn => "Wait for your turn.",
+    GameActionResult.PlayerEliminated => "Your tribe is already out.",
+    GameActionResult.InvalidPosition => "That tile is off the board.",
+    GameActionResult.NoTroop => "No unit stands on that tile.",
+    GameActionResult.NotTroopOwner => "Another player owns that unit.",
+    GameActionResult.TroopAlreadyMoved => "This unit already moved.",
+    GameActionResult.TroopAlreadyAttacked => "This unit has already attacked.",
+    GameActionResult.TroopAlreadyActed => "This unit has already acted this turn.",
+    GameActionResult.Unreachable => "This unit can't reach that tile.",
+    GameActionResult.CannotAttack => "This unit can't attack.",
+    GameActionResult.NoTarget => "Nobody to attack on that tile.",
+    GameActionResult.OutOfRange => "Too far away to hit.",
     GameActionResult.NotEnemy => "You can only attack enemy units.",
     GameActionResult.NotEnoughStars => "Not enough coins.",
     GameActionResult.TechNotFound => "Technology not found.",
-    GameActionResult.TechAlreadyResearched => "Technology is already researched.",
-    GameActionResult.TechLocked => "Research the required technology first.",
-    GameActionResult.InvalidBuilding => "Invalid building type.",
-    GameActionResult.WrongTile => "That cannot be done on this tile.",
-    GameActionResult.TileNotOwned => "You do not own this tile.",
-    GameActionResult.TileNotInCity => "This tile does not belong to your city.",
-    GameActionResult.TileOccupied => "That tile is already occupied.",
-    GameActionResult.MissingResource => "This tile does not have the required resource.",
-    GameActionResult.BuildingAlreadyInCity => "This city already has that building.",
-    GameActionResult.NotACity => "That tile is not a city.",
-    GameActionResult.CityNotOwned => "You do not own that city.",
-    GameActionResult.CityFull => "This city cannot support more units.",
-    GameActionResult.TroopNotTrainable => "That unit cannot be trained.",
-    GameActionResult.InvalidTroopType => "Invalid unit type.",
+    GameActionResult.TechAlreadyResearched => "You already learned this technology.",
+    GameActionResult.TechLocked => "Learn the technology before it first.",
+    GameActionResult.InvalidBuilding => "Not a valid building.",
+    GameActionResult.WrongTile => "That doesn't work on this tile.",
+    GameActionResult.TileNotOwned => "You don't own that tile.",
+    GameActionResult.TileNotInCity => "That tile isn't part of your city.",
+    GameActionResult.TileOccupied => "Something is already on that tile.",
+    GameActionResult.MissingResource => "This tile doesn't have the right resource.",
+    GameActionResult.BuildingAlreadyInCity => "Your city already has one of those.",
+    GameActionResult.NotACity => "That tile isn't a city.",
+    GameActionResult.CityNotOwned => "You don't own that city.",
+    GameActionResult.CityFull => "No room for more units in this city.",
+    GameActionResult.TroopNotTrainable => "You can't train this unit.",
+    GameActionResult.InvalidTroopType => "Not a valid unit.",
     GameActionResult.NotACaptureTarget => "There is nothing to capture here.",
     GameActionResult.InvalidParameters => "Invalid action parameters.",
-    GameActionResult.DiplomacyBlocked => "You cannot do that to them now.",
+    GameActionResult.DiplomacyBlocked => "You can't do that to them right now.",
     GameActionResult.HiddenEnemy => "Something is hiding there!",
-    GameActionResult.NothingToDo => "There is nothing to gain from it.",
-    GameActionResult.NotEnoughKills => "That unit needs more victories first.",
-    GameActionResult.SpectatorsNotAllowed => "They would rather play without spectators.",
+    GameActionResult.NothingToDo => "That won't do anything for you.",
+    GameActionResult.NotEnoughKills => "Earn more victories with this unit first.",
+    GameActionResult.SpectatorsNotAllowed => "This match is closed to spectators.",
     _ => $"Action failed ({result}).",
   };
 }

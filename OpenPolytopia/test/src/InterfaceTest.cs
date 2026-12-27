@@ -269,7 +269,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
 
     hud.RefreshState(state, _capital, ground: true);
     Texts(hud).ShouldContain("Level 2");
-    Texts(hud).ShouldContain("Move the unit to train another");
+    Texts(hud).ShouldContain("Move your unit off the city first");
     var under = All<Button>(hud).Single(button => button.TooltipText == "Warrior");
     under.EmitSignal(BaseButton.SignalName.Pressed);
     asked.ShouldBe(1);
@@ -483,7 +483,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     var asked = new List<(Vector2I, string)>();
     hud.OnCityNamed += (city, name) => asked.Add((city, name));
     void Look(Vector2I city) => hud.RefreshState(state, city, ground: true);
-    Button? Pencil() => All<Button>(hud).SingleOrDefault(button => button.IsVisibleInTree() && button.TooltipText == "Give it a name");
+    Button? Pencil() => All<Button>(hud).SingleOrDefault(button => button.IsVisibleInTree() && button.TooltipText == "Rename");
     Look(_enemy);
     Pencil().ShouldBeNull("That one belongs to somebody else");
     Look(_capital);
@@ -547,7 +547,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
 
     var texts = Texts(hud);
     texts.ShouldContain("7 / 10");
-    texts.ShouldContain("It needs Meditation");
+    texts.ShouldContain("Needs Meditation");
     texts.IndexOf("Park of Fortune").ShouldBeLessThan(texts.IndexOf("Gate of Power"), "What can be built comes first");
     texts.IndexOf("Gate of Power").ShouldBeLessThan(texts.IndexOf("Altar of Peace"), "Then the closest");
     hud.CloseSidePanel().ShouldBeTrue();
@@ -558,7 +558,7 @@ public class InterfaceTest(Node testScene) : TestClass(testScene) {
     var hud = new GameHud();
     host.AddChild(hud);
     hud.RefreshState(BuildState(), null);
-    All<PanelContainer>(hud).ShouldContain(panel => panel.TooltipText.StartsWith("Coins every turn\nCities: +", StringComparison.Ordinal));
+    All<PanelContainer>(hud).ShouldContain(panel => panel.TooltipText.StartsWith("Coins per turn\nCities: +", StringComparison.Ordinal));
   });
 
   // Pieces --------------------------------------------------------------------------------------------------------------

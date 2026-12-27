@@ -39,9 +39,9 @@ internal sealed partial class TableSheet : PanelContainer {
     _addSeat = Ui.Button("+ Add Seat", "SmallButton", () => SeatAdded?.Invoke());
     _addFriend = Ui.Button("+ Add Friend", "SmallButton", () => FriendPressed?.Invoke());
 
-    var back = Ui.Button("Back to the lobby", "QuietButton", () => BackPressed?.Invoke(), "back", "Your seat stays yours");
+    var back = Ui.Button("Back to the lobby", "QuietButton", () => BackPressed?.Invoke(), "back", "You keep your seat");
     var leave = Ui.Button("Leave the table", "QuietButton", () => { if (_mine.Now is { } table) _session.LeaveLobby(table.Id); }, "close");
-    _alone = Ui.Check("Start without me", SayReady, "Once everybody is ready");
+    _alone = Ui.Check("Start without me", SayReady, "Once everyone is ready");
     _ready = Ui.Toggle("I'm ready", "PrimaryButton", SayReady, "check");
     _start = Ui.TokenButton("Start match", "PrimaryButton", "map", 30, () => {
       _start!.Disabled = true;

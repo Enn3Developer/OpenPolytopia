@@ -25,7 +25,7 @@ internal sealed partial class PlayerSheet : PanelContainer {
     (_crest.Position, _crest.Size) = (new Vector2(-16f, 54f), _crest.CustomMinimumSize);
     _paint = Ui.Button(WorkbenchWindow.INVITATION, "SmallButton", () => WorkbenchPressed?.Invoke()).Grow();
     _paint.AddChild(_news);
-    this.Lay("You play as", Ui.Column(12, Ui.Row(16, portrait, words), Ui.Row(8, Ui.Button("Change tribe", "SmallButton", () => TribePressed?.Invoke()).Grow(), _paint)));
+    this.Lay("Your tribe", Ui.Column(12, Ui.Row(16, portrait, words), Ui.Row(8, Ui.Button("Change tribe", "SmallButton", () => TribePressed?.Invoke()).Grow(), _paint)));
   }
 
   public void Show(TribeType tribe) {

@@ -140,7 +140,7 @@ public partial class LobbyScreen : Control {
     _player.TribePressed += () => ChooseTribe();
     _player.WorkbenchPressed += OpenWorkbench;
     _games.OpenPressed += OpenGame;
-    _games.ResignPressed += game => _question.Ask("Resign", $"You will be out of \"{game.Name}\" right away.", "Resign", () => {
+    _games.ResignPressed += game => _question.Ask("Resign", $"You're out of \"{game.Name}\" right away.", "Resign", () => {
       _resigning = game.GameId;
       _session.ResignGame(game.GameId);
     });
@@ -214,7 +214,7 @@ public partial class LobbyScreen : Control {
     _ears.On<MembershipResultPacket>(answer => {
       if (answer.GameId != _resigning) return;
       _resigning = 0;
-      _games.Say(answer.Result == GameActionResult.Ok ? "You are out of that match" : ActionWords.WhyNot(answer.Result));
+      _games.Say(answer.Result == GameActionResult.Ok ? "You're out of that match" : ActionWords.WhyNot(answer.Result));
     });
   }
 
@@ -290,7 +290,7 @@ public partial class LobbyScreen : Control {
     var table = _mine.Now;
     if (table == null && _mine.Before is { } before && !_isMatchStarting) {
       // It was not the player who left.
-      Say(_session.Lobbies.Any(other => other.Id == id) ? $"{TableWords.HostOf(before)} has freed your seat" : "That table is not there any more", isError: true);
+      Say(_session.Lobbies.Any(other => other.Id == id) ? $"{TableWords.HostOf(before)} freed your seat" : "That table is gone", isError: true);
       _mine.GoTo(0);
     }
     (_lobby.Visible, Side.Visible, _table.Visible, _rules.Visible) = (table == null, table == null, table != null, table != null);
@@ -359,7 +359,7 @@ public partial class LobbyScreen : Control {
     if (_mine.Now is not { } table) return;
     void Free() => _mine.Ask(() => _session.EmptySeat(table.Id, player.PlayerId));
     if (player.IsBot || !player.Online || _session.AtHome) Free();
-    else _question.Ask("Free the seat", $"{player.Name} has to leave this table.", "Free the seat", Free);
+    else _question.Ask("Free the seat", $"This removes {player.Name} from the table.", "Free the seat", Free);
   }
 
   /// <summary>Whoever is in the room can have a seat: at the end of every turn the computer goes to the next one.</summary>
@@ -368,9 +368,9 @@ public partial class LobbyScreen : Control {
     bool IsSitting(string name) => table.Players.Any(player => !player.IsBot && player.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
     var known = (Settings.Instance?.Friends ?? []).Concat(Profiles.All.Where(profile => profile.Server.IsHere).Select(profile => profile.Name))
       .Distinct(StringComparer.OrdinalIgnoreCase).Where(name => name.Length > 0 && !IsSitting(name)).Take(4).ToList();
-    _question.AskName("Who is it?", "Everybody plays at this computer, and passes it on at the end of the turn.", known, "Sit down",
-      name => !AccountRules.IsUsername(name) ? $"{AccountRules.MIN_USERNAME_LENGTH} to {AccountRules.MAX_USERNAME_LENGTH} letters, digits and underscores"
-        : IsSitting(name) ? $"{name} is already sitting here" : null,
+    _question.AskName("Who's playing?", "You share this computer. Pass it over after each turn.", known, "Sit down",
+      name => !AccountRules.IsUsername(name) ? $"Use {AccountRules.MIN_USERNAME_LENGTH} to {AccountRules.MAX_USERNAME_LENGTH} letters, numbers, or underscores"
+        : IsSitting(name) ? $"{name} is already at this table" : null,
       name => {
         Settings.Instance?.Meet(name);
         _mine.Ask(() => _session.SeatFriend(table.Id, name));
@@ -447,7 +447,7 @@ public partial class LobbyScreen : Control {
     RefreshTables();
     _games.RefreshMine();
     _games.ShowOthers([]);
-    Say(_session.Incompatible ? StartScreen.IncompatibleMessage : _session.AtHome ? "The table is changing hands. One moment..." : "The connection is gone. Trying again...", isError: !_session.AtHome);
+    Say(_session.Incompatible ? StartScreen.IncompatibleMessage : _session.AtHome ? "Next player's turn. One moment." : "Lost the connection. Trying again...", isError: !_session.AtHome);
     if (_session.Incompatible) _offer.TurnedAway(_session.Server);
   }
 
@@ -456,7 +456,7 @@ public partial class LobbyScreen : Control {
   private void OpenGame(ulong id, bool isWatching = false) {
     if (_opening == id) return;
     _opening = id;
-    _games.Say("Opening the match...");
+    _games.Say("Setting up the board...");
     if (isWatching) _session.SpectateGame(id);
     // At this computer a match opens for whoever has to play.
     else if (_session.AtHome && _session.MyGames.FirstOrDefault(game => game.GameId == id) is { } match &&
@@ -477,7 +477,7 @@ public partial class LobbyScreen : Control {
 
   private void OnReplay(MatchReplayPacket replay) {
     if (replay.Result == GameActionResult.Ok) _replay.Open(replay);
-    Profile.Say(replay.Result == GameActionResult.Ok ? "" : $"Replay unavailable: {ActionWords.WhyNot(replay.Result)}");
+    Profile.Say(replay.Result == GameActionResult.Ok ? "" : $"Can't open the replay: {ActionWords.WhyNot(replay.Result)}");
   }
 
   private void OnGameStarted(GameStartedPacket match) {
@@ -490,7 +490,7 @@ public partial class LobbyScreen : Control {
     if (match.GameId != _opening && !_isMatchStarting) return;
     _opening = 0;
     if (match.Result != GameActionResult.Ok) {
-      _games.Say($"The match can't be opened: {ActionWords.WhyNot(match.Result)}");
+      _games.Say($"Can't open this match: {ActionWords.WhyNot(match.Result)}");
       return;
     }
     if (_isLeaving) return;

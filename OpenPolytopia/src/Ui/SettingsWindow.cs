@@ -14,17 +14,17 @@ internal sealed partial class SettingsWindow : Dialog {
   ];
   private static readonly (KeyCap Key, string Meaning)[] _keys = [
     (Shortcut.NextUnit, "Next unit that can act"),
-    (Shortcut.EndTurn, "End the turn"),
+    (Shortcut.EndTurn, "End your turn"),
     (Shortcut.Technologies, "Technologies"),
     (Shortcut.Map, "Map"),
     (Shortcut.Capital, "Go to your capital"),
-    (Shortcut.Picture, "Take a picture of the table"),
-    (Shortcut.Token, "Throw a token on the table"),
+    (Shortcut.Picture, "Take a picture of the board"),
+    (Shortcut.Token, "Throw a token on the board"),
     (Shortcut.Advice, "Ask a bot for advice"),
-    ("Alt + click", "Point at a tile for the others"),
+    ("Alt + click", "Point at a tile for others"),
     (Shortcut.Rulebook, "The rulebook"),
-    (Shortcut.Sound, "Sound on and off"),
-    (Shortcut.FullScreen, "Full screen on and off"),
+    (Shortcut.Sound, "Sound on or off"),
+    (Shortcut.FullScreen, "Full screen on or off"),
     ("Esc", "Go back"),
   ];
 
@@ -61,11 +61,11 @@ internal sealed partial class SettingsWindow : Dialog {
     _silence = Check("Sound off", on => Settings.Instance!.Muted = on);
     _fullscreen = Check("Full screen", on => Settings.Instance!.Fullscreen = on);
     _lighter = Check("Lighter graphics", on => Settings.Instance!.Lighter = on);
-    _lighter.TooltipText = "For slower computers";
-    _follow = Check("Follow what the others do", on => Settings.Instance!.Follow = on);
+    _lighter.TooltipText = "Helps slower computers";
+    _follow = Check("Follow other players' moves", on => Settings.Instance!.Follow = on);
     _light = Ui.Choice(_lights.Select(light => (light.Name, (int)light.Light)), light => Settings.Instance!.Light = (TableLight)light, SLIDER_WIDTH);
-    _botsTalk = Check("Let the bots talk", on => Settings.Instance!.BotsTalk = on);
-    _notes = Check("Notes for beginners", on => Settings.Instance!.Notes = on);
+    _botsTalk = Check("Let the bots chat", on => Settings.Instance!.BotsTalk = on);
+    _notes = Check("Beginner tips", on => Settings.Instance!.Notes = on);
     _playing = Ui.Text("", "Caption");
     var records = Ui.Button("Records", "SmallButton", OpenRecords);
     _playing.ClipText = true;
@@ -80,7 +80,7 @@ internal sealed partial class SettingsWindow : Dialog {
     }
     // One of them says what has just happened, the other one undoes all of it.
     _keyNote = Ui.Text("Click a key to change it", "Caption");
-    _usualKeys = Ui.Button("As they were", "SmallButton", () => {
+    _usualKeys = Ui.Button("Reset keys", "SmallButton", () => {
       Shortcuts.Reset();
       WriteKeys("");
     });
@@ -131,8 +131,8 @@ internal sealed partial class SettingsWindow : Dialog {
       return pill;
     }
     var cap = new KeyButton(shortcut);
-    cap.Changed += other => WriteKeys(other is { } moved ? $"They have changed places: {NameOf(moved)} is {Shortcuts.NameOf(moved)} now" : "");
-    cap.Refused += refused => WriteKeys($"{Shortcuts.NameOf(refused)} is for looking around");
+    cap.Changed += other => WriteKeys(other is { } moved ? $"Keys swapped: {NameOf(moved)} is now {Shortcuts.NameOf(moved)}" : "");
+    cap.Refused += refused => WriteKeys($"{Shortcuts.NameOf(refused)} already moves the camera");
     _caps.Add(cap);
     return cap;
   }

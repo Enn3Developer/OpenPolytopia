@@ -66,7 +66,7 @@ internal sealed partial class Seats : HFlowContainer {
       seat.AddChild(crown);
     }
     if (decides && !isMe) {
-      seat.AddChild(Ui.IconButton("close", () => FreePressed?.Invoke(player), player.IsBot ? "Take the bot away" : "Give this seat to somebody else").Corner(SizeFlags.ShrinkEnd, SizeFlags.ShrinkBegin));
+      seat.AddChild(Ui.IconButton("close", () => FreePressed?.Invoke(player), player.IsBot ? "Remove this bot" : "Remove this player and free the seat").Corner(SizeFlags.ShrinkEnd, SizeFlags.ShrinkBegin));
     }
     return seat;
   }
@@ -87,7 +87,7 @@ internal sealed partial class Seats : HFlowContainer {
     }
     var paint = new PaintDot(color, size.Pencil - 2f).Corner(SizeFlags.ShrinkBegin, SizeFlags.ShrinkEnd);
     if (canChange) {
-      paint.TooltipText = "Take another paint";
+      paint.TooltipText = "Pick another paint";
       paint.Pressed += () => {
         SoundManager.Instance?.PlayClick();
         PaintPressed?.Invoke(player);
@@ -120,7 +120,7 @@ internal sealed partial class Seats : HFlowContainer {
   private string WordsFor(LobbyData table, LobbyPlayerData player) =>
     player.IsBot ? TableWords.NameOf(player)
     : player == table.Host && (player.Online || _session.AtHome) ? "Host"
-    : _session.AtHome ? "At this computer"
+    : _session.AtHome ? "On this computer"
     : !player.Online ? "Away" : player.Ready ? "Ready" : "Not ready";
 
   /// <summary>
@@ -168,10 +168,10 @@ internal sealed partial class Seats : HFlowContainer {
     if (decides && _session.AtHome) words = Ui.Column(6, words, Ui.Button("+ Add Friend", "SmallButton", () => FriendPressed?.Invoke()).Centered());
     var seat = Ui.Panel("Inset", Ui.Column(8, Ui.Spacer(), meeple.Centered(), words));
     (seat.CustomMinimumSize, seat.SelfModulate) = (new Vector2(size.Width, size.Head + 72f), new Color(1f, 1f, 1f, 0.5f));
-    if (decides && table.MaxPlayers > LobbyRules.MIN_PLAYERS) seat.AddChild(Ui.IconButton("close", () => SeatRemoved?.Invoke(), "Take this seat away").Corner(SizeFlags.ShrinkEnd, SizeFlags.ShrinkBegin));
+    if (decides && table.MaxPlayers > LobbyRules.MIN_PLAYERS) seat.AddChild(Ui.IconButton("close", () => SeatRemoved?.Invoke(), "Remove this seat").Corner(SizeFlags.ShrinkEnd, SizeFlags.ShrinkBegin));
     return seat;
   }
 
   /// <summary>How the matches with somebody have gone so far, for whoever is about to play another one.</summary>
-  private string Past(LobbyPlayerData player) => _session.Chronicle.Against(player.PlayerId) is { } versus ? $"\nSo far you've won {versus.Won}, and {player.Name} {versus.Lost}" : "";
+  private string Past(LobbyPlayerData player) => _session.Chronicle.Against(player.PlayerId) is { } versus ? $"\nWins: you {versus.Won}, {player.Name} {versus.Lost}" : "";
 }

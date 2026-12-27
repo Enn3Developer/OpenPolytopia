@@ -340,10 +340,10 @@ public class RulebookWindowTest(Node testScene) : TestClass(testScene) {
     Rulebook.Tell("Nobody is reading: nothing happens");
     Shelf.Open();
     await Frames(1);
-    Rulebook.Tell("It's your turn");
-    All<Label>(Shelf.Window!).ShouldContain(label => label.Text == "It's your turn" && label.IsVisibleInTree());
+    Rulebook.Tell("Your turn!");
+    All<Label>(Shelf.Window!).ShouldContain(label => label.Text == "Your turn!" && label.IsVisibleInTree());
     Rulebook.Tell("");
-    All<Label>(Shelf.Window!).ShouldNotContain(label => label.Text == "It's your turn");
+    All<Label>(Shelf.Window!).ShouldNotContain(label => label.Text == "Your turn!");
   }
 
   // Pieces -------------------------------------------------------------------------------------------------------------------------

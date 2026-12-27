@@ -233,6 +233,6 @@ public sealed partial class ScoreStrip : Control {
     var ranked = _lines.Where(line => line.Scores.Length > turn).OrderByDescending(line => line.Scores[turn]).ToList();
     var told = ranked.Select((line, i) => (line, i)).Where(place => ranked.Count <= MANY || place.i < MANY - 2 || place.line.IsMine)
       .Select(place => $"{place.i + 1}. {_names.GetValueOrDefault(place.line.Player, "")}: {place.line.Scores[turn]}");
-    return string.Join("\n", told.Prepend(turn == _turns - 1 ? "At the end" : $"Turn {turn + 1}"));
+    return string.Join("\n", told.Prepend(turn == _turns - 1 ? "End of match" : $"Turn {turn + 1}"));
   }
 }

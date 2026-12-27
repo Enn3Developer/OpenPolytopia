@@ -127,7 +127,7 @@ internal sealed class BoxDrawer(Func<MedalsPacket?> keys) : Drawer {
   private VBoxContainer RiddleOf(TribeType tribe, bool hasKey) {
     var riddle = Paper($"\u201C{EditionCatalog.Of(tribe).Riddle}\u201D", 20);
     var name = Ui.Text(TribeWords.NameOf(tribe), "Title", align: HorizontalAlignment.Center);
-    if (!hasKey) return Ui.Column(10, name, riddle, Paper($"The key turns up in a match as the {TribeWords.NameOf(tribe)}.", 15, "Caption"));
+    if (!hasKey) return Ui.Column(10, name, riddle, Paper($"This key turns up in a match played as {TribeWords.NameOf(tribe)}.", 15, "Caption"));
     var open = Ui.Button("Turn the key", "PrimaryButton", TurnTheKey);
     open.CustomMinimumSize = new Vector2(190f, 48f);
     open.Disabled = _isOpening;

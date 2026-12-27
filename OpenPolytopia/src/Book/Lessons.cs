@@ -20,6 +20,11 @@ internal static class Lessons {
     };
     static Link To(BuildingType type, string note = "") => new(Almanac.IdOf(type), note);
     static Link Learn(string tech, string note = "") => new(Almanac.IdOfTech(tech), note);
+    static Figure Gift(uint level, uint choice) {
+      var (name, meaning) = GiftWords.Of(level, choice, TroopType.Giant);
+      return new Figure($"gift/{level}/{choice}", name, meaning);
+    }
+    static Section Gifts(string title, uint level) => new(title, new Figures([Gift(level, 0), Gift(level, 1)]));
     string Price(BuildingType type) => $"{book.Buildings[type]!.Cost}✪";
     static string Task(Wonder wonder) => BuildingWords.TaskOf(wonder) is var task ? char.ToLowerInvariant(task[0]) + task[1..] : "";
     var (blow, back) = new Duels().Blow(TroopType.Warrior, TroopType.Warrior);
@@ -60,10 +65,7 @@ internal static class Lessons {
       new Section("When people leave", new Words("If a city loses people, it keeps its level but earns 1 coin less a turn for each one missing.")));
 
     yield return Lesson(GIFTS, "The gifts of a city", "Each time a city levels up, pick one of two gifts. If you don't choose by turn's end, you get the first one.", "reward workshop explorer wall resources border population super unit giant park level",
-      new Section("Level 2", new Figures([new Figure("gift/2/0", "Workshop", "+1✪ every turn"), new Figure("gift/2/1", "Explorer", "Finds new land")])),
-      new Section("Level 3", new Figures([new Figure("gift/3/0", "City wall", "×4 for units that Fortify"), new Figure("gift/3/1", "Resources", "+5✪ right now")])),
-      new Section("Level 4", new Figures([new Figure("gift/4/0", "Borders", "Borders grow to 5×5"), new Figure("gift/4/1", "Population", "3 more people")])),
-      new Section("Level 5 and up", new Figures([new Figure("gift/5/0", "Super unit", "Your biggest unit"), new Figure("gift/5/1", "Park", $"+1✪ a turn, {Points.PARK} points")])));
+      Gifts("Level 2", 2), Gifts("Level 3", 3), Gifts("Level 4", 4), Gifts("Level 5 and up", CityGifts.LAST_LEVEL));
 
     yield return Lesson(LEARNING, "Technologies", "Each technology unlocks new units, buildings, or ways to work the land. There are five branches; learning a card opens the cards beneath it.", "tech tree research learn branch price cost",
       new Section("What they cost", new Words("A card costs 4✪ plus 1, 2, or 3✪ per city, rising deeper in a branch. Fewer cities mean cheaper learning. If your tribe starts partway down a branch, you can still learn earlier cards.")),
@@ -116,7 +118,7 @@ internal static class Lessons {
         new Fact("Live", "for when everybody is at the table. You start with 1 minute, and every turn adds 8 seconds, 12 per city, and 1 per unit. Run out 3 times and you're out."),
         new Fact("24 hours each", "for people who also have a life. When you run out of time, the others can skip your turn or free your seat."),
         new Fact("No clock", "on this computer, where nobody is in a hurry.")),
-      new Section("When you step away", new Words("The match goes on without you. Come back to it in the lobby under Your games.")));
+      new Section("When you step away", new Words("The match goes on without you. Come back to it in the lobby under Your matches.")));
 
     yield return Lesson(HOUSE, "House rules", "The host can lay custom rule cards on the table. Everyone sees them before readying up, so there are no surprises.", "house rules custom cards option variant coins ruins peace crown",
       new Section("The cards", [.. HouseCards.All.Select(card => new Fact(card.Name, char.ToLowerInvariant(card.Meaning[0]) + card.Meaning[1..]))]),

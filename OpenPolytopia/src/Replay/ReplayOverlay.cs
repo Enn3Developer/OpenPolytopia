@@ -19,7 +19,7 @@ public partial class ReplayOverlay : Control {
   /// <summary>How long it may tell frames before the screen has to be drawn again.</summary>
   private const ulong BUDGET_USEC = 12_000;
 
-  private readonly Label _empty = Ui.Text("This match was not recorded", "OnWood", align: HorizontalAlignment.Center);
+  private readonly Label _empty = Ui.Text("This match wasn't recorded", "OnWood", align: HorizontalAlignment.Center);
   private readonly ReplayRace _race = new() { Position = new Vector2(MARGIN, MARGIN) };
   private readonly ReplayTimeline _timeline = new();
   private readonly Label _turn = Ui.Text("", "OnWood");
@@ -170,7 +170,7 @@ public partial class ReplayOverlay : Control {
       ShowNews("Nobody won", UiTheme.Cream);
       return;
     }
-    ShowNews($"{People.NameOf(_table!.State, winner)} wins the match!", _table.State.ColorOf(winner));
+    ShowNews($"{People.NameOf(_table!.State, winner)} wins the match.", _table.State.ColorOf(winner));
     _newsLeft = float.MaxValue;
     _table.Celebrate(winner);
   }

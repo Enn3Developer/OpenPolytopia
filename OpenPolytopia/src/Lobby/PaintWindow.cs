@@ -21,7 +21,7 @@ internal sealed partial class PaintWindow : Dialog {
 
   /// <summary>The pots that others have, or that look like theirs, are not on the shelf any more.</summary>
   public void Open(LobbyData table, LobbyPlayerData player, bool isMe) {
-    _title.Text = isMe ? "Your paint at this table" : $"Paint for {player.Name}";
+    _title.Text = isMe ? "Your paint for this table" : $"Paint for {player.Name}";
     Ui.Clear(_shelf);
     for (var paint = (byte)1; paint <= Paints.COUNT; paint++) _shelf.AddChild(Pot(table, player, paint));
     Appear();
@@ -33,7 +33,7 @@ internal sealed partial class PaintWindow : Dialog {
     var pot = Ui.Button("", player.Paint == paint ? "CardPrimaryButton" : "CardButton", () => {
       Close();
       if (player.Paint != paint) Taken?.Invoke(player, paint);
-    }, tooltip: owner == null ? Paints.All[paint].Name : owner.Paint == paint ? $"{owner.Name} has it" : $"Too much like the one of {owner.Name}");
+    }, tooltip: owner == null ? Paints.All[paint].Name : owner.Paint == paint ? $"Taken by {owner.Name}" : $"Too close to {owner.Name}'s paint");
     (pot.CustomMinimumSize, pot.Disabled) = (new Vector2(POT + 26f, POT + 14f), owner != null);
     var picture = Ui.Picture(PortraitStudio.Model("table/paint_pot", Palette.OfPaint(paint), 45f, -34f), POT, POT);
     if (owner != null) picture.Modulate = new Color(1f, 1f, 1f, 0.28f);

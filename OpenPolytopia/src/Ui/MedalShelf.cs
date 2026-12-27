@@ -231,7 +231,7 @@ public partial class MedalShelf : TinyStage {
     private void Write() => TooltipText = string.Join("\n", ((string[])[Title, Words, Note]).Where(line => line.Length > 0));
 
     private string Title => IsSecret ? "A secret" : _sheet.Name;
-    private string Words => IsSecret ? "Nobody talks about this one. You'll know it when it happens." : _isKnown ? _sheet.Words : _sheet.Hint;
+    private string Words => IsSecret ? "No hints on this one. You'll know it when it happens." : _isKnown ? _sheet.Words : _sheet.Hint;
     private string Note => !_isKnown ? IsSecret ? "" : _progress
       : DateTimeOffset.FromUnixTimeMilliseconds(_entry!.EarnedAtUnixMs).ToLocalTime().ToString("d MMMM yyyy", CultureInfo.InvariantCulture) + (_entry.Match.Length > 0 ? $", in \"{_entry.Match}\"" : "");
 

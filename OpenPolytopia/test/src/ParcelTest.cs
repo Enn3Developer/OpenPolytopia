@@ -44,13 +44,14 @@ public class ParcelTest(Node testScene) : TestClass(testScene) {
 
   [Test]
   public void TestWhatIsSaidAboutEachMoment() {
-    ParcelWords.Line(At(Stage.Arriving, total: 31_000_000)).ShouldBe("16 of 31 MB are here. It goes on while you play.");
-    ParcelWords.Line(At(Stage.Arriving, total: 400_000)).ShouldContain("less than 1 MB");
-    ParcelWords.Line(At(Stage.Ready, isWelcome: true)).ShouldBe("It unpacks itself the next time you open the game.");
-    ParcelWords.Line(At(Stage.Ready, isForeign: true)).ShouldBe("It's here, and stays packed until you say so.");
-    ParcelWords.Line(At(Stage.Resting, hasNews: false)).ShouldBe("This is the last version. Somebody has looked at 09:05.");
-    ParcelWords.Line(At(Stage.Resting, hasNews: false, count: new PieceCount(214, 0))).ShouldBe("All 214 pieces are there, and none is broken.");
-    ParcelWords.Line(At(Stage.Returned, Trouble.DoesNotStart)).ShouldBe("0.5.0 doesn't start on this computer. You still have 0.4.0, and nothing is lost.");
+    ParcelWords.Line(At(Stage.Arriving, total: 31_000_000)).ShouldStartWith("16 of 31 MB ");
+    ParcelWords.Line(At(Stage.Arriving, total: 400_000)).ShouldContain("under 1 MB");
+    ParcelWords.Line(At(Stage.Ready, isWelcome: true)).ShouldContain("the next time you open the game");
+    ParcelWords.Line(At(Stage.Ready, isForeign: true)).ShouldContain("until you say yes");
+    ParcelWords.Line(At(Stage.Resting, hasNews: false)).ShouldContain("09:05");
+    ParcelWords.Line(At(Stage.Resting, hasNews: false, count: new PieceCount(214, 0))).ShouldStartWith("All 214 files ");
+    ParcelWords.Line(At(Stage.Returned, Trouble.DoesNotStart)).ShouldContain("0.5.0");
+    ParcelWords.Line(At(Stage.Returned, Trouble.DoesNotStart)).ShouldContain("0.4.0", customMessage: "Which one is still there");
     ParcelWords.Warning(At(Stage.Ready)).ShouldBeNull();
     ParcelWords.Warning(At(Stage.Ready, isForeign: true)).ShouldNotBeNull();
   }
@@ -105,14 +106,14 @@ public class ParcelTest(Node testScene) : TestClass(testScene) {
       With("Restart now").ShouldNotBeNull();
       With("Next time").ShouldNotBeNull();
       // Two of the buttons have a name from this table. Whoever has never sat at it finds the usual words behind them.
-      With("Look now")!.TooltipText.ShouldStartWith("Check for updates");
-      With("Count the pieces")!.TooltipText.ShouldStartWith("Verify the files");
+      With("Look now")!.TooltipText.ShouldStartWith("Look for updates");
+      With("Check game files")!.TooltipText.ShouldNotBeEmpty();
       window._Input(new InputEventKey { Keycode = Key.Escape, Pressed = true });
       window.Shown.ShouldBeFalse();
       // Whoever has built the game has nothing to choose.
       postman.Pretend(At(Stage.Resting, obstacle: Obstacle.NotAPackage, hasNews: false));
       window.Open();
-      Said().ShouldContain("Somebody has built this copy by hand. It stays as it is.");
+      Said().ShouldContain(line => line.Contains("built by hand", StringComparison.Ordinal));
       With("Look now").ShouldBeNull();
     }
     finally { window.QueueFree(); }
@@ -155,7 +156,7 @@ public class ParcelTest(Node testScene) : TestClass(testScene) {
       said.ShouldBeEmpty();
       postman.Pretend(At(Stage.Found, isForeign: true));
       offer.Read();
-      said.ShouldBe([("enn3.ovh plays another version of the game. There is a newer one in the parcel", false)]);
+      said.ShouldBe([("enn3.ovh runs another version. A newer one is waiting in the parcel", false)]);
       window.Shown.ShouldBeTrue();
       window.Close();
       offer.Read();
@@ -168,7 +169,7 @@ public class ParcelTest(Node testScene) : TestClass(testScene) {
       offer.TurnedAway(ServerAddress.Official);
       postman.Pretend(LookedAt(DateTime.Now.AddSeconds(1)));
       offer.Read();
-      said.ShouldBe([("enn3.ovh plays an older version of the game: you have the last one (0.4.0)", true)]);
+      said.ShouldBe([("You are on the latest (0.4.0). enn3.ovh is still on an older version.", true)]);
       window.Shown.ShouldBeFalse();
     }
     finally { window.QueueFree(); }

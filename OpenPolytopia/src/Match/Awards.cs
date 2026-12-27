@@ -38,7 +38,7 @@ public static class Awards {
     // There is something good to say about everybody, and whoever stays until the end of a lost match deserves to hear it.
     if (all.Find(award => award.IsKind && here.Contains(award.Player)) is { } mine) picked.Add(mine);
     else if (here.Count == 1 && !here.Contains(winner) && players.FirstOrDefault(player => here.Contains(player.PlayerId)) is { } loser && tale[loser.PlayerId] is { Left: false } own)
-      picked.Add(new Award("medal", "Good sport", loser.Name, own.OutAt > 0 ? $"held on until turn {own.OutAt}" : "there until the end", loser.PlayerId, true, 0.5f));
+      picked.Add(new Award("medal", "Good Company", loser.Name, own.OutAt > 0 ? $"made it to turn {own.OutAt}" : "lasted to the very end", loser.PlayerId, true, 0.5f));
     foreach (var isPicky in (bool[])[true, false]) {
       foreach (var award in all) {
         if (picked.Count == MOST) break;
@@ -69,38 +69,38 @@ public static class Awards {
       foreach (var one in those) awards.Add(new Award(token, title, NameOf(one.PlayerId), why, one.PlayerId, isKind, interest + (0.3f / those.Count)));
     }
 
-    Most("sword", "The fiercest", player => player.Kills, 4, n => $"{n} units taken down", 1f);
-    Most("hammer", "Busiest hammer", player => player.Built, 8, n => $"{n} buildings", 0.75f);
-    Most("boot", "Worn-out boots", player => player.Steps, 40, n => $"{n} tiles on foot", 0.8f);
-    Most("book", "Nose in a book", player => player.Techs, 8, n => $"{n} technologies", 0.6f);
-    Most("lock", "Somebody else's keys", player => player.Taken, 2, n => $"{n} cities taken", 0.95f);
-    Most("signpost", "Early bird", player => player.Villages, 3, n => $"{n} villages", 0.65f);
-    Most("horn", "The more, the merrier", player => player.MostUnits, 10, n => $"{n} units at once", 0.6f);
-    Most("campfire", "Feeds the giants", player => player.Giants, 2, n => $"{n} of them at once", 0.9f);
-    Most("flag", "The most generous", player => player.Lost, 8, n => $"{n} units given away", 0.85f, isKind: false);
-    Most("bell", "Never sleeps", player => player.Trained, 8, n => $"{n} units trained", 0.55f);
+    Most("sword", "Piece Collector", player => player.Kills, 4, n => $"sent {n} units home", 1f);
+    Most("hammer", "Loud Neighbors", player => player.Built, 8, n => $"{n} buildings", 0.75f);
+    Most("boot", "Scenic Route", player => player.Steps, 40, n => $"{n} tiles on foot", 0.8f);
+    Most("book", "Library Regular", player => player.Techs, 8, n => $"{n} technologies", 0.6f);
+    Most("lock", "Changed the Locks", player => player.Taken, 2, n => $"moved into {n} cities", 0.95f);
+    Most("signpost", "Already There", player => player.Villages, 3, n => $"{n} villages", 0.65f);
+    Most("horn", "Long Roll Call", player => player.MostUnits, 10, n => $"{n} units at once", 0.6f);
+    Most("campfire", "Big Guests", player => player.Giants, 2, n => $"fed {n} by the same fire", 0.9f);
+    Most("flag", "Happy to Share", player => player.Lost, 8, n => $"gave away {n} units", 0.85f, isKind: false);
+    Most("bell", "Open All Hours", player => player.Trained, 8, n => $"{n} units trained", 0.55f);
     if (turns >= 10) {
       // How the points came, and not only how many.
-      Most("torch", "Flying start", player => PointsAt(player, turns / 4), 200, n => $"{n} points by turn {(turns / 4) + 1}", 0.6f);
-      Most("bomb", "Grand finale", player => PointsSince(player, turns * 3 / 4), 300, n => $"{n} points at the end", 0.75f);
-      Some("sapling", "Slow and steady", player => player.OutAt == 0 && player.Scores.Zip(player.Scores.Skip(1)).All(turn => turn.Second >= turn.First), "never a step back", 0.8f);
-      Some("heart", "Wouldn't hurt a fly", player => player is { Attacks: 0, Left: false }, "and didn't", 1.2f);
-      Some("anchor", "Never found the sea", player => player is { Sailed: false, OutAt: 0 }, "It's the blue part", 1.05f, isKind: false);
-      Some("shield", "Still standing", player => player is { LostCapital: true, OutAt: 0 } && player.PlayerId != winner, "without a capital", 1.1f);
+      Most("torch", "Skipped the Warm-up", player => PointsAt(player, turns / 4), 200, n => $"{n} points by turn {(turns / 4) + 1}", 0.6f);
+      Most("bomb", "Saved for Last", player => PointsSince(player, turns * 3 / 4), 300, n => $"{n} points at the end", 0.75f);
+      Some("sapling", "One Way Only", player => player.OutAt == 0 && player.Scores.Zip(player.Scores.Skip(1)).All(turn => turn.Second >= turn.First), "never lost ground", 0.8f);
+      Some("heart", "Only Here for Tea", player => player is { Attacks: 0, Left: false }, "harmed no one", 1.2f);
+      Some("anchor", "Dry Boots", player => player is { Sailed: false, OutAt: 0 }, "the blue part is water", 1.05f, isKind: false);
+      Some("shield", "Refused to Leave", player => player is { LostCapital: true, OutAt: 0 } && player.PlayerId != winner, "even with no capital", 1.1f);
     }
-    Most("hourglass", "Almost had it", player => player.PlayerId == winner ? 0 : player.TurnsAhead, 3, n => $"ahead for {n} turns", 1f);
+    Most("hourglass", "Warmed the Throne", player => player.PlayerId == winner ? 0 : player.TurnsAhead, 3, n => $"led for {n} turns", 1f);
     if (tale.Players.Count > 2 && tale.Players.Where(player => player is { OutAt: > 0, Left: false }).MinBy(player => player.OutAt) is { } first)
-      awards.Add(new Award("stool", "First to bed", NameOf(first.PlayerId), $"on turn {first.OutAt}", first.PlayerId, false, 0.6f));
+      awards.Add(new Award("stool", "Snack Duty", NameOf(first.PlayerId), $"out on turn {first.OutAt}", first.PlayerId, false, 0.6f));
     if (players.Where(player => player.Alive).MaxBy(player => player.Stars) is { Stars: >= 25 } saver)
-      awards.Add(new Award("coin", "Saving for a rainy day", NameOf(saver.PlayerId), $"{saver.Stars} coins left", saver.PlayerId, false, 0.8f));
-    if (tale is { IsWhole: true, FirstBlood: > 0 }) awards.Add(new Award("axe", "First blood", NameOf(tale.FirstBlood), $"on turn {tale.FirstBloodTurn}", tale.FirstBlood, true, 0.45f));
+      awards.Add(new Award("coin", "Waiting for a Sale", NameOf(saver.PlayerId), $"{saver.Stars} coins left", saver.PlayerId, false, 0.8f));
+    if (tale is { IsWhole: true, FirstBlood: > 0 }) awards.Add(new Award("axe", "Started It", NameOf(tale.FirstBlood), $"on turn {tale.FirstBloodTurn}", tale.FirstBlood, true, 0.45f));
 
     // What a match is told for.
-    if (LastTurnAtTheBottom(tale, winner) is > 2 and var bottom) awards.Add(new Award("trophy", "From last to first", NameOf(winner), $"last on turn {bottom}", winner, true, 1.6f));
-    if (tale.MostTaken >= 4) awards.Add(new Award("door", "The revolving door", "One city", $"taken {tale.MostTaken} times", 0, true, 1.1f));
+    if (LastTurnAtTheBottom(tale, winner) is > 2 and var bottom) awards.Add(new Award("trophy", "Just Warming Up", NameOf(winner), $"last on turn {bottom}", winner, true, 1.6f));
+    if (tale.MostTaken >= 4) awards.Add(new Award("door", "No Need to Unpack", "One city", $"captured {tale.MostTaken} times", 0, true, 1.1f));
     var best = players.Where(player => player.Alive).Select(player => player.Score).OrderDescending().Take(2).ToList();
     if (best.Count == 2 && best[0] >= 1000 && best[0] - best[1] <= best[0] * CLOSE)
-      awards.Add(new Award("sapling", "By a splinter", best[0] == best[1] ? "Nothing at all" : $"{best[0] - best[1]} points", "between the first two", 0, true, 1.5f));
+      awards.Add(new Award("sapling", "Paper Thin", best[0] == best[1] ? "Exact tie" : $"{best[0] - best[1]} points", "between 1st and 2nd", 0, true, 1.5f));
     return awards;
   }
 
