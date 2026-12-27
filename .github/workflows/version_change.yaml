@@ -1,4 +1,3 @@
-# cspell:words pathlib semver subn
 name: Version Change
 
 permissions:
@@ -17,58 +16,17 @@ jobs:
   create_version_pull_request:
     name: Create Version Pull Request
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        shell: bash
     steps:
-      - name: Validate Version
-        env:
-          NEW_VERSION: ${{ inputs.version }}
-        run: |
-          if [[ ! "${NEW_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "Invalid semver version: '${NEW_VERSION}'. Expected format like 0.2.0 or 0.2.0-rc.1." >&2
-            exit 1
-          fi
-
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Update Project Version Files
         env:
           NEW_VERSION: ${{ inputs.version }}
-        run: |
-          python3 - <<'PY'
-          import os
-          import pathlib
-          import re
-
-          version = os.environ["NEW_VERSION"]
-
-          props_path = pathlib.Path("Directory.Build.props")
-          props_text = props_path.read_text(encoding="utf-8")
-          props_updated, props_count = re.subn(
-              r"(<Version>)[^<]*(</Version>)",
-              lambda m: f"{m.group(1)}{version}{m.group(2)}",
-              props_text,
-          )
-          assert props_count == 1, f"Expected 1 <Version> tag in {props_path}, found {props_count}"
-          props_path.write_text(props_updated, encoding="utf-8")
-          assert f"<Version>{version}</Version>" in props_path.read_text(encoding="utf-8")
-
-          godot_path = pathlib.Path("OpenPolytopia/project.godot")
-          godot_text = godot_path.read_text(encoding="utf-8")
-          godot_updated, godot_count = re.subn(
-              r'(?m)^(config/version=")[^"]*(")$',
-              lambda m: f"{m.group(1)}{version}{m.group(2)}",
-              godot_text,
-          )
-          assert godot_count == 1, f"Expected 1 config/version line in {godot_path}, found {godot_count}"
-          godot_path.write_text(godot_updated, encoding="utf-8")
-          assert f'config/version="{version}"' in godot_path.read_text(encoding="utf-8")
-          PY
+        run: python3 .github/scripts/set-version.py "${NEW_VERSION}"
 
       - name: Create Pull Request
-        uses: peter-evans/create-pull-request@v8
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           branch: version/${{ inputs.version }}

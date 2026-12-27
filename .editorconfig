@@ -455,3 +455,9 @@ dotnet_diagnostic.RCS1161.severity = none
 dotnet_diagnostic.RCS1165.severity = none
 # Allow keyword-based names so that parameter names like `@event` can be used.
 dotnet_diagnostic.CA1716.severity = none
+# A set of flags is called like that, and so is what xunit calls a collection.
+dotnet_code_quality.CA1711.allowed_suffixes = Flags|Collection
+
+# What a test needs is written where the test needs it, and an array more or less doesn't matter there.
+[{OpenPolytopia.UnitTest,OpenPolytopia.PacketGenerator.Tests}/**.cs]
+dotnet_diagnostic.CA1861.severity = none

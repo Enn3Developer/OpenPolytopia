@@ -14,6 +14,7 @@ public sealed class Vigil(DateTime begin) {
   /// </summary>
   public const int LOOKS_PER_QUESTION = 2, SILENT_LOOKS = 7;
 
+  private readonly DateTime _begin = begin;
   private DateTime _heard = begin;
   private int _looks, _silent;
 
@@ -27,7 +28,7 @@ public sealed class Vigil(DateTime begin) {
     _silent = heard == _heard ? _silent + 1 : 0;
     _heard = heard;
     // Everybody answers a greeting.
-    var isPrompt = answers || heard == begin;
+    var isPrompt = answers || heard == _begin;
     return ((isPrompt && _silent >= SILENT_LOOKS) || now - heard > TIMEOUT, _looks++ % LOOKS_PER_QUESTION == 0);
   }
 }

@@ -1,0 +1,60 @@
+# cspell:words codesign
+name: Export
+description: >-
+  Makes the package that the players get for one system, as far as it can start there: exported, looked over, with the note inside that says
+  what it is, and signed for macOS. Without that note a game never replaces itself. The release and its rehearsal both come through here.
+
+inputs:
+  preset:
+    description: What Godot calls the system.
+    required: true
+  output:
+    description: What Godot writes, from the root of the repository.
+    required: true
+  package:
+    description: The folder that is the package.
+    required: true
+  platform:
+    description: What the releases call the system.
+    required: true
+  program:
+    description: The file in the package that starts the game.
+    required: true
+  version:
+    description: The version that it says it is.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Export Game
+      shell: bash
+      env:
+        PRESET: ${{ inputs.preset }}
+        OUTPUT: ${{ inputs.output }}
+      run: |
+        mkdir -p "$(dirname "${OUTPUT}")"
+        # Godot sometimes crashes on its way out, after it has exported everything: a real problem would be there twice.
+        export_once() { godot --headless --path OpenPolytopia --export-release "${PRESET}" "${GITHUB_WORKSPACE}/${OUTPUT}"; }
+        export_once || export_once
+        ls -la "$(dirname "${OUTPUT}")"
+
+    # It has to be there before macOS signs. If the code of the game isn't as fast as it could be, there is no note and no release.
+    # (Whatever is called VERSION or PLATFORM around here, MSBuild takes for its own.)
+    - name: Describe the Package
+      shell: bash
+      env:
+        GAME: ${{ inputs.package }}
+        GAME_VERSION: ${{ inputs.version }}
+        GAME_PLATFORM: ${{ inputs.platform }}
+        GAME_PROGRAM: ${{ inputs.program }}
+      run: >-
+        dotnet run --project tools/UpdateForge -c Release --
+        card "${GAME}" --version "${GAME_VERSION}" --platform "${GAME_PLATFORM}" --program "${GAME_PROGRAM}"
+
+    - name: Sign for macOS
+      if: inputs.platform == 'macos'
+      shell: bash
+      env:
+        GAME: ${{ inputs.package }}
+      run: .github/scripts/sign-mac.sh "${GAME}"

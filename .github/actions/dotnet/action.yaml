@@ -1,0 +1,17 @@
+name: .NET
+description: Installs the .NET that global.json asks for, and brings the packages along that the last run has downloaded.
+
+runs:
+  using: composite
+  steps:
+    - name: Setup .NET SDK
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+      with:
+        global-json-file: global.json
+
+    - name: Cache NuGet Packages
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ~/.nuget/packages
+        key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.*.props', 'global.json') }}
+        restore-keys: nuget-${{ runner.os }}-

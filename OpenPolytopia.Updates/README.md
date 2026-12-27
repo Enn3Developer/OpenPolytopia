@@ -63,7 +63,8 @@ it is. A copy without that note, for example one that somebody has built, never 
 ## Try it
 
 A package of the game can rehearse its own update, from a small server on the same computer: at once, the next time that somebody
-plays, and to a version that doesn't work. The CI does it with the exported game on all three systems.
+plays, and to a version that doesn't work. The CI does it with the exported game on all three systems. `card` writes the note, but only
+for a package whose code .NET may optimize: whoever forgets that would send out a game that takes four times as long to think.
 
 ```sh
 dotnet run --project tools/UpdateForge -- card out --version 1.0.0 --platform linux-x64 --program OpenPolytopia.x86_64

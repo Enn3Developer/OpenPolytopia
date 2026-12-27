@@ -19,7 +19,9 @@ public partial class ChangeLobbyPacket : ITableWish {
   /// <summary>The <see cref="HouseRules"/> of the table.</summary>
   public uint House;
 
-  /// <summary>All of it together.</summary>
+  /// <summary>
+  /// All of it together. Whether spectators see everything late isn't in here, because nobody can change that: the table keeps what it has.
+  /// </summary>
   [NotOnTheWire]
   public TableRules Rules {
     get => new() {

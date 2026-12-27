@@ -20,60 +20,37 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_NOLOGO: true
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build-android:
     name: Build Android (debug)
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        shell: bash
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           submodules: 'recursive'
 
       - name: Fetch Assets
         uses: ./.github/actions/assets
 
-      - name: Setup .NET SDK
-        uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
+      - name: Setup .NET
+        uses: ./.github/actions/dotnet
 
       # Godot signs the package with the tools of this version, and makes a debug key by itself.
       - name: Setup Java
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Cache NuGet Packages
-        uses: actions/cache@v6
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.*.props', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
-
-      - name: Restore Dependencies
-        run: dotnet restore
-
       - name: Setup Godot
-        uses: chickensoft-games/setup-godot@v2
+        uses: ./.github/actions/godot
         with:
-          version: global.json
-          use-dotnet: true
-          include-templates: true
-
-      - name: Generate .NET Bindings
-        run: |
-          cd OpenPolytopia
-          godot --headless --build-solutions --quit || exit 0
-
-      - name: Import Assets
-        run: |
-          cd OpenPolytopia
-          godot --headless --import || exit 0
+          templates: 'true'
 
       # Only the export of Godot puts the engine, the assets and the C# code in the same package. It goes through Gradle,
       # because the packages that come ready with the templates are made for .NET 9. Gradle gets what it misses by itself.
@@ -97,7 +74,7 @@ jobs:
           grep -q "/OpenPolytopia.dll$" out/contents.txt
 
       - name: Upload APK Artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: OpenPolytopia-android-apk
           path: out/OpenPolytopia-debug.apk

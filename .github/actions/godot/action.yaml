@@ -1,0 +1,34 @@
+name: Godot
+description: >-
+  Installs Godot, and does what the editor does for whoever opens the game for the first time: it builds the game and imports the assets.
+  It needs .NET and the assets.
+
+inputs:
+  templates:
+    description: Whether the game is going to be exported.
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Restore Dependencies
+      shell: bash
+      run: dotnet restore
+
+    - name: Setup Godot
+      uses: chickensoft-games/setup-godot@669df51f7f4c210f0b1d58fde5dd0a1b0f031c63 # v2
+      with:
+        version: global.json
+        use-dotnet: true
+        include-templates: ${{ inputs.templates }}
+
+    # Godot likes to crash on its way out, when everything is done. If something is missing, whatever comes next says so.
+    - name: Generate .NET Bindings
+      shell: bash
+      working-directory: OpenPolytopia
+      run: godot --headless --build-solutions --quit || true
+
+    - name: Import Assets
+      shell: bash
+      working-directory: OpenPolytopia
+      run: godot --headless --import || true

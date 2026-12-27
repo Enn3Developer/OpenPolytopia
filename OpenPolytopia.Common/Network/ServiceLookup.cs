@@ -99,8 +99,8 @@ public sealed class ServiceLookup {
     .OrderBy(service => service.Priority).ThenByDescending(service => service.Weight)
     .Select(service => (Place?)new Place(service.Target, service.Port)).FirstOrDefault();
 
-  private static IEnumerable<IPEndPoint> NameServers() {
-    var servers = new List<IPEndPoint>();
+  private static List<IPEndPoint> NameServers() {
+    List<IPEndPoint> servers = [];
     try {
       foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces().Where(adapter => adapter.OperationalStatus == OperationalStatus.Up)) {
         foreach (var address in adapter.GetIPProperties().DnsAddresses) {

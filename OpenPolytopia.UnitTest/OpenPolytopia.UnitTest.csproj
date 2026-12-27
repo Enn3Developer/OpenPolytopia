@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <Compile Include="..\tools\UpdateForge\ReleaseServer.cs" Link="ReleaseServer.cs" />
+    <Compile Include="..\tools\UpdateForge\Workmanship.cs" Link="Workmanship.cs" />
     <!-- what older servers have left behind -->
     <EmbeddedResource Include="Fixtures\*" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
