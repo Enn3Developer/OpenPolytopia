@@ -56,6 +56,11 @@ little scene in `Book/PlateMaker.Scenes.cs`.
 `tribes.json`, a head in `assets/models/heads/`, trees and ground of its own, and a tune. When it plays by other rules,
 ask what is different about it in `TribeCustoms`, and never `if (tribe == ...)` in the middle of something else.
 
+**Something that bots should do, too.** Several voices talk in the head of a bot, and each of them knows about one thing: they are in
+`OpenPolytopia.Server/Bots/Voices`, and `BotBrain` has the order in which they are asked. A voice looks at a `BotTurn`, says how much every
+idea is worth in a `WorthOf`, and does the best one. Bots only know what they can see, so ask the turn, and not the match, where the
+others are.
+
 **A packet** is a `partial` class with a `[Packet(number)]` on it. The generator writes the rest: what is public and can be set goes over the
 wire, in the order in which it's written down. Two packets with the same number don't compile. If it's news about a match it's an
 `IMatchNews`, if it's an order an `IOrder`. Old clients can't talk to a server with another protocol, so this is for a new version, and
